@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 픽셀 캔들 아이콘 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="16" android:viewportHeight="16">
+    <path android:fillColor="#1D1A2E" android:pathData="M0,0h16v16h-16z" />
+    <path android:fillColor="#F05D5E" android:pathData="M3,7h3v5h-3z M4,5h1v9h-1z" />
+    <path android:fillColor="#14C290" android:pathData="M10,3h3v6h-3z M11,1h1v10h-1z" />
+    <path android:fillColor="#F2D04A" android:pathData="M2,14h12v1h-12z" />
+</vector>

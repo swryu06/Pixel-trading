@@ -270,6 +270,8 @@ class Engine(OrdersMixin):
         d, lim = self.s["day"], self.cfg.DAILY_LOSS_PCT
         if self.s["kill"]:
             return "긴급정지 중입니다"
+        if getattr(self, "_flatten_req", False):
+            return "앱을 끄기 전에 보유를 정리하는 중입니다"
         if self.breaker.level in ("constrained", "stopped"):
             return f"서킷 브레이커 {LABEL[self.breaker.level]} ({self.breaker.reason})"
         if not d["trip"] and self.day_pnl_pct() <= -lim:
@@ -452,6 +454,8 @@ class Engine(OrdersMixin):
         if self.cfg.APPROVAL_MODE == "ask":
             self.ask_human(sym, plan, p0)
             return
+        if self.blocked():  # 분석하는 사이에 막혔으면 (정리 요청 등)
+            self.say("CEO", f"{self.blocked()}. 결재하지 않습니다"); self.st("CEO", "보류", "no"); return
         self.say("CEO", f"{w['n']}의 계획을 결재합니다{' (지금 시장에 맞는 성향)' if fit[w['n']] else ''}. [{tag}]")
         self.st("CEO", "결재 완료", "done")
         self.execute(sym, plan, p0)
@@ -629,6 +633,8 @@ class Engine(OrdersMixin):
                 self.evaluate_predictions()
                 self.daily_summary()
                 self.monitor()
+                if getattr(self, "_flatten_req", False):
+                    self.flatten_all()
                 self.process_asks()
                 if time.time() >= next_cycle:
                     sym = self.symbols[self.s["rr"] % len(self.symbols)][0]
@@ -660,7 +666,8 @@ class Engine(OrdersMixin):
                 pos.append({**p, "name": self.names.get(p["symbol"], p["symbol"]), "last": last,
                             "ret": (last / p["entry"] - 1) * 100})
             return {
-                "mode": self.cfg.MODE, "style": self.cfg.STYLE, "stage": self.view["stage"], "cur": self.view["cur"],
+                "mode": self.cfg.MODE, "style": self.cfg.STYLE, "flattening": getattr(self, "_flatten_req", False),
+                "stage": self.view["stage"], "cur": self.view["cur"],
                 "curName": self.names.get(self.view["cur"], self.view["cur"]),
                 "curCcy": currency_of(self.view["cur"]),
                 "last": self.s["last"].get(self.view["cur"]), "chart": self.view["chart"],
@@ -729,6 +736,19 @@ class Engine(OrdersMixin):
             except (OSError, ValueError, KeyError):
                 self._bt = (None, mt)
         return self._bt[0]
+
+    def request_flatten(self):
+        """보유 전부 정리 요청. 실제 매도는 엔진 루프가 한다 (감시와 겹쳐 두 번 파는 일을 막기 위해)."""
+        self._flatten_req = True
+
+    def flatten_all(self, why="앱 종료 전 정리"):
+        self._flatten_req = False
+        for p in list(self.s["positions"]):
+            if not self.b.market_open(p["symbol"]):
+                self._sys(f"{self.names.get(p['symbol'], p['symbol'])} 장이 닫혀 있어 지금은 팔 수 없습니다"
+                          + (" (토스 조건주문이 손절·익절을 지킵니다)" if p.get("prot") else ""), notify=True)
+                continue
+            self._sell(p, why)
 
     def set_kill(self, on):
         with self.lock:

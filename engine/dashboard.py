@@ -48,6 +48,9 @@ def serve(engine, host, port, token):
                 if len(parts) == 5 and parts[4] in ("approve", "reject"):
                     ok = engine.answer_ask(parts[3], parts[4] == "approve")
                     return self._send(200 if ok else 409, b'{"ok":true}' if ok else b'{"error":"closed"}')
+            if path == "/api/flatten":  # 앱을 끄기 전에 보유 전부 정리 (엔진 루프가 처리)
+                engine.request_flatten()
+                return self._send(200, b'{"ok":true}')
             if path in ("/api/kill", "/api/resume"):
                 engine.set_kill(path == "/api/kill")
                 return self._send(200, b'{"ok":true}')

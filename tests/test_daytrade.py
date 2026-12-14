@@ -380,3 +380,24 @@ class TestTimeMachineEngine(DayBase):
         e.analyze("005930")
         self.assertEqual(len(e.s["positions"]), 1)
         self.assertEqual(e.view["agents"]["TIME"][0], "건너뜀")
+
+
+class TestFlattenRequest(DayBase):
+    def test_flatten_sells_all_and_blocks_buys(self):
+        e, b = self.engine()
+        e.analyze("005930")
+        self.assertEqual(len(e.s["positions"]), 1)
+        e.request_flatten()
+        self.assertIn("정리하는 중", e.blocked())
+        e.flatten_all()
+        self.assertEqual(e.s["positions"], [])
+        self.assertIn("앱 종료 전 정리", " ".join(self.logs(e)))
+        self.assertEqual(e.blocked(), "")
+
+    def test_closed_market_cannot_flatten(self):
+        e, b = self.engine()
+        self.pos(e)
+        b.market_open = lambda s: False
+        e.flatten_all()
+        self.assertEqual(len(e.s["positions"]), 1)
+        self.assertIn("장이 닫혀", " ".join(self.logs(e)))
