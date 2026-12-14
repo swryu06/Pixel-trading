@@ -31,10 +31,10 @@ table{width:100%;border-collapse:collapse;font-size:13px}td{padding:5px;border-b
 .card{padding:10px;margin-bottom:10px}
 .bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;justify-content:center;padding:10px 10px calc(10px + env(safe-area-inset-bottom,0px));background:var(--bg);border-top:3px solid var(--line)}
 .bar button{flex:1;max-width:220px;font-size:14px}.bar .kill.on{background:var(--up);color:#fff}
-.hide{display:none}.ask{border-top:2px dashed var(--mute);padding:8px 0}.ask button{font:inherit;margin:6px 6px 0 0;padding:6px 12px;border:3px solid var(--line);box-shadow:2px 2px 0 var(--line);cursor:pointer}.ask .ok{background:var(--ok);color:#10142a}.ask .no{background:var(--panel);color:var(--ink)}.brk-steering{color:var(--acc)}.brk-constrained,.brk-stopped{color:var(--up)}.err{color:var(--up);padding:8px}
+.hide{display:none}.tabs button{font-size:15px;padding:8px 4px}.ask{border-top:2px dashed var(--mute);padding:8px 0}.ask button{font:inherit;margin:6px 6px 0 0;padding:6px 12px;border:3px solid var(--line);box-shadow:2px 2px 0 var(--line);cursor:pointer}.ask .ok{background:var(--ok);color:#10142a}.ask .no{background:var(--panel);color:var(--ink)}.brk-steering{color:var(--acc)}.brk-constrained,.brk-stopped{color:var(--up)}.err{color:var(--up);padding:8px}
 </style></head><body><div class="wrap">
 <h1>PIXEL TRADING FIRM</h1>
-<div class="tabs"><button id="t1" class="on">사무실</button><button id="t2">트레이딩</button></div>
+<div class="tabs"><button id="t1" class="on">사무실</button><button id="t2">트레이딩</button><button id="t3">성적</button></div>
 <div id="err" class="err hide"></div>
 <section id="v1">
 <div class="px"><div class="price"><span id="sym">-</span><b id="pr">-</b><span id="mode"></span></div><canvas class="ch" id="ch" width="160" height="70"></canvas></div>
@@ -46,9 +46,15 @@ table{width:100%;border-collapse:collapse;font-size:13px}td{padding:5px;border-b
 <section id="v2" class="hide">
 <div class="px card"><b>안전장치</b><table id="safe"></table></div>
 <div class="px card hide" id="rsc"><b>AI 리서치 의견 (TradingAgents)</b><table id="rs"></table></div>
-<div class="px card hide" id="btc"><b>백테스트 (최근 실행)</b><table id="bt"></table></div>
 <div class="px card"><b>보유 포지션</b><table id="pos"></table></div>
 <div class="px card"><b>주문 기록</b><table id="ord"></table></div>
+</section>
+<section id="v3" class="hide">
+<div class="px card"><b>실거래 준비도</b> <s id="rdy"></s><table id="ready"></table></div>
+<div class="px card"><b>거래 성적</b> <s id="pm"></s><table id="perf"></table><canvas class="ch" id="eq" width="160" height="50"></canvas></div>
+<div class="px card"><b>예측 채점</b> <s>의견을 낸 뒤 N거래일 지난 종가로 채점</s><table id="pred"></table></div>
+<div class="px card hide" id="btc"><b>백테스트 (최근 실행)</b><table id="bt"></table></div>
+<div class="px card"><b>최근 청산</b><table id="jr"></table></div>
 </section>
 </div>
 <div class="bar"><button class="kill" id="kill">⛔ 긴급정지</button></div>
@@ -89,16 +95,30 @@ $('#ord').innerHTML=s.orders.length?s.orders.map(o=>'<tr><td>'+esc(o.t)+'</td><t
 aiRoom.classList.toggle('hide',!s.taEnabled);$('#rsc').classList.toggle('hide',!s.taEnabled);
 if(s.backtest){$('#btc').classList.remove('hide');const B=s.backtest,L={atr:'ATR 손절',pct:'고정 비율'},f=(v,d)=>(v>0?'+':'')+v.toFixed(d===undefined?2:d);
 $('#bt').innerHTML='<tr><td colspan="3"><s>'+esc(B.at)+' · '+esc(B.source)+' · '+esc(B.from)+'~'+esc(B.to)+'</s></td></tr>'+B.results.map(r=>'<tr><td>'+esc(L[r.mode]||r.mode)+'</td><td><b class="'+(r.ret>0?'up':'dn')+'">'+f(r.ret)+'%</b><br><s>보유 '+f(r.bh,0)+'%</s></td><td>'+r.trades+'회 · 승률 '+r.win.toFixed(0)+'% · PF '+r.pf.toFixed(2)+' · 낙폭 '+r.mdd.toFixed(1)+'%</td></tr>').join('');}
+if(s.perf)renderPerf(s.perf);
 $('#rs').innerHTML=s.research&&s.research.length?s.research.map(r=>'<tr><td>'+esc(r.name)+'<br><s>'+esc(r.at||'')+'</s></td><td>'+(r.error?'⚠ 실패':'<b class="'+(r.action==='BUY'?'up':r.action==='AVOID'?'dn':'')+'">'+esc(r.action)+'</b> '+r.confidence)+'</td><td>'+esc(r.error||r.summary||'')+'</td></tr>').join(''):'<tr><td>아직 없음 (장중 첫 분석 때 시작)</td></tr>';
 const B=s.breaker||{level:'healthy'};$('#brk').textContent=B.level==='healthy'?'':' · 🔌 브레이커 '+B.label+(B.reason?' ('+B.reason+')':'');$('#brk').className='brk-'+B.level;
 const A=s.asks||[];$('#askc').classList.toggle('hide',!A.length);
 const ak=JSON.stringify(A.map(a=>a.id));if(ak!==window._ak){window._ak=ak;$('#asks').innerHTML=A.map(a=>'<div class="ask">'+esc(a.q)+'<br><s>'+Math.max(0,Math.round((a.expires*1000-Date.now())/60000))+'분 남음</s><br><button class="ok" data-id="'+esc(a.id)+'" data-d="approve">✔ 승인</button><button class="no" data-id="'+esc(a.id)+'" data-d="reject">✘ 반려</button></div>').join('')}
 const kb=$('#kill');kb.classList.toggle('on',s.kill);kb.textContent=s.kill?'정지됨 · 눌러서 해제':'⛔ 긴급정지'}
+function renderPerf(P){const T=P.trades,M={demo:'DEMO',dry:'DRY-RUN',live:'LIVE'}[P.mode],n=P.ready.filter(r=>r.ok).length;
+$('#rdy').textContent=n+'/'+P.ready.length+' 통과 · 모두 ✓ 전엔 실거래 비추천';
+$('#ready').innerHTML=P.ready.map(r=>'<tr><td>'+(r.ok?'<b style="color:var(--ok)">✓</b>':'<b class="up">✗</b>')+' '+esc(r.item)+'</td><td>'+esc(r.val)+'</td></tr>').join('');
+$('#pm').textContent=M+' 모드 · 수수료·세금 뺀 값';const c=v=>v>0?'up':v<0?'dn':'';
+$('#perf').innerHTML=T.trades?'<tr><td>거래 · 승률</td><td>'+T.trades+'회 · '+T.win_rate.toFixed(1)+'%</td></tr><tr><td>누적 손익</td><td class="'+c(T.pnl_krw)+'">'+Math.round(T.pnl_krw).toLocaleString()+'원 ('+sg(T.pnl_pct)+')</td></tr><tr><td>손익비(PF) · 최대 낙폭</td><td>'+T.profit_factor.toFixed(2)+' · '+T.mdd_pct.toFixed(2)+'%</td></tr><tr><td>평균 이익 / 손실</td><td>'+sg(T.avg_win_pct)+' / '+sg(T.avg_loss_pct)+'</td></tr>'+
+Object.entries(T.by_trader).map(([k,v])=>'<tr><td>'+esc(k)+'</td><td>'+v.trades+'회 · 승률 '+Math.round(v.wins/v.trades*100)+'% · <span class="'+c(v.pnl_krw)+'">'+Math.round(v.pnl_krw).toLocaleString()+'원</span></td></tr>').join(''):'<tr><td>아직 청산된 거래가 없습니다</td></tr>';
+const cv=$('#eq'),x=cv.getContext('2d');x.clearRect(0,0,160,50);cv.classList.toggle('hide',T.curve.length<2);
+if(T.curve.length>1){const v=[0,...T.curve.map(q=>q[1])],hi=Math.max(...v),lo=Math.min(...v),Y=q=>3+(hi-q)/(hi-lo||1)*44,cs=getComputedStyle(document.documentElement);
+x.fillStyle='#1c2240';x.fillRect(0,Math.round(Y(0)),160,1);x.fillStyle=cs.getPropertyValue(v[v.length-1]>=0?'--up':'--dn').trim();v.forEach((q,i)=>x.fillRect(Math.round(i/(v.length-1)*157),Math.round(Y(q)),3,2))}
+const S={TA:'AI 리서치',RULES:'규칙 신호'},pp=v=>v==null?'-':sg(v),rows=[];
+for(const[src,o]of Object.entries(P.preds))for(const[h,q]of Object.entries(o.h))rows.push('<tr><td>'+S[src]+'<br><s>'+h+'일 뒤 · '+q.n+'/'+o.total+'건</s></td><td>'+(q.hit_rate==null?'-':'맞힘 '+Math.round(q.hit_rate)+'%')+'<br><s>그냥 오름 '+(q.base_up==null?'-':Math.round(q.base_up)+'%')+'</s></td><td>BUY 뒤 <span class="'+c(q.buy_avg)+'">'+pp(q.buy_avg)+'</span><br>AVOID 뒤 <span class="'+c(q.avoid_avg)+'">'+pp(q.avoid_avg)+'</span>'+(src==='TA'?'<br><s>확신 높은 BUY '+q.strong_n+'건 '+pp(q.strong_avg)+'</s>':'')+'</td></tr>');
+$('#pred').innerHTML=rows.join('')||'<tr><td>아직 기록이 없습니다 (장중 분석 때부터 쌓입니다)</td></tr>';
+$('#jr').innerHTML=T.recent.length?T.recent.map(t=>'<tr><td>'+esc(t.at.slice(5,16).replace('T',' '))+'</td><td>'+esc(t.name)+' · '+esc(t.by)+'<br><s>'+esc(t.why)+(t.ta?' · AI '+esc(t.ta)+' '+t.ta_conf:'')+'</s></td><td class="'+c(t.pnl_krw)+'">'+sg(t.ret_pct)+'<br>'+Math.round(t.pnl_krw).toLocaleString()+'원</td></tr>').join(''):'<tr><td>없음</td></tr>'}
 let kill=false;
 async function poll(){try{const s=await api('/api/state');kill=s.kill;render(s)}catch(e){$('#err').textContent=e.message||'엔진에 연결할 수 없습니다';$('#err').classList.remove('hide')}}
 $('#asks').onclick=async e=>{const b=e.target.closest('button');if(!b)return;b.disabled=true;await api('/api/ask/'+b.dataset.id+'/'+b.dataset.d,'POST').catch(x=>alert(x.message));window._ak='';poll()};
 $('#kill').onclick=async()=>{if(!kill&&!confirm('신규 매수를 멈출까요? (보유 종목 손절·익절 감시는 계속됩니다)'))return;await api(kill?'/api/resume':'/api/kill','POST').catch(e=>alert(e.message));poll()};
-function tab(n){$('#v1').classList.toggle('hide',n!==1);$('#v2').classList.toggle('hide',n!==2);$('#t1').classList.toggle('on',n===1);$('#t2').classList.toggle('on',n===2)}
-$('#t1').onclick=()=>tab(1);$('#t2').onclick=()=>tab(2);
+function tab(n){[1,2,3].forEach(i=>{$('#v'+i).classList.toggle('hide',n!==i);$('#t'+i).classList.toggle('on',n===i)})}
+$('#t1').onclick=()=>tab(1);$('#t2').onclick=()=>tab(2);$('#t3').onclick=()=>tab(3);
 poll();setInterval(poll,2000);
 </script></body></html>

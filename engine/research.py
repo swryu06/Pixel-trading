@@ -118,6 +118,11 @@ class Research:
         v["secs"] = round(time.time() - t0)
         v["partial"] = p.returncode == 3
         self._store(sym, v)
+        try:  # 채점용 기록: 의견을 낸 시점의 가격
+            px = self.e.s["last"].get(sym) or self.e.b.prices([sym]).get(sym)
+            self.e.track.predict("TA", sym, v["action"], px, conf=v["confidence"])
+        except Exception:
+            pass
         self.e.say("TA", f"{name}: {v['action']} (확신 {v['confidence']}) · {v['summary']}")
         self.e.st("TA", f"{name} {v['action']}", "done" if v["action"] == "BUY" else "no")
 

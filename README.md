@@ -66,6 +66,23 @@ python3 -m engine.backtest --source csv --csv 폴더   # 폴더/<종목코드>.c
 - 현재 규칙은 그 손실은 막지만, 한국 구간에서는 본전 근처입니다. 위험을 작게 잡는 만큼, 상승장에서는 단순 보유보다 크게 뒤처집니다.
 - 이 규칙에 **수익을 내는 힘(엣지)이 있다는 증거는 아직 없습니다.** 실거래 전에 토스 데이터로 백테스트하고, dry 모드로 충분히 지켜보세요.
 
+## 성적 기록과 예측 채점
+
+dry 모드로 지켜보는 동안 실거래로 넘어갈지 판단할 근거를 자동으로 모읍니다. 대시보드 **'성적'** 탭이나 `python3 -m engine.report`로 봅니다.
+
+- **거래 일지** (`data/journal.jsonl`): 청산된 거래를 매수·매도 수수료와 세금까지 뺀 순손익으로 영구 기록합니다. 매수 당시 근거(규칙 점수, AI 의견·확신)도 같이 적습니다. demo, dry, live 성적은 섞지 않습니다.
+- **예측 채점** (`data/predictions.json`): AI 리서치 의견과 규칙 신호를 종목마다 하루 한 건씩 그때 가격과 함께 적습니다. 5거래일, 10거래일 뒤 종가로 맞았는지 채점합니다. 사지 않은 종목도 채점하므로 거래보다 훨씬 빨리 쌓입니다.
+  - BUY 뒤 오르면, AVOID 뒤 내리면 맞힘입니다. HOLD는 맞고 틀림을 따지지 않습니다.
+  - 상승장에서는 아무렇게나 BUY를 해도 맞습니다. 그래서 **'그냥 오른 비율'**과 **'BUY 뒤 평균 수익 − AVOID 뒤 평균 수익'**을 같이 봐야 합니다.
+  - 채점은 엔진이 하루 한 번 합니다. 지금 바로 하려면 `python3 -m engine.report --evaluate`를 씁니다.
+- **실거래 준비도**: 아래 항목을 ✓/✗로 보여 줍니다. 참고용이라 강제하지는 않습니다. live 모드로 시작할 때 통과하지 못한 항목이 있으면 경고를 띄웁니다.
+  - dry 거래 30회 이상
+  - 손익비(PF) 1.2 이상
+  - 누적 손익 플러스
+  - 최대 낙폭 5% 이내
+  - 토스 데이터 백테스트 PF 1.1 이상
+  - (AI를 켰다면) 확신 높은 AI BUY 의견 20건 이상이 평균보다 나을 것
+
 ## AI 리서치 데스크 (Tauric Research TradingAgents)
 
 [TradingAgents](https://github.com/TauricResearch/TradingAgents)(Apache-2.0)를 **AI 리서치 데스크**로 붙였습니다. 켜면 매매 흐름이 이렇게 바뀝니다.
@@ -165,6 +182,8 @@ engine/
   ticks.py       호가 단위 맞춤
   strategy.py    매매 규칙 (신호, ATR 손절, 수량, 결재) — 엔진·백테스트 공용
   backtest.py    백테스트 (python3 -m engine.backtest)
+  perf.py        거래 일지, 예측 채점, 실거래 준비도
+  report.py      성적표 (python3 -m engine.report)
   core.py        사무실 파이프라인 + 안전장치 + 상태 저장
   research.py    AI 리서치 데스크 (TradingAgents 호출)
   breaker.py     서킷 브레이커 (Munder Difflin 이식)
@@ -175,7 +194,7 @@ scripts/setup_tradingagents.sh  위 소스 빌드
   dashboard.py   대시보드 웹서버
   dashboard.html 픽셀 대시보드
 tests/           자동 테스트 + 토스 모의 서버 (python3 -m unittest discover -s tests)
-data/            state.json(포지션, 오늘 한도), engine.log  ← 자동 생성
+data/            state.json(포지션, 오늘 한도), journal.jsonl(거래 일지), predictions.json(예측 채점), engine.log  ← 자동 생성
 ```
 
 ## 알려진 한계

@@ -11,6 +11,7 @@
 4. 수수료·세금은 실계좌는 토스가 알려준 실제 값, 가상 모드는 설정의 추정치로 오늘 손익에 반영한다.
 """
 import datetime as dt
+import logging
 import time
 import uuid
 
@@ -19,6 +20,7 @@ from .config import currency_of
 from .toss import TossError
 
 FINAL = ("FILLED", "CANCELED", "REJECTED")
+log = logging.getLogger("engine")
 
 
 def now_iso():
@@ -80,7 +82,8 @@ class OrdersMixin:
         pos = {"symbol": sym, "qty": f["q"], "entry": avg, "base": avg,
                # 계획의 손절·목표 '비율'을 실제 체결가에 맞춰 다시 계산
                "stop": avg * w["stop"] / p0, "tp": avg * w["tp"] / p0,
-               "by": w["n"], "cur": cur, "opened": now_iso(), "prot": None, "buy_order": f.get("order_id")}
+               "by": w["n"], "cur": cur, "opened": now_iso(), "prot": None, "buy_order": f.get("order_id"),
+               "buy_cost_ps": buy_cost / f["q"], "ctx": w.get("ctx") or {}}
         with self.lock:
             self.s["day"]["realized_krw"] -= buy_cost  # 매수 수수료는 산 날의 손익에 반영
             self.s["positions"].append(pos)
@@ -155,7 +158,24 @@ class OrdersMixin:
             self.s["orders"].insert(0, self._order_row("매도", p["symbol"], q, avg, p["by"], why))
             self.s["orders"] = self.s["orders"][:50]
         self.say(p["by"], f"{why} 청산 {q:g}주 @{self.fmt(avg, p['cur'])} (비용 포함 오늘 손익 반영 {pnl:+,.0f}원)")
+        try:
+            self._journal(p, q, avg, pnl, why)
+        except Exception as e:  # 기록 실패가 매매를 막지 않게
+            log.warning("거래 일지 기록 실패: %s", e)
         self.save()
+
+    def _journal(self, p, q, avg, pnl, why):
+        """거래 일지: 매수 수수료까지 뺀 순손익, 수익률, 보유일, 진입 당시 근거."""
+        ctx = p.get("ctx") or {}
+        try:
+            days = (dt.datetime.now(KST) - dt.datetime.fromisoformat(p["opened"])).days
+        except (KeyError, ValueError):
+            days = None
+        self.track.record_trade({
+            "symbol": p["symbol"], "name": self.names.get(p["symbol"], p["symbol"]), "by": p["by"], "q": q,
+            "entry": p["entry"], "exit": avg, "opened": p.get("opened"), "days": days, "why": why,
+            "pnl_krw": pnl - p.get("buy_cost_ps", 0.0) * q, "ret_pct": (avg / p["entry"] - 1) * 100 if p["entry"] else 0.0,
+            "score": ctx.get("score"), "ta": ctx.get("ta"), "ta_conf": ctx.get("ta_conf")})
 
     def _sell(self, p, why):
         """엔진이 직접 시장가로 판다. 보호 OCO가 있으면 먼저 취소한다."""

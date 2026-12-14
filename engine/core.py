@@ -11,6 +11,7 @@ import uuid
 from pathlib import Path
 
 from .breaker import LABEL, Breaker
+from .perf import Tracker, ta_action
 from .broker import KST
 from .config import currency_of
 from .orders import OrdersMixin
@@ -56,6 +57,8 @@ class Engine(OrdersMixin):
         register(cfg.CLIENT_SECRET, cfg.DASHBOARD_TOKEN,
                  *(os.environ.get(k, "") for k in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY",
                                                    "DEEPSEEK_API_KEY", "OPENROUTER_API_KEY", "TAURIC_API_KEY")))
+        self.track = Tracker(cfg.DATA_DIR, cfg.MODE)  # 거래 일지 + 예측 채점
+        self._evaluated = None
         self.breaker = Breaker(cfg.BREAKER_ERROR_LIMIT, cfg.BREAKER_REPEAT_LIMIT, cfg.BREAKER_HARD_STOP)
         self._swept = None
         # 화면용 (저장 안 함)
@@ -203,6 +206,7 @@ class Engine(OrdersMixin):
             self.say(a, msg)
             self.st(a, "보고 완료", "done")
         score = sum(v for v, _ in sig.values())
+        self.track.predict("RULES", sym, ta_action(score), p0, score=score)  # 규칙 신호도 채점 대상 (하루 1건)
         if ta:
             tv = 2 if ta["action"] == "BUY" and ta["confidence"] >= self.cfg.TA_MIN_CONF else -2 if ta["action"] == "AVOID" else 0
             score += tv
@@ -282,6 +286,7 @@ class Engine(OrdersMixin):
         w = S.pick(live, score)
         tag = "실주문" if self.b.live else "가상"
         plan = {k: w[k] for k in ("n", "q", "stop", "tp", "loss", "rr")}
+        plan["ctx"] = {"score": score, "ta": ta["action"] if ta else None, "ta_conf": ta["confidence"] if ta else None}
         if self.cfg.APPROVAL_MODE == "ask":
             self.ask_human(sym, plan, p0)
             return
@@ -352,12 +357,20 @@ class Engine(OrdersMixin):
     def run_forever(self, stop_event):
         mode = {"demo": "데모 (가상 시세·가상 주문)", "dry": "DRY-RUN (실제 시세·가상 주문)", "live": "LIVE (실제 주문)"}[self.cfg.MODE]
         self.say("CEO", f"엔진 시작 · 모드 {mode}")
+        if self.cfg.MODE == "live":
+            try:
+                bad = [r["item"] for r in self.perf_summary(0)["ready"] if not r["ok"]]
+            except Exception:
+                bad = []
+            if bad:
+                self.say("GUARD", f"⚠ 실거래 준비 점검 {len(bad)}개 미통과: {', '.join(bad)}. 대시보드 '성적'을 확인하세요")
         next_cycle = 0.0
         while not stop_event.is_set():
             try:
                 if self._swept != today():  # 하루 한 번 보관 정리 (Munder Difflin retention 이식)
                     self._swept = today()
                     sweep(self.cfg.DATA_DIR / "research", "*.md", self.cfg.RESEARCH_KEEP, 30)
+                self.evaluate_predictions()
                 self.monitor()
                 self.process_asks()
                 if time.time() >= next_cycle:
@@ -403,10 +416,42 @@ class Engine(OrdersMixin):
                 "research": [{"symbol": k, "name": self.names.get(k, k), **v}
                              for k, v in self.s.get("research", {}).items() if k in self.names],
                 "backtest": self._backtest_summary(),
+                "perf": self.perf_summary(),
                 "limits": {"orders": self.s["day"]["orders"], "maxOrders": self.cfg.MAX_ORDERS_PER_DAY,
                            "pnlPct": self.day_pnl_pct(), "lossPct": self.cfg.DAILY_LOSS_PCT,
                            "posPct": self.cfg.MAX_POSITION_PCT, "trip": self.s["day"]["trip"]},
             }
+
+    def evaluate_predictions(self, force=False):
+        """하루 한 번: 지난 예측(AI·규칙)을 실제 종가로 채점."""
+        if not force and self._evaluated == today():
+            return
+        self._evaluated = today()
+        n = self.track.evaluate(lambda sym: self.b.candles(sym, "1d", 60))
+        if n:
+            self.say("CEO", f"지난 예측 {n}건을 실제 주가로 채점했습니다 (대시보드 '성적')")
+
+    def _backtest_raw(self):
+        f = Path(self.cfg.DATA_DIR) / "backtest" / "latest.json"
+        try:
+            return json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+
+    def perf_summary(self, max_age=60):
+        """성적·예측 정확도·실거래 준비도. 계산이 무거워 max_age 초마다 갱신."""
+        c = getattr(self, "_perf", None)
+        if c and time.time() - c[1] < max_age:
+            return c[0]
+        cap = self.capital_krw()
+        mine = self.track.trade_stats(self.track.trades(), cap)
+        dry = mine if self.cfg.MODE == "dry" else self.track.trade_stats(self.track.trades("dry"), cap)
+        preds = self.track.pred_stats(self.track.predictions(), self.cfg.TA_MIN_CONF)
+        ready = self.track.readiness(dry, preds, self._backtest_raw(), bool(self.research))
+        out = {"mode": self.cfg.MODE, "trades": mine, "preds": preds,
+               "ready": [{"item": a, "ok": b, "val": v} for a, b, v in ready]}
+        self._perf = (out, time.time())
+        return out
 
     def _backtest_summary(self):
         """python3 -m engine.backtest 의 마지막 결과 요약 (파일이 바뀔 때만 다시 읽음)."""

@@ -21,6 +21,7 @@ from engine.research import Research  # noqa: E402
 from engine.retention import plan_reap  # noqa: E402
 from engine.ticks import align  # noqa: E402
 from engine import backtest as BT, strategy as S  # noqa: E402
+from engine.perf import Tracker, market_date  # noqa: E402
 from mock_toss import MockToss  # noqa: E402
 
 C.Engine.pause = lambda self, sec=0: None
@@ -207,6 +208,9 @@ class TestProtection(LiveBase):
         self.assertIn("손절(토스 조건주문)", " ".join(self.logs(e2)))
         sells = [o for o in self.m.orders.values() if o["side"] == "SELL"]
         self.assertEqual(len(sells), 1)  # 엔진이 또 팔지 않음
+        j = e2.track.trades()  # 꺼진 사이 토스가 판 거래도 일지에 남음 (실제 수수료·세금 반영)
+        self.assertEqual((len(j), j[0]["why"]), (1, "손절(토스 조건주문)"))
+        self.assertLess(j[0]["pnl_krw"], (j[0]["exit"] - j[0]["entry"]) * j[0]["q"])
 
     def test_engine_backup_stop_cancels_oco_first(self):
         e = self.engine()
@@ -410,6 +414,87 @@ class TestCandlePaging(LiveBase):
         self.assertEqual(len({r["t"] for r in rows}), 420)
         self.assertTrue(all(a["t"] < b["t"] for a, b in zip(rows, rows[1:])))  # 오래된 순, 중복 없음
         self.assertEqual(len(api().candle_history("005930", "1d", 999)), 450)  # 끝에서 멈춤
+
+
+# ---------------- 성적·예측 채점 ----------------
+class TestTracking(Base):
+    def days(self, start, closes):
+        d0 = dt.date.fromisoformat(start)
+        return [bar((d0 + dt.timedelta(days=i)).isoformat(), c, c, c, c) for i, c in enumerate(closes)]
+
+    def test_predict_once_per_day_and_evaluate(self):
+        t = Tracker(Config.DATA_DIR, "dry")
+        when = dt.datetime(2026, 3, 2, 10, 0, tzinfo=C.KST)
+        self.assertTrue(t.predict("TA", "005930", "BUY", 100, conf=70, when=when))
+        self.assertFalse(t.predict("TA", "005930", "AVOID", 100, when=when))  # 같은 날 두 번째는 무시
+        t.predict("TA", "000660", "AVOID", 100, conf=65, when=when)
+        t.predict("TA", "NVDA", "HOLD", 100, conf=50, when=when)
+        up = self.days("2026-03-02", [100, 101, 102, 103, 104, 110, 111, 112, 113, 114, 120])  # 3/2 당일은 제외
+        down = self.days("2026-03-02", [100, 99, 98, 97, 96, 95, 94, 93, 92, 91, 90])
+        candles = {"005930": up, "000660": up, "NVDA": down}
+        self.assertEqual(t.evaluate(lambda s: candles[s][:6]), 3)  # 5일 뒤만 채점 가능
+        self.assertEqual(t.evaluate(lambda s: candles[s]), 3)      # 10일 뒤까지
+        self.assertEqual(t.evaluate(lambda s: candles[s]), 0)      # 다 끝난 것은 다시 안 함
+        h5 = t.pred_stats(t.predictions())["TA"]["h"]["5"]
+        self.assertAlmostEqual(h5["buy_avg"], 10.0)
+        self.assertAlmostEqual(h5["avoid_avg"], 10.0)
+        self.assertEqual(h5["hit_rate"], 50.0)        # BUY 맞음, AVOID 틀림, HOLD 는 제외
+        self.assertAlmostEqual(h5["base_up"], 200 / 3)
+        self.assertEqual(h5["strong_n"], 1)
+        self.assertEqual(t.pred_stats(Tracker(Config.DATA_DIR, "live").predictions()), {})  # 모드별 분리
+
+    def test_us_prediction_uses_new_york_date(self):
+        kst_morning = dt.datetime(2026, 3, 3, 4, 0, tzinfo=C.KST)  # 뉴욕은 3/2 장중
+        self.assertEqual(market_date("NVDA", kst_morning), "2026-03-02")
+        self.assertEqual(market_date("005930", kst_morning), "2026-03-03")
+
+    def test_closed_trade_goes_to_journal_with_net_pnl(self):
+        e, b = self.demo()
+        e.execute("005930", {"n": "ACE", "q": 10, "stop": 70000, "tp": 73000, "loss": .1, "rr": 2,
+                             "ctx": {"score": 3, "ta": "BUY", "ta_conf": 72}}, 71200)
+        b.px["005930"] = 73500
+        e.monitor()
+        j = e.track.trades()
+        self.assertEqual(len(j), 1)
+        exp = (73500 - 71200) * 10 - 71200 * 10 * Config.SIM_FEE_PCT / 100 \
+            - 73500 * 10 * (Config.SIM_FEE_PCT + Config.SIM_SELL_TAX_KR_PCT) / 100
+        self.assertAlmostEqual(j[0]["pnl_krw"], exp, places=2)
+        self.assertEqual((j[0]["ta"], j[0]["ta_conf"], j[0]["score"]), ("BUY", 72, 3))
+        st = e.perf_summary(0)["trades"]
+        self.assertEqual((st["trades"], st["win_rate"]), (1, 100.0))
+        self.assertEqual(Tracker(Config.DATA_DIR, "dry").trades(), [])  # demo 기록은 dry 성적에 안 섞임
+
+    def test_rules_prediction_recorded_by_analyze(self):
+        e, b = self.demo()
+        e.analyze("005930")
+        p = [x for x in e.track.predictions() if x["src"] == "RULES"]
+        self.assertEqual(len(p), 1)
+        self.assertEqual(p[0]["action"], "BUY")
+
+    def test_readiness(self):
+        t = Tracker(Config.DATA_DIR, "dry")
+        none = t.trade_stats([], 1e7)
+        r = t.readiness(none, {}, None, ta_enabled=True)
+        self.assertEqual(len(r), 6)
+        self.assertFalse(any(ok for _, ok, _ in r))
+        good = [{"pnl_krw": 30_000 if i % 2 else -10_000, "ret_pct": 1, "at": "2026-03-01T10:00", "by": "ACE",
+                 "symbol": "005930", "why": "목표"} for i in range(40)]
+        st = t.trade_stats(good, 1e7)
+        bt = {"source": "toss", "results": [{"stop_mode": "atr", "trades": 40, "profit_factor": 1.3}]}
+        r = dict((a, ok) for a, ok, _ in t.readiness(st, {}, bt, ta_enabled=False))
+        self.assertTrue(all(r.values()), r)
+
+
+class TestTaPrediction(Base):
+    def test_ta_verdict_is_recorded_for_scoring(self):
+        fake = Path(self.tmp.name) / "fake_ta.py"
+        fake.write_text('print("report\\nVERDICT {\\"action\\":\\"BUY\\",\\"confidence\\":77,\\"summary\\":\\"ok\\"}")')
+        Config.TA_ENABLED, Config.TA_CMD = True, f"{sys.executable} {fake}"
+        e, b = self.demo()
+        e.research._run("005930")
+        p = [x for x in e.track.predictions() if x["src"] == "TA"]
+        self.assertEqual((p[0]["action"], p[0]["conf"]), ("BUY", 77))
+        self.assertAlmostEqual(p[0]["price"], b.px["005930"])
 
 
 if __name__ == "__main__":
