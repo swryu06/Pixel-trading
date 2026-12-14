@@ -202,7 +202,7 @@ class Tracker:
 
     # ---------- 실거래 준비도 ----------
     @staticmethod
-    def readiness(dry, preds, backtest, ta_enabled):
+    def readiness(dry, preds, backtest, ta_enabled, style="swing"):
         """(항목, 통과 여부, 현재 값) 목록. dry = dry 모드 trade_stats."""
         items = [
             ("dry 모드 거래 30회 이상", dry["trades"] >= 30, f"{dry['trades']}회"),
@@ -213,7 +213,7 @@ class Tracker:
         ]
         bt = None
         if backtest:
-            bt = next((r for r in backtest.get("results", []) if r.get("stop_mode") == "atr"), None)
+            bt = next((r for r in backtest.get("results", []) if r.get("stop_mode") == ("day" if style == "day" else "atr")), None)
         items.append(("토스 데이터 백테스트 PF 1.1 이상 (거래 30회+)",
                       bool(bt and backtest.get("source") == "toss" and bt["trades"] >= 30 and bt["profit_factor"] >= 1.1),
                       f"{bt['profit_factor']:.2f} ({backtest.get('source')}, {bt['trades']}회)" if bt else "실행 전"))

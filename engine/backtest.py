@@ -12,6 +12,15 @@
   시가가 이미 손절가 아래면(갭 하락) 시가에 판다. 목표가 위로 갭 상승이면 시가에 판다.
 - 수수료·세금(SIM_FEE_PCT, SIM_SELL_TAX_KR_PCT)과 미끄러짐(--slip, 기본 0.05%)을 뺀다.
 - 일일 손실 한도, 하루 주문 횟수, 종목당 비중, 리스크팀 심사, 남은 손실 여유 검사, 보유 기간 한도를 엔진과 똑같이 적용한다.
+
+단타 (--style day, 1분봉)
+  python3 -m engine.backtest --style day                 # 토스 과거 1분봉 (--bars, 기본 3000개 ≈ 8거래일)
+  python3 -m engine.backtest --style day --source csv --csv 폴더   # 폴더/<종목코드>.csv (datetime,open,high,low,close,volume)
+  python3 -m engine.backtest --style day --source synthetic
+- 봉이 끝날 때 판단하고 그 종가(+미끄러짐)에 산다. 엔진처럼 종목마다 DAY_CYCLE_SEC×종목 수 간격으로만 본다(--every).
+- 시가 범위 대기, 마감 전 신규 매수 금지, 마감 전 강제 청산, 보유 시간 한도, 비용 문턱, 본전·추적 손절을 엔진과 똑같이 적용한다.
+- 다음 봉부터 고가·저가로 손절·목표를 확인한다. 같은 봉에 둘 다 닿으면 손절로 친다. 추적 손절은 봉이 끝난 뒤에 올린다.
+- 장 마감 시각은 그날 마지막 봉 시각으로 본다. 봉 사이가 2시간 넘게 비면 다른 날(세션)으로 나눈다.
 """
 import argparse
 import csv
@@ -82,7 +91,200 @@ def synthetic(symbols, days, seed=7):
     return data
 
 
+def load_toss_minutes(cfg, symbols, bars):
+    from .toss import TossClient
+    api = TossClient(cfg.BASE_URL, cfg.CLIENT_ID, cfg.CLIENT_SECRET, cfg.ACCOUNT_SEQ or None)
+    data = {s: api.candle_history(s, "1m", bars) for s in symbols}
+    fx = api.usd_krw() if any(currency_of(s) == "USD" for s in symbols) else 1400.0
+    return data, fx
+
+
+def load_csv_minutes(folder, symbols):
+    """폴더/<종목>.csv: datetime(또는 timestamp, 또는 date+time),open,high,low,close,volume"""
+    data = {}
+    for s in symbols:
+        f = Path(folder) / f"{s}.csv"
+        if not f.exists():
+            print(f"  {f} 없음, 건너뜀", file=sys.stderr)
+            continue
+        rows = []
+        with open(f, newline="", encoding="utf-8-sig") as fh:
+            for r in csv.DictReader(fh):
+                r = {k.strip().lower(): v for k, v in r.items() if k}
+                t = r.get("datetime") or r.get("timestamp") or (f"{r.get('date', '')} {r.get('time', '')}".strip())
+                try:
+                    rows.append({"t": _ts(t).isoformat(), "o": float(r["open"]), "h": float(r["high"]),
+                                 "l": float(r["low"]), "c": float(r["close"]), "v": float(r.get("volume") or 0)})
+                except (KeyError, ValueError):
+                    continue
+        rows.sort(key=lambda k: k["t"])
+        data[s] = rows
+    return data
+
+
+def synthetic_minutes(symbols, days, seed=7):
+    """가짜 1분봉 (KRX 09:00~15:30, 하루 390개). 프로그램 점검용일 뿐 수익률에 의미 없다."""
+    rnd = random.Random(seed)
+    data = {s: [] for s in symbols}
+    d, n = dt.date(2025, 1, 2), 0
+    px = {s: 70000.0 if currency_of(s) == "KRW" else 150.0 for s in symbols}
+    while n < days:
+        if d.weekday() < 5:
+            n += 1
+            t0 = dt.datetime(d.year, d.month, d.day, 9, 0, tzinfo=KST)
+            for s in symbols:
+                p = px[s] * math.exp(rnd.gauss(0, .01))  # 갭
+                drift, vol = rnd.gauss(0, .0003), rnd.uniform(.0008, .002)
+                for i in range(390):
+                    if rnd.random() < .02:
+                        drift = rnd.gauss(0, .0003)
+                    o = p
+                    c = o * math.exp(drift + rnd.gauss(0, vol))
+                    h, l = max(o, c) * (1 + abs(rnd.gauss(0, vol / 2))), min(o, c) * (1 - abs(rnd.gauss(0, vol / 2)))
+                    v = rnd.lognormvariate(8, .5) * (3 if i < 30 or i > 360 else 1)
+                    data[s].append({"t": (t0 + dt.timedelta(minutes=i)).isoformat(), "o": o, "h": h, "l": l, "c": c, "v": v})
+                    p = c
+                px[s] = p
+        d += dt.timedelta(days=1)
+    return data
+
+
 # ---------------- 시뮬레이션 ----------------
+def _ts(t):
+    d = dt.datetime.fromisoformat(str(t))
+    return d if d.tzinfo else d.replace(tzinfo=KST)
+
+
+def sessions(bars, gap_min=120):
+    """1분봉을 날(세션)별로 나눈다: 봉 사이가 gap_min 분 넘게 비면 새 세션."""
+    out, cur, prev = [], [], None
+    for k in bars:
+        t = _ts(k["t"])
+        if prev is not None and (t - prev).total_seconds() > gap_min * 60:
+            out.append(cur)
+            cur = []
+        cur.append({**k, "_t": t})
+        prev = t
+    if cur:
+        out.append(cur)
+    return out
+
+
+def simulate_day(cfg, data, fx=1400.0, slip=.05, every=None):
+    """단타 백테스트. 엔진의 단타 규칙(strategy.py 단타 부분 + core/orders 의 시간 규칙)을 1분봉에 돌린다."""
+    syms = [s for s in data if len(data[s]) >= 30]
+    every = every or max(1, round(cfg.DAY_CYCLE_SEC * max(1, len(syms)) / 60))
+    used = {currency_of(s) for s in syms}
+    cap = {c: v for c, v in (("KRW", cfg.CAPITAL_KRW), ("USD", cfg.CAPITAL_USD)) if c in used}
+    total0 = sum(v * (fx if c == "USD" else 1) for c, v in cap.items())
+    to_krw = lambda v, cur: v * fx if cur == "USD" else v  # noqa: E731
+    cash = dict(cap)
+    sl = slip / 100
+    by_day = {}
+    for s in syms:
+        for ses in sessions(data[s]):
+            by_day.setdefault(ses[0]["_t"].date().isoformat(), {})[s] = ses
+    trades, curve, fees = [], [], 0.0
+
+    def rt(s):
+        return S.round_trip_cost_pct(cfg.SIM_FEE_PCT, cfg.SIM_SELL_TAX_KR_PCT if currency_of(s) == "KRW" else 0.0)
+
+    for d in sorted(by_day):
+        day = by_day[d]
+        pos, last, ent = {}, {}, {}
+        orders, realized, trip = 0, 0.0, False
+
+        def close(s, px, why, t):
+            nonlocal fees, realized
+            p = pos.pop(s)
+            cost = est_cost(cfg, s, "SELL", p["q"] * px)
+            fees += to_krw(cost, p["cur"])
+            cash[p["cur"]] += p["q"] * px - cost
+            pnl = to_krw((px - p["entry"]) * p["q"] - cost - p["buy_cost"], p["cur"])
+            realized += pnl
+            trades.append({"symbol": s, "by": p["by"], "in": p["t"].isoformat(), "out": t.isoformat(),
+                           "entry": p["entry"], "exit": px, "q": p["q"], "pnl_krw": pnl,
+                           "ret_pct": (px / p["entry"] - 1) * 100, "why": why, "days": 0,
+                           "mins": (t - p["t"]).total_seconds() / 60})
+
+        events = sorted((k["_t"], s, i) for s, bars in day.items() for i, k in enumerate(bars))
+        for t, s, i in events:
+            bars = day[s]
+            k, start, end = bars[i], bars[0]["_t"], bars[-1]["_t"]
+            last[s] = k["c"]
+            left = (end - t).total_seconds() / 60 + 1  # 이 봉이 끝난 뒤 마감까지 남은 분
+            # 1) 보유: 손절·목표 → 시간 규칙 → 추적 손절 올리기
+            p = pos.get(s)
+            if p and p["i"] < i:
+                if k["o"] <= p["stop"]:
+                    close(s, k["o"] * (1 - sl), "손절(갭)", t)
+                elif k["l"] <= p["stop"]:
+                    close(s, p["stop"] * (1 - sl), "추적 손절" if p["trailed"] else "손절", t)
+                elif k["o"] >= p["tp"]:
+                    close(s, k["o"], "목표(갭)", t)
+                elif k["h"] >= p["tp"]:
+                    close(s, p["tp"], "목표", t)
+                elif left <= cfg.DAY_FLATTEN_MIN or i == len(bars) - 1:
+                    close(s, k["c"] * (1 - sl), "마감 전 청산", t)
+                elif cfg.DAY_MAX_HOLD_MIN > 0 and (t - p["t"]).total_seconds() >= cfg.DAY_MAX_HOLD_MIN * 60:
+                    close(s, k["c"] * (1 - sl), "보유시간 만료", t)
+                else:
+                    p["hi"] = max(p["hi"], k["h"])
+                    if cfg.DAY_BREAKEVEN_R > 0:
+                        new = S.day_trail(p["entry"], p["stop"], p["risk0"], p["hi"], rt(s), cfg.DAY_BREAKEVEN_R)
+                        if new > p["stop"] and k["c"] > new and \
+                                (not p["trailed"] or new - p["stop"] >= p["risk0"] * .25):
+                            p["stop"], p["trailed"] = new, True
+            # 2) 오늘 손실 한도
+            un = sum(to_krw((last[x] - q["entry"]) * q["q"], q["cur"]) for x, q in pos.items())
+            day_pct = (realized + un) / total0 * 100
+            if day_pct <= -cfg.DAILY_LOSS_PCT:
+                trip = True
+            # 3) 신규 매수 (엔진처럼 every 분마다 한 번씩 본다)
+            since = (t - start).total_seconds() / 60 + 1
+            if trip or s in pos or orders >= cfg.MAX_ORDERS_PER_DAY or i % every \
+                    or ent.get(s, 0) >= cfg.DAY_MAX_ENTRIES_PER_SYMBOL \
+                    or since < cfg.DAY_OPEN_RANGE_MIN or left < cfg.DAY_ENTRY_CUTOFF_MIN:
+                continue
+            seen = bars[:i + 1]
+            p0, cur = k["c"], currency_of(s)
+            sig = S.day_signals(seen, p0, cfg.DAY_OPEN_RANGE_MIN)
+            score = sum(v for v, _ in sig.values())
+            if not S.day_entry_ok(sig, score, cfg.DAY_MIN_SCORE):
+                continue
+            c = cap[cur]
+            plans = [pl for n in S.TRADERS
+                     if (pl := S.make_plan(n, p0, S.day_atr(seen), c, min(c * cfg.MAX_POSITION_PCT / 100, cash[cur]),
+                                           "atr", (S.DAY_MIN_STOP, S.DAY_MAX_STOP)))
+                     and S.day_cost_ok(pl, p0, rt(s), cfg.DAY_EDGE)]
+            _, live = S.review(plans)
+            budget = cfg.DAILY_LOSS_PCT + day_pct
+            live = [pl for pl in live if pl["loss"] * to_krw(c, cur) / total0 <= budget]
+            w = S.pick(live, score)
+            if not w:
+                continue
+            px = p0 * (1 + sl)
+            q = min(w["q"], math.floor(cash[cur] / (px * (1 + cfg.SIM_FEE_PCT / 100))))
+            if q < 1:
+                continue
+            cost = est_cost(cfg, s, "BUY", q * px)
+            fees += to_krw(cost, cur)
+            cash[cur] -= q * px + cost
+            orders += 1
+            ent[s] = ent.get(s, 0) + 1
+            stop = w["stop"] * px / p0
+            pos[s] = {"q": q, "entry": px, "stop": stop, "tp": w["tp"] * px / p0, "risk0": px - stop, "hi": px,
+                      "trailed": False, "by": w["n"], "cur": cur, "t": t, "i": i, "buy_cost": cost}
+        for s in list(pos):  # 데이터가 마감 전에 끊긴 경우
+            close(s, last[s], "마감 전 청산", day[s][-1]["_t"])
+        curve.append((d, sum(to_krw(cash[c], c) for c in cash), 0))
+
+    r = report(cfg, data, syms, trades, curve, total0, fees, "day")
+    r["avg_min"] = sum(t["mins"] for t in trades) / len(trades) if trades else 0.0
+    r["every_min"] = every
+    first = {s: data[s][0]["o"] for s in syms}
+    r["buy_hold_pct"] = sum(data[s][-1]["c"] / first[s] - 1 for s in syms) / len(syms) * 100 if syms else 0.0
+    return r
 def _day(t):
     return dt.date.fromisoformat(str(t)[:10])
 
@@ -239,10 +441,10 @@ ROWS = [("기간", lambda r: f"{r['from']} ~ {r['to']} ({r['days']}거래일)"),
         ("승률", lambda r: f"{r['win_rate']:.1f}%"),
         ("평균 이익 / 손실", lambda r: f"{r['avg_win_pct']:+.2f}% / {r['avg_loss_pct']:+.2f}%"),
         ("손익비(PF)", lambda r: f"{r['profit_factor']:.2f}"),
-        ("평균 보유", lambda r: f"{r['avg_days']:.1f}일"),
-        ("투자 중인 날", lambda r: f"{r['exposure_pct']:.0f}%"),
+        ("평균 보유", lambda r: f"{r['avg_min']:.0f}분" if r["stop_mode"] == "day" else f"{r['avg_days']:.1f}일"),
+        ("투자 중인 날", lambda r: "-" if r["stop_mode"] == "day" else f"{r['exposure_pct']:.0f}%"),
         ("수수료·세금", lambda r: f"{r['fees_krw']:,.0f}원")]
-LABEL = {"atr": "ATR 손절(현재)", "pct": "고정 비율(예전)"}
+LABEL = {"atr": "ATR 손절(현재)", "pct": "고정 비율(예전)", "day": "단타(당일 매매)"}
 
 
 def _pad(s, w):
@@ -276,7 +478,10 @@ def main(argv=None):
     ap.add_argument("--source", choices=["toss", "csv", "synthetic"], default="toss")
     ap.add_argument("--csv", help="CSV 폴더 (--source csv)")
     ap.add_argument("--symbols", help="종목코드 콤마 구분 (기본: .env 의 SYMBOLS)")
-    ap.add_argument("--days", type=int, default=500, help="일봉 개수 (기본 500 ≈ 2년)")
+    ap.add_argument("--days", type=int, default=500, help="일봉 개수 (기본 500 ≈ 2년) / 단타 synthetic 은 거래일 수")
+    ap.add_argument("--style", choices=["swing", "day"], default=Config.STYLE, help="swing(일봉) / day(단타, 1분봉)")
+    ap.add_argument("--bars", type=int, default=3000, help="단타: 토스 1분봉 개수 (기본 3000 ≈ 8거래일)")
+    ap.add_argument("--every", type=int, default=0, help="단타: 종목마다 몇 분에 한 번 판단 (기본 DAY_CYCLE_SEC×종목 수)")
     ap.add_argument("--stop", choices=["atr", "pct"], default=Config.STOP_MODE)
     ap.add_argument("--compare", action="store_true", help="ATR 과 고정 비율을 나란히 비교")
     ap.add_argument("--slip", type=float, default=.05, help="미끄러짐 %% (기본 0.05)")
@@ -285,6 +490,8 @@ def main(argv=None):
     a = ap.parse_args(argv)
     symbols = [s.strip() for s in a.symbols.split(",")] if a.symbols else [s for s, _ in Config.symbols()]
     fx = a.fx
+    if a.style == "day":
+        return main_day(a, symbols)
     if a.source == "toss":
         if not (Config.CLIENT_ID and Config.CLIENT_SECRET):
             raise SystemExit("토스 키가 없습니다. .env 에 TOSS_CLIENT_ID/SECRET 를 넣거나 --source csv 를 쓰세요")
@@ -301,9 +508,34 @@ def main(argv=None):
     modes = ["atr", "pct"] if a.compare else [a.stop]
     results = [simulate(Config, data, fx, m, a.slip) for m in modes]
     show(results)
+    save(results, a.source)
+
+
+def main_day(a, symbols):
+    fx = a.fx
+    if a.source == "toss":
+        if not (Config.CLIENT_ID and Config.CLIENT_SECRET):
+            raise SystemExit("토스 키가 없습니다. .env 에 TOSS_CLIENT_ID/SECRET 를 넣거나 --source csv 를 쓰세요")
+        data, fx = load_toss_minutes(Config, symbols, a.bars)
+    elif a.source == "csv":
+        if not a.csv:
+            raise SystemExit("--csv 폴더를 지정하세요")
+        data = load_csv_minutes(a.csv, symbols)
+    else:
+        print("⚠ 가짜 시세입니다. 프로그램 점검용이며 수익률에 의미가 없습니다.")
+        data = synthetic_minutes(symbols, min(a.days, 60), a.seed)
+    if not any(len(v) >= 30 for v in data.values()):
+        raise SystemExit("1분봉이 부족합니다 (종목당 30개 이상 필요)")
+    r = simulate_day(Config, data, fx, a.slip, a.every or None)
+    show([r])
+    print(f"※ 종목마다 {r['every_min']}분에 한 번 판단했습니다. 같은 봉 안의 움직임 순서는 알 수 없어 불리한 쪽으로 쳤습니다.")
+    save([r], a.source)
+
+
+def save(results, source):
     out = Path(Config.DATA_DIR) / "backtest"
     out.mkdir(parents=True, exist_ok=True)
-    body = json.dumps({"at": dt.datetime.now(KST).strftime("%Y-%m-%d %H:%M"), "source": a.source,
+    body = json.dumps({"at": dt.datetime.now(KST).strftime("%Y-%m-%d %H:%M"), "source": source,
                        "results": results}, ensure_ascii=False, default=str)
     (out / "latest.json").write_text(body, encoding="utf-8")
     (out / f"{dt.datetime.now(KST):%Y%m%d-%H%M%S}.json").write_text(body, encoding="utf-8")

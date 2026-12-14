@@ -72,7 +72,7 @@ def main(argv=None):
         bt = json.loads(f.read_text(encoding="utf-8"))
     dry = st if a.mode == "dry" else t.trade_stats(t.trades("dry"), cap)
     print("\n■ 실거래 준비도 (참고용, 모두 ✓ 이기 전엔 live 를 권하지 않습니다)")
-    for item, ok, val in t.readiness(dry, preds, bt, Config.TA_ENABLED):
+    for item, ok, val in t.readiness(dry, preds, bt, Config.TA_ENABLED, Config.STYLE):
         print(f"  {'✓' if ok else '✗'} {item} — {val}")
 
 

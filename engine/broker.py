@@ -80,6 +80,9 @@ class DemoBroker(_Sim):
     def market_open(self, symbol):
         return True
 
+    def session(self, symbol):
+        return None  # 가상 시세는 장 시간이 없다
+
     def prices(self, symbols):
         for s in symbols:
             self._step(s)
@@ -131,18 +134,24 @@ class TossBroker(_Sim):
         return self._cal[key]
 
     def market_open(self, symbol):
+        return self.session(symbol) is not None
+
+    def session(self, symbol):
+        """지금 열려 있는 정규장 (시작, 끝). 닫혀 있거나 조회 실패면 None."""
         now = dt.datetime.now(KST)
         try:
-            return any(a <= now < b for a, b in self._session(market_of(symbol)))
+            return next(((a, b) for a, b in self._session(market_of(symbol)) if a <= now < b), None)
         except TossError as e:
             log.warning("장 운영시간 조회 실패: %s", e)
-            return False
+            return None
 
     # ---- 시세 ----
     def prices(self, symbols):
         return self.api.prices(symbols)
 
     def candles(self, symbol, interval, count):
+        if count > 200:  # 한 번에 200개까지라 넘겨 가며 모은다 (단타: 오늘 1분봉 전체)
+            return self.api.candle_history(symbol, interval, count)
         return self.api.candles(symbol, interval, count)
 
     def usd_krw(self):

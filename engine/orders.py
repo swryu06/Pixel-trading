@@ -15,6 +15,7 @@ import logging
 import time
 import uuid
 
+from . import strategy as S
 from .broker import KST
 from .config import currency_of
 from .toss import TossError
@@ -56,6 +57,8 @@ class OrdersMixin:
         name = self.names[sym]
         with self.lock:
             self.s["day"]["orders"] += 1  # 접수 시점에 횟수 차감 (미체결이어도 1회)
+            ent = self.s["day"].setdefault("ent", {})  # 종목별 오늘 매수 횟수 (단타 재진입 제한)
+            ent[sym] = ent.get(sym, 0) + 1
         pend = self._pending_add("BUY", sym, w["q"], p0, plan=w)
         try:
             f = self.b.buy(sym, w["q"], p0, pend["coid"], self._placed(pend))
@@ -84,6 +87,7 @@ class OrdersMixin:
                "stop": avg * w["stop"] / p0, "tp": avg * w["tp"] / p0,
                "by": w["n"], "cur": cur, "opened": now_iso(), "prot": None, "buy_order": f.get("order_id"),
                "buy_cost_ps": buy_cost / f["q"], "ctx": w.get("ctx") or {}}
+        pos["risk0"], pos["hi"] = avg - pos["stop"], avg  # 처음 손절폭(1R)과 진입 뒤 최고가 (본전·추적 손절용)
         with self.lock:
             self.s["day"]["realized_krw"] -= buy_cost  # 매수 수수료는 산 날의 손익에 반영
             self.s["positions"].append(pos)
@@ -229,13 +233,60 @@ class OrdersMixin:
             last = px.get(p["symbol"])
             if last is None or not self.b.market_open(p["symbol"]):
                 continue
+            if self.day:
+                p["hi"] = max(p.get("hi", p["entry"]), last)
+                self._day_trail(p, last)
             if last <= p["stop"]:
-                self._sell(p, "손절가 도달")
-            elif self._expired(p):
+                self._sell(p, "추적 손절" if p.get("trailed") else "손절가 도달")
+            elif self.day and self._day_exit(p):
+                self._sell(p, self._day_exit(p))
+            elif not self.day and self._expired(p):
                 self._sell(p, f"보유 {self.cfg.MAX_HOLD_DAYS}일 경과 정리")
             elif last >= p["tp"] and not p.get("prot"):  # 익절은 OCO 가 있으면 토스에 맡긴다
                 self._sell(p, "목표가 도달")
         self.blocked()
+
+    # ---------- 단타 청산 규칙 ----------
+    def _day_exit(self, p):
+        """단타 포지션을 지금 정리해야 하면 이유를, 아니면 빈 문자열."""
+        now = dt.datetime.now(KST)
+        try:
+            opened = dt.datetime.fromisoformat(p["opened"])
+        except (KeyError, ValueError):
+            opened = now
+        ses = self.b.session(p["symbol"])
+        if ses:
+            if opened < ses[0]:
+                return "전날 미청산분 정리"
+            if (ses[1] - now).total_seconds() <= self.cfg.DAY_FLATTEN_MIN * 60:
+                return f"장 마감 {self.cfg.DAY_FLATTEN_MIN}분 전 청산"
+        if self.cfg.DAY_MAX_HOLD_MIN > 0 and (now - opened).total_seconds() >= self.cfg.DAY_MAX_HOLD_MIN * 60:
+            return f"보유 {self.cfg.DAY_MAX_HOLD_MIN}분 경과 정리"
+        return ""
+
+    def _day_trail(self, p, last):
+        """1R 오르면 손절을 본전 위로, 그 뒤로는 최고가-1R 로 따라 올린다. 토스 조건주문도 새 손절가로 다시 건다."""
+        if self.cfg.DAY_BREAKEVEN_R <= 0:
+            return
+        r = p.get("risk0") or 0
+        new = S.day_trail(p["entry"], p["stop"], r, p["hi"], self.rt_cost(p["symbol"]), self.cfg.DAY_BREAKEVEN_R)
+        if new <= p["stop"] or last <= new:
+            return
+        if p.get("trailed") and new - p["stop"] < r * .25:  # 조금씩은 옮기지 않음 (조건주문 재등록 줄이기)
+            return
+        if p.get("prot"):
+            try:
+                if not self.b.unprotect(p["prot"]):
+                    return  # 조건주문이 이미 발동 중
+            except TossError as e:
+                self._sys(f"⚠ 손절가 올리기 실패 (조건주문 취소 안 됨): {e}")
+                return
+            p["prot"] = None
+        old, p["stop"], p["trailed"] = p["stop"], new, True
+        self._sys(f"{self.names.get(p['symbol'], p['symbol'])} 손절가를 올립니다 {self.fmt(old, p['cur'])} → "
+                  f"{self.fmt(new, p['cur'])} (본전·추적 손절)", notify=False)
+        self._protect(p)
+        self.save()
 
     def _expired(self, p):
         if self.cfg.MAX_HOLD_DAYS <= 0:

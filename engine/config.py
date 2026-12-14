@@ -76,6 +76,18 @@ class Config:
     STOP_MODE = os.environ.get("STOP_MODE", "atr").lower()   # atr: 변동성 기준 손절 / pct: 예전 고정 비율
     MAX_HOLD_DAYS = _i("MAX_HOLD_DAYS", 14)                   # 보유 기간 한도 (달력 일수, 0이면 없음)
 
+    # 매매 스타일: swing(며칠~2주, 일봉) / day(단타: 당일 매매, 1분봉, 마감 전 전부 청산)
+    STYLE = os.environ.get("STYLE", "swing").lower()
+    DAY_CYCLE_SEC = _i("DAY_CYCLE_SEC", 60)              # 단타: 종목 하나를 분석하는 간격
+    DAY_OPEN_RANGE_MIN = _i("DAY_OPEN_RANGE_MIN", 15)    # 장 시작 후 이 시간은 시가 범위만 보고 사지 않음
+    DAY_ENTRY_CUTOFF_MIN = _i("DAY_ENTRY_CUTOFF_MIN", 60)  # 마감 이 시간 전부터 신규 매수 안 함
+    DAY_FLATTEN_MIN = _i("DAY_FLATTEN_MIN", 15)          # 마감 이 시간 전에 보유 전부 시장가 청산
+    DAY_MAX_HOLD_MIN = _i("DAY_MAX_HOLD_MIN", 120)       # 한 번 산 것을 들고 있는 최대 시간 (0이면 끔)
+    DAY_MIN_SCORE = _i("DAY_MIN_SCORE", 2)               # 진입에 필요한 애널리스트 점수 (최대 4)
+    DAY_EDGE = _f("DAY_EDGE", 3)                         # 목표 수익 ≥ 왕복 비용 × 이 배수
+    DAY_BREAKEVEN_R = _f("DAY_BREAKEVEN_R", 1.0)         # 손절폭의 이 배수만큼 오르면 본전·추적 손절 시작 (0이면 끔)
+    DAY_MAX_ENTRIES_PER_SYMBOL = _i("DAY_MAX_ENTRIES_PER_SYMBOL", 2)  # 같은 종목 하루 매수 횟수
+
     CYCLE_SEC = _i("CYCLE_SEC", 300)      # 종목 하나를 분석하는 간격
     MONITOR_SEC = _i("MONITOR_SEC", 15)   # 손절/익절 감시 간격
     FILL_TIMEOUT_SEC = _i("FILL_TIMEOUT_SEC", 60)  # 지정가 매수 미체결 시 취소까지
@@ -125,6 +137,10 @@ class Config:
 
     @classmethod
     def validate(cls):
+        if cls.STYLE not in ("swing", "day"):
+            raise SystemExit("STYLE 은 swing 또는 day 여야 합니다")
+        if cls.STYLE == "day" and cls.DAY_FLATTEN_MIN >= cls.DAY_ENTRY_CUTOFF_MIN:
+            raise SystemExit("DAY_FLATTEN_MIN 은 DAY_ENTRY_CUTOFF_MIN 보다 작아야 합니다")
         if cls.STOP_MODE not in ("atr", "pct"):
             raise SystemExit("STOP_MODE 는 atr 또는 pct 여야 합니다")
         if cls.MODE not in ("demo", "dry", "live"):

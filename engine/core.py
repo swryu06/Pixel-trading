@@ -44,6 +44,12 @@ def eun(word):
     return word + "은(는)"
 
 
+def _ts(t):
+    """봉 시각 문자열 → 시간대가 있는 datetime (시간대가 없으면 KST 로 본다)."""
+    d = dt.datetime.fromisoformat(str(t))
+    return d if d.tzinfo else d.replace(tzinfo=KST)
+
+
 def today():
     return dt.datetime.now(KST).date().isoformat()
 
@@ -52,6 +58,7 @@ class Engine(OrdersMixin):
     def __init__(self, cfg, broker):
         self.cfg, self.b = cfg, broker
         self.symbols = cfg.symbols()
+        self.day = cfg.STYLE == "day"  # 단타 (당일 매매)
         self.names = dict(self.symbols)
         self.lock = threading.RLock()
         self.file = cfg.DATA_DIR / "state.json"
@@ -127,7 +134,7 @@ class Engine(OrdersMixin):
     def status_text(self):
         with self.lock:
             d = self.s["day"]
-            lines = [f"모드 {self.cfg.MODE.upper()} · {'⛔ 긴급정지' if self.s['kill'] else '작동 중'} · 브레이커 {LABEL[self.breaker.level]}",
+            lines = [f"모드 {self.cfg.MODE.upper()} · {'단타' if self.day else '스윙'} · {'⛔ 긴급정지' if self.s['kill'] else '작동 중'} · 브레이커 {LABEL[self.breaker.level]}",
                      f"오늘 손익 {self.day_pnl_pct():+.2f}% (한도 -{self.cfg.DAILY_LOSS_PCT}%){' ⛔' if d['trip'] else ''}"
                      f" · 주문 {d['orders']}/{self.cfg.MAX_ORDERS_PER_DAY}회"]
             why = self.blocked()
@@ -301,6 +308,13 @@ class Engine(OrdersMixin):
         if not self.b.market_open(sym):
             self.stage(f"{name} 장 마감")
             return
+        if self.day:
+            wait = self._day_window(sym)
+            if wait:
+                self.stage(f"{name} · {wait}")
+                if self.research:
+                    self.research.get(sym)  # 기다리는 동안 AI 리서치를 미리 시작해 둔다
+                return
 
         # 0) AI 리서치 데스크 (TradingAgents) 의견
         ta = self.research.get(sym) if self.research else None
@@ -311,25 +325,22 @@ class Engine(OrdersMixin):
         self.stage(f"{name} · 애널리스트 자료 수집")
         for a in ("TARO", "DIANA", "NOVA", "VIBE"):
             self.st(a, "수집 중", "on")
-        day = self.b.candles(sym, "1d", 30)
-        mins = self.b.candles(sym, "1m", 32)
-        self.view["chart"] = mins[-32:]
-        if len(day) < 22:
+        got = self._read_day(sym) if self.day else self._read_swing(sym)
+        if not got:
             self.say("TARO", f"{name} 데이터가 부족해 이번엔 건너뜁니다")
             return
-        p0 = self.b.prices([sym]).get(sym) or mins[-1]["c"]  # 실시간 현재가
-        with self.lock:
-            self.s["last"][sym] = p0
-        a14 = S.atr(day)
-        sig = S.signals(day, p0)
+        p0, a14, sig = got
         for a, (_, msg) in sig.items():
             self.pause(.4)
             self.say(a, msg)
             self.st(a, "보고 완료", "done")
         score = sum(v for v, _ in sig.values())
-        self.track.predict("RULES", sym, ta_action(score), p0, score=score)  # 규칙 신호도 채점 대상 (하루 1건)
+        if not self.day:  # 단타 신호는 분 단위라 5·10일 채점 대상이 아니다
+            self.track.predict("RULES", sym, ta_action(score), p0, score=score)  # 규칙 신호도 채점 대상 (하루 1건)
         if ta:
-            tv = 2 if ta["action"] == "BUY" and ta["confidence"] >= self.cfg.TA_MIN_CONF else -2 if ta["action"] == "AVOID" else 0
+            # 단타: AI 의견은 '오늘 이 종목을 해도 되나'를 정하는 하루 방향 필터라 가산점은 +1 만
+            buy = 1 if self.day else 2
+            tv = buy if ta["action"] == "BUY" and ta["confidence"] >= self.cfg.TA_MIN_CONF else -2 if ta["action"] == "AVOID" else 0
             score += tv
             sig["TA"] = (tv, f"AI 리서치 {ta['action']} (확신 {ta['confidence']}): {ta['summary']}")
             self.say("TA", f"{ta['at']} 리서치 의견 {ta['action']} · 확신 {ta['confidence']} → 점수 {tv:+d}")
@@ -360,10 +371,18 @@ class Engine(OrdersMixin):
         plans = []
         for n in TRADERS:
             self.st(n, "계획 작성", "on"); self.pause(.5)
-            pl = S.make_plan(n, p0, a14, cap, min(room_pos, bp), self.cfg.STOP_MODE)
+            if self.day:
+                pl = S.make_plan(n, p0, a14, cap, min(room_pos, bp), "atr", (S.DAY_MIN_STOP, S.DAY_MAX_STOP))
+            else:
+                pl = S.make_plan(n, p0, a14, cap, min(room_pos, bp), self.cfg.STOP_MODE)
             if not pl:
                 self.say(n, "종목당 한도나 매수 가능 금액 때문에 살 수 있는 수량이 없습니다")
                 self.st(n, "계획 없음", "no")
+                continue
+            if self.day and not S.day_cost_ok(pl, p0, self.rt_cost(sym), self.cfg.DAY_EDGE):
+                self.say(n, f"목표 수익 {(pl['tp'] / p0 - 1) * 100:.2f}% 가 왕복 비용 {self.rt_cost(sym):.2f}%의 "
+                            f"{self.cfg.DAY_EDGE:g}배가 안 돼 계획을 내지 않습니다")
+                self.st(n, "비용 대비 작음", "no")
                 continue
             plans.append(pl)
             self.say(n, f"매수 {pl['q']}주 · 손절 {self.fmt(pl['stop'], cur)} · 목표 {self.fmt(pl['tp'], cur)}"
@@ -400,9 +419,15 @@ class Engine(OrdersMixin):
         if self.research:
             if not ta:
                 self.say("CEO", "AI 리서치 결과를 기다리는 중이라 결재를 보류합니다"); self.st("CEO", "리서치 대기", "no"); return
-            if ta["action"] != "BUY" or ta["confidence"] < self.cfg.TA_MIN_CONF:
+            if self.day and ta["action"] == "AVOID":
+                self.say("CEO", f"AI 리서치가 오늘 이 종목을 피하라(AVOID, 확신 {ta['confidence']})고 해서 단타도 하지 않습니다")
+                self.st("CEO", "리서치 반대", "no"); return
+            if not self.day and (ta["action"] != "BUY" or ta["confidence"] < self.cfg.TA_MIN_CONF):
                 self.say("CEO", f"AI 리서치가 {ta['action']}(확신 {ta['confidence']}) 의견이라 매수하지 않습니다")
                 self.st("CEO", "리서치 반대", "no"); return
+        if self.day and not S.day_entry_ok(sig, score, self.cfg.DAY_MIN_SCORE):
+            self.say("CEO", f"단타 진입 조건 미달 (점수 {score:+d}, 필요 {self.cfg.DAY_MIN_SCORE:+d} 이상 + VWAP 위). 관망합니다")
+            self.st("CEO", "관망", "no"); return
         if score <= -3:
             self.say("CEO", "분석이 전부 부정적이라 매수하지 않고 관망합니다"); self.st("CEO", "관망", "no"); return
         if not live:
@@ -421,6 +446,54 @@ class Engine(OrdersMixin):
         self.say("CEO", f"{w['n']}의 계획을 결재합니다{' (지금 시장에 맞는 성향)' if fit[w['n']] else ''}. [{tag}]")
         self.st("CEO", "결재 완료", "done")
         self.execute(sym, plan, p0)
+
+    # ---------- 시세 읽기 ----------
+    def _read_swing(self, sym):
+        day = self.b.candles(sym, "1d", 30)
+        mins = self.b.candles(sym, "1m", 32)
+        self.view["chart"] = mins[-32:]
+        if len(day) < 22:
+            return None
+        p0 = self.b.prices([sym]).get(sym) or mins[-1]["c"]  # 실시간 현재가
+        with self.lock:
+            self.s["last"][sym] = p0
+        return p0, S.atr(day), S.signals(day, p0)
+
+    def _read_day(self, sym):
+        """단타: 오늘 정규장 1분봉만 (어제 봉은 VWAP·시가 범위를 망친다)."""
+        mins = self.b.candles(sym, "1m", 400)
+        ses = self.b.session(sym)
+        if ses:
+            mins = [k for k in mins if "t" not in k or _ts(k["t"]) >= ses[0]]
+        self.view["chart"] = mins[-32:]
+        if len(mins) < 5:
+            return None
+        p0 = self.b.prices([sym]).get(sym) or mins[-1]["c"]
+        with self.lock:
+            self.s["last"][sym] = p0
+        return p0, S.day_atr(mins), S.day_signals(mins, p0, self.cfg.DAY_OPEN_RANGE_MIN)
+
+    # ---------- 단타 시간 규칙 ----------
+    def rt_cost(self, sym):
+        """왕복 비용 추정 (%)."""
+        tax = self.cfg.SIM_SELL_TAX_KR_PCT if currency_of(sym) == "KRW" else 0.0
+        return S.round_trip_cost_pct(self.cfg.SIM_FEE_PCT, tax)
+
+    def _day_window(self, sym):
+        """지금 이 종목을 새로 사면 안 되는 이유 (시간·횟수). 괜찮으면 빈 문자열."""
+        n = self.s["day"].get("ent", {}).get(sym, 0)
+        if n >= self.cfg.DAY_MAX_ENTRIES_PER_SYMBOL:
+            return f"오늘 이 종목 매수 {n}회를 다 썼습니다"
+        ses = self.b.session(sym)
+        if not ses:
+            return ""
+        now = dt.datetime.now(KST)
+        since, left = (now - ses[0]).total_seconds() / 60, (ses[1] - now).total_seconds() / 60
+        if since < self.cfg.DAY_OPEN_RANGE_MIN:
+            return f"시가 범위 만드는 중 ({self.cfg.DAY_OPEN_RANGE_MIN - since:.0f}분 뒤 매수 시작)"
+        if left < self.cfg.DAY_ENTRY_CUTOFF_MIN:
+            return f"마감 {self.cfg.DAY_ENTRY_CUTOFF_MIN}분 전이라 신규 매수 마감"
+        return ""
 
     # ---------- 결재 요청 (Munder Difflin 'Ask me' 방식) ----------
     # 열린 요청 = 질문이 있고, 답(a)이나 기각(dismissedAt)이 '문자열로' 적히지 않은 것. 처리된 요청(done)은 기록일 뿐이다.
@@ -512,7 +585,7 @@ class Engine(OrdersMixin):
                     if self.view["stage"] not in ("한도 도달 · 신규 매수 중단",) and "장 마감" not in self.view["stage"]:
                         self.stage("다음 분석 대기")
                     slow = 2 if self.breaker.level != "healthy" else 1  # 주의 단계: 분석 간격 2배
-                    next_cycle = time.time() + self.cfg.CYCLE_SEC * slow
+                    next_cycle = time.time() + (self.cfg.DAY_CYCLE_SEC if self.day else self.cfg.CYCLE_SEC) * slow
                 self.breaker.record_ok()
             except Exception as e:
                 self.breaker.record_error()
@@ -535,7 +608,7 @@ class Engine(OrdersMixin):
                 pos.append({**p, "name": self.names.get(p["symbol"], p["symbol"]), "last": last,
                             "ret": (last / p["entry"] - 1) * 100})
             return {
-                "mode": self.cfg.MODE, "stage": self.view["stage"], "cur": self.view["cur"],
+                "mode": self.cfg.MODE, "style": self.cfg.STYLE, "stage": self.view["stage"], "cur": self.view["cur"],
                 "curName": self.names.get(self.view["cur"], self.view["cur"]),
                 "curCcy": currency_of(self.view["cur"]),
                 "last": self.s["last"].get(self.view["cur"]), "chart": self.view["chart"],
@@ -579,7 +652,7 @@ class Engine(OrdersMixin):
         mine = self.track.trade_stats(self.track.trades(), cap)
         dry = mine if self.cfg.MODE == "dry" else self.track.trade_stats(self.track.trades("dry"), cap)
         preds = self.track.pred_stats(self.track.predictions(), self.cfg.TA_MIN_CONF)
-        ready = self.track.readiness(dry, preds, self._backtest_raw(), bool(self.research))
+        ready = self.track.readiness(dry, preds, self._backtest_raw(), bool(self.research), self.cfg.STYLE)
         out = {"mode": self.cfg.MODE, "trades": mine, "preds": preds,
                "ready": [{"item": a, "ok": b, "val": v} for a, b, v in ready]}
         self._perf = (out, time.time())

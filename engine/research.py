@@ -24,6 +24,15 @@ DEPTH = {
 }
 
 
+HORIZON = {
+    "swing": "for a swing trade held from a few days to two weeks",
+    # 단타: AI 는 장중 타이밍이 아니라 '오늘 이 종목으로 당일 매수(롱) 단타를 해도 되나'를 정하는 하루 방향 필터
+    "day": ("as today's directional filter for intraday long-only day trades (bought and sold within today's "
+            "session; entries are timed by separate intraday rules). Use AVOID when news, earnings, events or "
+            "the trend make long day trades in it risky today"),
+}
+
+
 class Research:
     def __init__(self, cfg, engine):
         self.cfg, self.e = cfg, engine
@@ -62,7 +71,7 @@ class Research:
             what = f"{name} (ticker {sym})"
         return (
             f"Do {DEPTH.get(self.cfg.TA_DEPTH, DEPTH['snapshot'])} of {what}. "
-            "Then decide, for a swing trade held from a few days to two weeks, whether to BUY now, "
+            f"Then decide, {HORIZON.get(self.cfg.STYLE, HORIZON['swing'])}, whether to BUY now, "
             "HOLD (open no new position) or AVOID. Weigh the bull and the bear case and the main risks. "
             "End your answer with exactly one line in this form and nothing after it:\n"
             'VERDICT {"action":"BUY|HOLD|AVOID","confidence":<0-100>,'

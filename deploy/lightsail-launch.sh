@@ -73,6 +73,9 @@ if [ ! -f "$ENV" ]; then
   echo "  처음에는 dry(실제 시세, 가상 주문)를 권장합니다. live 는 나중에 .env 에서 바꾸세요."
   MODE="$(ask '실행 모드 demo/dry' 'dry')"; [ "$MODE" = live ] && { echo "  live 는 여기서 켤 수 없습니다. dry 로 설정합니다"; MODE=dry; }
   setkv MODE "$MODE"
+  STYLE="$(ask '매매 스타일 day(단타: 당일 매매, 마감 전 전부 청산)/swing(며칠~2주)' 'day')"
+  [ "$STYLE" = swing ] || STYLE=day
+  setkv STYLE "$STYLE"
   setkv CAPITAL_KRW "$(ask '엔진에 맡길 원화 자본' '1000000')"
   setkv CAPITAL_USD "$(ask '엔진에 맡길 달러 자본' '700')"
   if [ "$(ask 'AI 리서치(TradingAgents) 켜기 y/n' 'y')" = y ]; then
