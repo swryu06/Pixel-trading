@@ -1,0 +1,122 @@
+"""설정. 환경변수 또는 프로젝트 폴더의 .env 파일에서 읽는다."""
+import os
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def _load_dotenv():
+    f = ROOT / ".env"
+    if not f.exists():
+        return
+    for line in f.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        v = v.strip().strip('"').strip("'")
+        if v:  # 빈 값은 넘기지 않음 (TradingAgents 에 저장된 키를 가리지 않도록)
+            os.environ.setdefault(k.strip(), v)
+
+
+_load_dotenv()
+
+
+def _f(name, default):
+    return float(os.environ.get(name, default))
+
+
+def _i(name, default):
+    return int(os.environ.get(name, default))
+
+
+class Config:
+    # 실행 모드: demo(가상 시세+가상 주문) / dry(실제 시세+가상 주문) / live(실제 주문)
+    MODE = os.environ.get("MODE", "demo").lower()
+    LIVE_CONFIRM = os.environ.get("LIVE_CONFIRM", "")
+
+    CLIENT_ID = os.environ.get("TOSS_CLIENT_ID", "")
+    CLIENT_SECRET = os.environ.get("TOSS_CLIENT_SECRET", "")
+    ACCOUNT_SEQ = os.environ.get("TOSS_ACCOUNT_SEQ", "")  # 비우면 첫 번째 계좌
+    BASE_URL = os.environ.get("TOSS_BASE_URL", "https://openapi.tossinvest.com")
+
+    # 종목: 코드=표시이름 (콤마 구분)
+    SYMBOLS = os.environ.get("SYMBOLS", "005930=삼성전자,000660=SK하이닉스,NVDA=NVDA,TSLA=TSLA")
+
+    # 이 엔진이 굴릴 수 있는 돈 (계좌 전체가 아님)
+    CAPITAL_KRW = _f("CAPITAL_KRW", 10_000_000)
+    CAPITAL_USD = _f("CAPITAL_USD", 7_000)
+
+    # 안전장치
+    MAX_POSITION_PCT = _f("MAX_POSITION_PCT", 30)   # 종목당 최대 투자금 (자본 대비 %)
+    DAILY_LOSS_PCT = _f("DAILY_LOSS_PCT", 2)        # 일일 최대 손실 (전체 자본 대비 %)
+    MAX_ORDERS_PER_DAY = _i("MAX_ORDERS_PER_DAY", 10)  # 하루 신규 매수 주문 횟수
+
+    CYCLE_SEC = _i("CYCLE_SEC", 300)      # 종목 하나를 분석하는 간격
+    MONITOR_SEC = _i("MONITOR_SEC", 15)   # 손절/익절 감시 간격
+    FILL_TIMEOUT_SEC = _i("FILL_TIMEOUT_SEC", 60)  # 지정가 매수 미체결 시 취소까지
+
+    DASHBOARD_HOST = os.environ.get("DASHBOARD_HOST", "127.0.0.1")
+    DASHBOARD_PORT = _i("DASHBOARD_PORT", 8787)
+    DASHBOARD_TOKEN = os.environ.get("DASHBOARD_TOKEN", "")
+
+    # AI 리서치 데스크 (Tauric Research TradingAgents)
+    TA_ENABLED = os.environ.get("TA_ENABLED", "false").lower() in ("1", "true", "yes")
+    # 기본: 프로젝트에 포함된 vendor/TradingAgents 빌드본, 없으면 전역 설치된 tradingagents
+    _VENDOR_TA = ROOT / "vendor" / "TradingAgents" / "dist" / "cli" / "main.js"
+    TA_CMD = os.environ.get("TA_CMD") or (f'node "{_VENDOR_TA}"' if _VENDOR_TA.exists() else "tradingagents")
+    TA_MODEL = os.environ.get("TA_MODEL", "")            # 예: anthropic/claude-sonnet-5-5 (비우면 TradingAgents 기본값)
+    TA_DEPTH = os.environ.get("TA_DEPTH", "snapshot")    # snapshot(빠름) / full(깊지만 느리고 비쌈)
+    TA_MIN_CONF = _i("TA_MIN_CONF", 60)                  # 이 확신도 이상의 BUY 만 결재
+    TA_REFRESH_HOURS = _f("TA_REFRESH_HOURS", 24)        # 같은 종목을 다시 분석하기까지
+    TA_TIMEOUT_SEC = _i("TA_TIMEOUT_SEC", 900)
+    TA_MAX_TOKENS = _i("TA_MAX_TOKENS", 1_500_000)        # 분석 1회 토큰 상한
+    TA_MAX_RUNS_PER_DAY = _i("TA_MAX_RUNS_PER_DAY", 8)    # 하루 분석 횟수 상한 (비용 상한)
+    TA_KOSDAQ = {s.strip() for s in os.environ.get("TA_KOSDAQ", "").split(",") if s.strip()}  # 코스닥 종목코드
+
+    # 결재 방식: auto(CEO 가 바로 결재) / ask(대시보드에서 사람이 승인해야 매수) — Munder Difflin 'Ask me' 방식
+    APPROVAL_MODE = os.environ.get("APPROVAL_MODE", "auto").lower()
+    APPROVAL_TIMEOUT_SEC = _i("APPROVAL_TIMEOUT_SEC", 600)
+    APPROVAL_MAX_DRIFT_PCT = _f("APPROVAL_MAX_DRIFT_PCT", 1.0)  # 승인 사이 가격이 이만큼 넘게 움직이면 취소
+
+    # 서킷 브레이커 (Munder Difflin breaker 이식)
+    BREAKER_ERROR_LIMIT = _i("BREAKER_ERROR_LIMIT", 5)     # 연속 오류
+    BREAKER_REPEAT_LIMIT = _i("BREAKER_REPEAT_LIMIT", 3)   # 같은 주문 거절 반복
+    BREAKER_HARD_STOP = os.environ.get("BREAKER_HARD_STOP", "false").lower() in ("1", "true", "yes")
+
+    RESEARCH_KEEP = _i("RESEARCH_KEEP", 200)  # AI 리서치 보고서 보관 개수 (+최근 30일은 하루 1개씩 더)
+
+    DATA_DIR = Path(os.environ.get("DATA_DIR", ROOT / "data"))
+
+    @classmethod
+    def symbols(cls):
+        out = []
+        for part in cls.SYMBOLS.split(","):
+            part = part.strip()
+            if not part:
+                continue
+            code, _, name = part.partition("=")
+            out.append((code.strip(), (name or code).strip()))
+        return out
+
+    @classmethod
+    def validate(cls):
+        if cls.MODE not in ("demo", "dry", "live"):
+            raise SystemExit(f"MODE 는 demo / dry / live 중 하나여야 합니다 (지금: {cls.MODE})")
+        if cls.MODE in ("dry", "live") and not (cls.CLIENT_ID and cls.CLIENT_SECRET):
+            raise SystemExit("dry/live 모드에는 TOSS_CLIENT_ID, TOSS_CLIENT_SECRET 가 필요합니다")
+        if cls.APPROVAL_MODE not in ("auto", "ask"):
+            raise SystemExit("APPROVAL_MODE 는 auto / ask 중 하나여야 합니다")
+        if cls.MODE == "live" and cls.LIVE_CONFIRM != "I_UNDERSTAND_REAL_MONEY":
+            raise SystemExit("실제 주문을 내려면 LIVE_CONFIRM=I_UNDERSTAND_REAL_MONEY 를 설정하세요")
+        if cls.DASHBOARD_HOST not in ("127.0.0.1", "localhost") and len(cls.DASHBOARD_TOKEN) < 16:
+            raise SystemExit("대시보드를 외부에 열려면 16자 이상의 DASHBOARD_TOKEN 이 필요합니다")
+
+
+def market_of(symbol: str) -> str:
+    """KRX 종목은 숫자로 시작하는 6자리 코드, 그 외는 미국 티커로 본다."""
+    return "KR" if len(symbol) == 6 and symbol[0].isdigit() else "US"
+
+
+def currency_of(symbol: str) -> str:
+    return "KRW" if market_of(symbol) == "KR" else "USD"

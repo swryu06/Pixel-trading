@@ -1,0 +1,6 @@
+.env
+data/
+__pycache__/
+*.pyc
+vendor/TradingAgents/node_modules/
+vendor/TradingAgents/dist/

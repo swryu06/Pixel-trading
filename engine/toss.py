@@ -1,0 +1,146 @@
+"""토스증권 Open API REST 클라이언트 (공식 OpenAPI 명세 v1.2.32 기준, 표준 라이브러리만 사용)."""
+import json
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+
+
+class TossError(Exception):
+    def __init__(self, status, code, message, request_id=None):
+        super().__init__(f"[{status}] {code}: {message}")
+        self.status, self.code, self.message, self.request_id = status, code, message, request_id
+
+
+class TossClient:
+    def __init__(self, base_url, client_id, client_secret, account_seq=None):
+        self.base = base_url.rstrip("/")
+        self.cid, self.secret = client_id, client_secret
+        self.account_seq = int(account_seq) if account_seq else None
+        self._token, self._exp = None, 0.0
+        self._lock = threading.Lock()
+
+    # ---- 인증 ----
+    def _issue_token(self):
+        # client 당 유효 토큰은 1개, 재발급 시 이전 토큰은 즉시 무효 → 한 프로세스에서만 발급
+        body = urllib.parse.urlencode({
+            "grant_type": "client_credentials",
+            "client_id": self.cid,
+            "client_secret": self.secret,
+        }).encode()
+        req = urllib.request.Request(self.base + "/oauth2/token", data=body, method="POST",
+                                     headers={"Content-Type": "application/x-www-form-urlencoded"})
+        try:
+            with urllib.request.urlopen(req, timeout=15) as r:
+                data = json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            try:
+                d = json.loads(e.read())
+            except Exception:
+                d = {}
+            if e.code == 403:
+                raise TossError(403, d.get("error", "access_denied"),
+                                "허용되지 않은 IP 입니다. 토스증권 WTS 설정 > Open API > 허용 IP 관리 에 서버 IP 를 등록하세요")
+            raise TossError(e.code, d.get("error", "auth_failed"), d.get("error_description", str(e)))
+        self._token = data["access_token"]
+        self._exp = time.time() + int(data.get("expires_in", 600)) - 30
+
+    def _auth(self):
+        with self._lock:
+            if not self._token or time.time() >= self._exp:
+                self._issue_token()
+            return self._token
+
+    # ---- 공통 요청 ----
+    def request(self, method, path, params=None, body=None, account=False, _retry=3):
+        url = self.base + path
+        if params:
+            url += "?" + urllib.parse.urlencode({k: v for k, v in params.items() if v is not None})
+        headers = {"Authorization": "Bearer " + self._auth(), "Accept": "application/json"}
+        data = None
+        if body is not None:
+            data = json.dumps(body).encode()
+            headers["Content-Type"] = "application/json"
+        if account:
+            headers["X-Tossinvest-Account"] = str(self.get_account_seq())
+        req = urllib.request.Request(url, data=data, method=method, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=15) as r:
+                raw = r.read()
+                return json.loads(raw).get("result") if raw else None
+        except urllib.error.HTTPError as e:
+            try:
+                err = json.loads(e.read()).get("error") or {}
+            except Exception:
+                err = {}
+            if isinstance(err, str):  # OAuth2 형식 오류
+                err = {"code": err}
+            if e.code == 401 and _retry:
+                self._token = None
+                return self.request(method, path, params, body, account, _retry - 1)
+            if e.code == 429 and _retry:
+                time.sleep(float(e.headers.get("Retry-After") or 1))
+                return self.request(method, path, params, body, account, _retry - 1)
+            raise TossError(e.code, err.get("code", "http-error"), err.get("message", str(e)), err.get("requestId"))
+
+    # ---- 계좌 ----
+    def get_account_seq(self):
+        if self.account_seq is None:
+            accts = self.request("GET", "/api/v1/accounts") or []
+            if not accts:
+                raise TossError(0, "no-account", "종합매매 계좌가 없습니다")
+            self.account_seq = int(accts[0]["accountSeq"])
+        return self.account_seq
+
+    # ---- 시세 ----
+    def prices(self, symbols):
+        res = self.request("GET", "/api/v1/prices", {"symbols": ",".join(symbols)}) or []
+        return {p["symbol"]: float(p["lastPrice"]) for p in res}
+
+    def candles(self, symbol, interval, count):
+        res = self.request("GET", "/api/v1/candles", {"symbol": symbol, "interval": interval, "count": count})
+        out = []
+        for c in (res or {}).get("candles", []):
+            out.append({"t": c["timestamp"], "o": float(c["openPrice"]), "h": float(c["highPrice"]),
+                        "l": float(c["lowPrice"]), "c": float(c["closePrice"]), "v": float(c["volume"] or 0)})
+        out.reverse()  # API 는 최신순 → 오래된 순으로
+        return out
+
+    def market_calendar(self, market):
+        return self.request("GET", f"/api/v1/market-calendar/{market}")
+
+    def usd_krw(self):
+        r = self.request("GET", "/api/v1/exchange-rate", {"baseCurrency": "USD", "quoteCurrency": "KRW"})
+        return float(r["midRate"])
+
+    # ---- 자산 ----
+    def holdings(self):
+        r = self.request("GET", "/api/v1/holdings", account=True) or {}
+        return {i["symbol"]: float(i["quantity"]) for i in r.get("items", [])}
+
+    def buying_power(self, currency):
+        r = self.request("GET", "/api/v1/buying-power", {"currency": currency}, account=True)
+        return float(r["cashBuyingPower"])
+
+    # ---- 주문 ----
+    def place_order(self, symbol, side, quantity, order_type="LIMIT", price=None):
+        body = {
+            "clientOrderId": uuid.uuid4().hex,
+            "symbol": symbol,
+            "side": side,
+            "orderType": order_type,
+            "timeInForce": "DAY",
+            "quantity": f"{float(quantity):g}",  # 14.0 → "14" (정수 수량만 허용)
+        }
+        if order_type == "LIMIT":
+            body["price"] = str(price)
+        r = self.request("POST", "/api/v1/orders", body=body, account=True)  # clientOrderId 덕분에 재시도해도 중복 주문 안 됨
+        return r["orderId"]
+
+    def get_order(self, order_id):
+        return self.request("GET", f"/api/v1/orders/{order_id}", account=True)
+
+    def cancel_order(self, order_id):
+        return self.request("POST", f"/api/v1/orders/{order_id}/cancel", account=True)

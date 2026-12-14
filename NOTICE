@@ -1,0 +1,12 @@
+This project includes TradingAgents (https://github.com/TauricResearch/TradingAgents),
+Copyright 2026 Tauric Research, licensed under the Apache License 2.0.
+See vendor/TradingAgents/LICENSE. It is included unmodified.
+
+This project includes code ported from Munder Difflin Classic
+(https://github.com/HarnessMD/munder-difflin), Copyright (c) 2026 Chaitanya Giri,
+licensed under the MIT License (see licenses/munder-difflin-LICENSE):
+  - engine/redact.py     ← src/shared/redactSecrets.ts
+  - engine/breaker.py    ← src/main/breaker.ts (policy, adapted to trading)
+  - engine/retention.py  ← src/shared/retention.ts (planReap)
+  - engine/core.py       'Ask me' open/closed rule ← src/shared/humanAsk.ts
+No Munder Difflin art assets (LimeZu tiles or character sprites) are included.
