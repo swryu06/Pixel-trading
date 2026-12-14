@@ -89,8 +89,10 @@ class OrdersMixin:
             self.s["positions"].append(pos)
             self.s["orders"].insert(0, self._order_row("매수", sym, f["q"], avg, w["n"]))
             self.s["orders"] = self.s["orders"][:50]
-        self.say("GUARD", f"{name} {f['q']:g}주 @{self.fmt(avg, cur)} 체결 (수수료 {buy_cost:,.0f}원) · "
-                          f"오늘 주문 {self.s['day']['orders']}/{self.cfg.MAX_ORDERS_PER_DAY}회")
+        self.say("GUARD", f"🟢 {name} {f['q']:g}주 매수 @{self.fmt(avg, cur)} 체결 (수수료 {buy_cost:,.0f}원) · "
+                          f"손절 {self.fmt(pos['stop'], cur)} / 목표 {self.fmt(pos['tp'], cur)} · "
+                          f"오늘 주문 {self.s['day']['orders']}/{self.cfg.MAX_ORDERS_PER_DAY}회",
+                 notify=self.cfg.NOTIFY_TRADES)
         self.save()
         self._protect(pos)
 
@@ -157,7 +159,10 @@ class OrdersMixin:
                 self.s["positions"].remove(p)
             self.s["orders"].insert(0, self._order_row("매도", p["symbol"], q, avg, p["by"], why))
             self.s["orders"] = self.s["orders"][:50]
-        self.say(p["by"], f"{why} 청산 {q:g}주 @{self.fmt(avg, p['cur'])} (비용 포함 오늘 손익 반영 {pnl:+,.0f}원)")
+        name = self.names.get(p["symbol"], p["symbol"])
+        self.say(p["by"], f"{'📉' if avg < p['entry'] else '📈'} {name} {why} 청산 {q:g}주 @{self.fmt(avg, p['cur'])} "
+                          f"({(avg / p['entry'] - 1) * 100:+.2f}%, 비용 포함 오늘 손익 반영 {pnl:+,.0f}원)",
+                 notify=self.cfg.NOTIFY_TRADES)
         try:
             self._journal(p, q, avg, pnl, why)
         except Exception as e:  # 기록 실패가 매매를 막지 않게

@@ -11,6 +11,7 @@ import uuid
 from pathlib import Path
 
 from .breaker import LABEL, Breaker
+from .notify import HELP, Telegram
 from .perf import Tracker, ta_action
 from .broker import KST
 from .config import currency_of
@@ -64,6 +65,11 @@ class Engine(OrdersMixin):
         # 화면용 (저장 안 함)
         self.view = {"stage": "시작 중", "cur": self.symbols[0][0], "chart": [],
                      "agents": {a: ["대기", ""] for a in AGENTS}}
+        self.tg = None
+        if cfg.TELEGRAM_BOT_TOKEN and cfg.TELEGRAM_CHAT_ID:
+            self.tg = Telegram(cfg.TELEGRAM_BOT_TOKEN, cfg.TELEGRAM_CHAT_ID, cfg.TELEGRAM_API,
+                               cfg.TELEGRAM_POLL_SEC).start(self, cfg.TELEGRAM_COMMANDS)
+        self._daily_sent = set()
         self.research = None
         if cfg.TA_ENABLED:
             from .research import Research
@@ -84,13 +90,112 @@ class Engine(OrdersMixin):
             tmp.replace(self.file)
 
     # ---------- 화면/로그 ----------
-    def say(self, who, msg):
+    def say(self, who, msg, notify=None):
+        """사무실 로그. notify=None 이면 경고(⚠)·차단(⛔)만 텔레그램으로도 보낸다."""
         msg = redact(str(msg))
         t = dt.datetime.now(KST).strftime("%m-%d %H:%M:%S")
         with self.lock:
             self.s["log"].append([t, who, msg])
             self.s["log"] = self.s["log"][-200:]
         log.info("%s %s", who, msg)
+        if notify is None:
+            notify = "⚠" in msg or "⛔" in msg
+        if notify:
+            self.notify(f"{who} · {msg}")
+
+    def notify(self, text, buttons=None):
+        if self.tg:
+            tag = {"live": "💰실거래", "dry": "🧪DRY", "demo": "🎮DEMO"}[self.cfg.MODE]
+            self.tg.send(f"[{tag}] {text}", buttons)
+
+    # ---------- 텔레그램 명령 ----------
+    def status_text(self):
+        with self.lock:
+            d = self.s["day"]
+            lines = [f"모드 {self.cfg.MODE.upper()} · {'⛔ 긴급정지' if self.s['kill'] else '작동 중'} · 브레이커 {LABEL[self.breaker.level]}",
+                     f"오늘 손익 {self.day_pnl_pct():+.2f}% (한도 -{self.cfg.DAILY_LOSS_PCT}%){' ⛔' if d['trip'] else ''}"
+                     f" · 주문 {d['orders']}/{self.cfg.MAX_ORDERS_PER_DAY}회"]
+            why = self.blocked()
+            if why:
+                lines.append(f"신규 매수 멈춤: {why}")
+            if self.s["positions"]:
+                lines.append("보유")
+                for p in self.s["positions"]:
+                    last = self.s["last"].get(p["symbol"], p["entry"])
+                    lines.append(f" · {self.names.get(p['symbol'], p['symbol'])} {p['qty']:g}주 {(last / p['entry'] - 1) * 100:+.2f}%"
+                                 f" (손절 {self.fmt(p['stop'], p['cur'])} / 목표 {self.fmt(p['tp'], p['cur'])})"
+                                 f"{' 🛡' if p.get('prot') else ''}")
+            else:
+                lines.append("보유 없음")
+            asks = self.open_asks()
+            if asks:
+                lines.append(f"승인 대기 {len(asks)}건")
+        return "\n".join(lines)
+
+    def report_text(self):
+        P = self.perf_summary(0)
+        t = P["trades"]
+        lines = [f"성적 ({self.cfg.MODE}) · 거래 {t['trades']}회"]
+        if t["trades"]:
+            lines.append(f"승률 {t['win_rate']:.1f}% · PF {t['profit_factor']:.2f} · 누적 {t['pnl_krw']:+,.0f}원 · 낙폭 {t['mdd_pct']:.2f}%")
+        for src, o in P["preds"].items():
+            h = o["h"]["10"]
+            if h["n"]:
+                lines.append(f"{'AI' if src == 'TA' else '규칙'} 10일 채점 {h['n']}건 · 맞힘 {h['hit_rate'] or 0:.0f}% "
+                             f"(그냥 오름 {h['base_up']:.0f}%) · BUY−AVOID {h['spread'] if h['spread'] is not None else 0:+.2f}%p")
+        ok = sum(r["ok"] for r in P["ready"])
+        lines.append(f"실거래 준비도 {ok}/{len(P['ready'])}")
+        lines += [f" {'✓' if r['ok'] else '✗'} {r['item']} ({r['val']})" for r in P["ready"]]
+        return "\n".join(lines)
+
+    def on_command(self, cmd):
+        if cmd in ("/status", "/s"):
+            return self.status_text()
+        if cmd in ("/report", "/r"):
+            return self.report_text()
+        if cmd == "/kill":
+            self.set_kill(True)
+            return "⛔ 긴급정지했습니다. 신규 매수를 멈추고 손절·익절 감시는 계속합니다. 해제: /resume"
+        if cmd == "/resume":
+            self.set_kill(False)
+            return "긴급정지를 해제했습니다"
+        return HELP
+
+    def on_button(self, data):
+        parts = data.split(":")
+        if len(parts) == 3 and parts[0] == "ask" and parts[2] in ("approve", "reject"):
+            ok = self.answer_ask(parts[1], parts[2] == "approve")
+            if not ok:
+                return "이미 처리됐거나 만료된 요청입니다"
+            return "승인했습니다. 가격을 다시 확인한 뒤 주문합니다" if parts[2] == "approve" else "반려했습니다"
+        return "알 수 없는 버튼입니다"
+
+    def daily_summary(self, now=None):
+        """NOTIFY_DAILY_AT 시각이 지나면 하루 한 번 요약을 보낸다."""
+        if not self.tg or not self.cfg.NOTIFY_DAILY_AT.strip():
+            return False
+        now = now or dt.datetime.now(KST)
+        sent = False
+        for hm in self.cfg.NOTIFY_DAILY_AT.split(","):
+            hm = hm.strip()
+            key = f"{now.date()} {hm}"
+            try:
+                h, m = map(int, hm.split(":"))
+            except ValueError:
+                continue
+            if key in self._daily_sent or (now.hour, now.minute) < (h, m):
+                continue
+            self._daily_sent.add(key)
+            if (now.hour * 60 + now.minute) - (h * 60 + m) > 60:  # 한참 지나서 켜졌으면 건너뜀
+                continue
+            today_trades = [t for t in self.track.trades() if t["at"][:10] == now.date().isoformat()]
+            body = [f"📋 하루 요약 {now:%m-%d %H:%M}", self.status_text()]
+            if today_trades:
+                body.append("오늘 청산")
+                body += [f" · {t['name']} {t['why']} {t['ret_pct']:+.2f}% ({t['pnl_krw']:+,.0f}원)" for t in today_trades]
+            self.notify("\n".join(body))
+            sent = True
+        return sent
 
     def st(self, who, text, cls=""):
         self.view["agents"][who] = [text, cls]
@@ -311,7 +416,10 @@ class Engine(OrdersMixin):
              "expires": time.time() + self.cfg.APPROVAL_TIMEOUT_SEC}
         with self.lock:
             self.s["asks"] = [x for x in self.s["asks"] if not x.get("done")][-20:] + [a]
-        self.say("CEO", f"결재 요청을 올렸습니다: {a['q']}. {self.cfg.APPROVAL_TIMEOUT_SEC // 60}분 안에 대시보드에서 승인해 주세요")
+        self.say("CEO", f"결재 요청을 올렸습니다: {a['q']}. {self.cfg.APPROVAL_TIMEOUT_SEC // 60}분 안에 대시보드에서 승인해 주세요",
+                 notify=False)
+        self.notify(f"🙋 결재 요청\n{a['q']}\n{self.cfg.APPROVAL_TIMEOUT_SEC // 60}분 안에 답이 없으면 취소됩니다",
+                    [[("✔ 승인", f"ask:{a['id']}:approve"), ("✘ 반려", f"ask:{a['id']}:reject")]])
         self.st("CEO", "승인 대기", "on")
         self.save()
 
@@ -333,7 +441,7 @@ class Engine(OrdersMixin):
                 if time.time() > a["expires"]:
                     a["dismissedAt"] = dt.datetime.now(KST).isoformat(timespec="seconds")
                     a["done"] = True
-                    self.say("CEO", f"{a['name']} 결재 요청이 시간 안에 승인되지 않아 취소했습니다")
+                    self.say("CEO", f"{a['name']} 결재 요청이 시간 안에 승인되지 않아 취소했습니다", notify=True)
                     self.save()
                 continue
             a["done"] = True
@@ -343,12 +451,12 @@ class Engine(OrdersMixin):
                 continue
             why = self.blocked()
             if why or not self.b.market_open(a["symbol"]):
-                self.say("CEO", f"승인됐지만 {why or '장이 닫혀'} 매수하지 않습니다")
+                self.say("CEO", f"승인됐지만 {why or '장이 닫혀'} 매수하지 않습니다", notify=True)
                 continue
             px = self.b.prices([a["symbol"]]).get(a["symbol"], a["p0"])
             drift = abs(px / a["p0"] - 1) * 100
             if drift > self.cfg.APPROVAL_MAX_DRIFT_PCT:
-                self.say("CEO", f"승인 사이 가격이 {drift:.2f}% 움직여 계획이 낡았습니다. 매수하지 않습니다")
+                self.say("CEO", f"승인 사이 가격이 {drift:.2f}% 움직여 계획이 낡았습니다. 매수하지 않습니다", notify=True)
                 continue
             self.say("CEO", f"사장님 승인: {a['q']}")
             self.execute(a["symbol"], a["plan"], px)
@@ -356,7 +464,7 @@ class Engine(OrdersMixin):
     # ---------- 루프 ----------
     def run_forever(self, stop_event):
         mode = {"demo": "데모 (가상 시세·가상 주문)", "dry": "DRY-RUN (실제 시세·가상 주문)", "live": "LIVE (실제 주문)"}[self.cfg.MODE]
-        self.say("CEO", f"엔진 시작 · 모드 {mode}")
+        self.say("CEO", f"엔진 시작 · 모드 {mode}", notify=True)
         if self.cfg.MODE == "live":
             try:
                 bad = [r["item"] for r in self.perf_summary(0)["ready"] if not r["ok"]]
@@ -371,6 +479,7 @@ class Engine(OrdersMixin):
                     self._swept = today()
                     sweep(self.cfg.DATA_DIR / "research", "*.md", self.cfg.RESEARCH_KEEP, 30)
                 self.evaluate_predictions()
+                self.daily_summary()
                 self.monitor()
                 self.process_asks()
                 if time.time() >= next_cycle:
@@ -389,7 +498,7 @@ class Engine(OrdersMixin):
                 stop_event.wait(30)
             level, _, msg = self.breaker.beat()
             if msg:
-                self.say("GUARD", msg)
+                self.say("GUARD", msg, notify=True)
             if level == "stopped" and not self.s["kill"]:
                 self.set_kill(True)
             stop_event.wait(self.cfg.MONITOR_SEC)
@@ -478,5 +587,6 @@ class Engine(OrdersMixin):
             self.s["kill"] = bool(on)
             if not on and self.breaker.level == "stopped":  # 사람이 풀면 브레이커도 처음부터
                 self.breaker = Breaker(self.cfg.BREAKER_ERROR_LIMIT, self.cfg.BREAKER_REPEAT_LIMIT, self.cfg.BREAKER_HARD_STOP)
-        self.say("GUARD", "⛔ 긴급정지: 신규 매수를 멈춥니다 (보유 포지션의 손절·익절 감시는 계속)" if on else "긴급정지 해제")
+        self.say("GUARD", "⛔ 긴급정지: 신규 매수를 멈춥니다 (보유 포지션의 손절·익절 감시는 계속)" if on else "긴급정지 해제",
+                 notify=True)
         self.save()

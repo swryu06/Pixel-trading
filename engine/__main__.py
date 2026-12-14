@@ -37,6 +37,10 @@ def main():
     eng.run_forever(stop)
     eng.save()
     logging.info("엔진 종료")
+    if eng.tg:
+        eng.notify("🛑 엔진이 멈췄습니다." + (" 보유 종목의 손절·익절은 토스 조건주문이 계속 지킵니다"
+                                            if Config.MODE == "live" and eng.s["positions"] else ""))
+        eng.tg.stop()
 
 
 if __name__ == "__main__":

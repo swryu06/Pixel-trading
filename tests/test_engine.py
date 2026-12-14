@@ -23,6 +23,7 @@ from engine.ticks import align  # noqa: E402
 from engine import backtest as BT, strategy as S  # noqa: E402
 from engine.perf import Tracker, market_date  # noqa: E402
 from mock_toss import MockToss  # noqa: E402
+from mock_telegram import TOKEN, MockTelegram  # noqa: E402
 
 C.Engine.pause = lambda self, sec=0: None
 DEFAULTS = {k: getattr(Config, k) for k in dir(Config) if k.isupper()}
@@ -495,6 +496,92 @@ class TestTaPrediction(Base):
         p = [x for x in e.track.predictions() if x["src"] == "TA"]
         self.assertEqual((p[0]["action"], p[0]["conf"]), ("BUY", 77))
         self.assertAlmostEqual(p[0]["price"], b.px["005930"])
+
+
+# ---------------- 텔레그램 ----------------
+class TestTelegram(Base):
+    CHAT = 5550001
+
+    def setUp(self):
+        super().setUp()
+        PORT[0] += 1
+        self.tg = MockTelegram().start(PORT[0])
+        Config.TELEGRAM_BOT_TOKEN, Config.TELEGRAM_CHAT_ID = TOKEN, str(self.CHAT)
+        Config.TELEGRAM_API, Config.TELEGRAM_POLL_SEC = f"http://127.0.0.1:{PORT[0]}", 1
+        from engine.notify import Telegram
+        Telegram.DEDUPE_SEC = 600
+        self.e, self.b = self.demo()
+
+    def tearDown(self):
+        self.e.tg.stop()
+        self.tg.stop()
+        super().tearDown()
+
+    def test_trade_and_warning_alerts(self):
+        self.e.execute("005930", {"n": "ACE", "q": 10, "stop": 70000, "tp": 73000, "loss": .1, "rr": 2}, 71200)
+        self.b.px["005930"] = 69000
+        self.e.monitor()
+        self.e.say("GUARD", "⚠ 조건주문 등록 실패: 테스트")
+        self.e.say("GUARD", "⚠ 조건주문 등록 실패: 테스트")  # 같은 내용은 한 번만
+        self.e.say("TARO", "5일선 위")                         # 일반 대화는 안 보냄
+        got = self.tg.wait_for(lambda m: "조건주문 등록 실패" in m["text"])
+        self.assertTrue(got)
+        time.sleep(1.5)
+        t = self.tg.texts()
+        self.assertTrue(any("🟢 삼성전자 10주 매수" in x and x.startswith("[🎮DEMO]") for x in t), t)
+        self.assertTrue(any("📉 삼성전자 손절가 도달 청산" in x for x in t), t)
+        self.assertEqual(sum("조건주문 등록 실패" in x for x in t), 1)
+        self.assertFalse(any("5일선" in x for x in t))
+
+    def test_commands_only_from_my_chat(self):
+        self.tg.push_message(999, "/kill")               # 남의 채팅
+        time.sleep(1.5)
+        self.assertFalse(self.e.s["kill"])
+        self.tg.push_message(self.CHAT, "/kill")
+        self.assertTrue(self.tg.wait_for(lambda m: "긴급정지했습니다" in m["text"]))
+        self.assertTrue(self.e.s["kill"])
+        self.tg.push_message(self.CHAT, "/status@my_bot")
+        st = self.tg.wait_for(lambda m: m["text"].startswith("모드 DEMO"))
+        self.assertIn("⛔ 긴급정지", st[0]["text"])
+        self.tg.push_message(self.CHAT, "/resume")
+        self.assertTrue(self.tg.wait_for(lambda m: "해제했습니다" in m["text"]))
+        self.assertFalse(self.e.s["kill"])
+        self.assertTrue(all(str(m["chat_id"]) == str(self.CHAT) for m in self.tg.sent))  # 내 채팅에만 보냄
+
+    def test_approve_by_button(self):
+        Config.APPROVAL_MODE = "ask"
+        self.e.analyze("005930")
+        ask = self.e.open_asks()[0]
+        req = self.tg.wait_for(lambda m: "결재 요청" in m["text"] and "reply_markup" in m)
+        kb = req[0]["reply_markup"]["inline_keyboard"][0]
+        self.assertEqual(kb[0]["callback_data"], f"ask:{ask['id']}:approve")
+        self.tg.push_button(999, kb[0]["callback_data"])  # 남이 누른 버튼은 무시
+        time.sleep(1.5)
+        self.assertFalse(self.e.open_asks()[0].get("a"))
+        self.tg.push_button(self.CHAT, kb[0]["callback_data"])
+        end = time.time() + 8
+        while time.time() < end and not any(c[0] == "editMessageText" for c in self.tg.calls):
+            time.sleep(.05)
+        self.e.process_asks()
+        self.assertEqual([p["symbol"] for p in self.e.s["positions"]], ["005930"])
+
+    def test_rate_limit_retry_and_daily_summary(self):
+        self.tg.rate_limit_once = True
+        now = dt.datetime.now(C.KST).replace(hour=15, minute=45)
+        self.assertTrue(self.e.daily_summary(now))
+        self.assertFalse(self.e.daily_summary(now))  # 하루 한 번
+        self.assertTrue(self.tg.wait_for(lambda m: "📋 하루 요약" in m["text"]))
+        late = now.replace(hour=20)
+        self.e._daily_sent.clear()
+        self.assertFalse(self.e.daily_summary(late))  # 한참 지나 켜졌으면 보내지 않음
+
+    def test_token_never_logged(self):
+        from engine.notify import Telegram, TelegramError
+        bad = Telegram(TOKEN, "1", "http://127.0.0.1:1")  # 연결 실패
+        with self.assertRaises(TelegramError) as c:
+            bad.call("getMe")
+        self.assertNotIn(TOKEN, str(c.exception))
+        self.assertNotIn(TOKEN, redact(f"url bot{TOKEN}/sendMessage"))
 
 
 if __name__ == "__main__":

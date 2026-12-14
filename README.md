@@ -83,6 +83,32 @@ dry 모드로 지켜보는 동안 실거래로 넘어갈지 판단할 근거를 
   - 토스 데이터 백테스트 PF 1.1 이상
   - (AI를 켰다면) 확신 높은 AI BUY 의견 20건 이상이 평균보다 나을 것
 
+## 텔레그램 알림과 명령
+
+서버의 엔진이 폰 텔레그램으로 알려 주고, 텔레그램으로 간단히 조종할 수 있습니다. `sudo pixel-setup`이 연결을 도와줍니다. 이미 설치했다면 한 번 더 실행하세요. 텔레그램 단계만 다시 묻습니다.
+
+**알림**: 모드 표시(💰실거래 / 🧪DRY / 🎮DEMO)가 붙습니다.
+- 엔진 시작과 종료
+- 매수 체결 🟢, 청산 📈📉 (수익률, 비용 포함 손익)
+- 경고 ⚠ (주문 거절, 조건주문 실패, 오류)와 차단 ⛔ (일일 손실 한도, 긴급정지)
+- 서킷 브레이커 단계 변화
+- 결재 요청: **승인·반려 버튼**이 함께 옵니다
+- 하루 요약: `NOTIFY_DAILY_AT`, 기본 15:40
+- 같은 내용은 10분에 한 번만 보냅니다. 10분에 20건이 넘으면 5분 동안 줄입니다.
+
+**명령**: 설정한 내 채팅(`TELEGRAM_CHAT_ID`)에서 온 것만 따릅니다. 다른 사람이 봇을 찾아 말을 걸어도 무시합니다.
+- `/status`: 손익, 보유, 한도, 승인 대기
+- `/report`: 성적과 실거래 준비도
+- `/kill`: 긴급정지
+- `/resume`: 긴급정지 해제
+- `/help`: 도움말
+
+**직접 설정할 때**
+- `.env`에 `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`를 넣습니다.
+- `python3 -m engine.notify --find-chat`: 봇에게 말을 건 뒤 실행하면 chat id를 찾아 줍니다.
+- `python3 -m engine.notify --test`: 시험 메시지를 보냅니다.
+- 봇 토큰은 로그에 나오지 않게 가립니다.
+
 ## AI 리서치 데스크 (Tauric Research TradingAgents)
 
 [TradingAgents](https://github.com/TauricResearch/TradingAgents)(Apache-2.0)를 **AI 리서치 데스크**로 붙였습니다. 켜면 매매 흐름이 이렇게 바뀝니다.
@@ -184,6 +210,7 @@ engine/
   backtest.py    백테스트 (python3 -m engine.backtest)
   perf.py        거래 일지, 예측 채점, 실거래 준비도
   report.py      성적표 (python3 -m engine.report)
+  notify.py      텔레그램 알림·명령
   core.py        사무실 파이프라인 + 안전장치 + 상태 저장
   research.py    AI 리서치 데스크 (TradingAgents 호출)
   breaker.py     서킷 브레이커 (Munder Difflin 이식)

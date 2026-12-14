@@ -63,6 +63,15 @@ class Config:
     SIM_FEE_PCT = _f("SIM_FEE_PCT", 0.015)
     SIM_SELL_TAX_KR_PCT = _f("SIM_SELL_TAX_KR_PCT", 0.2)
 
+    # 텔레그램 알림 (notify.py). 둘 다 있어야 켜짐
+    TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+    TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "")
+    TELEGRAM_API = os.environ.get("TELEGRAM_API", "https://api.telegram.org")
+    TELEGRAM_COMMANDS = os.environ.get("TELEGRAM_COMMANDS", "true").lower() == "true"  # /kill 등 명령·결재 버튼 받기
+    TELEGRAM_POLL_SEC = _i("TELEGRAM_POLL_SEC", 50)
+    NOTIFY_TRADES = os.environ.get("NOTIFY_TRADES", "true").lower() == "true"   # 매수·청산 알림
+    NOTIFY_DAILY_AT = os.environ.get("NOTIFY_DAILY_AT", "15:40")                # 하루 요약 시각 (KST, 콤마로 여러 개, 비우면 끔)
+
     # 전략 (strategy.py)
     STOP_MODE = os.environ.get("STOP_MODE", "atr").lower()   # atr: 변동성 기준 손절 / pct: 예전 고정 비율
     MAX_HOLD_DAYS = _i("MAX_HOLD_DAYS", 14)                   # 보유 기간 한도 (달력 일수, 0이면 없음)
