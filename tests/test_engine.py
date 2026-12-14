@@ -20,6 +20,7 @@ from engine.redact import redact, register  # noqa: E402
 from engine.research import Research  # noqa: E402
 from engine.retention import plan_reap  # noqa: E402
 from engine.ticks import align  # noqa: E402
+from engine import backtest as BT, strategy as S  # noqa: E402
 from mock_toss import MockToss  # noqa: E402
 
 C.Engine.pause = lambda self, sec=0: None
@@ -283,6 +284,132 @@ class TestRecovery(LiveBase):
                              "by": "ZEN", "cur": "KRW", "opened": "t", "prot": None}]
         e.reconcile()
         self.assertTrue(e.s["positions"][0]["prot"])
+
+
+# ---------------- 전략·백테스트 ----------------
+def bar(t, o, h, l, c, v=1000):
+    return {"t": t, "o": o, "h": h, "l": l, "c": c, "v": v}
+
+
+class TestStrategy(unittest.TestCase):
+    def test_atr(self):
+        day = [bar(i, 100, 102, 98, 100) for i in range(20)]
+        self.assertAlmostEqual(S.atr(day), 4.0)
+        day.append(bar(20, 110, 111, 109, 110))  # 갭: 전일 종가 100 → 고가 111 = 11
+        self.assertAlmostEqual(S.atr(day), (4 * 13 + 11) / 14)
+
+    def test_plan_is_risk_sized(self):
+        cap = 10_000_000
+        pl = S.make_plan("ACE", 50_000, 1_000, cap, cap)  # 손절폭 1.5 ATR = 1,500원
+        self.assertAlmostEqual(pl["stop"], 48_500)
+        self.assertAlmostEqual(pl["tp"], 53_000)
+        self.assertLessEqual(pl["loss"], S.TRADERS["ACE"]["risk"] + 1e-9)  # 손실위험이 위험 한도 이하
+        self.assertEqual(pl["q"], 13)  # 10,000,000 × 0.2% / 1,500 = 13.3주
+        wide = S.make_plan("ACE", 50_000, 100, cap, cap)  # 변동이 작으면 비중 한도(20%)가 먼저 걸림
+        self.assertEqual(wide["q"], 40)
+        self.assertIsNone(S.make_plan("ACE", 50_000, 1_000, cap, 10_000))  # 돈이 모자라면 계획 없음
+
+    def test_stop_width_is_clamped(self):
+        pl = S.make_plan("BLITZ", 10_000, 1, 10_000_000, 10_000_000)
+        self.assertAlmostEqual(10_000 - pl["stop"], 10_000 * S.MIN_STOP)
+        pl = S.make_plan("ZEN", 10_000, 5_000, 10_000_000, 10_000_000)
+        self.assertAlmostEqual(10_000 - pl["stop"], 10_000 * S.MAX_STOP)
+
+    def test_pct_mode_matches_old_rule(self):
+        pl = S.make_plan("ACE", 50_000, 1_000, 10_000_000, 10_000_000, "pct")
+        self.assertAlmostEqual(pl["stop"], 50_000 * .992)
+        self.assertEqual(pl["q"], 40)
+
+    def test_all_traders_can_pass_review(self):
+        cap = 10_000_000
+        plans = [S.make_plan(n, 50_000, 1_000, cap, cap) for n in S.TRADERS]
+        _, live = S.review(plans)
+        self.assertEqual(len(live), 3)  # 위험 기준 수량이라 리스크팀 심사에 막히지 않음
+
+
+class TestBacktest(Base):
+    def run_bt(self, bars, mode="atr"):
+        return BT.simulate(Config, {"005930": bars}, 1400, mode, slip=0)
+
+    @staticmethod
+    def date(i):
+        return (dt.date(2026, 1, 1) + dt.timedelta(days=i)).isoformat()
+
+    def rising(self, n=30):
+        out, p = [], 50_000.0
+        for i in range(n):
+            o, c = p, p * 1.004
+            out.append(bar(self.date(i), o, c * 1.001, o * .999, c, 1000 + (600 if i == n - 1 else 0)))
+            p = c
+        return out
+
+    def test_gap_down_sells_at_open_with_costs(self):
+        Config.MAX_HOLD_DAYS = 0
+        bars = self.rising(23)
+        p0 = bars[-1]["c"]
+        bars.append(bar("2026-02-01", p0 * .9, p0 * .91, p0 * .89, p0 * .9))  # 다음 날 10% 갭 하락
+        r = self.run_bt(bars)
+        t = r["trade_list"][0]
+        self.assertEqual(t["why"], "손절(갭)")
+        self.assertAlmostEqual(t["exit"], p0 * .9)
+        gross = (t["exit"] - t["entry"]) * t["q"]
+        self.assertLess(t["pnl_krw"], gross)  # 수수료·세금이 빠짐
+        self.assertGreater(r["fees_krw"], 0)
+
+    def test_same_day_stop_and_target_counts_as_stop(self):
+        Config.MAX_HOLD_DAYS = 0
+        bars = self.rising(23)
+        p0 = bars[-1]["c"]
+        bars.append(bar("2026-02-01", p0, p0 * 1.2, p0 * .8, p0))
+        self.assertEqual(self.run_bt(bars)["trade_list"][0]["why"], "손절")
+
+    def test_time_exit(self):
+        Config.MAX_HOLD_DAYS = 3
+        bars = self.rising(23)
+        p0 = bars[-1]["c"]
+        for i in range(5):  # 손절도 목표도 안 닿고 옆으로
+            bars.append(bar(self.date(23 + i), p0, p0 * 1.001, p0 * .999, p0))
+        r = self.run_bt(bars)
+        self.assertEqual(r["trade_list"][0]["why"], "기간만료")
+        self.assertEqual(r["trade_list"][0]["days"], 3)
+
+    def test_synthetic_runs_and_reports(self):
+        data = BT.synthetic(["005930", "NVDA"], 200)
+        for m in ("atr", "pct"):
+            r = BT.simulate(Config, data, 1400, m)
+            self.assertGreater(r["trades"], 0)
+            self.assertEqual(len(r["curve"]), 200)
+            self.assertTrue(-100 < r["return_pct"] < 1000)
+
+    def test_csv_loader(self):
+        d = Path(self.tmp.name)
+        (d / "005930.csv").write_text("Date,Open,High,Low,Close,Adj Close,Volume\n"
+                                      "2026-01-03,2,3,1,2,2,10\n2026-01-02,1,2,1,1,1,10\n", encoding="utf-8")
+        rows = BT.load_csv(d, ["005930"])["005930"]
+        self.assertEqual([r["t"] for r in rows], ["2026-01-02", "2026-01-03"])  # 날짜순 정렬
+
+
+class TestTimeExitEngine(Base):
+    def test_engine_sells_after_max_hold_days(self):
+        Config.MAX_HOLD_DAYS = 14
+        e, b = self.demo()
+        old = (dt.datetime.now(C.KST) - dt.timedelta(days=15)).isoformat(timespec="seconds")
+        e.s["positions"] = [{"symbol": "005930", "qty": 5, "entry": 1, "base": 1, "stop": 0, "tp": 1e12,
+                             "by": "ZEN", "cur": "KRW", "opened": old}]
+        e.monitor()
+        self.assertEqual(e.s["positions"], [])
+        self.assertIn("보유 14일 경과 정리", " ".join(self.logs(e)))
+
+
+class TestCandlePaging(LiveBase):
+    def test_history_pages_back(self):
+        from engine.toss import TossClient
+        api = lambda: TossClient(Config.BASE_URL, "id", "secret")  # noqa: E731
+        rows = api().candle_history("005930", "1d", 420)
+        self.assertEqual(len(rows), 420)
+        self.assertEqual(len({r["t"] for r in rows}), 420)
+        self.assertTrue(all(a["t"] < b["t"] for a, b in zip(rows, rows[1:])))  # 오래된 순, 중복 없음
+        self.assertEqual(len(api().candle_history("005930", "1d", 999)), 450)  # 끝에서 멈춤
 
 
 if __name__ == "__main__":

@@ -26,7 +26,7 @@ canvas.ch{width:100%;image-rendering:pixelated;display:block;background:#0b0e1c;
 .ag .rl,.ag .stt{display:block;font-size:11px}
 .ag.on{opacity:1}.ag.on canvas{animation:bob .5s steps(2) infinite}.ag.done{opacity:1}.ag.done .stt::before{content:'✔ ';color:var(--ok)}.ag.no{opacity:1}.ag.no .stt::before{content:'✘ ';color:var(--up)}
 @keyframes bob{50%{transform:translateY(-4px)}}
-#log{height:240px;overflow-y:auto;padding:8px;font-size:13px}#log p{margin:0 0 5px}#log b{color:var(--acc)}#log s{text-decoration:none;color:var(--mute);font-size:11px}
+#log{height:240px;overflow-y:auto;padding:8px;font-size:13px}#log p{margin:0 0 5px}#log b{color:var(--acc)}#log s,.card s{text-decoration:none;color:var(--mute);font-size:11px}
 table{width:100%;border-collapse:collapse;font-size:13px}td{padding:5px;border-bottom:2px dashed var(--mute)}
 .card{padding:10px;margin-bottom:10px}
 .bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;justify-content:center;padding:10px 10px calc(10px + env(safe-area-inset-bottom,0px));background:var(--bg);border-top:3px solid var(--line)}
@@ -46,6 +46,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}td{padding:5px;border-b
 <section id="v2" class="hide">
 <div class="px card"><b>안전장치</b><table id="safe"></table></div>
 <div class="px card hide" id="rsc"><b>AI 리서치 의견 (TradingAgents)</b><table id="rs"></table></div>
+<div class="px card hide" id="btc"><b>백테스트 (최근 실행)</b><table id="bt"></table></div>
 <div class="px card"><b>보유 포지션</b><table id="pos"></table></div>
 <div class="px card"><b>주문 기록</b><table id="ord"></table></div>
 </section>
@@ -86,6 +87,8 @@ $('#safe').innerHTML='<tr><td>종목당 최대 투자금</td><td>자본의 '+L.p
 $('#pos').innerHTML=s.positions.length?s.positions.map(p=>'<tr><td>'+esc(p.name)+' '+p.qty+'주</td><td>'+fm(p.entry,p.cur)+'</td><td class="'+(p.ret>=0?'up':'dn')+'">'+sg(p.ret)+'</td><td>손절 '+fm(p.stop,p.cur)+'<br>목표 '+fm(p.tp,p.cur)+'</td></tr>').join(''):'<tr><td>없음</td></tr>';
 $('#ord').innerHTML=s.orders.length?s.orders.map(o=>'<tr><td>'+esc(o.t)+'</td><td>'+esc(o.name)+' '+o.side+' '+o.qty+'주'+(o.note?' ('+esc(o.note)+')':'')+'</td><td>'+fm(o.price,o.cur)+'</td><td>'+esc(o.by)+(o.mode==='live'?'':' · 가상')+'</td></tr>').join(''):'<tr><td>아직 없음</td></tr>';
 aiRoom.classList.toggle('hide',!s.taEnabled);$('#rsc').classList.toggle('hide',!s.taEnabled);
+if(s.backtest){$('#btc').classList.remove('hide');const B=s.backtest,L={atr:'ATR 손절',pct:'고정 비율'},f=(v,d)=>(v>0?'+':'')+v.toFixed(d===undefined?2:d);
+$('#bt').innerHTML='<tr><td colspan="3"><s>'+esc(B.at)+' · '+esc(B.source)+' · '+esc(B.from)+'~'+esc(B.to)+'</s></td></tr>'+B.results.map(r=>'<tr><td>'+esc(L[r.mode]||r.mode)+'</td><td><b class="'+(r.ret>0?'up':'dn')+'">'+f(r.ret)+'%</b><br><s>보유 '+f(r.bh,0)+'%</s></td><td>'+r.trades+'회 · 승률 '+r.win.toFixed(0)+'% · PF '+r.pf.toFixed(2)+' · 낙폭 '+r.mdd.toFixed(1)+'%</td></tr>').join('');}
 $('#rs').innerHTML=s.research&&s.research.length?s.research.map(r=>'<tr><td>'+esc(r.name)+'<br><s>'+esc(r.at||'')+'</s></td><td>'+(r.error?'⚠ 실패':'<b class="'+(r.action==='BUY'?'up':r.action==='AVOID'?'dn':'')+'">'+esc(r.action)+'</b> '+r.confidence)+'</td><td>'+esc(r.error||r.summary||'')+'</td></tr>').join(''):'<tr><td>아직 없음 (장중 첫 분석 때 시작)</td></tr>';
 const B=s.breaker||{level:'healthy'};$('#brk').textContent=B.level==='healthy'?'':' · 🔌 브레이커 '+B.label+(B.reason?' ('+B.reason+')':'');$('#brk').className='brk-'+B.level;
 const A=s.asks||[];$('#askc').classList.toggle('hide',!A.length);

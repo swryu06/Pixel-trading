@@ -8,6 +8,7 @@ import time
 import os
 import traceback
 import uuid
+from pathlib import Path
 
 from .breaker import LABEL, Breaker
 from .broker import KST
@@ -17,14 +18,11 @@ from .redact import redact, register
 from .retention import sweep
 from .toss import TossError
 
+from . import strategy as S
+from .strategy import RISK, TRADERS
+
 log = logging.getLogger("engine")
 
-TRADERS = {  # 이름: (자본 대비 기본 비중, 손절폭, 목표폭)
-    "ACE": (.20, .008, .016),
-    "BLITZ": (.35, .006, .012),
-    "ZEN": (.10, .012, .024),
-}
-RISK = {"GUARD": .15, "SHIELD": .25, "LOCK": .40}  # 계획당 허용 손실 (해당 통화 자본 대비 %)
 AGENTS = ["TA", "TARO", "DIANA", "NOVA", "VIBE", "BULL", "BEAR", "CEO", *TRADERS, *RISK]
 
 
@@ -190,28 +188,16 @@ class Engine(OrdersMixin):
         for a in ("TARO", "DIANA", "NOVA", "VIBE"):
             self.st(a, "수집 중", "on")
         day = self.b.candles(sym, "1d", 30)
-        mins = self.b.candles(sym, "1m", 60)
+        mins = self.b.candles(sym, "1m", 32)
         self.view["chart"] = mins[-32:]
-        if len(day) < 21 or len(mins) < 31:
+        if len(day) < 22:
             self.say("TARO", f"{name} 데이터가 부족해 이번엔 건너뜁니다")
             return
         p0 = self.b.prices([sym]).get(sym) or mins[-1]["c"]  # 실시간 현재가
         with self.lock:
             self.s["last"][sym] = p0
-        closes = [k["c"] for k in day]
-        ma5 = sum(closes[-5:]) / 5
-        r20 = (closes[-1] / closes[-21] - 1) * 100
-        vol5 = sum(k["v"] for k in day[-6:-1]) / 5 or 1
-        vr = day[-1]["v"] / vol5
-        day_up = day[-1]["c"] >= day[-1]["o"]
-        mom = (mins[-1]["c"] / mins[-31]["c"] - 1) * 100
-
-        sig = {
-            "TARO": (1 if p0 > ma5 else -1, f"5일선 {'위' if p0 > ma5 else '아래'}, 단기 {'상승' if p0 > ma5 else '하락'} 흐름"),
-            "DIANA": (1 if r20 > 3 else -1 if r20 < -3 else 0, f"20일 수익률 {r20:+.1f}%"),
-            "NOVA": ((1 if day_up else -1) if vr > 1.3 else 0, f"거래량 5일 평균의 {vr:.1f}배, 오늘 {'양봉' if day_up else '음봉'}"),
-            "VIBE": (1 if mom > .3 else -1 if mom < -.3 else 0, f"최근 30분 {mom:+.2f}%"),
-        }
+        a14 = S.atr(day)
+        sig = S.signals(day, p0)
         for a, (_, msg) in sig.items():
             self.pause(.4)
             self.say(a, msg)
@@ -245,33 +231,25 @@ class Engine(OrdersMixin):
             self.say("GUARD", f"매수 가능 금액 조회 실패: {e}")
             return
         plans = []
-        for n, (base, s, t) in TRADERS.items():
+        for n in TRADERS:
             self.st(n, "계획 작성", "on"); self.pause(.5)
-            budget = min(cap * base, room_pos, bp)
-            q = math.floor(budget / p0) if budget > 0 else 0
-            if q < 1:
+            pl = S.make_plan(n, p0, a14, cap, min(room_pos, bp), self.cfg.STOP_MODE)
+            if not pl:
                 self.say(n, "종목당 한도나 매수 가능 금액 때문에 살 수 있는 수량이 없습니다")
                 self.st(n, "계획 없음", "no")
                 continue
-            stop, tp = p0 * (1 - s), p0 * (1 + t)
-            loss = q * (p0 - stop) / cap * 100
-            plans.append({"n": n, "q": q, "stop": stop, "tp": tp, "loss": loss, "rr": t / s, "v": []})
-            self.say(n, f"매수 {q}주 · 손절 {self.fmt(stop, cur)} · 목표 {self.fmt(tp, cur)}")
+            plans.append(pl)
+            self.say(n, f"매수 {pl['q']}주 · 손절 {self.fmt(pl['stop'], cur)} · 목표 {self.fmt(pl['tp'], cur)}"
+                        f" (위험 {pl['loss']:.2f}%)")
             self.st(n, "제출 완료", "done")
 
         # 4) 리스크 심사
         self.stage("리스크 심사")
-        for r, lim in RISK.items():
+        votes, live = S.review(plans)
+        for r, (lim, no) in votes.items():
             self.st(r, "심사 중", "on"); self.pause(.5)
-            no = []
-            for pl in plans:
-                ok = pl["loss"] <= lim
-                pl["v"].append(ok)
-                if not ok:
-                    no.append(pl["n"])
             self.say(r, f"{', '.join(no)} 계획 반대 (손실위험 한도 {lim}% 초과)" if no else "모든 계획 통과")
             self.st(r, f"반대 {len(no)}건" if no else "전원 통과", "no" if no else "done")
-        live = [pl for pl in plans if sum(pl["v"]) >= 2]
         budget_left = self.cfg.DAILY_LOSS_PCT + self.day_pnl_pct()
         # 계획 손실(통화 자본 대비 %)을 전체 자본 대비 %로 환산해 남은 여유와 비교
         scale = self.to_krw(cap, cur) / self.capital_krw()
@@ -300,9 +278,8 @@ class Engine(OrdersMixin):
         why = self.blocked()
         if why:
             self.say("CEO", f"{why}. 결재하지 않습니다"); self.st("CEO", "한도 반려", "no"); return
-        fit = {"BLITZ": score >= 2, "ACE": -2 < score < 2, "ZEN": score <= -2}
-        live.sort(key=lambda pl: pl["rr"] + (1 if fit[pl["n"]] else 0) - pl["loss"] * 2, reverse=True)
-        w = live[0]
+        fit = S.fit_of(score)
+        w = S.pick(live, score)
         tag = "실주문" if self.b.live else "가상"
         plan = {k: w[k] for k in ("n", "q", "stop", "tp", "loss", "rr")}
         if self.cfg.APPROVAL_MODE == "ask":
@@ -425,10 +402,31 @@ class Engine(OrdersMixin):
                 "asks": [{k: a[k] for k in ("id", "q", "askedAt", "expires")} for a in self.open_asks()],
                 "research": [{"symbol": k, "name": self.names.get(k, k), **v}
                              for k, v in self.s.get("research", {}).items() if k in self.names],
+                "backtest": self._backtest_summary(),
                 "limits": {"orders": self.s["day"]["orders"], "maxOrders": self.cfg.MAX_ORDERS_PER_DAY,
                            "pnlPct": self.day_pnl_pct(), "lossPct": self.cfg.DAILY_LOSS_PCT,
                            "posPct": self.cfg.MAX_POSITION_PCT, "trip": self.s["day"]["trip"]},
             }
+
+    def _backtest_summary(self):
+        """python3 -m engine.backtest 의 마지막 결과 요약 (파일이 바뀔 때만 다시 읽음)."""
+        f = Path(self.cfg.DATA_DIR) / "backtest" / "latest.json"
+        try:
+            mt = f.stat().st_mtime
+        except OSError:
+            return None
+        if getattr(self, "_bt", (None, 0))[1] != mt:
+            try:
+                d = json.loads(f.read_text(encoding="utf-8"))
+                pf = lambda v: v if isinstance(v, (int, float)) and v < 1e9 else 99.0  # noqa: E731
+                res = [{"mode": r["stop_mode"], "ret": r["return_pct"], "bh": r["buy_hold_pct"], "trades": r["trades"],
+                        "win": r["win_rate"], "pf": pf(r["profit_factor"]), "mdd": r["max_drawdown_pct"]}
+                       for r in d["results"]]
+                r0 = d["results"][0]
+                self._bt = ({"at": d["at"], "source": d["source"], "from": r0["from"], "to": r0["to"], "results": res}, mt)
+            except (OSError, ValueError, KeyError):
+                self._bt = (None, mt)
+        return self._bt[0]
 
     def set_kill(self, on):
         with self.lock:

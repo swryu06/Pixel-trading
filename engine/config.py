@@ -63,6 +63,10 @@ class Config:
     SIM_FEE_PCT = _f("SIM_FEE_PCT", 0.015)
     SIM_SELL_TAX_KR_PCT = _f("SIM_SELL_TAX_KR_PCT", 0.2)
 
+    # 전략 (strategy.py)
+    STOP_MODE = os.environ.get("STOP_MODE", "atr").lower()   # atr: 변동성 기준 손절 / pct: 예전 고정 비율
+    MAX_HOLD_DAYS = _i("MAX_HOLD_DAYS", 14)                   # 보유 기간 한도 (달력 일수, 0이면 없음)
+
     CYCLE_SEC = _i("CYCLE_SEC", 300)      # 종목 하나를 분석하는 간격
     MONITOR_SEC = _i("MONITOR_SEC", 15)   # 손절/익절 감시 간격
     FILL_TIMEOUT_SEC = _i("FILL_TIMEOUT_SEC", 60)  # 지정가 매수 미체결 시 취소까지
@@ -112,6 +116,8 @@ class Config:
 
     @classmethod
     def validate(cls):
+        if cls.STOP_MODE not in ("atr", "pct"):
+            raise SystemExit("STOP_MODE 는 atr 또는 pct 여야 합니다")
         if cls.MODE not in ("demo", "dry", "live"):
             raise SystemExit(f"MODE 는 demo / dry / live 중 하나여야 합니다 (지금: {cls.MODE})")
         if cls.MODE in ("dry", "live") and not (cls.CLIENT_ID and cls.CLIENT_SECRET):

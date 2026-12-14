@@ -21,6 +21,8 @@ class MockToss:
     KR_SELL_TAX = 0.002    # 0.2%
 
     def __init__(self):
+        self.t0 = dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).replace(second=0, microsecond=0)
+        self.history = 450          # 과거 봉 개수 (페이지 넘김 시험용)
         self.price = {}
         self.orders = {}            # orderId -> dict
         self.coids = {}             # clientOrderId -> orderId
@@ -174,12 +176,20 @@ class MockToss:
                                                          "timestamp": now.isoformat()} for s in q["symbols"][0].split(",")]})
                     if p == "/api/v1/candles":
                         s, n = q["symbol"][0], int(q["count"][0])
-                        base = mock.price[s]
-                        out = [{"timestamp": (now - dt.timedelta(minutes=i)).isoformat(), "openPrice": str(base * (1 - .002 * (i + 1))),
+                        base, t0 = mock.price[s], mock.t0
+                        step = dt.timedelta(days=1) if q["interval"][0] == "1d" else dt.timedelta(minutes=1)
+                        if step.days:
+                            t0 = t0.replace(hour=0, minute=0)
+                        off = 0  # before 가 있으면 그 시각(포함)부터 과거로
+                        if "before" in q:
+                            off = int((t0 - dt.datetime.fromisoformat(q["before"][0])) / step)
+                        idx = [i for i in range(off, off + n) if i < mock.history]
+                        out = [{"timestamp": (t0 - step * i).isoformat(), "openPrice": str(base * (1 - .002 * (i + 1))),
                                 "highPrice": str(base * (1 - .002 * i) * 1.001), "lowPrice": str(base * (1 - .002 * (i + 1)) * .999),
                                 "closePrice": str(base * (1 - .002 * i)), "volume": str(1000 + (500 if i == 0 else 0)), "currency": "KRW"}
-                               for i in range(n)]
-                        return self._j(200, {"result": {"candles": out, "nextBefore": None}})
+                               for i in idx]
+                        nxt = (t0 - step * (off + n)).isoformat() if off + n < mock.history else None
+                        return self._j(200, {"result": {"candles": out, "nextBefore": nxt}})
                     if p.startswith("/api/v1/market-calendar/"):
                         reg = {"startTime": (now - dt.timedelta(hours=1)).isoformat(), "endTime": (now + dt.timedelta(hours=1)).isoformat()}
                         day = {"date": now.date().isoformat(), "integrated": {"regularMarket": reg}, "regularMarket": reg}

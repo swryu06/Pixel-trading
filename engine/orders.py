@@ -170,7 +170,7 @@ class OrdersMixin:
                 return  # 토스 조건주문이 이미 발동 중: 그쪽 체결을 기다린다 (이중 매도 방지)
             p["prot"] = None
             self.save()
-        self.say(p["by"], f"{name} {why}가 도달 ({self.fmt(self.s['last'].get(p['symbol'], 0), p['cur'])}). 시장가 매도합니다")
+        self.say(p["by"], f"{name} {why} ({self.fmt(self.s['last'].get(p['symbol'], 0), p['cur'])}). 시장가 매도합니다")
         pend = self._pending_add("SELL", p["symbol"], p["qty"], None, pos_ref=p["opened"])
         try:
             f = self.b.sell_market(p["symbol"], p["qty"], pend["coid"], self._placed(pend))
@@ -205,10 +205,21 @@ class OrdersMixin:
             if last is None or not self.b.market_open(p["symbol"]):
                 continue
             if last <= p["stop"]:
-                self._sell(p, "손절")
+                self._sell(p, "손절가 도달")
+            elif self._expired(p):
+                self._sell(p, f"보유 {self.cfg.MAX_HOLD_DAYS}일 경과 정리")
             elif last >= p["tp"] and not p.get("prot"):  # 익절은 OCO 가 있으면 토스에 맡긴다
-                self._sell(p, "익절")
+                self._sell(p, "목표가 도달")
         self.blocked()
+
+    def _expired(self, p):
+        if self.cfg.MAX_HOLD_DAYS <= 0:
+            return False
+        try:
+            opened = dt.datetime.fromisoformat(p["opened"])
+        except (KeyError, ValueError):
+            return False
+        return (dt.datetime.now(KST) - opened).days >= self.cfg.MAX_HOLD_DAYS
 
     def _sync_holdings(self):
         """실계좌 모드: 사용자가 직접 팔았으면 엔진 포지션도 줄이고, 보호 주문 수량도 맞춘다."""

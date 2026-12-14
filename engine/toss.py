@@ -99,14 +99,31 @@ class TossClient:
         res = self.request("GET", "/api/v1/prices", {"symbols": ",".join(symbols)}) or []
         return {p["symbol"]: float(p["lastPrice"]) for p in res}
 
-    def candles(self, symbol, interval, count):
-        res = self.request("GET", "/api/v1/candles", {"symbol": symbol, "interval": interval, "count": count})
-        out = []
-        for c in (res or {}).get("candles", []):
-            out.append({"t": c["timestamp"], "o": float(c["openPrice"]), "h": float(c["highPrice"]),
-                        "l": float(c["lowPrice"]), "c": float(c["closePrice"]), "v": float(c["volume"] or 0)})
+    def _candle_page(self, symbol, interval, count, before=None):
+        res = self.request("GET", "/api/v1/candles",
+                           {"symbol": symbol, "interval": interval, "count": count, "before": before}) or {}
+        out = [{"t": c["timestamp"], "o": float(c["openPrice"]), "h": float(c["highPrice"]),
+                "l": float(c["lowPrice"]), "c": float(c["closePrice"]), "v": float(c["volume"] or 0)}
+               for c in res.get("candles", [])]
         out.reverse()  # API 는 최신순 → 오래된 순으로
-        return out
+        return out, res.get("nextBefore")
+
+    def candles(self, symbol, interval, count):
+        return self._candle_page(symbol, interval, min(count, 200))[0]
+
+    def candle_history(self, symbol, interval, count):
+        """count 개까지 과거로 넘겨 가며 모은다 (오래된 순, 중복 없음)."""
+        out, before = [], None
+        while len(out) < count:
+            page, before = self._candle_page(symbol, interval, min(200, count - len(out)), before)
+            seen = {k["t"] for k in out}
+            page = [k for k in page if k["t"] not in seen]
+            if not page:
+                break
+            out = page + out
+            if not before:
+                break
+        return out[-count:]
 
     def market_calendar(self, market):
         return self.request("GET", f"/api/v1/market-calendar/{market}")
