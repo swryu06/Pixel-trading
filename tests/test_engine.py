@@ -121,6 +121,15 @@ class TestLimits(Base):
         self.assertAlmostEqual(e.s["day"]["realized_krw"], exp, places=2)
 
 
+class TestRiskTeamWithoutPlans(Base):
+    def test_no_plans_means_no_review(self):
+        Config.CAPITAL_KRW = 100  # 1주도 못 사는 자본 → 계획 없음
+        e, b = self.demo()
+        e.analyze("005930")
+        self.assertEqual([e.view["agents"][r][0] for r in ("GUARD", "SHIELD", "LOCK")], ["심사할 계획 없음"] * 3)
+        self.assertNotIn("모든 계획 통과", " ".join(self.logs(e, 12)))
+
+
 class TestApproval(Base):
     def test_ask_flow(self):
         Config.APPROVAL_MODE = "ask"

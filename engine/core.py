@@ -355,6 +355,11 @@ class Engine(OrdersMixin):
         # 4) 리스크 심사
         self.stage("리스크 심사")
         votes, live = S.review(plans)
+        if not plans:  # 트레이더가 낸 계획이 없으면 심사할 것도 없다
+            for r in RISK:
+                self.st(r, "심사할 계획 없음", "no")
+            self.say("GUARD", "트레이더가 낸 매수 계획이 없어 리스크 심사를 건너뜁니다")
+            votes = {}
         for r, (lim, no) in votes.items():
             self.st(r, "심사 중", "on"); self.pause(.5)
             self.say(r, f"{', '.join(no)} 계획 반대 (손실위험 한도 {lim}% 초과)" if no else "모든 계획 통과")
