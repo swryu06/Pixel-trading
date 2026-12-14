@@ -20,8 +20,8 @@ canvas.ch{width:100%;image-rendering:pixelated;display:block;background:#0b0e1c;
 @keyframes bl{50%{opacity:0}}
 .room{background:var(--floor);border:3px solid var(--line);box-shadow:3px 3px 0 var(--line);padding:6px;margin-bottom:10px;flex:1}
 .room>h3{display:inline-block;margin:0 0 6px;padding:2px 8px;font-size:13px;font-weight:400;background:var(--line);color:#f3ead2}
-.row{display:flex;gap:10px}.agents{display:flex;justify-content:space-around;flex-wrap:wrap;gap:4px}
-.ag{width:25%;min-width:62px;text-align:center;opacity:.55}.ag canvas{width:48px;height:56px;image-rendering:pixelated}
+.row{display:flex;gap:10px}.agents{display:flex;justify-content:space-around;gap:4px}.row .z-rs{flex:2}.row .z-ce{flex:1}
+.ag{flex:1 1 0;min-width:0;text-align:center;opacity:.55}.ag canvas{width:48px;height:56px;image-rendering:pixelated}
 .ag .nm{display:block;font:8px 'Press Start 2P',monospace;background:var(--panel);margin-top:2px;padding:3px 0}
 .ag .rl,.ag .stt{display:block;font-size:11px}
 .ag.on{opacity:1}.ag.on canvas{animation:bob .5s steps(2) infinite}.ag.done{opacity:1}.ag.done .stt::before{content:'✔ ';color:var(--ok)}.ag.no{opacity:1}.ag.no .stt::before{content:'✘ ';color:var(--up)}
@@ -31,7 +31,11 @@ table{width:100%;border-collapse:collapse;font-size:13px}td{padding:5px;border-b
 .card{padding:10px;margin-bottom:10px}
 .bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;justify-content:center;padding:10px 10px calc(10px + env(safe-area-inset-bottom,0px));background:var(--bg);border-top:3px solid var(--line)}
 .bar button{flex:1;max-width:220px;font-size:14px}.bar .kill.on{background:var(--up);color:#fff}
-.hide{display:none}.tabs button{font-size:15px;padding:8px 4px}.ask{border-top:2px dashed var(--mute);padding:8px 0}.ask button{font:inherit;margin:6px 6px 0 0;padding:6px 12px;border:3px solid var(--line);box-shadow:2px 2px 0 var(--line);cursor:pointer}.ask .ok{background:var(--ok);color:#10142a}.ask .no{background:var(--panel);color:var(--ink)}.brk-steering{color:var(--acc)}.brk-constrained,.brk-stopped{color:var(--up)}.err{color:var(--up);padding:8px}
+.hide{display:none}
+.bw{position:relative;margin:0 1px 9px;cursor:pointer;text-align:left}.bw::after{content:'';position:absolute;left:50%;bottom:-7px;margin-left:-4px;border:5px solid transparent;border-top-color:var(--line);border-bottom:0}
+.bub{background:#fff;color:#2b2236;border:2px solid var(--line);padding:3px 4px;font-size:11px;line-height:1.35;min-height:calc(1.35em * 4);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;word-break:keep-all;overflow-wrap:anywhere}
+.bw.open .bub{display:block;-webkit-line-clamp:unset}.bw.idle{opacity:.35}.bw.more:not(.open)::before{content:'▾';position:absolute;right:3px;bottom:1px;font-size:10px;color:var(--acc);background:#fff;padding-left:2px;z-index:1}
+.bw.fresh .bub{animation:pop .25s steps(3)}@keyframes pop{0%{transform:scale(.8)}100%{transform:scale(1)}}.tabs button{font-size:15px;padding:8px 4px}.ask{border-top:2px dashed var(--mute);padding:8px 0}.ask button{font:inherit;margin:6px 6px 0 0;padding:6px 12px;border:3px solid var(--line);box-shadow:2px 2px 0 var(--line);cursor:pointer}.ask .ok{background:var(--ok);color:#10142a}.ask .no{background:var(--panel);color:var(--ink)}.brk-steering{color:var(--acc)}.brk-constrained,.brk-stopped{color:var(--up)}.err{color:var(--up);padding:8px}
 </style></head><body><div class="wrap">
 <h1>PIXEL TRADING FIRM</h1>
 <div class="tabs"><button id="t1" class="on">사무실</button><button id="t2">트레이딩</button><button id="t3">성적</button></div>
@@ -70,8 +74,8 @@ const G=[['ai','AI 리서치 데스크 · TradingAgents',[['TA','AI 리서치','
 ['tr','트레이딩 본부',[['ACE','균형','#f2d04a','#2b2236',1],['BLITZ','공격','#27c4d8','#2a5bd7'],['ZEN','보수','#b8c0c8','#4a5a6a']]],
 ['rk','리스크 팀',[['GUARD','엄격','#9aa0a8','#4a5a6a'],['SHIELD','중립','#3a6a4a','#3a8a5a'],['LOCK','관대','#a05050','#8a3a3a']]]];
 const AG={};
-function room(g){const d=document.createElement('div');d.className='room';d.innerHTML='<h3>◆ '+g[1]+' ◆</h3><div class="agents"></div>';const w=d.querySelector('.agents');
-g[2].forEach(a=>{const e=document.createElement('div');e.className='ag';e.appendChild(spr(a[2],a[3],a[4]));e.insertAdjacentHTML('beforeend','<span class="nm">'+a[0]+'</span><span class="rl">'+a[1]+'</span><span class="stt">대기</span>');w.appendChild(e);AG[a[0]]=e});return d}
+function room(g){const d=document.createElement('div');d.className='room z-'+g[0];d.innerHTML='<h3>◆ '+g[1]+' ◆</h3><div class="agents"></div>';const w=d.querySelector('.agents');
+g[2].forEach(a=>{const e=document.createElement('div');e.className='ag';e.innerHTML='<div class="bw idle"><div class="bub">…</div></div>';e.firstChild.onclick=ev=>{ev.currentTarget.classList.toggle('open')};e.appendChild(spr(a[2],a[3],a[4]));e.insertAdjacentHTML('beforeend','<span class="nm">'+a[0]+'</span><span class="rl">'+a[1]+'</span><span class="stt">대기</span>');w.appendChild(e);AG[a[0]]=e});return d}
 const O=$('#office'),by=k=>G.find(g=>g[0]===k);
 const aiRoom=room(by('ai'));aiRoom.classList.add('hide');O.appendChild(aiRoom);O.appendChild(room(by('an')));const r2=document.createElement('div');r2.className='row';r2.append(room(by('rs')),room(by('ce')));O.appendChild(r2);O.appendChild(room(by('tr')));O.appendChild(room(by('rk')));
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -87,7 +91,9 @@ function render(s){$('#err').classList.add('hide');
 $('#sym').textContent=s.curName;$('#pr').textContent=fm(s.last,s.curCcy);$('#mode').textContent={demo:'DEMO',dry:'DRY-RUN',live:'LIVE'}[s.mode];$('#mode').className=s.mode==='live'?'up':'';
 draw(s.chart);$('#stage').textContent=s.stage;const L=s.limits;
 $('#lim').textContent=' · 주문 '+L.orders+'/'+L.maxOrders+' · 손익 '+sg(L.pnlPct);
-for(const n in AG){const a=s.agents[n]||['대기',''];AG[n].className='ag '+a[1];AG[n].querySelector('.stt').textContent=a[0]}
+for(const n in AG){const a=s.agents[n]||['대기',''];AG[n].className='ag '+a[1];AG[n].querySelector('.stt').textContent=a[0];
+const w=AG[n].querySelector('.bw'),b=w.firstChild,t=(s.said||{})[n]||'';if(w.dataset.t!==t){w.dataset.t=t;b.textContent=t||'…';w.classList.toggle('idle',!t);w.classList.remove('open','fresh');if(t){void w.offsetWidth;w.classList.add('fresh')}
+requestAnimationFrame(()=>w.classList.toggle('more',b.scrollHeight>b.clientHeight+2))}}
 const k=JSON.stringify(s.log.slice(-1));if(k!==lastLog){lastLog=k;const l=$('#log');l.innerHTML=s.log.map(e=>'<p><s>'+esc(e[0])+'</s> <b>'+esc(e[1])+'</b> '+esc(e[2])+'</p>').join('');l.scrollTop=l.scrollHeight}
 $('#safe').innerHTML='<tr><td>종목당 최대 투자금</td><td>자본의 '+L.posPct+'%</td></tr><tr><td>일일 최대 손실</td><td>-'+L.lossPct+'% · 오늘 <span class="'+(L.pnlPct>=0?'up':'dn')+'">'+sg(L.pnlPct)+'</span>'+(L.trip?' ⛔':'')+'</td></tr><tr><td>하루 최대 주문</td><td>'+L.maxOrders+'회 · 오늘 '+L.orders+'회</td></tr><tr><td>실행 모드</td><td>'+$('#mode').textContent+'</td></tr>';
 $('#pos').innerHTML=s.positions.length?s.positions.map(p=>'<tr><td>'+esc(p.name)+' '+p.qty+'주</td><td>'+fm(p.entry,p.cur)+'</td><td class="'+(p.ret>=0?'up':'dn')+'">'+sg(p.ret)+'</td><td>손절 '+fm(p.stop,p.cur)+'<br>목표 '+fm(p.tp,p.cur)+'</td></tr>').join(''):'<tr><td>없음</td></tr>';

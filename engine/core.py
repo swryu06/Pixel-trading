@@ -6,6 +6,7 @@ import math
 import threading
 import time
 import os
+import re
 import traceback
 import uuid
 from pathlib import Path
@@ -26,6 +27,13 @@ from .strategy import RISK, TRADERS
 log = logging.getLogger("engine")
 
 AGENTS = ["TA", "TARO", "DIANA", "NOVA", "VIBE", "BULL", "BEAR", "CEO", *TRADERS, *RISK]
+
+
+def plain(text):
+    """말풍선·로그용: 마크다운 기호(**, __, `, # 머리말)를 지우고 공백을 한 칸으로."""
+    t = re.sub(r"(\*\*|__|`)", "", str(text))
+    t = re.sub(r"(?m)^\s*#{1,6}\s*", "", t)
+    return re.sub(r"\s+", " ", t).strip()
 
 
 def eun(word):
@@ -90,10 +98,13 @@ class Engine(OrdersMixin):
             tmp.replace(self.file)
 
     # ---------- 화면/로그 ----------
-    def say(self, who, msg, notify=None):
-        """사무실 로그. notify=None 이면 경고(⚠)·차단(⛔)만 텔레그램으로도 보낸다."""
-        msg = redact(str(msg))
+    def say(self, who, msg, notify=None, bubble=True):
+        """사무실 로그. notify=None 이면 경고(⚠)·차단(⛔)만 텔레그램으로도 보낸다.
+        bubble=False 는 로그에만 남기고 그 직원의 말풍선(심사 의견 등)은 덮어쓰지 않는다."""
+        msg = plain(redact(str(msg)))
         t = dt.datetime.now(KST).strftime("%m-%d %H:%M:%S")
+        if bubble:
+            self.view.setdefault("said", {})[who] = msg  # 말풍선: 그 직원의 마지막 보고 (잘라내지 않음)
         with self.lock:
             self.s["log"].append([t, who, msg])
             self.s["log"] = self.s["log"][-200:]
@@ -102,6 +113,10 @@ class Engine(OrdersMixin):
             notify = "⚠" in msg or "⛔" in msg
         if notify:
             self.notify(f"{who} · {msg}")
+
+    def _sys(self, msg, notify=None):
+        """체결·복구·오류 같은 업무 안내: 로그와 알림에는 남기되 GUARD 의 심사 말풍선은 그대로 둔다."""
+        self.say("GUARD", msg, notify, bubble=False)
 
     def notify(self, text, buttons=None):
         if self.tg:
@@ -228,7 +243,7 @@ class Engine(OrdersMixin):
             self.s["day"] = {"d": today(), "orders": 0, "realized_krw": 0.0, "trip": False}
             for p in self.s["positions"]:
                 p["base"] = self.s["last"].get(p["symbol"], p["entry"])
-            self.say("GUARD", "날짜가 바뀌어 일일 한도를 초기화했습니다")
+            self._sys("날짜가 바뀌어 일일 한도를 초기화했습니다")
             self.save()
 
     def day_pnl_krw(self):
@@ -251,7 +266,7 @@ class Engine(OrdersMixin):
             return f"서킷 브레이커 {LABEL[self.breaker.level]} ({self.breaker.reason})"
         if not d["trip"] and self.day_pnl_pct() <= -lim:
             d["trip"] = True
-            self.say("GUARD", f"⛔ 오늘 손실이 한도 -{lim}% 에 닿았습니다. 오늘은 신규 매수를 막습니다")
+            self._sys(f"⛔ 오늘 손실이 한도 -{lim}% 에 닿았습니다. 오늘은 신규 매수를 막습니다")
             self.save()
         if d["trip"]:
             return f"오늘 손실이 한도 -{lim}% 에 닿았습니다"
@@ -274,6 +289,7 @@ class Engine(OrdersMixin):
         for a in AGENTS:
             if a != "TA":
                 self.st(a, "대기")
+                self.view.setdefault("said", {}).pop(a, None)  # 새 분석: 지난 종목 말풍선 지우기
         why = self.blocked()
         if why:
             self.stage("한도 도달 · 신규 매수 중단")
@@ -320,8 +336,10 @@ class Engine(OrdersMixin):
 
         # 2) 토론
         self.stage("강세 vs 약세 토론")
-        pros = [m for a, (v, m) in sig.items() if v > 0] or ["많이 빠진 만큼 반등 여지도 있습니다"]
-        cons = [m for a, (v, m) in sig.items() if v < 0] or ["올라온 만큼 되돌림 위험이 있습니다"]
+        pros = [f"{a} 보고: {m}. 사야 할 이유입니다" for a, (v, m) in sig.items() if v > 0] \
+            or ["뚜렷한 상승 근거는 없지만, 많이 빠진 만큼 반등 여지는 있습니다"]
+        cons = [f"{a} 보고: {m}. 그래서 조심해야 합니다" for a, (v, m) in sig.items() if v < 0] \
+            or ["지표는 괜찮지만, 이미 올라온 만큼 되돌림 위험이 있습니다"]
         for i in range(2):
             self.st("BULL", "주장 중", "on"); self.pause(); self.say("BULL", pros[i % len(pros)]); self.st("BULL", "대기")
             self.st("BEAR", "반박 중", "on"); self.pause(); self.say("BEAR", cons[i % len(cons)]); self.st("BEAR", "대기")
@@ -337,7 +355,7 @@ class Engine(OrdersMixin):
         try:
             bp = self.b.buying_power(cur)
         except Exception as e:
-            self.say("GUARD", f"매수 가능 금액 조회 실패: {e}")
+            self._sys(f"매수 가능 금액 조회 실패: {e}")
             return
         plans = []
         for n in TRADERS:
@@ -476,7 +494,7 @@ class Engine(OrdersMixin):
             except Exception:
                 bad = []
             if bad:
-                self.say("GUARD", f"⚠ 실거래 준비 점검 {len(bad)}개 미통과: {', '.join(bad)}. 대시보드 '성적'을 확인하세요")
+                self._sys(f"⚠ 실거래 준비 점검 {len(bad)}개 미통과: {', '.join(bad)}. 대시보드 '성적'을 확인하세요")
         next_cycle = 0.0
         while not stop_event.is_set():
             try:
@@ -498,12 +516,12 @@ class Engine(OrdersMixin):
                 self.breaker.record_ok()
             except Exception as e:
                 self.breaker.record_error()
-                self.say("GUARD", f"⚠ 오류: {e}")
+                self._sys(f"⚠ 오류: {e}")
                 log.error(redact(traceback.format_exc()))
                 stop_event.wait(30)
             level, _, msg = self.breaker.beat()
             if msg:
-                self.say("GUARD", msg, notify=True)
+                self._sys(msg, notify=True)
             if level == "stopped" and not self.s["kill"]:
                 self.set_kill(True)
             stop_event.wait(self.cfg.MONITOR_SEC)
@@ -521,7 +539,7 @@ class Engine(OrdersMixin):
                 "curName": self.names.get(self.view["cur"], self.view["cur"]),
                 "curCcy": currency_of(self.view["cur"]),
                 "last": self.s["last"].get(self.view["cur"]), "chart": self.view["chart"],
-                "agents": self.view["agents"], "log": self.s["log"][-60:], "positions": pos,
+                "agents": self.view["agents"], "said": dict(self.view.get("said", {})), "log": self.s["log"][-60:], "positions": pos,
                 "orders": self.s["orders"][:20], "kill": self.s["kill"],
                 "taEnabled": bool(self.research),
                 "breaker": {"level": self.breaker.level, "label": LABEL[self.breaker.level], "reason": self.breaker.reason},
@@ -592,6 +610,6 @@ class Engine(OrdersMixin):
             self.s["kill"] = bool(on)
             if not on and self.breaker.level == "stopped":  # 사람이 풀면 브레이커도 처음부터
                 self.breaker = Breaker(self.cfg.BREAKER_ERROR_LIMIT, self.cfg.BREAKER_REPEAT_LIMIT, self.cfg.BREAKER_HARD_STOP)
-        self.say("GUARD", "⛔ 긴급정지: 신규 매수를 멈춥니다 (보유 포지션의 손절·익절 감시는 계속)" if on else "긴급정지 해제",
+        self._sys("⛔ 긴급정지: 신규 매수를 멈춥니다 (보유 포지션의 손절·익절 감시는 계속)" if on else "긴급정지 해제",
                  notify=True)
         self.save()

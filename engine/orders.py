@@ -62,11 +62,11 @@ class OrdersMixin:
         except TossError as e:
             self._pending_done(pend)
             self.breaker.record_reject(f"BUY:{sym}:{e.code}")
-            self.say("GUARD", f"⚠ {name} 매수 주문 거절: {e}")
+            self._sys(f"⚠ {name} 매수 주문 거절: {e}")
             return
         except Exception as e:
             # 응답을 못 받음: 주문이 나갔을 수도 있으니 pending 을 남겨 두고 복구 점검에서 확인
-            self.say("GUARD", f"⚠ {name} 매수 결과를 확인하지 못했습니다 ({e}). 계좌와 대조해 정리합니다")
+            self._sys(f"⚠ {name} 매수 결과를 확인하지 못했습니다 ({e}). 계좌와 대조해 정리합니다")
             raise
         self._finish_buy(pend, f)
 
@@ -75,7 +75,7 @@ class OrdersMixin:
         name, cur = self.names.get(sym, sym), currency_of(sym)
         self._pending_done(pend)
         if f["q"] <= 0:
-            self.say("GUARD", f"{name} 매수가 시간 안에 체결되지 않아 취소했습니다")
+            self._sys(f"{name} 매수가 시간 안에 체결되지 않아 취소했습니다")
             return
         p0, avg = pend["price"], f["avg"]
         buy_cost = self._cost_krw(f["cost"], cur)
@@ -89,7 +89,7 @@ class OrdersMixin:
             self.s["positions"].append(pos)
             self.s["orders"].insert(0, self._order_row("매수", sym, f["q"], avg, w["n"]))
             self.s["orders"] = self.s["orders"][:50]
-        self.say("GUARD", f"🟢 {name} {f['q']:g}주 매수 @{self.fmt(avg, cur)} 체결 (수수료 {buy_cost:,.0f}원) · "
+        self._sys(f"🟢 {name} {f['q']:g}주 매수 @{self.fmt(avg, cur)} 체결 (수수료 {buy_cost:,.0f}원) · "
                           f"손절 {self.fmt(pos['stop'], cur)} / 목표 {self.fmt(pos['tp'], cur)} · "
                           f"오늘 주문 {self.s['day']['orders']}/{self.cfg.MAX_ORDERS_PER_DAY}회",
                  notify=self.cfg.NOTIFY_TRADES)
@@ -104,12 +104,12 @@ class OrdersMixin:
         try:
             p["prot"] = self.b.protect(p["symbol"], p["qty"], p["stop"], p["tp"], last)
             p["prot_at"] = now_iso()
-            self.say("GUARD", f"🛡 {self.names.get(p['symbol'], p['symbol'])} 손절·익절을 토스 조건주문으로 걸었습니다 "
+            self._sys(f"🛡 {self.names.get(p['symbol'], p['symbol'])} 손절·익절을 토스 조건주문으로 걸었습니다 "
                               f"(서버가 꺼져도 유지)")
         except ValueError as e:
-            self.say("GUARD", f"⚠ 조건주문을 걸 수 없는 가격입니다 ({e}). 엔진이 직접 감시합니다")
+            self._sys(f"⚠ 조건주문을 걸 수 없는 가격입니다 ({e}). 엔진이 직접 감시합니다")
         except TossError as e:
-            self.say("GUARD", f"⚠ 조건주문 등록 실패: {e}. 다음 점검 때 다시 시도합니다")
+            self._sys(f"⚠ 조건주문 등록 실패: {e}. 다음 점검 때 다시 시도합니다")
         self.save()
 
     def _check_protections(self):
@@ -127,7 +127,7 @@ class OrdersMixin:
             try:
                 st = self.b.protection(cid)
             except TossError as e:
-                self.say("GUARD", f"⚠ 조건주문 조회 실패: {e}")
+                self._sys(f"⚠ 조건주문 조회 실패: {e}")
                 continue
             if st["order_id"]:
                 f = self.b.fill_of(st["order_id"])
@@ -138,7 +138,7 @@ class OrdersMixin:
                 if f["q"] > 0:
                     self._close(p, f, f"{hit}(토스 조건주문)")
                 if p in self.s["positions"]:  # 일부만 체결됐거나 미체결: 남은 수량을 다시 보호
-                    self.say("GUARD", f"⚠ 조건주문 매도가 {f['q']:g}/{p['qty']:g}주만 체결됐습니다. 남은 수량을 다시 보호합니다")
+                    self._sys(f"⚠ 조건주문 매도가 {f['q']:g}/{p['qty']:g}주만 체결됐습니다. 남은 수량을 다시 보호합니다")
                     self._protect(p)
             elif st["status"] == "EXPIRED" or (st.get("expire") and
                                                st["expire"] <= (dt.date.today() + dt.timedelta(days=3)).isoformat()):
@@ -189,7 +189,7 @@ class OrdersMixin:
             try:
                 ok = self.b.unprotect(p["prot"])
             except TossError as e:
-                self.say("GUARD", f"⚠ 조건주문 취소 실패: {e}. 다음 감시 때 다시 시도합니다")
+                self._sys(f"⚠ 조건주문 취소 실패: {e}. 다음 감시 때 다시 시도합니다")
                 return
             if not ok:
                 return  # 토스 조건주문이 이미 발동 중: 그쪽 체결을 기다린다 (이중 매도 방지)
@@ -202,12 +202,12 @@ class OrdersMixin:
         except TossError as e:
             self._pending_done(pend)
             self.breaker.record_reject(f"SELL:{p['symbol']}:{e.code}")
-            self.say("GUARD", f"⚠ 매도 주문 거절: {e}. 다음 감시 때 다시 시도합니다")
+            self._sys(f"⚠ 매도 주문 거절: {e}. 다음 감시 때 다시 시도합니다")
             self._protect(p)  # 못 팔았으면 보호라도 다시 건다
             return
         self._pending_done(pend)
         if f["q"] <= 0:
-            self.say("GUARD", "⚠ 매도 체결이 확인되지 않았습니다. 다음 감시 때 다시 시도합니다")
+            self._sys("⚠ 매도 체결이 확인되지 않았습니다. 다음 감시 때 다시 시도합니다")
             return
         self._close(p, f, why)
 
@@ -254,7 +254,7 @@ class OrdersMixin:
         for p in list(self.s["positions"]):
             have = h.get(p["symbol"], 0.0)
             if have + 1e-9 < p["qty"]:
-                self.say("GUARD", f"{p['symbol']} 계좌 보유수량({have:g})이 엔진 기록({p['qty']:g})보다 적어 맞춥니다")
+                self._sys(f"{p['symbol']} 계좌 보유수량({have:g})이 엔진 기록({p['qty']:g})보다 적어 맞춥니다")
                 if p.get("prot") and self.b.unprotect(p["prot"]):
                     p["prot"] = None
                 with self.lock:
@@ -281,7 +281,7 @@ class OrdersMixin:
                     else:
                         age = time.time() - dt.datetime.fromisoformat(pend["at"]).timestamp()
                         if age > 120 or not self.b.live:
-                            self.say("GUARD", f"복구 점검: {name} {pend['side']} 주문은 접수되지 않은 것으로 확인돼 기록을 지웁니다")
+                            self._sys(f"복구 점검: {name} {pend['side']} 주문은 접수되지 않은 것으로 확인돼 기록을 지웁니다")
                             self._pending_done(pend)
                         continue
                 f = self.b.fill_of(pend["order_id"])
@@ -290,7 +290,7 @@ class OrdersMixin:
                     if pend["side"] == "BUY" and age > self.cfg.FILL_TIMEOUT_SEC:
                         self.b.api.cancel_order(pend["order_id"])  # 오래된 미체결 매수는 취소, 다음 점검에서 결과 반영
                     continue
-                self.say("GUARD", f"복구 점검: {name} {pend['side']} 주문 결과를 반영합니다 ({f['q']:g}주)")
+                self._sys(f"복구 점검: {name} {pend['side']} 주문 결과를 반영합니다 ({f['q']:g}주)")
                 if pend["side"] == "BUY":
                     self._finish_buy(pend, f)
                 else:
@@ -299,7 +299,7 @@ class OrdersMixin:
                     if p and f["q"] > 0:
                         self._close(p, f, "매도(복구)")
             except TossError as e:
-                self.say("GUARD", f"⚠ 복구 점검 실패: {e}")
+                self._sys(f"⚠ 복구 점검 실패: {e}")
         for p in self.s["positions"]:
             if self.b.protects and not p.get("prot"):
                 self._protect(p)

@@ -142,7 +142,8 @@ class Research:
             conf = max(0, min(100, int(float(d.get("confidence", 0)))))
         except (TypeError, ValueError):
             conf = 0
-        return {"action": action, "confidence": conf, "summary": str(d.get("summary", ""))[:300]}
+        summary = re.sub(r"\s+", " ", re.sub(r"(\*\*|__|`)", "", str(d.get("summary", "")))).strip()
+        return {"action": action, "confidence": conf, "summary": summary[:300]}
 
     def _store(self, sym, v):
         with self.e.lock:
