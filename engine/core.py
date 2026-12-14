@@ -22,11 +22,12 @@ from .retention import sweep
 from .toss import TossError
 
 from . import strategy as S
+from . import timemachine as TM
 from .strategy import RISK, TRADERS
 
 log = logging.getLogger("engine")
 
-AGENTS = ["TA", "TARO", "DIANA", "NOVA", "VIBE", "BULL", "BEAR", "CEO", *TRADERS, *RISK]
+AGENTS = ["TA", "TARO", "DIANA", "NOVA", "VIBE", "BULL", "BEAR", "CEO", *TRADERS, *RISK, "TIME"]
 
 
 def plain(text):
@@ -314,6 +315,11 @@ class Engine(OrdersMixin):
                 self.stage(f"{name} · {wait}")
                 if self.research:
                     self.research.get(sym)  # 기다리는 동안 AI 리서치를 미리 시작해 둔다
+                if self.cfg.TM_ENABLED and "시가 범위" in wait:
+                    try:
+                        self.tm_days(sym)  # 타임머신 재료(지난 장중 봉)도 미리 받아 둔다
+                    except Exception as e:
+                        log.warning("타임머신 자료 미리 받기 실패: %s", e)
                 return
 
         # 0) AI 리서치 데스크 (TradingAgents) 의견
@@ -440,6 +446,9 @@ class Engine(OrdersMixin):
         tag = "실주문" if self.b.live else "가상"
         plan = {k: w[k] for k in ("n", "q", "stop", "tp", "loss", "rr")}
         plan["ctx"] = {"score": score, "ta": ta["action"] if ta else None, "ta_conf": ta["confidence"] if ta else None}
+        if self.day and not self.time_machine(sym, p0, plan):
+            self.say("CEO", f"타임머신 재생에서 비용을 빼면 기대값이 플러스가 아니라 {w['n']}의 계획을 결재하지 않습니다")
+            self.st("CEO", "재생 반대", "no"); return
         if self.cfg.APPROVAL_MODE == "ask":
             self.ask_human(sym, plan, p0)
             return
@@ -471,7 +480,50 @@ class Engine(OrdersMixin):
         p0 = self.b.prices([sym]).get(sym) or mins[-1]["c"]
         with self.lock:
             self.s["last"][sym] = p0
-        return p0, S.day_atr(mins), S.day_signals(mins, p0, self.cfg.DAY_OPEN_RANGE_MIN)
+        self._today_bars = len(mins)
+        return p0, S.day_atr(mins), S.day_signals(mins, p0, self.cfg.DAY_OPEN_RANGE_MIN, forming=True)
+
+    # ---------- 타임머신 (day-trader-skill 이식) ----------
+    def tm_days(self, sym):
+        """최근 TM_DAYS 거래일의 5분봉 (오늘 제외). 하루 한 번 받아 두고 다시 쓴다."""
+        cache = getattr(self, "_tm", None)
+        if cache is None:
+            cache = self._tm = {}
+        got = cache.get(sym)
+        if got and got[0] == today():
+            return got[1], got[2]
+        ses = self.b.session(sym)
+        bars = self.b.candles(sym, "1m", self.cfg.TM_DAYS * 400)
+        past = [d for d in TM.sessions(bars) if not ses or d[0]["_t"] < ses[0]] if bars and "t" in bars[0] else []
+        days, n = TM.full_days([TM.five_min(d) for d in past[-self.cfg.TM_DAYS:]])
+        cache[sym] = (today(), days, n)
+        return days, n
+
+    def time_machine(self, sym, p0, plan):
+        """결재 전 재생. 반대면 False, 통과·자료 부족이면 True."""
+        if not self.cfg.TM_ENABLED:
+            return True
+        self.st("TIME", "재생 중", "on")
+        try:
+            days, n = self.tm_days(sym)
+        except Exception as e:  # 자료를 못 받으면 막지 않고 알린다
+            self.say("TIME", f"지난 장중 자료를 받지 못해 재생을 건너뜁니다 ({e})")
+            self.st("TIME", "건너뜀", "no")
+            return True
+        ses = self.b.session(sym)
+        now = dt.datetime.now(KST)
+        since = (now - ses[0]).total_seconds() / 60 if ses else getattr(self, "_today_bars", 0)
+        until = (n * 5 - self.cfg.DAY_FLATTEN_MIN) if ses else n * 5
+        if self.cfg.DAY_MAX_HOLD_MIN > 0:
+            until = min(until, since + self.cfg.DAY_MAX_HOLD_MIN)
+        k, last = int(since // 5) - 1, int(until // 5) - 1
+        r = TM.judge(days, n, p0, plan["stop"], plan["tp"], k, last, self.rt_cost(sym), self.cfg.TM_MIN_R,
+                     self.cfg.TM_REPLAYS, min_sessions=self.cfg.TM_MIN_SESSIONS)
+        self.say("TIME", r["msg"])
+        self.st("TIME", {True: "통과", False: "반대", None: "건너뜀"}[r["ok"]], "no" if r["ok"] is False else "done")
+        if r["mc"]:
+            plan.setdefault("ctx", {})["tm_r"] = round(r["mc"]["avg_R_net"], 3)
+        return r["ok"] is not False
 
     # ---------- 단타 시간 규칙 ----------
     def rt_cost(self, sym):

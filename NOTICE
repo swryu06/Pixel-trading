@@ -10,3 +10,9 @@ licensed under the MIT License (see licenses/munder-difflin-LICENSE):
   - engine/retention.py  ← src/shared/retention.ts (planReap)
   - engine/core.py       'Ask me' open/closed rule ← src/shared/humanAsk.ts
 No Munder Difflin art assets (LimeZu tiles or character sprites) are included.
+
+This project includes code ported from The Day Trader skill
+(https://github.com/Jakeschincariol/day-trader-skill), Copyright (c) 2026 Jake Schincariol,
+licensed under the MIT License (see licenses/day-trader-skill-LICENSE):
+  - engine/timemachine.py  ← trader-timemachine/timemachine.py (replay pool, simulation, verdict)
+  - engine/strategy.py     opening-range breakout confirmed on a closed bar ← trader-entry rule

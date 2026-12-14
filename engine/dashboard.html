@@ -72,7 +72,7 @@ R(hair,3,0,6,3);R(hair,2,1,1,3);R(hair,9,1,1,3);R('#f4c9a0',3,3,6,5);R('#2b2236'
 const G=[['ai','AI 리서치 데스크 · TradingAgents',[['TA','AI 리서치','#14c290','#1d3b34',1]]],['an','애널리스트 팀',[['TARO','차트','#2a5bd7','#2a5bd7'],['DIANA','추세','#8a5a3a','#9a6a8a'],['NOVA','거래량','#d8d0b0','#6a8a6a'],['VIBE','모멘텀','#7a3fb0','#7a3fb0']]],
 ['rs','리서치룸',[['BULL','강세','#c0793a','#c0793a'],['BEAR','약세','#7a4a3a','#5a3a2a']]],['ce','대표실',[['CEO','결재','#1f1f2e','#2b2236',1]]],
 ['tr','트레이딩 본부',[['ACE','균형','#f2d04a','#2b2236',1],['BLITZ','공격','#27c4d8','#2a5bd7'],['ZEN','보수','#b8c0c8','#4a5a6a']]],
-['rk','리스크 팀',[['GUARD','엄격','#9aa0a8','#4a5a6a'],['SHIELD','중립','#3a6a4a','#3a8a5a'],['LOCK','관대','#a05050','#8a3a3a']]]];
+['rk','리스크 팀',[['GUARD','엄격','#9aa0a8','#4a5a6a'],['SHIELD','중립','#3a6a4a','#3a8a5a'],['LOCK','관대','#a05050','#8a3a3a'],['TIME','타임머신','#e07ad0','#4a2a6a']]]];
 const AG={};
 function room(g){const d=document.createElement('div');d.className='room z-'+g[0];d.innerHTML='<h3>◆ '+g[1]+' ◆</h3><div class="agents"></div>';const w=d.querySelector('.agents');
 g[2].forEach(a=>{const e=document.createElement('div');e.className='ag';e.innerHTML='<div class="bw idle"><div class="bub">…</div></div>';e.firstChild.onclick=ev=>{ev.currentTarget.classList.toggle('open')};e.appendChild(spr(a[2],a[3],a[4]));e.insertAdjacentHTML('beforeend','<span class="nm">'+a[0]+'</span><span class="rl">'+a[1]+'</span><span class="stt">대기</span>');w.appendChild(e);AG[a[0]]=e});return d}

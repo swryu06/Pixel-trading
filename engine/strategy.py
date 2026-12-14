@@ -136,19 +136,24 @@ def day_atr(bars):
     return atr(bars) * math.sqrt(5)
 
 
-def day_signals(bars, p0, or_min=15):
-    """애널리스트 4명의 단타 의견. bars = 오늘 정규장 1분봉(오래된 순, 마지막은 진행 중이어도 됨)."""
+def day_signals(bars, p0, or_min=15, forming=False):
+    """애널리스트 4명의 단타 의견. bars = 오늘 정규장 1분봉(오래된 순).
+    forming=True 면 마지막 봉이 아직 진행 중이다. 시가 범위 돌파는 '닫힌 봉의 종가'로만 인정한다
+    (봉 중간에 잠깐 찌른 것은 돌파가 아님 — day-trader-skill trader-entry 규칙)."""
+    done = bars[:-1] if forming and len(bars) > 1 else bars
+    confirm = done[-1]["c"] if not forming or len(bars) > 1 else p0
     bars = [dict(k) for k in bars]
     bars[-1]["c"] = p0
     closes = [k["c"] for k in bars]
     vw = vwap(bars)
     rng = bars[:or_min]
     or_h, or_l = max(k["h"] for k in rng), min(k["l"] for k in rng)
-    if len(bars) <= or_min:  # 시가 범위가 아직 안 끝남
+    if len(done) <= or_min:  # 시가 범위가 아직 안 끝남
         orb, orb_msg = 0, f"시가 범위({or_min}분) 만드는 중"
     else:
-        orb = 1 if p0 > or_h else -1 if p0 < or_l else 0
-        orb_msg = f"시가 {or_min}분 범위 {'위로 돌파' if orb > 0 else '아래로 이탈' if orb < 0 else '안쪽'}"
+        orb = 1 if confirm > or_h else -1 if confirm < or_l else 0
+        orb_msg = (f"시가 {or_min}분 범위 {'위로 돌파' if orb > 0 else '아래로 이탈' if orb < 0 else '안쪽'}"
+                   f" (닫힌 봉 종가 기준)")
     last5 = bars[-5:]
     v_now = sum(k["v"] for k in last5) / len(last5)
     prev = bars[:-5]

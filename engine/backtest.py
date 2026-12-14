@@ -17,6 +17,7 @@
   python3 -m engine.backtest --style day                 # 토스 과거 1분봉 (--bars, 기본 3000개 ≈ 8거래일)
   python3 -m engine.backtest --style day --source csv --csv 폴더   # 폴더/<종목코드>.csv (datetime,open,high,low,close,volume)
   python3 -m engine.backtest --style day --source synthetic
+- 타임머신(TM_ENABLED)도 엔진처럼 매수 직전에 돌린다. 재료는 그날 이전 날들의 봉만 쓴다(미래를 보지 않음). --tm-replays 0 이면 끈다.
 - 봉이 끝날 때 판단하고 그 종가(+미끄러짐)에 산다. 엔진처럼 종목마다 DAY_CYCLE_SEC×종목 수 간격으로만 본다(--every).
 - 시가 범위 대기, 마감 전 신규 매수 금지, 마감 전 강제 청산, 보유 시간 한도, 비용 문턱, 본전·추적 손절을 엔진과 똑같이 적용한다.
 - 다음 봉부터 고가·저가로 손절·목표를 확인한다. 같은 봉에 둘 다 닿으면 손절로 친다. 추적 손절은 봉이 끝난 뒤에 올린다.
@@ -33,6 +34,7 @@ import unicodedata
 from pathlib import Path
 
 from . import strategy as S
+from . import timemachine as TM
 from .broker import KST, est_cost
 from .config import Config, currency_of
 
@@ -150,27 +152,11 @@ def synthetic_minutes(symbols, days, seed=7):
 
 
 # ---------------- 시뮬레이션 ----------------
-def _ts(t):
-    d = dt.datetime.fromisoformat(str(t))
-    return d if d.tzinfo else d.replace(tzinfo=KST)
+_ts = TM._ts
+sessions = TM.sessions
 
 
-def sessions(bars, gap_min=120):
-    """1분봉을 날(세션)별로 나눈다: 봉 사이가 gap_min 분 넘게 비면 새 세션."""
-    out, cur, prev = [], [], None
-    for k in bars:
-        t = _ts(k["t"])
-        if prev is not None and (t - prev).total_seconds() > gap_min * 60:
-            out.append(cur)
-            cur = []
-        cur.append({**k, "_t": t})
-        prev = t
-    if cur:
-        out.append(cur)
-    return out
-
-
-def simulate_day(cfg, data, fx=1400.0, slip=.05, every=None):
+def simulate_day(cfg, data, fx=1400.0, slip=.05, every=None, tm_replays=300):
     """단타 백테스트. 엔진의 단타 규칙(strategy.py 단타 부분 + core/orders 의 시간 규칙)을 1분봉에 돌린다."""
     syms = [s for s in data if len(data[s]) >= 30]
     every = every or max(1, round(cfg.DAY_CYCLE_SEC * max(1, len(syms)) / 60))
@@ -185,6 +171,8 @@ def simulate_day(cfg, data, fx=1400.0, slip=.05, every=None):
         for ses in sessions(data[s]):
             by_day.setdefault(ses[0]["_t"].date().isoformat(), {})[s] = ses
     trades, curve, fees = [], [], 0.0
+    past5 = {s: [] for s in syms}  # 타임머신 재료: 그날 이전 날들의 5분봉
+    tm_stats = {"checked": 0, "blocked": 0, "skipped": 0}
 
     def rt(s):
         return S.round_trip_cost_pct(cfg.SIM_FEE_PCT, cfg.SIM_SELL_TAX_KR_PCT if currency_of(s) == "KRW" else 0.0)
@@ -263,6 +251,20 @@ def simulate_day(cfg, data, fx=1400.0, slip=.05, every=None):
             w = S.pick(live, score)
             if not w:
                 continue
+            if cfg.TM_ENABLED and tm_replays:
+                days5, n5 = TM.full_days(past5[s][-cfg.TM_DAYS:])
+                until = (end - start).total_seconds() / 60 + 1 - cfg.DAY_FLATTEN_MIN
+                if cfg.DAY_MAX_HOLD_MIN > 0:
+                    until = min(until, since + cfg.DAY_MAX_HOLD_MIN)
+                j = TM.judge(days5, n5, p0, w["stop"], w["tp"], int(since // 5) - 1, int(until // 5) - 1, rt(s),
+                             cfg.TM_MIN_R, tm_replays, seed=len(trades), min_sessions=cfg.TM_MIN_SESSIONS)
+                if j["ok"] is None:
+                    tm_stats["skipped"] += 1
+                else:
+                    tm_stats["checked"] += 1
+                    if not j["ok"]:
+                        tm_stats["blocked"] += 1
+                        continue
             px = p0 * (1 + sl)
             q = min(w["q"], math.floor(cash[cur] / (px * (1 + cfg.SIM_FEE_PCT / 100))))
             if q < 1:
@@ -277,11 +279,14 @@ def simulate_day(cfg, data, fx=1400.0, slip=.05, every=None):
                       "trailed": False, "by": w["n"], "cur": cur, "t": t, "i": i, "buy_cost": cost}
         for s in list(pos):  # 데이터가 마감 전에 끊긴 경우
             close(s, last[s], "마감 전 청산", day[s][-1]["_t"])
+        for s, bars in day.items():
+            past5[s].append(TM.five_min(bars))
         curve.append((d, sum(to_krw(cash[c], c) for c in cash), 0))
 
     r = report(cfg, data, syms, trades, curve, total0, fees, "day")
     r["avg_min"] = sum(t["mins"] for t in trades) / len(trades) if trades else 0.0
     r["every_min"] = every
+    r["tm"] = tm_stats if cfg.TM_ENABLED and tm_replays else None
     first = {s: data[s][0]["o"] for s in syms}
     r["buy_hold_pct"] = sum(data[s][-1]["c"] / first[s] - 1 for s in syms) / len(syms) * 100 if syms else 0.0
     return r
@@ -482,6 +487,7 @@ def main(argv=None):
     ap.add_argument("--style", choices=["swing", "day"], default=Config.STYLE, help="swing(일봉) / day(단타, 1분봉)")
     ap.add_argument("--bars", type=int, default=3000, help="단타: 토스 1분봉 개수 (기본 3000 ≈ 8거래일)")
     ap.add_argument("--every", type=int, default=0, help="단타: 종목마다 몇 분에 한 번 판단 (기본 DAY_CYCLE_SEC×종목 수)")
+    ap.add_argument("--tm-replays", type=int, default=300, help="단타: 타임머신 재생 횟수 (0이면 타임머신 끔, 기본 300)")
     ap.add_argument("--stop", choices=["atr", "pct"], default=Config.STOP_MODE)
     ap.add_argument("--compare", action="store_true", help="ATR 과 고정 비율을 나란히 비교")
     ap.add_argument("--slip", type=float, default=.05, help="미끄러짐 %% (기본 0.05)")
@@ -526,8 +532,11 @@ def main_day(a, symbols):
         data = synthetic_minutes(symbols, min(a.days, 60), a.seed)
     if not any(len(v) >= 30 for v in data.values()):
         raise SystemExit("1분봉이 부족합니다 (종목당 30개 이상 필요)")
-    r = simulate_day(Config, data, fx, a.slip, a.every or None)
+    r = simulate_day(Config, data, fx, a.slip, a.every or None, a.tm_replays)
     show([r])
+    if r["tm"]:
+        t = r["tm"]
+        print(f"※ 타임머신: {t['checked']}번 재생해 {t['blocked']}번 막음, 자료 부족으로 {t['skipped']}번 건너뜀")
     print(f"※ 종목마다 {r['every_min']}분에 한 번 판단했습니다. 같은 봉 안의 움직임 순서는 알 수 없어 불리한 쪽으로 쳤습니다.")
     save([r], a.source)
 

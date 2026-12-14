@@ -297,3 +297,86 @@ class TestDayBacktest(DayBase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ---------------- 타임머신 (day-trader-skill 이식) ----------------
+from engine import timemachine as TM  # noqa: E402
+
+
+def drift_days(n_days, drift, n=78, noise=.0005):
+    """5분봉 n개짜리 날들. drift = 봉마다 오르내리는 비율."""
+    import random as R
+    rnd, out = R.Random(1), []
+    for _ in range(n_days):
+        p, D = 100.0, []
+        for _ in range(n):
+            c = p * (1 + drift + rnd.gauss(0, noise))
+            D.append({"o": p, "h": max(p, c) * 1.0005, "l": min(p, c) * .9995, "c": c})
+            p = c
+        out.append(D)
+    return out
+
+
+class TestTimeMachine(unittest.TestCase):
+    def test_same_seed_same_numbers(self):
+        pool = TM.build_pool(drift_days(15, 0), 78)
+        a = TM.simulate(pool, 100, 99, 102, 10, 60, 500, seed=3)
+        b = TM.simulate(pool, 100, 99, 102, 10, 60, 500, seed=3)
+        self.assertEqual(a, b)
+        self.assertAlmostEqual(a["p_target"] + a["p_stop"] + a["p_neither"], 1)
+
+    def test_uptrend_passes_downtrend_blocked(self):
+        up = TM.judge(drift_days(15, .001), 78, 100, 99, 102, 10, 70, .23, replays=500)
+        down = TM.judge(drift_days(15, -.001), 78, 100, 99, 102, 10, 70, .23, replays=500)
+        self.assertTrue(up["ok"], up["msg"])
+        self.assertFalse(down["ok"], down["msg"])
+        self.assertIn("손절 쪽", down["msg"])
+
+    def test_costs_count(self):
+        flat = drift_days(15, 0, noise=.0001)  # 거의 안 움직임 → 비용 때문에 마이너스
+        r = TM.judge(flat, 78, 100, 99, 102, 10, 70, .23, replays=300)
+        self.assertLess(r["mc"]["avg_R_net"], r["mc"]["avg_R"])
+        self.assertFalse(r["ok"])
+
+    def test_not_enough_days_skips(self):
+        r = TM.judge(drift_days(3, 0), 78, 100, 99, 102, 10, 70, .23)
+        self.assertIsNone(r["ok"])
+
+    def test_five_min_and_full_days(self):
+        day = rising_minutes(390)
+        f = TM.five_min(TM.sessions(day)[0])
+        self.assertEqual(len(f), 78)
+        half = TM.five_min(TM.sessions(rising_minutes(180, day=dt.date(2026, 3, 3)))[0])
+        days, n = TM.full_days([f, f, half])
+        self.assertEqual((len(days), n), (2, 78))
+
+    def test_closed_bar_rule(self):
+        bars = [mbar(i, 100, 100) for i in range(20)]
+        bars.append(mbar(20, 100, 101))  # 진행 중인 봉이 범위를 찔렀지만
+        sig = S.day_signals(bars, 101, 15, forming=True)
+        self.assertEqual(sig["DIANA"][0], 0)   # 닫힌 봉 기준으론 아직 안쪽
+        sig = S.day_signals(bars, 101, 15, forming=False)
+        self.assertEqual(sig["DIANA"][0], 1)
+
+
+class TestTimeMachineEngine(DayBase):
+    def test_blocks_buy_when_replays_negative(self):
+        e, b = self.engine()
+        e.tm_days = lambda s: (drift_days(15, -.002), 78)
+        e.analyze("005930")
+        self.assertEqual(e.s["positions"], [])
+        self.assertIn("반대", e.view["agents"]["TIME"][0])
+        self.assertIn("재생", " ".join(self.logs(e, 5)))
+
+    def test_allows_buy_when_replays_positive(self):
+        e, b = self.engine()
+        e.tm_days = lambda s: (drift_days(15, .002), 78)
+        e.analyze("005930")
+        self.assertEqual(len(e.s["positions"]), 1, self.logs(e, 10))
+        self.assertIn("tm_r", e.s["positions"][0]["ctx"])
+
+    def test_no_data_does_not_block(self):
+        e, b = self.engine()  # 데모 시세는 지난 날 자료가 없다
+        e.analyze("005930")
+        self.assertEqual(len(e.s["positions"]), 1)
+        self.assertEqual(e.view["agents"]["TIME"][0], "건너뜀")

@@ -87,6 +87,12 @@ class Config:
     DAY_EDGE = _f("DAY_EDGE", 3)                         # 목표 수익 ≥ 왕복 비용 × 이 배수
     DAY_BREAKEVEN_R = _f("DAY_BREAKEVEN_R", 1.0)         # 손절폭의 이 배수만큼 오르면 본전·추적 손절 시작 (0이면 끔)
     DAY_MAX_ENTRIES_PER_SYMBOL = _i("DAY_MAX_ENTRIES_PER_SYMBOL", 2)  # 같은 종목 하루 매수 횟수
+    # 타임머신 (day-trader-skill 이식): 사기 전에 최근 장중 봉으로 남은 장을 재생해 기대값 확인
+    TM_ENABLED = os.environ.get("TM_ENABLED", "true").lower() in ("1", "true", "yes")
+    TM_DAYS = _i("TM_DAYS", 20)              # 재생 재료로 쓸 최근 거래일 수 (토스 1분봉, 하루 한 번 받아 둠)
+    TM_REPLAYS = _i("TM_REPLAYS", 2000)
+    TM_MIN_R = _f("TM_MIN_R", 0.0)           # 비용 뺀 평균 R 이 이 값보다 커야 결재
+    TM_MIN_SESSIONS = _i("TM_MIN_SESSIONS", 10)  # 자료가 이보다 적으면 재생을 건너뜀 (막지 않음)
 
     CYCLE_SEC = _i("CYCLE_SEC", 300)      # 종목 하나를 분석하는 간격
     MONITOR_SEC = _i("MONITOR_SEC", 15)   # 손절/익절 감시 간격
