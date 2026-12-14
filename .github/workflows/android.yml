@@ -36,6 +36,14 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-daemon assembleRelease
 
+      - name: APK 안에 엔진이 들어 있는지 확인
+        run: |
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          unzip -l "$APK" | grep -E "lib/arm64-v8a/libpython|assets/chaquopy" | head
+          unzip -p "$APK" assets/chaquopy/app.imy > /tmp/app.imy
+          unzip -l /tmp/app.imy | grep -E "engine/(app|core|timemachine)\.py|engine/dashboard\.html"
+          for f in app.py core.py timemachine.py dashboard.html; do unzip -l /tmp/app.imy | grep -q "engine/$f" || { echo "engine/$f 없음"; exit 1; }; done
+
       - name: APK 이름 정리
         run: cp android/app/build/outputs/apk/release/app-release.apk PixelTrading-${{ github.run_number }}.apk
 
