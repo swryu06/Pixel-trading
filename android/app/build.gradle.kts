@@ -57,6 +57,9 @@ val syncEngine by tasks.registering(Sync::class) {
     into(layout.buildDirectory.dir("python-src/engine"))
 }
 tasks.named("preBuild") { dependsOn(syncEngine) }
+// Chaquopy 의 파이썬 소스 작업들이 복사가 끝난 뒤에 돌도록
+tasks.matching { it.name.endsWith("PythonSources") || it.name.endsWith("PythonProxies") }
+    .configureEach { dependsOn(syncEngine) }
 
 chaquopy {
     defaultConfig {
