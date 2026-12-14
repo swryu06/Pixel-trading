@@ -1,0 +1,289 @@
+"""엔진 자동 테스트. 실행: python3 -m unittest discover -s tests -v
+토스 모의 서버(mock_toss.py)를 띄워 실주문 경로까지 시험한다. 실제 토스·AI 에는 접속하지 않는다."""
+import datetime as dt
+import os
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from engine import core as C  # noqa: E402
+from engine.breaker import Breaker  # noqa: E402
+from engine.broker import DemoBroker, TossBroker  # noqa: E402
+from engine.config import Config  # noqa: E402
+from engine.redact import redact, register  # noqa: E402
+from engine.research import Research  # noqa: E402
+from engine.retention import plan_reap  # noqa: E402
+from engine.ticks import align  # noqa: E402
+from mock_toss import MockToss  # noqa: E402
+
+C.Engine.pause = lambda self, sec=0: None
+DEFAULTS = {k: getattr(Config, k) for k in dir(Config) if k.isupper()}
+PORT = [18900]
+
+
+def bull_candles(b, syms):
+    """모든 애널리스트가 강세로 보도록 상승 캔들을 깐다."""
+    for s in syms:
+        b.hist[s] = [{"o": 100 * 1.003 ** i, "h": 100 * 1.003 ** i * 1.001, "l": 100 * 1.003 ** i * .999,
+                      "c": 100 * 1.003 ** (i + 1), "v": 1000 + (500 if i == 59 else 0)} for i in range(60)]
+        b.px[s] = b.hist[s][-1]["c"]
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        for k, v in DEFAULTS.items():
+            setattr(Config, k, v)
+        self.tmp = tempfile.TemporaryDirectory()
+        Config.DATA_DIR = Path(self.tmp.name)
+        Config.TA_ENABLED = False
+        Config.APPROVAL_MODE = "auto"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def demo(self):
+        syms = [s for s, _ in Config.symbols()]
+        b = DemoBroker(syms)
+        b._step = lambda s: None
+        bull_candles(b, syms)
+        return C.Engine(Config, b), b
+
+    def logs(self, e, n=8):
+        return [l[2] for l in e.s["log"][-n:]]
+
+
+class LiveBase(Base):
+    """토스 모의 서버 + 실주문 모드"""
+    def setUp(self):
+        super().setUp()
+        PORT[0] += 1
+        self.m = MockToss().start(PORT[0])
+        self.m.price["005930"] = 71200
+        Config.BASE_URL = f"http://127.0.0.1:{PORT[0]}"
+        Config.CLIENT_ID, Config.CLIENT_SECRET, Config.ACCOUNT_SEQ = "id", "secret", ""
+        Config.SYMBOLS = "005930=삼성전자"
+        Config.PROTECT_CHECK_SEC = 0
+        Config.FILL_TIMEOUT_SEC = 2
+
+    def tearDown(self):
+        self.m.stop()
+        super().tearDown()
+
+    def engine(self):
+        e = C.Engine(Config, TossBroker(Config, live=True))
+        e.s["last"]["005930"] = self.m.price["005930"]
+        return e
+
+    def buy(self, e, q=10):
+        p0 = self.m.price["005930"]
+        e.execute("005930", {"n": "ACE", "q": q, "stop": p0 * .99, "tp": p0 * 1.02, "loss": .1, "rr": 2}, p0)
+
+
+# ---------------- 안전장치 ----------------
+class TestLimits(Base):
+    def test_daily_order_limit(self):
+        Config.MAX_ORDERS_PER_DAY = 2
+        e, b = self.demo()
+        for s in ["005930", "000660", "NVDA", "TSLA"]:
+            e.analyze(s)
+        self.assertEqual(e.s["day"]["orders"], 2)
+        self.assertIn("하루 주문 2회", e.blocked())
+
+    def test_daily_loss_limit_trips_and_stays(self):
+        Config.CAPITAL_KRW, Config.CAPITAL_USD = 200_000, 10
+        e, b = self.demo()
+        e.s["positions"] = [{"symbol": "005930", "qty": 5, "entry": 71200, "base": 71200, "stop": 60000, "tp": 90000,
+                             "by": "ACE", "cur": "KRW", "opened": "x"}]
+        b.px["005930"] = 71200 * .97
+        e.monitor()
+        self.assertTrue(e.s["day"]["trip"])
+        b.px["005930"] = 71200  # 회복해도
+        e.monitor()
+        self.assertIn("손실", e.blocked())  # 그날은 계속 막힘
+
+    def test_fees_reduce_pnl(self):
+        e, b = self.demo()
+        e.execute("005930", {"n": "ACE", "q": 10, "stop": 70000, "tp": 73000, "loss": .1, "rr": 2}, 71200)
+        self.assertLess(e.s["day"]["realized_krw"], 0)  # 매수 수수료가 반영됨
+        b.px["005930"] = 69000
+        e.monitor()
+        exp = (69000 - 71200) * 10 - 71200 * 10 * Config.SIM_FEE_PCT / 100 \
+            - 69000 * 10 * (Config.SIM_FEE_PCT + Config.SIM_SELL_TAX_KR_PCT) / 100
+        self.assertAlmostEqual(e.s["day"]["realized_krw"], exp, places=2)
+
+
+class TestApproval(Base):
+    def test_ask_flow(self):
+        Config.APPROVAL_MODE = "ask"
+        e, b = self.demo()
+        for s in ["005930", "000660", "NVDA"]:
+            e.analyze(s)
+        A = e.open_asks()
+        self.assertEqual(len(A), 3)
+        e.answer_ask(A[0]["id"], True)
+        e.answer_ask(A[1]["id"], False)
+        b.px[A[2]["symbol"]] *= 1.03
+        e.answer_ask(A[2]["id"], True)
+        e.process_asks()
+        self.assertEqual([p["symbol"] for p in e.s["positions"]], [A[0]["symbol"]])
+        self.assertFalse(e.answer_ask(A[0]["id"], True))  # 닫힌 요청은 다시 못 바꿈
+
+
+class TestBreaker(unittest.TestCase):
+    def test_ladder(self):
+        b, t = Breaker(5, 3), 1000.0
+        levels = []
+        for i in range(7):
+            b.record_error(t + i)
+            levels.append(b.beat(t + i)[0])
+        self.assertEqual(levels[4:6], ["steering", "constrained"])
+        self.assertEqual(b.beat(t + 60)[0], "constrained")   # 조용해져도 증거가 남아 있는 동안 유지
+        self.assertEqual(b.beat(t + 400)[0], "steering")     # 그 뒤 한 단계씩 회복
+        self.assertEqual(b.beat(t + 401)[0], "healthy")
+
+    def test_hard_stop_off_never_stops(self):
+        b = Breaker(5, 3, hard_stop=False)
+        for i in range(20):
+            b.record_error(i)
+            b.beat(i)
+        self.assertEqual(b.level, "constrained")
+
+
+class TestUtil(unittest.TestCase):
+    def test_redact(self):
+        register("tossSecretXYZ")
+        self.assertNotIn("sk-ant", redact("key sk-ant-api03-abcdefghijklmnopqrstuv"))
+        self.assertNotIn("tossSecretXYZ", redact("bad tossSecretXYZ"))
+        self.assertEqual(redact("주문 005930 14주 @70,000"), "주문 005930 14주 @70,000")
+
+    def test_retention_never_wipes(self):
+        now = time.time()
+        self.assertEqual(plan_reap([("a", now - 9e6)], 1, now), (["a"], []))
+        keep, drop = plan_reap([(f"f{i}", now - i * 21600) for i in range(400)], 200, now, 30)
+        self.assertEqual((len(keep), len(drop)), (230, 170))
+
+    def test_ticks(self):
+        self.assertEqual(align("005930", 71234, "down"), 71200)
+        self.assertEqual(align("005930", 71234, "up"), 71300)
+        self.assertEqual(align("005930", 1999.6, "down"), 1999)
+        self.assertEqual(align("NVDA", 138.456, "down"), 138.45)
+
+    def test_verdict_parse(self):
+        v = Research.parse('report...\nVERDICT {"action":"buy","confidence":"72.5","summary":"요약"}')
+        self.assertEqual((v["action"], v["confidence"]), ("BUY", 72))
+        self.assertIsNone(Research.parse("no verdict here"))
+
+
+# ---------------- 실주문 경로 (토스 모의 서버) ----------------
+class TestProtection(LiveBase):
+    def test_buy_places_oco_with_valid_ticks(self):
+        e = self.engine()
+        self.buy(e)
+        p = e.s["positions"][0]
+        self.assertTrue(p["prot"])
+        c = self.m.conds[p["prot"]]
+        self.assertEqual(c["quantity"], "10")
+        self.assertGreater(float(c["first"]["triggerPrice"]), 71200)
+        self.assertLess(float(c["second"]["orderPrice"]), float(c["second"]["triggerPrice"]))  # 손절 지정가는 감시가 아래
+
+    def test_oco_sells_while_engine_off(self):
+        e = self.engine()
+        self.buy(e)
+        cid = e.s["positions"][0]["prot"]
+        del e  # 엔진 꺼짐
+        self.m.set_price("005930", 70400)  # 손절 감시가 아래로
+        self.assertEqual(self.m.conds[cid]["status"], "COMPLETED")
+        e2 = self.engine()  # 다시 켜짐 (state.json 에서 이어받음)
+        self.m.price["005930"] = 70400
+        e2.monitor()
+        self.assertEqual(e2.s["positions"], [])
+        self.assertIn("손절(토스 조건주문)", " ".join(self.logs(e2)))
+        sells = [o for o in self.m.orders.values() if o["side"] == "SELL"]
+        self.assertEqual(len(sells), 1)  # 엔진이 또 팔지 않음
+
+    def test_engine_backup_stop_cancels_oco_first(self):
+        e = self.engine()
+        self.buy(e)
+        cid = e.s["positions"][0]["prot"]
+        self.m.oco_watch = False  # 토스가 감시하지 않는 시간이라 OCO 가 안 나감
+        self.m.set_price("005930", 70000)
+        e.monitor()
+        self.assertEqual(e.s["positions"], [])
+        self.assertEqual(self.m.conds[cid]["first"]["status"], "CANCELED")
+        sells = [o for o in self.m.orders.values() if o["side"] == "SELL"]
+        self.assertEqual(len(sells), 1)
+
+    def test_no_double_sell_when_oco_firing(self):
+        e = self.engine()
+        self.buy(e)
+        cid = e.s["positions"][0]["prot"]
+        c = self.m.conds[cid]
+        c["status"], c["second"]["triggeredOrderId"] = "ORDERING", None  # 발동 중 (주문 생성 전)
+        self.m.price["005930"] = 70000
+        Config.PROTECT_CHECK_SEC = 999
+        e._prot_checked = time.time()
+        e.monitor()
+        self.assertEqual([o for o in self.m.orders.values() if o["side"] == "SELL"], [])
+        self.assertEqual(len(e.s["positions"]), 1)
+
+    def test_manual_partial_sell_reprotects(self):
+        e = self.engine()
+        self.buy(e)
+        old = e.s["positions"][0]["prot"]
+        self.m.hold["005930"] = 4  # 사용자가 앱에서 6주 팔았음
+        e.monitor()
+        p = e.s["positions"][0]
+        self.assertEqual(p["qty"], 4)
+        self.assertNotEqual(p["prot"], old)
+        self.assertEqual(self.m.conds[p["prot"]]["quantity"], "4")
+
+
+class TestRecovery(LiveBase):
+    def test_crash_before_order_id_saved(self):
+        e = self.engine()
+        orig = e._placed
+        e._placed = lambda pend: (lambda oid: (_ for _ in ()).throw(RuntimeError("💥 crash")))
+        with self.assertRaises(RuntimeError):
+            self.buy(e)
+        self.assertEqual(len(e.s["pending"]), 1)
+        self.assertIsNone(e.s["pending"][0]["order_id"])
+        del e, orig
+        e2 = self.engine()  # 재시작
+        e2.reconcile()
+        self.assertEqual(e2.s["pending"], [])
+        self.assertEqual(len(e2.s["positions"]), 1)
+        self.assertTrue(e2.s["positions"][0]["prot"])  # 보호도 걸림
+        self.assertEqual(len([o for o in self.m.orders.values() if o["side"] == "BUY"]), 1)  # 다시 사지 않음
+
+    def test_pending_never_placed_is_cleared(self):
+        e = self.engine()
+        e._pending_add("BUY", "005930", 10, 71200, plan={"n": "ACE", "stop": 70000, "tp": 73000})
+        e.s["pending"][0]["at"] = (dt.datetime.now(C.KST) - dt.timedelta(minutes=5)).isoformat(timespec="seconds")
+        e.reconcile()
+        self.assertEqual(e.s["pending"], [])
+        self.assertEqual(e.s["positions"], [])
+
+    def test_unfilled_buy_is_canceled(self):
+        self.m.fill_buys = False
+        e = self.engine()
+        self.buy(e)
+        self.assertEqual(e.s["positions"], [])
+        self.assertTrue(all(o["status"] == "CANCELED" for o in self.m.orders.values()))
+
+    def test_unprotected_position_gets_protected_on_start(self):
+        e = self.engine()
+        self.m.hold["005930"] = 10
+        e.s["positions"] = [{"symbol": "005930", "qty": 10, "entry": 71200, "base": 71200, "stop": 70500, "tp": 72600,
+                             "by": "ZEN", "cur": "KRW", "opened": "t", "prot": None}]
+        e.reconcile()
+        self.assertTrue(e.s["positions"][0]["prot"])
+
+
+if __name__ == "__main__":
+    unittest.main()

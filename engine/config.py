@@ -52,6 +52,17 @@ class Config:
     DAILY_LOSS_PCT = _f("DAILY_LOSS_PCT", 2)        # 일일 최대 손실 (전체 자본 대비 %)
     MAX_ORDERS_PER_DAY = _i("MAX_ORDERS_PER_DAY", 10)  # 하루 신규 매수 주문 횟수
 
+    # 토스 조건주문(OCO) 보호 (실주문 모드)
+    STOP_SLIPPAGE_PCT = _f("STOP_SLIPPAGE_PCT", 1.0)  # 손절 지정가를 감시가보다 이만큼 낮게 (급락 시 체결용)
+    PROTECT_DAYS = _i("PROTECT_DAYS", 90)             # 조건주문 만료일 (만료 3일 전 자동 갱신)
+    PROTECT_CHECK_SEC = _i("PROTECT_CHECK_SEC", 30)   # 조건주문 발동 여부 확인 간격
+    RECONCILE_SEC = _i("RECONCILE_SEC", 600)          # 계좌 대조 복구 점검 간격 (시작할 때 한 번 + 이 간격)
+
+    # 가상 체결(demo/dry) 비용 추정치. 실계좌는 토스가 알려주는 실제 수수료·세금을 쓴다.
+    # 정확한 값은 토스 앱의 수수료 안내와 현재 증권거래세율을 확인해 고치세요.
+    SIM_FEE_PCT = _f("SIM_FEE_PCT", 0.015)
+    SIM_SELL_TAX_KR_PCT = _f("SIM_SELL_TAX_KR_PCT", 0.2)
+
     CYCLE_SEC = _i("CYCLE_SEC", 300)      # 종목 하나를 분석하는 간격
     MONITOR_SEC = _i("MONITOR_SEC", 15)   # 손절/익절 감시 간격
     FILL_TIMEOUT_SEC = _i("FILL_TIMEOUT_SEC", 60)  # 지정가 매수 미체결 시 취소까지

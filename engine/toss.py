@@ -125,9 +125,10 @@ class TossClient:
         return float(r["cashBuyingPower"])
 
     # ---- 주문 ----
-    def place_order(self, symbol, side, quantity, order_type="LIMIT", price=None):
+    def place_order(self, symbol, side, quantity, order_type="LIMIT", price=None, client_order_id=None):
+        """client_order_id: 멱등성 키. 같은 값으로 10분 안에 다시 보내면 새 주문 대신 이전 결과가 돌아온다."""
         body = {
-            "clientOrderId": uuid.uuid4().hex,
+            "clientOrderId": client_order_id or uuid.uuid4().hex,
             "symbol": symbol,
             "side": side,
             "orderType": order_type,
@@ -138,6 +139,38 @@ class TossClient:
             body["price"] = str(price)
         r = self.request("POST", "/api/v1/orders", body=body, account=True)  # clientOrderId 덕분에 재시도해도 중복 주문 안 됨
         return r["orderId"]
+
+    def list_orders(self, status, symbol=None, date_from=None):
+        """status: OPEN(전량) / CLOSED(페이지 넘기며 전부)"""
+        out, cursor = [], None
+        while True:
+            r = self.request("GET", "/api/v1/orders", {"status": status, "symbol": symbol, "from": date_from,
+                                                      "cursor": cursor, "limit": 100 if status == "CLOSED" else None},
+                             account=True) or {}
+            out += r.get("orders", [])
+            cursor = r.get("nextCursor")
+            if status == "OPEN" or not r.get("hasNext") or not cursor:
+                return out
+
+    # ---- 조건주문 (토스 서버가 감시) ----
+    def create_oco_sell(self, symbol, quantity, tp_trigger, tp_price, stop_trigger, stop_price, expire_date, client_order_id=None):
+        """OCO: 위(익절)와 아래(손절) 두 감시가 중 먼저 닿는 쪽이 지정가 매도로 나가고 나머지는 자동 취소.
+        규칙: first(익절) 감시가 > 현재가 > second(손절) 감시가, 둘 다 SELL, LIMIT 만."""
+        body = {
+            "clientOrderId": client_order_id or uuid.uuid4().hex,
+            "symbol": symbol, "type": "OCO", "quantity": f"{float(quantity):g}", "orderType": "LIMIT",
+            "expireDate": expire_date,
+            "first": {"orderSide": "SELL", "triggerPrice": str(tp_trigger), "orderPrice": str(tp_price)},
+            "second": {"orderSide": "SELL", "triggerPrice": str(stop_trigger), "orderPrice": str(stop_price)},
+        }
+        r = self.request("POST", "/api/v1/conditional-orders", body=body, account=True)
+        return r["conditionalOrderId"]
+
+    def get_conditional(self, cid):
+        return self.request("GET", f"/api/v1/conditional-orders/{cid}", account=True)
+
+    def cancel_conditional(self, cid):
+        return self.request("DELETE", f"/api/v1/conditional-orders/{cid}", account=True)
 
     def get_order(self, order_id):
         return self.request("GET", f"/api/v1/orders/{order_id}", account=True)

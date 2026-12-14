@@ -12,6 +12,7 @@ import uuid
 from .breaker import LABEL, Breaker
 from .broker import KST
 from .config import currency_of
+from .orders import OrdersMixin
 from .redact import redact, register
 from .retention import sweep
 from .toss import TossError
@@ -39,7 +40,7 @@ def today():
     return dt.datetime.now(KST).date().isoformat()
 
 
-class Engine:
+class Engine(OrdersMixin):
     def __init__(self, cfg, broker):
         self.cfg, self.b = cfg, broker
         self.symbols = cfg.symbols()
@@ -50,7 +51,7 @@ class Engine:
         self.s = {
             "day": {"d": today(), "orders": 0, "realized_krw": 0.0, "trip": False},
             "positions": [], "orders": [], "log": [], "last": {},
-            "kill": False, "rr": 0, "research": {}, "asks": [],
+            "kill": False, "rr": 0, "research": {}, "asks": [], "pending": [],
         }
         self._load()
         # 로그·대시보드에 비밀값이 나가지 않도록 등록 (Munder Difflin redactSecrets 이식)
@@ -151,61 +152,6 @@ class Engine:
         if d["orders"] >= self.cfg.MAX_ORDERS_PER_DAY:
             return f"하루 주문 {self.cfg.MAX_ORDERS_PER_DAY}회를 모두 썼습니다"
         return ""
-
-    # ---------- 시세 감시 (손절/익절) ----------
-    def monitor(self):
-        syms = sorted({p["symbol"] for p in self.s["positions"]} | {self.view["cur"]})
-        px = self.b.prices(syms)
-        with self.lock:
-            self.s["last"].update(px)
-            ch, c = self.view["chart"], px.get(self.view["cur"])
-            if ch and c:
-                k = ch[-1]
-                k["c"], k["h"], k["l"] = c, max(k["h"], c), min(k["l"], c)
-        self._sync_holdings()
-        for p in list(self.s["positions"]):
-            last = px.get(p["symbol"])
-            if last is None or not self.b.market_open(p["symbol"]):
-                continue
-            hit = "손절" if last <= p["stop"] else "익절" if last >= p["tp"] else ""
-            if not hit:
-                continue
-            self.say(p["by"], f"{self.names.get(p['symbol'], p['symbol'])} {hit}가 도달 ({self.fmt(last, p['cur'])}). 시장가 매도합니다")
-            try:
-                q, avg = self.b.sell_market(p["symbol"], p["qty"])
-            except TossError as e:
-                self.breaker.record_reject(f"SELL:{p['symbol']}:{e.code}")
-                self.say("GUARD", f"⚠ 매도 주문 거절: {e}. 다음 감시 때 다시 시도합니다")
-                continue
-            if q <= 0:
-                self.say("GUARD", "⚠ 매도 체결이 확인되지 않았습니다. 다음 감시 때 다시 시도합니다")
-                continue
-            pnl = self.to_krw((avg - p["base"]) * q, p["cur"])
-            with self.lock:
-                self.s["day"]["realized_krw"] += pnl
-                p["qty"] -= q
-                if p["qty"] <= 1e-9:
-                    self.s["positions"].remove(p)
-                self.s["orders"].insert(0, self._order_row("매도", p["symbol"], q, avg, p["by"], hit))
-            self.say(p["by"], f"{hit} 청산 {q:g}주 @{self.fmt(avg, p['cur'])} (오늘 손익 반영 {pnl:+,.0f}원)")
-            self.save()
-        self.blocked()
-
-    def _sync_holdings(self):
-        """실계좌 모드: 사용자가 직접 팔았으면 엔진 포지션도 줄인다."""
-        h = self.b.holdings()
-        if h is None:
-            return
-        for p in list(self.s["positions"]):
-            have = h.get(p["symbol"], 0.0)
-            if have + 1e-9 < p["qty"]:
-                self.say("GUARD", f"{p['symbol']} 계좌 보유수량({have:g})이 엔진 기록({p['qty']:g})보다 적어 맞춥니다")
-                with self.lock:
-                    if have <= 0:
-                        self.s["positions"].remove(p)
-                    else:
-                        p["qty"] = have
-                self.save()
 
     # ---------- 분석 → 결재 파이프라인 ----------
     def fmt(self, v, cur):
@@ -365,30 +311,6 @@ class Engine:
         self.say("CEO", f"{w['n']}의 계획을 결재합니다{' (지금 시장에 맞는 성향)' if fit[w['n']] else ''}. [{tag}]")
         self.st("CEO", "결재 완료", "done")
         self.execute(sym, plan, p0)
-
-    # ---------- 체결 ----------
-    def execute(self, sym, w, p0):
-        name, cur = self.names[sym], currency_of(sym)
-        with self.lock:
-            self.s["day"]["orders"] += 1  # 접수 시점에 횟수 차감 (미체결이어도 1회)
-        self.save()
-        try:
-            q, avg = self.b.buy(sym, w["q"], p0)
-        except TossError as e:
-            self.breaker.record_reject(f"BUY:{sym}:{e.code}")
-            self.say("GUARD", f"⚠ {name} 매수 주문 거절: {e}")
-            return
-        if q <= 0:
-            self.say("GUARD", f"{name} 매수가 시간 안에 체결되지 않아 취소했습니다")
-            return
-        with self.lock:
-            self.s["positions"].append({"symbol": sym, "qty": q, "entry": avg, "base": avg,
-                                        "stop": w["stop"], "tp": w["tp"], "by": w["n"], "cur": cur,
-                                        "opened": dt.datetime.now(KST).isoformat(timespec="seconds")})
-            self.s["orders"].insert(0, self._order_row("매수", sym, q, avg, w["n"]))
-            self.s["orders"] = self.s["orders"][:50]
-        self.say("GUARD", f"{name} {q:g}주 @{self.fmt(avg, cur)} 체결 · 오늘 주문 {self.s['day']['orders']}/{self.cfg.MAX_ORDERS_PER_DAY}회")
-        self.save()
 
     # ---------- 결재 요청 (Munder Difflin 'Ask me' 방식) ----------
     # 열린 요청 = 질문이 있고, 답(a)이나 기각(dismissedAt)이 '문자열로' 적히지 않은 것. 처리된 요청(done)은 기록일 뿐이다.
