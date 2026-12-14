@@ -49,13 +49,13 @@ class MainActivity : Activity() {
         }
         statusView = TextView(this).apply { setTextColor(Color.WHITE); textSize = 13f }
         toggle = Button(this).apply { setOnClickListener { onToggle() } }
-        val settings = Button(this).apply {
+        val settingsBtn = Button(this).apply {
             text = "설정"
             setOnClickListener { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
         }
         bar.addView(statusView, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         bar.addView(toggle)
-        bar.addView(settings)
+        bar.addView(settingsBtn)
         web = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
