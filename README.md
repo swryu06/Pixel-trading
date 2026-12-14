@@ -68,6 +68,8 @@ sh scripts/setup_tradingagents.sh
 
 ## 2. 서버에 설치
 
+> **가장 쉬운 방법: [deploy/LIGHTSAIL.md](deploy/LIGHTSAIL.md)** (AWS Lightsail, 전부 브라우저에서 끝남)
+>
 > **Oracle Cloud 무료 서버라면 [deploy/ORACLE.md](deploy/ORACLE.md)를 따르세요.** 서버를 만들 때 cloud-init을 붙여넣고, 서버에서 `sudo pixel-setup`을 한 번 실행하면 끝납니다.
 
 ### 직접 설치 (예: Oracle Cloud 무료 VM, AWS Lightsail 등 Ubuntu)

@@ -77,6 +77,9 @@ write_files:
         fi
         TOKEN="$(python3 -c 'import secrets;print(secrets.token_urlsafe(24))')"
         setkv DASHBOARD_TOKEN "$TOKEN"
+        if [ "$(ask '폰 브라우저로 대시보드 바로 보기 y/n (서버 방화벽에서 8787 포트를 열어야 함)' 'y')" = y ]; then
+          setkv DASHBOARD_HOST 0.0.0.0
+        fi
         chown "$RUN_USER" "$ENV"; chmod 600 "$ENV"
       else
         say "2/5 .env 가 이미 있습니다 (수정: nano $ENV)"
@@ -121,6 +124,13 @@ write_files:
       # ---- 5. 안내 ----
       IP="$(curl -fsS --max-time 5 https://checkip.amazonaws.com || echo '확인 실패')"
       TOKEN="$(grep '^DASHBOARD_TOKEN=' "$ENV" | cut -d= -f2-)"
+      if grep -q '^DASHBOARD_HOST=0.0.0.0' "$ENV"; then
+        DASH="  ② 대시보드: 폰 브라우저에서 아래 주소를 열고 즐겨찾기 하세요 (토큰은 비밀번호처럼 보관)
+             http://$IP:8787/?token=$TOKEN
+           → 서버 방화벽에서 TCP 8787 포트를 열어야 보입니다 (Lightsail: 네트워킹 탭 > 규칙 추가)"
+      else
+        DASH="$DASH"
+      fi
       say "5/5 완료!"
       cat <<EOF
 
@@ -128,9 +138,7 @@ write_files:
            → 토스증권 WTS > 설정 > Open API > 허용 IP 관리 에 이 IP 를 등록하세요.
              (등록 전에는 로그에 '허용되지 않은 IP' 오류가 납니다. 등록 후 자동으로 풀립니다)
 
-        ② 대시보드 (폰/PC 에서 SSH 터널로 접속):
-             ssh -L 8787:127.0.0.1:8787 $RUN_USER@$IP
-             그다음 브라우저: http://localhost:8787/?token=$TOKEN
+      $DASH
 
         ③ 자주 쓰는 명령:
              journalctl -u pixel-trading -f     실시간 로그
