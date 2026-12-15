@@ -9,7 +9,7 @@ def _load_dotenv():
     f = Path(os.environ.get("ENV_FILE") or ROOT / ".env")  # 안드로이드 앱은 앱 저장공간의 .env 를 쓴다
     if not f.exists():
         return
-    for line in f.read_text(encoding="utf-8").splitlines():
+    for line in f.read_text(encoding="utf-8-sig").splitlines():
         line = line.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue

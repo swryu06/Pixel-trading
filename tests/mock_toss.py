@@ -32,6 +32,7 @@ class MockToss:
         self.fill_buys = True       # False: 매수 지정가가 체결되지 않고 대기
         self.oco_watch = True       # False: 토스가 조건을 감시하지 않는 시간(예: NXT 세션)인 것처럼
         self.requests = []
+        self.token_error = None     # (HTTP 코드, OAuth2 error) — 실제 토스처럼 gzip 으로 보냄
         self.lock = threading.RLock()
 
     # ---- 시장 흉내 ----
@@ -96,6 +97,15 @@ class MockToss:
                 u = urlparse(self.path)
                 body = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
                 mock.requests.append(("POST", u.path, body))
+                if u.path == "/oauth2/token" and mock.token_error:
+                    import gzip
+                    code, err = mock.token_error
+                    b = gzip.compress(json.dumps({"error": err, "error_description": "Client authentication failed"}).encode())
+                    self.send_response(code)
+                    self.send_header("Content-Type", "application/json")
+                    self.end_headers()
+                    self.wfile.write(b)
+                    return
                 if u.path == "/oauth2/token":
                     return self._j(200, {"access_token": "tok", "token_type": "Bearer", "expires_in": 600})
                 with mock.lock:

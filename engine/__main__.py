@@ -24,6 +24,21 @@ def setup_logging():
                         handlers=handlers, force=True)
 
 
+def check_auth(api):
+    """시작할 때 한 번 토큰·계좌를 확인한다. 키/IP 문제면 매 주기 오류를 쏟는 대신 바로 이유를 알려 주고 멈춘다."""
+    from .toss import TossError
+    try:
+        api._auth()
+        api.get_account_seq()
+        logging.info("토스 인증 OK (계좌 %s)", api.account_seq)
+    except TossError as e:
+        if e.status in (400, 401, 403) or e.code == "no-account":
+            raise SystemExit(f"토스 인증 실패: {e}\n  원인 진단: python3 -m engine.doctor")
+        logging.warning("토스 확인 실패(일시적일 수 있어 계속 시도): %s", e)
+    except OSError as e:  # 인터넷 끊김 등 → 엔진이 계속 재시도
+        logging.warning("토스 서버 접속 실패(계속 시도): %s", e)
+
+
 def build():
     """설정 검사 → 브로커·엔진 생성 → 대시보드 시작. 엔진을 돌려준다."""
     from .broker import DemoBroker, TossBroker
@@ -33,6 +48,8 @@ def build():
     setup_logging()
     syms = [s for s, _ in Config.symbols()]
     broker = DemoBroker(syms) if Config.MODE == "demo" else TossBroker(Config, live=Config.MODE == "live")
+    if Config.MODE != "demo":
+        check_auth(broker.api)
     eng = Engine(Config, broker)
     threading.Thread(target=serve, args=(eng, Config.DASHBOARD_HOST, Config.DASHBOARD_PORT, Config.DASHBOARD_TOKEN),
                      daemon=True).start()

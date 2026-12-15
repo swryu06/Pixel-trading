@@ -2,6 +2,7 @@
 """아이폰에서 엔진 돌리기 (무료 앱 a-Shell 안에서): python3 run_iphone.py
 
 - 처음 실행하면 설정을 묻고 저장합니다. 다시 바꾸려면: python3 run_iphone.py --setup
+- 토스 연결이 안 되면: python3 run_iphone.py --check  (키·IP·토큰을 단계별로 진단)
 - 설정(.env)과 기록(data/)은 코드 폴더 밖 ~/Documents/pixel-trading-data/ 에 둡니다.
   그래서 코드를 새로 내려받아 덮어써도 설정·거래 기록이 남습니다.
 - 화면에는 매수·청산·경고 같은 중요한 줄과 1분마다 상태 요약만 보여 줍니다. 전체 로그는 data/engine.log.
@@ -139,6 +140,10 @@ def main():
     except ImportError:
         pass
     https_ok()
+    if "--check" in sys.argv:  # 토스 연결 진단만 하고 끝
+        from engine import doctor
+        doctor.main()
+        return
 
     from engine.config import Config
     if Config.TA_ENABLED:
@@ -155,7 +160,7 @@ def main():
     try:
         eng = M.build()
     except SystemExit as e:
-        print(f"⚠ 설정을 확인하세요: {e}\n  다시 설정: python3 run_iphone.py --setup")
+        print(f"⚠ 설정을 확인하세요: {e}\n  다시 설정: python3 run_iphone.py --setup\n  연결 진단: python3 run_iphone.py --check")
         return
     quiet_console()
     stop = threading.Event()

@@ -1,11 +1,30 @@
 """토스증권 Open API REST 클라이언트 (공식 OpenAPI 명세 v1.2.32 기준, 표준 라이브러리만 사용)."""
+import gzip
 import json
+import re
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+
+
+def _body(r):
+    """토스는 Accept-Encoding 없이도 오류 응답을 gzip 으로 보낼 때가 있다 → 풀어서 읽는다."""
+    raw = r.read()
+    if raw[:2] == b"\x1f\x8b" or (r.headers.get("Content-Encoding") or "").lower() == "gzip":
+        try:
+            raw = gzip.decompress(raw)
+        except OSError:
+            pass
+    return raw
+
+
+def clean_key(v):
+    """복사·붙여넣기로 섞인 공백, 따옴표, 보이지 않는 문자(줄바꿈·제로폭 공백·BOM·nbsp) 제거."""
+    v = re.sub(r"[\s\u200b-\u200f\u2060\ufeff\u00a0]", "", v or "")
+    return v.strip("\"'")
 
 
 class TossError(Exception):
@@ -17,7 +36,7 @@ class TossError(Exception):
 class TossClient:
     def __init__(self, base_url, client_id, client_secret, account_seq=None):
         self.base = base_url.rstrip("/")
-        self.cid, self.secret = client_id, client_secret
+        self.cid, self.secret = clean_key(client_id), clean_key(client_secret)
         self.account_seq = int(account_seq) if account_seq else None
         self._token, self._exp = None, 0.0
         self._lock = threading.Lock()
@@ -34,16 +53,20 @@ class TossClient:
                                      headers={"Content-Type": "application/x-www-form-urlencoded"})
         try:
             with urllib.request.urlopen(req, timeout=15) as r:
-                data = json.loads(r.read())
+                data = json.loads(_body(r))
         except urllib.error.HTTPError as e:
             try:
-                d = json.loads(e.read())
+                d = json.loads(_body(e))
             except Exception:
                 d = {}
             if e.code == 403:
                 raise TossError(403, d.get("error", "access_denied"),
                                 "허용되지 않은 IP 입니다. 토스증권 WTS 설정 > Open API > 허용 IP 관리 에 서버 IP 를 등록하세요")
-            raise TossError(e.code, d.get("error", "auth_failed"), d.get("error_description", str(e)))
+            code = d.get("error", "auth_failed")
+            msg = d.get("error_description", str(e))
+            if code == "invalid_client":
+                msg += " → 클라이언트 ID/시크릿이 틀렸습니다"
+            raise TossError(e.code, code, msg)
         self._token = data["access_token"]
         self._exp = time.time() + int(data.get("expires_in", 600)) - 30
 
@@ -68,11 +91,11 @@ class TossClient:
         req = urllib.request.Request(url, data=data, method=method, headers=headers)
         try:
             with urllib.request.urlopen(req, timeout=15) as r:
-                raw = r.read()
+                raw = _body(r)
                 return json.loads(raw).get("result") if raw else None
         except urllib.error.HTTPError as e:
             try:
-                err = json.loads(e.read()).get("error") or {}
+                err = json.loads(_body(e)).get("error") or {}
             except Exception:
                 err = {}
             if isinstance(err, str):  # OAuth2 형식 오류
