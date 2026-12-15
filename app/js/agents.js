@@ -93,20 +93,37 @@ async function vibe(llm, ctx, newsMood) {
   });
   return r.json;
 }
+// NOVA 뉴스 재사용: 1시간 안에 전체 검색을 했으면 그 정리를 바탕으로 "그 뒤 새 소식 + 새 후보 코인"만 짧게 검색 (비용 절약)
+export const NEWS_FULL_MIN = 60;
+export function newsPlan(cache, picks, today, now = Date.now()) {
+  const fresh = cache && cache.date === today && now - cache.fullAt < NEWS_FULL_MIN * 60e3;
+  if (!fresh) return { mode: 'full', newCoins: picks.map(p => p.market) };
+  const known = new Set(cache.coins || []);
+  return { mode: 'light', newCoins: picks.map(p => p.market).filter(m => !known.has(m)), sinceMin: Math.max(1, Math.round((now - cache.at) / 60e3)) };
+}
 async function nova(llm, ctx) {
-  const coins = ctx.snap.picks.map(p => `${p.name}(${p.market.slice(4)})`).join(', ');
+  const name = m => { const p = ctx.snap.picks.find(x => x.market === m); return p ? `${p.name}(${m.slice(4)})` : m; };
+  const coins = ctx.snap.picks.map(p => name(p.market)).join(', ');
+  const cache = ctx.newsCache || null;
+  const plan = newsPlan(cache, ctx.snap.picks, ctx.today);
+  const json = `마지막에 반드시 아래 형식의 JSON 블록을 붙이세요. news 에는 실제로 검색해서 읽은 기사·공지만 넣고, url 은 검색 결과의 주소를 그대로 씁니다.\n\`\`\`json\n{"summary":"말풍선용 한두 문장","mood":"시장 분위기 한 줄","news":[{"title":"기사 제목","source":"매체","time":"게시 시각","market":"KRW-XXX 또는 *","summary":"한두 문장 요약","url":"https://..."}],"items":[{"market":"KRW-XXX","score":0,"view":"한 줄","evidence":["기사·공지 요약 (매체, 시각)"]}]}\n\`\`\`\nscore 는 -2(악재)~+2(호재), 새 소식이 없으면 0.`;
+  const user = plan.mode === 'full'
+    ? `오늘 날짜는 ${ctx.today} (한국 시간) 입니다. 다음을 검색해 정리하세요.\n1) 오늘 국내 암호화폐 시장 전체 뉴스 분위기\n2) 후보 코인 관련 최근 24시간 뉴스와 빗썸·업비트 공지: ${coins}\n\n${json}`
+    : `오늘 날짜는 ${ctx.today} (한국 시간) 입니다. ${plan.sinceMin}분 전에 정리한 뉴스가 아래에 있습니다. 전체를 다시 찾지 말고 다음만 검색하세요.\n1) 최근 ${plan.sinceMin}분 사이 새로 나온 빗썸·업비트 공지(신규 상장, 유의 종목, 입출금 중단)와 시장을 흔든 기사\n${plan.newCoins.length ? `2) 새 후보 코인의 최근 24시간 뉴스와 공지: ${plan.newCoins.map(name).join(', ')}\n` : ''}새 소식이 없으면 이전 정리를 그대로 쓰고, 있으면 반영해서 후보 전체(${coins})의 JSON을 다시 쓰세요. 이전 기사도 news 에 남겨도 됩니다.\n\n이전 정리:\n${JSON.stringify({ mood: cache.mood, summary: cache.summary, news: (cache.news || []).slice(0, 10).map(x => ({ title: x.title, source: x.source, time: x.time, market: x.market, url: x.url })), items: cache.items })}\n\n${json}`;
   const r = await llm.ask({
     system: preamble('NOVA', ctx) + `\n한국 뉴스와 거래소 공지만 봅니다. 웹 검색은 한국 사이트로 제한돼 있습니다. 단타에서 가장 중요한 것은 빗썸·업비트 공지(신규 상장, 유의 종목 지정, 입출금 중단, 이벤트)와 오늘 나온 기사입니다. 오래된 기사는 쓰지 마세요.`,
-    user: `오늘 날짜는 ${ctx.today} (한국 시간) 입니다. 다음을 검색해 정리하세요.\n1) 오늘 국내 암호화폐 시장 전체 뉴스 분위기\n2) 후보 코인 관련 최근 24시간 뉴스와 빗썸·업비트 공지: ${coins}\n\n마지막에 반드시 아래 형식의 JSON 블록을 붙이세요. news 에는 실제로 검색해서 읽은 기사·공지만 넣고, url 은 검색 결과의 주소를 그대로 씁니다.\n\`\`\`json\n{"summary":"말풍선용 한두 문장","mood":"시장 분위기 한 줄","news":[{"title":"기사 제목","source":"매체","time":"게시 시각","market":"KRW-XXX 또는 *","summary":"한두 문장 요약","url":"https://..."}],"items":[{"market":"KRW-XXX","score":0,"view":"한 줄","evidence":["기사·공지 요약 (매체, 시각)"]}]}\n\`\`\`\nscore 는 -2(악재)~+2(호재), 새 소식이 없으면 0.`,
-    tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: 6, allowed_domains: KOREAN_NEWS_DOMAINS, user_location: { type: 'approximate', country: 'KR', timezone: 'Asia/Seoul' } }],
+    user,
+    tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: plan.mode === 'full' ? 6 : plan.newCoins.length ? 3 : 2, allowed_domains: KOREAN_NEWS_DOMAINS, user_location: { type: 'approximate', country: 'KR', timezone: 'Asia/Seoul' } }],
     effort: 'low', tier: 'collect', who: 'NOVA',
   });
   const j = tailJSON(r.text);
-  const out = j && Array.isArray(j.items) ? j : { summary: '뉴스를 정리하지 못했습니다. 이번엔 뉴스 점수 없이 갑니다.', mood: '', items: [] };
-  // 링크는 실제 검색 결과에 있던 주소만 남김 (AI가 지어낸 주소 방지)
-  const seen = new Map((r.sources || []).map(x => [x.url, x]));
+  const out = j && Array.isArray(j.items) ? j : (plan.mode === 'light' ? { summary: cache.summary, mood: cache.mood, news: cache.news, items: cache.items } : { summary: '뉴스를 정리하지 못했습니다. 이번엔 뉴스 점수 없이 갑니다.', mood: '', items: [] });
+  // 링크는 실제 검색 결과(이번 검색 + 이전에 확인한 기사)에 있던 주소만 남김 (AI가 지어낸 주소 방지)
+  const seen = new Map([...(plan.mode === 'light' ? (cache.news || []).filter(x => x.url).map(x => [x.url, { url: x.url, title: x.title, age: x.time }]) : []), ...(r.sources || []).map(x => [x.url, x])]);
   out.news = (Array.isArray(out.news) ? out.news : []).slice(0, 12).map(x => ({ ...x, url: seen.has(x.url) ? x.url : '' }));
   if (!out.news.length) out.news = [...seen.values()].slice(0, 8).map(x => ({ title: x.title, source: hostOf(x.url), time: x.age, summary: '', url: x.url, market: '*' }));
+  out.mode = plan.mode;
+  ctx.saveNews?.({ date: ctx.today, at: Date.now(), fullAt: plan.mode === 'full' ? Date.now() : cache.fullAt, coins: [...new Set([...(plan.mode === 'light' ? cache.coins || [] : []), ...ctx.snap.picks.map(p => p.market)])], summary: out.summary, mood: out.mood, news: out.news, items: out.items });
   return out;
 }
 
@@ -143,7 +160,7 @@ export async function runResearch(llm, ctx, io) {
       { h: '오늘 시장 분위기', items: r.mood ? [{ t: r.mood }] : [] },
       { h: '찾아본 뉴스·공지', items: r.news.map(x => ({ t: x.title, sub: [x.source, x.time, x.market && x.market !== '*' ? coinName(ctx, x.market) : ''].filter(Boolean).join(' · '), body: x.summary, url: x.url })) },
       ...analystNote(ctx, r, '코인별 뉴스 점수').sections] });
-    io.busy('NOVA', false); io.say('NOVA', r.summary); return r;
+    io.busy('NOVA', false); io.say('NOVA', r.summary + (r.mode === 'light' ? ' (1시간 안에 정리한 뉴스에 새 소식만 더함)' : '')); return r;
   });
   const [t, d, l] = await Promise.all([
     taro(llm, ctx).then(r => { note('TARO', analystNote(ctx, r, '차트로 본 코인별 점수')); io.busy('TARO', false); io.say('TARO', r.summary); return r; }),

@@ -209,10 +209,31 @@ export class Engine {
     // 3) 정기 분석 (브레이커 '주의' 단계면 간격 2배)
     const every = this.cfg.analysisEveryMin * (this.brakeLevel === 'steering' ? 2 : 1);
     const due = Date.now() - this.st.lastCycle >= every * 60e3;
-    if (ph.phase === 'trade' && due && !this.busy && !this.st.pending && !this.st.kill) await this.cycle();
+    const free = ph.phase === 'trade' && !this.busy && !this.st.pending && !this.st.kill;
+    if (free && due) await this.cycle();
+    else if (free && Date.now() - (this.lastSurgeCheck || 0) > 60e3) {
+      this.lastSurgeCheck = Date.now();
+      const s = await this.surge().catch(() => null);
+      if (s) { this.st.lastEarly = Date.now(); this.ui.say('SIM', `⚡ ${s}! 정기 분석 전이지만 바로 확인합니다.`); this.ui.fx?.('buy'); this.surging = true; try { await this.cycle(); } finally { this.surging = false; } }
+    }
     this.ui.render(this);
   }
 
+  // 급변 감지 (1분마다, 공개 시세라 0원): 지난 스캔 뒤 코인이 max(1.5%, 15분봉 ATR×2) 넘게 오르거나 비트코인이 1% 넘게 오르면
+  // 정기 분석 간격 전이라도 회의를 엶. 너무 잦지 않게 지난 분석 10분 뒤부터, 앞당긴 회의끼리는 15분 간격.
+  async surge(now = Date.now()) {
+    const w = this.st.watch;
+    if (!w?.coins?.length || this.down || this.block(this.ph())) return null;
+    if (now - this.st.lastCycle < 10 * 60e3 || now - (this.st.lastEarly || 0) < 15 * 60e3) return null;
+    const ms = [...new Set([...w.coins.map(c => c.m), 'KRW-BTC'])];
+    const ts = await this.api.ticker(ms);
+    const px = Object.fromEntries(ts.map(t => [t.market, +t.trade_price]));
+    const btcUp = w.btc && px['KRW-BTC'] ? (px['KRW-BTC'] / w.btc - 1) * 100 : 0;
+    const jumps = w.coins.map(c => ({ ...c, up: px[c.m] ? (px[c.m] / c.px - 1) * 100 : 0 })).filter(c => c.up >= Math.max(1.5, c.atr * 2)).sort((a, b) => b.up - a.up);
+    if (jumps.length) return `${jumps[0].name} ${(+jumps[0].up.toFixed(2))}% 급등 (${Math.round((now - w.at) / 60e3)}분 사이)`;
+    if (btcUp >= 1) return `비트코인 ${btcUp.toFixed(2)}% 급등 (${Math.round((now - w.at) / 60e3)}분 사이)`;
+    return null;
+  }
   // 빗썸 상태: 시세를 3번 연달아 못 받거나, 비트코인 마지막 체결이 5분 넘게 없으면 이상으로 봄
   async health() {
     try {
@@ -293,12 +314,14 @@ export class Engine {
       this.ui.busy('SIM', false);
       const sr = simReport(snap, this.cfg);
       if (sr) { this.ui.note?.('SIM', sr.note); this.ui.say('SIM', sr.text); }
+      // 급변 감시용: 이번에 훑어본 코인 가격 (다음 정기 분석 전에 급등하면 회의를 앞당김)
+      this.st.watch = { at: Date.now(), coins: (snap.sim || []).filter(s => s.price).map(s => ({ m: s.market, name: s.name, px: s.price, atr: s.atr || 1 })), btc: snap.market?.btcKRW || this.prices['KRW-BTC'] || null };
       const simAt = new Date().toISOString();
       // SIM 성적표: 통과(UP)와 탈락(SKIP)을 모두 기록해 4시간 뒤 비교 (탈락은 기대 수익 높은 8개까지만)
       for (const s of (snap.sim || []).filter(x => x.pass)) J.recordPrediction({ at: simAt, market: s.market, name: s.name, price: s.price, verdict: 'UP', conf: null, src: 'SIM', horizonH: 4 });
       for (const s of (snap.sim || []).filter(x => !x.pass && x.mc && x.price).slice(0, 8)) J.recordPrediction({ at: simAt, market: s.market, name: s.name, price: s.price, verdict: 'SKIP', conf: null, src: 'SIM', horizonH: 4 });
       // 지난 회의(사지 않음) 뒤로 후보·가격이 거의 그대로면 같은 결론이 나올 테니 회의를 건너뜀 (지금 분석 버튼은 항상 회의)
-      const same = !manual && unchanged(this.st.lastMeet, snap, this.cfg.analysisEveryMin);
+      const same = !manual && !this.surging && unchanged(this.st.lastMeet, snap, this.cfg.analysisEveryMin);
       if (same) {
         this.ui.say('SIM', `지난 회의(${Math.round((Date.now() - this.st.lastMeet.at) / 60e3)}분 전) 뒤로 후보와 가격이 거의 그대로라 같은 결론이 나올 거예요. 이번 회의는 건너뜁니다 (AI 0원). 가격이 움직이거나 새 후보가 생기면 바로 엽니다.`);
         return;
@@ -313,6 +336,7 @@ export class Engine {
         cfg: this.cfg, snap, day: this.st.day, openCount: this.st.positions.length,
         window: toHM(ph.end), minutesLeft: ph.minutesLeft, today: ph.kst.date,
         weights: J.agentStats(), agentLessons: a => J.agentLessons(a),
+        newsCache: S.load('newsCache', null), saveNews: c => S.save('newsCache', c),
       };
       let step = 0;
       const lines = [{ who: 'TARO', text: `후보는 ${snap.picks.map(p => p.name).join(', ')} 입니다. 팀 분석을 시작할게요.` }];

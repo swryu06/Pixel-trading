@@ -103,3 +103,33 @@ test('SIM 성적표와 직원별 비용', () => {
   assert.deepEqual(J.costByAgent('2026-12-15'), [['NOVA', 100], ['ZEN', 50]]);
   assert.deepEqual(J.costByAgent('2026-12-01')[0], ['NOVA', 130]);
 });
+
+test('NOVA: 1시간 안이면 짧은 검색(새 소식·새 코인만), 지나면 전체 검색', async () => {
+  const { newsPlan } = await import('../../app/js/agents.js');
+  const now = Date.now(), picks = [{ market: 'KRW-BTC' }, { market: 'KRW-SOL' }];
+  const cache = { date: '2026-12-15', at: now - 20 * 60e3, fullAt: now - 40 * 60e3, coins: ['KRW-BTC'] };
+  assert.deepEqual(newsPlan(cache, picks, '2026-12-15', now), { mode: 'light', newCoins: ['KRW-SOL'], sinceMin: 20 });
+  assert.equal(newsPlan({ ...cache, fullAt: now - 61 * 60e3 }, picks, '2026-12-15', now).mode, 'full');
+  assert.equal(newsPlan({ ...cache, date: '2026-12-14' }, picks, '2026-12-15', now).mode, 'full');
+  assert.equal(newsPlan(null, picks, '2026-12-15', now).mode, 'full');
+});
+
+test('급변 감지: 코인이 ATR×2(최소 1.5%) 넘게 오르면 회의 앞당김, 너무 잦으면 안 함', async () => {
+  const { e } = await engine();
+  e.block = () => '';
+  const now = Date.now();
+  e.st.lastCycle = now - 20 * 60e3; e.st.lastEarly = 0;
+  e.st.watch = { at: now - 20 * 60e3, coins: [{ m: 'KRW-SOL', name: '솔라나', px: 100, atr: 0.6 }], btc: 1e8 };
+  let solPx = 101;
+  e.api = { ticker: async ms => ms.map(m => ({ market: m, trade_price: m === 'KRW-BTC' ? '100000000' : String(solPx) })) };
+  assert.equal(await e.surge(now), null, '1%는 급변 아님');
+  solPx = 102;
+  assert.match(await e.surge(now), /솔라나 2% 급등/);
+  e.st.lastEarly = now - 5 * 60e3;
+  assert.equal(await e.surge(now), null, '앞당긴 회의 15분 간격');
+  e.st.lastEarly = 0; e.st.lastCycle = now - 5 * 60e3;
+  assert.equal(await e.surge(now), null, '지난 분석 10분 안');
+  e.st.lastCycle = now - 20 * 60e3; solPx = 100;
+  e.api = { ticker: async ms => ms.map(m => ({ market: m, trade_price: m === 'KRW-BTC' ? '101200000' : '100' })) };
+  assert.match(await e.surge(now), /비트코인 1.20% 급등/);
+});

@@ -44,7 +44,7 @@ export async function snapshot(api, cfg, log = () => {}, { minutesLeft = 240 } =
       const c60 = normCandles(await api.candles(m, 60, 120));
       if (c15.length < 60 || c60.length < 50) continue;
       const f = features(c15, c60);
-      scored.push({ market: m, name: names[m] || m, f, q: quickScore(f), fav: fav.includes(m), sim: { ...simCoin(c15, f, cfg, minutesLeft), price: f.price } });
+      scored.push({ market: m, name: names[m] || m, f, q: quickScore(f), fav: fav.includes(m), sim: { ...simCoin(c15, f, cfg, minutesLeft), price: f.price, atr: f.atrPct } });
     } catch (e) { log(`${m} 차트 실패: ${e.message}`); }
   }
   scored.sort((a, b) => (b.q + (b.fav ? 0.3 : 0)) - (a.q + (a.fav ? 0.3 : 0)));
