@@ -7,9 +7,37 @@ const mem = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null
 const ok = body => ({ ok: true, status: 200, text: async () => JSON.stringify(body) });
 const err = (status, body) => ({ ok: false, status, text: async () => JSON.stringify(body) });
 
-test('모델 자동 선택: 2.5 Flash 우선, 없으면 가장 새 Flash', () => {
-  assert.equal(pickGeminiModel(['models/gemini-3-flash', 'models/gemini-2.5-flash', 'models/gemini-2.5-pro']), 'gemini-2.5-flash');
+test('모델 자동 선택: 최신 Flash-Lite 우선, 없으면 최신 Flash', () => {
+  assert.equal(pickGeminiModel(['models/gemini-3-flash-lite', 'models/gemini-3.5-flash-lite', 'models/gemini-3.5-flash', 'models/gemini-2.5-flash']), 'gemini-3.5-flash-lite');
   assert.equal(pickGeminiModel(['models/gemini-3-flash', 'models/gemini-3.5-flash', 'models/gemini-3.5-pro']), 'gemini-3.5-flash');
+});
+
+test('"더 이상 못 씀, models/X 를 쓰세요"(404) → X로 바꿔 다시 요청', async () => {
+  const used = [];
+  const g = new Gemini({ apiKey: 'k', model: 'gemini-2.5-flash', gapSec: 0, store: mem(), fetchImpl: async url => {
+    const m = url.match(/models\/([\w.-]+):/)[1]; used.push(m);
+    if (m === 'gemini-2.5-flash') return err(404, { error: { message: 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.5-flash-lite for the latest features and improvements.' } });
+    return ok({ candidates: [{ content: { parts: [{ text: '출근 완료' }] } }] });
+  } });
+  const r = await g.ask({ system: 's', user: 'u' });
+  assert.equal(r.text, '출근 완료'); assert.equal(r.model, 'gemini-3.5-flash-lite'); assert.deepEqual(used, ['gemini-2.5-flash', 'gemini-3.5-flash-lite']);
+});
+
+test('무료 등급에서 뉴스 검색이 막히면 그날 검색만 Claude, 다른 수집은 Gemini', async () => {
+  let gem = 0;
+  const g = new Gemini({ apiKey: 'k', model: 'gemini-3.5-flash-lite', gapSec: 0, store: mem(), fetchImpl: async (url, init) => {
+    gem++;
+    if (JSON.parse(init.body).tools) return err(429, { error: { message: 'Quota exceeded for metric: generativelanguage.googleapis.com/search_grounding_request, limit: 0' } });
+    return ok({ candidates: [{ content: { parts: [{ text: 'g' }] } }] });
+  } });
+  const notes = [];
+  const ai = new AI({ gemini: g, onNote: t => notes.push(t) });
+  ai.claude = { ask: async () => ({ text: 'c' }) };
+  const web = [{ type: 'web_search_20260318', name: 'web_search' }];
+  assert.equal((await ai.ask({ tier: 'collect', system: 's', user: 'u', tools: web })).text, 'c');
+  assert.equal((await ai.ask({ tier: 'collect', system: 's', user: 'u', tools: web })).text, 'c');
+  assert.equal((await ai.ask({ tier: 'collect', system: 's', user: 'u' })).text, 'g');
+  assert.equal(gem, 2); assert.ok(!g.exhausted); assert.match(notes[0], /뉴스/);
 });
 
 test('Gemini: JSON 스키마 요청, 키는 헤더로(주소에 안 남음), 구글 검색 결과는 출처로', async () => {
