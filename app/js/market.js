@@ -43,9 +43,9 @@ export async function snapshot(api, cfg, log = () => {}, { minutesLeft = 240 } =
     } catch (e) { log(`${m} 차트 실패: ${e.message}`); }
   }
   scored.sort((a, b) => (b.q + (b.fav ? 0.3 : 0)) - (a.q + (a.fav ? 0.3 : 0)));
-  // SIM 관문: 시뮬에서 승산 있는 코인만, 기대 수익 높은 순으로 회의에 올림 (끄면 예전처럼 차트 점수 순)
+  // SIM 관문: 시뮬에서 승산 있는 코인만 회의에 올림 (순서는 차트 점수 순 그대로. 기대 수익 0.0x% 차이는 시뮬 오차라 순위에 안 씀)
   const gate = cfg.simGate !== false;
-  const passed = scored.filter(s => s.sim.pass).sort((a, b) => b.sim.mc.ev - a.sim.mc.ev);
+  const passed = scored.filter(s => s.sim.pass);
   const simList = scored.map(s => ({ market: s.market, name: s.name, ...s.sim })).sort((a, b) => (b.mc?.ev ?? -99) - (a.mc?.ev ?? -99));
   const picks = (gate ? passed : scored).slice(0, cfg.candidates);
   if (!picks.length) return { at: new Date().toISOString(), picks, names, sim: simList, gate, market: {} };

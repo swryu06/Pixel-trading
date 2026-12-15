@@ -330,7 +330,7 @@ function fillForm() {
   const c = S.settings(), f = $('#settings');
   if (!c.relayKey) { c.relayKey = [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join(''); S.saveSettings(c); }
   loadScript(c.relayKey);
-  for (const k of ['bithumbKey', 'bithumbSecret', 'claudeKey', 'geminiKey', 'geminiModel', 'relayIP', 'relayKey', 'model', 'collectModel', 'mode', ...NUMS]) if (f.elements[k]) f.elements[k].value = k in c ? c[k] : c.schedule[k];
+  for (const k of ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayIP', 'relayKey', 'model', 'collectModel', 'mode', ...NUMS]) if (f.elements[k]) f.elements[k].value = k in c ? c[k] : c.schedule[k];
   f.elements.breakerHardStop.value = String(!!c.breakerHardStop);
   f.elements.simGate.value = String(c.simGate !== false);
   f.elements.wdS.value = c.schedule.weekday[0]; f.elements.wdE.value = c.schedule.weekday[1];
@@ -360,7 +360,7 @@ $('#settings').elements.favorites.addEventListener('change', drawCoins);
 $('#settings').onsubmit = ev => {
   ev.preventDefault();
   const f = ev.target, c = S.settings();
-  for (const k of ['bithumbKey', 'bithumbSecret', 'claudeKey', 'geminiKey', 'geminiModel', 'relayIP', 'model', 'collectModel', 'mode']) c[k] = f.elements[k].value.trim();
+  for (const k of ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayIP', 'model', 'collectModel', 'mode']) c[k] = f.elements[k].value.trim();
   if (c.relayIP && !relayBase(c.relayIP)) { $('#t-out').textContent = '서버 고정 IP는 1.2.3.4 같은 숫자 형식으로 넣어 주세요.'; return; }
   c.breakerHardStop = f.elements.breakerHardStop.value === 'true';
   c.simGate = f.elements.simGate.value !== 'false';
@@ -443,23 +443,14 @@ $('#t-claude').onclick = async () => {
   const out = $('#t-out'); out.textContent = 'AI 연결 확인 중…';
   try {
     const f = $('#settings'), lines = [];
-    const ck = f.elements.claudeKey.value.trim(), gk = f.elements.geminiKey.value.trim();
-    if (!ck && !gk) { out.textContent = '✗ Claude 또는 Gemini 키를 넣어 주세요.'; return; }
+    const ck = f.elements.claudeKey.value.trim();
+    if (!ck) { out.textContent = '✗ Claude 키를 넣어 주세요.'; return; }
     const q = { system: '짧게 답합니다.', user: '연결 확인입니다. "출근 완료"라고만 답하세요.', effort: 'low', maxTokens: 300 };
-    if (gk) {
-      try {
-        const { Gemini } = await import('./ai.js');
-        const r = await new Gemini({ apiKey: gk, model: f.elements.geminiModel.value.trim(), gapSec: 0 }).ask(q);
-        lines.push(`✓ Gemini (${r.model}, 자료 수집): ${r.text}`);
-      } catch (e) { lines.push('✗ Gemini: ' + redact(e.message)); }
-    } else lines.push('· Gemini 키 없음 → 자료 수집도 Claude가 합니다');
-    if (ck) {
-      try {
-        const { LLM } = await import('./llm.js');
-        const r = await new LLM({ apiKey: ck, model: f.elements.model.value }).ask(q);
-        lines.push(`✓ Claude (토론·결정): ${r.text} (비용 약 ${(r.usd * engine.cfg.usdKrw).toFixed(1)}원)`);
-      } catch (e) { lines.push('✗ Claude: ' + redact(e.message)); }
-    } else lines.push('· Claude 키 없음 → 토론·결정도 Gemini가 합니다 (무료 한도가 빨리 끝납니다)');
+    try {
+      const { LLM } = await import('./llm.js');
+      const r = await new LLM({ apiKey: ck, model: f.elements.model.value }).ask(q);
+      lines.push(`✓ Claude: ${r.text} (비용 약 ${(r.usd * engine.cfg.usdKrw).toFixed(1)}원)`);
+    } catch (e) { lines.push('✗ Claude: ' + redact(e.message)); }
     out.textContent = lines.join('\n');
   } catch (e) { out.textContent = '✗ ' + redact(e.message); }
 };
@@ -558,8 +549,8 @@ ticker(); setInterval(ticker, 20000);
 setInterval(() => render(), 1000);
 $('#phase').onclick = () => { const x = $('#extra'); if (!x.classList.contains('hide')) x.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
 
-if (!engine.cfg.claudeKey && !engine.cfg.geminiKey) {
-  setTimeout(() => ui.say('ACE', '대표님, 처음 오셨네요! ⚙ 설정에서 AI 키(Gemini·Claude)를 넣고 연결 확인을 눌러 주세요. 처음에는 가상 매매로 시작합니다.'), 800);
+if (!engine.cfg.claudeKey) {
+  setTimeout(() => ui.say('ACE', '대표님, 처음 오셨네요! ⚙ 설정에서 Claude 키를 넣고 연결 확인을 눌러 주세요. 처음에는 가상 매매로 시작합니다.'), 800);
 }
 renderLog(); render();
 // 코인을 가진 채로 앱이 닫혔다면, 열자마자 감시를 시작합니다 (반납 시간이면 바로 정리)

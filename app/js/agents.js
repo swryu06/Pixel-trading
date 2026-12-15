@@ -99,10 +99,8 @@ async function nova(llm, ctx) {
   const out = j && Array.isArray(j.items) ? j : { summary: '뉴스를 정리하지 못했습니다. 이번엔 뉴스 점수 없이 갑니다.', mood: '', items: [] };
   // 링크는 실제 검색 결과에 있던 주소만 남김 (AI가 지어낸 주소 방지)
   const seen = new Map((r.sources || []).map(x => [x.url, x]));
-  // Gemini 검색 결과는 구글 경유 주소 + 제목에 사이트 이름 → 같은 사이트의 검색 결과 주소로 연결
-  const byHost = new Map((r.sources || []).map(x => [String(x.title).replace(/^www\./, ''), x]));
-  out.news = (Array.isArray(out.news) ? out.news : []).slice(0, 12).map(x => ({ ...x, url: seen.has(x.url) ? x.url : byHost.get(hostOf(x.url))?.url || '' }));
-  if (!out.news.length) out.news = [...seen.values()].slice(0, 8).map(x => ({ title: x.title, source: /grounding-api-redirect/.test(x.url) ? x.title : hostOf(x.url), time: x.age, summary: '', url: x.url, market: '*' }));
+  out.news = (Array.isArray(out.news) ? out.news : []).slice(0, 12).map(x => ({ ...x, url: seen.has(x.url) ? x.url : '' }));
+  if (!out.news.length) out.news = [...seen.values()].slice(0, 8).map(x => ({ title: x.title, source: hostOf(x.url), time: x.age, summary: '', url: x.url, market: '*' }));
   return out;
 }
 

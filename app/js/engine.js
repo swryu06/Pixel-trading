@@ -39,12 +39,12 @@ export class Engine {
     this.cfg = S.settings();
     this.st = S.state();
     this.api = bithumbFor(this.cfg);
-    this.llm = new AI({ claudeKey: this.cfg.claudeKey, geminiKey: this.cfg.geminiKey, geminiModel: this.cfg.geminiModel, model: this.cfg.model, collectModel: this.cfg.collectModel, onNote: t => this.ui.say('GUARD', t), onCost: (usd, u) => {
+    this.llm = new AI({ claudeKey: this.cfg.claudeKey, model: this.cfg.model, collectModel: this.cfg.collectModel, onCost: (usd, u) => {
       this.st.day.aiKRW += usd * this.cfg.usdKrw;
       for (const [k, f] of [['input', 'input_tokens'], ['output', 'output_tokens'], ['cacheRead', 'cache_read_input_tokens'], ['cacheCreation', 'cache_creation_input_tokens']]) this.usage[k] += u?.[f] || 0;
       this.save();
     } });
-    registerSecrets([this.cfg.bithumbKey, this.cfg.bithumbSecret, this.cfg.claudeKey, this.cfg.geminiKey, this.cfg.relayKey]);
+    registerSecrets([this.cfg.bithumbKey, this.cfg.bithumbSecret, this.cfg.claudeKey, this.cfg.relayKey]);
     this.broker = new Broker(this.api, this.cfg);
   }
   save() { S.saveState(this.st); this.ui.render(this); }
@@ -59,7 +59,7 @@ export class Engine {
   get autoOn() { return !!this.st.auto?.on; }
   startAuto({ coins = [], maxBuys = null, untilMs = null, minConf = this.cfg.minConfidence }) {
     if (this.st.kill) throw new Error('긴급정지 중에는 오토 모드를 켤 수 없습니다');
-    if (!this.llm.ready) throw new Error('설정에서 AI 키(Claude 또는 Gemini)를 먼저 넣어 주세요');
+    if (!this.llm.ready) throw new Error('설정에서 Claude 키를 먼저 넣어 주세요');
     if (this.cfg.mode === 'hand') throw new Error('직접 주문 모드에서는 대표님이 빗썸 앱에서 주문하셔야 해서 오토 모드를 쓸 수 없습니다');
     if (untilMs && untilMs <= Date.now()) throw new Error('종료 시각이 지금보다 늦어야 합니다');
     // 쉬는 시간인데 종료 시각을 정했으면 그때까지 임시 근무도 같이 켬
@@ -219,7 +219,7 @@ export class Engine {
       if (manual) this.ui.say('GUARD', `지금은 분석하지 않습니다: ${block}`);
       this.st.lastCycle = Date.now(); this.save(); return;
     }
-    if (!this.llm.ready) { this.ui.say('ACE', '설정에서 AI 키(Claude 또는 Gemini)를 넣어 주세요.'); return; }
+    if (!this.llm.ready) { this.ui.say('ACE', '설정에서 Claude 키를 넣어 주세요.'); return; }
     this.busy = true; this.st.lastCycle = Date.now(); this.save();
     this.ui.stage('시장 스캔', 0);
     try {

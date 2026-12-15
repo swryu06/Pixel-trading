@@ -21,7 +21,6 @@ export function save(key, value) {
 export const DEFAULT_SETTINGS = {
   bithumbKey: '', bithumbSecret: '', claudeKey: '',
   simGate: true, simPaths: 10000, simMinWin: 40, // SIM 관문: 시뮬에서 승산 있을 때만 AI 회의
-  geminiKey: '', geminiModel: '', // 자료 수집 직원용 Gemini (무료 한도). 모델을 비우면 자동 선택
   relayIP: '', relayKey: '',      // AWS 전달 서버 고정 IP와 비밀번호 (빗썸 키는 고정 IP가 필요)
   mode: 'dry',                    // dry: 가상 주문 · live: 실제 주문
   model: 'claude-opus-5-5',
@@ -61,6 +60,14 @@ export const DEFAULT_STATE = {
   lastCycle: 0,
 };
 
+// Gemini는 뺐습니다: 예전에 넣어 둔 Gemini 키와 기록은 폰에서 지웁니다
+function dropGemini() {
+  if (!ls) return;
+  for (const k of ['pt.geminiOut', 'pt.geminiNoSearch']) ls.removeItem(k);
+  const raw = ls.getItem('pt.settings');
+  if (raw && /"gemini(Key|Model)"/.test(raw)) { try { const v = JSON.parse(raw); delete v.geminiKey; delete v.geminiModel; ls.setItem('pt.settings', JSON.stringify(v)); } catch { /* 그대로 둠 */ } }
+}
+dropGemini();
 export const settings = () => load('settings', DEFAULT_SETTINGS);
 export const saveSettings = s => save('settings', s);
 export const state = () => load('state', DEFAULT_STATE);
