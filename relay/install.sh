@@ -2,7 +2,8 @@
 # 픽셀 트레이딩 전달 서버 설치 스크립트 (AWS Lightsail / EC2, Ubuntu·Debian·Amazon Linux)
 # 서버를 만들 때 "시작 스크립트(Launch script / User data)" 칸에 통째로 붙여 넣으면
 # 처음 켜질 때 자동으로 설치됩니다. 빗썸 키는 이 서버에 저장하지 않습니다.
-set -euo pipefail
+# Lightsail은 앞에 자기 줄을 붙여 sh(dash)로 돌리므로 bash 전용 문법을 쓰지 않습니다.
+set -eu
 RELAY_KEY='__RELAY_KEY__'
 CADDY_VER=2.10.2
 SRC='https://swryu06.github.io/Pixel-trading/relay'
