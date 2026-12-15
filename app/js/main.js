@@ -414,8 +414,8 @@ $('#relay-test').onclick = async () => {
   if (!base) { out.textContent = '서버 고정 IP를 먼저 넣어 주세요 (예: 3.38.1.2).'; return; }
   out.textContent = '서버 확인 중…';
   try {
-    const h = await fetch(base + '/health', { cache: 'no-store' }).then(r => r.text()).catch(() => '');
-    if (h.trim() !== 'ok') { out.textContent = `✗ 서버(${base})에 닿지 않습니다.\n· 서버를 만든 지 5분이 안 됐으면 조금 기다리세요 (설치·인증서 발급 중)\n· AWS 방화벽(네트워킹)에 HTTPS 443, HTTP 80이 열려 있는지\n· 고정 IP를 서버에 붙였는지 확인하세요`; return; }
+    const h = await fetch(base + '/health', { cache: 'no-store', signal: AbortSignal.timeout(15000) }).then(r => r.text()).catch(e => `ERR ${e.name}`);
+    if (h.trim() !== 'ok') { out.textContent = `✗ 서버(${base})에 닿지 않습니다${h.includes('Timeout') ? ' (15초 동안 응답 없음)' : ''}.\n· 서버를 만든 지 5분이 안 됐으면 조금 기다리세요 (설치·인증서 발급 중)\n· AWS 방화벽(네트워킹)에 HTTPS 443, HTTP 80이 열려 있는지\n· 고정 IP를 서버에 붙였는지 확인하세요`; return; }
     const [t] = await bithumbFor(c, {}).ticker('KRW-BTC');
     out.textContent = `✓ 서버 연결 성공 · 빗썸 시세 받음 (비트코인 ${won(+t.trade_price)}원)\n이제 빗썸 API 키를 이 IP(${c.relayIP})로 발급해서 위 칸에 넣고 '잔고 확인'을 눌러 보세요.`;
   } catch (e) { out.textContent = '✗ ' + redact(e.message); }
