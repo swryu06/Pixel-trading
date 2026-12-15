@@ -272,6 +272,8 @@ class Engine(OrdersMixin):
             return "긴급정지 중입니다"
         if getattr(self, "_flatten_req", False):
             return "앱을 끄기 전에 보유를 정리하는 중입니다"
+        if getattr(self, "_stop_event", None) is not None and self._stop_event.is_set():
+            return "엔진을 끄는 중입니다"
         if self.breaker.level in ("constrained", "stopped"):
             return f"서킷 브레이커 {LABEL[self.breaker.level]} ({self.breaker.reason})"
         if not d["trip"] and self.day_pnl_pct() <= -lim:
@@ -625,7 +627,10 @@ class Engine(OrdersMixin):
             if bad:
                 self._sys(f"⚠ 실거래 준비 점검 {len(bad)}개 미통과: {', '.join(bad)}. 대시보드 '성적'을 확인하세요")
         next_cycle = 0.0
+        self._beat = time.time()
+        self._stop_event = stop_event
         while not stop_event.is_set():
+            self.check_pause()
             try:
                 if self._swept != today():  # 하루 한 번 보관 정리 (Munder Difflin retention 이식)
                     self._swept = today()
@@ -736,6 +741,18 @@ class Engine(OrdersMixin):
             except (OSError, ValueError, KeyError):
                 self._bt = (None, mt)
         return self._bt[0]
+
+    def check_pause(self, now=None, limit=180):
+        """폰이 잠기거나 앱이 화면에서 내려가 엔진이 멈춰 있었으면 알린다 (아이폰 a-Shell 등). 멈춘 분을 돌려준다."""
+        now = now or time.time()
+        gap = now - getattr(self, "_beat", now)
+        self._beat = now
+        if gap < limit:
+            return 0
+        held = len(self.s["positions"])
+        self._sys(f"⚠ 엔진이 {gap / 60:.0f}분 동안 멈춰 있었습니다 (화면 잠금·다른 앱 전환 등). 그사이 매매와 손절 감시가 없었습니다"
+                  + (f". 보유 {held}개를 지금 다시 확인합니다" if held else ""), notify=True)
+        return gap / 60
 
     def request_flatten(self):
         """보유 전부 정리 요청. 실제 매도는 엔진 루프가 한다 (감시와 겹쳐 두 번 파는 일을 막기 위해)."""

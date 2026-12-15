@@ -401,3 +401,24 @@ class TestFlattenRequest(DayBase):
         e.flatten_all()
         self.assertEqual(len(e.s["positions"]), 1)
         self.assertIn("장이 닫혀", " ".join(self.logs(e)))
+
+
+class TestPauseDetection(DayBase):
+    def test_reports_long_pause_once(self):
+        e, b = self.engine()
+        e._beat = 1000.0
+        self.assertEqual(e.check_pause(1060.0), 0)            # 1분: 정상
+        self.assertAlmostEqual(e.check_pause(1060.0 + 600), 10)  # 10분 멈춤
+        self.assertIn("10분 동안 멈춰", " ".join(self.logs(e, 2)))
+        self.assertEqual(e.check_pause(1060.0 + 615), 0)
+
+
+class TestNoBuyWhileStopping(DayBase):
+    def test_stop_blocks_new_buys(self):
+        import threading
+        e, b = self.engine()
+        e._stop_event = threading.Event()
+        e._stop_event.set()
+        e.analyze("005930")
+        self.assertEqual(e.s["positions"], [])
+        self.assertIn("끄는 중", e.blocked())
