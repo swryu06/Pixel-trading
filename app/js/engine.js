@@ -239,8 +239,11 @@ export class Engine {
     try {
       const [b] = await this.api.ticker('KRW-BTC');
       this.apiFails = 0;
-      const last = +b?.trade_timestamp || 0;
-      if (last && Date.now() - last > 5 * 60e3) return this.setDown(`비트코인 체결이 ${Math.round((Date.now() - last) / 60e3)}분째 없음, 점검 중일 수 있음`);
+      let last = +b?.trade_timestamp || 0;
+      if (last && last < 1e12) last *= 1000; // 초 단위로 오면 ms로
+      const age = Date.now() - last;
+      // 12시간 넘게 차이 나면 시각 형식이 다른 것으로 보고 무시 (잘못 판단해서 매수를 막지 않게)
+      if (last && age > 5 * 60e3 && age < 12 * 3600e3) return this.setDown(`비트코인 체결이 ${Math.round(age / 60e3)}분째 없음, 점검 중일 수 있음`);
       if (b?.trade_price > 0) this.prices['KRW-BTC'] = +b.trade_price;
       this.setDown(null);
     } catch (e) { this.apiBad(e.message); }

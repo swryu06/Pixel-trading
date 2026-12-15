@@ -87,6 +87,11 @@ test('비트코인 체결이 5분 넘게 없으면 점검 의심', async () => {
   e.api = { ticker: async () => [{ market: 'KRW-BTC', trade_price: '1e8', trade_timestamp: Date.now() - 9 * 60e3 }], warnings: async () => [] };
   e.lastHealth = 0; await e.tick();
   assert.match(e.down?.why || '', /체결/);
+  // 초 단위 시각도 이해하고, 형식이 이상하면(아주 오래 전) 막지 않음
+  e.down = null; e.api = { ticker: async () => [{ market: 'KRW-BTC', trade_price: '1e8', trade_timestamp: Math.floor(Date.now() / 1000) }] };
+  e.lastHealth = 0; await e.tick(); assert.equal(e.down, null);
+  e.api = { ticker: async () => [{ market: 'KRW-BTC', trade_price: '1e8', trade_timestamp: 1700000 }] };
+  e.lastHealth = 0; await e.tick(); assert.equal(e.down, null);
 });
 
 test('SIM 성적표와 직원별 비용', () => {
