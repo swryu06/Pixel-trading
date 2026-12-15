@@ -126,3 +126,9 @@ test('전달 서버 주소: 고정 IP → https://IP.sslip.io, 잘못된 값은 
   const b = bithumbFor({ relayIP: '', relayKey: 'k' });
   assert.equal(b.base, 'https://api.bithumb.com'); assert.equal(b.relayKey, '');
 });
+
+test('앱 안의 설치 스크립트가 relay/install.sh 와 똑같음', async () => {
+  const { INSTALL_SH } = await import('../../app/js/relay-script.js');
+  const fs = await import('node:fs');
+  assert.equal(INSTALL_SH, fs.readFileSync(new URL('../../relay/install.sh', import.meta.url), 'utf8'));
+});

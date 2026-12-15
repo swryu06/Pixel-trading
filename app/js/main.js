@@ -7,6 +7,7 @@ import * as S from './store.js';
 import * as J from './journal.js';
 import { redact } from './redact.js';
 import { bithumbFor, relayBase } from './bithumb.js';
+import { INSTALL_SH } from './relay-script.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -388,14 +389,24 @@ const formApi = () => { const f = $('#settings'); return { key: f.elements.bithu
 const formCfg = () => { const f = $('#settings'); return { relayIP: f.elements.relayIP.value.trim(), relayKey: S.settings().relayKey }; };
 // AWS 설치 스크립트: 미리 받아 두어야 버튼을 누르자마자 복사됨 (사파리는 누른 순간에만 복사 허용)
 let scriptText = '';
-async function loadScript(key) {
-  try { const r = await fetch('../relay/install.sh', { cache: 'no-cache' }); if (!r.ok) return; const t = await r.text(); scriptText = t.replace('__RELAY_KEY__', key); $('#relay-script').value = scriptText; } catch { /* 오프라인 */ }
+function loadScript(key) {
+  scriptText = INSTALL_SH.replace('__RELAY_KEY__', key);
+  $('#relay-script').value = scriptText;
 }
-$('#relay-copy').onclick = async () => {
-  const out = $('#relay-out');
-  if (!scriptText) { out.textContent = '스크립트를 불러오는 중입니다. 잠시 뒤 다시 눌러 주세요.'; return; }
-  try { await navigator.clipboard.writeText(scriptText); out.textContent = '✓ 복사했습니다. AWS의 시작 스크립트 칸에 붙여 넣으세요.'; }
-  catch { $('#relay-script').classList.remove('hide'); $('#relay-script').select(); out.textContent = '아래 칸을 길게 눌러 전체 선택 → 복사하세요.'; }
+// 사파리: 누른 순간에 바로 복사해야 함. 안 되면 칸을 보여 주고 전체 선택
+function copyText(text, ta) {
+  ta.classList.remove('hide'); ta.value = text;
+  ta.removeAttribute('readonly'); ta.focus(); ta.select(); ta.setSelectionRange(0, text.length);
+  let ok = false; try { ok = document.execCommand('copy'); } catch { /* 없음 */ }
+  ta.setAttribute('readonly', ''); ta.blur();
+  return ok;
+}
+$('#relay-copy').onclick = () => {
+  const out = $('#relay-out'), ta = $('#relay-script');
+  if (!scriptText) loadScript(S.settings().relayKey);
+  let ok = copyText(scriptText, ta);
+  if (!ok && navigator.clipboard?.writeText) navigator.clipboard.writeText(scriptText).then(() => { out.textContent = '✓ 복사했습니다. AWS의 Add launch script 칸에 붙여 넣으세요.'; }).catch(() => {});
+  out.textContent = ok ? '✓ 복사했습니다. AWS의 Add launch script 칸에 붙여 넣으세요.' : '아래 칸을 길게 눌러 "전체 선택" → "복사" 하세요.';
   beep(SFX.tap, 0.03);
 };
 $('#relay-test').onclick = async () => {
