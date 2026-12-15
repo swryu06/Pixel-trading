@@ -1,0 +1,193 @@
+// 사무실 운영: 시간표 확인 → 보유 감시 → 분석 → 제안 → 대표님 승인 → 주문
+import { Bithumb } from './bithumb.js';
+import { LLM } from './llm.js';
+import { snapshot } from './market.js';
+import { runResearch, reflect } from './agents.js';
+import { phase } from './schedule.js';
+import { entryBlock, sizePlan, checkExit, roundTripPct } from './risk.js';
+import { Broker } from './broker.js';
+import * as J from './journal.js';
+import * as S from './store.js';
+
+const uid = () => Math.random().toString(36).slice(2, 10);
+
+export class Engine {
+  constructor(ui) {
+    this.ui = ui; this.busy = false; this.timer = null; this.prices = {};
+    this.reload();
+  }
+  reload() {
+    this.cfg = S.settings();
+    this.st = S.state();
+    this.api = new Bithumb({ key: this.cfg.bithumbKey, secret: this.cfg.bithumbSecret, base: this.cfg.proxy });
+    this.llm = new LLM({ apiKey: this.cfg.claudeKey, model: this.cfg.model, onCost: usd => { this.st.day.aiKRW += usd * this.cfg.usdKrw; this.save(); } });
+    this.broker = new Broker(this.api, this.cfg);
+  }
+  save() { S.saveState(this.st); this.ui.render(this); }
+  ph() { return phase(this.cfg.schedule); }
+  log(text, who = 'SYS') { this.ui.log(who, text); }
+
+  equity() {
+    const cash = this.st.cash ?? this.cfg.capitalKRW;
+    const held = this.st.positions.reduce((s, p) => s + p.qty * (this.prices[p.market] || p.entry), 0);
+    return this.cfg.mode === 'live' ? this.cfg.capitalKRW + this.unrealized() + this.st.day.realized : cash + held;
+  }
+  unrealized() { return this.st.positions.reduce((s, p) => s + (p.qty * (this.prices[p.market] || p.entry) * (1 - this.cfg.feePct / 100) - p.cost), 0); }
+
+  rollDay() {
+    const d = this.ph().kst.date;
+    if (this.st.day.date !== d) {
+      this.st.day = { date: d, trades: 0, realized: 0, aiKRW: 0, startEquity: this.equity(), blocked: '' };
+      this.save();
+    }
+  }
+
+  start() {
+    if (this.timer) return;
+    this.timer = setInterval(() => this.tick().catch(e => this.log(`오류: ${e.message}`)), 5000);
+    this.tick().catch(e => this.log(`오류: ${e.message}`));
+    J.scorePredictions(this.api, this.cfg).then(n => n && this.log(`예측 ${n}건을 실제 가격으로 채점했습니다`)).catch(() => {});
+  }
+  stop() { clearInterval(this.timer); this.timer = null; }
+
+  async tick() {
+    this.rollDay();
+    const ph = this.ph();
+    // 1) 보유 감시 (긴급정지·한도와 무관하게 항상)
+    if (this.st.positions.length) {
+      const ts = await this.api.ticker(this.st.positions.map(p => p.market));
+      for (const t of ts) this.prices[t.market] = +t.trade_price;
+      for (const pos of [...this.st.positions]) {
+        const px = this.prices[pos.market]; if (!px) continue;
+        const why = checkExit(pos, px, ph, this.cfg);
+        if (why === 'trail') { this.ui.say('GUARD', `${pos.name} 수익이 손절 폭만큼 났습니다. 손절선을 본전으로 올립니다.`); this.save(); }
+        else if (why) await this.close(pos, why, px);
+      }
+    }
+    // 2) 승인 대기 만료
+    const pd = this.st.pending;
+    if (pd && Date.now() > pd.expiresAt) { this.st.pending = null; this.ui.say('ACE', `${pd.name} 제안이 승인 시간 안에 처리되지 않아 취소했습니다.`); this.save(); }
+    if (pd && ph.phase !== 'trade') { this.st.pending = null; this.save(); }
+    // 3) 정기 분석
+    const due = Date.now() - this.st.lastCycle >= this.cfg.analysisEveryMin * 60e3;
+    if (ph.phase === 'trade' && due && !this.busy && !this.st.pending && !this.st.kill) await this.cycle();
+    this.ui.render(this);
+  }
+
+  async cycle(manual = false) {
+    if (this.busy) return;
+    const ph = this.ph();
+    const block = entryBlock({ ph, st: this.st, cfg: this.cfg, equity: this.equity(), unrealized: this.unrealized() });
+    if (block) {
+      if (manual) this.ui.say('GUARD', `지금은 분석하지 않습니다: ${block}`);
+      this.st.lastCycle = Date.now(); this.save(); return;
+    }
+    if (!this.cfg.claudeKey) { this.ui.say('ACE', '설정에서 Claude API 키를 넣어 주세요.'); return; }
+    this.busy = true; this.st.lastCycle = Date.now(); this.save();
+    this.ui.stage('시장 스캔', 0);
+    try {
+      this.ui.busy('TARO', true);
+      const snap = await snapshot(this.api, this.cfg, m => this.log(m));
+      this.ui.busy('TARO', false);
+      if (!snap.picks.length) { this.ui.say('TARO', '분석할 만한 코인을 찾지 못했습니다.'); return; }
+      this.ui.say('TARO', `후보는 ${snap.picks.map(p => p.name).join(', ')} 입니다. 팀 분석을 시작할게요.`);
+      const ctx = {
+        cfg: this.cfg, snap, day: this.st.day, openCount: this.st.positions.length,
+        window: `${this.cfg.schedule[ph.kst.weekend ? 'weekend' : 'weekday'][1]}`, minutesLeft: ph.minutesLeft, today: ph.kst.date,
+      };
+      let step = 0;
+      const io = {
+        say: (a, t) => { this.ui.say(a, t); this.ui.stage(a, ++step); },
+        busy: (a, on) => this.ui.busy(a, on),
+        recall: (m, tags) => J.recall(m, tags),
+      };
+      const res = await runResearch(this.llm, ctx, io);
+      this.ui.result(res);
+      const at = new Date().toISOString();
+      const need = res.regime === 'risk_off' ? 3 : res.regime === 'neutral' ? 2 : 1.5;
+      for (const b of res.board) J.recordPrediction({ at, market: b.market, name: b.name, price: b.price, verdict: b.total >= need ? 'BUY' : b.total <= -need ? 'AVOID' : 'HOLD', conf: null, src: 'TEAM', horizonH: 4 });
+      if (res.zen) J.recordPrediction({ at, market: res.market, name: res.name, price: res.pick.ticker.price, verdict: res.zen.verdict, conf: res.zen.conviction, src: 'ZEN', horizonH: 4 });
+      if (res.ace) J.recordPrediction({ at, market: res.market, name: res.name, price: res.pick.ticker.price, verdict: res.ace.decision, conf: res.ace.confidence, src: 'ACE', horizonH: 4 });
+      if (res.decision === 'BUY') this.propose(res);
+    } catch (e) {
+      this.ui.say('GUARD', `분석 중 문제가 생겼습니다: ${e.message}`);
+    } finally {
+      this.busy = false; this.ui.stage('', -1); this.save();
+    }
+  }
+
+  async propose(res) {
+    const ph = this.ph();
+    const price = res.pick.ticker.price;
+    if (res.ace.confidence < this.cfg.minConfidence) { this.ui.say('GUARD', `최종 확신 ${res.ace.confidence}이 기준 ${this.cfg.minConfidence}보다 낮아 제안하지 않습니다.`); return; }
+    const block = entryBlock({ ph, st: this.st, cfg: this.cfg, equity: this.equity(), unrealized: this.unrealized(), market: res.market });
+    if (block) { this.ui.say('GUARD', `매수 제안을 막았습니다: ${block}`); return; }
+    const cash = await this.broker.cashKRW(this.st);
+    const base = this.st.day.startEquity || this.equity();
+    const lossLeft = base * this.cfg.dailyLossPct / 100 + this.st.day.realized + this.unrealized();
+    const sz = sizePlan({ price, plan: res.plan, atrPct: res.pick.f.atrPct, cfg: this.cfg, equity: Math.min(this.equity(), this.cfg.capitalKRW * 2), cash, guardMult: res.guard.size_multiplier, dayLossLeftKRW: lossLeft });
+    if (sz.reject) { this.ui.say('GUARD', sz.reject); return; }
+    this.st.pending = {
+      id: uid(), market: res.market, name: res.name, price, ...sz, conf: res.ace.confidence,
+      thesis: res.zen.thesis, invalidation: res.zen.invalidation, premortem: res.guard.premortem,
+      reasons: { bull: res.debate.filter(d => d.who === 'BULL').map(d => d.text).pop(), bear: res.debate.filter(d => d.who === 'BEAR').map(d => d.text).pop() },
+      evidence: res.zen.key_evidence, plan: res.plan, regime: res.regime,
+      createdAt: Date.now(), expiresAt: Date.now() + this.cfg.approvalTimeoutMin * 60e3,
+    };
+    this.save();
+    this.ui.say('ACE', `대표님, ${res.name} 매수 결재 부탁드립니다. ${sz.krw.toLocaleString()}원, 손절 -${sz.stopPct}%, 목표 +${sz.targetPct}%.`);
+    this.ui.alert();
+  }
+
+  async approve() {
+    const p = this.st.pending; if (!p) return;
+    this.st.pending = null; this.save();
+    const ph = this.ph();
+    const block = entryBlock({ ph, st: this.st, cfg: this.cfg, equity: this.equity(), unrealized: this.unrealized(), market: p.market });
+    if (block) { this.ui.say('GUARD', `승인하셨지만 지금은 살 수 없습니다: ${block}`); return; }
+    const [t] = await this.api.ticker(p.market);
+    const now = +t.trade_price;
+    const move = Math.abs(now / p.price - 1) * 100;
+    if (move > this.cfg.approvalMaxMovePct) { this.ui.say('GUARD', `기다리는 사이 가격이 ${move.toFixed(2)}% 움직여 계획이 맞지 않습니다. 취소합니다.`); return; }
+    this.st.day.trades += 1; this.save(); // 주문을 내면 체결과 무관하게 1회
+    try {
+      const f = await this.broker.buy(this.st, p.market, p.krw, now);
+      const stop = f.avg * (1 - p.stopPct / 100), target = f.avg * (1 + p.targetPct / 100);
+      this.st.positions.push({ id: p.id, market: p.market, name: p.name, qty: f.qty, entry: f.avg, cost: f.cost, stop, initStop: stop, target, openedAt: Date.now(), mode: this.cfg.mode, conf: p.conf, thesis: p.thesis, invalidation: p.invalidation, regime: p.regime });
+      this.prices[p.market] = now;
+      this.save();
+      this.ui.say('BLITZ', `${p.name} ${f.qty.toFixed(6)}개를 평균 ${Math.round(f.avg).toLocaleString()}원에 샀습니다. 손절 ${Math.round(stop).toLocaleString()} · 목표 ${Math.round(target).toLocaleString()}`);
+      this.ui.fx('buy');
+    } catch (e) { this.ui.say('GUARD', `매수 실패: ${e.message}`); }
+  }
+  reject() { const p = this.st.pending; if (!p) return; this.st.pending = null; this.save(); this.ui.say('ACE', `알겠습니다. ${p.name}은 넘어가겠습니다.`); }
+
+  async close(pos, why, px) {
+    try {
+      const f = await this.broker.sell(this.st, pos, px);
+      this.st.positions = this.st.positions.filter(p => p.id !== pos.id);
+      const pnl = f.gone ? 0 : f.proceeds - pos.cost * (f.qty / pos.qty || 1);
+      this.st.day.realized += pnl; this.save();
+      const label = { stop: '손절', target: '익절', cutoff: '반납 전 정리', manual: '수동 매도' }[why] || why;
+      const pct = (f.avg / pos.entry - 1) * 100;
+      this.ui.say('BLITZ', f.gone ? `${pos.name}은 이미 계좌에 없어서 기록만 정리했습니다.` : `${label}: ${pos.name} ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}% (${Math.round(pnl).toLocaleString()}원, 수수료 포함)`);
+      this.ui.fx(pnl >= 0 ? 'win' : 'lose');
+      const trade = { at: new Date().toISOString(), market: pos.market, name: pos.name, entry: pos.entry, exit: f.avg, pnl: Math.round(pnl), pct: +pct.toFixed(2), why, holdMin: Math.round((Date.now() - pos.openedAt) / 60e3), conf: pos.conf, thesis: pos.thesis, invalidation: pos.invalidation, regime: pos.regime, mode: pos.mode };
+      if (!f.gone) J.logTrade(trade);
+      if (!f.gone && this.cfg.claudeKey && this.st.day.aiKRW < this.cfg.aiDailyBudgetKRW) {
+        reflect(this.llm, trade).then(r => {
+          J.addLesson({ date: this.ph().kst.date, market: pos.market, outcome: pnl >= 0 ? '수익' : '손실', text: r.lesson, tags: [...new Set([...(r.tags || []), pos.regime].filter(Boolean))] });
+          this.ui.say('ZEN', `교훈 메모: ${r.lesson}`);
+        }).catch(() => {});
+      }
+    } catch (e) { this.ui.say('GUARD', `${pos.name} 매도 실패: ${e.message}. 다시 시도합니다.`); }
+  }
+  async sellNow(id) {
+    const pos = this.st.positions.find(p => p.id === id); if (!pos) return;
+    const [t] = await this.api.ticker(pos.market);
+    await this.close(pos, 'manual', +t.trade_price);
+  }
+  toggleKill() { this.st.kill = !this.st.kill; this.save(); this.ui.say('GUARD', this.st.kill ? '긴급정지! 신규 매수를 멈춥니다. 보유분 손절·정리는 계속 지킵니다.' : '긴급정지를 풀었습니다.'); }
+  resetDry() { this.st = structuredClone(S.DEFAULT_STATE); S.save('journal', J.trades().filter(t => t.mode !== 'dry')); this.save(); }
+}
+export { roundTripPct };

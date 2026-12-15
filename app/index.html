@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>픽셀 트레이딩 펌</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="픽셀트레이딩">
+<meta name="theme-color" content="#10142a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <nav class="tabs">
+    <button data-tab="office" class="on">사무실</button>
+    <button data-tab="trade">트레이딩</button>
+    <button data-tab="record">기록</button>
+    <button data-tab="settings" class="gear" aria-label="설정">⚙</button>
+  </nav>
+  <div class="strip">
+    <span id="mode" class="chip">가상</span>
+    <span id="phase" class="chip">시간표</span>
+    <span id="aicost" class="chip dim">AI 0원</span>
+  </div>
+</header>
+
+<main>
+  <!-- 사무실 -->
+  <section id="tab-office" class="tab on">
+    <div class="officebox px">
+      <canvas id="office"></canvas>
+      <div id="overlay"></div>
+    </div>
+
+    <div id="stagebar" class="px stage">
+      <b id="stage-name">대기 중</b>
+      <div class="meter"><i id="stage-fill"></i></div>
+    </div>
+
+    <div id="approval" class="px approval hide" role="dialog" aria-live="assertive"></div>
+
+    <div class="px verdict">
+      <div id="v-side" class="side">대기</div>
+      <div class="vbox"><span>진입</span><b id="v-entry">—</b></div>
+      <div class="vbox red"><span>손절</span><b id="v-stop">—</b></div>
+      <div class="vbox green"><span>목표</span><b id="v-target">—</b></div>
+    </div>
+
+    <div class="px console">
+      <div class="chead">
+        <b>◆ AGENT CONSOLE ◆</b>
+        <div class="filters">
+          <button data-f="all" class="on">전체</button><button data-f="agent">에이전트</button><button data-f="debate">토론</button>
+        </div>
+      </div>
+      <div id="log" class="log"></div>
+    </div>
+  </section>
+
+  <!-- 트레이딩 -->
+  <section id="tab-trade" class="tab">
+    <div class="px card"><h2>오늘</h2><div id="today" class="grid3"></div></div>
+    <div class="px card"><h2>보유 코인</h2><div id="positions"></div></div>
+    <div class="px card"><h2>최근 분석 후보</h2><div id="board"></div></div>
+    <div class="px card"><h2>최근 거래</h2><div id="recent"></div></div>
+  </section>
+
+  <!-- 기록 -->
+  <section id="tab-record" class="tab">
+    <div class="px card"><h2>성적표</h2><div id="stats"></div></div>
+    <div class="px card"><h2>AI 확신도 채점</h2><p class="note">ZEN·ACE가 말한 확신도대로 실제로 맞았는지 4시간 뒤 가격으로 채점합니다. 확신이 높을수록 적중률도 높아야 믿을 만한 팀입니다.</p><div id="calib"></div></div>
+    <div class="px card"><h2>교훈 메모 (반성 메모리)</h2><p class="note">거래가 끝나면 ZEN이 남기는 메모입니다. 다음 토론 때 비슷한 상황이면 직원들이 다시 읽습니다.</p><div id="lessons"></div></div>
+  </section>
+
+  <!-- 설정 -->
+  <section id="tab-settings" class="tab">
+    <form id="settings" class="px card" autocomplete="off">
+      <h2>연결</h2>
+      <label>빗썸 Access Key<input name="bithumbKey" type="password" spellcheck="false"></label>
+      <label>빗썸 Secret Key<input name="bithumbSecret" type="password" spellcheck="false"></label>
+      <p class="note">빗썸 마이페이지 → API 관리에서 <b>자산조회·주문조회·주문하기</b>만 켜고 <b>출금은 끄세요</b>. 키는 이 폰에만 저장됩니다.</p>
+      <label>Claude API Key<input name="claudeKey" type="password" spellcheck="false"></label>
+      <label>AI 모델<select name="model"><option value="claude-opus-5-5">Opus 5.5 (정확도 우선)</option><option value="claude-sonnet-5-5">Sonnet 5.5 (절반 비용)</option></select></label>
+      <label>빗썸 중계 주소 (보통 비워 두기)<input name="proxy" placeholder="예: /bithumb" spellcheck="false"></label>
+      <div class="btnrow">
+        <button type="button" id="t-public">시세 연결 확인</button>
+        <button type="button" id="t-private">잔고 확인</button>
+        <button type="button" id="t-claude">AI 연결 확인</button>
+      </div>
+      <pre id="t-out" class="out"></pre>
+
+      <h2>모드</h2>
+      <label>거래 방식<select name="mode"><option value="dry">가상 매매 (dry) — 돈 안 씀</option><option value="live">실제 매매 (live) — 진짜 주문</option></select></label>
+      <label>이 앱에 맡길 돈 (원)<input name="capitalKRW" type="number" inputmode="numeric" step="10000"></label>
+
+      <h2>폰 사용 시간 (한국 시간)</h2>
+      <div class="two"><label>평일 시작<input name="wdS" type="time"></label><label>평일 끝<input name="wdE" type="time"></label></div>
+      <div class="two"><label>주말 시작<input name="weS" type="time"></label><label>주말 끝<input name="weE" type="time"></label></div>
+      <div class="two"><label>끝나기 몇 분 전 신규 진입 금지<input name="noEntryMin" type="number" inputmode="numeric"></label><label>끝나기 몇 분 전 전량 정리<input name="flattenMin" type="number" inputmode="numeric"></label></div>
+      <label>주말 시간표를 쓸 휴일 (쉼표로, 예: 2026-12-25)<input name="holidays" spellcheck="false"></label>
+
+      <h2>안전장치</h2>
+      <div class="two"><label>한 코인 최대 비중 %<input name="maxPositionPct" type="number" step="1"></label><label>1회 손실 허용 % (손절 시)<input name="riskPerTradePct" type="number" step="0.1"></label></div>
+      <div class="two"><label>하루 손실 한도 %<input name="dailyLossPct" type="number" step="0.5"></label><label>하루 최대 매수 횟수<input name="maxTradesPerDay" type="number"></label></div>
+      <div class="two"><label>동시 보유 최대<input name="maxOpen" type="number"></label><label>최종 확신도 기준<input name="minConfidence" type="number"></label></div>
+      <div class="two"><label>분석 간격 (분)<input name="analysisEveryMin" type="number"></label><label>하루 AI 비용 한도 (원)<input name="aiDailyBudgetKRW" type="number" step="1000"></label></div>
+      <div class="two"><label>토론 라운드<input name="debateRounds" type="number" min="1" max="3"></label><label>후보 코인 수<input name="candidates" type="number" min="1" max="5"></label></div>
+      <div class="two"><label>승인 대기 시간 (분)<input name="approvalTimeoutMin" type="number"></label><label>빗썸 수수료 %<input name="feePct" type="number" step="0.01"></label></div>
+      <label>즐겨찾기 코인 (쉼표로)<input name="favorites" spellcheck="false"></label>
+      <div class="btnrow"><button type="submit" class="primary">저장</button><button type="button" id="reset-dry">가상 매매 초기화</button></div>
+      <p class="note">이 프로그램은 수익을 보장하지 않습니다. 기록 탭의 성적이 충분히 쌓이기 전에는 가상 매매로만 쓰세요.</p>
+    </form>
+  </section>
+</main>
+
+<footer class="bar">
+  <div id="bar-msg" class="barmsg">근무 시작을 누르면 화면이 꺼지지 않고 직원들이 일합니다</div>
+  <button id="b-start" class="primary">▶ 근무 시작</button>
+  <button id="b-now">지금 분석</button>
+  <button id="b-kill" class="kill">긴급정지</button>
+</footer>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

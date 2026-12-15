@@ -1,0 +1,205 @@
+// 픽셀 트레이딩 펌 리서치 팀 — Tauric Research TradingAgents 의 흐름을 따르고 몇 가지를 더했습니다.
+//  1) 애널리스트 팀: NOVA 뉴스·공시(한국 사이트 웹 검색) · TARO 차트 · DIANA 수급·김프 · VIBE 시장 심리
+//  2) 리서치 팀: BULL ↔ BEAR 토론 → ZEN 리서치 매니저 판정
+//  3) BLITZ 트레이더 매매 계획 → GUARD 리스크 팀(공격·중립·보수 + 사전 부검) → ACE 최종 판정 → 대표님 승인
+// 더한 것: 근거마다 ID(T1, N2 …)를 붙여 인용하게 함 · 수치는 코드가 계산 · 신호가 약하면 토론 전에 멈춰 비용 절약 ·
+//          지난 거래 교훈(반성 메모리) 회상 · 판정 확신도 채점 · 코드 안전장치가 AI보다 우선
+import { tailJSON } from './llm.js';
+
+const obj = props => ({ type: 'object', properties: props, required: Object.keys(props), additionalProperties: false });
+const str = { type: 'string' }, num = { type: 'number' }, bool = { type: 'boolean' };
+const arr = items => ({ type: 'array', items });
+const clamp = (x, a, b) => Math.min(b, Math.max(a, Number(x) || 0));
+
+export const KOREAN_NEWS_DOMAINS = [
+  'bithumb.com', 'upbit.com', 'blockmedia.co.kr', 'tokenpost.kr', 'coindeskkorea.com', 'decenter.kr',
+  'hankyung.com', 'mk.co.kr', 'yna.co.kr', 'edaily.co.kr', 'sedaily.com', 'newsis.com', 'news1.kr',
+  'digitaltoday.co.kr', 'zdnet.co.kr', 'etnews.com', 'fnnews.com', 'asiae.co.kr', 'mt.co.kr', 'heraldcorp.com',
+];
+
+export const ROSTER = {
+  NOVA: '뉴스·공시 애널리스트', TARO: '차트 애널리스트', DIANA: '수급·김프 애널리스트', VIBE: '시장 심리 애널리스트',
+  BULL: '강세 리서처', BEAR: '약세 리서처', ZEN: '리서치 매니저', BLITZ: '트레이더', GUARD: '리스크 팀', ACE: '최종 판정',
+};
+
+function preamble(name, ctx) {
+  const c = ctx.cfg;
+  return [
+    `당신은 '픽셀 트레이딩 펌'의 ${name}(${ROSTER[name]})입니다.`,
+    `우리 회사는 빗썸 원화 마켓 현물만 거래합니다. 사는 것(롱)만 되고 공매도는 없습니다. 보유 기간은 몇 시간입니다.`,
+    `대표님은 군 복무 중이라 폰을 쓸 수 있을 때만 거래합니다. 오늘은 한국 시간 ${ctx.window} 까지이고, 끝나기 ${c.schedule.flattenMin}분 전에 모든 코인을 팝니다. 지금 남은 시간은 ${ctx.minutesLeft}분입니다.`,
+    `왕복 수수료는 약 ${(c.feePct * 2 + c.slippagePct * 2).toFixed(2)}% 입니다. 이보다 작게 움직일 거래는 의미가 없습니다.`,
+    `주어진 데이터에 없는 숫자는 지어내지 마세요. 근거를 말할 때는 [T1], [N2] 같은 근거 ID를 붙이세요. 데이터가 부족하면 부족하다고 말하세요.`,
+    `한국어 존댓말로, 사무실 동료에게 말하듯 짧고 쉽게 씁니다.`,
+  ].join('\n');
+}
+
+const fmtPick = p => ({
+  market: p.market, name: p.name, price: p.ticker.price, chg24h: p.ticker.chg24h, value24hKRW: p.ticker.value24hKRW,
+  chart15m: p.f, book: p.book, kimchiPct: p.kimchi, global: p.global,
+});
+
+// ── 1. 애널리스트 팀 ─────────────────────────────────────────
+const analystSchema = obj({
+  summary: str,
+  items: arr(obj({ market: str, score: num, view: str, evidence: arr(str) })),
+});
+
+async function taro(llm, ctx) {
+  const r = await llm.ask({
+    system: preamble('TARO', ctx) + '\n15분봉 기준 수치를 읽어 몇 시간 안의 방향을 판단합니다. score 는 -2(강한 하락)~+2(강한 상승).',
+    user: `후보 코인 차트 수치입니다(코드가 계산한 정확한 값).\n${JSON.stringify(ctx.snap.picks.map(p => ({ market: p.market, name: p.name, price: p.ticker.price, ...p.f })))}\n각 코인마다 score, 한 줄 view, 근거 1~3개(숫자 포함)를 주세요. summary 는 말풍선용 한두 문장.`,
+    schema: analystSchema, effort: 'low',
+  });
+  return r.json;
+}
+async function diana(llm, ctx) {
+  const r = await llm.ask({
+    system: preamble('DIANA', ctx) + '\n호가 쏠림(imbalance: +면 매수벽 우세), 스프레드, 거래대금 급증(volZ), 김치 프리미엄으로 돈의 흐름을 봅니다. 김프가 평소보다 크게 높으면 과열, 마이너스면 국내 매도 우위로 봅니다.',
+    user: `후보 코인 수급 데이터:\n${JSON.stringify(ctx.snap.picks.map(p => ({ market: p.market, name: p.name, value24hKRW: p.ticker.value24hKRW, volZ: p.f.volZ, book: p.book, kimchiPct: p.kimchi, btcKimchiPct: ctx.snap.market.btcKimchi, globalChg24h: p.global?.chg, bithumbChg24h: p.ticker.chg24h })))}\n각 코인 score(-2~+2), view, 근거를 주세요.`,
+    schema: analystSchema, effort: 'low',
+  });
+  return r.json;
+}
+async function vibe(llm, ctx, newsMood) {
+  const r = await llm.ask({
+    system: preamble('VIBE', ctx) + '\n시장 전체 분위기를 봅니다. 해외(바이낸스) 가격이 국내보다 먼저 움직이는 경우가 많습니다.',
+    user: `시장 전체 데이터:\n${JSON.stringify(ctx.snap.market)}\nNOVA가 본 오늘 뉴스 분위기: ${newsMood || '없음'}\n지금이 위험 선호(risk_on)인지, 중립(neutral)인지, 위험 회피(risk_off)인지 판정하세요.`,
+    schema: obj({ regime: { type: 'string', enum: ['risk_on', 'neutral', 'risk_off'] }, summary: str, evidence: arr(str) }), effort: 'low',
+  });
+  return r.json;
+}
+async function nova(llm, ctx) {
+  const coins = ctx.snap.picks.map(p => `${p.name}(${p.market.slice(4)})`).join(', ');
+  const r = await llm.ask({
+    system: preamble('NOVA', ctx) + `\n한국 뉴스와 거래소 공지만 봅니다. 웹 검색은 한국 사이트로 제한돼 있습니다. 단타에서 가장 중요한 것은 빗썸·업비트 공지(신규 상장, 유의 종목 지정, 입출금 중단, 이벤트)와 오늘 나온 기사입니다. 오래된 기사는 쓰지 마세요.`,
+    user: `오늘 날짜는 ${ctx.today} (한국 시간) 입니다. 다음을 검색해 정리하세요.\n1) 오늘 국내 암호화폐 시장 전체 뉴스 분위기\n2) 후보 코인 관련 최근 24시간 뉴스와 빗썸·업비트 공지: ${coins}\n\n마지막에 반드시 아래 형식의 JSON 블록을 붙이세요.\n\`\`\`json\n{"summary":"말풍선용 한두 문장","mood":"시장 분위기 한 줄","items":[{"market":"KRW-XXX","score":0,"view":"한 줄","evidence":["기사·공지 요약 (매체, 시각)"]}]}\n\`\`\`\nscore 는 -2(악재)~+2(호재), 새 소식이 없으면 0.`,
+    tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: 6, allowed_domains: KOREAN_NEWS_DOMAINS, user_location: { type: 'approximate', country: 'KR', timezone: 'Asia/Seoul' } }],
+    effort: 'low',
+  });
+  const j = tailJSON(r.text);
+  return j && Array.isArray(j.items) ? j : { summary: '뉴스를 정리하지 못했습니다. 이번엔 뉴스 점수 없이 갑니다.', mood: '', items: [] };
+}
+
+// 근거에 ID 붙이기
+function tagEvidence(prefix, rep, book) {
+  for (const it of rep.items || []) {
+    it.score = clamp(it.score, -2, 2);
+    it.ids = (it.evidence || []).map(e => { const id = `${prefix}${book.length + 1}`; book.push({ id, market: it.market, text: e }); return id; });
+  }
+  return rep;
+}
+
+// ── 2. 토론 ─────────────────────────────────────────────
+function lessonsText(lessons) {
+  return lessons.length ? lessons.map(l => `- (${l.date} ${l.market} ${l.outcome}) ${l.text}`).join('\n') : '없음';
+}
+
+// ── 전체 흐름 ───────────────────────────────────────────
+// io: { say(agent, text), busy(agent, on), recall(market, tags) => lessons[] }
+export async function runResearch(llm, ctx, io) {
+  const ev = [];
+  // 1) 애널리스트 (NOVA 먼저 시작하고 나머지는 동시에)
+  ['NOVA', 'TARO', 'DIANA'].forEach(a => io.busy(a, true));
+  const novaP = nova(llm, ctx).then(r => { io.busy('NOVA', false); io.say('NOVA', r.summary); return r; });
+  const [t, d] = await Promise.all([
+    taro(llm, ctx).then(r => { io.busy('TARO', false); io.say('TARO', r.summary); return r; }),
+    diana(llm, ctx).then(r => { io.busy('DIANA', false); io.say('DIANA', r.summary); return r; }),
+  ]);
+  const n = await novaP;
+  io.busy('VIBE', true);
+  const v = await vibe(llm, ctx, n.mood);
+  io.busy('VIBE', false); io.say('VIBE', v.summary);
+  tagEvidence('T', t, ev); tagEvidence('D', d, ev); tagEvidence('N', n, ev);
+  (v.evidence || []).forEach(e => ev.push({ id: `V${ev.length + 1}`, market: '*', text: e }));
+
+  // 2) 코드가 점수 합산 → 약하면 토론 없이 관망 (비용 절약)
+  const score = m => ['T', 'D', 'N'].reduce((s, k) => s + ((({ T: t, D: d, N: n })[k].items || []).find(i => i.market === m)?.score || 0), 0);
+  const board = ctx.snap.picks.map(p => ({ market: p.market, name: p.name, total: +(score(p.market) + p.q * 0.5).toFixed(2), price: p.ticker.price }));
+  board.sort((a, b) => b.total - a.total);
+  const need = v.regime === 'risk_off' ? 3 : v.regime === 'neutral' ? 2 : 1.5;
+  const top = board[0];
+  const base = { board, regime: v.regime, evidence: ev, analysts: { t, d, n, v } };
+  if (!top || top.total < need) {
+    io.say('ZEN', `점수가 가장 높은 ${top ? top.name : '후보'}도 ${top ? top.total : 0}점이라 기준(${need}점)에 못 미칩니다. 토론 없이 관망합니다.`);
+    return { ...base, decision: 'HOLD', reason: 'weak' };
+  }
+  const pick = ctx.snap.picks.find(p => p.market === top.market);
+  const myEv = ev.filter(e => e.market === top.market || e.market === '*');
+  const evText = myEv.map(e => `[${e.id}] ${e.text}`).join('\n');
+  const lessons = io.recall(top.market, [v.regime, pick.f.trend1h === 'up' ? 'uptrend' : 'downtrend']);
+  const dataText = `대상: ${pick.name} (${pick.market})\n수치: ${JSON.stringify(fmtPick(pick))}\n근거 목록:\n${evText}\n시장 분위기: ${v.regime}\n지난 거래에서 배운 점:\n${lessonsText(lessons)}`;
+
+  // 3) BULL ↔ BEAR
+  const hist = [];
+  for (let r = 0; r < ctx.cfg.debateRounds; r++) {
+    for (const side of ['BULL', 'BEAR']) {
+      io.busy(side, true);
+      const role = side === 'BULL' ? '지금 사야 하는 이유를 강하게 주장합니다. 상대 반론의 약점을 근거로 반박합니다.' : '지금 사면 안 되는 이유를 강하게 주장합니다. 상대 주장의 약점과 하락 위험을 근거로 반박합니다.';
+      const r1 = await llm.ask({
+        system: preamble(side, ctx) + '\n' + role + ' 3~4문장, 근거 ID 인용 필수.',
+        user: `${dataText}\n\n지금까지 토론:\n${hist.map(h => `${h.who}: ${h.text}`).join('\n') || '(처음)'}`,
+        effort: 'medium', maxTokens: 4000,
+      });
+      io.busy(side, false); io.say(side, r1.text); hist.push({ who: side, text: r1.text });
+    }
+  }
+  const debate = hist.map(h => `${h.who}: ${h.text}`).join('\n');
+
+  // 4) ZEN 판정
+  io.busy('ZEN', true);
+  const z = (await llm.ask({
+    system: preamble('ZEN', ctx) + '\n토론을 심판합니다. 말을 잘한 쪽이 아니라 근거가 강한 쪽을 고릅니다. 애매하면 HOLD 입니다. 무효화 조건(이렇게 되면 틀린 것)을 꼭 적습니다.',
+    user: `${dataText}\n\n토론:\n${debate}`,
+    schema: obj({ verdict: { type: 'string', enum: ['BUY', 'HOLD', 'AVOID'] }, conviction: num, thesis: str, key_evidence: arr(str), invalidation: str, summary: str }),
+    effort: 'high',
+  })).json;
+  z.conviction = clamp(z.conviction, 0, 100);
+  io.busy('ZEN', false); io.say('ZEN', `${z.summary} (판정 ${z.verdict}, 확신 ${z.conviction})`);
+  const out = { ...base, market: pick.market, name: pick.name, pick, debate: hist, zen: z, lessons };
+  if (z.verdict !== 'BUY') return { ...out, decision: z.verdict === 'AVOID' ? 'AVOID' : 'HOLD', reason: 'zen' };
+
+  // 5) BLITZ 트레이더 계획
+  io.busy('BLITZ', true);
+  const plan = (await llm.ask({
+    system: preamble('BLITZ', ctx) + `\n매매 계획을 숫자로 냅니다. 손절가는 최근 저점·VWAP·ATR(15분봉 ${pick.f.atr}, ${pick.f.atrPct}%)을 보고 정하고, 목표가는 손절 폭의 1.5배 이상이어야 합니다. 남은 시간 안에 닿을 만한 목표여야 합니다.`,
+    user: `${dataText}\n\nZEN 판정: ${JSON.stringify(z)}\n현재가 ${pick.ticker.price}원.`,
+    schema: obj({ stop_price: num, target_price: num, size_pct: num, rationale: str, summary: str }),
+    effort: 'medium',
+  })).json;
+  io.busy('BLITZ', false); io.say('BLITZ', plan.summary);
+
+  // 6) GUARD 리스크 팀 (공격·중립·보수 세 관점 + 사전 부검)
+  io.busy('GUARD', true);
+  const g = (await llm.ask({
+    system: preamble('GUARD', ctx) + '\n리스크 팀 세 명(공격형, 중립형, 보수형)의 의견을 각각 한두 문장으로 쓰고, "이 거래가 실패했다면 이유는?"(사전 부검)을 적은 뒤 결론을 냅니다. size_multiplier 는 0~1 (계획 크기를 얼마나 줄일지).',
+    user: `${dataText}\n\nZEN 판정: ${JSON.stringify(z)}\nBLITZ 계획: ${JSON.stringify(plan)}\n회사 상황: 오늘 거래 ${ctx.day.trades}회, 오늘 손익 ${Math.round(ctx.day.realized)}원, 보유 ${ctx.openCount}개`,
+    schema: obj({ aggressive: str, neutral: str, conservative: str, premortem: str, approve: bool, size_multiplier: num, summary: str }),
+    effort: 'medium',
+  })).json;
+  g.size_multiplier = clamp(g.size_multiplier, 0, 1);
+  io.busy('GUARD', false); io.say('GUARD', g.summary);
+  if (!g.approve || g.size_multiplier === 0) return { ...out, plan, guard: g, decision: 'HOLD', reason: 'guard' };
+
+  // 7) ACE 최종 판정
+  io.busy('ACE', true);
+  const a = (await llm.ask({
+    system: preamble('ACE', ctx) + '\n회사의 최종 판정을 내립니다. 모든 보고를 보고 BUY 또는 HOLD. confidence 는 0~100 이며, 이 숫자는 나중에 실제 결과로 채점됩니다. 과신하지 마세요.',
+    user: `${dataText}\n\n토론:\n${debate}\nZEN: ${JSON.stringify(z)}\nBLITZ 계획: ${JSON.stringify(plan)}\nGUARD: ${JSON.stringify(g)}`,
+    schema: obj({ decision: { type: 'string', enum: ['BUY', 'HOLD'] }, confidence: num, summary: str }),
+    effort: 'high',
+  })).json;
+  a.confidence = clamp(a.confidence, 0, 100);
+  io.busy('ACE', false); io.say('ACE', `${a.summary} (최종: ${a.decision}, 확신 ${a.confidence})`);
+  return { ...out, plan, guard: g, ace: a, decision: a.decision, reason: 'ace' };
+}
+
+// 거래가 끝나면 ZEN이 교훈을 한 줄 남깁니다 (TradingAgents의 reflection)
+export async function reflect(llm, trade) {
+  const r = await llm.ask({
+    system: '당신은 픽셀 트레이딩 펌의 리서치 매니저 ZEN입니다. 끝난 거래를 돌아보고 다음에 쓸 교훈을 한국어 한두 문장으로 남깁니다. 결과론이 아니라, 당시 근거 중 무엇이 맞고 틀렸는지에 집중합니다.',
+    user: `거래 기록: ${JSON.stringify(trade)}`,
+    schema: obj({ lesson: str, tags: arr(str) }), effort: 'low', maxTokens: 2000,
+  });
+  return r.json;
+}

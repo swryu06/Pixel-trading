@@ -1,0 +1,98 @@
+// 빗썸 Open API v1 (JWT 인증). 공개 시세는 키 없이, 잔고·주문은 키로.
+const enc = new TextEncoder();
+const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const b64urlStr = s => b64url(enc.encode(s));
+const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+
+export function queryString(params) {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params || {})) {
+    if (v == null) continue;
+    if (Array.isArray(v)) v.forEach(x => q.append(k + '[]', x)); else q.append(k, String(v));
+  }
+  return q.toString();
+}
+
+export async function jwtHS256(payload, secret) {
+  const head = b64urlStr(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+  const body = b64urlStr(JSON.stringify(payload));
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign('HMAC', key, enc.encode(`${head}.${body}`));
+  return `${head}.${body}.${b64url(sig)}`;
+}
+
+export async function authHeader(accessKey, secret, query) {
+  const payload = { access_key: accessKey, nonce: crypto.randomUUID(), timestamp: Date.now() };
+  if (query) {
+    payload.query_hash = hex(await crypto.subtle.digest('SHA-512', enc.encode(query)));
+    payload.query_hash_alg = 'SHA512';
+  }
+  return 'Bearer ' + await jwtHS256(payload, secret);
+}
+
+export class BithumbError extends Error {
+  constructor(status, msg, kind) { super(msg); this.status = status; this.kind = kind; }
+}
+
+export class Bithumb {
+  constructor({ key = '', secret = '', base = '' } = {}, fetchImpl = globalThis.fetch.bind(globalThis)) {
+    this.key = key; this.secret = secret;
+    this.base = (base || 'https://api.bithumb.com').replace(/\/$/, '');
+    this.fetch = fetchImpl;
+  }
+  async _do(method, path, { params, body, auth } = {}) {
+    const qs = queryString(params);
+    const url = `${this.base}${path}${qs ? '?' + qs : ''}`;
+    const headers = { accept: 'application/json' };
+    if (auth) {
+      if (!this.key || !this.secret) throw new BithumbError(0, '빗썸 API 키가 없습니다', 'nokey');
+      headers.authorization = await authHeader(this.key, this.secret, body ? queryString(body) : qs);
+    }
+    if (body) headers['content-type'] = 'application/json; charset=utf-8';
+    let res;
+    try {
+      res = await this.fetch(url, { method, headers, body: body ? JSON.stringify(body) : undefined });
+    } catch (e) {
+      // 브라우저가 막으면(CORS) 응답 없이 TypeError 가 납니다
+      throw new BithumbError(0, `빗썸에 연결하지 못했습니다 (${e.message}). 브라우저 차단(CORS)일 수 있어요. 설정의 '중계 주소'를 쓰세요.`, 'network');
+    }
+    const text = await res.text();
+    let data; try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+    if (!res.ok) {
+      const err = data && data.error ? `${data.error.name || ''} ${data.error.message || ''}`.trim() : String(text).slice(0, 200);
+      throw new BithumbError(res.status, `빗썸 오류 ${res.status}: ${err}`, 'api');
+    }
+    return data;
+  }
+  // ── 공개 시세
+  markets() { return this._do('GET', '/v1/market/all', { params: { isDetails: false } }); }
+  ticker(markets) { return this._do('GET', '/v1/ticker', { params: { markets: [].concat(markets).join(',') } }); }
+  orderbook(markets) { return this._do('GET', '/v1/orderbook', { params: { markets: [].concat(markets).join(',') } }); }
+  candles(market, unit = 15, count = 200) {
+    const path = unit === 'day' ? '/v1/candles/days' : `/v1/candles/minutes/${unit}`;
+    return this._do('GET', path, { params: { market, count } }).then(a => (a || []).slice().reverse()); // 오래된 → 최신
+  }
+  warnings() { return this._do('GET', '/v1/market/virtual_asset_warning'); }
+  // ── 계좌·주문 (키 필요)
+  accounts() { return this._do('GET', '/v1/accounts', { auth: true }); }
+  chance(market) { return this._do('GET', '/v1/orders/chance', { params: { market }, auth: true }); }
+  order(uuid) { return this._do('GET', '/v1/order', { params: { uuid }, auth: true }); }
+  cancel(uuid) { return this._do('DELETE', '/v1/order', { params: { uuid }, auth: true }); }
+  buyMarketKRW(market, krw) { return this._do('POST', '/v1/orders', { body: { market, side: 'bid', ord_type: 'price', price: String(Math.floor(krw)) }, auth: true }); }
+  sellMarket(market, volume) { return this._do('POST', '/v1/orders', { body: { market, side: 'ask', ord_type: 'market', volume: fmtVol(volume) }, auth: true }); }
+}
+
+// 소수 8자리까지 내림 (가진 것보다 많이 팔지 않게)
+export function fmtVol(v) { return (Math.floor(v * 1e8) / 1e8).toFixed(8).replace(/\.?0+$/, ''); }
+
+// 해외 선행 가격 (바이낸스 공개 시세, 키 없음). 바이낸스에 없는 코인은 빠집니다.
+export async function binancePrices(symbols, fetchImpl = globalThis.fetch.bind(globalThis)) {
+  const out = {};
+  await Promise.allSettled([...new Set(symbols)].map(async s => {
+    const res = await fetchImpl(`https://api.binance.com/api/v3/ticker/24hr?symbol=${s}USDT`);
+    if (!res.ok) return;
+    const t = await res.json();
+    out[s] = { price: +t.lastPrice, chg: +t.priceChangePercent };
+  }));
+  return out;
+}

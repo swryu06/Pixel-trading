@@ -1,0 +1,274 @@
+import { Office, AGENTS } from './office.js';
+import { Engine } from './engine.js';
+import { ROSTER } from './agents.js';
+import { PHASE_LABEL } from './schedule.js';
+import * as S from './store.js';
+import * as J from './journal.js';
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const won = n => Number.isFinite(n) ? Math.round(n).toLocaleString('ko-KR') : '—';
+const price = n => !Number.isFinite(n) ? '—' : n >= 100 ? Math.round(n).toLocaleString('ko-KR') : n.toPrecision(4);
+const signCls = n => n > 0 ? 'up' : n < 0 ? 'dn' : '';
+const DEBATE = new Set(['BULL', 'BEAR', 'ZEN']);
+
+// ── 사운드 (8비트 삐뽀)
+let actx = null;
+function beep(notes) {
+  try {
+    actx ||= new (window.AudioContext || window.webkitAudioContext)();
+    let t = actx.currentTime;
+    for (const [f, d] of notes) {
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = 'square'; o.frequency.value = f; g.gain.value = 0.06;
+      o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + d); t += d + 0.02;
+    }
+  } catch { /* 소리 없이 진행 */ }
+}
+const SFX = { alert: [[880, .1], [660, .1], [880, .1], [660, .1]], buy: [[523, .08], [659, .08], [784, .12]], win: [[523, .08], [659, .08], [784, .08], [1047, .2]], lose: [[392, .15], [330, .15], [262, .3]] };
+
+// ── 콘솔 기록
+const logs = S.load('console', []);
+let filter = 'all';
+function pushLog(who, text) {
+  logs.push({ who, text, t: Date.now() });
+  while (logs.length > 300) logs.shift();
+  S.save('console', logs);
+  renderLog();
+}
+function renderLog() {
+  const box = $('#log');
+  const show = logs.filter(l => filter === 'all' || (filter === 'debate' ? DEBATE.has(l.who) : l.who !== 'SYS' && !DEBATE.has(l.who))).slice(-120);
+  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  box.innerHTML = show.map(l => {
+    const a = AGENTS[l.who];
+    const time = new Date(l.t).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Seoul' });
+    return l.who === 'SYS'
+      ? `<div class="msg sys"><span class="who">SYS</span><span class="t">${time}</span><div class="txt muted">${esc(l.text)}</div></div>`
+      : `<div class="msg" style="--c:${a ? (isDark(a.shirt) ? a.acc : a.shirt) : '#888'}"><span class="who">${esc(l.who)}</span><span class="role">${esc(ROSTER[l.who] || '')} · <span class="t">${time}</span></span><div class="txt">${esc(l.text)}</div></div>`;
+  }).join('') || '<p class="empty">아직 대화가 없습니다. 근무 시작을 눌러 주세요.</p>';
+  if (atBottom) box.scrollTop = box.scrollHeight;
+}
+function isDark(hex) { const n = parseInt(hex.slice(1), 16); return ((n >> 16) * .299 + ((n >> 8) & 255) * .587 + (n & 255) * .114) < 110; }
+
+// ── 사무실 + 엔진
+const office = new Office($('#office'), $('#overlay'));
+let lastResult = S.load('lastResult', null);
+const totalSteps = () => 4 + 2 * (engine?.cfg.debateRounds || 1) + 4;
+
+const ui = {
+  log: (who, text) => pushLog(who === 'SYS' ? 'SYS' : who, text),
+  say: (who, text) => { office.say(who, text); pushLog(who, text); },
+  busy: (who, on) => office.setBusy(who, on),
+  stage: (name, step) => {
+    $('#stage-name').textContent = step < 0 ? '대기 중' : name ? `${name} ${ROSTER[name] ? '· ' + ROSTER[name] : ''}` : '분석 중';
+    $('#stage-fill').style.width = step < 0 ? '0' : `${Math.min(100, Math.round(step / totalSteps() * 100))}%`;
+  },
+  result: res => { lastResult = { at: Date.now(), decision: res.decision, market: res.market, name: res.name, board: res.board, regime: res.regime }; S.save('lastResult', lastResult); renderVerdict(); },
+  alert: () => { office.alert(); beep(SFX.alert); if (navigator.vibrate) navigator.vibrate([200, 100, 200]); showTab('office'); },
+  fx: kind => { office.burst(kind); beep(SFX[kind] || SFX.buy); },
+  render: e => render(e),
+};
+const engine = new Engine(ui);
+
+// ── 화면 그리기
+function render(e = engine) {
+  const ph = e.ph(), st = e.st, cfg = e.cfg;
+  const m = $('#mode'); m.textContent = cfg.mode === 'live' ? '💰 실전' : '🧪 가상'; m.className = 'chip' + (cfg.mode === 'live' ? ' live' : '');
+  const p = $('#phase'); p.className = 'chip ' + ph.phase;
+  p.textContent = ph.phase === 'off' ? `${PHASE_LABEL.off}` : `${PHASE_LABEL[ph.phase]} · 반납까지 ${Math.floor(ph.minutesLeft / 60)}:${String(ph.minutesLeft % 60).padStart(2, '0')}`;
+  $('#aicost').textContent = `AI 오늘 ${won(st.day.aiKRW)}원 / ${won(cfg.aiDailyBudgetKRW)}`;
+  $('#b-kill').classList.toggle('on', st.kill); $('#b-kill').textContent = st.kill ? '정지 해제' : '긴급정지';
+  $('#b-start').classList.toggle('running', !!e.timer); $('#b-start').textContent = e.timer ? '● 근무 중' : '▶ 근무 시작';
+  $('#bar-msg').textContent = !e.timer ? '근무 시작을 누르면 화면이 꺼지지 않고 직원들이 일합니다'
+    : e.busy ? '직원들이 분석 중입니다…'
+    : ph.phase === 'off' ? '지금은 폰 반납 시간입니다. 보유 코인은 없어야 정상입니다.'
+    : st.pending ? '대표님 결재를 기다리고 있습니다!'
+    : `다음 분석까지 약 ${Math.max(0, Math.ceil((st.lastCycle + cfg.analysisEveryMin * 60e3 - Date.now()) / 60e3))}분`;
+  renderApproval(st.pending, cfg);
+  renderTrade(e);
+}
+
+function renderApproval(p, cfg) {
+  const box = $('#approval');
+  if (!p) { box.classList.add('hide'); box.innerHTML = ''; box.dataset.id = ''; return; }
+  const left = Math.max(0, Math.ceil((p.expiresAt - Date.now()) / 1000));
+  if (box.dataset.id === p.id) { box.querySelector('.left').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`; return; }
+  box.dataset.id = p.id; box.classList.remove('hide');
+  box.innerHTML = `
+    <h3>📝 결재 요청 · ${esc(p.name)} 매수</h3>
+    <p>${esc(p.thesis)}</p>
+    <div class="nums">
+      <div><span>금액</span>${won(p.krw)}원</div>
+      <div><span>손절</span><b class="dn">-${p.stopPct}%</b></div>
+      <div><span>목표</span><b class="up">+${p.targetPct}%</b></div>
+    </div>
+    <p class="muted">손절 시 최대 손실 약 ${won(p.maxLossKRW)}원 · 최종 확신 ${p.conf} · ${cfg.mode === 'live' ? '<b class="up">실제 주문</b>' : '가상 주문'}</p>
+    <details><summary>토론 요약 · 무효화 조건 · 사전 부검</summary>
+      <p><b class="up">BULL</b> ${esc(p.reasons.bull)}</p><p><b class="dn">BEAR</b> ${esc(p.reasons.bear)}</p>
+      <p><b>무효화</b> ${esc(p.invalidation)}</p><p><b>실패한다면</b> ${esc(p.premortem)}</p>
+      <p><b>핵심 근거</b> ${esc((p.evidence || []).join(' / '))}</p>
+    </details>
+    <p class="muted">남은 시간 <b class="left"></b></p>
+    <div class="btns"><button class="ok" id="ap-yes">승인</button><button class="no" id="ap-no">반려</button></div>`;
+  box.querySelector('.left').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  $('#ap-yes').onclick = () => { $('#ap-yes').disabled = true; engine.approve().catch(err => ui.say('GUARD', `승인 처리 실패: ${err.message}`)); };
+  $('#ap-no').onclick = () => engine.reject();
+}
+
+function renderVerdict() {
+  const side = $('#v-side'), r = lastResult;
+  const pos = engine.st.positions[0];
+  if (pos) {
+    side.textContent = 'LONG'; side.className = 'side long';
+    $('#v-entry').textContent = price(pos.entry); $('#v-stop').textContent = price(pos.stop); $('#v-target').textContent = price(pos.target);
+    return;
+  }
+  const p = engine.st.pending;
+  if (p) { side.textContent = 'LONG?'; side.className = 'side long'; $('#v-entry').textContent = price(p.price); $('#v-stop').textContent = price(p.stop); $('#v-target').textContent = price(p.target); return; }
+  side.textContent = r ? (r.decision === 'AVOID' ? 'AVOID' : r.decision === 'BUY' ? 'BUY' : '관망') : '대기';
+  side.className = 'side ' + (r ? (r.decision === 'AVOID' ? 'avoid' : 'hold') : '');
+  $('#v-entry').textContent = '—'; $('#v-stop').textContent = '—'; $('#v-target').textContent = '—';
+}
+
+function renderTrade(e) {
+  renderVerdict();
+  const st = e.st, ur = e.unrealized();
+  $('#today').innerHTML = [
+    ['실현 손익', `<b class="${signCls(st.day.realized)}">${won(st.day.realized)}</b>`], ['평가 손익', `<b class="${signCls(ur)}">${won(ur)}</b>`], ['오늘 매수', `<b>${st.day.trades} / ${e.cfg.maxTradesPerDay}</b>`],
+    ['자산(추정)', `<b>${won(e.equity())}</b>`], ['가상 현금', `<b>${e.cfg.mode === 'dry' ? won(st.cash ?? e.cfg.capitalKRW) : '—'}</b>`], ['AI 비용', `<b>${won(st.day.aiKRW)}</b>`],
+  ].map(([k, v]) => `<div><span>${k}</span>${v}</div>`).join('');
+  $('#positions').innerHTML = st.positions.map(p => {
+    const px = e.prices[p.market] || p.entry, pct = (px / p.entry - 1) * 100;
+    return `<div class="row"><div><b>${esc(p.name)}</b> <span class="muted">${p.mode === 'live' ? '실전' : '가상'}</span><br><span class="${signCls(pct)}">${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%</span> · 진입 ${price(p.entry)} · 손절 ${price(p.stop)} · 목표 ${price(p.target)}</div><button data-sell="${esc(p.id)}">지금 매도</button></div>`;
+  }).join('') || '<p class="empty">보유 코인 없음</p>';
+  document.querySelectorAll('[data-sell]').forEach(b => b.onclick = () => { b.disabled = true; engine.sellNow(b.dataset.sell); });
+  const r = lastResult;
+  $('#board').innerHTML = r && r.board ? `<p class="note">${new Date(r.at).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} · 시장 분위기 ${esc({ risk_on: '위험 선호', neutral: '중립', risk_off: '위험 회피' }[r.regime] || '')}</p>` + r.board.map(b => `<div class="row"><span>${esc(b.name)} <span class="muted">${esc(b.market)}</span></span><b class="${signCls(b.total)}">${b.total > 0 ? '+' : ''}${b.total}점</b></div>`).join('') : '<p class="empty">아직 분석 전</p>';
+  const ts = J.trades().slice(-10).reverse();
+  $('#recent').innerHTML = ts.map(t => `<div class="row"><span>${esc(t.name)} · ${esc({ stop: '손절', target: '익절', cutoff: '반납 정리', manual: '수동' }[t.why] || t.why)} <span class="muted">${t.mode === 'live' ? '실전' : '가상'} ${t.holdMin}분</span></span><b class="${signCls(t.pnl)}">${t.pct > 0 ? '+' : ''}${t.pct}% (${won(t.pnl)})</b></div>`).join('') || '<p class="empty">아직 거래 없음</p>';
+}
+
+function renderRecord() {
+  const mode = engine.cfg.mode, s = J.stats(mode);
+  const pf = s.pf === Infinity ? '∞' : s.pf ?? '—';
+  $('#stats').innerHTML = `<div class="grid3">
+    <div><span>${mode === 'live' ? '실전' : '가상'} 거래</span><b>${s.n}회</b></div><div><span>승률</span><b>${s.winRate ?? '—'}%</b></div><div><span>손익비 PF</span><b>${pf}</b></div>
+    <div><span>누적 손익</span><b class="${signCls(s.pnl)}">${won(s.pnl)}</b></div><div><span>최대 낙폭</span><b class="dn">${won(s.mdd)}</b></div><div><span>채점된 예측</span><b>${s.preds}</b></div></div>
+    <p class="note">실전 전 점검: 가상 거래 30회 이상 ${s.n >= 30 ? '✓' : '✗'} · PF 1.2 이상 ${s.pf >= 1.2 ? '✓' : '✗'} · 누적 플러스 ${s.pnl > 0 ? '✓' : '✗'} · BUY 뒤 평균이 전체 평균보다 나음 ${s.avgBuy != null && s.avgAll != null && s.avgBuy > s.avgAll ? '✓' : '✗'}</p>`;
+  const c = s.calib;
+  $('#calib').innerHTML = `<div class="grid3"><div><span>확신 65 미만</span><b>${c.low.hit ?? '—'}%</b><span>${c.low.n}건</span></div><div><span>65~79</span><b>${c.mid.hit ?? '—'}%</b><span>${c.mid.n}건</span></div><div><span>80 이상</span><b>${c.high.hit ?? '—'}%</b><span>${c.high.n}건</span></div></div>
+    <p class="note">4시간 뒤 평균 수익률: BUY 의견 ${s.avgBuy ?? '—'}% · AVOID 의견 ${s.avgAvoid ?? '—'}% · 전체 후보 ${s.avgAll ?? '—'}%</p>`;
+  const ls = J.lessons().slice(-15).reverse();
+  $('#lessons').innerHTML = ls.map(l => `<div class="row"><span><b>${esc(l.market.replace('KRW-', ''))}</b> <span class="muted">${esc(l.date)} · ${esc(l.outcome)}</span><br>${esc(l.text)}</span></div>`).join('') || '<p class="empty">아직 교훈이 없습니다.</p>';
+}
+
+// ── 탭
+function showTab(name) {
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === 'tab-' + name));
+  if (name === 'record') renderRecord();
+  if (name === 'settings') fillForm();
+  if (name === 'trade') renderTrade(engine);
+}
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+document.querySelectorAll('.filters button').forEach(b => b.onclick = () => { filter = b.dataset.f; document.querySelectorAll('.filters button').forEach(x => x.classList.toggle('on', x === b)); renderLog(); });
+
+// ── 설정
+const NUMS = ['capitalKRW', 'maxPositionPct', 'riskPerTradePct', 'dailyLossPct', 'maxTradesPerDay', 'maxOpen', 'minConfidence', 'analysisEveryMin', 'aiDailyBudgetKRW', 'debateRounds', 'candidates', 'approvalTimeoutMin', 'feePct', 'noEntryMin', 'flattenMin'];
+function fillForm() {
+  const c = S.settings(), f = $('#settings');
+  for (const k of ['bithumbKey', 'bithumbSecret', 'claudeKey', 'model', 'proxy', 'mode', ...NUMS]) if (f.elements[k]) f.elements[k].value = k in c ? c[k] : c.schedule[k];
+  f.elements.wdS.value = c.schedule.weekday[0]; f.elements.wdE.value = c.schedule.weekday[1];
+  f.elements.weS.value = c.schedule.weekend[0]; f.elements.weE.value = c.schedule.weekend[1];
+  f.elements.holidays.value = (c.schedule.holidays || []).join(', ');
+  f.elements.favorites.value = c.favorites.join(', ');
+}
+$('#settings').onsubmit = ev => {
+  ev.preventDefault();
+  const f = ev.target, c = S.settings();
+  for (const k of ['bithumbKey', 'bithumbSecret', 'claudeKey', 'model', 'proxy', 'mode']) c[k] = f.elements[k].value.trim();
+  for (const k of NUMS) { const v = Number(f.elements[k].value); if (!Number.isFinite(v)) continue; if (k in c.schedule) c.schedule[k] = v; else c[k] = v; }
+  c.schedule.weekday = [f.elements.wdS.value || '18:00', f.elements.wdE.value || '21:00'];
+  c.schedule.weekend = [f.elements.weS.value || '08:30', f.elements.weE.value || '21:00'];
+  c.schedule.holidays = f.elements.holidays.value.split(/[,\s]+/).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x));
+  c.favorites = f.elements.favorites.value.split(/[,\s]+/).map(x => x.trim().toUpperCase()).filter(Boolean);
+  c.debateRounds = Math.min(3, Math.max(1, c.debateRounds)); c.candidates = Math.min(5, Math.max(1, c.candidates));
+  const wasLive = engine.cfg.mode === 'live';
+  if (c.mode === 'live' && !wasLive && !c.bithumbKey) { $('#t-out').textContent = '실전 모드는 빗썸 키가 필요합니다.'; return; }
+  S.saveSettings(c);
+  const running = !!engine.timer; engine.stop(); engine.reload(); if (running) engine.start();
+  $('#t-out').textContent = '저장했습니다.' + (c.mode === 'live' && !wasLive ? ' ⚠ 이제부터 승인하면 실제 주문이 나갑니다.' : '');
+  render();
+};
+$('#reset-dry').onclick = () => {
+  if (engine.cfg.mode !== 'dry') { $('#t-out').textContent = '가상 모드에서만 초기화할 수 있습니다.'; return; }
+  if (engine.st.positions.length) { $('#t-out').textContent = '보유 코인이 있어 초기화하지 않았습니다.'; return; }
+  engine.resetDry(); $('#t-out').textContent = '가상 잔고와 가상 거래 기록을 초기화했습니다.';
+};
+const formApi = () => { const f = $('#settings'); return { key: f.elements.bithumbKey.value.trim(), secret: f.elements.bithumbSecret.value.trim(), proxy: f.elements.proxy.value.trim() }; };
+$('#t-public').onclick = async () => {
+  const out = $('#t-out'); out.textContent = '빗썸 시세 확인 중…';
+  try {
+    const { Bithumb } = await import('./bithumb.js');
+    const api = new Bithumb({ base: formApi().proxy });
+    const [ms, t] = await Promise.all([api.markets(), api.ticker('KRW-BTC')]);
+    out.textContent = `✓ 빗썸 시세 연결 성공\n원화 마켓 ${ms.filter(m => m.market.startsWith('KRW-')).length}개 · 비트코인 ${won(+t[0].trade_price)}원`;
+  } catch (e) { out.textContent = '✗ ' + e.message; }
+};
+$('#t-private').onclick = async () => {
+  const out = $('#t-out'); out.textContent = '잔고 확인 중…';
+  try {
+    const { Bithumb } = await import('./bithumb.js');
+    const a = formApi(); const api = new Bithumb({ key: a.key, secret: a.secret, base: a.proxy });
+    const acc = await api.accounts();
+    out.textContent = '✓ 빗썸 계좌 연결 성공\n' + acc.filter(x => +x.balance > 0 || +x.locked > 0).map(x => `${x.currency} ${x.currency === 'KRW' ? won(+x.balance) : x.balance}`).join('\n');
+  } catch (e) { out.textContent = '✗ ' + e.message; }
+};
+$('#t-claude').onclick = async () => {
+  const out = $('#t-out'); out.textContent = 'AI 연결 확인 중…';
+  try {
+    const { LLM } = await import('./llm.js');
+    const f = $('#settings');
+    const llm = new LLM({ apiKey: f.elements.claudeKey.value.trim(), model: f.elements.model.value });
+    const r = await llm.ask({ system: '짧게 답합니다.', user: '연결 확인입니다. "출근 완료"라고만 답하세요.', effort: 'low', maxTokens: 300 });
+    out.textContent = `✓ AI 연결 성공: ${r.text} (비용 약 ${(r.usd * engine.cfg.usdKrw).toFixed(1)}원)`;
+  } catch (e) { out.textContent = '✗ ' + e.message; }
+};
+
+// ── 근무 시작 · 화면 켜두기
+let wake = null;
+async function keepAwake() {
+  try { if ('wakeLock' in navigator && document.visibilityState === 'visible') { wake = await navigator.wakeLock.request('screen'); } } catch { /* 지원 안 함: 설정 > 디스플레이 > 자동 잠금 '안 함' */ }
+}
+$('#b-start').onclick = async () => {
+  beep([[660, .05], [880, .08]]);
+  if (engine.timer) { engine.stop(); wake?.release?.(); wake = null; ui.say('ACE', '오늘 근무를 멈춥니다. 보유 코인 감시도 멈추니 주의해 주세요.'); render(); return; }
+  await keepAwake();
+  engine.start();
+  ui.say('ACE', engine.cfg.mode === 'live' ? '실전 근무 시작합니다. 결재 요청이 오면 확인 부탁드립니다.' : '가상 매매로 근무 시작합니다.');
+  render();
+};
+$('#b-now').onclick = () => { if (!engine.timer) { engine.start(); keepAwake(); } engine.cycle(true); };
+$('#b-kill').onclick = () => engine.toggleKill();
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && engine.timer) { keepAwake(); engine.tick().catch(() => {}); }
+});
+
+// 전광판 시세
+async function ticker() {
+  try {
+    const ts = await engine.api.ticker(['KRW-BTC', 'KRW-ETH', 'KRW-XRP', 'KRW-SOL']);
+    office.ticker = ts.map(t => `${t.market.slice(4)} ${Math.round(t.trade_price).toLocaleString('en-US')} ${t.signed_change_rate >= 0 ? '^' : 'v'}${Math.abs(t.signed_change_rate * 100).toFixed(1)}%`).join('   ');
+  } catch { office.ticker = 'PIXEL TRADING FIRM   BITHUMB KRW'; }
+}
+ticker(); setInterval(ticker, 20000);
+setInterval(() => render(), 1000);
+
+if (!engine.cfg.claudeKey || !engine.cfg.bithumbKey) {
+  setTimeout(() => ui.say('ACE', '대표님, 처음 오셨네요! ⚙ 설정에서 빗썸 키와 Claude 키를 넣고 연결 확인을 눌러 주세요. 처음에는 가상 매매로 시작합니다.'), 800);
+}
+renderLog(); render();
+// 코인을 가진 채로 앱이 닫혔다면, 열자마자 감시를 시작합니다 (반납 시간이면 바로 정리)
+if (engine.st.positions.length) { engine.start(); ui.say('GUARD', '보유 코인이 있어 감시를 바로 시작합니다.'); }
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
