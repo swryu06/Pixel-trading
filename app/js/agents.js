@@ -17,7 +17,7 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, Number(x) || 0));
 
 export const KOREAN_NEWS_DOMAINS = [
   'bithumb.com', 'upbit.com', 'blockmedia.co.kr', 'tokenpost.kr', 'coindeskkorea.com', 'decenter.kr',
-  'hankyung.com', 'mk.co.kr', 'yna.co.kr', 'edaily.co.kr', 'sedaily.com', 'newsis.com', 'news1.kr',
+  'hankyung.com', 'edaily.co.kr', 'sedaily.com', 'newsis.com', 'news1.kr',
   'digitaltoday.co.kr', 'zdnet.co.kr', 'etnews.com', 'fnnews.com', 'asiae.co.kr', 'mt.co.kr', 'heraldcorp.com',
 ];
 

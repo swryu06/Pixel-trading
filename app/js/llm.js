@@ -8,6 +8,13 @@ export const PRICES = {
   'claude-haiku-5-5': [0.1, 0.5],
 };
 const SEARCH_USD = 0.01;
+// Claude 검색이 들어갈 수 없는 사이트(검색 로봇 차단). 오류가 나면 여기에 모아 두고 빼고 다시 검색
+export const BLOCKED_DOMAINS = new Set();
+const dropBlocked = tools => tools?.map(t => t.allowed_domains ? { ...t, allowed_domains: t.allowed_domains.filter(d => !BLOCKED_DOMAINS.has(d)) } : t);
+export function blockedFrom(msg) {
+  const m = String(msg || '').match(/not accessible to our user agent:\s*\[([^\]]*)\]/);
+  return m ? [...m[1].matchAll(/'([^']+)'|"([^"]+)"/g)].map(x => x[1] || x[2]) : [];
+}
 
 export function costUSD(model, u = {}) {
   const [pi, po] = PRICES[model] || PRICES['claude-opus-5-5'];
@@ -31,11 +38,18 @@ export class LLM {
     if (schema) output_config.format = { type: 'json_schema', schema };
     let res, usd = 0; const tok = {}; const sources = [];
     for (let i = 0; i < 5; i++) {
-      res = await this.client.beta.messages.create({
+      const req = () => this.client.beta.messages.create({
         model, max_tokens: maxTokens, system, messages, output_config,
-        ...(tools ? { tools } : {}),
+        ...(tools ? { tools: dropBlocked(tools) } : {}),
         ...(model.startsWith('claude-haiku') ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }),
       });
+      try { res = await req(); }
+      catch (e) {
+        const bad = e?.status === 400 ? blockedFrom(e.message) : [];
+        if (!bad.length) throw e;
+        bad.forEach(d => BLOCKED_DOMAINS.add(d)); // 막힌 사이트는 빼고 한 번 더
+        res = await req();
+      }
       usd += costUSD(res.model || model, res.usage);
       for (const k of ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens']) tok[k] = (tok[k] || 0) + (res.usage?.[k] || 0);
       for (const b of res.content || []) if (b.type === 'web_search_tool_result' && Array.isArray(b.content)) for (const x of b.content) if (x.url) sources.push({ url: x.url, title: x.title || '', age: x.page_age || '' });

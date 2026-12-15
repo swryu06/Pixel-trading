@@ -132,3 +132,17 @@ test('앱 안의 설치 스크립트가 relay/install.sh 와 똑같음', async (
   const fs = await import('node:fs');
   assert.equal(INSTALL_SH, fs.readFileSync(new URL('../../relay/install.sh', import.meta.url), 'utf8'));
 });
+
+test('검색 로봇을 막은 사이트는 빼고 다시 검색', async () => {
+  const { LLM, blockedFrom, BLOCKED_DOMAINS } = await import('../../app/js/llm.js');
+  assert.deepEqual(blockedFrom("400 The following domains are not accessible to our user agent: ['mk.co.kr', 'yna.co.kr']. Read more"), ['mk.co.kr', 'yna.co.kr']);
+  const llm = new LLM({ apiKey: 'x', model: 'claude-opus-5-5' });
+  const seen = [];
+  llm.client = { beta: { messages: { create: async body => {
+    const doms = body.tools[0].allowed_domains; seen.push(doms);
+    if (doms.includes('bad.kr')) { const e = new Error("400 The following domains are not accessible to our user agent: ['bad.kr']."); e.status = 400; throw e; }
+    return { content: [{ type: 'text', text: 'ok' }], stop_reason: 'end_turn', usage: {} };
+  } } } };
+  const r = await llm.ask({ system: 's', user: 'u', tools: [{ type: 'web_search_20260318', name: 'web_search', allowed_domains: ['bad.kr', 'good.kr'] }] });
+  assert.equal(r.text, 'ok'); assert.deepEqual(seen.at(-1), ['good.kr']); assert.ok(BLOCKED_DOMAINS.has('bad.kr'));
+});
