@@ -13,3 +13,12 @@ test('키가 없으면 준비 안 됨, 있으면 Claude로 보냄', async () => 
   await ai.ask({ tier: 'collect' }); await ai.ask({ tier: 'debate' }); await ai.ask({});
   assert.deepEqual(seen, ['collect', 'debate', 'decide']);
 });
+
+test('직원별 모델: 자료 수집은 직원 설정, 토론·결정은 기본 모델', async () => {
+  const { LLM } = await import('../../app/js/llm.js');
+  const used = [];
+  const l = new LLM({ apiKey: 'k', model: 'claude-opus-5-5', agentModels: { NOVA: 'claude-sonnet-5-5', LEVI: 'claude-haiku-5-5', TARO: 'bogus' } });
+  l.client = { beta: { messages: { create: async r => { used.push(r.model); return { content: [{ type: 'text', text: '{}' }], usage: {}, stop_reason: 'end_turn' }; } } } };
+  for (const o of [{ tier: 'collect', who: 'NOVA' }, { tier: 'collect', who: 'LEVI' }, { tier: 'collect', who: 'TARO' }, { tier: 'debate', who: 'LEVI' }, {}]) await l.ask({ system: 's', user: 'u', ...o });
+  assert.deepEqual(used, ['claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5-5', 'claude-opus-5-5', 'claude-opus-5-5']);
+});

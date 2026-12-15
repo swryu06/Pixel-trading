@@ -56,7 +56,8 @@ export function agentStats(list = preds()) {
     const hit = ps.length ? Math.round(hits / ps.length * 100) : null;
     const w = ps.length >= 8 ? +Math.min(1.5, Math.max(0.5, hit / 55)).toFixed(2) : 1;
     const edge = ps.length ? +(ps.reduce((s, p) => s + (p.verdict === 'UP' ? p.ret : -p.ret), 0) / ps.length).toFixed(2) : null;
-    out[a] = { n: ps.length, hit, w, edge };
+    const side = v => { const x = ps.filter(p => p.verdict === v); return { n: x.length, hit: x.length ? Math.round(x.filter(p => p.hit).length / x.length * 100) : null }; };
+    out[a] = { n: ps.length, hit, w, edge, up: side('UP'), down: side('DOWN') };
   }
   return out;
 }

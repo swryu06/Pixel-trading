@@ -127,8 +127,8 @@ form h2{margin-top:18px}
 .chips button,.seg button{background:var(--panel2);border:2px solid #2e3668;padding:6px 10px;min-height:40px;font-size:14px;cursor:pointer}
 .chips button.on,.seg button.on{background:var(--acc);color:#2b2236;border-color:var(--acc)}
 .seg{display:flex;gap:6px;flex-wrap:wrap}.seg button{flex:1 1 140px}
-fieldset.coins{border:2px solid #2e3668;padding:8px 10px;margin:8px 0}
-fieldset.coins legend{padding:0 4px;color:var(--acc)}
+fieldset.am,fieldset.coins{border:2px solid #2e3668;padding:8px 10px;margin:8px 0}
+fieldset.am legend,fieldset.coins legend{padding:0 4px;color:var(--acc)}
 
 .bar .auto{color:var(--acc)}
 .bar .auto.on{background:var(--acc);color:#2b2236;animation:ring 1s steps(2) infinite}

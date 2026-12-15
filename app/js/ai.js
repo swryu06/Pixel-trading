@@ -3,9 +3,9 @@
 import { LLM } from './llm.js';
 
 export class AI {
-  constructor({ claudeKey, model, collectModel, onCost }) {
+  constructor({ claudeKey, model, collectModel, agentModels, onCost }) {
     this.onCost = onCost || (() => {});
-    this.claude = claudeKey ? new LLM({ apiKey: claudeKey, model, collectModel, onCost: this.onCost }) : null;
+    this.claude = claudeKey ? new LLM({ apiKey: claudeKey, model, collectModel, agentModels, onCost: this.onCost }) : null;
     this.model = model;
   }
   get ready() { return !!this.claude; }

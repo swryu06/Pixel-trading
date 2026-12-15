@@ -24,14 +24,15 @@ export function costUSD(model, u = {}) {
 }
 
 export class LLM {
-  constructor({ apiKey, model, collectModel, onCost }) {
-    this.model = model; this.collectModel = collectModel || '';
+  constructor({ apiKey, model, collectModel, agentModels, onCost }) {
+    this.model = model; this.collectModel = collectModel || ''; this.agentModels = agentModels || {};
     this.onCost = onCost || (() => {});
     this.client = apiKey ? new Anthropic({ apiKey, dangerouslyAllowBrowser: true, maxRetries: 2 }) : null;
   }
   // schema 가 있으면 JSON 으로 받습니다. tools 가 있으면(웹 검색) 텍스트로 받습니다.
-  async ask({ system, user, schema, effort = 'medium', tools, maxTokens = 16000, tier }) {
-    const model = tier === 'collect' && this.collectModel ? this.collectModel : this.model;
+  // who: 직원 이름. ⚙에서 직원별로 고른 모델이 있으면 그걸 씁니다 (자료 수집 직원만)
+  async ask({ system, user, schema, effort = 'medium', tools, maxTokens = 16000, tier, who }) {
+    const model = (tier === 'collect' && PRICES[this.agentModels[who]] ? this.agentModels[who] : '') || (tier === 'collect' && this.collectModel) || this.model;
     if (!this.client) throw new Error('Claude API 키가 없습니다');
     const messages = [{ role: 'user', content: user }];
     const output_config = { effort };
