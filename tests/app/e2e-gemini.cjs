@@ -1,0 +1,101 @@
+// 브라우저 통합 테스트: 빗썸·Claude·바이낸스를 가짜 응답으로 바꿔 한 번의 근무(분석→결재→매수→매도→교훈)를 돌립니다.
+// 실행: node tests/app/e2e.cjs  (Playwright 필요, 스크린샷은 OUT 폴더 또는 임시 폴더)
+const { chromium } = require('playwright');
+const path = require('path');
+const http = require('http'); const fs = require('fs');
+const ROOT = path.join(__dirname, '../../app');
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const srv = http.createServer((q, r) => { const u = decodeURIComponent(q.url.split('?')[0]); let p = u.startsWith('/relay/') ? path.join(ROOT, '..', u) : path.join(ROOT, u); if (p.endsWith('/')) p += 'index.html'; fs.readFile(p, (e, d) => { if (e) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'content-type': types[path.extname(p)] || 'application/octet-stream' }); r.end(d); }); }).listen(8123);
+
+const MK = ['BTC', 'ETH', 'XRP', 'SOL', 'DOGE', 'USDT'];
+const BASE = { BTC: 140000000, ETH: 5000000, XRP: 3000, SOL: 250000, DOGE: 500, USDT: 1450 };
+function candles(sym, unit, count) {
+  const out = []; const now = Date.now();
+  for (let i = 0; i < count; i++) { // 최신 먼저
+    const k = i; const p = BASE[sym] * (1 - k * 0.0006 + Math.sin(k / 3) * 0.002);
+    const t = new Date(now - k * unit * 60e3 + 9 * 3600e3).toISOString().slice(0, 19);
+    out.push({ market: 'KRW-' + sym, candle_date_time_kst: t, opening_price: p * 0.999, high_price: p * 1.004, low_price: p * 0.996, trade_price: p, candle_acc_trade_volume: 10 + (k % 5), candle_acc_trade_price: (10 + (k % 5)) * p * (k === 0 ? 4 : 1) });
+  }
+  return out;
+}
+const calls = []; const prompts = {};
+function claudeReply(body) {
+  const sys = JSON.stringify(body.system || '');
+  const who = (sys.match(/'픽셀 트레이딩 펌'의 (\w+)/) || sys.match(/(ZEN)입니다/) || [])[1] || 'X';
+  calls.push(who); prompts[who] = (prompts[who] || '') + sys + JSON.stringify(body.messages);
+  const J = o => JSON.stringify(o);
+  const items = ['KRW-BTC', 'KRW-ETH', 'KRW-XRP'].map(m => ({ market: m, score: m === 'KRW-BTC' ? 2 : 0, view: '상승 흐름', evidence: [m + ' 15분봉이 20EMA 위, 거래대금 급증'] }));
+  let text;
+  if (who === 'NOVA') text = '오늘 국내 기사 정리입니다.\n```json\n' + J({ summary: '빗썸에 비트코인 관련 새 공지는 없고, 국내 기사 분위기는 조금 긍정적입니다.', mood: '약간 긍정', news: [
+    { title: '비트코인, 현물 ETF 자금 유입에 1억4천만원대 회복', source: '블록미디어', time: '오늘 14:20', market: 'KRW-BTC', summary: 'ETF로 이틀 연속 자금이 들어오며 가격이 올랐다.', url: 'https://www.blockmedia.co.kr/archives/1' },
+    { title: '지어낸 기사', source: '가짜', time: '', market: '*', summary: '링크는 지워져야 함', url: 'https://fake.example/x' }], items }) + '\n```';
+  else if (who === 'TARO' || who === 'DIANA') text = J({ summary: who === 'TARO' ? '비트코인이 1시간봉 상승 추세고 20EMA 위에 있습니다.' : '비트코인 호가는 매수벽이 두껍고 김프는 1.2%로 평범합니다.', items });
+  else if (who === 'LEVI') text = J({ summary: '비트코인 펀딩비는 0.01%로 평범하고 미결제약정도 천천히 늘고 있어 과열은 아닙니다.', items });
+  else if (who === 'VIBE') text = J({ regime: 'risk_on', summary: '해외 가격이 먼저 오르고 있고 오른 코인이 더 많습니다. 위험 선호 분위기예요.', evidence: ['바이낸스 BTC +2.1%'] });
+  else if (who === 'BULL') text = '[T1] 15분봉이 20EMA 위이고 [D4] 매수벽이 두껍습니다. 해외가 먼저 오르는 중이라 국내가 따라올 여지가 있습니다.';
+  else if (who === 'BEAR') text = '[T1]은 맞지만 RSI가 높아 단기 과열입니다. 남은 시간이 짧아 목표까지 못 갈 수 있습니다.';
+  else if (who === 'ZEN' && body.output_config?.format?.schema?.properties?.lesson) text = J({ lesson: '반납 전 정리 시간까지 목표에 닿기 어려운 계획은 크기를 줄여야 했다.', tags: ['risk_on'] });
+  else if (who === 'ZEN') text = J({ verdict: 'BUY', conviction: 72, thesis: '추세와 수급이 같은 방향이라 몇 시간 상승 여지가 있습니다.', key_evidence: ['[T1] 20EMA 위', '[D4] 매수벽 우세'], invalidation: '15분봉이 VWAP 아래로 마감하면 틀린 것', summary: '강세 쪽 근거가 더 탄탄합니다.' });
+  else if (who === 'BLITZ') text = J({ stop_price: BASE.BTC * 0.985, target_price: BASE.BTC * 1.03, size_pct: 80, rationale: 'VWAP 아래 손절', summary: '진입 지금, 손절 -1.5%, 목표 +3% 로 잡겠습니다.' });
+  else if (who === 'GUARD') text = J({ aggressive: '좋은 자리', neutral: '크기만 줄이면 됨', conservative: '과열 주의', premortem: '해외가 꺾이면 같이 밀립니다', approve: true, size_multiplier: 0.8, summary: '크기를 80%로 줄여서 승인합니다.' });
+  else if (who === 'ACE') text = J({ decision: 'BUY', confidence: 74, summary: '팀 의견대로 비트코인 매수 제안 올리겠습니다.' });
+  else text = '출근 완료';
+  const search = who === 'NOVA' ? [{ type: 'server_tool_use', id: 'srvtoolu_1', name: 'web_search', input: { query: '비트코인 뉴스' } }, { type: 'web_search_tool_result', tool_use_id: 'srvtoolu_1', content: [{ type: 'web_search_result', url: 'https://www.blockmedia.co.kr/archives/1', title: '비트코인, 현물 ETF 자금 유입', page_age: '1시간 전', encrypted_content: 'x' }] }] : [];
+  return { id: 'msg_1', type: 'message', role: 'assistant', model: body.model, content: [...search, { type: 'text', text }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 3000, output_tokens: 400, server_tool_use: who === 'NOVA' ? { web_search_requests: 4 } : undefined } };
+}
+
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: Number(process.env.DSF || 1) });
+  const errors = []; page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.route('https://api.bithumb.com/**', async route => {
+    const u = new URL(route.request().url()); const p = u.pathname;
+    let body;
+    if (p === '/v1/market/all') body = MK.map(s => ({ market: 'KRW-' + s, korean_name: { BTC: '비트코인', ETH: '이더리움', XRP: '엑스알피', SOL: '솔라나', DOGE: '도지코인', USDT: '테더' }[s], english_name: s }));
+    else if (p === '/v1/ticker') body = u.searchParams.get('markets').split(',').map(m => ({ market: m, trade_price: BASE[m.slice(4)], signed_change_rate: 0.012, acc_trade_price_24h: BASE[m.slice(4)] * 1000 }));
+    else if (p.startsWith('/v1/candles/minutes/')) body = candles(u.searchParams.get('market').slice(4), +p.split('/').pop(), +u.searchParams.get('count'));
+    else if (p === '/v1/candles/days') body = candles(u.searchParams.get('market').slice(4), 1440, +u.searchParams.get('count'));
+    else if (p === '/v1/orderbook') body = u.searchParams.get('markets').split(',').map(m => ({ market: m, orderbook_units: [{ ask_price: BASE[m.slice(4)] * 1.0002, ask_size: 1, bid_price: BASE[m.slice(4)], bid_size: 2 }] }));
+    else if (p === '/v1/market/virtual_asset_warning') body = [];
+    else if (p === '/v1/accounts') body = [{ currency: 'KRW', balance: '1000000', locked: '0' }];
+    else body = {};
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body), headers: { 'access-control-allow-origin': '*' } });
+  });
+  const fapi = { premiumIndex: { lastFundingRate: '0.0001', markPrice: '95000' }, openInterestHist: Array.from({ length: 25 }, (_, i) => ({ sumOpenInterestValue: String(1e9 + i * 1e6) })), globalLongShortAccountRatio: [{ longShortRatio: '1.8' }], takerlongshortRatio: [{ buySellRatio: '1.1' }] };
+  await page.route('https://fapi.binance.com/**', r => { const k = new URL(r.request().url()).pathname.split('/').pop(); r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(fapi[k] ?? {}), headers: { 'access-control-allow-origin': '*' } }); });
+  await page.route('https://api.binance.com/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ symbol: 'BTCUSDT', lastPrice: '95000', priceChangePercent: '2.1' }), headers: { 'access-control-allow-origin': '*' } }));
+  await page.route('https://api.anthropic.com/**', async r => {
+    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
+    const body = JSON.parse(r.request().postData());
+    await new Promise(res => setTimeout(res, 150));
+    r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(claudeReply(body)), headers: { 'access-control-allow-origin': '*' } });
+  });
+  const via = {};
+  await page.route('https://generativelanguage.googleapis.com/**', async r => {
+    const u = new URL(r.request().url());
+    if (u.pathname.endsWith('/models')) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ models: [{ name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent'] }] }), headers: { 'access-control-allow-origin': '*' } });
+    const b = JSON.parse(r.request().postData());
+    const fake = claudeReply({ system: b.systemInstruction.parts[0].text, messages: b.contents, model: 'gemini' });
+    const who = calls.at(-1); via[who] = 'gemini';
+    const text = fake.content.filter(x => x.type === 'text').map(x => x.text).join('');
+    const ground = who === 'NOVA' ? { groundingMetadata: { groundingChunks: [{ web: { uri: 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc', title: 'blockmedia.co.kr' } }] } } : {};
+    r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ candidates: [{ content: { parts: [{ text }] }, ...ground }], usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 50 } }), headers: { 'access-control-allow-origin': '*' } });
+  });
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1');
+    localStorage.clear();
+    localStorage.setItem('pt.settings', JSON.stringify({ claudeKey: 'sk-test', geminiKey: 'gm-test', bithumbKey: 'k', bithumbSecret: 's', schedule: { weekday: ['00:00', '23:59'], weekend: ['00:00', '23:59'], noEntryMin: 60, flattenMin: 30, holidays: [] } }));
+  });
+  await page.goto('http://localhost:8123/');
+  await page.waitForTimeout(1000);
+  await page.click('#b-start');
+  await page.waitForSelector('#ap-yes', { timeout: 150000 });
+  for (const w of ['BULL', 'BEAR', 'ZEN', 'GUARD', 'ACE']) via[w] = via[w] || (calls.includes(w) ? 'claude' : 'none');
+  const note = await page.evaluate(() => JSON.parse(localStorage.getItem('pt.notes') || '{}'));
+  const st = await page.evaluate(() => JSON.parse(localStorage.getItem('pt.state')));
+  await browser.close(); srv.close();
+  const links = (note.NOVA?.sections || []).flatMap(s => s.items || []).map(i => i.url).filter(Boolean);
+  const ok = ['NOVA', 'TARO', 'DIANA', 'LEVI', 'VIBE'].every(w => via[w] === 'gemini') && ['BULL', 'BEAR', 'ZEN', 'GUARD', 'ACE'].every(w => via[w] === 'claude') && !errors.length;
+  console.log(JSON.stringify({ via, aiKRW: st.day.aiKRW, novaLinks: links, errors }));
+  console.log(ok ? 'GEMINI E2E OK' : 'GEMINI E2E FAIL'); process.exit(ok ? 0 : 1);
+})().catch(e => { console.error(e); process.exit(1); });

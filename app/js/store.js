@@ -20,6 +20,7 @@ export function save(key, value) {
 
 export const DEFAULT_SETTINGS = {
   bithumbKey: '', bithumbSecret: '', claudeKey: '',
+  geminiKey: '', geminiModel: '', // 자료 수집 직원용 Gemini (무료 한도). 모델을 비우면 자동 선택
   relayIP: '', relayKey: '',      // AWS 전달 서버 고정 IP와 비밀번호 (빗썸 키는 고정 IP가 필요)
   mode: 'dry',                    // dry: 가상 주문 · live: 실제 주문
   model: 'claude-opus-5-5',
