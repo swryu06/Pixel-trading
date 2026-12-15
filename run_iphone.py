@@ -105,6 +105,27 @@ def setup():
     print(f"  저장했습니다: {ENV}\n")
 
 
+def set_env(key, val, Config=None):
+    """.env 의 한 줄만 바꾸고, 지금 실행 중인 설정에도 바로 반영."""
+    lines = [l for l in (ENV.read_text(encoding="utf-8").splitlines() if ENV.exists() else [])
+             if not l.strip().startswith(key + "=")]
+    lines.append(f"{key}={val}")
+    HOME.mkdir(parents=True, exist_ok=True)
+    ENV.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    os.environ[key] = val
+    if Config is not None:
+        setattr(Config, key.replace("TOSS_", ""), val)
+
+
+def auth_problem(msg):
+    """build() 실패 메시지 → 'secret' / 'id' / 'ip' / None"""
+    if "invalid_client" in msg:
+        return "id" if msg.rstrip().split("→")[0].strip().endswith("client_id") else "secret"
+    if "[403]" in msg or "허용되지 않은 IP" in msg:
+        return "ip"
+    return None
+
+
 def https_ok():
     try:
         urllib.request.urlopen("https://api.ipify.org", timeout=8).read()
@@ -182,10 +203,28 @@ def main():
 
     import signal
     from engine import __main__ as M
-    try:
-        eng = M.build()
-    except SystemExit as e:
-        print(f"⚠ 설정을 확인하세요: {e}\n  다시 설정: python3 run_iphone.py --setup\n  연결 진단: python3 run_iphone.py --check")
+    for _ in range(3):
+        try:
+            eng = M.build()
+            break
+        except SystemExit as e:
+            kind = auth_problem(str(e))
+            print(f"\n⚠ {e}")
+            if kind in ("secret", "id"):
+                what = "client_secret" if kind == "secret" else "client_id"
+                print(f"  {what} 가 틀렸습니다. WTS > 설정 > Open API 에서 {'재발급한 ' if kind == 'secret' else ''}값을 복사해 붙여넣으세요 (엔터 = 그만)")
+                v = (read_secret if kind == "secret" else input)(f"  새 {what}: ").strip()
+                if not v:
+                    return
+                set_env("TOSS_CLIENT_SECRET" if kind == "secret" else "TOSS_CLIENT_ID", v, Config)
+                print(f"    저장: …{v[-4:]} ({len(v)}자). 다시 연결합니다")
+                continue
+            if kind == "ip":
+                print(f"  이 폰의 공인 IP {public_ip() or '(확인 실패)'} 를 토스 WTS > 설정 > Open API > 허용 IP 관리에 등록한 뒤 다시 실행하세요")
+            else:
+                print("  다시 설정: python3 run_iphone.py --setup\n  연결 진단: python3 run_iphone.py --check")
+            return
+    else:
         return
     quiet_console()
     stop = threading.Event()

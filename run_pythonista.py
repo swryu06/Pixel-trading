@@ -20,6 +20,40 @@ import time
 import run_iphone as R
 
 
+def fix(msg, Config, console):
+    """토스 인증 실패를 앱 안에서 바로 고친다. 다시 시도하면 True."""
+    kind = R.auth_problem(msg)
+    try:
+        if kind in ("secret", "id"):
+            what = "client_secret" if kind == "secret" else "client_id"
+            how = "토스 WTS > 설정 > Open API 에서 시크릿을 재발급하고, 복사해서 붙여넣으세요." if kind == "secret" \
+                else "토스 WTS > 설정 > Open API 의 client_id 를 복사해서 붙여넣으세요."
+            ask = console.password_alert if kind == "secret" else console.input_alert
+            v = ask(f"{what} 가 틀렸어요", how, "", "저장하고 다시 연결", hide_cancel_button=False).strip()
+            if not v:
+                return False
+            R.set_env("TOSS_CLIENT_SECRET" if kind == "secret" else "TOSS_CLIENT_ID", v, Config)
+            console.hud_alert(f"저장됨 …{v[-4:]} ({len(v)}자)")
+            return True
+        if kind == "ip":
+            ip = R.public_ip()
+            if ip:
+                try:
+                    import clipboard
+                    clipboard.set(ip)
+                except ImportError:
+                    pass
+            return console.alert("토스가 이 IP 를 막았어요",
+                                 f"이 폰의 공인 IP: {ip or '확인 실패'} (복사됨)\n토스 WTS > 설정 > Open API > 허용 IP 관리에 "
+                                 "등록한 뒤 '다시 시도'를 누르세요.\n모바일 데이터는 IP 가 자주 바뀝니다.",
+                                 "다시 시도", hide_cancel_button=False) == 1
+        console.alert("설정을 확인하세요", msg + "\n\nrun_iphone.py 를 --setup 으로 실행해 보세요", "확인",
+                      hide_cancel_button=True)
+    except KeyboardInterrupt:  # 취소
+        pass
+    return False
+
+
 def main():
     try:
         import console
@@ -29,11 +63,15 @@ def main():
 
     Config = R.prepare()
     from engine import __main__ as M
-    try:
-        eng = M.build()
-    except SystemExit as e:
-        console.alert("설정을 확인하세요", f"{e}\n\nrun_iphone.py 를 --setup 또는 --check 로 실행해 보세요", "확인",
-                      hide_cancel_button=True)
+    eng = None
+    for _ in range(3):  # 키가 틀리면 그 자리에서 다시 넣고 재시도
+        try:
+            eng = M.build()
+            break
+        except SystemExit as e:
+            if not fix(str(e), Config, console):
+                return
+    if eng is None:
         return
     R.quiet_console()
     stop = threading.Event()
