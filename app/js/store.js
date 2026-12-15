@@ -40,7 +40,7 @@ export const DEFAULT_SETTINGS = {
   approvalMaxMovePct: 0.7,        // 승인 대기 중 가격이 이만큼 움직이면 제안 취소
   feePct: 0.04,                   // 빗썸 수수료 (쿠폰·등급에 따라 다름)
   slippagePct: 0.05,
-  schedule: { weekday: ['18:00', '21:00'], weekend: ['08:30', '21:00'], noEntryMin: 60, flattenMin: 30, holidays: [] },
+  schedule: { weekday: ['18:00', '21:00'], weekend: ['08:30', '21:00'], noEntryMin: 60, flattenMin: 30, holidays: [], extra: [] },
 };
 
 export const DEFAULT_STATE = {

@@ -3,7 +3,7 @@ import { Bithumb } from './bithumb.js';
 import { LLM } from './llm.js';
 import { snapshot } from './market.js';
 import { runResearch, reflect } from './agents.js';
-import { phase } from './schedule.js';
+import { phase, toHM, addExtra, endExtra } from './schedule.js';
 import { entryBlock, sizePlan, checkExit, roundTripPct } from './risk.js';
 import { Broker } from './broker.js';
 import * as J from './journal.js';
@@ -45,6 +45,17 @@ export class Engine {
   }
   save() { S.saveState(this.st); this.ui.render(this); }
   ph() { return phase(this.cfg.schedule); }
+  // 임시 근무: 정규 시간이 아니어도 폰을 쓸 수 있을 때
+  startExtra(untilHM) {
+    this.cfg.schedule = addExtra(this.cfg.schedule, untilHM); S.save('settings', this.cfg);
+    this.ui.say('ACE', `임시 근무 시작! ${toHM(this.ph().end)}까지 일합니다. 반납 ${this.cfg.schedule.flattenMin}분 전에 모두 팝니다.`);
+    this.ui.render(this);
+  }
+  stopExtra() {
+    this.cfg.schedule = endExtra(this.cfg.schedule); S.save('settings', this.cfg);
+    this.ui.say('ACE', '임시 근무를 끝냅니다. 보유 코인이 있으면 바로 정리합니다.');
+    this.ui.render(this);
+  }
   log(text, who = 'SYS') { this.ui.log(who, text); }
 
   equity() {
@@ -143,7 +154,7 @@ export class Engine {
       this.ui.say('TARO', `후보는 ${snap.picks.map(p => p.name).join(', ')} 입니다. 팀 분석을 시작할게요.`);
       const ctx = {
         cfg: this.cfg, snap, day: this.st.day, openCount: this.st.positions.length,
-        window: `${this.cfg.schedule[ph.kst.weekend ? 'weekend' : 'weekday'][1]}`, minutesLeft: ph.minutesLeft, today: ph.kst.date,
+        window: toHM(ph.end), minutesLeft: ph.minutesLeft, today: ph.kst.date,
       };
       let step = 0;
       const io = {

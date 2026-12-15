@@ -1,7 +1,7 @@
 import { Office, AGENTS } from './office.js';
 import { Engine } from './engine.js';
 import { ROSTER } from './agents.js';
-import { PHASE_LABEL } from './schedule.js';
+import { PHASE_LABEL, toHM } from './schedule.js';
 import * as S from './store.js';
 import * as J from './journal.js';
 import { redact } from './redact.js';
@@ -76,7 +76,7 @@ function render(e = engine) {
   const ph = e.ph(), st = e.st, cfg = e.cfg;
   const m = $('#mode'); m.textContent = cfg.mode === 'live' ? '💰 실전' : '🧪 가상'; m.className = 'chip' + (cfg.mode === 'live' ? ' live' : '');
   const p = $('#phase'); p.className = 'chip ' + ph.phase;
-  p.textContent = ph.phase === 'off' ? `${PHASE_LABEL.off}` : `${PHASE_LABEL[ph.phase]} · 반납까지 ${Math.floor(ph.minutesLeft / 60)}:${String(ph.minutesLeft % 60).padStart(2, '0')}`;
+  p.textContent = ph.phase === 'off' ? `${PHASE_LABEL.off}` : `${ph.extra ? '임시 근무 · ' : ''}${PHASE_LABEL[ph.phase]} · 반납까지 ${Math.floor(ph.minutesLeft / 60)}:${String(ph.minutesLeft % 60).padStart(2, '0')}`;
   const brake = e.brakeLevel;
   $('#aicost').textContent = `AI 오늘 ${won(st.day.aiKRW)}원 / ${won(cfg.aiDailyBudgetKRW)}` + (brake !== 'healthy' ? ` · 브레이커 ${{ steering: '주의', constrained: '매수 중단', stopped: '정지' }[brake]}` : '');
   $('#aicost').className = 'chip ' + (brake === 'healthy' ? 'dim' : 'flatten');
@@ -84,11 +84,51 @@ function render(e = engine) {
   $('#b-start').classList.toggle('running', !!e.timer); $('#b-start').textContent = e.timer ? '● 근무 중' : '▶ 근무 시작';
   $('#bar-msg').textContent = !e.timer ? '근무 시작을 누르면 화면이 꺼지지 않고 직원들이 일합니다'
     : e.busy ? '직원들이 분석 중입니다…'
-    : ph.phase === 'off' ? '지금은 폰 반납 시간입니다. 보유 코인은 없어야 정상입니다.'
+    : ph.phase === 'off' ? '지금은 쉬는 시간입니다. 폰을 쓸 수 있으면 위에서 임시 근무를 시작하세요.'
     : st.pending ? '대표님 결재를 기다리고 있습니다!'
     : `다음 분석까지 약 ${Math.max(0, Math.ceil((st.lastCycle + cfg.analysisEveryMin * 60e3 - Date.now()) / 60e3))}분`;
   renderApproval(st.pending, cfg);
+  renderExtra(ph, cfg, st);
   renderTrade(e);
+}
+
+// 임시 근무: 정해진 시간이 아니어도 폰이 있을 때 바로 일을 시킴
+function renderExtra(ph, cfg, st) {
+  const box = $('#extra');
+  const key = ph.phase === 'off' ? 'off' : ph.extra ? 'on' + ph.end + '/' + st.positions.length : '';
+  if (box.dataset.k === key) return;
+  box.dataset.k = key;
+  if (!key) { box.classList.add('hide'); box.innerHTML = ''; return; }
+  box.classList.remove('hide');
+  const sc = cfg.schedule;
+  if (key === 'off') {
+    const def = Math.min(23 * 60 + 50, Math.ceil((ph.kst.min + 120) / 10) * 10);
+    box.innerHTML = `
+      <h3>📱 지금 폰 쓸 수 있나요?</h3>
+      <p>정해진 시간이 아니어도, 반납 시각만 정하면 직원들이 바로 일합니다.</p>
+      <div class="exrow"><label for="ex-until" class="muted">반납 시각</label><input type="time" id="ex-until" value="${toHM(def)}"><button id="ex-go">임시 근무 시작</button></div>
+      <p class="muted" id="ex-note"></p>`;
+    const note = () => {
+      const v = $('#ex-until').value; if (!v) return;
+      const [h, m] = v.split(':').map(Number), end = h * 60 + m, now = ph.kst.min;
+      const buyEnd = end - sc.noEntryMin;
+      $('#ex-note').textContent = end <= now ? '반납 시각이 지금보다 늦어야 합니다.'
+        : buyEnd <= now ? `반납까지 ${sc.noEntryMin}분이 안 남아서 새로 사지는 않고 지켜보기만 합니다.`
+        : `새로 사는 건 ${toHM(buyEnd)}까지, ${toHM(end - sc.flattenMin)}부터 전부 팝니다.`;
+    };
+    $('#ex-until').oninput = note; note();
+    $('#ex-go').onclick = () => {
+      try { engine.startExtra($('#ex-until').value); } catch (err) { $('#ex-note').textContent = err.message; return; }
+      if (!engine.timer) { engine.start(); keepAwake(); }
+      box.dataset.k = '';
+    };
+  } else {
+    box.innerHTML = `
+      <h3>📱 임시 근무 중 · ${toHM(ph.end)} 반납</h3>
+      <p class="muted">새로 사는 건 ${toHM(ph.end - sc.noEntryMin)}까지, ${toHM(ph.end - sc.flattenMin)}부터 전부 팝니다.</p>
+      <div class="exrow"><button class="end" id="ex-end">지금 끝내기${st.positions.length ? ' (보유 코인 바로 정리)' : ''}</button></div>`;
+    $('#ex-end').onclick = () => { engine.stopExtra(); box.dataset.k = ''; };
+  }
 }
 
 function renderApproval(p, cfg) {
@@ -268,6 +308,7 @@ async function ticker() {
 }
 ticker(); setInterval(ticker, 20000);
 setInterval(() => render(), 1000);
+$('#phase').onclick = () => { const x = $('#extra'); if (!x.classList.contains('hide')) x.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
 
 if (!engine.cfg.claudeKey || !engine.cfg.bithumbKey) {
   setTimeout(() => ui.say('ACE', '대표님, 처음 오셨네요! ⚙ 설정에서 빗썸 키와 Claude 키를 넣고 연결 확인을 눌러 주세요. 처음에는 가상 매매로 시작합니다.'), 800);

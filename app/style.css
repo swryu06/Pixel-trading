@@ -94,3 +94,11 @@ form h2{margin-top:18px}
 .bar .kill.on{background:var(--up);color:#fff}
 .bar .primary.running{background:var(--ok)!important}
 @media(prefers-reduced-motion:reduce){.approval{animation:none}.bubble{transition:none}}
+
+.extra{margin-top:12px;padding:12px;border-color:var(--ok)}
+.extra h3{margin:0 0 6px;color:var(--ok);font-size:16px}
+.extra p{margin:4px 0;font-size:14px}
+.extra .exrow{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
+.extra input{font-size:17px;min-height:46px;background:#0b0f22;border:3px solid var(--line);padding:4px 8px;flex:1 1 120px}
+.extra button{flex:1 1 140px;min-height:48px;font-size:16px;border:3px solid var(--line);background:var(--ok);color:#10142a;cursor:pointer}
+.extra button.end{background:var(--panel2);color:inherit}

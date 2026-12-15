@@ -87,3 +87,22 @@ test('Munder Difflin 원본: 비밀값 가리기, 서킷 브레이커, 보관 �
   for (let i = 0; i < 205; i++) append('lessons', { i });
   assert.equal((await import('../../app/js/journal.js')).lessons().length, 200);
 });
+
+test('임시 근무: 정해진 시간 밖에서도 반납 시각까지 매매', async () => {
+  const { phase, addExtra, endExtra } = await import('../../app/js/schedule.js');
+  const base = { weekday: ['18:00', '21:00'], weekend: ['08:30', '21:00'], noEntryMin: 60, flattenMin: 30, holidays: [], extra: [] };
+  const at = hm => new Date(`2026-12-15T${hm}:00+09:00`); // 화요일
+  assert.equal(phase(base, at('15:46')).phase, 'off');
+  const s1 = addExtra(base, '18:30', at('15:46'));
+  const p = phase(s1, at('15:50'));
+  assert.equal(p.phase, 'trade'); assert.ok(p.extra);
+  assert.equal(p.end, 21 * 60); // 18:00 정규 시간과 이어져서 21:00까지
+  const s2 = addExtra(base, '17:00', at('15:46'));
+  assert.equal(phase(s2, at('16:05')).phase, 'noentry');
+  assert.equal(phase(s2, at('16:35')).phase, 'flatten');
+  assert.equal(phase(s2, at('17:10')).phase, 'off');
+  assert.equal(phase(s2, at('18:10')).phase, 'trade'); // 정규 시간은 그대로
+  assert.equal(phase(endExtra(s2, at('16:10')), at('16:11')).phase, 'off');
+  assert.equal(phase(s2, new Date('2026-12-16T16:05:00+09:00')).phase, 'off'); // 다음 날엔 없음
+  assert.throws(() => addExtra(base, '15:00', at('15:46')));
+});
