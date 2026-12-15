@@ -50,13 +50,14 @@ export const AGENTS = {
   ZEN: { kind: 'bald', hair: '#c89870', skin: '#eac4a0', shirt: '#3a9a6a', acc: '#e8f5c8', pants: '#24402e', label: 'ZEN', role: '판정' },
   BLITZ: { kind: 'cap', hair: '#40c0e8', skin: '#f0c8a0', shirt: '#2a6ae0', acc: '#ffd23f', pants: '#20304a', label: 'BLITZ', role: '트레이더' },
   GUARD: { kind: 'glasses', hair: '#a8a8b8', skin: '#e8c0a0', shirt: '#5a6070', acc: '#e0e0e8', pants: '#30343e', glass: '#202020', label: 'GUARD', role: '리스크' },
+  LEVI: { kind: 'cap', hair: '#1e8a7a', skin: '#eec49c', shirt: '#e87a2a', acc: '#ffe08a', pants: '#3a2a20', label: 'LEVI', role: '파생' },
   ACE: { kind: 'shades', hair: '#f0d040', skin: '#f0c8a0', shirt: '#22242c', acc: '#e8b830', pants: '#15161c', glass: '#0a0a10', label: 'ACE', role: '최종' },
   CEO: { kind: 'base', hair: '#18181e', skin: '#f2caa4', shirt: '#1c2238', acc: '#d02a3a', pants: '#12141e', label: '', role: '대표님' },
 };
 
 // 자리 (발 위치). seat: 평소 자리, meet: 토론 자리
 const SEATS = {
-  NOVA: [34, 112], TARO: [98, 112], DIANA: [162, 112], VIBE: [226, 112],
+  NOVA: [26, 112], TARO: [77, 112], DIANA: [128, 112], VIBE: [179, 112], LEVI: [230, 112],
   BULL: [30, 196], BEAR: [226, 196], ZEN: [128, 168],
   BLITZ: [36, 276], GUARD: [98, 276], ACE: [168, 270], CEO: [228, 280],
 };
@@ -245,7 +246,7 @@ export class Office {
     }
     this.cat = new Cat(); this.fx = new Particles();
     this.ticker = ''; this.alertUntil = 0; this.t = 0; this.prev = performance.now();
-    this.bubbles = {};
+    this.bubbles = {}; this.lv = {};
     canvas.addEventListener('click', e => this.tap(e));
     const loop = now => {
       const dt = Math.min(200, now - this.prev);
@@ -315,6 +316,8 @@ export class Office {
     }
     else if (Math.hypot(this.cat.x - x, this.cat.y - 4 - y) < 10) { this.cat.sit = 3000; this.fx.burst(this.cat.x, this.cat.y - 10, 'buy'); }
   }
+  clearBubbles() { for (const b of Object.values(this.bubbles)) b.classList.remove('show'); }
+  setLevels(l) { this.lv = Object.fromEntries(Object.entries(l || {}).map(([k, x]) => [k, x.lv])); }
   burst(kind) {
     const who = kind === 'lose' ? this.people.BLITZ : kind === 'buy' ? this.people.BLITZ : this.people.CEO;
     this.fx.burst(who.x, who.y - 36, kind);
@@ -335,10 +338,10 @@ export class Office {
     wall(c, t, hour, this.ticker);
     floor(c);
     // 장식
-    plant(c, 8, 74); plant(c, 248, 74); cooler(c, 196, 160); plant(c, 8, 238); plant(c, 128, 298); plant(c, 248, 162);
+     cooler(c, 196, 160); plant(c, 8, 238); plant(c, 128, 298); plant(c, 248, 162);
     meetTable(c);
     // 깊이 순서대로: 사람 → 앞에 책상
-    const deskOf = { NOVA: 'mon', TARO: 'mon', DIANA: 'mon', VIBE: 'mon', ZEN: 'mon', BLITZ: 'triple', GUARD: 'mon', ACE: 'mon', CEO: 'mon', BULL: 'mon', BEAR: 'mon' };
+    const deskOf = { NOVA: 'mon', TARO: 'mon', DIANA: 'mon', VIBE: 'mon', LEVI: 'mon', ZEN: 'mon', BLITZ: 'triple', GUARD: 'mon', ACE: 'mon', CEO: 'mon', BULL: 'mon', BEAR: 'mon' };
     const items = [];
     for (const [k, p] of Object.entries(this.people)) {
       const [sx, sy] = SEATS[k];
@@ -353,7 +356,21 @@ export class Office {
       } });
     }
     items.push({ y: this.cat.y, draw: () => this.cat.draw(c, t) });
-    const labels = () => { for (const p of Object.values(this.people)) if (p.a.label) { const w = width3(p.a.label); const lx = Math.round(p.x - w / 2), ly = Math.round(p.y + 6); c.fillStyle = 'rgba(20,16,30,.85)'; c.fillRect(lx - 2, ly - 1, w + 4, 7); text3(c, p.a.label, lx, ly, p.busy ? '#f2c744' : '#f4ead0'); } };
+    const labels = () => {
+      for (const [k, p] of Object.entries(this.people)) if (p.a.label) {
+        const lv = this.lv[k] || 0, w = width3(p.a.label), stars = Math.max(0, lv - 1);
+        const tw = w + (stars ? stars * 3 + 1 : 0);
+        const lx = Math.round(p.x - tw / 2), ly = Math.round(p.y + 6);
+        c.fillStyle = lv >= 4 ? 'rgba(90,60,10,.92)' : 'rgba(20,16,30,.85)'; c.fillRect(lx - 2, ly - 1, tw + 4, 7);
+        text3(c, p.a.label, lx, ly, p.busy ? '#f2c744' : lv >= 3 ? '#ffe08a' : '#f4ead0');
+        c.fillStyle = '#ffd23f'; for (let i = 0; i < stars; i++) c.fillRect(lx + w + 1 + i * 3, ly + 1, 2, 2); // 직급 별
+        if (lv >= 5) { // 부장: 왕관
+          const hx = Math.round(p.x) - 5, hy = Math.round(p.y - 16 * 2 - 6);
+          c.fillStyle = '#ffd23f'; c.fillRect(hx, hy + 2, 10, 3); c.fillRect(hx, hy, 2, 2); c.fillRect(hx + 4, hy - 1, 2, 3); c.fillRect(hx + 8, hy, 2, 2);
+          c.fillStyle = '#e8402a'; c.fillRect(hx + 4, hy + 3, 2, 1);
+        }
+      }
+    };
     items.sort((a, b) => a.y - b.y).forEach(i => i.draw());
     labels();
     this.fx.draw(c);

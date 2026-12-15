@@ -18,6 +18,8 @@ const CAUSE_WORD = { repeat_loop: '같은 주문이 반복 거절됨', spend: 'A
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 
+export const EXIT_LABEL = { stop: '손절', target: '익절', partial: '절반 익절', trailstop: '추적 익절', time: '시간 손절', warning: '유의 종목 정리', cutoff: '반납 전 정리', manual: '수동 매도' };
+
 export class Engine {
   constructor(ui) {
     this.ui = ui; this.busy = false; this.timer = null; this.prices = {};
@@ -35,7 +37,7 @@ export class Engine {
     this.cfg = S.settings();
     this.st = S.state();
     this.api = new Bithumb({ key: this.cfg.bithumbKey, secret: this.cfg.bithumbSecret });
-    this.llm = new LLM({ apiKey: this.cfg.claudeKey, model: this.cfg.model, onCost: (usd, u) => {
+    this.llm = new LLM({ apiKey: this.cfg.claudeKey, model: this.cfg.model, collectModel: this.cfg.collectModel, onCost: (usd, u) => {
       this.st.day.aiKRW += usd * this.cfg.usdKrw;
       for (const [k, f] of [['input', 'input_tokens'], ['output', 'output_tokens'], ['cacheRead', 'cache_read_input_tokens'], ['cacheCreation', 'cache_creation_input_tokens']]) this.usage[k] += u?.[f] || 0;
       this.save();
@@ -103,7 +105,19 @@ export class Engine {
     if (this.timer) return;
     this.timer = setInterval(() => this.tick().catch(e => this.log(`오류: ${this.fail(e).message}`)), 5000);
     this.tick().catch(e => this.log(`오류: ${this.fail(e).message}`));
-    J.scorePredictions(this.api, this.cfg).then(n => n && this.log(`예측 ${n}건을 실제 가격으로 채점했습니다`)).catch(() => {});
+    this.lastScore = Date.now();
+    J.scorePredictions(this.api, this.cfg).then(n => { if (n) this.log(`예측 ${n}건을 실제 가격으로 채점했습니다`); this.checkPromotions(); }).catch(() => {});
+  }
+  // 직급이 오르면 축하, 내려가면 알림
+  checkPromotions() {
+    const now = J.levels(), before = S.load('levels', {});
+    for (const [a, x] of Object.entries(now)) {
+      const b = before[a]?.lv || 1;
+      if (x.lv > b) { this.ui.say(a, `🎉 ${J.TITLES[x.lv]}(으)로 승진했습니다! 최근 적중률 ${x.hit}% (${x.n}건)`); this.ui.fx('win'); }
+      else if (x.lv < b) this.ui.say(a, `${J.TITLES[x.lv]}(으)로 내려갔습니다… 최근 적중률 ${x.hit}%. 더 신중하게 보겠습니다.`);
+    }
+    S.save('levels', now);
+    this.ui.levels?.(now);
   }
   stop() { clearInterval(this.timer); this.timer = null; }
 
@@ -122,15 +136,38 @@ export class Engine {
     this.rollDay();
     this.brakeTick();
     const ph = this.ph();
+    // 근무 시간이 끝나면 오늘 결산 (하루 한 번)
+    if (this.lastPhase && this.lastPhase !== 'off' && ph.phase === 'off' && this.st.recapShown !== ph.kst.date) {
+      this.st.recapShown = ph.kst.date; this.save(); this.ui.recap?.();
+    }
+    this.lastPhase = ph.phase;
+    // 30분마다 예측 채점 → 직원 승진 확인
+    if (Date.now() - (this.lastScore || 0) > 30 * 60e3) {
+      this.lastScore = Date.now();
+      J.scorePredictions(this.api, this.cfg).then(() => this.checkPromotions()).catch(() => {});
+    }
     // 1) 보유 감시 (긴급정지·한도와 무관하게 항상)
     if (this.st.positions.length) {
       const ts = await this.api.ticker(this.st.positions.map(p => p.market));
       for (const t of ts) this.prices[t.market] = +t.trade_price;
       for (const pos of [...this.st.positions]) {
         const px = this.prices[pos.market]; if (!px) continue;
+        const wasPartial = pos.partialDone;
         const why = checkExit(pos, px, ph, this.cfg);
-        if (why === 'trail') { this.ui.say('GUARD', `${pos.name} 수익이 손절 폭만큼 났습니다. 손절선을 본전으로 올립니다.`); this.save(); }
-        else if (why) await this.close(pos, why, px);
+        if (why === 'trail') {
+          if (!wasPartial) this.ui.say('GUARD', `${pos.name} 수익이 손절 폭만큼 났습니다. 손절선을 본전으로 올립니다.`);
+          this.save();
+        } else if (why === 'partial') await this.close(pos, 'partial', px, this.cfg.partialTakePct / 100);
+        else if (why) await this.close(pos, why === 'stop' && wasPartial ? 'trailstop' : why, px);
+      }
+      // 보유 코인이 빗썸 유의 종목으로 지정되면 바로 정리 (1분마다, AI 비용 없음)
+      if (Date.now() - (this.lastWarnCheck || 0) > 60e3) {
+        this.lastWarnCheck = Date.now();
+        const warned = new Set(((await this.api.warnings().catch(() => [])) || []).map(w => w.market));
+        for (const pos of [...this.st.positions]) if (warned.has(pos.market)) {
+          this.ui.say('GUARD', `🚨 ${pos.name}이 빗썸 유의 종목으로 지정됐습니다. 바로 팝니다.`);
+          await this.close(pos, 'warning', this.prices[pos.market] || pos.entry);
+        }
       }
     }
     // 오토 모드 종료 조건
@@ -190,19 +227,27 @@ export class Engine {
       const ctx = {
         cfg: this.cfg, snap, day: this.st.day, openCount: this.st.positions.length,
         window: toHM(ph.end), minutesLeft: ph.minutesLeft, today: ph.kst.date,
+        weights: J.agentStats(), agentLessons: a => J.agentLessons(a),
       };
       let step = 0;
+      const lines = [{ who: 'TARO', text: `후보는 ${snap.picks.map(p => p.name).join(', ')} 입니다. 팀 분석을 시작할게요.` }];
+      this.meetingLines = lines;
       const io = {
-        say: (a, t) => { this.ui.say(a, t); this.ui.stage(a, ++step); },
+        say: (a, t) => { lines.push({ who: a, text: t }); this.ui.say(a, t); this.ui.stage(a, ++step); },
         busy: (a, on) => this.ui.busy(a, on),
         note: (a, n) => this.ui.note?.(a, n),
         recall: (m, tags) => J.recall(m, tags),
       };
       const res = await runResearch(this.llm, ctx, io);
       this.ui.result(res);
+      S.append('meetings', { at: Date.now(), name: res.name || res.board?.[0]?.name || '', decision: res.decision, lines: lines.map(l => ({ who: l.who, text: String(l.text).slice(0, 600) })) });
       const at = new Date().toISOString();
       const need = res.regime === 'risk_off' ? 3 : res.regime === 'neutral' ? 2 : 1.5;
       for (const b of res.board) J.recordPrediction({ at, market: b.market, name: b.name, price: b.price, verdict: b.total >= need ? 'BUY' : b.total <= -need ? 'AVOID' : 'HOLD', conf: null, src: 'TEAM', horizonH: 4 });
+      // 직원 성적표용: 애널리스트별 방향 예측
+      const price = m => res.board.find(b => b.market === m)?.price;
+      for (const [src, rep] of [['TARO', res.analysts.t], ['DIANA', res.analysts.d], ['NOVA', res.analysts.n], ['LEVI', res.analysts.l]])
+        for (const it of rep?.items || []) if (it.score && price(it.market)) J.recordPrediction({ at, market: it.market, name: it.market, price: price(it.market), verdict: it.score > 0 ? 'UP' : 'DOWN', conf: null, score: it.score, src, horizonH: 4 });
       if (res.zen) J.recordPrediction({ at, market: res.market, name: res.name, price: res.pick.ticker.price, verdict: res.zen.verdict, conf: res.zen.conviction, src: 'ZEN', horizonH: 4 });
       if (res.ace) J.recordPrediction({ at, market: res.market, name: res.name, price: res.pick.ticker.price, verdict: res.ace.decision, conf: res.ace.confidence, src: 'ACE', horizonH: 4 });
       if (res.decision === 'BUY') await this.propose(res);
@@ -231,6 +276,7 @@ export class Engine {
       thesis: res.zen.thesis, invalidation: res.zen.invalidation, premortem: res.guard.premortem,
       reasons: { bull: res.debate.filter(d => d.who === 'BULL').map(d => d.text).pop(), bear: res.debate.filter(d => d.who === 'BEAR').map(d => d.text).pop() },
       evidence: res.zen.key_evidence, plan: res.plan, regime: res.regime,
+      views: Object.fromEntries([['TARO', res.analysts.t], ['DIANA', res.analysts.d], ['NOVA', res.analysts.n], ['LEVI', res.analysts.l]].map(([a, r]) => { const it = (r?.items || []).find(i => i.market === res.market); return [a, it ? `${it.score}점 ${it.view}` : '']; }).concat([['VIBE', res.regime], ['BULL', res.debate.filter(d => d.who === 'BULL').map(d => d.text).pop() || ''], ['BEAR', res.debate.filter(d => d.who === 'BEAR').map(d => d.text).pop() || '']])),
       createdAt: Date.now(), expiresAt: Date.now() + this.cfg.approvalTimeoutMin * 60e3,
       status: 'blocked', humanQA: [{ q: `${res.name} ${sz.krw.toLocaleString()}원 매수 (손절 -${sz.stopPct}%, 목표 +${sz.targetPct}%)`, askedAt: new Date().toISOString() }],
     };
@@ -259,7 +305,7 @@ export class Engine {
       const f = await this.broker.buy(this.st, p.market, p.krw, now);
       const stop = f.avg * (1 - p.stopPct / 100), target = f.avg * (1 + p.targetPct / 100);
       if (this.autoOn && answer !== '승인') this.st.auto.bought += 1;
-      this.st.positions.push({ id: p.id, auto: answer !== '승인', market: p.market, name: p.name, qty: f.qty, entry: f.avg, cost: f.cost, stop, initStop: stop, target, openedAt: Date.now(), mode: this.cfg.mode, conf: p.conf, thesis: p.thesis, invalidation: p.invalidation, regime: p.regime });
+      this.st.positions.push({ id: p.id, auto: answer !== '승인', market: p.market, name: p.name, qty: f.qty, entry: f.avg, cost: f.cost, stop, initStop: stop, target, openedAt: Date.now(), mode: this.cfg.mode, conf: p.conf, thesis: p.thesis, invalidation: p.invalidation, regime: p.regime, views: p.views });
       this.prices[p.market] = now;
       this.save();
       this.ui.say('BLITZ', `${p.name} ${f.qty.toFixed(6)}개를 평균 ${Math.round(f.avg).toLocaleString()}원에 샀습니다. 손절 ${Math.round(stop).toLocaleString()} · 목표 ${Math.round(target).toLocaleString()}`);
@@ -268,38 +314,52 @@ export class Engine {
   }
   reject() { if (!this.st.pending || !waitsOnHuman(this.st.pending)) return; const p = this.closeAsk('반려'); this.ui.say('ACE', `알겠습니다. ${p.name}은 넘어가겠습니다.`); }
 
-  async close(pos, why, px) {
+  async close(pos, why, px, fraction = 1) {
     // 같은 포지션을 두 번 팔지 않게 (5초마다 도는 점검이 겹칠 수 있음)
     this.closing ||= new Set();
     if (this.closing.has(pos.id)) return;
     this.closing.add(pos.id);
     this.breaker.recordToolUse('FIRM', 'order', { market: pos.market, side: 'ask' });
     try {
-      const f = await this.broker.sell(this.st, pos, px);
+      // 절반 익절인데 남는 양이 최소 주문보다 작으면 그냥 전량 익절
+      if (fraction < 1 && (pos.qty * (1 - fraction) * px < 6000 || pos.qty * fraction * px < 6000)) { fraction = 1; why = 'target'; }
+      const want = fraction < 1 ? pos.qty * fraction : pos.qty;
+      const f = await this.broker.sell(this.st, { ...pos, qty: want }, px);
       if (!f.gone && !(f.qty > 0)) throw new Error('매도가 체결되지 않았습니다');
-      // 일부만 팔렸으면 남은 양은 계속 들고 있다가 다음 점검 때 다시 팜
+      pos.origCost ||= pos.cost; pos.origQty ||= pos.qty;
+      // 절반 익절, 또는 일부만 팔림: 남은 양은 계속 들고 감시
       if (!f.gone && f.qty < pos.qty * 0.999) {
         const part = f.qty / pos.qty, partCost = pos.cost * part, partPnl = f.proceeds - partCost;
-        pos.qty -= f.qty; pos.cost -= partCost; this.st.day.realized += partPnl; this.save();
-        this.ui.say('GUARD', `${pos.name} 일부(${(part * 100).toFixed(0)}%)만 팔렸습니다. 남은 양은 바로 다시 팝니다.`);
+        pos.qty -= f.qty; pos.cost -= partCost; pos.partPnl = (pos.partPnl || 0) + partPnl; this.st.day.realized += partPnl;
+        if (why === 'partial') {
+          pos.partialDone = true; pos.peak = px;
+          pos.trailPct = Math.min(3, Math.max(0.8, (pos.entry - pos.initStop) / pos.entry * 100));
+          pos.stop = Math.max(pos.stop, pos.entry * (1 + roundTripPct(this.cfg) / 100));
+          this.ui.say('BLITZ', `🎯 ${pos.name} 목표가 도달! ${(part * 100).toFixed(0)}% 먼저 팔아 ${Math.round(partPnl).toLocaleString()}원 챙겼습니다. 나머지는 최고가에서 ${pos.trailPct.toFixed(1)}% 빠지면 팝니다.`);
+          this.ui.fx('win');
+        } else this.ui.say('GUARD', `${pos.name} 일부(${(part * 100).toFixed(0)}%)만 팔렸습니다. 남은 양은 바로 다시 팝니다.`);
+        this.save();
         return;
       }
       this.st.positions = this.st.positions.filter(p => p.id !== pos.id);
       if (f.dust) this.ui.say('GUARD', `${pos.name} 남은 양이 5,000원 미만이라 빗썸에서 팔 수 없어 기록만 정리했습니다.`);
-      const pnl = f.gone ? 0 : f.proceeds - pos.cost * (f.qty / pos.qty || 1);
-      this.st.day.realized += pnl;
-      if (this.autoOn) this.st.lastCycle = 0; // 오토 모드: 끝나면 바로 다시 분석
+      const pnl = (f.gone ? 0 : f.proceeds - pos.cost * (f.qty / pos.qty || 1)) + (pos.partPnl || 0);
+      const lastPnl = pnl - (pos.partPnl || 0);
+      this.st.day.realized += lastPnl;
+      const au = this.st.auto;
+      if (this.autoOn && !(au.maxBuys && au.bought >= au.maxBuys)) this.st.lastCycle = 0; // 오토 모드: 끝나면 바로 다시 분석
       this.save();
-      const label = { stop: '손절', target: '익절', cutoff: '반납 전 정리', manual: '수동 매도' }[why] || why;
-      const pct = (f.avg / pos.entry - 1) * 100;
+      const label = EXIT_LABEL[why] || why;
+      const pct = pnl / (pos.origCost || pos.cost) * 100; // 수수료·절반 익절까지 합친 실제 수익률
       this.ui.say('BLITZ', f.gone ? `${pos.name}은 이미 계좌에 없어서 기록만 정리했습니다.` : `${label}: ${pos.name} ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}% (${Math.round(pnl).toLocaleString()}원, 수수료 포함)`);
       this.ui.fx(pnl >= 0 ? 'win' : 'lose');
-      const trade = { at: new Date().toISOString(), market: pos.market, name: pos.name, entry: pos.entry, exit: f.avg, pnl: Math.round(pnl), pct: +pct.toFixed(2), why, holdMin: Math.round((Date.now() - pos.openedAt) / 60e3), conf: pos.conf, thesis: pos.thesis, invalidation: pos.invalidation, regime: pos.regime, mode: pos.mode, auto: !!pos.auto };
+      const trade = { at: new Date().toISOString(), market: pos.market, name: pos.name, entry: pos.entry, exit: f.avg, pnl: Math.round(pnl), pct: +pct.toFixed(2), why, holdMin: Math.round((Date.now() - pos.openedAt) / 60e3), conf: pos.conf, thesis: pos.thesis, invalidation: pos.invalidation, regime: pos.regime, mode: pos.mode, auto: !!pos.auto, views: pos.views };
       if (!f.gone) J.logTrade(trade);
       if (!f.gone && this.cfg.claudeKey && this.st.day.aiKRW < this.cfg.aiDailyBudgetKRW) {
         reflect(this.llm, trade).then(r => {
           J.addLesson({ date: this.ph().kst.date, market: pos.market, outcome: pnl >= 0 ? '수익' : '손실', text: r.lesson, tags: [...new Set([...(r.tags || []), pos.regime].filter(Boolean))] });
           this.ui.say('ZEN', `교훈 메모: ${r.lesson}`);
+          for (const x of r.agents || []) if (x.note) J.addLesson({ date: this.ph().kst.date, market: pos.market, outcome: pnl >= 0 ? '수익' : '손실', text: x.note, agent: x.agent, tags: [] });
         }).catch(() => {});
       }
     } catch (e) { this.ui.say('GUARD', `${pos.name} 매도 실패: ${this.fail(e).message}. 다시 시도합니다.`); }

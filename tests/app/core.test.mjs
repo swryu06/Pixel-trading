@@ -84,8 +84,8 @@ test('Munder Difflin 원본: 비밀값 가리기, 서킷 브레이커, 보관 �
   const card = { status: 'blocked', humanQA: [{ q: '매수?', askedAt: 'x' }] };
   assert.ok(up.waitsOnHuman(card)); card.humanQA[0].a = '승인'; assert.ok(!up.waitsOnHuman(card));
   const { append } = await import('../../app/js/store.js');
-  for (let i = 0; i < 205; i++) append('lessons', { i });
-  assert.equal((await import('../../app/js/journal.js')).lessons().length, 200);
+  for (let i = 0; i < 405; i++) append('lessons', { i });
+  assert.equal((await import('../../app/js/journal.js')).lessons().length, 400);
 });
 
 test('임시 근무: 정해진 시간 밖에서도 반납 시각까지 매매', async () => {
@@ -105,4 +105,13 @@ test('임시 근무: 정해진 시간 밖에서도 반납 시각까지 매매', 
   assert.equal(phase(endExtra(s2, at('16:10')), at('16:11')).phase, 'off');
   assert.equal(phase(s2, new Date('2026-12-16T16:05:00+09:00')).phase, 'off'); // 다음 날엔 없음
   assert.throws(() => addExtra(base, '15:00', at('15:46')));
+});
+
+test('직원 성적표: 잘 맞히면 가중치가 오르고, 자주 틀리면 내려감 (8건 전엔 1)', async () => {
+  const { agentStats } = await import('../../app/js/journal.js');
+  const mk = (src, hits, n) => Array.from({ length: n }, (_, i) => ({ src, verdict: 'UP', ret: i < hits ? 1 : -1, hit: i < hits }));
+  const s = agentStats([...mk('TARO', 8, 10), ...mk('DIANA', 3, 10), ...mk('NOVA', 5, 5)]);
+  assert.equal(s.TARO.hit, 80); assert.ok(s.TARO.w > 1.4);
+  assert.equal(s.DIANA.hit, 30); assert.ok(s.DIANA.w < 0.6);
+  assert.equal(s.NOVA.w, 1); assert.equal(s.LEVI.n, 0);
 });

@@ -1,5 +1,5 @@
 // 시장 스냅샷: 후보 코인 고르기 + 차트·수급·김프 수치 (AI 호출 없음)
-import { binancePrices } from './bithumb.js';
+import { binancePrices, binanceDerivs } from './bithumb.js';
 import { normCandles, features, bookImbalance, kimchi, quickScore } from './ta.js';
 import { riskOf, relativeOf } from '../vendor/upstream.mjs';
 
@@ -45,9 +45,10 @@ export async function snapshot(api, cfg, log = () => {}) {
   const picks = scored.slice(0, cfg.candidates);
 
   const syms = ['BTC', 'ETH', ...picks.map(p => p.market.slice(4))];
-  const [books, global] = await Promise.all([
+  const [books, global, derivs] = await Promise.all([
     api.orderbook(picks.map(p => p.market)).catch(() => []),
     binancePrices(syms),
+    binanceDerivs(syms).catch(() => ({})),
   ]);
   // TradingAgents 리스크 계산: 각 후보의 일봉 위험 지표와 비트코인 대비 베타
   const btcDays = await api.candles('KRW-BTC', 'day', 200).catch(() => []);
@@ -63,6 +64,7 @@ export async function snapshot(api, cfg, log = () => {}) {
     p.ticker = { price: +t.trade_price, chg24h: +(t.signed_change_rate * 100).toFixed(2), value24hKRW: Math.round(t.acc_trade_price_24h) };
     p.book = bookImbalance((books || []).find(b => b.market === p.market));
     p.global = global[sym] || null;
+    p.deriv = derivs[sym] || null;
     p.kimchi = p.global ? kimchi(p.ticker.price, usdt, p.global.price) : null;
   }
   const breadthUp = tickers.filter(t => t.signed_change_rate > 0).length / (tickers.length || 1);
@@ -71,7 +73,7 @@ export async function snapshot(api, cfg, log = () => {}) {
     picks, names,
     market: {
       btcKRW: btc ? +btc.trade_price : null, btcChg24h: btc ? +(btc.signed_change_rate * 100).toFixed(2) : null,
-      btcGlobal: global.BTC || null, ethGlobal: global.ETH || null,
+      btcGlobal: global.BTC || null, btcDeriv: derivs.BTC || null, ethGlobal: global.ETH || null,
       btcKimchi: btc && global.BTC ? kimchi(+btc.trade_price, usdt, global.BTC.price) : null,
       usdtKRW: usdt, breadthUpPct: +(breadthUp * 100).toFixed(1), warnedCount: warned.size,
     },

@@ -39,15 +39,26 @@ export function sizePlan({ price, plan, atrPct, cfg, equity, cash, guardMult = 1
   return out;
 }
 
-// 보유 포지션 점검: 손절·익절·정리 시간. 1R 수익이 나면 손절을 본전(+비용)으로 올립니다.
-export function checkExit(pos, price, ph, cfg) {
+// 보유 포지션 점검. 돌려주는 값:
+//  cutoff(반납 정리) · stop(손절/추적 손절) · target(전량 익절) · partial(절반 익절 후 추적)
+//  time(시간 손절: 오래 들고 있어도 안 움직임) · trail(손절선을 올림, 매도 아님) · ''(그대로)
+export function checkExit(pos, price, ph, cfg, now = Date.now()) {
   if (ph.phase === 'flatten' || ph.phase === 'off') return 'cutoff';
   if (price <= pos.stop) return 'stop';
-  if (price >= pos.target) return 'target';
-  const r1 = pos.entry + (pos.entry - pos.initStop);
-  if (price >= r1) {
+  const R = pos.entry - pos.initStop;
+  if (pos.partialDone) {
+    // 절반 판 뒤: 최고가에서 trailPct 만큼 떨어지면 나머지를 팜
+    pos.peak = Math.max(pos.peak || price, price);
+    const ts = pos.peak * (1 - (pos.trailPct || 1.5) / 100);
+    if (ts > pos.stop) { pos.stop = ts; return 'trail'; }
+    return '';
+  }
+  if (price >= pos.target) return (cfg.partialTakePct > 0 && cfg.partialTakePct < 100) ? 'partial' : 'target';
+  if (price >= pos.entry + R) {
     const be = pos.entry * (1 + roundTripPct(cfg) / 100);
     if (pos.stop < be) { pos.stop = be; return 'trail'; }
   }
+  // 시간 손절: 정해진 시간이 지났는데 0.5R도 못 갔으면 정리 (돈이 묶이는 것 방지)
+  if (cfg.timeStopMin > 0 && now - pos.openedAt >= cfg.timeStopMin * 60e3 && price < pos.entry + 0.5 * R) return 'time';
   return '';
 }

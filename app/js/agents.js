@@ -22,13 +22,17 @@ export const KOREAN_NEWS_DOMAINS = [
 ];
 
 export const ROSTER = {
-  NOVA: '뉴스·공시 애널리스트', TARO: '차트 애널리스트', DIANA: '수급·김프 애널리스트', VIBE: '시장 심리 애널리스트',
+  NOVA: '뉴스·공시 애널리스트', TARO: '차트 애널리스트', DIANA: '수급·김프 애널리스트', VIBE: '시장 심리 애널리스트', LEVI: '파생상품 애널리스트',
   BULL: '강세 리서처', BEAR: '약세 리서처', ZEN: '리서치 매니저', BLITZ: '트레이더', GUARD: '리스크 팀', ACE: '최종 판정',
 };
 
 function preamble(name, ctx) {
   const c = ctx.cfg;
+  const mine = (ctx.agentLessons?.(name) || []).map(l => `- (${l.date} ${l.market} ${l.outcome}) ${l.text}`).join('\n');
+  const w = ctx.weights?.[name];
   return [
+    ...(mine ? [`당신이 지난 거래에서 배운 점 (같은 실수를 반복하지 마세요):\n${mine}`] : []),
+    ...(w && w.n >= 8 ? [`당신의 최근 예측 적중률은 ${w.hit}% (${w.n}건)입니다. 회사는 당신 점수에 ×${w.w} 가중치를 줍니다.`] : []),
     `당신은 '픽셀 트레이딩 펌'의 ${name}(${ROSTER[name]})입니다.`,
     `우리 회사는 빗썸 원화 마켓 현물만 거래합니다. 사는 것(롱)만 되고 공매도는 없습니다. 보유 기간은 몇 시간입니다.`,
     `대표님은 군 복무 중이라 폰을 쓸 수 있을 때만 거래합니다. 오늘은 한국 시간 ${ctx.window} 까지이고, 끝나기 ${c.schedule.flattenMin}분 전에 모든 코인을 팝니다. 지금 남은 시간은 ${ctx.minutesLeft}분입니다.`,
@@ -54,7 +58,7 @@ async function taro(llm, ctx) {
   const r = await llm.ask({
     system: preamble('TARO', ctx) + '\n15분봉 기준 수치를 읽어 몇 시간 안의 방향을 판단합니다. score 는 -2(강한 하락)~+2(강한 상승).' + spec('quant', 'technicalAnalysis'),
     user: `후보 코인 차트 수치입니다. indicators 는 TradingAgents 계산 코드가 15분봉으로 계산한 값(정의·최신값·최근 32개 봉의 변화·교차)이고, risk 는 일봉 위험 지표입니다.\n${JSON.stringify(ctx.snap.picks.map(p => ({ market: p.market, name: p.name, price: p.ticker.price, ...p.f, dailyRisk: p.risk })))}\n각 코인마다 score, 한 줄 view, 근거 1~3개(숫자 포함)를 주세요. summary 는 말풍선용 한두 문장.`,
-    schema: analystSchema, effort: 'low',
+    schema: analystSchema, effort: 'low', tier: 'collect',
   });
   return r.json;
 }
@@ -62,7 +66,15 @@ async function diana(llm, ctx) {
   const r = await llm.ask({
     system: preamble('DIANA', ctx) + '\n비트코인 대비 베타·상관(vsBTC, TradingAgents relativeOf 계산)도 봅니다. 호가 쏠림(imbalance: +면 매수벽 우세), 스프레드, 거래대금 급증(volZ), 김치 프리미엄으로 돈의 흐름을 봅니다. 김프가 평소보다 크게 높으면 과열, 마이너스면 국내 매도 우위로 봅니다.',
     user: `후보 코인 수급 데이터:\n${JSON.stringify(ctx.snap.picks.map(p => ({ market: p.market, name: p.name, value24hKRW: p.ticker.value24hKRW, volZ: p.f.volZ, book: p.book, kimchiPct: p.kimchi, btcKimchiPct: ctx.snap.market.btcKimchi, globalChg24h: p.global?.chg, bithumbChg24h: p.ticker.chg24h, vsBTC: p.vsBTC })))}\n각 코인 score(-2~+2), view, 근거를 주세요.`,
-    schema: analystSchema, effort: 'low',
+    schema: analystSchema, effort: 'low', tier: 'collect',
+  });
+  return r.json;
+}
+async function levi(llm, ctx) {
+  const r = await llm.ask({
+    system: preamble('LEVI', ctx) + '\n바이낸스 선물 공개 데이터로 레버리지 과열과 청산 위험을 봅니다. 펀딩비가 크게 양수면 롱 과열(급락 때 롱 청산이 연쇄로 터질 위험), 음수면 숏 과열(급등 때 숏 스퀴즈 가능). 미결제약정(OI)이 가격과 함께 급증하면 레버리지 추격이라 취약합니다. 롱숏 계정 비율이 극단이면 반대로 움직이기 쉽습니다. 테이커 매수/매도 비율이 1보다 크면 시장가 매수 우위입니다. 바이낸스 선물에 없는 코인은 데이터가 없으니 0점으로 둡니다.' + spec('risk'),
+    user: `비트코인 선물 상황: ${JSON.stringify(ctx.snap.market.btcDeriv)}\n후보 코인 선물 데이터:\n${JSON.stringify(ctx.snap.picks.map(p => ({ market: p.market, name: p.name, deriv: p.deriv, chg24h: p.ticker.chg24h })))}\n각 코인 score(-2~+2: 레버리지 구조가 앞으로 몇 시간 상승에 유리하면 +, 청산 위험이 크면 -), view, 근거(숫자 포함)를 주세요.`,
+    schema: analystSchema, effort: 'low', tier: 'collect',
   });
   return r.json;
 }
@@ -70,7 +82,7 @@ async function vibe(llm, ctx, newsMood) {
   const r = await llm.ask({
     system: preamble('VIBE', ctx) + '\n시장 전체 분위기를 봅니다. 해외(바이낸스) 가격이 국내보다 먼저 움직이는 경우가 많습니다.' + spec('macro', 'marketBrief'),
     user: `시장 전체 데이터:\n${JSON.stringify(ctx.snap.market)}\nNOVA가 본 오늘 뉴스 분위기: ${newsMood || '없음'}\n지금이 위험 선호(risk_on)인지, 중립(neutral)인지, 위험 회피(risk_off)인지 판정하세요.`,
-    schema: obj({ regime: { type: 'string', enum: ['risk_on', 'neutral', 'risk_off'] }, summary: str, evidence: arr(str) }), effort: 'low',
+    schema: obj({ regime: { type: 'string', enum: ['risk_on', 'neutral', 'risk_off'] }, summary: str, evidence: arr(str) }), effort: 'low', tier: 'collect',
   });
   return r.json;
 }
@@ -80,7 +92,7 @@ async function nova(llm, ctx) {
     system: preamble('NOVA', ctx) + `\n한국 뉴스와 거래소 공지만 봅니다. 웹 검색은 한국 사이트로 제한돼 있습니다. 단타에서 가장 중요한 것은 빗썸·업비트 공지(신규 상장, 유의 종목 지정, 입출금 중단, 이벤트)와 오늘 나온 기사입니다. 오래된 기사는 쓰지 마세요.`,
     user: `오늘 날짜는 ${ctx.today} (한국 시간) 입니다. 다음을 검색해 정리하세요.\n1) 오늘 국내 암호화폐 시장 전체 뉴스 분위기\n2) 후보 코인 관련 최근 24시간 뉴스와 빗썸·업비트 공지: ${coins}\n\n마지막에 반드시 아래 형식의 JSON 블록을 붙이세요. news 에는 실제로 검색해서 읽은 기사·공지만 넣고, url 은 검색 결과의 주소를 그대로 씁니다.\n\`\`\`json\n{"summary":"말풍선용 한두 문장","mood":"시장 분위기 한 줄","news":[{"title":"기사 제목","source":"매체","time":"게시 시각","market":"KRW-XXX 또는 *","summary":"한두 문장 요약","url":"https://..."}],"items":[{"market":"KRW-XXX","score":0,"view":"한 줄","evidence":["기사·공지 요약 (매체, 시각)"]}]}\n\`\`\`\nscore 는 -2(악재)~+2(호재), 새 소식이 없으면 0.`,
     tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: 6, allowed_domains: KOREAN_NEWS_DOMAINS, user_location: { type: 'approximate', country: 'KR', timezone: 'Asia/Seoul' } }],
-    effort: 'low',
+    effort: 'low', tier: 'collect',
   });
   const j = tailJSON(r.text);
   const out = j && Array.isArray(j.items) ? j : { summary: '뉴스를 정리하지 못했습니다. 이번엔 뉴스 점수 없이 갑니다.', mood: '', items: [] };
@@ -118,7 +130,7 @@ export async function runResearch(llm, ctx, io) {
   const ev = [];
   const note = io.note || (() => {});
   // 1) 애널리스트 (NOVA 먼저 시작하고 나머지는 동시에)
-  ['NOVA', 'TARO', 'DIANA'].forEach(a => io.busy(a, true));
+  ['NOVA', 'TARO', 'DIANA', 'LEVI'].forEach(a => io.busy(a, true));
   const novaP = nova(llm, ctx).then(r => {
     note('NOVA', { summary: r.summary, sections: [
       { h: '오늘 시장 분위기', items: r.mood ? [{ t: r.mood }] : [] },
@@ -126,25 +138,30 @@ export async function runResearch(llm, ctx, io) {
       ...analystNote(ctx, r, '코인별 뉴스 점수').sections] });
     io.busy('NOVA', false); io.say('NOVA', r.summary); return r;
   });
-  const [t, d] = await Promise.all([
+  const [t, d, l] = await Promise.all([
     taro(llm, ctx).then(r => { note('TARO', analystNote(ctx, r, '차트로 본 코인별 점수')); io.busy('TARO', false); io.say('TARO', r.summary); return r; }),
     diana(llm, ctx).then(r => { note('DIANA', analystNote(ctx, r, '호가·거래대금·김프로 본 점수')); io.busy('DIANA', false); io.say('DIANA', r.summary); return r; }),
+    levi(llm, ctx).then(r => { note('LEVI', analystNote(ctx, r, '펀딩비·미결제약정·롱숏으로 본 점수')); io.busy('LEVI', false); io.say('LEVI', r.summary); return r; })
+      .catch(e => { io.busy('LEVI', false); io.say('LEVI', `파생 데이터를 보지 못했습니다 (${e.message}). 이번엔 빠질게요.`); return { summary: '', items: [] }; }),
   ]);
   const n = await novaP;
   io.busy('VIBE', true);
   const v = await vibe(llm, ctx, n.mood);
   note('VIBE', { summary: v.summary, sections: [{ h: `시장 판정: ${{ risk_on: '위험 선호', neutral: '중립', risk_off: '위험 회피' }[v.regime] || v.regime}`, items: (v.evidence || []).map(e => ({ t: e })) }] });
   io.busy('VIBE', false); io.say('VIBE', v.summary);
-  tagEvidence('T', t, ev); tagEvidence('D', d, ev); tagEvidence('N', n, ev);
+  tagEvidence('T', t, ev); tagEvidence('D', d, ev); tagEvidence('N', n, ev); tagEvidence('L', l, ev);
   (v.evidence || []).forEach(e => ev.push({ id: `V${ev.length + 1}`, market: '*', text: e }));
 
   // 2) 코드가 점수 합산 → 약하면 토론 없이 관망 (비용 절약)
-  const score = m => ['T', 'D', 'N'].reduce((s, k) => s + ((({ T: t, D: d, N: n })[k].items || []).find(i => i.market === m)?.score || 0), 0);
+  // 직원 성적표 가중치: 잘 맞히는 직원 점수는 크게, 자주 틀리는 직원은 작게 (8건 이상 쌓인 뒤부터)
+  const W = a => (ctx.weights?.[a]?.n >= 8 ? ctx.weights[a].w : 1);
+  const reps = { TARO: t, DIANA: d, NOVA: n, LEVI: l };
+  const score = m => Object.entries(reps).reduce((s, [a, r]) => s + W(a) * ((r.items || []).find(i => i.market === m)?.score || 0), 0);
   const board = ctx.snap.picks.map(p => ({ market: p.market, name: p.name, total: +(score(p.market) + p.q * 0.5).toFixed(2), price: p.ticker.price }));
   board.sort((a, b) => b.total - a.total);
   const need = v.regime === 'risk_off' ? 3 : v.regime === 'neutral' ? 2 : 1.5;
   const top = board[0];
-  const base = { board, regime: v.regime, evidence: ev, analysts: { t, d, n, v } };
+  const base = { board, regime: v.regime, evidence: ev, analysts: { t, d, n, v, l } };
   if (!top || top.total < need) {
     io.say('ZEN', `점수가 가장 높은 ${top ? top.name : '후보'}도 ${top ? top.total : 0}점이라 기준(${need}점)에 못 미칩니다. 토론 없이 관망합니다.`);
     return { ...base, decision: 'HOLD', reason: 'weak' };
@@ -157,7 +174,10 @@ export async function runResearch(llm, ctx, io) {
 
   // 3) BULL ↔ BEAR
   const hist = [];
-  for (let r = 0; r < ctx.cfg.debateRounds; r++) {
+  const close = top.total < need + 1 && ctx.cfg.debateRounds < 3;
+  const rounds = ctx.cfg.debateRounds + (close ? 1 : 0);
+  if (close) io.say('ZEN', `${pick.name} 점수(${top.total})가 기준(${need}) 바로 위 경계선이라, 토론을 한 판 더 하겠습니다.`);
+  for (let r = 0; r < rounds; r++) {
     for (const side of ['BULL', 'BEAR']) {
       io.busy(side, true);
       const role = side === 'BULL' ? '지금 사야 하는 이유를 강하게 주장합니다. 상대 반론의 약점을 근거로 반박합니다.' : '지금 사면 안 되는 이유를 강하게 주장합니다. 상대 주장의 약점과 하락 위험을 근거로 반박합니다.';
@@ -228,9 +248,9 @@ export async function runResearch(llm, ctx, io) {
 // 거래가 끝나면 ZEN이 교훈을 한 줄 남깁니다 (TradingAgents의 reflection)
 export async function reflect(llm, trade) {
   const r = await llm.ask({
-    system: '당신은 픽셀 트레이딩 펌의 리서치 매니저 ZEN입니다. 끝난 거래를 돌아보고 다음에 쓸 교훈을 한국어 한두 문장으로 남깁니다. 결과론이 아니라, 당시 근거 중 무엇이 맞고 틀렸는지에 집중합니다.',
+    system: '당신은 픽셀 트레이딩 펌의 리서치 매니저 ZEN입니다. 끝난 거래를 돌아보고 다음에 쓸 교훈을 한국어 한두 문장으로 남깁니다. 결과론이 아니라, 당시 근거 중 무엇이 맞고 틀렸는지에 집중합니다. 그리고 views 에 의견이 있는 직원마다, 그 직원이 다음에 고칠 점이나 잘한 점을 한 문장씩 agents 에 남깁니다.',
     user: `거래 기록: ${JSON.stringify(trade)}`,
-    schema: obj({ lesson: str, tags: arr(str) }), effort: 'low', maxTokens: 2000,
+    schema: obj({ lesson: str, tags: arr(str), agents: arr(obj({ agent: { type: 'string', enum: ['NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'BULL', 'BEAR'] }, note: str })) }), effort: 'low', maxTokens: 3000,
   });
   return r.json;
 }

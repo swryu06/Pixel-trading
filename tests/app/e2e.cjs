@@ -30,6 +30,7 @@ function claudeReply(body) {
     { title: '비트코인, 현물 ETF 자금 유입에 1억4천만원대 회복', source: '블록미디어', time: '오늘 14:20', market: 'KRW-BTC', summary: 'ETF로 이틀 연속 자금이 들어오며 가격이 올랐다.', url: 'https://www.blockmedia.co.kr/archives/1' },
     { title: '지어낸 기사', source: '가짜', time: '', market: '*', summary: '링크는 지워져야 함', url: 'https://fake.example/x' }], items }) + '\n```';
   else if (who === 'TARO' || who === 'DIANA') text = J({ summary: who === 'TARO' ? '비트코인이 1시간봉 상승 추세고 20EMA 위에 있습니다.' : '비트코인 호가는 매수벽이 두껍고 김프는 1.2%로 평범합니다.', items });
+  else if (who === 'LEVI') text = J({ summary: '비트코인 펀딩비는 0.01%로 평범하고 미결제약정도 천천히 늘고 있어 과열은 아닙니다.', items });
   else if (who === 'VIBE') text = J({ regime: 'risk_on', summary: '해외 가격이 먼저 오르고 있고 오른 코인이 더 많습니다. 위험 선호 분위기예요.', evidence: ['바이낸스 BTC +2.1%'] });
   else if (who === 'BULL') text = '[T1] 15분봉이 20EMA 위이고 [D4] 매수벽이 두껍습니다. 해외가 먼저 오르는 중이라 국내가 따라올 여지가 있습니다.';
   else if (who === 'BEAR') text = '[T1]은 맞지만 RSI가 높아 단기 과열입니다. 남은 시간이 짧아 목표까지 못 갈 수 있습니다.';
@@ -60,6 +61,8 @@ function claudeReply(body) {
     else body = {};
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body), headers: { 'access-control-allow-origin': '*' } });
   });
+  const fapi = { premiumIndex: { lastFundingRate: '0.0001', markPrice: '95000' }, openInterestHist: Array.from({ length: 25 }, (_, i) => ({ sumOpenInterestValue: String(1e9 + i * 1e6) })), globalLongShortAccountRatio: [{ longShortRatio: '1.8' }], takerlongshortRatio: [{ buySellRatio: '1.1' }] };
+  await page.route('https://fapi.binance.com/**', r => { const k = new URL(r.request().url()).pathname.split('/').pop(); r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(fapi[k] ?? {}), headers: { 'access-control-allow-origin': '*' } }); });
   await page.route('https://api.binance.com/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ symbol: 'BTCUSDT', lastPrice: '95000', priceChangePercent: '2.1' }), headers: { 'access-control-allow-origin': '*' } }));
   await page.route('https://api.anthropic.com/**', async r => {
     if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
@@ -86,7 +89,7 @@ function claudeReply(body) {
   const sheet = await page.evaluate(() => ({ open: !document.querySelector('#sheet').classList.contains('hide'), links: [...document.querySelectorAll('#sheet a')].map(a => a.href), text: document.querySelector('#sheet').innerText }));
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/02c-news.png' });
   await page.evaluate(() => document.querySelector('#sheet-x').click());
-  const notesOk = ['NOVA', 'TARO', 'DIANA', 'VIBE', 'BULL', 'BEAR', 'ZEN', 'BLITZ', 'GUARD', 'ACE'].every(k => note[k]) && sheet.open && sheet.links.length === 1 && sheet.links[0].includes('blockmedia') && sheet.text.includes('지어낸 기사');
+  const notesOk = ['NOVA', 'TARO', 'DIANA', 'LEVI', 'VIBE', 'BULL', 'BEAR', 'ZEN', 'BLITZ', 'GUARD', 'ACE'].every(k => note[k]) && sheet.open && sheet.links.length === 1 && sheet.links[0].includes('blockmedia') && sheet.text.includes('지어낸 기사');
   await page.click('#ap-yes');
   await page.waitForTimeout(1500);
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/03-bought.png' });
@@ -106,14 +109,24 @@ function claudeReply(body) {
   const autoOk = autoSt.auto.on && autoSt.auto.bought === 1 && autoSt.positions[0].auto && !autoSt.pending;
   await page.click('[data-tab=record]'); await page.waitForTimeout(300);
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/05-record.png', fullPage: true });
+  await page.click('#recap-btn'); await page.waitForTimeout(300);
+  await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/05b-recap.png' });
+  const recapOk = await page.evaluate(() => document.querySelector('#sheet-card').innerText.includes('결산'));
+  await page.click('#sheet [data-x]');
+  await page.click('[data-tab=record]'); await page.waitForTimeout(200);
+  const meetings = await page.$$eval('#meetings [data-m]', b => b.length);
+  await page.click('#meetings [data-m="0"]'); await page.waitForTimeout(1200);
+  await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/05c-replay.png' });
+  const replayOk = (await page.textContent('#stage-name')).includes('다시 보기');
+  await page.click('[data-tab=record]'); await page.waitForTimeout(200); const sbOk = await page.evaluate(() => document.querySelectorAll('#scoreboard tr').length === 7);
   await page.click('[data-tab=settings]'); await page.waitForTimeout(300);
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/06-settings.png' });
   const st = await page.evaluate(() => ({ state: JSON.parse(localStorage.getItem('pt.state')), journal: JSON.parse(localStorage.getItem('pt.journal') || '[]'), lessons: JSON.parse(localStorage.getItem('pt.lessons') || '[]'), preds: JSON.parse(localStorage.getItem('pt.preds') || '[]').length }));
   console.log(JSON.stringify({ calls, errors, day: st.state.day, cash: st.state.cash, positions: st.state.positions.length, journal: st.journal, lessons: st.lessons, preds: st.preds }, null, 1));
   await browser.close(); srv.close();
-  const want = ['NOVA', 'TARO', 'DIANA', 'VIBE', 'BULL', 'BEAR', 'ZEN', 'BLITZ', 'GUARD', 'ACE'];
-  const usedSpecs = prompts.TARO.includes('tradingagents_spec') && prompts.GUARD.includes('var_95_1d_pct') && prompts.TARO.includes('ADX(14)') && prompts.ZEN.includes('tradingagents_spec');
-  const bad = [!notesOk && 'notes/sheet', !usedSpecs && 'upstream specs/indicators not in prompts', errors.length && 'page errors', want.some(w => !calls.includes(w)) && 'missing agent', !autoOk && 'auto mode', st.journal.length !== 2 && 'journal', st.lessons.length !== 2 && 'lesson', st.state.positions.length && 'position left'].filter(Boolean);
+  const want = ['NOVA', 'TARO', 'DIANA', 'LEVI', 'VIBE', 'BULL', 'BEAR', 'ZEN', 'BLITZ', 'GUARD', 'ACE'];
+  const usedSpecs = prompts.LEVI.includes('fundingPct') && prompts.TARO.includes('tradingagents_spec') && prompts.GUARD.includes('var_95_1d_pct') && prompts.TARO.includes('ADX(14)') && prompts.ZEN.includes('tradingagents_spec');
+  const bad = [!sbOk && 'scoreboard', !recapOk && 'recap', !(meetings >= 2) && 'meetings', !replayOk && 'replay', !notesOk && 'notes/sheet', !usedSpecs && 'upstream specs/indicators not in prompts', errors.length && 'page errors', want.some(w => !calls.includes(w)) && 'missing agent', !autoOk && 'auto mode', st.journal.length !== 2 && 'journal', st.lessons.length !== 2 && 'lesson', st.state.positions.length && 'position left'].filter(Boolean);
   if (bad.length) { console.error('FAIL:', bad.join(', ')); process.exit(1); }
   console.log('E2E OK');
 })().catch(e => { console.error(e); process.exit(1); });

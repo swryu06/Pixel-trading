@@ -12,7 +12,7 @@ export function recordPrediction(p) { append('preds', { ...p, ret: null, hit: nu
 
 // 비슷한 상황의 교훈 3개: 같은 코인 우선, 그다음 태그가 겹치는 것
 export function recall(market, tags = []) {
-  const all = lessons();
+  const all = lessons().filter(l => !l.agent);
   const sc = l => (l.market === market ? 2 : 0) + (l.tags || []).filter(t => tags.includes(t)).length;
   return all.map((l, i) => ({ l, s: sc(l), i })).filter(x => x.s > 0).sort((a, b) => b.s - a.s || b.i - a.i).slice(0, 3).map(x => x.l);
 }
@@ -36,7 +36,9 @@ export async function scorePredictions(api, cfg, now = Date.now()) {
       const c = cs.find(k => kstDate(k.candle_date_time_kst).getTime() >= t - 3600e3 + 1);
       if (!c) { if (now - t > 8 * 86400e3) { p.ret = 0; p.hit = null; p.expired = true; } continue; }
       p.ret = +((+c.trade_price / p.price - 1) * 100).toFixed(2);
-      p.hit = p.verdict === 'BUY' ? p.ret > rt : p.verdict === 'AVOID' ? p.ret < 0 : null;
+      p.hit = p.verdict === 'BUY' ? p.ret > rt : p.verdict === 'AVOID' ? p.ret < 0
+        : p.verdict === 'UP' ? (p.ret > 0.2 ? true : p.ret < -0.2 ? false : null)
+        : p.verdict === 'DOWN' ? (p.ret < -0.2 ? true : p.ret > 0.2 ? false : null) : null;
       n++;
     }
   }
@@ -44,13 +46,30 @@ export async function scorePredictions(api, cfg, now = Date.now()) {
   return n;
 }
 
+// 직원 성적표: 애널리스트가 준 방향(오른다/내린다)이 4시간 뒤 맞았는지. 최근 40건 기준.
+export const ANALYSTS = ['NOVA', 'TARO', 'DIANA', 'LEVI'];
+export function agentStats(list = preds()) {
+  const out = {};
+  for (const a of ANALYSTS) {
+    const ps = list.filter(p => p.src === a && p.hit != null && !p.expired).slice(-40);
+    const hits = ps.filter(p => p.hit).length;
+    const hit = ps.length ? Math.round(hits / ps.length * 100) : null;
+    const w = ps.length >= 8 ? +Math.min(1.5, Math.max(0.5, hit / 55)).toFixed(2) : 1;
+    const edge = ps.length ? +(ps.reduce((s, p) => s + (p.verdict === 'UP' ? p.ret : -p.ret), 0) / ps.length).toFixed(2) : null;
+    out[a] = { n: ps.length, hit, w, edge };
+  }
+  return out;
+}
+// 직원 개인 교훈 (가장 최근 3개)
+export function agentLessons(agent) { return lessons().filter(l => l.agent === agent).slice(-3); }
+
 export function stats(mode) {
   const ts = trades().filter(t => t.mode === mode);
   const wins = ts.filter(t => t.pnl > 0), loss = ts.filter(t => t.pnl <= 0);
   const gw = wins.reduce((s, t) => s + t.pnl, 0), gl = -loss.reduce((s, t) => s + t.pnl, 0);
   let eq = 0, peak = 0, mdd = 0;
   for (const t of ts) { eq += t.pnl; peak = Math.max(peak, eq); mdd = Math.min(mdd, eq - peak); }
-  const ps = preds().filter(p => p.ret != null && !p.expired);
+  const ps = preds().filter(p => p.ret != null && !p.expired && !['UP', 'DOWN'].includes(p.verdict));
   const avg = a => a.length ? +(a.reduce((s, p) => s + p.ret, 0) / a.length).toFixed(2) : null;
   const buys = ps.filter(p => p.verdict === 'BUY'), avoid = ps.filter(p => p.verdict === 'AVOID');
   const bucket = (lo, hi) => { const b = buys.filter(p => p.conf >= lo && p.conf < hi); return { n: b.length, hit: b.length ? Math.round(b.filter(p => p.hit).length / b.length * 100) : null }; };
@@ -60,4 +79,27 @@ export function stats(mode) {
     preds: ps.length, avgAll: avg(ps), avgBuy: avg(buys), avgAvoid: avg(avoid),
     calib: { low: bucket(0, 65), mid: bucket(65, 80), high: bucket(80, 101) },
   };
+}
+
+// 직원 직급: 예측 적중률과 건수로 승진 (애널리스트 + ZEN·ACE)
+export const TITLES = ['', '인턴', '사원', '대리', '과장', '부장'];
+export function levels(list = preds()) {
+  const out = {};
+  for (const a of [...ANALYSTS, 'ZEN', 'ACE']) {
+    const ps = list.filter(p => p.src === a && p.hit != null && !p.expired).slice(-60);
+    const n = ps.length, hit = n ? Math.round(ps.filter(p => p.hit).length / n * 100) : 0;
+    const lv = n < 8 ? 1 : 1 + (hit >= 50) + (hit >= 56 && n >= 15) + (hit >= 62 && n >= 25) + (hit >= 68 && n >= 35);
+    out[a] = { lv, title: TITLES[lv], hit: n ? hit : null, n };
+  }
+  return out;
+}
+// 오늘 결산 (한국 날짜 기준)
+export function dayRecap(date, mode) {
+  const kd = iso => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' });
+  const ts = trades().filter(t => kd(t.at) === date && t.mode === mode);
+  const ps = preds().filter(p => p.hit != null && kd(p.at) === date && ANALYSTS.includes(p.src));
+  const per = ANALYSTS.map(a => { const x = ps.filter(p => p.src === a); return { a, n: x.length, hit: x.length ? Math.round(x.filter(p => p.hit).length / x.length * 100) : null }; }).filter(x => x.n >= 2).sort((a, b) => b.hit - a.hit || b.n - a.n);
+  const pnl = ts.reduce((s, t) => s + t.pnl, 0);
+  const best = ts.slice().sort((a, b) => b.pnl - a.pnl)[0] || null;
+  return { date, n: ts.length, wins: ts.filter(t => t.pnl > 0).length, pnl: Math.round(pnl), best, mvp: per[0] || null, trades: ts };
 }

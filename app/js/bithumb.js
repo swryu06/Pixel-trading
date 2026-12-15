@@ -96,3 +96,29 @@ export async function binancePrices(symbols, fetchImpl = globalThis.fetch.bind(g
   }));
   return out;
 }
+
+// 파생상품 공개 데이터 (바이낸스 선물, 키 없음): 펀딩비·미결제약정 변화·롱숏 비율. 없는 코인은 null.
+export async function binanceDerivs(symbols, fetchImpl = globalThis.fetch.bind(globalThis)) {
+  const get = async u => { const r = await fetchImpl(u); if (!r.ok) throw new Error(r.status); return r.json(); };
+  const F = 'https://fapi.binance.com';
+  const out = {};
+  await Promise.allSettled([...new Set(symbols)].map(async s => {
+    const sym = `${s}USDT`;
+    const [pi, oi, ls, tk] = await Promise.allSettled([
+      get(`${F}/fapi/v1/premiumIndex?symbol=${sym}`),
+      get(`${F}/futures/data/openInterestHist?symbol=${sym}&period=1h&limit=25`),
+      get(`${F}/futures/data/globalLongShortAccountRatio?symbol=${sym}&period=1h&limit=1`),
+      get(`${F}/futures/data/takerlongshortRatio?symbol=${sym}&period=1h&limit=4`),
+    ]);
+    if (pi.status !== 'fulfilled') return;
+    const d = { fundingPct: +(+pi.value.lastFundingRate * 100).toFixed(4), markPrice: +pi.value.markPrice };
+    if (oi.status === 'fulfilled' && oi.value.length > 1) {
+      const a = oi.value, first = +a[0].sumOpenInterestValue, lastV = +a.at(-1).sumOpenInterestValue, h4 = +a.at(-5)?.sumOpenInterestValue || first;
+      d.oiChg24hPct = +((lastV / first - 1) * 100).toFixed(2); d.oiChg4hPct = +((lastV / h4 - 1) * 100).toFixed(2); d.oiUSD = Math.round(lastV);
+    }
+    if (ls.status === 'fulfilled' && ls.value[0]) d.longShortRatio = +(+ls.value[0].longShortRatio).toFixed(2);
+    if (tk.status === 'fulfilled' && tk.value.length) d.takerBuySell4h = +(tk.value.reduce((x, r) => x + +r.buySellRatio, 0) / tk.value.length).toFixed(2);
+    out[s] = d;
+  }));
+  return out;
+}

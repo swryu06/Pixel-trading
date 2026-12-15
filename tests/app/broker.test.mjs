@@ -61,3 +61,21 @@ test('엔진: 일부만 팔리면 남은 양을 들고 있고, 같은 포지션�
   await e.close(e.st.positions[0], 'stop', 1e8);
   assert.equal(e.st.positions.length, 1, '체결 안 되면 포지션 유지');
 });
+
+test('엔진: 목표가에서 절반 팔고, 나머지는 본전 위 추적 손절로 들고 감', async () => {
+  const { Engine } = await import('../../app/js/engine.js');
+  const e = new Engine(new Proxy({}, { get: () => () => {} }));
+  e.cfg.claudeKey = ''; e.cfg.mode = 'dry'; e.st.day.realized = 0;
+  e.st.cash = 0;
+  const pos = { id: 'p2', market: 'KRW-BTC', name: '비트코인', qty: 0.002, cost: 200000, entry: 1e8, stop: 0.98e8, initStop: 0.98e8, target: 1.04e8, openedAt: Date.now(), mode: 'dry' };
+  e.st.positions = [pos];
+  await e.close(pos, 'partial', 1.04e8, 0.5);
+  assert.equal(e.st.positions.length, 1);
+  const p = e.st.positions[0];
+  assert.ok(p.partialDone && p.stop > 1e8 && Math.abs(p.qty - 0.001) < 1e-12);
+  assert.ok(e.st.day.realized > 0);
+  await e.close(p, 'trailstop', 1.05e8);
+  assert.equal(e.st.positions.length, 0);
+  const t = (await import('../../app/js/journal.js')).trades().at(-1);
+  assert.equal(t.why, 'trailstop'); assert.ok(t.pnl > 0 && t.pct > 0);
+});

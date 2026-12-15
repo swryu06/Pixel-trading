@@ -1,5 +1,5 @@
 import { Office, AGENTS } from './office.js';
-import { Engine } from './engine.js';
+import { Engine, EXIT_LABEL } from './engine.js';
 import { ROSTER } from './agents.js';
 import { PHASE_LABEL, toHM } from './schedule.js';
 import * as S from './store.js';
@@ -32,7 +32,7 @@ function beep(notes, vol = 0.06) {
   } catch { /* 소리 없이 진행 */ }
 }
 // 직원마다 목소리 높이가 다른 '삐삐삐' 말소리
-const VOICE = { NOVA: 880, TARO: 660, DIANA: 990, VIBE: 740, BULL: 392, BEAR: 330, ZEN: 523, BLITZ: 784, GUARD: 440, ACE: 587, CEO: 494 };
+const VOICE = { LEVI: 698, NOVA: 880, TARO: 660, DIANA: 990, VIBE: 740, BULL: 392, BEAR: 330, ZEN: 523, BLITZ: 784, GUARD: 440, ACE: 587, CEO: 494 };
 const talkSfx = who => { const f = VOICE[who] || 600; beep([[f, .04], [f * 1.12, .04], [f, .05]], 0.025); };
 const SFX = { work: [[523, .05], [784, .05]], open: [[988, .04], [1319, .06]], close: [[1319, .04], [988, .05]], tap: [[1175, .03]], alert: [[880, .1], [660, .1], [880, .1], [660, .1]], buy: [[523, .08], [659, .08], [784, .12]], win: [[523, .08], [659, .08], [784, .08], [1047, .2]], lose: [[392, .15], [330, .15], [262, .3]] };
 
@@ -62,16 +62,17 @@ function isDark(hex) { const n = parseInt(hex.slice(1), 16); return ((n >> 16) *
 // ── 사무실 + 엔진
 const office = new Office($('#office'), $('#overlay'));
 let lastResult = S.load('lastResult', null);
-const totalSteps = () => 4 + 2 * (engine?.cfg.debateRounds || 1) + 4;
+const totalSteps = () => 5 + 2 * (engine?.cfg.debateRounds || 1) + 4;
 
 // 일하는 동안 머리 위에 뜨는 말풍선
 const WORK = {
   NOVA: '📰 빗썸·업비트 공지랑 오늘 뉴스 찾는 중', TARO: '📈 차트·시세 모으는 중', DIANA: '💰 호가·거래대금·김프 보는 중',
-  VIBE: '🌏 시장 전체 분위기 보는 중', BULL: '🐂 살 이유 정리하는 중', BEAR: '🐻 사면 안 될 이유 찾는 중', ZEN: '⚖ 토론 심판 보는 중',
+  VIBE: '🌏 시장 전체 분위기 보는 중', LEVI: '📊 펀딩비·미결제약정 보는 중', BULL: '🐂 살 이유 정리하는 중', BEAR: '🐻 사면 안 될 이유 찾는 중', ZEN: '⚖ 토론 심판 보는 중',
   BLITZ: '⚡ 손절·목표가 계산 중', GUARD: '🛡 위험 검토 중', ACE: '👑 최종 판단 중',
 };
 // 직원별 조사 노트 (말풍선을 누르면 보임)
 const notes = S.load('notes', {});
+office.setLevels(S.load('levels', {}));
 office.hasNote = k => !!notes[k];
 office.onOpen = k => openSheet(k);
 window.__openNote = k => openSheet(k); // 테스트용
@@ -90,7 +91,14 @@ function openSheet(k) {
   $('#sheet-x').onclick = closeSheet;
   beep(SFX.open, 0.03);
 }
+function showCard(html, color = '#ffd23f') {
+  const card = $('#sheet-card'); card.style.setProperty('--c', color);
+  card.innerHTML = html; $('#sheet').classList.remove('hide');
+  card.querySelector('[data-x]')?.addEventListener('click', closeSheet);
+  beep(SFX.open, 0.03);
+}
 function closeSheet() { $('#sheet').classList.add('hide'); beep(SFX.close, 0.03); }
+$('#recap-btn').onclick = () => openRecap();
 $('#sheet').onclick = e => { if (e.target.id === 'sheet') closeSheet(); };
 
 const ui = {
@@ -106,6 +114,8 @@ const ui = {
   alert: () => { office.alert(); beep(SFX.alert); if (navigator.vibrate) navigator.vibrate([200, 100, 200]); showTab('office'); },
   fx: kind => { office.burst(kind); beep(SFX[kind] || SFX.buy); },
   render: e => render(e),
+  recap: () => openRecap(),
+  levels: l => office.setLevels(l),
 };
 const engine = new Engine(ui);
 
@@ -232,10 +242,42 @@ function renderTrade(e) {
   const r = lastResult;
   $('#board').innerHTML = r && r.board ? `<p class="note">${new Date(r.at).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} · 시장 분위기 ${esc({ risk_on: '위험 선호', neutral: '중립', risk_off: '위험 회피' }[r.regime] || '')}</p>` + r.board.map(b => `<div class="row"><span>${esc(b.name)} <span class="muted">${esc(b.market)}</span></span><b class="${signCls(b.total)}">${b.total > 0 ? '+' : ''}${b.total}점</b></div>`).join('') : '<p class="empty">아직 분석 전</p>';
   const ts = J.trades().slice(-10).reverse();
-  $('#recent').innerHTML = ts.map(t => `<div class="row"><span>${esc(t.name)} · ${esc({ stop: '손절', target: '익절', cutoff: '반납 정리', manual: '수동' }[t.why] || t.why)} <span class="muted">${t.mode === 'live' ? '실전' : '가상'} ${t.holdMin}분</span></span><b class="${signCls(t.pnl)}">${t.pct > 0 ? '+' : ''}${t.pct}% (${won(t.pnl)})</b></div>`).join('') || '<p class="empty">아직 거래 없음</p>';
+  $('#recent').innerHTML = ts.map(t => `<div class="row"><span>${esc(t.name)} · ${esc(EXIT_LABEL[t.why] || t.why)} <span class="muted">${t.mode === 'live' ? '실전' : '가상'} ${t.holdMin}분</span></span><b class="${signCls(t.pnl)}">${t.pct > 0 ? '+' : ''}${t.pct}% (${won(t.pnl)})</b></div>`).join('') || '<p class="empty">아직 거래 없음</p>';
 }
 
+// 오늘 결산 카드
+function openRecap(date = engine.ph().kst.date) {
+  const r = J.dayRecap(date, engine.cfg.mode), lv = J.levels();
+  const mvp = r.mvp ? `${r.mvp.a} (${lv[r.mvp.a]?.title || ''}) · 오늘 적중 ${r.mvp.hit}% (${r.mvp.n}건)` : '아직 채점된 예측이 부족해요';
+  showCard(`<div class="recap"><header><b>📋 ${esc(date)} 결산</b><span>${engine.cfg.mode === 'live' ? '실전' : '가상'}</span><button data-x aria-label="닫기">✕</button></header>
+    <p class="big ${signCls(r.pnl)}">${r.pnl > 0 ? '+' : ''}${won(r.pnl)}원</p>
+    <div class="grid3"><div><span>거래</span><b>${r.n}회</b></div><div><span>이긴 거래</span><b>${r.wins}회</b></div><div><span>AI 비용</span><b>${won(engine.st.day.aiKRW)}원</b></div></div>
+    <div class="mvp">🏆 오늘의 MVP: ${esc(mvp)}</div>
+    ${r.best ? `<p>최고 거래: ${esc(r.best.name)} ${r.best.pct > 0 ? '+' : ''}${r.best.pct}% (${EXIT_LABEL[r.best.why] || ''})</p>` : ''}
+    <ul>${r.trades.map(t => `<li>${esc(t.name)} · ${esc(EXIT_LABEL[t.why] || t.why)}<small>${t.pct > 0 ? '+' : ''}${t.pct}% · ${won(t.pnl)}원 · ${t.holdMin}분</small></li>`).join('') || '<li>오늘 거래 없음<small>관망도 실력입니다</small></li>'}</ul></div>`);
+}
+// 회의 다시 보기: 지난 회의를 말풍선으로 재생
+let replayT = null;
+function replay(m) {
+  clearInterval(replayT); showTab('office');
+  if (engine.busy) { office.say('ZEN', '지금은 회의 중이라 다시 보기는 회의가 끝난 뒤에 할게요.'); return; }
+  office.clearBubbles();
+  let i = 0;
+  const next = () => {
+    if (i >= m.lines.length || engine.busy) { clearInterval(replayT); ui.stage('', -1); return; }
+    const l = m.lines[i++];
+    office.say(l.who, l.text); talkSfx(l.who);
+    $('#stage-name').textContent = `▶ 회의 다시 보기 ${i}/${m.lines.length}`;
+    $('#stage-fill').style.width = `${Math.round(i / m.lines.length * 100)}%`;
+  };
+  next(); replayT = setInterval(next, 3200);
+}
 function renderRecord() {
+  const lv = J.levels(), ag = J.agentStats();
+  $('#scoreboard').innerHTML = `<table class="sb"><tr><th>직원</th><th>직급</th><th>적중</th><th>건수</th><th>가중치</th></tr>${Object.entries(lv).map(([a, x]) => `<tr><td>${esc(a)}</td><td class="lv">${esc(x.title)}${'★'.repeat(Math.max(0, x.lv - 1))}</td><td>${x.hit ?? '—'}%</td><td>${x.n}</td><td>${ag[a] ? '×' + ag[a].w : '—'}</td></tr>`).join('')}</table>`;
+  const ms = S.load('meetings', []).slice(-10).reverse();
+  $('#meetings').innerHTML = ms.map((m, i) => `<button type="button" class="mt" data-m="${i}"><b>▶ ${esc(m.name || '회의')} · ${esc({ BUY: '매수', HOLD: '관망', AVOID: '회피' }[m.decision] || m.decision || '')}</b><span>${new Date(m.at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} · ${m.lines.length}마디</span></button>`).join('') || '<p class="empty">아직 회의 기록이 없습니다.</p>';
+  $('#meetings').querySelectorAll('[data-m]').forEach(b => b.onclick = () => replay(ms[+b.dataset.m]));
   const mode = engine.cfg.mode, s = J.stats(mode);
   const pf = s.pf === Infinity ? '∞' : s.pf ?? '—';
   $('#stats').innerHTML = `<div class="grid3">
@@ -246,7 +288,7 @@ function renderRecord() {
   $('#calib').innerHTML = `<div class="grid3"><div><span>확신 65 미만</span><b>${c.low.hit ?? '—'}%</b><span>${c.low.n}건</span></div><div><span>65~79</span><b>${c.mid.hit ?? '—'}%</b><span>${c.mid.n}건</span></div><div><span>80 이상</span><b>${c.high.hit ?? '—'}%</b><span>${c.high.n}건</span></div></div>
     <p class="note">4시간 뒤 평균 수익률: BUY 의견 ${s.avgBuy ?? '—'}% · AVOID 의견 ${s.avgAvoid ?? '—'}% · 전체 후보 ${s.avgAll ?? '—'}%</p>`;
   const ls = J.lessons().slice(-15).reverse();
-  $('#lessons').innerHTML = ls.map(l => `<div class="row"><span><b>${esc(l.market.replace('KRW-', ''))}</b> <span class="muted">${esc(l.date)} · ${esc(l.outcome)}</span><br>${esc(l.text)}</span></div>`).join('') || '<p class="empty">아직 교훈이 없습니다.</p>';
+  $('#lessons').innerHTML = ls.map(l => `<div class="row"><span><b>${l.agent ? esc(l.agent) + ' · ' : ''}${esc(l.market.replace('KRW-', ''))}</b> <span class="muted">${esc(l.date)} · ${esc(l.outcome)}</span><br>${esc(l.text)}</span></div>`).join('') || '<p class="empty">아직 교훈이 없습니다.</p>';
 }
 
 // ── 탭
@@ -261,10 +303,10 @@ document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => showTab
 document.querySelectorAll('.filters button').forEach(b => b.onclick = () => { filter = b.dataset.f; document.querySelectorAll('.filters button').forEach(x => x.classList.toggle('on', x === b)); renderLog(); });
 
 // ── 설정
-const NUMS = ['capitalKRW', 'maxPositionPct', 'riskPerTradePct', 'dailyLossPct', 'maxTradesPerDay', 'maxOpen', 'minConfidence', 'analysisEveryMin', 'aiDailyBudgetKRW', 'debateRounds', 'candidates', 'approvalTimeoutMin', 'feePct', 'noEntryMin', 'flattenMin'];
+const NUMS = ['timeStopMin', 'partialTakePct', 'capitalKRW', 'maxPositionPct', 'riskPerTradePct', 'dailyLossPct', 'maxTradesPerDay', 'maxOpen', 'minConfidence', 'analysisEveryMin', 'aiDailyBudgetKRW', 'debateRounds', 'candidates', 'approvalTimeoutMin', 'feePct', 'noEntryMin', 'flattenMin'];
 function fillForm() {
   const c = S.settings(), f = $('#settings');
-  for (const k of ['bithumbKey', 'bithumbSecret', 'claudeKey', 'model', 'mode', ...NUMS]) if (f.elements[k]) f.elements[k].value = k in c ? c[k] : c.schedule[k];
+  for (const k of ['bithumbKey', 'bithumbSecret', 'claudeKey', 'model', 'collectModel', 'mode', ...NUMS]) if (f.elements[k]) f.elements[k].value = k in c ? c[k] : c.schedule[k];
   f.elements.breakerHardStop.value = String(!!c.breakerHardStop);
   f.elements.wdS.value = c.schedule.weekday[0]; f.elements.wdE.value = c.schedule.weekday[1];
   f.elements.weS.value = c.schedule.weekend[0]; f.elements.weE.value = c.schedule.weekend[1];
@@ -293,7 +335,7 @@ $('#settings').elements.favorites.addEventListener('change', drawCoins);
 $('#settings').onsubmit = ev => {
   ev.preventDefault();
   const f = ev.target, c = S.settings();
-  for (const k of ['bithumbKey', 'bithumbSecret', 'claudeKey', 'model', 'mode']) c[k] = f.elements[k].value.trim();
+  for (const k of ['bithumbKey', 'bithumbSecret', 'claudeKey', 'model', 'collectModel', 'mode']) c[k] = f.elements[k].value.trim();
   c.breakerHardStop = f.elements.breakerHardStop.value === 'true';
   c.coinMode = f.elements.coinMode.value === 'only' ? 'only' : 'auto';
   c.sound = f.elements.sound.value;

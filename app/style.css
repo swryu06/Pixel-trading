@@ -150,3 +150,11 @@ fieldset.coins legend{padding:0 4px;color:var(--acc)}
 .auto-card .err{color:var(--up);font-size:14px;min-height:1em;margin:6px 0 0}
 .auto-card .stat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:6px 0}
 .auto-card .stat div{background:#0b0f22;padding:8px;text-align:center;font-size:15px}.auto-card .stat span{display:block;color:var(--mute);font-size:12px}
+
+.sb{width:100%;border-collapse:collapse;font-size:14px}.sb th{color:var(--mute);font-weight:400;font-size:12px;text-align:left;padding:4px}.sb td{padding:6px 4px;border-top:1px solid #2e3668}
+.sb .lv{color:var(--acc)}
+.mt{display:flex;justify-content:space-between;gap:8px;align-items:center;width:100%;background:#0b0f22;border:2px solid #2e3668;padding:8px 10px;margin-bottom:6px;min-height:48px;cursor:pointer;text-align:left;font-size:14px}
+.mt span{color:var(--mute);font-size:12px}
+.recap .big{font-size:30px;margin:4px 0}
+.recap .grid3 div{background:#0b0f22;padding:8px;text-align:center}
+.recap .mvp{background:#2b2236;border:2px solid var(--acc);padding:10px;margin:10px 0;font-size:15px}

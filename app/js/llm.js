@@ -17,13 +17,14 @@ export function costUSD(model, u = {}) {
 }
 
 export class LLM {
-  constructor({ apiKey, model, onCost }) {
-    this.model = model;
+  constructor({ apiKey, model, collectModel, onCost }) {
+    this.model = model; this.collectModel = collectModel || '';
     this.onCost = onCost || (() => {});
     this.client = apiKey ? new Anthropic({ apiKey, dangerouslyAllowBrowser: true, maxRetries: 2 }) : null;
   }
   // schema 가 있으면 JSON 으로 받습니다. tools 가 있으면(웹 검색) 텍스트로 받습니다.
-  async ask({ system, user, schema, effort = 'medium', tools, maxTokens = 16000 }) {
+  async ask({ system, user, schema, effort = 'medium', tools, maxTokens = 16000, tier }) {
+    const model = tier === 'collect' && this.collectModel ? this.collectModel : this.model;
     if (!this.client) throw new Error('Claude API 키가 없습니다');
     const messages = [{ role: 'user', content: user }];
     const output_config = { effort };
@@ -31,11 +32,11 @@ export class LLM {
     let res, usd = 0; const tok = {}; const sources = [];
     for (let i = 0; i < 5; i++) {
       res = await this.client.beta.messages.create({
-        model: this.model, max_tokens: maxTokens, system, messages, output_config,
+        model, max_tokens: maxTokens, system, messages, output_config,
         ...(tools ? { tools } : {}),
-        ...(this.model.startsWith('claude-haiku') ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }),
+        ...(model.startsWith('claude-haiku') ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }),
       });
-      usd += costUSD(res.model || this.model, res.usage);
+      usd += costUSD(res.model || model, res.usage);
       for (const k of ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens']) tok[k] = (tok[k] || 0) + (res.usage?.[k] || 0);
       for (const b of res.content || []) if (b.type === 'web_search_tool_result' && Array.isArray(b.content)) for (const x of b.content) if (x.url) sources.push({ url: x.url, title: x.title || '', age: x.page_age || '' });
       if (res.stop_reason !== 'pause_turn') break;

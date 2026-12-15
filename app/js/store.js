@@ -23,6 +23,9 @@ export const DEFAULT_SETTINGS = {
   mode: 'dry',                    // dry: 가상 주문 · live: 실제 주문
   model: 'claude-opus-5-5',
   favorites: ['BTC', 'ETH', 'XRP', 'SOL'],
+  collectModel: '',               // 자료 수집 직원(NOVA·TARO·DIANA·VIBE·LEVI) 모델. ''면 위 모델과 같게
+  timeStopMin: 150,               // 시간 손절: 이 시간(분) 지나도 0.5R 못 가면 정리 (0=끔)
+  partialTakePct: 50,             // 목표가에서 이만큼(%) 먼저 팔고 나머지는 추적 손절 (0=끔, 전량 익절)
   coinMode: 'auto',               // auto: 거래대금 상위 + 고른 코인 / only: 고른 코인만
   sound: 'on',                    // off · on(무음 스위치 따름) · always(무음이어도 소리)
   candidates: 3,                  // 한 번에 애널리스트가 볼 후보 코인 수
@@ -64,8 +67,9 @@ export const saveState = s => save('state', s);
 export const RETENTION = {
   console: { id: 'console', label: '직원 대화', kind: 'bytes', max: 200_000, why: '폰 저장 공간(약 5MB)을 다른 기록과 나눠 쓰므로 대화는 최근 200KB, 대략 며칠 치만 남깁니다.' },
   journal: { id: 'journal', label: '거래 일지', kind: 'count', max: 1000, why: '성적 계산에 필요한 만큼. 하루 4회면 8개월 치입니다.' },
-  preds: { id: 'preds', label: '예측 채점', kind: 'count', max: 1500, why: '확신도 채점 표본. 하루 약 20건이면 두 달 치입니다.' },
-  lessons: { id: 'lessons', label: '교훈 메모', kind: 'count', max: 200, why: '회상은 최근 교훈 위주로 3개만 쓰므로 200개면 충분합니다.' },
+  preds: { id: 'preds', label: '예측 채점', kind: 'count', max: 3000, why: '확신도·직원 성적표 채점 표본. 하루 약 40건이면 두 달 치입니다.' },
+  lessons: { id: 'lessons', label: '교훈 메모', kind: 'count', max: 400, why: '회상은 최근 교훈 위주로 3개만 쓰므로 200개면 충분합니다.' },
+  meetings: { id: 'meetings', label: '회의 기록', kind: 'count', max: 30, why: '회의 다시 보기용. 최근 30번이면 충분합니다.' },
   asks: { id: 'asks', label: '결재 기록', kind: 'count', max: 300, why: '승인·반려 이력 확인용.' },
 };
 
