@@ -180,7 +180,7 @@ document.querySelectorAll('.filters button').forEach(b => b.onclick = () => { fi
 const NUMS = ['capitalKRW', 'maxPositionPct', 'riskPerTradePct', 'dailyLossPct', 'maxTradesPerDay', 'maxOpen', 'minConfidence', 'analysisEveryMin', 'aiDailyBudgetKRW', 'debateRounds', 'candidates', 'approvalTimeoutMin', 'feePct', 'noEntryMin', 'flattenMin'];
 function fillForm() {
   const c = S.settings(), f = $('#settings');
-  for (const k of ['bithumbKey', 'bithumbSecret', 'claudeKey', 'model', 'proxy', 'mode', ...NUMS]) if (f.elements[k]) f.elements[k].value = k in c ? c[k] : c.schedule[k];
+  for (const k of ['bithumbKey', 'bithumbSecret', 'claudeKey', 'model', 'mode', ...NUMS]) if (f.elements[k]) f.elements[k].value = k in c ? c[k] : c.schedule[k];
   f.elements.breakerHardStop.value = String(!!c.breakerHardStop);
   f.elements.wdS.value = c.schedule.weekday[0]; f.elements.wdE.value = c.schedule.weekday[1];
   f.elements.weS.value = c.schedule.weekend[0]; f.elements.weE.value = c.schedule.weekend[1];
@@ -190,7 +190,7 @@ function fillForm() {
 $('#settings').onsubmit = ev => {
   ev.preventDefault();
   const f = ev.target, c = S.settings();
-  for (const k of ['bithumbKey', 'bithumbSecret', 'claudeKey', 'model', 'proxy', 'mode']) c[k] = f.elements[k].value.trim();
+  for (const k of ['bithumbKey', 'bithumbSecret', 'claudeKey', 'model', 'mode']) c[k] = f.elements[k].value.trim();
   c.breakerHardStop = f.elements.breakerHardStop.value === 'true';
   for (const k of NUMS) { const v = Number(f.elements[k].value); if (!Number.isFinite(v)) continue; if (k in c.schedule) c.schedule[k] = v; else c[k] = v; }
   c.schedule.weekday = [f.elements.wdS.value || '18:00', f.elements.wdE.value || '21:00'];
@@ -210,12 +210,12 @@ $('#reset-dry').onclick = () => {
   if (engine.st.positions.length) { $('#t-out').textContent = '보유 코인이 있어 초기화하지 않았습니다.'; return; }
   engine.resetDry(); $('#t-out').textContent = '가상 잔고와 가상 거래 기록을 초기화했습니다.';
 };
-const formApi = () => { const f = $('#settings'); return { key: f.elements.bithumbKey.value.trim(), secret: f.elements.bithumbSecret.value.trim(), proxy: f.elements.proxy.value.trim() }; };
+const formApi = () => { const f = $('#settings'); return { key: f.elements.bithumbKey.value.trim(), secret: f.elements.bithumbSecret.value.trim() }; };
 $('#t-public').onclick = async () => {
   const out = $('#t-out'); out.textContent = '빗썸 시세 확인 중…';
   try {
     const { Bithumb } = await import('./bithumb.js');
-    const api = new Bithumb({ base: formApi().proxy });
+    const api = new Bithumb({});
     const [ms, t] = await Promise.all([api.markets(), api.ticker('KRW-BTC')]);
     out.textContent = `✓ 빗썸 시세 연결 성공\n원화 마켓 ${ms.filter(m => m.market.startsWith('KRW-')).length}개 · 비트코인 ${won(+t[0].trade_price)}원`;
   } catch (e) { out.textContent = '✗ ' + redact(e.message); }
@@ -224,7 +224,7 @@ $('#t-private').onclick = async () => {
   const out = $('#t-out'); out.textContent = '잔고 확인 중…';
   try {
     const { Bithumb } = await import('./bithumb.js');
-    const a = formApi(); const api = new Bithumb({ key: a.key, secret: a.secret, base: a.proxy });
+    const a = formApi(); const api = new Bithumb({ key: a.key, secret: a.secret });
     const acc = await api.accounts();
     out.textContent = '✓ 빗썸 계좌 연결 성공\n' + acc.filter(x => +x.balance > 0 || +x.locked > 0).map(x => `${x.currency} ${x.currency === 'KRW' ? won(+x.balance) : x.balance}`).join('\n');
   } catch (e) { out.textContent = '✗ ' + redact(e.message); }

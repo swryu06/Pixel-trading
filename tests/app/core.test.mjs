@@ -26,11 +26,11 @@ test('주문 요청은 본문의 query_hash 를 실어 JSON 으로 보낸다', a
   assert.equal(p.query_hash, qh); assert.equal(p.query_hash_alg, 'SHA512'); assert.equal(p.access_key, 'ak');
 });
 
-test('빗썸 오류 메시지를 읽어 준다, 네트워크 차단은 CORS 안내', async () => {
+test('빗썸 오류 메시지를 읽어 준다, 네트워크 오류는 network', async () => {
   const api = new Bithumb({ key: 'a', secret: 'b' }, async () => new Response('{"error":{"name":"invalid_access_key","message":"잘못된 키"}}', { status: 401 }));
   await assert.rejects(api.accounts(), /401.*invalid_access_key/);
   const api2 = new Bithumb({}, async () => { throw new TypeError('Load failed'); });
-  await assert.rejects(api2.markets(), e => e.kind === 'network' && /중계/.test(e.message));
+  await assert.rejects(api2.markets(), e => e.kind === 'network' && /인터넷/.test(e.message));
   await assert.rejects(new Bithumb({}).accounts(), e => e.kind === 'nokey');
 });
 

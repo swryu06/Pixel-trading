@@ -34,7 +34,7 @@ export class Engine {
   reload() {
     this.cfg = S.settings();
     this.st = S.state();
-    this.api = new Bithumb({ key: this.cfg.bithumbKey, secret: this.cfg.bithumbSecret, base: this.cfg.proxy });
+    this.api = new Bithumb({ key: this.cfg.bithumbKey, secret: this.cfg.bithumbSecret });
     this.llm = new LLM({ apiKey: this.cfg.claudeKey, model: this.cfg.model, onCost: (usd, u) => {
       this.st.day.aiKRW += usd * this.cfg.usdKrw;
       for (const [k, f] of [['input', 'input_tokens'], ['output', 'output_tokens'], ['cacheRead', 'cache_read_input_tokens'], ['cacheCreation', 'cache_creation_input_tokens']]) this.usage[k] += u?.[f] || 0;

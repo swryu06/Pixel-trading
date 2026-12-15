@@ -54,7 +54,7 @@ export class Bithumb {
       res = await this.fetch(url, { method, headers, body: body ? JSON.stringify(body) : undefined });
     } catch (e) {
       // 브라우저가 막으면(CORS) 응답 없이 TypeError 가 납니다
-      throw new BithumbError(0, `빗썸에 연결하지 못했습니다 (${e.message}). 브라우저 차단(CORS)일 수 있어요. 설정의 '중계 주소'를 쓰세요.`, 'network');
+      throw new BithumbError(0, `빗썸에 연결하지 못했습니다 (${e.message}). 인터넷 연결을 확인하세요. 계속되면 이 화면을 캡처해 Claude에게 보여 주세요.`, 'network');
     }
     const text = await res.text();
     let data; try { data = text ? JSON.parse(text) : null; } catch { data = text; }

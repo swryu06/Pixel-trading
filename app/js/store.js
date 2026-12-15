@@ -22,7 +22,6 @@ export const DEFAULT_SETTINGS = {
   bithumbKey: '', bithumbSecret: '', claudeKey: '',
   mode: 'dry',                    // dry: 가상 주문 · live: 실제 주문
   model: 'claude-opus-5-5',
-  proxy: '',                      // 빗썸 직접 호출이 막히면 '/bithumb' 같은 중계 주소
   favorites: ['BTC', 'ETH', 'XRP', 'SOL'],
   candidates: 3,                  // 한 번에 애널리스트가 볼 후보 코인 수
   capitalKRW: 1000000,            // 이 앱에 맡긴 돈 (dry 시작 잔고이기도 함)
