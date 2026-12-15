@@ -1,0 +1,57 @@
+// AWS 전달 서버 경로 시험: 앱 → (https://IP.sslip.io 를 로컬 Caddy로 돌림) → Caddy → 가짜 빗썸
+// 실행: CADDY=/path/to/caddy node tests/app/e2e-relay.cjs
+const { chromium } = require('playwright');
+const http = require('http'), fs = require('fs'), path = require('path'), { spawn } = require('child_process');
+const ROOT = path.join(__dirname, '../..');
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.sh': 'text/plain', '.json': 'application/json', '.woff2': 'font/woff2', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const site = http.createServer((q, r) => { let p = path.join(ROOT, decodeURIComponent(q.url.split('?')[0]).replace(/^\/Pixel-trading/, '')); if (p.endsWith('/')) p += 'index.html'; fs.readFile(p, (e, d) => { if (e) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'content-type': types[path.extname(p)] || 'application/octet-stream' }); r.end(d); }); }).listen(8124);
+const seen = [];
+const bithumb = http.createServer((q, r) => {
+  seen.push({ url: q.url, auth: !!q.headers.authorization, relayKey: q.headers['x-relay-key'] || null, origin: q.headers.origin || null });
+  const u = new URL(q.url, 'http://x');
+  let body = {};
+  if (u.pathname === '/v1/ticker') body = [{ market: 'KRW-BTC', trade_price: 140000000 }];
+  if (u.pathname === '/v1/accounts') body = q.headers.authorization ? [{ currency: 'KRW', balance: '500000', locked: '0' }] : { error: { name: 'no', message: 'auth' } };
+  r.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' }); r.end(JSON.stringify(body));
+}).listen(9921);
+const KEY = 'feedbeefcafe0123456789ab';
+const caddy = spawn(process.env.CADDY || 'caddy', ['run', '--config', path.join(ROOT, 'relay/Caddyfile')], { env: { ...process.env, SITE: 'http://localhost:9920', RELAY_KEY: KEY, APP_ORIGIN: 'http://localhost:8124', UPSTREAM: 'http://127.0.0.1:9921' }, stdio: 'ignore' });
+
+(async () => {
+  await new Promise(r => setTimeout(r, 1500));
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://localhost:8124' });
+  const page = await ctx.newPage();
+  const errors = []; page.on('pageerror', e => errors.push(e.message));
+  // https://3-38-120-15.sslip.io → 로컬 Caddy (응답 헤더는 Caddy 그대로 → 브라우저 CORS 검사도 진짜로 받음)
+  await page.route('https://3-38-120-15.sslip.io/**', async route => {
+    const u = new URL(route.request().url());
+    const res = await route.fetch({ url: 'http://localhost:9920' + u.pathname + u.search });
+    await route.fulfill({ response: res });
+  });
+  await page.addInitScript(k => { if (sessionStorage.getItem('s')) return; sessionStorage.setItem('s', 1); localStorage.clear(); localStorage.setItem('pt.settings', JSON.stringify({ relayKey: k, bithumbKey: 'ak', bithumbSecret: 'sk' })); }, KEY);
+  await page.goto('http://localhost:8124/Pixel-trading/app/');
+  await page.click('[data-tab=settings]'); await page.waitForTimeout(800);
+  const pw = await page.inputValue('[name=relayKey]');
+  await page.click('#relay-copy'); await page.waitForTimeout(300);
+  const clip = await page.evaluate(() => navigator.clipboard.readText());
+  await page.fill('[name=relayIP]', '3.38.120.15');
+  await page.click('#relay-test'); await page.waitForFunction(() => !/확인 중/.test(document.querySelector('#relay-out').textContent), null, { timeout: 10000 });
+  const relayOut = await page.textContent('#relay-out');
+  await page.click('#t-private'); await page.waitForFunction(() => !/확인 중/.test(document.querySelector('#t-out').textContent), null, { timeout: 10000 });
+  const balOut = await page.textContent('#t-out');
+  await page.evaluate(() => document.querySelector('fieldset.relay').scrollIntoView());
+  await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/r1-relay.png' });
+  // 비밀번호가 틀리면 거절되는지
+  await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('pt.settings')); s.relayKey = 'wrong'; localStorage.setItem('pt.settings', JSON.stringify(s)); });
+  await page.click('#t-public'); await page.waitForFunction(() => !/확인 중/.test(document.querySelector('#t-out').textContent), null, { timeout: 10000 });
+  const wrongOut = await page.textContent('#t-out');
+  await browser.close(); site.close(); bithumb.close(); caddy.kill();
+  const acc = seen.find(s => s.url.startsWith('/v1/accounts'));
+  const ok = pw === KEY && clip.includes(`RELAY_KEY='${KEY}'`) && !clip.includes('__RELAY_KEY__')
+    && relayOut.startsWith('✓') && balOut.includes('500,000') && acc?.auth && !acc.relayKey && !acc.origin
+    && wrongOut.includes('비밀번호') && !errors.length;
+  console.log(JSON.stringify({ relayOut, balOut, wrongOut, acc, errors }, null, 1));
+  console.log(ok ? 'RELAY E2E OK' : 'RELAY E2E FAIL'); process.exit(ok ? 0 : 1);
+})().catch(e => { console.error(e); caddy.kill(); process.exit(1); });

@@ -1,0 +1,51 @@
+# 픽셀 트레이딩 전달 서버: 폰 앱 → (이 서버의 고정 IP) → 빗썸
+# 빗썸 키는 여기 없습니다. 폰이 서명한 요청을 그대로 전달만 합니다.
+{
+	admin off
+}
+
+{$SITE} {
+	@preflight method OPTIONS
+	handle @preflight {
+		header Access-Control-Allow-Origin "{$APP_ORIGIN}"
+		header Access-Control-Allow-Headers "authorization, content-type, accept, x-relay-key"
+		header Access-Control-Allow-Methods "GET, POST, DELETE, OPTIONS"
+		header Access-Control-Max-Age "86400"
+		header Vary "Origin"
+		respond 204
+	}
+
+	# 서버가 살아 있는지 확인 (비밀번호 없이)
+	handle /health {
+		header Access-Control-Allow-Origin "{$APP_ORIGIN}"
+		respond "ok" 200
+	}
+
+	# 앱 비밀번호가 틀리면 거절
+	@nokey not header X-Relay-Key "{$RELAY_KEY}"
+	handle @nokey {
+		header Access-Control-Allow-Origin "{$APP_ORIGIN}"
+		respond "relay key mismatch" 403
+	}
+
+	# 빗썸 API 경로만 전달
+	handle /v1/* {
+		header >Access-Control-Allow-Origin "{$APP_ORIGIN}"
+		header >Vary "Origin"
+		reverse_proxy {$UPSTREAM} {
+			header_up Host {http.reverse_proxy.upstream.host}
+			header_up -X-Relay-Key
+			header_up -Origin
+			header_up -Referer
+			header_up -X-Forwarded-For
+			header_up -X-Forwarded-Host
+			header_up -X-Forwarded-Proto
+			header_down -Access-Control-Allow-Origin
+		}
+	}
+
+	handle {
+		header Access-Control-Allow-Origin "{$APP_ORIGIN}"
+		respond "not found" 404
+	}
+}

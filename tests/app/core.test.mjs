@@ -115,3 +115,14 @@ test('직원 성적표: 잘 맞히면 가중치가 오르고, 자주 틀리면 �
   assert.equal(s.DIANA.hit, 30); assert.ok(s.DIANA.w < 0.6);
   assert.equal(s.NOVA.w, 1); assert.equal(s.LEVI.n, 0);
 });
+
+test('전달 서버 주소: 고정 IP → https://IP.sslip.io, 잘못된 값은 빈 문자열', async () => {
+  const { relayBase, bithumbFor } = await import('../../app/js/bithumb.js');
+  assert.equal(relayBase('3.38.120.15'), 'https://3-38-120-15.sslip.io');
+  assert.equal(relayBase(' 3.38.120.15 '), 'https://3-38-120-15.sslip.io');
+  assert.equal(relayBase('abc'), ''); assert.equal(relayBase(''), '');
+  const a = bithumbFor({ relayIP: '1.2.3.4', relayKey: 'k', bithumbKey: 'x', bithumbSecret: 'y' });
+  assert.equal(a.base, 'https://1-2-3-4.sslip.io'); assert.equal(a.relayKey, 'k');
+  const b = bithumbFor({ relayIP: '', relayKey: 'k' });
+  assert.equal(b.base, 'https://api.bithumb.com'); assert.equal(b.relayKey, '');
+});

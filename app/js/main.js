@@ -6,6 +6,7 @@ import { PHASE_LABEL, toHM } from './schedule.js';
 import * as S from './store.js';
 import * as J from './journal.js';
 import { redact } from './redact.js';
+import { bithumbFor, relayBase } from './bithumb.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -325,7 +326,9 @@ document.querySelectorAll('.filters button').forEach(b => b.onclick = () => { fi
 const NUMS = ['timeStopMin', 'partialTakePct', 'capitalKRW', 'maxPositionPct', 'riskPerTradePct', 'dailyLossPct', 'maxTradesPerDay', 'maxOpen', 'minConfidence', 'analysisEveryMin', 'aiDailyBudgetKRW', 'debateRounds', 'candidates', 'approvalTimeoutMin', 'feePct', 'noEntryMin', 'flattenMin'];
 function fillForm() {
   const c = S.settings(), f = $('#settings');
-  for (const k of ['bithumbKey', 'bithumbSecret', 'claudeKey', 'model', 'collectModel', 'mode', ...NUMS]) if (f.elements[k]) f.elements[k].value = k in c ? c[k] : c.schedule[k];
+  if (!c.relayKey) { c.relayKey = [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join(''); S.saveSettings(c); }
+  loadScript(c.relayKey);
+  for (const k of ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayIP', 'relayKey', 'model', 'collectModel', 'mode', ...NUMS]) if (f.elements[k]) f.elements[k].value = k in c ? c[k] : c.schedule[k];
   f.elements.breakerHardStop.value = String(!!c.breakerHardStop);
   f.elements.wdS.value = c.schedule.weekday[0]; f.elements.wdE.value = c.schedule.weekday[1];
   f.elements.weS.value = c.schedule.weekend[0]; f.elements.weE.value = c.schedule.weekend[1];
@@ -354,7 +357,8 @@ $('#settings').elements.favorites.addEventListener('change', drawCoins);
 $('#settings').onsubmit = ev => {
   ev.preventDefault();
   const f = ev.target, c = S.settings();
-  for (const k of ['bithumbKey', 'bithumbSecret', 'claudeKey', 'model', 'collectModel', 'mode']) c[k] = f.elements[k].value.trim();
+  for (const k of ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayIP', 'model', 'collectModel', 'mode']) c[k] = f.elements[k].value.trim();
+  if (c.relayIP && !relayBase(c.relayIP)) { $('#t-out').textContent = '서버 고정 IP는 1.2.3.4 같은 숫자 형식으로 넣어 주세요.'; return; }
   c.breakerHardStop = f.elements.breakerHardStop.value === 'true';
   c.coinMode = f.elements.coinMode.value === 'only' ? 'only' : 'auto';
   c.sound = f.elements.sound.value;
@@ -368,7 +372,8 @@ $('#settings').onsubmit = ev => {
   const wasLive = engine.cfg.mode === 'live';
   if (c.mode !== engine.cfg.mode && engine.st.positions.length) { $('#t-out').textContent = '보유 중인 코인을 모두 판 뒤에 가상↔실전을 바꿀 수 있습니다.'; return; }
   if (c.mode !== engine.cfg.mode && engine.st.auto?.on) { $('#t-out').textContent = '오토 모드를 멈춘 뒤에 가상↔실전을 바꿀 수 있습니다.'; return; }
-  if (c.mode === 'live' && !wasLive && !c.bithumbKey) { $('#t-out').textContent = '실전 모드는 빗썸 키가 필요합니다.'; return; }
+  if (c.mode === 'live' && !wasLive && !c.bithumbKey) { $('#t-out').textContent = '자동 주문은 빗썸 키가 필요합니다.'; return; }
+  if (c.mode === 'live' && !wasLive && !c.relayIP) { $('#t-out').textContent = '자동 주문은 AWS 전달 서버(고정 IP)가 필요합니다. 아래 "AWS 전달 서버"를 먼저 설정하세요.'; return; }
   S.saveSettings(c);
   const running = !!engine.timer; engine.stop(); engine.reload(); if (running) engine.start();
   $('#t-out').textContent = '저장했습니다.' + (c.mode === 'live' && !wasLive ? ' ⚠ 이제부터 승인하면 실제 주문이 나갑니다.' : '');
@@ -380,11 +385,34 @@ $('#reset-dry').onclick = () => {
   engine.resetDry(); $('#t-out').textContent = '가상 잔고와 가상 거래 기록을 초기화했습니다.';
 };
 const formApi = () => { const f = $('#settings'); return { key: f.elements.bithumbKey.value.trim(), secret: f.elements.bithumbSecret.value.trim() }; };
+const formCfg = () => { const f = $('#settings'); return { relayIP: f.elements.relayIP.value.trim(), relayKey: S.settings().relayKey }; };
+// AWS 설치 스크립트: 미리 받아 두어야 버튼을 누르자마자 복사됨 (사파리는 누른 순간에만 복사 허용)
+let scriptText = '';
+async function loadScript(key) {
+  try { const r = await fetch('../relay/install.sh', { cache: 'no-cache' }); if (!r.ok) return; const t = await r.text(); scriptText = t.replace('__RELAY_KEY__', key); $('#relay-script').value = scriptText; } catch { /* 오프라인 */ }
+}
+$('#relay-copy').onclick = async () => {
+  const out = $('#relay-out');
+  if (!scriptText) { out.textContent = '스크립트를 불러오는 중입니다. 잠시 뒤 다시 눌러 주세요.'; return; }
+  try { await navigator.clipboard.writeText(scriptText); out.textContent = '✓ 복사했습니다. AWS의 시작 스크립트 칸에 붙여 넣으세요.'; }
+  catch { $('#relay-script').classList.remove('hide'); $('#relay-script').select(); out.textContent = '아래 칸을 길게 눌러 전체 선택 → 복사하세요.'; }
+  beep(SFX.tap, 0.03);
+};
+$('#relay-test').onclick = async () => {
+  const out = $('#relay-out'), c = formCfg(), base = relayBase(c.relayIP);
+  if (!base) { out.textContent = '서버 고정 IP를 먼저 넣어 주세요 (예: 3.38.1.2).'; return; }
+  out.textContent = '서버 확인 중…';
+  try {
+    const h = await fetch(base + '/health', { cache: 'no-store' }).then(r => r.text()).catch(() => '');
+    if (h.trim() !== 'ok') { out.textContent = `✗ 서버(${base})에 닿지 않습니다.\n· 서버를 만든 지 5분이 안 됐으면 조금 기다리세요 (설치·인증서 발급 중)\n· AWS 방화벽(네트워킹)에 HTTPS 443, HTTP 80이 열려 있는지\n· 고정 IP를 서버에 붙였는지 확인하세요`; return; }
+    const [t] = await bithumbFor(c, {}).ticker('KRW-BTC');
+    out.textContent = `✓ 서버 연결 성공 · 빗썸 시세 받음 (비트코인 ${won(+t.trade_price)}원)\n이제 빗썸 API 키를 이 IP(${c.relayIP})로 발급해서 위 칸에 넣고 '잔고 확인'을 눌러 보세요.`;
+  } catch (e) { out.textContent = '✗ ' + redact(e.message); }
+};
 $('#t-public').onclick = async () => {
   const out = $('#t-out'); out.textContent = '빗썸 시세 확인 중…';
   try {
-    const { Bithumb } = await import('./bithumb.js');
-    const api = new Bithumb({});
+    const api = bithumbFor(formCfg(), {});
     const [ms, t] = await Promise.all([api.markets(), api.ticker('KRW-BTC')]);
     out.textContent = `✓ 빗썸 시세 연결 성공\n원화 마켓 ${ms.filter(m => m.market.startsWith('KRW-')).length}개 · 비트코인 ${won(+t[0].trade_price)}원`;
   } catch (e) { out.textContent = '✗ ' + redact(e.message); }
@@ -392,8 +420,7 @@ $('#t-public').onclick = async () => {
 $('#t-private').onclick = async () => {
   const out = $('#t-out'); out.textContent = '잔고 확인 중…';
   try {
-    const { Bithumb } = await import('./bithumb.js');
-    const a = formApi(); const api = new Bithumb({ key: a.key, secret: a.secret });
+    const api = bithumbFor(formCfg(), formApi());
     const acc = await api.accounts();
     out.textContent = '✓ 빗썸 계좌 연결 성공\n' + acc.filter(x => +x.balance > 0 || +x.locked > 0).map(x => `${x.currency} ${x.currency === 'KRW' ? won(+x.balance) : x.balance}`).join('\n');
   } catch (e) { out.textContent = '✗ ' + redact(e.message); }

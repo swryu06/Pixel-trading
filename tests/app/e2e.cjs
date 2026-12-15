@@ -5,7 +5,7 @@ const path = require('path');
 const http = require('http'); const fs = require('fs');
 const ROOT = path.join(__dirname, '../../app');
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
-const srv = http.createServer((q, r) => { let p = path.join(ROOT, decodeURIComponent(q.url.split('?')[0])); if (p.endsWith('/')) p += 'index.html'; fs.readFile(p, (e, d) => { if (e) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'content-type': types[path.extname(p)] || 'application/octet-stream' }); r.end(d); }); }).listen(8123);
+const srv = http.createServer((q, r) => { const u = decodeURIComponent(q.url.split('?')[0]); let p = u.startsWith('/relay/') ? path.join(ROOT, '..', u) : path.join(ROOT, u); if (p.endsWith('/')) p += 'index.html'; fs.readFile(p, (e, d) => { if (e) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'content-type': types[path.extname(p)] || 'application/octet-stream' }); r.end(d); }); }).listen(8123);
 
 const MK = ['BTC', 'ETH', 'XRP', 'SOL', 'DOGE', 'USDT'];
 const BASE = { BTC: 140000000, ETH: 5000000, XRP: 3000, SOL: 250000, DOGE: 500, USDT: 1450 };

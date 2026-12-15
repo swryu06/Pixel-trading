@@ -1,5 +1,5 @@
 // 사무실 운영: 시간표 확인 → 보유 감시 → 분석 → 제안 → 대표님 승인 → 주문
-import { Bithumb } from './bithumb.js';
+import { bithumbFor } from './bithumb.js';
 import { LLM } from './llm.js';
 import { snapshot } from './market.js';
 import { runResearch, reflect } from './agents.js';
@@ -37,13 +37,13 @@ export class Engine {
   reload() {
     this.cfg = S.settings();
     this.st = S.state();
-    this.api = new Bithumb({ key: this.cfg.bithumbKey, secret: this.cfg.bithumbSecret });
+    this.api = bithumbFor(this.cfg);
     this.llm = new LLM({ apiKey: this.cfg.claudeKey, model: this.cfg.model, collectModel: this.cfg.collectModel, onCost: (usd, u) => {
       this.st.day.aiKRW += usd * this.cfg.usdKrw;
       for (const [k, f] of [['input', 'input_tokens'], ['output', 'output_tokens'], ['cacheRead', 'cache_read_input_tokens'], ['cacheCreation', 'cache_creation_input_tokens']]) this.usage[k] += u?.[f] || 0;
       this.save();
     } });
-    registerSecrets([this.cfg.bithumbKey, this.cfg.bithumbSecret, this.cfg.claudeKey]);
+    registerSecrets([this.cfg.bithumbKey, this.cfg.bithumbSecret, this.cfg.claudeKey, this.cfg.relayKey]);
     this.broker = new Broker(this.api, this.cfg);
   }
   save() { S.saveState(this.st); this.ui.render(this); }

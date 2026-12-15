@@ -34,9 +34,19 @@ export class BithumbError extends Error {
   constructor(status, msg, kind) { super(msg); this.status = status; this.kind = kind; }
 }
 
+// AWS 전달 서버 주소: 고정 IP 1.2.3.4 → https://1-2-3-4.sslip.io (설치 스크립트가 HTTPS 인증서를 자동으로 받음)
+export const relayBase = ip => {
+  const v = String(ip || '').trim();
+  if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(v)) return '';
+  return `https://${v.replace(/\./g, '-')}.sslip.io`;
+};
+// 설정값으로 빗썸 클라이언트 만들기 (전달 서버가 있으면 그쪽으로)
+export const bithumbFor = (cfg, keys = { key: cfg.bithumbKey, secret: cfg.bithumbSecret }) =>
+  new Bithumb({ ...keys, base: relayBase(cfg.relayIP), relayKey: relayBase(cfg.relayIP) ? cfg.relayKey : '' });
+
 export class Bithumb {
-  constructor({ key = '', secret = '', base = '' } = {}, fetchImpl = globalThis.fetch.bind(globalThis)) {
-    this.key = key; this.secret = secret;
+  constructor({ key = '', secret = '', base = '', relayKey = '' } = {}, fetchImpl = globalThis.fetch.bind(globalThis)) {
+    this.key = key; this.secret = secret; this.relayKey = relayKey;
     this.base = (base || 'https://api.bithumb.com').replace(/\/$/, '');
     this.fetch = fetchImpl;
   }
@@ -44,6 +54,7 @@ export class Bithumb {
     const qs = queryString(params);
     const url = `${this.base}${path}${qs ? '?' + qs : ''}`;
     const headers = { accept: 'application/json' };
+    if (this.relayKey) headers['x-relay-key'] = this.relayKey;
     if (auth) {
       if (!this.key || !this.secret) throw new BithumbError(0, '빗썸 API 키가 없습니다', 'nokey');
       headers.authorization = await authHeader(this.key, this.secret, body ? queryString(body) : qs);
@@ -54,12 +65,14 @@ export class Bithumb {
       res = await this.fetch(url, { method, headers, body: body ? JSON.stringify(body) : undefined });
     } catch (e) {
       // 브라우저가 막으면(CORS) 응답 없이 TypeError 가 납니다
+      if (this.relayKey) throw new BithumbError(0, `AWS 전달 서버에 연결하지 못했습니다 (${e.message}). 서버가 켜져 있는지, 방화벽에 HTTPS(443)를 열었는지 확인하세요.`, 'network');
       throw new BithumbError(0, `빗썸에 연결하지 못했습니다 (${e.message}). 인터넷 연결을 확인하세요. 계속되면 이 화면을 캡처해 Claude에게 보여 주세요.`, 'network');
     }
     const text = await res.text();
     let data; try { data = text ? JSON.parse(text) : null; } catch { data = text; }
     if (!res.ok) {
       const err = data && data.error ? `${data.error.name || ''} ${data.error.message || ''}`.trim() : String(text).slice(0, 200);
+      if (res.status === 403 && /relay key/.test(text)) throw new BithumbError(403, '전달 서버 비밀번호가 다릅니다. ⚙의 서버 비밀번호와 설치 스크립트의 비밀번호가 같아야 합니다.', 'relay');
       throw new BithumbError(res.status, `빗썸 오류 ${res.status}: ${err}`, 'api');
     }
     return data;
