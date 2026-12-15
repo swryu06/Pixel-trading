@@ -1,5 +1,6 @@
 import { Office, AGENTS } from './office.js';
-import { Engine, EXIT_LABEL } from './engine.js';
+import { Engine, EXIT_LABEL, MODE_LABEL } from './engine.js';
+const ML = m => MODE_LABEL[m] || '가상';
 import { ROSTER } from './agents.js';
 import { PHASE_LABEL, toHM } from './schedule.js';
 import * as S from './store.js';
@@ -118,11 +119,12 @@ const ui = {
   levels: l => office.setLevels(l),
 };
 const engine = new Engine(ui);
+window.__engine = engine; // 테스트용
 
 // ── 화면 그리기
 function render(e = engine) {
   const ph = e.ph(), st = e.st, cfg = e.cfg;
-  const m = $('#mode'); m.textContent = cfg.mode === 'live' ? '💰 실전' : '🧪 가상'; m.className = 'chip' + (cfg.mode === 'live' ? ' live' : '');
+  const m = $('#mode'); m.textContent = { live: '💰 실전', hand: '✋ 직접' }[cfg.mode] || '🧪 가상'; m.className = 'chip' + (cfg.mode !== 'dry' ? ' live' : '');
   const p = $('#phase'); p.className = 'chip ' + ph.phase;
   p.textContent = ph.phase === 'off' ? `${PHASE_LABEL.off}` : `${ph.extra ? '임시 근무 · ' : ''}${PHASE_LABEL[ph.phase]} · 반납까지 ${Math.floor(ph.minutesLeft / 60)}:${String(ph.minutesLeft % 60).padStart(2, '0')}`;
   const brake = e.brakeLevel;
@@ -190,23 +192,29 @@ function renderApproval(p, cfg) {
   if (box.dataset.id === p.id) { box.querySelector('.left').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`; return; }
   box.dataset.id = p.id; box.classList.remove('hide');
   box.innerHTML = `
-    <h3>📝 결재 요청 · ${esc(p.name)} 매수</h3>
+    <h3>📝 ${cfg.mode === 'hand' ? '매수 추천' : '결재 요청'} · ${esc(p.name)} 매수</h3>
     <p>${esc(p.thesis)}</p>
     <div class="nums">
       <div><span>금액</span>${won(p.krw)}원</div>
       <div><span>손절</span><b class="dn">-${p.stopPct}%</b></div>
       <div><span>목표</span><b class="up">+${p.targetPct}%</b></div>
     </div>
-    <p class="muted">손절 시 최대 손실 약 ${won(p.maxLossKRW)}원 · 최종 확신 ${p.conf} · ${cfg.mode === 'live' ? '<b class="up">실제 주문</b>' : '가상 주문'}</p>
+    <p class="muted">손절 시 최대 손실 약 ${won(p.maxLossKRW)}원 · 최종 확신 ${p.conf} · ${cfg.mode === 'live' ? '<b class="up">실제 주문</b>' : cfg.mode === 'hand' ? '<b class="up">빗썸 앱에서 직접 주문</b>' : '가상 주문'}</p>
     <details><summary>토론 요약 · 무효화 조건 · 사전 부검</summary>
       <p><b class="up">BULL</b> ${esc(p.reasons.bull)}</p><p><b class="dn">BEAR</b> ${esc(p.reasons.bear)}</p>
       <p><b>무효화</b> ${esc(p.invalidation)}</p><p><b>실패한다면</b> ${esc(p.premortem)}</p>
       <p><b>핵심 근거</b> ${esc((p.evidence || []).join(' / '))}</p>
     </details>
     <p class="muted">남은 시간 <b class="left"></b></p>
-    <div class="btns"><button class="ok" id="ap-yes">승인</button><button class="no" id="ap-no">반려</button></div>`;
+    ${cfg.mode === 'hand' ? `<div class="hand"><p>① 빗썸 앱 → ${esc(p.market.slice(4))} → <b>시장가 매수 ${won(p.krw)}원</b><br>② 체결되면 아래 칸을 확인하고 '샀어요'</p>
+      <div class="two"><label>평균 매수가<input id="ap-px" type="number" inputmode="decimal" step="any" value="${p.price}"></label><label>산 금액 (원)<input id="ap-krw" type="number" inputmode="numeric" value="${p.krw}"></label></div></div>` : ''}
+    <div class="btns"><button class="ok" id="ap-yes">${cfg.mode === 'hand' ? '샀어요' : '승인'}</button><button class="no" id="ap-no">${cfg.mode === 'hand' ? '안 살래요' : '반려'}</button></div>`;
   box.querySelector('.left').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
-  $('#ap-yes').onclick = () => { $('#ap-yes').disabled = true; engine.approve().catch(err => ui.say('GUARD', `승인 처리 실패: ${err.message}`)); };
+  $('#ap-yes').onclick = () => {
+    const fill = cfg.mode === 'hand' ? { price: +$('#ap-px').value, krw: +$('#ap-krw').value } : null;
+    $('#ap-yes').disabled = true;
+    engine.approve('승인', fill).catch(err => { $('#ap-yes').disabled = false; ui.say('GUARD', `승인 처리 실패: ${err.message}`); });
+  };
   $('#ap-no').onclick = () => engine.reject();
 }
 
@@ -227,6 +235,7 @@ function renderVerdict() {
   fitVerdict();
 }
 
+const soldDraft = {};
 function renderTrade(e) {
   renderVerdict();
   const st = e.st, ur = e.unrealized();
@@ -234,22 +243,32 @@ function renderTrade(e) {
     ['실현 손익', `<b class="${signCls(st.day.realized)}">${won(st.day.realized)}</b>`], ['평가 손익', `<b class="${signCls(ur)}">${won(ur)}</b>`], ['오늘 매수', `<b>${st.day.trades} / ${e.cfg.maxTradesPerDay}</b>`],
     ['자산(추정)', `<b>${won(e.equity())}</b>`], ['가상 현금', `<b>${e.cfg.mode === 'dry' ? won(st.cash ?? e.cfg.capitalKRW) : '—'}</b>`], ['AI 비용', `<b>${won(st.day.aiKRW)}</b>`],
   ].map(([k, v]) => `<div><span>${k}</span>${v}</div>`).join('');
-  $('#positions').innerHTML = st.positions.map(p => {
+  const typing = document.activeElement?.matches?.('#positions input'); // 판 가격 입력 중이면 다시 그리지 않음
+  if (!typing) $('#positions').innerHTML = st.positions.map(p => {
     const px = e.prices[p.market] || p.entry, pct = (px / p.entry - 1) * 100;
-    return `<div class="row"><div><b>${esc(p.name)}</b> <span class="muted">${p.mode === 'live' ? '실전' : '가상'}</span><br><span class="${signCls(pct)}">${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%</span> · 진입 ${price(p.entry)} · 손절 ${price(p.stop)} · 목표 ${price(p.target)}</div><button data-sell="${esc(p.id)}">지금 매도</button></div>`;
+    const info = `<b>${esc(p.name)}</b> <span class="muted">${ML(p.mode)}</span><br><span class="${signCls(pct)}">${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%</span> · 진입 ${price(p.entry)} · 손절 ${price(p.stop)} · 목표 ${price(p.target)}`;
+    if (p.mode !== 'hand') return `<div class="row"><div>${info}</div><button data-sell="${esc(p.id)}">지금 매도</button></div>`;
+    const ask = p.sellAsk ? `<p class="sellnow">🚨 지금 빗썸 앱에서 전량 파세요 (${esc(EXIT_LABEL[p.sellAsk.why] || p.sellAsk.why)})</p>` : '';
+    return `<div class="row hand"><div>${info}${ask}</div><div class="sold"><input data-soldpx="${esc(p.id)}" type="number" inputmode="decimal" step="any" placeholder="판 가격" aria-label="판 가격"><button data-sold="${esc(p.id)}">팔았어요</button></div></div>`;
   }).join('') || '<p class="empty">보유 코인 없음</p>';
   document.querySelectorAll('[data-sell]').forEach(b => b.onclick = () => { b.disabled = true; engine.sellNow(b.dataset.sell); });
+  if (!typing) document.querySelectorAll('[data-soldpx]').forEach(i => { const p = st.positions.find(x => x.id === i.dataset.soldpx); i.value = soldDraft[p.id] ?? (e.prices[p.market] || p.entry); i.oninput = () => { soldDraft[p.id] = i.value; }; });
+  document.querySelectorAll('[data-sold]').forEach(b => b.onclick = () => {
+    const px = +document.querySelector(`[data-soldpx="${b.dataset.sold}"]`).value;
+    b.disabled = true; delete soldDraft[b.dataset.sold];
+    engine.confirmSold(b.dataset.sold, px).catch(err => { b.disabled = false; ui.say('GUARD', err.message); });
+  });
   const r = lastResult;
   $('#board').innerHTML = r && r.board ? `<p class="note">${new Date(r.at).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} · 시장 분위기 ${esc({ risk_on: '위험 선호', neutral: '중립', risk_off: '위험 회피' }[r.regime] || '')}</p>` + r.board.map(b => `<div class="row"><span>${esc(b.name)} <span class="muted">${esc(b.market)}</span></span><b class="${signCls(b.total)}">${b.total > 0 ? '+' : ''}${b.total}점</b></div>`).join('') : '<p class="empty">아직 분석 전</p>';
   const ts = J.trades().slice(-10).reverse();
-  $('#recent').innerHTML = ts.map(t => `<div class="row"><span>${esc(t.name)} · ${esc(EXIT_LABEL[t.why] || t.why)} <span class="muted">${t.mode === 'live' ? '실전' : '가상'} ${t.holdMin}분</span></span><b class="${signCls(t.pnl)}">${t.pct > 0 ? '+' : ''}${t.pct}% (${won(t.pnl)})</b></div>`).join('') || '<p class="empty">아직 거래 없음</p>';
+  $('#recent').innerHTML = ts.map(t => `<div class="row"><span>${esc(t.name)} · ${esc(EXIT_LABEL[t.why] || t.why)} <span class="muted">${ML(t.mode)} ${t.holdMin}분</span></span><b class="${signCls(t.pnl)}">${t.pct > 0 ? '+' : ''}${t.pct}% (${won(t.pnl)})</b></div>`).join('') || '<p class="empty">아직 거래 없음</p>';
 }
 
 // 오늘 결산 카드
 function openRecap(date = engine.ph().kst.date) {
   const r = J.dayRecap(date, engine.cfg.mode), lv = J.levels();
   const mvp = r.mvp ? `${r.mvp.a} (${lv[r.mvp.a]?.title || ''}) · 오늘 적중 ${r.mvp.hit}% (${r.mvp.n}건)` : '아직 채점된 예측이 부족해요';
-  showCard(`<div class="recap"><header><b>📋 ${esc(date)} 결산</b><span>${engine.cfg.mode === 'live' ? '실전' : '가상'}</span><button data-x aria-label="닫기">✕</button></header>
+  showCard(`<div class="recap"><header><b>📋 ${esc(date)} 결산</b><span>${ML(engine.cfg.mode)}</span><button data-x aria-label="닫기">✕</button></header>
     <p class="big ${signCls(r.pnl)}">${r.pnl > 0 ? '+' : ''}${won(r.pnl)}원</p>
     <div class="grid3"><div><span>거래</span><b>${r.n}회</b></div><div><span>이긴 거래</span><b>${r.wins}회</b></div><div><span>AI 비용</span><b>${won(engine.st.day.aiKRW)}원</b></div></div>
     <div class="mvp">🏆 오늘의 MVP: ${esc(mvp)}</div>
@@ -281,7 +300,7 @@ function renderRecord() {
   const mode = engine.cfg.mode, s = J.stats(mode);
   const pf = s.pf === Infinity ? '∞' : s.pf ?? '—';
   $('#stats').innerHTML = `<div class="grid3">
-    <div><span>${mode === 'live' ? '실전' : '가상'} 거래</span><b>${s.n}회</b></div><div><span>승률</span><b>${s.winRate ?? '—'}%</b></div><div><span>손익비 PF</span><b>${pf}</b></div>
+    <div><span>${ML(mode)} 거래</span><b>${s.n}회</b></div><div><span>승률</span><b>${s.winRate ?? '—'}%</b></div><div><span>손익비 PF</span><b>${pf}</b></div>
     <div><span>누적 손익</span><b class="${signCls(s.pnl)}">${won(s.pnl)}</b></div><div><span>최대 낙폭</span><b class="dn">${won(s.mdd)}</b></div><div><span>채점된 예측</span><b>${s.preds}</b></div></div>
     <p class="note">실전 전 점검: 가상 거래 30회 이상 ${s.n >= 30 ? '✓' : '✗'} · PF 1.2 이상 ${s.pf >= 1.2 ? '✓' : '✗'} · 누적 플러스 ${s.pnl > 0 ? '✓' : '✗'} · BUY 뒤 평균이 전체 평균보다 나음 ${s.avgBuy != null && s.avgAll != null && s.avgBuy > s.avgAll ? '✓' : '✗'}</p>`;
   const c = s.calib;
@@ -400,7 +419,7 @@ $('#b-start').onclick = async () => {
   if (engine.timer) { engine.stop(); wake?.release?.(); wake = null; ui.say('ACE', '오늘 근무를 멈춥니다. 보유 코인 감시도 멈추니 주의해 주세요.'); render(); return; }
   await keepAwake();
   engine.start();
-  ui.say('ACE', engine.cfg.mode === 'live' ? '실전 근무 시작합니다. 결재 요청이 오면 확인 부탁드립니다.' : '가상 매매로 근무 시작합니다.');
+  ui.say('ACE', { live: '실전 근무 시작합니다. 결재 요청이 오면 확인 부탁드립니다.', hand: '근무 시작합니다. 살 때·팔 때 알려 드리면 빗썸 앱에서 주문해 주세요. 화면은 켜 두세요.' }[engine.cfg.mode] || '가상 매매로 근무 시작합니다.');
   render();
 };
 $('#b-now').onclick = () => { if (!engine.timer) { engine.start(); keepAwake(); } engine.cycle(true); };
@@ -455,6 +474,7 @@ function drawAuto() {
     $('#auto-go').onclick = () => {
       const err = $('#auto-err');
       if (!autoPick.coins.length) { err.textContent = '코인을 하나 이상 골라 주세요.'; return; }
+      if (cfg.mode === 'hand') { err.textContent = '직접 주문 모드에서는 오토 모드를 쓸 수 없습니다 (주문을 대표님이 하셔야 해서요).'; return; }
       if (cfg.mode === 'live' && !autoPick.agree) { err.textContent = '실전 모드는 동의 체크가 필요합니다.'; return; }
       try { engine.startAuto({ coins: autoPick.coins, maxBuys: autoPick.maxBuys, untilMs: untilFromPick(), minConf: autoPick.minConf }); }
       catch (e) { err.textContent = e.message; return; }

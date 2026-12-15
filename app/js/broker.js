@@ -8,6 +8,7 @@ export class Broker {
   get live() { return this.cfg.mode === 'live'; }
 
   async cashKRW(st) {
+    if (this.cfg.mode === 'hand') return this.cfg.capitalKRW + (st.day?.realized || 0) - st.positions.reduce((a, p) => a + p.cost, 0);
     if (!this.live) return st.cash ?? this.cfg.capitalKRW;
     const acc = await this.api.accounts();
     const krw = acc.find(a => a.currency === 'KRW');

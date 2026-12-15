@@ -18,6 +18,7 @@ const CAUSE_WORD = { repeat_loop: '같은 주문이 반복 거절됨', spend: 'A
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 
+export const MODE_LABEL = { dry: '가상', live: '실전', hand: '직접' };
 export const EXIT_LABEL = { stop: '손절', target: '익절', partial: '절반 익절', trailstop: '추적 익절', time: '시간 손절', warning: '유의 종목 정리', cutoff: '반납 전 정리', manual: '수동 매도' };
 
 export class Engine {
@@ -58,6 +59,7 @@ export class Engine {
   startAuto({ coins = [], maxBuys = null, untilMs = null, minConf = this.cfg.minConfidence }) {
     if (this.st.kill) throw new Error('긴급정지 중에는 오토 모드를 켤 수 없습니다');
     if (!this.cfg.claudeKey) throw new Error('설정에서 Claude API 키를 먼저 넣어 주세요');
+    if (this.cfg.mode === 'hand') throw new Error('직접 주문 모드에서는 대표님이 빗썸 앱에서 주문하셔야 해서 오토 모드를 쓸 수 없습니다');
     if (untilMs && untilMs <= Date.now()) throw new Error('종료 시각이 지금보다 늦어야 합니다');
     // 쉬는 시간인데 종료 시각을 정했으면 그때까지 임시 근무도 같이 켬
     if (this.ph().phase === 'off' && untilMs) {
@@ -89,7 +91,7 @@ export class Engine {
   equity() {
     const cash = this.st.cash ?? this.cfg.capitalKRW;
     const held = this.st.positions.reduce((s, p) => s + p.qty * (this.prices[p.market] || p.entry), 0);
-    return this.cfg.mode === 'live' ? this.cfg.capitalKRW + this.unrealized() + this.st.day.realized : cash + held;
+    return this.cfg.mode !== 'dry' ? this.cfg.capitalKRW + this.unrealized() + this.st.day.realized : cash + held;
   }
   unrealized() { return this.st.positions.reduce((s, p) => s + (p.qty * (this.prices[p.market] || p.entry) * (1 - this.cfg.feePct / 100) - p.cost), 0); }
 
@@ -157,7 +159,8 @@ export class Engine {
         if (why === 'trail') {
           if (!wasPartial) this.ui.say('GUARD', `${pos.name} 수익이 손절 폭만큼 났습니다. 손절선을 본전으로 올립니다.`);
           this.save();
-        } else if (why === 'partial') await this.close(pos, 'partial', px, this.cfg.partialTakePct / 100);
+        } else if (why && pos.mode === 'hand') this.askSell(pos, why === 'partial' ? 'target' : why === 'stop' && wasPartial ? 'trailstop' : why, px);
+        else if (why === 'partial') await this.close(pos, 'partial', px, this.cfg.partialTakePct / 100);
         else if (why) await this.close(pos, why === 'stop' && wasPartial ? 'trailstop' : why, px);
       }
       // 보유 코인이 빗썸 유의 종목으로 지정되면 바로 정리 (1분마다, AI 비용 없음)
@@ -166,7 +169,8 @@ export class Engine {
         const warned = new Set(((await this.api.warnings().catch(() => [])) || []).map(w => w.market));
         for (const pos of [...this.st.positions]) if (warned.has(pos.market)) {
           this.ui.say('GUARD', `🚨 ${pos.name}이 빗썸 유의 종목으로 지정됐습니다. 바로 팝니다.`);
-          await this.close(pos, 'warning', this.prices[pos.market] || pos.entry);
+          if (pos.mode === 'hand') this.askSell(pos, 'warning', this.prices[pos.market] || pos.entry);
+          else await this.close(pos, 'warning', this.prices[pos.market] || pos.entry);
         }
       }
     }
@@ -285,24 +289,31 @@ export class Engine {
       this.ui.say('ACE', `⚡ 오토 모드: ${res.name} ${sz.krw.toLocaleString()}원 자동 매수합니다. 손절 -${sz.stopPct}%, 목표 +${sz.targetPct}%.`);
       return this.approve('자동 승인 (오토 모드)');
     }
+    if (this.cfg.mode === 'hand') {
+      this.ui.say('ACE', `대표님, ${res.name} 매수 추천입니다. 빗썸 앱에서 ${sz.krw.toLocaleString()}원 시장가로 사 주시고 '샀어요'를 눌러 주세요. 손절 -${sz.stopPct}%, 목표 +${sz.targetPct}%.`);
+      return this.ui.alert();
+    }
     this.ui.say('ACE', `대표님, ${res.name} 매수 결재 부탁드립니다. ${sz.krw.toLocaleString()}원, 손절 -${sz.stopPct}%, 목표 +${sz.targetPct}%.`);
     this.ui.alert();
   }
 
-  async approve(answer = '승인') {
+  // fill: 직접 주문 모드에서 대표님이 빗썸 앱에서 실제로 산 값 { price, krw }
+  async approve(answer = '승인', fill = null) {
     if (!this.st.pending || !waitsOnHuman(this.st.pending)) return;
+    if (this.cfg.mode === 'hand' && !(fill?.price > 0 && fill?.krw >= 5000)) throw new Error('산 가격과 금액(5,000원 이상)을 넣어 주세요');
     const p = this.closeAsk(answer);
     const ph = this.ph();
     const block = this.block(ph, p.market);
     if (block) { this.ui.say('GUARD', `승인하셨지만 지금은 살 수 없습니다: ${block}`); return; }
-    const [t] = await this.api.ticker(p.market);
+    const hand = this.cfg.mode === 'hand';
+    const [t] = hand ? [{ trade_price: fill.price }] : await this.api.ticker(p.market);
     const now = +t.trade_price;
     const move = Math.abs(now / p.price - 1) * 100;
-    if (move > this.cfg.approvalMaxMovePct) { this.ui.say('GUARD', `기다리는 사이 가격이 ${move.toFixed(2)}% 움직여 계획이 맞지 않습니다. 취소합니다.`); return; }
+    if (!hand && move > this.cfg.approvalMaxMovePct) { this.ui.say('GUARD', `기다리는 사이 가격이 ${move.toFixed(2)}% 움직여 계획이 맞지 않습니다. 취소합니다.`); return; }
     this.st.day.trades += 1; this.save(); // 주문을 내면 체결과 무관하게 1회
     this.breaker.recordToolUse('FIRM', 'order', { market: p.market, side: 'bid' });
     try {
-      const f = await this.broker.buy(this.st, p.market, p.krw, now);
+      const f = hand ? { qty: fill.krw * (1 - this.cfg.feePct / 100) / fill.price, avg: fill.price, cost: fill.krw } : await this.broker.buy(this.st, p.market, p.krw, now);
       const stop = f.avg * (1 - p.stopPct / 100), target = f.avg * (1 + p.targetPct / 100);
       if (this.autoOn && answer !== '승인') this.st.auto.bought += 1;
       this.st.positions.push({ id: p.id, auto: answer !== '승인', market: p.market, name: p.name, qty: f.qty, entry: f.avg, cost: f.cost, stop, initStop: stop, target, openedAt: Date.now(), mode: this.cfg.mode, conf: p.conf, thesis: p.thesis, invalidation: p.invalidation, regime: p.regime, views: p.views });
@@ -310,6 +321,7 @@ export class Engine {
       this.save();
       this.ui.say('BLITZ', `${p.name} ${f.qty.toFixed(6)}개를 평균 ${Math.round(f.avg).toLocaleString()}원에 샀습니다. 손절 ${Math.round(stop).toLocaleString()} · 목표 ${Math.round(target).toLocaleString()}`);
       this.ui.fx('buy');
+      if (hand) this.ui.say('GUARD', `앱 화면을 켜 두시면 제가 계속 감시하다가 팔 때 알려 드립니다. 앱을 닫을 땐 빗썸 앱 예약 주문으로 손절가 ${Math.round(stop).toLocaleString()}원을 걸어 두시면 안전합니다.`);
     } catch (e) { this.ui.say('GUARD', `매수 실패: ${this.fail(e).message}`); }
   }
   reject() { if (!this.st.pending || !waitsOnHuman(this.st.pending)) return; const p = this.closeAsk('반려'); this.ui.say('ACE', `알겠습니다. ${p.name}은 넘어가겠습니다.`); }
@@ -324,7 +336,9 @@ export class Engine {
       // 절반 익절인데 남는 양이 최소 주문보다 작으면 그냥 전량 익절
       if (fraction < 1 && (pos.qty * (1 - fraction) * px < 6000 || pos.qty * fraction * px < 6000)) { fraction = 1; why = 'target'; }
       const want = fraction < 1 ? pos.qty * fraction : pos.qty;
-      const f = await this.broker.sell(this.st, { ...pos, qty: want }, px);
+      const f = pos.mode === 'hand'
+        ? { proceeds: want * px * (1 - this.cfg.feePct / 100), avg: px, fee: want * px * this.cfg.feePct / 100, qty: want }
+        : await this.broker.sell(this.st, { ...pos, qty: want }, px);
       if (!f.gone && !(f.qty > 0)) throw new Error('매도가 체결되지 않았습니다');
       pos.origCost ||= pos.cost; pos.origQty ||= pos.qty;
       // 절반 익절, 또는 일부만 팔림: 남은 양은 계속 들고 감시
@@ -364,6 +378,21 @@ export class Engine {
       }
     } catch (e) { this.ui.say('GUARD', `${pos.name} 매도 실패: ${this.fail(e).message}. 다시 시도합니다.`); }
     finally { this.closing.delete(pos.id); }
+  }
+  // 직접 주문 모드: 팔 때가 되면 알림 (같은 사유는 3분마다 다시 울림)
+  askSell(pos, why, px) {
+    const a = pos.sellAsk;
+    if (a && a.why === why && Date.now() - a.at < 3 * 60e3) return;
+    pos.sellAsk = { why, px, at: Date.now() }; this.save();
+    const label = EXIT_LABEL[why] || why;
+    this.ui.say('GUARD', `🚨 ${pos.name} ${label} 시점입니다! 빗썸 앱에서 지금 시장가로 전량 팔아 주시고 '팔았어요'를 눌러 주세요. (현재 ${Math.round(px).toLocaleString()}원)`);
+    this.ui.alert();
+  }
+  // 직접 주문 모드: 대표님이 빗썸 앱에서 판 가격으로 기록
+  async confirmSold(id, px) {
+    const pos = this.st.positions.find(p => p.id === id); if (!pos) return;
+    if (!(px > 0)) throw new Error('판 가격을 넣어 주세요');
+    await this.close(pos, pos.sellAsk?.why || 'manual', px);
   }
   async sellNow(id) {
     const pos = this.st.positions.find(p => p.id === id); if (!pos) return;

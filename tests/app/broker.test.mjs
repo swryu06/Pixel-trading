@@ -79,3 +79,28 @@ test('엔진: 목표가에서 절반 팔고, 나머지는 본전 위 추적 손�
   const t = (await import('../../app/js/journal.js')).trades().at(-1);
   assert.equal(t.why, 'trailstop'); assert.ok(t.pnl > 0 && t.pct > 0);
 });
+
+test('직접 주문 모드: 주문 API를 부르지 않고, 손절가에 알림 → 팔았어요로 기록', async () => {
+  const { Engine } = await import('../../app/js/engine.js');
+  const said = [];
+  const e = new Engine(new Proxy({}, { get: (_, k) => k === 'say' ? (a, t) => said.push(t) : () => {} }));
+  e.cfg.claudeKey = ''; e.cfg.mode = 'hand'; e.st.day.realized = 0; e.st.kill = false; e.st.positions = [];
+  e.broker = { buy: () => { throw new Error('주문 API 호출 금지'); }, sell: () => { throw new Error('주문 API 호출 금지'); } };
+  e.api = { ticker: async () => [{ market: 'KRW-BTC', trade_price: '97000000' }], warnings: async () => [] };
+  e.block = () => '';
+  e.st.pending = { id: 'h1', market: 'KRW-BTC', name: '비트코인', price: 1e8, krw: 100000, stopPct: 2, targetPct: 4, status: 'blocked', humanQA: [{ q: 'q', askedAt: new Date().toISOString() }] };
+  await assert.rejects(e.approve('승인', null));
+  await e.approve('승인', { price: 1e8, krw: 100000 });
+  assert.equal(e.st.positions.length, 1);
+  const pos = e.st.positions[0];
+  assert.equal(pos.mode, 'hand'); assert.equal(pos.cost, 100000);
+  e.ph = () => ({ phase: 'trade', minutesLeft: 100, end: 1260, kst: { date: e.st.day.date, min: 1100 } });
+  await e.tick();
+  assert.equal(e.st.positions.length, 1, '알림만, 자동 매도 없음');
+  assert.equal(pos.sellAsk.why, 'stop');
+  assert.ok(said.some(t => t.includes('팔았어요')));
+  await e.confirmSold(pos.id, 97900000);
+  assert.equal(e.st.positions.length, 0);
+  const t = (await import('../../app/js/journal.js')).trades().at(-1);
+  assert.equal(t.why, 'stop'); assert.equal(t.mode, 'hand'); assert.ok(t.pnl < 0);
+});
