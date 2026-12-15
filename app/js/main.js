@@ -119,11 +119,15 @@ function render(e = engine) {
   $('#aicost').textContent = `AI 오늘 ${won(st.day.aiKRW)}원 / ${won(cfg.aiDailyBudgetKRW)}` + (brake !== 'healthy' ? ` · 브레이커 ${{ steering: '주의', constrained: '매수 중단', stopped: '정지' }[brake]}` : '');
   $('#aicost').className = 'chip ' + (brake === 'healthy' ? 'dim' : 'flatten');
   $('#b-kill').classList.toggle('on', st.kill); $('#b-kill').textContent = st.kill ? '정지 해제' : '긴급정지';
+  const au = st.auto?.on ? st.auto : null;
+  $('#b-auto').classList.toggle('on', !!au);
+  $('#b-auto').textContent = au ? `⚡ 오토 ${au.bought}/${au.maxBuys || '∞'}` : '⚡ 오토';
   $('#b-start').classList.toggle('running', !!e.timer); $('#b-start').textContent = e.timer ? '● 근무 중' : '▶ 근무 시작';
   $('#bar-msg').textContent = !e.timer ? '근무 시작을 누르면 화면이 꺼지지 않고 직원들이 일합니다'
     : e.busy ? '직원들이 분석 중입니다…'
     : ph.phase === 'off' ? '지금은 쉬는 시간입니다. 폰을 쓸 수 있으면 위에서 임시 근무를 시작하세요.'
     : st.pending ? '대표님 결재를 기다리고 있습니다!'
+    : au ? `⚡ 오토 모드 · 다음 분석까지 약 ${Math.max(0, Math.ceil((st.lastCycle + cfg.analysisEveryMin * 60e3 - Date.now()) / 60e3))}분`
     : `다음 분석까지 약 ${Math.max(0, Math.ceil((st.lastCycle + cfg.analysisEveryMin * 60e3 - Date.now()) / 60e3))}분`;
   renderApproval(st.pending, cfg);
   renderExtra(ph, cfg, st);
@@ -196,19 +200,21 @@ function renderApproval(p, cfg) {
   $('#ap-no').onclick = () => engine.reject();
 }
 
+function fitVerdict() { for (const id of ['#v-entry', '#v-stop', '#v-target']) $(id).classList.toggle('long', $(id).textContent.length > 9); }
 function renderVerdict() {
   const side = $('#v-side'), r = lastResult;
   const pos = engine.st.positions[0];
   if (pos) {
     side.textContent = 'LONG'; side.className = 'side long';
     $('#v-entry').textContent = price(pos.entry); $('#v-stop').textContent = price(pos.stop); $('#v-target').textContent = price(pos.target);
-    return;
+    fitVerdict(); return;
   }
   const p = engine.st.pending;
-  if (p) { side.textContent = 'LONG?'; side.className = 'side long'; $('#v-entry').textContent = price(p.price); $('#v-stop').textContent = price(p.stop); $('#v-target').textContent = price(p.target); return; }
+  if (p) { side.textContent = 'LONG?'; side.className = 'side long'; $('#v-entry').textContent = price(p.price); $('#v-stop').textContent = price(p.stop); $('#v-target').textContent = price(p.target); fitVerdict(); return; }
   side.textContent = r ? (r.decision === 'AVOID' ? 'AVOID' : r.decision === 'BUY' ? 'BUY' : '관망') : '대기';
   side.className = 'side ' + (r ? (r.decision === 'AVOID' ? 'avoid' : 'hold') : '');
   $('#v-entry').textContent = '—'; $('#v-stop').textContent = '—'; $('#v-target').textContent = '—';
+  fitVerdict();
 }
 
 function renderTrade(e) {
@@ -355,6 +361,69 @@ $('#b-start').onclick = async () => {
 };
 $('#b-now').onclick = () => { if (!engine.timer) { engine.start(); keepAwake(); } engine.cycle(true); };
 $('#b-kill').onclick = () => engine.toggleKill();
+
+// ── 오토 모드 창
+const AUTO_COINS = ['BTC', 'ETH', 'SOL', 'XRP', 'DOGE', 'LINK', 'SUI', 'ADA', 'AVAX', 'TRX', 'ONDO', 'PEPE'];
+const autoPick = { coins: null, maxBuys: null, end: 'none', endHM: '', minConf: null, agree: false };
+const kstHM = ms => new Date(ms).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+function untilFromPick() {
+  if (autoPick.end === '2h') return Date.now() + 2 * 3600e3;
+  if (autoPick.end === '6h') return Date.now() + 6 * 3600e3;
+  if (autoPick.end === 'at' && autoPick.endHM) {
+    const [h, m] = autoPick.endHM.split(':').map(Number), k = engine.ph().kst;
+    let ms = Date.now() + ((h * 60 + m) - k.min) * 60e3; if (ms <= Date.now()) ms += 24 * 3600e3;
+    return Math.floor(ms / 60e3) * 60e3;
+  }
+  return null;
+}
+function drawAuto() {
+  const cfg = engine.cfg, st = engine.st, au = st.auto?.on ? st.auto : null, card = $('#auto-card');
+  autoPick.coins ??= [...cfg.favorites];
+  autoPick.minConf ??= Math.max(cfg.minConfidence, 70);
+  const chip = (attr, v, label, on) => `<button type="button" data-${attr}="${esc(v)}" class="${on ? 'on' : ''}">${esc(label)}</button>`;
+  const head = `<header><p class="sub">결재 없이 자동 매수</p><button id="auto-x" aria-label="닫기">✕</button></header><h3 id="auto-h">⚡ 오토 모드</h3>`;
+  if (au) {
+    card.innerHTML = head + `
+      <div class="stat"><div><span>자동 매수</span>${au.bought} / ${au.maxBuys || '한도까지'}</div><div><span>종료</span>${au.untilMs ? kstHM(au.untilMs) : '없음'}</div><div><span>최소 확신</span>${au.minConf}</div></div>
+      <p class="fixed">대상: ${esc(au.coins.length ? au.coins.join(' · ') : '전체 후보')}</p>
+      <p class="fixed muted">시작 ${kstHM(au.startedAt)} · 보유 ${st.positions.length}개 · ${cfg.mode === 'live' ? '<b class="up">실제 돈</b>' : '가상'}</p>
+      <div class="go"><button class="stop" id="auto-stop">오토 멈추기</button><button id="auto-close">닫기</button></div>
+      <p class="foot">멈춰도 보유 코인은 손절·익절·반납 정리 규칙대로 계속 관리합니다.</p>`;
+    $('#auto-stop').onclick = () => { engine.stopAuto(); drawAuto(); beep(SFX.close, 0.03); };
+  } else {
+    const coins = [...new Set([...AUTO_COINS, ...autoPick.coins])];
+    card.innerHTML = head + `
+      <div class="arow"><b>코인</b><div class="chips">${coins.map(c => chip('ac', c, c, autoPick.coins.includes(c))).join('')}</div></div>
+      <div class="arow"><b>횟수</b><div class="chips">${[1, 3, 5, 10].map(n => chip('an', n, n + '회', autoPick.maxBuys === n)).join('')}${chip('an', 0, '제한 없음', !autoPick.maxBuys)}</div></div>
+      <div class="arow"><b>종료 시각</b><div class="chips">${chip('ae', 'none', '없음', autoPick.end === 'none')}${chip('ae', '2h', '2시간 뒤', autoPick.end === '2h')}${chip('ae', '6h', '6시간 뒤', autoPick.end === '6h')}${chip('ae', 'at', '시각 지정', autoPick.end === 'at')}${autoPick.end === 'at' ? `<input type="time" id="auto-at" value="${esc(autoPick.endHM)}" aria-label="종료 시각">` : ''}</div></div>
+      <div class="arow"><b>최소 확신</b><div class="chips">${[cfg.minConfidence, 70, 80, 90].filter((v, i, a) => a.indexOf(v) === i && v >= cfg.minConfidence).sort((a, b) => a - b).map(v => chip('am', v, v + ' 이상', autoPick.minConf === v)).join('')}</div></div>
+      <div class="arow"><b>손절</b><p class="fixed">항상 켜짐 · 추가 매수(물타기) 없음 · 하루 손실 -${cfg.dailyLossPct}%에서 멈춤</p></div>
+      ${cfg.mode === 'live' ? `<label class="warn"><input type="checkbox" id="auto-agree" ${autoPick.agree ? 'checked' : ''}><span>실전 모드입니다. 결재 없이 <b>실제 돈</b>으로 자동 매수하는 것에 동의합니다.</span></label>` : ''}
+      <p class="err" id="auto-err"></p>
+      <div class="go"><button class="start" id="auto-go">시작</button><button id="auto-close">닫기</button></div>
+      <p class="foot">고른 코인만 분석 → 확신이 기준 이상이면 자동 매수 → 손절·익절·반납 정리 → 끝나면 바로 다시 분석합니다. 언제든 멈출 수 있습니다. 앱 화면이 켜져 있는 동안에만 일합니다.${engine.ph().phase === 'off' ? '<br>지금은 쉬는 시간입니다. 종료 시각을 정하면 그때까지 임시 근무로 바로 시작합니다.' : ''}</p>`;
+    card.querySelectorAll('[data-ac]').forEach(b => b.onclick = () => { const c = b.dataset.ac, i = autoPick.coins.indexOf(c); i >= 0 ? autoPick.coins.splice(i, 1) : autoPick.coins.push(c); drawAuto(); beep(SFX.tap, 0.03); });
+    card.querySelectorAll('[data-an]').forEach(b => b.onclick = () => { autoPick.maxBuys = +b.dataset.an || null; drawAuto(); beep(SFX.tap, 0.03); });
+    card.querySelectorAll('[data-ae]').forEach(b => b.onclick = () => { autoPick.end = b.dataset.ae; if (autoPick.end === 'at' && !autoPick.endHM) autoPick.endHM = toHM(Math.min(23 * 60 + 50, Math.ceil((engine.ph().kst.min + 120) / 10) * 10)); drawAuto(); beep(SFX.tap, 0.03); });
+    card.querySelectorAll('[data-am]').forEach(b => b.onclick = () => { autoPick.minConf = +b.dataset.am; drawAuto(); beep(SFX.tap, 0.03); });
+    if ($('#auto-at')) $('#auto-at').onchange = e => { autoPick.endHM = e.target.value; };
+    if ($('#auto-agree')) $('#auto-agree').onchange = e => { autoPick.agree = e.target.checked; };
+    $('#auto-go').onclick = () => {
+      const err = $('#auto-err');
+      if (!autoPick.coins.length) { err.textContent = '코인을 하나 이상 골라 주세요.'; return; }
+      if (cfg.mode === 'live' && !autoPick.agree) { err.textContent = '실전 모드는 동의 체크가 필요합니다.'; return; }
+      try { engine.startAuto({ coins: autoPick.coins, maxBuys: autoPick.maxBuys, untilMs: untilFromPick(), minConf: autoPick.minConf }); }
+      catch (e) { err.textContent = e.message; return; }
+      autoPick.agree = false;
+      if (!engine.timer) { engine.start(); keepAwake(); }
+      beep(SFX.buy, 0.04); closeAuto();
+    };
+  }
+  $('#auto-x').onclick = closeAuto; $('#auto-close').onclick = closeAuto;
+}
+function closeAuto() { $('#autosheet').classList.add('hide'); }
+$('#b-auto').onclick = () => { drawAuto(); $('#autosheet').classList.remove('hide'); beep(SFX.open, 0.03); };
+$('#autosheet').onclick = e => { if (e.target.id === 'autosheet') closeAuto(); };
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && engine.timer) { keepAwake(); engine.tick().catch(() => {}); }
 });

@@ -51,6 +51,32 @@ export class Engine {
     this.ui.say('ACE', `임시 근무 시작! ${toHM(this.ph().end)}까지 일합니다. 반납 ${this.cfg.schedule.flattenMin}분 전에 모두 팝니다.`);
     this.ui.render(this);
   }
+  // ── 오토 모드: 결재 없이 자동 매수. 손절·한도 같은 코드 안전장치는 그대로.
+  get autoOn() { return !!this.st.auto?.on; }
+  startAuto({ coins = [], maxBuys = null, untilMs = null, minConf = this.cfg.minConfidence }) {
+    if (this.st.kill) throw new Error('긴급정지 중에는 오토 모드를 켤 수 없습니다');
+    if (!this.cfg.claudeKey) throw new Error('설정에서 Claude API 키를 먼저 넣어 주세요');
+    if (untilMs && untilMs <= Date.now()) throw new Error('종료 시각이 지금보다 늦어야 합니다');
+    // 쉬는 시간인데 종료 시각을 정했으면 그때까지 임시 근무도 같이 켬
+    if (this.ph().phase === 'off' && untilMs) {
+      const hm = new Date(untilMs).toLocaleTimeString('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+      const sameDay = new Date(untilMs).toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' }) === this.ph().kst.date;
+      this.cfg.schedule = addExtra(this.cfg.schedule, sameDay ? hm : '23:59'); S.save('settings', this.cfg);
+    }
+    this.st.auto = { on: true, coins: coins.map(c => c.toUpperCase()), maxBuys, bought: 0, untilMs, minConf, startedAt: Date.now() };
+    this.st.lastCycle = 0; // 바로 분석 시작
+    this.save();
+    const lim = maxBuys ? `${maxBuys}번` : `하루 한도(${this.cfg.maxTradesPerDay}번)까지`;
+    const end = untilMs ? `, ${new Date(untilMs).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}에 종료` : '';
+    this.ui.say('ACE', `⚡ 오토 모드 시작! ${coins.length ? coins.join('·') : '전체 후보'} 대상, 확신 ${minConf} 이상이면 결재 없이 삽니다. 매수 ${lim}${end}.`);
+    this.ui.render(this);
+  }
+  stopAuto(why = '대표님이 멈춤') {
+    if (!this.st.auto?.on) return;
+    this.st.auto.on = false; this.st.auto.endedAt = Date.now(); this.st.auto.why = why; this.save();
+    this.ui.say('ACE', `오토 모드를 끝냅니다 (${why}). 보유 코인은 손절·익절·정리 규칙대로 계속 관리합니다.`);
+    this.ui.render(this);
+  }
   stopExtra() {
     this.cfg.schedule = endExtra(this.cfg.schedule); S.save('settings', this.cfg);
     this.ui.say('ACE', '임시 근무를 끝냅니다. 보유 코인이 있으면 바로 정리합니다.');
@@ -107,6 +133,13 @@ export class Engine {
         else if (why) await this.close(pos, why, px);
       }
     }
+    // 오토 모드 종료 조건
+    const au = this.st.auto;
+    if (au?.on) {
+      if (au.untilMs && Date.now() >= au.untilMs) this.stopAuto('종료 시각');
+      else if (this.st.kill) this.stopAuto('긴급정지');
+      else if (au.maxBuys && au.bought >= au.maxBuys && !this.st.positions.length) this.stopAuto(`매수 ${au.maxBuys}번 완료`);
+    }
     // 2) 승인 대기 만료 (Munder Difflin humanAsk: 답도 취소도 없으면 열린 질문)
     const pd = this.st.pending;
     if (pd && openQuestion(pd) && (Date.now() > pd.expiresAt || ph.phase !== 'trade')) {
@@ -138,7 +171,8 @@ export class Engine {
   async cycle(manual = false) {
     if (this.busy) return;
     const ph = this.ph();
-    const block = this.block(ph);
+    const au = this.st.auto;
+    const block = this.block(ph) || (au?.on && au.maxBuys && au.bought >= au.maxBuys ? `오토 모드 매수 ${au.maxBuys}번을 다 씀` : '');
     if (block) {
       if (manual) this.ui.say('GUARD', `지금은 분석하지 않습니다: ${block}`);
       this.st.lastCycle = Date.now(); this.save(); return;
@@ -148,7 +182,8 @@ export class Engine {
     this.ui.stage('시장 스캔', 0);
     try {
       this.ui.busy('TARO', true);
-      const snap = await snapshot(this.api, this.cfg, m => this.log(m));
+      const scanCfg = this.autoOn && this.st.auto.coins.length ? { ...this.cfg, favorites: this.st.auto.coins, coinMode: 'only' } : this.cfg;
+      const snap = await snapshot(this.api, scanCfg, m => this.log(m));
       this.ui.busy('TARO', false);
       if (!snap.picks.length) { this.ui.say('TARO', '분석할 만한 코인을 찾지 못했습니다.'); return; }
       this.ui.say('TARO', `후보는 ${snap.picks.map(p => p.name).join(', ')} 입니다. 팀 분석을 시작할게요.`);
@@ -182,7 +217,8 @@ export class Engine {
   async propose(res) {
     const ph = this.ph();
     const price = res.pick.ticker.price;
-    if (res.ace.confidence < this.cfg.minConfidence) { this.ui.say('GUARD', `최종 확신 ${res.ace.confidence}이 기준 ${this.cfg.minConfidence}보다 낮아 제안하지 않습니다.`); return; }
+    const need = this.autoOn ? Math.max(this.cfg.minConfidence, this.st.auto.minConf) : this.cfg.minConfidence;
+    if (res.ace.confidence < need) { this.ui.say('GUARD', `최종 확신 ${res.ace.confidence}이 기준 ${need}보다 낮아 ${this.autoOn ? '사지 않습니다' : '제안하지 않습니다'}.`); return; }
     const block = this.block(ph, res.market);
     if (block) { this.ui.say('GUARD', `매수 제안을 막았습니다: ${block}`); return; }
     const cash = await this.broker.cashKRW(this.st);
@@ -199,13 +235,17 @@ export class Engine {
       status: 'blocked', humanQA: [{ q: `${res.name} ${sz.krw.toLocaleString()}원 매수 (손절 -${sz.stopPct}%, 목표 +${sz.targetPct}%)`, askedAt: new Date().toISOString() }],
     };
     this.save();
+    if (this.autoOn) {
+      this.ui.say('ACE', `⚡ 오토 모드: ${res.name} ${sz.krw.toLocaleString()}원 자동 매수합니다. 손절 -${sz.stopPct}%, 목표 +${sz.targetPct}%.`);
+      return this.approve('자동 승인 (오토 모드)');
+    }
     this.ui.say('ACE', `대표님, ${res.name} 매수 결재 부탁드립니다. ${sz.krw.toLocaleString()}원, 손절 -${sz.stopPct}%, 목표 +${sz.targetPct}%.`);
     this.ui.alert();
   }
 
-  async approve() {
+  async approve(answer = '승인') {
     if (!this.st.pending || !waitsOnHuman(this.st.pending)) return;
-    const p = this.closeAsk('승인');
+    const p = this.closeAsk(answer);
     const ph = this.ph();
     const block = this.block(ph, p.market);
     if (block) { this.ui.say('GUARD', `승인하셨지만 지금은 살 수 없습니다: ${block}`); return; }
@@ -218,7 +258,8 @@ export class Engine {
     try {
       const f = await this.broker.buy(this.st, p.market, p.krw, now);
       const stop = f.avg * (1 - p.stopPct / 100), target = f.avg * (1 + p.targetPct / 100);
-      this.st.positions.push({ id: p.id, market: p.market, name: p.name, qty: f.qty, entry: f.avg, cost: f.cost, stop, initStop: stop, target, openedAt: Date.now(), mode: this.cfg.mode, conf: p.conf, thesis: p.thesis, invalidation: p.invalidation, regime: p.regime });
+      if (this.autoOn && answer !== '승인') this.st.auto.bought += 1;
+      this.st.positions.push({ id: p.id, auto: answer !== '승인', market: p.market, name: p.name, qty: f.qty, entry: f.avg, cost: f.cost, stop, initStop: stop, target, openedAt: Date.now(), mode: this.cfg.mode, conf: p.conf, thesis: p.thesis, invalidation: p.invalidation, regime: p.regime });
       this.prices[p.market] = now;
       this.save();
       this.ui.say('BLITZ', `${p.name} ${f.qty.toFixed(6)}개를 평균 ${Math.round(f.avg).toLocaleString()}원에 샀습니다. 손절 ${Math.round(stop).toLocaleString()} · 목표 ${Math.round(target).toLocaleString()}`);
@@ -233,12 +274,14 @@ export class Engine {
       const f = await this.broker.sell(this.st, pos, px);
       this.st.positions = this.st.positions.filter(p => p.id !== pos.id);
       const pnl = f.gone ? 0 : f.proceeds - pos.cost * (f.qty / pos.qty || 1);
-      this.st.day.realized += pnl; this.save();
+      this.st.day.realized += pnl;
+      if (this.autoOn) this.st.lastCycle = 0; // 오토 모드: 끝나면 바로 다시 분석
+      this.save();
       const label = { stop: '손절', target: '익절', cutoff: '반납 전 정리', manual: '수동 매도' }[why] || why;
       const pct = (f.avg / pos.entry - 1) * 100;
       this.ui.say('BLITZ', f.gone ? `${pos.name}은 이미 계좌에 없어서 기록만 정리했습니다.` : `${label}: ${pos.name} ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}% (${Math.round(pnl).toLocaleString()}원, 수수료 포함)`);
       this.ui.fx(pnl >= 0 ? 'win' : 'lose');
-      const trade = { at: new Date().toISOString(), market: pos.market, name: pos.name, entry: pos.entry, exit: f.avg, pnl: Math.round(pnl), pct: +pct.toFixed(2), why, holdMin: Math.round((Date.now() - pos.openedAt) / 60e3), conf: pos.conf, thesis: pos.thesis, invalidation: pos.invalidation, regime: pos.regime, mode: pos.mode };
+      const trade = { at: new Date().toISOString(), market: pos.market, name: pos.name, entry: pos.entry, exit: f.avg, pnl: Math.round(pnl), pct: +pct.toFixed(2), why, holdMin: Math.round((Date.now() - pos.openedAt) / 60e3), conf: pos.conf, thesis: pos.thesis, invalidation: pos.invalidation, regime: pos.regime, mode: pos.mode, auto: !!pos.auto };
       if (!f.gone) J.logTrade(trade);
       if (!f.gone && this.cfg.claudeKey && this.st.day.aiKRW < this.cfg.aiDailyBudgetKRW) {
         reflect(this.llm, trade).then(r => {

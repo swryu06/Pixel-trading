@@ -50,6 +50,7 @@ export const DEFAULT_STATE = {
   positions: [],          // {id, market, qty, entry, stop, target, openedAt, cost, plan, mode}
   day: { date: '', trades: 0, realized: 0, aiKRW: 0, startEquity: 0, blocked: '' },
   pending: null,          // 승인 대기 중인 제안
+  auto: null,             // 오토 모드 {on, coins[], maxBuys(null=하루 한도까지), bought, until(ms|null), minConf, startedAt}
   kill: false,
   lastCycle: 0,
 };

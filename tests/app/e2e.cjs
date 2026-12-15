@@ -93,6 +93,17 @@ function claudeReply(body) {
   await page.click('[data-tab=trade]'); await page.waitForTimeout(300);
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/04-trade.png', fullPage: true });
   await page.click('[data-sell]'); await page.waitForTimeout(1500);
+  // ⚡ 오토 모드: 1회, 결재 없이 자동 매수 → 팔고 나면 자동 종료
+  await page.click('[data-tab=office]'); await page.click('#b-auto'); await page.waitForTimeout(200);
+  await page.click('[data-an="1"]');
+  await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/07-auto.png' });
+  await page.click('#auto-go');
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('pt.state')).positions.length === 1, null, { timeout: 30000 });
+  const autoSt = await page.evaluate(() => JSON.parse(localStorage.getItem('pt.state')));
+  await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/08-auto-bought.png' });
+  await page.click('[data-tab=trade]'); await page.waitForTimeout(300); await page.click('[data-sell]'); await page.waitForTimeout(1500);
+  await page.waitForFunction(() => !JSON.parse(localStorage.getItem('pt.state')).auto.on, null, { timeout: 15000 });
+  const autoOk = autoSt.auto.on && autoSt.auto.bought === 1 && autoSt.positions[0].auto && !autoSt.pending;
   await page.click('[data-tab=record]'); await page.waitForTimeout(300);
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/05-record.png', fullPage: true });
   await page.click('[data-tab=settings]'); await page.waitForTimeout(300);
@@ -102,7 +113,7 @@ function claudeReply(body) {
   await browser.close(); srv.close();
   const want = ['NOVA', 'TARO', 'DIANA', 'VIBE', 'BULL', 'BEAR', 'ZEN', 'BLITZ', 'GUARD', 'ACE'];
   const usedSpecs = prompts.TARO.includes('tradingagents_spec') && prompts.GUARD.includes('var_95_1d_pct') && prompts.TARO.includes('ADX(14)') && prompts.ZEN.includes('tradingagents_spec');
-  const bad = [!notesOk && 'notes/sheet', !usedSpecs && 'upstream specs/indicators not in prompts', errors.length && 'page errors', want.some(w => !calls.includes(w)) && 'missing agent', st.journal.length !== 1 && 'journal', st.lessons.length !== 1 && 'lesson', st.state.positions.length && 'position left'].filter(Boolean);
+  const bad = [!notesOk && 'notes/sheet', !usedSpecs && 'upstream specs/indicators not in prompts', errors.length && 'page errors', want.some(w => !calls.includes(w)) && 'missing agent', !autoOk && 'auto mode', st.journal.length !== 2 && 'journal', st.lessons.length !== 2 && 'lesson', st.state.positions.length && 'position left'].filter(Boolean);
   if (bad.length) { console.error('FAIL:', bad.join(', ')); process.exit(1); }
   console.log('E2E OK');
 })().catch(e => { console.error(e); process.exit(1); });
