@@ -305,6 +305,8 @@ $('#settings').onsubmit = ev => {
   c.debateRounds = Math.min(3, Math.max(1, c.debateRounds)); c.candidates = Math.min(5, Math.max(1, c.candidates));
   if (c.coinMode === 'only' && !c.favorites.length) { $('#t-out').textContent = '"고른 코인만"이면 코인을 하나 이상 골라 주세요.'; return; }
   const wasLive = engine.cfg.mode === 'live';
+  if (c.mode !== engine.cfg.mode && engine.st.positions.length) { $('#t-out').textContent = '보유 중인 코인을 모두 판 뒤에 가상↔실전을 바꿀 수 있습니다.'; return; }
+  if (c.mode !== engine.cfg.mode && engine.st.auto?.on) { $('#t-out').textContent = '오토 모드를 멈춘 뒤에 가상↔실전을 바꿀 수 있습니다.'; return; }
   if (c.mode === 'live' && !wasLive && !c.bithumbKey) { $('#t-out').textContent = '실전 모드는 빗썸 키가 필요합니다.'; return; }
   S.saveSettings(c);
   const running = !!engine.timer; engine.stop(); engine.reload(); if (running) engine.start();

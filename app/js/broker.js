@@ -18,8 +18,14 @@ export class Broker {
     let o;
     for (let i = 0; i < 12; i++) {
       await sleep(i < 3 ? 700 : 1500);
-      o = await this.api.order(uuid);
+      try { o = await this.api.order(uuid); } catch { continue; } // 조회 실패는 다시 시도
       if (o.state === 'done' || o.state === 'cancel') break;
+    }
+    // 오래 걸리면 남은 주문은 취소하고, 체결된 만큼만 기록 (빗썸에 몰래 남는 주문 방지)
+    if (!o || (o.state !== 'done' && o.state !== 'cancel')) {
+      try { await this.api.cancel(uuid); } catch { /* 이미 끝났을 수 있음 */ }
+      await sleep(1000);
+      o = await this.api.order(uuid);
     }
     const trades = o.trades || [];
     const vol = trades.reduce((s, t) => s + +t.volume, 0) || +o.executed_volume || 0;
@@ -41,9 +47,9 @@ export class Broker {
     return { qty: f.vol, avg: f.funds / f.vol, cost: f.funds + f.fee, fee: f.fee, uuid: o.uuid };
   }
 
-  // 시장가 매도 (가진 만큼만)
+  // 시장가 매도 (가진 만큼만). 포지션을 산 모드(가상/실전) 기준으로 팝니다.
   async sell(st, pos, price) {
-    if (!this.live) {
+    if ((pos.mode || this.cfg.mode) !== 'live') {
       const fill = price * (1 - this.cfg.slippagePct / 100);
       const gross = pos.qty * fill; const fee = gross * this.cfg.feePct / 100;
       st.cash = (st.cash ?? this.cfg.capitalKRW) + gross - fee;
@@ -53,6 +59,7 @@ export class Broker {
     const have = +(acc.find(a => a.currency === pos.market.slice(4))?.balance || 0);
     const qty = Math.min(pos.qty, have);
     if (!(qty > 0)) return { proceeds: 0, avg: price, fee: 0, qty: 0, gone: true }; // 앱 밖에서 이미 판 경우
+    if (qty * price < 5000) return { proceeds: 0, avg: price, fee: 0, qty: 0, gone: true, dust: true }; // 빗썸 최소 주문 미만 찌꺼기
     const o = await this.api.sellMarket(pos.market, fmtVol(qty));
     const f = await this._waitFill(o.uuid);
     return { proceeds: f.funds - f.fee, avg: f.vol ? f.funds / f.vol : price, fee: f.fee, qty: f.vol, uuid: o.uuid };

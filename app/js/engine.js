@@ -269,10 +269,23 @@ export class Engine {
   reject() { if (!this.st.pending || !waitsOnHuman(this.st.pending)) return; const p = this.closeAsk('반려'); this.ui.say('ACE', `알겠습니다. ${p.name}은 넘어가겠습니다.`); }
 
   async close(pos, why, px) {
+    // 같은 포지션을 두 번 팔지 않게 (5초마다 도는 점검이 겹칠 수 있음)
+    this.closing ||= new Set();
+    if (this.closing.has(pos.id)) return;
+    this.closing.add(pos.id);
     this.breaker.recordToolUse('FIRM', 'order', { market: pos.market, side: 'ask' });
     try {
       const f = await this.broker.sell(this.st, pos, px);
+      if (!f.gone && !(f.qty > 0)) throw new Error('매도가 체결되지 않았습니다');
+      // 일부만 팔렸으면 남은 양은 계속 들고 있다가 다음 점검 때 다시 팜
+      if (!f.gone && f.qty < pos.qty * 0.999) {
+        const part = f.qty / pos.qty, partCost = pos.cost * part, partPnl = f.proceeds - partCost;
+        pos.qty -= f.qty; pos.cost -= partCost; this.st.day.realized += partPnl; this.save();
+        this.ui.say('GUARD', `${pos.name} 일부(${(part * 100).toFixed(0)}%)만 팔렸습니다. 남은 양은 바로 다시 팝니다.`);
+        return;
+      }
       this.st.positions = this.st.positions.filter(p => p.id !== pos.id);
+      if (f.dust) this.ui.say('GUARD', `${pos.name} 남은 양이 5,000원 미만이라 빗썸에서 팔 수 없어 기록만 정리했습니다.`);
       const pnl = f.gone ? 0 : f.proceeds - pos.cost * (f.qty / pos.qty || 1);
       this.st.day.realized += pnl;
       if (this.autoOn) this.st.lastCycle = 0; // 오토 모드: 끝나면 바로 다시 분석
@@ -290,6 +303,7 @@ export class Engine {
         }).catch(() => {});
       }
     } catch (e) { this.ui.say('GUARD', `${pos.name} 매도 실패: ${this.fail(e).message}. 다시 시도합니다.`); }
+    finally { this.closing.delete(pos.id); }
   }
   async sellNow(id) {
     const pos = this.st.positions.find(p => p.id === id); if (!pos) return;
