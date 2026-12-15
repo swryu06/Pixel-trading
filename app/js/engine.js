@@ -160,6 +160,7 @@ export class Engine {
       const io = {
         say: (a, t) => { this.ui.say(a, t); this.ui.stage(a, ++step); },
         busy: (a, on) => this.ui.busy(a, on),
+        note: (a, n) => this.ui.note?.(a, n),
         recall: (m, tags) => J.recall(m, tags),
       };
       const res = await runResearch(this.llm, ctx, io);

@@ -78,12 +78,24 @@ async function nova(llm, ctx) {
   const coins = ctx.snap.picks.map(p => `${p.name}(${p.market.slice(4)})`).join(', ');
   const r = await llm.ask({
     system: preamble('NOVA', ctx) + `\n한국 뉴스와 거래소 공지만 봅니다. 웹 검색은 한국 사이트로 제한돼 있습니다. 단타에서 가장 중요한 것은 빗썸·업비트 공지(신규 상장, 유의 종목 지정, 입출금 중단, 이벤트)와 오늘 나온 기사입니다. 오래된 기사는 쓰지 마세요.`,
-    user: `오늘 날짜는 ${ctx.today} (한국 시간) 입니다. 다음을 검색해 정리하세요.\n1) 오늘 국내 암호화폐 시장 전체 뉴스 분위기\n2) 후보 코인 관련 최근 24시간 뉴스와 빗썸·업비트 공지: ${coins}\n\n마지막에 반드시 아래 형식의 JSON 블록을 붙이세요.\n\`\`\`json\n{"summary":"말풍선용 한두 문장","mood":"시장 분위기 한 줄","items":[{"market":"KRW-XXX","score":0,"view":"한 줄","evidence":["기사·공지 요약 (매체, 시각)"]}]}\n\`\`\`\nscore 는 -2(악재)~+2(호재), 새 소식이 없으면 0.`,
+    user: `오늘 날짜는 ${ctx.today} (한국 시간) 입니다. 다음을 검색해 정리하세요.\n1) 오늘 국내 암호화폐 시장 전체 뉴스 분위기\n2) 후보 코인 관련 최근 24시간 뉴스와 빗썸·업비트 공지: ${coins}\n\n마지막에 반드시 아래 형식의 JSON 블록을 붙이세요. news 에는 실제로 검색해서 읽은 기사·공지만 넣고, url 은 검색 결과의 주소를 그대로 씁니다.\n\`\`\`json\n{"summary":"말풍선용 한두 문장","mood":"시장 분위기 한 줄","news":[{"title":"기사 제목","source":"매체","time":"게시 시각","market":"KRW-XXX 또는 *","summary":"한두 문장 요약","url":"https://..."}],"items":[{"market":"KRW-XXX","score":0,"view":"한 줄","evidence":["기사·공지 요약 (매체, 시각)"]}]}\n\`\`\`\nscore 는 -2(악재)~+2(호재), 새 소식이 없으면 0.`,
     tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: 6, allowed_domains: KOREAN_NEWS_DOMAINS, user_location: { type: 'approximate', country: 'KR', timezone: 'Asia/Seoul' } }],
     effort: 'low',
   });
   const j = tailJSON(r.text);
-  return j && Array.isArray(j.items) ? j : { summary: '뉴스를 정리하지 못했습니다. 이번엔 뉴스 점수 없이 갑니다.', mood: '', items: [] };
+  const out = j && Array.isArray(j.items) ? j : { summary: '뉴스를 정리하지 못했습니다. 이번엔 뉴스 점수 없이 갑니다.', mood: '', items: [] };
+  // 링크는 실제 검색 결과에 있던 주소만 남김 (AI가 지어낸 주소 방지)
+  const seen = new Map((r.sources || []).map(x => [x.url, x]));
+  out.news = (Array.isArray(out.news) ? out.news : []).slice(0, 12).map(x => ({ ...x, url: seen.has(x.url) ? x.url : '' }));
+  if (!out.news.length) out.news = [...seen.values()].slice(0, 8).map(x => ({ title: x.title, source: hostOf(x.url), time: x.age, summary: '', url: x.url, market: '*' }));
+  return out;
+}
+
+const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+const coinName = (ctx, m) => (ctx.snap.picks.find(p => p.market === m)?.name) || (m === '*' ? '시장 전체' : m);
+const SIGN = n => (n > 0 ? '+' : '') + n;
+function analystNote(ctx, rep, title) {
+  return { summary: rep.summary, sections: [{ h: title, items: (rep.items || []).map(i => ({ t: `${coinName(ctx, i.market)} ${SIGN(i.score)}점 · ${i.view}`, sub: (i.evidence || []).join(' / ') })) }] };
 }
 
 // 근거에 ID 붙이기
@@ -104,16 +116,24 @@ function lessonsText(lessons) {
 // io: { say(agent, text), busy(agent, on), recall(market, tags) => lessons[] }
 export async function runResearch(llm, ctx, io) {
   const ev = [];
+  const note = io.note || (() => {});
   // 1) 애널리스트 (NOVA 먼저 시작하고 나머지는 동시에)
   ['NOVA', 'TARO', 'DIANA'].forEach(a => io.busy(a, true));
-  const novaP = nova(llm, ctx).then(r => { io.busy('NOVA', false); io.say('NOVA', r.summary); return r; });
+  const novaP = nova(llm, ctx).then(r => {
+    note('NOVA', { summary: r.summary, sections: [
+      { h: '오늘 시장 분위기', items: r.mood ? [{ t: r.mood }] : [] },
+      { h: '찾아본 뉴스·공지', items: r.news.map(x => ({ t: x.title, sub: [x.source, x.time, x.market && x.market !== '*' ? coinName(ctx, x.market) : ''].filter(Boolean).join(' · '), body: x.summary, url: x.url })) },
+      ...analystNote(ctx, r, '코인별 뉴스 점수').sections] });
+    io.busy('NOVA', false); io.say('NOVA', r.summary); return r;
+  });
   const [t, d] = await Promise.all([
-    taro(llm, ctx).then(r => { io.busy('TARO', false); io.say('TARO', r.summary); return r; }),
-    diana(llm, ctx).then(r => { io.busy('DIANA', false); io.say('DIANA', r.summary); return r; }),
+    taro(llm, ctx).then(r => { note('TARO', analystNote(ctx, r, '차트로 본 코인별 점수')); io.busy('TARO', false); io.say('TARO', r.summary); return r; }),
+    diana(llm, ctx).then(r => { note('DIANA', analystNote(ctx, r, '호가·거래대금·김프로 본 점수')); io.busy('DIANA', false); io.say('DIANA', r.summary); return r; }),
   ]);
   const n = await novaP;
   io.busy('VIBE', true);
   const v = await vibe(llm, ctx, n.mood);
+  note('VIBE', { summary: v.summary, sections: [{ h: `시장 판정: ${{ risk_on: '위험 선호', neutral: '중립', risk_off: '위험 회피' }[v.regime] || v.regime}`, items: (v.evidence || []).map(e => ({ t: e })) }] });
   io.busy('VIBE', false); io.say('VIBE', v.summary);
   tagEvidence('T', t, ev); tagEvidence('D', d, ev); tagEvidence('N', n, ev);
   (v.evidence || []).forEach(e => ev.push({ id: `V${ev.length + 1}`, market: '*', text: e }));
@@ -146,7 +166,9 @@ export async function runResearch(llm, ctx, io) {
         user: `${dataText}\n\n지금까지 토론:\n${hist.map(h => `${h.who}: ${h.text}`).join('\n') || '(처음)'}`,
         effort: 'medium', maxTokens: 4000,
       });
-      io.busy(side, false); io.say(side, r1.text); hist.push({ who: side, text: r1.text });
+      hist.push({ who: side, text: r1.text });
+      note(side, { summary: `${pick.name} 토론`, sections: [{ h: `${pick.name} 토론 (${side === 'BULL' ? '사자' : '사지 말자'})`, items: hist.filter(h => h.who === side).map((h, i) => ({ t: `${i + 1}라운드`, body: h.text })) }] });
+      io.busy(side, false); io.say(side, r1.text);
     }
   }
   const debate = hist.map(h => `${h.who}: ${h.text}`).join('\n');
@@ -160,6 +182,7 @@ export async function runResearch(llm, ctx, io) {
     effort: 'high',
   })).json;
   z.conviction = clamp(z.conviction, 0, 100);
+  note('ZEN', { summary: z.summary, sections: [{ h: `${pick.name} 판정: ${z.verdict} · 확신 ${z.conviction}`, items: [{ t: '논리', body: z.thesis }, { t: '핵심 근거', body: (z.key_evidence || []).join(' / ') }, { t: '이렇게 되면 틀린 것', body: z.invalidation }] }] });
   io.busy('ZEN', false); io.say('ZEN', `${z.summary} (판정 ${z.verdict}, 확신 ${z.conviction})`);
   const out = { ...base, market: pick.market, name: pick.name, pick, debate: hist, zen: z, lessons };
   if (z.verdict !== 'BUY') return { ...out, decision: z.verdict === 'AVOID' ? 'AVOID' : 'HOLD', reason: 'zen' };
@@ -172,6 +195,7 @@ export async function runResearch(llm, ctx, io) {
     schema: obj({ stop_price: num, target_price: num, size_pct: num, rationale: str, summary: str }),
     effort: 'medium',
   })).json;
+  note('BLITZ', { summary: plan.summary, sections: [{ h: `${pick.name} 매매 계획`, items: [{ t: `손절 ${plan.stop_price}원 · 목표 ${plan.target_price}원 · 크기 ${plan.size_pct}`, body: plan.rationale }] }] });
   io.busy('BLITZ', false); io.say('BLITZ', plan.summary);
 
   // 6) GUARD 리스크 팀 (공격·중립·보수 세 관점 + 사전 부검)
@@ -183,6 +207,7 @@ export async function runResearch(llm, ctx, io) {
     effort: 'medium',
   })).json;
   g.size_multiplier = clamp(g.size_multiplier, 0, 1);
+  note('GUARD', { summary: g.summary, sections: [{ h: `리스크 검토: ${g.approve ? '통과' : '반대'} · 크기 ×${g.size_multiplier}`, items: [{ t: '공격형', body: g.aggressive }, { t: '중립형', body: g.neutral }, { t: '보수형', body: g.conservative }, { t: '실패한다면 이유는', body: g.premortem }] }] });
   io.busy('GUARD', false); io.say('GUARD', g.summary);
   if (!g.approve || g.size_multiplier === 0) return { ...out, plan, guard: g, decision: 'HOLD', reason: 'guard' };
 
@@ -195,6 +220,7 @@ export async function runResearch(llm, ctx, io) {
     effort: 'high',
   })).json;
   a.confidence = clamp(a.confidence, 0, 100);
+  note('ACE', { summary: a.summary, sections: [{ h: `최종: ${a.decision} · 확신 ${a.confidence}`, items: [{ t: pick.name, body: a.summary }] }] });
   io.busy('ACE', false); io.say('ACE', `${a.summary} (최종: ${a.decision}, 확신 ${a.confidence})`);
   return { ...out, plan, guard: g, ace: a, decision: a.decision, reason: 'ace' };
 }

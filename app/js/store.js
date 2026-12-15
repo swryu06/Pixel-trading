@@ -23,6 +23,8 @@ export const DEFAULT_SETTINGS = {
   mode: 'dry',                    // dry: 가상 주문 · live: 실제 주문
   model: 'claude-opus-5-5',
   favorites: ['BTC', 'ETH', 'XRP', 'SOL'],
+  coinMode: 'auto',               // auto: 거래대금 상위 + 고른 코인 / only: 고른 코인만
+  sound: 'on',                    // off · on(무음 스위치 따름) · always(무음이어도 소리)
   candidates: 3,                  // 한 번에 애널리스트가 볼 후보 코인 수
   capitalKRW: 1000000,            // 이 앱에 맡긴 돈 (dry 시작 잔고이기도 함)
   maxPositionPct: 30,             // 한 코인에 최대 몇 %

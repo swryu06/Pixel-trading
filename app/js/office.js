@@ -259,20 +259,30 @@ export class Office {
     const L = [['◆ 애널리스트 팀 ◆', 50, 62], ['◆ 토론 테이블 ◆', 50, 231], ['◆ 트레이딩·리스크 ◆', 26, 303], ['◆ 대표실 ◆', 76, 303]];
     for (const [t, x, y] of L) { const d = document.createElement('div'); d.className = 'zone'; d.textContent = t; d.style.left = x + '%'; d.style.top = (y / H * 100) + '%'; this.ov.appendChild(d); }
   }
-  setBusy(k, on) {
+  setBusy(k, on, workText) {
     const p = this.people[k]; if (!p) return;
     p.busy = on;
+    if (on && workText) this.showBubble(k, workText, 90000, true);
+    else if (!on) { const b = this.bubbles[k]; if (b && b.classList.contains('work')) b.classList.remove('show'); }
     if (MEET[k]) { const [x, y] = on ? MEET[k] : SEATS[k]; p.tx = x; p.ty = y; }
   }
   say(k, text) {
     const p = this.people[k]; if (!p) return;
     p.last = text; p.talkUntil = this.t + 7000;
-    this.showBubble(k, text, 7000);
+    this.showBubble(k, text, 9000);
   }
-  showBubble(k, text, ms) {
+  // hasNote(k): 이 직원의 조사 노트가 있으면 말풍선에 '눌러서 보기' 표시
+  showBubble(k, text, ms, work = false) {
     let b = this.bubbles[k];
-    if (!b) { b = document.createElement('div'); b.className = 'bubble'; this.ov.appendChild(b); this.bubbles[k] = b; }
+    if (!b) {
+      b = document.createElement('div'); b.className = 'bubble'; this.ov.appendChild(b); this.bubbles[k] = b;
+      b.addEventListener('click', ev => { ev.stopPropagation(); this.onOpen?.(k); });
+    }
+    b.classList.toggle('work', work);
+    const more = !work && this.hasNote?.(k);
     b.textContent = text.length > 64 ? text.slice(0, 62) + '…' : text;
+    if (work) { const d = document.createElement('i'); d.className = 'dots'; b.appendChild(d); }
+    if (more) { const m = document.createElement('span'); m.className = 'more'; m.textContent = '눌러서 자세히 ▸'; b.appendChild(m); }
     b._at = performance.now();
     b.classList.remove('show'); void b.offsetWidth; b.classList.add('show');
     // 동시에 2개까지만
@@ -298,7 +308,11 @@ export class Office {
     const x = (e.clientX - r.left) / r.width * W, y = (e.clientY - r.top) / r.height * H;
     let best = null, bd = 22;
     for (const [k, p] of Object.entries(this.people)) { const d = Math.hypot(p.x - x, p.y - 18 - y); if (d < bd) { bd = d; best = k; } }
-    if (best) this.showBubble(best, this.people[best].last || `${AGENTS[best].role} 담당입니다. 대기 중이에요.`, 5000);
+    if (best) {
+      const b = this.bubbles[best];
+      if (b && b.classList.contains('show') && !b.classList.contains('work') && this.hasNote?.(best)) this.onOpen?.(best);
+      else this.showBubble(best, this.people[best].last || `${AGENTS[best].role} 담당입니다. 대기 중이에요.`, 6000);
+    }
     else if (Math.hypot(this.cat.x - x, this.cat.y - 4 - y) < 10) { this.cat.sit = 3000; this.fx.burst(this.cat.x, this.cat.y - 10, 'buy'); }
   }
   burst(kind) {

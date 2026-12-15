@@ -26,7 +26,9 @@ function claudeReply(body) {
   const J = o => JSON.stringify(o);
   const items = ['KRW-BTC', 'KRW-ETH', 'KRW-XRP'].map(m => ({ market: m, score: m === 'KRW-BTC' ? 2 : 0, view: '상승 흐름', evidence: [m + ' 15분봉이 20EMA 위, 거래대금 급증'] }));
   let text;
-  if (who === 'NOVA') text = '오늘 국내 기사 정리입니다.\n```json\n' + J({ summary: '빗썸에 비트코인 관련 새 공지는 없고, 국내 기사 분위기는 조금 긍정적입니다.', mood: '약간 긍정', items }) + '\n```';
+  if (who === 'NOVA') text = '오늘 국내 기사 정리입니다.\n```json\n' + J({ summary: '빗썸에 비트코인 관련 새 공지는 없고, 국내 기사 분위기는 조금 긍정적입니다.', mood: '약간 긍정', news: [
+    { title: '비트코인, 현물 ETF 자금 유입에 1억4천만원대 회복', source: '블록미디어', time: '오늘 14:20', market: 'KRW-BTC', summary: 'ETF로 이틀 연속 자금이 들어오며 가격이 올랐다.', url: 'https://www.blockmedia.co.kr/archives/1' },
+    { title: '지어낸 기사', source: '가짜', time: '', market: '*', summary: '링크는 지워져야 함', url: 'https://fake.example/x' }], items }) + '\n```';
   else if (who === 'TARO' || who === 'DIANA') text = J({ summary: who === 'TARO' ? '비트코인이 1시간봉 상승 추세고 20EMA 위에 있습니다.' : '비트코인 호가는 매수벽이 두껍고 김프는 1.2%로 평범합니다.', items });
   else if (who === 'VIBE') text = J({ regime: 'risk_on', summary: '해외 가격이 먼저 오르고 있고 오른 코인이 더 많습니다. 위험 선호 분위기예요.', evidence: ['바이낸스 BTC +2.1%'] });
   else if (who === 'BULL') text = '[T1] 15분봉이 20EMA 위이고 [D4] 매수벽이 두껍습니다. 해외가 먼저 오르는 중이라 국내가 따라올 여지가 있습니다.';
@@ -37,7 +39,8 @@ function claudeReply(body) {
   else if (who === 'GUARD') text = J({ aggressive: '좋은 자리', neutral: '크기만 줄이면 됨', conservative: '과열 주의', premortem: '해외가 꺾이면 같이 밀립니다', approve: true, size_multiplier: 0.8, summary: '크기를 80%로 줄여서 승인합니다.' });
   else if (who === 'ACE') text = J({ decision: 'BUY', confidence: 74, summary: '팀 의견대로 비트코인 매수 제안 올리겠습니다.' });
   else text = '출근 완료';
-  return { id: 'msg_1', type: 'message', role: 'assistant', model: body.model, content: [{ type: 'text', text }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 3000, output_tokens: 400, server_tool_use: who === 'NOVA' ? { web_search_requests: 4 } : undefined } };
+  const search = who === 'NOVA' ? [{ type: 'server_tool_use', id: 'srvtoolu_1', name: 'web_search', input: { query: '비트코인 뉴스' } }, { type: 'web_search_tool_result', tool_use_id: 'srvtoolu_1', content: [{ type: 'web_search_result', url: 'https://www.blockmedia.co.kr/archives/1', title: '비트코인, 현물 ETF 자금 유입', page_age: '1시간 전', encrypted_content: 'x' }] }] : [];
+  return { id: 'msg_1', type: 'message', role: 'assistant', model: body.model, content: [...search, { type: 'text', text }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 3000, output_tokens: 400, server_tool_use: who === 'NOVA' ? { web_search_requests: 4 } : undefined } };
 }
 
 (async () => {
@@ -77,6 +80,13 @@ function claudeReply(body) {
   await page.waitForTimeout(600);
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/02-approval.png', fullPage: false });
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/02b-approval-full.png', fullPage: true });
+  // NOVA 말풍선 → 조사 노트
+  const note = await page.evaluate(() => JSON.parse(localStorage.getItem('pt.notes') || '{}'));
+  await page.evaluate(() => window.__openNote?.('NOVA'));
+  const sheet = await page.evaluate(() => ({ open: !document.querySelector('#sheet').classList.contains('hide'), links: [...document.querySelectorAll('#sheet a')].map(a => a.href), text: document.querySelector('#sheet').innerText }));
+  await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/02c-news.png' });
+  await page.evaluate(() => document.querySelector('#sheet-x').click());
+  const notesOk = ['NOVA', 'TARO', 'DIANA', 'VIBE', 'BULL', 'BEAR', 'ZEN', 'BLITZ', 'GUARD', 'ACE'].every(k => note[k]) && sheet.open && sheet.links.length === 1 && sheet.links[0].includes('blockmedia') && sheet.text.includes('지어낸 기사');
   await page.click('#ap-yes');
   await page.waitForTimeout(1500);
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/03-bought.png' });
@@ -92,7 +102,7 @@ function claudeReply(body) {
   await browser.close(); srv.close();
   const want = ['NOVA', 'TARO', 'DIANA', 'VIBE', 'BULL', 'BEAR', 'ZEN', 'BLITZ', 'GUARD', 'ACE'];
   const usedSpecs = prompts.TARO.includes('tradingagents_spec') && prompts.GUARD.includes('var_95_1d_pct') && prompts.TARO.includes('ADX(14)') && prompts.ZEN.includes('tradingagents_spec');
-  const bad = [!usedSpecs && 'upstream specs/indicators not in prompts', errors.length && 'page errors', want.some(w => !calls.includes(w)) && 'missing agent', st.journal.length !== 1 && 'journal', st.lessons.length !== 1 && 'lesson', st.state.positions.length && 'position left'].filter(Boolean);
+  const bad = [!notesOk && 'notes/sheet', !usedSpecs && 'upstream specs/indicators not in prompts', errors.length && 'page errors', want.some(w => !calls.includes(w)) && 'missing agent', st.journal.length !== 1 && 'journal', st.lessons.length !== 1 && 'lesson', st.state.positions.length && 'position left'].filter(Boolean);
   if (bad.length) { console.error('FAIL:', bad.join(', ')); process.exit(1); }
   console.log('E2E OK');
 })().catch(e => { console.error(e); process.exit(1); });

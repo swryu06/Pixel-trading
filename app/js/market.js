@@ -26,7 +26,8 @@ export async function snapshot(api, cfg, log = () => {}) {
   // 거래대금 상위 30개 중 움직임 큰 것 + 즐겨찾기
   const liquid = tickers.filter(t => !warned.has(t.market)).sort((a, b) => b.acc_trade_price_24h - a.acc_trade_price_24h).slice(0, 30);
   const fav = cfg.favorites.map(s => `KRW-${s}`).filter(m => byM[m] && !warned.has(m));
-  const pool = [...new Set([...fav, ...liquid.map(t => t.market)])];
+  const pool = cfg.coinMode === 'only' ? fav : [...new Set([...fav, ...liquid.map(t => t.market)])];
+  if (!pool.length) log('고른 코인이 없거나 빗썸에서 거래할 수 없습니다. 설정에서 코인을 골라 주세요.');
 
   const usdt = byM['KRW-USDT'] ? +byM['KRW-USDT'].trade_price : null;
   const btc = byM['KRW-BTC'];

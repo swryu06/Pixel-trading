@@ -15,18 +15,26 @@ const DEBATE = new Set(['BULL', 'BEAR', 'ZEN']);
 
 // ── 사운드 (8비트 삐뽀)
 let actx = null;
-function beep(notes) {
+function soundMode() { try { return S.settings().sound || 'on'; } catch { return 'on'; } }
+function beep(notes, vol = 0.06) {
+  const mode = soundMode(); if (mode === 'off') return;
   try {
+    // 'always'면 아이폰 무음 스위치를 켜 둬도 소리가 납니다 (사파리 17+)
+    if (navigator.audioSession) navigator.audioSession.type = mode === 'always' ? 'playback' : 'ambient';
     actx ||= new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
     let t = actx.currentTime;
     for (const [f, d] of notes) {
       const o = actx.createOscillator(), g = actx.createGain();
-      o.type = 'square'; o.frequency.value = f; g.gain.value = 0.06;
+      o.type = 'square'; o.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(vol * 0.2, t + d);
       o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + d); t += d + 0.02;
     }
   } catch { /* 소리 없이 진행 */ }
 }
-const SFX = { alert: [[880, .1], [660, .1], [880, .1], [660, .1]], buy: [[523, .08], [659, .08], [784, .12]], win: [[523, .08], [659, .08], [784, .08], [1047, .2]], lose: [[392, .15], [330, .15], [262, .3]] };
+// 직원마다 목소리 높이가 다른 '삐삐삐' 말소리
+const VOICE = { NOVA: 880, TARO: 660, DIANA: 990, VIBE: 740, BULL: 392, BEAR: 330, ZEN: 523, BLITZ: 784, GUARD: 440, ACE: 587, CEO: 494 };
+const talkSfx = who => { const f = VOICE[who] || 600; beep([[f, .04], [f * 1.12, .04], [f, .05]], 0.025); };
+const SFX = { work: [[523, .05], [784, .05]], open: [[988, .04], [1319, .06]], close: [[1319, .04], [988, .05]], tap: [[1175, .03]], alert: [[880, .1], [660, .1], [880, .1], [660, .1]], buy: [[523, .08], [659, .08], [784, .12]], win: [[523, .08], [659, .08], [784, .08], [1047, .2]], lose: [[392, .15], [330, .15], [262, .3]] };
 
 // ── 콘솔 기록
 const logs = S.load('console', []);
@@ -56,10 +64,40 @@ const office = new Office($('#office'), $('#overlay'));
 let lastResult = S.load('lastResult', null);
 const totalSteps = () => 4 + 2 * (engine?.cfg.debateRounds || 1) + 4;
 
+// 일하는 동안 머리 위에 뜨는 말풍선
+const WORK = {
+  NOVA: '📰 빗썸·업비트 공지랑 오늘 뉴스 찾는 중', TARO: '📈 차트·시세 모으는 중', DIANA: '💰 호가·거래대금·김프 보는 중',
+  VIBE: '🌏 시장 전체 분위기 보는 중', BULL: '🐂 살 이유 정리하는 중', BEAR: '🐻 사면 안 될 이유 찾는 중', ZEN: '⚖ 토론 심판 보는 중',
+  BLITZ: '⚡ 손절·목표가 계산 중', GUARD: '🛡 위험 검토 중', ACE: '👑 최종 판단 중',
+};
+// 직원별 조사 노트 (말풍선을 누르면 보임)
+const notes = S.load('notes', {});
+office.hasNote = k => !!notes[k];
+office.onOpen = k => openSheet(k);
+window.__openNote = k => openSheet(k); // 테스트용
+function openSheet(k) {
+  const n = notes[k], a = AGENTS[k], card = $('#sheet-card');
+  const c = a ? (isDark(a.shirt) ? a.acc : a.shirt) : '#ffd23f';
+  card.style.setProperty('--c', c);
+  const t = n ? new Date(n.at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Seoul' }) : '';
+  const safeUrl = u => /^https:\/\//.test(u || '') ? u : '';
+  card.innerHTML = `<header><b id="sheet-name">${esc(k)}</b><span>${esc(ROSTER[k] || '')}${t ? ' · ' + t + ' 조사' : ''}</span><button id="sheet-x" aria-label="닫기">✕</button></header>`
+    + (!n ? `<p class="none">아직 조사한 자료가 없어요. 근무를 시작하면 여기에 정리됩니다.</p>`
+      : `<p class="sum">${esc(n.summary || '')}</p>` + (n.sections || []).map(sec => `<h4>${esc(sec.h)}</h4>` + (sec.items?.length
+        ? `<ul>${sec.items.map(i => `<li>${esc(i.t || '')}${i.sub ? `<small>${esc(i.sub)}</small>` : ''}${i.body ? `<p>${esc(i.body)}</p>` : ''}${safeUrl(i.url) ? `<a href="${esc(i.url)}" target="_blank" rel="noopener">원문 보기 ↗</a>` : ''}</li>`).join('')}</ul>`
+        : '<p class="none">없음</p>')).join(''));
+  $('#sheet').classList.remove('hide');
+  $('#sheet-x').onclick = closeSheet;
+  beep(SFX.open, 0.03);
+}
+function closeSheet() { $('#sheet').classList.add('hide'); beep(SFX.close, 0.03); }
+$('#sheet').onclick = e => { if (e.target.id === 'sheet') closeSheet(); };
+
 const ui = {
   log: (who, text) => pushLog(who === 'SYS' ? 'SYS' : who, text),
-  say: (who, text) => { office.say(who, redact(text)); pushLog(who, text); },
-  busy: (who, on) => office.setBusy(who, on),
+  say: (who, text) => { office.say(who, redact(text)); pushLog(who, text); talkSfx(who); },
+  busy: (who, on) => { office.setBusy(who, on, on ? WORK[who] : ''); if (on) beep(SFX.work, 0.02); },
+  note: (who, n) => { notes[who] = { ...n, at: Date.now() }; S.save('notes', notes); },
   stage: (name, step) => {
     $('#stage-name').textContent = step < 0 ? '대기 중' : name ? `${name} ${ROSTER[name] ? '· ' + ROSTER[name] : ''}` : '분석 중';
     $('#stage-fill').style.width = step < 0 ? '0' : `${Math.min(100, Math.round(step / totalSteps() * 100))}%`;
@@ -226,18 +264,40 @@ function fillForm() {
   f.elements.weS.value = c.schedule.weekend[0]; f.elements.weE.value = c.schedule.weekend[1];
   f.elements.holidays.value = (c.schedule.holidays || []).join(', ');
   f.elements.favorites.value = c.favorites.join(', ');
+  f.elements.coinMode.value = c.coinMode || 'auto';
+  f.elements.sound.value = c.sound || 'on';
+  drawCoins();
 }
+// 분석할 코인 고르기
+const POPULAR = ['BTC', 'ETH', 'XRP', 'SOL', 'DOGE', 'ADA', 'TRX', 'LINK', 'SUI', 'AVAX', 'XLM', 'HBAR', 'BCH', 'DOT', 'NEAR', 'APT', 'ONDO', 'SHIB', 'PEPE', 'UNI'];
+const favList = () => $('#settings').elements.favorites.value.split(/[,\s]+/).map(x => x.trim().toUpperCase()).filter(Boolean);
+function drawCoins() {
+  const f = $('#settings'), fav = favList(), mode = f.elements.coinMode.value || 'auto';
+  document.querySelectorAll('[data-cm]').forEach(b => b.classList.toggle('on', b.dataset.cm === mode));
+  $('#coin-chips').innerHTML = [...new Set([...POPULAR, ...fav])].map(c => `<button type="button" data-coin="${esc(c)}" class="${fav.includes(c) ? 'on' : ''}">${esc(c)}</button>`).join('');
+}
+$('#coin-chips').onclick = e => {
+  const c = e.target.dataset?.coin; if (!c) return;
+  const fav = favList(), i = fav.indexOf(c);
+  if (i >= 0) fav.splice(i, 1); else fav.push(c);
+  $('#settings').elements.favorites.value = fav.join(', '); drawCoins(); beep(SFX.tap, 0.03);
+};
+document.querySelectorAll('[data-cm]').forEach(b => b.onclick = () => { $('#settings').elements.coinMode.value = b.dataset.cm; drawCoins(); beep(SFX.tap, 0.03); });
+$('#settings').elements.favorites.addEventListener('change', drawCoins);
 $('#settings').onsubmit = ev => {
   ev.preventDefault();
   const f = ev.target, c = S.settings();
   for (const k of ['bithumbKey', 'bithumbSecret', 'claudeKey', 'model', 'mode']) c[k] = f.elements[k].value.trim();
   c.breakerHardStop = f.elements.breakerHardStop.value === 'true';
+  c.coinMode = f.elements.coinMode.value === 'only' ? 'only' : 'auto';
+  c.sound = f.elements.sound.value;
   for (const k of NUMS) { const v = Number(f.elements[k].value); if (!Number.isFinite(v)) continue; if (k in c.schedule) c.schedule[k] = v; else c[k] = v; }
   c.schedule.weekday = [f.elements.wdS.value || '18:00', f.elements.wdE.value || '21:00'];
   c.schedule.weekend = [f.elements.weS.value || '08:30', f.elements.weE.value || '21:00'];
   c.schedule.holidays = f.elements.holidays.value.split(/[,\s]+/).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x));
   c.favorites = f.elements.favorites.value.split(/[,\s]+/).map(x => x.trim().toUpperCase()).filter(Boolean);
   c.debateRounds = Math.min(3, Math.max(1, c.debateRounds)); c.candidates = Math.min(5, Math.max(1, c.candidates));
+  if (c.coinMode === 'only' && !c.favorites.length) { $('#t-out').textContent = '"고른 코인만"이면 코인을 하나 이상 골라 주세요.'; return; }
   const wasLive = engine.cfg.mode === 'live';
   if (c.mode === 'live' && !wasLive && !c.bithumbKey) { $('#t-out').textContent = '실전 모드는 빗썸 키가 필요합니다.'; return; }
   S.saveSettings(c);
