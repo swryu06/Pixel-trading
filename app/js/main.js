@@ -4,6 +4,7 @@ import { ROSTER } from './agents.js';
 import { PHASE_LABEL } from './schedule.js';
 import * as S from './store.js';
 import * as J from './journal.js';
+import { redact } from './redact.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -31,9 +32,8 @@ const SFX = { alert: [[880, .1], [660, .1], [880, .1], [660, .1]], buy: [[523, .
 const logs = S.load('console', []);
 let filter = 'all';
 function pushLog(who, text) {
-  logs.push({ who, text, t: Date.now() });
-  while (logs.length > 300) logs.shift();
-  S.save('console', logs);
+  const kept = S.append('console', { who, text: redact(text), t: Date.now() });
+  logs.splice(0, logs.length, ...kept);
   renderLog();
 }
 function renderLog() {
@@ -58,7 +58,7 @@ const totalSteps = () => 4 + 2 * (engine?.cfg.debateRounds || 1) + 4;
 
 const ui = {
   log: (who, text) => pushLog(who === 'SYS' ? 'SYS' : who, text),
-  say: (who, text) => { office.say(who, text); pushLog(who, text); },
+  say: (who, text) => { office.say(who, redact(text)); pushLog(who, text); },
   busy: (who, on) => office.setBusy(who, on),
   stage: (name, step) => {
     $('#stage-name').textContent = step < 0 ? '대기 중' : name ? `${name} ${ROSTER[name] ? '· ' + ROSTER[name] : ''}` : '분석 중';
@@ -77,7 +77,9 @@ function render(e = engine) {
   const m = $('#mode'); m.textContent = cfg.mode === 'live' ? '💰 실전' : '🧪 가상'; m.className = 'chip' + (cfg.mode === 'live' ? ' live' : '');
   const p = $('#phase'); p.className = 'chip ' + ph.phase;
   p.textContent = ph.phase === 'off' ? `${PHASE_LABEL.off}` : `${PHASE_LABEL[ph.phase]} · 반납까지 ${Math.floor(ph.minutesLeft / 60)}:${String(ph.minutesLeft % 60).padStart(2, '0')}`;
-  $('#aicost').textContent = `AI 오늘 ${won(st.day.aiKRW)}원 / ${won(cfg.aiDailyBudgetKRW)}`;
+  const brake = e.brakeLevel;
+  $('#aicost').textContent = `AI 오늘 ${won(st.day.aiKRW)}원 / ${won(cfg.aiDailyBudgetKRW)}` + (brake !== 'healthy' ? ` · 브레이커 ${{ steering: '주의', constrained: '매수 중단', stopped: '정지' }[brake]}` : '');
+  $('#aicost').className = 'chip ' + (brake === 'healthy' ? 'dim' : 'flatten');
   $('#b-kill').classList.toggle('on', st.kill); $('#b-kill').textContent = st.kill ? '정지 해제' : '긴급정지';
   $('#b-start').classList.toggle('running', !!e.timer); $('#b-start').textContent = e.timer ? '● 근무 중' : '▶ 근무 시작';
   $('#bar-msg').textContent = !e.timer ? '근무 시작을 누르면 화면이 꺼지지 않고 직원들이 일합니다'
@@ -179,6 +181,7 @@ const NUMS = ['capitalKRW', 'maxPositionPct', 'riskPerTradePct', 'dailyLossPct',
 function fillForm() {
   const c = S.settings(), f = $('#settings');
   for (const k of ['bithumbKey', 'bithumbSecret', 'claudeKey', 'model', 'proxy', 'mode', ...NUMS]) if (f.elements[k]) f.elements[k].value = k in c ? c[k] : c.schedule[k];
+  f.elements.breakerHardStop.value = String(!!c.breakerHardStop);
   f.elements.wdS.value = c.schedule.weekday[0]; f.elements.wdE.value = c.schedule.weekday[1];
   f.elements.weS.value = c.schedule.weekend[0]; f.elements.weE.value = c.schedule.weekend[1];
   f.elements.holidays.value = (c.schedule.holidays || []).join(', ');
@@ -188,6 +191,7 @@ $('#settings').onsubmit = ev => {
   ev.preventDefault();
   const f = ev.target, c = S.settings();
   for (const k of ['bithumbKey', 'bithumbSecret', 'claudeKey', 'model', 'proxy', 'mode']) c[k] = f.elements[k].value.trim();
+  c.breakerHardStop = f.elements.breakerHardStop.value === 'true';
   for (const k of NUMS) { const v = Number(f.elements[k].value); if (!Number.isFinite(v)) continue; if (k in c.schedule) c.schedule[k] = v; else c[k] = v; }
   c.schedule.weekday = [f.elements.wdS.value || '18:00', f.elements.wdE.value || '21:00'];
   c.schedule.weekend = [f.elements.weS.value || '08:30', f.elements.weE.value || '21:00'];
@@ -214,7 +218,7 @@ $('#t-public').onclick = async () => {
     const api = new Bithumb({ base: formApi().proxy });
     const [ms, t] = await Promise.all([api.markets(), api.ticker('KRW-BTC')]);
     out.textContent = `✓ 빗썸 시세 연결 성공\n원화 마켓 ${ms.filter(m => m.market.startsWith('KRW-')).length}개 · 비트코인 ${won(+t[0].trade_price)}원`;
-  } catch (e) { out.textContent = '✗ ' + e.message; }
+  } catch (e) { out.textContent = '✗ ' + redact(e.message); }
 };
 $('#t-private').onclick = async () => {
   const out = $('#t-out'); out.textContent = '잔고 확인 중…';
@@ -223,7 +227,7 @@ $('#t-private').onclick = async () => {
     const a = formApi(); const api = new Bithumb({ key: a.key, secret: a.secret, base: a.proxy });
     const acc = await api.accounts();
     out.textContent = '✓ 빗썸 계좌 연결 성공\n' + acc.filter(x => +x.balance > 0 || +x.locked > 0).map(x => `${x.currency} ${x.currency === 'KRW' ? won(+x.balance) : x.balance}`).join('\n');
-  } catch (e) { out.textContent = '✗ ' + e.message; }
+  } catch (e) { out.textContent = '✗ ' + redact(e.message); }
 };
 $('#t-claude').onclick = async () => {
   const out = $('#t-out'); out.textContent = 'AI 연결 확인 중…';
@@ -233,7 +237,7 @@ $('#t-claude').onclick = async () => {
     const llm = new LLM({ apiKey: f.elements.claudeKey.value.trim(), model: f.elements.model.value });
     const r = await llm.ask({ system: '짧게 답합니다.', user: '연결 확인입니다. "출근 완료"라고만 답하세요.', effort: 'low', maxTokens: 300 });
     out.textContent = `✓ AI 연결 성공: ${r.text} (비용 약 ${(r.usd * engine.cfg.usdKrw).toFixed(1)}원)`;
-  } catch (e) { out.textContent = '✗ ' + e.message; }
+  } catch (e) { out.textContent = '✗ ' + redact(e.message); }
 };
 
 // ── 근무 시작 · 화면 켜두기

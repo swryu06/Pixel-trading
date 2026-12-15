@@ -28,7 +28,7 @@ export class LLM {
     const messages = [{ role: 'user', content: user }];
     const output_config = { effort };
     if (schema) output_config.format = { type: 'json_schema', schema };
-    let res, usd = 0;
+    let res, usd = 0; const tok = {};
     for (let i = 0; i < 5; i++) {
       res = await this.client.beta.messages.create({
         model: this.model, max_tokens: maxTokens, system, messages, output_config,
@@ -36,10 +36,11 @@ export class LLM {
         ...(this.model.startsWith('claude-haiku') ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }),
       });
       usd += costUSD(res.model || this.model, res.usage);
+      for (const k of ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens']) tok[k] = (tok[k] || 0) + (res.usage?.[k] || 0);
       if (res.stop_reason !== 'pause_turn') break;
       messages.push({ role: 'assistant', content: res.content }); // 웹 검색이 길어지면 이어서
     }
-    this.onCost(usd);
+    this.onCost(usd, tok);
     if (res.stop_reason === 'refusal') throw new Error('AI가 이 요청을 거절했습니다');
     const text = res.content.filter(b => b.type === 'text').map(b => b.text).join('').trim();
     if (!schema) return { text, usd };

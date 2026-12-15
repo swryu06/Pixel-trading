@@ -1,6 +1,16 @@
 // 시장 스냅샷: 후보 코인 고르기 + 차트·수급·김프 수치 (AI 호출 없음)
 import { binancePrices } from './bithumb.js';
 import { normCandles, features, bookImbalance, kimchi, quickScore } from './ta.js';
+import { riskOf, relativeOf } from '../vendor/upstream.mjs';
+
+// 일봉 → TradingAgents riskOf/relativeOf 입력 (코인은 1년 365일)
+const daily = cs => ({ dates: cs.map(k => k.candle_date_time_kst.slice(0, 10)), values: cs.map(k => +k.trade_price), perYear: 365 });
+const slimRisk = x => 'error' in x ? { error: x.error } : {
+  volatility_pct: x.volatility_pct, volatility_20d_pct: x.volatility_20d_pct, var_95_1d_pct: x.var_95_1d_pct,
+  shortfall_95_1d_pct: x.shortfall_95_1d_pct, max_drawdown: x.max_drawdown, worst_day: x.worst_day, best_day: x.best_day,
+  windows: x.windows, sharpe: x.sharpe, notes: x.notes,
+};
+const slimRel = x => 'error' in x ? { error: x.error } : { beta: x.beta, correlation: x.correlation, excess: x.excess, notes: x.notes };
 
 export async function snapshot(api, cfg, log = () => {}) {
   const all = await api.markets();
@@ -38,6 +48,15 @@ export async function snapshot(api, cfg, log = () => {}) {
     api.orderbook(picks.map(p => p.market)).catch(() => []),
     binancePrices(syms),
   ]);
+  // TradingAgents 리스크 계산: 각 후보의 일봉 위험 지표와 비트코인 대비 베타
+  const btcDays = await api.candles('KRW-BTC', 'day', 200).catch(() => []);
+  for (const p of picks) {
+    try {
+      const d = p.market === 'KRW-BTC' ? btcDays : await api.candles(p.market, 'day', 200);
+      p.risk = slimRisk(riskOf({ label: p.market, ...daily(d) }));
+      p.vsBTC = p.market === 'KRW-BTC' || !btcDays.length ? null : slimRel(relativeOf({ label: p.market, ...daily(d) }, { label: 'KRW-BTC', ...daily(btcDays) }));
+    } catch (e) { p.risk = { error: e.message }; }
+  }
   for (const p of picks) {
     const t = byM[p.market]; const sym = p.market.slice(4);
     p.ticker = { price: +t.trade_price, chg24h: +(t.signed_change_rate * 100).toFixed(2), value24hKRW: Math.round(t.acc_trade_price_24h) };

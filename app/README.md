@@ -20,7 +20,25 @@ AI 직원들이 한국 뉴스·공시와 빗썸 시세를 분석하고 토론해
 | | **GUARD** | 공격·중립·보수 세 관점 검토와 "실패한다면 왜?"(사전 부검) |
 | 대표실 | **ACE** | 최종 판정과 확신도 → 대표님께 결재 요청 |
 
-[TradingAgents](https://github.com/TauricResearch/TradingAgents) 흐름(애널리스트 → 강세·약세 토론 → 리서치 매니저 → 트레이더 → 리스크 토론 → 최종 결정 → 반성 메모리)을 따랐습니다. 여기에 다음을 더했습니다.
+[TradingAgents](https://github.com/TauricResearch/TradingAgents) 흐름(애널리스트 → 강세·약세 토론 → 리서치 매니저 → 트레이더 → 리스크 토론 → 최종 결정 → 반성 메모리)을 따랐습니다. 
+
+### 원본 코드를 그대로 씁니다
+
+두 저장소의 검증된 코드를 **고치지 않고** 앱 안에 묶어 넣었습니다 (`scripts/app-build/build.sh` → `app/vendor/upstream.mjs`).
+
+| 원본 | 파일 | 앱에서 하는 일 |
+|---|---|---|
+| TradingAgents | `src/compute/indicators.ts` | RSI·MACD·볼린저·ATR·ADX·스토캐스틱·ROC·EMA 계산 (TARO·DIANA·차트 근거) |
+| TradingAgents | `src/compute/risk.ts` | 일봉 변동성·VaR·최대낙폭, 비트코인 대비 베타·상관 (GUARD·BLITZ) |
+| TradingAgents | `specs/agents/*.md`, `specs/skills/*/SKILL.md` | 원문 지침을 각 직원에게 그대로 전달 (quant, risk, macro, technical-analysis, risk-assessment, thesis-review, scenario-analysis, market-brief) |
+| Munder Difflin | `src/main/breaker.ts` | 서킷 브레이커: 오류 폭주·같은 주문 반복·토큰 폭주·하루 AI 예산 초과 시 단계적으로 멈춤 (주의 → 매수 중단 → 정지) |
+| Munder Difflin | `src/shared/humanAsk.ts` | 매수 결재 카드의 "대표님 답 기다림" 판정 |
+| Munder Difflin | `src/shared/redactSecrets.ts` | 화면·기록에 API 키가 찍히지 않게 가림 |
+| Munder Difflin | `src/shared/retention.ts` | 폰 저장공간이 차지 않게 오래된 기록 정리 |
+
+바꾼 것은 하나뿐입니다. 브라우저에는 `node:crypto`가 없어서, 브레이커가 "같은 주문 반복"을 알아보는 지문 계산만 작은 해시(FNV-1a)로 대신합니다.
+
+### 더한 것
 
 - **수치는 코드가 계산**: AI가 지표를 어림하지 않습니다. 코드가 계산한 정확한 값을 넘겨줍니다.
 - **근거 ID 인용**: 근거마다 `[T1]`, `[N2]` 같은 번호를 붙이고, 토론과 판정에서 번호로 인용하게 합니다.
@@ -116,7 +134,12 @@ app/index.html, style.css     화면
 app/js/office.js               픽셀 사무실 (캐릭터·책상·고양이·낮밤, 모두 코드로 그린 오리지널 그림)
 app/js/agents.js               AI 직원 흐름 (TradingAgents 방식 + 개선점)
 app/js/llm.js                  Claude 호출 (공식 SDK를 vendor/에 묶음)
-app/js/market.js, ta.js        후보 고르기, 지표 계산
+app/js/market.js, ta.js        후보 고르기, 지표 계산 (TradingAgents 원본 코드)
+app/js/redact.js               키 가리기 (Munder Difflin 원본 코드)
+app/vendor/upstream.mjs        원본 코드 묶음 (자동 생성)
+app/vendor/tradingagents-specs.mjs  TradingAgents 직원 지침 원문 (자동 생성)
+vendor/munder-difflin/         Munder Difflin 원본 파일
+scripts/app-build/             묶음 만드는 스크립트
 app/js/bithumb.js              빗썸 API (JWT 인증), 바이낸스 공개 시세
 app/js/risk.js                 안전장치
 app/js/broker.js, engine.js    주문 실행, 근무 흐름

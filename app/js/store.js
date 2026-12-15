@@ -1,4 +1,6 @@
 // 폰(localStorage)에만 저장합니다. 키·잔고·기록은 어디에도 올라가지 않습니다.
+// 기록이 끝없이 쌓이지 않게 Munder Difflin 의 보관 정리 코드(retention.ts planTrim)를 씁니다.
+import { planTrim } from '../vendor/upstream.mjs';
 const mem = new Map();
 const ls = (() => { try { const k = '__pt'; localStorage.setItem(k, '1'); localStorage.removeItem(k); return localStorage; } catch { return null; } })();
 
@@ -33,6 +35,7 @@ export const DEFAULT_SETTINGS = {
   debateRounds: 1,
   analysisEveryMin: 45,
   aiDailyBudgetKRW: 10000,
+  breakerHardStop: false,         // 서킷 브레이커가 끝까지 가면 긴급정지까지 할지 (Munder Difflin 기본값: 아니오)
   usdKrw: 1450,                   // AI 비용 환산용
   approvalTimeoutMin: 10,
   approvalMaxMovePct: 0.7,        // 승인 대기 중 가격이 이만큼 움직이면 제안 취소
@@ -55,11 +58,21 @@ export const saveSettings = s => save('settings', s);
 export const state = () => load('state', DEFAULT_STATE);
 export const saveState = s => save('state', s);
 
-// 기록: 끝없이 쌓이지 않게 개수 제한
-export function append(key, item, max = 500) {
+// 보관 정책: Munder Difflin RetentionPolicy 형식 (why 는 그 숫자인 이유)
+export const RETENTION = {
+  console: { id: 'console', label: '직원 대화', kind: 'bytes', max: 200_000, why: '폰 저장 공간(약 5MB)을 다른 기록과 나눠 쓰므로 대화는 최근 200KB, 대략 며칠 치만 남깁니다.' },
+  journal: { id: 'journal', label: '거래 일지', kind: 'count', max: 1000, why: '성적 계산에 필요한 만큼. 하루 4회면 8개월 치입니다.' },
+  preds: { id: 'preds', label: '예측 채점', kind: 'count', max: 1500, why: '확신도 채점 표본. 하루 약 20건이면 두 달 치입니다.' },
+  lessons: { id: 'lessons', label: '교훈 메모', kind: 'count', max: 200, why: '회상은 최근 교훈 위주로 3개만 쓰므로 200개면 충분합니다.' },
+  asks: { id: 'asks', label: '결재 기록', kind: 'count', max: 300, why: '승인·반려 이력 확인용.' },
+};
+
+export function append(key, item) {
   const arr = load(key, []);
   arr.push(item);
-  while (arr.length > max) arr.shift();
-  save(key, arr);
-  return arr;
+  const policy = RETENTION[key] || { id: key, label: key, kind: 'count', max: 500, why: '기본 상한' };
+  const plan = planTrim(arr.map(x => ({ bytes: JSON.stringify(x).length + 1 })), policy);
+  const kept = arr.slice(plan.drop);
+  save(key, kept);
+  return kept;
 }

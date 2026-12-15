@@ -18,11 +18,11 @@ function candles(sym, unit, count) {
   }
   return out;
 }
-const calls = [];
+const calls = []; const prompts = {};
 function claudeReply(body) {
   const sys = JSON.stringify(body.system || '');
   const who = (sys.match(/'픽셀 트레이딩 펌'의 (\w+)/) || sys.match(/(ZEN)입니다/) || [])[1] || 'X';
-  calls.push(who);
+  calls.push(who); prompts[who] = (prompts[who] || '') + sys + JSON.stringify(body.messages);
   const J = o => JSON.stringify(o);
   const items = ['KRW-BTC', 'KRW-ETH', 'KRW-XRP'].map(m => ({ market: m, score: m === 'KRW-BTC' ? 2 : 0, view: '상승 흐름', evidence: [m + ' 15분봉이 20EMA 위, 거래대금 급증'] }));
   let text;
@@ -50,6 +50,7 @@ function claudeReply(body) {
     if (p === '/v1/market/all') body = MK.map(s => ({ market: 'KRW-' + s, korean_name: { BTC: '비트코인', ETH: '이더리움', XRP: '엑스알피', SOL: '솔라나', DOGE: '도지코인', USDT: '테더' }[s], english_name: s }));
     else if (p === '/v1/ticker') body = u.searchParams.get('markets').split(',').map(m => ({ market: m, trade_price: BASE[m.slice(4)], signed_change_rate: 0.012, acc_trade_price_24h: BASE[m.slice(4)] * 1000 }));
     else if (p.startsWith('/v1/candles/minutes/')) body = candles(u.searchParams.get('market').slice(4), +p.split('/').pop(), +u.searchParams.get('count'));
+    else if (p === '/v1/candles/days') body = candles(u.searchParams.get('market').slice(4), 1440, +u.searchParams.get('count'));
     else if (p === '/v1/orderbook') body = u.searchParams.get('markets').split(',').map(m => ({ market: m, orderbook_units: [{ ask_price: BASE[m.slice(4)] * 1.0002, ask_size: 1, bid_price: BASE[m.slice(4)], bid_size: 2 }] }));
     else if (p === '/v1/market/virtual_asset_warning') body = [];
     else if (p === '/v1/accounts') body = [{ currency: 'KRW', balance: '1000000', locked: '0' }];
@@ -90,7 +91,8 @@ function claudeReply(body) {
   console.log(JSON.stringify({ calls, errors, day: st.state.day, cash: st.state.cash, positions: st.state.positions.length, journal: st.journal, lessons: st.lessons, preds: st.preds }, null, 1));
   await browser.close(); srv.close();
   const want = ['NOVA', 'TARO', 'DIANA', 'VIBE', 'BULL', 'BEAR', 'ZEN', 'BLITZ', 'GUARD', 'ACE'];
-  const bad = [errors.length && 'page errors', want.some(w => !calls.includes(w)) && 'missing agent', st.journal.length !== 1 && 'journal', st.lessons.length !== 1 && 'lesson', st.state.positions.length && 'position left'].filter(Boolean);
+  const usedSpecs = prompts.TARO.includes('tradingagents_spec') && prompts.GUARD.includes('var_95_1d_pct') && prompts.TARO.includes('ADX(14)') && prompts.ZEN.includes('tradingagents_spec');
+  const bad = [!usedSpecs && 'upstream specs/indicators not in prompts', errors.length && 'page errors', want.some(w => !calls.includes(w)) && 'missing agent', st.journal.length !== 1 && 'journal', st.lessons.length !== 1 && 'lesson', st.state.positions.length && 'position left'].filter(Boolean);
   if (bad.length) { console.error('FAIL:', bad.join(', ')); process.exit(1); }
   console.log('E2E OK');
 })().catch(e => { console.error(e); process.exit(1); });

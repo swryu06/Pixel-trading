@@ -16,5 +16,16 @@ The iPhone app (app/) bundles:
     Apache License 2.0, as app/vendor/anthropic.mjs (see app/vendor/anthropic-sdk-LICENSE).
   - Galmuri pixel font by Lee Minseo (https://github.com/quiple/galmuri),
     SIL Open Font License 1.1 (see app/fonts/OFL.md).
-The app's agent workflow follows the design of TradingAgents (Tauric Research); its code
-is new JavaScript written for this project. All office pixel art is drawn in code here.
+The iPhone app (app/) compiles these upstream source files, unmodified, into
+app/vendor/upstream.mjs with esbuild (scripts/app-build/build.sh):
+  - TradingAgents: src/compute/indicators.ts, src/compute/risk.ts and src/compute/series.ts
+    (imported by risk.ts), Apache License 2.0. Its agent/skill specs (specs/agents/{quant,risk,macro}.md,
+    specs/skills/{technical-analysis,risk-assessment,thesis-review,scenario-analysis,market-brief}/SKILL.md)
+    are copied verbatim into app/vendor/tradingagents-specs.mjs and given to the app's agents.
+  - Munder Difflin: src/shared/redactSecrets.ts, src/shared/humanAsk.ts, src/shared/retention.ts,
+    src/main/breaker.ts, src/main/tokenUsage.ts, MIT License, copied unmodified into
+    vendor/munder-difflin/ (see vendor/munder-difflin/LICENSE and UPSTREAM_COMMIT).
+    For the browser, node:crypto is replaced by a small FNV-1a hash shim
+    (scripts/app-build/shims/node-crypto.js), used only to fingerprint repeated tool calls.
+The app's screens, Bithumb client and agent prompts are new JavaScript written for this
+project. All office pixel art is drawn in code here.

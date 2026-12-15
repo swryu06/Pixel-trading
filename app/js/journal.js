@@ -5,10 +5,10 @@ export const trades = () => load('journal', []);
 export const preds = () => load('preds', []);
 export const lessons = () => load('lessons', []);
 
-export function logTrade(t) { append('journal', t, 1000); }
-export function addLesson(l) { append('lessons', l, 200); }
+export function logTrade(t) { append('journal', t); }
+export function addLesson(l) { append('lessons', l); }
 
-export function recordPrediction(p) { append('preds', { ...p, ret: null, hit: null }, 1500); }
+export function recordPrediction(p) { append('preds', { ...p, ret: null, hit: null }); }
 
 // 비슷한 상황의 교훈 3개: 같은 코인 우선, 그다음 태그가 겹치는 것
 export function recall(market, tags = []) {

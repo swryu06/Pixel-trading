@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac, createHash } from 'node:crypto';
 import { jwtHS256, queryString, Bithumb, fmtVol } from '../../app/js/bithumb.js';
-import { rsi, atr, ema, features, kimchi, bookImbalance } from '../../app/js/ta.js';
+import { features, kimchi, bookImbalance, upstreamIndicators } from '../../app/js/ta.js';
 import { phase, kstParts } from '../../app/js/schedule.js';
 
 test('JWT HS256 은 표준 HMAC 서명과 같다', async () => {
@@ -40,14 +40,12 @@ test('수량 포맷은 내림', () => {
   assert.equal(queryString({ a: 1, b: ['x', 'y'], c: null }), 'a=1&b%5B%5D=x&b%5B%5D=y');
 });
 
-test('지표 계산', () => {
-  const up = Array.from({ length: 50 }, (_, i) => 100 + i);
-  assert.equal(rsi(up), 100);
-  const zig = Array.from({ length: 60 }, (_, i) => 100 + (i % 2 ? 1 : -1));
-  assert.ok(Math.abs(rsi(zig) - 50) < 5);
-  const c = Array.from({ length: 30 }, () => ({ open: 100, high: 102, low: 98, close: 100 }));
-  assert.equal(atr(c), 4);
-  assert.equal(ema([1, 1, 1], 5)[2], 1);
+test('지표는 TradingAgents 원본 indicatorsOf 로 계산', () => {
+  const up = Array.from({ length: 60 }, (_, i) => ({ t: 'd' + i, high: 101 + i, low: 99 + i, close: 100 + i }));
+  const r = upstreamIndicators(up);
+  assert.equal(r.columns.rsi_14.at(-1), 100);
+  const flat = Array.from({ length: 60 }, (_, i) => ({ t: 'd' + i, high: 102, low: 98, close: 100 }));
+  assert.equal(upstreamIndicators(flat).columns.atr_14.at(-1), 4);
   assert.equal(kimchi(1450 * 100 * 1.02, 1450, 100), 2);
   assert.deepEqual(bookImbalance({ orderbook_units: [{ ask_price: 101, ask_size: 1, bid_price: 100, bid_size: 3 }] }).imbalance, 0.5);
 });
@@ -70,4 +68,22 @@ test('시간표: 평일 18-21, 주말 08:30-21, 반납 60분 전 진입 금지, 
   assert.equal(phase(S, at('2026-12-19T09:00:00')).phase, 'trade');    // 토요일
   assert.equal(phase(S, at('2026-12-19T08:00:00')).phase, 'off');
   assert.equal(kstParts(at('2026-12-19T09:00:00')).weekend, true);
+});
+
+test('Munder Difflin 원본: 비밀값 가리기, 서킷 브레이커, 보관 정리, 결재 판정', async () => {
+  const { redact, registerSecrets } = await import('../../app/js/redact.js');
+  registerSecrets(['bithumb-secret-value-123']);
+  assert.equal(redact('키 bithumb-secret-value-123 와 sk-ant-abcdefghijklmnopqrstuv'), '키 [redacted] 와 [redacted]');
+  const up = await import('../../app/vendor/upstream.mjs');
+  const b = new up.CircuitBreaker(() => ({ errorStormLimit: 3 }));
+  for (let i = 0; i < 3; i++) b.recordError('FIRM');
+  assert.equal(b.tick([{ agentId: 'FIRM', sample: null, progressing: true }], Date.now())[0].state.level, 'steering');
+  for (let i = 0; i < 1; i++) b.recordError('FIRM');
+  assert.equal(b.tick([{ agentId: 'FIRM', sample: null, progressing: true }], Date.now())[0].state.level, 'constrained');
+  assert.equal(b.tick([{ agentId: 'FIRM', sample: null, progressing: true }], Date.now())[0].state.level, 'constrained'); // hardStop 꺼짐 → 정지까지 안 감
+  const card = { status: 'blocked', humanQA: [{ q: '매수?', askedAt: 'x' }] };
+  assert.ok(up.waitsOnHuman(card)); card.humanQA[0].a = '승인'; assert.ok(!up.waitsOnHuman(card));
+  const { append } = await import('../../app/js/store.js');
+  for (let i = 0; i < 205; i++) append('lessons', { i });
+  assert.equal((await import('../../app/js/journal.js')).lessons().length, 200);
 });

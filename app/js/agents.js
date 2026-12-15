@@ -5,6 +5,10 @@
 // 더한 것: 근거마다 ID(T1, N2 …)를 붙여 인용하게 함 · 수치는 코드가 계산 · 신호가 약하면 토론 전에 멈춰 비용 절약 ·
 //          지난 거래 교훈(반성 메모리) 회상 · 판정 확신도 채점 · 코드 안전장치가 AI보다 우선
 import { tailJSON } from './llm.js';
+import { SPECS } from '../vendor/tradingagents-specs.mjs';
+
+// TradingAgents 원문 지침을 직원 역할에 붙입니다 (영문 원문 그대로).
+const spec = (...names) => '\n\n아래는 TradingAgents(Tauric Research)의 원문 업무 지침입니다. 원문에 나오는 도구(price_history, technicals, returns_risk 등)는 이미 실행되었고 그 결과가 데이터로 주어졌다고 보세요. 주식 용어는 코인에 맞게 읽고, 답은 한국어로 합니다.\n<tradingagents_spec>\n' + names.map(n => SPECS[n]).join('\n\n') + '\n</tradingagents_spec>';
 
 const obj = props => ({ type: 'object', properties: props, required: Object.keys(props), additionalProperties: false });
 const str = { type: 'string' }, num = { type: 'number' }, bool = { type: 'boolean' };
@@ -36,7 +40,8 @@ function preamble(name, ctx) {
 
 const fmtPick = p => ({
   market: p.market, name: p.name, price: p.ticker.price, chg24h: p.ticker.chg24h, value24hKRW: p.ticker.value24hKRW,
-  chart15m: p.f, book: p.book, kimchiPct: p.kimchi, global: p.global,
+  chart15m: { ...p.f, indicators: undefined }, book: p.book, kimchiPct: p.kimchi, global: p.global,
+  dailyRisk: p.risk && { volatility_pct: p.risk.volatility_pct, var_95_1d_pct: p.risk.var_95_1d_pct, max_drawdown: p.risk.max_drawdown }, vsBTC: p.vsBTC && { beta: p.vsBTC.beta, correlation: p.vsBTC.correlation },
 });
 
 // ── 1. 애널리스트 팀 ─────────────────────────────────────────
@@ -47,23 +52,23 @@ const analystSchema = obj({
 
 async function taro(llm, ctx) {
   const r = await llm.ask({
-    system: preamble('TARO', ctx) + '\n15분봉 기준 수치를 읽어 몇 시간 안의 방향을 판단합니다. score 는 -2(강한 하락)~+2(강한 상승).',
-    user: `후보 코인 차트 수치입니다(코드가 계산한 정확한 값).\n${JSON.stringify(ctx.snap.picks.map(p => ({ market: p.market, name: p.name, price: p.ticker.price, ...p.f })))}\n각 코인마다 score, 한 줄 view, 근거 1~3개(숫자 포함)를 주세요. summary 는 말풍선용 한두 문장.`,
+    system: preamble('TARO', ctx) + '\n15분봉 기준 수치를 읽어 몇 시간 안의 방향을 판단합니다. score 는 -2(강한 하락)~+2(강한 상승).' + spec('quant', 'technicalAnalysis'),
+    user: `후보 코인 차트 수치입니다. indicators 는 TradingAgents 계산 코드가 15분봉으로 계산한 값(정의·최신값·최근 32개 봉의 변화·교차)이고, risk 는 일봉 위험 지표입니다.\n${JSON.stringify(ctx.snap.picks.map(p => ({ market: p.market, name: p.name, price: p.ticker.price, ...p.f, dailyRisk: p.risk })))}\n각 코인마다 score, 한 줄 view, 근거 1~3개(숫자 포함)를 주세요. summary 는 말풍선용 한두 문장.`,
     schema: analystSchema, effort: 'low',
   });
   return r.json;
 }
 async function diana(llm, ctx) {
   const r = await llm.ask({
-    system: preamble('DIANA', ctx) + '\n호가 쏠림(imbalance: +면 매수벽 우세), 스프레드, 거래대금 급증(volZ), 김치 프리미엄으로 돈의 흐름을 봅니다. 김프가 평소보다 크게 높으면 과열, 마이너스면 국내 매도 우위로 봅니다.',
-    user: `후보 코인 수급 데이터:\n${JSON.stringify(ctx.snap.picks.map(p => ({ market: p.market, name: p.name, value24hKRW: p.ticker.value24hKRW, volZ: p.f.volZ, book: p.book, kimchiPct: p.kimchi, btcKimchiPct: ctx.snap.market.btcKimchi, globalChg24h: p.global?.chg, bithumbChg24h: p.ticker.chg24h })))}\n각 코인 score(-2~+2), view, 근거를 주세요.`,
+    system: preamble('DIANA', ctx) + '\n비트코인 대비 베타·상관(vsBTC, TradingAgents relativeOf 계산)도 봅니다. 호가 쏠림(imbalance: +면 매수벽 우세), 스프레드, 거래대금 급증(volZ), 김치 프리미엄으로 돈의 흐름을 봅니다. 김프가 평소보다 크게 높으면 과열, 마이너스면 국내 매도 우위로 봅니다.',
+    user: `후보 코인 수급 데이터:\n${JSON.stringify(ctx.snap.picks.map(p => ({ market: p.market, name: p.name, value24hKRW: p.ticker.value24hKRW, volZ: p.f.volZ, book: p.book, kimchiPct: p.kimchi, btcKimchiPct: ctx.snap.market.btcKimchi, globalChg24h: p.global?.chg, bithumbChg24h: p.ticker.chg24h, vsBTC: p.vsBTC })))}\n각 코인 score(-2~+2), view, 근거를 주세요.`,
     schema: analystSchema, effort: 'low',
   });
   return r.json;
 }
 async function vibe(llm, ctx, newsMood) {
   const r = await llm.ask({
-    system: preamble('VIBE', ctx) + '\n시장 전체 분위기를 봅니다. 해외(바이낸스) 가격이 국내보다 먼저 움직이는 경우가 많습니다.',
+    system: preamble('VIBE', ctx) + '\n시장 전체 분위기를 봅니다. 해외(바이낸스) 가격이 국내보다 먼저 움직이는 경우가 많습니다.' + spec('macro', 'marketBrief'),
     user: `시장 전체 데이터:\n${JSON.stringify(ctx.snap.market)}\nNOVA가 본 오늘 뉴스 분위기: ${newsMood || '없음'}\n지금이 위험 선호(risk_on)인지, 중립(neutral)인지, 위험 회피(risk_off)인지 판정하세요.`,
     schema: obj({ regime: { type: 'string', enum: ['risk_on', 'neutral', 'risk_off'] }, summary: str, evidence: arr(str) }), effort: 'low',
   });
@@ -149,7 +154,7 @@ export async function runResearch(llm, ctx, io) {
   // 4) ZEN 판정
   io.busy('ZEN', true);
   const z = (await llm.ask({
-    system: preamble('ZEN', ctx) + '\n토론을 심판합니다. 말을 잘한 쪽이 아니라 근거가 강한 쪽을 고릅니다. 애매하면 HOLD 입니다. 무효화 조건(이렇게 되면 틀린 것)을 꼭 적습니다.',
+    system: preamble('ZEN', ctx) + '\n토론을 심판합니다. 말을 잘한 쪽이 아니라 근거가 강한 쪽을 고릅니다. 애매하면 HOLD 입니다. 무효화 조건(이렇게 되면 틀린 것)을 꼭 적습니다. 판정 전에 아래 thesis-review 방식으로 강세 주장을 시험하세요.' + spec('thesisReview'),
     user: `${dataText}\n\n토론:\n${debate}`,
     schema: obj({ verdict: { type: 'string', enum: ['BUY', 'HOLD', 'AVOID'] }, conviction: num, thesis: str, key_evidence: arr(str), invalidation: str, summary: str }),
     effort: 'high',
@@ -163,7 +168,7 @@ export async function runResearch(llm, ctx, io) {
   io.busy('BLITZ', true);
   const plan = (await llm.ask({
     system: preamble('BLITZ', ctx) + `\n매매 계획을 숫자로 냅니다. 손절가는 최근 저점·VWAP·ATR(15분봉 ${pick.f.atr}, ${pick.f.atrPct}%)을 보고 정하고, 목표가는 손절 폭의 1.5배 이상이어야 합니다. 남은 시간 안에 닿을 만한 목표여야 합니다.`,
-    user: `${dataText}\n\nZEN 판정: ${JSON.stringify(z)}\n현재가 ${pick.ticker.price}원.`,
+    user: `${dataText}\n\nZEN 판정: ${JSON.stringify(z)}\n현재가 ${pick.ticker.price}원. 하루 95% VaR ${pick.risk?.var_95_1d_pct ?? '?'}%.`,
     schema: obj({ stop_price: num, target_price: num, size_pct: num, rationale: str, summary: str }),
     effort: 'medium',
   })).json;
@@ -172,8 +177,8 @@ export async function runResearch(llm, ctx, io) {
   // 6) GUARD 리스크 팀 (공격·중립·보수 세 관점 + 사전 부검)
   io.busy('GUARD', true);
   const g = (await llm.ask({
-    system: preamble('GUARD', ctx) + '\n리스크 팀 세 명(공격형, 중립형, 보수형)의 의견을 각각 한두 문장으로 쓰고, "이 거래가 실패했다면 이유는?"(사전 부검)을 적은 뒤 결론을 냅니다. size_multiplier 는 0~1 (계획 크기를 얼마나 줄일지).',
-    user: `${dataText}\n\nZEN 판정: ${JSON.stringify(z)}\nBLITZ 계획: ${JSON.stringify(plan)}\n회사 상황: 오늘 거래 ${ctx.day.trades}회, 오늘 손익 ${Math.round(ctx.day.realized)}원, 보유 ${ctx.openCount}개`,
+    system: preamble('GUARD', ctx) + '\n리스크 팀 세 명(공격형, 중립형, 보수형)의 의견을 각각 한두 문장으로 쓰고, "이 거래가 실패했다면 이유는?"(사전 부검)을 적은 뒤 결론을 냅니다. size_multiplier 는 0~1 (계획 크기를 얼마나 줄일지).' + spec('risk', 'riskAssessment', 'scenarioAnalysis'),
+    user: `${dataText}\n일봉 위험 지표(TradingAgents riskOf): ${JSON.stringify(pick.risk)}\n비트코인 대비(relativeOf): ${JSON.stringify(pick.vsBTC)}\n\nZEN 판정: ${JSON.stringify(z)}\nBLITZ 계획: ${JSON.stringify(plan)}\n회사 상황: 오늘 거래 ${ctx.day.trades}회, 오늘 손익 ${Math.round(ctx.day.realized)}원, 보유 ${ctx.openCount}개`,
     schema: obj({ aggressive: str, neutral: str, conservative: str, premortem: str, approve: bool, size_multiplier: num, summary: str }),
     effort: 'medium',
   })).json;

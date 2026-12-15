@@ -1,42 +1,8 @@
-// 지표 계산은 AI가 아니라 코드가 정확히 합니다. (TradingAgents의 '수치는 도구로 계산' 원칙)
+// 지표 계산은 AI가 아니라 코드가 합니다. RSI·MACD·볼린저·ATR·ADX·스토캐스틱·ROC·EMA 는
+// TradingAgents 원본 계산 코드(vendor/TradingAgents/src/compute/indicators.ts)를 그대로 씁니다.
+// VWAP·거래대금 z점수·호가·김프처럼 원본에 없는 것만 이 파일에서 계산합니다.
+import { indicatorsOf } from '../vendor/upstream.mjs';
 export const last = a => a[a.length - 1];
-export function ema(xs, n) {
-  const k = 2 / (n + 1); const out = []; let e;
-  xs.forEach((x, i) => { e = i === 0 ? x : x * k + e * (1 - k); out.push(e); });
-  return out;
-}
-export function sma(xs, n) { return xs.map((_, i) => i < n - 1 ? NaN : xs.slice(i - n + 1, i + 1).reduce((a, b) => a + b, 0) / n); }
-export function rsi(closes, n = 14) {
-  if (closes.length <= n) return NaN;
-  let g = 0, l = 0;
-  for (let i = 1; i <= n; i++) { const d = closes[i] - closes[i - 1]; if (d > 0) g += d; else l -= d; }
-  g /= n; l /= n;
-  for (let i = n + 1; i < closes.length; i++) {
-    const d = closes[i] - closes[i - 1];
-    g = (g * (n - 1) + Math.max(d, 0)) / n; l = (l * (n - 1) + Math.max(-d, 0)) / n;
-  }
-  return l === 0 ? 100 : 100 - 100 / (1 + g / l);
-}
-export function atr(c, n = 14) {
-  if (c.length < 2) return NaN;
-  const tr = c.slice(1).map((k, i) => Math.max(k.high - k.low, Math.abs(k.high - c[i].close), Math.abs(k.low - c[i].close)));
-  if (tr.length < n) return tr.reduce((a, b) => a + b, 0) / tr.length;
-  let a = tr.slice(0, n).reduce((x, y) => x + y, 0) / n;
-  for (let i = n; i < tr.length; i++) a = (a * (n - 1) + tr[i]) / n;
-  return a;
-}
-export function macd(closes) {
-  const e26 = ema(closes, 26);
-  const m = ema(closes, 12).map((x, i) => x - e26[i]);
-  const sig = ema(m, 9);
-  return { macd: last(m), signal: last(sig), hist: last(m) - last(sig), histPrev: m[m.length - 2] - sig[sig.length - 2] };
-}
-export function bollinger(closes, n = 20, k = 2) {
-  const s = closes.slice(-n); const mean = s.reduce((a, b) => a + b, 0) / s.length;
-  const sd = Math.sqrt(s.reduce((a, b) => a + (b - mean) ** 2, 0) / s.length);
-  const up = mean + k * sd, lo = mean - k * sd;
-  return { mid: mean, up, lo, pctB: (last(closes) - lo) / (up - lo || 1), widthPct: (up - lo) / mean * 100 };
-}
 export function zscore(xs, n = 20) {
   const s = xs.slice(-n - 1, -1); if (s.length < 5) return 0;
   const m = s.reduce((a, b) => a + b, 0) / s.length; const sd = Math.sqrt(s.reduce((a, b) => a + (b - m) ** 2, 0) / s.length) || 1;
@@ -50,12 +16,40 @@ export function normCandles(raw) {
   return raw.map(k => ({ t: k.candle_date_time_kst, open: +k.opening_price, high: +k.high_price, low: +k.low_price, close: +k.trade_price, volume: +k.candle_acc_trade_volume, value: +k.candle_acc_trade_price }));
 }
 
+const UPSTREAM_REQ = [
+  { name: 'ema', periods: [20, 50] }, { name: 'rsi' }, { name: 'macd' }, { name: 'bollinger' },
+  { name: 'atr' }, { name: 'adx' }, { name: 'stochastic' }, { name: 'roc', periods: [16] },
+];
+const lastVal = col => { for (let i = (col || []).length - 1; i >= 0; i--) if (col[i] != null) return col[i]; return NaN; };
+const prevVal = col => { let seen = 0; for (let i = (col || []).length - 1; i >= 0; i--) if (col[i] != null && ++seen === 2) return col[i]; return NaN; };
+
+// TradingAgents indicatorsOf 를 봉 배열에 돌림. from = 최근 window 개 봉에서 사실·교차를 셈
+export function upstreamIndicators(c, window = 32) {
+  const bars = { dates: c.map(k => k.t || ''), highs: c.map(k => k.high), lows: c.map(k => k.low), closes: c.map(k => k.close) };
+  return indicatorsOf(bars, UPSTREAM_REQ, Math.max(0, c.length - window));
+}
+
+// TARO 에게 줄 요약: 지표 이름, 정의, 최신값, 최근 교차
+export function indicatorBrief(ind) {
+  return ind.results.map(r => 'error' in r ? { label: r.label, error: r.error } : {
+    label: r.label, definition: r.definition,
+    latest: Object.fromEntries(r.lines.map(l => [l.label, l.latest ? r6(l.latest.value) : null])),
+    window: Object.fromEntries(r.lines.filter(l => l.facts).map(l => [l.label, { change: r6(l.facts.change), slope: r6(l.facts.slope), min: r6(l.facts.min.value), max: r6(l.facts.max.value) }])),
+    crossings: r.crossings.map(x => ({ kind: x.kind, side: x.side, count: x.total, latest: x.events[0] || null })),
+  });
+}
+const r6 = x => Number.isFinite(x) ? +(+x).toPrecision(6) : null;
+
 // 15분봉 + 1시간봉 → 차트 수치 묶음
 export function features(c15, c60) {
   const cl = c15.map(k => k.close), price = last(cl);
-  const e20 = last(ema(cl, 20)), e50 = last(ema(cl, 50));
-  const cl60 = c60.map(k => k.close); const t60 = last(ema(cl60, 20)), t60b = last(ema(cl60, 50));
-  const a = atr(c15, 14); const bb = bollinger(cl); const m = macd(cl);
+  const ind = upstreamIndicators(c15);
+  const col = ind.columns;
+  const e20 = lastVal(col.ema_20), e50 = lastVal(col.ema_50);
+  const ind60 = upstreamIndicators(c60);
+  const t60 = lastVal(ind60.columns.ema_20), t60b = lastVal(ind60.columns.ema_50);
+  const a = lastVal(col.atr_14);
+  const hist = lastVal(col.macd_histogram_12_26_9), histPrev = prevVal(col.macd_histogram_12_26_9);
   const today = c15.slice(-Math.min(c15.length, 32)); // 최근 8시간 VWAP
   const vwap = today.reduce((s, k) => s + (k.high + k.low + k.close) / 3 * k.volume, 0) / (today.reduce((s, k) => s + k.volume, 0) || 1);
   const hi24 = Math.max(...c15.slice(-96).map(k => k.high)), lo24 = Math.min(...c15.slice(-96).map(k => k.low));
@@ -64,10 +58,13 @@ export function features(c15, c60) {
     ret1h: r(pct(price, cl[cl.length - 5])), ret4h: r(pct(price, cl[cl.length - 17])), ret24h: r(pct(price, cl[Math.max(0, cl.length - 97)])),
     ema20: r(e20, 4), ema50: r(e50, 4), aboveEma20: price > e20, ema20over50: e20 > e50,
     trend1h: t60 > t60b ? 'up' : 'down',
-    rsi14: r(rsi(cl)), macdHist: r(m.hist, 6), macdTurn: m.hist > 0 && m.histPrev <= 0 ? 'golden' : m.hist < 0 && m.histPrev >= 0 ? 'dead' : 'none',
-    bbPctB: r(bb.pctB), bbWidthPct: r(bb.widthPct),
+    rsi14: r(lastVal(col.rsi_14)), macdHist: r(hist, 6), macdTurn: hist > 0 && histPrev <= 0 ? 'golden' : hist < 0 && histPrev >= 0 ? 'dead' : 'none',
+    bbPctB: r(lastVal(col.bb_percent_b_20)), bbWidthPct: r(lastVal(col.bb_bandwidth_20)),
+    adx14: r(lastVal(col.adx_14)), plusDI: r(lastVal(col.plus_di_14)), minusDI: r(lastVal(col.minus_di_14)),
+    stochK: r(lastVal(col.stoch_k_14_3)), roc16: r(lastVal(col.roc_16)),
     atr: r(a, 6), atrPct: r(a / price * 100), vwap: r(vwap, 4), vsVwapPct: r(pct(price, vwap)),
     volZ: r(zscore(c15.map(k => k.value))), hi24, lo24, posIn24hRange: r((price - lo24) / ((hi24 - lo24) || 1)),
+    indicators: indicatorBrief(ind),
   };
 }
 

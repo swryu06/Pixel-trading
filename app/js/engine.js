@@ -8,19 +8,39 @@ import { entryBlock, sizePlan, checkExit, roundTripPct } from './risk.js';
 import { Broker } from './broker.js';
 import * as J from './journal.js';
 import * as S from './store.js';
+import { CircuitBreaker, openQuestion, waitsOnHuman } from '../vendor/upstream.mjs';
+import { registerSecrets } from './redact.js';
+
+// Munder Difflin 서킷 브레이커 단계 → 회사 행동
+//  steering(주의): 분석 간격 2배 · constrained(제한): 신규 매수 중단 · stopped(정지, 설정 시): 긴급정지
+const BREAKER_WORD = { healthy: '정상', steering: '주의', constrained: '매수 중단', stopped: '정지' };
+const CAUSE_WORD = { repeat_loop: '같은 주문이 반복 거절됨', spend: 'AI 비용 한도 초과', no_progress: '진척 없음', other: '오류가 연달아 남' };
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 export class Engine {
   constructor(ui) {
     this.ui = ui; this.busy = false; this.timer = null; this.prices = {};
+    this.usage = { input: 0, output: 0, cacheRead: 0, cacheCreation: 0 };
+    this.breaker = new CircuitBreaker(() => ({
+      enabled: true, hardStop: !!this.cfg.breakerHardStop,
+      errorStormLimit: 3, repeatedToolLimit: 3, tokenVelocityPerMin: 400_000,
+      costCapUsd: this.cfg.aiDailyBudgetKRW / this.cfg.usdKrw,
+    }));
     this.reload();
   }
+  get brakeLevel() { return this.breaker.levelFor('FIRM'); }
+  fail(e) { this.breaker.recordError('FIRM'); return e; }
   reload() {
     this.cfg = S.settings();
     this.st = S.state();
     this.api = new Bithumb({ key: this.cfg.bithumbKey, secret: this.cfg.bithumbSecret, base: this.cfg.proxy });
-    this.llm = new LLM({ apiKey: this.cfg.claudeKey, model: this.cfg.model, onCost: usd => { this.st.day.aiKRW += usd * this.cfg.usdKrw; this.save(); } });
+    this.llm = new LLM({ apiKey: this.cfg.claudeKey, model: this.cfg.model, onCost: (usd, u) => {
+      this.st.day.aiKRW += usd * this.cfg.usdKrw;
+      for (const [k, f] of [['input', 'input_tokens'], ['output', 'output_tokens'], ['cacheRead', 'cache_read_input_tokens'], ['cacheCreation', 'cache_creation_input_tokens']]) this.usage[k] += u?.[f] || 0;
+      this.save();
+    } });
+    registerSecrets([this.cfg.bithumbKey, this.cfg.bithumbSecret, this.cfg.claudeKey]);
     this.broker = new Broker(this.api, this.cfg);
   }
   save() { S.saveState(this.st); this.ui.render(this); }
@@ -44,14 +64,26 @@ export class Engine {
 
   start() {
     if (this.timer) return;
-    this.timer = setInterval(() => this.tick().catch(e => this.log(`오류: ${e.message}`)), 5000);
-    this.tick().catch(e => this.log(`오류: ${e.message}`));
+    this.timer = setInterval(() => this.tick().catch(e => this.log(`오류: ${this.fail(e).message}`)), 5000);
+    this.tick().catch(e => this.log(`오류: ${this.fail(e).message}`));
     J.scorePredictions(this.api, this.cfg).then(n => n && this.log(`예측 ${n}건을 실제 가격으로 채점했습니다`)).catch(() => {});
   }
   stop() { clearInterval(this.timer); this.timer = null; }
 
+  brakeTick() {
+    const sample = { agentId: 'FIRM', sessionId: this.st.day.date, ts: Date.now(), ...this.usage, model: this.cfg.model, usd: this.st.day.aiKRW / this.cfg.usdKrw };
+    const [d] = this.breaker.tick([{ agentId: 'FIRM', sample, progressing: true }], Date.now());
+    if (d.changed) {
+      const why = d.state.cause ? CAUSE_WORD[d.state.cause] : '신호가 가라앉음';
+      this.ui.say('GUARD', `서킷 브레이커 ${BREAKER_WORD[d.state.level]} 단계 (${why})`);
+      if (d.state.level === 'stopped' && !this.st.kill) { this.st.kill = true; this.save(); }
+    }
+    this.st.brake = d.state.level;
+  }
+
   async tick() {
     this.rollDay();
+    this.brakeTick();
     const ph = this.ph();
     // 1) 보유 감시 (긴급정지·한도와 무관하게 항상)
     if (this.st.positions.length) {
@@ -64,20 +96,38 @@ export class Engine {
         else if (why) await this.close(pos, why, px);
       }
     }
-    // 2) 승인 대기 만료
+    // 2) 승인 대기 만료 (Munder Difflin humanAsk: 답도 취소도 없으면 열린 질문)
     const pd = this.st.pending;
-    if (pd && Date.now() > pd.expiresAt) { this.st.pending = null; this.ui.say('ACE', `${pd.name} 제안이 승인 시간 안에 처리되지 않아 취소했습니다.`); this.save(); }
-    if (pd && ph.phase !== 'trade') { this.st.pending = null; this.save(); }
-    // 3) 정기 분석
-    const due = Date.now() - this.st.lastCycle >= this.cfg.analysisEveryMin * 60e3;
+    if (pd && openQuestion(pd) && (Date.now() > pd.expiresAt || ph.phase !== 'trade')) {
+      this.closeAsk(null, ph.phase !== 'trade' ? '매매 시간이 끝남' : '시간 초과');
+      this.ui.say('ACE', `${pd.name} 제안이 승인 시간 안에 처리되지 않아 취소했습니다.`);
+    }
+    // 3) 정기 분석 (브레이커 '주의' 단계면 간격 2배)
+    const every = this.cfg.analysisEveryMin * (this.brakeLevel === 'steering' ? 2 : 1);
+    const due = Date.now() - this.st.lastCycle >= every * 60e3;
     if (ph.phase === 'trade' && due && !this.busy && !this.st.pending && !this.st.kill) await this.cycle();
     this.ui.render(this);
+  }
+
+  block(ph, market) {
+    if (['constrained', 'stopped'].includes(this.brakeLevel)) return `서킷 브레이커 ${BREAKER_WORD[this.brakeLevel]} 단계`;
+    return entryBlock({ ph, st: this.st, cfg: this.cfg, equity: this.equity(), unrealized: this.unrealized(), market });
+  }
+  // 결재 카드 닫기: answer 가 있으면 답, 없으면 dismiss
+  closeAsk(answer, note = '') {
+    const card = this.st.pending; if (!card) return null;
+    const q = openQuestion(card);
+    if (q) { if (answer) { q.a = answer; q.answeredAt = new Date().toISOString(); } else { q.dismissedAt = new Date().toISOString(); q.note = note; } }
+    card.status = 'done';
+    S.append('asks', { at: q?.askedAt, market: card.market, name: card.name, krw: card.krw, conf: card.conf, q: q?.q, a: q?.a || null, dismissed: q?.dismissedAt ? note : null });
+    this.st.pending = null; this.save();
+    return card;
   }
 
   async cycle(manual = false) {
     if (this.busy) return;
     const ph = this.ph();
-    const block = entryBlock({ ph, st: this.st, cfg: this.cfg, equity: this.equity(), unrealized: this.unrealized() });
+    const block = this.block(ph);
     if (block) {
       if (manual) this.ui.say('GUARD', `지금은 분석하지 않습니다: ${block}`);
       this.st.lastCycle = Date.now(); this.save(); return;
@@ -108,9 +158,10 @@ export class Engine {
       for (const b of res.board) J.recordPrediction({ at, market: b.market, name: b.name, price: b.price, verdict: b.total >= need ? 'BUY' : b.total <= -need ? 'AVOID' : 'HOLD', conf: null, src: 'TEAM', horizonH: 4 });
       if (res.zen) J.recordPrediction({ at, market: res.market, name: res.name, price: res.pick.ticker.price, verdict: res.zen.verdict, conf: res.zen.conviction, src: 'ZEN', horizonH: 4 });
       if (res.ace) J.recordPrediction({ at, market: res.market, name: res.name, price: res.pick.ticker.price, verdict: res.ace.decision, conf: res.ace.confidence, src: 'ACE', horizonH: 4 });
-      if (res.decision === 'BUY') this.propose(res);
+      if (res.decision === 'BUY') await this.propose(res);
+      this.breaker.recordToolUse('FIRM', 'cycle', { at: Date.now() }); // 한 바퀴 성공 = 진척
     } catch (e) {
-      this.ui.say('GUARD', `분석 중 문제가 생겼습니다: ${e.message}`);
+      this.ui.say('GUARD', `분석 중 문제가 생겼습니다: ${this.fail(e).message}`);
     } finally {
       this.busy = false; this.ui.stage('', -1); this.save();
     }
@@ -120,7 +171,7 @@ export class Engine {
     const ph = this.ph();
     const price = res.pick.ticker.price;
     if (res.ace.confidence < this.cfg.minConfidence) { this.ui.say('GUARD', `최종 확신 ${res.ace.confidence}이 기준 ${this.cfg.minConfidence}보다 낮아 제안하지 않습니다.`); return; }
-    const block = entryBlock({ ph, st: this.st, cfg: this.cfg, equity: this.equity(), unrealized: this.unrealized(), market: res.market });
+    const block = this.block(ph, res.market);
     if (block) { this.ui.say('GUARD', `매수 제안을 막았습니다: ${block}`); return; }
     const cash = await this.broker.cashKRW(this.st);
     const base = this.st.day.startEquity || this.equity();
@@ -133,6 +184,7 @@ export class Engine {
       reasons: { bull: res.debate.filter(d => d.who === 'BULL').map(d => d.text).pop(), bear: res.debate.filter(d => d.who === 'BEAR').map(d => d.text).pop() },
       evidence: res.zen.key_evidence, plan: res.plan, regime: res.regime,
       createdAt: Date.now(), expiresAt: Date.now() + this.cfg.approvalTimeoutMin * 60e3,
+      status: 'blocked', humanQA: [{ q: `${res.name} ${sz.krw.toLocaleString()}원 매수 (손절 -${sz.stopPct}%, 목표 +${sz.targetPct}%)`, askedAt: new Date().toISOString() }],
     };
     this.save();
     this.ui.say('ACE', `대표님, ${res.name} 매수 결재 부탁드립니다. ${sz.krw.toLocaleString()}원, 손절 -${sz.stopPct}%, 목표 +${sz.targetPct}%.`);
@@ -140,16 +192,17 @@ export class Engine {
   }
 
   async approve() {
-    const p = this.st.pending; if (!p) return;
-    this.st.pending = null; this.save();
+    if (!this.st.pending || !waitsOnHuman(this.st.pending)) return;
+    const p = this.closeAsk('승인');
     const ph = this.ph();
-    const block = entryBlock({ ph, st: this.st, cfg: this.cfg, equity: this.equity(), unrealized: this.unrealized(), market: p.market });
+    const block = this.block(ph, p.market);
     if (block) { this.ui.say('GUARD', `승인하셨지만 지금은 살 수 없습니다: ${block}`); return; }
     const [t] = await this.api.ticker(p.market);
     const now = +t.trade_price;
     const move = Math.abs(now / p.price - 1) * 100;
     if (move > this.cfg.approvalMaxMovePct) { this.ui.say('GUARD', `기다리는 사이 가격이 ${move.toFixed(2)}% 움직여 계획이 맞지 않습니다. 취소합니다.`); return; }
     this.st.day.trades += 1; this.save(); // 주문을 내면 체결과 무관하게 1회
+    this.breaker.recordToolUse('FIRM', 'order', { market: p.market, side: 'bid' });
     try {
       const f = await this.broker.buy(this.st, p.market, p.krw, now);
       const stop = f.avg * (1 - p.stopPct / 100), target = f.avg * (1 + p.targetPct / 100);
@@ -158,11 +211,12 @@ export class Engine {
       this.save();
       this.ui.say('BLITZ', `${p.name} ${f.qty.toFixed(6)}개를 평균 ${Math.round(f.avg).toLocaleString()}원에 샀습니다. 손절 ${Math.round(stop).toLocaleString()} · 목표 ${Math.round(target).toLocaleString()}`);
       this.ui.fx('buy');
-    } catch (e) { this.ui.say('GUARD', `매수 실패: ${e.message}`); }
+    } catch (e) { this.ui.say('GUARD', `매수 실패: ${this.fail(e).message}`); }
   }
-  reject() { const p = this.st.pending; if (!p) return; this.st.pending = null; this.save(); this.ui.say('ACE', `알겠습니다. ${p.name}은 넘어가겠습니다.`); }
+  reject() { if (!this.st.pending || !waitsOnHuman(this.st.pending)) return; const p = this.closeAsk('반려'); this.ui.say('ACE', `알겠습니다. ${p.name}은 넘어가겠습니다.`); }
 
   async close(pos, why, px) {
+    this.breaker.recordToolUse('FIRM', 'order', { market: pos.market, side: 'ask' });
     try {
       const f = await this.broker.sell(this.st, pos, px);
       this.st.positions = this.st.positions.filter(p => p.id !== pos.id);
@@ -180,7 +234,7 @@ export class Engine {
           this.ui.say('ZEN', `교훈 메모: ${r.lesson}`);
         }).catch(() => {});
       }
-    } catch (e) { this.ui.say('GUARD', `${pos.name} 매도 실패: ${e.message}. 다시 시도합니다.`); }
+    } catch (e) { this.ui.say('GUARD', `${pos.name} 매도 실패: ${this.fail(e).message}. 다시 시도합니다.`); }
   }
   async sellNow(id) {
     const pos = this.st.positions.find(p => p.id === id); if (!pos) return;
