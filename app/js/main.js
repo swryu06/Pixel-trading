@@ -35,7 +35,7 @@ function beep(notes, vol = 0.06) {
   } catch { /* 소리 없이 진행 */ }
 }
 // 직원마다 목소리 높이가 다른 '삐삐삐' 말소리
-const VOICE = { LEVI: 698, NOVA: 880, TARO: 660, DIANA: 990, VIBE: 740, BULL: 392, BEAR: 330, ZEN: 523, BLITZ: 784, GUARD: 440, ACE: 587, CEO: 494 };
+const VOICE = { SIM: 1047, LEVI: 698, NOVA: 880, TARO: 660, DIANA: 990, VIBE: 740, BULL: 392, BEAR: 330, ZEN: 523, BLITZ: 784, GUARD: 440, ACE: 587, CEO: 494 };
 const talkSfx = who => { const f = VOICE[who] || 600; beep([[f, .04], [f * 1.12, .04], [f, .05]], 0.025); };
 const SFX = { work: [[523, .05], [784, .05]], open: [[988, .04], [1319, .06]], close: [[1319, .04], [988, .05]], tap: [[1175, .03]], alert: [[880, .1], [660, .1], [880, .1], [660, .1]], buy: [[523, .08], [659, .08], [784, .12]], win: [[523, .08], [659, .08], [784, .08], [1047, .2]], lose: [[392, .15], [330, .15], [262, .3]] };
 
@@ -69,6 +69,7 @@ const totalSteps = () => 5 + 2 * (engine?.cfg.debateRounds || 1) + 4;
 
 // 일하는 동안 머리 위에 뜨는 말풍선
 const WORK = {
+  SIM: '🎲 1만 번 시뮬 돌리는 중',
   NOVA: '📰 빗썸·업비트 공지랑 오늘 뉴스 찾는 중', TARO: '📈 차트·시세 모으는 중', DIANA: '💰 호가·거래대금·김프 보는 중',
   VIBE: '🌏 시장 전체 분위기 보는 중', LEVI: '📊 펀딩비·미결제약정 보는 중', BULL: '🐂 살 이유 정리하는 중', BEAR: '🐻 사면 안 될 이유 찾는 중', ZEN: '⚖ 토론 심판 보는 중',
   BLITZ: '⚡ 손절·목표가 계산 중', GUARD: '🛡 위험 검토 중', ACE: '👑 최종 판단 중',
@@ -324,13 +325,14 @@ document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => showTab
 document.querySelectorAll('.filters button').forEach(b => b.onclick = () => { filter = b.dataset.f; document.querySelectorAll('.filters button').forEach(x => x.classList.toggle('on', x === b)); renderLog(); });
 
 // ── 설정
-const NUMS = ['timeStopMin', 'partialTakePct', 'capitalKRW', 'maxPositionPct', 'riskPerTradePct', 'dailyLossPct', 'maxTradesPerDay', 'maxOpen', 'minConfidence', 'analysisEveryMin', 'aiDailyBudgetKRW', 'debateRounds', 'candidates', 'approvalTimeoutMin', 'feePct', 'noEntryMin', 'flattenMin'];
+const NUMS = ['timeStopMin', 'partialTakePct', 'capitalKRW', 'maxPositionPct', 'riskPerTradePct', 'dailyLossPct', 'maxTradesPerDay', 'maxOpen', 'minConfidence', 'analysisEveryMin', 'aiDailyBudgetKRW', 'debateRounds', 'candidates', 'simMinWin', 'approvalTimeoutMin', 'feePct', 'noEntryMin', 'flattenMin'];
 function fillForm() {
   const c = S.settings(), f = $('#settings');
   if (!c.relayKey) { c.relayKey = [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join(''); S.saveSettings(c); }
   loadScript(c.relayKey);
   for (const k of ['bithumbKey', 'bithumbSecret', 'claudeKey', 'geminiKey', 'geminiModel', 'relayIP', 'relayKey', 'model', 'collectModel', 'mode', ...NUMS]) if (f.elements[k]) f.elements[k].value = k in c ? c[k] : c.schedule[k];
   f.elements.breakerHardStop.value = String(!!c.breakerHardStop);
+  f.elements.simGate.value = String(c.simGate !== false);
   f.elements.wdS.value = c.schedule.weekday[0]; f.elements.wdE.value = c.schedule.weekday[1];
   f.elements.weS.value = c.schedule.weekend[0]; f.elements.weE.value = c.schedule.weekend[1];
   f.elements.holidays.value = (c.schedule.holidays || []).join(', ');
@@ -361,6 +363,7 @@ $('#settings').onsubmit = ev => {
   for (const k of ['bithumbKey', 'bithumbSecret', 'claudeKey', 'geminiKey', 'geminiModel', 'relayIP', 'model', 'collectModel', 'mode']) c[k] = f.elements[k].value.trim();
   if (c.relayIP && !relayBase(c.relayIP)) { $('#t-out').textContent = '서버 고정 IP는 1.2.3.4 같은 숫자 형식으로 넣어 주세요.'; return; }
   c.breakerHardStop = f.elements.breakerHardStop.value === 'true';
+  c.simGate = f.elements.simGate.value !== 'false';
   c.coinMode = f.elements.coinMode.value === 'only' ? 'only' : 'auto';
   c.sound = f.elements.sound.value;
   for (const k of NUMS) { const v = Number(f.elements[k].value); if (!Number.isFinite(v)) continue; if (k in c.schedule) c.schedule[k] = v; else c[k] = v; }
@@ -368,7 +371,7 @@ $('#settings').onsubmit = ev => {
   c.schedule.weekend = [f.elements.weS.value || '08:30', f.elements.weE.value || '21:00'];
   c.schedule.holidays = f.elements.holidays.value.split(/[,\s]+/).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x));
   c.favorites = f.elements.favorites.value.split(/[,\s]+/).map(x => x.trim().toUpperCase()).filter(Boolean);
-  c.debateRounds = Math.min(3, Math.max(1, c.debateRounds)); c.candidates = Math.min(5, Math.max(1, c.candidates));
+  c.debateRounds = Math.min(3, Math.max(1, c.debateRounds)); c.candidates = Math.min(5, Math.max(1, c.candidates)); c.simMinWin = Math.min(80, Math.max(20, c.simMinWin || 40));
   if (c.coinMode === 'only' && !c.favorites.length) { $('#t-out').textContent = '"고른 코인만"이면 코인을 하나 이상 골라 주세요.'; return; }
   const wasLive = engine.cfg.mode === 'live';
   if (c.mode !== engine.cfg.mode && engine.st.positions.length) { $('#t-out').textContent = '보유 중인 코인을 모두 판 뒤에 가상↔실전을 바꿀 수 있습니다.'; return; }

@@ -51,6 +51,7 @@ export const AGENTS = {
   BLITZ: { kind: 'cap', hair: '#40c0e8', skin: '#f0c8a0', shirt: '#2a6ae0', acc: '#ffd23f', pants: '#20304a', label: 'BLITZ', role: '트레이더' },
   GUARD: { kind: 'glasses', hair: '#a8a8b8', skin: '#e8c0a0', shirt: '#5a6070', acc: '#e0e0e8', pants: '#30343e', glass: '#202020', label: 'GUARD', role: '리스크' },
   LEVI: { kind: 'cap', hair: '#1e8a7a', skin: '#eec49c', shirt: '#e87a2a', acc: '#ffe08a', pants: '#3a2a20', label: 'LEVI', role: '파생' },
+  SIM: { kind: 'glasses', hair: '#4fd37e', skin: '#f0c8a0', shirt: '#eef2f8', acc: '#4fd37e', pants: '#2a3a4a', glass: '#1d2540', label: 'SIM', role: '시뮬' },
   ACE: { kind: 'shades', hair: '#f0d040', skin: '#f0c8a0', shirt: '#22242c', acc: '#e8b830', pants: '#15161c', glass: '#0a0a10', label: 'ACE', role: '최종' },
   CEO: { kind: 'base', hair: '#18181e', skin: '#f2caa4', shirt: '#1c2238', acc: '#d02a3a', pants: '#12141e', label: '', role: '대표님' },
 };
@@ -58,7 +59,7 @@ export const AGENTS = {
 // 자리 (발 위치). seat: 평소 자리, meet: 토론 자리
 const SEATS = {
   NOVA: [26, 112], TARO: [77, 112], DIANA: [128, 112], VIBE: [179, 112], LEVI: [230, 112],
-  BULL: [30, 196], BEAR: [226, 196], ZEN: [128, 168],
+  BULL: [30, 196], BEAR: [226, 196], ZEN: [128, 168], SIM: [226, 150],
   BLITZ: [36, 276], GUARD: [98, 276], ACE: [168, 270], CEO: [228, 280],
 };
 const MEET = { BULL: [98, 206], BEAR: [158, 206] };
@@ -341,7 +342,7 @@ export class Office {
      cooler(c, 196, 160); plant(c, 8, 238); plant(c, 128, 298); plant(c, 248, 162);
     meetTable(c);
     // 깊이 순서대로: 사람 → 앞에 책상
-    const deskOf = { NOVA: 'mon', TARO: 'mon', DIANA: 'mon', VIBE: 'mon', LEVI: 'mon', ZEN: 'mon', BLITZ: 'triple', GUARD: 'mon', ACE: 'mon', CEO: 'mon', BULL: 'mon', BEAR: 'mon' };
+    const deskOf = { SIM: 'triple', NOVA: 'mon', TARO: 'mon', DIANA: 'mon', VIBE: 'mon', LEVI: 'mon', ZEN: 'mon', BLITZ: 'triple', GUARD: 'mon', ACE: 'mon', CEO: 'mon', BULL: 'mon', BEAR: 'mon' };
     const items = [];
     for (const [k, p] of Object.entries(this.people)) {
       const [sx, sy] = SEATS[k];

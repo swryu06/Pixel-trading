@@ -2,6 +2,7 @@
 import { bithumbFor } from './bithumb.js';
 import { AI } from './ai.js';
 import { snapshot } from './market.js';
+import { simReport } from './simtalk.js';
 import { runResearch, reflect } from './agents.js';
 import { phase, toHM, addExtra, endExtra } from './schedule.js';
 import { entryBlock, sizePlan, checkExit, roundTripPct } from './risk.js';
@@ -222,11 +223,19 @@ export class Engine {
     this.busy = true; this.st.lastCycle = Date.now(); this.save();
     this.ui.stage('시장 스캔', 0);
     try {
-      this.ui.busy('TARO', true);
+      this.ui.busy('SIM', true);
       const scanCfg = this.autoOn && this.st.auto.coins.length ? { ...this.cfg, favorites: this.st.auto.coins, coinMode: 'only' } : this.cfg;
-      const snap = await snapshot(this.api, scanCfg, m => this.log(m));
-      this.ui.busy('TARO', false);
-      if (!snap.picks.length) { this.ui.say('TARO', '분석할 만한 코인을 찾지 못했습니다.'); return; }
+      const snap = await snapshot(this.api, scanCfg, m => this.log(m), { minutesLeft: ph.minutesLeft });
+      this.ui.busy('SIM', false);
+      const sr = simReport(snap, this.cfg);
+      if (sr) { this.ui.note?.('SIM', sr.note); this.ui.say('SIM', sr.text); }
+      const simAt = new Date().toISOString();
+      for (const s of (snap.sim || []).filter(x => x.pass)) J.recordPrediction({ at: simAt, market: s.market, name: s.name, price: s.price, verdict: 'UP', conf: null, src: 'SIM', horizonH: 4 });
+      if (!snap.picks.length) {
+        if (!snap.sim?.length) this.ui.say('TARO', '분석할 만한 코인을 찾지 못했습니다.');
+        S.append('meetings', { at: Date.now(), name: 'SIM 관문', decision: 'HOLD', lines: [{ who: 'SIM', text: sr?.text || '승산 있는 코인 없음' }] });
+        return;
+      }
       this.ui.say('TARO', `후보는 ${snap.picks.map(p => p.name).join(', ')} 입니다. 팀 분석을 시작할게요.`);
       const ctx = {
         cfg: this.cfg, snap, day: this.st.day, openCount: this.st.positions.length,
@@ -259,7 +268,7 @@ export class Engine {
     } catch (e) {
       this.ui.say('GUARD', `분석 중 문제가 생겼습니다: ${this.fail(e).message}`);
     } finally {
-      this.busy = false; this.ui.stage('', -1); this.save();
+      this.busy = false; this.ui.busy('SIM', false); this.ui.stage('', -1); this.save();
     }
   }
 

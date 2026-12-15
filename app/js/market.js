@@ -2,6 +2,7 @@
 import { binancePrices, binanceDerivs } from './bithumb.js';
 import { normCandles, features, bookImbalance, kimchi, quickScore } from './ta.js';
 import { riskOf, relativeOf } from '../vendor/upstream.mjs';
+import { simCoin } from './sim.js';
 
 // 일봉 → TradingAgents riskOf/relativeOf 입력 (코인은 1년 365일)
 const daily = cs => ({ dates: cs.map(k => k.candle_date_time_kst.slice(0, 10)), values: cs.map(k => +k.trade_price), perYear: 365 });
@@ -12,7 +13,7 @@ const slimRisk = x => 'error' in x ? { error: x.error } : {
 };
 const slimRel = x => 'error' in x ? { error: x.error } : { beta: x.beta, correlation: x.correlation, excess: x.excess, notes: x.notes };
 
-export async function snapshot(api, cfg, log = () => {}) {
+export async function snapshot(api, cfg, log = () => {}, { minutesLeft = 240 } = {}) {
   const all = await api.markets();
   const krw = all.filter(m => m.market.startsWith('KRW-'));
   const names = Object.fromEntries(krw.map(m => [m.market, m.korean_name]));
@@ -38,11 +39,16 @@ export async function snapshot(api, cfg, log = () => {}) {
       const c60 = normCandles(await api.candles(m, 60, 120));
       if (c15.length < 60 || c60.length < 50) continue;
       const f = features(c15, c60);
-      scored.push({ market: m, name: names[m] || m, f, q: quickScore(f), fav: fav.includes(m) });
+      scored.push({ market: m, name: names[m] || m, f, q: quickScore(f), fav: fav.includes(m), sim: { ...simCoin(c15, f, cfg, minutesLeft), price: f.price } });
     } catch (e) { log(`${m} 차트 실패: ${e.message}`); }
   }
   scored.sort((a, b) => (b.q + (b.fav ? 0.3 : 0)) - (a.q + (a.fav ? 0.3 : 0)));
-  const picks = scored.slice(0, cfg.candidates);
+  // SIM 관문: 시뮬에서 승산 있는 코인만, 기대 수익 높은 순으로 회의에 올림 (끄면 예전처럼 차트 점수 순)
+  const gate = cfg.simGate !== false;
+  const passed = scored.filter(s => s.sim.pass).sort((a, b) => b.sim.mc.ev - a.sim.mc.ev);
+  const simList = scored.map(s => ({ market: s.market, name: s.name, ...s.sim })).sort((a, b) => (b.mc?.ev ?? -99) - (a.mc?.ev ?? -99));
+  const picks = (gate ? passed : scored).slice(0, cfg.candidates);
+  if (!picks.length) return { at: new Date().toISOString(), picks, names, sim: simList, gate, market: {} };
 
   const syms = ['BTC', 'ETH', ...picks.map(p => p.market.slice(4))];
   const [books, global, derivs] = await Promise.all([
@@ -70,7 +76,7 @@ export async function snapshot(api, cfg, log = () => {}) {
   const breadthUp = tickers.filter(t => t.signed_change_rate > 0).length / (tickers.length || 1);
   return {
     at: new Date().toISOString(),
-    picks, names,
+    picks, names, sim: simList, gate,
     market: {
       btcKRW: btc ? +btc.trade_price : null, btcChg24h: btc ? +(btc.signed_change_rate * 100).toFixed(2) : null,
       btcGlobal: global.BTC || null, btcDeriv: derivs.BTC || null, ethGlobal: global.ETH || null,

@@ -87,3 +87,21 @@ test('Gemini 요청 사이 간격을 지킴 (무료 1분 5회)', async () => {
   await Promise.all([g.ask({ system: 's', user: 'u' }), g.ask({ system: 's', user: 'u' }), g.ask({ system: 's', user: 'u' })]);
   assert.ok(times[1] - times[0] >= 190 && times[2] - times[1] >= 190);
 });
+
+test('Gemini 503(서버 혼잡) → 잠깐 쉬고 다시, 계속 안 되면 Claude가 대신', async () => {
+  let n = 0;
+  const reply = { candidates: [{ content: { parts: [{ text: '{"a":1}' }] } }], usageMetadata: {} };
+  const g = new Gemini({ apiKey: 'k', model: 'gemini-3.5-flash-lite', gapSec: 0, store: mem(), fetchImpl: async () => (++n < 3 ? err(503, { error: { message: 'The model is overloaded. high demand' } }) : ok(reply)) });
+  g.busyWaitMs = 0;
+  const r = await g.ask({ system: 's', user: 'u' });
+  assert.equal(n, 3); assert.match(r.text, /"a"/);
+  let m = 0;
+  const g2 = new Gemini({ apiKey: 'k', model: 'gemini-3.5-flash-lite', gapSec: 0, store: mem(), fetchImpl: async () => { m++; return err(503, { error: { message: 'high demand' } }); } });
+  g2.busyWaitMs = 0;
+  const notes = [];
+  const ai = new AI({ gemini: g2, onNote: t => notes.push(t) });
+  ai.claude = { ask: async () => ({ text: 'claude' }) };
+  assert.equal((await ai.ask({ system: 's', user: 'u', tier: 'collect' })).text, 'claude');
+  assert.equal(m, 3); assert.match(notes[0], /붐벼서/);
+  assert.equal(g2.exhausted, false);
+});

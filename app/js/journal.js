@@ -85,7 +85,7 @@ export function stats(mode) {
 export const TITLES = ['', '인턴', '사원', '대리', '과장', '부장'];
 export function levels(list = preds()) {
   const out = {};
-  for (const a of [...ANALYSTS, 'ZEN', 'ACE']) {
+  for (const a of ['SIM', ...ANALYSTS, 'ZEN', 'ACE']) {
     const ps = list.filter(p => p.src === a && p.hit != null && !p.expired).slice(-60);
     const n = ps.length, hit = n ? Math.round(ps.filter(p => p.hit).length / n * 100) : 0;
     const lv = n < 8 ? 1 : 1 + (hit >= 50) + (hit >= 56 && n >= 15) + (hit >= 62 && n >= 25) + (hit >= 68 && n >= 35);

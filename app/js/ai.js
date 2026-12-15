@@ -54,6 +54,7 @@ export class Gemini {
       }
       if (res.status === 404 && suggestedModel(msg)) throw Object.assign(new GeminiError(404, `Gemini 오류 404: ${msg}`, 'moved'), { next: suggestedModel(msg) });
       if (search && (res.status === 400 || res.status === 403) && /ground|search|tool/i.test(msg)) { this.markNoSearch(); throw new GeminiError(res.status, `Gemini 무료 등급에서 뉴스 검색을 쓸 수 없습니다: ${msg}`, 'nosearch'); }
+      if (res.status >= 500) throw new GeminiError(res.status, `Gemini 서버 혼잡 ${res.status}: ${msg}`, 'busy');
       throw new GeminiError(res.status, `Gemini 오류 ${res.status}: ${msg}`, res.status === 400 ? 'bad' : 'api');
     }
     return data;
@@ -101,6 +102,8 @@ export class Gemini {
           continue;
         }
         if (e.kind === 'rate' && i < 2) { await sleep(Math.min(60e3, e.retryMs || 15e3)); continue; }
+        // 구글 서버가 붐비면(503 등) 잠깐 쉬었다가 두 번 더 (그래도 안 되면 Claude가 대신)
+        if (e.kind === 'busy' && i < 2) { await sleep(this.busyWaitMs ?? (i ? 12e3 : 5e3)); continue; }
         throw e;
       }
     }
@@ -137,6 +140,7 @@ export class AI {
       } catch (e) {
         if (!this.claude) throw e;
         const msg = e.kind === 'nosearch' ? 'Gemini 무료 등급은 뉴스 검색이 막혀 있어서 오늘 뉴스(NOVA)는 Claude가 찾습니다. 나머지 자료 수집은 계속 Gemini가 합니다.'
+          : e.kind === 'busy' ? 'Gemini 서버가 붐벼서 (몇 번 다시 해도 안 돼서) 이번 자료 수집은 Claude가 대신 합니다.'
           : `${e.kind === 'daily' ? 'Gemini 오늘 무료 한도를 다 써서' : `Gemini 오류(${e.message.slice(0, 80)})로`} 자료 수집은 Claude가 대신 합니다.`;
         if (msg !== this.lastNote || Date.now() - (this.lastNoteAt || 0) > 10 * 60e3) { this.lastNote = msg; this.lastNoteAt = Date.now(); this.onNote(msg); }
       }

@@ -118,7 +118,7 @@ function claudeReply(body) {
   await page.click('#meetings [data-m="0"]'); await page.waitForTimeout(1200);
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/05c-replay.png' });
   const replayOk = (await page.textContent('#stage-name')).includes('다시 보기');
-  await page.click('[data-tab=record]'); await page.waitForTimeout(200); const sbOk = await page.evaluate(() => document.querySelectorAll('#scoreboard tr').length === 7);
+  await page.click('[data-tab=record]'); await page.waitForTimeout(200); const sbOk = await page.evaluate(() => document.querySelectorAll('#scoreboard tr').length === 8);
   await page.click('[data-tab=settings]'); await page.waitForTimeout(300);
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/06-settings.png' });
   const st = await page.evaluate(() => ({ state: JSON.parse(localStorage.getItem('pt.state')), journal: JSON.parse(localStorage.getItem('pt.journal') || '[]'), lessons: JSON.parse(localStorage.getItem('pt.lessons') || '[]'), preds: JSON.parse(localStorage.getItem('pt.preds') || '[]').length }));

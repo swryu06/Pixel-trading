@@ -22,7 +22,7 @@ export const KOREAN_NEWS_DOMAINS = [
 ];
 
 export const ROSTER = {
-  NOVA: '뉴스·공시 애널리스트', TARO: '차트 애널리스트', DIANA: '수급·김프 애널리스트', VIBE: '시장 심리 애널리스트', LEVI: '파생상품 애널리스트',
+  SIM: '퀀트 시뮬레이터', NOVA: '뉴스·공시 애널리스트', TARO: '차트 애널리스트', DIANA: '수급·김프 애널리스트', VIBE: '시장 심리 애널리스트', LEVI: '파생상품 애널리스트',
   BULL: '강세 리서처', BEAR: '약세 리서처', ZEN: '리서치 매니저', BLITZ: '트레이더', GUARD: '리스크 팀', ACE: '최종 판정',
 };
 
@@ -44,7 +44,8 @@ function preamble(name, ctx) {
 
 const fmtPick = p => ({
   market: p.market, name: p.name, price: p.ticker.price, chg24h: p.ticker.chg24h, value24hKRW: p.ticker.value24hKRW,
-  chart15m: { ...p.f, indicators: undefined }, book: p.book, kimchiPct: p.kimchi, global: p.global,
+  chart15m: { ...p.f, indicators: undefined }, book: p.book,
+  sim: p.sim?.mc && { note: 'SIM 몬테카를로·과거 비슷한 순간 (수수료 뺀 값, %)', paths: p.sim.mc.paths, holdBars15m: p.sim.bars, stopPct: p.sim.stopPct, targetPct: p.sim.targetPct, pWin: p.sim.mc.pWin, pTarget: p.sim.mc.pTarget, pStop: p.sim.mc.pStop, ev: p.sim.mc.ev, p10: p.sim.mc.p10, p90: p.sim.mc.p90, analogN: p.sim.an?.n, analogWinRate: p.sim.an?.winRate, analogEv: p.sim.an?.ev }, kimchiPct: p.kimchi, global: p.global,
   dailyRisk: p.risk && { volatility_pct: p.risk.volatility_pct, var_95_1d_pct: p.risk.var_95_1d_pct, max_drawdown: p.risk.max_drawdown }, vsBTC: p.vsBTC && { beta: p.vsBTC.beta, correlation: p.vsBTC.correlation },
 });
 
