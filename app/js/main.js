@@ -374,7 +374,7 @@ $('#settings').onsubmit = ev => {
   c.schedule.weekend = [f.elements.weS.value || '08:30', f.elements.weE.value || '21:00'];
   c.schedule.holidays = f.elements.holidays.value.split(/[,\s]+/).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x));
   c.favorites = f.elements.favorites.value.split(/[,\s]+/).map(x => x.trim().toUpperCase()).filter(Boolean);
-  c.debateRounds = Math.min(3, Math.max(1, c.debateRounds)); c.candidates = Math.min(5, Math.max(1, c.candidates)); c.simMinWin = Math.min(80, Math.max(20, c.simMinWin || 40));
+  c.debateRounds = Math.min(3, Math.max(1, c.debateRounds)); c.candidates = Math.min(5, Math.max(1, c.candidates)); c.simMinWin = Math.min(80, Math.max(20, c.simMinWin || 50));
   if (c.coinMode === 'only' && !c.favorites.length) { $('#t-out').textContent = '"고른 코인만"이면 코인을 하나 이상 골라 주세요.'; return; }
   const wasLive = engine.cfg.mode === 'live';
   if (c.mode !== engine.cfg.mode && engine.st.positions.length) { $('#t-out').textContent = '보유 중인 코인을 모두 판 뒤에 가상↔실전을 바꿀 수 있습니다.'; return; }

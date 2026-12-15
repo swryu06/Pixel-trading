@@ -20,7 +20,7 @@ export function save(key, value) {
 
 export const DEFAULT_SETTINGS = {
   bithumbKey: '', bithumbSecret: '', claudeKey: '',
-  simGate: true, simPaths: 10000, simMinWin: 40, // SIM 관문: 시뮬에서 승산 있을 때만 AI 회의
+  simGate: true, simPaths: 10000, simMinWin: 50, // SIM 관문: 시뮬에서 승산 있을 때만 AI 회의
   relayIP: '', relayKey: '',      // AWS 전달 서버 고정 IP와 비밀번호 (빗썸 키는 고정 IP가 필요)
   mode: 'dry',                    // dry: 가상 주문 · live: 실제 주문
   model: 'claude-opus-5-5',
@@ -69,6 +69,17 @@ function dropGemini() {
   if (raw && /"gemini(Key|Model)"/.test(raw)) { try { const v = JSON.parse(raw); delete v.geminiKey; delete v.geminiModel; ls.setItem('pt.settings', JSON.stringify(v)); } catch { /* 그대로 둠 */ } }
 }
 dropGemini();
+// SIM 최소 승률 기본값 40 → 50 (한 번만 올림. 그 뒤에 직접 바꾼 값은 그대로 둠)
+function simMinWin50() {
+  if (!ls) return;
+  try {
+    const raw = ls.getItem('pt.settings'); if (!raw) return;
+    const v = JSON.parse(raw); if (v.simMinWinV >= 2) return;
+    if (v.simMinWin == null || v.simMinWin === 40) v.simMinWin = 50;
+    v.simMinWinV = 2; ls.setItem('pt.settings', JSON.stringify(v));
+  } catch { /* 그대로 둠 */ }
+}
+simMinWin50();
 export const settings = () => load('settings', DEFAULT_SETTINGS);
 export const saveSettings = s => save('settings', s);
 export const state = () => load('state', DEFAULT_STATE);

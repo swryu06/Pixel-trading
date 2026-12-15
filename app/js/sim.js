@@ -92,7 +92,7 @@ export function simCoin(c15, f, cfg, minutesLeft) {
   const mc = c15.length >= 60 ? monteCarlo(c15, { stopPct, targetPct, rtPct, bars, paths: cfg.simPaths || 10000 }) : null;
   if (!mc) return { pass: false, why: '차트가 짧아 시뮬 불가', stopPct, targetPct, bars };
   const an = analogs(c15, { stopPct, targetPct, rtPct, bars });
-  const minWin = cfg.simMinWin ?? 40;
+  const minWin = cfg.simMinWin ?? 50;
   const reasons = [];
   if (mc.ev <= 0) reasons.push(`기대 수익 ${mc.ev}% (수수료 빼면 손해)`);
   if (mc.pWin < minWin) reasons.push(`승률 ${mc.pWin}% < ${minWin}%`);
