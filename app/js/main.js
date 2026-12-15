@@ -297,6 +297,12 @@ function replay(m) {
 function renderRecord() {
   const lv = J.levels(), ag = J.agentStats();
   $('#scoreboard').innerHTML = `<table class="sb"><tr><th>직원</th><th>직급</th><th>적중</th><th>건수</th><th>가중치</th></tr>${Object.entries(lv).map(([a, x]) => `<tr><td>${esc(a)}</td><td class="lv">${esc(x.title)}${'★'.repeat(Math.max(0, x.lv - 1))}</td><td>${x.hit ?? '—'}%</td><td>${x.n}</td><td>${ag[a] ? '×' + ag[a].w : '—'}</td></tr>`).join('')}</table>`;
+  const sc = J.simCard(), pct = v => v == null ? '—' : (v > 0 ? '+' : '') + v + '%';
+  const verdict = sc.pass.n >= 20 && sc.fail.n >= 20 ? (sc.pass.avg > sc.fail.avg ? '✓ 통과 코인이 더 올랐어요. SIM이 제 역할을 하고 있어요.' : '✗ 통과 코인이 더 낫지 않아요. 기준(최소 승률)을 다시 봐야 해요.') : `판단하려면 양쪽 20건 이상 필요해요 (지금 ${sc.pass.n} / ${sc.fail.n}건).`;
+  $('#simcard').innerHTML = `<div class="grid3"><div><span>통과 → 4시간 뒤</span><b class="${signCls(sc.pass.avg)}">${pct(sc.pass.avg)}</b><span>${sc.pass.n}건 · 오른 비율 ${sc.pass.upRate ?? '—'}%</span></div><div><span>탈락 → 4시간 뒤</span><b class="${signCls(sc.fail.avg)}">${pct(sc.fail.avg)}</b><span>${sc.fail.n}건 · 오른 비율 ${sc.fail.upRate ?? '—'}%</span></div><div><span>차이</span><b>${sc.pass.avg != null && sc.fail.avg != null ? pct(+(sc.pass.avg - sc.fail.avg).toFixed(2)) : '—'}</b></div></div><p class="note">${verdict}</p>`;
+  const today = engine.ph().kst.date, wk = new Date(Date.parse(today) - 6 * 86400e3).toISOString().slice(0, 10);
+  const ct = J.costByAgent(today), cw = J.costByAgent(wk), tw = cw.reduce((s, x) => s + x[1], 0);
+  $('#aicost-card').innerHTML = cw.length ? `<table class="sb"><tr><th>직원</th><th>오늘</th><th>최근 7일</th><th>비중</th></tr>${cw.map(([w, k]) => `<tr><td>${esc(w)}</td><td>${won(Math.round((ct.find(x => x[0] === w) || [, 0])[1]))}원</td><td>${won(Math.round(k))}원</td><td>${Math.round(k / tw * 100)}%</td></tr>`).join('')}</table><p class="note">최근 7일 합계 ${won(Math.round(tw))}원. NOVA에는 뉴스 검색 비용이 들어 있어요.</p>` : '<p class="empty">아직 AI 비용 기록이 없습니다.</p>';
   const ms = S.load('meetings', []).slice(-10).reverse();
   $('#meetings').innerHTML = ms.map((m, i) => `<button type="button" class="mt" data-m="${i}"><b>▶ ${esc(m.name || '회의')} · ${esc({ BUY: '매수', HOLD: '관망', AVOID: '회피' }[m.decision] || m.decision || '')}</b><span>${new Date(m.at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} · ${m.lines.length}마디</span></button>`).join('') || '<p class="empty">아직 회의 기록이 없습니다.</p>';
   $('#meetings').querySelectorAll('[data-m]').forEach(b => b.onclick = () => replay(ms[+b.dataset.m]));

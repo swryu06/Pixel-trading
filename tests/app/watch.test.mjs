@@ -1,0 +1,105 @@
+// 화면 꺼짐 복귀 · 빗썸 장애 · 변화 없으면 회의 건너뛰기 · 스테이블코인 · SIM 성적표 · 직원별 비용
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { unchanged } from '../../app/js/engine.js';
+import { isStable } from '../../app/js/market.js';
+import * as J from '../../app/js/journal.js';
+import * as S from '../../app/js/store.js';
+
+const kst = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19);
+async function engine() {
+  const { Engine } = await import('../../app/js/engine.js');
+  const said = [];
+  const e = new Engine(new Proxy({}, { get: (_, k) => k === 'say' ? (a, t) => said.push(t) : () => {} }));
+  e.cfg.claudeKey = ''; e.cfg.mode = 'dry'; e.st.kill = false; e.st.pending = null; e.st.positions = []; e.st.cash = 1e6;
+  e.ph = () => ({ phase: 'trade', minutesLeft: 100, end: 1260, kst: { date: e.st.day.date, min: 1100 } });
+  e.st.lastCycle = Date.now(); // 분석은 돌리지 않음
+  return { e, said };
+}
+const pos = (o = {}) => ({ id: 'p1', market: 'KRW-XRP', name: '엑스알피', qty: 100, entry: 1000, cost: 100000, stop: 980, initStop: 980, target: 1040, openedAt: Date.now() - 3600e3, mode: 'dry', ...o });
+
+test('스테이블코인은 후보에서 뺌', () => {
+  assert.equal(isStable('KRW-USDT'), true); assert.equal(isStable('USDC'), true); assert.equal(isStable('KRW-BTC'), false);
+});
+
+test('변화 없으면 회의 건너뜀, 가격이 움직이거나 후보가 바뀌거나 오래됐으면 다시 회의', () => {
+  const now = Date.now();
+  const prev = { at: now - 40 * 60e3, decision: 'HOLD', picks: [{ m: 'KRW-BTC', px: 100, atr: 0.6 }] };
+  const snap = px => ({ picks: [{ market: 'KRW-BTC', ticker: { price: px }, f: { atrPct: 0.6 } }] });
+  assert.equal(unchanged(prev, snap(100.3), 45, now), true);
+  assert.equal(unchanged(prev, snap(101), 45, now), false, '1% 움직임');
+  assert.equal(unchanged({ ...prev, decision: 'BUY' }, snap(100.3), 45, now), false);
+  assert.equal(unchanged({ ...prev, at: now - 200 * 60e3 }, snap(100.3), 45, now), false, '오래됨');
+  assert.equal(unchanged(prev, { picks: [{ market: 'KRW-ETH', ticker: { price: 100 }, f: {} }] }, 45, now), false, '다른 후보');
+  assert.equal(unchanged(null, snap(100), 45, now), false);
+});
+
+test('화면이 꺼진 동안 손절선을 지났으면 켜자마자 정리', async () => {
+  const { e, said } = await engine();
+  e.st.positions = [pos()];
+  const t0 = Date.now() - 20 * 60e3;
+  S.save('lastTick', t0);
+  e.api = {
+    ticker: async m => [].concat(m).map(x => ({ market: x, trade_price: x === 'KRW-BTC' ? '1e8' : '990', trade_timestamp: Date.now() })),
+    candles: async () => Array.from({ length: 20 }, (_, i) => ({ candle_date_time_kst: kst(t0 + i * 60e3), high_price: '1000', low_price: i === 5 ? '975' : '995', trade_price: '990' })),
+    warnings: async () => [],
+  };
+  e.broker = { sell: async (st, p, px) => ({ proceeds: p.qty * px, avg: px, fee: 0, qty: p.qty }) };
+  await e.tick();
+  assert.equal(e.st.positions.length, 0);
+  assert.ok(said.some(t => t.includes('20분 꺼져')));
+  assert.ok(said.some(t => t.includes('손절선')));
+  assert.equal(J.trades().at(-1).why, 'stop');
+});
+
+test('꺼진 동안 목표가를 찍고 내려왔으면 손절선을 본전으로', async () => {
+  const { e, said } = await engine();
+  const p = pos(); e.st.positions = [p];
+  const t0 = Date.now() - 10 * 60e3;
+  S.save('lastTick', t0);
+  e.api = {
+    ticker: async m => [].concat(m).map(x => ({ market: x, trade_price: x === 'KRW-BTC' ? '1e8' : '1020' })),
+    candles: async () => Array.from({ length: 10 }, (_, i) => ({ candle_date_time_kst: kst(t0 + i * 60e3), high_price: i === 3 ? '1045' : '1020', low_price: '1010', trade_price: '1020' })),
+    warnings: async () => [],
+  };
+  await e.tick();
+  assert.equal(e.st.positions.length, 1);
+  assert.ok(p.stop > 1000, '본전 이상');
+  assert.ok(said.some(t => t.includes('목표가')));
+});
+
+test('빗썸 시세가 3번 연달아 안 오면 새 매수 막고, 돌아오면 풀림', async () => {
+  const { e, said } = await engine();
+  S.save('lastTick', Date.now());
+  let up = false;
+  e.api = { ticker: async () => { if (!up) throw new Error('503'); return [{ market: 'KRW-BTC', trade_price: '1e8', trade_timestamp: Date.now() }]; }, warnings: async () => [] };
+  for (let i = 0; i < 3; i++) { e.lastHealth = 0; await e.tick(); }
+  assert.match(e.block(e.ph()), /빗썸 응답 이상/);
+  assert.ok(said.some(t => t.includes('🚧')));
+  up = true; e.lastHealth = 0; await e.tick();
+  assert.equal(e.down, null);
+  assert.ok(said.some(t => t.includes('정상으로')));
+});
+
+test('비트코인 체결이 5분 넘게 없으면 점검 의심', async () => {
+  const { e } = await engine();
+  S.save('lastTick', Date.now());
+  e.api = { ticker: async () => [{ market: 'KRW-BTC', trade_price: '1e8', trade_timestamp: Date.now() - 9 * 60e3 }], warnings: async () => [] };
+  e.lastHealth = 0; await e.tick();
+  assert.match(e.down?.why || '', /체결/);
+});
+
+test('SIM 성적표와 직원별 비용', () => {
+  S.save('preds', [
+    { src: 'SIM', verdict: 'UP', ret: 1.2 }, { src: 'SIM', verdict: 'UP', ret: -0.2 },
+    { src: 'SIM', verdict: 'SKIP', ret: -0.5 }, { src: 'SIM', verdict: 'SKIP', ret: null },
+  ]);
+  const c = J.simCard();
+  assert.deepEqual(c.pass, { n: 2, avg: 0.5, upRate: 50 });
+  assert.equal(c.fail.n, 1);
+  assert.equal(J.stats('dry').preds, 0, 'SIM 기록은 팀 성적표에 안 섞임');
+  S.save('aicost', {});
+  J.addCost('2026-12-15', 'NOVA', 100); J.addCost('2026-12-15', 'ZEN', 50); J.addCost('2026-12-14', 'NOVA', 30); J.addCost('2026-12-15', 'X', 0);
+  assert.deepEqual(J.costByAgent('2026-12-15'), [['NOVA', 100], ['ZEN', 50]]);
+  assert.deepEqual(J.costByAgent('2026-12-01')[0], ['NOVA', 130]);
+});

@@ -70,7 +70,7 @@ export function stats(mode) {
   const gw = wins.reduce((s, t) => s + t.pnl, 0), gl = -loss.reduce((s, t) => s + t.pnl, 0);
   let eq = 0, peak = 0, mdd = 0;
   for (const t of ts) { eq += t.pnl; peak = Math.max(peak, eq); mdd = Math.min(mdd, eq - peak); }
-  const ps = preds().filter(p => p.ret != null && !p.expired && !['UP', 'DOWN'].includes(p.verdict));
+  const ps = preds().filter(p => p.ret != null && !p.expired && p.src !== 'SIM' && !['UP', 'DOWN'].includes(p.verdict));
   const avg = a => a.length ? +(a.reduce((s, p) => s + p.ret, 0) / a.length).toFixed(2) : null;
   const buys = ps.filter(p => p.verdict === 'BUY'), avoid = ps.filter(p => p.verdict === 'AVOID');
   const bucket = (lo, hi) => { const b = buys.filter(p => p.conf >= lo && p.conf < hi); return { n: b.length, hit: b.length ? Math.round(b.filter(p => p.hit).length / b.length * 100) : null }; };
@@ -80,6 +80,30 @@ export function stats(mode) {
     preds: ps.length, avgAll: avg(ps), avgBuy: avg(buys), avgAvoid: avg(avoid),
     calib: { low: bucket(0, 65), mid: bucket(65, 80), high: bucket(80, 101) },
   };
+}
+
+// 직원별 AI 비용 (날짜별, 최근 30일)
+export function addCost(date, who, krw) {
+  if (!(krw > 0)) return;
+  const all = load('aicost', {});
+  (all[date] ||= {})[who] = (all[date][who] || 0) + krw;
+  const days = Object.keys(all).sort();
+  for (const d of days.slice(0, Math.max(0, days.length - 30))) delete all[d];
+  save('aicost', all);
+}
+export function costByAgent(fromDate) {
+  const all = load('aicost', {}), out = {};
+  for (const [d, m] of Object.entries(all)) if (d >= fromDate) for (const [w, k] of Object.entries(m)) out[w] = (out[w] || 0) + k;
+  return Object.entries(out).sort((a, b) => b[1] - a[1]);
+}
+
+// SIM 성적: 통과시킨 코인과 떨어뜨린 코인이 4시간 뒤 실제로 얼마나 움직였나 (SIM이 쓸모 있으면 통과 쪽이 더 높아야 함)
+export function simCard(list = preds()) {
+  const side = v => {
+    const x = list.filter(p => p.src === 'SIM' && p.verdict === v && p.ret != null && !p.expired).slice(-300);
+    return { n: x.length, avg: x.length ? +(x.reduce((s, p) => s + p.ret, 0) / x.length).toFixed(2) : null, upRate: x.length ? Math.round(x.filter(p => p.ret > 0).length / x.length * 100) : null };
+  };
+  return { pass: side('UP'), fail: side('SKIP') };
 }
 
 // 직원 직급: 예측 적중률과 건수로 승진 (애널리스트 + ZEN·ACE)

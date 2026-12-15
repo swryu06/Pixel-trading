@@ -191,7 +191,7 @@ export async function runResearch(llm, ctx, io) {
       const r1 = await llm.ask({
         system: preamble(side, ctx) + '\n' + role + ' 3~4문장, 근거 ID 인용 필수.',
         user: `${dataText}\n\n지금까지 토론:\n${hist.map(h => `${h.who}: ${h.text}`).join('\n') || '(처음)'}`,
-        effort: 'medium', maxTokens: 4000, tier: 'debate',
+        effort: 'medium', maxTokens: 4000, tier: 'debate', who: side,
       });
       hist.push({ who: side, text: r1.text });
       note(side, { summary: `${pick.name} 토론`, sections: [{ h: `${pick.name} 토론 (${side === 'BULL' ? '사자' : '사지 말자'})`, items: hist.filter(h => h.who === side).map((h, i) => ({ t: `${i + 1}라운드`, body: h.text })) }] });
@@ -206,7 +206,7 @@ export async function runResearch(llm, ctx, io) {
     system: preamble('ZEN', ctx) + '\n토론을 심판합니다. 말을 잘한 쪽이 아니라 근거가 강한 쪽을 고릅니다. 애매하면 HOLD 입니다. 무효화 조건(이렇게 되면 틀린 것)을 꼭 적습니다. 판정 전에 아래 thesis-review 방식으로 강세 주장을 시험하세요.' + spec('thesisReview'),
     user: `${dataText}\n\n토론:\n${debate}`,
     schema: obj({ verdict: { type: 'string', enum: ['BUY', 'HOLD', 'AVOID'] }, conviction: num, thesis: str, key_evidence: arr(str), invalidation: str, summary: str }),
-    effort: 'high',
+    effort: 'high', who: 'ZEN',
   })).json;
   z.conviction = clamp(z.conviction, 0, 100);
   note('ZEN', { summary: z.summary, sections: [{ h: `${pick.name} 판정: ${z.verdict} · 확신 ${z.conviction}`, items: [{ t: '논리', body: z.thesis }, { t: '핵심 근거', body: (z.key_evidence || []).join(' / ') }, { t: '이렇게 되면 틀린 것', body: z.invalidation }] }] });
@@ -220,7 +220,7 @@ export async function runResearch(llm, ctx, io) {
     system: preamble('BLITZ', ctx) + `\n매매 계획을 숫자로 냅니다. 손절가는 최근 저점·VWAP·ATR(15분봉 ${pick.f.atr}, ${pick.f.atrPct}%)을 보고 정하고, 목표가는 손절 폭의 1.5배 이상이어야 합니다. 남은 시간 안에 닿을 만한 목표여야 합니다.`,
     user: `${dataText}\n\nZEN 판정: ${JSON.stringify(z)}\n현재가 ${pick.ticker.price}원. 하루 95% VaR ${pick.risk?.var_95_1d_pct ?? '?'}%.`,
     schema: obj({ stop_price: num, target_price: num, size_pct: num, rationale: str, summary: str }),
-    effort: 'medium',
+    effort: 'medium', who: 'BLITZ',
   })).json;
   note('BLITZ', { summary: plan.summary, sections: [{ h: `${pick.name} 매매 계획`, items: [{ t: `손절 ${plan.stop_price}원 · 목표 ${plan.target_price}원 · 크기 ${plan.size_pct}`, body: plan.rationale }] }] });
   io.busy('BLITZ', false); io.say('BLITZ', plan.summary);
@@ -231,7 +231,7 @@ export async function runResearch(llm, ctx, io) {
     system: preamble('GUARD', ctx) + '\n리스크 팀 세 명(공격형, 중립형, 보수형)의 의견을 각각 한두 문장으로 쓰고, "이 거래가 실패했다면 이유는?"(사전 부검)을 적은 뒤 결론을 냅니다. size_multiplier 는 0~1 (계획 크기를 얼마나 줄일지).' + spec('risk', 'riskAssessment', 'scenarioAnalysis'),
     user: `${dataText}\n일봉 위험 지표(TradingAgents riskOf): ${JSON.stringify(pick.risk)}\n비트코인 대비(relativeOf): ${JSON.stringify(pick.vsBTC)}\n\nZEN 판정: ${JSON.stringify(z)}\nBLITZ 계획: ${JSON.stringify(plan)}\n회사 상황: 오늘 거래 ${ctx.day.trades}회, 오늘 손익 ${Math.round(ctx.day.realized)}원, 보유 ${ctx.openCount}개`,
     schema: obj({ aggressive: str, neutral: str, conservative: str, premortem: str, approve: bool, size_multiplier: num, summary: str }),
-    effort: 'medium',
+    effort: 'medium', who: 'GUARD',
   })).json;
   g.size_multiplier = clamp(g.size_multiplier, 0, 1);
   note('GUARD', { summary: g.summary, sections: [{ h: `리스크 검토: ${g.approve ? '통과' : '반대'} · 크기 ×${g.size_multiplier}`, items: [{ t: '공격형', body: g.aggressive }, { t: '중립형', body: g.neutral }, { t: '보수형', body: g.conservative }, { t: '실패한다면 이유는', body: g.premortem }] }] });
@@ -244,7 +244,7 @@ export async function runResearch(llm, ctx, io) {
     system: preamble('ACE', ctx) + '\n회사의 최종 판정을 내립니다. 모든 보고를 보고 BUY 또는 HOLD. confidence 는 0~100 이며, 이 숫자는 나중에 실제 결과로 채점됩니다. 과신하지 마세요.',
     user: `${dataText}\n\n토론:\n${debate}\nZEN: ${JSON.stringify(z)}\nBLITZ 계획: ${JSON.stringify(plan)}\nGUARD: ${JSON.stringify(g)}`,
     schema: obj({ decision: { type: 'string', enum: ['BUY', 'HOLD'] }, confidence: num, summary: str }),
-    effort: 'high',
+    effort: 'high', who: 'ACE',
   })).json;
   a.confidence = clamp(a.confidence, 0, 100);
   note('ACE', { summary: a.summary, sections: [{ h: `최종: ${a.decision} · 확신 ${a.confidence}`, items: [{ t: pick.name, body: a.summary }] }] });
@@ -257,6 +257,7 @@ export async function reflect(llm, trade) {
   const r = await llm.ask({
     system: '당신은 픽셀 트레이딩 펌의 리서치 매니저 ZEN입니다. 끝난 거래를 돌아보고 다음에 쓸 교훈을 한국어 한두 문장으로 남깁니다. 결과론이 아니라, 당시 근거 중 무엇이 맞고 틀렸는지에 집중합니다. 그리고 views 에 의견이 있는 직원마다, 그 직원이 다음에 고칠 점이나 잘한 점을 한 문장씩 agents 에 남깁니다.',
     user: `거래 기록: ${JSON.stringify(trade)}`,
+    who: 'ZEN',
     schema: obj({ lesson: str, tags: arr(str), agents: arr(obj({ agent: { type: 'string', enum: ['NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'BULL', 'BEAR'] }, note: str })) }), effort: 'low', maxTokens: 3000,
   });
   return r.json;

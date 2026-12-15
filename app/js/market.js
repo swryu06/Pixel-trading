@@ -13,6 +13,10 @@ const slimRisk = x => 'error' in x ? { error: x.error } : {
 };
 const slimRel = x => 'error' in x ? { error: x.error } : { beta: x.beta, correlation: x.correlation, excess: x.excess, notes: x.notes };
 
+// 스테이블코인: 달러에 묶여 환율만큼만 움직여서 단타 대상이 아님 (수수료만 나감)
+export const STABLE = new Set(['USDT', 'USDC', 'USDS', 'USDE', 'USD1', 'USDP', 'DAI', 'TUSD', 'FDUSD', 'PYUSD', 'BUSD', 'RLUSD', 'USDD', 'GUSD', 'EURC']);
+export const isStable = m => STABLE.has(String(m).replace(/^KRW-/, ''));
+
 export async function snapshot(api, cfg, log = () => {}, { minutesLeft = 240 } = {}) {
   const all = await api.markets();
   const krw = all.filter(m => m.market.startsWith('KRW-'));
@@ -25,8 +29,9 @@ export async function snapshot(api, cfg, log = () => {}, { minutesLeft = 240 } =
   const byM = Object.fromEntries(tickers.map(t => [t.market, t]));
 
   // 거래대금 상위 30개 중 움직임 큰 것 + 즐겨찾기
-  const liquid = tickers.filter(t => !warned.has(t.market)).sort((a, b) => b.acc_trade_price_24h - a.acc_trade_price_24h).slice(0, 30);
-  const fav = cfg.favorites.map(s => `KRW-${s}`).filter(m => byM[m] && !warned.has(m));
+  const liquid = tickers.filter(t => !warned.has(t.market) && !isStable(t.market)).sort((a, b) => b.acc_trade_price_24h - a.acc_trade_price_24h).slice(0, 30);
+  const fav = cfg.favorites.map(s => `KRW-${s}`).filter(m => byM[m] && !warned.has(m) && !isStable(m));
+  if (cfg.favorites.some(s => STABLE.has(s))) log('고른 코인 중 스테이블코인(USDT 등)은 단타 의미가 없어 뺐습니다.');
   const pool = cfg.coinMode === 'only' ? fav : [...new Set([...fav, ...liquid.map(t => t.market)])];
   if (!pool.length) log('고른 코인이 없거나 빗썸에서 거래할 수 없습니다. 설정에서 코인을 골라 주세요.');
 

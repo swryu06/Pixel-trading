@@ -57,7 +57,7 @@ export class LLM {
       if (res.stop_reason !== 'pause_turn') break;
       messages.push({ role: 'assistant', content: res.content }); // 웹 검색이 길어지면 이어서
     }
-    this.onCost(usd, tok);
+    this.onCost(usd, tok, who || '기타');
     if (res.stop_reason === 'refusal') throw new Error('AI가 이 요청을 거절했습니다');
     const text = res.content.filter(b => b.type === 'text').map(b => b.text).join('').trim();
     if (!schema) return { text, usd, sources };

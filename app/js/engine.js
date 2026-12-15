@@ -22,6 +22,14 @@ const uid = () => Math.random().toString(36).slice(2, 10);
 export const MODE_LABEL = { dry: '가상', live: '실전', hand: '직접' };
 export const EXIT_LABEL = { stop: '손절', target: '익절', partial: '절반 익절', trailstop: '추적 익절', time: '시간 손절', warning: '유의 종목 정리', cutoff: '반납 전 정리', manual: '수동 매도' };
 
+// 지난 회의 뒤로 바뀐 게 없나: 같은 후보, 가격이 각각 max(0.5%, ATR 절반) 안, 사지 않기로 했던 회의, 분석 간격 3번 안
+export function unchanged(prev, snap, everyMin, now = Date.now()) {
+  if (!prev || prev.decision === 'BUY' || !snap.picks?.length || now - prev.at > 3 * everyMin * 60e3) return false;
+  const was = new Map(prev.picks.map(p => [p.m, p]));
+  if (snap.picks.length !== prev.picks.length || snap.picks.some(p => !was.has(p.market))) return false;
+  return snap.picks.every(p => { const w = was.get(p.market); return Math.abs(p.ticker.price / w.px - 1) * 100 < Math.max(0.5, (p.f?.atrPct || w.atr || 1) / 2); });
+}
+
 export class Engine {
   constructor(ui) {
     this.ui = ui; this.busy = false; this.timer = null; this.prices = {};
@@ -39,8 +47,9 @@ export class Engine {
     this.cfg = S.settings();
     this.st = S.state();
     this.api = bithumbFor(this.cfg);
-    this.llm = new AI({ claudeKey: this.cfg.claudeKey, model: this.cfg.model, agentModels: this.cfg.agentModels, onCost: (usd, u) => {
+    this.llm = new AI({ claudeKey: this.cfg.claudeKey, model: this.cfg.model, agentModels: this.cfg.agentModels, onCost: (usd, u, who) => {
       this.st.day.aiKRW += usd * this.cfg.usdKrw;
+      J.addCost(this.ph().kst.date, who, usd * this.cfg.usdKrw);
       for (const [k, f] of [['input', 'input_tokens'], ['output', 'output_tokens'], ['cacheRead', 'cache_read_input_tokens'], ['cacheCreation', 'cache_creation_input_tokens']]) this.usage[k] += u?.[f] || 0;
       this.save();
     } });
@@ -139,6 +148,12 @@ export class Engine {
     this.rollDay();
     this.brakeTick();
     const ph = this.ph();
+    // 화면이 꺼졌다 켜지면(아이폰은 꺼진 동안 앱이 멈춤) 그 사이를 되짚어 봄
+    const prevTick = S.load('lastTick', 0), nowMs = Date.now();
+    S.save('lastTick', nowMs);
+    const gapMs = prevTick ? nowMs - prevTick : 0;
+    // 빗썸 상태 점검 (30초마다, 공개 시세라 키·비용 없음)
+    if (nowMs - (this.lastHealth || 0) > 30e3) { this.lastHealth = nowMs; await this.health(); }
     // 근무 시간이 끝나면 오늘 결산 (하루 한 번)
     if (this.lastPhase && this.lastPhase !== 'off' && ph.phase === 'off' && this.st.recapShown !== ph.kst.date) {
       this.st.recapShown = ph.kst.date; this.save(); this.ui.recap?.();
@@ -151,7 +166,10 @@ export class Engine {
     }
     // 1) 보유 감시 (긴급정지·한도와 무관하게 항상)
     if (this.st.positions.length) {
-      const ts = await this.api.ticker(this.st.positions.map(p => p.market));
+      let ts;
+      try { ts = await this.api.ticker(this.st.positions.map(p => p.market)); this.apiFails = 0; }
+      catch (e) { this.apiBad(e.message); throw e; }
+      if (gapMs > 60e3) await this.catchUp(prevTick, gapMs, ts);
       for (const t of ts) this.prices[t.market] = +t.trade_price;
       for (const pos of [...this.st.positions]) {
         const px = this.prices[pos.market]; if (!px) continue;
@@ -195,8 +213,54 @@ export class Engine {
     this.ui.render(this);
   }
 
+  // 빗썸 상태: 시세를 3번 연달아 못 받거나, 비트코인 마지막 체결이 5분 넘게 없으면 이상으로 봄
+  async health() {
+    try {
+      const [b] = await this.api.ticker('KRW-BTC');
+      this.apiFails = 0;
+      const last = +b?.trade_timestamp || 0;
+      if (last && Date.now() - last > 5 * 60e3) return this.setDown(`비트코인 체결이 ${Math.round((Date.now() - last) / 60e3)}분째 없음, 점검 중일 수 있음`);
+      if (b?.trade_price > 0) this.prices['KRW-BTC'] = +b.trade_price;
+      this.setDown(null);
+    } catch (e) { this.apiBad(e.message); }
+  }
+  apiBad(msg) {
+    this.apiFails = (this.apiFails || 0) + 1;
+    if (this.apiFails >= 3) this.setDown(`시세 응답 실패 ${this.apiFails}번: ${String(msg).slice(0, 60)}`);
+  }
+  setDown(why) {
+    if (why && !this.down) { this.down = { since: Date.now(), why }; this.ui.say('GUARD', `🚧 빗썸 응답이 이상합니다 (${why}). 새로 사지 않고, 보유 코인 감시와 매도는 계속 시도합니다.`); this.ui.alert?.(); }
+    else if (why) this.down.why = why;
+    else if (this.down) { this.ui.say('GUARD', `빗썸이 정상으로 돌아왔습니다 (${Math.round((Date.now() - this.down.since) / 60e3)}분 만). 다시 일합니다.`); this.down = null; }
+  }
+  // 화면이 꺼져 있던 동안 손절선·목표가를 지났는지 1분봉으로 확인
+  async catchUp(fromMs, gapMs, ts) {
+    const min = Math.round(gapMs / 60e3);
+    this.ui.say('GUARD', `화면이 ${min}분 꺼져 있었어요. 그동안 보유 코인 움직임을 확인합니다.`);
+    for (const pos of [...this.st.positions]) {
+      let cs;
+      const unit = min <= 190 ? 1 : min <= 2900 ? 15 : 240; // 오래 꺼져 있었으면 더 긴 봉으로
+      try { cs = await this.api.candles(pos.market, unit, Math.min(200, Math.ceil(min / unit) + 3)); } catch { continue; }
+      const seen = cs.filter(k => Date.parse(k.candle_date_time_kst + '+09:00') >= fromMs - unit * 60e3);
+      if (!seen.length) continue;
+      const lo = Math.min(...seen.map(k => +k.low_price)), hi = Math.max(...seen.map(k => +k.high_price));
+      const px = +(ts.find(t => t.market === pos.market)?.trade_price) || this.prices[pos.market] || pos.entry;
+      const fmt = n => Math.round(n).toLocaleString();
+      if (lo <= pos.stop) {
+        this.ui.say('GUARD', `🚨 꺼진 동안 ${pos.name}이 손절선(${fmt(pos.stop)}원) 아래로 내려갔었습니다 (최저 ${fmt(lo)}원). 계획이 깨졌으니 규칙대로 지금 정리합니다.`);
+        if (pos.mode === 'hand') this.askSell(pos, pos.partialDone ? 'trailstop' : 'stop', px);
+        else await this.close(pos, pos.partialDone ? 'trailstop' : 'stop', px);
+      } else if (hi >= pos.target && !pos.partialDone) {
+        const be = pos.entry * (1 + roundTripPct(this.cfg) / 100);
+        const raise = px > be * 1.002 && pos.stop < be;
+        if (raise) { pos.stop = be; this.save(); }
+        this.ui.say('GUARD', `꺼진 동안 ${pos.name}이 목표가(${fmt(pos.target)}원)를 찍고 내려왔습니다 (최고 ${fmt(hi)}원, 지금 ${fmt(px)}원).${raise ? ' 번 돈을 지키려고 손절선을 본전으로 올렸습니다.' : ''}`);
+      }
+    }
+  }
   block(ph, market) {
     if (['constrained', 'stopped'].includes(this.brakeLevel)) return `서킷 브레이커 ${BREAKER_WORD[this.brakeLevel]} 단계`;
+    if (this.down) return `빗썸 응답 이상 (${this.down.why})`;
     return entryBlock({ ph, st: this.st, cfg: this.cfg, equity: this.equity(), unrealized: this.unrealized(), market });
   }
   // 결재 카드 닫기: answer 가 있으면 답, 없으면 dismiss
@@ -230,7 +294,15 @@ export class Engine {
       const sr = simReport(snap, this.cfg);
       if (sr) { this.ui.note?.('SIM', sr.note); this.ui.say('SIM', sr.text); }
       const simAt = new Date().toISOString();
+      // SIM 성적표: 통과(UP)와 탈락(SKIP)을 모두 기록해 4시간 뒤 비교 (탈락은 기대 수익 높은 8개까지만)
       for (const s of (snap.sim || []).filter(x => x.pass)) J.recordPrediction({ at: simAt, market: s.market, name: s.name, price: s.price, verdict: 'UP', conf: null, src: 'SIM', horizonH: 4 });
+      for (const s of (snap.sim || []).filter(x => !x.pass && x.mc && x.price).slice(0, 8)) J.recordPrediction({ at: simAt, market: s.market, name: s.name, price: s.price, verdict: 'SKIP', conf: null, src: 'SIM', horizonH: 4 });
+      // 지난 회의(사지 않음) 뒤로 후보·가격이 거의 그대로면 같은 결론이 나올 테니 회의를 건너뜀 (지금 분석 버튼은 항상 회의)
+      const same = !manual && unchanged(this.st.lastMeet, snap, this.cfg.analysisEveryMin);
+      if (same) {
+        this.ui.say('SIM', `지난 회의(${Math.round((Date.now() - this.st.lastMeet.at) / 60e3)}분 전) 뒤로 후보와 가격이 거의 그대로라 같은 결론이 나올 거예요. 이번 회의는 건너뜁니다 (AI 0원). 가격이 움직이거나 새 후보가 생기면 바로 엽니다.`);
+        return;
+      }
       if (!snap.picks.length) {
         if (!snap.sim?.length) this.ui.say('TARO', '분석할 만한 코인을 찾지 못했습니다.');
         S.append('meetings', { at: Date.now(), name: 'SIM 관문', decision: 'HOLD', lines: [{ who: 'SIM', text: sr?.text || '승산 있는 코인 없음' }] });
@@ -252,6 +324,7 @@ export class Engine {
         recall: (m, tags) => J.recall(m, tags),
       };
       const res = await runResearch(this.llm, ctx, io);
+      this.st.lastMeet = { at: Date.now(), decision: res.decision, picks: snap.picks.map(p => ({ m: p.market, px: p.ticker.price, atr: p.f.atrPct })) };
       this.ui.result(res);
       S.append('meetings', { at: Date.now(), name: res.name || res.board?.[0]?.name || '', decision: res.decision, lines: lines.map(l => ({ who: l.who, text: String(l.text).slice(0, 600) })) });
       const at = new Date().toISOString();
