@@ -298,6 +298,7 @@ class Engine(OrdersMixin):
     def analyze(self, sym):
         name, cur = self.names[sym], currency_of(sym)
         self.view["cur"] = sym
+        self.view["deal"] = {"sym": sym}  # 화면용: 이번 분석의 최종 계획 (진입·손절·목표)
         for a in AGENTS:
             if a != "TA":
                 self.st(a, "대기")
@@ -449,6 +450,7 @@ class Engine(OrdersMixin):
         w = S.pick(live, score)
         tag = "실주문" if self.b.live else "가상"
         plan = {k: w[k] for k in ("n", "q", "stop", "tp", "loss", "rr")}
+        self.view["deal"] = {"sym": sym, "n": w["n"], "entry": p0, "stop": w["stop"], "tp": w["tp"], "q": w["q"]}
         plan["ctx"] = {"score": score, "ta": ta["action"] if ta else None, "ta_conf": ta["confidence"] if ta else None}
         if self.day and not self.time_machine(sym, p0, plan):
             self.say("CEO", f"타임머신 재생에서 비용을 빼면 기대값이 플러스가 아니라 {w['n']}의 계획을 결재하지 않습니다")
@@ -676,6 +678,7 @@ class Engine(OrdersMixin):
                 "curName": self.names.get(self.view["cur"], self.view["cur"]),
                 "curCcy": currency_of(self.view["cur"]),
                 "last": self.s["last"].get(self.view["cur"]), "chart": self.view["chart"],
+                "deal": dict(self.view.get("deal") or {}),
                 "agents": self.view["agents"], "said": dict(self.view.get("said", {})), "log": self.s["log"][-60:], "positions": pos,
                 "orders": self.s["orders"][:20], "kill": self.s["kill"],
                 "taEnabled": bool(self.research),

@@ -94,3 +94,13 @@ class Auth(LiveBase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Screen(LiveBase):
+    def test_snapshot_has_deal_for_screen(self):
+        e = self.engine()
+        e.analyze("005930")
+        snap = e.snapshot()
+        self.assertEqual(snap["deal"].get("sym"), "005930")
+        if e.s["positions"]:  # 결재됐으면 진입·손절·목표가 화면에 나간다
+            self.assertTrue({"entry", "stop", "tp"} <= set(snap["deal"]))

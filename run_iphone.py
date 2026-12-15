@@ -128,7 +128,8 @@ def status_loop(eng, stop):
             pass
 
 
-def main():
+def prepare(check=False):
+    """설정 확인 → 환경변수 준비. a-Shell 과 Pythonista 실행기가 같이 쓴다. Config 를 돌려준다."""
     if "--setup" in sys.argv or not ENV.exists():
         setup()
     os.environ["ENV_FILE"] = str(ENV)
@@ -140,10 +141,8 @@ def main():
     except ImportError:
         pass
     https_ok()
-    if "--check" in sys.argv:  # 토스 연결 진단만 하고 끝
-        from engine import doctor
-        doctor.main()
-        return
+    if check:
+        return None
 
     from engine.config import Config
     if Config.TA_ENABLED:
@@ -153,6 +152,16 @@ def main():
         ip = public_ip()
         print(f"※ 이 폰의 공인 IP: {ip or '확인 실패'} → 토스증권 WTS > 설정 > Open API > 허용 IP 관리에 등록돼 있어야 합니다.")
         print("  와이파이가 바뀌거나 모바일 데이터로 바뀌면 IP 가 달라져 토스가 막습니다(403). 집 와이파이에서 쓰세요.")
+    return Config
+
+
+def main():
+    if "--check" in sys.argv:  # 토스 연결 진단만 하고 끝
+        prepare(check=True)
+        from engine import doctor
+        doctor.main()
+        return
+    Config = prepare()
     print("※ a-Shell 을 화면에 띄워 둔 동안만 매매합니다. 자동 잠금 '안 함' + 충전기 연결을 권합니다. 끄기: Ctrl+C\n")
 
     import signal
@@ -173,24 +182,29 @@ def main():
         eng.run_forever(stop)
     except KeyboardInterrupt:
         stop.set()
+    shutdown(eng, Config, ask_sell)
+    print("엔진을 멈췄습니다.")
+
+
+def ask_sell(names, live):
+    print(f"\n보유 중: {names}"
+          + ("\n  끄면 손절·마감 전 청산 감시가 멈춥니다 (LIVE 는 토스 조건주문이 손절·익절만 계속 지킵니다)." if live else ""))
+    try:
+        return input("  지금 모두 시장가로 팔까요? (y/n) [n]: ").strip().lower() == "y"
+    except (EOFError, KeyboardInterrupt):
+        return False
+
+
+def shutdown(eng, Config, ask_fn):
+    """끄기 전: 보유가 있으면 팔지 묻고, 저장하고, 알린다."""
     held = list(eng.s["positions"])
-    if held:
-        names = ", ".join(eng.names.get(p["symbol"], p["symbol"]) for p in held)
-        live = Config.MODE == "live"
-        print(f"\n보유 중: {names}"
-              + ("\n  끄면 손절·마감 전 청산 감시가 멈춥니다 (LIVE 는 토스 조건주문이 손절·익절만 계속 지킵니다)." if live else ""))
-        try:
-            sell = input("  지금 모두 시장가로 팔까요? (y/n) [n]: ").strip().lower() == "y"
-        except (EOFError, KeyboardInterrupt):
-            sell = False
-        if sell:
-            eng.flatten_all("엔진 종료 전 정리")
+    if held and ask_fn(", ".join(eng.names.get(p["symbol"], p["symbol"]) for p in held), Config.MODE == "live"):
+        eng.flatten_all("엔진 종료 전 정리")
     eng.save()
     if eng.tg:
         eng.notify("🛑 아이폰 엔진을 멈췄습니다." + (" 남은 보유의 손절·익절은 토스 조건주문이 지킵니다"
                                                 if Config.MODE == "live" and eng.s["positions"] else ""))
         eng.tg.stop()
-    print("엔진을 멈췄습니다.")
 
 
 if __name__ == "__main__":

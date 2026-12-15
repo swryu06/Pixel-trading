@@ -46,9 +46,22 @@ python3 run_iphone.py            # 시작 (설정 바꾸기: python3 run_iphone.
 - dry 모드로 몇 주 지켜본 뒤, 잃어도 되는 작은 금액으로만 켜세요.
 
 **아이폰에서 안 되는 것**
-- 픽셀 대시보드: Safari 를 열면 a-Shell 이 멈추기 때문에 볼 수 없습니다. 대신 터미널의 상태 요약과 텔레그램 알림으로 봅니다.
+- 픽셀 사무실 화면: Safari 를 열면 a-Shell 이 멈추기 때문에 a-Shell 로는 볼 수 없습니다. 화면을 보려면 아래 **Pythonista** 방법을 쓰세요.
 - TradingAgents AI 리서치: Node 프로그램이라 아이폰에서 돌릴 수 없어 자동으로 끄고 시작합니다.
 - HTTPS 인증서 오류가 나면 a-Shell 에서 `pip install certifi` 를 한 번 실행하세요.
+
+### 🏢 사무실 화면까지 아이폰에서 보기 (Pythonista)
+
+a-Shell 은 글자 화면뿐입니다. **Pythonista 3**(유료 파이썬 앱)은 앱 안에 웹 화면을 띄울 수 있어서, 엔진과 픽셀 사무실 화면이 **한 앱 안에서 같이** 돕니다.
+
+1. App Store 에서 **Pythonista 3** 설치
+2. 받은 ZIP 을 풀어 폴더를 Pythonista 의 **This iPhone**(또는 iCloud) 폴더에 넣기
+3. `run_pythonista.py` 를 열고 ▶. 설정은 a-Shell 과 같은 `~/Documents/pixel-trading-data/.env` 형식을 씁니다(처음엔 콘솔에서 묻습니다)
+4. 사무실 화면이 전체 화면으로 뜹니다. 끄기: 왼쪽 위 ✕ → 보유가 있으면 팔지 물어봅니다
+- 설정 다시 하기 / 토스 진단: `run_iphone.py` 를 ▶ 길게 눌러 **Run with Arguments** → `--setup` / `--check`
+- 앱이 화면에 떠 있는 동안만 매매하는 건 같습니다. 화면 자동 잠금은 실행 중 자동으로 막습니다. 충전기를 연결하세요.
+
+사무실 화면 구성: 애널리스트 데스크(TARO·DIANA·NOVA·VIBE, AI 를 켜면 TA) → 토론실(BULL vs BEAR) · 대표실(CEO) → 트레이딩 데스크(ACE·BLITZ·ZEN) → 리스크 팀(GUARD·SHIELD·LOCK·TIME). 일하는 직원은 움직이고 모니터가 깜빡이며, 머리 위 말풍선에 방금 한 말이 뜹니다(직원을 누르면 그 직원의 마지막 말). 아래에 이번 분석 단계(n/5)와 팀별 의견, 최종 판정(매수/관망)과 진입·손절·목표, 그리고 전체/에이전트/토론으로 거를 수 있는 **AGENT CONSOLE** 이 있습니다. 같은 화면이 서버·안드로이드 앱 대시보드에도 나옵니다.
 
 ## 📱 안드로이드 앱으로 돌리기 (서버 없이)
 
