@@ -40,14 +40,30 @@ def read_env():
     return out
 
 
+def read_secret(prompt):
+    """비밀값은 화면(과 스크린샷)에 남지 않게 받는다. Pythonista → console.secure_input, 그 외 → getpass."""
+    try:
+        import console
+        return console.secure_input(prompt) or ""
+    except (ImportError, AttributeError):
+        pass
+    try:
+        import getpass
+        return getpass.getpass(prompt)
+    except Exception:
+        return input(prompt)
+
+
 def ask(label, cur="", secret=False, choices=None):
     hint = f" ({'/'.join(choices)})" if choices else ""
     shown = ("저장됨" if cur else "") if secret else cur
     while True:
         try:
-            v = input(f"  {label}{hint} [{shown}]: ").strip()
+            v = (read_secret if secret else input)(f"  {label}{hint} [{shown}]: ").strip()
         except EOFError:
             v = ""
+        if secret and v:  # 화면에 안 보이게 받고, 맞게 붙었는지 끝 4자리와 길이만 보여 준다
+            print(f"    입력됨: …{v[-4:]} ({len(v)}자)")
         v = v or cur
         if choices and v not in choices:
             print(f"    {', '.join(choices)} 중에서 골라 주세요")
