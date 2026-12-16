@@ -337,6 +337,7 @@ export class Engine {
         S.append('meetings', { at: Date.now(), name: 'SIM 관문', decision: 'HOLD', lines: [{ who: 'SIM', text: sr?.text || '승산 있는 코인 없음' }] });
         return;
       }
+      this.ui.toss?.('SIM', ['NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI']); // 📄 SIM 합격 → 애널리스트들에게 서류
       this.ui.say('TARO', `후보는 ${snap.picks.map(p => p.name).join(', ')} 입니다. 팀 분석을 시작할게요.`);
       const ctx = {
         cfg: this.cfg, snap, day: this.st.day, openCount: this.st.positions.length,
@@ -351,6 +352,7 @@ export class Engine {
         say: (a, t) => { lines.push({ who: a, text: t }); this.ui.say(a, t); this.ui.stage(a, ++step); },
         busy: (a, on) => this.ui.busy(a, on),
         note: (a, n) => this.ui.note?.(a, n),
+        gather: (froms, to) => this.ui.gather?.(froms, to),
         recall: (m, tags) => J.recall(m, tags),
       };
       const res = await runResearch(this.llm, ctx, io);

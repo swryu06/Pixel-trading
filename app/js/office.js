@@ -236,6 +236,47 @@ class Particles {
   draw(ctx) { for (const p of this.list) { ctx.fillStyle = p.c; ctx.fillRect(Math.round(p.x), Math.round(p.y), 1, p.g ? 1 : 2); } }
 }
 
+// ── 서류 던지기: 한 직원이 다른 직원들에게 종이를 포물선으로 날림 (받는 사람이 움직여도 따라감)
+export class Papers {
+  constructor() { this.list = []; this.sparks = []; }
+  // from: [x, y], to: () => [x, y] (도착 순간의 위치), delay(ms)
+  throw(from, to, delay = 0, dur = 900) { this.list.push({ fx: from[0], fy: from[1], to, t: -delay, dur, spin: Math.random() < .5 ? 1 : -1 }); }
+  step(dt) {
+    for (const p of this.list) {
+      p.t += dt;
+      if (p.t >= p.dur && !p.done) {
+        p.done = true;
+        const [x, y] = p.to();
+        for (let i = 0; i < 6; i++) this.sparks.push({ x, y, vx: (Math.random() - .5) * .06, vy: -.03 - Math.random() * .04, life: 350 + Math.random() * 200 });
+      }
+    }
+    this.list = this.list.filter(p => !p.done);
+    for (const s of this.sparks) { s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt; }
+    this.sparks = this.sparks.filter(s => s.life > 0);
+  }
+  // 진행 중인 종이의 위치 (그리기·테스트용)
+  pos(p) {
+    const k = Math.max(0, Math.min(1, p.t / p.dur)), [tx, ty] = p.to();
+    const h = 26 + Math.abs(tx - p.fx) * .15; // 멀수록 높이 날아감
+    return [p.fx + (tx - p.fx) * k, p.fy + (ty - p.fy) * k - h * 4 * k * (1 - k), k];
+  }
+  get active() { return this.list.length; }
+  draw(ctx) {
+    for (const p of this.list) {
+      if (p.t < 0) continue;
+      const [x, y, k] = this.pos(p), X = Math.round(x), Y = Math.round(y);
+      const f = ((p.t / 90) | 0) % 4; // 빙글빙글: 정면 → 기울기 → 옆면 → 기울기
+      ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.fillRect(X - 2, Math.round(p.fy + (p.to()[1] - p.fy) * k) - 1, 5, 1); // 바닥 그림자
+      ctx.fillStyle = '#1a1420';
+      if (f === 0) { ctx.fillRect(X - 3, Y - 4, 7, 8); ctx.fillStyle = '#fffbe8'; ctx.fillRect(X - 2, Y - 3, 5, 6); ctx.fillStyle = '#8a94b8'; ctx.fillRect(X - 1, Y - 2, 3, 1); ctx.fillRect(X - 1, Y, 3, 1); ctx.fillRect(X - 1, Y + 1, 2, 1); }
+      else if (f === 2) { ctx.fillRect(X - 3, Y - 1, 7, 2); ctx.fillStyle = '#fffbe8'; ctx.fillRect(X - 2, Y - 1, 5, 1); }
+      else { const d = (f === 1 ? 1 : -1) * p.spin; ctx.fillRect(X - 3, Y - 3, 7, 6); ctx.fillStyle = '#fffbe8'; ctx.fillRect(X - 2, Y - 2, 5, 4); ctx.fillStyle = '#8a94b8'; ctx.fillRect(X - 1 + (d > 0 ? 1 : 0), Y - 1, 2, 1); ctx.fillRect(X - 1, Y + 1, 2, 1); }
+    }
+    ctx.fillStyle = '#fff3a0';
+    for (const s of this.sparks) ctx.fillRect(Math.round(s.x), Math.round(s.y), 1, 1);
+  }
+}
+
 export class Office {
   constructor(canvas, overlay) {
     this.cv = canvas; this.ctx = canvas.getContext('2d'); this.ov = overlay;
@@ -245,7 +286,7 @@ export class Office {
       const [x, y] = SEATS[k];
       this.people[k] = { a, x, y, tx: x, ty: y, busy: false, talkUntil: 0, last: '', blinkAt: Math.random() * 4000 };
     }
-    this.cat = new Cat(); this.fx = new Particles();
+    this.cat = new Cat(); this.fx = new Particles(); this.papers = new Papers();
     this.ticker = ''; this.alertUntil = 0; this.t = 0; this.prev = performance.now();
     this.bubbles = {}; this.lv = {};
     canvas.addEventListener('click', e => this.tap(e));
@@ -324,13 +365,25 @@ export class Office {
     this.fx.burst(who.x, who.y - 36, kind);
   }
   alert(ms = 60000) { this.alertUntil = this.t + ms; }
+  // from 직원이 to 직원들에게 서류를 날림 (한 사람당 perEach 장, 조금씩 시간차)
+  toss(from, to, perEach = 2) {
+    const a = this.people[from]; if (!a) return;
+    let i = 0;
+    for (const k of [].concat(to)) {
+      const b = this.people[k]; if (!b || k === from) continue;
+      for (let j = 0; j < perEach; j++, i++) this.papers.throw([a.x, a.y - 24], () => [b.x, b.y - 22], i * 140);
+    }
+    if (i) { a.talkUntil = this.t + 1200; this.onToss?.(i); }
+  }
+  // 여러 직원이 한 곳(들)으로 서류를 모음
+  gather(froms, to, perEach = 1) { froms.forEach((f, n) => setTimeout(() => this.toss(f, to, perEach), n * 220)); }
   step(dt) {
     for (const p of Object.values(this.people)) {
       const dx = p.tx - p.x, dy = p.ty - p.y, d = Math.hypot(dx, dy);
       if (d > 0.5) { const v = Math.min(d, dt * 0.03); p.x += dx / d * v; p.y += dy / d * v; p.walking = true; } else { p.x = p.tx; p.y = p.ty; p.walking = false; }
     }
     for (const [k, b] of Object.entries(this.bubbles)) if (b.classList.contains('show') && this.people[k].walking) this.place(k);
-    this.cat.step(dt); this.fx.step(dt);
+    this.cat.step(dt); this.fx.step(dt); this.papers.step(dt);
   }
   draw() {
     const c = this.ctx, t = this.t;
@@ -374,6 +427,7 @@ export class Office {
     };
     items.sort((a, b) => a.y - b.y).forEach(i => i.draw());
     labels();
+    this.papers.draw(c);
     this.fx.draw(c);
     // 밤에는 실내를 살짝 어둡게
     if (sky(hour)[2]) { c.fillStyle = 'rgba(20,20,60,.16)'; c.fillRect(0, 50, W, H - 50); }

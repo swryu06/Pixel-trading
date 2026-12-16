@@ -39,7 +39,7 @@ function beep(notes, vol = 0.06) {
 // 직원마다 목소리 높이가 다른 '삐삐삐' 말소리
 const VOICE = { SIM: 1047, LEVI: 698, NOVA: 880, TARO: 660, DIANA: 990, VIBE: 740, BULL: 392, BEAR: 330, ZEN: 523, BLITZ: 784, GUARD: 440, ACE: 587, CEO: 494 };
 const talkSfx = who => { const f = VOICE[who] || 600; beep([[f, .04], [f * 1.12, .04], [f, .05]], 0.025); };
-const SFX = { work: [[523, .05], [784, .05]], open: [[988, .04], [1319, .06]], close: [[1319, .04], [988, .05]], tap: [[1175, .03]], alert: [[880, .1], [660, .1], [880, .1], [660, .1]], buy: [[523, .08], [659, .08], [784, .12]], win: [[523, .08], [659, .08], [784, .08], [1047, .2]], lose: [[392, .15], [330, .15], [262, .3]] };
+const SFX = { paper: [[1568, .02], [1319, .02], [1047, .03]], work: [[523, .05], [784, .05]], open: [[988, .04], [1319, .06]], close: [[1319, .04], [988, .05]], tap: [[1175, .03]], alert: [[880, .1], [660, .1], [880, .1], [660, .1]], buy: [[523, .08], [659, .08], [784, .12]], win: [[523, .08], [659, .08], [784, .08], [1047, .2]], lose: [[392, .15], [330, .15], [262, .3]] };
 
 // ── 콘솔 기록
 const logs = S.load('console', []);
@@ -81,6 +81,7 @@ const notes = S.load('notes', {});
 office.setLevels(S.load('levels', {}));
 office.hasNote = k => !!notes[k];
 office.onOpen = k => openSheet(k);
+office.onToss = () => beep(SFX.paper, 0.02);
 window.__openNote = k => openSheet(k); // 테스트용
 function openSheet(k) {
   const n = notes[k], a = AGENTS[k], card = $('#sheet-card');
@@ -119,12 +120,14 @@ const ui = {
   result: res => { lastResult = { at: Date.now(), decision: res.decision, market: res.market, name: res.name, board: res.board, regime: res.regime }; S.save('lastResult', lastResult); renderVerdict(); },
   alert: () => { office.alert(); beep(SFX.alert); if (navigator.vibrate) navigator.vibrate([200, 100, 200]); showTab('office'); },
   fx: kind => { office.burst(kind); beep(SFX[kind] || SFX.buy); },
+  toss: (from, to) => office.toss(from, to),
+  gather: (froms, to) => office.gather(froms, to),
   render: e => render(e),
   recap: () => openRecap(),
   levels: l => office.setLevels(l),
 };
 const engine = new Engine(ui);
-window.__engine = engine; // 테스트용
+window.__engine = engine; window.__office = office; // 테스트용
 
 // ── 화면 그리기
 function render(e = engine) {

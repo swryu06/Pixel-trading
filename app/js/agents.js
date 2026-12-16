@@ -256,6 +256,7 @@ export async function runResearch(llm, ctx, io) {
     io.say('ZEN', `점수가 가장 높은 ${top ? top.name : '후보'}도 ${top ? top.total : 0}점이라 기준(${need}점)에 못 미칩니다. 토론 없이 관망합니다.`);
     return { ...base, decision: 'HOLD', reason: 'weak' };
   }
+  io.gather?.(['NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI'], ['BULL', 'BEAR', 'ZEN']); // 📄 자료 정리 끝 → 토론 팀에게 서류
   const pick = ctx.snap.picks.find(p => p.market === top.market);
   const myEv = ev.filter(e => e.market === top.market || e.market === '*');
   const evText = myEv.map(e => `[${e.id}] ${e.text}`).join('\n');

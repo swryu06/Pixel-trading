@@ -146,3 +146,13 @@ test('검색 로봇을 막은 사이트는 빼고 다시 검색', async () => {
   const r = await llm.ask({ system: 's', user: 'u', tools: [{ type: 'web_search_20260318', name: 'web_search', allowed_domains: ['bad.kr', 'good.kr'] }] });
   assert.equal(r.text, 'ok'); assert.deepEqual(seen.at(-1), ['good.kr']); assert.ok(BLOCKED_DOMAINS.has('bad.kr'));
 });
+
+test('서류 던지기: 포물선으로 날아가 받는 사람 위치에 도착 (움직여도 따라감)', async () => {
+  const { Papers } = await import('../../app/js/office.js');
+  const P = new Papers(); let to = [100, 100];
+  P.throw([0, 100], () => to, 0, 1000);
+  P.step(500); const [x, y] = P.pos(P.list[0]);
+  assert.ok(x > 40 && x < 60 && y < 80, `mid ${x},${y}`); // 가운데쯤에서 위로 솟음
+  to = [120, 90]; assert.equal(P.pos(P.list[0])[0], 60); // 받는 사람이 움직이면 목표도 따라감
+  P.step(510); assert.equal(P.active, 0); assert.ok(P.sparks.length > 0); // 도착하면 반짝
+});
