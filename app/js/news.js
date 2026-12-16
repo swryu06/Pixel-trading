@@ -1,18 +1,19 @@
 // NOVA 뉴스: 한국 언론 RSS (AWS 전달 서버의 /news/* 경로로 받음)
 // 원본 TradingAgents 처럼 "정해진 곳에서 기사 목록을 받아 오고, AI는 호재/악재 표시와 판단만" 하는 구조입니다.
 // 웹 검색 비용이 없고, 기사마다 게시 시각이 정확합니다.
-// 구글 뉴스는 괄호·따옴표 검색어와 한꺼번에 몰린 요청을 403으로 거절하는 일이 있어서
-// 검색어는 단순하게(구글은 OR가 띄어쓰기보다 먼저 묶임: 'A B OR C' = A 그리고 (B 또는 C)), 요청은 하나씩 보냅니다.
+// 구글 뉴스는 AWS 서버 IP를 403으로 막아서 쓰지 않고, 언론사 RSS를 직접 받습니다.
+// 빗썸 유의종목·주의 지정은 뉴스가 아니라 빗썸 API(virtual_asset_warning)로 따로 걸러집니다.
 import { relayBase } from './bithumb.js';
 
-const GN = q => ({ path: '/news/gn', params: { q, hl: 'ko', gl: 'KR', ceid: 'KR:ko' } });
+// filter: 코인과 상관없는 기사가 섞인 피드는 코인·거시 관련 제목만 남김
 export const FEEDS = {
-  market: { name: '구글 뉴스 · 시장', ...GN('비트코인 OR 가상자산 OR 암호화폐 when:1d') },
-  notice: { name: '구글 뉴스 · 거래소 공지', ...GN('빗썸 유의종목 OR 입출금 OR 거래지원 OR 상장폐지 OR 상장 when:2d'), maxH: 48 },
   blockmedia: { name: '블록미디어', path: '/news/blockmedia' },
-  tokenpost: { name: '토큰포스트', path: '/news/tokenpost' },
+  tokenpost: { name: '토큰포스트', path: '/news/tokenpost', filter: true },
+  coinreaders: { name: '코인리더스', path: '/news/coinreaders' },
+  digitaltoday: { name: '디지털투데이', path: '/news/digitaltoday', filter: true },
+  yna: { name: '연합뉴스 경제', path: '/news/yna', filter: true },
 };
-export const coinFeed = (name, sym) => ({ name: `구글 뉴스 · ${name}`, ...GN(`${name} 코인 OR 가상자산 OR 암호화폐 when:1d`), market: `KRW-${sym}` });
+export const RELEVANT = /비트코인|가상자산|가상화폐|암호화폐|디지털자산|코인|블록체인|빗썸|업비트|코빗|이더리움|리플|솔라나|스테이블|토큰|ETF|연준|FOMC|금리|CPI|나스닥/;
 
 const ENT = { lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 const decode = s => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
@@ -65,26 +66,22 @@ export function tagMarket(title, picks) {
 export async function gatherNews(cfg, picks, { now = Date.now(), maxN = 36, fetchImpl, wait = sleep } = {}) {
   const base = relayBase(cfg.relayIP);
   if (!base) return { articles: [], status: [], noRelay: true };
-  const feeds = [['market', FEEDS.market], ['notice', FEEDS.notice], ['blockmedia', FEEDS.blockmedia], ['tokenpost', FEEDS.tokenpost],
-    ...picks.slice(0, 5).map(p => ['coin', coinFeed(p.name, p.market.slice(4))])];
-  const got = [];
-  for (const [i, [kind, f]] of feeds.entries()) { // 하나씩 (몰아서 보내면 구글이 거절)
-    if (i) await wait(300);
-    got.push(await fetchFeed(base, cfg.relayKey, f, fetchImpl, wait).then(a => ({ kind, f, a }), e => ({ kind, f, err: e.message || String(e) })));
-  }
+  const got = await Promise.all(Object.entries(FEEDS).map(([kind, f]) => fetchFeed(base, cfg.relayKey, f, fetchImpl, wait).then(a => ({ kind, f, a }), e => ({ kind, f, err: e.message || String(e) }))));
   const seen = new Map();
   for (const g of got) {
     if (g.err) continue;
     const maxAge = (g.f.maxH || 24) * 3600e3;
-    for (const x of g.a.filter(x => Number.isFinite(x.at) && now - x.at <= maxAge && x.at <= now + 3600e3).sort((a, b) => b.at - a.at).slice(0, 10)) {
+    const fresh = g.a.filter(x => Number.isFinite(x.at) && now - x.at <= maxAge && x.at <= now + 3600e3)
+      .filter(x => !g.f.filter || RELEVANT.test(x.title + ' ' + x.summary) || tagMarket(x.title, picks));
+    for (const x of fresh.sort((a, b) => b.at - a.at).slice(0, 10)) {
       const id = articleId(x.title);
       const prev = seen.get(id);
-      if (prev) { if (g.f.market && !prev.market) prev.market = g.f.market; continue; }
-      seen.set(id, { id, ...x, feed: g.kind, market: g.f.market || tagMarket(x.title, picks) });
+      if (prev) continue;
+      seen.set(id, { id, ...x, feed: g.kind, market: tagMarket(x.title + ' ' + x.summary, picks) });
     }
   }
-  // 공지성 기사 → 후보 코인 기사 → 나머지(최신순)
-  const rank = a => a.feed === 'notice' ? 2 : a.market ? 1 : 0;
+  // 후보 코인 기사 → 나머지(최신순)
+  const rank = a => a.market ? 1 : 0;
   const articles = [...seen.values()].sort((a, b) => rank(b) - rank(a) || b.at - a.at).slice(0, maxN);
   return { articles, status: got.map(g => ({ name: g.f.name, ok: !g.err, n: g.err ? 0 : g.a.length, err: g.err || '' })) };
 }

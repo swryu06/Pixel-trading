@@ -23,7 +23,7 @@ const news = http.createServer((q, r) => {
   r.end(`<rss><channel><item><title>${t}</title><link>https://n/1</link><pubDate>${rssNow}</pubDate><source url="https://yna">연합뉴스</source></item></channel></rss>`);
 }).listen(9922);
 const KEY = 'feedbeefcafe0123456789ab';
-const caddy = spawn(process.env.CADDY || 'caddy', ['run', '--config', path.join(ROOT, 'relay/Caddyfile')], { env: { ...process.env, SITE: 'http://localhost:9920', RELAY_KEY: KEY, APP_ORIGIN: 'http://localhost:8124', UPSTREAM: 'http://127.0.0.1:9921', NEWS_GN: 'http://127.0.0.1:9922', NEWS_BM: 'http://127.0.0.1:9922', NEWS_TP: 'http://127.0.0.1:9929' }, stdio: 'ignore' });
+const caddy = spawn(process.env.CADDY || 'caddy', ['run', '--config', path.join(ROOT, 'relay/Caddyfile')], { env: { ...process.env, SITE: 'http://localhost:9920', RELAY_KEY: KEY, APP_ORIGIN: 'http://localhost:8124', UPSTREAM: 'http://127.0.0.1:9921', NEWS_BM: 'http://127.0.0.1:9922', NEWS_TP: 'http://127.0.0.1:9929', NEWS_CR: 'http://127.0.0.1:9922', NEWS_DT: 'http://127.0.0.1:9922', NEWS_YNA: 'http://127.0.0.1:9922' }, stdio: 'ignore' });
 
 (async () => {
   await new Promise(r => setTimeout(r, 1500));
@@ -65,8 +65,8 @@ const caddy = spawn(process.env.CADDY || 'caddy', ['run', '--config', path.join(
     && relayOut.startsWith('✓') && balOut.includes('500,000') && acc?.auth && !acc.relayKey && !acc.origin
     && wrongOut.includes('비밀번호') && !errors.length
     && newsCmd.includes('/relay/Caddyfile') && newsCmd.includes('systemctl restart pt-relay')
-    && /^✓ 뉴스 출처 4\/5개/.test(newsOut) && /✗ 토큰포스트/.test(newsOut) && newsOut.includes('입금 재개')
-    && newsSeen.length >= 4 && newsSeen.every(n => !n.relayKey && !n.cookie && !n.origin) && newsSeen.some(n => n.url.startsWith('/rss/search?q='));
+    && /^✓ 뉴스 출처 4\/5개/.test(newsOut) && /✗ 토큰포스트/.test(newsOut) && /입금 재개|거래대금 급증/.test(newsOut)
+    && newsSeen.length >= 4 && newsSeen.every(n => !n.relayKey && !n.cookie && !n.origin) && newsSeen.some(n => n.url === '/rss/allArticle.xml') && newsSeen.some(n => n.url === '/rss/economy.xml');
   console.log(JSON.stringify({ relayOut, balOut, wrongOut, acc, newsOut, newsSeen: newsSeen.slice(0, 3), errors }, null, 1));
   console.log(ok ? 'RELAY E2E OK' : 'RELAY E2E FAIL'); process.exit(ok ? 0 : 1);
 })().catch(e => { console.error(e); caddy.kill(); process.exit(1); });

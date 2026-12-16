@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseFeed, gatherNews, rssReuse, articleId, tagMarket, FEEDS, coinFeed, fetchFeed } from '../../app/js/news.js';
+import { parseFeed, gatherNews, rssReuse, articleId, tagMarket, FEEDS, fetchFeed } from '../../app/js/news.js';
 import { nova } from '../../app/js/agents.js';
 
 const NOW = Date.parse('2026-12-16T10:00:00Z');
@@ -31,21 +31,22 @@ import { DEFAULT_SETTINGS } from '../../app/js/store.js';
 const cfg = { ...DEFAULT_SETTINGS, relayIP: '1.2.3.4', relayKey: 'k' };
 const picks = [{ name: '리플', market: 'KRW-XRP' }];
 
-test('기사 모으기: 24시간 넘은 기사 빼고(공지는 48시간), 중복 제거, 공지 먼저, 출처별 상태', async () => {
+test('기사 모으기: 24시간 넘은 기사 빼고, 섞인 피드는 코인·거시 기사만, 중복 제거, 후보 코인 기사 먼저, 출처별 상태', async () => {
   const calls = [];
   const f = fakeFetch(u => {
     if (u.pathname === '/news/blockmedia') return null; // 서버 업데이트 전 같은 실패
-    if (u.pathname === '/news/tokenpost') return GN([]);
-    const q = u.searchParams.get('q');
-    if (q.includes('유의종목')) return GN([gnItem('빗썸, 리플 입출금 일시 중단', '뉴스1', 30)]);
-    if (q.includes('리플')) return GN([gnItem('리플 소송 종결', '한경', 3), gnItem('비트코인 1억4천 회복', '연합뉴스', 1)]);
-    return GN([gnItem('비트코인 1억4천 회복', '연합뉴스', 1), gnItem('어제 기사', '연합뉴스', 30)]);
+    if (u.pathname === '/news/tokenpost') return GN([gnItem('GPT-6 출시', '토큰포스트', 1), gnItem('비트코인 1억4천 회복', '토큰포스트', 2)]);
+    if (u.pathname === '/news/coinreaders') return GN([gnItem('XRP 소송 종결', '코인리더스', 3), gnItem('어제 기사', '코인리더스', 30)]);
+    if (u.pathname === '/news/yna') return GN([gnItem('비트코인 1억4천 회복', '연합뉴스', 1), gnItem('배추값 급등', '연합뉴스', 1)]);
+    return GN([]);
   }, calls);
   const g = await gatherNews(cfg, picks, { now: NOW, fetchImpl: f, wait: async () => {} });
   assert.equal(calls[0].url.startsWith('https://1-2-3-4.sslip.io/news/'), true); assert.ok(calls.every(c => c.key === 'k'));
-  assert.deepEqual(g.articles.map(a => a.title), ['빗썸, 리플 입출금 일시 중단', '비트코인 1억4천 회복', '리플 소송 종결']);
-  assert.equal(g.articles.find(a => a.title === '리플 소송 종결').market, 'KRW-XRP');
+  assert.ok(!calls.some(c => c.url.includes('/news/gn')), 'no google');
+  assert.deepEqual(g.articles.map(a => a.title), ['XRP 소송 종결', '비트코인 1억4천 회복']);
+  assert.equal(g.articles[0].market, 'KRW-XRP');
   const bm = g.status.find(s => s.name === '블록미디어'); assert.equal(bm.ok, false); assert.match(bm.err, /서버 업데이트/);
+  assert.equal(g.status.length, 5);
   assert.equal(rssReuse({ src: 'rss', date: '2026-12-16', fullAt: NOW - 10 * 60e3, ids: g.articles.map(a => a.id), coins: ['KRW-XRP'] }, g.articles, picks, '2026-12-16', NOW), true);
   assert.equal(rssReuse({ src: 'rss', date: '2026-12-16', fullAt: NOW - 10 * 60e3, ids: [articleId('다른 기사')], coins: ['KRW-XRP'] }, g.articles, picks, '2026-12-16', NOW), false);
   assert.deepEqual(await gatherNews({}, picks), { articles: [], status: [], noRelay: true });
@@ -57,7 +58,7 @@ const ctxOf = (fetchImpl, cache = null) => {
 };
 
 test('NOVA RSS: 호재/악재 표시 + 점수, 웹 검색 안 씀, 같은 기사면 AI 0원 재사용', async () => {
-  const f = fakeFetch(u => u.pathname === '/news/gn' && u.searchParams.get('q').includes('리플') ? GN([gnItem('빗썸, 리플 유의종목 지정', '뉴스1', 1)]) : GN([]));
+  const f = fakeFetch(u => u.pathname === '/news/coinreaders' ? GN([gnItem('빗썸, 리플 유의종목 지정', '뉴스1', 1)]) : GN([]));
   const asks = [];
   const llm = { ask: async o => { asks.push(o); const id = JSON.parse(o.user.split('):\n')[1].split('\n')[0])[0].id; return { json: { summary: '리플 유의종목 지정 악재', mood: '조심', tags: [{ id, sentiment: '악재', impact: '큼', market: 'KRW-XRP' }], items: [{ market: 'KRW-XRP', score: -2, view: '유의종목', evidence: ['빗썸, 리플 유의종목 지정 (뉴스1)'] }] } }; } };
   const { ctx, saved } = ctxOf(f);
@@ -78,11 +79,10 @@ test('NOVA RSS: 기사가 없으면 AI 안 부르고 0점, 서버에 경로가 �
   assert.match(w.summary, /^\(뉴스 RSS를 받지 못해 웹 검색으로/);
 });
 
-test('검색어에 괄호·따옴표 없음, 403이면 한 번 더, 제목으로 코인 표시', async () => {
-  for (const f of [FEEDS.market, FEEDS.notice, coinFeed('리플', 'XRP')]) assert.ok(!/[()"]/.test(f.params.q), f.params.q);
+test('403이면 한 번 더, 제목으로 코인 표시', async () => {
   let n = 0; const waits = [];
   const f = async () => (++n === 1 ? { ok: false, status: 403, text: async () => '' } : { ok: true, status: 200, text: async () => GN([gnItem('리플 급등', '한경', 1)]) });
-  const a = await fetchFeed('https://r', 'k', FEEDS.market, f, async ms => waits.push(ms));
+  const a = await fetchFeed('https://r', 'k', FEEDS.yna, f, async ms => waits.push(ms));
   assert.equal(n, 2); assert.deepEqual(waits, [1500]); assert.equal(a.length, 1);
   const P = [{ name: '리플', market: 'KRW-XRP' }, { name: '솔라나', market: 'KRW-SOL' }, { name: '에이다', market: 'KRW-ADA' }];
   assert.equal(tagMarket('솔라나 생태계 확장', P), 'KRW-SOL');

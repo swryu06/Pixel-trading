@@ -64,14 +64,20 @@
 	}
 
 	# 뉴스 RSS (정해진 주소만, NOVA용). 빗썸 키와 무관
-	handle /news/gn {
-		import news /rss/search?{query} {$NEWS_GN:https://news.google.com}
-	}
 	handle /news/blockmedia {
 		import news /feed {$NEWS_BM:https://www.blockmedia.co.kr}
 	}
 	handle /news/tokenpost {
 		import news /rss {$NEWS_TP:https://www.tokenpost.kr}
+	}
+	handle /news/coinreaders {
+		import news /rss/allArticle.xml {$NEWS_CR:https://www.coinreaders.com}
+	}
+	handle /news/digitaltoday {
+		import news /rss/allArticle.xml {$NEWS_DT:https://www.digitaltoday.co.kr}
+	}
+	handle /news/yna {
+		import news /rss/economy.xml {$NEWS_YNA:https://www.yna.co.kr}
 	}
 
 	handle {

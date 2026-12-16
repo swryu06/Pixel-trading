@@ -141,7 +141,7 @@ async function novaRSS(llm, ctx, g) {
   if (!g.articles.length) {
     out = { summary: '최근 24시간 동안 후보 코인 관련 기사·거래소 공지가 없습니다. 뉴스 점수는 모두 0점입니다 (새 소식이 없는 것은 악재가 아닙니다).', mood: '', news: [], items: picks.map(p => ({ market: p.market, score: 0, view: '새 소식 없음', evidence: [] })) };
   } else {
-    const list = g.articles.map(a => ({ id: a.id, time: kst(a.at), source: a.source, title: a.title, ...(a.summary ? { summary: a.summary } : {}), about: a.market || (a.feed === 'notice' ? '거래소 공지' : '') }));
+    const list = g.articles.map(a => ({ id: a.id, time: kst(a.at), source: a.source, title: a.title, ...(a.summary ? { summary: a.summary } : {}), about: a.market || '' }));
     const r = await llm.ask({
       system: preamble('NOVA', ctx) + `\n한국 언론 RSS에서 받은 최근 기사 목록(제목·짧은 요약·게시 시각)을 봅니다. 원본 TradingAgents 뉴스 도구처럼 기사마다 감성(호재/악재/중립)과 예상 영향(큼/보통/작음), 관련 코인(KRW-XXX, 시장 전체면 *)을 붙이고, 그걸 바탕으로 후보 코인별 점수를 매깁니다.
 - 목록에 없는 사실을 지어내지 마세요. 제목만으로 판단이 어려우면 중립·작음입니다.
