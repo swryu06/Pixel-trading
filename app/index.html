@@ -144,6 +144,7 @@
       <div class="two"><label>목표가에서 먼저 팔 비율 % (0=전량)<input name="partialTakePct" type="number" step="10" min="0" max="100"></label><label>시간 손절 (분, 0=끔)<input name="timeStopMin" type="number" step="10" min="0"></label></div>
       <h2>🎲 SIM 시뮬 관문 (AI 0원)</h2>
       <div class="two"><label>관문<select name="simGate"><option value="true">켬: 승산 있을 때만 회의 (추천)</option><option value="false">끔: 항상 회의</option></select></label><label>최소 승률 % (수수료 빼고 이익)<input name="simMinWin" type="number" step="1" min="20" max="80"></label></div>
+      <p class="note">통과 코인이 3개보다 적으면 아깝게 탈락한 코인(🟡)으로 3개까지 채워 회의합니다. 최종 매수는 확신도 기준이 그대로 거릅니다.</p>
       <label>서킷 브레이커 마지막 단계<select name="breakerHardStop"><option value="false">신규 매수 중단까지 (기본)</option><option value="true">긴급정지까지</option></select></label>
       <fieldset class="coins"><legend>분석할 코인</legend>
         <div class="seg"><button type="button" data-cm="auto">자동: 거래대금 상위 + 고른 코인</button><button type="button" data-cm="only">고른 코인만</button></div>
