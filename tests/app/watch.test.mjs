@@ -183,3 +183,12 @@ test('회의 → 매수 전환율', async () => {
   assert.equal(c.n, 2); assert.equal(c.buys, 1); assert.equal(c.rate, 50);
   assert.equal(c.teamBuy, 2); assert.equal(c.teamHold, 0.5); assert.equal(c.downHold, 100);
 });
+
+test('반납 정리까지 45분 미만이면 회의를 열지 않음 (AI 비용 아낌)', async () => {
+  const { e, said } = await engine();
+  e.cfg.schedule.flattenMin = 30;
+  e.ph = () => ({ phase: 'trade', minutesLeft: 60, end: 1260, kst: { date: e.st.day.date, min: 1200 } });
+  await e.cycle(true);
+  assert.match(said.join('\n'), /30분뿐이라/);
+  assert.equal(e.busy, false);
+});

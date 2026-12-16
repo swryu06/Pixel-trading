@@ -11,6 +11,7 @@ import * as J from './journal.js';
 import * as S from './store.js';
 import { CircuitBreaker, openQuestion, waitsOnHuman } from '../vendor/upstream.mjs';
 import { registerSecrets } from './redact.js';
+export const MIN_HOLD_MIN = 45; // 이보다 짧게 들고 가야 하면 회의 안 함
 export const PROBE_MULT = 0.25; // 맛보기 매수 크기 (평소 대비)
 
 // Munder Difflin 서킷 브레이커 단계 → 회사 행동
@@ -303,7 +304,10 @@ export class Engine {
     if (this.busy) return;
     const ph = this.ph();
     const au = this.st.auto;
-    const block = this.block(ph) || (au?.on && au.maxBuys && au.bought >= au.maxBuys ? `오토 모드 매수 ${au.maxBuys}번을 다 씀` : '');
+    // 반납 정리까지 남은 보유 시간이 너무 짧으면 수수료를 넘길 수 없어 회의(AI 비용)를 열지 않음
+    const holdLeft = ph.minutesLeft - this.cfg.schedule.flattenMin;
+    const block = this.block(ph) || (au?.on && au.maxBuys && au.bought >= au.maxBuys ? `오토 모드 매수 ${au.maxBuys}번을 다 씀` : '')
+      || (ph.phase === 'trade' && holdLeft < MIN_HOLD_MIN ? `반납 정리까지 ${holdLeft}분뿐이라 들고 갈 시간이 부족 (최소 ${MIN_HOLD_MIN}분)` : '');
     if (block) {
       if (manual) this.ui.say('GUARD', `지금은 분석하지 않습니다: ${block}`);
       this.st.lastCycle = Date.now(); this.save(); return;

@@ -90,3 +90,13 @@ test('403이면 한 번 더, 제목으로 코인 표시', async () => {
   assert.equal(tagMarket('SOLANA 아님 SOLID 단어', P), '');
   assert.equal(tagMarket('비트코인 반등', P), '');
 });
+
+test('coinItems: 코인 기사 없으면 AI 점수 무시하고 0점·중립', async () => {
+  const { coinItems } = await import('../../app/js/agents.js');
+  const picks = [{ market: 'KRW-BARD', name: '롬바드' }, { market: 'KRW-XRP', name: '리플' }];
+  const news = [{ market: '*', title: '비트코인 하락' }, { market: 'KRW-XRP', title: '리플 ETF 승인', source: 'a', time: '19:00' }];
+  const it = coinItems(picks, [{ market: 'KRW-BARD', score: -2, view: '시장 악재' }, { market: 'KRW-XRP', score: 5, view: '호재' }], news);
+  assert.deepEqual(it[0], { market: 'KRW-BARD', score: 0, view: '관련 새 소식 없음 (중립)', evidence: [] });
+  assert.equal(it[1].score, 2);
+  assert.equal(it[1].evidence.length, 1);
+});
