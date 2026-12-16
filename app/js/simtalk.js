@@ -6,7 +6,7 @@ export function simReport(snap, cfg) {
   const list = snap.sim || [];
   if (!list.length) return null;
   const paths = (cfg.simPaths || 10000).toLocaleString();
-  const passed = list.filter(s => s.pass);
+  const passed = list.filter(s => s.pass), near = list.filter(s => s.near);
   const line = s => s.mc ? `${coin(s)}: 승률 ${s.mc.pWin}% · 기대 ${sgn(s.mc.ev)}%${s.an?.n ? ` · 과거 비슷한 ${s.an.n}번 중 ${s.an.win}승` : ''}` : `${coin(s)}: ${s.why}`;
   // 왜 막혔나: 탈락 이유별 개수
   const tally = { trend: 0, win: 0, past: 0, short: 0 };
@@ -19,7 +19,7 @@ export function simReport(snap, cfg) {
   const whyLine = [tally.trend && `기대 수익 부족(오르는 힘이 약함) ${tally.trend}`, tally.win && `승률 부족 ${tally.win}`, tally.past && `과거 비슷한 때 성적 나쁨 ${tally.past}`, tally.short && `차트 짧음 ${tally.short}`].filter(Boolean).join(', ');
   let text;
   if (!snap.gate) text = `코인 ${list.length}개를 ${paths}번씩 시뮬했습니다 (관문 꺼짐). ${passed.length ? '승산: ' + passed.slice(0, 3).map(coin).join(', ') : '승산 있는 코인은 없지만 회의는 엽니다.'}`;
-  else if (passed.length) text = `코인 ${list.length}개를 ${paths}번씩 시뮬했습니다. 승산 있는 코인: ${passed.slice(0, 3).map(line).join(' / ')}. 회의 소집합니다!`;
+  else if (passed.length || near.length) text = `코인 ${list.length}개를 ${paths}번씩 시뮬했습니다. ${passed.length ? `승산 있는 코인: ${passed.slice(0, 3).map(line).join(' / ')}. ` : '기준을 넘은 코인은 없습니다. '}${near.length ? `아깝게 탈락한 ${near.map(line).join(' / ')} 도 같이 올립니다 (AI 팀이 더 엄격히 봅니다). ` : ''}회의 소집합니다!`;
   else {
     const best = list.find(s => s.mc);
     text = `코인 ${list.length}개를 ${paths}번씩 시뮬했는데 수수료를 빼고도 남는 코인이 없습니다${best ? ` (가장 나은 ${coin(best)}: 기대 ${sgn(best.mc.ev)}%, 승률 ${best.mc.pWin}%)` : ''}. 이번 회의는 쉬고 AI 비용을 아낍니다.${whyLine ? ` 탈락 이유: ${whyLine} (중복 포함).` : ''}`;
@@ -29,8 +29,8 @@ export function simReport(snap, cfg) {
     sections: [{
       h: `시뮬 결과 (경로 ${paths}개, 수수료 뺀 값)`,
       items: list.slice(0, 12).map(s => ({
-        t: `${s.pass ? '✅' : '❌'} ${line(s)}`,
-        sub: s.mc ? `목표 먼저 ${s.mc.pTarget}% · 손절 먼저 ${s.mc.pStop}% · 손절 -${s.stopPct}% · 목표 +${s.targetPct}% · ${s.bars * 15}분 안 · 하위 10% ${s.mc.p10}% / 상위 10% ${s.mc.p90}% · 반영한 추세 48시간 ${sgn(s.mc.driftPct48h)}% · 변동성 ×${s.mc.volScale}${s.pass ? '' : ' · 탈락: ' + s.why}` : '',
+        t: `${s.pass ? '✅' : s.near ? '🟡' : '❌'} ${line(s)}`,
+        sub: s.mc ? `목표 먼저 ${s.mc.pTarget}% · 손절 먼저 ${s.mc.pStop}% · 손절 -${s.stopPct}% · 목표 +${s.targetPct}% · ${s.bars * 15}분 안 · 하위 10% ${s.mc.p10}% / 상위 10% ${s.mc.p90}% · 반영한 추세 48시간 ${sgn(s.mc.driftPct48h)}% · 변동성 ×${s.mc.volScale}${s.pass ? '' : (s.near ? ' · 아깝게 탈락: ' : ' · 탈락: ') + s.why}` : '',
       })),
     }, {
       h: '이렇게 계산했어요',

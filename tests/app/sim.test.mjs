@@ -100,3 +100,18 @@ test('추세 없는 무작위 코인은 거의 통과 못 함 (헛통과 방지)
   for (let k = 1; k <= 20; k++) if (simCoin(candles(200, 0, 0.006, k * 7919), { atrPct: 0.7 }, { ...cfg, simPaths: 2000, simMinWin: 50, partialTakePct: 50, timeStopMin: 150 }, 240).pass) pass++;
   assert.ok(pass <= 2, `무작위 코인 ${pass}/20 통과`);
 });
+
+test('통과가 3개보다 적으면 아깝게 탈락한 코인으로 채움', async () => {
+  const { nearMiss } = await import('../../app/js/market.js');
+  const mk = (ev, pWin, pass = false) => ({ pass, mc: { ev, pWin } });
+  assert.equal(nearMiss(mk(0.01, 47), 50), true);
+  assert.equal(nearMiss(mk(-0.04, 46), 50), true);
+  assert.equal(nearMiss(mk(-0.2, 60), 50), false, '기대 수익이 많이 모자람');
+  assert.equal(nearMiss(mk(0.3, 40), 50), false, '승률이 5%p 넘게 모자람');
+  assert.equal(nearMiss(mk(0.3, 60, true), 50), false, '이미 통과');
+  const pass = { market: 'KRW-BTC', name: '비트코인', pass: true, mc: { pTarget: 52, pStop: 30, pWin: 55, ev: 0.4, p10: -1, p90: 2 }, an: { n: 0 }, stopPct: 1.5, targetPct: 2.5, bars: 16 };
+  const nr = { ...pass, market: 'KRW-SOL', name: '솔라나', pass: false, near: true, why: '승률 47% < 50%' };
+  const t = simReport({ sim: [pass, nr], gate: true }, cfg).text;
+  assert.match(t, /승산 있는 코인: 비트코인/); assert.match(t, /아깝게 탈락한 솔라나/); assert.match(t, /회의 소집/);
+  assert.match(simReport({ sim: [nr], gate: true }, cfg).text, /기준을 넘은 코인은 없습니다.*회의 소집/);
+});

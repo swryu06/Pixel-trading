@@ -16,6 +16,9 @@ const slimRel = x => 'error' in x ? { error: x.error } : { beta: x.beta, correla
 // 스테이블코인: 달러에 묶여 환율만큼만 움직여서 단타 대상이 아님 (수수료만 나감)
 export const STABLE = new Set(['USDT', 'USDC', 'USDS', 'USDE', 'USD1', 'USDP', 'DAI', 'TUSD', 'FDUSD', 'PYUSD', 'BUSD', 'RLUSD', 'USDD', 'GUSD', 'EURC']);
 export const SCAN_MAX = 30;
+export const MIN_PICKS = 3;
+// 아깝게 탈락: 기대 수익이 거의 0 이상(-0.05% 이상)이고 승률이 기준보다 5%p 이내로 모자란 코인
+export const nearMiss = (sim, minWin = 50) => !sim.pass && !!sim.mc && sim.mc.ev >= -0.05 && sim.mc.pWin >= minWin - 5;
 export const isStable = m => STABLE.has(String(m).replace(/^KRW-/, ''));
 
 export async function snapshot(api, cfg, log = () => {}, { minutesLeft = 240 } = {}) {
@@ -54,8 +57,12 @@ export async function snapshot(api, cfg, log = () => {}, { minutesLeft = 240 } =
   // SIM 관문: 시뮬에서 승산 있는 코인만 회의에 올림 (순서는 차트 점수 순 그대로. 기대 수익 0.0x% 차이는 시뮬 오차라 순위에 안 씀)
   const gate = cfg.simGate !== false;
   const passed = scored.filter(s => s.sim.pass);
+  // 통과가 3개보다 적으면 아깝게 탈락한 코인(기대 수익 높은 순)으로 3개까지 채움. 최종 매수는 AI 팀·확신도 기준이 그대로 거름
+  const want = Math.max(cfg.candidates, MIN_PICKS);
+  const near = passed.length < want ? scored.filter(s => nearMiss(s.sim, cfg.simMinWin ?? 50)).sort((a, b) => b.sim.mc.ev - a.sim.mc.ev).slice(0, want - Math.min(passed.length, cfg.candidates)) : [];
+  near.forEach(s => { s.sim.near = true; });
   const simList = scored.map(s => ({ market: s.market, name: s.name, ...s.sim })).sort((a, b) => (b.mc?.ev ?? -99) - (a.mc?.ev ?? -99));
-  const picks = (gate ? passed : scored).slice(0, cfg.candidates);
+  const picks = gate ? [...passed.slice(0, cfg.candidates), ...near] : scored.slice(0, cfg.candidates);
   if (!picks.length) return { at: new Date().toISOString(), picks, names, sim: simList, gate, market: {} };
 
   const syms = ['BTC', 'ETH', ...picks.map(p => p.market.slice(4))];
