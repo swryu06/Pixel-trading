@@ -59,3 +59,43 @@ test('report says meeting or skip', () => {
   assert.match(simReport({ sim: [fail], gate: true }, cfg).text, /쉬고/);
   assert.equal(simReport({ sim: [], gate: true }, cfg), null);
 });
+
+import { walk, prepMoves, longDriftOf } from '../../app/js/sim.js';
+const bar = (o, h, l, c) => [Math.log(o), Math.log(h), Math.log(l), Math.log(c)]; // 직전 종가 1 기준 비율
+const R = { stopPct: 2, targetPct: 4, rtPct: 0.2, partial: 0.5, timeBars: 0 };
+
+test('실제 매도 규칙: +1R 뒤 손절선 본전, 목표가 절반 + 최고가 추적, 시간 손절, 갭', () => {
+  // +2%(1R) 찍고 내려오면 손절이 아니라 본전 근처에서 나옴
+  let r = walk([bar(1, 1.021, 1, 1.01), bar(1, 1.0, 0.98, 0.99)], R);
+  assert.equal(r.out, 'breakeven'); assert.ok(r.pct > 0 && r.pct < 0.5);
+  // 목표 +4%에서 절반, 나머지는 최고가에서 2% 빠질 때
+  r = walk([bar(1, 1.05, 1, 1.045), bar(1, 1.0, 0.97, 0.98)], R);
+  assert.equal(r.out, 'partial'); assert.ok(r.hit);
+  assert.ok(Math.abs(r.pct - (0.5 * 4 + 0.5 * ((1.05 * 0.98) - 1) * 100)) < 0.05, `${r.pct}`);
+  // 시간 손절: 3봉 지나도 +0.5R(1%) 못 가면 정리
+  r = walk([bar(1, 1.004, 0.998, 1.002), bar(1, 1.004, 0.998, 1.001), bar(1, 1.004, 0.998, 1.0), bar(1, 1.2, 1, 1.2)], { ...R, timeBars: 3 });
+  assert.equal(r.out, 'time');
+  // 갭 하락: 시가가 손절선 아래면 시가에 팔림 (손절가보다 나쁨)
+  r = walk([bar(0.95, 0.96, 0.94, 0.95)], R);
+  assert.equal(r.out, 'stop'); assert.ok(r.pct < -4.9);
+  // 끝까지 가면 반납 전 정리
+  assert.equal(walk([bar(1, 1.005, 0.995, 1.003)], R).out, 'cutoff');
+});
+
+test('추세는 절반만, 변동성은 지금 기준으로 보정', () => {
+  const c = candles(300, 0.002, 0.004);
+  const p = prepMoves(c);
+  assert.ok(Math.abs(p.drift - p.mu * 0.5) < 1e-12, '5일 추세 없으면 48시간 추세의 절반');
+  const p2 = prepMoves(c, { longDrift: 0 });
+  assert.ok(Math.abs(p2.drift - p.mu * 0.25) < 1e-12, '5일 추세와 반반 섞고 절반');
+  assert.ok(p.volScale >= 0.6 && p.volScale <= 1.8);
+  assert.equal(longDriftOf(null), null);
+  const c60 = [{ close: 100 }, ...Array(22).fill({ close: 100 }), { close: 110 }];
+  assert.ok(Math.abs(longDriftOf(c60) - Math.log(1.1) / (23 * 4)) < 1e-12);
+});
+
+test('추세 없는 무작위 코인은 거의 통과 못 함 (헛통과 방지)', () => {
+  let pass = 0;
+  for (let k = 1; k <= 20; k++) if (simCoin(candles(200, 0, 0.006, k * 7919), { atrPct: 0.7 }, { ...cfg, simPaths: 2000, simMinWin: 50, partialTakePct: 50, timeStopMin: 150 }, 240).pass) pass++;
+  assert.ok(pass <= 2, `무작위 코인 ${pass}/20 통과`);
+});
