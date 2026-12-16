@@ -70,9 +70,6 @@
 	handle /news/tokenpost {
 		import news /rss {$NEWS_TP:https://www.tokenpost.kr}
 	}
-	handle /news/coinreaders {
-		import news /rss/allArticle.xml {$NEWS_CR:https://www.coinreaders.com}
-	}
 	handle /news/digitaltoday {
 		import news /rss/allArticle.xml {$NEWS_DT:https://www.digitaltoday.co.kr}
 	}

@@ -9,7 +9,6 @@ import { relayBase } from './bithumb.js';
 export const FEEDS = {
   blockmedia: { name: '블록미디어', path: '/news/blockmedia' },
   tokenpost: { name: '토큰포스트', path: '/news/tokenpost', filter: true },
-  coinreaders: { name: '코인리더스', path: '/news/coinreaders' },
   digitaltoday: { name: '디지털투데이', path: '/news/digitaltoday', filter: true },
   yna: { name: '연합뉴스 경제', path: '/news/yna', filter: true },
 };

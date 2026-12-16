@@ -36,7 +36,7 @@ test('기사 모으기: 24시간 넘은 기사 빼고, 섞인 피드는 코인·
   const f = fakeFetch(u => {
     if (u.pathname === '/news/blockmedia') return null; // 서버 업데이트 전 같은 실패
     if (u.pathname === '/news/tokenpost') return GN([gnItem('GPT-6 출시', '토큰포스트', 1), gnItem('비트코인 1억4천 회복', '토큰포스트', 2)]);
-    if (u.pathname === '/news/coinreaders') return GN([gnItem('XRP 소송 종결', '코인리더스', 3), gnItem('어제 기사', '코인리더스', 30)]);
+    if (u.pathname === '/news/digitaltoday') return GN([gnItem('XRP 소송 종결', '디지털투데이', 3), gnItem('어제 기사', '디지털투데이', 30)]);
     if (u.pathname === '/news/yna') return GN([gnItem('비트코인 1억4천 회복', '연합뉴스', 1), gnItem('배추값 급등', '연합뉴스', 1)]);
     return GN([]);
   }, calls);
@@ -46,7 +46,7 @@ test('기사 모으기: 24시간 넘은 기사 빼고, 섞인 피드는 코인·
   assert.deepEqual(g.articles.map(a => a.title), ['XRP 소송 종결', '비트코인 1억4천 회복']);
   assert.equal(g.articles[0].market, 'KRW-XRP');
   const bm = g.status.find(s => s.name === '블록미디어'); assert.equal(bm.ok, false); assert.match(bm.err, /서버 업데이트/);
-  assert.equal(g.status.length, 5);
+  assert.equal(g.status.length, 4);
   assert.equal(rssReuse({ src: 'rss', date: '2026-12-16', fullAt: NOW - 10 * 60e3, ids: g.articles.map(a => a.id), coins: ['KRW-XRP'] }, g.articles, picks, '2026-12-16', NOW), true);
   assert.equal(rssReuse({ src: 'rss', date: '2026-12-16', fullAt: NOW - 10 * 60e3, ids: [articleId('다른 기사')], coins: ['KRW-XRP'] }, g.articles, picks, '2026-12-16', NOW), false);
   assert.deepEqual(await gatherNews({}, picks), { articles: [], status: [], noRelay: true });
@@ -58,7 +58,7 @@ const ctxOf = (fetchImpl, cache = null) => {
 };
 
 test('NOVA RSS: 호재/악재 표시 + 점수, 웹 검색 안 씀, 같은 기사면 AI 0원 재사용', async () => {
-  const f = fakeFetch(u => u.pathname === '/news/coinreaders' ? GN([gnItem('빗썸, 리플 유의종목 지정', '뉴스1', 1)]) : GN([]));
+  const f = fakeFetch(u => u.pathname === '/news/digitaltoday' ? GN([gnItem('빗썸, 리플 유의종목 지정', '뉴스1', 1)]) : GN([]));
   const asks = [];
   const llm = { ask: async o => { asks.push(o); const id = JSON.parse(o.user.split('):\n')[1].split('\n')[0])[0].id; return { json: { summary: '리플 유의종목 지정 악재', mood: '조심', tags: [{ id, sentiment: '악재', impact: '큼', market: 'KRW-XRP' }], items: [{ market: 'KRW-XRP', score: -2, view: '유의종목', evidence: ['빗썸, 리플 유의종목 지정 (뉴스1)'] }] } }; } };
   const { ctx, saved } = ctxOf(f);
