@@ -107,6 +107,9 @@
         <label>서버 고정 IP<input name="relayIP" inputmode="decimal" placeholder="예: 3.38.120.15" spellcheck="false"></label>
         <div class="btnrow"><button type="button" id="relay-copy">설치 스크립트 복사</button><button type="button" id="relay-test">서버 확인</button></div>
         <pre id="relay-out" class="out"></pre>
+        <p class="note">📰 NOVA 뉴스(RSS)를 쓰려면 서버를 한 번 업데이트해야 합니다: Lightsail → 인스턴스 → <b>SSH를 사용하여 연결</b> → 아래 명령을 붙여 넣고 Enter. 업데이트 전에는 예전처럼 웹 검색으로 찾습니다.</p>
+        <div class="btnrow"><button type="button" id="news-cmd">서버 업데이트 명령 복사</button><button type="button" id="news-test">뉴스 연결 확인</button></div>
+        <pre id="news-out" class="out"></pre>
       </fieldset>
       <label>Claude API Key<input name="claudeKey" type="password" spellcheck="false"></label>
       <label>AI 모델<select name="model"><option value="claude-opus-5-5">Opus 5.5 (정확도 우선)</option><option value="claude-sonnet-5-5">Sonnet 5.5 (절반 비용)</option></select></label>

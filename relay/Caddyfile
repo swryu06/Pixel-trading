@@ -4,6 +4,25 @@
 	admin off
 }
 
+# 뉴스 RSS 전달: 정해진 언론사 주소로만 보냄 (아무 주소나 열어 주는 프록시가 아님)
+(news) {
+	rewrite * {args[0]}
+	header >Access-Control-Allow-Origin "{$APP_ORIGIN}"
+	header >Vary "Origin"
+	reverse_proxy {args[1]} {
+		header_up Host {http.reverse_proxy.upstream.host}
+		header_up -X-Relay-Key
+		header_up -Origin
+		header_up -Referer
+		header_up -Cookie
+		header_up -X-Forwarded-For
+		header_up -X-Forwarded-Host
+		header_up -X-Forwarded-Proto
+		header_down -Access-Control-Allow-Origin
+		header_down -Set-Cookie
+	}
+}
+
 {$SITE} {
 	@preflight method OPTIONS
 	handle @preflight {
@@ -42,6 +61,17 @@
 			header_up -X-Forwarded-Proto
 			header_down -Access-Control-Allow-Origin
 		}
+	}
+
+	# 뉴스 RSS (정해진 주소만, NOVA용). 빗썸 키와 무관
+	handle /news/gn {
+		import news /rss/search?{query} {$NEWS_GN:https://news.google.com}
+	}
+	handle /news/blockmedia {
+		import news /feed {$NEWS_BM:https://www.blockmedia.co.kr}
+	}
+	handle /news/tokenpost {
+		import news /rss {$NEWS_TP:https://www.tokenpost.kr}
 	}
 
 	handle {

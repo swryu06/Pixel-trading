@@ -14,8 +14,16 @@ const bithumb = http.createServer((q, r) => {
   if (u.pathname === '/v1/accounts') body = q.headers.authorization ? [{ currency: 'KRW', balance: '500000', locked: '0' }] : { error: { name: 'no', message: 'auth' } };
   r.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' }); r.end(JSON.stringify(body));
 }).listen(9921);
+const newsSeen = [];
+const rssNow = new Date().toUTCString();
+const news = http.createServer((q, r) => {
+  newsSeen.push({ url: q.url, relayKey: q.headers['x-relay-key'] || null, cookie: q.headers.cookie || null, origin: q.headers.origin || null });
+  const t = q.url.startsWith('/feed') ? '블록미디어 단독: 비트코인 거래대금 급증' : '빗썸, 비트코인 입금 재개 - 연합뉴스';
+  r.writeHead(200, { 'content-type': 'application/rss+xml', 'set-cookie': 'track=1' });
+  r.end(`<rss><channel><item><title>${t}</title><link>https://n/1</link><pubDate>${rssNow}</pubDate><source url="https://yna">연합뉴스</source></item></channel></rss>`);
+}).listen(9922);
 const KEY = 'feedbeefcafe0123456789ab';
-const caddy = spawn(process.env.CADDY || 'caddy', ['run', '--config', path.join(ROOT, 'relay/Caddyfile')], { env: { ...process.env, SITE: 'http://localhost:9920', RELAY_KEY: KEY, APP_ORIGIN: 'http://localhost:8124', UPSTREAM: 'http://127.0.0.1:9921' }, stdio: 'ignore' });
+const caddy = spawn(process.env.CADDY || 'caddy', ['run', '--config', path.join(ROOT, 'relay/Caddyfile')], { env: { ...process.env, SITE: 'http://localhost:9920', RELAY_KEY: KEY, APP_ORIGIN: 'http://localhost:8124', UPSTREAM: 'http://127.0.0.1:9921', NEWS_GN: 'http://127.0.0.1:9922', NEWS_BM: 'http://127.0.0.1:9922', NEWS_TP: 'http://127.0.0.1:9929' }, stdio: 'ignore' });
 
 (async () => {
   await new Promise(r => setTimeout(r, 1500));
@@ -41,17 +49,24 @@ const caddy = spawn(process.env.CADDY || 'caddy', ['run', '--config', path.join(
   const relayOut = await page.textContent('#relay-out');
   await page.click('#t-private'); await page.waitForFunction(() => !/확인 중/.test(document.querySelector('#t-out').textContent), null, { timeout: 10000 });
   const balOut = await page.textContent('#t-out');
+  await page.click('#news-cmd'); await page.waitForTimeout(200);
+  const newsCmd = await page.evaluate(() => navigator.clipboard.readText());
+  await page.click('#news-test'); await page.waitForFunction(() => !/받는 중/.test(document.querySelector('#news-out').textContent), null, { timeout: 20000 });
+  const newsOut = await page.textContent('#news-out');
   await page.evaluate(() => document.querySelector('fieldset.relay').scrollIntoView());
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/r1-relay.png' });
   // 비밀번호가 틀리면 거절되는지
   await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('pt.settings')); s.relayKey = 'wrong'; localStorage.setItem('pt.settings', JSON.stringify(s)); });
   await page.click('#t-public'); await page.waitForFunction(() => !/확인 중/.test(document.querySelector('#t-out').textContent), null, { timeout: 10000 });
   const wrongOut = await page.textContent('#t-out');
-  await browser.close(); site.close(); bithumb.close(); caddy.kill();
+  await browser.close(); site.close(); bithumb.close(); news.close(); caddy.kill();
   const acc = seen.find(s => s.url.startsWith('/v1/accounts'));
   const ok = pw === KEY && clip.includes(`RELAY_KEY='${KEY}'`) && !clip.includes('__RELAY_KEY__')
     && relayOut.startsWith('✓') && balOut.includes('500,000') && acc?.auth && !acc.relayKey && !acc.origin
-    && wrongOut.includes('비밀번호') && !errors.length;
-  console.log(JSON.stringify({ relayOut, balOut, wrongOut, acc, errors }, null, 1));
+    && wrongOut.includes('비밀번호') && !errors.length
+    && newsCmd.includes('/relay/Caddyfile') && newsCmd.includes('systemctl restart pt-relay')
+    && /^✓ 뉴스 출처 4\/5개/.test(newsOut) && /✗ 토큰포스트/.test(newsOut) && newsOut.includes('입금 재개')
+    && newsSeen.length >= 4 && newsSeen.every(n => !n.relayKey && !n.cookie && !n.origin) && newsSeen.some(n => n.url.startsWith('/rss/search?q='));
+  console.log(JSON.stringify({ relayOut, balOut, wrongOut, acc, newsOut, newsSeen: newsSeen.slice(0, 3), errors }, null, 1));
   console.log(ok ? 'RELAY E2E OK' : 'RELAY E2E FAIL'); process.exit(ok ? 0 : 1);
 })().catch(e => { console.error(e); caddy.kill(); process.exit(1); });

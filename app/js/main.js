@@ -8,6 +8,7 @@ import * as J from './journal.js';
 import { redact } from './redact.js';
 import { bithumbFor, relayBase } from './bithumb.js';
 import { runReboundTest } from './rebound.js';
+import { gatherNews } from './news.js';
 import { INSTALL_SH } from './relay-script.js';
 
 const $ = s => document.querySelector(s);
@@ -454,6 +455,25 @@ $('#relay-test').onclick = async () => {
     if (h.trim() !== 'ok') { out.textContent = `✗ 서버(${base})에 닿지 않습니다${h.includes('Timeout') ? ' (15초 동안 응답 없음)' : ''}.\n· 서버를 만든 지 5분이 안 됐으면 조금 기다리세요 (설치·인증서 발급 중)\n· AWS 방화벽(네트워킹)에 HTTPS 443, HTTP 80이 열려 있는지\n· 고정 IP를 서버에 붙였는지 확인하세요`; return; }
     const [t] = await bithumbFor(c, {}).ticker('KRW-BTC');
     out.textContent = `✓ 서버 연결 성공 · 빗썸 시세 받음 (비트코인 ${won(+t.trade_price)}원)\n이제 빗썸 API 키를 이 IP(${c.relayIP})로 발급해서 위 칸에 넣고 '잔고 확인'을 눌러 보세요.`;
+  } catch (e) { out.textContent = '✗ ' + redact(e.message); }
+};
+export const NEWS_UPDATE_CMD = 'sudo curl -fsSL https://swryu06.github.io/Pixel-trading/relay/Caddyfile -o /opt/pt-relay/Caddyfile && sudo systemctl restart pt-relay && echo 업데이트완료';
+$('#news-cmd').onclick = () => {
+  const out = $('#news-out'), ta = $('#relay-script');
+  const ok = copyText(NEWS_UPDATE_CMD, ta);
+  if (!ok) navigator.clipboard?.writeText?.(NEWS_UPDATE_CMD).catch(() => {});
+  out.textContent = (ok ? '✓ 복사했습니다. ' : '') + 'SSH 화면에 붙여 넣고 Enter → "업데이트완료"가 나오면 끝입니다.\n' + NEWS_UPDATE_CMD;
+  beep(SFX.tap, 0.03);
+};
+$('#news-test').onclick = async () => {
+  const out = $('#news-out'), c = { ...S.settings(), ...formCfg() };
+  out.textContent = '뉴스 받는 중…';
+  try {
+    const g = await gatherNews(c, [{ name: '비트코인', market: 'KRW-BTC' }]);
+    if (g.noRelay) { out.textContent = '서버 고정 IP를 먼저 넣어 주세요.'; return; }
+    const ok = g.status.filter(s => s.ok).length;
+    out.textContent = `${ok ? '✓' : '✗'} 뉴스 출처 ${ok}/${g.status.length}개 연결 · 최근 기사 ${g.articles.length}건\n` + g.status.map(s => `${s.ok ? '✓' : '✗'} ${s.name}: ${s.ok ? s.n + '건' : s.err}`).join('\n')
+      + (g.articles[0] ? `\n최신: ${g.articles[0].title} (${g.articles[0].source})` : '') + (ok ? '' : '\n→ "서버 업데이트 명령 복사"로 서버를 먼저 업데이트하세요.');
   } catch (e) { out.textContent = '✗ ' + redact(e.message); }
 };
 $('#t-public').onclick = async () => {
