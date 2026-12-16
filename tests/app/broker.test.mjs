@@ -104,3 +104,22 @@ test('직접 주문 모드: 주문 API를 부르지 않고, 손절가에 알림 
   const t = (await import('../../app/js/journal.js')).trades().at(-1);
   assert.equal(t.why, 'stop'); assert.equal(t.mode, 'hand'); assert.ok(t.pnl < 0);
 });
+
+test('실제 주문 테스트: 사고 바로 팔고 손익 보고, 잔고 부족이면 주문 안 함', async () => {
+  const { orderTest } = await import('../../app/js/broker.js');
+  const calls = []; let xrp = 0;
+  const api = {
+    accounts: async () => [{ currency: 'KRW', balance: '10000' }, { currency: 'XRP', balance: String(xrp) }],
+    buyMarketKRW: async (m, krw) => { calls.push(['buy', m, krw]); xrp = 2; return { uuid: 'b' }; },
+    sellMarket: async (m, v) => { calls.push(['sell', m, v]); xrp = 0; return { uuid: 's' }; },
+    order: async u => u === 'b' ? { state: 'done', trades: [{ volume: '2', funds: '5997.6' }], paid_fee: '2.4' } : { state: 'done', trades: [{ volume: '2', funds: '5990' }], paid_fee: '2.4' },
+    cancel: async () => {},
+  };
+  const r = await orderTest(api, { wait: async () => {} });
+  assert.deepEqual(calls, [['buy', 'KRW-XRP', 6000], ['sell', 'KRW-XRP', '2']]);
+  assert.equal(r.pnl, Math.round(5990 - 2.4 - 6000));
+  const poor = { ...api, accounts: async () => [{ currency: 'KRW', balance: '3000' }] };
+  calls.length = 0;
+  await assert.rejects(orderTest(poor, { wait: async () => {} }), /잔고/);
+  assert.equal(calls.length, 0);
+});

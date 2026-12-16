@@ -66,3 +66,23 @@ export class Broker {
     return { proceeds: f.funds - f.fee, avg: f.vol ? f.funds / f.vol : price, fee: f.fee, qty: f.vol, uuid: o.uuid };
   }
 }
+
+// 🔧 실제 주문 테스트: 빗썸에서 krw 원어치를 시장가로 사고 몇 초 뒤 전량 팝니다 (앱 기록·한도와 무관).
+// 키·전달 서버·주문 권한·체결 조회가 실제로 되는지 확인하는 용도. 비용은 수수료와 호가 차이 (보통 수십 원).
+export async function orderTest(api, { market = 'KRW-XRP', krw = 6000, wait = sleep, log = () => {} } = {}) {
+  const acc = await api.accounts();
+  const cash = +(acc.find(a => a.currency === 'KRW')?.balance || 0);
+  if (cash < krw) throw new Error(`원화 잔고 ${Math.floor(cash).toLocaleString()}원이 ${krw.toLocaleString()}원보다 적습니다`);
+  const before = +(acc.find(a => a.currency === market.slice(4))?.balance || 0);
+  const b = new Broker(api, { mode: 'live' });
+  log(`① ${market.slice(4)} ${krw.toLocaleString()}원 시장가 매수 주문…`);
+  const buy = await b.buy({}, market, krw, 0);
+  log(`② 체결: ${buy.qty} 개, 평균 ${Math.round(buy.avg).toLocaleString()}원`);
+  await wait(2000);
+  log('③ 같은 양 시장가 매도 주문…');
+  let sell;
+  try { sell = await b.sell({}, { market, qty: buy.qty, mode: 'live' }, buy.avg); }
+  catch (e) { throw new Error(`매수는 됐지만 매도에 실패했습니다 (${e.message}). 빗썸 앱에서 ${market.slice(4)}를 직접 팔아 주세요.`); }
+  if (!(sell.qty > 0)) throw new Error(`매수는 됐지만 매도가 체결되지 않았습니다. 빗썸 앱에서 ${market.slice(4)} 잔고를 확인해 주세요.`);
+  return { market, buy, sell, pnl: Math.round(sell.proceeds - buy.cost), before };
+}

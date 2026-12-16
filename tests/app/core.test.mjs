@@ -154,5 +154,5 @@ test('서류 던지기: 포물선으로 날아가 받는 사람 위치에 도착
   P.step(500); const [x, y] = P.pos(P.list[0]);
   assert.ok(x > 40 && x < 60 && y < 80, `mid ${x},${y}`); // 가운데쯤에서 위로 솟음
   to = [120, 90]; assert.equal(P.pos(P.list[0])[0], 60); // 받는 사람이 움직이면 목표도 따라감
-  P.step(510); assert.equal(P.active, 0); assert.ok(P.sparks.length > 0); // 도착하면 반짝
+  P.step(499); assert.equal(P.active, 1); P.step(2); assert.equal(P.active, 0); assert.ok(P.sparks.length > 0); // 도착하면 반짝
 });

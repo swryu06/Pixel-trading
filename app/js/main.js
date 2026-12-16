@@ -8,6 +8,7 @@ import * as J from './journal.js';
 import { redact } from './redact.js';
 import { bithumbFor, relayBase } from './bithumb.js';
 import { runReboundTest } from './rebound.js';
+import { orderTest } from './broker.js';
 import { gatherNews } from './news.js';
 import { INSTALL_SH } from './relay-script.js';
 
@@ -490,6 +491,21 @@ $('#t-public').onclick = async () => {
     const [ms, t] = await Promise.all([api.markets(), api.ticker('KRW-BTC')]);
     out.textContent = `✓ 빗썸 시세 연결 성공\n원화 마켓 ${ms.filter(m => m.market.startsWith('KRW-')).length}개 · 비트코인 ${won(+t[0].trade_price)}원`;
   } catch (e) { out.textContent = '✗ ' + redact(e.message); }
+};
+$('#t-order').onclick = async e => {
+  const out = $('#t-out'), b = e.currentTarget;
+  if (b.disabled) return;
+  if (!confirm('빗썸에서 실제로 리플(XRP) 6,000원어치를 시장가로 사고 2초 뒤 전량 팝니다.\n수수료·호가 차이로 보통 수십 원이 듭니다. 앱의 거래 기록·한도에는 들어가지 않습니다.\n\n진행할까요?')) return;
+  b.disabled = true; out.textContent = '주문 테스트 중…';
+  const lines = [];
+  try {
+    const api = bithumbFor(formCfg(), formApi());
+    const r = await orderTest(api, { log: t => { lines.push(t); out.textContent = lines.join('\n'); } });
+    lines.push(`④ 매도 체결: ${r.sell.qty} 개, 평균 ${Math.round(r.sell.avg).toLocaleString()}원`, `✓ 매수·매도 모두 됩니다! ${r.pnl >= 0 ? `테스트 손익 +${won(r.pnl)}원` : `테스트 비용 ${won(-r.pnl)}원`} (수수료 ${won(Math.round(r.buy.fee + r.sell.fee))}원 포함)`);
+    out.textContent = lines.join('\n');
+    pushLog('BLITZ', `🔧 주문 테스트 성공: XRP 6,000원 매수 → 매도, 손익 ${won(r.pnl)}원`);
+  } catch (err) { lines.push('✗ ' + redact(err.message)); out.textContent = lines.join('\n'); }
+  finally { b.disabled = false; }
 };
 $('#t-private').onclick = async () => {
   const out = $('#t-out'); out.textContent = '잔고 확인 중…';
