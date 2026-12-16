@@ -11,6 +11,7 @@ import * as J from './journal.js';
 import * as S from './store.js';
 import { CircuitBreaker, openQuestion, waitsOnHuman } from '../vendor/upstream.mjs';
 import { registerSecrets } from './redact.js';
+export const PROBE_MULT = 0.25; // 맛보기 매수 크기 (평소 대비)
 
 // Munder Difflin 서킷 브레이커 단계 → 회사 행동
 //  steering(주의): 분석 간격 2배 · constrained(제한): 신규 매수 중단 · stopped(정지, 설정 시): 긴급정지
@@ -378,34 +379,39 @@ export class Engine {
     const ph = this.ph();
     const price = res.pick.ticker.price;
     const need = this.autoOn ? Math.max(this.cfg.minConfidence, this.st.auto.minConf) : this.cfg.minConfidence;
-    if (res.ace.confidence < need) { this.ui.say('GUARD', `최종 확신 ${res.ace.confidence}이 기준 ${need}보다 낮아 ${this.autoOn ? '사지 않습니다' : '제안하지 않습니다'}.`); return 'conf'; }
+    // 맛보기 매수: ACE가 사자는데 확신이 기준보다 조금(probeBand 이내) 낮으면 평소의 1/4 금액만
+    const probe = res.ace.confidence < need && this.cfg.probeBand > 0 && res.ace.confidence >= need - this.cfg.probeBand;
+    if (res.ace.confidence < need && !probe) { this.ui.say('GUARD', `최종 확신 ${res.ace.confidence}이 기준 ${need}보다 낮아 ${this.autoOn ? '사지 않습니다' : '제안하지 않습니다'}.`); return 'conf'; }
     const block = this.block(ph, res.market);
     if (block) { this.ui.say('GUARD', `매수 제안을 막았습니다: ${block}`); return 'block'; }
     const cash = await this.broker.cashKRW(this.st);
     const base = this.st.day.startEquity || this.equity();
     const lossLeft = base * this.cfg.dailyLossPct / 100 + this.st.day.realized + this.unrealized();
-    const sz = sizePlan({ price, plan: res.plan, atrPct: res.pick.f.atrPct, cfg: this.cfg, equity: Math.min(this.equity(), this.cfg.capitalKRW * 2), cash, guardMult: res.guard.size_multiplier, dayLossLeftKRW: lossLeft });
+    const sz = sizePlan({ price, plan: res.plan, atrPct: res.pick.f.atrPct, cfg: this.cfg, equity: Math.min(this.equity(), this.cfg.capitalKRW * 2), cash, guardMult: res.guard.size_multiplier * (probe ? PROBE_MULT : 1), dayLossLeftKRW: lossLeft });
     if (sz.reject) { this.ui.say('GUARD', sz.reject); return 'size'; }
     this.st.pending = {
-      id: uid(), market: res.market, name: res.name, price, ...sz, conf: res.ace.confidence,
+      id: uid(), market: res.market, name: res.name, price, ...sz, conf: res.ace.confidence, probe,
       thesis: res.zen.thesis, invalidation: res.zen.invalidation, premortem: res.guard.premortem,
       reasons: { bull: res.debate.filter(d => d.who === 'BULL').map(d => d.text).pop(), bear: res.debate.filter(d => d.who === 'BEAR').map(d => d.text).pop() },
       evidence: res.zen.key_evidence, plan: res.plan, regime: res.regime,
       views: Object.fromEntries([['TARO', res.analysts.t], ['DIANA', res.analysts.d], ['NOVA', res.analysts.n], ['LEVI', res.analysts.l]].map(([a, r]) => { const it = (r?.items || []).find(i => i.market === res.market); return [a, it ? `${it.score}점 ${it.view}` : '']; }).concat([['VIBE', res.regime], ['BULL', res.debate.filter(d => d.who === 'BULL').map(d => d.text).pop() || ''], ['BEAR', res.debate.filter(d => d.who === 'BEAR').map(d => d.text).pop() || '']])),
       createdAt: Date.now(), expiresAt: Date.now() + this.cfg.approvalTimeoutMin * 60e3,
-      status: 'blocked', humanQA: [{ q: `${res.name} ${sz.krw.toLocaleString()}원 매수 (손절 -${sz.stopPct}%, 목표 +${sz.targetPct}%)`, askedAt: new Date().toISOString() }],
+      status: 'blocked', humanQA: [{ q: `${probe ? '🧪 맛보기 ' : ''}${res.name} ${sz.krw.toLocaleString()}원 매수 (손절 -${sz.stopPct}%, 목표 +${sz.targetPct}%)`, askedAt: new Date().toISOString() }],
     };
     this.save();
+    const tag = probe ? 'probe' : 'buy';
+    if (probe) this.ui.say('GUARD', `확신 ${res.ace.confidence}은 기준 ${need}에 조금 못 미쳐서 🧪 맛보기로 평소의 1/4 금액만 제안합니다.`);
     if (this.autoOn) {
       this.ui.say('ACE', `⚡ 오토 모드: ${res.name} ${sz.krw.toLocaleString()}원 자동 매수합니다. 손절 -${sz.stopPct}%, 목표 +${sz.targetPct}%.`);
-      return this.approve('자동 승인 (오토 모드)');
+      await this.approve('자동 승인 (오토 모드)'); return tag;
     }
     if (this.cfg.mode === 'hand') {
       this.ui.say('ACE', `대표님, ${res.name} 매수 추천입니다. 빗썸 앱에서 ${sz.krw.toLocaleString()}원 시장가로 사 주시고 '샀어요'를 눌러 주세요. 손절 -${sz.stopPct}%, 목표 +${sz.targetPct}%.`);
-      return this.ui.alert();
+      this.ui.alert(); return tag;
     }
     this.ui.say('ACE', `대표님, ${res.name} 매수 결재 부탁드립니다. ${sz.krw.toLocaleString()}원, 손절 -${sz.stopPct}%, 목표 +${sz.targetPct}%.`);
     this.ui.alert();
+    return tag;
   }
 
   // fill: 직접 주문 모드에서 대표님이 빗썸 앱에서 실제로 산 값 { price, krw }
@@ -427,7 +433,7 @@ export class Engine {
       const f = hand ? { qty: fill.krw * (1 - this.cfg.feePct / 100) / fill.price, avg: fill.price, cost: fill.krw } : await this.broker.buy(this.st, p.market, p.krw, now);
       const stop = f.avg * (1 - p.stopPct / 100), target = f.avg * (1 + p.targetPct / 100);
       if (this.autoOn && answer !== '승인') this.st.auto.bought += 1;
-      this.st.positions.push({ id: p.id, auto: answer !== '승인', market: p.market, name: p.name, qty: f.qty, entry: f.avg, cost: f.cost, stop, initStop: stop, target, openedAt: Date.now(), mode: this.cfg.mode, conf: p.conf, thesis: p.thesis, invalidation: p.invalidation, regime: p.regime, views: p.views });
+      this.st.positions.push({ id: p.id, auto: answer !== '승인', market: p.market, name: p.name, qty: f.qty, entry: f.avg, cost: f.cost, stop, initStop: stop, target, openedAt: Date.now(), mode: this.cfg.mode, conf: p.conf, probe: !!p.probe, thesis: p.thesis, invalidation: p.invalidation, regime: p.regime, views: p.views });
       this.prices[p.market] = now;
       this.save();
       this.ui.say('BLITZ', `${p.name} ${f.qty.toFixed(6)}개를 평균 ${Math.round(f.avg).toLocaleString()}원에 샀습니다. 손절 ${Math.round(stop).toLocaleString()} · 목표 ${Math.round(target).toLocaleString()}`);
@@ -478,7 +484,7 @@ export class Engine {
       const pct = pnl / (pos.origCost || pos.cost) * 100; // 수수료·절반 익절까지 합친 실제 수익률
       this.ui.say('BLITZ', f.gone ? `${pos.name}은 이미 계좌에 없어서 기록만 정리했습니다.` : `${label}: ${pos.name} ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}% (${Math.round(pnl).toLocaleString()}원, 수수료 포함)`);
       this.ui.fx(pnl >= 0 ? 'win' : 'lose');
-      const trade = { at: new Date().toISOString(), market: pos.market, name: pos.name, entry: pos.entry, exit: f.avg, pnl: Math.round(pnl), pct: +pct.toFixed(2), why, holdMin: Math.round((Date.now() - pos.openedAt) / 60e3), conf: pos.conf, thesis: pos.thesis, invalidation: pos.invalidation, regime: pos.regime, mode: pos.mode, auto: !!pos.auto, views: pos.views };
+      const trade = { at: new Date().toISOString(), market: pos.market, name: pos.name, entry: pos.entry, exit: f.avg, pnl: Math.round(pnl), pct: +pct.toFixed(2), why, holdMin: Math.round((Date.now() - pos.openedAt) / 60e3), conf: pos.conf, probe: !!pos.probe, thesis: pos.thesis, invalidation: pos.invalidation, regime: pos.regime, mode: pos.mode, auto: !!pos.auto, views: pos.views };
       if (!f.gone) J.logTrade(trade);
       if (!f.gone && this.llm.ready && this.st.day.aiKRW < this.cfg.aiDailyBudgetKRW) {
         reflect(this.llm, trade).then(r => {

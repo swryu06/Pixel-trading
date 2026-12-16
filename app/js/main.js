@@ -7,6 +7,7 @@ import * as S from './store.js';
 import * as J from './journal.js';
 import { redact } from './redact.js';
 import { bithumbFor, relayBase } from './bithumb.js';
+import { runReboundTest } from './rebound.js';
 import { INSTALL_SH } from './relay-script.js';
 
 const $ = s => document.querySelector(s);
@@ -299,6 +300,7 @@ function renderRecord() {
   $('#scoreboard').innerHTML = `<table class="sb"><tr><th>직원</th><th>직급</th><th>적중</th><th>건수</th><th>가중치</th></tr>${Object.entries(lv).map(([a, x]) => `<tr><td>${esc(a)}</td><td class="lv">${esc(x.title)}${'★'.repeat(Math.max(0, x.lv - 1))}</td><td>${x.hit ?? '—'}%</td><td>${x.n}</td><td>${ag[a] ? '×' + ag[a].w : '—'}</td></tr>`).join('')}</table>`;
   const os = J.outcomeStats(Date.now() - 7 * 86400e3), on = os.reduce((t, x) => t + x[1], 0);
   $('#outcomes').innerHTML = on ? `<table class="sb"><tr><th>멈춘 곳</th><th>횟수</th><th>비중</th></tr>${os.map(([k, n]) => `<tr><td>${esc(J.OUTCOME_LABEL[k]?.[0] || k)}<br><small class="muted">${esc(J.OUTCOME_LABEL[k]?.[1] || '')}</small></td><td>${n}</td><td>${Math.round(n / on * 100)}%</td></tr>`).join('')}</table>` : '<p class="empty">아직 기록이 없습니다. 근무를 시작하면 쌓입니다.</p>';
+  renderRebound();
   const sc = J.simCard(), pct = v => v == null ? '—' : (v > 0 ? '+' : '') + v + '%';
   const verdict = sc.pass.n >= 20 && sc.fail.n >= 20 ? (sc.pass.avg > sc.fail.avg ? '✓ 통과 코인이 더 올랐어요. SIM이 제 역할을 하고 있어요.' : '✗ 통과 코인이 더 낫지 않아요. 기준(최소 승률)을 다시 봐야 해요.') : `판단하려면 양쪽 20건 이상 필요해요 (지금 ${sc.pass.n} / ${sc.fail.n}건).`;
   $('#simcard').innerHTML = `<div class="grid3"><div><span>통과 → 4시간 뒤</span><b class="${signCls(sc.pass.avg)}">${pct(sc.pass.avg)}</b><span>${sc.pass.n}건 · 오른 비율 ${sc.pass.upRate ?? '—'}%</span></div><div><span>탈락 → 4시간 뒤</span><b class="${signCls(sc.fail.avg)}">${pct(sc.fail.avg)}</b><span>${sc.fail.n}건 · 오른 비율 ${sc.fail.upRate ?? '—'}%</span></div><div><span>차이</span><b>${sc.pass.avg != null && sc.fail.avg != null ? pct(+(sc.pass.avg - sc.fail.avg).toFixed(2)) : '—'}</b></div></div><p class="note">${verdict}</p>`;
@@ -321,6 +323,26 @@ function renderRecord() {
   $('#lessons').innerHTML = ls.map(l => `<div class="row"><span><b>${l.agent ? esc(l.agent) + ' · ' : ''}${esc(l.market.replace('KRW-', ''))}</b> <span class="muted">${esc(l.date)} · ${esc(l.outcome)}</span><br>${esc(l.text)}</span></div>`).join('') || '<p class="empty">아직 교훈이 없습니다.</p>';
 }
 
+// 🧪 반등 전략 테스트 결과
+const RB_VERDICT = { few: '표본이 15건보다 적어 판단할 수 없어요. 며칠 뒤 다시 돌려 보세요.', promising: '✓ 가능성 있어요: 평균이 플러스이고, 앞·뒤 절반 모두 플러스이고, 아무 때나 산 것보다 나아요. 실제로 넣기 전에 며칠 더 테스트해 봐요.', no: '✗ 지금 규칙으로는 효과가 없어요. 실전에 넣지 않는 게 맞아요.' };
+function renderRebound() {
+  const r = S.load('rebound', null), el = $('#rebound'); if (!el) return;
+  if (!r) { el.innerHTML = '<p class="empty">아직 테스트하지 않았습니다.</p>'; return; }
+  const p = v => (v > 0 ? '+' : '') + v + '%';
+  const box = (h, s) => `<h3>${h}</h3><div class="grid3"><div><span>거래</span><b>${s.n}회</b><span>승률 ${s.winRate}%</span></div><div><span>1회 평균</span><b class="${signCls(s.avgPct)}">${p(s.avgPct)}</b><span>아무 때나 ${p(s.baseAvg)}</span></div><div><span>합계</span><b class="${signCls(s.sumPct)}">${p(s.sumPct)}</b><span>최대 낙폭 ${p(s.maxDDPct)}</span></div></div><p class="note">앞 절반 ${p(s.firstAvg)} · 뒤 절반 ${p(s.secondAvg)} · 목표 ${s.why.target} / 손절 ${s.why.stop} / 시간 ${s.why.time} / 반납 ${s.why.cutoff}<br>${RB_VERDICT[s.verdict]}</p>`;
+  el.innerHTML = `<p class="note">${esc(r.from.slice(5, 16).replace('T', ' '))} ~ ${esc(r.to.slice(5, 16).replace('T', ' '))} · 코인 ${r.coins}개 · ${new Date(r.at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} 테스트</p>`
+    + box('근무 시간에만 (실제로 쓸 수 있는 것)', r.inHours) + box('하루 종일 (표본 늘려 보기)', r.allDay)
+    + (r.byCoin.length ? `<p class="note">코인별(하루 종일): ${r.byCoin.slice(0, 8).map(x => `${esc(x.name)} ${x.n}회 ${p(x.avgPct)}`).join(' · ')}</p>` : '');
+}
+$('#rb-run')?.addEventListener('click', async e => {
+  const b = e.currentTarget; if (b.disabled) return; b.disabled = true;
+  try {
+    const r = await runReboundTest(bithumbFor(S.settings(), {}), engine.cfg, { onProgress: (i, n, name) => { b.textContent = `테스트 중… ${i + 1}/${n} ${name}`; } });
+    S.save('rebound', r); renderRebound();
+  } catch (err) { $('#rebound').innerHTML = `<p class="empty">테스트 실패: ${esc(err.message)}</p>`; }
+  finally { b.disabled = false; b.textContent = '최근 10일로 테스트 (1~2분)'; }
+});
+
 // ── 탭
 function showTab(name) {
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
@@ -334,7 +356,7 @@ document.querySelectorAll('.filters button').forEach(b => b.onclick = () => { fi
 
 // ── 설정
 const AM = ['NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI'];
-const NUMS = ['timeStopMin', 'partialTakePct', 'capitalKRW', 'maxPositionPct', 'riskPerTradePct', 'dailyLossPct', 'maxTradesPerDay', 'maxOpen', 'minConfidence', 'analysisEveryMin', 'aiDailyBudgetKRW', 'debateRounds', 'candidates', 'simMinWin', 'approvalTimeoutMin', 'feePct', 'noEntryMin', 'flattenMin'];
+const NUMS = ['timeStopMin', 'partialTakePct', 'capitalKRW', 'maxPositionPct', 'riskPerTradePct', 'dailyLossPct', 'maxTradesPerDay', 'maxOpen', 'minConfidence', 'probeBand', 'analysisEveryMin', 'aiDailyBudgetKRW', 'debateRounds', 'candidates', 'simMinWin', 'approvalTimeoutMin', 'feePct', 'noEntryMin', 'flattenMin'];
 function fillForm() {
   const c = S.settings(), f = $('#settings');
   if (!c.relayKey) { c.relayKey = [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join(''); S.saveSettings(c); }

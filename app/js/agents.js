@@ -95,6 +95,18 @@ async function vibe(llm, ctx, newsMood) {
 }
 // NOVA 뉴스 재사용: 1시간 안에 전체 검색을 했으면 그 정리를 바탕으로 "그 뒤 새 소식 + 새 후보 코인"만 짧게 검색 (비용 절약)
 export const NEWS_FULL_MIN = 60;
+// 웹 검색 실패 이유 → 말풍선용 한국어
+export const SEARCH_ERR = { max_uses_exceeded: '검색 횟수 한도에 걸림', too_many_requests: '검색 요청이 몰려 잠시 막힘', unavailable: '검색 서비스 일시 장애', query_too_long: '검색어가 너무 김', invalid_input: '검색어 문제' };
+export const searchErrText = codes => [...new Set(codes)].map(c => SEARCH_ERR[c] || c).join(', ');
+// 검색이 하나도 안 됐을 때: 오늘 정리해 둔 뉴스가 있으면 그대로 쓰고, 없으면 뉴스 점수 없이(0점) 진행. 뉴스가 없다는 건 악재가 아님
+export function newsFallback(cache, today, codes, now = Date.now()) {
+  const why = searchErrText(codes) || '검색 결과 없음';
+  if (cache && cache.date === today && Array.isArray(cache.items)) {
+    const ago = Math.max(1, Math.round((now - cache.at) / 60e3));
+    return { summary: `새 뉴스 검색이 막혀서(${why}) ${ago}분 전에 정리한 뉴스를 그대로 씁니다. 새 소식은 모르는 것이지 악재가 아니라서 관망 근거로 쓰지 않습니다.`, mood: cache.mood, news: cache.news || [], items: cache.items, failed: why, stale: true };
+  }
+  return { summary: `뉴스 검색이 막혀서(${why}) 이번엔 뉴스 점수 없이(모두 0점) 갑니다. 뉴스를 못 본 것이지 악재가 아니라서 관망 근거로 쓰지 않습니다.`, mood: '', news: [], items: [], failed: why };
+}
 export function newsPlan(cache, picks, today, now = Date.now()) {
   const fresh = cache && cache.date === today && now - cache.fullAt < NEWS_FULL_MIN * 60e3;
   if (!fresh) return { mode: 'full', newCoins: picks.map(p => p.market) };
@@ -111,11 +123,13 @@ async function nova(llm, ctx) {
     ? `오늘 날짜는 ${ctx.today} (한국 시간) 입니다. 다음을 검색해 정리하세요.\n1) 오늘 국내 암호화폐 시장 전체 뉴스 분위기\n2) 후보 코인 관련 최근 24시간 뉴스와 빗썸·업비트 공지: ${coins}\n\n${json}`
     : `오늘 날짜는 ${ctx.today} (한국 시간) 입니다. ${plan.sinceMin}분 전에 정리한 뉴스가 아래에 있습니다. 전체를 다시 찾지 말고 다음만 검색하세요.\n1) 최근 ${plan.sinceMin}분 사이 새로 나온 빗썸·업비트 공지(신규 상장, 유의 종목, 입출금 중단)와 시장을 흔든 기사\n${plan.newCoins.length ? `2) 새 후보 코인의 최근 24시간 뉴스와 공지: ${plan.newCoins.map(name).join(', ')}\n` : ''}새 소식이 없으면 이전 정리를 그대로 쓰고, 있으면 반영해서 후보 전체(${coins})의 JSON을 다시 쓰세요. 이전 기사도 news 에 남겨도 됩니다.\n\n이전 정리:\n${JSON.stringify({ mood: cache.mood, summary: cache.summary, news: (cache.news || []).slice(0, 10).map(x => ({ title: x.title, source: x.source, time: x.time, market: x.market, url: x.url })), items: cache.items })}\n\n${json}`;
   const r = await llm.ask({
-    system: preamble('NOVA', ctx) + `\n한국 뉴스와 거래소 공지만 봅니다. 웹 검색은 한국 사이트로 제한돼 있습니다. 단타에서 가장 중요한 것은 빗썸·업비트 공지(신규 상장, 유의 종목 지정, 입출금 중단, 이벤트)와 오늘 나온 기사입니다. 오래된 기사는 쓰지 마세요.`,
+    system: preamble('NOVA', ctx) + `\n한국 뉴스와 거래소 공지만 봅니다. 웹 검색은 한국 사이트로 제한돼 있습니다. 단타에서 가장 중요한 것은 빗썸·업비트 공지(신규 상장, 유의 종목 지정, 입출금 중단, 이벤트)와 오늘 나온 기사입니다. 오래된 기사는 쓰지 마세요. 새 소식이 없거나 검색이 막혔다는 것은 악재가 아닙니다: 그런 코인은 0점이고, 그것만으로 관망을 권하지 마세요.`,
     user,
     tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: plan.mode === 'full' ? 6 : plan.newCoins.length ? 3 : 2, allowed_domains: KOREAN_NEWS_DOMAINS, user_location: { type: 'approximate', country: 'KR', timezone: 'Asia/Seoul' } }],
     effort: 'low', tier: 'collect', who: 'NOVA',
   });
+  // 검색이 전부 실패(결과 0건 + 실패 기록)면 AI가 쓴 점수는 믿지 않고 이전 정리 또는 0점으로
+  if (r.searchErrors?.length && !r.sources?.length) { const fb = newsFallback(cache, ctx.today, r.searchErrors); fb.mode = plan.mode; return fb; }
   const j = tailJSON(r.text);
   const out = j && Array.isArray(j.items) ? j : (plan.mode === 'light' ? { summary: cache.summary, mood: cache.mood, news: cache.news, items: cache.items } : { summary: '뉴스를 정리하지 못했습니다. 이번엔 뉴스 점수 없이 갑니다.', mood: '', items: [] });
   // 링크는 실제 검색 결과(이번 검색 + 이전에 확인한 기사)에 있던 주소만 남김 (AI가 지어낸 주소 방지)
@@ -151,7 +165,7 @@ function lessonsText(lessons) {
 // ── 전체 흐름 ───────────────────────────────────────────
 // io: { say(agent, text), busy(agent, on), recall(market, tags) => lessons[] }
 // 토론으로 넘어갈 점수 합 기준. 분명히 약한 후보만 거르는 역할 (깐깐한 판단은 ACE 한 명이 맡음)
-export const scoreNeed = regime => regime === 'risk_off' ? 2.5 : regime === 'neutral' ? 1.5 : 1;
+export const scoreNeed = regime => regime === 'risk_off' ? 2 : regime === 'neutral' ? 1.5 : 1;
 
 export async function runResearch(llm, ctx, io) {
   const ev = [];
@@ -163,7 +177,7 @@ export async function runResearch(llm, ctx, io) {
       { h: '오늘 시장 분위기', items: r.mood ? [{ t: r.mood }] : [] },
       { h: '찾아본 뉴스·공지', items: r.news.map(x => ({ t: x.title, sub: [x.source, x.time, x.market && x.market !== '*' ? coinName(ctx, x.market) : ''].filter(Boolean).join(' · '), body: x.summary, url: x.url })) },
       ...analystNote(ctx, r, '코인별 뉴스 점수').sections] });
-    io.busy('NOVA', false); io.say('NOVA', r.summary + (r.mode === 'light' ? ' (1시간 안에 정리한 뉴스에 새 소식만 더함)' : '')); return r;
+    io.busy('NOVA', false); io.say('NOVA', r.summary + (r.mode === 'light' && !r.failed ? ' (1시간 안에 정리한 뉴스에 새 소식만 더함)' : '')); return r;
   });
   const [t, d, l] = await Promise.all([
     taro(llm, ctx).then(r => { note('TARO', analystNote(ctx, r, '차트로 본 코인별 점수')); io.busy('TARO', false); io.say('TARO', r.summary); return r; }),

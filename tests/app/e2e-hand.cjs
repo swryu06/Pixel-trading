@@ -38,7 +38,7 @@ function claudeReply(body) {
   else if (who === 'ZEN') text = J({ verdict: 'BUY', conviction: 72, thesis: '추세와 수급이 같은 방향이라 몇 시간 상승 여지가 있습니다.', key_evidence: ['[T1] 20EMA 위', '[D4] 매수벽 우세'], invalidation: '15분봉이 VWAP 아래로 마감하면 틀린 것', summary: '강세 쪽 근거가 더 탄탄합니다.' });
   else if (who === 'BLITZ') text = J({ stop_price: BASE.BTC * 0.985, target_price: BASE.BTC * 1.03, size_pct: 80, rationale: 'VWAP 아래 손절', summary: '진입 지금, 손절 -1.5%, 목표 +3% 로 잡겠습니다.' });
   else if (who === 'GUARD') text = J({ aggressive: '좋은 자리', neutral: '크기만 줄이면 됨', conservative: '과열 주의', premortem: '해외가 꺾이면 같이 밀립니다', approve: true, size_multiplier: 0.8, summary: '크기를 80%로 줄여서 승인합니다.' });
-  else if (who === 'ACE') text = J({ decision: 'BUY', confidence: 74, summary: '팀 의견대로 비트코인 매수 제안 올리겠습니다.' });
+  else if (who === 'ACE') text = J({ decision: 'BUY', confidence: 60, summary: '팀 의견대로 비트코인 매수 제안 올리겠습니다.' });
   else text = '출근 완료';
   const search = who === 'NOVA' ? [{ type: 'server_tool_use', id: 'srvtoolu_1', name: 'web_search', input: { query: '비트코인 뉴스' } }, { type: 'web_search_tool_result', tool_use_id: 'srvtoolu_1', content: [{ type: 'web_search_result', url: 'https://www.blockmedia.co.kr/archives/1', title: '비트코인, 현물 ETF 자금 유입', page_age: '1시간 전', encrypted_content: 'x' }] }] : [];
   return { id: 'msg_1', type: 'message', role: 'assistant', model: body.model, content: [...search, { type: 'text', text }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 3000, output_tokens: 400, server_tool_use: who === 'NOVA' ? { web_search_requests: 4 } : undefined } };
@@ -100,9 +100,10 @@ const privateHits = [];
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('pt.state')).positions.length === 0, null, { timeout: 10000 });
   const j = await page.evaluate(() => JSON.parse(localStorage.getItem('pt.journal')).at(-1));
   await page.screenshot({ path: O + '/h3-done.png', fullPage: true });
+  const outs = await page.evaluate(() => JSON.parse(localStorage.getItem('pt.outcomes') || '[]').map(o => o.reason));
   await browser.close(); srv.close();
-  const ok = label.includes('샀어요') && pos.mode === 'hand' && j.why === 'stop' && j.mode === 'hand' && privateHits.length === 0 && !errors.length;
-  console.log(JSON.stringify({ label, posMode: pos.mode, journal: { why: j.why, mode: j.mode, pnl: j.pnl }, privateHits, errors }));
+  const ok = label.includes('샀어요') && pos.probe === true && j.probe === true && outs.includes('probe') && pos.mode === 'hand' && j.why === 'stop' && j.mode === 'hand' && privateHits.length === 0 && !errors.length;
+  console.log(JSON.stringify({ label, probe: pos.probe, cost: pos.cost, outs, posMode: pos.mode, journal: { why: j.why, mode: j.mode, pnl: j.pnl }, privateHits, errors }));
   if (!ok) { console.log('HAND E2E FAIL'); process.exit(1); }
   console.log('HAND E2E OK');
 })().catch(e => { console.error(e); process.exit(1); });

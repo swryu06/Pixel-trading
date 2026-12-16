@@ -39,6 +39,7 @@ export const DEFAULT_SETTINGS = {
   maxTradesPerDay: 4,
   maxOpen: 2,
   minConfidence: 65,              // 최종 판정 확신도가 이 이상이어야 제안
+  probeBand: 10,                  // 확신이 기준보다 이만큼 이내로 낮으면 1/4 금액 맛보기 매수 (0=끔)
   debateRounds: 1,
   analysisEveryMin: 45,
   aiDailyBudgetKRW: 10000,

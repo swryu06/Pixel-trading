@@ -142,10 +142,20 @@ test('급변 감지: 코인이 ATR×2(최소 1.5%) 넘게 오르면 회의 앞�
 test('관망 이유 통계 + 점수 기준', async () => {
   const J = await import('../../app/js/journal.js');
   const { scoreNeed } = await import('../../app/js/agents.js');
-  assert.equal(scoreNeed('risk_on'), 1); assert.equal(scoreNeed('neutral'), 1.5); assert.equal(scoreNeed('risk_off'), 2.5);
+  assert.equal(scoreNeed('risk_on'), 1); assert.equal(scoreNeed('neutral'), 1.5); assert.equal(scoreNeed('risk_off'), 2);
   for (const r of ['sim', 'sim', 'zen', 'buy']) J.addOutcome(r);
   const st = J.outcomeStats(Date.now() - 60e3);
   assert.deepEqual(st[0], ['sim', 2]);
   assert.equal(st.reduce((t, x) => t + x[1], 0), 4);
   assert.ok(J.OUTCOME_LABEL.conf && J.OUTCOME_LABEL.same);
+});
+
+test('NOVA 검색 실패: 이전 정리 재사용, 없으면 0점 (관망 근거 아님)', async () => {
+  const { newsFallback, searchErrText } = await import('../../app/js/agents.js');
+  assert.equal(searchErrText(['max_uses_exceeded', 'max_uses_exceeded']), '검색 횟수 한도에 걸림');
+  const cache = { date: '2026-12-16', at: Date.now() - 20 * 60e3, mood: '중립', news: [{ title: 'a' }], items: [{ market: 'KRW-BTC', score: 1 }] };
+  const a = newsFallback(cache, '2026-12-16', ['too_many_requests']);
+  assert.ok(a.stale && a.items[0].score === 1 && /20분 전/.test(a.summary) && /악재가 아니/.test(a.summary));
+  const b = newsFallback(cache, '2026-12-17', ['unavailable']);
+  assert.deepEqual(b.items, []); assert.ok(/0점/.test(b.summary));
 });

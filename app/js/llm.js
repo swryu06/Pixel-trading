@@ -37,7 +37,7 @@ export class LLM {
     const messages = [{ role: 'user', content: user }];
     const output_config = { effort };
     if (schema) output_config.format = { type: 'json_schema', schema };
-    let res, usd = 0; const tok = {}; const sources = [];
+    let res, usd = 0; const tok = {}; const sources = []; const searchErrors = [];
     for (let i = 0; i < 5; i++) {
       const req = () => this.client.beta.messages.create({
         model, max_tokens: maxTokens, system, messages, output_config,
@@ -53,14 +53,17 @@ export class LLM {
       }
       usd += costUSD(res.model || model, res.usage);
       for (const k of ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens']) tok[k] = (tok[k] || 0) + (res.usage?.[k] || 0);
-      for (const b of res.content || []) if (b.type === 'web_search_tool_result' && Array.isArray(b.content)) for (const x of b.content) if (x.url) sources.push({ url: x.url, title: x.title || '', age: x.page_age || '' });
+      for (const b of res.content || []) if (b.type === 'web_search_tool_result') {
+        if (Array.isArray(b.content)) { for (const x of b.content) if (x.url) sources.push({ url: x.url, title: x.title || '', age: x.page_age || '' }); }
+        else if (b.content?.error_code) searchErrors.push(b.content.error_code); // 검색 실패 이유 (횟수 초과, 요청 몰림 등)
+      }
       if (res.stop_reason !== 'pause_turn') break;
       messages.push({ role: 'assistant', content: res.content }); // 웹 검색이 길어지면 이어서
     }
     this.onCost(usd, tok, who || '기타');
     if (res.stop_reason === 'refusal') throw new Error('AI가 이 요청을 거절했습니다');
     const text = res.content.filter(b => b.type === 'text').map(b => b.text).join('').trim();
-    if (!schema) return { text, usd, sources };
+    if (!schema) return { text, usd, sources, searchErrors };
     try { return { json: JSON.parse(text), text, usd }; }
     catch { throw new Error('AI 응답을 읽지 못했습니다' + (res.stop_reason === 'max_tokens' ? ' (응답이 잘림)' : '')); }
   }
