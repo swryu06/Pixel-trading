@@ -57,6 +57,7 @@ test('report says meeting or skip', () => {
   const fail = { ...pass, pass: false, mc: { ...pass.mc, ev: -0.2 }, why: '기대 수익 -0.2%' };
   assert.match(simReport({ sim: [pass], gate: true }, cfg).text, /회의 소집/);
   assert.match(simReport({ sim: [fail], gate: true }, cfg).text, /쉬고/);
+  assert.match(simReport({ sim: [fail, { ...fail, why: '승률 40% < 50%' }], gate: true }, cfg).text, /탈락 이유: 기대 수익 부족\(오르는 힘이 약함\) 1, 승률 부족 1/);
   assert.equal(simReport({ sim: [], gate: true }, cfg), null);
 });
 

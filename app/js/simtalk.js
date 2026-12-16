@@ -8,12 +8,21 @@ export function simReport(snap, cfg) {
   const paths = (cfg.simPaths || 10000).toLocaleString();
   const passed = list.filter(s => s.pass);
   const line = s => s.mc ? `${coin(s)}: 승률 ${s.mc.pWin}% · 기대 ${sgn(s.mc.ev)}%${s.an?.n ? ` · 과거 비슷한 ${s.an.n}번 중 ${s.an.win}승` : ''}` : `${coin(s)}: ${s.why}`;
+  // 왜 막혔나: 탈락 이유별 개수
+  const tally = { trend: 0, win: 0, past: 0, short: 0 };
+  for (const s of list.filter(x => !x.pass)) {
+    if (/기대 수익/.test(s.why)) tally.trend++;
+    if (/승률/.test(s.why)) tally.win++;
+    if (/과거/.test(s.why)) tally.past++;
+    if (/짧아/.test(s.why)) tally.short++;
+  }
+  const whyLine = [tally.trend && `기대 수익 부족(오르는 힘이 약함) ${tally.trend}`, tally.win && `승률 부족 ${tally.win}`, tally.past && `과거 비슷한 때 성적 나쁨 ${tally.past}`, tally.short && `차트 짧음 ${tally.short}`].filter(Boolean).join(', ');
   let text;
   if (!snap.gate) text = `코인 ${list.length}개를 ${paths}번씩 시뮬했습니다 (관문 꺼짐). ${passed.length ? '승산: ' + passed.slice(0, 3).map(coin).join(', ') : '승산 있는 코인은 없지만 회의는 엽니다.'}`;
   else if (passed.length) text = `코인 ${list.length}개를 ${paths}번씩 시뮬했습니다. 승산 있는 코인: ${passed.slice(0, 3).map(line).join(' / ')}. 회의 소집합니다!`;
   else {
     const best = list.find(s => s.mc);
-    text = `코인 ${list.length}개를 ${paths}번씩 시뮬했는데 수수료를 빼고도 남는 코인이 없습니다${best ? ` (가장 나은 ${coin(best)}: 기대 ${sgn(best.mc.ev)}%, 승률 ${best.mc.pWin}%)` : ''}. 이번 회의는 쉬고 AI 비용을 아낍니다.`;
+    text = `코인 ${list.length}개를 ${paths}번씩 시뮬했는데 수수료를 빼고도 남는 코인이 없습니다${best ? ` (가장 나은 ${coin(best)}: 기대 ${sgn(best.mc.ev)}%, 승률 ${best.mc.pWin}%)` : ''}. 이번 회의는 쉬고 AI 비용을 아낍니다.${whyLine ? ` 탈락 이유: ${whyLine} (중복 포함).` : ''}`;
   }
   const note = {
     summary: text,

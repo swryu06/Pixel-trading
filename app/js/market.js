@@ -15,6 +15,7 @@ const slimRel = x => 'error' in x ? { error: x.error } : { beta: x.beta, correla
 
 // 스테이블코인: 달러에 묶여 환율만큼만 움직여서 단타 대상이 아님 (수수료만 나감)
 export const STABLE = new Set(['USDT', 'USDC', 'USDS', 'USDE', 'USD1', 'USDP', 'DAI', 'TUSD', 'FDUSD', 'PYUSD', 'BUSD', 'RLUSD', 'USDD', 'GUSD', 'EURC']);
+export const SCAN_MAX = 30;
 export const isStable = m => STABLE.has(String(m).replace(/^KRW-/, ''));
 
 export async function snapshot(api, cfg, log = () => {}, { minutesLeft = 240 } = {}) {
@@ -28,17 +29,19 @@ export async function snapshot(api, cfg, log = () => {}, { minutesLeft = 240 } =
   for (let i = 0; i < krw.length; i += 100) tickers.push(...await api.ticker(krw.slice(i, i + 100).map(m => m.market)));
   const byM = Object.fromEntries(tickers.map(t => [t.market, t]));
 
-  // 거래대금 상위 30개 중 움직임 큰 것 + 즐겨찾기
-  const liquid = tickers.filter(t => !warned.has(t.market) && !isStable(t.market)).sort((a, b) => b.acc_trade_price_24h - a.acc_trade_price_24h).slice(0, 30);
+  // 후보 풀: 고른 코인 + 오늘 오르는 코인(거래대금 상위 80개 중 상승률 상위 12개) + 거래대금 상위 30개. 최대 30개를 SIM으로 봄
+  const tradable = tickers.filter(t => !warned.has(t.market) && !isStable(t.market)).sort((a, b) => b.acc_trade_price_24h - a.acc_trade_price_24h);
+  const liquid = tradable.slice(0, 30);
+  const movers = tradable.slice(0, 80).filter(t => +t.signed_change_rate > 0).sort((a, b) => b.signed_change_rate - a.signed_change_rate).slice(0, 12);
   const fav = cfg.favorites.map(s => `KRW-${s}`).filter(m => byM[m] && !warned.has(m) && !isStable(m));
   if (cfg.favorites.some(s => STABLE.has(s))) log('고른 코인 중 스테이블코인(USDT 등)은 단타 의미가 없어 뺐습니다.');
-  const pool = cfg.coinMode === 'only' ? fav : [...new Set([...fav, ...liquid.map(t => t.market)])];
+  const pool = cfg.coinMode === 'only' ? fav : [...new Set([...fav, ...movers.map(t => t.market), ...liquid.map(t => t.market)])];
   if (!pool.length) log('고른 코인이 없거나 빗썸에서 거래할 수 없습니다. 설정에서 코인을 골라 주세요.');
 
   const usdt = byM['KRW-USDT'] ? +byM['KRW-USDT'].trade_price : null;
   const btc = byM['KRW-BTC'];
   const scored = [];
-  for (const m of pool.slice(0, 16)) {
+  for (const m of pool.slice(0, SCAN_MAX)) {
     try {
       const c15 = normCandles(await api.candles(m, 15, 200));
       const c60 = normCandles(await api.candles(m, 60, 120));
