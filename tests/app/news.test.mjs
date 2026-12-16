@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseFeed, gatherNews, rssReuse, articleId } from '../../app/js/news.js';
+import { parseFeed, gatherNews, rssReuse, articleId, tagMarket, FEEDS, coinFeed, fetchFeed } from '../../app/js/news.js';
 import { nova } from '../../app/js/agents.js';
 
 const NOW = Date.parse('2026-12-16T10:00:00Z');
@@ -41,7 +41,7 @@ test('기사 모으기: 24시간 넘은 기사 빼고(공지는 48시간), 중�
     if (q.includes('리플')) return GN([gnItem('리플 소송 종결', '한경', 3), gnItem('비트코인 1억4천 회복', '연합뉴스', 1)]);
     return GN([gnItem('비트코인 1억4천 회복', '연합뉴스', 1), gnItem('어제 기사', '연합뉴스', 30)]);
   }, calls);
-  const g = await gatherNews(cfg, picks, { now: NOW, fetchImpl: f });
+  const g = await gatherNews(cfg, picks, { now: NOW, fetchImpl: f, wait: async () => {} });
   assert.equal(calls[0].url.startsWith('https://1-2-3-4.sslip.io/news/'), true); assert.ok(calls.every(c => c.key === 'k'));
   assert.deepEqual(g.articles.map(a => a.title), ['빗썸, 리플 입출금 일시 중단', '비트코인 1억4천 회복', '리플 소송 종결']);
   assert.equal(g.articles.find(a => a.title === '리플 소송 종결').market, 'KRW-XRP');
@@ -76,4 +76,17 @@ test('NOVA RSS: 기사가 없으면 AI 안 부르고 0점, 서버에 경로가 �
   assert.equal(r.src, 'rss'); assert.equal(r.items[0].score, 0); assert.match(r.summary, /악재가 아닙니다/);
   const w = await nova(llm, ctxOf(fakeFetch(() => null)).ctx);
   assert.match(w.summary, /^\(뉴스 RSS를 받지 못해 웹 검색으로/);
+});
+
+test('검색어에 괄호·따옴표 없음, 403이면 한 번 더, 제목으로 코인 표시', async () => {
+  for (const f of [FEEDS.market, FEEDS.notice, coinFeed('리플', 'XRP')]) assert.ok(!/[()"]/.test(f.params.q), f.params.q);
+  let n = 0; const waits = [];
+  const f = async () => (++n === 1 ? { ok: false, status: 403, text: async () => '' } : { ok: true, status: 200, text: async () => GN([gnItem('리플 급등', '한경', 1)]) });
+  const a = await fetchFeed('https://r', 'k', FEEDS.market, f, async ms => waits.push(ms));
+  assert.equal(n, 2); assert.deepEqual(waits, [1500]); assert.equal(a.length, 1);
+  const P = [{ name: '리플', market: 'KRW-XRP' }, { name: '솔라나', market: 'KRW-SOL' }, { name: '에이다', market: 'KRW-ADA' }];
+  assert.equal(tagMarket('솔라나 생태계 확장', P), 'KRW-SOL');
+  assert.equal(tagMarket('XRP ETF 승인 기대', P), 'KRW-XRP');
+  assert.equal(tagMarket('SOLANA 아님 SOLID 단어', P), '');
+  assert.equal(tagMarket('비트코인 반등', P), '');
 });
