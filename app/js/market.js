@@ -17,6 +17,22 @@ const slimRel = x => 'error' in x ? { error: x.error } : { beta: x.beta, correla
 export const STABLE = new Set(['USDT', 'USDC', 'USDS', 'USDE', 'USD1', 'USDP', 'DAI', 'TUSD', 'FDUSD', 'PYUSD', 'BUSD', 'RLUSD', 'USDD', 'GUSD', 'EURC']);
 export const SCAN_MAX = 30;
 export const MIN_PICKS = 3;
+// 팀 눈높이 사전 검사 (AI 0원): SIM은 통과해도 팀이 늘 거절하는 모양(1시간 하락 추세, 과열, 롱 과열, 비트코인 급락장)은
+// 회의 전에 걸러서 "열린 회의는 대부분 매수로" 이어지게 합니다.
+export function teamCheck(f, deriv, btcChg24h, cfg = {}) {
+  const why = [];
+  if (f.rsi14 > 75) why.push(`과열 (RSI ${f.rsi14})`);
+  if (f.ret1h > 8) why.push(`1시간 +${f.ret1h}% 급등 직후`);
+  if (f.vsVwapPct > 4) why.push(`평균 거래가(VWAP)보다 ${f.vsVwapPct}% 높음`);
+  let score = quickScore(f);
+  const notes = [];
+  if (deriv?.fundingPct > 0.05) { score -= 1; notes.push(`선물 롱 과열(펀딩 ${deriv.fundingPct}%)`); }
+  const weakBtc = Number.isFinite(btcChg24h) && btcChg24h <= -3;
+  const need = (cfg.teamMin ?? 0.5) + (weakBtc ? 1 : 0);
+  score = +score.toFixed(2);
+  if (!why.length && score < need) why.push(`차트 점수 ${score} < ${need}` + [f.trend1h === 'down' && '1시간 하락 추세', weakBtc && `비트코인 24시간 ${btcChg24h}%`, ...notes].filter(Boolean).map(x => ` · ${x}`).join(''));
+  return { ok: !why.length, score, need, why: why.join(', ') };
+}
 // 아깝게 탈락: 기대 수익이 거의 0 이상(-0.05% 이상)이고 승률이 기준보다 5%p 이내로 모자란 코인
 export const nearMiss = (sim, minWin = 50) => !sim.pass && !!sim.mc && sim.mc.ev >= -0.05 && sim.mc.pWin >= minWin - 5;
 export const isStable = m => STABLE.has(String(m).replace(/^KRW-/, ''));
@@ -56,10 +72,21 @@ export async function snapshot(api, cfg, log = () => {}, { minutesLeft = 240 } =
   scored.sort((a, b) => (b.q + (b.fav ? 0.3 : 0)) - (a.q + (a.fav ? 0.3 : 0)));
   // SIM 관문: 시뮬에서 승산 있는 코인만 회의에 올림 (순서는 차트 점수 순 그대로. 기대 수익 0.0x% 차이는 시뮬 오차라 순위에 안 씀)
   const gate = cfg.simGate !== false;
+  // 팀 눈높이 검사: SIM 통과 코인 중 팀이 늘 거절하는 모양은 미리 탈락
+  if (gate && cfg.teamCheck !== false) {
+    const ok = scored.filter(s => s.sim.pass);
+    const dv = ok.length ? await binanceDerivs(ok.map(s => s.market.slice(4))).catch(() => ({})) : {};
+    const btcChg = btc ? +btc.signed_change_rate * 100 : NaN;
+    for (const s of ok) {
+      const t = teamCheck(s.f, dv[s.market.slice(4)], btcChg, cfg);
+      s.sim.team = { score: t.score, need: t.need };
+      if (!t.ok) { s.sim.pass = false; s.sim.teamFail = true; s.sim.why = `팀 기준 미달: ${t.why}`; }
+    }
+  }
   const passed = scored.filter(s => s.sim.pass);
-  // 통과가 3개보다 적으면 아깝게 탈락한 코인(기대 수익 높은 순)으로 3개까지 채움. 최종 매수는 AI 팀·확신도 기준이 그대로 거름
+  // (설정에서 켰을 때만) 통과가 3개보다 적으면 아깝게 탈락한 코인(기대 수익 높은 순)으로 3개까지 채움. 최종 매수는 AI 팀·확신도 기준이 그대로 거름
   const want = Math.max(cfg.candidates, MIN_PICKS);
-  const near = passed.length < want ? scored.filter(s => nearMiss(s.sim, cfg.simMinWin ?? 50)).sort((a, b) => b.sim.mc.ev - a.sim.mc.ev).slice(0, want - Math.min(passed.length, cfg.candidates)) : [];
+  const near = cfg.nearFill && passed.length < want ? scored.filter(s => nearMiss(s.sim, cfg.simMinWin ?? 50)).sort((a, b) => b.sim.mc.ev - a.sim.mc.ev).slice(0, want - Math.min(passed.length, cfg.candidates)) : [];
   near.forEach(s => { s.sim.near = true; });
   const simList = scored.map(s => ({ market: s.market, name: s.name, ...s.sim })).sort((a, b) => (b.mc?.ev ?? -99) - (a.mc?.ev ?? -99));
   const picks = gate ? [...passed.slice(0, cfg.candidates), ...near] : scored.slice(0, cfg.candidates);

@@ -104,7 +104,16 @@ export const OUTCOME_LABEL = {
   guard: ['GUARD 반대', '리스크 팀이 구체적 위험을 찾음'], ace: ['ACE 관망', '최종 판정에서 사지 않기로 함'], conf: ['확신 부족', 'ACE는 사자고 했지만 확신도가 기준보다 낮음'],
   block: ['한도·시간', '하루 한도·보유 한도·시간 때문에 막힘'], size: ['금액 너무 작음', '계산한 주문 금액이 최소 주문보다 작음'],
 };
-export function addOutcome(reason) { append('outcomes', { at: Date.now(), reason }); }
+export function addOutcome(reason, meet = null) { append('outcomes', { at: Date.now(), reason, ...(meet ? { meet } : {}) }); }
+// 회의(AI 팀 분석까지 간 것) → 매수 전환율. meet: { picks:[{m, pWin, ev, team, trend1h, rsi}], regime }
+export function conversion(sinceMs) {
+  const ms = load('outcomes', []).filter(o => o.at >= sinceMs && o.meet);
+  const won = ms.filter(o => o.reason === 'buy' || o.reason === 'probe');
+  const avgTeam = xs => { const v = xs.flatMap(o => o.meet.picks.map(p => p.team)).filter(Number.isFinite); return v.length ? +(v.reduce((a, b) => a + b, 0) / v.length).toFixed(2) : null; };
+  const down = xs => { const v = xs.flatMap(o => o.meet.picks); return v.length ? Math.round(v.filter(p => p.trend1h === 'down').length / v.length * 100) : null; };
+  const rest = ms.filter(o => !won.includes(o));
+  return { n: ms.length, buys: won.length, rate: ms.length ? Math.round(won.length / ms.length * 100) : null, teamBuy: avgTeam(won), teamHold: avgTeam(rest), downBuy: down(won), downHold: down(rest) };
+}
 export function outcomeStats(sinceMs) {
   const out = {};
   for (const o of load('outcomes', [])) if (o.at >= sinceMs) out[o.reason] = (out[o.reason] || 0) + 1;

@@ -303,7 +303,9 @@ function renderRecord() {
   const lv = J.levels(), ag = J.agentStats();
   $('#scoreboard').innerHTML = `<table class="sb"><tr><th>직원</th><th>직급</th><th>적중</th><th>건수</th><th>가중치</th></tr>${Object.entries(lv).map(([a, x]) => `<tr><td>${esc(a)}</td><td class="lv">${esc(x.title)}${'★'.repeat(Math.max(0, x.lv - 1))}</td><td>${x.hit ?? '—'}%</td><td>${x.n}</td><td>${ag[a] ? '×' + ag[a].w : '—'}</td></tr>`).join('')}</table>`;
   const os = J.outcomeStats(Date.now() - 7 * 86400e3), on = os.reduce((t, x) => t + x[1], 0);
-  $('#outcomes').innerHTML = on ? `<table class="sb"><tr><th>멈춘 곳</th><th>횟수</th><th>비중</th></tr>${os.map(([k, n]) => `<tr><td>${esc(J.OUTCOME_LABEL[k]?.[0] || k)}<br><small class="muted">${esc(J.OUTCOME_LABEL[k]?.[1] || '')}</small></td><td>${n}</td><td>${Math.round(n / on * 100)}%</td></tr>`).join('')}</table>` : '<p class="empty">아직 기록이 없습니다. 근무를 시작하면 쌓입니다.</p>';
+  const cv = J.conversion(Date.now() - 7 * 86400e3);
+  const cvLine = cv.n ? `<p class="note">📈 회의 → 매수 전환율 <b>${cv.rate}%</b> (AI 회의 ${cv.n}번 중 매수·맛보기 ${cv.buys}번)${cv.teamBuy != null || cv.teamHold != null ? `<br>팀 눈높이 점수 평균: 매수된 회의 ${cv.teamBuy ?? '—'} · 관망 회의 ${cv.teamHold ?? '—'} · 1시간 하락 추세 비율 ${cv.downBuy ?? '—'}% / ${cv.downHold ?? '—'}%` : ''}${cv.n >= 10 && cv.rate < 40 ? '<br>💡 전환율이 낮아요. ⚙ 팀 눈높이 검사가 켜져 있는지 보고, 관망 회의의 점수가 낮으면 기준을 올리면 비용이 줄어요.' : ''}</p>` : '';
+  $('#outcomes').innerHTML = cvLine + (on ? `<table class="sb"><tr><th>멈춘 곳</th><th>횟수</th><th>비중</th></tr>${os.map(([k, n]) => `<tr><td>${esc(J.OUTCOME_LABEL[k]?.[0] || k)}<br><small class="muted">${esc(J.OUTCOME_LABEL[k]?.[1] || '')}</small></td><td>${n}</td><td>${Math.round(n / on * 100)}%</td></tr>`).join('')}</table>` : '<p class="empty">아직 기록이 없습니다. 근무를 시작하면 쌓입니다.</p>');
   renderRebound();
   const sc = J.simCard(), pct = v => v == null ? '—' : (v > 0 ? '+' : '') + v + '%';
   const verdict = sc.pass.n >= 20 && sc.fail.n >= 20 ? (sc.pass.avg > sc.fail.avg ? '✓ 통과 코인이 더 올랐어요. SIM이 제 역할을 하고 있어요.' : '✗ 통과 코인이 더 낫지 않아요. 기준(최소 승률)을 다시 봐야 해요.') : `판단하려면 양쪽 20건 이상 필요해요 (지금 ${sc.pass.n} / ${sc.fail.n}건).`;
@@ -368,6 +370,7 @@ function fillForm() {
   for (const k of ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayIP', 'relayKey', 'model', 'mode', ...NUMS]) if (f.elements[k]) f.elements[k].value = k in c ? c[k] : c.schedule[k];
   f.elements.breakerHardStop.value = String(!!c.breakerHardStop);
   f.elements.simGate.value = String(c.simGate !== false);
+  f.elements.teamCheck.value = String(c.teamCheck !== false); f.elements.nearFill.value = String(!!c.nearFill);
   for (const a of AM) f.elements['am-' + a].value = c.agentModels?.[a] || S.DEFAULT_SETTINGS.agentModels[a];
   f.elements.wdS.value = c.schedule.weekday[0]; f.elements.wdE.value = c.schedule.weekday[1];
   f.elements.weS.value = c.schedule.weekend[0]; f.elements.weE.value = c.schedule.weekend[1];
@@ -401,6 +404,7 @@ $('#settings').onsubmit = ev => {
   if (c.relayIP && !relayBase(c.relayIP)) { $('#t-out').textContent = '서버 고정 IP는 1.2.3.4 같은 숫자 형식으로 넣어 주세요.'; return; }
   c.breakerHardStop = f.elements.breakerHardStop.value === 'true';
   c.simGate = f.elements.simGate.value !== 'false';
+  c.teamCheck = f.elements.teamCheck.value !== 'false'; c.nearFill = f.elements.nearFill.value === 'true';
   c.coinMode = f.elements.coinMode.value === 'only' ? 'only' : 'auto';
   c.sound = f.elements.sound.value;
   for (const k of NUMS) { const v = Number(f.elements[k].value); if (!Number.isFinite(v)) continue; if (k in c.schedule) c.schedule[k] = v; else c[k] = v; }

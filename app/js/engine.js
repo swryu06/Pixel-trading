@@ -368,7 +368,8 @@ export class Engine {
         for (const it of rep?.items || []) if (it.score && price(it.market)) J.recordPrediction({ at, market: it.market, name: it.market, price: price(it.market), verdict: it.score > 0 ? 'UP' : 'DOWN', conf: null, score: it.score, src, horizonH: 4 });
       if (res.zen) J.recordPrediction({ at, market: res.market, name: res.name, price: res.pick.ticker.price, verdict: res.zen.verdict, conf: res.zen.conviction, src: 'ZEN', horizonH: 4 });
       if (res.ace) J.recordPrediction({ at, market: res.market, name: res.name, price: res.pick.ticker.price, verdict: res.ace.decision, conf: res.ace.confidence, src: 'ACE', horizonH: 4 });
-      J.addOutcome(res.decision === 'BUY' ? (await this.propose(res)) || 'buy' : res.reason || 'zen');
+      const meet = { regime: res.regime, picks: snap.picks.map(p => ({ m: p.market, pWin: p.sim?.mc?.pWin, ev: p.sim?.mc?.ev, team: p.sim?.team?.score ?? p.q, near: !!p.sim?.near, trend1h: p.f?.trend1h, rsi: p.f?.rsi14 })) };
+      J.addOutcome(res.decision === 'BUY' ? (await this.propose(res)) || 'buy' : res.reason || 'zen', meet);
       this.breaker.recordToolUse('FIRM', 'cycle', { at: Date.now() }); // 한 바퀴 성공 = 진척
     } catch (e) {
       this.ui.say('GUARD', `분석 중 문제가 생겼습니다: ${this.fail(e).message}`);

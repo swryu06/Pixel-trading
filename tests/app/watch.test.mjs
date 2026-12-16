@@ -159,3 +159,27 @@ test('NOVA 검색 실패: 이전 정리 재사용, 없으면 0점 (관망 근거
   const b = newsFallback(cache, '2026-12-17', ['unavailable']);
   assert.deepEqual(b.items, []); assert.ok(/0점/.test(b.summary));
 });
+
+test('팀 눈높이 검사: 과열·하락 추세·롱 과열·비트코인 급락장은 회의 전에 뺌', async () => {
+  const { teamCheck } = await import('../../app/js/market.js');
+  const up = { trend1h: 'up', aboveEma20: true, ema20over50: true, macdTurn: 'none', volZ: 0, rsi14: 60, atrPct: 0.8, ret1h: 1, vsVwapPct: 0.5 };
+  assert.equal(teamCheck(up, null, 0).ok, true);
+  assert.match(teamCheck({ ...up, rsi14: 80 }, null, 0).why, /과열/);
+  assert.match(teamCheck({ ...up, ret1h: 9 }, null, 0).why, /급등/);
+  const down = teamCheck({ ...up, trend1h: 'down', aboveEma20: false }, null, 0);
+  assert.equal(down.ok, false); assert.match(down.why, /1시간 하락 추세/);
+  assert.equal(teamCheck(up, { fundingPct: 0.1 }, 0).ok, true); // 점수 2 → 1, 아직 통과
+  const both = teamCheck(up, { fundingPct: 0.1 }, -4); // 기준 1.5, 점수 1
+  assert.equal(both.ok, false); assert.match(both.why, /비트코인 24시간 -4%/); assert.match(both.why, /롱 과열/);
+});
+
+test('회의 → 매수 전환율', async () => {
+  const J = await import('../../app/js/journal.js');
+  const t0 = Date.now();
+  J.addOutcome('buy', { regime: 'neutral', picks: [{ m: 'KRW-XRP', team: 2, trend1h: 'up' }] });
+  J.addOutcome('zen', { regime: 'neutral', picks: [{ m: 'KRW-SOL', team: 0.5, trend1h: 'down' }] });
+  J.addOutcome('sim');
+  const c = J.conversion(t0 - 1);
+  assert.equal(c.n, 2); assert.equal(c.buys, 1); assert.equal(c.rate, 50);
+  assert.equal(c.teamBuy, 2); assert.equal(c.teamHold, 0.5); assert.equal(c.downHold, 100);
+});

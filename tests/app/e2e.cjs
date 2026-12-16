@@ -73,7 +73,7 @@ function claudeReply(body) {
   await page.addInitScript(() => {
     if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1');
     localStorage.clear();
-    localStorage.setItem('pt.settings', JSON.stringify({ claudeKey: 'sk-test', bithumbKey: 'k', bithumbSecret: 's', schedule: { weekday: ['00:00', '23:59'], weekend: ['00:00', '23:59'], noEntryMin: 60, flattenMin: 30, holidays: [] } }));
+    localStorage.setItem('pt.settings', JSON.stringify({ claudeKey: 'sk-test', bithumbKey: 'k', bithumbSecret: 's', nearFill: true, schedule: { weekday: ['00:00', '23:59'], weekend: ['00:00', '23:59'], noEntryMin: 60, flattenMin: 30, holidays: [] } }));
   });
   await page.goto('http://localhost:8123/');
   await page.waitForTimeout(1500);
@@ -101,7 +101,7 @@ function claudeReply(body) {
   await page.click('[data-an="1"]');
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/07-auto.png' });
   await page.click('#auto-go');
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem('pt.state')).positions.length === 1, null, { timeout: 30000 });
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('pt.state')).positions.length === 1, null, { timeout: 30000 }).catch(async e => { console.log(JSON.stringify((await page.evaluate(() => JSON.parse(localStorage.getItem('pt.console')))).slice(-8).map(x => x.who + ': ' + x.text), null, 1)); throw e; });
   const autoSt = await page.evaluate(() => JSON.parse(localStorage.getItem('pt.state')));
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/08-auto-bought.png' });
   await page.click('[data-tab=trade]'); await page.waitForTimeout(300); await page.click('[data-sell]'); await page.waitForTimeout(1500);

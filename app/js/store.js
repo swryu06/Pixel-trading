@@ -20,7 +20,7 @@ export function save(key, value) {
 
 export const DEFAULT_SETTINGS = {
   bithumbKey: '', bithumbSecret: '', claudeKey: '',
-  simGate: true, simPaths: 10000, simMinWin: 50, // SIM 관문: 시뮬에서 승산 있을 때만 AI 회의
+  simGate: true, simPaths: 10000, simMinWin: 50, teamCheck: true, teamMin: 0.5, nearFill: false, // SIM 관문: 시뮬에서 승산 있을 때만 AI 회의
   relayIP: '', relayKey: '',      // AWS 전달 서버 고정 IP와 비밀번호 (빗썸 키는 고정 IP가 필요)
   mode: 'dry',                    // dry: 가상 주문 · live: 실제 주문
   model: 'claude-opus-5-5',

@@ -9,14 +9,15 @@ export function simReport(snap, cfg) {
   const passed = list.filter(s => s.pass), near = list.filter(s => s.near);
   const line = s => s.mc ? `${coin(s)}: 승률 ${s.mc.pWin}% · 기대 ${sgn(s.mc.ev)}%${s.an?.n ? ` · 과거 비슷한 ${s.an.n}번 중 ${s.an.win}승` : ''}` : `${coin(s)}: ${s.why}`;
   // 왜 막혔나: 탈락 이유별 개수
-  const tally = { trend: 0, win: 0, past: 0, short: 0 };
+  const tally = { trend: 0, win: 0, past: 0, short: 0, team: 0 };
   for (const s of list.filter(x => !x.pass)) {
     if (/기대 수익/.test(s.why)) tally.trend++;
     if (/승률/.test(s.why)) tally.win++;
     if (/과거/.test(s.why)) tally.past++;
     if (/짧아/.test(s.why)) tally.short++;
+    if (s.teamFail) tally.team++;
   }
-  const whyLine = [tally.trend && `기대 수익 부족(오르는 힘이 약함) ${tally.trend}`, tally.win && `승률 부족 ${tally.win}`, tally.past && `과거 비슷한 때 성적 나쁨 ${tally.past}`, tally.short && `차트 짧음 ${tally.short}`].filter(Boolean).join(', ');
+  const whyLine = [tally.trend && `기대 수익 부족(오르는 힘이 약함) ${tally.trend}`, tally.win && `승률 부족 ${tally.win}`, tally.past && `과거 비슷한 때 성적 나쁨 ${tally.past}`, tally.short && `차트 짧음 ${tally.short}`, tally.team && `시뮬은 통과했지만 팀 기준 미달(하락 추세·과열 등) ${tally.team}`].filter(Boolean).join(', ');
   let text;
   if (!snap.gate) text = `코인 ${list.length}개를 ${paths}번씩 시뮬했습니다 (관문 꺼짐). ${passed.length ? '승산: ' + passed.slice(0, 3).map(coin).join(', ') : '승산 있는 코인은 없지만 회의는 엽니다.'}`;
   else if (passed.length || near.length) text = `코인 ${list.length}개를 ${paths}번씩 시뮬했습니다. ${passed.length ? `승산 있는 코인: ${passed.slice(0, 3).map(line).join(' / ')}. ` : '기준을 넘은 코인은 없습니다. '}${near.length ? `아깝게 탈락한 ${near.map(line).join(' / ')} 도 같이 올립니다 (AI 팀이 더 엄격히 봅니다). ` : ''}회의 소집합니다!`;
@@ -40,6 +41,7 @@ export function simReport(snap, cfg) {
         { t: '지금 변동성 기준', sub: '최근 4시간이 평소보다 출렁이면 경로도 더 크게 출렁이게 맞춥니다.' },
         { t: '보수적 체결', sub: '한 봉에서 손절·목표가 둘 다 닿으면 손절 먼저, 시가가 손절선 아래로 떨어져 시작하면 그 시가에 팔린 것으로 셉니다. 기대 수익은 시뮬 오차(2배)를 빼고도 플러스여야 통과합니다.' },
         { t: '과거 비슷한 순간', sub: '지금과 신호(20EMA 위아래, 20·50EMA 정렬, RSI ±10, 1시간 방향)가 같았던 과거 시점에 샀다면 같은 매도 규칙으로 어땠는지 셉니다.' },
+        { t: '팀 눈높이 검사', sub: '시뮬을 통과해도 1시간 하락 추세, 과열(RSI 75 이상·1시간 +8% 이상·평균가보다 4% 이상 높음), 선물 롱 과열, 비트코인 급락장(24시간 -3% 이하면 기준 +1)처럼 AI 팀이 늘 거절하는 모양이면 회의 전에 뺍니다. 열린 회의가 매수로 이어지게 해서 관망 회의 비용을 아낍니다.' },
         { t: '한계', sub: '과거 움직임이 비슷하게 이어진다고 가정합니다. 뉴스로 갑자기 튀는 움직임은 못 잡아서, 통과한 코인은 AI 팀이 뉴스까지 보고 다시 판단합니다.' },
       ],
     }],
