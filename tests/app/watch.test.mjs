@@ -138,3 +138,14 @@ test('급변 감지: 코인이 ATR×2(최소 1.5%) 넘게 오르면 회의 앞�
   e.api = { ticker: async ms => ms.map(m => ({ market: m, trade_price: m === 'KRW-BTC' ? '101200000' : '100' })) };
   assert.match(await e.surge(now), /비트코인 1.20% 급등/);
 });
+
+test('관망 이유 통계 + 점수 기준', async () => {
+  const J = await import('../../app/js/journal.js');
+  const { scoreNeed } = await import('../../app/js/agents.js');
+  assert.equal(scoreNeed('risk_on'), 1); assert.equal(scoreNeed('neutral'), 1.5); assert.equal(scoreNeed('risk_off'), 2.5);
+  for (const r of ['sim', 'sim', 'zen', 'buy']) J.addOutcome(r);
+  const st = J.outcomeStats(Date.now() - 60e3);
+  assert.deepEqual(st[0], ['sim', 2]);
+  assert.equal(st.reduce((t, x) => t + x[1], 0), 4);
+  assert.ok(J.OUTCOME_LABEL.conf && J.OUTCOME_LABEL.same);
+});

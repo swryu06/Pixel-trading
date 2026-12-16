@@ -97,6 +97,20 @@ export function costByAgent(fromDate) {
   return Object.entries(out).sort((a, b) => b[1] - a[1]);
 }
 
+// 분석이 어디서 끝났나 (관망 이유 통계)
+export const OUTCOME_LABEL = {
+  buy: ['매수 제안·매수', '끝까지 통과'], sim: ['SIM 관문', '시뮬에서 승산 있는 코인이 없음 (시장이 약함)'], same: ['변화 없음', '지난 회의 뒤로 가격이 거의 그대로라 건너뜀'],
+  nocoin: ['코인 없음', '분석할 코인을 못 찾음'], weak: ['점수 부족', '분석가 점수 합이 토론 기준에 못 미침'], zen: ['ZEN 관망', '토론 판정에서 근거가 약함'],
+  guard: ['GUARD 반대', '리스크 팀이 구체적 위험을 찾음'], ace: ['ACE 관망', '최종 판정에서 사지 않기로 함'], conf: ['확신 부족', 'ACE는 사자고 했지만 확신도가 기준보다 낮음'],
+  block: ['한도·시간', '하루 한도·보유 한도·시간 때문에 막힘'], size: ['금액 너무 작음', '계산한 주문 금액이 최소 주문보다 작음'],
+};
+export function addOutcome(reason) { append('outcomes', { at: Date.now(), reason }); }
+export function outcomeStats(sinceMs) {
+  const out = {};
+  for (const o of load('outcomes', [])) if (o.at >= sinceMs) out[o.reason] = (out[o.reason] || 0) + 1;
+  return Object.entries(out).sort((a, b) => b[1] - a[1]);
+}
+
 // SIM 성적: 통과시킨 코인과 떨어뜨린 코인이 4시간 뒤 실제로 얼마나 움직였나 (SIM이 쓸모 있으면 통과 쪽이 더 높아야 함)
 export function simCard(list = preds()) {
   const side = v => {

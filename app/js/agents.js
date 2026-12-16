@@ -150,6 +150,9 @@ function lessonsText(lessons) {
 
 // ── 전체 흐름 ───────────────────────────────────────────
 // io: { say(agent, text), busy(agent, on), recall(market, tags) => lessons[] }
+// 토론으로 넘어갈 점수 합 기준. 분명히 약한 후보만 거르는 역할 (깐깐한 판단은 ACE 한 명이 맡음)
+export const scoreNeed = regime => regime === 'risk_off' ? 2.5 : regime === 'neutral' ? 1.5 : 1;
+
 export async function runResearch(llm, ctx, io) {
   const ev = [];
   const note = io.note || (() => {});
@@ -183,7 +186,7 @@ export async function runResearch(llm, ctx, io) {
   const score = m => Object.entries(reps).reduce((s, [a, r]) => s + W(a) * ((r.items || []).find(i => i.market === m)?.score || 0), 0);
   const board = ctx.snap.picks.map(p => ({ market: p.market, name: p.name, total: +(score(p.market) + p.q * 0.5).toFixed(2), price: p.ticker.price }));
   board.sort((a, b) => b.total - a.total);
-  const need = v.regime === 'risk_off' ? 3 : v.regime === 'neutral' ? 2 : 1.5;
+  const need = scoreNeed(v.regime);
   const top = board[0];
   const base = { board, regime: v.regime, evidence: ev, analysts: { t, d, n, v, l } };
   if (!top || top.total < need) {
@@ -220,7 +223,7 @@ export async function runResearch(llm, ctx, io) {
   // 4) ZEN 판정
   io.busy('ZEN', true);
   const z = (await llm.ask({
-    system: preamble('ZEN', ctx) + '\n토론을 심판합니다. 말을 잘한 쪽이 아니라 근거가 강한 쪽을 고릅니다. 애매하면 HOLD 입니다. 무효화 조건(이렇게 되면 틀린 것)을 꼭 적습니다. 판정 전에 아래 thesis-review 방식으로 강세 주장을 시험하세요.' + spec('thesisReview'),
+    system: preamble('ZEN', ctx) + '\n토론을 심판합니다. 말을 잘한 쪽이 아니라 근거가 강한 쪽을 고릅니다. 양쪽 근거를 비교해 더 강한 쪽으로 판정하세요. 양쪽 다 일리 있다는 이유만으로 HOLD로 피하지 마세요. HOLD는 근거가 정말 팽팽하거나 판단할 데이터가 없을 때만 씁니다. 최종 매수 여부는 ACE가 한 번 더 깐깐하게 보고, 손절·손실 한도는 코드가 지키므로 당신은 근거의 강약 판정에 집중하세요. conviction 은 근거의 강도를 솔직하게 매기세요. 무효화 조건(이렇게 되면 틀린 것)을 꼭 적습니다. 판정 전에 아래 thesis-review 방식으로 강세 주장을 시험하세요.' + spec('thesisReview'),
     user: `${dataText}\n\n토론:\n${debate}`,
     schema: obj({ verdict: { type: 'string', enum: ['BUY', 'HOLD', 'AVOID'] }, conviction: num, thesis: str, key_evidence: arr(str), invalidation: str, summary: str }),
     effort: 'high', who: 'ZEN',
@@ -245,7 +248,7 @@ export async function runResearch(llm, ctx, io) {
   // 6) GUARD 리스크 팀 (공격·중립·보수 세 관점 + 사전 부검)
   io.busy('GUARD', true);
   const g = (await llm.ask({
-    system: preamble('GUARD', ctx) + '\n리스크 팀 세 명(공격형, 중립형, 보수형)의 의견을 각각 한두 문장으로 쓰고, "이 거래가 실패했다면 이유는?"(사전 부검)을 적은 뒤 결론을 냅니다. size_multiplier 는 0~1 (계획 크기를 얼마나 줄일지).' + spec('risk', 'riskAssessment', 'scenarioAnalysis'),
+    system: preamble('GUARD', ctx) + '\n리스크 팀 세 명(공격형, 중립형, 보수형)의 의견을 각각 한두 문장으로 쓰고, "이 거래가 실패했다면 이유는?"(사전 부검)을 적은 뒤 결론을 냅니다. 당신의 주된 일은 막는 것이 아니라 크기를 정하는 것입니다: 위험이 보이면 size_multiplier 를 줄이세요 (0.25~1). approve=false(반대)는 구체적인 위험이 있을 때만 씁니다: 유의 종목·입출금 중단 같은 거래소 공지, 직전 급등 뒤 과열(짧은 시간에 크게 오르고 거래대금이 꺼짐), 손절가가 의미 없을 만큼 변동성이 큼, 데이터가 틀려 보임. 그냥 불확실하다는 이유로는 반대하지 말고 크기를 줄이세요. 반대하면 premortem 에 그 구체적인 위험을 적으세요.' + spec('risk', 'riskAssessment', 'scenarioAnalysis'),
     user: `${dataText}\n일봉 위험 지표(TradingAgents riskOf): ${JSON.stringify(pick.risk)}\n비트코인 대비(relativeOf): ${JSON.stringify(pick.vsBTC)}\n\nZEN 판정: ${JSON.stringify(z)}\nBLITZ 계획: ${JSON.stringify(plan)}\n회사 상황: 오늘 거래 ${ctx.day.trades}회, 오늘 손익 ${Math.round(ctx.day.realized)}원, 보유 ${ctx.openCount}개`,
     schema: obj({ aggressive: str, neutral: str, conservative: str, premortem: str, approve: bool, size_multiplier: num, summary: str }),
     effort: 'medium', who: 'GUARD',

@@ -3,7 +3,7 @@ import { bithumbFor } from './bithumb.js';
 import { AI } from './ai.js';
 import { snapshot } from './market.js';
 import { simReport } from './simtalk.js';
-import { runResearch, reflect } from './agents.js';
+import { runResearch, reflect, scoreNeed } from './agents.js';
 import { phase, toHM, addExtra, endExtra } from './schedule.js';
 import { entryBlock, sizePlan, checkExit, roundTripPct } from './risk.js';
 import { Broker } from './broker.js';
@@ -326,11 +326,13 @@ export class Engine {
       // 지난 회의(사지 않음) 뒤로 후보·가격이 거의 그대로면 같은 결론이 나올 테니 회의를 건너뜀 (지금 분석 버튼은 항상 회의)
       const same = !manual && !this.surging && unchanged(this.st.lastMeet, snap, this.cfg.analysisEveryMin);
       if (same) {
+        J.addOutcome('same');
         this.ui.say('SIM', `지난 회의(${Math.round((Date.now() - this.st.lastMeet.at) / 60e3)}분 전) 뒤로 후보와 가격이 거의 그대로라 같은 결론이 나올 거예요. 이번 회의는 건너뜁니다 (AI 0원). 가격이 움직이거나 새 후보가 생기면 바로 엽니다.`);
         return;
       }
       if (!snap.picks.length) {
         if (!snap.sim?.length) this.ui.say('TARO', '분석할 만한 코인을 찾지 못했습니다.');
+        J.addOutcome(snap.sim?.length ? 'sim' : 'nocoin');
         S.append('meetings', { at: Date.now(), name: 'SIM 관문', decision: 'HOLD', lines: [{ who: 'SIM', text: sr?.text || '승산 있는 코인 없음' }] });
         return;
       }
@@ -355,7 +357,7 @@ export class Engine {
       this.ui.result(res);
       S.append('meetings', { at: Date.now(), name: res.name || res.board?.[0]?.name || '', decision: res.decision, lines: lines.map(l => ({ who: l.who, text: String(l.text).slice(0, 600) })) });
       const at = new Date().toISOString();
-      const need = res.regime === 'risk_off' ? 3 : res.regime === 'neutral' ? 2 : 1.5;
+      const need = scoreNeed(res.regime);
       for (const b of res.board) J.recordPrediction({ at, market: b.market, name: b.name, price: b.price, verdict: b.total >= need ? 'BUY' : b.total <= -need ? 'AVOID' : 'HOLD', conf: null, src: 'TEAM', horizonH: 4 });
       // 직원 성적표용: 애널리스트별 방향 예측
       const price = m => res.board.find(b => b.market === m)?.price;
@@ -363,7 +365,7 @@ export class Engine {
         for (const it of rep?.items || []) if (it.score && price(it.market)) J.recordPrediction({ at, market: it.market, name: it.market, price: price(it.market), verdict: it.score > 0 ? 'UP' : 'DOWN', conf: null, score: it.score, src, horizonH: 4 });
       if (res.zen) J.recordPrediction({ at, market: res.market, name: res.name, price: res.pick.ticker.price, verdict: res.zen.verdict, conf: res.zen.conviction, src: 'ZEN', horizonH: 4 });
       if (res.ace) J.recordPrediction({ at, market: res.market, name: res.name, price: res.pick.ticker.price, verdict: res.ace.decision, conf: res.ace.confidence, src: 'ACE', horizonH: 4 });
-      if (res.decision === 'BUY') await this.propose(res);
+      J.addOutcome(res.decision === 'BUY' ? (await this.propose(res)) || 'buy' : res.reason || 'zen');
       this.breaker.recordToolUse('FIRM', 'cycle', { at: Date.now() }); // 한 바퀴 성공 = 진척
     } catch (e) {
       this.ui.say('GUARD', `분석 중 문제가 생겼습니다: ${this.fail(e).message}`);
@@ -376,14 +378,14 @@ export class Engine {
     const ph = this.ph();
     const price = res.pick.ticker.price;
     const need = this.autoOn ? Math.max(this.cfg.minConfidence, this.st.auto.minConf) : this.cfg.minConfidence;
-    if (res.ace.confidence < need) { this.ui.say('GUARD', `최종 확신 ${res.ace.confidence}이 기준 ${need}보다 낮아 ${this.autoOn ? '사지 않습니다' : '제안하지 않습니다'}.`); return; }
+    if (res.ace.confidence < need) { this.ui.say('GUARD', `최종 확신 ${res.ace.confidence}이 기준 ${need}보다 낮아 ${this.autoOn ? '사지 않습니다' : '제안하지 않습니다'}.`); return 'conf'; }
     const block = this.block(ph, res.market);
-    if (block) { this.ui.say('GUARD', `매수 제안을 막았습니다: ${block}`); return; }
+    if (block) { this.ui.say('GUARD', `매수 제안을 막았습니다: ${block}`); return 'block'; }
     const cash = await this.broker.cashKRW(this.st);
     const base = this.st.day.startEquity || this.equity();
     const lossLeft = base * this.cfg.dailyLossPct / 100 + this.st.day.realized + this.unrealized();
     const sz = sizePlan({ price, plan: res.plan, atrPct: res.pick.f.atrPct, cfg: this.cfg, equity: Math.min(this.equity(), this.cfg.capitalKRW * 2), cash, guardMult: res.guard.size_multiplier, dayLossLeftKRW: lossLeft });
-    if (sz.reject) { this.ui.say('GUARD', sz.reject); return; }
+    if (sz.reject) { this.ui.say('GUARD', sz.reject); return 'size'; }
     this.st.pending = {
       id: uid(), market: res.market, name: res.name, price, ...sz, conf: res.ace.confidence,
       thesis: res.zen.thesis, invalidation: res.zen.invalidation, premortem: res.guard.premortem,

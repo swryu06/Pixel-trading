@@ -111,7 +111,7 @@ function claudeReply(body) {
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/05-record.png', fullPage: true });
   await page.click('#recap-btn'); await page.waitForTimeout(300);
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/05b-recap.png' });
-  const costOk = await page.evaluate(() => document.querySelector('#aicost-card').innerText.includes('ZEN') && document.querySelector('#simcard').innerText.includes('통과'));
+  const costOk = await page.evaluate(() => document.querySelector('#aicost-card').innerText.includes('ZEN') && document.querySelector('#simcard').innerText.includes('통과') && /횟수/.test(document.querySelector('#outcomes').innerText));
   const recapOk = await page.evaluate(() => document.querySelector('#sheet-card').innerText.includes('결산'));
   await page.click('#sheet [data-x]');
   await page.click('[data-tab=record]'); await page.waitForTimeout(200);
