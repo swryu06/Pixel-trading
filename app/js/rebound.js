@@ -108,7 +108,9 @@ export function summarize(all, base) {
 export async function history(api, market, pages = 5, pause = ms => new Promise(r => setTimeout(r, ms))) {
   const seen = new Map(); let to;
   for (let p = 0; p < pages; p++) {
-    const raw = await api._do('GET', '/v1/candles/minutes/15', { params: { market, count: 200, ...(to ? { to } : {}) } });
+    let raw;
+    try { raw = await api._do('GET', '/v1/candles/minutes/15', { params: { market, count: 200, ...(to ? { to } : {}) } }); }
+    catch (e) { if (!to) throw e; break; } // 과거 페이지만 실패하면 받은 데까지로 테스트 (기간은 결과에 표시)
     if (!raw?.length) break;
     for (const k of raw) seen.set(k.candle_date_time_kst, { t: k.candle_date_time_kst, open: +k.opening_price, high: +k.high_price, low: +k.low_price, close: +k.trade_price, volume: +k.candle_acc_trade_volume, value: +k.candle_acc_trade_price });
     const oldest = raw[raw.length - 1].candle_date_time_utc;
@@ -123,7 +125,8 @@ export async function history(api, market, pages = 5, pause = ms => new Promise(
 export async function runReboundTest(api, cfg, { coins = 15, pages = 5, onProgress = () => {} } = {}) {
   const mk = (await api.markets()).filter(m => m.market.startsWith('KRW-') && !isStable(m.market));
   const names = Object.fromEntries(mk.map(m => [m.market, m.korean_name]));
-  const tk = await api.ticker(mk.map(m => m.market));
+  const tk = []; // 한 번에 다 요청하면 주소가 너무 길어 빗썸이 414로 거절 → 100개씩
+  for (let i = 0; i < mk.length; i += 100) tk.push(...await api.ticker(mk.slice(i, i + 100).map(m => m.market)));
   const top = tk.sort((a, b) => b.acc_trade_price_24h - a.acc_trade_price_24h).slice(0, coins).map(t => t.market);
   const win = [], day = [], baseW = [], baseD = [], byCoin = [];
   let from = '', to = '';

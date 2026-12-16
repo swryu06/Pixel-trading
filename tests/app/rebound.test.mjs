@@ -68,3 +68,12 @@ test('과거 봉 이어 받기: to 로 넘기고 중복 제거', async () => {
   assert.deepEqual(c.map(x => x.t.slice(11, 13)), ['04', '05', '06', '07']);
   assert.equal(calls[1], '2026-12-10 05:00:00');
 });
+
+test('반등 테스트: 시세는 100개씩 나눠 요청 (414 방지)', async () => {
+  const { runReboundTest } = await import('../../app/js/rebound.js');
+  const sizes = [];
+  const mk = Array.from({ length: 250 }, (_, i) => ({ market: 'KRW-C' + i, korean_name: 'c' + i }));
+  const api = { markets: async () => mk, ticker: async ms => { sizes.push(ms.length); return ms.map((m, i) => ({ market: m, acc_trade_price_24h: i })); }, _do: async () => [] };
+  const r = await runReboundTest(api, DEFAULT_SETTINGS, { coins: 2, pages: 1 });
+  assert.deepEqual(sizes, [100, 100, 50]); assert.equal(r.coins, 2);
+});
