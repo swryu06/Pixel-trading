@@ -19,6 +19,7 @@
   <nav class="tabs">
     <button data-tab="office" class="on">사무실</button>
     <button data-tab="trade">트레이딩</button>
+    <button data-tab="chart">차트</button>
     <button data-tab="record">기록</button>
     <button data-tab="settings" class="gear" aria-label="설정">⚙</button>
   </nav>
@@ -70,6 +71,17 @@
     <div class="px card"><h2>보유 코인</h2><div id="positions"></div></div>
     <div class="px card"><h2>최근 분석 후보</h2><div id="board"></div></div>
     <div class="px card"><h2>최근 거래</h2><div id="recent"></div></div>
+  </section>
+
+  <!-- 차트 -->
+  <section id="tab-chart" class="tab">
+    <div class="px card">
+      <div id="ch-coins" class="chips"></div>
+      <div id="ch-units" class="chips"></div>
+      <div class="chartbox"><canvas id="ch-canvas"></canvas></div>
+      <p id="ch-info" class="note chinfo"></p>
+      <p class="note">빨강 오름 · 파랑 내림 · 흰 선 EMA20 · 아래 막대 거래대금. 보유 코인은 <b class="okc">목표</b>·<span style="color:var(--acc)">진입</span>·<span class="dn">손절</span> 점선이 같이 보입니다. 캔들을 누르면 그 봉의 가격이 나옵니다. 15초마다 새로 받습니다.</p>
+    </div>
   </section>
 
   <!-- 기록 -->

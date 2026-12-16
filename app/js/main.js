@@ -11,6 +11,7 @@ import { runReboundTest } from './rebound.js';
 import { orderTest } from './broker.js';
 import { gatherNews } from './news.js';
 import { INSTALL_SH } from './relay-script.js';
+import { ChartView, chartCoins, UNITS } from './chart.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -357,7 +358,32 @@ function showTab(name) {
   if (name === 'record') renderRecord();
   if (name === 'settings') fillForm();
   if (name === 'trade') renderTrade(engine);
+  if (name === 'chart') renderChart(true);
 }
+
+// ── 차트
+const chart = new ChartView($('#ch-canvas'), $('#ch-info'));
+let chSel = S.load('chartSel', { market: '', unit: 5 }), chT = null, chBusy = false;
+async function renderChart(fresh = false) {
+  clearTimeout(chT);
+  if (!$('#tab-chart').classList.contains('on')) return;
+  const coins = chartCoins(engine.st, lastResult);
+  if (!coins.some(c => c.market === chSel.market)) chSel.market = coins[0].market;
+  $('#ch-coins').innerHTML = coins.map(c => `<button data-m="${esc(c.market)}" class="${c.market === chSel.market ? 'on' : ''}">${esc(c.name)}${c.tag ? ` <small>${esc(c.tag)}</small>` : ''}</button>`).join('');
+  $('#ch-units').innerHTML = UNITS.map(([u, t]) => `<button data-u="${u}" class="${u === chSel.unit ? 'on' : ''}">${t}</button>`).join('');
+  $('#ch-coins').querySelectorAll('button').forEach(b => b.onclick = () => { chSel.market = b.dataset.m; S.save('chartSel', chSel); chart.cs = []; chart.draw(); renderChart(true); });
+  $('#ch-units').querySelectorAll('button').forEach(b => b.onclick = () => { chSel.unit = +b.dataset.u; S.save('chartSel', chSel); chart.cs = []; chart.draw(); renderChart(true); });
+  if (fresh && !chart.cs.length) chart.draw();
+  if (!chBusy) {
+    chBusy = true;
+    const pos = engine.st.positions.find(p => p.market === chSel.market);
+    try { await chart.load(engine.api, chSel.market, chSel.unit, pos); }
+    catch (err) { $('#ch-info').textContent = `차트를 받지 못했습니다: ${err.message}`; }
+    finally { chBusy = false; }
+  }
+  chT = setTimeout(renderChart, 15000);
+}
+window.addEventListener('resize', () => chart.cs.length && chart.draw());
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
 document.querySelectorAll('.filters button').forEach(b => b.onclick = () => { filter = b.dataset.f; document.querySelectorAll('.filters button').forEach(x => x.classList.toggle('on', x === b)); renderLog(); });
 

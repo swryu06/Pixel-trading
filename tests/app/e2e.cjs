@@ -95,6 +95,11 @@ function claudeReply(body) {
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/03-bought.png' });
   await page.click('[data-tab=trade]'); await page.waitForTimeout(300);
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/04-trade.png', fullPage: true });
+  await page.click('[data-tab=chart]'); await page.waitForTimeout(800);
+  await page.click('#ch-canvas', { position: { x: 120, y: 120 } }); await page.waitForTimeout(200);
+  const chartOk = await page.evaluate(() => document.querySelector('#ch-coins button.on')?.textContent.includes('보유') && /시 .*고 .*저 .*종/.test(document.querySelector('#ch-info').textContent));
+  await page.evaluate(() => scrollTo(0, 0)); await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/04b-chart.png' });
+  await page.click('[data-tab=trade]'); await page.waitForTimeout(300);
   await page.click('[data-sell]'); await page.waitForTimeout(1500);
   // ⚡ 오토 모드: 1회, 결재 없이 자동 매수 → 팔고 나면 자동 종료
   await page.click('[data-tab=office]'); await page.click('#b-auto'); await page.waitForTimeout(200);
@@ -130,7 +135,7 @@ function claudeReply(body) {
   await browser.close(); srv.close();
   const want = ['NOVA', 'TARO', 'DIANA', 'LEVI', 'VIBE', 'BULL', 'BEAR', 'ZEN', 'BLITZ', 'GUARD', 'ACE'];
   const usedSpecs = prompts.LEVI.includes('fundingPct') && prompts.TARO.includes('tradingagents_spec') && prompts.GUARD.includes('var_95_1d_pct') && prompts.TARO.includes('ADX(14)') && prompts.ZEN.includes('tradingagents_spec');
-  const bad = [!sbOk && 'scoreboard', !recapOk && 'recap', !(meetings >= 2) && 'meetings', !replayOk && 'replay', !notesOk && 'notes/sheet', !usedSpecs && 'upstream specs/indicators not in prompts', errors.length && 'page errors', want.some(w => !calls.includes(w)) && 'missing agent', !autoOk && 'auto mode', !costOk && 'cost/sim cards', !rbOk && 'rebound test', !prompts.NOVA.includes('전에 정리한 뉴스') && 'nova light search', !(models.NOVA === 'claude-sonnet-5-5' && models.TARO === 'claude-sonnet-5-5' && models.DIANA === 'claude-haiku-5-5' && models.VIBE === 'claude-haiku-5-5' && models.LEVI === 'claude-haiku-5-5' && models.ZEN === 'claude-opus-5-5' && models.ACE === 'claude-opus-5-5') && 'per-agent models ' + JSON.stringify(models), /가중치를 줍니다/.test(JSON.stringify(prompts)) && 'weight leaked to prompt', st.journal.length !== 2 && 'journal', st.lessons.length !== 2 && 'lesson', st.state.positions.length && 'position left'].filter(Boolean);
+  const bad = [!chartOk && 'chart tab', !sbOk && 'scoreboard', !recapOk && 'recap', !(meetings >= 2) && 'meetings', !replayOk && 'replay', !notesOk && 'notes/sheet', !usedSpecs && 'upstream specs/indicators not in prompts', errors.length && 'page errors', want.some(w => !calls.includes(w)) && 'missing agent', !autoOk && 'auto mode', !costOk && 'cost/sim cards', !rbOk && 'rebound test', !prompts.NOVA.includes('전에 정리한 뉴스') && 'nova light search', !(models.NOVA === 'claude-sonnet-5-5' && models.TARO === 'claude-sonnet-5-5' && models.DIANA === 'claude-haiku-5-5' && models.VIBE === 'claude-haiku-5-5' && models.LEVI === 'claude-haiku-5-5' && models.ZEN === 'claude-opus-5-5' && models.ACE === 'claude-opus-5-5') && 'per-agent models ' + JSON.stringify(models), /가중치를 줍니다/.test(JSON.stringify(prompts)) && 'weight leaked to prompt', st.journal.length !== 2 && 'journal', st.lessons.length !== 2 && 'lesson', st.state.positions.length && 'position left'].filter(Boolean);
   if (bad.length) { console.error('FAIL:', bad.join(', ')); process.exit(1); }
   if (process.env.SIZES) console.log('SIZES', JSON.stringify(Object.fromEntries(Object.entries(prompts).map(([k, v]) => [k, [v.length, calls.filter(c => c === k).length]]))));
   console.log('E2E OK');

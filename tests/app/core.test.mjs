@@ -156,3 +156,14 @@ test('서류 던지기: 포물선으로 날아가 받는 사람 위치에 도착
   to = [120, 90]; assert.equal(P.pos(P.list[0])[0], 60); // 받는 사람이 움직이면 목표도 따라감
   P.step(499); assert.equal(P.active, 1); P.step(2); assert.equal(P.active, 0); assert.ok(P.sparks.length > 0); // 도착하면 반짝
 });
+
+test('차트: 코인 목록 순서·중복 제거, 가격 범위에 보유 선 포함, EMA', async () => {
+  const { chartCoins, priceRange, ema, fmtPx } = await import('../../app/js/chart.js');
+  const st = { positions: [{ market: 'KRW-XRP', name: '엑스알피' }], pending: null, watch: { coins: [{ m: 'KRW-XRP', name: '엑스알피' }, { m: 'KRW-SOL', name: '솔라나' }] } };
+  const cs = chartCoins(st, { board: [{ market: 'KRW-ETH', name: '이더리움' }] });
+  assert.deepEqual(cs.map(c => c.market + c.tag), ['KRW-XRP보유', 'KRW-ETH후보', 'KRW-SOLSIM', 'KRW-BTC']);
+  const r = priceRange([{ low: 100, high: 110 }], [{ v: 120 }, { v: 95 }]);
+  assert.ok(r.lo < 95 && r.hi > 120);
+  assert.deepEqual(ema([1, 1, 1], 20), [1, 1, 1]);
+  assert.equal(fmtPx(140000000), (140000000).toLocaleString('ko-KR')); assert.equal(fmtPx(0.012345), '0.01235');
+});
