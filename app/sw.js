@@ -1,5 +1,5 @@
 // 앱 파일만 캐시합니다 (시세·AI 요청은 캐시하지 않음)
-const V = 'pt-v41';
+const V = 'pt-v42';
 const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'js/main.js', 'js/office.js', 'js/font3x5.js', 'js/engine.js', 'js/agents.js', 'js/llm.js', 'js/ai.js', 'js/sim.js', 'js/simtalk.js', 'js/market.js', 'js/ta.js', 'js/bithumb.js', 'js/risk.js', 'js/broker.js', 'js/journal.js', 'js/store.js', 'js/schedule.js', 'js/redact.js', 'js/relay-script.js', 'js/news.js', 'js/rebound.js', 'js/chart.js', 'vendor/anthropic.mjs', 'vendor/upstream.mjs', 'vendor/tradingagents-specs.mjs', 'fonts/Galmuri11.woff2', 'fonts/Galmuri11-Bold.woff2', 'icons/icon-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
@@ -7,5 +7,6 @@ self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.includes('/bithumb/')) return;
   // 새 버전을 먼저 받고, 안 되면 캐시
-  e.respondWith(fetch(e.request).then(r => { const c = r.clone(); caches.open(V).then(x => x.put(e.request, c)); return r; }).catch(() => caches.match(e.request)));
+  // cache: 'no-cache' → 폰의 HTTP 캐시(GitHub Pages 10분)를 건너뛰고 서버에 새 버전이 있는지 항상 확인
+  e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(r => { const c = r.clone(); caches.open(V).then(x => x.put(e.request, c)); return r; }).catch(() => caches.match(e.request)));
 });

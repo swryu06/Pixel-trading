@@ -687,4 +687,15 @@ if (!engine.cfg.claudeKey) {
 renderLog(); render();
 // 코인을 가진 채로 앱이 닫혔다면, 열자마자 감시를 시작합니다 (반납 시간이면 바로 정리)
 if (engine.st.positions.length) { engine.start(); ui.say('GUARD', '보유 코인이 있어 감시를 바로 시작합니다.'); }
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  // updateViaCache 'none': sw.js 자체도 캐시 없이 확인. 앱으로 돌아올 때마다 새 버전이 있는지 봄
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+  }).catch(() => {});
+  // 새 버전이 설치되면 알려 줌 (근무 중 자동 새로고침은 하지 않음: 화면 켜짐 유지가 풀릴 수 있어서)
+  let hadCtrl = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadCtrl) pushLog('SYS', '🆕 새 버전을 받았어요. 회의가 끝난 뒤 앱을 완전히 껐다 켜면 적용됩니다.');
+    hadCtrl = true;
+  });
+}
