@@ -348,13 +348,16 @@ export async function runResearch(llm, ctx, io) {
     return { ...out, plan, guard: g, ace: a, decision: a.decision, reason: 'ace', wait: a.decision === 'HOLD' ? waitOf(a.wait_price, out, 'ACE') : null };
   };
 
-  // 1순위가 떨어지면, 점수 기준을 넘은 2순위도 같은 기준으로 한 번 더 심사 (기준은 낮추지 않음)
-  const cands = board.filter(b => b.total >= need).slice(0, ctx.cfg.secondLook === false ? 1 : 2);
-  const results = [];
-  for (const c of cands) {
-    if (results.length) {
-      const f = results[0];
-      io.say('ZEN', `1순위 ${f.name}은(는) ${STOP_WHY[f.reason] || '통과하지 못했'}습니다. 2순위 ${c.name}도 점수 ${c.total}로 기준(${need}점)을 넘었으니 같은 기준으로 심사합니다.`);
+  // 1순위가 떨어지면, 점수 기준을 넘은 다음 순위도 같은 기준으로 심사 (기준은 낮추지 않음, 통과하면 바로 멈춤)
+  // 최대 maxReview(1~3)개. 3순위는 하루 AI 예산이 30% 넘게 남았을 때만, 회의가 15분을 넘기면 다음 순위는 안 봄
+  const cands = board.filter(b => b.total >= need).slice(0, maxReview(ctx.cfg));
+  const results = [], t0 = Date.now();
+  for (const [i, c] of cands.entries()) {
+    if (i) {
+      const stop = reviewStop(i, ctx, Date.now() - t0);
+      if (stop) { io.say('ZEN', `${i + 1}순위 ${c.name}도 기준을 넘었지만 ${stop}이라 여기서 마칩니다.`); break; }
+      const f = results[i - 1];
+      io.say('ZEN', `${i}순위 ${f.name}은(는) ${STOP_WHY[f.reason] || '통과하지 못했'}습니다. ${i + 1}순위 ${c.name}도 점수 ${c.total}로 기준(${need}점)을 넘었으니 같은 기준으로 심사합니다.`);
     }
     io.gather?.(['NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI'], ['BULL', 'BEAR', 'ZEN']); // 📄 자료 정리 끝 → 토론 팀에게 서류
     const r = await judge(c);
@@ -371,6 +374,15 @@ export function passes(r, ctx) {
   if (r.decision !== 'BUY' || !r.ace) return false;
   const need = ctx.needConf ?? ctx.cfg.minConfidence;
   return r.ace.confidence >= need - (ctx.cfg.probeBand || 0);
+}
+export const maxReview = cfg => cfg.secondLook === false ? 1 : Math.max(1, Math.min(3, Math.round(cfg.maxReview ?? 3)));
+export const REVIEW_MAX_MIN = 15;
+// i: 0부터 센 순위 (2 = 3순위). 멈출 이유가 있으면 문장, 없으면 ''
+export function reviewStop(i, ctx, elapsedMs) {
+  if (elapsedMs > REVIEW_MAX_MIN * 60e3) return `회의가 ${Math.round(elapsedMs / 60e3)}분째라 앞 순위 가격이 이미 움직였을 수 있어서`;
+  const budget = ctx.cfg.aiDailyBudgetKRW || 0, used = ctx.day?.aiKRW || 0;
+  if (i >= 2 && budget > 0 && used > budget * 0.7) return `오늘 AI 예산이 ${Math.round((1 - used / budget) * 100)}%만 남아서`;
+  return '';
 }
 const STOP_WHY = { zen: '토론 판정에서 멈췄', guard: '리스크 검토에서 멈췄', ace: '최종 판정에서 멈췄' };
 

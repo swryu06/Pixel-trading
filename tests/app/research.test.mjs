@@ -5,7 +5,7 @@ import { runResearch, waitOf, passes } from '../../app/js/agents.js';
 import { DEFAULT_SETTINGS } from '../../app/js/store.js';
 
 const pick = (m, name, price) => ({ market: m, name, ticker: { price, chg24h: 1, value24hKRW: 1e10 }, f: { atrPct: 1, trend1h: 'up', price }, q: 0, sim: null, book: null });
-const PICKS = [pick('KRW-AAA', '에이', 1000), pick('KRW-BBB', '비비', 2000)];
+let PICKS = [pick('KRW-AAA', '에이', 1000), pick('KRW-BBB', '비비', 2000)];
 
 function fakeLLM(script) {
   const calls = [];
@@ -13,7 +13,7 @@ function fakeLLM(script) {
     calls,
     async ask({ who, schema }) {
       calls.push(who);
-      const items = PICKS.map(p => ({ market: p.market, score: p.market === 'KRW-AAA' ? 2 : 1.5, view: '좋음', evidence: ['근거'] }));
+      const items = PICKS.map((p, i) => ({ market: p.market, score: 2 - i * 0.25, view: '좋음', evidence: ['근거'] }));
       let j;
       if (who === 'VIBE') j = { regime: 'risk_on', summary: '좋음', evidence: [] };
       else if (['TARO', 'DIANA', 'LEVI', 'NOVA'].includes(who)) j = { summary: who, mood: '', news: [], items: who === 'NOVA' ? [] : items };
@@ -56,9 +56,9 @@ test('1순위가 통과하면 2순위는 심사하지 않음 (AI 비용 그대�
   assert.equal(llm.calls.filter(c => c === 'ZEN').length, 1);
 });
 
-test('secondLook 끄면 1순위만', async () => {
+test('최대 심사 수 1이면 1순위만', async () => {
   const llm = fakeLLM({ ZEN: [ZEN('AVOID')] });
-  const c = ctx(); c.cfg.secondLook = false;
+  const c = ctx(); c.cfg.maxReview = 1;
   const r = await runResearch(llm, c, io());
   assert.equal(r.decision, 'AVOID');
   assert.equal(r.waits.length, 0);
@@ -81,4 +81,36 @@ test('passes: 확신이 맛보기 폭 안이면 제안 가능', () => {
   assert.equal(passes({ decision: 'BUY', ace: { confidence: 56 } }, c), true);   // 65-10
   assert.equal(passes({ decision: 'BUY', ace: { confidence: 54 } }, c), false);
   assert.equal(passes({ decision: 'HOLD', ace: { confidence: 90 } }, c), false);
+});
+
+test('3순위까지: 1·2순위가 떨어지면 3순위 심사, AI 예산이 30% 이하로 남으면 3순위는 안 봄', async () => {
+  PICKS = [pick('KRW-AAA', '에이', 1000), pick('KRW-BBB', '비비', 2000), pick('KRW-CCC', '씨씨', 3000)];
+  try {
+    const ace = { decision: 'BUY', confidence: 70, wait_price: 0, summary: '산다' };
+    let llm = fakeLLM({ ZEN: [ZEN('HOLD'), ZEN('AVOID'), ZEN('BUY')], BLITZ: [PLAN], GUARD: [GUARD], ACE: [ace] });
+    let c = ctx(); c.snap.picks = PICKS;
+    const r = await runResearch(llm, c, io());
+    assert.equal(r.market, 'KRW-CCC'); assert.equal(r.decision, 'BUY'); assert.equal(r.others.length, 2);
+    // 예산 거의 씀 → 2순위까지만
+    llm = fakeLLM({ ZEN: [ZEN('HOLD'), ZEN('AVOID'), ZEN('BUY')] });
+    c = ctx({ day: { trades: 0, realized: 0, aiKRW: 8000 } }); c.snap.picks = PICKS;
+    const o = io();
+    const r2 = await runResearch(llm, c, o);
+    assert.equal(llm.calls.filter(x => x === 'ZEN').length, 2);
+    assert.notEqual(r2.decision, 'BUY');
+    assert.ok(o.said.some(([, t]) => /3순위 씨씨도 기준을 넘었지만 오늘 AI 예산이 20%만/.test(t)));
+    // 최대 심사 수 2
+    llm = fakeLLM({ ZEN: [ZEN('HOLD'), ZEN('AVOID')] });
+    c = ctx(); c.snap.picks = PICKS; c.cfg.maxReview = 2;
+    await runResearch(llm, c, io());
+    assert.equal(llm.calls.filter(x => x === 'ZEN').length, 2);
+  } finally { PICKS = [pick('KRW-AAA', '에이', 1000), pick('KRW-BBB', '비비', 2000)]; }
+});
+
+test('reviewStop: 15분 넘으면 멈춤', async () => {
+  const { reviewStop } = await import('../../app/js/agents.js');
+  const c = ctx();
+  assert.equal(reviewStop(1, c, 5 * 60e3), '');
+  assert.match(reviewStop(1, c, 16 * 60e3), /16분째/);
+  assert.equal(reviewStop(1, { ...c, day: { aiKRW: 9000 } }, 0), '', '2순위는 예산과 무관');
 });
