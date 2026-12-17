@@ -173,9 +173,10 @@ test('후보 풀: 거래대금 최소 기준·호가 차이 기준으로 작은 
   assert.equal(+spreadPct({ orderbook_units: [{ ask_price: 1001, bid_price: 1000 }] }).toFixed(3), 0.1);
   const t = (m, v, chg = 0.01) => ({ market: m, acc_trade_price_24h: v, signed_change_rate: chg });
   const tradable = [t('KRW-BTC', 1e11), t('KRW-WIDE', 5e9, 0.2), t('KRW-THIN', MIN_VALUE_KRW / 2, 0.3)];
-  const { pool, dropped } = buildPool(tradable, ['KRW-FAV'], { 'KRW-WIDE': 0.4, 'KRW-BTC': 0.02 }, { coinMode: 'auto' });
+  const { pool, dropped, thinN, wideN } = buildPool(tradable, ['KRW-FAV'], { 'KRW-WIDE': 0.8, 'KRW-BTC': 0.02 }, { coinMode: 'auto' });
   assert.deepEqual(pool, ['KRW-FAV', 'KRW-BTC']);
-  assert.equal(dropped, 2);
+  assert.equal(dropped, 2); assert.equal(thinN, 1); assert.equal(wideN, 1);
+  assert.deepEqual(buildPool(tradable, [], { 'KRW-WIDE': 0.4 }, { coinMode: 'auto' }).pool, ['KRW-WIDE', 'KRW-BTC'], '0.4%는 안전선 안: 시뮬이 판단');
   assert.deepEqual(buildPool(tradable, ['KRW-FAV'], {}, { coinMode: 'only' }).pool, ['KRW-FAV']);
 });
 

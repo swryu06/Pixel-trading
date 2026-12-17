@@ -116,6 +116,7 @@ const ui = {
   busy: (who, on) => { office.setBusy(who, on, on ? WORK[who] : ''); if (on) beep(SFX.work, 0.02); },
   note: (who, n) => { notes[who] = { ...n, at: Date.now() }; S.save('notes', notes); },
   stage: (name, step) => {
+    if (step < 0) office.endMeeting(); // 회의 끝 → 회의실 인원 자리로
     $('#stage-name').textContent = step < 0 ? '대기 중' : name ? `${nameOf(name)} ${ROSTER[name] ? '· ' + ROSTER[name] : ''}` : '분석 중';
     $('#stage-fill').style.width = step < 0 ? '0' : `${Math.min(100, Math.round(step / totalSteps() * 100))}%`;
   },

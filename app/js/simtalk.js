@@ -31,7 +31,7 @@ export function simReport(snap, cfg) {
       h: `시뮬 결과 (경로 ${paths}개, 수수료 뺀 값)`,
       items: list.slice(0, 12).map(s => ({
         t: `${s.pass ? '✅' : s.near ? '🟡' : '❌'} ${line(s)}`,
-        sub: s.mc ? `목표 먼저 ${s.mc.pTarget}% · 손절 먼저 ${s.mc.pStop}% · 손절 -${s.stopPct}% · 목표 +${s.targetPct}% · ${s.bars * 15}분 안 · 하위 10% ${s.mc.p10}% / 상위 10% ${s.mc.p90}% · 반영한 추세 48시간 ${sgn(s.mc.driftPct48h)}% · 변동성 ×${s.mc.volScale}${s.pass ? '' : (s.near ? ' · 아깝게 탈락: ' : ' · 탈락: ') + s.why}` : '',
+        sub: s.mc ? `목표 먼저 ${s.mc.pTarget}% · 손절 먼저 ${s.mc.pStop}% · 손절 -${s.stopPct}% · 목표 +${s.targetPct}%${s.spread != null ? ` · 호가 차이 ${s.spread}% 비용 반영` : ''} · ${s.bars * 15}분 안 · 하위 10% ${s.mc.p10}% / 상위 10% ${s.mc.p90}% · 반영한 추세 48시간 ${sgn(s.mc.driftPct48h)}% · 변동성 ×${s.mc.volScale}${s.pass ? '' : (s.near ? ' · 아깝게 탈락: ' : ' · 탈락: ') + s.why}` : '',
       })),
     }, {
       h: '이렇게 계산했어요',

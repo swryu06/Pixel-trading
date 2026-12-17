@@ -320,7 +320,15 @@ export class Office {
   }
   fromMeeting(k) {
     const p = this.people[k]; if (!p?.atMeet) return;
-    p.atMeet = false; p.path = [...ROUTE.slice().reverse(), SEATS[k]];
+    // 가던 길 중간이면 지금 위치에서 가장 가까운 지점부터 거꾸로 (회의실까지 갔다 오지 않게)
+    const pts = [...ROUTE, MEET[k]];
+    let near = 0, best = Infinity;
+    pts.forEach(([x, y], i) => { const d = Math.hypot(x - p.x, y - p.y); if (d < best) { best = d; near = i; } });
+    p.atMeet = false; p.path = [...pts.slice(0, near + 1).reverse(), SEATS[k]];
+  }
+  // 회의가 끝나면(분석 한 바퀴 종료) 회의실에 있던 사람은 바로 자리로
+  endMeeting() {
+    for (const k of Object.keys(MEET)) { const p = this.people[k]; if (p?.atMeet) { p.busy = false; this.fromMeeting(k); } }
   }
   setBusy(k, on, workText) {
     const p = this.people[k]; if (!p) return;

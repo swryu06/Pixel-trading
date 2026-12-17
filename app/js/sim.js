@@ -139,8 +139,9 @@ export function analogs(c15, { stopPct, targetPct, rtPct, bars, partial = 0, tim
 }
 
 // 코인 하나 판정. pass: 회의를 열 만한가
-export function simCoin(c15, f, cfg, minutesLeft, c60 = null) {
-  const rtPct = cfg.feePct * 2 + cfg.slippagePct * 2;
+// spreadPct: 그 코인의 실제 1호가 차이(%). 살 때 매도1호가, 팔 때 매수1호가라 왕복에 한 번 통째로 냄
+export function simCoin(c15, f, cfg, minutesLeft, c60 = null, spreadPct = 0) {
+  const rtPct = cfg.feePct * 2 + cfg.slippagePct * 2 + Math.max(0, spreadPct || 0);
   const { stopPct, targetPct } = defaultPlan(f.atrPct || 1, rtPct);
   // 보유 시간: 반납 전 정리까지 (최대 8시간). 시간 손절은 따로 적용
   const holdMin = clamp((minutesLeft ?? 240) - (cfg.schedule?.flattenMin ?? 10), 30, 480);

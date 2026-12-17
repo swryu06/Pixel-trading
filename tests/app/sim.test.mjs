@@ -115,3 +115,17 @@ test('통과가 3개보다 적으면 아깝게 탈락한 코인으로 채움', a
   assert.match(t, /승산 있는 코인: 비트코인/); assert.match(t, /아깝게 탈락한 솔라나/); assert.match(t, /회의 소집/);
   assert.match(simReport({ sim: [nr], gate: true }, cfg).text, /기준을 넘은 코인은 없습니다.*회의 소집/);
 });
+
+test('호가 차이가 넓은 코인은 시뮬 비용이 커져 기대 수익이 깎임', async () => {
+  const { simCoin } = await import('../../app/js/sim.js');
+  const { features, normCandles } = await import('../../app/js/ta.js');
+  const { DEFAULT_SETTINGS } = await import('../../app/js/store.js');
+  let p = 1000; const t0 = Date.UTC(2026, 0, 1);
+  const mk = (n, step) => Array.from({ length: n }, (_, i) => { const o = p; p *= 1 + Math.sin(i * 0.7) * 0.004 + 0.0004; return { candle_date_time_kst: new Date(t0 + i * step * 60e3).toISOString().slice(0, 19), opening_price: o, high_price: Math.max(o, p) * 1.002, low_price: Math.min(o, p) * 0.998, trade_price: p, candle_acc_trade_price: 1e8, candle_acc_trade_volume: 1e5 }; }).reverse();
+  const c15 = normCandles(mk(200, 15)); p = 1000; const c60 = normCandles(mk(120, 60));
+  const f = features(c15, c60);
+  const cfg = { ...DEFAULT_SETTINGS, simPaths: 4000 };
+  const tight = simCoin(c15, f, cfg, 180, c60, 0.02), wide = simCoin(c15, f, cfg, 180, c60, 0.45);
+  assert.ok(wide.mc.ev < tight.mc.ev, `${wide.mc.ev} < ${tight.mc.ev}`);
+  assert.ok(wide.targetPct >= tight.targetPct);
+});
