@@ -1,4 +1,4 @@
-import { Office, AGENTS } from './office.js';
+import { Office, AGENTS, nameOf, roleOf, avatar } from './office.js';
 import { Engine, EXIT_LABEL, MODE_LABEL } from './engine.js';
 const ML = m => MODE_LABEL[m] || '가상';
 import { ROSTER } from './agents.js';
@@ -60,7 +60,7 @@ function renderLog() {
     const time = new Date(l.t).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Seoul' });
     return l.who === 'SYS'
       ? `<div class="msg sys"><span class="who">SYS</span><span class="t">${time}</span><div class="txt muted">${esc(l.text)}</div></div>`
-      : `<div class="msg" style="--c:${a ? (isDark(a.shirt) ? a.acc : a.shirt) : '#888'}"><span class="who">${esc(l.who)}</span><span class="role">${esc(ROSTER[l.who] || '')} · <span class="t">${time}</span></span><div class="txt">${esc(l.text)}</div></div>`;
+      : `<div class="msg" style="--c:${a ? (isDark(a.shirt) ? a.acc : a.shirt) : '#888'}"><span class="who">${esc(nameOf(l.who))}</span><span class="role">${esc(ROSTER[l.who] || '')} · <span class="t">${time}</span></span><div class="txt">${esc(l.text)}</div></div>`;
   }).join('') || '<p class="empty">아직 대화가 없습니다. 근무 시작을 눌러 주세요.</p>';
   if (atBottom) box.scrollTop = box.scrollHeight;
 }
@@ -91,7 +91,7 @@ function openSheet(k) {
   card.style.setProperty('--c', c);
   const t = n ? new Date(n.at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Seoul' }) : '';
   const safeUrl = u => /^https:\/\//.test(u || '') ? u : '';
-  card.innerHTML = `<header><b id="sheet-name">${esc(k)}</b><span>${esc(ROSTER[k] || '')}${t ? ' · ' + t + ' 조사' : ''}</span><button id="sheet-x" aria-label="닫기">✕</button></header>`
+  card.innerHTML = `<header><b id="sheet-name">${esc(nameOf(k))}</b><span>${esc(ROSTER[k] || '')}${t ? ' · ' + t + ' 조사' : ''}</span><button id="sheet-x" aria-label="닫기">✕</button></header>`
     + (!n ? `<p class="none">아직 조사한 자료가 없어요. 근무를 시작하면 여기에 정리됩니다.</p>`
       : `<p class="sum">${esc(n.summary || '')}</p>` + (n.sections || []).map(sec => `<h4>${esc(sec.h)}</h4>` + (sec.items?.length
         ? `<ul>${sec.items.map(i => `<li>${esc(i.t || '')}${i.sub ? `<small>${esc(i.sub)}</small>` : ''}${i.body ? `<p>${esc(i.body)}</p>` : ''}${safeUrl(i.url) ? `<a href="${esc(i.url)}" target="_blank" rel="noopener">원문 보기 ↗</a>` : ''}</li>`).join('')}</ul>`
@@ -116,7 +116,7 @@ const ui = {
   busy: (who, on) => { office.setBusy(who, on, on ? WORK[who] : ''); if (on) beep(SFX.work, 0.02); },
   note: (who, n) => { notes[who] = { ...n, at: Date.now() }; S.save('notes', notes); },
   stage: (name, step) => {
-    $('#stage-name').textContent = step < 0 ? '대기 중' : name ? `${name} ${ROSTER[name] ? '· ' + ROSTER[name] : ''}` : '분석 중';
+    $('#stage-name').textContent = step < 0 ? '대기 중' : name ? `${nameOf(name)} ${ROSTER[name] ? '· ' + ROSTER[name] : ''}` : '분석 중';
     $('#stage-fill').style.width = step < 0 ? '0' : `${Math.min(100, Math.round(step / totalSteps() * 100))}%`;
   },
   result: res => { lastResult = { at: Date.now(), decision: res.decision, market: res.market, name: res.name, board: res.board, regime: res.regime }; S.save('lastResult', lastResult); renderVerdict(); },
@@ -154,6 +154,31 @@ function render(e = engine) {
   renderApproval(st.pending, cfg);
   renderExtra(ph, cfg, st);
   renderTrade(e);
+  renderCrew();
+}
+
+// ── 직원 카드 (사무실 아래, 옆으로 넘김). 누르면 그 직원의 최근 판단
+const CREW = ['SIM', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'BULL', 'BEAR', 'ZEN', 'BLITZ', 'GUARD', 'ACE'];
+const CREW_ST = { work: ['일하는 중', 'work'], talk: ['토론 중', 'talk'], walk: ['이동 중', 'walk'], idle: ['대기', 'idle'] };
+let crewAt = 0, crewCost = {}, crewLv = {};
+function renderCrew() {
+  const box = $('#crew'); if (!box) return;
+  if (!box.children.length) {
+    box.innerHTML = CREW.map(k => `<button type="button" class="ac" data-k="${k}"><span class="hd"><canvas width="24" height="32"></canvas><span><b>${esc(nameOf(k))}</b><small>${esc(roleOf(k))}</small></span></span><span class="st"></span><small class="what"></small><small class="cost"></small><small class="lvl"></small></button>`).join('');
+    box.querySelectorAll('.ac').forEach(b => { avatar(b.querySelector('canvas'), b.dataset.k); b.onclick = () => openSheet(b.dataset.k); });
+  }
+  if (Date.now() - crewAt > 5000) { // 비용·직급은 5초마다만 다시 읽음
+    crewAt = Date.now();
+    crewCost = Object.fromEntries(J.costByAgent(engine.ph().kst.date)); crewLv = J.levels();
+  }
+  for (const b of box.children) {
+    const k = b.dataset.k, s = office.status(k), p = office.people[k], [label, cls] = CREW_ST[s];
+    const st = b.querySelector('.st'); if (st.textContent !== label) { st.textContent = label; st.className = 'st s-' + cls; }
+    const what = s === 'work' ? (WORK[k] || '').replace(/^\S+\s/, '') : s === 'walk' ? (p.atMeet ? '회의실로 가는 중' : '자리로 돌아가는 중') : p.atMeet ? '회의실' : '자리에서 대기';
+    b.querySelector('.what').textContent = what;
+    b.querySelector('.cost').textContent = `오늘 AI ${won(Math.round(crewCost[k] || 0))}원`;
+    const lv = crewLv[k]; b.querySelector('.lvl').textContent = lv ? `${lv.title}${'★'.repeat(Math.max(0, lv.lv - 1))} · 적중 ${lv.hit ?? '—'}%` : '';
+  }
 }
 
 // 임시 근무: 정해진 시간이 아니어도 폰이 있을 때 바로 일을 시킴
@@ -303,7 +328,7 @@ function replay(m) {
 }
 function renderRecord() {
   const lv = J.levels(), ag = J.agentStats();
-  $('#scoreboard').innerHTML = `<table class="sb"><tr><th>직원</th><th>직급</th><th>적중</th><th>건수</th><th>가중치</th></tr>${Object.entries(lv).map(([a, x]) => `<tr><td>${esc(a)}</td><td class="lv">${esc(x.title)}${'★'.repeat(Math.max(0, x.lv - 1))}</td><td>${x.hit ?? '—'}%</td><td>${x.n}</td><td>${ag[a] ? '×' + ag[a].w : '—'}</td></tr>`).join('')}</table>`;
+  $('#scoreboard').innerHTML = `<table class="sb"><tr><th>직원</th><th>직급</th><th>적중</th><th>건수</th><th>가중치</th></tr>${Object.entries(lv).map(([a, x]) => `<tr><td>${esc(nameOf(a))}</td><td class="lv">${esc(x.title)}${'★'.repeat(Math.max(0, x.lv - 1))}</td><td>${x.hit ?? '—'}%</td><td>${x.n}</td><td>${ag[a] ? '×' + ag[a].w : '—'}</td></tr>`).join('')}</table>`;
   const os = J.outcomeStats(Date.now() - 7 * 86400e3), on = os.reduce((t, x) => t + x[1], 0);
   const cv = J.conversion(Date.now() - 7 * 86400e3);
   const cvLine = cv.n ? `<p class="note">📈 회의 → 매수 전환율 <b>${cv.rate}%</b> (AI 회의 ${cv.n}번 중 매수·맛보기 ${cv.buys}번)${cv.teamBuy != null || cv.teamHold != null ? `<br>팀 눈높이 점수 평균: 매수된 회의 ${cv.teamBuy ?? '—'} · 관망 회의 ${cv.teamHold ?? '—'} · 1시간 하락 추세 비율 ${cv.downBuy ?? '—'}% / ${cv.downHold ?? '—'}%` : ''}${cv.n >= 10 && cv.rate < 40 ? '<br>💡 전환율이 낮아요. ⚙ 팀 눈높이 검사가 켜져 있는지 보고, 관망 회의의 점수가 낮으면 기준을 올리면 비용이 줄어요.' : ''}</p>` : '';
@@ -314,7 +339,7 @@ function renderRecord() {
   $('#simcard').innerHTML = `<div class="grid3"><div><span>통과 → 4시간 뒤</span><b class="${signCls(sc.pass.avg)}">${pct(sc.pass.avg)}</b><span>${sc.pass.n}건 · 오른 비율 ${sc.pass.upRate ?? '—'}%</span></div><div><span>탈락 → 4시간 뒤</span><b class="${signCls(sc.fail.avg)}">${pct(sc.fail.avg)}</b><span>${sc.fail.n}건 · 오른 비율 ${sc.fail.upRate ?? '—'}%</span></div><div><span>차이</span><b>${sc.pass.avg != null && sc.fail.avg != null ? pct(+(sc.pass.avg - sc.fail.avg).toFixed(2)) : '—'}</b></div></div><p class="note">${verdict}</p>`;
   const today = engine.ph().kst.date, wk = new Date(Date.parse(today) - 6 * 86400e3).toISOString().slice(0, 10);
   const ct = J.costByAgent(today), cw = J.costByAgent(wk), tw = cw.reduce((s, x) => s + x[1], 0);
-  $('#aicost-card').innerHTML = cw.length ? `<table class="sb"><tr><th>직원</th><th>오늘</th><th>최근 7일</th><th>비중</th></tr>${cw.map(([w, k]) => `<tr><td>${esc(w)}</td><td>${won(Math.round((ct.find(x => x[0] === w) || [, 0])[1]))}원</td><td>${won(Math.round(k))}원</td><td>${Math.round(k / tw * 100)}%</td></tr>`).join('')}</table><p class="note">최근 7일 합계 ${won(Math.round(tw))}원. NOVA에는 뉴스 검색 비용이 들어 있어요.</p>` : '<p class="empty">아직 AI 비용 기록이 없습니다.</p>';
+  $('#aicost-card').innerHTML = cw.length ? `<table class="sb"><tr><th>직원</th><th>오늘</th><th>최근 7일</th><th>비중</th></tr>${cw.map(([w, k]) => `<tr><td>${esc(nameOf(w))}</td><td>${won(Math.round((ct.find(x => x[0] === w) || [, 0])[1]))}원</td><td>${won(Math.round(k))}원</td><td>${Math.round(k / tw * 100)}%</td></tr>`).join('')}</table><p class="note">최근 7일 합계 ${won(Math.round(tw))}원. 기찬(뉴스)에는 뉴스 검색 비용이 들어 있어요.</p>` : '<p class="empty">아직 AI 비용 기록이 없습니다.</p>';
   const ms = S.load('meetings', []).slice(-10).reverse();
   $('#meetings').innerHTML = ms.map((m, i) => `<button type="button" class="mt" data-m="${i}"><b>▶ ${esc(m.name || '회의')} · ${esc({ BUY: '매수', HOLD: '관망', AVOID: '회피' }[m.decision] || m.decision || '')}</b><span>${new Date(m.at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} · ${m.lines.length}마디</span></button>`).join('') || '<p class="empty">아직 회의 기록이 없습니다.</p>';
   $('#meetings').querySelectorAll('[data-m]').forEach(b => b.onclick = () => replay(ms[+b.dataset.m]));
@@ -328,7 +353,7 @@ function renderRecord() {
   $('#calib').innerHTML = `<div class="grid3"><div><span>확신 65 미만</span><b>${c.low.hit ?? '—'}%</b><span>${c.low.n}건</span></div><div><span>65~79</span><b>${c.mid.hit ?? '—'}%</b><span>${c.mid.n}건</span></div><div><span>80 이상</span><b>${c.high.hit ?? '—'}%</b><span>${c.high.n}건</span></div></div>
     <p class="note">4시간 뒤 평균 수익률: BUY 의견 ${s.avgBuy ?? '—'}% · AVOID 의견 ${s.avgAvoid ?? '—'}% · 전체 후보 ${s.avgAll ?? '—'}%</p>`;
   const ls = J.lessons().slice(-15).reverse();
-  $('#lessons').innerHTML = ls.map(l => `<div class="row"><span><b>${l.agent ? esc(l.agent) + ' · ' : ''}${esc(l.market.replace('KRW-', ''))}</b> <span class="muted">${esc(l.date)} · ${esc(l.outcome)}</span><br>${esc(l.text)}</span></div>`).join('') || '<p class="empty">아직 교훈이 없습니다.</p>';
+  $('#lessons').innerHTML = ls.map(l => `<div class="row"><span><b>${l.agent ? esc(nameOf(l.agent)) + ' · ' : ''}${esc(l.market.replace('KRW-', ''))}</b> <span class="muted">${esc(l.date)} · ${esc(l.outcome)}</span><br>${esc(l.text)}</span></div>`).join('') || '<p class="empty">아직 교훈이 없습니다.</p>';
 }
 
 // 🧪 반등 전략 테스트 결과

@@ -78,6 +78,7 @@ function claudeReply(body) {
   await page.goto('http://localhost:8123/');
   await page.waitForTimeout(1500);
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/01-start.png' });
+  const crewOk = await page.evaluate(() => document.querySelectorAll('#crew .ac').length === 12 && document.querySelector('#crew .ac b').textContent === '시완');
   await page.click('#b-start');
   await page.waitForSelector('#ap-yes', { timeout: 30000 });
   await page.waitForTimeout(600);
@@ -116,7 +117,7 @@ function claudeReply(body) {
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/05-record.png', fullPage: true });
   await page.click('#recap-btn'); await page.waitForTimeout(300);
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/05b-recap.png' });
-  const costOk = await page.evaluate(() => document.querySelector('#aicost-card').innerText.includes('ZEN') && document.querySelector('#simcard').innerText.includes('통과') && /횟수/.test(document.querySelector('#outcomes').innerText));
+  const costOk = await page.evaluate(() => document.querySelector('#aicost-card').innerText.includes('도현') && document.querySelector('#simcard').innerText.includes('통과') && /횟수/.test(document.querySelector('#outcomes').innerText));
   const recapOk = await page.evaluate(() => document.querySelector('#sheet-card').innerText.includes('결산'));
   await page.click('#sheet [data-x]');
   await page.click('[data-tab=record]'); await page.waitForTimeout(200);
@@ -135,7 +136,7 @@ function claudeReply(body) {
   await browser.close(); srv.close();
   const want = ['NOVA', 'TARO', 'DIANA', 'LEVI', 'VIBE', 'BULL', 'BEAR', 'ZEN', 'BLITZ', 'GUARD', 'ACE'];
   const usedSpecs = prompts.LEVI.includes('fundingPct') && prompts.TARO.includes('tradingagents_spec') && prompts.GUARD.includes('var_95_1d_pct') && prompts.TARO.includes('ADX(14)') && prompts.ZEN.includes('tradingagents_spec');
-  const bad = [!chartOk && 'chart tab', !sbOk && 'scoreboard', !recapOk && 'recap', !(meetings >= 2) && 'meetings', !replayOk && 'replay', !notesOk && 'notes/sheet', !usedSpecs && 'upstream specs/indicators not in prompts', errors.length && 'page errors', want.some(w => !calls.includes(w)) && 'missing agent', !autoOk && 'auto mode', !costOk && 'cost/sim cards', !rbOk && 'rebound test', !prompts.NOVA.includes('전에 정리한 뉴스') && 'nova light search', !(models.NOVA === 'claude-sonnet-5-5' && models.TARO === 'claude-sonnet-5-5' && models.DIANA === 'claude-haiku-5-5' && models.VIBE === 'claude-haiku-5-5' && models.LEVI === 'claude-haiku-5-5' && models.ZEN === 'claude-opus-5-5' && models.ACE === 'claude-opus-5-5') && 'per-agent models ' + JSON.stringify(models), /가중치를 줍니다/.test(JSON.stringify(prompts)) && 'weight leaked to prompt', st.journal.length !== 2 && 'journal', st.lessons.length !== 2 && 'lesson', st.state.positions.length && 'position left'].filter(Boolean);
+  const bad = [!crewOk && 'crew cards', !chartOk && 'chart tab', !sbOk && 'scoreboard', !recapOk && 'recap', !(meetings >= 2) && 'meetings', !replayOk && 'replay', !notesOk && 'notes/sheet', !usedSpecs && 'upstream specs/indicators not in prompts', errors.length && 'page errors', want.some(w => !calls.includes(w)) && 'missing agent', !autoOk && 'auto mode', !costOk && 'cost/sim cards', !rbOk && 'rebound test', !prompts.NOVA.includes('전에 정리한 뉴스') && 'nova light search', !(models.NOVA === 'claude-sonnet-5-5' && models.TARO === 'claude-sonnet-5-5' && models.DIANA === 'claude-haiku-5-5' && models.VIBE === 'claude-haiku-5-5' && models.LEVI === 'claude-haiku-5-5' && models.ZEN === 'claude-opus-5-5' && models.ACE === 'claude-opus-5-5') && 'per-agent models ' + JSON.stringify(models), /가중치를 줍니다/.test(JSON.stringify(prompts)) && 'weight leaked to prompt', st.journal.length !== 2 && 'journal', st.lessons.length !== 2 && 'lesson', st.state.positions.length && 'position left'].filter(Boolean);
   if (bad.length) { console.error('FAIL:', bad.join(', ')); process.exit(1); }
   if (process.env.SIZES) console.log('SIZES', JSON.stringify(Object.fromEntries(Object.entries(prompts).map(([k, v]) => [k, [v.length, calls.filter(c => c === k).length]]))));
   console.log('E2E OK');
