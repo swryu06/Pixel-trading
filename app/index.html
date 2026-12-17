@@ -151,6 +151,8 @@
       <label>이 앱에 맡길 돈 (원)<input name="capitalKRW" type="number" inputmode="numeric" step="10000"></label>
 
       <h2>폰 사용 시간 (한국 시간)</h2>
+      <label>♾ 시간 제한 없음<select name="always"><option value="false">끔: 아래 시간표대로</option><option value="true">켬: 24시간 (반납 정리 없음)</option></select></label>
+      <p class="note">켜면 아래 시간표와 반납 정리를 무시하고 계속 일합니다. 보유 코인은 손절·익절·시간 손절·추적 손절로만 팝니다. <b>아이폰은 화면이 꺼지거나 다른 앱으로 가면 앱이 멈춥니다</b>: 충전기에 꽂고 이 앱을 연 채로 "근무 시작"(화면 꺼짐 방지)을 눌러 두세요. 멈춘 동안엔 손절도 못 하니, 다시 켜면 그동안 손절선을 지났는지 바로 확인해 정리합니다. 결재를 못 누르면 매수 제안은 시간 초과로 사라지니, 자리를 비울 땐 ⚡ 오토를 쓰세요.</p>
       <div class="two"><label>평일 시작<input name="wdS" type="time"></label><label>평일 끝<input name="wdE" type="time"></label></div>
       <div class="two"><label>주말 시작<input name="weS" type="time"></label><label>주말 끝<input name="weE" type="time"></label></div>
       <div class="two"><label>끝나기 몇 분 전 신규 진입 금지<input name="noEntryMin" type="number" inputmode="numeric"></label><label>끝나기 몇 분 전 전량 정리<input name="flattenMin" type="number" inputmode="numeric"></label></div>

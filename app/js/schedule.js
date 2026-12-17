@@ -34,8 +34,10 @@ export function endExtra(sched, now = new Date()) {
 }
 
 // phase: off(폰 없음) · trade(매매) · noentry(신규 진입 금지) · flatten(전량 정리 시간)
+export const ALWAYS_HOLD_MIN = 480; // 시간 제한 없음: 늘 '앞으로 8시간 남음'으로 보고 계산 (보유는 시간 손절·추적 손절이 끝냄)
 export function phase(sched, now = new Date()) {
   const k = kstParts(now);
+  if (sched.always) return { phase: 'trade', minutesLeft: ALWAYS_HOLD_MIN, start: k.min, end: (k.min + ALWAYS_HOLD_MIN) % 1440, extra: false, always: true, kst: k };
   const ws = windows(sched, k);
   // 지금 들어 있는 시간대 중 가장 늦게 끝나는 것 (겹치면 이어서 계산)
   let cur = null;

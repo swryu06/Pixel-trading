@@ -203,3 +203,16 @@ test('bithumb: GET retried on 429, orders are not', async () => {
   await assert.rejects(new Bithumb({ key: 'k', secret: 's' }, g).buyMarketKRW('KRW-BTC', 6000));
   assert.equal(n, 1);
 });
+
+test('♾ 시간 제한 없음: 언제나 매매 시간, 반납 정리 없음', async () => {
+  const { phase } = await import('../../app/js/schedule.js');
+  const { checkExit } = await import('../../app/js/risk.js');
+  const sched = { weekday: ['18:00', '21:00'], weekend: ['08:30', '21:00'], noEntryMin: 60, flattenMin: 30, holidays: [], extra: [], always: true };
+  for (const iso of ['2026-12-17T03:00:00+09:00', '2026-12-17T20:50:00+09:00', '2026-12-19T23:59:00+09:00']) {
+    const ph = phase(sched, new Date(iso));
+    assert.equal(ph.phase, 'trade', iso); assert.equal(ph.always, true); assert.ok(ph.end >= 0 && ph.end < 1440);
+  }
+  const pos = { entry: 100, stop: 98, initStop: 98, target: 104, openedAt: Date.now() };
+  assert.equal(checkExit(pos, 100, phase(sched, new Date('2026-12-17T20:59:00+09:00')), { timeStopMin: 0, partialTakePct: 50 }), '');
+  assert.equal(phase({ ...sched, always: false }, new Date('2026-12-17T20:59:00+09:00')).phase, 'flatten');
+});
