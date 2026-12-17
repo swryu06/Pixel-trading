@@ -228,7 +228,8 @@ export class Engine {
     if (!w?.coins?.length || this.down || this.block(this.ph())) return null;
     if (now - this.st.lastCycle < 10 * 60e3 || now - (this.st.lastEarly || 0) < 15 * 60e3) return null;
     const ms = [...new Set([...w.coins.map(c => c.m), 'KRW-BTC'])];
-    const ts = await this.api.ticker(ms);
+    const ts = [];
+    for (let i = 0; i < ms.length; i += 100) ts.push(...await this.api.ticker(ms.slice(i, i + 100))); // 후보가 많아서 100개씩
     const px = Object.fromEntries(ts.map(t => [t.market, +t.trade_price]));
     const btcUp = w.btc && px['KRW-BTC'] ? (px['KRW-BTC'] / w.btc - 1) * 100 : 0;
     const jumps = w.coins.map(c => ({ ...c, up: px[c.m] ? (px[c.m] / c.px - 1) * 100 : 0 })).filter(c => c.up >= Math.max(1.5, c.atr * 2)).sort((a, b) => b.up - a.up);

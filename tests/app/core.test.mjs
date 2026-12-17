@@ -178,3 +178,27 @@ test('후보 풀: 거래대금 최소 기준·호가 차이 기준으로 작은 
   assert.equal(dropped, 2);
   assert.deepEqual(buildPool(tradable, ['KRW-FAV'], {}, { coinMode: 'only' }).pool, ['KRW-FAV']);
 });
+
+test('pool: every liquid coin is scanned, charts fetched a few at a time', async () => {
+  const { buildPool, mapLimit, MIN_VALUE_KRW } = await import('../../app/js/market.js');
+  const tradable = Array.from({ length: 120 }, (_, i) => ({ market: `KRW-C${i}`, acc_trade_price_24h: i < 90 ? 1e10 - i : MIN_VALUE_KRW / 2, signed_change_rate: 0 }));
+  const { pool, dropped } = buildPool(tradable, [], {}, { coinMode: 'auto' });
+  assert.equal(pool.length, 90);
+  assert.equal(dropped, 30);
+  let live = 0, peak = 0;
+  const out = await mapLimit([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 3, async x => { live++; peak = Math.max(peak, live); await new Promise(r => setTimeout(r, 5)); live--; return x * 2; });
+  assert.deepEqual(out, [2, 4, 6, 8, 10, 12, 14, 16, 18, 20]);
+  assert.equal(peak, 3);
+});
+
+test('bithumb: GET retried on 429, orders are not', async () => {
+  const { Bithumb } = await import('../../app/js/bithumb.js');
+  let n = 0;
+  const f = async () => { n++; return { ok: n > 1, status: n > 1 ? 200 : 429, text: async () => n > 1 ? '[]' : '{"error":{"name":"too_many"}}' }; };
+  await new Bithumb({}, f).candles('KRW-BTC');
+  assert.equal(n, 2);
+  n = 0;
+  const g = async () => { n++; return { ok: false, status: 429, text: async () => '{}' }; };
+  await assert.rejects(new Bithumb({ key: 'k', secret: 's' }, g).buyMarketKRW('KRW-BTC', 6000));
+  assert.equal(n, 1);
+});

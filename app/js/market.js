@@ -15,22 +15,29 @@ const slimRel = x => 'error' in x ? { error: x.error } : { beta: x.beta, correla
 
 // 스테이블코인: 달러에 묶여 환율만큼만 움직여서 단타 대상이 아님 (수수료만 나감)
 export const STABLE = new Set(['USDT', 'USDC', 'USDS', 'USDE', 'USD1', 'USDP', 'DAI', 'TUSD', 'FDUSD', 'PYUSD', 'BUSD', 'RLUSD', 'USDD', 'GUSD', 'EURC']);
-export const SCAN_MAX = 50;
-// 후보 풀 넓이와 최소 유동성: 거래대금 상위 SCAN_TOP개 + 상위 MOVER_TOP개 중 상승률 상위 MOVER_N개.
-// 하루 거래대금이 MIN_VALUE_KRW 미만이거나 1호가 차이가 MAX_SPREAD_PCT 초과면 뺌 (작은 코인은 사자마자 손해로 시작)
-export const SCAN_TOP = 50, MOVER_TOP = 100, MOVER_N = 15, MIN_VALUE_KRW = 5e8, MAX_SPREAD_PCT = 0.15;
+// 후보 풀: 단타할 만한 코인 전부 = 하루 거래대금 MIN_VALUE_KRW 이상 + 1호가 차이 MAX_SPREAD_PCT 이하
+// (경고·주의 종목과 스테이블코인은 그 전에 뺌). 작은 코인은 사자마자 호가 차이만큼 손해로 시작하고 손절 때 팔기도 어려움.
+// SCAN_MAX 는 혹시 모를 폭주를 막는 안전 상한일 뿐 평소에는 닿지 않습니다.
+export const SCAN_MAX = 300, MIN_VALUE_KRW = 5e8, MAX_SPREAD_PCT = 0.15, MOVER_N = 15;
 export function spreadPct(ob) {
   const u = ob?.orderbook_units?.[0];
   return u && u.bid_price > 0 ? (u.ask_price - u.bid_price) / u.bid_price * 100 : null;
 }
 // tradable: 경고·스테이블 뺀 티커(거래대금 내림차순), spreads: {market: %} (못 받은 코인은 검사 생략)
+// 순서: 고른 코인 → 오늘 많이 오른 코인 → 거래대금 순 (상한에 닿을 때 앞쪽이 남도록)
 export function buildPool(tradable, fav, spreads, cfg) {
   const ok = t => +t.acc_trade_price_24h >= MIN_VALUE_KRW && !(spreads[t.market] > MAX_SPREAD_PCT);
-  const liquid = tradable.slice(0, SCAN_TOP).filter(ok);
-  const movers = tradable.slice(0, MOVER_TOP).filter(t => +t.signed_change_rate > 0 && ok(t)).sort((a, b) => b.signed_change_rate - a.signed_change_rate).slice(0, MOVER_N);
-  const dropped = tradable.slice(0, MOVER_TOP).filter(t => !ok(t)).length;
+  const liquid = tradable.filter(ok);
+  const movers = liquid.filter(t => +t.signed_change_rate > 0).sort((a, b) => b.signed_change_rate - a.signed_change_rate).slice(0, MOVER_N);
+  const dropped = tradable.length - liquid.length;
   const pool = cfg.coinMode === 'only' ? fav : [...new Set([...fav, ...movers.map(t => t.market), ...liquid.map(t => t.market)])];
   return { pool: pool.slice(0, SCAN_MAX), dropped };
+}
+// 여러 코인 차트를 동시에 몇 개씩 받기 (빗썸 공개 API 요청 한도 안에서)
+export async function mapLimit(items, n, fn) {
+  const out = new Array(items.length); let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) { const k = i++; out[k] = await fn(items[k], k); } }));
+  return out;
 }
 export const MIN_PICKS = 3;
 // 팀 눈높이 사전 검사 (AI 0원): SIM은 통과해도 팀이 늘 거절하는 모양(1시간 하락 추세, 과열, 롱 과열, 비트코인 급락장)은
@@ -70,28 +77,28 @@ export async function snapshot(api, cfg, log = () => {}, { minutesLeft = 240 } =
   if (cfg.favorites.some(s => STABLE.has(s))) log('고른 코인 중 스테이블코인(USDT 등)은 단타 의미가 없어 뺐습니다.');
   const spreads = {};
   if (cfg.coinMode !== 'only') {
-    const top = tradable.slice(0, MOVER_TOP).map(t => t.market);
+    const top = tradable.filter(t => +t.acc_trade_price_24h >= MIN_VALUE_KRW).map(t => t.market);
     for (let i = 0; i < top.length; i += 30) {
       const obs = await api.orderbook(top.slice(i, i + 30)).catch(() => []);
       for (const ob of obs || []) { const sp = spreadPct(ob); if (sp != null) spreads[ob.market] = sp; }
     }
   }
   const { pool, dropped } = buildPool(tradable, fav, spreads, cfg);
-  if (dropped) log(`거래대금이 적거나 호가 차이가 큰 코인 ${dropped}개는 후보에서 뺐습니다.`);
+  log(`빗썸 원화 코인 ${tickers.length}개 중 단타할 만한 ${pool.length}개를 시뮬레이션합니다` + (dropped ? ` (거래대금이 적거나 호가 차이가 큰 ${dropped}개는 뺌)` : '') + '.');
   if (!pool.length) log('고른 코인이 없거나 빗썸에서 거래할 수 없습니다. 설정에서 코인을 골라 주세요.');
 
   const usdt = byM['KRW-USDT'] ? +byM['KRW-USDT'].trade_price : null;
   const btc = byM['KRW-BTC'];
   const scored = [];
-  for (const m of pool) {
+  await mapLimit(pool, 6, async m => {
     try {
       const c15 = normCandles(await api.candles(m, 15, 200));
       const c60 = normCandles(await api.candles(m, 60, 120));
-      if (c15.length < 60 || c60.length < 50) continue;
+      if (c15.length < 60 || c60.length < 50) return;
       const f = features(c15, c60);
       scored.push({ market: m, name: names[m] || m, f, q: quickScore(f), fav: fav.includes(m), sim: { ...simCoin(c15, f, cfg, minutesLeft, c60), price: f.price, atr: f.atrPct } });
     } catch (e) { log(`${m} 차트 실패: ${e.message}`); }
-  }
+  });
   scored.sort((a, b) => (b.q + (b.fav ? 0.3 : 0)) - (a.q + (a.fav ? 0.3 : 0)));
   // SIM 관문: 시뮬에서 승산 있는 코인만 회의에 올림 (순서는 차트 점수 순 그대로. 기대 수익 0.0x% 차이는 시뮬 오차라 순위에 안 씀)
   const gate = cfg.simGate !== false;

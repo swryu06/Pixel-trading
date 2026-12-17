@@ -63,6 +63,12 @@ export class Bithumb {
     let res;
     try {
       res = await this.fetch(url, { method, headers, body: body ? JSON.stringify(body) : undefined });
+      // 조회(GET)가 요청 한도(429)에 걸리면 잠깐 쉬고 두 번까지 다시 (주문은 다시 보내지 않음)
+      for (let k = 1; res.status === 429 && method === 'GET' && k <= 2; k++) {
+        await new Promise(r => setTimeout(r, 400 * k));
+        if (auth) headers.authorization = await authHeader(this.key, this.secret, qs); // 서명은 매번 새로 (nonce)
+        res = await this.fetch(url, { method, headers });
+      }
     } catch (e) {
       // 브라우저가 막으면(CORS) 응답 없이 TypeError 가 납니다
       if (this.relayKey) throw new BithumbError(0, `AWS 전달 서버에 연결하지 못했습니다 (${e.message}). 서버가 켜져 있는지, 방화벽에 HTTPS(443)를 열었는지 확인하세요.`, 'network');
