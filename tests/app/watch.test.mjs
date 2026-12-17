@@ -206,7 +206,7 @@ function waitApi(px) {
 
 test('눌림 가격에 오면 새 수치로 재확인하고 결재 카드를 올림', async () => {
   const { e, said } = await engine();
-  e.cfg.simGate = false; // 이 테스트는 시뮬 결과와 무관하게 재확인 흐름만 봄
+  e.cfg.simGate = false; e.cfg.protect = false; // 이 테스트는 시뮬·보호 장치와 무관하게 재확인 흐름만 봄 (앞 테스트의 손절 기록이 남아 있음)
   e.st.waits = [waitItem()];
   e.api = waitApi(988);
   const asked = [];

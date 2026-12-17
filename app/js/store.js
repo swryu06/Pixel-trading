@@ -39,6 +39,7 @@ export const DEFAULT_SETTINGS = {
   maxTradesPerDay: 4,
   maxOpen: 2,
   minConfidence: 65,              // 최종 판정 확신도가 이 이상이어야 제안
+  protect: true,                  // 🛡 보호 장치: 연속 손실·코인별 손실·며칠 낙폭이면 신규 매수 쉼
   secondLook: true,               // 1순위가 떨어지면 점수 기준을 넘은 2순위도 같은 기준으로 심사
   waitEntry: true,                // "좋은데 지금은 비싸다" → 더 낮은 진입가를 기다렸다가 재확인
   probeBand: 10,                  // 확신이 기준보다 이만큼 이내로 낮으면 1/4 금액 맛보기 매수 (0=끔)

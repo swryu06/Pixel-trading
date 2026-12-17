@@ -58,3 +58,24 @@ test('시간 손절: 150분이 지나도 0.5R 못 가면 정리, 이미 오른 �
   assert.equal(checkExit({ entry: 100, stop: 98, initStop: 98, target: 104, openedAt: old }, 101.2, T, cfg), '');
   assert.equal(checkExit({ entry: 100, stop: 98, initStop: 98, target: 104, openedAt: old }, 100.5, T, { ...cfg, timeStopMin: 0 }), '');
 });
+
+test('🛡 보호 장치: 연속 손실 쉬기 · 코인 쿨다운 · 자주 잃는 코인 · 며칠 낙폭', async () => {
+  const { protectBlock, coinProtect } = await import('../../app/js/risk.js');
+  const now = Date.parse('2026-12-17T12:00:00Z');
+  const T = (minAgo, pnl, market = 'KRW-A', name = '에이') => ({ at: new Date(now - minAgo * 60e3).toISOString(), market, name, pnl });
+  const cfg = { capitalKRW: 1e6, dailyLossPct: 2 };
+  // 연속 손실: 90분 안에 2번 → 마지막 손실 뒤 60분
+  assert.match(protectBlock([T(50, -3000, 'KRW-B'), T(20, -2000, 'KRW-C')], cfg, '', now), /손실 2번이라 40분 쉽니다/);
+  assert.equal(protectBlock([T(130, -3000, 'KRW-B'), T(70, -2000, 'KRW-C')], cfg, '', now), '', '마지막 손실 뒤 60분 지남');
+  assert.equal(protectBlock([T(50, -3000, 'KRW-B'), T(20, 2000, 'KRW-C')], cfg, '', now), '', '수익은 안 셈');
+  // 코인 쿨다운 120분
+  assert.match(protectBlock([T(30, -1000)], cfg, 'KRW-A', now), /30분 전에 손실/);
+  assert.equal(protectBlock([T(30, -1000)], cfg, 'KRW-Z', now), '', '다른 코인은 괜찮음');
+  assert.equal(coinProtect([T(200, -1000)], 'KRW-A', now), '');
+  // 최근 7일 2번 이상 합계 손실
+  assert.match(coinProtect([T(3000, -5000), T(1500, 2000)], 'KRW-A', now), /2번 거래 합계 -3,000원/);
+  assert.equal(coinProtect([T(3000, -5000), T(1500, 8000)], 'KRW-A', now), '');
+  // 72시간 낙폭: 하루 한도(2만 원)의 2배 = 4만 원
+  assert.match(protectBlock([T(3000, -25000, 'KRW-B'), T(1000, -20000, 'KRW-C')], cfg, '', now), /최근 3일/);
+  assert.equal(protectBlock([T(3000, -25000, 'KRW-B'), T(1000, -20000, 'KRW-C')], { ...cfg, protect: false }, '', now), '', '끌 수 있음');
+});

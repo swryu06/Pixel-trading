@@ -14,6 +14,10 @@ No Munder Difflin art assets (LimeZu tiles or character sprites) are included.
 The iPhone app (app/) bundles:
   - Anthropic TypeScript SDK (https://github.com/anthropics/anthropic-sdk-typescript),
     Apache License 2.0, as app/vendor/anthropic.mjs (see app/vendor/anthropic-sdk-LICENSE).
+  - TradingView Lightweight Charts™ (https://github.com/tradingview/lightweight-charts) v5.4.0,
+    Copyright (с) 2025 TradingView, Inc. https://www.tradingview.com/
+    Apache License 2.0, unmodified, as app/vendor/lightweight-charts.mjs
+    (see licenses/lightweight-charts-LICENSE and licenses/lightweight-charts-NOTICE).
   - Galmuri pixel font by Lee Minseo (https://github.com/quiple/galmuri),
     SIL Open Font License 1.1 (see app/fonts/OFL.md).
 The iPhone app (app/) compiles these upstream source files, unmodified, into

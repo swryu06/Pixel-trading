@@ -1,4 +1,4 @@
-// 차트 탭: 빗썸 분봉 캔들 + 거래대금 + EMA20 + 보유 코인의 진입·손절·목표선 (픽셀 스타일 캔버스)
+// 차트 탭: 빗썸 분봉 캔들 + 거래대금 + EMA20 + 보유 코인의 진입·손절·목표선 (TradingView Lightweight Charts)
 import { normCandles } from './ta.js';
 
 export const UNITS = [[1, '1분'], [5, '5분'], [15, '15분'], [60, '1시간']];
@@ -33,86 +33,77 @@ export function priceRange(cs, lines = []) {
 export const fmtPx = v => v >= 1000 ? Math.round(v).toLocaleString('ko-KR') : v >= 10 ? v.toFixed(2) : v >= 1 ? v.toFixed(3) : String(+v.toPrecision(4));
 
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+// 빗썸 분봉 시각(KST 문자열)을 그대로 UTC처럼 넣어서 축에 한국 시각이 보이게
+export const kstSec = t => Math.floor(Date.parse(t + 'Z') / 1000);
+// 가격 크기에 맞춘 소수 자리 (작은 코인도 눈금이 뭉개지지 않게)
+export function pxFormat(v) {
+  const precision = v >= 1000 ? 0 : v >= 10 ? 2 : v >= 1 ? 3 : Math.min(8, Math.max(4, 2 - Math.floor(Math.log10(v || 1)) + 2));
+  return { type: 'price', precision, minMove: 1 / 10 ** precision };
+}
 
+// TradingView Lightweight Charts™ (Apache-2.0, https://www.tradingview.com/) 로 그림:
+// 손가락으로 옆으로 밀기·두 손가락 확대, 누르고 있으면 십자선. 차트 오른쪽 아래 TradingView 로고는 라이선스 표시라 켜 둠
 export class ChartView {
-  constructor(canvas, info) { this.cv = canvas; this.info = info; this.cs = []; this.lines = []; this.sel = -1;
-    canvas.addEventListener('pointerdown', e => this.pick(e)); canvas.addEventListener('pointermove', e => e.buttons && this.pick(e)); }
+  constructor(el, info) { this.el = el; this.info = info; this.cs = []; this.lines = []; this.key = ''; }
+  async ensure() {
+    if (this.chart) return;
+    const L = await import('../vendor/lightweight-charts.mjs');
+    this.L = L;
+    const mute = css('--mute') || '#8a90c0';
+    this.chart = L.createChart(this.el, {
+      autoSize: true,
+      layout: { background: { type: L.ColorType.Solid, color: css('--panel2') || '#1b2048' }, textColor: mute, fontFamily: 'Galmuri11, monospace', fontSize: 11, attributionLogo: true },
+      grid: { vertLines: { color: '#262c5a' }, horzLines: { color: '#262c5a' } },
+      crosshair: { mode: L.CrosshairMode.Normal },
+      rightPriceScale: { borderColor: '#3a4180', scaleMargins: { top: 0.08, bottom: 0.24 } },
+      timeScale: { borderColor: '#3a4180', timeVisible: true, secondsVisible: false, rightOffset: 4 },
+      localization: { locale: 'ko-KR', priceFormatter: fmtPx },
+    });
+    const up = css('--up') || '#ff5a5a', dn = css('--dn') || '#4a8cff';
+    this.up = up; this.dn = dn;
+    // 한국식: 오르면 빨강, 내리면 파랑
+    this.marks = []; // 진입·손절·목표 가격도 세로 범위에 넣어서 항상 보이게
+    this.candles = this.chart.addSeries(L.CandlestickSeries, { upColor: up, downColor: dn, borderUpColor: up, borderDownColor: dn, wickUpColor: up, wickDownColor: dn,
+      autoscaleInfoProvider: orig => {
+        const r = orig(); if (!r?.priceRange || !this.marks.length) return r;
+        const { minValue, maxValue } = r.priceRange;
+        return { ...r, priceRange: { minValue: Math.min(minValue, ...this.marks), maxValue: Math.max(maxValue, ...this.marks) } };
+      } });
+    this.vol = this.chart.addSeries(L.HistogramSeries, { priceScaleId: 'vol', priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false });
+    this.chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
+    this.e20 = this.chart.addSeries(L.LineSeries, { color: '#f3ead2aa', lineWidth: 1, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
+    this.chart.subscribeCrosshairMove(p => {
+      const i = p?.time != null ? this.cs.findIndex(c => kstSec(c.t) === p.time) : -1;
+      this.showInfo(i >= 0 ? this.cs[i] : this.cs[this.cs.length - 1]);
+    });
+  }
 
   async load(api, market, unit, pos) {
-    const raw = await api.candles(market, unit, 120);
-    this.cs = normCandles(raw);
-    this.lines = pos ? [{ v: pos.entry, c: css('--acc'), t: '진입' }, { v: pos.stop, c: css('--dn'), t: '손절' }, { v: pos.target, c: css('--ok'), t: '목표' }] : [];
-    this.sel = -1; this.draw();
+    await this.ensure();
+    const raw = await api.candles(market, unit, 200);
+    const cs = normCandles(raw);
+    const key = `${market}|${unit}`, same = key === this.key && this.cs.length;
+    const range = same ? this.chart.timeScale().getVisibleLogicalRange() : null; // 15초마다 새로 받아도 보던 위치 유지
+    this.cs = cs; this.key = key;
+    const last = cs[cs.length - 1];
+    this.candles.applyOptions({ priceFormat: pxFormat(last?.close || 1) });
+    this.candles.setData(cs.map(c => ({ time: kstSec(c.t), open: c.open, high: c.high, low: c.low, close: c.close })));
+    this.vol.setData(cs.map(c => ({ time: kstSec(c.t), value: c.value, color: (c.close >= c.open ? this.up : this.dn) + '66' })));
+    const e = ema(cs.map(c => c.close), 20);
+    this.e20.setData(cs.map((c, i) => ({ time: kstSec(c.t), value: e[i] })));
+    // 보유 코인: 진입·손절·목표 점선
+    for (const l of this.lines) this.candles.removePriceLine(l);
+    const L3 = pos ? [[pos.entry, css('--acc') || '#ffd23f', '진입'], [pos.stop, this.dn, '손절'], [pos.target, css('--ok') || '#5ee07a', '목표']]
+      .filter(([v]) => v > 0) : [];
+    this.marks = L3.map(([v]) => v);
+    this.lines = L3.map(([price, color, title]) => this.candles.createPriceLine({ price, color, title, lineWidth: 1, lineStyle: this.L.LineStyle.Dashed, axisLabelVisible: true }));
+    if (range) this.chart.timeScale().setVisibleLogicalRange(range);
+    else if (!same) this.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, cs.length - 90), to: cs.length + 3 });
+    this.showInfo(last);
   }
-
-  geo() {
-    const W = this.cv.clientWidth, H = this.cv.clientHeight;
-    return { W, H, padR: this.padR || 64, top: 8, priceH: Math.round(H * 0.74), volTop: Math.round(H * 0.78), volH: Math.round(H * 0.2) };
-  }
-
-  pick(e) {
-    if (!this.cs.length) return;
-    const r = this.cv.getBoundingClientRect(), g = this.geo();
-    const step = (g.W - g.padR) / this.cs.length;
-    this.sel = Math.max(0, Math.min(this.cs.length - 1, Math.floor((e.clientX - r.left) / step)));
-    this.draw();
-  }
-
-  draw() {
-    const cv = this.cv, dpr = window.devicePixelRatio || 1, g = this.geo();
-    cv.width = Math.round(g.W * dpr); cv.height = Math.round(g.H * dpr);
-    const x = cv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.imageSmoothingEnabled = false;
-    x.fillStyle = css('--panel2'); x.fillRect(0, 0, g.W, g.H);
-    const cs = this.cs;
-    if (!cs.length) { x.fillStyle = css('--mute'); x.font = '14px Galmuri11, monospace'; x.fillText('차트 불러오는 중…', 12, 24); return; }
-    const up = css('--up'), dn = css('--dn'), mute = css('--mute');
-    const { lo, hi } = priceRange(cs, this.lines);
-    x.font = '11px Galmuri11, monospace';
-    // 오른쪽 가격 눈금 칸은 가장 긴 숫자에 맞춤 (비트코인처럼 큰 가격도 잘리지 않게)
-    this.padR = g.padR = Math.ceil(Math.max(...[lo, hi, cs[cs.length - 1].close].map(v => x.measureText(fmtPx(v)).width))) + 10;
-    const plotW = g.W - g.padR, step = plotW / cs.length, bw = Math.max(1, Math.floor(step * 0.7));
-    const Y = v => Math.round(g.top + (hi - v) / (hi - lo) * (g.priceH - g.top));
-    // 가로 격자 + 가격 눈금
-    x.font = '11px Galmuri11, monospace'; x.textBaseline = 'middle';
-    for (let i = 0; i <= 4; i++) {
-      const v = lo + (hi - lo) * i / 4, y = Y(v);
-      x.fillStyle = '#2b3263'; x.fillRect(0, y, plotW, 1);
-      x.fillStyle = mute; x.fillText(fmtPx(v), plotW + 4, y);
-    }
-    // 거래대금 막대 (최대값 기준)
-    const vmax = Math.max(...cs.map(c => c.value)) || 1;
-    cs.forEach((c, i) => {
-      const h = Math.max(1, Math.round(c.value / vmax * g.volH)), cx = Math.floor(i * step + (step - bw) / 2);
-      x.globalAlpha = 0.45; x.fillStyle = c.close >= c.open ? up : dn; x.fillRect(cx, g.volTop + g.volH - h, bw, h); x.globalAlpha = 1;
-    });
-    // 캔들 (한국식: 오르면 빨강, 내리면 파랑)
-    cs.forEach((c, i) => {
-      const cx = Math.floor(i * step + (step - bw) / 2), mid = cx + Math.floor(bw / 2);
-      x.fillStyle = c.close >= c.open ? up : dn;
-      x.fillRect(mid, Y(c.high), 1, Math.max(1, Y(c.low) - Y(c.high)));
-      const yo = Y(Math.max(c.open, c.close)), yc = Y(Math.min(c.open, c.close));
-      x.fillRect(cx, yo, bw, Math.max(1, yc - yo));
-    });
-    // EMA20
-    const e20 = ema(cs.map(c => c.close), 20);
-    x.strokeStyle = '#f3ead2aa'; x.lineWidth = 1; x.beginPath();
-    e20.forEach((v, i) => { const px = i * step + step / 2; i ? x.lineTo(px, Y(v)) : x.moveTo(px, Y(v)); }); x.stroke();
-    // 보유 선 (점선) + 오른쪽 이름표
-    for (const l of this.lines) {
-      if (!(l.v > 0)) continue;
-      const y = Y(l.v); x.fillStyle = l.c;
-      for (let px = 0; px < plotW; px += 6) x.fillRect(px, y, 3, 1);
-      // 이름표는 왼쪽 안쪽에 (오른쪽 현재가 이름표와 겹치지 않게)
-      const t = `${l.t} ${fmtPx(l.v)}`, tw = x.measureText(t).width + 6;
-      x.fillRect(2, y - 7, tw, 14); x.fillStyle = css('--line'); x.fillText(t, 5, y);
-    }
-    // 현재가 이름표
-    const last = cs[cs.length - 1], yl = Y(last.close);
-    x.fillStyle = last.close >= last.open ? up : dn; x.fillRect(plotW, yl - 8, g.padR, 16);
-    x.fillStyle = '#fff'; x.fillText(fmtPx(last.close), plotW + 3, yl);
-    // 누른 캔들 표시
-    const s = this.sel >= 0 ? cs[this.sel] : last;
-    if (this.sel >= 0) { x.fillStyle = '#ffffff22'; x.fillRect(Math.floor(this.sel * step), 0, Math.ceil(step), g.H); }
+  clear() { this.cs = []; this.key = ''; if (this.chart) { this.candles.setData([]); this.vol.setData([]); this.e20.setData([]); } this.info.textContent = '차트 불러오는 중…'; }
+  showInfo(s) {
+    if (!s) return;
     const chg = (s.close / s.open - 1) * 100;
     this.info.innerHTML = `<span>${s.t.slice(5, 16).replace('T', ' ')}</span> 시 <b>${fmtPx(s.open)}</b> 고 <b class="up">${fmtPx(s.high)}</b> 저 <b class="dn">${fmtPx(s.low)}</b> 종 <b>${fmtPx(s.close)}</b> <b class="${chg >= 0 ? 'up' : 'dn'}">${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%</b> · 거래대금 ${Math.round(s.value / 1e6).toLocaleString('ko-KR')}백만`;
   }

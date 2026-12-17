@@ -62,3 +62,40 @@ export function checkExit(pos, price, ph, cfg, now = Date.now()) {
   if (cfg.timeStopMin > 0 && now - pos.openedAt >= cfg.timeStopMin * 60e3 && price < pos.entry + 0.5 * R) return 'time';
   return '';
 }
+
+// ── 보호 장치 (freqtrade Protections 방식을 우리 일지에 맞게 옮김) ─────────────
+// trades: 끝난 거래 일지 [{at(ISO, 판 시각), market, name, pnl, why}]. 매수 문턱은 건드리지 않고, 나쁜 흐름일 때만 쉬게 함
+export const PROTECT = {
+  streakN: 2, streakWinMin: 90, streakPauseMin: 60,   // 90분 안에 손실 2번 → 마지막 손실 뒤 60분 신규 매수 쉼
+  coinCoolMin: 120,                                  // 손실 난 코인은 120분 동안 다시 안 삼
+  coinDays: 7, coinMinTrades: 2,                     // 최근 7일 같은 코인 2번 이상 거래해서 합계 손실이면 그 코인 쉼
+  ddHours: 72, ddMult: 2,                            // 최근 72시간 실현 손실이 하루 한도의 2배를 넘으면 신규 매수 쉼
+};
+const at = t => Date.parse(t.at);
+export function protectBlock(trades, cfg, market = '', now = Date.now(), P = PROTECT) {
+  if (cfg.protect === false) return '';
+  const done = trades.filter(t => Number.isFinite(at(t)) && at(t) <= now);
+  const losses = done.filter(t => t.pnl < 0);
+  // 1) 연속 손실 쉬기
+  const recent = losses.filter(t => now - at(t) <= P.streakWinMin * 60e3);
+  if (recent.length >= P.streakN) {
+    const until = Math.max(...recent.map(at)) + P.streakPauseMin * 60e3;
+    if (now < until) return `🛡 보호: ${P.streakWinMin}분 안에 손실 ${recent.length}번이라 ${Math.ceil((until - now) / 60e3)}분 쉽니다`;
+  }
+  // 2) 최근 손실 누적 (며칠에 걸친 낙폭)
+  const ddKRW = done.filter(t => now - at(t) <= P.ddHours * 3600e3).reduce((s, t) => s + (t.pnl || 0), 0);
+  const ddLim = (cfg.capitalKRW || 0) * (cfg.dailyLossPct || 2) * P.ddMult / 100;
+  if (ddLim > 0 && ddKRW <= -ddLim) return `🛡 보호: 최근 ${P.ddHours / 24}일 실현 손익 ${Math.round(ddKRW).toLocaleString()}원 (하루 한도의 ${P.ddMult}배 넘음)이라 신규 매수를 쉽니다`;
+  if (!market) return '';
+  return coinProtect(done, market, now, P);
+}
+// 코인별: 손실 직후 재진입 금지 · 자주 잃는 코인 쉬기
+export function coinProtect(done, market, now = Date.now(), P = PROTECT) {
+  const mine = done.filter(t => t.market === market);
+  const lastLoss = mine.filter(t => t.pnl < 0).map(at).sort((a, b) => b - a)[0];
+  if (lastLoss && now - lastLoss < P.coinCoolMin * 60e3) return `🛡 보호: ${mine[0].name || market}은 ${Math.round((now - lastLoss) / 60e3)}분 전에 손실이 나서 ${P.coinCoolMin}분 동안 다시 사지 않습니다`;
+  const week = mine.filter(t => now - at(t) <= P.coinDays * 86400e3);
+  const net = week.reduce((s, t) => s + (t.pnl || 0), 0);
+  if (week.length >= P.coinMinTrades && net < 0) return `🛡 보호: ${mine[0].name || market}은 최근 ${P.coinDays}일 ${week.length}번 거래 합계 ${Math.round(net).toLocaleString()}원 손실이라 쉽니다`;
+  return '';
+}

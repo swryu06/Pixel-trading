@@ -5,7 +5,7 @@ import { snapshot, coinPick } from './market.js';
 import { simReport } from './simtalk.js';
 import { runResearch, reflect, scoreNeed, recheckWait } from './agents.js';
 import { phase, toHM, addExtra, endExtra } from './schedule.js';
-import { entryBlock, sizePlan, checkExit, roundTripPct } from './risk.js';
+import { entryBlock, sizePlan, checkExit, roundTripPct, protectBlock, coinProtect } from './risk.js';
 import { Broker } from './broker.js';
 import * as J from './journal.js';
 import * as S from './store.js';
@@ -292,7 +292,8 @@ export class Engine {
   block(ph, market) {
     if (['constrained', 'stopped'].includes(this.brakeLevel)) return `서킷 브레이커 ${BREAKER_WORD[this.brakeLevel]} 단계`;
     if (this.down) return `빗썸 응답 이상 (${this.down.why})`;
-    return entryBlock({ ph, st: this.st, cfg: this.cfg, equity: this.equity(), unrealized: this.unrealized(), market });
+    return entryBlock({ ph, st: this.st, cfg: this.cfg, equity: this.equity(), unrealized: this.unrealized(), market })
+      || (ph.phase === 'trade' ? protectBlock(J.trades(), this.cfg, market) : '');
   }
   // 결재 카드 닫기: answer 가 있으면 답, 없으면 dismiss
   closeAsk(answer, note = '') {
@@ -325,6 +326,12 @@ export class Engine {
       const scanCfg = this.autoOn && this.st.auto.coins.length ? { ...this.cfg, favorites: this.st.auto.coins, coinMode: 'only' } : this.cfg;
       const snap = await snapshot(this.api, scanCfg, m => this.log(m), { minutesLeft: ph.minutesLeft });
       this.ui.busy('SIM', false);
+      // 🛡 보호 장치: 최근 손실 난 코인은 회의 후보에서 미리 뺌 (AI 비용 아낌)
+      if (this.cfg.protect !== false) {
+        const done = J.trades();
+        const cut = snap.picks.map(p => [p, coinProtect(done, p.market)]).filter(([, w]) => w);
+        if (cut.length) { snap.picks = snap.picks.filter(p => !cut.some(([q]) => q === p)); cut.forEach(([, w]) => this.log(w)); }
+      }
       const sr = simReport(snap, this.cfg);
       if (sr) { this.ui.note?.('SIM', sr.note); this.ui.say('SIM', sr.text); }
       // 급변 감시용: 이번에 훑어본 코인 가격 (다음 정기 분석 전에 급등하면 회의를 앞당김)
