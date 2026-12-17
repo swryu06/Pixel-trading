@@ -27,6 +27,7 @@
     <span id="mode" class="chip">가상</span>
     <span id="phase" class="chip">시간표</span>
     <span id="aicost" class="chip dim">AI 0원</span>
+    <button type="button" id="b-sleep" class="chip sleepbtn" aria-label="절전 화면">🌙 절전</button>
   </div>
 </header>
 
@@ -188,6 +189,7 @@
   </section>
 </main>
 
+<div id="sleep" class="hide" role="dialog" aria-label="절전 화면"><div id="sleep-box"></div></div>
 <div id="autosheet" class="sheet hide" role="dialog" aria-modal="true" aria-labelledby="auto-h"><div class="card auto-card" id="auto-card"></div></div>
 <div id="sheet" class="sheet hide" role="dialog" aria-modal="true" aria-labelledby="sheet-name"><div class="card" id="sheet-card"></div></div>
 

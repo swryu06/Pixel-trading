@@ -22,7 +22,7 @@ const CAUSE_WORD = { repeat_loop: '같은 주문이 반복 거절됨', spend: 'A
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 export const MODE_LABEL = { dry: '가상', live: '실전', hand: '직접' };
-export const EXIT_LABEL = { stop: '손절', target: '익절', partial: '절반 익절', trailstop: '추적 익절', time: '시간 손절', warning: '유의 종목 정리', cutoff: '반납 전 정리', manual: '수동 매도' };
+export const EXIT_LABEL = { stop: '손절', target: '익절', partial: '절반 익절', trailstop: '추적 익절', time: '시간 손절', warning: '유의 종목 정리', cutoff: '반납 전 정리', manual: '수동 매도', autoend: '오토 종료 정리' };
 
 // 지난 회의 뒤로 바뀐 게 없나: 같은 후보, 가격이 각각 max(0.5%, ATR 절반) 안, 사지 않기로 했던 회의, 분석 간격 3번 안
 export function unchanged(prev, snap, everyMin, now = Date.now()) {
@@ -68,7 +68,7 @@ export class Engine {
   }
   // ── 오토 모드: 결재 없이 자동 매수. 손절·한도 같은 코드 안전장치는 그대로.
   get autoOn() { return !!this.st.auto?.on; }
-  startAuto({ coins = [], maxBuys = null, untilMs = null, minConf = this.cfg.minConfidence }) {
+  startAuto({ coins = [], maxBuys = null, untilMs = null, minConf = this.cfg.minConfidence, sellAtEnd = false }) {
     if (this.st.kill) throw new Error('긴급정지 중에는 오토 모드를 켤 수 없습니다');
     if (!this.llm.ready) throw new Error('설정에서 Claude 키를 먼저 넣어 주세요');
     if (this.cfg.mode === 'hand') throw new Error('직접 주문 모드에서는 대표님이 빗썸 앱에서 주문하셔야 해서 오토 모드를 쓸 수 없습니다');
@@ -79,19 +79,36 @@ export class Engine {
       const sameDay = new Date(untilMs).toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' }) === this.ph().kst.date;
       this.cfg.schedule = addExtra(this.cfg.schedule, sameDay ? hm : '23:59'); S.save('settings', this.cfg);
     }
-    this.st.auto = { on: true, coins: coins.map(c => c.toUpperCase()), maxBuys, bought: 0, untilMs, minConf, startedAt: Date.now() };
+    this.st.auto = { on: true, coins: coins.map(c => c.toUpperCase()), maxBuys, bought: 0, untilMs, minConf, sellAtEnd: !!(untilMs && sellAtEnd), startedAt: Date.now() };
     this.st.lastCycle = 0; // 바로 분석 시작
     this.save();
     const lim = maxBuys ? `${maxBuys}번` : `하루 한도(${this.cfg.maxTradesPerDay}번)까지`;
-    const end = untilMs ? `, ${new Date(untilMs).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}에 종료` : '';
+    const end = untilMs ? `, ${new Date(untilMs).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}에 종료${this.st.auto.sellAtEnd ? '하고 보유 코인을 모두 팝니다' : ''}` : '';
     this.ui.say('ACE', `⚡ 오토 모드 시작! ${coins.length ? coins.join('·') : '전체 후보'} 대상, 확신 ${minConf} 이상이면 결재 없이 삽니다. 매수 ${lim}${end}.`);
     this.ui.render(this);
   }
   stopAuto(why = '대표님이 멈춤') {
     if (!this.st.auto?.on) return;
+    const sell = why === '종료 시각' && this.st.auto.sellAtEnd;
     this.st.auto.on = false; this.st.auto.endedAt = Date.now(); this.st.auto.why = why; this.save();
-    this.ui.say('ACE', `오토 모드를 끝냅니다 (${why}). 보유 코인은 손절·익절·정리 규칙대로 계속 관리합니다.`);
+    this.ui.say('ACE', sell ? `오토 모드를 끝냅니다 (${why}). 약속대로 보유 코인을 모두 팝니다.` : `오토 모드를 끝냅니다 (${why}). 보유 코인은 손절·익절·정리 규칙대로 계속 관리합니다.`);
+    this.ui.autoStopped?.(why, sell);
     this.ui.render(this);
+    return sell;
+  }
+  // 보유 코인 전부 시장가로 팔기 (오토 종료 정리). 결재 대기 카드도 닫음. 다 팔았으면 true
+  async sellAll(why = 'autoend') {
+    if (this.st.pending) this.closeAsk(null, '오토 종료');
+    const ps = [...this.st.positions];
+    if (ps.length) {
+      const ts = await this.api.ticker(ps.map(p => p.market)).catch(() => []);
+      for (const t of ts) this.prices[t.market] = +t.trade_price;
+      for (const pos of ps) await this.close(pos, why, this.prices[pos.market] || pos.entry).catch(e => this.log(`${pos.name} 정리 실패: ${e.message}`));
+    }
+    const left = this.st.positions.length;
+    this.ui.say('GUARD', left ? `⚠ ${left}개를 아직 못 팔았습니다. 손절·익절 감시는 계속합니다.` : ps.length ? `오토 종료: ${ps.length}개 모두 정리했습니다. 오늘 일은 여기까지예요.` : '오토 종료: 보유 코인이 없어 정리할 게 없습니다.');
+    this.ui.autoDone?.(left === 0);
+    return left === 0;
   }
   stopExtra() {
     this.cfg.schedule = endExtra(this.cfg.schedule); S.save('settings', this.cfg);
@@ -198,7 +215,7 @@ export class Engine {
     // 오토 모드 종료 조건
     const au = this.st.auto;
     if (au?.on) {
-      if (au.untilMs && Date.now() >= au.untilMs) this.stopAuto('종료 시각');
+      if (au.untilMs && Date.now() >= au.untilMs) { if (this.stopAuto('종료 시각')) await this.sellAll('autoend'); }
       else if (this.st.kill) this.stopAuto('긴급정지');
       else if (au.maxBuys && au.bought >= au.maxBuys && !this.st.positions.length) this.stopAuto(`매수 ${au.maxBuys}번 완료`);
     }

@@ -112,6 +112,12 @@ function claudeReply(body) {
   await page.click('#auto-go');
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('pt.state')).positions.length === 1, null, { timeout: 30000 }).catch(async e => { console.log(JSON.stringify((await page.evaluate(() => JSON.parse(localStorage.getItem('pt.console')))).slice(-8).map(x => x.who + ': ' + x.text), null, 1)); throw e; });
   const autoSt = await page.evaluate(() => JSON.parse(localStorage.getItem('pt.state')));
+  // 🌙 오토를 켜면 절전 화면(검은 화면, 사무실 그리기 멈춤) → 두 번 탭하면 돌아옴
+  const sleepOn = await page.evaluate(() => !document.querySelector('#sleep').classList.contains('hide') && window.__office.paused === true && /오토 1\/1/.test(document.querySelector('#sleep-box').innerText));
+  await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/07b-sleep.png' });
+  await page.click('#sleep', { position: { x: 20, y: 20 } }); await page.waitForTimeout(100); await page.click('#sleep', { position: { x: 20, y: 20 } }); await page.waitForTimeout(200);
+  const sleepOff = await page.evaluate(() => document.querySelector('#sleep').classList.contains('hide') && !window.__office.paused);
+  if (!sleepOn || !sleepOff) throw new Error('절전 화면 ' + sleepOn + ' ' + sleepOff);
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/08-auto-bought.png' });
   await page.click('[data-tab=trade]'); await page.waitForTimeout(300); await page.click('[data-sell]'); await page.waitForTimeout(1500);
   await page.waitForFunction(() => !JSON.parse(localStorage.getItem('pt.state')).auto.on, null, { timeout: 15000 });

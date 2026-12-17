@@ -249,3 +249,27 @@ test('addWaits: 같은 코인은 새 것으로, 최대 3개, 끄면 저장 안 �
   assert.equal(e.st.waits.length, 0);
   e.cfg.waitEntry = true;
 });
+
+test('오토 종료 시각: 전량 매도를 골랐으면 보유 코인을 모두 팔고, 안 골랐으면 그대로 관리', async () => {
+  for (const sellAtEnd of [true, false]) {
+    const { e, said } = await engine();
+    let done = null; const base = e.ui;
+    e.ui = new Proxy({}, { get: (_, k) => k === 'autoDone' ? ok => { done = ok; } : base[k] });
+    e.llm = { ...e.llm, ready: true };
+    e.st.positions = [pos(), pos({ id: 'p2', market: 'KRW-ETH', name: '이더리움', entry: 1000 })];
+    e.api = { ticker: async m => [].concat(m).map(x => ({ market: x, trade_price: x === 'KRW-BTC' ? '1e8' : '1005', trade_timestamp: Date.now() })), candles: async () => [], warnings: async () => [] };
+    e.broker = { sell: async (st, p, px) => ({ proceeds: p.qty * px, avg: px, fee: 0, qty: p.qty }) };
+    e.startAuto({ coins: [], maxBuys: 3, untilMs: Date.now() + 60e3, minConf: 70, sellAtEnd });
+    assert.equal(e.st.auto.sellAtEnd, sellAtEnd);
+    e.st.auto.untilMs = Date.now() - 1;
+    await e.tick();
+    assert.equal(e.st.auto.on, false);
+    if (sellAtEnd) {
+      assert.equal(e.st.positions.length, 0); assert.equal(done, true);
+      assert.equal(J.trades().at(-1).why, 'autoend');
+      assert.ok(said.some(t => t.includes('모두 정리')));
+    } else {
+      assert.equal(e.st.positions.length, 2); assert.equal(done, null);
+    }
+  }
+});

@@ -198,3 +198,12 @@ form,section.tab,.card{max-width:100%;min-width:0}
 label{overflow-wrap:anywhere}
 /* 어떤 요소가 화면보다 넓어져도 페이지가 옆으로 늘어나지 않게 (clip은 sticky를 깨지 않음) */
 html,body{overflow-x:clip;max-width:100%}
+
+/* 🌙 절전 화면 */
+#sleep{position:fixed;inset:0;z-index:9999;background:#000;display:flex;align-items:center;justify-content:center;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+#sleep.hide{display:none}
+#sleep-box{color:#5a5f7a;font-size:14px;line-height:1.7;text-align:center;transition:transform 2s}
+#sleep-box .clk{font-size:40px;color:#7a7f9a}
+#sleep-box .up{color:#8a3a3a}#sleep-box .dn{color:#33508a}
+#sleep-box .hint{margin-top:14px;font-size:11px;color:#3a3e55}
+.sleepbtn{cursor:pointer;border:2px solid #2e3668;background:#11163a;color:var(--ink)}

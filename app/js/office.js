@@ -306,7 +306,8 @@ export class Office {
     canvas.addEventListener('click', e => this.tap(e));
     const loop = now => {
       const dt = Math.min(200, now - this.prev);
-      if (dt >= 66) { this.prev = now; this.t += dt; this.step(dt); this.draw(); }
+      if (this.paused) this.prev = now; // 🌙 절전 화면: 그리기 멈춤 (배터리)
+      else if (dt >= 66) { this.prev = now; this.t += dt; this.step(dt); this.draw(); }
       requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
