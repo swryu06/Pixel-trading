@@ -168,8 +168,9 @@
       <h2>🎲 SIM 시뮬 관문 (AI 0원)</h2>
       <div class="two"><label>관문<select name="simGate"><option value="true">켬: 승산 있을 때만 회의 (추천)</option><option value="false">끔: 항상 회의</option></select></label><label>최소 승률 % (수수료 빼고 이익)<input name="simMinWin" type="number" step="1" min="20" max="80"></label></div>
       <div class="two"><label>팀 눈높이 검사<select name="teamCheck"><option value="true">켬: 팀이 늘 거절하는 모양은 미리 뺌 (추천)</option><option value="false">끔</option></select></label><label>아깝게 탈락 채우기<select name="nearFill"><option value="false">끔: 통과한 코인만 (추천)</option><option value="true">켬: 🟡로 3개까지 채움</option></select></label></div>
-      <div class="two"><label>최대 심사 수<select name="maxReview"><option value="3">3순위까지 (추천, 3순위는 AI 예산 30% 넘게 남을 때만)</option><option value="2">2순위까지</option><option value="1">1순위만</option></select></label><label>⏳ 눌림 대기<select name="waitEntry"><option value="true">켬: "비싸다"면 더 낮은 가격을 1시간 기다림 (추천)</option><option value="false">끔</option></select></label></div>
-      <div class="two"><label>🛡 보호 장치<select name="protect"><option value="true">켬: 연속 손실·자주 잃는 코인·며칠 낙폭이면 쉼 (추천)</option><option value="false">끔</option></select></label></div>
+      <div class="two"><label>최대 심사 수<select name="maxReview"><option value="3">3순위까지 (추천)</option><option value="2">2순위까지</option><option value="1">1순위만</option></select></label><label>⏳ 눌림 대기<select name="waitEntry"><option value="true">켬 (추천)</option><option value="false">끔</option></select></label></div>
+      <div class="two"><label>🛡 보호 장치<select name="protect"><option value="true">켬 (추천)</option><option value="false">끔</option></select></label></div>
+      <p class="note">최대 심사 수: 1순위가 떨어지면 다음 순위도 같은 기준으로 심사 (3순위는 AI 예산이 30% 넘게 남을 때만). ⏳ 눌림 대기: "좋은데 비싸다"면 더 낮은 가격을 1시간 기다렸다가 재확인. 🛡 보호 장치: 연속 손실·손실 난 코인·며칠 낙폭이면 신규 매수를 잠깐 쉼.</p>
       <p class="note">팀 눈높이 검사: 시뮬을 통과해도 1시간 하락 추세·과열·선물 롱 과열·비트코인 급락장이면 회의 전에 뺍니다. 열린 회의가 매수로 이어지게 해서 관망 회의 비용을 아낍니다. 기록 탭 🚦 카드에서 "회의 → 매수 전환율"을 볼 수 있습니다.</p>
       <label>서킷 브레이커 마지막 단계<select name="breakerHardStop"><option value="false">신규 매수 중단까지 (기본)</option><option value="true">긴급정지까지</option></select></label>
       <fieldset class="coins"><legend>분석할 코인</legend>
