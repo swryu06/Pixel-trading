@@ -15,7 +15,23 @@ const slimRel = x => 'error' in x ? { error: x.error } : { beta: x.beta, correla
 
 // 스테이블코인: 달러에 묶여 환율만큼만 움직여서 단타 대상이 아님 (수수료만 나감)
 export const STABLE = new Set(['USDT', 'USDC', 'USDS', 'USDE', 'USD1', 'USDP', 'DAI', 'TUSD', 'FDUSD', 'PYUSD', 'BUSD', 'RLUSD', 'USDD', 'GUSD', 'EURC']);
-export const SCAN_MAX = 30;
+export const SCAN_MAX = 50;
+// 후보 풀 넓이와 최소 유동성: 거래대금 상위 SCAN_TOP개 + 상위 MOVER_TOP개 중 상승률 상위 MOVER_N개.
+// 하루 거래대금이 MIN_VALUE_KRW 미만이거나 1호가 차이가 MAX_SPREAD_PCT 초과면 뺌 (작은 코인은 사자마자 손해로 시작)
+export const SCAN_TOP = 50, MOVER_TOP = 100, MOVER_N = 15, MIN_VALUE_KRW = 5e8, MAX_SPREAD_PCT = 0.15;
+export function spreadPct(ob) {
+  const u = ob?.orderbook_units?.[0];
+  return u && u.bid_price > 0 ? (u.ask_price - u.bid_price) / u.bid_price * 100 : null;
+}
+// tradable: 경고·스테이블 뺀 티커(거래대금 내림차순), spreads: {market: %} (못 받은 코인은 검사 생략)
+export function buildPool(tradable, fav, spreads, cfg) {
+  const ok = t => +t.acc_trade_price_24h >= MIN_VALUE_KRW && !(spreads[t.market] > MAX_SPREAD_PCT);
+  const liquid = tradable.slice(0, SCAN_TOP).filter(ok);
+  const movers = tradable.slice(0, MOVER_TOP).filter(t => +t.signed_change_rate > 0 && ok(t)).sort((a, b) => b.signed_change_rate - a.signed_change_rate).slice(0, MOVER_N);
+  const dropped = tradable.slice(0, MOVER_TOP).filter(t => !ok(t)).length;
+  const pool = cfg.coinMode === 'only' ? fav : [...new Set([...fav, ...movers.map(t => t.market), ...liquid.map(t => t.market)])];
+  return { pool: pool.slice(0, SCAN_MAX), dropped };
+}
 export const MIN_PICKS = 3;
 // 팀 눈높이 사전 검사 (AI 0원): SIM은 통과해도 팀이 늘 거절하는 모양(1시간 하락 추세, 과열, 롱 과열, 비트코인 급락장)은
 // 회의 전에 걸러서 "열린 회의는 대부분 매수로" 이어지게 합니다.
@@ -48,19 +64,26 @@ export async function snapshot(api, cfg, log = () => {}, { minutesLeft = 240 } =
   for (let i = 0; i < krw.length; i += 100) tickers.push(...await api.ticker(krw.slice(i, i + 100).map(m => m.market)));
   const byM = Object.fromEntries(tickers.map(t => [t.market, t]));
 
-  // 후보 풀: 고른 코인 + 오늘 오르는 코인(거래대금 상위 80개 중 상승률 상위 12개) + 거래대금 상위 30개. 최대 30개를 SIM으로 봄
+  // 후보 풀: 고른 코인 + 오늘 오르는 코인 + 거래대금 상위 코인 (거래대금·호가 차이 최소 기준 통과만). 최대 SCAN_MAX개를 SIM으로 봄
   const tradable = tickers.filter(t => !warned.has(t.market) && !isStable(t.market)).sort((a, b) => b.acc_trade_price_24h - a.acc_trade_price_24h);
-  const liquid = tradable.slice(0, 30);
-  const movers = tradable.slice(0, 80).filter(t => +t.signed_change_rate > 0).sort((a, b) => b.signed_change_rate - a.signed_change_rate).slice(0, 12);
   const fav = cfg.favorites.map(s => `KRW-${s}`).filter(m => byM[m] && !warned.has(m) && !isStable(m));
   if (cfg.favorites.some(s => STABLE.has(s))) log('고른 코인 중 스테이블코인(USDT 등)은 단타 의미가 없어 뺐습니다.');
-  const pool = cfg.coinMode === 'only' ? fav : [...new Set([...fav, ...movers.map(t => t.market), ...liquid.map(t => t.market)])];
+  const spreads = {};
+  if (cfg.coinMode !== 'only') {
+    const top = tradable.slice(0, MOVER_TOP).map(t => t.market);
+    for (let i = 0; i < top.length; i += 30) {
+      const obs = await api.orderbook(top.slice(i, i + 30)).catch(() => []);
+      for (const ob of obs || []) { const sp = spreadPct(ob); if (sp != null) spreads[ob.market] = sp; }
+    }
+  }
+  const { pool, dropped } = buildPool(tradable, fav, spreads, cfg);
+  if (dropped) log(`거래대금이 적거나 호가 차이가 큰 코인 ${dropped}개는 후보에서 뺐습니다.`);
   if (!pool.length) log('고른 코인이 없거나 빗썸에서 거래할 수 없습니다. 설정에서 코인을 골라 주세요.');
 
   const usdt = byM['KRW-USDT'] ? +byM['KRW-USDT'].trade_price : null;
   const btc = byM['KRW-BTC'];
   const scored = [];
-  for (const m of pool.slice(0, SCAN_MAX)) {
+  for (const m of pool) {
     try {
       const c15 = normCandles(await api.candles(m, 15, 200));
       const c60 = normCandles(await api.candles(m, 60, 120));

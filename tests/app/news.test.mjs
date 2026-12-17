@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { parseFeed, gatherNews, rssReuse, articleId, tagMarket, FEEDS, fetchFeed } from '../../app/js/news.js';
 import { nova } from '../../app/js/agents.js';
 
-const NOW = Date.parse('2026-12-16T10:00:00Z');
+const NOW = Date.now(); // nova()는 실제 시계로 24시간 안 기사만 보므로 테스트 기사도 지금 기준으로 만듦
 const rfc = h => new Date(NOW - h * 3600e3).toUTCString();
 const gnItem = (t, src, h) => `<item><title>${t} - ${src}</title><link>https://news.google.com/rss/articles/x${encodeURIComponent(t)}</link><pubDate>${rfc(h)}</pubDate><description>&lt;a href="x"&gt;${t}&lt;/a&gt;&amp;nbsp;&lt;font&gt;${src}&lt;/font&gt;</description><source url="https://s">${src}</source></item>`;
 const GN = items => `<?xml version="1.0"?><rss><channel><title>g</title>${items.join('')}</channel></rss>`;

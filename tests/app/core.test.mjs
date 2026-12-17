@@ -167,3 +167,14 @@ test('차트: 코인 목록 순서·중복 제거, 가격 범위에 보유 선 �
   assert.deepEqual(ema([1, 1, 1], 20), [1, 1, 1]);
   assert.equal(fmtPx(140000000), (140000000).toLocaleString('ko-KR')); assert.equal(fmtPx(0.012345), '0.01235');
 });
+
+test('후보 풀: 거래대금 최소 기준·호가 차이 기준으로 작은 코인 뺌, 고른 코인은 유지', async () => {
+  const { buildPool, spreadPct, MIN_VALUE_KRW } = await import('../../app/js/market.js');
+  assert.equal(+spreadPct({ orderbook_units: [{ ask_price: 1001, bid_price: 1000 }] }).toFixed(3), 0.1);
+  const t = (m, v, chg = 0.01) => ({ market: m, acc_trade_price_24h: v, signed_change_rate: chg });
+  const tradable = [t('KRW-BTC', 1e11), t('KRW-WIDE', 5e9, 0.2), t('KRW-THIN', MIN_VALUE_KRW / 2, 0.3)];
+  const { pool, dropped } = buildPool(tradable, ['KRW-FAV'], { 'KRW-WIDE': 0.4, 'KRW-BTC': 0.02 }, { coinMode: 'auto' });
+  assert.deepEqual(pool, ['KRW-FAV', 'KRW-BTC']);
+  assert.equal(dropped, 2);
+  assert.deepEqual(buildPool(tradable, ['KRW-FAV'], {}, { coinMode: 'only' }).pool, ['KRW-FAV']);
+});

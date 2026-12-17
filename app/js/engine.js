@@ -11,7 +11,7 @@ import * as J from './journal.js';
 import * as S from './store.js';
 import { CircuitBreaker, openQuestion, waitsOnHuman } from '../vendor/upstream.mjs';
 import { registerSecrets } from './redact.js';
-export const MIN_HOLD_MIN = 45; // 이보다 짧게 들고 가야 하면 회의 안 함
+export const MIN_HOLD_MIN = 30; // 이보다 짧게 들고 가야 하면 회의 안 함 (기본 '반납 60분 전 신규 금지 · 30분 전 정리'와 같은 선)
 export const PROBE_MULT = 0.25; // 맛보기 매수 크기 (평소 대비)
 
 // Munder Difflin 서킷 브레이커 단계 → 회사 행동
