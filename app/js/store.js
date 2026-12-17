@@ -39,6 +39,8 @@ export const DEFAULT_SETTINGS = {
   maxTradesPerDay: 4,
   maxOpen: 2,
   minConfidence: 65,              // 최종 판정 확신도가 이 이상이어야 제안
+  secondLook: true,               // 1순위가 떨어지면 점수 기준을 넘은 2순위도 같은 기준으로 심사
+  waitEntry: true,                // "좋은데 지금은 비싸다" → 더 낮은 진입가를 기다렸다가 재확인
   probeBand: 10,                  // 확신이 기준보다 이만큼 이내로 낮으면 1/4 금액 맛보기 매수 (0=끔)
   debateRounds: 1,
   analysisEveryMin: 45,
@@ -55,6 +57,7 @@ export const DEFAULT_SETTINGS = {
 export const DEFAULT_STATE = {
   cash: null,             // dry 모드 가상 현금 (null 이면 capitalKRW 로 시작)
   positions: [],          // {id, market, qty, entry, stop, target, openedAt, cost, plan, mode}
+  waits: [],              // ⏳ 눌림 대기 {market, name, entry, ref, dropPct, atrPct, by, setAt, expiresAt, zen, bull, bear, views, regime}
   day: { date: '', trades: 0, realized: 0, aiKRW: 0, startEquity: 0, blocked: '' },
   pending: null,          // 승인 대기 중인 제안
   auto: null,             // 오토 모드 {on, coins[], maxBuys(null=하루 한도까지), bought, until(ms|null), minConf, startedAt}

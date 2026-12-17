@@ -72,6 +72,7 @@
   <section id="tab-trade" class="tab">
     <div class="px card"><h2>오늘</h2><div id="today" class="grid3"></div></div>
     <div class="px card"><h2>보유 코인</h2><div id="positions"></div></div>
+    <div class="px card"><h2>⏳ 눌림 대기</h2><div id="waits"></div></div>
     <div class="px card"><h2>최근 분석 후보</h2><div id="board"></div></div>
     <div class="px card"><h2>최근 거래</h2><div id="recent"></div></div>
   </section>
@@ -167,6 +168,7 @@
       <h2>🎲 SIM 시뮬 관문 (AI 0원)</h2>
       <div class="two"><label>관문<select name="simGate"><option value="true">켬: 승산 있을 때만 회의 (추천)</option><option value="false">끔: 항상 회의</option></select></label><label>최소 승률 % (수수료 빼고 이익)<input name="simMinWin" type="number" step="1" min="20" max="80"></label></div>
       <div class="two"><label>팀 눈높이 검사<select name="teamCheck"><option value="true">켬: 팀이 늘 거절하는 모양은 미리 뺌 (추천)</option><option value="false">끔</option></select></label><label>아깝게 탈락 채우기<select name="nearFill"><option value="false">끔: 통과한 코인만 (추천)</option><option value="true">켬: 🟡로 3개까지 채움</option></select></label></div>
+      <div class="two"><label>2순위도 심사<select name="secondLook"><option value="true">켬: 1순위가 떨어지면 기준 넘은 2순위도 (추천)</option><option value="false">끔: 1순위만</option></select></label><label>⏳ 눌림 대기<select name="waitEntry"><option value="true">켬: "비싸다"면 더 낮은 가격을 1시간 기다림 (추천)</option><option value="false">끔</option></select></label></div>
       <p class="note">팀 눈높이 검사: 시뮬을 통과해도 1시간 하락 추세·과열·선물 롱 과열·비트코인 급락장이면 회의 전에 뺍니다. 열린 회의가 매수로 이어지게 해서 관망 회의 비용을 아낍니다. 기록 탭 🚦 카드에서 "회의 → 매수 전환율"을 볼 수 있습니다.</p>
       <label>서킷 브레이커 마지막 단계<select name="breakerHardStop"><option value="false">신규 매수 중단까지 (기본)</option><option value="true">긴급정지까지</option></select></label>
       <fieldset class="coins"><legend>분석할 코인</legend>

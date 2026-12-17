@@ -267,84 +267,146 @@ export async function runResearch(llm, ctx, io) {
     io.say('ZEN', `점수가 가장 높은 ${top ? top.name : '후보'}도 ${top ? top.total : 0}점이라 기준(${need}점)에 못 미칩니다. 토론 없이 관망합니다.`);
     return { ...base, decision: 'HOLD', reason: 'weak' };
   }
-  io.gather?.(['NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI'], ['BULL', 'BEAR', 'ZEN']); // 📄 자료 정리 끝 → 토론 팀에게 서류
-  const pick = ctx.snap.picks.find(p => p.market === top.market);
-  const myEv = ev.filter(e => e.market === top.market || e.market === '*');
-  const evText = myEv.map(e => `[${e.id}] ${e.text}`).join('\n');
-  const lessons = io.recall(top.market, [v.regime, pick.f.trend1h === 'up' ? 'uptrend' : 'downtrend']);
-  const dataText = `대상: ${pick.name} (${pick.market})\n수치: ${JSON.stringify(fmtPick(pick))}\n근거 목록:\n${evText}\n시장 분위기: ${v.regime}\n지난 거래에서 배운 점:\n${lessonsText(lessons)}`;
+  // 3)~7) 후보 하나를 토론 → 판정 → 계획 → 리스크 → 최종까지 심사
+  const judge = async top => {
+    const pick = ctx.snap.picks.find(p => p.market === top.market);
+    const myEv = ev.filter(e => e.market === top.market || e.market === '*');
+    const evText = myEv.map(e => `[${e.id}] ${e.text}`).join('\n');
+    const lessons = io.recall(top.market, [v.regime, pick.f.trend1h === 'up' ? 'uptrend' : 'downtrend']);
+    const dataText = `대상: ${pick.name} (${pick.market})\n수치: ${JSON.stringify(fmtPick(pick))}\n근거 목록:\n${evText}\n시장 분위기: ${v.regime}\n지난 거래에서 배운 점:\n${lessonsText(lessons)}`;
 
-  // 3) BULL ↔ BEAR
-  const hist = [];
-  const close = top.total < need + 1 && ctx.cfg.debateRounds < 3;
-  const rounds = ctx.cfg.debateRounds + (close ? 1 : 0);
-  if (close) io.say('ZEN', `${pick.name} 점수(${top.total})가 기준(${need}) 바로 위 경계선이라, 토론을 한 판 더 하겠습니다.`);
-  for (let r = 0; r < rounds; r++) {
-    for (const side of ['BULL', 'BEAR']) {
-      io.busy(side, true);
-      const role = side === 'BULL' ? '지금 사야 하는 이유를 강하게 주장합니다. 상대 반론의 약점을 근거로 반박합니다.' : '지금 사면 안 되는 이유를 강하게 주장합니다. 상대 주장의 약점과 하락 위험을 근거로 반박합니다.';
-      const r1 = await llm.ask({
-        system: preamble(side, ctx) + '\n' + role + ' 3~4문장, 근거 ID 인용 필수.',
-        user: `${dataText}\n\n지금까지 토론:\n${hist.map(h => `${h.who}: ${h.text}`).join('\n') || '(처음)'}`,
-        effort: 'medium', maxTokens: 4000, tier: 'debate', who: side,
-      });
-      hist.push({ who: side, text: r1.text });
-      note(side, { summary: `${pick.name} 토론`, sections: [{ h: `${pick.name} 토론 (${side === 'BULL' ? '사자' : '사지 말자'})`, items: hist.filter(h => h.who === side).map((h, i) => ({ t: `${i + 1}라운드`, body: h.text })) }] });
-      io.busy(side, false); io.say(side, r1.text);
+    // 3) BULL ↔ BEAR
+    const hist = [];
+    const close = top.total < need + 1 && ctx.cfg.debateRounds < 3;
+    const rounds = ctx.cfg.debateRounds + (close ? 1 : 0);
+    if (close) io.say('ZEN', `${pick.name} 점수(${top.total})가 기준(${need}) 바로 위 경계선이라, 토론을 한 판 더 하겠습니다.`);
+    for (let r = 0; r < rounds; r++) {
+      for (const side of ['BULL', 'BEAR']) {
+        io.busy(side, true);
+        const role = side === 'BULL' ? '지금 사야 하는 이유를 강하게 주장합니다. 상대 반론의 약점을 근거로 반박합니다.' : '지금 사면 안 되는 이유를 강하게 주장합니다. 상대 주장의 약점과 하락 위험을 근거로 반박합니다.';
+        const r1 = await llm.ask({
+          system: preamble(side, ctx) + '\n' + role + ' 3~4문장, 근거 ID 인용 필수.',
+          user: `${dataText}\n\n지금까지 토론:\n${hist.map(h => `${h.who}: ${h.text}`).join('\n') || '(처음)'}`,
+          effort: 'medium', maxTokens: 4000, tier: 'debate', who: side,
+        });
+        hist.push({ who: side, text: r1.text });
+        note(side, { summary: `${pick.name} 토론`, sections: [{ h: `${pick.name} 토론 (${side === 'BULL' ? '사자' : '사지 말자'})`, items: hist.filter(h => h.who === side).map((h, i) => ({ t: `${i + 1}라운드`, body: h.text })) }] });
+        io.busy(side, false); io.say(side, r1.text);
+      }
     }
+    const debate = hist.map(h => `${h.who}: ${h.text}`).join('\n');
+
+    // 4) ZEN 판정
+    io.busy('ZEN', true);
+    const z = (await llm.ask({
+      system: preamble('ZEN', ctx) + '\n토론을 심판합니다. 말을 잘한 쪽이 아니라 근거가 강한 쪽을 고릅니다. 양쪽 근거를 비교해 더 강한 쪽으로 판정하세요. 양쪽 다 일리 있다는 이유만으로 HOLD로 피하지 마세요. HOLD는 근거가 정말 팽팽하거나 판단할 데이터가 없을 때만 씁니다. 최종 매수 여부는 ACE가 한 번 더 깐깐하게 보고, 손절·손실 한도는 코드가 지키므로 당신은 근거의 강약 판정에 집중하세요. conviction 은 근거의 강도를 솔직하게 매기세요. 무효화 조건(이렇게 되면 틀린 것)을 꼭 적습니다. ' + WAIT_RULE + ' 판정 전에 아래 thesis-review 방식으로 강세 주장을 시험하세요.' + spec('thesisReview'),
+      user: `${dataText}\n\n토론:\n${debate}`,
+      schema: obj({ verdict: { type: 'string', enum: ['BUY', 'HOLD', 'AVOID'] }, conviction: num, thesis: str, key_evidence: arr(str), invalidation: str, wait_price: num, summary: str }),
+      effort: 'high', who: 'ZEN',
+    })).json;
+    z.conviction = clamp(z.conviction, 0, 100);
+    note('ZEN', { summary: z.summary, sections: [{ h: `${pick.name} 판정: ${z.verdict} · 확신 ${z.conviction}`, items: [{ t: '논리', body: z.thesis }, { t: '핵심 근거', body: (z.key_evidence || []).join(' / ') }, { t: '이렇게 되면 틀린 것', body: z.invalidation }] }] });
+    io.busy('ZEN', false); io.say('ZEN', `${z.summary} (판정 ${z.verdict}, 확신 ${z.conviction})`);
+    const out = { ...base, market: pick.market, name: pick.name, pick, debate: hist, zen: z, lessons };
+    if (z.verdict !== 'BUY') return { ...out, decision: z.verdict === 'AVOID' ? 'AVOID' : 'HOLD', reason: 'zen', wait: z.verdict === 'HOLD' ? waitOf(z.wait_price, out, 'ZEN') : null };
+
+    // 5) BLITZ 트레이더 계획
+    io.busy('BLITZ', true);
+    const plan = (await llm.ask({
+      system: preamble('BLITZ', ctx) + `\n매매 계획을 숫자로 냅니다. 손절가는 최근 저점·VWAP·ATR(15분봉 ${pick.f.atr}, ${pick.f.atrPct}%)을 보고 정하고, 목표가는 손절 폭의 1.5배 이상이어야 합니다. 남은 시간 안에 닿을 만한 목표여야 합니다.`,
+      user: `${dataText}\n\nZEN 판정: ${JSON.stringify(z)}\n현재가 ${pick.ticker.price}원. 하루 95% VaR ${pick.risk?.var_95_1d_pct ?? '?'}%.`,
+      schema: obj({ stop_price: num, target_price: num, size_pct: num, rationale: str, summary: str }),
+      effort: 'medium', who: 'BLITZ',
+    })).json;
+    note('BLITZ', { summary: plan.summary, sections: [{ h: `${pick.name} 매매 계획`, items: [{ t: `손절 ${plan.stop_price}원 · 목표 ${plan.target_price}원 · 크기 ${plan.size_pct}`, body: plan.rationale }] }] });
+    io.busy('BLITZ', false); io.say('BLITZ', plan.summary);
+
+    // 6) GUARD 리스크 팀 (공격·중립·보수 세 관점 + 사전 부검)
+    io.busy('GUARD', true);
+    const g = (await llm.ask({
+      system: preamble('GUARD', ctx) + '\n리스크 팀 세 명(공격형, 중립형, 보수형)의 의견을 각각 한두 문장으로 쓰고, "이 거래가 실패했다면 이유는?"(사전 부검)을 적은 뒤 결론을 냅니다. 당신의 주된 일은 막는 것이 아니라 크기를 정하는 것입니다: 위험이 보이면 size_multiplier 를 줄이세요 (0.25~1). approve=false(반대)는 구체적인 위험이 있을 때만 씁니다: 유의 종목·입출금 중단 같은 거래소 공지, 직전 급등 뒤 과열(짧은 시간에 크게 오르고 거래대금이 꺼짐), 손절가가 의미 없을 만큼 변동성이 큼, 데이터가 틀려 보임. 그냥 불확실하다는 이유로는 반대하지 말고 크기를 줄이세요. 반대하면 premortem 에 그 구체적인 위험을 적으세요.' + spec('risk', 'riskAssessment', 'scenarioAnalysis'),
+      user: `${dataText}\n일봉 위험 지표(TradingAgents riskOf): ${JSON.stringify(pick.risk)}\n비트코인 대비(relativeOf): ${JSON.stringify(pick.vsBTC)}\n\nZEN 판정: ${JSON.stringify(z)}\nBLITZ 계획: ${JSON.stringify(plan)}\n회사 상황: 오늘 거래 ${ctx.day.trades}회, 오늘 손익 ${Math.round(ctx.day.realized)}원, 보유 ${ctx.openCount}개`,
+      schema: obj({ aggressive: str, neutral: str, conservative: str, premortem: str, approve: bool, size_multiplier: num, summary: str }),
+      effort: 'medium', who: 'GUARD',
+    })).json;
+    g.size_multiplier = clamp(g.size_multiplier, 0, 1);
+    note('GUARD', { summary: g.summary, sections: [{ h: `리스크 검토: ${g.approve ? '통과' : '반대'} · 크기 ×${g.size_multiplier}`, items: [{ t: '공격형', body: g.aggressive }, { t: '중립형', body: g.neutral }, { t: '보수형', body: g.conservative }, { t: '실패한다면 이유는', body: g.premortem }] }] });
+    io.busy('GUARD', false); io.say('GUARD', g.summary);
+    if (!g.approve || g.size_multiplier === 0) return { ...out, plan, guard: g, decision: 'HOLD', reason: 'guard' };
+
+    // 7) ACE 최종 판정
+    io.busy('ACE', true);
+    const a = (await llm.ask({
+      system: preamble('ACE', ctx) + '\n회사의 최종 판정을 내립니다. 모든 보고를 보고 BUY 또는 HOLD. confidence 는 0~100 이며, 이 숫자는 나중에 실제 결과로 채점됩니다. 과신하지 마세요. ' + WAIT_RULE.replace('verdict', 'decision'),
+      user: `${dataText}\n\n토론:\n${debate}\nZEN: ${JSON.stringify(z)}\nBLITZ 계획: ${JSON.stringify(plan)}\nGUARD: ${JSON.stringify(g)}`,
+      schema: obj({ decision: { type: 'string', enum: ['BUY', 'HOLD'] }, confidence: num, wait_price: num, summary: str }),
+      effort: 'high', who: 'ACE',
+    })).json;
+    a.confidence = clamp(a.confidence, 0, 100);
+    note('ACE', { summary: a.summary, sections: [{ h: `최종: ${a.decision} · 확신 ${a.confidence}`, items: [{ t: pick.name, body: a.summary }] }] });
+    io.busy('ACE', false); io.say('ACE', `${a.summary} (최종: ${a.decision}, 확신 ${a.confidence})`);
+    return { ...out, plan, guard: g, ace: a, decision: a.decision, reason: 'ace', wait: a.decision === 'HOLD' ? waitOf(a.wait_price, out, 'ACE') : null };
+  };
+
+  // 1순위가 떨어지면, 점수 기준을 넘은 2순위도 같은 기준으로 한 번 더 심사 (기준은 낮추지 않음)
+  const cands = board.filter(b => b.total >= need).slice(0, ctx.cfg.secondLook === false ? 1 : 2);
+  const results = [];
+  for (const c of cands) {
+    if (results.length) {
+      const f = results[0];
+      io.say('ZEN', `1순위 ${f.name}은(는) ${STOP_WHY[f.reason] || '통과하지 못했'}습니다. 2순위 ${c.name}도 점수 ${c.total}로 기준(${need}점)을 넘었으니 같은 기준으로 심사합니다.`);
+    }
+    io.gather?.(['NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI'], ['BULL', 'BEAR', 'ZEN']); // 📄 자료 정리 끝 → 토론 팀에게 서류
+    const r = await judge(c);
+    results.push(r);
+    if (passes(r, ctx)) break;
   }
-  const debate = hist.map(h => `${h.who}: ${h.text}`).join('\n');
+  const win = results.find(r => passes(r, ctx));
+  const main = win || results[0];
+  return { ...main, others: results.filter(r => r !== main), waits: results.map(r => r.wait).filter(Boolean) };
+}
 
-  // 4) ZEN 판정
-  io.busy('ZEN', true);
-  const z = (await llm.ask({
-    system: preamble('ZEN', ctx) + '\n토론을 심판합니다. 말을 잘한 쪽이 아니라 근거가 강한 쪽을 고릅니다. 양쪽 근거를 비교해 더 강한 쪽으로 판정하세요. 양쪽 다 일리 있다는 이유만으로 HOLD로 피하지 마세요. HOLD는 근거가 정말 팽팽하거나 판단할 데이터가 없을 때만 씁니다. 최종 매수 여부는 ACE가 한 번 더 깐깐하게 보고, 손절·손실 한도는 코드가 지키므로 당신은 근거의 강약 판정에 집중하세요. conviction 은 근거의 강도를 솔직하게 매기세요. 무효화 조건(이렇게 되면 틀린 것)을 꼭 적습니다. 판정 전에 아래 thesis-review 방식으로 강세 주장을 시험하세요.' + spec('thesisReview'),
-    user: `${dataText}\n\n토론:\n${debate}`,
-    schema: obj({ verdict: { type: 'string', enum: ['BUY', 'HOLD', 'AVOID'] }, conviction: num, thesis: str, key_evidence: arr(str), invalidation: str, summary: str }),
-    effort: 'high', who: 'ZEN',
-  })).json;
-  z.conviction = clamp(z.conviction, 0, 100);
-  note('ZEN', { summary: z.summary, sections: [{ h: `${pick.name} 판정: ${z.verdict} · 확신 ${z.conviction}`, items: [{ t: '논리', body: z.thesis }, { t: '핵심 근거', body: (z.key_evidence || []).join(' / ') }, { t: '이렇게 되면 틀린 것', body: z.invalidation }] }] });
-  io.busy('ZEN', false); io.say('ZEN', `${z.summary} (판정 ${z.verdict}, 확신 ${z.conviction})`);
-  const out = { ...base, market: pick.market, name: pick.name, pick, debate: hist, zen: z, lessons };
-  if (z.verdict !== 'BUY') return { ...out, decision: z.verdict === 'AVOID' ? 'AVOID' : 'HOLD', reason: 'zen' };
+// 최종 판정이 실제 제안까지 갈 수 있는지 (확신 기준·맛보기 폭은 엔진과 같은 값)
+export function passes(r, ctx) {
+  if (r.decision !== 'BUY' || !r.ace) return false;
+  const need = ctx.needConf ?? ctx.cfg.minConfidence;
+  return r.ace.confidence >= need - (ctx.cfg.probeBand || 0);
+}
+const STOP_WHY = { zen: '토론 판정에서 멈췄', guard: '리스크 검토에서 멈췄', ace: '최종 판정에서 멈췄' };
 
-  // 5) BLITZ 트레이더 계획
-  io.busy('BLITZ', true);
-  const plan = (await llm.ask({
-    system: preamble('BLITZ', ctx) + `\n매매 계획을 숫자로 냅니다. 손절가는 최근 저점·VWAP·ATR(15분봉 ${pick.f.atr}, ${pick.f.atrPct}%)을 보고 정하고, 목표가는 손절 폭의 1.5배 이상이어야 합니다. 남은 시간 안에 닿을 만한 목표여야 합니다.`,
-    user: `${dataText}\n\nZEN 판정: ${JSON.stringify(z)}\n현재가 ${pick.ticker.price}원. 하루 95% VaR ${pick.risk?.var_95_1d_pct ?? '?'}%.`,
-    schema: obj({ stop_price: num, target_price: num, size_pct: num, rationale: str, summary: str }),
-    effort: 'medium', who: 'BLITZ',
-  })).json;
-  note('BLITZ', { summary: plan.summary, sections: [{ h: `${pick.name} 매매 계획`, items: [{ t: `손절 ${plan.stop_price}원 · 목표 ${plan.target_price}원 · 크기 ${plan.size_pct}`, body: plan.rationale }] }] });
-  io.busy('BLITZ', false); io.say('BLITZ', plan.summary);
+// 눌림 대기: "좋은데 지금은 비싸다"면 더 낮은 진입가를 적게 하고, 코드가 그 가격을 기다림
+export const WAIT_MIN = 60;
+const WAIT_RULE = 'verdict 가 HOLD 이고 그 이유가 "근거는 괜찮은데 지금 가격이 비싸다"(급등 직후·과열·VWAP나 EMA20에서 멀리 떨어짐)라면, 사도 될 만한 더 낮은 가격(지지선·VWAP·EMA20 근처)을 wait_price 에 원 단위로 적으세요. 현재가보다 낮아야 하고, 그 가격에 오면 손절·목표 계획이 말이 되어야 합니다. 그런 경우가 아니면(근거 자체가 약함, 하락 추세, 위험 공지 등) wait_price 는 0.';
+export function waitOf(price, out, by, now = Date.now()) {
+  const p = out.pick?.ticker?.price, atr = out.pick?.f?.atrPct || 1;
+  const w = Number(price);
+  if (!(p > 0 && w > 0 && w < p)) return null;
+  const dropPct = (1 - w / p) * 100;
+  const maxDrop = clamp(3 * atr, 0.5, 5); // 한 시간 안에 닿을 만한 거리만
+  if (dropPct > maxDrop || dropPct < 0.2) return null;
+  const item = r => (r?.items || []).find(i => i.market === out.market) || null;
+  const a = out.analysts || {};
+  return {
+    market: out.market, name: out.name, entry: +w.toPrecision(8), ref: p, dropPct: +dropPct.toFixed(2), atrPct: atr, by,
+    setAt: now, expiresAt: now + WAIT_MIN * 60e3, regime: out.regime,
+    zen: out.zen && { thesis: out.zen.thesis, invalidation: out.zen.invalidation, key_evidence: out.zen.key_evidence, conviction: out.zen.conviction, summary: out.zen.summary },
+    bull: (out.debate || []).filter(d => d.who === 'BULL').map(d => d.text).pop() || '',
+    bear: (out.debate || []).filter(d => d.who === 'BEAR').map(d => d.text).pop() || '',
+    views: { t: item(a.t), d: item(a.d), n: item(a.n), l: item(a.l) },
+  };
+}
 
-  // 6) GUARD 리스크 팀 (공격·중립·보수 세 관점 + 사전 부검)
-  io.busy('GUARD', true);
-  const g = (await llm.ask({
-    system: preamble('GUARD', ctx) + '\n리스크 팀 세 명(공격형, 중립형, 보수형)의 의견을 각각 한두 문장으로 쓰고, "이 거래가 실패했다면 이유는?"(사전 부검)을 적은 뒤 결론을 냅니다. 당신의 주된 일은 막는 것이 아니라 크기를 정하는 것입니다: 위험이 보이면 size_multiplier 를 줄이세요 (0.25~1). approve=false(반대)는 구체적인 위험이 있을 때만 씁니다: 유의 종목·입출금 중단 같은 거래소 공지, 직전 급등 뒤 과열(짧은 시간에 크게 오르고 거래대금이 꺼짐), 손절가가 의미 없을 만큼 변동성이 큼, 데이터가 틀려 보임. 그냥 불확실하다는 이유로는 반대하지 말고 크기를 줄이세요. 반대하면 premortem 에 그 구체적인 위험을 적으세요.' + spec('risk', 'riskAssessment', 'scenarioAnalysis'),
-    user: `${dataText}\n일봉 위험 지표(TradingAgents riskOf): ${JSON.stringify(pick.risk)}\n비트코인 대비(relativeOf): ${JSON.stringify(pick.vsBTC)}\n\nZEN 판정: ${JSON.stringify(z)}\nBLITZ 계획: ${JSON.stringify(plan)}\n회사 상황: 오늘 거래 ${ctx.day.trades}회, 오늘 손익 ${Math.round(ctx.day.realized)}원, 보유 ${ctx.openCount}개`,
-    schema: obj({ aggressive: str, neutral: str, conservative: str, premortem: str, approve: bool, size_multiplier: num, summary: str }),
-    effort: 'medium', who: 'GUARD',
-  })).json;
-  g.size_multiplier = clamp(g.size_multiplier, 0, 1);
-  note('GUARD', { summary: g.summary, sections: [{ h: `리스크 검토: ${g.approve ? '통과' : '반대'} · 크기 ×${g.size_multiplier}`, items: [{ t: '공격형', body: g.aggressive }, { t: '중립형', body: g.neutral }, { t: '보수형', body: g.conservative }, { t: '실패한다면 이유는', body: g.premortem }] }] });
-  io.busy('GUARD', false); io.say('GUARD', g.summary);
-  if (!g.approve || g.size_multiplier === 0) return { ...out, plan, guard: g, decision: 'HOLD', reason: 'guard' };
-
-  // 7) ACE 최종 판정
-  io.busy('ACE', true);
-  const a = (await llm.ask({
-    system: preamble('ACE', ctx) + '\n회사의 최종 판정을 내립니다. 모든 보고를 보고 BUY 또는 HOLD. confidence 는 0~100 이며, 이 숫자는 나중에 실제 결과로 채점됩니다. 과신하지 마세요.',
-    user: `${dataText}\n\n토론:\n${debate}\nZEN: ${JSON.stringify(z)}\nBLITZ 계획: ${JSON.stringify(plan)}\nGUARD: ${JSON.stringify(g)}`,
-    schema: obj({ decision: { type: 'string', enum: ['BUY', 'HOLD'] }, confidence: num, summary: str }),
+// 눌림 가격에 왔을 때 ACE가 짧게 다시 확인 (새 수치로). 계획·크기까지 한 번에
+export async function recheckWait(llm, ctx, w, pick) {
+  const r = (await llm.ask({
+    system: preamble('ACE', ctx) + '\n아까 회의에서 "근거는 괜찮지만 가격이 비싸다"며 더 낮은 가격을 기다리기로 한 코인이 그 가격에 왔습니다. 새 수치로 다시 확인합니다. 내려온 이유가 근거를 깨는 것(무효화 조건에 닿음, 거래대금 없이 계속 밀림, 시장 전체 급락)이면 HOLD. 원래 논리가 살아 있고 단지 가격만 좋아진 것이면 BUY. 손절가와 목표가는 새 수치(최근 저점·VWAP·ATR)로 정하고, 목표는 손절 폭의 1.5배 이상. size_multiplier 는 0.25~1 (위험이 보이면 줄임). confidence 는 나중에 실제 결과로 채점되니 과신하지 마세요.',
+    user: `대상: ${pick.name} (${pick.market})\n아까 회의 (${Math.round((Date.now() - w.setAt) / 60e3)}분 전, 그때 가격 ${w.ref}원, 기다린 가격 ${w.entry}원):\n판정 논리: ${w.zen?.thesis || ''}\n이렇게 되면 틀린 것: ${w.zen?.invalidation || ''}\n강세: ${w.bull}\n약세: ${w.bear}\n\n지금 수치: ${JSON.stringify(fmtPick(pick))}`,
+    schema: obj({ decision: { type: 'string', enum: ['BUY', 'HOLD'] }, confidence: num, stop_price: num, target_price: num, size_multiplier: num, premortem: str, summary: str }),
     effort: 'high', who: 'ACE',
   })).json;
-  a.confidence = clamp(a.confidence, 0, 100);
-  note('ACE', { summary: a.summary, sections: [{ h: `최종: ${a.decision} · 확신 ${a.confidence}`, items: [{ t: pick.name, body: a.summary }] }] });
-  io.busy('ACE', false); io.say('ACE', `${a.summary} (최종: ${a.decision}, 확신 ${a.confidence})`);
-  return { ...out, plan, guard: g, ace: a, decision: a.decision, reason: 'ace' };
+  r.confidence = clamp(r.confidence, 0, 100);
+  r.size_multiplier = clamp(r.size_multiplier, 0.25, 1);
+  return r;
 }
 
 // 거래가 끝나면 ZEN이 교훈을 한 줄 남깁니다 (TradingAgents의 reflection)

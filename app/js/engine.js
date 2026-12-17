@@ -1,9 +1,9 @@
 // 사무실 운영: 시간표 확인 → 보유 감시 → 분석 → 제안 → 대표님 승인 → 주문
 import { bithumbFor } from './bithumb.js';
 import { AI } from './ai.js';
-import { snapshot } from './market.js';
+import { snapshot, coinPick } from './market.js';
 import { simReport } from './simtalk.js';
-import { runResearch, reflect, scoreNeed } from './agents.js';
+import { runResearch, reflect, scoreNeed, recheckWait } from './agents.js';
 import { phase, toHM, addExtra, endExtra } from './schedule.js';
 import { entryBlock, sizePlan, checkExit, roundTripPct } from './risk.js';
 import { Broker } from './broker.js';
@@ -213,7 +213,11 @@ export class Engine {
     const due = Date.now() - this.st.lastCycle >= every * 60e3;
     const free = ph.phase === 'trade' && !this.busy && !this.st.pending && !this.st.kill;
     if (free && due) await this.cycle();
-    else if (free && Date.now() - (this.lastSurgeCheck || 0) > 60e3) {
+    else if (free && this.st.waits?.length && Date.now() - (this.lastWaitCheck || 0) > 60e3) {
+      this.lastWaitCheck = Date.now();
+      await this.checkWaits().catch(e => this.ui.say('GUARD', `눌림 대기 확인 중 문제: ${e.message}`));
+    }
+    if (free && !this.busy && !this.st.pending && !due && Date.now() - (this.lastSurgeCheck || 0) > 60e3) {
       this.lastSurgeCheck = Date.now();
       const s = await this.surge().catch(() => null);
       if (s) { this.st.lastEarly = Date.now(); this.ui.say('SIM', `⚡ ${s}! 정기 분석 전이지만 바로 확인합니다.`); this.ui.fx?.('buy'); this.surging = true; try { await this.cycle(); } finally { this.surging = false; } }
@@ -345,7 +349,7 @@ export class Engine {
       this.ui.toss?.('SIM', ['NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI']); // 📄 SIM 합격 → 애널리스트들에게 서류
       this.ui.say('TARO', `후보는 ${snap.picks.map(p => p.name).join(', ')} 입니다. 팀 분석을 시작할게요.`);
       const ctx = {
-        cfg: this.cfg, snap, day: this.st.day, openCount: this.st.positions.length,
+        cfg: this.cfg, snap, needConf: this.needConf(), day: this.st.day, openCount: this.st.positions.length,
         window: toHM(ph.end), minutesLeft: ph.minutesLeft, today: ph.kst.date,
         weights: J.agentStats(), agentLessons: a => J.agentLessons(a),
         newsCache: S.load('newsCache', null), saveNews: c => S.save('newsCache', c),
@@ -371,8 +375,11 @@ export class Engine {
       const price = m => res.board.find(b => b.market === m)?.price;
       for (const [src, rep] of [['TARO', res.analysts.t], ['DIANA', res.analysts.d], ['NOVA', res.analysts.n], ['LEVI', res.analysts.l]])
         for (const it of rep?.items || []) if (it.score && price(it.market)) J.recordPrediction({ at, market: it.market, name: it.market, price: price(it.market), verdict: it.score > 0 ? 'UP' : 'DOWN', conf: null, score: it.score, src, horizonH: 4 });
-      if (res.zen) J.recordPrediction({ at, market: res.market, name: res.name, price: res.pick.ticker.price, verdict: res.zen.verdict, conf: res.zen.conviction, src: 'ZEN', horizonH: 4 });
-      if (res.ace) J.recordPrediction({ at, market: res.market, name: res.name, price: res.pick.ticker.price, verdict: res.ace.decision, conf: res.ace.confidence, src: 'ACE', horizonH: 4 });
+      for (const r of [res, ...(res.others || [])]) {
+        if (r.zen) J.recordPrediction({ at, market: r.market, name: r.name, price: r.pick.ticker.price, verdict: r.zen.verdict, conf: r.zen.conviction, src: 'ZEN', horizonH: 4 });
+        if (r.ace) J.recordPrediction({ at, market: r.market, name: r.name, price: r.pick.ticker.price, verdict: r.ace.decision, conf: r.ace.confidence, src: 'ACE', horizonH: 4 });
+      }
+      this.addWaits(res.waits || []);
       const meet = { regime: res.regime, picks: snap.picks.map(p => ({ m: p.market, pWin: p.sim?.mc?.pWin, ev: p.sim?.mc?.ev, team: p.sim?.team?.score ?? p.q, near: !!p.sim?.near, trend1h: p.f?.trend1h, rsi: p.f?.rsi14 })) };
       J.addOutcome(res.decision === 'BUY' ? (await this.propose(res)) || 'buy' : res.reason || 'zen', meet);
       this.breaker.recordToolUse('FIRM', 'cycle', { at: Date.now() }); // 한 바퀴 성공 = 진척
@@ -383,10 +390,76 @@ export class Engine {
     }
   }
 
+  needConf() { return this.autoOn ? Math.max(this.cfg.minConfidence, this.st.auto.minConf) : this.cfg.minConfidence; }
+
+  // ⏳ 눌림 대기: "좋은데 지금은 비싸다"는 판정의 더 낮은 진입가를 1분마다 지켜봄 (AI 0원)
+  addWaits(ws) {
+    if (this.cfg.waitEntry === false || !ws.length) return;
+    const list = (this.st.waits || []).filter(w => !ws.some(n => n.market === w.market));
+    for (const w of ws) {
+      list.push(w);
+      this.ui.say(w.by, `⏳ ${w.name}: 근거는 괜찮은데 지금은 비싸요. ${w.entry.toLocaleString()}원(지금보다 -${w.dropPct}%)까지 내려오면 다시 확인할게요. ${Math.round((w.expiresAt - w.setAt) / 60e3)}분 동안 기다립니다.`);
+    }
+    this.st.waits = list.slice(-3); this.save();
+  }
+  async checkWaits(now = Date.now()) {
+    const ph = this.ph();
+    let ws = this.st.waits || [];
+    const gone = ws.filter(w => now > w.expiresAt);
+    for (const w of gone) this.ui.say('SIM', `⏳ ${w.name}: ${w.entry.toLocaleString()}원까지 안 내려와서 기다림을 끝냅니다.`);
+    ws = ws.filter(w => now <= w.expiresAt);
+    const blocked = this.block(ph);
+    if (blocked) { if (ws.length) this.ui.say('SIM', `⏳ 눌림 대기 ${ws.length}개를 접습니다: ${blocked}`); this.st.waits = []; this.save(); return null; }
+    this.st.waits = ws; this.save();
+    if (!ws.length) return null;
+    const ts = await this.api.ticker(ws.map(w => w.market));
+    const px = Object.fromEntries(ts.map(t => [t.market, +t.trade_price]));
+    for (const w of ws) {
+      const p = px[w.market]; if (!p || p > w.entry) continue;
+      this.st.waits = this.st.waits.filter(x => x !== w); this.save();
+      // 진입가를 한 번에 크게 뚫고 내려가면 받치는 힘이 없는 것 (떨어지는 칼)
+      if (p < w.entry * (1 - 1.5 * w.atrPct / 100)) { this.ui.say('GUARD', `⏳ ${w.name}이 ${w.entry.toLocaleString()}원을 뚫고 ${p.toLocaleString()}원까지 급하게 밀렸어요. 받치는 힘이 없어 보여 접습니다.`); J.addOutcome('waitknife'); continue; }
+      return this.recheck(w, p);
+    }
+    return null;
+  }
+  async recheck(w, p) {
+    const ph = this.ph();
+    const block = this.block(ph, w.market);
+    if (block) { this.ui.say('GUARD', `⏳ ${w.name} 눌림 가격에 왔지만 막혔어요: ${block}`); J.addOutcome('block'); return 'block'; }
+    this.busy = true; this.ui.busy('ACE', true);
+    try {
+      this.ui.say('SIM', `⏳ ${w.name} ${p.toLocaleString()}원, 기다리던 가격(${w.entry.toLocaleString()}원)에 왔어요! 새 수치로 다시 시뮬합니다.`);
+      const pick = await coinPick(this.api, this.cfg, w.market, w.name, ph.minutesLeft);
+      if (this.cfg.simGate !== false && (!pick.sim.pass || !pick.team.ok)) {
+        this.ui.say('SIM', `${w.name}: 가격은 내려왔지만 지금 수치로는 ${!pick.sim.pass ? pick.sim.why || '시뮬 승산 없음' : '팀 기준 미달: ' + pick.team.why}이라 접습니다 (AI 0원).`);
+        J.addOutcome('waitsim'); return 'waitsim';
+      }
+      const ctx = { cfg: this.cfg, window: toHM(ph.end), minutesLeft: ph.minutesLeft, weights: J.agentStats(), agentLessons: a => J.agentLessons(a) };
+      const a = await recheckWait(this.llm, ctx, w, pick);
+      this.ui.say('ACE', `${a.summary} (재확인: ${a.decision}, 확신 ${a.confidence})`);
+      J.recordPrediction({ at: new Date().toISOString(), market: w.market, name: w.name, price: pick.ticker.price, verdict: a.decision, conf: a.confidence, src: 'ACE', horizonH: 4 });
+      if (a.decision !== 'BUY') { J.addOutcome('waitno'); return 'waitno'; }
+      const it = x => x ? { items: [x] } : { items: [] };
+      const res = {
+        market: w.market, name: w.name, pick, regime: w.regime, decision: 'BUY',
+        plan: { stop_price: a.stop_price, target_price: a.target_price },
+        guard: { size_multiplier: a.size_multiplier, premortem: a.premortem },
+        ace: { decision: a.decision, confidence: a.confidence },
+        zen: { thesis: w.zen?.thesis || '', invalidation: w.zen?.invalidation || '', key_evidence: w.zen?.key_evidence || [] },
+        debate: [{ who: 'BULL', text: w.bull }, { who: 'BEAR', text: w.bear }],
+        analysts: { t: it(w.views.t), d: it(w.views.d), n: it(w.views.n), l: it(w.views.l) },
+      };
+      const tag = (await this.propose(res)) || 'buy';
+      J.addOutcome(tag === 'buy' || tag === 'probe' ? 'wait' + tag : tag);
+      return tag;
+    } finally { this.busy = false; this.ui.busy('ACE', false); this.save(); }
+  }
+
   async propose(res) {
     const ph = this.ph();
     const price = res.pick.ticker.price;
-    const need = this.autoOn ? Math.max(this.cfg.minConfidence, this.st.auto.minConf) : this.cfg.minConfidence;
+    const need = this.needConf();
     // 맛보기 매수: ACE가 사자는데 확신이 기준보다 조금(probeBand 이내) 낮으면 평소의 1/4 금액만
     const probe = res.ace.confidence < need && this.cfg.probeBand > 0 && res.ace.confidence >= need - this.cfg.probeBand;
     if (res.ace.confidence < need && !probe) { this.ui.say('GUARD', `최종 확신 ${res.ace.confidence}이 기준 ${need}보다 낮아 ${this.autoOn ? '사지 않습니다' : '제안하지 않습니다'}.`); return 'conf'; }

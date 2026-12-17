@@ -192,3 +192,60 @@ test('반납 정리까지 30분 미만이면 회의를 열지 않음 (AI 비용 
   assert.match(said.join('\n'), /20분뿐이라/);
   assert.equal(e.busy, false);
 });
+
+// ⏳ 눌림 대기
+const waitItem = (o = {}) => ({ market: 'KRW-XRP', name: '엑스알피', entry: 990, ref: 1010, dropPct: 2, atrPct: 1, by: 'ZEN', setAt: Date.now() - 10 * 60e3, expiresAt: Date.now() + 50 * 60e3, regime: 'risk_on', zen: { thesis: '논리', invalidation: '무효', key_evidence: ['[T1]'] }, bull: '사자', bear: '말자', views: { t: { market: 'KRW-XRP', score: 2, view: '좋음' } }, ...o });
+const bars = (n, step) => { const t0 = Date.now() - n * step * 60e3; return Array.from({ length: n }, (_, i) => { const p = 1000 + Math.sin(i / 5) * 5 + i * 0.05; return { candle_date_time_kst: kst(t0 + i * step * 60e3), opening_price: p, high_price: p * 1.003, low_price: p * 0.997, trade_price: p, candle_acc_trade_price: 1e8, candle_acc_trade_volume: 1e5 }; }).reverse(); };
+function waitApi(px) {
+  return {
+    ticker: async m => [].concat(m).map(x => ({ market: x, trade_price: x === 'KRW-BTC' ? 1e8 : px, signed_change_rate: 0.01, acc_trade_price_24h: 1e10, trade_timestamp: Date.now() })),
+    candles: async (m, unit, n) => bars(n, unit === 60 ? 60 : 15),
+    orderbook: async () => [], warnings: async () => [],
+  };
+}
+
+test('눌림 가격에 오면 새 수치로 재확인하고 결재 카드를 올림', async () => {
+  const { e, said } = await engine();
+  e.cfg.simGate = false; // 이 테스트는 시뮬 결과와 무관하게 재확인 흐름만 봄
+  e.st.waits = [waitItem()];
+  e.api = waitApi(988);
+  const asked = [];
+  e.llm = { ask: async q => { asked.push(q.who); return { json: { decision: 'BUY', confidence: 70, stop_price: 975, target_price: 1015, size_multiplier: 0.8, premortem: '밀리면 손절', summary: '논리가 살아 있어요' } }; } };
+  const tag = await e.checkWaits();
+  assert.equal(tag, 'buy');
+  assert.deepEqual(asked, ['ACE']);
+  assert.equal(e.st.pending.market, 'KRW-XRP');
+  assert.equal(e.st.waits.length, 0);
+  assert.ok(said.some(t => t.includes('기다리던 가격')));
+  e.st.pending = null;
+});
+
+test('눌림 대기: 아직 안 내려왔으면 그대로, 시간이 지나면 끝, 한 번에 뚫고 밀리면 접음', async () => {
+  const { e, said } = await engine();
+  e.llm = { ask: async () => { throw new Error('AI 부르면 안 됨'); } };
+  e.st.waits = [waitItem()];
+  e.api = waitApi(995);
+  assert.equal(await e.checkWaits(), null);
+  assert.equal(e.st.waits.length, 1);
+  e.api = waitApi(970); // 990의 -1.5% 아래
+  assert.equal(await e.checkWaits(), null);
+  assert.equal(e.st.waits.length, 0);
+  assert.ok(said.some(t => t.includes('뚫고')));
+  e.st.waits = [waitItem({ expiresAt: Date.now() - 1 })];
+  await e.checkWaits();
+  assert.equal(e.st.waits.length, 0);
+  assert.ok(said.some(t => t.includes('안 내려와서')));
+});
+
+test('addWaits: 같은 코인은 새 것으로, 최대 3개, 끄면 저장 안 함', async () => {
+  const { e } = await engine();
+  e.st.waits = [];
+  e.addWaits(['A', 'B', 'C', 'D'].map(m => waitItem({ market: 'KRW-' + m })));
+  assert.deepEqual(e.st.waits.map(w => w.market), ['KRW-B', 'KRW-C', 'KRW-D']);
+  e.addWaits([waitItem({ market: 'KRW-C', entry: 900 })]);
+  assert.equal(e.st.waits.find(w => w.market === 'KRW-C').entry, 900);
+  e.st.waits = []; e.cfg.waitEntry = false;
+  e.addWaits([waitItem()]);
+  assert.equal(e.st.waits.length, 0);
+  e.cfg.waitEntry = true;
+});

@@ -157,3 +157,22 @@ export async function snapshot(api, cfg, log = () => {}, { minutesLeft = 240 } =
     },
   };
 }
+
+// 눌림 대기 재확인용: 코인 하나만 새 수치로 (AI 호출 없음). SIM·팀 기준도 지금 가격으로 다시 검사
+export async function coinPick(api, cfg, market, name, minutesLeft = 240) {
+  const ts = await api.ticker([...new Set([market, 'KRW-BTC'])]);
+  const tk = ts.find(x => x.market === market), btc = ts.find(x => x.market === 'KRW-BTC');
+  if (!tk) throw new Error('시세 없음');
+  const c15 = normCandles(await api.candles(market, 15, 200));
+  const c60 = normCandles(await api.candles(market, 60, 120));
+  if (c15.length < 60 || c60.length < 50) throw new Error('차트가 짧음');
+  const f = features(c15, c60);
+  const sim = { ...simCoin(c15, f, cfg, minutesLeft, c60), price: f.price, atr: f.atrPct };
+  const team = teamCheck(f, null, btc ? +btc.signed_change_rate * 100 : NaN, cfg);
+  const [ob] = await api.orderbook([market]).catch(() => []);
+  return {
+    market, name, f, q: quickScore(f), sim, team,
+    ticker: { price: +tk.trade_price, chg24h: +(tk.signed_change_rate * 100).toFixed(2), value24hKRW: Math.round(tk.acc_trade_price_24h) },
+    book: bookImbalance(ob),
+  };
+}
