@@ -65,7 +65,7 @@ test('받는 길: 폰에서 바로 → 막히면 전달 서버(비밀번호, 정
     if (u.includes('api.bsky.app')) return J({ posts: [{ record: { text: '$BTC', createdAt: ago(2) } }] });
     if (u.includes('/social/bsky')) return J({ posts: [] });
     if (u.includes('mastodon.social')) return { ok: false, status: 401, json: async () => ({}) };
-    return { ok: false, status: 404, json: async () => ({}) };
+    return { ok: false, status: 404, json: async () => ({}), text: async () => 'not found' };
   };
   const cfg = { relayIP: '3.38.120.15', relayKey: 'kk' };
   const g = await social([{ market: 'KRW-BTC', name: '비트코인', en: 'Bitcoin' }], cfg, { fetchImpl, now: NOW });
@@ -94,4 +94,13 @@ test('받는 길: 폰에서 바로 → 막히면 전달 서버(비밀번호, 정
   _resetSocial();
   const g3 = await social([{ market: 'KRW-BTC', name: '비트코인', en: 'Bitcoin' }], {}, { fetchImpl, now: NOW });
   assert.match(g3.status.find(s => s.src === 'biz').err, /전달 서버 필요/);
+  // 오류 문구: 전달 서버가 모르는 경로 vs 사이트가 거절
+  _resetSocial();
+  const f4 = async u => u.includes('/social/st/') ? { ok: false, status: 404, text: async () => 'not found' } : u.includes('/social/bsky/') ? { ok: false, status: 404, text: async () => '{"error":"x"}' } : u.includes('/social/biz') ? { ok: false, status: 403, text: async () => 'relay key mismatch' } : Promise.reject(new TypeError('Load failed'));
+  const g4 = await social([{ market: 'KRW-BTC', name: '비트코인', en: 'Bitcoin' }], cfg, { fetchImpl: f4, now: NOW });
+  const e4 = Object.fromEntries(g4.status.map(s => [s.src, s.err]));
+  assert.equal(e4.stocktwits, '폰: 연결 막힘 / 서버: 서버에 경로 없음 (서버 업데이트 필요)');
+  assert.equal(e4.bluesky, '폰: 연결 막힘 / 서버: 사이트가 서버 요청 거절 HTTP 404');
+  assert.equal(e4.biz, '서버: 서버 비밀번호 틀림');
+  assert.equal(e4.mastodon, '폰: 연결 막힘');
 });

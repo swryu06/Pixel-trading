@@ -98,18 +98,24 @@ async function get(src, sym, tag, cfg, fetchImpl, now) {
   if (S.relay && base) ways.push(['relay', base + S.relay(sym), { 'x-relay-key': cfg.relayKey || '' }]);
   if (route.get(src) === 'relay') ways.reverse();
   if (!ways.length) throw new Error('전달 서버 필요');
-  let err;
+  const errs = [];
   for (const [how, url, headers] of ways) {
     try {
       const r = await fetchImpl(url, { headers, cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(SOCIAL.timeoutMs) });
-      if (!r.ok) throw new Error(r.status === 404 && how === 'relay' ? '서버에 경로 없음 (서버 업데이트 필요)' : `HTTP ${r.status}`);
+      if (!r.ok) {
+        // 전달 서버가 직접 답한 404("not found")만 "경로 없음". 나머지는 그 사이트가 거절한 것
+        const body = how === 'relay' ? String(await r.text?.().catch(() => '') ?? '').trim() : '';
+        throw new Error(how === 'relay' && r.status === 404 && body === 'not found' ? '서버에 경로 없음 (서버 업데이트 필요)'
+          : how === 'relay' && r.status === 403 && /relay key/.test(body) ? '서버 비밀번호 틀림'
+          : `${how === 'relay' ? '사이트가 서버 요청 거절' : '사이트가 거절'} HTTP ${r.status}`);
+      }
       const j = await r.json();
       route.set(src, how);
       return { j, how };
-    } catch (e) { err = e; }
+    } catch (e) { errs.push(`${how === 'relay' ? '서버' : '폰'}: ${e?.name === 'TypeError' ? '연결 막힘' : e?.name === 'TimeoutError' ? '응답 없음' : (e?.message || String(e))}`); }
   }
   down.set(src, now + SOCIAL.failMin * 60e3);
-  throw new Error(err?.name === 'TypeError' ? '연결 막힘' : (err?.message || String(err)));
+  throw new Error(errs.join(' / '));
 }
 const fresh = (k, now) => { const c = cache.get(k); return c && now - c.at < SOCIAL.ttlMin * 60e3 ? c.v : undefined; };
 const tagOf = p => { const en = String(p.en || '').toLowerCase().replace(/[^a-z0-9]/g, ''); return en.length >= 3 ? en : p.market.replace(/^KRW-/, '').toLowerCase(); };
@@ -144,4 +150,14 @@ export async function social(picks, cfg = {}, { fetchImpl = globalThis.fetch.bin
 }
 // 코인에 글이 하나라도 잡혔나
 export const hasSocial = c => !!c && ['stocktwits', 'bluesky', 'mastodon'].some(k => c[k]?.n > 0) || !!c?.biz?.threads;
+// 전달 서버 설정이 커뮤니티 경로를 아는 버전인가 ('new' | 'old' | 'down' | 'none')
+export const RELAY_VERSION = 'social-1';
+export async function relayVersion(cfg, fetchImpl = globalThis.fetch.bind(globalThis)) {
+  const base = relayBase(cfg?.relayIP);
+  if (!base) return 'none';
+  try {
+    const r = await fetchImpl(base + '/version', { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(SOCIAL.timeoutMs) });
+    return r.ok && (await r.text()).trim() === RELAY_VERSION ? 'new' : 'old';
+  } catch { return 'down'; }
+}
 export function _resetSocial() { cache.clear(); route.clear(); down.clear(); }

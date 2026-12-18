@@ -2,7 +2,7 @@ import { Office, AGENTS, nameOf, roleOf, avatar } from './office.js';
 import { Engine, EXIT_LABEL, MODE_LABEL } from './engine.js';
 const ML = m => MODE_LABEL[m] || '가상';
 import { ROSTER, socialLine } from './agents.js';
-import { social, _resetSocial } from './social.js';
+import { social, _resetSocial, relayVersion } from './social.js';
 import { PHASE_LABEL, toHM } from './schedule.js';
 import * as S from './store.js';
 import * as J from './journal.js';
@@ -555,10 +555,11 @@ $('#social-test').onclick = async () => {
   out.textContent = '커뮤니티 글 받는 중… (최대 20초)';
   try {
     _resetSocial();
-    const g = await social([{ market: 'KRW-BTC', name: '비트코인', en: 'Bitcoin' }], c);
+    const [g, ver] = await Promise.all([social([{ market: 'KRW-BTC', name: '비트코인', en: 'Bitcoin' }], c), relayVersion(c)]);
+    const VER = { new: '✓ 서버 설정: 최신 (커뮤니티 경로 있음)', old: '✗ 서버 설정: 예전 버전 → 업데이트가 아직 안 됐어요', down: '✗ 서버에 연결 안 됨', none: '서버 고정 IP 없음 (폰에서 바로만 시도)' };
     const ok = g.status.filter(s => s.ok).length;
     const HOW = { direct: '폰에서 바로', relay: '서버 거쳐서' };
-    out.textContent = `${ok ? '✓' : '✗'} 커뮤니티 출처 ${ok}/${g.status.length}개 연결 (비트코인으로 시험)\n`
+    out.textContent = `${ok ? '✓' : '✗'} 커뮤니티 출처 ${ok}/${g.status.length}개 연결 (비트코인으로 시험)\n${VER[ver]}\n`
       + g.status.map(s => `${s.ok ? '✓' : '✗'} ${s.name}: ${s.ok ? HOW[s.how] || '받음' : s.err}`).join('\n')
       + (socialLine(g.coins['KRW-BTC']) ? '\n지금: ' + socialLine(g.coins['KRW-BTC']) : '')
       + (g.status.some(s => !s.ok && /서버|막힘|HTTP/.test(s.err)) ? '\n→ 막힌 곳은 서버 업데이트 뒤 다시 확인해 보세요. 그래도 ✗면 그 출처가 막은 것이라 영민이 나머지로만 봅니다.' : '');

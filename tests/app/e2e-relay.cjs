@@ -77,7 +77,7 @@ const caddy = spawn(process.env.CADDY || 'caddy', ['run', '--config', path.join(
   const ok = pw === KEY && clip.includes(`RELAY_KEY='${KEY}'`) && !clip.includes('__RELAY_KEY__')
     && relayOut.startsWith('✓') && balOut.includes('500,000') && acc?.auth && !acc.relayKey && !acc.origin
     && wrongOut.includes('비밀번호') && !errors.length
-    && /^✓ 커뮤니티 출처 3\/4개/.test(socialOut) && /✓ StockTwits: 서버 거쳐서/.test(socialOut) && /✓ 4chan \/biz\/: 서버 거쳐서/.test(socialOut) && /✓ Bluesky: 서버 거쳐서/.test(socialOut) && /✗ Mastodon: 연결 막힘/.test(socialOut) && /\/biz\/ 글 1개 · 댓글 42/.test(socialOut)
+    && /^✓ 커뮤니티 출처 3\/4개/.test(socialOut) && /✓ 서버 설정: 최신/.test(socialOut) && /✓ StockTwits: 서버 거쳐서/.test(socialOut) && /✓ 4chan \/biz\/: 서버 거쳐서/.test(socialOut) && /✓ Bluesky: 서버 거쳐서/.test(socialOut) && /✗ Mastodon: 폰: 연결 막힘/.test(socialOut) && /\/biz\/ 글 1개 · 댓글 42/.test(socialOut)
     && socSeen.length === 3 && socSeen.every(n => !n.relayKey && !n.cookie && !n.origin)
     && newsCmd.includes('/relay/Caddyfile') && newsCmd.includes('systemctl restart pt-relay')
     && /^✓ 뉴스 출처 3\/4개/.test(newsOut) && /✗ 토큰포스트/.test(newsOut) && /입금 재개|거래대금 급증/.test(newsOut)
