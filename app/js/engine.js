@@ -12,6 +12,7 @@ import { Broker } from './broker.js';
 import { SCALP, isScalp, breakoutNow, HOT_MULT } from './sim.js';
 import { normCandles } from './ta.js';
 import { readTape, fakeBreakout } from './tape.js';
+import { UPBIT, UpbitLead, upGet, parseNotices, KIND_WORD } from './upbit.js';
 import * as J from './journal.js';
 import * as S from './store.js';
 import { CircuitBreaker, openQuestion, waitsOnHuman } from '../vendor/upstream.mjs';
@@ -43,7 +44,7 @@ export function scalpMult(pick) {
 }
 
 export const MODE_LABEL = { dry: '가상', live: '실전', hand: '직접' };
-export const EXIT_LABEL = { stop: '손절', target: '익절', partial: '절반 익절', trailstop: '추적 익절', time: '시간 손절', warning: '유의 종목 정리', cutoff: '반납 전 정리', manual: '수동 매도', autoend: '오토 종료 정리', scalptime: '20분 점검 정리', scalpmax: '60분 정리', meetsell: '매도 회의 정리', meethalf: '매도 회의 절반' };
+export const EXIT_LABEL = { stop: '손절', target: '익절', partial: '절반 익절', trailstop: '추적 익절', time: '시간 손절', warning: '유의 종목 정리', upwarning: '업비트 공지 정리', cutoff: '반납 전 정리', manual: '수동 매도', autoend: '오토 종료 정리', scalptime: '20분 점검 정리', scalpmax: '60분 정리', meetsell: '매도 회의 정리', meethalf: '매도 회의 절반' };
 
 // 지난 회의 뒤로 바뀐 게 없나: 같은 후보, 가격이 각각 max(0.5%, ATR 절반) 안, 사지 않기로 했던 회의, 분석 간격 3번 안
 export function unchanged(prev, snap, everyMin, now = Date.now()) {
@@ -268,15 +269,18 @@ export class Engine {
     }
     // ⚡ 스캘핑: 1분마다 원화 코인 전체 시세 (공개 API, 0원) → 최근 1시간 거래대금 + 박스 돌파 감시
     if (scalp && Date.now() - (this.lastPoll || 0) > 60e3) { this.lastPoll = Date.now(); await this.pollAll().catch(() => {}); }
+    // 📢 업비트 공지 (1분마다) · 📈 업비트 선행 (⚡스캘핑, 15초마다). 공개 자료, AI 0원
+    if (this.cfg.upbit !== false) {
+      const now = Date.now();
+      if (now - (this.lastNotice || 0) > UPBIT.noticeEverySec * 1e3) { this.lastNotice = now; await this.upbitNotices(now).catch(() => {}); }
+      if (scalp && (free || this.st.positions.length) && now - (this.lastUp || 0) > UPBIT.everySec * 1e3) { this.lastUp = now; await this.upbitPoll(now).catch(() => {}); }
+      const ev = scalp && free && !this.busy && !this.st.pending ? this.upbitEarly(now) : null;
+      if (ev) await this.earlyMeet(ev);
+    }
     if (scalp && free && !this.busy && !this.st.pending && !due && Date.now() - (this.lastSurgeCheck || 0) > 60e3) {
       this.lastSurgeCheck = Date.now();
       const bo = await this.breakouts().catch(() => null);
-      if (bo) {
-        this.st.lastEarly = Date.now(); this.focus = [bo];
-        this.ui.say('SIM', `⚡ ${bo.name} 1시간 박스 돌파! 박스 위 +${bo.breakout.upPct}%, 거래대금 평소의 ${bo.breakout.volX}배. 정기 분석 전이지만 이 코인부터 바로 회의합니다.`);
-        this.ui.fx?.('buy'); this.surging = true;
-        try { await this.cycle(); } finally { this.surging = false; this.focus = []; }
-      }
+      if (bo) await this.earlyMeet({ focus: [bo], who: 'SIM', text: `⚡ ${bo.name} 1시간 박스 돌파! 박스 위 +${bo.breakout.upPct}%, 거래대금 평소의 ${bo.breakout.volX}배. 정기 분석 전이지만 이 코인부터 바로 회의합니다.` });
     } else if (!scalp && free && !this.busy && !this.st.pending && !due && Date.now() - (this.lastSurgeCheck || 0) > 60e3) {
       this.lastSurgeCheck = Date.now();
       const s = await this.surge().catch(() => null);
@@ -302,11 +306,94 @@ export class Engine {
     return null;
   }
   // ⚡ 1분 시세 기록: 누적 거래대금(acc_trade_price)의 1분 차이를 모아 최근 1시간 거래대금을 계산. 하루 기준 시각에 0으로 돌아가면 새 값을 그대로 더함
-  async pollAll(now = Date.now()) {
+  // 정기 분석 전에 특정 코인부터 회의 (박스 돌파 · 업비트 선행 · 업비트 상장 공지)
+  async earlyMeet({ focus, who, text }) {
+    this.st.lastEarly = Date.now(); this.focus = focus;
+    this.ui.say(who, text); this.ui.fx?.('buy'); this.surging = true;
+    try { await this.cycle(); } finally { this.surging = false; this.focus = []; }
+  }
+  // 빗썸 원화 코인 목록 (1시간마다)
+  async krwMarkets(now = Date.now()) {
     if (!this.allM || now - this.allM.at > 3600e3) {
       const ms = await this.api.markets();
-      this.allM = { at: now, list: ms.map(m => m.market).filter(m => m.startsWith('KRW-') && !isStable(m)) };
+      const krw = ms.filter(m => m.market.startsWith('KRW-'));
+      this.names = { ...Object.fromEntries(krw.map(m => [m.market, m.korean_name])), ...(this.names || {}) };
+      this.allM = { at: now, list: krw.map(m => m.market).filter(m => !isStable(m)) };
     }
+    return this.allM.list;
+  }
+  // 📈 업비트·빗썸 가격을 같이 받음: 지난 스캔 코인 + 보유 코인 (업비트에도 있는 것만)
+  async upbitPoll(now = Date.now()) {
+    const up = (this.up ||= new UpbitLead());
+    if (!up.markets || now - up.marketsAt > 3600e3) {
+      const { j } = await upGet('markets', null, this.cfg, { now });
+      up.markets = new Set((j || []).map(m => m.market).filter(m => /^KRW-[A-Z0-9]{1,12}$/.test(m))); up.marketsAt = now;
+    }
+    const want = [...new Set([...this.st.positions.map(p => p.market), ...(this.st.watch?.coins || []).map(c => c.m), 'KRW-BTC'])].filter(m => up.markets.has(m)).slice(0, UPBIT.maxMarkets);
+    if (!want.length) return 0;
+    const [{ j }, bts] = await Promise.all([upGet('ticker', want, this.cfg, { now }), this.api.ticker(want)]);
+    up.push(now, Object.fromEntries((j || []).map(t => [t.market, +t.trade_price])), Object.fromEntries((bts || []).map(t => [t.market, +t.trade_price])));
+    return want.length;
+  }
+  // 📢 업비트 거래 공지: 새 상장이면 바로 회의, 유의·종료면 24시간 새로 안 사고 들고 있으면 바로 정리
+  async upbitNotices(now = Date.now()) {
+    const { j } = await upGet('notices', null, this.cfg, { now });
+    const ns = parseNotices(j);
+    this.upNotices = ns.slice(0, 30);
+    const seen = new Set(this.st.upSeen || []), bm = new Set(await this.krwMarkets(now));
+    const name = m => this.names?.[m] || m.slice(4);
+    for (const n of ns) {
+      if (seen.has(n.id)) continue;
+      seen.add(n.id);
+      if (!n.at || now - n.at > UPBIT.freshMin * 60e3 || now < n.at - 5 * 60e3) continue; // 오래된 공지(앱을 처음 켰을 때 등)는 지나감
+      for (const sym of n.syms) {
+        const m = `KRW-${sym}`;
+        if (!bm.has(m)) continue;
+        if (n.kind === 'listing') {
+          if ((this.listSeen ||= {})[m] > now - UPBIT.listingCooldownH * 3600e3) continue;
+          this.listSeen[m] = now;
+          (this.upListings ||= []).push({ market: m, name: name(m), title: n.title, at: n.at });
+          continue;
+        }
+        (this.st.upBlock ||= {})[m] = now + UPBIT.blockH * 3600e3;
+        this.ui.say('NOVA', `🚨 업비트 ${KIND_WORD[n.kind]} 공지: "${n.title}". 빗썸 ${name(m)}도 크게 흔들릴 수 있어 24시간 새로 사지 않습니다.`);
+        for (const pos of this.st.positions.filter(p => p.market === m)) {
+          const px = this.prices[m] || pos.entry;
+          this.ui.say(pos.scalp ? 'WATCH' : 'GUARD', `🚨 ${pos.name} 업비트 ${KIND_WORD[n.kind]} 공지라 바로 팝니다.`);
+          if (pos.mode === 'hand') this.askSell(pos, 'upwarning', px); else await this.close(pos, 'upwarning', px);
+        }
+      }
+    }
+    this.st.upSeen = [...seen].slice(-300); this.save();
+    return ns.length;
+  }
+  // 앞당긴 회의를 열 일: 업비트 상장 공지(1분 간격) > 업비트 선행(지난 회의 3분·앞당긴 회의 5분 간격, 같은 코인 30분에 한 번)
+  upbitEarly(now = Date.now()) {
+    if (this.down || this.block(this.ph())) return null;
+    const ls = this.upListings || [];
+    while (ls.length && now - ls[0].at > UPBIT.freshMin * 60e3) ls.shift(); // 너무 지난 상장 공지는 버림
+    if (ls.length && now - (this.st.lastEarly || 0) >= 60e3) {
+      const l = ls.shift();
+      return { focus: [{ market: l.market, name: l.name, listing: { title: l.title } }], who: 'NOVA', text: `📢 업비트 상장 공지: "${l.title}". 빗썸 ${l.name}이 같이 움직일 수 있어 바로 회의합니다 (이미 1% 넘게 올랐으면 쫓아 사지 않아요).` };
+    }
+    if (!this.up || now - this.st.lastCycle < 3 * 60e3 || now - (this.st.lastEarly || 0) < 5 * 60e3) return null;
+    const seen = (this.leadSeen ||= {}), held = new Set(this.st.positions.map(p => p.market));
+    const x = this.up.leads(now).find(l => l.market !== 'KRW-BTC' && !held.has(l.market) && !(now - (seen[l.market] || 0) < UPBIT.cooldownMin * 60e3) && !(this.st.upBlock?.[l.market] > now));
+    if (!x) return null;
+    seen[x.market] = now;
+    const name = this.names?.[x.market] || x.market.slice(4);
+    return { focus: [{ market: x.market, name, lead: x }], who: 'DIANA', text: `📈 ${name}: 업비트가 1분 새 ${x.up1m > 0 ? '+' : ''}${x.up1m}% 먼저 올랐는데 빗썸은 ${x.bt1m > 0 ? '+' : ''}${x.bt1m}%예요. 두 거래소 가격 차이가 평소보다 ${(x.usualGapPct - x.gapPct).toFixed(2)}% 벌어져 바로 회의합니다.` };
+  }
+  // 회의 자료: 업비트 대비 지금 가격 · 1분 등락 · 최근 24시간 공지
+  upbitInfo(m, now = Date.now()) {
+    const sym = m.slice(4), x = this.up?.info(m, now) || null;
+    const notices = (this.upNotices || []).filter(n => n.syms.includes(sym) && n.at && now - n.at < 24 * 3600e3).map(n => ({ kind: KIND_WORD[n.kind], title: n.title, minAgo: Math.round((now - n.at) / 60e3) }));
+    const fo = (this.focus || []).find(f => f.market === m);
+    if (!x && !notices.length && !fo?.lead && !fo?.listing) return null;
+    return { note: '업비트 비교 (bithumbVsUpbitPct = 빗썸÷업비트−1, 평소보다 낮으면 빗썸이 덜 오른 것)', ...(x ? { upbit1mPct: x.up1m, bithumb1mPct: x.bt1m, bithumbVsUpbitPct: x.gapPct, usualPct: x.usualGapPct } : {}), ...(fo?.lead ? { leadSignal: true } : {}), ...(fo?.listing ? { listingNotice: fo.listing.title } : {}), ...(notices.length ? { notices } : {}) };
+  }
+  async pollAll(now = Date.now()) {
+    await this.krwMarkets(now);
     const ts = [];
     for (let i = 0; i < this.allM.list.length; i += 100) ts.push(...await this.api.ticker(this.allM.list.slice(i, i + 100)));
     const acc = {}, px = {};
@@ -412,6 +499,7 @@ export class Engine {
   block(ph, market) {
     if (['constrained', 'stopped'].includes(this.brakeLevel)) return `서킷 브레이커 ${BREAKER_WORD[this.brakeLevel]} 단계`;
     if (this.down) return `빗썸 응답 이상 (${this.down.why})`;
+    if (market && this.st.upBlock?.[market] > Date.now()) return '업비트 유의·거래지원 종료 공지 (24시간 새로 안 삼)';
     return entryBlock({ ph, st: this.st, cfg: this.cfg, equity: this.equity(), unrealized: this.unrealized(), market })
       || (ph.phase === 'trade' ? protectBlock(J.trades(), this.cfg, market) : '');
   }
@@ -454,6 +542,9 @@ export class Engine {
         const cut = snap.picks.map(p => [p, coinProtect(done, p.market)]).filter(([, w]) => w);
         if (cut.length) { snap.picks = snap.picks.filter(p => !cut.some(([q]) => q === p)); cut.forEach(([, w]) => this.log(w)); }
       }
+      const ub = this.st.upBlock || {};
+      snap.picks = snap.picks.filter(p => !(ub[p.market] > Date.now())); // 업비트 유의·종료 공지 코인은 회의에서 뺌
+      if (this.cfg.upbit !== false) for (const p of snap.picks) { const u = this.upbitInfo(p.market); if (u) p.upbit = u; }
       const sr = snap.scalpRef ? scalpReport(snap) : simReport(snap, this.cfg);
       if (sr) { this.ui.note?.('SIM', sr.note); this.ui.say('SIM', sr.text); }
       // 급변 감시용: 이번에 훑어본 코인 가격 (다음 정기 분석 전에 급등하면 회의를 앞당김)
@@ -787,7 +878,7 @@ export class Engine {
     if (now - (pos.softAt || 0) < SELL.softEverySec * 1e3 || now - (pos.lastMeet || 0) < SELL.cooldownMin * 60e3) return null;
     pos.softAt = now;
     const [c1, obs] = await Promise.all([this.api.candles(pos.market, 1, 21).catch(() => []), this.api.orderbook([pos.market]).catch(() => [])]);
-    const sig = softSignal({ pos, px, c1, book: bookImbalance((obs || [])[0]), btcHist: this.btcHist || [], now });
+    const sig = softSignal({ pos, px, c1, book: bookImbalance((obs || [])[0]), btcHist: this.btcHist || [], now, upDrop: this.cfg.upbit !== false ? this.up?.drop(pos.market, now) : null });
     if (sig) await this.sellMeeting(pos, sig, px, { c1, book: bookImbalance((obs || [])[0]) });
     return sig;
   }

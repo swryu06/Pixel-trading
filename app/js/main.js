@@ -1,5 +1,6 @@
 import { Office, AGENTS, nameOf, roleOf, avatar } from './office.js';
 import { koNames } from './names.js';
+import { upGet, parseNotices, _resetUpbit } from './upbit.js';
 // 조사 노트 안의 글도 영어 키 → 한국 이름 (url 은 그대로)
 const koDeep = v => typeof v === 'string' ? koNames(v) : Array.isArray(v) ? v.map(koDeep) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'url' ? x : koDeep(x)])) : v;
 import { Engine, EXIT_LABEL, MODE_LABEL } from './engine.js';
@@ -451,7 +452,7 @@ function fillForm() {
   f.elements.breakerHardStop.value = String(!!c.breakerHardStop);
   f.elements.simGate.value = String(c.simGate !== false);
   f.elements.teamCheck.value = String(c.teamCheck !== false); f.elements.nearFill.value = String(!!c.nearFill);
-  f.elements.maxReview.value = String(c.secondLook === false ? 1 : (c.maxReview ?? 3)); f.elements.waitEntry.value = String(c.waitEntry !== false); f.elements.protect.value = String(c.protect !== false); f.elements.sellMeet.value = String(c.sellMeet !== false); f.elements.social.value = String(c.social !== false); f.elements.riskTeam.value = String(c.riskTeam !== false);
+  f.elements.maxReview.value = String(c.secondLook === false ? 1 : (c.maxReview ?? 3)); f.elements.waitEntry.value = String(c.waitEntry !== false); f.elements.protect.value = String(c.protect !== false); f.elements.sellMeet.value = String(c.sellMeet !== false); f.elements.social.value = String(c.social !== false); f.elements.riskTeam.value = String(c.riskTeam !== false); f.elements.upbit.value = String(c.upbit !== false);
   for (const a of AM) f.elements['am-' + a].value = c.agentModels?.[a] || S.DEFAULT_SETTINGS.agentModels[a];
   f.elements.always.value = String(!!c.schedule.always);
   f.elements.wdS.value = c.schedule.weekday[0]; f.elements.wdE.value = c.schedule.weekday[1];
@@ -488,7 +489,7 @@ $('#settings').onsubmit = ev => {
   c.breakerHardStop = f.elements.breakerHardStop.value === 'true';
   c.simGate = f.elements.simGate.value !== 'false';
   c.teamCheck = f.elements.teamCheck.value !== 'false'; c.nearFill = f.elements.nearFill.value === 'true';
-  c.maxReview = +f.elements.maxReview.value; delete c.secondLook; c.waitEntry = f.elements.waitEntry.value !== 'false'; c.protect = f.elements.protect.value !== 'false'; c.sellMeet = f.elements.sellMeet.value !== 'false'; c.social = f.elements.social.value !== 'false'; c.riskTeam = f.elements.riskTeam.value !== 'false';
+  c.maxReview = +f.elements.maxReview.value; delete c.secondLook; c.waitEntry = f.elements.waitEntry.value !== 'false'; c.protect = f.elements.protect.value !== 'false'; c.sellMeet = f.elements.sellMeet.value !== 'false'; c.social = f.elements.social.value !== 'false'; c.riskTeam = f.elements.riskTeam.value !== 'false'; c.upbit = f.elements.upbit.value !== 'false';
   c.coinMode = f.elements.coinMode.value === 'only' ? 'only' : 'auto';
   c.sound = f.elements.sound.value;
   for (const k of NUMS) { const v = Number(f.elements[k].value); if (!Number.isFinite(v)) continue; if (k in c.schedule) c.schedule[k] = v; else c[k] = v; }
@@ -577,10 +578,16 @@ $('#social-test').onclick = async () => {
     const VER = { new: '✓ 서버 설정: 최신 (커뮤니티 경로 있음)', old: '✗ 서버 설정: 예전 버전 → 업데이트가 아직 안 됐어요', down: '✗ 서버에 연결 안 됨', none: '서버 고정 IP 없음 (폰에서 바로만 시도)' };
     const ok = g.status.filter(s => s.ok).length;
     const HOW = { direct: '폰에서 바로', relay: '서버 거쳐서' };
-    out.textContent = `${ok ? '✓' : '✗'} 커뮤니티 출처 ${ok}/${g.status.length}개 연결 (비트코인으로 시험)\n${VER[ver]}\n`
+    let txt = `${ok ? '✓' : '✗'} 커뮤니티 출처 ${ok}/${g.status.length}개 연결 (비트코인으로 시험)\n${VER[ver]}\n`
       + g.status.map(s => `${s.ok ? '✓' : '✗'} ${s.name}: ${s.ok ? HOW[s.how] || '받음' : s.err}`).join('\n')
       + (socialLine(g.coins['KRW-BTC']) ? '\n지금: ' + socialLine(g.coins['KRW-BTC']) : '')
       + (g.status.some(s => !s.ok && /서버|막힘|HTTP/.test(s.err)) ? '\n→ 막힌 곳은 서버 업데이트 뒤 다시 확인해 보세요. 그래도 ✗면 그 출처가 막은 것이라 영민이 나머지로만 봅니다.' : '');
+    // 📈 업비트 시세·공지
+    _resetUpbit();
+    const HOW2 = { direct: '폰에서 바로', relay: '서버 거쳐서' };
+    const [ut, un] = await Promise.all([upGet('ticker', ['KRW-BTC'], c).then(r => `✓ 업비트 시세: ${HOW2[r.how]} (비트코인 ${won(+r.j?.[0]?.trade_price || 0)}원)`, e => `✗ 업비트 시세: ${e.message}`),
+      upGet('notices', null, c).then(r => { const ns = parseNotices(r.j); return `✓ 업비트 공지: ${HOW2[r.how]} (상장·유의·종료 공지 ${ns.length}건${ns[0] ? `, 최근: ${ns[0].title}` : ''})`; }, e => `✗ 업비트 공지: ${e.message}`)]);
+    out.textContent = txt + `\n${ut}\n${un}`;
   } catch (e) { out.textContent = '✗ ' + redact(e.message); }
 };
 $('#t-public').onclick = async () => {

@@ -43,7 +43,7 @@
 	# 서버 설정 버전 (앱이 업데이트됐는지 확인용, 비밀번호 없이)
 	handle /version {
 		header Access-Control-Allow-Origin "{$APP_ORIGIN}"
-		respond "social-1" 200
+		respond "upbit-1" 200
 	}
 
 	# 앱 비밀번호가 틀리면 거절
@@ -106,6 +106,24 @@
 			header Access-Control-Allow-Origin "{$APP_ORIGIN}"
 			respond "bad symbol" 400
 		}
+	}
+
+	# 업비트 공개 시세·공지 (업비트 선행·상장 공지용). 정해진 주소만, 코인 이름은 KRW-영문대문자·숫자만
+	handle /upbit/markets {
+		import news /v1/market/all {$UP_API:https://api.upbit.com}
+	}
+	handle /upbit/ticker/* {
+		@ms path_regexp ms ^/upbit/ticker/((?:KRW-[A-Z0-9]{1,12},){0,59}KRW-[A-Z0-9]{1,12})$
+		handle @ms {
+			import news /v1/ticker?markets={re.ms.1} {$UP_API:https://api.upbit.com}
+		}
+		handle {
+			header Access-Control-Allow-Origin "{$APP_ORIGIN}"
+			respond "bad markets" 400
+		}
+	}
+	handle /upbit/notices {
+		import news /api/v1/announcements?os=web&page=1&per_page=20&category=trade {$UP_MGR:https://api-manager.upbit.com}
 	}
 
 	handle {

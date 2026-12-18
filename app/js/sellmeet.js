@@ -23,7 +23,8 @@ export const kindOf = sig => sig === 'target' || sig === 'scalptime' ? sig : 'so
 
 // 약한 신호 (코드가 20초마다, AI 0원). 하나라도 있으면 문장, 없으면 null
 //  c1: 1분봉 (최신 먼저, 빗썸 원본) · book: bookImbalance 결과 · btcHist: [[ms, 가격]] · now
-export function softSignal({ pos, px, c1 = [], book = null, btcHist = [], now = Date.now() }) {
+export function softSignal({ pos, px, c1 = [], book = null, btcHist = [], now = Date.now(), upDrop = null }) {
+  if (upDrop) return `업비트가 1분 사이 먼저 ${upDrop.up1m}% 빠짐 (빗썸은 ${upDrop.bt1m > 0 ? '+' : ''}${upDrop.bt1m}%)`;
   const k = c1[0];
   if (k) {
     const o = +k.opening_price, c = +k.trade_price;

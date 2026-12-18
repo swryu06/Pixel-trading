@@ -78,6 +78,7 @@ const fmtPick = p => ({
   market: p.market, name: p.name, price: p.ticker.price, chg24h: p.ticker.chg24h, value24hKRW: p.ticker.value24hKRW,
   ...(p.sf ? { scalp1m5m: p.sf } : {}),
   ...(p.sim?.ref ? { simRef: simRefOf(p) } : {}),
+  ...(p.upbit ? { upbit: p.upbit } : {}),
   ...(p.tape ? { tape: { note: '하준(체결·호가) 최근 3분, 코드 계산', ...p.tape } } : {}),
   chart15m: { ...p.f, indicators: undefined }, book: p.book,
   sim: p.sim?.mc && { note: 'SIM 몬테카를로·과거 비슷한 순간 (수수료 뺀 값, %)', verdict: p.sim.pass ? '통과' : '아깝게 탈락 (기준에 살짝 못 미침, 더 엄격히 볼 것)', paths: p.sim.mc.paths, holdMin: p.sim.bars * (p.sim.barMin || 15), stopPct: p.sim.stopPct, targetPct: p.sim.targetPct, pWin: p.sim.mc.pWin, pTarget: p.sim.mc.pTarget, trendUsed48hPct: p.sim.mc.driftPct48h, volScale: p.sim.mc.volScale, pStop: p.sim.mc.pStop, ev: p.sim.mc.ev, p10: p.sim.mc.p10, p90: p.sim.mc.p90, analogN: p.sim.an?.n, analogWinRate: p.sim.an?.winRate, analogEv: p.sim.an?.ev }, kimchiPct: p.kimchi, global: p.global,

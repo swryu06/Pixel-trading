@@ -1,0 +1,106 @@
+// 📈 업비트 선행 · 📢 업비트 공지 (공개 자료, 키 없음, AI 0원)
+//  - 선행: 국내 거래는 업비트가 훨씬 커서 빗썸이 몇 초~몇십 초 늦게 따라가는 일이 많음.
+//          15초마다 두 거래소 가격을 같이 받아, 업비트가 1분 새 먼저 크게 움직였는데 빗썸이 아직이면 신호.
+//  - 공지: 업비트 거래 공지(신규 상장 · 유의 종목 지정 · 거래지원 종료). 같은 코인이 빗썸에서도 크게 움직임.
+//          공지 목록은 업비트 웹이 쓰는 비공식 주소라 바뀌면 못 받을 수 있음 (못 받으면 조용히 쉼).
+// 받는 길: 폰에서 바로 → 안 되면 AWS 전달 서버의 정해진 /upbit/* 경로 (서버 업데이트 필요)
+import { relayBase } from './bithumb.js';
+
+export const UPBIT = {
+  everySec: 15, keepMin: 12, winSec: 60,
+  leadPct: 0.5,      // 업비트가 1분 새 이만큼 오르고
+  followRatio: 0.5,  // 빗썸은 그 절반도 안 따라왔고
+  gapPct: 0.3,       // 두 거래소 가격 차이가 평소보다 이만큼 벌어졌으면 → 선행 신호
+  dropPct: 0.5,      // 보유 코인: 업비트가 1분 새 이만큼 먼저 빠지면 매도 회의
+  noticeEverySec: 60, freshMin: 30, timeoutMs: 6000, failMin: 10,
+  cooldownMin: 30, listingCooldownH: 6, blockH: 24, maxMarkets: 60,
+};
+const okM = m => /^KRW-[A-Z0-9]{1,12}$/.test(m);
+export const SRC = {
+  markets: { direct: () => 'https://api.upbit.com/v1/market/all', relay: () => '/upbit/markets' },
+  ticker: { direct: ms => `https://api.upbit.com/v1/ticker?markets=${ms.join(',')}`, relay: ms => `/upbit/ticker/${ms.join(',')}` },
+  notices: { direct: () => 'https://api-manager.upbit.com/api/v1/announcements?os=web&page=1&per_page=20&category=trade', relay: () => '/upbit/notices' },
+};
+
+const route = new Map(), down = new Map();
+export function _resetUpbit() { route.clear(); down.clear(); }
+export async function upGet(kind, arg, cfg = {}, { fetchImpl = globalThis.fetch.bind(globalThis), now = Date.now() } = {}) {
+  if ((down.get(kind) || 0) > now) throw new Error('잠시 쉼 (최근 실패)');
+  const base = relayBase(cfg.relayIP), S = SRC[kind], ways = [['direct', S.direct(arg), {}]];
+  if (base) ways.push(['relay', base + S.relay(arg), { 'x-relay-key': cfg.relayKey || '' }]);
+  if (route.get(kind) === 'relay') ways.reverse();
+  const errs = [];
+  for (const [how, url, headers] of ways) {
+    try {
+      const r = await fetchImpl(url, { headers, cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(UPBIT.timeoutMs) });
+      if (!r.ok) {
+        const body = how === 'relay' ? String(await r.text?.().catch(() => '') ?? '').trim() : '';
+        throw new Error(how === 'relay' && r.status === 404 && body === 'not found' ? '서버에 경로 없음 (서버 업데이트 필요)' : `HTTP ${r.status}`);
+      }
+      const j = await r.json();
+      route.set(kind, how);
+      return { j, how };
+    } catch (e) { errs.push(`${how === 'relay' ? '서버' : '폰'}: ${e?.name === 'TypeError' ? '연결 막힘' : e?.name === 'TimeoutError' ? '응답 없음' : e?.message || e}`); }
+  }
+  down.set(kind, now + UPBIT.failMin * 60e3);
+  throw new Error(errs.join(' / '));
+}
+
+// ── 선행: 두 거래소 가격 기록
+export class UpbitLead {
+  constructor() { this.h = []; this.markets = null; this.marketsAt = 0; }
+  push(at, up, bt) {
+    this.h.push({ at, up, bt });
+    while (this.h.length && at - this.h[0].at > UPBIT.keepMin * 60e3) this.h.shift();
+  }
+  // 1분 전 기록 (45~90초 전 중 가장 오래된 것)
+  ago(now) { return this.h.find(x => now - x.at <= (UPBIT.winSec + 30) * 1e3 && now - x.at >= (UPBIT.winSec - 15) * 1e3); }
+  // 코인 하나: 1분 등락(업비트·빗썸), 지금 가격 차이(빗썸÷업비트−1)와 평소(기록 중앙값)
+  info(m, now = Date.now()) {
+    const last = this.h.at(-1), prev = this.ago(now);
+    if (!last?.up[m] || !last?.bt[m]) return null;
+    const gaps = this.h.filter(x => x.up[m] && x.bt[m]).map(x => (x.bt[m] / x.up[m] - 1) * 100).sort((a, b) => a - b);
+    const usual = gaps[gaps.length >> 1], gap = (last.bt[m] / last.up[m] - 1) * 100;
+    const r = (a, b) => a && b ? +((a / b - 1) * 100).toFixed(2) : null;
+    return { up1m: prev ? r(last.up[m], prev.up[m]) : null, bt1m: prev ? r(last.bt[m], prev.bt[m]) : null, gapPct: +gap.toFixed(2), usualGapPct: +usual.toFixed(2), n: gaps.length };
+  }
+  // 업비트가 먼저 오름: 빗썸이 아직 못 따라옴 + 가격 차이가 평소보다 벌어짐 (기록이 5번 이상 쌓인 뒤부터)
+  leads(now = Date.now()) {
+    const last = this.h.at(-1); if (!last) return [];
+    return Object.keys(last.up).map(m => ({ market: m, ...this.info(m, now) })).filter(x => x.n >= 5 && x.up1m != null
+      && x.up1m >= UPBIT.leadPct && x.bt1m <= x.up1m * UPBIT.followRatio && x.usualGapPct - x.gapPct >= UPBIT.gapPct).sort((a, b) => b.up1m - a.up1m);
+  }
+  // 보유 코인: 업비트가 먼저 빠짐
+  drop(m, now = Date.now()) {
+    const x = this.info(m, now);
+    return x && x.n >= 5 && x.up1m != null && x.up1m <= -UPBIT.dropPct && x.bt1m > x.up1m * UPBIT.followRatio ? x : null;
+  }
+}
+
+// ── 공지
+// 제목 예: "[거래] 아이오엑스(IOTX) KRW, USDT 마켓 디지털 자산 추가", "[거래] 유의 종목 지정 안내 (ABC, DEF)", "[거래] 거래지원 종료 안내 (XYZ)"
+export function noticeKind(title) {
+  const t = String(title || '');
+  if (/해제/.test(t)) return null;
+  if (/거래\s*지원\s*종료/.test(t)) return 'delist';
+  if (/유의\s*종목/.test(t)) return 'warn';
+  if (/디지털\s*자산\s*추가|신규\s*거래\s*지원|마켓\s*추가/.test(t)) return 'listing';
+  return null;
+}
+export function noticeSyms(title) {
+  const out = new Set();
+  for (const g of String(title || '').matchAll(/\(([^)]*)\)/g)) {
+    if (/마켓/.test(g[1])) continue; // "(KRW, BTC 마켓)" 같은 마켓 이름 괄호는 빼고
+    for (const s of g[1].split(/[,\s/]+/)) if (/^[A-Z0-9]{2,12}$/.test(s)) out.add(s);
+  }
+  return [...out];
+}
+const listOf = j => [j?.data?.notices, j?.data?.list, j?.data?.items, j?.notices, j?.list, j?.data].find(Array.isArray) || [];
+export function parseNotices(j) {
+  return listOf(j).map(n => {
+    const title = n.title || n.subject || '', atS = n.listed_at || n.first_listed_at || n.created_at || n.start_date || n.date;
+    const kind = noticeKind(title);
+    return kind ? { id: String(n.id ?? title), title, at: Date.parse(atS) || null, kind, syms: noticeSyms(title), krw: /KRW/.test(title) } : null;
+  }).filter(x => x && x.syms.length);
+}
+export const KIND_WORD = { listing: '신규 상장', warn: '유의 종목 지정', delist: '거래지원 종료' };

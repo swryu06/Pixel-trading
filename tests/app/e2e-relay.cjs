@@ -28,11 +28,14 @@ const soc = http.createServer((q, r) => {
   const iso = new Date(Date.now() - 120e3).toISOString();
   const body = q.url.startsWith('/biz/') ? [{ threads: [{ no: 1, sub: 'BTC to 200k', com: 'Bitcoin', time: Date.now() / 1e3, replies: 42 }] }]
     : q.url.startsWith('/api/2/streams/symbol/BTC.X.json') ? { messages: [{ created_at: iso, body: 'up', entities: { sentiment: { basic: 'Bullish' } } }] }
-    : q.url.startsWith('/xrpc/app.bsky.feed.searchPosts?q=%24BTC') ? { posts: [{ record: { text: '$BTC', createdAt: iso } }] } : null;
+    : q.url.startsWith('/xrpc/app.bsky.feed.searchPosts?q=%24BTC') ? { posts: [{ record: { text: '$BTC', createdAt: iso } }] }
+    : q.url === '/v1/ticker?markets=KRW-BTC' ? [{ market: 'KRW-BTC', trade_price: 140000000 }]
+    : q.url === '/v1/market/all' ? [{ market: 'KRW-BTC' }]
+    : q.url === '/api/v1/announcements?os=web&page=1&per_page=20&category=trade' ? { success: true, data: { notices: [{ id: 7, title: '[거래] 아이오엑스(IOTX) KRW 마켓 디지털 자산 추가', listed_at: iso }] } } : null;
   r.writeHead(body ? 200 : 404, { 'content-type': 'application/json', 'set-cookie': 'track=1', 'access-control-allow-origin': '*' }); r.end(JSON.stringify(body || {}));
 }).listen(9923);
 const KEY = 'feedbeefcafe0123456789ab';
-const caddy = spawn(process.env.CADDY || 'caddy', ['run', '--config', path.join(ROOT, 'relay/Caddyfile')], { env: { ...process.env, SITE: 'http://localhost:9920', RELAY_KEY: KEY, APP_ORIGIN: 'http://localhost:8124', UPSTREAM: 'http://127.0.0.1:9921', NEWS_BM: 'http://127.0.0.1:9922', NEWS_TP: 'http://127.0.0.1:9929', NEWS_DT: 'http://127.0.0.1:9922', NEWS_YNA: 'http://127.0.0.1:9922', SOC_BIZ: 'http://127.0.0.1:9923', SOC_ST: 'http://127.0.0.1:9923', SOC_BSKY: 'http://127.0.0.1:9923' }, stdio: 'ignore' });
+const caddy = spawn(process.env.CADDY || 'caddy', ['run', '--config', path.join(ROOT, 'relay/Caddyfile')], { env: { ...process.env, SITE: 'http://localhost:9920', RELAY_KEY: KEY, APP_ORIGIN: 'http://localhost:8124', UP_API: 'http://127.0.0.1:9923', UP_MGR: 'http://127.0.0.1:9923', UPSTREAM: 'http://127.0.0.1:9921', NEWS_BM: 'http://127.0.0.1:9922', NEWS_TP: 'http://127.0.0.1:9929', NEWS_DT: 'http://127.0.0.1:9922', NEWS_YNA: 'http://127.0.0.1:9922', SOC_BIZ: 'http://127.0.0.1:9923', SOC_ST: 'http://127.0.0.1:9923', SOC_BSKY: 'http://127.0.0.1:9923' }, stdio: 'ignore' });
 
 (async () => {
   await new Promise(r => setTimeout(r, 1500));
@@ -63,7 +66,7 @@ const caddy = spawn(process.env.CADDY || 'caddy', ['run', '--config', path.join(
   await page.click('#news-test'); await page.waitForFunction(() => !/받는 중/.test(document.querySelector('#news-out').textContent), null, { timeout: 20000 });
   const newsOut = await page.textContent('#news-out');
   // 🗣 커뮤니티: 폰에서 바로 부르면 막힘(CORS 흉내) → 전달 서버의 /social/* 로 받음
-  for (const h of ['https://api.stocktwits.com/**', 'https://api.bsky.app/**', 'https://mastodon.social/**']) await page.route(h, r => r.abort('accessdenied'));
+  for (const h of ['https://api.stocktwits.com/**', 'https://api.bsky.app/**', 'https://mastodon.social/**', 'https://api.upbit.com/**', 'https://api-manager.upbit.com/**']) await page.route(h, r => r.abort('accessdenied'));
   await page.click('#social-test'); await page.waitForFunction(() => !/받는 중/.test(document.querySelector('#social-out').textContent), null, { timeout: 30000 });
   const socialOut = await page.textContent('#social-out');
   await page.evaluate(() => document.querySelector('fieldset.relay').scrollIntoView());
@@ -72,13 +75,22 @@ const caddy = spawn(process.env.CADDY || 'caddy', ['run', '--config', path.join(
   await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('pt.settings')); s.relayKey = 'wrong'; localStorage.setItem('pt.settings', JSON.stringify(s)); });
   await page.click('#t-public'); await page.waitForFunction(() => !/확인 중/.test(document.querySelector('#t-out').textContent), null, { timeout: 10000 });
   const wrongOut = await page.textContent('#t-out');
+  // 업비트 경로: 정해진 모양만 (소문자·이상한 문자는 400), 비밀번호 없으면 403
+  const H = { 'x-relay-key': KEY };
+  const up = await Promise.all([
+    fetch('http://localhost:9920/upbit/ticker/KRW-BTC', { headers: H }).then(r => r.status),
+    fetch('http://localhost:9920/upbit/ticker/krw-btc', { headers: H }).then(r => r.status),
+    fetch('http://localhost:9920/upbit/ticker/KRW-BTC%26x=1', { headers: H }).then(r => r.status),
+    fetch('http://localhost:9920/upbit/notices').then(r => r.status),
+  ]);
+  const upOk = up.join() === '200,400,400,403' && !socSeen.some(x => x.relayKey || x.cookie || x.origin);
   await browser.close(); site.close(); bithumb.close(); news.close(); soc.close(); caddy.kill();
   const acc = seen.find(s => s.url.startsWith('/v1/accounts'));
   const ok = pw === KEY && clip.includes(`RELAY_KEY='${KEY}'`) && !clip.includes('__RELAY_KEY__')
     && relayOut.startsWith('✓') && balOut.includes('500,000') && acc?.auth && !acc.relayKey && !acc.origin
     && wrongOut.includes('비밀번호') && !errors.length
-    && /^✓ 커뮤니티 출처 3\/4개/.test(socialOut) && /✓ 서버 설정: 최신/.test(socialOut) && /✓ StockTwits: 서버 거쳐서/.test(socialOut) && /✓ 4chan \/biz\/: 서버 거쳐서/.test(socialOut) && /✓ Bluesky: 서버 거쳐서/.test(socialOut) && /✗ Mastodon: 폰: 연결 막힘/.test(socialOut) && /\/biz\/ 글 1개 · 댓글 42/.test(socialOut)
-    && socSeen.length === 3 && socSeen.every(n => !n.relayKey && !n.cookie && !n.origin)
+    && /^✓ 커뮤니티 출처 3\/4개/.test(socialOut) && /✓ 서버 설정: 최신/.test(socialOut) && /✓ StockTwits: 서버 거쳐서/.test(socialOut) && /✓ 4chan \/biz\/: 서버 거쳐서/.test(socialOut) && /✓ Bluesky: 서버 거쳐서/.test(socialOut) && /✗ Mastodon: 폰: 연결 막힘/.test(socialOut) && upOk && /✓ 업비트 시세: 서버 거쳐서/.test(socialOut) && /✓ 업비트 공지: 서버 거쳐서 \(상장·유의·종료 공지 1건, 최근: \[거래\] 아이오엑스/.test(socialOut) && /\/biz\/ 글 1개 · 댓글 42/.test(socialOut)
+    && socSeen.filter(n => !/^\/(v1\/|api\/v1\/announcements)/.test(n.url)).length === 3 && socSeen.every(n => !n.relayKey && !n.cookie && !n.origin)
     && newsCmd.includes('/relay/Caddyfile') && newsCmd.includes('systemctl restart pt-relay')
     && /^✓ 뉴스 출처 3\/4개/.test(newsOut) && /✗ 토큰포스트/.test(newsOut) && /입금 재개|거래대금 급증/.test(newsOut)
     && newsSeen.length >= 3 && newsSeen.every(n => !n.relayKey && !n.cookie && !n.origin) && newsSeen.some(n => n.url === '/rss/allArticle.xml') && newsSeen.some(n => n.url === '/rss/economy.xml');
