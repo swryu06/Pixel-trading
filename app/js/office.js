@@ -1,7 +1,7 @@
-// 픽셀 사무실: 위에서 내려다본 방(서버실·회의실·사장실·분석실·트레이딩·토론팀)에 직원·책상·고양이를 직접 그립니다.
+// 픽셀 사무실: 위에서 내려다본 오픈 오피스(퀀트·서버실·회의실·대표실 + 분석팀·리서치팀·트레이딩팀·리스크팀 구역)에 직원·책상·고양이를 직접 그립니다.
 // 그림은 모두 이 파일의 코드로 만든 오리지널입니다.
 
-export const W = 360, H = 440;   // 논리 좌표
+export const W = 360, H = 460;   // 논리 좌표
 const S = 2;                      // 캔버스 내부 배율 (한글 이름표를 또렷하게)
 const SC = 2;                     // 캐릭터 픽셀 배율
 const OL = '#23202a';             // 외곽선
@@ -88,23 +88,31 @@ function drawChar(ctx, a, x, y, frame) {
 
 
 // ── 자리 (발 위치). 책상은 발 위치 + 4에 놓임
+//  윗줄: 퀀트·서버실(시완) · 회의실 · 대표실(준혁·대표님)
+//  가운데: 분석팀 (책상 섬 3+3) | 리서치팀 (강혁·동헌 + 도현)
+//  아랫줄: 트레이딩팀 (성안·지훈) + 휴게 공간 | 리스크팀 (태오·서진·민호 + 팀장 수호)
 const SEATS = {
   SIM: [52, 114], ACE: [284, 96], CEO: [328, 96],
-  NOVA: [40, 222], TARO: [110, 222], DIANA: [180, 222], VIBE: [250, 222], LEVI: [320, 222],
-  BLITZ: [50, 316], GUARD: [126, 340], WATCH: [134, 394], TAPE: [52, 376], BULL: [220, 326], BEAR: [326, 326], ZEN: [273, 400],
-  AGGR: [273, 340], NEUT: [215, 410], CONS: [331, 410],
+  NOVA: [46, 204], TARO: [116, 204], DIANA: [186, 204],
+  VIBE: [46, 278], LEVI: [116, 278], TAPE: [186, 278],
+  BULL: [282, 204], BEAR: [336, 204], ZEN: [320, 278],
+  BLITZ: [56, 360], WATCH: [142, 360],
+  AGGR: [210, 360], NEUT: [270, 360], CONS: [330, 360], GUARD: [240, 428],
 };
-const DESK = { SIM: { mons: 3, wide: 52, paper: false }, BLITZ: { mons: 3, wide: 52 }, ACE: { wide: 40 }, CEO: { wide: 44, plate: true } };
+const DESK = { SIM: { mons: 3, wide: 52, paper: false }, BLITZ: { mons: 3, wide: 52 }, ACE: { wide: 40 }, CEO: { wide: 44, plate: true }, GUARD: { wide: 44, plate: true }, ZEN: { wide: 44 } };
 // 회의 때 앉는 자리: 강세·약세는 테이블 양 끝, 판정은 가운데
 const MEET = { BULL: [122, 96], BEAR: [240, 96], ZEN: [180, 74] };
-// 토론팀 방 → 분석실 통로 → 회의실 문 (벽을 뚫고 걷지 않게)
-const ROUTE = [[236, 282], [236, 250], [145, 250], [145, 160], [158, 146], [158, 120]];
-const MEET_HOLD = 90000; // 마지막 발언 뒤 이 시간이 지나면 자리로 돌아감
-// 📡 매도 회의 (지훈·성안·수호): 트레이딩실 → 왼쪽 문 → 분석실 통로 → 회의실, 테이블 아래쪽 의자
+// 📡 매도 회의 (지훈·성안·수호): 회의실 테이블 아래쪽 의자
 const SELL_MEET = { BLITZ: [138, 118], GUARD: [180, 118], WATCH: [222, 118] };
-const SELL_PRE = { GUARD: [[160, 345], [160, 300]], WATCH: [[168, 386], [160, 300]] };
-const SELL_ROUTE = [[100, 296], [58, 284], [58, 250], [145, 250], [145, 160], [158, 146], [158, 128]];
-const sellPath = k => [...(SELL_PRE[k] || []), ...SELL_ROUTE, SELL_MEET[k]];
+// 걷는 길: 자리 → (아랫줄이면 아랫줄 통로 → 가운데 통로) → 위 통로 → 회의실 문 → 회의 자리. 벽·책상을 뚫고 걷지 않게
+const LANE2 = 154, LANE3 = 306, AISLE = 240, DOOR = [158, 128];
+function routeTo(k, target) {
+  const [sx, sy] = SEATS[k];
+  const up = sy > 300 ? [[sx, LANE3], [AISLE, LANE3], [AISLE, LANE2]] : sy > 140 ? [[sx, LANE2]] : [];
+  return [...up, [DOOR[0], LANE2], DOOR, target];
+}
+const MEET_HOLD = 90000; // 마지막 발언 뒤 이 시간이 지나면 자리로 돌아감
+const sellPath = k => routeTo(k, SELL_MEET[k]);
 
 const R = (c, col, a, b, w, h) => { c.fillStyle = col; c.fillRect(a, b, w, h); };
 const box = (c, col, a, b, w, h) => { R(c, OL, a - 1, b - 1, w + 2, h + 2); R(c, col, a, b, w, h); };
@@ -160,13 +168,25 @@ function meetTable(c) {
   R(c, '#fffdf2', 142, 74, 12, 8); R(c, '#fffdf2', 204, 76, 11, 8); R(c, '#d63a3a', 177, 80, 4, 4);
 }
 
+// 낮은 칸막이 (사람 허리 높이, 걸어서 지나가지는 않음)
+const partH = (c, a, b, w) => { R(c, OL, a - 1, b - 1, w + 2, 5); R(c, '#b9c3d6', a, b, w, 3); R(c, '#e4ebf6', a, b, w, 1); };
+const partV = (c, a, b, h) => { R(c, OL, a - 1, b - 1, 5, h + 2); R(c, '#b9c3d6', a, b, 3, h); R(c, '#e4ebf6', a, b, 1, h); };
+function sofa(c, a, b, w) { box(c, '#5a4fb0', a, b, w, 20); R(c, '#6e63c8', a, b, w, 7); R(c, '#4a40a0', a, b, 6, 20); R(c, '#4a40a0', a + w - 6, b, 6, 20); R(c, '#ffd84a', a + 12, b + 6, 8, 6); R(c, '#9ad0ff', a + w - 22, b + 6, 8, 6); }
+function coffee(c, a, b) { box(c, '#3a3d48', a - 7, b - 18, 14, 18); R(c, '#55596a', a - 6, b - 17, 12, 5); R(c, '#e8402a', a + 3, b - 15, 2, 2); R(c, '#1a1420', a - 3, b - 9, 6, 4); box(c, '#fffdf2', a - 2, b - 5, 4, 4); }
+function rug(c, a, b, w, h, col) { box(c, col, a, b, w, h); R(c, 'rgba(255,255,255,.14)', a + 2, b + 2, w - 4, 1); R(c, 'rgba(0,0,0,.08)', a + 2, b + h - 3, w - 4, 1); }
+
 // ── 바뀌지 않는 배경 (방·벽·가구). 시간대(창문 색)가 바뀔 때만 다시 그림
 function background(c, hour) {
   tiles(c, 0, 24, W, H - 24);
+  // 윗줄 방 바닥
   tiles(c, 0, 24, 104, 118, '#7f978a', '#7a9184', '#6c8276');
   carpet(c, 104, 24, 150, 118, '#a7b8c6', '#b1c1ce');
   carpet(c, 254, 24, 106, 118, '#c9b48c', '#d2bf98');
-  carpet(c, 186, 262, 174, 178, '#a9b6cf', '#b3c0d8');
+  // 팀 구역 바닥 (팀마다 카펫 색이 다름)
+  carpet(c, 6, 156, 226, 140, '#a9b6cf', '#b3c0d8');      // 분석팀
+  carpet(c, 256, 156, 100, 140, '#d1b9a2', '#dac4ae');    // 리서치팀
+  carpet(c, 6, 314, 172, 72, '#a6c4b0', '#b0cdb9');       // 트레이딩팀
+  carpet(c, 186, 314, 170, 140, '#c6b2cc', '#cfbcd5');    // 리스크팀
   // 위쪽 벽: 창문·달력 (전광판·시계는 매번 그림)
   R(c, '#efeee6', 0, 0, W, 24); R(c, '#d3d2c6', 0, 20, W, 4); R(c, OL, 0, 0, W, 1); R(c, OL, 0, 23, W, 1);
   const [s1, s2, night] = sky(hour);
@@ -176,48 +196,58 @@ function background(c, hour) {
   }
   box(c, '#111', 108, 4, 150, 14);
   box(c, '#f4f4f0', 266, 5, 12, 12); R(c, '#d63a3a', 266, 5, 12, 3); R(c, '#888', 268, 10, 8, 1); R(c, '#888', 268, 13, 6, 1);
-  // 흰 벽
+  // 흰 벽 (윗줄 방만 벽으로 막힘. 아래는 칸막이로 팀 구역만 나눈 오픈 오피스)
   const WL = '#f6f5ee', WS = '#cfcfc4';
   const hw = (a, b, w) => { R(c, OL, a - 1, b - 1, w + 2, 9); R(c, WL, a, b, w, 5); R(c, WS, a, b + 5, w, 2); };
   const vw = (a, b, h) => { R(c, OL, a - 1, b - 1, 8, h + 2); R(c, WL, a, b, 6, h); R(c, WS, a + 5, b, 1, h); };
   vw(102, 24, 114); vw(252, 24, 114);
   hw(0, 140, 36); hw(64, 140, 80); hw(172, 140, 112); hw(312, 140, 48);
-  hw(0, 256, 44); hw(72, 256, 150); hw(250, 256, 110);
-  vw(182, 264, 176);
   R(c, OL, 0, 24, 2, H - 24); R(c, OL, W - 2, 24, 2, H - 24); R(c, OL, 0, H - 2, W, 2);
-  // 서버실
+  // 칸막이: 분석팀 | 리서치팀, 가운데줄 | 아랫줄(가운데 통로만 열림), 트레이딩 | 리스크
+  partV(c, 250, 176, 122);
+  partH(c, 2, 300, 222); partH(c, 256, 300, 102);
+  partV(c, 182, 316, 136);
+  // 퀀트·서버실
   for (let i = 0; i < 5; i++) { const sx = 8 + i * 18; box(c, '#1d2029', sx, 30, 14, 36); for (let j = 0; j < 7; j++) R(c, '#2d313d', sx + 1, 32 + j * 5, 12, 3); }
   R(c, '#1d2029', 6, 68, 92, 2);
   // 회의실: 화이트보드·의자
   box(c, '#fbfbf6', 112, 30, 48, 20); R(c, '#d63a3a', 117, 40, 3, 6); R(c, '#d63a3a', 122, 36, 3, 10); R(c, '#3a6ad0', 127, 41, 3, 5); R(c, '#3a9a5a', 134, 34, 22, 1); R(c, '#3a9a5a', 134, 38, 18, 1); R(c, '#3a9a5a', 134, 42, 20, 1);
   for (let i = 0; i < 5; i++) { box(c, '#c8384a', 137 + i * 19, 55, 11, 8); R(c, '#a02a38', 137 + i * 19, 61, 11, 2); box(c, '#c8384a', 137 + i * 19, 103, 11, 8); R(c, '#a02a38', 137 + i * 19, 109, 11, 2); }
   plant(c, 242, 50); plant(c, 116, 136);
-  // 사장실
+  // 대표실
   box(c, '#8a2d3a', 262, 66, 90, 58); R(c, '#a3404c', 265, 69, 84, 52); for (let i = 268; i < 346; i += 8) { R(c, '#e8b830', i, 71, 3, 1); R(c, '#e8b830', i, 118, 3, 1); }
   shelf(c, 300, 30, 52); R(c, '#e8b830', 270, 34, 8, 6); R(c, '#e8b830', 273, 40, 2, 4); R(c, '#e8b830', 270, 44, 8, 2);
   plant(c, 346, 136);
-  // 분석실
-  board(c, 14, 146, 30, 18, [[3, 3, '#ffd84a'], [12, 4, '#ff9ab0'], [20, 3, '#8fd0ff'], [6, 10, '#a8f0b0']]);
-  board(c, 316, 146, 30, 18, [[3, 3, '#ff9ab0'], [13, 9, '#ffd84a'], [21, 3, '#a8f0b0']]);
-  cooler(c, 346, 252); printer(c, 150, 238);
-  // 트레이딩·리스크
-  board(c, 110, 264, 40, 20, [[4, 4, '#ffd84a'], [14, 3, '#8fd0ff'], [26, 6, '#ff9ab0'], [8, 12, '#a8f0b0'], [22, 12, '#ffd84a']]);
-  box(c, '#5a4fb0', 22, 398, 70, 22); R(c, '#6e63c8', 22, 398, 70, 7); R(c, '#4a40a0', 22, 398, 6, 22); R(c, '#4a40a0', 86, 398, 6, 22); R(c, '#ffd84a', 34, 404, 8, 6);
-  plant(c, 110, 432); plant(c, 170, 300); lamp(c, 160, 420);
-  // 토론팀
-  board(c, 300, 264, 46, 20, [[4, 4, '#ff9ab0'], [16, 4, '#8fd0ff'], [30, 4, '#ff9ab0'], [10, 12, '#ffd84a'], [26, 12, '#a8f0b0']]);
-  plant(c, 196, 300); plant(c, 348, 432);
-  // 방 이름
-  sign(c, '서버실', 6, 126); sign(c, '회의실', 108, 126); sign(c, '사장실', 258, 126); sign(c, '분석실', 6, 244); sign(c, '트레이딩 · 리스크', 6, 426); sign(c, '토론 · 리스크팀', 190, 426);
+  // 분석팀: 책상 섬 두 줄 사이 칸막이 · 팀 보드 · 프린터
+  board(c, 8, 150, 30, 16, [[3, 3, '#ffd84a'], [12, 4, '#ff9ab0'], [20, 3, '#8fd0ff'], [6, 9, '#a8f0b0']]);
+  partH(c, 20, 221, 188);
+  printer(c, 214, 282);
+  // 리서치팀: 토론 보드 (강세 빨강 · 약세 파랑)
+  board(c, 316, 150, 36, 16, [[3, 3, '#ff9ab0'], [12, 3, '#8fd0ff'], [22, 3, '#ff9ab0'], [8, 9, '#8fd0ff'], [24, 9, '#ffd84a']]);
+  plant(c, 268, 292);
+  // 트레이딩팀 + 휴게 공간 (소파·커피·정수기, 고양이 놀이터)
+  board(c, 12, 316, 40, 14, [[4, 3, '#ffd84a'], [14, 3, '#8fd0ff'], [26, 4, '#a8f0b0']]);
+  rug(c, 12, 392, 160, 56, '#c99a6a');
+  sofa(c, 20, 418, 76);
+  coffee(c, 132, 418); cooler(c, 160, 418);
+  plant(c, 110, 452);
+  // 리스크팀: 팀장 자리 양옆 서류장
+  shelf(c, 192, 404, 24); shelf(c, 290, 404, 52);
+  board(c, 300, 316, 50, 14, [[4, 3, '#ff9ab0'], [16, 3, '#ffd84a'], [30, 3, '#a8f0b0'], [40, 6, '#8fd0ff']]);
+  plant(c, 350, 452);
+  // 방·팀 이름
+  sign(c, '퀀트·서버실', 6, 126); sign(c, '회의실', 108, 126); sign(c, '대표실', 258, 126);
+  sign(c, '분석팀', 68, 288); sign(c, '리서치팀', 256, 252);
+  sign(c, '트레이딩팀', 72, 381); sign(c, '리스크팀', 298, 384);
 }
 
-// ── 고양이 (트레이딩방 소파 근처를 돌아다님)
+// ── 고양이 (휴게 공간 소파 근처를 돌아다님)
 class Cat {
-  constructor() { this.x = 130; this.y = 414; this.tx = this.x; this.ty = this.y; this.sit = 0; this.dir = 1; }
+  constructor() { this.x = 110; this.y = 440; this.tx = this.x; this.ty = this.y; this.sit = 0; this.dir = 1; }
   step(dt) {
     if (this.sit > 0) { this.sit -= dt; return; }
     const dx = this.tx - this.x, dy = this.ty - this.y, d = Math.hypot(dx, dy);
-    if (d < 1) { this.sit = 2000 + Math.random() * 6000; this.tx = 14 + Math.random() * 150; this.ty = 372 + Math.random() * 56; return; }
+    if (d < 1) { this.sit = 2000 + Math.random() * 6000; this.tx = 20 + Math.random() * 140; this.ty = 400 + Math.random() * 48; return; }
     this.x += dx / d * dt * 0.012; this.y += dy / d * dt * 0.012; this.dir = dx > 0 ? 1 : -1;
   }
   draw(c, t) {
@@ -323,12 +353,12 @@ export class Office {
     const p = this.people[k]; if (!MEET[k] || !p) return;
     p.meetUntil = this.t + MEET_HOLD;
     if (p.atMeet) return;
-    p.atMeet = true; p.path = [...ROUTE, MEET[k]];
+    p.atMeet = true; p.path = routeTo(k, MEET[k]);
   }
   fromMeeting(k) {
     const p = this.people[k]; if (!p?.atMeet) return;
     // 가던 길 중간이면 지금 위치에서 가장 가까운 지점부터 거꾸로 (회의실까지 갔다 오지 않게)
-    const pts = [...ROUTE, MEET[k]];
+    const pts = routeTo(k, MEET[k]);
     let near = 0, best = Infinity;
     pts.forEach(([x, y], i) => { const d = Math.hypot(x - p.x, y - p.y); if (d < best) { best = d; near = i; } });
     p.atMeet = false; p.path = [...pts.slice(0, near + 1).reverse(), SEATS[k]];
