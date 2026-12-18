@@ -35,6 +35,7 @@ export const DEFAULT_SETTINGS = {
   candidates: 3,                  // 한 번에 애널리스트가 볼 후보 코인 수
   capitalKRW: 1000000,            // 이 앱에 맡긴 돈 (dry 시작 잔고이기도 함)
   maxPositionPct: 30,             // 한 코인에 최대 몇 %
+  entryAuto: true,                // 🧭 지는 매수 유형(최근 15번 평균 마이너스) 3일 자동 끄기
   minSizePct: 50,                 // 🚫 찔끔 매수 방지: 아무리 줄여도 평소 크기의 이 % 밑으로는 안 삼 (0이면 끔)
   riskPerTradePct: 0.7,           // 손절까지 갔을 때 잃는 돈 (자본 대비 %)
   dailyLossPct: 2,                // 하루 손실 한도

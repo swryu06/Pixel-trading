@@ -253,3 +253,40 @@ test('🚫 찔끔 매수 방지: 줄이는 배수가 겹쳐도 평소의 50% 밑
   assert.equal(sizePlan({ ...base, guardMult: 0 }).krw, 0);                       // 0이면 그대로 안 삼
   assert.ok(sizePlan({ ...base, cfg: { ...cfg, minSizePct: 0 }, guardMult: 0.1 }).krw < full * 0.2);
 });
+
+test('🧭 매수 유형별 성적: 최근 15번 평균 마이너스면 3일 쉼 → 지나면 다시 켜고 새로 채점 · 정기 회의는 안 끔', () => {
+  const T = (via, pct, at, extra = {}) => ({ at: new Date(at).toISOString(), market: 'KRW-A', name: 'A', mode: 'live', via, pct, pnl: pct * 1000, ...extra });
+  const t0 = Date.parse('2026-12-10T00:00:00Z'), cfg = { mode: 'live' };
+  save('entryOff', {});
+  save('journal', [...Array(14)].map((_, i) => T('breakout', -0.3, t0 + i * 6e4)).concat([...Array(20)].map((_, i) => T('meet', -0.5, t0 + i * 6e4, { probe: i < 16 }))));
+  assert.equal(J.entryOff(cfg, 'breakout', t0 + 3600e3), null);                    // 14번: 아직 판단 안 함
+  assert.equal(J.entryOff(cfg, 'meet', t0 + 3600e3), null);                        // 정기 회의는 안 끔
+  const p = J.entryOff(cfg, 'probe', t0 + 3600e3);
+  assert.ok(p && p.until === t0 + 3600e3 + 3 * 86400e3 && /최근 16번 평균 -0.5%/.test(p.why));
+  save('journal', J.trades().concat([T('breakout', -0.3, t0 + 20 * 6e4)]));
+  const b = J.entryOff(cfg, 'breakout', t0 + 3600e3);
+  assert.ok(b);
+  assert.equal(J.entryOff({ ...cfg, entryAuto: false }, 'breakout', t0 + 3600e3), null);
+  const rows = J.entryStats('live', t0 + 3600e3);
+  const br = rows.find(r => r.k === 'breakout');
+  assert.equal(br.n, 15); assert.ok(br.offUntil); assert.equal(br.label, '박스 돌파 회의');
+  assert.equal(rows.find(r => r.k === 'meet').auto, false);
+  // 3일 뒤: 다시 켜지고, 예전 기록은 새 채점에서 빠짐
+  const later = t0 + 3600e3 + 3 * 86400e3 + 1;
+  assert.equal(J.entryOff(cfg, 'breakout', later), null);
+  assert.equal(J.entryStats('live', later).find(r => r.k === 'breakout').judgedN, 0);
+  save('journal', []); save('entryOff', {});
+});
+
+test('🧭 꺼진 유형은 앞당긴 회의를 안 열고(AI 0원), 산 거래에는 유형이 남음', async () => {
+  const { e, said } = await engine();
+  e.cfg.mode = 'live';
+  save('entryOff', { upbit: { until: Date.now() + 86400e3, why: '최근 15번 평균 -0.4%' } });
+  let cycles = 0; e.cycle = async () => { cycles++; };
+  await e.earlyMeet({ kind: 'upbit', focus: [], who: 'DIANA', text: '📈 선행' });
+  assert.equal(cycles, 0);
+  assert.ok(said.some(([a, t]) => a === 'SIM' && /업비트 선행 신호가 왔지만.*쉬는 중/.test(t)));
+  await e.earlyMeet({ kind: 'breakout', focus: [], who: 'SIM', text: '⚡ 돌파' });
+  assert.equal(cycles, 1); assert.equal(e.meetKind, 'breakout');
+  save('entryOff', {});
+});

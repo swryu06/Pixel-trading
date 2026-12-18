@@ -351,3 +351,41 @@ export function simScalpCard(list = simcal()) {
   });
   return { n: x.length, picked: grp(r => r.picked), other: grp(r => !r.picked), bo: grp(r => r.bo), noBo: grp(r => !r.bo), stopHit30: x.length ? Math.round(x.filter(r => r.hit30).length / x.length * 100) : null, bands };
 }
+
+// 🧭 매수 유형별 성적 → 지는 유형 자동 끄기
+//  via: 무엇 때문에 샀나 (회의 시작 이유 · 대기 작전). probe·scout 은 크기 전략이라 따로 한 줄씩.
+//  정기 회의·지금 분석은 끄지 않음 (이게 꺼지면 아무것도 안 함). 나머지는 최근 기록이 ENTRY.minN건 이상인데
+//  수수료 뺀 평균이 마이너스면 ENTRY.offDays일 동안 끔 → 지나면 다시 켜고 그 뒤 거래로만 새로 채점
+export const ENTRY = { minN: 15, recent: 30, offDays: 3 };
+export const ENTRY_LABEL = { meet: '정기 회의', manual: '지금 분석', breakout: '박스 돌파 회의', upbit: '업비트 선행', listing: '업비트 상장', surge: '급등 회의', wait: '눌림 대기 작전', wbreak: '돌파 대기 작전', probe: '🧪 맛보기', scout: '🚩 선발대', old: '예전 기록' };
+const KEEP_ON = new Set(['meet', 'manual', 'old']);
+const isType = (t, k) => k === 'probe' ? !!t.probe : k === 'scout' ? !!t.scout : (t.via || 'old') === k;
+const sinceOf = (k, st) => st[k]?.reset || 0;
+export function entryStats(mode, now = Date.now()) {
+  const st = load('entryOff', {}), ts = trades().filter(t => t.mode === mode);
+  const keys = [...new Set([...ts.map(t => t.via || 'old'), ...(ts.some(t => t.probe) ? ['probe'] : []), ...(ts.some(t => t.scout) ? ['scout'] : [])])];
+  return keys.map(k => {
+    const all = ts.filter(t => isType(t, k)), a = all.filter(t => Date.parse(t.at) > sinceOf(k, st)).slice(-ENTRY.recent);
+    const row = { k, label: ENTRY_LABEL[k] || k, n: all.length, win: all.length ? Math.round(all.filter(t => t.pnl > 0).length / all.length * 100) : 0,
+      avg: all.length ? +(all.reduce((s, t) => s + (t.pct || 0), 0) / all.length).toFixed(2) : 0, pnl: Math.round(all.reduce((s, t) => s + t.pnl, 0)),
+      judgedN: a.length, judgedAvg: a.length ? +(a.reduce((s, t) => s + (t.pct || 0), 0) / a.length).toFixed(2) : null, auto: !KEEP_ON.has(k) };
+    row.offUntil = st[k]?.until > now ? st[k].until : null;
+    return row;
+  }).sort((a, b) => b.n - a.n);
+}
+// 지금 이 유형으로 사도 되나? 꺼져 있으면 { until, why } (없으면 null). 판단할 때 상태를 저장함
+export function entryOff(cfg, k, now = Date.now()) {
+  if (!k || cfg.entryAuto === false || KEEP_ON.has(k)) return null;
+  const st = load('entryOff', {});
+  if (st[k]?.until) {
+    if (st[k].until > now) return st[k];
+    st[k] = { reset: st[k].until }; save('entryOff', st); // 쉬는 기간 끝 → 다시 켜고 새로 채점
+  }
+  const a = trades().filter(t => t.mode === cfg.mode && isType(t, k) && Date.parse(t.at) > sinceOf(k, st)).slice(-ENTRY.recent);
+  if (a.length < ENTRY.minN) return null;
+  const avg = +(a.reduce((s, t) => s + (t.pct || 0), 0) / a.length).toFixed(2);
+  if (avg >= 0) return null;
+  st[k] = { until: now + ENTRY.offDays * 86400e3, at: now, why: `최근 ${a.length}번 평균 ${avg}%` };
+  save('entryOff', st);
+  return st[k];
+}
