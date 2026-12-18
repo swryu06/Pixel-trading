@@ -87,9 +87,10 @@ export class Bithumb {
   markets() { return this._do('GET', '/v1/market/all', { params: { isDetails: false } }); }
   ticker(markets) { return this._do('GET', '/v1/ticker', { params: { markets: [].concat(markets).join(',') } }); }
   orderbook(markets) { return this._do('GET', '/v1/orderbook', { params: { markets: [].concat(markets).join(',') } }); }
-  candles(market, unit = 15, count = 200) {
+  // to: 이 시각 전 봉까지 (예: '2026-12-18T10:05:00+09:00'). 없으면 최신
+  candles(market, unit = 15, count = 200, to = '') {
     const path = unit === 'day' ? '/v1/candles/days' : `/v1/candles/minutes/${unit}`;
-    return this._do('GET', path, { params: { market, count } }).then(a => (a || []).slice().reverse()); // 오래된 → 최신
+    return this._do('GET', path, { params: { market, count, ...(to ? { to } : {}) } }).then(a => (a || []).slice().reverse()); // 오래된 → 최신
   }
   warnings() { return this._do('GET', '/v1/market/virtual_asset_warning'); }
   // ── 계좌·주문 (키 필요)

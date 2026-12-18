@@ -49,3 +49,50 @@ export function simReport(snap, cfg) {
   };
   return { text, note };
 }
+
+// ⚡ 스캘핑 시완: 관문이 아니라 참고 자료 (손절 거리표 · 박스 돌파 · 변동성 날씨 · 돌파 성적)
+export function scalpReport(snap) {
+  const list = snap.sim || [];
+  if (!list.length) return null;
+  const top = list.filter(s => s.top).length, hot = list.filter(s => s.hot && !s.top).length;
+  const bos = list.filter(s => s.breakout), fresh = bos.filter(s => !s.breakout.late);
+  const storm = list.filter(s => s.weather?.tier === 'storm');
+  const st = snap.boStats;
+  const boLine = !st?.n ? '최근 박스 돌파 성적: 기록 없음'
+    : !st.enough ? `최근 박스 돌파 성적: ${st.n}번뿐이라 판단 보류`
+    : `최근 약 3일 박스 돌파 ${st.n}번, 30분 뒤 평균 ${sgn(st.avg)}% (비용 뺌) · 오른 비율 ${st.winRate}%${st.avg < 0 ? ' → 돌파 매수는 절반 크기' : ''}`;
+  const brief = s => `${coin(s)} 손절 -${s.stopPct}%${s.stopMap ? (() => { const r = s.stopMap.rows.find(x => x.stop === s.stopMap.recommend); return r ? ` (20분 안 흔들림 ${r.pNoise20}%)` : ''; })() : ''}${s.weather ? ` · ${s.weather.word}` : ''}`;
+  const picks = snap.picks || [];
+  const text = `코인 ${list.length}개를 봤어요 (거래대금 상위 ${top}개${hot ? ` + 최근 1시간 급등 ${hot}개` : ''}). `
+    + (fresh.length ? `⚡ 1시간 박스 돌파 중: ${fresh.slice(0, 3).map(s => `${coin(s)} +${s.breakout.upPct}% (거래대금 ${s.breakout.volX}배)`).join(', ')}. ` : '')
+    + (storm.length ? `🌪 변동성 폭풍: ${storm.slice(0, 3).map(coin).join(', ')} (사면 절반 크기). ` : '')
+    + `${boLine}. `
+    + (picks.length ? `회의 후보 참고: ${picks.slice(0, 3).map(p => brief({ ...p.sim, name: p.name })).join(' / ')}.` : '');
+  const row = r => `손절 -${r.stop}% / 목표 +${r.target}% → 목표 먼저 ${r.pWin}% · 손절 먼저 ${r.pLoss}% · 20분 안 흔들림 손절 ${r.pNoise20}% · 평균 ${sgn(r.ev)}%`;
+  const note = {
+    summary: text,
+    sections: [{
+      h: '코인별 참고 자료 (관문 아님)',
+      items: list.slice(0, 14).map(s => ({
+        t: `${s.breakout && !s.breakout.late ? '⚡' : s.breakout ? '⏱' : '·'} ${coin(s)}${s.hot && !s.top ? ' (급등 후보, 절반 크기)' : ''} · 추천 손절 -${s.stopPct}% / 목표 +${s.targetPct}%${s.weather ? ` · 날씨 ${s.weather.word}` : ''}`,
+        sub: [
+          s.breakout ? `박스 위 +${s.breakout.upPct}% · 거래대금 ${s.breakout.volX}배 · 박스 폭 ${s.breakout.widthPct}%${s.breakout.late ? ' · 1% 넘게 지나쳐서 늦음' : ''}` : '',
+          s.weather ? `최근 1시간 흔들림이 지난 ${s.weather.hours}시간 중 하위 ${s.weather.pctile}% 위치 (×${s.weather.mult})` : '',
+          ...(s.stopMap?.rows || []).map(row),
+          s.stopMap?.note || '',
+        ].filter(Boolean).join('\n'),
+      })),
+    }, {
+      h: '이렇게 계산했어요',
+      items: [
+        { t: '손절 거리표', sub: '최근 약 3일 5분봉의 모든 시점에서 샀다면, 손절 0.5·0.7·0.9·1.2% 중 무엇에 먼저 닿았는지 셉니다 (60분 안, 같은 봉이면 손절 먼저, 비용 뺌). 20분 안에 그냥 흔들림으로 손절될 확률이 35% 이하인 가장 좁은 손절을 추천합니다.' },
+        { t: '박스 돌파', sub: '지난 1시간(5분봉 12개) 최고가를 넘고 거래대금이 평소(20봉 평균)의 1.5배 이상이면 돌파. 박스 위로 1% 넘게 지나쳤으면 늦은 신호로 봅니다. 1분마다 감시해서 돌파가 보이면 정기 분석 전이라도 그 코인부터 회의합니다.' },
+        { t: '돌파 성적', sub: '후보 코인들의 최근 약 3일에서 같은 돌파 신호 뒤 30분 수익(비용 뺌)을 셉니다. 10번 미만이면 판단 보류, 평균이 마이너스면 돌파 매수 크기를 절반으로 줄입니다.' },
+        { t: '변동성 날씨', sub: '최근 1시간 흔들림을 그 코인의 지난 약 3일과 비교합니다. 하위 50% 맑음(×1) · 50~80% 흐림(×0.75) · 상위 20% 폭풍(×0.5)으로 살 금액을 줄입니다.' },
+        { t: '늦은 신호 금지', sub: '회의가 본 가격에서 10분 넘게 지났거나 1% 넘게 움직였으면 사지 않습니다. 올라서 늦었으면 회의가 본 가격까지 내려오는지 20분 지켜봅니다.' },
+        { t: '채점', sub: '추천 손절이 30분 안에 실제로 걸렸는지, 20분 안 흔들림 확률이 실제와 맞는지 기록 탭에서 채점합니다.' },
+      ],
+    }],
+  };
+  return { text, note };
+}

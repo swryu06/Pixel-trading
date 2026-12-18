@@ -133,6 +133,7 @@ export const OUTCOME_LABEL = {
   guard: ['GUARD 반대', '리스크 팀이 구체적 위험을 찾음'], ace: ['ACE 관망', '최종 판정에서 사지 않기로 함'], conf: ['확신 부족', 'ACE는 사자고 했지만 확신도가 기준보다 낮음'],
   wait: ['⏳ 눌림 대기 매수', '비싸서 기다렸다가 내려온 가격에 매수'], waitbuy: ['⏳ 눌림 대기 → 매수', '비싸서 기다렸다가 내려온 가격에 매수'], waitprobe: ['⏳ 눌림 대기 → 🧪 맛보기', '내려온 가격에서 재확인 확신이 조금 낮아 1/4 금액'],
   waitno: ['⏳ 눌림 재확인 관망', '가격은 왔지만 재확인에서 근거가 깨짐'], waitsim: ['⏳ 눌림 시뮬 탈락', '가격은 왔지만 새 수치로 시뮬·팀 기준 미달'], waitknife: ['⏳ 급락 접음', '기다린 가격을 한 번에 뚫고 밀림'], waitchase: ['⚡ 돌파 추격 접음', '돌파 가격을 넘었지만 이미 너무 올라감'],
+  late: ['⏱ 늦은 신호', '회의가 본 가격에서 10분 넘게 지났거나 1% 넘게 움직임'], latewait: ['⏱ 늦어서 눌림 대기', '회의 사이 1% 넘게 올라 회의 가격까지 기다림'],
   block: ['한도·시간', '하루 한도·보유 한도·시간 때문에 막힘'], size: ['금액 너무 작음', '계산한 주문 금액이 최소 주문보다 작음'],
 };
 export function addOutcome(reason, meet = null) { append('outcomes', { at: Date.now(), reason, ...(meet ? { meet } : {}) }); }
@@ -181,4 +182,54 @@ export function dayRecap(date, mode) {
   const pnl = ts.reduce((s, t) => s + t.pnl, 0);
   const best = ts.slice().sort((a, b) => b.pnl - a.pnl)[0] || null;
   return { date, n: ts.length, wins: ts.filter(t => t.pnl > 0).length, pnl: Math.round(pnl), best, mvp: per[0] || null, trades: ts };
+}
+
+// ⚡ 스캘핑 시완 채점: 회의마다 본 코인의 추천 손절과 "20분 안 흔들림 손절 확률"을 기록 → 30분 뒤 5분봉으로 실제와 비교
+export const SIMCAL = { horizonMin: 30, noiseMin: 20, keep: 3000 };
+export const simcal = () => load('simcal', []);
+export function recordSimScalp(snap, at = new Date().toISOString()) {
+  const picked = new Set((snap.picks || []).map(p => p.market));
+  const add = (snap.sim || []).filter(s => s.price && s.stopPct).map(s => {
+    const r = s.stopMap?.rows?.find(x => x.stop === s.stopMap.recommend) || s.stopMap?.rows?.find(x => x.stop >= s.stopPct) || null;
+    return { at, market: s.market, name: s.name, price: s.price, stop: s.stopPct, pNoise: r ? r.pNoise20 : null,
+      bo: !!(s.breakout && !s.breakout.late), weather: s.weather?.tier || null, hot: !!(s.hot && !s.top), picked: picked.has(s.market), ret30: null, hit20: null, hit30: null };
+  });
+  if (add.length) save('simcal', [...simcal(), ...add].slice(-SIMCAL.keep));
+  return add.length;
+}
+export async function scoreSimScalp(api, now = Date.now()) {
+  const all = simcal();
+  const due = all.filter(r => r.ret30 == null && !r.expired && now - Date.parse(r.at) >= (SIMCAL.horizonMin + 5) * 60e3);
+  if (!due.length) return 0;
+  const byM = {};
+  for (const r of due) (byM[r.market] ||= []).push(r);
+  let n = 0;
+  for (const [m, list] of Object.entries(byM)) {
+    let cs;
+    try { cs = (await api.candles(m, 5, 200)).map(k => ({ t: kstDate(k.candle_date_time_kst).getTime(), low: +k.low_price, close: +k.trade_price })).sort((a, b) => a.t - b.t); } catch { continue; }
+    for (const r of list) {
+      const t0 = Date.parse(r.at), lo = r.price * (1 - r.stop / 100);
+      // 기록 시각 다음 봉부터 (그 봉이 이미 지난 움직임을 품지 않게)
+      const win = mins => cs.filter(k => k.t >= t0 && k.t < t0 + mins * 60e3);
+      const w30 = win(SIMCAL.horizonMin), w20 = win(SIMCAL.noiseMin);
+      if (w30.length < SIMCAL.horizonMin / 5 - 1) { if (now - t0 > 16 * 3600e3) r.expired = true; continue; }
+      r.ret30 = +((w30.at(-1).close / r.price - 1) * 100).toFixed(2);
+      r.hit20 = w20.some(k => k.low <= lo);
+      r.hit30 = w30.some(k => k.low <= lo);
+      n++;
+    }
+  }
+  save('simcal', all);
+  return n;
+}
+// 성적표: 회의 후보 vs 안 고른 코인 · 돌파 vs 아님 · 흔들림 확률 예측 vs 실제
+export function simScalpCard(list = simcal()) {
+  const x = list.filter(r => r.ret30 != null).slice(-1000);
+  const grp = f => { const g = x.filter(f); return { n: g.length, avg: g.length ? +(g.reduce((s, r) => s + r.ret30, 0) / g.length).toFixed(2) : null, upRate: g.length ? Math.round(g.filter(r => r.ret30 > 0).length / g.length * 100) : null }; };
+  const cal = x.filter(r => r.pNoise != null);
+  const bands = [[0, 20], [20, 35], [35, 101]].map(([a, b]) => {
+    const g = cal.filter(r => r.pNoise >= a && r.pNoise < b);
+    return { band: `${a}~${Math.min(b, 100)}%`, n: g.length, pred: g.length ? Math.round(g.reduce((s, r) => s + r.pNoise, 0) / g.length) : null, real: g.length ? Math.round(g.filter(r => r.hit20).length / g.length * 100) : null };
+  });
+  return { n: x.length, picked: grp(r => r.picked), other: grp(r => !r.picked), bo: grp(r => r.bo), noBo: grp(r => !r.bo), stopHit30: x.length ? Math.round(x.filter(r => r.hit30).length / x.length * 100) : null, bands };
 }

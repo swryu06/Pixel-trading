@@ -9,10 +9,11 @@ const srv = http.createServer((q, r) => { const u = decodeURIComponent(q.url.spl
 
 const MK = ['BTC', 'ETH', 'XRP', 'SOL', 'DOGE', 'USDT'];
 const BASE = { BTC: 140000000, ETH: 5000000, XRP: 3000, SOL: 250000, DOGE: 500, USDT: 1450 };
-function candles(sym, unit, count) {
+function candles(sym, unit, count, to = '') {
   const out = []; const now = Date.now();
+  const skip = to ? Math.max(0, Math.round((now - Date.parse(to)) / (unit * 60e3))) : 0; // to 가 있으면 그 전 봉부터 (옛 기록)
   for (let i = 0; i < count; i++) { // 최신 먼저
-    const k = i; const p = BASE[sym] * (1 - k * 0.0006 + Math.sin(k / 3) * 0.002);
+    const k = i + skip; const p = BASE[sym] * (1 - k * 0.0006 + Math.sin(k / 3) * 0.002);
     const t = new Date(now - k * unit * 60e3 + 9 * 3600e3).toISOString().slice(0, 19);
     out.push({ market: 'KRW-' + sym, candle_date_time_kst: t, opening_price: p * 0.999, high_price: p * 1.004, low_price: p * 0.996, trade_price: p, candle_acc_trade_volume: 10 + (k % 5), candle_acc_trade_price: (10 + (k % 5)) * p * (k === 0 ? 4 : 1) });
   }
@@ -53,7 +54,7 @@ function claudeReply(body) {
     let body;
     if (p === '/v1/market/all') body = MK.map(s => ({ market: 'KRW-' + s, korean_name: { BTC: '비트코인', ETH: '이더리움', XRP: '엑스알피', SOL: '솔라나', DOGE: '도지코인', USDT: '테더' }[s], english_name: s }));
     else if (p === '/v1/ticker') body = u.searchParams.get('markets').split(',').map(m => ({ market: m, trade_price: BASE[m.slice(4)], signed_change_rate: 0.012, acc_trade_price_24h: BASE[m.slice(4)] * 1000 }));
-    else if (p.startsWith('/v1/candles/minutes/')) body = candles(u.searchParams.get('market').slice(4), +p.split('/').pop(), +u.searchParams.get('count'));
+    else if (p.startsWith('/v1/candles/minutes/')) body = candles(u.searchParams.get('market').slice(4), +p.split('/').pop(), +u.searchParams.get('count'), u.searchParams.get('to') || '');
     else if (p === '/v1/candles/days') body = candles(u.searchParams.get('market').slice(4), 1440, +u.searchParams.get('count'));
     else if (p === '/v1/orderbook') body = u.searchParams.get('markets').split(',').map(m => ({ market: m, orderbook_units: [{ ask_price: BASE[m.slice(4)] * 1.0002, ask_size: 1, bid_price: BASE[m.slice(4)], bid_size: 2 }] }));
     else if (p === '/v1/market/virtual_asset_warning') body = [];
@@ -103,9 +104,9 @@ function claudeReply(body) {
     await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/scalp-trade.png', fullPage: true });
     await page.click('[data-tab=office]'); await page.waitForTimeout(300);
     await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/scalp-office.png' });
-    const res = { calls: [...new Set(calls)], pending: st.pending, scalp: st.positions[0].scalp, posText, taroHasScalp: /scalp1m5m/.test(prompts.TARO || ''), novaScalp: /스캘핑\(20~60분 매매\)/.test(prompts.NOVA || ''), vibeCommunity: /fearGreed/.test(prompts.VIBE || '') && /83.5/.test(prompts.VIBE || '') && /BTC breaking out/.test(prompts.VIBE || '') && /Bluesky 받음/.test(prompts.VIBE || ''), crewOk, errors };
+    const res = { calls: [...new Set(calls)], pending: st.pending, scalp: st.positions[0].scalp, posText, taroHasScalp: /scalp1m5m/.test(prompts.TARO || ''), novaScalp: /스캘핑\(20~60분 매매\)/.test(prompts.NOVA || ''), vibeCommunity: /fearGreed/.test(prompts.VIBE || '') && /83.5/.test(prompts.VIBE || '') && /BTC breaking out/.test(prompts.VIBE || '') && /Bluesky 받음/.test(prompts.VIBE || ''), crewOk, blitzRef: /simRef/.test(prompts.BLITZ || '') && /noiseStopIn20m/.test(prompts.BLITZ || ''), errors };
     console.log(JSON.stringify(res, null, 1));
-    const ok = ['NOVA', 'VIBE', 'LEVI', 'TARO', 'DIANA'].every(c => res.calls.includes(c)) && !res.pending && res.scalp && /20분 뒤 점검|19분 뒤 점검/.test(posText) && res.taroHasScalp && res.novaScalp && res.vibeCommunity && res.crewOk && !errors.length;
+    const ok = ['NOVA', 'VIBE', 'LEVI', 'TARO', 'DIANA'].every(c => res.calls.includes(c)) && !res.pending && res.scalp && /20분 뒤 점검|19분 뒤 점검/.test(posText) && res.taroHasScalp && res.novaScalp && res.vibeCommunity && res.crewOk && res.blitzRef && !errors.length;
     await browser.close(); srv.close();
     if (!ok) { console.log('SCALP E2E FAIL'); process.exit(1); }
     console.log('SCALP E2E OK'); return;

@@ -2,7 +2,7 @@
 import { binancePrices, binanceDerivs } from './bithumb.js';
 import { normCandles, features, bookImbalance, kimchi, quickScore, scalpFeatures } from './ta.js';
 import { riskOf, relativeOf } from '../vendor/upstream.mjs';
-import { simCoin, isScalp } from './sim.js';
+import { simCoin, isScalp, simScalpRef, mergeBars, breakoutStats, HOT_MULT } from './sim.js';
 
 // 일봉 → TradingAgents riskOf/relativeOf 입력 (코인은 1년 365일)
 const daily = cs => ({ dates: cs.map(k => k.candle_date_time_kst.slice(0, 10)), values: cs.map(k => +k.trade_price), perYear: 365 });
@@ -35,6 +35,39 @@ export function buildPool(tradable, fav, spreads, cfg) {
   const pool = cfg.coinMode === 'only' ? fav : [...new Set([...fav, ...movers.map(t => t.market), ...liquid.map(t => t.market)])];
   return { pool: pool.slice(0, SCAN_MAX), dropped: thinN + wideN, thinN, wideN };
 }
+// ⚡ 스캘핑 후보: 24시간 거래대금 상위 SCALP_TOP개 + 최근 1시간 거래대금 상위 SCALP_TOP개(급등 — 절반 크기) + 고른 코인 + 박스 돌파로 부른 코인
+// hourValue: {market: 최근 약 1시간 거래대금(원)} — 엔진이 1분마다 받은 시세의 누적 거래대금 차이로 계산. 없으면 급등 후보 없음
+export const SCALP_TOP = 20;
+export function scalpPool(tradable, fav, spreads, hourValue = null, focus = []) {
+  const thin = t => +t.acc_trade_price_24h < MIN_VALUE_KRW;
+  const wide = t => spreads[t.market] > MAX_SPREAD_PCT;
+  const liquid = tradable.filter(t => !thin(t) && !wide(t));
+  const top = liquid.slice(0, SCALP_TOP).map(t => t.market);
+  const hv = hourValue || {};
+  const hot = hourValue ? liquid.filter(t => hv[t.market] > 0).sort((a, b) => hv[b.market] - hv[a.market]).slice(0, SCALP_TOP).map(t => t.market).filter(m => !top.includes(m)) : [];
+  const ok = new Set(tradable.map(t => t.market));
+  const pool = [...new Set([...fav, ...focus.filter(m => ok.has(m)), ...top, ...hot])];
+  return { pool, top, hot, thinN: tradable.filter(thin).length, wideN: tradable.filter(t => !thin(t) && wide(t)).length };
+}
+// 5분봉 기록 (최근 약 3일): 옛 봉은 1시간마다만 다시 받고, 최신 200개는 매번 받아 합침. 'to'를 못 쓰면 최신 200개만
+const HIST = { pages: 4, ttlMin: 60, maxBars: 1100 };
+const hist5 = new Map();
+export async function history5(api, market, fresh, now = Date.now()) {
+  const h = hist5.get(market);
+  if (h && now - h.at < HIST.ttlMin * 60e3) return mergeBars(h.bars, fresh).slice(-HIST.maxBars);
+  let bars = fresh.slice();
+  try {
+    for (let i = 0; i < HIST.pages && bars.length; i++) {
+      const page = normCandles(await api.candles(market, 5, 200, `${bars[0].t}+09:00`));
+      const older = page.filter(b => b.t < bars[0].t);
+      if (!older.length) break;
+      bars = mergeBars(older, bars);
+    }
+  } catch { /* 옛 봉을 못 받으면 최신 봉만 */ }
+  hist5.set(market, { at: now, bars });
+  return bars.slice(-HIST.maxBars);
+}
+export function _resetHist() { hist5.clear(); }
 // 시뮬에 넣을 코인별 호가 비용: 못 받았으면 보수적으로 상한값
 export const spreadCost = (spreads, m) => Number.isFinite(spreads[m]) ? +spreads[m].toFixed(3) : MAX_SPREAD_PCT;
 // 여러 코인 차트를 동시에 몇 개씩 받기 (빗썸 공개 API 요청 한도 안에서)
@@ -64,7 +97,7 @@ export function teamCheck(f, deriv, btcChg24h, cfg = {}) {
 export const nearMiss = (sim, minWin = 50) => !sim.pass && !!sim.mc && sim.mc.ev >= -0.05 && sim.mc.pWin >= minWin - 5;
 export const isStable = m => STABLE.has(String(m).replace(/^KRW-/, ''));
 
-export async function snapshot(api, cfg, log = () => {}, { minutesLeft = 240 } = {}) {
+export async function snapshot(api, cfg, log = () => {}, { minutesLeft = 240, hourValue = null, focus = [] } = {}) {
   const all = await api.markets();
   const krw = all.filter(m => m.market.startsWith('KRW-'));
   const names = Object.fromEntries(krw.map(m => [m.market, m.korean_name]));
@@ -88,28 +121,44 @@ export async function snapshot(api, cfg, log = () => {}, { minutesLeft = 240 } =
       for (const ob of obs || []) { const sp = spreadPct(ob); if (sp != null) spreads[ob.market] = sp; }
     }
   }
-  const { pool, thinN, wideN } = buildPool(tradable, fav, spreads, cfg);
+  const scalp = isScalp(cfg), focusM = focus.map(f => f.market);
+  const sp = scalp && cfg.coinMode !== 'only' ? scalpPool(tradable, fav, spreads, hourValue, focusM) : null;
+  const { pool, thinN, wideN } = sp || buildPool(tradable, fav, spreads, cfg);
   const why = [thinN && `거래대금 ${MIN_VALUE_KRW / 1e8}억 원 미만 ${thinN}개`, wideN && `1호가 차이 ${MAX_SPREAD_PCT}% 초과 ${wideN}개`, warned.size && `경고·주의 ${warned.size}개`].filter(Boolean).join(', ');
-  log(`빗썸 원화 코인 ${tickers.length}개 중 ${pool.length}개를 시완이 시뮬레이션합니다 (코인마다 실제 호가 차이를 비용에 넣음)` + (why ? `. 뺀 코인: ${why}` : '') + '.');
+  if (sp) log(`⚡ 빗썸 원화 코인 ${tickers.length}개 중 24시간 거래대금 상위 ${sp.top.length}개` + (hourValue ? ` + 최근 1시간 돈이 몰린 코인 ${sp.hot.length}개` : ' (최근 1시간 급등 코인은 1분 시세가 몇 번 쌓인 뒤부터 봅니다)') + `를 시완이 봅니다` + (why ? `. 뺀 코인: ${why}` : '') + '.');
+  else log(`빗썸 원화 코인 ${tickers.length}개 중 ${pool.length}개를 시완이 시뮬레이션합니다 (코인마다 실제 호가 차이를 비용에 넣음)` + (why ? `. 뺀 코인: ${why}` : '') + '.');
   if (!pool.length) log('고른 코인이 없거나 빗썸에서 거래할 수 없습니다. 설정에서 코인을 골라 주세요.');
 
   const usdt = byM['KRW-USDT'] ? +byM['KRW-USDT'].trade_price : null;
   const btc = byM['KRW-BTC'];
-  const scored = [], scalp = isScalp(cfg);
+  const scored = [], allBars = [];
+  const rtOf = spc => cfg.feePct * 2 + cfg.slippagePct * 2 + Math.max(0, spc || 0);
   await mapLimit(pool, 6, async m => {
     try {
       const c15 = normCandles(await api.candles(m, 15, 200));
       const c60 = normCandles(await api.candles(m, 60, 120));
       if (c15.length < 60 || c60.length < 50) return;
       const f = features(c15, c60);
-      const sp = spreadCost(spreads, m);
-      const c5 = scalp ? normCandles(await api.candles(m, 5, 200)) : null; // ⚡ 스캘핑은 5분봉으로 시뮬
-      scored.push({ market: m, name: names[m] || m, f, c5, q: quickScore(f), fav: fav.includes(m), sim: { ...simCoin(c15, f, cfg, minutesLeft, c60, sp, c5), price: f.price, atr: f.atrPct, spread: sp } });
+      const spc = spreadCost(spreads, m);
+      if (scalp) { // ⚡ 스캘핑: 시완은 관문이 아니라 참고 자료 (5분봉 최근 약 3일의 실제 움직임)
+        const c5 = normCandles(await api.candles(m, 5, 200));
+        const bars = await history5(api, m, c5);
+        allBars.push(bars);
+        const sim = { ...simScalpRef(bars, rtOf(spc), f.price), price: f.price, atr: f.atrPct, spread: spc, hot: !!sp?.hot.includes(m), top: !!sp?.top.includes(m) };
+        const fo = focus.find(x => x.market === m);
+        if (fo?.breakout && !sim.breakout) sim.breakout = fo.breakout; // 박스 돌파로 불렀으면 그때 본 돌파
+        scored.push({ market: m, name: names[m] || m, f, c5, q: quickScore(f), fav: fav.includes(m), focus: !!fo, sim });
+        return;
+      }
+      scored.push({ market: m, name: names[m] || m, f, q: quickScore(f), fav: fav.includes(m), sim: { ...simCoin(c15, f, cfg, minutesLeft, c60, spc, null), price: f.price, atr: f.atrPct, spread: spc } });
     } catch (e) { log(`${m} 차트 실패: ${e.message}`); }
   });
-  scored.sort((a, b) => (b.q + (b.fav ? 0.3 : 0)) - (a.q + (a.fav ? 0.3 : 0)));
+  // ⚡ 스캘핑 순서: 박스 돌파로 부른 코인 → 막 돌파 중(늦지 않음, 거래대금 큰 순) → 차트 점수. 고른 코인은 조금 앞으로
+  const rank = s => (s.focus ? 100 : 0) + (s.sim.breakout && !s.sim.breakout.late ? 10 + s.sim.breakout.volX : 0) + s.q + (s.fav ? 0.3 : 0);
+  scored.sort((a, b) => scalp ? rank(b) - rank(a) : (b.q + (b.fav ? 0.3 : 0)) - (a.q + (a.fav ? 0.3 : 0)));
+  const boStats = scalp ? breakoutStats(allBars, cfg.feePct * 2 + cfg.slippagePct * 2 + 0.1) : null;
   // SIM 관문: 시뮬에서 승산 있는 코인만 회의에 올림 (순서는 차트 점수 순 그대로. 기대 수익 0.0x% 차이는 시뮬 오차라 순위에 안 씀)
-  const gate = cfg.simGate !== false;
+  const gate = !scalp && cfg.simGate !== false; // ⚡ 스캘핑은 시완이 회의를 막지 않음
   // 팀 눈높이 검사: SIM 통과 코인 중 팀이 늘 거절하는 모양은 미리 탈락
   if (gate && cfg.teamCheck !== false) {
     const ok = scored.filter(s => s.sim.pass);
@@ -128,7 +177,8 @@ export async function snapshot(api, cfg, log = () => {}, { minutesLeft = 240 } =
   near.forEach(s => { s.sim.near = true; });
   const simList = scored.map(s => ({ market: s.market, name: s.name, ...s.sim })).sort((a, b) => (b.mc?.ev ?? -99) - (a.mc?.ev ?? -99));
   const picks = gate ? [...passed.slice(0, cfg.candidates), ...near] : scored.slice(0, cfg.candidates);
-  if (!picks.length) return { at: new Date().toISOString(), picks, names, sim: simList, gate, market: {} };
+  const at = new Date().toISOString();
+  if (!picks.length) return { at, picks, names, sim: simList, gate, market: {}, boStats };
 
   const syms = ['BTC', 'ETH', ...picks.map(p => p.market.slice(4))];
   const [books, global, derivs] = await Promise.all([
@@ -148,6 +198,8 @@ export async function snapshot(api, cfg, log = () => {}, { minutesLeft = 240 } =
   for (const p of picks) {
     const t = byM[p.market]; const sym = p.market.slice(4);
     p.en = en[p.market] || '';
+    p.seenAt = Date.parse(at); // 늦은 신호 검사용: 이 가격을 본 시각
+    if (scalp) { p.hot = !!p.sim.hot && !p.sim.top; p.sizeMult = +((p.sim.weather?.mult ?? 1) * (p.hot ? HOT_MULT : 1)).toFixed(2); p.boStats = boStats; }
     p.ticker = { price: +t.trade_price, chg24h: +(t.signed_change_rate * 100).toFixed(2), value24hKRW: Math.round(t.acc_trade_price_24h) };
     p.book = bookImbalance((books || []).find(b => b.market === p.market));
     p.global = global[sym] || null;
@@ -158,7 +210,7 @@ export async function snapshot(api, cfg, log = () => {}, { minutesLeft = 240 } =
   }
   const breadthUp = tickers.filter(t => t.signed_change_rate > 0).length / (tickers.length || 1);
   return {
-    at: new Date().toISOString(),
+    at, boStats, scalpRef: scalp,
     picks, names, sim: simList, gate,
     market: {
       btcKRW: btc ? +btc.trade_price : null, btcChg24h: btc ? +(btc.signed_change_rate * 100).toFixed(2) : null,
@@ -180,13 +232,16 @@ export async function coinPick(api, cfg, market, name, minutesLeft = 240) {
   const f = features(c15, c60);
   const [ob] = await api.orderbook([market]).catch(() => []);
   const sp = Number.isFinite(spreadPct(ob)) ? +spreadPct(ob).toFixed(3) : MAX_SPREAD_PCT;
-  const c5 = isScalp(cfg) ? normCandles(await api.candles(market, 5, 200)) : null;
-  const sim = { ...simCoin(c15, f, cfg, minutesLeft, c60, sp, c5), price: f.price, atr: f.atrPct, spread: sp };
+  const scalp = isScalp(cfg);
+  const c5 = scalp ? normCandles(await api.candles(market, 5, 200)) : null;
+  const rt = cfg.feePct * 2 + cfg.slippagePct * 2 + Math.max(0, sp || 0);
+  const sim = scalp ? { ...simScalpRef(await history5(api, market, c5), rt, +tk.trade_price), price: f.price, atr: f.atrPct, spread: sp }
+    : { ...simCoin(c15, f, cfg, minutesLeft, c60, sp, c5), price: f.price, atr: f.atrPct, spread: sp };
   const team = teamCheck(f, null, btc ? +btc.signed_change_rate * 100 : NaN, cfg);
   return {
     market, name, f, q: quickScore(f), sim, team,
     ticker: { price: +tk.trade_price, chg24h: +(tk.signed_change_rate * 100).toFixed(2), value24hKRW: Math.round(tk.acc_trade_price_24h) },
-    book: bookImbalance(ob),
+    book: bookImbalance(ob), seenAt: Date.now(),
     ...(c5 ? { sf: scalpFeatures(normCandles(await api.candles(market, 1, 120).catch(() => [])), c5) } : {}),
   };
 }

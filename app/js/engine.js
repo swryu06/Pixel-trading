@@ -1,21 +1,27 @@
 // 사무실 운영: 시간표 확인 → 보유 감시 → 분석 → 제안 → 대표님 승인 → 주문
 import { bithumbFor } from './bithumb.js';
 import { AI } from './ai.js';
-import { snapshot, coinPick } from './market.js';
-import { simReport } from './simtalk.js';
-import { runResearch, reflect, scoreNeed, recheckWait, runSellMeeting } from './agents.js';
+import { snapshot, coinPick, isStable } from './market.js';
+import { simReport, scalpReport } from './simtalk.js';
+import { runResearch, reflect, scoreNeed, recheckWait, runSellMeeting, waitBase } from './agents.js';
 import { SELL, CHOICES, DECISION_LABEL, kindOf, softSignal, normalize, ACT_SELLS } from './sellmeet.js';
 import { bookImbalance } from './ta.js';
 import { phase, toHM, addExtra, endExtra } from './schedule.js';
 import { entryBlock, sizePlan, checkExit, roundTripPct, protectBlock, coinProtect } from './risk.js';
 import { Broker } from './broker.js';
-import { SCALP, isScalp } from './sim.js';
+import { SCALP, isScalp, breakoutNow, HOT_MULT } from './sim.js';
+import { normCandles } from './ta.js';
 import * as J from './journal.js';
 import * as S from './store.js';
 import { CircuitBreaker, openQuestion, waitsOnHuman } from '../vendor/upstream.mjs';
 import { registerSecrets } from './redact.js';
 export const MIN_HOLD_MIN = 30; // 이보다 짧게 들고 가야 하면 회의 안 함 (기본 '반납 60분 전 신규 금지 · 30분 전 정리'와 같은 선)
 export const PROBE_MULT = 0.25; // 맛보기 매수 크기 (평소 대비)
+// ⚡ 스캘핑 감시: 1분 시세를 75분 보관, 20분 넘게 쌓이면 최근 1시간 거래대금을 씀, 박스 돌파 확인은 1분에 5개까지
+export const HOT = { keepMin: 75, minMin: 20, checks: 5 };
+// ⏱ 늦은 신호 금지: 회의가 본 가격에서 10분 넘게 지났거나 1% 넘게 움직였으면 사지 않음 (올랐으면 회의 가격까지 눌림 대기)
+export const LATE = { maxMin: 10, maxMovePct: 1, waitMin: 20 };
+export const BO_BAD_MULT = 0.5; // 지난 약 3일 박스 돌파 성적이 마이너스면 돌파 매수 크기 절반
 
 // Munder Difflin 서킷 브레이커 단계 → 회사 행동
 //  steering(주의): 분석 간격 2배 · constrained(제한): 신규 매수 중단 · stopped(정지, 설정 시): 긴급정지
@@ -23,6 +29,17 @@ const BREAKER_WORD = { healthy: '정상', steering: '주의', constrained: '매�
 const CAUSE_WORD = { repeat_loop: '같은 주문이 반복 거절됨', spend: 'AI 비용 한도 초과', no_progress: '진척 없음', other: '오류가 연달아 남' };
 
 const uid = () => Math.random().toString(36).slice(2, 10);
+// ⚡ 스캘핑 크기 배수: 변동성 날씨(맑음 1 · 흐림 0.75 · 폭풍 0.5) × 급등 후보(24시간 상위가 아님) 0.5 × 돌파 성적이 마이너스인 돌파 매수 0.5
+export function scalpMult(pick) {
+  const why = [];
+  const w = pick?.sim?.weather;
+  let m = w?.mult ?? 1;
+  if (w && w.mult < 1) why.push(`변동성 ${w.word}(최근 1시간 흔들림이 지난 ${Math.round(w.hours / 24 * 10) / 10}일 중 상위 ${100 - w.pctile}%)`);
+  if (pick?.hot) { m *= HOT_MULT; why.push('거래대금 상위 20위 밖 급등 코인'); }
+  const bo = pick?.sim?.breakout, st = pick?.boStats;
+  if (bo && !bo.late && st?.enough && st.avg < 0) { m *= BO_BAD_MULT; why.push(`최근 박스 돌파 성적 ${st.avg}% (${st.n}번)`); }
+  return { mult: m, why };
+}
 
 export const MODE_LABEL = { dry: '가상', live: '실전', hand: '직접' };
 export const EXIT_LABEL = { stop: '손절', target: '익절', partial: '절반 익절', trailstop: '추적 익절', time: '시간 손절', warning: '유의 종목 정리', cutoff: '반납 전 정리', manual: '수동 매도', autoend: '오토 종료 정리', scalptime: '20분 점검 정리', scalpmax: '60분 정리', meetsell: '매도 회의 정리', meethalf: '매도 회의 절반' };
@@ -186,6 +203,7 @@ export class Engine {
       this.lastScore = Date.now();
       J.scorePredictions(this.api, this.cfg).then(() => this.checkPromotions()).catch(() => {});
       J.scoreSellMeets(this.api).catch(() => {});
+      J.scoreSimScalp(this.api).catch(() => {});
     }
     // 1) 보유 감시 (긴급정지·한도와 무관하게 항상)
     if (this.st.positions.length) {
@@ -247,7 +265,18 @@ export class Engine {
       this.lastWaitCheck = Date.now();
       await this.checkWaits().catch(e => this.ui.say('GUARD', `눌림 대기 확인 중 문제: ${e.message}`));
     }
-    if (free && !this.busy && !this.st.pending && !due && Date.now() - (this.lastSurgeCheck || 0) > 60e3) {
+    // ⚡ 스캘핑: 1분마다 원화 코인 전체 시세 (공개 API, 0원) → 최근 1시간 거래대금 + 박스 돌파 감시
+    if (scalp && Date.now() - (this.lastPoll || 0) > 60e3) { this.lastPoll = Date.now(); await this.pollAll().catch(() => {}); }
+    if (scalp && free && !this.busy && !this.st.pending && !due && Date.now() - (this.lastSurgeCheck || 0) > 60e3) {
+      this.lastSurgeCheck = Date.now();
+      const bo = await this.breakouts().catch(() => null);
+      if (bo) {
+        this.st.lastEarly = Date.now(); this.focus = [bo];
+        this.ui.say('SIM', `⚡ ${bo.name} 1시간 박스 돌파! 박스 위 +${bo.breakout.upPct}%, 거래대금 평소의 ${bo.breakout.volX}배. 정기 분석 전이지만 이 코인부터 바로 회의합니다.`);
+        this.ui.fx?.('buy'); this.surging = true;
+        try { await this.cycle(); } finally { this.surging = false; this.focus = []; }
+      }
+    } else if (!scalp && free && !this.busy && !this.st.pending && !due && Date.now() - (this.lastSurgeCheck || 0) > 60e3) {
       this.lastSurgeCheck = Date.now();
       const s = await this.surge().catch(() => null);
       if (s) { this.st.lastEarly = Date.now(); this.ui.say('SIM', `⚡ ${s}! 정기 분석 전이지만 바로 확인합니다.`); this.ui.fx?.('buy'); this.surging = true; try { await this.cycle(); } finally { this.surging = false; } }
@@ -269,6 +298,64 @@ export class Engine {
     const jumps = w.coins.map(c => ({ ...c, up: px[c.m] ? (px[c.m] / c.px - 1) * 100 : 0 })).filter(c => c.up >= Math.max(1.5, c.atr * 2)).sort((a, b) => b.up - a.up);
     if (jumps.length) return `${jumps[0].name} ${(+jumps[0].up.toFixed(2))}% 급등 (${Math.round((now - w.at) / 60e3)}분 사이)`;
     if (btcUp >= 1) return `비트코인 ${btcUp.toFixed(2)}% 급등 (${Math.round((now - w.at) / 60e3)}분 사이)`;
+    return null;
+  }
+  // ⚡ 1분 시세 기록: 누적 거래대금(acc_trade_price)의 1분 차이를 모아 최근 1시간 거래대금을 계산. 하루 기준 시각에 0으로 돌아가면 새 값을 그대로 더함
+  async pollAll(now = Date.now()) {
+    if (!this.allM || now - this.allM.at > 3600e3) {
+      const ms = await this.api.markets();
+      this.allM = { at: now, list: ms.map(m => m.market).filter(m => m.startsWith('KRW-') && !isStable(m)) };
+    }
+    const ts = [];
+    for (let i = 0; i < this.allM.list.length; i += 100) ts.push(...await this.api.ticker(this.allM.list.slice(i, i + 100)));
+    const acc = {}, px = {};
+    for (const t of ts) { acc[t.market] = +t.acc_trade_price || 0; px[t.market] = +t.trade_price; }
+    const h = (this.polls ||= []);
+    h.push({ at: now, acc, px });
+    while (h.length && now - h[0].at > HOT.keepMin * 60e3) h.shift();
+    return ts.length;
+  }
+  // {market: 최근 1시간 거래대금(원)}. 시세 기록이 HOT.minMin분 안 되면 null (아직 모름)
+  hourValues(now = Date.now()) {
+    const h = (this.polls || []).filter(p => now - p.at <= 61 * 60e3);
+    if (h.length < 2 || h.at(-1).at - h[0].at < HOT.minMin * 60e3) return null;
+    const span = (h.at(-1).at - h[0].at) / 60e3, out = {};
+    for (const m of Object.keys(h.at(-1).acc)) {
+      let v = 0;
+      for (let i = 1; i < h.length; i++) {
+        const a = h[i].acc[m], b = h[i - 1].acc[m];
+        if (a == null || b == null) continue;
+        v += a >= b ? a - b : a; // 기준 시각에 0으로 돌아감
+      }
+      out[m] = Math.round(v * Math.max(1, 60 / span)); // 기록이 1시간보다 짧으면 1시간으로 환산
+    }
+    return out;
+  }
+  // 박스 돌파 감시: 지난 스캔 코인 중 가격이 1시간 박스 위로 올라간 코인 + 최근 1시간 돈이 몰리며 10분 새 1% 넘게 오른 코인을
+  // 새 5분봉으로 확인 (1분에 최대 HOT.checks개). 같은 코인은 30분에 한 번. 지난 회의 3분 뒤부터, 앞당긴 회의끼리 5분 간격
+  async breakouts(now = Date.now()) {
+    const w = this.st.watch, h = this.polls || [];
+    if (!h.length || this.down || this.block(this.ph())) return null;
+    if (now - this.st.lastCycle < 3 * 60e3 || now - (this.st.lastEarly || 0) < 5 * 60e3) return null;
+    const px = h.at(-1).px, ago = h.find(p => now - p.at <= 11 * 60e3)?.px || {};
+    const seen = (this.boSeen ||= {});
+    const fresh = m => !(now - (seen[m] || 0) < 30 * 60e3);
+    const inW = new Map((w?.coins || []).map(c => [c.m, c]));
+    const cand = [...inW.values()].filter(c => c.hi && px[c.m] > c.hi && fresh(c.m)).map(c => ({ m: c.m, name: c.name, r: px[c.m] / c.hi }));
+    const hv = this.hourValues(now);
+    if (hv) {
+      const hot = Object.entries(hv).sort((a, b) => b[1] - a[1]).slice(0, 20).map(([m]) => m);
+      for (const m of hot) if (!inW.has(m) && fresh(m) && ago[m] && px[m] / ago[m] >= 1.01) cand.push({ m, name: this.names?.[m] || m.slice(4), r: px[m] / ago[m] });
+    }
+    cand.sort((a, b) => b.r - a.r);
+    for (const c of cand.slice(0, HOT.checks)) {
+      const bars = normCandles(await this.api.candles(c.m, 5, 40));
+      const bo = breakoutNow(bars, px[c.m]);
+      if (!bo) continue;
+      seen[c.m] = now;
+      if (bo.late) { this.log(`${c.name} 박스 돌파는 이미 +${bo.upPct}% 지나쳐서 늦었습니다 (회의 안 함)`); continue; }
+      return { market: c.m, name: c.name, breakout: bo, at: now };
+    }
     return null;
   }
   // 빗썸 상태: 시세를 3번 연달아 못 받거나, 비트코인 마지막 체결이 5분 넘게 없으면 이상으로 봄
@@ -354,7 +441,9 @@ export class Engine {
     try {
       this.ui.busy('SIM', true);
       const scanCfg = this.autoOn && this.st.auto.coins.length ? { ...this.cfg, favorites: this.st.auto.coins, coinMode: 'only' } : this.cfg;
-      const snap = await snapshot(this.api, scanCfg, m => this.log(m), { minutesLeft: ph.minutesLeft });
+      const scalpNow = isScalp(this.cfg);
+      const snap = await snapshot(this.api, scanCfg, m => this.log(m), { minutesLeft: ph.minutesLeft, ...(scalpNow ? { hourValue: this.hourValues(), focus: this.focus || [] } : {}) });
+      this.names = snap.names;
       this.ui.busy('SIM', false);
       // 🛡 보호 장치: 최근 손실 난 코인은 회의 후보에서 미리 뺌 (AI 비용 아낌)
       if (this.cfg.protect !== false) {
@@ -362,14 +451,15 @@ export class Engine {
         const cut = snap.picks.map(p => [p, coinProtect(done, p.market)]).filter(([, w]) => w);
         if (cut.length) { snap.picks = snap.picks.filter(p => !cut.some(([q]) => q === p)); cut.forEach(([, w]) => this.log(w)); }
       }
-      const sr = simReport(snap, this.cfg);
+      const sr = snap.scalpRef ? scalpReport(snap) : simReport(snap, this.cfg);
       if (sr) { this.ui.note?.('SIM', sr.note); this.ui.say('SIM', sr.text); }
       // 급변 감시용: 이번에 훑어본 코인 가격 (다음 정기 분석 전에 급등하면 회의를 앞당김)
-      this.st.watch = { at: Date.now(), coins: (snap.sim || []).filter(s => s.price).map(s => ({ m: s.market, name: s.name, px: s.price, atr: s.atr || 1 })), btc: snap.market?.btcKRW || this.prices['KRW-BTC'] || null };
+      this.st.watch = { at: Date.now(), coins: (snap.sim || []).filter(s => s.price).map(s => ({ m: s.market, name: s.name, px: s.price, atr: s.atr || 1, ...(s.boxHi ? { hi: s.boxHi } : {}) })), btc: snap.market?.btcKRW || this.prices['KRW-BTC'] || null };
       const simAt = new Date().toISOString();
       // SIM 성적표: 통과(UP)와 탈락(SKIP)을 모두 기록해 4시간 뒤 비교 (탈락은 기대 수익 높은 8개까지만)
-      for (const s of (snap.sim || []).filter(x => x.pass)) J.recordPrediction({ at: simAt, market: s.market, name: s.name, price: s.price, verdict: 'UP', conf: null, src: 'SIM', horizonH: this.horizonH() });
-      for (const s of (snap.sim || []).filter(x => !x.pass && x.mc && x.price).slice(0, 8)) J.recordPrediction({ at: simAt, market: s.market, name: s.name, price: s.price, verdict: 'SKIP', conf: null, src: 'SIM', horizonH: this.horizonH() });
+      if (snap.scalpRef) J.recordSimScalp(snap, simAt); // ⚡ 스캘핑: 시완 참고 자료(추천 손절·흔들림 확률)를 30분 뒤 실제 움직임으로 채점
+      else for (const s of (snap.sim || []).filter(x => x.pass)) J.recordPrediction({ at: simAt, market: s.market, name: s.name, price: s.price, verdict: 'UP', conf: null, src: 'SIM', horizonH: this.horizonH() });
+      if (!snap.scalpRef) for (const s of (snap.sim || []).filter(x => !x.pass && x.mc && x.price).slice(0, 8)) J.recordPrediction({ at: simAt, market: s.market, name: s.name, price: s.price, verdict: 'SKIP', conf: null, src: 'SIM', horizonH: this.horizonH() });
       // 지난 회의(사지 않음) 뒤로 후보·가격이 거의 그대로면 같은 결론이 나올 테니 회의를 건너뜀 (지금 분석 버튼은 항상 회의)
       const same = !manual && !this.surging && unchanged(this.st.lastMeet, snap, this.cfg.analysisEveryMin);
       if (same) {
@@ -482,7 +572,7 @@ export class Engine {
     try {
       this.ui.say('SIM', `⏳ ${w.name} ${p.toLocaleString()}원, 기다리던 가격(${w.entry.toLocaleString()}원)에 왔어요! 새 수치로 다시 시뮬합니다.`);
       const pick = await coinPick(this.api, this.cfg, w.market, w.name, ph.minutesLeft);
-      if (this.cfg.simGate !== false && (!pick.sim.pass || !pick.team.ok)) {
+      if (!w.scalp && this.cfg.simGate !== false && (!pick.sim.pass || !pick.team.ok)) {
         this.ui.say('SIM', `${w.name}: 가격은 내려왔지만 지금 수치로는 ${!pick.sim.pass ? pick.sim.why || '시뮬 승산 없음' : '팀 기준 미달: ' + pick.team.why}이라 접습니다 (AI 0원).`);
         J.addOutcome('waitsim'); return 'waitsim';
       }
@@ -541,7 +631,14 @@ export class Engine {
     const base = this.st.day.startEquity || this.equity();
     const lossLeft = base * this.cfg.dailyLossPct / 100 + this.st.day.realized + this.unrealized();
     const scalp = isScalp(this.cfg);
-    const sz = sizePlan({ price, plan: res.plan, atrPct: scalp ? (res.pick.sf?.m5?.atrPct || res.pick.sim?.atr5 || 0.4) : res.pick.f.atrPct, cfg: this.cfg, equity: Math.min(this.equity(), this.cfg.capitalKRW * 2), cash, guardMult: res.guard.size_multiplier * (probe ? PROBE_MULT : 1), dayLossLeftKRW: lossLeft, scalp });
+    let mult = 1, multWhy = [];
+    if (scalp) {
+      const late = await this.lateCheck(res);
+      if (late) return late;
+      ({ mult, why: multWhy } = scalpMult(res.pick));
+    }
+    const sz = sizePlan({ price, plan: res.plan, atrPct: scalp ? (res.pick.sf?.m5?.atrPct || res.pick.sim?.atr5 || 0.4) : res.pick.f.atrPct, cfg: this.cfg, equity: Math.min(this.equity(), this.cfg.capitalKRW * 2), cash, guardMult: res.guard.size_multiplier * (probe ? PROBE_MULT : 1) * mult, dayLossLeftKRW: lossLeft, scalp });
+    if (multWhy.length && !sz.reject) this.ui.say('GUARD', `크기 조정 ×${+mult.toFixed(2)}: ${multWhy.join(', ')}`);
     if (sz.reject) { this.ui.say('GUARD', sz.reject); return 'size'; }
     this.st.pending = {
       id: uid(), market: res.market, name: res.name, price, ...sz, conf: res.ace.confidence, probe,
@@ -566,6 +663,25 @@ export class Engine {
     this.ui.say('ACE', `대표님, ${res.name} 매수 결재 부탁드립니다. ${sz.krw.toLocaleString()}원, 손절 -${sz.stopPct}%, 목표 +${sz.targetPct}%.`);
     this.ui.alert();
     return tag;
+  }
+
+  // ⏱ 늦은 신호 검사 (스캘핑): 회의가 본 가격에서 10분 넘게 지났거나 지금 가격이 1% 넘게 움직였으면 사지 않음.
+  // 올라서 늦었으면 회의가 본 가격까지 내려오는지 20분 지켜봄 (AI 0원)
+  async lateCheck(res, now = Date.now()) {
+    const p = res.pick, seen = p.seenAt;
+    if (seen && now - seen > LATE.maxMin * 60e3) { this.ui.say('GUARD', `⏱ ${res.name}: 회의가 본 가격이 ${Math.round((now - seen) / 60e3)}분 전 것이라 늦은 신호입니다. 사지 않습니다.`); return 'late'; }
+    const [t] = await this.api.ticker(res.market).catch(() => []);
+    const px = +t?.trade_price;
+    if (!(px > 0)) return null;
+    const move = (px / p.ticker.price - 1) * 100;
+    if (Math.abs(move) <= LATE.maxMovePct) return null;
+    if (move > 0 && this.cfg.waitEntry !== false) {
+      this.ui.say('GUARD', `⏱ ${res.name}: 회의하는 사이 +${move.toFixed(2)}% 올라 버렸어요. 쫓아 사지 않고, 회의가 본 가격으로 돌아오는지 지켜봅니다.`);
+      this.addWaits([{ ...waitBase({ ...res, guardMult: res.guard.size_multiplier }, p.ticker.price, px, 'GUARD', now, true), dropPct: +move.toFixed(2), expiresAt: now + LATE.waitMin * 60e3 }]);
+      return 'latewait';
+    }
+    this.ui.say('GUARD', `⏱ ${res.name}: 회의하는 사이 ${move.toFixed(2)}% 움직여 계획이 맞지 않습니다. 사지 않습니다.`);
+    return 'late';
   }
 
   // fill: 직접 주문 모드에서 대표님이 빗썸 앱에서 실제로 산 값 { price, krw }

@@ -55,9 +55,23 @@ function preamble(name, ctx) {
   ].join('\n');
 }
 
+// ⚡ 스캘핑 시완 참고 자료 (관문 아님): 실제 5분봉에서 센 손절 거리표 · 박스 돌파 · 변동성 날씨 · 돌파 성적
+export function simRefOf(p) {
+  const s = p.sim, st = p.boStats;
+  return {
+    note: '시완 참고 자료 (최근 약 3일 실제 5분봉, 비용 뺀 값 %). 매수를 막는 관문이 아님',
+    recommendStopPct: s.stopPct, targetPct: s.targetPct,
+    stopTable: (s.stopMap?.rows || []).map(r => ({ stopPct: r.stop, targetPct: r.target, targetFirst: r.pWin, stopFirst: r.pLoss, noiseStopIn20m: r.pNoise20, avg: r.ev })),
+    breakout: s.breakout ? { boxTop: s.breakout.boxHi, abovePct: s.breakout.upPct, valueX: s.breakout.volX, late: s.breakout.late } : null,
+    weather: s.weather ? { word: s.weather.word, pctile: s.weather.pctile, sizeX: s.weather.mult } : null,
+    hotNotTop20: !!p.hot, sizeX: p.sizeMult ?? 1,
+    breakoutRecord: st?.n ? { n: st.n, avg30m: st.avg, winRate: st.winRate, enough: st.enough } : null,
+  };
+}
 const fmtPick = p => ({
   market: p.market, name: p.name, price: p.ticker.price, chg24h: p.ticker.chg24h, value24hKRW: p.ticker.value24hKRW,
   ...(p.sf ? { scalp1m5m: p.sf } : {}),
+  ...(p.sim?.ref ? { simRef: simRefOf(p) } : {}),
   chart15m: { ...p.f, indicators: undefined }, book: p.book,
   sim: p.sim?.mc && { note: 'SIM 몬테카를로·과거 비슷한 순간 (수수료 뺀 값, %)', verdict: p.sim.pass ? '통과' : '아깝게 탈락 (기준에 살짝 못 미침, 더 엄격히 볼 것)', paths: p.sim.mc.paths, holdMin: p.sim.bars * (p.sim.barMin || 15), stopPct: p.sim.stopPct, targetPct: p.sim.targetPct, pWin: p.sim.mc.pWin, pTarget: p.sim.mc.pTarget, trendUsed48hPct: p.sim.mc.driftPct48h, volScale: p.sim.mc.volScale, pStop: p.sim.mc.pStop, ev: p.sim.mc.ev, p10: p.sim.mc.p10, p90: p.sim.mc.p90, analogN: p.sim.an?.n, analogWinRate: p.sim.an?.winRate, analogEv: p.sim.an?.ev }, kimchiPct: p.kimchi, global: p.global,
   dailyRisk: p.risk && { volatility_pct: p.risk.volatility_pct, var_95_1d_pct: p.risk.var_95_1d_pct, max_drawdown: p.risk.max_drawdown }, vsBTC: p.vsBTC && { beta: p.vsBTC.beta, correlation: p.vsBTC.correlation },
@@ -360,7 +374,7 @@ export async function runResearch(llm, ctx, io) {
     io.busy('BLITZ', true);
     const plan = (await llm.ask({
       system: preamble('BLITZ', ctx) + (sc
-        ? `\n⚡스캘핑 전문 트레이더입니다. 매매 계획을 숫자로 냅니다. 손절가는 1분봉·5분봉의 최근 저점과 5분봉 ATR(${pick.sf?.m5?.atrPct ?? pick.sim?.atr5 ?? '?'}%)을 보고 현재가 아래 ${SCALP.stopMin}~${SCALP.stopMax}% 안에서 정하고, 목표가는 손절 폭의 ${SCALP.targetMult}배 이상이면서 ${SCALP.maxMin}분 안에 닿을 만한 곳(최근 1시간 고점·저항 근처)이어야 합니다. 체결 밀림을 생각해 너무 빡빡한 손절은 피하세요.`
+        ? `\n⚡스캘핑 전문 트레이더입니다. 매매 계획을 숫자로 냅니다. 손절가는 1분봉·5분봉의 최근 저점과 5분봉 ATR(${pick.sf?.m5?.atrPct ?? pick.sim?.atr5 ?? '?'}%)을 보고 현재가 아래 ${SCALP.stopMin}~${SCALP.stopMax}% 안에서 정하고, 목표가는 손절 폭의 ${SCALP.targetMult}배 이상이면서 ${SCALP.maxMin}분 안에 닿을 만한 곳(최근 1시간 고점·저항 근처)이어야 합니다. 체결 밀림을 생각해 너무 빡빡한 손절은 피하세요. simRef.stopTable 은 실제 5분봉에서 센 "20분 안에 그냥 흔들림으로 손절될 확률(noiseStopIn20m)"이니, 손절은 simRef.recommendStopPct(${pick.sim?.stopPct ?? '?'}%)보다 좁게 잡지 마세요. 박스 돌파(simRef.breakout)로 사는 거면 손절은 박스 상단(boxTop) 조금 아래가 자연스럽습니다. 크기는 코드가 변동성 날씨·급등 후보 여부로 따로 줄이니 size_pct 에 다시 반영하지 마세요.`
         : `\n매매 계획을 숫자로 냅니다. 손절가는 최근 저점·VWAP·ATR(15분봉 ${pick.f.atr}, ${pick.f.atrPct}%)을 보고 정하고, 목표가는 손절 폭의 1.5배 이상이어야 합니다. 남은 시간 안에 닿을 만한 목표여야 합니다.`),
       user: `${dataText}\n\nZEN 판정: ${JSON.stringify(z)}\n현재가 ${pick.ticker.price}원. 하루 95% VaR ${pick.risk?.var_95_1d_pct ?? '?'}%.`,
       schema: obj({ stop_price: num, target_price: num, size_pct: num, rationale: str, summary: str }),
@@ -439,7 +453,7 @@ const STOP_WHY = { zen: '토론 판정에서 멈췄', guard: '리스크 검토�
 export const WAIT_MIN = 60;
 const WAIT_RULE = 'verdict 가 HOLD 이고 그 이유가 "근거는 괜찮은데 지금 가격이 비싸다"(급등 직후·과열·VWAP나 EMA20에서 멀리 떨어짐)라면, 사도 될 만한 더 낮은 가격(지지선·VWAP·EMA20 근처)을 wait_price 에 원 단위로 적으세요. 현재가보다 낮아야 하고, 그 가격에 오면 손절·목표 계획이 말이 되어야 합니다. 그런 경우가 아니면(근거 자체가 약함, 하락 추세, 위험 공지 등) wait_price 는 0.';
 // ⚡ 스캘핑 작전: 눌림(wait_price, 아래) 또는 돌파(breakout_price, 위). 조건이 맞으면 코드가 몇 초 안에 바로 삼
-const SCALP_RULE = `verdict 가 HOLD 이지만 "조건이 맞으면 사겠다"는 작전이 있으면 숫자로 적으세요. (1) 눌림: 근거는 괜찮은데 지금 꼭대기라 비싸면, 사도 될 더 낮은 가격(1분·5분봉 지지선·VWAP 근처, 현재가보다 0.1~2% 아래)을 wait_price 에. (2) 돌파: 저항 바로 아래라 "거래량이 붙어 이 가격을 넘으면 산다"면 그 가격(현재가보다 0.1~1.5% 위)을 breakout_price 에. 둘 다 아니면(근거 약함·하락 추세·위험) 0. 하나만 적으세요. 그 가격에 오면 회의 없이 바로 사니, 그 가격에서 손절·목표 계획이 말이 되어야 합니다.`;
+const SCALP_RULE = `verdict 가 HOLD 이지만 "조건이 맞으면 사겠다"는 작전이 있으면 숫자로 적으세요. (1) 눌림: 근거는 괜찮은데 지금 꼭대기라 비싸면, 사도 될 더 낮은 가격(1분·5분봉 지지선·VWAP 근처, 현재가보다 0.1~2% 아래)을 wait_price 에. (2) 돌파: 저항 바로 아래라 "거래량이 붙어 이 가격을 넘으면 산다"면 그 가격(현재가보다 0.1~1.5% 위)을 breakout_price 에. 둘 다 아니면(근거 약함·하락 추세·위험) 0. 하나만 적으세요. 그 가격에 오면 회의 없이 바로 사니, 그 가격에서 손절·목표 계획이 말이 되어야 합니다. simRef.breakout 이 있고 late(박스 위로 1% 넘게 지나침)면 지금 쫓아 사지 말고 박스 상단(boxTop) 근처 되돌림을 wait_price 로 적으세요. 시완 자료(simRef)는 관문이 아니라 참고입니다: 돌파 성적(breakoutRecord)이 마이너스면 돌파만으로 사지 말고 다른 근거가 있어야 합니다.`;
 const waitRule = cfg => isScalp(cfg) ? SCALP_RULE : WAIT_RULE;
 // ZEN·ACE 판정 → 대기 작전 (눌림 또는 ⚡돌파)
 export function planOf(j, out, by, cfg, now = Date.now()) {
@@ -463,7 +477,7 @@ export function waitOf(price, out, by, now = Date.now(), scalp = false) {
   if (dropPct > maxDrop || dropPct < (scalp ? 0.1 : 0.2)) return null;
   return { ...waitBase(out, w, p, by, now, scalp), dropPct: +dropPct.toFixed(2) };
 }
-function waitBase(out, w, p, by, now, scalp) {
+export function waitBase(out, w, p, by, now, scalp) {
   const atr = scalp ? (out.pick?.sf?.m5?.atrPct || out.pick?.sim?.atr5 || 0.4) : (out.pick?.f?.atrPct || 1);
   const item = r => (r?.items || []).find(i => i.market === out.market) || null;
   const a = out.analysts || {};

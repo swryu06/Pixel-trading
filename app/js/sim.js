@@ -204,3 +204,106 @@ export function simScalp(c5, cfg, minutesLeft, c60, rtPct) {
   if (an.n >= 5 && an.ev <= 0) reasons.push(`과거 비슷한 ${an.n}번 평균 ${an.ev}%`);
   return { pass: !reasons.length, why: reasons.join(', '), mc, an, ...base };
 }
+
+// ── ⚡ 스캘핑 시완 (2026-12): 방향은 맞히려 하지 않고, 실제로 지난 봉에서 일어난 일만 셉니다 ──
+// 봉: normCandles 꼴 [{t, open, high, low, close, value}] 오래된 → 최신. 마지막 봉은 진행 중일 수 있음
+export const BOX = { bars: 12, volBars: 20, volX: 1.5, maxUpPct: 1, holdBars: 6 }; // 1시간 박스(5분봉 12개) · 거래대금 20봉 평균의 1.5배 · 1% 넘게 지나쳤으면 늦음 · 30분 뒤 성적
+export const WEATHER = { bars: 12, cloud: 0.5, storm: 0.8, mult: { clear: 1, cloudy: 0.75, storm: 0.5 }, word: { clear: '맑음', cloudy: '흐림', storm: '폭풍' } };
+export const HOT_MULT = 0.5; // 24시간 상위가 아닌데 최근 1시간 돈이 몰려 들어온 코인은 절반 크기
+export const STOPS = [0.5, 0.7, 0.9, 1.2];
+export const NOISE = { bars: 4, okPct: 35 }; // 20분 안에 그냥 흔들림으로 손절에 걸릴 확률이 이 이하인 가장 좁은 손절을 추천
+
+// ① 손절·목표 거리표: 지난 봉의 모든 시점에서 샀다면, 손절 s% / 목표 t% 중 무엇에 먼저 닿았나 (60분 안, 같은 봉이면 손절 먼저)
+export function stopMap(bars, rtPct, { holdBars = SCALP.maxMin / SCALP.barMin } = {}) {
+  const done = (bars || []).slice(0, -1); // 진행 중인 마지막 봉 빼고
+  if (done.length < holdBars + 30) return null;
+  const rows = STOPS.map(s => {
+    const t = +Math.min(Math.max(s * SCALP.targetMult, rtPct * 3), Math.max(SCALP.targetMax, s * SCALP.targetMult)).toFixed(2);
+    let n = 0, win = 0, loss = 0, noise = 0, sum = 0;
+    for (let i = 0; i + holdBars < done.length; i++) {
+      const e = done[i].close, lo = e * (1 - s / 100), hi = e * (1 + t / 100);
+      let r = null;
+      for (let j = i + 1; j <= i + holdBars; j++) {
+        if (done[j].low <= lo) { r = -s; loss++; if (j - i <= NOISE.bars) noise++; break; }
+        if (done[j].high >= hi) { r = t; win++; break; }
+      }
+      if (r == null) r = (done[i + holdBars].close / e - 1) * 100;
+      sum += r - rtPct; n++;
+    }
+    return { stop: s, target: t, n, pWin: Math.round(win / n * 100), pLoss: Math.round(loss / n * 100), pNoise20: Math.round(noise / n * 100), ev: +(sum / n).toFixed(3) };
+  });
+  const pick = rows.find(r => r.pNoise20 <= NOISE.okPct);
+  return { rows, recommend: pick ? pick.stop : null, hours: +(done.length * SCALP.barMin / 60).toFixed(1), note: pick ? '' : `손절 ${STOPS.at(-1)}%여도 20분 안에 흔들림으로 걸릴 확률이 ${rows.at(-1).pNoise20}%로 높음` };
+}
+
+// ② 박스 돌파 지금: 1시간 박스 상단을 넘었고 거래대금이 평소의 1.5배 이상, 1% 넘게 지나치지 않음
+export function boxOf(bars) {
+  const done = (bars || []).slice(0, -1);
+  if (done.length < BOX.volBars + 1) return null;
+  const box = done.slice(-BOX.bars), prev = done.slice(-BOX.volBars - 1, -1);
+  const avgV = mean(prev.map(b => b.value || 0));
+  return { hi: Math.max(...box.map(b => b.high)), lo: Math.min(...box.map(b => b.low)), avgV, lastV: done.at(-1).value || 0, nowV: bars.at(-1).value || 0 };
+}
+export function breakoutNow(bars, px) {
+  const b = boxOf(bars);
+  if (!b || !(px > 0) || !(b.avgV > 0)) return null;
+  const upPct = +((px / b.hi - 1) * 100).toFixed(2);
+  const volX = +(Math.max(b.lastV, b.nowV) / b.avgV).toFixed(1);
+  if (upPct <= 0 || volX < BOX.volX) return null;
+  return { boxHi: b.hi, boxLo: b.lo, upPct, volX, widthPct: +((b.hi / b.lo - 1) * 100).toFixed(2), late: upPct > BOX.maxUpPct };
+}
+
+// ③ 박스 돌파 성적: 여러 코인의 지난 봉에서 같은 신호(종가가 박스 위 + 거래대금 1.5배, 막 넘은 봉)가 나온 뒤
+// 다음 봉 시가에 샀다면 30분 뒤 종가로 얼마였나 (왕복 비용 뺌). 같은 코인은 30분 안에 다시 세지 않음
+export function breakoutStats(seriesList, rtPct) {
+  const rets = [];
+  for (const bars of seriesList || []) {
+    const done = (bars || []).slice(0, -1);
+    for (let i = BOX.volBars + 1; i + 1 + BOX.holdBars < done.length; i++) {
+      const box = done.slice(i - BOX.bars, i), prev = done.slice(i - BOX.volBars, i);
+      const hi = Math.max(...box.map(b => b.high)), avgV = mean(prev.map(b => b.value || 0));
+      const wasAbove = done[i - 1].close > Math.max(...done.slice(i - 1 - BOX.bars, i - 1).map(b => b.high));
+      if (!(done[i].close > hi) || wasAbove || !(avgV > 0) || done[i].value < BOX.volX * avgV) continue;
+      const e = done[i + 1].open;
+      rets.push((done[i + 1 + BOX.holdBars].close / e - 1) * 100 - rtPct);
+      i += BOX.holdBars;
+    }
+  }
+  const n = rets.length;
+  return { n, avg: n ? +(mean(rets)).toFixed(3) : null, winRate: n ? Math.round(rets.filter(r => r > 0).length / n * 100) : null, enough: n >= 10 };
+}
+
+// ④ 변동성 날씨: 최근 1시간(5분봉 12개) 변동이 지난 봉 전체에서 몇 번째로 큰가 → 맑음(하위 50%) · 흐림 · 폭풍(상위 20%)
+const volAt = (done, i) => { const r = []; for (let k = i - WEATHER.bars + 1; k <= i; k++) r.push(Math.log(done[k].close / done[k - 1].close)); return std(r, 0); };
+export function weatherOf(bars) {
+  const done = (bars || []).slice(0, -1);
+  if (done.length < WEATHER.bars * 4) return null;
+  const series = [];
+  for (let i = WEATHER.bars; i < done.length; i++) series.push(volAt(done, i));
+  const now = series.at(-1);
+  const pct = series.filter(v => v < now).length / series.length;
+  const tier = pct >= WEATHER.storm ? 'storm' : pct >= WEATHER.cloud ? 'cloudy' : 'clear';
+  return { tier, word: WEATHER.word[tier], pctile: Math.round(pct * 100), mult: WEATHER.mult[tier], hours: +(done.length * SCALP.barMin / 60).toFixed(1) };
+}
+// 여러 묶음 봉을 시각으로 합침 (캐시해 둔 옛 봉 + 이번에 받은 최신 봉). 같은 시각이면 최신 것
+export function mergeBars(...lists) {
+  const m = new Map();
+  for (const l of lists) for (const b of l || []) m.set(b.t, b);
+  return [...m.values()].sort((a, b) => (a.t < b.t ? -1 : a.t > b.t ? 1 : 0));
+}
+
+// 스캘핑 시완 한 코인 (관문 아님 — 회의에 참고 자료로만). bars = 합친 5분봉(최근 최대 약 3일)
+export function simScalpRef(bars, rtPct, px) {
+  const recent = (bars || []).slice(-200);
+  const atr5 = atrPctOf(recent) || 0.4;
+  const sm = stopMap(bars, rtPct);
+  const base = scalpPlan(atr5, rtPct);
+  // 손절: ATR 계획과 "흔들림에 잘 안 걸리는 가장 좁은 손절" 중 넓은 쪽 (상한 1.2%)
+  const stopPct = +Math.min(SCALP.stopMax, Math.max(base.stopPct, sm?.recommend ?? base.stopPct)).toFixed(2);
+  const targetPct = +Math.max(stopPct * SCALP.targetMult, rtPct * 3).toFixed(2);
+  const box = boxOf(bars);
+  return {
+    ref: true, scalp: true, pass: true, barMin: SCALP.barMin, bars: SCALP.maxMin / SCALP.barMin, atr5, rtPct: +rtPct.toFixed(3),
+    stopPct, targetPct, stopMap: sm, weather: weatherOf(bars), breakout: breakoutNow(bars, px), boxHi: box?.hi ?? null,
+  };
+}

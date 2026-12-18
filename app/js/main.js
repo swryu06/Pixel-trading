@@ -333,6 +333,19 @@ function replay(m) {
   };
   next(); replayT = setInterval(next, 3200);
 }
+// ⚡ 스캘핑 시완 성적표: 30분 뒤 수익 · 흔들림 손절 예측 vs 실제
+function scalpSimCard(c, pct) {
+  if (!c.n) return '<p class="empty">아직 채점된 기록이 없습니다. 스캘핑 분석이 돌고 35분쯤 지나면 쌓입니다.</p>';
+  const cell = (h, g) => `<div><span>${h}</span><b class="${signCls(g.avg)}">${pct(g.avg)}</b><span>${g.n}건 · 오른 비율 ${g.upRate ?? '—'}%</span></div>`;
+  const ok = c.bands.filter(b => b.n >= 20);
+  const off = ok.filter(b => Math.abs(b.real - b.pred) > 15);
+  const verdict = !ok.length ? `흔들림 예측을 판단하려면 구간마다 20건 이상 필요해요 (지금 ${c.n}건).`
+    : off.length ? `✗ 흔들림 예측이 ${off.map(b => `${b.band} 구간(예측 ${b.pred}% · 실제 ${b.real}%)`).join(', ')}에서 15%p 넘게 빗나가요. 실제가 높으면 추천 손절이 너무 좁다는 뜻이에요.`
+    : '✓ 흔들림 손절 예측이 실제와 15%p 안으로 맞아요. 추천 손절을 믿어도 됩니다.';
+  return `<div class="grid3">${cell('회의 후보 → 30분 뒤', c.picked)}${cell('안 고른 코인 → 30분 뒤', c.other)}${cell('박스 돌파 → 30분 뒤', c.bo)}</div>
+<table class="sb"><tr><th>흔들림 예측</th><th>건수</th><th>예측</th><th>실제 (20분 안 손절)</th></tr>${c.bands.map(b => `<tr><td>${b.band}</td><td>${b.n}</td><td>${b.pred ?? '—'}%</td><td>${b.real ?? '—'}%</td></tr>`).join('')}</table>
+<p class="note">${verdict}<br>추천 손절이 30분 안에 걸린 비율 ${c.stopHit30 ?? '—'}%</p>`;
+}
 function renderRecord() {
   const lv = J.levels(), ag = J.agentStats();
   $('#scoreboard').innerHTML = `<table class="sb"><tr><th>직원</th><th>직급</th><th>적중</th><th>건수</th><th>가중치</th></tr>${Object.entries(lv).map(([a, x]) => `<tr><td>${esc(nameOf(a))}</td><td class="lv">${esc(x.title)}${'★'.repeat(Math.max(0, x.lv - 1))}</td><td>${x.hit ?? '—'}%</td><td>${x.n}</td><td>${ag[a] ? '×' + ag[a].w : '—'}</td></tr>`).join('')}</table>`;
@@ -343,7 +356,8 @@ function renderRecord() {
   renderRebound();
   const sc = J.simCard(), pct = v => v == null ? '—' : (v > 0 ? '+' : '') + v + '%';
   const verdict = sc.pass.n >= 20 && sc.fail.n >= 20 ? (sc.pass.avg > sc.fail.avg ? '✓ 통과 코인이 더 올랐어요. SIM이 제 역할을 하고 있어요.' : '✗ 통과 코인이 더 낫지 않아요. 기준(최소 승률)을 다시 봐야 해요.') : `판단하려면 양쪽 20건 이상 필요해요 (지금 ${sc.pass.n} / ${sc.fail.n}건).`;
-  $('#simcard').innerHTML = `<div class="grid3"><div><span>통과 → 4시간 뒤</span><b class="${signCls(sc.pass.avg)}">${pct(sc.pass.avg)}</b><span>${sc.pass.n}건 · 오른 비율 ${sc.pass.upRate ?? '—'}%</span></div><div><span>탈락 → 4시간 뒤</span><b class="${signCls(sc.fail.avg)}">${pct(sc.fail.avg)}</b><span>${sc.fail.n}건 · 오른 비율 ${sc.fail.upRate ?? '—'}%</span></div><div><span>차이</span><b>${sc.pass.avg != null && sc.fail.avg != null ? pct(+(sc.pass.avg - sc.fail.avg).toFixed(2)) : '—'}</b></div></div><p class="note">${verdict}</p>`;
+  if (engine.cfg.style === 'scalp') { $('#simcard').innerHTML = scalpSimCard(J.simScalpCard(), pct); $('#simcard-note').textContent = '⚡ 스캘핑: 시완은 관문이 아니라 참고 자료입니다. 회의마다 본 코인의 추천 손절이 30분 안에 실제로 걸렸는지, "20분 안 흔들림 손절 확률" 예측이 실제와 맞는지, 박스 돌파 뒤 30분 수익을 채점합니다.'; }
+  else { $('#simcard').innerHTML = `<div class="grid3"><div><span>통과 → 4시간 뒤</span><b class="${signCls(sc.pass.avg)}">${pct(sc.pass.avg)}</b><span>${sc.pass.n}건 · 오른 비율 ${sc.pass.upRate ?? '—'}%</span></div><div><span>탈락 → 4시간 뒤</span><b class="${signCls(sc.fail.avg)}">${pct(sc.fail.avg)}</b><span>${sc.fail.n}건 · 오른 비율 ${sc.fail.upRate ?? '—'}%</span></div><div><span>차이</span><b>${sc.pass.avg != null && sc.fail.avg != null ? pct(+(sc.pass.avg - sc.fail.avg).toFixed(2)) : '—'}</b></div></div><p class="note">${verdict}</p>`; $('#simcard-note').textContent = 'SIM이 통과시킨 코인과 떨어뜨린 코인이 4시간 뒤 실제로 얼마나 움직였는지 비교합니다. 통과 쪽이 꾸준히 더 높아야 SIM이 쓸모 있는 겁니다.'; }
   const sm = J.sellMeetStats(), DL = { sell: '전부 팔기', half: '절반 팔기', stop: '손절선 올림', run: '더 들고 감', more: '5분 더 봄', hold: '그대로', gone: '회의 중 정리됨' };
   const recent = J.sellMeets().slice(-6).reverse();
   $('#sellcard').innerHTML = sm.n ? `<div class="grid3"><div><span>잘한 결정</span><b>${sm.all.good ?? '—'}%</b><span>${sm.scored}/${sm.n}건 채점</span></div><div><span>판 뒤 20분</span><b class="${signCls(-(sm.sold.avg ?? 0))}">${pct(sm.sold.avg)}</b><span>${sm.sold.n}건 · 잘함 ${sm.sold.good ?? '—'}%</span></div><div><span>들고 간 뒤 20분</span><b class="${signCls(sm.kept.avg)}">${pct(sm.kept.avg)}</b><span>${sm.kept.n}건 · 잘함 ${sm.kept.good ?? '—'}%</span></div></div>`
