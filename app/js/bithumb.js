@@ -4,6 +4,12 @@ const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(
 const b64urlStr = s => b64url(enc.encode(s));
 const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
 
+// 봉 응답 → 오래된 → 최신 배열. 배열이 아니면 무엇이 왔는지 보여 주는 오류
+function asBars(a) {
+  if (Array.isArray(a)) return a.slice().reverse();
+  if (a == null) return [];
+  throw new BithumbError(200, `봉 대신 다른 응답이 옴: ${String(typeof a === 'string' ? a : JSON.stringify(a)).slice(0, 120)}`, 'api');
+}
 export function queryString(params) {
   const q = new URLSearchParams();
   for (const [k, v] of Object.entries(params || {})) {
@@ -88,9 +94,20 @@ export class Bithumb {
   ticker(markets) { return this._do('GET', '/v1/ticker', { params: { markets: [].concat(markets).join(',') } }); }
   orderbook(markets) { return this._do('GET', '/v1/orderbook', { params: { markets: [].concat(markets).join(',') } }); }
   // to: 이 시각 전 봉까지 (예: '2026-12-18T10:05:00+09:00'). 없으면 최신
-  candles(market, unit = 15, count = 200, to = '') {
+  async candles(market, unit = 15, count = 200, to = '') {
     const path = unit === 'day' ? '/v1/candles/days' : `/v1/candles/minutes/${unit}`;
-    return this._do('GET', path, { params: { market, count, ...(to ? { to } : {}) } }).then(a => (a || []).slice().reverse()); // 오래된 → 최신
+    if (!to) return this._do('GET', path, { params: { market, count } }).then(a => asBars(a));
+    // 'to' 시각 형식: 빗썸 문서는 'yyyy-MM-dd HH:mm:ss'(한국 시간). 예전엔 '…T…+09:00'을 보내 배열이 아닌 응답이 왔음.
+    //  되는 형식을 순서대로 시험하고, 된 형식을 기억해 다음부터 그것부터 씀
+    const kst = String(to).replace(/([+-]\d\d:\d\d|Z)$/, '').replace('T', ' ').slice(0, 19);
+    const ways = [kst, kst.replace(' ', 'T'), kst.replace(' ', 'T') + '+09:00'];
+    const order = Bithumb.toWay ? [Bithumb.toWay, ...ways.map((_, i) => i).filter(i => i !== Bithumb.toWay)] : ways.map((_, i) => i);
+    let last;
+    for (const i of order) {
+      try { const bars = asBars(await this._do('GET', path, { params: { market, count, to: ways[i] } })); Bithumb.toWay = i; return bars; }
+      catch (e) { last = e; if (e.kind === 'network' || e.kind === 'relay') throw e; }
+    }
+    throw last;
   }
   ticks(market, count = 200) { return this._do('GET', '/v1/trades/ticks', { params: { market, count } }); } // 최근 체결 (최신 먼저)
   warnings() { return this._do('GET', '/v1/market/virtual_asset_warning'); }

@@ -216,3 +216,24 @@ test('♾ 시간 제한 없음: 언제나 매매 시간, 반납 정리 없음', 
   assert.equal(checkExit(pos, 100, phase(sched, new Date('2026-12-17T20:59:00+09:00')), { timeStopMin: 0, partialTakePct: 50 }), '');
   assert.equal(phase({ ...sched, always: false }, new Date('2026-12-17T20:59:00+09:00')).phase, 'flatten');
 });
+
+test('봉 to 시각: 빗썸 문서 형식(yyyy-MM-dd HH:mm:ss)부터 시험, 배열이 아닌 응답이면 다음 형식, 된 형식은 기억', async () => {
+  const { Bithumb } = await import('../../app/js/bithumb.js');
+  Bithumb.toWay = undefined;
+  const tos = [];
+  const api = new Bithumb({}, async url => {
+    const to = new URL(url).searchParams.get('to'); tos.push(to);
+    if (!to) return new Response('[]', { status: 200 });
+    return new Response(to.includes('T') && !to.includes('+') ? '[{"candle_date_time_kst":"2026-12-18T10:00:00"},{"candle_date_time_kst":"2026-12-18T09:55:00"}]' : '{"status":"0000","data":"bad"}', { status: 200 });
+  });
+  const bars = await api.candles('KRW-BTC', 5, 200, '2026-12-18T10:05:00+09:00');
+  assert.deepEqual(tos, ['2026-12-18 10:05:00', '2026-12-18T10:05:00']);
+  assert.equal(bars[0].candle_date_time_kst, '2026-12-18T09:55:00'); // 오래된 → 최신
+  tos.length = 0;
+  await api.candles('KRW-BTC', 5, 200, '2026-12-18T09:55:00+09:00');
+  assert.deepEqual(tos, ['2026-12-18T09:55:00']);                       // 기억한 형식부터
+  const bad = new Bithumb({}, async () => new Response('{"status":"0000"}', { status: 200 }));
+  Bithumb.toWay = undefined;
+  await assert.rejects(bad.candles('KRW-BTC', 5, 200, '2026-12-18T10:05:00+09:00'), /봉 대신 다른 응답이 옴: \{"status":"0000"\}/);
+  Bithumb.toWay = undefined;
+});
