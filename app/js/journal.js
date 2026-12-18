@@ -205,6 +205,24 @@ export function zenCard(cfg, last = 60) {
   return out;
 }
 
+// ⭐ 압도적 점수 가산점: 회의 점수가 기준보다 STRONG.margin 이상 높으면 판정의 증명 책임을 뒤집고(반대하려면 구체적 위험 필요)
+//  준혁 확신 기준을 confRelief 만큼 낮춤 (확신 숫자 자체는 안 건드려서 채점은 정직하게).
+//  점수대별 실제 수익을 채점해, 높은 점수가 실제로 더 낫지 않으면 자동으로 꺼짐
+export const STRONG = { margin: 1.5, confRelief: 5, minN: 15 };
+export function scoreBands(cfg, last = 600) {
+  const ps = preds().filter(p => p.src === 'TEAM' && Number.isFinite(p.total) && Number.isFinite(p.need) && p.ret != null && !p.expired).slice(-last);
+  const rt = (cfg.feePct + cfg.slippagePct) * 2;
+  const row = a => ({ n: a.length, avg: a.length ? +(a.reduce((s, p) => s + p.ret, 0) / a.length).toFixed(2) : null, up: a.length ? Math.round(a.filter(p => p.ret > rt).length / a.length * 100) : null });
+  const b = { weak: row(ps.filter(p => p.total < p.need)), pass: row(ps.filter(p => p.total >= p.need && p.total < p.need + STRONG.margin)), strong: row(ps.filter(p => p.total >= p.need + STRONG.margin)) };
+  const s = b.strong, base = b.pass.n >= STRONG.minN ? b.pass.avg : 0;
+  const off = s.n >= STRONG.minN && (s.avg <= 0 || s.avg <= base);
+  const why = s.n < STRONG.minN ? `기준+${STRONG.margin} 이상 점수 ${s.n}/${STRONG.minN}건 (쌓이면 검증)`
+    : off ? `✗ 높은 점수 뒤 평균 ${s.avg}%로 ${s.avg <= 0 ? '마이너스' : `기준 근처 점수(${base}%)보다 못함`} → 가산점 자동 꺼짐`
+    : `✓ 높은 점수 뒤 평균 ${s.avg}% (기준 근처 ${b.pass.avg ?? '—'}%) → 가산점 유지`;
+  return { ...b, off, why, n: ps.length };
+}
+export const strongOn = cfg => cfg.strongBonus !== false && !scoreBands(cfg).off;
+
 // 직원별 AI 비용 (날짜별, 최근 30일)
 export function addCost(date, who, krw) {
   if (!(krw > 0)) return;

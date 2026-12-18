@@ -8,6 +8,7 @@ export const nameOf = k => NAMES[k]?.[0] || k;
 export const roleOf = k => NAMES[k]?.[1] || '';
 // AI가 동료를 영어 키(BULL·ZEN 등)로 부른 경우 화면에는 한국 이름으로. 'BULL의'·'[BEAR]'처럼 붙어 있어도 바꿈
 const KEY_RE = new RegExp(`(?<![A-Za-z0-9_])(${Object.keys(NAMES).filter(k => k !== 'CEO').join('|')})(?![A-Za-z0-9_])`, 'g');
-export const koNames = s => typeof s === 'string' ? s.replace(KEY_RE, k => NAMES[k][0]) : s;
+// 화면은 마크다운을 안 그리므로 AI가 쓴 **굵게** 별표도 같이 걷어 냄
+export const koNames = s => typeof s === 'string' ? s.replace(/\*\*([^*\n]+?)\*\*/g, '$1').replace(KEY_RE, k => NAMES[k][0]) : s;
 // AI에게 알려 줄 동료 명단: "강혁(BULL, 강세)" …
 export const rosterKo = () => Object.entries(NAMES).filter(([k]) => k !== 'CEO').map(([k, [n, r]]) => `${n}(${k}, ${r})`).join(', ');

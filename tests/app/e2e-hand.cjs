@@ -78,7 +78,7 @@ const privateHits = [];
   await page.addInitScript(() => {
     if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1');
     localStorage.clear();
-    localStorage.setItem('pt.settings', JSON.stringify({ claudeKey: 'sk-test', mode: 'hand', style: 'swing', nearFill: true, schedule: { weekday: ['00:00', '23:59'], weekend: ['00:00', '23:59'], noEntryMin: 60, flattenMin: 30, holidays: [] } }));
+    localStorage.setItem('pt.settings', JSON.stringify({ claudeKey: 'sk-test', mode: 'hand', style: 'swing', strongBonus: false, nearFill: true, schedule: { weekday: ['00:00', '23:59'], weekend: ['00:00', '23:59'], noEntryMin: 60, flattenMin: 30, holidays: [] } }));
   });
   const O = process.env.OUT || require('os').tmpdir();
   await page.goto('http://localhost:8123/');

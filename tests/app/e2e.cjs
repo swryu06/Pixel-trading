@@ -164,8 +164,8 @@ function claudeReply(body) {
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/05b-recap.png' });
   const costOk = await page.evaluate(() => document.querySelector('#aicost-card').innerText.includes('도현') && document.querySelector('#simcard').innerText.includes('통과') && /횟수/.test(document.querySelector('#outcomes').innerText));
   const recapOk = await page.evaluate(() => document.querySelector('#sheet-card').innerText.includes('결산'));
-  const guardCards = await page.evaluate(() => [document.querySelector('#exitcard').innerText, document.querySelector('#slipcard').innerText, document.querySelector('#calib').innerText]);
-  const guardOk = /횟수|아직 거래/.test(guardCards[0]) && /체결/.test(guardCards[1]) && /지금 매수 기준: \d+/.test(guardCards[2]);
+  const guardCards = await page.evaluate(() => [document.querySelector('#exitcard').innerText, document.querySelector('#slipcard').innerText, document.querySelector('#calib').innerText, document.querySelector('#bandcard').innerText]);
+  const guardOk = /기준 미달|아직 점수/.test(guardCards[3]) && /횟수|아직 거래/.test(guardCards[0]) && /체결/.test(guardCards[1]) && /지금 매수 기준: \d+/.test(guardCards[2]);
   if (!guardOk) console.log('guard cards:', guardCards);
   await page.click('#sheet [data-x]');
   await page.click('[data-tab=record]'); await page.waitForTimeout(200);

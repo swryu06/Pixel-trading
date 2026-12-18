@@ -149,3 +149,24 @@ test('도현 판정 채점: 회피한 코인이 후보 평균보다 더 오르�
   assert.match(J.zenCard(cfg).verdict, /10건부터/);
   save('preds', []);
 });
+
+test('⭐ 점수대별 채점: 높은 점수가 실제로 낫지 않으면 가산점 자동 꺼짐', () => {
+  const P = (total, ret) => ({ src: 'TEAM', verdict: 'BUY', total, need: 2, ret, market: 'KRW-A', at: '', horizonH: 1 });
+  const cfg = { feePct: 0.04, slippagePct: 0.05 };
+  save('preds', [...Array(15)].map(() => P(4, 0.6)).concat([...Array(15)].map(() => P(2.5, 0.1)), [P(1, -0.2), { src: 'TEAM', verdict: 'HOLD', ret: 1 }]));
+  let b = J.scoreBands(cfg);
+  assert.deepEqual([b.weak.n, b.pass.n, b.strong.n], [1, 15, 15]); // 점수 없는 옛 기록은 제외
+  assert.equal(b.off, false); assert.match(b.why, /✓/); assert.equal(J.strongOn(cfg), true);
+  save('preds', [...Array(15)].map(() => P(4, 0.05)).concat([...Array(15)].map(() => P(2.5, 0.1))));
+  b = J.scoreBands(cfg);
+  assert.equal(b.off, true); assert.match(b.why, /자동 꺼짐/); assert.equal(J.strongOn(cfg), false);
+  save('preds', [...Array(5)].map(() => P(4, -1)));
+  assert.equal(J.strongOn(cfg), true); // 15건 전엔 유지
+  assert.equal(J.strongOn({ ...cfg, strongBonus: false }), false);
+  save('preds', []);
+});
+
+test('화면 글: AI가 쓴 **굵게** 별표는 걷어 냄', async () => {
+  const { koNames } = await import('../../app/js/names.js');
+  assert.equal(koNames('BULL입니다. **지금 사자는 쪽**입니다. 2**3'), '강혁입니다. 지금 사자는 쪽입니다. 2**3');
+});

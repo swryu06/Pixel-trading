@@ -133,3 +133,23 @@ test('🛡 리스크 팀: 태오·서진·민호가 따로 의견 → 수호가 
   await runResearch(off, ctx({ cfg: { ...DEFAULT_SETTINGS, style: 'swing', relayUrl: '', riskTeam: false } }), io());
   assert.ok(!off.calls.some(c => ['AGGR', 'NEUT', 'CONS'].includes(c)));
 });
+
+test('⭐ 압도적 점수: 판정·리스크·최종에 "매수가 기본" 규칙, 확신 기준 −5 / 꺼져 있으면 그대로', async () => {
+  const prompts = {};
+  const llm = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], GUARD: [GUARD], ACE: [{ decision: 'BUY', confidence: 52, wait_price: 0, summary: '산다' }], AGGR: [null], NEUT: [null], CONS: [null] });
+  const ask = llm.ask.bind(llm);
+  llm.ask = async a => { prompts[a.who] = a.system + a.user; return ask(a); };
+  const o = io();
+  const r = await runResearch(llm, ctx({ strongOn: true, cfg: { ...DEFAULT_SETTINGS, style: 'swing', relayUrl: '', riskTeam: false } }), o);
+  assert.equal(r.strong, true);
+  assert.match(prompts.ZEN, /⭐ 이번 후보는 애널리스트 팀 점수 6점으로 기준\(1점\)/);
+  assert.match(prompts.ACE, /이번엔 BUY 가 기본입니다\. HOLD 는/);
+  assert.match(prompts.GUARD, /반대보다 크기 줄이기를 먼저/);
+  assert.ok(o.said.some(([a, t]) => a === 'ZEN' && /⭐ 가산점/.test(t)));
+  assert.equal(passes(r, { cfg: { probeBand: 10 }, needConf: 65 }), true); // 52 ≥ 65 − 5 − 10
+  assert.equal(passes({ ...r, strong: false }, { cfg: { probeBand: 10 }, needConf: 65 }), false);
+  const off = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], GUARD: [GUARD], ACE: [{ decision: 'BUY', confidence: 70, wait_price: 0, summary: '산다' }] });
+  const p2 = {}; const a2 = off.ask.bind(off); off.ask = async a => { p2[a.who] = a.system; return a2(a); };
+  const r2 = await runResearch(off, ctx({ strongOn: false, cfg: { ...DEFAULT_SETTINGS, style: 'swing', relayUrl: '', riskTeam: false } }), io());
+  assert.equal(r2.strong, false); assert.doesNotMatch(p2.ZEN, /⭐/);
+});

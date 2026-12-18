@@ -10,7 +10,7 @@ import { SPECS } from '../vendor/tradingagents-specs.mjs';
 import { isScalp, SCALP } from './sim.js';
 import { community, hasCommunity } from './community.js';
 import { nameOf, rosterKo } from './names.js';
-import { slipPct } from './journal.js';
+import { slipPct, STRONG } from './journal.js';
 // 확신도: AI가 0~1로 답해도 0~100으로 (0.66 → 66)
 export const pct100 = x => clamp(x > 0 && x <= 1 ? x * 100 : x, 0, 100);
 const VERDICT_KO = { BUY: '매수', HOLD: '관망', AVOID: '회피' };
@@ -274,6 +274,8 @@ function tagEvidence(prefix, rep, book) {
 }
 
 // ── 2. 토론 ─────────────────────────────────────────────
+// ⭐ 압도적 점수일 때 판정 규칙 (증명 책임을 뒤집음). confidence 는 근거대로 솔직하게: 기준을 낮추는 건 코드가 함
+const STRONG_RULE = (total, need) => ` ⭐ 이번 후보는 애널리스트 팀 점수 ${total}점으로 기준(${need}점)보다 ${STRONG.margin}점 넘게 높습니다. 그래서 이번엔 BUY 가 기본입니다. AVOID·HOLD 는 데이터(근거 ID)로 확인된 구체적인 위험을 이름까지 댈 수 있을 때만 쓰세요: 예) 최근 체결이 매도 쪽으로 쏠림, 몇 분 새 급등한 꼭대기 추격(회의가 본 가격보다 이미 크게 오름), 거래대금이 꺼지는데 가격만 오름, 유의·종료 공지, 호가가 너무 얇음. "과열 같다", "표본이 적다", "이미 다수 의견이다" 같은 막연한 이유로는 반대하지 마세요. 다만 확신(conviction·confidence) 숫자는 근거의 강도대로 솔직하게 매기세요. 점수가 높다고 부풀리지 마세요 (확신 기준은 코드가 따로 5 낮춥니다).`;
 // ⚡ 스캘핑 판정 지침: 장기 투자용 thesis-review(강세만 공격 · "다수와 같으면 우위 없음")는 20분 매매에 맞지 않아 양쪽을 똑같이 시험
 const SCALP_JUDGE = ' ⚡20분 스캘핑 판정 방법: (1) 양쪽을 똑같이 시험합니다. 강세 주장에서 가장 약한 근거 하나, 약세 주장에서 가장 약한 근거 하나를 각각 찾아 데이터(근거 ID)로 확인되는지 보고, 확인되는 근거만 남겨 비교하세요. (2) 이 시간 길이에서는 거래대금·시장가 매수가 몰리는 흐름을 타는 것 자체가 근거입니다. "다수 의견과 같다", "이미 알려졌다"는 이유로 감점하지 마세요. (3) 수수료와 simRef 기준선(baselineAvgAnyEntry)이 마이너스인 것은 모든 거래의 공통 조건이라 그것만으로 AVOID 근거가 아닙니다. 지금 신호가 그 기준선을 넘을 만큼 좋은지로 보세요. (4) AVOID 는 하락·매도 우위가 데이터로 확인될 때만, HOLD 는 근거가 정말 팽팽할 때만 씁니다. 근거가 약간 앞서면 BUY 에 낮은 conviction 을 주세요 (크기는 확신·리스크 팀이 줄입니다). (5) 무효화 조건은 20분 안에 확인할 수 있는 가격·거래대금으로 적습니다.';
 // 교훈 한 줄: 비슷한 교훈이 3번 이상 쌓였으면 [반복 확인 N회], 아니면 [참고: 한두 번 경험]
@@ -353,6 +355,9 @@ export async function runResearch(llm, ctx, io) {
   // 3)~7) 후보 하나를 토론 → 판정 → 계획 → 리스크 → 최종까지 심사
   const judge = async top => {
     const pick = ctx.snap.picks.find(p => p.market === top.market);
+    const strong = !!ctx.strongOn && top.total >= need + STRONG.margin; // ⭐ 압도적 점수: 반대하려면 구체적 위험이 필요
+    if (strong) io.say('ZEN', `${pick.name} 점수 ${top.total}점이 기준(${need}점)보다 ${STRONG.margin}점 넘게 높습니다. ⭐ 가산점: 이번엔 매수가 기본이고, 반대하려면 데이터로 확인된 구체적인 위험이 있어야 합니다.`);
+    const strongRule = strong ? STRONG_RULE(top.total, need) : '';
     const myEv = ev.filter(e => e.market === top.market || e.market === '*');
     const evText = myEv.map(e => `[${e.id}] ${e.text}`).join('\n');
     const lessons = io.recall(top.market, [v.regime, pick.f.trend1h === 'up' ? 'uptrend' : 'downtrend']);
@@ -382,7 +387,7 @@ export async function runResearch(llm, ctx, io) {
     // 4) ZEN 판정
     io.busy('ZEN', true);
     const z = (await llm.ask({
-      system: preamble('ZEN', ctx) + '\n토론을 심판합니다. 말을 잘한 쪽이 아니라 근거가 강한 쪽을 고릅니다. 양쪽 근거를 비교해 더 강한 쪽으로 판정하세요. 양쪽 다 일리 있다는 이유만으로 HOLD로 피하지 마세요. HOLD는 근거가 정말 팽팽하거나 판단할 데이터가 없을 때만 씁니다. 최종 매수 여부는 ACE가 한 번 더 깐깐하게 보고, 손절·손실 한도는 코드가 지키므로 당신은 근거의 강약 판정에 집중하세요. conviction 은 근거의 강도를 솔직하게 매기세요. 무효화 조건(이렇게 되면 틀린 것)을 꼭 적습니다. ' + waitRule(ctx.cfg) + (sc ? SCALP_JUDGE : ' 판정 전에 아래 thesis-review 방식으로 강세 주장을 시험하세요.' + spec('thesisReview')),
+      system: preamble('ZEN', ctx) + '\n토론을 심판합니다. 말을 잘한 쪽이 아니라 근거가 강한 쪽을 고릅니다. 양쪽 근거를 비교해 더 강한 쪽으로 판정하세요. 양쪽 다 일리 있다는 이유만으로 HOLD로 피하지 마세요. HOLD는 근거가 정말 팽팽하거나 판단할 데이터가 없을 때만 씁니다. 최종 매수 여부는 ACE가 한 번 더 깐깐하게 보고, 손절·손실 한도는 코드가 지키므로 당신은 근거의 강약 판정에 집중하세요. conviction 은 근거의 강도를 솔직하게 매기세요. 무효화 조건(이렇게 되면 틀린 것)을 꼭 적습니다. ' + waitRule(ctx.cfg) + (sc ? SCALP_JUDGE : ' 판정 전에 아래 thesis-review 방식으로 강세 주장을 시험하세요.' + spec('thesisReview')) + strongRule,
       user: `${dataText}\n\n토론:\n${debate}`,
       schema: obj({ verdict: { type: 'string', enum: ['BUY', 'HOLD', 'AVOID'] }, conviction: num, thesis: str, key_evidence: arr(str), invalidation: str, wait_price: num, ...(sc ? { breakout_price: num } : {}), summary: str }),
       effort: 'high', who: 'ZEN',
@@ -390,7 +395,7 @@ export async function runResearch(llm, ctx, io) {
     z.conviction = pct100(z.conviction);
     note('ZEN', { summary: z.summary, sections: [{ h: `${pick.name} 판정: ${VERDICT_KO[z.verdict] || z.verdict} · 확신 ${Math.round(pct100(z.conviction))}%`, items: [{ t: '논리', body: z.thesis }, { t: '핵심 근거', body: (z.key_evidence || []).join(' / ') }, { t: '이렇게 되면 틀린 것', body: z.invalidation }] }] });
     io.busy('ZEN', false); io.say('ZEN', `${z.summary} (판정 ${VERDICT_KO[z.verdict] || z.verdict}, 확신 ${Math.round(pct100(z.conviction))}%)`);
-    const out = { ...base, market: pick.market, name: pick.name, pick, debate: hist, zen: z, lessons };
+    const out = { ...base, market: pick.market, name: pick.name, pick, debate: hist, zen: z, lessons, strong };
     if (z.verdict !== 'BUY') return { ...out, decision: z.verdict === 'AVOID' ? 'AVOID' : 'HOLD', reason: 'zen', wait: z.verdict === 'HOLD' ? planOf(z, out, 'ZEN', ctx.cfg) : null };
 
     // 5) BLITZ 트레이더 계획
@@ -438,7 +443,7 @@ export async function runResearch(llm, ctx, io) {
       system: preamble('GUARD', ctx) + (views
         ? '\n리스크 매니저입니다. 공격형·중립형·보수형 세 분석가의 의견을 듣고 결론을 냅니다. 말을 잘한 쪽이 아니라 데이터가 받쳐 주는 쪽을 따르고, 세 의견의 평균을 기계적으로 내지 마세요. "이 거래가 실패했다면 이유는?"(사전 부검)을 적습니다. aggressive·neutral·conservative 에는 각 의견을 한 문장으로 요약하세요.'
         : '\n리스크 팀 세 명(공격형, 중립형, 보수형)의 의견을 각각 한두 문장으로 쓰고, "이 거래가 실패했다면 이유는?"(사전 부검)을 적은 뒤 결론을 냅니다.')
-        + ' 당신의 주된 일은 막는 것이 아니라 크기를 정하는 것입니다: 위험이 보이면 size_multiplier 를 줄이세요 (0.25~1). approve=false(반대)는 구체적인 위험이 있을 때만 씁니다: 유의 종목·입출금 중단 같은 거래소 공지, 직전 급등 뒤 과열(짧은 시간에 크게 오르고 거래대금이 꺼짐), 손절가가 의미 없을 만큼 변동성이 큼, 데이터가 틀려 보임. 그냥 불확실하다는 이유로는 반대하지 말고 크기를 줄이세요. 반대하면 premortem 에 그 구체적인 위험을 적으세요.' + scRisk + spec('risk', 'riskAssessment', 'scenarioAnalysis'),
+        + ' 당신의 주된 일은 막는 것이 아니라 크기를 정하는 것입니다: 위험이 보이면 size_multiplier 를 줄이세요 (0.25~1). approve=false(반대)는 구체적인 위험이 있을 때만 씁니다: 유의 종목·입출금 중단 같은 거래소 공지, 직전 급등 뒤 과열(짧은 시간에 크게 오르고 거래대금이 꺼짐), 손절가가 의미 없을 만큼 변동성이 큼, 데이터가 틀려 보임. 그냥 불확실하다는 이유로는 반대하지 말고 크기를 줄이세요. 반대하면 premortem 에 그 구체적인 위험을 적으세요.' + scRisk + (strong ? ' ⭐ 이번 후보는 팀 점수가 압도적입니다: 반대보다 크기 줄이기를 먼저 쓰세요.' : '') + spec('risk', 'riskAssessment', 'scenarioAnalysis'),
       user: riskData + teamText,
       schema: obj({ aggressive: str, neutral: str, conservative: str, premortem: str, approve: bool, size_multiplier: num, summary: str }),
       effort: 'medium', who: 'GUARD',
@@ -453,7 +458,7 @@ export async function runResearch(llm, ctx, io) {
     // 7) ACE 최종 판정
     io.busy('ACE', true);
     const a = (await llm.ask({
-      system: preamble('ACE', ctx) + '\n회사의 최종 판정을 내립니다. 모든 보고를 보고 BUY 또는 HOLD. confidence 는 0~100 이며, 이 숫자는 나중에 실제 결과로 채점됩니다. 과신하지 마세요. ' + waitRule(ctx.cfg).replace('verdict', 'decision'),
+      system: preamble('ACE', ctx) + '\n회사의 최종 판정을 내립니다. 모든 보고를 보고 BUY 또는 HOLD. confidence 는 0~100 이며, 이 숫자는 나중에 실제 결과로 채점됩니다. 과신하지 마세요. ' + waitRule(ctx.cfg).replace('verdict', 'decision') + strongRule.replace('AVOID·HOLD', 'HOLD'),
       user: `${dataText}\n\n토론:\n${debate}\nZEN: ${JSON.stringify(z)}\nBLITZ 계획: ${JSON.stringify(plan)}\nGUARD: ${JSON.stringify(g)}`,
       schema: obj({ decision: { type: 'string', enum: ['BUY', 'HOLD'] }, confidence: num, wait_price: num, ...(sc ? { breakout_price: num } : {}), summary: str }),
       effort: 'high', who: 'ACE',
@@ -488,7 +493,7 @@ export async function runResearch(llm, ctx, io) {
 // 최종 판정이 실제 제안까지 갈 수 있는지 (확신 기준·맛보기 폭은 엔진과 같은 값)
 export function passes(r, ctx) {
   if (r.decision !== 'BUY' || !r.ace) return false;
-  const need = ctx.needConf ?? ctx.cfg.minConfidence;
+  const need = (ctx.needConf ?? ctx.cfg.minConfidence) - (r.strong ? STRONG.confRelief : 0);
   return r.ace.confidence >= need - (ctx.cfg.probeBand || 0);
 }
 export const maxReview = cfg => cfg.secondLook === false ? 1 : Math.max(1, Math.min(3, Math.round(cfg.maxReview ?? 3)));
