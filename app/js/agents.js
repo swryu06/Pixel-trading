@@ -288,6 +288,7 @@ function lessonsText(lessons) {
 // ── 전체 흐름 ───────────────────────────────────────────
 // io: { say(agent, text), busy(agent, on), recall(market, tags) => lessons[] }
 // 토론으로 넘어갈 점수 합 기준. 분명히 약한 후보만 거르는 역할 (깐깐한 판단은 ACE 한 명이 맡음)
+export const CLOSE_MARGIN = 0.5; // 점수가 기준~기준+0.5 면 경계선이라 토론 한 판 더 (예전 +1: 2.91 vs 기준 2 같은 꽤 강한 후보까지 회의가 길어졌음)
 export const scoreNeed = regime => regime === 'risk_off' ? 2 : regime === 'neutral' ? 1.5 : 1;
 
 export async function runResearch(llm, ctx, io) {
@@ -358,6 +359,8 @@ export async function runResearch(llm, ctx, io) {
     const strong = !!ctx.strongOn && top.total >= need + STRONG.margin; // ⭐ 압도적 점수: 반대하려면 구체적 위험이 필요
     if (strong) io.say('ZEN', `${pick.name} 점수 ${top.total}점이 기준(${need}점)보다 ${STRONG.margin}점 넘게 높습니다. ⭐ 가산점: 이번엔 매수가 기본이고, 반대하려면 데이터로 확인된 구체적인 위험이 있어야 합니다.`);
     const strongRule = strong ? STRONG_RULE(top.total, need) : '';
+    // 🚩 선발대: 점수가 압도적이고 체결도 사는 쪽이면 토론 전에 엔진이 1/4을 먼저 삼 (조건 판단·주문은 엔진 코드, AI 0원)
+    if (sc && ctx.scout && top.total >= need + STRONG.margin) await ctx.scout(pick, top.total, need).catch(e => io.say('GUARD', `선발대 매수 중 문제: ${e.message}`));
     const myEv = ev.filter(e => e.market === top.market || e.market === '*');
     const evText = myEv.map(e => `[${e.id}] ${e.text}`).join('\n');
     const lessons = io.recall(top.market, [v.regime, pick.f.trend1h === 'up' ? 'uptrend' : 'downtrend']);
@@ -365,7 +368,7 @@ export async function runResearch(llm, ctx, io) {
 
     // 3) BULL ↔ BEAR
     const hist = [];
-    const close = top.total < need + 1 && ctx.cfg.debateRounds < 3;
+    const close = top.total < need + CLOSE_MARGIN && ctx.cfg.debateRounds < 3;
     const rounds = ctx.cfg.debateRounds + (close ? 1 : 0);
     if (close) io.say('ZEN', `${pick.name} 점수(${top.total})가 기준(${need}) 바로 위 경계선이라, 토론을 한 판 더 하겠습니다.`);
     for (let r = 0; r < rounds; r++) {

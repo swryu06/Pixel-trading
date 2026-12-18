@@ -170,3 +170,62 @@ test('화면 글: AI가 쓴 **굵게** 별표는 걷어 냄', async () => {
   const { koNames } = await import('../../app/js/names.js');
   assert.equal(koNames('BULL입니다. **지금 사자는 쪽**입니다. 2**3'), '강혁입니다. 지금 사자는 쪽입니다. 2**3');
 });
+
+test('🚩 선발대: 조건이 맞으면 1/4 먼저 → 매수면 나머지를 채워 한 포지션 / 회피면 회수 / 조건 안 맞으면 안 삼', async () => {
+  const { e, said } = await engine();
+  const { SCOUT } = await import('../../app/js/engine.js');
+  Object.assign(e.cfg, { mode: 'dry', capitalKRW: 1e6, maxOpen: 2, maxTradesPerDay: 4, scout: true, btcGuard: false });
+  e.st.day.trades = 0; e.st.day.realized = 0; e.st.day.startEquity = 1e6; e.st.cash = 1e6; e.st.day.aiKRW = 0;
+  let px = 1000;
+  e.api = { ticker: async m => [].concat(m).map(x => ({ market: x, trade_price: px })) };
+  const pick = (tape) => ({ market: 'KRW-A', name: '에이', ticker: { price: 1000 }, seenAt: Date.now(), tape, sim: { stopPct: 0.8, targetPct: 1.6, atr5: 0.5 }, f: {} });
+  // 체결이 약하면 안 삼
+  assert.equal(await e.scout(pick({ buyPct: 60, paceX: 2 }), 4, 2), null);
+  assert.equal(e.st.positions.length, 0);
+  // 이미 1% 넘게 올랐으면 안 삼
+  px = 1015;
+  assert.equal(await e.scout(pick({ buyPct: 91, paceX: 2.2 }), 4, 2), null);
+  px = 1000;
+  const s = await e.scout(pick({ buyPct: 91, paceX: 2.2 }), 4, 2);
+  assert.ok(s && s.krw > 5000);
+  const pos = e.st.positions[0];
+  assert.equal(pos.scout, true); assert.equal(e.st.day.trades, 1);
+  assert.ok(said.some(([a, t]) => a === 'BLITZ' && /🚩 선발대! 에이 점수 4점\(기준 2\)/.test(t)));
+  assert.equal(await e.scout(pick({ buyPct: 91, paceX: 2.2 }), 4, 2), null); // 회의 한 번에 한 번
+  // 매수 결론 → 나머지를 채워 한 포지션, 매수 횟수는 그대로 1
+  const scoutCost = pos.cost;
+  const res = { market: 'KRW-A', name: '에이', decision: 'BUY', regime: 'risk_on', pick: { ...pick({}), sim: { ...pick({}).sim, weather: null } },
+    plan: { stop_price: 992, target_price: 1016, size_pct: 100 }, guard: { size_multiplier: 1, premortem: '' }, ace: { confidence: 80 }, zen: { thesis: 't', invalidation: 'i', key_evidence: [] },
+    debate: [], analysts: {} };
+  await e.settleScout([res], res);
+  assert.equal(e.st.positions[0].scout, true);
+  const tag = await e.propose(res);
+  assert.equal(tag, 'buy');
+  assert.equal(e.st.positions.length, 1);
+  const p2 = e.st.positions[0];
+  assert.equal(p2.scout, false); assert.ok(p2.cost > scoutCost * 2); assert.equal(e.st.day.trades, 1);
+  assert.ok(said.some(([, t]) => /선발대에 이어/.test(t)));
+  // 다음 회의: 선발대 → 회피면 바로 회수
+  e.st.positions = []; e.scoutId = null;
+  await e.scout(pick({ buyPct: 80, paceX: 1.6 }), 4, 2);
+  const closed = [];
+  e.close = async (p, why) => { closed.push(why); e.st.positions = e.st.positions.filter(x => x !== p); };
+  await e.settleScout([{ market: 'KRW-A', decision: 'AVOID', zen: { verdict: 'AVOID' } }], { market: 'KRW-B', decision: 'HOLD' });
+  assert.deepEqual(closed, ['scoutavoid']);
+  // 관망이면 1/4만 그대로 지켜봄
+  e.scoutId = null;
+  await e.scout(pick({ buyPct: 80, paceX: 1.6 }), 4, 2);
+  await e.settleScout([{ market: 'KRW-A', decision: 'HOLD', zen: { verdict: 'HOLD' } }], { market: 'KRW-A', decision: 'HOLD' });
+  e.keepScout();
+  assert.equal(e.st.positions.at(-1).scout, false);
+  assert.ok(said.some(([, t]) => /선발대\(1\/4\)만/.test(t)));
+  // 직접 주문 모드·끔이면 안 삼
+  e.scoutId = null; e.st.positions = []; e.cfg.scout = false;
+  assert.equal(await e.scout(pick({ buyPct: 91, paceX: 3 }), 4, 2), null);
+  assert.ok(SCOUT.size === 0.25);
+});
+
+test('경계선: 기준+0.5 안쪽만 토론 한 판 더', async () => {
+  const { CLOSE_MARGIN } = await import('../../app/js/agents.js');
+  assert.equal(CLOSE_MARGIN, 0.5);
+});

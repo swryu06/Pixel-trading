@@ -25,6 +25,9 @@ export const HOT = { keepMin: 75, minMin: 20, checks: 5 };
 export const LATE = { maxMin: 10, maxMovePct: 1, waitMin: 20 };
 export const BO_BAD_MULT = 0.5;
 // 📉 BTC 급락 필터 (⚡스캘핑): 1분 시세 기준 BTC가 15분 사이 -0.7% 이하면 새로 안 삼. 급락이 시작되면 보유 코인 손절선을 남은 거리의 절반만큼 당김
+// 🚩 선발대 매수 (⚡스캘핑·자동 매수일 때): 회의 점수가 기준+1.5 이상 + 하준 체결이 사는 쪽(시장가 매수 70%↑, 속도 1.5배↑)이면
+//  토론 전에 평소 크기의 1/4을 먼저 삼. 회의 결과: 매수 → 나머지를 채움 · 회피 → 바로 팖 · 그 밖 → 1/4만 스캘핑 규칙대로
+export const SCOUT = { buyPct: 70, paceX: 1.5, size: 0.25, maxMovePct: 1 };
 export const BTC_GUARD = { dropPct: -0.7, winMin: 15, minSpanMin: 10, tighten: 0.5 }; // 지난 약 3일 박스 돌파 성적이 마이너스면 돌파 매수 크기 절반
 
 // Munder Difflin 서킷 브레이커 단계 → 회사 행동
@@ -46,7 +49,7 @@ export function scalpMult(pick) {
 }
 
 export const MODE_LABEL = { dry: '가상', live: '실전', hand: '직접' };
-export const EXIT_LABEL = { stop: '손절', target: '익절', partial: '절반 익절', trailstop: '추적 익절', time: '시간 손절', warning: '유의 종목 정리', upwarning: '업비트 공지 정리', cutoff: '반납 전 정리', manual: '수동 매도', autoend: '오토 종료 정리', scalptime: '20분 점검 정리', scalpmax: '60분 정리', meetsell: '매도 회의 정리', meethalf: '매도 회의 절반' };
+export const EXIT_LABEL = { stop: '손절', target: '익절', partial: '절반 익절', trailstop: '추적 익절', time: '시간 손절', warning: '유의 종목 정리', upwarning: '업비트 공지 정리', scoutavoid: '선발대 회수 (회의 회피)', cutoff: '반납 전 정리', manual: '수동 매도', autoend: '오토 종료 정리', scalptime: '20분 점검 정리', scalpmax: '60분 정리', meetsell: '매도 회의 정리', meethalf: '매도 회의 절반' };
 
 // 지난 회의 뒤로 바뀐 게 없나: 같은 후보, 가격이 각각 max(0.5%, ATR 절반) 안, 사지 않기로 했던 회의, 분석 간격 3번 안
 export function unchanged(prev, snap, everyMin, now = Date.now()) {
@@ -529,13 +532,15 @@ export class Engine {
       }
     }
   }
-  block(ph, market) {
+  // skipPos: 선발대에 나머지를 채울 때 그 선발대는 '이미 보유'·'동시 보유 수'·'오늘 매수 횟수'에서 뺌
+  block(ph, market, skipPos = null) {
     if (['constrained', 'stopped'].includes(this.brakeLevel)) return `서킷 브레이커 ${BREAKER_WORD[this.brakeLevel]} 단계`;
     if (this.down) return `빗썸 응답 이상 (${this.down.why})`;
     if (market && this.st.upBlock?.[market] > Date.now()) return '업비트 유의·거래지원 종료 공지 (24시간 새로 안 삼)';
     const bd = isScalp(this.cfg) && this.cfg.btcGuard !== false ? this.btc15() : null;
     if (bd != null && bd <= BTC_GUARD.dropPct) return `BTC가 15분 사이 ${bd.toFixed(2)}% 급락 중 (회복할 때까지 새로 안 삼)`;
-    return entryBlock({ ph, st: this.st, cfg: this.cfg, equity: this.equity(), unrealized: this.unrealized(), market })
+    const st = skipPos ? { ...this.st, positions: this.st.positions.filter(p => p !== skipPos), day: { ...this.st.day, trades: this.st.day.trades - 1 } } : this.st;
+    return entryBlock({ ph, st, cfg: this.cfg, equity: this.equity(), unrealized: this.unrealized(), market })
       || (ph.phase === 'trade' ? protectBlock(J.trades(), this.cfg, market) : '');
   }
   // 결재 카드 닫기: answer 가 있으면 답, 없으면 dismiss
@@ -610,7 +615,9 @@ export class Engine {
         weights: J.agentStats(), agentLessons: a => J.agentLessons(a),
         newsCache: S.load('newsCache', null), saveNews: c => S.save('newsCache', c),
         ...(snap.scalpRef ? { tapeRead: () => readTape(this.api, snap.picks) } : {}),
+        ...(snap.scalpRef && this.cfg.mode !== 'hand' && this.cfg.scout !== false ? { scout: (pick, total, need) => this.scout(pick, total, need) } : {}),
       };
+      this.scoutId = null;
       let step = 0;
       const lines = [{ who: 'TARO', text: `후보는 ${snap.picks.map(p => p.name).join(', ')} 입니다. 팀 분석을 시작할게요.` }];
       this.meetingLines = lines;
@@ -636,13 +643,16 @@ export class Engine {
         if (r.zen) J.recordPrediction({ at, market: r.market, name: r.name, price: r.pick.ticker.price, verdict: r.zen.verdict, conf: r.zen.conviction, src: 'ZEN', horizonH: this.horizonH() });
         if (r.ace) J.recordPrediction({ at, market: r.market, name: r.name, price: r.pick.ticker.price, verdict: r.ace.decision, conf: r.ace.confidence, src: 'ACE', horizonH: this.horizonH() });
       }
-      this.addWaits(res.waits || []);
+      this.addWaits((res.waits || []).filter(w => !this.st.positions.some(p => p.market === w.market))); // 이미 가진 코인(선발대 등)은 눌림 대기 안 함
       const meet = { regime: res.regime, picks: snap.picks.map(p => ({ m: p.market, pWin: p.sim?.mc?.pWin, ev: p.sim?.mc?.ev, team: p.sim?.team?.score ?? p.q, near: !!p.sim?.near, trend1h: p.f?.trend1h, rsi: p.f?.rsi14 })) };
+      await this.settleScout([res, ...(res.others || [])], res); // 회피면 먼저 회수 (다른 코인 매수 자리를 막지 않게)
       J.addOutcome(res.decision === 'BUY' ? (await this.propose(res)) || 'buy' : res.reason || 'zen', meet);
+      this.keepScout();
       this.breaker.recordToolUse('FIRM', 'cycle', { at: Date.now() }); // 한 바퀴 성공 = 진척
     } catch (e) {
       this.ui.say('GUARD', `분석 중 문제가 생겼습니다: ${this.fail(e).message}`);
     } finally {
+      if (this.st.positions.some(p => p.scout)) { this.scoutId = null; this.keepScout(); } // 회의가 중간에 실패해도 선발대는 보통 포지션으로
       this.busy = false; this.ui.busy('SIM', false); this.ui.stage('', -1); this.save();
     }
   }
@@ -756,7 +766,8 @@ export class Engine {
     // 맛보기 매수: ACE가 사자는데 확신이 기준보다 조금(probeBand 이내) 낮으면 평소의 1/4 금액만
     const probe = res.ace.confidence < need && this.cfg.probeBand > 0 && res.ace.confidence >= need - this.cfg.probeBand;
     if (res.ace.confidence < need && !probe) { this.ui.say('GUARD', `최종 확신 ${res.ace.confidence}이 기준 ${need}${res.strong ? '(⭐ 가산점 −5 반영)' : ''}보다 낮아 ${this.autoOn ? '사지 않습니다' : '제안하지 않습니다'}.`); return 'conf'; }
-    const block = this.block(ph, res.market);
+    const scoutPos = this.st.positions.find(p => p.scout && p.market === res.market);
+    const block = this.block(ph, res.market, scoutPos);
     if (block) { this.ui.say('GUARD', `매수 제안을 막았습니다: ${block}`); return 'block'; }
     const cash = await this.broker.cashKRW(this.st);
     const base = this.st.day.startEquity || this.equity();
@@ -771,20 +782,25 @@ export class Engine {
     const sz = sizePlan({ price, plan: res.plan, atrPct: scalp ? (res.pick.sf?.m5?.atrPct || res.pick.sim?.atr5 || 0.4) : res.pick.f.atrPct, cfg: this.cfg, equity: Math.min(this.equity(), this.cfg.capitalKRW * 2), cash, guardMult: res.guard.size_multiplier * (probe ? PROBE_MULT : 1) * mult, dayLossLeftKRW: lossLeft, scalp });
     if (multWhy.length && !sz.reject) this.ui.say('GUARD', `크기 조정 ×${+mult.toFixed(2)}: ${multWhy.join(', ')}`);
     if (sz.reject) { this.ui.say('GUARD', sz.reject); return 'size'; }
+    if (scoutPos) { // 🚩 선발대가 이미 1/4을 샀음 → 계획 크기에서 그만큼 빼고 나머지만
+      const rest = Math.floor(sz.krw - scoutPos.cost);
+      if (rest < 5000) { this.ui.say('GUARD', `🚩 ${res.name}: 선발대(${Math.round(scoutPos.cost).toLocaleString()}원)가 이미 계획 크기(${sz.krw.toLocaleString()}원)만큼이라 더 사지 않습니다.`); scoutPos.scout = false; this.save(); return probe ? 'probe' : 'buy'; }
+      sz.krw = rest;
+    }
     this.st.pending = {
       id: uid(), market: res.market, name: res.name, price, ...sz, conf: res.ace.confidence, probe,
       thesis: res.zen.thesis, invalidation: res.zen.invalidation, premortem: res.guard.premortem,
       reasons: { bull: res.debate.filter(d => d.who === 'BULL').map(d => d.text).pop(), bear: res.debate.filter(d => d.who === 'BEAR').map(d => d.text).pop() },
       evidence: res.zen.key_evidence, plan: res.plan, regime: res.regime,
       views: Object.fromEntries([['TARO', res.analysts.t], ['DIANA', res.analysts.d], ['NOVA', res.analysts.n], ['LEVI', res.analysts.l], ['VIBE', res.analysts.v], ['TAPE', res.analysts.k]].map(([a, r]) => { const it = (r?.items || []).find(i => i.market === res.market); return [a, it ? `${it.score}점 ${it.view}` : '']; }).map(([a, x]) => a === 'VIBE' ? [a, `${res.regime}${x ? ' · ' + x : ''}`] : [a, x]).concat([ ['BULL', res.debate.filter(d => d.who === 'BULL').map(d => d.text).pop() || ''], ['BEAR', res.debate.filter(d => d.who === 'BEAR').map(d => d.text).pop() || '']])),
-      createdAt: Date.now(), expiresAt: Date.now() + this.cfg.approvalTimeoutMin * 60e3, scalp,
+      createdAt: Date.now(), expiresAt: Date.now() + this.cfg.approvalTimeoutMin * 60e3, scalp, ...(scoutPos ? { topUp: scoutPos.id } : {}),
       status: 'blocked', humanQA: [{ q: `${probe ? '🧪 맛보기 ' : ''}${res.name} ${sz.krw.toLocaleString()}원 매수 (손절 -${sz.stopPct}%, 목표 +${sz.targetPct}%)`, askedAt: new Date().toISOString() }],
     };
     this.save();
     const tag = probe ? 'probe' : 'buy';
     if (probe) this.ui.say('GUARD', `확신 ${res.ace.confidence}은 기준 ${need}에 조금 못 미쳐서 🧪 맛보기로 평소의 1/4 금액만 제안합니다.`);
     if (this.autoOn || this.scalpAuto) {
-      this.ui.say('ACE', `⚡ ${this.autoOn ? '오토 모드' : '스캘핑'}: ${res.name} ${sz.krw.toLocaleString()}원 바로 삽니다. 손절 -${sz.stopPct}%, 목표 +${sz.targetPct}%${scalp ? `, ${SCALP.checkMin}분 점검` : ''}.`);
+      this.ui.say('ACE', `⚡ ${this.autoOn ? '오토 모드' : '스캘핑'}: ${res.name} ${sz.krw.toLocaleString()}원 ${scoutPos ? '(🚩 선발대에 이어 나머지) ' : ''}바로 삽니다. 손절 -${sz.stopPct}%, 목표 +${sz.targetPct}%${scalp ? `, ${SCALP.checkMin}분 점검` : ''}.`);
       await this.approve(this.autoOn ? '자동 승인 (오토 모드)' : '자동 승인 (스캘핑)'); return tag;
     }
     if (this.cfg.mode === 'hand') {
@@ -796,6 +812,61 @@ export class Engine {
     return tag;
   }
 
+  // 🚩 선발대 매수: 회의 도중(토론 전) 조건이 다 맞으면 1/4 먼저. 회의 한 번에 한 코인만
+  async scout(pick, total, need, now = Date.now()) {
+    if (this.scoutId || !isScalp(this.cfg) || this.cfg.mode === 'hand' || this.cfg.scout === false) return null;
+    const t = pick.tape, name = pick.name;
+    if (!t || !(t.buyPct >= SCOUT.buyPct) || !(t.paceX >= SCOUT.paceX)) return null; // 체결이 사는 쪽으로 강하지 않으면 평소대로 회의만
+    const ph = this.ph(), b = this.block(ph, pick.market);
+    if (b) { this.ui.say('GUARD', `🚩 ${name} 선발대 조건은 맞지만 지금은 살 수 없습니다: ${b}`); return null; }
+    if (pick.seenAt && now - pick.seenAt > LATE.maxMin * 60e3) return null;
+    const [tk] = await this.api.ticker(pick.market).catch(() => []);
+    const px = +tk?.trade_price;
+    if (!(px > 0)) return null;
+    const move = (px / pick.ticker.price - 1) * 100;
+    if (Math.abs(move) > SCOUT.maxMovePct) { this.ui.say('GUARD', `🚩 ${name}: 점수는 압도적이지만 이미 ${move.toFixed(2)}% 움직여 선발대는 보내지 않습니다. 회의 결과를 기다립니다.`); return null; }
+    const s = pick.sim || {}, stopPct = s.stopPct || SCALP.stopMax, targetPct = s.targetPct || stopPct * SCALP.targetMult;
+    const { mult, why } = scalpMult(pick);
+    const cash = await this.broker.cashKRW(this.st);
+    const base = this.st.day.startEquity || this.equity();
+    const lossLeft = base * this.cfg.dailyLossPct / 100 + this.st.day.realized + this.unrealized();
+    const sz = sizePlan({ price: px, plan: { stop_price: px * (1 - stopPct / 100), target_price: px * (1 + targetPct / 100), size_pct: 100 }, atrPct: s.atr5 || 0.4, cfg: this.cfg, equity: Math.min(this.equity(), this.cfg.capitalKRW * 2), cash, guardMult: SCOUT.size * mult, dayLossLeftKRW: lossLeft, scalp: true });
+    if (sz.reject) return null;
+    this.st.day.trades += 1; this.save();
+    this.breaker.recordToolUse('FIRM', 'order', { market: pick.market, side: 'bid' });
+    try {
+      const f = await this.broker.buy(this.st, pick.market, sz.krw, px);
+      if (f.uuid) J.recordSlip(pick.market, 'buy', px, f.avg);
+      const stop = f.avg * (1 - sz.stopPct / 100), target = f.avg * (1 + sz.targetPct / 100), id = uid();
+      this.st.positions.push({ id, auto: true, scout: true, scalp: true, market: pick.market, name, qty: f.qty, entry: f.avg, cost: f.cost, stop, initStop: stop, target, openedAt: Date.now(), mode: this.cfg.mode, conf: null, probe: false, scoutBuy: true, thesis: `🚩 선발대: 회의 점수 ${total}(기준 ${need}) · 시장가 매수 ${t.buyPct}% · 체결 속도 ${t.paceX}배`, regime: null });
+      this.scoutId = id; this.prices[pick.market] = px; this.save();
+      this.ui.say('BLITZ', `🚩 선발대! ${name} 점수 ${total}점(기준 ${need}) · 시장가 매수 ${t.buyPct}% · 체결 속도 ${t.paceX}배라 회의 전에 ${Math.round(f.cost).toLocaleString()}원(평소의 1/4${why.length ? ', ' + why.join(', ') : ''})을 먼저 샀습니다. 손절 ${Math.round(stop).toLocaleString()} · 목표 ${Math.round(target).toLocaleString()}. 회의 결과로 나머지를 정합니다.`);
+      this.ui.fx('buy');
+      return { id, krw: f.cost };
+    } catch (e) { this.ui.say('GUARD', `🚩 선발대 매수 실패: ${this.fail(e).message}`); return null; }
+  }
+  // 회의가 끝나면 선발대 정리: 매수로 채웠으면 끝 · 회피면 바로 팖 · 그 밖은 1/4만 스캘핑 규칙대로
+  async settleScout(results, main) {
+    const id = this.scoutId; this.scoutId = null;
+    const pos = id && this.st.positions.find(p => p.id === id);
+    if (!pos || !pos.scout) return;
+    const r = results.find(x => x?.market === pos.market);
+    if (r === main && main.decision === 'BUY') return; // 나머지 채우기는 propose 가 (못 채우면 keepScout)
+    if (r && (r.decision === 'AVOID' || r.zen?.verdict === 'AVOID')) {
+      pos.scout = false; this.save();
+      const [t] = await this.api.ticker(pos.market).catch(() => []);
+      this.ui.say('WATCH', `🚩 ${pos.name}: 회의가 회피로 결론 나서 선발대를 바로 회수합니다.`);
+      await this.close(pos, 'scoutavoid', +t?.trade_price || pos.entry);
+    }
+  }
+  // 채우지도 회수하지도 않은 선발대는 1/4만 보통 스캘핑 포지션으로
+  keepScout() {
+    for (const pos of this.st.positions.filter(p => p.scout)) {
+      pos.scout = false;
+      this.ui.say('WATCH', `🚩 ${pos.name}: 회의에서 더 사지 않기로 해서 선발대(1/4)만 손절·목표·${SCALP.checkMin}분 점검 규칙대로 지켜봅니다.`);
+    }
+    this.save();
+  }
   // ⏱ 늦은 신호 검사 (스캘핑): 회의가 본 가격에서 10분 넘게 지났거나 지금 가격이 1% 넘게 움직였으면 사지 않음.
   // 올라서 늦었으면 회의가 본 가격까지 내려오는지 20분 지켜봄 (AI 0원)
   async lateCheck(res, now = Date.now()) {
@@ -821,19 +892,30 @@ export class Engine {
     if (this.cfg.mode === 'hand' && !(fill?.price > 0 && fill?.krw >= 5000)) throw new Error('산 가격과 금액(5,000원 이상)을 넣어 주세요');
     const p = this.closeAsk(answer);
     const ph = this.ph();
-    const block = this.block(ph, p.market);
+    const scoutPos = p.topUp ? this.st.positions.find(x => x.id === p.topUp) : null;
+    if (p.topUp && !scoutPos) { this.ui.say('GUARD', `🚩 ${p.name} 선발대가 회의 중에 이미 정리돼서 나머지는 사지 않습니다.`); return; }
+    const block = this.block(ph, p.market, scoutPos);
     if (block) { this.ui.say('GUARD', `승인하셨지만 지금은 살 수 없습니다: ${block}`); return; }
     const hand = this.cfg.mode === 'hand';
     const [t] = hand ? [{ trade_price: fill.price }] : await this.api.ticker(p.market);
     const now = +t.trade_price;
     const move = Math.abs(now / p.price - 1) * 100;
     if (!hand && move > this.cfg.approvalMaxMovePct) { this.ui.say('GUARD', `기다리는 사이 가격이 ${move.toFixed(2)}% 움직여 계획이 맞지 않습니다. 취소합니다.`); return; }
-    this.st.day.trades += 1; this.save(); // 주문을 내면 체결과 무관하게 1회
+    if (!scoutPos) this.st.day.trades += 1; this.save(); // 주문을 내면 체결과 무관하게 1회 (선발대 채우기는 선발대와 합쳐 1회)
     this.breaker.recordToolUse('FIRM', 'order', { market: p.market, side: 'bid' });
     try {
       const f = hand ? { qty: fill.krw * (1 - this.cfg.feePct / 100) / fill.price, avg: fill.price, cost: fill.krw } : await this.broker.buy(this.st, p.market, p.krw, now);
       if (f.uuid) J.recordSlip(p.market, 'buy', now, f.avg); // 실제 체결가 vs 주문 직전 시세
       const stop = f.avg * (1 - p.stopPct / 100), target = f.avg * (1 + p.targetPct / 100);
+      if (scoutPos) { // 🚩 선발대와 합쳐 한 포지션으로 (평균 단가·새 계획의 손절·목표, 20분 점검은 지금부터)
+        const qty = scoutPos.qty + f.qty, entry = (scoutPos.entry * scoutPos.qty + f.avg * f.qty) / qty;
+        const st2 = entry * (1 - p.stopPct / 100);
+        Object.assign(scoutPos, { qty, entry, cost: scoutPos.cost + f.cost, stop: st2, initStop: st2, target: entry * (1 + p.targetPct / 100), openedAt: Date.now(), scout: false, conf: p.conf, probe: !!p.probe, thesis: p.thesis, invalidation: p.invalidation, regime: p.regime, views: p.views, checked: false, peak: null });
+        this.prices[p.market] = now; this.save();
+        this.ui.say('BLITZ', `🚩 ${p.name} 선발대에 이어 ${f.qty.toFixed(6)}개를 더 샀습니다. 합계 평균 ${Math.round(entry).toLocaleString()}원 · 손절 ${Math.round(st2).toLocaleString()} · 목표 ${Math.round(scoutPos.target).toLocaleString()} · ${SCALP.checkMin}분 점검`);
+        this.ui.fx('buy');
+        return;
+      }
       if (this.autoOn && answer !== '승인') this.st.auto.bought += 1;
       this.st.positions.push({ id: p.id, auto: answer !== '승인', scalp: !!p.scalp, market: p.market, name: p.name, qty: f.qty, entry: f.avg, cost: f.cost, stop, initStop: stop, target, openedAt: Date.now(), mode: this.cfg.mode, conf: p.conf, probe: !!p.probe, thesis: p.thesis, invalidation: p.invalidation, regime: p.regime, views: p.views });
       this.prices[p.market] = now;
@@ -893,7 +975,7 @@ export class Engine {
       const pct = pnl / (pos.origCost || pos.cost) * 100; // 수수료·절반 익절까지 합친 실제 수익률
       this.ui.say('BLITZ', f.gone ? `${pos.name}은 이미 계좌에 없어서 기록만 정리했습니다.` : `${label}: ${pos.name} ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}% (${Math.round(pnl).toLocaleString()}원, 수수료 포함)`);
       this.ui.fx(pnl >= 0 ? 'win' : 'lose');
-      const trade = { at: new Date().toISOString(), market: pos.market, name: pos.name, entry: pos.entry, exit: f.avg, pnl: Math.round(pnl), pct: +pct.toFixed(2), why, holdMin: Math.round((Date.now() - pos.openedAt) / 60e3), conf: pos.conf, probe: !!pos.probe, thesis: pos.thesis, invalidation: pos.invalidation, regime: pos.regime, mode: pos.mode, auto: !!pos.auto, views: pos.views };
+      const trade = { at: new Date().toISOString(), market: pos.market, name: pos.name, entry: pos.entry, exit: f.avg, pnl: Math.round(pnl), pct: +pct.toFixed(2), why, holdMin: Math.round((Date.now() - pos.openedAt) / 60e3), conf: pos.conf, probe: !!pos.probe, thesis: pos.thesis, invalidation: pos.invalidation, regime: pos.regime, mode: pos.mode, auto: !!pos.auto, views: pos.views, ...(pos.scoutBuy ? { scout: true } : {}) };
       if (!f.gone) J.logTrade(trade);
       if (!f.gone && this.llm.ready && this.st.day.aiKRW < this.cfg.aiDailyBudgetKRW) {
         reflect(this.llm, trade).then(r => {
