@@ -65,7 +65,8 @@ test('미끄러짐: 실전 체결 기록으로 코인별 → 전체 → 설정�
   assert.equal(J.roundTrip(live, 'KRW-A', 0.1), 0.28); // 0.08 + 0.1 + 호가 0.1
   assert.equal(J.slipPct({ ...live, mode: 'dry' }, 'KRW-A'), 0.05);
   assert.equal(J.recordSlip('KRW-A', 'buy', 1000, 1003), 0.3);
-  assert.equal(J.recordSlip('KRW-A', 'sell', 1000, 998), 0.2);
+  assert.equal(J.recordSlip('KRW-A', 'sell', 1000, 998, Date.now(), 'target'), 0.2);
+  J.recordSlip('KRW-A', 'sell', 1000, 990, Date.now(), 'stop'); J.recordSlip('KRW-A', 'sell', 1000, 990); // 손절·옛 기록은 학습에서 뺌
   for (let i = 0; i < 3; i++) J.recordSlip('KRW-A', 'buy', 1000, 999); // 유리한 체결 → 0으로
   assert.equal(J.slipPct(live, 'KRW-A'), 0.1); // (0.3+0.2+0+0+0)/5
   assert.equal(J.slipPct(live, 'KRW-B'), 0.1); // 이 코인 기록 없으면 전체 평균
@@ -76,7 +77,7 @@ test('미끄러짐: 실전 체결 기록으로 코인별 → 전체 → 설정�
   assert.equal(J.slipPct(live, 'KRW-C'), 0.05); // 0.01% 지만 설정 0.05% 아래로는 안 씀
   assert.equal(J.slipPct({ ...live, slipLearn: false }, 'KRW-A'), 0.05);
   const st = J.slipStats();
-  assert.equal(st.all.n, 10); assert.equal(st.sell.n, 1); assert.equal(st.coins[0].m, 'KRW-A');
+  assert.equal(st.all.n, 12); assert.equal(st.sell.n, 3); assert.equal(st.coins[0].m, 'KRW-A');
   save('slips', []);
 });
 
@@ -231,4 +232,12 @@ test('🚩 선발대: 조건이 맞으면 1/4 먼저 → 매수면 나머지를 
 test('경계선: 기준+0.5 안쪽만 토론 한 판 더', async () => {
   const { CLOSE_MARGIN } = await import('../../app/js/agents.js');
   assert.equal(CLOSE_MARGIN, 0.5);
+});
+
+test('💬 콘솔 짧게: 짧은 말은 그대로, 긴 말은 첫 문장(근거 ID 빼고, 소수점에선 안 끊음)', async () => {
+  const { shortLine } = await import('../../app/js/names.js');
+  assert.equal(shortLine('짧은 말입니다.'), null);
+  assert.equal(shortLine('비트코인 -2.35%라 위축돼 있습니다 [V85][V86]. 그래서 추격 매수는 피하고 짧은 확인 뒤 접근하는 게 안전하다고 보고 점수는 보수적으로 줬습니다.'), '비트코인 -2.35%라 위축돼 있습니다.');
+  assert.ok(shortLine('가'.repeat(200)).endsWith('…'));
+  assert.ok(shortLine('가'.repeat(200)).length <= 70);
 });

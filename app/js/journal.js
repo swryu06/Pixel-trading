@@ -124,17 +124,21 @@ export function stats(mode) {
 // 📏 실제 미끄러짐: 실전 주문의 체결 평균가 vs 주문 직전 시세 (불리한 쪽이 +). 최근 60건 보관
 export const SLIP = { min: 5, recent: 20, keep: 60, cap: 1 };
 export const slips = () => load('slips', []);
-export function recordSlip(market, side, ref, avg, now = Date.now()) {
+// 손절류 매도는 급락 중 '손절선 가격' 대비라 감시 간격 동안 떨어진 만큼까지 섞여 커짐 → 기록·카드엔 남기되 평소 비용 학습엔 안 씀.
+//  예전 매도 기록(why 없음)도 손절인지 몰라 학습에서 뺌 (이게 섞여 왕복 비용이 0.6%대로 부풀었던 문제)
+const STOP_WHY = new Set(['stop', 'trailstop', 'scalpmax', 'cutoff', 'scoutavoid']);
+const learnable = x => x.side === 'buy' || (x.why && !STOP_WHY.has(x.why));
+export function recordSlip(market, side, ref, avg, now = Date.now(), why) {
   if (!(ref > 0 && avg > 0)) return null;
   const pct = +((side === 'buy' ? avg / ref - 1 : 1 - avg / ref) * 100).toFixed(3);
-  save('slips', [...slips(), { market, side, pct, at: now }].slice(-SLIP.keep));
+  save('slips', [...slips(), { market, side, pct, at: now, ...(side === 'sell' && why ? { why } : {}) }].slice(-SLIP.keep));
   return pct;
 }
 const avgSlip = xs => xs.reduce((s, x) => s + Math.max(0, x.pct), 0) / xs.length; // 유리하게 체결된 건 0으로 (보수적)
 // 배운 미끄러짐(%, 한쪽): 실전만. 이 코인 5건 이상이면 그 평균, 아니면 전체 5건 이상 평균. 기록이 모자라면 null (설정값을 씀)
 export function slipLearned(cfg, market) {
   if (cfg.mode !== 'live' || cfg.slipLearn === false) return null;
-  const xs = slips(), mine = xs.filter(x => x.market === market).slice(-SLIP.recent);
+  const xs = slips().filter(learnable), mine = xs.filter(x => x.market === market).slice(-SLIP.recent);
   const v = mine.length >= SLIP.min ? avgSlip(mine) : xs.length >= SLIP.min ? avgSlip(xs.slice(-SLIP.recent)) : null;
   return v == null ? null : +Math.min(SLIP.cap, Math.max(cfg.slippagePct, v)).toFixed(3);
 }

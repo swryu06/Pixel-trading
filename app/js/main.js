@@ -1,5 +1,5 @@
 import { Office, AGENTS, nameOf, roleOf, avatar } from './office.js';
-import { koNames } from './names.js';
+import { koNames, shortLine } from './names.js';
 import { upGet, parseNotices, _resetUpbit } from './upbit.js';
 // 조사 노트 안의 글도 영어 키 → 한국 이름 (url 은 그대로)
 const koDeep = v => typeof v === 'string' ? koNames(v) : Array.isArray(v) ? v.map(koDeep) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'url' ? x : koDeep(x)])) : v;
@@ -57,6 +57,7 @@ function pushLog(who, text) {
   logs.splice(0, logs.length, ...kept);
   renderLog();
 }
+const txtHtml = text => { const sh = shortLine(text); return sh ? `<details class="more"><summary>${esc(sh)} <small class="muted">＋</small></summary>${esc(text)}</details>` : esc(text); };
 function renderLog() {
   const box = $('#log');
   const show = logs.filter(l => filter === 'all' || (filter === 'debate' ? DEBATE.has(l.who) : l.who !== 'SYS' && !DEBATE.has(l.who))).slice(-120);
@@ -66,7 +67,7 @@ function renderLog() {
     const time = new Date(l.t).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Seoul' });
     return l.who === 'SYS'
       ? `<div class="msg sys"><span class="who">SYS</span><span class="t">${time}</span><div class="txt muted">${esc(l.text)}</div></div>`
-      : `<div class="msg" style="--c:${a ? (isDark(a.shirt) ? a.acc : a.shirt) : '#888'}"><span class="who">${esc(nameOf(l.who))}</span><span class="role">${esc(ROSTER[l.who] || '')} · <span class="t">${time}</span></span><div class="txt">${esc(koNames(l.text))}</div></div>`;
+      : `<div class="msg" style="--c:${a ? (isDark(a.shirt) ? a.acc : a.shirt) : '#888'}"><span class="who">${esc(nameOf(l.who))}</span><span class="role">${esc(ROSTER[l.who] || '')} · <span class="t">${time}</span></span><div class="txt">${txtHtml(koNames(l.text))}</div></div>`;
   }).join('') || '<p class="empty">아직 대화가 없습니다. 근무 시작을 눌러 주세요.</p>';
   if (atBottom) box.scrollTop = box.scrollHeight;
 }

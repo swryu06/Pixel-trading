@@ -207,3 +207,6 @@ html,body{overflow-x:clip;max-width:100%}
 #sleep-box .up{color:#8a3a3a}#sleep-box .dn{color:#33508a}
 #sleep-box .hint{margin-top:14px;font-size:11px;color:#3a3e55}
 .sleepbtn{cursor:pointer;border:2px solid #2e3668;background:#11163a;color:var(--ink)}
+.msg details.more summary{cursor:pointer;list-style:none}
+.msg details.more summary::-webkit-details-marker{display:none}
+.msg details.more[open] summary{color:var(--mute);margin-bottom:4px}

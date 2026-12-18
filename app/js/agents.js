@@ -58,7 +58,7 @@ function preamble(name, ctx) {
       : `대표님은 군 복무 중이라 폰을 쓸 수 있을 때만 거래합니다. 오늘은 한국 시간 ${ctx.window} 까지이고, 끝나기 ${c.schedule.flattenMin}분 전에 모든 코인을 팝니다. 지금 남은 시간은 ${ctx.minutesLeft}분입니다.`,
     `왕복 수수료는 약 ${(c.feePct * 2 + slipPct(c) * 2).toFixed(2)}% 입니다. 이보다 작게 움직일 거래는 의미가 없습니다.`,
     `주어진 데이터에 없는 숫자는 지어내지 마세요. 근거를 말할 때는 [T1], [N2] 같은 근거 ID를 붙이세요. 데이터가 부족하면 부족하다고 말하세요.`,
-    `한국어 존댓말로, 사무실 동료에게 말하듯 짧고 쉽게 씁니다.`,
+    `한국어 존댓말로, 사무실 동료에게 말하듯 짧고 쉽게 씁니다. 대표님 화면에 뜨는 summary(말풍선)는 결론만 한 문장, 40자 안팎으로 쓰세요. 근거 ID·숫자 나열은 summary 말고 다른 칸(evidence·view 등)에 넣습니다.`,
   ].join('\n');
 }
 
@@ -402,7 +402,7 @@ export async function runResearch(llm, ctx, io) {
         io.busy(side, true);
         const role = side === 'BULL' ? '지금 사야 하는 이유를 강하게 주장합니다. 상대 반론의 약점을 근거로 반박합니다.' : '지금 사면 안 되는 이유를 강하게 주장합니다. 상대 주장의 약점과 하락 위험을 근거로 반박합니다.';
         const r1 = await llm.ask({
-          system: preamble(side, ctx) + '\n' + role + ' 3~4문장, 근거 ID 인용 필수.',
+          system: preamble(side, ctx) + '\n' + role + ' 첫 문장은 결론 한 줄(40자 안팎, 근거 ID 없이)로 쓰고, 이어서 근거 2~3문장(근거 ID 인용 필수).',
           user: `${dataText}\n\n지금까지 토론:\n${prev || '(첫 라운드: 상대 의견을 보지 않고 양쪽이 동시에 첫 주장을 냅니다)'}`,
           effort: 'medium', maxTokens: 4000, tier: 'debate', who: side,
         });

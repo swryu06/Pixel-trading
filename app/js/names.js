@@ -12,3 +12,16 @@ const KEY_RE = new RegExp(`(?<![A-Za-z0-9_])(${Object.keys(NAMES).filter(k => k 
 export const koNames = s => typeof s === 'string' ? s.replace(/\*\*([^*\n]+?)\*\*/g, '$1').replace(KEY_RE, k => NAMES[k][0]) : s;
 // AI에게 알려 줄 동료 명단: "강혁(BULL, 강세)" …
 export const rosterKo = () => Object.entries(NAMES).filter(([k]) => k !== 'CEO').map(([k, [n, r]]) => `${n}(${k}, ${r})`).join(', ');
+
+// 💬 콘솔은 짧게: 첫 문장만 (근거 ID [T1] 같은 건 빼고). 길면 눌러서 전체 보기
+const SHORT_MAX = 70;
+export function shortLine(text) {
+  const t = String(text || '').trim();
+  if (t.length <= SHORT_MAX) return null;
+  const clean = t.replace(/\s*\[[A-Z]{1,3}\d+\]/g, '').replace(/\s+/g, ' ').trim();
+  const sents = clean.match(/.+?(?:[.!?](?=\s|$)|$)/g)?.filter(x => x.trim()) || [clean]; // '-2.35%' 같은 소수점에선 안 끊음
+  let first = '';
+  for (const x of sents) { first = (first + ' ' + x.trim()).trim(); if (first.length >= 20) break; } // '있습니다.' 같은 짧은 꼬리는 다음 문장까지
+  if (first.length > SHORT_MAX) first = first.slice(0, SHORT_MAX - 1).trim() + '…';
+  return first.length >= clean.length ? (clean.length <= SHORT_MAX ? null : clean.slice(0, SHORT_MAX - 1).trim() + '…') : first;
+}

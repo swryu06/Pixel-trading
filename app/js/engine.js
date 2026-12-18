@@ -296,7 +296,7 @@ export class Engine {
     } else if (!scalp && free && !this.busy && !this.st.pending && !due && Date.now() - (this.lastSurgeCheck || 0) > 60e3) {
       this.lastSurgeCheck = Date.now();
       const s = await this.surge().catch(() => null);
-      if (s) { this.st.lastEarly = Date.now(); this.ui.say('SIM', `⚡ ${s}! 정기 분석 전이지만 바로 확인합니다.`); this.ui.fx?.('buy'); this.surging = true; try { await this.cycle(); } finally { this.surging = false; } }
+      if (s) { this.st.lastEarly = Date.now(); this.meetWhy = s; this.ui.say('SIM', `⚡ ${s}! 정기 분석 전이지만 바로 확인합니다.`); this.ui.fx?.('buy'); this.surging = true; try { await this.cycle(); } finally { this.surging = false; } }
     }
     this.ui.render(this);
   }
@@ -320,7 +320,7 @@ export class Engine {
   // ⚡ 1분 시세 기록: 누적 거래대금(acc_trade_price)의 1분 차이를 모아 최근 1시간 거래대금을 계산. 하루 기준 시각에 0으로 돌아가면 새 값을 그대로 더함
   // 정기 분석 전에 특정 코인부터 회의 (박스 돌파 · 업비트 선행 · 업비트 상장 공지)
   async earlyMeet({ focus, who, text }) {
-    this.st.lastEarly = Date.now(); this.focus = focus;
+    this.st.lastEarly = Date.now(); this.focus = focus; this.meetWhy = text.replace(/정기 분석 전이지만.*$/, '').replace(/^⚡\s*/, '').trim();
     this.ui.say(who, text); this.ui.fx?.('buy'); this.surging = true;
     try { await this.cycle(); } finally { this.surging = false; this.focus = []; }
   }
@@ -556,6 +556,8 @@ export class Engine {
 
   async cycle(manual = false) {
     if (this.busy) return;
+    const why = manual ? '대표님이 지금 분석을 누름' : this.surging && this.meetWhy ? this.meetWhy : `정기 분석 (${this.everyMin()}분마다)`;
+    this.meetWhy = '';
     const ph = this.ph();
     const au = this.st.auto;
     // 반납 정리까지 남은 보유 시간이 너무 짧으면 수수료를 넘길 수 없어 회의(AI 비용)를 열지 않음
@@ -608,7 +610,8 @@ export class Engine {
         return;
       }
       this.ui.toss?.('SIM', ['NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI']); // 📄 SIM 합격 → 애널리스트들에게 서류
-      this.ui.say('TARO', `후보는 ${snap.picks.map(p => p.name).join(', ')} 입니다. 팀 분석을 시작할게요.`);
+      const opening = `📣 회의 시작 · 이유: ${why} · 후보: ${snap.picks.map(p => p.name).join(', ')}`;
+      this.ui.say('TARO', opening);
       const ctx = {
         cfg: this.cfg, snap, needConf: this.needConf(), strongOn: J.strongOn(this.cfg), day: this.st.day, openCount: this.st.positions.length,
         window: toHM(ph.end), minutesLeft: ph.minutesLeft, today: ph.kst.date,
@@ -619,7 +622,7 @@ export class Engine {
       };
       this.scoutId = null;
       let step = 0;
-      const lines = [{ who: 'TARO', text: `후보는 ${snap.picks.map(p => p.name).join(', ')} 입니다. 팀 분석을 시작할게요.` }];
+      const lines = [{ who: 'TARO', text: opening }];
       this.meetingLines = lines;
       const io = {
         say: (a, t) => { lines.push({ who: a, text: t }); this.ui.say(a, t); this.ui.stage(a, ++step); },
@@ -941,7 +944,7 @@ export class Engine {
         ? { proceeds: want * px * (1 - this.cfg.feePct / 100), avg: px, fee: want * px * this.cfg.feePct / 100, qty: want }
         : await this.broker.sell(this.st, { ...pos, qty: want }, px);
       if (!f.gone && !(f.qty > 0)) throw new Error('매도가 체결되지 않았습니다');
-      if (f.uuid) J.recordSlip(pos.market, 'sell', px, f.avg);
+      if (f.uuid) J.recordSlip(pos.market, 'sell', px, f.avg, Date.now(), why);
       pos.origCost ||= pos.cost; pos.origQty ||= pos.qty;
       // 절반 익절, 또는 일부만 팔림: 남은 양은 계속 들고 감시
       if (!f.gone && f.qty < pos.qty * 0.999) {
