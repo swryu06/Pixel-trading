@@ -128,6 +128,9 @@
         <p class="note">📰 NOVA 뉴스(RSS)를 쓰려면 서버를 한 번 업데이트해야 합니다: Lightsail → 인스턴스 → <b>SSH를 사용하여 연결</b> → 아래 명령을 붙여 넣고 Enter. 업데이트 전에는 예전처럼 웹 검색으로 찾습니다.</p>
         <div class="btnrow"><button type="button" id="news-cmd">서버 업데이트 명령 복사</button><button type="button" id="news-test">뉴스 연결 확인</button></div>
         <pre id="news-out" class="out"></pre>
+        <p class="note">🗣 영민의 커뮤니티 글(StockTwits · 4chan /biz/ · Bluesky · Mastodon)은 폰에서 바로 받아 보고, 막히면 이 서버로 받습니다. 서버로 받으려면 위 업데이트 명령을 한 번 더 붙여 넣으세요 (같은 명령).</p>
+        <div class="btnrow"><button type="button" id="social-test">커뮤니티 연결 확인</button></div>
+        <pre id="social-out" class="out"></pre>
       </fieldset>
       <label>Claude API Key<input name="claudeKey" type="password" spellcheck="false"></label>
       <label>AI 모델<select name="model"><option value="claude-opus-5-5">Opus 5.5 (정확도 우선)</option><option value="claude-sonnet-5-5">Sonnet 5.5 (절반 비용)</option></select></label>
@@ -176,6 +179,7 @@
       <div class="two"><label>팀 눈높이 검사<select name="teamCheck"><option value="true">켬: 팀이 늘 거절하는 모양은 미리 뺌 (추천)</option><option value="false">끔</option></select></label><label>아깝게 탈락 채우기<select name="nearFill"><option value="false">끔: 통과한 코인만 (추천)</option><option value="true">켬: 🟡로 3개까지 채움</option></select></label></div>
       <div class="two"><label>최대 심사 수<select name="maxReview"><option value="3">3순위까지 (추천)</option><option value="2">2순위까지</option><option value="1">1순위만</option></select></label><label>⏳ 눌림 대기<select name="waitEntry"><option value="true">켬 (추천)</option><option value="false">끔</option></select></label></div>
       <div class="two"><label>🛡 보호 장치<select name="protect"><option value="true">켬 (추천)</option><option value="false">끔</option></select></label><label>📡 매도 회의 (지훈)<select name="sellMeet"><option value="true">켬 (추천)</option><option value="false">끔: 규칙대로만</option></select></label></div>
+      <div class="two"><label>🗣 커뮤니티 글 (영민)<select name="social"><option value="true">켬 (해외 커뮤니티 글 수·분위기)</option><option value="false">끔: 투표·공포탐욕만</option></select></label></div>
       <p class="note">최대 심사 수: 1순위가 떨어지면 다음 순위도 같은 기준으로 심사 (3순위는 AI 예산이 30% 넘게 남을 때만). ⏳ 눌림 대기: "좋은데 비싸다"면 더 낮은 가격을 1시간 기다렸다가 재확인. 🛡 보호 장치: 연속 손실·손실 난 코인·며칠 낙폭이면 신규 매수를 잠깐 쉼.</p>
       <p class="note">팀 눈높이 검사: 시뮬을 통과해도 1시간 하락 추세·과열·선물 롱 과열·비트코인 급락장이면 회의 전에 뺍니다. 열린 회의가 매수로 이어지게 해서 관망 회의 비용을 아낍니다. 기록 탭 🚦 카드에서 "회의 → 매수 전환율"을 볼 수 있습니다.</p>
       <label>서킷 브레이커 마지막 단계<select name="breakerHardStop"><option value="false">신규 매수 중단까지 (기본)</option><option value="true">긴급정지까지</option></select></label>

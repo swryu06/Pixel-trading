@@ -2,8 +2,10 @@
 //  1) 공포·탐욕 지수 (alternative.me): 코인 투자자 심리 0~100 (하루 단위)
 //  2) 인기 검색 코인 (CoinGecko trending): 지금 사람들이 가장 많이 찾아보는 코인 15개
 //  3) 코인별 커뮤니티 투표 (CoinGecko): 오늘 그 코인 페이지에서 "오른다"에 투표한 비율 · 관심 목록에 넣은 사람 수
+//  4) 커뮤니티 글 (social.js): StockTwits · 4chan /biz/ · Bluesky · Mastodon 에서 코인 이야기 양·분위기
 //  국내 커뮤니티(디시·코인판 등)는 공식 통로가 없어 쓰지 않습니다.
 //  못 받으면 빈 값(모름)이고, 모르는 것은 악재가 아닙니다.
+import { social, hasSocial } from './social.js';
 const CG = 'https://api.coingecko.com/api/v3';
 const FNG = 'https://api.alternative.me/fng/?limit=2';
 const TTL = { fng: 60 * 60e3, trend: 10 * 60e3, coin: 30 * 60e3 };
@@ -59,8 +61,9 @@ async function coinVotes(sym, en, fetchImpl, now) {
 }
 
 // picks: [{market, name, en}] → { fearGreed, trendingTop, coins: {market: {trendingRank, votes}}, errors[] }
-export async function community(picks, { fetchImpl = globalThis.fetch.bind(globalThis), now = Date.now() } = {}) {
+export async function community(picks, { fetchImpl = globalThis.fetch.bind(globalThis), now = Date.now(), cfg = {}, withSocial = true } = {}) {
   const errors = [];
+  const soP = withSocial ? social(picks, cfg, { fetchImpl, now }).catch(e => ({ coins: {}, status: [], ok: false, err: e.message })) : Promise.resolve(null);
   const safe = (p, label) => p.catch(e => { errors.push(`${label}: ${e.message}`); return null; });
   const [fg, tr] = await Promise.all([safe(fearGreed(fetchImpl, now), '공포·탐욕 지수'), safe(trending(fetchImpl, now), '인기 검색')]);
   const coins = {};
@@ -70,8 +73,10 @@ export async function community(picks, { fetchImpl = globalThis.fetch.bind(globa
     const t = (tr || []).find(x => x.symbol === sym);
     coins[p.market] = { trendingRank: t ? t.rank : null, votes };
   }
-  return { fearGreed: fg, trendingTop: (tr || []).slice(0, 15).map(t => t.symbol), coins, errors, ok: !!(fg || tr) };
+  const so = await soP;
+  for (const p of picks) if (Object.keys(so?.coins?.[p.market] || {}).length) coins[p.market].social = so.coins[p.market];
+  return { fearGreed: fg, trendingTop: (tr || []).slice(0, 15).map(t => t.symbol), coins, errors, socialStatus: so?.status || [], ok: !!(fg || tr || so?.ok) };
 }
 // 코인에 커뮤니티 자료가 하나라도 있나 (없으면 그 코인 점수는 0점)
-export const hasCommunity = c => !!(c && (c.trendingRank || c.votes));
+export const hasCommunity = c => !!(c && (c.trendingRank || c.votes || hasSocial(c.social)));
 export function _reset() { cache.fng = null; cache.trend = null; cache.coin.clear(); cache.ids.clear(); }

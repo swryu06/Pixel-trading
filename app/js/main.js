@@ -1,7 +1,8 @@
 import { Office, AGENTS, nameOf, roleOf, avatar } from './office.js';
 import { Engine, EXIT_LABEL, MODE_LABEL } from './engine.js';
 const ML = m => MODE_LABEL[m] || '가상';
-import { ROSTER } from './agents.js';
+import { ROSTER, socialLine } from './agents.js';
+import { social, _resetSocial } from './social.js';
 import { PHASE_LABEL, toHM } from './schedule.js';
 import * as S from './store.js';
 import * as J from './journal.js';
@@ -432,7 +433,7 @@ function fillForm() {
   f.elements.breakerHardStop.value = String(!!c.breakerHardStop);
   f.elements.simGate.value = String(c.simGate !== false);
   f.elements.teamCheck.value = String(c.teamCheck !== false); f.elements.nearFill.value = String(!!c.nearFill);
-  f.elements.maxReview.value = String(c.secondLook === false ? 1 : (c.maxReview ?? 3)); f.elements.waitEntry.value = String(c.waitEntry !== false); f.elements.protect.value = String(c.protect !== false); f.elements.sellMeet.value = String(c.sellMeet !== false);
+  f.elements.maxReview.value = String(c.secondLook === false ? 1 : (c.maxReview ?? 3)); f.elements.waitEntry.value = String(c.waitEntry !== false); f.elements.protect.value = String(c.protect !== false); f.elements.sellMeet.value = String(c.sellMeet !== false); f.elements.social.value = String(c.social !== false);
   for (const a of AM) f.elements['am-' + a].value = c.agentModels?.[a] || S.DEFAULT_SETTINGS.agentModels[a];
   f.elements.always.value = String(!!c.schedule.always);
   f.elements.wdS.value = c.schedule.weekday[0]; f.elements.wdE.value = c.schedule.weekday[1];
@@ -469,7 +470,7 @@ $('#settings').onsubmit = ev => {
   c.breakerHardStop = f.elements.breakerHardStop.value === 'true';
   c.simGate = f.elements.simGate.value !== 'false';
   c.teamCheck = f.elements.teamCheck.value !== 'false'; c.nearFill = f.elements.nearFill.value === 'true';
-  c.maxReview = +f.elements.maxReview.value; delete c.secondLook; c.waitEntry = f.elements.waitEntry.value !== 'false'; c.protect = f.elements.protect.value !== 'false'; c.sellMeet = f.elements.sellMeet.value !== 'false';
+  c.maxReview = +f.elements.maxReview.value; delete c.secondLook; c.waitEntry = f.elements.waitEntry.value !== 'false'; c.protect = f.elements.protect.value !== 'false'; c.sellMeet = f.elements.sellMeet.value !== 'false'; c.social = f.elements.social.value !== 'false';
   c.coinMode = f.elements.coinMode.value === 'only' ? 'only' : 'auto';
   c.sound = f.elements.sound.value;
   for (const k of NUMS) { const v = Number(f.elements[k].value); if (!Number.isFinite(v)) continue; if (k in c.schedule) c.schedule[k] = v; else c[k] = v; }
@@ -547,6 +548,20 @@ $('#news-test').onclick = async () => {
     const ok = g.status.filter(s => s.ok).length;
     out.textContent = `${ok ? '✓' : '✗'} 뉴스 출처 ${ok}/${g.status.length}개 연결 · 최근 기사 ${g.articles.length}건\n` + g.status.map(s => `${s.ok ? '✓' : '✗'} ${s.name}: ${s.ok ? s.n + '건' : s.err}`).join('\n')
       + (g.articles[0] ? `\n최신: ${g.articles[0].title} (${g.articles[0].source})` : '') + (ok ? '' : '\n→ "서버 업데이트 명령 복사"로 서버를 먼저 업데이트하세요.');
+  } catch (e) { out.textContent = '✗ ' + redact(e.message); }
+};
+$('#social-test').onclick = async () => {
+  const out = $('#social-out'), c = { ...S.settings(), ...formCfg() };
+  out.textContent = '커뮤니티 글 받는 중… (최대 20초)';
+  try {
+    _resetSocial();
+    const g = await social([{ market: 'KRW-BTC', name: '비트코인', en: 'Bitcoin' }], c);
+    const ok = g.status.filter(s => s.ok).length;
+    const HOW = { direct: '폰에서 바로', relay: '서버 거쳐서' };
+    out.textContent = `${ok ? '✓' : '✗'} 커뮤니티 출처 ${ok}/${g.status.length}개 연결 (비트코인으로 시험)\n`
+      + g.status.map(s => `${s.ok ? '✓' : '✗'} ${s.name}: ${s.ok ? HOW[s.how] || '받음' : s.err}`).join('\n')
+      + (socialLine(g.coins['KRW-BTC']) ? '\n지금: ' + socialLine(g.coins['KRW-BTC']) : '')
+      + (g.status.some(s => !s.ok && /서버|막힘|HTTP/.test(s.err)) ? '\n→ 막힌 곳은 서버 업데이트 뒤 다시 확인해 보세요. 그래도 ✗면 그 출처가 막은 것이라 영민이 나머지로만 봅니다.' : '');
   } catch (e) { out.textContent = '✗ ' + redact(e.message); }
 };
 $('#t-public').onclick = async () => {

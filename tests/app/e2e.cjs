@@ -73,6 +73,10 @@ function claudeReply(body) {
       : u.includes('/coins/') ? { sentiment_votes_up_percentage: 83.5, sentiment_votes_down_percentage: 16.5, watchlist_portfolio_users: 2000000 } : {};
     r.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
   });
+  const iso = m => new Date(Date.now() - m * 60e3).toISOString();
+  await page.route('https://api.stocktwits.com/**', r => r.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ symbol: { watchlist_count: 9 }, messages: [{ created_at: iso(3), body: 'BTC breaking out', entities: { sentiment: { basic: 'Bullish' } } }] }) }));
+  await page.route('https://api.bsky.app/**', r => r.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ posts: [{ record: { text: '$BTC strong', createdAt: iso(4) }, likeCount: 2 }] }) }));
+  await page.route('https://mastodon.social/**', r => r.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify([{ created_at: iso(6), content: '<p>#bitcoin calm</p>' }]) }));
   await page.route('https://api.anthropic.com/**', async r => {
     if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
     const body = JSON.parse(r.request().postData());
@@ -99,7 +103,7 @@ function claudeReply(body) {
     await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/scalp-trade.png', fullPage: true });
     await page.click('[data-tab=office]'); await page.waitForTimeout(300);
     await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/scalp-office.png' });
-    const res = { calls: [...new Set(calls)], pending: st.pending, scalp: st.positions[0].scalp, posText, taroHasScalp: /scalp1m5m/.test(prompts.TARO || ''), vibeCommunity: /fearGreed/.test(prompts.VIBE || '') && /83.5/.test(prompts.VIBE || ''), crewOk, errors };
+    const res = { calls: [...new Set(calls)], pending: st.pending, scalp: st.positions[0].scalp, posText, taroHasScalp: /scalp1m5m/.test(prompts.TARO || ''), vibeCommunity: /fearGreed/.test(prompts.VIBE || '') && /83.5/.test(prompts.VIBE || '') && /BTC breaking out/.test(prompts.VIBE || '') && /Bluesky 받음/.test(prompts.VIBE || ''), crewOk, errors };
     console.log(JSON.stringify(res, null, 1));
     const ok = ['NOVA', 'VIBE', 'LEVI', 'TARO', 'DIANA'].every(c => res.calls.includes(c)) && !res.pending && res.scalp && /20분 뒤 점검|19분 뒤 점검/.test(posText) && res.taroHasScalp && res.vibeCommunity && res.crewOk && !errors.length;
     await browser.close(); srv.close();

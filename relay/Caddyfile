@@ -77,6 +77,31 @@
 		import news /rss/economy.xml {$NEWS_YNA:https://www.yna.co.kr}
 	}
 
+	# 커뮤니티 글 (영민용). 정해진 주소만, 코인 기호는 영문 대문자·숫자만 받음
+	handle /social/biz {
+		import news /biz/catalog.json {$SOC_BIZ:https://a.4cdn.org}
+	}
+	handle /social/st/* {
+		@sym path_regexp sym ^/social/st/([A-Z0-9]{1,12})$
+		handle @sym {
+			import news /api/2/streams/symbol/{re.sym.1}.X.json {$SOC_ST:https://api.stocktwits.com}
+		}
+		handle {
+			header Access-Control-Allow-Origin "{$APP_ORIGIN}"
+			respond "bad symbol" 400
+		}
+	}
+	handle /social/bsky/* {
+		@sym path_regexp sym ^/social/bsky/([A-Z0-9]{1,12})$
+		handle @sym {
+			import news /xrpc/app.bsky.feed.searchPosts?q=%24{re.sym.1}&sort=latest&limit=50 {$SOC_BSKY:https://api.bsky.app}
+		}
+		handle {
+			header Access-Control-Allow-Origin "{$APP_ORIGIN}"
+			respond "bad symbol" 400
+		}
+	}
+
 	handle {
 		header Access-Control-Allow-Origin "{$APP_ORIGIN}"
 		respond "not found" 404
