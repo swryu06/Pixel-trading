@@ -766,7 +766,7 @@ export class Engine {
     const ph = this.ph();
     const price = res.pick.ticker.price;
     const need = this.needConf() - (res.strong ? J.STRONG.confRelief : 0); // ⭐ 압도적 점수면 확신 기준 −5
-    // 맛보기 매수: ACE가 사자는데 확신이 기준보다 조금(probeBand 이내) 낮으면 평소의 1/4 금액만
+    // 맛보기 매수: ACE가 사자는데 확신이 기준보다 조금(probeBand 이내) 낮으면 평소의 1/4 금액 (🚫 찔끔 방지 최소 크기가 있으면 그만큼)
     const probe = res.ace.confidence < need && this.cfg.probeBand > 0 && res.ace.confidence >= need - this.cfg.probeBand;
     if (res.ace.confidence < need && !probe) { this.ui.say('GUARD', `최종 확신 ${res.ace.confidence}이 기준 ${need}${res.strong ? '(⭐ 가산점 −5 반영)' : ''}보다 낮아 ${this.autoOn ? '사지 않습니다' : '제안하지 않습니다'}.`); return 'conf'; }
     const scoutPos = this.st.positions.find(p => p.scout && p.market === res.market);
@@ -784,6 +784,7 @@ export class Engine {
     }
     const sz = sizePlan({ price, plan: res.plan, atrPct: scalp ? (res.pick.sf?.m5?.atrPct || res.pick.sim?.atr5 || 0.4) : res.pick.f.atrPct, cfg: this.cfg, equity: Math.min(this.equity(), this.cfg.capitalKRW * 2), cash, guardMult: res.guard.size_multiplier * (probe ? PROBE_MULT : 1) * mult, dayLossLeftKRW: lossLeft, scalp });
     if (multWhy.length && !sz.reject) this.ui.say('GUARD', `크기 조정 ×${+mult.toFixed(2)}: ${multWhy.join(', ')}`);
+    if (sz.raisedFrom && !sz.reject) this.ui.say('GUARD', `🚫 찔끔 매수 방지: 줄이는 조건이 겹쳐 평소의 ${Math.round(sz.raisedFrom * 100)}%까지 작아졌지만, 최소 ${Math.round(sz.sizeK * 100)}%로 삽니다 (손절 때 손실 약 ${sz.maxLossKRW.toLocaleString()}원).`);
     if (sz.reject) { this.ui.say('GUARD', sz.reject); return 'size'; }
     if (scoutPos) { // 🚩 선발대가 이미 1/4을 샀음 → 계획 크기에서 그만큼 빼고 나머지만
       const rest = Math.floor(sz.krw - scoutPos.cost);
@@ -801,7 +802,7 @@ export class Engine {
     };
     this.save();
     const tag = probe ? 'probe' : 'buy';
-    if (probe) this.ui.say('GUARD', `확신 ${res.ace.confidence}은 기준 ${need}에 조금 못 미쳐서 🧪 맛보기로 평소의 1/4 금액만 제안합니다.`);
+    if (probe) this.ui.say('GUARD', `확신 ${res.ace.confidence}은 기준 ${need}에 조금 못 미쳐서 🧪 맛보기로 평소의 ${Math.round(sz.sizeK * 100)}% 금액만 제안합니다.`);
     if (this.autoOn || this.scalpAuto) {
       this.ui.say('ACE', `⚡ ${this.autoOn ? '오토 모드' : '스캘핑'}: ${res.name} ${sz.krw.toLocaleString()}원 ${scoutPos ? '(🚩 선발대에 이어 나머지) ' : ''}바로 삽니다. 손절 -${sz.stopPct}%, 목표 +${sz.targetPct}%${scalp ? `, ${SCALP.checkMin}분 점검` : ''}.`);
       await this.approve(this.autoOn ? '자동 승인 (오토 모드)' : '자동 승인 (스캘핑)'); return tag;
@@ -843,7 +844,7 @@ export class Engine {
       const stop = f.avg * (1 - sz.stopPct / 100), target = f.avg * (1 + sz.targetPct / 100), id = uid();
       this.st.positions.push({ id, auto: true, scout: true, scalp: true, market: pick.market, name, qty: f.qty, entry: f.avg, cost: f.cost, stop, initStop: stop, target, openedAt: Date.now(), mode: this.cfg.mode, conf: null, probe: false, scoutBuy: true, thesis: `🚩 선발대: 회의 점수 ${total}(기준 ${need}) · 시장가 매수 ${t.buyPct}% · 체결 속도 ${t.paceX}배`, regime: null });
       this.scoutId = id; this.prices[pick.market] = px; this.save();
-      this.ui.say('BLITZ', `🚩 선발대! ${name} 점수 ${total}점(기준 ${need}) · 시장가 매수 ${t.buyPct}% · 체결 속도 ${t.paceX}배라 회의 전에 ${Math.round(f.cost).toLocaleString()}원(평소의 1/4${why.length ? ', ' + why.join(', ') : ''})을 먼저 샀습니다. 손절 ${Math.round(stop).toLocaleString()} · 목표 ${Math.round(target).toLocaleString()}. 회의 결과로 나머지를 정합니다.`);
+      this.ui.say('BLITZ', `🚩 선발대! ${name} 점수 ${total}점(기준 ${need}) · 시장가 매수 ${t.buyPct}% · 체결 속도 ${t.paceX}배라 회의 전에 ${Math.round(f.cost).toLocaleString()}원(평소의 ${Math.round(sz.sizeK * 100)}%${why.length ? ', ' + why.join(', ') : ''})을 먼저 샀습니다. 손절 ${Math.round(stop).toLocaleString()} · 목표 ${Math.round(target).toLocaleString()}. 회의 결과로 나머지를 정합니다.`);
       this.ui.fx('buy');
       return { id, krw: f.cost };
     } catch (e) { this.ui.say('GUARD', `🚩 선발대 매수 실패: ${this.fail(e).message}`); return null; }
@@ -866,7 +867,7 @@ export class Engine {
   keepScout() {
     for (const pos of this.st.positions.filter(p => p.scout)) {
       pos.scout = false;
-      this.ui.say('WATCH', `🚩 ${pos.name}: 회의에서 더 사지 않기로 해서 선발대(1/4)만 손절·목표·${SCALP.checkMin}분 점검 규칙대로 지켜봅니다.`);
+      this.ui.say('WATCH', `🚩 ${pos.name}: 회의에서 더 사지 않기로 해서 선발대만 손절·목표·${SCALP.checkMin}분 점검 규칙대로 지켜봅니다.`);
     }
     this.save();
   }

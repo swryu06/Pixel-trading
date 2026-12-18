@@ -207,7 +207,7 @@ test('🚩 선발대: 조건이 맞으면 1/4 먼저 → 매수면 나머지를 
   assert.equal(tag, 'buy');
   assert.equal(e.st.positions.length, 1);
   const p2 = e.st.positions[0];
-  assert.equal(p2.scout, false); assert.ok(p2.cost > scoutCost * 2); assert.equal(e.st.day.trades, 1);
+  assert.equal(p2.scout, false); assert.ok(p2.cost > scoutCost * 1.9); assert.equal(e.st.day.trades, 1);
   assert.ok(said.some(([, t]) => /선발대에 이어/.test(t)));
   // 다음 회의: 선발대 → 회피면 바로 회수
   e.st.positions = []; e.scoutId = null;
@@ -222,7 +222,7 @@ test('🚩 선발대: 조건이 맞으면 1/4 먼저 → 매수면 나머지를 
   await e.settleScout([{ market: 'KRW-A', decision: 'HOLD', zen: { verdict: 'HOLD' } }], { market: 'KRW-A', decision: 'HOLD' });
   e.keepScout();
   assert.equal(e.st.positions.at(-1).scout, false);
-  assert.ok(said.some(([, t]) => /선발대\(1\/4\)만/.test(t)));
+  assert.ok(said.some(([, t]) => /선발대만/.test(t)));
   // 직접 주문 모드·끔이면 안 삼
   e.scoutId = null; e.st.positions = []; e.cfg.scout = false;
   assert.equal(await e.scout(pick({ buyPct: 91, paceX: 3 }), 4, 2), null);
@@ -240,4 +240,16 @@ test('💬 콘솔 짧게: 짧은 말은 그대로, 긴 말은 첫 문장(근거 
   assert.equal(shortLine('비트코인 -2.35%라 위축돼 있습니다 [V85][V86]. 그래서 추격 매수는 피하고 짧은 확인 뒤 접근하는 게 안전하다고 보고 점수는 보수적으로 줬습니다.'), '비트코인 -2.35%라 위축돼 있습니다.');
   assert.ok(shortLine('가'.repeat(200)).endsWith('…'));
   assert.ok(shortLine('가'.repeat(200)).length <= 70);
+});
+
+test('🚫 찔끔 매수 방지: 줄이는 배수가 겹쳐도 평소의 50% 밑으로 안 내려감, 0이면 끔', async () => {
+  const { sizePlan } = await import('../../app/js/risk.js');
+  const cfg = { feePct: 0.04, slippagePct: 0.05, riskPerTradePct: 0.7, maxPositionPct: 30, minSizePct: 50 };
+  const base = { price: 1000, plan: { stop_price: 990, target_price: 1020, size_pct: 100 }, atrPct: 0.5, cfg, equity: 1e6, cash: 1e6, scalp: true };
+  const full = sizePlan(base).krw;
+  const tiny = sizePlan({ ...base, plan: { ...base.plan, size_pct: 50 }, guardMult: 0.25 * 0.5 });
+  assert.equal(tiny.krw, Math.floor(full * 0.5)); assert.equal(tiny.raisedFrom, 0.06); assert.equal(tiny.sizeK, 0.5);
+  assert.equal(sizePlan({ ...base, guardMult: 0.8 }).raisedFrom, undefined);
+  assert.equal(sizePlan({ ...base, guardMult: 0 }).krw, 0);                       // 0이면 그대로 안 삼
+  assert.ok(sizePlan({ ...base, cfg: { ...cfg, minSizePct: 0 }, guardMult: 0.1 }).krw < full * 0.2);
 });

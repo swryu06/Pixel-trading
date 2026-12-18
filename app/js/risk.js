@@ -31,10 +31,15 @@ export function sizePlan({ price, plan, atrPct, cfg, equity, cash, guardMult = 1
   const riskKRW = Math.min(equity * cfg.riskPerTradePct / 100, dayLossLeftKRW);
   const byRisk = riskKRW / ((stopPct + rt) / 100);
   const byCap = equity * cfg.maxPositionPct / 100;
-  const sizeK = clamp((plan.size_pct || 100) / 100, 0.25, 1) * clamp(guardMult, 0, 1);
+  // 🚫 찔끔 매수 방지: 계획·리스크·맛보기·급등 코인·변동성 배수가 곱해져 평소의 몇 %로 쪼그라드는 걸 막음.
+  //  아무리 줄여도 평소 크기의 minSizePct%(기본 50%) 밑으로는 안 내림. 평소 크기 자체가 손실 한도(riskPerTradePct)로
+  //  정해지므로, 이렇게 올려도 손절 때 손실은 한 번 한도의 절반 이하. 막아야 할 거래는 크기 말고 위험 코드로 막음
+  const rawK = clamp((plan.size_pct || 100) / 100, 0.25, 1) * clamp(guardMult, 0, 1);
+  const floorK = clamp((cfg.minSizePct ?? 50) / 100, 0, 1);
+  const sizeK = rawK > 0 ? Math.max(rawK, floorK) : 0;
   const krw = Math.floor(Math.min(byRisk, byCap, cash * 0.995) * sizeK);
   const out = {
-    krw, stopPct: +stopPct.toFixed(2), targetPct: +targetPct.toFixed(2),
+    krw, sizeK: +sizeK.toFixed(2), ...(rawK > 0 && rawK < floorK ? { raisedFrom: +rawK.toFixed(2) } : {}), stopPct: +stopPct.toFixed(2), targetPct: +targetPct.toFixed(2),
     stop: price * (1 - stopPct / 100), target: price * (1 + targetPct / 100),
     maxLossKRW: Math.round(krw * (stopPct + rt) / 100),
   };
