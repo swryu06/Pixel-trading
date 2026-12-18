@@ -134,7 +134,7 @@ export class Engine {
       for (const pos of ps) await this.close(pos, why, this.prices[pos.market] || pos.entry).catch(e => this.log(`${pos.name} 정리 실패: ${e.message}`));
     }
     const left = this.st.positions.length;
-    this.ui.say('GUARD', left ? `⚠ ${left}개를 아직 못 팔았습니다. 손절·익절 감시는 계속합니다.` : ps.length ? `오토 종료: ${ps.length}개 모두 정리했습니다. 오늘 일은 여기까지예요.` : '오토 종료: 보유 코인이 없어 정리할 게 없습니다.');
+    this.ui.say('WATCH', left ? `⚠ ${left}개를 아직 못 팔았습니다. 손절·익절 감시는 계속합니다.` : ps.length ? `오토 종료: ${ps.length}개 모두 정리했습니다. 오늘 일은 여기까지예요.` : '오토 종료: 보유 코인이 없어 정리할 게 없습니다.');
     this.ui.autoDone?.(left === 0);
     return left === 0;
   }
@@ -233,14 +233,14 @@ export class Engine {
         if (!(pos.maxPx >= px)) pos.maxPx = px;
         const wasPartial = pos.partialDone, wasChecked = pos.checked, wasBe = pos.beDone;
         const why = checkExit(pos, px, ph, this.cfg);
-        // 📡 ⚡스캘핑 보유: 목표가·20분 점검은 매도 회의, 손절·60분·반납 정리는 즉시
+        // 📡 보유 코인은 모두 지훈 담당: 약한 신호 감시·매도 회의(스캘핑이 아닌 보유도). ⚡스캘핑 목표가·20분 점검은 매도 회의, 손절·60분·반납 정리는 즉시
         if (pos.scalp && (why === 'target' || why === 'scalptime')) { this.sellMeeting(pos, why, px).catch(e => this.log(`매도 회의 오류: ${e.message}`)); continue; }
         if (pos.scalp && ['stop', 'scalpmax', 'cutoff'].includes(why) && !this.closing?.has(pos.id)) this.ui.say('WATCH', `🚨 ${pos.name} ${why === 'stop' ? (pos.checked || pos.partialDone ? '추적 손절선' : '손절선') : EXIT_LABEL[why]}! 회의 없이 바로 팝니다.`);
-        if (pos.scalp && !why && !this.sellBusy?.has(pos.id)) this.softWatch(pos, px).catch(() => {});
+        if (!why && !this.sellBusy?.has(pos.id)) this.softWatch(pos, px).catch(() => {});
         if (why === 'trail') {
-          if (pos.scalp && pos.checked && !wasChecked) this.ui.say('GUARD', `⚡ ${pos.name} ${SCALP.checkMin}분 점검: ${((px / pos.entry - 1) * 100).toFixed(2)}% 수익이라 계속 들고 갑니다. 최고가에서 ${pos.trailPct.toFixed(1)}% 빠지면 팝니다 (최대 ${SCALP.maxMin}분).`);
-          else if (pos.scalp && !pos.checked && !wasBe) { pos.beDone = true; this.ui.say('GUARD', `${pos.name} 수익이 손절 폭만큼 났습니다. 손절선을 본전으로 올립니다.`); }
-          else if (!pos.scalp && !wasPartial) this.ui.say('GUARD', `${pos.name} 수익이 손절 폭만큼 났습니다. 손절선을 본전으로 올립니다.`);
+          if (pos.scalp && pos.checked && !wasChecked) this.ui.say('WATCH', `⚡ ${pos.name} ${SCALP.checkMin}분 점검: ${((px / pos.entry - 1) * 100).toFixed(2)}% 수익이라 계속 들고 갑니다. 최고가에서 ${pos.trailPct.toFixed(1)}% 빠지면 팝니다 (최대 ${SCALP.maxMin}분).`);
+          else if (pos.scalp && !pos.checked && !wasBe) { pos.beDone = true; this.ui.say('WATCH', `${pos.name} 수익이 손절 폭만큼 났습니다. 손절선을 본전으로 올립니다.`); }
+          else if (!pos.scalp && !wasPartial) this.ui.say('WATCH', `${pos.name} 수익이 손절 폭만큼 났습니다. 손절선을 본전으로 올립니다.`);
           this.save();
         } else if (why && pos.mode === 'hand') this.askSell(pos, why === 'partial' ? 'target' : why === 'stop' && (wasPartial || pos.checked) ? 'trailstop' : why, px);
         else if (why === 'partial') await this.close(pos, 'partial', px, this.cfg.partialTakePct / 100);
@@ -251,7 +251,7 @@ export class Engine {
         this.lastWarnCheck = Date.now();
         const warned = new Set(((await this.api.warnings().catch(() => [])) || []).map(w => w.market));
         for (const pos of [...this.st.positions]) if (warned.has(pos.market)) {
-          this.ui.say(pos.scalp ? 'WATCH' : 'GUARD', `🚨 ${pos.name}이 빗썸 유의 종목으로 지정됐습니다. 바로 팝니다.`);
+          this.ui.say('WATCH', `🚨 ${pos.name}이 빗썸 유의 종목으로 지정됐습니다. 바로 팝니다.`);
           if (pos.mode === 'hand') this.askSell(pos, 'warning', this.prices[pos.market] || pos.entry);
           else await this.close(pos, 'warning', this.prices[pos.market] || pos.entry);
         }
@@ -378,7 +378,7 @@ export class Engine {
         this.ui.say('NOVA', `🚨 업비트 ${KIND_WORD[n.kind]} 공지: "${n.title}". 빗썸 ${name(m)}도 크게 흔들릴 수 있어 24시간 새로 사지 않습니다.`);
         for (const pos of this.st.positions.filter(p => p.market === m)) {
           const px = this.prices[m] || pos.entry;
-          this.ui.say(pos.scalp ? 'WATCH' : 'GUARD', `🚨 ${pos.name} 업비트 ${KIND_WORD[n.kind]} 공지라 바로 팝니다.`);
+          this.ui.say('WATCH', `🚨 ${pos.name} 업비트 ${KIND_WORD[n.kind]} 공지라 바로 팝니다.`);
           if (pos.mode === 'hand') this.askSell(pos, 'upwarning', px); else await this.close(pos, 'upwarning', px);
         }
       }
@@ -517,7 +517,7 @@ export class Engine {
   // 화면이 꺼져 있던 동안 손절선·목표가를 지났는지 1분봉으로 확인
   async catchUp(fromMs, gapMs, ts) {
     const min = Math.round(gapMs / 60e3);
-    this.ui.say('GUARD', `화면이 ${min}분 꺼져 있었어요. 그동안 보유 코인 움직임을 확인합니다.`);
+    this.ui.say('WATCH', `화면이 ${min}분 꺼져 있었어요. 그동안 보유 코인 움직임을 확인합니다.`);
     for (const pos of [...this.st.positions]) {
       let cs;
       const unit = min <= 190 ? 1 : min <= 2900 ? 15 : 240; // 오래 꺼져 있었으면 더 긴 봉으로
@@ -528,14 +528,14 @@ export class Engine {
       const px = +(ts.find(t => t.market === pos.market)?.trade_price) || this.prices[pos.market] || pos.entry;
       const fmt = n => Math.round(n).toLocaleString();
       if (lo <= pos.stop) {
-        this.ui.say('GUARD', `🚨 꺼진 동안 ${pos.name}이 손절선(${fmt(pos.stop)}원) 아래로 내려갔었습니다 (최저 ${fmt(lo)}원). 계획이 깨졌으니 규칙대로 지금 정리합니다.`);
+        this.ui.say('WATCH', `🚨 꺼진 동안 ${pos.name}이 손절선(${fmt(pos.stop)}원) 아래로 내려갔었습니다 (최저 ${fmt(lo)}원). 계획이 깨졌으니 규칙대로 지금 정리합니다.`);
         if (pos.mode === 'hand') this.askSell(pos, pos.partialDone ? 'trailstop' : 'stop', px);
         else await this.close(pos, pos.partialDone ? 'trailstop' : 'stop', px);
       } else if (hi >= pos.target && !pos.partialDone) {
         const be = pos.entry * (1 + roundTripPct(this.cfg) / 100);
         const raise = px > be * 1.002 && pos.stop < be;
         if (raise) { pos.stop = be; this.save(); }
-        this.ui.say('GUARD', `꺼진 동안 ${pos.name}이 목표가(${fmt(pos.target)}원)를 찍고 내려왔습니다 (최고 ${fmt(hi)}원, 지금 ${fmt(px)}원).${raise ? ' 번 돈을 지키려고 손절선을 본전으로 올렸습니다.' : ''}`);
+        this.ui.say('WATCH', `꺼진 동안 ${pos.name}이 목표가(${fmt(pos.target)}원)를 찍고 내려왔습니다 (최고 ${fmt(hi)}원, 지금 ${fmt(px)}원).${raise ? ' 번 돈을 지키려고 손절선을 본전으로 올렸습니다.' : ''}`);
       }
     }
   }
@@ -980,12 +980,12 @@ export class Engine {
           const be = pos.entry * (1 + roundTripPct(this.cfg) / 100);
           if (px > be * 1.001) pos.stop = Math.max(pos.stop, be);
           this.ui.say('WATCH', `${pos.name} 절반 팔았습니다 (${Math.round(partPnl).toLocaleString()}원). 나머지는 손절선 ${Math.round(pos.stop).toLocaleString()}원으로 지켜봅니다.`);
-        } else this.ui.say('GUARD', `${pos.name} 일부(${(part * 100).toFixed(0)}%)만 팔렸습니다. 남은 양은 바로 다시 팝니다.`);
+        } else this.ui.say('WATCH', `${pos.name} 일부(${(part * 100).toFixed(0)}%)만 팔렸습니다. 남은 양은 바로 다시 팝니다.`);
         this.save();
         return;
       }
       this.st.positions = this.st.positions.filter(p => p.id !== pos.id);
-      if (f.dust) this.ui.say('GUARD', `${pos.name} 남은 양이 5,000원 미만이라 빗썸에서 팔 수 없어 기록만 정리했습니다.`);
+      if (f.dust) this.ui.say('WATCH', `${pos.name} 남은 양이 5,000원 미만이라 빗썸에서 팔 수 없어 기록만 정리했습니다.`);
       const pnl = (f.gone ? 0 : f.proceeds - pos.cost * (f.qty / pos.qty || 1)) + (pos.partPnl || 0);
       const lastPnl = pnl - (pos.partPnl || 0);
       this.st.day.realized += lastPnl;
@@ -1005,7 +1005,7 @@ export class Engine {
           for (const x of r.agents || []) if (x.note) J.addLesson({ date: this.ph().kst.date, market: pos.market, outcome: pnl >= 0 ? '수익' : '손실', text: x.note, agent: x.agent, tags: [] });
         }).catch(() => {});
       }
-    } catch (e) { this.ui.say('GUARD', `${pos.name} 매도 실패: ${this.fail(e).message}. 다시 시도합니다.`); }
+    } catch (e) { this.ui.say('WATCH', `${pos.name} 매도 실패: ${this.fail(e).message}. 다시 시도합니다.`); }
     finally { this.closing.delete(pos.id); }
   }
   // ── 📡 보유 감시 (지훈 WATCH) ─────────────────────────
@@ -1093,7 +1093,7 @@ export class Engine {
     if (a && a.why === why && Date.now() - a.at < 3 * 60e3) return;
     pos.sellAsk = { why, px, at: Date.now() }; this.save();
     const label = EXIT_LABEL[why] || why;
-    this.ui.say('GUARD', `🚨 ${pos.name} ${label} 시점입니다! 빗썸 앱에서 지금 시장가로 전량 팔아 주시고 '팔았어요'를 눌러 주세요. (현재 ${Math.round(px).toLocaleString()}원)`);
+    this.ui.say('WATCH', `🚨 ${pos.name} ${label} 시점입니다! 빗썸 앱에서 지금 시장가로 전량 팔아 주시고 '팔았어요'를 눌러 주세요. (현재 ${Math.round(px).toLocaleString()}원)`);
     this.ui.alert();
   }
   // 직접 주문 모드: 대표님이 빗썸 앱에서 판 가격으로 기록
