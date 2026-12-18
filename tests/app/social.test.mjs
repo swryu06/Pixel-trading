@@ -104,3 +104,22 @@ test('받는 길: 폰에서 바로 → 막히면 전달 서버(비밀번호, 정
   assert.equal(e4.biz, '서버: 서버 비밀번호 틀림');
   assert.equal(e4.mastodon, '폰: 연결 막힘');
 });
+
+test('생각 끄기: Sonnet 5.5 는 between_tools, Haiku 5.5 는 disabled, Opus 는 그대로', async () => {
+  const { thinkOff } = await import('../../app/js/llm.js');
+  assert.deepEqual(thinkOff('claude-sonnet-5-5'), { thinking: { type: 'between_tools' } });
+  assert.deepEqual(thinkOff('claude-haiku-5-5'), { thinking: { type: 'disabled' } });
+  assert.deepEqual(thinkOff('claude-opus-5-5'), {});
+});
+
+test('⚡ 스캘핑 뉴스: 최근 6시간 기사만, 기사마다 몇 분 전인지', async () => {
+  const { gatherNews } = await import('../../app/js/news.js');
+  const now = Date.now();
+  const rss = h => `<rss><channel><item><title>비트코인 ${h}시간 전 소식</title><link>https://n/${h}</link><pubDate>${new Date(now - h * 3600e3).toUTCString()}</pubDate></item></channel></rss>`;
+  const fetchImpl = async u => ({ ok: true, status: 200, text: async () => u.includes('blockmedia') ? rss(1) + rss(5) : rss(10) });
+  const cfg = { relayIP: '3.38.120.15', relayKey: 'k' };
+  const all = await gatherNews(cfg, [], { fetchImpl, now });
+  const scalp = await gatherNews(cfg, [], { fetchImpl, now, maxH: 6 });
+  assert.ok(all.articles.some(a => a.title.includes('10시간')));
+  assert.ok(!scalp.articles.some(a => a.title.includes('10시간')));
+});

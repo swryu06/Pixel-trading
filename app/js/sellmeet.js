@@ -3,7 +3,7 @@
 //  손절선을 내리거나 60분을 넘기거나 더 사는 것은 못 함.
 export const SELL = {
   cooldownMin: 3,     // 같은 코인 회의 간격 (분)
-  timeoutMs: 45000,   // 회의가 이보다 길면 코드 규칙대로
+  timeoutMs: 20000,   // 회의가 이보다 길면 코드 규칙대로 (AI 한 번 호출, 생각 끔이라 보통 몇 초)
   softEverySec: 20,   // 약한 신호 확인 간격 (초)
   dumpPct: 0.5, dumpVol: 3,    // 1분봉 -0.5% 이상 + 거래대금 평소 3배
   btcDropPct: 0.7, btcWinMin: 5, // 비트코인 5분 사이 -0.7%

@@ -62,14 +62,14 @@ export function tagMarket(title, picks) {
   }
   return '';
 }
-export async function gatherNews(cfg, picks, { now = Date.now(), maxN = 36, fetchImpl, wait = sleep } = {}) {
+export async function gatherNews(cfg, picks, { now = Date.now(), maxN = 36, fetchImpl, wait = sleep, maxH = 99 } = {}) {
   const base = relayBase(cfg.relayIP);
   if (!base) return { articles: [], status: [], noRelay: true };
   const got = await Promise.all(Object.entries(FEEDS).map(([kind, f]) => fetchFeed(base, cfg.relayKey, f, fetchImpl, wait).then(a => ({ kind, f, a }), e => ({ kind, f, err: e.message || String(e) }))));
   const seen = new Map();
   for (const g of got) {
     if (g.err) continue;
-    const maxAge = (g.f.maxH || 24) * 3600e3;
+    const maxAge = Math.min(g.f.maxH || 24, maxH) * 3600e3; // ⚡ 스캘핑은 최근 6시간만
     const fresh = g.a.filter(x => Number.isFinite(x.at) && now - x.at <= maxAge && x.at <= now + 3600e3)
       .filter(x => !g.f.filter || RELEVANT.test(x.title + ' ' + x.summary) || tagMarket(x.title, picks));
     for (const x of fresh.sort((a, b) => b.at - a.at).slice(0, 10)) {

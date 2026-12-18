@@ -103,9 +103,9 @@ function claudeReply(body) {
     await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/scalp-trade.png', fullPage: true });
     await page.click('[data-tab=office]'); await page.waitForTimeout(300);
     await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/scalp-office.png' });
-    const res = { calls: [...new Set(calls)], pending: st.pending, scalp: st.positions[0].scalp, posText, taroHasScalp: /scalp1m5m/.test(prompts.TARO || ''), vibeCommunity: /fearGreed/.test(prompts.VIBE || '') && /83.5/.test(prompts.VIBE || '') && /BTC breaking out/.test(prompts.VIBE || '') && /Bluesky 받음/.test(prompts.VIBE || ''), crewOk, errors };
+    const res = { calls: [...new Set(calls)], pending: st.pending, scalp: st.positions[0].scalp, posText, taroHasScalp: /scalp1m5m/.test(prompts.TARO || ''), novaScalp: /스캘핑\(20~60분 매매\)/.test(prompts.NOVA || ''), vibeCommunity: /fearGreed/.test(prompts.VIBE || '') && /83.5/.test(prompts.VIBE || '') && /BTC breaking out/.test(prompts.VIBE || '') && /Bluesky 받음/.test(prompts.VIBE || ''), crewOk, errors };
     console.log(JSON.stringify(res, null, 1));
-    const ok = ['NOVA', 'VIBE', 'LEVI', 'TARO', 'DIANA'].every(c => res.calls.includes(c)) && !res.pending && res.scalp && /20분 뒤 점검|19분 뒤 점검/.test(posText) && res.taroHasScalp && res.vibeCommunity && res.crewOk && !errors.length;
+    const ok = ['NOVA', 'VIBE', 'LEVI', 'TARO', 'DIANA'].every(c => res.calls.includes(c)) && !res.pending && res.scalp && /20분 뒤 점검|19분 뒤 점검/.test(posText) && res.taroHasScalp && res.novaScalp && res.vibeCommunity && res.crewOk && !errors.length;
     await browser.close(); srv.close();
     if (!ok) { console.log('SCALP E2E FAIL'); process.exit(1); }
     console.log('SCALP E2E OK'); return;

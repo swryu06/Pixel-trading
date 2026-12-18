@@ -691,8 +691,11 @@ export class Engine {
     this.ui.say('WATCH', `📡 ${pos.name} ${sigText} (지금 ${gain >= 0 ? '+' : ''}${gain}%). 성안·수호, 회의실로! 빠르게 정합시다.`);
     let dec = null;
     try {
-      const c1 = pre.c1 || await this.api.candles(pos.market, 1, 21).catch(() => []);
-      const book = pre.book !== undefined ? pre.book : bookImbalance(((await this.api.orderbook([pos.market]).catch(() => [])) || [])[0]);
+      // 1분봉·호가를 동시에 (이미 받은 게 있으면 그대로)
+      const [c1, book] = await Promise.all([
+        pre.c1 || this.api.candles(pos.market, 1, 21).catch(() => []),
+        pre.book !== undefined ? pre.book : this.api.orderbook([pos.market]).then(o => bookImbalance((o || [])[0]), () => null),
+      ]);
       const hist = this.btcHist || [], b0 = hist.find(([t]) => Date.now() - t <= 5 * 60e3)?.[1], b1 = hist.at(-1)?.[1];
       const data = {
         coin: `${pos.name} (${pos.market})`, signal: sigText, price: px, entry: pos.entry, pnlPct: gain,

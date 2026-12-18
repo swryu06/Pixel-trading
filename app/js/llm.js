@@ -23,6 +23,8 @@ export function costUSD(model, u = {}) {
   return inTok / 1e6 * pi + (u.output_tokens || 0) / 1e6 * po + searches * SEARCH_USD;
 }
 
+// ⚡ 빨리 답해야 할 때 생각 끄기: Sonnet 5.5 는 between_tools (effort high 이하), Haiku 5.5 는 disabled (high 이하)
+export const thinkOff = model => model === 'claude-sonnet-5-5' ? { thinking: { type: 'between_tools' } } : model === 'claude-haiku-5-5' ? { thinking: { type: 'disabled' } } : {};
 export class LLM {
   constructor({ apiKey, model, collectModel, agentModels, onCost }) {
     this.model = model; this.collectModel = collectModel || ''; this.agentModels = agentModels || {};
@@ -31,7 +33,7 @@ export class LLM {
   }
   // schema 가 있으면 JSON 으로 받습니다. tools 가 있으면(웹 검색) 텍스트로 받습니다.
   // who: 직원 이름. ⚙에서 직원별로 고른 모델이 있으면 그걸 씁니다 (자료 수집 직원만)
-  async ask({ system, user, schema, effort = 'medium', tools, maxTokens = 16000, tier, who, model: force }) {
+  async ask({ system, user, schema, effort = 'medium', tools, maxTokens = 16000, tier, who, model: force, noThink = false }) {
     const model = (PRICES[force] ? force : '') || (tier === 'collect' && PRICES[this.agentModels[who]] ? this.agentModels[who] : '') || (tier === 'collect' && this.collectModel) || this.model;
     if (!this.client) throw new Error('Claude API 키가 없습니다');
     const messages = [{ role: 'user', content: user }];
@@ -42,7 +44,9 @@ export class LLM {
       const req = () => this.client.beta.messages.create({
         model, max_tokens: maxTokens, system, messages, output_config,
         ...(tools ? { tools: dropBlocked(tools) } : {}),
-        ...(model.startsWith('claude-haiku') ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }),
+        ...(noThink ? thinkOff(model) : {}),
+        // 생각을 끈 요청(between_tools)은 대체 모델이 못 받을 수 있어 대체 모델 없이 보냄 (실패하면 코드 규칙으로)
+        ...(model.startsWith('claude-haiku') || (noThink && model === 'claude-sonnet-5-5') ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }),
       });
       try { res = await req(); }
       catch (e) {

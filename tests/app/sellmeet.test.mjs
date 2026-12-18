@@ -57,7 +57,12 @@ async function engine(px, script) {
   };
   e.broker = { sell: async (st, p, pr) => ({ proceeds: p.qty * pr, avg: pr, fee: 0, qty: p.qty }) };
   const calls = [];
-  e.llm = { ready: true, ask: async q => { if (['BLITZ', 'GUARD', 'WATCH'].includes(q.who)) calls.push(q.who); else return { json: null, text: '' }; if (q.who !== 'WATCH') return { text: `${q.who} 의견` }; const j = script.shift(); if (j === 'hang') return new Promise(() => {}); return { json: j }; } };
+  e.llm = { ready: true, ask: async q => {
+    if (!['BLITZ', 'GUARD', 'WATCH'].includes(q.who)) return { json: null, text: '' };
+    calls.push(q.who); calls.fast = q.noThink && q.maxTokens <= 1000 && q.schema.properties.blitz && q.schema.properties.guard;
+    const j = script.shift(); if (j === 'hang') return new Promise(() => {});
+    return { json: { blitz: '성안 의견', guard: '수호 의견', ...j } };
+  } };
   return { e, said, calls, moves };
 }
 const pos = o => ({ id: 'p' + Math.random(), market: 'KRW-XRP', name: '엑스알피', qty: 100, entry: 1000, cost: 100000, stop: 993, initStop: 993, target: 1012, openedAt: Date.now() - 10 * 60e3, mode: 'dry', scalp: true, ...o });
@@ -67,7 +72,9 @@ test('목표가 도달 → 셋이 회의 → 더 들고 가기 (번 돈 잠금)'
   const p = pos(); e.st.positions = [p];
   const a = await e.sellMeeting(p, 'target', 1013);
   assert.equal(a.act, 'run');
-  assert.deepEqual(calls.sort(), ['BLITZ', 'GUARD', 'WATCH']);
+  assert.deepEqual([...calls], ['WATCH'], 'AI 한 번 호출로 셋의 의견 + 결정');
+  assert.ok(calls.fast, '생각 끔 · 짧은 답');
+  assert.ok(said.includes('BLITZ: 성안 의견') && said.includes('GUARD: 수호 의견'));
   assert.deepEqual(moves, [true, false]);
   assert.equal(p.ran, true); assert.ok(p.stop > 1008 && p.stop < 1013);
   assert.equal(e.st.positions.length, 1);
