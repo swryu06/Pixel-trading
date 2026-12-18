@@ -200,6 +200,7 @@ export class Engine {
 
   async tick() {
     this.rollDay();
+    if (S.storeIssue.quota > (this.quotaSeen || 0)) { this.quotaSeen = S.storeIssue.quota; if (!this.quotaSaid) { this.quotaSaid = true; this.log('💾 폰 저장 공간이 꽉 차서 오래된 SIM 채점·예측·대화 기록을 줄였습니다. 거래 일지·보유 코인은 그대로입니다.'); } }
     this.brakeTick();
     const ph = this.ph();
     // 화면이 꺼졌다 켜지면(아이폰은 꺼진 동안 앱이 멈춤) 그 사이를 되짚어 봄

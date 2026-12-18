@@ -6,15 +6,36 @@ const ls = (() => { try { const k = '__pt'; localStorage.setItem(k, '1'); localS
 
 export function load(key, fallback) {
   try {
-    const raw = ls ? ls.getItem('pt.' + key) : mem.get(key);
+    const raw = mem.has(key) ? mem.get(key) : ls ? ls.getItem('pt.' + key) : null; // 폰 저장소가 꽉 차 메모리에 둔 최신 값이 먼저
     if (raw == null) return structuredClone(fallback);
     const v = JSON.parse(raw);
     return fallback && typeof fallback === 'object' && !Array.isArray(fallback) ? { ...structuredClone(fallback), ...v } : v;
   } catch { return structuredClone(fallback); }
 }
+// 💾 폰 저장소(약 5MB)가 꽉 차면: 덜 중요한 큰 기록(SIM 채점·예측·대화)을 절반씩 줄이고 다시 저장.
+//  그래도 안 되면 메모리에 두고(앱을 켜 둔 동안은 최신 값으로 읽힘) 옛 값은 지워 헷갈리지 않게 함.
+export const SHRINK = ['simcal', 'preds', 'console', 'meetings', 'sellmeets', 'asks'];
+export const storeIssue = { quota: 0 };
+const KEEP_OLD = new Set(['state', 'settings', 'journal']);
+function shrinkOne(skip) {
+  let best = null, size = 0;
+  for (const k of SHRINK) {
+    if (k === skip) continue;
+    const r = ls.getItem('pt.' + k); if (r && r.length > size) { size = r.length; best = k; }
+  }
+  if (!best || size < 2000) return false;
+  try { const a = JSON.parse(ls.getItem('pt.' + best)); if (!Array.isArray(a) || a.length < 2) return false; ls.setItem('pt.' + best, JSON.stringify(a.slice(Math.floor(a.length / 2)))); mem.delete(best); return true; }
+  catch { return false; }
+}
 export function save(key, value) {
   const raw = JSON.stringify(value);
-  if (ls) { try { ls.setItem('pt.' + key, raw); return; } catch { /* 용량 초과 */ } }
+  if (ls) {
+    for (let i = 0; i < 6; i++) {
+      try { ls.setItem('pt.' + key, raw); mem.delete(key); return; }
+      catch { storeIssue.quota++; if (!shrinkOne(key)) break; } // 용량 초과 → 큰 기록 절반 줄이고 다시
+    }
+    if (!KEEP_OLD.has(key)) try { ls.removeItem('pt.' + key); } catch { /* 그대로 */ } // 보유·설정·거래 일지는 옛 값이라도 남김 (앱을 다시 켰을 때 비면 더 위험)
+  }
   mem.set(key, raw);
 }
 
