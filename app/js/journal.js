@@ -197,6 +197,8 @@ export function zenCard(cfg, last = 60) {
   const by = v => row(z.filter(p => p.verdict === v));
   const out = { n: z.length, BUY: by('BUY'), HOLD: by('HOLD'), AVOID: by('AVOID'), all: row(team), rt: +rt.toFixed(2) };
   out.noBuy = z.length ? Math.round(z.filter(p => p.verdict !== 'BUY').length / z.length * 100) : null;
+  // ⚖ 위험을 못 대서 코드가 매수로 바꾼 판정: 이것들이 실제로 비용보다 올랐나 (규칙이 맞았는지 채점)
+  out.forced = row(z.filter(p => p.forced));
   const a = out.AVOID, al = out.all;
   out.verdict = a.n < 10 ? `회피 ${a.n}건 · 10건부터 판단해요`
     : a.avg >= (al.avg ?? 0) ? `✗ 회피한 코인이 후보 평균(${al.avg}%)보다 더 올랐어요(${a.avg}%). 반대가 과합니다.`

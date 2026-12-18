@@ -147,6 +147,9 @@ test('도현 판정 채점: 회피한 코인이 후보 평균보다 더 오르�
   assert.match(J.zenCard(cfg).verdict, /✓ 회피한 코인이 후보 평균보다 덜/);
   save('preds', [P('ZEN', 'AVOID', 1)]);
   assert.match(J.zenCard(cfg).verdict, /10건부터/);
+  save('preds', [{ ...P('ZEN', 'BUY', 0.5), forced: 'HOLD' }, { ...P('ZEN', 'BUY', -0.1), forced: 'AVOID' }, P('ZEN', 'BUY', 1)]);
+  c = J.zenCard(cfg);
+  assert.equal(c.forced.n, 2); assert.equal(c.forced.avg, 0.2); assert.equal(c.forced.up, 50);
   save('preds', []);
 });
 
