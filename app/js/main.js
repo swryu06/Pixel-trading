@@ -151,8 +151,7 @@ function render(e = engine) {
     : e.busy ? '직원들이 분석 중입니다…'
     : ph.phase === 'off' ? '지금은 쉬는 시간입니다. 폰을 쓸 수 있으면 위에서 임시 근무를 시작하세요.'
     : st.pending ? '대표님 결재를 기다리고 있습니다!'
-    : au ? `⚡ 오토 모드 · 다음 분석까지 약 ${Math.max(0, Math.ceil((st.lastCycle + cfg.analysisEveryMin * 60e3 - Date.now()) / 60e3))}분`
-    : `다음 분석까지 약 ${Math.max(0, Math.ceil((st.lastCycle + cfg.analysisEveryMin * 60e3 - Date.now()) / 60e3))}분`;
+    : `${au ? '⚡ 오토 모드 · ' : cfg.style !== 'swing' ? '⚡ 스캘핑 · ' : ''}다음 분석까지 약 ${Math.max(0, Math.ceil((st.lastCycle + e.everyMin() * 60e3 - Date.now()) / 60e3))}분${st.waits?.length ? ` · 작전 ${st.waits.length}개 감시 중` : ''}`;
   renderApproval(st.pending, cfg);
   renderExtra(ph, cfg, st);
   renderTrade(e);
@@ -283,7 +282,9 @@ function renderTrade(e) {
   const typing = document.activeElement?.matches?.('#positions input'); // 판 가격 입력 중이면 다시 그리지 않음
   if (!typing) $('#positions').innerHTML = st.positions.map(p => {
     const px = e.prices[p.market] || p.entry, pct = (px / p.entry - 1) * 100;
-    const info = `<b>${esc(p.name)}</b> <span class="muted">${ML(p.mode)}</span><br><span class="${signCls(pct)}">${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%</span> · 진입 ${price(p.entry)} · 손절 ${price(p.stop)} · 목표 ${price(p.target)}`;
+    const age = Math.floor((Date.now() - p.openedAt) / 60e3);
+    const sc = p.scalp ? ` <span class="muted">⚡ ${p.checked ? `점검 통과 · ${60 - age}분 안에 정리` : `${Math.max(0, 20 - age)}분 뒤 점검`}</span>` : '';
+    const info = `<b>${esc(p.name)}</b> <span class="muted">${ML(p.mode)}</span>${sc}<br><span class="${signCls(pct)}">${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%</span> · 진입 ${price(p.entry)} · 손절 ${price(p.stop)} · 목표 ${price(p.target)}`;
     if (p.mode !== 'hand') return `<div class="row"><div>${info}</div><button data-sell="${esc(p.id)}">지금 매도</button></div>`;
     const ask = p.sellAsk ? `<p class="sellnow">🚨 지금 빗썸 앱에서 전량 파세요 (${esc(EXIT_LABEL[p.sellAsk.why] || p.sellAsk.why)})</p>` : '';
     return `<div class="row hand"><div>${info}${ask}</div><div class="sold"><input data-soldpx="${esc(p.id)}" type="number" inputmode="decimal" step="any" placeholder="판 가격" aria-label="판 가격"><button data-sold="${esc(p.id)}">팔았어요</button></div></div>`;
@@ -297,7 +298,7 @@ function renderTrade(e) {
   });
   const r = lastResult;
   const ws = st.waits || [];
-  $('#waits').innerHTML = ws.length ? ws.map(w => `<div class="row"><span>⏳ ${esc(w.name)} <span class="muted">${esc(nameOf(w.by))} 판단 · ${new Date(w.expiresAt).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}까지</span></span><b>${w.entry.toLocaleString()}원 <small class="muted">(-${w.dropPct}%)</small></b></div>`).join('') : '<p class="empty">기다리는 코인 없음. "좋은데 지금은 비싸다"는 판정이 나오면 여기서 더 낮은 가격을 기다립니다.</p>';
+  $('#waits').innerHTML = ws.length ? ws.map(w => `<div class="row"><span>${w.kind === 'breakout' ? '⚡ 돌파' : w.scalp ? '⚡ 눌림' : '⏳'} ${esc(w.name)} <span class="muted">${esc(nameOf(w.by))} 판단 · ${new Date(w.expiresAt).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}까지</span></span><b>${w.entry.toLocaleString()}원 <small class="muted">(${w.kind === 'breakout' ? '+' + w.upPct : '-' + w.dropPct}%)</small></b></div>`).join('') : '<p class="empty">기다리는 코인 없음. "좋은데 지금은 비싸다"는 판정이 나오면 여기서 더 낮은 가격을 기다립니다.</p>';
   $('#board').innerHTML = r && r.board ? `<p class="note">${new Date(r.at).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} · 시장 분위기 ${esc({ risk_on: '위험 선호', neutral: '중립', risk_off: '위험 회피' }[r.regime] || '')}</p>` + r.board.map(b => `<div class="row"><span>${esc(b.name)} <span class="muted">${esc(b.market)}</span></span><b class="${signCls(b.total)}">${b.total > 0 ? '+' : ''}${b.total}점</b></div>`).join('') : '<p class="empty">아직 분석 전</p>';
   const ts = J.trades().slice(-10).reverse();
   $('#recent').innerHTML = ts.map(t => `<div class="row"><span>${esc(t.name)} · ${esc(EXIT_LABEL[t.why] || t.why)} <span class="muted">${ML(t.mode)} ${t.holdMin}분</span></span><b class="${signCls(t.pnl)}">${t.pct > 0 ? '+' : ''}${t.pct}% (${won(t.pnl)})</b></div>`).join('') || '<p class="empty">아직 거래 없음</p>';
@@ -421,7 +422,7 @@ function fillForm() {
   const c = S.settings(), f = $('#settings');
   if (!c.relayKey) { c.relayKey = [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join(''); S.saveSettings(c); }
   loadScript(c.relayKey);
-  for (const k of ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayIP', 'relayKey', 'model', 'mode', ...NUMS]) if (f.elements[k]) f.elements[k].value = k in c ? c[k] : c.schedule[k];
+  for (const k of ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayIP', 'relayKey', 'model', 'mode', 'style', ...NUMS]) if (f.elements[k]) f.elements[k].value = k in c ? c[k] : c.schedule[k];
   f.elements.breakerHardStop.value = String(!!c.breakerHardStop);
   f.elements.simGate.value = String(c.simGate !== false);
   f.elements.teamCheck.value = String(c.teamCheck !== false); f.elements.nearFill.value = String(!!c.nearFill);
@@ -456,6 +457,7 @@ $('#settings').onsubmit = ev => {
   ev.preventDefault();
   const f = ev.target, c = S.settings();
   for (const k of ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayIP', 'model', 'mode']) c[k] = f.elements[k].value.trim();
+  c.style = f.elements.style.value === 'swing' ? 'swing' : 'scalp';
   c.agentModels = Object.fromEntries(AM.map(a => [a, f.elements['am-' + a].value]));
   if (c.relayIP && !relayBase(c.relayIP)) { $('#t-out').textContent = '서버 고정 IP는 1.2.3.4 같은 숫자 형식으로 넣어 주세요.'; return; }
   c.breakerHardStop = f.elements.breakerHardStop.value === 'true';

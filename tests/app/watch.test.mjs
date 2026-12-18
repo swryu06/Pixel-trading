@@ -11,7 +11,7 @@ async function engine() {
   const { Engine } = await import('../../app/js/engine.js');
   const said = [];
   const e = new Engine(new Proxy({}, { get: (_, k) => k === 'say' ? (a, t) => said.push(t) : () => {} }));
-  e.cfg.claudeKey = ''; e.cfg.mode = 'dry'; e.st.kill = false; e.st.pending = null; e.st.positions = []; e.st.cash = 1e6;
+  e.cfg.claudeKey = ''; e.cfg.mode = 'dry'; e.cfg.style = 'swing'; e.st.kill = false; e.st.pending = null; e.st.positions = []; e.st.cash = 1e6;
   e.ph = () => ({ phase: 'trade', minutesLeft: 100, end: 1260, kst: { date: e.st.day.date, min: 1100 } });
   e.st.lastCycle = Date.now(); // 분석은 돌리지 않음
   return { e, said };

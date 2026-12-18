@@ -124,7 +124,7 @@ test('호가 차이가 넓은 코인은 시뮬 비용이 커져 기대 수익이
   const mk = (n, step) => Array.from({ length: n }, (_, i) => { const o = p; p *= 1 + Math.sin(i * 0.7) * 0.004 + 0.0004; return { candle_date_time_kst: new Date(t0 + i * step * 60e3).toISOString().slice(0, 19), opening_price: o, high_price: Math.max(o, p) * 1.002, low_price: Math.min(o, p) * 0.998, trade_price: p, candle_acc_trade_price: 1e8, candle_acc_trade_volume: 1e5 }; }).reverse();
   const c15 = normCandles(mk(200, 15)); p = 1000; const c60 = normCandles(mk(120, 60));
   const f = features(c15, c60);
-  const cfg = { ...DEFAULT_SETTINGS, simPaths: 4000 };
+  const cfg = { ...DEFAULT_SETTINGS, style: 'swing', simPaths: 4000 };
   const tight = simCoin(c15, f, cfg, 180, c60, 0.02), wide = simCoin(c15, f, cfg, 180, c60, 0.45);
   assert.ok(wide.mc.ev < tight.mc.ev, `${wide.mc.ev} < ${tight.mc.ev}`);
   assert.ok(wide.targetPct >= tight.targetPct);

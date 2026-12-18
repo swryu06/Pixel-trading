@@ -95,3 +95,28 @@ export function quickScore(f) {
   if (f.atrPct < 0.15) s -= 0.7; // 너무 안 움직이면 수수료만 냄
   return +s.toFixed(2);
 }
+
+// ⚡ 스캘핑용 짧은 수치: 1분봉(최근 1~2시간) + 5분봉. 앞으로 20~60분을 보는 직원에게 줌
+export function scalpFeatures(c1, c5) {
+  if (!c1?.length || c1.length < 30) return null;
+  const cl = c1.map(k => k.close), price = last(cl);
+  const back = n => cl[Math.max(0, cl.length - 1 - n)];
+  const val = c1.map(k => k.value || k.close * k.volume);
+  const recent = val.slice(-5).reduce((s, x) => s + x, 0);
+  const base = val.slice(-65, -5); const avg5 = base.length ? base.reduce((s, x) => s + x, 0) / base.length * 5 : 0;
+  const h60 = c1.slice(-60), hi = Math.max(...h60.map(k => k.high)), lo = Math.min(...h60.map(k => k.low));
+  const vw = h60.reduce((s, k) => s + (k.high + k.low + k.close) / 3 * k.volume, 0) / (h60.reduce((s, k) => s + k.volume, 0) || 1);
+  const out = {
+    price, ret5m: r(pct(price, back(5))), ret15m: r(pct(price, back(15))), ret30m: r(pct(price, back(30))), ret60m: r(pct(price, back(60))),
+    value5mVsAvg: avg5 > 0 ? r(recent / avg5) : null, // 최근 5분 거래대금 ÷ 그 전 1시간 평균 5분 거래대금 (2 이상이면 돈이 몰림)
+    hi60m: hi, lo60m: lo, posIn60mRangePct: hi > lo ? r((price - lo) / (hi - lo) * 100, 0) : null,
+    vsVwap60mPct: r(pct(price, vw)),
+    upBars10m: c1.slice(-10).filter(k => k.close >= k.open).length, // 최근 10개 1분봉 중 양봉 수
+  };
+  if (c5?.length >= 30) {
+    const col = upstreamIndicators(c5).columns;
+    const e20 = lastVal(col.ema_20), a = lastVal(col.atr_14);
+    out.m5 = { rsi14: r(lastVal(col.rsi_14), 1), atrPct: r(a / last(c5).close * 100, 3), aboveEma20: last(c5).close > e20, ema20: r(e20, 4), macdHist: r(lastVal(col.macd_histogram_12_26_9), 6) };
+  }
+  return out;
+}

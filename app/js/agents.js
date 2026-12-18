@@ -7,6 +7,8 @@
 import { tailJSON } from './llm.js';
 import { gatherNews, rssReuse, kst, SENT_ICON } from './news.js';
 import { SPECS } from '../vendor/tradingagents-specs.mjs';
+import { isScalp, SCALP } from './sim.js';
+import { codeRegime } from './market.js';
 
 // TradingAgents 원문 지침을 직원 역할에 붙입니다 (영문 원문 그대로).
 const spec = (...names) => '\n\n아래는 TradingAgents(Tauric Research)의 원문 업무 지침입니다. 원문에 나오는 도구(price_history, technicals, returns_risk 등)는 이미 실행되었고 그 결과가 데이터로 주어졌다고 보세요. 주식 용어는 코인에 맞게 읽고, 답은 한국어로 합니다.\n<tradingagents_spec>\n' + names.map(n => SPECS[n]).join('\n\n') + '\n</tradingagents_spec>';
@@ -41,7 +43,9 @@ function preamble(name, ctx) {
     // 가중치·직급은 알려 주지 않습니다 (점수를 부풀리거나 몸을 사리는 쏠림 방지). 대신 어느 쪽 판단이 자주 틀렸는지만 객관적으로 알려 줍니다.
     ...(w && w.n >= 8 ? [habit(w)] : []),
     `당신은 '픽셀 트레이딩 펌'의 ${name}(${ROSTER[name]})입니다.`,
-    `우리 회사는 빗썸 원화 마켓 현물만 거래합니다. 사는 것(롱)만 되고 공매도는 없습니다. 보유 기간은 몇 시간입니다.`,
+    isScalp(c)
+      ? `우리 회사는 빗썸 원화 마켓 현물만 거래하는 ⚡스캘핑 회사입니다. 사는 것(롱)만 되고 공매도는 없습니다. 산 뒤 ${SCALP.checkMin}분에 점검해서 수익이 +${SCALP.keepPct}% 이상이면 손절선을 바짝 따라 올리며 더 들고, 아니면 정리합니다. 최대 ${SCALP.maxMin}분이면 정리합니다. 목표가에 닿으면 전량 팝니다. 그러니 "앞으로 ${SCALP.checkMin}~${SCALP.maxMin}분 안에 힘이 붙을까"만 보세요. 며칠·몇 시간짜리 이야기는 이번 매매와 상관이 적습니다. 매수는 결재 없이 바로 나갑니다.`
+      : `우리 회사는 빗썸 원화 마켓 현물만 거래합니다. 사는 것(롱)만 되고 공매도는 없습니다. 보유 기간은 몇 시간입니다.`,
     c.schedule.always
       ? `지금은 '시간 제한 없음' 모드라 반납 시각이 없습니다. 보유는 몇 시간이며, 시간 손절·추적 손절이 끝냅니다. 대표님이 폰을 자주 못 보니 결재가 늦을 수 있고, 몇 시간 안에 닿을 계획만 세우세요.`
       : `대표님은 군 복무 중이라 폰을 쓸 수 있을 때만 거래합니다. 오늘은 한국 시간 ${ctx.window} 까지이고, 끝나기 ${c.schedule.flattenMin}분 전에 모든 코인을 팝니다. 지금 남은 시간은 ${ctx.minutesLeft}분입니다.`,
@@ -53,8 +57,9 @@ function preamble(name, ctx) {
 
 const fmtPick = p => ({
   market: p.market, name: p.name, price: p.ticker.price, chg24h: p.ticker.chg24h, value24hKRW: p.ticker.value24hKRW,
+  ...(p.sf ? { scalp1m5m: p.sf } : {}),
   chart15m: { ...p.f, indicators: undefined }, book: p.book,
-  sim: p.sim?.mc && { note: 'SIM 몬테카를로·과거 비슷한 순간 (수수료 뺀 값, %)', verdict: p.sim.pass ? '통과' : '아깝게 탈락 (기준에 살짝 못 미침, 더 엄격히 볼 것)', paths: p.sim.mc.paths, holdBars15m: p.sim.bars, stopPct: p.sim.stopPct, targetPct: p.sim.targetPct, pWin: p.sim.mc.pWin, pTarget: p.sim.mc.pTarget, trendUsed48hPct: p.sim.mc.driftPct48h, volScale: p.sim.mc.volScale, pStop: p.sim.mc.pStop, ev: p.sim.mc.ev, p10: p.sim.mc.p10, p90: p.sim.mc.p90, analogN: p.sim.an?.n, analogWinRate: p.sim.an?.winRate, analogEv: p.sim.an?.ev }, kimchiPct: p.kimchi, global: p.global,
+  sim: p.sim?.mc && { note: 'SIM 몬테카를로·과거 비슷한 순간 (수수료 뺀 값, %)', verdict: p.sim.pass ? '통과' : '아깝게 탈락 (기준에 살짝 못 미침, 더 엄격히 볼 것)', paths: p.sim.mc.paths, holdMin: p.sim.bars * (p.sim.barMin || 15), stopPct: p.sim.stopPct, targetPct: p.sim.targetPct, pWin: p.sim.mc.pWin, pTarget: p.sim.mc.pTarget, trendUsed48hPct: p.sim.mc.driftPct48h, volScale: p.sim.mc.volScale, pStop: p.sim.mc.pStop, ev: p.sim.mc.ev, p10: p.sim.mc.p10, p90: p.sim.mc.p90, analogN: p.sim.an?.n, analogWinRate: p.sim.an?.winRate, analogEv: p.sim.an?.ev }, kimchiPct: p.kimchi, global: p.global,
   dailyRisk: p.risk && { volatility_pct: p.risk.volatility_pct, var_95_1d_pct: p.risk.var_95_1d_pct, max_drawdown: p.risk.max_drawdown }, vsBTC: p.vsBTC && { beta: p.vsBTC.beta, correlation: p.vsBTC.correlation },
 });
 
@@ -65,17 +70,20 @@ const analystSchema = obj({
 });
 
 async function taro(llm, ctx) {
+  const sc = isScalp(ctx.cfg);
   const r = await llm.ask({
-    system: preamble('TARO', ctx) + '\n15분봉 기준 수치를 읽어 몇 시간 안의 방향을 판단합니다. score 는 -2(강한 하락)~+2(강한 상승).' + spec('quant', 'technicalAnalysis'),
-    user: `후보 코인 차트 수치입니다. indicators 는 TradingAgents 계산 코드가 15분봉으로 계산한 값(정의·최신값·최근 32개 봉의 변화·교차)이고, risk 는 일봉 위험 지표입니다.\n${JSON.stringify(ctx.snap.picks.map(p => ({ market: p.market, name: p.name, price: p.ticker.price, ...p.f, dailyRisk: p.risk })))}\n각 코인마다 score, 한 줄 view, 근거 1~3개(숫자 포함)를 주세요. summary 는 말풍선용 한두 문장.`,
+    system: preamble('TARO', ctx) + (sc
+      ? `\n⚡스캘핑 차트 담당입니다. 1분봉·5분봉 수치(scalp1m5m)를 먼저 보고 앞으로 ${SCALP.checkMin}~${SCALP.maxMin}분의 방향을 판단합니다: 거래대금이 몰리는지(value5mVsAvg), 최근 몇 분의 힘(ret5m·ret15m·양봉 수), 1시간 범위에서 어디쯤인지(꼭대기 추격인지), 5분봉 RSI·EMA20·MACD. 15분봉은 큰 흐름 참고용입니다. score 는 -2(강한 하락)~+2(강한 상승).`
+      : '\n15분봉 기준 수치를 읽어 몇 시간 안의 방향을 판단합니다. score 는 -2(강한 하락)~+2(강한 상승).') + spec('quant', 'technicalAnalysis'),
+    user: `후보 코인 차트 수치입니다. ${sc ? 'scalp1m5m 은 1분봉·5분봉 수치이고, ' : ''}indicators 는 TradingAgents 계산 코드가 15분봉으로 계산한 값(정의·최신값·최근 32개 봉의 변화·교차)이고, risk 는 일봉 위험 지표입니다.\n${JSON.stringify(ctx.snap.picks.map(p => ({ market: p.market, name: p.name, price: p.ticker.price, ...(p.sf ? { scalp1m5m: p.sf } : {}), ...p.f, dailyRisk: p.risk })))}\n각 코인마다 score, 한 줄 view, 근거 1~3개(숫자 포함)를 주세요. summary 는 말풍선용 한두 문장.`,
     schema: analystSchema, effort: 'low', tier: 'collect', who: 'TARO',
   });
   return r.json;
 }
 async function diana(llm, ctx) {
   const r = await llm.ask({
-    system: preamble('DIANA', ctx) + '\n비트코인 대비 베타·상관(vsBTC, TradingAgents relativeOf 계산)도 봅니다. 호가 쏠림(imbalance: +면 매수벽 우세), 스프레드, 거래대금 급증(volZ), 김치 프리미엄으로 돈의 흐름을 봅니다. 김프가 평소보다 크게 높으면 과열, 마이너스면 국내 매도 우위로 봅니다.',
-    user: `후보 코인 수급 데이터:\n${JSON.stringify(ctx.snap.picks.map(p => ({ market: p.market, name: p.name, value24hKRW: p.ticker.value24hKRW, volZ: p.f.volZ, book: p.book, kimchiPct: p.kimchi, btcKimchiPct: ctx.snap.market.btcKimchi, globalChg24h: p.global?.chg, bithumbChg24h: p.ticker.chg24h, vsBTC: p.vsBTC })))}\n각 코인 score(-2~+2), view, 근거를 주세요.`,
+    system: preamble('DIANA', ctx) + (isScalp(ctx.cfg) ? `\n⚡스캘핑이라 지금 이 순간의 수급이 가장 중요합니다: 호가 쏠림과 스프레드(체결 밀림), 최근 5분 거래대금 급증(value5mVsAvg)을 먼저 봅니다.` : '') + '\n비트코인 대비 베타·상관(vsBTC, TradingAgents relativeOf 계산)도 봅니다. 호가 쏠림(imbalance: +면 매수벽 우세), 스프레드, 거래대금 급증(volZ), 김치 프리미엄으로 돈의 흐름을 봅니다. 김프가 평소보다 크게 높으면 과열, 마이너스면 국내 매도 우위로 봅니다.',
+    user: `후보 코인 수급 데이터:\n${JSON.stringify(ctx.snap.picks.map(p => ({ market: p.market, name: p.name, value24hKRW: p.ticker.value24hKRW, volZ: p.f.volZ, book: p.book, kimchiPct: p.kimchi, btcKimchiPct: ctx.snap.market.btcKimchi, globalChg24h: p.global?.chg, bithumbChg24h: p.ticker.chg24h, vsBTC: p.vsBTC, ...(p.sf ? { value5mVsAvg: p.sf.value5mVsAvg, ret5m: p.sf.ret5m, upBars10m: p.sf.upBars10m } : {}) })))}\n각 코인 score(-2~+2), view, 근거를 주세요.`,
     schema: analystSchema, effort: 'low', tier: 'collect', who: 'DIANA',
   });
   return r.json;
@@ -231,9 +239,12 @@ export const scoreNeed = regime => regime === 'risk_off' ? 2 : regime === 'neutr
 export async function runResearch(llm, ctx, io) {
   const ev = [];
   const note = io.note || (() => {});
+  const sc = isScalp(ctx.cfg);
+  // ⚡ 스캘핑: 뉴스(NOVA)·파생(LEVI)·시장 심리(VIBE)는 쉼. 시장 분위기는 코드가 정함 (빠르고 AI 0원)
+  if (sc) io.say('ZEN', '⚡ 스캘핑 회의: 차트(TARO)·수급(DIANA)만 보고 바로 토론합니다. 시장 분위기는 코드가 정합니다.');
   // 1) 애널리스트 (NOVA 먼저 시작하고 나머지는 동시에)
-  ['NOVA', 'TARO', 'DIANA', 'LEVI'].forEach(a => io.busy(a, true));
-  const novaP = nova(llm, ctx).then(r => {
+  (sc ? ['TARO', 'DIANA'] : ['NOVA', 'TARO', 'DIANA', 'LEVI']).forEach(a => io.busy(a, true));
+  const novaP = sc ? Promise.resolve({ summary: '', mood: '', news: [], items: [] }) : nova(llm, ctx).then(r => {
     note('NOVA', { summary: r.summary, sections: [
       { h: '오늘 시장 분위기', items: r.mood ? [{ t: r.mood }] : [] },
       { h: r.src === 'rss' ? '받은 기사 (🟢호재 🔴악재 ⚪중립)' : '찾아본 뉴스·공지', items: r.news.map(x => ({ t: (x.sentiment ? `${SENT_ICON[x.sentiment] || ''} ${x.sentiment}${x.impact === '큼' ? '·영향 큼' : ''} | ` : '') + x.title, sub: [x.source, x.time, x.market && x.market !== '*' ? coinName(ctx, x.market) : ''].filter(Boolean).join(' · '), body: x.summary, url: x.url })) },
@@ -244,14 +255,22 @@ export async function runResearch(llm, ctx, io) {
   const [t, d, l] = await Promise.all([
     taro(llm, ctx).then(r => { note('TARO', analystNote(ctx, r, '차트로 본 코인별 점수')); io.busy('TARO', false); io.say('TARO', r.summary); return r; }),
     diana(llm, ctx).then(r => { note('DIANA', analystNote(ctx, r, '호가·거래대금·김프로 본 점수')); io.busy('DIANA', false); io.say('DIANA', r.summary); return r; }),
-    levi(llm, ctx).then(r => { note('LEVI', analystNote(ctx, r, '펀딩비·미결제약정·롱숏으로 본 점수')); io.busy('LEVI', false); io.say('LEVI', r.summary); return r; })
+    sc ? Promise.resolve({ summary: '', items: [] }) : levi(llm, ctx).then(r => { note('LEVI', analystNote(ctx, r, '펀딩비·미결제약정·롱숏으로 본 점수')); io.busy('LEVI', false); io.say('LEVI', r.summary); return r; })
       .catch(e => { io.busy('LEVI', false); io.say('LEVI', `파생 데이터를 보지 못했습니다 (${e.message}). 이번엔 빠질게요.`); return { summary: '', items: [] }; }),
   ]);
   const n = await novaP;
-  io.busy('VIBE', true);
-  const v = await vibe(llm, ctx, n.mood);
-  note('VIBE', { summary: v.summary, sections: [{ h: `시장 판정: ${{ risk_on: '위험 선호', neutral: '중립', risk_off: '위험 회피' }[v.regime] || v.regime}`, items: (v.evidence || []).map(e => ({ t: e })) }] });
-  io.busy('VIBE', false); io.say('VIBE', v.summary);
+  const REG = { risk_on: '위험 선호', neutral: '중립', risk_off: '위험 회피' };
+  let v;
+  if (sc) {
+    const cr = codeRegime(ctx.snap.market);
+    v = { ...cr, summary: `시장 분위기(코드 판정): ${REG[cr.regime]} · ${cr.evidence.join(', ')}` };
+    io.say('ZEN', v.summary);
+  } else {
+    io.busy('VIBE', true);
+    v = await vibe(llm, ctx, n.mood);
+    note('VIBE', { summary: v.summary, sections: [{ h: `시장 판정: ${REG[v.regime] || v.regime}`, items: (v.evidence || []).map(e => ({ t: e })) }] });
+    io.busy('VIBE', false); io.say('VIBE', v.summary);
+  }
   tagEvidence('T', t, ev); tagEvidence('D', d, ev); tagEvidence('N', n, ev); tagEvidence('L', l, ev);
   (v.evidence || []).forEach(e => ev.push({ id: `V${ev.length + 1}`, market: '*', text: e }));
 
@@ -301,21 +320,23 @@ export async function runResearch(llm, ctx, io) {
     // 4) ZEN 판정
     io.busy('ZEN', true);
     const z = (await llm.ask({
-      system: preamble('ZEN', ctx) + '\n토론을 심판합니다. 말을 잘한 쪽이 아니라 근거가 강한 쪽을 고릅니다. 양쪽 근거를 비교해 더 강한 쪽으로 판정하세요. 양쪽 다 일리 있다는 이유만으로 HOLD로 피하지 마세요. HOLD는 근거가 정말 팽팽하거나 판단할 데이터가 없을 때만 씁니다. 최종 매수 여부는 ACE가 한 번 더 깐깐하게 보고, 손절·손실 한도는 코드가 지키므로 당신은 근거의 강약 판정에 집중하세요. conviction 은 근거의 강도를 솔직하게 매기세요. 무효화 조건(이렇게 되면 틀린 것)을 꼭 적습니다. ' + WAIT_RULE + ' 판정 전에 아래 thesis-review 방식으로 강세 주장을 시험하세요.' + spec('thesisReview'),
+      system: preamble('ZEN', ctx) + '\n토론을 심판합니다. 말을 잘한 쪽이 아니라 근거가 강한 쪽을 고릅니다. 양쪽 근거를 비교해 더 강한 쪽으로 판정하세요. 양쪽 다 일리 있다는 이유만으로 HOLD로 피하지 마세요. HOLD는 근거가 정말 팽팽하거나 판단할 데이터가 없을 때만 씁니다. 최종 매수 여부는 ACE가 한 번 더 깐깐하게 보고, 손절·손실 한도는 코드가 지키므로 당신은 근거의 강약 판정에 집중하세요. conviction 은 근거의 강도를 솔직하게 매기세요. 무효화 조건(이렇게 되면 틀린 것)을 꼭 적습니다. ' + waitRule(ctx.cfg) + ' 판정 전에 아래 thesis-review 방식으로 강세 주장을 시험하세요.' + spec('thesisReview'),
       user: `${dataText}\n\n토론:\n${debate}`,
-      schema: obj({ verdict: { type: 'string', enum: ['BUY', 'HOLD', 'AVOID'] }, conviction: num, thesis: str, key_evidence: arr(str), invalidation: str, wait_price: num, summary: str }),
+      schema: obj({ verdict: { type: 'string', enum: ['BUY', 'HOLD', 'AVOID'] }, conviction: num, thesis: str, key_evidence: arr(str), invalidation: str, wait_price: num, ...(sc ? { breakout_price: num } : {}), summary: str }),
       effort: 'high', who: 'ZEN',
     })).json;
     z.conviction = clamp(z.conviction, 0, 100);
     note('ZEN', { summary: z.summary, sections: [{ h: `${pick.name} 판정: ${z.verdict} · 확신 ${z.conviction}`, items: [{ t: '논리', body: z.thesis }, { t: '핵심 근거', body: (z.key_evidence || []).join(' / ') }, { t: '이렇게 되면 틀린 것', body: z.invalidation }] }] });
     io.busy('ZEN', false); io.say('ZEN', `${z.summary} (판정 ${z.verdict}, 확신 ${z.conviction})`);
     const out = { ...base, market: pick.market, name: pick.name, pick, debate: hist, zen: z, lessons };
-    if (z.verdict !== 'BUY') return { ...out, decision: z.verdict === 'AVOID' ? 'AVOID' : 'HOLD', reason: 'zen', wait: z.verdict === 'HOLD' ? waitOf(z.wait_price, out, 'ZEN') : null };
+    if (z.verdict !== 'BUY') return { ...out, decision: z.verdict === 'AVOID' ? 'AVOID' : 'HOLD', reason: 'zen', wait: z.verdict === 'HOLD' ? planOf(z, out, 'ZEN', ctx.cfg) : null };
 
     // 5) BLITZ 트레이더 계획
     io.busy('BLITZ', true);
     const plan = (await llm.ask({
-      system: preamble('BLITZ', ctx) + `\n매매 계획을 숫자로 냅니다. 손절가는 최근 저점·VWAP·ATR(15분봉 ${pick.f.atr}, ${pick.f.atrPct}%)을 보고 정하고, 목표가는 손절 폭의 1.5배 이상이어야 합니다. 남은 시간 안에 닿을 만한 목표여야 합니다.`,
+      system: preamble('BLITZ', ctx) + (sc
+        ? `\n⚡스캘핑 전문 트레이더입니다. 매매 계획을 숫자로 냅니다. 손절가는 1분봉·5분봉의 최근 저점과 5분봉 ATR(${pick.sf?.m5?.atrPct ?? pick.sim?.atr5 ?? '?'}%)을 보고 현재가 아래 ${SCALP.stopMin}~${SCALP.stopMax}% 안에서 정하고, 목표가는 손절 폭의 ${SCALP.targetMult}배 이상이면서 ${SCALP.maxMin}분 안에 닿을 만한 곳(최근 1시간 고점·저항 근처)이어야 합니다. 체결 밀림을 생각해 너무 빡빡한 손절은 피하세요.`
+        : `\n매매 계획을 숫자로 냅니다. 손절가는 최근 저점·VWAP·ATR(15분봉 ${pick.f.atr}, ${pick.f.atrPct}%)을 보고 정하고, 목표가는 손절 폭의 1.5배 이상이어야 합니다. 남은 시간 안에 닿을 만한 목표여야 합니다.`),
       user: `${dataText}\n\nZEN 판정: ${JSON.stringify(z)}\n현재가 ${pick.ticker.price}원. 하루 95% VaR ${pick.risk?.var_95_1d_pct ?? '?'}%.`,
       schema: obj({ stop_price: num, target_price: num, size_pct: num, rationale: str, summary: str }),
       effort: 'medium', who: 'BLITZ',
@@ -326,7 +347,7 @@ export async function runResearch(llm, ctx, io) {
     // 6) GUARD 리스크 팀 (공격·중립·보수 세 관점 + 사전 부검)
     io.busy('GUARD', true);
     const g = (await llm.ask({
-      system: preamble('GUARD', ctx) + '\n리스크 팀 세 명(공격형, 중립형, 보수형)의 의견을 각각 한두 문장으로 쓰고, "이 거래가 실패했다면 이유는?"(사전 부검)을 적은 뒤 결론을 냅니다. 당신의 주된 일은 막는 것이 아니라 크기를 정하는 것입니다: 위험이 보이면 size_multiplier 를 줄이세요 (0.25~1). approve=false(반대)는 구체적인 위험이 있을 때만 씁니다: 유의 종목·입출금 중단 같은 거래소 공지, 직전 급등 뒤 과열(짧은 시간에 크게 오르고 거래대금이 꺼짐), 손절가가 의미 없을 만큼 변동성이 큼, 데이터가 틀려 보임. 그냥 불확실하다는 이유로는 반대하지 말고 크기를 줄이세요. 반대하면 premortem 에 그 구체적인 위험을 적으세요.' + spec('risk', 'riskAssessment', 'scenarioAnalysis'),
+      system: preamble('GUARD', ctx) + '\n리스크 팀 세 명(공격형, 중립형, 보수형)의 의견을 각각 한두 문장으로 쓰고, "이 거래가 실패했다면 이유는?"(사전 부검)을 적은 뒤 결론을 냅니다. 당신의 주된 일은 막는 것이 아니라 크기를 정하는 것입니다: 위험이 보이면 size_multiplier 를 줄이세요 (0.25~1). approve=false(반대)는 구체적인 위험이 있을 때만 씁니다: 유의 종목·입출금 중단 같은 거래소 공지, 직전 급등 뒤 과열(짧은 시간에 크게 오르고 거래대금이 꺼짐), 손절가가 의미 없을 만큼 변동성이 큼, 데이터가 틀려 보임. 그냥 불확실하다는 이유로는 반대하지 말고 크기를 줄이세요. 반대하면 premortem 에 그 구체적인 위험을 적으세요.' + (sc ? ' ⚡스캘핑에서 특히 볼 위험: 호가 차이·얇은 호가로 인한 체결 밀림, 몇 분 사이 급등한 꼭대기 추격, 거래대금이 꺼지는데 가격만 오른 경우.' : '') + spec('risk', 'riskAssessment', 'scenarioAnalysis'),
       user: `${dataText}\n일봉 위험 지표(TradingAgents riskOf): ${JSON.stringify(pick.risk)}\n비트코인 대비(relativeOf): ${JSON.stringify(pick.vsBTC)}\n\nZEN 판정: ${JSON.stringify(z)}\nBLITZ 계획: ${JSON.stringify(plan)}\n회사 상황: 오늘 거래 ${ctx.day.trades}회, 오늘 손익 ${Math.round(ctx.day.realized)}원, 보유 ${ctx.openCount}개`,
       schema: obj({ aggressive: str, neutral: str, conservative: str, premortem: str, approve: bool, size_multiplier: num, summary: str }),
       effort: 'medium', who: 'GUARD',
@@ -335,19 +356,20 @@ export async function runResearch(llm, ctx, io) {
     note('GUARD', { summary: g.summary, sections: [{ h: `리스크 검토: ${g.approve ? '통과' : '반대'} · 크기 ×${g.size_multiplier}`, items: [{ t: '공격형', body: g.aggressive }, { t: '중립형', body: g.neutral }, { t: '보수형', body: g.conservative }, { t: '실패한다면 이유는', body: g.premortem }] }] });
     io.busy('GUARD', false); io.say('GUARD', g.summary);
     if (!g.approve || g.size_multiplier === 0) return { ...out, plan, guard: g, decision: 'HOLD', reason: 'guard' };
+    out.guardMult = g.size_multiplier;
 
     // 7) ACE 최종 판정
     io.busy('ACE', true);
     const a = (await llm.ask({
-      system: preamble('ACE', ctx) + '\n회사의 최종 판정을 내립니다. 모든 보고를 보고 BUY 또는 HOLD. confidence 는 0~100 이며, 이 숫자는 나중에 실제 결과로 채점됩니다. 과신하지 마세요. ' + WAIT_RULE.replace('verdict', 'decision'),
+      system: preamble('ACE', ctx) + '\n회사의 최종 판정을 내립니다. 모든 보고를 보고 BUY 또는 HOLD. confidence 는 0~100 이며, 이 숫자는 나중에 실제 결과로 채점됩니다. 과신하지 마세요. ' + waitRule(ctx.cfg).replace('verdict', 'decision'),
       user: `${dataText}\n\n토론:\n${debate}\nZEN: ${JSON.stringify(z)}\nBLITZ 계획: ${JSON.stringify(plan)}\nGUARD: ${JSON.stringify(g)}`,
-      schema: obj({ decision: { type: 'string', enum: ['BUY', 'HOLD'] }, confidence: num, wait_price: num, summary: str }),
+      schema: obj({ decision: { type: 'string', enum: ['BUY', 'HOLD'] }, confidence: num, wait_price: num, ...(sc ? { breakout_price: num } : {}), summary: str }),
       effort: 'high', who: 'ACE',
     })).json;
     a.confidence = clamp(a.confidence, 0, 100);
     note('ACE', { summary: a.summary, sections: [{ h: `최종: ${a.decision} · 확신 ${a.confidence}`, items: [{ t: pick.name, body: a.summary }] }] });
     io.busy('ACE', false); io.say('ACE', `${a.summary} (최종: ${a.decision}, 확신 ${a.confidence})`);
-    return { ...out, plan, guard: g, ace: a, decision: a.decision, reason: 'ace', wait: a.decision === 'HOLD' ? waitOf(a.wait_price, out, 'ACE') : null };
+    return { ...out, plan, guard: g, ace: a, decision: a.decision, reason: 'ace', wait: a.decision === 'HOLD' ? planOf(a, { ...out, ace: a }, 'ACE', ctx.cfg) : null };
   };
 
   // 1순위가 떨어지면, 점수 기준을 넘은 다음 순위도 같은 기준으로 심사 (기준은 낮추지 않음, 통과하면 바로 멈춤)
@@ -361,7 +383,7 @@ export async function runResearch(llm, ctx, io) {
       const f = results[i - 1];
       io.say('ZEN', `${i}순위 ${f.name}은(는) ${STOP_WHY[f.reason] || '통과하지 못했'}습니다. ${i + 1}순위 ${c.name}도 점수 ${c.total}로 기준(${need}점)을 넘었으니 같은 기준으로 심사합니다.`);
     }
-    io.gather?.(['NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI'], ['BULL', 'BEAR', 'ZEN']); // 📄 자료 정리 끝 → 토론 팀에게 서류
+    io.gather?.(sc ? ['TARO', 'DIANA'] : ['NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI'], ['BULL', 'BEAR', 'ZEN']); // 📄 자료 정리 끝 → 토론 팀에게 서류
     const r = await judge(c);
     results.push(r);
     if (passes(r, ctx)) break;
@@ -391,18 +413,39 @@ const STOP_WHY = { zen: '토론 판정에서 멈췄', guard: '리스크 검토�
 // 눌림 대기: "좋은데 지금은 비싸다"면 더 낮은 진입가를 적게 하고, 코드가 그 가격을 기다림
 export const WAIT_MIN = 60;
 const WAIT_RULE = 'verdict 가 HOLD 이고 그 이유가 "근거는 괜찮은데 지금 가격이 비싸다"(급등 직후·과열·VWAP나 EMA20에서 멀리 떨어짐)라면, 사도 될 만한 더 낮은 가격(지지선·VWAP·EMA20 근처)을 wait_price 에 원 단위로 적으세요. 현재가보다 낮아야 하고, 그 가격에 오면 손절·목표 계획이 말이 되어야 합니다. 그런 경우가 아니면(근거 자체가 약함, 하락 추세, 위험 공지 등) wait_price 는 0.';
-export function waitOf(price, out, by, now = Date.now()) {
-  const p = out.pick?.ticker?.price, atr = out.pick?.f?.atrPct || 1;
+// ⚡ 스캘핑 작전: 눌림(wait_price, 아래) 또는 돌파(breakout_price, 위). 조건이 맞으면 코드가 몇 초 안에 바로 삼
+const SCALP_RULE = `verdict 가 HOLD 이지만 "조건이 맞으면 사겠다"는 작전이 있으면 숫자로 적으세요. (1) 눌림: 근거는 괜찮은데 지금 꼭대기라 비싸면, 사도 될 더 낮은 가격(1분·5분봉 지지선·VWAP 근처, 현재가보다 0.1~2% 아래)을 wait_price 에. (2) 돌파: 저항 바로 아래라 "거래량이 붙어 이 가격을 넘으면 산다"면 그 가격(현재가보다 0.1~1.5% 위)을 breakout_price 에. 둘 다 아니면(근거 약함·하락 추세·위험) 0. 하나만 적으세요. 그 가격에 오면 회의 없이 바로 사니, 그 가격에서 손절·목표 계획이 말이 되어야 합니다.`;
+const waitRule = cfg => isScalp(cfg) ? SCALP_RULE : WAIT_RULE;
+// ZEN·ACE 판정 → 대기 작전 (눌림 또는 ⚡돌파)
+export function planOf(j, out, by, cfg, now = Date.now()) {
+  if (isScalp(cfg) && Number(j.breakout_price) > 0) return breakoutOf(j.breakout_price, out, by, now);
+  return waitOf(j.wait_price, out, by, now, isScalp(cfg));
+}
+export function breakoutOf(price, out, by, now = Date.now()) {
+  const p = out.pick?.ticker?.price, w = Number(price);
+  if (!(p > 0 && w > p)) return null;
+  const upPct = (w / p - 1) * 100;
+  if (upPct < 0.1 || upPct > 1.5) return null;
+  const w0 = waitBase(out, w, p, by, now, true);
+  return { ...w0, kind: 'breakout', upPct: +upPct.toFixed(2), dropPct: 0 };
+}
+export function waitOf(price, out, by, now = Date.now(), scalp = false) {
+  const p = out.pick?.ticker?.price, atr = scalp ? (out.pick?.sf?.m5?.atrPct || out.pick?.sim?.atr5 || 0.4) : (out.pick?.f?.atrPct || 1);
   const w = Number(price);
   if (!(p > 0 && w > 0 && w < p)) return null;
   const dropPct = (1 - w / p) * 100;
-  const maxDrop = clamp(3 * atr, 0.5, 5); // 한 시간 안에 닿을 만한 거리만
-  if (dropPct > maxDrop || dropPct < 0.2) return null;
+  const maxDrop = scalp ? clamp(3 * atr, 0.3, 2) : clamp(3 * atr, 0.5, 5); // 기다리는 시간 안에 닿을 만한 거리만
+  if (dropPct > maxDrop || dropPct < (scalp ? 0.1 : 0.2)) return null;
+  return { ...waitBase(out, w, p, by, now, scalp), dropPct: +dropPct.toFixed(2) };
+}
+function waitBase(out, w, p, by, now, scalp) {
+  const atr = scalp ? (out.pick?.sf?.m5?.atrPct || out.pick?.sim?.atr5 || 0.4) : (out.pick?.f?.atrPct || 1);
   const item = r => (r?.items || []).find(i => i.market === out.market) || null;
   const a = out.analysts || {};
   return {
-    market: out.market, name: out.name, entry: +w.toPrecision(8), ref: p, dropPct: +dropPct.toFixed(2), atrPct: atr, by,
-    setAt: now, expiresAt: now + WAIT_MIN * 60e3, regime: out.regime,
+    market: out.market, name: out.name, entry: +w.toPrecision(8), ref: p, atrPct: atr, by, kind: 'dip', scalp: !!scalp,
+    setAt: now, expiresAt: now + (scalp ? SCALP.waitMin : WAIT_MIN) * 60e3, regime: out.regime,
+    ...(scalp ? { conf: out.ace?.confidence ?? out.zen?.conviction ?? null, guardMult: out.guardMult ?? null } : {}),
     zen: out.zen && { thesis: out.zen.thesis, invalidation: out.zen.invalidation, key_evidence: out.zen.key_evidence, conviction: out.zen.conviction, summary: out.zen.summary },
     bull: (out.debate || []).filter(d => d.who === 'BULL').map(d => d.text).pop() || '',
     bear: (out.debate || []).filter(d => d.who === 'BEAR').map(d => d.text).pop() || '',

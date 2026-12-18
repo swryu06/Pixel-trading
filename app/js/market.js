@@ -1,8 +1,8 @@
 // 시장 스냅샷: 후보 코인 고르기 + 차트·수급·김프 수치 (AI 호출 없음)
 import { binancePrices, binanceDerivs } from './bithumb.js';
-import { normCandles, features, bookImbalance, kimchi, quickScore } from './ta.js';
+import { normCandles, features, bookImbalance, kimchi, quickScore, scalpFeatures } from './ta.js';
 import { riskOf, relativeOf } from '../vendor/upstream.mjs';
-import { simCoin } from './sim.js';
+import { simCoin, isScalp } from './sim.js';
 
 // 일봉 → TradingAgents riskOf/relativeOf 입력 (코인은 1년 365일)
 const daily = cs => ({ dates: cs.map(k => k.candle_date_time_kst.slice(0, 10)), values: cs.map(k => +k.trade_price), perYear: 365 });
@@ -94,7 +94,7 @@ export async function snapshot(api, cfg, log = () => {}, { minutesLeft = 240 } =
 
   const usdt = byM['KRW-USDT'] ? +byM['KRW-USDT'].trade_price : null;
   const btc = byM['KRW-BTC'];
-  const scored = [];
+  const scored = [], scalp = isScalp(cfg);
   await mapLimit(pool, 6, async m => {
     try {
       const c15 = normCandles(await api.candles(m, 15, 200));
@@ -102,7 +102,8 @@ export async function snapshot(api, cfg, log = () => {}, { minutesLeft = 240 } =
       if (c15.length < 60 || c60.length < 50) return;
       const f = features(c15, c60);
       const sp = spreadCost(spreads, m);
-      scored.push({ market: m, name: names[m] || m, f, q: quickScore(f), fav: fav.includes(m), sim: { ...simCoin(c15, f, cfg, minutesLeft, c60, sp), price: f.price, atr: f.atrPct, spread: sp } });
+      const c5 = scalp ? normCandles(await api.candles(m, 5, 200)) : null; // ⚡ 스캘핑은 5분봉으로 시뮬
+      scored.push({ market: m, name: names[m] || m, f, c5, q: quickScore(f), fav: fav.includes(m), sim: { ...simCoin(c15, f, cfg, minutesLeft, c60, sp, c5), price: f.price, atr: f.atrPct, spread: sp } });
     } catch (e) { log(`${m} 차트 실패: ${e.message}`); }
   });
   scored.sort((a, b) => (b.q + (b.fav ? 0.3 : 0)) - (a.q + (a.fav ? 0.3 : 0)));
@@ -150,6 +151,8 @@ export async function snapshot(api, cfg, log = () => {}, { minutesLeft = 240 } =
     p.global = global[sym] || null;
     p.deriv = derivs[sym] || null;
     p.kimchi = p.global ? kimchi(p.ticker.price, usdt, p.global.price) : null;
+    if (scalp) { p.sf = scalpFeatures(normCandles(await api.candles(p.market, 1, 120).catch(() => [])), p.c5); }
+    delete p.c5;
   }
   const breadthUp = tickers.filter(t => t.signed_change_rate > 0).length / (tickers.length || 1);
   return {
@@ -175,11 +178,23 @@ export async function coinPick(api, cfg, market, name, minutesLeft = 240) {
   const f = features(c15, c60);
   const [ob] = await api.orderbook([market]).catch(() => []);
   const sp = Number.isFinite(spreadPct(ob)) ? +spreadPct(ob).toFixed(3) : MAX_SPREAD_PCT;
-  const sim = { ...simCoin(c15, f, cfg, minutesLeft, c60, sp), price: f.price, atr: f.atrPct, spread: sp };
+  const c5 = isScalp(cfg) ? normCandles(await api.candles(market, 5, 200)) : null;
+  const sim = { ...simCoin(c15, f, cfg, minutesLeft, c60, sp, c5), price: f.price, atr: f.atrPct, spread: sp };
   const team = teamCheck(f, null, btc ? +btc.signed_change_rate * 100 : NaN, cfg);
   return {
     market, name, f, q: quickScore(f), sim, team,
     ticker: { price: +tk.trade_price, chg24h: +(tk.signed_change_rate * 100).toFixed(2), value24hKRW: Math.round(tk.acc_trade_price_24h) },
     book: bookImbalance(ob),
+    ...(c5 ? { sf: scalpFeatures(normCandles(await api.candles(market, 1, 120).catch(() => [])), c5) } : {}),
   };
+}
+
+// ⚡ 스캘핑 모드: 시장 심리 직원(VIBE) 대신 코드가 시장 분위기를 정함 (AI 0원)
+//  비트코인 24시간 -3% 이하이거나 오르는 코인이 30% 미만이면 위험 회피, 비트코인 +1% 이상이고 오르는 코인이 55% 이상이면 위험 선호
+export function codeRegime(m = {}) {
+  const b = m.btcChg24h, up = m.breadthUpPct;
+  const ev = [`비트코인 24시간 ${b ?? '?'}%`, `오르는 코인 ${up ?? '?'}%`];
+  if ((Number.isFinite(b) && b <= -3) || (Number.isFinite(up) && up < 30)) return { regime: 'risk_off', evidence: ev };
+  if (Number.isFinite(b) && b >= 1 && Number.isFinite(up) && up >= 55) return { regime: 'risk_on', evidence: ev };
+  return { regime: 'neutral', evidence: ev };
 }

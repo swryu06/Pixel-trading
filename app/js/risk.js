@@ -1,4 +1,5 @@
 // 코드 안전장치. AI가 무엇을 말해도 여기를 넘을 수 없습니다.
+import { SCALP, scalpTrail } from './sim.js';
 export const MIN_ORDER_KRW = 5000;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
@@ -19,12 +20,14 @@ export function entryBlock({ ph, st, cfg, equity, unrealized = 0, market }) {
 }
 
 // AI 계획 → 실제 주문 크기 (손절까지 가도 자본의 riskPerTradePct 만 잃게)
-export function sizePlan({ price, plan, atrPct, cfg, equity, cash, guardMult = 1, dayLossLeftKRW = Infinity }) {
+// scalp: ⚡ 스캘핑이면 atrPct 는 5분봉 ATR, 손절 폭은 SCALP.stopMin~stopMax 안
+export function sizePlan({ price, plan, atrPct, cfg, equity, cash, guardMult = 1, dayLossLeftKRW = Infinity, scalp = false }) {
   const rt = roundTripPct(cfg);
   let stopPct = plan.stop_price > 0 && plan.stop_price < price ? (price - plan.stop_price) / price * 100 : 1.5 * atrPct;
-  stopPct = clamp(stopPct, Math.max(0.6, atrPct || 0), 5);
+  stopPct = scalp ? clamp(stopPct || SCALP.stopMax, SCALP.stopMin, SCALP.stopMax) : clamp(stopPct, Math.max(0.6, atrPct || 0), 5);
   let targetPct = plan.target_price > price ? (plan.target_price - price) / price * 100 : 0;
-  targetPct = Math.max(targetPct, stopPct * 1.5, rt * 3);
+  targetPct = scalp ? clamp(targetPct, Math.max(stopPct * SCALP.targetMult, rt * 3), Math.max(SCALP.targetMax, stopPct * SCALP.targetMult)) // ⚡ 60분 안에 닿을 만한 곳까지만
+    : Math.max(targetPct, stopPct * 1.5, rt * 3);
   const riskKRW = Math.min(equity * cfg.riskPerTradePct / 100, dayLossLeftKRW);
   const byRisk = riskKRW / ((stopPct + rt) / 100);
   const byCap = equity * cfg.maxPositionPct / 100;
@@ -45,6 +48,7 @@ export function sizePlan({ price, plan, atrPct, cfg, equity, cash, guardMult = 1
 export function checkExit(pos, price, ph, cfg, now = Date.now()) {
   if (ph.phase === 'flatten' || ph.phase === 'off') return 'cutoff';
   if (price <= pos.stop) return 'stop';
+  if (pos.scalp) return scalpExit(pos, price, cfg, now);
   const R = pos.entry - pos.initStop;
   if (pos.partialDone) {
     // 절반 판 뒤: 최고가에서 trailPct 만큼 떨어지면 나머지를 팜
@@ -97,5 +101,29 @@ export function coinProtect(done, market, now = Date.now(), P = PROTECT) {
   const week = mine.filter(t => now - at(t) <= P.coinDays * 86400e3);
   const net = week.reduce((s, t) => s + (t.pnl || 0), 0);
   if (week.length >= P.coinMinTrades && net < 0) return `🛡 보호: ${mine[0].name || market}은 최근 ${P.coinDays}일 ${week.length}번 거래 합계 ${Math.round(net).toLocaleString()}원 손실이라 쉽니다`;
+  return '';
+}
+
+// ⚡ 스캘핑 보유 점검 (5초마다): 목표가 전량 익절 · +1R 본전 · 20분 점검(수익 keepPct 이상이면 계속, 아니면 정리)
+//  · 점검 뒤 최고가 추적 · 60분이면 정리. 손절은 위에서 언제든.
+//  돌려주는 값: target · scalptime(20분 점검 정리) · scalpmax(60분 정리) · trail(손절선 올림/점검 통과) · ''
+export function scalpExit(pos, price, cfg, now = Date.now()) {
+  if (price >= pos.target) return 'target';
+  const age = now - pos.openedAt, be = pos.entry * (1 + roundTripPct(cfg) / 100);
+  if (age >= SCALP.maxMin * 60e3) return 'scalpmax';
+  if (pos.checked) {
+    pos.peak = Math.max(pos.peak || price, price);
+    const ts = pos.peak * (1 - (pos.trailPct || scalpTrail((pos.entry - pos.initStop) / pos.entry * 100)) / 100);
+    if (ts > pos.stop) { pos.stop = ts; return 'trail'; }
+    return '';
+  }
+  if (age >= SCALP.checkMin * 60e3) {
+    if (price < pos.entry * (1 + SCALP.keepPct / 100)) return 'scalptime';
+    pos.checked = true; pos.peak = price;
+    pos.trailPct = scalpTrail((pos.entry - pos.initStop) / pos.entry * 100);
+    pos.stop = Math.max(pos.stop, be, price * (1 - pos.trailPct / 100));
+    return 'trail';
+  }
+  if (price >= pos.entry + (pos.entry - pos.initStop) && pos.stop < be) { pos.stop = be; return 'trail'; }
   return '';
 }

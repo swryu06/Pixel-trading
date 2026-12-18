@@ -1,0 +1,202 @@
+// ⚡ 20분 스캘핑: 시뮬 규칙 · 보유 점검 · 크기 · 시장 분위기 · 회의 · 작전 실행
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { walk, simCoin, SCALP, scalpPlan, isScalp } from '../../app/js/sim.js';
+import { scalpExit, checkExit, sizePlan } from '../../app/js/risk.js';
+import { codeRegime } from '../../app/js/market.js';
+import { scalpFeatures } from '../../app/js/ta.js';
+import { runResearch } from '../../app/js/agents.js';
+import { DEFAULT_SETTINGS } from '../../app/js/store.js';
+import * as J from '../../app/js/journal.js';
+
+const L = x => Math.log(1 + x / 100);
+const bar = (o, h, l, c) => [L(o), L(h), L(l), L(c)]; // 직전 종가 대비 %
+
+test('기본 보유 스타일은 스캘핑', () => {
+  assert.equal(DEFAULT_SETTINGS.style, 'scalp');
+  assert.equal(isScalp(DEFAULT_SETTINGS), true);
+  assert.equal(isScalp({ style: 'swing' }), false);
+});
+
+test('시뮬 규칙: 20분 점검에서 +0.3% 못 가면 정리, 넘으면 추적, 목표가면 전량', () => {
+  const opt = { stopPct: 0.7, targetPct: 1.2, rtPct: 0.2, checkBar: 4, keepPct: 0.3, trailPct: 0.35 };
+  const flat = Array(12).fill(bar(0, 0.05, -0.05, 0));
+  assert.equal(walk(flat, opt).out, 'time');
+  const up = [bar(0, 0.2, -0.05, 0.15), bar(0, 0.2, -0.05, 0.15), bar(0, 0.1, -0.05, 0.05), bar(0, 0.1, -0.05, 0.05), bar(0, 0.2, 0, 0.2), bar(0, 0.1, -0.6, -0.5)];
+  const r = walk(up, opt);
+  assert.equal(r.out, 'breakeven'); // 점검 통과 뒤 최고가에서 0.35% 빠져 정리 (수익 쪽)
+  assert.ok(r.pct > 0.2, String(r.pct));
+  const tgt = [bar(0, 1.3, -0.1, 1.0)];
+  assert.equal(walk(tgt, opt).out, 'target');
+  assert.equal(walk([bar(0, 0.1, -0.8, -0.6)], opt).out, 'stop');
+});
+
+function c5(n, drift, seed = 3) {
+  let s = seed, p = 1000; const out = [];
+  const r = () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648 - 0.5; };
+  for (let i = 0; i < n; i++) { const o = p; p = p * (1 + drift + r() * 0.003); out.push({ t: i * 300000, open: o, close: p, high: Math.max(o, p) * 1.001, low: Math.min(o, p) * 0.999, volume: 1 }); }
+  return out;
+}
+test('스캘핑 시뮬은 5분봉으로 최대 60분을 봄', () => {
+  const cfg = { ...DEFAULT_SETTINGS, simPaths: 3000, simMinWin: 40 };
+  const up = simCoin(c5(250, 0.002), { atrPct: 1 }, cfg, 240, null, 0.05, c5(250, 0.002));
+  const down = simCoin(c5(250, -0.002), { atrPct: 1 }, cfg, 240, null, 0.05, c5(250, -0.002));
+  assert.equal(up.scalp, true); assert.equal(up.bars, 12); assert.equal(up.barMin, 5);
+  assert.ok(up.stopPct >= SCALP.stopMin && up.stopPct <= SCALP.stopMax);
+  assert.equal(up.pass, true, up.why);
+  assert.equal(down.pass, false);
+  // 반납까지 시간이 짧으면 그만큼만
+  assert.equal(simCoin(c5(250, 0.002), { atrPct: 1 }, cfg, 65, null, 0, c5(250, 0.002)).bars, 7); // 65분 - 반납 정리 30분 = 35분 → 5분봉 7개
+  assert.equal(simCoin([], {}, cfg, 240, null, 0, null).pass, false);
+});
+
+test('스캘핑 손절·목표: 손절 0.5~1.2%, 목표는 손절의 1.7배 이상', () => {
+  assert.deepEqual(scalpPlan(0.1, 0.2), { stopPct: 0.5, targetPct: 0.85 });
+  assert.equal(scalpPlan(2, 0.2).stopPct, 1.2);
+  const cfg = { ...DEFAULT_SETTINGS };
+  const sz = sizePlan({ price: 1000, plan: { stop_price: 950, target_price: 1010 }, atrPct: 0.4, cfg, equity: 1e6, cash: 1e6, scalp: true });
+  assert.equal(sz.stopPct, 1.2);
+  const far = sizePlan({ price: 1000, plan: { stop_price: 993, target_price: 1050 }, atrPct: 0.4, cfg, equity: 1e6, cash: 1e6, scalp: true });
+  assert.equal(far.targetPct, 2.5); // 목표 +5%는 60분 스캘핑에 너무 멀어서 2.5%로
+  const near = sizePlan({ price: 1000, plan: { stop_price: 993, target_price: 1003 }, atrPct: 0.4, cfg, equity: 1e6, cash: 1e6, scalp: true });
+  assert.equal(near.targetPct, 1.19); // 손절 0.7%의 1.7배
+});
+
+test('보유 점검: 20분에 +0.3% 못 가면 정리, 넘으면 계속 들고 최고가 추적, 60분이면 정리', () => {
+  const cfg = { ...DEFAULT_SETTINGS };
+  const t0 = Date.now() - 21 * 60e3;
+  const pos = o => ({ entry: 1000, initStop: 993, stop: 993, target: 1012, openedAt: t0, scalp: true, ...o });
+  const ph = { phase: 'trade' };
+  assert.equal(checkExit(pos(), 1001, ph, cfg), 'scalptime');
+  assert.equal(checkExit(pos(), 1013, ph, cfg), 'target');
+  assert.equal(checkExit(pos(), 990, ph, cfg), 'stop');
+  const p = pos();
+  assert.equal(checkExit(p, 1005, ph, cfg), 'trail');
+  assert.equal(p.checked, true);
+  assert.ok(p.stop >= 1000 * 1.0018, String(p.stop)); // 본전 위로
+  assert.equal(scalpExit(p, 1009, cfg), 'trail'); // 최고가 따라 올림
+  assert.ok(p.stop > 1005);
+  assert.equal(scalpExit(p, p.stop + 0.5, cfg), '');
+  assert.equal(checkExit(p, p.stop - 0.5, ph, cfg), 'stop');
+  assert.equal(checkExit(pos({ openedAt: Date.now() - 61 * 60e3, checked: true, peak: 1005 }), 1004, ph, cfg), 'scalpmax');
+  // 점검 전: 손절 폭만큼 오르면 본전으로
+  const q = pos({ openedAt: Date.now() - 5 * 60e3 });
+  assert.equal(checkExit(q, 1007.5, ph, cfg), 'trail');
+  assert.ok(q.stop > 1000);
+  assert.equal(checkExit(pos({ openedAt: Date.now() - 5 * 60e3 }), 1002, ph, cfg), '');
+});
+
+test('시장 분위기는 코드가 정함', () => {
+  assert.equal(codeRegime({ btcChg24h: -4, breadthUpPct: 50 }).regime, 'risk_off');
+  assert.equal(codeRegime({ btcChg24h: 0, breadthUpPct: 20 }).regime, 'risk_off');
+  assert.equal(codeRegime({ btcChg24h: 2, breadthUpPct: 60 }).regime, 'risk_on');
+  assert.equal(codeRegime({ btcChg24h: 0.5, breadthUpPct: 50 }).regime, 'neutral');
+  assert.equal(codeRegime({}).regime, 'neutral');
+});
+
+test('1분봉·5분봉 수치', () => {
+  const k = (i, p, v) => ({ open: p - 0.1, high: p + 0.2, low: p - 0.2, close: p, volume: v / p, value: v });
+  const c1 = Array.from({ length: 120 }, (_, i) => k(i, 1000 + i * 0.1, i >= 115 ? 5e6 : 1e6));
+  const f = scalpFeatures(c1, c5(100, 0.001));
+  assert.equal(f.value5mVsAvg, 5);
+  assert.ok(f.ret5m > 0 && f.ret60m > f.ret5m);
+  assert.equal(f.upBars10m, 10);
+  assert.ok(f.m5 && Number.isFinite(f.m5.rsi14) && f.m5.atrPct > 0);
+  assert.equal(scalpFeatures([], null), null);
+});
+
+// 가짜 AI 회의
+const pick = (m, name, price) => ({ market: m, name, ticker: { price, chg24h: 1, value24hKRW: 1e10 }, f: { atrPct: 1, trend1h: 'up', price }, sf: { m5: { atrPct: 0.4 } }, q: 0, sim: null, book: null });
+function fakeLLM(script) {
+  const calls = [];
+  return {
+    calls,
+    async ask({ who, schema }) {
+      calls.push(who);
+      if (who === 'TARO' || who === 'DIANA') return { json: { summary: who, items: [{ market: 'KRW-AAA', score: 2, view: '좋음', evidence: ['근거'] }] } };
+      if (who === 'BULL' || who === 'BEAR') return { text: `${who} 의견`, json: null };
+      const j = script[who].shift();
+      if (schema && j) for (const k of Object.keys(schema.properties)) assert.ok(k in j, `${who} 스키마의 ${k}`);
+      return { json: j };
+    },
+  };
+}
+const ctx = () => ({
+  cfg: { ...DEFAULT_SETTINGS }, snap: { picks: [pick('KRW-AAA', '에이', 1000)], market: { btcChg24h: 2, breadthUpPct: 60 } }, day: { trades: 0, realized: 0 }, openCount: 0,
+  window: '21:00', minutesLeft: 150, today: '2026-12-18', weights: {}, agentLessons: () => [], needConf: 65,
+});
+const io = () => { const said = []; return { said, say: (a, t) => said.push([a, t]), busy() {}, note() {}, recall: () => [] }; };
+
+test('스캘핑 회의: 뉴스·파생·심리 직원은 부르지 않고, ACE가 돌파 작전을 남기면 대기 목록으로', async () => {
+  const ZEN = { verdict: 'BUY', conviction: 70, thesis: '논리', key_evidence: [], invalidation: '무효', wait_price: 0, breakout_price: 0, summary: '판정' };
+  const llm = fakeLLM({
+    ZEN: [ZEN], BLITZ: [{ stop_price: 993, target_price: 1012, size_pct: 100, rationale: '', summary: '' }],
+    GUARD: [{ aggressive: '', neutral: '', conservative: '', premortem: '', approve: true, size_multiplier: 0.8, summary: '' }],
+    ACE: [{ decision: 'HOLD', confidence: 70, wait_price: 0, breakout_price: 1006, summary: '1006 넘으면' }],
+  });
+  const o = io();
+  const r = await runResearch(llm, ctx(), o);
+  assert.ok(!llm.calls.some(c => ['NOVA', 'VIBE', 'LEVI'].includes(c)), llm.calls.join(','));
+  assert.equal(r.regime, 'risk_on');
+  assert.equal(r.waits.length, 1);
+  const w = r.waits[0];
+  assert.equal(w.kind, 'breakout'); assert.equal(w.entry, 1006); assert.equal(w.scalp, true);
+  assert.equal(w.guardMult, 0.8); assert.equal(w.conf, 70);
+  assert.ok(w.expiresAt - w.setAt === SCALP.waitMin * 60e3);
+});
+
+// 작전 실행 (엔진)
+const kst = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19);
+const bars = (n, step) => { const t0 = Date.now() - n * step * 60e3; return Array.from({ length: n }, (_, i) => { const p = 1000 + i * 0.2 + Math.sin(i / 3) * 0.6; return { candle_date_time_kst: kst(t0 + i * step * 60e3), opening_price: p - 0.1, high_price: p * 1.001, low_price: p * 0.999, trade_price: p, candle_acc_trade_price: 1e8, candle_acc_trade_volume: 1e5 }; }).reverse(); };
+async function engine(px) {
+  const { Engine } = await import('../../app/js/engine.js');
+  const said = [];
+  const e = new Engine(new Proxy({}, { get: (_, k) => k === 'say' ? (a, t) => said.push(t) : () => {} }));
+  Object.assign(e.cfg, { claudeKey: '', mode: 'dry', style: 'scalp', protect: false, simGate: false });
+  e.st.kill = false; e.st.pending = null; e.st.positions = []; e.st.cash = 1e6; e.st.waits = [];
+  e.ph = () => ({ phase: 'trade', minutesLeft: 100, end: 1260, kst: { date: e.st.day.date, min: 1100 } });
+  e.st.lastCycle = Date.now();
+  e.api = {
+    ticker: async m => [].concat(m).map(x => ({ market: x, trade_price: x === 'KRW-BTC' ? 1e8 : px, signed_change_rate: 0.01, acc_trade_price_24h: 1e10, trade_timestamp: Date.now() })),
+    candles: async (m, unit, n) => bars(n, unit === 'day' ? 1440 : unit),
+    orderbook: async () => [], warnings: async () => [],
+  };
+  e.llm = { ready: true, ask: async () => { throw new Error('작전 실행에서 AI를 부르면 안 됨'); } };
+  return { e, said };
+}
+const wItem = o => ({ market: 'KRW-XRP', name: '엑스알피', entry: 1006, ref: 1000, upPct: 0.6, dropPct: 0, atrPct: 0.4, by: 'ACE', kind: 'breakout', scalp: true, conf: 70, guardMult: 1, setAt: Date.now() - 60e3, expiresAt: Date.now() + 20 * 60e3, regime: 'risk_on', zen: { thesis: '논리', invalidation: '무효', key_evidence: [] }, bull: '', bear: '', views: {}, ...o });
+
+test('돌파 작전: 가격을 넘으면 AI 없이 바로 삼 (결재 없음)', async () => {
+  const { e, said } = await engine(1007);
+  e.st.waits = [wItem()];
+  const tag = await e.checkWaits();
+  assert.equal(tag, 'buy', said.join('\n'));
+  assert.equal(e.st.pending, null);
+  assert.equal(e.st.positions.length, 1);
+  const p = e.st.positions[0];
+  assert.equal(p.scalp, true); assert.equal(p.market, 'KRW-XRP');
+  assert.ok((p.entry - p.stop) / p.entry * 100 <= SCALP.stopMax + 1e-9);
+  assert.ok(said.some(t => t.includes('작전 조건 도착')));
+});
+
+test('돌파 작전: 이미 너무 올라갔으면 추격하지 않음, 아직이면 기다림', async () => {
+  const { e, said } = await engine(1003);
+  e.st.waits = [wItem()];
+  assert.equal(await e.checkWaits(), null);
+  assert.equal(e.st.waits.length, 1);
+  const b = await engine(1012);
+  b.e.st.waits = [wItem()];
+  assert.equal(await b.e.checkWaits(), null);
+  assert.equal(b.e.st.waits.length, 0);
+  assert.equal(b.e.st.positions.length, 0);
+  assert.ok(b.said.some(t => t.includes('추격')));
+});
+
+test('스캘핑 엔진: 분석 15분마다, 예측 채점 1시간 뒤', async () => {
+  const { e } = await engine(1000);
+  e.cfg.analysisEveryMin = 45;
+  assert.equal(e.everyMin(), 15);
+  assert.equal(e.horizonH(), 1);
+  e.cfg.style = 'swing';
+  assert.equal(e.everyMin(), 45);
+});

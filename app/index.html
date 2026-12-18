@@ -149,6 +149,8 @@
       <h2>모드</h2>
       <label>거래 방식<select name="mode"><option value="dry">가상 매매 (dry) — 돈 안 씀</option><option value="hand">직접 주문 (알림) — 빗썸 앱에서 내가 주문</option><option value="live">자동 주문 (live) — 빗썸 키 + AWS 전달 서버</option></select></label>
       <p class="note"><b>직접 주문</b>: 빗썸 키가 필요 없습니다. 팀이 분석해서 "사세요/파세요"를 알려 주면 빗썸 앱에서 직접 주문하고 '샀어요/팔았어요'를 누르면 됩니다. 폰 IP가 자주 바뀌면 이걸 쓰세요.</p>
+      <label>⚡ 보유 스타일<select name="style"><option value="scalp">20분 스캘핑 (결재 없이 바로)</option><option value="swing">몇 시간 단타 (결재)</option></select></label>
+      <p class="note"><b>20분 스캘핑</b>: 15분마다 회의(차트·수급 직원만, 뉴스·파생·심리는 쉼)를 열고, 사거나 "이 가격에 오면 산다"는 작전을 짜면 코드가 몇 초마다 지켜보다 바로 삽니다. 산 뒤 20분에 점검해서 +0.3% 이상이면 손절선을 바짝 따라 올리며 더 들고, 아니면 정리합니다. 최대 60분. 손절은 언제든. 직접 주문 모드에서는 결재 대신 알림이 옵니다.</p>
       <label>이 앱에 맡길 돈 (원)<input name="capitalKRW" type="number" inputmode="numeric" step="10000"></label>
 
       <h2>폰 사용 시간 (한국 시간)</h2>

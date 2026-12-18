@@ -12,6 +12,24 @@ import { upstreamIndicators } from './ta.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 export const DRIFT_SHRINK = 0.5; // 추세를 얼마나 믿을지 (0.5 = 절반)
+// ⚡ 스캘핑 규칙 (보유 스타일 '20분 스캘핑'): 5분봉으로 시뮬, 20분에 점검, 최대 60분
+//  점검 때 수익이 keepPct 이상이면 손절선을 수익 쪽으로 바짝 따라 올리며 계속 들고, 아니면 정리
+export const SCALP = { barMin: 5, checkMin: 20, maxMin: 60, keepPct: 0.3, stopMin: 0.5, stopMax: 1.2, targetMult: 1.7, targetMax: 2.5, waitMin: 30, chasePct: 0.5, everyMin: 15, minHoldMin: 25 };
+export const isScalp = cfg => cfg?.style === 'scalp';
+// 점검을 통과한 뒤 최고가에서 이만큼(%) 빠지면 팖
+export const scalpTrail = stopPct => clamp(stopPct / 2, 0.3, 0.8);
+export function scalpPlan(atr5Pct, rtPct) {
+  const stopPct = clamp(1.5 * (atr5Pct || 0.4), SCALP.stopMin, SCALP.stopMax);
+  return { stopPct, targetPct: Math.max(stopPct * SCALP.targetMult, rtPct * 3) };
+}
+// 봉 배열의 ATR(14) % (단순 평균)
+export function atrPctOf(cs, n = 14) {
+  if (!cs || cs.length < n + 1) return null;
+  let s = 0;
+  for (let i = cs.length - n; i < cs.length; i++) { const pc = cs[i - 1].close; s += Math.max(cs[i].high - cs[i].low, Math.abs(cs[i].high - pc), Math.abs(cs[i].low - pc)); }
+  const px = cs.at(-1).close;
+  return px > 0 ? +(s / n / px * 100).toFixed(3) : null;
+}
 // 같은 데이터면 같은 결과가 나오게 (시험·다시 보기용) 고정 씨앗 난수
 function rng(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 4294967296; }; }
 const hash = str => { let h = 2166136261; for (const ch of str) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
@@ -39,9 +57,11 @@ export function barMoves(cs) {
 
 // 한 경로를 앱의 실제 매도 규칙(risk.checkExit)대로 따라가기. 돌려주는 pct 는 수수료 빼기 전 %.
 //  partial: 목표가에서 먼저 팔 비율(0~1, 0이나 1이면 전량), timeBars: 시간 손절 봉 수(0=끔)
-export function walk(steps, { stopPct, targetPct, rtPct = 0, partial = 0, timeBars = 0 }) {
+//  스캘핑: checkBar(점검 봉) · keepPct(점검 때 이만큼 수익이면 계속) · trailPct(점검 뒤 최고가 추적 폭)
+export function walk(steps, { stopPct, targetPct, rtPct = 0, partial = 0, timeBars = 0, checkBar = 0, keepPct = 0, trailPct = 0 }) {
   const ln = Math.log;
-  let lp = 0, stop = ln(1 - stopPct / 100), half = false, got = 0, peak = 0, raised = false;
+  let lp = 0, stop = ln(1 - stopPct / 100), half = false, got = 0, peak = 0, raised = false, checked = false;
+  const keep = ln(1 + keepPct / 100), strail = ln(1 - trailPct / 100);
   const tgt = ln(1 + targetPct / 100), oneR = ln(1 + stopPct / 100), halfR = ln(1 + stopPct / 200), be = ln(1 + rtPct / 100);
   const trail = ln(1 - clamp(stopPct, 0.8, 3) / 100);
   const split = partial > 0 && partial < 1;
@@ -59,6 +79,11 @@ export function walk(steps, { stopPct, targetPct, rtPct = 0, partial = 0, timeBa
         stop = Math.max(stop, be, peak + trail); raised = true;
       } else if (H >= oneR && stop < be) { stop = be; raised = true; }       // +1R: 손절선을 본전으로
       if (!half && timeBars && i + 1 >= timeBars && C < halfR) return done(C, 'time'); // 시간 손절
+      if (checkBar && checked) { peak = Math.max(peak, H); stop = Math.max(stop, peak + strail); }    // 점검 통과 뒤 최고가 추적
+      else if (checkBar && i + 1 >= checkBar) {                                                       // ⚡ 20분 점검
+        if (C < keep) return done(C, 'time');
+        checked = true; peak = C; stop = Math.max(stop, be, peak + strail); raised = true;
+      }
     } else { peak = Math.max(peak, H); stop = Math.max(stop, peak + trail); } // 최고가 추적
     lp = C;
   }
@@ -80,13 +105,13 @@ export function prepMoves(c15, { lookback = 192, longDrift = null, shrink = DRIF
 }
 
 // 60분봉 → 15분봉 1개당 평균 로그 변화 (5일 추세)
-export function longDriftOf(c60) {
+export function longDriftOf(c60, perHour = 4) {
   if (!c60 || c60.length < 24) return null;
   const a = c60.at(0).close, b = c60.at(-1).close;
-  return a > 0 && b > 0 ? Math.log(b / a) / ((c60.length - 1) * 4) : null;
+  return a > 0 && b > 0 ? Math.log(b / a) / ((c60.length - 1) * perHour) : null;
 }
 
-export function monteCarlo(c15, { stopPct, targetPct, rtPct, bars, paths = 10000, block = 4, lookback = 192, partial = 0, timeBars = 0, longDrift = null, shrink = DRIFT_SHRINK }) {
+export function monteCarlo(c15, { stopPct, targetPct, rtPct, bars, paths = 10000, block = 4, lookback = 192, partial = 0, timeBars = 0, checkBar = 0, keepPct = 0, trailPct = 0, longDrift = null, shrink = DRIFT_SHRINK }) {
   const prep = prepMoves(c15, { lookback, longDrift, shrink });
   if (!prep || prep.moves.length < block * 4) return null;
   const { moves } = prep;
@@ -98,7 +123,7 @@ export function monteCarlo(c15, { stopPct, targetPct, rtPct, bars, paths = 10000
   for (let p = 0; p < paths; p++) {
     let n = 0;
     while (n < bars) { const s = Math.floor(rand() * (moves.length - block + 1)); for (let k = 0; k < block && n < bars; k++) steps[n++] = moves[s + k]; }
-    const r = walk(steps, { stopPct, targetPct, rtPct, partial, timeBars });
+    const r = walk(steps, { stopPct, targetPct, rtPct, partial, timeBars, checkBar, keepPct, trailPct });
     const net = r.pct - rtPct;
     outs[p] = net; sum += net; sum2 += net * net;
     if (net > 0) win++;
@@ -115,7 +140,7 @@ export function monteCarlo(c15, { stopPct, targetPct, rtPct, bars, paths = 10000
 }
 
 // 지금과 같은 신호였던 과거 시점에 샀다면? (같은 매도 규칙, 실제 봉 그대로)
-export function analogs(c15, { stopPct, targetPct, rtPct, bars, partial = 0, timeBars = 0 }) {
+export function analogs(c15, { stopPct, targetPct, rtPct, bars, partial = 0, timeBars = 0, checkBar = 0, keepPct = 0, trailPct = 0 }) {
   const ind = upstreamIndicators(c15).columns;
   const e20 = ind.ema_20, e50 = ind.ema_50, rsi = ind.rsi_14;
   const sig = i => {
@@ -131,7 +156,7 @@ export function analogs(c15, { stopPct, targetPct, rtPct, bars, partial = 0, tim
     if (!s || s.above !== now.above || s.cross !== now.cross || s.up1h !== now.up1h || Math.abs(s.rsi - now.rsi) > 10) continue;
     const steps = moves.slice(i + 1, i + 1 + bars);
     if (steps.length < bars || steps.some(x => !x)) continue;
-    const net = walk(steps, { stopPct, targetPct, rtPct, partial, timeBars }).pct - rtPct;
+    const net = walk(steps, { stopPct, targetPct, rtPct, partial, timeBars, checkBar, keepPct, trailPct }).pct - rtPct;
     n++; sum += net; if (net > 0) win++;
     i += 2; // 거의 같은 시점을 여러 번 세지 않게
   }
@@ -140,8 +165,9 @@ export function analogs(c15, { stopPct, targetPct, rtPct, bars, partial = 0, tim
 
 // 코인 하나 판정. pass: 회의를 열 만한가
 // spreadPct: 그 코인의 실제 1호가 차이(%). 살 때 매도1호가, 팔 때 매수1호가라 왕복에 한 번 통째로 냄
-export function simCoin(c15, f, cfg, minutesLeft, c60 = null, spreadPct = 0) {
+export function simCoin(c15, f, cfg, minutesLeft, c60 = null, spreadPct = 0, c5 = null) {
   const rtPct = cfg.feePct * 2 + cfg.slippagePct * 2 + Math.max(0, spreadPct || 0);
+  if (isScalp(cfg)) return simScalp(c5, cfg, minutesLeft, c60, rtPct);
   const { stopPct, targetPct } = defaultPlan(f.atrPct || 1, rtPct);
   // 보유 시간: 반납 전 정리까지 (최대 8시간). 시간 손절은 따로 적용
   const holdMin = clamp((minutesLeft ?? 240) - (cfg.schedule?.flattenMin ?? 10), 30, 480);
@@ -158,4 +184,23 @@ export function simCoin(c15, f, cfg, minutesLeft, c60 = null, spreadPct = 0) {
   if (mc.pWin < minWin) reasons.push(`승률 ${mc.pWin}% < ${minWin}%`);
   if (an.n >= 5 && an.ev <= 0) reasons.push(`과거 비슷한 ${an.n}번 평균 ${an.ev}%`);
   return { pass: !reasons.length, why: reasons.join(', '), mc, an, stopPct: +stopPct.toFixed(2), targetPct: +targetPct.toFixed(2), bars };
+}
+
+// ⚡ 스캘핑 시뮬: 5분봉 움직임으로 앞으로 최대 60분, 20분 점검 규칙과 전량 익절(목표가)·본전 올림·추적까지 그대로
+export function simScalp(c5, cfg, minutesLeft, c60, rtPct) {
+  const atr5 = atrPctOf(c5) || 0.4;
+  const { stopPct, targetPct } = scalpPlan(atr5, rtPct);
+  const room = (minutesLeft ?? 240) - (cfg.schedule?.flattenMin ?? 10);
+  const bars = Math.floor(clamp(room, SCALP.checkMin, SCALP.maxMin) / SCALP.barMin);
+  const opt = { stopPct, targetPct, rtPct, bars, checkBar: SCALP.checkMin / SCALP.barMin, keepPct: SCALP.keepPct, trailPct: scalpTrail(stopPct) };
+  const base = { stopPct: +stopPct.toFixed(2), targetPct: +targetPct.toFixed(2), bars, barMin: SCALP.barMin, scalp: true, atr5 };
+  const mc = c5?.length >= 60 ? monteCarlo(c5, { ...opt, paths: cfg.simPaths || 10000, block: 3, longDrift: longDriftOf(c60, 60 / SCALP.barMin) }) : null;
+  if (!mc) return { pass: false, why: '5분봉 차트가 짧아 시뮬 불가', ...base };
+  const an = analogs(c5, opt);
+  const minWin = cfg.simMinWin ?? 50;
+  const reasons = [];
+  if (mc.ev - 2 * mc.se <= 0) reasons.push(`기대 수익 ${mc.ev}% (수수료 빼면 남는 게 없음)`);
+  if (mc.pWin < minWin) reasons.push(`승률 ${mc.pWin}% < ${minWin}%`);
+  if (an.n >= 5 && an.ev <= 0) reasons.push(`과거 비슷한 ${an.n}번 평균 ${an.ev}%`);
+  return { pass: !reasons.length, why: reasons.join(', '), mc, an, ...base };
 }
