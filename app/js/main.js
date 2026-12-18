@@ -75,8 +75,8 @@ const totalSteps = () => 5 + 2 * (engine?.cfg.debateRounds || 1) + 4;
 const WORK = {
   SIM: '🎲 1만 번 시뮬 돌리는 중',
   NOVA: '📰 빗썸·업비트 공지랑 오늘 뉴스 찾는 중', TARO: '📈 차트·시세 모으는 중', DIANA: '💰 호가·거래대금·김프 보는 중',
-  VIBE: '🌏 시장 전체 분위기 보는 중', LEVI: '📊 펀딩비·미결제약정 보는 중', BULL: '🐂 살 이유 정리하는 중', BEAR: '🐻 사면 안 될 이유 찾는 중', ZEN: '⚖ 토론 심판 보는 중',
-  BLITZ: '⚡ 손절·목표가 계산 중', GUARD: '🛡 위험 검토 중', ACE: '👑 최종 판단 중',
+  VIBE: '🗣 시장 분위기·커뮤니티 심리 보는 중', LEVI: '📊 펀딩비·미결제약정 보는 중', BULL: '🐂 살 이유 정리하는 중', BEAR: '🐻 사면 안 될 이유 찾는 중', ZEN: '⚖ 토론 심판 보는 중',
+  BLITZ: '⚡ 손절·목표가 계산 중', GUARD: '🛡 위험 검토 중', ACE: '👑 최종 판단 중', WATCH: '📡 팔지 말지 정하는 중',
 };
 // 직원별 조사 노트 (말풍선을 누르면 보임)
 const notes = S.load('notes', {});
@@ -128,6 +128,7 @@ const ui = {
   render: e => render(e),
   recap: () => openRecap(),
   levels: l => office.setLevels(l),
+  sellMeet: on => office.sellMeeting(on), // 📡 매도 회의: 지훈·성안·수호 회의실로
 };
 const engine = new Engine(ui);
 window.__engine = engine; window.__office = office; // 테스트용
@@ -159,7 +160,7 @@ function render(e = engine) {
 }
 
 // ── 직원 카드 (사무실 아래, 옆으로 넘김). 누르면 그 직원의 최근 판단
-const CREW = ['SIM', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'BULL', 'BEAR', 'ZEN', 'BLITZ', 'GUARD', 'ACE'];
+const CREW = ['SIM', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'BULL', 'BEAR', 'ZEN', 'BLITZ', 'GUARD', 'WATCH', 'ACE'];
 const CREW_ST = { work: ['일하는 중', 'work'], talk: ['토론 중', 'talk'], walk: ['이동 중', 'walk'], idle: ['대기', 'idle'] };
 let crewAt = 0, crewCost = {}, crewLv = {};
 function renderCrew() {
@@ -342,6 +343,11 @@ function renderRecord() {
   const sc = J.simCard(), pct = v => v == null ? '—' : (v > 0 ? '+' : '') + v + '%';
   const verdict = sc.pass.n >= 20 && sc.fail.n >= 20 ? (sc.pass.avg > sc.fail.avg ? '✓ 통과 코인이 더 올랐어요. SIM이 제 역할을 하고 있어요.' : '✗ 통과 코인이 더 낫지 않아요. 기준(최소 승률)을 다시 봐야 해요.') : `판단하려면 양쪽 20건 이상 필요해요 (지금 ${sc.pass.n} / ${sc.fail.n}건).`;
   $('#simcard').innerHTML = `<div class="grid3"><div><span>통과 → 4시간 뒤</span><b class="${signCls(sc.pass.avg)}">${pct(sc.pass.avg)}</b><span>${sc.pass.n}건 · 오른 비율 ${sc.pass.upRate ?? '—'}%</span></div><div><span>탈락 → 4시간 뒤</span><b class="${signCls(sc.fail.avg)}">${pct(sc.fail.avg)}</b><span>${sc.fail.n}건 · 오른 비율 ${sc.fail.upRate ?? '—'}%</span></div><div><span>차이</span><b>${sc.pass.avg != null && sc.fail.avg != null ? pct(+(sc.pass.avg - sc.fail.avg).toFixed(2)) : '—'}</b></div></div><p class="note">${verdict}</p>`;
+  const sm = J.sellMeetStats(), DL = { sell: '전부 팔기', half: '절반 팔기', stop: '손절선 올림', run: '더 들고 감', more: '5분 더 봄', hold: '그대로', gone: '회의 중 정리됨' };
+  const recent = J.sellMeets().slice(-6).reverse();
+  $('#sellcard').innerHTML = sm.n ? `<div class="grid3"><div><span>잘한 결정</span><b>${sm.all.good ?? '—'}%</b><span>${sm.scored}/${sm.n}건 채점</span></div><div><span>판 뒤 20분</span><b class="${signCls(-(sm.sold.avg ?? 0))}">${pct(sm.sold.avg)}</b><span>${sm.sold.n}건 · 잘함 ${sm.sold.good ?? '—'}%</span></div><div><span>들고 간 뒤 20분</span><b class="${signCls(sm.kept.avg)}">${pct(sm.kept.avg)}</b><span>${sm.kept.n}건 · 잘함 ${sm.kept.good ?? '—'}%</span></div></div>`
+    + recent.map(m => `<div class="row"><span>${esc(m.name)} <small class="muted">${esc(m.text)}</small></span><b>${esc(DL[m.act] || m.act)}${m.ret20 != null ? ` <small class="${m.good ? 'up' : 'dn'}">${m.good ? '✓' : '✗'} ${pct(m.ret20)}</small>` : ''}</b></div>`).join('')
+    : '<p class="empty">아직 매도 회의가 없습니다. 스캘핑으로 산 코인이 목표가·20분 점검·급락 신호를 만나면 열립니다.</p>';
   const today = engine.ph().kst.date, wk = new Date(Date.parse(today) - 6 * 86400e3).toISOString().slice(0, 10);
   const ct = J.costByAgent(today), cw = J.costByAgent(wk), tw = cw.reduce((s, x) => s + x[1], 0);
   $('#aicost-card').innerHTML = cw.length ? `<table class="sb"><tr><th>직원</th><th>오늘</th><th>최근 7일</th><th>비중</th></tr>${cw.map(([w, k]) => `<tr><td>${esc(nameOf(w))}</td><td>${won(Math.round((ct.find(x => x[0] === w) || [, 0])[1]))}원</td><td>${won(Math.round(k))}원</td><td>${Math.round(k / tw * 100)}%</td></tr>`).join('')}</table><p class="note">최근 7일 합계 ${won(Math.round(tw))}원. 기찬(뉴스)에는 뉴스 검색 비용이 들어 있어요.</p>` : '<p class="empty">아직 AI 비용 기록이 없습니다.</p>';
@@ -426,7 +432,7 @@ function fillForm() {
   f.elements.breakerHardStop.value = String(!!c.breakerHardStop);
   f.elements.simGate.value = String(c.simGate !== false);
   f.elements.teamCheck.value = String(c.teamCheck !== false); f.elements.nearFill.value = String(!!c.nearFill);
-  f.elements.maxReview.value = String(c.secondLook === false ? 1 : (c.maxReview ?? 3)); f.elements.waitEntry.value = String(c.waitEntry !== false); f.elements.protect.value = String(c.protect !== false);
+  f.elements.maxReview.value = String(c.secondLook === false ? 1 : (c.maxReview ?? 3)); f.elements.waitEntry.value = String(c.waitEntry !== false); f.elements.protect.value = String(c.protect !== false); f.elements.sellMeet.value = String(c.sellMeet !== false);
   for (const a of AM) f.elements['am-' + a].value = c.agentModels?.[a] || S.DEFAULT_SETTINGS.agentModels[a];
   f.elements.always.value = String(!!c.schedule.always);
   f.elements.wdS.value = c.schedule.weekday[0]; f.elements.wdE.value = c.schedule.weekday[1];
@@ -463,7 +469,7 @@ $('#settings').onsubmit = ev => {
   c.breakerHardStop = f.elements.breakerHardStop.value === 'true';
   c.simGate = f.elements.simGate.value !== 'false';
   c.teamCheck = f.elements.teamCheck.value !== 'false'; c.nearFill = f.elements.nearFill.value === 'true';
-  c.maxReview = +f.elements.maxReview.value; delete c.secondLook; c.waitEntry = f.elements.waitEntry.value !== 'false'; c.protect = f.elements.protect.value !== 'false';
+  c.maxReview = +f.elements.maxReview.value; delete c.secondLook; c.waitEntry = f.elements.waitEntry.value !== 'false'; c.protect = f.elements.protect.value !== 'false'; c.sellMeet = f.elements.sellMeet.value !== 'false';
   c.coinMode = f.elements.coinMode.value === 'only' ? 'only' : 'auto';
   c.sound = f.elements.sound.value;
   for (const k of NUMS) { const v = Number(f.elements[k].value); if (!Number.isFinite(v)) continue; if (k in c.schedule) c.schedule[k] = v; else c[k] = v; }

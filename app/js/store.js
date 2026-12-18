@@ -40,6 +40,7 @@ export const DEFAULT_SETTINGS = {
   maxTradesPerDay: 4,
   maxOpen: 2,
   minConfidence: 65,              // 최종 판정 확신도가 이 이상이어야 제안
+  sellMeet: true,                 // 📡 보유 감시 지훈: 스캘핑 보유 코인의 목표가·20분 점검·약한 신호 때 성안·수호와 빠른 매도 회의
   protect: true,                  // 🛡 보호 장치: 연속 손실·코인별 손실·며칠 낙폭이면 신규 매수 쉼
   maxReview: 3,                   // 1순위가 떨어지면 점수 기준을 넘은 다음 순위도 같은 기준으로 심사 (최대 1~3개)
   waitEntry: true,                // "좋은데 지금은 비싸다" → 더 낮은 진입가를 기다렸다가 재확인
@@ -98,6 +99,7 @@ export const RETENTION = {
   preds: { id: 'preds', label: '예측 채점', kind: 'count', max: 3000, why: '확신도·직원 성적표 채점 표본. 하루 약 40건이면 두 달 치입니다.' },
   lessons: { id: 'lessons', label: '교훈 메모', kind: 'count', max: 400, why: '회상은 최근 교훈 위주로 3개만 쓰므로 200개면 충분합니다.' },
   meetings: { id: 'meetings', label: '회의 기록', kind: 'count', max: 30, why: '회의 다시 보기용. 최근 30번이면 충분합니다.' },
+  sellmeets: { id: 'sellmeets', label: '매도 회의 기록', kind: 'count', max: 300, why: '지훈(보유 감시) 매도 회의 성적 채점용.' },
   asks: { id: 'asks', label: '결재 기록', kind: 'count', max: 300, why: '승인·반려 이력 확인용.' },
 };
 

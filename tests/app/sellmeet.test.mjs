@@ -1,0 +1,170 @@
+// 📡 지훈(보유 감시) 매도 회의 · 🗣 커뮤니티 심리
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { SELL, softSignal, normalize, CHOICES } from '../../app/js/sellmeet.js';
+import * as J from '../../app/js/journal.js';
+import * as S from '../../app/js/store.js';
+import { community, pickId, _reset } from '../../app/js/community.js';
+
+const kst = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19);
+const k1 = (o, c, v, t = Date.now()) => ({ candle_date_time_kst: kst(t), opening_price: o, trade_price: c, high_price: Math.max(o, c), low_price: Math.min(o, c), candle_acc_trade_price: v });
+
+test('약한 신호: 거래대금 붙은 1분 급락 · 비트코인 급락 · 호가 쏠림 · 수익 반납', () => {
+  const pos = { entry: 1000, stop: 993, target: 1012 };
+  const calm = [k1(1000, 999, 1e6), ...Array(20).fill(k1(1000, 1000, 1e6))];
+  assert.equal(softSignal({ pos, px: 1000, c1: calm }), null);
+  const dump = [k1(1000, 994, 4e6), ...Array(20).fill(k1(1000, 1000, 1e6))];
+  assert.match(softSignal({ pos, px: 994, c1: dump }), /급락 \(거래대금 평소의 4.0배\)/);
+  const thin = [k1(1000, 994, 1e6), ...Array(20).fill(k1(1000, 1000, 1e6))];
+  assert.equal(softSignal({ pos, px: 994, c1: thin }), null, '거래대금 없는 출렁임은 무시');
+  const now = Date.now();
+  assert.match(softSignal({ pos, px: 1000, btcHist: [[now - 5 * 60e3, 1e8], [now, 0.992e8]], now }), /비트코인 5분 사이 -0.80%/);
+  assert.match(softSignal({ pos, px: 1000, book: { imbalance: -0.6 } }), /호가가 매도 쪽/);
+  assert.match(softSignal({ pos: { ...pos, maxPx: 1008 }, px: 1003 }), /수익 절반 넘게 반납/);
+  assert.equal(softSignal({ pos: { ...pos, maxPx: 1008 }, px: 1006 }), null);
+});
+
+test('회의 결정은 위험을 줄이는 쪽으로만', () => {
+  const pos = { entry: 1000, stop: 995, target: 1012 };
+  assert.deepEqual(normalize({ decision: 'SELL_ALL' }, 'target', pos, 1013), { act: 'sell' });
+  assert.equal(normalize({ decision: 'HOLD' }, 'target', pos, 1013).act, 'sell', '목표가에서 고를 수 없는 결정 → 규칙대로 팜');
+  assert.equal(normalize(null, 'scalptime', pos, 1001).act, 'sell', '회의 실패 → 규칙대로');
+  assert.equal(normalize(null, '호가 쏠림', pos, 1001).act, 'hold', '약한 신호 회의 실패 → 그대로');
+  const run = normalize({ decision: 'LET_RUN', stop_price: 0 }, 'target', pos, 1013);
+  assert.equal(run.act, 'run'); assert.ok(Math.abs(run.stop - 1012 * 0.997) < 1e-6);
+  assert.equal(normalize({ decision: 'LET_RUN' }, 'target', pos, 1009).act, 'sell', '잠글 손절선이 현재가보다 높으면 팜');
+  assert.deepEqual(normalize({ decision: 'RAISE_STOP', stop_price: 999 }, '급락', pos, 1004), { act: 'stop', stop: 999 });
+  assert.equal(normalize({ decision: 'RAISE_STOP', stop_price: 990 }, '급락', pos, 1004).act, 'hold', '손절선 내리기 금지');
+  assert.equal(normalize({ decision: 'RAISE_STOP', stop_price: 1005 }, '급락', pos, 1004).act, 'hold', '현재가 위 손절선 금지');
+  const more = normalize({ decision: 'HOLD_MORE' }, 'scalptime', pos, 1001);
+  assert.equal(more.act, 'more'); assert.ok(Math.abs(more.stop - 1001 * 0.995) < 1e-6);
+  assert.equal(normalize({ decision: 'HOLD_MORE' }, 'scalptime', { ...pos, extendUntil: 1 }, 1001).act, 'sell', '5분 더 보기는 한 번만');
+  assert.deepEqual(CHOICES.soft[0], 'HOLD');
+});
+
+// 엔진 매도 회의
+async function engine(px, script) {
+  const { Engine } = await import('../../app/js/engine.js');
+  const said = [], moves = [];
+  const e = new Engine(new Proxy({}, { get: (_, k) => k === 'say' ? (a, t) => said.push(`${a}: ${t}`) : k === 'sellMeet' ? on => moves.push(on) : () => {} }));
+  Object.assign(e.cfg, { claudeKey: '', mode: 'dry', style: 'scalp', protect: false, sellMeet: true, aiDailyBudgetKRW: 10000 });
+  e.st.kill = false; e.st.pending = null; e.st.cash = 1e6; e.st.waits = []; e.st.day.aiKRW = 0;
+  e.ph = () => ({ phase: 'trade', minutesLeft: 100, end: 1260, kst: { date: e.st.day.date, min: 1100 } });
+  e.st.lastCycle = Date.now();
+  e.api = {
+    ticker: async m => [].concat(m).map(x => ({ market: x, trade_price: x === 'KRW-BTC' ? 1e8 : px, trade_timestamp: Date.now() })),
+    candles: async () => Array(21).fill(k1(px, px, 1e6)), orderbook: async () => [], warnings: async () => [],
+  };
+  e.broker = { sell: async (st, p, pr) => ({ proceeds: p.qty * pr, avg: pr, fee: 0, qty: p.qty }) };
+  const calls = [];
+  e.llm = { ready: true, ask: async q => { if (['BLITZ', 'GUARD', 'WATCH'].includes(q.who)) calls.push(q.who); else return { json: null, text: '' }; if (q.who !== 'WATCH') return { text: `${q.who} 의견` }; const j = script.shift(); if (j === 'hang') return new Promise(() => {}); return { json: j }; } };
+  return { e, said, calls, moves };
+}
+const pos = o => ({ id: 'p' + Math.random(), market: 'KRW-XRP', name: '엑스알피', qty: 100, entry: 1000, cost: 100000, stop: 993, initStop: 993, target: 1012, openedAt: Date.now() - 10 * 60e3, mode: 'dry', scalp: true, ...o });
+
+test('목표가 도달 → 셋이 회의 → 더 들고 가기 (번 돈 잠금)', async () => {
+  const { e, said, calls, moves } = await engine(1013, [{ decision: 'LET_RUN', stop_price: 0, summary: '힘이 남았어요' }]);
+  const p = pos(); e.st.positions = [p];
+  const a = await e.sellMeeting(p, 'target', 1013);
+  assert.equal(a.act, 'run');
+  assert.deepEqual(calls.sort(), ['BLITZ', 'GUARD', 'WATCH']);
+  assert.deepEqual(moves, [true, false]);
+  assert.equal(p.ran, true); assert.ok(p.stop > 1008 && p.stop < 1013);
+  assert.equal(e.st.positions.length, 1);
+  assert.ok(said.some(t => t.startsWith('WATCH: 📡')));
+  // 더 들고 간 뒤엔 목표가로 다시 회의하지 않고 추적
+  const { checkExit } = await import('../../app/js/risk.js');
+  assert.notEqual(checkExit(p, 1015, { phase: 'trade' }, e.cfg), 'target');
+  assert.equal(checkExit(p, 1008, { phase: 'trade' }, e.cfg), 'stop');
+  assert.equal(S.load('sellmeets', []).at(-1).act, 'run');
+});
+
+test('20분 점검 미달 → 회의에서 전부 팔기 / 같은 신호는 두 번 회의하지 않음', async () => {
+  const { e, calls } = await engine(1001, [{ decision: 'HOLD_MORE', stop_price: 0, summary: '5분만' }]);
+  const p = pos({ openedAt: Date.now() - 21 * 60e3 }); e.st.positions = [p];
+  assert.equal((await e.sellMeeting(p, 'scalptime', 1001)).act, 'more');
+  assert.ok(p.extendUntil > Date.now());
+  const n = calls.length;
+  await e.sellMeeting(p, 'scalptime', 1001); // 5분 뒤에도 미달 → 회의 없이 규칙대로
+  assert.equal(calls.length, n);
+  assert.equal(e.st.positions.length, 0);
+  assert.equal(J.trades().at(-1).why, 'scalptime');
+});
+
+test('회의가 너무 길면 규칙대로 / 매도 회의를 끄면 규칙대로 / 손절은 회의 없이 즉시', async () => {
+  const old = SELL.timeoutMs; SELL.timeoutMs = 50;
+  try {
+    const { e, said } = await engine(1013, ['hang']);
+    const p = pos(); e.st.positions = [p];
+    await e.sellMeeting(p, 'target', 1013);
+    assert.equal(e.st.positions.length, 0);
+    assert.equal(J.trades().at(-1).why, 'target');
+    assert.ok(said.some(t => t.includes('회의가 안 됐어요')));
+  } finally { SELL.timeoutMs = old; }
+  const b = await engine(1013, []);
+  b.e.cfg.sellMeet = false;
+  const q = pos(); b.e.st.positions = [q];
+  await b.e.sellMeeting(q, 'target', 1013);
+  assert.equal(b.calls.length, 0); assert.equal(b.e.st.positions.length, 0);
+  const c = await engine(990, []);
+  c.e.st.positions = [pos()];
+  await c.e.tick();
+  assert.equal(c.calls.length, 0);
+  assert.equal(c.e.st.positions.length, 0);
+  assert.equal(J.trades().at(-1).why, 'stop');
+  assert.ok(c.said.some(t => t.includes('회의 없이 바로')));
+});
+
+test('약한 신호 회의: 절반 팔기 → 나머지는 본전 위 손절선', async () => {
+  const { e } = await engine(1006, [{ decision: 'SELL_HALF', stop_price: 0, summary: '반만' }]);
+  const p = pos({ qty: 100, cost: 100000 }); e.st.positions = [p];
+  const a = await e.sellMeeting(p, '호가가 매도 쪽으로 크게 쏠림', 1006);
+  assert.equal(a.act, 'half');
+  assert.equal(e.st.positions.length, 1);
+  assert.equal(p.qty, 50); assert.equal(p.halfDone, true);
+  assert.ok(p.stop >= 1000 * 1.0018, String(p.stop));
+});
+
+test('매도 회의 채점: 판 뒤 떨어졌으면 잘함, 들고 간 뒤 올랐으면 잘함', async () => {
+  const at = Date.now() - 25 * 60e3, t20 = Date.parse(new Date(at).toISOString()) + 20 * 60e3;
+  S.save('sellmeets', [
+    { at: new Date(at).toISOString(), market: 'KRW-AAA', name: '에이', act: 'sell', px: 1000, ret20: null, good: null },
+    { at: new Date(at).toISOString(), market: 'KRW-BBB', name: '비비', act: 'run', px: 1000, ret20: null, good: null },
+  ]);
+  const api = { candles: async m => [k1(0, m === 'KRW-AAA' ? 990 : 1010, 1, t20 - 30e3)] };
+  assert.equal(await J.scoreSellMeets(api), 2);
+  const ms = J.sellMeets();
+  assert.equal(ms[0].good, true); assert.equal(ms[0].ret20, -1);
+  assert.equal(ms[1].good, true);
+  const st = J.sellMeetStats();
+  assert.equal(st.all.good, 100); assert.equal(st.sold.n, 1); assert.equal(st.kept.n, 1);
+});
+
+test('커뮤니티 심리: 공포·탐욕 · 인기 검색 · 코인 투표, 못 받으면 모름', async () => {
+  _reset();
+  const urls = [];
+  const fetchImpl = async u => {
+    urls.push(u);
+    const J = o => ({ ok: true, json: async () => o });
+    if (u.includes('alternative.me')) return J({ data: [{ value: '72', value_classification: 'Greed' }, { value: '65' }] });
+    if (u.includes('/search/trending')) return J({ coins: [{ item: { id: 'ripple', symbol: 'xrp', name: 'XRP' } }] });
+    if (u.includes('/search?query=XRP')) return J({ coins: [{ id: 'fake-xrp', symbol: 'XRP', name: 'Fake', market_cap_rank: 900 }, { id: 'ripple', symbol: 'XRP', name: 'XRP', market_cap_rank: 4 }] });
+    if (u.includes('/coins/ripple')) return J({ sentiment_votes_up_percentage: 81.234, sentiment_votes_down_percentage: 18.766, watchlist_portfolio_users: 12345 });
+    return { ok: false, status: 404 };
+  };
+  const cm = await community([{ market: 'KRW-XRP', name: '엑스알피', en: 'XRP' }, { market: 'KRW-ZZZ', name: '지지', en: 'Zed' }], { fetchImpl });
+  assert.equal(cm.ok, true);
+  assert.deepEqual(cm.fearGreed, { value: 72, label: 'Greed', yesterday: 65 });
+  assert.deepEqual(cm.trendingTop, ['XRP']);
+  assert.deepEqual(cm.coins['KRW-XRP'], { trendingRank: 1, votes: { upPct: 81.2, downPct: 18.8, watchlist: 12345 } });
+  assert.equal(cm.coins['KRW-ZZZ'].votes, null);
+  assert.equal(pickId([{ id: 'a', symbol: 'ABC', name: 'Alpha', market_cap_rank: 50 }, { id: 'b', symbol: 'abc', name: 'Beta', market_cap_rank: 5 }], 'ABC', 'Alpha'), 'a');
+  assert.equal(pickId([{ id: 'a', symbol: 'ABC', name: 'Alpha', market_cap_rank: 50 }, { id: 'b', symbol: 'abc', name: 'Beta', market_cap_rank: 5 }], 'ABC'), 'b');
+  // 두 번째는 캐시 (요청 안 늘어남)
+  const n = urls.length;
+  await community([{ market: 'KRW-XRP', name: '엑스알피', en: 'XRP' }], { fetchImpl });
+  assert.equal(urls.length, n);
+  _reset();
+  const bad = await community([{ market: 'KRW-XRP', name: '엑스알피' }], { fetchImpl: async () => { throw new Error('막힘'); } });
+  assert.equal(bad.ok, false); assert.ok(bad.errors.length >= 2);
+});

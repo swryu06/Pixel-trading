@@ -66,6 +66,7 @@ const privateHits = [];
   const fapi = { premiumIndex: { lastFundingRate: '0.0001', markPrice: '95000' }, openInterestHist: Array.from({ length: 25 }, (_, i) => ({ sumOpenInterestValue: String(1e9 + i * 1e6) })), globalLongShortAccountRatio: [{ longShortRatio: '1.8' }], takerlongshortRatio: [{ buySellRatio: '1.1' }] };
   await page.route('https://fapi.binance.com/**', r => { const k = new URL(r.request().url()).pathname.split('/').pop(); r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(fapi[k] ?? {}), headers: { 'access-control-allow-origin': '*' } }); });
   await page.route('https://api.binance.com/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ symbol: 'BTCUSDT', lastPrice: '95000', priceChangePercent: '2.1' }), headers: { 'access-control-allow-origin': '*' } }));
+  for (const h of ['https://api.alternative.me/**', 'https://api.coingecko.com/**']) await page.route(h, r => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{}' }));
   await page.route('https://api.anthropic.com/**', async r => {
     if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
     const body = JSON.parse(r.request().postData());

@@ -47,7 +47,36 @@ export async function scorePredictions(api, cfg, now = Date.now()) {
 }
 
 // 직원 성적표: 애널리스트가 준 방향(오른다/내린다)이 4시간 뒤 맞았는지. 최근 40건 기준.
-export const ANALYSTS = ['NOVA', 'TARO', 'DIANA', 'LEVI'];
+export const ANALYSTS = ['NOVA', 'TARO', 'DIANA', 'LEVI', 'VIBE'];
+// 📡 매도 회의 채점: 결정 20분 뒤 가격으로 "잘했나". 판 결정은 그 뒤 떨어졌으면(아낀 손실) 잘함, 들고 간 결정은 올랐으면 잘함
+export const SELL_SCORE_MIN = 20;
+const SELL_ACTS = new Set(['sell', 'half']);
+export const sellMeets = () => load('sellmeets', []);
+export async function scoreSellMeets(api, now = Date.now()) {
+  const ms = sellMeets();
+  const due = ms.filter(m => m.ret20 == null && !m.expired && now - Date.parse(m.at) >= SELL_SCORE_MIN * 60e3);
+  if (!due.length) return 0;
+  let n = 0;
+  for (const m of due) {
+    const t = Date.parse(m.at) + SELL_SCORE_MIN * 60e3;
+    if (now - t > 3 * 3600e3) { m.expired = true; continue; } // 1분봉 200개 밖
+    let cs; try { cs = await api.candles(m.market, 1, 200); } catch { continue; }
+    const k = cs.find(c => kstDate(c.candle_date_time_kst).getTime() <= t && kstDate(c.candle_date_time_kst).getTime() > t - 60e3);
+    if (!k || !(m.px > 0)) continue;
+    const ret = (+k.trade_price / m.px - 1) * 100;
+    m.ret20 = +ret.toFixed(2);
+    m.good = SELL_ACTS.has(m.act) ? ret < 0 : ret >= 0; // 판 뒤 떨어졌으면 / 들고 간 뒤 올랐으면
+    n++;
+  }
+  save('sellmeets', ms);
+  return n;
+}
+export function sellMeetStats(list = sellMeets()) {
+  const done = list.filter(m => m.good != null);
+  const side = f => { const x = done.filter(f); return { n: x.length, good: x.length ? Math.round(x.filter(m => m.good).length / x.length * 100) : null, avg: x.length ? +(x.reduce((s, m) => s + m.ret20, 0) / x.length).toFixed(2) : null }; };
+  return { n: list.length, scored: done.length, all: side(() => true), sold: side(m => SELL_ACTS.has(m.act)), kept: side(m => !SELL_ACTS.has(m.act)) };
+}
+
 export function agentStats(list = preds()) {
   const out = {};
   for (const a of ANALYSTS) {

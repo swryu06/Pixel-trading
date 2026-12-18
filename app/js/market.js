@@ -68,6 +68,7 @@ export async function snapshot(api, cfg, log = () => {}, { minutesLeft = 240 } =
   const all = await api.markets();
   const krw = all.filter(m => m.market.startsWith('KRW-'));
   const names = Object.fromEntries(krw.map(m => [m.market, m.korean_name]));
+  const en = Object.fromEntries(krw.map(m => [m.market, m.english_name || '']));
   const warnList = await api.warnings().catch(() => []);
   const warned = new Set((warnList || []).map(w => w.market));
 
@@ -146,6 +147,7 @@ export async function snapshot(api, cfg, log = () => {}, { minutesLeft = 240 } =
   }
   for (const p of picks) {
     const t = byM[p.market]; const sym = p.market.slice(4);
+    p.en = en[p.market] || '';
     p.ticker = { price: +t.trade_price, chg24h: +(t.signed_change_rate * 100).toFixed(2), value24hKRW: Math.round(t.acc_trade_price_24h) };
     p.book = bookImbalance((books || []).find(b => b.market === p.market));
     p.global = global[sym] || null;

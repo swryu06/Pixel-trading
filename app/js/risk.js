@@ -107,8 +107,9 @@ export function coinProtect(done, market, now = Date.now(), P = PROTECT) {
 // ⚡ 스캘핑 보유 점검 (5초마다): 목표가 전량 익절 · +1R 본전 · 20분 점검(수익 keepPct 이상이면 계속, 아니면 정리)
 //  · 점검 뒤 최고가 추적 · 60분이면 정리. 손절은 위에서 언제든.
 //  돌려주는 값: target · scalptime(20분 점검 정리) · scalpmax(60분 정리) · trail(손절선 올림/점검 통과) · ''
+//  ran: 매도 회의가 목표가에서 "더 들고 가기"로 정함 → 목표가는 더 안 봄 · extendUntil: "5분 더 보기"
 export function scalpExit(pos, price, cfg, now = Date.now()) {
-  if (price >= pos.target) return 'target';
+  if (price >= pos.target && !pos.ran) return 'target';
   const age = now - pos.openedAt, be = pos.entry * (1 + roundTripPct(cfg) / 100);
   if (age >= SCALP.maxMin * 60e3) return 'scalpmax';
   if (pos.checked) {
@@ -117,7 +118,7 @@ export function scalpExit(pos, price, cfg, now = Date.now()) {
     if (ts > pos.stop) { pos.stop = ts; return 'trail'; }
     return '';
   }
-  if (age >= SCALP.checkMin * 60e3) {
+  if (age >= SCALP.checkMin * 60e3 && !(pos.extendUntil && now < pos.extendUntil)) {
     if (price < pos.entry * (1 + SCALP.keepPct / 100)) return 'scalptime';
     pos.checked = true; pos.peak = price;
     pos.trailPct = scalpTrail((pos.entry - pos.initStop) / pos.entry * 100);

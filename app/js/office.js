@@ -9,8 +9,8 @@ const FONT = 'Galmuri11, monospace';
 
 // 화면에 보이는 한국 이름과 직책 (내부 키는 영어 그대로)
 export const NAMES = {
-  SIM: ['시완', '시뮬'], NOVA: ['기찬', '뉴스'], TARO: ['민재', '차트'], DIANA: ['재윤', '돈 흐름'], VIBE: ['영민', '시장 심리'], LEVI: ['헌재', '파생'],
-  BULL: ['강혁', '강세'], BEAR: ['동헌', '약세'], ZEN: ['도현', '판정'], BLITZ: ['성안', '매매'], GUARD: ['수호', '리스크'], ACE: ['준혁', '최종 결정'], CEO: ['승우', '대표'],
+  SIM: ['시완', '시뮬'], NOVA: ['기찬', '뉴스'], TARO: ['민재', '차트'], DIANA: ['재윤', '돈 흐름'], VIBE: ['영민', '커뮤니티 심리'], LEVI: ['헌재', '파생'],
+  BULL: ['강혁', '강세'], BEAR: ['동헌', '약세'], ZEN: ['도현', '판정'], BLITZ: ['성안', '매매'], GUARD: ['수호', '리스크'], WATCH: ['지훈', '보유 감시'], ACE: ['준혁', '최종 결정'], CEO: ['승우', '대표'],
 };
 export const nameOf = k => NAMES[k]?.[0] || k;
 export const roleOf = k => NAMES[k]?.[1] || '';
@@ -63,6 +63,7 @@ export const AGENTS = {
   GUARD: { kind: 'glasses', hair: '#a8a8b8', skin: '#e8c0a0', shirt: '#5a6070', acc: '#e0e0e8', pants: '#30343e', glass: '#202020', label: 'GUARD', role: '리스크' },
   LEVI: { kind: 'cap', hair: '#1e8a7a', skin: '#eec49c', shirt: '#e87a2a', acc: '#ffe08a', pants: '#3a2a20', label: 'LEVI', role: '파생' },
   SIM: { kind: 'glasses', hair: '#4fd37e', skin: '#f0c8a0', shirt: '#eef2f8', acc: '#4fd37e', pants: '#2a3a4a', glass: '#1d2540', label: 'SIM', role: '시뮬' },
+  WATCH: { kind: 'phones', hair: '#3a2a1e', skin: '#eec49c', shirt: '#1f8a6a', acc: '#ff6a3a', pants: '#1e2a2a', label: 'WATCH', role: '보유 감시' },
   ACE: { kind: 'shades', hair: '#f0d040', skin: '#f0c8a0', shirt: '#22242c', acc: '#e8b830', pants: '#15161c', glass: '#0a0a10', label: 'ACE', role: '최종' },
   CEO: { kind: 'base', hair: '#18181e', skin: '#f2caa4', shirt: '#1c2238', acc: '#d02a3a', pants: '#12141e', label: '', role: '대표님' },
 };
@@ -91,7 +92,7 @@ function drawChar(ctx, a, x, y, frame) {
 const SEATS = {
   SIM: [52, 114], ACE: [284, 96], CEO: [328, 96],
   NOVA: [40, 222], TARO: [110, 222], DIANA: [180, 222], VIBE: [250, 222], LEVI: [320, 222],
-  BLITZ: [50, 316], GUARD: [126, 340], BULL: [220, 326], BEAR: [326, 326], ZEN: [273, 400],
+  BLITZ: [50, 316], GUARD: [126, 340], WATCH: [134, 394], BULL: [220, 326], BEAR: [326, 326], ZEN: [273, 400],
 };
 const DESK = { SIM: { mons: 3, wide: 52, paper: false }, BLITZ: { mons: 3, wide: 52 }, ACE: { wide: 40 }, CEO: { wide: 44, plate: true } };
 // 회의 때 앉는 자리: 강세·약세는 테이블 양 끝, 판정은 가운데
@@ -99,6 +100,11 @@ const MEET = { BULL: [122, 96], BEAR: [240, 96], ZEN: [180, 74] };
 // 토론팀 방 → 분석실 통로 → 회의실 문 (벽을 뚫고 걷지 않게)
 const ROUTE = [[236, 282], [236, 250], [145, 250], [145, 160], [158, 146], [158, 120]];
 const MEET_HOLD = 90000; // 마지막 발언 뒤 이 시간이 지나면 자리로 돌아감
+// 📡 매도 회의 (지훈·성안·수호): 트레이딩실 → 왼쪽 문 → 분석실 통로 → 회의실, 테이블 아래쪽 의자
+const SELL_MEET = { BLITZ: [138, 118], GUARD: [180, 118], WATCH: [222, 118] };
+const SELL_PRE = { GUARD: [[160, 345], [160, 300]], WATCH: [[168, 386], [160, 300]] };
+const SELL_ROUTE = [[100, 296], [58, 284], [58, 250], [145, 250], [145, 160], [158, 146], [158, 128]];
+const sellPath = k => [...(SELL_PRE[k] || []), ...SELL_ROUTE, SELL_MEET[k]];
 
 const R = (c, col, a, b, w, h) => { c.fillStyle = col; c.fillRect(a, b, w, h); };
 const box = (c, col, a, b, w, h) => { R(c, OL, a - 1, b - 1, w + 2, h + 2); R(c, col, a, b, w, h); };
@@ -327,6 +333,19 @@ export class Office {
     pts.forEach(([x, y], i) => { const d = Math.hypot(x - p.x, y - p.y); if (d < best) { best = d; near = i; } });
     p.atMeet = false; p.path = [...pts.slice(0, near + 1).reverse(), SEATS[k]];
   }
+  // 📡 매도 회의: 셋이 회의실로 (on) / 자리로 (off). 매수 회의(토론팀)와 같이 열려도 자리가 겹치지 않음
+  sellMeeting(on) {
+    for (const k of Object.keys(SELL_MEET)) {
+      const p = this.people[k]; if (!p) continue;
+      const pts = sellPath(k);
+      if (on && !p.atSell) { p.atSell = true; p.path = pts.slice(); }
+      else if (!on && p.atSell) {
+        let near = 0, best = Infinity;
+        pts.forEach(([x, y], i) => { const d = Math.hypot(x - p.x, y - p.y); if (d < best) { best = d; near = i; } });
+        p.atSell = false; p.path = [...pts.slice(0, near + 1).reverse(), SEATS[k]];
+      }
+    }
+  }
   // 회의가 끝나면(분석 한 바퀴 종료) 회의실에 있던 사람은 바로 자리로
   endMeeting() {
     for (const k of Object.keys(MEET)) { const p = this.people[k]; if (p?.atMeet) { p.busy = false; this.fromMeeting(k); } }
@@ -400,7 +419,7 @@ export class Office {
     const p = this.people[k]; if (!p) return 'idle';
     if (p.path.length) return 'walk';
     if (p.busy) return 'work';
-    if (p.atMeet || p.talkUntil > this.t) return 'talk';
+    if (p.atMeet || p.atSell || p.talkUntil > this.t) return 'talk';
     return 'idle';
   }
   burst(kind) {
@@ -468,7 +487,7 @@ export class Office {
     // 깊이 순서대로 그림: 사람 → 앞에 놓인 책상·테이블이 아랫몸을 가림
     const items = [{ y: 100, draw: () => meetTable(c) }];
     for (const [k, p] of Object.entries(this.people)) {
-      const [sx, sy] = SEATS[k], home = !p.atMeet && !p.walking && p.x === sx && p.y === sy;
+      const [sx, sy] = SEATS[k], home = !p.atMeet && !p.atSell && !p.walking && p.x === sx && p.y === sy;
       items.push({ y: sy + 4.5, draw: () => desk(c, sx, sy + 4, { ...(DESK[k] || {}), busy: p.busy && home }, t) });
       items.push({ y: p.y, draw: () => {
         const blink = ((t + p.blinkAt) % 4200) < 140;

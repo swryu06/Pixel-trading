@@ -1,0 +1,71 @@
+// 📡 지훈(WATCH, 보유 감시): ⚡스캘핑 보유 코인을 혼자 지켜보다가 매매 신호가 오면 성안(BLITZ)·수호(GUARD)와 매도 회의.
+//  손절·60분·반납 정리·유의 종목은 회의 없이 즉시 (몇 초가 손실을 키움). 회의는 위험을 줄이는 쪽으로만 정할 수 있음:
+//  손절선을 내리거나 60분을 넘기거나 더 사는 것은 못 함.
+export const SELL = {
+  cooldownMin: 3,     // 같은 코인 회의 간격 (분)
+  timeoutMs: 45000,   // 회의가 이보다 길면 코드 규칙대로
+  softEverySec: 20,   // 약한 신호 확인 간격 (초)
+  dumpPct: 0.5, dumpVol: 3,    // 1분봉 -0.5% 이상 + 거래대금 평소 3배
+  btcDropPct: 0.7, btcWinMin: 5, // 비트코인 5분 사이 -0.7%
+  bookImb: -0.5,      // 호가 매도 물량이 매수의 3배 ((매수-매도)/(합) ≤ -0.5)
+  givebackMin: 0.6,   // 최고 수익이 +0.6% 이상이었는데 절반 넘게 반납
+  runLockPct: 0.3, runTrailPct: 0.3, // 목표가에서 더 들고 가기: 손절선을 목표가 -0.3%로 잠그고 최고가 -0.3% 추적
+  moreMin: 5, moreStopPct: 0.5,      // 20분 점검 미달인데 더 보기: 5분 한 번만, 손절선을 현재가 -0.5%까지 올림
+};
+// 신호별로 고를 수 있는 결정 (첫 번째가 회의가 안 될 때의 코드 규칙)
+export const CHOICES = {
+  target: ['SELL_ALL', 'SELL_HALF', 'LET_RUN'],
+  scalptime: ['SELL_ALL', 'SELL_HALF', 'HOLD_MORE'],
+  soft: ['HOLD', 'SELL_ALL', 'SELL_HALF', 'RAISE_STOP'],
+};
+export const DECISION_LABEL = { SELL_ALL: '전부 팔기', SELL_HALF: '절반 팔기', LET_RUN: '더 들고 가기 (번 돈 잠금)', HOLD_MORE: '5분 더 보기 (손절선 올림)', RAISE_STOP: '손절선 올리기', HOLD: '그대로' };
+export const kindOf = sig => sig === 'target' || sig === 'scalptime' ? sig : 'soft';
+
+// 약한 신호 (코드가 20초마다, AI 0원). 하나라도 있으면 문장, 없으면 null
+//  c1: 1분봉 (최신 먼저, 빗썸 원본) · book: bookImbalance 결과 · btcHist: [[ms, 가격]] · now
+export function softSignal({ pos, px, c1 = [], book = null, btcHist = [], now = Date.now() }) {
+  const k = c1[0];
+  if (k) {
+    const o = +k.opening_price, c = +k.trade_price;
+    const vals = c1.slice(1, 21).map(x => +x.candle_acc_trade_price).filter(x => x > 0);
+    const avg = vals.length ? vals.reduce((s, x) => s + x, 0) / vals.length : 0;
+    const chg = o > 0 ? (c / o - 1) * 100 : 0, vr = avg > 0 ? +k.candle_acc_trade_price / avg : 0;
+    if (chg <= -SELL.dumpPct && vr >= SELL.dumpVol) return `1분 만에 ${chg.toFixed(2)}% 급락 (거래대금 평소의 ${vr.toFixed(1)}배)`;
+  }
+  const past = btcHist.find(([t]) => now - t <= SELL.btcWinMin * 60e3 + 15e3 && now - t >= (SELL.btcWinMin - 1) * 60e3);
+  const btcNow = btcHist.at(-1)?.[1];
+  if (past && btcNow) { const d = (btcNow / past[1] - 1) * 100; if (d <= -SELL.btcDropPct) return `비트코인 ${SELL.btcWinMin}분 사이 ${d.toFixed(2)}% 급락`; }
+  if (book?.imbalance != null && book.imbalance <= SELL.bookImb) return `호가가 매도 쪽으로 크게 쏠림 (쏠림 ${book.imbalance})`;
+  const maxGain = pos.maxPx ? (pos.maxPx / pos.entry - 1) * 100 : 0, gain = (px / pos.entry - 1) * 100;
+  if (maxGain >= SELL.givebackMin && gain <= maxGain / 2) return `최고 +${maxGain.toFixed(2)}%에서 +${gain.toFixed(2)}%로 수익 절반 넘게 반납`;
+  return null;
+}
+
+// 회의 결정 → 실제로 할 일 (규칙 밖이면 안전한 쪽으로 고침)
+//  돌려줌: { act: 'sell'|'half'|'stop'|'run'|'more'|'hold', stop?, note? }
+export function normalize(dec, sig, pos, px) {
+  const kind = kindOf(sig), allowed = CHOICES[kind];
+  const d = dec && allowed.includes(dec.decision) ? dec.decision : allowed[0];
+  const fix = note => ({ ...(kind === 'soft' ? { act: 'hold' } : { act: 'sell' }), note });
+  switch (d) {
+    case 'SELL_ALL': return { act: 'sell' };
+    case 'SELL_HALF': return { act: 'half' };
+    case 'RAISE_STOP': {
+      const s = Number(dec.stop_price);
+      if (!(s > pos.stop && s < px * 0.999)) return { act: 'hold', note: '손절선 값이 규칙(지금 손절선보다 위, 현재가보다 아래) 밖이라 그대로 둠' };
+      return { act: 'stop', stop: s };
+    }
+    case 'LET_RUN': {
+      const want = Number(dec?.stop_price) > 0 && Number(dec.stop_price) < px * 0.999 ? Number(dec.stop_price) : 0;
+      const stop = Math.max(pos.stop, pos.target * (1 - SELL.runLockPct / 100), want);
+      if (stop >= px * 0.999) return fix('번 돈을 잠글 손절선이 현재가보다 높아져 그냥 팜');
+      return { act: 'run', stop };
+    }
+    case 'HOLD_MORE': {
+      if (pos.extendUntil) return fix('이미 한 번 더 봤음');
+      return { act: 'more', stop: Math.max(pos.stop, px * (1 - SELL.moreStopPct / 100)) };
+    }
+    default: return { act: 'hold' };
+  }
+}
+export const ACT_SELLS = new Set(['sell', 'half']);

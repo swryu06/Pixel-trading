@@ -64,6 +64,15 @@ function claudeReply(body) {
   const fapi = { premiumIndex: { lastFundingRate: '0.0001', markPrice: '95000' }, openInterestHist: Array.from({ length: 25 }, (_, i) => ({ sumOpenInterestValue: String(1e9 + i * 1e6) })), globalLongShortAccountRatio: [{ longShortRatio: '1.8' }], takerlongshortRatio: [{ buySellRatio: '1.1' }] };
   await page.route('https://fapi.binance.com/**', r => { const k = new URL(r.request().url()).pathname.split('/').pop(); r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(fapi[k] ?? {}), headers: { 'access-control-allow-origin': '*' } }); });
   await page.route('https://api.binance.com/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ symbol: 'BTCUSDT', lastPrice: '95000', priceChangePercent: '2.1' }), headers: { 'access-control-allow-origin': '*' } }));
+  const cors = { 'access-control-allow-origin': '*' };
+  await page.route('https://api.alternative.me/**', r => r.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ data: [{ value: '71', value_classification: 'Greed' }, { value: '64' }] }) }));
+  await page.route('https://api.coingecko.com/**', r => {
+    const u = r.request().url();
+    const body = u.includes('/search/trending') ? { coins: [{ item: { id: 'bitcoin', symbol: 'btc', name: 'Bitcoin' } }] }
+      : u.includes('/search?') ? { coins: [{ id: 'bitcoin', symbol: 'BTC', name: 'Bitcoin', market_cap_rank: 1 }] }
+      : u.includes('/coins/') ? { sentiment_votes_up_percentage: 83.5, sentiment_votes_down_percentage: 16.5, watchlist_portfolio_users: 2000000 } : {};
+    r.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
+  });
   await page.route('https://api.anthropic.com/**', async r => {
     if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
     const body = JSON.parse(r.request().postData());
@@ -78,7 +87,7 @@ function claudeReply(body) {
   await page.goto('http://localhost:8123/');
   await page.waitForTimeout(1500);
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/01-start.png' });
-  const crewOk = await page.evaluate(() => document.querySelectorAll('#crew .ac').length === 12 && document.querySelector('#crew .ac b').textContent === '시완');
+  const crewOk = await page.evaluate(() => document.querySelectorAll('#crew .ac').length === 13 && document.querySelector('#crew .ac b').textContent === '시완');
   if (process.env.SCALP) {
     // ⚡ 스캘핑: 직원 전원 회의 → 결재 없이 바로 매수 → 20분 점검 표시
     await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('pt.settings')); s.style = 'scalp'; localStorage.setItem('pt.settings', JSON.stringify(s)); window.__engine.reload(); });
@@ -90,9 +99,9 @@ function claudeReply(body) {
     await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/scalp-trade.png', fullPage: true });
     await page.click('[data-tab=office]'); await page.waitForTimeout(300);
     await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/scalp-office.png' });
-    const res = { calls: [...new Set(calls)], pending: st.pending, scalp: st.positions[0].scalp, posText, taroHasScalp: /scalp1m5m/.test(prompts.TARO || ''), errors };
+    const res = { calls: [...new Set(calls)], pending: st.pending, scalp: st.positions[0].scalp, posText, taroHasScalp: /scalp1m5m/.test(prompts.TARO || ''), vibeCommunity: /fearGreed/.test(prompts.VIBE || '') && /83.5/.test(prompts.VIBE || ''), crewOk, errors };
     console.log(JSON.stringify(res, null, 1));
-    const ok = ['NOVA', 'VIBE', 'LEVI', 'TARO', 'DIANA'].every(c => res.calls.includes(c)) && !res.pending && res.scalp && /20분 뒤 점검|19분 뒤 점검/.test(posText) && res.taroHasScalp && !errors.length;
+    const ok = ['NOVA', 'VIBE', 'LEVI', 'TARO', 'DIANA'].every(c => res.calls.includes(c)) && !res.pending && res.scalp && /20분 뒤 점검|19분 뒤 점검/.test(posText) && res.taroHasScalp && res.vibeCommunity && res.crewOk && !errors.length;
     await browser.close(); srv.close();
     if (!ok) { console.log('SCALP E2E FAIL'); process.exit(1); }
     console.log('SCALP E2E OK'); return;
@@ -155,7 +164,7 @@ function claudeReply(body) {
   await page.click('#meetings [data-m="0"]'); await page.waitForTimeout(1200);
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/05c-replay.png' });
   const replayOk = (await page.textContent('#stage-name')).includes('다시 보기');
-  await page.click('[data-tab=record]'); await page.waitForTimeout(200); const sbOk = await page.evaluate(() => document.querySelectorAll('#scoreboard tr').length === 8);
+  await page.click('[data-tab=record]'); await page.waitForTimeout(200); const sbOk = await page.evaluate(() => document.querySelectorAll('#scoreboard tr').length === 9);
   await page.click('[data-tab=settings]'); await page.waitForTimeout(300);
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/06-settings.png' });
   const st = await page.evaluate(() => ({ state: JSON.parse(localStorage.getItem('pt.state')), journal: JSON.parse(localStorage.getItem('pt.journal') || '[]'), lessons: JSON.parse(localStorage.getItem('pt.lessons') || '[]'), preds: JSON.parse(localStorage.getItem('pt.preds') || '[]').length }));

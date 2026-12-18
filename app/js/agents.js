@@ -8,6 +8,7 @@ import { tailJSON } from './llm.js';
 import { gatherNews, rssReuse, kst, SENT_ICON } from './news.js';
 import { SPECS } from '../vendor/tradingagents-specs.mjs';
 import { isScalp, SCALP } from './sim.js';
+import { community, hasCommunity } from './community.js';
 
 // TradingAgents 원문 지침을 직원 역할에 붙입니다 (영문 원문 그대로).
 const spec = (...names) => '\n\n아래는 TradingAgents(Tauric Research)의 원문 업무 지침입니다. 원문에 나오는 도구(price_history, technicals, returns_risk 등)는 이미 실행되었고 그 결과가 데이터로 주어졌다고 보세요. 주식 용어는 코인에 맞게 읽고, 답은 한국어로 합니다.\n<tradingagents_spec>\n' + names.map(n => SPECS[n]).join('\n\n') + '\n</tradingagents_spec>';
@@ -24,7 +25,7 @@ export const KOREAN_NEWS_DOMAINS = [
 ];
 
 export const ROSTER = {
-  SIM: '퀀트 시뮬레이터', NOVA: '뉴스·공시 애널리스트', TARO: '차트 애널리스트', DIANA: '수급·김프 애널리스트', VIBE: '시장 심리 애널리스트', LEVI: '파생상품 애널리스트',
+  SIM: '퀀트 시뮬레이터', NOVA: '뉴스·공시 애널리스트', TARO: '차트 애널리스트', DIANA: '수급·김프 애널리스트', VIBE: '시장·커뮤니티 심리 애널리스트', WATCH: '보유 감시 담당', LEVI: '파생상품 애널리스트',
   BULL: '강세 리서처', BEAR: '약세 리서처', ZEN: '리서치 매니저', BLITZ: '트레이더', GUARD: '리스크 팀', ACE: '최종 판정',
 };
 
@@ -95,13 +96,19 @@ async function levi(llm, ctx) {
   });
   return r.json;
 }
-async function vibe(llm, ctx, newsMood) {
+async function vibe(llm, ctx, newsMood, cm) {
   const r = await llm.ask({
-    system: preamble('VIBE', ctx) + '\n시장 전체 분위기를 봅니다. 해외(바이낸스) 가격이 국내보다 먼저 움직이는 경우가 많습니다.' + spec('macro', 'marketBrief'),
-    user: `시장 전체 데이터:\n${JSON.stringify(ctx.snap.market)}\nNOVA가 본 오늘 뉴스 분위기: ${newsMood || '없음'}\n지금이 위험 선호(risk_on)인지, 중립(neutral)인지, 위험 회피(risk_off)인지 판정하세요.`,
-    schema: obj({ regime: { type: 'string', enum: ['risk_on', 'neutral', 'risk_off'] }, summary: str, evidence: arr(str) }), effort: 'low', tier: 'collect', who: 'VIBE',
+    system: preamble('VIBE', ctx) + '\n시장 전체 분위기와 🗣커뮤니티 심리를 봅니다. 해외(바이낸스) 가격이 국내보다 먼저 움직이는 경우가 많습니다.'
+      + '\n커뮤니티 심리 자료: 공포·탐욕 지수(0 극단적 공포 ~ 100 극단적 탐욕, 하루 단위), CoinGecko 인기 검색 순위(지금 사람들이 많이 찾는 코인), 코인별 오늘 커뮤니티 투표("오른다" 비율)와 관심 목록 등록자 수. 읽는 법: 관심이 막 붙기 시작한 코인(인기 검색에 새로 등장, 강세 투표 60~80%)은 단기 수급에 유리합니다. 반대로 극단적 탐욕(80 이상)이나 강세 투표 90% 이상, 인기 검색 최상위는 이미 다들 아는 과열일 수 있어 추격 위험이 큽니다(역발상). 극단적 공포(20 이하)는 전체적으로 조심할 때지만 투매 뒤 반등 자리일 수도 있습니다. 투표는 표본이 작고 쉽게 쏠리니 보조 근거로만 씁니다.'
+      + '\nitems 에는 후보 코인마다 커뮤니티 심리 점수(-2~+2)를 주세요. 그 코인 커뮤니티 자료가 없으면 0점이고, 자료가 없다는 것은 악재가 아닙니다.' + spec('macro', 'marketBrief'),
+    user: `시장 전체 데이터:\n${JSON.stringify(ctx.snap.market)}\nNOVA가 본 오늘 뉴스 분위기: ${newsMood || '없음'}\n🗣 커뮤니티 심리: ${cm?.ok ? JSON.stringify({ fearGreed: cm.fearGreed, trendingTop: cm.trendingTop, coins: Object.fromEntries(ctx.snap.picks.map(p => [`${p.name}(${p.market})`, cm.coins[p.market] || null])) }) : '못 받음 (모름)'}\n지금이 위험 선호(risk_on)인지, 중립(neutral)인지, 위험 회피(risk_off)인지 판정하고, 후보 코인별 커뮤니티 점수를 주세요.`,
+    schema: obj({ regime: { type: 'string', enum: ['risk_on', 'neutral', 'risk_off'] }, summary: str, evidence: arr(str), items: arr(obj({ market: str, score: num, view: str, evidence: arr(str) })) }), effort: 'low', tier: 'collect', who: 'VIBE',
   });
-  return r.json;
+  const j = r.json;
+  // 커뮤니티 자료가 없는 코인은 AI가 뭐라 했든 0점
+  j.items = (j.items || []).filter(i => ctx.snap.picks.some(p => p.market === i.market)).map(i => hasCommunity(cm?.coins?.[i.market]) ? i : { ...i, score: 0, view: '커뮤니티 자료 없음 (중립)', evidence: [] });
+  j.community = cm || null;
+  return j;
 }
 // NOVA 뉴스 재사용: 1시간 안에 전체 검색을 했으면 그 정리를 바탕으로 "그 뒤 새 소식 + 새 후보 코인"만 짧게 검색 (비용 절약)
 export const NEWS_FULL_MIN = 60;
@@ -239,7 +246,8 @@ export async function runResearch(llm, ctx, io) {
   const ev = [];
   const note = io.note || (() => {});
   const sc = isScalp(ctx.cfg);
-  // 1) 애널리스트 (NOVA 먼저 시작하고 나머지는 동시에). 스캘핑에서도 NOVA·LEVI·VIBE는 예전 그대로
+  // 1) 애널리스트 (NOVA 먼저 시작하고 나머지는 동시에). 커뮤니티 자료도 미리 받아 둠 (VIBE가 씀)
+  const cmP = community(ctx.snap.picks, ctx.communityFetch ? { fetchImpl: ctx.communityFetch } : {}).catch(() => null);
   ['NOVA', 'TARO', 'DIANA', 'LEVI'].forEach(a => io.busy(a, true));
   const novaP = nova(llm, ctx).then(r => {
     note('NOVA', { summary: r.summary, sections: [
@@ -258,16 +266,25 @@ export async function runResearch(llm, ctx, io) {
   const n = await novaP;
   const REG = { risk_on: '위험 선호', neutral: '중립', risk_off: '위험 회피' };
   io.busy('VIBE', true);
-  const v = await vibe(llm, ctx, n.mood);
-  note('VIBE', { summary: v.summary, sections: [{ h: `시장 판정: ${REG[v.regime] || v.regime}`, items: (v.evidence || []).map(e => ({ t: e })) }] });
+  const cm = await cmP;
+  const v = await vibe(llm, ctx, n.mood, cm);
+  note('VIBE', { summary: v.summary, sections: [
+    { h: `시장 판정: ${REG[v.regime] || v.regime}`, items: (v.evidence || []).map(e => ({ t: e })) },
+    ...analystNote(ctx, v, '🗣 코인별 커뮤니티 점수').sections,
+    { h: '받은 커뮤니티 자료', items: cm?.ok ? [
+      ...(cm.fearGreed ? [{ t: `공포·탐욕 지수 ${cm.fearGreed.value} (${cm.fearGreed.label})`, sub: cm.fearGreed.yesterday != null ? `어제 ${cm.fearGreed.yesterday}` : '' }] : []),
+      { t: `인기 검색: ${cm.trendingTop.join(', ') || '없음'}` },
+      ...ctx.snap.picks.map(p => { const c = cm.coins[p.market]; return { t: `${p.name}: ${c?.votes ? `강세 투표 ${c.votes.upPct}%` : '투표 자료 없음'}${c?.trendingRank ? ` · 인기 검색 ${c.trendingRank}위` : ''}`, sub: c?.votes?.watchlist ? `관심 목록 ${c.votes.watchlist.toLocaleString()}명` : '' }; }),
+      ...(cm.errors.length ? [{ t: '못 받은 것', sub: cm.errors.join(' / ') }] : []),
+    ] : [{ t: '커뮤니티 자료를 받지 못했습니다 (모름 → 0점)' }] }] });
   io.busy('VIBE', false); io.say('VIBE', v.summary);
-  tagEvidence('T', t, ev); tagEvidence('D', d, ev); tagEvidence('N', n, ev); tagEvidence('L', l, ev);
+  tagEvidence('T', t, ev); tagEvidence('D', d, ev); tagEvidence('N', n, ev); tagEvidence('L', l, ev); tagEvidence('C', v, ev);
   (v.evidence || []).forEach(e => ev.push({ id: `V${ev.length + 1}`, market: '*', text: e }));
 
   // 2) 코드가 점수 합산 → 약하면 토론 없이 관망 (비용 절약)
   // 직원 성적표 가중치: 잘 맞히는 직원 점수는 크게, 자주 틀리는 직원은 작게 (8건 이상 쌓인 뒤부터)
   const W = a => (ctx.weights?.[a]?.n >= 8 ? ctx.weights[a].w : 1);
-  const reps = { TARO: t, DIANA: d, NOVA: n, LEVI: l };
+  const reps = { TARO: t, DIANA: d, NOVA: n, LEVI: l, VIBE: v };
   const score = m => Object.entries(reps).reduce((s, [a, r]) => s + W(a) * ((r.items || []).find(i => i.market === m)?.score || 0), 0);
   const board = ctx.snap.picks.map(p => ({ market: p.market, name: p.name, total: +(score(p.market) + p.q * 0.5).toFixed(2), price: p.ticker.price }));
   board.sort((a, b) => b.total - a.total);
@@ -439,7 +456,7 @@ function waitBase(out, w, p, by, now, scalp) {
     zen: out.zen && { thesis: out.zen.thesis, invalidation: out.zen.invalidation, key_evidence: out.zen.key_evidence, conviction: out.zen.conviction, summary: out.zen.summary },
     bull: (out.debate || []).filter(d => d.who === 'BULL').map(d => d.text).pop() || '',
     bear: (out.debate || []).filter(d => d.who === 'BEAR').map(d => d.text).pop() || '',
-    views: { t: item(a.t), d: item(a.d), n: item(a.n), l: item(a.l) },
+    views: { t: item(a.t), d: item(a.d), n: item(a.n), l: item(a.l), v: item(a.v) },
   };
 }
 
@@ -465,4 +482,30 @@ export async function reflect(llm, trade) {
     schema: obj({ lesson: str, tags: arr(str), agents: arr(obj({ agent: { type: 'string', enum: ['NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'BULL', 'BEAR'] }, note: str })) }), effort: 'low', maxTokens: 3000,
   });
   return r.json;
+}
+
+// ── 📡 매도 회의 (지훈 WATCH · 성안 BLITZ · 수호 GUARD): 성안·수호가 동시에 한마디 → 지훈이 결정. 빠르게 (Sonnet · 낮은 effort)
+//  data: 보유 상황·신호·최근 1분봉·호가·비트코인 (코드가 만든 브리핑). choices: 고를 수 있는 결정 (sellmeet.js CHOICES)
+export const SELL_MODEL = 'claude-sonnet-5-5';
+export async function runSellMeeting(llm, ctx, data, choices, io = {}) {
+  const say = io.say || (() => {}), busy = io.busy || (() => {});
+  const brief = `보유 코인 상황 (코드가 계산):\n${JSON.stringify(data)}\n\n고를 수 있는 결정: ${choices.join(', ')}`;
+  const rule = '매도 회의입니다. 시간이 없으니 2~3문장으로 핵심만. 손절선을 내리거나, 60분을 넘기거나, 더 사는 것은 규칙상 안 됩니다.';
+  busy('BLITZ', true); busy('GUARD', true);
+  const [b, g] = await Promise.all([
+    llm.ask({ system: preamble('BLITZ', ctx) + `\n${rule} 당신은 스캘핑 트레이더로서 차트·흐름 관점에서 지금 팔지, 더 들고 갈지 말합니다. 1분봉의 힘(거래대금이 붙은 양봉/음봉), 최근 고점·저점, 목표까지 남은 거리를 봅니다.`, user: brief, effort: 'low', maxTokens: 1500, model: SELL_MODEL, who: 'BLITZ' })
+      .then(r => { busy('BLITZ', false); say('BLITZ', r.text); return r.text; }),
+    llm.ask({ system: preamble('GUARD', ctx) + `\n${rule} 당신은 리스크 담당으로서 지금 들고 있을 때 잃을 수 있는 것을 봅니다: 손절선까지 거리, 체결 밀림, 비트코인 흐름, 호가 쏠림, 이미 번 수익을 지키는 것.`, user: brief, effort: 'low', maxTokens: 1500, model: SELL_MODEL, who: 'GUARD' })
+      .then(r => { busy('GUARD', false); say('GUARD', r.text); return r.text; }),
+  ]).finally(() => { busy('BLITZ', false); busy('GUARD', false); });
+  busy('WATCH', true);
+  try {
+    const r = await llm.ask({
+      system: preamble('WATCH', ctx) + `\n당신은 보유 코인만 전담해서 지켜보는 보유 감시 담당입니다. 성안(트레이더)과 수호(리스크)의 의견을 듣고 결정합니다.\n결정 뜻: SELL_ALL 전부 팔기 · SELL_HALF 절반 팔고 나머지는 본전 위 손절선 · LET_RUN 목표가에서 번 돈을 잠그고(손절선을 목표가 근처로) 최고가를 따라 더 들고 가기 · HOLD_MORE 20분 점검 기준엔 못 미쳤지만 5분만 더 보기(손절선을 현재가 -0.5%까지 올림, 한 번만) · RAISE_STOP 손절선만 올리기(stop_price 에 지금 손절선보다 높고 현재가보다 낮은 값) · HOLD 신호가 속임수라 그대로.\n고민되면 번 돈을 지키는 쪽을 고르세요. 손실 중인 코인을 "버티면 오르겠지"로 들고 가지 마세요. 숫자는 지어내지 마세요.`,
+      user: `${brief}\n\n성안(트레이더): ${b}\n수호(리스크): ${g}\n\n결정하세요. stop_price 는 RAISE_STOP·LET_RUN 일 때만 쓰고 나머지는 0. summary 는 말풍선용 한두 문장.`,
+      schema: obj({ decision: { type: 'string', enum: choices }, stop_price: num, summary: str }),
+      effort: 'low', maxTokens: 2000, model: SELL_MODEL, who: 'WATCH',
+    });
+    return { ...r.json, blitz: b, guard: g };
+  } finally { busy('WATCH', false); }
 }
