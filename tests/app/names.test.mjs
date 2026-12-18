@@ -1,0 +1,23 @@
+// 화면 이름: AI가 동료를 영어 키로 불러도 한국 이름으로 · 확신도 0~1 → 0~100
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { koNames, rosterKo, NAMES } from '../../app/js/names.js';
+import { pct100 } from '../../app/js/agents.js';
+
+test('영어 키 → 한국 이름 (붙은 조사·괄호도), 다른 영어는 그대로', () => {
+  assert.equal(koNames("BEAR 승입니다. BULL의 '시장보다 강하다'는 주장"), "동헌 승입니다. 강혁의 '시장보다 강하다'는 주장");
+  assert.equal(koNames('ZEN·ACE·GUARD(리스크)·[SIM]·TAPE'), '도현·준혁·수호(리스크)·[시완]·하준');
+  assert.equal(koNames('BTC 베타 0.98[T1] BULLISH ACES BUY AVOID'), 'BTC 베타 0.98[T1] BULLISH ACES BUY AVOID');
+  assert.equal(koNames(null), null);
+  assert.match(rosterKo(), /강혁\(BULL, 강세\)/);
+  assert.ok(!/승우/.test(rosterKo()));
+  assert.equal(Object.keys(NAMES).length, 18);
+});
+
+test('확신도: 0.66 → 66, 72 → 72, 범위 밖은 자름', () => {
+  assert.equal(Math.round(pct100(0.66)), 66);
+  assert.equal(pct100(72), 72);
+  assert.equal(pct100(150), 100);
+  assert.equal(pct100(-3), 0);
+  assert.equal(pct100(1), 100);
+});

@@ -9,6 +9,10 @@ import { gatherNews, rssReuse, kst, SENT_ICON } from './news.js';
 import { SPECS } from '../vendor/tradingagents-specs.mjs';
 import { isScalp, SCALP } from './sim.js';
 import { community, hasCommunity } from './community.js';
+import { nameOf, rosterKo } from './names.js';
+// 확신도: AI가 0~1로 답해도 0~100으로 (0.66 → 66)
+export const pct100 = x => clamp(x > 0 && x <= 1 ? x * 100 : x, 0, 100);
+const VERDICT_KO = { BUY: '매수', HOLD: '관망', AVOID: '회피' };
 
 // TradingAgents 원문 지침을 직원 역할에 붙입니다 (영문 원문 그대로).
 const spec = (...names) => '\n\n아래는 TradingAgents(Tauric Research)의 원문 업무 지침입니다. 원문에 나오는 도구(price_history, technicals, returns_risk 등)는 이미 실행되었고 그 결과가 데이터로 주어졌다고 보세요. 주식 용어는 코인에 맞게 읽고, 답은 한국어로 합니다.\n<tradingagents_spec>\n' + names.map(n => SPECS[n]).join('\n\n') + '\n</tradingagents_spec>';
@@ -44,6 +48,7 @@ function preamble(name, ctx) {
     // 가중치·직급은 알려 주지 않습니다 (점수를 부풀리거나 몸을 사리는 쏠림 방지). 대신 어느 쪽 판단이 자주 틀렸는지만 객관적으로 알려 줍니다.
     ...(w && w.n >= 8 ? [habit(w)] : []),
     `당신은 '픽셀 트레이딩 펌'의 ${name}(${ROSTER[name]})입니다.`,
+    `당신의 한국 이름은 ${nameOf(name)}입니다. 동료: ${rosterKo()}. 대표님이 보는 글이니 동료를 부를 때는 영어 키(BULL·ZEN 등)가 아니라 한국 이름(강혁·도현 등)으로 쓰세요. 확신도·conviction·confidence 는 0~100 숫자입니다.`,
     isScalp(c)
       ? `우리 회사는 빗썸 원화 마켓 현물만 거래하는 ⚡스캘핑 회사입니다. 사는 것(롱)만 되고 공매도는 없습니다. 산 뒤 ${SCALP.checkMin}분에 점검해서 수익이 +${SCALP.keepPct}% 이상이면 손절선을 바짝 따라 올리며 더 들고, 아니면 정리합니다. 최대 ${SCALP.maxMin}분이면 정리합니다. 목표가에 닿으면 전량 팝니다. 그러니 "앞으로 ${SCALP.checkMin}~${SCALP.maxMin}분 안에 힘이 붙을까"만 보세요. 며칠·몇 시간짜리 이야기는 이번 매매와 상관이 적습니다. 매수는 결재 없이 바로 나갑니다.`
       : `우리 회사는 빗썸 원화 마켓 현물만 거래합니다. 사는 것(롱)만 되고 공매도는 없습니다. 보유 기간은 몇 시간입니다.`,
@@ -374,9 +379,9 @@ export async function runResearch(llm, ctx, io) {
       schema: obj({ verdict: { type: 'string', enum: ['BUY', 'HOLD', 'AVOID'] }, conviction: num, thesis: str, key_evidence: arr(str), invalidation: str, wait_price: num, ...(sc ? { breakout_price: num } : {}), summary: str }),
       effort: 'high', who: 'ZEN',
     })).json;
-    z.conviction = clamp(z.conviction, 0, 100);
+    z.conviction = pct100(z.conviction);
     note('ZEN', { summary: z.summary, sections: [{ h: `${pick.name} 판정: ${z.verdict} · 확신 ${z.conviction}`, items: [{ t: '논리', body: z.thesis }, { t: '핵심 근거', body: (z.key_evidence || []).join(' / ') }, { t: '이렇게 되면 틀린 것', body: z.invalidation }] }] });
-    io.busy('ZEN', false); io.say('ZEN', `${z.summary} (판정 ${z.verdict}, 확신 ${z.conviction})`);
+    io.busy('ZEN', false); io.say('ZEN', `${z.summary} (판정 ${VERDICT_KO[z.verdict] || z.verdict}, 확신 ${z.conviction})`);
     const out = { ...base, market: pick.market, name: pick.name, pick, debate: hist, zen: z, lessons };
     if (z.verdict !== 'BUY') return { ...out, decision: z.verdict === 'AVOID' ? 'AVOID' : 'HOLD', reason: 'zen', wait: z.verdict === 'HOLD' ? planOf(z, out, 'ZEN', ctx.cfg) : null };
 
@@ -445,9 +450,9 @@ export async function runResearch(llm, ctx, io) {
       schema: obj({ decision: { type: 'string', enum: ['BUY', 'HOLD'] }, confidence: num, wait_price: num, ...(sc ? { breakout_price: num } : {}), summary: str }),
       effort: 'high', who: 'ACE',
     })).json;
-    a.confidence = clamp(a.confidence, 0, 100);
+    a.confidence = pct100(a.confidence);
     note('ACE', { summary: a.summary, sections: [{ h: `최종: ${a.decision} · 확신 ${a.confidence}`, items: [{ t: pick.name, body: a.summary }] }] });
-    io.busy('ACE', false); io.say('ACE', `${a.summary} (최종: ${a.decision}, 확신 ${a.confidence})`);
+    io.busy('ACE', false); io.say('ACE', `${a.summary} (최종: ${VERDICT_KO[a.decision] || a.decision}, 확신 ${a.confidence})`);
     return { ...out, plan, guard: g, ace: a, decision: a.decision, reason: 'ace', wait: a.decision === 'HOLD' ? planOf(a, { ...out, ace: a }, 'ACE', ctx.cfg) : null };
   };
 
@@ -540,7 +545,7 @@ export async function recheckWait(llm, ctx, w, pick) {
     schema: obj({ decision: { type: 'string', enum: ['BUY', 'HOLD'] }, confidence: num, stop_price: num, target_price: num, size_multiplier: num, premortem: str, summary: str }),
     effort: 'high', who: 'ACE',
   })).json;
-  r.confidence = clamp(r.confidence, 0, 100);
+  r.confidence = pct100(r.confidence);
   r.size_multiplier = clamp(r.size_multiplier, 0.25, 1);
   return r;
 }

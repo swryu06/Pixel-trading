@@ -1,4 +1,7 @@
 import { Office, AGENTS, nameOf, roleOf, avatar } from './office.js';
+import { koNames } from './names.js';
+// 조사 노트 안의 글도 영어 키 → 한국 이름 (url 은 그대로)
+const koDeep = v => typeof v === 'string' ? koNames(v) : Array.isArray(v) ? v.map(koDeep) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'url' ? x : koDeep(x)])) : v;
 import { Engine, EXIT_LABEL, MODE_LABEL } from './engine.js';
 const ML = m => MODE_LABEL[m] || '가상';
 import { ROSTER, socialLine } from './agents.js';
@@ -61,7 +64,7 @@ function renderLog() {
     const time = new Date(l.t).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Seoul' });
     return l.who === 'SYS'
       ? `<div class="msg sys"><span class="who">SYS</span><span class="t">${time}</span><div class="txt muted">${esc(l.text)}</div></div>`
-      : `<div class="msg" style="--c:${a ? (isDark(a.shirt) ? a.acc : a.shirt) : '#888'}"><span class="who">${esc(nameOf(l.who))}</span><span class="role">${esc(ROSTER[l.who] || '')} · <span class="t">${time}</span></span><div class="txt">${esc(l.text)}</div></div>`;
+      : `<div class="msg" style="--c:${a ? (isDark(a.shirt) ? a.acc : a.shirt) : '#888'}"><span class="who">${esc(nameOf(l.who))}</span><span class="role">${esc(ROSTER[l.who] || '')} · <span class="t">${time}</span></span><div class="txt">${esc(koNames(l.text))}</div></div>`;
   }).join('') || '<p class="empty">아직 대화가 없습니다. 근무 시작을 눌러 주세요.</p>';
   if (atBottom) box.scrollTop = box.scrollHeight;
 }
@@ -88,7 +91,7 @@ office.onOpen = k => openSheet(k);
 office.onToss = () => beep(SFX.paper, 0.02);
 window.__openNote = k => openSheet(k); // 테스트용
 function openSheet(k) {
-  const n = notes[k], a = AGENTS[k], card = $('#sheet-card');
+  const n = koDeep(notes[k]), a = AGENTS[k], card = $('#sheet-card');
   const c = a ? (isDark(a.shirt) ? a.acc : a.shirt) : '#ffd23f';
   card.style.setProperty('--c', c);
   const t = n ? new Date(n.at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Seoul' }) : '';
@@ -114,9 +117,9 @@ $('#sheet').onclick = e => { if (e.target.id === 'sheet') closeSheet(); };
 
 const ui = {
   log: (who, text) => pushLog(who === 'SYS' ? 'SYS' : who, text),
-  say: (who, text) => { office.say(who, redact(text)); pushLog(who, text); talkSfx(who); },
+  say: (who, text) => { text = koNames(text); office.say(who, redact(text)); pushLog(who, text); talkSfx(who); },
   busy: (who, on) => { office.setBusy(who, on, on ? WORK[who] : ''); if (on) beep(SFX.work, 0.02); },
-  note: (who, n) => { notes[who] = { ...n, at: Date.now() }; S.save('notes', notes); },
+  note: (who, n) => { notes[who] = { ...koDeep(n), at: Date.now() }; S.save('notes', notes); },
   stage: (name, step) => {
     if (step < 0) office.endMeeting(); // 회의 끝 → 회의실 인원 자리로
     $('#stage-name').textContent = step < 0 ? '대기 중' : name ? `${nameOf(name)} ${ROSTER[name] ? '· ' + ROSTER[name] : ''}` : '분석 중';
@@ -232,7 +235,7 @@ function renderApproval(p, cfg) {
   box.dataset.id = p.id; box.classList.remove('hide');
   box.innerHTML = `
     <h3>📝 ${cfg.mode === 'hand' ? '매수 추천' : '결재 요청'} · ${esc(p.name)} 매수</h3>
-    <p>${esc(p.thesis)}</p>
+    <p>${esc(koNames(p.thesis))}</p>
     <div class="nums">
       <div><span>금액</span>${won(p.krw)}원</div>
       <div><span>손절</span><b class="dn">-${p.stopPct}%</b></div>
@@ -240,7 +243,7 @@ function renderApproval(p, cfg) {
     </div>
     <p class="muted">손절 시 최대 손실 약 ${won(p.maxLossKRW)}원 · 최종 확신 ${p.conf} · ${cfg.mode === 'live' ? '<b class="up">실제 주문</b>' : cfg.mode === 'hand' ? '<b class="up">빗썸 앱에서 직접 주문</b>' : '가상 주문'}</p>
     <details><summary>토론 요약 · 무효화 조건 · 사전 부검</summary>
-      <p><b class="up">BULL</b> ${esc(p.reasons.bull)}</p><p><b class="dn">BEAR</b> ${esc(p.reasons.bear)}</p>
+      <p><b class="up">강혁(강세)</b> ${esc(koNames(p.reasons.bull))}</p><p><b class="dn">동헌(약세)</b> ${esc(koNames(p.reasons.bear))}</p>
       <p><b>무효화</b> ${esc(p.invalidation)}</p><p><b>실패한다면</b> ${esc(p.premortem)}</p>
       <p><b>핵심 근거</b> ${esc((p.evidence || []).join(' / '))}</p>
     </details>
@@ -328,7 +331,7 @@ function replay(m) {
   const next = () => {
     if (i >= m.lines.length || engine.busy) { clearInterval(replayT); ui.stage('', -1); return; }
     const l = m.lines[i++];
-    office.say(l.who, l.text); talkSfx(l.who);
+    office.say(l.who, koNames(l.text)); talkSfx(l.who);
     $('#stage-name').textContent = `▶ 회의 다시 보기 ${i}/${m.lines.length}`;
     $('#stage-fill').style.width = `${Math.round(i / m.lines.length * 100)}%`;
   };

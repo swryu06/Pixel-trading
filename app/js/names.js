@@ -1,0 +1,13 @@
+// 화면에 보이는 한국 이름과 직책 (내부 키는 영어 그대로)
+export const NAMES = {
+  SIM: ['시완', '시뮬'], NOVA: ['기찬', '뉴스'], TARO: ['민재', '차트'], DIANA: ['재윤', '돈 흐름'], VIBE: ['영민', '커뮤니티 심리'], LEVI: ['헌재', '파생'],
+  BULL: ['강혁', '강세'], BEAR: ['동헌', '약세'], ZEN: ['도현', '판정'], BLITZ: ['성안', '매매'], GUARD: ['수호', '리스크'], WATCH: ['지훈', '보유 감시'], TAPE: ['하준', '체결·호가'],
+  AGGR: ['태오', '공격형'], NEUT: ['서진', '중립형'], CONS: ['민호', '보수형'], ACE: ['준혁', '최종 결정'], CEO: ['승우', '대표'],
+};
+export const nameOf = k => NAMES[k]?.[0] || k;
+export const roleOf = k => NAMES[k]?.[1] || '';
+// AI가 동료를 영어 키(BULL·ZEN 등)로 부른 경우 화면에는 한국 이름으로. 'BULL의'·'[BEAR]'처럼 붙어 있어도 바꿈
+const KEY_RE = new RegExp(`(?<![A-Za-z0-9_])(${Object.keys(NAMES).filter(k => k !== 'CEO').join('|')})(?![A-Za-z0-9_])`, 'g');
+export const koNames = s => typeof s === 'string' ? s.replace(KEY_RE, k => NAMES[k][0]) : s;
+// AI에게 알려 줄 동료 명단: "강혁(BULL, 강세)" …
+export const rosterKo = () => Object.entries(NAMES).filter(([k]) => k !== 'CEO').map(([k, [n, r]]) => `${n}(${k}, ${r})`).join(', ');

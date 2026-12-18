@@ -7,14 +7,8 @@ const SC = 2;                     // 캐릭터 픽셀 배율
 const OL = '#23202a';             // 외곽선
 const FONT = 'Galmuri11, monospace';
 
-// 화면에 보이는 한국 이름과 직책 (내부 키는 영어 그대로)
-export const NAMES = {
-  SIM: ['시완', '시뮬'], NOVA: ['기찬', '뉴스'], TARO: ['민재', '차트'], DIANA: ['재윤', '돈 흐름'], VIBE: ['영민', '커뮤니티 심리'], LEVI: ['헌재', '파생'],
-  BULL: ['강혁', '강세'], BEAR: ['동헌', '약세'], ZEN: ['도현', '판정'], BLITZ: ['성안', '매매'], GUARD: ['수호', '리스크'], WATCH: ['지훈', '보유 감시'], TAPE: ['하준', '체결·호가'],
-  AGGR: ['태오', '공격형'], NEUT: ['서진', '중립형'], CONS: ['민호', '보수형'], ACE: ['준혁', '최종 결정'], CEO: ['승우', '대표'],
-};
-export const nameOf = k => NAMES[k]?.[0] || k;
-export const roleOf = k => NAMES[k]?.[1] || '';
+import { NAMES, nameOf, roleOf } from './names.js';
+export { NAMES, nameOf, roleOf };
 
 // 캐릭터 틀 (12x16). h 머리 s 피부 e 눈 m 입 c 옷 a 포인트 p 바지 k 신발 g 안경 o 뿔/귀 w 흰색
 const BASE = [
