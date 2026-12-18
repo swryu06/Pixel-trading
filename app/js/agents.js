@@ -8,7 +8,6 @@ import { tailJSON } from './llm.js';
 import { gatherNews, rssReuse, kst, SENT_ICON } from './news.js';
 import { SPECS } from '../vendor/tradingagents-specs.mjs';
 import { isScalp, SCALP } from './sim.js';
-import { codeRegime } from './market.js';
 
 // TradingAgents 원문 지침을 직원 역할에 붙입니다 (영문 원문 그대로).
 const spec = (...names) => '\n\n아래는 TradingAgents(Tauric Research)의 원문 업무 지침입니다. 원문에 나오는 도구(price_history, technicals, returns_risk 등)는 이미 실행되었고 그 결과가 데이터로 주어졌다고 보세요. 주식 용어는 코인에 맞게 읽고, 답은 한국어로 합니다.\n<tradingagents_spec>\n' + names.map(n => SPECS[n]).join('\n\n') + '\n</tradingagents_spec>';
@@ -240,11 +239,9 @@ export async function runResearch(llm, ctx, io) {
   const ev = [];
   const note = io.note || (() => {});
   const sc = isScalp(ctx.cfg);
-  // ⚡ 스캘핑: 뉴스(NOVA)·파생(LEVI)·시장 심리(VIBE)는 쉼. 시장 분위기는 코드가 정함 (빠르고 AI 0원)
-  if (sc) io.say('ZEN', '⚡ 스캘핑 회의: 차트(TARO)·수급(DIANA)만 보고 바로 토론합니다. 시장 분위기는 코드가 정합니다.');
-  // 1) 애널리스트 (NOVA 먼저 시작하고 나머지는 동시에)
-  (sc ? ['TARO', 'DIANA'] : ['NOVA', 'TARO', 'DIANA', 'LEVI']).forEach(a => io.busy(a, true));
-  const novaP = sc ? Promise.resolve({ summary: '', mood: '', news: [], items: [] }) : nova(llm, ctx).then(r => {
+  // 1) 애널리스트 (NOVA 먼저 시작하고 나머지는 동시에). 스캘핑에서도 NOVA·LEVI·VIBE는 예전 그대로
+  ['NOVA', 'TARO', 'DIANA', 'LEVI'].forEach(a => io.busy(a, true));
+  const novaP = nova(llm, ctx).then(r => {
     note('NOVA', { summary: r.summary, sections: [
       { h: '오늘 시장 분위기', items: r.mood ? [{ t: r.mood }] : [] },
       { h: r.src === 'rss' ? '받은 기사 (🟢호재 🔴악재 ⚪중립)' : '찾아본 뉴스·공지', items: r.news.map(x => ({ t: (x.sentiment ? `${SENT_ICON[x.sentiment] || ''} ${x.sentiment}${x.impact === '큼' ? '·영향 큼' : ''} | ` : '') + x.title, sub: [x.source, x.time, x.market && x.market !== '*' ? coinName(ctx, x.market) : ''].filter(Boolean).join(' · '), body: x.summary, url: x.url })) },
@@ -255,22 +252,15 @@ export async function runResearch(llm, ctx, io) {
   const [t, d, l] = await Promise.all([
     taro(llm, ctx).then(r => { note('TARO', analystNote(ctx, r, '차트로 본 코인별 점수')); io.busy('TARO', false); io.say('TARO', r.summary); return r; }),
     diana(llm, ctx).then(r => { note('DIANA', analystNote(ctx, r, '호가·거래대금·김프로 본 점수')); io.busy('DIANA', false); io.say('DIANA', r.summary); return r; }),
-    sc ? Promise.resolve({ summary: '', items: [] }) : levi(llm, ctx).then(r => { note('LEVI', analystNote(ctx, r, '펀딩비·미결제약정·롱숏으로 본 점수')); io.busy('LEVI', false); io.say('LEVI', r.summary); return r; })
+    levi(llm, ctx).then(r => { note('LEVI', analystNote(ctx, r, '펀딩비·미결제약정·롱숏으로 본 점수')); io.busy('LEVI', false); io.say('LEVI', r.summary); return r; })
       .catch(e => { io.busy('LEVI', false); io.say('LEVI', `파생 데이터를 보지 못했습니다 (${e.message}). 이번엔 빠질게요.`); return { summary: '', items: [] }; }),
   ]);
   const n = await novaP;
   const REG = { risk_on: '위험 선호', neutral: '중립', risk_off: '위험 회피' };
-  let v;
-  if (sc) {
-    const cr = codeRegime(ctx.snap.market);
-    v = { ...cr, summary: `시장 분위기(코드 판정): ${REG[cr.regime]} · ${cr.evidence.join(', ')}` };
-    io.say('ZEN', v.summary);
-  } else {
-    io.busy('VIBE', true);
-    v = await vibe(llm, ctx, n.mood);
-    note('VIBE', { summary: v.summary, sections: [{ h: `시장 판정: ${REG[v.regime] || v.regime}`, items: (v.evidence || []).map(e => ({ t: e })) }] });
-    io.busy('VIBE', false); io.say('VIBE', v.summary);
-  }
+  io.busy('VIBE', true);
+  const v = await vibe(llm, ctx, n.mood);
+  note('VIBE', { summary: v.summary, sections: [{ h: `시장 판정: ${REG[v.regime] || v.regime}`, items: (v.evidence || []).map(e => ({ t: e })) }] });
+  io.busy('VIBE', false); io.say('VIBE', v.summary);
   tagEvidence('T', t, ev); tagEvidence('D', d, ev); tagEvidence('N', n, ev); tagEvidence('L', l, ev);
   (v.evidence || []).forEach(e => ev.push({ id: `V${ev.length + 1}`, market: '*', text: e }));
 
@@ -383,7 +373,7 @@ export async function runResearch(llm, ctx, io) {
       const f = results[i - 1];
       io.say('ZEN', `${i}순위 ${f.name}은(는) ${STOP_WHY[f.reason] || '통과하지 못했'}습니다. ${i + 1}순위 ${c.name}도 점수 ${c.total}로 기준(${need}점)을 넘었으니 같은 기준으로 심사합니다.`);
     }
-    io.gather?.(sc ? ['TARO', 'DIANA'] : ['NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI'], ['BULL', 'BEAR', 'ZEN']); // 📄 자료 정리 끝 → 토론 팀에게 서류
+    io.gather?.(['NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI'], ['BULL', 'BEAR', 'ZEN']); // 📄 자료 정리 끝 → 토론 팀에게 서류
     const r = await judge(c);
     results.push(r);
     if (passes(r, ctx)) break;

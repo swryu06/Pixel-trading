@@ -3,7 +3,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { walk, simCoin, SCALP, scalpPlan, isScalp } from '../../app/js/sim.js';
 import { scalpExit, checkExit, sizePlan } from '../../app/js/risk.js';
-import { codeRegime } from '../../app/js/market.js';
 import { scalpFeatures } from '../../app/js/ta.js';
 import { runResearch } from '../../app/js/agents.js';
 import { DEFAULT_SETTINGS } from '../../app/js/store.js';
@@ -86,14 +85,6 @@ test('보유 점검: 20분에 +0.3% 못 가면 정리, 넘으면 계속 들고 �
   assert.equal(checkExit(pos({ openedAt: Date.now() - 5 * 60e3 }), 1002, ph, cfg), '');
 });
 
-test('시장 분위기는 코드가 정함', () => {
-  assert.equal(codeRegime({ btcChg24h: -4, breadthUpPct: 50 }).regime, 'risk_off');
-  assert.equal(codeRegime({ btcChg24h: 0, breadthUpPct: 20 }).regime, 'risk_off');
-  assert.equal(codeRegime({ btcChg24h: 2, breadthUpPct: 60 }).regime, 'risk_on');
-  assert.equal(codeRegime({ btcChg24h: 0.5, breadthUpPct: 50 }).regime, 'neutral');
-  assert.equal(codeRegime({}).regime, 'neutral');
-});
-
 test('1분봉·5분봉 수치', () => {
   const k = (i, p, v) => ({ open: p - 0.1, high: p + 0.2, low: p - 0.2, close: p, volume: v / p, value: v });
   const c1 = Array.from({ length: 120 }, (_, i) => k(i, 1000 + i * 0.1, i >= 115 ? 5e6 : 1e6));
@@ -113,7 +104,9 @@ function fakeLLM(script) {
     calls,
     async ask({ who, schema }) {
       calls.push(who);
-      if (who === 'TARO' || who === 'DIANA') return { json: { summary: who, items: [{ market: 'KRW-AAA', score: 2, view: '좋음', evidence: ['근거'] }] } };
+      if (who === 'VIBE') return { json: { regime: 'risk_on', summary: '좋음', evidence: [] } };
+      if (who === 'NOVA') { const j = { summary: '', mood: '', news: [], items: [] }; return { json: j, text: '```json\n' + JSON.stringify(j) + '\n```' }; }
+      if (['TARO', 'DIANA', 'LEVI'].includes(who)) return { json: { summary: who, items: [{ market: 'KRW-AAA', score: 2, view: '좋음', evidence: ['근거'] }] } };
       if (who === 'BULL' || who === 'BEAR') return { text: `${who} 의견`, json: null };
       const j = script[who].shift();
       if (schema && j) for (const k of Object.keys(schema.properties)) assert.ok(k in j, `${who} 스키마의 ${k}`);
@@ -123,11 +116,11 @@ function fakeLLM(script) {
 }
 const ctx = () => ({
   cfg: { ...DEFAULT_SETTINGS }, snap: { picks: [pick('KRW-AAA', '에이', 1000)], market: { btcChg24h: 2, breadthUpPct: 60 } }, day: { trades: 0, realized: 0 }, openCount: 0,
-  window: '21:00', minutesLeft: 150, today: '2026-12-18', weights: {}, agentLessons: () => [], needConf: 65,
+  window: '21:00', minutesLeft: 150, today: '2026-12-18', weights: {}, agentLessons: () => [], needConf: 65, newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }),
 });
 const io = () => { const said = []; return { said, say: (a, t) => said.push([a, t]), busy() {}, note() {}, recall: () => [] }; };
 
-test('스캘핑 회의: 뉴스·파생·심리 직원은 부르지 않고, ACE가 돌파 작전을 남기면 대기 목록으로', async () => {
+test('스캘핑 회의: 직원 전원이 회의하고, ACE가 돌파 작전을 남기면 대기 목록으로', async () => {
   const ZEN = { verdict: 'BUY', conviction: 70, thesis: '논리', key_evidence: [], invalidation: '무효', wait_price: 0, breakout_price: 0, summary: '판정' };
   const llm = fakeLLM({
     ZEN: [ZEN], BLITZ: [{ stop_price: 993, target_price: 1012, size_pct: 100, rationale: '', summary: '' }],
@@ -136,7 +129,7 @@ test('스캘핑 회의: 뉴스·파생·심리 직원은 부르지 않고, ACE�
   });
   const o = io();
   const r = await runResearch(llm, ctx(), o);
-  assert.ok(!llm.calls.some(c => ['NOVA', 'VIBE', 'LEVI'].includes(c)), llm.calls.join(','));
+  for (const a of ['NOVA', 'VIBE', 'LEVI', 'TARO', 'DIANA']) assert.ok(llm.calls.includes(a), a + ' ' + llm.calls.join(','));
   assert.equal(r.regime, 'risk_on');
   assert.equal(r.waits.length, 1);
   const w = r.waits[0];

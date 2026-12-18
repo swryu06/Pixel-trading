@@ -374,7 +374,7 @@ export class Engine {
         S.append('meetings', { at: Date.now(), name: 'SIM 관문', decision: 'HOLD', lines: [{ who: 'SIM', text: sr?.text || '승산 있는 코인 없음' }] });
         return;
       }
-      this.ui.toss?.('SIM', isScalp(this.cfg) ? ['TARO', 'DIANA'] : ['NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI']); // 📄 SIM 합격 → 애널리스트들에게 서류
+      this.ui.toss?.('SIM', ['NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI']); // 📄 SIM 합격 → 애널리스트들에게 서류
       this.ui.say('TARO', `후보는 ${snap.picks.map(p => p.name).join(', ')} 입니다. 팀 분석을 시작할게요.`);
       const ctx = {
         cfg: this.cfg, snap, needConf: this.needConf(), day: this.st.day, openCount: this.st.positions.length,

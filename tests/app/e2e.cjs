@@ -80,7 +80,7 @@ function claudeReply(body) {
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/01-start.png' });
   const crewOk = await page.evaluate(() => document.querySelectorAll('#crew .ac').length === 12 && document.querySelector('#crew .ac b').textContent === '시완');
   if (process.env.SCALP) {
-    // ⚡ 스캘핑: 차트·수급 직원만 회의 → 결재 없이 바로 매수 → 20분 점검 표시
+    // ⚡ 스캘핑: 직원 전원 회의 → 결재 없이 바로 매수 → 20분 점검 표시
     await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('pt.settings')); s.style = 'scalp'; localStorage.setItem('pt.settings', JSON.stringify(s)); window.__engine.reload(); });
     await page.click('#b-start');
     await page.waitForFunction(() => JSON.parse(localStorage.getItem('pt.state')).positions.length === 1, null, { timeout: 30000 }).catch(async e => { console.log(JSON.stringify((await page.evaluate(() => JSON.parse(localStorage.getItem('pt.console')))).slice(-12).map(x => x.who + ': ' + x.text), null, 1)); throw e; });
@@ -92,7 +92,7 @@ function claudeReply(body) {
     await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/scalp-office.png' });
     const res = { calls: [...new Set(calls)], pending: st.pending, scalp: st.positions[0].scalp, posText, taroHasScalp: /scalp1m5m/.test(prompts.TARO || ''), errors };
     console.log(JSON.stringify(res, null, 1));
-    const ok = !res.calls.some(c => ['NOVA', 'VIBE', 'LEVI'].includes(c)) && !res.pending && res.scalp && /20분 뒤 점검|19분 뒤 점검/.test(posText) && res.taroHasScalp && !errors.length;
+    const ok = ['NOVA', 'VIBE', 'LEVI', 'TARO', 'DIANA'].every(c => res.calls.includes(c)) && !res.pending && res.scalp && /20분 뒤 점검|19분 뒤 점검/.test(posText) && res.taroHasScalp && !errors.length;
     await browser.close(); srv.close();
     if (!ok) { console.log('SCALP E2E FAIL'); process.exit(1); }
     console.log('SCALP E2E OK'); return;

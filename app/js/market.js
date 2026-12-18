@@ -189,12 +189,3 @@ export async function coinPick(api, cfg, market, name, minutesLeft = 240) {
   };
 }
 
-// ⚡ 스캘핑 모드: 시장 심리 직원(VIBE) 대신 코드가 시장 분위기를 정함 (AI 0원)
-//  비트코인 24시간 -3% 이하이거나 오르는 코인이 30% 미만이면 위험 회피, 비트코인 +1% 이상이고 오르는 코인이 55% 이상이면 위험 선호
-export function codeRegime(m = {}) {
-  const b = m.btcChg24h, up = m.breadthUpPct;
-  const ev = [`비트코인 24시간 ${b ?? '?'}%`, `오르는 코인 ${up ?? '?'}%`];
-  if ((Number.isFinite(b) && b <= -3) || (Number.isFinite(up) && up < 30)) return { regime: 'risk_off', evidence: ev };
-  if (Number.isFinite(b) && b >= 1 && Number.isFinite(up) && up >= 55) return { regime: 'risk_on', evidence: ev };
-  return { regime: 'neutral', evidence: ev };
-}
