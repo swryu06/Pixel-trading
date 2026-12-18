@@ -78,6 +78,7 @@ const WORK = {
   NOVA: '📰 빗썸·업비트 공지랑 오늘 뉴스 찾는 중', TARO: '📈 차트·시세 모으는 중', DIANA: '💰 호가·거래대금·김프 보는 중',
   VIBE: '🗣 시장 분위기·커뮤니티 심리 보는 중', LEVI: '📊 펀딩비·미결제약정 보는 중', BULL: '🐂 살 이유 정리하는 중', BEAR: '🐻 사면 안 될 이유 찾는 중', ZEN: '⚖ 토론 심판 보는 중',
   BLITZ: '⚡ 손절·목표가 계산 중', GUARD: '🛡 위험 검토 중', ACE: '👑 최종 판단 중', WATCH: '📡 팔지 말지 정하는 중',
+  TAPE: '🧾 체결·호가창 보는 중', AGGR: '🔥 크게 들어갈 이유 찾는 중', NEUT: '⚖ 기회와 위험 저울질 중', CONS: '🧊 실패할 경로 찾는 중',
 };
 // 직원별 조사 노트 (말풍선을 누르면 보임)
 const notes = S.load('notes', {});
@@ -161,7 +162,7 @@ function render(e = engine) {
 }
 
 // ── 직원 카드 (사무실 아래, 옆으로 넘김). 누르면 그 직원의 최근 판단
-const CREW = ['SIM', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'BULL', 'BEAR', 'ZEN', 'BLITZ', 'GUARD', 'WATCH', 'ACE'];
+const CREW = ['SIM', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'TAPE', 'BULL', 'BEAR', 'ZEN', 'BLITZ', 'AGGR', 'NEUT', 'CONS', 'GUARD', 'WATCH', 'ACE'];
 const CREW_ST = { work: ['일하는 중', 'work'], talk: ['토론 중', 'talk'], walk: ['이동 중', 'walk'], idle: ['대기', 'idle'] };
 let crewAt = 0, crewCost = {}, crewLv = {};
 function renderCrew() {
@@ -447,7 +448,7 @@ function fillForm() {
   f.elements.breakerHardStop.value = String(!!c.breakerHardStop);
   f.elements.simGate.value = String(c.simGate !== false);
   f.elements.teamCheck.value = String(c.teamCheck !== false); f.elements.nearFill.value = String(!!c.nearFill);
-  f.elements.maxReview.value = String(c.secondLook === false ? 1 : (c.maxReview ?? 3)); f.elements.waitEntry.value = String(c.waitEntry !== false); f.elements.protect.value = String(c.protect !== false); f.elements.sellMeet.value = String(c.sellMeet !== false); f.elements.social.value = String(c.social !== false);
+  f.elements.maxReview.value = String(c.secondLook === false ? 1 : (c.maxReview ?? 3)); f.elements.waitEntry.value = String(c.waitEntry !== false); f.elements.protect.value = String(c.protect !== false); f.elements.sellMeet.value = String(c.sellMeet !== false); f.elements.social.value = String(c.social !== false); f.elements.riskTeam.value = String(c.riskTeam !== false);
   for (const a of AM) f.elements['am-' + a].value = c.agentModels?.[a] || S.DEFAULT_SETTINGS.agentModels[a];
   f.elements.always.value = String(!!c.schedule.always);
   f.elements.wdS.value = c.schedule.weekday[0]; f.elements.wdE.value = c.schedule.weekday[1];
@@ -484,7 +485,7 @@ $('#settings').onsubmit = ev => {
   c.breakerHardStop = f.elements.breakerHardStop.value === 'true';
   c.simGate = f.elements.simGate.value !== 'false';
   c.teamCheck = f.elements.teamCheck.value !== 'false'; c.nearFill = f.elements.nearFill.value === 'true';
-  c.maxReview = +f.elements.maxReview.value; delete c.secondLook; c.waitEntry = f.elements.waitEntry.value !== 'false'; c.protect = f.elements.protect.value !== 'false'; c.sellMeet = f.elements.sellMeet.value !== 'false'; c.social = f.elements.social.value !== 'false';
+  c.maxReview = +f.elements.maxReview.value; delete c.secondLook; c.waitEntry = f.elements.waitEntry.value !== 'false'; c.protect = f.elements.protect.value !== 'false'; c.sellMeet = f.elements.sellMeet.value !== 'false'; c.social = f.elements.social.value !== 'false'; c.riskTeam = f.elements.riskTeam.value !== 'false';
   c.coinMode = f.elements.coinMode.value === 'only' ? 'only' : 'auto';
   c.sound = f.elements.sound.value;
   for (const k of NUMS) { const v = Number(f.elements[k].value); if (!Number.isFinite(v)) continue; if (k in c.schedule) c.schedule[k] = v; else c[k] = v; }

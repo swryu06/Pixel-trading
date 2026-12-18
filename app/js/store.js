@@ -41,6 +41,7 @@ export const DEFAULT_SETTINGS = {
   maxOpen: 2,
   minConfidence: 65,              // 최종 판정 확신도가 이 이상이어야 제안
   social: true,                   // 🗣 영민이 해외 커뮤니티 글(StockTwits·/biz/·Bluesky·Mastodon) 수·분위기도 봄
+  riskTeam: true,                 // 🛡 리스크 팀: 태오(공격형)·서진(중립형)·민호(보수형)가 따로 의견 → 수호가 결정 (끄면 수호 혼자, AI 3번 절약)
   sellMeet: true,                 // 📡 보유 감시 지훈: 스캘핑 보유 코인의 목표가·20분 점검·약한 신호 때 성안·수호와 빠른 매도 회의
   protect: true,                  // 🛡 보호 장치: 연속 손실·코인별 손실·며칠 낙폭이면 신규 매수 쉼
   maxReview: 3,                   // 1순위가 떨어지면 점수 기준을 넘은 다음 순위도 같은 기준으로 심사 (최대 1~3개)

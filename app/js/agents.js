@@ -26,7 +26,8 @@ export const KOREAN_NEWS_DOMAINS = [
 
 export const ROSTER = {
   SIM: '퀀트 시뮬레이터', NOVA: '뉴스·공시 애널리스트', TARO: '차트 애널리스트', DIANA: '수급·김프 애널리스트', VIBE: '시장·커뮤니티 심리 애널리스트', WATCH: '보유 감시 담당', LEVI: '파생상품 애널리스트',
-  BULL: '강세 리서처', BEAR: '약세 리서처', ZEN: '리서치 매니저', BLITZ: '트레이더', GUARD: '리스크 팀', ACE: '최종 판정',
+  BULL: '강세 리서처', BEAR: '약세 리서처', ZEN: '리서치 매니저', BLITZ: '트레이더', GUARD: '리스크 매니저 (크기·반대 결정)', ACE: '최종 판정',
+  TAPE: '체결·호가 분석가', AGGR: '공격형 리스크 분석가', NEUT: '중립형 리스크 분석가', CONS: '보수형 리스크 분석가',
 };
 
 function habit(w) {
@@ -72,6 +73,7 @@ const fmtPick = p => ({
   market: p.market, name: p.name, price: p.ticker.price, chg24h: p.ticker.chg24h, value24hKRW: p.ticker.value24hKRW,
   ...(p.sf ? { scalp1m5m: p.sf } : {}),
   ...(p.sim?.ref ? { simRef: simRefOf(p) } : {}),
+  ...(p.tape ? { tape: { note: '하준(체결·호가) 최근 3분, 코드 계산', ...p.tape } } : {}),
   chart15m: { ...p.f, indicators: undefined }, book: p.book,
   sim: p.sim?.mc && { note: 'SIM 몬테카를로·과거 비슷한 순간 (수수료 뺀 값, %)', verdict: p.sim.pass ? '통과' : '아깝게 탈락 (기준에 살짝 못 미침, 더 엄격히 볼 것)', paths: p.sim.mc.paths, holdMin: p.sim.bars * (p.sim.barMin || 15), stopPct: p.sim.stopPct, targetPct: p.sim.targetPct, pWin: p.sim.mc.pWin, pTarget: p.sim.mc.pTarget, trendUsed48hPct: p.sim.mc.driftPct48h, volScale: p.sim.mc.volScale, pStop: p.sim.mc.pStop, ev: p.sim.mc.ev, p10: p.sim.mc.p10, p90: p.sim.mc.p90, analogN: p.sim.an?.n, analogWinRate: p.sim.an?.winRate, analogEv: p.sim.an?.ev }, kimchiPct: p.kimchi, global: p.global,
   dailyRisk: p.risk && { volatility_pct: p.risk.volatility_pct, var_95_1d_pct: p.risk.var_95_1d_pct, max_drawdown: p.risk.max_drawdown }, vsBTC: p.vsBTC && { beta: p.vsBTC.beta, correlation: p.vsBTC.correlation },
@@ -288,6 +290,13 @@ export async function runResearch(llm, ctx, io) {
       ...(r.feeds?.length ? [{ h: '뉴스 출처 상태', items: r.feeds.map(f => ({ t: `${f.ok ? '✓' : '✗'} ${f.name}`, sub: f.ok ? `${f.n}건` : f.err })) }] : [])] });
     io.busy('NOVA', false); io.say('NOVA', r.summary + (r.mode === 'light' && !r.failed ? ' (1시간 안에 정리한 뉴스에 새 소식만 더함)' : r.mode === 'reuse' ? ' (새 기사 없음: 지난 정리 그대로, AI 0원)' : r.mode === 'rss' ? ` (한국 언론 RSS 기사 ${r.news.length}건 · 🟢${r.news.filter(x => x.sentiment === '호재').length} 🔴${r.news.filter(x => x.sentiment === '악재').length})` : '')); return r;
   });
+  // 🧾 하준(TAPE): 체결·호가 (코드 계산, AI 0원). ⚡스캘핑에서만 (ctx.tapeRead)
+  if (ctx.tapeRead) io.busy('TAPE', true);
+  const kP = ctx.tapeRead ? ctx.tapeRead().then(r => {
+    for (const p of ctx.snap.picks) if (r.data?.[p.market]) p.tape = r.data[p.market];
+    note('TAPE', analystNote(ctx, r, '체결·호가로 본 점수 (코드 계산, AI 0원)'));
+    io.busy('TAPE', false); if (r.summary) io.say('TAPE', r.summary); return r;
+  }).catch(e => { io.busy('TAPE', false); io.say('TAPE', `체결 내역을 보지 못했습니다 (${e.message}). 이번엔 빠질게요.`); return { summary: '', items: [] }; }) : Promise.resolve(null);
   const [t, d, l] = await Promise.all([
     taro(llm, ctx).then(r => { note('TARO', analystNote(ctx, r, '차트로 본 코인별 점수')); io.busy('TARO', false); io.say('TARO', r.summary); return r; }),
     diana(llm, ctx).then(r => { note('DIANA', analystNote(ctx, r, '호가·거래대금·김프로 본 점수')); io.busy('DIANA', false); io.say('DIANA', r.summary); return r; }),
@@ -295,6 +304,7 @@ export async function runResearch(llm, ctx, io) {
       .catch(e => { io.busy('LEVI', false); io.say('LEVI', `파생 데이터를 보지 못했습니다 (${e.message}). 이번엔 빠질게요.`); return { summary: '', items: [] }; }),
   ]);
   const n = await novaP;
+  const k = await kP;
   const REG = { risk_on: '위험 선호', neutral: '중립', risk_off: '위험 회피' };
   io.busy('VIBE', true);
   const cm = await cmP;
@@ -310,19 +320,19 @@ export async function runResearch(llm, ctx, io) {
       ...(cm.errors.length ? [{ t: '못 받은 것', sub: cm.errors.join(' / ') }] : []),
     ] : [{ t: '커뮤니티 자료를 받지 못했습니다 (모름 → 0점)' }] }] });
   io.busy('VIBE', false); io.say('VIBE', v.summary);
-  tagEvidence('T', t, ev); tagEvidence('D', d, ev); tagEvidence('N', n, ev); tagEvidence('L', l, ev); tagEvidence('C', v, ev);
+  tagEvidence('T', t, ev); tagEvidence('D', d, ev); tagEvidence('N', n, ev); tagEvidence('L', l, ev); tagEvidence('C', v, ev); if (k) tagEvidence('K', k, ev);
   (v.evidence || []).forEach(e => ev.push({ id: `V${ev.length + 1}`, market: '*', text: e }));
 
   // 2) 코드가 점수 합산 → 약하면 토론 없이 관망 (비용 절약)
   // 직원 성적표 가중치: 잘 맞히는 직원 점수는 크게, 자주 틀리는 직원은 작게 (8건 이상 쌓인 뒤부터)
   const W = a => (ctx.weights?.[a]?.n >= 8 ? ctx.weights[a].w : 1);
-  const reps = { TARO: t, DIANA: d, NOVA: n, LEVI: l, VIBE: v };
+  const reps = { TARO: t, DIANA: d, NOVA: n, LEVI: l, VIBE: v, ...(k ? { TAPE: k } : {}) };
   const score = m => Object.entries(reps).reduce((s, [a, r]) => s + W(a) * ((r.items || []).find(i => i.market === m)?.score || 0), 0);
   const board = ctx.snap.picks.map(p => ({ market: p.market, name: p.name, total: +(score(p.market) + p.q * 0.5).toFixed(2), price: p.ticker.price }));
   board.sort((a, b) => b.total - a.total);
   const need = scoreNeed(v.regime);
   const top = board[0];
-  const base = { board, regime: v.regime, evidence: ev, analysts: { t, d, n, v, l } };
+  const base = { board, regime: v.regime, evidence: ev, analysts: { t, d, n, v, l, ...(k ? { k } : {}) } };
   if (!top || top.total < need) {
     io.say('ZEN', `점수가 가장 높은 ${top ? top.name : '후보'}도 ${top ? top.total : 0}점이라 기준(${need}점)에 못 미칩니다. 토론 없이 관망합니다.`);
     return { ...base, decision: 'HOLD', reason: 'weak' };
@@ -383,14 +393,44 @@ export async function runResearch(llm, ctx, io) {
     note('BLITZ', { summary: plan.summary, sections: [{ h: `${pick.name} 매매 계획`, items: [{ t: `손절 ${plan.stop_price}원 · 목표 ${plan.target_price}원 · 크기 ${plan.size_pct}`, body: plan.rationale }] }] });
     io.busy('BLITZ', false); io.say('BLITZ', plan.summary);
 
-    // 6) GUARD 리스크 팀 (공격·중립·보수 세 관점 + 사전 부검)
+    // 6) 리스크 팀: 태오(공격형)·서진(중립형)·민호(보수형)가 따로 의견 (동시에) → 수호(GUARD)가 듣고 크기·반대를 결정
+    //    (TradingAgents 의 Aggressive / Neutral / Conservative 리스크 토론 → Risk Manager 판정 구조)
+    const riskData = `${dataText}\n일봉 위험 지표(TradingAgents riskOf): ${JSON.stringify(pick.risk)}\n비트코인 대비(relativeOf): ${JSON.stringify(pick.vsBTC)}\n\nZEN 판정: ${JSON.stringify(z)}\nBLITZ 계획: ${JSON.stringify(plan)}\n회사 상황: 오늘 거래 ${ctx.day.trades}회, 오늘 손익 ${Math.round(ctx.day.realized)}원, 보유 ${ctx.openCount}개`;
+    const scRisk = sc ? ' ⚡스캘핑에서 특히 볼 위험: 호가 차이·얇은 호가로 인한 체결 밀림, 몇 분 사이 급등한 꼭대기 추격, 거래대금이 꺼지는데 가격만 오른 경우, 체결이 매도 쪽으로 쏠림(tape).' : '';
+    let views = null;
+    if (ctx.cfg.riskTeam !== false) {
+      const STANCE = {
+        AGGR: '공격형입니다. 이 거래의 기회를 놓치지 않는 쪽을 대변합니다: 근거가 살아 있으면 크게 들어갈 이유를 숫자로 대고, 다른 리스크 분석가가 과하게 조심할 만한 점을 반박하세요. 다만 손절선을 깨는 진짜 위험은 숨기지 마세요.',
+        NEUT: '중립형입니다. 기회와 위험을 똑같은 무게로 저울질해, 수익 기대와 손실 가능성의 균형이 맞는 크기를 제안하세요. 한쪽으로 쏠린 주장은 짚어 주세요.',
+        CONS: '보수형입니다. 회사 돈을 지키는 쪽을 대변합니다: 이 거래가 실패할 구체적인 경로(체결 밀림, 꼭대기 추격, 뉴스 뒤집힘, 변동성)를 찾고 작게 들어가거나 빠질 이유를 대세요. 막연한 불안이 아니라 데이터로 말하세요.',
+      };
+      ['AGGR', 'NEUT', 'CONS'].forEach(a => io.busy(a, true));
+      views = Object.fromEntries(await Promise.all(Object.entries(STANCE).map(async ([who, st]) => {
+        try {
+          const r = (await llm.ask({
+            system: preamble(who, ctx) + `\n리스크 팀의 ${st} 두세 문장으로 핵심만. size_multiplier 는 당신이 권하는 크기 배수(0~1, 0은 사지 말자).` + scRisk,
+            user: riskData, schema: obj({ view: str, key_risk: str, size_multiplier: num }),
+            effort: 'low', maxTokens: 1500, tier: 'debate', who,
+          })).json;
+          r.size_multiplier = clamp(r.size_multiplier, 0, 1);
+          note(who, { summary: r.view, sections: [{ h: `${pick.name} · 권하는 크기 ×${r.size_multiplier}`, items: [{ t: '의견', body: r.view }, { t: '핵심 위험', body: r.key_risk }] }] });
+          io.busy(who, false); io.say(who, `${r.view} (권하는 크기 ×${r.size_multiplier})`);
+          return [who, r];
+        } catch (e) { io.busy(who, false); io.say(who, `의견을 내지 못했습니다 (${e.message}).`); return [who, null]; }
+      })));
+    }
     io.busy('GUARD', true);
+    const teamText = views ? `\n\n리스크 팀 의견:\n${[['AGGR', '태오(공격형)'], ['NEUT', '서진(중립형)'], ['CONS', '민호(보수형)']].map(([w, nm]) => views[w] ? `- ${nm}: ${views[w].view} / 핵심 위험: ${views[w].key_risk} / 권하는 크기 ×${views[w].size_multiplier}` : `- ${nm}: 의견 없음`).join('\n')}` : '';
     const g = (await llm.ask({
-      system: preamble('GUARD', ctx) + '\n리스크 팀 세 명(공격형, 중립형, 보수형)의 의견을 각각 한두 문장으로 쓰고, "이 거래가 실패했다면 이유는?"(사전 부검)을 적은 뒤 결론을 냅니다. 당신의 주된 일은 막는 것이 아니라 크기를 정하는 것입니다: 위험이 보이면 size_multiplier 를 줄이세요 (0.25~1). approve=false(반대)는 구체적인 위험이 있을 때만 씁니다: 유의 종목·입출금 중단 같은 거래소 공지, 직전 급등 뒤 과열(짧은 시간에 크게 오르고 거래대금이 꺼짐), 손절가가 의미 없을 만큼 변동성이 큼, 데이터가 틀려 보임. 그냥 불확실하다는 이유로는 반대하지 말고 크기를 줄이세요. 반대하면 premortem 에 그 구체적인 위험을 적으세요.' + (sc ? ' ⚡스캘핑에서 특히 볼 위험: 호가 차이·얇은 호가로 인한 체결 밀림, 몇 분 사이 급등한 꼭대기 추격, 거래대금이 꺼지는데 가격만 오른 경우.' : '') + spec('risk', 'riskAssessment', 'scenarioAnalysis'),
-      user: `${dataText}\n일봉 위험 지표(TradingAgents riskOf): ${JSON.stringify(pick.risk)}\n비트코인 대비(relativeOf): ${JSON.stringify(pick.vsBTC)}\n\nZEN 판정: ${JSON.stringify(z)}\nBLITZ 계획: ${JSON.stringify(plan)}\n회사 상황: 오늘 거래 ${ctx.day.trades}회, 오늘 손익 ${Math.round(ctx.day.realized)}원, 보유 ${ctx.openCount}개`,
+      system: preamble('GUARD', ctx) + (views
+        ? '\n리스크 매니저입니다. 공격형·중립형·보수형 세 분석가의 의견을 듣고 결론을 냅니다. 말을 잘한 쪽이 아니라 데이터가 받쳐 주는 쪽을 따르고, 세 의견의 평균을 기계적으로 내지 마세요. "이 거래가 실패했다면 이유는?"(사전 부검)을 적습니다. aggressive·neutral·conservative 에는 각 의견을 한 문장으로 요약하세요.'
+        : '\n리스크 팀 세 명(공격형, 중립형, 보수형)의 의견을 각각 한두 문장으로 쓰고, "이 거래가 실패했다면 이유는?"(사전 부검)을 적은 뒤 결론을 냅니다.')
+        + ' 당신의 주된 일은 막는 것이 아니라 크기를 정하는 것입니다: 위험이 보이면 size_multiplier 를 줄이세요 (0.25~1). approve=false(반대)는 구체적인 위험이 있을 때만 씁니다: 유의 종목·입출금 중단 같은 거래소 공지, 직전 급등 뒤 과열(짧은 시간에 크게 오르고 거래대금이 꺼짐), 손절가가 의미 없을 만큼 변동성이 큼, 데이터가 틀려 보임. 그냥 불확실하다는 이유로는 반대하지 말고 크기를 줄이세요. 반대하면 premortem 에 그 구체적인 위험을 적으세요.' + scRisk + spec('risk', 'riskAssessment', 'scenarioAnalysis'),
+      user: riskData + teamText,
       schema: obj({ aggressive: str, neutral: str, conservative: str, premortem: str, approve: bool, size_multiplier: num, summary: str }),
       effort: 'medium', who: 'GUARD',
     })).json;
+    if (views) g.team = views;
     g.size_multiplier = clamp(g.size_multiplier, 0, 1);
     note('GUARD', { summary: g.summary, sections: [{ h: `리스크 검토: ${g.approve ? '통과' : '반대'} · 크기 ×${g.size_multiplier}`, items: [{ t: '공격형', body: g.aggressive }, { t: '중립형', body: g.neutral }, { t: '보수형', body: g.conservative }, { t: '실패한다면 이유는', body: g.premortem }] }] });
     io.busy('GUARD', false); io.say('GUARD', g.summary);
@@ -422,7 +462,7 @@ export async function runResearch(llm, ctx, io) {
       const f = results[i - 1];
       io.say('ZEN', `${i}순위 ${f.name}은(는) ${STOP_WHY[f.reason] || '통과하지 못했'}습니다. ${i + 1}순위 ${c.name}도 점수 ${c.total}로 기준(${need}점)을 넘었으니 같은 기준으로 심사합니다.`);
     }
-    io.gather?.(['NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI'], ['BULL', 'BEAR', 'ZEN']); // 📄 자료 정리 끝 → 토론 팀에게 서류
+    io.gather?.(['NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', ...(k ? ['TAPE'] : [])], ['BULL', 'BEAR', 'ZEN']); // 📄 자료 정리 끝 → 토론 팀에게 서류
     const r = await judge(c);
     results.push(r);
     if (passes(r, ctx)) break;

@@ -10,7 +10,8 @@ const FONT = 'Galmuri11, monospace';
 // 화면에 보이는 한국 이름과 직책 (내부 키는 영어 그대로)
 export const NAMES = {
   SIM: ['시완', '시뮬'], NOVA: ['기찬', '뉴스'], TARO: ['민재', '차트'], DIANA: ['재윤', '돈 흐름'], VIBE: ['영민', '커뮤니티 심리'], LEVI: ['헌재', '파생'],
-  BULL: ['강혁', '강세'], BEAR: ['동헌', '약세'], ZEN: ['도현', '판정'], BLITZ: ['성안', '매매'], GUARD: ['수호', '리스크'], WATCH: ['지훈', '보유 감시'], ACE: ['준혁', '최종 결정'], CEO: ['승우', '대표'],
+  BULL: ['강혁', '강세'], BEAR: ['동헌', '약세'], ZEN: ['도현', '판정'], BLITZ: ['성안', '매매'], GUARD: ['수호', '리스크'], WATCH: ['지훈', '보유 감시'], TAPE: ['하준', '체결·호가'],
+  AGGR: ['태오', '공격형'], NEUT: ['서진', '중립형'], CONS: ['민호', '보수형'], ACE: ['준혁', '최종 결정'], CEO: ['승우', '대표'],
 };
 export const nameOf = k => NAMES[k]?.[0] || k;
 export const roleOf = k => NAMES[k]?.[1] || '';
@@ -64,6 +65,10 @@ export const AGENTS = {
   LEVI: { kind: 'cap', hair: '#1e8a7a', skin: '#eec49c', shirt: '#e87a2a', acc: '#ffe08a', pants: '#3a2a20', label: 'LEVI', role: '파생' },
   SIM: { kind: 'glasses', hair: '#4fd37e', skin: '#f0c8a0', shirt: '#eef2f8', acc: '#4fd37e', pants: '#2a3a4a', glass: '#1d2540', label: 'SIM', role: '시뮬' },
   WATCH: { kind: 'phones', hair: '#3a2a1e', skin: '#eec49c', shirt: '#1f8a6a', acc: '#ff6a3a', pants: '#1e2a2a', label: 'WATCH', role: '보유 감시' },
+  TAPE: { kind: 'glasses', hair: '#2a4a8a', skin: '#f2c9a0', shirt: '#14a3a8', acc: '#ffef8a', pants: '#1e2e3a', glass: '#e8782a', label: 'TAPE', role: '체결·호가' },
+  AGGR: { kind: 'cap', hair: '#2a1a1a', skin: '#eec49c', shirt: '#e04848', acc: '#ff9a3a', pants: '#3a1e1e', label: 'AGGR', role: '공격형' },
+  NEUT: { kind: 'base', hair: '#7a5230', skin: '#f0c8a0', shirt: '#a89a5a', acc: '#f4ecc8', pants: '#3a3628', label: 'NEUT', role: '중립형' },
+  CONS: { kind: 'long', hair: '#1e2a4a', skin: '#f5d0b0', shirt: '#4a6a9a', acc: '#d8e4f4', pants: '#1e2638', label: 'CONS', role: '보수형' },
   ACE: { kind: 'shades', hair: '#f0d040', skin: '#f0c8a0', shirt: '#22242c', acc: '#e8b830', pants: '#15161c', glass: '#0a0a10', label: 'ACE', role: '최종' },
   CEO: { kind: 'base', hair: '#18181e', skin: '#f2caa4', shirt: '#1c2238', acc: '#d02a3a', pants: '#12141e', label: '', role: '대표님' },
 };
@@ -92,7 +97,8 @@ function drawChar(ctx, a, x, y, frame) {
 const SEATS = {
   SIM: [52, 114], ACE: [284, 96], CEO: [328, 96],
   NOVA: [40, 222], TARO: [110, 222], DIANA: [180, 222], VIBE: [250, 222], LEVI: [320, 222],
-  BLITZ: [50, 316], GUARD: [126, 340], WATCH: [134, 394], BULL: [220, 326], BEAR: [326, 326], ZEN: [273, 400],
+  BLITZ: [50, 316], GUARD: [126, 340], WATCH: [134, 394], TAPE: [52, 376], BULL: [220, 326], BEAR: [326, 326], ZEN: [273, 400],
+  AGGR: [273, 340], NEUT: [215, 410], CONS: [331, 410],
 };
 const DESK = { SIM: { mons: 3, wide: 52, paper: false }, BLITZ: { mons: 3, wide: 52 }, ACE: { wide: 40 }, CEO: { wide: 44, plate: true } };
 // 회의 때 앉는 자리: 강세·약세는 테이블 양 끝, 판정은 가운데
@@ -208,7 +214,7 @@ function background(c, hour) {
   board(c, 300, 264, 46, 20, [[4, 4, '#ff9ab0'], [16, 4, '#8fd0ff'], [30, 4, '#ff9ab0'], [10, 12, '#ffd84a'], [26, 12, '#a8f0b0']]);
   plant(c, 196, 300); plant(c, 348, 432);
   // 방 이름
-  sign(c, '서버실', 6, 126); sign(c, '회의실', 108, 126); sign(c, '사장실', 258, 126); sign(c, '분석실', 6, 244); sign(c, '트레이딩 · 리스크', 6, 426); sign(c, '토론팀', 190, 426);
+  sign(c, '서버실', 6, 126); sign(c, '회의실', 108, 126); sign(c, '사장실', 258, 126); sign(c, '분석실', 6, 244); sign(c, '트레이딩 · 리스크', 6, 426); sign(c, '토론 · 리스크팀', 190, 426);
 }
 
 // ── 고양이 (트레이딩방 소파 근처를 돌아다님)

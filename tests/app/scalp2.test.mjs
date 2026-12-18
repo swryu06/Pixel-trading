@@ -232,3 +232,36 @@ test('시완 보고 · AI에 주는 참고 자료', () => {
   assert.match(ref.note, /관문이 아님/);
   assert.ok(DEFAULT_SETTINGS);
 });
+
+// ── 🧾 하준 (체결·호가)
+import { tapeOf, tapeScore, fakeBreakout, readTape } from '../../app/js/tape.js';
+const tick = (ago, buy, v = 1e6, now = 1e12) => ({ timestamp: now - ago * 1000, trade_price: 1000, trade_volume: v / 1000, ask_bid: buy ? 'BID' : 'ASK' });
+const book = (bidX = 1, askWall = false) => ({ market: 'KRW-A', orderbook_units: Array.from({ length: 15 }, (_, i) => ({ ask_price: 1000.5 + i, ask_size: i === 2 && askWall ? 50 : 5, bid_price: 999.5 - i, bid_size: 5 * bidX })) });
+
+test('체결·호가: 사는 체결 쏠림 · 속도 · 고래 · 호가 두께 · 매도벽', () => {
+  const now = 1e12;
+  const ticks = [...Array.from({ length: 30 }, (_, i) => tick(i * 5, i % 10 < 8, 1e6, now)), tick(20, true, 3e7, now), ...Array.from({ length: 10 }, (_, i) => tick(200 + i * 60, i % 2, 1e6, now))];
+  const m = tapeOf(ticks, book(2), now);
+  assert.equal(m.n, 31); assert.ok(m.buyPct >= 80, String(m.buyPct));
+  assert.ok(m.paceX >= 2, String(m.paceX)); assert.equal(m.whaleN, 1); assert.equal(m.whaleSell, 0);
+  assert.ok(m.depthRatio > 1.9 && m.depthRatio <= 2, String(m.depthRatio));
+  const s = tapeScore(m);
+  assert.equal(s.score, 2); assert.match(s.view, /사는 힘/); assert.ok(s.evidence.length >= 4);
+  const sell = tapeScore(tapeOf(Array.from({ length: 20 }, (_, i) => tick(i * 5, i % 10 < 2, 1e6, now)), book(0.5, true), now));
+  assert.ok(sell.score <= -2 + 1e-9, JSON.stringify(sell));
+  assert.ok(sell.evidence.some(e => /매도벽/.test(e)));
+  assert.equal(tapeScore(tapeOf([tick(1, true)], null, now)).score, 0); // 체결이 적으면 판단 안 함
+});
+
+test('체결·호가: 후보마다 받고, 못 받은 코인은 0점 / 매도 쪽 돌파는 가짜 돌파', async () => {
+  const now = Date.now();
+  const api = { orderbook: async () => [book(1)], ticks: async m => { if (m === 'KRW-B') throw new Error('404'); return Array.from({ length: 20 }, (_, i) => tick(i * 5, true, 1e6, now)); } };
+  const r = await readTape(api, [{ market: 'KRW-A', name: '에이' }, { market: 'KRW-B', name: '비' }], now);
+  assert.equal(r.items.length, 2); assert.ok(r.items[0].score >= 1.5); assert.equal(r.items[1].score, 0);
+  assert.ok(r.data['KRW-A'] && !r.data['KRW-B']);
+  assert.match(r.summary, /에이 \+/);
+  const sellApi = { ticks: async () => Array.from({ length: 20 }, (_, i) => tick(i * 5, i % 10 < 3, 1e6, now)) };
+  assert.ok((await fakeBreakout(sellApi, 'KRW-A', now)).buyPct < 45);
+  assert.equal(await fakeBreakout(api, 'KRW-A', now), null);
+  assert.equal(await fakeBreakout({ ticks: async () => { throw new Error('x'); } }, 'KRW-A', now), null);
+});

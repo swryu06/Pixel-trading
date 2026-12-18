@@ -114,3 +114,22 @@ test('reviewStop: 15분 넘으면 멈춤', async () => {
   assert.match(reviewStop(1, c, 16 * 60e3), /16분째/);
   assert.equal(reviewStop(1, { ...c, day: { aiKRW: 9000 } }, 0), '', '2순위는 예산과 무관');
 });
+
+test('🛡 리스크 팀: 태오·서진·민호가 따로 의견 → 수호가 듣고 결정 / 끄면 수호 혼자', async () => {
+  const R = (v, m) => ({ view: v, key_risk: '위험', size_multiplier: m });
+  const prompts = {};
+  const llm = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], GUARD: [GUARD], ACE: [{ decision: 'BUY', confidence: 70, wait_price: 0, summary: '산다' }], AGGR: [R('크게 가자', 1)], NEUT: [R('보통', 0.7)], CONS: [R('작게', 3)] });
+  const ask = llm.ask.bind(llm);
+  llm.ask = async a => { prompts[a.who] = a.system + a.user; return ask(a); };
+  const o = io();
+  const r = await runResearch(llm, ctx(), o);
+  assert.deepEqual(['AGGR', 'NEUT', 'CONS'].map(w => llm.calls.indexOf(w) < llm.calls.indexOf('GUARD')), [true, true, true]);
+  assert.match(prompts.GUARD, /태오\(공격형\): 크게 가자/);
+  assert.match(prompts.GUARD, /민호\(보수형\): 작게 .* 권하는 크기 ×1/); // 1 넘는 크기는 1로
+  assert.match(prompts.AGGR, /공격형/); assert.match(prompts.CONS, /보수형/);
+  assert.equal(r.guard.team.NEUT.size_multiplier, 0.7);
+  assert.ok(o.said.some(([a, t]) => a === 'NEUT' && /보통/.test(t)));
+  const off = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], GUARD: [GUARD], ACE: [{ decision: 'BUY', confidence: 70, wait_price: 0, summary: '산다' }] });
+  await runResearch(off, ctx({ cfg: { ...DEFAULT_SETTINGS, style: 'swing', relayUrl: '', riskTeam: false } }), io());
+  assert.ok(!off.calls.some(c => ['AGGR', 'NEUT', 'CONS'].includes(c)));
+});

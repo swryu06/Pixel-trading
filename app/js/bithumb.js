@@ -92,6 +92,7 @@ export class Bithumb {
     const path = unit === 'day' ? '/v1/candles/days' : `/v1/candles/minutes/${unit}`;
     return this._do('GET', path, { params: { market, count, ...(to ? { to } : {}) } }).then(a => (a || []).slice().reverse()); // 오래된 → 최신
   }
+  ticks(market, count = 200) { return this._do('GET', '/v1/trades/ticks', { params: { market, count } }); } // 최근 체결 (최신 먼저)
   warnings() { return this._do('GET', '/v1/market/virtual_asset_warning'); }
   // ── 계좌·주문 (키 필요)
   accounts() { return this._do('GET', '/v1/accounts', { auth: true }); }

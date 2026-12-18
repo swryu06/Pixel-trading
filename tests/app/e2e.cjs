@@ -38,6 +38,7 @@ function claudeReply(body) {
   else if (who === 'ZEN' && body.output_config?.format?.schema?.properties?.lesson) text = J({ lesson: '반납 전 정리 시간까지 목표에 닿기 어려운 계획은 크기를 줄여야 했다.', tags: ['risk_on'] });
   else if (who === 'ZEN') text = J({ verdict: 'BUY', conviction: 72, thesis: '추세와 수급이 같은 방향이라 몇 시간 상승 여지가 있습니다.', key_evidence: ['[T1] 20EMA 위', '[D4] 매수벽 우세'], invalidation: '15분봉이 VWAP 아래로 마감하면 틀린 것', summary: '강세 쪽 근거가 더 탄탄합니다.' });
   else if (who === 'BLITZ') text = J({ stop_price: BASE.BTC * 0.985, target_price: BASE.BTC * 1.03, size_pct: 80, rationale: 'VWAP 아래 손절', summary: '진입 지금, 손절 -1.5%, 목표 +3% 로 잡겠습니다.' });
+  else if (who === 'AGGR' || who === 'NEUT' || who === 'CONS') text = J({ view: { AGGR: '체결이 매수 쪽이라 크게 가도 됩니다.', NEUT: '기회와 위험이 비슷해 평소 크기면 됩니다.', CONS: '꼭대기 추격일 수 있어 작게 가야 합니다.' }[who], key_risk: '해외가 꺾이면 같이 밀림', size_multiplier: { AGGR: 1, NEUT: 0.75, CONS: 0.5 }[who] });
   else if (who === 'GUARD') text = J({ aggressive: '좋은 자리', neutral: '크기만 줄이면 됨', conservative: '과열 주의', premortem: '해외가 꺾이면 같이 밀립니다', approve: true, size_multiplier: 0.8, summary: '크기를 80%로 줄여서 승인합니다.' });
   else if (who === 'ACE') text = J({ decision: 'BUY', confidence: 74, summary: '팀 의견대로 비트코인 매수 제안 올리겠습니다.' });
   else text = '출근 완료';
@@ -57,6 +58,7 @@ function claudeReply(body) {
     else if (p.startsWith('/v1/candles/minutes/')) body = candles(u.searchParams.get('market').slice(4), +p.split('/').pop(), +u.searchParams.get('count'), u.searchParams.get('to') || '');
     else if (p === '/v1/candles/days') body = candles(u.searchParams.get('market').slice(4), 1440, +u.searchParams.get('count'));
     else if (p === '/v1/orderbook') body = u.searchParams.get('markets').split(',').map(m => ({ market: m, orderbook_units: [{ ask_price: BASE[m.slice(4)] * 1.0002, ask_size: 1, bid_price: BASE[m.slice(4)], bid_size: 2 }] }));
+    else if (p === '/v1/trades/ticks') {  const m = u.searchParams.get('market'); body = Array.from({ length: 60 }, (_, i) => ({ market: m, timestamp: Date.now() - i * 5000, trade_price: BASE[m.slice(4)], trade_volume: 0.001 * (1 + (i % 4)), ask_bid: i % 10 < 7 ? 'BID' : 'ASK' })); }
     else if (p === '/v1/market/virtual_asset_warning') body = [];
     else if (p === '/v1/accounts') body = [{ currency: 'KRW', balance: '1000000', locked: '0' }];
     else body = {};
@@ -92,7 +94,7 @@ function claudeReply(body) {
   await page.goto('http://localhost:8123/');
   await page.waitForTimeout(1500);
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/01-start.png' });
-  const crewOk = await page.evaluate(() => document.querySelectorAll('#crew .ac').length === 13 && document.querySelector('#crew .ac b').textContent === '시완');
+  const crewOk = await page.evaluate(() => document.querySelectorAll('#crew .ac').length === 17 && document.querySelector('#crew .ac b').textContent === '시완');
   if (process.env.SCALP) {
     // ⚡ 스캘핑: 직원 전원 회의 → 결재 없이 바로 매수 → 20분 점검 표시
     await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('pt.settings')); s.style = 'scalp'; localStorage.setItem('pt.settings', JSON.stringify(s)); window.__engine.reload(); });
@@ -104,9 +106,9 @@ function claudeReply(body) {
     await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/scalp-trade.png', fullPage: true });
     await page.click('[data-tab=office]'); await page.waitForTimeout(300);
     await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/scalp-office.png' });
-    const res = { calls: [...new Set(calls)], pending: st.pending, scalp: st.positions[0].scalp, posText, taroHasScalp: /scalp1m5m/.test(prompts.TARO || ''), novaScalp: /스캘핑\(20~60분 매매\)/.test(prompts.NOVA || ''), vibeCommunity: /fearGreed/.test(prompts.VIBE || '') && /83.5/.test(prompts.VIBE || '') && /BTC breaking out/.test(prompts.VIBE || '') && /Bluesky 받음/.test(prompts.VIBE || ''), crewOk, blitzRef: /simRef/.test(prompts.BLITZ || '') && /noiseStopIn20m/.test(prompts.BLITZ || ''), errors };
+    const res = { calls: [...new Set(calls)], pending: st.pending, scalp: st.positions[0].scalp, posText, taroHasScalp: /scalp1m5m/.test(prompts.TARO || ''), novaScalp: /스캘핑\(20~60분 매매\)/.test(prompts.NOVA || ''), vibeCommunity: /fearGreed/.test(prompts.VIBE || '') && /83.5/.test(prompts.VIBE || '') && /BTC breaking out/.test(prompts.VIBE || '') && /Bluesky 받음/.test(prompts.VIBE || ''), crewOk, blitzRef: /simRef/.test(prompts.BLITZ || '') && /noiseStopIn20m/.test(prompts.BLITZ || ''), riskTeam: ['AGGR', 'NEUT', 'CONS'].every(c => calls.includes(c)) && /태오\(공격형\)/.test(prompts.GUARD || '') && /하준\(체결·호가\)/.test(prompts.BLITZ || '') && /시장가 매수 \d+%/.test(prompts.ZEN || ''), errors };
     console.log(JSON.stringify(res, null, 1));
-    const ok = ['NOVA', 'VIBE', 'LEVI', 'TARO', 'DIANA'].every(c => res.calls.includes(c)) && !res.pending && res.scalp && /20분 뒤 점검|19분 뒤 점검/.test(posText) && res.taroHasScalp && res.novaScalp && res.vibeCommunity && res.crewOk && res.blitzRef && !errors.length;
+    const ok = ['NOVA', 'VIBE', 'LEVI', 'TARO', 'DIANA'].every(c => res.calls.includes(c)) && !res.pending && res.scalp && /20분 뒤 점검|19분 뒤 점검/.test(posText) && res.taroHasScalp && res.novaScalp && res.vibeCommunity && res.crewOk && res.blitzRef && res.riskTeam && !errors.length;
     await browser.close(); srv.close();
     if (!ok) { console.log('SCALP E2E FAIL'); process.exit(1); }
     console.log('SCALP E2E OK'); return;
@@ -169,7 +171,7 @@ function claudeReply(body) {
   await page.click('#meetings [data-m="0"]'); await page.waitForTimeout(1200);
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/05c-replay.png' });
   const replayOk = (await page.textContent('#stage-name')).includes('다시 보기');
-  await page.click('[data-tab=record]'); await page.waitForTimeout(200); const sbOk = await page.evaluate(() => document.querySelectorAll('#scoreboard tr').length === 9);
+  await page.click('[data-tab=record]'); await page.waitForTimeout(200); const sbOk = await page.evaluate(() => document.querySelectorAll('#scoreboard tr').length === 10);
   await page.click('[data-tab=settings]'); await page.waitForTimeout(300);
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/06-settings.png' });
   const st = await page.evaluate(() => ({ state: JSON.parse(localStorage.getItem('pt.state')), journal: JSON.parse(localStorage.getItem('pt.journal') || '[]'), lessons: JSON.parse(localStorage.getItem('pt.lessons') || '[]'), preds: JSON.parse(localStorage.getItem('pt.preds') || '[]').length }));
