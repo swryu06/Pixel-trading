@@ -164,6 +164,9 @@ function claudeReply(body) {
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/05b-recap.png' });
   const costOk = await page.evaluate(() => document.querySelector('#aicost-card').innerText.includes('도현') && document.querySelector('#simcard').innerText.includes('통과') && /횟수/.test(document.querySelector('#outcomes').innerText));
   const recapOk = await page.evaluate(() => document.querySelector('#sheet-card').innerText.includes('결산'));
+  const guardCards = await page.evaluate(() => [document.querySelector('#exitcard').innerText, document.querySelector('#slipcard').innerText, document.querySelector('#calib').innerText]);
+  const guardOk = /횟수|아직 거래/.test(guardCards[0]) && /체결/.test(guardCards[1]) && /지금 매수 기준: \d+/.test(guardCards[2]);
+  if (!guardOk) console.log('guard cards:', guardCards);
   await page.click('#sheet [data-x]');
   await page.click('[data-tab=record]'); await page.waitForTimeout(200);
   const rbOk = await (async () => { await page.click('#rb-run'); try { await page.waitForFunction(() => /근무 시간에만/.test(document.querySelector('#rebound').innerText), null, { timeout: 60000 }); return true; } catch { console.log('rebound:', await page.textContent('#rebound')); return false; } })();
@@ -176,12 +179,16 @@ function claudeReply(body) {
   await page.click('[data-tab=record]'); await page.waitForTimeout(200); const sbOk = await page.evaluate(() => document.querySelectorAll('#scoreboard tr').length === 10);
   await page.click('[data-tab=settings]'); await page.waitForTimeout(300);
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/06-settings.png' });
+  await page.click('#t-check'); await page.waitForFunction(() => !/불러 보는 중/.test(document.querySelector('#t-out').textContent), null, { timeout: 20000 });
+  const checkOut = await page.textContent('#t-out');
+  const checkOk = /✓ 빗썸 연결 모두 정상/.test(checkOut) && /✓ 과거 5분봉/.test(checkOut) && /✓ 최근 체결/.test(checkOut);
+  if (!checkOk) console.log('bithumb check:', checkOut);
   const st = await page.evaluate(() => ({ state: JSON.parse(localStorage.getItem('pt.state')), journal: JSON.parse(localStorage.getItem('pt.journal') || '[]'), lessons: JSON.parse(localStorage.getItem('pt.lessons') || '[]'), preds: JSON.parse(localStorage.getItem('pt.preds') || '[]').length }));
   console.log(JSON.stringify({ calls, errors, day: st.state.day, cash: st.state.cash, positions: st.state.positions.length, journal: st.journal, lessons: st.lessons, preds: st.preds }, null, 1));
   await browser.close(); srv.close();
   const want = ['NOVA', 'TARO', 'DIANA', 'LEVI', 'VIBE', 'BULL', 'BEAR', 'ZEN', 'BLITZ', 'GUARD', 'ACE'];
   const usedSpecs = prompts.LEVI.includes('fundingPct') && prompts.TARO.includes('tradingagents_spec') && prompts.GUARD.includes('var_95_1d_pct') && prompts.TARO.includes('ADX(14)') && prompts.ZEN.includes('tradingagents_spec');
-  const bad = [!/🛡 보호/.test(protectMsg) && 'protect ' + protectMsg, !crewOk && 'crew cards', !chartOk && 'chart tab', !sbOk && 'scoreboard', !recapOk && 'recap', !(meetings >= 2) && 'meetings', !replayOk && 'replay', !notesOk && 'notes/sheet', !usedSpecs && 'upstream specs/indicators not in prompts', errors.length && 'page errors', want.some(w => !calls.includes(w)) && 'missing agent', !autoOk && 'auto mode', !costOk && 'cost/sim cards', !rbOk && 'rebound test', !prompts.NOVA.includes('전에 정리한 뉴스') && 'nova light search', !(models.NOVA === 'claude-sonnet-5-5' && models.TARO === 'claude-sonnet-5-5' && models.DIANA === 'claude-haiku-5-5' && models.VIBE === 'claude-haiku-5-5' && models.LEVI === 'claude-haiku-5-5' && models.ZEN === 'claude-opus-5-5' && models.ACE === 'claude-opus-5-5') && 'per-agent models ' + JSON.stringify(models), /가중치를 줍니다/.test(JSON.stringify(prompts)) && 'weight leaked to prompt', st.journal.length !== 2 && 'journal', st.lessons.length !== 2 && 'lesson', st.state.positions.length && 'position left'].filter(Boolean);
+  const bad = [!/🛡 보호/.test(protectMsg) && 'protect ' + protectMsg, !crewOk && 'crew cards', !chartOk && 'chart tab', !sbOk && 'scoreboard', !recapOk && 'recap', !(meetings >= 2) && 'meetings', !replayOk && 'replay', !notesOk && 'notes/sheet', !usedSpecs && 'upstream specs/indicators not in prompts', errors.length && 'page errors', want.some(w => !calls.includes(w)) && 'missing agent', !autoOk && 'auto mode', !costOk && 'cost/sim cards', !guardOk && 'guard cards', !checkOk && 'bithumb check', !rbOk && 'rebound test', !prompts.NOVA.includes('전에 정리한 뉴스') && 'nova light search', !(models.NOVA === 'claude-sonnet-5-5' && models.TARO === 'claude-sonnet-5-5' && models.DIANA === 'claude-haiku-5-5' && models.VIBE === 'claude-haiku-5-5' && models.LEVI === 'claude-haiku-5-5' && models.ZEN === 'claude-opus-5-5' && models.ACE === 'claude-opus-5-5') && 'per-agent models ' + JSON.stringify(models), /가중치를 줍니다/.test(JSON.stringify(prompts)) && 'weight leaked to prompt', st.journal.length !== 2 && 'journal', st.lessons.length !== 2 && 'lesson', st.state.positions.length && 'position left'].filter(Boolean);
   if (bad.length) { console.error('FAIL:', bad.join(', ')); process.exit(1); }
   if (process.env.SIZES) console.log('SIZES', JSON.stringify(Object.fromEntries(Object.entries(prompts).map(([k, v]) => [k, [v.length, calls.filter(c => c === k).length]]))));
   console.log('E2E OK');

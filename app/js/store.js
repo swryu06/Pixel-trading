@@ -41,6 +41,9 @@ export const DEFAULT_SETTINGS = {
   maxOpen: 2,
   minConfidence: 65,              // 최종 판정 확신도가 이 이상이어야 제안
   social: true,                   // 🗣 영민이 해외 커뮤니티 글(StockTwits·/biz/·Bluesky·Mastodon) 수·분위기도 봄
+  btcGuard: true,                 // 📉 ⚡스캘핑: BTC 15분 -0.7% 이하면 새로 안 삼 + 급락 시작 때 보유 손절선 당김
+  confCalib: true,                // 🎯 거래 30건부터 확신 구간별 실제 결과로 매수 기준 ±5 (55~85)
+  slipLearn: true,                // 📏 실전 체결가로 미끄러짐을 배워 비용 계산 (5건 전엔 0.15%)
   upbit: true,                    // 📈 업비트 선행(15초) · 📢 업비트 공지(1분): 상장이면 바로 회의, 유의·종료면 24시간 안 사고 보유분 정리
   riskTeam: true,                 // 🛡 리스크 팀: 태오(공격형)·서진(중립형)·민호(보수형)가 따로 의견 → 수호가 결정 (끄면 수호 혼자, AI 3번 절약)
   sellMeet: true,                 // 📡 보유 감시 지훈: 스캘핑 보유 코인의 목표가·20분 점검·약한 신호 때 성안·수호와 빠른 매도 회의

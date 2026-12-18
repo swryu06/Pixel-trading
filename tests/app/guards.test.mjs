@@ -1,0 +1,133 @@
+// 📉 BTC 급락 필터 · 📏 미끄러짐 학습 · 🚪 매도 이유 성적 · 🎯 확신 보정 · 🧠 교훈 무게 · 🔌 빗썸 연결 점검
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as J from '../../app/js/journal.js';
+import { save } from '../../app/js/store.js';
+import { bithumbCheck } from '../../app/js/bcheck.js';
+
+async function engine() {
+  const { Engine, BTC_GUARD } = await import('../../app/js/engine.js');
+  const said = [];
+  const e = new Engine(new Proxy({}, { get: (_, k) => k === 'say' ? (a, t) => said.push([a, t]) : () => {} }));
+  Object.assign(e.cfg, { claudeKey: '', mode: 'dry', style: 'scalp', protect: false, relayIP: '' });
+  e.st.kill = false; e.st.pending = null; e.st.positions = []; e.st.cash = 1e6; e.st.upBlock = {};
+  e.ph = () => ({ phase: 'trade', minutesLeft: 100, end: 1260, kst: { date: e.st.day.date, min: 1100 } });
+  return { e, said, BTC_GUARD };
+}
+
+test('BTC 급락: 15분 -0.7% 이하면 새로 안 삼, 시작할 때 보유 손절선 당김, 회복하면 풀림', async () => {
+  const { e, said } = await engine();
+  const t0 = 1e12;
+  e.st.positions = [{ id: 'p', market: 'KRW-A', name: 'A', scalp: true, stop: 980, entry: 1000 }];
+  const push = (min, btc, a = 1000) => { (e.polls ||= []).push({ at: t0 + min * 60e3, acc: {}, px: { 'KRW-BTC': btc, 'KRW-A': a } }); e.btcWatch(t0 + min * 60e3); };
+  push(0, 100000); push(5, 99900);
+  assert.equal(e.btc15(t0 + 5 * 60e3), null); // 10분 안 쌓이면 모름
+  push(12, 99500);
+  assert.equal(e.btc15(t0 + 12 * 60e3), -0.5);
+  const realNow = Date.now; Date.now = () => t0 + 12 * 60e3;
+  try {
+    assert.equal(e.block(e.ph(), 'KRW-Z'), '');
+    push(14, 99200, 1000);
+    Date.now = () => t0 + 14 * 60e3;
+    assert.match(e.block(e.ph(), 'KRW-Z'), /BTC가 15분 사이 -0\.80% 급락/);
+    assert.equal(e.st.positions[0].stop, 990); // 980 → (980+1000)/2
+    assert.ok(said.some(([a, t]) => a === 'GUARD' && /손절선을 당겼어요: A 990원/.test(t)));
+    push(15, 99150, 1000); // 계속 급락: 한 번만 당김
+    assert.equal(e.st.positions[0].stop, 990);
+    e.cfg.btcGuard = false;
+    assert.equal(e.block(e.ph(), 'KRW-Z'), '');
+    e.cfg.btcGuard = true;
+    push(29, 99900); Date.now = () => t0 + 29 * 60e3;
+    assert.equal(e.block(e.ph(), 'KRW-Z'), '');
+    assert.ok(said.some(([, t]) => /급락이 멈췄습니다/.test(t)));
+    e.cfg.style = 'swing'; push(31, 90000); Date.now = () => t0 + 31 * 60e3; // 스캘핑 아니면 필터 없음
+    assert.equal(e.block(e.ph(), 'KRW-Z'), '');
+  } finally { Date.now = realNow; }
+});
+
+test('예측 채점은 한 번에 하나만 (두 번 켜져도 알림 한 번)', async () => {
+  const { e } = await engine();
+  let calls = 0, logs = 0;
+  const real = J.scorePredictions;
+  e.api = { candles: async () => { calls++; await new Promise(r => setTimeout(r, 20)); return []; } };
+  save('preds', [{ market: 'KRW-A', at: new Date(Date.now() - 5 * 3600e3).toISOString(), horizonH: 1, price: 100, verdict: 'UP', ret: null }]);
+  e.log = () => logs++;
+  await Promise.all([e.scoreNow(true), e.scoreNow(true)]);
+  assert.equal(calls, 1);
+  assert.ok(real);
+  save('preds', []);
+});
+
+test('미끄러짐: 실전 체결 기록으로 코인별 → 전체 → 0.15%, 설정보다 낮게 안 씀, 가상은 설정값', () => {
+  save('slips', []);
+  const live = { mode: 'live', slippagePct: 0.05 };
+  assert.equal(J.slipPct(live, 'KRW-A'), 0.15);
+  assert.equal(J.slipPct({ ...live, mode: 'dry' }, 'KRW-A'), 0.05);
+  assert.equal(J.recordSlip('KRW-A', 'buy', 1000, 1003), 0.3);
+  assert.equal(J.recordSlip('KRW-A', 'sell', 1000, 998), 0.2);
+  for (let i = 0; i < 3; i++) J.recordSlip('KRW-A', 'buy', 1000, 999); // 유리한 체결 → 0으로
+  assert.equal(J.slipPct(live, 'KRW-A'), 0.1); // (0.3+0.2+0+0+0)/5
+  assert.equal(J.slipPct(live, 'KRW-B'), 0.1); // 이 코인 기록 없으면 전체 평균
+  for (let i = 0; i < 5; i++) J.recordSlip('KRW-C', 'buy', 1000, 1000.1);
+  assert.equal(J.slipPct(live, 'KRW-C'), 0.05); // 0.01% 지만 설정 0.05% 아래로는 안 씀
+  assert.equal(J.slipPct({ ...live, slipLearn: false }, 'KRW-A'), 0.05);
+  const st = J.slipStats();
+  assert.equal(st.all.n, 10); assert.equal(st.sell.n, 1); assert.equal(st.coins[0].m, 'KRW-A');
+  save('slips', []);
+});
+
+test('매도 이유별 성적 · 확신 기준 보정', () => {
+  const tr = (why, pct, conf, mode = 'live') => ({ why, pct, pnl: pct * 1000, conf, mode, holdMin: 20 });
+  save('journal', [tr('scalptime', -0.2, 70), tr('scalptime', -0.4, 70), tr('target', 1, 80), tr('stop', -1, 60, 'dry')]);
+  const ex = J.exitStats('live');
+  assert.deepEqual(ex.map(x => [x.why, x.n, x.win, x.avg]), [['scalptime', 2, 0, -0.3], ['target', 1, 100, 1]]);
+  const cfg = { mode: 'live', minConfidence: 65 };
+  assert.equal(J.confCalib(cfg).need, 65); assert.match(J.confCalib(cfg).why, /거래 3\/30건/);
+  // 기준 바로 위(65~74) 거래가 손해 → +5, 그 위도 손해 → +10
+  save('journal', [...Array(20)].map(() => tr('stop', -0.3, 68)).concat([...Array(10)].map(() => tr('target', 0.5, 80))));
+  assert.equal(J.confCalib(cfg).need, 70);
+  save('journal', [...Array(20)].map(() => tr('stop', -0.3, 68)).concat([...Array(10)].map(() => tr('stop', -0.2, 80))));
+  assert.equal(J.confCalib(cfg).need, 75);
+  // 맛보기(기준 아래)가 이익이고 기준 위도 이익 → -5, 하한 55
+  save('journal', [...Array(15)].map(() => tr('target', 0.4, 58)).concat([...Array(15)].map(() => tr('target', 0.3, 68))));
+  assert.equal(J.confCalib(cfg).need, 60);
+  assert.equal(J.confCalib({ ...cfg, minConfidence: 55 }).need, 55);
+  assert.equal(J.confCalib({ ...cfg, confCalib: false }).need, 65);
+  save('journal', []);
+});
+
+test('교훈 무게: 비슷한 교훈 3번부터 반복 확인, 시장 분위기 태그만 같으면 비슷한 걸로 안 침', () => {
+  const L = (text, tags, outcome = '손실', market = 'KRW-A') => ({ date: 'd', market, outcome, text, tags });
+  save('lessons', [L('1', ['fake_breakout', 'risk_off']), L('2', ['fake_breakout']), L('3', ['risk_off']), L('4', ['fake_breakout', 'thin']), L('5', ['risk_off'], '수익'),
+    { date: 'd', market: 'KRW-A', outcome: '손실', text: 'a1', agent: 'TARO', tags: [] }]);
+  const all = J.lessons().filter(l => !l.agent);
+  assert.equal(J.lessonSupport(all[0], all), 3);
+  assert.equal(J.lessonSupport(all[2], all), 1);
+  const r = J.recall('KRW-A', ['risk_off']);
+  assert.equal(r.length, 3); assert.ok(r[0].support >= 3);
+  assert.equal(J.agentLessons('TARO')[0].support, 1);
+  save('lessons', []);
+});
+
+test('빗썸 연결 점검: 다 되면 ✓, to 무시·체결 실패는 무엇이 빠지는지 알려 줌', async () => {
+  const kst = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19);
+  const bars = end => [...Array(200)].map((_, i) => ({ candle_date_time_kst: kst(end - i * 300e3), opening_price: 1, high_price: 1, low_price: 1, trade_price: 1, candle_acc_trade_volume: 1, candle_acc_trade_price: 1 }));
+  const now = Date.parse('2026-12-18T08:00:00Z');
+  const ok = {
+    ticker: async () => [{ trade_price: 100000000 }],
+    candles: async (m, u, c, to) => bars(to ? Date.parse(to) - 300e3 : now),
+    ticks: async () => [{ trade_price: 1, trade_volume: 2, timestamp: now, ask_bid: 'BID' }, { trade_price: 1, trade_volume: 2, timestamp: now, ask_bid: 'ASK' }],
+    orderbook: async () => [{ orderbook_units: [{ ask_price: 101, bid_price: 100 }] }],
+    accounts: async () => [{ currency: 'KRW', balance: '12345' }],
+  };
+  const r = await bithumbCheck(ok, { hasKeys: true });
+  assert.equal(r.ok, true, r.text);
+  assert.match(r.text, /✓ 과거 5분봉 \(to\): 더 옛날 봉 200개/);
+  assert.match(r.text, /✓ 최근 체결: 2건 \(시장가 매수 50%\)/);
+  assert.match(r.text, /원화 12,345원/);
+  const bad = await bithumbCheck({ ...ok, candles: async () => bars(now), ticks: async () => { throw new Error('HTTP 404'); } });
+  assert.equal(bad.bad, 2);
+  assert.match(bad.text, /✗ 과거 5분봉 \(to\): 더 옛날 봉이 0개만 옴.*약 16시간치/);
+  assert.match(bad.text, /✗ 최근 체결: HTTP 404 → 하준/);
+  assert.match(bad.text, /잔고: 빗썸 키가 없어 건너뜀/);
+});

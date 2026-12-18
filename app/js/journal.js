@@ -10,11 +10,20 @@ export function addLesson(l) { append('lessons', l); }
 
 export function recordPrediction(p) { append('preds', { ...p, ret: null, hit: null }); }
 
-// 비슷한 상황의 교훈 3개: 같은 코인 우선, 그다음 태그가 겹치는 것
+// 🧠 교훈 무게: 비슷한 교훈(같은 결과 + 태그 하나 이상 겹침)이 LESSON_FIRM번 이상 쌓여야 '반복 확인', 그전엔 '참고'
+//    (거래 몇 번으로 만든 메모가 판단을 뒤집는 과적합 방지)
+export const LESSON_FIRM = 3;
+const GENERIC_TAGS = new Set(['uptrend', 'downtrend', 'risk_on', 'neutral', 'risk_off']); // 거의 모든 교훈에 붙는 시장 분위기 태그는 '비슷함'으로 안 침
+export function lessonSupport(l, all) {
+  const tg = new Set((l.tags || []).filter(t => t && !GENERIC_TAGS.has(t)));
+  return 1 + all.filter(o => o !== l && !o.agent && o.outcome === l.outcome && (o.tags || []).some(t => tg.has(t))).length;
+}
+// 비슷한 상황의 교훈 3개: 같은 코인 우선, 그다음 태그가 겹치는 것. 반복 확인된 교훈을 앞에
 export function recall(market, tags = []) {
   const all = lessons().filter(l => !l.agent);
   const sc = l => (l.market === market ? 2 : 0) + (l.tags || []).filter(t => tags.includes(t)).length;
-  return all.map((l, i) => ({ l, s: sc(l), i })).filter(x => x.s > 0).sort((a, b) => b.s - a.s || b.i - a.i).slice(0, 3).map(x => x.l);
+  return all.map((l, i) => ({ l, s: sc(l), i, n: lessonSupport(l, all) })).filter(x => x.s > 0)
+    .sort((a, b) => (b.n >= LESSON_FIRM) - (a.n >= LESSON_FIRM) || b.s - a.s || b.i - a.i).slice(0, 3).map(x => ({ ...x.l, support: x.n }));
 }
 
 const kstDate = s => new Date(s.replace(' ', 'T') + '+09:00');
@@ -91,7 +100,8 @@ export function agentStats(list = preds()) {
   return out;
 }
 // 직원 개인 교훈 (가장 최근 3개)
-export function agentLessons(agent) { return lessons().filter(l => l.agent === agent).slice(-3); }
+// 직원 개인 교훈 (가장 최근 3개). 그 직원 교훈이 LESSON_FIRM개 미만이면 전부 '참고'
+export function agentLessons(agent) { const ls = lessons().filter(l => l.agent === agent); return ls.slice(-3).map(l => ({ ...l, support: ls.length >= LESSON_FIRM ? LESSON_FIRM : 1 })); }
 
 export function stats(mode) {
   const ts = trades().filter(t => t.mode === mode);
@@ -109,6 +119,62 @@ export function stats(mode) {
     preds: ps.length, avgAll: avg(ps), avgBuy: avg(buys), avgAvoid: avg(avoid),
     calib: { low: bucket(0, 65), mid: bucket(65, 80), high: bucket(80, 101) },
   };
+}
+
+// 📏 실제 미끄러짐: 실전 주문의 체결 평균가 vs 주문 직전 시세 (불리한 쪽이 +). 최근 60건 보관
+export const SLIP = { min: 5, recent: 20, keep: 60, unknown: 0.15, cap: 1 };
+export const slips = () => load('slips', []);
+export function recordSlip(market, side, ref, avg, now = Date.now()) {
+  if (!(ref > 0 && avg > 0)) return null;
+  const pct = +((side === 'buy' ? avg / ref - 1 : 1 - avg / ref) * 100).toFixed(3);
+  save('slips', [...slips(), { market, side, pct, at: now }].slice(-SLIP.keep));
+  return pct;
+}
+const avgSlip = xs => xs.reduce((s, x) => s + Math.max(0, x.pct), 0) / xs.length; // 유리하게 체결된 건 0으로 (보수적)
+// 계산에 쓸 미끄러짐(%): 실전만. 이 코인 5건 이상이면 그 평균, 아니면 전체 5건 이상 평균, 그것도 없으면 0.15%. 설정값보다 낮게는 안 씀
+export function slipPct(cfg, market) {
+  if (cfg.mode !== 'live' || cfg.slipLearn === false) return cfg.slippagePct;
+  const xs = slips(), mine = xs.filter(x => x.market === market).slice(-SLIP.recent);
+  const v = mine.length >= SLIP.min ? avgSlip(mine) : xs.length >= SLIP.min ? avgSlip(xs.slice(-SLIP.recent)) : SLIP.unknown;
+  return +Math.min(SLIP.cap, Math.max(cfg.slippagePct, v)).toFixed(3);
+}
+export function slipStats() {
+  const xs = slips(), by = {};
+  for (const x of xs) (by[x.market] ||= []).push(x);
+  const row = a => ({ n: a.length, avg: +(a.reduce((s, x) => s + x.pct, 0) / a.length).toFixed(3), worst: +Math.max(...a.map(x => x.pct)).toFixed(3) });
+  return { all: xs.length ? row(xs) : null, buy: xs.some(x => x.side === 'buy') ? row(xs.filter(x => x.side === 'buy')) : null, sell: xs.some(x => x.side === 'sell') ? row(xs.filter(x => x.side === 'sell')) : null,
+    coins: Object.entries(by).map(([m, a]) => ({ m, ...row(a) })).sort((a, b) => b.n - a.n).slice(0, 6) };
+}
+
+// 🚪 매도 이유별 성적: 몇 번, 승률, 평균 수익률(수수료 포함), 합계
+export function exitStats(mode) {
+  const ts = trades().filter(t => t.mode === mode), by = {};
+  for (const t of ts) (by[t.why] ||= []).push(t);
+  return Object.entries(by).map(([why, a]) => ({ why, n: a.length, win: Math.round(a.filter(t => t.pnl > 0).length / a.length * 100),
+    avg: +(a.reduce((s, t) => s + (t.pct || 0), 0) / a.length).toFixed(2), pnl: Math.round(a.reduce((s, t) => s + t.pnl, 0)), hold: Math.round(a.reduce((s, t) => s + (t.holdMin || 0), 0) / a.length) }))
+    .sort((a, b) => b.n - a.n);
+}
+
+// 🎯 확신 기준 보정: 이 모드 거래가 30건 넘으면 실제 결과로 기준을 ±5씩 (55~85 안에서)
+//  - 기준 바로 위 구간(기준~+10)이 10건 이상인데 평균 손해 → +5 (그 위 구간도 손해면 +10)
+//  - 맛보기 구간(기준 아래)이 10건 이상 평균 +0.1% 넘고 기준 위 구간도 이익 → -5
+export const CALIB = { minTrades: 30, minBucket: 10, step: 5, lo: 55, hi: 85, probeGood: 0.1 };
+export function confCalib(cfg) {
+  const base = cfg.minConfidence;
+  const ts = trades().filter(t => t.mode === cfg.mode && Number.isFinite(t.conf));
+  const pick = (lo, hi) => { const a = ts.filter(t => t.conf >= lo && t.conf < hi); return { n: a.length, avg: a.length ? +(a.reduce((s, t) => s + (t.pct || 0), 0) / a.length).toFixed(2) : null }; };
+  const b = { probe: pick(0, base), mid: pick(base, base + 10), high: pick(base + 10, 101) };
+  let adj = 0, why = '';
+  if (cfg.confCalib === false) why = '꺼짐';
+  else if (ts.length < CALIB.minTrades) why = `거래 ${ts.length}/${CALIB.minTrades}건 (쌓이면 보정)`;
+  else if (b.mid.n >= CALIB.minBucket && b.mid.avg < 0) {
+    adj = CALIB.step * (b.high.n >= CALIB.minBucket && b.high.avg < 0 ? 2 : 1);
+    why = `확신 ${base}~${base + 9} 거래 평균 ${b.mid.avg}% (${b.mid.n}건) → 기준 올림`;
+  } else if (b.probe.n >= CALIB.minBucket && b.probe.avg > CALIB.probeGood && (b.mid.avg ?? 0) > 0) {
+    adj = -CALIB.step; why = `기준 아래 맛보기 거래 평균 +${b.probe.avg}% (${b.probe.n}건) → 기준 내림`;
+  } else why = '지금 기준 유지';
+  const need = Math.min(CALIB.hi, Math.max(Math.min(base, CALIB.lo), base + adj));
+  return { need, base, adj: need - base, why, n: ts.length, buckets: b };
 }
 
 // 직원별 AI 비용 (날짜별, 최근 30일)

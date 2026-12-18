@@ -10,6 +10,7 @@ import { SPECS } from '../vendor/tradingagents-specs.mjs';
 import { isScalp, SCALP } from './sim.js';
 import { community, hasCommunity } from './community.js';
 import { nameOf, rosterKo } from './names.js';
+import { slipPct } from './journal.js';
 // 확신도: AI가 0~1로 답해도 0~100으로 (0.66 → 66)
 export const pct100 = x => clamp(x > 0 && x <= 1 ? x * 100 : x, 0, 100);
 const VERDICT_KO = { BUY: '매수', HOLD: '관망', AVOID: '회피' };
@@ -41,10 +42,10 @@ function habit(w) {
 }
 function preamble(name, ctx) {
   const c = ctx.cfg;
-  const mine = (ctx.agentLessons?.(name) || []).map(l => `- (${l.date} ${l.market} ${l.outcome}) ${l.text}`).join('\n');
+  const mine = (ctx.agentLessons?.(name) || []).map(lessonLine).join('\n');
   const w = ctx.weights?.[name];
   return [
-    ...(mine ? [`당신이 지난 거래에서 배운 점 (같은 실수를 반복하지 마세요):\n${mine}`] : []),
+    ...(mine ? [`당신이 지난 거래에서 배운 점 (같은 실수를 반복하지 마세요. ${LESSON_RULE}):\n${mine}`] : []),
     // 가중치·직급은 알려 주지 않습니다 (점수를 부풀리거나 몸을 사리는 쏠림 방지). 대신 어느 쪽 판단이 자주 틀렸는지만 객관적으로 알려 줍니다.
     ...(w && w.n >= 8 ? [habit(w)] : []),
     `당신은 '픽셀 트레이딩 펌'의 ${name}(${ROSTER[name]})입니다.`,
@@ -55,7 +56,7 @@ function preamble(name, ctx) {
     c.schedule.always
       ? `지금은 '시간 제한 없음' 모드라 반납 시각이 없습니다. 보유는 몇 시간이며, 시간 손절·추적 손절이 끝냅니다. 대표님이 폰을 자주 못 보니 결재가 늦을 수 있고, 몇 시간 안에 닿을 계획만 세우세요.`
       : `대표님은 군 복무 중이라 폰을 쓸 수 있을 때만 거래합니다. 오늘은 한국 시간 ${ctx.window} 까지이고, 끝나기 ${c.schedule.flattenMin}분 전에 모든 코인을 팝니다. 지금 남은 시간은 ${ctx.minutesLeft}분입니다.`,
-    `왕복 수수료는 약 ${(c.feePct * 2 + c.slippagePct * 2).toFixed(2)}% 입니다. 이보다 작게 움직일 거래는 의미가 없습니다.`,
+    `왕복 수수료는 약 ${(c.feePct * 2 + slipPct(c) * 2).toFixed(2)}% 입니다. 이보다 작게 움직일 거래는 의미가 없습니다.`,
     `주어진 데이터에 없는 숫자는 지어내지 마세요. 근거를 말할 때는 [T1], [N2] 같은 근거 ID를 붙이세요. 데이터가 부족하면 부족하다고 말하세요.`,
     `한국어 존댓말로, 사무실 동료에게 말하듯 짧고 쉽게 씁니다.`,
   ].join('\n');
@@ -272,8 +273,11 @@ function tagEvidence(prefix, rep, book) {
 }
 
 // ── 2. 토론 ─────────────────────────────────────────────
+// 교훈 한 줄: 비슷한 교훈이 3번 이상 쌓였으면 [반복 확인 N회], 아니면 [참고: 한두 번 경험]
+const lessonLine = l => `- [${(l.support || 1) >= 3 ? `반복 확인 ${l.support}회` : '참고: 한두 번 경험'}] (${l.date} ${l.market} ${l.outcome}) ${l.text}`;
+const LESSON_RULE = "'참고' 교훈은 거래 한두 번에서 나온 것이라 지금 데이터와 부딪히면 데이터를 따르고, 그것만으로 판단을 뒤집지 마세요";
 function lessonsText(lessons) {
-  return lessons.length ? lessons.map(l => `- (${l.date} ${l.market} ${l.outcome}) ${l.text}`).join('\n') : '없음';
+  return lessons.length ? `(${LESSON_RULE})\n` + lessons.map(lessonLine).join('\n') : '없음';
 }
 
 // ── 전체 흐름 ───────────────────────────────────────────
@@ -381,8 +385,8 @@ export async function runResearch(llm, ctx, io) {
       effort: 'high', who: 'ZEN',
     })).json;
     z.conviction = pct100(z.conviction);
-    note('ZEN', { summary: z.summary, sections: [{ h: `${pick.name} 판정: ${z.verdict} · 확신 ${z.conviction}`, items: [{ t: '논리', body: z.thesis }, { t: '핵심 근거', body: (z.key_evidence || []).join(' / ') }, { t: '이렇게 되면 틀린 것', body: z.invalidation }] }] });
-    io.busy('ZEN', false); io.say('ZEN', `${z.summary} (판정 ${VERDICT_KO[z.verdict] || z.verdict}, 확신 ${z.conviction})`);
+    note('ZEN', { summary: z.summary, sections: [{ h: `${pick.name} 판정: ${VERDICT_KO[z.verdict] || z.verdict} · 확신 ${Math.round(pct100(z.conviction))}%`, items: [{ t: '논리', body: z.thesis }, { t: '핵심 근거', body: (z.key_evidence || []).join(' / ') }, { t: '이렇게 되면 틀린 것', body: z.invalidation }] }] });
+    io.busy('ZEN', false); io.say('ZEN', `${z.summary} (판정 ${VERDICT_KO[z.verdict] || z.verdict}, 확신 ${Math.round(pct100(z.conviction))}%)`);
     const out = { ...base, market: pick.market, name: pick.name, pick, debate: hist, zen: z, lessons };
     if (z.verdict !== 'BUY') return { ...out, decision: z.verdict === 'AVOID' ? 'AVOID' : 'HOLD', reason: 'zen', wait: z.verdict === 'HOLD' ? planOf(z, out, 'ZEN', ctx.cfg) : null };
 
@@ -452,8 +456,8 @@ export async function runResearch(llm, ctx, io) {
       effort: 'high', who: 'ACE',
     })).json;
     a.confidence = pct100(a.confidence);
-    note('ACE', { summary: a.summary, sections: [{ h: `최종: ${a.decision} · 확신 ${a.confidence}`, items: [{ t: pick.name, body: a.summary }] }] });
-    io.busy('ACE', false); io.say('ACE', `${a.summary} (최종: ${VERDICT_KO[a.decision] || a.decision}, 확신 ${a.confidence})`);
+    note('ACE', { summary: a.summary, sections: [{ h: `최종: ${VERDICT_KO[a.decision] || a.decision} · 확신 ${Math.round(pct100(a.confidence))}%`, items: [{ t: pick.name, body: a.summary }] }] });
+    io.busy('ACE', false); io.say('ACE', `${a.summary} (최종: ${VERDICT_KO[a.decision] || a.decision}, 확신 ${Math.round(pct100(a.confidence))}%)`);
     return { ...out, plan, guard: g, ace: a, decision: a.decision, reason: 'ace', wait: a.decision === 'HOLD' ? planOf(a, { ...out, ace: a }, 'ACE', ctx.cfg) : null };
   };
 

@@ -14,6 +14,7 @@ import { redact } from './redact.js';
 import { bithumbFor, relayBase } from './bithumb.js';
 import { runReboundTest } from './rebound.js';
 import { orderTest } from './broker.js';
+import { bithumbCheck } from './bcheck.js';
 import { gatherNews } from './news.js';
 import { INSTALL_SH } from './relay-script.js';
 import { ChartView, chartCoins, UNITS } from './chart.js';
@@ -383,8 +384,17 @@ function renderRecord() {
   const c = s.calib;
   $('#calib').innerHTML = `<div class="grid3"><div><span>확신 65 미만</span><b>${c.low.hit ?? '—'}%</b><span>${c.low.n}건</span></div><div><span>65~79</span><b>${c.mid.hit ?? '—'}%</b><span>${c.mid.n}건</span></div><div><span>80 이상</span><b>${c.high.hit ?? '—'}%</b><span>${c.high.n}건</span></div></div>
     <p class="note">4시간 뒤 평균 수익률: BUY 의견 ${s.avgBuy ?? '—'}% · AVOID 의견 ${s.avgAvoid ?? '—'}% · 전체 후보 ${s.avgAll ?? '—'}%</p>`;
-  const ls = J.lessons().slice(-15).reverse();
-  $('#lessons').innerHTML = ls.map(l => `<div class="row"><span><b>${l.agent ? esc(nameOf(l.agent)) + ' · ' : ''}${esc(l.market.replace('KRW-', ''))}</b> <span class="muted">${esc(l.date)} · ${esc(l.outcome)}</span><br>${esc(l.text)}</span></div>`).join('') || '<p class="empty">아직 교훈이 없습니다.</p>';
+  const cc = J.confCalib(engine.cfg), cb = cc.buckets, cav = v => v == null ? '—' : (v > 0 ? '+' : '') + v + '%';
+  $('#calib').innerHTML += `<p class="note">🎯 실제 거래 기준 (${ML(mode)} ${cc.n}건, 수수료 포함 평균): 기준 아래(맛보기) ${cav(cb.probe.avg)} · ${cc.base}~${cc.base + 9} ${cav(cb.mid.avg)} · ${cc.base + 10} 이상 ${cav(cb.high.avg)}<br>지금 매수 기준: <b>${cc.need}</b>${cc.adj ? ` (설정 ${cc.base}에서 ${cc.adj > 0 ? '+' : ''}${cc.adj})` : ''} · ${esc(cc.why)}</p>`;
+  const ex = J.exitStats(mode);
+  $('#exitcard').innerHTML = ex.length ? `<table class="sb"><tr><th>이유</th><th>횟수</th><th>승률</th><th>평균</th><th>합계</th></tr>${ex.map(x => `<tr><td>${esc(EXIT_LABEL[x.why] || x.why)}<br><small class="muted">평균 ${x.hold}분 보유</small></td><td>${x.n}</td><td>${x.win}%</td><td class="${signCls(x.avg)}">${cav(x.avg)}</td><td class="${signCls(x.pnl)}">${won(x.pnl)}</td></tr>`).join('')}</table>${(() => { const c = ex.find(x => x.why === 'scalptime'); return c && c.n >= 8 && c.avg < 0 ? `<p class="note">💡 20분 점검 정리가 ${c.n}번 평균 ${c.avg}%예요. 작은 손실이 쌓이고 있으니 점검 기준(+0.3%)이나 점검 시간을 바꿔 볼 때예요.</p>` : ''; })()}` : '<p class="empty">아직 거래가 없습니다.</p>';
+  const sl = J.slipStats(), sp3 = v => (v > 0 ? '+' : '') + v + '%';
+  $('#slipcard').innerHTML = sl.all ? `<div class="grid3"><div><span>전체 평균</span><b>${sp3(sl.all.avg)}</b><span>${sl.all.n}건 · 최악 ${sp3(sl.all.worst)}</span></div><div><span>살 때</span><b>${sl.buy ? sp3(sl.buy.avg) : '—'}</b><span>${sl.buy?.n || 0}건</span></div><div><span>팔 때</span><b>${sl.sell ? sp3(sl.sell.avg) : '—'}</b><span>${sl.sell?.n || 0}건</span></div></div>`
+    + sl.coins.map(c => `<div class="row"><span>${esc(c.m.replace('KRW-', ''))} <small class="muted">${c.n}건</small></span><b>${sp3(c.avg)} <small class="muted">계산엔 ${J.slipPct({ ...engine.cfg, mode: 'live' }, c.m)}%</small></b></div>`).join('')
+    + `<p class="note">손절로 팔 때는 손절선 가격과 비교하므로 급락 때 크게 나올 수 있어요. 유리하게 체결된 건 0으로 쳐서 보수적으로 계산합니다.</p>`
+    : `<p class="empty">아직 실전 체결 기록이 없습니다. 그동안은 ${engine.cfg.mode === 'live' ? '0.15%' : engine.cfg.slippagePct + '%'}로 계산합니다.</p>`;
+  const allL = J.lessons(), ls = allL.slice(-15).reverse();
+  $('#lessons').innerHTML = ls.map(l => { const n = l.agent ? (allL.filter(o => o.agent === l.agent).length >= J.LESSON_FIRM ? J.LESSON_FIRM : 1) : J.lessonSupport(l, allL.filter(o => !o.agent)); return `<div class="row"><span><b>${l.agent ? esc(nameOf(l.agent)) + ' · ' : ''}${esc(l.market.replace('KRW-', ''))}</b> <span class="muted">${esc(l.date)} · ${esc(l.outcome)} · ${n >= J.LESSON_FIRM ? `반복 확인${l.agent ? '' : ` ${n}회`}` : '참고(한두 번)'}</span><br>${esc(l.text)}</span></div>`; }).join('') || '<p class="empty">아직 교훈이 없습니다.</p>';
 }
 
 // 🧪 반등 전략 테스트 결과
@@ -452,7 +462,7 @@ function fillForm() {
   f.elements.breakerHardStop.value = String(!!c.breakerHardStop);
   f.elements.simGate.value = String(c.simGate !== false);
   f.elements.teamCheck.value = String(c.teamCheck !== false); f.elements.nearFill.value = String(!!c.nearFill);
-  f.elements.maxReview.value = String(c.secondLook === false ? 1 : (c.maxReview ?? 3)); f.elements.waitEntry.value = String(c.waitEntry !== false); f.elements.protect.value = String(c.protect !== false); f.elements.sellMeet.value = String(c.sellMeet !== false); f.elements.social.value = String(c.social !== false); f.elements.riskTeam.value = String(c.riskTeam !== false); f.elements.upbit.value = String(c.upbit !== false);
+  f.elements.maxReview.value = String(c.secondLook === false ? 1 : (c.maxReview ?? 3)); f.elements.waitEntry.value = String(c.waitEntry !== false); f.elements.protect.value = String(c.protect !== false); f.elements.sellMeet.value = String(c.sellMeet !== false); f.elements.social.value = String(c.social !== false); f.elements.riskTeam.value = String(c.riskTeam !== false); f.elements.upbit.value = String(c.upbit !== false); for (const k of ['btcGuard', 'confCalib', 'slipLearn']) f.elements[k].value = String(c[k] !== false);
   for (const a of AM) f.elements['am-' + a].value = c.agentModels?.[a] || S.DEFAULT_SETTINGS.agentModels[a];
   f.elements.always.value = String(!!c.schedule.always);
   f.elements.wdS.value = c.schedule.weekday[0]; f.elements.wdE.value = c.schedule.weekday[1];
@@ -489,7 +499,7 @@ $('#settings').onsubmit = ev => {
   c.breakerHardStop = f.elements.breakerHardStop.value === 'true';
   c.simGate = f.elements.simGate.value !== 'false';
   c.teamCheck = f.elements.teamCheck.value !== 'false'; c.nearFill = f.elements.nearFill.value === 'true';
-  c.maxReview = +f.elements.maxReview.value; delete c.secondLook; c.waitEntry = f.elements.waitEntry.value !== 'false'; c.protect = f.elements.protect.value !== 'false'; c.sellMeet = f.elements.sellMeet.value !== 'false'; c.social = f.elements.social.value !== 'false'; c.riskTeam = f.elements.riskTeam.value !== 'false'; c.upbit = f.elements.upbit.value !== 'false';
+  c.maxReview = +f.elements.maxReview.value; delete c.secondLook; c.waitEntry = f.elements.waitEntry.value !== 'false'; c.protect = f.elements.protect.value !== 'false'; c.sellMeet = f.elements.sellMeet.value !== 'false'; c.social = f.elements.social.value !== 'false'; c.riskTeam = f.elements.riskTeam.value !== 'false'; c.upbit = f.elements.upbit.value !== 'false'; for (const k of ['btcGuard', 'confCalib', 'slipLearn']) c[k] = f.elements[k].value !== 'false';
   c.coinMode = f.elements.coinMode.value === 'only' ? 'only' : 'auto';
   c.sound = f.elements.sound.value;
   for (const k of NUMS) { const v = Number(f.elements[k].value); if (!Number.isFinite(v)) continue; if (k in c.schedule) c.schedule[k] = v; else c[k] = v; }
@@ -596,6 +606,14 @@ $('#t-public').onclick = async () => {
     const api = bithumbFor(formCfg(), {});
     const [ms, t] = await Promise.all([api.markets(), api.ticker('KRW-BTC')]);
     out.textContent = `✓ 빗썸 시세 연결 성공\n원화 마켓 ${ms.filter(m => m.market.startsWith('KRW-')).length}개 · 비트코인 ${won(+t[0].trade_price)}원`;
+  } catch (e) { out.textContent = '✗ ' + redact(e.message); }
+};
+$('#t-check').onclick = async () => {
+  const out = $('#t-out'); out.textContent = '빗썸 API를 하나씩 불러 보는 중… (주문 없음)';
+  try {
+    const k = formApi();
+    const r = await bithumbCheck(bithumbFor(formCfg(), k), { hasKeys: !!(k.key && k.secret) });
+    out.textContent = redact(r.text);
   } catch (e) { out.textContent = '✗ ' + redact(e.message); }
 };
 $('#t-order').onclick = async e => {

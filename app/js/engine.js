@@ -3,7 +3,7 @@ import { bithumbFor } from './bithumb.js';
 import { AI } from './ai.js';
 import { snapshot, coinPick, isStable } from './market.js';
 import { simReport, scalpReport } from './simtalk.js';
-import { runResearch, reflect, scoreNeed, recheckWait, runSellMeeting, waitBase } from './agents.js';
+import { runResearch, reflect, scoreNeed, recheckWait, runSellMeeting, waitBase, pct100 } from './agents.js';
 import { SELL, CHOICES, DECISION_LABEL, kindOf, softSignal, normalize, ACT_SELLS } from './sellmeet.js';
 import { bookImbalance } from './ta.js';
 import { phase, toHM, addExtra, endExtra } from './schedule.js';
@@ -23,7 +23,9 @@ export const PROBE_MULT = 0.25; // 맛보기 매수 크기 (평소 대비)
 export const HOT = { keepMin: 75, minMin: 20, checks: 5 };
 // ⏱ 늦은 신호 금지: 회의가 본 가격에서 10분 넘게 지났거나 1% 넘게 움직였으면 사지 않음 (올랐으면 회의 가격까지 눌림 대기)
 export const LATE = { maxMin: 10, maxMovePct: 1, waitMin: 20 };
-export const BO_BAD_MULT = 0.5; // 지난 약 3일 박스 돌파 성적이 마이너스면 돌파 매수 크기 절반
+export const BO_BAD_MULT = 0.5;
+// 📉 BTC 급락 필터 (⚡스캘핑): 1분 시세 기준 BTC가 15분 사이 -0.7% 이하면 새로 안 삼. 급락이 시작되면 보유 코인 손절선을 남은 거리의 절반만큼 당김
+export const BTC_GUARD = { dropPct: -0.7, winMin: 15, minSpanMin: 10, tighten: 0.5 }; // 지난 약 3일 박스 돌파 성적이 마이너스면 돌파 매수 크기 절반
 
 // Munder Difflin 서킷 브레이커 단계 → 회사 행동
 //  steering(주의): 분석 간격 2배 · constrained(제한): 신규 매수 중단 · stopped(정지, 설정 시): 긴급정지
@@ -159,7 +161,14 @@ export class Engine {
     this.timer = setInterval(() => this.tick().catch(e => this.log(`오류: ${this.fail(e).message}`)), 5000);
     this.tick().catch(e => this.log(`오류: ${this.fail(e).message}`));
     this.lastScore = Date.now();
-    J.scorePredictions(this.api, this.cfg).then(n => { if (n) this.log(`예측 ${n}건을 실제 가격으로 채점했습니다`); this.checkPromotions(); }).catch(() => {});
+    this.scoreNow(true);
+  }
+  // 예측 채점은 한 번에 하나만 (설정 저장으로 엔진이 다시 켜질 때 두 번 채점·두 번 알림 나던 것 방지)
+  scoreNow(say) {
+    if (this.scoring) return this.scoring;
+    this.scoring = J.scorePredictions(this.api, this.cfg).then(n => { if (n && say) this.log(`예측 ${n}건을 실제 가격으로 채점했습니다`); this.checkPromotions(); })
+      .catch(() => {}).finally(() => { this.scoring = null; });
+    return this.scoring;
   }
   // 직급이 오르면 축하, 내려가면 알림
   checkPromotions() {
@@ -203,7 +212,7 @@ export class Engine {
     // 30분마다 예측 채점 → 직원 승진 확인
     if (Date.now() - (this.lastScore || 0) > 30 * 60e3) {
       this.lastScore = Date.now();
-      J.scorePredictions(this.api, this.cfg).then(() => this.checkPromotions()).catch(() => {});
+      this.scoreNow(false);
       J.scoreSellMeets(this.api).catch(() => {});
       J.scoreSimScalp(this.api).catch(() => {});
     }
@@ -401,7 +410,31 @@ export class Engine {
     const h = (this.polls ||= []);
     h.push({ at: now, acc, px });
     while (h.length && now - h[0].at > HOT.keepMin * 60e3) h.shift();
+    if (this.cfg.btcGuard !== false) this.btcWatch(now);
     return ts.length;
+  }
+  // BTC 최근 15분 등락(%) — 1분 시세 기록이 10분 이상 쌓여야 계산 (모르면 null)
+  btc15(now = Date.now()) {
+    const h = (this.polls || []).filter(p => p.px['KRW-BTC'] > 0 && now - p.at <= (BTC_GUARD.winMin + 0.5) * 60e3);
+    if (h.length < 2 || h.at(-1).at - h[0].at < BTC_GUARD.minSpanMin * 60e3) return null;
+    return +((h.at(-1).px['KRW-BTC'] / h[0].px['KRW-BTC'] - 1) * 100).toFixed(2);
+  }
+  // 급락 시작·끝 알림, 시작할 때 ⚡스캘핑 보유 코인 손절선을 남은 거리의 절반만큼 당김 (AI 0원)
+  btcWatch(now = Date.now()) {
+    const d = this.btc15(now);
+    const crash = d != null && d <= BTC_GUARD.dropPct;
+    if (crash && !this.btcCrash) {
+      const px = this.polls.at(-1).px, moved = [];
+      for (const pos of this.st.positions) {
+        const p = px[pos.market];
+        if (!pos.scalp || !(p > pos.stop)) continue;
+        const ns = pos.stop + (p - pos.stop) * BTC_GUARD.tighten;
+        if (ns > pos.stop) { pos.stop = ns; pos.btcTight = true; moved.push(`${pos.name} ${Math.round(ns).toLocaleString()}원`); }
+      }
+      this.save();
+      this.ui.say('GUARD', `📉 BTC가 15분 사이 ${d.toFixed(2)}% 빠졌습니다. 회복할 때까지 새로 사지 않습니다.${moved.length ? ` 보유 코인 손절선을 당겼어요: ${moved.join(', ')}` : ''}`);
+    } else if (!crash && this.btcCrash && d != null) this.ui.say('GUARD', `BTC 급락이 멈췄습니다 (15분 ${d >= 0 ? '+' : ''}${d.toFixed(2)}%). 다시 살 수 있어요.`);
+    if (d != null) this.btcCrash = crash;
   }
   // {market: 최근 1시간 거래대금(원)}. 시세 기록이 HOT.minMin분 안 되면 null (아직 모름)
   hourValues(now = Date.now()) {
@@ -500,6 +533,8 @@ export class Engine {
     if (['constrained', 'stopped'].includes(this.brakeLevel)) return `서킷 브레이커 ${BREAKER_WORD[this.brakeLevel]} 단계`;
     if (this.down) return `빗썸 응답 이상 (${this.down.why})`;
     if (market && this.st.upBlock?.[market] > Date.now()) return '업비트 유의·거래지원 종료 공지 (24시간 새로 안 삼)';
+    const bd = isScalp(this.cfg) && this.cfg.btcGuard !== false ? this.btc15() : null;
+    if (bd != null && bd <= BTC_GUARD.dropPct) return `BTC가 15분 사이 ${bd.toFixed(2)}% 급락 중 (회복할 때까지 새로 안 삼)`;
     return entryBlock({ ph, st: this.st, cfg: this.cfg, equity: this.equity(), unrealized: this.unrealized(), market })
       || (ph.phase === 'trade' ? protectBlock(J.trades(), this.cfg, market) : '');
   }
@@ -615,7 +650,8 @@ export class Engine {
   everyMin() { return isScalp(this.cfg) ? Math.min(this.cfg.analysisEveryMin, SCALP.everyMin) : this.cfg.analysisEveryMin; } // ⚡ 스캘핑은 15분마다
   horizonH() { return isScalp(this.cfg) ? 1 : 4; } // 예측 채점 시점: 스캘핑은 1시간 뒤
   get scalpAuto() { return isScalp(this.cfg) && this.cfg.mode !== 'hand'; } // ⚡ 스캘핑은 결재 없이 바로 삼
-  needConf() { return this.autoOn ? Math.max(this.cfg.minConfidence, this.st.auto.minConf) : this.cfg.minConfidence; }
+  baseConf() { return J.confCalib(this.cfg).need; } // 🎯 거래 30건부터 실제 결과로 기준 보정
+  needConf() { return this.autoOn ? Math.max(this.baseConf(), this.st.auto.minConf) : this.baseConf(); }
 
   // ⏳ 눌림 대기: "좋은데 지금은 비싸다"는 판정의 더 낮은 진입가를 1분마다 지켜봄 (AI 0원)
   addWaits(ws) {
@@ -674,7 +710,7 @@ export class Engine {
       if (w.scalp) return await this.scalpGo(w, pick);
       const ctx = { cfg: this.cfg, window: toHM(ph.end), minutesLeft: ph.minutesLeft, weights: J.agentStats(), agentLessons: a => J.agentLessons(a) };
       const a = await recheckWait(this.llm, ctx, w, pick);
-      this.ui.say('ACE', `${a.summary} (재확인: ${a.decision}, 확신 ${a.confidence})`);
+      this.ui.say('ACE', `${a.summary} (재확인: ${({ BUY: '매수', HOLD: '관망', AVOID: '회피' })[a.decision] || a.decision}, 확신 ${Math.round(pct100(a.confidence))}%)`);
       J.recordPrediction({ at: new Date().toISOString(), market: w.market, name: w.name, price: pick.ticker.price, verdict: a.decision, conf: a.confidence, src: 'ACE', horizonH: this.horizonH() });
       if (a.decision !== 'BUY') { J.addOutcome('waitno'); return 'waitno'; }
       const it = x => x ? { items: [x] } : { items: [] };
@@ -796,6 +832,7 @@ export class Engine {
     this.breaker.recordToolUse('FIRM', 'order', { market: p.market, side: 'bid' });
     try {
       const f = hand ? { qty: fill.krw * (1 - this.cfg.feePct / 100) / fill.price, avg: fill.price, cost: fill.krw } : await this.broker.buy(this.st, p.market, p.krw, now);
+      if (f.uuid) J.recordSlip(p.market, 'buy', now, f.avg); // 실제 체결가 vs 주문 직전 시세
       const stop = f.avg * (1 - p.stopPct / 100), target = f.avg * (1 + p.targetPct / 100);
       if (this.autoOn && answer !== '승인') this.st.auto.bought += 1;
       this.st.positions.push({ id: p.id, auto: answer !== '승인', scalp: !!p.scalp, market: p.market, name: p.name, qty: f.qty, entry: f.avg, cost: f.cost, stop, initStop: stop, target, openedAt: Date.now(), mode: this.cfg.mode, conf: p.conf, probe: !!p.probe, thesis: p.thesis, invalidation: p.invalidation, regime: p.regime, views: p.views });
@@ -822,6 +859,7 @@ export class Engine {
         ? { proceeds: want * px * (1 - this.cfg.feePct / 100), avg: px, fee: want * px * this.cfg.feePct / 100, qty: want }
         : await this.broker.sell(this.st, { ...pos, qty: want }, px);
       if (!f.gone && !(f.qty > 0)) throw new Error('매도가 체결되지 않았습니다');
+      if (f.uuid) J.recordSlip(pos.market, 'sell', px, f.avg);
       pos.origCost ||= pos.cost; pos.origQty ||= pos.qty;
       // 절반 익절, 또는 일부만 팔림: 남은 양은 계속 들고 감시
       if (!f.gone && f.qty < pos.qty * 0.999) {
