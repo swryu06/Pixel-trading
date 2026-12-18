@@ -1,4 +1,5 @@
 // 사무실 운영: 시간표 확인 → 보유 감시 → 분석 → 제안 → 대표님 승인 → 주문
+import { nameOf } from './names.js';
 import { bithumbFor } from './bithumb.js';
 import { AI } from './ai.js';
 import { snapshot, coinPick, isStable } from './market.js';
@@ -627,13 +628,13 @@ export class Engine {
         ...(snap.scalpRef ? { tapeRead: () => readTape(this.api, snap.picks) } : {}),
         ...(snap.scalpRef && this.cfg.mode !== 'hand' && this.cfg.scout !== false ? { scout: (pick, total, need) => this.scout(pick, total, need) } : {}),
       };
-      this.scoutId = null;
+      this.scoutId = null; this.stageWho = 'SIM';
       let step = 0;
       const lines = [{ who: 'TARO', text: opening }];
       this.meetingLines = lines;
       const io = {
         say: (a, t) => { lines.push({ who: a, text: t }); this.ui.say(a, t); this.ui.stage(a, ++step); },
-        busy: (a, on) => this.ui.busy(a, on),
+        busy: (a, on) => { if (on) this.stageWho = a; this.ui.busy(a, on); },
         note: (a, n) => this.ui.note?.(a, n),
         gather: (froms, to) => this.ui.gather?.(froms, to),
         recall: (m, tags) => J.recall(m, tags),
@@ -660,7 +661,8 @@ export class Engine {
       this.keepScout();
       this.breaker.recordToolUse('FIRM', 'cycle', { at: Date.now() }); // 한 바퀴 성공 = 진척
     } catch (e) {
-      this.ui.say('GUARD', `분석 중 문제가 생겼습니다: ${this.fail(e).message}`);
+      const who = this.stageWho && this.stageWho !== 'GUARD' ? this.stageWho : 'SIM'; // 오류는 문제가 난 단계의 직원 이름으로
+      this.ui.say(who, `${nameOf(who)} 단계에서 문제가 생겨 이번 회의를 멈춥니다: ${this.fail(e).message}`);
     } finally {
       if (this.st.positions.some(p => p.scout)) { this.scoutId = null; this.keepScout(); } // 회의가 중간에 실패해도 선발대는 보통 포지션으로
       this.busy = false; this.ui.busy('SIM', false); this.ui.stage('', -1); this.save();
@@ -1038,7 +1040,7 @@ export class Engine {
     this.ui.sellMeet?.(true);
     const ph = this.ph();
     const gain = +((px / pos.entry - 1) * 100).toFixed(2);
-    this.ui.say('WATCH', `📡 ${pos.name} ${sigText} (지금 ${gain >= 0 ? '+' : ''}${gain}%). 성안·수호, 회의실로! 빠르게 정합시다.`);
+    this.ui.say('WATCH', `📡 ${pos.name} ${sigText} (지금 ${gain >= 0 ? '+' : ''}${gain}%). 성안·민호, 회의실로! 빠르게 정합시다.`);
     let dec = null;
     try {
       // 1분봉·호가를 동시에 (이미 받은 게 있으면 그대로)

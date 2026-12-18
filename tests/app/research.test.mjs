@@ -115,28 +115,36 @@ test('reviewStop: 15분 넘으면 멈춤', async () => {
   assert.equal(reviewStop(1, { ...c, day: { aiKRW: 9000 } }, 0), '', '2순위는 예산과 무관');
 });
 
-test('🛡 리스크 팀: 태오·서진·민호가 따로 의견 → 수호가 듣고 결정 / 끄면 수호 혼자', async () => {
-  const R = (v, m) => ({ view: v, key_risk: '위험', size_multiplier: m });
+test('🛡 리스크 팀: 태오·서진·민호가 각자 찬반·크기 → 준혁이 듣고 매수·크기 결정 / 끄면 준혁 혼자', async () => {
+  const R = (v, m, extra = {}) => ({ view: v, key_risk: '위험', approve: true, risk_codes: [], risk_evidence: '', size_multiplier: m, ...extra });
   const prompts = {};
-  const llm = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], GUARD: [GUARD], ACE: [{ decision: 'BUY', confidence: 70, wait_price: 0, summary: '산다' }], AGGR: [R('크게 가자', 1)], NEUT: [R('보통', 0.7)], CONS: [R('작게', 3)] });
+  const llm = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], ACE: [{ decision: 'BUY', confidence: 70, size_multiplier: 0.6, premortem: '거래대금이 꺼지면 실패', wait_price: 0, summary: '산다' }],
+    AGGR: [R('크게 가자', 1)], NEUT: [R('보통', 0.7, { approve: false })], CONS: [R('작게', 3, { approve: false, risk_codes: ['thin_book'], risk_evidence: '[K1]', premortem: '호가가 얇아 밀림' })] });
   const ask = llm.ask.bind(llm);
   llm.ask = async a => { prompts[a.who] = a.system + a.user; return ask(a); };
   const o = io();
   const r = await runResearch(llm, ctx(), o);
-  assert.deepEqual(['AGGR', 'NEUT', 'CONS'].map(w => llm.calls.indexOf(w) < llm.calls.indexOf('GUARD')), [true, true, true]);
-  assert.match(prompts.GUARD, /태오\(공격형\): 크게 가자/);
-  assert.match(prompts.GUARD, /민호\(보수형\): 작게 .* 권하는 크기 ×1/); // 1 넘는 크기는 1로
-  assert.match(prompts.AGGR, /공격형/); assert.match(prompts.CONS, /보수형/);
-  assert.equal(r.guard.team.NEUT.size_multiplier, 0.7);
-  assert.ok(o.said.some(([a, t]) => a === 'NEUT' && /보통/.test(t)));
-  const off = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], GUARD: [GUARD], ACE: [{ decision: 'BUY', confidence: 70, wait_price: 0, summary: '산다' }] });
-  await runResearch(off, ctx({ cfg: { ...DEFAULT_SETTINGS, style: 'swing', relayUrl: '', riskTeam: false } }), io());
-  assert.ok(!off.calls.some(c => ['AGGR', 'NEUT', 'CONS'].includes(c)));
+  assert.ok(!llm.calls.includes('GUARD'));                                   // 리스크 매니저 호출 없음
+  assert.deepEqual(['AGGR', 'NEUT', 'CONS'].map(w => llm.calls.indexOf(w) < llm.calls.indexOf('ACE')), [true, true, true]);
+  assert.match(prompts.ACE, /태오\(공격형\): 찬성 \/ 크게 가자/);
+  assert.match(prompts.ACE, /서진\(중립형\): 찬성/);                         // 위험 코드 없는 반대 → 찬성
+  assert.match(prompts.ACE, /민호\(보수형\): 반대 \[thin_book\].* 권하는 크기 ×1 \/ 사전 부검: 호가가 얇아 밀림/); // 1 넘는 크기는 1로
+  assert.match(prompts.AGGR, /공격형/); assert.match(prompts.CONS, /premortem/);
+  assert.equal(r.decision, 'BUY'); assert.equal(r.guard.size_multiplier, 0.6); assert.equal(r.guard.premortem, '거래대금이 꺼지면 실패');
+  assert.equal(r.guard.team.NEUT.forced, true);
+  assert.ok(o.said.some(([a, t]) => a === 'NEUT' && /보통.*위험 근거가 없어 찬성으로/.test(t)));
+  assert.ok(o.said.some(([a, t]) => a === 'ACE' && /크기 ×0.6/.test(t)));
+  const off = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], ACE: [{ decision: 'BUY', confidence: 70, wait_price: 0, summary: '산다' }] });
+  const p2 = {}; const a2 = off.ask.bind(off); off.ask = async a => { p2[a.who] = a.user; return a2(a); };
+  const r2 = await runResearch(off, ctx({ cfg: { ...DEFAULT_SETTINGS, style: 'swing', relayUrl: '', riskTeam: false } }), io());
+  assert.ok(!off.calls.some(c => ['AGGR', 'NEUT', 'CONS', 'GUARD'].includes(c)));
+  assert.match(p2.ACE, /리스크 팀 회의는 꺼져 있음/);
+  assert.equal(r2.guard.size_multiplier, 1);                                  // 크기를 안 주면 1
 });
 
 test('⭐ 압도적 점수: 판정·리스크·최종에 "매수가 기본" 규칙, 확신 기준 −5 / 꺼져 있으면 그대로', async () => {
   const prompts = {};
-  const llm = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], GUARD: [GUARD], ACE: [{ decision: 'BUY', confidence: 52, wait_price: 0, summary: '산다' }], AGGR: [null], NEUT: [null], CONS: [null] });
+  const llm = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], ACE: [{ decision: 'BUY', confidence: 52, wait_price: 0, summary: '산다' }], AGGR: [null], NEUT: [null], CONS: [null] });
   const ask = llm.ask.bind(llm);
   llm.ask = async a => { prompts[a.who] = a.system + a.user; return ask(a); };
   const o = io();
@@ -144,7 +152,6 @@ test('⭐ 압도적 점수: 판정·리스크·최종에 "매수가 기본" 규�
   assert.equal(r.strong, true);
   assert.match(prompts.ZEN, /⭐ 이번 후보는 애널리스트 팀 점수 6점으로 기준\(1점\)/);
   assert.match(prompts.ACE, /이번엔 BUY 가 기본입니다\. HOLD 는/);
-  assert.match(prompts.GUARD, /반대보다 크기 줄이기를 먼저/);
   assert.ok(o.said.some(([a, t]) => a === 'ZEN' && /⭐ 가산점/.test(t)));
   assert.equal(passes(r, { cfg: { probeBand: 10 }, needConf: 65 }), true); // 52 ≥ 65 − 5 − 10
   assert.equal(passes({ ...r, strong: false }, { cfg: { probeBand: 10 }, needConf: 65 }), false);

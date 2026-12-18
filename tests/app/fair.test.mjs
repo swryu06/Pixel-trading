@@ -32,7 +32,7 @@ const io = () => { const said = []; return { said, say: (a, t) => said.push([a, 
 const ZEN = (verdict, risk_codes = []) => ({ verdict, conviction: 75, bull_best: '', bear_best: '', risk_codes, risk_evidence: '', thesis: '', key_evidence: [], invalidation: '', wait_price: 0, summary: '판정' });
 const PLAN = { stop_price: 990, target_price: 1030, size_pct: 50, rationale: '', summary: '' };
 const GUARD = (approve, risk_codes = [], m = 1) => ({ aggressive: '', neutral: '', conservative: '', premortem: '', approve, risk_codes, risk_evidence: '', size_multiplier: m, summary: '' });
-const ACE = (decision, risk_codes = []) => ({ decision, confidence: 70, risk_codes, risk_evidence: '', wait_price: 0, summary: '' });
+const ACE = (decision, risk_codes = []) => ({ decision, confidence: 70, size_multiplier: 1, premortem: '', risk_codes, risk_evidence: '', wait_price: 0, summary: '' });
 
 test('enforceRisk: 위험 코드 없는 HOLD/AVOID 는 낮은 확신의 BUY 로, 있으면 그대로', () => {
   const o = io();
@@ -78,13 +78,16 @@ test('ZEN 이 위험 코드를 대면 AVOID 유지', async () => {
   assert.equal(r.decision, 'AVOID');
 });
 
-test('GUARD 가 위험 없이 막으면 통과 + 크기 ×0.5, 위험 대면 막음', async () => {
-  let llm = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], GUARD: [GUARD(false, [], 0)], ACE: [ACE('BUY')] });
-  let r = await runResearch(llm, ctx(), io());
-  assert.equal(r.guard.approve, true); assert.equal(r.guard.size_multiplier, 0.5); assert.equal(r.guard.forced, true);
-  llm = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], GUARD: [GUARD(false, ['thin_book'])] });
-  r = await runResearch(llm, ctx(), io());
-  assert.equal(r.decision, 'HOLD'); assert.equal(r.reason, 'guard');
+test('리스크 팀원이 위험 없이 반대하면 찬성으로, 위험 대면 반대 그대로 · 결정은 준혁', async () => {
+  const V = (approve, risk_codes = [], m = 0.5) => ({ view: 'v', key_risk: 'k', approve, risk_codes, risk_evidence: '', size_multiplier: m, premortem: 'p' });
+  const llm = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], AGGR: [V(true, [], 1)], NEUT: [V(false)], CONS: [V(false, ['thin_book'], 0.3)], ACE: [{ ...ACE('BUY'), size_multiplier: 0.5, premortem: '' }] });
+  const c = ctx(); c.cfg.riskTeam = true;
+  const r = await runResearch(llm, c, io());
+  assert.equal(r.guard.team.NEUT.approve, true); assert.equal(r.guard.team.NEUT.forced, true);
+  assert.equal(r.guard.team.CONS.approve, false); assert.deepEqual(r.guard.team.CONS.risk_codes, ['thin_book']);
+  assert.equal(r.decision, 'BUY'); assert.equal(r.guard.size_multiplier, 0.5);
+  assert.equal(r.guard.premortem, 'p');                                     // 준혁이 비우면 민호 사전 부검
+  assert.ok(!llm.calls.some(x => x.who === 'GUARD'));
 });
 
 test('ACE 가 위험 없이 HOLD → BUY (확신 기준은 그대로 적용)', async () => {

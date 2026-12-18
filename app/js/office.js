@@ -55,7 +55,6 @@ export const AGENTS = {
   BEAR: { kind: 'ears', hair: '#6a4428', skin: '#e0b088', shirt: '#2f6fd6', acc: '#c9e2ff', pants: '#1a2440', horn: '#6a4428', label: 'BEAR', role: '약세' },
   ZEN: { kind: 'bald', hair: '#c89870', skin: '#eac4a0', shirt: '#3a9a6a', acc: '#e8f5c8', pants: '#24402e', label: 'ZEN', role: '판정' },
   BLITZ: { kind: 'cap', hair: '#40c0e8', skin: '#f0c8a0', shirt: '#2a6ae0', acc: '#ffd23f', pants: '#20304a', label: 'BLITZ', role: '트레이더' },
-  GUARD: { kind: 'glasses', hair: '#a8a8b8', skin: '#e8c0a0', shirt: '#5a6070', acc: '#e0e0e8', pants: '#30343e', glass: '#202020', label: 'GUARD', role: '리스크' },
   LEVI: { kind: 'cap', hair: '#1e8a7a', skin: '#eec49c', shirt: '#e87a2a', acc: '#ffe08a', pants: '#3a2a20', label: 'LEVI', role: '파생' },
   SIM: { kind: 'glasses', hair: '#4fd37e', skin: '#f0c8a0', shirt: '#eef2f8', acc: '#4fd37e', pants: '#2a3a4a', glass: '#1d2540', label: 'SIM', role: '시뮬' },
   WATCH: { kind: 'phones', hair: '#3a2a1e', skin: '#eec49c', shirt: '#1f8a6a', acc: '#ff6a3a', pants: '#1e2a2a', label: 'WATCH', role: '보유 감시' },
@@ -90,20 +89,20 @@ function drawChar(ctx, a, x, y, frame) {
 // ── 자리 (발 위치). 책상은 발 위치 + 4에 놓임
 //  윗줄: 퀀트·서버실(시완) · 회의실 · 대표실(준혁·대표님)
 //  가운데: 분석팀 (책상 섬 3+3) | 리서치팀 (강혁·동헌 + 도현)
-//  아랫줄: 트레이딩팀 (성안·지훈) + 휴게 공간 | 리스크팀 (태오·서진·민호 + 팀장 수호)
+//  아랫줄: 트레이딩팀 (성안·지훈) + 휴게 공간 | 리스크팀 (태오·서진·민호, 결정은 준혁이 함)
 const SEATS = {
   SIM: [52, 114], ACE: [284, 96], CEO: [328, 96],
   NOVA: [46, 204], TARO: [116, 204], DIANA: [186, 204],
   VIBE: [46, 278], LEVI: [116, 278], TAPE: [186, 278],
   BULL: [282, 204], BEAR: [336, 204], ZEN: [320, 278],
   BLITZ: [56, 360], WATCH: [142, 360],
-  AGGR: [210, 360], NEUT: [270, 360], CONS: [330, 360], GUARD: [240, 428],
+  AGGR: [210, 360], NEUT: [270, 360], CONS: [330, 360],
 };
-const DESK = { SIM: { mons: 3, wide: 52, paper: false }, BLITZ: { mons: 3, wide: 52 }, ACE: { wide: 40 }, CEO: { wide: 44, plate: true }, GUARD: { wide: 44, plate: true }, ZEN: { wide: 44 } };
+const DESK = { SIM: { mons: 3, wide: 52, paper: false }, BLITZ: { mons: 3, wide: 52 }, ACE: { wide: 40 }, CEO: { wide: 44, plate: true }, ZEN: { wide: 44 } };
 // 회의 때 앉는 자리: 강세·약세는 테이블 양 끝, 판정은 가운데
 const MEET = { BULL: [122, 96], BEAR: [240, 96], ZEN: [180, 74] };
-// 📡 매도 회의 (지훈·성안·수호): 회의실 테이블 아래쪽 의자
-const SELL_MEET = { BLITZ: [138, 118], GUARD: [180, 118], WATCH: [222, 118] };
+// 📡 매도 회의 (지훈·성안·민호): 회의실 테이블 아래쪽 의자
+const SELL_MEET = { BLITZ: [138, 118], CONS: [180, 118], WATCH: [222, 118] };
 // 걷는 길: 자리 → (아랫줄이면 아랫줄 통로 → 가운데 통로) → 위 통로 → 회의실 문 → 회의 자리. 벽·책상을 뚫고 걷지 않게
 const LANE2 = 154, LANE3 = 306, AISLE = 240, DOOR = [158, 128];
 function routeTo(k, target) {
@@ -231,8 +230,10 @@ function background(c, hour) {
   sofa(c, 20, 418, 76);
   coffee(c, 132, 418); cooler(c, 160, 418);
   plant(c, 110, 452);
-  // 리스크팀: 팀장 자리 양옆 서류장
+  // 리스크팀: 셋이 의견을 맞춰 보는 작은 원탁 · 서류장
   shelf(c, 192, 404, 24); shelf(c, 290, 404, 52);
+  box(c, '#d9b47e', 236, 410, 40, 18); R(c, '#eccb98', 236, 410, 40, 3); R(c, '#fffdf2', 244, 415, 9, 6); R(c, '#ff9ab0', 260, 416, 6, 5);
+  for (const [x, y] of [[226, 414], [280, 414], [250, 432]]) { box(c, '#8a6ac0', x, y, 10, 8); R(c, '#6a4aa0', x, y + 6, 10, 2); }
   board(c, 300, 316, 50, 14, [[4, 3, '#ff9ab0'], [16, 3, '#ffd84a'], [30, 3, '#a8f0b0'], [40, 6, '#8fd0ff']]);
   plant(c, 350, 452);
   // 방·팀 이름

@@ -1,7 +1,7 @@
 // 픽셀 트레이딩 펌 리서치 팀 — Tauric Research TradingAgents 의 흐름을 따르고 몇 가지를 더했습니다.
 //  1) 애널리스트 팀: NOVA 뉴스·공시(한국 사이트 웹 검색) · TARO 차트 · DIANA 수급·김프 · VIBE 시장 심리
 //  2) 리서치 팀: BULL ↔ BEAR 토론 → ZEN 리서치 매니저 판정
-//  3) BLITZ 트레이더 매매 계획 → GUARD 리스크 팀(공격·중립·보수 + 사전 부검) → ACE 최종 판정 → 대표님 승인
+//  3) BLITZ 트레이더 매매 계획 → 리스크 팀(태오 공격·서진 중립·민호 보수, 각자 찬반·크기) → ACE 최종 판정(매수·크기) → 대표님 승인
 // 더한 것: 근거마다 ID(T1, N2 …)를 붙여 인용하게 함 · 수치는 코드가 계산 · 신호가 약하면 토론 전에 멈춰 비용 절약 ·
 //          지난 거래 교훈(반성 메모리) 회상 · 판정 확신도 채점 · 코드 안전장치가 AI보다 우선
 import { tailJSON } from './llm.js';
@@ -31,7 +31,7 @@ export const KOREAN_NEWS_DOMAINS = [
 
 export const ROSTER = {
   SIM: '퀀트 시뮬레이터', NOVA: '뉴스·공시 애널리스트', TARO: '차트 애널리스트', DIANA: '수급·김프 애널리스트', VIBE: '시장·커뮤니티 심리 애널리스트', WATCH: '보유 감시 담당', LEVI: '파생상품 애널리스트',
-  BULL: '강세 리서처', BEAR: '약세 리서처', ZEN: '리서치 매니저', BLITZ: '트레이더', GUARD: '리스크 매니저 (크기·반대 결정)', ACE: '최종 판정',
+  BULL: '강세 리서처', BEAR: '약세 리서처', ZEN: '리서치 매니저', BLITZ: '트레이더', ACE: '최종 판정 (매수·크기 결정)',
   TAPE: '체결·호가 분석가', AGGR: '공격형 리스크 분석가', NEUT: '중립형 리스크 분석가', CONS: '보수형 리스크 분석가',
 };
 
@@ -274,7 +274,7 @@ function tagEvidence(prefix, rep, book) {
 }
 
 // ── 2. 토론 ─────────────────────────────────────────────
-// ⚖ 반대할 수 있는 위험 목록: 도현·준혁·수호가 관망·회피·반대를 하려면 여기서 데이터로 확인된 것을 골라야 함.
+// ⚖ 반대할 수 있는 위험 목록: 도현·준혁·리스크 팀(태오·서진·민호)이 관망·회피·반대를 하려면 여기서 데이터로 확인된 것을 골라야 함.
 //  하나도 못 고르면 코드가 매수(확신 55 이하)·크기 줄이기로 바꿈 → "막연한 불안"으로는 반대 못 함
 export const RISKS = {
   sell_pressure: '체결 매도 쏠림', chasing_top: '급등 꼭대기 추격', no_volume: '거래대금 없이 오름', notice: '유의·종료 공지',
@@ -384,7 +384,7 @@ export async function runResearch(llm, ctx, io) {
     if (strong) io.say('ZEN', `${pick.name} 점수 ${top.total}점이 기준(${need}점)보다 ${STRONG.margin}점 넘게 높습니다. ⭐ 가산점: 이번엔 매수가 기본이고, 반대하려면 데이터로 확인된 구체적인 위험이 있어야 합니다.`);
     const strongRule = strong ? STRONG_RULE(top.total, need) : '';
     // 🚩 선발대: 점수가 압도적이고 체결도 사는 쪽이면 토론 전에 엔진이 1/4을 먼저 삼 (조건 판단·주문은 엔진 코드, AI 0원)
-    if (sc && ctx.scout && top.total >= need + STRONG.margin) await ctx.scout(pick, top.total, need).catch(e => io.say('GUARD', `선발대 매수 중 문제: ${e.message}`));
+    if (sc && ctx.scout && top.total >= need + STRONG.margin) await ctx.scout(pick, top.total, need).catch(e => io.say('BLITZ', `선발대 매수 중 문제: ${e.message}`));
     const myEv = ev.filter(e => e.market === top.market || e.market === '*');
     const evText = myEv.map(e => `[${e.id}] ${e.text}`).join('\n');
     const lessons = io.recall(top.market, [v.regime, pick.f.trend1h === 'up' ? 'uptrend' : 'downtrend']);
@@ -444,8 +444,8 @@ export async function runResearch(llm, ctx, io) {
     note('BLITZ', { summary: plan.summary, sections: [{ h: `${pick.name} 매매 계획`, items: [{ t: `손절 ${plan.stop_price}원 · 목표 ${plan.target_price}원 · 크기 ${plan.size_pct}`, body: plan.rationale }] }] });
     io.busy('BLITZ', false); io.say('BLITZ', plan.summary);
 
-    // 6) 리스크 팀: 태오(공격형)·서진(중립형)·민호(보수형)가 따로 의견 (동시에) → 수호(GUARD)가 듣고 크기·반대를 결정
-    //    (TradingAgents 의 Aggressive / Neutral / Conservative 리스크 토론 → Risk Manager 판정 구조)
+    // 6) 리스크 팀: 태오(공격형)·서진(중립형)·민호(보수형)가 동시에 각자 의견 (찬반 · 위험 코드 · 권하는 크기). 결정은 준혁(ACE)이 함
+    //    (TradingAgents 의 Aggressive / Neutral / Conservative 리스크 토론 구조. 따로 리스크 매니저를 두지 않고 최종 판정자가 듣고 정함)
     const riskData = `${dataText}\n일봉 위험 지표(TradingAgents riskOf): ${JSON.stringify(pick.risk)}\n비트코인 대비(relativeOf): ${JSON.stringify(pick.vsBTC)}\n\nZEN 판정: ${JSON.stringify(z)}\nBLITZ 계획: ${JSON.stringify(plan)}\n회사 상황: 오늘 거래 ${ctx.day.trades}회, 오늘 손익 ${Math.round(ctx.day.realized)}원, 보유 ${ctx.openCount}개`;
     const scRisk = sc ? ' ⚡스캘핑에서 특히 볼 위험: 호가 차이·얇은 호가로 인한 체결 밀림, 몇 분 사이 급등한 꼭대기 추격, 거래대금이 꺼지는데 가격만 오른 경우, 체결이 매도 쪽으로 쏠림(tape).' : '';
     let views = null;
@@ -453,57 +453,46 @@ export async function runResearch(llm, ctx, io) {
       const STANCE = {
         AGGR: '공격형입니다. 이 거래의 기회를 놓치지 않는 쪽을 대변합니다: 근거가 살아 있으면 크게 들어갈 이유를 숫자로 대고, 다른 리스크 분석가가 과하게 조심할 만한 점을 반박하세요. 다만 손절선을 깨는 진짜 위험은 숨기지 마세요.',
         NEUT: '중립형입니다. 기회와 위험을 똑같은 무게로 저울질해, 수익 기대와 손실 가능성의 균형이 맞는 크기를 제안하세요. 한쪽으로 쏠린 주장은 짚어 주세요.',
-        CONS: '보수형입니다. 회사 돈을 지키는 쪽을 대변합니다: 이 거래가 실패할 구체적인 경로(체결 밀림, 꼭대기 추격, 뉴스 뒤집힘, 변동성)를 찾고 작게 들어가거나 빠질 이유를 대세요. 막연한 불안이 아니라 데이터로 말하세요.',
+        CONS: '보수형입니다. 회사 돈을 지키는 쪽을 대변합니다: 이 거래가 실패할 구체적인 경로(체결 밀림, 꼭대기 추격, 뉴스 뒤집힘, 변동성)를 찾고 작게 들어가거나 빠질 이유를 대세요. 막연한 불안이 아니라 데이터로 말하세요. premortem 에 "이 거래가 실패했다면 이유는?"(사전 부검)을 한두 문장으로 적습니다.',
       };
       ['AGGR', 'NEUT', 'CONS'].forEach(a => io.busy(a, true));
       views = Object.fromEntries(await Promise.all(Object.entries(STANCE).map(async ([who, st]) => {
         try {
           const r = (await llm.ask({
-            system: preamble(who, ctx) + `\n리스크 팀의 ${st} 두세 문장으로 핵심만. size_multiplier 는 당신이 권하는 크기 배수(0~1, 0은 사지 말자).` + scRisk,
-            user: riskData, schema: obj({ view: str, key_risk: str, size_multiplier: num }),
+            system: preamble(who, ctx) + `\n리스크 팀의 ${st} view 는 두세 문장으로 핵심만. approve 는 이 거래에 찬성(true)/반대(false), size_multiplier 는 당신이 권하는 크기 배수(0.25~1). 반대(approve=false)하려면 risk_codes 에서 데이터로 확인된 위험을 고르고 risk_evidence 에 근거 ID를 적으세요. 못 고르면 반대가 아니라 작은 크기를 권하세요. 최종 결정은 준혁이 세 의견을 듣고 내립니다.` + RISK_LIST + scRisk + (strong ? ' ⭐ 이번 후보는 팀 점수가 압도적입니다: 반대보다 크기 줄이기를 먼저 쓰세요.' : ''),
+            user: riskData, schema: obj({ view: str, key_risk: str, approve: bool, risk_codes: arr({ type: 'string', enum: RISK_KEYS }), risk_evidence: str, size_multiplier: num, ...(who === 'CONS' ? { premortem: str } : {}) }),
             effort: 'low', maxTokens: 1500, tier: 'debate', who,
           })).json;
-          r.size_multiplier = clamp(r.size_multiplier, 0, 1);
-          note(who, { summary: r.view, sections: [{ h: `${pick.name} · 권하는 크기 ×${r.size_multiplier}`, items: [{ t: '의견', body: r.view }, { t: '핵심 위험', body: r.key_risk }] }] });
-          io.busy(who, false); io.say(who, `${r.view} (권하는 크기 ×${r.size_multiplier})`);
+          r.size_multiplier = clamp(r.size_multiplier || 0.5, 0.25, 1);
+          r.risk_codes = cleanRisks(r.risk_codes);
+          if (r.approve === false && !r.risk_codes.length) { r.approve = true; r.forced = true; } // ⚖ 위험 코드 없는 반대는 찬성 + 작은 크기로
+          note(who, { summary: r.view, sections: [{ h: `${pick.name} · ${r.approve === false ? '반대' : '찬성'} · 권하는 크기 ×${r.size_multiplier}`, items: [{ t: '의견', body: r.view }, { t: '핵심 위험', body: r.key_risk }, ...(r.risk_codes.length ? [{ t: `위험: ${riskKo(r.risk_codes)}`, body: r.risk_evidence || '' }] : []), ...(r.premortem ? [{ t: '실패한다면 이유는', body: r.premortem }] : [])] }] });
+          io.busy(who, false); io.say(who, `${r.view} (${r.approve === false ? `반대 · ${riskKo(r.risk_codes)}` : '찬성'}${r.forced ? ' ⚖ 위험 근거가 없어 찬성으로' : ''} · 권하는 크기 ×${r.size_multiplier})`);
           return [who, r];
         } catch (e) { io.busy(who, false); io.say(who, `의견을 내지 못했습니다 (${e.message}).`); return [who, null]; }
       })));
     }
-    io.busy('GUARD', true);
-    const teamText = views ? `\n\n리스크 팀 의견:\n${[['AGGR', '태오(공격형)'], ['NEUT', '서진(중립형)'], ['CONS', '민호(보수형)']].map(([w, nm]) => views[w] ? `- ${nm}: ${views[w].view} / 핵심 위험: ${views[w].key_risk} / 권하는 크기 ×${views[w].size_multiplier}` : `- ${nm}: 의견 없음`).join('\n')}` : '';
-    const g = (await llm.ask({
-      system: preamble('GUARD', ctx) + (views
-        ? '\n리스크 매니저입니다. 공격형·중립형·보수형 세 분석가의 의견을 듣고 결론을 냅니다. 말을 잘한 쪽이 아니라 데이터가 받쳐 주는 쪽을 따르고, 세 의견의 평균을 기계적으로 내지 마세요. "이 거래가 실패했다면 이유는?"(사전 부검)을 적습니다. aggressive·neutral·conservative 에는 각 의견을 한 문장으로 요약하세요.'
-        : '\n리스크 팀 세 명(공격형, 중립형, 보수형)의 의견을 각각 한두 문장으로 쓰고, "이 거래가 실패했다면 이유는?"(사전 부검)을 적은 뒤 결론을 냅니다.')
-        + ' 당신의 주된 일은 막는 것이 아니라 크기를 정하는 것입니다: 위험이 보이면 size_multiplier 를 줄이세요 (0.25~1). approve=false(반대)는 구체적인 위험이 있을 때만 씁니다: 유의 종목·입출금 중단 같은 거래소 공지, 직전 급등 뒤 과열(짧은 시간에 크게 오르고 거래대금이 꺼짐), 손절가가 의미 없을 만큼 변동성이 큼, 데이터가 틀려 보임. 그냥 불확실하다는 이유로는 반대하지 말고 크기를 줄이세요. 반대(approve=false)하려면 risk_codes 에서 데이터로 확인된 위험을 고르고 risk_evidence 에 근거 ID를 적으세요. 못 고르면 반대가 아니라 크기 줄이기입니다.' + RISK_LIST + scRisk + (strong ? ' ⭐ 이번 후보는 팀 점수가 압도적입니다: 반대보다 크기 줄이기를 먼저 쓰세요.' : '') + spec('risk', 'riskAssessment', 'scenarioAnalysis'),
-      user: riskData + teamText,
-      schema: obj({ aggressive: str, neutral: str, conservative: str, premortem: str, approve: bool, risk_codes: arr({ type: 'string', enum: RISK_KEYS }), risk_evidence: str, size_multiplier: num, summary: str }),
-      effort: 'medium', who: 'GUARD',
-    })).json;
-    if (views) g.team = views;
-    g.size_multiplier = clamp(g.size_multiplier, 0, 1);
-    if (!g.approve || g.size_multiplier === 0) { // ⚖ 구체적 위험 없이 막으면 반대 대신 크기 절반
-      const rs = cleanRisks(g.risk_codes);
-      if (!rs.length) { g.approve = true; g.size_multiplier = Math.max(0.25, Math.min(g.size_multiplier || 0.5, 0.5)); g.forced = true; io.say('GUARD', `⚖ 규칙: 반대할 구체적 위험을 못 대서 막지 않고 크기를 ×${g.size_multiplier}로 줄여 넘깁니다.`); }
-    }
-    note('GUARD', { summary: g.summary, sections: [{ h: `리스크 검토: ${g.approve ? '통과' : '반대'} · 크기 ×${g.size_multiplier}`, items: [{ t: '공격형', body: g.aggressive }, { t: '중립형', body: g.neutral }, { t: '보수형', body: g.conservative }, { t: '실패한다면 이유는', body: g.premortem }] }] });
-    io.busy('GUARD', false); io.say('GUARD', g.summary);
-    if (!g.approve || g.size_multiplier === 0) return { ...out, plan, guard: g, decision: 'HOLD', reason: 'guard' };
-    out.guardMult = g.size_multiplier;
+    const vs = views ? Object.values(views).filter(Boolean) : [];
+    const median = xs => { const a = xs.slice().sort((x, y) => x - y); return a.length ? (a.length % 2 ? a[(a.length - 1) / 2] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2) : null; };
+    const teamMid = median(vs.map(v => v.size_multiplier));
+    const teamText = views ? `\n\n리스크 팀 의견 (결정은 당신이 함):\n${[['AGGR', '태오(공격형)'], ['NEUT', '서진(중립형)'], ['CONS', '민호(보수형)']].map(([w, nm]) => views[w] ? `- ${nm}: ${views[w].approve === false ? `반대 [${views[w].risk_codes.join(',')}] ${views[w].risk_evidence || ''}` : '찬성'} / ${views[w].view} / 핵심 위험: ${views[w].key_risk} / 권하는 크기 ×${views[w].size_multiplier}${views[w].premortem ? ` / 사전 부검: ${views[w].premortem}` : ''}` : `- ${nm}: 의견 없음`).join('\n')}` : '\n\n(리스크 팀 회의는 꺼져 있음: 크기와 위험은 당신이 직접 판단)';
 
-    // 7) ACE 최종 판정
+    // 7) ACE 최종 판정: 매수 여부 + 크기 (리스크 팀 세 의견을 듣고)
     io.busy('ACE', true);
     const a = (await llm.ask({
-      system: preamble('ACE', ctx) + '\n회사의 최종 판정을 내립니다. 모든 보고를 보고 BUY 또는 HOLD. confidence 는 0~100 이며, 이 숫자는 나중에 실제 결과로 채점됩니다. 과신도 과소평가도 하지 마세요. ' + FAIR_RULE.replace('bull_best·bear_best 에 각 쪽의 가장 강한(데이터로 확인되는) 근거를 하나씩 적고 그 둘을 비교해 결론을 냅니다', '각 쪽의 가장 강한 근거를 비교해 결론을 냅니다').replace(/AVOID/g, 'HOLD') + RISK_RULE.replace('HOLD·AVOID', 'HOLD') + ' ' + waitRule(ctx.cfg).replace('verdict', 'decision') + strongRule.replace('AVOID·HOLD', 'HOLD'),
-      user: `${dataText}\n\n토론:\n${debate}\nZEN: ${JSON.stringify(z)}\nBLITZ 계획: ${JSON.stringify(plan)}\nGUARD: ${JSON.stringify(g)}`,
-      schema: obj({ decision: { type: 'string', enum: ['BUY', 'HOLD'] }, confidence: num, risk_codes: arr({ type: 'string', enum: RISK_KEYS }), risk_evidence: str, wait_price: num, ...(sc ? { breakout_price: num } : {}), summary: str }),
+      system: preamble('ACE', ctx) + '\n회사의 최종 판정을 내립니다. 모든 보고와 리스크 팀(태오·서진·민호) 세 의견을 듣고 BUY 또는 HOLD, 그리고 크기(size_multiplier 0.25~1)를 정합니다. 크기는 세 의견의 평균을 기계적으로 내지 말고, 데이터가 받쳐 주는 의견을 따르세요. 위험이 보이면 HOLD 보다 크기를 줄이는 것을 먼저 쓰세요. premortem 에 "이 거래가 실패했다면 이유는?"을 한 문장으로 적습니다. confidence 는 0~100 이며, 이 숫자는 나중에 실제 결과로 채점됩니다. 과신도 과소평가도 하지 마세요. ' + FAIR_RULE.replace('bull_best·bear_best 에 각 쪽의 가장 강한(데이터로 확인되는) 근거를 하나씩 적고 그 둘을 비교해 결론을 냅니다', '각 쪽의 가장 강한 근거를 비교해 결론을 냅니다').replace(/AVOID/g, 'HOLD') + RISK_RULE.replace('HOLD·AVOID', 'HOLD') + ' ' + waitRule(ctx.cfg).replace('verdict', 'decision') + strongRule.replace('AVOID·HOLD', 'HOLD') + spec('risk', 'riskAssessment', 'scenarioAnalysis'),
+      user: `${riskData}\n\n토론:\n${debate}${teamText}`,
+      schema: obj({ decision: { type: 'string', enum: ['BUY', 'HOLD'] }, confidence: num, size_multiplier: num, premortem: str, risk_codes: arr({ type: 'string', enum: RISK_KEYS }), risk_evidence: str, wait_price: num, ...(sc ? { breakout_price: num } : {}), summary: str }),
       effort: 'high', who: 'ACE',
     })).json;
     a.confidence = pct100(a.confidence);
     enforceRisk(a, 'decision', io, 'ACE');
-    note('ACE', { summary: a.summary, sections: [{ h: `최종: ${VERDICT_KO[a.decision] || a.decision} · 확신 ${Math.round(pct100(a.confidence))}%`, items: [{ t: pick.name, body: a.summary }] }] });
-    io.busy('ACE', false); io.say('ACE', `${a.summary} (최종: ${VERDICT_KO[a.decision] || a.decision}, 확신 ${Math.round(pct100(a.confidence))}%)`);
+    a.size_multiplier = clamp(Number.isFinite(a.size_multiplier) && a.size_multiplier > 0 ? a.size_multiplier : (teamMid ?? 1), 0.25, 1);
+    // 엔진이 쓰는 크기·사전 부검 자리 (예전 리스크 매니저 결과와 같은 모양)
+    const g = { approve: a.decision === 'BUY', size_multiplier: a.size_multiplier, premortem: a.premortem || views?.CONS?.premortem || '', summary: a.summary, ...(views ? { team: views } : {}) };
+    note('ACE', { summary: a.summary, sections: [{ h: `최종: ${VERDICT_KO[a.decision] || a.decision} · 확신 ${Math.round(pct100(a.confidence))}% · 크기 ×${a.size_multiplier}`, items: [{ t: pick.name, body: a.summary }, ...(views ? [{ t: '리스크 팀', body: [['AGGR', '태오'], ['NEUT', '서진'], ['CONS', '민호']].map(([w, n]) => views[w] ? `${n} ${views[w].approve === false ? '반대' : '찬성'} ×${views[w].size_multiplier}` : `${n} 없음`).join(' · ') }] : []), { t: '실패한다면 이유는', body: g.premortem }] }] });
+    io.busy('ACE', false); io.say('ACE', `${a.summary} (최종: ${VERDICT_KO[a.decision] || a.decision}, 확신 ${Math.round(pct100(a.confidence))}%${a.decision === 'BUY' ? `, 크기 ×${a.size_multiplier}` : ''})`);
+    out.guardMult = a.size_multiplier;
     return { ...out, plan, guard: g, ace: a, decision: a.decision, reason: 'ace', wait: a.decision === 'HOLD' ? planOf(a, { ...out, ace: a }, 'ACE', ctx.cfg) : null };
   };
 
@@ -612,19 +601,19 @@ export async function reflect(llm, trade) {
   return r.json;
 }
 
-// ── 📡 매도 회의 (지훈 WATCH · 성안 BLITZ · 수호 GUARD): 성안·수호가 동시에 한마디 → 지훈이 결정. 빠르게 (Sonnet · 낮은 effort)
+// ── 📡 매도 회의 (지훈 WATCH · 성안 BLITZ · 민호 CONS): 성안·민호가 동시에 한마디 → 지훈이 결정. 빠르게 (Sonnet · 낮은 effort)
 //  data: 보유 상황·신호·최근 1분봉·호가·비트코인 (코드가 만든 브리핑). choices: 고를 수 있는 결정 (sellmeet.js CHOICES)
 export const SELL_MODEL = 'claude-sonnet-5-5';
 export async function runSellMeeting(llm, ctx, data, choices, io = {}) {
-  // ⚡ 최대한 빠르게: 성안·수호·지훈 의견과 결정을 AI 한 번 호출로 (생각 끔, 짧은 답)
+  // ⚡ 최대한 빠르게: 성안·민호·지훈 의견과 결정을 AI 한 번 호출로 (생각 끔, 짧은 답)
   const say = io.say || (() => {}), busy = io.busy || (() => {});
-  const crew = ['BLITZ', 'GUARD', 'WATCH'];
+  const crew = ['BLITZ', 'CONS', 'WATCH'];
   crew.forEach(a => busy(a, true));
   try {
     const r = await llm.ask({
       system: preamble('WATCH', ctx) + `\n지금은 매도 회의입니다. 시간이 없으니 각자 한두 문장으로 핵심만. 손절선을 내리거나, 60분을 넘기거나, 더 사는 것은 규칙상 안 됩니다.
 - blitz: 성안(스캘핑 트레이더)의 의견. 차트·흐름 관점: 1분봉의 힘(거래대금이 붙은 양봉/음봉), 최근 고점·저점, 목표까지 남은 거리.
-- guard: 수호(리스크 담당)의 의견. 잃을 수 있는 것: 손절선까지 거리, 체결 밀림, 비트코인 흐름, 호가 쏠림, 이미 번 수익 지키기.
+- guard: 민호(리스크팀 보수형)의 의견. 잃을 수 있는 것: 손절선까지 거리, 체결 밀림, 비트코인 흐름, 호가 쏠림, 이미 번 수익 지키기.
 - decision: 지훈(보유 감시)이 두 의견을 듣고 결정. 뜻: SELL_ALL 전부 팔기 · SELL_HALF 절반 팔고 나머지는 본전 위 손절선 · LET_RUN 목표가에서 번 돈을 잠그고(손절선을 목표가 근처로) 최고가를 따라 더 들고 가기 · HOLD_MORE 20분 점검 기준엔 못 미쳤지만 5분만 더 보기(손절선을 현재가 -0.5%까지 올림, 한 번만) · RAISE_STOP 손절선만 올리기(stop_price 에 지금 손절선보다 높고 현재가보다 낮은 값) · HOLD 신호가 속임수라 그대로.
 고민되면 번 돈을 지키는 쪽을 고르세요. 손실 중인 코인을 "버티면 오르겠지"로 들고 가지 마세요. 숫자는 지어내지 마세요.`,
       user: `보유 코인 상황 (코드가 계산):\n${JSON.stringify(data)}\n\n고를 수 있는 결정: ${choices.join(', ')}\nstop_price 는 RAISE_STOP·LET_RUN 일 때만 쓰고 나머지는 0. summary 는 지훈의 말풍선용 한 문장.`,
@@ -633,7 +622,7 @@ export async function runSellMeeting(llm, ctx, data, choices, io = {}) {
     });
     const j = r.json;
     busy('BLITZ', false); say('BLITZ', j.blitz);
-    busy('GUARD', false); say('GUARD', j.guard);
+    busy('CONS', false); say('CONS', j.guard);
     return j;
   } finally { crew.forEach(a => busy(a, false)); }
 }

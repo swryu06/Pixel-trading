@@ -6,7 +6,7 @@ import { pct100 } from '../../app/js/agents.js';
 
 test('영어 키 → 한국 이름 (붙은 조사·괄호도), 다른 영어는 그대로', () => {
   assert.equal(koNames("BEAR 승입니다. BULL의 '시장보다 강하다'는 주장"), "동헌 승입니다. 강혁의 '시장보다 강하다'는 주장");
-  assert.equal(koNames('ZEN·ACE·GUARD(리스크)·[SIM]·TAPE'), '도현·준혁·수호(리스크)·[시완]·하준');
+  assert.equal(koNames('ZEN·ACE·GUARD(리스크)·[SIM]·TAPE'), '도현·준혁·리스크팀(리스크)·[시완]·하준');
   assert.equal(koNames('BTC 베타 0.98[T1] BULLISH ACES BUY AVOID'), 'BTC 베타 0.98[T1] BULLISH ACES BUY AVOID');
   assert.equal(koNames(null), null);
   assert.match(rosterKo(), /강혁\(BULL, 강세\)/);

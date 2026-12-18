@@ -67,7 +67,7 @@ function renderLog() {
     const time = new Date(l.t).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Seoul' });
     return l.who === 'SYS'
       ? `<div class="msg sys"><span class="who">SYS</span><span class="t">${time}</span><div class="txt muted">${esc(l.text)}</div></div>`
-      : `<div class="msg" style="--c:${a ? (isDark(a.shirt) ? a.acc : a.shirt) : '#888'}"><span class="who">${esc(nameOf(l.who))}</span><span class="role">${esc(ROSTER[l.who] || '')} · <span class="t">${time}</span></span><div class="txt">${txtHtml(koNames(l.text))}</div></div>`;
+      : `<div class="msg" style="--c:${a ? (isDark(a.shirt) ? a.acc : a.shirt) : '#888'}"><span class="who">${esc(nameOf(l.who))}</span><span class="role">${esc(ROSTER[l.who] || (l.who === 'GUARD' ? '코드 안전장치' : ''))} · <span class="t">${time}</span></span><div class="txt">${txtHtml(koNames(l.text))}</div></div>`;
   }).join('') || '<p class="empty">아직 대화가 없습니다. 근무 시작을 눌러 주세요.</p>';
   if (atBottom) box.scrollTop = box.scrollHeight;
 }
@@ -136,7 +136,7 @@ const ui = {
   render: e => render(e),
   recap: () => openRecap(),
   levels: l => office.setLevels(l),
-  sellMeet: on => office.sellMeeting(on), // 📡 매도 회의: 지훈·성안·수호 회의실로
+  sellMeet: on => office.sellMeeting(on), // 📡 매도 회의: 지훈·성안·민호 회의실로
 };
 const engine = new Engine(ui);
 window.__engine = engine; window.__office = office; // 테스트용
@@ -168,7 +168,7 @@ function render(e = engine) {
 }
 
 // ── 직원 카드 (사무실 아래, 옆으로 넘김). 누르면 그 직원의 최근 판단
-const CREW = ['SIM', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'TAPE', 'BULL', 'BEAR', 'ZEN', 'BLITZ', 'AGGR', 'NEUT', 'CONS', 'GUARD', 'WATCH', 'ACE'];
+const CREW = ['SIM', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'TAPE', 'BULL', 'BEAR', 'ZEN', 'BLITZ', 'AGGR', 'NEUT', 'CONS', 'WATCH', 'ACE'];
 const CREW_ST = { work: ['일하는 중', 'work'], talk: ['토론 중', 'talk'], walk: ['이동 중', 'walk'], idle: ['대기', 'idle'] };
 let crewAt = 0, crewCost = {}, crewLv = {};
 function renderCrew() {

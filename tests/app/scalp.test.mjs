@@ -124,8 +124,7 @@ test('스캘핑 회의: 직원 전원이 회의하고, ACE가 돌파 작전을 �
   const ZEN = { verdict: 'BUY', conviction: 70, bull_best: '강세', bear_best: '약세', risk_codes: [], risk_evidence: '', thesis: '논리', key_evidence: [], invalidation: '무효', wait_price: 0, breakout_price: 0, summary: '판정' };
   const llm = fakeLLM({
     ZEN: [ZEN], BLITZ: [{ stop_price: 993, target_price: 1012, size_pct: 100, rationale: '', summary: '' }],
-    GUARD: [{ aggressive: '', neutral: '', conservative: '', premortem: '', approve: true, risk_codes: [], risk_evidence: '', size_multiplier: 0.8, summary: '' }],
-    ACE: [{ decision: 'HOLD', confidence: 70, wait_price: 0, breakout_price: 1006, risk_codes: ['resistance'], risk_evidence: '[K1] 1006 매도벽', summary: '1006 넘으면' }],
+    ACE: [{ decision: 'HOLD', confidence: 70, size_multiplier: 0.8, premortem: '', wait_price: 0, breakout_price: 1006, risk_codes: ['resistance'], risk_evidence: '[K1] 1006 매도벽', summary: '1006 넘으면' }],
   });
   const o = io();
   const r = await runResearch(llm, ctx(), o);
