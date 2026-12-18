@@ -25,10 +25,20 @@ export function costUSD(model, u = {}) {
 
 // ⚡ 빨리 답해야 할 때 생각 끄기: Sonnet 5.5 는 between_tools (effort high 이하), Haiku 5.5 는 disabled (high 이하)
 export const thinkOff = model => model === 'claude-sonnet-5-5' ? { thinking: { type: 'between_tools' } } : model === 'claude-haiku-5-5' ? { thinking: { type: 'disabled' } } : {};
+// 📶 연결 끊김(폰 통신 흔들림·잠깐 잠듦): SDK 재시도(짧게 2번)가 다 실패해도 10초·20초 쉬고 두 번 더 시도
+//  응답을 받은 오류(400·401·429 등)는 다시 보내지 않음 — 429·5xx 는 SDK가 이미 재시도함
+export const NET_WAITS = [10e3, 20e3];
+export const isNetErr = e => !e?.status && (e?.name === 'APIConnectionError' || e?.name === 'APIConnectionTimeoutError' || /connection|network|fetch|timed? ?out|load failed/i.test(e?.message || ''));
+export async function withNetRetry(fn, waits = NET_WAITS) {
+  for (let i = 0; ; i++) {
+    try { return await fn(); }
+    catch (e) { if (i >= waits.length || !isNetErr(e)) throw e; await new Promise(r => setTimeout(r, waits[i])); }
+  }
+}
 export class LLM {
   constructor({ apiKey, model, collectModel, agentModels, onCost }) {
     this.model = model; this.collectModel = collectModel || ''; this.agentModels = agentModels || {};
-    this.onCost = onCost || (() => {});
+    this.onCost = onCost || (() => {}); this.netWaits = NET_WAITS;
     this.client = apiKey ? new Anthropic({ apiKey, dangerouslyAllowBrowser: true, maxRetries: 2 }) : null;
   }
   // schema 가 있으면 JSON 으로 받습니다. tools 가 있으면(웹 검색) 텍스트로 받습니다.
@@ -48,12 +58,12 @@ export class LLM {
         // 생각을 끈 요청(between_tools)은 대체 모델이 못 받을 수 있어 대체 모델 없이 보냄 (실패하면 코드 규칙으로)
         ...(model.startsWith('claude-haiku') || (noThink && model === 'claude-sonnet-5-5') ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }),
       });
-      try { res = await req(); }
+      try { res = await withNetRetry(req, this.netWaits); }
       catch (e) {
         const bad = e?.status === 400 ? blockedFrom(e.message) : [];
         if (!bad.length) throw e;
         bad.forEach(d => BLOCKED_DOMAINS.add(d)); // 막힌 사이트는 빼고 한 번 더
-        res = await req();
+        res = await withNetRetry(req, this.netWaits);
       }
       usd += costUSD(res.model || model, res.usage);
       for (const k of ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens']) tok[k] = (tok[k] || 0) + (res.usage?.[k] || 0);

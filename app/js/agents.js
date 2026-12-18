@@ -38,7 +38,7 @@ export const ROSTER = {
 function habit(w) {
   const s = (label, x) => x.n ? `'${label}' 예측 ${x.n}건 중 ${x.hit}% 적중` : `'${label}' 예측 없음`;
   const weak = w.up?.n >= 4 && w.down?.n >= 4 && Math.abs(w.up.hit - w.down.hit) >= 15 ? (w.up.hit < w.down.hit ? '오른다' : '내린다') : w.up?.n >= 4 && w.up.hit < 45 ? '오른다' : w.down?.n >= 4 && w.down.hit < 45 ? '내린다' : '';
-  return `참고 (최근 4시간 뒤 채점): ${s('오른다', w.up || { n: 0 })}, ${s('내린다', w.down || { n: 0 })}.${weak ? ` 최근 '${weak}' 판단이 자주 빗나갔으니 그쪽 근거는 한 번 더 확인하세요.` : ''} 점수는 근거가 가리키는 만큼만 매기세요.`;
+  return `참고 (최근 채점 결과): ${s('오른다', w.up || { n: 0 })}, ${s('내린다', w.down || { n: 0 })}.${weak ? ` 최근 '${weak}' 판단이 자주 빗나갔으니 그쪽 근거는 한 번 더 확인하세요.` : ''} 점수는 근거가 가리키는 만큼만 매기세요.`;
 }
 function preamble(name, ctx) {
   const c = ctx.cfg;

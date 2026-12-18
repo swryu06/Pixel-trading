@@ -13,7 +13,7 @@ import { Broker } from './broker.js';
 import { SCALP, isScalp, breakoutNow, HOT_MULT } from './sim.js';
 import { normCandles } from './ta.js';
 import { readTape, fakeBreakout } from './tape.js';
-import { UPBIT, UpbitLead, upGet, parseNotices, KIND_WORD } from './upbit.js';
+import { UPBIT, UpbitLead, upGet, parseNotices, KIND_WORD, marketEvents } from './upbit.js';
 import * as J from './journal.js';
 import * as S from './store.js';
 import { CircuitBreaker, openQuestion, waitsOnHuman } from '../vendor/upstream.mjs';
@@ -285,7 +285,7 @@ export class Engine {
     // 📢 업비트 공지 (1분마다) · 📈 업비트 선행 (⚡스캘핑, 15초마다). 공개 자료, AI 0원
     if (this.cfg.upbit !== false) {
       const now = Date.now();
-      if (now - (this.lastNotice || 0) > UPBIT.noticeEverySec * 1e3) { this.lastNotice = now; await this.upbitNotices(now).catch(() => {}); }
+      if (now - (this.lastNotice || 0) > UPBIT.noticeEverySec * 1e3) { this.lastNotice = now; await this.upbitNotices(now).catch(() => this.upbitEvents(now).catch(() => {})); } // 공지가 막히면 공식 마켓 목록으로
       if (scalp && (free || this.st.positions.length) && now - (this.lastUp || 0) > UPBIT.everySec * 1e3) { this.lastUp = now; await this.upbitPoll(now).catch(() => {}); }
       const ev = scalp && free && !this.busy && !this.st.pending ? this.upbitEarly(now) : null;
       if (ev) await this.earlyMeet(ev);
@@ -385,6 +385,33 @@ export class Engine {
     }
     this.st.upSeen = [...seen].slice(-300); this.save();
     return ns.length;
+  }
+  // 📋 공지 대신 공식 마켓 목록 (공지 주소가 막혔을 때, 1분마다): 새로 유의 종목이 되면 공지와 똑같이 처리,
+  //  새 원화 마켓이 생기면 거래 시작이라 상장 회의 대기열에. 첫 확인은 기준만 잡음 (이미 유의인 코인은 새로 안 삼)
+  async upbitEvents(now = Date.now()) {
+    const { j } = await upGet('markets', null, this.cfg, { now });
+    const ev = marketEvents(j);
+    if (!ev.krw.size) return null;
+    const bm = new Set(await this.krwMarkets(now)), name = m => this.names?.[m] || m.slice(4);
+    const prev = this.upEv;
+    this.upEv = { krw: ev.krw, warn: ev.warn || prev?.warn || null };
+    if (ev.warn) for (const m of ev.warn) if (bm.has(m)) {
+      const fresh = prev?.warn && !prev.warn.has(m);
+      if (!fresh) { (this.st.upBlock ||= {})[m] = Math.max(this.st.upBlock[m] || 0, now + 2 * 60e3); continue; } // 원래 유의인 코인: 계속 안 삼
+      this.st.upBlock[m] = now + UPBIT.blockH * 3600e3;
+      this.ui.say('NOVA', `🚨 업비트가 ${name(m)}을 유의 종목으로 지정했습니다 (공식 마켓 정보). 빗썸에서도 크게 흔들릴 수 있어 24시간 새로 사지 않습니다.`);
+      for (const pos of this.st.positions.filter(p => p.market === m)) {
+        const px = this.prices[m] || pos.entry;
+        this.ui.say('WATCH', `🚨 ${pos.name} 업비트 유의 종목 지정이라 바로 팝니다.`);
+        if (pos.mode === 'hand') this.askSell(pos, 'upwarning', px); else await this.close(pos, 'upwarning', px);
+      }
+    }
+    if (prev?.krw) for (const m of ev.krw) if (!prev.krw.has(m) && bm.has(m) && !((this.listSeen ||= {})[m] > now - UPBIT.listingCooldownH * 3600e3)) {
+      this.listSeen[m] = now;
+      (this.upListings ||= []).push({ market: m, name: name(m), title: `업비트 ${name(m)} 원화 마켓 거래 시작`, at: now });
+    }
+    this.save();
+    return ev;
   }
   // 앞당긴 회의를 열 일: 업비트 상장 공지(1분 간격) > 업비트 선행(지난 회의 3분·앞당긴 회의 5분 간격, 같은 코인 30분에 한 번)
   upbitEarly(now = Date.now()) {

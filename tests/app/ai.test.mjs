@@ -22,3 +22,15 @@ test('직원별 모델: 설정된 직원은 그 모델, 없는 직원(판정·�
   for (const o of [{ tier: 'collect', who: 'NOVA' }, { tier: 'collect', who: 'LEVI' }, { tier: 'collect', who: 'TARO' }, { tier: 'debate', who: 'LEVI' }, { who: 'ZEN' }, {}, { who: 'NOVA', model: 'claude-haiku-5-5' }]) await l.ask({ system: 's', user: 'u', ...o });
   assert.deepEqual(used, ['claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5-5', 'claude-haiku-5-5', 'claude-opus-5-5', 'claude-opus-5-5', 'claude-haiku-5-5']);
 });
+
+test('📶 연결 끊김은 쉬었다가 다시 시도, 응답 받은 오류는 바로 실패', async () => {
+  const { withNetRetry, isNetErr } = await import('../../app/js/llm.js');
+  let n = 0;
+  const net = Object.assign(new Error('Connection error.'), { name: 'APIConnectionError' });
+  assert.equal(await withNetRetry(async () => { if (n++ < 2) throw net; return 'ok'; }, [1, 1]), 'ok');
+  n = 0;
+  await assert.rejects(withNetRetry(async () => { n++; throw net; }, [1, 1]), /Connection/); assert.equal(n, 3);
+  n = 0;
+  await assert.rejects(withNetRetry(async () => { n++; throw Object.assign(new Error('bad'), { status: 400 }); }, [1, 1]), /bad/); assert.equal(n, 1);
+  assert.equal(isNetErr(Object.assign(new Error('Request timed out.'), { name: 'APIConnectionTimeoutError' })), true);
+});

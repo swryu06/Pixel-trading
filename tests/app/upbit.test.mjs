@@ -111,3 +111,28 @@ test('선행 신호 → 앞당긴 회의 (지난 회의 3분 뒤, 같은 코인 
   const info = e.upbitInfo('KRW-IOTX', now);
   assert.equal(info.leadSignal, true); assert.equal(info.upbit1mPct, 0.8);
 });
+
+test('📋 공지가 막히면 공식 마켓 목록: 새 유의 종목은 공지처럼 처리, 새 원화 마켓은 상장 회의 대기열', async () => {
+  const { marketEvents } = await import('../../app/js/upbit.js');
+  assert.equal(marketEvents([{ market: 'KRW-BTC' }]).warn, null); // 표시 없는 응답(서버 경로)
+  const { e, said } = await engine();
+  const now = Date.now();
+  e.st.positions = [{ id: 'p', market: 'KRW-ABC', name: 'ABC코인', qty: 10, entry: 1000, cost: 10000, stop: 990, target: 1020, openedAt: now - 60e3, mode: 'dry', scalp: true }];
+  const closed = [];
+  e.close = async (pos, why) => { closed.push([pos.market, why]); e.st.positions = []; };
+  const row = (m, w = false) => ({ market: m, korean_name: m, market_event: { warning: w, caution: {} } });
+  let list = [row('KRW-BTC'), row('KRW-ABC'), row('KRW-OLD', true)];
+  globalThis.fetch = async () => ({ ok: true, json: async () => list });
+  _resetUpbit();
+  e.api.markets = async () => ['IOTX', 'ABC', 'BTC', 'OLD'].map(s => ({ market: `KRW-${s}`, korean_name: s + '코인' }));
+  await e.upbitEvents(now); // 첫 확인: 기준만 (원래 유의인 OLD 는 잠깐씩 계속 막음)
+  assert.deepEqual(closed, []); assert.ok(e.st.upBlock['KRW-OLD'] > now); assert.ok(!(e.upListings || []).length);
+  list = [row('KRW-BTC'), row('KRW-ABC', true), row('KRW-OLD', true), row('KRW-IOTX')];
+  await e.upbitEvents(now + 60e3);
+  assert.deepEqual(closed, [['KRW-ABC', 'upwarning']]);
+  assert.ok(e.st.upBlock['KRW-ABC'] > now + 23 * 3600e3);
+  assert.deepEqual(e.upListings.map(l => l.market), ['KRW-IOTX']);
+  assert.ok(said.some(([a, t]) => a === 'NOVA' && /유의 종목으로 지정/.test(t)));
+  await e.upbitEvents(now + 120e3); // 같은 변화는 다시 처리 안 함
+  assert.equal(e.upListings.length, 1); assert.equal(closed.length, 1);
+});

@@ -17,7 +17,7 @@ export const UPBIT = {
 };
 const okM = m => /^KRW-[A-Z0-9]{1,12}$/.test(m);
 export const SRC = {
-  markets: { direct: () => 'https://api.upbit.com/v1/market/all', relay: () => '/upbit/markets' },
+  markets: { direct: () => 'https://api.upbit.com/v1/market/all?is_details=true', relay: () => '/upbit/markets' }, // is_details: 공식 유의 종목 표시(market_event.warning) 포함 (서버 경로는 표시 없이 목록만)
   ticker: { direct: ms => `https://api.upbit.com/v1/ticker?markets=${ms.join(',')}`, relay: ms => `/upbit/ticker/${ms.join(',')}` },
   notices: { direct: () => 'https://api-manager.upbit.com/api/v1/announcements?os=web&page=1&per_page=20&category=trade', relay: () => '/upbit/notices' },
 };
@@ -102,5 +102,17 @@ export function parseNotices(j) {
     const kind = noticeKind(title);
     return kind ? { id: String(n.id ?? title), title, at: Date.parse(atS) || null, kind, syms: noticeSyms(title), krw: /KRW/.test(title) } : null;
   }).filter(x => x && x.syms.length);
+}
+// 📋 공지 대신 공식 마켓 목록: 공지 주소가 막혀도(HTTP 403) 공식 API로 유의 종목 지정과 새 원화 마켓(거래 시작)을 알아냄
+//  돌려줌: { krw: Set(원화 마켓), warn: Set(유의 종목) | null(표시 없는 응답) }
+export function marketEvents(list) {
+  const krw = new Set(), warn = new Set(); let flagged = false;
+  for (const m of Array.isArray(list) ? list : []) {
+    if (!okM(m?.market)) continue;
+    krw.add(m.market);
+    if (m.market_event || m.market_warning) flagged = true;
+    if (m.market_event?.warning === true || m.market_warning === 'CAUTION') warn.add(m.market);
+  }
+  return { krw, warn: flagged ? warn : null };
 }
 export const KIND_WORD = { listing: '신규 상장', warn: '유의 종목 지정', delist: '거래지원 종료' };

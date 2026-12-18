@@ -1,6 +1,6 @@
 import { Office, AGENTS, nameOf, roleOf, avatar } from './office.js';
 import { koNames, shortLine } from './names.js';
-import { upGet, parseNotices, _resetUpbit } from './upbit.js';
+import { upGet, parseNotices, _resetUpbit, marketEvents } from './upbit.js';
 // 조사 노트 안의 글도 영어 키 → 한국 이름 (url 은 그대로)
 const koDeep = v => typeof v === 'string' ? koNames(v) : Array.isArray(v) ? v.map(koDeep) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'url' ? x : koDeep(x)])) : v;
 import { Engine, EXIT_LABEL, MODE_LABEL } from './engine.js';
@@ -354,6 +354,8 @@ function scalpSimCard(c, pct) {
 <p class="note">${verdict}<br>추천 손절이 30분 안에 걸린 비율 ${c.stopHit30 ?? '—'}%</p>`;
 }
 function renderRecord() {
+  const hz = `${engine.horizonH()}시간`; // 채점 시점: 스캘핑 1시간 · 일반 4시간
+  document.querySelectorAll('.hz').forEach(x => { x.textContent = hz; });
   const lv = J.levels(), ag = J.agentStats();
   $('#scoreboard').innerHTML = `<table class="sb"><tr><th>직원</th><th>직급</th><th>적중</th><th>건수</th><th>가중치</th></tr>${Object.entries(lv).map(([a, x]) => `<tr><td>${esc(nameOf(a))}</td><td class="lv">${esc(x.title)}${'★'.repeat(Math.max(0, x.lv - 1))}</td><td>${x.hit ?? '—'}%</td><td>${x.n}</td><td>${ag[a] ? '×' + ag[a].w : '—'}</td></tr>`).join('')}</table>`;
   const os = J.outcomeStats(Date.now() - 7 * 86400e3), on = os.reduce((t, x) => t + x[1], 0);
@@ -384,7 +386,7 @@ function renderRecord() {
     <p class="note">실전 전 점검: 가상 거래 30회 이상 ${s.n >= 30 ? '✓' : '✗'} · PF 1.2 이상 ${s.pf >= 1.2 ? '✓' : '✗'} · 누적 플러스 ${s.pnl > 0 ? '✓' : '✗'} · BUY 뒤 평균이 전체 평균보다 나음 ${s.avgBuy != null && s.avgAll != null && s.avgBuy > s.avgAll ? '✓' : '✗'}</p>`;
   const c = s.calib;
   $('#calib').innerHTML = `<div class="grid3"><div><span>확신 65 미만</span><b>${c.low.hit ?? '—'}%</b><span>${c.low.n}건</span></div><div><span>65~79</span><b>${c.mid.hit ?? '—'}%</b><span>${c.mid.n}건</span></div><div><span>80 이상</span><b>${c.high.hit ?? '—'}%</b><span>${c.high.n}건</span></div></div>
-    <p class="note">4시간 뒤 평균 수익률: BUY 의견 ${s.avgBuy ?? '—'}% · AVOID 의견 ${s.avgAvoid ?? '—'}% · 전체 후보 ${s.avgAll ?? '—'}%</p>`;
+    <p class="note">${hz} 뒤 평균 수익률: BUY 의견 ${s.avgBuy ?? '—'}% · AVOID 의견 ${s.avgAvoid ?? '—'}% · 전체 후보 ${s.avgAll ?? '—'}%</p>`;
   const cc = J.confCalib(engine.cfg), cb = cc.buckets, cav = v => v == null ? '—' : (v > 0 ? '+' : '') + v + '%';
   $('#calib').innerHTML += `<p class="note">🎯 실제 거래 기준 (${ML(mode)} ${cc.n}건, 수수료 포함 평균): 기준 아래(맛보기) ${cav(cb.probe.avg)} · ${cc.base}~${cc.base + 9} ${cav(cb.mid.avg)} · ${cc.base + 10} 이상 ${cav(cb.high.avg)}<br>지금 매수 기준: <b>${cc.need}</b>${cc.adj ? ` (설정 ${cc.base}에서 ${cc.adj > 0 ? '+' : ''}${cc.adj})` : ''} · ${esc(cc.why)}</p>`;
   const zc = J.zenCard(engine.cfg), zr = (k, nm) => `<div><span>${nm}</span><b class="${signCls(zc[k].avg)}">${cav(zc[k].avg)}</b><span>${zc[k].n}건 · 비용보다 오름 ${zc[k].up ?? '—'}%</span></div>`;
@@ -603,7 +605,7 @@ $('#social-test').onclick = async () => {
     _resetUpbit();
     const HOW2 = { direct: '폰에서 바로', relay: '서버 거쳐서' };
     const [ut, un] = await Promise.all([upGet('ticker', ['KRW-BTC'], c).then(r => `✓ 업비트 시세: ${HOW2[r.how]} (비트코인 ${won(+r.j?.[0]?.trade_price || 0)}원)`, e => `✗ 업비트 시세: ${e.message}`),
-      upGet('notices', null, c).then(r => { const ns = parseNotices(r.j); return `✓ 업비트 공지: ${HOW2[r.how]} (상장·유의·종료 공지 ${ns.length}건${ns[0] ? `, 최근: ${ns[0].title}` : ''})`; }, e => `✗ 업비트 공지: ${e.message}`)]);
+      upGet('notices', null, c).then(r => { const ns = parseNotices(r.j); return `✓ 업비트 공지: ${HOW2[r.how]} (상장·유의·종료 공지 ${ns.length}건${ns[0] ? `, 최근: ${ns[0].title}` : ''})`; }, e => upGet('markets', null, c).then(r => { const ev = marketEvents(r.j); return `△ 업비트 공지 주소는 막힘 (${e.message})\n✓ 대신 공식 마켓 정보로 봅니다: ${HOW2[r.how]} (원화 마켓 ${ev.krw.size}개${ev.warn ? `, 유의 종목 ${ev.warn.size}개` : ' · 서버 경로라 유의 종목 표시는 없음, 새 상장만'})`; }, e2 => `✗ 업비트 공지: ${e.message}\n✗ 공식 마켓 정보도 못 받음: ${e2.message}`))]);
     out.textContent = txt + `\n${ut}\n${un}`;
   } catch (e) { out.textContent = '✗ ' + redact(e.message); }
 };
