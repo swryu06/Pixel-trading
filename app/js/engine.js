@@ -77,7 +77,7 @@ export class Engine {
     this.cfg = S.settings();
     this.st = S.state();
     this.api = bithumbFor(this.cfg);
-    this.llm = new AI({ claudeKey: this.cfg.claudeKey, model: this.cfg.model, agentModels: this.cfg.agentModels, onCost: (usd, u, who) => {
+    this.llm = new AI({ claudeKey: this.cfg.claudeKey, model: this.cfg.model, agentModels: { ...S.DEFAULT_SETTINGS.agentModels, ...this.cfg.agentModels }, onCost: (usd, u, who) => {
       this.st.day.aiKRW += usd * this.cfg.usdKrw;
       J.addCost(this.ph().kst.date, who, usd * this.cfg.usdKrw);
       for (const [k, f] of [['input', 'input_tokens'], ['output', 'output_tokens'], ['cacheRead', 'cache_read_input_tokens'], ['cacheCreation', 'cache_creation_input_tokens']]) this.usage[k] += u?.[f] || 0;
