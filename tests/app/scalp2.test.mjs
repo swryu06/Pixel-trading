@@ -228,6 +228,8 @@ test('시완 보고 · AI에 주는 참고 자료', () => {
   const ref = simRefOf({ sim: s, hot: false, sizeMult: 1, boStats: snap.boStats });
   assert.equal(ref.recommendStopPct, s.stopPct);
   assert.equal(ref.stopTable.length, 4);
+  assert.ok('baselineAvgAnyEntry' in ref.stopTable[0] && !('avg' in ref.stopTable[0]));
+  assert.match(ref.baselineNote, /아무 때나/);
   assert.equal(ref.breakout.valueX, 2.1);
   assert.match(ref.note, /관문이 아님/);
   assert.ok(DEFAULT_SETTINGS);

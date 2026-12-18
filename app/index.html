@@ -97,8 +97,9 @@
     <div class="px card"><h2>🚦 분석이 어디서 끝났나 (최근 7일)</h2><p class="note">회의가 매수까지 못 가면 어느 관문에서 멈췄는지 셉니다. 한 곳에 몰려 있으면 그 관문만 조정하면 됩니다.</p><div id="outcomes"></div></div>
     <div class="px card"><h2>🧪 반등 전략 테스트 (실제 매매 안 함)</h2><p class="note">급락 뒤 과매도(RSI 30 이하, 8시간 고점 대비 3% 이상 하락)에서 반등 양봉 + 거래량 증가가 나오면 사서, 손절 ATR×1.2 · 목표 손절폭×1.5 · 2시간 안에 정리하는 규칙을 최근 약 10일치 15분봉(거래대금 상위 15개)에 돌려 봅니다. 수수료 포함, "아무 때나 샀을 때"와 비교합니다.</p><div class="btnrow"><button type="button" id="rb-run">최근 10일로 테스트 (1~2분)</button></div><div id="rebound"></div></div>
     <div class="px card"><h2>📡 매도 회의 성적 (지훈)</h2><p class="note">스캘핑 보유 코인에 목표가·20분 점검·급락 신호가 오면 지훈이 성안·수호와 빠르게 정합니다. 결정 20분 뒤 가격으로 채점: 판 뒤 떨어졌으면, 들고 간 뒤 올랐으면 잘한 결정. 잘한 비율이 계속 낮으면 설정에서 끄세요.</p><div id="sellcard"></div></div>
+    <div class="px card"><h2>⚖ 도현 판정 채점 (반대가 과한가)</h2><p class="note">도현이 매수·관망·회피라고 한 코인이 그 뒤(스캘핑 1시간, 그 외 4시간) 실제로 얼마나 움직였는지, 같은 회의 후보 전체 평균과 비교합니다. 회피한 코인이 평균보다 더 오르면 반대가 과한 겁니다.</p><div id="zencard"></div></div>
     <div class="px card"><h2>🚪 매도 이유별 성적</h2><p class="note">어떤 이유로 판 거래가 돈을 벌고 잃었는지 봅니다 (수수료 포함 평균). 20분 점검 정리가 작은 손실만 계속 쌓으면 그 기준을 바꿀 때입니다.</p><div id="exitcard"></div></div>
-    <div class="px card"><h2>📏 실제 미끄러짐 (실전 체결)</h2><p class="note">실전 시장가 주문이 주문 직전 시세보다 얼마나 불리하게 체결됐는지(+가 불리). 코인마다 5건이 쌓이면 그 평균으로 비용을 계산합니다 (그전엔 0.15%).</p><div id="slipcard"></div></div>
+    <div class="px card"><h2>📏 실제 미끄러짐 (실전 체결)</h2><p class="note">실전 시장가 주문이 주문 직전 시세보다 얼마나 불리하게 체결됐는지(+가 불리). 코인마다 5건이 쌓이면 그 평균으로 비용을 계산합니다 (호가 차이가 이미 들어 있어 따로 더하지 않음. 그전엔 설정값 + 호가 차이).</p><div id="slipcard"></div></div>
     <div class="px card"><h2>🎲 SIM 성적표</h2><p class="note" id="simcard-note">SIM이 통과시킨 코인과 떨어뜨린 코인이 4시간 뒤 실제로 얼마나 움직였는지 비교합니다. 통과 쪽이 꾸준히 더 높아야 SIM이 쓸모 있는 겁니다.</p><div id="simcard"></div></div>
     <div class="px card"><h2>💸 AI 비용 (직원별)</h2><p class="note">어느 직원이 돈을 많이 쓰는지 봅니다. 비싼 직원부터 모델을 조정하면 됩니다.</p><div id="aicost-card"></div></div>
     <div class="px card"><h2>회의 다시 보기</h2><p class="note">지난 분석 회의를 사무실에서 말풍선으로 다시 틀어 줍니다.</p><div id="meetings"></div></div>

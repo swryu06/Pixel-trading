@@ -66,13 +66,14 @@ function preamble(name, ctx) {
 export function simRefOf(p) {
   const s = p.sim, st = p.boStats;
   return {
-    note: '시완 참고 자료 (최근 약 3일 실제 5분봉, 비용 뺀 값 %). 매수를 막는 관문이 아님',
+    note: '시완 참고 자료 (최근 약 3일 실제 5분봉, 비용 뺀 값 %). 매수를 막는 관문이 아님. 주 용도는 손절 폭 고르기',
+    baselineNote: 'stopTable 의 baselineAvgAnyEntry 는 "최근 3일 동안 아무 때나 5분마다 샀다면" 평균입니다. 아무 때나 사면 평균은 0 근처라 수수료만큼 거의 늘 마이너스이고, 어느 코인·어느 때나 비슷합니다. 이번 신호에 대한 예측이 아니므로 이 숫자가 마이너스라는 것만으로 사지 말자는 근거로 쓰지 마세요. 지금 신호(돌파·체결·차트·수급)가 이 기준선보다 나은지로 판단하세요.',
     recommendStopPct: s.stopPct, targetPct: s.targetPct,
-    stopTable: (s.stopMap?.rows || []).map(r => ({ stopPct: r.stop, targetPct: r.target, targetFirst: r.pWin, stopFirst: r.pLoss, noiseStopIn20m: r.pNoise20, avg: r.ev })),
+    stopTable: (s.stopMap?.rows || []).map(r => ({ stopPct: r.stop, targetPct: r.target, targetFirst: r.pWin, stopFirst: r.pLoss, noiseStopIn20m: r.pNoise20, baselineAvgAnyEntry: r.ev })),
     breakout: s.breakout ? { boxTop: s.breakout.boxHi, abovePct: s.breakout.upPct, valueX: s.breakout.volX, late: s.breakout.late } : null,
     weather: s.weather ? { word: s.weather.word, pctile: s.weather.pctile, sizeX: s.weather.mult } : null,
     hotNotTop20: !!p.hot, sizeX: p.sizeMult ?? 1,
-    breakoutRecord: st?.n ? { n: st.n, avg30m: st.avg, winRate: st.winRate, enough: st.enough } : null,
+    breakoutRecord: st?.n ? { note: '최근 3일 박스 돌파 때마다 기계적으로 샀을 때 30분 성적 (비용 뺀 값). 체결·거래대금으로 가짜 돌파를 걸러 내기 전의 숫자', n: st.n, avg30m: st.avg, winRate: st.winRate, enough: st.enough } : null,
   };
 }
 const fmtPick = p => ({
@@ -273,6 +274,8 @@ function tagEvidence(prefix, rep, book) {
 }
 
 // ── 2. 토론 ─────────────────────────────────────────────
+// ⚡ 스캘핑 판정 지침: 장기 투자용 thesis-review(강세만 공격 · "다수와 같으면 우위 없음")는 20분 매매에 맞지 않아 양쪽을 똑같이 시험
+const SCALP_JUDGE = ' ⚡20분 스캘핑 판정 방법: (1) 양쪽을 똑같이 시험합니다. 강세 주장에서 가장 약한 근거 하나, 약세 주장에서 가장 약한 근거 하나를 각각 찾아 데이터(근거 ID)로 확인되는지 보고, 확인되는 근거만 남겨 비교하세요. (2) 이 시간 길이에서는 거래대금·시장가 매수가 몰리는 흐름을 타는 것 자체가 근거입니다. "다수 의견과 같다", "이미 알려졌다"는 이유로 감점하지 마세요. (3) 수수료와 simRef 기준선(baselineAvgAnyEntry)이 마이너스인 것은 모든 거래의 공통 조건이라 그것만으로 AVOID 근거가 아닙니다. 지금 신호가 그 기준선을 넘을 만큼 좋은지로 보세요. (4) AVOID 는 하락·매도 우위가 데이터로 확인될 때만, HOLD 는 근거가 정말 팽팽할 때만 씁니다. 근거가 약간 앞서면 BUY 에 낮은 conviction 을 주세요 (크기는 확신·리스크 팀이 줄입니다). (5) 무효화 조건은 20분 안에 확인할 수 있는 가격·거래대금으로 적습니다.';
 // 교훈 한 줄: 비슷한 교훈이 3번 이상 쌓였으면 [반복 확인 N회], 아니면 [참고: 한두 번 경험]
 const lessonLine = l => `- [${(l.support || 1) >= 3 ? `반복 확인 ${l.support}회` : '참고: 한두 번 경험'}] (${l.date} ${l.market} ${l.outcome}) ${l.text}`;
 const LESSON_RULE = "'참고' 교훈은 거래 한두 번에서 나온 것이라 지금 데이터와 부딪히면 데이터를 따르고, 그것만으로 판단을 뒤집지 마세요";
@@ -379,7 +382,7 @@ export async function runResearch(llm, ctx, io) {
     // 4) ZEN 판정
     io.busy('ZEN', true);
     const z = (await llm.ask({
-      system: preamble('ZEN', ctx) + '\n토론을 심판합니다. 말을 잘한 쪽이 아니라 근거가 강한 쪽을 고릅니다. 양쪽 근거를 비교해 더 강한 쪽으로 판정하세요. 양쪽 다 일리 있다는 이유만으로 HOLD로 피하지 마세요. HOLD는 근거가 정말 팽팽하거나 판단할 데이터가 없을 때만 씁니다. 최종 매수 여부는 ACE가 한 번 더 깐깐하게 보고, 손절·손실 한도는 코드가 지키므로 당신은 근거의 강약 판정에 집중하세요. conviction 은 근거의 강도를 솔직하게 매기세요. 무효화 조건(이렇게 되면 틀린 것)을 꼭 적습니다. ' + waitRule(ctx.cfg) + ' 판정 전에 아래 thesis-review 방식으로 강세 주장을 시험하세요.' + spec('thesisReview'),
+      system: preamble('ZEN', ctx) + '\n토론을 심판합니다. 말을 잘한 쪽이 아니라 근거가 강한 쪽을 고릅니다. 양쪽 근거를 비교해 더 강한 쪽으로 판정하세요. 양쪽 다 일리 있다는 이유만으로 HOLD로 피하지 마세요. HOLD는 근거가 정말 팽팽하거나 판단할 데이터가 없을 때만 씁니다. 최종 매수 여부는 ACE가 한 번 더 깐깐하게 보고, 손절·손실 한도는 코드가 지키므로 당신은 근거의 강약 판정에 집중하세요. conviction 은 근거의 강도를 솔직하게 매기세요. 무효화 조건(이렇게 되면 틀린 것)을 꼭 적습니다. ' + waitRule(ctx.cfg) + (sc ? SCALP_JUDGE : ' 판정 전에 아래 thesis-review 방식으로 강세 주장을 시험하세요.' + spec('thesisReview')),
       user: `${dataText}\n\n토론:\n${debate}`,
       schema: obj({ verdict: { type: 'string', enum: ['BUY', 'HOLD', 'AVOID'] }, conviction: num, thesis: str, key_evidence: arr(str), invalidation: str, wait_price: num, ...(sc ? { breakout_price: num } : {}), summary: str }),
       effort: 'high', who: 'ZEN',

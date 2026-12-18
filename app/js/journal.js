@@ -122,7 +122,7 @@ export function stats(mode) {
 }
 
 // 📏 실제 미끄러짐: 실전 주문의 체결 평균가 vs 주문 직전 시세 (불리한 쪽이 +). 최근 60건 보관
-export const SLIP = { min: 5, recent: 20, keep: 60, unknown: 0.15, cap: 1 };
+export const SLIP = { min: 5, recent: 20, keep: 60, cap: 1 };
 export const slips = () => load('slips', []);
 export function recordSlip(market, side, ref, avg, now = Date.now()) {
   if (!(ref > 0 && avg > 0)) return null;
@@ -131,12 +131,19 @@ export function recordSlip(market, side, ref, avg, now = Date.now()) {
   return pct;
 }
 const avgSlip = xs => xs.reduce((s, x) => s + Math.max(0, x.pct), 0) / xs.length; // 유리하게 체결된 건 0으로 (보수적)
-// 계산에 쓸 미끄러짐(%): 실전만. 이 코인 5건 이상이면 그 평균, 아니면 전체 5건 이상 평균, 그것도 없으면 0.15%. 설정값보다 낮게는 안 씀
-export function slipPct(cfg, market) {
-  if (cfg.mode !== 'live' || cfg.slipLearn === false) return cfg.slippagePct;
+// 배운 미끄러짐(%, 한쪽): 실전만. 이 코인 5건 이상이면 그 평균, 아니면 전체 5건 이상 평균. 기록이 모자라면 null (설정값을 씀)
+export function slipLearned(cfg, market) {
+  if (cfg.mode !== 'live' || cfg.slipLearn === false) return null;
   const xs = slips(), mine = xs.filter(x => x.market === market).slice(-SLIP.recent);
-  const v = mine.length >= SLIP.min ? avgSlip(mine) : xs.length >= SLIP.min ? avgSlip(xs.slice(-SLIP.recent)) : SLIP.unknown;
-  return +Math.min(SLIP.cap, Math.max(cfg.slippagePct, v)).toFixed(3);
+  const v = mine.length >= SLIP.min ? avgSlip(mine) : xs.length >= SLIP.min ? avgSlip(xs.slice(-SLIP.recent)) : null;
+  return v == null ? null : +Math.min(SLIP.cap, Math.max(cfg.slippagePct, v)).toFixed(3);
+}
+export const slipPct = (cfg, market) => slipLearned(cfg, market) ?? cfg.slippagePct;
+// 왕복 비용(%): 수수료 + 체결 밀림. 배운 미끄러짐은 "직전 체결가 대비 실제 체결가"라 호가 차이가 이미 들어 있으므로
+// 호가 차이와 더하지 않고 둘 중 큰 쪽만 (예전엔 둘 다 더해 비용을 두 번 셌음). 기록이 없으면 설정 미끄러짐 + 호가 차이
+export function roundTrip(cfg, market, spreadPct = 0) {
+  const sp = Math.max(0, spreadPct || 0), l = slipLearned(cfg, market);
+  return +(cfg.feePct * 2 + (l == null ? cfg.slippagePct * 2 + sp : Math.max(l * 2, sp))).toFixed(3);
 }
 export function slipStats() {
   const xs = slips(), by = {};
@@ -175,6 +182,27 @@ export function confCalib(cfg) {
   } else why = '지금 기준 유지';
   const need = Math.min(CALIB.hi, Math.max(Math.min(base, CALIB.lo), base + adj));
   return { need, base, adj: need - base, why, n: ts.length, buckets: b };
+}
+
+// ⚖ 도현(ZEN) 판정 채점: 매수·관망·회피라고 한 코인이 채점 시점(스캘핑 1시간, 그 외 4시간)에 실제로 얼마나 움직였나.
+//  같은 시각 회의에 오른 후보 전체(TEAM)와 비교. 회피한 코인이 후보 평균보다 덜 올라야 회피가 맞은 것.
+//  missed = 회피·관망했는데 왕복 비용보다 크게 오른 비율 (놓친 기회)
+export function zenCard(cfg, last = 60) {
+  const done = p => p.ret != null && !p.expired;
+  const z = preds().filter(p => p.src === 'ZEN' && done(p)).slice(-last);
+  const team = preds().filter(p => p.src === 'TEAM' && done(p)).slice(-last * 5);
+  const rt = (cfg.feePct + cfg.slippagePct) * 2;
+  const row = a => ({ n: a.length, avg: a.length ? +(a.reduce((s, p) => s + p.ret, 0) / a.length).toFixed(2) : null,
+    up: a.length ? Math.round(a.filter(p => p.ret > rt).length / a.length * 100) : null });
+  const by = v => row(z.filter(p => p.verdict === v));
+  const out = { n: z.length, BUY: by('BUY'), HOLD: by('HOLD'), AVOID: by('AVOID'), all: row(team), rt: +rt.toFixed(2) };
+  out.noBuy = z.length ? Math.round(z.filter(p => p.verdict !== 'BUY').length / z.length * 100) : null;
+  const a = out.AVOID, al = out.all;
+  out.verdict = a.n < 10 ? `회피 ${a.n}건 · 10건부터 판단해요`
+    : a.avg >= (al.avg ?? 0) ? `✗ 회피한 코인이 후보 평균(${al.avg}%)보다 더 올랐어요(${a.avg}%). 반대가 과합니다.`
+    : a.up >= 40 ? `△ 회피한 코인의 ${a.up}%가 비용(${out.rt}%)보다 크게 올랐어요. 놓친 기회가 많아요.`
+    : `✓ 회피한 코인이 후보 평균보다 덜 올랐어요 (${a.avg}% vs ${al.avg}%). 회피가 제 역할을 해요.`;
+  return out;
 }
 
 // 직원별 AI 비용 (날짜별, 최근 30일)

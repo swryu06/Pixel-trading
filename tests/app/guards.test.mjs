@@ -58,16 +58,20 @@ test('예측 채점은 한 번에 하나만 (두 번 켜져도 알림 한 번)',
   save('preds', []);
 });
 
-test('미끄러짐: 실전 체결 기록으로 코인별 → 전체 → 0.15%, 설정보다 낮게 안 씀, 가상은 설정값', () => {
+test('미끄러짐: 실전 체결 기록으로 코인별 → 전체 → 설정값, 설정보다 낮게 안 씀, 호가 차이와 두 번 안 셈', () => {
   save('slips', []);
-  const live = { mode: 'live', slippagePct: 0.05 };
-  assert.equal(J.slipPct(live, 'KRW-A'), 0.15);
+  const live = { mode: 'live', slippagePct: 0.05, feePct: 0.04 };
+  assert.equal(J.slipPct(live, 'KRW-A'), 0.05); // 기록 없으면 설정값
+  assert.equal(J.roundTrip(live, 'KRW-A', 0.1), 0.28); // 0.08 + 0.1 + 호가 0.1
   assert.equal(J.slipPct({ ...live, mode: 'dry' }, 'KRW-A'), 0.05);
   assert.equal(J.recordSlip('KRW-A', 'buy', 1000, 1003), 0.3);
   assert.equal(J.recordSlip('KRW-A', 'sell', 1000, 998), 0.2);
   for (let i = 0; i < 3; i++) J.recordSlip('KRW-A', 'buy', 1000, 999); // 유리한 체결 → 0으로
   assert.equal(J.slipPct(live, 'KRW-A'), 0.1); // (0.3+0.2+0+0+0)/5
   assert.equal(J.slipPct(live, 'KRW-B'), 0.1); // 이 코인 기록 없으면 전체 평균
+  assert.equal(J.roundTrip(live, 'KRW-A', 0.1), 0.28); // 배운 값 0.1×2 와 호가 0.1 중 큰 쪽만 (더하지 않음)
+  assert.equal(J.roundTrip(live, 'KRW-A', 0.3), 0.38);
+  assert.equal(J.roundTrip({ ...live, mode: 'dry' }, 'KRW-A', 0.1), 0.28);
   for (let i = 0; i < 5; i++) J.recordSlip('KRW-C', 'buy', 1000, 1000.1);
   assert.equal(J.slipPct(live, 'KRW-C'), 0.05); // 0.01% 지만 설정 0.05% 아래로는 안 씀
   assert.equal(J.slipPct({ ...live, slipLearn: false }, 'KRW-A'), 0.05);
@@ -130,4 +134,18 @@ test('빗썸 연결 점검: 다 되면 ✓, to 무시·체결 실패는 무엇�
   assert.match(bad.text, /✗ 과거 5분봉 \(to\): 더 옛날 봉이 0개만 옴.*약 16시간치/);
   assert.match(bad.text, /✗ 최근 체결: HTTP 404 → 하준/);
   assert.match(bad.text, /잔고: 빗썸 키가 없어 건너뜀/);
+});
+
+test('도현 판정 채점: 회피한 코인이 후보 평균보다 더 오르면 반대가 과함', () => {
+  const P = (src, verdict, ret) => ({ src, verdict, ret, market: 'KRW-A', at: '', horizonH: 1 });
+  const cfg = { feePct: 0.04, slippagePct: 0.05 };
+  save('preds', [...Array(10)].map(() => P('ZEN', 'AVOID', 0.5)).concat([P('ZEN', 'BUY', 1), P('ZEN', 'HOLD', 0)], [...Array(20)].map(() => P('TEAM', 'HOLD', 0.1))));
+  let c = J.zenCard(cfg);
+  assert.equal(c.AVOID.n, 10); assert.equal(c.AVOID.avg, 0.5); assert.equal(c.AVOID.up, 100); assert.equal(c.noBuy, 92);
+  assert.match(c.verdict, /반대가 과합니다/);
+  save('preds', [...Array(10)].map(() => P('ZEN', 'AVOID', -0.5)).concat([...Array(20)].map(() => P('TEAM', 'HOLD', 0.1))));
+  assert.match(J.zenCard(cfg).verdict, /✓ 회피한 코인이 후보 평균보다 덜/);
+  save('preds', [P('ZEN', 'AVOID', 1)]);
+  assert.match(J.zenCard(cfg).verdict, /10건부터/);
+  save('preds', []);
 });

@@ -2,7 +2,7 @@
 import { binancePrices, binanceDerivs } from './bithumb.js';
 import { normCandles, features, bookImbalance, kimchi, quickScore, scalpFeatures } from './ta.js';
 import { riskOf, relativeOf } from '../vendor/upstream.mjs';
-import { slipPct } from './journal.js';
+import { roundTrip } from './journal.js';
 import { simCoin, isScalp, simScalpRef, mergeBars, breakoutStats, HOT_MULT } from './sim.js';
 
 // 일봉 → TradingAgents riskOf/relativeOf 입력 (코인은 1년 365일)
@@ -133,7 +133,7 @@ export async function snapshot(api, cfg, log = () => {}, { minutesLeft = 240, ho
   const usdt = byM['KRW-USDT'] ? +byM['KRW-USDT'].trade_price : null;
   const btc = byM['KRW-BTC'];
   const scored = [], allBars = [];
-  const rtOf = (spc, m) => cfg.feePct * 2 + slipPct(cfg, m) * 2 + Math.max(0, spc || 0); // 미끄러짐은 실전 체결 기록으로 (코인별)
+  const rtOf = (spc, m) => roundTrip(cfg, m, spc); // 미끄러짐은 실전 체결 기록으로 (코인별, 호가 차이와 중복 없이)
   await mapLimit(pool, 6, async m => {
     try {
       const c15 = normCandles(await api.candles(m, 15, 200));
@@ -157,7 +157,7 @@ export async function snapshot(api, cfg, log = () => {}, { minutesLeft = 240, ho
   // ⚡ 스캘핑 순서: 박스 돌파로 부른 코인 → 막 돌파 중(늦지 않음, 거래대금 큰 순) → 차트 점수. 고른 코인은 조금 앞으로
   const rank = s => (s.focus ? 100 : 0) + (s.sim.breakout && !s.sim.breakout.late ? 10 + s.sim.breakout.volX : 0) + s.q + (s.fav ? 0.3 : 0);
   scored.sort((a, b) => scalp ? rank(b) - rank(a) : (b.q + (b.fav ? 0.3 : 0)) - (a.q + (a.fav ? 0.3 : 0)));
-  const boStats = scalp ? breakoutStats(allBars, cfg.feePct * 2 + slipPct(cfg) * 2 + 0.1) : null;
+  const boStats = scalp ? breakoutStats(allBars, roundTrip(cfg, undefined, 0.1)) : null;
   // SIM 관문: 시뮬에서 승산 있는 코인만 회의에 올림 (순서는 차트 점수 순 그대로. 기대 수익 0.0x% 차이는 시뮬 오차라 순위에 안 씀)
   const gate = !scalp && cfg.simGate !== false; // ⚡ 스캘핑은 시완이 회의를 막지 않음
   // 팀 눈높이 검사: SIM 통과 코인 중 팀이 늘 거절하는 모양은 미리 탈락
@@ -235,7 +235,7 @@ export async function coinPick(api, cfg, market, name, minutesLeft = 240) {
   const sp = Number.isFinite(spreadPct(ob)) ? +spreadPct(ob).toFixed(3) : MAX_SPREAD_PCT;
   const scalp = isScalp(cfg);
   const c5 = scalp ? normCandles(await api.candles(market, 5, 200)) : null;
-  const rt = cfg.feePct * 2 + slipPct(cfg, market) * 2 + Math.max(0, sp || 0);
+  const rt = roundTrip(cfg, market, sp);
   const sim = scalp ? { ...simScalpRef(await history5(api, market, c5), rt, +tk.trade_price), price: f.price, atr: f.atrPct, spread: sp }
     : { ...simCoin(c15, f, cfg, minutesLeft, c60, sp, c5), price: f.price, atr: f.atrPct, spread: sp };
   const team = teamCheck(f, null, btc ? +btc.signed_change_rate * 100 : NaN, cfg);
