@@ -123,3 +123,23 @@ test('실제 주문 테스트: 사고 바로 팔고 손익 보고, 잔고 부족
   await assert.rejects(orderTest(poor, { wait: async () => {} }), /잔고/);
   assert.equal(calls.length, 0);
 });
+
+test('🔁 회의 매도·공지 매도가 실패하면 10초 뒤 같은 이유로 다시 팖 (손절이 아니어도)', async () => {
+  const { Engine } = await import('../../app/js/engine.js');
+  const e = new Engine(new Proxy({}, { get: () => () => {} }));
+  e.cfg.claudeKey = ''; e.cfg.mode = 'dry'; e.st.kill = false; e.st.pending = null; e.st.day.realized = 0;
+  e.api = { ticker: async () => [{ market: 'KRW-ABC', trade_price: '1000' }, { market: 'KRW-BTC', trade_price: '1e8' }], warnings: async () => [], candles: async () => [], orderbook: async () => [] };
+  e.ph = () => ({ phase: 'trade', minutesLeft: 100, end: 1260, kst: { date: e.st.day.date, min: 1100 } });
+  e.st.positions = [{ id: 'r1', market: 'KRW-ABC', name: 'ABC', qty: 10, entry: 1000, cost: 10000, stop: 900, initStop: 900, target: 1100, openedAt: Date.now(), mode: 'dry' }];
+  let n = 0;
+  e.broker = { sell: async (st, pos) => { if (n++ === 0) throw new Error('네트워크'); return { qty: pos.qty, proceeds: 10000, avg: 1000, fee: 4 }; } };
+  await e.close(e.st.positions[0], 'upwarning', 1000);
+  assert.equal(e.st.positions.length, 1); assert.equal(e.st.positions[0].sellAgain.why, 'upwarning');
+  e.lastHealth = Date.now(); await e.tick();
+  assert.equal(e.st.positions.length, 1, '10초 전에는 기다림');
+  e.st.positions[0].sellAgain.at -= 11e3; e.lastHealth = Date.now();
+  await e.tick();
+  assert.equal(e.st.positions.length, 0);
+  const t = (await import('../../app/js/journal.js')).trades().at(-1);
+  assert.equal(t.why, 'upwarning');
+});

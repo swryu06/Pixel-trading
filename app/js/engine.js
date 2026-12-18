@@ -232,6 +232,8 @@ export class Engine {
         const px = this.prices[pos.market]; if (!px) continue;
         if (!(pos.maxPx >= px)) pos.maxPx = px;
         const wasPartial = pos.partialDone, wasChecked = pos.checked, wasBe = pos.beDone;
+        // 🔁 팔기로 했는데 실패·일부만 팔린 포지션: 10초 뒤 같은 이유로 다시 (자동 매도만)
+        if (pos.sellAgain && pos.mode !== 'hand' && !this.closing?.has(pos.id) && nowMs - pos.sellAgain.at >= 10e3) { const w = pos.sellAgain.why; delete pos.sellAgain; await this.close(pos, w, px); continue; }
         const why = checkExit(pos, px, ph, this.cfg);
         // 📡 보유 코인은 모두 지훈 담당: 약한 신호 감시·매도 회의(스캘핑이 아닌 보유도). ⚡스캘핑 목표가·20분 점검은 매도 회의, 손절·60분·반납 정리는 즉시
         if (pos.scalp && (why === 'target' || why === 'scalptime')) { this.sellMeeting(pos, why, px).catch(e => this.log(`매도 회의 오류: ${e.message}`)); continue; }
@@ -958,7 +960,7 @@ export class Engine {
       if (scoutPos) { // 🚩 선발대와 합쳐 한 포지션으로 (평균 단가·새 계획의 손절·목표, 20분 점검은 지금부터)
         const qty = scoutPos.qty + f.qty, entry = (scoutPos.entry * scoutPos.qty + f.avg * f.qty) / qty;
         const st2 = entry * (1 - p.stopPct / 100);
-        Object.assign(scoutPos, { qty, entry, cost: scoutPos.cost + f.cost, stop: st2, initStop: st2, target: entry * (1 + p.targetPct / 100), openedAt: Date.now(), scout: false, conf: p.conf, probe: !!p.probe, thesis: p.thesis, invalidation: p.invalidation, regime: p.regime, views: p.views, checked: false, peak: null });
+        Object.assign(scoutPos, { qty, entry, cost: scoutPos.cost + f.cost, stop: st2, initStop: st2, target: entry * (1 + p.targetPct / 100), openedAt: Date.now(), scout: false, met: {}, ran: false, extendUntil: 0, beDone: false, lastMeet: 0, conf: p.conf, probe: !!p.probe, thesis: p.thesis, invalidation: p.invalidation, regime: p.regime, views: p.views, checked: false, peak: null });
         this.prices[p.market] = now; this.save();
         this.ui.say('BLITZ', `🚩 ${p.name} 선발대에 이어 ${f.qty.toFixed(6)}개를 더 샀습니다. 합계 평균 ${Math.round(entry).toLocaleString()}원 · 손절 ${Math.round(st2).toLocaleString()} · 목표 ${Math.round(scoutPos.target).toLocaleString()} · ${SCALP.checkMin}분 점검`);
         this.ui.fx('buy');
@@ -1007,7 +1009,7 @@ export class Engine {
           const be = pos.entry * (1 + roundTripPct(this.cfg) / 100);
           if (px > be * 1.001) pos.stop = Math.max(pos.stop, be);
           this.ui.say('WATCH', `${pos.name} 절반 팔았습니다 (${Math.round(partPnl).toLocaleString()}원). 나머지는 손절선 ${Math.round(pos.stop).toLocaleString()}원으로 지켜봅니다.`);
-        } else this.ui.say('WATCH', `${pos.name} 일부(${(part * 100).toFixed(0)}%)만 팔렸습니다. 남은 양은 바로 다시 팝니다.`);
+        } else { pos.sellAgain = { why, at: Date.now() }; this.ui.say('WATCH', `${pos.name} 일부(${(part * 100).toFixed(0)}%)만 팔렸습니다. 남은 양은 바로 다시 팝니다.`); }
         this.save();
         return;
       }
@@ -1032,7 +1034,11 @@ export class Engine {
           for (const x of r.agents || []) if (x.note) J.addLesson({ date: this.ph().kst.date, market: pos.market, outcome: pnl >= 0 ? '수익' : '손실', text: x.note, agent: x.agent, tags: [] });
         }).catch(() => {});
       }
-    } catch (e) { this.ui.say('WATCH', `${pos.name} 매도 실패: ${this.fail(e).message}. 다시 시도합니다.`); }
+    } catch (e) {
+      // 🔁 다시 시도: 손절처럼 매번 다시 걸리는 이유가 아니어도(회의 매도·유의 공지 등) 10초 뒤 같은 이유로 다시 팖
+      if (fraction >= 1) { pos.sellAgain = { why, at: Date.now() }; this.save(); }
+      this.ui.say('WATCH', `${pos.name} 매도 실패: ${this.fail(e).message}. 다시 시도합니다.`);
+    }
     finally { this.closing.delete(pos.id); }
   }
   // ── 📡 보유 감시 (지훈 WATCH) ─────────────────────────
