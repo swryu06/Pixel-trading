@@ -128,7 +128,7 @@ const ui = {
     $('#stage-name').textContent = step < 0 ? '대기 중' : name ? `${nameOf(name)} ${ROSTER[name] ? '· ' + ROSTER[name] : ''}` : '분석 중';
     $('#stage-fill').style.width = step < 0 ? '0' : `${Math.min(100, Math.round(step / totalSteps() * 100))}%`;
   },
-  result: res => { lastResult = { at: Date.now(), decision: res.decision, market: res.market, name: res.name, board: res.board, regime: res.regime }; S.save('lastResult', lastResult); renderVerdict(); },
+  result: res => { lastResult = { at: Date.now(), decision: res.decision, market: res.market, name: res.name, board: res.board, regime: res.regime, notes: res.notes || null }; S.save('lastResult', lastResult); renderVerdict(); },
   alert: () => { office.alert(); beep(SFX.alert); if (navigator.vibrate) navigator.vibrate([200, 100, 200]); showTab('office'); },
   fx: kind => { office.burst(kind); beep(SFX[kind] || SFX.buy); },
   toss: (from, to) => office.toss(from, to),
@@ -308,7 +308,7 @@ function renderTrade(e) {
   const r = lastResult;
   const ws = st.waits || [];
   $('#waits').innerHTML = ws.length ? ws.map(w => `<div class="row"><span>${w.kind === 'breakout' ? '⚡ 돌파' : w.scalp ? '⚡ 눌림' : '⏳'} ${esc(w.name)} <span class="muted">${esc(nameOf(w.by))} 판단 · ${new Date(w.expiresAt).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}까지</span></span><b>${w.entry.toLocaleString()}원 <small class="muted">(${w.kind === 'breakout' ? '+' + w.upPct : '-' + w.dropPct}%)</small></b></div>`).join('') : '<p class="empty">기다리는 코인 없음. "좋은데 지금은 비싸다"는 판정이 나오면 여기서 더 낮은 가격을 기다립니다.</p>';
-  $('#board').innerHTML = r && r.board ? `<p class="note">${new Date(r.at).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} · 시장 분위기 ${esc({ risk_on: '위험 선호', neutral: '중립', risk_off: '위험 회피' }[r.regime] || '')}</p>` + r.board.map(b => `<div class="row"><span>${esc(b.name)} <span class="muted">${esc(b.market)}</span></span><b class="${signCls(b.total)}">${b.total > 0 ? '+' : ''}${b.total}점</b></div>`).join('') : '<p class="empty">아직 분석 전</p>';
+  $('#board').innerHTML = r && r.board ? `<p class="note">${new Date(r.at).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} · 시장 분위기 ${esc({ risk_on: '위험 선호', neutral: '중립', risk_off: '위험 회피' }[r.regime] || '')}</p>` + r.board.map(b => `<div class="row"><span>${esc(b.name)} <span class="muted">${esc(b.market)}</span>${r.notes?.[b.market] ? `<br><small class="muted">${esc(r.notes[b.market])}</small>` : ''}</span><b class="${signCls(b.total)}">${b.total > 0 ? '+' : ''}${b.total}점</b></div>`).join('') : '<p class="empty">아직 분석 전</p>';
   const ts = J.trades().slice(-10).reverse();
   $('#recent').innerHTML = ts.map(t => `<div class="row"><span>${esc(t.name)} · ${esc(EXIT_LABEL[t.why] || t.why)} <span class="muted">${ML(t.mode)} ${t.holdMin}분</span></span><b class="${signCls(t.pnl)}">${t.pct > 0 ? '+' : ''}${t.pct}% (${won(t.pnl)})</b></div>`).join('') || '<p class="empty">아직 거래 없음</p>';
 }

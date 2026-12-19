@@ -386,7 +386,9 @@ export async function runResearch(llm, ctx, io) {
   const need = scoreNeed(v.regime);
   const top = board[0];
   const base = { board, regime: v.regime, evidence: ev, analysts: { t, d, n, v, l, ...(k ? { k } : {}) } };
+  const below = b => `기준(${need}점) 미달 · 토론 안 함`;
   if (!top || top.total < need) {
+    base.notes = Object.fromEntries(board.map(b => [b.market, below(b)]));
     io.say('ZEN', `점수가 가장 높은 ${top ? top.name : '후보'}도 ${top ? top.total : 0}점이라 기준(${need}점)에 못 미칩니다. 토론 없이 관망합니다.`);
     return { ...base, decision: 'HOLD', reason: 'weak' };
   }
@@ -511,23 +513,37 @@ export async function runResearch(llm, ctx, io) {
 
   // 1순위가 떨어지면, 점수 기준을 넘은 다음 순위도 같은 기준으로 심사 (기준은 낮추지 않음, 통과하면 바로 멈춤)
   // 최대 maxReview(1~3)개. 3순위는 하루 AI 예산이 30% 넘게 남았을 때만, 회의가 15분을 넘기면 다음 순위는 안 봄
-  const cands = board.filter(b => b.total >= need).slice(0, maxReview(ctx.cfg));
+  const over = board.filter(b => b.total >= need), cands = over.slice(0, maxReview(ctx.cfg));
   const results = [], t0 = Date.now();
+  // 📋 후보별로 왜 안 샀는지 (최근 분석 후보 카드에 표시)
+  const notes = Object.fromEntries(board.map(b => [b.market, b.total >= need ? `심사 안 함: 한 회의에 최대 ${cands.length}개까지` : below(b)]));
   for (const [i, c] of cands.entries()) {
     if (i) {
       const stop = reviewStop(i, ctx, Date.now() - t0, c, need);
-      if (stop) { io.say('ZEN', `${i + 1}순위 ${c.name}도 기준을 넘었지만 ${stop}이라 여기서 마칩니다.`); break; }
+      if (stop) { cands.slice(i).forEach(x => { notes[x.market] = `심사 안 함: ${x === c ? stop : `${i + 1}순위에서 멈춤 (${stop})`}`; }); io.say('ZEN', `${i + 1}순위 ${c.name}도 기준을 넘었지만 ${stop}이라 여기서 마칩니다.`); break; }
       const f = results[i - 1];
       io.say('ZEN', `${i}순위 ${f.name}은(는) ${STOP_WHY[f.reason] || '통과하지 못했'}습니다. ${i + 1}순위 ${c.name}도 점수 ${c.total}로 기준(${need}점)을 넘었으니 같은 기준으로 심사합니다.`);
     }
     io.gather?.(['NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', ...(k ? ['TAPE'] : [])], ['BULL', 'BEAR', 'ZEN']); // 📄 자료 정리 끝 → 토론 팀에게 서류
     const r = await judge(c);
     results.push(r);
-    if (passes(r, ctx)) break;
+    notes[c.market] = verdictLine(r, ctx);
+    if (passes(r, ctx)) { cands.slice(i + 1).forEach(x => { notes[x.market] = '심사 안 함: 앞 순위가 통과'; }); break; }
   }
   const win = results.find(r => passes(r, ctx));
   const main = win || results[0];
-  return { ...main, others: results.filter(r => r !== main), waits: results.map(r => r.wait).filter(Boolean) };
+  return { ...main, others: results.filter(r => r !== main), waits: results.map(r => r.wait).filter(Boolean), notes };
+}
+// 심사한 후보 한 줄 결과: 누가 어떤 이유로 멈췄는지
+export function verdictLine(r, ctx) {
+  const wait = r.wait ? ` → ${r.wait.kind === 'breakout' ? '돌파 ↑' : '눌림 ↓'} ${Number(r.wait.entry).toLocaleString()}원 대기` : '';
+  if (r.reason === 'zen') { const z = r.zen || {}, rk = riskKo(z.risk_codes); return `도현 ${VERDICT_KO[z.verdict] || z.verdict}${rk ? ` · ${rk}` : ''}${wait}`; }
+  const a = r.ace; if (!a) return '';
+  if (passes(r, ctx)) return `✅ 준혁 매수 (확신 ${a.confidence})`;
+  const need = (ctx.needConf ?? ctx.cfg.minConfidence) - (r.strong ? STRONG.confRelief : 0);
+  if (a.decision === 'BUY') return `준혁 매수 의견 · 확신 ${a.confidence} < 기준 ${need}`;
+  const rk = riskKo(a.risk_codes);
+  return `준혁 관망 · 확신 ${a.confidence}${rk ? ` · ${rk}` : ''}${wait}`;
 }
 
 // 최종 판정이 실제 제안까지 갈 수 있는지 (확신 기준·맛보기 폭은 엔진과 같은 값)

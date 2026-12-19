@@ -91,6 +91,8 @@ test('3순위까지: 1·2순위가 떨어지면 3순위 심사, AI 예산이 30%
     let c = ctx(); c.snap.picks = PICKS;
     const r = await runResearch(llm, c, io());
     assert.equal(r.market, 'KRW-CCC'); assert.equal(r.decision, 'BUY'); assert.equal(r.others.length, 2);
+    // 📋 후보별 결과 한 줄 (최근 분석 후보 카드)
+    assert.match(r.notes['KRW-AAA'], /^도현 관망/); assert.match(r.notes['KRW-BBB'], /^도현 회피/); assert.match(r.notes['KRW-CCC'], /✅ 준혁 매수/);
     // 예산 거의 씀 → 2순위까지만
     llm = fakeLLM({ ZEN: [ZEN('HOLD'), ZEN('AVOID'), ZEN('BUY')] });
     c = ctx({ day: { trades: 0, realized: 0, aiKRW: 8000 } }); c.snap.picks = PICKS;
@@ -99,6 +101,7 @@ test('3순위까지: 1·2순위가 떨어지면 3순위 심사, AI 예산이 30%
     assert.equal(llm.calls.filter(x => x === 'ZEN').length, 2);
     assert.notEqual(r2.decision, 'BUY');
     assert.ok(o.said.some(([, t]) => /3순위 씨씨도 기준을 넘었지만 오늘 AI 예산이 20%만/.test(t)));
+    assert.match(r2.notes['KRW-CCC'], /^심사 안 함: 오늘 AI 예산/);
     // 최대 심사 수 2
     llm = fakeLLM({ ZEN: [ZEN('HOLD'), ZEN('AVOID')] });
     c = ctx(); c.snap.picks = PICKS; c.cfg.maxReview = 2;
