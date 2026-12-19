@@ -53,7 +53,7 @@ test('예측 채점은 한 번에 하나만 (두 번 켜져도 알림 한 번)',
   save('preds', [{ market: 'KRW-A', at: new Date(Date.now() - 5 * 3600e3).toISOString(), horizonH: 1, price: 100, verdict: 'UP', ret: null }]);
   e.log = () => logs++;
   await Promise.all([e.scoreNow(true), e.scoreNow(true)]);
-  assert.equal(calls, 1);
+  assert.equal(calls, 2); // 채점 한 번 = 5분봉 + (없으면) 1시간봉
   assert.ok(real);
   save('preds', []);
 });

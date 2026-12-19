@@ -98,3 +98,21 @@ test('🏃 더 들고 가기 채점이 나쁘면 목표가·20분 점검에서 �
   assert.equal(keptTooLong(st), true);
   assert.equal(keptTooLong(sellMeetStats(list.slice(0, 4))), false);
 });
+
+test('📏 직원 방향은 5분봉 정확한 시각 + 같은 회의 후보 평균 빼고 채점', async () => {
+  const { save, load } = await import('../../app/js/store.js');
+  const { scorePredictions } = await import('../../app/js/journal.js');
+  const kst = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19);
+  const at0 = Math.floor((Date.now() - 3 * 3600e3) / 300e3) * 300e3, t = at0 + 3600e3, at = new Date(at0).toISOString();
+  const px = { 'KRW-A': 103, 'KRW-B': 101, 'KRW-C': 99 }; // 평균 +1%
+  const api = { candles: async (m, unit) => unit === 5
+    ? [{ candle_date_time_kst: kst(t - 300e3), trade_price: 1 }, { candle_date_time_kst: kst(t), trade_price: px[m] }]
+    : [{ candle_date_time_kst: kst(t), trade_price: 500 }] };
+  save('preds', ['KRW-A', 'KRW-B', 'KRW-C'].map(m => ({ at, market: m, price: 100, verdict: 'UP', src: 'DIANA', horizonH: 1, ret: null })));
+  await scorePredictions(api, { feePct: 0.04, slippagePct: 0.05 });
+  const ps = load('preds', []);
+  assert.deepEqual(ps.map(p => p.ret), [3, 1, -1]); // 1시간봉(500)이 아니라 5분봉 정확한 시각
+  assert.deepEqual(ps.map(p => p.ex), [2, 0, -2]);
+  assert.deepEqual(ps.map(p => p.hit), [true, null, false]); // B는 다 같이 오른 만큼만 → 판정 없음
+  save('preds', []);
+});

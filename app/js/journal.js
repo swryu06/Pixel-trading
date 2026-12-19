@@ -102,23 +102,43 @@ export async function scorePredictions(api, cfg, now = Date.now()) {
   const byM = {};
   for (const p of due) (byM[p.market] ||= []).push(p);
   let n = 0;
+  const fresh = [];
   for (const [m, list] of Object.entries(byM)) {
-    let cs;
-    try { cs = await api.candles(m, 60, 200); } catch { continue; }
+    // ⏱ 짧은 예측(스캘핑 1시간)은 5분봉으로 정확히 그 시각 가격 (1시간봉이면 최대 1시간 늦게 채점됨). 오래돼 5분봉에 없으면 1시간봉
+    let c5 = null, c60 = null;
+    if (list.some(p => p.horizonH <= SCORE5.maxH)) { try { c5 = await api.candles(m, 5, 200); } catch { /* 1시간봉으로 */ } }
+    const at = (cs, ms, t) => cs?.find(k => { const s = kstDate(k.candle_date_time_kst).getTime(); return s >= t - ms + 1 && s <= t; });
     for (const p of list) {
       const t = Date.parse(p.at) + p.horizonH * 3600e3;
-      const c = cs.find(k => kstDate(k.candle_date_time_kst).getTime() >= t - 3600e3 + 1);
+      let c = p.horizonH <= SCORE5.maxH ? at(c5, 300e3, t) : null;
+      if (!c) {
+        if (!c60) { try { c60 = await api.candles(m, 60, 200); } catch { c60 = []; } }
+        c = c60.find(k => kstDate(k.candle_date_time_kst).getTime() >= t - 3600e3 + 1);
+      }
       if (!c) { if (now - t > 8 * 86400e3) { p.ret = 0; p.hit = null; p.expired = true; } continue; }
       p.ret = +((+c.trade_price / p.price - 1) * 100).toFixed(2);
-      p.hit = p.verdict === 'BUY' ? p.ret > rt : p.verdict === 'AVOID' ? p.ret < 0
-        : p.verdict === 'UP' ? (p.ret > 0.2 ? true : p.ret < -0.2 ? false : null)
-        : p.verdict === 'DOWN' ? (p.ret < -0.2 ? true : p.ret > 0.2 ? false : null) : null;
+      p.hit = p.verdict === 'BUY' ? p.ret > rt : p.verdict === 'AVOID' ? p.ret < 0 : null;
+      if (p.verdict === 'UP' || p.verdict === 'DOWN') fresh.push(p);
       n++;
     }
+  }
+  // 📏 직원 방향(UP/DOWN)은 시장 흐름을 빼고 채점: 같은 회의 후보 평균보다 더 올랐나(ex). 후보가 3개 미만이면 그냥 수익률
+  const mean = {};
+  for (const a of new Set(fresh.map(p => p.at))) {
+    const byMk = {};
+    for (const q of ps) if (q.at === a && q.ret != null && !q.expired && !(q.market in byMk)) byMk[q.market] = q.ret;
+    const r = Object.values(byMk);
+    mean[a] = r.length >= SCORE5.minMk ? r.reduce((s, v) => s + v, 0) / r.length : null;
+  }
+  for (const p of fresh) {
+    const ex = mean[p.at] == null ? p.ret : +(p.ret - mean[p.at]).toFixed(2);
+    if (mean[p.at] != null) p.ex = ex;
+    p.hit = p.verdict === 'UP' ? (ex > 0.2 ? true : ex < -0.2 ? false : null) : (ex < -0.2 ? true : ex > 0.2 ? false : null);
   }
   save('preds', ps);
   return n;
 }
+export const SCORE5 = { maxH: 2, minMk: 3 };
 
 // 직원 성적표: 애널리스트가 준 방향(오른다/내린다)이 4시간 뒤 맞았는지. 최근 40건 기준.
 export const ANALYSTS = ['NOVA', 'TARO', 'DIANA', 'LEVI', 'VIBE', 'TAPE', 'TARO_CODE']; // TARO_CODE: 민재 코드 점수 그림자 (점수판엔 안 들어감, 적중률 비교용)
@@ -167,7 +187,7 @@ export function agentStats(list = preds(), carry = load('weightCarry', null)) {
     const muteHit = pm.length ? Math.round(pm.filter(p => p.hit).length / pm.length * 100) : null;
     // 🧹 기록 초기화 뒤 새 기록이 8건 쌓이기 전에는 초기화 직전 가중치를 그대로 씀 (회의 점수가 갑자기 바뀌지 않게)
     const w = ps.length >= 8 ? +Math.min(1.5, Math.max(0.5, hit / 55)).toFixed(2) : (carry && a in carry ? Math.max(0.5, carry[a]) : 1);
-    const edge = ps.length ? +(ps.reduce((s, p) => s + (p.verdict === 'UP' ? p.ret : -p.ret), 0) / ps.length).toFixed(2) : null;
+    const edge = ps.length ? +(ps.reduce((s, p) => s + (p.verdict === 'UP' ? (p.ex ?? p.ret) : -(p.ex ?? p.ret)), 0) / ps.length).toFixed(2) : null;
     const side = v => { const x = ps.filter(p => p.verdict === v); return { n: x.length, hit: x.length ? Math.round(x.filter(p => p.hit).length / x.length * 100) : null }; };
     out[a] = { n: ps.length, hit, w, edge, up: side('UP'), down: side('DOWN'), muteHit, muteN: pm.length };
   }

@@ -20,8 +20,9 @@ export function rescore(rows, who, K) {
   const f = SCORERS[who]; let hit = 0, dec = 0, said = 0;
   for (const r of rows) {
     const s = f(r.inp, K).score; if (!s) continue; said++;
-    if (Math.abs(r.ret) <= 0.2) continue;
-    dec++; if ((s > 0) === (r.ret > 0)) hit++;
+    const ret = r.ex ?? r.ret; // 📏 시장 흐름 뺀 값이 있으면 그걸로 (성적표와 같은 기준)
+    if (Math.abs(ret) <= 0.2) continue;
+    dec++; if ((s > 0) === (ret > 0)) hit++;
   }
   return { dec, said, hit: dec ? +(hit / dec * 100).toFixed(1) : null };
 }
