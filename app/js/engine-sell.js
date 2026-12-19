@@ -19,6 +19,7 @@ import { readTape, fakeBreakout } from './tape.js';
 import { UPBIT, UpbitLead, upGet, parseNotices, KIND_WORD, marketEvents } from './upbit.js';
 import { BINANCE, BinanceLead, bnSymbols, bnPrices, toKRW } from './binance.js';
 import * as J from './journal.js';
+import { autCheck } from './autopsy.js';
 import * as S from './store.js';
 import { CircuitBreaker, openQuestion, waitsOnHuman } from '../vendor/upstream.mjs';
 import { registerSecrets } from './redact.js';
@@ -116,7 +117,10 @@ export const methods = {
     }
     const cur = this.st.positions.find(p => p.id === pos.id);
     const nowPx = this.prices[pos.market] || px;
-    const a = cur ? normalize(dec, sig, cur, nowPx, { holdWeak: this.cfg.holdWeak !== false && sellTooEarly(J.sellMeetStats()), sellKept: this.cfg.sellFix !== false && keptTooLong(J.sellMeetStats()) }) : { act: 'gone' };
+    let a = cur ? normalize(dec, sig, cur, nowPx, { holdWeak: this.cfg.holdWeak !== false && sellTooEarly(J.sellMeetStats()), sellKept: this.cfg.sellFix !== false && keptTooLong(J.sellMeetStats()) }) : { act: 'gone' };
+    // 🔬 부검 규칙: 손실 중엔 약한 신호 매도 회의로 안 팖 (백테스트상 규칙대로 들고 간 쪽이 나았을 때만)
+    if (cur && !hard && (a.act === 'sell' || a.act === 'half') && this.cfg.autopsy !== false && nowPx < cur.entry * (1 + roundTripPct(this.cfg) / 100) && autCheck({}).noMeetLoss)
+      a = { act: 'hold', note: '🔬 손실 부검 규칙: 손실 중엔 회의로 팔지 않고 손절·시간 규칙에 맡김 (지난 거래 백테스트 통과)' };
     S.append('sellmeets', { at: new Date().toISOString(), market: pos.market, name: pos.name, sig: kind, text: sigText, decision: dec?.decision || null, act: a.act, ...(a.want ? { want: a.want } : {}), px: nowPx, pnlPct: +((nowPx / pos.entry - 1) * 100).toFixed(2), ret20: null, good: null });
     if (!cur) { this.ui.say('WATCH', `${pos.name}은 회의 중에 이미 정리됐습니다.`); return a; }
     if (dec) this.ui.say('WATCH', `${dec.summary} (결정: ${DECISION_LABEL[dec.decision] || dec.decision}${a.note ? ` → ${a.note}` : ''})`);

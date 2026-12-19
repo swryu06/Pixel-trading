@@ -82,6 +82,7 @@ export const RULES = [
   { id: 'dip03', c: ['noise', 'drop'], ko: '바로 안 사고 0.3% 아래 지정가로 5분 (안 오면 안 삼)', dip: 0.3 },
   { id: 'down1h', c: 'drop', ko: '1시간 하락 추세면 안 삼', skip: t => has(t, 'trend_down_1h') },
   { id: 'emaDn', e: 1, c: 'drop', ko: '5분봉 EMA20 아래면 안 삼', skip: t => t.ent?.ema === false },
+  { id: 'noMeetLoss', c: 'meet', ko: '손실 중엔 매도 회의로 안 팖 (손절·시간 규칙에 맡김)', meet: true },
   { id: 'wide', c: 'noise', ko: `손절 한 칸 넓힘 (×${AUT.wideX}, 최대 ${SCALP.stopMax}%)`, wide: true },
   { id: 'boVal2', e: 1, c: 'fakebo', ko: '돌파인데 거래대금 2배 미만이면 안 삼', skip: t => (t.ent?.bo || has(t, 'breakout') || has(t, 'late_breakout')) && fin(t.ent?.valX) && t.ent.valX < 2 },
   { id: 'boLate', c: 'fakebo', ko: '늦은 돌파(박스 1% 넘게 지남)면 안 삼', skip: t => t.ent?.bo === 2 || has(t, 'late_breakout') },
@@ -95,10 +96,18 @@ export const RULES = [
 ];
 const avg = a => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : 0);
 // 한 규칙 백테스트: 거래마다 바뀐 수익(%p). skip 규칙은 막힌 거래의 실제 결과를 0으로 (수익 거래도 놓친 걸로 셈)
+const RULE_EXIT = ['stop', 'trailstop', 'target', 'partial', 'scalptime', 'scalpmax', 'time'];
+const isMeetLoss = t => ['meetsell', 'meethalf'].includes(t.why) && t.pct < 0;
+// 재시뮬이 실제보다 얼마나 좋게 나오나: 규칙대로 끝난 거래의 (재시뮬 − 실제) 평균 → 회의 대신 규칙이었다면에서 뺌
+export function simBias(trades, aut = {}) {
+  const xs = trades.filter(t => RULE_EXIT.includes(t.why)).map(t => aut[autKey(t)]?.base - t.pct).filter(fin);
+  return xs.length >= 5 ? +avg(xs).toFixed(3) : 0;
+}
 export function testRule(rule, trades, aut = {}) {
-  const ds = [];
+  const ds = [], bias = rule.meet ? simBias(trades, aut) : 0;
   let blocked = 0, missed = 0;
   for (const t of trades) {
+    if (rule.meet) { const a = aut[autKey(t)]; if (!a || !fin(a.base)) continue; if (isMeetLoss(t)) { const d = a.base - bias - t.pct; blocked++; if (d < 0) missed++; ds.push(d); } else ds.push(0); continue; }
     if (rule.dip) { const a = aut[autKey(t)], x = a?.dip?.[rule.dip]; if (!x || !fin(a.base)) continue; if (!x.f) { blocked++; if (a.base > 0) missed++; } ds.push((x.f ? x.pct : 0) - a.base); continue; }
     if (rule.wide) { const a = aut[autKey(t)]; if (a && fin(a.base) && fin(a.wide)) { ds.push(a.wide - a.base); if (a.wide !== a.base) blocked++; } continue; }
     if (rule.e && !t.ent) continue; // 매수 때 숫자가 없는 예전 거래는 뺌
@@ -107,8 +116,8 @@ export function testRule(rule, trades, aut = {}) {
     ds.push(s ? -t.pct : 0);
   }
   const n = ds.length, h = Math.floor(n / 2), gain = +avg(ds).toFixed(3), g1 = +avg(ds.slice(0, h)).toFixed(3), g2 = +avg(ds.slice(h)).toFixed(3);
-  const why = n < AUT.minN ? `거래 ${n}/${AUT.minN}건` : blocked < AUT.minBlock ? `해당 거래 ${blocked}건뿐` : !rule.wide && !rule.dip && blocked / n > AUT.maxBlock ? `거래의 ${Math.round(blocked / n * 100)}%를 막음 (너무 많음)` : gain < AUT.minGain ? `거래당 ${gain >= 0 ? '+' : ''}${gain}%p (기준 +${AUT.minGain})` : !(g1 > 0 && g2 > 0) ? `앞 절반 ${g1}%p · 뒤 절반 ${g2}%p (둘 다 나아져야)` : '';
-  return { id: rule.id, c: rule.c, ko: rule.ko, n, blocked, missed, gain, g1, g2, pass: !why, why };
+  const why = n < AUT.minN ? `거래 ${n}/${AUT.minN}건` : blocked < AUT.minBlock ? `해당 거래 ${blocked}건뿐` : !rule.wide && !rule.dip && !rule.meet && blocked / n > AUT.maxBlock ? `거래의 ${Math.round(blocked / n * 100)}%를 막음 (너무 많음)` : gain < AUT.minGain ? `거래당 ${gain >= 0 ? '+' : ''}${gain}%p (기준 +${AUT.minGain})` : !(g1 >= AUT.minGain / 2 && g2 >= AUT.minGain / 2) ? `앞 절반 ${g1}%p · 뒤 절반 ${g2}%p (둘 다 +${AUT.minGain / 2} 이상이어야)` : '';
+  return { id: rule.id, c: rule.c, ko: rule.ko, ...(rule.meet ? { bias } : {}), n, blocked, missed, gain, g1, g2, pass: !why, why };
 }
 // 손실 금액 큰 원인 2개 → 그 원인 규칙만 시험 (여러 개 시험할수록 우연히 통과하는 규칙이 늘어서)
 export function evalRules(trades, aut) {
@@ -127,7 +136,7 @@ export const autRules = () => load('autRules', { active: [] });
 export function autCheck(t, st = autRules()) {
   const hit = RULES.filter(r => st.active?.includes(r.id) && r.skip && r.skip(t));
   const dip = RULES.find(r => r.dip && st.active?.includes(r.id))?.dip || 0;
-  return { block: hit.length ? hit.map(r => r.ko).join(', ') : '', wide: !!st.active?.includes('wide'), dip };
+  return { block: hit.length ? hit.map(r => r.ko).join(', ') : '', wide: !!st.active?.includes('wide'), dip, noMeetLoss: !!st.active?.includes('noMeetLoss') };
 }
 
 // 엔진에서 부르기: 매도 35분 지난 거래를 몇 개씩 부검 → 규칙 다시 시험. 돌려줌: { done, added, dropped }

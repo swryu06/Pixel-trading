@@ -99,3 +99,22 @@ test('evalRules: 규칙 없는 원인(기타·매도 회의)은 안 고름', () 
   const aut = Object.fromEntries(trades.filter(t => t.pct < 0).map((t, i) => [autKey(t), { at: t.at, pct: -1, pnl: -1000, main: i < 6 ? 'other' : 'chase', cs: [] }]));
   assert.deepEqual(evalRules(trades, aut).top, ['chase']);
 });
+
+test('noMeetLoss: 손실 중 회의 매도 vs 규칙대로 (재시뮬 낙관 보정)', () => {
+  const ts = Array.from({ length: 30 }, (_, i) => ({ at: kst(T0 + i * 3600e3), market: 'KRW-X', why: i % 3 === 0 ? 'meetsell' : 'stop', pct: i % 3 === 0 ? -0.6 : -0.5 }));
+  // 규칙대로 끝난 거래는 재시뮬이 실제보다 0.1 좋게 나옴 → 회의 매도 거래 재시뮬 +0.2 는 실제로 +0.1
+  const aut = Object.fromEntries(ts.map(t => [autKey(t), { base: t.why === 'stop' ? -0.4 : 0.2 }]));
+  const r = testRule(RULES.find(x => x.id === 'noMeetLoss'), ts, aut);
+  assert.equal(r.bias, 0.1); assert.equal(r.blocked, 10); assert.equal(r.missed, 0);
+  assert.ok(Math.abs(r.gain - 0.7 / 3) < 0.002, String(r.gain)); assert.ok(r.pass, r.why);
+  // 회의가 더 나았으면 불통
+  const aut2 = Object.fromEntries(ts.map(t => [autKey(t), { base: t.why === 'stop' ? -0.4 : -1.2 }]));
+  assert.ok(!testRule(RULES.find(x => x.id === 'noMeetLoss'), ts, aut2).pass);
+  assert.equal(autCheck({}, { active: ['noMeetLoss'] }).noMeetLoss, true);
+});
+
+test('통과 기준: 앞·뒤 절반 각각 +minGain/2 이상', () => {
+  const t4 = trades.map((t, i) => i < 20 && t.ent.pos > 85 ? { ...t, pct: -0.02 } : t); // 앞 절반 거의 0
+  const r = testRule(RULES.find(x => x.id === 'pos85'), t4);
+  assert.ok(!r.pass); assert.match(r.why, /이상이어야/);
+});
