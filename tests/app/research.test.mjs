@@ -247,3 +247,22 @@ test('💸 경계선 추가 토론은 기본 끔 (closeRound: true 면 한 판 �
     assert.equal(bulls(), DEFAULT_SETTINGS.debateRounds + 1);
   } finally { SC = null; }
 });
+
+test('💾 회의 자료 캐시: 같은 설정끼리만 (강혁·동헌, 같은 모델의 태오·서진). 성안·민호는 자료를 메시지로 (저장값 낭비 없음)', async () => {
+  const R = { view: 'v', key_risk: 'k', approve: true, risk_codes: [], risk_evidence: '', size_multiplier: 1 };
+  const run = async models => {
+    const llm = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], ACE: [{ decision: 'BUY', confidence: 70, summary: '산다' }], AGGR: [R], NEUT: [R], CONS: [R] });
+    if (models) llm.models = w => models[w];
+    const got = {}; const ask = llm.ask.bind(llm);
+    llm.ask = async a => { got[a.who] = { shared: !!a.shared, hasData: /대상: /.test((a.shared || '') + a.user) }; return ask(a); };
+    await runResearch(llm, ctx(), io());
+    return got;
+  };
+  const g = await run(null);
+  assert.deepEqual(['BULL', 'BEAR', 'AGGR', 'NEUT'].map(w => g[w].shared), [true, true, true, true]);
+  assert.deepEqual(['BLITZ', 'CONS'].map(w => g[w].shared), [false, false]);
+  assert.ok(['BULL', 'BEAR', 'BLITZ', 'AGGR', 'NEUT', 'CONS'].every(w => g[w].hasData)); // 자료는 그대로 받음
+  const h = await run({ AGGR: 'claude-haiku-5-5', NEUT: 'claude-sonnet-5-5' }); // 모델이 다르면 서로 못 읽음 → 나눠 쓰지 않음
+  assert.deepEqual(['AGGR', 'NEUT'].map(w => h[w].shared), [false, false]);
+  assert.ok(h.AGGR.hasData && h.NEUT.hasData);
+});

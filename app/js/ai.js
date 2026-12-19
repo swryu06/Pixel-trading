@@ -10,6 +10,7 @@ export class AI {
   }
   get ready() { return !!this.claude; }
   get caches() { return !!this.claude; } // 🤝 진짜 Claude 면 회의 자료 캐시를 위해 동시 요청을 살짝 엇갈려 보냄
+  models(who) { return this.claude?.modelFor(who); } // 직원이 쓰는 모델 (캐시를 나눠 쓸 수 있는지 볼 때)
   async ask(opts) {
     if (!this.claude) throw new Error('설정에서 Claude 키를 넣어 주세요');
     return this.claude.ask(opts);

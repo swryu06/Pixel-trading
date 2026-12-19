@@ -475,8 +475,7 @@ export async function runResearch(llm, ctx, io) {
       try {
         const t = (await llm.ask({
           system: preamble('BLITZ', ctx) + '\n트레이더입니다. 동료가 타이밍 이유(꼭대기 추격·바로 위 저항)로 지금은 관망(HOLD)으로 판정했습니다. 판정은 바꾸지 말고, 조건이 맞으면 살 대기 작전 가격만 차트 숫자로 정합니다. ' + dyn(`관망한 사람: ${from} · 이유: ${riskKo(j.risk_codes)}`) + waitRule(ctx.cfg) + ' 가격을 적었다면 그 가격에 들어갔을 때의 손절가(stop_price)와 목표가(target_price)도 적으세요 (목표는 손절 폭의 1.5배 이상). 대기 작전이 말이 안 되면 모두 0.',
-          shared: dataText,
-          user: `${from} 판정: ${cj({ verdict: j.verdict ?? j.decision, risk_codes: j.risk_codes, risk_evidence: j.risk_evidence, summary: j.summary })}\n현재가 ${pick.ticker.price}원.`,
+          user: `${dataText}\n\n${from} 판정: ${cj({ verdict: j.verdict ?? j.decision, risk_codes: j.risk_codes, risk_evidence: j.risk_evidence, summary: j.summary })}\n현재가 ${pick.ticker.price}원.`,
           schema: obj({ wait_price: num, ...(sc ? { breakout_price: num } : {}), stop_price: num, target_price: num, rationale: str, summary: str }),
           effort: 'medium', who: 'BLITZ',
         })).json;
@@ -499,8 +498,7 @@ export async function runResearch(llm, ctx, io) {
       system: preamble('BLITZ', ctx) + (sc
         ? `\n⚡스캘핑 전문 트레이더입니다. 매매 계획을 숫자로 냅니다. 손절가는 1분봉·5분봉의 최근 저점과 5분봉 ATR(아래 [지금 상황]의 값)을 보고 현재가 아래 ${SCALP.stopMin}~${SCALP.stopMax}% 안에서 정하고, 목표가는 손절 폭의 ${SCALP.targetMult}배 이상이면서 ${SCALP.maxMin}분 안에 닿을 만한 곳(최근 1시간 고점·저항 근처)이어야 합니다. 체결 밀림을 생각해 너무 빡빡한 손절은 피하세요. simRef.stopTable 은 실제 5분봉에서 센 "20분 안에 그냥 흔들림으로 손절될 확률(noiseStopIn20m)"이니, 손절은 simRef.recommendStopPct(아래 [지금 상황]의 값)보다 좁게 잡지 마세요. 박스 돌파(simRef.breakout)로 사는 거면 손절은 박스 상단(boxTop) 조금 아래가 자연스럽습니다. 크기는 코드가 변동성 날씨·급등 후보 여부로 따로 줄이니 size_pct 에 다시 반영하지 마세요.` + dyn(`5분봉 ATR ${pick.sf?.m5?.atrPct ?? pick.sim?.atr5 ?? '?'}%, simRef.recommendStopPct ${pick.sim?.stopPct ?? '?'}%.`)
         : `\n매매 계획을 숫자로 냅니다. 손절가는 최근 저점·VWAP·ATR(15분봉, 아래 [지금 상황]의 값)을 보고 정하고, 목표가는 손절 폭의 1.5배 이상이어야 합니다. 남은 시간 안에 닿을 만한 목표여야 합니다.` + dyn(`15분봉 ATR ${pick.f.atr} (${pick.f.atrPct}%).`)),
-      shared: dataText,
-      user: `ZEN 판정: ${cj(z)}\n현재가 ${pick.ticker.price}원. 하루 95% VaR ${pick.risk?.var_95_1d_pct ?? '?'}%.`,
+      user: `${dataText}\n\nZEN 판정: ${cj(z)}\n현재가 ${pick.ticker.price}원. 하루 95% VaR ${pick.risk?.var_95_1d_pct ?? '?'}%.`,
       schema: obj({ stop_price: num, target_price: num, size_pct: num, rationale: str, summary: str }),
       effort: 'medium', who: 'BLITZ',
     })).json;
@@ -520,11 +518,15 @@ export async function runResearch(llm, ctx, io) {
         CONS: '보수형입니다. 회사 돈을 지키는 쪽을 대변합니다: 이 거래가 실패할 구체적인 경로(체결 밀림, 꼭대기 추격, 뉴스 뒤집힘, 변동성)를 찾고 작게 들어가거나 빠질 이유를 대세요. 막연한 불안이 아니라 데이터로 말하세요. premortem 에 "이 거래가 실패했다면 이유는?"(사전 부검)을 한두 문장으로 적습니다.',
       };
       ['AGGR', 'NEUT', 'CONS'].forEach(a => io.busy(a, true));
+      // 💾 캐시는 모델·답변 양식·생각 깊이가 똑같은 요청끼리만 읽힘 → 같은 모델·같은 양식인 태오·서진만 회의 자료를 나눠 씀
+      //  (서진이 2.5초 늦게 출발해 태오가 올린 자료를 읽음). 민호는 양식(사전 부검)이 달라 못 읽으니 저장값(1.25배)을 안 냄
+      const pairOk = who => who !== 'CONS' && (llm.models?.('AGGR') ?? 'a') === (llm.models?.('NEUT') ?? 'a');
       views = Object.fromEntries(await Promise.all(Object.entries(STANCE).map(async ([who, st]) => {
         try {
+          if (who === 'NEUT' && pairOk(who) && llm.caches) await sleep(SHARED_STAGGER_MS);
           const r = (await llm.ask({
             system: preamble(who, ctx) + `\n리스크 팀의 ${st} view 는 한두 문장으로 핵심만. approve 는 이 거래에 찬성(true)/반대(false), size_multiplier 는 당신이 권하는 크기 배수(0.25~1). 반대(approve=false)하려면 risk_codes 에서 데이터로 확인된 위험을 고르고 risk_evidence 에 근거 ID를 적으세요. 못 고르면 반대가 아니라 작은 크기를 권하세요. 최종 결정은 승우가 세 의견을 듣고 내립니다.` + RISK_LIST + scRisk + (strong ? ' ⭐ 이번 후보는 팀 점수가 압도적입니다: 반대보다 크기 줄이기를 먼저 쓰세요.' : ''),
-            shared: dataText, user: riskMore, schema: obj({ view: str, key_risk: str, approve: bool, risk_codes: arr({ type: 'string', enum: RISK_KEYS }), risk_evidence: str, size_multiplier: num, ...(who === 'CONS' ? { premortem: str } : {}) }),
+            ...(pairOk(who) ? { shared: dataText, user: riskMore } : { user: `${dataText}\n${riskMore}` }), schema: obj({ view: str, key_risk: str, approve: bool, risk_codes: arr({ type: 'string', enum: RISK_KEYS }), risk_evidence: str, size_multiplier: num, ...(who === 'CONS' ? { premortem: str } : {}) }),
             effort: 'low', maxTokens: 1500, tier: 'debate', who,
           })).json;
           r.size_multiplier = clamp(r.size_multiplier || 0.5, 0.25, 1);

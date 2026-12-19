@@ -85,10 +85,13 @@ export class LLM {
     const content = moved.length ? `[지금 상황]\n${moved.join('\n')}\n\n${user}` : user;
     return { system: sys, messages: [{ role: 'user', content }], hot };
   }
+  modelFor(who, tier, force) {
+    return (PRICES[force] ? force : '') || (PRICES[this.agentModels[who]] ? this.agentModels[who] : '') || (tier === 'collect' && this.collectModel) || this.model;
+  }
   // schema 가 있으면 JSON 으로 받습니다. tools 가 있으면(웹 검색) 텍스트로 받습니다.
   // who: 직원 이름. ⚙에서 직원별로 고른 모델이 있으면 그걸 씁니다 (자료 수집 직원만)
   async ask({ system, user, schema, effort = 'medium', tools, maxTokens = 16000, tier, who, model: force, noThink = false, shared = '' }) {
-    const model = (PRICES[force] ? force : '') || (PRICES[this.agentModels[who]] ? this.agentModels[who] : '') || (tier === 'collect' && this.collectModel) || this.model;
+    const model = this.modelFor(who, tier, force);
     if (!this.client) throw new Error('Claude API 키가 없습니다');
     const built = this.build(system, user, Date.now(), shared), messages = built.messages; system = built.system;
     const output_config = { effort };
