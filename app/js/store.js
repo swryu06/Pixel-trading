@@ -48,7 +48,7 @@ export const DEFAULT_SETTINGS = {
   model: 'claude-opus-5-5',
   favorites: ['BTC', 'ETH', 'XRP', 'SOL'],
   // 자료 수집 직원별 모델: 판단이 필요한 뉴스·차트는 Sonnet, 숫자를 읽는 수급·심리·파생은 Haiku (토론·결정은 model)
-  agentModels: { NOVA: 'claude-sonnet-5-5', TARO: 'claude-sonnet-5-5', DIANA: 'claude-haiku-5-5', VIBE: 'claude-haiku-5-5', LEVI: 'claude-haiku-5-5', BULL: 'claude-sonnet-5-5', BEAR: 'claude-sonnet-5-5', BLITZ: 'claude-sonnet-5-5', AGGR: 'claude-sonnet-5-5', NEUT: 'claude-sonnet-5-5', CONS: 'claude-sonnet-5-5' }, // 💸 도현(판정)·준혁(최종)은 위 model(Opus)
+  agentModels: { NOVA: 'claude-sonnet-5-5', TARO: 'claude-sonnet-5-5', DIANA: 'claude-haiku-5-5', VIBE: 'claude-haiku-5-5', LEVI: 'claude-haiku-5-5', BULL: 'claude-sonnet-5-5', BEAR: 'claude-sonnet-5-5', BLITZ: 'claude-sonnet-5-5', AGGR: 'claude-haiku-5-5', NEUT: 'claude-haiku-5-5', CONS: 'claude-sonnet-5-5' }, // 💸 도현(판정)·준혁(최종)은 위 model(Opus)
   timeStopMin: 150,               // 시간 손절: 이 시간(분) 지나도 0.5R 못 가면 정리 (0=끔)
   partialTakePct: 50,             // 목표가에서 이만큼(%) 먼저 팔고 나머지는 추적 손절 (0=끔, 전량 익절)
   coinMode: 'auto',               // auto: 거래대금 상위 + 고른 코인 / only: 고른 코인만
@@ -127,6 +127,17 @@ function simMinWin50() {
   } catch { /* 그대로 둠 */ }
 }
 simMinWin50();
+// 💸 태오·서진(리스크팀 공격·중립) 기본 모델 Sonnet → Haiku (한 번만. 예전 기본값 그대로인 경우만 바꿈, 직접 고른 값은 둠)
+export function riskHaiku() {
+  if (!ls) return;
+  try {
+    const raw = ls.getItem('pt.settings'); if (!raw) return;
+    const v = JSON.parse(raw); if (v.riskHaikuV >= 1) return;
+    for (const a of ['AGGR', 'NEUT']) if (v.agentModels?.[a] === 'claude-sonnet-5-5') v.agentModels[a] = 'claude-haiku-5-5';
+    v.riskHaikuV = 1; ls.setItem('pt.settings', JSON.stringify(v));
+  } catch { /* 그대로 둠 */ }
+}
+riskHaiku();
 export const settings = () => load('settings', DEFAULT_SETTINGS);
 export const saveSettings = s => save('settings', s);
 export const state = () => load('state', DEFAULT_STATE);

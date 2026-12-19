@@ -443,7 +443,7 @@ export async function runResearch(llm, ctx, io) {
           system: preamble(side, ctx) + '\n' + role + ' 첫 문장은 결론 한 줄(40자 안팎, 근거 ID 없이)로 쓰고, 이어서 근거 2~3문장(근거 ID 인용 필수).',
           shared: dataText,
           user: `지금까지 토론:\n${prev || '(첫 라운드: 상대 의견을 보지 않고 양쪽이 동시에 첫 주장을 냅니다)'}`,
-          effort: 'medium', maxTokens: 4000, tier: 'debate', who: side,
+          effort: 'low', maxTokens: 4000, tier: 'debate', who: side, // 💸 토론 답은 몇 문장이라 생각은 짧게
         });
         return [side, r1.text];
       }));
