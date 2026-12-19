@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { simTrade, runGrid, btTrades, combos, openedOf } from '../../app/js/backtest.js';
-import { duelOf, logDuel, duels, duelDue, scoreDuel, saveDuel, duelStats } from '../../app/js/duel.js';
+import { duelOf, logDuel, duels, duelDue, scoreDuel, saveDuel, duelStats, teamCostDiff, teamVsCode } from '../../app/js/duel.js';
 import { save } from '../../app/js/store.js';
 
 const kst = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19);
@@ -76,4 +76,27 @@ test('그림자 대결: 기록 → 1시간 뒤 같은 규칙으로 채점 → �
   logDuel({ ...d2, at: t0 + 5000 });
   saveDuel(t0 + 5000, null, t0 + 16 * 3600e3);
   assert.equal(duels().length, 2);
+});
+
+test('🏢 지금 팀 vs 코드 결재 팀: 성안 계획 채점 · 회의 합계 · 아낀 비용', () => {
+  save('duel', []);
+  const picks = [{ market: 'KRW-A', sim: { stopPct: 1, targetPct: 1.7 } }, { market: 'KRW-B', sim: { stopPct: 1, targetPct: 1.7 } }];
+  const board = [{ market: 'KRW-A', name: 'A', total: 3, price: 1000 }, { market: 'KRW-B', name: 'B', total: 2, price: 1000 }];
+  // 성안이 손절 0.5%로 잡음 → 4분째 0.6% 하락에 손절 (시완 계획 1%면 안 걸림)
+  const d = duelOf({ board, decision: 'BUY', market: 'KRW-A', name: 'A' }, picks, 2.5, t0, { teamPlan: { stopPct: 0.5, targetPct: 0.85 }, cost: 420 });
+  assert.deepEqual([d.teamPlan.stopPct, d.cost], [0.5, 420]);
+  const bars = mk(70, i => i === 3 ? [1000, 994, 996] : i === 10 ? [1018, 1000, 1015] : [1001, 999, 1000]);
+  const r = scoreDuel(d, () => bars, 0.2);
+  assert.deepEqual(r, { topRet: 1.5, aiRet: 1.5, teamRet: -0.7 });
+  // 회의 3번: ① 위 회의 ② 팀은 안 샀고 코드는 삼 ③ 팀은 샀고 코드는 기준 미달이라 안 삼
+  const done = [{ ...d, ...r }, { at: 2, top: 'KRW-A', pass: true, topRet: -1.2, cost: 80 }, { at: 3, top: 'KRW-B', pass: false, topRet: 0.4, ai: 'KRW-B', aiRet: 0.9, cost: 500 }];
+  const t = teamVsCode(done);
+  assert.deepEqual([t.n, t.teamSum, t.codeSum, t.teamBuys, t.codeBuys, t.teamWin, t.codeWin], [3, 0.2, 0.3, 2, 2, 50, 50]);
+  assert.deepEqual(t.plan, { n: 1, team: -0.7, code: 1.5 });
+  assert.deepEqual(t.cost, { n: 3, sum: 1000, avg: 333 });
+  // 회의 전·후 비용 차이: 분석가(민재 TARO·기찬 NOVA) 비용은 빼고 토론·결재 팀만
+  assert.equal(teamCostDiff({ D: { TARO: 100, BULL: 50 } }, { D: { TARO: 300, BULL: 80, ACE: 200, ZEN: 90 } }, 'D'), 320);
+  assert.equal(teamCostDiff({}, { D: { ACE: 10.4 } }, 'D'), 10);
+  logDuel(d); saveDuel(d.at, r);
+  assert.equal(duelStats().team.n, 1);
 });
