@@ -1,4 +1,4 @@
-// 차트 탭: 빗썸 분봉 캔들 + 거래대금 + EMA20 + 보유 코인의 진입·손절·목표선 (TradingView Lightweight Charts)
+// 차트 탭: 빗썸 분봉 캔들 + 거래대금 + EMA20 · MA50 + 보유 코인의 진입·손절·목표선 (TradingView Lightweight Charts)
 import { normCandles } from './ta.js';
 
 export const UNITS = [[1, '1분'], [5, '5분'], [15, '15분'], [60, '1시간']];
@@ -18,6 +18,12 @@ export function chartCoins(st, lastResult, keep = null) {
   return out;
 }
 
+// 단순 이동평균 (앞쪽 n−1개 봉은 값 없음 → null)
+export function sma(xs, n) {
+  const out = []; let sum = 0;
+  xs.forEach((x, i) => { sum += x; if (i >= n) sum -= xs[i - n]; out.push(i >= n - 1 ? sum / n : null); });
+  return out;
+}
 export function ema(xs, n) {
   const k = 2 / (n + 1), out = []; let e;
   for (const x of xs) { e = e === undefined ? x : x * k + e * (1 - k); out.push(e); }
@@ -101,6 +107,7 @@ export class ChartView {
     this.vol = this.chart.addSeries(L.HistogramSeries, { priceScaleId: 'vol', priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false });
     this.chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
     this.e20 = this.chart.addSeries(L.LineSeries, { color: '#f3ead2aa', lineWidth: 1, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
+    this.m50 = this.chart.addSeries(L.LineSeries, { color: '#ffa64dcc', lineWidth: 1, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
     this.markers = L.createSeriesMarkers ? L.createSeriesMarkers(this.candles, []) : null;
     this.chart.subscribeCrosshairMove(p => {
       const i = p?.time != null ? this.cs.findIndex(c => kstSec(c.t) === p.time) : -1;
@@ -128,6 +135,8 @@ export class ChartView {
     this.vol.setData(cs.map(c => ({ time: kstSec(c.t), value: c.value, color: (c.close >= c.open ? this.up : this.dn) + '66' })));
     const e = ema(cs.map(c => c.close), 20);
     this.e20.setData(cs.map((c, i) => ({ time: kstSec(c.t), value: e[i] })));
+    const m = sma(cs.map(c => c.close), 50);
+    this.m50.setData(cs.map((c, i) => m[i] == null ? null : { time: kstSec(c.t), value: m[i] }).filter(Boolean));
     // 보유 코인: 진입·손절·목표 점선
     this.dropLines();
     const L3 = [...(pos ? [[pos.entry, css('--acc') || '#ffd23f', '진입'], [pos.stop, this.dn, '손절'], [pos.target, css('--ok') || '#5ee07a', '목표']] : []),
@@ -157,7 +166,7 @@ export class ChartView {
     this.candles.priceScale().applyOptions({ autoScale: true });
     this.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, this.cs.length - 90), to: this.cs.length + 3 });
   }
-  clear() { this.seq++; this.cs = []; this.key = ''; this.marks = []; if (this.chart) { this.dropLines(); this.markers?.setMarkers([]); } if (this.chart) { this.candles.setData([]); this.vol.setData([]); this.e20.setData([]); } this.info.textContent = '차트 불러오는 중…'; }
+  clear() { this.seq++; this.cs = []; this.key = ''; this.marks = []; if (this.chart) { this.dropLines(); this.markers?.setMarkers([]); } if (this.chart) { this.candles.setData([]); this.vol.setData([]); this.e20.setData([]); this.m50.setData([]); } this.info.textContent = '차트 불러오는 중…'; }
   showInfo(s) {
     if (!s) return;
     const chg = (s.close / s.open - 1) * 100;

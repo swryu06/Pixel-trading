@@ -1,7 +1,7 @@
 // 📈 차트 정리: 봉 순서·중복, 매매 표시, 보던 코인 유지
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanBars, tradeMarks, barSec, kstSec, chartCoins } from '../../app/js/chart.js';
+import { cleanBars, tradeMarks, barSec, kstSec, chartCoins, sma } from '../../app/js/chart.js';
 
 const bar = (t, c = 100) => ({ t, open: c, high: c + 1, low: c - 1, close: c, value: 1 });
 
@@ -39,4 +39,8 @@ test('tradeMarks: 지금 보유 중인 코인은 산 시점에 "매수 (보유 �
   const ms = tradeMarks([], 'KRW-A', 5, t0, t1, 'G', 'R', [{ market: 'KRW-A', openedAt: at }, { market: 'KRW-B', openedAt: at }]);
   assert.equal(ms.length, 1); assert.equal(ms[0].text, '매수 (보유 중)'); assert.equal(ms[0].time, barSec(at, 5)); assert.equal(ms[0].shape, 'arrowUp');
   assert.equal(tradeMarks([], 'KRW-A', 5, t0, t1, 'G', 'R', [{ market: 'KRW-A', openedAt: Date.parse('2026-12-19T12:00:00+09:00') }]).length, 0, '봉 범위 밖은 안 그림');
+});
+
+test('sma: MA50 같은 단순 이동평균 (앞쪽은 값 없음)', () => {
+  assert.deepEqual(sma([1, 2, 3, 4, 5], 3), [null, null, 2, 3, 4]);
 });
