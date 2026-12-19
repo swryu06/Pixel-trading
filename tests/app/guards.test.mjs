@@ -399,3 +399,13 @@ test('💳 API 충전금 부족: 알림 한 번 · 30분 쉼 · 지금 분석은
   assert.equal(e.st.credit, undefined);
   assert.ok(said.some(([, t]) => /충전 확인/.test(t)));
 });
+
+test('🧭 다시 켜기: 쉬는 유형을 바로 켜고 지금부터 새로 채점', async () => {
+  const J = await import('../../app/js/journal.js');
+  const { save, load } = await import('../../app/js/store.js');
+  save('entryOff', { upbit: { until: Date.now() + 86400e3, why: '최근 15번 평균 -0.4%' } });
+  assert.ok(J.entryOff({ mode: 'live' }, 'upbit'));
+  J.entryOn('upbit');
+  assert.equal(J.entryOff({ mode: 'live' }, 'upbit'), null);
+  assert.ok(load('entryOff', {}).upbit.reset > 0);
+});

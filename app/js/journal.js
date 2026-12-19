@@ -449,6 +449,8 @@ export function entryStats(mode, now = Date.now()) {
     return row;
   }).sort((a, b) => b.n - a.n);
 }
+// 대표님이 직접 다시 켬: 지금부터 새로 채점 (새 거래가 쌓여 다시 평균이 마이너스면 또 쉼)
+export function entryOn(k, now = Date.now()) { const st = load('entryOff', {}); st[k] = { reset: now, manual: true }; save('entryOff', st); }
 // 지금 이 유형으로 사도 되나? 꺼져 있으면 { until, why } (없으면 null). 판단할 때 상태를 저장함
 export function entryOff(cfg, k, now = Date.now()) {
   if (!k || cfg.entryAuto === false || KEEP_ON.has(k)) return null;
