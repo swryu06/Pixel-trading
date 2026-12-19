@@ -6,6 +6,7 @@
 //  수칙은 판단 습관만 바꿉니다. 손절·크기·한도 같은 숫자 규칙은 코드가 지키므로 그런 수칙은 버립니다.
 import { load, save } from './store.js';
 import { trades, preds } from './journal.js';
+import { nameOf } from './names.js';
 
 export const REVIEW = { every: 3, maxPerDay: 6, idleMin: 120, perAgent: 3, minN: 10, minGap: 0.25, predMinN: 20, predHitGap: 10, keepWatch: 20 };
 export const REVIEW_MODEL = 'claude-sonnet-5-5';
@@ -45,8 +46,8 @@ export function tradeRows(list = trades()) {
   add('hold:short', '10분 안에 끝난 거래', t => t.holdMin <= 10);
   for (const [a, b] of [[0, 6], [6, 12], [12, 18], [18, 24]]) add(`hour:${a}`, `${a}~${b}시(한국)에 끝난 거래`, t => { const h = kstHour(t.at); return h >= a && h < b; });
   for (const a of ANALYST) {
-    add(`v:${a}:hi`, `${a}가 +2점 가까이 준 코인`, t => scoreOf(t.views?.[a]) >= 1.5);
-    add(`v:${a}:lo`, `${a}가 0점 이하로 본 코인`, t => { const s = scoreOf(t.views?.[a]); return s != null && s <= 0; });
+    add(`v:${a}:hi`, `${nameOf(a)} 점수가 +2점 가까이인 코인`, t => scoreOf(t.views?.[a]) >= 1.5);
+    add(`v:${a}:lo`, `${nameOf(a)} 점수가 0점 이하인 코인`, t => { const s = scoreOf(t.views?.[a]); return s != null && s <= 0; });
   }
   const all = ts.map(t => t.pct);
   return conds.map(c => {
@@ -64,7 +65,7 @@ export function predRows(list = preds()) {
     const base = hitOf(ps);
     for (const [k, ko, f] of [['up2', '+2점 가까이(강한 상승)', p => p.score >= 1.5], ['up1', '+0.5~1.5점(약한 상승)', p => p.score > 0 && p.score < 1.5], ['dn', '0점 아래(하락)', p => p.score < 0]]) {
       const x = ps.filter(f);
-      out.push({ id: `p:${a}:${k}`, agent: a, label: `${a} 예측 ${ko}`, n: x.length, avg: avg(x.map(p => p.ret)), hit: hitOf(x), base });
+      out.push({ id: `p:${a}:${k}`, agent: a, label: `${nameOf(a)} 예측 ${ko}`, n: x.length, avg: avg(x.map(p => p.ret)), hit: hitOf(x), base });
     }
   }
   return out;
