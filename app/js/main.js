@@ -874,13 +874,40 @@ $('#t-claude').onclick = async () => {
 };
 
 // ── 근무 시작 · 화면 켜두기
-let wake = null;
-async function keepAwake() {
-  try { if ('wakeLock' in navigator && document.visibilityState === 'visible') { wake = await navigator.wakeLock.request('screen'); } } catch { /* 지원 안 함: 설정 > 디스플레이 > 자동 잠금 '안 함' */ }
+//  ① 화면 켜두기(Wake Lock): 절전 모드 등으로 풀리면 바로·20초마다 다시 걺
+//  ② 보조: 소리 없는 아주 작은 영상을 반복 재생 (아이폰은 영상이 재생 중이면 화면을 잘 안 끔). 근무 시작 버튼을 누를 때 같이 켬
+let wake = null, awakeVid = null, awakeWarnAt = 0;
+function vidOn() {
+  try {
+    if (!awakeVid) {
+      awakeVid = document.createElement('video');
+      awakeVid.muted = true; awakeVid.loop = true; awakeVid.playsInline = true;
+      for (const a of ['muted', 'playsinline', 'webkit-playsinline']) awakeVid.setAttribute(a, '');
+      awakeVid.src = 'keepawake.mp4';
+      awakeVid.style.cssText = 'position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:0.01;pointer-events:none;z-index:-1';
+      document.body.appendChild(awakeVid);
+    }
+    if (awakeVid.paused) awakeVid.play()?.catch?.(() => {});
+  } catch { /* 영상 재생 못 함 */ }
 }
+function letSleep() { try { wake?.release?.(); } catch { /* 이미 풀림 */ } wake = null; awakeVid?.pause(); }
+async function keepAwake() {
+  if (document.visibilityState !== 'visible') return;
+  vidOn(); // 버튼 누른 순간(await 전)에 재생을 시작해야 아이폰이 허용함
+  if (wake && !wake.released) return;
+  if (!('wakeLock' in navigator)) return;
+  try {
+    wake = await navigator.wakeLock.request('screen');
+    wake.addEventListener('release', () => { if (engine.timer && document.visibilityState === 'visible') setTimeout(keepAwake, 1000); });
+  } catch {
+    wake = null;
+    if (awakeVid?.paused !== false && Date.now() - awakeWarnAt > 30 * 60e3) { awakeWarnAt = Date.now(); ui.say('WATCH', '🔋 화면 꺼짐 방지가 막혔어요 (절전 모드일 수 있음). 충전기를 꽂고, 설정 > 디스플레이 및 밝기 > 자동 잠금을 \'안 함\'으로 해 주세요.'); }
+  }
+}
+setInterval(() => { if (engine.timer) keepAwake(); }, 20e3); // 근무 중엔 20초마다 확인해서 풀렸으면 다시 걺
 $('#b-start').onclick = async () => {
   beep([[660, .05], [880, .08]]);
-  if (engine.timer) { engine.stop(); wake?.release?.(); wake = null; ui.say('ACE', '오늘 근무를 멈춥니다. 보유 코인 감시도 멈추니 주의해 주세요.'); render(); return; }
+  if (engine.timer) { engine.stop(); letSleep(); ui.say('ACE', '오늘 근무를 멈춥니다. 보유 코인 감시도 멈추니 주의해 주세요.'); render(); return; }
   await keepAwake();
   engine.start();
   ui.say('ACE', { live: '실전 근무 시작합니다. 결재 요청이 오면 확인 부탁드립니다.', hand: '근무 시작합니다. 살 때·팔 때 알려 드리면 빗썸 앱에서 주문해 주세요. 화면은 켜 두세요.' }[engine.cfg.mode] || '가상 매매로 근무 시작합니다.');
@@ -918,7 +945,7 @@ ui.autoStopped = () => exitSleep(); // 오토가 끝나거나 긴급정지되면
 // 오토 종료 정리까지 끝나면: 근무를 멈추고 화면 꺼짐 방지를 풀어 아이폰이 스스로 잠기게 (배터리)
 ui.autoDone = allSold => {
   if (!allSold) return;
-  engine.stop(); wake?.release?.(); wake = null;
+  engine.stop(); letSleep();
   exitSleep(); render();
 };
 
