@@ -167,6 +167,15 @@ test('⭐ 점수대별 채점: 높은 점수가 실제로 낫지 않으면 가�
   save('preds', [...Array(5)].map(() => P(4, -1)));
   assert.equal(J.strongOn(cfg), true); // 15건 전엔 유지
   assert.equal(J.strongOn({ ...cfg, strongBonus: false }), false);
+  // 🎯 점수를 믿을 만한가: 기준 위(통과+⭐) vs 미달 + 상관
+  save('preds', [...Array(20)].map(() => P(1, -0.3)).concat([...Array(10)].map(() => P(2.5, 0.3)), [...Array(10)].map(() => P(4, 0.8))));
+  b = J.scoreBands(cfg);
+  assert.equal(b.above.n, 20); assert.equal(b.trust, 'good'); assert.equal(b.gap, 0.85); assert.ok(b.r > 0.8);
+  save('preds', [...Array(20)].map(() => P(1, 0.2)).concat([...Array(20)].map(() => P(3, 0.2))));
+  assert.equal(J.scoreBands(cfg).trust, 'flat');
+  save('preds', [...Array(20)].map(() => P(1, 0.5)).concat([...Array(20)].map(() => P(3, 0.1))));
+  assert.equal(J.scoreBands(cfg).trust, 'bad');
+  save('preds', [P(1, 0.5)]); assert.equal(J.scoreBands(cfg).trust, 'few');
   save('preds', []);
 });
 

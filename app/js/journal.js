@@ -261,7 +261,18 @@ export function scoreBands(cfg, last = 600) {
   const why = s.n < STRONG.minN ? `기준+${STRONG.margin} 이상 점수 ${s.n}/${STRONG.minN}건 (쌓이면 검증)`
     : off ? `✗ 높은 점수 뒤 평균 ${s.avg}%로 ${s.avg <= 0 ? '마이너스' : `기준 근처 점수(${base}%)보다 못함`} → 가산점 자동 꺼짐`
     : `✓ 높은 점수 뒤 평균 ${s.avg}% (기준 근처 ${b.pass.avg ?? '—'}%) → 가산점 유지`;
-  return { ...b, off, why, n: ps.length };
+  // 🎯 점수를 믿을 만한가: 기준을 넘은 후보(통과+⭐)가 기준 미달보다 실제로 더 올랐나 + 점수↔수익 상관 (0 근처면 점수가 결과와 무관)
+  const above = row(ps.filter(p => p.total >= p.need));
+  let r = null;
+  if (ps.length >= 10) {
+    const xs = ps.map(p => p.total - p.need), ys = ps.map(p => p.ret), mx = xs.reduce((t, v) => t + v, 0) / xs.length, my = ys.reduce((t, v) => t + v, 0) / ys.length;
+    let sxy = 0, sxx = 0, syy = 0;
+    for (let i = 0; i < xs.length; i++) { sxy += (xs[i] - mx) * (ys[i] - my); sxx += (xs[i] - mx) ** 2; syy += (ys[i] - my) ** 2; }
+    r = sxx && syy ? +(sxy / Math.sqrt(sxx * syy)).toFixed(2) : null;
+  }
+  const w = b.weak, gap = above.n && w.n ? +(above.avg - w.avg).toFixed(2) : null;
+  const trust = above.n < 20 || w.n < 20 ? 'few' : gap > 0.1 && (r == null || r > 0.05) ? 'good' : gap < -0.1 ? 'bad' : 'flat';
+  return { ...b, above, r, gap, trust, off, why, n: ps.length };
 }
 export const strongOn = cfg => cfg.strongBonus !== false && !scoreBands(cfg).off;
 
