@@ -4,7 +4,7 @@ import { bithumbFor } from './bithumb.js';
 import { AI } from './ai.js';
 import { snapshot, coinPick, isStable } from './market.js';
 import { simReport, scalpReport } from './simtalk.js';
-import { runResearch, reflect, reflectReq, scoreNeed, recheckWait, runSellMeeting, waitBase, pct100, riskKo } from './agents.js';
+import { runResearch, reflect, reflectReq, scoreNeed, recheckWait, runSellMeeting, waitBase, pct100, riskKo, EXTRA } from './agents.js';
 import { SELL, CHOICES, DECISION_LABEL, kindOf, softSignal, normalize, ACT_SELLS, sellTooEarly, weakSoft } from './sellmeet.js';
 import { bookImbalance } from './ta.js';
 import { phase, toHM, addExtra, endExtra } from './schedule.js';
@@ -773,6 +773,7 @@ export class Engine {
         newsCache: S.load('newsCache', null), saveNews: c => S.save('newsCache', c),
         reuse: { get: who => S.load('reuse', {})[who] || null, set: (who, r) => { const all = S.load('reuse', {}); all[who] = r; S.save('reuse', all); } },
         ...(snap.scalpRef ? { tapeRead: () => readTape(this.api, snap.picks) } : {}),
+        ...(this.cfg.extraBuy !== false && this.cfg.mode !== 'hand' ? { extraOk: () => this.extraOk() } : {}),
         ...(snap.scalpRef && this.cfg.mode !== 'hand' && this.cfg.scout !== false ? { scout: (pick, total, need) => this.scout(pick, total, need) } : {}),
       };
       this.scoutId = null; this.stageWho = 'SIM';
@@ -790,7 +791,7 @@ export class Engine {
       };
       const res = await runResearch(this.llm, ctx, io);
       res.lessonIds = [...shown];
-      for (const x of [...(res.waits || []), ...(res.others || [])]) if (x) x.lessonIds = res.lessonIds;
+      for (const x of [...(res.waits || []), ...(res.others || []), ...(res.extras || [])]) if (x) x.lessonIds = res.lessonIds;
       const top = res.board?.[0]?.total ?? null;
       this.st.lastMeet = { at: Date.now(), decision: res.decision, top, need: scoreNeed(res.regime), picks: snap.picks.map(p => ({ m: p.market, px: p.ticker.price, atr: p.f.atrPct })) };
       // 🔁 토론까지 가서 사지 않은 코인 기록 (30분 동안 같은 가격이면 다시 토론 안 함)
@@ -806,7 +807,7 @@ export class Engine {
       const price = m => res.board.find(b => b.market === m)?.price;
       for (const [src, rep] of [['TARO', res.analysts.t], ['DIANA', res.analysts.d], ['NOVA', res.analysts.n], ['LEVI', res.analysts.l], ['VIBE', res.analysts.v], ['TAPE', res.analysts.k]])
         for (const it of rep?.reused ? [] : rep?.items || []) if (it.score && price(it.market)) J.recordPrediction({ at, market: it.market, name: it.market, price: price(it.market), verdict: it.score > 0 ? 'UP' : 'DOWN', conf: null, score: it.score, src, horizonH: this.horizonH() });
-      for (const r of [res, ...(res.others || [])]) {
+      for (const r of [res, ...(res.others || []), ...(res.extras || [])]) {
         if (r.zen) J.recordPrediction({ at, market: r.market, name: r.name, price: r.pick.ticker.price, verdict: r.zen.verdict, conf: r.zen.conviction, ...(r.zen.forced ? { forced: r.zen.forced } : {}), src: 'ZEN', horizonH: this.horizonH() });
         if (r.ace) J.recordPrediction({ at, market: r.market, name: r.name, price: r.pick.ticker.price, verdict: r.ace.decision, conf: r.ace.confidence, ...(r.ace.forced ? { forced: r.ace.forced } : {}), src: 'ACE', horizonH: this.horizonH() });
       }
@@ -816,7 +817,9 @@ export class Engine {
       // ⏱ 타이밍 맛보기: 1순위가 아니어도, 점수가 압도적인데 타이밍 이유로만 보류한 후보가 있으면 일부 지금
       const tp = res.decision !== 'BUY' && isScalp(this.cfg) && this.cfg.timingProbe !== false
         ? [res, ...(res.others || [])].find(r => timingOnly(r) && !this.st.positions.some(p => p.market === r.market)) : null;
-      J.addOutcome(res.decision === 'BUY' ? (await this.propose(res)) || 'buy' : tp ? await this.timingProbe(tp) : res.reason || 'zen', meet);
+      const out = res.decision === 'BUY' ? (await this.propose(res)) || 'buy' : tp ? await this.timingProbe(tp) : res.reason || 'zen';
+      J.addOutcome(out, meet);
+      if (out === 'buy') for (const x of res.extras || []) await this.proposeExtra(x, meet);
       this.keepScout();
       this.breaker.recordToolUse('FIRM', 'cycle', { at: Date.now() }); // 한 바퀴 성공 = 진척
     } catch (e) {
@@ -940,6 +943,22 @@ export class Engine {
     return tag;
   }
 
+  // ⭐ 2등 추가 매수: 바로 사는 모드에서만, 보유 자리 1개 이상 + 하루 손실 여유(1회 위험 금액 이상)가 남아 있을 때
+  // more: 아직 안 산 매수가 몇 건 더 있는지 (회의 중엔 1등 몫 1)
+  extraOk(more = 1) {
+    if (this.cfg.extraBuy === false || this.cfg.mode === 'hand' || !(this.autoOn || this.scalpAuto)) return false;
+    if (this.st.positions.length + more + 1 > this.cfg.maxOpen) return false;
+    if (this.st.day.trades + more + 1 > this.cfg.maxTradesPerDay) return false;
+    const eq = this.equity(), base = this.st.day.startEquity || eq;
+    const lossLeft = base * this.cfg.dailyLossPct / 100 + this.st.day.realized + this.unrealized();
+    return lossLeft >= eq * this.cfg.riskPerTradePct / 100;
+  }
+  async proposeExtra(x, meet) {
+    if (!this.extraOk(0)) { this.ui.say('GUARD', `⭐ ${x.name} 추가 매수는 보유 자리나 손실 여유가 없어 건너뜁니다.`); return; }
+    this.ui.say('GUARD', `⭐ ${x.name}도 심사를 통과했습니다. 추가 매수라 평소의 ${Math.round(EXTRA.size * 100)}% 크기로 삽니다.`);
+    J.addOutcome((await this.propose({ ...x, via: x.via || this.via || 'meet' })) || 'buy', meet);
+  }
+
   async propose(res) {
     const ph = this.ph();
     const price = res.pick.ticker.price;
@@ -964,6 +983,7 @@ export class Engine {
       if (late) return late;
       ({ mult, why: multWhy } = scalpMult(res.pick));
     }
+    if (res.sizeX) { mult *= res.sizeX; multWhy.push(`⭐ 추가 매수 ×${res.sizeX}`); }
     const sz = sizePlan({ price, plan: res.plan, atrPct: scalp ? (res.pick.sf?.m5?.atrPct || res.pick.sim?.atr5 || 0.4) : res.pick.f.atrPct, cfg: this.cfg, equity: Math.min(this.equity(), this.cfg.capitalKRW * 2), cash, guardMult: res.guard.size_multiplier * (probe ? PROBE_MULT : 1) * mult, dayLossLeftKRW: lossLeft, scalp });
     if (multWhy.length && !sz.reject) this.ui.say('GUARD', `크기 조정 ×${+mult.toFixed(2)}: ${multWhy.join(', ')}`);
     if (sz.raisedFrom && !sz.reject) this.ui.say('GUARD', `🚫 찔끔 매수 방지: 줄이는 조건이 겹쳐 평소의 ${Math.round(sz.raisedFrom * 100)}%까지 작아졌지만, 최소 ${Math.round(sz.sizeK * 100)}%로 삽니다 (손절 때 손실 약 ${sz.maxLossKRW.toLocaleString()}원).`);
@@ -986,7 +1006,7 @@ export class Engine {
       views: Object.fromEntries([['TARO', res.analysts.t], ['DIANA', res.analysts.d], ['NOVA', res.analysts.n], ['LEVI', res.analysts.l], ['VIBE', res.analysts.v], ['TAPE', res.analysts.k]].map(([a, r]) => { const it = (r?.items || []).find(i => i.market === res.market); return [a, it ? `${it.score}점 ${it.view}` : '']; }).map(([a, x]) => a === 'VIBE' ? [a, `${res.regime}${x ? ' · ' + x : ''}`] : [a, x]).concat([ ['BULL', res.debate.filter(d => d.who === 'BULL').map(d => d.text).pop() || ''], ['BEAR', res.debate.filter(d => d.who === 'BEAR').map(d => d.text).pop() || '']])),
       sit: J.sitTags(res.pick), lessonIds: res.lessonIds || [],
       createdAt: Date.now(), expiresAt: Date.now() + this.cfg.approvalTimeoutMin * 60e3, scalp, via: res.via || this.via || 'meet', ...(scoutPos ? { topUp: scoutPos.id } : {}),
-      status: 'blocked', humanQA: [{ q: `${probe ? '🧪 맛보기 ' : ''}${res.name} ${sz.krw.toLocaleString()}원 매수 (손절 -${sz.stopPct}%, 목표 +${sz.targetPct}%)`, askedAt: new Date().toISOString() }],
+      status: 'blocked', humanQA: [{ q: `${res.extra ? '⭐ 추가 ' : ''}${probe ? '🧪 맛보기 ' : ''}${res.name} ${sz.krw.toLocaleString()}원 매수 (손절 -${sz.stopPct}%, 목표 +${sz.targetPct}%)`, askedAt: new Date().toISOString() }],
     };
     this.save();
     const tag = probe ? 'probe' : 'buy';

@@ -575,8 +575,23 @@ export async function runResearch(llm, ctx, io) {
     if (passes(r, ctx)) { cands.slice(i + 1).forEach(x => { notes[x.market] = '심사 안 함: 앞 순위가 통과'; }); break; }
   }
   const win = results.find(r => passes(r, ctx));
+  // ⭐ 1등을 사도, 다음 순위가 ⭐(기준 +1.5점, 위험 회피 날은 +2점) 이상이면 같은 기준으로 한 개 더 심사 (자리·손실 여유가 있을 때만)
+  const extras = [];
+  if (win && ctx.extraOk) {
+    const bar = extraBar(need, v.regime);
+    for (const c of board.filter(b => b.total >= need && !results.some(r => r.market === b.market))) {
+      if (extras.length >= EXTRA.max || c.total < bar) break;
+      const why = !ctx.extraOk() ? '보유 자리·손실 여유 없음' : reviewStop(1, ctx, Date.now() - t0, c, need);
+      if (why) { notes[c.market] = `심사 안 함: ⭐ 추가 매수 후보지만 ${why}`; break; }
+      io.say('ZEN', `${win.name}은(는) 통과했습니다. ${c.name}도 점수 ${c.total}로 ⭐ 기준(${bar}점)을 넘어 추가 매수 후보로 같은 기준으로 심사합니다.`);
+      const r = await judge(c);
+      results.push(r);
+      notes[c.market] = '⭐ 추가 심사: ' + verdictLine(r, ctx);
+      if (passes(r, ctx)) extras.push({ ...r, extra: true, sizeX: EXTRA.size });
+    }
+  }
   const main = win || results[0];
-  return { ...main, others: results.filter(r => r !== main), waits: results.map(r => r.wait).filter(Boolean), notes };
+  return { ...main, others: results.filter(r => r !== main && !extras.some(x => x.market === r.market)), extras, waits: results.map(r => r.wait).filter(Boolean), notes };
 }
 // 심사한 후보 한 줄 결과: 누가 어떤 이유로 멈췄는지
 export function verdictLine(r, ctx) {
@@ -596,6 +611,9 @@ export function passes(r, ctx) {
   const need = (ctx.needConf ?? ctx.cfg.minConfidence) - (r.strong ? STRONG.confRelief : 0);
   return r.ace.confidence >= need - (ctx.cfg.probeBand || 0);
 }
+// ⭐ 2등 추가 매수: 최대 1개, 크기는 평소의 70%, 위험 회피 날은 기준 +2점
+export const EXTRA = { max: 1, size: 0.7, riskOffMargin: 2 };
+export const extraBar = (need, regime) => need + (regime === 'risk_off' ? EXTRA.riskOffMargin : STRONG.margin);
 export const maxReview = cfg => cfg.secondLook === false ? 1 : Math.max(1, Math.min(3, Math.round(cfg.maxReview ?? 3)));
 export const REVIEW_MAX_MIN = 15;
 // i: 0부터 센 순위 (2 = 3순위). 멈출 이유가 있으면 문장, 없으면 ''

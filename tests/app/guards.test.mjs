@@ -339,3 +339,27 @@ test('➕ 가진 코인 추가 매수 · ⏱ 타이밍 맛보기', async () => {
   assert.ok(pb && pb.probe); assert.equal(pb.via, 'timing');
   assert.ok(said.some(([a, t]) => a === 'BLITZ' && /타이밍\(바로 위 저항·매도벽\)뿐/.test(t) && /1,004원을 넘으면 나머지/.test(t)));
 });
+
+test('⭐ 2등 추가 매수: 70% 크기, 자리·손실 여유 없으면 건너뜀', async () => {
+  const { e, said } = await engine();
+  Object.assign(e.cfg, { mode: 'dry', capitalKRW: 1e6, maxOpen: 3, maxTradesPerDay: 6, scout: false, btcGuard: false, maxPositionPct: 30, extraBuy: true });
+  e.st.day.trades = 0; e.st.day.realized = 0; e.st.day.startEquity = 1e6; e.st.cash = 1e6; e.st.day.aiKRW = 0; e.st.positions = [];
+  e.api = { ticker: async m => [].concat(m).map(x => ({ market: x, trade_price: 1000 })) };
+  const pick = m => ({ market: m, name: m, ticker: { price: 1000 }, seenAt: Date.now(), tape: { buyPct: 60, paceX: 1 }, sim: { stopPct: 0.8, targetPct: 1.6, atr5: 0.5 }, f: {} });
+  const res = (m, extra = {}) => ({ market: m, name: m, decision: 'BUY', regime: 'risk_on', pick: pick(m), plan: { stop_price: 992, target_price: 1016, size_pct: 100 }, guard: { size_multiplier: 1, premortem: '' }, ace: { confidence: 80 }, zen: { thesis: 't', invalidation: 'i', key_evidence: [] }, debate: [], analysts: {}, ...extra });
+  assert.equal(e.extraOk(), true);
+  assert.equal(await e.propose(res('KRW-A')), 'buy');
+  const full = e.st.positions[0].cost;
+  await e.proposeExtra(res('KRW-B', { extra: true, sizeX: 0.7 }), {});
+  assert.equal(e.st.positions.length, 2);
+  const ratio = e.st.positions[1].cost / full;
+  assert.ok(ratio > 0.6 && ratio < 0.8, `70% 근처: ${ratio}`);
+  assert.ok(said.some(([, t]) => /⭐ KRW-B도 심사를 통과/.test(t)));
+  // 자리 1개 남음 → 회의 중엔(1등 몫 1) 추가 심사 안 됨
+  assert.equal(e.extraOk(), false);
+  // 손실 여유가 1회 위험 금액보다 적으면 안 됨
+  e.st.positions = []; e.st.day.realized = -1e6 * e.cfg.dailyLossPct / 100 + 100;
+  assert.equal(e.extraOk(), false);
+  e.st.day.realized = 0; e.cfg.extraBuy = false;
+  assert.equal(e.extraOk(), false);
+});

@@ -77,6 +77,7 @@ export const DEFAULT_SETTINGS = {
   noAgain: true,                  // 🔁 30분 안에 안 사기로 한 코인이 가격 그대로면 다시 토론 안 함
   holdWeak: true,                 // 🧷 지훈 판 결정 채점이 나쁘면 약한 신호에선 팔지 않고 손절선만 올림
   dipBounce: true,                // 🪃 눌림 가격에 닿으면 바닥에서 반등 확인 뒤 삼
+  extraBuy: true,                 // ⭐ 1등을 사도 2등이 ⭐ 점수면 같은 기준으로 심사해 70% 크기로 하나 더
   reflectBatch: true,             // 📦 거래 뒤 교훈 쓰기를 Batch(반값, 몇 분 늦게)로
   reuseMin: 30,                   // ♻ 파생(헌재)·심리(영민) 분석을 같은 후보면 이 분 동안 재사용 (0이면 끔)
   sellMeet: true,                 // 📡 보유 감시 지훈: 스캘핑 보유 코인의 목표가·20분 점검·약한 신호 때 성안·민호와 빠른 매도 회의

@@ -5,6 +5,7 @@ import { runResearch, waitOf, passes } from '../../app/js/agents.js';
 import { DEFAULT_SETTINGS } from '../../app/js/store.js';
 
 const pick = (m, name, price) => ({ market: m, name, ticker: { price, chg24h: 1, value24hKRW: 1e10 }, f: { atrPct: 1, trend1h: 'up', price }, q: 0, sim: null, book: null });
+let SC = null;
 let PICKS = [pick('KRW-AAA', '에이', 1000), pick('KRW-BBB', '비비', 2000)];
 
 function fakeLLM(script) {
@@ -13,7 +14,7 @@ function fakeLLM(script) {
     calls,
     async ask({ who, schema }) {
       calls.push(who);
-      const items = PICKS.map((p, i) => ({ market: p.market, score: 2 - i * 0.25, view: '좋음', evidence: ['근거'] }));
+      const items = PICKS.map((p, i) => ({ market: p.market, score: (SC || [2, 1.75, 1.5])[i] ?? 0, view: '좋음', evidence: ['근거'] }));
       let j;
       if (who === 'VIBE') j = { regime: 'risk_on', summary: '좋음', evidence: [] };
       else if (['TARO', 'DIANA', 'LEVI', 'NOVA'].includes(who)) j = { summary: who, mood: '', news: [], items: who === 'NOVA' ? [] : items };
@@ -183,4 +184,45 @@ test('⭐ 압도적 점수: 판정·리스크·최종에 "매수가 기본" 규�
   const p2 = {}; const a2 = off.ask.bind(off); off.ask = async a => { p2[a.who] = a.system; return a2(a); };
   const r2 = await runResearch(off, ctx({ strongOn: false, cfg: { ...DEFAULT_SETTINGS, style: 'swing', relayUrl: '', riskTeam: false } }), io());
   assert.equal(r2.strong, false); assert.doesNotMatch(p2.ZEN, /⭐/);
+});
+
+test('⭐ 2등 추가 심사: 1등이 통과해도 2등이 ⭐ 점수면 같은 기준으로 심사 (최대 1개, 70%)', async () => {
+  const ace = { decision: 'BUY', confidence: 70, summary: '산다' };
+  SC = [3, 3];
+  try {
+    // 자리 여유 있음 → 2등도 심사해서 extras
+    let llm = fakeLLM({ ZEN: [ZEN('BUY'), ZEN('BUY')], BLITZ: [PLAN, PLAN], GUARD: [GUARD, GUARD], ACE: [ace, { ...ace }] });
+    const o = io();
+    let r = await runResearch(llm, ctx({ extraOk: () => true }), o);
+    assert.ok(r.board[1].total >= 2 + 1.5, `2등 점수 ${r.board[1].total}`);
+    assert.equal(r.market, 'KRW-AAA');
+    assert.equal(r.extras.length, 1);
+    assert.equal(r.extras[0].market, 'KRW-BBB');
+    assert.equal(r.extras[0].sizeX, 0.7);
+    assert.equal(r.others.length, 0);
+    assert.match(r.notes['KRW-BBB'], /^⭐ 추가 심사: ✅ 준혁 매수/);
+    assert.ok(o.said.some(([, t]) => /추가 매수 후보/.test(t)));
+    // 자리 없음 → 심사 안 함
+    llm = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], GUARD: [GUARD], ACE: [ace] });
+    r = await runResearch(llm, ctx({ extraOk: () => false }), io());
+    assert.equal(llm.calls.filter(c => c === 'ZEN').length, 1);
+    assert.equal(r.extras.length, 0);
+    assert.match(r.notes['KRW-BBB'], /보유 자리·손실 여유 없음/);
+    // extraOk 없음(수동 결재 모드) → 예전처럼
+    llm = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], GUARD: [GUARD], ACE: [ace] });
+    r = await runResearch(llm, ctx(), io());
+    assert.equal(r.notes['KRW-BBB'], '심사 안 함: 앞 순위가 통과');
+    // 2등이 ⭐ 아님 → 심사 안 함
+    SC = [3, 0.2];
+    llm = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], GUARD: [GUARD], ACE: [ace] });
+    r = await runResearch(llm, ctx({ extraOk: () => true }), io());
+    assert.equal(llm.calls.filter(c => c === 'ZEN').length, 1);
+    assert.equal(r.extras.length, 0);
+  } finally { SC = null; }
+});
+
+test('extraBar: 위험 회피 날은 +2점', async () => {
+  const { extraBar } = await import('../../app/js/agents.js');
+  assert.equal(extraBar(2, 'risk_off'), 4);
+  assert.equal(extraBar(1, 'risk_on'), 2.5);
 });
