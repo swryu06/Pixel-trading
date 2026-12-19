@@ -21,6 +21,8 @@ import * as S from './store.js';
 import { CircuitBreaker, openQuestion, waitsOnHuman } from '../vendor/upstream.mjs';
 import { registerSecrets } from './redact.js';
 import { gateState, applyGate } from './meetgate.js';
+import { upGateCheck, logUpGate, dueUpGate, scoreUpGate, reasonTag } from './upgate.js';
+import { scalpFeatures } from './ta.js';
 export const MIN_HOLD_MIN = 30; // 이보다 짧게 들고 가야 하면 회의 안 함 (기본 '반납 60분 전 신규 금지 · 30분 전 정리'와 같은 선)
 export const PROBE_MULT = 0.25; // 맛보기 매수 크기 (평소 대비)
 // ➕ 가진 코인 추가 매수: 회의가 다시 BUY 면 더 삼. 물타기(손실 중 추가)는 안 함. 한 코인 합계는 maxPositionPct 안
@@ -394,7 +396,8 @@ export class Engine {
       if (now - (this.lastNotice || 0) > UPBIT.noticeEverySec * 1e3) { this.lastNotice = now; await this.upbitNotices(now).catch(() => this.upbitEvents(now).catch(() => {})); } // 공지가 막히면 공식 마켓 목록으로
       if (scalp && (free || this.st.positions.length) && now - (this.lastUp || 0) > UPBIT.everySec * 1e3) { this.lastUp = now; await this.upbitPoll(now).catch(() => {}); }
       const ev = scalp && free && !this.busy && !this.st.pending ? this.upbitEarly(now) : null;
-      if (ev) await this.earlyMeet(ev);
+      if (ev && (ev.kind !== 'upbit' || await this.upbitGate(ev, now))) await this.earlyMeet(ev);
+      if (now - (this.lastUpScore || 0) > 5 * 60e3) { this.lastUpScore = now; this.upGateScore(now).catch(() => {}); }
     }
     if (scalp && free && !this.busy && !this.st.pending && !due && Date.now() - (this.lastSurgeCheck || 0) > 60e3) {
       this.lastSurgeCheck = Date.now();
@@ -535,6 +538,29 @@ export class Engine {
     seen[x.market] = now;
     const name = this.names?.[x.market] || x.market.slice(4);
     return { kind: 'upbit', focus: [{ market: x.market, name, lead: x }], who: 'DIANA', text: `📈 ${name}: 업비트가 1분 새 ${x.up1m > 0 ? '+' : ''}${x.up1m}% 먼저 올랐는데 빗썸은 ${x.bt1m > 0 ? '+' : ''}${x.bt1m}%예요. 두 거래소 가격 차이가 평소보다 ${(x.usualGapPct - x.gapPct).toFixed(2)}% 벌어져 바로 회의합니다.` };
+  }
+  // 🚧 업비트 선행 문턱 (시완, 0원): 회의 전에 늦었거나 질 확률 높은 신호는 거름. 통과·막힘 모두 30분 뒤 채점
+  async upbitGate(ev, now = Date.now()) {
+    if (this.cfg.upGate === false) return true;
+    const f = ev.focus[0], m = f.market;
+    try {
+      const [r1, r5, ob, fake] = await Promise.all([this.api.candles(m, 1, 120), this.api.candles(m, 5, 40), this.api.orderbook([m]).catch(() => []), fakeBreakout(this.api, m, now)]);
+      const c1 = normCandles(r1), c5 = normCandles(r5);
+      const g = upGateCheck({ lead: f.lead, fade: this.up?.fade(m, now), sf: scalpFeatures(c1, c5), c1, book: bookImbalance((ob || [])[0]), fake, rtPct: roundTripPct(this.cfg) });
+      const px = c1.at(-1)?.close || null;
+      logUpGate({ at: now, m, name: f.name, px, ok: g.ok, tags: g.why.map(reasonTag), why: g.why, info: g.info });
+      if (g.ok) { f.gate = g.info; return true; }
+      const msg = `🚧 ${f.name} 업비트 신호, 문턱에서 막았어요: ${g.why.join(' · ')}. 회의 안 엽니다 (30분 뒤 맞았는지 채점).`;
+      if (now - (this.upGateSaid || 0) > 5 * 60e3) { this.upGateSaid = now; this.ui.say('SIM', msg); } else this.log(msg);
+      return false;
+    } catch (e) { this.log(`업비트 문턱 확인 실패(${e.message}) → 그대로 회의`); return true; }
+  }
+  async upGateScore(now = Date.now()) {
+    const due = dueUpGate(now);
+    if (!due.length) return 0;
+    const ms = [...new Set(due.map(e => e.m))].slice(0, 100);
+    const ts = await this.api.ticker(ms);
+    return scoreUpGate(Object.fromEntries((ts || []).map(t => [t.market, +t.trade_price])), now);
   }
   // 회의 자료: 업비트 대비 지금 가격 · 1분 등락 · 최근 24시간 공지
   upbitInfo(m, now = Date.now()) {

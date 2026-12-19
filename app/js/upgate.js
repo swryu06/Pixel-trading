@@ -1,0 +1,87 @@
+// 🚧 업비트 선행 문턱 (시완, 코드 판단 · AI 0원)
+//  업비트가 먼저 올라 회의를 열기 전에, 이미 늦었거나 질 확률이 높은 신호는 걸러서 회의(AI 비용)도 안 엶.
+//  막은 신호·통과한 신호 모두 30분 뒤 빗썸 가격으로 채점해서, 문턱이 진짜 나쁜 걸 걸렀는지 기록 탭에서 확인.
+import { load, save } from './store.js';
+import { scalpPlan } from './sim.js';
+
+export const UPGATE = {
+  gapCostX: 1.5,     // 남은 가격 차이가 왕복 비용의 이 배수보다 작으면 "이미 따라잡음"
+  fadeShare: 0.4,    // 업비트가 1분 오른 폭의 이 비율 넘게 고점에서 꺾였으면 "되돌리는 중"
+  fadeMin: 0.2,      //   (단, 최소 이만큼 %)
+  rsiMax: 68,        // 빗썸 5분봉 RSI 이상이면 과열
+  preRunPct: 1,      // 신호 전 30분 새 이미 이만큼 올랐으면 과열 (이번 1분 움직임은 뺌)
+  noiseWin: 20,      // 20분 안에
+  noiseMax: 50,      //   손절선을 건드린 비율(%)이 이 이상이면 노이즈 손절 위험
+  spreadMax: 0.25,   // 호가 차이 %
+  askHeavy: -0.4,    // 호가 쏠림(−1 매도벽 ~ +1 매수벽)이 이 이하면 매도벽 두꺼움
+  scoreMin: 30,      // 30분 뒤 채점
+  keep: 300,
+};
+
+// 최근 1분봉에서 "아무 때나 사서 20분 안에 손절선(stopPct)을 건드린 비율" (%)
+export function noisePct(c1, stopPct, win = UPGATE.noiseWin) {
+  const bars = (c1 || []).filter(k => k && Number.isFinite(k.close) && Number.isFinite(k.low));
+  if (bars.length < win + 10) return null;
+  let n = 0, hit = 0;
+  for (let i = 0; i + win < bars.length; i++) {
+    const stop = bars[i].close * (1 - stopPct / 100);
+    n++;
+    for (let j = i + 1; j <= i + win; j++) if (bars[j].low <= stop) { hit++; break; }
+  }
+  return n ? Math.round(hit / n * 100) : null;
+}
+
+// 문턱 판단. lead: 업비트 선행 정보 {up1m, bt1m, gapPct, usualGapPct}, fade: 업비트 고점 대비 꺾인 %,
+// sf: 스캘핑 수치(scalpFeatures), c1: 빗썸 1분봉(오래된 것부터), book: {spreadPct, imbalance}, fake: 하준 가짜 돌파 결과, rtPct: 왕복 비용 %
+// 돌려줌: { ok, why: [막은 이유들], info }
+export function upGateCheck({ lead, fade = null, sf = null, c1 = [], book = null, fake = null, rtPct = 0.2 }) {
+  const why = [], info = {};
+  const gapLeft = +((lead?.usualGapPct ?? 0) - (lead?.gapPct ?? 0)).toFixed(2);
+  info.gapLeft = gapLeft;
+  if (gapLeft < rtPct * UPGATE.gapCostX) why.push(`빗썸이 거의 따라잡음 (남은 차이 ${gapLeft}% < 왕복 비용×${UPGATE.gapCostX})`);
+  if (fade != null && lead?.up1m != null) {
+    info.fade = fade;
+    if (fade >= Math.max(UPGATE.fadeMin, lead.up1m * UPGATE.fadeShare)) why.push(`업비트가 고점에서 벌써 ${fade}% 꺾임`);
+  }
+  const rsi = sf?.m5?.rsi14;
+  if (rsi != null) { info.rsi = rsi; if (rsi >= UPGATE.rsiMax) why.push(`과열 (5분봉 RSI ${rsi})`); }
+  if (sf?.ret30m != null) {
+    const pre = +(sf.ret30m - Math.max(0, lead?.bt1m || 0)).toFixed(2);
+    info.preRun = pre;
+    if (pre >= UPGATE.preRunPct) why.push(`신호 전 30분 새 이미 +${pre}%`);
+  }
+  const stopPct = scalpPlan(sf?.m5?.atrPct, rtPct).stopPct;
+  const noise = noisePct(c1, stopPct);
+  info.stopPct = +stopPct.toFixed(2); info.noise = noise;
+  if (noise != null && noise >= UPGATE.noiseMax) why.push(`최근 2시간이면 ${noise}%가 20분 안에 손절선(−${info.stopPct}%)을 건드림`);
+  if (book?.spreadPct != null && book.spreadPct > UPGATE.spreadMax) why.push(`호가 차이 넓음 (${book.spreadPct}%)`);
+  if (book?.imbalance != null && book.imbalance <= UPGATE.askHeavy) why.push(`매도벽 두꺼움 (쏠림 ${book.imbalance})`);
+  if (fake) why.push(`체결이 매도 쪽 (시장가 매수 ${fake.buyPct}%)`);
+  return { ok: !why.length, why, info };
+}
+
+// 채점 기록: 통과·막힘 모두 30분 뒤 빗썸 가격 변화
+export const upGateLog = () => load('upGate', []);
+export function logUpGate(e) { save('upGate', [...upGateLog(), e].slice(-UPGATE.keep)); }
+export function dueUpGate(now = Date.now()) { return upGateLog().filter(e => e.ret == null && now - e.at >= UPGATE.scoreMin * 60e3); }
+export function scoreUpGate(px, now = Date.now()) {
+  const list = upGateLog(); let n = 0;
+  for (const e of list) {
+    if (e.ret != null || now - e.at < UPGATE.scoreMin * 60e3) continue;
+    if (px[e.m] && e.px) { e.ret = +((px[e.m] / e.px - 1) * 100).toFixed(2); n++; }
+    else if (now - e.at > 6 * 3600e3) e.ret = 'x'; // 시세를 못 받음 → 채점 안 함
+  }
+  if (n || list.some(e => e.ret === 'x')) save('upGate', list.filter(e => e.ret !== 'x'));
+  return n;
+}
+// 기록 탭 카드: 통과 vs 막힘 30분 뒤 평균, 막은 이유별
+export function upGateStats(list = upGateLog(), rtPct = 0.2) {
+  const done = list.filter(e => typeof e.ret === 'number');
+  const grp = x => ({ n: x.length, avg: x.length ? +(x.reduce((s, e) => s + e.ret, 0) / x.length).toFixed(2) : null, up: x.length ? Math.round(x.filter(e => e.ret > rtPct).length / x.length * 100) : null });
+  const reasons = {};
+  for (const e of done.filter(e => !e.ok)) for (const w of e.tags || []) (reasons[w] ||= []).push(e);
+  return { pass: grp(done.filter(e => e.ok)), block: grp(done.filter(e => !e.ok)), wait: list.filter(e => e.ret == null).length, reasons: Object.entries(reasons).map(([k, x]) => ({ k, ...grp(x) })).sort((a, b) => b.n - a.n) };
+}
+// 이유 문장 → 짧은 태그 (통계용)
+export const reasonTag = w => /따라잡/.test(w) ? 'caught' : /꺾임/.test(w) ? 'fade' : /RSI/.test(w) ? 'rsi' : /신호 전/.test(w) ? 'prerun' : /손절선/.test(w) ? 'noise' : /호가 차이/.test(w) ? 'spread' : /매도벽/.test(w) ? 'wall' : /체결/.test(w) ? 'tape' : 'etc';
+export const TAG_KO = { caught: '이미 따라잡음', fade: '업비트 꺾임', rsi: '과열(RSI)', prerun: '이미 오른 뒤', noise: '노이즈 손절 위험', spread: '호가 차이', wall: '매도벽', tape: '매도 체결', etc: '기타' };

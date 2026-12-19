@@ -77,6 +77,7 @@ export const DEFAULT_SETTINGS = {
   noAgain: true,                  // 🔁 30분 안에 안 사기로 한 코인이 가격 그대로면 다시 토론 안 함
   holdWeak: true,                 // 🧷 지훈 판 결정 채점이 나쁘면 약한 신호에선 팔지 않고 손절선만 올림
   dipBounce: true,                // 🪃 눌림 가격에 닿으면 바닥에서 반등 확인 뒤 삼
+  upGate: true,                   // 🚧 업비트 선행 문턱: 회의 전에 시완이 늦은·꺾인·과열·노이즈·호가 나쁜 신호를 거름 (0원)
   review: true,                   // 📚 복기 회의: 새 거래 3개(또는 마지막 거래 뒤 2시간)마다 승우가 전체 누적 기록으로 직원 수칙을 고침 (Sonnet 1번)
   tradeReflect: false,            // 거래마다 교훈 한 줄 (예전 방식 · 복기 회의로 대체)
   strongFast: true,               // ⭐ 빠른 길: ⭐ 점수면 토론·도현 판정 생략 → 성안 계획·리스크 팀·승우 최종 (⭐ 검증 실패 시 같이 꺼짐)

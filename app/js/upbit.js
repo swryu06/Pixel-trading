@@ -70,6 +70,14 @@ export class UpbitLead {
     return Object.keys(last.up).map(m => ({ market: m, ...this.info(m, now) })).filter(x => x.n >= 5 && x.up1m != null
       && x.up1m >= UPBIT.leadPct && x.bt1m <= x.up1m * UPBIT.followRatio && x.usualGapPct - x.gapPct >= UPBIT.gapPct).sort((a, b) => b.up1m - a.up1m);
   }
+  // 🚧 업비트가 최근 1분 반 고점에서 얼마나 꺾였나 (%)
+  fade(m, now = Date.now()) {
+    const xs = this.h.filter(x => now - x.at <= (UPBIT.winSec + 30) * 1e3 && x.up[m]);
+    const last = this.h.at(-1)?.up[m];
+    if (!xs.length || !last) return null;
+    const peak = Math.max(...xs.map(x => x.up[m]));
+    return +((peak / last - 1) * 100).toFixed(2);
+  }
   // 보유 코인: 업비트가 먼저 빠짐
   drop(m, now = Date.now()) {
     const x = this.info(m, now);
