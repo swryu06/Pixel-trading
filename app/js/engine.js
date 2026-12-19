@@ -1191,6 +1191,7 @@ export class Engine {
       this.scoutId = id; this.prices[pick.market] = px; this.save();
       this.ui.say('BLITZ', `🚩 선발대! ${name} 점수 ${total}점(기준 ${need}) · 시장가 매수 ${t.buyPct}% · 체결 속도 ${t.paceX}배라 회의 전에 ${Math.round(f.cost).toLocaleString()}원(평소의 ${Math.round(sz.sizeK * 100)}%${why.length ? ', ' + why.join(', ') : ''})을 먼저 샀습니다. 손절 ${Math.round(stop).toLocaleString()} · 목표 ${Math.round(target).toLocaleString()}. 회의 결과로 나머지를 정합니다.`);
       this.ui.fx('buy');
+      this.ui.popup?.({ kind: 'buy', tag: 'scout', name, krw: f.cost, stopPct: +((1 - stop / f.avg) * 100).toFixed(2), targetPct: +((target / f.avg - 1) * 100).toFixed(2) });
       return { id, krw: f.cost };
     } catch (e) { this.ui.say('GUARD', `🚩 선발대 매수 실패: ${this.fail(e).message}`); return null; }
   }
@@ -1264,6 +1265,7 @@ export class Engine {
         this.prices[p.market] = now; this.save();
         this.ui.say('BLITZ', `${wasScout ? '🚩' : '➕'} ${p.name} ${wasScout ? '선발대에 이어' : '가진 코인에'} ${f.qty.toFixed(6)}개를 더 샀습니다. 합계 평균 ${Math.round(entry).toLocaleString()}원 · 손절 ${Math.round(st2).toLocaleString()} · 목표 ${Math.round(scoutPos.target).toLocaleString()} · ${SCALP.checkMin}분 점검`);
         this.ui.fx('buy');
+        this.ui.popup?.({ kind: 'buy', tag: wasScout ? 'scout' : 'add', name: p.name, krw: f.cost, stopPct: p.stopPct, targetPct: p.targetPct });
         return;
       }
       if (this.autoOn && answer !== '승인') this.st.auto.bought += 1;
@@ -1272,6 +1274,7 @@ export class Engine {
       this.save();
       this.ui.say('BLITZ', `${p.name} ${f.qty.toFixed(6)}개를 평균 ${Math.round(f.avg).toLocaleString()}원에 샀습니다. 손절 ${Math.round(stop).toLocaleString()} · 목표 ${Math.round(target).toLocaleString()}${p.scalp ? ` · ${SCALP.checkMin}분 점검` : ''}`);
       this.ui.fx('buy');
+      this.ui.popup?.({ kind: 'buy', name: p.name, krw: f.cost, stopPct: p.stopPct, targetPct: p.targetPct });
       if (hand) this.ui.say('GUARD', `앱 화면을 켜 두시면 제가 계속 감시하다가 팔 때 알려 드립니다. 앱을 닫을 땐 빗썸 앱 예약 주문으로 손절가 ${Math.round(stop).toLocaleString()}원을 걸어 두시면 안전합니다.`);
     } catch (e) { this.ui.say('GUARD', `매수 실패: ${this.fail(e).message}`); }
   }
@@ -1303,6 +1306,7 @@ export class Engine {
           pos.stop = Math.max(pos.stop, pos.entry * (1 + roundTripPct(this.cfg) / 100));
           this.ui.say('BLITZ', `🎯 ${pos.name} 목표가 도달! ${(part * 100).toFixed(0)}% 먼저 팔아 ${Math.round(partPnl).toLocaleString()}원 챙겼습니다. 나머지는 최고가에서 ${pos.trailPct.toFixed(1)}% 빠지면 팝니다.`);
           this.ui.fx('win');
+          this.ui.popup?.({ kind: 'part', name: pos.name, pnl: Math.round(partPnl), why: `${(part * 100).toFixed(0)}% 먼저 익절` });
         } else if (why === 'meethalf') {
           // 매도 회의 절반: 나머지는 본전 위 손절선 (지금 본전보다 높을 때)
           pos.halfDone = true;
@@ -1325,6 +1329,7 @@ export class Engine {
       const pct = pnl / (pos.origCost || pos.cost) * 100; // 수수료·절반 익절까지 합친 실제 수익률
       this.ui.say('BLITZ', f.gone ? `${pos.name}은 이미 계좌에 없어서 기록만 정리했습니다.` : `${label}: ${pos.name} ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}% (${Math.round(pnl).toLocaleString()}원, 수수료 포함)`);
       this.ui.fx(pnl >= 0 ? 'win' : 'lose');
+      if (!f.gone) this.ui.popup?.({ kind: 'sell', name: pos.name, pct: +pct.toFixed(2), pnl: Math.round(pnl), why: label });
       const trade = { at: new Date().toISOString(), market: pos.market, name: pos.name, entry: pos.entry, exit: f.avg, pnl: Math.round(pnl), pct: +pct.toFixed(2), why, holdMin: Math.round((Date.now() - pos.openedAt) / 60e3), conf: pos.conf, probe: !!pos.probe, thesis: pos.thesis, invalidation: pos.invalidation, regime: pos.regime, mode: pos.mode, auto: !!pos.auto, views: pos.views, ...(pos.via ? { via: pos.via } : {}), ...(pos.scoutBuy ? { scout: true } : {}), ...(Number.isFinite(pos.gap) ? { gap: pos.gap } : {}), ...(pos.fast ? { fast: true } : {}),
         sit: pos.sit || [], maxPct: pos.maxPx ? +((pos.maxPx / pos.entry - 1) * 100).toFixed(2) : null,
         opened: new Date(pos.openedAt).toISOString(), stopPct0: pos.initStop ? +((1 - pos.initStop / pos.entry) * 100).toFixed(2) : null, targetPct0: pos.target ? +((pos.target / pos.entry - 1) * 100).toFixed(2) : null };

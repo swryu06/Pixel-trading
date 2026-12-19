@@ -21,6 +21,7 @@ import { INSTALL_SH } from './relay-script.js';
 import { reviewState, rules as allRules, newTrades, REVIEW } from './review.js';
 import { upGateStats, TAG_KO } from './upgate.js';
 import { confirmStats, confirmOff, beTune, CONFIRM } from './entry.js';
+import { makeBackup, restoreBackup } from './backup.js';
 import { roundTripPct } from './risk.js';
 import { ChartView, chartCoins, UNITS } from './chart.js';
 
@@ -113,6 +114,75 @@ function openSheet(k) {
   $('#sheet-x').onclick = closeSheet;
   beep(SFX.open, 0.03);
 }
+// 🎮 매수·매도 확정 결과를 사무실 화면에 픽셀 게임처럼 (여러 개면 차례로)
+const popQ = [];
+function pxPop(o) { popQ.push(o); if (popQ.length === 1) popNext(); }
+function popNext() {
+  const o = popQ[0]; if (!o) return;
+  const box = $('#overlay'); if (!box) { popQ.length = 0; return; }
+  const sign = v => (v > 0 ? '+' : '') + v;
+  const win = o.kind !== 'buy' && o.pnl >= 0;
+  const [big, color] = o.kind === 'buy' ? [o.tag === 'scout' ? '🚩 GO!' : o.tag === 'add' ? '➕ MORE!' : 'BUY!', '#5ad1ff']
+    : o.kind === 'part' ? ['💰 BONUS!', '#ffd23f'] : win ? ['WIN!', '#ff5a5a'] : ['LOSE…', '#6b8cff'];
+  const sub = o.kind === 'buy' ? `${won(o.krw)}원 · 손절 −${o.stopPct}% · 목표 +${o.targetPct}%`
+    : `${o.pct != null ? sign(o.pct) + '% · ' : ''}${sign(won(o.pnl))}원${o.why ? ` · ${o.why}` : ''}`;
+  const el = document.createElement('div');
+  el.className = 'pxpop'; el.style.setProperty('--pc', color);
+  el.innerHTML = `${win || o.kind === 'part' ? '<span class="st a">★</span><span class="st b">✦</span><span class="st c">✦</span><span class="st d">★</span>' : ''}<div class="big">${big}</div><div class="nm">${esc(o.name)}</div><div class="sub">${esc(sub)}</div>`;
+  box.appendChild(el);
+  setTimeout(() => { el.remove(); popQ.shift(); popNext(); }, 3900);
+}
+window.__pxPop = pxPop; // 테스트용
+
+// 📸 한 장 요약: 캡처 한 장으로 핵심 숫자 전부
+function openOnePage() {
+  const mode = engine.cfg.mode, s = J.stats(mode), rt = roundTripPct(engine.cfg);
+  const ts = J.trades().filter(t => t.mode === mode), wins = ts.filter(t => t.pnl > 0), loss = ts.filter(t => t.pnl <= 0);
+  const av = xs => xs.length ? +(xs.reduce((a, t) => a + (t.pct || 0), 0) / xs.length).toFixed(2) : null;
+  const cv = v => v == null ? '—' : (v > 0 ? '+' : '') + v + '%';
+  const row = (...c) => `<tr>${c.map(x => `<td>${x}</td>`).join('')}</tr>`;
+  const head = (...c) => `<tr>${c.map(x => `<th>${x}</th>`).join('')}</tr>`;
+  const nets = J.netPnl(mode, engine.ph().kst.date);
+  const es = J.entryStats(mode), ex = J.exitStats(mode), ag = J.agentStats(), lv = J.levels();
+  const ugs = ['upbit', 'breakout'].map(k => [k, upGateStats(undefined, rt, k)]);
+  const cs = confirmStats(), bt = beTune(), bd = J.scoreBands(engine.cfg);
+  const rl = allRules().filter(r => r.status === 'active');
+  const cw = J.costByAgent(new Date(Date.now() - 6 * 86400e3 + 9 * 3600e3).toISOString().slice(0, 10)).slice(0, 4);
+  const html = `<div class="recap onepage"><header><b>📸 한 장 요약</b><span>${ML(mode)} · ${esc(new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 16).replace('T', ' '))}</span><button data-x aria-label="닫기">✕</button></header>
+    <h4>성적</h4><table>${head('거래', '승률', 'PF', '평균 이김', '평균 짐', '누적')}${row(s.n, (s.winRate ?? '—') + '%', s.pf === Infinity ? '∞' : s.pf ?? '—', cv(av(wins)), cv(av(loss)), won(s.pnl))}</table>
+    <h4>💰 진짜 손익 (AI 비용 뺌)</h4><table>${head('', '매매', 'AI', '순손익')}${nets.map(x => row(x.label, won(x.pnl), '−' + won(x.ai), `<b>${won(x.net)}</b>`)).join('')}</table>
+    <h4>🧭 매수 유형</h4><table>${head('', '건', '승률', '평균', '상태')}${es.slice(0, 7).map(x => row(esc(x.label), x.n, x.win + '%', cv(x.avg), x.offUntil ? '⛔쉼' : '')).join('') || row('없음')}</table>
+    <h4>🚪 매도 이유</h4><table>${head('', '건', '승률', '평균', '보유')}${ex.slice(0, 7).map(x => row(esc(EXIT_LABEL[x.why] || x.why), x.n, x.win + '%', cv(x.avg), x.hold + '분')).join('') || row('없음')}</table>
+    <h4>🚧 시완 문턱 (30분 뒤)</h4><table>${head('', '통과', '막음', '대기')}${ugs.map(([k, u]) => row(k === 'upbit' ? '업비트' : '박스 돌파', `${cv(u.pass.avg)} (${u.pass.n})`, `${cv(u.block.avg)} (${u.block.n})`, u.wait)).join('')}</table>
+    <h4>⏳ 확인 매수 · 🛟 본전 보호</h4><table>${row('확인 매수 vs 바로', `${cv(cs.mine)} vs ${cv(cs.now)}`, `${cs.n}건 · 취소 ${cs.cancels}`)}${row('본전 보호', `${bt.r}R`, `${bt.n}건`)}</table>
+    <h4>⭐ 점수 믿을 만한가</h4><table>${row('기준 미달 / 통과 / ⭐', `${cv(bd.weak.avg)} / ${cv(bd.pass.avg)} / ${cv(bd.strong.avg)}`, `${bd.n}건 · ${{ few: '표본 부족', good: '✓', flat: '△', bad: '✗' }[bd.trust] || ''}`)}</table>
+    <h4>직원 적중 (가중치)</h4><table>${Object.entries(ag).map(([a, x]) => row(esc(nameOf(a)), (x.hit ?? '—') + '%', x.n + '건', x.w === 0 ? '🔇' : '×' + x.w)).join('')}</table>
+    <h4>📚 적용 중 수칙 ${rl.length}개</h4>${rl.length ? `<table>${rl.slice(0, 8).map(r => row(`${esc(nameOf(r.agent))}: ${esc(koNames(r.text))}`)).join('')}</table>` : '<p class="note">아직 없음</p>'}
+    <h4>💸 AI 비용 7일 상위</h4><table>${cw.map(([w, k]) => row(esc(nameOf(w)), won(Math.round(k)) + '원')).join('') || row('없음')}</table></div>`;
+  showCard(html);
+}
+
+// 💾 백업 파일 저장 · 불러오기
+async function saveBackup() {
+  const b = makeBackup(), name = `pixel-trading-backup-${b.at.slice(0, 10)}.json`;
+  const blob = new Blob([JSON.stringify(b)], { type: 'application/json' });
+  const file = typeof File === 'function' ? new File([blob], name, { type: 'application/json' }) : null;
+  try {
+    if (file && navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: name }); $('#bk-msg').textContent = `✓ ${name} (기록 ${Object.keys(b.data).length}종)`; return; }
+  } catch (e) { if (e?.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  $('#bk-msg').textContent = `✓ ${name} 저장 (기록 ${Object.keys(b.data).length}종). '파일' 앱이나 iCloud에 보관하세요.`;
+}
+async function loadBackup(file) {
+  let obj; try { obj = JSON.parse(await file.text()); } catch { $('#bk-msg').textContent = '✗ 파일을 읽지 못했습니다.'; return; }
+  if (obj?.app && !confirm(`${String(obj.at || '').slice(0, 10)} 백업으로 기록을 덮어씁니다. 지금 보유 코인과 키는 그대로 둡니다. 계속할까요?`)) return;
+  const r = restoreBackup(obj);
+  if (!r.ok) { $('#bk-msg').textContent = `✗ ${r.why}`; return; }
+  $('#bk-msg').textContent = `✓ 기록 ${r.n}종을 불러왔습니다. 다시 시작합니다…`;
+  setTimeout(() => location.reload(), 800);
+}
+
 function showCard(html, color = '#ffd23f') {
   const card = $('#sheet-card'); card.style.setProperty('--c', color);
   card.innerHTML = html; $('#sheet').classList.remove('hide');
@@ -136,6 +206,7 @@ const ui = {
   result: res => { lastResult = { at: Date.now(), decision: res.decision, market: res.market, name: res.name, board: res.board, regime: res.regime, notes: res.notes || null }; S.save('lastResult', lastResult); renderVerdict(); },
   alert: () => { office.alert(); beep(SFX.alert); if (navigator.vibrate) navigator.vibrate([200, 100, 200]); showTab('office'); },
   fx: kind => { office.burst(kind); beep(SFX[kind] || SFX.buy); },
+  popup: o => pxPop(o),
   toss: (from, to) => office.toss(from, to),
   gather: (froms, to) => office.gather(froms, to),
   render: e => render(e),
@@ -498,6 +569,10 @@ async function renderChart(fresh = false) {
   }, 5000);
 }
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+$('#onepage-btn').onclick = () => openOnePage();
+$('#bk-save').onclick = () => saveBackup().catch(e => { $('#bk-msg').textContent = `✗ ${e.message}`; });
+$('#bk-load').onclick = () => $('#bk-file').click();
+$('#bk-file').onchange = e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) loadBackup(f); };
 $('#entrycard').addEventListener('click', ev => { const k = ev.target.closest('[data-entry-on]')?.dataset.entryOn; if (!k) return; J.entryOn(k); engine.log(`🧭 ${J.ENTRY_LABEL[k] || k} 매수를 다시 켰어요. 지금부터 새로 채점합니다.`); renderRecord(); });
 document.querySelectorAll('.filters button').forEach(b => b.onclick = () => { filter = b.dataset.f; document.querySelectorAll('.filters button').forEach(x => x.classList.toggle('on', x === b)); renderLog(); });
 

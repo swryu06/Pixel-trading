@@ -91,6 +91,7 @@
 
   <!-- 기록 -->
   <section id="tab-record" class="tab">
+    <div class="btnrow"><button type="button" id="onepage-btn" class="primary">📸 한 장 요약 (캡처용)</button></div>
     <div class="px card"><h2>성적표</h2><div id="stats"></div></div>
     <div class="px card"><h2>직원 성적표</h2><p class="note">애널리스트가 말한 방향(오른다/내린다)이 <span class="hz">4시간</span> 뒤 맞았는지 채점합니다. 8건이 쌓이면 잘 맞히는 직원 의견에 더 큰 가중치를 줍니다. 30건 넘게 적중 45% 미만(동전보다 못함)이면 🔇 점수에서 빼고, 회복하면 다시 넣습니다. 적중률이 오르면 승진합니다.</p><div id="scoreboard"></div>
       <div class="btnrow"><button type="button" id="recap-btn">📋 오늘 결산 보기</button></div></div>
@@ -218,6 +219,9 @@
       <div class="btnrow"><button type="submit" class="primary">저장</button><button type="button" id="reset-dry">가상 매매 초기화</button></div>
       <p class="note">이 프로그램은 수익을 보장하지 않습니다. 기록 탭의 성적이 충분히 쌓이기 전에는 가상 매매로만 쓰세요.</p>
     </form>
+    <div class="px card"><h2>💾 백업</h2><p class="note">거래 기록 · 직원 성적 · 📚 수칙 · 그림자 채점 · 설정을 파일 하나로 저장합니다. 폰을 바꾸거나 앱을 지워도 그대로 되살릴 수 있어요. <b>빗썸·Claude 키와 서버 비밀번호는 백업에 넣지 않습니다</b> (불러와도 지금 폰의 키를 그대로 씀). 보유 코인 같은 '지금 상태'도 넣지 않습니다.</p>
+      <div class="btnrow"><button type="button" id="bk-save">💾 백업 파일 저장</button><button type="button" id="bk-load">📂 백업 불러오기</button></div>
+      <input type="file" id="bk-file" accept=".json,application/json" hidden><p class="note" id="bk-msg"></p></div>
   </section>
 </main>
 
