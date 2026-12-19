@@ -31,6 +31,7 @@ import { makeBackup, restoreBackup } from './backup.js';
 import { roundTripPct } from './risk.js';
 import { normCandles } from './ta.js';
 import { ChartView, chartCoins, UNITS } from './chart.js';
+import { simViewOf, drawSimChart, simViewLines } from './simview.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -105,6 +106,28 @@ office.setLevels(S.load('levels', {}));
 office.hasNote = k => !!notes[k];
 office.onOpen = k => openSheet(k);
 office.onToss = () => beep(SFX.paper, 0.02);
+office.onBoard = () => openSimChart();
+// 📈 회의실 차트표: 시완 예측 차트 (회의 후보 → 보유 → 비트코인). 빗썸 공개 차트만 받음, AI 0원
+let simSel = null;
+async function openSimChart(market) {
+  const coins = chartCoins(engine.st, lastResult).slice(0, 7);
+  const m = market || (coins.some(c => c.market === simSel) ? simSel : coins[0]?.market) || 'KRW-BTC';
+  simSel = m;
+  const name = coins.find(c => c.market === m)?.name || m.replace('KRW-', '');
+  const plan = (lastResult?.board || []).find(b => b.market === m)?.plan || null;
+  showCard(`<header><b id="sheet-name">📈 ${esc(nameOf('SIM'))} 예측 차트</b><span>${esc(name)} · 5분봉</span><button data-x aria-label="닫기">✕</button></header>`
+    + `<div class="chips" id="sv-coins">${coins.map(c => `<button data-m="${esc(c.market)}" class="${c.market === m ? 'on' : ''}">${esc(c.name)}${c.tag ? ` <small>${esc(c.tag)}</small>` : ''}</button>`).join('')}</div>`
+    + `<div id="sv-box" class="svbox"><canvas id="sv-cv"></canvas></div><ul id="sv-lines" class="svlines"><li>차트 불러오는 중…</li></ul>`, '#8fd0ff');
+  $('#sv-coins').querySelectorAll('button').forEach(b => b.onclick = () => openSimChart(b.dataset.m));
+  try {
+    const v = await simViewOf(engine.api, m, roundTripPct(engine.cfg), plan);
+    if (simSel !== m || !$('#sv-cv')) return; // 그새 다른 코인을 눌렀거나 닫음
+    const w = Math.max(240, Math.min(540, $('#sv-box').clientWidth || 320));
+    drawSimChart($('#sv-cv'), v, { w, h: Math.round(w * 0.62), dpr: Math.min(3, window.devicePixelRatio || 1) });
+    $('#sv-lines').innerHTML = simViewLines(v).map(t => `<li>${esc(t)}</li>`).join('');
+  } catch (e) { if ($('#sv-lines')) $('#sv-lines').innerHTML = `<li>차트를 못 받았어요: ${esc(e.message)}</li>`; }
+}
+window.__openSimChart = openSimChart; // 테스트용
 window.__openNote = k => openSheet(k); // 테스트용
 function openSheet(k) {
   const n = koDeep(notes[k]), a = AGENTS[k], card = $('#sheet-card');

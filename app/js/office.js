@@ -443,6 +443,8 @@ export class Office {
   tap(e) {
     const r = this.cv.getBoundingClientRect();
     const x = (e.clientX - r.left) / r.width * W, y = (e.clientY - r.top) / r.height * H;
+    // 📈 회의실 화이트보드(차트표) → 시완 예측 차트
+    if (this.onBoard && x >= 108 && x <= 164 && y >= 26 && y <= 54) { this.onBoard(); return; }
     const best = this.pick(x, y);
     if (best) {
       const b = this.bubbles[best];
