@@ -194,7 +194,7 @@ function openOnePage() {
     <h4>🚧 시완 문턱 (30분 뒤)</h4><table>${head('', '통과', '막음', '대기')}${ugs.map(([k, u]) => row({ upbit: '업비트', binance: '바이낸스' }[k] || '박스 돌파', `${cv(u.pass.avg)} (${u.pass.n})`, `${cv(u.block.avg)} (${u.block.n})`, u.wait)).join('')}</table>
     <h4>⏳ 확인 매수 · 🛟 본전 보호</h4><table>${row('확인 매수 vs 바로', `${cv(cs.mine)} vs ${cv(cs.now)}`, `${cs.n}건 · 취소 ${cs.cancels}`)}${row('본전 보호', `${bt.r}R`, `${bt.n}건`)}</table>
     <h4>⭐ 점수 믿을 만한가</h4><table>${row('기준 미달 / 통과 / ⭐', `${cv(bd.weak.avg)} / ${cv(bd.pass.avg)} / ${cv(bd.strong.avg)}`, `${bd.n}건 · ${{ few: '표본 부족', good: '✓', flat: '△', bad: '✗' }[bd.trust] || ''}`)}</table>
-    <h4>직원 적중 (가중치)</h4><table>${Object.entries(ag).map(([a, x]) => row(esc(nameOf(a)), (x.muteHit ?? '—') + '%', x.muteN + '건', x.w === 0 ? '🔇' : '×' + x.w)).join('')}</table>
+    <h4>직원 적중 (가중치)</h4><table>${Object.entries(ag).map(([a, x]) => row(esc(nameOf(a)), (x.muteHit ?? '—') + '%', x.muteN + '건', '×' + x.w)).join('')}</table>
     <h4>📚 적용 중 수칙 ${rl.length}개</h4>${rl.length ? `<table>${rl.slice(0, 8).map(r => row(`${esc(nameOf(r.agent))}: ${esc(koNames(r.text))}`)).join('')}</table>` : '<p class="note">아직 없음</p>'}
     <h4>💸 AI 비용 7일 상위</h4><table>${cw.map(([w, k]) => row(esc(nameOf(w)), won(Math.round(k)) + '원')).join('') || row('없음')}</table></div>`;
   showCard(html);
@@ -490,7 +490,7 @@ function renderRecord() {
   const hz = `${engine.horizonH()}시간`; // 채점 시점: 스캘핑 1시간 · 일반 4시간
   document.querySelectorAll('.hz').forEach(x => { x.textContent = hz; });
   const lv = J.levels(), ag = J.agentStats();
-  $('#scoreboard').innerHTML = `<table class="sb"><tr><th>직원</th><th>직급</th><th>적중</th><th>건수</th><th>가중치</th></tr>${Object.entries(lv).map(([a, x]) => `<tr><td>${esc(nameOf(a))}</td><td class="lv">${esc(x.title)}${'★'.repeat(Math.max(0, x.lv - 1))}</td><td>${x.hit ?? '—'}%</td><td>${x.n}</td><td>${ag[a] ? (ag[a].w === 0 ? '🔇 뺌' : '×' + ag[a].w) : '—'}</td></tr>`).join('')}</table>`;
+  $('#scoreboard').innerHTML = `<table class="sb"><tr><th>직원</th><th>직급</th><th>적중</th><th>건수</th><th>가중치</th></tr>${Object.entries(lv).map(([a, x]) => `<tr><td>${esc(nameOf(a))}</td><td class="lv">${esc(x.title)}${'★'.repeat(Math.max(0, x.lv - 1))}</td><td>${x.hit ?? '—'}%</td><td>${x.n}</td><td>${ag[a] ? '×' + ag[a].w : '—'}</td></tr>`).join('')}</table>`;
   const os = J.outcomeStats(Date.now() - 7 * 86400e3), on = os.reduce((t, x) => t + x[1], 0);
   const cv = J.conversion(Date.now() - 7 * 86400e3);
   const cvLine = cv.n ? `<p class="note">📈 회의 → 매수 전환율 <b>${cv.rate}%</b> (AI 회의 ${cv.n}번 중 매수·맛보기 ${cv.buys}번)${cv.teamBuy != null || cv.teamHold != null ? `<br>팀 눈높이 점수 평균: 매수된 회의 ${cv.teamBuy ?? '—'} · 관망 회의 ${cv.teamHold ?? '—'} · 1시간 하락 추세 비율 ${cv.downBuy ?? '—'}% / ${cv.downHold ?? '—'}%` : ''}${cv.n >= 10 && cv.rate < 40 ? '<br>💡 전환율이 낮아요. ⚙ 팀 눈높이 검사가 켜져 있는지 보고, 관망 회의의 점수가 낮으면 기준을 올리면 비용이 줄어요.' : ''}</p>` : '';

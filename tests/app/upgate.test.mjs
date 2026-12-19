@@ -113,16 +113,12 @@ test('박스 돌파 문턱: 가격 차이·꺾임은 안 보고, 과열은 RSI 7
   assert.equal(upGateStats(undefined, 0.2, 'upbit').pass.n, 1);
 });
 
-test('🔇 동전보다 못한 직원: 30건 넘게 적중 45% 미만이면 가중치 0, 회복하면 다시', async () => {
+test('직원 의견은 적중이 낮아도 빼지 않음: 가중치 최소 ×0.5', async () => {
   const J = await import('../../app/js/journal.js');
   const mk = (hits, n) => Array.from({ length: n }, (_, i) => ({ src: 'NOVA', hit: i < hits, verdict: 'UP', ret: 0.1 }));
-  assert.equal(J.agentStats(mk(12, 30)).NOVA.w, 0);
-  assert.equal(J.agentStats(mk(12, 29)).NOVA.w > 0, true);
-  assert.equal(J.agentStats(mk(15, 30)).NOVA.w > 0, true);
-  // 성적표 적중(최근 60건)이 52%면, 최근 40건만 41%여도 빼지 않음 (화면 숫자와 같은 기준)
-  const sixty = Array.from({ length: 60 }, (_, i) => ({ src: 'NOVA', hit: i < 15 || (i >= 20 && i < 36), verdict: 'UP', ret: 0.1 })); // 60건 중 31 = 52%, 최근 40건 중 16 = 40%
-  const st = J.agentStats(sixty).NOVA;
-  assert.equal(J.levels(sixty).NOVA.hit, 52);
-  assert.equal(st.muteHit, 52);
-  assert.ok(st.w > 0, 'not muted at 52%');
+  assert.equal(J.agentStats(mk(12, 30)).NOVA.w, 0.73);
+  assert.equal(J.agentStats(mk(0, 60)).NOVA.w, 0.5);
+  assert.equal(J.agentStats(mk(0, 5), { NOVA: 0 }).NOVA.w, 0.5); // 예전에 0으로 빠졌던 가중치도 ×0.5부터
+  const sixty = Array.from({ length: 60 }, (_, i) => ({ src: 'NOVA', hit: i < 15 || (i >= 20 && i < 36), verdict: 'UP', ret: 0.1 }));
+  assert.equal(J.agentStats(sixty).NOVA.muteHit, 52);
 });

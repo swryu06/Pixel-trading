@@ -8,6 +8,7 @@ import { preds, agentStats } from './journal.js';
 export const LEARN = { minN: 120, last: 800, ridge: 1, k: 200, margin: 0.03, minR: 0.05, wMax: 2, split: 0.7 };
 export const KEYS = ['TARO', 'DIANA', 'NOVA', 'LEVI', 'VIBE', 'TAPE', 'Q', 'KNN'];
 const BASE_W = { Q: 0.5, KNN: 0 }; // 지금 공식: 차트 점수 ×0.5, 시완 장면은 안 씀
+export const W_FLOOR = 0.5; // 직원 의견은 학습해도 ×0.5 아래로 안 내림 (빼지 않음)
 
 const mean = a => a.reduce((s, x) => s + x, 0) / (a.length || 1);
 export function corr(xs, ys) {
@@ -57,7 +58,7 @@ export function learnWeights(list = null, now = Date.now()) {
   v.rOld = corr(te.map(r => r.old), te.map(r => r.y));
   v.rNew = corr(te.map(r => dot(bt, r.x)), te.map(r => r.y));
   v.apply = v.rNew != null && v.rNew >= LEARN.minR && v.rNew > (v.rOld ?? 0) + LEARN.margin;
-  // 전체로 다시 배워 점수 크기를 지금 공식과 맞춤 (기준 점수가 그대로 통하게) · 음수는 0 (반대로 맞히는 직원은 빼기만)
+  // 전체로 다시 배워 점수 크기를 지금 공식과 맞춤 (기준 점수가 그대로 통하게) · 음수는 0 (직원은 섞은 뒤 ×0.5 아래로 안 내림)
   const b = ridge(all), pred = all.map(r => dot(b, r.x)), c = sd(pred) > 0 ? sd(all.map(r => r.old)) / sd(pred) : 0;
   const mix = +(n / (n + LEARN.k)).toFixed(2);
   v.learned = Object.fromEntries(KEYS.map((k, i) => [k, +Math.max(0, Math.min(LEARN.wMax, b[i] * c)).toFixed(2)]));
@@ -75,7 +76,7 @@ export function teamWeights(cfg = {}, ag = agentStats(), L = learnWeights()) {
   if (cfg.scoreLearn === false || !L.apply) return out;
   for (const k of KEYS) {
     const old = k in BASE_W ? BASE_W[k] : (ag[k]?.n >= 8 ? ag[k].w : 1);
-    out[k] = { ...(out[k] || {}), n: Math.max(8, out[k]?.n || 0), w: +((1 - L.mix) * old + L.mix * L.learned[k]).toFixed(2), learned: L.learned[k] };
+    out[k] = { ...(out[k] || {}), n: Math.max(8, out[k]?.n || 0), w: +Math.max(k in BASE_W ? 0 : W_FLOOR, (1 - L.mix) * old + L.mix * L.learned[k]).toFixed(2), learned: L.learned[k] };
   }
   return out;
 }

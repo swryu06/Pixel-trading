@@ -142,20 +142,18 @@ export function sellMeetStats(list = sellMeets()) {
   return { n: list.length, scored: done.length, all: side(() => true), sold: side(m => SELL_ACTS.has(m.act)), kept: side(m => !SELL_ACTS.has(m.act)) };
 }
 
-export const MUTE = { n: 30, hit: 45, win: 60 }; // win: levels() 적중률과 같은 범위
+export const MUTE = { win: 60 }; // 성적표 적중률 범위 (levels() 와 같음). 적중 낮다고 빼는 기능은 없앰
 export function agentStats(list = preds(), carry = load('weightCarry', null)) {
   const out = {};
   for (const a of ANALYSTS) {
     const ps = list.filter(p => p.src === a && p.hit != null && !p.expired).slice(-40);
     const hits = ps.filter(p => p.hit).length;
     const hit = ps.length ? Math.round(hits / ps.length * 100) : null;
-    // 🔇 30건 넘게 채점됐는데 적중 45% 미만(동전 던지기보다 못함)이면 점수에서 뺌 (가중치 0). 성적이 회복되면 자동으로 다시 들어감
-    //  판단은 직원 성적표에 보이는 적중률과 같은 숫자(최근 MUTE.win 건)로 → 화면엔 52%인데 빠지는 일이 없게
+    // 적중이 낮아도 의견은 빼지 않음 (가중치 최소 ×0.5). muteHit 은 성적표 표시용 (최근 MUTE.win 건)
     const pm = list.filter(p => p.src === a && p.hit != null && !p.expired).slice(-MUTE.win);
     const muteHit = pm.length ? Math.round(pm.filter(p => p.hit).length / pm.length * 100) : null;
-    const muted = pm.length >= MUTE.n && muteHit < MUTE.hit;
     // 🧹 기록 초기화 뒤 새 기록이 8건 쌓이기 전에는 초기화 직전 가중치를 그대로 씀 (회의 점수가 갑자기 바뀌지 않게)
-    const w = muted ? 0 : ps.length >= 8 ? +Math.min(1.5, Math.max(0.5, hit / 55)).toFixed(2) : (carry && a in carry ? carry[a] : 1);
+    const w = ps.length >= 8 ? +Math.min(1.5, Math.max(0.5, hit / 55)).toFixed(2) : (carry && a in carry ? Math.max(0.5, carry[a]) : 1);
     const edge = ps.length ? +(ps.reduce((s, p) => s + (p.verdict === 'UP' ? p.ret : -p.ret), 0) / ps.length).toFixed(2) : null;
     const side = v => { const x = ps.filter(p => p.verdict === v); return { n: x.length, hit: x.length ? Math.round(x.filter(p => p.hit).length / x.length * 100) : null }; };
     out[a] = { n: ps.length, hit, w, edge, up: side('UP'), down: side('DOWN'), muteHit, muteN: pm.length };
