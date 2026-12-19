@@ -156,7 +156,7 @@ function openOnePage() {
     <h4>🚧 시완 문턱 (30분 뒤)</h4><table>${head('', '통과', '막음', '대기')}${ugs.map(([k, u]) => row(k === 'upbit' ? '업비트' : '박스 돌파', `${cv(u.pass.avg)} (${u.pass.n})`, `${cv(u.block.avg)} (${u.block.n})`, u.wait)).join('')}</table>
     <h4>⏳ 확인 매수 · 🛟 본전 보호</h4><table>${row('확인 매수 vs 바로', `${cv(cs.mine)} vs ${cv(cs.now)}`, `${cs.n}건 · 취소 ${cs.cancels}`)}${row('본전 보호', `${bt.r}R`, `${bt.n}건`)}</table>
     <h4>⭐ 점수 믿을 만한가</h4><table>${row('기준 미달 / 통과 / ⭐', `${cv(bd.weak.avg)} / ${cv(bd.pass.avg)} / ${cv(bd.strong.avg)}`, `${bd.n}건 · ${{ few: '표본 부족', good: '✓', flat: '△', bad: '✗' }[bd.trust] || ''}`)}</table>
-    <h4>직원 적중 (가중치)</h4><table>${Object.entries(ag).map(([a, x]) => row(esc(nameOf(a)), (x.hit ?? '—') + '%', x.n + '건', x.w === 0 ? '🔇' : '×' + x.w)).join('')}</table>
+    <h4>직원 적중 (가중치)</h4><table>${Object.entries(ag).map(([a, x]) => row(esc(nameOf(a)), (x.muteHit ?? '—') + '%', x.muteN + '건', x.w === 0 ? '🔇' : '×' + x.w)).join('')}</table>
     <h4>📚 적용 중 수칙 ${rl.length}개</h4>${rl.length ? `<table>${rl.slice(0, 8).map(r => row(`${esc(nameOf(r.agent))}: ${esc(koNames(r.text))}`)).join('')}</table>` : '<p class="note">아직 없음</p>'}
     <h4>💸 AI 비용 7일 상위</h4><table>${cw.map(([w, k]) => row(esc(nameOf(w)), won(Math.round(k)) + '원')).join('') || row('없음')}</table></div>`;
   showCard(html);

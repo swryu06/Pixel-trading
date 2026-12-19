@@ -119,4 +119,10 @@ test('🔇 동전보다 못한 직원: 30건 넘게 적중 45% 미만이면 가�
   assert.equal(J.agentStats(mk(12, 30)).NOVA.w, 0);
   assert.equal(J.agentStats(mk(12, 29)).NOVA.w > 0, true);
   assert.equal(J.agentStats(mk(15, 30)).NOVA.w > 0, true);
+  // 성적표 적중(최근 60건)이 52%면, 최근 40건만 41%여도 빼지 않음 (화면 숫자와 같은 기준)
+  const sixty = Array.from({ length: 60 }, (_, i) => ({ src: 'NOVA', hit: i < 15 || (i >= 20 && i < 36), verdict: 'UP', ret: 0.1 })); // 60건 중 31 = 52%, 최근 40건 중 16 = 40%
+  const st = J.agentStats(sixty).NOVA;
+  assert.equal(J.levels(sixty).NOVA.hit, 52);
+  assert.equal(st.muteHit, 52);
+  assert.ok(st.w > 0, 'not muted at 52%');
 });
