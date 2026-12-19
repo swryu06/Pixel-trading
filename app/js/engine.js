@@ -27,6 +27,24 @@ export const ADD = { maxDipPct: 0.2, half: 0.5 };
 export const TIMING = new Set(['resistance', 'chasing_top']);
 // 성안이 대기 작전에 적은 손절·목표를 실제 체결가 기준 비율로 옮김 (말이 안 되면 null → 시뮬 손절·목표)
 export const REFLECT_POLL_MS = 3 * 60e3;
+// 💤 조용한 시장 (코드 판단, AI 0원): 최근 1시간 BTC가 0.5% 안에서만 움직였고 지난 회의에 기준 넘는 후보가 없었음
+//  → 정기 회의 간격 2배, 헌재·영민 분석 재사용 60분. 급등 감지(앞당긴 회의)·지금 분석 버튼은 그대로
+export const CALM = { btcRangePct: 0.5, needMin: 50, every: 2, reuseMin: 60 };
+export function calmOf(btcHist, lastMeet, now = Date.now()) {
+  const h = (btcHist || []).filter(([t]) => now - t <= 60 * 60e3);
+  if (!h.length || now - h[0][0] < CALM.needMin * 60e3) return null;
+  const ps = h.map(x => x[1]), range = (Math.max(...ps) / Math.min(...ps) - 1) * 100;
+  if (range >= CALM.btcRangePct) return null;
+  if (lastMeet && (lastMeet.decision === 'BUY' || (lastMeet.top != null && lastMeet.need != null && lastMeet.top >= lastMeet.need))) return null;
+  return { range: +range.toFixed(2) };
+}
+// 🔁 같은 코인 연속 회의 막기: 30분 안에 회의에서 사지 않기로 한 코인이 가격이 max(0.5%, ATR 절반) 안이면 후보에서 뺌
+export const NO_AGAIN_MIN = 30;
+export function recentlyNo(rec, p, now = Date.now()) {
+  const r = rec?.[p.market];
+  if (!r || now - r.at > NO_AGAIN_MIN * 60e3 || !(r.px > 0)) return false;
+  return Math.abs(p.ticker.price / r.px - 1) * 100 < Math.max(0.5, (p.f?.atrPct || r.atr || 1) / 2);
+}
 export function waitPlan(w, px) {
   const e = w?.entry, s = w?.plan?.stop_price, g = w?.plan?.target_price;
   if (!(e > 0 && px > 0 && s > 0 && g > 0)) return null;
@@ -287,7 +305,7 @@ export class Engine {
       catch (e) { this.apiBad(e.message); throw e; }
       if (gapMs > 60e3) await this.catchUp(prevTick, gapMs, ts);
       for (const t of ts) this.prices[t.market] = +t.trade_price;
-      if (this.prices['KRW-BTC']) { (this.btcHist ||= []).push([nowMs, this.prices['KRW-BTC']]); this.btcHist = this.btcHist.filter(([t]) => nowMs - t <= 10 * 60e3); }
+      if (this.prices['KRW-BTC']) { (this.btcHist ||= []).push([nowMs, this.prices['KRW-BTC']]); this.btcHist = this.btcHist.filter(([t]) => nowMs - t <= 60 * 60e3); }
       for (const pos of [...this.st.positions]) {
         const px = this.prices[pos.market]; if (!px) continue;
         if (!(pos.maxPx >= px)) pos.maxPx = px;
@@ -334,7 +352,9 @@ export class Engine {
     }
     // 3) 정기 분석 (브레이커 '주의' 단계면 간격 2배)
     const scalp = isScalp(this.cfg);
-    const every = this.everyMin() * (this.brakeLevel === 'steering' ? 2 : 1);
+    const calm = this.cfg.calmSlow !== false ? calmOf(this.btcHist, this.st.lastMeet) : null;
+    if (!!calm !== !!this.calmSaid) { this.calmSaid = !!calm; this.ui.say('SIM', calm ? `💤 시장이 조용해요 (최근 1시간 BTC ${calm.range}% 안). 정기 회의를 ${this.everyMin() * CALM.every}분마다로 늦춥니다. 급등이 보이면 바로 엽니다.` : `🔔 시장이 다시 움직여요. 정기 회의를 ${this.everyMin()}분마다로 돌립니다.`); }
+    const every = this.everyMin() * (this.brakeLevel === 'steering' ? 2 : 1) * (calm ? CALM.every : 1);
     const due = Date.now() - this.st.lastCycle >= every * 60e3;
     const free = ph.phase === 'trade' && !this.busy && !this.st.pending && !this.st.kill;
     if (free && due) await this.cycle();
@@ -700,6 +720,15 @@ export class Engine {
         this.ui.say('SIM', `지난 회의(${Math.round((Date.now() - this.st.lastMeet.at) / 60e3)}분 전) 뒤로 후보와 가격이 거의 그대로라 같은 결론이 나올 거예요. 이번 회의는 건너뜁니다 (AI 0원). 가격이 움직이거나 새 후보가 생기면 바로 엽니다.`);
         return;
       }
+      // 🔁 30분 안에 사지 않기로 한 코인이 가격도 그대로면 다시 토론하지 않음
+      if (!manual && !this.surging && this.cfg.noAgain !== false && snap.picks.length) {
+        const rec = this.st.recentNo || {}, drop = snap.picks.filter(p => recentlyNo(rec, p));
+        if (drop.length) {
+          snap.picks = snap.picks.filter(p => !drop.includes(p));
+          this.ui.say('SIM', `🔁 ${drop.map(p => p.name).join(', ')}: ${NO_AGAIN_MIN}분 안에 회의에서 안 사기로 했고 가격도 그대로라 이번엔 뺍니다 (AI 아낌).`);
+          if (!snap.picks.length) { J.addOutcome('same'); return; }
+        }
+      }
       // 🚪 회의 문턱 (⚡스캘핑 정기 회의만): 최근 회의 후보 성적이 마이너스면 쫓아 사는 후보는 빼고, 남는 게 없으면 회의 안 엶 (AI 0원)
       if (snap.scalpRef && snap.picks.length && !manual && !this.surging && this.cfg.meetGate !== false) {
         const gs = gateState(J.simcal());
@@ -723,6 +752,7 @@ export class Engine {
         cfg: this.cfg, snap, needConf: this.needConf(), strongOn: J.strongOn(this.cfg), day: this.st.day, openCount: this.st.positions.length,
         window: toHM(ph.end), minutesLeft: ph.minutesLeft, today: ph.kst.date,
         weights: J.agentStats(), agentLessons: a => seen(J.agentLessons(a)),
+        ...(this.cfg.calmSlow !== false && (this.cfg.reuseMin ?? 30) > 0 && calmOf(this.btcHist, this.st.lastMeet) ? { reuseMin: Math.max(this.cfg.reuseMin ?? 30, CALM.reuseMin) } : {}),
         newsCache: S.load('newsCache', null), saveNews: c => S.save('newsCache', c),
         reuse: { get: who => S.load('reuse', {})[who] || null, set: (who, r) => { const all = S.load('reuse', {}); all[who] = r; S.save('reuse', all); } },
         ...(snap.scalpRef ? { tapeRead: () => readTape(this.api, snap.picks) } : {}),
@@ -744,7 +774,12 @@ export class Engine {
       const res = await runResearch(this.llm, ctx, io);
       res.lessonIds = [...shown];
       for (const x of [...(res.waits || []), ...(res.others || [])]) if (x) x.lessonIds = res.lessonIds;
-      this.st.lastMeet = { at: Date.now(), decision: res.decision, picks: snap.picks.map(p => ({ m: p.market, px: p.ticker.price, atr: p.f.atrPct })) };
+      const top = res.board?.[0]?.total ?? null;
+      this.st.lastMeet = { at: Date.now(), decision: res.decision, top, need: scoreNeed(res.regime), picks: snap.picks.map(p => ({ m: p.market, px: p.ticker.price, atr: p.f.atrPct })) };
+      // 🔁 토론까지 가서 사지 않은 코인 기록 (30분 동안 같은 가격이면 다시 토론 안 함)
+      const now0 = Date.now(), rec = Object.fromEntries(Object.entries(this.st.recentNo || {}).filter(([, r]) => now0 - r.at <= NO_AGAIN_MIN * 60e3));
+      for (const r of [res, ...(res.others || [])]) if (r?.market && r.pick && r.decision && r.decision !== 'BUY') rec[r.market] = { at: now0, px: r.pick.ticker.price, atr: r.pick.f?.atrPct ?? null };
+      this.st.recentNo = rec;
       this.ui.result(res);
       S.append('meetings', { at: Date.now(), name: res.name || res.board?.[0]?.name || '', decision: res.decision, lines: lines.map(l => ({ who: l.who, text: String(l.text).slice(0, 600) })) });
       const at = new Date().toISOString();

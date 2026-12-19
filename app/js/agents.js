@@ -129,14 +129,14 @@ async function diana(llm, ctx) {
   const r = await llm.ask({
     system: preamble('DIANA', ctx) + (isScalp(ctx.cfg) ? `\n⚡스캘핑이라 지금 이 순간의 수급이 가장 중요합니다: 호가 쏠림과 스프레드(체결 밀림), 최근 5분 거래대금 급증(value5mVsAvg)을 먼저 봅니다.` : '') + '\n비트코인 대비 베타·상관(vsBTC, TradingAgents relativeOf 계산)도 봅니다. 호가 쏠림(imbalance: +면 매수벽 우세), 스프레드, 거래대금 급증(volZ), 김치 프리미엄으로 돈의 흐름을 봅니다. 김프가 평소보다 크게 높으면 과열, 마이너스면 국내 매도 우위로 봅니다.',
     user: `후보 코인 수급 데이터:\n${cj(ctx.snap.picks.map(p => ({ market: p.market, name: p.name, value24hKRW: p.ticker.value24hKRW, volZ: p.f.volZ, book: p.book, kimchiPct: p.kimchi, btcKimchiPct: ctx.snap.market.btcKimchi, globalChg24h: p.global?.chg, bithumbChg24h: p.ticker.chg24h, vsBTC: p.vsBTC, ...(p.sf ? { value5mVsAvg: p.sf.value5mVsAvg, ret5m: p.sf.ret5m, upBars10m: p.sf.upBars10m } : {}) })))}\n각 코인 score(-2~+2), view, 근거를 주세요.`,
-    schema: analystSchema, effort: 'low', tier: 'collect', who: 'DIANA',
+    schema: analystSchema, effort: 'low', tier: 'collect', who: 'DIANA', noThink: true, // 숫자 정리 담당이라 생각 끄고 답만 (AI 아낌)
   });
   return r.json;
 }
 // ♻ 천천히 변하는 분석(파생 헌재 · 심리 영민) 재사용: 후보가 모두 지난 분석에 있었고 reuseMin 분 안이면 AI 다시 안 부름
 //  차트(민재)·수급(재윤)·체결(하준)·뉴스(기찬, 따로 60분 규칙)는 매번 새로. 재사용한 의견은 성적표에 다시 넣지 않음(중복 채점 방지)
 export async function reuseOr(ctx, who, fresh, now = Date.now()) {
-  const min = ctx.cfg?.reuseMin ?? 30, ms = (ctx.snap?.picks || []).map(p => p.market);
+  const min = ctx.reuseMin ?? ctx.cfg?.reuseMin ?? 30, ms = (ctx.snap?.picks || []).map(p => p.market);
   const c = min > 0 ? ctx.reuse?.get(who) : null;
   if (c && now - c.at <= min * 60e3 && ms.every(m => c.markets.includes(m))) {
     const ago = Math.max(1, Math.round((now - c.at) / 60e3));
@@ -150,7 +150,7 @@ async function levi(llm, ctx) {
   const r = await llm.ask({
     system: preamble('LEVI', ctx) + '\n바이낸스 선물 공개 데이터로 레버리지 과열과 청산 위험을 봅니다. 펀딩비가 크게 양수면 롱 과열(급락 때 롱 청산이 연쇄로 터질 위험), 음수면 숏 과열(급등 때 숏 스퀴즈 가능). 미결제약정(OI)이 가격과 함께 급증하면 레버리지 추격이라 취약합니다. 롱숏 계정 비율이 극단이면 반대로 움직이기 쉽습니다. 테이커 매수/매도 비율이 1보다 크면 시장가 매수 우위입니다. 바이낸스 선물에 없는 코인은 데이터가 없으니 0점으로 둡니다.' + spec('risk'),
     user: `비트코인 선물 상황: ${cj(ctx.snap.market.btcDeriv)}\n후보 코인 선물 데이터:\n${cj(ctx.snap.picks.map(p => ({ market: p.market, name: p.name, deriv: p.deriv, chg24h: p.ticker.chg24h })))}\n각 코인 score(-2~+2: 레버리지 구조가 앞으로 몇 시간 상승에 유리하면 +, 청산 위험이 크면 -), view, 근거(숫자 포함)를 주세요.`,
-    schema: analystSchema, effort: 'low', tier: 'collect', who: 'LEVI',
+    schema: analystSchema, effort: 'low', tier: 'collect', who: 'LEVI', noThink: true, // 숫자 정리 담당이라 생각 끄고 답만 (AI 아낌)
   });
   return r.json;
 }

@@ -83,3 +83,32 @@ test('📦 Batch가 안 되면 바로 호출로 교훈을 씀 · Batch면 큐에
   assert.equal(S.load('reflectQ', []).length, 0);
   assert.equal(J.lessons().at(-1).text, 'Batch 교훈'); assert.equal(cost, 0.002);
 });
+
+test('💤 조용한 시장: 1시간 BTC 0.5% 안 + 지난 회의에 기준 넘는 후보 없음', async () => {
+  const { calmOf } = await import('../../app/js/engine.js');
+  const now = 100 * 60e3, hist = (range, span = 60) => Array.from({ length: span + 1 }, (_, i) => [now - (span - i) * 60e3, 1e8 * (1 + (i % 2 ? range / 100 : 0))]);
+  assert.deepEqual(calmOf(hist(0.3), { decision: 'HOLD', top: 1, need: 1.5 }, now), { range: 0.3 });
+  assert.equal(calmOf(hist(0.8), null, now), null);                                   // BTC가 움직임
+  assert.equal(calmOf(hist(0.3, 30), null, now), null);                               // 기록이 50분 안 됨 (앱을 막 켬)
+  assert.equal(calmOf(hist(0.3), { decision: 'HOLD', top: 2, need: 1.5 }, now), null); // 지난 회의에 기준 넘는 후보
+  assert.equal(calmOf(hist(0.3), { decision: 'BUY' }, now), null);
+});
+
+test('🔁 30분 안에 안 사기로 한 코인이 가격 그대로면 다시 토론 안 함', async () => {
+  const { recentlyNo } = await import('../../app/js/engine.js');
+  const rec = { 'KRW-A': { at: 0, px: 1000, atr: 0.4 } };
+  const p = px => ({ market: 'KRW-A', ticker: { price: px }, f: { atrPct: 0.4 } });
+  assert.equal(recentlyNo(rec, p(1003), 10 * 60e3), true);
+  assert.equal(recentlyNo(rec, p(1006), 10 * 60e3), false);   // 0.5% 넘게 움직임
+  assert.equal(recentlyNo(rec, p(1003), 31 * 60e3), false);   // 30분 지남
+  assert.equal(recentlyNo(rec, { ...p(1000), market: 'KRW-B' }, 0), false);
+});
+
+test('♻ 조용한 시장이면 재사용 60분 (ctx.reuseMin 이 설정보다 우선)', async () => {
+  const { reuseOr } = await import('../../app/js/agents.js');
+  const store = { LEVI: { at: 0, markets: ['KRW-A'], r: { summary: 's', items: [] } } };
+  const ctx = { cfg: { reuseMin: 30 }, snap: { picks: [{ market: 'KRW-A' }] }, reuse: { get: w => store[w], set: () => {} } };
+  const fresh = async () => ({ summary: 'new', items: [] });
+  assert.equal((await reuseOr(ctx, 'LEVI', fresh, 45 * 60e3)).summary, 'new');
+  assert.equal((await reuseOr({ ...ctx, reuseMin: 60 }, 'LEVI', fresh, 45 * 60e3)).reused, true);
+});
