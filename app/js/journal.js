@@ -63,11 +63,32 @@ export function recall(market, tags = []) {
 
 const kstDate = s => new Date(s.replace(' ', 'T') + '+09:00');
 
+// 📐 회의 점수판 후보를 "우리 매도 규칙대로 팔았으면"으로 채점: 그때 시완 추천 손절·목표, 20분 점검, 60분 정리, 비용(rt) 뺌 → xr
+//  (1시간 뒤 가격만 보면 손절·점검에 걸렸을 움직임까지 수익으로 세서 점수 검증이 흐려짐)
+export const XR = { min: 65, maxAgeH: 16 };
+async function scoreTeamExit(api, ps, now) {
+  const due = ps.filter(p => p.src === 'TEAM' && p.xr === null && Number.isFinite(p.sp) && now - Date.parse(p.at) >= XR.min * 60e3);
+  if (!due.length) return 0;
+  const byM = {};
+  for (const p of due) (byM[p.market] ||= []).push(p);
+  let n = 0;
+  for (const [m, list] of Object.entries(byM)) {
+    let cs;
+    try { cs = (await api.candles(m, 5, 200)).map(k => ({ t: kstDate(k.candle_date_time_kst).getTime(), open: +k.opening_price, high: +k.high_price, low: +k.low_price, close: +k.trade_price })).sort((a, b) => a.t - b.t); } catch { continue; }
+    for (const p of list) {
+      const t0 = Date.parse(p.at), w = cs.filter(k => k.t >= t0 && k.t < t0 + 60 * 60e3);
+      if (w.length >= 11) { p.xr = +(exitWalk(p.price, w, p.sp, p.tp) - (p.rt || 0)).toFixed(3); n++; }
+      else if (now - t0 > XR.maxAgeH * 3600e3) { delete p.xr; n++; }
+    }
+  }
+  return n;
+}
 // horizonH 시간이 지난 예측을 실제 가격으로 채점
 export async function scorePredictions(api, cfg, now = Date.now()) {
   const ps = preds();
   const due = ps.filter(p => p.ret == null && now - Date.parse(p.at) >= p.horizonH * 3600e3);
-  if (!due.length) return 0;
+  const xn = await scoreTeamExit(api, ps, now);
+  if (!due.length) { if (xn) save('preds', ps); return xn; }
   const rt = (cfg.feePct + cfg.slippagePct) * 2;
   const byM = {};
   for (const p of due) (byM[p.market] ||= []).push(p);

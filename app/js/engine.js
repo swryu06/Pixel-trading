@@ -22,6 +22,7 @@ import * as S from './store.js';
 import { CircuitBreaker, openQuestion, waitsOnHuman } from '../vendor/upstream.mjs';
 import { registerSecrets } from './redact.js';
 import { gateState, applyGate } from './meetgate.js';
+import { teamWeights } from './scorelearn.js';
 import { needConfirm, confirmStep, logConfirm, confirmOff, confirmDue, scoreConfirm, saveConfirmScore, CONFIRM, beTune, beSims, beSimFor, saveBeSim, BE, kstTo } from './entry.js';
 import { upGateCheck, logUpGate, dueUpGate, scoreUpGateOne, reasonTag } from './upgate.js';
 import { scalpFeatures } from './ta.js';
@@ -490,7 +491,7 @@ export class Engine {
       const ctx = {
         cfg: this.cfg, snap, needConf: this.needConf(), strongOn: J.strongOn(this.cfg), btc15: this.btc15(), day: this.st.day, openCount: this.st.positions.length,
         window: toHM(ph.end), minutesLeft: ph.minutesLeft, today: ph.kst.date,
-        weights: J.agentStats(), agentLessons: a => seen(J.agentLessons(a)), agentRules: a => activeRules(a),
+        weights: teamWeights(this.cfg), agentLessons: a => seen(J.agentLessons(a)), agentRules: a => activeRules(a),
         ...(this.cfg.calmSlow !== false && (this.cfg.reuseMin ?? 30) > 0 && calmOf(this.btcHist, this.st.lastMeet) ? { reuseMin: Math.max(this.cfg.reuseMin ?? 30, CALM.reuseMin) } : {}),
         newsCache: S.load('newsCache', null), saveNews: c => S.save('newsCache', c),
         reuse: { get: who => S.load('reuse', {})[who] || null, set: (who, r) => { const all = S.load('reuse', {}); all[who] = r; S.save('reuse', all); } },
@@ -531,7 +532,7 @@ export class Engine {
       S.append('meetings', { at: Date.now(), name: res.name || res.board?.[0]?.name || '', decision: res.decision, lines: lines.map(l => ({ who: l.who, text: String(l.text).slice(0, 600) })) });
       const at = new Date().toISOString();
       const need = scoreNeed(res.regime);
-      for (const b of res.board) J.recordPrediction({ at, market: b.market, name: b.name, price: b.price, verdict: b.total >= need ? 'BUY' : b.total <= -need ? 'AVOID' : 'HOLD', conf: null, total: b.total, need, src: 'TEAM', horizonH: this.horizonH() });
+      for (const b of res.board) J.recordPrediction({ at, market: b.market, name: b.name, price: b.price, verdict: b.total >= need ? 'BUY' : b.total <= -need ? 'AVOID' : 'HOLD', conf: null, total: b.total, need, src: 'TEAM', horizonH: this.horizonH(), ...(b.parts ? { parts: b.parts } : {}), ...(Number.isFinite(b.knn) ? { knn: b.knn } : {}), ...(b.plan ? { ...b.plan, xr: null } : {}) });
       // 직원 성적표용: 애널리스트별 방향 예측
       const price = m => res.board.find(b => b.market === m)?.price;
       for (const [src, rep] of [['TARO', res.analysts.t], ['DIANA', res.analysts.d], ['NOVA', res.analysts.n], ['LEVI', res.analysts.l], ['VIBE', res.analysts.v], ['TAPE', res.analysts.k], ['TARO_CODE', res.analysts.tc]])
@@ -635,7 +636,7 @@ export class Engine {
         J.addOutcome('waitsim'); return 'waitsim';
       }
       if (w.scalp) return await this.scalpGo(w, pick);
-      const ctx = { cfg: this.cfg, window: toHM(ph.end), minutesLeft: ph.minutesLeft, weights: J.agentStats(), agentLessons: a => J.agentLessons(a), agentRules: a => activeRules(a) };
+      const ctx = { cfg: this.cfg, window: toHM(ph.end), minutesLeft: ph.minutesLeft, weights: teamWeights(this.cfg), agentLessons: a => J.agentLessons(a), agentRules: a => activeRules(a) };
       const a = await recheckWait(this.llm, ctx, w, pick);
       this.ui.say('ACE', `${a.summary} (재확인: ${({ BUY: '매수', HOLD: '관망', AVOID: '회피' })[a.decision] || a.decision}, 확신 ${Math.round(pct100(a.confidence))}%)`);
       J.recordPrediction({ at: new Date().toISOString(), market: w.market, name: w.name, price: pick.ticker.price, verdict: a.decision, conf: a.confidence, src: 'ACE', horizonH: this.horizonH() });

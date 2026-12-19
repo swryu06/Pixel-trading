@@ -429,7 +429,12 @@ export async function runResearch(llm, ctx, io) {
   const W = a => (ctx.weights?.[a]?.n >= 8 ? ctx.weights[a].w : 1);
   const reps = { TARO: t, DIANA: d, NOVA: n, LEVI: l, VIBE: v, ...(k ? { TAPE: k } : {}) };
   const score = m => Object.entries(reps).reduce((s, [a, r]) => s + W(a) * ((r.items || []).find(i => i.market === m)?.score || 0), 0);
-  const board = ctx.snap.picks.map(p => ({ market: p.market, name: p.name, total: +(score(p.market) + p.q * 0.5).toFixed(2), price: p.ticker.price }));
+  // 📐 원래 점수(parts)·시완 장면 차이(knn)·매도 계획도 같이 남겨서 1시간 뒤 "규칙대로 팔았으면"으로 채점 → 점수 공식 학습
+  const parts = m => Object.fromEntries(Object.entries(reps).map(([a, r]) => [a, (r.items || []).find(i => i.market === m)?.score || 0]));
+  const knnEdge = p => { const k = p.sim?.knn; return k?.n ? +((k.calN ? k.evCal : k.ev) - k.baseEv).toFixed(3) : null; };
+  const QW = ctx.weights?.Q?.w ?? 0.5, KW = ctx.weights?.KNN?.w ?? 0;
+  const board = ctx.snap.picks.map(p => ({ market: p.market, name: p.name, total: +(score(p.market) + p.q * QW + KW * (knnEdge(p) || 0)).toFixed(2), price: p.ticker.price,
+    parts: { ...parts(p.market), Q: p.q }, knn: knnEdge(p), plan: p.sim?.scalp && p.sim.stopPct ? { sp: p.sim.stopPct, tp: p.sim.targetPct, rt: p.sim.rtPct } : null }));
   board.sort((a, b) => b.total - a.total);
   const need = scoreNeed(v.regime);
   const top = board[0];

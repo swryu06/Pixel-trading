@@ -10,6 +10,7 @@ import { social, _resetSocial, relayVersion } from './social.js';
 import { PHASE_LABEL, toHM } from './schedule.js';
 import * as S from './store.js';
 import * as J from './journal.js';
+import * as XB from './scorelearn.js';
 import { redact } from './redact.js';
 import { bithumbFor, relayBase } from './bithumb.js';
 import { runReboundTest } from './rebound.js';
@@ -463,6 +464,15 @@ function anCardHtml(a) {
   return `<table class="sb"><tr><th>🔎 장면 예측 승률</th><th>건수</th><th>예측</th><th>실제</th><th>실제 평균</th></tr>${a.bands.map(b => `<tr><td>${b.band}</td><td>${b.n}</td><td>${b.pred ?? '—'}%</td><td>${b.real ?? '—'}%</td><td class="${signCls(b.avg)}">${p(b.avg)}</td></tr>`).join('')}</table>
 <p class="note">🔎 예측 평균이 실제보다 ${a.evBias > 0 ? '낮게' : '높게'} 나와요 (평균 ${p(a.evBias)}p 차이, ${a.n}건). 지금 예측에 ${Math.round(a.w * 100)}% 반영해서 당겨요. 높은 구간의 실제 평균이 낮은 구간보다 꾸준히 높아야 시완 장면 찾기가 쓸모 있어요.</p>`;
 }
+// 📐 점수대별 "규칙대로 팔았으면" (손절·20분 점검·60분 정리·비용) + 점수 공식 학습 상태
+function xrHtml() {
+  const x = XB.xrBands(), L = XB.learnWeights(), p = v => v == null ? '—' : (v > 0 ? '+' : '') + v + '%';
+  if (!x.n) return '<p class="note">📐 규칙대로 팔았으면: 아직 채점 전이에요 (새 회의부터 65분 뒤 쌓임).</p>';
+  const c = (k, nm) => `<div><span>${nm}</span><b class="${signCls(x[k].avg)}">${p(x[k].avg)}</b><span>${x[k].n}건 · 이김 ${x[k].win ?? '—'}%</span></div>`;
+  const lw = L.learned ? Object.entries(L.learned).map(([k, w]) => `${k === 'Q' ? '차트점수' : k === 'KNN' ? '시완장면' : nameOf(k)} ×${w}`).join(' · ') : '';
+  return `<h3>📐 우리 규칙대로 팔았으면 (비용 뺌)</h3><div class="grid3">${c('weak', '기준 미달')}${c('pass', '기준~+1.5')}${c('strong', '+1.5 이상 ⭐')}</div>
+<p class="note">같은 회의 후보끼리 비교한 점수↔수익 상관 ${x.rIn ?? '—'} (시장 전체 흐름 뺌 · ${x.pairs}건)<br>📐 점수 공식 학습: ${esc(engine.cfg.scoreLearn === false ? '⚙에서 꺼짐' : L.why)}${lw ? `<br><small class="muted">학습 가중치: ${esc(lw)}</small>` : ''}</p>`;
+}
 // ⚡ 스캘핑 시완 성적표: 30분 뒤 수익 · 흔들림 손절 예측 vs 실제
 function scalpSimCard(c, pct) {
   if (!c.n) return '<p class="empty">아직 채점된 기록이 없습니다. 스캘핑 분석이 돌고 35분쯤 지나면 쌓입니다.</p>';
@@ -550,7 +560,7 @@ function renderRecord() {
   $('#bandcard').innerHTML = bd.n ? `<div class="grid3">${br('weak', '기준 미달')}${br('pass', `기준~+${J.STRONG.margin}`)}${br('strong', `+${J.STRONG.margin} 이상 ⭐`)}</div><p class="note">${{ few: `🎯 점수를 믿을 만한지는 기준 위·아래 각각 20건부터 판단해요 (지금 ${bd.above.n} / ${bd.weak.n}건).`,
     good: `🎯 ✓ 기준을 넘은 후보가 미달보다 ${cav(bd.gap)} 더 올랐어요. 토론 전 점수를 믿을 만해요.`,
     flat: `🎯 △ 기준을 넘어도 미달과 결과가 비슷해요 (차이 ${cav(bd.gap)}). 점수만으로는 못 가려내니 토론·판정이 중요해요.`,
-    bad: `🎯 ✗ 기준을 넘은 후보가 오히려 덜 올랐어요 (차이 ${cav(bd.gap)}). 점수 기준이나 직원 구성을 다시 봐야 해요.` }[bd.trust]}${bd.r != null ? `<br>점수↔수익 상관 ${bd.r} (0이면 무관, 코인에선 0.1만 넘어도 쓸 만한 편) · 채점 ${bd.n}건` : ''}<br>${engine.cfg.strongBonus === false ? '가산점 꺼짐 (⚙)' : esc(bd.why)}</p>` : '<p class="empty">아직 점수가 기록된 회의가 채점되지 않았습니다 (스캘핑은 회의 1시간 뒤 채점).</p>';
+    bad: `🎯 ✗ 기준을 넘은 후보가 오히려 덜 올랐어요 (차이 ${cav(bd.gap)}). 점수 기준이나 직원 구성을 다시 봐야 해요.` }[bd.trust]}${bd.r != null ? `<br>점수↔수익 상관 ${bd.r} (0이면 무관, 코인에선 0.1만 넘어도 쓸 만한 편) · 채점 ${bd.n}건` : ''}<br>${engine.cfg.strongBonus === false ? '가산점 꺼짐 (⚙)' : esc(bd.why)}</p>${xrHtml()}` : '<p class="empty">아직 점수가 기록된 회의가 채점되지 않았습니다 (스캘핑은 회의 1시간 뒤 채점).</p>';
   const es = J.entryStats(mode), autoOn = engine.cfg.entryAuto !== false;
   $('#entrycard').innerHTML = es.length ? `<table class="sb"><tr><th>유형</th><th>횟수</th><th>승률</th><th>평균</th><th>합계</th></tr>${es.map(x => `<tr><td>${esc(x.label)}<br><small class="muted">${x.offUntil ? `⛔ ${new Date(x.offUntil).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', hourCycle: 'h23' })}까지 쉼 <button type="button" class="mini" data-entry-on="${esc(x.k)}">다시 켜기</button>` : !x.auto ? '끄지 않음' : !autoOn ? '자동 끄기 꺼짐' : x.judgedN < J.ENTRY.minN ? `채점 ${x.judgedN}/${J.ENTRY.minN}` : x.judgedAvg >= 0 ? '✓ 유지' : '다음 판단 때 쉼'}</small></td><td>${x.n}</td><td>${x.win}%</td><td class="${signCls(x.avg)}">${cav(x.avg)}</td><td class="${signCls(x.pnl)}">${won(x.pnl)}</td></tr>`).join('')}</table>` : '<p class="empty">아직 거래가 없습니다. 이제부터 사는 거래마다 유형이 기록됩니다.</p>';
   const ex = J.exitStats(mode);
@@ -656,7 +666,7 @@ function fillForm() {
   f.elements.breakerHardStop.value = String(!!c.breakerHardStop);
   f.elements.simGate.value = String(c.simGate !== false);
   f.elements.teamCheck.value = String(c.teamCheck !== false); f.elements.nearFill.value = String(!!c.nearFill);
-  f.elements.maxReview.value = String(c.secondLook === false ? 1 : (c.maxReview ?? 2)); f.elements.waitEntry.value = String(c.waitEntry !== false); f.elements.protect.value = String(c.protect !== false); f.elements.sellMeet.value = String(c.sellMeet !== false); f.elements.social.value = String(c.social !== false); f.elements.riskTeam.value = String(c.riskTeam !== false); f.elements.upbit.value = String(c.upbit !== false); for (const k of ['analog', 'scoreSize', 'binance', 'btcGuard', 'confCalib', 'slipLearn', 'strongBonus', 'scout', 'entryAuto', 'meetGate', 'timingProbe', 'strongFast', 'review', 'upGate', 'confirmEntry', 'codeCrew', 'autoTune']) f.elements[k].value = String(c[k] !== false); f.elements.dipWait.value = String(c.dipWait === true); f.elements.tradeReflect.value = String(c.tradeReflect === true);
+  f.elements.maxReview.value = String(c.secondLook === false ? 1 : (c.maxReview ?? 2)); f.elements.waitEntry.value = String(c.waitEntry !== false); f.elements.protect.value = String(c.protect !== false); f.elements.sellMeet.value = String(c.sellMeet !== false); f.elements.social.value = String(c.social !== false); f.elements.riskTeam.value = String(c.riskTeam !== false); f.elements.upbit.value = String(c.upbit !== false); for (const k of ['scoreLearn', 'analog', 'scoreSize', 'binance', 'btcGuard', 'confCalib', 'slipLearn', 'strongBonus', 'scout', 'entryAuto', 'meetGate', 'timingProbe', 'strongFast', 'review', 'upGate', 'confirmEntry', 'codeCrew', 'autoTune']) f.elements[k].value = String(c[k] !== false); f.elements.dipWait.value = String(c.dipWait === true); f.elements.tradeReflect.value = String(c.tradeReflect === true);
   for (const a of AM) f.elements['am-' + a].value = c.agentModels?.[a] || S.DEFAULT_SETTINGS.agentModels[a];
   f.elements.always.value = String(!!c.schedule.always);
   f.elements.wdS.value = c.schedule.weekday[0]; f.elements.wdE.value = c.schedule.weekday[1];
@@ -693,7 +703,7 @@ $('#settings').onsubmit = ev => {
   c.breakerHardStop = f.elements.breakerHardStop.value === 'true';
   c.simGate = f.elements.simGate.value !== 'false';
   c.teamCheck = f.elements.teamCheck.value !== 'false'; c.nearFill = f.elements.nearFill.value === 'true';
-  c.maxReview = +f.elements.maxReview.value; delete c.secondLook; c.waitEntry = f.elements.waitEntry.value !== 'false'; c.protect = f.elements.protect.value !== 'false'; c.sellMeet = f.elements.sellMeet.value !== 'false'; c.social = f.elements.social.value !== 'false'; c.riskTeam = f.elements.riskTeam.value !== 'false'; c.upbit = f.elements.upbit.value !== 'false'; for (const k of ['analog', 'scoreSize', 'binance', 'btcGuard', 'confCalib', 'slipLearn', 'strongBonus', 'scout', 'entryAuto', 'meetGate', 'timingProbe', 'strongFast', 'review', 'upGate', 'confirmEntry', 'codeCrew', 'autoTune']) c[k] = f.elements[k].value !== 'false'; c.dipWait = f.elements.dipWait.value === 'true'; c.tradeReflect = f.elements.tradeReflect.value === 'true';
+  c.maxReview = +f.elements.maxReview.value; delete c.secondLook; c.waitEntry = f.elements.waitEntry.value !== 'false'; c.protect = f.elements.protect.value !== 'false'; c.sellMeet = f.elements.sellMeet.value !== 'false'; c.social = f.elements.social.value !== 'false'; c.riskTeam = f.elements.riskTeam.value !== 'false'; c.upbit = f.elements.upbit.value !== 'false'; for (const k of ['scoreLearn', 'analog', 'scoreSize', 'binance', 'btcGuard', 'confCalib', 'slipLearn', 'strongBonus', 'scout', 'entryAuto', 'meetGate', 'timingProbe', 'strongFast', 'review', 'upGate', 'confirmEntry', 'codeCrew', 'autoTune']) c[k] = f.elements[k].value !== 'false'; c.dipWait = f.elements.dipWait.value === 'true'; c.tradeReflect = f.elements.tradeReflect.value === 'true';
   c.coinMode = f.elements.coinMode.value === 'only' ? 'only' : 'auto';
   c.sound = f.elements.sound.value;
   for (const k of NUMS) { const v = Number(f.elements[k].value); if (!Number.isFinite(v)) continue; if (k in c.schedule) c.schedule[k] = v; else c[k] = v; }

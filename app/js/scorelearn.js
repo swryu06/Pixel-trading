@@ -1,0 +1,91 @@
+// 📐 점수 공식 자동 학습 (AI 0원)
+//  회의 점수판(TEAM 기록)마다 직원별 원래 점수(parts)·차트 점수(Q)·시완 장면(KNN)과,
+//  1시간 뒤 "우리 매도 규칙대로 팔았으면"(손절·목표·20분 점검·60분 정리, 비용 뺌) 수익(xr)을 모아
+//  같은 회의 후보끼리 비교(시장 전체 흐름 빼기)해서 누구 점수가 실제로 맞았는지 회귀로 찾음.
+//  예전 70%로 배우고 최근 30%로 시험해서, 지금 공식보다 확실히 나을 때만 씀. 쓸 때도 건수/(건수+200)만큼만 섞음
+import { preds, agentStats } from './journal.js';
+
+export const LEARN = { minN: 120, last: 800, ridge: 1, k: 200, margin: 0.03, minR: 0.05, wMax: 2, split: 0.7 };
+export const KEYS = ['TARO', 'DIANA', 'NOVA', 'LEVI', 'VIBE', 'TAPE', 'Q', 'KNN'];
+const BASE_W = { Q: 0.5, KNN: 0 }; // 지금 공식: 차트 점수 ×0.5, 시완 장면은 안 씀
+
+const mean = a => a.reduce((s, x) => s + x, 0) / (a.length || 1);
+export function corr(xs, ys) {
+  if (xs.length < 5) return null;
+  const mx = mean(xs), my = mean(ys); let sxy = 0, sxx = 0, syy = 0;
+  for (let i = 0; i < xs.length; i++) { sxy += (xs[i] - mx) * (ys[i] - my); sxx += (xs[i] - mx) ** 2; syy += (ys[i] - my) ** 2; }
+  return sxx && syy ? +(sxy / Math.sqrt(sxx * syy)).toFixed(3) : null;
+}
+const featOf = p => KEYS.map(k => k === 'KNN' ? (Number.isFinite(p.knn) ? p.knn : 0) : +(p.parts?.[k] || 0));
+
+// 같은 회의(같은 시각) 후보 2개 이상인 것만 · 회의 안 평균을 빼서 시장 흐름 제거
+export function learnRows(list = preds()) {
+  const ps = list.filter(p => p.src === 'TEAM' && p.parts && Number.isFinite(p.xr) && Number.isFinite(p.total)).slice(-LEARN.last);
+  const g = new Map();
+  for (const p of ps) { if (!g.has(p.at)) g.set(p.at, []); g.get(p.at).push(p); }
+  const groups = [];
+  for (const [at, arr] of g) {
+    if (arr.length < 2) continue;
+    const X = arr.map(featOf), mX = KEYS.map((_, j) => mean(X.map(r => r[j]))), my = mean(arr.map(p => p.xr)), mt = mean(arr.map(p => p.total));
+    groups.push({ at, rows: arr.map((p, i) => ({ x: X[i].map((v, j) => v - mX[j]), y: p.xr - my, old: p.total - mt })) });
+  }
+  return groups;
+}
+// 능선 회귀 (작은 연립방정식, 가우스 소거)
+export function ridge(rows, lam = LEARN.ridge) {
+  const d = KEYS.length, A = Array.from({ length: d }, (_, i) => Array.from({ length: d }, (_, j) => (i === j ? lam : 0))), b = new Array(d).fill(0);
+  for (const r of rows) for (let i = 0; i < d; i++) { b[i] += r.x[i] * r.y; for (let j = 0; j < d; j++) A[i][j] += r.x[i] * r.x[j]; }
+  for (let c = 0; c < d; c++) {
+    let p = c; for (let r = c + 1; r < d; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+    [A[c], A[p]] = [A[p], A[c]]; [b[c], b[p]] = [b[p], b[c]];
+    if (Math.abs(A[c][c]) < 1e-12) continue;
+    for (let r = 0; r < d; r++) { if (r === c) continue; const f = A[r][c] / A[c][c]; for (let k = c; k < d; k++) A[r][k] -= f * A[c][k]; b[r] -= f * b[c]; }
+  }
+  return b.map((v, i) => (Math.abs(A[i][i]) < 1e-12 ? 0 : v / A[i][i]));
+}
+const dot = (w, x) => w.reduce((s, v, i) => s + v * x[i], 0);
+const sd = a => { const m = mean(a); return Math.sqrt(mean(a.map(v => (v - m) ** 2))); };
+
+let memo = { at: 0, v: null };
+export function learnWeights(list = null, now = Date.now()) {
+  if (!list && memo.v && now - memo.at < 10 * 60e3) return memo.v;
+  const groups = learnRows(list || preds()), all = groups.flatMap(g => g.rows), n = all.length;
+  const cut = Math.floor(groups.length * LEARN.split), tr = groups.slice(0, cut).flatMap(g => g.rows), te = groups.slice(cut).flatMap(g => g.rows);
+  const v = { n, groups: groups.length, apply: false, w: null, rOld: null, rNew: null, why: '' };
+  if (n < LEARN.minN || te.length < 20) { v.why = `같은 회의 후보 비교 ${n}/${LEARN.minN}건 (쌓이면 학습)`; return list ? v : (memo = { at: now, v }).v; }
+  const bt = ridge(tr);
+  v.rOld = corr(te.map(r => r.old), te.map(r => r.y));
+  v.rNew = corr(te.map(r => dot(bt, r.x)), te.map(r => r.y));
+  v.apply = v.rNew != null && v.rNew >= LEARN.minR && v.rNew > (v.rOld ?? 0) + LEARN.margin;
+  // 전체로 다시 배워 점수 크기를 지금 공식과 맞춤 (기준 점수가 그대로 통하게) · 음수는 0 (반대로 맞히는 직원은 빼기만)
+  const b = ridge(all), pred = all.map(r => dot(b, r.x)), c = sd(pred) > 0 ? sd(all.map(r => r.old)) / sd(pred) : 0;
+  const mix = +(n / (n + LEARN.k)).toFixed(2);
+  v.learned = Object.fromEntries(KEYS.map((k, i) => [k, +Math.max(0, Math.min(LEARN.wMax, b[i] * c)).toFixed(2)]));
+  v.mix = mix;
+  v.why = v.apply ? `✓ 최근 ${te.length}건 시험: 학습 공식 상관 ${v.rNew} > 지금 공식 ${v.rOld ?? '—'} → ${Math.round(mix * 100)}% 섞어 씀`
+    : `학습 공식 상관 ${v.rNew ?? '—'} · 지금 공식 ${v.rOld ?? '—'} (최근 ${te.length}건 시험) → 확실히 낫지 않아 지금 공식 유지`;
+  if (!list) memo = { at: now, v };
+  return v;
+}
+export function _resetLearn() { memo = { at: 0, v: null }; }
+
+// 회의에 넘길 가중치: 직원 성적표 가중치(agentStats) + Q·KNN. 학습이 통과했으면 섞음
+export function teamWeights(cfg = {}, ag = agentStats(), L = learnWeights()) {
+  const out = { ...ag, Q: { n: 8, w: BASE_W.Q }, KNN: { n: 8, w: BASE_W.KNN } };
+  if (cfg.scoreLearn === false || !L.apply) return out;
+  for (const k of KEYS) {
+    const old = k in BASE_W ? BASE_W[k] : (ag[k]?.n >= 8 ? ag[k].w : 1);
+    out[k] = { ...(out[k] || {}), n: Math.max(8, out[k]?.n || 0), w: +((1 - L.mix) * old + L.mix * L.learned[k]).toFixed(2), learned: L.learned[k] };
+  }
+  return out;
+}
+
+// 성적표: 점수대별 "규칙대로 팔았으면" 수익 · 같은 회의 안 상관
+export function xrBands(list = preds()) {
+  const ps = list.filter(p => p.src === 'TEAM' && Number.isFinite(p.xr) && Number.isFinite(p.total) && Number.isFinite(p.need)).slice(-LEARN.last);
+  const row = a => ({ n: a.length, avg: a.length ? +mean(a.map(p => p.xr)).toFixed(2) : null, win: a.length ? Math.round(a.filter(p => p.xr > 0).length / a.length * 100) : null });
+  const groups = learnRows(list);
+  const all = groups.flatMap(g => g.rows);
+  return { n: ps.length, weak: row(ps.filter(p => p.total < p.need)), pass: row(ps.filter(p => p.total >= p.need && p.total < p.need + 1.5)), strong: row(ps.filter(p => p.total >= p.need + 1.5)),
+    rIn: corr(all.map(r => r.old), all.map(r => r.y)), pairs: all.length };
+}
