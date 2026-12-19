@@ -184,3 +184,39 @@ test('🔧 자동 조정: 하준 기준도 다시 채점, 리스크 팀은 걸�
   assert.ok(KNOBS.TAPE && KNOBS.RISK);
   save('tune', null);
 });
+
+test('🔍 출구 규칙 진단: 어디서 팔렸나 · 그냥 1시간과 비교', async () => {
+  const { exitWhy, exitWalk } = await import('../../app/js/analog.js');
+  const { xrWhy } = await import('../../app/js/scorelearn.js');
+  const bar = (o, h, l, c) => ({ open: o, high: h, low: l, close: c });
+  const flat = Array.from({ length: 12 }, () => bar(100, 100.1, 99.9, 100));
+  assert.deepEqual(exitWhy(100, [bar(100, 100, 98, 99), ...flat], 1, 2), { r: -1, why: 'stop', min: 5 });
+  assert.equal(exitWhy(100, [bar(98, 99, 97, 98), ...flat], 1, 2).why, 'gap');
+  assert.deepEqual(exitWhy(100, [bar(100, 102.5, 100, 102), ...flat], 1, 2), { r: 2, why: 'target', min: 5 });
+  const c = exitWhy(100, [bar(100, 100.2, 99.5, 99.8), bar(99.8, 100, 99.5, 99.7), bar(99.7, 99.9, 99.5, 99.6), bar(99.6, 99.8, 99.4, 99.7), ...flat], 1, 2);
+  assert.equal(c.why, 'check'); assert.equal(c.min, 20);
+  assert.equal(exitWhy(100, [bar(100, 100.2, 99.9, 100), ...Array.from({ length: 3 }, () => bar(100, 100.2, 99.9, 100))], 1, 2, { maxBars: 4 }).why, 'time'); // 정확히 본전(0%)은 엔진처럼 '미만' 아님 → 계속 들고 → 4봉에서 끝
+  assert.equal(exitWalk(100, [bar(100, 100, 98, 99), ...flat], 1, 2), -1);
+  const ps = [];
+  for (let i = 0; i < 25; i++) ps.push({ src: 'TEAM', xr: -0.7, xw: i < 15 ? 'stop' : 'check', xm: i < 15 ? 10 : 20, xh: 0.3, x0: 0 });
+  const d = xrWhy(ps);
+  assert.equal(d.n, 25); assert.equal(d.rule, -0.7); assert.equal(d.hold, 0.3); assert.equal(d.verdict, 'rules'); assert.equal(d.cut, 100);
+  assert.equal(d.rows.find(r => r.k === 'stop').n, 15);
+});
+
+test('💱 업비트 문턱: 막은 쪽도 호가 차이 빼고 채점 · 호가 차이만으로 막힌 게 남았으면 기준 올림', async () => {
+  const { upGateStats, spreadMaxOf, spOf, upGateCheck, UPGATE } = await import('../../app/js/upgate.js');
+  const e = (sp, ret, ok = false) => ({ kind: 'upbit', ok, ret, tags: ok ? [] : ['spread'], why: ok ? [] : [`호가 차이 넓음 (${sp}%)`], info: {} });
+  assert.equal(spOf(e(0.31, 1)), 0.31);
+  const st = upGateStats([e(0.3, 0.5), e(0.4, 0.4)], 0.2);
+  assert.equal(st.block.raw, 0.45); assert.equal(st.block.avg, 0.1); assert.equal(st.block.up, 0);
+  // 0.3% 이하 15건: 호가·비용 빼고 +0.2 → 0.3까지 올림. 0.4%짜리는 빼면 손해라 0.35·0.4 는 안 됨
+  const list = [...Array.from({ length: 15 }, () => e(0.28, 0.7)), ...Array.from({ length: 10 }, () => e(0.4, 0.3))];
+  const sm = spreadMaxOf(list, 0.2);
+  assert.equal(sm.max, 0.3);
+  assert.equal(spreadMaxOf(list.slice(0, 10), 0.2).max, UPGATE.spreadMax);
+  const book = { spreadPct: 0.28, imbalance: 0 }, lead = { usualGapPct: 2, gapPct: 0 };
+  assert.ok(upGateCheck({ lead, book }).why.some(w => /호가 차이/.test(w)));
+  assert.ok(!upGateCheck({ lead, book, spreadMax: 0.3 }).why.some(w => /호가 차이/.test(w)));
+  assert.equal(upGateCheck({ lead, book }).info.spread, 0.28);
+});

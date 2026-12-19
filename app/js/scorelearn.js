@@ -91,6 +91,19 @@ export function xrBands(list = preds()) {
     rIn: corr(all.map(r => r.old), all.map(r => r.y)), pairs: all.length };
 }
 
+// 🔍 출구 규칙 진단: 규칙대로 팔았으면(xr) 어디서 팔렸나(xw)별로 · 같은 후보를 그냥 1시간 들고 있었으면(xh)과 비교
+export const XW_KO = { stop: '처음 손절선', gap: '봉 시작부터 손절 아래', be: '본전으로 올린 손절선', check: '20분 점검 정리', trail: '점검 뒤 추적 손절', target: '목표가', time: '60분 끝' };
+export function xrWhy(list = preds(), last = LEARN.last) {
+  const ps = list.filter(p => p.src === 'TEAM' && Number.isFinite(p.xr) && p.xw).slice(-last);
+  const avg = (a, k) => { const v = a.map(p => p[k]).filter(Number.isFinite); return v.length ? +mean(v).toFixed(2) : null; };
+  const rows = Object.keys(XW_KO).map(k => { const a = ps.filter(p => p.xw === k); return { k, n: a.length, rule: avg(a, 'xr'), hold: avg(a, 'xh'), min: a.length ? Math.round(mean(a.map(p => p.xm || 0))) : null }; }).filter(r => r.n);
+  const rule = avg(ps, 'xr'), hold = avg(ps, 'xh'), x0 = avg(ps, 'x0');
+  const early = ps.filter(p => ['stop', 'gap', 'check', 'be'].includes(p.xw) && Number.isFinite(p.xh));
+  const cut = early.length ? Math.round(early.filter(p => p.xh > p.xr).length / early.length * 100) : null; // 일찍 판 것 중 들고 있었으면 나았던 비율
+  const verdict = ps.length < 20 ? 'few' : hold != null && rule != null && hold - rule > 0.15 ? 'rules' : 'ok';
+  return { n: ps.length, rows, rule, hold, x0, cut, earlyN: early.length, verdict };
+}
+
 // ⭐ 고득점 매수 매도 방식 자동 선택: 고득점 후보(기준 +1.5 이상)마다 계산해 둔 4가지 방식(xv)의 평균을 비교해서
 //  STYLE.minN건 이상 쌓였고 기본보다 STYLE.margin%p 넘게 나은 방식이 있으면 그걸 씀. 아니면 기본
 export const STYLE = { minN: 30, last: 200, margin: 0.05 };

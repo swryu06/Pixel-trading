@@ -24,7 +24,7 @@ import { CircuitBreaker, openQuestion, waitsOnHuman } from '../vendor/upstream.m
 import { registerSecrets } from './redact.js';
 import { gateState, applyGate } from './meetgate.js';
 import { needConfirm, confirmStep, logConfirm, confirmOff, confirmDue, scoreConfirm, saveConfirmScore, CONFIRM, beTune, beSims, beSimFor, saveBeSim, BE, kstTo } from './entry.js';
-import { upGateCheck, logUpGate, dueUpGate, scoreUpGateOne, reasonTag } from './upgate.js';
+import { upGateCheck, logUpGate, dueUpGate, scoreUpGateOne, reasonTag, spreadMaxOf } from './upgate.js';
 import { scalpFeatures } from './ta.js';
 import { runTune, exitSims, exitSimFor, saveExitSim, WHO_KO } from './tune.js';
 import { duelOf, logDuel, duelDue, scoreDuel, saveDuel } from './duel.js';
@@ -87,7 +87,7 @@ export const methods = {
       const [r1, r5, ob, fake] = await Promise.all([this.api.candles(m, 1, 120), this.api.candles(m, 5, 40), this.api.orderbook([m]).catch(() => []), fakeBreakout(this.api, m, now)]);
       const c1 = normCandles(r1), c5 = normCandles(r5);
       const bn = ev.kind === 'binance', src = bn ? this.bn : this.up;
-      const g = upGateCheck({ lead: f.lead, fade: src?.fade(m, now), sf: scalpFeatures(c1, c5), c1, book: bookImbalance((ob || [])[0]), fake, rtPct: roundTripPct(this.cfg), kind: ev.kind });
+      const g = upGateCheck({ lead: f.lead, fade: src?.fade(m, now), sf: scalpFeatures(c1, c5), c1, book: bookImbalance((ob || [])[0]), fake, rtPct: roundTripPct(this.cfg), kind: ev.kind, spreadMax: spreadMaxOf(undefined, roundTripPct(this.cfg), ev.kind).max });
       const px = c1.at(-1)?.close || null;
       logUpGate({ at: now, kind: ev.kind, m, name: f.name, px, ok: g.ok, tags: g.why.map(reasonTag), why: g.why, info: g.info });
       if (g.ok) { f.gate = g.info; return true; }
@@ -101,7 +101,7 @@ export const methods = {
     try {
       const [r1, r5, ob] = await Promise.all([this.api.candles(c.m, 1, 120), this.api.candles(c.m, 5, 40), this.api.orderbook([c.m]).catch(() => [])]);
       const c1 = normCandles(r1), c5 = normCandles(r5);
-      const g = upGateCheck({ kind: 'breakout', sf: scalpFeatures(c1, c5), c1, book: bookImbalance((ob || [])[0]), rtPct: roundTripPct(this.cfg) });
+      const g = upGateCheck({ kind: 'breakout', sf: scalpFeatures(c1, c5), c1, book: bookImbalance((ob || [])[0]), rtPct: roundTripPct(this.cfg), spreadMax: spreadMaxOf(undefined, roundTripPct(this.cfg), 'breakout').max });
       logUpGate({ at: now, kind: 'breakout', m: c.m, name: c.name, px: c1.at(-1)?.close || null, ok: g.ok, tags: g.why.map(reasonTag), why: g.why, info: g.info });
       if (g.ok) return true;
       const msg = `🚧 ${c.name} 박스 돌파, 문턱에서 막았어요: ${g.why.join(' · ')}. 회의 안 엽니다 (30분 뒤 맞았는지 채점).`;

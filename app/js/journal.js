@@ -1,6 +1,6 @@
 // 거래 일지 · 예측 채점 · 교훈 메모리
 import { load, save, append } from './store.js';
-import { exitWalk, exitStyles } from './analog.js';
+import { exitWalk, exitWhy, exitStyles } from './analog.js';
 
 export const trades = () => load('journal', []);
 export const preds = () => load('preds', []);
@@ -68,7 +68,9 @@ const kstDate = s => new Date(s.replace(' ', 'T') + '+09:00');
 export const XR = { min: 65, styleMin: 95, maxAgeH: 16 };
 async function scoreTeamExit(api, ps, now) {
   const age = p => now - Date.parse(p.at);
-  const due = ps.filter(p => p.src === 'TEAM' && Number.isFinite(p.sp) && ((p.xr === null && age(p) >= XR.min * 60e3) || (p.xv === null && age(p) >= XR.styleMin * 60e3)));
+  // 🔍 예전에 채점했지만 어디서 팔렸는지(xw) 없는 것도 봉이 남아 있으면(16시간 안) 다시 계산
+  const redo = p => Number.isFinite(p.xr) && !p.xw && age(p) < XR.maxAgeH * 3600e3;
+  const due = ps.filter(p => p.src === 'TEAM' && Number.isFinite(p.sp) && ((p.xr === null && age(p) >= XR.min * 60e3) || redo(p) || (p.xv === null && age(p) >= XR.styleMin * 60e3)));
   if (!due.length) return 0;
   const byM = {};
   for (const p of due) (byM[p.market] ||= []).push(p);
@@ -78,8 +80,14 @@ async function scoreTeamExit(api, ps, now) {
     try { cs = (await api.candles(m, 5, 200)).map(k => ({ t: kstDate(k.candle_date_time_kst).getTime(), open: +k.opening_price, high: +k.high_price, low: +k.low_price, close: +k.trade_price })).sort((a, b) => a.t - b.t); } catch { continue; }
     for (const p of list) {
       const t0 = Date.parse(p.at), w = cs.filter(k => k.t >= t0 && k.t < t0 + 60 * 60e3);
-      if (p.xr === null) {
-        if (w.length >= 11) { p.xr = +(exitWalk(p.price, w, p.sp, p.tp, { rt: p.rt || 0 }) - (p.rt || 0)).toFixed(3); n++; }
+      if (p.xr === null || redo(p)) {
+        if (w.length >= 11) {
+          const x = exitWhy(p.price, w, p.sp, p.tp, { rt: p.rt || 0 });
+          p.xr = +(x.r - (p.rt || 0)).toFixed(3); p.xw = x.why; p.xm = x.min; // 🔍 어디서 팔렸나 · 몇 분에
+          p.xh = +((w[Math.min(11, w.length - 1)].close / p.price - 1) * 100 - (p.rt || 0)).toFixed(3); // 그냥 1시간 들고 있었으면 (비용 뺌)
+          p.x0 = +((w[0].open / p.price - 1) * 100).toFixed(3); // 회의 끝난 첫 5분봉 시가가 회의 가격과 얼마나 다른가 (점검용)
+          n++;
+        }
         else if (now - t0 > XR.maxAgeH * 3600e3) { delete p.xr; n++; }
       }
       // ⭐ 고득점 후보: 매도 방식 4가지(기본·90분·목표 없이 추적·점검 완화)를 같은 봉으로 계산 → 가장 나은 방식을 고득점 매수에 씀
