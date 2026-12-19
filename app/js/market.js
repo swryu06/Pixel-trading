@@ -80,7 +80,7 @@ export async function mapLimit(items, n, fn) {
 }
 export const MIN_PICKS = 3;
 // 🔎 비슷한 장면 점수는 순서를 살짝만 바꿈 (기준선보다 0.3%p 나으면 +0.5, 나쁘면 -0.5까지). 막지는 않음
-export const knnTie = k => k?.n ? Math.max(-0.5, Math.min(0.5, ((k.evCal ?? k.ev) - k.baseEv) / 0.3 * 0.5)) : 0;
+export const knnTie = k => { const e = k?.n ? ((k.evCal ?? k.ev) - k.baseEv) : NaN; return Number.isFinite(e) ? Math.max(-0.5, Math.min(0.5, e / 0.3 * 0.5)) : 0; };
 // 팀 눈높이 사전 검사 (AI 0원): SIM은 통과해도 팀이 늘 거절하는 모양(1시간 하락 추세, 과열, 롱 과열, 비트코인 급락장)은
 // 회의 전에 걸러서 "열린 회의는 대부분 매수로" 이어지게 합니다.
 export function teamCheck(f, deriv, btcChg24h, cfg = {}) {

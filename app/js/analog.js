@@ -103,16 +103,19 @@ export function analogOf(scenes, market, { stopPct, targetPct, rtPct }) {
   const q = scenes?.now?.[market];
   if (!q || !(stopPct > 0) || !(q.atr > 0)) return null;
   const sR = stopPct / q.atr, tR = targetPct / q.atr;
+  // 🩹 변동(ATR)이 0인 장면(거래가 거의 없던 순간)은 0으로 나눠 무한대가 돼 평균을 망쳤음 → 뺌
+  const okRow = r => r.atr > 0 && Number.isFinite(r.atr);
   const net = r => { const sh = sR * r.atr, th = tR * r.atr; return exitWalk(r.b[r.i].close, r.b.slice(r.i + 1, r.i + 1 + SCALP.maxMin / SCALP.barMin), sh, th) / sh * stopPct - rtPct; };
-  const ds = scenes.rows.map(r => [dist(q.f, r.f), r]).sort((a, b) => a[0] - b[0]);
+  const ds = scenes.rows.filter(okRow).map(r => [dist(q.f, r.f), r]).filter(([d]) => Number.isFinite(d)).sort((a, b) => a[0] - b[0]);
   const got = [];
   for (const [d, r] of ds) {
     if (got.length >= ANALOG.k) break;
     if (got.some(g => g.r.market === r.market && Math.abs(g.r.i - r.i) < ANALOG.spread)) continue; // 같은 순간 겹쳐 세지 않기
-    got.push({ d, r, v: net(r) });
+    const v = net(r); if (!Number.isFinite(v)) continue;
+    got.push({ d, r, v });
   }
   if (got.length < ANALOG.minN) return null;
-  const base = []; for (let j = 0; j < scenes.rows.length; j += ANALOG.baseEvery) base.push(net(scenes.rows[j]));
+  const base = []; for (let j = 0; j < scenes.rows.length; j += ANALOG.baseEvery) { const r = scenes.rows[j]; if (!okRow(r)) continue; const v = net(r); if (Number.isFinite(v)) base.push(v); }
   const avg = a => a.reduce((s, x) => s + x, 0) / (a.length || 1);
   const ev = avg(got.map(g => g.v)), baseEv = avg(base);
   return {

@@ -366,3 +366,16 @@ test('🔓 문턱 이유별 자동 완화', async () => {
   assert.ok(!g.why.some(w => /RSI/.test(w)));
   assert.ok(upGateCheck({ lead: { usualGapPct: 2, gapPct: 0, up1m: 1 }, sf: { m5: { rsi14: 72, atrPct: 0.4 } }, rtPct: 0.2 }).why.some(w => /RSI/.test(w)));
 });
+
+test('🩹 변동(ATR) 0인 장면이 섞여도 비슷한 장면 점수가 무한대가 안 됨', async () => {
+  const { analogOf } = await import('../../app/js/analog.js');
+  const { knnTie } = await import('../../app/js/market.js');
+  const bars = [...Array(40)].map((_, i) => ({ close: 100 + (i % 3), high: 102 + (i % 3), low: 99 + (i % 3), open: 100 }));
+  const flat = [...Array(40)].map(() => ({ close: 100, high: 100, low: 100, open: 100 }));
+  const rows = [];
+  for (let i = 0; i < 30; i++) rows.push({ market: `KRW-A${i}`, i: 0, b: bars, f: [i / 30, 0, 0], atr: 0.5 });
+  for (let i = 0; i < 30; i++) rows.push({ market: `KRW-Z${i}`, i: 0, b: flat, f: [i / 30, 0, 0], atr: 0 });
+  const an = analogOf({ rows, now: { 'KRW-X': { f: [0, 0, 0], atr: 0.5 } } }, 'KRW-X', { stopPct: 0.5, targetPct: 0.8, rtPct: 0.18 });
+  assert.ok(an && Number.isFinite(an.ev) && Number.isFinite(an.baseEv) && Number.isFinite(an.edge));
+  assert.equal(knnTie({ n: 5, ev: Infinity, baseEv: Infinity }), 0);
+});
