@@ -310,6 +310,15 @@ export function confCalib(cfg) {
 // ⚖ 도현(ZEN) 판정 채점: 매수·관망·회피라고 한 코인이 채점 시점(스캘핑 1시간, 그 외 4시간)에 실제로 얼마나 움직였나.
 //  같은 시각 회의에 오른 후보 전체(TEAM)와 비교. 회피한 코인이 후보 평균보다 덜 올라야 회피가 맞은 것.
 //  missed = 회피·관망했는데 왕복 비용보다 크게 오른 비율 (놓친 기회)
+// ✋ 도현 거절이 맞았나: 관망·회피한 코인이 채점 시점에 비용(왕복)만큼도 못 올랐으면 맞음
+export const ZEN_NO = { last: 60, minN: 10 };
+export function zenNoStats(cfg, list = preds()) {
+  const rt = (cfg.feePct + cfg.slippagePct) * 2;
+  const z = list.filter(p => p.src === 'ZEN' && p.verdict !== 'BUY' && p.ret != null && !p.expired).slice(-ZEN_NO.last);
+  const miss = z.filter(p => p.ret > rt);
+  return { n: z.length, right: z.length ? Math.round((z.length - miss.length) / z.length * 100) : null, missN: miss.length,
+    missAvg: miss.length ? +(miss.reduce((s, p) => s + p.ret, 0) / miss.length).toFixed(2) : null, rt: +rt.toFixed(2) };
+}
 export function zenCard(cfg, last = 60) {
   const done = p => p.ret != null && !p.expired;
   const z = preds().filter(p => p.src === 'ZEN' && done(p)).slice(-last);
@@ -407,7 +416,7 @@ export function costByAgent(fromDate) {
 // 분석이 어디서 끝났나 (관망 이유 통계)
 export const OUTCOME_LABEL = {
   buy: ['매수 제안·매수', '끝까지 통과'], probe: ['🧪 맛보기 매수', '확신이 기준보다 조금 낮아 1/4 금액으로'], sim: ['SIM 관문', '시뮬에서 승산 있는 코인이 없음 (시장이 약함)'], gate: ['🚪 회의 문턱', '최근 회의 후보 성적이 마이너스라 쫓아 사는 후보만 있어 회의를 열지 않음 (AI 0원)'], timing: ['⏱ 타이밍 맛보기', '점수가 압도적인데 타이밍 이유로만 보류해 맛보기 크기로 일부 삼'], same: ['변화 없음', '지난 회의 뒤로 가격이 거의 그대로라 건너뜀'],
-  nocoin: ['코인 없음', '분석할 코인을 못 찾음'], precheck: ['💸 코드 점수 부족', 'AI 직원이 높은 점수를 줘도 기준에 못 닿아 AI 회의를 안 엶 (AI 0원)'], weak: ['점수 부족', '분석가 점수 합이 토론 기준에 못 미침'], zen: ['ZEN 관망', '토론 판정에서 근거가 약함'],
+  nocoin: ['코인 없음', '분석할 코인을 못 찾음'], precheck: ['💸 코드 점수 부족', 'AI 직원이 높은 점수를 줘도 기준에 못 닿아 AI 회의를 안 엶 (AI 0원)'], weak: ['점수 부족', '분석가 점수 합이 토론 기준에 못 미침'], zen: ['ZEN 관망', '토론 판정에서 근거가 약함'], fee: ['💸 수수료 못 넘음', '목표 수익이 수수료·밀림·호가 차이를 빼면 거의 안 남아 안 삼'],
   guard: ['GUARD 반대', '리스크 팀이 구체적 위험을 찾음'], ace: ['ACE 관망', '최종 판정에서 사지 않기로 함'], conf: ['확신 부족', 'ACE는 사자고 했지만 확신도가 기준보다 낮음'],
   wait: ['⏳ 눌림 대기 매수', '비싸서 기다렸다가 내려온 가격에 매수'], waitbuy: ['⏳ 눌림 대기 → 매수', '비싸서 기다렸다가 내려온 가격에 매수'], waitprobe: ['⏳ 눌림 대기 → 🧪 맛보기', '내려온 가격에서 재확인 확신이 조금 낮아 1/4 금액'],
   waitno: ['⏳ 눌림 재확인 관망', '가격은 왔지만 재확인에서 근거가 깨짐'], waitsim: ['⏳ 눌림 시뮬 탈락', '가격은 왔지만 새 수치로 시뮬·팀 기준 미달'], waitknife: ['⏳ 급락 접음', '기다린 가격을 한 번에 뚫고 밀림'], waitchase: ['⚡ 돌파 추격 접음', '돌파 가격을 넘었지만 이미 너무 올라감'],

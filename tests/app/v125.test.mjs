@@ -227,3 +227,17 @@ test('✋ 도현 거절 팝업 내용', async () => {
   assert.equal(p.kind, 'nope'); assert.equal(p.verdict, '관망'); assert.equal(p.conf, 42); assert.match(p.why, /재회의/);
   assert.equal(zenNope({ name: 'x', zen: { verdict: 'AVOID' } }).verdict, '회피');
 });
+
+test('✋ 도현 거절 맞음 비율 · 💸 수수료 못 넘는 매수 막기', async () => {
+  const J = await import('../../app/js/journal.js');
+  const { feeGate, zenNope } = await import('../../app/js/engine.js');
+  const cfg = { feePct: 0.04, slippagePct: 0.05 }; // 왕복 0.18%
+  const z = (verdict, ret) => ({ src: 'ZEN', verdict, ret });
+  const st = J.zenNoStats(cfg, [z('HOLD', -0.5), z('AVOID', 0.1), z('HOLD', 0.9), z('BUY', 2), { ...z('HOLD', 3), expired: true }]);
+  assert.equal(st.n, 3); assert.equal(st.right, 67); assert.equal(st.missN, 1); assert.equal(st.missAvg, 0.9);
+  assert.equal(zenNope({ name: 'a', zen: { verdict: 'HOLD' } }, false, { n: 12, right: 75 }).score, '거절 맞음 75% (12건)');
+  assert.equal(zenNope({ name: 'a', zen: { verdict: 'HOLD' } }, false, { n: 3, right: 75 }).score, undefined);
+  assert.match(feeGate(0.25, 0.18), /사지 않습니다/);
+  assert.equal(feeGate(0.3, 0.18), '');
+  assert.equal(feeGate(undefined, 0.18), '');
+});

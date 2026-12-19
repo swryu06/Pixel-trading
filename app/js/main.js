@@ -131,7 +131,7 @@ function popNext() {
   const win = o.kind !== 'buy' && o.kind !== 'nope' && o.pnl >= 0;
   const [big, color] = o.kind === 'nope' ? ['✋ PASS', '#9aa4b2'] : o.kind === 'buy' ? [o.tag === 'scout' ? '🚩 GO!' : o.tag === 'add' ? '➕ MORE!' : 'BUY!', '#5ad1ff']
     : o.kind === 'part' ? ['💰 BONUS!', '#ffd23f'] : win ? ['WIN!', '#ff5a5a'] : ['LOSE…', '#6b8cff'];
-  const sub = o.kind === 'nope' ? `도현 ${o.verdict}${o.conf != null ? ` · 확신 ${o.conf}` : ''}${o.why ? ` · ${o.why}` : ''}` : o.kind === 'buy' ? `${won(o.krw)}원 · 손절 −${o.stopPct}% · 목표 +${o.targetPct}%`
+  const sub = o.kind === 'nope' ? `도현 ${o.verdict}${o.conf != null ? ` · 확신 ${o.conf}` : ''}${o.why ? ` · ${o.why}` : ''}${o.score ? ` · ${o.score}` : ''}` : o.kind === 'buy' ? `${won(o.krw)}원 · 손절 −${o.stopPct}% · 목표 +${o.targetPct}%`
     : `${o.pct != null ? sign(o.pct) + '% · ' : ''}${sign(won(o.pnl))}원${o.why ? ` · ${o.why}` : ''}`;
   const el = document.createElement('div');
   el.className = 'pxpop'; el.style.setProperty('--pc', color);
@@ -203,16 +203,18 @@ function openOnePage() {
 }
 
 // 💾 백업 파일 저장 · 불러오기
+const bkMsg = t => { const el = $('#bk-msg'); if (el) el.textContent = t; const el2 = $('#bk-day'); if (el2) el2.textContent = t; };
+const bkDone = () => S.save('bkDay', engine.ph().kst.date);
 async function saveBackup() {
   const b = makeBackup(), name = `pixel-trading-backup-${b.at.slice(0, 10)}.json`;
   const blob = new Blob([JSON.stringify(b)], { type: 'application/json' });
   const file = typeof File === 'function' ? new File([blob], name, { type: 'application/json' }) : null;
   try {
-    if (file && navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: name }); $('#bk-msg').textContent = `✓ ${name} (기록 ${Object.keys(b.data).length}종)`; return; }
+    if (file && navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: name }); bkDone(); bkMsg(`✓ ${name} (기록 ${Object.keys(b.data).length}종)`); return; }
   } catch (e) { if (e?.name === 'AbortError') return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  $('#bk-msg').textContent = `✓ ${name} 저장 (기록 ${Object.keys(b.data).length}종). '파일' 앱이나 iCloud에 보관하세요.`;
+  bkDone(); bkMsg(`✓ ${name} 저장 (기록 ${Object.keys(b.data).length}종). '파일' 앱이나 iCloud에 보관하세요.`);
 }
 async function loadBackup(file) {
   let obj; try { obj = JSON.parse(await file.text()); } catch { $('#bk-msg').textContent = '✗ 파일을 읽지 못했습니다.'; return; }
@@ -440,8 +442,10 @@ function openRecap(date = engine.ph().kst.date) {
     <p class="big ${signCls(r.pnl)}">${r.pnl > 0 ? '+' : ''}${won(r.pnl)}원</p>
     <div class="grid3"><div><span>거래</span><b>${r.n}회</b></div><div><span>이긴 거래</span><b>${r.wins}회</b></div><div><span>AI 비용</span><b>${won(engine.st.day.aiKRW)}원</b></div></div>
     <div class="mvp">🏆 오늘의 MVP: ${esc(mvp)}</div>
+    ${S.load('bkDay', '') !== date ? `<p class="note">💾 오늘 기록을 아직 백업 안 했어요 (키·비밀번호는 안 들어감). <button type="button" class="mini" id="bk-today">지금 백업</button> <span id="bk-day"></span></p>` : ''}
     ${r.best ? `<p>최고 거래: ${esc(r.best.name)} ${r.best.pct > 0 ? '+' : ''}${r.best.pct}% (${EXIT_LABEL[r.best.why] || ''})</p>` : ''}
     <ul>${r.trades.map(t => `<li>${esc(t.name)} · ${esc(EXIT_LABEL[t.why] || t.why)}<small>${t.pct > 0 ? '+' : ''}${t.pct}% · ${won(t.pnl)}원 · ${t.holdMin}분</small></li>`).join('') || '<li>오늘 거래 없음<small>관망도 실력입니다</small></li>'}</ul></div>`);
+  const bt = $('#bk-today'); if (bt) bt.onclick = () => saveBackup();
 }
 // 회의 다시 보기: 지난 회의를 말풍선으로 재생
 let replayT = null;
@@ -479,6 +483,9 @@ function xrHtml() {
 <p class="note">같은 회의 후보끼리 비교한 점수↔수익 상관 ${x.rIn ?? '—'} (시장 전체 흐름 뺌 · ${x.pairs}건)<br>${(() => { const se = XB.strongExit(undefined, { noTrail: engine.cfg.sellFix !== false && keptTooLong(J.sellMeetStats()) }); return se.n ? `⭐ 고득점 매도 방식 (${se.n}건 계산): ${Object.entries(se.avg).map(([k, v]) => `${STYLE_KO[k]} ${p(v)}`).join(' · ')} → ${engine.cfg.strongExit === false ? '⚙에서 꺼짐' : se.ready ? `<b>${STYLE_KO[se.pick]}</b> 사용` : `${se.n}/${XB.STYLE.minN}건 모이면 자동 선택 (그 전엔 기본)`}` : `⭐ 고득점 매도 방식: 아직 계산 전 (고득점 후보 95분 뒤부터)`; })()}<br>📐 점수 공식 학습: ${esc(engine.cfg.scoreLearn === false ? '⚙에서 꺼짐' : L.why)}${lw ? `<br><small class="muted">학습 가중치: ${esc(lw)}</small>` : ''}<br>${aceLine()}</p>`;
 }
 // 🤖 승우 코드 판정 그림자 시험
+// 💾 캐시가 거의 안 먹는 직원 (호출 5번 넘었는데 적중 20% 미만)
+const CACHE_LOW = { minN: 5, pct: 20 };
+const cacheLow = c => !!c && c.n > CACHE_LOW.minN && c.pct != null && c.pct < CACHE_LOW.pct;
 function aceLine() {
   const a = aceStats();
   if (engine.cfg.aceCode === false) return '🤖 승우 코드 판정: ⚙에서 꺼짐';
@@ -521,7 +528,7 @@ function renderRecord() {
     : '<p class="empty">아직 매도 회의가 없습니다. 스캘핑으로 산 코인이 목표가·20분 점검·급락 신호를 만나면 열립니다.</p>';
   const today = engine.ph().kst.date, wk = new Date(Date.parse(today) - 6 * 86400e3).toISOString().slice(0, 10);
   const ct = J.costByAgent(today), cw = J.costByAgent(wk), tw = cw.reduce((s, x) => s + x[1], 0), cache = J.cacheByAgent(wk);
-  $('#aicost-card').innerHTML = cw.length ? `<table class="sb"><tr><th>직원</th><th>오늘</th><th>최근 7일</th><th>비중</th><th>💾 캐시</th><th>📤 출력</th></tr>${cw.map(([w, k]) => `<tr><td>${esc(nameOf(w))}</td><td>${won(Math.round((ct.find(x => x[0] === w) || [, 0])[1]))}원</td><td>${won(Math.round(k))}원</td><td>${Math.round(k / tw * 100)}%</td><td>${cache[w]?.pct ?? '—'}${cache[w]?.pct != null ? '%' : ''}</td><td>${cache[w]?.outPct ?? '—'}${cache[w]?.outPct != null ? '%' : ''}</td></tr>`).join('')}</table><p class="note">최근 7일 합계 ${won(Math.round(tw))}원. 기찬(뉴스)에는 뉴스 검색 비용이 들어 있어요. 💾 캐시: 읽은 자료 중 캐시로 싸게(5~10% 값) 읽은 비율. 높을수록 아낌. 📤 출력: 그 직원 비용 중 답·생각(출력) 값의 비율. 높으면 생각을 길게 하는 중.</p>` : '<p class="empty">아직 AI 비용 기록이 없습니다.</p>';
+  $('#aicost-card').innerHTML = cw.length ? `<table class="sb"><tr><th>직원</th><th>오늘</th><th>최근 7일</th><th>비중</th><th>💾 캐시</th><th>📤 출력</th></tr>${cw.map(([w, k]) => `<tr><td>${esc(nameOf(w))}</td><td>${won(Math.round((ct.find(x => x[0] === w) || [, 0])[1]))}원</td><td>${won(Math.round(k))}원</td><td>${Math.round(k / tw * 100)}%</td><td>${cacheLow(cache[w]) ? '⚠ ' : ''}${cache[w]?.pct ?? '—'}${cache[w]?.pct != null ? '%' : ''}</td><td>${cache[w]?.outPct ?? '—'}${cache[w]?.outPct != null ? '%' : ''}</td></tr>`).join('')}</table><p class="note">최근 7일 합계 ${won(Math.round(tw))}원. 기찬(뉴스)에는 뉴스 검색 비용이 들어 있어요. 💾 캐시: 읽은 자료 중 캐시로 싸게(5~10% 값) 읽은 비율. 높을수록 아낌. 📤 출력: 그 직원 비용 중 답·생각(출력) 값의 비율. 높으면 생각을 길게 하는 중.${(l => l.length ? `<br>⚠ 캐시가 거의 안 먹는 직원: <b>${esc(l.join(', '))}</b> (호출 ${CACHE_LOW.minN}번 넘게 ${CACHE_LOW.pct}% 미만 · 매번 다른 자료가 앞쪽에 있어 캐시가 깨지는 중일 수 있음 → 이 화면 캡처 주시면 고칠게요)` : '')(Object.entries(cache).filter(([, c]) => cacheLow(c)).map(([w]) => nameOf(w)))}</p>` : '<p class="empty">아직 AI 비용 기록이 없습니다.</p>';
   const ms = S.load('meetings', []).slice(-10).reverse();
   $('#meetings').innerHTML = ms.map((m, i) => `<button type="button" class="mt" data-m="${i}"><b>▶ ${esc(m.name || '회의')} · ${esc({ BUY: '매수', HOLD: '관망', AVOID: '회피' }[m.decision] || m.decision || '')}</b><span>${new Date(m.at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} · ${m.lines.length}마디</span></button>`).join('') || '<p class="empty">아직 회의 기록이 없습니다.</p>';
   $('#meetings').querySelectorAll('[data-m]').forEach(b => b.onclick = () => replay(ms[+b.dataset.m]));
@@ -538,7 +545,7 @@ function renderRecord() {
   const cc = J.confCalib(engine.cfg), cb = cc.buckets, cav = v => v == null ? '—' : (v > 0 ? '+' : '') + v + '%';
   $('#calib').innerHTML += `<p class="note">🎯 실제 거래 기준 (${ML(mode)} ${cc.n}건, 수수료 포함 평균): 기준 아래(맛보기) ${cav(cb.probe.avg)} · ${cc.base}~${cc.base + 9} ${cav(cb.mid.avg)} · ${cc.base + 10} 이상 ${cav(cb.high.avg)}<br>지금 매수 기준: <b>${cc.need}</b>${cc.adj ? ` (설정 ${cc.base}에서 ${cc.adj > 0 ? '+' : ''}${cc.adj})` : ''} · ${esc(cc.why)}</p>`;
   const zc = J.zenCard(engine.cfg), zr = (k, nm) => `<div><span>${nm}</span><b class="${signCls(zc[k].avg)}">${cav(zc[k].avg)}</b><span>${zc[k].n}건 · 비용보다 오름 ${zc[k].up ?? '—'}%</span></div>`;
-  $('#zencard').innerHTML = zc.n ? `<div class="grid3">${zr('BUY', '매수 판정 뒤')}${zr('HOLD', '관망 판정 뒤')}${zr('AVOID', '회피 판정 뒤')}</div><p class="note">같은 회의 후보 전체 평균 ${cav(zc.all.avg)} (${zc.all.n}건) · 판정 ${zc.n}번 중 매수 아님 ${zc.noBuy}%${zc.forced.n ? `<br>⚖ 근거 없는 반대 → 매수로 바뀐 판정 ${zc.forced.n}건: 평균 ${cav(zc.forced.avg)}, 비용보다 오른 비율 ${zc.forced.up}%` : ''}<br>${esc(zc.verdict)}</p>` : '<p class="empty">아직 채점된 판정이 없습니다. 회의 뒤 스캘핑은 1시간, 그 외는 4시간이 지나면 채점됩니다.</p>';
+  $('#zencard').innerHTML = zc.n ? `<div class="grid3">${zr('BUY', '매수 판정 뒤')}${zr('HOLD', '관망 판정 뒤')}${zr('AVOID', '회피 판정 뒤')}</div><p class="note">같은 회의 후보 전체 평균 ${cav(zc.all.avg)} (${zc.all.n}건) · 판정 ${zc.n}번 중 매수 아님 ${zc.noBuy}%${zc.forced.n ? `<br>⚖ 근거 없는 반대 → 매수로 바뀐 판정 ${zc.forced.n}건: 평균 ${cav(zc.forced.avg)}, 비용보다 오른 비율 ${zc.forced.up}%` : ''}<br>${esc(zc.verdict)}<br>${(z => z.n ? `✋ 거절(관망·회피) ${z.n}건 중 맞음 <b>${z.right}%</b> (비용 ${z.rt}%만큼도 못 오름)${z.missN ? ` · 놓친 것 ${z.missN}건 평균 +${z.missAvg}%` : ''}${z.n >= J.ZEN_NO.minN && z.right < 60 ? ' → ⚠ 거절이 너무 많아요 (소심)' : ''}` : '✋ 거절 채점 전')(J.zenNoStats(engine.cfg))}</p>` : '<p class="empty">아직 채점된 판정이 없습니다. 회의 뒤 스캘핑은 1시간, 그 외는 4시간이 지나면 채점됩니다.</p>';
   const cs = confirmStats(), cof = confirmOff(), bt = beTune();
   $('#confirmcard').innerHTML = `<h3>⏳ 확인 매수</h3>` + (cs.n ? `<div class="grid3"><div><span>확인 매수 결과</span><b class="${signCls(cs.mine)}">${cav(cs.mine)}</b><span>${cs.n}건 (산 것 ${cs.buys} · 취소 ${cs.cancels})</span></div><div><span>바로 샀다면</span><b class="${signCls(cs.now)}">${cav(cs.now)}</b><span>같은 규칙</span></div><div><span>차이</span><b class="${signCls(cs.diff)}">${cav(cs.diff)}</b><span>취소해서 피한 손실 ${cs.cancelSaved}건</span></div></div>` : `<p class="empty">아직 채점된 확인 매수가 없습니다${cs.wait ? ` (채점 대기 ${cs.wait}건)` : ''}.</p>`)
     + `<p class="note">${cof?.until ? `⛔ ${esc(cof.why)} → ${new Date(cof.until).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', hourCycle: 'h23' })}까지 바로 사기` : cs.n < CONFIRM.minN ? `채점 ${cs.n}/${CONFIRM.minN}건 · 힘이 확실해서 확인 없이 산 것 ${cs.skipped}건` : cs.diff >= 0 ? '✓ 확인 매수가 바로 사기보다 나아요.' : '다음 판단 때 쉼'}</p>`
@@ -683,7 +690,7 @@ function fillForm() {
   f.elements.breakerHardStop.value = String(!!c.breakerHardStop);
   f.elements.simGate.value = String(c.simGate !== false);
   f.elements.teamCheck.value = String(c.teamCheck !== false); f.elements.nearFill.value = String(!!c.nearFill);
-  f.elements.maxReview.value = String(c.secondLook === false ? 1 : (c.maxReview ?? 2)); f.elements.waitEntry.value = String(c.waitEntry !== false); f.elements.protect.value = String(c.protect !== false); f.elements.sellMeet.value = String(c.sellMeet !== false); f.elements.social.value = String(c.social !== false); f.elements.riskTeam.value = String(c.riskTeam !== false); f.elements.upbit.value = String(c.upbit !== false); for (const k of ['aceCode', 'fastStop', 'limitBuy', 'sellFix', 'reMeet', 'preCheck', 'dangerSize', 'splitBuy', 'strongExit', 'scoreLearn', 'analog', 'scoreSize', 'binance', 'btcGuard', 'confCalib', 'slipLearn', 'strongBonus', 'scout', 'entryAuto', 'meetGate', 'timingProbe', 'strongFast', 'review', 'upGate', 'confirmEntry', 'codeCrew', 'autoTune']) f.elements[k].value = String(c[k] !== false); f.elements.dipWait.value = String(c.dipWait === true); f.elements.tradeReflect.value = String(c.tradeReflect === true);
+  f.elements.maxReview.value = String(c.secondLook === false ? 1 : (c.maxReview ?? 2)); f.elements.waitEntry.value = String(c.waitEntry !== false); f.elements.protect.value = String(c.protect !== false); f.elements.sellMeet.value = String(c.sellMeet !== false); f.elements.social.value = String(c.social !== false); f.elements.riskTeam.value = String(c.riskTeam !== false); f.elements.upbit.value = String(c.upbit !== false); for (const k of ['feeGate', 'aceCode', 'fastStop', 'limitBuy', 'sellFix', 'reMeet', 'preCheck', 'dangerSize', 'splitBuy', 'strongExit', 'scoreLearn', 'analog', 'scoreSize', 'binance', 'btcGuard', 'confCalib', 'slipLearn', 'strongBonus', 'scout', 'entryAuto', 'meetGate', 'timingProbe', 'strongFast', 'review', 'upGate', 'confirmEntry', 'codeCrew', 'autoTune']) f.elements[k].value = String(c[k] !== false); f.elements.dipWait.value = String(c.dipWait === true); f.elements.tradeReflect.value = String(c.tradeReflect === true);
   for (const a of AM) f.elements['am-' + a].value = c.agentModels?.[a] || S.DEFAULT_SETTINGS.agentModels[a];
   f.elements.always.value = String(!!c.schedule.always);
   f.elements.wdS.value = c.schedule.weekday[0]; f.elements.wdE.value = c.schedule.weekday[1];
@@ -720,7 +727,7 @@ $('#settings').onsubmit = ev => {
   c.breakerHardStop = f.elements.breakerHardStop.value === 'true';
   c.simGate = f.elements.simGate.value !== 'false';
   c.teamCheck = f.elements.teamCheck.value !== 'false'; c.nearFill = f.elements.nearFill.value === 'true';
-  c.maxReview = +f.elements.maxReview.value; delete c.secondLook; c.waitEntry = f.elements.waitEntry.value !== 'false'; c.protect = f.elements.protect.value !== 'false'; c.sellMeet = f.elements.sellMeet.value !== 'false'; c.social = f.elements.social.value !== 'false'; c.riskTeam = f.elements.riskTeam.value !== 'false'; c.upbit = f.elements.upbit.value !== 'false'; for (const k of ['aceCode', 'fastStop', 'limitBuy', 'sellFix', 'reMeet', 'preCheck', 'dangerSize', 'splitBuy', 'strongExit', 'scoreLearn', 'analog', 'scoreSize', 'binance', 'btcGuard', 'confCalib', 'slipLearn', 'strongBonus', 'scout', 'entryAuto', 'meetGate', 'timingProbe', 'strongFast', 'review', 'upGate', 'confirmEntry', 'codeCrew', 'autoTune']) c[k] = f.elements[k].value !== 'false'; c.dipWait = f.elements.dipWait.value === 'true'; c.tradeReflect = f.elements.tradeReflect.value === 'true';
+  c.maxReview = +f.elements.maxReview.value; delete c.secondLook; c.waitEntry = f.elements.waitEntry.value !== 'false'; c.protect = f.elements.protect.value !== 'false'; c.sellMeet = f.elements.sellMeet.value !== 'false'; c.social = f.elements.social.value !== 'false'; c.riskTeam = f.elements.riskTeam.value !== 'false'; c.upbit = f.elements.upbit.value !== 'false'; for (const k of ['feeGate', 'aceCode', 'fastStop', 'limitBuy', 'sellFix', 'reMeet', 'preCheck', 'dangerSize', 'splitBuy', 'strongExit', 'scoreLearn', 'analog', 'scoreSize', 'binance', 'btcGuard', 'confCalib', 'slipLearn', 'strongBonus', 'scout', 'entryAuto', 'meetGate', 'timingProbe', 'strongFast', 'review', 'upGate', 'confirmEntry', 'codeCrew', 'autoTune']) c[k] = f.elements[k].value !== 'false'; c.dipWait = f.elements.dipWait.value === 'true'; c.tradeReflect = f.elements.tradeReflect.value === 'true';
   c.coinMode = f.elements.coinMode.value === 'only' ? 'only' : 'auto';
   c.sound = f.elements.sound.value;
   for (const k of NUMS) { const v = Number(f.elements[k].value); if (!Number.isFinite(v)) continue; if (k in c.schedule) c.schedule[k] = v; else c[k] = v; }

@@ -38,9 +38,16 @@ export * from './engine-rules.js';
 const SHORT_SRC = new Set(['DIANA', 'TAPE']), SHORT_H = 1 / 3;
 
 // ✋ 도현 거절 팝업 내용
-export function zenNope(res, remeet = false) {
+export function zenNope(res, remeet = false, st = null) {
   const z = res.zen || {}, rk = riskKo(z.risk_codes);
-  return { kind: 'nope', name: res.name, verdict: z.verdict === 'AVOID' ? '회피' : '관망', conf: Number.isFinite(+z.conviction) ? Math.round(+z.conviction) : null, why: [rk, remeet ? '🔁 바로 재회의' : ''].filter(Boolean).join(' · ') };
+  return { kind: 'nope', name: res.name, ...(st?.n >= J.ZEN_NO.minN ? { score: `거절 맞음 ${st.right}% (${st.n}건)` } : {}), verdict: z.verdict === 'AVOID' ? '회피' : '관망', conf: Number.isFinite(+z.conviction) ? Math.round(+z.conviction) : null, why: [rk, remeet ? '🔁 바로 재회의' : ''].filter(Boolean).join(' · ') };
+}
+// 💸 수수료 못 넘는 매수 막기: 목표 수익 − 왕복 비용(수수료·밀림·호가 차이)이 minNet% 안 되면 '이겨도 거의 안 남음'
+export const FEE_GATE = { minNet: 0.1 };
+export function feeGate(targetPct, rt) {
+  if (!Number.isFinite(+targetPct) || !Number.isFinite(+rt)) return '';
+  const net = +(targetPct - rt).toFixed(2);
+  return net < FEE_GATE.minNet ? `목표 +${targetPct}%인데 왕복 비용이 ${rt}%라 맞혀도 ${net}%밖에 안 남아요 (최소 ${FEE_GATE.minNet}%). 사지 않습니다.` : '';
 }
 export class Engine {
   constructor(ui) {
@@ -592,7 +599,7 @@ export class Engine {
       const rmM = this.st.reMeet?.market;
       const tp = res.decision !== 'BUY' && isScalp(this.cfg) && this.cfg.timingProbe !== false
         ? [res, ...(res.others || [])].find(r => r.market !== rmM && timingOnly(r) && !this.st.positions.some(p => p.market === r.market)) : null;
-      if (res.reason === 'zen' && res.zen && !res.zen.skipped) this.ui.popup?.(zenNope(res, this.st.reMeet?.market === res.market)); // ✋ 도현이 거절하면 결과 팝업
+      if (res.reason === 'zen' && res.zen && !res.zen.skipped) this.ui.popup?.(zenNope(res, this.st.reMeet?.market === res.market, J.zenNoStats(this.cfg))); // ✋ 도현이 거절하면 결과 팝업
       const out = res.decision === 'BUY' ? (await this.propose(res)) || 'buy' : tp ? await this.timingProbe(tp) : res.reason || 'zen';
       J.addOutcome(out, meet);
       if (out === 'buy') for (const x of res.extras || []) await this.proposeExtra(x, meet);
@@ -844,6 +851,7 @@ export class Engine {
     if (multWhy.length && !sz.reject) this.ui.say('GUARD', `크기 조정 ×${+mult.toFixed(2)}: ${multWhy.join(', ')}`);
     if (sz.raisedFrom && !sz.reject) this.ui.say('GUARD', `🚫 찔끔 매수 방지: 줄이는 조건이 겹쳐 평소의 ${Math.round(sz.raisedFrom * 100)}%까지 작아졌지만, 최소 ${Math.round(sz.sizeK * 100)}%로 삽니다 (손절 때 손실 약 ${sz.maxLossKRW.toLocaleString()}원).`);
     if (sz.reject) { this.ui.say('GUARD', sz.reject); return 'size'; }
+    if (this.cfg.feeGate !== false) { const fg = feeGate(sz.targetPct, J.roundTrip(this.cfg, res.market, res.pick.book?.spreadPct)); if (fg) { this.ui.say('GUARD', `💸 ${res.name}: ${fg}`); return 'fee'; } }
     if (scoutPos) {
       // 🚩 선발대면 계획 크기에서 선발대만큼 빼고 나머지. 이미 계획만큼 샀어도 회의가 BUY 면 계획의 절반을 더 (➕ 신호가 좋으니 추가)
       // ➕ 원래 들고 있던 코인이면 이번 계획 크기만큼 더. 어느 쪽이든 한 코인 합계는 maxPositionPct 안
