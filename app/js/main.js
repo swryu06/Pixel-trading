@@ -128,10 +128,10 @@ function popNext() {
   const o = popQ[0]; if (!o) return;
   const box = $('#overlay'); if (!box) { popQ.length = 0; return; }
   const sign = v => (v > 0 ? '+' : '') + v;
-  const win = o.kind !== 'buy' && o.pnl >= 0;
-  const [big, color] = o.kind === 'buy' ? [o.tag === 'scout' ? '🚩 GO!' : o.tag === 'add' ? '➕ MORE!' : 'BUY!', '#5ad1ff']
+  const win = o.kind !== 'buy' && o.kind !== 'nope' && o.pnl >= 0;
+  const [big, color] = o.kind === 'nope' ? ['✋ PASS', '#9aa4b2'] : o.kind === 'buy' ? [o.tag === 'scout' ? '🚩 GO!' : o.tag === 'add' ? '➕ MORE!' : 'BUY!', '#5ad1ff']
     : o.kind === 'part' ? ['💰 BONUS!', '#ffd23f'] : win ? ['WIN!', '#ff5a5a'] : ['LOSE…', '#6b8cff'];
-  const sub = o.kind === 'buy' ? `${won(o.krw)}원 · 손절 −${o.stopPct}% · 목표 +${o.targetPct}%`
+  const sub = o.kind === 'nope' ? `도현 ${o.verdict}${o.conf != null ? ` · 확신 ${o.conf}` : ''}${o.why ? ` · ${o.why}` : ''}` : o.kind === 'buy' ? `${won(o.krw)}원 · 손절 −${o.stopPct}% · 목표 +${o.targetPct}%`
     : `${o.pct != null ? sign(o.pct) + '% · ' : ''}${sign(won(o.pnl))}원${o.why ? ` · ${o.why}` : ''}`;
   const el = document.createElement('div');
   el.className = 'pxpop'; el.style.setProperty('--pc', color);

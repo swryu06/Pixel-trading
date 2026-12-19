@@ -37,6 +37,11 @@ export * from './engine-rules.js';
 // ⏱ 몇 분짜리 신호(재윤 수급 · 하준 체결)는 ⚡스캘핑에서 20분 뒤로 채점 (실제 매매의 20분 점검과 같은 시점). 헌재(선물)·민재는 1시간
 const SHORT_SRC = new Set(['DIANA', 'TAPE']), SHORT_H = 1 / 3;
 
+// ✋ 도현 거절 팝업 내용
+export function zenNope(res, remeet = false) {
+  const z = res.zen || {}, rk = riskKo(z.risk_codes);
+  return { kind: 'nope', name: res.name, verdict: z.verdict === 'AVOID' ? '회피' : '관망', conf: Number.isFinite(+z.conviction) ? Math.round(+z.conviction) : null, why: [rk, remeet ? '🔁 바로 재회의' : ''].filter(Boolean).join(' · ') };
+}
 export class Engine {
   constructor(ui) {
     this.ui = ui; this.busy = false; this.timer = null; this.prices = {};
@@ -587,6 +592,7 @@ export class Engine {
       const rmM = this.st.reMeet?.market;
       const tp = res.decision !== 'BUY' && isScalp(this.cfg) && this.cfg.timingProbe !== false
         ? [res, ...(res.others || [])].find(r => r.market !== rmM && timingOnly(r) && !this.st.positions.some(p => p.market === r.market)) : null;
+      if (res.reason === 'zen' && res.zen && !res.zen.skipped) this.ui.popup?.(zenNope(res, this.st.reMeet?.market === res.market)); // ✋ 도현이 거절하면 결과 팝업
       const out = res.decision === 'BUY' ? (await this.propose(res)) || 'buy' : tp ? await this.timingProbe(tp) : res.reason || 'zen';
       J.addOutcome(out, meet);
       if (out === 'buy') for (const x of res.extras || []) await this.proposeExtra(x, meet);

@@ -220,3 +220,10 @@ test('💱 업비트 문턱: 막은 쪽도 호가 차이 빼고 채점 · 호가
   assert.ok(!upGateCheck({ lead, book, spreadMax: 0.3 }).why.some(w => /호가 차이/.test(w)));
   assert.equal(upGateCheck({ lead, book }).info.spread, 0.28);
 });
+
+test('✋ 도현 거절 팝업 내용', async () => {
+  const { zenNope } = await import('../../app/js/engine.js');
+  const p = zenNope({ name: '비트', zen: { verdict: 'HOLD', conviction: 42.4, risk_codes: [] } }, true);
+  assert.equal(p.kind, 'nope'); assert.equal(p.verdict, '관망'); assert.equal(p.conf, 42); assert.match(p.why, /재회의/);
+  assert.equal(zenNope({ name: 'x', zen: { verdict: 'AVOID' } }).verdict, '회피');
+});
