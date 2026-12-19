@@ -51,18 +51,20 @@ const BRIEF = {
   BLITZ: 'rationale 은 두 문장까지.', AGGR: 'view 는 한두 문장, key_risk·risk_evidence 는 한 문장.', NEUT: 'view 는 한두 문장, key_risk·risk_evidence 는 한 문장.',
   CONS: 'view 는 한두 문장, key_risk·risk_evidence·premortem 은 각 한 문장.', ACE: 'premortem·risk_evidence 는 각 한 문장.', WATCH: '세 의견과 결정 이유는 각 한 문장.',
 };
-function preamble(name, ctx) {
+export function preamble(name, ctx) {
   const c = ctx.cfg;
   const mine = (ctx.agentLessons?.(name) || []).map(lessonLine).join('\n');
+  const rules = ctx.agentRules?.(name) || [];
   const w = ctx.weights?.[name];
   return [
+    ...(rules.length ? [dyn(`📚 당신의 개인 수칙 (대표 승우가 복기 회의에서 전체 거래 기록으로 확인한 것. 꼭 지키되, 지금 데이터가 수칙과 분명히 다르면 그 이유를 근거로 말하세요):\n${rules.map((r, i) => `${i + 1}. ${r.text} (근거: ${r.label} · ${r.check || ''})`).join('\n')}`)] : []),
     ...(mine ? [dyn(`당신이 지난 거래에서 배운 점 (같은 실수를 반복하지 마세요. ${LESSON_RULE}):\n${mine}`)] : []),
     // 가중치·직급은 알려 주지 않습니다 (점수를 부풀리거나 몸을 사리는 쏠림 방지). 대신 어느 쪽 판단이 자주 틀렸는지만 객관적으로 알려 줍니다.
     ...(w && w.n >= 8 ? [dyn(habit(w))] : []),
     `당신은 '픽셀 트레이딩 펌'의 ${name}(${ROSTER[name]})입니다.`,
     `당신의 한국 이름은 ${nameOf(name)}입니다. 동료: ${rosterKo()}. 대표님이 보는 글이니 동료를 부를 때는 영어 키(BULL·ZEN 등)가 아니라 한국 이름(강혁·도현 등)으로 쓰세요. 확신도·conviction·confidence 는 0~100 숫자입니다.`,
     isScalp(c)
-      ? `우리 회사는 빗썸 원화 마켓 현물만 거래하는 ⚡스캘핑 회사입니다. 사는 것(롱)만 되고 공매도는 없습니다. 산 뒤 ${SCALP.checkMin}분에 점검해서 수익이 +${SCALP.keepPct}% 이상이면 손절선을 바짝 따라 올리며 더 들고, 아니면 정리합니다. 최대 ${SCALP.maxMin}분이면 정리합니다. 목표가에 닿으면 전량 팝니다. 그러니 "앞으로 ${SCALP.checkMin}~${SCALP.maxMin}분 안에 힘이 붙을까"만 보세요. 며칠·몇 시간짜리 이야기는 이번 매매와 상관이 적습니다. 매수는 결재 없이 바로 나갑니다.`
+      ? `우리 회사는 빗썸 원화 마켓 현물만 거래하는 ⚡스캘핑 회사입니다. 사는 것(롱)만 되고 공매도는 없습니다. 산 뒤 ${SCALP.checkMin}분에 점검해서 ${SCALP.keepPct > 0 ? `수익이 +${SCALP.keepPct}% 이상이면` : '수익 중이면'} 손절선을 바짝 따라 올리며 더 들고, 아니면 정리합니다. 최대 ${SCALP.maxMin}분이면 정리합니다. 목표가에 닿으면 전량 팝니다. 그러니 "앞으로 ${SCALP.checkMin}~${SCALP.maxMin}분 안에 힘이 붙을까"만 보세요. 며칠·몇 시간짜리 이야기는 이번 매매와 상관이 적습니다. 매수는 결재 없이 바로 나갑니다.`
       : `우리 회사는 빗썸 원화 마켓 현물만 거래합니다. 사는 것(롱)만 되고 공매도는 없습니다. 보유 기간은 몇 시간입니다.`,
     c.schedule.always
       ? `지금은 '시간 제한 없음' 모드라 반납 시각이 없습니다. 보유는 몇 시간이며, 시간 손절·추적 손절이 끝냅니다. 대표님이 폰을 자주 못 보니 결재가 늦을 수 있고, 몇 시간 안에 닿을 계획만 세우세요.`

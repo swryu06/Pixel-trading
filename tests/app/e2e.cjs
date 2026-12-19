@@ -104,7 +104,7 @@ function claudeReply(body) {
   await page.addInitScript(() => {
     if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1');
     localStorage.clear();
-    localStorage.setItem('pt.settings', JSON.stringify({ claudeKey: 'sk-test', bithumbKey: 'k', bithumbSecret: 's', style: 'swing', nearFill: true, simGate: false, strongFast: false, schedule: { weekday: ['00:00', '23:59'], weekend: ['00:00', '23:59'], noEntryMin: 60, flattenMin: 30, holidays: [] } }));
+    localStorage.setItem('pt.settings', JSON.stringify({ claudeKey: 'sk-test', bithumbKey: 'k', bithumbSecret: 's', style: 'swing', nearFill: true, simGate: false, strongFast: false, tradeReflect: true, schedule: { weekday: ['00:00', '23:59'], weekend: ['00:00', '23:59'], noEntryMin: 60, flattenMin: 30, holidays: [] } }));
   });
   await page.goto('http://localhost:8123/');
   await page.waitForTimeout(1500);
