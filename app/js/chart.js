@@ -4,14 +4,17 @@ import { normCandles } from './ta.js';
 export const UNITS = [[1, '1분'], [5, '5분'], [15, '15분'], [60, '1시간']];
 
 // 고를 수 있는 코인: 보유 → 승인 대기 → 최근 회의 후보 → SIM이 훑은 코인 → 비트코인 (중복 제거)
-export function chartCoins(st, lastResult) {
+// keep: 지금 보고 있는 코인은 목록에서 빠져도(새 회의로 후보가 바뀜) 그대로 둠 → 보던 차트가 갑자기 다른 코인으로 안 바뀜
+export function chartCoins(st, lastResult, keep = null) {
   const out = [], seen = new Set();
   const add = (market, name, tag) => { if (market && !seen.has(market)) { seen.add(market); out.push({ market, name: name || market.replace('KRW-', ''), tag }); } };
   for (const p of st.positions || []) add(p.market, p.name, '보유');
   if (st.pending?.status === 'waiting' || st.pending?.market) add(st.pending.market, st.pending.name, '대기');
   for (const b of (lastResult?.board || []).slice(0, 5)) add(b.market, b.name, '후보');
   for (const c of (st.watch?.coins || []).slice(0, 6)) add(c.m, c.name, 'SIM');
+  for (const w of st.waits || []) add(w.market, w.name, '대기');
   add('KRW-BTC', '비트코인', '');
+  if (keep?.market) add(keep.market, keep.name, '');
   return out;
 }
 
@@ -35,6 +38,26 @@ export const fmtPx = v => v >= 1000 ? Math.round(v).toLocaleString('ko-KR') : v 
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 // 빗썸 분봉 시각(KST 문자열)을 그대로 UTC처럼 넣어서 축에 한국 시각이 보이게
 export const kstSec = t => Math.floor(Date.parse(t + 'Z') / 1000);
+// 실제 시각(ms) → 그 시각이 들어 있는 봉의 시작 (차트 시간 단위)
+export const barSec = (ms, unit) => { const s = Math.floor((ms + 9 * 3600e3) / 1000); return s - s % (unit * 60); };
+// 🧹 받은 봉 정리: 시간 순서대로, 같은 시각은 마지막 것만, 숫자가 아닌 봉은 버림 (차트 라이브러리가 순서가 어긋나면 멈춤)
+export function cleanBars(cs) {
+  const m = new Map();
+  for (const c of cs) { const t = kstSec(c.t); if (Number.isFinite(t) && [c.open, c.high, c.low, c.close].every(Number.isFinite) && c.close > 0) m.set(t, c); }
+  return [...m.entries()].sort((a, b) => a[0] - b[0]).map(([, c]) => c);
+}
+// 📍 이 코인의 지난 매매 표시 (봉 범위 안만): 산 곳 ▲, 판 곳 ▼ (수익 초록·손실 빨강)
+export function tradeMarks(trades, market, unit, fromSec, toSec, up = '#5ee07a', dn = '#ff5a5a') {
+  const out = [];
+  for (const t of trades || []) {
+    if (t.market !== market || !t.at) continue;
+    const end = Date.parse(t.at), start = end - (t.holdMin || 0) * 60e3;
+    const bs = barSec(start, unit), be = barSec(end, unit);
+    if (bs >= fromSec && bs <= toSec) out.push({ time: bs, position: 'belowBar', color: '#ffd23f', shape: 'arrowUp', text: '매수' });
+    if (be >= fromSec && be <= toSec) out.push({ time: be, position: 'aboveBar', color: (t.pnl ?? 0) >= 0 ? up : dn, shape: 'arrowDown', text: `${(t.pct ?? 0) >= 0 ? '+' : ''}${t.pct ?? 0}%` });
+  }
+  return out.sort((a, b) => a.time - b.time);
+}
 // 가격 크기에 맞춘 소수 자리 (작은 코인도 눈금이 뭉개지지 않게)
 export function pxFormat(v) {
   const precision = v >= 1000 ? 0 : v >= 10 ? 2 : v >= 1 ? 3 : Math.min(8, Math.max(4, 2 - Math.floor(Math.log10(v || 1)) + 2));
@@ -44,7 +67,7 @@ export function pxFormat(v) {
 // TradingView Lightweight Charts™ (Apache-2.0, https://www.tradingview.com/) 로 그림:
 // 손가락으로 옆으로 밀기·두 손가락 확대, 누르고 있으면 십자선. 차트 오른쪽 아래 TradingView 로고는 라이선스 표시라 켜 둠
 export class ChartView {
-  constructor(el, info) { this.el = el; this.info = info; this.cs = []; this.lines = []; this.key = ''; }
+  constructor(el, info) { this.el = el; this.info = info; this.cs = []; this.lines = []; this.key = ''; this.seq = 0; this.unit = 5; }
   async ensure() {
     if (this.chart) return;
     const L = await import('../vendor/lightweight-charts.mjs');
@@ -72,17 +95,23 @@ export class ChartView {
     this.vol = this.chart.addSeries(L.HistogramSeries, { priceScaleId: 'vol', priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false });
     this.chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
     this.e20 = this.chart.addSeries(L.LineSeries, { color: '#f3ead2aa', lineWidth: 1, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
+    this.markers = L.createSeriesMarkers ? L.createSeriesMarkers(this.candles, []) : null;
     this.chart.subscribeCrosshairMove(p => {
       const i = p?.time != null ? this.cs.findIndex(c => kstSec(c.t) === p.time) : -1;
       this.showInfo(i >= 0 ? this.cs[i] : this.cs[this.cs.length - 1]);
     });
   }
 
-  async load(api, market, unit, pos) {
+  // extra: { waits: 이 코인 대기 작전들, trades: 지난 거래 일지 }
+  async load(api, market, unit, pos, extra = {}) {
     await this.ensure();
+    const my = ++this.seq;
     const raw = await api.candles(market, unit, 200);
-    const cs = normCandles(raw);
+    if (my !== this.seq) return false; // 🐞 받는 사이 다른 코인·단위를 골랐으면 이 결과는 버림 (엉뚱한 차트 방지)
+    const cs = cleanBars(normCandles(raw));
+    if (!cs.length) throw new Error('봉이 비어 있음');
     const key = `${market}|${unit}`, same = key === this.key && this.cs.length;
+    this.unit = unit; this.market = market;
     const range = same ? this.chart.timeScale().getVisibleLogicalRange() : null; // 15초마다 새로 받아도 보던 위치 유지
     this.cs = cs; this.key = key;
     const last = cs[cs.length - 1];
@@ -93,15 +122,27 @@ export class ChartView {
     this.e20.setData(cs.map((c, i) => ({ time: kstSec(c.t), value: e[i] })));
     // 보유 코인: 진입·손절·목표 점선
     for (const l of this.lines) this.candles.removePriceLine(l);
-    const L3 = pos ? [[pos.entry, css('--acc') || '#ffd23f', '진입'], [pos.stop, this.dn, '손절'], [pos.target, css('--ok') || '#5ee07a', '목표']]
-      .filter(([v]) => v > 0) : [];
+    const L3 = [...(pos ? [[pos.entry, css('--acc') || '#ffd23f', '진입'], [pos.stop, this.dn, '손절'], [pos.target, css('--ok') || '#5ee07a', '목표']] : []),
+      ...(extra.waits || []).map(w => [w.entry, '#c08cff', w.kind === 'breakout' ? '돌파 대기' : '눌림 대기'])]
+      .filter(([v]) => v > 0);
     this.marks = L3.map(([v]) => v);
     this.lines = L3.map(([price, color, title]) => this.candles.createPriceLine({ price, color, title, lineWidth: 1, lineStyle: this.L.LineStyle.Dashed, axisLabelVisible: true }));
+    if (this.markers) { const t0 = kstSec(cs[0].t), t1 = kstSec(last.t); this.markers.setMarkers(tradeMarks(extra.trades, market, unit, t0, t1, css('--ok') || '#5ee07a', this.up)); }
     if (range) this.chart.timeScale().setVisibleLogicalRange(range);
     else if (!same) this.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, cs.length - 90), to: cs.length + 3 });
     this.showInfo(last);
+    return true;
   }
-  clear() { this.cs = []; this.key = ''; if (this.chart) { this.candles.setData([]); this.vol.setData([]); this.e20.setData([]); } this.info.textContent = '차트 불러오는 중…'; }
+  // ⚡ 마지막 봉만 지금 가격으로 갱신 (몇 초마다, 봉 전체를 다시 받지 않음). 새 봉 시각이 되면 false → 전체 다시 받기
+  live(market, price, nowMs = Date.now()) {
+    const last = this.cs[this.cs.length - 1];
+    if (!this.chart || market !== this.market || !last || !(price > 0)) return true;
+    if (barSec(nowMs, this.unit) > kstSec(last.t)) return false;
+    last.close = price; last.high = Math.max(last.high, price); last.low = Math.min(last.low, price);
+    this.candles.update({ time: kstSec(last.t), open: last.open, high: last.high, low: last.low, close: last.close });
+    return true;
+  }
+  clear() { this.seq++; this.cs = []; this.key = ''; if (this.chart) { this.candles.setData([]); this.vol.setData([]); this.e20.setData([]); } this.info.textContent = '차트 불러오는 중…'; }
   showInfo(s) {
     if (!s) return;
     const chg = (s.close / s.open - 1) * 100;

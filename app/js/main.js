@@ -445,24 +445,34 @@ function showTab(name) {
 
 // ── 차트
 const chart = new ChartView($('#ch-chart'), $('#ch-info'));
-let chSel = S.load('chartSel', { market: '', unit: 5 }), chT = null, chBusy = false;
+let chSel = S.load('chartSel', { market: '', unit: 5 }), chT = null, chLive = null, chBusy = false, chAgain = false;
 async function renderChart(fresh = false) {
-  clearTimeout(chT);
+  clearTimeout(chT); clearInterval(chLive);
   if (!$('#tab-chart').classList.contains('on')) return;
-  const coins = chartCoins(engine.st, lastResult);
+  const coins = chartCoins(engine.st, lastResult, chSel.market ? chSel : null);
   if (!coins.some(c => c.market === chSel.market)) chSel.market = coins[0].market;
+  chSel.name = coins.find(c => c.market === chSel.market)?.name || '';
   $('#ch-coins').innerHTML = coins.map(c => `<button data-m="${esc(c.market)}" class="${c.market === chSel.market ? 'on' : ''}">${esc(c.name)}${c.tag ? ` <small>${esc(c.tag)}</small>` : ''}</button>`).join('');
   $('#ch-units').innerHTML = UNITS.map(([u, t]) => `<button data-u="${u}" class="${u === chSel.unit ? 'on' : ''}">${t}</button>`).join('');
-  $('#ch-coins').querySelectorAll('button').forEach(b => b.onclick = () => { chSel.market = b.dataset.m; S.save('chartSel', chSel); chart.clear(); renderChart(true); });
-  $('#ch-units').querySelectorAll('button').forEach(b => b.onclick = () => { chSel.unit = +b.dataset.u; S.save('chartSel', chSel); chart.clear(); renderChart(true); });
-  if (!chBusy) {
-    chBusy = true;
-    const pos = engine.st.positions.find(p => p.market === chSel.market);
-    try { await chart.load(engine.api, chSel.market, chSel.unit, pos); }
-    catch (err) { $('#ch-info').textContent = `차트를 받지 못했습니다: ${err.message}`; }
-    finally { chBusy = false; }
-  }
+  $('#ch-coins').querySelectorAll('button').forEach(b => b.onclick = () => { if (b.dataset.m === chSel.market) return; chSel.market = b.dataset.m; S.save('chartSel', chSel); chart.clear(); renderChart(true); });
+  $('#ch-units').querySelectorAll('button').forEach(b => b.onclick = () => { if (+b.dataset.u === chSel.unit) return; chSel.unit = +b.dataset.u; S.save('chartSel', chSel); chart.clear(); renderChart(true); });
+  // 🐞 받는 중에 코인을 바꾸면 끝난 뒤 바로 한 번 더 받음 (예전엔 15초 동안 빈 차트·엉뚱한 코인)
+  if (chBusy) { chAgain = true; return; }
+  chBusy = true;
+  const m = chSel.market, pos = engine.st.positions.find(p => p.market === m);
+  try { await chart.load(engine.api, m, chSel.unit, pos, { waits: (engine.st.waits || []).filter(w => w.market === m), trades: J.trades() }); }
+  catch (err) { $('#ch-info').textContent = `차트를 받지 못했습니다: ${err.message}`; }
+  finally { chBusy = false; }
+  if (chAgain) { chAgain = false; return renderChart(true); }
   chT = setTimeout(renderChart, 15000);
+  // ⚡ 5초마다 마지막 봉만 지금 가격으로 (새 봉 시각이 되면 전체 다시 받기)
+  chLive = setInterval(async () => {
+    if (!$('#tab-chart').classList.contains('on') || chBusy || document.hidden) return;
+    try {
+      const [t] = await engine.api.ticker(chSel.market);
+      if (t && !chart.live(t.market, +t.trade_price)) renderChart();
+    } catch { /* 다음 번에 */ }
+  }, 5000);
 }
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
 document.querySelectorAll('.filters button').forEach(b => b.onclick = () => { filter = b.dataset.f; document.querySelectorAll('.filters button').forEach(x => x.classList.toggle('on', x === b)); renderLog(); });
