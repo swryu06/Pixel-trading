@@ -548,12 +548,25 @@ export class Engine {
       const c1 = normCandles(r1), c5 = normCandles(r5);
       const g = upGateCheck({ lead: f.lead, fade: this.up?.fade(m, now), sf: scalpFeatures(c1, c5), c1, book: bookImbalance((ob || [])[0]), fake, rtPct: roundTripPct(this.cfg) });
       const px = c1.at(-1)?.close || null;
-      logUpGate({ at: now, m, name: f.name, px, ok: g.ok, tags: g.why.map(reasonTag), why: g.why, info: g.info });
+      logUpGate({ at: now, kind: 'upbit', m, name: f.name, px, ok: g.ok, tags: g.why.map(reasonTag), why: g.why, info: g.info });
       if (g.ok) { f.gate = g.info; return true; }
       const msg = `🚧 ${f.name} 업비트 신호, 문턱에서 막았어요: ${g.why.join(' · ')}. 회의 안 엽니다 (30분 뒤 맞았는지 채점).`;
       if (now - (this.upGateSaid || 0) > 5 * 60e3) { this.upGateSaid = now; this.ui.say('SIM', msg); } else this.log(msg);
       return false;
     } catch (e) { this.log(`업비트 문턱 확인 실패(${e.message}) → 그대로 회의`); return true; }
+  }
+  // 🚧 박스 돌파 회의도 같은 문턱 (과열 RSI 75 · 노이즈 손절 · 호가·매도벽). 가짜 돌파는 위에서 하준이 이미 거름
+  async boGate(c, now = Date.now()) {
+    try {
+      const [r1, r5, ob] = await Promise.all([this.api.candles(c.m, 1, 120), this.api.candles(c.m, 5, 40), this.api.orderbook([c.m]).catch(() => [])]);
+      const c1 = normCandles(r1), c5 = normCandles(r5);
+      const g = upGateCheck({ kind: 'breakout', sf: scalpFeatures(c1, c5), c1, book: bookImbalance((ob || [])[0]), rtPct: roundTripPct(this.cfg) });
+      logUpGate({ at: now, kind: 'breakout', m: c.m, name: c.name, px: c1.at(-1)?.close || null, ok: g.ok, tags: g.why.map(reasonTag), why: g.why, info: g.info });
+      if (g.ok) return true;
+      const msg = `🚧 ${c.name} 박스 돌파, 문턱에서 막았어요: ${g.why.join(' · ')}. 회의 안 엽니다 (30분 뒤 맞았는지 채점).`;
+      if (now - (this.upGateSaid || 0) > 5 * 60e3) { this.upGateSaid = now; this.ui.say('SIM', msg); } else this.log(msg);
+      return false;
+    } catch (e) { this.log(`박스 돌파 문턱 확인 실패(${e.message}) → 그대로 회의`); return true; }
   }
   async upGateScore(now = Date.now()) {
     const due = dueUpGate(now);
@@ -646,6 +659,7 @@ export class Engine {
       if (bo.late) { this.log(`${c.name} 박스 돌파는 이미 +${bo.upPct}% 지나쳐서 늦었습니다 (회의 안 함)`); continue; }
       const fake = await fakeBreakout(this.api, c.m, now); // 🧾 하준: 돌파 중인데 체결이 매도 쪽이면 가짜 돌파
       if (fake) { this.ui.say('TAPE', `${c.name} 박스는 넘었지만 최근 ${fake.n}건 체결 중 시장가 매수가 ${fake.buyPct}%뿐이에요. 사는 힘 없는 가짜 돌파로 보고 회의를 열지 않습니다.`); continue; }
+      if (this.cfg.upGate !== false && !await this.boGate(c, now)) continue;
       return { market: c.m, name: c.name, breakout: bo, at: now };
     }
     return null;

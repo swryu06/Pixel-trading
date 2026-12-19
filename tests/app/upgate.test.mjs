@@ -95,3 +95,21 @@ test('엔진: 문턱에 막히면 회의 안 열고 시완이 이유를 말함, 
   e.cfg.upGate = true; e.api.candles = async () => { throw new Error('down'); };
   assert.equal(await e.upbitGate(ev), true);
 });
+
+test('박스 돌파 문턱: 가격 차이·꺾임은 안 보고, 과열은 RSI 75부터 · 노이즈 손절·매도벽은 막음 · 통계는 종류별', () => {
+  const b = { kind: 'breakout', sf: { ret30m: 2, m5: { rsi14: 72, atrPct: 0.4 } }, c1: flat(120), book: { spreadPct: 0.05, imbalance: 0 }, rtPct: 0.2 };
+  assert.equal(upGateCheck(b).ok, true);
+  assert.match(upGateCheck({ ...b, sf: { ret30m: 2, m5: { rsi14: 76, atrPct: 0.4 } } }).why.join(), /RSI 76/);
+  assert.match(upGateCheck({ ...b, book: { spreadPct: 0.05, imbalance: -0.7 } }).why.join(), /매도벽/);
+  save('upGate', [{ at: 1, kind: 'breakout', ok: false, ret: -1, tags: ['rsi'] }, { at: 1, ok: true, ret: 1, tags: [] }]);
+  assert.equal(upGateStats(undefined, 0.2, 'breakout').block.n, 1);
+  assert.equal(upGateStats(undefined, 0.2, 'upbit').pass.n, 1);
+});
+
+test('🔇 동전보다 못한 직원: 30건 넘게 적중 45% 미만이면 가중치 0, 회복하면 다시', async () => {
+  const J = await import('../../app/js/journal.js');
+  const mk = (hits, n) => Array.from({ length: n }, (_, i) => ({ src: 'NOVA', hit: i < hits, verdict: 'UP', ret: 0.1 }));
+  assert.equal(J.agentStats(mk(12, 30)).NOVA.w, 0);
+  assert.equal(J.agentStats(mk(12, 29)).NOVA.w > 0, true);
+  assert.equal(J.agentStats(mk(15, 30)).NOVA.w > 0, true);
+});

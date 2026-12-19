@@ -8,7 +8,8 @@ export const UPGATE = {
   gapCostX: 1.5,     // 남은 가격 차이가 왕복 비용의 이 배수보다 작으면 "이미 따라잡음"
   fadeShare: 0.4,    // 업비트가 1분 오른 폭의 이 비율 넘게 고점에서 꺾였으면 "되돌리는 중"
   fadeMin: 0.2,      //   (단, 최소 이만큼 %)
-  rsiMax: 68,        // 빗썸 5분봉 RSI 이상이면 과열
+  rsiMax: 68,
+  boRsiMax: 75,      // 박스 돌파는 원래 RSI가 높으니 75부터 과열        // 빗썸 5분봉 RSI 이상이면 과열
   preRunPct: 1,      // 신호 전 30분 새 이미 이만큼 올랐으면 과열 (이번 1분 움직임은 뺌)
   noiseWin: 20,      // 20분 안에
   noiseMax: 50,      //   손절선을 건드린 비율(%)이 이 이상이면 노이즈 손절 위험
@@ -34,8 +35,10 @@ export function noisePct(c1, stopPct, win = UPGATE.noiseWin) {
 // 문턱 판단. lead: 업비트 선행 정보 {up1m, bt1m, gapPct, usualGapPct}, fade: 업비트 고점 대비 꺾인 %,
 // sf: 스캘핑 수치(scalpFeatures), c1: 빗썸 1분봉(오래된 것부터), book: {spreadPct, imbalance}, fake: 하준 가짜 돌파 결과, rtPct: 왕복 비용 %
 // 돌려줌: { ok, why: [막은 이유들], info }
-export function upGateCheck({ lead, fade = null, sf = null, c1 = [], book = null, fake = null, rtPct = 0.2 }) {
+//  kind 'breakout'(박스 돌파 회의): 가격 차이·업비트 꺾임·이미 오름은 안 봄(돌파는 원래 오른 뒤), 과열 기준 RSI 75
+export function upGateCheck({ lead, fade = null, sf = null, c1 = [], book = null, fake = null, rtPct = 0.2, kind = 'upbit' }) {
   const why = [], info = {};
+  if (kind === 'breakout') return boGate({ sf, c1, book, fake, rtPct });
   const gapLeft = +((lead?.usualGapPct ?? 0) - (lead?.gapPct ?? 0)).toFixed(2);
   info.gapLeft = gapLeft;
   if (gapLeft < rtPct * UPGATE.gapCostX) why.push(`빗썸이 거의 따라잡음 (남은 차이 ${gapLeft}% < 왕복 비용×${UPGATE.gapCostX})`);
@@ -60,6 +63,18 @@ export function upGateCheck({ lead, fade = null, sf = null, c1 = [], book = null
   return { ok: !why.length, why, info };
 }
 
+function boGate({ sf, c1, book, fake, rtPct }) {
+  const why = [], info = {};
+  const rsi = sf?.m5?.rsi14;
+  if (rsi != null) { info.rsi = rsi; if (rsi >= UPGATE.boRsiMax) why.push(`과열 (5분봉 RSI ${rsi})`); }
+  const stopPct = scalpPlan(sf?.m5?.atrPct, rtPct).stopPct, noise = noisePct(c1, stopPct);
+  info.stopPct = +stopPct.toFixed(2); info.noise = noise;
+  if (noise != null && noise >= UPGATE.noiseMax) why.push(`최근 2시간이면 ${noise}%가 20분 안에 손절선(−${info.stopPct}%)을 건드림`);
+  if (book?.spreadPct != null && book.spreadPct > UPGATE.spreadMax) why.push(`호가 차이 넓음 (${book.spreadPct}%)`);
+  if (book?.imbalance != null && book.imbalance <= UPGATE.askHeavy) why.push(`매도벽 두꺼움 (쏠림 ${book.imbalance})`);
+  if (fake) why.push(`체결이 매도 쪽 (시장가 매수 ${fake.buyPct}%)`);
+  return { ok: !why.length, why, info };
+}
 // 채점 기록: 통과·막힘 모두 30분 뒤 빗썸 가격 변화
 export const upGateLog = () => load('upGate', []);
 export function logUpGate(e) { save('upGate', [...upGateLog(), e].slice(-UPGATE.keep)); }
@@ -75,7 +90,8 @@ export function scoreUpGate(px, now = Date.now()) {
   return n;
 }
 // 기록 탭 카드: 통과 vs 막힘 30분 뒤 평균, 막은 이유별
-export function upGateStats(list = upGateLog(), rtPct = 0.2) {
+export function upGateStats(list = upGateLog(), rtPct = 0.2, kind = 'upbit') {
+  list = list.filter(e => (e.kind || 'upbit') === kind);
   const done = list.filter(e => typeof e.ret === 'number');
   const grp = x => ({ n: x.length, avg: x.length ? +(x.reduce((s, e) => s + e.ret, 0) / x.length).toFixed(2) : null, up: x.length ? Math.round(x.filter(e => e.ret > rtPct).length / x.length * 100) : null });
   const reasons = {};

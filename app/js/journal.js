@@ -120,13 +120,15 @@ export function sellMeetStats(list = sellMeets()) {
   return { n: list.length, scored: done.length, all: side(() => true), sold: side(m => SELL_ACTS.has(m.act)), kept: side(m => !SELL_ACTS.has(m.act)) };
 }
 
+export const MUTE = { n: 30, hit: 45 };
 export function agentStats(list = preds()) {
   const out = {};
   for (const a of ANALYSTS) {
     const ps = list.filter(p => p.src === a && p.hit != null && !p.expired).slice(-40);
     const hits = ps.filter(p => p.hit).length;
     const hit = ps.length ? Math.round(hits / ps.length * 100) : null;
-    const w = ps.length >= 8 ? +Math.min(1.5, Math.max(0.5, hit / 55)).toFixed(2) : 1;
+    // 🔇 30건 넘게 채점됐는데 적중 45% 미만(동전 던지기보다 못함)이면 점수에서 뺌 (가중치 0). 성적이 회복되면 자동으로 다시 들어감
+    const w = ps.length >= MUTE.n && hit < MUTE.hit ? 0 : ps.length >= 8 ? +Math.min(1.5, Math.max(0.5, hit / 55)).toFixed(2) : 1;
     const edge = ps.length ? +(ps.reduce((s, p) => s + (p.verdict === 'UP' ? p.ret : -p.ret), 0) / ps.length).toFixed(2) : null;
     const side = v => { const x = ps.filter(p => p.verdict === v); return { n: x.length, hit: x.length ? Math.round(x.filter(p => p.hit).length / x.length * 100) : null }; };
     out[a] = { n: ps.length, hit, w, edge, up: side('UP'), down: side('DOWN') };
