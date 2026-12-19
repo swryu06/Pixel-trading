@@ -7,7 +7,7 @@ import { snapshot, coinPick, isStable } from './market.js';
 import { simReport, scalpReport } from './simtalk.js';
 import { runReview, activeRules } from './review.js';
 import { runResearch, reflect, reflectReq, scoreNeed, recheckWait, runSellMeeting, waitBase, pct100, riskKo, EXTRA } from './agents.js';
-import { SELL, CHOICES, DECISION_LABEL, kindOf, softSignal, normalize, ACT_SELLS, sellTooEarly, weakSoft } from './sellmeet.js';
+import { SELL, CHOICES, DECISION_LABEL, kindOf, softSignal, normalize, ACT_SELLS, sellTooEarly, weakSoft, keptTooLong } from './sellmeet.js';
 import { bookImbalance } from './ta.js';
 import { phase, toHM, addExtra, endExtra } from './schedule.js';
 import { entryBlock, sizePlan, checkExit, roundTripPct, protectBlock, coinProtect } from './risk.js';
@@ -31,7 +31,7 @@ import { duelOf, logDuel, duelDue, scoreDuel, saveDuel, teamCostDiff } from './d
 import { methods as watchMethods } from './engine-watch.js';
 import { methods as shadowMethods } from './engine-shadow.js';
 import { methods as sellMethods } from './engine-sell.js';
-import { MIN_HOLD_MIN, PROBE_MULT, ADD, TIMING, REFLECT_POLL_MS, BOUNCE, bounceNeed, bounceStep, CREDIT, CALM, calmOf, NO_AGAIN_MIN, recentlyNo, waitPlan, timingOnly, HOT, LATE, BO_BAD_MULT, SCOUT, BTC_GUARD, BREAKER_WORD, CAUSE_WORD, uid, scalpMult, MODE_LABEL, EXIT_LABEL, unchanged, SCORE_SIZE, SPLIT, styleFields, REMEET, DANGER, STREAK, lossStreak, FAST_STOP } from './engine-rules.js';
+import { MIN_HOLD_MIN, PROBE_MULT, ADD, TIMING, REFLECT_POLL_MS, BOUNCE, bounceNeed, bounceStep, CREDIT, CALM, calmOf, NO_AGAIN_MIN, recentlyNo, waitPlan, timingOnly, HOT, LATE, BO_BAD_MULT, SCOUT, BTC_GUARD, BREAKER_WORD, CAUSE_WORD, uid, scalpMult, MODE_LABEL, EXIT_LABEL, unchanged, SCORE_SIZE, SPLIT, styleFields, REMEET, DANGER, FAST_STOP } from './engine-rules.js';
 export * from './engine-rules.js';
 
 export class Engine {
@@ -419,7 +419,6 @@ export class Engine {
   block(ph, market, skipPos = null, sameTrade = true) {
     if (['constrained', 'stopped'].includes(this.brakeLevel)) return `서킷 브레이커 ${BREAKER_WORD[this.brakeLevel]} 단계`;
     if (this.down) return `빗썸 응답 이상 (${this.down.why})`;
-    if (this.st.coolUntil > Date.now()) return `🧊 연패 브레이크: ${STREAK.n}연속 손실이라 ${new Date(this.st.coolUntil).toTimeString().slice(0, 5)}까지 쉼`;
     if (market && this.st.upBlock?.[market] > Date.now()) return '업비트 유의·거래지원 종료 공지 (24시간 새로 안 삼)';
     const bd = isScalp(this.cfg) && this.cfg.btcGuard !== false ? this.btc15() : null;
     if (bd != null && bd <= BTC_GUARD.dropPct) return `BTC가 15분 사이 ${bd.toFixed(2)}% 급락 중 (회복할 때까지 새로 안 삼)`;
@@ -751,6 +750,8 @@ export class Engine {
     const why = out === 'conf' ? `확신 ${ace?.confidence}이 기준에 조금 못 미침`
       : zen === 'HOLD' ? '도현 판정이 관망' : ace?.decision === 'HOLD' ? '승우 최종이 관망' : '';
     if (!why || zen === 'AVOID' || ace?.decision === 'AVOID') return;
+    // 리스크 팀 둘 이상이 데이터로 반대한 보류는 애매한 게 아님 → 다시 회의 안 함 (AI 비용 아낌)
+    if (ace?.decision === 'HOLD' && Object.values(r.guard?.team || {}).filter(v => v?.approve === false).length >= 2) return;
     if (out === 'conf' && ace?.confidence < this.needConf() - REMEET.confGap) return;
     const done = this.st.reMeetDone || {};
     if (Date.now() - (done[b.market] || 0) < REMEET.coolMin * 60e3) return;
@@ -849,7 +850,7 @@ export class Engine {
       }
     }
     if (hi && this.cfg.strongExit !== false) {
-      const se = strongExit();
+      const se = strongExit(undefined, { noTrail: this.cfg.sellFix !== false && keptTooLong(J.sellMeetStats()) }); // 🏃 '더 들고 가기'가 안 맞는 중이면 '목표 없이 추적'은 안 고름
       if (se.pick !== 'base') { style = se.pick; this.ui.say('WATCH', `⭐ ${res.name}: 고득점 매수라 매도 방식을 '${STYLE_KO[style]}'로 합니다 (고득점 후보 ${se.n}건 계산: 기본 ${se.avg.base}% → ${STYLE_KO[style]} ${se.avg[style]}%).`); }
     }
     this.st.pending = {
@@ -1092,10 +1093,6 @@ export class Engine {
         sit: pos.sit || [], maxPct: pos.maxPx ? +((pos.maxPx / pos.entry - 1) * 100).toFixed(2) : null,
         opened: new Date(pos.openedAt).toISOString(), stopPct0: pos.initStop ? +((1 - pos.initStop / pos.entry) * 100).toFixed(2) : null, targetPct0: pos.target ? +((pos.target / pos.entry - 1) * 100).toFixed(2) : null, ...(pos.exitStyle ? { exitStyle: pos.exitStyle } : {}), ...(pos.splitDone ? { split: true } : {}) };
       if (!f.gone) { J.logTrade(trade); J.scoreLessons(pos.lessonIds, trade.pct); }
-      if (!f.gone && pnl < 0 && this.cfg.streakBrake !== false && lossStreak(J.trades(), pos.mode, this.st.coolEnd || 0)) {
-        this.st.coolUntil = Date.now() + STREAK.coolMin * 60e3; this.st.coolEnd = this.st.coolUntil; this.save();
-        this.ui.say('GUARD', `🧊 ${STREAK.n}번 연속 손실이에요. 흐름이 안 맞는 것 같아 ${STREAK.coolMin}분 동안 새로 사지 않고 쉽니다 (가진 코인은 계속 지켜봄).`);
-      }
       if (!f.gone) this.reviewMaybe().catch(e => this.log(`복기 회의 오류: ${e.message}`));
       if (!f.gone) try { this.tuneMaybe(); } catch (e) { this.log(`자동 조정 오류: ${e.message}`); } // 📚 새 거래가 쌓였으면 승우 복기 회의
       if (!f.gone && this.cfg.tradeReflect === true && this.llm.ready && this.st.day.aiKRW < this.cfg.aiDailyBudgetKRW) { // 거래마다 교훈 한 줄 (예전 방식, 기본 끔: 복기 회의로 대체)

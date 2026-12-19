@@ -56,6 +56,8 @@ test('🔁 고득점인데 결론이 애매(도현 관망·확신 조금 부족)
   ({ e } = await engine()); e.meetKind = 'remeet'; e.planReMeet(res(need + 2), 'zen'); assert.equal(e.st.reMeet, null);
   ({ e } = await engine()); e.planReMeet(res(need + 2, { zen: { verdict: 'BUY' }, ace: { decision: 'BUY', confidence: e.needConf() - 5 } }), 'conf'); assert.equal(e.st.reMeet.why.includes('확신'), true);
   ({ e } = await engine()); e.planReMeet(res(need + 2, { zen: { verdict: 'BUY' }, ace: { decision: 'BUY', confidence: e.needConf() - 30 } }), 'conf'); assert.equal(e.st.reMeet, null);
+  ({ e } = await engine()); e.planReMeet(res(need + 2, { zen: { verdict: 'BUY' }, ace: { decision: 'HOLD', confidence: 40 }, guard: { team: { AGGR: { approve: true }, NEUT: { approve: false }, CONS: { approve: false } } } }), 'ace'); assert.equal(e.st.reMeet, null); // 리스크 팀 둘 반대 보류는 재회의 안 함
+  ({ e } = await engine()); e.planReMeet(res(need + 2, { zen: { verdict: 'BUY' }, ace: { decision: 'HOLD', confidence: 40 }, guard: { team: { AGGR: { approve: true }, NEUT: { approve: true }, CONS: { approve: false } } } }), 'ace'); assert.ok(e.st.reMeet);
 });
 
 test('⚠ 산 직후 10분 안 손절이 많은 상황 태그 · 📊 존버 비교', () => {

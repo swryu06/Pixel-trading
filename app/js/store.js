@@ -84,7 +84,6 @@ export const DEFAULT_SETTINGS = {
   preCheck: true,                 // 💸 AI 부르기 전 코드 점수로 기준 못 넘을 게 확실하면 AI 회의 안 함
   dangerSize: true,               // ⚠ 산 직후 바로 손절되던 상황이면 절반 크기
   aceCode: true,                  // 🤖 승우 분명한 경우 코드 판정 (그림자 시험 50번·일치 90% 넘은 뒤)
-  streakBrake: true,              // 🧊 3연속 손실이면 30분 쉼
   fastStop: true,                 // 🎯 손절선 근처면 1.5초마다 따로 감시
   limitBuy: true,                 // 💱 실전 매수는 최우선 매도호가 지정가 먼저 (5초 안 안 사지면 시장가)
   sellFix: true,                  // 🏃 '더 들고 가기' 채점이 나쁘면 목표가·20분 점검에서 그냥 팖

@@ -134,11 +134,5 @@ export const styleFields = st => st === 'long' ? { exitStyle: st, maxMin: 90 } :
 export const REMEET = { afterMin: 3, coolMin: 30, confGap: 15, staleMin: 10 };
 // ⚠ 산 직후 바로 손절되는 패턴: 매수 때 상황 태그별로 "10분 안 손절" 비율이 전체보다 크게 높으면 그 태그로 살 때 크기 절반
 export const DANGER = { quickMin: 10, minN: 8, gapPct: 15, mult: 0.5 };
-// 🧊 연패 브레이크: 이 모드의 최근 3번 거래가 모두 손실이면 30분 쉼 (쉰 뒤 거래부터 다시 셈)
-export const STREAK = { n: 3, coolMin: 30 };
-export function lossStreak(trades, mode, since = 0, n = STREAK.n) {
-  const xs = trades.filter(t => t.mode === mode && Date.parse(t.at) > since).slice(-n);
-  return xs.length >= n && xs.every(t => t.pnl < 0);
-}
 // 🎯 손절선 근처 빠른 감시: 1.5초마다, 손절선 0.2% 위까지 온 포지션만 시세를 따로 봄
 export const FAST_STOP = { ms: 1500, nearPct: 0.2 };

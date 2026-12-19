@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { aceCode, aceSkip, aceStats, ACE_CODE } from '../../app/js/acecode.js';
-import { lossStreak, STREAK } from '../../app/js/engine-rules.js';
+import { strongExit } from '../../app/js/scorelearn.js';
 import { Broker } from '../../app/js/broker.js';
 import { normalize, keptTooLong } from '../../app/js/sellmeet.js';
 import { sellMeetStats } from '../../app/js/journal.js';
@@ -35,13 +35,12 @@ test('🤖 50건 · 일치 90% 넘어야 대신하고, 5번 중 1번은 진짜 �
   assert.equal(aceStats(log).skipped, skips);
 });
 
-test('🧊 이 모드의 최근 3번이 다 손실일 때만, 쉰 뒤 거래부터 다시 셈', () => {
-  const t = (pnl, mode = 'live', at = '2026-12-01T00:00:00Z') => ({ pnl, mode, at });
-  assert.equal(lossStreak([t(-1), t(-2), t(-3)], 'live'), true);
-  assert.equal(lossStreak([t(-1), t(5), t(-3)], 'live'), false);
-  assert.equal(lossStreak([t(-1), t(-2, 'dry'), t(-3)], 'live'), false);
-  assert.equal(lossStreak([t(-1), t(-2), t(-3)], 'live', Date.parse('2026-12-02T00:00:00Z')), false);
-  assert.equal(STREAK.n, 3);
+test('🏃 매도 회의 교정 중이면 ⭐ 매도 방식에서 목표 없이 추적은 안 고름', () => {
+  const list = Array.from({ length: 40 }, () => ({ src: 'TEAM', xv: { base: 0.1, long: 0.12, trail: 0.4, loose: 0.05 } }));
+  assert.equal(strongExit(list).pick, 'trail');
+  assert.equal(strongExit(list, { noTrail: true }).pick, 'base');
+  list.forEach(p => { p.xv.long = 0.3; });
+  assert.equal(strongExit(list, { noTrail: true }).pick, 'long');
 });
 
 function limitApi({ limitDone }) {
