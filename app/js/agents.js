@@ -13,7 +13,7 @@ import { community, hasCommunity } from './community.js';
 import { nameOf, rosterKo } from './names.js';
 import { slipPct, STRONG, sitTags, aiCeil } from './journal.js';
 import { aceCode, aceSkip, logAce } from './acecode.js';
-import { dianaCode, leviCode, taroCode, blitzPlan, blitzWait, riskTeamCode } from './codecrew.js';
+import { dianaCode, leviCode, taroCode, blitzPlan, blitzWait, riskTeamCode, riskInp } from './codecrew.js';
 // 확신도: AI가 0~1로 답해도 0~100으로 (0.66 → 66)
 export const pct100 = x => clamp(x > 0 && x <= 1 ? x * 100 : x, 0, 100);
 const VERDICT_KO = { BUY: '매수', HOLD: '관망', AVOID: '회피' };
@@ -454,7 +454,7 @@ export async function runResearch(llm, ctx, io) {
   const knnEdge = p => { const k = p.sim?.knn; return k?.n ? +((k.calN ? k.evCal : k.ev) - k.baseEv).toFixed(3) : null; };
   const QW = ctx.weights?.Q?.w ?? 0.5, KW = ctx.weights?.KNN?.w ?? 0;
   const board = ctx.snap.picks.map(p => ({ market: p.market, name: p.name, total: +(score(p.market) + p.q * QW + KW * (knnEdge(p) || 0)).toFixed(2), price: p.ticker.price,
-    parts: { ...parts(p.market), Q: p.q }, knn: knnEdge(p), plan: p.sim?.scalp && p.sim.stopPct ? { sp: p.sim.stopPct, tp: p.sim.targetPct, rt: p.sim.rtPct } : null }));
+    parts: { ...parts(p.market), Q: p.q }, knn: knnEdge(p), ...(sc ? { rk: riskInp(p, true, { btc15: ctx.btc15 ?? null }) } : {}), plan: p.sim?.scalp && p.sim.stopPct ? { sp: p.sim.stopPct, tp: p.sim.targetPct, rt: p.sim.rtPct } : null }));
   board.sort((a, b) => b.total - a.total);
   const need = scoreNeed(v.regime);
   const top = board[0];

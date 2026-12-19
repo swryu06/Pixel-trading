@@ -18,6 +18,8 @@ export const KNOBS = {
   DIANA: { valX: { v: 2, min: 1.3, max: 4, label: '거래대금 몰림 기준(배)' }, spread: { v: 0.3, min: 0.15, max: 0.6, label: '호가 차이 기준(%)' }, kgap: { v: 2, min: 1, max: 4, label: '김프 과열 기준(%p)' } },
   LEVI: { fund: { v: 0.05, min: 0.02, max: 0.12, label: '펀딩비 과열 기준(%)' }, oi: { v: 10, min: 5, max: 25, label: '미결제약정 급증 기준(%)' }, ls: { v: 2.5, min: 1.5, max: 4, label: '롱 쏠림 기준(롱숏 비율)' }, taker: { v: 1.1, min: 1.03, max: 1.3, label: '테이커 매수 우위 기준' } },
   TARO_CODE: { ret15: { v: 0.3, min: 0.1, max: 1, label: '15분 상승 기준(%)' }, valX: { v: 1.5, min: 1.1, max: 3, label: '거래대금 동반 기준(배)' }, rsiHot: { v: 75, min: 65, max: 85, label: '5분봉 과열 RSI' } },
+  TAPE: { buy: { v: 60, min: 52, max: 70, label: '체결 매수 쏠림 기준(%)' }, pace: { v: 2, min: 1.3, max: 4, label: '체결 속도 급증 기준(배)' }, depth: { v: 1.5, min: 1.2, max: 3, label: '호가 두께 기준(배)' } },
+  RISK: { sell: { v: 40, min: 30, max: 47, label: '매도 쏠림 걸림(시장가 매수 % 이하)' }, chase15: { v: 2, min: 1, max: 4, label: '꼭대기 추격 걸림(15분 상승 %)' }, rsiHot: { v: 75, min: 65, max: 85, label: '꼭대기 추격 걸림(5분봉 RSI)' }, spread: { v: 0.3, min: 0.15, max: 0.6, label: '호가 얇음 걸림(호가 차이 %)' }, wall: { v: 0.4, min: 0.2, max: 0.7, label: '매도벽 걸림(호가 쏠림 −)' }, down60: { v: 1, min: 0.5, max: 2, label: '하락 추세 걸림(1시간 −%)' }, btc: { v: 1, min: 0.5, max: 2, label: 'BTC 급락 걸림(15분 −%)' } },
   BLITZ: { stopX: { v: 1, min: 0.7, max: 1.5, label: '손절 폭 배수 (시완 추천 × )' }, tgtX: { v: 1, min: 0.7, max: 1.5, label: '목표 배수' } },
 };
 export const knobDefaults = who => Object.fromEntries(Object.entries(KNOBS[who]).map(([k, x]) => [k, x.v]));
@@ -168,25 +170,42 @@ export function blitzWait(pick, codes, sc) {
 const SERIOUS = ['sell_pressure', 'thin_book', 'chasing_top', 'downtrend', 'btc_drop'];
 export const RISK_K = { aggrMax: 1.2, near: 0.5 };
 // 위험 점검표: 모든 점검을 값과 기준과 함께. lv 1 = 걸림, 0.5 = 아슬아슬(기준 근처), 0 = 통과
-export function riskChecks(pick, sc, env = {}) {
-  const sf = pick.sf, f = pick.f || {}, t = pick.tape, b = pick.book, rows = [];
+// 🔧 리스크 점검이 본 숫자만 따로 (기록해 두면 자동 조정이 기준만 바꿔 다시 셈)
+export function riskInp(pick, sc, env = {}) {
+  const sf = pick.sf, f = pick.f || {}, t = pick.tape, b = pick.book, x = { sc: !!(sc && sf) };
+  if (t && fin(t.buyPct)) x.buy = t.buyPct;
+  if (x.sc) {
+    Object.assign(x, { r15: sf.ret15m, r5: sf.ret5m, pos: sf.posIn60mRangePct, rsi: sf.m5?.rsi14 ?? null, r60: sf.ret60m });
+    if (fin(sf.value5mVsAvg)) x.valX = sf.value5mVsAvg;
+    if (sf.m5) x.ema = !!sf.m5.aboveEma20;
+  } else Object.assign(x, { rsi14: f.rsi14, r1h: f.ret1h, tr: f.trend1h });
+  if (b && fin(b.spreadPct)) x.spread = b.spreadPct;
+  if (b && fin(b.imbalance)) x.imb = b.imbalance;
+  if (fin(env.btc15)) x.btc = env.btc15;
+  return x;
+}
+const r2n = v => +v.toFixed(2);
+export function riskRows(x, K = knobDefaults('RISK')) {
+  const rows = [];
   const chk = (code, on, near, text, ev) => rows.push({ code, on: !!on, near: !on && !!near, lv: on ? 1 : near ? 0.5 : 0, text, ev });
-  if (t && fin(t.buyPct)) chk('sell_pressure', t.buyPct <= 40, t.buyPct <= 48, `최근 체결 중 시장가 매수 ${t.buyPct}% (40% 이하 걸림 · 48% 이하 아슬아슬)`, `최근 체결 중 시장가 매수 ${t.buyPct}%`);
-  if (sc && sf) {
-    const rsi = sf.m5?.rsi14;
-    chk('chasing_top', sf.ret15m >= 2 || (sf.posIn60mRangePct >= 95 && sf.ret5m >= 1) || rsi >= 75, sf.ret15m >= 1.5 || rsi >= 70 || (sf.posIn60mRangePct >= 90 && sf.ret5m >= 0.7),
-      `15분 ${sgn(sf.ret15m)}% (2% 걸림 · 1.5% 아슬) · 1시간 범위 ${sf.posIn60mRangePct}% + 5분 ${sgn(sf.ret5m)}% (95%·1% 걸림) · 5분봉 RSI ${rsi ?? '?'} (75 걸림 · 70 아슬)`, `15분 ${sgn(sf.ret15m)}% · 1시간 범위 ${sf.posIn60mRangePct}% 위치 · 5분봉 RSI ${rsi ?? '?'}`);
-    if (fin(sf.value5mVsAvg)) chk('no_volume', sf.value5mVsAvg < 0.6 && sf.ret15m > 0.5, sf.value5mVsAvg < 0.8 && sf.ret15m > 0.3, `거래대금 평소 ${sf.value5mVsAvg}배 + 15분 ${sgn(sf.ret15m)}% (0.6배 미만+0.5% 걸림 · 0.8배 미만+0.3% 아슬)`, `거래대금 평소 ${sf.value5mVsAvg}배인데 15분 ${sgn(sf.ret15m)}%`);
-    if (sf.m5) chk('downtrend', !sf.m5.aboveEma20 && sf.ret60m <= -1, !sf.m5.aboveEma20 && sf.ret60m <= -0.5, `5분봉 EMA20 ${sf.m5.aboveEma20 ? '위' : '아래'} · 1시간 ${sgn(sf.ret60m)}% (EMA20 아래 + −1% 걸림 · −0.5% 아슬)`, `5분봉 EMA20 아래 · 1시간 ${sf.ret60m}%`);
+  const sN = K.sell + 8, cN = r2n(K.chase15 * 0.75), rN = K.rsiHot - 5, spN = r2n(K.spread * 2 / 3), wN = r2n(K.wall * 0.625), dN = r2n(K.down60 / 2), bN = r2n(K.btc / 2);
+  if (fin(x.buy)) chk('sell_pressure', x.buy <= K.sell, x.buy <= sN, `최근 체결 중 시장가 매수 ${x.buy}% (${K.sell}% 이하 걸림 · ${sN}% 이하 아슬아슬)`, `최근 체결 중 시장가 매수 ${x.buy}%`);
+  if (x.sc) {
+    const rsi = x.rsi;
+    chk('chasing_top', x.r15 >= K.chase15 || (x.pos >= 95 && x.r5 >= 1) || rsi >= K.rsiHot, x.r15 >= cN || rsi >= rN || (x.pos >= 90 && x.r5 >= 0.7),
+      `15분 ${sgn(x.r15)}% (${K.chase15}% 걸림 · ${cN}% 아슬) · 1시간 범위 ${x.pos}% + 5분 ${sgn(x.r5)}% (95%·1% 걸림) · 5분봉 RSI ${rsi ?? '?'} (${K.rsiHot} 걸림 · ${rN} 아슬)`, `15분 ${sgn(x.r15)}% · 1시간 범위 ${x.pos}% 위치 · 5분봉 RSI ${rsi ?? '?'}`);
+    if (fin(x.valX)) chk('no_volume', x.valX < 0.6 && x.r15 > 0.5, x.valX < 0.8 && x.r15 > 0.3, `거래대금 평소 ${x.valX}배 + 15분 ${sgn(x.r15)}% (0.6배 미만+0.5% 걸림 · 0.8배 미만+0.3% 아슬)`, `거래대금 평소 ${x.valX}배인데 15분 ${sgn(x.r15)}%`);
+    if (x.ema != null) chk('downtrend', !x.ema && x.r60 <= -K.down60, !x.ema && x.r60 <= -dN, `5분봉 EMA20 ${x.ema ? '위' : '아래'} · 1시간 ${sgn(x.r60)}% (EMA20 아래 + −${K.down60}% 걸림 · −${dN}% 아슬)`, `5분봉 EMA20 아래 · 1시간 ${x.r60}%`);
   } else {
-    chk('chasing_top', f.rsi14 > 75 || f.ret1h > 5, f.rsi14 > 70 || f.ret1h > 3.5, `RSI ${f.rsi14} (75 초과 걸림 · 70 아슬) · 1시간 ${sgn(f.ret1h ?? 0)}% (5% 걸림 · 3.5% 아슬)`, `RSI ${f.rsi14} · 1시간 ${sgn(f.ret1h ?? 0)}%`);
-    chk('downtrend', f.trend1h === 'down', false, `1시간 추세 ${f.trend1h || '?'}`, '1시간 하락 추세');
+    chk('chasing_top', x.rsi14 > 75 || x.r1h > 5, x.rsi14 > 70 || x.r1h > 3.5, `RSI ${x.rsi14} (75 초과 걸림 · 70 아슬) · 1시간 ${sgn(x.r1h ?? 0)}% (5% 걸림 · 3.5% 아슬)`, `RSI ${x.rsi14} · 1시간 ${sgn(x.r1h ?? 0)}%`);
+    chk('downtrend', x.tr === 'down', false, `1시간 추세 ${x.tr || '?'}`, '1시간 하락 추세');
   }
-  if (b && fin(b.spreadPct)) chk('thin_book', b.spreadPct > 0.3, b.spreadPct > 0.2, `호가 차이 ${b.spreadPct}% (0.3% 걸림 · 0.2% 아슬)`, `호가 차이 ${b.spreadPct}%`);
-  if (b && fin(b.imbalance)) chk('resistance', b.imbalance <= -0.4, b.imbalance <= -0.25, `호가 쏠림 ${sgn(b.imbalance)} (−0.4 걸림 · −0.25 아슬)`, `호가 매도벽 (쏠림 ${b.imbalance})`);
-  if (fin(env.btc15)) chk('btc_drop', env.btc15 <= -1, env.btc15 <= -0.5, `BTC 15분 ${sgn(env.btc15)}% (−1% 걸림 · −0.5% 아슬)`, `BTC 15분 ${env.btc15}%`);
+  if (fin(x.spread)) chk('thin_book', x.spread > K.spread, x.spread > spN, `호가 차이 ${x.spread}% (${K.spread}% 걸림 · ${spN}% 아슬)`, `호가 차이 ${x.spread}%`);
+  if (fin(x.imb)) chk('resistance', x.imb <= -K.wall, x.imb <= -wN, `호가 쏠림 ${sgn(x.imb)} (−${K.wall} 걸림 · −${wN} 아슬)`, `호가 매도벽 (쏠림 ${x.imb})`);
+  if (fin(x.btc)) chk('btc_drop', x.btc <= -K.btc, x.btc <= -bN, `BTC 15분 ${sgn(x.btc)}% (−${K.btc}% 걸림 · −${bN}% 아슬)`, `BTC 15분 ${x.btc}%`);
   return rows;
 }
+export const riskChecks = (pick, sc, env = {}, K = knobs('RISK')) => riskRows(riskInp(pick, sc, env), K);
 export const riskFind = (pick, sc, env) => riskChecks(pick, sc, env).filter(r => r.on).map(r => ({ code: r.code, ev: r.ev }));
 
 // 태오가 보는 상승 힘 (0~3점)

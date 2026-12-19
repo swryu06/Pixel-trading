@@ -5,12 +5,13 @@
 //   적중률 3%p(성안은 거래당 0.05%p) 넘게 나을 때만 · 예측 수가 30% 넘게 줄면 안 바꿈(가끔만 말해서 적중률 올리는 꼼수 방지) ·
 //   바꾼 뒤 새 기록 15건이 이전보다 5%p 넘게 나쁘면 되돌림
 import { load, save } from './store.js';
-import { KNOBS, knobs, knobDefaults, dianaScore, leviScore, taroScore } from './codecrew.js';
+import { KNOBS, knobs, knobDefaults, dianaScore, leviScore, taroScore, riskRows } from './codecrew.js';
+import { tapeScore } from './tape.js';
 import { simTrade } from './backtest.js';
 
-export const TUNE = { every: 3, minDir: 30, minGain: 3, minCover: 0.7, step: 0.15, recent: 120, revertN: 15, revertDrop: 5, exit: { minN: 20, recent: 60, minGain: 0.05, grid: [0.8, 1, 1.25] }, keepLog: 40 };
-const SCORERS = { DIANA: dianaScore, LEVI: leviScore, TARO_CODE: taroScore };
-export const WHO_KO = { DIANA: '재윤', LEVI: '헌재', TARO_CODE: '민재(코드)', BLITZ: '성안' };
+export const TUNE = { risk: { minN: 40, recent: 200, minFlag: 8, minGain: 0.05, minSep: 0.1, revertN: 30, revertFlag: 5 }, every: 3, minDir: 30, minGain: 3, minCover: 0.7, step: 0.15, recent: 120, revertN: 15, revertDrop: 5, exit: { minN: 20, recent: 60, minGain: 0.05, grid: [0.8, 1, 1.25] }, keepLog: 40 };
+const SCORERS = { DIANA: dianaScore, LEVI: leviScore, TARO_CODE: taroScore, TAPE: (m, K) => tapeScore(m, K) };
+export const WHO_KO = { DIANA: '재윤', LEVI: '헌재', TARO_CODE: '민재(코드)', TAPE: '하준', RISK: '리스크 팀(태오·서진·민호)', BLITZ: '성안' };
 
 export const tuneState = () => load('tune', { knobs: {}, log: [], lastN: 0, base: {} });
 const round = (x, k) => { const d = Math.abs(KNOBS[k.who][k.key].v) < 1 ? 3 : 2; return +x.toFixed(d); };
@@ -45,6 +46,35 @@ export function tuneAnalyst(preds, who, cur = knobs(who)) {
   }
   if (!best) return { who, change: null, base, why: `지금 기준이 가장 나음 (적중 ${base.hit}%, ${base.dec}건)` };
   return { who, change: best, base, why: `${KNOBS[who][best.key].label} ${best.from} → ${best.to}: 최근 ${base.dec}건 다시 채점하면 적중 ${base.hit}% → ${best.hit}%` };
+}
+
+// ── 리스크 팀(태오·서진·민호 공통 위험 점검표): 기준마다 '걸린 후보'가 '안 걸린 후보'보다 실제로 얼마나 나빴나(규칙대로 팔았으면 수익, xr)
+//  가름 = 안 걸린 평균 − 걸린 평균 (클수록 위험을 잘 가려냄). 걸린 후보 8건 · 안 걸린 8건 이상일 때만, 0.05%p 넘게 나아질 때 한 칸
+const RISK_CODE = { sell: 'sell_pressure', chase15: 'chasing_top', rsiHot: 'chasing_top', spread: 'thin_book', wall: 'resistance', down60: 'downtrend', btc: 'btc_drop' };
+export const riskTuneRows = (preds, recent = TUNE.risk.recent) => preds.filter(p => p.src === 'TEAM' && p.rk && Number.isFinite(p.xr) && !p.expired).slice(-recent);
+const mean = xs => xs.reduce((s, v) => s + v, 0) / xs.length;
+export function riskSep(rows, key, K) {
+  const code = RISK_CODE[key], on = [], off = [];
+  for (const r of rows) (riskRows(r.rk, K).some(c => c.code === code && c.on) ? on : off).push(r.xr);
+  return { on: on.length, off: off.length, sep: on.length && off.length ? +(mean(off) - mean(on)).toFixed(3) : null };
+}
+export function tuneRisk(preds, cur = knobs('RISK')) {
+  const rows = riskTuneRows(preds), R = TUNE.risk;
+  if (rows.length < R.minN) return { who: 'RISK', change: null, why: `채점된 후보 ${rows.length}/${R.minN}건 (모이면 조정)` };
+  let best = null;
+  for (const [key, spec] of Object.entries(KNOBS.RISK)) {
+    const b = riskSep(rows, key, cur), base = b.on >= R.minFlag && b.off >= R.minFlag ? b.sep : 0;
+    for (const m of [1 - TUNE.step, 1 + TUNE.step]) {
+      const v = round(Math.max(spec.min, Math.min(spec.max, cur[key] * m)), { who: 'RISK', key });
+      if (v === cur[key]) continue;
+      const r = riskSep(rows, key, { ...cur, [key]: v });
+      if (r.on < R.minFlag || r.off < R.minFlag || r.sep < R.minSep) continue;
+      const gain = r.sep - base;
+      if (gain >= R.minGain && (!best || gain > best.gain)) best = { key, from: cur[key], to: v, gain: +gain.toFixed(3), sep: r.sep, sepBefore: base, on: r.on };
+    }
+  }
+  if (!best) return { who: 'RISK', change: null, why: `지금 기준이 가장 나음 (후보 ${rows.length}건)` };
+  return { who: 'RISK', change: best, why: `${KNOBS.RISK[best.key].label} ${best.from} → ${best.to}: 최근 ${rows.length}건에서 걸린 후보가 안 걸린 후보보다 ${best.sepBefore}%p → ${best.sep}%p 더 나빴음 (걸림 ${best.on}건)` };
 }
 
 // ── 성안: 끝난 거래마다 손절·목표 배수 9가지를 1분봉으로 다시 돌린 결과 ─────────
@@ -91,6 +121,16 @@ export function checkRevert(preds, st) {
     if (hit < b.hitBefore - TUNE.revertDrop) out.push({ who, key: b.key, to: b.from, from: b.to, why: `${KNOBS[who][b.key].label} ${b.to} → ${b.from} 되돌림: 바꾼 뒤 ${fresh.length}건 적중 ${hit}% (바꾸기 전 ${b.hitBefore}%)` });
     else delete st.base[who]; // 충분히 확인됨
   }
+  // 리스크 팀: 바꾼 뒤 새 후보에서 걸린 쪽이 오히려 더 나았으면(가름 < 0) 되돌림
+  const b = st.base?.RISK;
+  if (b) {
+    const fresh = riskTuneRows(preds, 1e9).filter(p => Date.parse(p.at) >= b.at);
+    if (fresh.length >= TUNE.risk.revertN) {
+      const r = riskSep(fresh, b.key, knobs('RISK', st));
+      if (r.on >= TUNE.risk.revertFlag && r.sep < 0) out.push({ who: 'RISK', key: b.key, to: b.from, from: b.to, why: `${KNOBS.RISK[b.key].label} ${b.to} → ${b.from} 되돌림: 바꾼 뒤 ${fresh.length}건에서 걸린 후보가 오히려 ${-r.sep}%p 나았음` });
+      else if (r.on >= TUNE.risk.revertFlag) delete st.base.RISK;
+    }
+  }
   return out;
 }
 
@@ -112,6 +152,14 @@ export function runTune(preds, tradeN, now = Date.now()) {
       st.knobs[who] = { ...knobs(who, st), [r.change.key]: r.change.to };
       st.base[who] = { at: now, key: r.change.key, from: r.change.from, to: r.change.to, hitBefore: r.base.hit };
       st.log.unshift({ at, who, key: r.change.key, from: r.change.from, to: r.change.to, why: r.why }); changed.push({ who, ...r.change, why: r.why });
+    }
+  }
+  if (!changed.some(c => c.who === 'RISK')) {
+    const r = tuneRisk(preds, knobs('RISK', st)); results.push(r);
+    if (r.change) {
+      st.knobs.RISK = { ...knobs('RISK', st), [r.change.key]: r.change.to };
+      st.base.RISK = { at: now, key: r.change.key, from: r.change.from, to: r.change.to };
+      st.log.unshift({ at, who: 'RISK', key: r.change.key, from: r.change.from, to: r.change.to, why: r.why }); changed.push({ who: 'RISK', ...r.change, why: r.why });
     }
   }
   const e = tuneExit(knobs('BLITZ', st)); results.push(e);

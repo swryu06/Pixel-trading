@@ -5,6 +5,7 @@
 //   고래 체결: 한 번에 큰 체결(보통 체결의 8배 이상, 500만 원 이상)이 사는 쪽인지 파는 쪽인지
 //   호가 두께: 현재가 ±1% 안의 매수 호가 금액 ÷ 매도 호가 금액
 //   호가 벽: 현재가 0.5% 안에 평소 호가의 3배 넘는 큰 주문 (위면 저항, 아래면 받침)
+import { knobs } from './codecrew.js';
 export const TAPE = { winMin: 3, count: 200, minTrades: 5, whaleX: 8, whaleMinKRW: 5e6, wallX: 3, nearPct: 0.5, depthPct: 1, fakeBuyPct: 45 };
 
 const median = xs => { if (!xs.length) return 0; const s = xs.slice().sort((a, b) => a - b); return s[s.length >> 1]; };
@@ -44,13 +45,15 @@ export function tapeOf(ticks, ob, now = Date.now()) {
 }
 
 // 점수 −2~+2 (0.5 단위) + 근거 문장
-export function tapeScore(m) {
+// K: 🔧 자동 조정되는 기준 (buy 매수 쏠림 % · pace 체결 속도 배 · depth 호가 두께 배)
+export function tapeScore(m, K = knobs('TAPE')) {
   if (!m || m.n < TAPE.minTrades) return { score: 0, view: `최근 ${TAPE.winMin}분 체결이 ${m?.n ?? 0}건뿐이라 판단하지 않음`, evidence: [] };
   let s = 0; const ev = [];
-  if (m.buyPct >= 70) s += 1.5; else if (m.buyPct >= 60) s += 1; else if (m.buyPct <= 30) s -= 1.5; else if (m.buyPct <= 40) s -= 1;
+  const lo = 100 - K.buy;
+  if (m.buyPct >= K.buy + 10) s += 1.5; else if (m.buyPct >= K.buy) s += 1; else if (m.buyPct <= lo - 10) s -= 1.5; else if (m.buyPct <= lo) s -= 1;
   ev.push(`최근 ${TAPE.winMin}분 체결 ${m.n}건 (${won(m.valKRW)}원) 중 시장가 매수 ${m.buyPct}%${m.buyPct1 != null ? `, 최근 1분 ${m.buyPct1}%` : ''}`);
   if (m.paceX != null) {
-    if (m.paceX >= 2 && m.buyPct >= 55) s += 0.5; else if (m.paceX >= 2 && m.buyPct <= 45) s -= 0.5;
+    if (m.paceX >= K.pace && m.buyPct >= 55) s += 0.5; else if (m.paceX >= K.pace && m.buyPct <= 45) s -= 0.5;
     ev.push(`체결 속도 평소의 ${m.paceX}배`);
   }
   if (m.whaleN) {
@@ -58,7 +61,7 @@ export function tapeScore(m) {
     ev.push(`큰 체결 ${m.whaleN}건: 매수 ${won(m.whaleBuy)}원 · 매도 ${won(m.whaleSell)}원`);
   }
   if (m.depthRatio != null) {
-    if (m.depthRatio >= 1.5) s += 0.5; else if (m.depthRatio <= 0.67) s -= 0.5;
+    if (m.depthRatio >= K.depth) s += 0.5; else if (m.depthRatio <= +(1 / K.depth).toFixed(2)) s -= 0.5;
     ev.push(`현재가 ±${TAPE.depthPct}% 호가: 매수 쪽이 매도 쪽의 ${m.depthRatio}배`);
   }
   if (m.askWall) { s -= 0.5; ev.push(`위 ${m.askWall.distPct}%에 매도벽 ${won(m.askWall.krw)}원 (평소 호가의 ${m.askWall.x}배, 저항)`); }
@@ -77,7 +80,7 @@ export async function readTape(api, picks, now = Date.now()) {
     try {
       const ticks = await api.ticks(p.market, TAPE.count);
       data[p.market] = tapeOf(ticks, (books || []).find(b => b.market === p.market), now);
-      items.push({ market: p.market, ...tapeScore(data[p.market]) });
+      items.push({ market: p.market, ...tapeScore(data[p.market]), inp: data[p.market] }); // 🔧 본 숫자도 남김 → 자동 조정
     } catch (e) { fail.push(p.name); items.push({ market: p.market, score: 0, view: `체결 내역을 못 받음 (${e.message})`, evidence: [] }); }
   }
   const best = items.slice().sort((a, b) => b.score - a.score)[0];
