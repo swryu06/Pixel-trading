@@ -6,7 +6,7 @@ import { isCreditErr } from './llm.js';
 import { snapshot, coinPick, isStable } from './market.js';
 import { simReport, scalpReport } from './simtalk.js';
 import { runReview, activeRules } from './review.js';
-import { runResearch, reflect, reflectReq, scoreNeed, recheckWait, runSellMeeting, waitBase, pct100, riskKo, EXTRA } from './agents.js';
+import { runResearch, reflect, reflectReq, scoreNeed, recheckWait, waitReview, runSellMeeting, waitBase, pct100, riskKo, EXTRA } from './agents.js';
 import { SELL, CHOICES, DECISION_LABEL, kindOf, softSignal, normalize, ACT_SELLS, sellTooEarly, weakSoft, keptTooLong } from './sellmeet.js';
 import { bookImbalance } from './ta.js';
 import { phase, toHM, addExtra, endExtra } from './schedule.js';
@@ -717,8 +717,9 @@ export class Engine {
     for (const w of ws) {
       list.push(w);
       const mins = Math.round((w.expiresAt - w.setAt) / 60e3);
-      if (w.kind === 'breakout') this.ui.say(w.by, `⚡ ${w.name} 작전: ${w.entry.toLocaleString()}원(지금보다 +${w.upPct}%)을 넘으면 바로 삽니다. ${mins}분 동안 지켜봅니다.`);
-      else if (w.scalp) this.ui.say(w.by, `⚡ ${w.name} 작전: ${w.entry.toLocaleString()}원(지금보다 -${w.dropPct}%)까지 눌리면 바로 삽니다. ${mins}분 동안 지켜봅니다.`);
+      const go = w.approved ? '바로 삽니다 (이미 결재받은 가격)' : '리스크 팀 검토와 승우 대표 결재를 받고 삽니다';
+      if (w.kind === 'breakout') this.ui.say(w.by, `⚡ ${w.name} 작전: ${w.entry.toLocaleString()}원(지금보다 +${w.upPct}%)을 넘으면 ${go}. ${mins}분 동안 지켜봅니다.`);
+      else if (w.scalp) this.ui.say(w.by, `⚡ ${w.name} 작전: ${w.entry.toLocaleString()}원(지금보다 -${w.dropPct}%)까지 눌리면 ${go}. ${mins}분 동안 지켜봅니다.`);
       else this.ui.say(w.by, `⏳ ${w.name}: 근거는 괜찮은데 지금은 비싸요. ${w.entry.toLocaleString()}원(지금보다 -${w.dropPct}%)까지 내려오면 다시 확인할게요. ${mins}분 동안 기다립니다.`);
     }
     this.st.waits = list.slice(-3); this.save();
@@ -795,17 +796,33 @@ export class Engine {
     } finally { this.busy = false; this.ui.busy('ACE', false); this.save(); }
   }
 
-  // ⚡ 스캘핑 작전 실행: 회의에서 정한 조건에 왔고 지금 수치로도 시뮬 통과 → AI 다시 안 부르고 바로 삼
+  // ⚡ 스캘핑 작전 실행: 회의에서 정한 조건(눌림·돌파 가격)에 왔음
+  //  규정대로 리스크 팀(태오·서진·민호) 검토 → 승우(대표) 결재를 받은 뒤 삼 (waitReview). 결재 크기·확신으로 주문
+  //  회의에서 이미 승우가 매수 결재한 가격으로 돌아온 작전(⏱ 회의하는 사이 올라 버림 → approved)만 바로 삼
   async scalpGo(w, pick) {
     const px = pick.ticker.price;
-    this.ui.say('BLITZ', `⚡ ${w.name} 작전 조건 도착 (${px.toLocaleString()}원)! 시뮬도 통과라 바로 삽니다.`);
+    const plan = waitPlan(w, px) || { stop_price: px * (1 - pick.sim.stopPct / 100), target_price: px * (1 + pick.sim.targetPct / 100) };
+    let guard = { size_multiplier: w.guardMult ?? 0.5, premortem: '' }, ace = { decision: 'BUY', confidence: Math.max(w.conf ?? 0, this.needConf()) };
+    if (w.approved) this.ui.say('BLITZ', `⚡ ${w.name} 작전 조건 도착 (${px.toLocaleString()}원)! 회의에서 이미 리스크 팀 검토·승우 결재를 받은 가격이라 바로 삽니다.`);
+    else {
+      const head = `⚡ ${w.name} 작전 조건 도착 (${px.toLocaleString()}원)! 규정대로 리스크 팀 검토와 승우 대표 결재를 받고 삽니다.`;
+      const lines = [{ who: 'BLITZ', text: head }];
+      this.ui.say('BLITZ', head);
+      const io = { say: (a, t) => { lines.push({ who: a, text: t }); this.ui.say(a, t); }, busy: (a, on) => this.ui.busy(a, on), note: (a, n) => this.ui.note?.(a, n) };
+      const ph = this.ph();
+      const ctx = { cfg: this.cfg, window: toHM(ph.end), minutesLeft: ph.minutesLeft, weights: teamWeights(this.cfg), agentLessons: a => J.agentLessons(a), agentRules: a => activeRules(a), needConf: this.needConf(), btc15: this.btc15(), day: this.st.day, openCount: this.st.positions.length };
+      let r = null;
+      try { r = await waitReview(this.llm, ctx, w, pick, plan, io); }
+      finally { S.append('meetings', { at: Date.now(), name: `${w.name} 대기 작전 결재`, decision: r?.decision || 'HOLD', lines }); }
+      J.recordPrediction({ at: new Date().toISOString(), market: w.market, name: w.name, price: px, verdict: r.decision, conf: r.confidence, src: 'ACE', horizonH: this.horizonH() });
+      if (r.decision !== 'BUY') { this.ui.say('BLITZ', `⚡ ${w.name}: 승우 대표 결재가 안 나서 작전을 접습니다.`); J.addOutcome('waitno'); return 'waitno'; }
+      guard = { size_multiplier: r.size_multiplier, premortem: r.premortem || '', ...(r.views ? { team: r.views } : {}) };
+      ace = { decision: 'BUY', confidence: r.confidence };
+    }
     const it = x => x ? { items: [x] } : { items: [] };
     const res = {
       market: w.market, name: w.name, pick, regime: w.regime, decision: 'BUY',
-      plan: waitPlan(w, px) || { stop_price: px * (1 - pick.sim.stopPct / 100), target_price: px * (1 + pick.sim.targetPct / 100) },
-      // ZEN 판정만 거친 작전은 리스크 검토를 안 거쳤으니 절반 크기, ACE까지 거친 작전은 GUARD가 정한 크기
-      guard: { size_multiplier: w.guardMult ?? 0.5, premortem: '' },
-      ace: { decision: 'BUY', confidence: Math.max(w.conf ?? 0, this.needConf()) },
+      plan, guard, ace,
       zen: { thesis: w.zen?.thesis || '', invalidation: w.zen?.invalidation || '', key_evidence: w.zen?.key_evidence || [] },
       debate: [{ who: 'BULL', text: w.bull }, { who: 'BEAR', text: w.bear }],
       analysts: { t: it(w.views.t), d: it(w.views.d), n: it(w.views.n), l: it(w.views.l), v: it(w.views?.v) },
@@ -1123,7 +1140,7 @@ export class Engine {
     if (Math.abs(move) <= LATE.maxMovePct) return null;
     if (move > 0 && this.cfg.waitEntry !== false) {
       this.ui.say('GUARD', `⏱ ${res.name}: 회의하는 사이 +${move.toFixed(2)}% 올라 버렸어요. 쫓아 사지 않고, 회의가 본 가격으로 돌아오는지 지켜봅니다.`);
-      this.addWaits([{ ...waitBase({ ...res, guardMult: res.guard.size_multiplier }, p.ticker.price, px, 'GUARD', now, true), dropPct: +move.toFixed(2), expiresAt: now + LATE.waitMin * 60e3 }]);
+      this.addWaits([{ ...waitBase({ ...res, guardMult: res.guard.size_multiplier }, p.ticker.price, px, 'GUARD', now, true), dropPct: +move.toFixed(2), expiresAt: now + LATE.waitMin * 60e3, approved: true }]);
       return 'latewait';
     }
     this.ui.say('GUARD', `⏱ ${res.name}: 회의하는 사이 ${move.toFixed(2)}% 움직여 계획이 맞지 않습니다. 사지 않습니다.`);

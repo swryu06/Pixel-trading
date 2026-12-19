@@ -185,17 +185,53 @@ async function engine(px) {
 }
 const wItem = o => ({ market: 'KRW-XRP', name: '엑스알피', entry: 1006, ref: 1000, upPct: 0.6, dropPct: 0, atrPct: 0.4, by: 'ACE', kind: 'breakout', scalp: true, conf: 70, guardMult: 1, setAt: Date.now() - 60e3, expiresAt: Date.now() + 20 * 60e3, regime: 'risk_on', zen: { thesis: '논리', invalidation: '무효', key_evidence: [] }, bull: '', bear: '', views: {}, ...o });
 
-test('돌파 작전: 가격을 넘으면 AI 없이 바로 삼 (결재 없음)', async () => {
+test('돌파 작전: 가격을 넘으면 리스크 팀(코드) 검토 → 승우 결재를 받고 삼 (결재 크기로)', async () => {
   const { e, said } = await engine(1007);
+  const asked = [];
+  e.llm = { ready: true, ask: async q => { asked.push(q.who); return { json: { decision: 'BUY', confidence: 72, size_multiplier: 0.6, premortem: '돌파 실패 시 박스 안으로', risk_codes: [], risk_evidence: '', summary: '거래량과 함께 넘었어요' } }; } };
   e.st.waits = [wItem()];
   const tag = await e.checkWaits();
   assert.equal(tag, 'buy', said.join('\n'));
+  assert.deepEqual(asked, ['ACE']); // 리스크 팀은 코드 직원(AI 0원), 결재는 승우
   assert.equal(e.st.pending, null);
   assert.equal(e.st.positions.length, 1);
   const p = e.st.positions[0];
   assert.equal(p.scalp, true); assert.equal(p.market, 'KRW-XRP');
   assert.ok((p.entry - p.stop) / p.entry * 100 <= SCALP.stopMax + 1e-9);
-  assert.ok(said.some(t => t.includes('작전 조건 도착')));
+  assert.ok(said.some(t => t.includes('작전 조건 도착') && t.includes('결재')));
+  assert.ok(said.some(t => t.includes('대기 작전 결재: 매수')));
+  assert.ok(said.some(t => /코드 계산/.test(t)), '태오·서진·민호 의견');
+});
+
+test('돌파 작전: 승우가 결재 안 하면 안 삼', async () => {
+  const { e, said } = await engine(1007);
+  e.llm = { ready: true, ask: async () => ({ json: { decision: 'HOLD', confidence: 40, size_multiplier: 0.25, premortem: '', risk_codes: ['sell_pressure'], risk_evidence: '[K1] 매도 쏠림', summary: '체결이 매도 쪽이에요' } }) };
+  e.st.waits = [wItem()];
+  assert.equal(await e.checkWaits(), 'waitno');
+  assert.equal(e.st.positions.length, 0);
+  assert.equal(e.st.waits.length, 0);
+  assert.ok(said.some(t => t.includes('결재가 안 나서')));
+});
+
+test('돌파 작전: 코드 직원을 끄면 리스크 팀도 AI로 셋 다 의견 → 승우 결재', async () => {
+  const { e, said } = await engine(1007);
+  e.cfg.codeCrew = false;
+  const asked = [];
+  e.llm = { ready: true, ask: async q => { asked.push(q.who); return q.who === 'ACE'
+    ? { json: { decision: 'BUY', confidence: 70, size_multiplier: 0.5, premortem: '', risk_codes: [], risk_evidence: '', summary: '삽니다' } }
+    : { json: { view: '괜찮아요', key_risk: '없음', approve: true, risk_codes: [], risk_evidence: '', size_multiplier: 0.7, premortem: '밀리면' } }; } };
+  e.st.waits = [wItem()];
+  assert.equal(await e.checkWaits(), 'buy', said.join('\n'));
+  assert.deepEqual(asked.slice().sort(), ['ACE', 'AGGR', 'CONS', 'NEUT']);
+  assert.equal(asked.at(-1), 'ACE'); // 리스크 팀 다음에 승우
+});
+
+test('돌파 작전: 회의에서 이미 결재받은 가격(approved)이면 AI 없이 바로 삼', async () => {
+  const { e, said } = await engine(1007);
+  e.st.waits = [wItem({ approved: true })];
+  assert.equal(await e.checkWaits(), 'buy', said.join('\n'));
+  assert.equal(e.st.positions.length, 1);
+  assert.ok(said.some(t => t.includes('이미 리스크 팀 검토·승우 결재')));
 });
 
 test('돌파 작전: 이미 너무 올라갔으면 추격하지 않음, 아직이면 기다림', async () => {
