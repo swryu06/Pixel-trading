@@ -136,13 +136,20 @@ export function teamWeights(cfg = {}, ag = agentStats(), L = learnWeights(), R =
   if (cfg.rankGate === false) return out;
   return rankGate(out, R);
 }
-// 🏃 이미 오른 정도 보정 점수 (학습 무게 × 평균에서 벗어난 만큼). 무게가 없으면 0
-export const CHASE_MAX = 2;
-export function chaseAdj(rk, W) {
-  if (!W || !rk) return 0;
+// 🏃 이미 오른 정도 보정 점수 (학습 무게 × 이번 회의 후보 평균에서 벗어난 만큼)
+//  학습은 같은 회의 후보끼리 비교(회의 안 평균 빼기)로만 배웠으니, 쓸 때도 이번 회의 후보 평균 기준으로 씀
+//  → 후보들 보정 합이 0 (시장 전체가 빠질 때 모든 후보에 가산점 주는 일 없음). 후보 1개 회의는 비교할 게 없어 0
+//  한 후보에 최대 ±0.75점: 가장 낮은 기준(1점)을 혼자서는 못 넘김
+export const CHASE_MAX = 0.75;
+export function fxCenter(rks = []) {
+  const xs = rks.filter(Boolean).map(fxOf);
+  return Object.fromEntries(FX.map(k => { const v = xs.map(r => r[k]).filter(x => x != null); return [k, v.length >= 2 ? mean(v) : null]; }));
+}
+export function chaseAdj(rk, W, ctr) {
+  if (!W || !rk || !ctr) return 0;
   const fx = fxOf(rk);
-  const v = FX.reduce((t, k) => t + (W[k]?.w && fx[k] != null ? W[k].w * (fx[k] - (W[k].mu ?? 0)) : 0), 0);
-  return +clip(v, -CHASE_MAX, CHASE_MAX).toFixed(2); // 한 후보에 최대 ±2점 (기준 1·1.5·2점을 혼자 뒤집지 않게)
+  const v = FX.reduce((t, k) => t + (W[k]?.w && fx[k] != null && ctr[k] != null ? W[k].w * (fx[k] - ctr[k]) : 0), 0);
+  return +clip(v, -CHASE_MAX, CHASE_MAX).toFixed(2);
 }
 
 // 성적표: 점수대별 "규칙대로 팔았으면" 수익 · 같은 회의 안 상관

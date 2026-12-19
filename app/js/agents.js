@@ -13,7 +13,7 @@ import { community, hasCommunity } from './community.js';
 import { nameOf, rosterKo } from './names.js';
 import { slipPct, STRONG, sitTags, aiCeil } from './journal.js';
 import { aceCode, aceSkip, logAce } from './acecode.js';
-import { chaseAdj } from './scorelearn.js';
+import { chaseAdj, fxCenter } from './scorelearn.js';
 import { dianaCode, leviCode, taroCode, blitzPlan, blitzWait, riskTeamCode, riskInp, riskContra } from './codecrew.js';
 // 확신도: AI가 0~1로 답해도 0~100으로 (0.66 → 66)
 export const pct100 = x => clamp(x > 0 && x <= 1 ? x * 100 : x, 0, 100);
@@ -40,7 +40,7 @@ export const ROSTER = {
 };
 
 // 🎓 상대 평가 규칙 (⚡스캘핑 애널리스트): 기록상 점수가 높은 후보가 오히려 덜 올랐음(이미 오른 코인에 점수 몰림) → 질문을 바꿈
-export const RANK_RULE = ` 🎓 점수 매기는 법: score 는 "이 코인이 같은 회의의 다른 후보보다 앞으로 ${SCALP.maxMin}분 동안 비용(왕복 약 0.2%) 빼고 더 오를까"에 대한 상대 평가입니다. 후보끼리 차이를 내세요(다 같이 높거나 다 같이 0이면 쓸모없음). 이미 15분·1시간 사이 크게 올라 1시간 범위 꼭대기 근처인 코인은 되돌림이 잦습니다(우리 기록상 점수 높은 후보가 오히려 덜 올랐음). 힘이 새로 붙기 시작하는 초입이 아니면 높게 주지 마세요.`;
+export const RANK_RULE = ` 🎓 점수 매기는 법: score 는 "이 코인이 앞으로 ${SCALP.maxMin}분 동안 비용(왕복 약 0.2%) 빼고 오를까"에 대한 절대 평가입니다 (후보끼리 순위는 코드가 따로 계산하니 순위를 매기지 마세요). 후보가 다 약하면 다 0 이하로 주세요. 근거가 다르면 점수에도 차이를 내세요. 이미 15분·1시간 사이 크게 올라 1시간 범위 꼭대기 근처인 코인은 되돌림이 잦습니다(우리 기록상 점수 높은 후보가 오히려 덜 올랐음). 힘이 새로 붙기 시작하는 초입이 아니면 높게 주지 마세요.`;
 // 🎓 같은 회의 비교 성적 (가중치는 안 알려 줌: 객관적 결과만)
 export function rankLine(r) {
   if (!r || r.ic == null || r.n < 50) return '';
@@ -409,7 +409,8 @@ export async function runResearch(llm, ctx, io) {
     const QW0 = ctx.weights?.Q?.w ?? 0.5, KW0 = ctx.weights?.KNN?.w ?? 0;
     const ceil = ['TARO', 'NOVA', 'VIBE'].reduce((t, a) => t + W0(a) * aiCeil(a), 0);
     const kn = p => { const k = p.sim?.knn; return k?.n ? (k.calN ? k.evCal : k.ev) - k.baseEv : 0; };
-    const rows = ctx.snap.picks.map(p => { const code = W0('DIANA') * it(d0, p.market) + W0('LEVI') * it(l0, p.market) + W0('TAPE') * it(kPre, p.market) + p.q * QW0 + KW0 * kn(p) + chaseAdj(riskInp(p, true, { btc15: ctx.btc15 ?? null }), ctx.weights); return { p, code: +code.toFixed(2), best: +(code + ceil).toFixed(2) }; });
+    const rkP = p => riskInp(p, true, { btc15: ctx.btc15 ?? null }), ctr0 = fxCenter(ctx.snap.picks.map(rkP));
+    const rows = ctx.snap.picks.map(p => { const code = W0('DIANA') * it(d0, p.market) + W0('LEVI') * it(l0, p.market) + W0('TAPE') * it(kPre, p.market) + p.q * QW0 + KW0 * kn(p) + chaseAdj(rkP(p), ctx.weights, ctr0); return { p, code: +code.toFixed(2), best: +(code + ceil).toFixed(2) }; });
     const minNeed = scoreNeed('risk_on'), top = rows.sort((a, b) => b.best - a.best)[0];
     if (top.best < minNeed) {
       const msg = `💸 코드 점수가 낮아 AI 회의를 열지 않아요: 가장 나은 ${top.p.name}도 코드 점수 ${top.code}점 + AI 직원이 평소 주는 높은 점수 ${+ceil.toFixed(2)}점 = ${top.best}점으로 가장 낮은 기준(${minNeed}점)에 못 닿습니다 (AI 0원).`;
@@ -476,7 +477,8 @@ export async function runResearch(llm, ctx, io) {
   // 🗜 시완 스퀴즈 해제 가점: 막 풀린 코인 + 최근 3일 같은 신호 성적이 비용 빼고 플러스일 때만 +0.5
   const sqB = p => (ctx.cfg?.squeeze !== false ? squeezeBonus(p.sim?.squeeze, p.sqStats) : 0);
   // 🏃 이미 오른 정도 보정: 점수 공식 학습이 "이미 많이 오른 후보는 실제로 덜 올랐다"를 시험으로 확인했을 때만 (평균 후보는 0)
-  const rkOf = p => (sc ? riskInp(p, true, { btc15: ctx.btc15 ?? null }) : null), chB = p => fin(chaseAdj(rkOf(p), ctx.weights), 0, '이미 오른 정도 보정');
+  const rkOf = p => (sc ? riskInp(p, true, { btc15: ctx.btc15 ?? null }) : null), ctr = sc ? fxCenter(ctx.snap.picks.map(rkOf)) : null;
+  const chB = p => fin(chaseAdj(rkOf(p), ctx.weights, ctr), 0, '이미 오른 정도 보정');
   const board = ctx.snap.picks.map(p => ({ market: p.market, name: p.name, total: fin(+(score(p.market) + fin(p.q ?? 0, 0, '후보 품질 점수') * QW + KW * (knnEdge(p) || 0) + sqB(p) + chB(p)).toFixed(2), 0, '합계'), price: p.ticker.price,
     parts: { ...parts(p.market), Q: p.q, ...(sqB(p) ? { SQ: sqB(p) } : {}), ...(chB(p) ? { CH: chB(p) } : {}) }, knn: knnEdge(p), ...(sc ? { rk: rkOf(p) } : {}), plan: p.sim?.scalp && p.sim.stopPct ? { sp: p.sim.stopPct, tp: p.sim.targetPct, rt: p.sim.rtPct } : null }));
   board.sort((a, b) => b.total - a.total);

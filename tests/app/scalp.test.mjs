@@ -226,6 +226,24 @@ test('돌파 작전: 코드 직원을 끄면 리스크 팀도 AI로 셋 다 의�
   assert.equal(asked.at(-1), 'ACE'); // 리스크 팀 다음에 승우
 });
 
+test('돌파 작전: 결재받는 사이 추격 한도(+0.5%)를 넘으면 안 삼', async () => {
+  const { e, said } = await engine(1007);
+  e.llm = { ready: true, ask: async () => { const t = e.api.ticker; e.api.ticker = async m => (await t(m)).map(x => ({ ...x, trade_price: x.market === 'KRW-BTC' ? 1e8 : 1013 })); return { json: { decision: 'BUY', confidence: 72, size_multiplier: 0.6, premortem: '', risk_codes: [], risk_evidence: '', summary: '삽니다' } }; } };
+  e.st.waits = [wItem()];
+  assert.equal(await e.checkWaits(), 'waitchase', said.join('\n'));
+  assert.equal(e.st.positions.length, 0);
+  assert.ok(said.some(t => t.includes('결재받는 사이')));
+});
+
+test('돌파 작전: 결재 중 충전금이 떨어지면 안 사고 회의 쉼', async () => {
+  const { e } = await engine(1007);
+  e.llm = { ready: true, ask: async () => { throw Object.assign(new Error('Your credit balance is too low'), { status: 400 }); } };
+  e.st.waits = [wItem()];
+  assert.equal(await e.checkWaits(), 'waiterr');
+  assert.equal(e.st.positions.length, 0);
+  assert.ok(e.st.credit);
+});
+
 test('돌파 작전: 회의에서 이미 결재받은 가격(approved)이면 AI 없이 바로 삼', async () => {
   const { e, said } = await engine(1007);
   e.st.waits = [wItem({ approved: true })];

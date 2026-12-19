@@ -813,9 +813,18 @@ export class Engine {
       const ctx = { cfg: this.cfg, window: toHM(ph.end), minutesLeft: ph.minutesLeft, weights: teamWeights(this.cfg), agentLessons: a => J.agentLessons(a), agentRules: a => activeRules(a), needConf: this.needConf(), btc15: this.btc15(), day: this.st.day, openCount: this.st.positions.length };
       let r = null;
       try { r = await waitReview(this.llm, ctx, w, pick, plan, io); }
+      catch (e) { // 결재를 못 받으면 사지 않음 (충전금 부족이면 회의도 쉼)
+        if (isCreditErr(e)) this.creditOut();
+        else this.ui.say('BLITZ', `⚡ ${w.name}: 결재 중 문제가 생겨 작전을 접습니다: ${this.fail(e).message}`);
+        J.addOutcome('waiterr'); return 'waiterr';
+      }
       finally { S.append('meetings', { at: Date.now(), name: `${w.name} 대기 작전 결재`, decision: r?.decision || 'HOLD', lines }); }
       J.recordPrediction({ at: new Date().toISOString(), market: w.market, name: w.name, price: px, verdict: r.decision, conf: r.confidence, src: 'ACE', horizonH: this.horizonH() });
       if (r.decision !== 'BUY') { this.ui.say('BLITZ', `⚡ ${w.name}: 승우 대표 결재가 안 나서 작전을 접습니다.`); J.addOutcome('waitno'); return 'waitno'; }
+      // 결재 받는 동안 가격이 또 움직였을 수 있음 → 추격 한도를 지금 가격으로 다시 확인 (돌파 +0.5%, 눌림 반등 한도)
+      const [t2] = await this.api.ticker(w.market).catch(() => []);
+      const p2 = +t2?.trade_price, lim = w.kind === 'breakout' ? w.entry * (1 + SCALP.chasePct / 100) : w.entry * (1 + BOUNCE.maxAbovePct / 100);
+      if (p2 > lim) { this.ui.say('GUARD', `⚡ ${w.name}: 결재받는 사이 ${p2.toLocaleString()}원까지 올라 ${w.entry.toLocaleString()}원 작전의 추격 한도(+${w.kind === 'breakout' ? SCALP.chasePct : BOUNCE.maxAbovePct}%)를 넘었어요. 쫓아 사지 않고 접습니다.`); J.addOutcome('waitchase'); return 'waitchase'; }
       guard = { size_multiplier: r.size_multiplier, premortem: r.premortem || '', ...(r.views ? { team: r.views } : {}) };
       ace = { decision: 'BUY', confidence: r.confidence };
     }
@@ -1138,6 +1147,8 @@ export class Engine {
     if (!(px > 0)) return null;
     const move = (px / p.ticker.price - 1) * 100;
     if (Math.abs(move) <= LATE.maxMovePct) return null;
+    // ⏱ 타이밍 맛보기(도현·승우가 보류한 걸 맛보기로 사던 것)는 결재받은 매수가 아님 → 대기 작전으로 바꾸지 않고 접음 (원래 작전은 그대로, 오면 결재받고 삼)
+    if (move > 0 && (res.forceProbe || res.via === 'timing')) { this.ui.say('GUARD', `⏱ ${res.name}: 회의하는 사이 +${move.toFixed(2)}% 올라 버려 맛보기는 접습니다.${(this.st.waits || []).some(w => w.market === res.market) ? ' 원래 작전 가격에 오면 결재받고 삽니다.' : ''}`); return 'late'; }
     if (move > 0 && this.cfg.waitEntry !== false) {
       this.ui.say('GUARD', `⏱ ${res.name}: 회의하는 사이 +${move.toFixed(2)}% 올라 버렸어요. 쫓아 사지 않고, 회의가 본 가격으로 돌아오는지 지켜봅니다.`);
       this.addWaits([{ ...waitBase({ ...res, guardMult: res.guard.size_multiplier }, p.ticker.price, px, 'GUARD', now, true), dropPct: +move.toFixed(2), expiresAt: now + LATE.waitMin * 60e3, approved: true }]);

@@ -61,7 +61,7 @@ test('📐 채점: 65분 뒤 5분봉으로 규칙대로 팔았으면 (손절·�
 });
 
 // 🎓 직원 순위 실력 · 발언권 관문 · 🏃 이미 오른 정도
-import { rankSkill, rankGate, chaseAdj, fxOf, RANK, FX } from '../../app/js/scorelearn.js';
+import { rankSkill, rankGate, chaseAdj, fxOf, fxCenter, CHASE_MAX, RANK, FX } from '../../app/js/scorelearn.js';
 // 하준(TAPE)은 맞히고, 영민(VIBE)은 이미 오른 코인(15분 상승)에 점수를 줌 → 실제로는 덜 오름, 민재(TARO)는 잡음
 function chase(nMeet, seed = 9) {
   let s = seed; const r = () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 4294967296 - 0.5; };
@@ -113,9 +113,17 @@ test('🏃 학습: 이미 오른 정도에 음수 무게(평균 기준) · 직�
   const ag = { TAPE: { n: 20, w: 1 }, TARO: { n: 20, w: 1 }, VIBE: { n: 20, w: 1 } };
   const w = teamWeights({}, ag, L, rankSkill(list));
   assert.ok(w.R15.w < 0 && Number.isFinite(w.R15.mu));
-  const mid = chaseAdj({ r15: w.R15.mu, pos: (w.POS?.mu ?? 0.6) * 100, valX: 2 ** (w.VALX?.mu ?? 0) }, w);
-  assert.ok(Math.abs(mid) < 0.05, String(mid));
-  assert.ok(chaseAdj({ r15: 3, pos: 80, valX: 1.5 }, w) < chaseAdj({ r15: 0.2, pos: 52, valX: 1.5 }, w));
-  assert.equal(chaseAdj({ r15: 3 }, { TAPE: { w: 1 } }), 0); // 학습 무게 없으면 0
+  // 보정은 이번 회의 후보 평균 기준 (학습도 같은 회의 비교로 배움) → 후보들 합 0, 시장 전체가 빠져도 다 같이 가산점 없음
+  const ks = [{ r15: 3, pos: 80, valX: 1.5 }, { r15: 0.2, pos: 52, valX: 1.5 }], ctr = fxCenter(ks);
+  const adj = ks.map(k => chaseAdj(k, w, ctr));
+  assert.ok(adj[0] < 0 && adj[1] > 0, JSON.stringify(adj)); assert.ok(Math.abs(adj[0] + adj[1]) < 0.02);
+  const dip = [{ r15: -2, pos: 10, valX: 1 }, { r15: -5, pos: 0, valX: 1 }], cd = fxCenter(dip);
+  assert.ok(Math.abs(chaseAdj(dip[0], w, cd) + chaseAdj(dip[1], w, cd)) < 0.02, '같이 빠지는 시장: 보정 합 0');
+  assert.equal(chaseAdj(ks[0], w, fxCenter([ks[0]])), 0); // 후보 1개 회의는 비교할 게 없어 0
+  assert.equal(chaseAdj(ks[0], w), 0); // 회의 평균 없으면 0
+  const far = [{ r15: 5, pos: 100, valX: 8 }, { r15: -5, pos: 0, valX: 0.2 }], cf = fxCenter(far);
+  for (const k of far) assert.ok(Math.abs(chaseAdj(k, w, cf)) <= CHASE_MAX + 1e-9);
+  assert.ok(CHASE_MAX < 1); // 가장 낮은 기준(1점)을 혼자 못 넘김
+  assert.equal(chaseAdj({ r15: 3 }, { TAPE: { w: 1 } }, ctr), 0); // 학습 무게 없으면 0
   assert.deepEqual(Object.keys(fxOf({})), FX); assert.equal(fxOf({}).R15, null);
 });

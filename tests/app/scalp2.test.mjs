@@ -173,6 +173,13 @@ test('늦은 신호: 10분 지난 회의 가격이면 안 삼 / 1% 넘게 오르
   assert.equal(c.e.st.waits.length, 0);
   const d = await engine({ px: 1004 });
   assert.equal(await d.e.propose(res()), 'buy');
+  // ⏱ 타이밍 맛보기(결재받은 매수가 아님)는 올라 버려도 '결재받은 대기 작전'으로 바꾸지 않음 (원래 작전은 그대로)
+  const t = await engine({ px: 1015 });
+  t.e.st.waits = [{ market: 'KRW-AAA', name: '에이', entry: 1006, kind: 'breakout', scalp: true, setAt: Date.now(), expiresAt: Date.now() + 20 * 60e3 }];
+  assert.equal(await t.e.propose(res({ via: 'timing', forceProbe: true, ace: { decision: 'BUY', confidence: 60 } })), 'late');
+  assert.equal(t.e.st.waits.length, 1); assert.equal(t.e.st.waits[0].entry, 1006); assert.ok(!t.e.st.waits[0].approved);
+  assert.equal(t.e.st.positions.length, 0);
+  assert.ok(b.e.st.waits[0].approved); // 진짜 결재받은 매수만 approved
   assert.equal(d.e.st.positions.length, 1);
 });
 
