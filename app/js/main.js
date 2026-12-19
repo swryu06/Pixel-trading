@@ -11,6 +11,7 @@ import { PHASE_LABEL, toHM } from './schedule.js';
 import * as S from './store.js';
 import * as J from './journal.js';
 import * as XB from './scorelearn.js';
+import { STYLE_KO } from './analog.js';
 import { redact } from './redact.js';
 import { bithumbFor, relayBase } from './bithumb.js';
 import { runReboundTest } from './rebound.js';
@@ -409,7 +410,7 @@ function renderTrade(e) {
   if (!typing) $('#positions').innerHTML = st.positions.map(p => {
     const px = e.prices[p.market] || p.entry, pct = (px / p.entry - 1) * 100;
     const age = Math.floor((Date.now() - p.openedAt) / 60e3);
-    const sc = p.scalp ? ` <span class="muted">⚡ ${p.checked ? `점검 통과 · ${60 - age}분 안에 정리` : `${Math.max(0, 20 - age)}분 뒤 점검`}</span>` : '';
+    const sc = p.scalp ? ` <span class="muted">${p.exitStyle ? `⭐${STYLE_KO[p.exitStyle]} ` : ''}${p.split ? '✂ ' : ''}⚡ ${p.checked ? `점검 통과 · ${(p.maxMin || 60) - age}분 안에 정리` : `${Math.max(0, 20 - age)}분 뒤 점검`}</span>` : '';
     const info = `<b>${esc(p.name)}</b> <span class="muted">${ML(p.mode)}</span>${sc}<br><span class="${signCls(pct)}">${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%</span> · 진입 ${price(p.entry)} · 손절 ${price(p.stop)} · 목표 ${price(p.target)}`;
     if (p.mode !== 'hand') return `<div class="row"><div>${info}</div><button data-sell="${esc(p.id)}">지금 매도</button></div>`;
     const ask = p.sellAsk ? `<p class="sellnow">🚨 지금 빗썸 앱에서 전량 파세요 (${esc(EXIT_LABEL[p.sellAsk.why] || p.sellAsk.why)})</p>` : '';
@@ -471,7 +472,7 @@ function xrHtml() {
   const c = (k, nm) => `<div><span>${nm}</span><b class="${signCls(x[k].avg)}">${p(x[k].avg)}</b><span>${x[k].n}건 · 이김 ${x[k].win ?? '—'}%</span></div>`;
   const lw = L.learned ? Object.entries(L.learned).map(([k, w]) => `${k === 'Q' ? '차트점수' : k === 'KNN' ? '시완장면' : nameOf(k)} ×${w}`).join(' · ') : '';
   return `<h3>📐 우리 규칙대로 팔았으면 (비용 뺌)</h3><div class="grid3">${c('weak', '기준 미달')}${c('pass', '기준~+1.5')}${c('strong', '+1.5 이상 ⭐')}</div>
-<p class="note">같은 회의 후보끼리 비교한 점수↔수익 상관 ${x.rIn ?? '—'} (시장 전체 흐름 뺌 · ${x.pairs}건)<br>📐 점수 공식 학습: ${esc(engine.cfg.scoreLearn === false ? '⚙에서 꺼짐' : L.why)}${lw ? `<br><small class="muted">학습 가중치: ${esc(lw)}</small>` : ''}</p>`;
+<p class="note">같은 회의 후보끼리 비교한 점수↔수익 상관 ${x.rIn ?? '—'} (시장 전체 흐름 뺌 · ${x.pairs}건)<br>${(() => { const se = XB.strongExit(); return se.n ? `⭐ 고득점 매도 방식 (${se.n}건 계산): ${Object.entries(se.avg).map(([k, v]) => `${STYLE_KO[k]} ${p(v)}`).join(' · ')} → ${engine.cfg.strongExit === false ? '⚙에서 꺼짐' : se.ready ? `<b>${STYLE_KO[se.pick]}</b> 사용` : `${se.n}/${XB.STYLE.minN}건 모이면 자동 선택 (그 전엔 기본)`}` : `⭐ 고득점 매도 방식: 아직 계산 전 (고득점 후보 95분 뒤부터)`; })()}<br>📐 점수 공식 학습: ${esc(engine.cfg.scoreLearn === false ? '⚙에서 꺼짐' : L.why)}${lw ? `<br><small class="muted">학습 가중치: ${esc(lw)}</small>` : ''}</p>`;
 }
 // ⚡ 스캘핑 시완 성적표: 30분 뒤 수익 · 흔들림 손절 예측 vs 실제
 function scalpSimCard(c, pct) {
@@ -666,7 +667,7 @@ function fillForm() {
   f.elements.breakerHardStop.value = String(!!c.breakerHardStop);
   f.elements.simGate.value = String(c.simGate !== false);
   f.elements.teamCheck.value = String(c.teamCheck !== false); f.elements.nearFill.value = String(!!c.nearFill);
-  f.elements.maxReview.value = String(c.secondLook === false ? 1 : (c.maxReview ?? 2)); f.elements.waitEntry.value = String(c.waitEntry !== false); f.elements.protect.value = String(c.protect !== false); f.elements.sellMeet.value = String(c.sellMeet !== false); f.elements.social.value = String(c.social !== false); f.elements.riskTeam.value = String(c.riskTeam !== false); f.elements.upbit.value = String(c.upbit !== false); for (const k of ['scoreLearn', 'analog', 'scoreSize', 'binance', 'btcGuard', 'confCalib', 'slipLearn', 'strongBonus', 'scout', 'entryAuto', 'meetGate', 'timingProbe', 'strongFast', 'review', 'upGate', 'confirmEntry', 'codeCrew', 'autoTune']) f.elements[k].value = String(c[k] !== false); f.elements.dipWait.value = String(c.dipWait === true); f.elements.tradeReflect.value = String(c.tradeReflect === true);
+  f.elements.maxReview.value = String(c.secondLook === false ? 1 : (c.maxReview ?? 2)); f.elements.waitEntry.value = String(c.waitEntry !== false); f.elements.protect.value = String(c.protect !== false); f.elements.sellMeet.value = String(c.sellMeet !== false); f.elements.social.value = String(c.social !== false); f.elements.riskTeam.value = String(c.riskTeam !== false); f.elements.upbit.value = String(c.upbit !== false); for (const k of ['splitBuy', 'strongExit', 'scoreLearn', 'analog', 'scoreSize', 'binance', 'btcGuard', 'confCalib', 'slipLearn', 'strongBonus', 'scout', 'entryAuto', 'meetGate', 'timingProbe', 'strongFast', 'review', 'upGate', 'confirmEntry', 'codeCrew', 'autoTune']) f.elements[k].value = String(c[k] !== false); f.elements.dipWait.value = String(c.dipWait === true); f.elements.tradeReflect.value = String(c.tradeReflect === true);
   for (const a of AM) f.elements['am-' + a].value = c.agentModels?.[a] || S.DEFAULT_SETTINGS.agentModels[a];
   f.elements.always.value = String(!!c.schedule.always);
   f.elements.wdS.value = c.schedule.weekday[0]; f.elements.wdE.value = c.schedule.weekday[1];
@@ -703,7 +704,7 @@ $('#settings').onsubmit = ev => {
   c.breakerHardStop = f.elements.breakerHardStop.value === 'true';
   c.simGate = f.elements.simGate.value !== 'false';
   c.teamCheck = f.elements.teamCheck.value !== 'false'; c.nearFill = f.elements.nearFill.value === 'true';
-  c.maxReview = +f.elements.maxReview.value; delete c.secondLook; c.waitEntry = f.elements.waitEntry.value !== 'false'; c.protect = f.elements.protect.value !== 'false'; c.sellMeet = f.elements.sellMeet.value !== 'false'; c.social = f.elements.social.value !== 'false'; c.riskTeam = f.elements.riskTeam.value !== 'false'; c.upbit = f.elements.upbit.value !== 'false'; for (const k of ['scoreLearn', 'analog', 'scoreSize', 'binance', 'btcGuard', 'confCalib', 'slipLearn', 'strongBonus', 'scout', 'entryAuto', 'meetGate', 'timingProbe', 'strongFast', 'review', 'upGate', 'confirmEntry', 'codeCrew', 'autoTune']) c[k] = f.elements[k].value !== 'false'; c.dipWait = f.elements.dipWait.value === 'true'; c.tradeReflect = f.elements.tradeReflect.value === 'true';
+  c.maxReview = +f.elements.maxReview.value; delete c.secondLook; c.waitEntry = f.elements.waitEntry.value !== 'false'; c.protect = f.elements.protect.value !== 'false'; c.sellMeet = f.elements.sellMeet.value !== 'false'; c.social = f.elements.social.value !== 'false'; c.riskTeam = f.elements.riskTeam.value !== 'false'; c.upbit = f.elements.upbit.value !== 'false'; for (const k of ['splitBuy', 'strongExit', 'scoreLearn', 'analog', 'scoreSize', 'binance', 'btcGuard', 'confCalib', 'slipLearn', 'strongBonus', 'scout', 'entryAuto', 'meetGate', 'timingProbe', 'strongFast', 'review', 'upGate', 'confirmEntry', 'codeCrew', 'autoTune']) c[k] = f.elements[k].value !== 'false'; c.dipWait = f.elements.dipWait.value === 'true'; c.tradeReflect = f.elements.tradeReflect.value === 'true';
   c.coinMode = f.elements.coinMode.value === 'only' ? 'only' : 'auto';
   c.sound = f.elements.sound.value;
   for (const k of NUMS) { const v = Number(f.elements[k].value); if (!Number.isFinite(v)) continue; if (k in c.schedule) c.schedule[k] = v; else c[k] = v; }

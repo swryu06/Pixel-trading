@@ -124,3 +124,8 @@ export function unchanged(prev, snap, everyMin, now = Date.now()) {
   if (snap.picks.length !== prev.picks.length || snap.picks.some(p => !was.has(p.market))) return false;
   return snap.picks.every(p => { const w = was.get(p.market); return Math.abs(p.ticker.price / w.px - 1) * 100 < Math.max(0.5, (p.f?.atrPct || w.atr || 1) / 2); });
 }
+
+// ✂ 고득점 나눠 사기: 먼저 70%, afterMin 분 뒤 산 가격 위면 나머지
+export const SPLIT = { first: 0.7, afterMin: 10, minKRW: 5000 };
+// ⭐ 고득점 매수 매도 방식 → 포지션 값 (risk.scalpExit 이 읽음). trail 은 목표가를 안 봄(ran)
+export const styleFields = st => st === 'long' ? { exitStyle: st, maxMin: 90 } : st === 'trail' ? { exitStyle: st, ran: true } : st === 'loose' ? { exitStyle: st, keepPct: -0.1 } : {};

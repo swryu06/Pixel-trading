@@ -43,20 +43,34 @@ function atrAt(b, i) {
   for (let k = i - 13; k <= i; k++) { const pc = b[k - 1].close; s += Math.max(b[k].high - b[k].low, Math.abs(b[k].high - pc), Math.abs(b[k].low - pc)); }
   return s / 14 / b[i].close * 100;
 }
-// 우리 매도 규칙 그대로: 손절·목표(같은 봉이면 손절 먼저) · 20분(4봉) 점검에서 본전 못 넘으면 정리 · 60분이면 정리. 수익 % (비용 전)
-export function exitWalk(entry, next, stopPct, targetPct) {
-  const lo = entry * (1 - stopPct / 100), hi = entry * (1 + targetPct / 100);
-  const check = SCALP.checkMin / SCALP.barMin, max = SCALP.maxMin / SCALP.barMin;
-  for (let j = 0; j < Math.min(max, next.length); j++) {
+// 우리 매도 규칙 그대로 (risk.scalpExit 과 같은 순서): 손절(같은 봉이면 손절 먼저, 시가가 아래면 시가) · 목표 ·
+//  +1R이면 손절선 본전(비용 포함) · 20분(4봉) 점검에서 keep 못 넘으면 정리, 넘으면 최고가 추적(손절의 절반, 0.3~0.8%) · 60분이면 정리
+//  o: { maxBars, noTarget(목표 없이 추적만), keep(점검 기준 %), rt(본전선 비용 %) }. 수익 % (비용 전)
+export function exitWalk(entry, next, stopPct, targetPct, o = {}) {
+  const check = SCALP.checkMin / SCALP.barMin, max = o.maxBars ?? SCALP.maxMin / SCALP.barMin, keep = o.keep ?? SCALP.keepPct;
+  const hi = entry * (1 + targetPct / 100), be = entry * (1 + (o.rt || 0) / 100), trail = Math.max(0.3, Math.min(0.8, stopPct / 2));
+  let stop = entry * (1 - stopPct / 100), checked = false, peak = 0;
+  const n = Math.min(max, next.length);
+  for (let j = 0; j < n; j++) {
     const k = next[j];
-    if (k.open <= lo) return (k.open / entry - 1) * 100;
-    if (k.low <= lo) return -stopPct;
-    if (k.high >= hi) return targetPct;
-    if (j + 1 === check && (k.close / entry - 1) * 100 <= SCALP.keepPct) return (k.close / entry - 1) * 100;
+    if (k.open <= stop) return (k.open / entry - 1) * 100;
+    if (k.low <= stop) return stop === entry * (1 - stopPct / 100) ? -stopPct : (stop / entry - 1) * 100;
+    if (!o.noTarget && k.high >= hi) return targetPct;
+    if (checked) { peak = Math.max(peak, k.high); stop = Math.max(stop, peak * (1 - trail / 100)); continue; }
+    if (j + 1 === check) {
+      if ((k.close / entry - 1) * 100 <= keep) return (k.close / entry - 1) * 100;
+      checked = true; peak = k.close; stop = Math.max(stop, k.close >= be ? be : stop, k.close * (1 - trail / 100));
+      continue;
+    }
+    if (k.high >= entry * (1 + stopPct / 100) && stop < be) stop = be;
   }
-  const last = next[Math.min(max, next.length) - 1];
+  const last = next[n - 1];
   return last ? (last.close / entry - 1) * 100 : 0;
 }
+// ⭐ 고득점 매수 매도 방식 후보: 기본 · 90분 · 목표 없이 추적 · 20분 점검 완화(−0.1%까지 버팀)
+export const EXIT_STYLES = { base: {}, long: { maxBars: 18 }, trail: { noTarget: true }, loose: { keep: -0.1 } };
+export const STYLE_KO = { base: '기본', long: '90분까지', trail: '목표 없이 추적', loose: '20분 점검 완화' };
+export const exitStyles = (entry, next, stopPct, targetPct, rt = 0) => Object.fromEntries(Object.entries(EXIT_STYLES).map(([k, o]) => [k, +(exitWalk(entry, next, stopPct, targetPct, { ...o, rt }) - rt).toFixed(3)]));
 const btcMap = bars => {
   const m = new Map(), d = (bars || []).slice(0, -1);
   for (let i = 12; i < d.length; i++) m.set(d[i].t, (d[i].close / d[i - 12].close - 1) * 100);

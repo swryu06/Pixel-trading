@@ -40,7 +40,7 @@ export const methods = {
       ...(pos.maxPx ? [`보유 중 최고 ${fmt(pos.maxPx)}원 (${sg(pct(pos.maxPx, pos.entry))}%)`] : []),
       `손절선 ${fmt(pos.stop)}원 (지금보다 ${pct(pos.stop, px)}%)${pos.checked || pos.partialDone || pos.beDone || pos.ran ? ' · 올린 손절선' : ''}`,
       `목표가 ${fmt(pos.target)}원 (지금보다 ${sg(pct(pos.target, px))}%)`,
-      pos.scalp ? `보유 ${held}분 (점검 ${SCALP.checkMin}분 · 최대 ${SCALP.maxMin}분)${pos.checked ? ' · 점검 통과' : ''}` : `보유 ${held}분`,
+      pos.scalp ? `보유 ${held}분 (점검 ${SCALP.checkMin}분 · 최대 ${pos.maxMin || SCALP.maxMin}분)${pos.checked ? ' · 점검 통과' : ''}` : `보유 ${held}분`,
       ...(pos.trailPct && (pos.checked || pos.ran) ? [`추적: 최고가에서 ${(+pos.trailPct).toFixed(1)}% 빠지면 팖`] : []),
     ];
     this.ui.note?.('WATCH', { summary: `${pos.name} · ${head}`, sections: [

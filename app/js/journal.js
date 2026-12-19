@@ -1,6 +1,6 @@
 // 거래 일지 · 예측 채점 · 교훈 메모리
 import { load, save, append } from './store.js';
-import { exitWalk } from './analog.js';
+import { exitWalk, exitStyles } from './analog.js';
 
 export const trades = () => load('journal', []);
 export const preds = () => load('preds', []);
@@ -65,9 +65,10 @@ const kstDate = s => new Date(s.replace(' ', 'T') + '+09:00');
 
 // 📐 회의 점수판 후보를 "우리 매도 규칙대로 팔았으면"으로 채점: 그때 시완 추천 손절·목표, 20분 점검, 60분 정리, 비용(rt) 뺌 → xr
 //  (1시간 뒤 가격만 보면 손절·점검에 걸렸을 움직임까지 수익으로 세서 점수 검증이 흐려짐)
-export const XR = { min: 65, maxAgeH: 16 };
+export const XR = { min: 65, styleMin: 95, maxAgeH: 16 };
 async function scoreTeamExit(api, ps, now) {
-  const due = ps.filter(p => p.src === 'TEAM' && p.xr === null && Number.isFinite(p.sp) && now - Date.parse(p.at) >= XR.min * 60e3);
+  const age = p => now - Date.parse(p.at);
+  const due = ps.filter(p => p.src === 'TEAM' && Number.isFinite(p.sp) && ((p.xr === null && age(p) >= XR.min * 60e3) || (p.xv === null && age(p) >= XR.styleMin * 60e3)));
   if (!due.length) return 0;
   const byM = {};
   for (const p of due) (byM[p.market] ||= []).push(p);
@@ -77,8 +78,16 @@ async function scoreTeamExit(api, ps, now) {
     try { cs = (await api.candles(m, 5, 200)).map(k => ({ t: kstDate(k.candle_date_time_kst).getTime(), open: +k.opening_price, high: +k.high_price, low: +k.low_price, close: +k.trade_price })).sort((a, b) => a.t - b.t); } catch { continue; }
     for (const p of list) {
       const t0 = Date.parse(p.at), w = cs.filter(k => k.t >= t0 && k.t < t0 + 60 * 60e3);
-      if (w.length >= 11) { p.xr = +(exitWalk(p.price, w, p.sp, p.tp) - (p.rt || 0)).toFixed(3); n++; }
-      else if (now - t0 > XR.maxAgeH * 3600e3) { delete p.xr; n++; }
+      if (p.xr === null) {
+        if (w.length >= 11) { p.xr = +(exitWalk(p.price, w, p.sp, p.tp, { rt: p.rt || 0 }) - (p.rt || 0)).toFixed(3); n++; }
+        else if (now - t0 > XR.maxAgeH * 3600e3) { delete p.xr; n++; }
+      }
+      // ⭐ 고득점 후보: 매도 방식 4가지(기본·90분·목표 없이 추적·점검 완화)를 같은 봉으로 계산 → 가장 나은 방식을 고득점 매수에 씀
+      if (p.xv === null && now - t0 >= XR.styleMin * 60e3) {
+        const w90 = cs.filter(k => k.t >= t0 && k.t < t0 + 90 * 60e3);
+        if (w90.length >= 17) { p.xv = exitStyles(p.price, w90, p.sp, p.tp, p.rt || 0); n++; }
+        else if (now - t0 > XR.maxAgeH * 3600e3) { delete p.xv; n++; }
+      }
     }
   }
   return n;
@@ -460,7 +469,7 @@ export async function scoreSimScalp(api, now = Date.now()) {
       // 🔎 비슷한 장면 예측 채점: 그때 추천 손절·목표·비용으로 우리 매도 규칙(20분 점검·60분 정리)을 실제 봉에 따라감
       if (r.anNet === null && now - t0 >= (SIMCAL.anMin + 5) * 60e3) {
         const w60 = win(SIMCAL.anMin);
-        if (w60.length >= SIMCAL.anMin / 5 - 1) { r.anNet = +(exitWalk(r.price, w60, r.stop, r.tgt) - (r.rt || 0)).toFixed(3); n++; }
+        if (w60.length >= SIMCAL.anMin / 5 - 1) { r.anNet = +(exitWalk(r.price, w60, r.stop, r.tgt, { rt: r.rt || 0 }) - (r.rt || 0)).toFixed(3); n++; }
         else if (now - t0 > 16 * 3600e3) r.anNet = undefined;
       }
     }

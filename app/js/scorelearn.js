@@ -90,3 +90,16 @@ export function xrBands(list = preds()) {
   return { n: ps.length, weak: row(ps.filter(p => p.total < p.need)), pass: row(ps.filter(p => p.total >= p.need && p.total < p.need + 1.5)), strong: row(ps.filter(p => p.total >= p.need + 1.5)),
     rIn: corr(all.map(r => r.old), all.map(r => r.y)), pairs: all.length };
 }
+
+// ⭐ 고득점 매수 매도 방식 자동 선택: 고득점 후보(기준 +1.5 이상)마다 계산해 둔 4가지 방식(xv)의 평균을 비교해서
+//  STYLE.minN건 이상 쌓였고 기본보다 STYLE.margin%p 넘게 나은 방식이 있으면 그걸 씀. 아니면 기본
+export const STYLE = { minN: 30, last: 200, margin: 0.05 };
+export function strongExit(list = preds()) {
+  const x = list.filter(p => p.src === 'TEAM' && p.xv && typeof p.xv === 'object').slice(-STYLE.last);
+  const keys = ['base', 'long', 'trail', 'loose'];
+  const avg = Object.fromEntries(keys.map(k => [k, x.length ? +mean(x.map(p => p.xv[k] ?? 0)).toFixed(3) : null]));
+  const win = Object.fromEntries(keys.map(k => [k, x.length ? Math.round(x.filter(p => (p.xv[k] ?? 0) > 0).length / x.length * 100) : null]));
+  let pick = 'base';
+  if (x.length >= STYLE.minN) for (const k of keys.slice(1)) if (avg[k] > avg[pick] && avg[k] >= avg.base + STYLE.margin) pick = k;
+  return { n: x.length, avg, win, pick, ready: x.length >= STYLE.minN };
+}

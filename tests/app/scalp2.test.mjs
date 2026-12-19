@@ -290,10 +290,45 @@ test('⏳ 확인 매수: 꼭대기 위험이면 바로 안 사고 확인 대기 
 test('📊 점수별 크기: 회의 점수가 ⭐(기준 +1.5) 미만이면 절반, ⭐면 평소, 끄면 평소', async () => {
   const { scoreNeed } = await import('../../app/js/agents.js');
   const need = scoreNeed('risk_on');
-  const buy = async (total, o = {}) => { const { e, said } = await engine({ px: 1000 }); Object.assign(e.cfg, { confirmEntry: false, minSizePct: 0 }, o); e.st.day.trades = 0; e.st.day.realized = 0; await e.propose(res({ board: [{ market: 'KRW-AAA', total }] })); return { krw: e.st.positions[0]?.cost ?? 0, said }; };
+  const buy = async (total, o = {}) => { const { e, said } = await engine({ px: 1000 }); Object.assign(e.cfg, { confirmEntry: false, minSizePct: 0, splitBuy: false }, o); e.st.day.trades = 0; e.st.day.realized = 0; await e.propose(res({ board: [{ market: 'KRW-AAA', total }] })); return { krw: e.st.positions[0]?.cost ?? 0, said }; };
   const star = await buy(need + 2), mid = await buy(need + 0.5), off = await buy(need + 0.5, { scoreSize: false });
   assert.ok(star.krw > 0, star.said.join(" / "));
   assert.ok(Math.abs(mid.krw / star.krw - 0.5) < 0.02, `${mid.krw} / ${star.krw}`);
   assert.ok(mid.said.some(t => /⭐ 기준.*미만 ×0.5/.test(t)));
   assert.ok(Math.abs(off.krw - star.krw) / star.krw < 0.02);
+});
+
+test('⭐ 고득점 옵션: ✂ 70% 먼저 → 10분 뒤 산 값 위면 30% 더 (아래면 접음) · 매도 방식 자동 선택', async () => {
+  const { scoreNeed } = await import('../../app/js/agents.js');
+  const { save } = await import('../../app/js/store.js');
+  const need = scoreNeed('risk_on');
+  save('preds', []);
+  const buy = async (total, o = {}) => { const { e, said } = await engine({ px: 1000 }); Object.assign(e.cfg, { confirmEntry: false, minSizePct: 0 }, o); e.st.day.trades = 0; e.st.day.realized = 0; await e.propose(res({ board: [{ market: 'KRW-AAA', total }] })); return { e, said, pos: e.st.positions[0] }; };
+  const full = await buy(need + 2, { splitBuy: false }), a = await buy(need + 2);
+  assert.ok(Math.abs(a.pos.cost / full.pos.cost - 0.7) < 0.02, `${a.pos.cost} / ${full.pos.cost}`);
+  assert.ok(a.pos.split.rest > 0 && a.pos.split.at > Date.now());
+  assert.ok(a.said.some(t => /✂/.test(t)));
+  const stop0 = a.pos.stop, opened = a.pos.openedAt;
+  await a.e.splitFill(a.pos, 1001);
+  assert.ok(Math.abs(a.pos.cost / full.pos.cost - 1) < 0.03, `${a.pos.cost} / ${full.pos.cost}`);
+  assert.equal(a.pos.split, undefined); assert.equal(a.pos.stop, stop0); assert.equal(a.pos.openedAt, opened);
+  const b = await buy(need + 2);
+  const c0 = b.pos.cost;
+  await b.e.splitFill(b.pos, 999);
+  assert.equal(b.pos.cost, c0); assert.equal(b.pos.split, undefined);
+  // 기준 근처 점수(⭐ 미만)는 나눠 사지 않음
+  const mid = await buy(need + 0.5);
+  assert.equal(mid.pos.split, undefined);
+  // 매도 방식: 고득점 후보 30건 계산에서 '목표 없이 추적'이 가장 나으면 그 방식 (목표가 안 봄)
+  save('preds', Array.from({ length: 30 }, () => ({ src: 'TEAM', xv: { base: 0.1, long: 0.12, trail: 0.4, loose: 0.05 } })));
+  const t = await buy(need + 2);
+  assert.equal(t.pos.exitStyle, 'trail'); assert.equal(t.pos.ran, true);
+  const { checkExit } = await import('../../app/js/risk.js');
+  assert.notEqual(checkExit(t.pos, t.pos.target * 1.01, { phase: 'trade', minutesLeft: 100 }, t.e.cfg), 'target');
+  save('preds', Array.from({ length: 30 }, () => ({ src: 'TEAM', xv: { base: 0.1, long: 0.3, trail: 0.12, loose: 0.05 } })));
+  const l = await buy(need + 2);
+  assert.equal(l.pos.exitStyle, 'long'); assert.equal(l.pos.maxMin, 90);
+  save('preds', Array.from({ length: 29 }, () => ({ src: 'TEAM', xv: { base: 0.1, long: 0.3, trail: 0.12, loose: 0.05 } })));
+  assert.equal((await buy(need + 2)).pos.exitStyle, undefined); // 30건 전엔 기본
+  save('preds', []);
 });

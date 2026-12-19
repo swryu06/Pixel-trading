@@ -117,7 +117,7 @@ export function coinProtect(done, market, now = Date.now(), P = PROTECT) {
 export function scalpExit(pos, price, cfg, now = Date.now()) {
   if (price >= pos.target && !pos.ran) return 'target';
   const age = now - pos.openedAt, be = pos.entry * (1 + roundTripPct(cfg) / 100);
-  if (age >= SCALP.maxMin * 60e3) return 'scalpmax';
+  if (age >= (pos.maxMin || SCALP.maxMin) * 60e3) return 'scalpmax'; // ⭐ 고득점 매수는 방식에 따라 90분 (pos.maxMin)
   if (pos.checked) {
     pos.peak = Math.max(pos.peak || price, price);
     const ts = pos.peak * (1 - (pos.trailPct || scalpTrail((pos.entry - pos.initStop) / pos.entry * 100)) / 100);
@@ -125,7 +125,7 @@ export function scalpExit(pos, price, cfg, now = Date.now()) {
     return '';
   }
   if (age >= SCALP.checkMin * 60e3 && !(pos.extendUntil && now < pos.extendUntil)) {
-    if (price < pos.entry * (1 + SCALP.keepPct / 100)) return 'scalptime';
+    if (price < pos.entry * (1 + (pos.keepPct ?? SCALP.keepPct) / 100)) return 'scalptime'; // ⭐ 점검 완화 방식이면 pos.keepPct = −0.1
     pos.checked = true; pos.peak = price;
     pos.trailPct = scalpTrail((pos.entry - pos.initStop) / pos.entry * 100);
     pos.stop = Math.max(pos.stop, price >= be ? be : pos.stop, price * (1 - pos.trailPct / 100)); // 비용 전 수익이면 본전선은 아직 (걸면 바로 팔림)
