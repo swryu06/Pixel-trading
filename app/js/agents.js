@@ -90,7 +90,21 @@ export function simRefOf(p) {
 }
 // 📉 AI에게 보내는 숫자 자료를 짧게: 소수는 유효숫자 6자리(140567644.97316 → 140568000), 빈 값(null)은 뺌. 숫자 뜻은 그대로
 export const cj = o => JSON.stringify(o, (k, v) => v == null ? undefined : typeof v === 'number' && Number.isFinite(v) && !Number.isInteger(v) ? +v.toPrecision(6) : v);
-const fmtPick = p => ({
+// 📉 회의 자료 다이어트: 자료마다 붙던 고정 설명문(시완·SIM·하준 자료 읽는 법)은 회의 자료에서 빼고 한 번만 붙임
+//  (Opus 판정·최종처럼 자료를 메시지로 받는 직원은 지시문 쪽 → 1시간 캐시로 5% 값, 토론은 회의 자료 캐시 맨 앞)
+const NOTE_KEYS = new Set(['note', 'baselineNote']);
+const noNotes = o => JSON.parse(JSON.stringify(o, (k, v) => NOTE_KEYS.has(k) ? undefined : v));
+// 💸 도현(판정) 생각 깊이: high → medium (생각 값이 도현 비용의 절반). 판정 성적이 떨어지면 'high' 로 되돌리기
+export const ZEN_EFFORT = 'medium';
+export const DATA_GUIDE = `[자료 읽는 법]
+- simRef: 시완 참고 자료 (최근 약 3일 실제 5분봉, 비용 뺀 값 %). 매수를 막는 관문이 아님. 주 용도는 손절 폭 고르기.
+- simRef.stopTable 의 baselineAvgAnyEntry 는 "최근 3일 동안 아무 때나 5분마다 샀다면" 평균입니다. 아무 때나 사면 평균은 0 근처라 수수료만큼 거의 늘 마이너스이고, 어느 코인·어느 때나 비슷합니다. 이번 신호에 대한 예측이 아니므로 이 숫자가 마이너스라는 것만으로 사지 말자는 근거로 쓰지 마세요. 지금 신호(돌파·체결·차트·수급)가 이 기준선보다 나은지로 판단하세요.
+- simRef.breakoutRecord: 최근 3일 박스 돌파 때마다 기계적으로 샀을 때 30분 성적 (비용 뺀 값). 체결·거래대금으로 가짜 돌파를 걸러 내기 전의 숫자.
+- sim: SIM 몬테카를로·과거 비슷한 순간 (수수료 뺀 값, %).
+- tape: 하준(체결·호가) 최근 3분, 코드 계산.`;
+export const withGuide = sys => sys + '\n' + DATA_GUIDE;
+const fmtPick = p => noNotes(fmtPickFull(p));
+const fmtPickFull = p => ({
   market: p.market, name: p.name, price: p.ticker.price, chg24h: p.ticker.chg24h, value24hKRW: p.ticker.value24hKRW,
   ...(p.sf ? { scalp1m5m: p.sf } : {}),
   ...(p.sim?.ref ? { simRef: simRefOf(p) } : {}),
@@ -441,7 +455,7 @@ export async function runResearch(llm, ctx, io) {
         const role = side === 'BULL' ? '지금 사야 하는 이유를 강하게 주장합니다. 상대 반론의 약점을 근거로 반박합니다.' : '지금 사면 안 되는 이유를 강하게 주장합니다. 상대 주장의 약점과 하락 위험을 근거로 반박합니다.';
         const r1 = await llm.ask({
           system: preamble(side, ctx) + '\n' + role + ' 첫 문장은 결론 한 줄(40자 안팎, 근거 ID 없이)로 쓰고, 이어서 근거 2~3문장(근거 ID 인용 필수).',
-          shared: dataText,
+          shared: `${DATA_GUIDE}\n${dataText}`,
           user: `지금까지 토론:\n${prev || '(첫 라운드: 상대 의견을 보지 않고 양쪽이 동시에 첫 주장을 냅니다)'}`,
           effort: 'low', maxTokens: 4000, tier: 'debate', who: side, // 💸 토론 답은 몇 문장이라 생각은 짧게
         });
@@ -458,10 +472,10 @@ export async function runResearch(llm, ctx, io) {
     // 4) ZEN 판정
     io.busy('ZEN', true);
     const z = (await llm.ask({
-      system: preamble('ZEN', ctx) + '\n토론을 심판합니다. 말을 잘한 쪽이 아니라 근거가 강한 쪽을 고릅니다. 양쪽 근거를 비교해 더 강한 쪽으로 판정하세요. 양쪽 다 일리 있다는 이유만으로 HOLD로 피하지 마세요. HOLD는 근거가 정말 팽팽하거나 판단할 데이터가 없을 때만 씁니다. 최종 매수 여부는 ACE가 한 번 더 깐깐하게 보고, 손절·손실 한도는 코드가 지키므로 당신은 근거의 강약 판정에 집중하세요. conviction 은 근거의 강도를 솔직하게 매기세요. 무효화 조건(이렇게 되면 틀린 것)을 꼭 적습니다. 당신은 판정(매수·관망·회피)과 이유만 냅니다. 가격(진입·손절·목표·눌림·돌파)은 트레이더 성안이 정합니다. ' + FAIR_RULE + RISK_RULE + (sc ? SCALP_JUDGE : ' 판정 전에 아래 thesis-review 방식으로 강세 주장을 시험하세요.' + spec('thesisReview')) + strongRule,
+      system: withGuide(preamble('ZEN', ctx)) + '\n토론을 심판합니다. 말을 잘한 쪽이 아니라 근거가 강한 쪽을 고릅니다. 양쪽 근거를 비교해 더 강한 쪽으로 판정하세요. 양쪽 다 일리 있다는 이유만으로 HOLD로 피하지 마세요. HOLD는 근거가 정말 팽팽하거나 판단할 데이터가 없을 때만 씁니다. 최종 매수 여부는 ACE가 한 번 더 깐깐하게 보고, 손절·손실 한도는 코드가 지키므로 당신은 근거의 강약 판정에 집중하세요. conviction 은 근거의 강도를 솔직하게 매기세요. 무효화 조건(이렇게 되면 틀린 것)을 꼭 적습니다. 당신은 판정(매수·관망·회피)과 이유만 냅니다. 가격(진입·손절·목표·눌림·돌파)은 트레이더 성안이 정합니다. ' + FAIR_RULE + RISK_RULE + (sc ? SCALP_JUDGE : ' 판정 전에 아래 thesis-review 방식으로 강세 주장을 시험하세요.' + spec('thesisReview')) + strongRule,
       user: `${dataText}\n\n토론:\n${debate}`,
       schema: obj({ verdict: { type: 'string', enum: ['BUY', 'HOLD', 'AVOID'] }, conviction: num, bull_best: str, bear_best: str, risk_codes: arr({ type: 'string', enum: RISK_KEYS }), risk_evidence: str, thesis: str, key_evidence: arr(str), invalidation: str, summary: str }),
-      effort: 'high', who: 'ZEN',
+      effort: ZEN_EFFORT, who: 'ZEN', // 💸 Opus 5.5 기본값 medium: 판정은 근거 비교라 생각을 짧게 (기록 탭 도현 판정 성적으로 확인)
     })).json;
     z.conviction = pct100(z.conviction);
     enforceRisk(z, 'verdict', io, 'ZEN');
@@ -474,7 +488,7 @@ export async function runResearch(llm, ctx, io) {
       io.busy('BLITZ', true);
       try {
         const t = (await llm.ask({
-          system: preamble('BLITZ', ctx) + '\n트레이더입니다. 동료가 타이밍 이유(꼭대기 추격·바로 위 저항)로 지금은 관망(HOLD)으로 판정했습니다. 판정은 바꾸지 말고, 조건이 맞으면 살 대기 작전 가격만 차트 숫자로 정합니다. ' + dyn(`관망한 사람: ${from} · 이유: ${riskKo(j.risk_codes)}`) + waitRule(ctx.cfg) + ' 가격을 적었다면 그 가격에 들어갔을 때의 손절가(stop_price)와 목표가(target_price)도 적으세요 (목표는 손절 폭의 1.5배 이상). 대기 작전이 말이 안 되면 모두 0.',
+          system: withGuide(preamble('BLITZ', ctx)) + '\n트레이더입니다. 동료가 타이밍 이유(꼭대기 추격·바로 위 저항)로 지금은 관망(HOLD)으로 판정했습니다. 판정은 바꾸지 말고, 조건이 맞으면 살 대기 작전 가격만 차트 숫자로 정합니다. ' + dyn(`관망한 사람: ${from} · 이유: ${riskKo(j.risk_codes)}`) + waitRule(ctx.cfg) + ' 가격을 적었다면 그 가격에 들어갔을 때의 손절가(stop_price)와 목표가(target_price)도 적으세요 (목표는 손절 폭의 1.5배 이상). 대기 작전이 말이 안 되면 모두 0.',
           user: `${dataText}\n\n${from} 판정: ${cj({ verdict: j.verdict ?? j.decision, risk_codes: j.risk_codes, risk_evidence: j.risk_evidence, summary: j.summary })}\n현재가 ${pick.ticker.price}원.`,
           schema: obj({ wait_price: num, ...(sc ? { breakout_price: num } : {}), stop_price: num, target_price: num, rationale: str, summary: str }),
           effort: 'medium', who: 'BLITZ',
@@ -495,7 +509,7 @@ export async function runResearch(llm, ctx, io) {
     // 5) BLITZ 트레이더 계획
     io.busy('BLITZ', true);
     const plan = (await llm.ask({
-      system: preamble('BLITZ', ctx) + (sc
+      system: withGuide(preamble('BLITZ', ctx)) + (sc
         ? `\n⚡스캘핑 전문 트레이더입니다. 매매 계획을 숫자로 냅니다. 손절가는 1분봉·5분봉의 최근 저점과 5분봉 ATR(아래 [지금 상황]의 값)을 보고 현재가 아래 ${SCALP.stopMin}~${SCALP.stopMax}% 안에서 정하고, 목표가는 손절 폭의 ${SCALP.targetMult}배 이상이면서 ${SCALP.maxMin}분 안에 닿을 만한 곳(최근 1시간 고점·저항 근처)이어야 합니다. 체결 밀림을 생각해 너무 빡빡한 손절은 피하세요. simRef.stopTable 은 실제 5분봉에서 센 "20분 안에 그냥 흔들림으로 손절될 확률(noiseStopIn20m)"이니, 손절은 simRef.recommendStopPct(아래 [지금 상황]의 값)보다 좁게 잡지 마세요. 박스 돌파(simRef.breakout)로 사는 거면 손절은 박스 상단(boxTop) 조금 아래가 자연스럽습니다. 크기는 코드가 변동성 날씨·급등 후보 여부로 따로 줄이니 size_pct 에 다시 반영하지 마세요.` + dyn(`5분봉 ATR ${pick.sf?.m5?.atrPct ?? pick.sim?.atr5 ?? '?'}%, simRef.recommendStopPct ${pick.sim?.stopPct ?? '?'}%.`)
         : `\n매매 계획을 숫자로 냅니다. 손절가는 최근 저점·VWAP·ATR(15분봉, 아래 [지금 상황]의 값)을 보고 정하고, 목표가는 손절 폭의 1.5배 이상이어야 합니다. 남은 시간 안에 닿을 만한 목표여야 합니다.` + dyn(`15분봉 ATR ${pick.f.atr} (${pick.f.atrPct}%).`)),
       user: `${dataText}\n\nZEN 판정: ${cj(z)}\n현재가 ${pick.ticker.price}원. 하루 95% VaR ${pick.risk?.var_95_1d_pct ?? '?'}%.`,
@@ -525,8 +539,8 @@ export async function runResearch(llm, ctx, io) {
         try {
           if (who === 'NEUT' && pairOk(who) && llm.caches) await sleep(SHARED_STAGGER_MS);
           const r = (await llm.ask({
-            system: preamble(who, ctx) + `\n리스크 팀의 ${st} view 는 한두 문장으로 핵심만. approve 는 이 거래에 찬성(true)/반대(false), size_multiplier 는 당신이 권하는 크기 배수(0.25~1). 반대(approve=false)하려면 risk_codes 에서 데이터로 확인된 위험을 고르고 risk_evidence 에 근거 ID를 적으세요. 못 고르면 반대가 아니라 작은 크기를 권하세요. 최종 결정은 승우가 세 의견을 듣고 내립니다.` + RISK_LIST + scRisk + (strong ? ' ⭐ 이번 후보는 팀 점수가 압도적입니다: 반대보다 크기 줄이기를 먼저 쓰세요.' : ''),
-            ...(pairOk(who) ? { shared: dataText, user: riskMore } : { user: `${dataText}\n${riskMore}` }), schema: obj({ view: str, key_risk: str, approve: bool, risk_codes: arr({ type: 'string', enum: RISK_KEYS }), risk_evidence: str, size_multiplier: num, ...(who === 'CONS' ? { premortem: str } : {}) }),
+            system: (pairOk(who) ? preamble(who, ctx) : withGuide(preamble(who, ctx))) + `\n리스크 팀의 ${st} view 는 한두 문장으로 핵심만. approve 는 이 거래에 찬성(true)/반대(false), size_multiplier 는 당신이 권하는 크기 배수(0.25~1). 반대(approve=false)하려면 risk_codes 에서 데이터로 확인된 위험을 고르고 risk_evidence 에 근거 ID를 적으세요. 못 고르면 반대가 아니라 작은 크기를 권하세요. 최종 결정은 승우가 세 의견을 듣고 내립니다.` + RISK_LIST + scRisk + (strong ? ' ⭐ 이번 후보는 팀 점수가 압도적입니다: 반대보다 크기 줄이기를 먼저 쓰세요.' : ''),
+            ...(pairOk(who) ? { shared: `${DATA_GUIDE}\n${dataText}`, user: riskMore } : { user: `${dataText}\n${riskMore}` }), schema: obj({ view: str, key_risk: str, approve: bool, risk_codes: arr({ type: 'string', enum: RISK_KEYS }), risk_evidence: str, size_multiplier: num, ...(who === 'CONS' ? { premortem: str } : {}) }),
             effort: 'low', maxTokens: 1500, tier: 'debate', who,
           })).json;
           r.size_multiplier = clamp(r.size_multiplier || 0.5, 0.25, 1);
@@ -546,7 +560,7 @@ export async function runResearch(llm, ctx, io) {
     // 7) ACE 최종 판정: 매수 여부 + 크기 (리스크 팀 세 의견을 듣고)
     io.busy('ACE', true);
     const a = (await llm.ask({
-      system: preamble('ACE', ctx) + '\n회사의 최종 판정을 내립니다. 모든 보고와 리스크 팀(태오·서진·민호) 세 의견을 듣고 BUY 또는 HOLD, 그리고 크기(size_multiplier 0.25~1)를 정합니다. 크기는 세 의견의 평균을 기계적으로 내지 말고, 데이터가 받쳐 주는 의견을 따르세요. 위험이 보이면 HOLD 보다 크기를 줄이는 것을 먼저 쓰세요. premortem 에 "이 거래가 실패했다면 이유는?"을 한 문장으로 적습니다. confidence 는 0~100 이며, 이 숫자는 나중에 실제 결과로 채점됩니다. 과신도 과소평가도 하지 마세요. ' + FAIR_RULE.replace('bull_best·bear_best 에 각 쪽의 가장 강한(데이터로 확인되는) 근거를 하나씩 적고 그 둘을 비교해 결론을 냅니다', '각 쪽의 가장 강한 근거를 비교해 결론을 냅니다').replace(/AVOID/g, 'HOLD') + RISK_RULE.replace('HOLD·AVOID', 'HOLD') + ' 당신은 매수 여부·확신·크기만 정합니다. 눌림·돌파 가격은 트레이더 성안이 정합니다.' + strongRule.replace('AVOID·HOLD', 'HOLD') + spec('risk', 'riskAssessment', 'scenarioAnalysis'),
+      system: withGuide(preamble('ACE', ctx)) + '\n회사의 최종 판정을 내립니다. 모든 보고와 리스크 팀(태오·서진·민호) 세 의견을 듣고 BUY 또는 HOLD, 그리고 크기(size_multiplier 0.25~1)를 정합니다. 크기는 세 의견의 평균을 기계적으로 내지 말고, 데이터가 받쳐 주는 의견을 따르세요. 위험이 보이면 HOLD 보다 크기를 줄이는 것을 먼저 쓰세요. premortem 에 "이 거래가 실패했다면 이유는?"을 한 문장으로 적습니다. confidence 는 0~100 이며, 이 숫자는 나중에 실제 결과로 채점됩니다. 과신도 과소평가도 하지 마세요. ' + FAIR_RULE.replace('bull_best·bear_best 에 각 쪽의 가장 강한(데이터로 확인되는) 근거를 하나씩 적고 그 둘을 비교해 결론을 냅니다', '각 쪽의 가장 강한 근거를 비교해 결론을 냅니다').replace(/AVOID/g, 'HOLD') + RISK_RULE.replace('HOLD·AVOID', 'HOLD') + ' 당신은 매수 여부·확신·크기만 정합니다. 눌림·돌파 가격은 트레이더 성안이 정합니다.' + strongRule.replace('AVOID·HOLD', 'HOLD') + spec('risk', 'riskAssessment', 'scenarioAnalysis'),
       user: `${riskData}\n\n토론:\n${debate}${teamText}`,
       schema: obj({ decision: { type: 'string', enum: ['BUY', 'HOLD'] }, confidence: num, size_multiplier: num, premortem: str, risk_codes: arr({ type: 'string', enum: RISK_KEYS }), risk_evidence: str, summary: str }),
       effort: 'high', who: 'ACE',
@@ -683,7 +697,7 @@ export function waitBase(out, w, p, by, now, scalp) {
 // 눌림 가격에 왔을 때 ACE가 짧게 다시 확인 (새 수치로). 계획·크기까지 한 번에
 export async function recheckWait(llm, ctx, w, pick) {
   const r = (await llm.ask({
-    system: preamble('ACE', ctx) + '\n아까 회의에서 "근거는 괜찮지만 가격이 비싸다"며 더 낮은 가격을 기다리기로 한 코인이 그 가격에 왔습니다. 새 수치로 다시 확인합니다. 내려온 이유가 근거를 깨는 것(무효화 조건에 닿음, 거래대금 없이 계속 밀림, 시장 전체 급락)이면 HOLD. 원래 논리가 살아 있고 단지 가격만 좋아진 것이면 BUY. 손절가와 목표가는 새 수치(최근 저점·VWAP·ATR)로 정하고, 목표는 손절 폭의 1.5배 이상. size_multiplier 는 0.25~1 (위험이 보이면 줄임). confidence 는 나중에 실제 결과로 채점되니 과신하지 마세요.',
+    system: withGuide(preamble('ACE', ctx)) + '\n아까 회의에서 "근거는 괜찮지만 가격이 비싸다"며 더 낮은 가격을 기다리기로 한 코인이 그 가격에 왔습니다. 새 수치로 다시 확인합니다. 내려온 이유가 근거를 깨는 것(무효화 조건에 닿음, 거래대금 없이 계속 밀림, 시장 전체 급락)이면 HOLD. 원래 논리가 살아 있고 단지 가격만 좋아진 것이면 BUY. 손절가와 목표가는 새 수치(최근 저점·VWAP·ATR)로 정하고, 목표는 손절 폭의 1.5배 이상. size_multiplier 는 0.25~1 (위험이 보이면 줄임). confidence 는 나중에 실제 결과로 채점되니 과신하지 마세요.',
     user: `대상: ${pick.name} (${pick.market})\n아까 회의 (${Math.round((Date.now() - w.setAt) / 60e3)}분 전, 그때 가격 ${w.ref}원, 기다린 가격 ${w.entry}원):\n판정 논리: ${w.zen?.thesis || ''}\n이렇게 되면 틀린 것: ${w.zen?.invalidation || ''}\n강세: ${w.bull}\n약세: ${w.bear}\n\n지금 수치: ${cj(fmtPick(pick))}`,
     schema: obj({ decision: { type: 'string', enum: ['BUY', 'HOLD'] }, confidence: num, stop_price: num, target_price: num, size_multiplier: num, premortem: str, summary: str }),
     effort: 'high', who: 'ACE',

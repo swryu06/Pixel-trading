@@ -266,3 +266,19 @@ test('💾 회의 자료 캐시: 같은 설정끼리만 (강혁·동헌, 같은 
   assert.deepEqual(['AGGR', 'NEUT'].map(w => h[w].shared), [false, false]);
   assert.ok(h.AGGR.hasData && h.NEUT.hasData);
 });
+
+test('📉 회의 자료 다이어트: 고정 설명문은 자료에서 빼고 한 번만 (토론은 캐시 자료 맨 앞, 나머지는 지시문) · 도현 생각 medium', async () => {
+  const R = { view: 'v', key_risk: 'k', approve: true, risk_codes: [], risk_evidence: '', size_multiplier: 1 };
+  const llm = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], ACE: [{ decision: 'BUY', confidence: 70, summary: '산다' }], AGGR: [R], NEUT: [R], CONS: [R] });
+  const got = {}; const ask = llm.ask.bind(llm);
+  llm.ask = async a => { got[a.who] = a; return ask(a); };
+  const saved = PICKS;
+  PICKS = [{ ...pick('KRW-AAA', '에이', 1000), tape: { buyPct: 60 }, sim: { ref: true, stopPct: 0.7, targetPct: 1.4, stopMap: { rows: [{ stop: 0.7, target: 1.4, pWin: 40, pLoss: 30, pNoise20: 20, ev: -0.1 }] } } }, pick('KRW-BBB', '비비', 2000)];
+  try { await runResearch(llm, ctx(), io()); } finally { PICKS = saved; }
+  const guide = /\[자료 읽는 법\]/;
+  for (const w of ['BULL', 'BEAR', 'AGGR', 'NEUT']) { assert.match(got[w].shared, guide); assert.doesNotMatch(got[w].system, guide); }
+  for (const w of ['ZEN', 'BLITZ', 'CONS', 'ACE']) { assert.match(got[w].system, guide); assert.doesNotMatch(got[w].user, guide); }
+  assert.match(got.ZEN.user, /stopTable/);                                     // 숫자는 그대로
+  assert.doesNotMatch(got.ZEN.user, /baselineNote|"note"/);                    // 설명문은 자료에서 빠짐
+  assert.equal(got.ZEN.effort, 'medium'); assert.equal(got.ACE.effort, 'high');
+});
