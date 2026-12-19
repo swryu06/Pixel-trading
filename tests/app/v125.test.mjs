@@ -241,3 +241,36 @@ test('✋ 도현 거절 맞음 비율 · 💸 수수료 못 넘는 매수 막기
   assert.equal(feeGate(0.3, 0.18), '');
   assert.equal(feeGate(undefined, 0.18), '');
 });
+
+test('✋ 거절 채점 관망·회피 따로 · 관망 이유별 성적과 막기·풀기', async () => {
+  const J = await import('../../app/js/journal.js');
+  const cfg = { feePct: 0.04, slippagePct: 0.05 };
+  const P = (verdict, ret, extra = {}) => ({ src: 'ZEN', verdict, ret, ...extra });
+  const st = J.zenNoStats(cfg, [...Array(20)].map((_, i) => P('HOLD', i < 10 ? 0.5 : -0.2)).concat([...Array(7)].map(() => P('AVOID', -1))));
+  assert.equal(st.HOLD.n, 20); assert.equal(st.HOLD.right, 50); assert.deepEqual(st.warn, ['HOLD']);
+  assert.equal(st.AVOID.right, 100);
+  const holds = [...Array(16)].map((_, i) => P('HOLD', i < 10 ? 0.6 : -0.1, { codes: ['resistance'] }))
+    .concat([...Array(16)].map(() => P('HOLD', -0.5, { codes: ['sell_pressure'] })));
+  let w = J.zenWhy(cfg, holds);
+  assert.deepEqual(w.block, ['resistance']);
+  assert.equal(w.rows.find(r => r.k === 'sell_pressure').block, false);
+  w = J.zenWhy(cfg, holds.concat([...Array(10)].map(() => P('BUY', -0.3, { zb: ['resistance'] }))));
+  assert.deepEqual(w.block, []); // 막은 뒤 산 게 평균 마이너스 → 다시 풀어 줌
+});
+
+test('✋ 막힌 관망 이유만 대면 도현 관망이 매수로 바뀜', async () => {
+  const { runResearch } = await import('../../app/js/agents.js');
+  const { DEFAULT_SETTINGS } = await import('../../app/js/store.js');
+  const pick = { market: 'KRW-AAA', name: '에이', ticker: { price: 1000, chg24h: 1, value24hKRW: 1e10 }, f: { atrPct: 1, trend1h: 'up', price: 1000 }, q: 0, sim: null, book: null };
+  const script = { ZEN: [{ verdict: 'HOLD', conviction: 70, bull_best: '', bear_best: '', risk_codes: ['resistance'], risk_evidence: '', thesis: '', key_evidence: [], invalidation: '', wait_price: 0, summary: '판정' }],
+    BLITZ: [{ stop_price: 990, target_price: 1030, size_pct: 50, rationale: '', summary: '' }], GUARD: [{ approve: true, risk_codes: [], size_multiplier: 1, summary: '' }], ACE: [{ decision: 'BUY', confidence: 70, size_multiplier: 1, risk_codes: [], wait_price: 0, summary: '' }] };
+  const llm = { async ask(a) { const items = [{ market: 'KRW-AAA', score: 2, view: '', evidence: [] }]; let j;
+    if (a.who === 'VIBE') j = { regime: 'risk_on', summary: '', evidence: [] }; else if (['TARO', 'DIANA', 'LEVI', 'NOVA'].includes(a.who)) j = { summary: '', items: a.who === 'NOVA' ? [] : items };
+    else if (a.who === 'BULL' || a.who === 'BEAR') return { text: 'x', json: null }; else j = script[a.who].shift(); return { json: j, text: JSON.stringify(j) }; } };
+  const said = [];
+  const ctx = { cfg: { ...DEFAULT_SETTINGS, codeCrew: false, style: 'swing', relayUrl: '', maxReview: 1, debateRounds: 1 }, snap: { picks: [pick], market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
+    window: '21:00', minutesLeft: 150, today: '2026-12-19', weights: {}, agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }), needConf: 65, zenBlock: ['resistance'] };
+  const r = await runResearch(llm, ctx, { say: (a, t) => said.push([a, t]), busy() {}, note() {}, recall: () => [] });
+  assert.equal(r.zen.verdict, 'BUY'); assert.equal(r.zen.forced, 'HOLD'); assert.deepEqual(r.zen.zb, ['resistance']);
+  assert.ok(said.some(([w, t]) => w === 'ZEN' && /자주 틀려서/.test(t)));
+});

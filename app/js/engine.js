@@ -538,7 +538,7 @@ export class Engine {
       const opening = `📣 회의 시작 · 이유: ${why} · 후보: ${snap.picks.map(p => p.name).join(', ')}`;
       this.ui.say('TARO', opening);
       const ctx = {
-        cfg: this.cfg, snap, needConf: this.needConf(), strongOn: J.strongOn(this.cfg), btc15: this.btc15(), day: this.st.day, openCount: this.st.positions.length,
+        cfg: this.cfg, snap, needConf: this.needConf(), zenBlock: this.cfg.zenWhy === false ? [] : J.zenWhy(this.cfg).block, strongOn: J.strongOn(this.cfg), btc15: this.btc15(), day: this.st.day, openCount: this.st.positions.length,
         window: toHM(ph.end), minutesLeft: ph.minutesLeft, today: ph.kst.date,
         weights: teamWeights(this.cfg), agentLessons: a => seen(J.agentLessons(a)), agentRules: a => activeRules(a),
         ...(this.cfg.calmSlow !== false && (this.cfg.reuseMin ?? 30) > 0 && calmOf(this.btcHist, this.st.lastMeet) ? { reuseMin: Math.max(this.cfg.reuseMin ?? 30, CALM.reuseMin) } : {}),
@@ -588,7 +588,7 @@ export class Engine {
       for (const [src, rep] of [['TARO', res.analysts.t], ['DIANA', res.analysts.d], ['NOVA', res.analysts.n], ['LEVI', res.analysts.l], ['VIBE', res.analysts.v], ['TAPE', res.analysts.k], ['TARO_CODE', res.analysts.tc]])
         for (const it of rep?.reused ? [] : rep?.items || []) if ((it.score || it.inp) && price(it.market)) J.recordPrediction({ at, market: it.market, name: it.market, price: price(it.market), verdict: it.score > 0 ? 'UP' : it.score < 0 ? 'DOWN' : 'FLAT', conf: null, score: it.score, src, horizonH: SHORT_SRC.has(src) && isScalp(this.cfg) ? SHORT_H : this.horizonH(), ...(it.inp ? { inp: it.inp } : {}) }); // 🔢 코드 직원은 본 숫자(inp)도 남김 → 🔧 자동 조정이 기준만 바꿔 다시 채점 (0점도 'FLAT'으로)
       for (const r of [res, ...(res.others || []), ...(res.extras || [])]) {
-        if (r.zen && !r.zen.skipped) J.recordPrediction({ at, market: r.market, name: r.name, price: r.pick.ticker.price, verdict: r.zen.verdict, conf: r.zen.conviction, ...(r.zen.forced ? { forced: r.zen.forced } : {}), src: 'ZEN', horizonH: this.horizonH() });
+        if (r.zen && !r.zen.skipped) J.recordPrediction({ at, market: r.market, name: r.name, price: r.pick.ticker.price, verdict: r.zen.verdict, conf: r.zen.conviction, ...(r.zen.forced ? { forced: r.zen.forced } : {}), ...(r.zen.risk_codes?.length ? { codes: r.zen.risk_codes } : {}), ...(r.zen.zb ? { zb: r.zen.zb } : {}), src: 'ZEN', horizonH: this.horizonH() });
         if (r.ace) J.recordPrediction({ at, market: r.market, name: r.name, price: r.pick.ticker.price, verdict: r.ace.decision, conf: r.ace.confidence, ...(r.ace.forced ? { forced: r.ace.forced } : {}), src: 'ACE', horizonH: this.horizonH() });
       }
       this.addWaits(res.waits || []); // 가진 코인도 작전 유지: 그 가격에 오면 ➕ 추가 매수 (손실 중이면 물타기라 안 함)

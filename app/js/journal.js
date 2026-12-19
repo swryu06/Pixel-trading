@@ -311,13 +311,36 @@ export function confCalib(cfg) {
 //  같은 시각 회의에 오른 후보 전체(TEAM)와 비교. 회피한 코인이 후보 평균보다 덜 올라야 회피가 맞은 것.
 //  missed = 회피·관망했는데 왕복 비용보다 크게 오른 비율 (놓친 기회)
 // ✋ 도현 거절이 맞았나: 관망·회피한 코인이 채점 시점에 비용(왕복)만큼도 못 올랐으면 맞음
-export const ZEN_NO = { last: 60, minN: 10 };
+//  관망·회피는 성격이 달라(회피는 잘 맞아도 관망은 틀릴 수 있음) 따로 판단. 각각 warnN건부터 경고
+export const ZEN_NO = { last: 60, minN: 10, warnN: 20, warnRight: 60 };
 export function zenNoStats(cfg, list = preds()) {
   const rt = (cfg.feePct + cfg.slippagePct) * 2;
-  const z = list.filter(p => p.src === 'ZEN' && p.verdict !== 'BUY' && p.ret != null && !p.expired).slice(-ZEN_NO.last);
-  const miss = z.filter(p => p.ret > rt);
-  return { n: z.length, right: z.length ? Math.round((z.length - miss.length) / z.length * 100) : null, missN: miss.length,
-    missAvg: miss.length ? +(miss.reduce((s, p) => s + p.ret, 0) / miss.length).toFixed(2) : null, rt: +rt.toFixed(2) };
+  const done = list.filter(p => p.src === 'ZEN' && p.ret != null && !p.expired);
+  const one = z => { const miss = z.filter(p => p.ret > rt); return { n: z.length, right: z.length ? Math.round((z.length - miss.length) / z.length * 100) : null, missN: miss.length,
+    missAvg: miss.length ? +(miss.reduce((s, p) => s + p.ret, 0) / miss.length).toFixed(2) : null }; };
+  const out = { ...one(done.filter(p => p.verdict !== 'BUY').slice(-ZEN_NO.last)), rt: +rt.toFixed(2),
+    HOLD: one(done.filter(p => p.verdict === 'HOLD').slice(-ZEN_NO.last)), AVOID: one(done.filter(p => p.verdict === 'AVOID').slice(-ZEN_NO.last)) };
+  out.warn = ['HOLD', 'AVOID'].filter(v => out[v].n >= ZEN_NO.warnN && out[v].right < ZEN_NO.warnRight);
+  return out;
+}
+// ✋ 관망 이유별 성적: 도현이 관망하며 댄 이유(risk_codes)마다 그 뒤 결과. 한 이유가 minN건 넘게 쌓였는데
+//  절반 넘게(upMax%) 비용보다 올랐고 평균도 비용 위면 → 그 이유로는 관망 못 함 (block).
+//  막은 뒤 그 이유 때문에 매수로 바뀐 판정(zb)이 revertN건 넘게 쌓였는데 평균이 마이너스면 → 다시 풀어 줌
+export const ZEN_WHY = { minN: 15, upMax: 50, revertN: 10, last: 200 };
+export function zenWhy(cfg, list = preds()) {
+  const rt = (cfg.feePct + cfg.slippagePct) * 2;
+  const z = list.filter(p => p.src === 'ZEN' && p.ret != null && !p.expired).slice(-ZEN_WHY.last);
+  const avg = a => a.length ? +(a.reduce((s, p) => s + p.ret, 0) / a.length).toFixed(2) : null;
+  const rows = {};
+  for (const p of z.filter(p => p.verdict === 'HOLD')) for (const k of p.codes || []) (rows[k] ||= []).push(p);
+  const out = Object.entries(rows).map(([k, a]) => {
+    const after = z.filter(p => p.zb?.includes(k)), up = Math.round(a.filter(p => p.ret > rt).length / a.length * 100);
+    const bad = a.length >= ZEN_WHY.minN && up > ZEN_WHY.upMax && avg(a) > rt;
+    const back = after.length >= ZEN_WHY.revertN && avg(after) < 0;
+    return { k, n: a.length, avg: avg(a), up, after: after.length, afterAvg: avg(after), block: bad && !back };
+  }).sort((a, b) => b.n - a.n);
+  const noCode = z.filter(p => p.verdict === 'HOLD' && !p.codes).length;
+  return { rows: out, block: out.filter(r => r.block).map(r => r.k), noCode, rt: +rt.toFixed(2) };
 }
 export function zenCard(cfg, last = 60) {
   const done = p => p.ret != null && !p.expired;

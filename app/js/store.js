@@ -83,6 +83,7 @@ export const DEFAULT_SETTINGS = {
   reMeet: true,                   // 🔁 고득점(기준 +1.5)인데 결론이 애매하면 3분 뒤 한 번 더 회의
   preCheck: true,                 // 💸 AI 부르기 전 코드 점수로 기준 못 넘을 게 확실하면 AI 회의 안 함
   dangerSize: true,               // ⚠ 산 직후 바로 손절되던 상황이면 절반 크기
+  zenWhy: true,                   // ✋ 기록상 자주 틀린 관망 이유는 도현이 못 쓰게
   feeGate: true,                  // 💸 목표 수익이 왕복 비용보다 0.1%도 안 남으면 안 삼
   aceCode: true,                  // 🤖 승우 분명한 경우 코드 판정 (그림자 시험 50번·일치 90% 넘은 뒤)
   fastStop: true,                 // 🎯 손절선 근처면 1.5초마다 따로 감시

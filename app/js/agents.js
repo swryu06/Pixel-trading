@@ -532,6 +532,11 @@ export async function runResearch(llm, ctx, io) {
         effort: ZEN_EFFORT, who: 'ZEN', // 💸 Opus 5.5 기본값 medium: 판정은 근거 비교라 생각을 짧게 (기록 탭 도현 판정 성적으로 확인)
       })).json;
       z.conviction = pct100(z.conviction);
+      // ✋ 관망 이유별 성적: 기록상 계속 틀린 이유(관망 뒤 절반 넘게 비용보다 오름)는 관망 근거로 안 씀 → 남는 이유가 없으면 아래 규칙이 매수로
+      if (z.verdict === 'HOLD' && ctx.zenBlock?.length) {
+        const cut = cleanRisks(z.risk_codes).filter(k => ctx.zenBlock.includes(k));
+        if (cut.length) { z.zb = cut; z.risk_codes = cleanRisks(z.risk_codes).filter(k => !cut.includes(k)); io.say('ZEN', `✋ 관망 이유 '${riskKo(cut)}'는 기록상 자주 틀려서(관망 뒤 비용보다 오른 경우가 많음) 이번엔 근거로 쓰지 않습니다.`); }
+      }
       enforceRisk(z, 'verdict', io, 'ZEN');
       note('ZEN', { summary: z.summary, sections: [{ h: `${pick.name} 판정: ${VERDICT_KO[z.verdict] || z.verdict} · 확신 ${Math.round(pct100(z.conviction))}%`, items: [{ t: '강세 쪽 가장 강한 근거', body: z.bull_best || '' }, { t: '약세 쪽 가장 강한 근거', body: z.bear_best || '' }, ...(z.risk_codes?.length ? [{ t: `반대 이유: ${riskKo(z.risk_codes)}`, body: z.risk_evidence || '' }] : []), { t: '논리', body: z.thesis }, { t: '핵심 근거', body: (z.key_evidence || []).join(' / ') }, { t: '이렇게 되면 틀린 것', body: z.invalidation }] }] });
       io.busy('ZEN', false); io.say('ZEN', `${z.summary} (판정 ${VERDICT_KO[z.verdict] || z.verdict}${z.risk_codes?.length ? ` · 이유: ${riskKo(z.risk_codes)}` : ''}${z.forced ? ' · ⚖ 근거 없는 반대라 매수로' : ''}, 확신 ${Math.round(pct100(z.conviction))}%)`);
