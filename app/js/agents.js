@@ -12,6 +12,7 @@ import { isScalp, SCALP } from './sim.js';
 import { community, hasCommunity } from './community.js';
 import { nameOf, rosterKo } from './names.js';
 import { slipPct, STRONG, sitTags, aiCeil } from './journal.js';
+import { aceCode, aceSkip, logAce } from './acecode.js';
 import { dianaCode, leviCode, taroCode, blitzPlan, blitzWait, riskTeamCode } from './codecrew.js';
 // 확신도: AI가 0~1로 답해도 0~100으로 (0.66 → 66)
 export const pct100 = x => clamp(x > 0 && x <= 1 ? x * 100 : x, 0, 100);
@@ -620,18 +621,23 @@ export async function runResearch(llm, ctx, io) {
 
     // 7) ACE 최종 판정: 매수 여부 + 크기 (리스크 팀 세 의견을 듣고)
     io.busy('ACE', true);
-    const a = (await llm.ask({
+    // 🤖 분명한 경우 코드 판정 (그림자 시험에서 충분히 맞았을 때만 진짜 승우 대신)
+    const code = aceCode(z, views, ctx.needConf ?? ctx.cfg.minConfidence, upMax);
+    const skip = aceSkip(ctx.cfg, code);
+    const a = skip ? { ...code } : (await llm.ask({
       system: withGuide(preamble('ACE', ctx)) + '\n회사의 최종 판정을 내립니다. 모든 보고와 리스크 팀(태오·서진·민호) 세 의견을 듣고 BUY 또는 HOLD, 그리고 크기(size_multiplier 0.25~1)를 정합니다. 크기는 세 의견의 평균을 기계적으로 내지 말고, 데이터가 받쳐 주는 의견을 따르세요. 위험이 보이면 HOLD 보다 크기를 줄이는 것을 먼저 쓰세요. premortem 에 "이 거래가 실패했다면 이유는?"을 한 문장으로 적습니다. confidence 는 0~100 이며, 이 숫자는 나중에 실제 결과로 채점됩니다. 과신도 과소평가도 하지 마세요. ' + FAIR_RULE.replace('bull_best·bear_best 에 각 쪽의 가장 강한(데이터로 확인되는) 근거를 하나씩 적고 그 둘을 비교해 결론을 냅니다', '각 쪽의 가장 강한 근거를 비교해 결론을 냅니다').replace(/AVOID/g, 'HOLD') + RISK_RULE.replace('HOLD·AVOID', 'HOLD') + ' 당신은 매수 여부·확신·크기만 정합니다. 눌림·돌파 가격은 트레이더 성안이 정합니다.' + strongRule.replace('AVOID·HOLD', 'HOLD') + spec('risk', 'riskAssessment', 'scenarioAnalysis'),
       user: `${riskData}\n\n토론:\n${debate}${teamText}`,
       schema: obj({ decision: { type: 'string', enum: ['BUY', 'HOLD'] }, confidence: num, size_multiplier: num, premortem: str, risk_codes: arr({ type: 'string', enum: RISK_KEYS }), risk_evidence: str, summary: str }),
       effort: 'high', who: 'ACE',
     })).json;
+    if (!skip) logAce({ market: pick.market, code: code?.decision || null, ace: a.decision, conf: Math.round(pct100(a.confidence)), codeConf: code?.confidence ?? null });
+    else logAce({ market: pick.market, code: code.decision, ace: null, skip: true, conf: code.confidence });
     a.confidence = pct100(a.confidence);
-    enforceRisk(a, 'decision', io, 'ACE');
+    if (!skip) enforceRisk(a, 'decision', io, 'ACE');
     a.size_multiplier = clamp(Number.isFinite(a.size_multiplier) && a.size_multiplier > 0 ? a.size_multiplier : (teamMid ?? 1), 0.25, upMax);
     // 엔진이 쓰는 크기·사전 부검 자리 (예전 리스크 매니저 결과와 같은 모양)
     const g = { approve: a.decision === 'BUY', size_multiplier: a.size_multiplier, premortem: a.premortem || views?.CONS?.premortem || '', summary: a.summary, ...(views ? { team: views } : {}) };
-    note('ACE', { summary: a.summary, sections: [{ h: `최종: ${VERDICT_KO[a.decision] || a.decision} · 확신 ${Math.round(pct100(a.confidence))}% · 크기 ×${a.size_multiplier}`, items: [{ t: pick.name, body: a.summary }, ...(views ? [{ t: '리스크 팀', body: [['AGGR', '태오'], ['NEUT', '서진'], ['CONS', '민호']].map(([w, n]) => views[w] ? `${n} ${views[w].approve === false ? '반대' : '찬성'} ×${views[w].size_multiplier}` : `${n} 없음`).join(' · ') }] : []), { t: '실패한다면 이유는', body: g.premortem }] }] });
+    note('ACE', { summary: a.summary, sections: [{ h: `${skip ? '🤖 코드 판정 · ' : ''}최종: ${VERDICT_KO[a.decision] || a.decision} · 확신 ${Math.round(pct100(a.confidence))}% · 크기 ×${a.size_multiplier}`, items: [{ t: pick.name, body: a.summary }, ...(views ? [{ t: '리스크 팀', body: [['AGGR', '태오'], ['NEUT', '서진'], ['CONS', '민호']].map(([w, n]) => views[w] ? `${n} ${views[w].approve === false ? '반대' : '찬성'} ×${views[w].size_multiplier}` : `${n} 없음`).join(' · ') }] : []), { t: '실패한다면 이유는', body: g.premortem }] }] });
     io.busy('ACE', false); io.say('ACE', `${a.summary} (최종: ${VERDICT_KO[a.decision] || a.decision}, 확신 ${Math.round(pct100(a.confidence))}%${a.decision === 'BUY' ? `, 크기 ×${a.size_multiplier}` : ''})`);
     out.guardMult = a.size_multiplier;
     out.ace = a;

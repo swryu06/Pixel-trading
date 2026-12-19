@@ -83,6 +83,11 @@ export const DEFAULT_SETTINGS = {
   reMeet: true,                   // 🔁 고득점(기준 +1.5)인데 결론이 애매하면 3분 뒤 한 번 더 회의
   preCheck: true,                 // 💸 AI 부르기 전 코드 점수로 기준 못 넘을 게 확실하면 AI 회의 안 함
   dangerSize: true,               // ⚠ 산 직후 바로 손절되던 상황이면 절반 크기
+  aceCode: true,                  // 🤖 승우 분명한 경우 코드 판정 (그림자 시험 50번·일치 90% 넘은 뒤)
+  streakBrake: true,              // 🧊 3연속 손실이면 30분 쉼
+  fastStop: true,                 // 🎯 손절선 근처면 1.5초마다 따로 감시
+  limitBuy: true,                 // 💱 실전 매수는 최우선 매도호가 지정가 먼저 (5초 안 안 사지면 시장가)
+  sellFix: true,                  // 🏃 '더 들고 가기' 채점이 나쁘면 목표가·20분 점검에서 그냥 팖
   splitBuy: true,                 // ✂ 고득점(기준 +1.5) 매수는 70% 먼저, 10분 뒤 산 값 위면 30% 더
   strongExit: true,               // ⭐ 고득점 매수 매도 방식 자동 선택 (기본·90분·목표 없이 추적·점검 완화 중 기록상 가장 나은 것)
   scoreLearn: true,               // 📐 점수 공식 자동 학습 (규칙대로 팔았으면 수익으로 시험해서 확실히 나을 때만)

@@ -117,6 +117,7 @@ export class Bithumb {
   order(uuid) { return this._do('GET', '/v1/order', { params: { uuid }, auth: true }); }
   cancel(uuid) { return this._do('DELETE', '/v1/order', { params: { uuid }, auth: true }); }
   buyMarketKRW(market, krw) { return this._do('POST', '/v1/orders', { body: { market, side: 'bid', ord_type: 'price', price: String(Math.floor(krw)) }, auth: true }); }
+  buyLimit(market, price, volume) { return this._do('POST', '/v1/orders', { body: { market, side: 'bid', ord_type: 'limit', price: String(price), volume: fmtVol(volume) }, auth: true }); }
   sellMarket(market, volume) { return this._do('POST', '/v1/orders', { body: { market, side: 'ask', ord_type: 'market', volume: fmtVol(volume) }, auth: true }); }
 }
 

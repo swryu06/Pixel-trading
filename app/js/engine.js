@@ -31,7 +31,7 @@ import { duelOf, logDuel, duelDue, scoreDuel, saveDuel, teamCostDiff } from './d
 import { methods as watchMethods } from './engine-watch.js';
 import { methods as shadowMethods } from './engine-shadow.js';
 import { methods as sellMethods } from './engine-sell.js';
-import { MIN_HOLD_MIN, PROBE_MULT, ADD, TIMING, REFLECT_POLL_MS, BOUNCE, bounceNeed, bounceStep, CREDIT, CALM, calmOf, NO_AGAIN_MIN, recentlyNo, waitPlan, timingOnly, HOT, LATE, BO_BAD_MULT, SCOUT, BTC_GUARD, BREAKER_WORD, CAUSE_WORD, uid, scalpMult, MODE_LABEL, EXIT_LABEL, unchanged, SCORE_SIZE, SPLIT, styleFields, REMEET, DANGER } from './engine-rules.js';
+import { MIN_HOLD_MIN, PROBE_MULT, ADD, TIMING, REFLECT_POLL_MS, BOUNCE, bounceNeed, bounceStep, CREDIT, CALM, calmOf, NO_AGAIN_MIN, recentlyNo, waitPlan, timingOnly, HOT, LATE, BO_BAD_MULT, SCOUT, BTC_GUARD, BREAKER_WORD, CAUSE_WORD, uid, scalpMult, MODE_LABEL, EXIT_LABEL, unchanged, SCORE_SIZE, SPLIT, styleFields, REMEET, DANGER, STREAK, lossStreak, FAST_STOP } from './engine-rules.js';
 export * from './engine-rules.js';
 
 export class Engine {
@@ -141,6 +141,7 @@ export class Engine {
   start() {
     if (this.timer) return;
     this.timer = setInterval(() => this.tick().catch(e => this.log(`오류: ${this.fail(e).message}`)), 5000);
+    this.fastTimer = setInterval(() => this.fastStop().catch(() => {}), FAST_STOP.ms);
     this.tick().catch(e => this.log(`오류: ${this.fail(e).message}`));
     this.lastScore = Date.now();
     this.scoreNow(true);
@@ -163,7 +164,25 @@ export class Engine {
     S.save('levels', now);
     this.ui.levels?.(now);
   }
-  stop() { clearInterval(this.timer); this.timer = null; }
+  stop() { clearInterval(this.timer); clearInterval(this.fastTimer); this.timer = null; this.fastTimer = null; }
+  // 🎯 손절선 근처 빠른 감시: 5초 감시 사이에도, 손절선 0.2% 위까지 온 코인만 1.5초마다 시세를 다시 봄 (자동 매매 포지션만)
+  async fastStop() {
+    if (this.fastBusy || this.cfg.fastStop === false) return;
+    const near = this.st.positions.filter(p => p.mode !== 'hand' && p.stop > 0 && !this.closing?.has(p.id) && this.prices[p.market] > 0 && this.prices[p.market] <= p.stop * (1 + FAST_STOP.nearPct / 100));
+    if (!near.length) return;
+    this.fastBusy = true;
+    try {
+      const ts = await this.api.ticker([...new Set(near.map(p => p.market))]);
+      for (const t of ts || []) if (+t.trade_price > 0) this.prices[t.market] = +t.trade_price;
+      for (const pos of near) {
+        const px = this.prices[pos.market];
+        if (!this.st.positions.includes(pos) || this.closing?.has(pos.id) || !(px <= pos.stop)) continue;
+        const trail = pos.checked || pos.partialDone;
+        this.ui.say('WATCH', `🎯 ${pos.name} ${trail ? '추적 손절선' : '손절선'}(${Math.round(pos.stop).toLocaleString()}원)에 닿았어요 (빠른 감시). 바로 팝니다.`);
+        await this.close(pos, trail ? 'trailstop' : 'stop', px);
+      }
+    } finally { this.fastBusy = false; }
+  }
 
   brakeTick() {
     const sample = { agentId: 'FIRM', sessionId: this.st.day.date, ts: Date.now(), ...this.usage, model: this.cfg.model, usd: this.st.day.aiKRW / this.cfg.usdKrw };
@@ -400,6 +419,7 @@ export class Engine {
   block(ph, market, skipPos = null, sameTrade = true) {
     if (['constrained', 'stopped'].includes(this.brakeLevel)) return `서킷 브레이커 ${BREAKER_WORD[this.brakeLevel]} 단계`;
     if (this.down) return `빗썸 응답 이상 (${this.down.why})`;
+    if (this.st.coolUntil > Date.now()) return `🧊 연패 브레이크: ${STREAK.n}연속 손실이라 ${new Date(this.st.coolUntil).toTimeString().slice(0, 5)}까지 쉼`;
     if (market && this.st.upBlock?.[market] > Date.now()) return '업비트 유의·거래지원 종료 공지 (24시간 새로 안 삼)';
     const bd = isScalp(this.cfg) && this.cfg.btcGuard !== false ? this.btc15() : null;
     if (bd != null && bd <= BTC_GUARD.dropPct) return `BTC가 15분 사이 ${bd.toFixed(2)}% 급락 중 (회복할 때까지 새로 안 삼)`;
@@ -1072,6 +1092,10 @@ export class Engine {
         sit: pos.sit || [], maxPct: pos.maxPx ? +((pos.maxPx / pos.entry - 1) * 100).toFixed(2) : null,
         opened: new Date(pos.openedAt).toISOString(), stopPct0: pos.initStop ? +((1 - pos.initStop / pos.entry) * 100).toFixed(2) : null, targetPct0: pos.target ? +((pos.target / pos.entry - 1) * 100).toFixed(2) : null, ...(pos.exitStyle ? { exitStyle: pos.exitStyle } : {}), ...(pos.splitDone ? { split: true } : {}) };
       if (!f.gone) { J.logTrade(trade); J.scoreLessons(pos.lessonIds, trade.pct); }
+      if (!f.gone && pnl < 0 && this.cfg.streakBrake !== false && lossStreak(J.trades(), pos.mode, this.st.coolEnd || 0)) {
+        this.st.coolUntil = Date.now() + STREAK.coolMin * 60e3; this.st.coolEnd = this.st.coolUntil; this.save();
+        this.ui.say('GUARD', `🧊 ${STREAK.n}번 연속 손실이에요. 흐름이 안 맞는 것 같아 ${STREAK.coolMin}분 동안 새로 사지 않고 쉽니다 (가진 코인은 계속 지켜봄).`);
+      }
       if (!f.gone) this.reviewMaybe().catch(e => this.log(`복기 회의 오류: ${e.message}`));
       if (!f.gone) try { this.tuneMaybe(); } catch (e) { this.log(`자동 조정 오류: ${e.message}`); } // 📚 새 거래가 쌓였으면 승우 복기 회의
       if (!f.gone && this.cfg.tradeReflect === true && this.llm.ready && this.st.day.aiKRW < this.cfg.aiDailyBudgetKRW) { // 거래마다 교훈 한 줄 (예전 방식, 기본 끔: 복기 회의로 대체)

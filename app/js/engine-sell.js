@@ -8,7 +8,7 @@ import { snapshot, coinPick, isStable } from './market.js';
 import { simReport, scalpReport } from './simtalk.js';
 import { runReview, activeRules } from './review.js';
 import { runResearch, reflect, reflectReq, scoreNeed, recheckWait, runSellMeeting, waitBase, pct100, riskKo, EXTRA } from './agents.js';
-import { SELL, CHOICES, DECISION_LABEL, kindOf, softSignal, normalize, ACT_SELLS, sellTooEarly, weakSoft } from './sellmeet.js';
+import { SELL, CHOICES, DECISION_LABEL, kindOf, softSignal, normalize, ACT_SELLS, sellTooEarly, weakSoft, keptTooLong } from './sellmeet.js';
 import { bookImbalance } from './ta.js';
 import { phase, toHM, addExtra, endExtra } from './schedule.js';
 import { entryBlock, sizePlan, checkExit, roundTripPct, protectBlock, coinProtect } from './risk.js';
@@ -111,8 +111,8 @@ export const methods = {
     }
     const cur = this.st.positions.find(p => p.id === pos.id);
     const nowPx = this.prices[pos.market] || px;
-    const a = cur ? normalize(dec, sig, cur, nowPx, { holdWeak: this.cfg.holdWeak !== false && sellTooEarly(J.sellMeetStats()) }) : { act: 'gone' };
-    S.append('sellmeets', { at: new Date().toISOString(), market: pos.market, name: pos.name, sig: kind, text: sigText, decision: dec?.decision || null, act: a.act, px: nowPx, pnlPct: +((nowPx / pos.entry - 1) * 100).toFixed(2), ret20: null, good: null });
+    const a = cur ? normalize(dec, sig, cur, nowPx, { holdWeak: this.cfg.holdWeak !== false && sellTooEarly(J.sellMeetStats()), sellKept: this.cfg.sellFix !== false && keptTooLong(J.sellMeetStats()) }) : { act: 'gone' };
+    S.append('sellmeets', { at: new Date().toISOString(), market: pos.market, name: pos.name, sig: kind, text: sigText, decision: dec?.decision || null, act: a.act, ...(a.want ? { want: a.want } : {}), px: nowPx, pnlPct: +((nowPx / pos.entry - 1) * 100).toFixed(2), ret20: null, good: null });
     if (!cur) { this.ui.say('WATCH', `${pos.name}은 회의 중에 이미 정리됐습니다.`); return a; }
     if (dec) this.ui.say('WATCH', `${dec.summary} (결정: ${DECISION_LABEL[dec.decision] || dec.decision}${a.note ? ` → ${a.note}` : ''})`);
     {

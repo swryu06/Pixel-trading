@@ -125,6 +125,7 @@ export const ANALYSTS = ['NOVA', 'TARO', 'DIANA', 'LEVI', 'VIBE', 'TAPE', 'TARO_
 // 📡 매도 회의 채점: 결정 20분 뒤 가격으로 "잘했나". 판 결정은 그 뒤 떨어졌으면(아낀 손실) 잘함, 들고 간 결정은 올랐으면 잘함
 export const SELL_SCORE_MIN = 20;
 const SELL_ACTS = new Set(['sell', 'half']);
+const RAN_ACTS = new Set(['run', 'more']);
 export const sellMeets = () => load('sellmeets', []);
 export async function scoreSellMeets(api, now = Date.now()) {
   const ms = sellMeets();
@@ -148,7 +149,10 @@ export async function scoreSellMeets(api, now = Date.now()) {
 export function sellMeetStats(list = sellMeets()) {
   const done = list.filter(m => m.good != null);
   const side = f => { const x = done.filter(f); return { n: x.length, good: x.length ? Math.round(x.filter(m => m.good).length / x.length * 100) : null, avg: x.length ? +(x.reduce((s, m) => s + m.ret20, 0) / x.length).toFixed(2) : null }; };
-  return { n: list.length, scored: done.length, all: side(() => true), sold: side(m => SELL_ACTS.has(m.act)), kept: side(m => !SELL_ACTS.has(m.act)) };
+  // 🏃 더 들고 가기(목표가 넘어 계속·20분 점검 뒤 5분 더)를 고른 회의: 코드가 팔기로 바꿨어도 '원래 뜻'으로 셈 (20분 뒤 올랐으면 잘한 것)
+  const rx = done.filter(m => RAN_ACTS.has(m.want || m.act));
+  const ran = { n: rx.length, good: rx.length ? Math.round(rx.filter(m => m.ret20 >= 0).length / rx.length * 100) : null, avg: rx.length ? +(rx.reduce((s, m) => s + m.ret20, 0) / rx.length).toFixed(2) : null };
+  return { n: list.length, scored: done.length, all: side(() => true), sold: side(m => SELL_ACTS.has(m.act)), kept: side(m => !SELL_ACTS.has(m.act)), ran };
 }
 
 export const MUTE = { win: 60 }; // 성적표 적중률 범위 (levels() 와 같음). 적중 낮다고 빼는 기능은 없앰

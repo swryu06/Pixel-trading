@@ -17,6 +17,9 @@ export const SELL = {
 // 약한 신호 (가격이 실제로 무너진 게 아님): 호가 쏠림 · 수익 반납. 급락·BTC 급락·업비트 선행 하락은 강한 신호
 export const weakSoft = sig => typeof sig === 'string' && (/호가가 매도 쪽/.test(sig) || /수익 절반 넘게 반납/.test(sig));
 // 채점 결과로 약한 신호 팔기 막기 여부 (sellMeetStats 결과)
+// 🏃 '더 들고 가기'가 5건 넘게 채점됐는데 잘한 비율이 50% 미만이면, 목표가·20분 점검에선 더 들고 가지 않고 팖
+export const RAN_FIX = { minN: 5, goodMax: 50 };
+export const keptTooLong = st => !!st?.ran && st.ran.n >= RAN_FIX.minN && st.ran.good != null && st.ran.good < RAN_FIX.goodMax;
 export const sellTooEarly = st => !!st?.sold && st.sold.n >= SELL.weakMinN && st.sold.good != null && st.sold.good < SELL.weakGoodMax;
 // 신호별로 고를 수 있는 결정 (첫 번째가 회의가 안 될 때의 코드 규칙)
 export const CHOICES = {
@@ -60,6 +63,7 @@ export function normalize(dec, sig, pos, px, opt = {}) {
     const note = '최근 채점상 약한 신호에 판 뒤 더 오른 경우가 많아 팔지 않고 손절선만 올림';
     return s > pos.stop && s < px * 0.999 ? { act: 'stop', stop: s, note } : { act: 'hold', note };
   }
+  if (opt.sellKept && (d === 'LET_RUN' || d === 'HOLD_MORE')) return { act: 'sell', want: d === 'LET_RUN' ? 'run' : 'more', note: `최근 채점상 '더 들고 가기'가 잘 안 맞아(${RAN_FIX.goodMax}% 미만) 그냥 팖` };
   switch (d) {
     case 'SELL_ALL': return { act: 'sell' };
     case 'SELL_HALF': return { act: 'half' };

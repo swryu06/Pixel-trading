@@ -2,6 +2,8 @@
 import { fmtVol } from './bithumb.js';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+// 💱 지정가 먼저: 최우선 매도호가에 지정가로 걸고, 약 5초 안에 다 안 사지면 취소 → 남은 돈은 시장가 (실전만)
+export const LIMIT_BUY = { tries: 5, minKRW: 5000 };
 
 export class Broker {
   constructor(api, cfg) { this.api = api; this.cfg = cfg; }
@@ -15,9 +17,9 @@ export class Broker {
     return krw ? +krw.balance : 0;
   }
 
-  async _waitFill(uuid) {
+  async _waitFill(uuid, tries = 12) {
     let o;
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < tries; i++) {
       await sleep(i < 3 ? 700 : 1500);
       try { o = await this.api.order(uuid); } catch { continue; } // 조회 실패는 다시 시도
       if (o.state === 'done' || o.state === 'cancel') break;
@@ -42,10 +44,43 @@ export class Broker {
       st.cash = (st.cash ?? this.cfg.capitalKRW) - krw;
       return { qty, avg: fill, cost: krw, fee: krw * this.cfg.feePct / 100 };
     }
+    if (this.cfg.limitBuy !== false && this.api.buyLimit) {
+      const r = await this._limitFirst(market, krw);
+      if (r) return r;
+    }
+    return this._marketBuy(market, krw);
+  }
+  async _marketBuy(market, krw) {
     const o = await this.api.buyMarketKRW(market, krw);
     const f = await this._waitFill(o.uuid);
     if (!f.vol) throw new Error(`매수가 체결되지 않았습니다 (상태 ${f.state})`);
     return { qty: f.vol, avg: f.funds / f.vol, cost: f.funds + f.fee, fee: f.fee, uuid: o.uuid };
+  }
+  // 지정가 먼저 시도. 주문을 못 걸면 null (→ 평소처럼 시장가). 걸린 뒤엔 체결된 만큼 + 나머지 시장가를 합쳐 돌려줌
+  async _limitFirst(market, krw) {
+    let o, ask;
+    try {
+      const [ob] = await this.api.orderbook(market);
+      ask = +ob?.orderbook_units?.[0]?.ask_price;
+      if (!(ask > 0)) return null;
+      const vol = Math.floor(krw / (1 + this.cfg.feePct / 100) / ask * 1e8) / 1e8;
+      if (!(vol * ask >= LIMIT_BUY.minKRW)) return null;
+      o = await this.api.buyLimit(market, ask, vol);
+      if (!o?.uuid) return null;
+    } catch { return null; }
+    // 여기부터는 주문이 걸린 상태: 실패해도 시장가로 또 사지 않음 (두 번 사는 것 방지)
+    const f = await this._waitFill(o.uuid, LIMIT_BUY.tries);
+    const a = { qty: f.vol, funds: f.funds, fee: f.fee, cost: f.vol ? f.funds + f.fee : 0 };
+    const rest = Math.floor(krw - a.cost);
+    let b = null;
+    if (rest >= LIMIT_BUY.minKRW) {
+      try { const m = await this._marketBuy(market, rest); b = { qty: m.qty, funds: m.avg * m.qty, fee: m.fee, cost: m.cost, uuid: m.uuid }; }
+      catch (e) { if (!a.qty) throw e; }
+    }
+    const qty = a.qty + (b?.qty || 0);
+    if (!qty) throw new Error(`매수가 체결되지 않았습니다 (상태 ${f.state})`);
+    const funds = a.funds + (b?.funds || 0), fee = a.fee + (b?.fee || 0);
+    return { qty, avg: funds / qty, cost: a.cost + (b?.cost || 0), fee, uuid: a.qty ? o.uuid : b.uuid, limit: { price: ask, qty: a.qty, share: +(a.qty / qty).toFixed(2) } };
   }
 
   // 시장가 매도 (가진 만큼만). 포지션을 산 모드(가상/실전) 기준으로 팝니다.
