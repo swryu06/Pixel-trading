@@ -112,3 +112,27 @@ test('♻ 조용한 시장이면 재사용 60분 (ctx.reuseMin 이 설정보다 
   assert.equal((await reuseOr(ctx, 'LEVI', fresh, 45 * 60e3)).summary, 'new');
   assert.equal((await reuseOr({ ...ctx, reuseMin: 60 }, 'LEVI', fresh, 45 * 60e3)).reused, true);
 });
+
+test('🤝 회의 자료 공유 캐시: 자료가 지시문 맨 앞 + 5분 캐시, 지시문 1시간 캐시는 안 붙임', async () => {
+  const { LLM } = await import('../../app/js/llm.js');
+  const l = new LLM({ apiKey: '', model: 'claude-sonnet-5-5' });
+  const b1 = l.build('지시문 A', '토론', 1000, '자료 X');
+  assert.equal(b1.system.length, 2);
+  assert.match(b1.system[0].text, /자료 X/);
+  assert.deepEqual(b1.system[0].cache_control, { type: 'ephemeral' });
+  assert.equal(b1.system[1].cache_control, undefined);
+  assert.equal(b1.messages[0].content, '토론');
+  // 자료 없는 호출은 예전 그대로 (두 번째부터 1시간 캐시)
+  l.build('지시문 B', 'u', 1000); const b2 = l.build('지시문 B', 'u', 2000);
+  assert.equal(b2.system.length, 1); assert.equal(b2.system[0].cache_control.ttl, '1h');
+});
+
+test('💾 직원별 캐시 적중률', async () => {
+  const J = await import('../../app/js/journal.js');
+  const { save } = await import('../../app/js/store.js');
+  save('aicache', {});
+  J.addCache('2026-12-19', 'BEAR', { input_tokens: 200, cache_read_input_tokens: 800 });
+  J.addCache('2026-12-19', 'BULL', { input_tokens: 100, cache_creation_input_tokens: 900 });
+  const c = J.cacheByAgent('2026-12-13');
+  assert.equal(c.BEAR.pct, 80); assert.equal(c.BULL.pct, 0); assert.equal(c.BEAR.n, 1);
+});

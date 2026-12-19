@@ -274,6 +274,22 @@ export function addCost(date, who, krw) {
   for (const d of days.slice(0, Math.max(0, days.length - 30))) delete all[d];
   save('aicost', all);
 }
+// 💾 직원별 캐시 적중률: 입력 토큰 중 캐시에서 싸게 읽은 비율 (0%가 계속이면 캐시가 깨지는 중)
+export function addCache(date, who, u) {
+  const inTok = (u?.input_tokens || 0) + (u?.cache_read_input_tokens || 0) + (u?.cache_creation_input_tokens || 0);
+  if (!(inTok > 0)) return;
+  const all = load('aicache', {}), c = ((all[date] ||= {})[who] ||= { in: 0, read: 0, n: 0 });
+  c.in += inTok; c.read += u?.cache_read_input_tokens || 0; c.n++;
+  const days = Object.keys(all).sort();
+  for (const d of days.slice(0, Math.max(0, days.length - 30))) delete all[d];
+  save('aicache', all);
+}
+export function cacheByAgent(fromDate) {
+  const all = load('aicache', {}), out = {};
+  for (const [d, m] of Object.entries(all)) if (d >= fromDate) for (const [w, c] of Object.entries(m)) { const o = (out[w] ||= { in: 0, read: 0, n: 0 }); o.in += c.in; o.read += c.read; o.n += c.n; }
+  for (const o of Object.values(out)) o.pct = o.in ? Math.round(o.read / o.in * 100) : null;
+  return out;
+}
 export function costByAgent(fromDate) {
   const all = load('aicost', {}), out = {};
   for (const [d, m] of Object.entries(all)) if (d >= fromDate) for (const [w, k] of Object.entries(m)) out[w] = (out[w] || 0) + k;

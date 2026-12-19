@@ -38,6 +38,8 @@ export function splitSystem(system) {
   return { stat, moved };
 }
 export const CACHE_WINDOW = 55 * 60e3;
+// 🤝 같은 자료로 동시에 보내는 요청은 앞 요청이 답을 시작한 뒤에야 캐시를 읽을 수 있음 → 두 번째부터 이만큼 늦게 출발
+export const SHARED_STAGGER_MS = 2500;
 
 // ⚡ 빨리 답해야 할 때 생각 끄기: Sonnet 5.5 는 between_tools (effort high 이하), Haiku 5.5 는 disabled (high 이하)
 export const thinkOff = model => model === 'claude-sonnet-5-5' ? { thinking: { type: 'between_tools' } } : model === 'claude-haiku-5-5' ? { thinking: { type: 'disabled' } } : {};
@@ -59,21 +61,25 @@ export class LLM {
     this.seen = new Map(); // 고정 지시문 → 마지막으로 보낸 시각
   }
   // 고정 지시문과 사용자 메시지를 만들고, 1시간 안에 같은 지시문을 보냈으면 캐시 표시
-  build(system, user, now = Date.now()) {
+  // 🤝 shared: 여러 직원이 똑같이 받는 회의 자료. 지시문 맨 앞에 두고 5분 캐시 → 같은 회의의 두 번째 직원부터 자료값 5%
+  //  (자료가 앞에 오면 그 뒤 지시문의 1시간 캐시는 못 씀: 자료가 지시문보다 훨씬 커서 이쪽이 이득)
+  build(system, user, now = Date.now(), shared = '') {
     const { stat, moved } = splitSystem(system);
     for (const [k, t] of this.seen) if (now - t > CACHE_WINDOW) this.seen.delete(k);
-    const hot = !!stat && this.seen.has(stat);
-    if (stat) this.seen.set(stat, now);
-    const sys = stat ? [{ type: 'text', text: stat, ...(hot ? { cache_control: { type: 'ephemeral', ttl: '1h' } } : {}) }] : undefined;
+    const hot = !shared && !!stat && this.seen.has(stat);
+    if (stat && !shared) this.seen.set(stat, now);
+    const head = shared ? [{ type: 'text', text: `[회의 자료]\n${shared}`, cache_control: { type: 'ephemeral' } }] : [];
+    const body = stat ? [{ type: 'text', text: stat, ...(hot ? { cache_control: { type: 'ephemeral', ttl: '1h' } } : {}) }] : [];
+    const sys = head.length || body.length ? [...head, ...body] : undefined;
     const content = moved.length ? `[지금 상황]\n${moved.join('\n')}\n\n${user}` : user;
     return { system: sys, messages: [{ role: 'user', content }], hot };
   }
   // schema 가 있으면 JSON 으로 받습니다. tools 가 있으면(웹 검색) 텍스트로 받습니다.
   // who: 직원 이름. ⚙에서 직원별로 고른 모델이 있으면 그걸 씁니다 (자료 수집 직원만)
-  async ask({ system, user, schema, effort = 'medium', tools, maxTokens = 16000, tier, who, model: force, noThink = false }) {
+  async ask({ system, user, schema, effort = 'medium', tools, maxTokens = 16000, tier, who, model: force, noThink = false, shared = '' }) {
     const model = (PRICES[force] ? force : '') || (PRICES[this.agentModels[who]] ? this.agentModels[who] : '') || (tier === 'collect' && this.collectModel) || this.model;
     if (!this.client) throw new Error('Claude API 키가 없습니다');
-    const built = this.build(system, user), messages = built.messages; system = built.system;
+    const built = this.build(system, user, Date.now(), shared), messages = built.messages; system = built.system;
     const output_config = { effort };
     if (schema) output_config.format = { type: 'json_schema', schema };
     let res, usd = 0; const tok = {}; const sources = []; const searchErrors = [];
