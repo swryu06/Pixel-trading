@@ -50,6 +50,8 @@ test('🔁 고득점인데 결론이 애매(도현 관망·확신 조금 부족)
   e.planReMeet(res(need + 2), 'zen');
   assert.equal(e.st.reMeet.market, 'KRW-A'); assert.ok(e.st.reMeet.at <= Date.now() + 1000); // 바로
   assert.deepEqual(e.st.waits.map(w => w.market), ['KRW-B']); // 재회의 코인의 대기 작전은 취소
+  assert.match(e.block({ phase: 'trade', minutesLeft: 999 }, 'KRW-A'), /재회의/); // 재회의 전엔 그 코인 매수 막음
+  assert.doesNotMatch(e.block({ phase: 'trade', minutesLeft: 999 }, 'KRW-B') || '', /재회의/);
   assert.ok(said.some(t => /한 번 더 회의/.test(t)));
   e.st.reMeet = null; e.planReMeet(res(need + 2), 'zen'); assert.equal(e.st.reMeet, null); // 30분에 한 번
   ({ e } = await engine()); e.planReMeet(res(need + 0.5), 'zen'); assert.equal(e.st.reMeet, null);

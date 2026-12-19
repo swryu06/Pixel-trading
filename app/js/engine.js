@@ -419,6 +419,7 @@ export class Engine {
   block(ph, market, skipPos = null, sameTrade = true) {
     if (['constrained', 'stopped'].includes(this.brakeLevel)) return `서킷 브레이커 ${BREAKER_WORD[this.brakeLevel]} 단계`;
     if (this.down) return `빗썸 응답 이상 (${this.down.why})`;
+    if (market && this.st.reMeet?.market === market) return '🔁 재회의 기다리는 중 (재회의 결론 전엔 이 코인 안 삼)';
     if (market && this.st.upBlock?.[market] > Date.now()) return '업비트 유의·거래지원 종료 공지 (24시간 새로 안 삼)';
     const bd = isScalp(this.cfg) && this.cfg.btcGuard !== false ? this.btc15() : null;
     if (bd != null && bd <= BTC_GUARD.dropPct) return `BTC가 15분 사이 ${bd.toFixed(2)}% 급락 중 (회복할 때까지 새로 안 삼)`;
@@ -578,12 +579,15 @@ export class Engine {
       const meet = { regime: res.regime, picks: snap.picks.map(p => ({ m: p.market, pWin: p.sim?.mc?.pWin, ev: p.sim?.mc?.ev, team: p.sim?.team?.score ?? p.q, near: !!p.sim?.near, trend1h: p.f?.trend1h, rsi: p.f?.rsi14 })) };
       await this.settleScout([res, ...(res.others || [])], res); // 회피면 먼저 회수 (다른 코인 매수 자리를 막지 않게)
       // ⏱ 타이밍 맛보기: 1순위가 아니어도, 점수가 압도적인데 타이밍 이유로만 보류한 후보가 있으면 일부 지금
+      // 🔁 매수 결정이 아니면 재회의 여부부터 정함 → 재회의할 코인은 재회의 결론 전까지 절대 안 삼 (타이밍 맛보기·대기 작전도)
+      if (res.decision !== 'BUY') this.planReMeet(res, res.reason || 'zen');
+      const rmM = this.st.reMeet?.market;
       const tp = res.decision !== 'BUY' && isScalp(this.cfg) && this.cfg.timingProbe !== false
-        ? [res, ...(res.others || [])].find(r => timingOnly(r) && !this.st.positions.some(p => p.market === r.market)) : null;
+        ? [res, ...(res.others || [])].find(r => r.market !== rmM && timingOnly(r) && !this.st.positions.some(p => p.market === r.market)) : null;
       const out = res.decision === 'BUY' ? (await this.propose(res)) || 'buy' : tp ? await this.timingProbe(tp) : res.reason || 'zen';
       J.addOutcome(out, meet);
       if (out === 'buy') for (const x of res.extras || []) await this.proposeExtra(x, meet);
-      this.planReMeet(res, out);
+      if (res.decision === 'BUY') this.planReMeet(res, out);
       this.keepScout();
       this.breaker.recordToolUse('FIRM', 'cycle', { at: Date.now() }); // 한 바퀴 성공 = 진척
     } catch (e) {
