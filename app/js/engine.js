@@ -18,6 +18,7 @@ import * as J from './journal.js';
 import * as S from './store.js';
 import { CircuitBreaker, openQuestion, waitsOnHuman } from '../vendor/upstream.mjs';
 import { registerSecrets } from './redact.js';
+import { gateState, applyGate } from './meetgate.js';
 export const MIN_HOLD_MIN = 30; // 이보다 짧게 들고 가야 하면 회의 안 함 (기본 '반납 60분 전 신규 금지 · 30분 전 정리'와 같은 선)
 export const PROBE_MULT = 0.25; // 맛보기 매수 크기 (평소 대비)
 // ⚡ 스캘핑 감시: 1분 시세를 75분 보관, 20분 넘게 쌓이면 최근 1시간 거래대금을 씀, 박스 돌파 확인은 1분에 5개까지
@@ -641,6 +642,16 @@ export class Engine {
         this.ui.say('SIM', `지난 회의(${Math.round((Date.now() - this.st.lastMeet.at) / 60e3)}분 전) 뒤로 후보와 가격이 거의 그대로라 같은 결론이 나올 거예요. 이번 회의는 건너뜁니다 (AI 0원). 가격이 움직이거나 새 후보가 생기면 바로 엽니다.`);
         return;
       }
+      // 🚪 회의 문턱 (⚡스캘핑 정기 회의만): 최근 회의 후보 성적이 마이너스면 쫓아 사는 후보는 빼고, 남는 게 없으면 회의 안 엶 (AI 0원)
+      if (snap.scalpRef && snap.picks.length && !manual && !this.surging && this.cfg.meetGate !== false) {
+        const gs = gateState(J.simcal());
+        if (gs.on) {
+          const { keep, cut } = applyGate(snap.picks);
+          if (cut.length) this.ui.say('SIM', `🚪 회의 문턱: ${gs.why}라 쫓아 사는 후보는 뺍니다 — ${cut.map(([p, w]) => `${p.name}(${w})`).join(', ')}.${keep.length ? '' : ' 남은 후보가 없어 이번 정기 회의는 열지 않습니다 (AI 0원).'}`);
+          snap.picks = keep;
+          if (!keep.length) { J.addOutcome('gate'); return; }
+        }
+      }
       if (!snap.picks.length) {
         if (!snap.sim?.length) this.ui.say('TARO', '분석할 만한 코인을 찾지 못했습니다.');
         J.addOutcome(snap.sim?.length ? 'sim' : 'nocoin');
@@ -655,6 +666,7 @@ export class Engine {
         window: toHM(ph.end), minutesLeft: ph.minutesLeft, today: ph.kst.date,
         weights: J.agentStats(), agentLessons: a => J.agentLessons(a),
         newsCache: S.load('newsCache', null), saveNews: c => S.save('newsCache', c),
+        reuse: { get: who => S.load('reuse', {})[who] || null, set: (who, r) => { const all = S.load('reuse', {}); all[who] = r; S.save('reuse', all); } },
         ...(snap.scalpRef ? { tapeRead: () => readTape(this.api, snap.picks) } : {}),
         ...(snap.scalpRef && this.cfg.mode !== 'hand' && this.cfg.scout !== false ? { scout: (pick, total, need) => this.scout(pick, total, need) } : {}),
       };
@@ -679,7 +691,7 @@ export class Engine {
       // 직원 성적표용: 애널리스트별 방향 예측
       const price = m => res.board.find(b => b.market === m)?.price;
       for (const [src, rep] of [['TARO', res.analysts.t], ['DIANA', res.analysts.d], ['NOVA', res.analysts.n], ['LEVI', res.analysts.l], ['VIBE', res.analysts.v], ['TAPE', res.analysts.k]])
-        for (const it of rep?.items || []) if (it.score && price(it.market)) J.recordPrediction({ at, market: it.market, name: it.market, price: price(it.market), verdict: it.score > 0 ? 'UP' : 'DOWN', conf: null, score: it.score, src, horizonH: this.horizonH() });
+        for (const it of rep?.reused ? [] : rep?.items || []) if (it.score && price(it.market)) J.recordPrediction({ at, market: it.market, name: it.market, price: price(it.market), verdict: it.score > 0 ? 'UP' : 'DOWN', conf: null, score: it.score, src, horizonH: this.horizonH() });
       for (const r of [res, ...(res.others || [])]) {
         if (r.zen) J.recordPrediction({ at, market: r.market, name: r.name, price: r.pick.ticker.price, verdict: r.zen.verdict, conf: r.zen.conviction, ...(r.zen.forced ? { forced: r.zen.forced } : {}), src: 'ZEN', horizonH: this.horizonH() });
         if (r.ace) J.recordPrediction({ at, market: r.market, name: r.name, price: r.pick.ticker.price, verdict: r.ace.decision, conf: r.ace.confidence, ...(r.ace.forced ? { forced: r.ace.forced } : {}), src: 'ACE', horizonH: this.horizonH() });

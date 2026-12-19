@@ -112,6 +112,19 @@ async function diana(llm, ctx) {
   });
   return r.json;
 }
+// ♻ 천천히 변하는 분석(파생 헌재 · 심리 영민) 재사용: 후보가 모두 지난 분석에 있었고 reuseMin 분 안이면 AI 다시 안 부름
+//  차트(민재)·수급(재윤)·체결(하준)·뉴스(기찬, 따로 60분 규칙)는 매번 새로. 재사용한 의견은 성적표에 다시 넣지 않음(중복 채점 방지)
+export async function reuseOr(ctx, who, fresh, now = Date.now()) {
+  const min = ctx.cfg?.reuseMin ?? 30, ms = (ctx.snap?.picks || []).map(p => p.market);
+  const c = min > 0 ? ctx.reuse?.get(who) : null;
+  if (c && now - c.at <= min * 60e3 && ms.every(m => c.markets.includes(m))) {
+    const ago = Math.max(1, Math.round((now - c.at) / 60e3));
+    return { ...c.r, items: (c.r.items || []).filter(i => ms.includes(i.market)), summary: `${c.r.summary || ''} (♻ ${ago}분 전 분석 재사용, AI 0원)`.trim(), reused: true };
+  }
+  const r = await fresh();
+  if (min > 0 && ctx.reuse) ctx.reuse.set(who, { at: now, markets: ms, r });
+  return r;
+}
 async function levi(llm, ctx) {
   const r = await llm.ask({
     system: preamble('LEVI', ctx) + '\n바이낸스 선물 공개 데이터로 레버리지 과열과 청산 위험을 봅니다. 펀딩비가 크게 양수면 롱 과열(급락 때 롱 청산이 연쇄로 터질 위험), 음수면 숏 과열(급등 때 숏 스퀴즈 가능). 미결제약정(OI)이 가격과 함께 급증하면 레버리지 추격이라 취약합니다. 롱숏 계정 비율이 극단이면 반대로 움직이기 쉽습니다. 테이커 매수/매도 비율이 1보다 크면 시장가 매수 우위입니다. 바이낸스 선물에 없는 코인은 데이터가 없으니 0점으로 둡니다.' + spec('risk'),
@@ -340,7 +353,7 @@ export async function runResearch(llm, ctx, io) {
   const [t, d, l] = await Promise.all([
     taro(llm, ctx).then(r => { note('TARO', analystNote(ctx, r, '차트로 본 코인별 점수')); io.busy('TARO', false); io.say('TARO', r.summary); return r; }),
     diana(llm, ctx).then(r => { note('DIANA', analystNote(ctx, r, '호가·거래대금·김프로 본 점수')); io.busy('DIANA', false); io.say('DIANA', r.summary); return r; }),
-    levi(llm, ctx).then(r => { note('LEVI', analystNote(ctx, r, '펀딩비·미결제약정·롱숏으로 본 점수')); io.busy('LEVI', false); io.say('LEVI', r.summary); return r; })
+    reuseOr(ctx, 'LEVI', () => levi(llm, ctx)).then(r => { note('LEVI', analystNote(ctx, r, '펀딩비·미결제약정·롱숏으로 본 점수')); io.busy('LEVI', false); io.say('LEVI', r.summary); return r; })
       .catch(e => { io.busy('LEVI', false); io.say('LEVI', `파생 데이터를 보지 못했습니다 (${e.message}). 이번엔 빠질게요.`); return { summary: '', items: [] }; }),
   ]);
   const n = await novaP;
@@ -348,7 +361,7 @@ export async function runResearch(llm, ctx, io) {
   const REG = { risk_on: '위험 선호', neutral: '중립', risk_off: '위험 회피' };
   io.busy('VIBE', true);
   const cm = await cmP;
-  const v = await vibe(llm, ctx, n.mood, cm);
+  const v = await reuseOr(ctx, 'VIBE', () => vibe(llm, ctx, n.mood, cm));
   note('VIBE', { summary: v.summary, sections: [
     { h: `시장 판정: ${REG[v.regime] || v.regime}`, items: (v.evidence || []).map(e => ({ t: e })) },
     ...analystNote(ctx, v, '🗣 코인별 커뮤니티 점수').sections,
@@ -502,7 +515,7 @@ export async function runResearch(llm, ctx, io) {
   const results = [], t0 = Date.now();
   for (const [i, c] of cands.entries()) {
     if (i) {
-      const stop = reviewStop(i, ctx, Date.now() - t0);
+      const stop = reviewStop(i, ctx, Date.now() - t0, c, need);
       if (stop) { io.say('ZEN', `${i + 1}순위 ${c.name}도 기준을 넘었지만 ${stop}이라 여기서 마칩니다.`); break; }
       const f = results[i - 1];
       io.say('ZEN', `${i}순위 ${f.name}은(는) ${STOP_WHY[f.reason] || '통과하지 못했'}습니다. ${i + 1}순위 ${c.name}도 점수 ${c.total}로 기준(${need}점)을 넘었으니 같은 기준으로 심사합니다.`);
@@ -526,7 +539,8 @@ export function passes(r, ctx) {
 export const maxReview = cfg => cfg.secondLook === false ? 1 : Math.max(1, Math.min(3, Math.round(cfg.maxReview ?? 3)));
 export const REVIEW_MAX_MIN = 15;
 // i: 0부터 센 순위 (2 = 3순위). 멈출 이유가 있으면 문장, 없으면 ''
-export function reviewStop(i, ctx, elapsedMs) {
+export function reviewStop(i, ctx, elapsedMs, c = null, need = null) {
+  if (c && need != null && c.total < need + CLOSE_MARGIN) return `점수 ${c.total}이 기준(${need}점) 바로 위 경계선이라 (2순위부터는 분명히 넘는 후보만 심사해 AI 비용을 아낌)`;
   if (elapsedMs > REVIEW_MAX_MIN * 60e3) return `회의가 ${Math.round(elapsedMs / 60e3)}분째라 앞 순위 가격이 이미 움직였을 수 있어서`;
   const budget = ctx.cfg.aiDailyBudgetKRW || 0, used = ctx.day?.aiKRW || 0;
   if (i >= 2 && budget > 0 && used > budget * 0.7) return `오늘 AI 예산이 ${Math.round((1 - used / budget) * 100)}%만 남아서`;
