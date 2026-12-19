@@ -211,10 +211,11 @@ export const BOX = { bars: 12, volBars: 20, volX: 1.5, maxUpPct: 1, holdBars: 6 
 export const WEATHER = { bars: 12, cloud: 0.5, storm: 0.8, mult: { clear: 1, cloudy: 0.75, storm: 0.5 }, word: { clear: '맑음', cloudy: '흐림', storm: '폭풍' } };
 export const HOT_MULT = 0.5; // 24시간 상위가 아닌데 최근 1시간 돈이 몰려 들어온 코인은 절반 크기
 export const STOPS = [0.5, 0.7, 0.9, 1.2];
-export const NOISE = { bars: 4, okPct: 35 }; // 20분 안에 그냥 흔들림으로 손절에 걸릴 확률이 이 이하인 가장 좁은 손절을 추천
+export const NOISE = { bars: 4, okPct: 35 };
+// 🎯 흔들림 보정: 실제 채점에서 예측이 꾸준히 높거나 낮으면 그 비율(0.5~1.2배)을 곱해서 추천 손절을 고름 (journal.noiseFactor) // 20분 안에 그냥 흔들림으로 손절에 걸릴 확률이 이 이하인 가장 좁은 손절을 추천
 
 // ① 손절·목표 거리표: 지난 봉의 모든 시점에서 샀다면, 손절 s% / 목표 t% 중 무엇에 먼저 닿았나 (60분 안, 같은 봉이면 손절 먼저)
-export function stopMap(bars, rtPct, { holdBars = SCALP.maxMin / SCALP.barMin } = {}) {
+export function stopMap(bars, rtPct, { holdBars = SCALP.maxMin / SCALP.barMin, noiseX = 1 } = {}) {
   const done = (bars || []).slice(0, -1); // 진행 중인 마지막 봉 빼고
   if (done.length < holdBars + 30) return null;
   const rows = STOPS.map(s => {
@@ -230,7 +231,8 @@ export function stopMap(bars, rtPct, { holdBars = SCALP.maxMin / SCALP.barMin } 
       if (r == null) r = (done[i + holdBars].close / e - 1) * 100;
       sum += r - rtPct; n++;
     }
-    return { stop: s, target: t, n, pWin: Math.round(win / n * 100), pLoss: Math.round(loss / n * 100), pNoise20: Math.round(noise / n * 100), ev: +(sum / n).toFixed(3) };
+    const raw = noise / n * 100;
+    return { stop: s, target: t, n, pWin: Math.round(win / n * 100), pLoss: Math.round(loss / n * 100), pNoise20: Math.round(Math.min(100, raw * noiseX)), pNoiseRaw: Math.round(raw), ev: +(sum / n).toFixed(3) };
   });
   const pick = rows.find(r => r.pNoise20 <= NOISE.okPct);
   return { rows, recommend: pick ? pick.stop : null, hours: +(done.length * SCALP.barMin / 60).toFixed(1), note: pick ? '' : `손절 ${STOPS.at(-1)}%여도 20분 안에 흔들림으로 걸릴 확률이 ${rows.at(-1).pNoise20}%로 높음` };
@@ -293,10 +295,10 @@ export function mergeBars(...lists) {
 }
 
 // 스캘핑 시완 한 코인 (관문 아님 — 회의에 참고 자료로만). bars = 합친 5분봉(최근 최대 약 3일)
-export function simScalpRef(bars, rtPct, px) {
+export function simScalpRef(bars, rtPct, px, noiseX = 1) {
   const recent = (bars || []).slice(-200);
   const atr5 = atrPctOf(recent) || 0.4;
-  const sm = stopMap(bars, rtPct);
+  const sm = stopMap(bars, rtPct, { noiseX });
   const base = scalpPlan(atr5, rtPct);
   // 손절: ATR 계획과 "흔들림에 잘 안 걸리는 가장 좁은 손절" 중 넓은 쪽 (상한 1.2%)
   const stopPct = +Math.min(SCALP.stopMax, Math.max(base.stopPct, sm?.recommend ?? base.stopPct)).toFixed(2);

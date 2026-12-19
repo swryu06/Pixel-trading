@@ -14,6 +14,7 @@ import { redact } from './redact.js';
 import { bithumbFor, relayBase } from './bithumb.js';
 import { runReboundTest } from './rebound.js';
 import { orderTest } from './broker.js';
+import { sellTooEarly } from './sellmeet.js';
 import { bithumbCheck } from './bcheck.js';
 import { gatherNews } from './news.js';
 import { INSTALL_SH } from './relay-script.js';
@@ -351,7 +352,7 @@ function scalpSimCard(c, pct) {
     : '✓ 흔들림 손절 예측이 실제와 15%p 안으로 맞아요. 추천 손절을 믿어도 됩니다.';
   return `<div class="grid3">${cell('회의 후보 → 30분 뒤', c.picked)}${cell('안 고른 코인 → 30분 뒤', c.other)}${cell('박스 돌파 → 30분 뒤', c.bo)}</div>
 <table class="sb"><tr><th>흔들림 예측</th><th>건수</th><th>예측</th><th>실제 (20분 안 손절)</th></tr>${c.bands.map(b => `<tr><td>${b.band}</td><td>${b.n}</td><td>${b.pred ?? '—'}%</td><td>${b.real ?? '—'}%</td></tr>`).join('')}</table>
-<p class="note">${verdict}<br>추천 손절이 30분 안에 걸린 비율 ${c.stopHit30 ?? '—'}%</p>`;
+<p class="note">${verdict}<br>추천 손절이 30분 안에 걸린 비율 ${c.stopHit30 ?? '—'}%<br>${(() => { const f = J.noiseFactor(); return f.x !== 1 ? `🎯 보정 ×${f.x} 적용 중: 시완 예측이 실제보다 ${f.x < 1 ? '겁이 많아' : '낙관적이라'} 추천 손절을 고를 때 흔들림 확률에 ×${f.x}를 곱합니다 (최근 ${f.n}건 기준, 표의 예측은 보정 전).` : `🎯 흔들림 보정: 채점 ${f.n}/${J.NOISE_CAL.minN}건 (모이면 자동 보정)`; })()}</p>`;
 }
 function renderRecord() {
   const hz = `${engine.horizonH()}시간`; // 채점 시점: 스캘핑 1시간 · 일반 4시간
@@ -370,6 +371,7 @@ function renderRecord() {
   const sm = J.sellMeetStats(), DL = { sell: '전부 팔기', half: '절반 팔기', stop: '손절선 올림', run: '더 들고 감', more: '5분 더 봄', hold: '그대로', gone: '회의 중 정리됨' };
   const recent = J.sellMeets().slice(-6).reverse();
   $('#sellcard').innerHTML = sm.n ? `<div class="grid3"><div><span>잘한 결정</span><b>${sm.all.good ?? '—'}%</b><span>${sm.scored}/${sm.n}건 채점</span></div><div><span>판 뒤 20분</span><b class="${signCls(-(sm.sold.avg ?? 0))}">${pct(sm.sold.avg)}</b><span>${sm.sold.n}건 · 잘함 ${sm.sold.good ?? '—'}%</span></div><div><span>들고 간 뒤 20분</span><b class="${signCls(sm.kept.avg)}">${pct(sm.kept.avg)}</b><span>${sm.kept.n}건 · 잘함 ${sm.kept.good ?? '—'}%</span></div></div>`
+    + (engine.cfg.holdWeak !== false && sellTooEarly(sm) ? `<p class="note">🧷 판 결정이 잘한 비율 ${sm.sold.good}%로 낮아서, 약한 신호(호가 쏠림·수익 반납)에서는 팔지 않고 손절선만 올리는 중입니다. 급락·BTC 급락·목표가·20분 점검은 그대로.</p>` : '')
     + recent.map(m => `<div class="row"><span>${esc(m.name)} <small class="muted">${esc(m.text)}</small></span><b>${esc(DL[m.act] || m.act)}${m.ret20 != null ? ` <small class="${m.good ? 'up' : 'dn'}">${m.good ? '✓' : '✗'} ${pct(m.ret20)}</small>` : ''}</b></div>`).join('')
     : '<p class="empty">아직 매도 회의가 없습니다. 스캘핑으로 산 코인이 목표가·20분 점검·급락 신호를 만나면 열립니다.</p>';
   const today = engine.ph().kst.date, wk = new Date(Date.parse(today) - 6 * 86400e3).toISOString().slice(0, 10);

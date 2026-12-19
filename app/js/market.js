@@ -2,7 +2,7 @@
 import { binancePrices, binanceDerivs } from './bithumb.js';
 import { normCandles, features, bookImbalance, kimchi, quickScore, scalpFeatures } from './ta.js';
 import { riskOf, relativeOf } from '../vendor/upstream.mjs';
-import { roundTrip } from './journal.js';
+import { roundTrip, noiseFactor } from './journal.js';
 import { simCoin, isScalp, simScalpRef, mergeBars, breakoutStats, HOT_MULT } from './sim.js';
 
 // 일봉 → TradingAgents riskOf/relativeOf 입력 (코인은 1년 365일)
@@ -145,7 +145,7 @@ export async function snapshot(api, cfg, log = () => {}, { minutesLeft = 240, ho
         const c5 = normCandles(await api.candles(m, 5, 200));
         const bars = await history5(api, m, c5);
         allBars.push(bars);
-        const sim = { ...simScalpRef(bars, rtOf(spc, m), f.price), price: f.price, atr: f.atrPct, spread: spc, hot: !!sp?.hot.includes(m), top: !!sp?.top.includes(m) };
+        const sim = { ...simScalpRef(bars, rtOf(spc, m), f.price, noiseFactor().x), price: f.price, atr: f.atrPct, spread: spc, hot: !!sp?.hot.includes(m), top: !!sp?.top.includes(m) };
         const fo = focus.find(x => x.market === m);
         if (fo?.breakout && !sim.breakout) sim.breakout = fo.breakout; // 박스 돌파로 불렀으면 그때 본 돌파
         scored.push({ market: m, name: names[m] || m, f, c5, q: quickScore(f), fav: fav.includes(m), focus: !!fo, sim });
@@ -236,7 +236,7 @@ export async function coinPick(api, cfg, market, name, minutesLeft = 240) {
   const scalp = isScalp(cfg);
   const c5 = scalp ? normCandles(await api.candles(market, 5, 200)) : null;
   const rt = roundTrip(cfg, market, sp);
-  const sim = scalp ? { ...simScalpRef(await history5(api, market, c5), rt, +tk.trade_price), price: f.price, atr: f.atrPct, spread: sp }
+  const sim = scalp ? { ...simScalpRef(await history5(api, market, c5), rt, +tk.trade_price, noiseFactor().x), price: f.price, atr: f.atrPct, spread: sp }
     : { ...simCoin(c15, f, cfg, minutesLeft, c60, sp, c5), price: f.price, atr: f.atrPct, spread: sp };
   const team = teamCheck(f, null, btc ? +btc.signed_change_rate * 100 : NaN, cfg);
   return {

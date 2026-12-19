@@ -11,7 +11,13 @@ export const SELL = {
   givebackMin: 0.6,   // 최고 수익이 +0.6% 이상이었는데 절반 넘게 반납
   runLockPct: 0.3, runTrailPct: 0.3, // 목표가에서 더 들고 가기: 손절선을 목표가 -0.3%로 잠그고 최고가 -0.3% 추적
   moreMin: 5, moreStopPct: 0.5,      // 20분 점검 미달인데 더 보기: 5분 한 번만, 손절선을 현재가 -0.5%까지 올림
+  weakStopPct: 0.3,   // 약한 신호에서 '팔기'가 막히면 손절선을 현재가 -0.3%까지만 올림
+  weakMinN: 5, weakGoodMax: 50, // 지훈의 '판 결정' 채점이 5건 이상인데 잘한 비율이 50% 미만이면 약한 신호에선 안 팖
 };
+// 약한 신호 (가격이 실제로 무너진 게 아님): 호가 쏠림 · 수익 반납. 급락·BTC 급락·업비트 선행 하락은 강한 신호
+export const weakSoft = sig => typeof sig === 'string' && (/호가가 매도 쪽/.test(sig) || /수익 절반 넘게 반납/.test(sig));
+// 채점 결과로 약한 신호 팔기 막기 여부 (sellMeetStats 결과)
+export const sellTooEarly = st => !!st?.sold && st.sold.n >= SELL.weakMinN && st.sold.good != null && st.sold.good < SELL.weakGoodMax;
 // 신호별로 고를 수 있는 결정 (첫 번째가 회의가 안 될 때의 코드 규칙)
 export const CHOICES = {
   target: ['SELL_ALL', 'SELL_HALF', 'LET_RUN'],
@@ -44,10 +50,16 @@ export function softSignal({ pos, px, c1 = [], book = null, btcHist = [], now = 
 
 // 회의 결정 → 실제로 할 일 (규칙 밖이면 안전한 쪽으로 고침)
 //  돌려줌: { act: 'sell'|'half'|'stop'|'run'|'more'|'hold', stop?, note? }
-export function normalize(dec, sig, pos, px) {
+export function normalize(dec, sig, pos, px, opt = {}) {
   const kind = kindOf(sig), allowed = CHOICES[kind];
   const d = dec && allowed.includes(dec.decision) ? dec.decision : allowed[0];
   const fix = note => ({ ...(kind === 'soft' ? { act: 'hold' } : { act: 'sell' }), note });
+  // 🧷 지훈이 너무 일찍 판다는 채점이면, 약한 신호에선 팔지 않고 손절선만 올림
+  if (opt.holdWeak && kind === 'soft' && weakSoft(sig) && (d === 'SELL_ALL' || d === 'SELL_HALF')) {
+    const s = Math.max(pos.stop, px * (1 - SELL.weakStopPct / 100));
+    const note = '최근 채점상 약한 신호에 판 뒤 더 오른 경우가 많아 팔지 않고 손절선만 올림';
+    return s > pos.stop && s < px * 0.999 ? { act: 'stop', stop: s, note } : { act: 'hold', note };
+  }
   switch (d) {
     case 'SELL_ALL': return { act: 'sell' };
     case 'SELL_HALF': return { act: 'half' };

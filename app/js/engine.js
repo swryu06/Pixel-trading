@@ -5,7 +5,7 @@ import { AI } from './ai.js';
 import { snapshot, coinPick, isStable } from './market.js';
 import { simReport, scalpReport } from './simtalk.js';
 import { runResearch, reflect, reflectReq, scoreNeed, recheckWait, runSellMeeting, waitBase, pct100, riskKo } from './agents.js';
-import { SELL, CHOICES, DECISION_LABEL, kindOf, softSignal, normalize, ACT_SELLS } from './sellmeet.js';
+import { SELL, CHOICES, DECISION_LABEL, kindOf, softSignal, normalize, ACT_SELLS, sellTooEarly, weakSoft } from './sellmeet.js';
 import { bookImbalance } from './ta.js';
 import { phase, toHM, addExtra, endExtra } from './schedule.js';
 import { entryBlock, sizePlan, checkExit, roundTripPct, protectBlock, coinProtect } from './risk.js';
@@ -27,6 +27,23 @@ export const ADD = { maxDipPct: 0.2, half: 0.5 };
 export const TIMING = new Set(['resistance', 'chasing_top']);
 // 성안이 대기 작전에 적은 손절·목표를 실제 체결가 기준 비율로 옮김 (말이 안 되면 null → 시뮬 손절·목표)
 export const REFLECT_POLL_MS = 3 * 60e3;
+// 🪃 눌림 반등 확인: 기다리던 가격에 닿으면 표시 → 바닥(가장 낮은 가격)에서 max(0.15%, ATR×0.3) 오르면 삼.
+//  닿은 뒤 10분 안에 반등이 없거나, 진입가 아래로 ATR×1.5 넘게 밀리면(떨어지는 칼) 접음. 진입가보다 0.3% 넘게 올라가 버리면 추격 안 함
+export const BOUNCE = { minPct: 0.15, atrX: 0.3, maxMin: 10, maxAbovePct: 0.3 };
+export const bounceNeed = w => +Math.max(BOUNCE.minPct, BOUNCE.atrX * (w.atrPct || 0.4)).toFixed(2);
+export function bounceStep(w, p, now = Date.now()) {
+  if (!w.touch) {
+    if (p > w.entry) return 'wait';
+    if (p < w.entry * (1 - 1.5 * (w.atrPct || 0.4) / 100)) return 'knife';
+    w.touch = { at: now, low: p };
+    return 'touch';
+  }
+  w.touch.low = Math.min(w.touch.low, p);
+  if (w.touch.low < w.entry * (1 - 1.5 * (w.atrPct || 0.4) / 100)) return 'knife';
+  if (p >= w.touch.low * (1 + bounceNeed(w) / 100)) return p > w.entry * (1 + BOUNCE.maxAbovePct / 100) ? 'late' : 'buy';
+  if (now - w.touch.at > BOUNCE.maxMin * 60e3) return 'timeout';
+  return 'wait';
+}
 // 💤 조용한 시장 (코드 판단, AI 0원): 최근 1시간 BTC가 0.5% 안에서만 움직였고 지난 회의에 기준 넘는 후보가 없었음
 //  → 정기 회의 간격 2배, 헌재·영민 분석 재사용 60분. 급등 감지(앞당긴 회의)·지금 분석 버튼은 그대로
 export const CALM = { btcRangePct: 0.5, needMin: 50, every: 2, reuseMin: 60 };
@@ -833,9 +850,9 @@ export class Engine {
   async checkWaits(now = Date.now()) {
     const ph = this.ph();
     let ws = this.st.waits || [];
-    const gone = ws.filter(w => now > w.expiresAt);
+    const gone = ws.filter(w => now > w.expiresAt && !(w.touch && now - w.touch.at <= BOUNCE.maxMin * 60e3));
     for (const w of gone) this.ui.say('SIM', `⏳ ${w.name}: ${w.entry.toLocaleString()}원${w.kind === 'breakout' ? '을 넘지 않아' : '까지 안 내려와서'} 작전을 끝냅니다.`);
-    ws = ws.filter(w => now <= w.expiresAt);
+    ws = ws.filter(w => !gone.includes(w));
     const blocked = this.block(ph);
     if (blocked) { if (ws.length) this.ui.say('SIM', `⏳ 눌림 대기 ${ws.length}개를 접습니다: ${blocked}`); this.st.waits = []; this.save(); return null; }
     this.st.waits = ws; this.save();
@@ -851,10 +868,16 @@ export class Engine {
         if (p > w.entry * (1 + SCALP.chasePct / 100)) { this.ui.say('GUARD', `⚡ ${w.name}이 ${w.entry.toLocaleString()}원을 넘어 벌써 ${p.toLocaleString()}원이에요. 추격 매수는 위험해서 접습니다.`); J.addOutcome('waitchase'); continue; }
         return this.recheck(w, p);
       }
-      if (p > w.entry) continue;
+      // 🪃 눌림: 가격에 닿자마자 사지 않고, 닿은 뒤 바닥에서 다시 튀어 오르는 걸 보고 삼 (떨어지는 칼 잡기 방지)
+      const bt = this.cfg.dipBounce !== false ? bounceStep(w, p, now) : (p <= w.entry ? 'buy' : 'wait');
+      if (bt === 'wait') continue;
+      if (bt === 'touch') { this.ui.say('SIM', `🪃 ${w.name} ${p.toLocaleString()}원, 기다리던 가격에 닿았어요. 바로 사지 않고 바닥에서 다시 오르는지(+${bounceNeed(w)}%) ${BOUNCE.maxMin}분 동안 봅니다.`); this.save(); continue; }
       this.st.waits = this.st.waits.filter(x => x !== w); this.save();
+      if (bt === 'late') { this.ui.say('GUARD', `🪃 ${w.name}이 바닥 확인 전에 ${p.toLocaleString()}원까지 올라가 버렸어요. 쫓아 사지 않고 접습니다.`); J.addOutcome('waitchase'); continue; }
+      if (bt === 'timeout') { this.ui.say('SIM', `🪃 ${w.name}: 가격에 닿은 뒤 ${BOUNCE.maxMin}분 동안 반등이 없어 접습니다.`); J.addOutcome('waitknife'); continue; }
+      if (bt === 'buy' && w.touch) this.ui.say('SIM', `🪃 ${w.name} 바닥 ${w.touch.low.toLocaleString()}원에서 ${p.toLocaleString()}원으로 다시 올라요. 반등 확인!`);
       // 진입가를 한 번에 크게 뚫고 내려가면 받치는 힘이 없는 것 (떨어지는 칼)
-      if (p < w.entry * (1 - 1.5 * w.atrPct / 100)) { this.ui.say('GUARD', `⏳ ${w.name}이 ${w.entry.toLocaleString()}원을 뚫고 ${p.toLocaleString()}원까지 급하게 밀렸어요. 받치는 힘이 없어 보여 접습니다.`); J.addOutcome('waitknife'); continue; }
+      if (bt === 'knife' || p < w.entry * (1 - 1.5 * w.atrPct / 100)) { this.ui.say('GUARD', `⏳ ${w.name}이 ${w.entry.toLocaleString()}원을 뚫고 ${p.toLocaleString()}원까지 급하게 밀렸어요. 받치는 힘이 없어 보여 접습니다.`); J.addOutcome('waitknife'); continue; }
       return this.recheck(w, p);
     }
     return null;
@@ -1232,6 +1255,7 @@ export class Engine {
       // 🧪 매도 회의에서 보여 준 교훈도 이 거래 결과로 채점 (지훈·성안·민호 개인 메모 + 같은 코인·상황 교훈)
       const seenL = ls => { pos.lessonIds = [...new Set([...(pos.lessonIds || []), ...ls.map(J.lessonKey)])]; return ls; };
       const common = seenL(J.recall(pos.market, pos.sit || []));
+      { const ss = J.sellMeetStats(); if (ss.sold.n || ss.kept.n) data.record = `지훈 매도 회의 최근 채점 (결정 20분 뒤 가격): 판 결정 ${ss.sold.n}건 · 그 뒤 평균 ${ss.sold.avg ?? '-'}% · 잘함 ${ss.sold.good ?? '-'}% / 들고 간 결정 ${ss.kept.n}건 · 그 뒤 평균 ${ss.kept.avg ?? '-'}% · 잘함 ${ss.kept.good ?? '-'}%${sellTooEarly(ss) && weakSoft(sig) ? ' → 약한 신호(호가 쏠림·수익 반납)에선 팔기 대신 손절선 올리기를 쓰세요 (코드도 팔기를 막음)' : ''}`; }
       if (common.length) data.lessons = common.map(l => `[${(l.support || 1) >= J.LESSON_FIRM ? '반복 확인' : '참고'}] ${l.outcome}: ${l.text}`);
       const ctx = { cfg: this.cfg, window: toHM(ph.end), minutesLeft: ph.minutesLeft, weights: J.agentStats(), agentLessons: a => seenL(J.agentLessons(a)) };
       const io = { say: (a, t) => this.ui.say(a, t), busy: (a, on) => this.ui.busy(a, on) };
@@ -1244,7 +1268,7 @@ export class Engine {
     }
     const cur = this.st.positions.find(p => p.id === pos.id);
     const nowPx = this.prices[pos.market] || px;
-    const a = cur ? normalize(dec, sig, cur, nowPx) : { act: 'gone' };
+    const a = cur ? normalize(dec, sig, cur, nowPx, { holdWeak: this.cfg.holdWeak !== false && sellTooEarly(J.sellMeetStats()) }) : { act: 'gone' };
     S.append('sellmeets', { at: new Date().toISOString(), market: pos.market, name: pos.name, sig: kind, text: sigText, decision: dec?.decision || null, act: a.act, px: nowPx, pnlPct: +((nowPx / pos.entry - 1) * 100).toFixed(2), ret20: null, good: null });
     if (!cur) { this.ui.say('WATCH', `${pos.name}은 회의 중에 이미 정리됐습니다.`); return a; }
     if (dec) this.ui.say('WATCH', `${dec.summary} (결정: ${DECISION_LABEL[dec.decision] || dec.decision}${a.note ? ` → ${a.note}` : ''})`);

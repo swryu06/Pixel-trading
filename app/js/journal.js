@@ -345,7 +345,7 @@ export function recordSimScalp(snap, at = new Date().toISOString()) {
   const picked = new Set((snap.picks || []).map(p => p.market));
   const add = (snap.sim || []).filter(s => s.price && s.stopPct).map(s => {
     const r = s.stopMap?.rows?.find(x => x.stop === s.stopMap.recommend) || s.stopMap?.rows?.find(x => x.stop >= s.stopPct) || null;
-    return { at, market: s.market, name: s.name, price: s.price, stop: s.stopPct, pNoise: r ? r.pNoise20 : null,
+    return { at, market: s.market, name: s.name, price: s.price, stop: s.stopPct, pNoise: r ? (r.pNoiseRaw ?? r.pNoise20) : null,
       bo: !!(s.breakout && !s.breakout.late), weather: s.weather?.tier || null, hot: !!(s.hot && !s.top), picked: picked.has(s.market), ret30: null, hit20: null, hit30: null };
   });
   if (add.length) save('simcal', [...simcal(), ...add].slice(-SIMCAL.keep));
@@ -375,6 +375,17 @@ export async function scoreSimScalp(api, now = Date.now()) {
   }
   save('simcal', all);
   return n;
+}
+// 🎯 흔들림 예측 보정 배수: 채점된 최근 1000건(200건 이상일 때) 실제 손절 비율 ÷ 예측 평균 (0.5~1.2). 예측은 보정 전 값으로 기록
+export const NOISE_CAL = { minN: 200, lo: 0.5, hi: 1.2 };
+let noiseMemo = { at: 0, v: null };
+export function noiseFactor(list = null, now = Date.now()) {
+  if (!list && noiseMemo.v && now - noiseMemo.at < 10 * 60e3) return noiseMemo.v;
+  const x = (list || simcal()).filter(r => r.ret30 != null && r.pNoise != null && r.hit20 != null).slice(-1000);
+  const pred = x.reduce((s, r) => s + r.pNoise, 0) / 100, real = x.filter(r => r.hit20).length;
+  const v = x.length >= NOISE_CAL.minN && pred > 0 ? { x: +Math.min(NOISE_CAL.hi, Math.max(NOISE_CAL.lo, real / pred)).toFixed(2), n: x.length } : { x: 1, n: x.length };
+  if (!list) noiseMemo = { at: now, v };
+  return v;
 }
 // 성적표: 회의 후보 vs 안 고른 코인 · 돌파 vs 아님 · 흔들림 확률 예측 vs 실제
 export function simScalpCard(list = simcal()) {

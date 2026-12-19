@@ -211,6 +211,10 @@ test('눌림 가격에 오면 새 수치로 재확인하고 결재 카드를 올
   e.api = waitApi(988);
   const asked = [];
   e.llm = { ask: async q => { asked.push(q.who); return { json: { decision: 'BUY', confidence: 70, stop_price: 975, target_price: 1015, size_multiplier: 0.8, premortem: '밀리면 손절', summary: '논리가 살아 있어요' } }; } };
+  assert.equal(await e.checkWaits(), null);                  // 🪃 닿기만 함 → 반등 확인 대기
+  assert.equal(e.st.waits[0].touch.low, 988); assert.deepEqual(asked, []);
+  assert.ok(said.some(t => t.includes('🪃')));
+  e.api = waitApi(991.5);                                     // 바닥 988에서 +0.35% (ATR 1% × 0.3 = 0.3% 넘음)
   const tag = await e.checkWaits();
   assert.equal(tag, 'buy');
   assert.deepEqual(asked, ['ACE']);
@@ -272,4 +276,49 @@ test('오토 종료 시각: 전량 매도를 골랐으면 보유 코인을 모�
       assert.equal(e.st.positions.length, 2); assert.equal(done, null);
     }
   }
+});
+
+test('🪃 눌림 반등 확인: 닿음 → 반등이면 삼 · 10분 안 반등 없으면 접음 · 너무 올라가면 추격 안 함 · 더 밀리면 칼', async () => {
+  const { bounceStep } = await import('../../app/js/engine.js');
+  const w = () => ({ entry: 1000, atrPct: 0.4 });           // 반등 기준 max(0.15, 0.12) = 0.15%
+  let x = w();
+  assert.equal(bounceStep(x, 1001, 0), 'wait');
+  assert.equal(bounceStep(x, 999, 0), 'touch');
+  assert.equal(bounceStep(x, 997, 60e3), 'wait'); assert.equal(x.touch.low, 997);
+  assert.equal(bounceStep(x, 998.6, 120e3), 'buy');          // 997 × 1.0015 = 998.5
+  x = w(); bounceStep(x, 999, 0);
+  assert.equal(bounceStep(x, 999.5, 11 * 60e3), 'timeout');
+  x = w(); bounceStep(x, 999, 0);
+  assert.equal(bounceStep(x, 1004, 60e3), 'late');           // 진입가 +0.3% 넘음
+  x = w(); bounceStep(x, 999, 0);
+  assert.equal(bounceStep(x, 993, 60e3), 'knife');           // 1000 × (1 − 0.6%) 아래
+  assert.equal(bounceStep(w(), 990, 0), 'knife');
+});
+
+test('🧷 지훈이 너무 일찍 판다는 채점이면 약한 신호에선 팔지 않고 손절선만 올림', async () => {
+  const { normalize, sellTooEarly, weakSoft } = await import('../../app/js/sellmeet.js');
+  const pos = { entry: 1000, stop: 990, target: 1020 };
+  const weak = '최고 +1.38%에서 +0.63%로 수익 절반 넘게 반납', strong = '1분 만에 -0.8% 급락 (거래대금 평소의 4.0배)';
+  assert.ok(weakSoft(weak) && weakSoft('호가가 매도 쪽으로 크게 쏠림 (쏠림 -0.6)') && !weakSoft(strong));
+  assert.equal(sellTooEarly({ sold: { n: 6, good: 33 } }), true);
+  assert.equal(sellTooEarly({ sold: { n: 4, good: 0 } }), false);
+  assert.equal(sellTooEarly({ sold: { n: 9, good: 60 } }), false);
+  const a = normalize({ decision: 'SELL_ALL' }, weak, pos, 1006, { holdWeak: true });
+  assert.equal(a.act, 'stop'); assert.ok(Math.abs(a.stop - 1006 * 0.997) < 1e-9);
+  assert.equal(normalize({ decision: 'SELL_HALF' }, weak, pos, 1006, { holdWeak: false }).act, 'half');
+  assert.equal(normalize({ decision: 'SELL_ALL' }, strong, pos, 1006, { holdWeak: true }).act, 'sell');   // 진짜 급락은 그대로 팖
+  assert.equal(normalize({ decision: 'SELL_ALL' }, 'target', pos, 1020, { holdWeak: true }).act, 'sell'); // 목표가·20분 점검은 상관없음
+});
+
+test('🎯 흔들림 예측 보정: 실제가 예측보다 낮으면 배수 < 1, 200건 미만이면 1', async () => {
+  const { noiseFactor } = await import('../../app/js/journal.js');
+  const rows = n => Array.from({ length: n }, (_, i) => ({ ret30: 0, pNoise: 30, hit20: i % 10 < 2 }));  // 예측 30%, 실제 20%
+  assert.deepEqual(noiseFactor(rows(250)), { x: 0.67, n: 250 });
+  assert.equal(noiseFactor(rows(100)).x, 1);
+  assert.equal(noiseFactor(Array.from({ length: 300 }, () => ({ ret30: 0, pNoise: 30, hit20: false }))).x, 0.5);
+  const { stopMap } = await import('../../app/js/sim.js');
+  const bars = Array.from({ length: 200 }, (_, i) => { const c = 1000 + Math.sin(i / 2) * 6; return { close: c, high: c + 2, low: c - 2 }; });
+  const a = stopMap(bars, 0.1), b = stopMap(bars, 0.1, { noiseX: 0.5 });
+  assert.ok(b.rows.every((r, i) => r.pNoiseRaw === a.rows[i].pNoiseRaw && r.pNoise20 <= a.rows[i].pNoise20));
+  assert.ok(b.recommend == null || a.recommend == null || b.recommend <= a.recommend);
 });
