@@ -86,3 +86,21 @@ test('🔧 거래 3번마다만 · 바뀐 기록 · 나빠지면 되돌림', () 
   resetTune(); assert.deepEqual(tuneState().knobs, {});
   assert.equal(TUNE.every, 3);
 });
+
+test('📏 손절 ×1.25 한 번만: 성안 손절 배수를 1.25로, 🔧 조정 기록에 남김, 다시 돌려도 그대로', async () => {
+  const { stopWide } = await import('../../app/js/store.js');
+  const mem = new Map(), st = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)) };
+  st.setItem('pt.settings', JSON.stringify({ mode: 'dry' }));
+  st.setItem('pt.tune', JSON.stringify({ knobs: { BLITZ: { stopX: 1, tgtX: 1.15 } }, log: [], lastN: 3, base: {} }));
+  stopWide(st);
+  const t = JSON.parse(st.getItem('pt.tune'));
+  assert.equal(knobs('BLITZ', t).stopX, 1.25); assert.equal(knobs('BLITZ', t).tgtX, 1.15);
+  assert.match(t.log[0].why, /1 → 1.25/); assert.equal(t.lastN, 3);
+  t.knobs.BLITZ.stopX = 1.1; st.setItem('pt.tune', JSON.stringify(t));
+  stopWide(st);
+  assert.equal(JSON.parse(st.getItem('pt.tune')).knobs.BLITZ.stopX, 1.1, '한 번만');
+  // 처음 쓰는 폰(조정 기록 없음)도 1.25
+  const m2 = new Map(), s2 = { getItem: k => m2.get(k) ?? null, setItem: (k, v) => m2.set(k, String(v)) };
+  s2.setItem('pt.settings', '{}'); stopWide(s2);
+  assert.equal(JSON.parse(s2.getItem('pt.tune')).knobs.BLITZ.stopX, 1.25);
+});

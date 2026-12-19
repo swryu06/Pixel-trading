@@ -102,6 +102,7 @@ export const CAUSE_WORD = { repeat_loop: '같은 주문이 반복 거절됨', sp
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
 // ⚡ 스캘핑 크기 배수: 변동성 날씨(맑음 1 · 흐림 0.75 · 폭풍 0.5) × 급등 후보(24시간 상위가 아님) 0.5 × 돌파 성적이 마이너스인 돌파 매수 0.5
+export const SCORE_SIZE = { below: 0.5 }; // 📊 ⭐ 미만 점수면 이 배수
 export function scalpMult(pick) {
   const why = [];
   const w = pick?.sim?.weather;

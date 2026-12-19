@@ -3,6 +3,7 @@
 import { planTrim } from '../vendor/upstream.mjs';
 const mem = new Map();
 const ls = (() => { try { const k = '__pt'; localStorage.setItem(k, '1'); localStorage.removeItem(k); return localStorage; } catch { return null; } })();
+const LS = ls;
 
 export function load(key, fallback) {
   try {
@@ -79,6 +80,7 @@ export const DEFAULT_SETTINGS = {
   noAgain: true,                  // 🔁 30분 안에 안 사기로 한 코인이 가격 그대로면 다시 토론 안 함
   holdWeak: true,                 // 🧷 지훈 판 결정 채점이 나쁘면 약한 신호에선 팔지 않고 손절선만 올림
   dipBounce: true,                // 🪃 눌림 가격에 닿으면 바닥에서 반등 확인 뒤 삼
+  scoreSize: true,                // 📊 점수별 크기: 회의 점수가 ⭐(기준 +1.5) 미만이면 절반 크기 (기록상 ⭐만 확실히 더 올랐음)
   binance: true,                  // 🌏 바이낸스 선행: 바이낸스가 먼저 오르고 빗썸이 아직이면 바로 회의 (공개 시세, AI 0원)
   confirmEntry: false,            // ⏳ 확인 매수 (기본 끔: 결재처럼 보이는 대기 없이 바로 삼): 꼭대기 위험이 있으면 최대 3분 1분봉 확인 뒤 매수 (그림자 채점 · 손해면 자동 쉼)
   upGate: true,                   // 🚧 업비트 선행 문턱: 회의 전에 시완이 늦은·꺾인·과열·노이즈·호가 나쁜 신호를 거름 (0원)
@@ -191,6 +193,24 @@ export function directBuy() {
   } catch { /* 그대로 둠 */ }
 }
 directBuy();
+// 📏 손절 ×1.25 (사용자 요청, 백테스트 상위 4개 조합이 모두 손절 ×1.25): 성안 손절 배수를 한 번 1.25로. 이후엔 🔧 자동 조정이 계속 판단
+export function stopWide(ls = LS) {
+  if (!ls) return;
+  try {
+    const raw = ls.getItem('pt.settings'); if (!raw) return;
+    const v = JSON.parse(raw); if (v.stopWideV >= 1) return;
+    const t = JSON.parse(ls.getItem('pt.tune') || 'null') || { knobs: {}, log: [], lastN: 0, base: {} };
+    t.knobs ||= {}; t.log ||= [];
+    const from = t.knobs.BLITZ?.stopX ?? 1;
+    if (from < 1.25) {
+      t.knobs.BLITZ = { ...(t.knobs.BLITZ || {}), stopX: 1.25 };
+      t.log.unshift({ at: new Date().toISOString(), who: 'BLITZ', key: 'stopX', from, to: 1.25, why: `손절 폭 배수 ${from} → 1.25: 대표님 요청 (백테스트 상위 4개 조합이 모두 손절 ×1.25)` });
+      ls.setItem('pt.tune', JSON.stringify(t));
+    }
+    v.stopWideV = 1; ls.setItem('pt.settings', JSON.stringify(v));
+  } catch { /* 그대로 둠 */ }
+}
+stopWide();
 export const settings = () => load('settings', DEFAULT_SETTINGS);
 export const saveSettings = s => save('settings', s);
 export const state = () => load('state', DEFAULT_STATE);

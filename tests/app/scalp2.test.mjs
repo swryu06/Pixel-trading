@@ -286,3 +286,14 @@ test('⏳ 확인 매수: 꼭대기 위험이면 바로 안 사고 확인 대기 
   assert.equal(c.e.st.positions.length, 1);
   assert.ok(c.e.st.positions[0].beR > 0);
 });
+
+test('📊 점수별 크기: 회의 점수가 ⭐(기준 +1.5) 미만이면 절반, ⭐면 평소, 끄면 평소', async () => {
+  const { scoreNeed } = await import('../../app/js/agents.js');
+  const need = scoreNeed('risk_on');
+  const buy = async (total, o = {}) => { const { e, said } = await engine({ px: 1000 }); Object.assign(e.cfg, { confirmEntry: false, minSizePct: 0 }, o); e.st.day.trades = 0; e.st.day.realized = 0; await e.propose(res({ board: [{ market: 'KRW-AAA', total }] })); return { krw: e.st.positions[0]?.cost ?? 0, said }; };
+  const star = await buy(need + 2), mid = await buy(need + 0.5), off = await buy(need + 0.5, { scoreSize: false });
+  assert.ok(star.krw > 0, star.said.join(" / "));
+  assert.ok(Math.abs(mid.krw / star.krw - 0.5) < 0.02, `${mid.krw} / ${star.krw}`);
+  assert.ok(mid.said.some(t => /⭐ 기준.*미만 ×0.5/.test(t)));
+  assert.ok(Math.abs(off.krw - star.krw) / star.krw < 0.02);
+});
