@@ -16,12 +16,28 @@ export function blockedFrom(msg) {
   return m ? [...m[1].matchAll(/'([^']+)'|"([^"]+)"/g)].map(x => x[1] || x[2]) : [];
 }
 
-export function costUSD(model, u = {}) {
+// 💾 캐시 값: 읽기는 Opus·Sonnet 5.5가 입력값의 5%, 그 밖 10%. 저장은 5분짜리 1.25배, 1시간짜리 2배. 📦 Batch(늦게 받기)는 전부 반값
+export const cacheReadX = model => /^claude-(opus|sonnet)-5-5/.test(model) ? 0.05 : 0.1;
+export function costUSD(model, u = {}, batch = false) {
   const [pi, po] = PRICES[model] || PRICES['claude-opus-5-5'];
-  const inTok = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) * 1.25 + (u.cache_read_input_tokens || 0) * 0.1;
+  const cc = u.cache_creation, w1h = cc?.ephemeral_1h_input_tokens || 0;
+  const w5m = cc ? (cc.ephemeral_5m_input_tokens || 0) : (u.cache_creation_input_tokens || 0);
+  const inTok = (u.input_tokens || 0) + w5m * 1.25 + w1h * 2 + (u.cache_read_input_tokens || 0) * cacheReadX(model);
   const searches = u.server_tool_use?.web_search_requests || 0;
-  return inTok / 1e6 * pi + (u.output_tokens || 0) / 1e6 * po + searches * SEARCH_USD;
+  return (inTok / 1e6 * pi + (u.output_tokens || 0) / 1e6 * po) * (batch ? 0.5 : 1) + searches * SEARCH_USD;
 }
+
+// 💾 지시문 캐싱: 지시문에서 매번 바뀌는 부분(남은 시간·교훈·후보 숫자)은 dyn() 으로 감싸면 사용자 메시지 앞으로 옮기고,
+//  남은 고정 지시문만 system 에 둡니다. 같은 고정 지시문이 1시간 안에 다시 오면 1시간 캐시 표시 → 세 번째부터 5% 값
+//  (한 번만 쓰는 지시문엔 표시 안 함: 저장 값 2배만 내고 못 읽으면 손해)
+const DYN = '\u2063D\u2063', END = '\u2063E\u2063';
+export const dyn = t => t ? DYN + t + END : '';
+export function splitSystem(system) {
+  const moved = [];
+  const stat = String(system || '').replace(/\u2063D\u2063([\s\S]*?)\u2063E\u2063/g, (_, t) => { moved.push(t); return ''; }).replace(/\n{2,}/g, '\n');
+  return { stat, moved };
+}
+export const CACHE_WINDOW = 55 * 60e3;
 
 // ⚡ 빨리 답해야 할 때 생각 끄기: Sonnet 5.5 는 between_tools (effort high 이하), Haiku 5.5 는 disabled (high 이하)
 export const thinkOff = model => model === 'claude-sonnet-5-5' ? { thinking: { type: 'between_tools' } } : model === 'claude-haiku-5-5' ? { thinking: { type: 'disabled' } } : {};
@@ -40,13 +56,24 @@ export class LLM {
     this.model = model; this.collectModel = collectModel || ''; this.agentModels = agentModels || {};
     this.onCost = onCost || (() => {}); this.netWaits = NET_WAITS;
     this.client = apiKey ? new Anthropic({ apiKey, dangerouslyAllowBrowser: true, maxRetries: 2 }) : null;
+    this.seen = new Map(); // 고정 지시문 → 마지막으로 보낸 시각
+  }
+  // 고정 지시문과 사용자 메시지를 만들고, 1시간 안에 같은 지시문을 보냈으면 캐시 표시
+  build(system, user, now = Date.now()) {
+    const { stat, moved } = splitSystem(system);
+    for (const [k, t] of this.seen) if (now - t > CACHE_WINDOW) this.seen.delete(k);
+    const hot = !!stat && this.seen.has(stat);
+    if (stat) this.seen.set(stat, now);
+    const sys = stat ? [{ type: 'text', text: stat, ...(hot ? { cache_control: { type: 'ephemeral', ttl: '1h' } } : {}) }] : undefined;
+    const content = moved.length ? `[지금 상황]\n${moved.join('\n')}\n\n${user}` : user;
+    return { system: sys, messages: [{ role: 'user', content }], hot };
   }
   // schema 가 있으면 JSON 으로 받습니다. tools 가 있으면(웹 검색) 텍스트로 받습니다.
   // who: 직원 이름. ⚙에서 직원별로 고른 모델이 있으면 그걸 씁니다 (자료 수집 직원만)
   async ask({ system, user, schema, effort = 'medium', tools, maxTokens = 16000, tier, who, model: force, noThink = false }) {
     const model = (PRICES[force] ? force : '') || (PRICES[this.agentModels[who]] ? this.agentModels[who] : '') || (tier === 'collect' && this.collectModel) || this.model;
     if (!this.client) throw new Error('Claude API 키가 없습니다');
-    const messages = [{ role: 'user', content: user }];
+    const built = this.build(system, user), messages = built.messages; system = built.system;
     const output_config = { effort };
     if (schema) output_config.format = { type: 'json_schema', schema };
     let res, usd = 0; const tok = {}; const sources = []; const searchErrors = [];
@@ -75,12 +102,40 @@ export class LLM {
       messages.push({ role: 'assistant', content: res.content }); // 웹 검색이 길어지면 이어서
     }
     this.onCost(usd, tok, who || '기타');
+    this.lastUsage = tok;
     if (res.stop_reason === 'refusal') throw new Error('AI가 이 요청을 거절했습니다');
     const text = res.content.filter(b => b.type === 'text').map(b => b.text).join('').trim();
     if (!schema) return { text, usd, sources, searchErrors };
     try { return { json: JSON.parse(text), text, usd }; }
     catch { throw new Error('AI 응답을 읽지 못했습니다' + (res.stop_reason === 'max_tokens' ? ' (응답이 잘림)' : '')); }
   }
+}
+
+// 📦 Batch API (반값, 늦게 받음): 급하지 않은 일(거래 뒤 교훈 쓰기)용. 실패하면 부른 쪽이 바로 호출로 바꿈
+export async function batchSubmit(llm, reqs) {
+  if (!llm.client) throw new Error('Claude API 키가 없습니다');
+  const requests = reqs.map(({ id, system, user, schema, effort = 'low', maxTokens = 3000, model }) => {
+    const b = llm.build(system, user);
+    return { custom_id: id, params: { model: model || llm.model, max_tokens: maxTokens, ...(b.system ? { system: b.system } : {}), messages: b.messages, output_config: { effort, ...(schema ? { format: { type: 'json_schema', schema } } : {}) } } };
+  });
+  const r = await llm.client.messages.batches.create({ requests });
+  return r.id;
+}
+// 끝났으면 [{ id, json, usd }] (실패한 건 json 이 null), 아직이면 null
+export async function batchFetch(llm, batchId) {
+  const b = await llm.client.messages.batches.retrieve(batchId);
+  if (b.processing_status !== 'ended') return null;
+  const out = [];
+  for await (const r of await llm.client.messages.batches.results(batchId)) {
+    const m = r.result?.type === 'succeeded' ? r.result.message : null;
+    let json = null, usd = 0;
+    if (m) {
+      usd = costUSD(m.model, m.usage, true);
+      try { json = JSON.parse(m.content.filter(c => c.type === 'text').map(c => c.text).join('')); } catch { json = null; }
+    }
+    out.push({ id: r.custom_id, json, usd, usage: m?.usage || null });
+  }
+  return out;
 }
 
 // 텍스트 끝의 ```json 블록을 꺼냄 (웹 검색 응답용)

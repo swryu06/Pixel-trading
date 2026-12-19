@@ -1,5 +1,5 @@
 // 앱 파일만 캐시합니다 (시세·AI 요청은 캐시하지 않음)
-const V = 'pt-v78';
+const V = 'pt-v79';
 const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'js/main.js', 'js/office.js', 'js/font3x5.js', 'js/engine.js', 'js/agents.js', 'js/llm.js', 'js/ai.js', 'js/sim.js', 'js/simtalk.js', 'js/market.js', 'js/ta.js', 'js/bithumb.js', 'js/risk.js', 'js/broker.js', 'js/journal.js', 'js/store.js', 'js/schedule.js', 'js/redact.js', 'js/relay-script.js', 'js/news.js', 'js/rebound.js', 'js/chart.js', 'js/community.js', 'js/sellmeet.js', 'js/social.js', 'js/tape.js', 'js/names.js', 'js/upbit.js', 'js/bcheck.js', 'vendor/anthropic.mjs', 'vendor/upstream.mjs', 'vendor/tradingagents-specs.mjs', 'vendor/lightweight-charts.mjs', 'fonts/Galmuri11.woff2', 'fonts/Galmuri11-Bold.woff2', 'icons/icon-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

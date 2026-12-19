@@ -19,11 +19,11 @@ function candles(sym, unit, count, to = '') {
   }
   return out;
 }
-const calls = []; const prompts = {}; const models = {};
+const calls = []; const prompts = {}; const models = {}; const batches = {}; let batchSeq = 0, batchCount = 0;
 function claudeReply(body) {
   const sys = JSON.stringify(body.system || '');
   const who = (sys.match(/'픽셀 트레이딩 펌'의 (\w+)/) || sys.match(/(ZEN)입니다/) || [])[1] || 'X';
-  calls.push(who); models[who] = body.model; prompts[who] = (prompts[who] || '') + sys + JSON.stringify(body.messages);
+  calls.push(who); models[who] = models[who] || body.model; prompts[who] = (prompts[who] || '') + sys + JSON.stringify(body.messages);
   const J = o => JSON.stringify(o);
   const items = ['KRW-BTC', 'KRW-ETH', 'KRW-XRP'].map(m => ({ market: m, score: m === 'KRW-BTC' ? 2 : 0, view: '상승 흐름', evidence: [m + ' 15분봉이 20EMA 위, 거래대금 급증'] }));
   let text;
@@ -84,6 +84,19 @@ function claudeReply(body) {
   await page.route('https://mastodon.social/**', r => r.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify([{ created_at: iso(6), content: '<p>#bitcoin calm</p>' }]) }));
   await page.route('https://api.anthropic.com/**', async r => {
     if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
+    // 📦 Batch API 흉내: 만들면 바로 끝난 것으로, 결과는 JSONL
+    const path = new URL(r.request().url()).pathname, H = { 'access-control-allow-origin': '*' };
+    const bm = path.match(/^\/v1\/messages\/batches(?:\/([^/]+))?(\/results)?$/);
+    if (bm) {
+      if (r.request().method() === 'POST') {
+        const id = 'msgbatch_' + (++batchSeq); batches[id] = JSON.parse(r.request().postData()).requests; batchCount++;
+        return r.fulfill({ status: 200, contentType: 'application/json', headers: H, body: JSON.stringify({ id, type: 'message_batch', processing_status: 'in_progress' }) });
+      }
+      const id = bm[1];
+      if (!bm[2]) return r.fulfill({ status: 200, contentType: 'application/json', headers: H, body: JSON.stringify({ id, type: 'message_batch', processing_status: 'ended', results_url: `https://api.anthropic.com/v1/messages/batches/${id}/results` }) });
+      const lines = (batches[id] || []).map(q => JSON.stringify({ custom_id: q.custom_id, result: { type: 'succeeded', message: claudeReply(q.params) } }));
+      return r.fulfill({ status: 200, contentType: 'application/binary', headers: H, body: lines.join('\n') });
+    }
     const body = JSON.parse(r.request().postData());
     await new Promise(res => setTimeout(res, 150));
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(claudeReply(body)), headers: { 'access-control-allow-origin': '*' } });
@@ -184,12 +197,13 @@ function claudeReply(body) {
   const checkOut = await page.textContent('#t-out');
   const checkOk = /✓ 빗썸 연결 모두 정상/.test(checkOut) && /✓ 과거 5분봉/.test(checkOut) && /✓ 최근 체결/.test(checkOut);
   if (!checkOk) console.log('bithumb check:', checkOut);
-  const st = await page.evaluate(() => ({ state: JSON.parse(localStorage.getItem('pt.state')), journal: JSON.parse(localStorage.getItem('pt.journal') || '[]'), lessons: JSON.parse(localStorage.getItem('pt.lessons') || '[]'), preds: JSON.parse(localStorage.getItem('pt.preds') || '[]').length }));
+  await page.evaluate(async () => { window.__engine.reflectPolled = 0; await window.__engine.pollReflect(); }); // 📦 교훈 Batch 결과 받기
+  const st = await page.evaluate(() => ({ state: JSON.parse(localStorage.getItem('pt.state')), journal: JSON.parse(localStorage.getItem('pt.journal') || '[]'), lessons: JSON.parse(localStorage.getItem('pt.lessons') || '[]'), preds: JSON.parse(localStorage.getItem('pt.preds') || '[]').length, reflectQ: JSON.parse(localStorage.getItem('pt.reflectQ') || '[]').length }));
   console.log(JSON.stringify({ calls, errors, day: st.state.day, cash: st.state.cash, positions: st.state.positions.length, journal: st.journal, lessons: st.lessons, preds: st.preds }, null, 1));
   await browser.close(); srv.close();
   const want = ['NOVA', 'TARO', 'DIANA', 'LEVI', 'VIBE', 'BULL', 'BEAR', 'ZEN', 'BLITZ', 'AGGR', 'NEUT', 'CONS', 'ACE'];
   const usedSpecs = prompts.LEVI.includes('fundingPct') && prompts.TARO.includes('tradingagents_spec') && prompts.ACE.includes('var_95_1d_pct') && prompts.TARO.includes('ADX(14)') && prompts.ZEN.includes('tradingagents_spec');
-  const bad = [!/🛡 보호/.test(protectMsg) && 'protect ' + protectMsg, !crewOk && 'crew cards', !chartOk && 'chart tab', !sbOk && 'scoreboard', !recapOk && 'recap', !(meetings >= 2) && 'meetings', !replayOk && 'replay', !notesOk && 'notes/sheet', !usedSpecs && 'upstream specs/indicators not in prompts', errors.length && 'page errors', want.some(w => !calls.includes(w)) && 'missing agent', !autoOk && 'auto mode', !costOk && 'cost/sim cards', !guardOk && 'guard cards', !checkOk && 'bithumb check', !rbOk && 'rebound test', !prompts.NOVA.includes('전에 정리한 뉴스') && 'nova light search', !(models.NOVA === 'claude-sonnet-5-5' && models.TARO === 'claude-sonnet-5-5' && models.DIANA === 'claude-haiku-5-5' && models.VIBE === 'claude-haiku-5-5' && models.LEVI === 'claude-haiku-5-5' && models.ZEN === 'claude-opus-5-5' && models.ACE === 'claude-opus-5-5' && ['BULL', 'BEAR', 'BLITZ', 'AGGR', 'NEUT', 'CONS'].every(k => models[k] === 'claude-sonnet-5-5')) && 'per-agent models ' + JSON.stringify(models), /가중치를 줍니다/.test(JSON.stringify(prompts)) && 'weight leaked to prompt', st.journal.length !== 2 && 'journal', st.lessons.length !== 2 && 'lesson', !st.lessons.every(l => l.id) && 'lesson id', !st.journal.every(t => Array.isArray(t.sit) && 'stopPct0' in t) && 'trade sit/plan', st.state.positions.length && 'position left'].filter(Boolean);
+  const bad = [!/🛡 보호/.test(protectMsg) && 'protect ' + protectMsg, !crewOk && 'crew cards', !chartOk && 'chart tab', !sbOk && 'scoreboard', !recapOk && 'recap', !(meetings >= 2) && 'meetings', !replayOk && 'replay', !notesOk && 'notes/sheet', !usedSpecs && 'upstream specs/indicators not in prompts', errors.length && 'page errors', want.some(w => !calls.includes(w)) && 'missing agent', !autoOk && 'auto mode', !costOk && 'cost/sim cards', !guardOk && 'guard cards', !checkOk && 'bithumb check', !rbOk && 'rebound test', !prompts.NOVA.includes('전에 정리한 뉴스') && 'nova light search', !(models.NOVA === 'claude-sonnet-5-5' && models.TARO === 'claude-sonnet-5-5' && models.DIANA === 'claude-haiku-5-5' && models.VIBE === 'claude-haiku-5-5' && models.LEVI === 'claude-haiku-5-5' && models.ZEN === 'claude-opus-5-5' && models.ACE === 'claude-opus-5-5' && ['BULL', 'BEAR', 'BLITZ', 'AGGR', 'NEUT', 'CONS'].every(k => models[k] === 'claude-sonnet-5-5')) && 'per-agent models ' + JSON.stringify(models), /가중치를 줍니다/.test(JSON.stringify(prompts)) && 'weight leaked to prompt', st.journal.length !== 2 && 'journal', st.lessons.length !== 2 && 'lesson', !(batchCount >= 2) && 'reflect batch ' + batchCount, st.reflectQ && 'reflect queue left', !st.lessons.every(l => l.id) && 'lesson id', !st.journal.every(t => Array.isArray(t.sit) && 'stopPct0' in t) && 'trade sit/plan', st.state.positions.length && 'position left'].filter(Boolean);
   if (bad.length) { console.error('FAIL:', bad.join(', ')); process.exit(1); }
   if (process.env.SIZES) console.log('SIZES', JSON.stringify(Object.fromEntries(Object.entries(prompts).map(([k, v]) => [k, [v.length, calls.filter(c => c === k).length]]))));
   console.log('E2E OK');

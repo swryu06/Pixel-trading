@@ -4,7 +4,7 @@ import { bithumbFor } from './bithumb.js';
 import { AI } from './ai.js';
 import { snapshot, coinPick, isStable } from './market.js';
 import { simReport, scalpReport } from './simtalk.js';
-import { runResearch, reflect, scoreNeed, recheckWait, runSellMeeting, waitBase, pct100, riskKo } from './agents.js';
+import { runResearch, reflect, reflectReq, scoreNeed, recheckWait, runSellMeeting, waitBase, pct100, riskKo } from './agents.js';
 import { SELL, CHOICES, DECISION_LABEL, kindOf, softSignal, normalize, ACT_SELLS } from './sellmeet.js';
 import { bookImbalance } from './ta.js';
 import { phase, toHM, addExtra, endExtra } from './schedule.js';
@@ -26,6 +26,7 @@ export const ADD = { maxDipPct: 0.2, half: 0.5 };
 // ⏱ 타이밍 맛보기: 점수가 압도적인데 보류 이유가 타이밍(바로 위 저항·꼭대기 추격)뿐이면 기다리지 말고 맛보기 크기로 지금 일부
 export const TIMING = new Set(['resistance', 'chasing_top']);
 // 성안이 대기 작전에 적은 손절·목표를 실제 체결가 기준 비율로 옮김 (말이 안 되면 null → 시뮬 손절·목표)
+export const REFLECT_POLL_MS = 3 * 60e3;
 export function waitPlan(w, px) {
   const e = w?.entry, s = w?.plan?.stop_price, g = w?.plan?.target_price;
   if (!(e > 0 && px > 0 && s > 0 && g > 0)) return null;
@@ -218,8 +219,46 @@ export class Engine {
     this.st.brake = d.state.level;
   }
 
+  // 📦 교훈 쓰기: Batch(반값)로 보내 두고 몇 분 뒤 받아 기록. Batch가 안 되면(연결 등) 바로 호출
+  async reflectLater(trade, info) {
+    if (this.cfg.reflectBatch !== false && this.llm.batchSubmit) {
+      try {
+        const batchId = await this.llm.batchSubmit([{ id: 'r' + Date.now().toString(36), ...reflectReq(trade) }]);
+        S.append('reflectQ', { batchId, at: Date.now(), info });
+        return 'batch';
+      } catch { /* 바로 호출로 */ }
+    }
+    this.applyReflect(await reflect(this.llm, trade), info);
+    return 'now';
+  }
+  applyReflect(r, info) {
+    if (!r?.lesson) return;
+    const tags = [...new Set([...(info.sit || []), info.regime].filter(Boolean))];
+    J.addLesson({ date: info.date, market: info.market, outcome: info.outcome, text: r.lesson, tags: [...new Set([...tags, ...(r.tags || [])])] });
+    this.ui.say('ZEN', `교훈 메모: ${r.lesson}`);
+    for (const x of r.agents || []) if (x.note) J.addLesson({ date: info.date, market: info.market, outcome: info.outcome, text: x.note, agent: x.agent, tags });
+  }
+  // 3분마다 Batch 결과 확인 (26시간 넘게 안 오면 버림)
+  async pollReflect(now = Date.now()) {
+    const q = S.load('reflectQ', []);
+    if (!q.length || !this.llm.ready || now - (this.reflectPolled || 0) < REFLECT_POLL_MS) return;
+    this.reflectPolled = now;
+    const keep = [];
+    for (const it of q) {
+      let res = null;
+      try { res = await this.llm.batchFetch(it.batchId); } catch { res = null; }
+      if (!res) { if (now - it.at < 26 * 3600e3) keep.push(it); continue; }
+      for (const x of res) {
+        if (x.usd) this.llm.onCost(x.usd, x.usage || {}, 'ZEN');
+        if (x.json) this.applyReflect(x.json, it.info);
+      }
+    }
+    S.save('reflectQ', keep);
+  }
+
   async tick() {
     this.rollDay();
+    this.pollReflect().catch(() => {});
     if (S.storeIssue.quota > (this.quotaSeen || 0)) { this.quotaSeen = S.storeIssue.quota; if (!this.quotaSaid) { this.quotaSaid = true; this.log('💾 폰 저장 공간이 꽉 차서 오래된 SIM 채점·예측·대화 기록을 줄였습니다. 거래 일지·보유 코인은 그대로입니다.'); } }
     this.brakeTick();
     const ph = this.ph();
@@ -1097,11 +1136,7 @@ export class Engine {
         stopPct0: pos.initStop ? +((1 - pos.initStop / pos.entry) * 100).toFixed(2) : null, targetPct0: pos.target ? +((pos.target / pos.entry - 1) * 100).toFixed(2) : null };
       if (!f.gone) { J.logTrade(trade); J.scoreLessons(pos.lessonIds, trade.pct); }
       if (!f.gone && this.llm.ready && this.st.day.aiKRW < this.cfg.aiDailyBudgetKRW) {
-        reflect(this.llm, trade).then(r => {
-          J.addLesson({ date: this.ph().kst.date, market: pos.market, outcome: pnl >= 0 ? '수익' : '손실', text: r.lesson, tags: [...new Set([...(pos.sit || []), ...(r.tags || []), pos.regime].filter(Boolean))] });
-          this.ui.say('ZEN', `교훈 메모: ${r.lesson}`);
-          for (const x of r.agents || []) if (x.note) J.addLesson({ date: this.ph().kst.date, market: pos.market, outcome: pnl >= 0 ? '수익' : '손실', text: x.note, agent: x.agent, tags: [...new Set([...(pos.sit || []), pos.regime].filter(Boolean))] });
-        }).catch(() => {});
+        this.reflectLater(trade, { date: this.ph().kst.date, market: pos.market, outcome: pnl >= 0 ? '수익' : '손실', sit: pos.sit || [], regime: pos.regime || null }).catch(() => {});
       }
     } catch (e) {
       // 🔁 다시 시도: 손절처럼 매번 다시 걸리는 이유가 아니어도(회의 매도·유의 공지 등) 10초 뒤 같은 이유로 다시 팖
