@@ -1,0 +1,105 @@
+// 🔎 시완 "비슷한 장면 찾기" (AI 없이 폰에서 계산, 비용 0원)
+//  모든 후보 코인의 최근 약 3일 5분봉에서 "지금과 비슷했던 순간"을 찾아, 그때 샀다면 우리 매도 규칙으로 어땠는지 셉니다.
+//  비슷함을 재는 것: 15분·1시간 수익(그 코인 흔들림 기준) · RSI · 거래대금(평소 대비) · 1시간 범위 안 위치 ·
+//  20EMA와 거리 · 최근 흔들림(평소 대비) · 비트코인 1시간 흐름 · 시간대(한국 시각)
+//  결과: 손절·목표는 그때 그 코인의 ATR 비율로 맞춰서(지금 손절이 ATR의 몇 배인지 그대로) 20분 점검 · 60분 정리까지 따라감
+//  한계: 체결(시장가 매수 비율)·호가는 과거 기록이 없어 못 씀 → 그건 하준·재윤이 실시간으로 봄
+import { SCALP } from './sim.js';
+
+export const ANALOG = { k: 60, warm: 60, spread: 6, minN: 20, baseEvery: 7, volBars: 48 };
+const clip = (x, a, b) => Math.max(a, Math.min(b, x));
+const W = [1, 1, 0.8, 0.8, 0.8, 0.8, 0.6, 0.8, 0.4, 0.4]; // 특징별 무게 (시간대는 약하게)
+
+// 봉 하나 기준 특징 (i = 마감된 봉 번호). btc: 시각 → 비트코인 1시간 수익 %
+function featAt(b, i, ema, btc) {
+  const c = b[i].close;
+  let s = 0, s2 = 0, n = 0;
+  for (let k = i - ANALOG.volBars + 1; k <= i; k++) { const r = Math.log(b[k].close / b[k - 1].close) * 100; s += r; s2 += r * r; n++; }
+  const vol = Math.max(0.05, Math.sqrt(Math.max(0, s2 / n - (s / n) ** 2)));
+  let v12 = 0; for (let k = i - 11; k <= i; k++) { const r = Math.log(b[k].close / b[k - 1].close) * 100; v12 += r * r; }
+  v12 = Math.sqrt(v12 / 12);
+  let up = 0, dn = 0; for (let k = i - 13; k <= i; k++) { const d = b[k].close - b[k - 1].close; if (d > 0) up += d; else dn -= d; }
+  const rsi = up + dn > 0 ? up / (up + dn) * 100 : 50;
+  let av = 0; for (let k = i - 20; k < i; k++) av += b[k].value || 0;
+  av /= 20;
+  let hi = -Infinity, lo = Infinity; for (let k = i - 11; k <= i; k++) { hi = Math.max(hi, b[k].high); lo = Math.min(lo, b[k].low); }
+  const r3 = (c / b[i - 3].close - 1) * 100, r12 = (c / b[i - 12].close - 1) * 100;
+  const h = +String(b[i].t).slice(11, 13) || 0, ang = h / 24 * 2 * Math.PI;
+  const bt = btc?.get(b[i].t);
+  return [
+    clip(r3 / (vol * Math.sqrt(3)), -4, 4),
+    clip(r12 / (vol * Math.sqrt(12)), -4, 4),
+    (rsi - 50) / 15,
+    av > 0 ? clip(Math.log(((b[i].value || 0) + 1) / av), -2, 3) : 0,
+    hi > lo ? ((c - lo) / (hi - lo) - 0.5) * 2 : 0,
+    clip((c / ema - 1) * 100 / vol, -4, 4),
+    clip(Math.log(Math.max(v12, 0.01) / vol), -2, 2),
+    Number.isFinite(bt) ? clip(bt / 0.5, -4, 4) : 0,
+    Math.sin(ang), Math.cos(ang),
+  ];
+}
+function atrAt(b, i) {
+  let s = 0;
+  for (let k = i - 13; k <= i; k++) { const pc = b[k - 1].close; s += Math.max(b[k].high - b[k].low, Math.abs(b[k].high - pc), Math.abs(b[k].low - pc)); }
+  return s / 14 / b[i].close * 100;
+}
+// 우리 매도 규칙 그대로: 손절·목표(같은 봉이면 손절 먼저) · 20분(4봉) 점검에서 본전 못 넘으면 정리 · 60분이면 정리. 수익 % (비용 전)
+export function exitWalk(entry, next, stopPct, targetPct) {
+  const lo = entry * (1 - stopPct / 100), hi = entry * (1 + targetPct / 100);
+  const check = SCALP.checkMin / SCALP.barMin, max = SCALP.maxMin / SCALP.barMin;
+  for (let j = 0; j < Math.min(max, next.length); j++) {
+    const k = next[j];
+    if (k.open <= lo) return (k.open / entry - 1) * 100;
+    if (k.low <= lo) return -stopPct;
+    if (k.high >= hi) return targetPct;
+    if (j + 1 === check && (k.close / entry - 1) * 100 <= SCALP.keepPct) return (k.close / entry - 1) * 100;
+  }
+  const last = next[Math.min(max, next.length) - 1];
+  return last ? (last.close / entry - 1) * 100 : 0;
+}
+const btcMap = bars => {
+  const m = new Map(), d = (bars || []).slice(0, -1);
+  for (let i = 12; i < d.length; i++) m.set(d[i].t, (d[i].close / d[i - 12].close - 1) * 100);
+  return m;
+};
+// 장면 모음 만들기: series = [{ market, bars }] (bars: 합친 5분봉, 마지막은 진행 중). 결과 아는 봉만 (60분 뒤까지 있음)
+export function buildScenes(series, btcBars) {
+  const btc = btcMap(btcBars), rows = [], now = {};
+  const max = SCALP.maxMin / SCALP.barMin;
+  for (const { market, bars } of series || []) {
+    const b = (bars || []).slice(0, -1);
+    if (b.length < ANALOG.warm + 2) continue;
+    let ema = b[0].close; const a = 2 / 21;
+    for (let i = 1; i < b.length; i++) {
+      ema = b[i].close * a + ema * (1 - a);
+      if (i < ANALOG.warm) continue;
+      const f = featAt(b, i, ema, btc);
+      if (i + max < b.length) rows.push({ market, i, f, b, atr: atrAt(b, i) });
+      if (i === b.length - 1) now[market] = { f, atr: atrAt(b, i) };
+    }
+  }
+  return { rows, now };
+}
+const dist = (x, y) => { let s = 0; for (let k = 0; k < x.length; k++) { const d = x[k] - y[k]; s += W[k] * d * d; } return s; };
+// 한 코인의 지금 장면과 가장 비슷한 과거 장면 k개 → 지금 손절·목표·비용으로 승률·기대 수익
+export function analogOf(scenes, market, { stopPct, targetPct, rtPct }) {
+  const q = scenes?.now?.[market];
+  if (!q || !(stopPct > 0) || !(q.atr > 0)) return null;
+  const sR = stopPct / q.atr, tR = targetPct / q.atr;
+  const net = r => { const sh = sR * r.atr, th = tR * r.atr; return exitWalk(r.b[r.i].close, r.b.slice(r.i + 1, r.i + 1 + SCALP.maxMin / SCALP.barMin), sh, th) / sh * stopPct - rtPct; };
+  const ds = scenes.rows.map(r => [dist(q.f, r.f), r]).sort((a, b) => a[0] - b[0]);
+  const got = [];
+  for (const [d, r] of ds) {
+    if (got.length >= ANALOG.k) break;
+    if (got.some(g => g.r.market === r.market && Math.abs(g.r.i - r.i) < ANALOG.spread)) continue; // 같은 순간 겹쳐 세지 않기
+    got.push({ d, r, v: net(r) });
+  }
+  if (got.length < ANALOG.minN) return null;
+  const base = []; for (let j = 0; j < scenes.rows.length; j += ANALOG.baseEvery) base.push(net(scenes.rows[j]));
+  const avg = a => a.reduce((s, x) => s + x, 0) / (a.length || 1);
+  const ev = avg(got.map(g => g.v)), baseEv = avg(base);
+  return {
+    n: got.length, pWin: Math.round(got.filter(g => g.v > 0).length / got.length * 100), ev: +ev.toFixed(3),
+    baseEv: +baseEv.toFixed(3), edge: +(ev - baseEv).toFixed(3), coins: new Set(got.map(g => g.r.market)).size, pool: scenes.rows.length,
+  };
+}

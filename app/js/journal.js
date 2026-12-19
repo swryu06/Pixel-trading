@@ -1,5 +1,6 @@
 // 거래 일지 · 예측 채점 · 교훈 메모리
 import { load, save, append } from './store.js';
+import { exitWalk } from './analog.js';
 
 export const trades = () => load('journal', []);
 export const preds = () => load('preds', []);
@@ -401,42 +402,75 @@ export function dayRecap(date, mode) {
 }
 
 // ⚡ 스캘핑 시완 채점: 회의마다 본 코인의 추천 손절과 "20분 안 흔들림 손절 확률"을 기록 → 30분 뒤 5분봉으로 실제와 비교
-export const SIMCAL = { horizonMin: 30, noiseMin: 20, keep: 3000 };
+export const SIMCAL = { horizonMin: 30, noiseMin: 20, anMin: 60, keep: 3000 };
 export const simcal = () => load('simcal', []);
 export function recordSimScalp(snap, at = new Date().toISOString()) {
   const picked = new Set((snap.picks || []).map(p => p.market));
   const add = (snap.sim || []).filter(s => s.price && s.stopPct).map(s => {
     const r = s.stopMap?.rows?.find(x => x.stop === s.stopMap.recommend) || s.stopMap?.rows?.find(x => x.stop >= s.stopPct) || null;
     return { at, market: s.market, name: s.name, price: s.price, stop: s.stopPct, pNoise: r ? (r.pNoiseRaw ?? r.pNoise20) : null,
-      bo: !!(s.breakout && !s.breakout.late), weather: s.weather?.tier || null, hot: !!(s.hot && !s.top), picked: picked.has(s.market), ret30: null, hit20: null, hit30: null };
+      bo: !!(s.breakout && !s.breakout.late), weather: s.weather?.tier || null, hot: !!(s.hot && !s.top), picked: picked.has(s.market), ret30: null, hit20: null, hit30: null,
+      ...(s.knn ? { anP: s.knn.pWin, anEv: s.knn.ev, anBase: s.knn.baseEv, tgt: s.targetPct, rt: s.rtPct, anNet: null } : {}) };
   });
   if (add.length) save('simcal', [...simcal(), ...add].slice(-SIMCAL.keep));
   return add.length;
 }
 export async function scoreSimScalp(api, now = Date.now()) {
   const all = simcal();
-  const due = all.filter(r => r.ret30 == null && !r.expired && now - Date.parse(r.at) >= (SIMCAL.horizonMin + 5) * 60e3);
+  const age = r => now - Date.parse(r.at);
+  const due = all.filter(r => !r.expired && ((r.ret30 == null && age(r) >= (SIMCAL.horizonMin + 5) * 60e3) || (r.anNet === null && age(r) >= (SIMCAL.anMin + 5) * 60e3)));
   if (!due.length) return 0;
   const byM = {};
   for (const r of due) (byM[r.market] ||= []).push(r);
   let n = 0;
   for (const [m, list] of Object.entries(byM)) {
     let cs;
-    try { cs = (await api.candles(m, 5, 200)).map(k => ({ t: kstDate(k.candle_date_time_kst).getTime(), low: +k.low_price, close: +k.trade_price })).sort((a, b) => a.t - b.t); } catch { continue; }
+    try { cs = (await api.candles(m, 5, 200)).map(k => ({ t: kstDate(k.candle_date_time_kst).getTime(), open: +k.opening_price, high: +k.high_price, low: +k.low_price, close: +k.trade_price })).sort((a, b) => a.t - b.t); } catch { continue; }
     for (const r of list) {
       const t0 = Date.parse(r.at), lo = r.price * (1 - r.stop / 100);
       // 기록 시각 다음 봉부터 (그 봉이 이미 지난 움직임을 품지 않게)
       const win = mins => cs.filter(k => k.t >= t0 && k.t < t0 + mins * 60e3);
-      const w30 = win(SIMCAL.horizonMin), w20 = win(SIMCAL.noiseMin);
-      if (w30.length < SIMCAL.horizonMin / 5 - 1) { if (now - t0 > 16 * 3600e3) r.expired = true; continue; }
-      r.ret30 = +((w30.at(-1).close / r.price - 1) * 100).toFixed(2);
-      r.hit20 = w20.some(k => k.low <= lo);
-      r.hit30 = w30.some(k => k.low <= lo);
-      n++;
+      if (r.ret30 == null) {
+        const w30 = win(SIMCAL.horizonMin), w20 = win(SIMCAL.noiseMin);
+        if (w30.length < SIMCAL.horizonMin / 5 - 1) { if (now - t0 > 16 * 3600e3) r.expired = true; continue; }
+        r.ret30 = +((w30.at(-1).close / r.price - 1) * 100).toFixed(2);
+        r.hit20 = w20.some(k => k.low <= lo);
+        r.hit30 = w30.some(k => k.low <= lo);
+        n++;
+      }
+      // 🔎 비슷한 장면 예측 채점: 그때 추천 손절·목표·비용으로 우리 매도 규칙(20분 점검·60분 정리)을 실제 봉에 따라감
+      if (r.anNet === null && now - t0 >= (SIMCAL.anMin + 5) * 60e3) {
+        const w60 = win(SIMCAL.anMin);
+        if (w60.length >= SIMCAL.anMin / 5 - 1) { r.anNet = +(exitWalk(r.price, w60, r.stop, r.tgt) - (r.rt || 0)).toFixed(3); n++; }
+        else if (now - t0 > 16 * 3600e3) r.anNet = undefined;
+      }
     }
   }
   save('simcal', all);
   return n;
+}
+// 🔎 비슷한 장면 예측 보정: 채점된 기록에서 예측 승률 구간별 실제 승률 · 기대 수익 치우침을 보고 지금 예측을 실제 쪽으로 당김
+//  당기는 정도 = 건수 / (건수 + 30) (기록이 적으면 거의 안 당김)
+export const AN_CAL = { bands: [[0, 40], [40, 50], [50, 60], [60, 101]], k: 30, last: 600 };
+let anMemo = { at: 0, v: null };
+export function anCalib(list = null, now = Date.now()) {
+  if (!list && anMemo.v && now - anMemo.at < 10 * 60e3) return anMemo.v;
+  const x = (list || simcal()).filter(r => Number.isFinite(r.anNet) && r.anP != null).slice(-AN_CAL.last);
+  const bands = AN_CAL.bands.map(([a, b]) => {
+    const g = x.filter(r => r.anP >= a && r.anP < b);
+    return { band: `${a}~${Math.min(b, 100)}%`, a, b, n: g.length, pred: g.length ? Math.round(g.reduce((s, r) => s + r.anP, 0) / g.length) : null, real: g.length ? Math.round(g.filter(r => r.anNet > 0).length / g.length * 100) : null,
+      avg: g.length ? +(g.reduce((s, r) => s + r.anNet, 0) / g.length).toFixed(3) : null };
+  });
+  const evBias = x.length ? x.reduce((s, r) => s + (r.anNet - r.anEv), 0) / x.length : 0;
+  const v = { n: x.length, bands, evBias: +evBias.toFixed(3), w: +(x.length / (x.length + AN_CAL.k)).toFixed(2) };
+  if (!list) anMemo = { at: now, v };
+  return v;
+}
+export function anCalibrate(an, cal = anCalib()) {
+  if (!an) return an;
+  const b = cal.bands.find(x => an.pWin >= x.a && an.pWin < x.b);
+  const wb = b?.n ? b.n / (b.n + AN_CAL.k) : 0;
+  return { ...an, pWinCal: Math.round(an.pWin + (b?.n ? (b.real - b.pred) * wb : 0)), evCal: +(an.ev + cal.evBias * cal.w).toFixed(3), calN: cal.n };
 }
 // 🎯 흔들림 예측 보정 배수: 채점된 최근 1000건(200건 이상일 때) 실제 손절 비율 ÷ 예측 평균 (0.5~1.2). 예측은 보정 전 값으로 기록
 export const NOISE_CAL = { minN: 200, lo: 0.5, hi: 1.2 };
@@ -458,7 +492,7 @@ export function simScalpCard(list = simcal()) {
     const g = cal.filter(r => r.pNoise >= a && r.pNoise < b);
     return { band: `${a}~${Math.min(b, 100)}%`, n: g.length, pred: g.length ? Math.round(g.reduce((s, r) => s + r.pNoise, 0) / g.length) : null, real: g.length ? Math.round(g.filter(r => r.hit20).length / g.length * 100) : null };
   });
-  return { n: x.length, picked: grp(r => r.picked), other: grp(r => !r.picked), bo: grp(r => r.bo), noBo: grp(r => !r.bo), stopHit30: x.length ? Math.round(x.filter(r => r.hit30).length / x.length * 100) : null, bands };
+  return { n: x.length, picked: grp(r => r.picked), other: grp(r => !r.picked), bo: grp(r => r.bo), noBo: grp(r => !r.bo), stopHit30: x.length ? Math.round(x.filter(r => r.hit30).length / x.length * 100) : null, bands, an: anCalib(list) };
 }
 
 // 🧭 매수 유형별 성적 → 지는 유형 자동 끄기

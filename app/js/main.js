@@ -456,6 +456,13 @@ function replay(m) {
   };
   next(); replayT = setInterval(next, 3200);
 }
+// 🔎 비슷한 장면 예측 vs 60분 뒤 실제 (같은 손절·목표·20분 점검 규칙, 비용 뺀 값)
+function anCardHtml(a) {
+  if (!a?.n) return '<p class="note">🔎 비슷한 장면 예측: 아직 채점 전이에요 (예측하고 65분쯤 뒤부터 쌓임).</p>';
+  const p = v => v == null ? '—' : (v > 0 ? '+' : '') + v + '%';
+  return `<table class="sb"><tr><th>🔎 장면 예측 승률</th><th>건수</th><th>예측</th><th>실제</th><th>실제 평균</th></tr>${a.bands.map(b => `<tr><td>${b.band}</td><td>${b.n}</td><td>${b.pred ?? '—'}%</td><td>${b.real ?? '—'}%</td><td class="${signCls(b.avg)}">${p(b.avg)}</td></tr>`).join('')}</table>
+<p class="note">🔎 예측 평균이 실제보다 ${a.evBias > 0 ? '낮게' : '높게'} 나와요 (평균 ${p(a.evBias)}p 차이, ${a.n}건). 지금 예측에 ${Math.round(a.w * 100)}% 반영해서 당겨요. 높은 구간의 실제 평균이 낮은 구간보다 꾸준히 높아야 시완 장면 찾기가 쓸모 있어요.</p>`;
+}
 // ⚡ 스캘핑 시완 성적표: 30분 뒤 수익 · 흔들림 손절 예측 vs 실제
 function scalpSimCard(c, pct) {
   if (!c.n) return '<p class="empty">아직 채점된 기록이 없습니다. 스캘핑 분석이 돌고 35분쯤 지나면 쌓입니다.</p>';
@@ -467,7 +474,7 @@ function scalpSimCard(c, pct) {
     : '✓ 흔들림 손절 예측이 실제와 15%p 안으로 맞아요. 추천 손절을 믿어도 됩니다.';
   return `<div class="grid3">${cell('회의 후보 → 30분 뒤', c.picked)}${cell('안 고른 코인 → 30분 뒤', c.other)}${cell('박스 돌파 → 30분 뒤', c.bo)}</div>
 <table class="sb"><tr><th>흔들림 예측</th><th>건수</th><th>예측</th><th>실제 (20분 안 손절)</th></tr>${c.bands.map(b => `<tr><td>${b.band}</td><td>${b.n}</td><td>${b.pred ?? '—'}%</td><td>${b.real ?? '—'}%</td></tr>`).join('')}</table>
-<p class="note">${verdict}<br>추천 손절이 30분 안에 걸린 비율 ${c.stopHit30 ?? '—'}%<br>${(() => { const f = J.noiseFactor(); return f.x !== 1 ? `🎯 보정 ×${f.x} 적용 중: 시완 예측이 실제보다 ${f.x < 1 ? '겁이 많아' : '낙관적이라'} 추천 손절을 고를 때 흔들림 확률에 ×${f.x}를 곱합니다 (최근 ${f.n}건 기준, 표의 예측은 보정 전).` : `🎯 흔들림 보정: 채점 ${f.n}/${J.NOISE_CAL.minN}건 (모이면 자동 보정)`; })()}</p>`;
+${anCardHtml(c.an)}<p class="note">${verdict}<br>추천 손절이 30분 안에 걸린 비율 ${c.stopHit30 ?? '—'}%<br>${(() => { const f = J.noiseFactor(); return f.x !== 1 ? `🎯 보정 ×${f.x} 적용 중: 시완 예측이 실제보다 ${f.x < 1 ? '겁이 많아' : '낙관적이라'} 추천 손절을 고를 때 흔들림 확률에 ×${f.x}를 곱합니다 (최근 ${f.n}건 기준, 표의 예측은 보정 전).` : `🎯 흔들림 보정: 채점 ${f.n}/${J.NOISE_CAL.minN}건 (모이면 자동 보정)`; })()}</p>`;
 }
 function renderRecord() {
   const hz = `${engine.horizonH()}시간`; // 채점 시점: 스캘핑 1시간 · 일반 4시간
@@ -649,7 +656,7 @@ function fillForm() {
   f.elements.breakerHardStop.value = String(!!c.breakerHardStop);
   f.elements.simGate.value = String(c.simGate !== false);
   f.elements.teamCheck.value = String(c.teamCheck !== false); f.elements.nearFill.value = String(!!c.nearFill);
-  f.elements.maxReview.value = String(c.secondLook === false ? 1 : (c.maxReview ?? 2)); f.elements.waitEntry.value = String(c.waitEntry !== false); f.elements.protect.value = String(c.protect !== false); f.elements.sellMeet.value = String(c.sellMeet !== false); f.elements.social.value = String(c.social !== false); f.elements.riskTeam.value = String(c.riskTeam !== false); f.elements.upbit.value = String(c.upbit !== false); for (const k of ['scoreSize', 'binance', 'btcGuard', 'confCalib', 'slipLearn', 'strongBonus', 'scout', 'entryAuto', 'meetGate', 'timingProbe', 'strongFast', 'review', 'upGate', 'confirmEntry', 'codeCrew', 'autoTune']) f.elements[k].value = String(c[k] !== false); f.elements.dipWait.value = String(c.dipWait === true); f.elements.tradeReflect.value = String(c.tradeReflect === true);
+  f.elements.maxReview.value = String(c.secondLook === false ? 1 : (c.maxReview ?? 2)); f.elements.waitEntry.value = String(c.waitEntry !== false); f.elements.protect.value = String(c.protect !== false); f.elements.sellMeet.value = String(c.sellMeet !== false); f.elements.social.value = String(c.social !== false); f.elements.riskTeam.value = String(c.riskTeam !== false); f.elements.upbit.value = String(c.upbit !== false); for (const k of ['analog', 'scoreSize', 'binance', 'btcGuard', 'confCalib', 'slipLearn', 'strongBonus', 'scout', 'entryAuto', 'meetGate', 'timingProbe', 'strongFast', 'review', 'upGate', 'confirmEntry', 'codeCrew', 'autoTune']) f.elements[k].value = String(c[k] !== false); f.elements.dipWait.value = String(c.dipWait === true); f.elements.tradeReflect.value = String(c.tradeReflect === true);
   for (const a of AM) f.elements['am-' + a].value = c.agentModels?.[a] || S.DEFAULT_SETTINGS.agentModels[a];
   f.elements.always.value = String(!!c.schedule.always);
   f.elements.wdS.value = c.schedule.weekday[0]; f.elements.wdE.value = c.schedule.weekday[1];
@@ -686,7 +693,7 @@ $('#settings').onsubmit = ev => {
   c.breakerHardStop = f.elements.breakerHardStop.value === 'true';
   c.simGate = f.elements.simGate.value !== 'false';
   c.teamCheck = f.elements.teamCheck.value !== 'false'; c.nearFill = f.elements.nearFill.value === 'true';
-  c.maxReview = +f.elements.maxReview.value; delete c.secondLook; c.waitEntry = f.elements.waitEntry.value !== 'false'; c.protect = f.elements.protect.value !== 'false'; c.sellMeet = f.elements.sellMeet.value !== 'false'; c.social = f.elements.social.value !== 'false'; c.riskTeam = f.elements.riskTeam.value !== 'false'; c.upbit = f.elements.upbit.value !== 'false'; for (const k of ['scoreSize', 'binance', 'btcGuard', 'confCalib', 'slipLearn', 'strongBonus', 'scout', 'entryAuto', 'meetGate', 'timingProbe', 'strongFast', 'review', 'upGate', 'confirmEntry', 'codeCrew', 'autoTune']) c[k] = f.elements[k].value !== 'false'; c.dipWait = f.elements.dipWait.value === 'true'; c.tradeReflect = f.elements.tradeReflect.value === 'true';
+  c.maxReview = +f.elements.maxReview.value; delete c.secondLook; c.waitEntry = f.elements.waitEntry.value !== 'false'; c.protect = f.elements.protect.value !== 'false'; c.sellMeet = f.elements.sellMeet.value !== 'false'; c.social = f.elements.social.value !== 'false'; c.riskTeam = f.elements.riskTeam.value !== 'false'; c.upbit = f.elements.upbit.value !== 'false'; for (const k of ['analog', 'scoreSize', 'binance', 'btcGuard', 'confCalib', 'slipLearn', 'strongBonus', 'scout', 'entryAuto', 'meetGate', 'timingProbe', 'strongFast', 'review', 'upGate', 'confirmEntry', 'codeCrew', 'autoTune']) c[k] = f.elements[k].value !== 'false'; c.dipWait = f.elements.dipWait.value === 'true'; c.tradeReflect = f.elements.tradeReflect.value === 'true';
   c.coinMode = f.elements.coinMode.value === 'only' ? 'only' : 'auto';
   c.sound = f.elements.sound.value;
   for (const k of NUMS) { const v = Number(f.elements[k].value); if (!Number.isFinite(v)) continue; if (k in c.schedule) c.schedule[k] = v; else c[k] = v; }

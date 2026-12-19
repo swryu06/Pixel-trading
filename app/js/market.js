@@ -2,7 +2,8 @@
 import { binancePrices, binanceDerivs } from './bithumb.js';
 import { normCandles, features, bookImbalance, kimchi, quickScore, scalpFeatures } from './ta.js';
 import { riskOf, relativeOf } from '../vendor/upstream.mjs';
-import { roundTrip, noiseFactor } from './journal.js';
+import { roundTrip, noiseFactor, anCalibrate } from './journal.js';
+import { buildScenes, analogOf } from './analog.js';
 import { simCoin, isScalp, simScalpRef, mergeBars, breakoutStats, HOT_MULT } from './sim.js';
 
 // 일봉 → TradingAgents riskOf/relativeOf 입력 (코인은 1년 365일)
@@ -78,6 +79,8 @@ export async function mapLimit(items, n, fn) {
   return out;
 }
 export const MIN_PICKS = 3;
+// 🔎 비슷한 장면 점수는 순서를 살짝만 바꿈 (기준선보다 0.3%p 나으면 +0.5, 나쁘면 -0.5까지). 막지는 않음
+export const knnTie = k => k?.n ? Math.max(-0.5, Math.min(0.5, ((k.evCal ?? k.ev) - k.baseEv) / 0.3 * 0.5)) : 0;
 // 팀 눈높이 사전 검사 (AI 0원): SIM은 통과해도 팀이 늘 거절하는 모양(1시간 하락 추세, 과열, 롱 과열, 비트코인 급락장)은
 // 회의 전에 걸러서 "열린 회의는 대부분 매수로" 이어지게 합니다.
 export function teamCheck(f, deriv, btcChg24h, cfg = {}) {
@@ -132,7 +135,7 @@ export async function snapshot(api, cfg, log = () => {}, { minutesLeft = 240, ho
 
   const usdt = byM['KRW-USDT'] ? +byM['KRW-USDT'].trade_price : null;
   const btc = byM['KRW-BTC'];
-  const scored = [], allBars = [];
+  const scored = [], allBars = [], series = [];
   const rtOf = (spc, m) => roundTrip(cfg, m, spc); // 미끄러짐은 실전 체결 기록으로 (코인별, 호가 차이와 중복 없이)
   await mapLimit(pool, 6, async m => {
     try {
@@ -144,7 +147,7 @@ export async function snapshot(api, cfg, log = () => {}, { minutesLeft = 240, ho
       if (scalp) { // ⚡ 스캘핑: 시완은 관문이 아니라 참고 자료 (5분봉 최근 약 3일의 실제 움직임)
         const c5 = normCandles(await api.candles(m, 5, 200));
         const bars = await history5(api, m, c5);
-        allBars.push(bars);
+        allBars.push(bars); series.push({ market: m, bars });
         const sim = { ...simScalpRef(bars, rtOf(spc, m), f.price, noiseFactor().x), price: f.price, atr: f.atrPct, spread: spc, hot: !!sp?.hot.includes(m), top: !!sp?.top.includes(m) };
         const fo = focus.find(x => x.market === m);
         if (fo?.breakout && !sim.breakout) sim.breakout = fo.breakout; // 박스 돌파로 불렀으면 그때 본 돌파
@@ -154,8 +157,17 @@ export async function snapshot(api, cfg, log = () => {}, { minutesLeft = 240, ho
       scored.push({ market: m, name: names[m] || m, f, q: quickScore(f), fav: fav.includes(m), sim: { ...simCoin(c15, f, cfg, minutesLeft, c60, spc, null), price: f.price, atr: f.atrPct, spread: spc } });
     } catch (e) { log(`${m} 차트 실패: ${e.message}`); }
   });
+  // 🔎 시완 비슷한 장면 찾기: 모든 후보 코인의 최근 약 3일에서 지금과 비슷했던 순간 → 우리 매도 규칙으로 승률·기대 수익 (채점 기록으로 보정)
+  if (scalp && cfg.analog !== false && series.length) {
+    try {
+      let btcBars = series.find(x => x.market === 'KRW-BTC')?.bars;
+      if (!btcBars) btcBars = await history5(api, 'KRW-BTC', normCandles(await api.candles('KRW-BTC', 5, 200))).catch(() => null);
+      const scenes = buildScenes(series, btcBars);
+      for (const s of scored) if (s.sim?.scalp) s.sim.knn = anCalibrate(analogOf(scenes, s.market, s.sim));
+    } catch (e) { log(`시완 비슷한 장면 계산 실패: ${e.message}`); }
+  }
   // ⚡ 스캘핑 순서: 박스 돌파로 부른 코인 → 막 돌파 중(늦지 않음, 거래대금 큰 순) → 차트 점수. 고른 코인은 조금 앞으로
-  const rank = s => (s.focus ? 100 : 0) + (s.sim.breakout && !s.sim.breakout.late ? 10 + s.sim.breakout.volX : 0) + s.q + (s.fav ? 0.3 : 0);
+  const rank = s => (s.focus ? 100 : 0) + (s.sim.breakout && !s.sim.breakout.late ? 10 + s.sim.breakout.volX : 0) + s.q + (s.fav ? 0.3 : 0) + knnTie(s.sim.knn);
   scored.sort((a, b) => scalp ? rank(b) - rank(a) : (b.q + (b.fav ? 0.3 : 0)) - (a.q + (a.fav ? 0.3 : 0)));
   const boStats = scalp ? breakoutStats(allBars, roundTrip(cfg, undefined, 0.1)) : null;
   // SIM 관문: 시뮬에서 승산 있는 코인만 회의에 올림 (순서는 차트 점수 순 그대로. 기대 수익 0.0x% 차이는 시뮬 오차라 순위에 안 씀)

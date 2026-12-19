@@ -88,6 +88,7 @@ export function simRefOf(p) {
     breakout: s.breakout ? { boxTop: s.breakout.boxHi, abovePct: s.breakout.upPct, valueX: s.breakout.volX, late: s.breakout.late } : null,
     weather: s.weather ? { word: s.weather.word, pctile: s.weather.pctile, sizeX: s.weather.mult } : null,
     hotNotTop20: !!p.hot, sizeX: p.sizeMult ?? 1,
+    similarScenes: s.knn ? { n: s.knn.n, coins: s.knn.coins, winRate: s.knn.pWin, avgNet: s.knn.ev, winRateCal: s.knn.calN ? s.knn.pWinCal : undefined, avgNetCal: s.knn.calN ? s.knn.evCal : undefined, scored: s.knn.calN || undefined, baselineAvg: s.knn.baseEv, edge: s.knn.edge } : null,
     breakoutRecord: st?.n ? { note: '최근 3일 박스 돌파 때마다 기계적으로 샀을 때 30분 성적 (비용 뺀 값). 체결·거래대금으로 가짜 돌파를 걸러 내기 전의 숫자', n: st.n, avg30m: st.avg, winRate: st.winRate, enough: st.enough } : null,
   };
 }
@@ -102,6 +103,7 @@ export const ZEN_EFFORT = 'medium';
 export const DATA_GUIDE = `[자료 읽는 법]
 - simRef: 시완 참고 자료 (최근 약 3일 실제 5분봉, 비용 뺀 값 %). 매수를 막는 관문이 아님. 주 용도는 손절 폭 고르기.
 - simRef.stopTable 의 baselineAvgAnyEntry 는 "최근 3일 동안 아무 때나 5분마다 샀다면" 평균입니다. 아무 때나 사면 평균은 0 근처라 수수료만큼 거의 늘 마이너스이고, 어느 코인·어느 때나 비슷합니다. 이번 신호에 대한 예측이 아니므로 이 숫자가 마이너스라는 것만으로 사지 말자는 근거로 쓰지 마세요. 지금 신호(돌파·체결·차트·수급)가 이 기준선보다 나은지로 판단하세요.
+- simRef.similarScenes: 여러 코인 최근 3일에서 지금과 차트 모양·거래대금·비트코인 흐름·시간대가 가장 비슷했던 순간들에 같은 손절·목표로 샀다면 (비용 뺀 값 %). winRateCal·avgNetCal 은 실제 채점으로 보정한 값 (있으면 이걸 우선). edge = 기준선(아무 때나 샀을 때)보다 얼마나 나은지. 체결·호가는 반영 안 됨. 참고 자료일 뿐 단독 근거로 쓰지 마세요.
 - simRef.breakoutRecord: 최근 3일 박스 돌파 때마다 기계적으로 샀을 때 30분 성적 (비용 뺀 값). 체결·거래대금으로 가짜 돌파를 걸러 내기 전의 숫자.
 - sim: SIM 몬테카를로·과거 비슷한 순간 (수수료 뺀 값, %).
 - tape: 하준(체결·호가) 최근 3분, 코드 계산.`;
