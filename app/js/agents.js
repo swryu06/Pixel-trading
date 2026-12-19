@@ -383,7 +383,10 @@ export async function runResearch(llm, ctx, io) {
   // 💸 0) AI 부르기 전에 코드 점수 먼저: 코드 직원(재윤·헌재·하준)·차트·시완 장면 점수에, AI 직원(민재·기찬·영민)이 평소 주는 높은 점수(최근 상위 5%)를
   //  다 받는다고 쳐도 가장 낮은 기준(1점)에 못 닿으면 AI 회의를 열지 않음 (AI 0원)
   let kPre = null;
-  if (sc && cc && ctx.cfg.preCheck !== false && ctx.snap.picks.length && ctx.tapeRead) {
+  // 🔁 재회의: 애널리스트 단계(전단계)는 아까 자료 그대로 쓰고(AI 0원) 회의실(토론→판정→계획→리스크→최종)만 지금 가격으로 다시
+  const pr = ctx.prior || null;
+  if (pr) io.say('ZEN', '🔁 재회의: 애널리스트 자료는 아까 회의 것 그대로 쓰고(AI 0원), 지금 가격으로 회의실 토론부터 다시 합니다.');
+  if (!pr && sc && cc && ctx.cfg.preCheck !== false && ctx.snap.picks.length && ctx.tapeRead) {
     const W0 = a => (ctx.weights?.[a]?.n >= 8 ? ctx.weights[a].w : 1);
     kPre = await ctx.tapeRead().catch(() => ({ summary: '', items: [] }));
     for (const p of ctx.snap.picks) if (kPre.data?.[p.market]) p.tape = kPre.data[p.market];
@@ -400,9 +403,9 @@ export async function runResearch(llm, ctx, io) {
     }
   }
   // 1) 애널리스트 (NOVA 먼저 시작하고 나머지는 동시에). 커뮤니티 자료도 미리 받아 둠 (VIBE가 씀)
-  const cmP = community(ctx.snap.picks, { cfg: ctx.cfg, withSocial: ctx.cfg?.social !== false, ...(ctx.communityFetch ? { fetchImpl: ctx.communityFetch } : {}) }).catch(() => null);
-  ['NOVA', 'TARO', ...(cc ? [] : ['DIANA', 'LEVI'])].forEach(a => io.busy(a, true));
-  const novaP = nova(llm, ctx).then(r => {
+  const cmP = pr ? Promise.resolve(null) : community(ctx.snap.picks, { cfg: ctx.cfg, withSocial: ctx.cfg?.social !== false, ...(ctx.communityFetch ? { fetchImpl: ctx.communityFetch } : {}) }).catch(() => null);
+  if (!pr) ['NOVA', 'TARO', ...(cc ? [] : ['DIANA', 'LEVI'])].forEach(a => io.busy(a, true));
+  const novaP = pr ? Promise.resolve(pr.n) : nova(llm, ctx).then(r => {
     note('NOVA', { summary: r.summary, sections: [
       { h: '오늘 시장 분위기', items: r.mood ? [{ t: r.mood }] : [] },
       { h: r.src === 'rss' ? '받은 기사 (🟢호재 🔴악재 ⚪중립)' : '찾아본 뉴스·공지', items: r.news.map(x => ({ t: (x.sentiment ? `${SENT_ICON[x.sentiment] || ''} ${x.sentiment}${x.impact === '큼' ? '·영향 큼' : ''} | ` : '') + x.title, sub: [x.source, x.time, x.market && x.market !== '*' ? coinName(ctx, x.market) : ''].filter(Boolean).join(' · '), body: x.summary, url: x.url })) },
@@ -411,14 +414,14 @@ export async function runResearch(llm, ctx, io) {
     io.busy('NOVA', false); io.say('NOVA', r.summary + (r.mode === 'light' && !r.failed ? ' (1시간 안에 정리한 뉴스에 새 소식만 더함)' : r.mode === 'reuse' ? ' (새 기사 없음: 지난 정리 그대로, AI 0원)' : r.mode === 'rss' ? ` (한국 언론 RSS 기사 ${r.news.length}건 · 🟢${r.news.filter(x => x.sentiment === '호재').length} 🔴${r.news.filter(x => x.sentiment === '악재').length})` : '')); return r;
   });
   // 🧾 하준(TAPE): 체결·호가 (코드 계산, AI 0원). ⚡스캘핑에서만 (ctx.tapeRead)
-  if (ctx.tapeRead) io.busy('TAPE', true);
-  const kP = ctx.tapeRead ? (kPre ? Promise.resolve(kPre) : ctx.tapeRead()).then(r => {
+  if (ctx.tapeRead && !pr) io.busy('TAPE', true);
+  const kP = pr ? Promise.resolve(pr.k || null) : ctx.tapeRead ? (kPre ? Promise.resolve(kPre) : ctx.tapeRead()).then(r => {
     for (const p of ctx.snap.picks) if (r.data?.[p.market]) p.tape = r.data[p.market];
     note('TAPE', analystNote(ctx, r, '체결·호가로 본 점수 (코드 계산, AI 0원)'));
     io.busy('TAPE', false); if (r.summary) io.say('TAPE', r.summary); return r;
   }).catch(e => { io.busy('TAPE', false); io.say('TAPE', `체결 내역을 보지 못했습니다 (${e.message}). 이번엔 빠질게요.`); return { summary: '', items: [] }; }) : Promise.resolve(null);
   let taroR = null;
-  const [t, d, l] = await Promise.all([
+  const [t, d, l] = pr ? [pr.t, pr.d, pr.l] : await Promise.all([
     taro(llm, ctx).then(r => { note('TARO', analystNote(ctx, r, '차트로 본 코인별 점수')); taroR = r; io.busy('TARO', false); io.say('TARO', r.summary); return r; }),
     (cc ? Promise.resolve(dianaCode(ctx)) : diana(llm, ctx)).then(r => { note('DIANA', analystNote(ctx, r, `호가·거래대금·김프로 본 점수${cc ? ' (코드 계산, AI 0원)' : ''}`)); io.busy('DIANA', false); io.say('DIANA', r.summary); return r; }),
     (cc ? Promise.resolve(leviCode(ctx)) : reuseOr(ctx, 'LEVI', () => levi(llm, ctx))).then(r => { note('LEVI', analystNote(ctx, r, `펀딩비·미결제약정·롱숏으로 본 점수${cc ? ' (코드 계산, AI 0원)' : ''}`)); io.busy('LEVI', false); io.say('LEVI', r.summary); return r; })
@@ -427,10 +430,10 @@ export async function runResearch(llm, ctx, io) {
   const n = await novaP;
   const k = await kP;
   const REG = { risk_on: '위험 선호', neutral: '중립', risk_off: '위험 회피' };
-  io.busy('VIBE', true);
+  if (!pr) io.busy('VIBE', true);
   const cm = await cmP;
-  const v = await reuseOr(ctx, 'VIBE', () => vibe(llm, ctx, n.mood, cm));
-  note('VIBE', { summary: v.summary, sections: [
+  const v = pr ? pr.v : await reuseOr(ctx, 'VIBE', () => vibe(llm, ctx, n.mood, cm));
+  if (!pr) note('VIBE', { summary: v.summary, sections: [
     { h: `시장 판정: ${REG[v.regime] || v.regime}`, items: (v.evidence || []).map(e => ({ t: e })) },
     ...analystNote(ctx, v, '🗣 코인별 커뮤니티 점수').sections,
     { h: '받은 커뮤니티 자료', items: cm?.ok ? [
@@ -440,7 +443,7 @@ export async function runResearch(llm, ctx, io) {
       ...((cm.socialStatus || []).length ? [{ t: '커뮤니티 글 출처', sub: cm.socialStatus.map(s => `${s.ok ? '✓' : '✗'} ${s.name}${s.ok ? '' : ` (${s.err})`}`).join(' / ') }] : []),
       ...(cm.errors.length ? [{ t: '못 받은 것', sub: cm.errors.join(' / ') }] : []),
     ] : [{ t: '커뮤니티 자료를 받지 못했습니다 (모름 → 0점)' }] }] });
-  io.busy('VIBE', false); io.say('VIBE', v.summary);
+  if (!pr) { io.busy('VIBE', false); io.say('VIBE', v.summary); }
   tagEvidence('T', t, ev); tagEvidence('D', d, ev); tagEvidence('N', n, ev); tagEvidence('L', l, ev); tagEvidence('C', v, ev); if (k) tagEvidence('K', k, ev);
   (v.evidence || []).forEach(e => ev.push({ id: `V${ev.length + 1}`, market: '*', text: e }));
 
@@ -564,7 +567,7 @@ export async function runResearch(llm, ctx, io) {
       } catch (e) { io.say('BLITZ', `대기 작전 가격을 못 정했습니다 (${e.message || e}).`); return null; }
       finally { io.busy('BLITZ', false); }
     };
-    if (z.verdict !== 'BUY') return { ...out, decision: z.verdict === 'AVOID' ? 'AVOID' : 'HOLD', reason: 'zen', wait: z.verdict === 'HOLD' ? await timingWait(z, '도현') : null };
+    if (z.verdict !== 'BUY') return { ...out, decision: z.verdict === 'AVOID' ? 'AVOID' : 'HOLD', reason: 'zen', wait: z.verdict === 'HOLD' && !ctx.willReMeet?.(top.market, top.total, need) ? await timingWait(z, '도현') : null }; // 🔁 곧 재회의할 코인은 대기 작전을 안 걸음
 
     // 5) BLITZ 트레이더 계획
     io.busy('BLITZ', true);
@@ -649,7 +652,7 @@ export async function runResearch(llm, ctx, io) {
     io.busy('ACE', false); io.say('ACE', `${a.summary} (최종: ${VERDICT_KO[a.decision] || a.decision}, 확신 ${Math.round(pct100(a.confidence))}%${a.decision === 'BUY' ? `, 크기 ×${a.size_multiplier}` : ''})`);
     out.guardMult = a.size_multiplier;
     out.ace = a;
-    return { ...out, plan, guard: g, ace: a, decision: a.decision, reason: 'ace', wait: a.decision === 'HOLD' ? await timingWait(a, '승우') : null };
+    return { ...out, plan, guard: g, ace: a, decision: a.decision, reason: 'ace', wait: a.decision === 'HOLD' && !(ctx.willReMeet?.(top.market, top.total, need) && Object.values(views || {}).filter(x => x?.approve === false).length < 2) ? await timingWait(a, '승우') : null };
   };
 
   // 1순위가 떨어지면, 점수 기준을 넘은 다음 순위도 같은 기준으로 심사 (기준은 낮추지 않음, 통과하면 바로 멈춤)

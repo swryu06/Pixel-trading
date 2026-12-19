@@ -57,7 +57,7 @@ test('🔁 고득점인데 결론이 애매(도현 관망·확신 조금 부족)
   ({ e } = await engine()); e.planReMeet(res(need + 0.5), 'zen'); assert.equal(e.st.reMeet, null);
   ({ e } = await engine()); e.planReMeet(res(need + 2, { zen: { verdict: 'AVOID' } }), 'zen'); assert.equal(e.st.reMeet, null);
   ({ e } = await engine()); e.planReMeet(res(need + 2), 'buy'); assert.equal(e.st.reMeet, null);
-  ({ e } = await engine()); e.meetKind = 'remeet'; e.planReMeet(res(need + 2), 'zen'); assert.equal(e.st.reMeet, null);
+  ({ e } = await engine()); e.via = 'remeet'; e.planReMeet(res(need + 2), 'zen'); assert.equal(e.st.reMeet, null);
   ({ e } = await engine()); e.planReMeet(res(need + 2, { zen: { verdict: 'BUY' }, ace: { decision: 'BUY', confidence: e.needConf() - 5 } }), 'conf'); assert.equal(e.st.reMeet.why.includes('확신'), true);
   ({ e } = await engine()); e.planReMeet(res(need + 2, { zen: { verdict: 'BUY' }, ace: { decision: 'BUY', confidence: e.needConf() - 30 } }), 'conf'); assert.equal(e.st.reMeet, null);
   ({ e } = await engine()); e.planReMeet(res(need + 2, { zen: { verdict: 'BUY' }, ace: { decision: 'HOLD', confidence: 40 }, guard: { team: { AGGR: { approve: true }, NEUT: { approve: false }, CONS: { approve: false } } } }), 'ace'); assert.equal(e.st.reMeet, null); // 리스크 팀 둘 반대 보류는 재회의 안 함
@@ -74,4 +74,29 @@ test('⚠ 산 직후 10분 안 손절이 많은 상황 태그 · 📊 존버 비
   const h = J.hodlCompare(1.1e6, 9e7, { at: '2026-12-19T00:00:00Z', eq: 1e6, btc: 1e8, mode: 'live' });
   assert.equal(h.myPct, 10); assert.equal(h.btcPct, -10); assert.equal(h.hodl, 9e5); assert.equal(h.diff, 2e5);
   assert.equal(J.hodlCompare(1e6, 1e8, null), null);
+});
+
+test('🔁 재회의는 회의실만 (애널리스트 자료는 아까 것) · 재회의할 코인은 대기 작전 안 걸음', async () => {
+  const { e } = await engine();
+  e.via = 'meet';
+  const need = scoreNeed('risk_on');
+  assert.equal(e.willReMeet('KRW-A', need + 2, need), true);
+  assert.equal(e.willReMeet('KRW-A', need + 0.5, need), false);
+  const an = { t: { summary: 't', items: [{ market: 'KRW-A', score: 2 }, { market: 'KRW-B', score: 1 }] }, d: { items: [] }, n: { items: [], mood: '' }, l: { items: [] }, v: { regime: 'risk_on', summary: 'v', items: [] }, k: null };
+  e.planReMeet({ regime: 'risk_on', market: 'KRW-A', analysts: an, board: [{ market: 'KRW-A', name: '에이', total: need + 2 }], zen: { verdict: 'HOLD' } }, 'zen');
+  assert.deepEqual(e.reMeetPrior.an.t.items.map(i => i.market), ['KRW-A']); assert.equal(e.reMeetPrior.an.t.reused, true);
+  e.via = 'remeet'; assert.equal(e.willReMeet('KRW-A', need + 2, need), false); // 재회의 결과로는 또 재회의 안 함
+  // 회의실만: 애널리스트 AI(민재·기찬·영민)는 안 부름, 대기 작전도 안 검
+  const called = [];
+  const pick = { market: 'KRW-A', name: '에이', ticker: { price: 1000, chg24h: 1, value24hKRW: 1e10 }, f: { atrPct: 1, trend1h: 'up', price: 1000 }, q: 0, sim: null, book: null };
+  const script = { ZEN: [{ verdict: 'HOLD', conviction: 60, risk_codes: ['resistance'], wait_price: 990, summary: '판정' }] };
+  const llm = { async ask(a) { called.push(a.who); if (a.who === 'BULL' || a.who === 'BEAR') return { text: 'x', json: null }; const j = script[a.who].shift(); return { json: j, text: JSON.stringify(j) }; } };
+  const said = [];
+  const ctx = { cfg: { ...DEFAULT_SETTINGS, codeCrew: false, style: 'swing', relayUrl: '', maxReview: 1, debateRounds: 1, strongOn: false }, snap: { picks: [pick], market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
+    window: '21:00', minutesLeft: 150, today: '2026-12-19', weights: {}, agentLessons: () => [], needConf: 65, prior: e.reMeetPrior.an, willReMeet: () => true };
+  const r = await runResearch(llm, ctx, { say: (a, t) => said.push([a, t]), busy() {}, note() {}, recall: () => [] });
+  assert.ok(!called.some(w => ['TARO', 'NOVA', 'VIBE', 'DIANA', 'LEVI'].includes(w)), called.join(','));
+  assert.ok(called.includes('ZEN'));
+  assert.equal(r.decision, 'HOLD'); assert.equal(r.wait, null);
+  assert.ok(said.some(([, t]) => /회의실 토론부터/.test(t)));
 });

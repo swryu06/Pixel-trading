@@ -489,7 +489,14 @@ export class Engine {
       snap.picks = snap.picks.filter(p => !(ub[p.market] > Date.now())); // 업비트 유의·종료 공지 코인은 회의에서 뺌
       if (this.cfg.upbit !== false) for (const p of snap.picks) { const u = this.upbitInfo(p.market); if (u) p.upbit = u; }
       if (this.cfg.binance !== false) for (const p of snap.picks) { const b = this.binanceInfo(p.market); if (b) p.binance = b; }
-      const sr = snap.scalpRef ? scalpReport(snap) : simReport(snap, this.cfg);
+      // 🔁 재회의는 그 코인 하나만, 시완 보고(전단계) 없이 바로 회의실로
+      const remeet = this.via === 'remeet';
+      if (remeet) {
+        const fm = new Set((this.focus || []).map(f => f.market));
+        snap.picks = snap.picks.filter(p => fm.has(p.market));
+        if (!snap.picks.length) { this.ui.say('ZEN', '🔁 재회의할 코인 자료를 지금 못 받아서(보호 장치·공지·시세 문제) 재회의는 접습니다.'); this.reMeetPrior = null; return; }
+      }
+      const sr = remeet ? null : snap.scalpRef ? scalpReport(snap) : simReport(snap, this.cfg);
       if (sr) { this.ui.note?.('SIM', sr.note); this.ui.say('SIM', sr.text); }
       // 급변 감시용: 이번에 훑어본 코인 가격 (다음 정기 분석 전에 급등하면 회의를 앞당김)
       this.st.watch = { at: Date.now(), coins: (snap.sim || []).filter(s => s.price).map(s => ({ m: s.market, name: s.name, px: s.price, atr: s.atr || 1, ...(s.boxHi ? { hi: s.boxHi } : {}) })), btc: snap.market?.btcKRW || this.prices['KRW-BTC'] || null };
@@ -538,6 +545,8 @@ export class Engine {
       const opening = `📣 회의 시작 · 이유: ${why} · 후보: ${snap.picks.map(p => p.name).join(', ')}`;
       this.ui.say('TARO', opening);
       const ctx = {
+        ...(this.via === 'remeet' && this.reMeetPrior && snap.picks.length === 1 && snap.picks[0].market === this.reMeetPrior.market ? { prior: this.reMeetPrior.an } : {}),
+        willReMeet: (m, total, need) => this.willReMeet(m, total, need),
         cfg: this.cfg, snap, needConf: this.needConf(), zenBlock: this.cfg.zenWhy === false ? [] : J.zenWhy(this.cfg).block, strongOn: J.strongOn(this.cfg), btc15: this.btc15(), day: this.st.day, openCount: this.st.positions.length,
         window: toHM(ph.end), minutesLeft: ph.minutesLeft, today: ph.kst.date,
         weights: teamWeights(this.cfg), agentLessons: a => seen(J.agentLessons(a)), agentRules: a => activeRules(a),
@@ -591,12 +600,14 @@ export class Engine {
         if (r.zen && !r.zen.skipped) J.recordPrediction({ at, market: r.market, name: r.name, price: r.pick.ticker.price, verdict: r.zen.verdict, conf: r.zen.conviction, ...(r.zen.forced ? { forced: r.zen.forced } : {}), ...(r.zen.risk_codes?.length ? { codes: r.zen.risk_codes } : {}), ...(r.zen.zb ? { zb: r.zen.zb } : {}), src: 'ZEN', horizonH: this.horizonH() });
         if (r.ace) J.recordPrediction({ at, market: r.market, name: r.name, price: r.pick.ticker.price, verdict: r.ace.decision, conf: r.ace.confidence, ...(r.ace.forced ? { forced: r.ace.forced } : {}), src: 'ACE', horizonH: this.horizonH() });
       }
-      this.addWaits(res.waits || []); // 가진 코인도 작전 유지: 그 가격에 오면 ➕ 추가 매수 (손실 중이면 물타기라 안 함)
+      // (대기 작전은 재회의 여부를 정한 뒤에 검): 재회의할 코인은 재회의 결론 전까지 작전도 안 걸음
+      // 가진 코인도 작전 유지: 그 가격에 오면 ➕ 추가 매수 (손실 중이면 물타기라 안 함)
       const meet = { regime: res.regime, picks: snap.picks.map(p => ({ m: p.market, pWin: p.sim?.mc?.pWin, ev: p.sim?.mc?.ev, team: p.sim?.team?.score ?? p.q, near: !!p.sim?.near, trend1h: p.f?.trend1h, rsi: p.f?.rsi14 })) };
       await this.settleScout([res, ...(res.others || [])], res); // 회피면 먼저 회수 (다른 코인 매수 자리를 막지 않게)
       // ⏱ 타이밍 맛보기: 1순위가 아니어도, 점수가 압도적인데 타이밍 이유로만 보류한 후보가 있으면 일부 지금
       // 🔁 매수 결정이 아니면 재회의 여부부터 정함 → 재회의할 코인은 재회의 결론 전까지 절대 안 삼 (타이밍 맛보기·대기 작전도)
       if (res.decision !== 'BUY') this.planReMeet(res, res.reason || 'zen');
+      this.addWaits((res.waits || []).filter(w => w.market !== this.st.reMeet?.market));
       const rmM = this.st.reMeet?.market;
       const tp = res.decision !== 'BUY' && isScalp(this.cfg) && this.cfg.timingProbe !== false
         ? [res, ...(res.others || [])].find(r => r.market !== rmM && timingOnly(r) && !this.st.positions.some(p => p.market === r.market)) : null;
@@ -761,8 +772,14 @@ export class Engine {
 
   // 🔁 고득점 재회의 예약: 회의 점수 기준 +1.5 이상인데 사지 않았고, 이유가 애매(판정 관망·확신 조금 부족·리스크 팀 크기만 줄임)하면
   //  REMEET.afterMin 분 뒤 그 코인만 한 번 더. 같은 코인은 REMEET.coolMin 분에 한 번, 재회의 결과로는 또 안 함
+  // 🔁 이 코인이 이번 회의 뒤 재회의 대상이 될 수 있나 (회의 중 대기 작전을 걸지 말지 정할 때)
+  willReMeet(market, total, need) {
+    if (!isScalp(this.cfg) || this.cfg.reMeet === false || this.via === 'remeet') return false;
+    if (!(total >= need + J.STRONG.margin)) return false;
+    return Date.now() - ((this.st.reMeetDone || {})[market] || 0) >= REMEET.coolMin * 60e3;
+  }
   planReMeet(res, out) {
-    if (!isScalp(this.cfg) || this.cfg.reMeet === false || this.meetKind === 'remeet' || !res?.board?.length) return;
+    if (!isScalp(this.cfg) || this.cfg.reMeet === false || this.via === 'remeet' || !res?.board?.length) return;
     if (['buy', 'probe', 'timing'].includes(out)) return;
     const b = res.board[0], need = scoreNeed(res.regime);
     if (!(b.total >= need + J.STRONG.margin) || b.pre) return;
@@ -778,6 +795,10 @@ export class Engine {
     if (Date.now() - (done[b.market] || 0) < REMEET.coolMin * 60e3) return;
     done[b.market] = Date.now(); this.st.reMeetDone = Object.fromEntries(Object.entries(done).filter(([, t]) => Date.now() - t < REMEET.coolMin * 60e3));
     this.st.reMeet = { market: b.market, name: b.name, total: b.total, need, why, at: Date.now() + REMEET.afterMin * 60e3 };
+    // 재회의는 회의실만: 아까 애널리스트 자료(그 코인 것만)를 들고 감 (앱을 다시 열면 없음 → 그땐 전체 회의)
+    const only = rep => ({ summary: '', ...(rep || {}), items: (rep?.items || []).filter(i => i.market === b.market), reused: true });
+    const an = res.analysts || {};
+    this.reMeetPrior = an.t && an.v ? { market: b.market, an: { t: only(an.t), d: only(an.d), n: only(an.n), l: only(an.l), v: { ...an.v, reused: true }, k: an.k ? only(an.k) : null } } : null;
     // 재회의할 코인에 걸어 둔 대기 작전(눌림·돌파 가격 오면 사기)은 취소: 재회의 결론만 따름
     const had = (this.st.waits || []).some(w => w.market === b.market);
     if (had) this.st.waits = this.st.waits.filter(w => w.market !== b.market);
