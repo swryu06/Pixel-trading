@@ -263,6 +263,16 @@ test('🚫 찔끔 매수 방지: 줄이는 배수가 겹쳐도 평소의 50% 밑
   assert.ok(sizePlan({ ...base, cfg: { ...cfg, minSizePct: 0 }, guardMult: 0.1 }).krw < full * 0.2);
 });
 
+test('🚀 태오 ×1.2: 크기는 1.2배까지만 (그 위는 잘림), 현금보다 많이는 안 삼', async () => {
+  const { sizePlan } = await import('../../app/js/risk.js');
+  const cfg = { feePct: 0.04, slippagePct: 0.05, riskPerTradePct: 0.7, maxPositionPct: 30, minSizePct: 50 };
+  const base = { price: 1000, plan: { stop_price: 990, target_price: 1020, size_pct: 100 }, atrPct: 0.5, cfg, equity: 1e6, cash: 1e6, scalp: true };
+  const full = sizePlan(base).krw;
+  assert.ok(Math.abs(sizePlan({ ...base, guardMult: 1.2 }).krw - full * 1.2) <= 1);
+  assert.ok(Math.abs(sizePlan({ ...base, guardMult: 2 }).krw - full * 1.2) <= 1);
+  assert.equal(sizePlan({ ...base, guardMult: 1.2, cash: 50000 }).krw, Math.floor(50000 * 0.995));
+});
+
 test('🧭 매수 유형별 성적: 최근 15번 평균 마이너스면 3일 쉼 → 지나면 다시 켜고 새로 채점 · 정기 회의는 안 끔', () => {
   const T = (via, pct, at, extra = {}) => ({ at: new Date(at).toISOString(), market: 'KRW-A', name: 'A', mode: 'live', via, pct, pnl: pct * 1000, ...extra });
   const t0 = Date.parse('2026-12-10T00:00:00Z'), cfg = { mode: 'live' };

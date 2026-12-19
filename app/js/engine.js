@@ -477,7 +477,7 @@ export class Engine {
       const opening = `📣 회의 시작 · 이유: ${why} · 후보: ${snap.picks.map(p => p.name).join(', ')}`;
       this.ui.say('TARO', opening);
       const ctx = {
-        cfg: this.cfg, snap, needConf: this.needConf(), strongOn: J.strongOn(this.cfg), day: this.st.day, openCount: this.st.positions.length,
+        cfg: this.cfg, snap, needConf: this.needConf(), strongOn: J.strongOn(this.cfg), btc15: this.btc15(), day: this.st.day, openCount: this.st.positions.length,
         window: toHM(ph.end), minutesLeft: ph.minutesLeft, today: ph.kst.date,
         weights: J.agentStats(), agentLessons: a => seen(J.agentLessons(a)), agentRules: a => activeRules(a),
         ...(this.cfg.calmSlow !== false && (this.cfg.reuseMin ?? 30) > 0 && calmOf(this.btcHist, this.st.lastMeet) ? { reuseMin: Math.max(this.cfg.reuseMin ?? 30, CALM.reuseMin) } : {}),

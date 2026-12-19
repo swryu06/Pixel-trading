@@ -50,16 +50,34 @@ test('성안(대기 작전): 바로 위 저항 → 1시간 고점 위 돌파, �
   assert.equal(blitzWait(P({ sf: { hi60m: 1000, vsVwap60mPct: 5, m5: { atrPct: 0.4 } } }), ['chasing_top'], true).wait_price, 994);
 });
 
-test('리스크 팀(코드): 위험을 데이터로 찾고, 성향마다 찬반·크기가 다름', () => {
-  const calm = riskTeamCode(P({ sf: { ret15m: 0.3, ret5m: 0.1, posIn60mRangePct: 60, value5mVsAvg: 1.2, ret60m: 0.5, m5: { aboveEma20: true, rsi14: 55 } }, book: { imbalance: 0.1, spreadPct: 0.05 }, tape: { buyPct: 60 } }), true);
-  assert.deepEqual(Object.values(calm).map(v => [v.approve, v.size_multiplier]), [[true, 1], [true, 1], [true, 1]]);
+test('리스크 팀(코드): 같은 점검표를 보되 각자 다른 곳을 봐서 의견이 갈림', () => {
+  // 위험 0개인 조용한 장면: 예전엔 셋 다 ×1 → 이제 태오(상승 힘)·서진(손익 비율)·민호(손실 요인)가 각자 다름
+  const calm = P({ sf: { ret15m: 0.3, ret5m: 0.1, posIn60mRangePct: 60, value5mVsAvg: 1.2, ret60m: 0.5, m5: { aboveEma20: true, rsi14: 55, atrPct: 0.8 } }, book: { imbalance: 0.1, spreadPct: 0.05 }, tape: { buyPct: 60 } });
+  const env = { plan: { stop_price: 994, target_price: 1012 }, rt: 0.18, btc15: -0.6, dayRealized: -3000, riskKRW: 5000 };
+  const c = riskTeamCode(calm, true, false, env);
+  assert.deepEqual(Object.values(c).map(v => v.approve), [true, true, true]);
+  assert.deepEqual([c.AGGR.size_multiplier, c.NEUT.size_multiplier, c.CONS.size_multiplier], [0.9, 0.6, 0.4]);
+  assert.ok(new Set(Object.values(c).map(v => v.view)).size === 3, '말도 셋 다 다름');
+  assert.ok(c.AGGR.calc.some(x => /상승 힘 합계 1점/.test(x)));
+  assert.ok(c.NEUT.calc.some(x => /\(1.2 − 0.18\) ÷ \(0.6 \+ 0.18\) = 1.31 : 1/.test(x)));
+  assert.ok(c.CONS.calc.some(x => /BTC 15분 -0.6% .* → −0.15/.test(x)));
+  assert.ok(c.CONS.calc.some(x => /△ 아슬 · BTC 15분/.test(x)), '아슬아슬도 표에 보임');
+  // 🚀 위험 0 + 상승 힘 강함 → 태오만 ×1.2
+  const hot = P({ sf: { ret15m: 0.6, ret5m: 0.3, posIn60mRangePct: 70, value5mVsAvg: 2.4, ret60m: 1, m5: { aboveEma20: true, rsi14: 62 } }, book: { imbalance: 0.35, spreadPct: 0.05 }, tape: { buyPct: 72 }, sim: { breakout: { upPct: 0.3, volX: 2, late: false } } });
+  const h = riskTeamCode(hot, true, false, { plan: { stop_price: 994, target_price: 1020 }, rt: 0.18 });
+  assert.equal(h.AGGR.size_multiplier, 1.2); assert.equal(h.NEUT.size_multiplier, 1); assert.equal(h.CONS.size_multiplier, 1);
+  // 손익 비율이 1 밑이면 서진은 반대
+  assert.equal(riskTeamCode(hot, true, false, { plan: { stop_price: 990, target_price: 1008 }, rt: 0.18 }).NEUT.approve, false);
+  // 위험이 걸리면: 태오는 버티고, 서진·민호는 반대
   const bad = P({ sf: { ret15m: 2.5, ret5m: 1.2, posIn60mRangePct: 97, value5mVsAvg: 1, ret60m: 3, m5: { aboveEma20: true, rsi14: 70 } }, book: { imbalance: 0.1, spreadPct: 0.05 }, tape: { buyPct: 35 } });
   assert.deepEqual(riskFind(bad, true).map(x => x.code), ['sell_pressure', 'chasing_top']);
   const t = riskTeamCode(bad, true);
   assert.deepEqual([t.AGGR.approve, t.NEUT.approve, t.CONS.approve], [true, false, false]);
   assert.deepEqual(t.CONS.risk_codes, ['sell_pressure', 'chasing_top']);
-  assert.deepEqual([t.AGGR.size_multiplier, t.NEUT.size_multiplier, t.CONS.size_multiplier], [0.7, 0.5, 0.3]);
+  assert.ok(t.AGGR.size_multiplier > t.NEUT.size_multiplier && t.NEUT.size_multiplier > t.CONS.size_multiplier);
   assert.match(t.CONS.premortem, /시장가 매수 35%/);
+  // BTC 15분 −1% 이하면 공통 점검표에 BTC 급락이 걸림
+  assert.ok(riskFind(calm, true, { btc15: -1.2 }).some(x => x.code === 'btc_drop'));
   // ⭐ 압도적 점수면 민호도 반대 대신 크기만 줄임
   assert.equal(riskTeamCode(bad, true, true).CONS.approve, true);
 });

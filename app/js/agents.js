@@ -556,7 +556,7 @@ export async function runResearch(llm, ctx, io) {
         CONS: '보수형입니다. 회사 돈을 지키는 쪽을 대변합니다: 이 거래가 실패할 구체적인 경로(체결 밀림, 꼭대기 추격, 뉴스 뒤집힘, 변동성)를 찾고 작게 들어가거나 빠질 이유를 대세요. 막연한 불안이 아니라 데이터로 말하세요. premortem 에 "이 거래가 실패했다면 이유는?"(사전 부검)을 한두 문장으로 적습니다.',
       };
       if (cc) {
-        views = riskTeamCode(pick, sc, strong);
+        views = riskTeamCode(pick, sc, strong, { plan, rt: +((ctx.cfg.feePct + ctx.cfg.slippagePct) * 2).toFixed(3), btc15: ctx.btc15 ?? null, dayRealized: ctx.day?.realized ?? null, riskKRW: (ctx.cfg.capitalKRW || 0) * (ctx.cfg.riskPerTradePct || 0) / 100 });
         for (const [who, r] of Object.entries(views)) {
           note(who, { summary: r.view, sections: [{ h: `${pick.name} · ${r.approve === false ? '반대' : '찬성'} · 권하는 크기 ×${r.size_multiplier} (코드 계산)`, items: [{ t: '의견', body: r.view }, { t: '핵심 위험', body: r.key_risk }, ...(r.risk_codes.length ? [{ t: `위험: ${riskKo(r.risk_codes)}`, body: r.risk_evidence || '' }] : []), ...(r.premortem ? [{ t: '실패한다면 이유는', body: r.premortem }] : [])] }, { h: '📏 위험 점검표', items: r.calc.map(x => ({ t: x })) }] });
           io.say(who, `${r.view} (${r.approve === false ? `반대 · ${riskKo(r.risk_codes)}` : '찬성'} · 권하는 크기 ×${r.size_multiplier}, 코드 계산)`);
@@ -587,7 +587,9 @@ export async function runResearch(llm, ctx, io) {
     const vs = views ? Object.values(views).filter(Boolean) : [];
     const median = xs => { const a = xs.slice().sort((x, y) => x - y); return a.length ? (a.length % 2 ? a[(a.length - 1) / 2] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2) : null; };
     const teamMid = median(vs.map(v => v.size_multiplier));
-    const teamText = views ? `\n\n리스크 팀 의견 (결정은 당신이 함):\n${[['AGGR', '태오(공격형)'], ['NEUT', '서진(중립형)'], ['CONS', '민호(보수형)']].map(([w, nm]) => views[w] ? `- ${nm}: ${views[w].approve === false ? `반대 [${views[w].risk_codes.join(',')}] ${views[w].risk_evidence || ''}` : '찬성'} / ${views[w].view} / 핵심 위험: ${views[w].key_risk} / 권하는 크기 ×${views[w].size_multiplier}${views[w].premortem ? ` / 사전 부검: ${views[w].premortem}` : ''}` : `- ${nm}: 의견 없음`).join('\n')}` : '\n\n(리스크 팀 회의는 꺼져 있음: 크기와 위험은 당신이 직접 판단)';
+    // 🚀 태오가 ×1 넘게 권했을 때만 승우도 그 배수까지 고를 수 있음 (위험 0 + 상승 힘 강함일 때만 나옴)
+    const upMax = views?.AGGR?.size_multiplier > 1 ? views.AGGR.size_multiplier : 1;
+    const teamText = views ? `\n\n리스크 팀 의견 (결정은 당신이 함):\n${[['AGGR', '태오(공격형)'], ['NEUT', '서진(중립형)'], ['CONS', '민호(보수형)']].map(([w, nm]) => views[w] ? `- ${nm}: ${views[w].approve === false ? `반대 [${views[w].risk_codes.join(',')}] ${views[w].risk_evidence || ''}` : '찬성'} / ${views[w].view} / 핵심 위험: ${views[w].key_risk} / 권하는 크기 ×${views[w].size_multiplier}${views[w].premortem ? ` / 사전 부검: ${views[w].premortem}` : ''}` : `- ${nm}: 의견 없음`).join('\n')}${upMax > 1 ? `\n(이번엔 태오가 위험 0·상승 힘 강함으로 ×${upMax}를 권했으니, 데이터가 받쳐 주면 size_multiplier 를 ${upMax}까지 써도 됩니다. 아니면 평소처럼 1 이하)` : ''}` : '\n\n(리스크 팀 회의는 꺼져 있음: 크기와 위험은 당신이 직접 판단)';
 
     // 7) ACE 최종 판정: 매수 여부 + 크기 (리스크 팀 세 의견을 듣고)
     io.busy('ACE', true);
@@ -599,7 +601,7 @@ export async function runResearch(llm, ctx, io) {
     })).json;
     a.confidence = pct100(a.confidence);
     enforceRisk(a, 'decision', io, 'ACE');
-    a.size_multiplier = clamp(Number.isFinite(a.size_multiplier) && a.size_multiplier > 0 ? a.size_multiplier : (teamMid ?? 1), 0.25, 1);
+    a.size_multiplier = clamp(Number.isFinite(a.size_multiplier) && a.size_multiplier > 0 ? a.size_multiplier : (teamMid ?? 1), 0.25, upMax);
     // 엔진이 쓰는 크기·사전 부검 자리 (예전 리스크 매니저 결과와 같은 모양)
     const g = { approve: a.decision === 'BUY', size_multiplier: a.size_multiplier, premortem: a.premortem || views?.CONS?.premortem || '', summary: a.summary, ...(views ? { team: views } : {}) };
     note('ACE', { summary: a.summary, sections: [{ h: `최종: ${VERDICT_KO[a.decision] || a.decision} · 확신 ${Math.round(pct100(a.confidence))}% · 크기 ×${a.size_multiplier}`, items: [{ t: pick.name, body: a.summary }, ...(views ? [{ t: '리스크 팀', body: [['AGGR', '태오'], ['NEUT', '서진'], ['CONS', '민호']].map(([w, n]) => views[w] ? `${n} ${views[w].approve === false ? '반대' : '찬성'} ×${views[w].size_multiplier}` : `${n} 없음`).join(' · ') }] : []), { t: '실패한다면 이유는', body: g.premortem }] }] });

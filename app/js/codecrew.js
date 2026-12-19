@@ -161,37 +161,97 @@ export function blitzWait(pick, codes, sc) {
 }
 
 // ── 태오·서진·민호 (리스크 팀) ───────────────────────────────────────────
-//  위험 코드를 데이터로 찾고(AI 때와 같은 목록), 성향마다 찬반·크기를 다르게. 결정은 그대로 승우가 세 의견을 듣고 함
-const SERIOUS = ['sell_pressure', 'thin_book', 'chasing_top', 'downtrend'];
-// 위험 점검표: 모든 점검을 값과 기준과 함께 (걸린 것만 found)
-export function riskChecks(pick, sc) {
+//  셋이 같은 위험 점검표(공통)를 보되, 각자 다른 곳을 봄 → 같은 장면에서도 의견이 갈림. 결정은 그대로 승우가 세 의견을 듣고 함
+//   태오(기회): 상승 힘(거래대금·체결 매수세·박스 돌파·추세·매수벽). 위험은 '걸림'만 셈. 힘이 강하고 위험이 없으면 ×1.2까지 권함
+//   서진(손익 비율): 목표까지 ÷ 손절까지 (수수료 뺀 값). 비율대로 크기. 걸림 1개 −0.2, 아슬아슬 1개 −0.1
+//   민호(손실): 변동성(ATR)·손절이 흔들림 안쪽인지·BTC 15분·오늘 손익. 아슬아슬도 반쯤 위험으로 셈
+const SERIOUS = ['sell_pressure', 'thin_book', 'chasing_top', 'downtrend', 'btc_drop'];
+export const RISK_K = { aggrMax: 1.2, near: 0.5 };
+// 위험 점검표: 모든 점검을 값과 기준과 함께. lv 1 = 걸림, 0.5 = 아슬아슬(기준 근처), 0 = 통과
+export function riskChecks(pick, sc, env = {}) {
   const sf = pick.sf, f = pick.f || {}, t = pick.tape, b = pick.book, rows = [];
-  const chk = (code, on, text, ev) => rows.push({ code, on: !!on, text, ev });
-  if (t && fin(t.buyPct)) chk('sell_pressure', t.buyPct <= 40, `최근 체결 중 시장가 매수 ${t.buyPct}% (40% 이하면 매도 쏠림)`, `최근 체결 중 시장가 매수 ${t.buyPct}%`);
+  const chk = (code, on, near, text, ev) => rows.push({ code, on: !!on, near: !on && !!near, lv: on ? 1 : near ? 0.5 : 0, text, ev });
+  if (t && fin(t.buyPct)) chk('sell_pressure', t.buyPct <= 40, t.buyPct <= 48, `최근 체결 중 시장가 매수 ${t.buyPct}% (40% 이하 걸림 · 48% 이하 아슬아슬)`, `최근 체결 중 시장가 매수 ${t.buyPct}%`);
   if (sc && sf) {
-    chk('chasing_top', sf.ret15m >= 2 || (sf.posIn60mRangePct >= 95 && sf.ret5m >= 1) || sf.m5?.rsi14 >= 75, `15분 ${sgn(sf.ret15m)}% (2% 이상) · 1시간 범위 ${sf.posIn60mRangePct}% + 5분 ${sgn(sf.ret5m)}% (95%·1% 이상) · 5분봉 RSI ${sf.m5?.rsi14 ?? '?'} (75 이상) 중 하나면 꼭대기 추격`, `15분 ${sgn(sf.ret15m)}% · 1시간 범위 ${sf.posIn60mRangePct}% 위치 · 5분봉 RSI ${sf.m5?.rsi14 ?? '?'}`);
-    if (fin(sf.value5mVsAvg)) chk('no_volume', sf.value5mVsAvg < 0.6 && sf.ret15m > 0.5, `거래대금 평소 ${sf.value5mVsAvg}배 (0.6배 미만) + 15분 ${sgn(sf.ret15m)}% (0.5% 넘게 오름)이면 거래대금 없이 오름`, `거래대금 평소 ${sf.value5mVsAvg}배인데 15분 ${sgn(sf.ret15m)}%`);
-    if (sf.m5) chk('downtrend', !sf.m5.aboveEma20 && sf.ret60m <= -1, `5분봉 EMA20 ${sf.m5.aboveEma20 ? '위' : '아래'} · 1시간 ${sgn(sf.ret60m)}% (EMA20 아래 + −1% 이하면 하락 추세)`, `5분봉 EMA20 아래 · 1시간 ${sf.ret60m}%`);
+    const rsi = sf.m5?.rsi14;
+    chk('chasing_top', sf.ret15m >= 2 || (sf.posIn60mRangePct >= 95 && sf.ret5m >= 1) || rsi >= 75, sf.ret15m >= 1.5 || rsi >= 70 || (sf.posIn60mRangePct >= 90 && sf.ret5m >= 0.7),
+      `15분 ${sgn(sf.ret15m)}% (2% 걸림 · 1.5% 아슬) · 1시간 범위 ${sf.posIn60mRangePct}% + 5분 ${sgn(sf.ret5m)}% (95%·1% 걸림) · 5분봉 RSI ${rsi ?? '?'} (75 걸림 · 70 아슬)`, `15분 ${sgn(sf.ret15m)}% · 1시간 범위 ${sf.posIn60mRangePct}% 위치 · 5분봉 RSI ${rsi ?? '?'}`);
+    if (fin(sf.value5mVsAvg)) chk('no_volume', sf.value5mVsAvg < 0.6 && sf.ret15m > 0.5, sf.value5mVsAvg < 0.8 && sf.ret15m > 0.3, `거래대금 평소 ${sf.value5mVsAvg}배 + 15분 ${sgn(sf.ret15m)}% (0.6배 미만+0.5% 걸림 · 0.8배 미만+0.3% 아슬)`, `거래대금 평소 ${sf.value5mVsAvg}배인데 15분 ${sgn(sf.ret15m)}%`);
+    if (sf.m5) chk('downtrend', !sf.m5.aboveEma20 && sf.ret60m <= -1, !sf.m5.aboveEma20 && sf.ret60m <= -0.5, `5분봉 EMA20 ${sf.m5.aboveEma20 ? '위' : '아래'} · 1시간 ${sgn(sf.ret60m)}% (EMA20 아래 + −1% 걸림 · −0.5% 아슬)`, `5분봉 EMA20 아래 · 1시간 ${sf.ret60m}%`);
   } else {
-    chk('chasing_top', f.rsi14 > 75 || f.ret1h > 5, `RSI ${f.rsi14} (75 초과) · 1시간 ${sgn(f.ret1h ?? 0)}% (5% 초과)`, `RSI ${f.rsi14} · 1시간 ${sgn(f.ret1h ?? 0)}%`);
-    chk('downtrend', f.trend1h === 'down', `1시간 추세 ${f.trend1h || '?'}`, '1시간 하락 추세');
+    chk('chasing_top', f.rsi14 > 75 || f.ret1h > 5, f.rsi14 > 70 || f.ret1h > 3.5, `RSI ${f.rsi14} (75 초과 걸림 · 70 아슬) · 1시간 ${sgn(f.ret1h ?? 0)}% (5% 걸림 · 3.5% 아슬)`, `RSI ${f.rsi14} · 1시간 ${sgn(f.ret1h ?? 0)}%`);
+    chk('downtrend', f.trend1h === 'down', false, `1시간 추세 ${f.trend1h || '?'}`, '1시간 하락 추세');
   }
-  if (b && fin(b.spreadPct)) chk('thin_book', b.spreadPct > 0.3, `호가 차이 ${b.spreadPct}% (0.3% 넘으면 얇음)`, `호가 차이 ${b.spreadPct}%`);
-  if (b && fin(b.imbalance)) chk('resistance', b.imbalance <= -0.4, `호가 쏠림 ${sgn(b.imbalance)} (−0.4 이하면 매도벽)`, `호가 매도벽 (쏠림 ${b.imbalance})`);
+  if (b && fin(b.spreadPct)) chk('thin_book', b.spreadPct > 0.3, b.spreadPct > 0.2, `호가 차이 ${b.spreadPct}% (0.3% 걸림 · 0.2% 아슬)`, `호가 차이 ${b.spreadPct}%`);
+  if (b && fin(b.imbalance)) chk('resistance', b.imbalance <= -0.4, b.imbalance <= -0.25, `호가 쏠림 ${sgn(b.imbalance)} (−0.4 걸림 · −0.25 아슬)`, `호가 매도벽 (쏠림 ${b.imbalance})`);
+  if (fin(env.btc15)) chk('btc_drop', env.btc15 <= -1, env.btc15 <= -0.5, `BTC 15분 ${sgn(env.btc15)}% (−1% 걸림 · −0.5% 아슬)`, `BTC 15분 ${env.btc15}%`);
   return rows;
 }
-export const riskFind = (pick, sc) => riskChecks(pick, sc).filter(r => r.on).map(r => ({ code: r.code, ev: r.ev }));
-export function riskTeamCode(pick, sc, strong = false) {
-  const rows = riskChecks(pick, sc), found = rows.filter(r => r.on), n = found.length, codes = found.map(x => x.code), evid = found.map(x => x.ev).join(' · ');
-  const serious = found.filter(x => SERIOUS.includes(x.code));
-  const table = rows.map(r => `${r.on ? '⚠ 걸림' : '✓ 통과'} · ${r.text}`);
-  const mk = (approve, size, view, rule, extra = {}) => ({ view, key_risk: found[0]?.ev || '데이터로 확인된 큰 위험 없음', approve, risk_codes: approve ? [] : codes, risk_evidence: approve ? '' : evid, size_multiplier: +clamp(size, 0.25, 1).toFixed(2), code: true,
-    calc: [...table, `걸린 위험 ${n}개 → ${rule}`], ...extra });
-  const aggr = mk(n < 3, 1 - 0.15 * n, n ? `위험 ${n}개가 있지만 근거가 살아 있으면 들어갈 만해요.` : '데이터상 큰 위험이 없어 크게 들어갈 만해요.', `공격형: 3개 이상이면 반대 · 크기 1 − 0.15×${n} = ×${+clamp(1 - 0.15 * n, 0.25, 1).toFixed(2)}`);
-  const neut = mk(n < 2, 1 - 0.25 * n, n ? `위험 ${n}개만큼 크기를 줄이는 게 균형이 맞아요.` : '기회와 위험이 균형이라 평소 크기가 맞아요.', `중립형: 2개 이상이면 반대 · 크기 1 − 0.25×${n} = ×${+clamp(1 - 0.25 * n, 0.25, 1).toFixed(2)}`);
+export const riskFind = (pick, sc, env) => riskChecks(pick, sc, env).filter(r => r.on).map(r => ({ code: r.code, ev: r.ev }));
+
+// 태오가 보는 상승 힘 (0~3점)
+export function upsideOf(pick) {
+  const sf = pick.sf || {}, t = pick.tape, b = pick.book, bo = pick.sim?.breakout, rows = [];
+  const add = (d, text) => rows.push({ d, text });
+  if (fin(sf.value5mVsAvg)) add(sf.value5mVsAvg >= 2 ? 1 : sf.value5mVsAvg >= 1.3 ? 0.5 : sf.value5mVsAvg < 0.8 ? -0.5 : 0, `거래대금 평소 ${sf.value5mVsAvg}배 (2배 +1 · 1.3배 +0.5 · 0.8배 미만 −0.5)`);
+  if (t && fin(t.buyPct)) add(t.buyPct >= 70 ? 1 : t.buyPct >= 58 ? 0.5 : 0, `시장가 매수 ${t.buyPct}% (70% +1 · 58% +0.5)`);
+  add(bo && !bo.late ? 1 : 0, bo ? `박스 돌파 +${bo.upPct}% · 거래대금 ${bo.volX}배${bo.late ? ' (이미 많이 지나침 → 0)' : ' → +1'}` : '박스 돌파 없음 → 0');
+  if (sf.m5) add(sf.m5.aboveEma20 && sf.ret5m > 0 ? 0.5 : 0, `5분봉 EMA20 ${sf.m5.aboveEma20 ? '위' : '아래'} · 5분 ${sgn(sf.ret5m ?? 0)}% (EMA 위 + 상승 +0.5)`);
+  if (b && fin(b.imbalance)) add(b.imbalance >= 0.3 ? 0.5 : 0, `호가 쏠림 ${sgn(b.imbalance)} (+0.3 이상 매수벽 +0.5)`);
+  const raw = rows.reduce((s, r) => s + r.d, 0);
+  return { U: clamp(raw, 0, 3), rows };
+}
+
+// 서진이 보는 손익 비율: (목표 − 왕복 비용) ÷ (손절 + 왕복 비용)
+export function rrOf(pick, plan, rt = 0.2) {
+  const px = pick.ticker?.price, s = Number(plan?.stop_price), g = Number(plan?.target_price);
+  if (!(px > 0 && s > 0 && s < px && g > px)) return null;
+  const stopPct = (px - s) / px * 100, tgtPct = (g - px) / px * 100;
+  return { stopPct: +stopPct.toFixed(2), tgtPct: +tgtPct.toFixed(2), rr: +((tgtPct - rt) / (stopPct + rt)).toFixed(2) };
+}
+
+// env: { plan(성안 계획), rt(왕복 비용 %), btc15, dayRealized, riskKRW(한 번 손실 한도) }
+export function riskTeamCode(pick, sc, strong = false, env = {}) {
+  const rows = riskChecks(pick, sc, env), found = rows.filter(r => r.on), near = rows.filter(r => r.near), n = found.length, codes = found.map(x => x.code), evid = found.map(x => x.ev).join(' · ');
+  const nearN = near.length, serious = found.filter(x => SERIOUS.includes(x.code));
+  const table = rows.map(r => `${r.on ? '⚠ 걸림' : r.near ? '△ 아슬' : '✓ 통과'} · ${r.text}`);
+  const r2 = x => +x.toFixed(2);
+  const mk = (approve, size, view, mine, rule, extra = {}, max = 1) => ({ view, key_risk: found[0]?.ev || near[0]?.ev && `아슬아슬: ${near[0].ev}` || '데이터로 확인된 큰 위험 없음', approve, risk_codes: approve ? [] : codes, risk_evidence: approve ? '' : evid, size_multiplier: r2(clamp(size, 0.25, max)), code: true,
+    calc: [...mine, '— 공통 위험 점검표 —', ...table, `→ ${rule}`], ...extra });
+
+  // 태오: 기회
+  const { U, rows: up } = upsideOf(pick);
+  const big = n === 0 && U >= 2.5;
+  const aSize = 0.75 + 0.15 * U - 0.15 * n, aMax = big ? RISK_K.aggrMax : 1;
+  const aggr = mk(n < 3, aSize,
+    big ? `상승 힘 ${U}점에 걸린 위험이 없어요. 평소보다 크게(×${r2(clamp(aSize, 0.25, aMax))}) 들어갈 만해요.` : U < 1 ? `상승 힘이 ${U}점뿐이라 굳이 크게 갈 이유는 없어요.` : n ? `위험 ${n}개가 있지만 상승 힘 ${U}점이 살아 있어요.` : `상승 힘 ${U}점, 평소대로 들어갈 만해요.`,
+    ['🚀 태오가 보는 상승 힘', ...up.map(r => `${r.text} → ${pts(r.d)}`), `상승 힘 합계 ${U}점 (0~3)`],
+    `공격형: 걸림 3개 이상이면 반대 (아슬아슬은 안 셈) · 크기 0.75 + 0.15×${U} − 0.15×${n} = ×${r2(clamp(aSize, 0.25, aMax))}${big ? ` (위험 0 + 힘 2.5점 이상이라 ×${RISK_K.aggrMax}까지 허용)` : ' (상한 ×1)'}`, {}, aMax);
+
+  // 서진: 손익 비율
+  const R = rrOf(pick, env.plan, env.rt ?? 0.2), rr = R?.rr;
+  const base = rr == null ? 0.8 : rr >= 2 ? 1 : rr >= 1.5 ? 0.85 : rr >= 1.2 ? 0.7 : 0.5;
+  const nSize = base - 0.2 * n - 0.1 * nearN, badRR = rr != null && rr < 1;
+  const neut = mk(n < 2 && !badRR, nSize,
+    badRR ? `수수료 빼면 목표(${R.tgtPct}%)가 손절(${R.stopPct}%)보다 작아요. 손익 비율이 안 맞아요.` : rr == null ? (n || nearN ? `손익 비율을 못 재서, 위험만큼 줄여요.` : '손익 비율을 못 재서 조금 작게 가요.') : `손익 비율 ${rr} : 1${n || nearN ? `, 위험 ${n + nearN}개만큼 줄여요` : ''}. ×${r2(clamp(nSize, 0.25, 1))}이 균형이에요.`,
+    ['⚖ 서진이 보는 손익 비율', R ? `목표 +${R.tgtPct}% · 손절 −${R.stopPct}% · 왕복 비용 ${env.rt ?? 0.2}%` : '성안 계획 가격이 없어 비율 모름 → 기본 ×0.8', ...(R ? [`(${R.tgtPct} − ${env.rt ?? 0.2}) ÷ (${R.stopPct} + ${env.rt ?? 0.2}) = ${rr} : 1 (2 이상 ×1 · 1.5 ×0.85 · 1.2 ×0.7 · 그 밑 ×0.5 · 1 미만 반대)`] : [])],
+    `중립형: 걸림 2개 이상 또는 비율 1 미만이면 반대 · 크기 ${base} − 0.2×${n} − 0.1×${nearN}(아슬) = ×${r2(clamp(nSize, 0.25, 1))}`,
+  );
+  if (badRR) { neut.risk_codes = codes; neut.risk_evidence = [evid, `손익 비율 ${rr}:1 (수수료 뺀 목표 < 손절)`].filter(Boolean).join(' · '); }
+
+  // 민호: 손실
+  const atr = pick.sf?.m5?.atrPct ?? pick.sim?.atr5 ?? null, mine = [], lossCut = [];
+  const cut = (d, text) => { mine.push(`${text} → ${d ? `−${d}` : '0'}`); if (d) lossCut.push(d); };
+  if (fin(atr)) cut(atr >= 1 ? 0.2 : atr >= 0.7 ? 0.1 : 0, `5분봉 ATR ${atr}% (0.7% −0.1 · 1% −0.2)`);
+  if (fin(atr) && R) cut(R.stopPct < atr ? 0.1 : 0, `손절 ${R.stopPct}% vs ATR ${atr}% (손절이 ATR보다 좁으면 흔들림에 털림 −0.1)`);
+  if (fin(env.btc15)) cut(env.btc15 <= -0.5 ? 0.15 : 0, `BTC 15분 ${sgn(env.btc15)}% (−0.5% 이하 −0.15)`);
+  if (fin(env.dayRealized)) cut(env.dayRealized < 0 ? (env.riskKRW > 0 && -env.dayRealized >= env.riskKRW * 2 ? 0.2 : 0.1) : 0, `오늘 손익 ${Math.round(env.dayRealized).toLocaleString()}원 (손실이면 −0.1 · 한 번 한도의 2배 넘게 잃었으면 −0.2)`);
+  const lc = lossCut.reduce((s, x) => s + x, 0), cSize = 1 - 0.35 * n - 0.15 * nearN - lc;
   const consNo = !strong && serious.length >= 1;
-  const cons = mk(!consNo, 1 - 0.35 * n, consNo ? `${serious.map(x => x.ev).join(' · ')}. 실패할 경로가 데이터로 보여요.` : n ? '위험이 있으니 작게 들어가요.' : '지금 데이터로는 막을 이유가 없어요.',
-    `보수형: 큰 위험(매도 쏠림·호가 얇음·꼭대기 추격·하락 추세) 1개 이상이면 반대${strong ? ' (⭐ 압도적 점수라 반대 대신 크기만)' : ''} · 크기 1 − 0.35×${n} = ×${+clamp(1 - 0.35 * n, 0.25, 1).toFixed(2)}`,
-    { premortem: found[0] ? `실패한다면: ${found[0].ev}` : '실패한다면: 손절선 이탈, 또는 거래대금이 꺼지며 체결이 매도 쪽으로 쏠림' });
+  const cons = mk(!consNo, cSize,
+    consNo ? `${serious.map(x => x.ev).join(' · ')}. 실패할 경로가 데이터로 보여요.` : n || nearN || lc ? `${[n && `위험 ${n}개`, nearN && `아슬아슬 ${nearN}개`, lc && `손실 요인 −${r2(lc)}`].filter(Boolean).join(' · ')}. 작게(×${r2(clamp(cSize, 0.25, 1))}) 들어가요.` : '지금 데이터로는 막을 이유가 없어요.',
+    ['🛡 민호가 보는 손실 요인', ...(mine.length ? mine : ['(볼 수 있는 손실 요인 데이터 없음)']), `손실 요인 합계 −${r2(lc)}`],
+    `보수형: 큰 위험(매도 쏠림·호가 얇음·꼭대기 추격·하락 추세·BTC 급락) 1개라도 걸리면 반대${strong ? ' (⭐ 압도적 점수라 반대 대신 크기만)' : ''} · 크기 1 − 0.35×${n} − 0.15×${nearN}(아슬) − ${r2(lc)} = ×${r2(clamp(cSize, 0.25, 1))}`,
+    { premortem: found[0] ? `실패한다면: ${found[0].ev}` : near[0] ? `실패한다면: ${near[0].ev} 쪽이 더 나빠지면서` : '실패한다면: 손절선 이탈, 또는 거래대금이 꺼지며 체결이 매도 쪽으로 쏠림' });
   return { AGGR: aggr, NEUT: neut, CONS: cons };
 }

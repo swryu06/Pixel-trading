@@ -27,7 +27,7 @@ test('📏 계산표: 값 · 기준 · 몇 점을 모두 보여 줌 (걸리지 �
   const rk = riskTeamCode({ ticker: { price: 1000 }, sf: { ret15m: 0.3, ret5m: 0.1, posIn60mRangePct: 60, value5mVsAvg: 1, ret60m: 0, m5: { aboveEma20: true, rsi14: 50 } }, book: { imbalance: 0, spreadPct: 0.4 }, tape: { buyPct: 55 } }, true);
   assert.ok(rk.CONS.calc.some(x => /⚠ 걸림 · 호가 차이 0.4%/.test(x)));
   assert.ok(rk.CONS.calc.some(x => /✓ 통과 · 최근 체결 중 시장가 매수 55%/.test(x)));
-  assert.match(rk.CONS.calc.at(-1), /걸린 위험 1개 → 보수형: 큰 위험.* 1개 이상이면 반대/);
+  assert.match(rk.CONS.calc.at(-1), /→ 보수형: 큰 위험.* 1개라도 걸리면 반대 · 크기 1 − 0.35×1/);
 });
 
 test('🔧 분석가 조정: 기준만 바꿔 다시 채점 → 3%p 넘게 나을 때만 한 칸', () => {
