@@ -67,7 +67,7 @@ export function calmOf(btcHist, lastMeet, now = Date.now()) {
 export const NO_AGAIN_MIN = 30;
 export function recentlyNo(rec, p, now = Date.now()) {
   const r = rec?.[p.market];
-  if (!r || now - r.at > NO_AGAIN_MIN * 60e3 || !(r.px > 0)) return false;
+  if (!r || r.pass || now - r.at > NO_AGAIN_MIN * 60e3 || !(r.px > 0)) return false; // 점수가 기준을 넘었던 코인은 다시 봄
   return Math.abs(p.ticker.price / r.px - 1) * 100 < Math.max(0.5, (p.f?.atrPct || r.atr || 1) / 2);
 }
 export function waitPlan(w, px) {
@@ -129,3 +129,8 @@ export function unchanged(prev, snap, everyMin, now = Date.now()) {
 export const SPLIT = { first: 0.7, afterMin: 10, minKRW: 5000 };
 // ⭐ 고득점 매수 매도 방식 → 포지션 값 (risk.scalpExit 이 읽음). trail 은 목표가를 안 봄(ran)
 export const styleFields = st => st === 'long' ? { exitStyle: st, maxMin: 90 } : st === 'trail' ? { exitStyle: st, ran: true } : st === 'loose' ? { exitStyle: st, keepPct: -0.1 } : {};
+
+// 🔁 고득점 재회의: 3분 뒤 · 같은 코인 30분에 한 번 · 확신이 기준보다 15 넘게 낮으면 애매가 아님 · 10분 넘게 밀리면 접음
+export const REMEET = { afterMin: 3, coolMin: 30, confGap: 15, staleMin: 10 };
+// ⚠ 산 직후 바로 손절되는 패턴: 매수 때 상황 태그별로 "10분 안 손절" 비율이 전체보다 크게 높으면 그 태그로 살 때 크기 절반
+export const DANGER = { quickMin: 10, minN: 8, gapPct: 15, mult: 0.5 };

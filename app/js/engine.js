@@ -31,7 +31,7 @@ import { duelOf, logDuel, duelDue, scoreDuel, saveDuel, teamCostDiff } from './d
 import { methods as watchMethods } from './engine-watch.js';
 import { methods as shadowMethods } from './engine-shadow.js';
 import { methods as sellMethods } from './engine-sell.js';
-import { MIN_HOLD_MIN, PROBE_MULT, ADD, TIMING, REFLECT_POLL_MS, BOUNCE, bounceNeed, bounceStep, CREDIT, CALM, calmOf, NO_AGAIN_MIN, recentlyNo, waitPlan, timingOnly, HOT, LATE, BO_BAD_MULT, SCOUT, BTC_GUARD, BREAKER_WORD, CAUSE_WORD, uid, scalpMult, MODE_LABEL, EXIT_LABEL, unchanged, SCORE_SIZE, SPLIT, styleFields } from './engine-rules.js';
+import { MIN_HOLD_MIN, PROBE_MULT, ADD, TIMING, REFLECT_POLL_MS, BOUNCE, bounceNeed, bounceStep, CREDIT, CALM, calmOf, NO_AGAIN_MIN, recentlyNo, waitPlan, timingOnly, HOT, LATE, BO_BAD_MULT, SCOUT, BTC_GUARD, BREAKER_WORD, CAUSE_WORD, uid, scalpMult, MODE_LABEL, EXIT_LABEL, unchanged, SCORE_SIZE, SPLIT, styleFields, REMEET, DANGER } from './engine-rules.js';
 export * from './engine-rules.js';
 
 export class Engine {
@@ -322,6 +322,14 @@ export class Engine {
       const ev = free && !this.busy && !this.st.pending ? this.binanceEarly(now) : null;
       if (ev && await this.upbitGate(ev, now)) await this.earlyMeet(ev);
     }
+    // 🔁 고득점 재회의: 점수가 압도적인데 결과가 애매했던 코인을 몇 분 뒤 새 자료로 한 번 더
+    const rm = this.st.reMeet;
+    if (rm && Date.now() >= rm.at && free && !this.busy && !this.st.pending) {
+      this.st.reMeet = null; this.save();
+      if (Date.now() - rm.at > REMEET.staleMin * 60e3) this.log(`🔁 ${rm.name} 재회의는 시간이 너무 지나 접습니다.`);
+      else if (this.st.positions.some(p => p.market === rm.market)) this.log(`🔁 ${rm.name}은 그사이 샀으니 재회의는 안 합니다.`);
+      else await this.earlyMeet({ kind: 'remeet', focus: [{ market: rm.market, name: rm.name }], who: 'ZEN', text: `🔁 ${rm.name}: 아까 점수 ${rm.total}점(기준 ${rm.need}점)으로 압도적이었는데 결론이 애매했어요(${rm.why}). 새 자료로 한 번 더 회의합니다.` });
+    }
     if (scalp && free && !this.busy && !this.st.pending && !due && Date.now() - (this.lastSurgeCheck || 0) > 60e3) {
       this.lastSurgeCheck = Date.now();
       const bo = await this.breakouts().catch(() => null);
@@ -450,13 +458,17 @@ export class Engine {
       if (sr) { this.ui.note?.('SIM', sr.note); this.ui.say('SIM', sr.text); }
       // 급변 감시용: 이번에 훑어본 코인 가격 (다음 정기 분석 전에 급등하면 회의를 앞당김)
       this.st.watch = { at: Date.now(), coins: (snap.sim || []).filter(s => s.price).map(s => ({ m: s.market, name: s.name, px: s.price, atr: s.atr || 1, ...(s.boxHi ? { hi: s.boxHi } : {}) })), btc: snap.market?.btcKRW || this.prices['KRW-BTC'] || null };
+      // 📊 존버 비교 기준점: 처음 한 번 (지금 자산 · 비트코인 가격). 기록 초기화 때 다시 잡음
+      if (this.st.watch.btc && !S.load('hodl', null)) S.save('hodl', { at: new Date().toISOString(), eq: Math.round(this.equity()), btc: this.st.watch.btc, mode: this.cfg.mode });
       const simAt = new Date().toISOString();
       // SIM 성적표: 통과(UP)와 탈락(SKIP)을 모두 기록해 4시간 뒤 비교 (탈락은 기대 수익 높은 8개까지만)
       if (snap.scalpRef) J.recordSimScalp(snap, simAt); // ⚡ 스캘핑: 시완 참고 자료(추천 손절·흔들림 확률)를 30분 뒤 실제 움직임으로 채점
       else for (const s of (snap.sim || []).filter(x => x.pass)) J.recordPrediction({ at: simAt, market: s.market, name: s.name, price: s.price, verdict: 'UP', conf: null, src: 'SIM', horizonH: this.horizonH() });
       if (!snap.scalpRef) for (const s of (snap.sim || []).filter(x => !x.pass && x.mc && x.price).slice(0, 8)) J.recordPrediction({ at: simAt, market: s.market, name: s.name, price: s.price, verdict: 'SKIP', conf: null, src: 'SIM', horizonH: this.horizonH() });
       // 지난 회의(사지 않음) 뒤로 후보·가격이 거의 그대로면 같은 결론이 나올 테니 회의를 건너뜀 (지금 분석 버튼은 항상 회의)
-      const same = !manual && !this.surging && unchanged(this.st.lastMeet, snap, this.cfg.analysisEveryMin);
+      // 지난 회의 점수가 기준을 넘었으면(못 산 건 판정·리스크 때문) 다시 회의. 단 지금 코드 규칙(한도·현금·시간 등)에 막히면 다시 열어도 못 사니 건너뜀
+      const lm = this.st.lastMeet, lmPass = !!lm && Number.isFinite(lm.top) && lm.top >= lm.need;
+      const same = !manual && !this.surging && unchanged(lm, snap, this.cfg.analysisEveryMin) && (!lmPass || !!this.block(ph, lm.topM || snap.picks[0]?.market));
       if (same) {
         J.addOutcome('same');
         this.ui.say('SIM', `지난 회의(${Math.round((Date.now() - this.st.lastMeet.at) / 60e3)}분 전) 뒤로 후보와 가격이 거의 그대로라 같은 결론이 나올 거예요. 이번 회의는 건너뜁니다 (AI 0원). 가격이 움직이거나 새 후보가 생기면 바로 엽니다.`);
@@ -519,7 +531,7 @@ export class Engine {
       res.lessonIds = [...shown];
       for (const x of [...(res.waits || []), ...(res.others || []), ...(res.extras || [])]) if (x) x.lessonIds = res.lessonIds;
       const top = res.board?.[0]?.total ?? null;
-      this.st.lastMeet = { at: Date.now(), decision: res.decision, top, need: scoreNeed(res.regime), picks: snap.picks.map(p => ({ m: p.market, px: p.ticker.price, atr: p.f.atrPct })) };
+      this.st.lastMeet = { at: Date.now(), decision: res.decision, top, topM: res.board?.[0]?.market || null, need: scoreNeed(res.regime), picks: snap.picks.map(p => ({ m: p.market, px: p.ticker.price, atr: p.f.atrPct })) };
       // ⚔ 그림자 대결 기록: AI가 고른 코인 vs 코드 1등 (1시간 뒤 같은 출구 규칙으로 채점, 0원)
       if (snap.scalpRef) { const bought = [res, ...(res.others || []), ...(res.extras || [])].find(r => r?.decision === 'BUY' && r.market); try {
         const cost1 = S.load('aicost', {}), day = Object.keys(cost1).sort().at(-1);
@@ -528,13 +540,13 @@ export class Engine {
       } catch {} }
       // 🔁 토론까지 가서 사지 않은 코인 기록 (30분 동안 같은 가격이면 다시 토론 안 함)
       const now0 = Date.now(), rec = Object.fromEntries(Object.entries(this.st.recentNo || {}).filter(([, r]) => now0 - r.at <= NO_AGAIN_MIN * 60e3));
-      for (const r of [res, ...(res.others || [])]) if (r?.market && r.pick && r.decision && r.decision !== 'BUY') rec[r.market] = { at: now0, px: r.pick.ticker.price, atr: r.pick.f?.atrPct ?? null };
+      for (const r of [res, ...(res.others || [])]) if (r?.market && r.pick && r.decision && r.decision !== 'BUY') rec[r.market] = { at: now0, px: r.pick.ticker.price, atr: r.pick.f?.atrPct ?? null, pass: (res.board?.find(b => b.market === r.market)?.total ?? -99) >= scoreNeed(res.regime) };
       this.st.recentNo = rec;
       this.ui.result(res);
       S.append('meetings', { at: Date.now(), name: res.name || res.board?.[0]?.name || '', decision: res.decision, lines: lines.map(l => ({ who: l.who, text: String(l.text).slice(0, 600) })) });
       const at = new Date().toISOString();
       const need = scoreNeed(res.regime);
-      for (const b of res.board) J.recordPrediction({ at, market: b.market, name: b.name, price: b.price, verdict: b.total >= need ? 'BUY' : b.total <= -need ? 'AVOID' : 'HOLD', conf: null, total: b.total, need, src: 'TEAM', horizonH: this.horizonH(), ...(b.parts ? { parts: b.parts } : {}), ...(Number.isFinite(b.knn) ? { knn: b.knn } : {}), ...(b.plan ? { ...b.plan, xr: null, ...(b.total >= need + J.STRONG.margin ? { xv: null } : {}) } : {}) });
+      for (const b of res.board.filter(x => !x.pre)) J.recordPrediction({ at, market: b.market, name: b.name, price: b.price, verdict: b.total >= need ? 'BUY' : b.total <= -need ? 'AVOID' : 'HOLD', conf: null, total: b.total, need, src: 'TEAM', horizonH: this.horizonH(), ...(b.parts ? { parts: b.parts } : {}), ...(Number.isFinite(b.knn) ? { knn: b.knn } : {}), ...(b.plan ? { ...b.plan, xr: null, ...(b.total >= need + J.STRONG.margin ? { xv: null } : {}) } : {}) });
       // 직원 성적표용: 애널리스트별 방향 예측
       const price = m => res.board.find(b => b.market === m)?.price;
       for (const [src, rep] of [['TARO', res.analysts.t], ['DIANA', res.analysts.d], ['NOVA', res.analysts.n], ['LEVI', res.analysts.l], ['VIBE', res.analysts.v], ['TAPE', res.analysts.k], ['TARO_CODE', res.analysts.tc]])
@@ -552,6 +564,7 @@ export class Engine {
       const out = res.decision === 'BUY' ? (await this.propose(res)) || 'buy' : tp ? await this.timingProbe(tp) : res.reason || 'zen';
       J.addOutcome(out, meet);
       if (out === 'buy') for (const x of res.extras || []) await this.proposeExtra(x, meet);
+      this.planReMeet(res, out);
       this.keepScout();
       this.breaker.recordToolUse('FIRM', 'cycle', { at: Date.now() }); // 한 바퀴 성공 = 진척
     } catch (e) {
@@ -706,6 +719,26 @@ export class Engine {
     J.addOutcome((await this.propose({ ...x, via: x.via || this.via || 'meet' })) || 'buy', meet);
   }
 
+  // 🔁 고득점 재회의 예약: 회의 점수 기준 +1.5 이상인데 사지 않았고, 이유가 애매(판정 관망·확신 조금 부족·리스크 팀 크기만 줄임)하면
+  //  REMEET.afterMin 분 뒤 그 코인만 한 번 더. 같은 코인은 REMEET.coolMin 분에 한 번, 재회의 결과로는 또 안 함
+  planReMeet(res, out) {
+    if (!isScalp(this.cfg) || this.cfg.reMeet === false || this.meetKind === 'remeet' || !res?.board?.length) return;
+    if (['buy', 'probe', 'timing'].includes(out)) return;
+    const b = res.board[0], need = scoreNeed(res.regime);
+    if (!(b.total >= need + J.STRONG.margin) || b.pre) return;
+    const r = [res, ...(res.others || [])].find(x => x?.market === b.market) || res;
+    const zen = r.zen?.verdict, ace = r.ace;
+    const why = out === 'conf' ? `확신 ${ace?.confidence}이 기준에 조금 못 미침`
+      : zen === 'HOLD' ? '도현 판정이 관망' : ace?.decision === 'HOLD' ? '승우 최종이 관망' : '';
+    if (!why || zen === 'AVOID' || ace?.decision === 'AVOID') return;
+    if (out === 'conf' && ace?.confidence < this.needConf() - REMEET.confGap) return;
+    const done = this.st.reMeetDone || {};
+    if (Date.now() - (done[b.market] || 0) < REMEET.coolMin * 60e3) return;
+    done[b.market] = Date.now(); this.st.reMeetDone = Object.fromEntries(Object.entries(done).filter(([, t]) => Date.now() - t < REMEET.coolMin * 60e3));
+    this.st.reMeet = { market: b.market, name: b.name, total: b.total, need, why, at: Date.now() + REMEET.afterMin * 60e3 };
+    this.save();
+    this.ui.say('ZEN', `🔁 ${b.name} 점수 ${b.total}점이 압도적인데 결론이 애매해요(${why}). ${REMEET.afterMin}분 뒤 새 자료로 한 번 더 회의합니다.`);
+  }
   // ⭐ 고득점 매수인가: ⚡스캘핑 · 회의 점수 기준 +1.5 이상 · 맛보기·추가·선발대 채우기 아님
   highScore(res, probe, scoutPos) {
     if (!isScalp(this.cfg) || probe || scoutPos || res.sizeX || !res.board?.length) return false;
@@ -764,6 +797,11 @@ export class Engine {
     if (scalp && this.cfg.scoreSize !== false && !probe && !res.sizeX && res.board?.length) {
       const b = res.board.find(x => x.market === res.market), needS = scoreNeed(res.regime);
       if (b && Number.isFinite(b.total) && b.total < needS + J.STRONG.margin) { mult *= SCORE_SIZE.below; multWhy.push(`회의 점수 ${b.total}점이 ⭐ 기준(${+(needS + J.STRONG.margin).toFixed(2)}점) 미만 ×${SCORE_SIZE.below}`); }
+    }
+    // ⚠ 산 직후 바로 손절되던 상황(기록상 10분 안 손절 비율이 전체보다 15%p 넘게 높은 태그)이면 절반 크기
+    if (scalp && this.cfg.dangerSize !== false && !probe) {
+      const qs = J.quickStops(this.cfg.mode, DANGER), hit = J.sitTags(res.pick).filter(k => qs.danger.includes(k));
+      if (hit.length) { mult *= DANGER.mult; multWhy.push(`⚠ 산 직후 바로 손절되던 상황(${hit.map(k => J.SIT_KO[k] || k).join(' · ')}) ×${DANGER.mult}`); }
     }
     const sz = sizePlan({ price, plan: res.plan, atrPct: scalp ? (res.pick.sf?.m5?.atrPct || res.pick.sim?.atr5 || 0.4) : res.pick.f.atrPct, cfg: this.cfg, equity: Math.min(this.equity(), this.cfg.capitalKRW * 2), cash, guardMult: res.guard.size_multiplier * (probe ? PROBE_MULT : 1) * mult, dayLossLeftKRW: lossLeft, scalp });
     if (multWhy.length && !sz.reject) this.ui.say('GUARD', `크기 조정 ×${+mult.toFixed(2)}: ${multWhy.join(', ')}`);
@@ -1032,7 +1070,7 @@ export class Engine {
       if (!f.gone) this.ui.popup?.({ kind: 'sell', name: pos.name, pct: +pct.toFixed(2), pnl: Math.round(pnl), why: label });
       const trade = { at: new Date().toISOString(), market: pos.market, name: pos.name, entry: pos.entry, exit: f.avg, pnl: Math.round(pnl), pct: +pct.toFixed(2), why, holdMin: Math.round((Date.now() - pos.openedAt) / 60e3), conf: pos.conf, probe: !!pos.probe, thesis: pos.thesis, invalidation: pos.invalidation, regime: pos.regime, mode: pos.mode, auto: !!pos.auto, views: pos.views, ...(pos.via ? { via: pos.via } : {}), ...(pos.scoutBuy ? { scout: true } : {}), ...(Number.isFinite(pos.gap) ? { gap: pos.gap } : {}), ...(pos.fast ? { fast: true } : {}),
         sit: pos.sit || [], maxPct: pos.maxPx ? +((pos.maxPx / pos.entry - 1) * 100).toFixed(2) : null,
-        opened: new Date(pos.openedAt).toISOString(), stopPct0: pos.initStop ? +((1 - pos.initStop / pos.entry) * 100).toFixed(2) : null, targetPct0: pos.target ? +((pos.target / pos.entry - 1) * 100).toFixed(2) : null };
+        opened: new Date(pos.openedAt).toISOString(), stopPct0: pos.initStop ? +((1 - pos.initStop / pos.entry) * 100).toFixed(2) : null, targetPct0: pos.target ? +((pos.target / pos.entry - 1) * 100).toFixed(2) : null, ...(pos.exitStyle ? { exitStyle: pos.exitStyle } : {}), ...(pos.splitDone ? { split: true } : {}) };
       if (!f.gone) { J.logTrade(trade); J.scoreLessons(pos.lessonIds, trade.pct); }
       if (!f.gone) this.reviewMaybe().catch(e => this.log(`복기 회의 오류: ${e.message}`));
       if (!f.gone) try { this.tuneMaybe(); } catch (e) { this.log(`자동 조정 오류: ${e.message}`); } // 📚 새 거래가 쌓였으면 승우 복기 회의

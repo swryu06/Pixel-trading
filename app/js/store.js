@@ -80,6 +80,9 @@ export const DEFAULT_SETTINGS = {
   noAgain: true,                  // 🔁 30분 안에 안 사기로 한 코인이 가격 그대로면 다시 토론 안 함
   holdWeak: true,                 // 🧷 지훈 판 결정 채점이 나쁘면 약한 신호에선 팔지 않고 손절선만 올림
   dipBounce: true,                // 🪃 눌림 가격에 닿으면 바닥에서 반등 확인 뒤 삼
+  reMeet: true,                   // 🔁 고득점(기준 +1.5)인데 결론이 애매하면 3분 뒤 한 번 더 회의
+  preCheck: true,                 // 💸 AI 부르기 전 코드 점수로 기준 못 넘을 게 확실하면 AI 회의 안 함
+  dangerSize: true,               // ⚠ 산 직후 바로 손절되던 상황이면 절반 크기
   splitBuy: true,                 // ✂ 고득점(기준 +1.5) 매수는 70% 먼저, 10분 뒤 산 값 위면 30% 더
   strongExit: true,               // ⭐ 고득점 매수 매도 방식 자동 선택 (기본·90분·목표 없이 추적·점검 완화 중 기록상 가장 나은 것)
   scoreLearn: true,               // 📐 점수 공식 자동 학습 (규칙대로 팔았으면 수익으로 시험해서 확실히 나을 때만)

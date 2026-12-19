@@ -11,7 +11,7 @@ import { SPECS } from '../vendor/tradingagents-specs.mjs';
 import { isScalp, SCALP } from './sim.js';
 import { community, hasCommunity } from './community.js';
 import { nameOf, rosterKo } from './names.js';
-import { slipPct, STRONG, sitTags } from './journal.js';
+import { slipPct, STRONG, sitTags, aiCeil } from './journal.js';
 import { dianaCode, leviCode, taroCode, blitzPlan, blitzWait, riskTeamCode } from './codecrew.js';
 // 확신도: AI가 0~1로 답해도 0~100으로 (0.66 → 66)
 export const pct100 = x => clamp(x > 0 && x <= 1 ? x * 100 : x, 0, 100);
@@ -379,6 +379,25 @@ export async function runResearch(llm, ctx, io) {
   const note = io.note || (() => {});
   const sc = isScalp(ctx.cfg);
   const cc = ctx.cfg.codeCrew !== false; // 🔢 코드 직원: 재윤·헌재·성안·태오·서진·민호는 AI 대신 코드 (AI 0원)
+  // 💸 0) AI 부르기 전에 코드 점수 먼저: 코드 직원(재윤·헌재·하준)·차트·시완 장면 점수에, AI 직원(민재·기찬·영민)이 평소 주는 높은 점수(최근 상위 5%)를
+  //  다 받는다고 쳐도 가장 낮은 기준(1점)에 못 닿으면 AI 회의를 열지 않음 (AI 0원)
+  let kPre = null;
+  if (sc && cc && ctx.cfg.preCheck !== false && ctx.snap.picks.length && ctx.tapeRead) {
+    const W0 = a => (ctx.weights?.[a]?.n >= 8 ? ctx.weights[a].w : 1);
+    kPre = await ctx.tapeRead().catch(() => ({ summary: '', items: [] }));
+    for (const p of ctx.snap.picks) if (kPre.data?.[p.market]) p.tape = kPre.data[p.market];
+    const d0 = dianaCode(ctx), l0 = leviCode(ctx), it = (r, m) => (r?.items || []).find(i => i.market === m)?.score || 0;
+    const QW0 = ctx.weights?.Q?.w ?? 0.5, KW0 = ctx.weights?.KNN?.w ?? 0;
+    const ceil = ['TARO', 'NOVA', 'VIBE'].reduce((t, a) => t + W0(a) * aiCeil(a), 0);
+    const kn = p => { const k = p.sim?.knn; return k?.n ? (k.calN ? k.evCal : k.ev) - k.baseEv : 0; };
+    const rows = ctx.snap.picks.map(p => { const code = W0('DIANA') * it(d0, p.market) + W0('LEVI') * it(l0, p.market) + W0('TAPE') * it(kPre, p.market) + p.q * QW0 + KW0 * kn(p); return { p, code: +code.toFixed(2), best: +(code + ceil).toFixed(2) }; });
+    const minNeed = scoreNeed('risk_on'), top = rows.sort((a, b) => b.best - a.best)[0];
+    if (top.best < minNeed) {
+      const msg = `💸 코드 점수가 낮아 AI 회의를 열지 않아요: 가장 나은 ${top.p.name}도 코드 점수 ${top.code}점 + AI 직원이 평소 주는 높은 점수 ${+ceil.toFixed(2)}점 = ${top.best}점으로 가장 낮은 기준(${minNeed}점)에 못 닿습니다 (AI 0원).`;
+      io.say('ZEN', msg);
+      return { board: rows.map(r => ({ market: r.p.market, name: r.p.name, total: r.code, price: r.p.ticker.price, pre: true })), regime: 'risk_on', evidence: [], analysts: { d: d0, l: l0, k: kPre }, decision: 'HOLD', reason: 'precheck', notes: Object.fromEntries(rows.map(r => [r.p.market, `코드 점수 ${r.code} + AI 최고 ${+ceil.toFixed(2)} < 기준 · AI 회의 안 함`])) };
+    }
+  }
   // 1) 애널리스트 (NOVA 먼저 시작하고 나머지는 동시에). 커뮤니티 자료도 미리 받아 둠 (VIBE가 씀)
   const cmP = community(ctx.snap.picks, { cfg: ctx.cfg, withSocial: ctx.cfg?.social !== false, ...(ctx.communityFetch ? { fetchImpl: ctx.communityFetch } : {}) }).catch(() => null);
   ['NOVA', 'TARO', ...(cc ? [] : ['DIANA', 'LEVI'])].forEach(a => io.busy(a, true));
@@ -392,7 +411,7 @@ export async function runResearch(llm, ctx, io) {
   });
   // 🧾 하준(TAPE): 체결·호가 (코드 계산, AI 0원). ⚡스캘핑에서만 (ctx.tapeRead)
   if (ctx.tapeRead) io.busy('TAPE', true);
-  const kP = ctx.tapeRead ? ctx.tapeRead().then(r => {
+  const kP = ctx.tapeRead ? (kPre ? Promise.resolve(kPre) : ctx.tapeRead()).then(r => {
     for (const p of ctx.snap.picks) if (r.data?.[p.market]) p.tape = r.data[p.market];
     note('TAPE', analystNote(ctx, r, '체결·호가로 본 점수 (코드 계산, AI 0원)'));
     io.busy('TAPE', false); if (r.summary) io.say('TAPE', r.summary); return r;

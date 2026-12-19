@@ -180,6 +180,7 @@ export function resetStatsLog(now = Date.now()) {
   save('preds', kept);
   save('aicost', {}); save('aicache', {});
   save('statsReset', new Date(now).toISOString());
+  save('hodl', null); // 📊 존버 비교도 지금부터 다시
   return { preds: before.length - kept.length, carry };
 }
 // 직원 개인 교훈 (은퇴 안 한 것 중 가장 최근 3개). '반복 확인'은 그 직원 메모끼리 같은 결과·상황 태그가 겹친 게 3개 이상일 때만
@@ -373,7 +374,7 @@ export function costByAgent(fromDate) {
 // 분석이 어디서 끝났나 (관망 이유 통계)
 export const OUTCOME_LABEL = {
   buy: ['매수 제안·매수', '끝까지 통과'], probe: ['🧪 맛보기 매수', '확신이 기준보다 조금 낮아 1/4 금액으로'], sim: ['SIM 관문', '시뮬에서 승산 있는 코인이 없음 (시장이 약함)'], gate: ['🚪 회의 문턱', '최근 회의 후보 성적이 마이너스라 쫓아 사는 후보만 있어 회의를 열지 않음 (AI 0원)'], timing: ['⏱ 타이밍 맛보기', '점수가 압도적인데 타이밍 이유로만 보류해 맛보기 크기로 일부 삼'], same: ['변화 없음', '지난 회의 뒤로 가격이 거의 그대로라 건너뜀'],
-  nocoin: ['코인 없음', '분석할 코인을 못 찾음'], weak: ['점수 부족', '분석가 점수 합이 토론 기준에 못 미침'], zen: ['ZEN 관망', '토론 판정에서 근거가 약함'],
+  nocoin: ['코인 없음', '분석할 코인을 못 찾음'], precheck: ['💸 코드 점수 부족', 'AI 직원이 높은 점수를 줘도 기준에 못 닿아 AI 회의를 안 엶 (AI 0원)'], weak: ['점수 부족', '분석가 점수 합이 토론 기준에 못 미침'], zen: ['ZEN 관망', '토론 판정에서 근거가 약함'],
   guard: ['GUARD 반대', '리스크 팀이 구체적 위험을 찾음'], ace: ['ACE 관망', '최종 판정에서 사지 않기로 함'], conf: ['확신 부족', 'ACE는 사자고 했지만 확신도가 기준보다 낮음'],
   wait: ['⏳ 눌림 대기 매수', '비싸서 기다렸다가 내려온 가격에 매수'], waitbuy: ['⏳ 눌림 대기 → 매수', '비싸서 기다렸다가 내려온 가격에 매수'], waitprobe: ['⏳ 눌림 대기 → 🧪 맛보기', '내려온 가격에서 재확인 확신이 조금 낮아 1/4 금액'],
   waitno: ['⏳ 눌림 재확인 관망', '가격은 왔지만 재확인에서 근거가 깨짐'], waitsim: ['⏳ 눌림 시뮬 탈락', '가격은 왔지만 새 수치로 시뮬·팀 기준 미달'], waitknife: ['⏳ 급락 접음', '기다린 가격을 한 번에 뚫고 밀림'], waitchase: ['⚡ 돌파 추격 접음', '돌파 가격을 넘었지만 이미 너무 올라감'],
@@ -523,12 +524,36 @@ export function simScalpCard(list = simcal()) {
   return { n: x.length, picked: grp(r => r.picked), other: grp(r => !r.picked), bo: grp(r => r.bo), noBo: grp(r => !r.bo), stopHit30: x.length ? Math.round(x.filter(r => r.hit30).length / x.length * 100) : null, bands, an: anCalib(list) };
 }
 
+// 💸 AI 직원이 평소 주는 높은 점수: 최근 200건 중 상위 5% 점수 (30건 전엔 최고점 2). 회의 전 "AI가 다 좋게 줘도 기준 못 넘나" 계산용
+export function aiCeil(src, list = preds()) {
+  const xs = list.filter(p => p.src === src && Number.isFinite(p.score)).slice(-200).map(p => p.score).sort((a, b) => b - a);
+  if (xs.length < 30) return 2;
+  return Math.max(0, xs[Math.floor(xs.length * 0.05)]);
+}
+// 📊 존버 비교: 기준점 이후 내 자산 변화 vs 같은 돈으로 비트코인만 들고 있었으면
+export function hodlCompare(eqNow, btcNow, h = load('hodl', null)) {
+  if (!h || !(h.eq > 0) || !(h.btc > 0) || !(eqNow > 0) || !(btcNow > 0)) return null;
+  const hodl = h.eq * btcNow / h.btc;
+  return { since: h.at, eq0: h.eq, eqNow: Math.round(eqNow), hodl: Math.round(hodl), myPct: +((eqNow / h.eq - 1) * 100).toFixed(2), btcPct: +((btcNow / h.btc - 1) * 100).toFixed(2), diff: Math.round(eqNow - hodl), mode: h.mode };
+}
+// ⚠ 산 직후 바로 손절된 거래(10분 안 손절)의 공통 상황 태그: 태그별 비율이 전체보다 gapPct%p 넘게 높으면 위험 태그
+export const SIT_KO = { surge: '30분 새 +1% 넘게 오름', far_vwap: '1시간 평균가보다 0.8% 넘게 위', overheat: '5분봉 RSI 68 이상', breakout: '박스 돌파', late_breakout: '늦은 돌파', trend_down_1h: '1시간 하락 추세', none: '특이 상황 없음' };
+export function quickStops(mode, P = { quickMin: 10, minN: 8, gapPct: 15 }) {
+  const ts = trades().filter(t => t.mode === mode && t.scalp !== false && Number.isFinite(t.holdMin)).slice(-300);
+  const quick = t => (t.why === 'stop' || t.why === 'trailstop') && t.holdMin <= P.quickMin && t.pnl < 0;
+  const all = { n: ts.length, q: ts.filter(quick).length };
+  all.rate = all.n ? Math.round(all.q / all.n * 100) : null;
+  const tags = [...new Set(ts.flatMap(t => (t.sit?.length ? t.sit : ['none'])))];
+  const rows = tags.map(k => { const g = ts.filter(t => (t.sit?.length ? t.sit : ['none']).includes(k)); const q = g.filter(quick).length; return { k, label: SIT_KO[k] || k, n: g.length, q, rate: g.length ? Math.round(q / g.length * 100) : null, avg: g.length ? +(g.reduce((s, t) => s + (t.pct || 0), 0) / g.length).toFixed(2) : null }; })
+    .map(r => ({ ...r, danger: r.k !== 'none' && r.n >= P.minN && all.rate != null && r.rate >= all.rate + P.gapPct })).sort((a, b) => b.rate - a.rate);
+  return { all, rows, danger: rows.filter(r => r.danger).map(r => r.k) };
+}
 // 🧭 매수 유형별 성적 → 지는 유형 자동 끄기
 //  via: 무엇 때문에 샀나 (회의 시작 이유 · 대기 작전). probe·scout 은 크기 전략이라 따로 한 줄씩.
 //  정기 회의·지금 분석은 끄지 않음 (이게 꺼지면 아무것도 안 함). 나머지는 최근 기록이 ENTRY.minN건 이상인데
 //  수수료 뺀 평균이 마이너스면 ENTRY.offDays일 동안 끔 → 지나면 다시 켜고 그 뒤 거래로만 새로 채점
 export const ENTRY = { minN: 15, recent: 30, offDays: 3 };
-export const ENTRY_LABEL = { meet: '정기 회의', manual: '지금 분석', breakout: '박스 돌파 회의', upbit: '업비트 선행', binance: '바이낸스 선행', listing: '업비트 상장', surge: '급등 회의', wait: '눌림 대기 작전', wbreak: '돌파 대기 작전', probe: '🧪 맛보기', timing: '⏱ 타이밍 맛보기', scout: '🚩 선발대', old: '예전 기록' };
+export const ENTRY_LABEL = { meet: '정기 회의', manual: '지금 분석', breakout: '박스 돌파 회의', upbit: '업비트 선행', binance: '바이낸스 선행', listing: '업비트 상장', remeet: '🔁 고득점 재회의', surge: '급등 회의', wait: '눌림 대기 작전', wbreak: '돌파 대기 작전', probe: '🧪 맛보기', timing: '⏱ 타이밍 맛보기', scout: '🚩 선발대', old: '예전 기록' };
 const KEEP_ON = new Set(['meet', 'manual', 'old']);
 const isType = (t, k) => k === 'probe' ? !!t.probe : k === 'scout' ? !!t.scout : (t.via || 'old') === k;
 const sinceOf = (k, st) => st[k]?.reset || 0;
