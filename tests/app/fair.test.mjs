@@ -95,3 +95,13 @@ test('ACE 가 위험 없이 HOLD → BUY (확신 기준은 그대로 적용)', a
   const r = await runResearch(llm, ctx(), io());
   assert.equal(r.ace.decision, 'BUY'); assert.equal(r.ace.forced, 'HOLD');
 });
+
+test('🩹 가중치가 숫자가 아니어도(NaN) 회의가 멈추지 않고 점수판이 남음', async () => {
+  const llm = fakeLLM({ ZEN: [ZEN('AVOID', ['sell_pressure'])] });
+  const c = { ...ctx(), weights: { TARO: { n: 20, w: NaN }, Q: { w: 'x' } } };
+  const o = io();
+  const r = await runResearch(llm, c, o);
+  assert.ok(Array.isArray(r.board) && r.board.length === 1 && Number.isFinite(r.board[0].total));
+  assert.ok(o.said.some(([w, t]) => w === 'SIM' && /숫자가 아닌 값/.test(t) && /가중치/.test(t)));
+  assert.equal(r.decision, 'AVOID');
+});

@@ -563,6 +563,7 @@ export class Engine {
       };
       const cost0 = structuredClone(S.load('aicost', {})), costDay = Object.keys(cost0).sort().at(-1);
       const res = await runResearch(this.llm, ctx, io);
+      if (!Array.isArray(res.board)) res.board = []; // 🩹 점수판이 비어 와도 회의 기록이 멈추지 않게
       res.lessonIds = [...shown];
       for (const x of [...(res.waits || []), ...(res.others || []), ...(res.extras || [])]) if (x) x.lessonIds = res.lessonIds;
       const top = res.board?.[0]?.total ?? null;

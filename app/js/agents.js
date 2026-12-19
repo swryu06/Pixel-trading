@@ -446,16 +446,19 @@ export async function runResearch(llm, ctx, io) {
 
   // 2) 코드가 점수 합산 → 약하면 토론 없이 관망 (비용 절약)
   // 직원 성적표 가중치: 잘 맞히는 직원 점수는 크게, 자주 틀리는 직원은 작게 (8건 이상 쌓인 뒤부터)
-  const W = a => (ctx.weights?.[a]?.n >= 8 ? ctx.weights[a].w : 1);
+  // 🩹 숫자가 아닌 값(빈 가중치·점수)이 섞이면 합계가 NaN → 후보가 0개가 돼 회의가 멈췄음. 0으로 바꾸고 어디서 났는지 남김
+  const bad = new Set(), fin = (v, d, who) => { if (Number.isFinite(+v) && v !== null && v !== '') return +v; if (v != null) bad.add(who); return d; };
+  const W = a => (ctx.weights?.[a]?.n >= 8 ? fin(ctx.weights[a].w, 1, `${nameOf(a)} 가중치`) : 1);
   const reps = { TARO: t, DIANA: d, NOVA: n, LEVI: l, VIBE: v, ...(k ? { TAPE: k } : {}) };
-  const score = m => Object.entries(reps).reduce((s, [a, r]) => s + W(a) * ((r.items || []).find(i => i.market === m)?.score || 0), 0);
+  const score = m => Object.entries(reps).reduce((s, [a, r]) => s + W(a) * fin((r?.items || []).find(i => i.market === m)?.score, 0, `${nameOf(a)} 점수`), 0);
   // 📐 원래 점수(parts)·시완 장면 차이(knn)·매도 계획도 같이 남겨서 1시간 뒤 "규칙대로 팔았으면"으로 채점 → 점수 공식 학습
   const parts = m => Object.fromEntries(Object.entries(reps).map(([a, r]) => [a, (r.items || []).find(i => i.market === m)?.score || 0]));
   const knnEdge = p => { const k = p.sim?.knn; return k?.n ? +((k.calN ? k.evCal : k.ev) - k.baseEv).toFixed(3) : null; };
-  const QW = ctx.weights?.Q?.w ?? 0.5, KW = ctx.weights?.KNN?.w ?? 0;
-  const board = ctx.snap.picks.map(p => ({ market: p.market, name: p.name, total: +(score(p.market) + p.q * QW + KW * (knnEdge(p) || 0)).toFixed(2), price: p.ticker.price,
+  const QW = fin(ctx.weights?.Q?.w ?? 0.5, 0.5, '후보 품질 가중치'), KW = fin(ctx.weights?.KNN?.w ?? 0, 0, '시완 장면 가중치');
+  const board = ctx.snap.picks.map(p => ({ market: p.market, name: p.name, total: fin(+(score(p.market) + fin(p.q ?? 0, 0, '후보 품질 점수') * QW + KW * (knnEdge(p) || 0)).toFixed(2), 0, '합계'), price: p.ticker.price,
     parts: { ...parts(p.market), Q: p.q }, knn: knnEdge(p), ...(sc ? { rk: riskInp(p, true, { btc15: ctx.btc15 ?? null }) } : {}), plan: p.sim?.scalp && p.sim.stopPct ? { sp: p.sim.stopPct, tp: p.sim.targetPct, rt: p.sim.rtPct } : null }));
   board.sort((a, b) => b.total - a.total);
+  if (bad.size) io.say('SIM', `⚠ 점수 계산 중 숫자가 아닌 값이 있어 0으로 처리했어요: ${[...bad].join(', ')}. 회의는 그대로 진행합니다.`);
   const need = scoreNeed(v.regime);
   const top = board[0];
   // 🔢 민재 코드 점수 그림자: 점수판엔 안 넣고 기록만 (성적표 '민재(코드)' 적중률로 AI 민재와 비교)
@@ -680,6 +683,7 @@ export async function runResearch(llm, ctx, io) {
     }
   }
   const main = win || results[0];
+  if (!main) return { ...base, decision: 'HOLD', reason: 'weak', notes }; // 🩹 심사한 후보가 없으면 관망으로 끝냄 (빈 결과로 회의가 멈추지 않게)
   return { ...main, others: results.filter(r => r !== main && !extras.some(x => x.market === r.market)), extras, waits: results.map(r => r.wait).filter(Boolean), notes };
 }
 // 심사한 후보 한 줄 결과: 누가 어떤 이유로 멈췄는지
