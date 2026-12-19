@@ -78,7 +78,7 @@ test('ZEN 이 위험 코드를 대면 AVOID 유지', async () => {
   assert.equal(r.decision, 'AVOID');
 });
 
-test('리스크 팀원이 위험 없이 반대하면 찬성으로, 위험 대면 반대 그대로 · 결정은 준혁', async () => {
+test('리스크 팀원이 위험 없이 반대하면 찬성으로, 위험 대면 반대 그대로 · 결정은 승우', async () => {
   const V = (approve, risk_codes = [], m = 0.5) => ({ view: 'v', key_risk: 'k', approve, risk_codes, risk_evidence: '', size_multiplier: m, premortem: 'p' });
   const llm = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], AGGR: [V(true, [], 1)], NEUT: [V(false)], CONS: [V(false, ['thin_book'], 0.3)], ACE: [{ ...ACE('BUY'), size_multiplier: 0.5, premortem: '' }] });
   const c = ctx(); c.cfg.riskTeam = true;
@@ -86,7 +86,7 @@ test('리스크 팀원이 위험 없이 반대하면 찬성으로, 위험 대면
   assert.equal(r.guard.team.NEUT.approve, true); assert.equal(r.guard.team.NEUT.forced, true);
   assert.equal(r.guard.team.CONS.approve, false); assert.deepEqual(r.guard.team.CONS.risk_codes, ['thin_book']);
   assert.equal(r.decision, 'BUY'); assert.equal(r.guard.size_multiplier, 0.5);
-  assert.equal(r.guard.premortem, 'p');                                     // 준혁이 비우면 민호 사전 부검
+  assert.equal(r.guard.premortem, 'p');                                     // 승우가 비우면 민호 사전 부검
   assert.ok(!llm.calls.some(x => x.who === 'GUARD'));
 });
 

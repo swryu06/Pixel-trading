@@ -114,7 +114,7 @@ test('3순위까지: 1·2순위가 떨어지면 3순위 심사, AI 예산이 30%
     const r = await runResearch(llm, c, io());
     assert.equal(r.market, 'KRW-CCC'); assert.equal(r.decision, 'BUY'); assert.equal(r.others.length, 2);
     // 📋 후보별 결과 한 줄 (최근 분석 후보 카드)
-    assert.match(r.notes['KRW-AAA'], /^도현 관망/); assert.match(r.notes['KRW-BBB'], /^도현 회피/); assert.match(r.notes['KRW-CCC'], /✅ 준혁 매수/);
+    assert.match(r.notes['KRW-AAA'], /^도현 관망/); assert.match(r.notes['KRW-BBB'], /^도현 회피/); assert.match(r.notes['KRW-CCC'], /✅ 승우 매수/);
     // 예산 거의 씀 → 2순위까지만
     llm = fakeLLM({ ZEN: [ZEN('HOLD'), ZEN('AVOID'), ZEN('BUY')] });
     c = ctx({ day: { trades: 0, realized: 0, aiKRW: 8000 } }); c.snap.picks = PICKS; c.cfg.maxReview = 3;
@@ -140,7 +140,7 @@ test('reviewStop: 15분 넘으면 멈춤', async () => {
   assert.equal(reviewStop(1, { ...c, day: { aiKRW: 9000 } }, 0), '', '2순위는 예산과 무관');
 });
 
-test('🛡 리스크 팀: 태오·서진·민호가 각자 찬반·크기 → 준혁이 듣고 매수·크기 결정 / 끄면 준혁 혼자', async () => {
+test('🛡 리스크 팀: 태오·서진·민호가 각자 찬반·크기 → 승우가 듣고 매수·크기 결정 / 끄면 승우 혼자', async () => {
   const R = (v, m, extra = {}) => ({ view: v, key_risk: '위험', approve: true, risk_codes: [], risk_evidence: '', size_multiplier: m, ...extra });
   const prompts = {};
   const llm = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], ACE: [{ decision: 'BUY', confidence: 70, size_multiplier: 0.6, premortem: '거래대금이 꺼지면 실패', wait_price: 0, summary: '산다' }],
@@ -200,7 +200,7 @@ test('⭐ 2등 추가 심사: 1등이 통과해도 2등이 ⭐ 점수면 같은 
     assert.equal(r.extras[0].market, 'KRW-BBB');
     assert.equal(r.extras[0].sizeX, 0.7);
     assert.equal(r.others.length, 0);
-    assert.match(r.notes['KRW-BBB'], /^⭐ 추가 심사: ✅ 준혁 매수/);
+    assert.match(r.notes['KRW-BBB'], /^⭐ 추가 심사: ✅ 승우 매수/);
     assert.ok(o.said.some(([, t]) => /추가 매수 후보/.test(t)));
     // 자리 없음 → 심사 안 함
     llm = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], GUARD: [GUARD], ACE: [ace] });

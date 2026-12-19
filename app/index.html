@@ -106,7 +106,7 @@
     <div class="px card"><h2>💸 AI 비용 (직원별)</h2><p class="note">어느 직원이 돈을 많이 쓰는지 봅니다. 비싼 직원부터 모델을 조정하면 됩니다.</p><div id="aicost-card"></div></div>
     <div class="px card"><h2>회의 다시 보기</h2><p class="note">지난 분석 회의를 사무실에서 말풍선으로 다시 틀어 줍니다.</p><div id="meetings"></div></div>
     <div class="px card"><h2>AI 확신도 채점</h2><p class="note">ZEN·ACE가 말한 확신도대로 실제로 맞았는지 <span class="hz">4시간</span> 뒤 가격으로 채점합니다. 확신이 높을수록 적중률도 높아야 믿을 만한 팀입니다.</p><div id="calib"></div></div>
-    <div class="px card"><h2>교훈 메모 (반성 메모리)</h2><p class="note">거래가 끝나면 도현이 남기는 메모입니다 (공통 교훈 + 직원별 메모: 애널리스트·강혁·동헌·도현·성안·준혁·지훈). 다음 회의 때 같은 코인이나 비슷한 상황(급등 후·과열·박스 돌파 등)이면 다시 읽습니다. 🧪 교훈마다 그 교훈을 읽고 한 거래의 평균 수익을 쌓고, 5번 넘게 쓰였는데 평균이 마이너스이면서 전체 거래 평균보다도 나쁘면 🪦 은퇴시켜 더는 보여 주지 않습니다.</p><div id="lessons"></div></div>
+    <div class="px card"><h2>교훈 메모 (반성 메모리)</h2><p class="note">거래가 끝나면 도현이 남기는 메모입니다 (공통 교훈 + 직원별 메모: 애널리스트·강혁·동헌·도현·성안·승우·지훈). 다음 회의 때 같은 코인이나 비슷한 상황(급등 후·과열·박스 돌파 등)이면 다시 읽습니다. 🧪 교훈마다 그 교훈을 읽고 한 거래의 평균 수익을 쌓고, 5번 넘게 쓰였는데 평균이 마이너스이면서 전체 거래 평균보다도 나쁘면 🪦 은퇴시켜 더는 보여 주지 않습니다.</p><div id="lessons"></div></div>
   </section>
 
   <!-- 설정 -->
@@ -139,7 +139,7 @@
       </fieldset>
       <label>Claude API Key<input name="claudeKey" type="password" spellcheck="false"></label>
       <label>AI 모델<select name="model"><option value="claude-opus-5-5">Opus 5.5 (정확도 우선)</option><option value="claude-sonnet-5-5">Sonnet 5.5 (절반 비용)</option></select></label>
-      <fieldset class="am"><legend>직원별 AI 모델 (도현 판정·준혁 최종은 위 모델)</legend>
+      <fieldset class="am"><legend>직원별 AI 모델 (도현 판정·승우 최종은 위 모델)</legend>
         <label>NOVA · 뉴스<select name="am-NOVA"><option value="claude-opus-5-5">Opus 5.5 (가장 정확)</option><option value="claude-sonnet-5-5">Sonnet 5.5 (절반 비용)</option><option value="claude-haiku-5-5">Haiku 5.5 (가장 쌈)</option></select></label>
         <label>TARO · 차트<select name="am-TARO"><option value="claude-opus-5-5">Opus 5.5 (가장 정확)</option><option value="claude-sonnet-5-5">Sonnet 5.5 (절반 비용)</option><option value="claude-haiku-5-5">Haiku 5.5 (가장 쌈)</option></select></label>
         <label>DIANA · 수급<select name="am-DIANA"><option value="claude-opus-5-5">Opus 5.5 (가장 정확)</option><option value="claude-sonnet-5-5">Sonnet 5.5 (절반 비용)</option><option value="claude-haiku-5-5">Haiku 5.5 (가장 쌈)</option></select></label>
@@ -151,7 +151,7 @@
         <label>AGGR · 태오 리스크<select name="am-AGGR"><option value="claude-opus-5-5">Opus 5.5 (가장 정확)</option><option value="claude-sonnet-5-5">Sonnet 5.5 (절반 비용)</option><option value="claude-haiku-5-5">Haiku 5.5 (가장 쌈)</option></select></label>
         <label>NEUT · 서진 리스크<select name="am-NEUT"><option value="claude-opus-5-5">Opus 5.5 (가장 정확)</option><option value="claude-sonnet-5-5">Sonnet 5.5 (절반 비용)</option><option value="claude-haiku-5-5">Haiku 5.5 (가장 쌈)</option></select></label>
         <label>CONS · 민호 리스크<select name="am-CONS"><option value="claude-opus-5-5">Opus 5.5 (가장 정확)</option><option value="claude-sonnet-5-5">Sonnet 5.5 (절반 비용)</option><option value="claude-haiku-5-5">Haiku 5.5 (가장 쌈)</option></select></label>
-        <p class="note">추천: 뉴스·차트·토론·계획·리스크팀은 Sonnet, 수급·심리·파생은 Haiku. 판정(도현)과 최종 결정(준혁)은 Opus로 정확도 유지. 기록 탭에서 적중률이 떨어지는 직원만 한 칸 올리세요.</p>
+        <p class="note">추천: 뉴스·차트·토론·계획·리스크팀은 Sonnet, 수급·심리·파생은 Haiku. 판정(도현)과 최종 결정(승우)은 Opus로 정확도 유지. 기록 탭에서 적중률이 떨어지는 직원만 한 칸 올리세요.</p>
       </fieldset>
       <div class="btnrow">
         <button type="button" id="t-public">시세 연결 확인</button>
@@ -191,7 +191,7 @@
       <div class="two"><label>팀 눈높이 검사<select name="teamCheck"><option value="true">켬: 팀이 늘 거절하는 모양은 미리 뺌 (추천)</option><option value="false">끔</option></select></label><label>아깝게 탈락 채우기<select name="nearFill"><option value="false">끔: 통과한 코인만 (추천)</option><option value="true">켬: 🟡로 3개까지 채움</option></select></label></div>
       <div class="two"><label>최대 심사 수<select name="maxReview"><option value="3">3순위까지</option><option value="2">2순위까지 (추천)</option><option value="1">1순위만</option></select></label><label>⏳ 눌림 대기<select name="waitEntry"><option value="true">켬 (추천)</option><option value="false">끔</option></select></label></div>
       <div class="two"><label>🛡 보호 장치<select name="protect"><option value="true">켬 (추천)</option><option value="false">끔</option></select></label><label>📡 매도 회의 (지훈)<select name="sellMeet"><option value="true">켬 (추천)</option><option value="false">끔: 규칙대로만</option></select></label></div>
-      <div class="two"><label>🗣 커뮤니티 글 (영민)<select name="social"><option value="true">켬 (해외 커뮤니티 글 수·분위기)</option><option value="false">끔: 투표·공포탐욕만</option></select></label><label>🛡 리스크 팀 (태오·서진·민호)<select name="riskTeam"><option value="true">세 명 따로 의견 → 준혁 결정</option><option value="false">끔: 준혁 혼자 (AI 비용 절약)</option></select></label></div>
+      <div class="two"><label>🗣 커뮤니티 글 (영민)<select name="social"><option value="true">켬 (해외 커뮤니티 글 수·분위기)</option><option value="false">끔: 투표·공포탐욕만</option></select></label><label>🛡 리스크 팀 (태오·서진·민호)<select name="riskTeam"><option value="true">세 명 따로 의견 → 승우 결정</option><option value="false">끔: 승우 혼자 (AI 비용 절약)</option></select></label></div>
       <div class="two"><label>📈 업비트 선행·공지<select name="upbit"><option value="true">켬 (상장 공지 회의 · 유의 공지 정리 · 선행 감시)</option><option value="false">끔</option></select></label><label>📉 BTC 급락 필터 (⚡스캘핑)<select name="btcGuard"><option value="true">켬: BTC 15분 −0.7%면 새로 안 삼</option><option value="false">끔</option></select></label></div>
       <div class="two"><label>🎯 확신 기준 자동 보정<select name="confCalib"><option value="true">켬: 거래 30건부터 실제 결과로 ±5</option><option value="false">끔: 설정값 그대로</option></select></label><label>🚩 선발대 매수 (⚡스캘핑)<select name="scout"><option value="true">켬: 압도적 신호면 회의 전에 일부 먼저</option><option value="false">끔: 회의 끝나고만 삼</option></select></label></div>
       <div class="two"><label>🚪 회의 문턱 (⚡스캘핑)<select name="meetGate"><option value="true">켬: 후보 성적이 마이너스면 쫓아 사는 후보는 회의 안 함</option><option value="false">끔: 정기 회의 항상</option></select></label><label>♻ 파생·심리 분석 재사용 (분)<input name="reuseMin" type="number" min="0" max="60" step="5"></label></div>

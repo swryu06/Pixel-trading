@@ -62,8 +62,8 @@ export const AGENTS = {
   AGGR: { kind: 'cap', hair: '#2a1a1a', skin: '#eec49c', shirt: '#e04848', acc: '#ff9a3a', pants: '#3a1e1e', label: 'AGGR', role: '공격형' },
   NEUT: { kind: 'base', hair: '#7a5230', skin: '#f0c8a0', shirt: '#a89a5a', acc: '#f4ecc8', pants: '#3a3628', label: 'NEUT', role: '중립형' },
   CONS: { kind: 'long', hair: '#1e2a4a', skin: '#f5d0b0', shirt: '#4a6a9a', acc: '#d8e4f4', pants: '#1e2638', label: 'CONS', role: '보수형' },
-  ACE: { kind: 'shades', hair: '#f0d040', skin: '#f0c8a0', shirt: '#22242c', acc: '#e8b830', pants: '#15161c', glass: '#0a0a10', label: 'ACE', role: '최종' },
-  CEO: { kind: 'base', hair: '#18181e', skin: '#f2caa4', shirt: '#1c2238', acc: '#d02a3a', pants: '#12141e', label: '', role: '대표님' },
+  // 👔 대표 승우: 최종 결정 (예전 준혁의 일을 대표가 직접 맡음. 내부 키는 기록이 이어지게 ACE 그대로)
+  ACE: { kind: 'base', hair: '#18181e', skin: '#f2caa4', shirt: '#1c2238', acc: '#d02a3a', pants: '#12141e', label: 'CEO', role: '대표 · 최종 결정' },
 };
 
 function sprite(a, frame) {
@@ -87,18 +87,18 @@ function drawChar(ctx, a, x, y, frame) {
 
 
 // ── 자리 (발 위치). 책상은 발 위치 + 4에 놓임
-//  윗줄: 퀀트·서버실(시완) · 회의실 · 대표실(준혁·대표님)
+//  윗줄: 퀀트·서버실(시완) · 회의실 · 대표실(대표 승우)
 //  가운데: 분석팀 (책상 섬 3+3) | 리서치팀 (강혁·동헌 + 도현)
-//  아랫줄: 트레이딩팀 (성안·지훈) + 휴게 공간 | 리스크팀 (태오·서진·민호, 결정은 준혁이 함)
+//  아랫줄: 트레이딩팀 (성안·지훈) + 휴게 공간 | 리스크팀 (태오·서진·민호, 결정은 승우가 함)
 const SEATS = {
-  SIM: [52, 114], ACE: [284, 96], CEO: [328, 96],
+  SIM: [52, 114], ACE: [312, 96],
   NOVA: [46, 204], TARO: [116, 204], DIANA: [186, 204],
   VIBE: [46, 278], LEVI: [116, 278], TAPE: [186, 278],
   BULL: [282, 204], BEAR: [336, 204], ZEN: [320, 278],
   BLITZ: [56, 360], WATCH: [142, 360],
   AGGR: [210, 360], NEUT: [270, 360], CONS: [330, 360],
 };
-const DESK = { SIM: { mons: 3, wide: 52, paper: false }, BLITZ: { mons: 3, wide: 52 }, ACE: { wide: 40 }, CEO: { wide: 44, plate: true }, ZEN: { wide: 44 } };
+const DESK = { SIM: { mons: 3, wide: 52, paper: false }, BLITZ: { mons: 3, wide: 52 }, ACE: { wide: 44, plate: true }, ZEN: { wide: 44 } };
 // 회의 때 앉는 자리: 강세·약세는 테이블 양 끝, 판정은 가운데
 const MEET = { BULL: [122, 96], BEAR: [240, 96], ZEN: [180, 74] };
 // 📡 매도 회의 (지훈·성안·태오·민호): 회의실 테이블 아래쪽 의자
@@ -454,7 +454,7 @@ export class Office {
     return 'idle';
   }
   burst(kind) {
-    const who = kind === 'lose' || kind === 'buy' ? this.people.BLITZ : this.people.CEO;
+    const who = kind === 'lose' || kind === 'buy' ? this.people.BLITZ : this.people.ACE;
     this.fx.burst(who.x, who.y - 36, kind);
   }
   alert(ms = 60000) { this.alertUntil = this.t + ms; }
@@ -543,7 +543,7 @@ export class Office {
       c.font = `8px ${FONT}`; const nw = c.measureText(name).width;
       c.font = `6px ${FONT}`; const rw = c.measureText(role).width, stw = stars ? c.measureText('★'.repeat(stars)).width + 2 : 0;
       const w = Math.ceil(Math.max(nw + 11 + stw, rw + 6)), bx = Math.round(p.x - w / 2), by = Math.round(p.y - 52);
-      const gold = k === 'ACE' || k === 'CEO';
+      const gold = k === 'ACE';
       R(c, OL, bx - 1, by - 1, w + 2, 19); R(c, gold ? '#ffd84a' : lv >= 4 ? '#fff0c0' : '#fffdf6', bx, by, w, 17); R(c, 'rgba(0,0,0,.18)', bx, by + 17, w, 1);
       R(c, STATUS[this.status(k)], bx + 3, by + 3, 4, 4);
       c.fillStyle = OL; c.font = `8px ${FONT}`; c.fillText(name, bx + 9, by + 5.5);

@@ -248,7 +248,7 @@ export function zenCard(cfg, last = 60) {
 }
 
 // ⭐ 압도적 점수 가산점: 회의 점수가 기준보다 STRONG.margin 이상 높으면 판정의 증명 책임을 뒤집고(반대하려면 구체적 위험 필요)
-//  준혁 확신 기준을 confRelief 만큼 낮춤 (확신 숫자 자체는 안 건드려서 채점은 정직하게).
+//  승우 확신 기준을 confRelief 만큼 낮춤 (확신 숫자 자체는 안 건드려서 채점은 정직하게).
 //  점수대별 실제 수익을 채점해, 높은 점수가 실제로 더 낫지 않으면 자동으로 꺼짐
 export const STRONG = { margin: 1.5, confRelief: 5, minN: 15 };
 export function scoreBands(cfg, last = 600) {

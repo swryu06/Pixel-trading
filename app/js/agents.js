@@ -32,7 +32,7 @@ export const KOREAN_NEWS_DOMAINS = [
 
 export const ROSTER = {
   SIM: '퀀트 시뮬레이터', NOVA: '뉴스·공시 애널리스트', TARO: '차트 애널리스트', DIANA: '수급·김프 애널리스트', VIBE: '시장·커뮤니티 심리 애널리스트', WATCH: '보유 감시 담당', LEVI: '파생상품 애널리스트',
-  BULL: '강세 리서처', BEAR: '약세 리서처', ZEN: '리서치 매니저', BLITZ: '트레이더', ACE: '최종 판정 (매수·크기 결정)',
+  BULL: '강세 리서처', BEAR: '약세 리서처', ZEN: '리서치 매니저', BLITZ: '트레이더', ACE: '대표 · 최종 판정 (매수·크기 결정)',
   TAPE: '체결·호가 분석가', AGGR: '공격형 리스크 분석가', NEUT: '중립형 리스크 분석가', CONS: '보수형 리스크 분석가',
 };
 
@@ -309,7 +309,7 @@ function tagEvidence(prefix, rep, book) {
 }
 
 // ── 2. 토론 ─────────────────────────────────────────────
-// ⚖ 반대할 수 있는 위험 목록: 도현·준혁·리스크 팀(태오·서진·민호)이 관망·회피·반대를 하려면 여기서 데이터로 확인된 것을 골라야 함.
+// ⚖ 반대할 수 있는 위험 목록: 도현·승우·리스크 팀(태오·서진·민호)이 관망·회피·반대를 하려면 여기서 데이터로 확인된 것을 골라야 함.
 //  하나도 못 고르면 코드가 매수(확신 55 이하)·크기 줄이기로 바꿈 → "막연한 불안"으로는 반대 못 함
 export const RISKS = {
   sell_pressure: '체결 매도 쏠림', chasing_top: '급등 꼭대기 추격', no_volume: '거래대금 없이 오름', notice: '유의·종료 공지',
@@ -317,7 +317,7 @@ export const RISKS = {
 };
 const RISK_KEYS = Object.keys(RISKS);
 const RISK_LIST = ' risk_codes 목록 (데이터로 확인될 때만): sell_pressure=최근 체결이 매도 쪽(시장가 매수 40% 이하 등 tape 근거) · chasing_top=몇 분 새 급등한 꼭대기를 쫓음(회의가 본 가격·박스 위로 1% 넘게 지나침, 단기 과열) · no_volume=거래대금이 꺼지는데 가격만 오름 · notice=유의·거래지원 종료·입출금 중단 공지 · thin_book=호가가 얇거나 호가 차이가 커 체결 밀림이 큼 · btc_drop=BTC가 짧은 시간 크게 빠지는 중 · data_conflict=핵심 숫자끼리 서로 안 맞음(어느 숫자인지 적기) · resistance=현재가 0.5% 안 바로 위 두꺼운 매도벽·저항 · downtrend=15분봉과 1시간봉 추세가 모두 하락으로 확인.';
-const RISK_RULE = ' ⚖ 반대 규칙: HOLD·AVOID 를 내려면 risk_codes 에서 데이터로 확인된 위험을 하나 이상 고르고 risk_evidence 에 근거 ID와 숫자를 적으세요. 하나도 못 고르면 판정은 BUY 입니다 (크기와 최종 확신은 뒤에서 리스크 팀·준혁이 줄입니다). 근거는 좋은데 "지금 꼭대기라 비싸다"면 chasing_top, "바로 위 저항에 막혀 있다"면 resistance 를 고르세요 (그때 눌림·돌파 가격은 트레이더 성안이 따로 정하니 가격은 적지 마세요). BUY 면 risk_codes 는 비워 둡니다.' + RISK_LIST;
+const RISK_RULE = ' ⚖ 반대 규칙: HOLD·AVOID 를 내려면 risk_codes 에서 데이터로 확인된 위험을 하나 이상 고르고 risk_evidence 에 근거 ID와 숫자를 적으세요. 하나도 못 고르면 판정은 BUY 입니다 (크기와 최종 확신은 뒤에서 리스크 팀·승우가 줄입니다). 근거는 좋은데 "지금 꼭대기라 비싸다"면 chasing_top, "바로 위 저항에 막혀 있다"면 resistance 를 고르세요 (그때 눌림·돌파 가격은 트레이더 성안이 따로 정하니 가격은 적지 마세요). BUY 면 risk_codes 는 비워 둡니다.' + RISK_LIST;
 const FAIR_RULE = ' ⚖ 공정 판정 원칙 (꼭 지키세요): (1) 강세와 약세에 같은 잣대를 씁니다. 같은 종류·같은 세기의 근거면 같은 무게입니다. (2) 조심하는 쪽이 기본값이 아닙니다. 사지 않는 것도 기회를 놓치는 판단이라 사는 것과 똑같이 근거가 있어야 합니다. (3) 발언 순서·말투·자신감·문장 길이가 아니라 근거 ID로 확인되는 데이터만 셉니다. (4) bull_best·bear_best 에 각 쪽의 가장 강한(데이터로 확인되는) 근거를 하나씩 적고 그 둘을 비교해 결론을 냅니다. (5) 수수료·시완 기준선·지난 교훈처럼 모든 거래에 공통인 조건은 어느 한쪽 근거로 세지 않습니다. (6) 확인되지 않은 추측("과열 같다", "표본이 적다", "이미 다들 안다")은 양쪽 모두 근거가 아닙니다.';
 const cleanRisks = rs => [...new Set((rs || []).filter(k => RISK_KEYS.includes(k)))];
 export const riskKo = rs => cleanRisks(rs).map(k => RISKS[k]).join('·');
@@ -507,7 +507,7 @@ export async function runResearch(llm, ctx, io) {
     note('BLITZ', { summary: plan.summary, sections: [{ h: `${pick.name} 매매 계획`, items: [{ t: `손절 ${plan.stop_price}원 · 목표 ${plan.target_price}원 · 크기 ${plan.size_pct}`, body: plan.rationale }] }] });
     io.busy('BLITZ', false); io.say('BLITZ', plan.summary);
 
-    // 6) 리스크 팀: 태오(공격형)·서진(중립형)·민호(보수형)가 동시에 각자 의견 (찬반 · 위험 코드 · 권하는 크기). 결정은 준혁(ACE)이 함
+    // 6) 리스크 팀: 태오(공격형)·서진(중립형)·민호(보수형)가 동시에 각자 의견 (찬반 · 위험 코드 · 권하는 크기). 결정은 승우(ACE)이 함
     //    (TradingAgents 의 Aggressive / Neutral / Conservative 리스크 토론 구조. 따로 리스크 매니저를 두지 않고 최종 판정자가 듣고 정함)
     const riskMore = `일봉 위험 지표(TradingAgents riskOf): ${cj(pick.risk)}\n비트코인 대비(relativeOf): ${cj(pick.vsBTC)}\n\nZEN 판정: ${cj(z)}\nBLITZ 계획: ${cj(plan)}\n회사 상황: 오늘 거래 ${ctx.day.trades}회, 오늘 손익 ${Math.round(ctx.day.realized)}원, 보유 ${ctx.openCount}개`;
     const riskData = `${dataText}\n${riskMore}`;
@@ -523,7 +523,7 @@ export async function runResearch(llm, ctx, io) {
       views = Object.fromEntries(await Promise.all(Object.entries(STANCE).map(async ([who, st]) => {
         try {
           const r = (await llm.ask({
-            system: preamble(who, ctx) + `\n리스크 팀의 ${st} view 는 한두 문장으로 핵심만. approve 는 이 거래에 찬성(true)/반대(false), size_multiplier 는 당신이 권하는 크기 배수(0.25~1). 반대(approve=false)하려면 risk_codes 에서 데이터로 확인된 위험을 고르고 risk_evidence 에 근거 ID를 적으세요. 못 고르면 반대가 아니라 작은 크기를 권하세요. 최종 결정은 준혁이 세 의견을 듣고 내립니다.` + RISK_LIST + scRisk + (strong ? ' ⭐ 이번 후보는 팀 점수가 압도적입니다: 반대보다 크기 줄이기를 먼저 쓰세요.' : ''),
+            system: preamble(who, ctx) + `\n리스크 팀의 ${st} view 는 한두 문장으로 핵심만. approve 는 이 거래에 찬성(true)/반대(false), size_multiplier 는 당신이 권하는 크기 배수(0.25~1). 반대(approve=false)하려면 risk_codes 에서 데이터로 확인된 위험을 고르고 risk_evidence 에 근거 ID를 적으세요. 못 고르면 반대가 아니라 작은 크기를 권하세요. 최종 결정은 승우가 세 의견을 듣고 내립니다.` + RISK_LIST + scRisk + (strong ? ' ⭐ 이번 후보는 팀 점수가 압도적입니다: 반대보다 크기 줄이기를 먼저 쓰세요.' : ''),
             shared: dataText, user: riskMore, schema: obj({ view: str, key_risk: str, approve: bool, risk_codes: arr({ type: 'string', enum: RISK_KEYS }), risk_evidence: str, size_multiplier: num, ...(who === 'CONS' ? { premortem: str } : {}) }),
             effort: 'low', maxTokens: 1500, tier: 'debate', who,
           })).json;
@@ -558,7 +558,7 @@ export async function runResearch(llm, ctx, io) {
     io.busy('ACE', false); io.say('ACE', `${a.summary} (최종: ${VERDICT_KO[a.decision] || a.decision}, 확신 ${Math.round(pct100(a.confidence))}%${a.decision === 'BUY' ? `, 크기 ×${a.size_multiplier}` : ''})`);
     out.guardMult = a.size_multiplier;
     out.ace = a;
-    return { ...out, plan, guard: g, ace: a, decision: a.decision, reason: 'ace', wait: a.decision === 'HOLD' ? await timingWait(a, '준혁') : null };
+    return { ...out, plan, guard: g, ace: a, decision: a.decision, reason: 'ace', wait: a.decision === 'HOLD' ? await timingWait(a, '승우') : null };
   };
 
   // 1순위가 떨어지면, 점수 기준을 넘은 다음 순위도 같은 기준으로 심사 (기준은 낮추지 않음, 통과하면 바로 멈춤)
@@ -604,11 +604,11 @@ export function verdictLine(r, ctx) {
   const wait = r.wait ? ` → ${r.wait.kind === 'breakout' ? '돌파 ↑' : '눌림 ↓'} ${Number(r.wait.entry).toLocaleString()}원 대기` : '';
   if (r.reason === 'zen') { const z = r.zen || {}, rk = riskKo(z.risk_codes); return `도현 ${VERDICT_KO[z.verdict] || z.verdict}${rk ? ` · ${rk}` : ''}${wait}`; }
   const a = r.ace; if (!a) return '';
-  if (passes(r, ctx)) return `✅ 준혁 매수 (확신 ${a.confidence})`;
+  if (passes(r, ctx)) return `✅ 승우 매수 (확신 ${a.confidence})`;
   const need = (ctx.needConf ?? ctx.cfg.minConfidence) - (r.strong ? STRONG.confRelief : 0);
-  if (a.decision === 'BUY') return `준혁 매수 의견 · 확신 ${a.confidence} < 기준 ${need}`;
+  if (a.decision === 'BUY') return `승우 매수 의견 · 확신 ${a.confidence} < 기준 ${need}`;
   const rk = riskKo(a.risk_codes);
-  return `준혁 관망 · 확신 ${a.confidence}${rk ? ` · ${rk}` : ''}${wait}`;
+  return `승우 관망 · 확신 ${a.confidence}${rk ? ` · ${rk}` : ''}${wait}`;
 }
 
 // 최종 판정이 실제 제안까지 갈 수 있는지 (확신 기준·맛보기 폭은 엔진과 같은 값)
@@ -695,7 +695,7 @@ export async function recheckWait(llm, ctx, w, pick) {
 // 💸 교훈 쓰기는 급하지 않아 Sonnet + 📦 Batch(반값, 몇 분~몇 시간 뒤 받음). Batch가 안 되면 바로 호출
 export const REFLECT_MODEL = 'claude-sonnet-5-5';
 export const reflectReq = trade => ({
-    system: '당신은 픽셀 트레이딩 펌의 리서치 매니저 ZEN입니다. 끝난 거래를 돌아보고 다음에 쓸 교훈을 한국어 한두 문장으로 남깁니다. 결과론이 아니라, 당시 근거 중 무엇이 맞고 틀렸는지에 집중합니다. 그리고 agents 에 직원별 메모를 한 문장씩 남깁니다 (다음에 고칠 점이나 잘한 점, 데이터로 확인되는 것만): views 에 의견이 있는 애널리스트·강세(BULL)·약세(BEAR)와 함께, 결정한 사람은 꼭 봅니다: ZEN(당신의 판정과 위험 코드가 맞았나), BLITZ(성안: 손절 폭 stopPct0·목표 targetPct0 가 이 코인 흔들림에 맞았나, 최고 수익 maxPct 대비 목표가 너무 멀거나 가까웠나), ACE(준혁: 확신 conf 와 결과가 맞았나), WATCH(지훈: 판 이유 why·보유 시간 holdMin·최고 수익 maxPct 로 보아 너무 일찍/늦게 팔았나). 선발대·맛보기처럼 그 사람이 관여하지 않은 거래면 건너뜁니다. sit 는 매수 때 상황 태그입니다.',
+    system: '당신은 픽셀 트레이딩 펌의 리서치 매니저 ZEN입니다. 끝난 거래를 돌아보고 다음에 쓸 교훈을 한국어 한두 문장으로 남깁니다. 결과론이 아니라, 당시 근거 중 무엇이 맞고 틀렸는지에 집중합니다. 그리고 agents 에 직원별 메모를 한 문장씩 남깁니다 (다음에 고칠 점이나 잘한 점, 데이터로 확인되는 것만): views 에 의견이 있는 애널리스트·강세(BULL)·약세(BEAR)와 함께, 결정한 사람은 꼭 봅니다: ZEN(당신의 판정과 위험 코드가 맞았나), BLITZ(성안: 손절 폭 stopPct0·목표 targetPct0 가 이 코인 흔들림에 맞았나, 최고 수익 maxPct 대비 목표가 너무 멀거나 가까웠나), ACE(승우: 확신 conf 와 결과가 맞았나), WATCH(지훈: 판 이유 why·보유 시간 holdMin·최고 수익 maxPct 로 보아 너무 일찍/늦게 팔았나). 선발대·맛보기처럼 그 사람이 관여하지 않은 거래면 건너뜁니다. sit 는 매수 때 상황 태그입니다.',
     user: `거래 기록: ${cj(trade)}`,
     schema: obj({ lesson: str, tags: arr(str), agents: arr(obj({ agent: { type: 'string', enum: ['NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'BULL', 'BEAR', 'ZEN', 'BLITZ', 'ACE', 'WATCH'] }, note: str })) }), effort: 'low', maxTokens: 3000, model: REFLECT_MODEL,
 });
