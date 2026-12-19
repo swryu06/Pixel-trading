@@ -25,6 +25,14 @@ export const PROBE_MULT = 0.25; // 맛보기 매수 크기 (평소 대비)
 export const ADD = { maxDipPct: 0.2, half: 0.5 };
 // ⏱ 타이밍 맛보기: 점수가 압도적인데 보류 이유가 타이밍(바로 위 저항·꼭대기 추격)뿐이면 기다리지 말고 맛보기 크기로 지금 일부
 export const TIMING = new Set(['resistance', 'chasing_top']);
+// 성안이 대기 작전에 적은 손절·목표를 실제 체결가 기준 비율로 옮김 (말이 안 되면 null → 시뮬 손절·목표)
+export function waitPlan(w, px) {
+  const e = w?.entry, s = w?.plan?.stop_price, g = w?.plan?.target_price;
+  if (!(e > 0 && px > 0 && s > 0 && g > 0)) return null;
+  const sp = (1 - s / e) * 100, tp = (g / e - 1) * 100;
+  if (!(sp >= 0.1 && sp <= 3 && tp >= sp)) return null;
+  return { stop_price: px * (1 - sp / 100), target_price: px * (1 + tp / 100) };
+}
 export function timingOnly(r) {
   if (!r?.strong || r.decision === 'BUY') return false;
   const j = r.reason === 'zen' ? r.zen : r.reason === 'ace' ? r.ace : null;
@@ -817,7 +825,7 @@ export class Engine {
     const it = x => x ? { items: [x] } : { items: [] };
     const res = {
       market: w.market, name: w.name, pick, regime: w.regime, decision: 'BUY',
-      plan: { stop_price: px * (1 - pick.sim.stopPct / 100), target_price: px * (1 + pick.sim.targetPct / 100) },
+      plan: waitPlan(w, px) || { stop_price: px * (1 - pick.sim.stopPct / 100), target_price: px * (1 + pick.sim.targetPct / 100) },
       // ZEN 판정만 거친 작전은 리스크 검토를 안 거쳤으니 절반 크기, ACE까지 거친 작전은 GUARD가 정한 크기
       guard: { size_multiplier: w.guardMult ?? 0.5, premortem: '' },
       ace: { decision: 'BUY', confidence: Math.max(w.conf ?? 0, this.needConf()) },

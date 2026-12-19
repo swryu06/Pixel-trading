@@ -29,12 +29,13 @@ const ctx = extra => ({
   needConf: 65, ...extra,
 });
 const io = () => { const said = []; return { said, say: (a, t) => said.push([a, t]), busy() {}, note() {}, recall: () => [] }; };
-const ZEN = (verdict, wait = 0) => ({ verdict, conviction: 60, thesis: '논리', key_evidence: [], invalidation: '무효', wait_price: wait, summary: '판정', risk_codes: verdict === 'BUY' ? [] : [wait ? 'chasing_top' : 'downtrend'] });
+const ZEN = (verdict, timing = false) => ({ verdict, conviction: 60, thesis: '논리', key_evidence: [], invalidation: '무효', summary: '판정', risk_codes: verdict === 'BUY' ? [] : [timing ? 'chasing_top' : 'downtrend'] });
+const WAITP = price => ({ wait_price: price, stop_price: price * 0.99, target_price: price * 1.02, rationale: '지지선', summary: `${price} 눌림 대기` });
 const PLAN = { stop_price: 1900, target_price: 2100, size_pct: 50, rationale: '', summary: '' };
 const GUARD = { aggressive: '', neutral: '', conservative: '', premortem: '부검', approve: true, size_multiplier: 1, summary: '' };
 
 test('1순위가 ZEN에서 멈추면 2순위를 같은 기준으로 심사하고, 1순위는 눌림 대기로 남김', async () => {
-  const llm = fakeLLM({ ZEN: [ZEN('HOLD', 990), ZEN('BUY')], BLITZ: [PLAN], GUARD: [GUARD], ACE: [{ decision: 'BUY', confidence: 70, wait_price: 0, summary: '산다' }] });
+  const llm = fakeLLM({ ZEN: [ZEN('HOLD', true), ZEN('BUY')], BLITZ: [WAITP(990), PLAN], GUARD: [GUARD], ACE: [{ decision: 'BUY', confidence: 70, summary: '산다' }] });
   const o = io();
   const r = await runResearch(llm, ctx(), o);
   assert.equal(r.market, 'KRW-BBB');
@@ -43,17 +44,37 @@ test('1순위가 ZEN에서 멈추면 2순위를 같은 기준으로 심사하고
   assert.equal(r.others[0].market, 'KRW-AAA');
   assert.equal(r.waits.length, 1);
   assert.equal(r.waits[0].entry, 990);
-  assert.equal(r.waits[0].by, 'ZEN');
+  assert.equal(r.waits[0].by, 'BLITZ');   // 도현은 판정만, 가격은 성안
+  assert.equal(r.waits[0].plan.stop_price, 990 * 0.99);
   assert.ok(o.said.some(([, t]) => /2순위 비비/.test(t)));
   assert.equal(llm.calls.filter(c => c === 'ZEN').length, 2);
 });
 
 test('1순위가 통과하면 2순위는 심사하지 않음 (AI 비용 그대로)', async () => {
-  const llm = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], GUARD: [GUARD], ACE: [{ decision: 'BUY', confidence: 70, wait_price: 0, summary: '산다' }] });
+  const llm = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], GUARD: [GUARD], ACE: [{ decision: 'BUY', confidence: 70, summary: '산다' }] });
   const r = await runResearch(llm, ctx(), io());
   assert.equal(r.market, 'KRW-AAA');
   assert.equal(r.others.length, 0);
   assert.equal(llm.calls.filter(c => c === 'ZEN').length, 1);
+});
+
+test('도현이 회피하거나 타이밍이 아닌 이유로 관망하면 성안을 부르지 않음 (대기 작전 없음)', async () => {
+  for (const z of [ZEN('AVOID'), ZEN('HOLD')]) {
+    const llm = fakeLLM({ ZEN: [z] });
+    const c = ctx(); c.cfg.maxReview = 1;
+    const r = await runResearch(llm, c, io());
+    assert.equal(r.waits.length, 0);
+    assert.ok(!llm.calls.includes('BLITZ'), llm.calls.join(','));
+  }
+});
+
+test('성안이 가격 없음(0)을 주면 대기 작전 없이 관망', async () => {
+  const llm = fakeLLM({ ZEN: [ZEN('HOLD', true)], BLITZ: [WAITP(0)] });
+  const c = ctx(); c.cfg.maxReview = 1;
+  const r = await runResearch(llm, c, io());
+  assert.equal(r.decision, 'HOLD');
+  assert.equal(r.waits.length, 0);
+  assert.equal(llm.calls.filter(x => x === 'BLITZ').length, 1);
 });
 
 test('최대 심사 수 1이면 1순위만', async () => {
@@ -137,7 +158,7 @@ test('🛡 리스크 팀: 태오·서진·민호가 각자 찬반·크기 → �
   assert.equal(r.guard.team.NEUT.forced, true);
   assert.ok(o.said.some(([a, t]) => a === 'NEUT' && /보통.*위험 근거가 없어 찬성으로/.test(t)));
   assert.ok(o.said.some(([a, t]) => a === 'ACE' && /크기 ×0.6/.test(t)));
-  const off = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], ACE: [{ decision: 'BUY', confidence: 70, wait_price: 0, summary: '산다' }] });
+  const off = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], ACE: [{ decision: 'BUY', confidence: 70, summary: '산다' }] });
   const p2 = {}; const a2 = off.ask.bind(off); off.ask = async a => { p2[a.who] = a.user; return a2(a); };
   const r2 = await runResearch(off, ctx({ cfg: { ...DEFAULT_SETTINGS, style: 'swing', relayUrl: '', riskTeam: false } }), io());
   assert.ok(!off.calls.some(c => ['AGGR', 'NEUT', 'CONS', 'GUARD'].includes(c)));
@@ -158,7 +179,7 @@ test('⭐ 압도적 점수: 판정·리스크·최종에 "매수가 기본" 규�
   assert.ok(o.said.some(([a, t]) => a === 'ZEN' && /⭐ 가산점/.test(t)));
   assert.equal(passes(r, { cfg: { probeBand: 10 }, needConf: 65 }), true); // 52 ≥ 65 − 5 − 10
   assert.equal(passes({ ...r, strong: false }, { cfg: { probeBand: 10 }, needConf: 65 }), false);
-  const off = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], GUARD: [GUARD], ACE: [{ decision: 'BUY', confidence: 70, wait_price: 0, summary: '산다' }] });
+  const off = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], GUARD: [GUARD], ACE: [{ decision: 'BUY', confidence: 70, summary: '산다' }] });
   const p2 = {}; const a2 = off.ask.bind(off); off.ask = async a => { p2[a.who] = a.system; return a2(a); };
   const r2 = await runResearch(off, ctx({ strongOn: false, cfg: { ...DEFAULT_SETTINGS, style: 'swing', relayUrl: '', riskTeam: false } }), io());
   assert.equal(r2.strong, false); assert.doesNotMatch(p2.ZEN, /⭐/);

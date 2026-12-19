@@ -295,7 +295,7 @@ export const RISKS = {
 };
 const RISK_KEYS = Object.keys(RISKS);
 const RISK_LIST = ' risk_codes 목록 (데이터로 확인될 때만): sell_pressure=최근 체결이 매도 쪽(시장가 매수 40% 이하 등 tape 근거) · chasing_top=몇 분 새 급등한 꼭대기를 쫓음(회의가 본 가격·박스 위로 1% 넘게 지나침, 단기 과열) · no_volume=거래대금이 꺼지는데 가격만 오름 · notice=유의·거래지원 종료·입출금 중단 공지 · thin_book=호가가 얇거나 호가 차이가 커 체결 밀림이 큼 · btc_drop=BTC가 짧은 시간 크게 빠지는 중 · data_conflict=핵심 숫자끼리 서로 안 맞음(어느 숫자인지 적기) · resistance=현재가 0.5% 안 바로 위 두꺼운 매도벽·저항 · downtrend=15분봉과 1시간봉 추세가 모두 하락으로 확인.';
-const RISK_RULE = ' ⚖ 반대 규칙: HOLD·AVOID 를 내려면 risk_codes 에서 데이터로 확인된 위험을 하나 이상 고르고 risk_evidence 에 근거 ID와 숫자를 적으세요. 하나도 못 고르면 판정은 BUY 입니다 (크기와 최종 확신은 뒤에서 리스크 팀·준혁이 줄입니다). "좋은데 지금 비싸다"로 눌림을 기다리려면 chasing_top, "이 가격을 넘으면 산다"는 돌파 작전이면 resistance 를 고르세요. BUY 면 risk_codes 는 비워 둡니다.' + RISK_LIST;
+const RISK_RULE = ' ⚖ 반대 규칙: HOLD·AVOID 를 내려면 risk_codes 에서 데이터로 확인된 위험을 하나 이상 고르고 risk_evidence 에 근거 ID와 숫자를 적으세요. 하나도 못 고르면 판정은 BUY 입니다 (크기와 최종 확신은 뒤에서 리스크 팀·준혁이 줄입니다). 근거는 좋은데 "지금 꼭대기라 비싸다"면 chasing_top, "바로 위 저항에 막혀 있다"면 resistance 를 고르세요 (그때 눌림·돌파 가격은 트레이더 성안이 따로 정하니 가격은 적지 마세요). BUY 면 risk_codes 는 비워 둡니다.' + RISK_LIST;
 const FAIR_RULE = ' ⚖ 공정 판정 원칙 (꼭 지키세요): (1) 강세와 약세에 같은 잣대를 씁니다. 같은 종류·같은 세기의 근거면 같은 무게입니다. (2) 조심하는 쪽이 기본값이 아닙니다. 사지 않는 것도 기회를 놓치는 판단이라 사는 것과 똑같이 근거가 있어야 합니다. (3) 발언 순서·말투·자신감·문장 길이가 아니라 근거 ID로 확인되는 데이터만 셉니다. (4) bull_best·bear_best 에 각 쪽의 가장 강한(데이터로 확인되는) 근거를 하나씩 적고 그 둘을 비교해 결론을 냅니다. (5) 수수료·시완 기준선·지난 교훈처럼 모든 거래에 공통인 조건은 어느 한쪽 근거로 세지 않습니다. (6) 확인되지 않은 추측("과열 같다", "표본이 적다", "이미 다들 안다")은 양쪽 모두 근거가 아닙니다.';
 const cleanRisks = rs => [...new Set((rs || []).filter(k => RISK_KEYS.includes(k)))];
 export const riskKo = rs => cleanRisks(rs).map(k => RISKS[k]).join('·');
@@ -434,9 +434,9 @@ export async function runResearch(llm, ctx, io) {
     // 4) ZEN 판정
     io.busy('ZEN', true);
     const z = (await llm.ask({
-      system: preamble('ZEN', ctx) + '\n토론을 심판합니다. 말을 잘한 쪽이 아니라 근거가 강한 쪽을 고릅니다. 양쪽 근거를 비교해 더 강한 쪽으로 판정하세요. 양쪽 다 일리 있다는 이유만으로 HOLD로 피하지 마세요. HOLD는 근거가 정말 팽팽하거나 판단할 데이터가 없을 때만 씁니다. 최종 매수 여부는 ACE가 한 번 더 깐깐하게 보고, 손절·손실 한도는 코드가 지키므로 당신은 근거의 강약 판정에 집중하세요. conviction 은 근거의 강도를 솔직하게 매기세요. 무효화 조건(이렇게 되면 틀린 것)을 꼭 적습니다. ' + waitRule(ctx.cfg) + FAIR_RULE + RISK_RULE + (sc ? SCALP_JUDGE : ' 판정 전에 아래 thesis-review 방식으로 강세 주장을 시험하세요.' + spec('thesisReview')) + strongRule,
+      system: preamble('ZEN', ctx) + '\n토론을 심판합니다. 말을 잘한 쪽이 아니라 근거가 강한 쪽을 고릅니다. 양쪽 근거를 비교해 더 강한 쪽으로 판정하세요. 양쪽 다 일리 있다는 이유만으로 HOLD로 피하지 마세요. HOLD는 근거가 정말 팽팽하거나 판단할 데이터가 없을 때만 씁니다. 최종 매수 여부는 ACE가 한 번 더 깐깐하게 보고, 손절·손실 한도는 코드가 지키므로 당신은 근거의 강약 판정에 집중하세요. conviction 은 근거의 강도를 솔직하게 매기세요. 무효화 조건(이렇게 되면 틀린 것)을 꼭 적습니다. 당신은 판정(매수·관망·회피)과 이유만 냅니다. 가격(진입·손절·목표·눌림·돌파)은 트레이더 성안이 정합니다. ' + FAIR_RULE + RISK_RULE + (sc ? SCALP_JUDGE : ' 판정 전에 아래 thesis-review 방식으로 강세 주장을 시험하세요.' + spec('thesisReview')) + strongRule,
       user: `${dataText}\n\n토론:\n${debate}`,
-      schema: obj({ verdict: { type: 'string', enum: ['BUY', 'HOLD', 'AVOID'] }, conviction: num, bull_best: str, bear_best: str, risk_codes: arr({ type: 'string', enum: RISK_KEYS }), risk_evidence: str, thesis: str, key_evidence: arr(str), invalidation: str, wait_price: num, ...(sc ? { breakout_price: num } : {}), summary: str }),
+      schema: obj({ verdict: { type: 'string', enum: ['BUY', 'HOLD', 'AVOID'] }, conviction: num, bull_best: str, bear_best: str, risk_codes: arr({ type: 'string', enum: RISK_KEYS }), risk_evidence: str, thesis: str, key_evidence: arr(str), invalidation: str, summary: str }),
       effort: 'high', who: 'ZEN',
     })).json;
     z.conviction = pct100(z.conviction);
@@ -444,7 +444,29 @@ export async function runResearch(llm, ctx, io) {
     note('ZEN', { summary: z.summary, sections: [{ h: `${pick.name} 판정: ${VERDICT_KO[z.verdict] || z.verdict} · 확신 ${Math.round(pct100(z.conviction))}%`, items: [{ t: '강세 쪽 가장 강한 근거', body: z.bull_best || '' }, { t: '약세 쪽 가장 강한 근거', body: z.bear_best || '' }, ...(z.risk_codes?.length ? [{ t: `반대 이유: ${riskKo(z.risk_codes)}`, body: z.risk_evidence || '' }] : []), { t: '논리', body: z.thesis }, { t: '핵심 근거', body: (z.key_evidence || []).join(' / ') }, { t: '이렇게 되면 틀린 것', body: z.invalidation }] }] });
     io.busy('ZEN', false); io.say('ZEN', `${z.summary} (판정 ${VERDICT_KO[z.verdict] || z.verdict}${z.risk_codes?.length ? ` · 이유: ${riskKo(z.risk_codes)}` : ''}${z.forced ? ' · ⚖ 근거 없는 반대라 매수로' : ''}, 확신 ${Math.round(pct100(z.conviction))}%)`);
     const out = { ...base, market: pick.market, name: pick.name, pick, debate: hist, zen: z, lessons, strong };
-    if (z.verdict !== 'BUY') return { ...out, decision: z.verdict === 'AVOID' ? 'AVOID' : 'HOLD', reason: 'zen', wait: z.verdict === 'HOLD' ? planOf(z, out, 'ZEN', ctx.cfg) : null };
+    // 관망 이유가 "타이밍"(꼭대기 추격·바로 위 저항)이면 성안이 눌림↓·돌파↑ 가격을 정함. 회피면 부르지 않음
+    const timingWait = async (j, from) => {
+      if (j.decision === 'AVOID' || j.verdict === 'AVOID' || !isTimingHold(j)) return null;
+      io.busy('BLITZ', true);
+      try {
+        const t = (await llm.ask({
+          system: preamble('BLITZ', ctx) + `\n트레이더입니다. ${from}이(가) "${riskKo(j.risk_codes)}" 때문에 지금은 관망(HOLD)으로 판정했습니다. 판정은 바꾸지 말고, 조건이 맞으면 살 대기 작전 가격만 차트 숫자로 정합니다. ` + waitRule(ctx.cfg) + ' 가격을 적었다면 그 가격에 들어갔을 때의 손절가(stop_price)와 목표가(target_price)도 적으세요 (목표는 손절 폭의 1.5배 이상). 대기 작전이 말이 안 되면 모두 0.',
+          user: `${dataText}\n\n${from} 판정: ${JSON.stringify({ verdict: j.verdict ?? j.decision, risk_codes: j.risk_codes, risk_evidence: j.risk_evidence, summary: j.summary })}\n현재가 ${pick.ticker.price}원.`,
+          schema: obj({ wait_price: num, ...(sc ? { breakout_price: num } : {}), stop_price: num, target_price: num, rationale: str, summary: str }),
+          effort: 'medium', who: 'BLITZ',
+        })).json;
+        const w = planOf(t, out, 'BLITZ', ctx.cfg);
+        if (w) {
+          const s = Number(t.stop_price), g = Number(t.target_price);
+          if (s > 0 && g > 0 && s < w.entry && g > w.entry) w.plan = { stop_price: s, target_price: g };
+          io.say('BLITZ', t.summary || `${pick.name} ${w.kind === 'breakout' ? '돌파 ↑' : '눌림 ↓'} ${w.entry.toLocaleString()}원 대기`);
+        } else io.say('BLITZ', t.summary ? `${t.summary} (대기 작전 없음)` : `${pick.name}: 기다릴 만한 가격이 없어 대기 작전은 안 세웁니다.`);
+        note('BLITZ', { summary: t.summary || '', sections: [{ h: `${pick.name} 대기 작전`, items: [{ t: w ? `${w.kind === 'breakout' ? '돌파 ↑' : '눌림 ↓'} ${w.entry}원 · 손절 ${t.stop_price || '-'} · 목표 ${t.target_price || '-'}` : '대기 작전 없음', body: t.rationale || '' }] }] });
+        return w;
+      } catch (e) { io.say('BLITZ', `대기 작전 가격을 못 정했습니다 (${e.message || e}).`); return null; }
+      finally { io.busy('BLITZ', false); }
+    };
+    if (z.verdict !== 'BUY') return { ...out, decision: z.verdict === 'AVOID' ? 'AVOID' : 'HOLD', reason: 'zen', wait: z.verdict === 'HOLD' ? await timingWait(z, '도현') : null };
 
     // 5) BLITZ 트레이더 계획
     io.busy('BLITZ', true);
@@ -495,9 +517,9 @@ export async function runResearch(llm, ctx, io) {
     // 7) ACE 최종 판정: 매수 여부 + 크기 (리스크 팀 세 의견을 듣고)
     io.busy('ACE', true);
     const a = (await llm.ask({
-      system: preamble('ACE', ctx) + '\n회사의 최종 판정을 내립니다. 모든 보고와 리스크 팀(태오·서진·민호) 세 의견을 듣고 BUY 또는 HOLD, 그리고 크기(size_multiplier 0.25~1)를 정합니다. 크기는 세 의견의 평균을 기계적으로 내지 말고, 데이터가 받쳐 주는 의견을 따르세요. 위험이 보이면 HOLD 보다 크기를 줄이는 것을 먼저 쓰세요. premortem 에 "이 거래가 실패했다면 이유는?"을 한 문장으로 적습니다. confidence 는 0~100 이며, 이 숫자는 나중에 실제 결과로 채점됩니다. 과신도 과소평가도 하지 마세요. ' + FAIR_RULE.replace('bull_best·bear_best 에 각 쪽의 가장 강한(데이터로 확인되는) 근거를 하나씩 적고 그 둘을 비교해 결론을 냅니다', '각 쪽의 가장 강한 근거를 비교해 결론을 냅니다').replace(/AVOID/g, 'HOLD') + RISK_RULE.replace('HOLD·AVOID', 'HOLD') + ' ' + waitRule(ctx.cfg).replace('verdict', 'decision') + strongRule.replace('AVOID·HOLD', 'HOLD') + spec('risk', 'riskAssessment', 'scenarioAnalysis'),
+      system: preamble('ACE', ctx) + '\n회사의 최종 판정을 내립니다. 모든 보고와 리스크 팀(태오·서진·민호) 세 의견을 듣고 BUY 또는 HOLD, 그리고 크기(size_multiplier 0.25~1)를 정합니다. 크기는 세 의견의 평균을 기계적으로 내지 말고, 데이터가 받쳐 주는 의견을 따르세요. 위험이 보이면 HOLD 보다 크기를 줄이는 것을 먼저 쓰세요. premortem 에 "이 거래가 실패했다면 이유는?"을 한 문장으로 적습니다. confidence 는 0~100 이며, 이 숫자는 나중에 실제 결과로 채점됩니다. 과신도 과소평가도 하지 마세요. ' + FAIR_RULE.replace('bull_best·bear_best 에 각 쪽의 가장 강한(데이터로 확인되는) 근거를 하나씩 적고 그 둘을 비교해 결론을 냅니다', '각 쪽의 가장 강한 근거를 비교해 결론을 냅니다').replace(/AVOID/g, 'HOLD') + RISK_RULE.replace('HOLD·AVOID', 'HOLD') + ' 당신은 매수 여부·확신·크기만 정합니다. 눌림·돌파 가격은 트레이더 성안이 정합니다.' + strongRule.replace('AVOID·HOLD', 'HOLD') + spec('risk', 'riskAssessment', 'scenarioAnalysis'),
       user: `${riskData}\n\n토론:\n${debate}${teamText}`,
-      schema: obj({ decision: { type: 'string', enum: ['BUY', 'HOLD'] }, confidence: num, size_multiplier: num, premortem: str, risk_codes: arr({ type: 'string', enum: RISK_KEYS }), risk_evidence: str, wait_price: num, ...(sc ? { breakout_price: num } : {}), summary: str }),
+      schema: obj({ decision: { type: 'string', enum: ['BUY', 'HOLD'] }, confidence: num, size_multiplier: num, premortem: str, risk_codes: arr({ type: 'string', enum: RISK_KEYS }), risk_evidence: str, summary: str }),
       effort: 'high', who: 'ACE',
     })).json;
     a.confidence = pct100(a.confidence);
@@ -508,7 +530,8 @@ export async function runResearch(llm, ctx, io) {
     note('ACE', { summary: a.summary, sections: [{ h: `최종: ${VERDICT_KO[a.decision] || a.decision} · 확신 ${Math.round(pct100(a.confidence))}% · 크기 ×${a.size_multiplier}`, items: [{ t: pick.name, body: a.summary }, ...(views ? [{ t: '리스크 팀', body: [['AGGR', '태오'], ['NEUT', '서진'], ['CONS', '민호']].map(([w, n]) => views[w] ? `${n} ${views[w].approve === false ? '반대' : '찬성'} ×${views[w].size_multiplier}` : `${n} 없음`).join(' · ') }] : []), { t: '실패한다면 이유는', body: g.premortem }] }] });
     io.busy('ACE', false); io.say('ACE', `${a.summary} (최종: ${VERDICT_KO[a.decision] || a.decision}, 확신 ${Math.round(pct100(a.confidence))}%${a.decision === 'BUY' ? `, 크기 ×${a.size_multiplier}` : ''})`);
     out.guardMult = a.size_multiplier;
-    return { ...out, plan, guard: g, ace: a, decision: a.decision, reason: 'ace', wait: a.decision === 'HOLD' ? planOf(a, { ...out, ace: a }, 'ACE', ctx.cfg) : null };
+    out.ace = a;
+    return { ...out, plan, guard: g, ace: a, decision: a.decision, reason: 'ace', wait: a.decision === 'HOLD' ? await timingWait(a, '준혁') : null };
   };
 
   // 1순위가 떨어지면, 점수 기준을 넘은 다음 순위도 같은 기준으로 심사 (기준은 낮추지 않음, 통과하면 바로 멈춤)
@@ -570,7 +593,10 @@ const WAIT_RULE = 'verdict 가 HOLD 이고 그 이유가 "근거는 괜찮은데
 // ⚡ 스캘핑 작전: 눌림(wait_price, 아래) 또는 돌파(breakout_price, 위). 조건이 맞으면 코드가 몇 초 안에 바로 삼
 const SCALP_RULE = `verdict 가 HOLD 이지만 "조건이 맞으면 사겠다"는 작전이 있으면 숫자로 적으세요. (1) 눌림: 근거는 괜찮은데 지금 꼭대기라 비싸면, 사도 될 더 낮은 가격(1분·5분봉 지지선·VWAP 근처, 현재가보다 0.1~2% 아래)을 wait_price 에. (2) 돌파: 저항 바로 아래라 "거래량이 붙어 이 가격을 넘으면 산다"면 그 가격(현재가보다 0.1~1.5% 위)을 breakout_price 에. 둘 다 아니면(근거 약함·하락 추세·위험) 0. 하나만 적으세요. 그 가격에 오면 회의 없이 바로 사니, 그 가격에서 손절·목표 계획이 말이 되어야 합니다. simRef.breakout 이 있고 late(박스 위로 1% 넘게 지나침)면 지금 쫓아 사지 말고 박스 상단(boxTop) 근처 되돌림을 wait_price 로 적으세요. 시완 자료(simRef)는 관문이 아니라 참고입니다: 돌파 성적(breakoutRecord)이 마이너스면 돌파만으로 사지 말고 다른 근거가 있어야 합니다.`;
 const waitRule = cfg => isScalp(cfg) ? SCALP_RULE : WAIT_RULE;
-// ZEN·ACE 판정 → 대기 작전 (눌림 또는 ⚡돌파)
+// 관망 이유가 타이밍(꼭대기 추격·바로 위 저항)인지: 이때만 성안이 대기 작전 가격을 정함
+const TIMING_RISKS = ['chasing_top', 'resistance'];
+export const isTimingHold = j => (j?.risk_codes || []).some(c => TIMING_RISKS.includes(c));
+// 성안(BLITZ)이 정한 가격 → 대기 작전 (눌림 또는 ⚡돌파)
 export function planOf(j, out, by, cfg, now = Date.now()) {
   if (isScalp(cfg) && Number(j.breakout_price) > 0) return breakoutOf(j.breakout_price, out, by, now);
   return waitOf(j.wait_price, out, by, now, isScalp(cfg));

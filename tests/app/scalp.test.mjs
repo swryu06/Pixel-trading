@@ -121,10 +121,10 @@ const ctx = () => ({
 const io = () => { const said = []; return { said, say: (a, t) => said.push([a, t]), busy() {}, note() {}, recall: () => [] }; };
 
 test('스캘핑 회의: 직원 전원이 회의하고, ACE가 돌파 작전을 남기면 대기 목록으로', async () => {
-  const ZEN = { verdict: 'BUY', conviction: 70, bull_best: '강세', bear_best: '약세', risk_codes: [], risk_evidence: '', thesis: '논리', key_evidence: [], invalidation: '무효', wait_price: 0, breakout_price: 0, summary: '판정' };
+  const ZEN = { verdict: 'BUY', conviction: 70, bull_best: '강세', bear_best: '약세', risk_codes: [], risk_evidence: '', thesis: '논리', key_evidence: [], invalidation: '무효', summary: '판정' };
   const llm = fakeLLM({
-    ZEN: [ZEN], BLITZ: [{ stop_price: 993, target_price: 1012, size_pct: 100, rationale: '', summary: '' }],
-    ACE: [{ decision: 'HOLD', confidence: 70, size_multiplier: 0.8, premortem: '', wait_price: 0, breakout_price: 1006, risk_codes: ['resistance'], risk_evidence: '[K1] 1006 매도벽', summary: '1006 넘으면' }],
+    ZEN: [ZEN], BLITZ: [{ stop_price: 993, target_price: 1012, size_pct: 100, rationale: '', summary: '' }, { wait_price: 0, breakout_price: 1006, stop_price: 1001, target_price: 1015, rationale: '매도벽 위', summary: '1006 넘으면' }],
+    ACE: [{ decision: 'HOLD', confidence: 70, size_multiplier: 0.8, premortem: '', risk_codes: ['resistance'], risk_evidence: '[K1] 1006 매도벽', summary: '저항 아래' }],
   });
   const o = io();
   const r = await runResearch(llm, ctx(), o);
@@ -134,6 +134,7 @@ test('스캘핑 회의: 직원 전원이 회의하고, ACE가 돌파 작전을 �
   const w = r.waits[0];
   assert.equal(w.kind, 'breakout'); assert.equal(w.entry, 1006); assert.equal(w.scalp, true);
   assert.equal(w.guardMult, 0.8); assert.equal(w.conf, 70);
+  assert.equal(w.by, 'BLITZ'); assert.deepEqual(w.plan, { stop_price: 1001, target_price: 1015 });
   assert.ok(w.expiresAt - w.setAt === SCALP.waitMin * 60e3);
 });
 
@@ -191,4 +192,14 @@ test('스캘핑 엔진: 분석 15분마다, 예측 채점 1시간 뒤', async ()
   assert.equal(e.horizonH(), 1);
   e.cfg.style = 'swing';
   assert.equal(e.everyMin(), 45);
+});
+
+test('waitPlan: 성안이 정한 손절·목표를 실제 체결가 비율로 옮기고, 말이 안 되면 시뮬로', async () => {
+  const { waitPlan } = await import('../../app/js/engine.js');
+  const p = waitPlan({ entry: 1000, plan: { stop_price: 990, target_price: 1020 } }, 1002);
+  assert.ok(Math.abs(p.stop_price - 1002 * 0.99) < 1e-9 && Math.abs(p.target_price - 1002 * 1.02) < 1e-9);
+  assert.equal(waitPlan({ entry: 1000 }, 1000), null);                                            // 가격 없음
+  assert.equal(waitPlan({ entry: 1000, plan: { stop_price: 1001, target_price: 1020 } }, 1000), null); // 손절이 위
+  assert.equal(waitPlan({ entry: 1000, plan: { stop_price: 900, target_price: 1300 } }, 1000), null);  // 손절 -10%: 너무 멂
+  assert.equal(waitPlan({ entry: 1000, plan: { stop_price: 990, target_price: 1005 } }, 1000), null);  // 목표가 손절 폭보다 작음
 });
