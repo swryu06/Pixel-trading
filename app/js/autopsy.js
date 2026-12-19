@@ -13,9 +13,9 @@ import { simTrade, openedOf, kstTo } from './backtest.js';
 import { SCALP } from './sim.js';
 import { normCandles } from './ta.js';
 
-export const AUT = { waitMin: 35, perRun: 3, everyMin: 10, keep: 300, after: 30, noiseMin: 20, minN: 20, minBlock: 3, maxBlock: 0.5, minGain: 0.05, topCauses: 2, minLoss: 3, maxActive: 2, last: 200, wideX: 1.25 };
-export const CAUSE_KO = { btc: '📉 BTC 동반 하락', noise: '〰 흔들림 손절 (판 뒤 회복)', fakebo: '🎭 가짜 돌파', chase: '🏔 꼭대기 추격', thin: '🕳 얇은 호가', weak: '😴 힘 없음 (시간 정리)', other: '❔ 기타' };
-const ORDER = ['btc', 'noise', 'fakebo', 'chase', 'thin', 'weak'];
+export const AUT = { v: 2, dips: [0.2, 0.3], dipMin: 5, waitMin: 35, perRun: 3, everyMin: 10, keep: 300, after: 30, noiseMin: 20, minN: 20, minBlock: 3, maxBlock: 0.5, minGain: 0.05, topCauses: 2, minLoss: 3, maxActive: 2, last: 200, wideX: 1.25 };
+export const CAUSE_KO = { btc: '📉 BTC 동반 하락', noise: '〰 흔들림 손절 (판 뒤 회복)', fakebo: '🎭 가짜 돌파', chase: '🏔 꼭대기 추격', thin: '🕳 얇은 호가', weak: '😴 힘 없음 (시간 정리)', drop: '⬇ 진짜 하락 (판 뒤에도 회복 없음)', meet: '🗣 매도 회의 정리', other: '❔ 기타' };
+const ORDER = ['btc', 'noise', 'fakebo', 'chase', 'thin', 'weak', 'drop', 'meet'];
 const fin = Number.isFinite;
 const barMs = b => Date.parse(String(b.t).slice(0, 19) + '+09:00');
 export const autKey = t => `${t.at}|${t.market}`;
@@ -39,6 +39,8 @@ export function causesOf(t, a = {}) {
   if (e.pos >= 85 || e.r15 >= 1.5 || e.rsi >= 70 || has(t, 'surge') || has(t, 'overheat') || has(t, 'far_vwap') || has(t, 'late_breakout')) out.push('chase');
   if (e.spread >= 0.15) out.push('thin');
   if (['scalptime', 'scalpmax', 'time'].includes(t.why)) out.push('weak');
+  if (['stop', 'trailstop'].includes(t.why) && a.recov === false) out.push('drop');
+  if (['meetsell', 'meethalf'].includes(t.why)) out.push('meet');
   return out.length ? out : ['other'];
 }
 export const mainCause = cs => ORDER.find(c => cs.includes(c)) || 'other';
@@ -53,8 +55,15 @@ export function autopsyOf(t, bars, btc, rtPct) {
   const p = { stopPct: t.stopPct0, targetPct: t.targetPct0, rtPct };
   const base = t.stopPct0 > 0 && t.targetPct0 > 0 ? simTrade(bars, t.entry, o, p) : null;
   const wide = base ? simTrade(bars, t.entry, o, { ...p, stopPct: Math.min(SCALP.stopMax, +(t.stopPct0 * AUT.wideX).toFixed(2)) }) : null;
+  // ⬇ 조금 아래에서 사기: 산 뒤 5분 안에 d% 아래로 내려왔으면 그 값에 샀다고 보고 같은 규칙으로 다시 (안 내려오면 안 산 것)
+  const dip = {};
+  if (base) for (const d of AUT.dips) {
+    const px = t.entry * (1 - d / 100), f = (bars || []).find(b => barMs(b) >= o - 60e3 && barMs(b) < o + AUT.dipMin * 60e3 && b.low <= px);
+    const r = f ? simTrade(bars, px, barMs(f), p) : null;
+    dip[d] = f ? (r ? { f: 1, pct: r.pct } : null) : { f: 0 };
+  }
   const cs = causesOf(t, { recov, btc: btcMv });
-  return { k: autKey(t), at: t.at, market: t.market, name: t.name, pct: t.pct, pnl: t.pnl, recov, btc: btcMv, cs, main: cs.length ? mainCause(cs) : null, base: base?.pct ?? null, wide: wide?.pct ?? null };
+  return { v: AUT.v, dip, k: autKey(t), at: t.at, market: t.market, name: t.name, pct: t.pct, pnl: t.pnl, recov, btc: btcMv, cs, main: cs.length ? mainCause(cs) : null, base: base?.pct ?? null, wide: wide?.pct ?? null };
 }
 
 // 원인별 손실 장부
@@ -69,6 +78,10 @@ export function ledger(rows) {
 export const RULES = [
   { id: 'btc02', e: 1, c: 'btc', ko: 'BTC 15분 −0.2% 이하면 안 삼', skip: t => t.ent?.btc <= -0.2 },
   { id: 'btc01', e: 1, c: 'btc', ko: 'BTC 15분 −0.1% 이하면 안 삼', skip: t => t.ent?.btc <= -0.1 },
+  { id: 'dip02', c: ['noise', 'drop'], ko: '바로 안 사고 0.2% 아래 지정가로 5분 (안 오면 안 삼)', dip: 0.2 },
+  { id: 'dip03', c: ['noise', 'drop'], ko: '바로 안 사고 0.3% 아래 지정가로 5분 (안 오면 안 삼)', dip: 0.3 },
+  { id: 'down1h', c: 'drop', ko: '1시간 하락 추세면 안 삼', skip: t => has(t, 'trend_down_1h') },
+  { id: 'emaDn', e: 1, c: 'drop', ko: '5분봉 EMA20 아래면 안 삼', skip: t => t.ent?.ema === false },
   { id: 'wide', c: 'noise', ko: `손절 한 칸 넓힘 (×${AUT.wideX}, 최대 ${SCALP.stopMax}%)`, wide: true },
   { id: 'boVal2', e: 1, c: 'fakebo', ko: '돌파인데 거래대금 2배 미만이면 안 삼', skip: t => (t.ent?.bo || has(t, 'breakout') || has(t, 'late_breakout')) && fin(t.ent?.valX) && t.ent.valX < 2 },
   { id: 'boLate', c: 'fakebo', ko: '늦은 돌파(박스 1% 넘게 지남)면 안 삼', skip: t => t.ent?.bo === 2 || has(t, 'late_breakout') },
@@ -86,6 +99,7 @@ export function testRule(rule, trades, aut = {}) {
   const ds = [];
   let blocked = 0, missed = 0;
   for (const t of trades) {
+    if (rule.dip) { const a = aut[autKey(t)], x = a?.dip?.[rule.dip]; if (!x || !fin(a.base)) continue; if (!x.f) { blocked++; if (a.base > 0) missed++; } ds.push((x.f ? x.pct : 0) - a.base); continue; }
     if (rule.wide) { const a = aut[autKey(t)]; if (a && fin(a.base) && fin(a.wide)) { ds.push(a.wide - a.base); if (a.wide !== a.base) blocked++; } continue; }
     if (rule.e && !t.ent) continue; // 매수 때 숫자가 없는 예전 거래는 뺌
     const s = !!rule.skip(t);
@@ -93,29 +107,32 @@ export function testRule(rule, trades, aut = {}) {
     ds.push(s ? -t.pct : 0);
   }
   const n = ds.length, h = Math.floor(n / 2), gain = +avg(ds).toFixed(3), g1 = +avg(ds.slice(0, h)).toFixed(3), g2 = +avg(ds.slice(h)).toFixed(3);
-  const why = n < AUT.minN ? `거래 ${n}/${AUT.minN}건` : blocked < AUT.minBlock ? `해당 거래 ${blocked}건뿐` : !rule.wide && blocked / n > AUT.maxBlock ? `거래의 ${Math.round(blocked / n * 100)}%를 막음 (너무 많음)` : gain < AUT.minGain ? `거래당 ${gain >= 0 ? '+' : ''}${gain}%p (기준 +${AUT.minGain})` : !(g1 > 0 && g2 > 0) ? `앞 절반 ${g1}%p · 뒤 절반 ${g2}%p (둘 다 나아져야)` : '';
+  const why = n < AUT.minN ? `거래 ${n}/${AUT.minN}건` : blocked < AUT.minBlock ? `해당 거래 ${blocked}건뿐` : !rule.wide && !rule.dip && blocked / n > AUT.maxBlock ? `거래의 ${Math.round(blocked / n * 100)}%를 막음 (너무 많음)` : gain < AUT.minGain ? `거래당 ${gain >= 0 ? '+' : ''}${gain}%p (기준 +${AUT.minGain})` : !(g1 > 0 && g2 > 0) ? `앞 절반 ${g1}%p · 뒤 절반 ${g2}%p (둘 다 나아져야)` : '';
   return { id: rule.id, c: rule.c, ko: rule.ko, n, blocked, missed, gain, g1, g2, pass: !why, why };
 }
 // 손실 금액 큰 원인 2개 → 그 원인 규칙만 시험 (여러 개 시험할수록 우연히 통과하는 규칙이 늘어서)
 export function evalRules(trades, aut) {
-  const rows = Object.values(aut), led = ledger(rows).filter(g => g.n >= AUT.minLoss).slice(0, AUT.topCauses), top = led.map(g => g.c);
-  const tests = RULES.filter(r => top.includes(r.c)).map(r => testRule(r, trades, aut));
+  // 막는 규칙이 없는 원인(매도 회의 정리 · 기타)은 고르지 않음
+  const rows = Object.values(aut), led = ledger(rows).filter(g => g.n >= AUT.minLoss && RULES.some(r => cOf(r).includes(g.c))).slice(0, AUT.topCauses), top = led.map(g => g.c);
+  const tests = RULES.filter(r => cOf(r).some(c => top.includes(c))).map(r => testRule(r, trades, aut));
   const pass = tests.filter(x => x.pass).sort((a, b) => b.gain - a.gain);
   const active = [];
-  for (const x of pass) if (active.length < AUT.maxActive && !active.some(y => y.c === x.c)) active.push(x); // 원인마다 하나
+  for (const x of pass) if (active.length < AUT.maxActive && !active.some(y => cOf(y).some(c => cOf(x).includes(c)))) active.push(x); // 원인마다 하나
   return { at: Date.now(), led: ledger(rows), top, tests, active: active.map(x => x.id) };
 }
+const cOf = r => [].concat(r.c);
 export const autRules = () => load('autRules', { active: [] });
 
 // 매수 직전 검사: 적용 중인 skip 규칙에 걸리면 이유 글, wide 적용 중이면 { wide: true }
 export function autCheck(t, st = autRules()) {
   const hit = RULES.filter(r => st.active?.includes(r.id) && r.skip && r.skip(t));
-  return { block: hit.length ? hit.map(r => r.ko).join(', ') : '', wide: !!st.active?.includes('wide') };
+  const dip = RULES.find(r => r.dip && st.active?.includes(r.id))?.dip || 0;
+  return { block: hit.length ? hit.map(r => r.ko).join(', ') : '', wide: !!st.active?.includes('wide'), dip };
 }
 
 // 엔진에서 부르기: 매도 35분 지난 거래를 몇 개씩 부검 → 규칙 다시 시험. 돌려줌: { done, added, dropped }
 export async function autopsyRun(api, trades, rtPct, { now = Date.now(), max = AUT.perRun, wait = 120 } = {}) {
-  const aut = autLog(), todo = trades.filter(t => t.entry > 0 && fin(t.pct) && t.mode !== 'hand' && !aut[autKey(t)] && now - Date.parse(t.at) >= AUT.waitMin * 60e3).slice(-max * 10).slice(0, max);
+  const aut = autLog(), todo = trades.filter(t => t.entry > 0 && fin(t.pct) && t.mode !== 'hand' && (!aut[autKey(t)] || (!aut[autKey(t)].failed && (aut[autKey(t)].v || 1) < AUT.v)) && now - Date.parse(t.at) >= AUT.waitMin * 60e3).slice(-max * 10).slice(0, max);
   for (const t of todo) {
     try {
       const to = kstTo(Date.parse(t.at) + (AUT.after + 2) * 60e3);

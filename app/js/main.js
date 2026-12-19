@@ -180,7 +180,7 @@ function renderAutopsy() {
   el.innerHTML = `<p class="note">부검 ${rows.length}건 · 손실 ${loss.length}건${rows.some(r => r.failed) ? ` · 1분봉 못 받음 ${rows.filter(r => r.failed).length}건` : ''}</p>`
     + (led.length ? `<table class="sb"><tr><th>손실 원인</th><th>건수</th><th>손실</th><th>비중</th></tr>${led.map(g => `<tr${st.top?.includes(g.c) ? ' style="font-weight:bold"' : ''}><td>${esc(CAUSE_KO[g.c] || g.c)}</td><td>${g.n}</td><td class="dn">${g.krw.toLocaleString()}원</td><td>${g.share}%</td></tr>`).join('')}</table>` : '<p class="empty">아직 손실 거래가 없어요.</p>')
     + (tests.length ? `<p class="note">손실 큰 원인 ${st.top.map(c => esc(CAUSE_KO[c] || c)).join(' · ')}을 막는 규칙 백테스트 (최근 거래 ${AUT.last}건까지, 수수료 포함):</p><table class="sb"><tr><th>규칙</th><th>막힘</th><th>거래당</th><th>결과</th></tr>${tests.map(x => `<tr><td>${esc(x.ko)}</td><td>${x.blocked}/${x.n}${x.missed ? `<br><small>수익 ${x.missed}건 놓침</small>` : ''}</td><td class="${x.gain > 0 ? 'up' : x.gain < 0 ? 'dn' : ''}">${sg(x.gain)}%p<br><small>앞 ${sg(x.g1)} · 뒤 ${sg(x.g2)}</small></td><td>${on.includes(x.id) ? (engine.cfg.autopsy === false ? '통과 (⚙에서 꺼짐)' : '✅ 적용 중') : x.pass ? '통과 (같은 원인 다른 규칙 적용)' : esc(x.why)}</td></tr>`).join('')}</table>` : `<p class="note">원인별 손실이 ${AUT.minLoss}건 넘게 쌓이면 방지 규칙을 백테스트해요.</p>`)
-    + `<p class="note">원인 기준: BTC 보유 중 −0.4% 이하 · 20분 안 손절 뒤 30분 안에 산 값 위로 회복 · 돌파인데 +0.3%도 못 감 · 1시간 꼭대기 85%·15분 +1.5%·RSI 70 · 호가 차이 0.15% · 시간 정리. 여러 개면 이 순서로 하나만.</p>`;
+    + `<p class="note">원인 기준: BTC 보유 중 −0.4% 이하 · 20분 안 손절 뒤 30분 안에 산 값 위로 회복 · 돌파인데 +0.3%도 못 감 · 1시간 꼭대기 85%·15분 +1.5%·RSI 70 · 호가 차이 0.15% · 시간 정리 · 손절 뒤에도 회복 없음 · 매도 회의 정리. 여러 개면 이 순서로 하나만.</p>`;
 }
 function renderBacktest() {
   const el = $('#btcard'); if (!el) return;
@@ -314,6 +314,7 @@ function render(e = engine) {
     : e.busy ? '직원들이 분석 중입니다…'
     : ph.phase === 'off' ? '지금은 쉬는 시간입니다. 폰을 쓸 수 있으면 위에서 임시 근무를 시작하세요.'
     : st.credit ? '💳 API 충전금 부족 · 충전하면 자동으로 다시 시작 (30분마다 확인 · 지금 분석은 바로 시도)'
+    : st.pending?.dip ? `🔬 ${st.pending.name} ${(+st.pending.dip.px.toPrecision(6)).toLocaleString()}원 오면 매수 (결재 아님 · 5분 안 오면 취소)`
     : st.pending?.confirm ? `⏳ ${st.pending.name} 확인 매수 중 (결재 아님 · 자동으로 사거나 취소)`
     : st.pending && !(e.autoOn || e.scalpAuto) ? '대표님 결재를 기다리고 있습니다!'
     : st.pending ? `⚡ ${st.pending.name} 바로 사는 중…`
@@ -394,7 +395,7 @@ function renderApproval(p, cfg) {
   if (box.dataset.id === p.id) { box.querySelector('.left').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`; return; }
   box.dataset.id = p.id; box.classList.remove('hide');
   box.innerHTML = `
-    <h3>${p.confirm ? '⏳ 확인 매수 중 (결재 아님)' : `📝 ${cfg.mode === 'hand' ? '매수 추천' : '결재 요청'}`} · ${esc(p.name)} 매수</h3>${p.confirm ? '<p class="muted">꼭대기 위험이 있어 1분봉을 확인하고 자동으로 사거나 취소합니다. 누를 필요 없어요.</p>' : ''}
+    <h3>${p.dip ? '🔬 조금 아래에서 사기 대기 (결재 아님)' : p.confirm ? '⏳ 확인 매수 중 (결재 아님)' : `📝 ${cfg.mode === 'hand' ? '매수 추천' : '결재 요청'}`} · ${esc(p.name)} 매수</h3>${p.dip ? `<p class="muted">손실 부검 규칙: ${(+p.dip.px.toPrecision(6)).toLocaleString()}원(−${p.dip.d}%)에 오면 자동으로 사고, 5분 안 오면 취소합니다.</p>` : ''}${p.confirm ? '<p class="muted">꼭대기 위험이 있어 1분봉을 확인하고 자동으로 사거나 취소합니다. 누를 필요 없어요.</p>' : ''}
     <p>${esc(koNames(p.thesis))}</p>
     <div class="nums">
       <div><span>금액</span>${won(p.krw)}원</div>
@@ -410,7 +411,7 @@ function renderApproval(p, cfg) {
     <p class="muted">남은 시간 <b class="left"></b></p>
     ${cfg.mode === 'hand' ? `<div class="hand"><p>① 빗썸 앱 → ${esc(p.market.slice(4))} → <b>시장가 매수 ${won(p.krw)}원</b><br>② 체결되면 아래 칸을 확인하고 '샀어요'</p>
       <div class="two"><label>평균 매수가<input id="ap-px" type="number" inputmode="decimal" step="any" value="${p.price}"></label><label>산 금액 (원)<input id="ap-krw" type="number" inputmode="numeric" value="${p.krw}"></label></div></div>` : ''}
-    <div class="btns"><button class="ok" id="ap-yes">${cfg.mode === 'hand' ? '샀어요' : p.confirm ? '지금 바로 사기' : '승인'}</button><button class="no" id="ap-no">${cfg.mode === 'hand' ? '안 살래요' : p.confirm ? '취소' : '반려'}</button></div>`;
+    <div class="btns"><button class="ok" id="ap-yes">${cfg.mode === 'hand' ? '샀어요' : p.confirm || p.dip ? '지금 바로 사기' : '승인'}</button><button class="no" id="ap-no">${cfg.mode === 'hand' ? '안 살래요' : p.confirm || p.dip ? '취소' : '반려'}</button></div>`;
   box.querySelector('.left').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
   $('#ap-yes').onclick = () => {
     const fill = cfg.mode === 'hand' ? { price: +$('#ap-px').value, krw: +$('#ap-krw').value } : null;

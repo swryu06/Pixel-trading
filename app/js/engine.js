@@ -283,6 +283,20 @@ export class Engine {
     S.save('reflectQ', keep);
   }
 
+  // 🔬 '조금 아래에서 사기' 대기: 실시간 시세(없으면 조회)가 대기 가격 이하면 삼, 5분 지나면 취소
+  async checkDip(now = Date.now()) {
+    const p = this.st.pending, d = p?.dip;
+    if (!d) return null;
+    const px = +(await this.api.ticker(p.market))?.[0]?.trade_price;
+    if (px > 0 && px <= d.px) {
+      delete p.dip; p.price = px; this.save();
+      this.ui.say('SIM', `🔬 ${p.name} ${px.toLocaleString()}원, 기다리던 가격에 왔어요. 삽니다.`);
+      await this.approve(this.autoOn ? '자동 승인 (오토 모드)' : '자동 승인 (스캘핑)');
+      return 'buy';
+    }
+    if (now > d.until) { this.closeAsk(null, '눌림 매수 취소'); J.addOutcome('autdip'); this.ui.say('SIM', `🔬 ${p.name}: ${AUT.dipMin}분 동안 ${(+d.px.toPrecision(6)).toLocaleString()}원까지 안 내려와서 안 삽니다 (부검 규칙).`); return 'cancel'; }
+    return null;
+  }
   // 🔬 손실 부검: 매도 35분 지난 거래를 몇 개씩 1분봉으로 부검 → 방지 규칙 다시 백테스트 (AI 0원)
   async autopsyMaybe(opts = {}) {
     if (this.autBusy) return null;
@@ -377,6 +391,7 @@ export class Engine {
       this.closeAsk(null, ph.phase !== 'trade' ? '매매 시간이 끝남' : '시간 초과');
       this.ui.say('ACE', `${pd.name} 제안이 승인 시간 안에 처리되지 않아 취소했습니다.`);
     }
+    if (this.st.pending?.dip && Date.now() - (this.lastDip || 0) >= 3e3) { this.lastDip = Date.now(); await this.checkDip().catch(e => this.log(`눌림 매수 확인 실패: ${e.message}`)); }
     if (this.st.pending?.confirm && Date.now() - (this.lastConfirm || 0) >= CONFIRM.everySec * 1e3) { this.lastConfirm = Date.now(); await this.checkConfirm().catch(e => this.log(`확인 매수 확인 실패: ${e.message}`)); }
     if (Date.now() - (this.lastShadow || 0) > 5 * 60e3) { this.lastShadow = Date.now(); this.shadowScore().catch(() => {}); }
     // 3) 정기 분석 (브레이커 '주의' 단계면 간격 2배)
@@ -931,10 +946,11 @@ export class Engine {
       if (hit.length) { mult *= DANGER.mult; multWhy.push(`⚠ 산 직후 바로 손절되던 상황(${hit.map(k => J.SIT_KO[k] || k).join(' · ')}) ×${DANGER.mult}`); }
     }
     // 🔬 손실 부검 규칙: 지난 거래 전체로 백테스트해서 통과한 것만 (막기 · 손절 한 칸 넓히기)
-    let ent = null;
+    let ent = null, autDip = 0;
     try { ent = entSnap(rkInp(res.pick, scalp, { btc15: this.btc15() }), res.pick); } catch { /* 기록용이라 실패해도 매수는 그대로 */ }
     if (this.cfg.autopsy !== false && !scoutPos) {
       const ac = autCheck({ ent, sit: J.sitTags(res.pick) });
+      autDip = ac.dip;
       if (ac.block) { this.ui.say('GUARD', `🔬 ${res.name}: 손실 부검 규칙에 걸려 안 삽니다 (${ac.block}). 지난 거래로 백테스트해서 통과한 규칙이에요.`); return 'autopsy'; }
       if (ac.wide && res.plan?.stop_price > 0 && res.plan.stop_price < price) {
         const sp = (price - res.plan.stop_price) / price * 100, w = Math.min(SCALP.stopMax, sp * AUT.wideX);
@@ -985,6 +1001,13 @@ export class Engine {
     this.save();
     const tag = probe ? 'probe' : 'buy';
     if (probe && !res.forceProbe) this.ui.say('GUARD', `확신 ${res.ace.confidence}은 기준 ${need}에 조금 못 미쳐서 🧪 맛보기로 평소의 ${Math.round(sz.sizeK * 100)}% 금액만 제안합니다.`);
+    // 🔬 부검 규칙 '조금 아래에서 사기': 바로 안 사고 d% 아래에 오면 삼 (5분 안 오면 안 삼). 백테스트 통과했을 때만
+    if (autDip && (this.autoOn || this.scalpAuto) && scalp && !scoutPos && this.cfg.mode !== 'hand') {
+      this.st.pending.dip = { since: Date.now(), d: autDip, px: price * (1 - autDip / 100), until: Date.now() + AUT.dipMin * 60e3 };
+      this.save();
+      this.ui.say('SIM', `🔬 ${res.name}: 부검 규칙대로 바로 안 사고 ${autDip}% 아래 ${(+this.st.pending.dip.px.toPrecision(6)).toLocaleString()}원에 오면 삽니다 (${AUT.dipMin}분 안 오면 안 삼).`);
+      return tag;
+    }
     if ((this.autoOn || this.scalpAuto) && scalp && !scoutPos && this.cfg.confirmEntry !== false && this.cfg.mode !== 'hand') { // ⏳ 확인 매수
       const nc = needConfirm(res.pick, { strong: !!res.strong, sit: this.st.pending.sit });
       const off = nc && !nc.skip ? confirmOff() : null;

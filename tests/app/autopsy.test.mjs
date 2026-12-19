@@ -12,7 +12,9 @@ test('causesOf: 손실만, 원인 여러 개 → 대표 하나', () => {
   assert.deepEqual(cs, ['btc', 'noise', 'fakebo', 'chase']);
   assert.equal(mainCause(cs), 'btc');
   assert.deepEqual(causesOf({ pct: -0.2, why: 'scalpmax' }), ['weak']);
-  assert.deepEqual(causesOf({ pct: -0.2, why: 'meetsell' }), ['other']);
+  assert.deepEqual(causesOf({ pct: -0.2, why: 'meetsell' }), ['meet']);
+  assert.deepEqual(causesOf({ pct: -0.9, why: 'stop', holdMin: 40 }, { recov: false }), ['drop']);
+  assert.deepEqual(causesOf({ pct: -0.2, why: 'cutoff' }), ['other']);
   assert.deepEqual(causesOf({ pct: -0.5, why: 'stop', sit: ['surge'] }), ['chase']);
 });
 
@@ -73,4 +75,27 @@ test('entSnap: 위험 점검 숫자 + 돌파·스퀴즈', () => {
   assert.deepEqual(entSnap({ pos: 80 }, { sim: { breakout: { late: true }, squeeze: { fired: true } } }), { pos: 80, bo: 2, sq: 1 });
   assert.deepEqual(entSnap(null, {}), { bo: 0 });
   assert.ok(AUT.minN >= 20);
+});
+
+test('dip 규칙: 5분 안에 내려오면 그 값에 산 결과, 안 오면 0 (놓친 수익 셈)', () => {
+  const opened = T0, sold = T0 + 5 * 60e3;
+  const bars = mkBars(T0 - 60e3, 100, i => i <= 5 ? 100 - i * 0.15 : 99.25 + (i - 5) * 0.1);
+  const t = { at: new Date(sold).toISOString(), opened: new Date(opened).toISOString(), market: 'KRW-X', entry: 100, pct: -0.9, pnl: -900, why: 'stop', holdMin: 5, stopPct0: 0.8, targetPct0: 1.6 };
+  const a = autopsyOf(t, bars, bars, 0.18);
+  assert.equal(a.v, AUT.v);
+  assert.equal(a.dip['0.2'].f, 1); assert.ok(a.dip['0.2'].pct > a.base, JSON.stringify(a));
+  const flat = autopsyOf(t, mkBars(T0 - 60e3, 100, () => 100), bars, 0.18);
+  assert.equal(flat.dip['0.3'].f, 0);
+  // 시험: 내려온 거래는 개선, 안 내려온 수익 거래는 놓침
+  const ts = Array.from({ length: 24 }, (_, i) => ({ at: kst(T0 + i * 3600e3), market: 'KRW-X', pct: 0 }));
+  const aut = Object.fromEntries(ts.map((x, i) => [autKey(x), { base: i % 3 ? -0.8 : 0.5, dip: { 0.2: i % 3 ? { f: 1, pct: 0.4 } : { f: 0 } } }]));
+  const r = testRule(RULES.find(x => x.id === 'dip02'), ts, aut);
+  assert.equal(r.n, 24); assert.equal(r.blocked, 8); assert.equal(r.missed, 8);
+  assert.ok(r.gain > 0.5 && r.pass, r.why);
+  assert.equal(autCheck({}, { active: ['dip02'] }).dip, 0.2);
+});
+
+test('evalRules: 규칙 없는 원인(기타·매도 회의)은 안 고름', () => {
+  const aut = Object.fromEntries(trades.filter(t => t.pct < 0).map((t, i) => [autKey(t), { at: t.at, pct: -1, pnl: -1000, main: i < 6 ? 'other' : 'chase', cs: [] }]));
+  assert.deepEqual(evalRules(trades, aut).top, ['chase']);
 });
