@@ -17,6 +17,7 @@ import { SCALP, isScalp, breakoutNow, HOT_MULT } from './sim.js';
 import { normCandles } from './ta.js';
 import { readTape, fakeBreakout } from './tape.js';
 import { UPBIT, UpbitLead, upGet, parseNotices, KIND_WORD, marketEvents } from './upbit.js';
+import { BINANCE, BinanceLead, bnSymbols, bnPrices, toKRW } from './binance.js';
 import * as J from './journal.js';
 import * as S from './store.js';
 import { CircuitBreaker, openQuestion, waitsOnHuman } from '../vendor/upstream.mjs';
@@ -85,14 +86,15 @@ export const methods = {
     try {
       const [r1, r5, ob, fake] = await Promise.all([this.api.candles(m, 1, 120), this.api.candles(m, 5, 40), this.api.orderbook([m]).catch(() => []), fakeBreakout(this.api, m, now)]);
       const c1 = normCandles(r1), c5 = normCandles(r5);
-      const g = upGateCheck({ lead: f.lead, fade: this.up?.fade(m, now), sf: scalpFeatures(c1, c5), c1, book: bookImbalance((ob || [])[0]), fake, rtPct: roundTripPct(this.cfg) });
+      const bn = ev.kind === 'binance', src = bn ? this.bn : this.up;
+      const g = upGateCheck({ lead: f.lead, fade: src?.fade(m, now), sf: scalpFeatures(c1, c5), c1, book: bookImbalance((ob || [])[0]), fake, rtPct: roundTripPct(this.cfg), kind: ev.kind });
       const px = c1.at(-1)?.close || null;
-      logUpGate({ at: now, kind: 'upbit', m, name: f.name, px, ok: g.ok, tags: g.why.map(reasonTag), why: g.why, info: g.info });
+      logUpGate({ at: now, kind: ev.kind, m, name: f.name, px, ok: g.ok, tags: g.why.map(reasonTag), why: g.why, info: g.info });
       if (g.ok) { f.gate = g.info; return true; }
-      const msg = `🚧 ${f.name} 업비트 신호, 문턱에서 막았어요: ${g.why.join(' · ')}. 회의 안 엽니다 (30분 뒤 맞았는지 채점).`;
+      const msg = `🚧 ${f.name} ${bn ? '바이낸스' : '업비트'} 신호, 문턱에서 막았어요: ${g.why.join(' · ')}. 회의 안 엽니다 (30분 뒤 맞았는지 채점).`;
       if (now - (this.upGateSaid || 0) > 5 * 60e3) { this.upGateSaid = now; this.ui.say('SIM', msg); } else this.log(msg);
       return false;
-    } catch (e) { this.log(`업비트 문턱 확인 실패(${e.message}) → 그대로 회의`); return true; }
+    } catch (e) { this.log(`${ev.kind === 'binance' ? '바이낸스' : '업비트'} 문턱 확인 실패(${e.message}) → 그대로 회의`); return true; }
   },
   // 🚧 박스 돌파 회의도 같은 문턱 (과열 RSI 75 · 노이즈 손절 · 호가·매도벽). 가짜 돌파는 위에서 하준이 이미 거름
   async boGate(c, now = Date.now()) {

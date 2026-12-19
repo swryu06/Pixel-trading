@@ -17,6 +17,7 @@ import { SCALP, isScalp, breakoutNow, HOT_MULT } from './sim.js';
 import { normCandles } from './ta.js';
 import { readTape, fakeBreakout } from './tape.js';
 import { UPBIT, UpbitLead, upGet, parseNotices, KIND_WORD, marketEvents } from './upbit.js';
+import { BINANCE, BinanceLead, bnSymbols, bnPrices, toKRW } from './binance.js';
 import * as J from './journal.js';
 import * as S from './store.js';
 import { CircuitBreaker, openQuestion, waitsOnHuman } from '../vendor/upstream.mjs';
@@ -55,7 +56,7 @@ export const methods = {
     if (now - (pos.softAt || 0) < SELL.softEverySec * 1e3 || now - (pos.lastMeet || 0) < SELL.cooldownMin * 60e3) return null;
     pos.softAt = now;
     const [c1, obs] = await Promise.all([this.api.candles(pos.market, 1, 21).catch(() => []), this.api.orderbook([pos.market]).catch(() => [])]);
-    const sig = softSignal({ pos, px, c1, book: bookImbalance((obs || [])[0]), btcHist: this.btcHist || [], now, upDrop: this.cfg.upbit !== false ? this.up?.drop(pos.market, now) : null });
+    const sig = softSignal({ pos, px, c1, book: bookImbalance((obs || [])[0]), btcHist: this.btcHist || [], now, upDrop: (this.cfg.upbit !== false ? this.up?.drop(pos.market, now) : null) || (this.cfg.binance !== false && this.bn?.drop(pos.market, now) ? { ...this.bn.drop(pos.market, now), src: '바이낸스' } : null) });
     if (sig) await this.sellMeeting(pos, sig, px, { c1, book: bookImbalance((obs || [])[0]) });
     return sig;
   },
@@ -76,7 +77,7 @@ export const methods = {
     this.ui.sellMeet?.(true);
     const ph = this.ph();
     const gain = +((px / pos.entry - 1) * 100).toFixed(2);
-    this.ui.say('WATCH', `📡 ${pos.name} ${sigText} (지금 ${gain >= 0 ? '+' : ''}${gain}%). 성안·태오·민호, 회의실로! 빠르게 정합시다.`);
+    this.ui.say('WATCH', `📡 ${pos.name} ${sigText} (지금 ${gain >= 0 ? '+' : ''}${gain}%). 리스크팀 원탁으로 갑니다. 태오·서진·민호, 빠르게 정합시다!`);
     let dec = null, data = null;
     try {
       // 1분봉·호가를 동시에 (이미 받은 게 있으면 그대로)
@@ -93,7 +94,7 @@ export const methods = {
         last10x1m: (c1 || []).slice(0, 10).map(k => ({ t: String(k.candle_date_time_kst).slice(11, 16), close: +k.trade_price, chgPct: +((+k.trade_price / +k.opening_price - 1) * 100).toFixed(2), valueKRW: Math.round(+k.candle_acc_trade_price) })),
         book, btc5mPct: b0 && b1 ? +((b1 / b0 - 1) * 100).toFixed(2) : null,
       };
-      // 🧪 매도 회의에서 보여 준 교훈도 이 거래 결과로 채점 (지훈·성안·태오·민호 개인 메모 + 같은 코인·상황 교훈)
+      // 🧪 매도 회의에서 보여 준 교훈도 이 거래 결과로 채점 (지훈·태오·서진·민호 개인 메모 + 같은 코인·상황 교훈)
       const seenL = ls => { pos.lessonIds = [...new Set([...(pos.lessonIds || []), ...ls.map(J.lessonKey)])]; return ls; };
       const common = seenL(J.recall(pos.market, pos.sit || []));
       { const ss = J.sellMeetStats(); if (ss.sold.n || ss.kept.n) data.record = `지훈 매도 회의 최근 채점 (결정 20분 뒤 가격): 판 결정 ${ss.sold.n}건 · 그 뒤 평균 ${ss.sold.avg ?? '-'}% · 잘함 ${ss.sold.good ?? '-'}% / 들고 간 결정 ${ss.kept.n}건 · 그 뒤 평균 ${ss.kept.avg ?? '-'}% · 잘함 ${ss.kept.good ?? '-'}%${sellTooEarly(ss) && weakSoft(sig) ? ' → 약한 신호(호가 쏠림·수익 반납)에선 팔기 대신 손절선 올리기를 쓰세요 (코드도 팔기를 막음)' : ''}`; }
@@ -121,7 +122,7 @@ export const methods = {
         `신호: ${sigText}`, dec ? `결정: ${DECISION_LABEL[dec.decision] || dec.decision}` : `회의가 안 돼서 규칙대로: ${hard ? '정리' : '그대로 지켜봄'}`,
         a.note && `코드 보정: ${a.note}`, dec?.summary && { t: '지훈 한마디', body: dec.summary },
         a.stop && { t: '새 손절선', body: `${Math.round(a.stop).toLocaleString()}원` }],
-        [...(dec ? [{ h: '🗣 매도 회의 의견', items: [{ t: '성안 (차트)', body: dec.blitz || '-' }, { t: '태오 (더 들고 갈 이유)', body: dec.aggr || '-' }, { t: '민호 (잃을 수 있는 것)', body: dec.guard || '-' }] }] : []),
+        [...(dec ? [{ h: '🗣 리스크팀 원탁 회의 의견', items: [{ t: '태오 (더 들고 갈 이유)', body: dec.aggr || '-' }, { t: '서진 (남은 기대 vs 위험)', body: dec.neut || '-' }, { t: '민호 (잃을 수 있는 것)', body: dec.guard || '-' }] }] : []),
           ...(data ? [{ h: '📈 회의 때 본 숫자', items: [{ t: `회의 때 가격 ${(+data.price).toLocaleString()}원 · 수익 ${data.pnlPct}% · 최고 ${data.maxPct}%` }, { t: `BTC 5분 ${data.btc5mPct ?? '?'}%` }, ...(data.book ? [{ t: `호가 쏠림 ${data.book.imbalance ?? '?'} · 호가 차이 ${data.book.spreadPct ?? '?'}%` }] : []), ...(last ? [{ t: `최근 1분봉: ${last}` }] : [])] }] : [])]);
       cur.noteDone = Date.now();
     }

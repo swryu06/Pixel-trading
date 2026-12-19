@@ -59,9 +59,9 @@ async function engine(px, script) {
   const calls = [];
   e.llm = { ready: true, ask: async q => {
     if (!['BLITZ', 'GUARD', 'WATCH'].includes(q.who)) return { json: null, text: '' };
-    calls.push(q.who); calls.fast = q.noThink && q.maxTokens <= 1000 && q.schema.properties.blitz && q.schema.properties.aggr && q.schema.properties.guard;
+    calls.push(q.who); calls.fast = q.noThink && q.maxTokens <= 1000 && q.schema.properties.neut && q.schema.properties.aggr && q.schema.properties.guard;
     const j = script.shift(); if (j === 'hang') return new Promise(() => {});
-    return { json: { blitz: '성안 의견', aggr: '태오 의견', guard: '민호 의견', ...j } };
+    return { json: { aggr: '태오 의견', neut: '서진 의견', guard: '민호 의견', ...j } };
   } };
   return { e, said, calls, moves };
 }
@@ -74,7 +74,8 @@ test('목표가 도달 → 셋이 회의 → 더 들고 가기 (번 돈 잠금)'
   assert.equal(a.act, 'run');
   assert.deepEqual([...calls], ['WATCH'], 'AI 한 번 호출로 셋의 의견 + 결정');
   assert.ok(calls.fast, '생각 끔 · 짧은 답');
-  assert.ok(said.includes('BLITZ: 성안 의견') && said.includes('AGGR: 태오 의견') && said.includes('CONS: 민호 의견'));
+  assert.ok(said.includes('AGGR: 태오 의견') && said.includes('NEUT: 서진 의견') && said.includes('CONS: 민호 의견'));
+  assert.ok(!said.some(t => t.startsWith('BLITZ:')), '성안은 매도 회의에 안 감');
   assert.deepEqual(moves, [true, false]);
   assert.equal(p.ran, true); assert.ok(p.stop > 1008 && p.stop < 1013);
   assert.equal(e.st.positions.length, 1);

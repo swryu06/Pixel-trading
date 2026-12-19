@@ -48,13 +48,13 @@ export async function upGet(kind, arg, cfg = {}, { fetchImpl = globalThis.fetch.
 
 // ── 선행: 두 거래소 가격 기록
 export class UpbitLead {
-  constructor() { this.h = []; this.markets = null; this.marketsAt = 0; }
+  constructor(P = UPBIT) { this.P = P; this.h = []; this.markets = null; this.marketsAt = 0; }
   push(at, up, bt) {
     this.h.push({ at, up, bt });
-    while (this.h.length && at - this.h[0].at > UPBIT.keepMin * 60e3) this.h.shift();
+    while (this.h.length && at - this.h[0].at > this.P.keepMin * 60e3) this.h.shift();
   }
   // 1분 전 기록 (45~90초 전 중 가장 오래된 것)
-  ago(now) { return this.h.find(x => now - x.at <= (UPBIT.winSec + 30) * 1e3 && now - x.at >= (UPBIT.winSec - 15) * 1e3); }
+  ago(now) { return this.h.find(x => now - x.at <= (this.P.winSec + 30) * 1e3 && now - x.at >= (this.P.winSec - 15) * 1e3); }
   // 코인 하나: 1분 등락(업비트·빗썸), 지금 가격 차이(빗썸÷업비트−1)와 평소(기록 중앙값)
   info(m, now = Date.now()) {
     const last = this.h.at(-1), prev = this.ago(now);
@@ -65,14 +65,15 @@ export class UpbitLead {
     return { up1m: prev ? r(last.up[m], prev.up[m]) : null, bt1m: prev ? r(last.bt[m], prev.bt[m]) : null, gapPct: +gap.toFixed(2), usualGapPct: +usual.toFixed(2), n: gaps.length };
   }
   // 업비트가 먼저 오름: 빗썸이 아직 못 따라옴 + 가격 차이가 평소보다 벌어짐 (기록이 5번 이상 쌓인 뒤부터)
+  sane(x) { const r = this.P.gapSane; return !r || (x.usualGapPct >= r[0] && x.usualGapPct <= r[1]); }
   leads(now = Date.now()) {
     const last = this.h.at(-1); if (!last) return [];
-    return Object.keys(last.up).map(m => ({ market: m, ...this.info(m, now) })).filter(x => x.n >= 5 && x.up1m != null
-      && x.up1m >= UPBIT.leadPct && x.bt1m <= x.up1m * UPBIT.followRatio && x.usualGapPct - x.gapPct >= UPBIT.gapPct).sort((a, b) => b.up1m - a.up1m);
+    return Object.keys(last.up).map(m => ({ market: m, ...this.info(m, now) })).filter(x => x.n >= 5 && this.sane(x) && x.up1m != null
+      && x.up1m >= this.P.leadPct && x.bt1m <= x.up1m * this.P.followRatio && x.usualGapPct - x.gapPct >= this.P.gapPct).sort((a, b) => b.up1m - a.up1m);
   }
   // 🚧 업비트가 최근 1분 반 고점에서 얼마나 꺾였나 (%)
   fade(m, now = Date.now()) {
-    const xs = this.h.filter(x => now - x.at <= (UPBIT.winSec + 30) * 1e3 && x.up[m]);
+    const xs = this.h.filter(x => now - x.at <= (this.P.winSec + 30) * 1e3 && x.up[m]);
     const last = this.h.at(-1)?.up[m];
     if (!xs.length || !last) return null;
     const peak = Math.max(...xs.map(x => x.up[m]));
@@ -81,7 +82,7 @@ export class UpbitLead {
   // 보유 코인: 업비트가 먼저 빠짐
   drop(m, now = Date.now()) {
     const x = this.info(m, now);
-    return x && x.n >= 5 && x.up1m != null && x.up1m <= -UPBIT.dropPct && x.bt1m > x.up1m * UPBIT.followRatio ? x : null;
+    return x && x.n >= 5 && this.sane(x) && x.up1m != null && x.up1m <= -this.P.dropPct && x.bt1m > x.up1m * this.P.followRatio ? x : null;
   }
 }
 

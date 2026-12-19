@@ -16,6 +16,7 @@ import { SCALP, isScalp, breakoutNow, HOT_MULT } from './sim.js';
 import { normCandles } from './ta.js';
 import { readTape, fakeBreakout } from './tape.js';
 import { UPBIT, UpbitLead, upGet, parseNotices, KIND_WORD, marketEvents } from './upbit.js';
+import { BINANCE, BinanceLead, bnSymbols, bnPrices, toKRW } from './binance.js';
 import * as J from './journal.js';
 import * as S from './store.js';
 import { CircuitBreaker, openQuestion, waitsOnHuman } from '../vendor/upstream.mjs';
@@ -311,6 +312,13 @@ export class Engine {
       const ev = scalp && free && !this.busy && !this.st.pending ? this.upbitEarly(now) : null;
       if (ev && (ev.kind !== 'upbit' || await this.upbitGate(ev, now))) await this.earlyMeet(ev);
     }
+    // 🌏 바이낸스 선행 (⚡스캘핑, 15초마다). 공개 시세, AI 0원. 회의 전 같은 시완 문턱을 거침
+    if (scalp && this.cfg.binance !== false) {
+      const now = Date.now();
+      if ((free || this.st.positions.length) && now - (this.lastBn || 0) > BINANCE.everySec * 1e3) { this.lastBn = now; await this.binancePoll(now).catch(e => { if (!/잠시 쉼/.test(e.message)) this.log(`🌏 바이낸스 시세 실패 (10분 쉼): ${e.message}`); }); }
+      const ev = free && !this.busy && !this.st.pending ? this.binanceEarly(now) : null;
+      if (ev && await this.upbitGate(ev, now)) await this.earlyMeet(ev);
+    }
     if (scalp && free && !this.busy && !this.st.pending && !due && Date.now() - (this.lastSurgeCheck || 0) > 60e3) {
       this.lastSurgeCheck = Date.now();
       const bo = await this.breakouts().catch(() => null);
@@ -434,6 +442,7 @@ export class Engine {
       const ub = this.st.upBlock || {};
       snap.picks = snap.picks.filter(p => !(ub[p.market] > Date.now())); // 업비트 유의·종료 공지 코인은 회의에서 뺌
       if (this.cfg.upbit !== false) for (const p of snap.picks) { const u = this.upbitInfo(p.market); if (u) p.upbit = u; }
+      if (this.cfg.binance !== false) for (const p of snap.picks) { const b = this.binanceInfo(p.market); if (b) p.binance = b; }
       const sr = snap.scalpRef ? scalpReport(snap) : simReport(snap, this.cfg);
       if (sr) { this.ui.note?.('SIM', sr.note); this.ui.say('SIM', sr.text); }
       // 급변 감시용: 이번에 훑어본 코인 가격 (다음 정기 분석 전에 급등하면 회의를 앞당김)

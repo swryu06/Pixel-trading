@@ -44,7 +44,7 @@ export function upGateCheck({ lead, fade = null, sf = null, c1 = [], book = null
   if (gapLeft < rtPct * UPGATE.gapCostX) why.push(`빗썸이 거의 따라잡음 (남은 차이 ${gapLeft}% < 왕복 비용×${UPGATE.gapCostX})`);
   if (fade != null && lead?.up1m != null) {
     info.fade = fade;
-    if (fade >= Math.max(UPGATE.fadeMin, lead.up1m * UPGATE.fadeShare)) why.push(`업비트가 고점에서 벌써 ${fade}% 꺾임`);
+    if (fade >= Math.max(UPGATE.fadeMin, lead.up1m * UPGATE.fadeShare)) why.push(`${kind === 'binance' ? '바이낸스' : '업비트'}가 고점에서 벌써 ${fade}% 꺾임`);
   }
   const rsi = sf?.m5?.rsi14;
   if (rsi != null) { info.rsi = rsi; if (rsi >= UPGATE.rsiMax) why.push(`과열 (5분봉 RSI ${rsi})`); }

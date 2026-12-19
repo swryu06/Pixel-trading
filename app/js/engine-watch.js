@@ -17,6 +17,7 @@ import { SCALP, isScalp, breakoutNow, HOT_MULT } from './sim.js';
 import { normCandles } from './ta.js';
 import { readTape, fakeBreakout } from './tape.js';
 import { UPBIT, UpbitLead, upGet, parseNotices, KIND_WORD, marketEvents } from './upbit.js';
+import { BINANCE, BinanceLead, bnSymbols, bnPrices, toKRW } from './binance.js';
 import * as J from './journal.js';
 import * as S from './store.js';
 import { CircuitBreaker, openQuestion, waitsOnHuman } from '../vendor/upstream.mjs';
@@ -157,7 +158,38 @@ export const methods = {
     const name = this.names?.[x.market] || x.market.slice(4);
     return { kind: 'upbit', focus: [{ market: x.market, name, lead: x }], who: 'DIANA', text: `📈 ${name}: 업비트가 1분 새 ${x.up1m > 0 ? '+' : ''}${x.up1m}% 먼저 올랐는데 빗썸은 ${x.bt1m > 0 ? '+' : ''}${x.bt1m}%예요. 두 거래소 가격 차이가 평소보다 ${(x.usualGapPct - x.gapPct).toFixed(2)}% 벌어져 바로 회의합니다.` };
   },
-  // 회의 자료: 업비트 대비 지금 가격 · 1분 등락 · 최근 24시간 공지
+  // 🌏 바이낸스·빗썸 가격을 같이 받음 (15초마다): 지난 스캔 코인 + 보유 코인 (바이낸스 USDT 마켓에 있는 것만) + BTC(원화 환산용)
+  async binancePoll(now = Date.now()) {
+    const bn = (this.bn ||= new BinanceLead());
+    if (!bn.markets || now - bn.marketsAt > BINANCE.symbolsEveryMin * 60e3) { bn.markets = await bnSymbols({ now }); bn.marketsAt = now; }
+    const want = [...new Set(['KRW-BTC', ...this.st.positions.map(p => p.market), ...(this.st.watch?.coins || []).map(c => c.m)])].filter(m => bn.markets.has(m.slice(4))).slice(0, BINANCE.maxMarkets);
+    if (want.length < 2) return 0;
+    let usd;
+    try { usd = await bnPrices(want, { now }); } catch (e) { bn.marketsAt = 0; throw e; } // 기호 목록이 바뀌었을 수 있음 → 다음에 다시 받음
+    const bts = await this.api.ticker(want);
+    const krw = Object.fromEntries((bts || []).map(t => [t.market, +t.trade_price]));
+    const conv = toKRW(usd, krw['KRW-BTC']);
+    if (!conv) return 0;
+    bn.push(now, conv, krw);
+    return want.length;
+  },
+  // 바이낸스가 먼저 오른 코인 → 앞당긴 회의 (업비트 선행과 같은 간격 · 같은 코인은 두 신호 합쳐 30분에 한 번)
+  binanceEarly(now = Date.now()) {
+    if (this.down || this.block(this.ph())) return null;
+    if (!this.bn || now - this.st.lastCycle < 3 * 60e3 || now - (this.st.lastEarly || 0) < 5 * 60e3) return null;
+    const seen = (this.leadSeen ||= {}), held = new Set(this.st.positions.map(p => p.market));
+    const x = this.bn.leads(now).find(l => l.market !== 'KRW-BTC' && !held.has(l.market) && !(now - (seen[l.market] || 0) < BINANCE.cooldownMin * 60e3) && !(this.st.upBlock?.[l.market] > now));
+    if (!x) return null;
+    seen[x.market] = now;
+    const name = this.names?.[x.market] || x.market.slice(4);
+    return { kind: 'binance', focus: [{ market: x.market, name, lead: x }], who: 'DIANA', text: `🌏 ${name}: 바이낸스가 1분 새 ${x.up1m > 0 ? '+' : ''}${x.up1m}% 먼저 올랐는데 빗썸은 ${x.bt1m > 0 ? '+' : ''}${x.bt1m}%예요. 두 거래소 가격 차이가 평소보다 ${(x.usualGapPct - x.gapPct).toFixed(2)}% 벌어져 바로 회의합니다.` };
+  },
+  // 회의 자료: 바이낸스 대비 (BTC 환산이라 김프는 빠진 값)
+  binanceInfo(m, now = Date.now()) {
+    const x = this.bn?.info(m, now) || null, fo = (this.focus || []).find(f => f.market === m && this.meetKind === 'binance');
+    if (!x || x.n < 3 || !this.bn.sane(x)) return null;
+    return { note: '바이낸스 비교 (BTC 환산이라 환율·김프는 빠짐. bithumbVsBinancePct 가 평소보다 낮으면 빗썸이 덜 오른 것)', binance1mPct: x.up1m, bithumb1mPct: x.bt1m, bithumbVsBinancePct: x.gapPct, usualPct: x.usualGapPct, ...(fo?.lead ? { leadSignal: true } : {}) };
+  },
   upbitInfo(m, now = Date.now()) {
     const sym = m.slice(4), x = this.up?.info(m, now) || null;
     const notices = (this.upNotices || []).filter(n => n.syms.includes(sym) && n.at && now - n.at < 24 * 3600e3).map(n => ({ kind: KIND_WORD[n.kind], title: n.title, minAgo: Math.round((now - n.at) / 60e3) }));

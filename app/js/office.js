@@ -101,17 +101,25 @@ const SEATS = {
 const DESK = { SIM: { mons: 3, wide: 52, paper: false }, BLITZ: { mons: 3, wide: 52 }, ACE: { wide: 44, plate: true }, ZEN: { wide: 44 } };
 // 회의 때 앉는 자리: 강세·약세는 테이블 양 끝, 판정은 가운데
 const MEET = { BULL: [122, 96], BEAR: [240, 96], ZEN: [180, 74] };
-// 📡 매도 회의 (지훈·성안·태오·민호): 회의실 테이블 아래쪽 의자
-const SELL_MEET = { BLITZ: [126, 118], AGGR: [162, 118], CONS: [198, 118], WATCH: [234, 118] };
-// 걷는 길: 자리 → (아랫줄이면 아랫줄 통로 → 가운데 통로) → 위 통로 → 회의실 문 → 회의 자리. 벽·책상을 뚫고 걷지 않게
 const LANE2 = 154, LANE3 = 306, AISLE = 240, DOOR = [158, 128];
+// 📡 매도 회의 (지훈 + 리스크팀 태오·서진·민호): 리스크팀 원탁에 넷이 둘러앉음 (지훈은 위, 태오 왼쪽, 민호 오른쪽, 서진 아래)
+const SELL_MEET = { WATCH: [256, 396], AGGR: [218, 420], CONS: [294, 420], NEUT: [256, 452] };
+// 리스크팀으로 가는 길: 책상 사이 틈(x 246 · 304)으로 내려감. 지훈은 트레이딩팀에서 칸막이 위 통로로 돌아서 옴
+const GAP_L = 246, GAP_R = 304, TABLE_Y = 398;
+const SELL_PATH = {
+  WATCH: [[142, LANE3], [GAP_L, LANE3], [GAP_L, TABLE_Y], SELL_MEET.WATCH],
+  AGGR: [[GAP_L, 360], [GAP_L, TABLE_Y], [218, TABLE_Y], SELL_MEET.AGGR],
+  NEUT: [[GAP_R, 360], [GAP_R, TABLE_Y], [GAP_R, 452], SELL_MEET.NEUT],
+  CONS: [[GAP_R, 360], [GAP_R, TABLE_Y], SELL_MEET.CONS],
+};
+// 걷는 길: 자리 → (아랫줄이면 아랫줄 통로 → 가운데 통로) → 위 통로 → 회의실 문 → 회의 자리. 벽·책상을 뚫고 걷지 않게
 function routeTo(k, target) {
   const [sx, sy] = SEATS[k];
   const up = sy > 300 ? [[sx, LANE3], [AISLE, LANE3], [AISLE, LANE2]] : sy > 140 ? [[sx, LANE2]] : [];
   return [...up, [DOOR[0], LANE2], DOOR, target];
 }
 const MEET_HOLD = 90000; // 마지막 발언 뒤 이 시간이 지나면 자리로 돌아감
-const sellPath = k => routeTo(k, SELL_MEET[k]);
+const sellPath = k => SELL_PATH[k].map(p => p.slice());
 
 const R = (c, col, a, b, w, h) => { c.fillStyle = col; c.fillRect(a, b, w, h); };
 const box = (c, col, a, b, w, h) => { R(c, OL, a - 1, b - 1, w + 2, h + 2); R(c, col, a, b, w, h); };

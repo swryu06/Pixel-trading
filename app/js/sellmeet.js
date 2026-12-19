@@ -1,4 +1,4 @@
-// 📡 지훈(WATCH, 보유 감시): ⚡스캘핑 보유 코인을 혼자 지켜보다가 매매 신호가 오면 성안(BLITZ)·민호(CONS)와 매도 회의.
+// 📡 지훈(WATCH, 보유 감시): ⚡스캘핑 보유 코인을 혼자 지켜보다가 매매 신호가 오면 리스크팀 원탁에서 태오(AGGR)·서진(NEUT)·민호(CONS)와 매도 회의.
 //  손절·60분·반납 정리·유의 종목은 회의 없이 즉시 (몇 초가 손실을 키움). 회의는 위험을 줄이는 쪽으로만 정할 수 있음:
 //  손절선을 내리거나 60분을 넘기거나 더 사는 것은 못 함.
 export const SELL = {
@@ -30,7 +30,7 @@ export const kindOf = sig => sig === 'target' || sig === 'scalptime' ? sig : 'so
 // 약한 신호 (코드가 20초마다, AI 0원). 하나라도 있으면 문장, 없으면 null
 //  c1: 1분봉 (최신 먼저, 빗썸 원본) · book: bookImbalance 결과 · btcHist: [[ms, 가격]] · now
 export function softSignal({ pos, px, c1 = [], book = null, btcHist = [], now = Date.now(), upDrop = null }) {
-  if (upDrop) return `업비트가 1분 사이 먼저 ${upDrop.up1m}% 빠짐 (빗썸은 ${upDrop.bt1m > 0 ? '+' : ''}${upDrop.bt1m}%)`;
+  if (upDrop) return `${upDrop.src || '업비트'}가 1분 사이 먼저 ${upDrop.up1m}% 빠짐 (빗썸은 ${upDrop.bt1m > 0 ? '+' : ''}${upDrop.bt1m}%)`;
   const k = c1[0];
   if (k) {
     const o = +k.opening_price, c = +k.trade_price;

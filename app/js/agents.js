@@ -112,6 +112,7 @@ const fmtPickFull = p => ({
   ...(p.sf ? { scalp1m5m: p.sf } : {}),
   ...(p.sim?.ref ? { simRef: simRefOf(p) } : {}),
   ...(p.upbit ? { upbit: p.upbit } : {}),
+  ...(p.binance ? { binance: p.binance } : {}),
   ...(p.tape ? { tape: { note: '하준(체결·호가) 최근 3분, 코드 계산', ...p.tape } } : {}),
   chart15m: { ...p.f, indicators: undefined }, book: p.book,
   sim: p.sim?.mc && { note: 'SIM 몬테카를로·과거 비슷한 순간 (수수료 뺀 값, %)', verdict: p.sim.pass ? '통과' : '아깝게 탈락 (기준에 살짝 못 미침, 더 엄격히 볼 것)', paths: p.sim.mc.paths, holdMin: p.sim.bars * (p.sim.barMin || 15), stopPct: p.sim.stopPct, targetPct: p.sim.targetPct, pWin: p.sim.mc.pWin, pTarget: p.sim.mc.pTarget, trendUsed48hPct: p.sim.mc.driftPct48h, volScale: p.sim.mc.volScale, pStop: p.sim.mc.pStop, ev: p.sim.mc.ev, p10: p.sim.mc.p10, p90: p.sim.mc.p90, analogN: p.sim.an?.n, analogWinRate: p.sim.an?.winRate, analogEv: p.sim.an?.ev }, kimchiPct: p.kimchi, global: p.global,
@@ -759,26 +760,26 @@ export async function reflect(llm, trade) {
 //  data: 보유 상황·신호·최근 1분봉·호가·비트코인 (코드가 만든 브리핑). choices: 고를 수 있는 결정 (sellmeet.js CHOICES)
 export const SELL_MODEL = 'claude-sonnet-5-5';
 export async function runSellMeeting(llm, ctx, data, choices, io = {}) {
-  // ⚡ 최대한 빠르게: 성안·태오·민호·지훈 의견과 결정을 AI 한 번 호출로 (생각 끔, 짧은 답)
-  //  🔥 태오(공격형): 너무 일찍 파는 걸 막는 "더 들고 갈 이유" 목소리 (민호와 균형)
+  // ⚡ 최대한 빠르게: 지훈이 리스크팀 원탁에서 태오·서진·민호와 회의. 셋의 의견과 지훈의 결정을 AI 한 번 호출로 (생각 끔, 짧은 답)
+  //  🔥 태오(공격형): 너무 일찍 파는 걸 막는 "더 들고 갈 이유" · ⚖ 서진(중립형): 남은 기대 vs 남은 위험 · 🛡 민호(보수형): 잃을 수 있는 것
   const say = io.say || (() => {}), busy = io.busy || (() => {});
-  const crew = ['BLITZ', 'AGGR', 'CONS', 'WATCH'];
+  const crew = ['AGGR', 'NEUT', 'CONS', 'WATCH'];
   crew.forEach(a => busy(a, true));
   try {
     const r = await llm.ask({
       system: preamble('WATCH', ctx) + `\n지금은 매도 회의입니다. 시간이 없으니 각자 한두 문장으로 핵심만. 손절선을 내리거나, 60분을 넘기거나, 더 사는 것은 규칙상 안 됩니다.
-- blitz: 성안(스캘핑 트레이더)의 의견. 차트·흐름 관점: 1분봉의 힘(거래대금이 붙은 양봉/음봉), 최근 고점·저점, 목표까지 남은 거리.
 - aggr: 태오(리스크팀 공격형)의 의견. 더 들고 갈 이유: 추세가 살아 있는지(거래대금이 붙은 양봉, 고점 갱신), 신호가 잠깐의 흔들림(속임수)인지, 팔면 놓칠 수익. 다만 손실 중인 코인을 버티자고 하지는 마세요.
+- neut: 서진(리스크팀 중립형)의 의견. 저울질: 지금부터 목표까지 남은 거리 vs 손절선까지 거리(왕복 수수료 포함)를 숫자로 비교해, 더 들고 가는 게 남는 장사인지.
 - guard: 민호(리스크팀 보수형)의 의견. 잃을 수 있는 것: 손절선까지 거리, 체결 밀림, 비트코인 흐름, 호가 쏠림, 이미 번 수익 지키기.
-- decision: 지훈(보유 감시)이 세 의견을 듣고 결정. 목소리 큰 쪽이 아니라 숫자로 확인되는 쪽을 따르세요. 뜻: SELL_ALL 전부 팔기 · SELL_HALF 절반 팔고 나머지는 본전 위 손절선 · LET_RUN 목표가에서 번 돈을 잠그고(손절선을 목표가 근처로) 최고가를 따라 더 들고 가기 · HOLD_MORE 20분 점검 기준엔 못 미쳤지만 5분만 더 보기(손절선을 현재가 -0.5%까지 올림, 한 번만) · RAISE_STOP 손절선만 올리기(stop_price 에 지금 손절선보다 높고 현재가보다 낮은 값) · HOLD 신호가 속임수라 그대로.
+- decision: 지훈(보유 감시)이 리스크팀 셋의 의견을 듣고 결정. 1분봉의 힘(거래대금이 붙은 양봉/음봉)·최근 고점·저점은 지훈이 직접 봅니다. 목소리 큰 쪽이 아니라 숫자로 확인되는 쪽을 따르세요. 뜻: SELL_ALL 전부 팔기 · SELL_HALF 절반 팔고 나머지는 본전 위 손절선 · LET_RUN 목표가에서 번 돈을 잠그고(손절선을 목표가 근처로) 최고가를 따라 더 들고 가기 · HOLD_MORE 20분 점검 기준엔 못 미쳤지만 5분만 더 보기(손절선을 현재가 -0.5%까지 올림, 한 번만) · RAISE_STOP 손절선만 올리기(stop_price 에 지금 손절선보다 높고 현재가보다 낮은 값) · HOLD 신호가 속임수라 그대로.
 고민되면 번 돈을 지키는 쪽을 고르세요. 손실 중인 코인을 "버티면 오르겠지"로 들고 가지 마세요. 숫자는 지어내지 마세요.`,
       user: `보유 코인 상황 (코드가 계산):\n${cj(data)}\n\n고를 수 있는 결정: ${choices.join(', ')}\nstop_price 는 RAISE_STOP·LET_RUN 일 때만 쓰고 나머지는 0. summary 는 지훈의 말풍선용 한 문장.${data.lessons ? ' lessons 는 비슷한 지난 거래의 교훈입니다 (참고: 지금 숫자와 부딪히면 숫자를 따름).' : ''}`,
-      schema: obj({ blitz: str, aggr: str, guard: str, decision: { type: 'string', enum: choices }, stop_price: num, summary: str }),
+      schema: obj({ aggr: str, neut: str, guard: str, decision: { type: 'string', enum: choices }, stop_price: num, summary: str }),
       effort: 'low', maxTokens: 800, noThink: true, model: SELL_MODEL, who: 'WATCH',
     });
     const j = r.json;
-    busy('BLITZ', false); say('BLITZ', j.blitz);
     busy('AGGR', false); if (j.aggr) say('AGGR', j.aggr);
+    busy('NEUT', false); if (j.neut) say('NEUT', j.neut);
     busy('CONS', false); say('CONS', j.guard);
     return j;
   } finally { crew.forEach(a => busy(a, false)); }

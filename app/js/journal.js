@@ -466,7 +466,7 @@ export function simScalpCard(list = simcal()) {
 //  정기 회의·지금 분석은 끄지 않음 (이게 꺼지면 아무것도 안 함). 나머지는 최근 기록이 ENTRY.minN건 이상인데
 //  수수료 뺀 평균이 마이너스면 ENTRY.offDays일 동안 끔 → 지나면 다시 켜고 그 뒤 거래로만 새로 채점
 export const ENTRY = { minN: 15, recent: 30, offDays: 3 };
-export const ENTRY_LABEL = { meet: '정기 회의', manual: '지금 분석', breakout: '박스 돌파 회의', upbit: '업비트 선행', listing: '업비트 상장', surge: '급등 회의', wait: '눌림 대기 작전', wbreak: '돌파 대기 작전', probe: '🧪 맛보기', timing: '⏱ 타이밍 맛보기', scout: '🚩 선발대', old: '예전 기록' };
+export const ENTRY_LABEL = { meet: '정기 회의', manual: '지금 분석', breakout: '박스 돌파 회의', upbit: '업비트 선행', binance: '바이낸스 선행', listing: '업비트 상장', surge: '급등 회의', wait: '눌림 대기 작전', wbreak: '돌파 대기 작전', probe: '🧪 맛보기', timing: '⏱ 타이밍 맛보기', scout: '🚩 선발대', old: '예전 기록' };
 const KEEP_ON = new Set(['meet', 'manual', 'old']);
 const isType = (t, k) => k === 'probe' ? !!t.probe : k === 'scout' ? !!t.scout : (t.via || 'old') === k;
 const sinceOf = (k, st) => st[k]?.reset || 0;
