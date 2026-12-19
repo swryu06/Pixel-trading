@@ -127,7 +127,7 @@ export function scalpExit(pos, price, cfg, now = Date.now()) {
     if (price < pos.entry * (1 + SCALP.keepPct / 100)) return 'scalptime';
     pos.checked = true; pos.peak = price;
     pos.trailPct = scalpTrail((pos.entry - pos.initStop) / pos.entry * 100);
-    pos.stop = Math.max(pos.stop, be, price * (1 - pos.trailPct / 100));
+    pos.stop = Math.max(pos.stop, price >= be ? be : pos.stop, price * (1 - pos.trailPct / 100)); // 비용 전 수익이면 본전선은 아직 (걸면 바로 팔림)
     return 'trail';
   }
   if (price >= pos.entry + (pos.entry - pos.initStop) && pos.stop < be) { pos.stop = be; return 'trail'; }

@@ -151,7 +151,7 @@
         <label>AGGR · 태오 리스크<select name="am-AGGR"><option value="claude-opus-5-5">Opus 5.5 (가장 정확)</option><option value="claude-sonnet-5-5">Sonnet 5.5 (절반 비용)</option><option value="claude-haiku-5-5">Haiku 5.5 (가장 쌈)</option></select></label>
         <label>NEUT · 서진 리스크<select name="am-NEUT"><option value="claude-opus-5-5">Opus 5.5 (가장 정확)</option><option value="claude-sonnet-5-5">Sonnet 5.5 (절반 비용)</option><option value="claude-haiku-5-5">Haiku 5.5 (가장 쌈)</option></select></label>
         <label>CONS · 민호 리스크<select name="am-CONS"><option value="claude-opus-5-5">Opus 5.5 (가장 정확)</option><option value="claude-sonnet-5-5">Sonnet 5.5 (절반 비용)</option><option value="claude-haiku-5-5">Haiku 5.5 (가장 쌈)</option></select></label>
-        <p class="note">추천: 뉴스·차트·토론·계획·리스크팀은 Sonnet, 수급·심리·파생은 Haiku. 판정(도현)과 최종 결정(승우)은 Opus로 정확도 유지. 기록 탭에서 적중률이 떨어지는 직원만 한 칸 올리세요.</p>
+        <p class="note">추천: 차트·토론·계획·민호(보수)는 Sonnet, 뉴스·수급·심리·파생·태오·서진은 Haiku. 판정(도현)과 최종 결정(승우)은 Opus로 정확도 유지. 기록 탭에서 적중률이 떨어지는 직원만 한 칸 올리세요.</p>
       </fieldset>
       <div class="btnrow">
         <button type="button" id="t-public">시세 연결 확인</button>
@@ -166,7 +166,7 @@
       <label>거래 방식<select name="mode"><option value="dry">가상 매매 (dry) — 돈 안 씀</option><option value="hand">직접 주문 (알림) — 빗썸 앱에서 내가 주문</option><option value="live">자동 주문 (live) — 빗썸 키 + AWS 전달 서버</option></select></label>
       <p class="note"><b>직접 주문</b>: 빗썸 키가 필요 없습니다. 팀이 분석해서 "사세요/파세요"를 알려 주면 빗썸 앱에서 직접 주문하고 '샀어요/팔았어요'를 누르면 됩니다. 폰 IP가 자주 바뀌면 이걸 쓰세요.</p>
       <label>⚡ 보유 스타일<select name="style"><option value="scalp">20분 스캘핑 (결재 없이 바로)</option><option value="swing">몇 시간 단타 (결재)</option></select></label>
-      <p class="note"><b>20분 스캘핑</b>: 15분마다 회의를 열고, 사거나 "이 가격에 오면 산다"는 작전을 짜면 코드가 몇 초마다 지켜보다 바로 삽니다. 산 뒤 20분에 점검해서 +0.3% 이상이면 손절선을 바짝 따라 올리며 더 들고, 아니면 정리합니다. 최대 60분. 손절은 언제든. 직접 주문 모드에서는 결재 대신 알림이 옵니다.</p>
+      <p class="note"><b>20분 스캘핑</b>: 15분마다 회의를 열고, 사거나 "이 가격에 오면 산다"는 작전을 짜면 코드가 몇 초마다 지켜보다 바로 삽니다. 산 뒤 20분에 점검해서 수익 중이면 손절선을 바짝 따라 올리며 더 들고, 손실 중이면 정리합니다. 최대 60분. 손절은 언제든. 직접 주문 모드에서는 결재 대신 알림이 옵니다.</p>
       <label>이 앱에 맡길 돈 (원)<input name="capitalKRW" type="number" inputmode="numeric" step="10000"></label>
 
       <h2>폰 사용 시간 (한국 시간)</h2>
@@ -197,6 +197,7 @@
       <div class="two"><label>🚪 회의 문턱 (⚡스캘핑)<select name="meetGate"><option value="true">켬: 후보 성적이 마이너스면 쫓아 사는 후보는 회의 안 함</option><option value="false">끔: 정기 회의 항상</option></select></label><label>♻ 파생·심리 분석 재사용 (분)<input name="reuseMin" type="number" min="0" max="60" step="5"></label></div>
       <div class="two"><label>⏱ 타이밍 맛보기 (⚡스캘핑)<select name="timingProbe"><option value="true">켬: 압도적 점수인데 저항·꼭대기 이유로만 보류하면 일부 지금</option><option value="false">끔: 작전 가격까지 기다림</option></select></label><span></span></div>
       <div class="two"><label>🧭 지는 매수 유형 자동 끄기<select name="entryAuto"><option value="true">켬: 최근 15번 평균 마이너스면 3일 쉼</option><option value="false">끔: 성적만 보여 줌</option></select></label></div>
+      <div class="two"><label>⭐ 빠른 길<select name="strongFast"><option value="true">켬: ⭐ 점수면 토론·도현 판정 생략 (AI 아낌)</option><option value="false">끔</option></select></label><label>⏳ 눌림 대기 작전<select name="dipWait"><option value="false">끔 (성적 나쁨 · 돌파 대기는 그대로)</option><option value="true">켬</option></select></label></div>
       <div class="two"><label>⭐ 압도적 점수 가산점<select name="strongBonus"><option value="true">켬: 기준+1.5점이면 매수가 기본 · 확신 기준 −5</option><option value="false">끔</option></select></label></div>
       <div class="two"><label>📏 미끄러짐 학습 (실전)<select name="slipLearn"><option value="true">켬: 실제 체결 기록으로 비용 계산</option><option value="false">끔: 설정값 0.05% 그대로</option></select></label></div>
       <p class="note">최대 심사 수: 1순위가 떨어지면 다음 순위도 같은 기준으로 심사 (3순위는 AI 예산이 30% 넘게 남을 때만). ⏳ 눌림 대기: "좋은데 비싸다"면 더 낮은 가격을 1시간 기다렸다가 재확인. 🛡 보호 장치: 연속 손실·손실 난 코인·며칠 낙폭이면 신규 매수를 잠깐 쉼.</p>

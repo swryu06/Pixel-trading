@@ -814,7 +814,7 @@ export class Engine {
       for (const [src, rep] of [['TARO', res.analysts.t], ['DIANA', res.analysts.d], ['NOVA', res.analysts.n], ['LEVI', res.analysts.l], ['VIBE', res.analysts.v], ['TAPE', res.analysts.k]])
         for (const it of rep?.reused ? [] : rep?.items || []) if (it.score && price(it.market)) J.recordPrediction({ at, market: it.market, name: it.market, price: price(it.market), verdict: it.score > 0 ? 'UP' : 'DOWN', conf: null, score: it.score, src, horizonH: this.horizonH() });
       for (const r of [res, ...(res.others || []), ...(res.extras || [])]) {
-        if (r.zen) J.recordPrediction({ at, market: r.market, name: r.name, price: r.pick.ticker.price, verdict: r.zen.verdict, conf: r.zen.conviction, ...(r.zen.forced ? { forced: r.zen.forced } : {}), src: 'ZEN', horizonH: this.horizonH() });
+        if (r.zen && !r.zen.skipped) J.recordPrediction({ at, market: r.market, name: r.name, price: r.pick.ticker.price, verdict: r.zen.verdict, conf: r.zen.conviction, ...(r.zen.forced ? { forced: r.zen.forced } : {}), src: 'ZEN', horizonH: this.horizonH() });
         if (r.ace) J.recordPrediction({ at, market: r.market, name: r.name, price: r.pick.ticker.price, verdict: r.ace.decision, conf: r.ace.confidence, ...(r.ace.forced ? { forced: r.ace.forced } : {}), src: 'ACE', horizonH: this.horizonH() });
       }
       this.addWaits(res.waits || []); // 가진 코인도 작전 유지: 그 가격에 오면 ➕ 추가 매수 (손실 중이면 물타기라 안 함)
@@ -846,6 +846,11 @@ export class Engine {
 
   // ⏳ 눌림 대기: "좋은데 지금은 비싸다"는 판정의 더 낮은 진입가를 1분마다 지켜봄 (AI 0원)
   addWaits(ws) {
+    if (this.cfg.dipWait === false) { // ⏳ 눌림 대기 작전 꺼짐 (성적표 승률 20%) → 돌파 대기만
+      const dips = ws.filter(w => w.kind !== 'breakout');
+      if (dips.length) this.ui.say('SIM', `⏳ 눌림 대기 작전은 꺼져 있어(⚙) ${dips.map(w => w.name).join(', ')} 눌림 대기는 안 세웁니다.`);
+      ws = ws.filter(w => w.kind === 'breakout');
+    }
     if (this.cfg.waitEntry === false || !ws.length) return;
     const list = (this.st.waits || []).filter(w => !ws.some(n => n.market === w.market));
     for (const w of ws) {
@@ -862,7 +867,7 @@ export class Engine {
     let ws = this.st.waits || [];
     const gone = ws.filter(w => now > w.expiresAt && !(w.touch && now - w.touch.at <= BOUNCE.maxMin * 60e3));
     for (const w of gone) this.ui.say('SIM', `⏳ ${w.name}: ${w.entry.toLocaleString()}원${w.kind === 'breakout' ? '을 넘지 않아' : '까지 안 내려와서'} 작전을 끝냅니다.`);
-    ws = ws.filter(w => !gone.includes(w));
+    ws = ws.filter(w => !gone.includes(w) && (this.cfg.dipWait !== false || w.kind === 'breakout')); // ⏳ 눌림 대기 꺼짐이면 남아 있던 것도 접음
     const blocked = this.block(ph);
     if (blocked) { if (ws.length) this.ui.say('SIM', `⏳ 눌림 대기 ${ws.length}개를 접습니다: ${blocked}`); this.st.waits = []; this.save(); return null; }
     this.st.waits = ws; this.save();
@@ -1276,7 +1281,7 @@ export class Engine {
     if (this.sellBusy.has(pos.id) || this.closing?.has(pos.id)) return null;
     const kind = kindOf(sig), choices = CHOICES[kind], hard = kind !== 'soft';
     pos.met ||= {};
-    const sigText = sig === 'target' ? `목표가(${Math.round(pos.target).toLocaleString()}원) 도달` : sig === 'scalptime' ? `${SCALP.checkMin}분 점검: +${SCALP.keepPct}% 미달` : sig;
+    const sigText = sig === 'target' ? `목표가(${Math.round(pos.target).toLocaleString()}원) 도달` : sig === 'scalptime' ? `${SCALP.checkMin}분 점검: ${SCALP.keepPct > 0 ? `+${SCALP.keepPct}% 미달` : '손실 중'}` : sig;
     // 회의를 못 열면(꺼짐·AI 키·예산, 또는 같은 신호로 이미 회의함) 코드 규칙대로
     if (!this.sellMeetOn() || (hard && pos.met[sig])) {
       if (hard) { this.ui.say('WATCH', `${pos.name} ${sigText}. 규칙대로 ${sig === 'target' ? '익절' : '정리'}합니다.`); await this.sellOrAsk(pos, sig, px); }

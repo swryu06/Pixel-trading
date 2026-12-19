@@ -441,46 +441,58 @@ export async function runResearch(llm, ctx, io) {
     const lessons = io.recall(top.market, [v.regime, pick.f.trend1h === 'up' ? 'uptrend' : 'downtrend', ...sitTags(pick)]);
     const dataText = `대상: ${pick.name} (${pick.market})\n수치: ${cj(fmtPick(pick))}\n근거 목록:\n${evText}\n시장 분위기: ${v.regime}\n지난 거래에서 배운 점:\n${lessonsText(lessons)}`;
 
-    // 3) BULL ↔ BEAR
-    const hist = [];
-    const close = ctx.cfg.closeRound === true && top.total < need + CLOSE_MARGIN && ctx.cfg.debateRounds < 3; // 💸 기본은 끔 (AI 아낌)
-    const rounds = ctx.cfg.debateRounds + (close ? 1 : 0);
-    if (close) io.say('ZEN', `${pick.name} 점수(${top.total})가 기준(${need}) 바로 위 경계선이라, 토론을 한 판 더 하겠습니다.`);
-    // ⚖ 공정한 토론: 라운드마다 강세·약세가 동시에 말함 (둘 다 지난 라운드까지만 보고 씀 → 마지막 발언 효과 없음, 시간도 절반)
-    for (let r = 0; r < rounds; r++) {
-      const prev = hist.map(h => `${h.who}: ${h.text}`).join('\n');
-      const said = await Promise.all(['BULL', 'BEAR'].map(async (side, i) => {
-        io.busy(side, true);
-        if (i && !r && llm.caches) await sleep(SHARED_STAGGER_MS); // 🤝 첫 라운드: 강혁이 회의 자료를 캐시에 올린 뒤 동헌이 읽게 (의견은 서로 안 봄)
-        const role = side === 'BULL' ? '지금 사야 하는 이유를 강하게 주장합니다. 상대 반론의 약점을 근거로 반박합니다.' : '지금 사면 안 되는 이유를 강하게 주장합니다. 상대 주장의 약점과 하락 위험을 근거로 반박합니다.';
-        const r1 = await llm.ask({
-          system: preamble(side, ctx) + '\n' + role + ' 첫 문장은 결론 한 줄(40자 안팎, 근거 ID 없이)로 쓰고, 이어서 근거 2~3문장(근거 ID 인용 필수).',
-          shared: `${DATA_GUIDE}\n${dataText}`,
-          user: `지금까지 토론:\n${prev || '(첫 라운드: 상대 의견을 보지 않고 양쪽이 동시에 첫 주장을 냅니다)'}`,
-          effort: 'low', maxTokens: 4000, tier: 'debate', who: side, // 💸 토론 답은 몇 문장이라 생각은 짧게
-        });
-        return [side, r1.text];
-      }));
-      for (const [side, text] of said) {
-        hist.push({ who: side, text });
-        note(side, { summary: `${pick.name} 토론`, sections: [{ h: `${pick.name} 토론 (${side === 'BULL' ? '사자' : '사지 말자'})`, items: hist.filter(h => h.who === side).map((h, i) => ({ t: `${i + 1}라운드`, body: h.text })) }] });
-        io.busy(side, false); io.say(side, text);
+    // ⭐ 빠른 길: 점수가 기준 +1.5 이상(⭐)이면 강혁·동헌 토론과 도현 판정을 건너뛰고 성안 계획 → 리스크 팀 → 승우 최종으로
+    //  (성적표: ⭐ 점수대 1시간 뒤 +1.01%로 가장 좋았고, 도현 매수·관망 판정 뒤 결과는 차이가 없었음. ⭐가 실제로 안 맞으면 strongOn 이 자동으로 꺼져 이 길도 닫힘)
+    const fast = strong && ctx.cfg.strongFast !== false;
+    const hist = []; let z, debate;
+    if (fast) {
+      debate = '(⭐ 압도적 점수라 토론·판정은 생략했습니다. 자료와 리스크 팀 의견으로 판단하세요)';
+      z = { verdict: 'BUY', conviction: null, skipped: true, risk_codes: [], bull_best: '', bear_best: '',
+        thesis: `⭐ 애널리스트 팀 점수 ${top.total}점 (기준 ${need}점 + ${STRONG.margin} 이상). 기록상 이 점수대가 실제로 가장 많이 올랐음`,
+        key_evidence: myEv.slice(0, 5).map(e => e.id), invalidation: '손절가 이탈, 또는 체결이 매도 쪽으로 쏠리며 거래대금이 꺼짐', summary: '⭐ 압도적 점수: 토론·판정 생략' };
+      io.say('ZEN', `⭐ ${pick.name} 점수 ${top.total}점이 기준보다 ${STRONG.margin}점 넘게 높습니다. 기록상 이 점수대는 실제로 잘 올라서, 토론·판정 없이 성안 계획 → 리스크 팀 → 승우 최종으로 바로 갑니다.`);
+      note('ZEN', { summary: z.summary, sections: [{ h: `${pick.name} · ⭐ 빠른 길`, items: [{ t: '왜 생략했나', body: z.thesis }] }] });
+    } else {
+      // 3) BULL ↔ BEAR
+      const close = ctx.cfg.closeRound === true && top.total < need + CLOSE_MARGIN && ctx.cfg.debateRounds < 3; // 💸 기본은 끔 (AI 아낌)
+      const rounds = ctx.cfg.debateRounds + (close ? 1 : 0);
+      if (close) io.say('ZEN', `${pick.name} 점수(${top.total})가 기준(${need}) 바로 위 경계선이라, 토론을 한 판 더 하겠습니다.`);
+      // ⚖ 공정한 토론: 라운드마다 강세·약세가 동시에 말함 (둘 다 지난 라운드까지만 보고 씀 → 마지막 발언 효과 없음, 시간도 절반)
+      for (let r = 0; r < rounds; r++) {
+        const prev = hist.map(h => `${h.who}: ${h.text}`).join('\n');
+        const said = await Promise.all(['BULL', 'BEAR'].map(async (side, i) => {
+          io.busy(side, true);
+          if (i && !r && llm.caches) await sleep(SHARED_STAGGER_MS); // 🤝 첫 라운드: 강혁이 회의 자료를 캐시에 올린 뒤 동헌이 읽게 (의견은 서로 안 봄)
+          const role = side === 'BULL' ? '지금 사야 하는 이유를 강하게 주장합니다. 상대 반론의 약점을 근거로 반박합니다.' : '지금 사면 안 되는 이유를 강하게 주장합니다. 상대 주장의 약점과 하락 위험을 근거로 반박합니다.';
+          const r1 = await llm.ask({
+            system: preamble(side, ctx) + '\n' + role + ' 첫 문장은 결론 한 줄(40자 안팎, 근거 ID 없이)로 쓰고, 이어서 근거 2~3문장(근거 ID 인용 필수).',
+            shared: `${DATA_GUIDE}\n${dataText}`,
+            user: `지금까지 토론:\n${prev || '(첫 라운드: 상대 의견을 보지 않고 양쪽이 동시에 첫 주장을 냅니다)'}`,
+            effort: 'low', maxTokens: 4000, tier: 'debate', who: side, // 💸 토론 답은 몇 문장이라 생각은 짧게
+          });
+          return [side, r1.text];
+        }));
+        for (const [side, text] of said) {
+          hist.push({ who: side, text });
+          note(side, { summary: `${pick.name} 토론`, sections: [{ h: `${pick.name} 토론 (${side === 'BULL' ? '사자' : '사지 말자'})`, items: hist.filter(h => h.who === side).map((h, i) => ({ t: `${i + 1}라운드`, body: h.text })) }] });
+          io.busy(side, false); io.say(side, text);
+        }
       }
-    }
-    const debate = hist.map(h => `${h.who}: ${h.text}`).join('\n');
+      debate = hist.map(h => `${h.who}: ${h.text}`).join('\n');
 
-    // 4) ZEN 판정
-    io.busy('ZEN', true);
-    const z = (await llm.ask({
-      system: withGuide(preamble('ZEN', ctx)) + '\n토론을 심판합니다. 말을 잘한 쪽이 아니라 근거가 강한 쪽을 고릅니다. 양쪽 근거를 비교해 더 강한 쪽으로 판정하세요. 양쪽 다 일리 있다는 이유만으로 HOLD로 피하지 마세요. HOLD는 근거가 정말 팽팽하거나 판단할 데이터가 없을 때만 씁니다. 최종 매수 여부는 ACE가 한 번 더 깐깐하게 보고, 손절·손실 한도는 코드가 지키므로 당신은 근거의 강약 판정에 집중하세요. conviction 은 근거의 강도를 솔직하게 매기세요. 무효화 조건(이렇게 되면 틀린 것)을 꼭 적습니다. 당신은 판정(매수·관망·회피)과 이유만 냅니다. 가격(진입·손절·목표·눌림·돌파)은 트레이더 성안이 정합니다. ' + FAIR_RULE + RISK_RULE + (sc ? SCALP_JUDGE : ' 판정 전에 아래 thesis-review 방식으로 강세 주장을 시험하세요.' + spec('thesisReview')) + strongRule,
-      user: `${dataText}\n\n토론:\n${debate}`,
-      schema: obj({ verdict: { type: 'string', enum: ['BUY', 'HOLD', 'AVOID'] }, conviction: num, bull_best: str, bear_best: str, risk_codes: arr({ type: 'string', enum: RISK_KEYS }), risk_evidence: str, thesis: str, key_evidence: arr(str), invalidation: str, summary: str }),
-      effort: ZEN_EFFORT, who: 'ZEN', // 💸 Opus 5.5 기본값 medium: 판정은 근거 비교라 생각을 짧게 (기록 탭 도현 판정 성적으로 확인)
-    })).json;
-    z.conviction = pct100(z.conviction);
-    enforceRisk(z, 'verdict', io, 'ZEN');
-    note('ZEN', { summary: z.summary, sections: [{ h: `${pick.name} 판정: ${VERDICT_KO[z.verdict] || z.verdict} · 확신 ${Math.round(pct100(z.conviction))}%`, items: [{ t: '강세 쪽 가장 강한 근거', body: z.bull_best || '' }, { t: '약세 쪽 가장 강한 근거', body: z.bear_best || '' }, ...(z.risk_codes?.length ? [{ t: `반대 이유: ${riskKo(z.risk_codes)}`, body: z.risk_evidence || '' }] : []), { t: '논리', body: z.thesis }, { t: '핵심 근거', body: (z.key_evidence || []).join(' / ') }, { t: '이렇게 되면 틀린 것', body: z.invalidation }] }] });
-    io.busy('ZEN', false); io.say('ZEN', `${z.summary} (판정 ${VERDICT_KO[z.verdict] || z.verdict}${z.risk_codes?.length ? ` · 이유: ${riskKo(z.risk_codes)}` : ''}${z.forced ? ' · ⚖ 근거 없는 반대라 매수로' : ''}, 확신 ${Math.round(pct100(z.conviction))}%)`);
+      // 4) ZEN 판정
+      io.busy('ZEN', true);
+      z = (await llm.ask({
+        system: withGuide(preamble('ZEN', ctx)) + '\n토론을 심판합니다. 말을 잘한 쪽이 아니라 근거가 강한 쪽을 고릅니다. 양쪽 근거를 비교해 더 강한 쪽으로 판정하세요. 양쪽 다 일리 있다는 이유만으로 HOLD로 피하지 마세요. HOLD는 근거가 정말 팽팽하거나 판단할 데이터가 없을 때만 씁니다. 최종 매수 여부는 ACE가 한 번 더 깐깐하게 보고, 손절·손실 한도는 코드가 지키므로 당신은 근거의 강약 판정에 집중하세요. conviction 은 근거의 강도를 솔직하게 매기세요. 무효화 조건(이렇게 되면 틀린 것)을 꼭 적습니다. 당신은 판정(매수·관망·회피)과 이유만 냅니다. 가격(진입·손절·목표·눌림·돌파)은 트레이더 성안이 정합니다. ' + FAIR_RULE + RISK_RULE + (sc ? SCALP_JUDGE : ' 판정 전에 아래 thesis-review 방식으로 강세 주장을 시험하세요.' + spec('thesisReview')) + strongRule,
+        user: `${dataText}\n\n토론:\n${debate}`,
+        schema: obj({ verdict: { type: 'string', enum: ['BUY', 'HOLD', 'AVOID'] }, conviction: num, bull_best: str, bear_best: str, risk_codes: arr({ type: 'string', enum: RISK_KEYS }), risk_evidence: str, thesis: str, key_evidence: arr(str), invalidation: str, summary: str }),
+        effort: ZEN_EFFORT, who: 'ZEN', // 💸 Opus 5.5 기본값 medium: 판정은 근거 비교라 생각을 짧게 (기록 탭 도현 판정 성적으로 확인)
+      })).json;
+      z.conviction = pct100(z.conviction);
+      enforceRisk(z, 'verdict', io, 'ZEN');
+      note('ZEN', { summary: z.summary, sections: [{ h: `${pick.name} 판정: ${VERDICT_KO[z.verdict] || z.verdict} · 확신 ${Math.round(pct100(z.conviction))}%`, items: [{ t: '강세 쪽 가장 강한 근거', body: z.bull_best || '' }, { t: '약세 쪽 가장 강한 근거', body: z.bear_best || '' }, ...(z.risk_codes?.length ? [{ t: `반대 이유: ${riskKo(z.risk_codes)}`, body: z.risk_evidence || '' }] : []), { t: '논리', body: z.thesis }, { t: '핵심 근거', body: (z.key_evidence || []).join(' / ') }, { t: '이렇게 되면 틀린 것', body: z.invalidation }] }] });
+      io.busy('ZEN', false); io.say('ZEN', `${z.summary} (판정 ${VERDICT_KO[z.verdict] || z.verdict}${z.risk_codes?.length ? ` · 이유: ${riskKo(z.risk_codes)}` : ''}${z.forced ? ' · ⚖ 근거 없는 반대라 매수로' : ''}, 확신 ${Math.round(pct100(z.conviction))}%)`);
+    }
     const out = { ...base, market: pick.market, name: pick.name, pick, debate: hist, zen: z, lessons, strong };
     // 관망 이유가 "타이밍"(꼭대기 추격·바로 위 저항)이면 성안이 눌림↓·돌파↑ 가격을 정함. 회피면 부르지 않음
     const timingWait = async (j, from) => {

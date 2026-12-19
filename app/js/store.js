@@ -48,7 +48,7 @@ export const DEFAULT_SETTINGS = {
   model: 'claude-opus-5-5',
   favorites: ['BTC', 'ETH', 'XRP', 'SOL'],
   // 자료 수집 직원별 모델: 판단이 필요한 뉴스·차트는 Sonnet, 숫자를 읽는 수급·심리·파생은 Haiku (토론·결정은 model)
-  agentModels: { NOVA: 'claude-sonnet-5-5', TARO: 'claude-sonnet-5-5', DIANA: 'claude-haiku-5-5', VIBE: 'claude-haiku-5-5', LEVI: 'claude-haiku-5-5', BULL: 'claude-sonnet-5-5', BEAR: 'claude-sonnet-5-5', BLITZ: 'claude-sonnet-5-5', AGGR: 'claude-haiku-5-5', NEUT: 'claude-haiku-5-5', CONS: 'claude-sonnet-5-5' }, // 💸 도현(판정)·승우(최종)은 위 model(Opus)
+  agentModels: { NOVA: 'claude-haiku-5-5', TARO: 'claude-sonnet-5-5', DIANA: 'claude-haiku-5-5', VIBE: 'claude-haiku-5-5', LEVI: 'claude-haiku-5-5', BULL: 'claude-sonnet-5-5', BEAR: 'claude-sonnet-5-5', BLITZ: 'claude-sonnet-5-5', AGGR: 'claude-haiku-5-5', NEUT: 'claude-haiku-5-5', CONS: 'claude-sonnet-5-5' }, // 💸 도현(판정)·승우(최종)은 위 model(Opus)
   timeStopMin: 150,               // 시간 손절: 이 시간(분) 지나도 0.5R 못 가면 정리 (0=끔)
   partialTakePct: 50,             // 목표가에서 이만큼(%) 먼저 팔고 나머지는 추적 손절 (0=끔, 전량 익절)
   coinMode: 'auto',               // auto: 거래대금 상위 + 고른 코인 / only: 고른 코인만
@@ -77,6 +77,8 @@ export const DEFAULT_SETTINGS = {
   noAgain: true,                  // 🔁 30분 안에 안 사기로 한 코인이 가격 그대로면 다시 토론 안 함
   holdWeak: true,                 // 🧷 지훈 판 결정 채점이 나쁘면 약한 신호에선 팔지 않고 손절선만 올림
   dipBounce: true,                // 🪃 눌림 가격에 닿으면 바닥에서 반등 확인 뒤 삼
+  strongFast: true,               // ⭐ 빠른 길: ⭐ 점수면 토론·도현 판정 생략 → 성안 계획·리스크 팀·승우 최종 (⭐ 검증 실패 시 같이 꺼짐)
+  dipWait: false,                 // ⏳ 눌림 대기 작전 (성적표: 5번 승률 20%라 기본 끔). 돌파 대기는 그대로
   extraBuy: true,                 // ⭐ 1등을 사도 2등이 ⭐ 점수면 같은 기준으로 심사해 70% 크기로 하나 더
   reflectBatch: true,             // 📦 거래 뒤 교훈 쓰기를 Batch(반값, 몇 분 늦게)로
   reuseMin: 30,                   // ♻ 파생(헌재)·심리(영민) 분석을 같은 후보면 이 분 동안 재사용 (0이면 끔)
@@ -150,6 +152,17 @@ export function review2() {
   } catch { /* 그대로 둠 */ }
 }
 review2();
+// 💸 기찬(뉴스) 기본 모델 Sonnet → Haiku (적중률이 절반 아래라 비싼 모델값을 못 함. 한 번만, 예전 기본값 그대로인 경우만)
+export function novaHaiku() {
+  if (!ls) return;
+  try {
+    const raw = ls.getItem('pt.settings'); if (!raw) return;
+    const v = JSON.parse(raw); if (v.novaHaikuV >= 1) return;
+    if (v.agentModels?.NOVA === 'claude-sonnet-5-5') v.agentModels.NOVA = 'claude-haiku-5-5';
+    v.novaHaikuV = 1; ls.setItem('pt.settings', JSON.stringify(v));
+  } catch { /* 그대로 둠 */ }
+}
+novaHaiku();
 export const settings = () => load('settings', DEFAULT_SETTINGS);
 export const saveSettings = s => save('settings', s);
 export const state = () => load('state', DEFAULT_STATE);

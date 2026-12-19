@@ -14,7 +14,8 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 export const DRIFT_SHRINK = 0.5; // 추세를 얼마나 믿을지 (0.5 = 절반)
 // ⚡ 스캘핑 규칙 (보유 스타일 '20분 스캘핑'): 5분봉으로 시뮬, 20분에 점검, 최대 60분
 //  점검 때 수익이 keepPct 이상이면 손절선을 수익 쪽으로 바짝 따라 올리며 계속 들고, 아니면 정리
-export const SCALP = { barMin: 5, checkMin: 20, maxMin: 60, keepPct: 0.3, stopMin: 0.5, stopMax: 1.2, targetMult: 1.7, targetMax: 2.5, waitMin: 30, chasePct: 0.5, everyMin: 15, minHoldMin: 25 };
+//  (성적표: +0.3% 미달로 일찍 판 거래가 판 뒤 더 오른 경우가 많아 keepPct 0 → 손실일 때만 정리)
+export const SCALP = { barMin: 5, checkMin: 20, maxMin: 60, keepPct: 0, stopMin: 0.5, stopMax: 1.2, targetMult: 1.7, targetMax: 2.5, waitMin: 30, chasePct: 0.5, everyMin: 15, minHoldMin: 25 };
 export const isScalp = cfg => cfg?.style === 'scalp';
 // 점검을 통과한 뒤 최고가에서 이만큼(%) 빠지면 팖
 export const scalpTrail = stopPct => clamp(stopPct / 2, 0.3, 0.8);
@@ -82,7 +83,7 @@ export function walk(steps, { stopPct, targetPct, rtPct = 0, partial = 0, timeBa
       if (checkBar && checked) { peak = Math.max(peak, H); stop = Math.max(stop, peak + strail); }    // 점검 통과 뒤 최고가 추적
       else if (checkBar && i + 1 >= checkBar) {                                                       // ⚡ 20분 점검
         if (C < keep) return done(C, 'time');
-        checked = true; peak = C; stop = Math.max(stop, be, peak + strail); raised = true;
+        checked = true; peak = C; stop = Math.max(stop, C >= be ? be : stop, peak + strail); raised = true; // 비용 전이면 본전선은 아직 안 걸음 (걸면 바로 팔림)
       }
     } else { peak = Math.max(peak, H); stop = Math.max(stop, peak + trail); } // 최고가 추적
     lp = C;

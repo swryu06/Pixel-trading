@@ -61,12 +61,16 @@ test('스캘핑 손절·목표: 손절 0.5~1.2%, 목표는 손절의 1.7배 이�
   assert.equal(near.targetPct, 1.19); // 손절 0.7%의 1.7배
 });
 
-test('보유 점검: 20분에 +0.3% 못 가면 정리, 넘으면 계속 들고 최고가 추적, 60분이면 정리', () => {
+test('보유 점검: 20분에 손실이면 정리, 수익이면 계속 들고 최고가 추적, 60분이면 정리', () => {
   const cfg = { ...DEFAULT_SETTINGS };
   const t0 = Date.now() - 21 * 60e3;
   const pos = o => ({ entry: 1000, initStop: 993, stop: 993, target: 1012, openedAt: t0, scalp: true, ...o });
   const ph = { phase: 'trade' };
-  assert.equal(checkExit(pos(), 1001, ph, cfg), 'scalptime');
+  assert.equal(checkExit(pos(), 999, ph, cfg), 'scalptime');
+  const small = pos();                                                        // 비용 전 작은 수익: 정리 안 하고 계속, 본전선은 아직 안 걺(걸면 바로 팔림)
+  assert.equal(checkExit(small, 1001, ph, cfg), 'trail');
+  assert.ok(small.checked && small.stop < 1001, String(small.stop));
+  assert.equal(checkExit(small, 1001, ph, cfg), '');
   assert.equal(checkExit(pos(), 1013, ph, cfg), 'target');
   assert.equal(checkExit(pos(), 990, ph, cfg), 'stop');
   const p = pos();

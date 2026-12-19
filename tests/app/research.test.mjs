@@ -173,7 +173,7 @@ test('⭐ 압도적 점수: 판정·리스크·최종에 "매수가 기본" 규�
   const ask = llm.ask.bind(llm);
   llm.ask = async a => { prompts[a.who] = a.system + a.user; return ask(a); };
   const o = io();
-  const r = await runResearch(llm, ctx({ strongOn: true, cfg: { ...DEFAULT_SETTINGS, style: 'swing', relayUrl: '', riskTeam: false } }), o);
+  const r = await runResearch(llm, ctx({ strongOn: true, cfg: { ...DEFAULT_SETTINGS, style: 'swing', relayUrl: '', riskTeam: false, strongFast: false } }), o);
   assert.equal(r.strong, true);
   assert.match(prompts.ZEN, /⭐ 이번 후보는 애널리스트 팀 점수 6점으로 기준\(1점\)/);
   assert.match(prompts.ACE, /이번엔 BUY 가 기본입니다\. HOLD 는/);
@@ -281,4 +281,21 @@ test('📉 회의 자료 다이어트: 고정 설명문은 자료에서 빼고 �
   assert.match(got.ZEN.user, /stopTable/);                                     // 숫자는 그대로
   assert.doesNotMatch(got.ZEN.user, /baselineNote|"note"/);                    // 설명문은 자료에서 빠짐
   assert.equal(got.ZEN.effort, 'medium'); assert.equal(got.ACE.effort, 'high');
+});
+
+test('⭐ 빠른 길: ⭐ 점수면 강혁·동헌·도현 없이 성안 계획 → 리스크 팀 → 승우 / 가산점이 꺼지면(검증 실패) 평소대로', async () => {
+  const R = { view: 'v', key_risk: 'k', approve: true, risk_codes: [], risk_evidence: '', size_multiplier: 1 };
+  const llm = fakeLLM({ BLITZ: [PLAN], AGGR: [R], NEUT: [R], CONS: [R], ACE: [{ decision: 'BUY', confidence: 70, summary: '산다' }] });
+  const prompts = {}; const ask = llm.ask.bind(llm);
+  llm.ask = async a => { prompts[a.who] = a.system + a.user; return ask(a); };
+  const o = io();
+  const r = await runResearch(llm, ctx({ strongOn: true }), o);
+  assert.ok(!['BULL', 'BEAR', 'ZEN'].some(w => llm.calls.includes(w)));
+  assert.ok(['BLITZ', 'AGGR', 'NEUT', 'CONS', 'ACE'].every(w => llm.calls.includes(w)));
+  assert.equal(r.decision, 'BUY'); assert.equal(r.zen.skipped, true); assert.equal(r.debate.length, 0);
+  assert.match(prompts.ACE, /토론·판정은 생략/);
+  assert.ok(o.said.some(([a, t]) => a === 'ZEN' && /바로 갑니다/.test(t)));
+  const slow = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], AGGR: [R], NEUT: [R], CONS: [R], ACE: [{ decision: 'BUY', confidence: 70, summary: '산다' }] });
+  await runResearch(slow, ctx({ strongOn: false }), io());
+  assert.ok(['BULL', 'BEAR', 'ZEN'].every(w => slow.calls.includes(w)));
 });
