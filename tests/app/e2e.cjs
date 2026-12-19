@@ -150,6 +150,11 @@ function claudeReply(body) {
   await page.hover('#ch-chart', { position: { x: 120, y: 120 } }); await page.waitForTimeout(300);
   const chartOk = await page.evaluate(() => document.querySelector('#ch-coins button.on')?.textContent.includes('보유') && /시 .*고 .*저 .*종/.test(document.querySelector('#ch-info').textContent) && !!document.querySelector('#ch-chart canvas') && !!document.querySelector('#ch-chart a[href*="tradingview"]'));
   await page.evaluate(() => scrollTo(0, 0)); await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/04b-chart.png' });
+  // 🐞 세로축을 끌어 자동 맞춤을 끈 뒤 다른 코인으로 바꿔도 캔들이 보여야 함 (예전엔 예전 코인 가격 범위가 남음)
+  { const box = await page.$('#ch-chart'), bb = await box.boundingBox();
+    await page.mouse.move(bb.x + bb.width - 20, bb.y + 60); await page.mouse.down(); await page.mouse.move(bb.x + bb.width - 20, bb.y + 200, { steps: 8 }); await page.mouse.up();
+    await page.click('#ch-coins button:nth-child(2)'); await page.waitForTimeout(1500);
+    await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/04c-chart-switch.png' }); }
   await page.click('[data-tab=trade]'); await page.waitForTimeout(300);
   await page.click('[data-sell]'); await page.waitForTimeout(1500);
   // ⚡ 오토 모드: 1회, 결재 없이 자동 매수 → 팔고 나면 자동 종료

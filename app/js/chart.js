@@ -115,13 +115,15 @@ export class ChartView {
     const range = same ? this.chart.timeScale().getVisibleLogicalRange() : null; // 15초마다 새로 받아도 보던 위치 유지
     this.cs = cs; this.key = key;
     const last = cs[cs.length - 1];
+    // 🐞 세로축을 손으로 끌면 자동 맞춤이 꺼져서, 다른 코인으로 바꿔도 예전 코인의 가격 범위가 남아 캔들이 화면 밖으로 사라졌음 → 코인·단위를 바꾸면 다시 자동 맞춤
+    if (!same) { this.marks = []; this.candles.priceScale().applyOptions({ autoScale: true }); }
     this.candles.applyOptions({ priceFormat: pxFormat(last?.close || 1) });
     this.candles.setData(cs.map(c => ({ time: kstSec(c.t), open: c.open, high: c.high, low: c.low, close: c.close })));
     this.vol.setData(cs.map(c => ({ time: kstSec(c.t), value: c.value, color: (c.close >= c.open ? this.up : this.dn) + '66' })));
     const e = ema(cs.map(c => c.close), 20);
     this.e20.setData(cs.map((c, i) => ({ time: kstSec(c.t), value: e[i] })));
     // 보유 코인: 진입·손절·목표 점선
-    for (const l of this.lines) this.candles.removePriceLine(l);
+    this.dropLines();
     const L3 = [...(pos ? [[pos.entry, css('--acc') || '#ffd23f', '진입'], [pos.stop, this.dn, '손절'], [pos.target, css('--ok') || '#5ee07a', '목표']] : []),
       ...(extra.waits || []).map(w => [w.entry, '#c08cff', w.kind === 'breakout' ? '돌파 대기' : '눌림 대기'])]
       .filter(([v]) => v > 0);
@@ -142,7 +144,14 @@ export class ChartView {
     this.candles.update({ time: kstSec(last.t), open: last.open, high: last.high, low: last.low, close: last.close });
     return true;
   }
-  clear() { this.seq++; this.cs = []; this.key = ''; if (this.chart) { this.candles.setData([]); this.vol.setData([]); this.e20.setData([]); } this.info.textContent = '차트 불러오는 중…'; }
+  dropLines() { for (const l of this.lines) this.candles.removePriceLine(l); this.lines = []; }
+  // ↺ 보기 초기화: 가격 자동 맞춤 + 최근 90개 봉
+  fit() {
+    if (!this.chart || !this.cs.length) return;
+    this.candles.priceScale().applyOptions({ autoScale: true });
+    this.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, this.cs.length - 90), to: this.cs.length + 3 });
+  }
+  clear() { this.seq++; this.cs = []; this.key = ''; this.marks = []; if (this.chart) { this.dropLines(); this.markers?.setMarkers([]); } if (this.chart) { this.candles.setData([]); this.vol.setData([]); this.e20.setData([]); } this.info.textContent = '차트 불러오는 중…'; }
   showInfo(s) {
     if (!s) return;
     const chg = (s.close / s.open - 1) * 100;

@@ -453,9 +453,9 @@ async function renderChart(fresh = false) {
   if (!coins.some(c => c.market === chSel.market)) chSel.market = coins[0].market;
   chSel.name = coins.find(c => c.market === chSel.market)?.name || '';
   $('#ch-coins').innerHTML = coins.map(c => `<button data-m="${esc(c.market)}" class="${c.market === chSel.market ? 'on' : ''}">${esc(c.name)}${c.tag ? ` <small>${esc(c.tag)}</small>` : ''}</button>`).join('');
-  $('#ch-units').innerHTML = UNITS.map(([u, t]) => `<button data-u="${u}" class="${u === chSel.unit ? 'on' : ''}">${t}</button>`).join('');
+  $('#ch-units').innerHTML = UNITS.map(([u, t]) => `<button data-u="${u}" class="${u === chSel.unit ? 'on' : ''}">${t}</button>`).join('') + '<button data-fit="1" title="보기 초기화">↺ 맞춤</button>';
   $('#ch-coins').querySelectorAll('button').forEach(b => b.onclick = () => { if (b.dataset.m === chSel.market) return; chSel.market = b.dataset.m; S.save('chartSel', chSel); chart.clear(); renderChart(true); });
-  $('#ch-units').querySelectorAll('button').forEach(b => b.onclick = () => { if (+b.dataset.u === chSel.unit) return; chSel.unit = +b.dataset.u; S.save('chartSel', chSel); chart.clear(); renderChart(true); });
+  $('#ch-units').querySelectorAll('button').forEach(b => b.onclick = () => { if (b.dataset.fit) return chart.fit(); if (+b.dataset.u === chSel.unit) return; chSel.unit = +b.dataset.u; S.save('chartSel', chSel); chart.clear(); renderChart(true); });
   // 🐞 받는 중에 코인을 바꾸면 끝난 뒤 바로 한 번 더 받음 (예전엔 15초 동안 빈 차트·엉뚱한 코인)
   if (chBusy) { chAgain = true; return; }
   chBusy = true;
