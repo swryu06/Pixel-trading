@@ -110,14 +110,14 @@ test('3순위까지: 1·2순위가 떨어지면 3순위 심사, AI 예산이 30%
   try {
     const ace = { decision: 'BUY', confidence: 70, wait_price: 0, summary: '산다' };
     let llm = fakeLLM({ ZEN: [ZEN('HOLD'), ZEN('AVOID'), ZEN('BUY')], BLITZ: [PLAN], GUARD: [GUARD], ACE: [ace] });
-    let c = ctx(); c.snap.picks = PICKS;
+    let c = ctx(); c.snap.picks = PICKS; c.cfg.maxReview = 3;
     const r = await runResearch(llm, c, io());
     assert.equal(r.market, 'KRW-CCC'); assert.equal(r.decision, 'BUY'); assert.equal(r.others.length, 2);
     // 📋 후보별 결과 한 줄 (최근 분석 후보 카드)
     assert.match(r.notes['KRW-AAA'], /^도현 관망/); assert.match(r.notes['KRW-BBB'], /^도현 회피/); assert.match(r.notes['KRW-CCC'], /✅ 준혁 매수/);
     // 예산 거의 씀 → 2순위까지만
     llm = fakeLLM({ ZEN: [ZEN('HOLD'), ZEN('AVOID'), ZEN('BUY')] });
-    c = ctx({ day: { trades: 0, realized: 0, aiKRW: 8000 } }); c.snap.picks = PICKS;
+    c = ctx({ day: { trades: 0, realized: 0, aiKRW: 8000 } }); c.snap.picks = PICKS; c.cfg.maxReview = 3;
     const o = io();
     const r2 = await runResearch(llm, c, o);
     assert.equal(llm.calls.filter(x => x === 'ZEN').length, 2);
@@ -225,4 +225,25 @@ test('extraBar: 위험 회피 날은 +2점', async () => {
   const { extraBar } = await import('../../app/js/agents.js');
   assert.equal(extraBar(2, 'risk_off'), 4);
   assert.equal(extraBar(1, 'risk_on'), 2.5);
+});
+
+test('💸 경계선 추가 토론은 기본 끔 (closeRound: true 면 한 판 더) · 최대 심사 기본 2', async () => {
+  const { maxReview, CLOSE_MARGIN } = await import('../../app/js/agents.js');
+  assert.equal(DEFAULT_SETTINGS.maxReview, 2); assert.equal(maxReview({}), 2);
+  const ace = { decision: 'BUY', confidence: 70, summary: '산다' };
+  SC = [0.4, 0.4];
+  try {
+    let llm = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], GUARD: [GUARD], ACE: [ace] });
+    const r = await runResearch(llm, ctx(), io());
+    const { scoreNeed } = await import('../../app/js/agents.js');
+    const need = scoreNeed('risk_on');
+    assert.ok(r.board[0].total >= need && r.board[0].total < need + CLOSE_MARGIN, `경계선 후보 ${r.board[0].total} (기준 ${need})`);
+    const bulls = () => llm.calls.filter(c => c === 'BULL').length;
+    assert.equal(bulls(), DEFAULT_SETTINGS.debateRounds);
+    llm = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], GUARD: [GUARD], ACE: [ace] });
+    const c = ctx(); c.cfg.closeRound = true;
+    const r2 = await runResearch(llm, c, io());
+    assert.ok(r2.decision);
+    assert.equal(bulls(), DEFAULT_SETTINGS.debateRounds + 1);
+  } finally { SC = null; }
 });

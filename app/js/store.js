@@ -82,7 +82,8 @@ export const DEFAULT_SETTINGS = {
   reuseMin: 30,                   // ♻ 파생(헌재)·심리(영민) 분석을 같은 후보면 이 분 동안 재사용 (0이면 끔)
   sellMeet: true,                 // 📡 보유 감시 지훈: 스캘핑 보유 코인의 목표가·20분 점검·약한 신호 때 성안·태오·민호와 빠른 매도 회의
   protect: true,                  // 🛡 보호 장치: 연속 손실·코인별 손실·며칠 낙폭이면 신규 매수 쉼
-  maxReview: 3,                   // 1순위가 떨어지면 점수 기준을 넘은 다음 순위도 같은 기준으로 심사 (최대 1~3개)
+  maxReview: 2,                   // 1순위가 떨어지면 점수 기준을 넘은 다음 순위도 같은 기준으로 심사 (최대 1~3개, 💸 기본 2)
+  closeRound: false,              // 점수가 기준 바로 위(경계선)면 토론 한 판 더 (💸 기본 끔)
   waitEntry: true,                // "좋은데 지금은 비싸다" → 더 낮은 진입가를 기다렸다가 재확인
   probeBand: 10,                  // 확신이 기준보다 이만큼 이내로 낮으면 1/4 금액 맛보기 매수 (0=끔)
   debateRounds: 1,
@@ -138,6 +139,17 @@ export function riskHaiku() {
   } catch { /* 그대로 둠 */ }
 }
 riskHaiku();
+// 💸 최대 심사 수 기본 3 → 2 (한 번만. 예전 기본값 3 그대로인 경우만)
+export function review2() {
+  if (!ls) return;
+  try {
+    const raw = ls.getItem('pt.settings'); if (!raw) return;
+    const v = JSON.parse(raw); if (v.review2V >= 1) return;
+    if (v.maxReview === 3) v.maxReview = 2;
+    v.review2V = 1; ls.setItem('pt.settings', JSON.stringify(v));
+  } catch { /* 그대로 둠 */ }
+}
+review2();
 export const settings = () => load('settings', DEFAULT_SETTINGS);
 export const saveSettings = s => save('settings', s);
 export const state = () => load('state', DEFAULT_STATE);

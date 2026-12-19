@@ -429,7 +429,7 @@ export async function runResearch(llm, ctx, io) {
 
     // 3) BULL ↔ BEAR
     const hist = [];
-    const close = top.total < need + CLOSE_MARGIN && ctx.cfg.debateRounds < 3;
+    const close = ctx.cfg.closeRound === true && top.total < need + CLOSE_MARGIN && ctx.cfg.debateRounds < 3; // 💸 기본은 끔 (AI 아낌)
     const rounds = ctx.cfg.debateRounds + (close ? 1 : 0);
     if (close) io.say('ZEN', `${pick.name} 점수(${top.total})가 기준(${need}) 바로 위 경계선이라, 토론을 한 판 더 하겠습니다.`);
     // ⚖ 공정한 토론: 라운드마다 강세·약세가 동시에 말함 (둘 다 지난 라운드까지만 보고 씀 → 마지막 발언 효과 없음, 시간도 절반)
@@ -620,7 +620,7 @@ export function passes(r, ctx) {
 // ⭐ 2등 추가 매수: 최대 1개, 크기는 평소의 70%, 위험 회피 날은 기준 +2점
 export const EXTRA = { max: 1, size: 0.7, riskOffMargin: 2 };
 export const extraBar = (need, regime) => need + (regime === 'risk_off' ? EXTRA.riskOffMargin : STRONG.margin);
-export const maxReview = cfg => cfg.secondLook === false ? 1 : Math.max(1, Math.min(3, Math.round(cfg.maxReview ?? 3)));
+export const maxReview = cfg => cfg.secondLook === false ? 1 : Math.max(1, Math.min(3, Math.round(cfg.maxReview ?? 2)));
 export const REVIEW_MAX_MIN = 15;
 // i: 0부터 센 순위 (2 = 3순위). 멈출 이유가 있으면 문장, 없으면 ''
 export function reviewStop(i, ctx, elapsedMs, c = null, need = null) {
