@@ -290,3 +290,52 @@ test('🧭 꺼진 유형은 앞당긴 회의를 안 열고(AI 0원), 산 거래�
   assert.equal(cycles, 1); assert.equal(e.meetKind, 'breakout');
   save('entryOff', {});
 });
+
+test('➕ 가진 코인 추가 매수 · ⏱ 타이밍 맛보기', async () => {
+  const { e, said } = await engine();
+  const { timingOnly } = await import('../../app/js/engine.js');
+  Object.assign(e.cfg, { mode: 'dry', capitalKRW: 1e6, maxOpen: 2, maxTradesPerDay: 6, scout: true, btcGuard: false, maxPositionPct: 30 });
+  e.st.day.trades = 0; e.st.day.realized = 0; e.st.day.startEquity = 1e6; e.st.cash = 1e6; e.st.day.aiKRW = 0; e.st.positions = []; e.scoutId = null;
+  let px = 1000;
+  e.api = { ticker: async m => [].concat(m).map(x => ({ market: x, trade_price: px })) };
+  const pick = { market: 'KRW-A', name: '에이', ticker: { price: 1000 }, seenAt: Date.now(), tape: { buyPct: 90, paceX: 2 }, sim: { stopPct: 0.8, targetPct: 1.6, atr5: 0.5 }, f: {} };
+  const res = (extra = {}) => ({ market: 'KRW-A', name: '에이', decision: 'BUY', regime: 'risk_on', pick, plan: { stop_price: 992, target_price: 1016, size_pct: 100 }, guard: { size_multiplier: 1, premortem: '' }, ace: { confidence: 80 }, zen: { thesis: 't', invalidation: 'i', key_evidence: [] }, debate: [], analysts: {}, ...extra });
+  // 선발대가 이미 계획 크기만큼이어도 회의가 BUY 면 계획의 절반을 더
+  await e.scout(pick, 4, 2);
+  const pos = e.st.positions[0]; pos.cost = 1e6; pos.qty = 1000; // 계획보다 크게 만들어 둠
+  e.cfg.maxPositionPct = 300;
+  assert.equal(await e.propose(res()), 'buy');
+  assert.equal(e.st.positions.length, 1); assert.ok(e.st.positions[0].cost > 1e6); assert.equal(e.st.day.trades, 1, '선발대 채우기는 1회');
+  // 원래 들고 있던 코인: 회의가 BUY 면 추가 (매수 횟수 +1), 손실 중이면 물타기 안 함
+  e.st.positions[0].scout = false; e.st.positions[0].stop = 999; // 손절선을 올려 둔 상태
+  px = 1003; pick.ticker.price = 1003;
+  const before = e.st.positions[0].cost;
+  assert.equal(await e.propose(res()), 'buy');
+  assert.ok(e.st.positions[0].cost > before); assert.equal(e.st.day.trades, 2);
+  assert.ok(e.st.positions[0].stop >= 999 - 1e-9 || e.st.positions[0].stop >= e.st.positions[0].entry * 0.99, '올려 둔 손절선 유지');
+  assert.ok(said.some(([, t]) => /➕ 에이 가진 코인에/.test(t)));
+  px = 980; pick.ticker.price = 980;
+  assert.equal(await e.propose(res()), 'block');
+  assert.ok(said.some(([, t]) => /물타기는 하지 않습니다/.test(t)));
+  // 한 코인 한도에 닿으면 더 안 삼
+  px = 1003; pick.ticker.price = 1003; e.cfg.maxPositionPct = 30; e.st.cash = 1e6; // 이미 100만 원 넘게 들고 있음 → 한도(약 60만 원) 초과
+  assert.equal(await e.propose(res()), 'buy');
+  assert.ok(said.some(([, t]) => /한 코인 한도/.test(t)));
+  // 가진 코인엔 선발대 안 보냄
+  e.scoutId = null; e.cfg.maxPositionPct = 30;
+  assert.equal(await e.scout(pick, 4, 2), null);
+  assert.ok(said.some(([, t]) => /이미 들고 있어 선발대는 안 보냅니다/.test(t)));
+  // ⏱ 타이밍 판정: 압도적 + 저항·꼭대기만 → 맛보기 / 다른 위험이 섞이면 아님
+  assert.equal(timingOnly({ strong: true, decision: 'HOLD', reason: 'zen', zen: { verdict: 'HOLD', risk_codes: ['resistance'] } }), true);
+  assert.equal(timingOnly({ strong: true, decision: 'HOLD', reason: 'ace', ace: { decision: 'HOLD', risk_codes: ['chasing_top'] } }), true);
+  assert.equal(timingOnly({ strong: true, decision: 'HOLD', reason: 'zen', zen: { verdict: 'HOLD', risk_codes: ['resistance', 'sell_pressure'] } }), false);
+  assert.equal(timingOnly({ strong: false, decision: 'HOLD', reason: 'zen', zen: { verdict: 'HOLD', risk_codes: ['resistance'] } }), false);
+  assert.equal(timingOnly({ strong: true, decision: 'AVOID', reason: 'zen', zen: { verdict: 'AVOID', risk_codes: ['chasing_top'] } }), false);
+  e.st.positions = [];
+  const pickB = { ...pick, market: 'KRW-B', name: '비' };
+  const tag = await e.timingProbe({ market: 'KRW-B', name: '비', pick: pickB, regime: 'neutral', reason: 'zen', strong: true, decision: 'HOLD', zen: { verdict: 'HOLD', risk_codes: ['resistance'] }, wait: { kind: 'breakout', entry: 1004 }, debate: [], analysts: {} });
+  assert.equal(tag, 'timing');
+  const pb = e.st.positions.find(p => p.market === 'KRW-B');
+  assert.ok(pb && pb.probe); assert.equal(pb.via, 'timing');
+  assert.ok(said.some(([a, t]) => a === 'BLITZ' && /타이밍\(바로 위 저항·매도벽\)뿐/.test(t) && /1,004원을 넘으면 나머지/.test(t)));
+});

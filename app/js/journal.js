@@ -246,7 +246,7 @@ export function costByAgent(fromDate) {
 
 // 분석이 어디서 끝났나 (관망 이유 통계)
 export const OUTCOME_LABEL = {
-  buy: ['매수 제안·매수', '끝까지 통과'], probe: ['🧪 맛보기 매수', '확신이 기준보다 조금 낮아 1/4 금액으로'], sim: ['SIM 관문', '시뮬에서 승산 있는 코인이 없음 (시장이 약함)'], gate: ['🚪 회의 문턱', '최근 회의 후보 성적이 마이너스라 쫓아 사는 후보만 있어 회의를 열지 않음 (AI 0원)'], same: ['변화 없음', '지난 회의 뒤로 가격이 거의 그대로라 건너뜀'],
+  buy: ['매수 제안·매수', '끝까지 통과'], probe: ['🧪 맛보기 매수', '확신이 기준보다 조금 낮아 1/4 금액으로'], sim: ['SIM 관문', '시뮬에서 승산 있는 코인이 없음 (시장이 약함)'], gate: ['🚪 회의 문턱', '최근 회의 후보 성적이 마이너스라 쫓아 사는 후보만 있어 회의를 열지 않음 (AI 0원)'], timing: ['⏱ 타이밍 맛보기', '점수가 압도적인데 타이밍 이유로만 보류해 맛보기 크기로 일부 삼'], same: ['변화 없음', '지난 회의 뒤로 가격이 거의 그대로라 건너뜀'],
   nocoin: ['코인 없음', '분석할 코인을 못 찾음'], weak: ['점수 부족', '분석가 점수 합이 토론 기준에 못 미침'], zen: ['ZEN 관망', '토론 판정에서 근거가 약함'],
   guard: ['GUARD 반대', '리스크 팀이 구체적 위험을 찾음'], ace: ['ACE 관망', '최종 판정에서 사지 않기로 함'], conf: ['확신 부족', 'ACE는 사자고 했지만 확신도가 기준보다 낮음'],
   wait: ['⏳ 눌림 대기 매수', '비싸서 기다렸다가 내려온 가격에 매수'], waitbuy: ['⏳ 눌림 대기 → 매수', '비싸서 기다렸다가 내려온 가격에 매수'], waitprobe: ['⏳ 눌림 대기 → 🧪 맛보기', '내려온 가격에서 재확인 확신이 조금 낮아 1/4 금액'],
@@ -357,7 +357,7 @@ export function simScalpCard(list = simcal()) {
 //  정기 회의·지금 분석은 끄지 않음 (이게 꺼지면 아무것도 안 함). 나머지는 최근 기록이 ENTRY.minN건 이상인데
 //  수수료 뺀 평균이 마이너스면 ENTRY.offDays일 동안 끔 → 지나면 다시 켜고 그 뒤 거래로만 새로 채점
 export const ENTRY = { minN: 15, recent: 30, offDays: 3 };
-export const ENTRY_LABEL = { meet: '정기 회의', manual: '지금 분석', breakout: '박스 돌파 회의', upbit: '업비트 선행', listing: '업비트 상장', surge: '급등 회의', wait: '눌림 대기 작전', wbreak: '돌파 대기 작전', probe: '🧪 맛보기', scout: '🚩 선발대', old: '예전 기록' };
+export const ENTRY_LABEL = { meet: '정기 회의', manual: '지금 분석', breakout: '박스 돌파 회의', upbit: '업비트 선행', listing: '업비트 상장', surge: '급등 회의', wait: '눌림 대기 작전', wbreak: '돌파 대기 작전', probe: '🧪 맛보기', timing: '⏱ 타이밍 맛보기', scout: '🚩 선발대', old: '예전 기록' };
 const KEEP_ON = new Set(['meet', 'manual', 'old']);
 const isType = (t, k) => k === 'probe' ? !!t.probe : k === 'scout' ? !!t.scout : (t.via || 'old') === k;
 const sinceOf = (k, st) => st[k]?.reset || 0;
