@@ -1,0 +1,125 @@
+// 사무실 운영 규칙 숫자 · 작은 계산 (engine.js 와 메서드 묶음이 함께 씀)
+import { nameOf } from './names.js';
+import { bithumbFor } from './bithumb.js';
+import { AI } from './ai.js';
+import { isCreditErr } from './llm.js';
+import { snapshot, coinPick, isStable } from './market.js';
+import { simReport, scalpReport } from './simtalk.js';
+import { runReview, activeRules } from './review.js';
+import { runResearch, reflect, reflectReq, scoreNeed, recheckWait, runSellMeeting, waitBase, pct100, riskKo, EXTRA } from './agents.js';
+import { SELL, CHOICES, DECISION_LABEL, kindOf, softSignal, normalize, ACT_SELLS, sellTooEarly, weakSoft } from './sellmeet.js';
+import { bookImbalance } from './ta.js';
+import { phase, toHM, addExtra, endExtra } from './schedule.js';
+import { entryBlock, sizePlan, checkExit, roundTripPct, protectBlock, coinProtect } from './risk.js';
+import { Broker } from './broker.js';
+import { SCALP, isScalp, breakoutNow, HOT_MULT } from './sim.js';
+import { normCandles } from './ta.js';
+import { readTape, fakeBreakout } from './tape.js';
+import { UPBIT, UpbitLead, upGet, parseNotices, KIND_WORD, marketEvents } from './upbit.js';
+import * as J from './journal.js';
+import * as S from './store.js';
+import { CircuitBreaker, openQuestion, waitsOnHuman } from '../vendor/upstream.mjs';
+import { registerSecrets } from './redact.js';
+import { gateState, applyGate } from './meetgate.js';
+import { needConfirm, confirmStep, logConfirm, confirmOff, confirmDue, scoreConfirm, saveConfirmScore, CONFIRM, beTune, beSims, beSimFor, saveBeSim, BE, kstTo } from './entry.js';
+import { upGateCheck, logUpGate, dueUpGate, scoreUpGateOne, reasonTag } from './upgate.js';
+import { scalpFeatures } from './ta.js';
+import { duelOf, logDuel, duelDue, scoreDuel, saveDuel } from './duel.js';
+export const MIN_HOLD_MIN = 30; // 이보다 짧게 들고 가야 하면 회의 안 함 (기본 '반납 60분 전 신규 금지 · 30분 전 정리'와 같은 선)
+export const PROBE_MULT = 0.25; // 맛보기 매수 크기 (평소 대비)
+// ➕ 가진 코인 추가 매수: 회의가 다시 BUY 면 더 삼. 물타기(손실 중 추가)는 안 함. 한 코인 합계는 maxPositionPct 안
+export const ADD = { maxDipPct: 0.2, half: 0.5 };
+// ⏱ 타이밍 맛보기: 점수가 압도적인데 보류 이유가 타이밍(바로 위 저항·꼭대기 추격)뿐이면 기다리지 말고 맛보기 크기로 지금 일부
+export const TIMING = new Set(['resistance', 'chasing_top']);
+// 성안이 대기 작전에 적은 손절·목표를 실제 체결가 기준 비율로 옮김 (말이 안 되면 null → 시뮬 손절·목표)
+export const REFLECT_POLL_MS = 3 * 60e3;
+// 🪃 눌림 반등 확인: 기다리던 가격에 닿으면 표시 → 바닥(가장 낮은 가격)에서 max(0.15%, ATR×0.3) 오르면 삼.
+//  닿은 뒤 10분 안에 반등이 없거나, 진입가 아래로 ATR×1.5 넘게 밀리면(떨어지는 칼) 접음. 진입가보다 0.3% 넘게 올라가 버리면 추격 안 함
+export const BOUNCE = { minPct: 0.15, atrX: 0.3, maxMin: 10, maxAbovePct: 0.3 };
+export const bounceNeed = w => +Math.max(BOUNCE.minPct, BOUNCE.atrX * (w.atrPct || 0.4)).toFixed(2);
+export function bounceStep(w, p, now = Date.now()) {
+  if (!w.touch) {
+    if (p > w.entry) return 'wait';
+    if (p < w.entry * (1 - 1.5 * (w.atrPct || 0.4) / 100)) return 'knife';
+    w.touch = { at: now, low: p };
+    return 'touch';
+  }
+  w.touch.low = Math.min(w.touch.low, p);
+  if (w.touch.low < w.entry * (1 - 1.5 * (w.atrPct || 0.4) / 100)) return 'knife';
+  if (p >= w.touch.low * (1 + bounceNeed(w) / 100)) return p > w.entry * (1 + BOUNCE.maxAbovePct / 100) ? 'late' : 'buy';
+  if (now - w.touch.at > BOUNCE.maxMin * 60e3) return 'timeout';
+  return 'wait';
+}
+// 💤 조용한 시장 (코드 판단, AI 0원): 최근 1시간 BTC가 0.5% 안에서만 움직였고 지난 회의에 기준 넘는 후보가 없었음
+//  → 정기 회의 간격 2배, 헌재·영민 분석 재사용 60분. 급등 감지(앞당긴 회의)·지금 분석 버튼은 그대로
+// 💳 충전금 부족이면 회의를 쉬고, 30분마다 한 번만 다시 시도 (충전되면 바로 정상). '지금 분석'은 언제든 바로 시도
+export const CREDIT = { retryMin: 30 };
+export const CALM = { btcRangePct: 0.5, needMin: 50, every: 2, reuseMin: 60 };
+export function calmOf(btcHist, lastMeet, now = Date.now()) {
+  const h = (btcHist || []).filter(([t]) => now - t <= 60 * 60e3);
+  if (!h.length || now - h[0][0] < CALM.needMin * 60e3) return null;
+  const ps = h.map(x => x[1]), range = (Math.max(...ps) / Math.min(...ps) - 1) * 100;
+  if (range >= CALM.btcRangePct) return null;
+  if (lastMeet && (lastMeet.decision === 'BUY' || (lastMeet.top != null && lastMeet.need != null && lastMeet.top >= lastMeet.need))) return null;
+  return { range: +range.toFixed(2) };
+}
+// 🔁 같은 코인 연속 회의 막기: 30분 안에 회의에서 사지 않기로 한 코인이 가격이 max(0.5%, ATR 절반) 안이면 후보에서 뺌
+export const NO_AGAIN_MIN = 30;
+export function recentlyNo(rec, p, now = Date.now()) {
+  const r = rec?.[p.market];
+  if (!r || now - r.at > NO_AGAIN_MIN * 60e3 || !(r.px > 0)) return false;
+  return Math.abs(p.ticker.price / r.px - 1) * 100 < Math.max(0.5, (p.f?.atrPct || r.atr || 1) / 2);
+}
+export function waitPlan(w, px) {
+  const e = w?.entry, s = w?.plan?.stop_price, g = w?.plan?.target_price;
+  if (!(e > 0 && px > 0 && s > 0 && g > 0)) return null;
+  const sp = (1 - s / e) * 100, tp = (g / e - 1) * 100;
+  if (!(sp >= 0.1 && sp <= 3 && tp >= sp)) return null;
+  return { stop_price: px * (1 - sp / 100), target_price: px * (1 + tp / 100) };
+}
+export function timingOnly(r) {
+  if (!r?.strong || r.decision === 'BUY') return false;
+  const j = r.reason === 'zen' ? r.zen : r.reason === 'ace' ? r.ace : null;
+  const v = r.reason === 'zen' ? j?.verdict : j?.decision;
+  const codes = j?.risk_codes || [];
+  return v === 'HOLD' && codes.length > 0 && codes.every(c => TIMING.has(c));
+}
+// ⚡ 스캘핑 감시: 1분 시세를 75분 보관, 20분 넘게 쌓이면 최근 1시간 거래대금을 씀, 박스 돌파 확인은 1분에 5개까지
+export const HOT = { keepMin: 75, minMin: 20, checks: 5 };
+// ⏱ 늦은 신호 금지: 회의가 본 가격에서 10분 넘게 지났거나 1% 넘게 움직였으면 사지 않음 (올랐으면 회의 가격까지 눌림 대기)
+export const LATE = { maxMin: 10, maxMovePct: 1, waitMin: 20 };
+export const BO_BAD_MULT = 0.5;
+// 📉 BTC 급락 필터 (⚡스캘핑): 1분 시세 기준 BTC가 15분 사이 -0.7% 이하면 새로 안 삼. 급락이 시작되면 보유 코인 손절선을 남은 거리의 절반만큼 당김
+// 🚩 선발대 매수 (⚡스캘핑·자동 매수일 때): 회의 점수가 기준+1.5 이상 + 하준 체결이 사는 쪽(시장가 매수 70%↑, 속도 1.5배↑)이면
+//  토론 전에 평소 크기의 1/4을 먼저 삼. 회의 결과: 매수 → 나머지를 채움 · 회피 → 바로 팖 · 그 밖 → 1/4만 스캘핑 규칙대로
+export const SCOUT = { buyPct: 70, paceX: 1.5, size: 0.25, maxMovePct: 1 };
+export const BTC_GUARD = { dropPct: -0.7, winMin: 15, minSpanMin: 10, tighten: 0.5 }; // 지난 약 3일 박스 돌파 성적이 마이너스면 돌파 매수 크기 절반
+
+// Munder Difflin 서킷 브레이커 단계 → 회사 행동
+//  steering(주의): 분석 간격 2배 · constrained(제한): 신규 매수 중단 · stopped(정지, 설정 시): 긴급정지
+export const BREAKER_WORD = { healthy: '정상', steering: '주의', constrained: '매수 중단', stopped: '정지' };
+export const CAUSE_WORD = { repeat_loop: '같은 주문이 반복 거절됨', spend: 'AI 비용 한도 초과', no_progress: '진척 없음', other: '오류가 연달아 남' };
+
+export const uid = () => Math.random().toString(36).slice(2, 10);
+// ⚡ 스캘핑 크기 배수: 변동성 날씨(맑음 1 · 흐림 0.75 · 폭풍 0.5) × 급등 후보(24시간 상위가 아님) 0.5 × 돌파 성적이 마이너스인 돌파 매수 0.5
+export function scalpMult(pick) {
+  const why = [];
+  const w = pick?.sim?.weather;
+  let m = w?.mult ?? 1;
+  if (w && w.mult < 1) why.push(`변동성 ${w.word}(최근 1시간 흔들림이 지난 ${Math.round(w.hours / 24 * 10) / 10}일 중 상위 ${100 - w.pctile}%)`);
+  if (pick?.hot) { m *= HOT_MULT; why.push('거래대금 상위 20위 밖 급등 코인'); }
+  const bo = pick?.sim?.breakout, st = pick?.boStats;
+  if (bo && !bo.late && st?.enough && st.avg < 0) { m *= BO_BAD_MULT; why.push(`최근 박스 돌파 성적 ${st.avg}% (${st.n}번)`); }
+  return { mult: m, why };
+}
+
+export const MODE_LABEL = { dry: '가상', live: '실전', hand: '직접' };
+export const EXIT_LABEL = { stop: '손절', target: '익절', partial: '절반 익절', trailstop: '추적 익절', time: '시간 손절', warning: '유의 종목 정리', upwarning: '업비트 공지 정리', scoutavoid: '선발대 회수 (회의 회피)', cutoff: '반납 전 정리', manual: '수동 매도', autoend: '오토 종료 정리', scalptime: '20분 점검 정리', scalpmax: '60분 정리', meetsell: '매도 회의 정리', meethalf: '매도 회의 절반' };
+
+// 지난 회의 뒤로 바뀐 게 없나: 같은 후보, 가격이 각각 max(0.5%, ATR 절반) 안, 사지 않기로 했던 회의, 분석 간격 3번 안
+export function unchanged(prev, snap, everyMin, now = Date.now()) {
+  if (!prev || prev.decision === 'BUY' || !snap.picks?.length || now - prev.at > 3 * everyMin * 60e3) return false;
+  const was = new Map(prev.picks.map(p => [p.m, p]));
+  if (snap.picks.length !== prev.picks.length || snap.picks.some(p => !was.has(p.market))) return false;
+  return snap.picks.every(p => { const w = was.get(p.market); return Math.abs(p.ticker.price / w.px - 1) * 100 < Math.max(0.5, (p.f?.atrPct || w.atr || 1) / 2); });
+}

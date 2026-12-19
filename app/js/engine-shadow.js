@@ -1,0 +1,124 @@
+// 🧪 문턱 · 확인 매수 · 그림자 채점 · 복기 회의 (Engine 메서드 묶음)
+// 행동은 engine.js 안에 있을 때와 똑같음: Object.assign(Engine.prototype, …) 로 붙임
+import { nameOf } from './names.js';
+import { bithumbFor } from './bithumb.js';
+import { AI } from './ai.js';
+import { isCreditErr } from './llm.js';
+import { snapshot, coinPick, isStable } from './market.js';
+import { simReport, scalpReport } from './simtalk.js';
+import { runReview, activeRules } from './review.js';
+import { runResearch, reflect, reflectReq, scoreNeed, recheckWait, runSellMeeting, waitBase, pct100, riskKo, EXTRA } from './agents.js';
+import { SELL, CHOICES, DECISION_LABEL, kindOf, softSignal, normalize, ACT_SELLS, sellTooEarly, weakSoft } from './sellmeet.js';
+import { bookImbalance } from './ta.js';
+import { phase, toHM, addExtra, endExtra } from './schedule.js';
+import { entryBlock, sizePlan, checkExit, roundTripPct, protectBlock, coinProtect } from './risk.js';
+import { Broker } from './broker.js';
+import { SCALP, isScalp, breakoutNow, HOT_MULT } from './sim.js';
+import { normCandles } from './ta.js';
+import { readTape, fakeBreakout } from './tape.js';
+import { UPBIT, UpbitLead, upGet, parseNotices, KIND_WORD, marketEvents } from './upbit.js';
+import * as J from './journal.js';
+import * as S from './store.js';
+import { CircuitBreaker, openQuestion, waitsOnHuman } from '../vendor/upstream.mjs';
+import { registerSecrets } from './redact.js';
+import { gateState, applyGate } from './meetgate.js';
+import { needConfirm, confirmStep, logConfirm, confirmOff, confirmDue, scoreConfirm, saveConfirmScore, CONFIRM, beTune, beSims, beSimFor, saveBeSim, BE, kstTo } from './entry.js';
+import { upGateCheck, logUpGate, dueUpGate, scoreUpGateOne, reasonTag } from './upgate.js';
+import { scalpFeatures } from './ta.js';
+import { duelOf, logDuel, duelDue, scoreDuel, saveDuel } from './duel.js';
+import { MIN_HOLD_MIN, PROBE_MULT, ADD, TIMING, REFLECT_POLL_MS, BOUNCE, bounceNeed, bounceStep, CREDIT, CALM, calmOf, NO_AGAIN_MIN, recentlyNo, waitPlan, timingOnly, HOT, LATE, BO_BAD_MULT, SCOUT, BTC_GUARD, BREAKER_WORD, CAUSE_WORD, uid, scalpMult, MODE_LABEL, EXIT_LABEL, unchanged } from './engine-rules.js';
+
+export const methods = {
+  // ⏳ 확인 매수: 10초마다 1분봉·시세로 사거나 취소
+  async checkConfirm(now = Date.now()) {
+    const p = this.st.pending, c = p?.confirm;
+    if (!c) return null;
+    const [r1, ts] = await Promise.all([this.api.candles(p.market, 1, 6), this.api.ticker(p.market)]);
+    const price = +ts?.[0]?.trade_price;
+    if (!price) return null;
+    const s = confirmStep(c, normCandles(r1), price, now);
+    if (!s.act) return null;
+    logConfirm({ at: c.since, m: p.market, name: p.name, px0: c.px0, stopPct: p.stopPct, targetPct: p.targetPct, outcome: s.act, buyAt: now, buyPx: price, why: s.why });
+    if (s.act === 'cancel') {
+      this.closeAsk(null, '확인 매수 취소');
+      J.addOutcome('confirm');
+      this.ui.say('SIM', `⏳ ${p.name} 확인 매수 취소: ${s.why}. 사지 않습니다 (바로 샀다면 어땠을지 1시간 뒤 채점).`);
+      return 'cancel';
+    }
+    delete p.confirm; p.price = price; this.save();
+    this.ui.say('SIM', `⏳ ${p.name} 확인됐어요 (${s.why}). 삽니다.`);
+    await this.approve(this.autoOn ? '자동 승인 (오토 모드)' : '자동 승인 (스캘핑)');
+    return 'buy';
+  },
+  // 그림자 채점 (5분마다, 공개 1분봉 · 0원): 확인 매수 vs 바로 샀다면 · 본전 보호 0.5R~1R
+  async shadowScore(now = Date.now()) {
+    const rt = roundTripPct(this.cfg);
+    await this.upGateScore(now).catch(() => {});
+    for (const e of confirmDue(now).slice(0, 3)) {
+      const bars = normCandles(await this.api.candles(e.m, 1, 200, kstTo(Math.min(now, e.at + 130 * 60e3))));
+      saveConfirmScore(e.at, e.m, scoreConfirm(e, bars, rt));
+    }
+    for (const d of duelDue(now).slice(0, 3)) {
+      const cache = {}, to = kstTo(Math.min(now, d.at + 130 * 60e3));
+      for (const m of new Set([d.top, d.ai].filter(Boolean))) cache[m] = normCandles(await this.api.candles(m, 1, 200, to));
+      saveDuel(d.at, scoreDuel(d, m => cache[m], rt), now);
+    }
+    const have = beSims();
+    const todo = J.trades().filter(t => t.opened && t.mode !== 'hand' && t.stopPct0 && !have[t.at + t.market] && now - Date.parse(t.at) > 2 * 60e3 && now - Date.parse(t.opened) <= BE.maxAgeMin * 60e3).slice(-3);
+    for (const t of todo) {
+      const bars = normCandles(await this.api.candles(t.market, 1, 200, kstTo(Math.min(now, Date.parse(t.opened) + 130 * 60e3))));
+      saveBeSim(t.at + t.market, beSimFor(t, bars, rt) || 'x');
+    }
+  },
+  // 🚧 업비트 선행 문턱 (시완, 0원): 회의 전에 늦었거나 질 확률 높은 신호는 거름. 통과·막힘 모두 30분 뒤 채점
+  async upbitGate(ev, now = Date.now()) {
+    if (this.cfg.upGate === false) return true;
+    const f = ev.focus[0], m = f.market;
+    try {
+      const [r1, r5, ob, fake] = await Promise.all([this.api.candles(m, 1, 120), this.api.candles(m, 5, 40), this.api.orderbook([m]).catch(() => []), fakeBreakout(this.api, m, now)]);
+      const c1 = normCandles(r1), c5 = normCandles(r5);
+      const g = upGateCheck({ lead: f.lead, fade: this.up?.fade(m, now), sf: scalpFeatures(c1, c5), c1, book: bookImbalance((ob || [])[0]), fake, rtPct: roundTripPct(this.cfg) });
+      const px = c1.at(-1)?.close || null;
+      logUpGate({ at: now, kind: 'upbit', m, name: f.name, px, ok: g.ok, tags: g.why.map(reasonTag), why: g.why, info: g.info });
+      if (g.ok) { f.gate = g.info; return true; }
+      const msg = `🚧 ${f.name} 업비트 신호, 문턱에서 막았어요: ${g.why.join(' · ')}. 회의 안 엽니다 (30분 뒤 맞았는지 채점).`;
+      if (now - (this.upGateSaid || 0) > 5 * 60e3) { this.upGateSaid = now; this.ui.say('SIM', msg); } else this.log(msg);
+      return false;
+    } catch (e) { this.log(`업비트 문턱 확인 실패(${e.message}) → 그대로 회의`); return true; }
+  },
+  // 🚧 박스 돌파 회의도 같은 문턱 (과열 RSI 75 · 노이즈 손절 · 호가·매도벽). 가짜 돌파는 위에서 하준이 이미 거름
+  async boGate(c, now = Date.now()) {
+    try {
+      const [r1, r5, ob] = await Promise.all([this.api.candles(c.m, 1, 120), this.api.candles(c.m, 5, 40), this.api.orderbook([c.m]).catch(() => [])]);
+      const c1 = normCandles(r1), c5 = normCandles(r5);
+      const g = upGateCheck({ kind: 'breakout', sf: scalpFeatures(c1, c5), c1, book: bookImbalance((ob || [])[0]), rtPct: roundTripPct(this.cfg) });
+      logUpGate({ at: now, kind: 'breakout', m: c.m, name: c.name, px: c1.at(-1)?.close || null, ok: g.ok, tags: g.why.map(reasonTag), why: g.why, info: g.info });
+      if (g.ok) return true;
+      const msg = `🚧 ${c.name} 박스 돌파, 문턱에서 막았어요: ${g.why.join(' · ')}. 회의 안 엽니다 (30분 뒤 맞았는지 채점).`;
+      if (now - (this.upGateSaid || 0) > 5 * 60e3) { this.upGateSaid = now; this.ui.say('SIM', msg); } else this.log(msg);
+      return false;
+    } catch (e) { this.log(`박스 돌파 문턱 확인 실패(${e.message}) → 그대로 회의`); return true; }
+  },
+  async upGateScore(now = Date.now()) {
+    let n = 0;
+    for (const e of dueUpGate(now).slice(0, 5)) { // 정확히 30분 뒤 1분봉 (폰이 꺼져 있었어도 그 시각으로)
+      const bars = normCandles(await this.api.candles(e.m, 1, 20, kstTo(Math.min(now, e.at + 40 * 60e3))));
+      if (scoreUpGateOne(e.at, e.m, bars, now)) n++;
+    }
+    return n;
+  },
+  // 📚 매도 복기 회의: 지난 복기 뒤 새 거래가 3개 이상(또는 마지막 거래 뒤 2시간)이면 승우가 전체 누적 통계로 직원 수칙을 고침 (AI 1번)
+  async reviewMaybe(now = Date.now()) {
+    if (this.cfg.review === false || this.reviewing || !this.llm.ready || this.st.credit || this.st.day.aiKRW >= this.cfg.aiDailyBudgetKRW) return null;
+    this.reviewing = true;
+    try {
+      const r = await runReview(this.llm, { today: this.ph().kst.date, now });
+      if (!r) return null;
+      const KO = { add: '✅ 적용', watch: '👀 관찰 중', drop: '🗑 내림', reject: '✗ 버림' };
+      const lines = [...r.applied.map(([k, x, why]) => `${KO[k]} ${nameOf(x.agent)}: ${x.text}${why && k !== 'drop' ? ` (${why})` : ''}`), ...r.dropped.map(x => `🗑 ${nameOf(x.agent)}: ${x.text} (${x.droppedWhy})`)];
+      this.ui.say('ACE', `📚 복기 회의 (거래 ${r.n}건 + 전체 누적 기록): ${r.summary}${lines.length ? '\n' + lines.join('\n') : ' 수칙은 그대로.'}`);
+      return r;
+    } catch (e) { if (isCreditErr(e)) this.creditOut(); throw e; }
+    finally { this.reviewing = false; }
+  },
+};

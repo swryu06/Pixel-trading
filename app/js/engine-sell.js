@@ -1,0 +1,134 @@
+// 📡 보유 감시 → 매도 회의 · 매도 확인 (Engine 메서드 묶음)
+// 행동은 engine.js 안에 있을 때와 똑같음: Object.assign(Engine.prototype, …) 로 붙임
+import { nameOf } from './names.js';
+import { bithumbFor } from './bithumb.js';
+import { AI } from './ai.js';
+import { isCreditErr } from './llm.js';
+import { snapshot, coinPick, isStable } from './market.js';
+import { simReport, scalpReport } from './simtalk.js';
+import { runReview, activeRules } from './review.js';
+import { runResearch, reflect, reflectReq, scoreNeed, recheckWait, runSellMeeting, waitBase, pct100, riskKo, EXTRA } from './agents.js';
+import { SELL, CHOICES, DECISION_LABEL, kindOf, softSignal, normalize, ACT_SELLS, sellTooEarly, weakSoft } from './sellmeet.js';
+import { bookImbalance } from './ta.js';
+import { phase, toHM, addExtra, endExtra } from './schedule.js';
+import { entryBlock, sizePlan, checkExit, roundTripPct, protectBlock, coinProtect } from './risk.js';
+import { Broker } from './broker.js';
+import { SCALP, isScalp, breakoutNow, HOT_MULT } from './sim.js';
+import { normCandles } from './ta.js';
+import { readTape, fakeBreakout } from './tape.js';
+import { UPBIT, UpbitLead, upGet, parseNotices, KIND_WORD, marketEvents } from './upbit.js';
+import * as J from './journal.js';
+import * as S from './store.js';
+import { CircuitBreaker, openQuestion, waitsOnHuman } from '../vendor/upstream.mjs';
+import { registerSecrets } from './redact.js';
+import { gateState, applyGate } from './meetgate.js';
+import { needConfirm, confirmStep, logConfirm, confirmOff, confirmDue, scoreConfirm, saveConfirmScore, CONFIRM, beTune, beSims, beSimFor, saveBeSim, BE, kstTo } from './entry.js';
+import { upGateCheck, logUpGate, dueUpGate, scoreUpGateOne, reasonTag } from './upgate.js';
+import { scalpFeatures } from './ta.js';
+import { duelOf, logDuel, duelDue, scoreDuel, saveDuel } from './duel.js';
+import { MIN_HOLD_MIN, PROBE_MULT, ADD, TIMING, REFLECT_POLL_MS, BOUNCE, bounceNeed, bounceStep, CREDIT, CALM, calmOf, NO_AGAIN_MIN, recentlyNo, waitPlan, timingOnly, HOT, LATE, BO_BAD_MULT, SCOUT, BTC_GUARD, BREAKER_WORD, CAUSE_WORD, uid, scalpMult, MODE_LABEL, EXIT_LABEL, unchanged } from './engine-rules.js';
+
+export const methods = {
+  async sellOrAsk(pos, why, px, fraction = 1) {
+    if (pos.mode === 'hand') return this.askSell(pos, why === 'meethalf' ? 'meetsell' : why, px);
+    return this.close(pos, why, px, fraction);
+  },
+  // 약한 신호 확인 (20초마다, 공개 시세라 0원): 1분봉 급락·비트코인 급락·호가 쏠림·수익 반납
+  async softWatch(pos, px, now = Date.now()) {
+    if (now - (pos.softAt || 0) < SELL.softEverySec * 1e3 || now - (pos.lastMeet || 0) < SELL.cooldownMin * 60e3) return null;
+    pos.softAt = now;
+    const [c1, obs] = await Promise.all([this.api.candles(pos.market, 1, 21).catch(() => []), this.api.orderbook([pos.market]).catch(() => [])]);
+    const sig = softSignal({ pos, px, c1, book: bookImbalance((obs || [])[0]), btcHist: this.btcHist || [], now, upDrop: this.cfg.upbit !== false ? this.up?.drop(pos.market, now) : null });
+    if (sig) await this.sellMeeting(pos, sig, px, { c1, book: bookImbalance((obs || [])[0]) });
+    return sig;
+  },
+  // 매도 회의: sig 는 'target' · 'scalptime' · 약한 신호 문장
+  async sellMeeting(pos, sig, px, pre = {}) {
+    this.sellBusy ||= new Set();
+    if (this.sellBusy.has(pos.id) || this.closing?.has(pos.id)) return null;
+    const kind = kindOf(sig), choices = CHOICES[kind], hard = kind !== 'soft';
+    pos.met ||= {};
+    const sigText = sig === 'target' ? `목표가(${Math.round(pos.target).toLocaleString()}원) 도달` : sig === 'scalptime' ? `${SCALP.checkMin}분 점검: ${SCALP.keepPct > 0 ? `+${SCALP.keepPct}% 미달` : '손실 중'}` : sig;
+    // 회의를 못 열면(꺼짐·AI 키·예산, 또는 같은 신호로 이미 회의함) 코드 규칙대로
+    if (!this.sellMeetOn() || (hard && pos.met[sig])) {
+      if (hard) { this.ui.say('WATCH', `${pos.name} ${sigText}. 규칙대로 ${sig === 'target' ? '익절' : '정리'}합니다.`); await this.sellOrAsk(pos, sig, px); }
+      return null;
+    }
+    if (hard) pos.met[sig] = true;
+    pos.lastMeet = Date.now(); this.sellBusy.add(pos.id); this.save();
+    this.ui.sellMeet?.(true);
+    const ph = this.ph();
+    const gain = +((px / pos.entry - 1) * 100).toFixed(2);
+    this.ui.say('WATCH', `📡 ${pos.name} ${sigText} (지금 ${gain >= 0 ? '+' : ''}${gain}%). 성안·태오·민호, 회의실로! 빠르게 정합시다.`);
+    let dec = null;
+    try {
+      // 1분봉·호가를 동시에 (이미 받은 게 있으면 그대로)
+      const [c1, book] = await Promise.all([
+        pre.c1 || this.api.candles(pos.market, 1, 21).catch(() => []),
+        pre.book !== undefined ? pre.book : this.api.orderbook([pos.market]).then(o => bookImbalance((o || [])[0]), () => null),
+      ]);
+      const hist = this.btcHist || [], b0 = hist.find(([t]) => Date.now() - t <= 5 * 60e3)?.[1], b1 = hist.at(-1)?.[1];
+      const data = {
+        coin: `${pos.name} (${pos.market})`, signal: sigText, price: px, entry: pos.entry, pnlPct: gain,
+        maxPct: pos.maxPx ? +((pos.maxPx / pos.entry - 1) * 100).toFixed(2) : gain, heldMin: Math.round((Date.now() - pos.openedAt) / 60e3),
+        stop: Math.round(pos.stop * 1e4) / 1e4, target: Math.round(pos.target * 1e4) / 1e4, checked20m: !!pos.checked,
+        thesis: pos.thesis || '', invalidation: pos.invalidation || '',
+        last10x1m: (c1 || []).slice(0, 10).map(k => ({ t: String(k.candle_date_time_kst).slice(11, 16), close: +k.trade_price, chgPct: +((+k.trade_price / +k.opening_price - 1) * 100).toFixed(2), valueKRW: Math.round(+k.candle_acc_trade_price) })),
+        book, btc5mPct: b0 && b1 ? +((b1 / b0 - 1) * 100).toFixed(2) : null,
+      };
+      // 🧪 매도 회의에서 보여 준 교훈도 이 거래 결과로 채점 (지훈·성안·태오·민호 개인 메모 + 같은 코인·상황 교훈)
+      const seenL = ls => { pos.lessonIds = [...new Set([...(pos.lessonIds || []), ...ls.map(J.lessonKey)])]; return ls; };
+      const common = seenL(J.recall(pos.market, pos.sit || []));
+      { const ss = J.sellMeetStats(); if (ss.sold.n || ss.kept.n) data.record = `지훈 매도 회의 최근 채점 (결정 20분 뒤 가격): 판 결정 ${ss.sold.n}건 · 그 뒤 평균 ${ss.sold.avg ?? '-'}% · 잘함 ${ss.sold.good ?? '-'}% / 들고 간 결정 ${ss.kept.n}건 · 그 뒤 평균 ${ss.kept.avg ?? '-'}% · 잘함 ${ss.kept.good ?? '-'}%${sellTooEarly(ss) && weakSoft(sig) ? ' → 약한 신호(호가 쏠림·수익 반납)에선 팔기 대신 손절선 올리기를 쓰세요 (코드도 팔기를 막음)' : ''}`; }
+      if (common.length) data.lessons = common.map(l => `[${(l.support || 1) >= J.LESSON_FIRM ? '반복 확인' : '참고'}] ${l.outcome}: ${l.text}`);
+      const ctx = { cfg: this.cfg, window: toHM(ph.end), minutesLeft: ph.minutesLeft, weights: J.agentStats(), agentLessons: a => seenL(J.agentLessons(a)), agentRules: a => activeRules(a) };
+      const io = { say: (a, t) => this.ui.say(a, t), busy: (a, on) => this.ui.busy(a, on) };
+      dec = await Promise.race([runSellMeeting(this.llm, ctx, data, choices, io), new Promise((_, no) => setTimeout(() => no(new Error('회의가 너무 길어짐')), SELL.timeoutMs))]);
+    } catch (e) {
+      if (isCreditErr(e)) this.creditOut();
+      this.ui.say('WATCH', `회의가 안 됐어요 (${isCreditErr(e) ? '💳 API 충전금 부족' : e.message}). 규칙대로 ${hard ? (sig === 'target' ? '익절합니다' : '정리합니다') : '그대로 지켜봅니다'}.`);
+    } finally {
+      this.sellBusy.delete(pos.id);
+      if (!this.sellBusy.size) this.ui.sellMeet?.(false);
+    }
+    const cur = this.st.positions.find(p => p.id === pos.id);
+    const nowPx = this.prices[pos.market] || px;
+    const a = cur ? normalize(dec, sig, cur, nowPx, { holdWeak: this.cfg.holdWeak !== false && sellTooEarly(J.sellMeetStats()) }) : { act: 'gone' };
+    S.append('sellmeets', { at: new Date().toISOString(), market: pos.market, name: pos.name, sig: kind, text: sigText, decision: dec?.decision || null, act: a.act, px: nowPx, pnlPct: +((nowPx / pos.entry - 1) * 100).toFixed(2), ret20: null, good: null });
+    if (!cur) { this.ui.say('WATCH', `${pos.name}은 회의 중에 이미 정리됐습니다.`); return a; }
+    if (dec) this.ui.say('WATCH', `${dec.summary} (결정: ${DECISION_LABEL[dec.decision] || dec.decision}${a.note ? ` → ${a.note}` : ''})`);
+    const fmt = n => Math.round(n).toLocaleString();
+    if (a.act === 'sell') await this.sellOrAsk(cur, hard && !dec ? sig : 'meetsell', nowPx);
+    else if (a.act === 'half') await this.sellOrAsk(cur, 'meethalf', nowPx, 0.5);
+    else if (a.act === 'stop') { cur.stop = a.stop; this.ui.say('WATCH', `${cur.name} 손절선을 ${fmt(a.stop)}원으로 올렸습니다.`); }
+    else if (a.act === 'run') {
+      Object.assign(cur, { ran: true, checked: true, peak: nowPx, trailPct: SELL.runTrailPct, stop: a.stop });
+      this.ui.say('WATCH', `🎯 ${cur.name} 더 들고 갑니다. 손절선 ${fmt(a.stop)}원으로 번 돈을 잠갔고, 최고가에서 ${SELL.runTrailPct}% 빠지면 팝니다 (최대 ${SCALP.maxMin}분).`);
+    } else if (a.act === 'more') {
+      Object.assign(cur, { extendUntil: Date.now() + SELL.moreMin * 60e3, stop: a.stop });
+      this.ui.say('WATCH', `${cur.name} ${SELL.moreMin}분만 더 봅니다. 손절선은 ${fmt(a.stop)}원으로 올렸어요. 그때도 +${SCALP.keepPct}% 못 가면 바로 팝니다.`);
+    }
+    this.save();
+    return a;
+  },
+  // 직접 주문 모드: 팔 때가 되면 알림 (같은 사유는 3분마다 다시 울림)
+  askSell(pos, why, px) {
+    const a = pos.sellAsk;
+    if (a && a.why === why && Date.now() - a.at < 3 * 60e3) return;
+    pos.sellAsk = { why, px, at: Date.now() }; this.save();
+    const label = EXIT_LABEL[why] || why;
+    this.ui.say('WATCH', `🚨 ${pos.name} ${label} 시점입니다! 빗썸 앱에서 지금 시장가로 전량 팔아 주시고 '팔았어요'를 눌러 주세요. (현재 ${Math.round(px).toLocaleString()}원)`);
+    this.ui.alert();
+  },
+  // 직접 주문 모드: 대표님이 빗썸 앱에서 판 가격으로 기록
+  async confirmSold(id, px) {
+    const pos = this.st.positions.find(p => p.id === id); if (!pos) return;
+    if (!(px > 0)) throw new Error('판 가격을 넣어 주세요');
+    await this.close(pos, pos.sellAsk?.why || 'manual', px);
+  },
+  async sellNow(id) {
+    const pos = this.st.positions.find(p => p.id === id); if (!pos) return;
+    const [t] = await this.api.ticker(pos.market);
+    await this.close(pos, 'manual', +t.trade_price);
+  },
+};
