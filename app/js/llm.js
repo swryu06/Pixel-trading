@@ -52,6 +52,8 @@ export const thinkOff = model => model === 'claude-sonnet-5-5' ? { thinking: { t
 // 📶 연결 끊김(폰 통신 흔들림·잠깐 잠듦): SDK 재시도(짧게 2번)가 다 실패해도 10초·20초 쉬고 두 번 더 시도
 //  응답을 받은 오류(400·401·429 등)는 다시 보내지 않음 — 429·5xx 는 SDK가 이미 재시도함
 export const NET_WAITS = [10e3, 20e3];
+// 💳 Anthropic API 충전금 부족 (400 "credit balance is too low")
+export const isCreditErr = e => /credit balance is too low/i.test(e?.message || String(e || ''));
 export const isNetErr = e => !e?.status && (e?.name === 'APIConnectionError' || e?.name === 'APIConnectionTimeoutError' || /connection|network|fetch|timed? ?out|load failed/i.test(e?.message || ''));
 export async function withNetRetry(fn, waits = NET_WAITS) {
   for (let i = 0; ; i++) {

@@ -160,6 +160,7 @@ function render(e = engine) {
   $('#bar-msg').textContent = !e.timer ? '근무 시작을 누르면 화면이 꺼지지 않고 직원들이 일합니다'
     : e.busy ? '직원들이 분석 중입니다…'
     : ph.phase === 'off' ? '지금은 쉬는 시간입니다. 폰을 쓸 수 있으면 위에서 임시 근무를 시작하세요.'
+    : st.credit ? '💳 API 충전금 부족 · 충전하면 자동으로 다시 시작 (30분마다 확인 · 지금 분석은 바로 시도)'
     : st.pending ? '대표님 결재를 기다리고 있습니다!'
     : `${au ? '⚡ 오토 모드 · ' : cfg.style !== 'swing' ? '⚡ 스캘핑 · ' : ''}다음 분석까지 약 ${Math.max(0, Math.ceil((st.lastCycle + e.everyMin() * 60e3 - Date.now()) / 60e3))}분${st.waits?.length ? ` · 작전 ${st.waits.length}개 감시 중` : ''}`;
   renderApproval(st.pending, cfg);

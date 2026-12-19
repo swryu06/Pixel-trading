@@ -363,3 +363,20 @@ test('⭐ 2등 추가 매수: 70% 크기, 자리·손실 여유 없으면 건너
   e.st.day.realized = 0; e.cfg.extraBuy = false;
   assert.equal(e.extraOk(), false);
 });
+
+test('💳 API 충전금 부족: 알림 한 번 · 30분 쉼 · 지금 분석은 바로 · AI 되면 풀림', async () => {
+  const { e, said } = await engine();
+  const { CREDIT } = await import('../../app/js/engine.js');
+  const { isCreditErr } = await import('../../app/js/llm.js');
+  assert.ok(isCreditErr(new Error('400 Your credit balance is too low to access the Anthropic API.')));
+  assert.ok(!isCreditErr(new Error('429 rate limit')));
+  delete e.st.credit;
+  e.creditOut(); e.creditOut();
+  assert.equal(said.filter(([, t]) => /💳 Anthropic API 충전금/.test(t)).length, 1, '알림은 한 번만');
+  assert.equal(e.creditWait(), true);
+  assert.equal(e.creditWait(Date.now() + CREDIT.retryMin * 60e3 + 1), false, '30분 뒤 다시 시도');
+  assert.equal(e.sellMeetOn(), false);
+  e.creditBack();
+  assert.equal(e.st.credit, undefined);
+  assert.ok(said.some(([, t]) => /충전 확인/.test(t)));
+});

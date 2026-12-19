@@ -2,6 +2,7 @@
 import { nameOf } from './names.js';
 import { bithumbFor } from './bithumb.js';
 import { AI } from './ai.js';
+import { isCreditErr } from './llm.js';
 import { snapshot, coinPick, isStable } from './market.js';
 import { simReport, scalpReport } from './simtalk.js';
 import { runResearch, reflect, reflectReq, scoreNeed, recheckWait, runSellMeeting, waitBase, pct100, riskKo, EXTRA } from './agents.js';
@@ -46,6 +47,8 @@ export function bounceStep(w, p, now = Date.now()) {
 }
 // 💤 조용한 시장 (코드 판단, AI 0원): 최근 1시간 BTC가 0.5% 안에서만 움직였고 지난 회의에 기준 넘는 후보가 없었음
 //  → 정기 회의 간격 2배, 헌재·영민 분석 재사용 60분. 급등 감지(앞당긴 회의)·지금 분석 버튼은 그대로
+// 💳 충전금 부족이면 회의를 쉬고, 30분마다 한 번만 다시 시도 (충전되면 바로 정상). '지금 분석'은 언제든 바로 시도
+export const CREDIT = { retryMin: 30 };
 export const CALM = { btcRangePct: 0.5, needMin: 50, every: 2, reuseMin: 60 };
 export function calmOf(btcHist, lastMeet, now = Date.now()) {
   const h = (btcHist || []).filter(([t]) => now - t <= 60 * 60e3);
@@ -134,6 +137,7 @@ export class Engine {
     this.st = S.state();
     this.api = bithumbFor(this.cfg);
     this.llm = new AI({ claudeKey: this.cfg.claudeKey, model: this.cfg.model, agentModels: { ...S.DEFAULT_SETTINGS.agentModels, ...this.cfg.agentModels }, seenStore: { load: () => S.load('cacheSeen', {}), save: m => S.save('cacheSeen', m) }, onCost: (usd, u, who) => {
+      this.creditBack(); // AI 호출이 됐으면 충전된 것
       this.st.day.aiKRW += usd * this.cfg.usdKrw;
       J.addCost(this.ph().kst.date, who, usd * this.cfg.usdKrw);
       J.addCache(this.ph().kst.date, who, u, usd * this.cfg.usdKrw, usd);
@@ -704,6 +708,7 @@ export class Engine {
       this.st.lastCycle = Date.now(); this.save(); return;
     }
     if (!this.llm.ready) { this.ui.say('ACE', '설정에서 Claude 키를 넣어 주세요.'); return; }
+    if (this.creditWait() && !manual) { this.st.lastCycle = Date.now(); this.save(); return; }
     this.busy = true; this.st.lastCycle = Date.now(); this.save();
     this.ui.stage('시장 스캔', 0);
     try {
@@ -824,6 +829,7 @@ export class Engine {
       this.keepScout();
       this.breaker.recordToolUse('FIRM', 'cycle', { at: Date.now() }); // 한 바퀴 성공 = 진척
     } catch (e) {
+      if (isCreditErr(e)) { this.creditOut(); return; }
       const who = this.stageWho && this.stageWho !== 'GUARD' ? this.stageWho : 'SIM'; // 오류는 문제가 난 단계의 직원 이름으로
       this.ui.say(who, `${nameOf(who)} 단계에서 문제가 생겨 이번 회의를 멈춥니다: ${this.fail(e).message}`);
     } finally {
@@ -1225,7 +1231,23 @@ export class Engine {
     finally { this.closing.delete(pos.id); }
   }
   // ── 📡 보유 감시 (지훈 WATCH) ─────────────────────────
-  sellMeetOn() { return this.cfg.sellMeet !== false && this.llm.ready && this.st.day.aiKRW < this.cfg.aiDailyBudgetKRW; }
+  sellMeetOn() { return this.cfg.sellMeet !== false && this.llm.ready && !this.st.credit && this.st.day.aiKRW < this.cfg.aiDailyBudgetKRW; }
+  // 💳 충전금 부족: 알림은 처음 한 번만, 그 뒤엔 조용히 쉬다가 30분마다 한 번 다시 시도
+  creditOut() {
+    const first = !this.st.credit;
+    this.st.credit = { at: Date.now(), since: this.st.credit?.since || Date.now() };
+    if (first) {
+      this.ui.say('ACE', '💳 Anthropic API 충전금이 다 떨어졌어요. console.anthropic.com → Plans & Billing 에서 충전해 주세요. 충전될 때까지 회의를 쉬고 30분마다 한 번씩 다시 시도합니다 (지금 분석을 누르면 바로 시도). 보유 코인 손절·익절은 코드가 계속 지킵니다.');
+      this.ui.alert?.();
+    }
+    this.save();
+  }
+  creditWait(now = Date.now()) { return !!this.st.credit && now - this.st.credit.at < CREDIT.retryMin * 60e3; }
+  creditBack() {
+    if (!this.st.credit) return;
+    delete this.st.credit;
+    this.ui.say('ACE', '💳 충전 확인! AI 회의를 다시 시작합니다.');
+  }
   async sellOrAsk(pos, why, px, fraction = 1) {
     if (pos.mode === 'hand') return this.askSell(pos, why === 'meethalf' ? 'meetsell' : why, px);
     return this.close(pos, why, px, fraction);
@@ -1282,7 +1304,8 @@ export class Engine {
       const io = { say: (a, t) => this.ui.say(a, t), busy: (a, on) => this.ui.busy(a, on) };
       dec = await Promise.race([runSellMeeting(this.llm, ctx, data, choices, io), new Promise((_, no) => setTimeout(() => no(new Error('회의가 너무 길어짐')), SELL.timeoutMs))]);
     } catch (e) {
-      this.ui.say('WATCH', `회의가 안 됐어요 (${e.message}). 규칙대로 ${hard ? (sig === 'target' ? '익절합니다' : '정리합니다') : '그대로 지켜봅니다'}.`);
+      if (isCreditErr(e)) this.creditOut();
+      this.ui.say('WATCH', `회의가 안 됐어요 (${isCreditErr(e) ? '💳 API 충전금 부족' : e.message}). 규칙대로 ${hard ? (sig === 'target' ? '익절합니다' : '정리합니다') : '그대로 지켜봅니다'}.`);
     } finally {
       this.sellBusy.delete(pos.id);
       if (!this.sellBusy.size) this.ui.sellMeet?.(false);
