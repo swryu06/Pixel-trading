@@ -6,7 +6,7 @@ export const preds = () => load('preds', []);
 export const lessons = () => load('lessons', []);
 
 export function logTrade(t) { append('journal', t); }
-export function addLesson(l) { append('lessons', l); }
+export function addLesson(l) { append('lessons', { id: 'L' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...l }); }
 
 export function recordPrediction(p) { append('preds', { ...p, ret: null, hit: null }); }
 
@@ -14,15 +14,49 @@ export function recordPrediction(p) { append('preds', { ...p, ret: null, hit: nu
 //    (거래 몇 번으로 만든 메모가 판단을 뒤집는 과적합 방지)
 export const LESSON_FIRM = 3;
 const GENERIC_TAGS = new Set(['uptrend', 'downtrend', 'risk_on', 'neutral', 'risk_off']); // 거의 모든 교훈에 붙는 시장 분위기 태그는 '비슷함'으로 안 침
+// 같은 사람(공통 교훈끼리, 같은 직원 메모끼리) · 같은 결과 · 상황 태그(분위기 태그 말고)가 하나 이상 겹치는 교훈 수
 export function lessonSupport(l, all) {
   const tg = new Set((l.tags || []).filter(t => t && !GENERIC_TAGS.has(t)));
-  return 1 + all.filter(o => o !== l && !o.agent && o.outcome === l.outcome && (o.tags || []).some(t => tg.has(t))).length;
+  return 1 + all.filter(o => o !== l && (o.agent || null) === (l.agent || null) && o.outcome === l.outcome && (o.tags || []).some(t => tg.has(t))).length;
 }
-// 비슷한 상황의 교훈 3개: 같은 코인 우선, 그다음 태그가 겹치는 것. 반복 확인된 교훈을 앞에
+// 🏷 상황 태그 (코드가 숫자로 붙임): 매수할 때 이 코인이 어떤 상황이었는지. 교훈을 남길 때와 꺼낼 때 같은 기준
+export function sitTags(pick) {
+  const sf = pick?.sf || {}, f = pick?.f || {}, b = pick?.sim?.breakout, t = [];
+  if (sf.ret30m != null && sf.ret30m > 1) t.push('surge');
+  if (sf.vsVwap60mPct != null && sf.vsVwap60mPct > 0.8) t.push('far_vwap');
+  if (sf.m5?.rsi14 != null && sf.m5.rsi14 >= 68) t.push('overheat');
+  if (b) t.push(b.late ? 'late_breakout' : 'breakout');
+  if (f.trend1h === 'down') t.push('trend_down_1h');
+  return t;
+}
+export const lessonKey = l => l.id || `${l.date}|${l.market}|${l.agent || ''}|${String(l.text || '').slice(0, 30)}`;
+// 🧪 교훈 성적표: 회의에서 보여 준 교훈마다, 그 뒤 거래 결과(수수료 뺀 %)를 쌓음
+export const LESSON_SCORE = { min: 5 };
+export const lessonScores = () => load('lessonScore', {});
+export function scoreLessons(keys, pct) {
+  if (!keys?.length || !Number.isFinite(pct)) return;
+  const all = lessonScores();
+  for (const k of new Set(keys)) { const x = all[k] || { n: 0, sum: 0 }; x.n++; x.sum = +(x.sum + pct).toFixed(3); all[k] = x; }
+  // 지금 있는 교훈 것만 남김 (지워진 교훈의 점수가 쌓이지 않게)
+  const live = new Set(lessons().map(lessonKey));
+  save('lessonScore', Object.fromEntries(Object.entries(all).filter(([k]) => live.has(k))));
+}
+// 은퇴: 5번 넘게 쓰였는데 평균이 마이너스이고 전체 거래 평균보다도 나쁜 교훈 (시장이 나빠서 다 지는 날 탓은 안 함)
+export function lessonGrade(l, scores = lessonScores(), base = tradeAvg()) {
+  const x = scores[lessonKey(l)];
+  if (!x || !x.n) return { n: 0, avg: null, retired: false };
+  const avg = +(x.sum / x.n).toFixed(2);
+  return { n: x.n, avg, retired: x.n >= LESSON_SCORE.min && avg < 0 && avg < (base ?? 0) };
+}
+export function tradeAvg(n = 50) { const ts = trades().slice(-n).filter(t => Number.isFinite(t.pct)); return ts.length ? ts.reduce((s, t) => s + t.pct, 0) / ts.length : null; }
+const alive = (ls, sc, base) => ls.filter(l => !lessonGrade(l, sc, base).retired);
+// 비슷한 상황의 교훈 3개: 같은 코인 +2, 상황 태그 겹침 +1씩, 분위기 태그는 +0.25 (분위기만 같으면 안 꺼냄). 반복 확인된 교훈을 앞에
 export function recall(market, tags = []) {
+  const sc0 = lessonScores(), base = tradeAvg();
   const all = lessons().filter(l => !l.agent);
-  const sc = l => (l.market === market ? 2 : 0) + (l.tags || []).filter(t => tags.includes(t)).length;
-  return all.map((l, i) => ({ l, s: sc(l), i, n: lessonSupport(l, all) })).filter(x => x.s > 0)
+  const live = alive(all, sc0, base);
+  const sc = l => (l.market === market ? 2 : 0) + (l.tags || []).filter(t => tags.includes(t)).reduce((s, t) => s + (GENERIC_TAGS.has(t) ? 0.25 : 1), 0);
+  return live.map((l, i) => ({ l, s: sc(l), i, n: lessonSupport(l, all) })).filter(x => x.s >= 1)
     .sort((a, b) => (b.n >= LESSON_FIRM) - (a.n >= LESSON_FIRM) || b.s - a.s || b.i - a.i).slice(0, 3).map(x => ({ ...x.l, support: x.n }));
 }
 
@@ -99,9 +133,11 @@ export function agentStats(list = preds()) {
   }
   return out;
 }
-// 직원 개인 교훈 (가장 최근 3개)
-// 직원 개인 교훈 (가장 최근 3개). 그 직원 교훈이 LESSON_FIRM개 미만이면 전부 '참고'
-export function agentLessons(agent) { const ls = lessons().filter(l => l.agent === agent); return ls.slice(-3).map(l => ({ ...l, support: ls.length >= LESSON_FIRM ? LESSON_FIRM : 1 })); }
+// 직원 개인 교훈 (은퇴 안 한 것 중 가장 최근 3개). '반복 확인'은 그 직원 메모끼리 같은 결과·상황 태그가 겹친 게 3개 이상일 때만
+export function agentLessons(agent) {
+  const all = lessons().filter(l => l.agent === agent);
+  return alive(all, lessonScores(), tradeAvg()).slice(-3).map(l => ({ ...l, support: lessonSupport(l, all) }));
+}
 
 export function stats(mode) {
   const ts = trades().filter(t => t.mode === mode);

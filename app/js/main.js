@@ -403,7 +403,12 @@ function renderRecord() {
     + `<p class="note">손절로 팔 때는 손절선 가격과 비교하므로 급락 때 크게 나올 수 있어요. 유리하게 체결된 건 0으로 쳐서 보수적으로 계산합니다.</p>`
     : `<p class="empty">아직 실전 체결 기록이 없습니다. 5건이 쌓일 때까지는 설정값 ${engine.cfg.slippagePct}% + 호가 차이로 계산합니다.</p>`;
   const allL = J.lessons(), ls = allL.slice(-15).reverse();
-  $('#lessons').innerHTML = ls.map(l => { const n = l.agent ? (allL.filter(o => o.agent === l.agent).length >= J.LESSON_FIRM ? J.LESSON_FIRM : 1) : J.lessonSupport(l, allL.filter(o => !o.agent)); return `<div class="row"><span><b>${l.agent ? esc(nameOf(l.agent)) + ' · ' : ''}${esc(l.market.replace('KRW-', ''))}</b> <span class="muted">${esc(l.date)} · ${esc(l.outcome)} · ${n >= J.LESSON_FIRM ? `반복 확인${l.agent ? '' : ` ${n}회`}` : '참고(한두 번)'}</span><br>${esc(l.text)}</span></div>`; }).join('') || '<p class="empty">아직 교훈이 없습니다.</p>';
+  const lsc = J.lessonScores(), lbase = J.tradeAvg();
+  $('#lessons').innerHTML = ls.map(l => {
+    const n = J.lessonSupport(l, allL.filter(o => (o.agent || null) === (l.agent || null))), g = J.lessonGrade(l, lsc, lbase);
+    const sc = g.retired ? ` · <b style="color:#e66">🪦 은퇴 (${g.n}번 적용 · 평균 ${g.avg}%)</b>` : g.n ? ` · 🧪 ${g.n}번 적용 · 평균 ${g.avg >= 0 ? '+' : ''}${g.avg}%` : '';
+    return `<div class="row"${g.retired ? ' style="opacity:.55"' : ''}><span><b>${l.agent ? esc(nameOf(l.agent)) + ' · ' : ''}${esc(l.market.replace('KRW-', ''))}</b> <span class="muted">${esc(l.date)} · ${esc(l.outcome)} · ${n >= J.LESSON_FIRM ? `반복 확인 ${n}회` : '참고(한두 번)'}${sc}</span><br>${esc(l.text)}</span></div>`;
+  }).join('') || '<p class="empty">아직 교훈이 없습니다.</p>';
 }
 
 // 🧪 반등 전략 테스트 결과

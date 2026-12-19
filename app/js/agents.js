@@ -10,7 +10,7 @@ import { SPECS } from '../vendor/tradingagents-specs.mjs';
 import { isScalp, SCALP } from './sim.js';
 import { community, hasCommunity } from './community.js';
 import { nameOf, rosterKo } from './names.js';
-import { slipPct, STRONG } from './journal.js';
+import { slipPct, STRONG, sitTags } from './journal.js';
 // 확신도: AI가 0~1로 답해도 0~100으로 (0.66 → 66)
 export const pct100 = x => clamp(x > 0 && x <= 1 ? x * 100 : x, 0, 100);
 const VERDICT_KO = { BUY: '매수', HOLD: '관망', AVOID: '회피' };
@@ -402,7 +402,7 @@ export async function runResearch(llm, ctx, io) {
     if (sc && ctx.scout && top.total >= need + STRONG.margin) await ctx.scout(pick, top.total, need).catch(e => io.say('BLITZ', `선발대 매수 중 문제: ${e.message}`));
     const myEv = ev.filter(e => e.market === top.market || e.market === '*');
     const evText = myEv.map(e => `[${e.id}] ${e.text}`).join('\n');
-    const lessons = io.recall(top.market, [v.regime, pick.f.trend1h === 'up' ? 'uptrend' : 'downtrend']);
+    const lessons = io.recall(top.market, [v.regime, pick.f.trend1h === 'up' ? 'uptrend' : 'downtrend', ...sitTags(pick)]);
     const dataText = `대상: ${pick.name} (${pick.market})\n수치: ${JSON.stringify(fmtPick(pick))}\n근거 목록:\n${evText}\n시장 분위기: ${v.regime}\n지난 거래에서 배운 점:\n${lessonsText(lessons)}`;
 
     // 3) BULL ↔ BEAR
@@ -649,10 +649,10 @@ export async function recheckWait(llm, ctx, w, pick) {
 // 거래가 끝나면 ZEN이 교훈을 한 줄 남깁니다 (TradingAgents의 reflection)
 export async function reflect(llm, trade) {
   const r = await llm.ask({
-    system: '당신은 픽셀 트레이딩 펌의 리서치 매니저 ZEN입니다. 끝난 거래를 돌아보고 다음에 쓸 교훈을 한국어 한두 문장으로 남깁니다. 결과론이 아니라, 당시 근거 중 무엇이 맞고 틀렸는지에 집중합니다. 그리고 views 에 의견이 있는 직원마다, 그 직원이 다음에 고칠 점이나 잘한 점을 한 문장씩 agents 에 남깁니다.',
+    system: '당신은 픽셀 트레이딩 펌의 리서치 매니저 ZEN입니다. 끝난 거래를 돌아보고 다음에 쓸 교훈을 한국어 한두 문장으로 남깁니다. 결과론이 아니라, 당시 근거 중 무엇이 맞고 틀렸는지에 집중합니다. 그리고 agents 에 직원별 메모를 한 문장씩 남깁니다 (다음에 고칠 점이나 잘한 점, 데이터로 확인되는 것만): views 에 의견이 있는 애널리스트·강세(BULL)·약세(BEAR)와 함께, 결정한 사람은 꼭 봅니다: ZEN(당신의 판정과 위험 코드가 맞았나), BLITZ(성안: 손절 폭 stopPct0·목표 targetPct0 가 이 코인 흔들림에 맞았나, 최고 수익 maxPct 대비 목표가 너무 멀거나 가까웠나), ACE(준혁: 확신 conf 와 결과가 맞았나), WATCH(지훈: 판 이유 why·보유 시간 holdMin·최고 수익 maxPct 로 보아 너무 일찍/늦게 팔았나). 선발대·맛보기처럼 그 사람이 관여하지 않은 거래면 건너뜁니다. sit 는 매수 때 상황 태그입니다.',
     user: `거래 기록: ${JSON.stringify(trade)}`,
     who: 'ZEN',
-    schema: obj({ lesson: str, tags: arr(str), agents: arr(obj({ agent: { type: 'string', enum: ['NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'BULL', 'BEAR'] }, note: str })) }), effort: 'low', maxTokens: 3000,
+    schema: obj({ lesson: str, tags: arr(str), agents: arr(obj({ agent: { type: 'string', enum: ['NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'BULL', 'BEAR', 'ZEN', 'BLITZ', 'ACE', 'WATCH'] }, note: str })) }), effort: 'low', maxTokens: 3000,
   });
   return r.json;
 }
@@ -672,7 +672,7 @@ export async function runSellMeeting(llm, ctx, data, choices, io = {}) {
 - guard: 민호(리스크팀 보수형)의 의견. 잃을 수 있는 것: 손절선까지 거리, 체결 밀림, 비트코인 흐름, 호가 쏠림, 이미 번 수익 지키기.
 - decision: 지훈(보유 감시)이 두 의견을 듣고 결정. 뜻: SELL_ALL 전부 팔기 · SELL_HALF 절반 팔고 나머지는 본전 위 손절선 · LET_RUN 목표가에서 번 돈을 잠그고(손절선을 목표가 근처로) 최고가를 따라 더 들고 가기 · HOLD_MORE 20분 점검 기준엔 못 미쳤지만 5분만 더 보기(손절선을 현재가 -0.5%까지 올림, 한 번만) · RAISE_STOP 손절선만 올리기(stop_price 에 지금 손절선보다 높고 현재가보다 낮은 값) · HOLD 신호가 속임수라 그대로.
 고민되면 번 돈을 지키는 쪽을 고르세요. 손실 중인 코인을 "버티면 오르겠지"로 들고 가지 마세요. 숫자는 지어내지 마세요.`,
-      user: `보유 코인 상황 (코드가 계산):\n${JSON.stringify(data)}\n\n고를 수 있는 결정: ${choices.join(', ')}\nstop_price 는 RAISE_STOP·LET_RUN 일 때만 쓰고 나머지는 0. summary 는 지훈의 말풍선용 한 문장.`,
+      user: `보유 코인 상황 (코드가 계산):\n${JSON.stringify(data)}\n\n고를 수 있는 결정: ${choices.join(', ')}\nstop_price 는 RAISE_STOP·LET_RUN 일 때만 쓰고 나머지는 0. summary 는 지훈의 말풍선용 한 문장.${data.lessons ? ' lessons 는 비슷한 지난 거래의 교훈입니다 (참고: 지금 숫자와 부딪히면 숫자를 따름).' : ''}`,
       schema: obj({ blitz: str, guard: str, decision: { type: 'string', enum: choices }, stop_price: num, summary: str }),
       effort: 'low', maxTokens: 800, noThink: true, model: SELL_MODEL, who: 'WATCH',
     });

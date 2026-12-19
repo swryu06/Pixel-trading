@@ -683,13 +683,15 @@ export class Engine {
       const ctx = {
         cfg: this.cfg, snap, needConf: this.needConf(), strongOn: J.strongOn(this.cfg), day: this.st.day, openCount: this.st.positions.length,
         window: toHM(ph.end), minutesLeft: ph.minutesLeft, today: ph.kst.date,
-        weights: J.agentStats(), agentLessons: a => J.agentLessons(a),
+        weights: J.agentStats(), agentLessons: a => seen(J.agentLessons(a)),
         newsCache: S.load('newsCache', null), saveNews: c => S.save('newsCache', c),
         reuse: { get: who => S.load('reuse', {})[who] || null, set: (who, r) => { const all = S.load('reuse', {}); all[who] = r; S.save('reuse', all); } },
         ...(snap.scalpRef ? { tapeRead: () => readTape(this.api, snap.picks) } : {}),
         ...(snap.scalpRef && this.cfg.mode !== 'hand' && this.cfg.scout !== false ? { scout: (pick, total, need) => this.scout(pick, total, need) } : {}),
       };
       this.scoutId = null; this.stageWho = 'SIM';
+      // 🧪 이번 회의에서 직원들에게 보여 준 교훈 (나중에 이 회의로 산 거래 결과로 교훈을 채점)
+      const shown = new Set(), seen = ls => { for (const l of ls) shown.add(J.lessonKey(l)); return ls; };
       let step = 0;
       const lines = [{ who: 'TARO', text: opening }];
       this.meetingLines = lines;
@@ -698,9 +700,11 @@ export class Engine {
         busy: (a, on) => { if (on) this.stageWho = a; this.ui.busy(a, on); },
         note: (a, n) => this.ui.note?.(a, n),
         gather: (froms, to) => this.ui.gather?.(froms, to),
-        recall: (m, tags) => J.recall(m, tags),
+        recall: (m, tags) => seen(J.recall(m, tags)),
       };
       const res = await runResearch(this.llm, ctx, io);
+      res.lessonIds = [...shown];
+      for (const x of [...(res.waits || []), ...(res.others || [])]) if (x) x.lessonIds = res.lessonIds;
       this.st.lastMeet = { at: Date.now(), decision: res.decision, picks: snap.picks.map(p => ({ m: p.market, px: p.ticker.price, atr: p.f.atrPct })) };
       this.ui.result(res);
       S.append('meetings', { at: Date.now(), name: res.name || res.board?.[0]?.name || '', decision: res.decision, lines: lines.map(l => ({ who: l.who, text: String(l.text).slice(0, 600) })) });
@@ -832,7 +836,7 @@ export class Engine {
       zen: { thesis: w.zen?.thesis || '', invalidation: w.zen?.invalidation || '', key_evidence: w.zen?.key_evidence || [] },
       debate: [{ who: 'BULL', text: w.bull }, { who: 'BEAR', text: w.bear }],
       analysts: { t: it(w.views.t), d: it(w.views.d), n: it(w.views.n), l: it(w.views.l), v: it(w.views?.v) },
-      via: w.kind === 'breakout' ? 'wbreak' : 'wait',
+      via: w.kind === 'breakout' ? 'wbreak' : 'wait', lessonIds: w.lessonIds || [],
     };
     const tag = (await this.propose(res)) || 'buy';
     J.addOutcome(tag === 'buy' || tag === 'probe' ? 'wait' + tag : tag);
@@ -883,6 +887,7 @@ export class Engine {
       reasons: { bull: res.debate.filter(d => d.who === 'BULL').map(d => d.text).pop(), bear: res.debate.filter(d => d.who === 'BEAR').map(d => d.text).pop() },
       evidence: res.zen.key_evidence, plan: res.plan, regime: res.regime,
       views: Object.fromEntries([['TARO', res.analysts.t], ['DIANA', res.analysts.d], ['NOVA', res.analysts.n], ['LEVI', res.analysts.l], ['VIBE', res.analysts.v], ['TAPE', res.analysts.k]].map(([a, r]) => { const it = (r?.items || []).find(i => i.market === res.market); return [a, it ? `${it.score}점 ${it.view}` : '']; }).map(([a, x]) => a === 'VIBE' ? [a, `${res.regime}${x ? ' · ' + x : ''}`] : [a, x]).concat([ ['BULL', res.debate.filter(d => d.who === 'BULL').map(d => d.text).pop() || ''], ['BEAR', res.debate.filter(d => d.who === 'BEAR').map(d => d.text).pop() || '']])),
+      sit: J.sitTags(res.pick), lessonIds: res.lessonIds || [],
       createdAt: Date.now(), expiresAt: Date.now() + this.cfg.approvalTimeoutMin * 60e3, scalp, via: res.via || this.via || 'meet', ...(scoutPos ? { topUp: scoutPos.id } : {}),
       status: 'blocked', humanQA: [{ q: `${probe ? '🧪 맛보기 ' : ''}${res.name} ${sz.krw.toLocaleString()}원 매수 (손절 -${sz.stopPct}%, 목표 +${sz.targetPct}%)`, askedAt: new Date().toISOString() }],
     };
@@ -915,7 +920,7 @@ export class Engine {
       guard: { size_multiplier: r.guard?.size_multiplier ?? 1, premortem: r.guard?.premortem || '' },
       ace: { decision: 'BUY', confidence: this.needConf() },
       zen: { thesis: r.zen?.thesis || '', invalidation: r.zen?.invalidation || '', key_evidence: r.zen?.key_evidence || [] },
-      debate: r.debate || [], analysts: r.analysts || {}, via: 'timing',
+      debate: r.debate || [], analysts: r.analysts || {}, via: 'timing', lessonIds: r.lessonIds || [],
     };
     const tag = (await this.propose(res)) || 'probe';
     return tag === 'probe' || tag === 'buy' ? 'timing' : tag;
@@ -1022,14 +1027,14 @@ export class Engine {
       if (scoutPos) { // 🚩 선발대와 합쳐 한 포지션으로 (평균 단가·새 계획의 손절·목표, 20분 점검은 지금부터)
         const qty = scoutPos.qty + f.qty, entry = (scoutPos.entry * scoutPos.qty + f.avg * f.qty) / qty;
         const st2 = Math.max(entry * (1 - p.stopPct / 100), wasScout ? 0 : Math.min(scoutPos.stop, entry * 0.999)); // ➕ 추가 매수면 올려 둔 손절선은 지킴 (평균 단가 위로는 안 감)
-        Object.assign(scoutPos, { qty, entry, cost: scoutPos.cost + f.cost, origCost: (scoutPos.origCost || scoutPos.cost) + f.cost, origQty: (scoutPos.origQty || scoutPos.qty) + f.qty, stop: st2, initStop: Math.min(st2, entry * (1 - p.stopPct / 100)), target: entry * (1 + p.targetPct / 100), openedAt: Date.now(), scout: false, met: {}, ran: false, extendUntil: 0, beDone: false, lastMeet: 0, conf: p.conf, probe: !!p.probe, thesis: p.thesis, invalidation: p.invalidation, regime: p.regime, views: p.views, checked: false, peak: null });
+        Object.assign(scoutPos, { qty, entry, cost: scoutPos.cost + f.cost, origCost: (scoutPos.origCost || scoutPos.cost) + f.cost, origQty: (scoutPos.origQty || scoutPos.qty) + f.qty, stop: st2, initStop: Math.min(st2, entry * (1 - p.stopPct / 100)), target: entry * (1 + p.targetPct / 100), openedAt: Date.now(), scout: false, met: {}, ran: false, extendUntil: 0, beDone: false, lastMeet: 0, conf: p.conf, probe: !!p.probe, thesis: p.thesis, invalidation: p.invalidation, regime: p.regime, views: p.views, sit: p.sit || scoutPos.sit || [], lessonIds: [...new Set([...(scoutPos.lessonIds || []), ...(p.lessonIds || [])])], checked: false, peak: null });
         this.prices[p.market] = now; this.save();
         this.ui.say('BLITZ', `${wasScout ? '🚩' : '➕'} ${p.name} ${wasScout ? '선발대에 이어' : '가진 코인에'} ${f.qty.toFixed(6)}개를 더 샀습니다. 합계 평균 ${Math.round(entry).toLocaleString()}원 · 손절 ${Math.round(st2).toLocaleString()} · 목표 ${Math.round(scoutPos.target).toLocaleString()} · ${SCALP.checkMin}분 점검`);
         this.ui.fx('buy');
         return;
       }
       if (this.autoOn && answer !== '승인') this.st.auto.bought += 1;
-      this.st.positions.push({ id: p.id, auto: answer !== '승인', scalp: !!p.scalp, market: p.market, name: p.name, qty: f.qty, entry: f.avg, cost: f.cost, stop, initStop: stop, target, openedAt: Date.now(), mode: this.cfg.mode, conf: p.conf, probe: !!p.probe, via: p.via || 'meet', thesis: p.thesis, invalidation: p.invalidation, regime: p.regime, views: p.views });
+      this.st.positions.push({ id: p.id, auto: answer !== '승인', scalp: !!p.scalp, market: p.market, name: p.name, qty: f.qty, entry: f.avg, cost: f.cost, stop, initStop: stop, target, openedAt: Date.now(), mode: this.cfg.mode, conf: p.conf, probe: !!p.probe, via: p.via || 'meet', thesis: p.thesis, invalidation: p.invalidation, regime: p.regime, views: p.views, sit: p.sit || [], lessonIds: p.lessonIds || [] });
       this.prices[p.market] = now;
       this.save();
       this.ui.say('BLITZ', `${p.name} ${f.qty.toFixed(6)}개를 평균 ${Math.round(f.avg).toLocaleString()}원에 샀습니다. 손절 ${Math.round(stop).toLocaleString()} · 목표 ${Math.round(target).toLocaleString()}${p.scalp ? ` · ${SCALP.checkMin}분 점검` : ''}`);
@@ -1087,13 +1092,15 @@ export class Engine {
       const pct = pnl / (pos.origCost || pos.cost) * 100; // 수수료·절반 익절까지 합친 실제 수익률
       this.ui.say('BLITZ', f.gone ? `${pos.name}은 이미 계좌에 없어서 기록만 정리했습니다.` : `${label}: ${pos.name} ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}% (${Math.round(pnl).toLocaleString()}원, 수수료 포함)`);
       this.ui.fx(pnl >= 0 ? 'win' : 'lose');
-      const trade = { at: new Date().toISOString(), market: pos.market, name: pos.name, entry: pos.entry, exit: f.avg, pnl: Math.round(pnl), pct: +pct.toFixed(2), why, holdMin: Math.round((Date.now() - pos.openedAt) / 60e3), conf: pos.conf, probe: !!pos.probe, thesis: pos.thesis, invalidation: pos.invalidation, regime: pos.regime, mode: pos.mode, auto: !!pos.auto, views: pos.views, ...(pos.via ? { via: pos.via } : {}), ...(pos.scoutBuy ? { scout: true } : {}) };
-      if (!f.gone) J.logTrade(trade);
+      const trade = { at: new Date().toISOString(), market: pos.market, name: pos.name, entry: pos.entry, exit: f.avg, pnl: Math.round(pnl), pct: +pct.toFixed(2), why, holdMin: Math.round((Date.now() - pos.openedAt) / 60e3), conf: pos.conf, probe: !!pos.probe, thesis: pos.thesis, invalidation: pos.invalidation, regime: pos.regime, mode: pos.mode, auto: !!pos.auto, views: pos.views, ...(pos.via ? { via: pos.via } : {}), ...(pos.scoutBuy ? { scout: true } : {}),
+        sit: pos.sit || [], maxPct: pos.maxPx ? +((pos.maxPx / pos.entry - 1) * 100).toFixed(2) : null,
+        stopPct0: pos.initStop ? +((1 - pos.initStop / pos.entry) * 100).toFixed(2) : null, targetPct0: pos.target ? +((pos.target / pos.entry - 1) * 100).toFixed(2) : null };
+      if (!f.gone) { J.logTrade(trade); J.scoreLessons(pos.lessonIds, trade.pct); }
       if (!f.gone && this.llm.ready && this.st.day.aiKRW < this.cfg.aiDailyBudgetKRW) {
         reflect(this.llm, trade).then(r => {
-          J.addLesson({ date: this.ph().kst.date, market: pos.market, outcome: pnl >= 0 ? '수익' : '손실', text: r.lesson, tags: [...new Set([...(r.tags || []), pos.regime].filter(Boolean))] });
+          J.addLesson({ date: this.ph().kst.date, market: pos.market, outcome: pnl >= 0 ? '수익' : '손실', text: r.lesson, tags: [...new Set([...(pos.sit || []), ...(r.tags || []), pos.regime].filter(Boolean))] });
           this.ui.say('ZEN', `교훈 메모: ${r.lesson}`);
-          for (const x of r.agents || []) if (x.note) J.addLesson({ date: this.ph().kst.date, market: pos.market, outcome: pnl >= 0 ? '수익' : '손실', text: x.note, agent: x.agent, tags: [] });
+          for (const x of r.agents || []) if (x.note) J.addLesson({ date: this.ph().kst.date, market: pos.market, outcome: pnl >= 0 ? '수익' : '손실', text: x.note, agent: x.agent, tags: [...new Set([...(pos.sit || []), pos.regime].filter(Boolean))] });
         }).catch(() => {});
       }
     } catch (e) {
@@ -1152,7 +1159,11 @@ export class Engine {
         last10x1m: (c1 || []).slice(0, 10).map(k => ({ t: String(k.candle_date_time_kst).slice(11, 16), close: +k.trade_price, chgPct: +((+k.trade_price / +k.opening_price - 1) * 100).toFixed(2), valueKRW: Math.round(+k.candle_acc_trade_price) })),
         book, btc5mPct: b0 && b1 ? +((b1 / b0 - 1) * 100).toFixed(2) : null,
       };
-      const ctx = { cfg: this.cfg, window: toHM(ph.end), minutesLeft: ph.minutesLeft, weights: J.agentStats(), agentLessons: a => J.agentLessons(a) };
+      // 🧪 매도 회의에서 보여 준 교훈도 이 거래 결과로 채점 (지훈·성안·민호 개인 메모 + 같은 코인·상황 교훈)
+      const seenL = ls => { pos.lessonIds = [...new Set([...(pos.lessonIds || []), ...ls.map(J.lessonKey)])]; return ls; };
+      const common = seenL(J.recall(pos.market, pos.sit || []));
+      if (common.length) data.lessons = common.map(l => `[${(l.support || 1) >= J.LESSON_FIRM ? '반복 확인' : '참고'}] ${l.outcome}: ${l.text}`);
+      const ctx = { cfg: this.cfg, window: toHM(ph.end), minutesLeft: ph.minutesLeft, weights: J.agentStats(), agentLessons: a => seenL(J.agentLessons(a)) };
       const io = { say: (a, t) => this.ui.say(a, t), busy: (a, on) => this.ui.busy(a, on) };
       dec = await Promise.race([runSellMeeting(this.llm, ctx, data, choices, io), new Promise((_, no) => setTimeout(() => no(new Error('회의가 너무 길어짐')), SELL.timeoutMs))]);
     } catch (e) {
