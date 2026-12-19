@@ -21,8 +21,11 @@ import { INSTALL_SH } from './relay-script.js';
 import { reviewState, rules as allRules, newTrades, REVIEW } from './review.js';
 import { upGateStats, TAG_KO } from './upgate.js';
 import { confirmStats, confirmOff, beTune, CONFIRM } from './entry.js';
+import { duelStats } from './duel.js';
+import { lastBacktest, saveBacktest, btTrades, runGrid, openedOf, kstTo as btTo } from './backtest.js';
 import { makeBackup, restoreBackup } from './backup.js';
 import { roundTripPct } from './risk.js';
+import { normCandles } from './ta.js';
 import { ChartView, chartCoins, UNITS } from './chart.js';
 
 const $ = s => document.querySelector(s);
@@ -135,6 +138,39 @@ function popNext() {
 window.__pxPop = pxPop; // 테스트용
 
 // 📸 한 장 요약: 캡처 한 장으로 핵심 숫자 전부
+// 🧪 출구 규칙 백테스트: 지난 스캘핑 매수 시점들에 손절·목표·본전 보호·20분 점검 조합을 1분봉으로 다시 돌림 (AI 0원)
+const BT = { minN: 15, max: 120 };
+let btBusy = false;
+const btName = r => `손절 ×${r.stopX} · 목표 ×${r.tgtX} · 본전 ${r.beR}R · 20분 점검 ${r.check ? '켬' : '끔'}`;
+function renderBacktest() {
+  const el = $('#btcard'); if (!el) return;
+  const b = lastBacktest(), cav = v => v == null ? '—' : (v > 0 ? '+' : '') + v + '%';
+  if (!b) { el.innerHTML = `<p class="empty">아직 돌려 본 적이 없습니다. 끝난 스캘핑 거래 ${BT.minN}건부터 돌릴 수 있어요.</p>`; return; }
+  const when = new Date(b.at + 9 * 3600e3).toISOString().slice(5, 16).replace('T', ' ');
+  const top = b.rows.slice(0, 5), gap = b.base && b.actual.avg != null ? +(b.base.avg - b.actual.avg).toFixed(2) : null;
+  el.innerHTML = `<p class="note">${when} · 거래 ${b.n}건 (1분봉 · 수수료 포함)</p><table class="sb"><tr><th>조합</th><th>평균</th><th>승률</th></tr>`
+    + [...top, ...(b.base && !top.includes(b.base) ? [b.base] : [])].map(r => `<tr${r.key === b.base?.key ? ' style="font-weight:bold"' : ''}><td>${r.key === b.base?.key ? '📌 지금 규칙 · ' : ''}${btName(r)}</td><td class="${signCls(r.avg)}">${cav(r.avg)}</td><td>${r.win ?? '—'}%</td></tr>`).join('') + '</table>'
+    + `<p class="note">정확도 확인: 지금 규칙 다시 돌린 값 ${cav(b.base?.avg)} vs 실제 결과 ${cav(b.actual.avg)}${gap != null ? (Math.abs(gap) <= 0.3 ? ' → ✓ 거의 같아요 (믿을 만함)' : ` → 차이 ${cav(gap)} (실제 체결 미끄러짐·회의 중 매도 때문, 참고만)`) : ''}<br>${b.rows[0] && b.base && b.rows[0].avg - b.base.avg >= 0.1 ? `💡 1등 조합이 지금보다 거래당 ${cav(+(b.rows[0].avg - b.base.avg).toFixed(2))}. 30건 넘게 쌓이고 계속 1등이면 바꿔 볼 만해요 (자동으로 바꾸지 않음).` : '✓ 지금 규칙이 1등과 큰 차이 없어요.'}</p>`;
+}
+async function runBacktest() {
+  if (btBusy) return;
+  const mode = engine.cfg.mode === 'live' ? 'live' : 'dry';
+  const ts = btTrades(J.trades().filter(t => (t.mode || 'dry') === mode)).slice(-BT.max);
+  const btn = $('#bt-run');
+  if (ts.length < BT.minN) { btn.textContent = `거래 ${ts.length}/${BT.minN}건 · 아직 부족해요`; return; }
+  btBusy = true; const bars = {};
+  try {
+    for (let i = 0; i < ts.length; i++) {
+      const t = ts[i]; btn.textContent = `🧪 1분봉 받는 중 ${i + 1}/${ts.length}`;
+      try { bars[t.at + t.market] = normCandles(await engine.api.candles(t.market, 1, 200, btTo(openedOf(t) + 130 * 60e3))); } catch {}
+      await new Promise(r => setTimeout(r, 120));
+    }
+    const r = runGrid(ts, t => bars[t.at + t.market], roundTripPct(engine.cfg), undefined, beTune().r);
+    if (r.n) saveBacktest(r);
+    btn.textContent = r.n ? '🧪 다시 돌리기' : '1분봉을 못 받았어요. 잠시 뒤 다시';
+    renderBacktest();
+  } finally { btBusy = false; }
+}
 function openOnePage() {
   const mode = engine.cfg.mode, s = J.stats(mode), rt = roundTripPct(engine.cfg);
   const ts = J.trades().filter(t => t.mode === mode), wins = ts.filter(t => t.pnl > 0), loss = ts.filter(t => t.pnl <= 0);
@@ -474,6 +510,12 @@ function renderRecord() {
   $('#confirmcard').innerHTML = `<h3>⏳ 확인 매수</h3>` + (cs.n ? `<div class="grid3"><div><span>확인 매수 결과</span><b class="${signCls(cs.mine)}">${cav(cs.mine)}</b><span>${cs.n}건 (산 것 ${cs.buys} · 취소 ${cs.cancels})</span></div><div><span>바로 샀다면</span><b class="${signCls(cs.now)}">${cav(cs.now)}</b><span>같은 규칙</span></div><div><span>차이</span><b class="${signCls(cs.diff)}">${cav(cs.diff)}</b><span>취소해서 피한 손실 ${cs.cancelSaved}건</span></div></div>` : `<p class="empty">아직 채점된 확인 매수가 없습니다${cs.wait ? ` (채점 대기 ${cs.wait}건)` : ''}.</p>`)
     + `<p class="note">${cof?.until ? `⛔ ${esc(cof.why)} → ${new Date(cof.until).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', hourCycle: 'h23' })}까지 바로 사기` : cs.n < CONFIRM.minN ? `채점 ${cs.n}/${CONFIRM.minN}건 · 힘이 확실해서 확인 없이 산 것 ${cs.skipped}건` : cs.diff >= 0 ? '✓ 확인 매수가 바로 사기보다 나아요.' : '다음 판단 때 쉼'}</p>`
     + `<h3>🛟 본전 보호 시점: 지금 ${bt.r}R</h3><table class="sb"><tr><th>시점</th><th>평균</th><th>승률</th></tr>${bt.rows.map(x => `<tr${x.r === bt.r ? ' style="font-weight:bold"' : ''}><td>${x.r}R${x.r === 1 ? ' (예전)' : ''}</td><td class="${signCls(x.avg)}">${bt.n ? cav(x.avg) : '—'}</td><td>${bt.n ? x.win + '%' : '—'}</td></tr>`).join('')}</table><p class="note">${esc(bt.why)} (최근 ${bt.n}건을 1분봉으로 다시 돌린 값)</p>`;
+  const dv = duelStats(), dc = (v, w, nm, sub) => `<div><span>${nm}</span><b class="${signCls(v)}">${cav(v)}</b><span>${sub}${w != null ? ` · 승률 ${w}%` : ''}</span></div>`;
+  $('#duelcard').innerHTML = (dv.bought.n || dv.skipped.n ? `<h3>AI가 산 회의 ${dv.bought.n}번</h3><div class="grid3">${dc(dv.bought.ai, dv.bought.aiWin, '🤖 AI가 고른 코인', '실제 고른 것')}${dc(dv.bought.code, dv.bought.codeWin, '🔢 코드 1등이었다면', '같은 출구 규칙')}<div><span>둘이 다를 때</span><b>${dv.bought.aiBetter}:${dv.bought.codeBetter}</b><span>AI 승:코드 승 (같은 코인 ${dv.bought.same})</span></div></div>`
+    + `<h3>AI가 안 산 회의 중 코드 1등이 기준 넘음 ${dv.skipped.n}번</h3><div class="grid3">${dc(dv.skipped.code, dv.skipped.codeWin, '🔢 코드 1등을 샀다면', '1시간 안')}${dc(0, null, '💤 안 삼 (현금)', '그대로 둠')}<div><span>채점 대기</span><b>${dv.wait}</b><span>회의</span></div></div>`
+    + `<p class="note">${dv.bought.n >= 20 ? (dv.bought.ai >= dv.bought.code ? '✓ AI가 코드 1등보다 잘 고르고 있어요.' : '△ 코드 1등을 그냥 샀으면 더 나았어요. AI 고르기를 다시 볼 때예요.') : 'AI가 산 회의 20번부터 판단해요.'}${dv.skipped.n >= 20 ? (dv.skipped.code > 0 ? ' · AI가 거른 코드 1등이 평균 이득이었어요 (너무 깐깐할 수 있음).' : ' · ✓ AI가 거른 코드 1등은 평균 손해였어요 (잘 거름).') : ''}</p>`
+    : `<p class="empty">아직 채점된 회의가 없습니다${dv.wait ? ` (채점 대기 ${dv.wait}회의)` : ''}. 회의 1시간 뒤 채점됩니다.</p>`);
+  renderBacktest();
   const ugAll = ['upbit', 'breakout'].map(k => [k, upGateStats(undefined, roundTripPct(engine.cfg), k)]), ugc = (x, nm) => `<div><span>${nm}</span><b class="${signCls(x.avg)}">${cav(x.avg)}</b><span>${x.n}건 · 비용보다 오름 ${x.up ?? '—'}%</span></div>`;
   $('#upgatecard').innerHTML = ugAll.map(([kk, ug]) => `<h3>${kk === 'upbit' ? '📈 업비트 선행' : '⚡ 박스 돌파'}</h3>` + (ug.pass.n + ug.block.n ? `<div class="grid3">${ugc(ug.pass, '통과 → 30분 뒤')}${ugc(ug.block, '막음 → 30분 뒤')}<div><span>채점 대기</span><b>${ug.wait}</b><span>건</span></div></div>`
     + (ug.reasons.length ? `<table class="sb"><tr><th>막은 이유</th><th>횟수</th><th>30분 뒤</th></tr>${ug.reasons.map(x => `<tr><td>${esc(TAG_KO[x.k] || x.k)}</td><td>${x.n}</td><td class="${signCls(x.avg)}">${cav(x.avg)}</td></tr>`).join('')}</table>` : '')
@@ -570,6 +612,7 @@ async function renderChart(fresh = false) {
 }
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
 $('#onepage-btn').onclick = () => openOnePage();
+$('#bt-run').onclick = () => runBacktest();
 $('#bk-save').onclick = () => saveBackup().catch(e => { $('#bk-msg').textContent = `✗ ${e.message}`; });
 $('#bk-load').onclick = () => $('#bk-file').click();
 $('#bk-file').onchange = e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) loadBackup(f); };

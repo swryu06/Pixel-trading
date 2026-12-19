@@ -24,6 +24,7 @@ import { gateState, applyGate } from './meetgate.js';
 import { needConfirm, confirmStep, logConfirm, confirmOff, confirmDue, scoreConfirm, saveConfirmScore, CONFIRM, beTune, beSims, beSimFor, saveBeSim, BE, kstTo } from './entry.js';
 import { upGateCheck, logUpGate, dueUpGate, scoreUpGateOne, reasonTag } from './upgate.js';
 import { scalpFeatures } from './ta.js';
+import { duelOf, logDuel, duelDue, scoreDuel, saveDuel } from './duel.js';
 export const MIN_HOLD_MIN = 30; // 이보다 짧게 들고 가야 하면 회의 안 함 (기본 '반납 60분 전 신규 금지 · 30분 전 정리'와 같은 선)
 export const PROBE_MULT = 0.25; // 맛보기 매수 크기 (평소 대비)
 // ➕ 가진 코인 추가 매수: 회의가 다시 BUY 면 더 삼. 물타기(손실 중 추가)는 안 함. 한 코인 합계는 maxPositionPct 안
@@ -570,6 +571,11 @@ export class Engine {
       const bars = normCandles(await this.api.candles(e.m, 1, 200, kstTo(Math.min(now, e.at + 130 * 60e3))));
       saveConfirmScore(e.at, e.m, scoreConfirm(e, bars, rt));
     }
+    for (const d of duelDue(now).slice(0, 3)) {
+      const cache = {}, to = kstTo(Math.min(now, d.at + 130 * 60e3));
+      for (const m of new Set([d.top, d.ai].filter(Boolean))) cache[m] = normCandles(await this.api.candles(m, 1, 200, to));
+      saveDuel(d.at, scoreDuel(d, m => cache[m], rt), now);
+    }
     const have = beSims();
     const todo = J.trades().filter(t => t.opened && t.mode !== 'hand' && t.stopPct0 && !have[t.at + t.market] && now - Date.parse(t.at) > 2 * 60e3 && now - Date.parse(t.opened) <= BE.maxAgeMin * 60e3).slice(-3);
     for (const t of todo) {
@@ -881,6 +887,8 @@ export class Engine {
       for (const x of [...(res.waits || []), ...(res.others || []), ...(res.extras || [])]) if (x) x.lessonIds = res.lessonIds;
       const top = res.board?.[0]?.total ?? null;
       this.st.lastMeet = { at: Date.now(), decision: res.decision, top, need: scoreNeed(res.regime), picks: snap.picks.map(p => ({ m: p.market, px: p.ticker.price, atr: p.f.atrPct })) };
+      // ⚔ 그림자 대결 기록: AI가 고른 코인 vs 코드 1등 (1시간 뒤 같은 출구 규칙으로 채점, 0원)
+      if (snap.scalpRef) { const bought = [res, ...(res.others || []), ...(res.extras || [])].find(r => r?.decision === 'BUY' && r.market); try { logDuel(duelOf(bought ? { ...res, decision: 'BUY', market: bought.market, name: bought.name, pick: bought.pick } : res, snap.picks, scoreNeed(res.regime))); } catch {} }
       // 🔁 토론까지 가서 사지 않은 코인 기록 (30분 동안 같은 가격이면 다시 토론 안 함)
       const now0 = Date.now(), rec = Object.fromEntries(Object.entries(this.st.recentNo || {}).filter(([, r]) => now0 - r.at <= NO_AGAIN_MIN * 60e3));
       for (const r of [res, ...(res.others || [])]) if (r?.market && r.pick && r.decision && r.decision !== 'BUY') rec[r.market] = { at: now0, px: r.pick.ticker.price, atr: r.pick.f?.atrPct ?? null };
