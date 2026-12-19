@@ -21,6 +21,7 @@ import * as S from './store.js';
 import { CircuitBreaker, openQuestion, waitsOnHuman } from '../vendor/upstream.mjs';
 import { registerSecrets } from './redact.js';
 import { gateState, applyGate } from './meetgate.js';
+import { needConfirm, confirmStep, logConfirm, confirmOff, confirmDue, scoreConfirm, saveConfirmScore, CONFIRM, beTune, beSims, beSimFor, saveBeSim, BE } from './entry.js';
 import { upGateCheck, logUpGate, dueUpGate, scoreUpGate, reasonTag } from './upgate.js';
 import { scalpFeatures } from './ta.js';
 export const MIN_HOLD_MIN = 30; // 이보다 짧게 들고 가야 하면 회의 안 함 (기본 '반납 60분 전 신규 금지 · 30분 전 정리'와 같은 선)
@@ -376,6 +377,8 @@ export class Engine {
       this.closeAsk(null, ph.phase !== 'trade' ? '매매 시간이 끝남' : '시간 초과');
       this.ui.say('ACE', `${pd.name} 제안이 승인 시간 안에 처리되지 않아 취소했습니다.`);
     }
+    if (this.st.pending?.confirm && Date.now() - (this.lastConfirm || 0) >= CONFIRM.everySec * 1e3) { this.lastConfirm = Date.now(); await this.checkConfirm().catch(e => this.log(`확인 매수 확인 실패: ${e.message}`)); }
+    if (Date.now() - (this.lastShadow || 0) > 5 * 60e3) { this.lastShadow = Date.now(); this.shadowScore().catch(() => {}); }
     // 3) 정기 분석 (브레이커 '주의' 단계면 간격 2배)
     const scalp = isScalp(this.cfg);
     const calm = this.cfg.calmSlow !== false ? calmOf(this.btcHist, this.st.lastMeet) : null;
@@ -538,6 +541,41 @@ export class Engine {
     seen[x.market] = now;
     const name = this.names?.[x.market] || x.market.slice(4);
     return { kind: 'upbit', focus: [{ market: x.market, name, lead: x }], who: 'DIANA', text: `📈 ${name}: 업비트가 1분 새 ${x.up1m > 0 ? '+' : ''}${x.up1m}% 먼저 올랐는데 빗썸은 ${x.bt1m > 0 ? '+' : ''}${x.bt1m}%예요. 두 거래소 가격 차이가 평소보다 ${(x.usualGapPct - x.gapPct).toFixed(2)}% 벌어져 바로 회의합니다.` };
+  }
+  // ⏳ 확인 매수: 10초마다 1분봉·시세로 사거나 취소
+  async checkConfirm(now = Date.now()) {
+    const p = this.st.pending, c = p?.confirm;
+    if (!c) return null;
+    const [r1, ts] = await Promise.all([this.api.candles(p.market, 1, 6), this.api.ticker(p.market)]);
+    const price = +ts?.[0]?.trade_price;
+    if (!price) return null;
+    const s = confirmStep(c, normCandles(r1), price, now);
+    if (!s.act) return null;
+    logConfirm({ at: c.since, m: p.market, name: p.name, px0: c.px0, stopPct: p.stopPct, targetPct: p.targetPct, outcome: s.act, buyAt: now, buyPx: price, why: s.why });
+    if (s.act === 'cancel') {
+      this.closeAsk(null, '확인 매수 취소');
+      J.addOutcome('confirm');
+      this.ui.say('SIM', `⏳ ${p.name} 확인 매수 취소: ${s.why}. 사지 않습니다 (바로 샀다면 어땠을지 1시간 뒤 채점).`);
+      return 'cancel';
+    }
+    delete p.confirm; p.price = price; this.save();
+    this.ui.say('SIM', `⏳ ${p.name} 확인됐어요 (${s.why}). 삽니다.`);
+    await this.approve(this.autoOn ? '자동 승인 (오토 모드)' : '자동 승인 (스캘핑)');
+    return 'buy';
+  }
+  // 그림자 채점 (5분마다, 공개 1분봉 · 0원): 확인 매수 vs 바로 샀다면 · 본전 보호 0.5R~1R
+  async shadowScore(now = Date.now()) {
+    const rt = roundTripPct(this.cfg);
+    for (const e of confirmDue(now).slice(0, 3)) {
+      const bars = normCandles(await this.api.candles(e.m, 1, 200));
+      saveConfirmScore(e.at, e.m, scoreConfirm(e, bars, rt));
+    }
+    const have = beSims();
+    const todo = J.trades().filter(t => t.opened && t.mode !== 'hand' && t.stopPct0 && !have[t.at + t.market] && now - Date.parse(t.at) > 2 * 60e3 && now - Date.parse(t.opened) <= BE.maxAgeMin * 60e3).slice(-3);
+    for (const t of todo) {
+      const bars = normCandles(await this.api.candles(t.market, 1, 200));
+      saveBeSim(t.at + t.market, beSimFor(t, bars, rt) || 'x');
+    }
   }
   // 🚧 업비트 선행 문턱 (시완, 0원): 회의 전에 늦었거나 질 확률 높은 신호는 거름. 통과·막힘 모두 30분 뒤 채점
   async upbitGate(ev, now = Date.now()) {
@@ -1075,6 +1113,19 @@ export class Engine {
     this.save();
     const tag = probe ? 'probe' : 'buy';
     if (probe && !res.forceProbe) this.ui.say('GUARD', `확신 ${res.ace.confidence}은 기준 ${need}에 조금 못 미쳐서 🧪 맛보기로 평소의 ${Math.round(sz.sizeK * 100)}% 금액만 제안합니다.`);
+    if ((this.autoOn || this.scalpAuto) && scalp && !scoutPos && this.cfg.confirmEntry !== false && this.cfg.mode !== 'hand') { // ⏳ 확인 매수
+      const nc = needConfirm(res.pick, { strong: !!res.strong, sit: this.st.pending.sit });
+      const off = nc && !nc.skip ? confirmOff() : null;
+      if (nc && !nc.skip && !off) {
+        this.st.pending.confirm = { since: Date.now(), px0: price, cancelPct: +Math.max(CONFIRM.cancelMin, sz.stopPct * CONFIRM.cancelR).toFixed(2) };
+        this.save();
+        const KO = { surge: '방금 급등', far_vwap: '평균 가격보다 많이 위', overheat: '과열' };
+        this.ui.say('SIM', `⏳ ${res.name}: 매수 결정이지만 꼭대기 위험(${nc.risky.map(x => KO[x]).join(' · ')})이 있어 최대 ${CONFIRM.maxMin}분 확인하고 삽니다. 1분봉이 버티면 사고, ${this.st.pending.confirm.cancelPct}% 밀리면 취소.`);
+        return tag;
+      }
+      if (nc?.skip) this.log(`⏳ 꼭대기 위험이 있지만 ${nc.skip}이라 확인 없이 바로 삽니다.`);
+      else if (off) this.log(`⏳ 확인 매수는 ${off.why}라 쉬는 중 → 바로 삽니다.`);
+    }
     if (this.autoOn || this.scalpAuto) {
       this.ui.say('ACE', `⚡ ${this.autoOn ? '오토 모드' : '스캘핑'}: ${res.name} ${sz.krw.toLocaleString()}원 ${scoutPos ? (scoutPos.scout ? '(🚩 선발대에 이어 더) ' : '(➕ 가진 코인에 추가) ') : ''}바로 삽니다. 손절 -${sz.stopPct}%, 목표 +${sz.targetPct}%${scalp ? `, ${SCALP.checkMin}분 점검` : ''}.`);
       await this.approve(this.autoOn ? '자동 승인 (오토 모드)' : '자동 승인 (스캘핑)'); return tag;
@@ -1215,7 +1266,7 @@ export class Engine {
         return;
       }
       if (this.autoOn && answer !== '승인') this.st.auto.bought += 1;
-      this.st.positions.push({ id: p.id, auto: answer !== '승인', scalp: !!p.scalp, market: p.market, name: p.name, qty: f.qty, entry: f.avg, cost: f.cost, stop, initStop: stop, target, openedAt: Date.now(), mode: this.cfg.mode, conf: p.conf, probe: !!p.probe, via: p.via || 'meet', thesis: p.thesis, invalidation: p.invalidation, regime: p.regime, views: p.views, gap: p.gap ?? null, fast: !!p.fast, sit: p.sit || [], lessonIds: p.lessonIds || [] });
+      this.st.positions.push({ id: p.id, ...(p.scalp ? { beR: beTune().r } : {}), auto: answer !== '승인', scalp: !!p.scalp, market: p.market, name: p.name, qty: f.qty, entry: f.avg, cost: f.cost, stop, initStop: stop, target, openedAt: Date.now(), mode: this.cfg.mode, conf: p.conf, probe: !!p.probe, via: p.via || 'meet', thesis: p.thesis, invalidation: p.invalidation, regime: p.regime, views: p.views, gap: p.gap ?? null, fast: !!p.fast, sit: p.sit || [], lessonIds: p.lessonIds || [] });
       this.prices[p.market] = now;
       this.save();
       this.ui.say('BLITZ', `${p.name} ${f.qty.toFixed(6)}개를 평균 ${Math.round(f.avg).toLocaleString()}원에 샀습니다. 손절 ${Math.round(stop).toLocaleString()} · 목표 ${Math.round(target).toLocaleString()}${p.scalp ? ` · ${SCALP.checkMin}분 점검` : ''}`);
@@ -1275,7 +1326,7 @@ export class Engine {
       this.ui.fx(pnl >= 0 ? 'win' : 'lose');
       const trade = { at: new Date().toISOString(), market: pos.market, name: pos.name, entry: pos.entry, exit: f.avg, pnl: Math.round(pnl), pct: +pct.toFixed(2), why, holdMin: Math.round((Date.now() - pos.openedAt) / 60e3), conf: pos.conf, probe: !!pos.probe, thesis: pos.thesis, invalidation: pos.invalidation, regime: pos.regime, mode: pos.mode, auto: !!pos.auto, views: pos.views, ...(pos.via ? { via: pos.via } : {}), ...(pos.scoutBuy ? { scout: true } : {}), ...(Number.isFinite(pos.gap) ? { gap: pos.gap } : {}), ...(pos.fast ? { fast: true } : {}),
         sit: pos.sit || [], maxPct: pos.maxPx ? +((pos.maxPx / pos.entry - 1) * 100).toFixed(2) : null,
-        stopPct0: pos.initStop ? +((1 - pos.initStop / pos.entry) * 100).toFixed(2) : null, targetPct0: pos.target ? +((pos.target / pos.entry - 1) * 100).toFixed(2) : null };
+        opened: new Date(pos.openedAt).toISOString(), stopPct0: pos.initStop ? +((1 - pos.initStop / pos.entry) * 100).toFixed(2) : null, targetPct0: pos.target ? +((pos.target / pos.entry - 1) * 100).toFixed(2) : null };
       if (!f.gone) { J.logTrade(trade); J.scoreLessons(pos.lessonIds, trade.pct); }
       if (!f.gone) this.reviewMaybe().catch(e => this.log(`복기 회의 오류: ${e.message}`)); // 📚 새 거래가 쌓였으면 승우 복기 회의
       if (!f.gone && this.cfg.tradeReflect === true && this.llm.ready && this.st.day.aiKRW < this.cfg.aiDailyBudgetKRW) { // 거래마다 교훈 한 줄 (예전 방식, 기본 끔: 복기 회의로 대체)

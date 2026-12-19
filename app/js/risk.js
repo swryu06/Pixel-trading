@@ -130,6 +130,6 @@ export function scalpExit(pos, price, cfg, now = Date.now()) {
     pos.stop = Math.max(pos.stop, price >= be ? be : pos.stop, price * (1 - pos.trailPct / 100)); // 비용 전 수익이면 본전선은 아직 (걸면 바로 팔림)
     return 'trail';
   }
-  if (price >= pos.entry + (pos.entry - pos.initStop) && pos.stop < be) { pos.stop = be; return 'trail'; }
+  if (price >= pos.entry + (pos.entry - pos.initStop) * (pos.beR ?? 1) && pos.stop < be) { pos.stop = be; return 'trail'; } // 🛟 본전 보호 시점 (기록으로 0.5R~1R 자동)
   return '';
 }

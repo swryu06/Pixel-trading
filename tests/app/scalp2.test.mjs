@@ -267,3 +267,22 @@ test('체결·호가: 후보마다 받고, 못 받은 코인은 0점 / 매도 �
   assert.equal(await fakeBreakout(api, 'KRW-A', now), null);
   assert.equal(await fakeBreakout({ ticks: async () => { throw new Error('x'); } }, 'KRW-A', now), null);
 });
+
+test('⏳ 확인 매수: 꼭대기 위험이면 바로 안 사고 확인 대기 · 힘이 확실하면 바로 · 끄면 바로', async () => {
+  const { save } = await import('../../app/js/store.js');
+  save('confirmOff', {});
+  const risky = () => { const r = res(); r.pick.sf = { m5: { atrPct: 0.4, rsi14: 72 }, ret30m: 1.5 }; return r; };
+  const a = await engine({ px: 1000 });
+  assert.equal(await a.e.propose(risky()), 'buy');
+  assert.equal(a.e.st.positions.length, 0);
+  assert.equal(a.e.st.pending.confirm.px0, 1000);
+  assert.ok(a.e.st.pending.confirm.cancelPct >= 0.3);
+  const b = await engine({ px: 1000 });
+  assert.equal(await b.e.propose({ ...risky(), strong: true }), 'buy');
+  assert.equal(b.e.st.positions.length, 1);
+  const c = await engine({ px: 1000 });
+  c.e.cfg.confirmEntry = false;
+  assert.equal(await c.e.propose(risky()), 'buy');
+  assert.equal(c.e.st.positions.length, 1);
+  assert.ok(c.e.st.positions[0].beR > 0);
+});

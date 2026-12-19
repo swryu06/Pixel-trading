@@ -1,0 +1,110 @@
+// ⏳ 확인 매수 · 🛟 본전 보호 자동 조정
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { needConfirm, confirmStep, simExit, scoreConfirm, logConfirm, confirmLog, saveConfirmScore, confirmStats, confirmOff, beSimFor, beTune, saveBeSim, CONFIRM, BE } from '../../app/js/entry.js';
+import { scalpExit } from '../../app/js/risk.js';
+import { save, load, DEFAULT_SETTINGS } from '../../app/js/store.js';
+
+// 한국 시간 1분봉 (t0 ms 부터)
+const kst = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19);
+const bars = (t0, rows) => rows.map(([o, h, l, c], i) => ({ t: kst(t0 + i * 60e3), open: o, high: h, low: l, close: c }));
+
+test('확인이 필요한가: 꼭대기 위험이 있을 때만, 힘이 확실하면 바로', () => {
+  assert.equal(needConfirm({}, { sit: ['breakout'] }), null);
+  assert.deepEqual(needConfirm({}, { sit: ['surge', 'breakout'] }), { risky: ['surge'] });
+  assert.match(needConfirm({}, { sit: ['overheat'], strong: true }).skip, /⭐/);
+  assert.match(needConfirm({ tape: { buyPct: 70 } }, { sit: ['far_vwap'] }).skip, /체결 70%/);
+  assert.match(needConfirm({ sf: { value5mVsAvg: 2.5 } }, { sit: ['far_vwap'] }).skip, /2\.5배/);
+});
+
+test('확인 판단: 밀리면 취소 · 더 가면 삼 · 양봉으로 버티면 삼 · 3분 지나면 가격으로', () => {
+  const t0 = Date.parse('2026-12-19T03:00:00Z');
+  const c = { since: t0, px0: 1000, cancelPct: 0.5 };
+  assert.equal(confirmStep(c, [], 994, t0 + 20e3).act, 'cancel');
+  assert.equal(confirmStep(c, [], 1003.5, t0 + 20e3).act, 'buy');
+  assert.equal(confirmStep(c, [], 1001, t0 + 20e3).act, '');
+  // 끝난 1분봉이 음봉이면 계속 봄, 양봉이면 삼
+  assert.equal(confirmStep(c, bars(t0, [[1000, 1001, 998, 999]]), 999, t0 + 70e3).act, '');
+  assert.equal(confirmStep(c, bars(t0, [[1000, 1001, 998, 999], [999, 1002, 999, 1001.5]]), 1001, t0 + 130e3).act, 'buy');
+  // 3분: 결정 가격 위면 삼, 아래면 취소
+  assert.equal(confirmStep(c, bars(t0, [[1000, 1000, 998, 998], [998, 999, 997, 998], [998, 999, 997, 998]]), 999, t0 + 181e3).act, 'cancel');
+  assert.equal(confirmStep(c, bars(t0, [[1000, 1000, 998, 998], [998, 999, 997, 998], [998, 999, 997, 998]]), 1000.5, t0 + 181e3).act, 'buy');
+});
+
+test('같은 규칙 계산: 손절 먼저 · 목표 · 본전 보호 시점', () => {
+  const t0 = Date.parse('2026-12-19T03:00:00Z');
+  const b = bars(t0, [[1000, 1006, 999, 1005], [1005, 1006, 1000.5, 1001], [1001, 1002, 990, 991]]);
+  // 손절 1% · 목표 2% · 비용 0.2%: 0.6R(+0.6%)에 본전 → 본전(+0.2%)에서 0원
+  assert.equal(simExit(b, 1000, t0, 1, 2, 0.2, 0.6), 0);
+  // 1R(+1%)은 안 닿음 → 손절 −1% − 0.2
+  assert.equal(simExit(b, 1000, t0, 1, 2, 0.2, 1), -1.2);
+  assert.equal(simExit(b, 1000, t0, 1, 0.5, 0.2, 1), 0.3); // 목표 먼저
+  assert.equal(simExit([], 1000, t0, 1, 2, 0.2), null);
+});
+
+test('확인 매수 채점·통계·자동 쉼', () => {
+  save('confirmLog', []); save('confirmOff', {});
+  const t0 = Date.parse('2026-12-19T03:00:00Z');
+  const b = bars(t0, [[1000, 1000, 985, 990], [990, 1000, 989, 999], ...Array(60).fill([999, 999.5, 998.5, 999])]);
+  // 바로 샀으면 손절(−1.2), 취소했으면 0 → +1.2 이득
+  const r = scoreConfirm({ px0: 1000, at: t0, stopPct: 1, targetPct: 2, outcome: 'cancel' }, b, 0.2);
+  assert.deepEqual(r, { now: -1.2, mine: 0, diff: 1.2 });
+  logConfirm({ at: t0, m: 'KRW-A', outcome: 'cancel' });
+  saveConfirmScore(t0, 'KRW-A', r);
+  const st = confirmStats();
+  assert.equal(st.n, 1); assert.equal(st.cancelSaved, 1); assert.equal(st.diff, 1.2);
+  assert.equal(confirmOff(), null);
+  // 15건 평균 손해면 3일 쉼
+  save('confirmLog', Array.from({ length: CONFIRM.minN }, (_, i) => ({ at: i + 1, m: 'X', outcome: 'cancel', diff: -0.3, now: 0.3, mine: 0 })));
+  const off = confirmOff(Date.now());
+  assert.ok(off.until > Date.now()); assert.match(off.why, /손해/);
+  // 쉬는 기간이 끝나면 다시 켜고 새로 채점
+  assert.equal(confirmOff(off.until + 1), null);
+  assert.ok(load('confirmOff', {}).reset);
+});
+
+test('본전 보호 자동 조정: 15건부터, 더 나은 시점이 0.03%p 넘게 좋을 때만', () => {
+  save('beSim', {});
+  assert.equal(beTune().r, 1);
+  for (let i = 0; i < BE.minN; i++) saveBeSim('k' + String(i).padStart(2, '0'), { 0.5: 0.1, 0.6: 0.2, 0.7: 0.15, 0.8: 0, 1: -0.1 });
+  const t = beTune();
+  assert.equal(t.r, 0.6); assert.equal(t.n, BE.minN); assert.match(t.why, /0\.6R/);
+  save('beSim', {});
+  for (let i = 0; i < BE.minN; i++) saveBeSim('k' + i, { 0.5: 0.11, 0.6: 0.1, 0.7: 0.1, 0.8: 0.1, 1: 0.1 });
+  assert.equal(beTune().r, 1);
+  // 거래 하나를 1분봉으로 다시 돌리기
+  const t0 = Date.parse('2026-12-19T03:00:00Z');
+  const v = beSimFor({ opened: new Date(t0).toISOString(), entry: 1000, stopPct0: 1, targetPct0: 2 }, bars(t0, [[1000, 1006, 999, 1005], [1005, 1006, 1000.5, 1001], [1001, 1002, 990, 991]]), 0.2);
+  assert.equal(v[0.5], 0); assert.equal(v[1], -1.2);
+  assert.equal(beSimFor({ entry: 1000 }, [], 0.2), null);
+});
+
+test('스캘핑 보유: 본전 보호 시점 beR 반영 (없으면 1R)', () => {
+  const cfg = { ...DEFAULT_SETTINGS, feePct: 0.04, slippagePct: 0.05 };
+  const mk = beR => ({ entry: 1000, initStop: 990, stop: 990, target: 1020, openedAt: Date.now() - 60e3, ...(beR ? { beR } : {}) });
+  const a = mk(); assert.equal(scalpExit(a, 1006, cfg), ''); assert.equal(a.stop, 990);
+  const b = mk(0.6); assert.equal(scalpExit(b, 1006, cfg), 'trail'); assert.ok(b.stop > 1000);
+});
+
+test('엔진: 확인 중 밀리면 취소하고 기록, 버티면 사고 기록', async () => {
+  const { Engine } = await import('../../app/js/engine.js');
+  const said = [];
+  const e = new Engine(new Proxy({}, { get: (_, k) => k === 'say' ? (a, t) => said.push([a, t]) : () => {} }));
+  Object.assign(e.cfg, { claudeKey: '', mode: 'dry', style: 'scalp', relayIP: '' });
+  save('confirmLog', []);
+  const now = Date.now();
+  let px = 990;
+  e.api = { candles: async () => [], ticker: async () => [{ market: 'KRW-A', trade_price: px }] };
+  e.st.pending = { id: 'x', market: 'KRW-A', name: 'A', price: 1000, krw: 10000, stopPct: 1, targetPct: 2, status: 'blocked', humanQA: [{ q: 'q', askedAt: new Date().toISOString() }], confirm: { since: now - 30e3, px0: 1000, cancelPct: 0.5 } };
+  assert.equal(await e.checkConfirm(now), 'cancel');
+  assert.equal(e.st.pending, null);
+  assert.match(said.at(-1)[1], /확인 매수 취소/);
+  assert.equal(confirmLog().at(-1).outcome, 'cancel');
+  // 버팀 → approve 호출
+  px = 1004;
+  let approved = 0; e.approve = async () => { approved++; };
+  e.st.pending = { id: 'y', market: 'KRW-A', name: 'A', price: 1000, krw: 10000, stopPct: 1, targetPct: 2, status: 'blocked', humanQA: [{ q: 'q', askedAt: new Date().toISOString() }], confirm: { since: now - 30e3, px0: 1000, cancelPct: 0.5 } };
+  assert.equal(await e.checkConfirm(now), 'buy');
+  assert.equal(approved, 1); assert.equal(e.st.pending.price, 1004); assert.equal(e.st.pending.confirm, undefined);
+  assert.equal(confirmLog().at(-1).outcome, 'buy');
+});
