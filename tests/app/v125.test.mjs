@@ -379,3 +379,43 @@ test('🩹 변동(ATR) 0인 장면이 섞여도 비슷한 장면 점수가 무�
   assert.ok(an && Number.isFinite(an.ev) && Number.isFinite(an.baseEv) && Number.isFinite(an.edge));
   assert.equal(knnTie({ n: 5, ev: Infinity, baseEv: Infinity }), 0);
 });
+
+test('🌊 시장 폭: 5분 새 오른 코인 비율 · 30% 미만이면 막음', async () => {
+  const { pushBreadth, breadthOf, breadthBlock } = await import('../../app/js/breadth.js');
+  const t0 = Date.parse('2026-12-19T10:00:00Z');
+  const mk = (n, f) => Object.fromEntries([...Array(n)].map((_, i) => [`KRW-C${i}`, f(i)]));
+  let h = pushBreadth([], t0, mk(40, () => 100));
+  assert.equal(breadthOf(h, t0), null); // 5분 전 기록 없음
+  h = pushBreadth(h, t0 + 5 * 60e3, mk(40, i => i < 10 ? 101 : 99));
+  const b = breadthOf(h, t0 + 5 * 60e3);
+  assert.equal(b.pct, 25); assert.equal(b.n, 40);
+  assert.match(breadthBlock(b), /25%/);
+  h = pushBreadth(h, t0 + 6 * 60e3, mk(40, i => i < 20 ? 101 : 99));
+  assert.equal(breadthBlock(breadthOf(h, t0 + 6 * 60e3)), '');
+  assert.equal(breadthOf(h, t0 + 20 * 60e3), null); // 오래된 자료는 안 씀
+});
+
+test('🤝 직원 의견 일치도 · 지는 구간 찾기', async () => {
+  const { agreeOf, agreeStats, agreeBad } = await import('../../app/js/scorelearn.js');
+  assert.equal(agreeOf({ TARO: 2, DIANA: 1, NOVA: -1, LEVI: 0, VIBE: 0.5, TAPE: 1 }), 80);
+  assert.equal(agreeOf({ TARO: 2, DIANA: 0 }), null); // 의견 3개 미만
+  const P = (parts, xr) => ({ src: 'TEAM', verdict: 'BUY', parts, xr });
+  const lo = { TARO: 2, DIANA: -1, NOVA: -0.5, TAPE: 1 }, hi = { TARO: 1, DIANA: 1, NOVA: 1, TAPE: 1 };
+  const list = [...Array(30)].map(() => P(lo, -0.3)).concat([...Array(30)].map(() => P(hi, 0.4)));
+  const st = agreeStats(list);
+  assert.equal(st.bands[0].n, 30); assert.equal(st.bands[0].bad, true); assert.equal(st.bands[2].bad, false);
+  assert.ok(agreeBad(50, st)); assert.equal(agreeBad(100, st), null);
+});
+
+test('🧱 매도벽 소진: 벽 가격에서 사는 체결이 많으면 저항 감점 대신 가점', async () => {
+  const { tapeOf, tapeScore } = await import('../../app/js/tape.js');
+  const now = Date.now();
+  const ob = { orderbook_units: [{ ask_price: 100, ask_size: 1, bid_price: 99.9, bid_size: 1 }, { ask_price: 100.2, ask_size: 30, bid_price: 99.8, bid_size: 1 }, ...[...Array(8)].map((_, i) => ({ ask_price: 100.5 + i, ask_size: 1, bid_price: 99 - i, bid_size: 1 }))] };
+  const ticks = [...Array(20)].map((_, i) => ({ timestamp: now - i * 5000, trade_price: 100.2, trade_volume: 2, ask_bid: 'BID' }));
+  const m = tapeOf(ticks, ob, now);
+  assert.ok(m.askWall && m.askWall.eatPct >= 50, JSON.stringify(m.askWall));
+  const K = { buy: 60, pace: 2, depth: 1.5 };
+  assert.ok(tapeScore(m, K).evidence.some(e => /먹히는 중/.test(e)));
+  const m2 = tapeOf(ticks.map(t => ({ ...t, trade_price: 100 })), ob, now);
+  assert.ok(tapeScore(m2, K).evidence.some(e => /저항/.test(e)));
+});

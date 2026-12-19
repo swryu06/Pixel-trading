@@ -6,14 +6,15 @@
 //   호가 두께: 현재가 ±1% 안의 매수 호가 금액 ÷ 매도 호가 금액
 //   호가 벽: 현재가 0.5% 안에 평소 호가의 3배 넘는 큰 주문 (위면 저항, 아래면 받침)
 import { knobs } from './codecrew.js';
-export const TAPE = { winMin: 3, count: 200, minTrades: 5, whaleX: 8, whaleMinKRW: 5e6, wallX: 3, nearPct: 0.5, depthPct: 1, fakeBuyPct: 45 };
+// eatPct: 매도벽 가격대에서 최근 3분 시장가 매수로 먹힌 비율이 이 이상(%)이고 매수 쏠림이면 '벽 소진 중' (곧 돌파 가능 → 저항 감점 대신 가점)
+export const TAPE = { eatPct: 50, eatBuy: 55, winMin: 3, count: 200, minTrades: 5, whaleX: 8, whaleMinKRW: 5e6, wallX: 3, nearPct: 0.5, depthPct: 1, fakeBuyPct: 45 };
 
 const median = xs => { if (!xs.length) return 0; const s = xs.slice().sort((a, b) => a - b); return s[s.length >> 1]; };
 const r1 = x => Math.round(x * 10) / 10;
 const won = x => x >= 1e8 ? `${r1(x / 1e8)}억` : `${Math.round(x / 1e4).toLocaleString()}만`;
 
 export function tapeOf(ticks, ob, now = Date.now()) {
-  const ts = (ticks || []).map(k => ({ t: +k.timestamp, v: +k.trade_price * +k.trade_volume, buy: k.ask_bid === 'BID' })).filter(k => k.t > 0 && k.v > 0);
+  const ts = (ticks || []).map(k => ({ t: +k.timestamp, p: +k.trade_price, v: +k.trade_price * +k.trade_volume, buy: k.ask_bid === 'BID' })).filter(k => k.t > 0 && k.v > 0);
   const recent = ts.filter(k => k.t >= now - TAPE.winMin * 60e3), last1 = ts.filter(k => k.t >= now - 60e3);
   const sum = xs => xs.reduce((s, k) => s + k.v, 0);
   const pct = xs => sum(xs) ? Math.round(sum(xs.filter(k => k.buy)) / sum(xs) * 100) : null;
@@ -40,6 +41,12 @@ export function tapeOf(ticks, ob, now = Date.now()) {
       return w ? { price: w.p, distPct: +(Math.abs(w.p / mid - 1) * 100).toFixed(2), x: r1(w.v / avg), krw: Math.round(w.v) } : null;
     };
     out.askWall = wall('ask'); out.bidWall = wall('bid');
+    // 🧱 매도벽 소진: 벽 가격(살짝 아래 포함)에서 최근 3분 시장가 매수로 체결된 금액 ÷ (그 금액 + 남은 벽)
+    if (out.askWall) {
+      const eat = sum(recent.filter(k => k.buy && k.p >= out.askWall.price * (1 - 0.0005)));
+      out.askWall.eatKRW = Math.round(eat);
+      out.askWall.eatPct = eat > 0 ? Math.round(eat / (eat + out.askWall.krw) * 100) : 0;
+    }
   }
   return out;
 }
@@ -64,7 +71,8 @@ export function tapeScore(m, K = knobs('TAPE')) {
     if (m.depthRatio >= K.depth) s += 0.5; else if (m.depthRatio <= +(1 / K.depth).toFixed(2)) s -= 0.5;
     ev.push(`현재가 ±${TAPE.depthPct}% 호가: 매수 쪽이 매도 쪽의 ${m.depthRatio}배`);
   }
-  if (m.askWall) { s -= 0.5; ev.push(`위 ${m.askWall.distPct}%에 매도벽 ${won(m.askWall.krw)}원 (평소 호가의 ${m.askWall.x}배, 저항)`); }
+  if (m.askWall && m.askWall.eatPct >= TAPE.eatPct && m.buyPct >= TAPE.eatBuy) { s += 0.5; ev.push(`🧱 위 ${m.askWall.distPct}% 매도벽 ${won(m.askWall.krw)}원이 먹히는 중: 최근 ${TAPE.winMin}분 그 가격에서 시장가 매수 ${won(m.askWall.eatKRW)}원 (벽의 ${m.askWall.eatPct}% 소진, 곧 돌파 가능)`); }
+  else if (m.askWall) { s -= 0.5; ev.push(`위 ${m.askWall.distPct}%에 매도벽 ${won(m.askWall.krw)}원 (평소 호가의 ${m.askWall.x}배, 저항)${m.askWall.eatPct ? ` · 소진 ${m.askWall.eatPct}%` : ''}`); }
   if (m.bidWall) { s += 0.5; ev.push(`아래 ${m.bidWall.distPct}%에 매수벽 ${won(m.bidWall.krw)}원 (평소 호가의 ${m.bidWall.x}배, 받침)`); }
   const score = Math.max(-2, Math.min(2, Math.round(s * 2) / 2));
   const view = score >= 1 ? '지금 사는 힘이 강함' : score <= -1 ? '지금 파는 힘이 강함' : '사고파는 힘이 비슷함';

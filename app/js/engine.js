@@ -18,12 +18,13 @@ import { readTape, fakeBreakout } from './tape.js';
 import { UPBIT, UpbitLead, upGet, parseNotices, KIND_WORD, marketEvents } from './upbit.js';
 import { BINANCE, BinanceLead, bnSymbols, bnPrices, toKRW } from './binance.js';
 import { LivePrices } from './live.js';
+import { BREADTH, pushBreadth, breadthOf, breadthBlock } from './breadth.js';
 import * as J from './journal.js';
 import * as S from './store.js';
 import { CircuitBreaker, openQuestion, waitsOnHuman } from '../vendor/upstream.mjs';
 import { registerSecrets } from './redact.js';
 import { gateState, applyGate } from './meetgate.js';
-import { teamWeights, strongExit } from './scorelearn.js';
+import { teamWeights, strongExit, agreeOf, agreeBad, AGREE } from './scorelearn.js';
 import { STYLE_KO } from './analog.js';
 import { needConfirm, confirmStep, logConfirm, confirmOff, confirmDue, scoreConfirm, saveConfirmScore, CONFIRM, beTune, beSims, beSimFor, saveBeSim, BE, kstTo } from './entry.js';
 import { upGateCheck, logUpGate, dueUpGate, scoreUpGateOne, reasonTag } from './upgate.js';
@@ -216,6 +217,15 @@ export class Engine {
     at[m] = t;
     for (const pos of this.st.positions.filter(p => p.market === m && p.mode !== 'hand')) this.fastCheck(pos, px).catch(() => {});
   }
+  async breadthPoll(now = Date.now()) {
+    const ms = await this.krwMarkets(now), px = {};
+    for (let i = 0; i < ms.length; i += BREADTH.chunk) for (const t of (await this.api.ticker(ms.slice(i, i + BREADTH.chunk))) || []) if (+t.trade_price > 0) px[t.market] = +t.trade_price;
+    if (Object.keys(px).length >= BREADTH.minN) this.brHist = pushBreadth(this.brHist, now, px);
+    const b = breadthOf(this.brHist, now), was = this.brLow;
+    this.brLow = !!breadthBlock(b);
+    if (this.brLow !== !!was && b) this.ui.say('SIM', this.brLow ? `${breadthBlock(b)}. 회복할 때까지 새로 안 삽니다.` : `🌊 시장 폭 회복: 최근 ${BREADTH.winMin}분에 오른 코인 ${b.pct}%. 다시 삽니다.`);
+    return b;
+  }
   liveSync() {
     if (this.cfg.livePrice === false || this.cfg.fastStop === false) { this.live?.set([]); return; }
     this.live ||= new LivePrices({ onPrice: (m, px) => this.onLive(m, px) });
@@ -375,6 +385,8 @@ export class Engine {
       const ev = scalp && free && !this.busy && !this.st.pending ? this.upbitEarly(now) : null;
       if (ev && (ev.kind !== 'upbit' || await this.upbitGate(ev, now))) await this.earlyMeet(ev);
     }
+    // 🌊 시장 폭 (⚡스캘핑, 1분마다): 원화 코인 전체 시세 한 번에 (공개 API, AI 0원)
+    if (scalp && this.cfg.breadth !== false && Date.now() - (this.lastBr || 0) > BREADTH.everySec * 1e3) { this.lastBr = Date.now(); await this.breadthPoll().catch(() => {}); }
     // 🌏 바이낸스 선행 (⚡스캘핑, 15초마다). 공개 시세, AI 0원. 회의 전 같은 시완 문턱을 거침
     if (scalp && this.cfg.binance !== false) {
       const now = Date.now();
@@ -462,6 +474,8 @@ export class Engine {
     if (this.down) return `빗썸 응답 이상 (${this.down.why})`;
     if (market && this.st.reMeet?.market === market) return '🔁 재회의 기다리는 중 (재회의 결론 전엔 이 코인 안 삼)';
     if (market && this.st.upBlock?.[market] > Date.now()) return '업비트 유의·거래지원 종료 공지 (24시간 새로 안 삼)';
+    const br = isScalp(this.cfg) && this.cfg.breadth !== false ? breadthBlock(breadthOf(this.brHist)) : '';
+    if (br) return br;
     const bd = isScalp(this.cfg) && this.cfg.btcGuard !== false ? this.btc15() : null;
     if (bd != null && bd <= BTC_GUARD.dropPct) return `BTC가 15분 사이 ${bd.toFixed(2)}% 급락 중 (회복할 때까지 새로 안 삼)`;
     const st = skipPos ? { ...this.st, positions: this.st.positions.filter(p => p !== skipPos), day: { ...this.st.day, trades: this.st.day.trades - (sameTrade ? 1 : 0) } } : this.st;
@@ -889,6 +903,11 @@ export class Engine {
     if (scalp && this.cfg.scoreSize !== false && !probe && !res.sizeX && res.board?.length) {
       const b = res.board.find(x => x.market === res.market), needS = scoreNeed(res.regime);
       if (b && Number.isFinite(b.total) && b.total < needS + J.STRONG.margin) { mult *= SCORE_SIZE.below; multWhy.push(`회의 점수 ${b.total}점이 ⭐ 기준(${+(needS + J.STRONG.margin).toFixed(2)}점) 미만 ×${SCORE_SIZE.below}`); }
+    }
+    // 🤝 직원 의견 일치도: 기록상 지는 일치도 구간이면 크기 절반
+    if (scalp && this.cfg.agreeSize !== false && !probe && res.board?.length) {
+      const b = res.board.find(x => x.market === res.market), a = agreeOf(b?.parts), bad = agreeBad(a);
+      if (bad) { mult *= AGREE.mult; multWhy.push(`🤝 직원 의견 일치도 ${a}% (기록상 ${bad.band} 구간 평균 ${bad.avg}%, ${bad.n}건) ×${AGREE.mult}`); }
     }
     // ⚠ 산 직후 바로 손절되던 상황(기록상 10분 안 손절 비율이 전체보다 15%p 넘게 높은 태그)이면 절반 크기
     if (scalp && this.cfg.dangerSize !== false && !probe) {

@@ -116,3 +116,29 @@ export function strongExit(list = preds(), { noTrail = false } = {}) {
   if (x.length >= STYLE.minN) for (const k of keys.slice(1)) if (!(noTrail && k === 'trail') && avg[k] > avg[pick] && avg[k] >= avg.base + STYLE.margin) pick = k;
   return { n: x.length, avg, win, pick, ready: x.length >= STYLE.minN };
 }
+
+// 🤝 직원 의견 일치도: 점수판에서 직원(민재·재윤·기찬·헌재·영민·하준)이 합계와 같은 방향인 비율.
+//  합계가 같아도 한두 명만 크게 좋아하는 것과 다 같이 좋아하는 건 다름 → 일치도 구간별로 "규칙대로 팔았으면"(xr, 비용 뺌)을 모아
+//  기록상 지는 구간(30건 이상, 평균 마이너스, 전체보다 0.1%p 넘게 나쁨)이면 그 구간 후보는 크기 절반
+export const AGREE = { bands: [[0, 60], [60, 80], [80, 101]], minN: 30, worse: 0.1, mult: 0.5, last: 400, minVotes: 3, min: 0.5 };
+const AG_KEYS = ['TARO', 'DIANA', 'NOVA', 'LEVI', 'VIBE', 'TAPE'];
+export function agreeOf(parts) {
+  if (!parts) return null;
+  const vs = AG_KEYS.map(k => +parts[k]).filter(v => Number.isFinite(v) && Math.abs(v) >= AGREE.min);
+  if (vs.length < AGREE.minVotes) return null;
+  const tot = vs.reduce((s, v) => s + v, 0);
+  return tot ? Math.round(vs.filter(v => Math.sign(v) === Math.sign(tot)).length / vs.length * 100) : 0;
+}
+export function agreeStats(list = preds()) {
+  const xs = list.filter(p => p.src === 'TEAM' && p.verdict === 'BUY' && Number.isFinite(p.xr) && p.parts).slice(-AGREE.last)
+    .map(p => ({ a: agreeOf(p.parts), v: p.xr })).filter(x => x.a != null);
+  const avg = g => g.length ? +(g.reduce((s, x) => s + x.v, 0) / g.length).toFixed(3) : null;
+  const all = avg(xs);
+  const bands = AGREE.bands.map(([lo, hi]) => {
+    const g = xs.filter(x => x.a >= lo && x.a < hi), a = avg(g);
+    return { band: `${lo}~${Math.min(hi, 100)}%`, lo, hi, n: g.length, avg: a, win: g.length ? Math.round(g.filter(x => x.v > 0).length / g.length * 100) : null,
+      bad: g.length >= AGREE.minN && a < 0 && all != null && a < all - AGREE.worse };
+  });
+  return { n: xs.length, all, bands };
+}
+export const agreeBad = (a, st = agreeStats()) => a == null ? null : st.bands.find(b => a >= b.lo && a < b.hi && b.bad) || null;

@@ -83,6 +83,8 @@ export const DEFAULT_SETTINGS = {
   reMeet: true,                   // 🔁 고득점(기준 +1.5)인데 결론이 애매하면 3분 뒤 한 번 더 회의
   preCheck: true,                 // 💸 AI 부르기 전 코드 점수로 기준 못 넘을 게 확실하면 AI 회의 안 함
   dangerSize: true,               // ⚠ 산 직후 바로 손절되던 상황이면 절반 크기
+  breadth: true,                  // 🌊 시장 폭: 최근 5분 오른 코인 30% 미만이면 새로 안 삼
+  agreeSize: true,                // 🤝 기록상 지는 직원 의견 일치도 구간이면 크기 절반
   livePrice: true,                // ⚡ 보유 코인 실시간 시세 (빗썸 웹소켓)
   targetLock: true,               // 🔒 목표가 닿으면 매도 회의 전에 손절선부터 올림
   zenCheck: true,                 // 🔍 도현 관망 이유를 지금 숫자로 검산 (정반대면 뺌)
