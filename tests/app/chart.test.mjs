@@ -32,3 +32,11 @@ test('chartCoins: 보던 코인은 후보에서 빠져도 목록에 남김 · �
   assert.ok(c.some(x => x.market === 'KRW-OLD'));
   assert.equal(c.find(x => x.market === 'KRW-W').tag, '대기');
 });
+
+test('tradeMarks: 지금 보유 중인 코인은 산 시점에 "매수 (보유 중)" 화살표', () => {
+  const t0 = kstSec('2026-12-19T09:00:00'), t1 = kstSec('2026-12-19T11:00:00');
+  const at = Date.parse('2026-12-19T10:07:00+09:00');
+  const ms = tradeMarks([], 'KRW-A', 5, t0, t1, 'G', 'R', [{ market: 'KRW-A', openedAt: at }, { market: 'KRW-B', openedAt: at }]);
+  assert.equal(ms.length, 1); assert.equal(ms[0].text, '매수 (보유 중)'); assert.equal(ms[0].time, barSec(at, 5)); assert.equal(ms[0].shape, 'arrowUp');
+  assert.equal(tradeMarks([], 'KRW-A', 5, t0, t1, 'G', 'R', [{ market: 'KRW-A', openedAt: Date.parse('2026-12-19T12:00:00+09:00') }]).length, 0, '봉 범위 밖은 안 그림');
+});

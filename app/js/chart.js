@@ -47,8 +47,14 @@ export function cleanBars(cs) {
   return [...m.entries()].sort((a, b) => a[0] - b[0]).map(([, c]) => c);
 }
 // 📍 이 코인의 지난 매매 표시 (봉 범위 안만): 산 곳 ▲, 판 곳 ▼ (수익 초록·손실 빨강)
-export function tradeMarks(trades, market, unit, fromSec, toSec, up = '#5ee07a', dn = '#ff5a5a') {
+export function tradeMarks(trades, market, unit, fromSec, toSec, up = '#5ee07a', dn = '#ff5a5a', held = []) {
   const out = [];
+  // 지금 들고 있는 코인: 산 시점에 '매수 (보유 중)' (팔면 지난 거래 표시로 바뀜)
+  for (const p of held || []) {
+    if (p?.market !== market || !p.openedAt) continue;
+    const bs = barSec(p.openedAt, unit);
+    if (bs >= fromSec && bs <= toSec) out.push({ time: bs, position: 'belowBar', color: '#ffd23f', shape: 'arrowUp', text: '매수 (보유 중)' });
+  }
   for (const t of trades || []) {
     if (t.market !== market || !t.at) continue;
     const end = Date.parse(t.at), start = end - (t.holdMin || 0) * 60e3;
@@ -129,7 +135,7 @@ export class ChartView {
       .filter(([v]) => v > 0);
     this.marks = L3.map(([v]) => v);
     this.lines = L3.map(([price, color, title]) => this.candles.createPriceLine({ price, color, title, lineWidth: 1, lineStyle: this.L.LineStyle.Dashed, axisLabelVisible: true }));
-    if (this.markers) { const t0 = kstSec(cs[0].t), t1 = kstSec(last.t); this.markers.setMarkers(tradeMarks(extra.trades, market, unit, t0, t1, css('--ok') || '#5ee07a', this.up)); }
+    if (this.markers) { const t0 = kstSec(cs[0].t), t1 = kstSec(last.t); this.markers.setMarkers(tradeMarks(extra.trades, market, unit, t0, t1, css('--ok') || '#5ee07a', this.up, pos ? [pos] : [])); }
     if (range) this.chart.timeScale().setVisibleLogicalRange(range);
     else if (!same) this.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, cs.length - 90), to: cs.length + 3 });
     this.showInfo(last);
