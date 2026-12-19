@@ -4,7 +4,7 @@ import { normCandles, features, bookImbalance, kimchi, quickScore, scalpFeatures
 import { riskOf, relativeOf } from '../vendor/upstream.mjs';
 import { roundTrip, noiseFactor, anCalibrate } from './journal.js';
 import { buildScenes, analogOf } from './analog.js';
-import { simCoin, isScalp, simScalpRef, mergeBars, breakoutStats, HOT_MULT } from './sim.js';
+import { simCoin, isScalp, simScalpRef, mergeBars, breakoutStats, squeezeStats, squeezeGood, SQZ, HOT_MULT } from './sim.js';
 
 // 일봉 → TradingAgents riskOf/relativeOf 입력 (코인은 1년 365일)
 const daily = cs => ({ dates: cs.map(k => k.candle_date_time_kst.slice(0, 10)), values: cs.map(k => +k.trade_price), perYear: 365 });
@@ -167,7 +167,10 @@ export async function snapshot(api, cfg, log = () => {}, { minutesLeft = 240, ho
     } catch (e) { log(`시완 비슷한 장면 계산 실패: ${e.message}`); }
   }
   // ⚡ 스캘핑 순서: 박스 돌파로 부른 코인 → 막 돌파 중(늦지 않음, 거래대금 큰 순) → 차트 점수. 고른 코인은 조금 앞으로
-  const rank = s => (s.focus ? 100 : 0) + (s.sim.breakout && !s.sim.breakout.late ? 10 + s.sim.breakout.volX : 0) + s.q + (s.fav ? 0.3 : 0) + knnTie(s.sim.knn);
+  // 🗜 스퀴즈 해제: 최근 약 3일 성적이 비용 빼고 플러스일 때만 순서를 조금 앞으로 (설정에서 끌 수 있음)
+  const sqStats = scalp && cfg.squeeze !== false ? squeezeStats(allBars, roundTrip(cfg, undefined, 0.1)) : null;
+  const sqUp = s => (squeezeGood(sqStats) && s.sim.squeeze?.fired ? SQZ.rank : 0);
+  const rank = s => (s.focus ? 100 : 0) + (s.sim.breakout && !s.sim.breakout.late ? 10 + s.sim.breakout.volX : 0) + sqUp(s) + s.q + (s.fav ? 0.3 : 0) + knnTie(s.sim.knn);
   scored.sort((a, b) => scalp ? rank(b) - rank(a) : (b.q + (b.fav ? 0.3 : 0)) - (a.q + (a.fav ? 0.3 : 0)));
   const boStats = scalp ? breakoutStats(allBars, roundTrip(cfg, undefined, 0.1)) : null;
   // SIM 관문: 시뮬에서 승산 있는 코인만 회의에 올림 (순서는 차트 점수 순 그대로. 기대 수익 0.0x% 차이는 시뮬 오차라 순위에 안 씀)
@@ -191,7 +194,7 @@ export async function snapshot(api, cfg, log = () => {}, { minutesLeft = 240, ho
   const simList = scored.map(s => ({ market: s.market, name: s.name, ...s.sim })).sort((a, b) => (b.mc?.ev ?? -99) - (a.mc?.ev ?? -99));
   const picks = gate ? [...passed.slice(0, cfg.candidates), ...near] : scored.slice(0, cfg.candidates);
   const at = new Date().toISOString();
-  if (!picks.length) return { at, picks, names, sim: simList, gate, market: {}, boStats };
+  if (!picks.length) return { at, picks, names, sim: simList, gate, market: {}, boStats, sqStats };
 
   const syms = ['BTC', 'ETH', ...picks.map(p => p.market.slice(4))];
   const [books, global, derivs] = await Promise.all([
@@ -212,7 +215,7 @@ export async function snapshot(api, cfg, log = () => {}, { minutesLeft = 240, ho
     const t = byM[p.market]; const sym = p.market.slice(4);
     p.en = en[p.market] || '';
     p.seenAt = Date.parse(at); // 늦은 신호 검사용: 이 가격을 본 시각
-    if (scalp) { p.hot = !!p.sim.hot && !p.sim.top; p.sizeMult = +((p.sim.weather?.mult ?? 1) * (p.hot ? HOT_MULT : 1)).toFixed(2); p.boStats = boStats; }
+    if (scalp) { p.hot = !!p.sim.hot && !p.sim.top; p.sizeMult = +((p.sim.weather?.mult ?? 1) * (p.hot ? HOT_MULT : 1)).toFixed(2); p.boStats = boStats; p.sqStats = sqStats; }
     p.ticker = { price: +t.trade_price, chg24h: +(t.signed_change_rate * 100).toFixed(2), value24hKRW: Math.round(t.acc_trade_price_24h) };
     p.book = bookImbalance((books || []).find(b => b.market === p.market));
     p.global = global[sym] || null;
@@ -223,7 +226,7 @@ export async function snapshot(api, cfg, log = () => {}, { minutesLeft = 240, ho
   }
   const breadthUp = tickers.filter(t => t.signed_change_rate > 0).length / (tickers.length || 1);
   return {
-    at, boStats, scalpRef: scalp,
+    at, boStats, sqStats, scalpRef: scalp,
     picks, names, sim: simList, gate,
     market: {
       btcKRW: btc ? +btc.trade_price : null, btcChg24h: btc ? +(btc.signed_change_rate * 100).toFixed(2) : null,

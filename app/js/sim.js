@@ -276,6 +276,66 @@ export function breakoutStats(seriesList, rtPct) {
   return { n, avg: n ? +(mean(rets)).toFixed(3) : null, winRate: n ? Math.round(rets.filter(r => r > 0).length / n * 100) : null, enough: n >= 10 };
 }
 
+// ⑤ 스퀴즈 해제 (LazyBear Squeeze Momentum 규칙): 볼린저밴드(20, 2)가 켈트너 채널(20, 1.5×평균 TR) 안으로
+// 쪼그라들었다가(에너지 압축) 밖으로 풀린 봉 + 모멘텀(종가 − 20봉 중심선의 선형회귀값) 양수 → 상승 확장 시작
+// 마감된 봉만 봄. 최근 3봉(15분) 안에 풀렸고 지금 모멘텀도 양수일 때만 신호. 압축이 2봉 이상 이어졌어야 함
+export const SQZ = { len: 20, bbK: 2, kcK: 1.5, minOn: 2, look: 3, holdBars: 6, minN: 10, pts: 0.5, rank: 3 };
+function linregLast(ys) { // 길이 n 값의 선형회귀선 마지막 점 (Pine linreg(src, n, 0))
+  const n = ys.length, mx = (n - 1) / 2, my = mean(ys);
+  let sxy = 0, sxx = 0;
+  for (let i = 0; i < n; i++) { sxy += (i - mx) * (ys[i] - my); sxx += (i - mx) ** 2; }
+  return my + (sxx ? sxy / sxx : 0) * (n - 1 - mx);
+}
+// 봉마다 { on: 압축 중, mom: 모멘텀 } (계산 못 하는 앞쪽은 null)
+export function squeezeSeries(done, K = SQZ) {
+  const L = K.len, out = new Array(done.length).fill(null), d = [];
+  for (let i = 0; i < done.length; i++) {
+    if (i >= L - 1) {
+      const w = done.slice(i - L + 1, i + 1), cl = w.map(b => b.close), m = mean(cl), sd = Math.sqrt(cl.reduce((s, x) => s + (x - m) ** 2, 0) / L);
+      const tr = w.map((b, k) => { const pc = k ? w[k - 1].close : (i - L >= 0 ? done[i - L].close : b.open); return Math.max(b.high - b.low, Math.abs(b.high - pc), Math.abs(b.low - pc)); });
+      const rng = mean(tr), hi = Math.max(...w.map(b => b.high)), lo = Math.min(...w.map(b => b.low));
+      d.push(done[i].close - ((hi + lo) / 2 + m) / 2);
+      const on = m - K.bbK * sd > m - K.kcK * rng && m + K.bbK * sd < m + K.kcK * rng;
+      out[i] = { on, mom: d.length >= L ? linregLast(d.slice(-L)) : null };
+    }
+  }
+  return out;
+}
+// 봉 i 에서 막 풀렸나: i−1 까지 minOn 봉 연속 압축, i 는 해제, 모멘텀 양수
+const sqzFired = (ss, i, K) => {
+  const x = ss[i]; if (!x || x.on || !(x.mom > 0)) return 0;
+  let k = 0; while (i - 1 - k >= 0 && ss[i - 1 - k]?.on) k++;
+  return k >= K.minOn ? k : 0;
+};
+export function squeezeNow(bars, K = SQZ) {
+  const done = (bars || []).slice(0, -1);
+  if (done.length < K.len * 2 + K.minOn) return null;
+  const ss = squeezeSeries(done.slice(-(K.len * 3 + K.look + K.minOn + 40)), K), last = ss.length - 1, now = ss[last];
+  if (!now) return null;
+  for (let a = 0; a < K.look; a++) {
+    const on = sqzFired(ss, last - a, K);
+    if (on && now.mom > 0) return { fired: true, agoBars: a, onBars: on, mom: +now.mom.toPrecision(4), up: ss[last - 1]?.mom != null ? now.mom > ss[last - 1].mom : null };
+  }
+  return now.on ? { fired: false, on: true } : null;
+}
+// 스퀴즈 성적: 여러 코인의 지난 봉에서 해제 봉이 나온 뒤 다음 봉 시가에 샀다면 30분 뒤 종가 (왕복 비용 뺌)
+export function squeezeStats(seriesList, rtPct, K = SQZ) {
+  const rets = [];
+  for (const bars of seriesList || []) {
+    const done = (bars || []).slice(0, -1), ss = squeezeSeries(done, K);
+    for (let i = 0; i + 1 + K.holdBars < done.length; i++) {
+      if (!sqzFired(ss, i, K)) continue;
+      rets.push((done[i + 1 + K.holdBars].close / done[i + 1].open - 1) * 100 - rtPct);
+      i += K.holdBars;
+    }
+  }
+  const n = rets.length;
+  return { n, avg: n ? +mean(rets).toFixed(3) : null, winRate: n ? Math.round(rets.filter(r => r > 0).length / n * 100) : null, enough: n >= K.minN };
+}
+// 점수판 가점: 지금 막 풀렸고(fired) 최근 성적이 충분히 쌓여 비용 빼고 플러스일 때만
+export const squeezeGood = st => !!(st?.enough && st.avg > 0);
+export const squeezeBonus = (sq, st, K = SQZ) => (sq?.fired && squeezeGood(st) ? K.pts : 0);
+
 // ④ 변동성 날씨: 최근 1시간(5분봉 12개) 변동이 지난 봉 전체에서 몇 번째로 큰가 → 맑음(하위 50%) · 흐림 · 폭풍(상위 20%)
 const volAt = (done, i) => { const r = []; for (let k = i - WEATHER.bars + 1; k <= i; k++) r.push(Math.log(done[k].close / done[k - 1].close)); return std(r, 0); };
 export function weatherOf(bars) {
@@ -307,6 +367,6 @@ export function simScalpRef(bars, rtPct, px, noiseX = 1) {
   const box = boxOf(bars);
   return {
     ref: true, scalp: true, pass: true, barMin: SCALP.barMin, bars: SCALP.maxMin / SCALP.barMin, atr5, rtPct: +rtPct.toFixed(3),
-    stopPct, targetPct, stopMap: sm, weather: weatherOf(bars), breakout: breakoutNow(bars, px), boxHi: box?.hi ?? null,
+    stopPct, targetPct, stopMap: sm, weather: weatherOf(bars), breakout: breakoutNow(bars, px), squeeze: squeezeNow(bars), boxHi: box?.hi ?? null,
   };
 }

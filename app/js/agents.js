@@ -8,7 +8,7 @@ import { tailJSON, dyn, SHARED_STAGGER_MS } from './llm.js';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 import { gatherNews, rssReuse, kst, SENT_ICON } from './news.js';
 import { SPECS } from '../vendor/tradingagents-specs.mjs';
-import { isScalp, SCALP } from './sim.js';
+import { isScalp, SCALP, squeezeBonus } from './sim.js';
 import { community, hasCommunity } from './community.js';
 import { nameOf, rosterKo } from './names.js';
 import { slipPct, STRONG, sitTags, aiCeil } from './journal.js';
@@ -80,7 +80,7 @@ export function preamble(name, ctx) {
 
 // ⚡ 스캘핑 시완 참고 자료 (관문 아님): 실제 5분봉에서 센 손절 거리표 · 박스 돌파 · 변동성 날씨 · 돌파 성적
 export function simRefOf(p) {
-  const s = p.sim, st = p.boStats;
+  const s = p.sim, st = p.boStats, sq = p.sqStats;
   return {
     note: '시완 참고 자료 (최근 약 3일 실제 5분봉, 비용 뺀 값 %). 매수를 막는 관문이 아님. 주 용도는 손절 폭 고르기',
     baselineNote: 'stopTable 의 baselineAvgAnyEntry 는 "최근 3일 동안 아무 때나 5분마다 샀다면" 평균입니다. 아무 때나 사면 평균은 0 근처라 수수료만큼 거의 늘 마이너스이고, 어느 코인·어느 때나 비슷합니다. 이번 신호에 대한 예측이 아니므로 이 숫자가 마이너스라는 것만으로 사지 말자는 근거로 쓰지 마세요. 지금 신호(돌파·체결·차트·수급)가 이 기준선보다 나은지로 판단하세요.',
@@ -90,6 +90,8 @@ export function simRefOf(p) {
     weather: s.weather ? { word: s.weather.word, pctile: s.weather.pctile, sizeX: s.weather.mult } : null,
     hotNotTop20: !!p.hot, sizeX: p.sizeMult ?? 1,
     similarScenes: s.knn ? { n: s.knn.n, coins: s.knn.coins, winRate: s.knn.pWin, avgNet: s.knn.ev, winRateCal: s.knn.calN ? s.knn.pWinCal : undefined, avgNetCal: s.knn.calN ? s.knn.evCal : undefined, scored: s.knn.calN || undefined, baselineAvg: s.knn.baseEv, edge: s.knn.edge } : null,
+    squeeze: s.squeeze?.fired ? { releasedBarsAgo: s.squeeze.agoBars, squeezedBars: s.squeeze.onBars, momentumRising: s.squeeze.up } : s.squeeze?.on ? { stillSqueezed: true } : null,
+    squeezeRecord: sq?.n ? { n: sq.n, avg30m: sq.avg, winRate: sq.winRate, enough: sq.enough } : null,
     breakoutRecord: st?.n ? { note: '최근 3일 박스 돌파 때마다 기계적으로 샀을 때 30분 성적 (비용 뺀 값). 체결·거래대금으로 가짜 돌파를 걸러 내기 전의 숫자', n: st.n, avg30m: st.avg, winRate: st.winRate, enough: st.enough } : null,
   };
 }
@@ -106,6 +108,7 @@ export const DATA_GUIDE = `[자료 읽는 법]
 - simRef.stopTable 의 baselineAvgAnyEntry 는 "최근 3일 동안 아무 때나 5분마다 샀다면" 평균입니다. 아무 때나 사면 평균은 0 근처라 수수료만큼 거의 늘 마이너스이고, 어느 코인·어느 때나 비슷합니다. 이번 신호에 대한 예측이 아니므로 이 숫자가 마이너스라는 것만으로 사지 말자는 근거로 쓰지 마세요. 지금 신호(돌파·체결·차트·수급)가 이 기준선보다 나은지로 판단하세요.
 - simRef.similarScenes: 여러 코인 최근 3일에서 지금과 차트 모양·거래대금·비트코인 흐름·시간대가 가장 비슷했던 순간들에 같은 손절·목표로 샀다면 (비용 뺀 값 %). winRateCal·avgNetCal 은 실제 채점으로 보정한 값 (있으면 이걸 우선). edge = 기준선(아무 때나 샀을 때)보다 얼마나 나은지. 체결·호가는 반영 안 됨. 참고 자료일 뿐 단독 근거로 쓰지 마세요.
 - simRef.breakoutRecord: 최근 3일 박스 돌파 때마다 기계적으로 샀을 때 30분 성적 (비용 뺀 값). 체결·거래대금으로 가짜 돌파를 걸러 내기 전의 숫자.
+- simRef.squeeze: 5분봉 스퀴즈 해제 (볼린저밴드가 켈트너 채널 안에 갇혔다가 막 풀림 + 모멘텀 양수 = 횡보 끝 상승 확장 시작). stillSqueezed 면 아직 압축 중(곧 터질 수 있으나 방향 모름). squeezeRecord 는 최근 3일 해제 때마다 기계적으로 샀을 때 30분 성적 (비용 뺀 값). 성적이 플러스일 때만 코드가 점수 +0.5.
 - sim: SIM 몬테카를로·과거 비슷한 순간 (수수료 뺀 값, %).
 - tape: 하준(체결·호가) 최근 3분, 코드 계산.`;
 export const withGuide = sys => sys + '\n' + DATA_GUIDE;
@@ -458,8 +461,10 @@ export async function runResearch(llm, ctx, io) {
   const parts = m => Object.fromEntries(Object.entries(reps).map(([a, r]) => [a, (r.items || []).find(i => i.market === m)?.score || 0]));
   const knnEdge = p => { const k = p.sim?.knn; if (!k?.n) return null; const e = +((k.calN ? k.evCal : k.ev) - k.baseEv).toFixed(3); if (!Number.isFinite(e)) { bad.add('시완 장면 점수'); return 0; } return e; };
   const QW = fin(ctx.weights?.Q?.w ?? 0.5, 0.5, '후보 품질 가중치'), KW = fin(ctx.weights?.KNN?.w ?? 0, 0, '시완 장면 가중치');
-  const board = ctx.snap.picks.map(p => ({ market: p.market, name: p.name, total: fin(+(score(p.market) + fin(p.q ?? 0, 0, '후보 품질 점수') * QW + KW * (knnEdge(p) || 0)).toFixed(2), 0, '합계'), price: p.ticker.price,
-    parts: { ...parts(p.market), Q: p.q }, knn: knnEdge(p), ...(sc ? { rk: riskInp(p, true, { btc15: ctx.btc15 ?? null }) } : {}), plan: p.sim?.scalp && p.sim.stopPct ? { sp: p.sim.stopPct, tp: p.sim.targetPct, rt: p.sim.rtPct } : null }));
+  // 🗜 시완 스퀴즈 해제 가점: 막 풀린 코인 + 최근 3일 같은 신호 성적이 비용 빼고 플러스일 때만 +0.5
+  const sqB = p => (ctx.cfg?.squeeze !== false ? squeezeBonus(p.sim?.squeeze, p.sqStats) : 0);
+  const board = ctx.snap.picks.map(p => ({ market: p.market, name: p.name, total: fin(+(score(p.market) + fin(p.q ?? 0, 0, '후보 품질 점수') * QW + KW * (knnEdge(p) || 0) + sqB(p)).toFixed(2), 0, '합계'), price: p.ticker.price,
+    parts: { ...parts(p.market), Q: p.q, ...(sqB(p) ? { SQ: sqB(p) } : {}) }, knn: knnEdge(p), ...(sc ? { rk: riskInp(p, true, { btc15: ctx.btc15 ?? null }) } : {}), plan: p.sim?.scalp && p.sim.stopPct ? { sp: p.sim.stopPct, tp: p.sim.targetPct, rt: p.sim.rtPct } : null }));
   board.sort((a, b) => b.total - a.total);
   if (bad.size) io.say('SIM', `⚠ 점수 계산 중 숫자가 아닌 값이 있어 0으로 처리했어요: ${[...bad].join(', ')}. 회의는 그대로 진행합니다.`);
   const need = scoreNeed(v.regime);

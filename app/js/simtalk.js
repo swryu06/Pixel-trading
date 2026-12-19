@@ -57,7 +57,10 @@ export function scalpReport(snap) {
   const top = list.filter(s => s.top).length, hot = list.filter(s => s.hot && !s.top).length;
   const bos = list.filter(s => s.breakout), fresh = bos.filter(s => !s.breakout.late);
   const storm = list.filter(s => s.weather?.tier === 'storm');
-  const st = snap.boStats;
+  const st = snap.boStats, sq = snap.sqStats;
+  const sqs = list.filter(s => s.squeeze?.fired);
+  const sqLine = !sq?.n ? '' : !sq.enough ? `스퀴즈 해제 성적: ${sq.n}번뿐이라 가점 보류`
+    : `스퀴즈 해제 ${sq.n}번, 30분 뒤 평균 ${sgn(sq.avg)}% (비용 뺌) · 오른 비율 ${sq.winRate}%${sq.avg > 0 ? ' → 막 풀린 코인 점수 +0.5' : ' → 가점 안 줌'}`;
   const boLine = !st?.n ? '최근 박스 돌파 성적: 기록 없음'
     : !st.enough ? `최근 박스 돌파 성적: ${st.n}번뿐이라 판단 보류`
     : `최근 약 3일 박스 돌파 ${st.n}번, 30분 뒤 평균 ${sgn(st.avg)}% (비용 뺌) · 오른 비율 ${st.winRate}%${st.avg < 0 ? ' → 돌파 매수는 절반 크기' : ''}`;
@@ -67,7 +70,8 @@ export function scalpReport(snap) {
   const text = `코인 ${list.length}개를 봤어요 (거래대금 상위 ${top}개${hot ? ` + 최근 1시간 급등 ${hot}개` : ''}). `
     + (fresh.length ? `⚡ 1시간 박스 돌파 중: ${fresh.slice(0, 3).map(s => `${coin(s)} +${s.breakout.upPct}% (거래대금 ${s.breakout.volX}배)`).join(', ')}. ` : '')
     + (storm.length ? `🌪 변동성 폭풍: ${storm.slice(0, 3).map(coin).join(', ')} (사면 절반 크기). ` : '')
-    + `${boLine}. `
+    + (sqs.length ? `🗜 스퀴즈 해제: ${sqs.slice(0, 3).map(coin).join(', ')}. ` : '')
+    + `${boLine}. ` + (sq?.n ? `${sqLine}. ` : '')
     + (picks.length ? `회의 후보 참고: ${picks.slice(0, 3).map(p => brief({ ...p.sim, name: p.name })).join(' / ')}.` : '');
   const row = r => `손절 -${r.stop}% / 목표 +${r.target}% → 목표 먼저 ${r.pWin}% · 손절 먼저 ${r.pLoss}% · 20분 안 흔들림 손절 ${r.pNoise20}% · 평균 ${sgn(r.ev)}%`;
   const note = {
@@ -77,6 +81,7 @@ export function scalpReport(snap) {
       items: list.slice(0, 14).map(s => ({
         t: `${s.breakout && !s.breakout.late ? '⚡' : s.breakout ? '⏱' : '·'} ${coin(s)}${s.hot && !s.top ? ' (급등 후보, 절반 크기)' : ''} · 추천 손절 -${s.stopPct}% / 목표 +${s.targetPct}%${s.weather ? ` · 날씨 ${s.weather.word}` : ''}`,
         sub: [
+          s.squeeze?.fired ? `🗜 스퀴즈 해제 (${s.squeeze.onBars}봉 압축 → ${s.squeeze.agoBars ? `${s.squeeze.agoBars * 5}분 전` : '방금'} 풀림, 모멘텀 +${s.squeeze.up ? ' 커지는 중' : ''})` : s.squeeze?.on ? '🗜 압축 중 (아직 안 풀림)' : '',
           s.breakout ? `박스 위 +${s.breakout.upPct}% · 거래대금 ${s.breakout.volX}배 · 박스 폭 ${s.breakout.widthPct}%${s.breakout.late ? ' · 1% 넘게 지나쳐서 늦음' : ''}` : '',
           s.knn ? `🔎 ${knnTxt(s.knn)} · ${s.knn.coins}개 코인에서 찾음${s.knn.calN ? ` · 채점 ${s.knn.calN}건으로 보정 (보정 전 ${s.knn.pWin}% · ${sgn(s.knn.ev)}%)` : ''}` : '',
           s.weather ? `최근 1시간 흔들림이 지난 ${s.weather.hours}시간 중 하위 ${s.weather.pctile}% 위치 (×${s.weather.mult})` : '',
