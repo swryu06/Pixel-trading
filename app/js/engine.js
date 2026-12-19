@@ -555,7 +555,7 @@ export class Engine {
         reuse: { get: who => S.load('reuse', {})[who] || null, set: (who, r) => { const all = S.load('reuse', {}); all[who] = r; S.save('reuse', all); } },
         ...(snap.scalpRef ? { tapeRead: () => readTape(this.api, snap.picks) } : {}),
         ...(this.cfg.extraBuy !== false && this.cfg.mode !== 'hand' ? { extraOk: m => this.extraOk(1, m), extraWhy: m => this.extraWhy(m) } : {}),
-        ...(snap.scalpRef && this.cfg.mode !== 'hand' && this.cfg.scout !== false ? { scout: (pick, total, need) => this.scout(pick, total, need) } : {}),
+        ...(snap.scalpRef && this.cfg.mode !== 'hand' && this.cfg.scout !== false && this.via !== 'remeet' ? { scout: (pick, total, need) => this.scout(pick, total, need) } : {}),
       };
       this.scoutId = null; this.stageWho = 'SIM';
       // 🧪 이번 회의에서 직원들에게 보여 준 교훈 (나중에 이 회의로 산 거래 결과로 교훈을 채점)
@@ -597,7 +597,7 @@ export class Engine {
       for (const [src, rep] of [['TARO', res.analysts.t], ['DIANA', res.analysts.d], ['NOVA', res.analysts.n], ['LEVI', res.analysts.l], ['VIBE', res.analysts.v], ['TAPE', res.analysts.k], ['TARO_CODE', res.analysts.tc]])
         for (const it of rep?.reused ? [] : rep?.items || []) if ((it.score || it.inp) && price(it.market)) J.recordPrediction({ at, market: it.market, name: it.market, price: price(it.market), verdict: it.score > 0 ? 'UP' : it.score < 0 ? 'DOWN' : 'FLAT', conf: null, score: it.score, src, horizonH: SHORT_SRC.has(src) && isScalp(this.cfg) ? SHORT_H : this.horizonH(), ...(it.inp ? { inp: it.inp } : {}) }); // 🔢 코드 직원은 본 숫자(inp)도 남김 → 🔧 자동 조정이 기준만 바꿔 다시 채점 (0점도 'FLAT'으로)
       for (const r of [res, ...(res.others || []), ...(res.extras || [])]) {
-        if (r.zen && !r.zen.skipped) J.recordPrediction({ at, market: r.market, name: r.name, price: r.pick.ticker.price, verdict: r.zen.verdict, conf: r.zen.conviction, ...(r.zen.forced ? { forced: r.zen.forced } : {}), ...(r.zen.risk_codes?.length ? { codes: r.zen.risk_codes } : {}), ...(r.zen.zb ? { zb: r.zen.zb } : {}), src: 'ZEN', horizonH: this.horizonH() });
+        if (r.zen && !r.zen.skipped) J.recordPrediction({ at, market: r.market, name: r.name, price: r.pick.ticker.price, verdict: r.zen.verdict, conf: r.zen.conviction, ...(r.zen.forced ? { forced: r.zen.forced } : {}), ...(r.zen.risk_codes?.length ? { codes: r.zen.risk_codes } : {}), ...(r.zen.zb ? { zb: r.zen.zb } : {}), ...(r.zen.zc ? { zc: r.zen.zc } : {}), src: 'ZEN', horizonH: this.horizonH() });
         if (r.ace) J.recordPrediction({ at, market: r.market, name: r.name, price: r.pick.ticker.price, verdict: r.ace.decision, conf: r.ace.confidence, ...(r.ace.forced ? { forced: r.ace.forced } : {}), src: 'ACE', horizonH: this.horizonH() });
       }
       // (대기 작전은 재회의 여부를 정한 뒤에 검): 재회의할 코인은 재회의 결론 전까지 작전도 안 걸음

@@ -171,6 +171,20 @@ const SERIOUS = ['sell_pressure', 'thin_book', 'chasing_top', 'downtrend', 'btc_
 export const RISK_K = { aggrMax: 1.2, near: 0.5 };
 // 위험 점검표: 모든 점검을 값과 기준과 함께. lv 1 = 걸림, 0.5 = 아슬아슬(기준 근처), 0 = 통과
 // 🔧 리스크 점검이 본 숫자만 따로 (기록해 두면 자동 조정이 기준만 바꿔 다시 셈)
+// 🔍 관망 이유 코드 검산: 도현이 댄 위험이 지금 숫자와 정반대면 그 이유는 뺌 (자료가 없으면 못 따지니 그대로 둠)
+//  x: riskInp 결과, tr: 1시간 추세. 저항·공지·숫자 충돌은 코드로 확인 못 해 그대로
+export const RISK_CHECK = { buyOk: 55, chaseOk: 0.5, posHot: 80, btcOk: -0.2, spreadOk: 0.1, valOk: 1.2 };
+export function riskContra(code, x = {}, tr = null, K = RISK_CHECK) {
+  const f = v => Number.isFinite(v);
+  if (code === 'sell_pressure' && f(x.buy) && x.buy >= K.buyOk) return `최근 체결 시장가 매수 ${x.buy}%`;
+  if (code === 'chasing_top' && f(x.r15) && x.r15 < K.chaseOk && !(f(x.pos) && x.pos >= K.posHot)) return `15분 ${x.r15 > 0 ? '+' : ''}${x.r15}%${f(x.pos) ? ` · 1시간 범위 ${x.pos}% 위치` : ''}`;
+  if (code === 'chasing_top' && !f(x.r15) && f(x.r1h) && x.r1h < 1) return `1시간 ${x.r1h}%`;
+  if (code === 'btc_drop' && f(x.btc) && x.btc >= K.btcOk) return `BTC 15분 ${x.btc > 0 ? '+' : ''}${x.btc}%`;
+  if (code === 'thin_book' && f(x.spread) && x.spread <= K.spreadOk) return `호가 차이 ${x.spread}%`;
+  if (code === 'no_volume' && f(x.valX) && x.valX >= K.valOk) return `5분 거래대금 평소 ${x.valX}배`;
+  if (code === 'downtrend' && (tr ?? x.tr) === 'up') return '1시간 추세 상승';
+  return '';
+}
 export function riskInp(pick, sc, env = {}) {
   const sf = pick.sf, f = pick.f || {}, t = pick.tape, b = pick.book, x = { sc: !!(sc && sf) };
   if (t && fin(t.buyPct)) x.buy = t.buyPct;

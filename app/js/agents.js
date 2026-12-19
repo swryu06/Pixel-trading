@@ -13,7 +13,7 @@ import { community, hasCommunity } from './community.js';
 import { nameOf, rosterKo } from './names.js';
 import { slipPct, STRONG, sitTags, aiCeil } from './journal.js';
 import { aceCode, aceSkip, logAce } from './acecode.js';
-import { dianaCode, leviCode, taroCode, blitzPlan, blitzWait, riskTeamCode, riskInp } from './codecrew.js';
+import { dianaCode, leviCode, taroCode, blitzPlan, blitzWait, riskTeamCode, riskInp, riskContra } from './codecrew.js';
 // 확신도: AI가 0~1로 답해도 0~100으로 (0.66 → 66)
 export const pct100 = x => clamp(x > 0 && x <= 1 ? x * 100 : x, 0, 100);
 const VERDICT_KO = { BUY: '매수', HOLD: '관망', AVOID: '회피' };
@@ -536,6 +536,11 @@ export async function runResearch(llm, ctx, io) {
       })).json;
       z.conviction = pct100(z.conviction);
       // ✋ 관망 이유별 성적: 기록상 계속 틀린 이유(관망 뒤 절반 넘게 비용보다 오름)는 관망 근거로 안 씀 → 남는 이유가 없으면 아래 규칙이 매수로
+      if (z.verdict === 'HOLD' && ctx.cfg.zenCheck !== false) { // 🔍 관망 이유를 지금 숫자로 검산: 정반대면 뺌
+        const x = riskInp(pick, sc, { btc15: ctx.btc15 ?? null });
+        const wrong = cleanRisks(z.risk_codes).map(k => [k, riskContra(k, x, pick.f?.trend1h ?? null)]).filter(([, w]) => w);
+        if (wrong.length) { z.zc = wrong.map(([k]) => k); z.risk_codes = cleanRisks(z.risk_codes).filter(k => !z.zc.includes(k)); io.say('ZEN', `🔍 코드 검산: ${wrong.map(([k, w]) => `'${riskKo([k])}'는 숫자와 안 맞아요(${w})`).join(', ')} → 이 이유는 뺍니다.`); }
+      }
       if (z.verdict === 'HOLD' && ctx.zenBlock?.length) {
         const cut = cleanRisks(z.risk_codes).filter(k => ctx.zenBlock.includes(k));
         if (cut.length) { z.zb = cut; z.risk_codes = cleanRisks(z.risk_codes).filter(k => !cut.includes(k)); io.say('ZEN', `✋ 관망 이유 '${riskKo(cut)}'는 기록상 자주 틀려서(관망 뒤 비용보다 오른 경우가 많음) 이번엔 근거로 쓰지 않습니다.`); }

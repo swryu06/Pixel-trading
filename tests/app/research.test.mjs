@@ -30,7 +30,7 @@ const ctx = extra => ({
   needConf: 65, ...extra,
 });
 const io = () => { const said = []; return { said, say: (a, t) => said.push([a, t]), busy() {}, note() {}, recall: () => [] }; };
-const ZEN = (verdict, timing = false) => ({ verdict, conviction: 60, thesis: '논리', key_evidence: [], invalidation: '무효', summary: '판정', risk_codes: verdict === 'BUY' ? [] : [timing ? 'chasing_top' : 'downtrend'] });
+const ZEN = (verdict, timing = false) => ({ verdict, conviction: 60, thesis: '논리', key_evidence: [], invalidation: '무효', summary: '판정', risk_codes: verdict === 'BUY' ? [] : [timing ? 'chasing_top' : 'sell_pressure'] });
 const WAITP = price => ({ wait_price: price, stop_price: price * 0.99, target_price: price * 1.02, rationale: '지지선', summary: `${price} 눌림 대기` });
 const PLAN = { stop_price: 1900, target_price: 2100, size_pct: 50, rationale: '', summary: '' };
 const GUARD = { aggressive: '', neutral: '', conservative: '', premortem: '부검', approve: true, size_multiplier: 1, summary: '' };
