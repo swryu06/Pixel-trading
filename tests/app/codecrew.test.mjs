@@ -6,9 +6,9 @@ import { koNames, nameOf } from '../../app/js/names.js';
 
 const P = (o = {}) => ({ market: 'KRW-A', name: '에이', ticker: { price: 1000, chg24h: 1 }, f: { atrPct: 1 }, ...o });
 
-test('재윤(수급): 매수벽 · 돈 몰림 +, 호가 차이 · 돈 빠짐 · 김프 과열 −', () => {
-  assert.equal(dianaItem(P({ book: { imbalance: 0.4, spreadPct: 0.05 }, sf: { value5mVsAvg: 2.5, ret5m: 0.4 } })).score, 1.5);
-  assert.equal(dianaItem(P({ book: { imbalance: -0.5, spreadPct: 0.4 }, sf: { value5mVsAvg: 3, ret5m: -0.5 } })).score, -2);
+test('재윤(수급): 돈 몰림 +, 호가 차이 · 돈 빠짐 · 김프 과열 − (호가 쏠림은 하준이 봄)', () => {
+  assert.equal(dianaItem(P({ book: { imbalance: 0.4, spreadPct: 0.05 }, sf: { value5mVsAvg: 2.5, ret5m: 0.4 } })).score, 1);
+  assert.equal(dianaItem(P({ book: { imbalance: -0.5, spreadPct: 0.4 }, sf: { value5mVsAvg: 3, ret5m: -0.5 } })).score, -1.5);
   const k = dianaItem(P({ kimchi: 4, sf: { value5mVsAvg: 1, ret5m: 0 } }), 1);
   assert.equal(k.score, -0.5); assert.match(k.evidence[0], /김프 4%/);
   assert.equal(dianaItem(P()).score, 0);

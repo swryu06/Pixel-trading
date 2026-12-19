@@ -100,18 +100,28 @@ export function quickScore(f) {
 export function scalpFeatures(c1, c5) {
   if (!c1?.length || c1.length < 30) return null;
   const cl = c1.map(k => k.close), price = last(cl);
-  const back = n => cl[Math.max(0, cl.length - 1 - n)];
   const val = c1.map(k => k.value || k.close * k.volume);
-  const recent = val.slice(-5).reduce((s, x) => s + x, 0);
-  const base = val.slice(-65, -5); const avg5 = base.length ? base.reduce((s, x) => s + x, 0) / base.length * 5 : 0;
-  const h60 = c1.slice(-60), hi = Math.max(...h60.map(k => k.high)), lo = Math.min(...h60.map(k => k.low));
+  // ⏱ 'n분 전'은 캔들 개수가 아니라 시각으로 셈 (거래 없는 분은 빗썸이 캔들을 안 줘서, 개수로 세면 한산한 코인은 훨씬 옛날과 비교하게 됨)
+  const ts = c1.map(k => k.t ? Date.parse(String(k.t).slice(0, 19) + '+09:00') : NaN);
+  const timed = ts.every(Number.isFinite), ref = last(ts);
+  const back = n => {
+    if (!timed) return cl[Math.max(0, cl.length - 1 - n)];
+    for (let i = cl.length - 1; i >= 0; i--) if (ts[i] <= ref - n * 60e3) return cl[i];
+    return cl[0];
+  };
+  const inWin = (from, to) => c1.map((_, i) => i).filter(i => timed ? ts[i] > ref - from * 60e3 && ts[i] <= ref - to * 60e3 : i >= c1.length - from && i < c1.length - to);
+  const sumV = ix => ix.reduce((s, i) => s + val[i], 0);
+  const recent = sumV(inWin(5, 0));
+  // 그 전 1시간 평균 5분 거래대금: 거래 없던 분은 0으로 침 (시각 기준이면 60분으로 나눔)
+  const baseIx = inWin(65, 5), avg5 = timed ? sumV(baseIx) / 60 * 5 : (baseIx.length ? sumV(baseIx) / baseIx.length * 5 : 0);
+  const h60 = inWin(60, 0).map(i => c1[i]), hi = Math.max(...h60.map(k => k.high)), lo = Math.min(...h60.map(k => k.low));
   const vw = h60.reduce((s, k) => s + (k.high + k.low + k.close) / 3 * k.volume, 0) / (h60.reduce((s, k) => s + k.volume, 0) || 1);
   const out = {
     price, ret5m: r(pct(price, back(5))), ret15m: r(pct(price, back(15))), ret30m: r(pct(price, back(30))), ret60m: r(pct(price, back(60))),
     value5mVsAvg: avg5 > 0 ? r(recent / avg5) : null, // 최근 5분 거래대금 ÷ 그 전 1시간 평균 5분 거래대금 (2 이상이면 돈이 몰림)
     hi60m: hi, lo60m: lo, posIn60mRangePct: hi > lo ? r((price - lo) / (hi - lo) * 100, 0) : null,
     vsVwap60mPct: r(pct(price, vw)),
-    upBars10m: c1.slice(-10).filter(k => k.close >= k.open).length, // 최근 10개 1분봉 중 양봉 수
+    upBars10m: inWin(10, 0).filter(i => c1[i].close > c1[i].open).length, // 최근 10분 1분봉 중 양봉 수 (가격이 안 움직인 봉은 양봉 아님)
   };
   if (c5?.length >= 30) {
     const col = upstreamIndicators(c5).columns;

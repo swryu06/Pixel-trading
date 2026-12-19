@@ -116,3 +116,38 @@ test('📏 직원 방향은 5분봉 정확한 시각 + 같은 회의 후보 평�
   assert.deepEqual(ps.map(p => p.hit), [true, null, false]); // B는 다 같이 오른 만큼만 → 판정 없음
   save('preds', []);
 });
+
+test('⏱ 1분봉은 개수가 아니라 시각으로: 거래 없는 분이 빠져도 n분 전과 비교 · 안 움직인 봉은 양봉 아님', async () => {
+  const { scalpFeatures } = await import('../../app/js/ta.js');
+  const kst = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19);
+  const t0 = Date.UTC(2026, 11, 1, 0, 0);
+  // 120분 중 짝수 분에만 거래 (60개). 가격은 분마다 +1
+  const c1 = [];
+  for (let m = 0; m < 120; m += 2) c1.push({ t: kst(t0 + m * 60e3), open: 1000 + m, high: 1000 + m, low: 1000 + m, close: 1000 + m, volume: 1, value: 1000 });
+  const f = scalpFeatures(c1, null);
+  // 마지막 118분 · 5분 전(113분) 이전 마지막 거래는 112분 → +6 (개수로 셌으면 10개 전=98분 → +20)
+  assert.equal(f.ret5m, +((1118 / 1112 - 1) * 100).toFixed(2));
+  assert.equal(f.upBars10m, 0); // 시가=종가인 봉은 양봉으로 안 셈
+  assert.equal(f.value5mVsAvg, 1.2); // 최근 5분 3번(3000) ÷ 그 전 60분 30번의 5분 평균(2500), 거래 없던 분은 0
+});
+
+test('⏱ 재윤·하준은 ⚡스캘핑에서 20분 뒤 채점, 시장 평균은 같은 채점 시점끼리만', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../../app/js/engine.js', import.meta.url), 'utf8');
+  assert.match(src, /SHORT_SRC = new Set\(\['DIANA', 'TAPE'\]\), SHORT_H = 1 \/ 3/);
+  const { save, load } = await import('../../app/js/store.js');
+  const { scorePredictions } = await import('../../app/js/journal.js');
+  const kst = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19);
+  const at0 = Math.floor((Date.now() - 3 * 3600e3) / 300e3) * 300e3, at = new Date(at0).toISOString();
+  const t20 = at0 + 20 * 60e3, t60 = at0 + 3600e3;
+  const px = { 'KRW-A': [102, 110], 'KRW-B': [100, 110], 'KRW-C': [98, 110] };
+  const api = { candles: async (m, unit) => unit === 5 ? [{ candle_date_time_kst: kst(t20), trade_price: px[m][0] }, { candle_date_time_kst: kst(t60), trade_price: px[m][1] }] : [] };
+  save('preds', [
+    ...['KRW-A', 'KRW-B', 'KRW-C'].map(m => ({ at, market: m, price: 100, verdict: 'UP', src: 'DIANA', horizonH: 1 / 3, ret: null })),
+    ...['KRW-A', 'KRW-B', 'KRW-C'].map(m => ({ at, market: m, price: 100, verdict: 'HOLD', src: 'TEAM', horizonH: 1, ret: null })),
+  ]);
+  await scorePredictions(api, { feePct: 0.04, slippagePct: 0.05 });
+  const d = load('preds', []).filter(p => p.src === 'DIANA');
+  assert.deepEqual(d.map(p => p.ret), [2, 0, -2]); // 20분 뒤 가격
+  assert.deepEqual(d.map(p => p.ex), [2, 0, -2]); // 1시간 채점(+10%)과 안 섞임
+  save('preds', []);
+});

@@ -15,7 +15,7 @@ const pts = n => n ? `${sgn(n)}점` : '0점';
 
 // 🔧 조정되는 기준 숫자 (기본값 · 범위). 그 외 숫자는 고정
 export const KNOBS = {
-  DIANA: { imb: { v: 0.3, min: 0.15, max: 0.6, label: '호가 쏠림 기준' }, valX: { v: 2, min: 1.3, max: 4, label: '거래대금 몰림 기준(배)' }, spread: { v: 0.3, min: 0.15, max: 0.6, label: '호가 차이 기준(%)' }, kgap: { v: 2, min: 1, max: 4, label: '김프 과열 기준(%p)' } },
+  DIANA: { valX: { v: 2, min: 1.3, max: 4, label: '거래대금 몰림 기준(배)' }, spread: { v: 0.3, min: 0.15, max: 0.6, label: '호가 차이 기준(%)' }, kgap: { v: 2, min: 1, max: 4, label: '김프 과열 기준(%p)' } },
   LEVI: { fund: { v: 0.05, min: 0.02, max: 0.12, label: '펀딩비 과열 기준(%)' }, oi: { v: 10, min: 5, max: 25, label: '미결제약정 급증 기준(%)' }, ls: { v: 2.5, min: 1.5, max: 4, label: '롱 쏠림 기준(롱숏 비율)' }, taker: { v: 1.1, min: 1.03, max: 1.3, label: '테이커 매수 우위 기준' } },
   TARO_CODE: { ret15: { v: 0.3, min: 0.1, max: 1, label: '15분 상승 기준(%)' }, valX: { v: 1.5, min: 1.1, max: 3, label: '거래대금 동반 기준(배)' }, rsiHot: { v: 75, min: 65, max: 85, label: '5분봉 과열 RSI' } },
   BLITZ: { stopX: { v: 1, min: 0.7, max: 1.5, label: '손절 폭 배수 (시완 추천 × )' }, tgtX: { v: 1, min: 0.7, max: 1.5, label: '목표 배수' } },
@@ -23,11 +23,11 @@ export const KNOBS = {
 export const knobDefaults = who => Object.fromEntries(Object.entries(KNOBS[who]).map(([k, x]) => [k, x.v]));
 export const knobs = (who, saved = load('tune', null)) => ({ ...knobDefaults(who), ...(saved?.knobs?.[who] || {}) });
 
-// ── 재윤 (수급: 호가 쏠림 · 스프레드 · 거래대금 몰림 · 김프) ───────────────
+// ── 재윤 (수급: 스프레드 · 거래대금 몰림 · 김프. 호가 쏠림은 하준과 겹쳐 점수에서 뺌) ───────────────
 export const dianaInp = (p, btcKimchi = null) => ({ imb: p.book?.imbalance ?? null, spread: p.book?.spreadPct ?? null, valX: p.sf?.value5mVsAvg ?? null, ret5m: p.sf?.ret5m ?? null, volZ: p.f?.volZ ?? null, chg: p.ticker?.chg24h ?? null, kimchi: p.kimchi ?? null, btcK: btcKimchi });
 export function dianaScore(x, K) {
   let s = 0; const ev = [], calc = [];
-  if (fin(x.imb)) { const d = x.imb >= K.imb ? 0.5 : x.imb <= -K.imb ? -0.5 : 0; s += d; calc.push(`호가 쏠림 ${sgn(x.imb)} (기준 ±${K.imb}) → ${pts(d)}`); if (d) ev.push(`호가 ${d > 0 ? '매수' : '매도'}벽 우세 (쏠림 ${sgn(x.imb)})`); }
+  if (fin(x.imb)) calc.push(`호가 쏠림 ${sgn(x.imb)} → 점수 안 줌 (호가 두께는 하준이 봄 · 두 번 세지 않게)`);
   if (fin(x.spread)) { const d = x.spread > K.spread ? -0.5 : 0; s += d; calc.push(`호가 차이 ${x.spread}% (기준 ${K.spread}% 넘으면 −) → ${pts(d)}`); if (d) ev.push(`호가 차이 ${x.spread}% (체결 밀림)`); }
   if (fin(x.valX)) {
     const d = x.valX >= K.valX && x.ret5m > 0 ? 1 : x.valX >= K.valX && x.ret5m < 0 ? -1 : x.valX < 0.5 ? -0.5 : 0; s += d;

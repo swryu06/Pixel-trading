@@ -16,10 +16,10 @@ const rowsDiana = () => {
 
 test('📏 계산표: 값 · 기준 · 몇 점을 모두 보여 줌 (걸리지 않은 기준도 0점으로)', () => {
   const it = dianaItem({ market: 'KRW-A', book: { imbalance: 0.42, spreadPct: 0.05 }, sf: { value5mVsAvg: 1.2, ret5m: 0.1 } });
-  assert.equal(it.calc[0], '호가 쏠림 +0.42 (기준 ±0.3) → +0.5점');
+  assert.equal(it.calc[0], '호가 쏠림 +0.42 → 점수 안 줌 (호가 두께는 하준이 봄 · 두 번 세지 않게)');
   assert.equal(it.calc[1], '호가 차이 0.05% (기준 0.3% 넘으면 −) → 0점');
   assert.match(it.calc[2], /5분 거래대금 평소 1.2배 · 5분 \+0.1% \(기준 2배 이상/);
-  assert.match(it.calc.at(-1), /합계 \+0.5 → \+0.5점/);
+  assert.match(it.calc.at(-1), /합계 0 → 0점/);
   assert.deepEqual(it.inp, { imb: 0.42, spread: 0.05, valX: 1.2, ret5m: 0.1, volZ: null, chg: null, kimchi: null, btcK: null });
   const pl = blitzPlan({ name: 'A', ticker: { price: 1000 }, sim: { stopPct: 0.8, targetPct: 1.2 } }, true, { stopX: 1.15, tgtX: 1 });
   assert.match(pl.calc[0], /시완 추천 손절 0.8% × 손절 배수 1.15 = 0.92%/);
@@ -43,10 +43,11 @@ test('🔧 분석가 조정: 기준만 바꿔 다시 채점 → 3%p 넘게 나�
 });
 
 test('🔧 가끔만 말해서 적중률 올리는 꼼수는 안 됨 (예측 수가 30% 넘게 줄면 안 바꿈)', () => {
-  // 쏠림 0.35: 맞음 10, 쏠림 0.2: 틀림 30 → 기준을 올리면(0.345) 틀린 30건이 빠져 적중 100%지만 예측 수가 1/4로 줆
+  // 호가 차이 0.36%: 맞음 10, 0.32%: 틀림 30 → 기준을 올리면(0.345) 틀린 30건이 빠져 적중 100%지만 예측 수가 1/4로 줆
   const rows = [];
-  for (let i = 0; i < 10; i++) rows.push({ src: 'DIANA', inp: { imb: 0.36, spread: 0.05 }, ret: 0.5 });
-  for (let i = 0; i < 30; i++) rows.push({ src: 'DIANA', inp: { imb: 0.32, spread: 0.05 }, ret: -0.5 });
+  for (let i = 0; i < 10; i++) rows.push({ src: 'DIANA', inp: { imb: 0, spread: 0.36 }, ret: -0.5 });
+  for (let i = 0; i < 30; i++) rows.push({ src: 'DIANA', inp: { imb: 0, spread: 0.32 }, ret: 0.5 });
+  assert.equal(rescore(rows, 'DIANA', knobs('DIANA', null)).dec, 40);
   const r = tuneAnalyst(rows, 'DIANA', knobs('DIANA', null));
   assert.equal(r.change, null);
 });

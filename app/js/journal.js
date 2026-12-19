@@ -124,15 +124,16 @@ export async function scorePredictions(api, cfg, now = Date.now()) {
   }
   // 📏 직원 방향(UP/DOWN)은 시장 흐름을 빼고 채점: 같은 회의 후보 평균보다 더 올랐나(ex). 후보가 3개 미만이면 그냥 수익률
   const mean = {};
-  for (const a of new Set(fresh.map(p => p.at))) {
+  const gk = p => `${p.at}|${p.horizonH}`; // 같은 회의 · 같은 채점 시점끼리만 (20분 채점과 1시간 채점을 섞지 않음)
+  for (const g of new Set(fresh.map(gk))) {
     const byMk = {};
-    for (const q of ps) if (q.at === a && q.ret != null && !q.expired && !(q.market in byMk)) byMk[q.market] = q.ret;
+    for (const q of ps) if (gk(q) === g && q.ret != null && !q.expired && !(q.market in byMk)) byMk[q.market] = q.ret;
     const r = Object.values(byMk);
-    mean[a] = r.length >= SCORE5.minMk ? r.reduce((s, v) => s + v, 0) / r.length : null;
+    mean[g] = r.length >= SCORE5.minMk ? r.reduce((s, v) => s + v, 0) / r.length : null;
   }
   for (const p of fresh) {
-    const ex = mean[p.at] == null ? p.ret : +(p.ret - mean[p.at]).toFixed(2);
-    if (mean[p.at] != null) p.ex = ex;
+    const m = mean[gk(p)], ex = m == null ? p.ret : +(p.ret - m).toFixed(2);
+    if (m != null) p.ex = ex;
     p.hit = p.verdict === 'UP' ? (ex > 0.2 ? true : ex < -0.2 ? false : null) : (ex < -0.2 ? true : ex > 0.2 ? false : null);
   }
   save('preds', ps);
