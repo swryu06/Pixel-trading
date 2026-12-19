@@ -48,7 +48,7 @@ export const DEFAULT_SETTINGS = {
   model: 'claude-opus-5-5',
   favorites: ['BTC', 'ETH', 'XRP', 'SOL'],
   // 자료 수집 직원별 모델: 판단이 필요한 뉴스·차트는 Sonnet, 숫자를 읽는 수급·심리·파생은 Haiku (토론·결정은 model)
-  agentModels: { NOVA: 'claude-haiku-5-5', TARO: 'claude-sonnet-5-5', DIANA: 'claude-haiku-5-5', VIBE: 'claude-haiku-5-5', LEVI: 'claude-haiku-5-5', BULL: 'claude-sonnet-5-5', BEAR: 'claude-sonnet-5-5', BLITZ: 'claude-sonnet-5-5', AGGR: 'claude-haiku-5-5', NEUT: 'claude-haiku-5-5', CONS: 'claude-sonnet-5-5' }, // 💸 도현(판정)·승우(최종)은 위 model(Opus)
+  agentModels: { ZEN: 'claude-sonnet-5-5', NOVA: 'claude-haiku-5-5', TARO: 'claude-sonnet-5-5', DIANA: 'claude-haiku-5-5', VIBE: 'claude-haiku-5-5', LEVI: 'claude-haiku-5-5', BULL: 'claude-sonnet-5-5', BEAR: 'claude-sonnet-5-5', BLITZ: 'claude-sonnet-5-5', AGGR: 'claude-haiku-5-5', NEUT: 'claude-haiku-5-5', CONS: 'claude-sonnet-5-5' }, // 💸 도현(판정)은 Sonnet(생각 medium), 승우(최종)은 위 model(Opus)
   timeStopMin: 150,               // 시간 손절: 이 시간(분) 지나도 0.5R 못 가면 정리 (0=끔)
   partialTakePct: 50,             // 목표가에서 이만큼(%) 먼저 팔고 나머지는 추적 손절 (0=끔, 전량 익절)
   coinMode: 'auto',               // auto: 거래대금 상위 + 고른 코인 / only: 고른 코인만
@@ -70,6 +70,7 @@ export const DEFAULT_SETTINGS = {
   scout: true,                    // 🚩 ⚡스캘핑 선발대: 점수 기준+1.5 · 시장가 매수 70%↑ · 체결 속도 1.5배↑면 회의 전에 1/4 먼저 (매수→채움, 회피→회수)
   strongBonus: true,              // ⭐ 회의 점수가 기준+1.5 이상이면 매수가 기본(반대엔 구체적 위험 필요) · 확신 기준 −5. 검증 실패 시 자동 꺼짐                // 📏 실전 체결가로 미끄러짐을 배워 비용 계산 (5건 전엔 0.15%)
   upbit: true,                    // 📈 업비트 선행(15초) · 📢 업비트 공지(1분): 상장이면 바로 회의, 유의·종료면 24시간 안 사고 보유분 정리
+  codeCrew: true,                 // 🔢 코드 직원: 재윤(수급)·헌재(파생)·성안(손절·목표·대기 가격)·태오·서진·민호(리스크)를 AI 대신 코드로 (AI 0원). 끄면 예전 AI
   riskTeam: true,                 // 🛡 리스크 팀: 태오(공격형)·서진(중립형)·민호(보수형)가 따로 의견 → 승우가 매수·크기 결정 (끄면 승우 혼자, AI 3번 절약)
   timingProbe: true,              // ⏱ ⚡스캘핑 타이밍 맛보기: 점수 압도적 + 보류 이유가 저항·꼭대기 추격뿐이면 맛보기 크기로 지금 일부, 작전 가격에 오면 추가
   meetGate: true,                 // 🚪 ⚡스캘핑 회의 문턱: 최근 회의 후보 성적이 마이너스면 쫓아 사는 후보는 정기 회의에 안 올림 (없으면 회의 안 엶, AI 0원)
@@ -167,6 +168,17 @@ export function novaHaiku() {
   } catch { /* 그대로 둠 */ }
 }
 novaHaiku();
+// 💸 도현(판정) Opus → Sonnet (스캘핑으로 회의가 많아져 비용 절감, 승우 최종은 Opus 유지. 한 번만, 직접 고른 값은 둠)
+export function zenSonnet() {
+  if (!ls) return;
+  try {
+    const raw = ls.getItem('pt.settings'); if (!raw) return;
+    const v = JSON.parse(raw); if (v.zenSonnetV >= 1) return;
+    if (v.agentModels && !v.agentModels.ZEN) v.agentModels.ZEN = 'claude-sonnet-5-5';
+    v.zenSonnetV = 1; ls.setItem('pt.settings', JSON.stringify(v));
+  } catch { /* 그대로 둠 */ }
+}
+zenSonnet();
 export const settings = () => load('settings', DEFAULT_SETTINGS);
 export const saveSettings = s => save('settings', s);
 export const state = () => load('state', DEFAULT_STATE);

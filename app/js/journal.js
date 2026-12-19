@@ -90,7 +90,7 @@ export async function scorePredictions(api, cfg, now = Date.now()) {
 }
 
 // 직원 성적표: 애널리스트가 준 방향(오른다/내린다)이 4시간 뒤 맞았는지. 최근 40건 기준.
-export const ANALYSTS = ['NOVA', 'TARO', 'DIANA', 'LEVI', 'VIBE', 'TAPE'];
+export const ANALYSTS = ['NOVA', 'TARO', 'DIANA', 'LEVI', 'VIBE', 'TAPE', 'TARO_CODE']; // TARO_CODE: 민재 코드 점수 그림자 (점수판엔 안 들어감, 적중률 비교용)
 // 📡 매도 회의 채점: 결정 20분 뒤 가격으로 "잘했나". 판 결정은 그 뒤 떨어졌으면(아낀 손실) 잘함, 들고 간 결정은 올랐으면 잘함
 export const SELL_SCORE_MIN = 20;
 const SELL_ACTS = new Set(['sell', 'half']);

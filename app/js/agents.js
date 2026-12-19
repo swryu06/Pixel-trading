@@ -12,6 +12,7 @@ import { isScalp, SCALP } from './sim.js';
 import { community, hasCommunity } from './community.js';
 import { nameOf, rosterKo } from './names.js';
 import { slipPct, STRONG, sitTags } from './journal.js';
+import { dianaCode, leviCode, taroCode, blitzPlan, blitzWait, riskTeamCode } from './codecrew.js';
 // 확신도: AI가 0~1로 답해도 0~100으로 (0.66 → 66)
 export const pct100 = x => clamp(x > 0 && x <= 1 ? x * 100 : x, 0, 100);
 const VERDICT_KO = { BUY: '매수', HOLD: '관망', AVOID: '회피' };
@@ -370,9 +371,10 @@ export async function runResearch(llm, ctx, io) {
   const ev = [];
   const note = io.note || (() => {});
   const sc = isScalp(ctx.cfg);
+  const cc = ctx.cfg.codeCrew !== false; // 🔢 코드 직원: 재윤·헌재·성안·태오·서진·민호는 AI 대신 코드 (AI 0원)
   // 1) 애널리스트 (NOVA 먼저 시작하고 나머지는 동시에). 커뮤니티 자료도 미리 받아 둠 (VIBE가 씀)
   const cmP = community(ctx.snap.picks, { cfg: ctx.cfg, withSocial: ctx.cfg?.social !== false, ...(ctx.communityFetch ? { fetchImpl: ctx.communityFetch } : {}) }).catch(() => null);
-  ['NOVA', 'TARO', 'DIANA', 'LEVI'].forEach(a => io.busy(a, true));
+  ['NOVA', 'TARO', ...(cc ? [] : ['DIANA', 'LEVI'])].forEach(a => io.busy(a, true));
   const novaP = nova(llm, ctx).then(r => {
     note('NOVA', { summary: r.summary, sections: [
       { h: '오늘 시장 분위기', items: r.mood ? [{ t: r.mood }] : [] },
@@ -390,8 +392,8 @@ export async function runResearch(llm, ctx, io) {
   }).catch(e => { io.busy('TAPE', false); io.say('TAPE', `체결 내역을 보지 못했습니다 (${e.message}). 이번엔 빠질게요.`); return { summary: '', items: [] }; }) : Promise.resolve(null);
   const [t, d, l] = await Promise.all([
     taro(llm, ctx).then(r => { note('TARO', analystNote(ctx, r, '차트로 본 코인별 점수')); io.busy('TARO', false); io.say('TARO', r.summary); return r; }),
-    diana(llm, ctx).then(r => { note('DIANA', analystNote(ctx, r, '호가·거래대금·김프로 본 점수')); io.busy('DIANA', false); io.say('DIANA', r.summary); return r; }),
-    reuseOr(ctx, 'LEVI', () => levi(llm, ctx)).then(r => { note('LEVI', analystNote(ctx, r, '펀딩비·미결제약정·롱숏으로 본 점수')); io.busy('LEVI', false); io.say('LEVI', r.summary); return r; })
+    (cc ? Promise.resolve(dianaCode(ctx)) : diana(llm, ctx)).then(r => { note('DIANA', analystNote(ctx, r, `호가·거래대금·김프로 본 점수${cc ? ' (코드 계산, AI 0원)' : ''}`)); io.busy('DIANA', false); io.say('DIANA', r.summary); return r; }),
+    (cc ? Promise.resolve(leviCode(ctx)) : reuseOr(ctx, 'LEVI', () => levi(llm, ctx))).then(r => { note('LEVI', analystNote(ctx, r, `펀딩비·미결제약정·롱숏으로 본 점수${cc ? ' (코드 계산, AI 0원)' : ''}`)); io.busy('LEVI', false); io.say('LEVI', r.summary); return r; })
       .catch(e => { io.busy('LEVI', false); io.say('LEVI', `파생 데이터를 보지 못했습니다 (${e.message}). 이번엔 빠질게요.`); return { summary: '', items: [] }; }),
   ]);
   const n = await novaP;
@@ -423,7 +425,9 @@ export async function runResearch(llm, ctx, io) {
   board.sort((a, b) => b.total - a.total);
   const need = scoreNeed(v.regime);
   const top = board[0];
-  const base = { board, regime: v.regime, evidence: ev, analysts: { t, d, n, v, l, ...(k ? { k } : {}) } };
+  // 🔢 민재 코드 점수 그림자: 점수판엔 안 넣고 기록만 (성적표 '민재(코드)' 적중률로 AI 민재와 비교)
+  let tc = null; try { tc = taroCode(ctx, sc); } catch { /* 그림자라 실패해도 회의는 그대로 */ }
+  const base = { board, regime: v.regime, evidence: ev, analysts: { t, d, n, v, l, ...(k ? { k } : {}), ...(tc ? { tc } : {}) } };
   const below = b => `기준(${need}점) 미달 · 토론 안 함`;
   if (!top || top.total < need) {
     base.notes = Object.fromEntries(board.map(b => [b.market, below(b)]));
@@ -501,7 +505,7 @@ export async function runResearch(llm, ctx, io) {
       if (j.decision === 'AVOID' || j.verdict === 'AVOID' || !isTimingHold(j)) return null;
       io.busy('BLITZ', true);
       try {
-        const t = (await llm.ask({
+        const t = cc ? blitzWait(pick, j.risk_codes || [], sc) : (await llm.ask({
           system: withGuide(preamble('BLITZ', ctx)) + '\n트레이더입니다. 동료가 타이밍 이유(꼭대기 추격·바로 위 저항)로 지금은 관망(HOLD)으로 판정했습니다. 판정은 바꾸지 말고, 조건이 맞으면 살 대기 작전 가격만 차트 숫자로 정합니다. ' + dyn(`관망한 사람: ${from} · 이유: ${riskKo(j.risk_codes)}`) + waitRule(ctx.cfg) + ' 가격을 적었다면 그 가격에 들어갔을 때의 손절가(stop_price)와 목표가(target_price)도 적으세요 (목표는 손절 폭의 1.5배 이상). 대기 작전이 말이 안 되면 모두 0.',
           user: `${dataText}\n\n${from} 판정: ${cj({ verdict: j.verdict ?? j.decision, risk_codes: j.risk_codes, risk_evidence: j.risk_evidence, summary: j.summary })}\n현재가 ${pick.ticker.price}원.`,
           schema: obj({ wait_price: num, ...(sc ? { breakout_price: num } : {}), stop_price: num, target_price: num, rationale: str, summary: str }),
@@ -522,7 +526,7 @@ export async function runResearch(llm, ctx, io) {
 
     // 5) BLITZ 트레이더 계획
     io.busy('BLITZ', true);
-    const plan = (await llm.ask({
+    const plan = cc ? blitzPlan(pick, sc) : (await llm.ask({
       system: withGuide(preamble('BLITZ', ctx)) + (sc
         ? `\n⚡스캘핑 전문 트레이더입니다. 매매 계획을 숫자로 냅니다. 손절가는 1분봉·5분봉의 최근 저점과 5분봉 ATR(아래 [지금 상황]의 값)을 보고 현재가 아래 ${SCALP.stopMin}~${SCALP.stopMax}% 안에서 정하고, 목표가는 손절 폭의 ${SCALP.targetMult}배 이상이면서 ${SCALP.maxMin}분 안에 닿을 만한 곳(최근 1시간 고점·저항 근처)이어야 합니다. 체결 밀림을 생각해 너무 빡빡한 손절은 피하세요. simRef.stopTable 은 실제 5분봉에서 센 "20분 안에 그냥 흔들림으로 손절될 확률(noiseStopIn20m)"이니, 손절은 simRef.recommendStopPct(아래 [지금 상황]의 값)보다 좁게 잡지 마세요. 박스 돌파(simRef.breakout)로 사는 거면 손절은 박스 상단(boxTop) 조금 아래가 자연스럽습니다. 크기는 코드가 변동성 날씨·급등 후보 여부로 따로 줄이니 size_pct 에 다시 반영하지 마세요.` + dyn(`5분봉 ATR ${pick.sf?.m5?.atrPct ?? pick.sim?.atr5 ?? '?'}%, simRef.recommendStopPct ${pick.sim?.stopPct ?? '?'}%.`)
         : `\n매매 계획을 숫자로 냅니다. 손절가는 최근 저점·VWAP·ATR(15분봉, 아래 [지금 상황]의 값)을 보고 정하고, 목표가는 손절 폭의 1.5배 이상이어야 합니다. 남은 시간 안에 닿을 만한 목표여야 합니다.` + dyn(`15분봉 ATR ${pick.f.atr} (${pick.f.atrPct}%).`)),
@@ -545,6 +549,13 @@ export async function runResearch(llm, ctx, io) {
         NEUT: '중립형입니다. 기회와 위험을 똑같은 무게로 저울질해, 수익 기대와 손실 가능성의 균형이 맞는 크기를 제안하세요. 한쪽으로 쏠린 주장은 짚어 주세요.',
         CONS: '보수형입니다. 회사 돈을 지키는 쪽을 대변합니다: 이 거래가 실패할 구체적인 경로(체결 밀림, 꼭대기 추격, 뉴스 뒤집힘, 변동성)를 찾고 작게 들어가거나 빠질 이유를 대세요. 막연한 불안이 아니라 데이터로 말하세요. premortem 에 "이 거래가 실패했다면 이유는?"(사전 부검)을 한두 문장으로 적습니다.',
       };
+      if (cc) {
+        views = riskTeamCode(pick, sc, strong);
+        for (const [who, r] of Object.entries(views)) {
+          note(who, { summary: r.view, sections: [{ h: `${pick.name} · ${r.approve === false ? '반대' : '찬성'} · 권하는 크기 ×${r.size_multiplier} (코드 계산)`, items: [{ t: '의견', body: r.view }, { t: '핵심 위험', body: r.key_risk }, ...(r.risk_codes.length ? [{ t: `위험: ${riskKo(r.risk_codes)}`, body: r.risk_evidence || '' }] : []), ...(r.premortem ? [{ t: '실패한다면 이유는', body: r.premortem }] : [])] }] });
+          io.say(who, `${r.view} (${r.approve === false ? `반대 · ${riskKo(r.risk_codes)}` : '찬성'} · 권하는 크기 ×${r.size_multiplier}, 코드 계산)`);
+        }
+      } else {
       ['AGGR', 'NEUT', 'CONS'].forEach(a => io.busy(a, true));
       // 💾 캐시는 모델·답변 양식·생각 깊이가 똑같은 요청끼리만 읽힘 → 같은 모델·같은 양식인 태오·서진만 회의 자료를 나눠 씀
       //  (서진이 2.5초 늦게 출발해 태오가 올린 자료를 읽음). 민호는 양식(사전 부검)이 달라 못 읽으니 저장값(1.25배)을 안 냄
@@ -565,6 +576,7 @@ export async function runResearch(llm, ctx, io) {
           return [who, r];
         } catch (e) { io.busy(who, false); io.say(who, `의견을 내지 못했습니다 (${e.message}).`); return [who, null]; }
       })));
+      }
     }
     const vs = views ? Object.values(views).filter(Boolean) : [];
     const median = xs => { const a = xs.slice().sort((x, y) => x - y); return a.length ? (a.length % 2 ? a[(a.length - 1) / 2] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2) : null; };

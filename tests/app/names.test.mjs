@@ -11,7 +11,7 @@ test('영어 키 → 한국 이름 (붙은 조사·괄호도), 다른 영어는 
   assert.equal(koNames(null), null);
   assert.match(rosterKo(), /강혁\(BULL, 강세\)/);
   assert.match(rosterKo(), /승우\(ACE, 대표 · 최종 결정\)/); // 👔 대표 승우가 최종 결정 (예전 준혁)
-  assert.equal(Object.keys(NAMES).length, 17);
+  assert.equal(Object.keys(NAMES).length, 18); // + 민재(코드) 그림자
 });
 
 test('확신도: 0.66 → 66, 72 → 72, 범위 밖은 자름', () => {

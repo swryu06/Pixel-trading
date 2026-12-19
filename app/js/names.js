@@ -2,16 +2,16 @@
 export const NAMES = {
   SIM: ['시완', '시뮬'], NOVA: ['기찬', '뉴스'], TARO: ['민재', '차트'], DIANA: ['재윤', '돈 흐름'], VIBE: ['영민', '커뮤니티 심리'], LEVI: ['헌재', '파생'],
   BULL: ['강혁', '강세'], BEAR: ['동헌', '약세'], ZEN: ['도현', '판정'], BLITZ: ['성안', '매매'], GUARD: ['리스크팀', '안전장치'], WATCH: ['지훈', '보유 감시'], TAPE: ['하준', '체결·호가'],
-  AGGR: ['태오', '공격형'], NEUT: ['서진', '중립형'], CONS: ['민호', '보수형'], ACE: ['승우', '대표 · 최종 결정'],
+  TARO_CODE: ['민재(코드)', '차트 코드 그림자'], AGGR: ['태오', '공격형'], NEUT: ['서진', '중립형'], CONS: ['민호', '보수형'], ACE: ['승우', '대표 · 최종 결정'],
 };
 export const nameOf = k => NAMES[k]?.[0] || k;
 export const roleOf = k => NAMES[k]?.[1] || '';
 // AI가 동료를 영어 키(BULL·ZEN 등)로 부른 경우 화면에는 한국 이름으로. 'BULL의'·'[BEAR]'처럼 붙어 있어도 바꿈
-const KEY_RE = new RegExp(`(?<![A-Za-z0-9_])(${Object.keys(NAMES).join('|')})(?![A-Za-z0-9_])`, 'g');
+const KEY_RE = new RegExp(`(?<![A-Za-z0-9_])(${Object.keys(NAMES).sort((a, b) => b.length - a.length).join('|')})(?![A-Za-z0-9_])`, 'g');
 // 화면은 마크다운을 안 그리므로 AI가 쓴 **굵게** 별표도 같이 걷어 냄
 export const koNames = s => typeof s === 'string' ? s.replace(/\*\*([^*\n]+?)\*\*/g, '$1').replace(KEY_RE, k => NAMES[k][0]) : s;
 // AI에게 알려 줄 동료 명단: "강혁(BULL, 강세)" …
-export const rosterKo = () => Object.entries(NAMES).filter(([k]) => k !== 'GUARD').map(([k, [n, r]]) => `${n}(${k}, ${r})`).join(', ');
+export const rosterKo = () => Object.entries(NAMES).filter(([k]) => k !== 'GUARD' && k !== 'TARO_CODE').map(([k, [n, r]]) => `${n}(${k}, ${r})`).join(', ');
 
 // 💬 콘솔은 짧게: 첫 문장만 (근거 ID [T1] 같은 건 빼고). 길면 눌러서 전체 보기
 const SHORT_MAX = 70;

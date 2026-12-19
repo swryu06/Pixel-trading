@@ -119,7 +119,7 @@ function fakeLLM(script) {
   };
 }
 const ctx = () => ({
-  cfg: { ...DEFAULT_SETTINGS }, snap: { picks: [pick('KRW-AAA', '에이', 1000)], market: { btcChg24h: 2, breadthUpPct: 60 } }, day: { trades: 0, realized: 0 }, openCount: 0,
+  cfg: { ...DEFAULT_SETTINGS, codeCrew: false }, snap: { picks: [pick('KRW-AAA', '에이', 1000)], market: { btcChg24h: 2, breadthUpPct: 60 } }, day: { trades: 0, realized: 0 }, openCount: 0,
   window: '21:00', minutesLeft: 150, today: '2026-12-18', weights: {}, agentLessons: () => [], needConf: 65, newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
 });
 const io = () => { const said = []; return { said, say: (a, t) => said.push([a, t]), busy() {}, note() {}, recall: () => [] }; };
@@ -140,6 +140,28 @@ test('스캘핑 회의: 직원 전원이 회의하고, ACE가 돌파 작전을 �
   assert.equal(w.guardMult, 0.8); assert.equal(w.conf, 70);
   assert.equal(w.by, 'BLITZ'); assert.deepEqual(w.plan, { stop_price: 1001, target_price: 1015 });
   assert.ok(w.expiresAt - w.setAt === SCALP.waitMin * 60e3);
+});
+
+test('🔢 코드 직원 회의: 재윤·헌재·성안·태오·서진·민호는 AI 안 부름, 결과 모양은 그대로', async () => {
+  const ZEN = { verdict: 'BUY', conviction: 70, bull_best: '강세', bear_best: '약세', risk_codes: [], risk_evidence: '', thesis: '논리', key_evidence: [], invalidation: '무효', summary: '판정' };
+  const llm = fakeLLM({ ZEN: [ZEN], ACE: [{ decision: 'BUY', confidence: 75, size_multiplier: 0.9, premortem: '', risk_codes: [], risk_evidence: '', summary: '삼' }] });
+  const c = ctx(); c.cfg = { ...DEFAULT_SETTINGS }; // codeCrew 기본 켬
+  c.snap.picks[0].sim = { stopPct: 0.8, targetPct: 1.4 };
+  c.snap.picks[0].sf = { m5: { atrPct: 0.4, rsi14: 55, aboveEma20: true, macdHist: 1 }, ret5m: 0.3, ret15m: 0.6, upBars10m: 7, value5mVsAvg: 2.2, posIn60mRangePct: 70, ret60m: 1, hi60m: 1010, vsVwap60mPct: 0.4 };
+  c.snap.picks[0].book = { imbalance: 0.4, spreadPct: 0.05 };
+  const o = io();
+  const r = await runResearch(llm, c, o);
+  for (const a of ['DIANA', 'LEVI', 'BLITZ', 'AGGR', 'NEUT', 'CONS']) assert.ok(!llm.calls.includes(a), a + ' 는 AI 안 부름: ' + llm.calls.join(','));
+  for (const a of ['NOVA', 'TARO', 'VIBE', 'BULL', 'BEAR', 'ZEN', 'ACE']) assert.ok(llm.calls.includes(a), a);
+  assert.equal(r.decision, 'BUY');
+  assert.equal(r.plan.code, true);
+  assert.equal(r.plan.stop_price, 992); assert.equal(r.plan.target_price, 1014); // 손절 0.8% · 목표 시완 1.4% (0.8×1.7=1.36 이상)
+  assert.deepEqual(Object.keys(r.guard.team), ['AGGR', 'NEUT', 'CONS']);
+  assert.ok(Object.values(r.guard.team).every(v => v.approve && v.code));
+  assert.equal(r.analysts.d.code, true); assert.equal(r.analysts.l.code, true);
+  assert.ok(r.analysts.d.items[0].score > 0, '매수벽 + 거래대금 몰림');
+  assert.equal(r.analysts.tc.items[0].market, 'KRW-AAA'); // 민재 코드 그림자
+  assert.ok(o.said.some(([a, t]) => a === 'CONS' && /코드 계산/.test(t)));
 });
 
 // 작전 실행 (엔진)
