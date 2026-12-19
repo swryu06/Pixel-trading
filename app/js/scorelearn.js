@@ -7,8 +7,24 @@ import { preds, agentStats } from './journal.js';
 
 export const LEARN = { minN: 120, last: 800, ridge: 1, k: 200, margin: 0.03, minR: 0.05, wMax: 2, split: 0.7 };
 export const KEYS = ['TARO', 'DIANA', 'NOVA', 'LEVI', 'VIBE', 'TAPE', 'Q', 'KNN'];
+// 🏃 "이미 오른 정도" (⚡스캘핑, 회의 때 기록한 rk): 15분 상승 % · 1시간 범위 안 위치(0~1) · 5분 거래대금 배수(log2)
+//  직원들이 이미 오른 코인에 점수를 몰아주면 1시간 안에 되돌림을 맞음 → 학습이 이 부분을 따로 빼게 (음수 무게 허용)
+export const FX = ['R15', 'POS', 'VALX'];
+export const FX_KO = { R15: '15분 상승', POS: '1시간 범위 위치', VALX: '거래대금 배수' };
+export const ALL = [...KEYS, ...FX];
+const clip = (x, a, b) => Math.max(a, Math.min(b, x));
+export function fxOf(rk) {
+  const f = v => (v == null || v === '' || !Number.isFinite(+v) ? null : +v);
+  const r15 = f(rk?.r15), pos = f(rk?.pos), vx = f(rk?.valX);
+  return { R15: r15 == null ? null : clip(r15, -5, 5), POS: pos == null ? null : clip(pos / 100, 0, 1), VALX: vx == null ? null : clip(Math.log2(Math.max(0.1, vx)), -3, 3) };
+}
 const BASE_W = { Q: 0.5, KNN: 0 }; // 지금 공식: 차트 점수 ×0.5, 시완 장면은 안 씀
-export const W_FLOOR = 0.5; // 직원 의견은 학습해도 ×0.5 아래로 안 내림 (빼지 않음)
+export const W_FLOOR = 0; // 🎓 성과급제: 같은 회의 비교에서 실제로 못 맞히는 직원은 0까지 내림 (예전엔 ×0.5 아래로 안 내렸음)
+// 🎓 직원 순위 실력: 같은 회의 후보끼리, 그 직원 점수가 높은 코인이 실제로(규칙대로 팔았으면, 비용 뺌) 더 올랐나 (상관)
+//  건수가 적으면 0 쪽으로 줄여서 봄(건수/(건수+k)). minN 건 넘게 쌓였는데 줄인 상관이 0 이하 → 발언권 정지(무게 0), low 미만 → 무게 최대 0.5
+//  정지된 직원 몫은 나머지 직원에게 나눠 줌(합계 무게 그대로 → 점수 기준 1·1.5·2점이 그대로 통함)
+export const RANK = { minN: 200, k: 200, low: 0.03, cap: 2 };
+export const AG = ['TARO', 'DIANA', 'NOVA', 'LEVI', 'VIBE', 'TAPE'];
 
 const mean = a => a.reduce((s, x) => s + x, 0) / (a.length || 1);
 export function corr(xs, ys) {
@@ -17,7 +33,7 @@ export function corr(xs, ys) {
   for (let i = 0; i < xs.length; i++) { sxy += (xs[i] - mx) * (ys[i] - my); sxx += (xs[i] - mx) ** 2; syy += (ys[i] - my) ** 2; }
   return sxx && syy ? +(sxy / Math.sqrt(sxx * syy)).toFixed(3) : null;
 }
-const featOf = p => KEYS.map(k => k === 'KNN' ? (Number.isFinite(p.knn) ? p.knn : 0) : +(p.parts?.[k] || 0));
+const featOf = p => { const fx = fxOf(p.rk); return ALL.map(k => k === 'KNN' ? (Number.isFinite(p.knn) ? p.knn : 0) : FX.includes(k) ? fx[k] : +(p.parts?.[k] || 0)); };
 
 // 같은 회의(같은 시각) 후보 2개 이상인 것만 · 회의 안 평균을 빼서 시장 흐름 제거
 export function learnRows(list = preds()) {
@@ -27,14 +43,17 @@ export function learnRows(list = preds()) {
   const groups = [];
   for (const [at, arr] of g) {
     if (arr.length < 2) continue;
-    const X = arr.map(featOf), mX = KEYS.map((_, j) => mean(X.map(r => r[j]))), my = mean(arr.map(p => p.xr)), mt = mean(arr.map(p => p.total));
+    // 이미 오른 정도가 없는 후보(예전 기록·스캘핑 아님)는 그 회의 평균으로 채움 → 비교에서 0
+    const X = arr.map(featOf), mX = ALL.map((_, j) => { const v = X.map(r => r[j]).filter(x => x != null); return v.length ? mean(v) : 0; });
+    for (const r of X) for (let j = 0; j < r.length; j++) if (r[j] == null) r[j] = mX[j];
+    const my = mean(arr.map(p => p.xr)), mt = mean(arr.map(p => p.total));
     groups.push({ at, rows: arr.map((p, i) => ({ x: X[i].map((v, j) => v - mX[j]), y: p.xr - my, old: p.total - mt })) });
   }
   return groups;
 }
 // 능선 회귀 (작은 연립방정식, 가우스 소거)
 export function ridge(rows, lam = LEARN.ridge) {
-  const d = KEYS.length, A = Array.from({ length: d }, (_, i) => Array.from({ length: d }, (_, j) => (i === j ? lam : 0))), b = new Array(d).fill(0);
+  const d = rows[0]?.x.length || ALL.length, A = Array.from({ length: d }, (_, i) => Array.from({ length: d }, (_, j) => (i === j ? lam : 0))), b = new Array(d).fill(0);
   for (const r of rows) for (let i = 0; i < d; i++) { b[i] += r.x[i] * r.y; for (let j = 0; j < d; j++) A[i][j] += r.x[i] * r.x[j]; }
   for (let c = 0; c < d; c++) {
     let p = c; for (let r = c + 1; r < d; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
@@ -61,7 +80,10 @@ export function learnWeights(list = null, now = Date.now()) {
   // 전체로 다시 배워 점수 크기를 지금 공식과 맞춤 (기준 점수가 그대로 통하게) · 음수는 0 (직원은 섞은 뒤 ×0.5 아래로 안 내림)
   const b = ridge(all), pred = all.map(r => dot(b, r.x)), c = sd(pred) > 0 ? sd(all.map(r => r.old)) / sd(pred) : 0;
   const mix = +(n / (n + LEARN.k)).toFixed(2);
-  v.learned = Object.fromEntries(KEYS.map((k, i) => [k, +Math.max(0, Math.min(LEARN.wMax, b[i] * c)).toFixed(2)]));
+  v.learned = Object.fromEntries(ALL.map((k, i) => [k, +(FX.includes(k) ? clip(b[i] * c, -LEARN.wMax, LEARN.wMax) : Math.max(0, Math.min(LEARN.wMax, b[i] * c))).toFixed(3)]));
+  // 이미 오른 정도는 평균에서 얼마나 벗어났나로 씀(평균 후보는 0) → 점수 크기(기준 1·1.5·2점)가 한쪽으로 밀리지 않게
+  const raw = (list || preds()).filter(p => p.src === 'TEAM' && p.rk).slice(-LEARN.last).map(p => fxOf(p.rk));
+  v.mu = Object.fromEntries(FX.map(k => { const xs = raw.map(r => r[k]).filter(x => x != null); return [k, xs.length ? +mean(xs).toFixed(3) : 0]; }));
   v.mix = mix;
   v.why = v.apply ? `✓ 최근 ${te.length}건 시험: 학습 공식 상관 ${v.rNew} > 지금 공식 ${v.rOld ?? '—'} → ${Math.round(mix * 100)}% 섞어 씀`
     : `학습 공식 상관 ${v.rNew ?? '—'} · 지금 공식 ${v.rOld ?? '—'} (최근 ${te.length}건 시험) → 확실히 낫지 않아 지금 공식 유지`;
@@ -70,15 +92,57 @@ export function learnWeights(list = null, now = Date.now()) {
 }
 export function _resetLearn() { memo = { at: 0, v: null }; }
 
-// 회의에 넘길 가중치: 직원 성적표 가중치(agentStats) + Q·KNN. 학습이 통과했으면 섞음
-export function teamWeights(cfg = {}, ag = agentStats(), L = learnWeights()) {
-  const out = { ...ag, Q: { n: 8, w: BASE_W.Q }, KNN: { n: 8, w: BASE_W.KNN } };
-  if (cfg.scoreLearn === false || !L.apply) return out;
-  for (const k of KEYS) {
-    const old = k in BASE_W ? BASE_W[k] : (ag[k]?.n >= 8 ? ag[k].w : 1);
-    out[k] = { ...(out[k] || {}), n: Math.max(8, out[k]?.n || 0), w: +Math.max(k in BASE_W ? 0 : W_FLOOR, (1 - L.mix) * old + L.mix * L.learned[k]).toFixed(2), learned: L.learned[k] };
-  }
+// 🎓 직원(과 이미 오른 정도)별 순위 실력: 같은 회의 안 상관 · 건수 · 줄인 상관 · 상태
+export function rankSkill(list = preds()) {
+  const all = learnRows(list).flatMap(g => g.rows), ys = all.map(r => r.y);
+  const out = {};
+  ALL.forEach((k, j) => {
+    const xs = all.map(r => r.x[j]), live = xs.filter(x => Math.abs(x) > 1e-9).length;
+    const ic = live >= 5 ? corr(xs, ys) : null, n = live;
+    const s = ic == null ? null : +(ic * n / (n + RANK.k)).toFixed(3);
+    const status = !AG.includes(k) || ic == null || n < RANK.minN ? 'few' : s <= 0 ? 'mute' : s < RANK.low ? 'low' : 'ok';
+    out[k] = { ic, n, s, status };
+  });
   return out;
+}
+// 🎓 순위 실력 관문: 정지(0)·축소(최대 0.5) 뒤, 정지·축소로 빠진 몫을 나머지 직원에게 비율대로 나눠 줌 (합계 무게 그대로, 한 명 최대 ×2)
+export function rankGate(out, R) {
+  const ks = AG.filter(k => out[k]), before = ks.reduce((t, k) => t + (out[k].n >= 8 ? out[k].w : 1), 0);
+  const w0 = Object.fromEntries(ks.map(k => [k, out[k].n >= 8 ? out[k].w : 1]));
+  const w1 = Object.fromEntries(ks.map(k => [k, R[k]?.status === 'mute' ? 0 : R[k]?.status === 'low' ? Math.min(w0[k], 0.5) : w0[k]]));
+  if (!ks.some(k => w1[k] !== w0[k])) return out;
+  const cut = k => R[k]?.status === 'mute' || R[k]?.status === 'low';
+  const fixed = ks.filter(cut).reduce((t, k) => t + w1[k], 0), free = ks.filter(k => !cut(k)).reduce((t, k) => t + w1[k], 0);
+  if (free <= 0) return out; // 아무도 실력이 없으면 관문을 쓰지 않음 (점수판이 0이 되면 회의가 멈춤)
+  const up = Math.max(1, (before - fixed) / free);
+  for (const k of ks) out[k] = { ...out[k], n: Math.max(8, out[k].n || 0), w: +Math.min(RANK.cap, w1[k] * (cut(k) ? 1 : up)).toFixed(2), rank: R[k], was: w0[k] };
+  return out;
+}
+// 회의에 넘길 가중치: 직원 성적표 가중치(agentStats) + Q·KNN. 학습이 통과했으면 섞음 (이미 오른 정도도 같이)
+//  학습이 아직(시험 미통과)이면 🎓 순위 실력 관문으로: 같은 회의 비교에서 못 맞히는 직원은 발언권 정지·축소
+export function teamWeights(cfg = {}, ag = agentStats(), L = learnWeights(), R = null) {
+  const out = { ...ag, Q: { n: 8, w: BASE_W.Q }, KNN: { n: 8, w: BASE_W.KNN } };
+  R = R || rankSkill();
+  for (const k of AG) if (out[k] && R[k]) out[k] = { ...out[k], rank: R[k] }; // 직원에게 보여 줄 같은 회의 비교 성적 (무게는 안 알려 줌)
+  if (cfg.scoreLearn !== false && L.apply) {
+    for (const k of KEYS) {
+      const old = k in BASE_W ? BASE_W[k] : (ag[k]?.n >= 8 ? ag[k].w : 1);
+      if (AG.includes(k) && (R[k]?.n ?? 0) < 30) continue; // 점수 차이를 거의 안 낸 직원(예: 소식 없으면 0점인 기찬)은 배울 게 없으니 원래 무게
+      out[k] = { ...(out[k] || {}), n: Math.max(8, out[k]?.n || 0), w: +Math.max(k in BASE_W ? 0 : W_FLOOR, (1 - L.mix) * old + L.mix * L.learned[k]).toFixed(2), learned: L.learned[k] };
+    }
+    for (const k of FX) if (L.learned?.[k]) out[k] = { n: 8, w: +(L.mix * L.learned[k]).toFixed(3), mu: L.mu?.[k] ?? 0, learned: L.learned[k] };
+    return out;
+  }
+  if (cfg.rankGate === false) return out;
+  return rankGate(out, R);
+}
+// 🏃 이미 오른 정도 보정 점수 (학습 무게 × 평균에서 벗어난 만큼). 무게가 없으면 0
+export const CHASE_MAX = 2;
+export function chaseAdj(rk, W) {
+  if (!W || !rk) return 0;
+  const fx = fxOf(rk);
+  const v = FX.reduce((t, k) => t + (W[k]?.w && fx[k] != null ? W[k].w * (fx[k] - (W[k].mu ?? 0)) : 0), 0);
+  return +clip(v, -CHASE_MAX, CHASE_MAX).toFixed(2); // 한 후보에 최대 ±2점 (기준 1·1.5·2점을 혼자 뒤집지 않게)
 }
 
 // 성적표: 점수대별 "규칙대로 팔았으면" 수익 · 같은 회의 안 상관

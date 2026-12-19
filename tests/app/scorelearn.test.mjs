@@ -25,7 +25,7 @@ test('📐 능선 회귀: 맞는 특징만 계수가 큼', () => {
   assert.ok(Math.abs(b[5] - 2) < 0.05, String(b)); assert.ok(Math.abs(b[0]) < 0.05);
 });
 
-test('📐 학습: 같은 회의 안에서 비교(시장 흐름 뺌) → 하준 무게↑ 민재↓ · 시험 통과하면 섞어 씀 · 적으면 안 씀', () => {
+test('📐 학습: 같은 회의 안에서 비교(시장 흐름 뺌) → 하준 무게↑ 민재↓ · 시험 통과하면 섞어 씀 · 적으면 안 씀', async () => {
   const few = learnWeights(fake(20));
   assert.equal(few.apply, false); assert.match(few.why, /120/);
   const L = learnWeights(fake(150));
@@ -33,7 +33,8 @@ test('📐 학습: 같은 회의 안에서 비교(시장 흐름 뺌) → 하준 
   assert.ok(L.rNew > L.rOld, `${L.rNew} > ${L.rOld}`);
   assert.ok(L.learned.TAPE > L.learned.TARO, JSON.stringify(L.learned));
   const ag = { TAPE: { n: 20, w: 1 }, TARO: { n: 20, w: 1 } };
-  const w = teamWeights({}, ag, L);
+  const { rankSkill: rs } = await import('../../app/js/scorelearn.js');
+  const w = teamWeights({}, ag, L, rs(fake(150)));
   assert.ok(w.TAPE.w > w.TARO.w);
   assert.equal(w.TAPE.w, +((1 - L.mix) * 1 + L.mix * L.learned.TAPE).toFixed(2));
   assert.equal(teamWeights({ scoreLearn: false }, ag, L).TAPE.w, 1);
@@ -57,4 +58,64 @@ test('📐 채점: 65분 뒤 5분봉으로 규칙대로 팔았으면 (손절·�
   const ps = load('preds');
   assert.equal(ps[0].xr, 1.8); // 목표 +2 − 비용 0.2
   assert.equal(ps[1].xr, -1.2); // 손절 −1 − 0.2
+});
+
+// 🎓 직원 순위 실력 · 발언권 관문 · 🏃 이미 오른 정도
+import { rankSkill, rankGate, chaseAdj, fxOf, RANK, FX } from '../../app/js/scorelearn.js';
+// 하준(TAPE)은 맞히고, 영민(VIBE)은 이미 오른 코인(15분 상승)에 점수를 줌 → 실제로는 덜 오름, 민재(TARO)는 잡음
+function chase(nMeet, seed = 9) {
+  let s = seed; const r = () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 4294967296 - 0.5; };
+  const out = [];
+  for (let m = 0; m < nMeet; m++) {
+    const at = new Date(Date.parse('2026-12-01T00:00:00Z') + m * 15 * 60e3).toISOString(), mkt = r() * 2;
+    for (let j = 0; j < 3; j++) {
+      const r15 = (r() + 0.5) * 3, tape = Math.round(r() * 6), taro = Math.round(r() * 6), vibe = Math.round(r15 - 1.5);
+      out.push({ src: 'TEAM', at, market: 'KRW-' + j, total: tape + taro + vibe, need: 2, parts: { TAPE: tape, TARO: taro, VIBE: vibe, Q: 0 }, rk: { r15, pos: 50 + r15 * 10, valX: 1.5 }, xr: mkt + 0.3 * tape - 0.5 * r15 + r() * 1.2 });
+    }
+  }
+  return out;
+}
+
+test('🎓 순위 실력: 같은 회의 비교로 하준 ✓ · 영민(이미 오른 코인 추격) ⛔ · 이미 오른 정도 상관 −', () => {
+  const R = rankSkill(chase(150));
+  assert.equal(R.TAPE.status, 'ok', JSON.stringify(R.TAPE));
+  assert.ok(R.VIBE.ic < 0 && R.VIBE.n >= RANK.minN); assert.equal(R.VIBE.status, 'mute');
+  assert.ok(R.R15.ic < 0, JSON.stringify(R.R15));
+  assert.equal(R.Q.status, 'few'); // 직원 아닌 건 관문 대상 아님
+  assert.equal(rankSkill(chase(20)).VIBE.status, 'few'); // 적으면 판단 안 함
+});
+
+test('🎓 발언권 관문: 정지 0 · 축소 ≤0.5 · 빠진 몫은 나머지에게 (합계 그대로, 최대 ×2) · 아무도 없으면 그대로', () => {
+  const out = { TAPE: { n: 20, w: 1 }, TARO: { n: 20, w: 1 }, VIBE: { n: 20, w: 1 }, DIANA: { n: 2, w: 1.5 } };
+  const g = rankGate(structuredClone(out), { TAPE: { status: 'ok' }, TARO: { status: 'low' }, VIBE: { status: 'mute' }, DIANA: { status: 'few' } });
+  assert.equal(g.VIBE.w, 0); assert.equal(g.TARO.w, 0.5);
+  assert.equal(g.TAPE.w, 1.75); assert.equal(g.DIANA.w, 1.75); // 합계 4 − 축소 0.5 = 3.5 를 남은 두 명(1+1)이 나눔 (DIANA 는 8건 미만이라 원래 1)
+  assert.ok(Math.abs(g.TAPE.w + g.TARO.w + g.VIBE.w + g.DIANA.w - 4) < 0.02);
+  const none = rankGate(structuredClone(out), { TAPE: { status: 'mute' }, TARO: { status: 'mute' }, VIBE: { status: 'mute' }, DIANA: { status: 'mute' } });
+  assert.deepEqual(none, out);
+  const big = rankGate({ TAPE: { n: 20, w: 1 }, VIBE: { n: 20, w: 1 }, TARO: { n: 20, w: 1 } }, { VIBE: { status: 'mute' }, TARO: { status: 'mute' } });
+  assert.equal(big.TAPE.w, RANK.cap);
+});
+
+test('🎓 teamWeights: 학습 전엔 관문, 끄면 그대로 · 직원에게 줄 성적(rank) 붙임', () => {
+  const list = chase(150), R = rankSkill(list), ag = { TAPE: { n: 20, w: 1 }, TARO: { n: 20, w: 1 }, VIBE: { n: 20, w: 1 } };
+  const noLearn = { apply: false };
+  const w = teamWeights({}, structuredClone(ag), noLearn, R);
+  assert.equal(w.VIBE.w, 0); assert.ok(w.TAPE.w > 1); assert.equal(w.TAPE.rank.status, 'ok');
+  assert.equal(teamWeights({ rankGate: false }, structuredClone(ag), noLearn, R).VIBE.w, 1);
+});
+
+test('🏃 학습: 이미 오른 정도에 음수 무게(평균 기준) · 직원 무게는 0까지 내려감 · 보정 점수는 평균 후보 0', () => {
+  const list = chase(220), L = learnWeights(list);
+  assert.ok(L.apply, L.why);
+  assert.ok(L.learned.R15 < 0, JSON.stringify(L.learned));
+  assert.ok(L.learned.TAPE > L.learned.TARO);
+  const ag = { TAPE: { n: 20, w: 1 }, TARO: { n: 20, w: 1 }, VIBE: { n: 20, w: 1 } };
+  const w = teamWeights({}, ag, L, rankSkill(list));
+  assert.ok(w.R15.w < 0 && Number.isFinite(w.R15.mu));
+  const mid = chaseAdj({ r15: w.R15.mu, pos: (w.POS?.mu ?? 0.6) * 100, valX: 2 ** (w.VALX?.mu ?? 0) }, w);
+  assert.ok(Math.abs(mid) < 0.05, String(mid));
+  assert.ok(chaseAdj({ r15: 3, pos: 80, valX: 1.5 }, w) < chaseAdj({ r15: 0.2, pos: 52, valX: 1.5 }, w));
+  assert.equal(chaseAdj({ r15: 3 }, { TAPE: { w: 1 } }), 0); // 학습 무게 없으면 0
+  assert.deepEqual(Object.keys(fxOf({})), FX); assert.equal(fxOf({}).R15, null);
 });
