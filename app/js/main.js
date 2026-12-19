@@ -624,6 +624,12 @@ async function renderChart(fresh = false) {
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
 $('#onepage-btn').onclick = () => openOnePage();
 $('#bt-run').onclick = () => runBacktest();
+$('#stats-reset').onclick = () => {
+  if (!confirm('직원별 AI 비용 · 직원 적중률 기록만 지울까요?\n(매매 기록 · 교훈 · 수칙 · 설정 · 보유 코인 · 오늘 AI 예산은 그대로)')) return;
+  const r = J.resetStatsLog();
+  $('#stats-reset-msg').textContent = `✓ 초기화했어요 (적중률 기록 ${r.preds}건 · 직원 비용 기록). 직원 가중치는 새 기록 8건까지 지금 값 유지.`;
+  renderRecord();
+};
 $('#bk-save').onclick = () => saveBackup().catch(e => { $('#bk-msg').textContent = `✗ ${e.message}`; });
 $('#bk-load').onclick = () => $('#bk-file').click();
 $('#bk-file').onchange = e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) loadBackup(f); };

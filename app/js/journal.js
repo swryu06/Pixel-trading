@@ -121,7 +121,7 @@ export function sellMeetStats(list = sellMeets()) {
 }
 
 export const MUTE = { n: 30, hit: 45, win: 60 }; // win: levels() 적중률과 같은 범위
-export function agentStats(list = preds()) {
+export function agentStats(list = preds(), carry = load('weightCarry', null)) {
   const out = {};
   for (const a of ANALYSTS) {
     const ps = list.filter(p => p.src === a && p.hit != null && !p.expired).slice(-40);
@@ -132,12 +132,26 @@ export function agentStats(list = preds()) {
     const pm = list.filter(p => p.src === a && p.hit != null && !p.expired).slice(-MUTE.win);
     const muteHit = pm.length ? Math.round(pm.filter(p => p.hit).length / pm.length * 100) : null;
     const muted = pm.length >= MUTE.n && muteHit < MUTE.hit;
-    const w = muted ? 0 : ps.length >= 8 ? +Math.min(1.5, Math.max(0.5, hit / 55)).toFixed(2) : 1;
+    // 🧹 기록 초기화 뒤 새 기록이 8건 쌓이기 전에는 초기화 직전 가중치를 그대로 씀 (회의 점수가 갑자기 바뀌지 않게)
+    const w = muted ? 0 : ps.length >= 8 ? +Math.min(1.5, Math.max(0.5, hit / 55)).toFixed(2) : (carry && a in carry ? carry[a] : 1);
     const edge = ps.length ? +(ps.reduce((s, p) => s + (p.verdict === 'UP' ? p.ret : -p.ret), 0) / ps.length).toFixed(2) : null;
     const side = v => { const x = ps.filter(p => p.verdict === v); return { n: x.length, hit: x.length ? Math.round(x.filter(p => p.hit).length / x.length * 100) : null }; };
     out[a] = { n: ps.length, hit, w, edge, up: side('UP'), down: side('DOWN'), muteHit, muteN: pm.length };
   }
   return out;
+}
+// 🧹 AI 비용 · 직원 비용 · 직원 적중률 기록만 초기화 (매매 기록 · 교훈 · 수칙 · 점수 기준 보정 · 설정 · 오늘 AI 예산 계산은 그대로)
+//  지우는 것: 직원별 AI 비용(aicost) · 캐시 통계(aicache) · 분석가·도현·승우 예측 채점(preds 중 그 직원 것)
+//  남기는 것: 팀 점수판 예측(TEAM: 매수 기준 자동 보정에 씀) · 시완 기록 · 오늘 AI 사용액(하루 예산 30,000원 지키는 값)
+export const RESET_SRCS = [...ANALYSTS, 'ZEN', 'ACE'];
+export function resetStatsLog(now = Date.now()) {
+  const carry = Object.fromEntries(Object.entries(agentStats()).map(([a, x]) => [a, x.w]));
+  const before = preds(), kept = before.filter(p => !RESET_SRCS.includes(p.src));
+  save('weightCarry', carry);
+  save('preds', kept);
+  save('aicost', {}); save('aicache', {});
+  save('statsReset', new Date(now).toISOString());
+  return { preds: before.length - kept.length, carry };
 }
 // 직원 개인 교훈 (은퇴 안 한 것 중 가장 최근 3개). '반복 확인'은 그 직원 메모끼리 같은 결과·상황 태그가 겹친 게 3개 이상일 때만
 export function agentLessons(agent) {
