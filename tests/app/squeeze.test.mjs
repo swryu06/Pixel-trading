@@ -57,3 +57,34 @@ test('squeezeBonus: 성적이 충분하고 플러스일 때만 가점', () => {
   assert.equal(squeezeBonus(null, null), 0);
   assert.equal(squeezeGood(null), false);
 });
+
+// 📊 차트용: 박스 채널 · 박스 돌파 · 지난 신호 (점수 계산과 같은 판정)
+import { boFired, boxLines, signalBars, sqzFired, BOX } from '../../app/js/sim.js';
+
+test('boxLines: 앞 12봉 최고·최저 (지금 봉은 빼고), 앞쪽은 null', () => {
+  const b = mk(Array.from({ length: 20 }, (_, i) => 100 + i));
+  const L = boxLines(b);
+  assert.equal(L[BOX.bars - 1], null);
+  assert.deepEqual(L[15], { hi: Math.max(...b.slice(3, 15).map(x => x.high)), lo: Math.min(...b.slice(3, 15).map(x => x.low)) });
+});
+
+test('boFired: 거래대금 실린 첫 돌파만 (이미 위에 있던 봉은 아님)', () => {
+  const cl = Array.from({ length: 30 }, (_, i) => 100 + (i % 2 ? 0.1 : -0.1));
+  const b = mk([...cl, 103, 104]);
+  b[30].value = 3e6; b[31].value = 3e6;
+  assert.equal(boFired(b, 30), true);
+  assert.equal(boFired(b, 31), false); // 바로 앞 봉이 이미 박스 위
+  const quiet = mk([...cl, 103]);
+  assert.equal(boFired(quiet, 30), false); // 거래대금 평소 그대로 → 아님
+  assert.equal(boFired(b, 5), false);
+});
+
+test('signalBars: 압축 풀림 🗜 과 박스 돌파 ⚡ 위치', () => {
+  const b = scene();
+  b[70].value = 3e6;
+  const s = signalBars(b);
+  const ss = squeezeSeries(b);
+  assert.ok(s.some(x => x.kind === 'sq' && sqzFired(ss, x.i)), JSON.stringify(s));
+  assert.ok(s.some(x => x.kind === 'bo' && x.i === 70), JSON.stringify(s));
+  assert.ok(s.every(x => x.i >= 0 && x.i < b.length));
+});

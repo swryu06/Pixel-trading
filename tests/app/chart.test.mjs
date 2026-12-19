@@ -44,3 +44,22 @@ test('tradeMarks: 지금 보유 중인 코인은 산 시점에 "매수 (보유 �
 test('sma: MA50 같은 단순 이동평균 (앞쪽은 값 없음)', () => {
   assert.deepEqual(sma([1, 2, 3, 4, 5], 3), [null, null, 2, 3, 4]);
 });
+
+// 📊 보조 지표: 스퀴즈 막대 · 압축 배경 · 박스 선 · 신호 점
+import { indicatorData, IND, IND_DEF } from '../../app/js/chart.js';
+test('indicatorData: 봉마다 막대·배경 (값 없으면 빈칸), 박스는 12봉부터, 신호는 마감 봉만', () => {
+  const cs = [];
+  for (let i = 0; i < 40; i++) { const c = 60 + i; cs.push({ t: `2026-12-19T09:${String(i).padStart(2, '0')}:00`, open: c, high: c * 1.002, low: c * 0.998, close: c, value: 1e6 }); }
+  for (let i = 0; i < 30; i++) { const c = 100 + (i % 2 ? 0.02 : -0.02); cs.push({ t: `2026-12-19T10:${String(i).padStart(2, '0')}:00`, open: c, high: c * 1.006, low: c * 0.994, close: c, value: 1e6 }); }
+  for (let i = 0; i < 6; i++) { const c = 100 * 1.01 ** (i + 1); cs.push({ t: `2026-12-19T10:${String(30 + i).padStart(2, '0')}:00`, open: c, high: c * 1.003, low: c * 0.997, close: c, value: 3e6 }); }
+  const d = indicatorData(cs, '#ff0000', '#0000ff');
+  assert.equal(d.sq.length, cs.length); assert.equal(d.zone.length, cs.length);
+  assert.equal(d.sq[0].value, undefined); // 앞쪽은 빈칸
+  assert.ok(d.zone.some(z => z.value === 1)); // 횡보 구간은 노란 배경
+  assert.ok(d.sq.at(-1).value > 0 && d.sq.at(-1).color === '#ff0000'); // 위로 힘 붙는 중 → 진한 빨강
+  assert.equal(d.hi.length, cs.length - 12);
+  assert.ok(d.sig.some(m => m.text === '🗜') && d.sig.some(m => m.text === '⚡'));
+  assert.ok(d.sig.every(m => m.time < kstSec(cs.at(-1).t))); // 진행 중인 마지막 봉엔 신호 없음
+  for (let i = 1; i < d.sq.length; i++) assert.ok(kstSec(cs[i].t) > kstSec(cs[i - 1].t));
+  assert.deepEqual(IND.map(x => x[0]), Object.keys(IND_DEF));
+});

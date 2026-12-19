@@ -1,5 +1,6 @@
-// 차트 탭: 빗썸 분봉 캔들 + 거래대금 + EMA20 · MA50 + 보유 코인의 진입·손절·목표선 (TradingView Lightweight Charts)
+// 차트 탭: 빗썸 분봉 캔들 + 거래대금 + EMA20 · MA50 + 보유 코인의 진입·손절·목표선 + 스퀴즈 모멘텀 칸 · 박스 채널 · 지난 신호 (TradingView Lightweight Charts)
 import { normCandles } from './ta.js';
+import { squeezeSeries, signalBars, boxLines } from './sim.js';
 
 export const UNITS = [[1, '1분'], [5, '5분'], [15, '15분'], [60, '1시간']];
 
@@ -70,6 +71,27 @@ export function tradeMarks(trades, market, unit, fromSec, toSec, up = '#5ee07a',
   }
   return out.sort((a, b) => a.time - b.time);
 }
+// 📊 보조 지표 (시완이 점수 매길 때와 같은 계산): 스퀴즈 모멘텀 막대 · 압축 구간 · 박스 채널(앞 12봉 최고·최저) · 지난 신호
+export const IND = [['sqz', '🗜 스퀴즈'], ['box', '📦 박스'], ['sig', '⚡ 신호']];
+export const IND_DEF = { sqz: true, box: true, sig: true };
+export function indicatorData(cs, up = '#ff5a5a', dn = '#4a8cff') {
+  const T = c => kstSec(c.t), ss = squeezeSeries(cs);
+  const sq = [], zone = [], hi = [], lo = [];
+  cs.forEach((c, i) => {
+    const x = ss[i], pm = ss[i - 1]?.mom;
+    if (x?.mom != null && Number.isFinite(x.mom)) {
+      const rising = pm != null && x.mom > pm;
+      sq.push({ time: T(c), value: x.mom, color: x.mom >= 0 ? (rising ? up : up + '77') : (rising ? dn + '77' : dn) });
+    } else sq.push({ time: T(c) });
+    zone.push(x?.on ? { time: T(c), value: 1, color: '#ffd23f3a' } : { time: T(c) });
+  });
+  boxLines(cs).forEach((b, i) => { if (b) { hi.push({ time: T(cs[i]), value: b.hi }); lo.push({ time: T(cs[i]), value: b.lo }); } });
+  // 신호는 마감된 봉만 (진행 중인 마지막 봉 빼고)
+  const sig = signalBars(cs.slice(0, -1)).map(({ i, kind }) => kind === 'sq'
+    ? { time: T(cs[i]), position: 'belowBar', color: '#ffd23f', shape: 'circle', size: 0.6, text: '🗜' }
+    : { time: T(cs[i]), position: 'aboveBar', color: '#c08cff', shape: 'circle', size: 0.6, text: '⚡' });
+  return { sq, zone, hi, lo, sig, ss };
+}
 // 가격 크기에 맞춘 소수 자리 (작은 코인도 눈금이 뭉개지지 않게)
 export function pxFormat(v) {
   const precision = v >= 1000 ? 0 : v >= 10 ? 2 : v >= 1 ? 3 : Math.min(8, Math.max(4, 2 - Math.floor(Math.log10(v || 1)) + 2));
@@ -79,7 +101,7 @@ export function pxFormat(v) {
 // TradingView Lightweight Charts™ (Apache-2.0, https://www.tradingview.com/) 로 그림:
 // 손가락으로 옆으로 밀기·두 손가락 확대, 누르고 있으면 십자선. 차트 오른쪽 아래 TradingView 로고는 라이선스 표시라 켜 둠
 export class ChartView {
-  constructor(el, info) { this.el = el; this.info = info; this.cs = []; this.lines = []; this.key = ''; this.seq = 0; this.unit = 5; }
+  constructor(el, info) { this.el = el; this.info = info; this.cs = []; this.lines = []; this.key = ''; this.seq = 0; this.unit = 5; this.ind = { ...IND_DEF }; this.tmarks = []; this.ss = []; }
   async ensure() {
     if (this.chart) return;
     const L = await import('../vendor/lightweight-charts.mjs');
@@ -109,6 +131,10 @@ export class ChartView {
     this.e20 = this.chart.addSeries(L.LineSeries, { color: '#f3ead2aa', lineWidth: 1, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
     this.m50 = this.chart.addSeries(L.LineSeries, { color: '#ffa64dcc', lineWidth: 1, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
     this.markers = L.createSeriesMarkers ? L.createSeriesMarkers(this.candles, []) : null;
+    // 📦 박스 채널 (앞 12봉 최고가·최저가, 계단선)
+    const box = { lineWidth: 1, lineType: L.LineType.WithSteps, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false };
+    this.bHi = this.chart.addSeries(L.LineSeries, { ...box, color: '#5ad1ffcc' });
+    this.bLo = this.chart.addSeries(L.LineSeries, { ...box, color: '#5ad1ff66', lineStyle: L.LineStyle.Dashed });
     this.chart.subscribeCrosshairMove(p => {
       const i = p?.time != null ? this.cs.findIndex(c => kstSec(c.t) === p.time) : -1;
       this.showInfo(i >= 0 ? this.cs[i] : this.cs[this.cs.length - 1]);
@@ -144,7 +170,8 @@ export class ChartView {
       .filter(([v]) => v > 0);
     this.marks = L3.map(([v]) => v);
     this.lines = L3.map(([price, color, title]) => this.candles.createPriceLine({ price, color, title, lineWidth: 1, lineStyle: this.L.LineStyle.Dashed, axisLabelVisible: true }));
-    if (this.markers) { const t0 = kstSec(cs[0].t), t1 = kstSec(last.t); this.markers.setMarkers(tradeMarks(extra.trades, market, unit, t0, t1, css('--ok') || '#5ee07a', this.up, pos ? [pos] : [])); }
+    if (this.markers) { const t0 = kstSec(cs[0].t), t1 = kstSec(last.t); this.tmarks = tradeMarks(extra.trades, market, unit, t0, t1, css('--ok') || '#5ee07a', this.up, pos ? [pos] : []); }
+    this.drawInd();
     if (range) this.chart.timeScale().setVisibleLogicalRange(range);
     else if (!same) this.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, cs.length - 90), to: cs.length + 3 });
     this.showInfo(last);
@@ -159,6 +186,25 @@ export class ChartView {
     this.candles.update({ time: kstSec(last.t), open: last.open, high: last.high, low: last.low, close: last.close });
     return true;
   }
+  // 지표 켜고 끄기 (봉을 다시 받지 않고 지금 봉으로 다시 그림)
+  setInd(ind) { this.ind = { ...IND_DEF, ...(ind || {}) }; if (this.chart && this.cs.length) this.drawInd(); }
+  drawInd() {
+    const L = this.L, on = this.ind, d = indicatorData(this.cs, this.up, this.dn);
+    this.ss = d.ss;
+    this.bHi.setData(on.box ? d.hi : []); this.bLo.setData(on.box ? d.lo : []);
+    this.markers?.setMarkers([...this.tmarks, ...(on.sig ? d.sig : [])].sort((a, b) => a.time - b.time));
+    if (on.sqz && !this.sqz) {
+      // 아래 칸: 압축 구간(노란 배경) 먼저, 그 위에 모멘텀 막대
+      this.sqZone = this.chart.addSeries(L.HistogramSeries, { priceScaleId: 'sqzon', lastValueVisible: false, priceLineVisible: false, autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 1 } }) }, 1);
+      this.chart.priceScale('sqzon', 1).applyOptions({ visible: false, scaleMargins: { top: 0, bottom: 0 } });
+      this.sqz = this.chart.addSeries(L.HistogramSeries, { lastValueVisible: false, priceLineVisible: false, priceFormat: { type: 'custom', minMove: 1e-9, formatter: v => (v < 0 ? '−' : v > 0 ? '+' : '') + fmtPx(Math.abs(v)) } }, 1);
+      const ps = this.chart.panes(); ps[0]?.setStretchFactor(3); ps[1]?.setStretchFactor(1);
+    } else if (!on.sqz && this.sqz) {
+      this.chart.removeSeries(this.sqz); this.chart.removeSeries(this.sqZone); this.sqz = this.sqZone = null;
+      try { if (this.chart.panes().length > 1) this.chart.removePane(1); } catch { /* 빈 칸은 라이브러리가 지움 */ }
+    }
+    if (this.sqz) { this.sqZone.setData(d.zone); this.sqz.setData(d.sq); }
+  }
   dropLines() { for (const l of this.lines) this.candles.removePriceLine(l); this.lines = []; }
   // ↺ 보기 초기화: 가격 자동 맞춤 + 최근 90개 봉
   fit() {
@@ -166,10 +212,12 @@ export class ChartView {
     this.candles.priceScale().applyOptions({ autoScale: true });
     this.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, this.cs.length - 90), to: this.cs.length + 3 });
   }
-  clear() { this.seq++; this.cs = []; this.key = ''; this.marks = []; if (this.chart) { this.dropLines(); this.markers?.setMarkers([]); } if (this.chart) { this.candles.setData([]); this.vol.setData([]); this.e20.setData([]); this.m50.setData([]); } this.info.textContent = '차트 불러오는 중…'; }
+  clear() { this.seq++; this.cs = []; this.key = ''; this.marks = []; this.tmarks = []; this.ss = []; if (this.chart) { this.dropLines(); this.markers?.setMarkers([]); } if (this.chart) { for (const x of [this.candles, this.vol, this.e20, this.m50, this.bHi, this.bLo, this.sqz, this.sqZone]) x?.setData([]); } this.info.textContent = '차트 불러오는 중…'; }
   showInfo(s) {
     if (!s) return;
     const chg = (s.close / s.open - 1) * 100;
-    this.info.innerHTML = `<span>${s.t.slice(5, 16).replace('T', ' ')}</span> 시 <b>${fmtPx(s.open)}</b> 고 <b class="up">${fmtPx(s.high)}</b> 저 <b class="dn">${fmtPx(s.low)}</b> 종 <b>${fmtPx(s.close)}</b> <b class="${chg >= 0 ? 'up' : 'dn'}">${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%</b> · 거래대금 ${Math.round(s.value / 1e6).toLocaleString('ko-KR')}백만`;
+    const x = this.ind.sqz ? this.ss[this.cs.indexOf(s)] : null;
+    const sq = x ? (x.on ? ' · 🗜 압축 중' : x.mom != null && Number.isFinite(x.mom) ? ` · 모멘텀 <b class="${x.mom >= 0 ? 'up' : 'dn'}">${x.mom >= 0 ? '+' : '−'}${fmtPx(Math.abs(x.mom))}</b>` : '') : '';
+    this.info.innerHTML = `<span>${s.t.slice(5, 16).replace('T', ' ')}</span> 시 <b>${fmtPx(s.open)}</b> 고 <b class="up">${fmtPx(s.high)}</b> 저 <b class="dn">${fmtPx(s.low)}</b> 종 <b>${fmtPx(s.close)}</b> <b class="${chg >= 0 ? 'up' : 'dn'}">${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%</b> · 거래대금 ${Math.round(s.value / 1e6).toLocaleString('ko-KR')}백만${sq}`;
   }
 }

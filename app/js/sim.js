@@ -258,15 +258,28 @@ export function breakoutNow(bars, px) {
 
 // ③ 박스 돌파 성적: 여러 코인의 지난 봉에서 같은 신호(종가가 박스 위 + 거래대금 1.5배, 막 넘은 봉)가 나온 뒤
 // 다음 봉 시가에 샀다면 30분 뒤 종가로 얼마였나 (왕복 비용 뺌). 같은 코인은 30분 안에 다시 세지 않음
+// 마감된 봉 i 가 막 박스(앞 12봉 최고가)를 종가로 넘었고 거래대금이 앞 20봉 평균의 1.5배 이상인가 (성적·차트 표시가 같은 규칙)
+export function boFired(done, i) {
+  if (i < BOX.volBars + 1 || i >= done.length) return false;
+  const box = done.slice(i - BOX.bars, i), prev = done.slice(i - BOX.volBars, i);
+  const hi = Math.max(...box.map(b => b.high)), avgV = mean(prev.map(b => b.value || 0));
+  const wasAbove = done[i - 1].close > Math.max(...done.slice(i - 1 - BOX.bars, i - 1).map(b => b.high));
+  return done[i].close > hi && !wasAbove && avgV > 0 && done[i].value >= BOX.volX * avgV;
+}
+// 봉마다 박스 상단·하단 (그 봉 앞 12봉의 최고가·최저가, 앞쪽은 null) → 차트의 박스 채널 선
+export function boxLines(bars) {
+  return (bars || []).map((_, i) => {
+    if (i < BOX.bars) return null;
+    const w = bars.slice(i - BOX.bars, i);
+    return { hi: Math.max(...w.map(b => b.high)), lo: Math.min(...w.map(b => b.low)) };
+  });
+}
 export function breakoutStats(seriesList, rtPct) {
   const rets = [];
   for (const bars of seriesList || []) {
     const done = (bars || []).slice(0, -1);
     for (let i = BOX.volBars + 1; i + 1 + BOX.holdBars < done.length; i++) {
-      const box = done.slice(i - BOX.bars, i), prev = done.slice(i - BOX.volBars, i);
-      const hi = Math.max(...box.map(b => b.high)), avgV = mean(prev.map(b => b.value || 0));
-      const wasAbove = done[i - 1].close > Math.max(...done.slice(i - 1 - BOX.bars, i - 1).map(b => b.high));
-      if (!(done[i].close > hi) || wasAbove || !(avgV > 0) || done[i].value < BOX.volX * avgV) continue;
+      if (!boFired(done, i)) continue;
       const e = done[i + 1].open;
       rets.push((done[i + 1 + BOX.holdBars].close / e - 1) * 100 - rtPct);
       i += BOX.holdBars;
@@ -302,7 +315,7 @@ export function squeezeSeries(done, K = SQZ) {
   return out;
 }
 // 봉 i 에서 막 풀렸나: i−1 까지 minOn 봉 연속 압축, i 는 해제, 모멘텀 양수
-const sqzFired = (ss, i, K) => {
+export const sqzFired = (ss, i, K = SQZ) => {
   const x = ss[i]; if (!x || x.on || !(x.mom > 0)) return 0;
   let k = 0; while (i - 1 - k >= 0 && ss[i - 1 - k]?.on) k++;
   return k >= K.minOn ? k : 0;
@@ -331,6 +344,15 @@ export function squeezeStats(seriesList, rtPct, K = SQZ) {
   }
   const n = rets.length;
   return { n, avg: n ? +mean(rets).toFixed(3) : null, winRate: n ? Math.round(rets.filter(r => r > 0).length / n * 100) : null, enough: n >= K.minN };
+}
+// 차트 표시용 지난 신호: 마감된 봉에서 스퀴즈 해제(sq) · 박스 돌파(bo)가 난 봉 번호 (성적 계산과 같은 규칙)
+export function signalBars(done, K = SQZ) {
+  const ss = squeezeSeries(done, K), out = [];
+  for (let i = 0; i < done.length; i++) {
+    if (sqzFired(ss, i, K)) out.push({ i, kind: 'sq' });
+    if (boFired(done, i)) out.push({ i, kind: 'bo' });
+  }
+  return out;
 }
 // 점수판 가점: 지금 막 풀렸고(fired) 최근 성적이 충분히 쌓여 비용 빼고 플러스일 때만
 export const squeezeGood = st => !!(st?.enough && st.avg > 0);

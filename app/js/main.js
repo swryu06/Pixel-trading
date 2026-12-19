@@ -30,7 +30,7 @@ import { lastBacktest, saveBacktest, btTrades, runGrid, openedOf, kstTo as btTo 
 import { makeBackup, restoreBackup } from './backup.js';
 import { roundTripPct } from './risk.js';
 import { normCandles } from './ta.js';
-import { ChartView, chartCoins, UNITS } from './chart.js';
+import { ChartView, chartCoins, UNITS, IND, IND_DEF } from './chart.js';
 import { simViewOf, drawSimChart, simViewLines } from './simview.js';
 import { autLog, autRules, ledger, CAUSE_KO, AUT } from './autopsy.js';
 
@@ -699,6 +699,9 @@ async function renderChart(fresh = false) {
   chSel.name = coins.find(c => c.market === chSel.market)?.name || '';
   $('#ch-coins').innerHTML = coins.map(c => `<button data-m="${esc(c.market)}" class="${c.market === chSel.market ? 'on' : ''}">${esc(c.name)}${c.tag ? ` <small>${esc(c.tag)}</small>` : ''}</button>`).join('');
   $('#ch-units').innerHTML = UNITS.map(([u, t]) => `<button data-u="${u}" class="${u === chSel.unit ? 'on' : ''}">${t}</button>`).join('') + '<button data-fit="1" title="보기 초기화">↺ 맞춤</button>';
+  chSel.ind = { ...IND_DEF, ...(chSel.ind || {}) }; chart.ind = { ...chSel.ind };
+  $('#ch-ind').innerHTML = IND.map(([k, t]) => `<button data-i="${k}" class="${chSel.ind[k] ? 'on' : ''}">${t}</button>`).join('');
+  $('#ch-ind').querySelectorAll('button').forEach(b => b.onclick = () => { const k = b.dataset.i; chSel.ind[k] = !chSel.ind[k]; b.classList.toggle('on', chSel.ind[k]); S.save('chartSel', chSel); chart.setInd(chSel.ind); });
   $('#ch-coins').querySelectorAll('button').forEach(b => b.onclick = () => { if (b.dataset.m === chSel.market) return; chSel.market = b.dataset.m; S.save('chartSel', chSel); chart.clear(); renderChart(true); });
   $('#ch-units').querySelectorAll('button').forEach(b => b.onclick = () => { if (b.dataset.fit) return chart.fit(); if (+b.dataset.u === chSel.unit) return; chSel.unit = +b.dataset.u; S.save('chartSel', chSel); chart.clear(); renderChart(true); });
   // 🐞 받는 중에 코인을 바꾸면 끝난 뒤 바로 한 번 더 받음 (예전엔 15초 동안 빈 차트·엉뚱한 코인)

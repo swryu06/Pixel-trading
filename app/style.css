@@ -177,7 +177,7 @@ fieldset.relay legend{color:var(--acc);font-weight:700;padding:0 4px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
 .chips button{padding:6px 9px;font-size:13px}.chips button.on{background:var(--acc);color:var(--line)}
 .chips small{opacity:.7;font-size:10px}
-.chartbox{border:3px solid var(--line);height:min(62vh,420px)}
+.chartbox{border:3px solid var(--line);height:min(66vh,470px)}
 #ch-chart{width:100%;height:100%}
 .chinfo{min-height:2.6em}
 
