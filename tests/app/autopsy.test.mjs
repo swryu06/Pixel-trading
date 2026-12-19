@@ -1,0 +1,76 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { causesOf, mainCause, autopsyOf, ledger, testRule, evalRules, autCheck, RULES, AUT, entSnap, autKey } from '../../app/js/autopsy.js';
+
+const kst = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19);
+const T0 = Date.parse('2026-12-19T01:00:00Z');
+const mkBars = (from, n, f) => Array.from({ length: n }, (_, i) => { const c = f(i); return { t: kst(from + i * 60e3), open: c, high: c * 1.001, low: c * 0.999, close: c, value: 1e6 }; });
+
+test('causesOf: 손실만, 원인 여러 개 → 대표 하나', () => {
+  assert.deepEqual(causesOf({ pct: 0.5 }), []);
+  const cs = causesOf({ pct: -0.8, why: 'stop', holdMin: 6, ent: { pos: 92, bo: 1 }, maxPct: 0.1 }, { recov: true, btc: -0.6 });
+  assert.deepEqual(cs, ['btc', 'noise', 'fakebo', 'chase']);
+  assert.equal(mainCause(cs), 'btc');
+  assert.deepEqual(causesOf({ pct: -0.2, why: 'scalpmax' }), ['weak']);
+  assert.deepEqual(causesOf({ pct: -0.2, why: 'meetsell' }), ['other']);
+  assert.deepEqual(causesOf({ pct: -0.5, why: 'stop', sit: ['surge'] }), ['chase']);
+});
+
+test('autopsyOf: 1분봉으로 회복·BTC 변화·손절 넓힘 재시뮬', () => {
+  const opened = T0, sold = T0 + 5 * 60e3;
+  const bars = mkBars(T0 - 60e3, 100, i => i <= 5 ? 100 - i * 0.15 : 99.25 + (i - 5) * 0.1); // 1% 빠졌다가 회복
+  const btc = mkBars(T0 - 60e3, 100, () => 1e8);
+  const t = { at: new Date(sold).toISOString(), opened: new Date(opened).toISOString(), market: 'KRW-X', entry: 100, pct: -0.9, pnl: -900, why: 'stop', holdMin: 5, stopPct0: 0.8, targetPct0: 1.6 };
+  const a = autopsyOf(t, bars, btc, 0.18);
+  assert.equal(a.recov, true);
+  assert.equal(a.btc, 0);
+  assert.equal(a.main, 'noise');
+  assert.ok(Number.isFinite(a.base) && Number.isFinite(a.wide));
+  assert.ok(a.wide >= a.base, `${a.wide} vs ${a.base}`); // 넓힌 손절은 흔들림을 버팀
+});
+
+test('ledger: 원인별 손실 금액 순', () => {
+  const led = ledger([{ main: 'chase', pnl: -500, pct: -1 }, { main: 'btc', pnl: -2000, pct: -1 }, { main: 'chase', pnl: -700, pct: -1 }, { main: null, pnl: 300, pct: 1 }]);
+  assert.equal(led[0].c, 'btc'); assert.equal(led[1].n, 2); assert.equal(led[0].share, 63);
+});
+
+// 꼭대기(pos ≥ 85) 거래는 늘 손실, 나머지는 소폭 수익 → pos85 통과. 수익 거래를 막으면 그만큼 뺌
+const trades = Array.from({ length: 40 }, (_, i) => { const top = i % 4 === 0; return { at: kst(T0 + i * 3600e3), market: 'KRW-X', pct: top ? -1 : 0.2, pnl: top ? -1000 : 200, ent: { pos: top ? 95 : 40 }, sit: [] }; });
+test('testRule: 막힌 손실은 이득, 앞·뒤 절반 다 나아져야 통과', () => {
+  const r = testRule(RULES.find(x => x.id === 'pos85'), trades);
+  assert.equal(r.n, 40); assert.equal(r.blocked, 10); assert.equal(r.missed, 0);
+  assert.equal(r.gain, 0.25); assert.ok(r.pass, r.why);
+  // 꼭대기인데 수익이면 막으면 손해
+  const t2 = trades.map(t => t.ent.pos > 85 ? { ...t, pct: 1 } : t);
+  const r2 = testRule(RULES.find(x => x.id === 'pos85'), t2);
+  assert.ok(!r2.pass); assert.equal(r2.missed, 10);
+  // 숫자 없는 예전 거래는 ent 규칙에서 빠짐
+  assert.equal(testRule(RULES.find(x => x.id === 'pos85'), trades.map(({ ent, ...t }) => t)).n, 0);
+  // 한쪽 절반만 좋으면 불통
+  const t3 = trades.map((t, i) => i >= 20 && t.ent.pos > 85 ? { ...t, pct: 0.5 } : t);
+  assert.match(testRule(RULES.find(x => x.id === 'pos85'), t3).why, /둘 다/);
+});
+
+test('evalRules: 손실 큰 원인 규칙만 시험, 원인마다 하나 적용', () => {
+  const aut = Object.fromEntries(trades.filter(t => t.pct < 0).map(t => [autKey(t), { at: t.at, pct: t.pct, pnl: t.pnl, main: 'chase', cs: ['chase'] }]));
+  const ev = evalRules(trades, aut);
+  assert.deepEqual(ev.top, ['chase']);
+  assert.ok(ev.tests.every(x => x.c === 'chase'));
+  assert.deepEqual(ev.active, ['pos85']);
+  assert.equal(autCheck({ ent: { pos: 90 } }, ev).block, RULES.find(x => x.id === 'pos85').ko);
+  assert.equal(autCheck({ ent: { pos: 50 } }, ev).block, '');
+  assert.equal(autCheck({ ent: { pos: 90 } }, { active: [] }).block, '');
+});
+
+test('wide 규칙: 1분봉 재시뮬 차이로 시험', () => {
+  const aut = Object.fromEntries(trades.map((t, i) => [autKey(t), { at: t.at, base: -0.8, wide: i % 2 ? 0.3 : -0.9, main: 'noise' }]));
+  const r = testRule(RULES.find(x => x.id === 'wide'), trades, aut);
+  assert.equal(r.n, 40); assert.ok(r.gain > 0.4); assert.ok(r.pass, r.why);
+  assert.equal(autCheck({}, { active: ['wide'] }).wide, true);
+});
+
+test('entSnap: 위험 점검 숫자 + 돌파·스퀴즈', () => {
+  assert.deepEqual(entSnap({ pos: 80 }, { sim: { breakout: { late: true }, squeeze: { fired: true } } }), { pos: 80, bo: 2, sq: 1 });
+  assert.deepEqual(entSnap(null, {}), { bo: 0 });
+  assert.ok(AUT.minN >= 20);
+});

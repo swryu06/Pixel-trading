@@ -83,6 +83,7 @@ export const DEFAULT_SETTINGS = {
   reMeet: true,                   // 🔁 고득점(기준 +1.5)인데 결론이 애매하면 3분 뒤 한 번 더 회의
   preCheck: true,                 // 💸 AI 부르기 전 코드 점수로 기준 못 넘을 게 확실하면 AI 회의 안 함
   dangerSize: true,               // ⚠ 산 직후 바로 손절되던 상황이면 절반 크기
+  autopsy: true,                  // 🔬 손실 부검: 백테스트 통과한 방지 규칙만 적용
   squeeze: true,                  // 🗜 스퀴즈 해제: 막 풀린 코인 가점 (최근 성적 플러스일 때만)
   breadth: true,                  // 🌊 시장 폭: 최근 5분 오른 코인 30% 미만이면 새로 안 삼
   agreeSize: true,                // 🤝 기록상 지는 직원 의견 일치도 구간이면 크기 절반
