@@ -40,6 +40,16 @@ function habit(w) {
   const weak = w.up?.n >= 4 && w.down?.n >= 4 && Math.abs(w.up.hit - w.down.hit) >= 15 ? (w.up.hit < w.down.hit ? '오른다' : '내린다') : w.up?.n >= 4 && w.up.hit < 45 ? '오른다' : w.down?.n >= 4 && w.down.hit < 45 ? '내린다' : '';
   return `참고 (최근 채점 결과): ${s('오른다', w.up || { n: 0 })}, ${s('내린다', w.down || { n: 0 })}.${weak ? ` 최근 '${weak}' 판단이 자주 빗나갔으니 그쪽 근거는 한 번 더 확인하세요.` : ''} 점수는 근거가 가리키는 만큼만 매기세요.`;
 }
+// ✂ 답 짧게 (AI 비용은 쓰는 글에서 가장 많이 나옴): 공통 규칙 + 직원별 칸 길이. 판단에 필요한 생각은 줄이지 않고, 적는 글만 줄임
+const BRIEF_ALL = '✂ 답은 짧게: 같은 말을 되풀이하지 말고, 데이터 숫자를 길게 옮겨 적지 말고, 칸마다 핵심 한두 문장만. 목록 칸은 3개까지.';
+const BRIEF = {
+  TARO: '코인마다 view 는 30자 안팎 한 문장, evidence 는 2개까지 짧게(근거 ID+숫자).', DIANA: '코인마다 view 는 30자 안팎 한 문장, evidence 는 2개까지 짧게.',
+  LEVI: '코인마다 view 는 30자 안팎 한 문장, evidence 는 2개까지 짧게.', VIBE: 'summary 와 evidence 는 짧게, evidence 는 3개까지.',
+  NOVA: '기사마다 한 줄, 코인 view 는 한 문장.', BULL: '결론 한 줄 + 근거 2~3문장을 넘기지 마세요.', BEAR: '결론 한 줄 + 근거 2~3문장을 넘기지 마세요.',
+  ZEN: 'bull_best·bear_best·invalidation·risk_evidence 는 각 한 문장, thesis 는 두 문장까지, key_evidence 는 3개까지.',
+  BLITZ: 'rationale 은 두 문장까지.', AGGR: 'view 는 한두 문장, key_risk·risk_evidence 는 한 문장.', NEUT: 'view 는 한두 문장, key_risk·risk_evidence 는 한 문장.',
+  CONS: 'view 는 한두 문장, key_risk·risk_evidence·premortem 은 각 한 문장.', ACE: 'premortem·risk_evidence 는 각 한 문장.', WATCH: '의견과 결정 이유는 각 한 문장.',
+};
 function preamble(name, ctx) {
   const c = ctx.cfg;
   const mine = (ctx.agentLessons?.(name) || []).map(lessonLine).join('\n');
@@ -59,6 +69,7 @@ function preamble(name, ctx) {
     `왕복 수수료는 약 ${(c.feePct * 2 + slipPct(c) * 2).toFixed(2)}% 입니다. 이보다 작게 움직일 거래는 의미가 없습니다.`,
     `주어진 데이터에 없는 숫자는 지어내지 마세요. 근거를 말할 때는 [T1], [N2] 같은 근거 ID를 붙이세요. 데이터가 부족하면 부족하다고 말하세요.`,
     `한국어 존댓말로, 사무실 동료에게 말하듯 짧고 쉽게 씁니다. 대표님 화면에 뜨는 summary(말풍선)는 결론만 한 문장, 40자 안팎으로 쓰세요. 근거 ID·숫자 나열은 summary 말고 다른 칸(evidence·view 등)에 넣습니다.`,
+    BRIEF_ALL + (BRIEF[name] ? ' ' + BRIEF[name] : ''),
   ].join('\n');
 }
 
@@ -506,7 +517,7 @@ export async function runResearch(llm, ctx, io) {
       views = Object.fromEntries(await Promise.all(Object.entries(STANCE).map(async ([who, st]) => {
         try {
           const r = (await llm.ask({
-            system: preamble(who, ctx) + `\n리스크 팀의 ${st} view 는 두세 문장으로 핵심만. approve 는 이 거래에 찬성(true)/반대(false), size_multiplier 는 당신이 권하는 크기 배수(0.25~1). 반대(approve=false)하려면 risk_codes 에서 데이터로 확인된 위험을 고르고 risk_evidence 에 근거 ID를 적으세요. 못 고르면 반대가 아니라 작은 크기를 권하세요. 최종 결정은 준혁이 세 의견을 듣고 내립니다.` + RISK_LIST + scRisk + (strong ? ' ⭐ 이번 후보는 팀 점수가 압도적입니다: 반대보다 크기 줄이기를 먼저 쓰세요.' : ''),
+            system: preamble(who, ctx) + `\n리스크 팀의 ${st} view 는 한두 문장으로 핵심만. approve 는 이 거래에 찬성(true)/반대(false), size_multiplier 는 당신이 권하는 크기 배수(0.25~1). 반대(approve=false)하려면 risk_codes 에서 데이터로 확인된 위험을 고르고 risk_evidence 에 근거 ID를 적으세요. 못 고르면 반대가 아니라 작은 크기를 권하세요. 최종 결정은 준혁이 세 의견을 듣고 내립니다.` + RISK_LIST + scRisk + (strong ? ' ⭐ 이번 후보는 팀 점수가 압도적입니다: 반대보다 크기 줄이기를 먼저 쓰세요.' : ''),
             user: riskData, schema: obj({ view: str, key_risk: str, approve: bool, risk_codes: arr({ type: 'string', enum: RISK_KEYS }), risk_evidence: str, size_multiplier: num, ...(who === 'CONS' ? { premortem: str } : {}) }),
             effort: 'low', maxTokens: 1500, tier: 'debate', who,
           })).json;
