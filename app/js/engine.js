@@ -17,6 +17,7 @@ import { normCandles } from './ta.js';
 import { readTape, fakeBreakout } from './tape.js';
 import { UPBIT, UpbitLead, upGet, parseNotices, KIND_WORD, marketEvents } from './upbit.js';
 import { BINANCE, BinanceLead, bnSymbols, bnPrices, toKRW } from './binance.js';
+import { LivePrices } from './live.js';
 import * as J from './journal.js';
 import * as S from './store.js';
 import { CircuitBreaker, openQuestion, waitsOnHuman } from '../vendor/upstream.mjs';
@@ -179,24 +180,47 @@ export class Engine {
     S.save('levels', now);
     this.ui.levels?.(now);
   }
-  stop() { clearInterval(this.timer); clearInterval(this.fastTimer); this.timer = null; this.fastTimer = null; }
-  // 🎯 손절선 근처 빠른 감시: 5초 감시 사이에도, 손절선 0.2% 위까지 온 코인만 1.5초마다 시세를 다시 봄 (자동 매매 포지션만)
+  stop() { clearInterval(this.timer); clearInterval(this.fastTimer); this.timer = null; this.fastTimer = null; this.live?.close(); }
+  // 🎯 빠른 감시 (지훈): 자동 매매 보유 코인 전부를 1.5초마다 (실시간 시세가 살아 있는 코인은 조회 생략).
+  //  손절선 닿으면 바로 팖 · ⚡스캘핑 목표가 닿으면 바로 매도 회의 (5초 감시를 기다리지 않음)
   async fastStop() {
     if (this.fastBusy || this.cfg.fastStop === false) return;
-    const near = this.st.positions.filter(p => p.mode !== 'hand' && p.stop > 0 && !this.closing?.has(p.id) && this.prices[p.market] > 0 && this.prices[p.market] <= p.stop * (1 + FAST_STOP.nearPct / 100));
-    if (!near.length) return;
+    const ps = this.st.positions.filter(p => p.mode !== 'hand' && !this.closing?.has(p.id));
+    if (!ps.length) return;
     this.fastBusy = true;
     try {
-      const ts = await this.api.ticker([...new Set(near.map(p => p.market))]);
-      for (const t of ts || []) if (+t.trade_price > 0) this.prices[t.market] = +t.trade_price;
-      for (const pos of near) {
-        const px = this.prices[pos.market];
-        if (!this.st.positions.includes(pos) || this.closing?.has(pos.id) || !(px <= pos.stop)) continue;
-        const trail = pos.checked || pos.partialDone;
-        this.ui.say('WATCH', `🎯 ${pos.name} ${trail ? '추적 손절선' : '손절선'}(${Math.round(pos.stop).toLocaleString()}원)에 닿았어요 (빠른 감시). 바로 팝니다.`);
-        await this.close(pos, trail ? 'trailstop' : 'stop', px);
-      }
+      const need = [...new Set(ps.map(p => p.market))].filter(m => !this.live?.fresh(m));
+      if (need.length) { const ts = await this.api.ticker(need); for (const t of ts || []) if (+t.trade_price > 0) this.prices[t.market] = +t.trade_price; }
+      for (const pos of ps) await this.fastCheck(pos, this.prices[pos.market]);
     } finally { this.fastBusy = false; }
+  }
+  async fastCheck(pos, px) {
+    if (!(px > 0) || !this.st.positions.includes(pos) || this.closing?.has(pos.id)) return;
+    if (pos.stop > 0 && px <= pos.stop) {
+      const trail = pos.checked || pos.partialDone || pos.locked;
+      this.ui.say('WATCH', `🎯 ${pos.name} ${trail ? '추적 손절선' : '손절선'}(${Math.round(pos.stop).toLocaleString()}원)에 닿았어요 (빠른 감시). 바로 팝니다.`);
+      await this.close(pos, trail ? 'trailstop' : 'stop', px);
+      return;
+    }
+    if (pos.scalp && pos.target > 0 && px >= pos.target && !pos.ran && !pos.met?.target && !this.sellBusy?.has(pos.id)) {
+      if (!(pos.maxPx >= px)) pos.maxPx = px;
+      this.sellMeeting(pos, 'target', px).catch(e => this.log(`매도 회의 오류: ${e.message}`));
+    }
+  }
+  // ⚡ 실시간 시세 한 건 (빗썸 웹소켓): 가격 반영하고 그 코인 보유분을 바로 점검 (같은 코인 0.3초에 한 번)
+  onLive(m, px) {
+    this.prices[m] = px;
+    if (this.cfg.fastStop === false) return;
+    const t = Date.now(), at = (this.liveAt ||= {});
+    if (t - (at[m] || 0) < 300) return;
+    at[m] = t;
+    for (const pos of this.st.positions.filter(p => p.market === m && p.mode !== 'hand')) this.fastCheck(pos, px).catch(() => {});
+  }
+  liveSync() {
+    if (this.cfg.livePrice === false || this.cfg.fastStop === false) { this.live?.set([]); return; }
+    this.live ||= new LivePrices({ onPrice: (m, px) => this.onLive(m, px) });
+    this.live.resume();
+    this.live.set(this.st.positions.filter(p => p.mode !== 'hand').map(p => p.market));
   }
 
   brakeTick() {
@@ -273,6 +297,7 @@ export class Engine {
       J.scoreSimScalp(this.api).catch(() => {});
     }
     // 1) 보유 감시 (긴급정지·한도와 무관하게 항상)
+    if (!this.st.positions.length && this.live?.markets.length) this.live.set([]);
     if (this.st.positions.length) {
       let ts;
       try { ts = await this.api.ticker([...new Set([...this.st.positions.map(p => p.market), 'KRW-BTC'])]); this.apiFails = 0; }
@@ -299,8 +324,9 @@ export class Engine {
           this.save();
         } else if (why && pos.mode === 'hand') this.askSell(pos, why === 'partial' ? 'target' : why === 'stop' && (wasPartial || pos.checked) ? 'trailstop' : why, px);
         else if (why === 'partial') await this.close(pos, 'partial', px, this.cfg.partialTakePct / 100);
-        else if (why) await this.close(pos, why === 'stop' && (wasPartial || pos.checked) ? 'trailstop' : why, px);
+        else if (why) await this.close(pos, why === 'stop' && (wasPartial || pos.checked || pos.locked) ? 'trailstop' : why, px);
       }
+      this.liveSync();
       // 보유 코인이 빗썸 유의 종목으로 지정되면 바로 정리 (1분마다, AI 비용 없음)
       if (Date.now() - (this.lastWarnCheck || 0) > 60e3) {
         this.lastWarnCheck = Date.now();

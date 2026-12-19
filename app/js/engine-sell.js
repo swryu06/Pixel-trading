@@ -73,6 +73,11 @@ export const methods = {
       return null;
     }
     if (hard) pos.met[sig] = true;
+    // 🔒 목표가에 닿으면 회의(AI 몇 초) 기다리는 동안 번 돈을 토하지 않게, 손절선부터 목표가 −0.3%로 올려 둠 (코드, 바로)
+    if (sig === 'target' && this.cfg.targetLock !== false && pos.target > 0) {
+      const lk = Math.round(Math.min(px, pos.target) * (1 - SELL.runLockPct / 100) * 1e4) / 1e4;
+      if (lk > (pos.stop || 0) && lk < px) { pos.stop = lk; pos.locked = true; this.ui.say('WATCH', `🔒 ${pos.name} 목표가 도달: 회의하는 동안 번 돈을 지키려고 손절선을 ${Math.round(lk).toLocaleString()}원(목표가 −${SELL.runLockPct}%)으로 먼저 올렸어요.`); }
+    }
     pos.lastMeet = Date.now(); this.sellBusy.add(pos.id); this.save();
     this.ui.sellMeet?.(true);
     const ph = this.ph();

@@ -36,43 +36,47 @@ export function noisePct(c1, stopPct, win = UPGATE.noiseWin) {
 // sf: 스캘핑 수치(scalpFeatures), c1: 빗썸 1분봉(오래된 것부터), book: {spreadPct, imbalance}, fake: 하준 가짜 돌파 결과, rtPct: 왕복 비용 %
 // 돌려줌: { ok, why: [막은 이유들], info }
 //  kind 'breakout'(박스 돌파 회의): 가격 차이·업비트 꺾임·이미 오름은 안 봄(돌파는 원래 오른 뒤), 과열 기준 RSI 75
-export function upGateCheck({ lead, fade = null, sf = null, c1 = [], book = null, fake = null, rtPct = 0.2, kind = 'upbit', spreadMax = UPGATE.spreadMax }) {
+export function upGateCheck({ lead, fade = null, sf = null, c1 = [], book = null, fake = null, rtPct = 0.2, kind = 'upbit', spreadMax = null, lim = {} }) {
   const why = [], info = {};
+  // lim: 결과로 풀린 기준 (gateLimits). 없으면 기본값
+  const L = { spreadMax: spreadMax ?? lim.spreadMax ?? UPGATE.spreadMax, rsiMax: lim.rsiMax ?? (kind === 'breakout' ? UPGATE.boRsiMax : UPGATE.rsiMax), preRunPct: lim.preRunPct ?? UPGATE.preRunPct, noiseMax: lim.noiseMax ?? UPGATE.noiseMax, askHeavy: lim.askHeavy ?? UPGATE.askHeavy, gapCostX: lim.gapCostX ?? UPGATE.gapCostX };
+  spreadMax = L.spreadMax;
   if (book?.spreadPct != null) info.spread = book.spreadPct;
-  if (kind === 'breakout') return boGate({ sf, c1, book, fake, rtPct, spreadMax, info });
+  if (book?.imbalance != null) info.imb = book.imbalance;
+  if (kind === 'breakout') return boGate({ sf, c1, book, fake, rtPct, L, info });
   const gapLeft = +((lead?.usualGapPct ?? 0) - (lead?.gapPct ?? 0)).toFixed(2);
-  info.gapLeft = gapLeft;
-  if (gapLeft < rtPct * UPGATE.gapCostX) why.push(`빗썸이 거의 따라잡음 (남은 차이 ${gapLeft}% < 왕복 비용×${UPGATE.gapCostX})`);
+  info.gapLeft = gapLeft; if (rtPct > 0) info.gapX = +(gapLeft / rtPct).toFixed(2);
+  if (gapLeft < rtPct * L.gapCostX) why.push(`빗썸이 거의 따라잡음 (남은 차이 ${gapLeft}% < 왕복 비용×${L.gapCostX})`);
   if (fade != null && lead?.up1m != null) {
     info.fade = fade;
     if (fade >= Math.max(UPGATE.fadeMin, lead.up1m * UPGATE.fadeShare)) why.push(`${kind === 'binance' ? '바이낸스' : '업비트'}가 고점에서 벌써 ${fade}% 꺾임`);
   }
   const rsi = sf?.m5?.rsi14;
-  if (rsi != null) { info.rsi = rsi; if (rsi >= UPGATE.rsiMax) why.push(`과열 (5분봉 RSI ${rsi})`); }
+  if (rsi != null) { info.rsi = rsi; if (rsi >= L.rsiMax) why.push(`과열 (5분봉 RSI ${rsi})`); }
   if (sf?.ret30m != null) {
     const pre = +(sf.ret30m - Math.max(0, lead?.bt1m || 0)).toFixed(2);
     info.preRun = pre;
-    if (pre >= UPGATE.preRunPct) why.push(`신호 전 30분 새 이미 +${pre}%`);
+    if (pre >= L.preRunPct) why.push(`신호 전 30분 새 이미 +${pre}%`);
   }
   const stopPct = scalpPlan(sf?.m5?.atrPct, rtPct).stopPct;
   const noise = noisePct(c1, stopPct);
   info.stopPct = +stopPct.toFixed(2); info.noise = noise;
-  if (noise != null && noise >= UPGATE.noiseMax) why.push(`최근 2시간이면 ${noise}%가 20분 안에 손절선(−${info.stopPct}%)을 건드림`);
-  if (book?.spreadPct != null && book.spreadPct > spreadMax) why.push(`호가 차이 넓음 (${book.spreadPct}%)`);
-  if (book?.imbalance != null && book.imbalance <= UPGATE.askHeavy) why.push(`매도벽 두꺼움 (쏠림 ${book.imbalance})`);
+  if (noise != null && noise >= L.noiseMax) why.push(`최근 2시간이면 ${noise}%가 20분 안에 손절선(−${info.stopPct}%)을 건드림`);
+  if (book?.spreadPct != null && book.spreadPct > L.spreadMax) why.push(`호가 차이 넓음 (${book.spreadPct}%)`);
+  if (book?.imbalance != null && book.imbalance <= L.askHeavy) why.push(`매도벽 두꺼움 (쏠림 ${book.imbalance})`);
   if (fake) why.push(`체결이 매도 쪽 (시장가 매수 ${fake.buyPct}%)`);
   return { ok: !why.length, why, info };
 }
 
-function boGate({ sf, c1, book, fake, rtPct, spreadMax = UPGATE.spreadMax, info = {} }) {
+function boGate({ sf, c1, book, fake, rtPct, L, info = {} }) {
   const why = [];
   const rsi = sf?.m5?.rsi14;
-  if (rsi != null) { info.rsi = rsi; if (rsi >= UPGATE.boRsiMax) why.push(`과열 (5분봉 RSI ${rsi})`); }
+  if (rsi != null) { info.rsi = rsi; if (rsi >= L.rsiMax) why.push(`과열 (5분봉 RSI ${rsi})`); }
   const stopPct = scalpPlan(sf?.m5?.atrPct, rtPct).stopPct, noise = noisePct(c1, stopPct);
   info.stopPct = +stopPct.toFixed(2); info.noise = noise;
-  if (noise != null && noise >= UPGATE.noiseMax) why.push(`최근 2시간이면 ${noise}%가 20분 안에 손절선(−${info.stopPct}%)을 건드림`);
-  if (book?.spreadPct != null && book.spreadPct > spreadMax) why.push(`호가 차이 넓음 (${book.spreadPct}%)`);
-  if (book?.imbalance != null && book.imbalance <= UPGATE.askHeavy) why.push(`매도벽 두꺼움 (쏠림 ${book.imbalance})`);
+  if (noise != null && noise >= L.noiseMax) why.push(`최근 2시간이면 ${noise}%가 20분 안에 손절선(−${info.stopPct}%)을 건드림`);
+  if (book?.spreadPct != null && book.spreadPct > L.spreadMax) why.push(`호가 차이 넓음 (${book.spreadPct}%)`);
+  if (book?.imbalance != null && book.imbalance <= L.askHeavy) why.push(`매도벽 두꺼움 (쏠림 ${book.imbalance})`);
   if (fake) why.push(`체결이 매도 쪽 (시장가 매수 ${fake.buyPct}%)`);
   return { ok: !why.length, why, info };
 }
@@ -96,6 +100,40 @@ export function spreadMaxOf(list = upGateLog(), rtPct = 0.2, kind = 'upbit') {
     if (avg > 0.05) best = { max: t, n, avg };
   }
   return { ...best, why: best.max > UPGATE.spreadMax ? `호가 차이만으로 막힌 신호 중 ${best.max}% 이하 ${best.n}건이 호가·비용 빼고도 평균 +${best.avg}% → 기준 ${best.max}%` : `기본 ${UPGATE.spreadMax}% (호가 차이만으로 막힌 신호가 15건 넘게 호가·비용 빼고도 남아야 올림 · 지금 ${xs.length}건)` };
+}
+// 🔓 이유별 자동 완화 (호가 차이 방식을 모든 숫자 기준으로): 그 이유 하나만으로 막힌 신호가, 기준을 한 칸 풀었으면 통과됐을 범위에
+//  3건 이상 있고 누적 15건 이상이 호가·왕복 비용 빼고도 평균 +0.05% 넘게 남았으면 그 칸까지 풂. 결과가 나빠지면 다음 계산 때 자동으로 되돌아감
+export const LOOSE = {
+  rsi: { key: 'rsi', lim: 'rsiMax', base: k => k === 'breakout' ? UPGATE.boRsiMax : UPGATE.rsiMax, steps: k => k === 'breakout' ? [78, 80, 82] : [70, 72, 75, 78], bad: (v, l) => v >= l, ko: '과열 RSI' },
+  prerun: { key: 'preRun', lim: 'preRunPct', base: () => UPGATE.preRunPct, steps: () => [1.3, 1.6, 2], bad: (v, l) => v >= l, ko: '이미 오른 폭 %' },
+  noise: { key: 'noise', lim: 'noiseMax', base: () => UPGATE.noiseMax, steps: () => [55, 60, 65, 70], bad: (v, l) => v >= l, ko: '노이즈 손절 %' },
+  wall: { key: 'imb', lim: 'askHeavy', base: () => UPGATE.askHeavy, steps: () => [-0.5, -0.6, -0.7], bad: (v, l) => v <= l, ko: '매도벽 쏠림' },
+  caught: { key: 'gapX', lim: 'gapCostX', base: () => UPGATE.gapCostX, steps: () => [1.2, 1, 0.8], bad: (v, l) => v < l, ko: '남은 차이(왕복 비용 배수)' },
+};
+export function looseOf(tag, list = upGateLog(), rtPct = 0.2, kind = 'upbit') {
+  const K = LOOSE[tag], base = K.base(kind), val = e => e?.info?.[K.key];
+  const xs = list.filter(e => (e.kind || 'upbit') === kind && typeof e.ret === 'number' && !e.ok && (e.tags || []).length === 1 && e.tags[0] === tag && Number.isFinite(val(e)));
+  let best = { v: base, n: 0, avg: null }, prev = base;
+  for (const t of K.steps(kind)) {
+    if (xs.filter(e => K.bad(val(e), prev) && !K.bad(val(e), t)).length < 3) break;
+    prev = t;
+    const ys = xs.filter(e => !K.bad(val(e), t)), n = ys.length;
+    if (n < 15) continue;
+    const avg = +(ys.reduce((s, e) => s + netOf(e) - rtPct, 0) / n).toFixed(2);
+    if (avg > 0.05) best = { v: t, n, avg };
+  }
+  return { ...best, base, loosened: best.v !== base };
+}
+// 문턱에 넘길 기준 묶음 + 풀린 것 설명
+export function gateLimits(list = upGateLog(), rtPct = 0.2, kind = 'upbit') {
+  const sp = spreadMaxOf(list, rtPct, kind), lim = { spreadMax: sp.max }, why = sp.max > UPGATE.spreadMax ? [`호가 차이 ${UPGATE.spreadMax}→${sp.max}%`] : [];
+  for (const [tag, K] of Object.entries(LOOSE)) {
+    if (kind === 'breakout' && (tag === 'prerun' || tag === 'caught')) continue;
+    const x = looseOf(tag, list, rtPct, kind);
+    lim[K.lim] = x.v;
+    if (x.loosened) why.push(`${K.ko} ${x.base}→${x.v} (${x.n}건 평균 +${x.avg}%)`);
+  }
+  return { ...lim, why };
 }
 // 채점 기록: 통과·막힘 모두 30분 뒤 빗썸 가격 변화
 export const upGateLog = () => load('upGate', []);

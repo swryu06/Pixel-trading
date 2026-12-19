@@ -305,3 +305,64 @@ test('🔍 검산에서 이유가 다 빠지면 도현 관망이 매수로', asy
   assert.equal(r.zen.verdict, 'BUY'); assert.deepEqual(r.zen.zc, ['sell_pressure', 'downtrend']);
   assert.ok(said.some(([w, t]) => w === 'ZEN' && /코드 검산/.test(t)));
 });
+
+test('⚡ 실시간 시세: 메시지 읽기 · 구독 · 끊기면 다시 연결', async () => {
+  const { parseLive, LivePrices, LIVE } = await import('../../app/js/live.js');
+  assert.deepEqual(parseLive('{"type":"ticker","code":"KRW-BTC","trade_price":95000000}'), { market: 'KRW-BTC', price: 95000000 });
+  assert.deepEqual(parseLive('{"ty":"ticker","cd":"KRW-ETH","tp":5000000}'), { market: 'KRW-ETH', price: 5000000 });
+  assert.equal(parseLive('{"status":"UP"}'), null); assert.equal(parseLive('x'), null);
+  const made = [];
+  class FakeWS { constructor(u) { this.u = u; this.sent = []; made.push(this); } send(x) { this.sent.push(x); } close() { this.closed = true; } }
+  const got = [];
+  const lp = new LivePrices({ onPrice: (m, p) => got.push([m, p]), WS: FakeWS });
+  lp.set(['KRW-B', 'KRW-A', 'KRW-A']);
+  assert.equal(made.length, 1); assert.equal(made[0].u, LIVE.url);
+  made[0].onopen(); assert.deepEqual(JSON.parse(made[0].sent[0])[1].codes, ['KRW-A', 'KRW-B']);
+  made[0].onmessage({ data: '{"code":"KRW-A","trade_price":10}' });
+  made[0].onmessage({ data: new TextEncoder().encode('{"code":"KRW-B","trade_price":20}').buffer });
+  assert.deepEqual(got, [['KRW-A', 10], ['KRW-B', 20]]); assert.equal(lp.fresh('KRW-A'), true); assert.equal(lp.fresh('KRW-C'), false);
+  lp.set(['KRW-A', 'KRW-B']); assert.equal(made.length, 1); // 같은 목록이면 그대로
+  made[0].onclose(); assert.ok(lp.timer); // 끊기면 다시 연결 예약
+  lp.close(); assert.equal(lp.timer, null);
+});
+
+test('🎯 빠른 감시: 목표가 닿으면 바로 매도 회의 · 🔒 회의 전에 손절선부터 잠금', async () => {
+  const { Engine } = await import('../../app/js/engine.js');
+  const said = [];
+  const e = new Engine(new Proxy({}, { get: (_, k) => k === 'say' ? (a, t) => said.push(t) : () => {} }));
+  Object.assign(e.cfg, { claudeKey: '', mode: 'dry', style: 'scalp' });
+  const pos = { id: 'p1', market: 'KRW-A', name: '에이', mode: 'dry', scalp: true, entry: 100, stop: 99, initStop: 99, target: 101, openedAt: Date.now() };
+  e.st.positions = [pos];
+  const met = [];
+  e.sellMeeting = async (p, sig, px) => { met.push([sig, px]); };
+  await e.fastCheck(pos, 101.2);
+  assert.deepEqual(met, [['target', 101.2]]);
+  // 잠금: 실제 sellMeeting 안에서 (회의 꺼진 상태 → 규칙대로)
+  delete e.sellMeeting;
+  e.sellMeetOn = () => true; e.llm = { ask: () => new Promise(() => {}) };
+  e.api = { candles: async () => [], orderbook: async () => [] };
+  const p2 = { ...pos, id: 'p2', stop: 99 }; e.st.positions = [p2];
+  e.sellMeeting(p2, 'target', 101.2);
+  await new Promise(r => setTimeout(r, 5));
+  assert.ok(p2.locked); assert.ok(Math.abs(p2.stop - 101 * 0.997) < 1e-3);
+  assert.ok(said.some(t => /먼저 올렸어요/.test(t)));
+  // 잠근 손절선에 닿으면 추적 손절로 팖
+  const closed = []; e.close = async (p, why) => { closed.push(why); };
+  e.sellBusy.delete('p2');
+  await e.fastCheck(p2, 100.6);
+  assert.deepEqual(closed, ['trailstop']);
+});
+
+test('🔓 문턱 이유별 자동 완화', async () => {
+  const { looseOf, gateLimits, UPGATE, upGateCheck } = await import('../../app/js/upgate.js');
+  const E = (rsi, ret) => ({ kind: 'upbit', ok: false, tags: ['rsi'], ret, info: { rsi, spread: 0 } });
+  const list = [...Array(6)].map(() => E(69, 0.6)).concat([...Array(5)].map(() => E(71, 0.5)), [...Array(5)].map(() => E(74, 0.4)));
+  const x = looseOf('rsi', list, 0.2);
+  assert.equal(x.loosened, true); assert.equal(x.v, 75);
+  assert.equal(looseOf('rsi', list.map(e => ({ ...e, ret: -0.3 })), 0.2).loosened, false); // 결과 나쁘면 안 풂
+  const lim = gateLimits(list, 0.2);
+  assert.equal(lim.rsiMax, 75); assert.equal(lim.noiseMax, UPGATE.noiseMax); assert.ok(lim.why.some(w => /RSI 68→75/.test(w)));
+  const g = upGateCheck({ lead: { usualGapPct: 2, gapPct: 0, up1m: 1 }, sf: { m5: { rsi14: 72, atrPct: 0.4 } }, rtPct: 0.2, lim });
+  assert.ok(!g.why.some(w => /RSI/.test(w)));
+  assert.ok(upGateCheck({ lead: { usualGapPct: 2, gapPct: 0, up1m: 1 }, sf: { m5: { rsi14: 72, atrPct: 0.4 } }, rtPct: 0.2 }).why.some(w => /RSI/.test(w)));
+});
