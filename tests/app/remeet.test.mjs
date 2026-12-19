@@ -42,12 +42,14 @@ async function engine() {
   e.st.reMeet = null; e.st.reMeetDone = {}; e.meetKind = 'meet';
   return { e, said };
 }
-test('🔁 고득점인데 결론이 애매(도현 관망·확신 조금 부족)면 3분 뒤 재회의 예약 · 회피·점수 낮음·재회의 결과는 안 함', async () => {
+test('🔁 고득점인데 결론이 애매(도현 관망·확신 조금 부족)면 바로 재회의 예약 · 회피·점수 낮음·재회의 결과는 안 함', async () => {
   const need = scoreNeed('risk_on');
   const res = (total, o = {}) => ({ regime: 'risk_on', market: 'KRW-A', board: [{ market: 'KRW-A', name: '에이', total }], zen: { verdict: 'HOLD' }, ace: { decision: 'HOLD', confidence: 60 }, ...o });
   let { e, said } = await engine();
+  e.st.waits = [{ market: 'KRW-A', kind: 'breakout' }, { market: 'KRW-B', kind: 'dip' }];
   e.planReMeet(res(need + 2), 'zen');
-  assert.equal(e.st.reMeet.market, 'KRW-A'); assert.ok(e.st.reMeet.at - Date.now() > (REMEET.afterMin - 0.1) * 60e3);
+  assert.equal(e.st.reMeet.market, 'KRW-A'); assert.ok(e.st.reMeet.at <= Date.now() + 1000); // 바로
+  assert.deepEqual(e.st.waits.map(w => w.market), ['KRW-B']); // 재회의 코인의 대기 작전은 취소
   assert.ok(said.some(t => /한 번 더 회의/.test(t)));
   e.st.reMeet = null; e.planReMeet(res(need + 2), 'zen'); assert.equal(e.st.reMeet, null); // 30분에 한 번
   ({ e } = await engine()); e.planReMeet(res(need + 0.5), 'zen'); assert.equal(e.st.reMeet, null);

@@ -131,7 +131,7 @@ export const SPLIT = { first: 0.7, afterMin: 10, minKRW: 5000 };
 export const styleFields = st => st === 'long' ? { exitStyle: st, maxMin: 90 } : st === 'trail' ? { exitStyle: st, ran: true } : st === 'loose' ? { exitStyle: st, keepPct: -0.1 } : {};
 
 // 🔁 고득점 재회의: 3분 뒤 · 같은 코인 30분에 한 번 · 확신이 기준보다 15 넘게 낮으면 애매가 아님 · 10분 넘게 밀리면 접음
-export const REMEET = { afterMin: 3, coolMin: 30, confGap: 15, staleMin: 10 };
+export const REMEET = { afterMin: 0, coolMin: 30, confGap: 15, staleMin: 10 };
 // ⚠ 산 직후 바로 손절되는 패턴: 매수 때 상황 태그별로 "10분 안 손절" 비율이 전체보다 크게 높으면 그 태그로 살 때 크기 절반
 export const DANGER = { quickMin: 10, minN: 8, gapPct: 15, mult: 0.5 };
 // 🎯 손절선 근처 빠른 감시: 1.5초마다, 손절선 0.2% 위까지 온 포지션만 시세를 따로 봄

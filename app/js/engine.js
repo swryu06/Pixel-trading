@@ -757,8 +757,11 @@ export class Engine {
     if (Date.now() - (done[b.market] || 0) < REMEET.coolMin * 60e3) return;
     done[b.market] = Date.now(); this.st.reMeetDone = Object.fromEntries(Object.entries(done).filter(([, t]) => Date.now() - t < REMEET.coolMin * 60e3));
     this.st.reMeet = { market: b.market, name: b.name, total: b.total, need, why, at: Date.now() + REMEET.afterMin * 60e3 };
+    // 재회의할 코인에 걸어 둔 대기 작전(눌림·돌파 가격 오면 사기)은 취소: 재회의 결론만 따름
+    const had = (this.st.waits || []).some(w => w.market === b.market);
+    if (had) this.st.waits = this.st.waits.filter(w => w.market !== b.market);
     this.save();
-    this.ui.say('ZEN', `🔁 ${b.name} 점수 ${b.total}점이 압도적인데 결론이 애매해요(${why}). ${REMEET.afterMin}분 뒤 새 자료로 한 번 더 회의합니다.`);
+    this.ui.say('ZEN', `🔁 ${b.name} 점수 ${b.total}점이 압도적인데 결론이 애매해요(${why}). ${REMEET.afterMin ? `${REMEET.afterMin}분 뒤` : '바로'} 새 자료로 한 번 더 회의합니다.${had ? ' 걸어 둔 대기 작전은 취소하고 재회의 결론만 따릅니다.' : ''}`);
   }
   // ⭐ 고득점 매수인가: ⚡스캘핑 · 회의 점수 기준 +1.5 이상 · 맛보기·추가·선발대 채우기 아님
   highScore(res, probe, scoutPos) {
