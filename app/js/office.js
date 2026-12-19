@@ -101,8 +101,8 @@ const SEATS = {
 const DESK = { SIM: { mons: 3, wide: 52, paper: false }, BLITZ: { mons: 3, wide: 52 }, ACE: { wide: 40 }, CEO: { wide: 44, plate: true }, ZEN: { wide: 44 } };
 // 회의 때 앉는 자리: 강세·약세는 테이블 양 끝, 판정은 가운데
 const MEET = { BULL: [122, 96], BEAR: [240, 96], ZEN: [180, 74] };
-// 📡 매도 회의 (지훈·성안·민호): 회의실 테이블 아래쪽 의자
-const SELL_MEET = { BLITZ: [138, 118], CONS: [180, 118], WATCH: [222, 118] };
+// 📡 매도 회의 (지훈·성안·태오·민호): 회의실 테이블 아래쪽 의자
+const SELL_MEET = { BLITZ: [126, 118], AGGR: [162, 118], CONS: [198, 118], WATCH: [234, 118] };
 // 걷는 길: 자리 → (아랫줄이면 아랫줄 통로 → 가운데 통로) → 위 통로 → 회의실 문 → 회의 자리. 벽·책상을 뚫고 걷지 않게
 const LANE2 = 154, LANE3 = 306, AISLE = 240, DOOR = [158, 128];
 function routeTo(k, target) {
@@ -364,7 +364,7 @@ export class Office {
     pts.forEach(([x, y], i) => { const d = Math.hypot(x - p.x, y - p.y); if (d < best) { best = d; near = i; } });
     p.atMeet = false; p.path = [...pts.slice(0, near + 1).reverse(), SEATS[k]];
   }
-  // 📡 매도 회의: 셋이 회의실로 (on) / 자리로 (off). 매수 회의(토론팀)와 같이 열려도 자리가 겹치지 않음
+  // 📡 매도 회의: 넷이 회의실로 (on) / 자리로 (off). 매수 회의(토론팀)와 같이 열려도 자리가 겹치지 않음
   sellMeeting(on) {
     for (const k of Object.keys(SELL_MEET)) {
       const p = this.people[k]; if (!p) continue;

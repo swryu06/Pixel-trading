@@ -137,7 +137,7 @@ const ui = {
   render: e => render(e),
   recap: () => openRecap(),
   levels: l => office.setLevels(l),
-  sellMeet: on => office.sellMeeting(on), // 📡 매도 회의: 지훈·성안·민호 회의실로
+  sellMeet: on => office.sellMeeting(on), // 📡 매도 회의: 지훈·성안·태오·민호 회의실로
 };
 const engine = new Engine(ui);
 window.__engine = engine; window.__office = office; // 테스트용

@@ -1256,7 +1256,7 @@ export class Engine {
     this.ui.sellMeet?.(true);
     const ph = this.ph();
     const gain = +((px / pos.entry - 1) * 100).toFixed(2);
-    this.ui.say('WATCH', `📡 ${pos.name} ${sigText} (지금 ${gain >= 0 ? '+' : ''}${gain}%). 성안·민호, 회의실로! 빠르게 정합시다.`);
+    this.ui.say('WATCH', `📡 ${pos.name} ${sigText} (지금 ${gain >= 0 ? '+' : ''}${gain}%). 성안·태오·민호, 회의실로! 빠르게 정합시다.`);
     let dec = null;
     try {
       // 1분봉·호가를 동시에 (이미 받은 게 있으면 그대로)
@@ -1273,7 +1273,7 @@ export class Engine {
         last10x1m: (c1 || []).slice(0, 10).map(k => ({ t: String(k.candle_date_time_kst).slice(11, 16), close: +k.trade_price, chgPct: +((+k.trade_price / +k.opening_price - 1) * 100).toFixed(2), valueKRW: Math.round(+k.candle_acc_trade_price) })),
         book, btc5mPct: b0 && b1 ? +((b1 / b0 - 1) * 100).toFixed(2) : null,
       };
-      // 🧪 매도 회의에서 보여 준 교훈도 이 거래 결과로 채점 (지훈·성안·민호 개인 메모 + 같은 코인·상황 교훈)
+      // 🧪 매도 회의에서 보여 준 교훈도 이 거래 결과로 채점 (지훈·성안·태오·민호 개인 메모 + 같은 코인·상황 교훈)
       const seenL = ls => { pos.lessonIds = [...new Set([...(pos.lessonIds || []), ...ls.map(J.lessonKey)])]; return ls; };
       const common = seenL(J.recall(pos.market, pos.sit || []));
       { const ss = J.sellMeetStats(); if (ss.sold.n || ss.kept.n) data.record = `지훈 매도 회의 최근 채점 (결정 20분 뒤 가격): 판 결정 ${ss.sold.n}건 · 그 뒤 평균 ${ss.sold.avg ?? '-'}% · 잘함 ${ss.sold.good ?? '-'}% / 들고 간 결정 ${ss.kept.n}건 · 그 뒤 평균 ${ss.kept.avg ?? '-'}% · 잘함 ${ss.kept.good ?? '-'}%${sellTooEarly(ss) && weakSoft(sig) ? ' → 약한 신호(호가 쏠림·수익 반납)에선 팔기 대신 손절선 올리기를 쓰세요 (코드도 팔기를 막음)' : ''}`; }
