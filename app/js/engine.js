@@ -255,8 +255,8 @@ export class Engine {
         if (pos.scalp && ['stop', 'scalpmax', 'cutoff'].includes(why) && !this.closing?.has(pos.id)) this.ui.say('WATCH', `🚨 ${pos.name} ${why === 'stop' ? (pos.checked || pos.partialDone ? '추적 손절선' : '손절선') : EXIT_LABEL[why]}! 회의 없이 바로 팝니다.`);
         if (!why && !this.sellBusy?.has(pos.id)) this.softWatch(pos, px).catch(() => {});
         if (why === 'trail') {
-          if (pos.scalp && pos.checked && !wasChecked) this.ui.say('WATCH', `⚡ ${pos.name} ${SCALP.checkMin}분 점검: ${((px / pos.entry - 1) * 100).toFixed(2)}% 수익이라 계속 들고 갑니다. 최고가에서 ${pos.trailPct.toFixed(1)}% 빠지면 팝니다 (최대 ${SCALP.maxMin}분).`);
-          else if (pos.scalp && !pos.checked && !wasBe) { pos.beDone = true; this.ui.say('WATCH', `${pos.name} 수익이 손절 폭만큼 났습니다. 손절선을 본전으로 올립니다.`); }
+          if (pos.scalp && pos.checked && !wasChecked) { this.ui.say('WATCH', `⚡ ${pos.name} ${SCALP.checkMin}분 점검: ${((px / pos.entry - 1) * 100).toFixed(2)}% 수익이라 계속 들고 갑니다. 최고가에서 ${pos.trailPct.toFixed(1)}% 빠지면 팝니다 (최대 ${SCALP.maxMin}분).`); this.watchNote?.(pos, px, '계속 보유', [`${SCALP.checkMin}분 점검: 수익 ${((px / pos.entry - 1) * 100).toFixed(2)}%${SCALP.keepPct > 0 ? ` (기준 +${SCALP.keepPct}% 이상)` : ' (수익 중)'}이라 들고 감`, `이제 최고가에서 ${pos.trailPct.toFixed(1)}% 빠지면 팖 · 손절선 ${Math.round(pos.stop).toLocaleString()}원`]); }
+          else if (pos.scalp && !pos.checked && !wasBe) { pos.beDone = true; this.ui.say('WATCH', `${pos.name} 수익이 손절 폭만큼 났습니다. 손절선을 본전으로 올립니다.`); this.watchNote?.(pos, px, '손절선 본전으로', [`수익 ${((px / pos.entry - 1) * 100).toFixed(2)}%가 처음 손절 폭만큼 나서, 손해 안 보게 손절선을 본전 근처 ${Math.round(pos.stop).toLocaleString()}원으로 올림`]); }
           else if (!pos.scalp && !wasPartial) this.ui.say('WATCH', `${pos.name} 수익이 손절 폭만큼 났습니다. 손절선을 본전으로 올립니다.`);
           this.save();
         } else if (why && pos.mode === 'hand') this.askSell(pos, why === 'partial' ? 'target' : why === 'stop' && (wasPartial || pos.checked) ? 'trailstop' : why, px);
@@ -918,6 +918,12 @@ export class Engine {
     this.closing ||= new Set();
     if (this.closing.has(pos.id)) return;
     this.closing.add(pos.id);
+    // 📋 지훈 말풍선 상세 (매도 회의가 방금 적었으면 그대로 둠)
+    if (!(Date.now() - (pos.noteDone || 0) < 10e3)) {
+      const held = Math.round((Date.now() - (pos.openedAt || Date.now())) / 60e3), f2 = n => Math.round(n).toLocaleString();
+      const WHY = { stop: `지금 ${f2(px)}원이 ${pos.checked || pos.partialDone || pos.beDone ? '올린 ' : ''}손절선 ${f2(pos.stop)}원 이하로 내려옴 → 회의 없이 바로`, scalpmax: `보유 ${held}분이 최대 ${SCALP.maxMin}분에 닿음`, cutoff: '근무 끝(반납) 시각 전 정리 규칙', target: `지금 ${f2(px)}원이 목표가 ${f2(pos.target)}원 이상`, scalptime: `${SCALP.checkMin}분 점검에서 수익 기준 미달`, time: '오래 들고 있어도 안 움직여서 시간 손절', partial: '목표 도달: 절반 팔고 나머지는 추적', trailstop: `최고가에서 많이 빠져 추적 손절선 ${f2(pos.stop)}원 이하` };
+      this.watchNote?.(pos, px, EXIT_LABEL[why] || why, [`이유: ${EXIT_LABEL[why] || why}`, WHY[why] || '', fraction < 1 ? `${Math.round(fraction * 100)}%만 팖` : '']);
+    }
     this.breaker.recordToolUse('FIRM', 'order', { market: pos.market, side: 'ask' });
     try {
       // 절반 익절인데 남는 양이 최소 주문보다 작으면 그냥 전량 익절

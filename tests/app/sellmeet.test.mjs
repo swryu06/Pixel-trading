@@ -175,3 +175,20 @@ test('커뮤니티 심리: 공포·탐욕 · 인기 검색 · 코인 투표, 못
   const bad = await community([{ market: 'KRW-XRP', name: '엑스알피' }], { fetchImpl: async () => { throw new Error('막힘'); } });
   assert.equal(bad.ok, false); assert.ok(bad.errors.length >= 2);
 });
+
+test('📋 지훈 말풍선 상세: 보유·매도 이유와 숫자를 적음 (회의 의견 · 규칙 매도)', async () => {
+  const notes = {};
+  const mk = async () => { const r = await engine(1013, [{ decision: 'LET_RUN', stop_price: 0, summary: '힘이 남았어요' }]); r.e.ui = new Proxy({}, { get: (_, k) => k === 'note' ? (a, n) => { notes[a] = n; } : () => {} }); return r; };
+  const { e } = await mk();
+  const p = pos(); e.st.positions = [p];
+  await e.sellMeeting(p, 'target', 1013);
+  const flat = n => n.sections.flatMap(s => [s.h, ...s.items.map(i => `${i.t} ${i.body || ''}`)]).join('\n');
+  let t = flat(notes.WATCH);
+  assert.match(t, /더 들고 감/); assert.match(t, /목표가\(1,012원\) 도달/); assert.match(t, /태오 \(더 들고 갈 이유\) 태오 의견/);
+  assert.match(t, /산 가격 1,000원 → 지금 1,013원 \(\+1.3%\)/);
+  // 규칙 손절: 회의 없이 바로 판 이유
+  const q = pos({ stop: 995 }); e.st.positions.push(q);
+  await e.close(q, 'stop', 994);
+  t = flat(notes.WATCH);
+  assert.match(t, /이유: 손절/); assert.match(t, /지금 994원이 손절선 995원 이하로 내려옴/);
+});

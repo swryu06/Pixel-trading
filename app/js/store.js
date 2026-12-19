@@ -79,7 +79,7 @@ export const DEFAULT_SETTINGS = {
   noAgain: true,                  // 🔁 30분 안에 안 사기로 한 코인이 가격 그대로면 다시 토론 안 함
   holdWeak: true,                 // 🧷 지훈 판 결정 채점이 나쁘면 약한 신호에선 팔지 않고 손절선만 올림
   dipBounce: true,                // 🪃 눌림 가격에 닿으면 바닥에서 반등 확인 뒤 삼
-  confirmEntry: true,             // ⏳ 확인 매수: 꼭대기 위험이 있으면 최대 3분 1분봉 확인 뒤 매수 (그림자 채점 · 손해면 자동 쉼)
+  confirmEntry: false,            // ⏳ 확인 매수 (기본 끔: 결재처럼 보이는 대기 없이 바로 삼): 꼭대기 위험이 있으면 최대 3분 1분봉 확인 뒤 매수 (그림자 채점 · 손해면 자동 쉼)
   upGate: true,                   // 🚧 업비트 선행 문턱: 회의 전에 시완이 늦은·꺾인·과열·노이즈·호가 나쁜 신호를 거름 (0원)
   review: true,                   // 📚 복기 회의: 새 거래 3개(또는 마지막 거래 뒤 2시간)마다 승우가 전체 누적 기록으로 직원 수칙을 고침 (Sonnet 1번)
   tradeReflect: false,            // 거래마다 교훈 한 줄 (예전 방식 · 복기 회의로 대체)
@@ -180,6 +180,16 @@ export function zenSonnet() {
   } catch { /* 그대로 둠 */ }
 }
 zenSonnet();
+// ⚡ 결재 없이 바로 사기: ⏳ 확인 매수(최대 3분 대기 카드)를 한 번 끔 (사용자 요청). 나중에 ⚙에서 다시 켤 수 있음
+export function directBuy() {
+  if (!ls) return;
+  try {
+    const raw = ls.getItem('pt.settings'); if (!raw) return;
+    const v = JSON.parse(raw); if (v.directBuyV >= 1) return;
+    v.confirmEntry = false; v.directBuyV = 1; ls.setItem('pt.settings', JSON.stringify(v));
+  } catch { /* 그대로 둠 */ }
+}
+directBuy();
 export const settings = () => load('settings', DEFAULT_SETTINGS);
 export const saveSettings = s => save('settings', s);
 export const state = () => load('state', DEFAULT_STATE);

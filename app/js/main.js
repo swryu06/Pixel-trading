@@ -273,7 +273,9 @@ function render(e = engine) {
     : e.busy ? '직원들이 분석 중입니다…'
     : ph.phase === 'off' ? '지금은 쉬는 시간입니다. 폰을 쓸 수 있으면 위에서 임시 근무를 시작하세요.'
     : st.credit ? '💳 API 충전금 부족 · 충전하면 자동으로 다시 시작 (30분마다 확인 · 지금 분석은 바로 시도)'
-    : st.pending ? '대표님 결재를 기다리고 있습니다!'
+    : st.pending?.confirm ? `⏳ ${st.pending.name} 확인 매수 중 (결재 아님 · 자동으로 사거나 취소)`
+    : st.pending && !(e.autoOn || e.scalpAuto) ? '대표님 결재를 기다리고 있습니다!'
+    : st.pending ? `⚡ ${st.pending.name} 바로 사는 중…`
     : `${au ? '⚡ 오토 모드 · ' : cfg.style !== 'swing' ? '⚡ 스캘핑 · ' : ''}다음 분석까지 약 ${Math.max(0, Math.ceil((st.lastCycle + e.everyMin() * 60e3 - Date.now()) / 60e3))}분${st.waits?.length ? ` · 작전 ${st.waits.length}개 감시 중` : ''}`;
   renderApproval(st.pending, cfg);
   renderExtra(ph, cfg, st);
@@ -351,7 +353,7 @@ function renderApproval(p, cfg) {
   if (box.dataset.id === p.id) { box.querySelector('.left').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`; return; }
   box.dataset.id = p.id; box.classList.remove('hide');
   box.innerHTML = `
-    <h3>📝 ${cfg.mode === 'hand' ? '매수 추천' : '결재 요청'} · ${esc(p.name)} 매수</h3>
+    <h3>${p.confirm ? '⏳ 확인 매수 중 (결재 아님)' : `📝 ${cfg.mode === 'hand' ? '매수 추천' : '결재 요청'}`} · ${esc(p.name)} 매수</h3>${p.confirm ? '<p class="muted">꼭대기 위험이 있어 1분봉을 확인하고 자동으로 사거나 취소합니다. 누를 필요 없어요.</p>' : ''}
     <p>${esc(koNames(p.thesis))}</p>
     <div class="nums">
       <div><span>금액</span>${won(p.krw)}원</div>
@@ -367,7 +369,7 @@ function renderApproval(p, cfg) {
     <p class="muted">남은 시간 <b class="left"></b></p>
     ${cfg.mode === 'hand' ? `<div class="hand"><p>① 빗썸 앱 → ${esc(p.market.slice(4))} → <b>시장가 매수 ${won(p.krw)}원</b><br>② 체결되면 아래 칸을 확인하고 '샀어요'</p>
       <div class="two"><label>평균 매수가<input id="ap-px" type="number" inputmode="decimal" step="any" value="${p.price}"></label><label>산 금액 (원)<input id="ap-krw" type="number" inputmode="numeric" value="${p.krw}"></label></div></div>` : ''}
-    <div class="btns"><button class="ok" id="ap-yes">${cfg.mode === 'hand' ? '샀어요' : '승인'}</button><button class="no" id="ap-no">${cfg.mode === 'hand' ? '안 살래요' : '반려'}</button></div>`;
+    <div class="btns"><button class="ok" id="ap-yes">${cfg.mode === 'hand' ? '샀어요' : p.confirm ? '지금 바로 사기' : '승인'}</button><button class="no" id="ap-no">${cfg.mode === 'hand' ? '안 살래요' : p.confirm ? '취소' : '반려'}</button></div>`;
   box.querySelector('.left').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
   $('#ap-yes').onclick = () => {
     const fill = cfg.mode === 'hand' ? { price: +$('#ap-px').value, krw: +$('#ap-krw').value } : null;

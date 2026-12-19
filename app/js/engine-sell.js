@@ -29,6 +29,23 @@ import { duelOf, logDuel, duelDue, scoreDuel, saveDuel } from './duel.js';
 import { MIN_HOLD_MIN, PROBE_MULT, ADD, TIMING, REFLECT_POLL_MS, BOUNCE, bounceNeed, bounceStep, CREDIT, CALM, calmOf, NO_AGAIN_MIN, recentlyNo, waitPlan, timingOnly, HOT, LATE, BO_BAD_MULT, SCOUT, BTC_GUARD, BREAKER_WORD, CAUSE_WORD, uid, scalpMult, MODE_LABEL, EXIT_LABEL, unchanged } from './engine-rules.js';
 
 export const methods = {
+  // 📋 지훈 말풍선 상세: 지금 숫자 + 왜 그렇게 했는지 (사무실에서 지훈을 누르면 보임)
+  watchNote(pos, px, head, why = [], extra = []) {
+    const pct = (a, b) => +((a / b - 1) * 100).toFixed(2), sg = n => (n > 0 ? '+' : '') + n;
+    const fmt = n => (+n).toLocaleString('ko-KR', { maximumFractionDigits: 4 });
+    const held = Math.round((Date.now() - (pos.openedAt || Date.now())) / 60e3);
+    const facts = [
+      `산 가격 ${fmt(pos.entry)}원 → 지금 ${fmt(px)}원 (${sg(pct(px, pos.entry))}%)`,
+      ...(pos.maxPx ? [`보유 중 최고 ${fmt(pos.maxPx)}원 (${sg(pct(pos.maxPx, pos.entry))}%)`] : []),
+      `손절선 ${fmt(pos.stop)}원 (지금보다 ${pct(pos.stop, px)}%)${pos.checked || pos.partialDone || pos.beDone || pos.ran ? ' · 올린 손절선' : ''}`,
+      `목표가 ${fmt(pos.target)}원 (지금보다 ${sg(pct(pos.target, px))}%)`,
+      pos.scalp ? `보유 ${held}분 (점검 ${SCALP.checkMin}분 · 최대 ${SCALP.maxMin}분)${pos.checked ? ' · 점검 통과' : ''}` : `보유 ${held}분`,
+      ...(pos.trailPct && (pos.checked || pos.ran) ? [`추적: 최고가에서 ${(+pos.trailPct).toFixed(1)}% 빠지면 팖`] : []),
+    ];
+    this.ui.note?.('WATCH', { summary: `${pos.name} · ${head}`, sections: [
+      { h: `${pos.name} · ${head}`, items: why.filter(Boolean).map(t => typeof t === 'string' ? { t } : t) }, ...extra,
+      { h: '📊 지금 숫자', items: facts.map(t => ({ t })) }, ...(pos.thesis ? [{ h: '산 이유', items: [{ t: pos.thesis }] }] : [])] });
+  },
   async sellOrAsk(pos, why, px, fraction = 1) {
     if (pos.mode === 'hand') return this.askSell(pos, why === 'meethalf' ? 'meetsell' : why, px);
     return this.close(pos, why, px, fraction);
@@ -51,7 +68,7 @@ export const methods = {
     const sigText = sig === 'target' ? `목표가(${Math.round(pos.target).toLocaleString()}원) 도달` : sig === 'scalptime' ? `${SCALP.checkMin}분 점검: ${SCALP.keepPct > 0 ? `+${SCALP.keepPct}% 미달` : '손실 중'}` : sig;
     // 회의를 못 열면(꺼짐·AI 키·예산, 또는 같은 신호로 이미 회의함) 코드 규칙대로
     if (!this.sellMeetOn() || (hard && pos.met[sig])) {
-      if (hard) { this.ui.say('WATCH', `${pos.name} ${sigText}. 규칙대로 ${sig === 'target' ? '익절' : '정리'}합니다.`); await this.sellOrAsk(pos, sig, px); }
+      if (hard) { this.ui.say('WATCH', `${pos.name} ${sigText}. 규칙대로 ${sig === 'target' ? '익절' : '정리'}합니다.`); this.watchNote(pos, px, `규칙대로 ${sig === 'target' ? '익절' : '정리'}`, [`신호: ${sigText}`, `회의 없이 정한 이유: ${!this.sellMeetOn() ? '매도 회의가 꺼져 있거나 AI 예산·키·충전금 문제' : '같은 신호로 이미 회의를 했음'}`]); pos.noteDone = Date.now(); await this.sellOrAsk(pos, sig, px); }
       return null;
     }
     if (hard) pos.met[sig] = true;
@@ -60,7 +77,7 @@ export const methods = {
     const ph = this.ph();
     const gain = +((px / pos.entry - 1) * 100).toFixed(2);
     this.ui.say('WATCH', `📡 ${pos.name} ${sigText} (지금 ${gain >= 0 ? '+' : ''}${gain}%). 성안·태오·민호, 회의실로! 빠르게 정합시다.`);
-    let dec = null;
+    let dec = null, data = null;
     try {
       // 1분봉·호가를 동시에 (이미 받은 게 있으면 그대로)
       const [c1, book] = await Promise.all([
@@ -68,7 +85,7 @@ export const methods = {
         pre.book !== undefined ? pre.book : this.api.orderbook([pos.market]).then(o => bookImbalance((o || [])[0]), () => null),
       ]);
       const hist = this.btcHist || [], b0 = hist.find(([t]) => Date.now() - t <= 5 * 60e3)?.[1], b1 = hist.at(-1)?.[1];
-      const data = {
+      data = {
         coin: `${pos.name} (${pos.market})`, signal: sigText, price: px, entry: pos.entry, pnlPct: gain,
         maxPct: pos.maxPx ? +((pos.maxPx / pos.entry - 1) * 100).toFixed(2) : gain, heldMin: Math.round((Date.now() - pos.openedAt) / 60e3),
         stop: Math.round(pos.stop * 1e4) / 1e4, target: Math.round(pos.target * 1e4) / 1e4, checked20m: !!pos.checked,
@@ -97,6 +114,17 @@ export const methods = {
     S.append('sellmeets', { at: new Date().toISOString(), market: pos.market, name: pos.name, sig: kind, text: sigText, decision: dec?.decision || null, act: a.act, px: nowPx, pnlPct: +((nowPx / pos.entry - 1) * 100).toFixed(2), ret20: null, good: null });
     if (!cur) { this.ui.say('WATCH', `${pos.name}은 회의 중에 이미 정리됐습니다.`); return a; }
     if (dec) this.ui.say('WATCH', `${dec.summary} (결정: ${DECISION_LABEL[dec.decision] || dec.decision}${a.note ? ` → ${a.note}` : ''})`);
+    {
+      const last = (data?.last10x1m || []).slice(0, 3).map(k => `${k.t} ${k.chgPct > 0 ? '+' : ''}${k.chgPct}% (${Math.round(k.valueKRW / 1e4).toLocaleString()}만원)`).join(' · ');
+      const ACT_KO = { sell: '전부 팖', half: '절반 팖', stop: '손절선만 올림', run: '더 들고 감 (번 돈 잠금)', more: `${SELL.moreMin}분 더 봄`, hold: '그대로 둠' };
+      this.watchNote(cur, nowPx, ACT_KO[a.act] || (dec ? DECISION_LABEL[dec.decision] : '그대로 둠'), [
+        `신호: ${sigText}`, dec ? `결정: ${DECISION_LABEL[dec.decision] || dec.decision}` : `회의가 안 돼서 규칙대로: ${hard ? '정리' : '그대로 지켜봄'}`,
+        a.note && `코드 보정: ${a.note}`, dec?.summary && { t: '지훈 한마디', body: dec.summary },
+        a.stop && { t: '새 손절선', body: `${Math.round(a.stop).toLocaleString()}원` }],
+        [...(dec ? [{ h: '🗣 매도 회의 의견', items: [{ t: '성안 (차트)', body: dec.blitz || '-' }, { t: '태오 (더 들고 갈 이유)', body: dec.aggr || '-' }, { t: '민호 (잃을 수 있는 것)', body: dec.guard || '-' }] }] : []),
+          ...(data ? [{ h: '📈 회의 때 본 숫자', items: [{ t: `회의 때 가격 ${(+data.price).toLocaleString()}원 · 수익 ${data.pnlPct}% · 최고 ${data.maxPct}%` }, { t: `BTC 5분 ${data.btc5mPct ?? '?'}%` }, ...(data.book ? [{ t: `호가 쏠림 ${data.book.imbalance ?? '?'} · 호가 차이 ${data.book.spreadPct ?? '?'}%` }] : []), ...(last ? [{ t: `최근 1분봉: ${last}` }] : [])] }] : [])]);
+      cur.noteDone = Date.now();
+    }
     const fmt = n => Math.round(n).toLocaleString();
     if (a.act === 'sell') await this.sellOrAsk(cur, hard && !dec ? sig : 'meetsell', nowPx);
     else if (a.act === 'half') await this.sellOrAsk(cur, 'meethalf', nowPx, 0.5);
