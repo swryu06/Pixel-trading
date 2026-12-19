@@ -369,7 +369,17 @@ test('⭐ 2등 추가 매수: 70% 크기, 자리·손실 여유 없으면 건너
   // 손실 여유가 1회 위험 금액보다 적으면 안 됨
   e.st.positions = []; e.st.day.realized = -1e6 * e.cfg.dailyLossPct / 100 + 100;
   assert.equal(e.extraOk(), false);
-  e.st.day.realized = 0; e.cfg.extraBuy = false;
+  e.st.day.realized = 0;
+  // 🚩 1등을 선발대가 이미 샀으면 자리·횟수를 두 번 세지 않음 (보유 1 = 1등 선발대 → 2등까지 2자리)
+  Object.assign(e.cfg, { maxOpen: 2, maxTradesPerDay: 2 });
+  e.st.positions = [{ market: 'KRW-A', scout: true, qty: 1, entry: 1000, cost: 1000 }]; e.st.day.trades = 1;
+  assert.equal(e.extraWhy('KRW-A'), '');
+  assert.match(e.extraWhy('KRW-Z'), /동시 보유 한도/);                     // 1등이 아직 안 산 다른 코인이면 자리 2개 필요
+  // ➕ 가진 코인 추가 매수: 자리는 안 늘지만 거래 1회
+  e.st.positions[0].scout = false;
+  assert.match(e.extraWhy('KRW-A'), /오늘 매수 한도\(2회, 지금 1회\)/);
+  e.cfg.maxTradesPerDay = 6; e.st.positions = []; e.st.day.trades = 0;
+  e.cfg.extraBuy = false;
   assert.equal(e.extraOk(), false);
 });
 

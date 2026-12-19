@@ -603,7 +603,7 @@ export async function runResearch(llm, ctx, io) {
     const bar = extraBar(need, v.regime);
     for (const c of board.filter(b => b.total >= need && !results.some(r => r.market === b.market))) {
       if (extras.length >= EXTRA.max || c.total < bar) break;
-      const why = !ctx.extraOk() ? '보유 자리·손실 여유 없음' : reviewStop(1, ctx, Date.now() - t0, c, need);
+      const why = (ctx.extraWhy ? ctx.extraWhy(win.market) : !ctx.extraOk(win.market) ? '보유 자리·손실 여유 없음' : '') || reviewStop(1, ctx, Date.now() - t0, c, need);
       if (why) { notes[c.market] = `심사 안 함: ⭐ 추가 매수 후보지만 ${why}`; break; }
       io.say('ZEN', `${win.name}은(는) 통과했습니다. ${c.name}도 점수 ${c.total}로 ⭐ 기준(${bar}점)을 넘어 추가 매수 후보로 같은 기준으로 심사합니다.`);
       const r = await judge(c);

@@ -779,7 +779,7 @@ export class Engine {
         newsCache: S.load('newsCache', null), saveNews: c => S.save('newsCache', c),
         reuse: { get: who => S.load('reuse', {})[who] || null, set: (who, r) => { const all = S.load('reuse', {}); all[who] = r; S.save('reuse', all); } },
         ...(snap.scalpRef ? { tapeRead: () => readTape(this.api, snap.picks) } : {}),
-        ...(this.cfg.extraBuy !== false && this.cfg.mode !== 'hand' ? { extraOk: () => this.extraOk() } : {}),
+        ...(this.cfg.extraBuy !== false && this.cfg.mode !== 'hand' ? { extraOk: m => this.extraOk(1, m), extraWhy: m => this.extraWhy(m) } : {}),
         ...(snap.scalpRef && this.cfg.mode !== 'hand' && this.cfg.scout !== false ? { scout: (pick, total, need) => this.scout(pick, total, need) } : {}),
       };
       this.scoutId = null; this.stageWho = 'SIM';
@@ -952,16 +952,25 @@ export class Engine {
 
   // ⭐ 2등 추가 매수: 바로 사는 모드에서만, 보유 자리 1개 이상 + 하루 손실 여유(1회 위험 금액 이상)가 남아 있을 때
   // more: 아직 안 산 매수가 몇 건 더 있는지 (회의 중엔 1등 몫 1)
-  extraOk(more = 1) {
-    if (this.cfg.extraBuy === false || this.cfg.mode === 'hand' || !(this.autoOn || this.scalpAuto)) return false;
-    if (this.st.positions.length + more + 1 > this.cfg.maxOpen) return false;
-    if (this.st.day.trades + more + 1 > this.cfg.maxTradesPerDay) return false;
+  // ⭐ 추가 매수 가능? 안 되면 이유(문자), 되면 ''. win: 이번 회의 1등 코인(아직 안 산 상태면 그 몫 1자리·1회를 미리 셈)
+  //  1등이 이미 들고 있는 코인(🚩 선발대가 먼저 샀거나 ➕ 가진 코인 추가)이면 자리를 또 세지 않음. 선발대 채우기는 거래 횟수도 안 늘어남
+  extraWhy(win = null, pending = true) {
+    if (this.cfg.extraBuy === false || this.cfg.mode === 'hand' || !(this.autoOn || this.scalpAuto)) return '오토 모드가 아님';
+    const held = pending && !!win && this.st.positions.some(p => p.market === win);
+    const scouted = held && this.st.positions.some(p => p.market === win && p.scout);
+    const slots = this.st.positions.length + (pending && !held ? 1 : 0) + 1;
+    if (slots > this.cfg.maxOpen) return `동시 보유 한도(${this.cfg.maxOpen}개)`;
+    const trades = this.st.day.trades + (pending && !scouted ? 1 : 0) + 1;
+    if (trades > this.cfg.maxTradesPerDay) return `오늘 매수 한도(${this.cfg.maxTradesPerDay}회, 지금 ${this.st.day.trades}회)`;
     const eq = this.equity(), base = this.st.day.startEquity || eq;
     const lossLeft = base * this.cfg.dailyLossPct / 100 + this.st.day.realized + this.unrealized();
-    return lossLeft >= eq * this.cfg.riskPerTradePct / 100;
+    if (lossLeft < eq * this.cfg.riskPerTradePct / 100) return `오늘 손실 여유 부족(남은 ${Math.max(0, Math.round(lossLeft)).toLocaleString()}원 < 한 번 손절 ${Math.round(eq * this.cfg.riskPerTradePct / 100).toLocaleString()}원)`;
+    return '';
   }
+  extraOk(more = 1, win = null) { return !this.extraWhy(win, more > 0); }
   async proposeExtra(x, meet) {
-    if (!this.extraOk(0)) { this.ui.say('GUARD', `⭐ ${x.name} 추가 매수는 보유 자리나 손실 여유가 없어 건너뜁니다.`); return; }
+    const why = this.extraWhy(null, false);
+    if (why) { this.ui.say('GUARD', `⭐ ${x.name} 추가 매수는 ${why} 때문에 건너뜁니다.`); return; }
     this.ui.say('GUARD', `⭐ ${x.name}도 심사를 통과했습니다. 추가 매수라 평소의 ${Math.round(EXTRA.size * 100)}% 크기로 삽니다.`);
     J.addOutcome((await this.propose({ ...x, via: x.via || this.via || 'meet' })) || 'buy', meet);
   }
