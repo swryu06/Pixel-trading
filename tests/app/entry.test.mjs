@@ -108,3 +108,33 @@ test('엔진: 확인 중 밀리면 취소하고 기록, 버티면 사고 기록'
   assert.equal(approved, 1); assert.equal(e.st.pending.price, 1004); assert.equal(e.st.pending.confirm, undefined);
   assert.equal(confirmLog().at(-1).outcome, 'buy');
 });
+
+test('💰 진짜 손익: 매매 손익 − AI 비용 (오늘·7일·30일)', async () => {
+  const J = await import('../../app/js/journal.js');
+  save('journal', [
+    { at: '2026-12-19T01:00:00Z', mode: 'live', pnl: 1000 },  // 한국 12-19
+    { at: '2026-12-14T01:00:00Z', mode: 'live', pnl: -300 },  // 6일 전
+    { at: '2026-12-01T01:00:00Z', mode: 'live', pnl: 500 },   // 18일 전
+    { at: '2026-12-19T01:00:00Z', mode: 'dry', pnl: 9999 },
+  ]);
+  save('aicost', { '2026-12-19': { ACE: 800, TARO: 200 }, '2026-12-13': { ZEN: 1000 }, '2026-11-10': { ZEN: 5 } });
+  const [d, w, m] = J.netPnl('live', '2026-12-19');
+  assert.deepEqual(d, { label: '오늘', pnl: 1000, ai: 1000, net: 0 });
+  assert.deepEqual([w.pnl, w.ai, w.net], [700, 2000, -1300]); // 12-13 은 7일 안
+  assert.deepEqual([m.pnl, m.ai, m.net], [1200, 2000, -800]);
+});
+
+test('그림자 채점: 폰이 꺼져 있었어도 그 시각 1분봉(to)으로 채점', async () => {
+  const { Engine } = await import('../../app/js/engine.js');
+  const e = new Engine(new Proxy({}, { get: () => () => {} }));
+  Object.assign(e.cfg, { claudeKey: '', mode: 'dry', style: 'scalp', relayIP: '' });
+  const now = Date.now(), at = now - 6 * 3600e3;
+  save('confirmLog', [{ at, m: 'KRW-A', px0: 1000, stopPct: 1, targetPct: 2, outcome: 'cancel' }]);
+  save('upGate', []); save('journal', []);
+  const asked = [];
+  const kst = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19);
+  e.api = { candles: async (m, u, n, to) => { asked.push(to); return Array.from({ length: 70 }, (_, i) => ({ candle_date_time_kst: kst(at + i * 60e3), opening_price: 1000, high_price: 1000, low_price: i === 5 ? 985 : 999, trade_price: 999, candle_acc_trade_volume: 1, candle_acc_trade_price: 1 })); } };
+  await e.shadowScore(now);
+  assert.equal(asked[0], kst(at + 130 * 60e3));
+  assert.equal(confirmLog()[0].diff, +(1 + (e.cfg.feePct + e.cfg.slippagePct) * 2).toFixed(3)); // 바로 샀으면 손절(−1% − 왕복 비용), 취소라 0
+});

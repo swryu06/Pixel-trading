@@ -287,6 +287,18 @@ export function addCost(date, who, krw) {
   for (const d of days.slice(0, Math.max(0, days.length - 30))) delete all[d];
   save('aicost', all);
 }
+// 💰 AI 비용까지 뺀 진짜 손익: 오늘 · 7일 · 30일 (AI 비용 기록은 30일까지). today = 한국 날짜 'YYYY-MM-DD'
+const kstDay = iso => new Date(Date.parse(iso) + 9 * 3600e3).toISOString().slice(0, 10);
+const dayBack = (today, n) => new Date(Date.parse(today + 'T00:00:00Z') - n * 86400e3).toISOString().slice(0, 10);
+export function netPnl(mode, today) {
+  const cost = load('aicost', {}), ts = trades().filter(t => t.mode === mode);
+  return [[1, '오늘'], [7, '7일'], [30, '30일']].map(([n, label]) => {
+    const from = dayBack(today, n - 1);
+    const pnl = Math.round(ts.filter(t => kstDay(t.at) >= from).reduce((s, t) => s + (t.pnl || 0), 0));
+    const ai = Math.round(Object.entries(cost).filter(([d]) => d >= from && d <= today).reduce((s, [, m]) => s + Object.values(m).reduce((a, k) => a + k, 0), 0));
+    return { label, pnl, ai, net: pnl - ai };
+  });
+}
 // 💾 직원별 캐시 적중률: 입력 토큰 중 캐시에서 싸게 읽은 비율 (0%가 계속이면 캐시가 깨지는 중)
 // 📤 출력 비중: 그 직원 비용 중 출력(답·생각) 값이 차지하는 비율 (usdKrw 로 바꾼 krw 기준)
 export function addCache(date, who, u, krw = 0, usd = 0) {

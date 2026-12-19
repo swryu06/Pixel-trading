@@ -79,15 +79,22 @@ function boGate({ sf, c1, book, fake, rtPct }) {
 export const upGateLog = () => load('upGate', []);
 export function logUpGate(e) { save('upGate', [...upGateLog(), e].slice(-UPGATE.keep)); }
 export function dueUpGate(now = Date.now()) { return upGateLog().filter(e => e.ret == null && now - e.at >= UPGATE.scoreMin * 60e3); }
-export function scoreUpGate(px, now = Date.now()) {
-  const list = upGateLog(); let n = 0;
-  for (const e of list) {
-    if (e.ret != null || now - e.at < UPGATE.scoreMin * 60e3) continue;
-    if (px[e.m] && e.px) { e.ret = +((px[e.m] / e.px - 1) * 100).toFixed(2); n++; }
-    else if (now - e.at > 6 * 3600e3) e.ret = 'x'; // 시세를 못 받음 → 채점 안 함
-  }
-  if (n || list.some(e => e.ret === 'x')) save('upGate', list.filter(e => e.ret !== 'x'));
-  return n;
+// 정확히 30분 뒤 가격 (1분봉에서 그 시각이 들어 있는 봉의 종가). 폰이 몇 시간 꺼져 있다 켜져도 같은 시각으로 채점
+export const barStart = b => Date.parse(String(b.t).slice(0, 19) + '+09:00');
+export function priceAt(bars, ms) {
+  const xs = (bars || []).filter(b => barStart(b) <= ms).sort((x, y) => barStart(x) - barStart(y));
+  const b = xs.at(-1);
+  return b && ms - barStart(b) < 5 * 60e3 ? b.close : null;
+}
+// 한 건 채점: 돌려줌 true(채점됨) | false(아직/못 함). 16시간 지나도 못 하면 버림
+export function scoreUpGateOne(at, m, bars, now = Date.now()) {
+  const list = upGateLog(), e = list.find(x => x.at === at && x.m === m);
+  if (!e || e.ret != null) return false;
+  const px = e.px ? priceAt(bars, e.at + UPGATE.scoreMin * 60e3) : null;
+  if (px) e.ret = +((px / e.px - 1) * 100).toFixed(2);
+  else if (now - e.at > 16 * 3600e3) e.ret = 'x';
+  save('upGate', list.filter(x => x.ret !== 'x'));
+  return !!px;
 }
 // 기록 탭 카드: 통과 vs 막힘 30분 뒤 평균, 막은 이유별
 export function upGateStats(list = upGateLog(), rtPct = 0.2, kind = 'upbit') {

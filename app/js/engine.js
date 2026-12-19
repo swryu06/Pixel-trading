@@ -21,8 +21,8 @@ import * as S from './store.js';
 import { CircuitBreaker, openQuestion, waitsOnHuman } from '../vendor/upstream.mjs';
 import { registerSecrets } from './redact.js';
 import { gateState, applyGate } from './meetgate.js';
-import { needConfirm, confirmStep, logConfirm, confirmOff, confirmDue, scoreConfirm, saveConfirmScore, CONFIRM, beTune, beSims, beSimFor, saveBeSim, BE } from './entry.js';
-import { upGateCheck, logUpGate, dueUpGate, scoreUpGate, reasonTag } from './upgate.js';
+import { needConfirm, confirmStep, logConfirm, confirmOff, confirmDue, scoreConfirm, saveConfirmScore, CONFIRM, beTune, beSims, beSimFor, saveBeSim, BE, kstTo } from './entry.js';
+import { upGateCheck, logUpGate, dueUpGate, scoreUpGateOne, reasonTag } from './upgate.js';
 import { scalpFeatures } from './ta.js';
 export const MIN_HOLD_MIN = 30; // 이보다 짧게 들고 가야 하면 회의 안 함 (기본 '반납 60분 전 신규 금지 · 30분 전 정리'와 같은 선)
 export const PROBE_MULT = 0.25; // 맛보기 매수 크기 (평소 대비)
@@ -400,7 +400,6 @@ export class Engine {
       if (scalp && (free || this.st.positions.length) && now - (this.lastUp || 0) > UPBIT.everySec * 1e3) { this.lastUp = now; await this.upbitPoll(now).catch(() => {}); }
       const ev = scalp && free && !this.busy && !this.st.pending ? this.upbitEarly(now) : null;
       if (ev && (ev.kind !== 'upbit' || await this.upbitGate(ev, now))) await this.earlyMeet(ev);
-      if (now - (this.lastUpScore || 0) > 5 * 60e3) { this.lastUpScore = now; this.upGateScore(now).catch(() => {}); }
     }
     if (scalp && free && !this.busy && !this.st.pending && !due && Date.now() - (this.lastSurgeCheck || 0) > 60e3) {
       this.lastSurgeCheck = Date.now();
@@ -566,14 +565,15 @@ export class Engine {
   // 그림자 채점 (5분마다, 공개 1분봉 · 0원): 확인 매수 vs 바로 샀다면 · 본전 보호 0.5R~1R
   async shadowScore(now = Date.now()) {
     const rt = roundTripPct(this.cfg);
+    await this.upGateScore(now).catch(() => {});
     for (const e of confirmDue(now).slice(0, 3)) {
-      const bars = normCandles(await this.api.candles(e.m, 1, 200));
+      const bars = normCandles(await this.api.candles(e.m, 1, 200, kstTo(Math.min(now, e.at + 130 * 60e3))));
       saveConfirmScore(e.at, e.m, scoreConfirm(e, bars, rt));
     }
     const have = beSims();
     const todo = J.trades().filter(t => t.opened && t.mode !== 'hand' && t.stopPct0 && !have[t.at + t.market] && now - Date.parse(t.at) > 2 * 60e3 && now - Date.parse(t.opened) <= BE.maxAgeMin * 60e3).slice(-3);
     for (const t of todo) {
-      const bars = normCandles(await this.api.candles(t.market, 1, 200));
+      const bars = normCandles(await this.api.candles(t.market, 1, 200, kstTo(Math.min(now, Date.parse(t.opened) + 130 * 60e3))));
       saveBeSim(t.at + t.market, beSimFor(t, bars, rt) || 'x');
     }
   }
@@ -607,11 +607,12 @@ export class Engine {
     } catch (e) { this.log(`박스 돌파 문턱 확인 실패(${e.message}) → 그대로 회의`); return true; }
   }
   async upGateScore(now = Date.now()) {
-    const due = dueUpGate(now);
-    if (!due.length) return 0;
-    const ms = [...new Set(due.map(e => e.m))].slice(0, 100);
-    const ts = await this.api.ticker(ms);
-    return scoreUpGate(Object.fromEntries((ts || []).map(t => [t.market, +t.trade_price])), now);
+    let n = 0;
+    for (const e of dueUpGate(now).slice(0, 5)) { // 정확히 30분 뒤 1분봉 (폰이 꺼져 있었어도 그 시각으로)
+      const bars = normCandles(await this.api.candles(e.m, 1, 20, kstTo(Math.min(now, e.at + 40 * 60e3))));
+      if (scoreUpGateOne(e.at, e.m, bars, now)) n++;
+    }
+    return n;
   }
   // 회의 자료: 업비트 대비 지금 가격 · 1분 등락 · 최근 24시간 공지
   upbitInfo(m, now = Date.now()) {

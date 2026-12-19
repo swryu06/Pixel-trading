@@ -10,8 +10,10 @@
 import { load, save } from './store.js';
 import { SCALP } from './sim.js';
 
-export const CONFIRM = { maxMin: 3, everySec: 10, cancelR: 0.5, cancelMin: 0.3, goPct: 0.3, minN: 15, recent: 30, offDays: 3, scoreMin: 65, scoreMaxMin: 180, keep: 200 };
-export const BE = { rs: [0.5, 0.6, 0.7, 0.8, 1], minN: 15, minGain: 0.03, recent: 60, maxAgeMin: 190 };
+export const CONFIRM = { maxMin: 3, everySec: 10, cancelR: 0.5, cancelMin: 0.3, goPct: 0.3, minN: 15, recent: 30, offDays: 3, scoreMin: 65, scoreMaxMin: 16 * 60, keep: 200 };
+export const BE = { rs: [0.5, 0.6, 0.7, 0.8, 1], minN: 15, minGain: 0.03, recent: 60, maxAgeMin: 16 * 60 };
+// 과거 1분봉 요청용 시각 (빗썸 'to' 는 한국 시간): 폰이 꺼져 있다 켜져도 그 시각 근처 봉을 받음
+export const kstTo = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19);
 
 // 꼭대기 위험이 있나 · 힘이 확실한가
 export function needConfirm(pick, { strong = false, sit = [] } = {}) {
@@ -57,7 +59,7 @@ export function simExit(bars, entry, startMs, stopPct, targetPct, rtPct, beR = 1
 export const confirmLog = () => load('confirmLog', []);
 export function logConfirm(e) { save('confirmLog', [...confirmLog(), e].slice(-CONFIRM.keep)); }
 export const confirmDue = (now = Date.now()) => confirmLog().filter(e => e.diff == null && e.outcome && now - e.at >= CONFIRM.scoreMin * 60e3 && now - e.at <= CONFIRM.scoreMaxMin * 60e3);
-// 1분봉(200개)으로 채점: now − 결정 시각이 너무 오래되면 버림
+// 1분봉으로 채점 (결정 시각부터 60분+). 16시간 넘게 못 하면 버림
 export function scoreConfirm(e, bars, rtPct) {
   const now1 = simExit(bars, e.px0, e.at, e.stopPct, e.targetPct, rtPct);
   const mine = e.outcome === 'buy' ? simExit(bars, e.buyPx, e.buyAt, e.stopPct, e.targetPct, rtPct) : 0;

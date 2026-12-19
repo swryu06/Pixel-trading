@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { UpbitLead } from '../../app/js/upbit.js';
-import { upGateCheck, noisePct, scoreUpGate, upGateLog, upGateStats, logUpGate, reasonTag, UPGATE } from '../../app/js/upgate.js';
+import { upGateCheck, noisePct, scoreUpGateOne, priceAt, upGateLog, upGateStats, logUpGate, reasonTag, UPGATE } from '../../app/js/upgate.js';
 import { save } from '../../app/js/store.js';
 
 const flat = (n, px = 1000, wig = 0.1) => Array.from({ length: n }, () => ({ open: px, high: px * (1 + wig / 100), low: px * (1 - wig / 100), close: px, volume: 1 }));
@@ -53,16 +53,23 @@ test('업비트 고점 대비 꺾임 계산', () => {
   assert.equal(u.fade('KRW-B', t + 30e3), null);
 });
 
-test('채점: 30분 지난 기록만 빗썸 가격으로, 통과 vs 막힘·이유별 통계', () => {
+test('채점: 정확히 30분 뒤 1분봉 종가로 (몇 시간 뒤에 채점해도 같은 값), 통과 vs 막힘·이유별 통계', () => {
   save('upGate', []);
-  const now = Date.now();
-  logUpGate({ at: now - 40 * 60e3, m: 'KRW-A', px: 100, ok: true, tags: [] });
-  logUpGate({ at: now - 40 * 60e3, m: 'KRW-B', px: 100, ok: false, tags: ['fade', 'rsi'] });
-  logUpGate({ at: now - 10 * 60e3, m: 'KRW-C', px: 100, ok: false, tags: ['caught'] });
-  assert.equal(scoreUpGate({ 'KRW-A': 101, 'KRW-B': 99, 'KRW-C': 105 }, now), 2);
+  const now = Date.now(), t0 = now - 5 * 3600e3; // 5시간 전 신호를 이제 채점
+  const kst = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19);
+  const bars = px => Array.from({ length: 20 }, (_, i) => ({ t: kst(t0 + (20 + i) * 60e3), close: i === 10 ? px : 50 })); // 30분 봉만 px
+  logUpGate({ at: t0, m: 'KRW-A', px: 100, ok: true, tags: [] });
+  logUpGate({ at: t0, m: 'KRW-B', px: 100, ok: false, tags: ['fade', 'rsi'] });
+  logUpGate({ at: now - 17 * 3600e3, m: 'KRW-C', px: 100, ok: false, tags: ['caught'] });
+  assert.equal(priceAt(bars(101), t0 + 30 * 60e3 + 20e3), 101);
+  assert.equal(priceAt([], t0), null);
+  assert.equal(scoreUpGateOne(t0, 'KRW-A', bars(101), now), true);
+  assert.equal(scoreUpGateOne(t0, 'KRW-B', bars(99), now), true);
+  assert.equal(scoreUpGateOne(now - 17 * 3600e3, 'KRW-C', [], now), false); // 16시간 넘게 못 하면 버림
   const L = upGateLog();
-  assert.deepEqual(L.map(e => e.ret), [1, -1, undefined]);
-  const s = upGateStats(L, 0.2);
+  assert.deepEqual(L.map(e => e.ret), [1, -1]);
+  logUpGate({ at: now - 10 * 60e3, m: 'KRW-D', px: 100, ok: false, tags: ['caught'] });
+  const s = upGateStats(upGateLog(), 0.2);
   assert.deepEqual([s.pass.n, s.pass.avg, s.block.n, s.block.avg, s.wait], [1, 1, 1, -1, 1]);
   assert.deepEqual(s.reasons.map(r => r.k).sort(), ['fade', 'rsi']);
   assert.equal(reasonTag('업비트가 고점에서 벌써 0.4% 꺾임'), 'fade');

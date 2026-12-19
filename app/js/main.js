@@ -390,6 +390,7 @@ function renderRecord() {
   $('#stats').innerHTML = `<div class="grid3">
     <div><span>${ML(mode)} 거래</span><b>${s.n}회</b></div><div><span>승률</span><b>${s.winRate ?? '—'}%</b></div><div><span>손익비 PF</span><b>${pf}</b></div>
     <div><span>누적 손익</span><b class="${signCls(s.pnl)}">${won(s.pnl)}</b></div><div><span>최대 낙폭</span><b class="dn">${won(s.mdd)}</b></div><div><span>채점된 예측</span><b>${s.preds}</b></div></div>
+    ${(nets => `<table class="sb"><tr><th>💰 진짜 손익</th><th>매매</th><th>AI 비용</th><th>순손익</th></tr>${nets.map(x => `<tr><td>${x.label}</td><td class="${signCls(x.pnl)}">${won(x.pnl)}</td><td class="dn">−${won(x.ai)}</td><td class="${signCls(x.net)}"><b>${won(x.net)}</b></td></tr>`).join('')}</table><p class="note">매매 손익(수수료 포함)에서 AI 비용까지 뺀 값입니다. AI 비용은 모든 모드 합계${mode !== 'live' ? ' (실전·가상 구분 없음)' : ''}.</p>`)(J.netPnl(mode, engine.ph().kst.date))}
     <p class="note">실전 전 점검: 가상 거래 30회 이상 ${s.n >= 30 ? '✓' : '✗'} · PF 1.2 이상 ${s.pf >= 1.2 ? '✓' : '✗'} · 누적 플러스 ${s.pnl > 0 ? '✓' : '✗'} · BUY 뒤 평균이 전체 평균보다 나음 ${s.avgBuy != null && s.avgAll != null && s.avgBuy > s.avgAll ? '✓' : '✗'}</p>`;
   const c = s.calib;
   $('#calib').innerHTML = `<div class="grid3"><div><span>확신 65 미만</span><b>${c.low.hit ?? '—'}%</b><span>${c.low.n}건</span></div><div><span>65~79</span><b>${c.mid.hit ?? '—'}%</b><span>${c.mid.n}건</span></div><div><span>80 이상</span><b>${c.high.hit ?? '—'}%</b><span>${c.high.n}건</span></div></div>
