@@ -118,3 +118,15 @@ test('통과 기준: 앞·뒤 절반 각각 +minGain/2 이상', () => {
   const r = testRule(RULES.find(x => x.id === 'pos85'), t4);
   assert.ok(!r.pass); assert.match(r.why, /이상이어야/);
 });
+
+test('evalRules: 규칙이 전부 손해인 원인은 건너뛰고 다음 원인 시험', () => {
+  // 회의 매도 손실이 가장 큼, 그런데 회의가 규칙보다 나았음 → 건너뛰고 꼭대기 추격(pos85) 시험
+  const ts = trades.map((t, i) => i % 4 === 1 ? { ...t, why: 'meetsell', pct: -0.5, pnl: -3000 } : t);
+  const aut = Object.fromEntries(ts.map(t => [autKey(t), { at: t.at, pct: t.pct, pnl: t.pnl, base: t.why === 'meetsell' ? -1.5 : t.pct, main: t.why === 'meetsell' ? 'meet' : t.pct < 0 ? 'chase' : null, cs: [] }]));
+  const ev = evalRules(ts, aut);
+  assert.deepEqual(ev.skip, ['meet']);
+  assert.deepEqual(ev.top, ['chase']);
+  assert.ok(ev.tests.some(x => x.id === 'noMeetLoss' && x.gain < 0));
+  assert.ok(ev.active.includes('pos85'));
+  assert.ok(!ev.active.includes('noMeetLoss'));
+});

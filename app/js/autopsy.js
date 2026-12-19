@@ -121,13 +121,20 @@ export function testRule(rule, trades, aut = {}) {
 }
 // 손실 금액 큰 원인 2개 → 그 원인 규칙만 시험 (여러 개 시험할수록 우연히 통과하는 규칙이 늘어서)
 export function evalRules(trades, aut) {
-  // 막는 규칙이 없는 원인(매도 회의 정리 · 기타)은 고르지 않음
-  const rows = Object.values(aut), led = ledger(rows).filter(g => g.n >= AUT.minLoss && RULES.some(r => cOf(r).includes(g.c))).slice(0, AUT.topCauses), top = led.map(g => g.c);
-  const tests = RULES.filter(r => cOf(r).some(c => top.includes(c))).map(r => testRule(r, trades, aut));
-  const pass = tests.filter(x => x.pass).sort((a, b) => b.gain - a.gain);
+  // 막는 규칙이 없는 원인(기타)은 고르지 않음. 규칙이 전부 손해로 나온 원인(지금 방식이 더 나음)은 건너뛰고 다음 원인
+  const rows = Object.values(aut), led = ledger(rows).filter(g => g.n >= AUT.minLoss && RULES.some(r => cOf(r).includes(g.c)));
+  const top = [], skip = [], seen = new Map();
+  const test = r => { if (!seen.has(r.id)) seen.set(r.id, testRule(r, trades, aut)); return seen.get(r.id); };
+  for (const g of led) {
+    if (top.length >= AUT.topCauses) break;
+    const ts = RULES.filter(r => cOf(r).includes(g.c)).map(test);
+    if (ts.every(x => x.n >= AUT.minN && x.gain < 0)) skip.push(g.c); else top.push(g.c);
+  }
+  const tests = [...seen.values()];
+  const pass = tests.filter(x => x.pass && cOf(x).some(c => top.includes(c))).sort((a, b) => b.gain - a.gain);
   const active = [];
   for (const x of pass) if (active.length < AUT.maxActive && !active.some(y => cOf(y).some(c => cOf(x).includes(c)))) active.push(x); // 원인마다 하나
-  return { at: Date.now(), led: ledger(rows), top, tests, active: active.map(x => x.id) };
+  return { at: Date.now(), led: ledger(rows), top, skip, tests, active: active.map(x => x.id) };
 }
 const cOf = r => [].concat(r.c);
 export const autRules = () => load('autRules', { active: [] });
