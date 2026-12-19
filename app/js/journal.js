@@ -275,19 +275,21 @@ export function addCost(date, who, krw) {
   save('aicost', all);
 }
 // 💾 직원별 캐시 적중률: 입력 토큰 중 캐시에서 싸게 읽은 비율 (0%가 계속이면 캐시가 깨지는 중)
-export function addCache(date, who, u) {
+// 📤 출력 비중: 그 직원 비용 중 출력(답·생각) 값이 차지하는 비율 (usdKrw 로 바꾼 krw 기준)
+export function addCache(date, who, u, krw = 0, usd = 0) {
   const inTok = (u?.input_tokens || 0) + (u?.cache_read_input_tokens || 0) + (u?.cache_creation_input_tokens || 0);
   if (!(inTok > 0)) return;
   const all = load('aicache', {}), c = ((all[date] ||= {})[who] ||= { in: 0, read: 0, n: 0 });
   c.in += inTok; c.read += u?.cache_read_input_tokens || 0; c.n++;
+  if (krw > 0 && usd > 0 && u?.outUSD != null) { c.krw = (c.krw || 0) + krw; c.outKrw = (c.outKrw || 0) + krw * Math.min(1, u.outUSD / usd); }
   const days = Object.keys(all).sort();
   for (const d of days.slice(0, Math.max(0, days.length - 30))) delete all[d];
   save('aicache', all);
 }
 export function cacheByAgent(fromDate) {
   const all = load('aicache', {}), out = {};
-  for (const [d, m] of Object.entries(all)) if (d >= fromDate) for (const [w, c] of Object.entries(m)) { const o = (out[w] ||= { in: 0, read: 0, n: 0 }); o.in += c.in; o.read += c.read; o.n += c.n; }
-  for (const o of Object.values(out)) o.pct = o.in ? Math.round(o.read / o.in * 100) : null;
+  for (const [d, m] of Object.entries(all)) if (d >= fromDate) for (const [w, c] of Object.entries(m)) { const o = (out[w] ||= { in: 0, read: 0, n: 0, krw: 0, outKrw: 0 }); o.in += c.in; o.read += c.read; o.n += c.n; o.krw += c.krw || 0; o.outKrw += c.outKrw || 0; }
+  for (const o of Object.values(out)) { o.pct = o.in ? Math.round(o.read / o.in * 100) : null; o.outPct = o.krw ? Math.round(o.outKrw / o.krw * 100) : null; }
   return out;
 }
 export function costByAgent(fromDate) {

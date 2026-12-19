@@ -136,3 +136,19 @@ test('💾 직원별 캐시 적중률', async () => {
   const c = J.cacheByAgent('2026-12-13');
   assert.equal(c.BEAR.pct, 80); assert.equal(c.BULL.pct, 0); assert.equal(c.BEAR.n, 1);
 });
+
+test('💾 캐시 기억 유지: 앱이 다시 켜져도 두 번째 호출부터 1시간 캐시 · 📤 출력 비중', async () => {
+  const { LLM, fingerprint } = await import('../../app/js/llm.js');
+  let mem = {};
+  const store = { load: () => mem, save: m => { mem = JSON.parse(JSON.stringify(m)); } };
+  new LLM({ apiKey: '', model: 'claude-sonnet-5-5', seenStore: store }).build('지시문 C', 'u', 1000);
+  assert.ok(!Object.keys(mem).some(k => k.includes('지시문')), '지시문 전체는 저장 안 함');
+  const again = new LLM({ apiKey: '', model: 'claude-sonnet-5-5', seenStore: store }).build('지시문 C', 'u', 2000);
+  assert.equal(again.system[0].cache_control.ttl, '1h');
+  assert.notEqual(fingerprint('a'), fingerprint('b'));
+  const J = await import('../../app/js/journal.js');
+  const { save } = await import('../../app/js/store.js');
+  save('aicache', {});
+  J.addCache('2026-12-19', 'ZEN', { input_tokens: 1000, outUSD: 0.03 }, 50, 0.04);
+  assert.equal(J.cacheByAgent('2026-12-13').ZEN.outPct, 75);
+});

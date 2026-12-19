@@ -3,9 +3,9 @@
 import { LLM, batchSubmit, batchFetch } from './llm.js';
 
 export class AI {
-  constructor({ claudeKey, model, collectModel, agentModels, onCost }) {
+  constructor({ claudeKey, model, collectModel, agentModels, onCost, seenStore }) {
     this.onCost = onCost || (() => {});
-    this.claude = claudeKey ? new LLM({ apiKey: claudeKey, model, collectModel, agentModels, onCost: this.onCost }) : null;
+    this.claude = claudeKey ? new LLM({ apiKey: claudeKey, model, collectModel, agentModels, onCost: this.onCost, seenStore }) : null;
     this.model = model;
   }
   get ready() { return !!this.claude; }

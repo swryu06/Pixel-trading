@@ -38,6 +38,12 @@ export function splitSystem(system) {
   return { stat, moved };
 }
 export const CACHE_WINDOW = 55 * 60e3;
+// 지시문 지문 (FNV-1a 두 개 + 길이): 긴 지시문 전체를 폰에 저장하지 않으려고
+export function fingerprint(t) {
+  let a = 0x811c9dc5, b = 0x01000193 ^ t.length;
+  for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193); b = Math.imul(b ^ c, 0x5bd1e995); }
+  return (a >>> 0).toString(36) + (b >>> 0).toString(36) + t.length.toString(36);
+}
 // 🤝 같은 자료로 동시에 보내는 요청은 앞 요청이 답을 시작한 뒤에야 캐시를 읽을 수 있음 → 두 번째부터 이만큼 늦게 출발
 export const SHARED_STAGGER_MS = 2500;
 
@@ -54,11 +60,13 @@ export async function withNetRetry(fn, waits = NET_WAITS) {
   }
 }
 export class LLM {
-  constructor({ apiKey, model, collectModel, agentModels, onCost }) {
+  constructor({ apiKey, model, collectModel, agentModels, onCost, seenStore }) {
     this.model = model; this.collectModel = collectModel || ''; this.agentModels = agentModels || {};
     this.onCost = onCost || (() => {}); this.netWaits = NET_WAITS;
     this.client = apiKey ? new Anthropic({ apiKey, dangerouslyAllowBrowser: true, maxRetries: 2 }) : null;
-    this.seen = new Map(); // 고정 지시문 → 마지막으로 보낸 시각
+    // 고정 지시문(짧은 지문) → 마지막으로 보낸 시각. 💾 폰에 저장해서 앱이 다시 켜져도 캐시 표시를 이어감
+    this.seenStore = seenStore || null;
+    this.seen = new Map(Object.entries(this.seenStore?.load() || {}));
   }
   // 고정 지시문과 사용자 메시지를 만들고, 1시간 안에 같은 지시문을 보냈으면 캐시 표시
   // 🤝 shared: 여러 직원이 똑같이 받는 회의 자료. 지시문 맨 앞에 두고 5분 캐시 → 같은 회의의 두 번째 직원부터 자료값 5%
@@ -66,8 +74,9 @@ export class LLM {
   build(system, user, now = Date.now(), shared = '') {
     const { stat, moved } = splitSystem(system);
     for (const [k, t] of this.seen) if (now - t > CACHE_WINDOW) this.seen.delete(k);
-    const hot = !shared && !!stat && this.seen.has(stat);
-    if (stat && !shared) this.seen.set(stat, now);
+    const fp = stat && !shared ? fingerprint(stat) : '';
+    const hot = !!fp && this.seen.has(fp);
+    if (fp) { this.seen.set(fp, now); this.seenStore?.save(Object.fromEntries(this.seen)); }
     const head = shared ? [{ type: 'text', text: `[회의 자료]\n${shared}`, cache_control: { type: 'ephemeral' } }] : [];
     const body = stat ? [{ type: 'text', text: stat, ...(hot ? { cache_control: { type: 'ephemeral', ttl: '1h' } } : {}) }] : [];
     const sys = head.length || body.length ? [...head, ...body] : undefined;
@@ -82,7 +91,7 @@ export class LLM {
     const built = this.build(system, user, Date.now(), shared), messages = built.messages; system = built.system;
     const output_config = { effort };
     if (schema) output_config.format = { type: 'json_schema', schema };
-    let res, usd = 0; const tok = {}; const sources = []; const searchErrors = [];
+    let res, usd = 0, outUSD = 0; const tok = {}; const sources = []; const searchErrors = [];
     for (let i = 0; i < 5; i++) {
       const req = () => this.client.beta.messages.create({
         model, max_tokens: maxTokens, system, messages, output_config,
@@ -99,6 +108,7 @@ export class LLM {
         res = await withNetRetry(req, this.netWaits);
       }
       usd += costUSD(res.model || model, res.usage);
+      outUSD += (res.usage?.output_tokens || 0) / 1e6 * (PRICES[res.model] || PRICES[model] || PRICES['claude-opus-5-5'])[1];
       for (const k of ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens']) tok[k] = (tok[k] || 0) + (res.usage?.[k] || 0);
       for (const b of res.content || []) if (b.type === 'web_search_tool_result') {
         if (Array.isArray(b.content)) { for (const x of b.content) if (x.url) sources.push({ url: x.url, title: x.title || '', age: x.page_age || '' }); }
@@ -107,6 +117,7 @@ export class LLM {
       if (res.stop_reason !== 'pause_turn') break;
       messages.push({ role: 'assistant', content: res.content }); // 웹 검색이 길어지면 이어서
     }
+    tok.outUSD = outUSD; // 출력(생각 포함) 값: 어디서 돈이 나가는지 보기용
     this.onCost(usd, tok, who || '기타');
     this.lastUsage = tok;
     if (res.stop_reason === 'refusal') throw new Error('AI가 이 요청을 거절했습니다');
