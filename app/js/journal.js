@@ -151,7 +151,7 @@ export function stats(mode) {
   const gw = wins.reduce((s, t) => s + t.pnl, 0), gl = -loss.reduce((s, t) => s + t.pnl, 0);
   let eq = 0, peak = 0, mdd = 0;
   for (const t of ts) { eq += t.pnl; peak = Math.max(peak, eq); mdd = Math.min(mdd, eq - peak); }
-  const ps = preds().filter(p => p.ret != null && !p.expired && p.src !== 'SIM' && !['UP', 'DOWN'].includes(p.verdict));
+  const ps = preds().filter(p => p.ret != null && !p.expired && p.src !== 'SIM' && !['UP', 'DOWN', 'FLAT'].includes(p.verdict));
   const avg = a => a.length ? +(a.reduce((s, p) => s + p.ret, 0) / a.length).toFixed(2) : null;
   const buys = ps.filter(p => p.verdict === 'BUY'), avoid = ps.filter(p => p.verdict === 'AVOID');
   const bucket = (lo, hi) => { const b = buys.filter(p => p.conf >= lo && p.conf < hi); return { n: b.length, hit: b.length ? Math.round(b.filter(p => p.hit).length / b.length * 100) : null }; };

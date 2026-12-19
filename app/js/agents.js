@@ -313,7 +313,11 @@ const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } 
 const coinName = (ctx, m) => (ctx.snap.picks.find(p => p.market === m)?.name) || (m === '*' ? '시장 전체' : m);
 const SIGN = n => (n > 0 ? '+' : '') + n;
 function analystNote(ctx, rep, title) {
-  return { summary: rep.summary, sections: [{ h: title, items: (rep.items || []).map(i => ({ t: `${coinName(ctx, i.market)} ${SIGN(i.score)}점 · ${i.view}`, sub: (i.evidence || []).join(' / ') })) }] };
+  return { summary: rep.summary, sections: [{ h: title, items: (rep.items || []).map(i => ({ t: `${coinName(ctx, i.market)} ${SIGN(i.score)}점 · ${i.view}`, sub: (i.evidence || []).join(' / ') })) }, ...calcSections(ctx, rep)] };
+}
+// 📏 코드 직원 계산표: 코인마다 값 · 기준 · 몇 점 (직원을 누르면 보임)
+function calcSections(ctx, rep, label = '📏 계산표') {
+  return (rep?.items || []).filter(i => i.calc?.length).map(i => ({ h: `${label} · ${coinName(ctx, i.market)} (${SIGN(i.score)}점)`, items: i.calc.map(t => ({ t })) }));
 }
 
 // 근거에 ID 붙이기
@@ -390,8 +394,9 @@ export async function runResearch(llm, ctx, io) {
     note('TAPE', analystNote(ctx, r, '체결·호가로 본 점수 (코드 계산, AI 0원)'));
     io.busy('TAPE', false); if (r.summary) io.say('TAPE', r.summary); return r;
   }).catch(e => { io.busy('TAPE', false); io.say('TAPE', `체결 내역을 보지 못했습니다 (${e.message}). 이번엔 빠질게요.`); return { summary: '', items: [] }; }) : Promise.resolve(null);
+  let taroR = null;
   const [t, d, l] = await Promise.all([
-    taro(llm, ctx).then(r => { note('TARO', analystNote(ctx, r, '차트로 본 코인별 점수')); io.busy('TARO', false); io.say('TARO', r.summary); return r; }),
+    taro(llm, ctx).then(r => { note('TARO', analystNote(ctx, r, '차트로 본 코인별 점수')); taroR = r; io.busy('TARO', false); io.say('TARO', r.summary); return r; }),
     (cc ? Promise.resolve(dianaCode(ctx)) : diana(llm, ctx)).then(r => { note('DIANA', analystNote(ctx, r, `호가·거래대금·김프로 본 점수${cc ? ' (코드 계산, AI 0원)' : ''}`)); io.busy('DIANA', false); io.say('DIANA', r.summary); return r; }),
     (cc ? Promise.resolve(leviCode(ctx)) : reuseOr(ctx, 'LEVI', () => levi(llm, ctx))).then(r => { note('LEVI', analystNote(ctx, r, `펀딩비·미결제약정·롱숏으로 본 점수${cc ? ' (코드 계산, AI 0원)' : ''}`)); io.busy('LEVI', false); io.say('LEVI', r.summary); return r; })
       .catch(e => { io.busy('LEVI', false); io.say('LEVI', `파생 데이터를 보지 못했습니다 (${e.message}). 이번엔 빠질게요.`); return { summary: '', items: [] }; }),
@@ -427,6 +432,7 @@ export async function runResearch(llm, ctx, io) {
   const top = board[0];
   // 🔢 민재 코드 점수 그림자: 점수판엔 안 넣고 기록만 (성적표 '민재(코드)' 적중률로 AI 민재와 비교)
   let tc = null; try { tc = taroCode(ctx, sc); } catch { /* 그림자라 실패해도 회의는 그대로 */ }
+  if (tc && taroR) { const nt = analystNote(ctx, taroR, '차트로 본 코인별 점수'); note('TARO', { ...nt, sections: [...nt.sections, ...calcSections(ctx, tc, '🔢 코드 그림자 점수 (점수판엔 안 넣음, 적중률 비교용)')] }); }
   const base = { board, regime: v.regime, evidence: ev, analysts: { t, d, n, v, l, ...(k ? { k } : {}), ...(tc ? { tc } : {}) } };
   const below = b => `기준(${need}점) 미달 · 토론 안 함`;
   if (!top || top.total < need) {
@@ -517,7 +523,7 @@ export async function runResearch(llm, ctx, io) {
           if (s > 0 && g > 0 && s < w.entry && g > w.entry) w.plan = { stop_price: s, target_price: g };
           io.say('BLITZ', t.summary || `${pick.name} ${w.kind === 'breakout' ? '돌파 ↑' : '눌림 ↓'} ${w.entry.toLocaleString()}원 대기`);
         } else io.say('BLITZ', t.summary ? `${t.summary} (대기 작전 없음)` : `${pick.name}: 기다릴 만한 가격이 없어 대기 작전은 안 세웁니다.`);
-        note('BLITZ', { summary: t.summary || '', sections: [{ h: `${pick.name} 대기 작전`, items: [{ t: w ? `${w.kind === 'breakout' ? '돌파 ↑' : '눌림 ↓'} ${w.entry}원 · 손절 ${t.stop_price || '-'} · 목표 ${t.target_price || '-'}` : '대기 작전 없음', body: t.rationale || '' }] }] });
+        note('BLITZ', { summary: t.summary || '', sections: [{ h: `${pick.name} 대기 작전`, items: [{ t: w ? `${w.kind === 'breakout' ? '돌파 ↑' : '눌림 ↓'} ${w.entry}원 · 손절 ${t.stop_price || '-'} · 목표 ${t.target_price || '-'}` : '대기 작전 없음', body: t.rationale || '' }] }, ...(t.calc ? [{ h: '📏 계산표', items: t.calc.map(x => ({ t: x })) }] : [])] });
         return w;
       } catch (e) { io.say('BLITZ', `대기 작전 가격을 못 정했습니다 (${e.message || e}).`); return null; }
       finally { io.busy('BLITZ', false); }
@@ -534,7 +540,7 @@ export async function runResearch(llm, ctx, io) {
       schema: obj({ stop_price: num, target_price: num, size_pct: num, rationale: str, summary: str }),
       effort: 'medium', who: 'BLITZ',
     })).json;
-    note('BLITZ', { summary: plan.summary, sections: [{ h: `${pick.name} 매매 계획`, items: [{ t: `손절 ${plan.stop_price}원 · 목표 ${plan.target_price}원 · 크기 ${plan.size_pct}`, body: plan.rationale }] }] });
+    note('BLITZ', { summary: plan.summary, sections: [{ h: `${pick.name} 매매 계획`, items: [{ t: `손절 ${plan.stop_price}원 · 목표 ${plan.target_price}원 · 크기 ${plan.size_pct}`, body: plan.rationale }] }, ...(plan.calc ? [{ h: '📏 계산표', items: plan.calc.map(x => ({ t: x })) }] : [])] });
     io.busy('BLITZ', false); io.say('BLITZ', plan.summary);
 
     // 6) 리스크 팀: 태오(공격형)·서진(중립형)·민호(보수형)가 동시에 각자 의견 (찬반 · 위험 코드 · 권하는 크기). 결정은 승우(ACE)이 함
@@ -552,7 +558,7 @@ export async function runResearch(llm, ctx, io) {
       if (cc) {
         views = riskTeamCode(pick, sc, strong);
         for (const [who, r] of Object.entries(views)) {
-          note(who, { summary: r.view, sections: [{ h: `${pick.name} · ${r.approve === false ? '반대' : '찬성'} · 권하는 크기 ×${r.size_multiplier} (코드 계산)`, items: [{ t: '의견', body: r.view }, { t: '핵심 위험', body: r.key_risk }, ...(r.risk_codes.length ? [{ t: `위험: ${riskKo(r.risk_codes)}`, body: r.risk_evidence || '' }] : []), ...(r.premortem ? [{ t: '실패한다면 이유는', body: r.premortem }] : [])] }] });
+          note(who, { summary: r.view, sections: [{ h: `${pick.name} · ${r.approve === false ? '반대' : '찬성'} · 권하는 크기 ×${r.size_multiplier} (코드 계산)`, items: [{ t: '의견', body: r.view }, { t: '핵심 위험', body: r.key_risk }, ...(r.risk_codes.length ? [{ t: `위험: ${riskKo(r.risk_codes)}`, body: r.risk_evidence || '' }] : []), ...(r.premortem ? [{ t: '실패한다면 이유는', body: r.premortem }] : [])] }, { h: '📏 위험 점검표', items: r.calc.map(x => ({ t: x })) }] });
           io.say(who, `${r.view} (${r.approve === false ? `반대 · ${riskKo(r.risk_codes)}` : '찬성'} · 권하는 크기 ×${r.size_multiplier}, 코드 계산)`);
         }
       } else {

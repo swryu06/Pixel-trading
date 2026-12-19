@@ -25,6 +25,7 @@ import { gateState, applyGate } from './meetgate.js';
 import { needConfirm, confirmStep, logConfirm, confirmOff, confirmDue, scoreConfirm, saveConfirmScore, CONFIRM, beTune, beSims, beSimFor, saveBeSim, BE, kstTo } from './entry.js';
 import { upGateCheck, logUpGate, dueUpGate, scoreUpGateOne, reasonTag } from './upgate.js';
 import { scalpFeatures } from './ta.js';
+import { runTune, exitSims, exitSimFor, saveExitSim, WHO_KO } from './tune.js';
 import { duelOf, logDuel, duelDue, scoreDuel, saveDuel } from './duel.js';
 import { MIN_HOLD_MIN, PROBE_MULT, ADD, TIMING, REFLECT_POLL_MS, BOUNCE, bounceNeed, bounceStep, CREDIT, CALM, calmOf, NO_AGAIN_MIN, recentlyNo, waitPlan, timingOnly, HOT, LATE, BO_BAD_MULT, SCOUT, BTC_GUARD, BREAKER_WORD, CAUSE_WORD, uid, scalpMult, MODE_LABEL, EXIT_LABEL, unchanged } from './engine-rules.js';
 
@@ -62,6 +63,13 @@ export const methods = {
       const cache = {}, to = kstTo(Math.min(now, d.at + 130 * 60e3));
       for (const m of new Set([d.top, d.ai].filter(Boolean))) cache[m] = normCandles(await this.api.candles(m, 1, 200, to));
       saveDuel(d.at, scoreDuel(d, m => cache[m], rt), now);
+    }
+    // 🔧 성안 자동 조정 자료: 끝난 거래마다 손절·목표 배수 9가지를 1분봉으로 다시 돌림
+    const haveX = exitSims();
+    const todoX = J.trades().filter(t => t.opened && t.mode !== 'hand' && t.stopPct0 && !haveX[t.at + t.market] && now - Date.parse(t.at) > 2 * 60e3 && now - Date.parse(t.opened) <= BE.maxAgeMin * 60e3).slice(-3);
+    for (const t of todoX) {
+      const bars = normCandles(await this.api.candles(t.market, 1, 200, kstTo(Math.min(now, Date.parse(t.opened) + 130 * 60e3))));
+      saveExitSim(t.at + t.market, exitSimFor(t, bars, rt, beTune().r) || 'x');
     }
     const have = beSims();
     const todo = J.trades().filter(t => t.opened && t.mode !== 'hand' && t.stopPct0 && !have[t.at + t.market] && now - Date.parse(t.at) > 2 * 60e3 && now - Date.parse(t.opened) <= BE.maxAgeMin * 60e3).slice(-3);
@@ -108,6 +116,13 @@ export const methods = {
     return n;
   },
   // 📚 매도 복기 회의: 지난 복기 뒤 새 거래가 3개 이상(또는 마지막 거래 뒤 2시간)이면 승우가 전체 누적 통계로 직원 수칙을 고침 (AI 1번)
+  // 🔧 거래 3번마다 코드 직원 기준 숫자 자동 조정 (AI 0원)
+  tuneMaybe(now = Date.now()) {
+    if (this.cfg.codeCrew === false || this.cfg.autoTune === false) return null;
+    const ch = runTune(J.preds(), J.trades().filter(t => t.mode !== 'hand').length, now);
+    if (ch?.length) this.ui.say('SIM', `🔧 코드 직원 자동 조정: ${ch.map(c => `${WHO_KO[c.who] || c.who} ${c.why}`).join(' / ')}`);
+    return ch;
+  },
   async reviewMaybe(now = Date.now()) {
     if (this.cfg.review === false || this.reviewing || !this.llm.ready || this.st.credit || this.st.day.aiKRW >= this.cfg.aiDailyBudgetKRW) return null;
     this.reviewing = true;
