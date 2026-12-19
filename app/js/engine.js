@@ -340,7 +340,7 @@ export class Engine {
     // 🌏 바이낸스 선행 (⚡스캘핑, 15초마다). 공개 시세, AI 0원. 회의 전 같은 시완 문턱을 거침
     if (scalp && this.cfg.binance !== false) {
       const now = Date.now();
-      if ((free || this.st.positions.length) && now - (this.lastBn || 0) > BINANCE.everySec * 1e3) { this.lastBn = now; await this.binancePoll(now).catch(e => { if (!/잠시 쉼/.test(e.message)) this.log(`🌏 바이낸스 시세 실패 (10분 쉼): ${e.message}`); }); }
+      if ((free || this.st.positions.length) && now - (this.lastBn || 0) > BINANCE.everySec * 1e3) { this.lastBn = now; await this.binancePoll(now).catch(e => { if (!e.quiet && !/잠시 쉼/.test(e.message)) this.log(`🌏 바이낸스 시세 못 받음 (10분 쉬고 다시): ${e.message}`); }); }
       const ev = free && !this.busy && !this.st.pending ? this.binanceEarly(now) : null;
       if (ev && await this.upbitGate(ev, now)) await this.earlyMeet(ev);
     }

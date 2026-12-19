@@ -435,7 +435,7 @@ function renderTrade(e) {
 // 오늘 결산 카드
 function openRecap(date = engine.ph().kst.date) {
   const r = J.dayRecap(date, engine.cfg.mode), lv = J.levels();
-  const mvp = r.mvp ? `${r.mvp.a} (${lv[r.mvp.a]?.title || ''}) · 오늘 적중 ${r.mvp.hit}% (${r.mvp.n}건)` : '아직 채점된 예측이 부족해요';
+  const mvp = r.mvp ? `${nameOf(r.mvp.a)} (${lv[r.mvp.a]?.title || ''}) · 오늘 적중 ${r.mvp.hit}% (${r.mvp.n}건)` : '아직 채점된 예측이 부족해요';
   showCard(`<div class="recap"><header><b>📋 ${esc(date)} 결산</b><span>${ML(engine.cfg.mode)}</span><button data-x aria-label="닫기">✕</button></header>
     <p class="big ${signCls(r.pnl)}">${r.pnl > 0 ? '+' : ''}${won(r.pnl)}원</p>
     <div class="grid3"><div><span>거래</span><b>${r.n}회</b></div><div><span>이긴 거래</span><b>${r.wins}회</b></div><div><span>AI 비용</span><b>${won(engine.st.day.aiKRW)}원</b></div></div>

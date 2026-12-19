@@ -8,20 +8,28 @@ import { UpbitLead } from './upbit.js';
 export const BINANCE = {
   everySec: 15, keepMin: 12, winSec: 60,
   leadPct: 0.5, followRatio: 0.5, gapPct: 0.3, dropPct: 0.5,
-  cooldownMin: 30, maxMarkets: 60, timeoutMs: 6000, failMin: 10, symbolsEveryMin: 60,
+  cooldownMin: 30, maxMarkets: 60, timeoutMs: 10000, failMin: 10, failMax: 3, symbolsEveryMin: 60,
   gapSane: [-8, 8],
 };
 const BASE = 'https://api.binance.com';
-let downUntil = 0;
-export function _resetBinance() { downUntil = 0; }
+let downUntil = 0, fails = 0;
+export function _resetBinance() { downUntil = 0; fails = 0; }
+// 끊김·시간초과(아이폰이 화면 꺼질 때 요청을 끊음 포함)는 잠깐 문제 → 조용히 다음에 다시. 3번 연속이면 10분 쉼
+const isBlip = e => /abort|timeout|timed out|network|load failed|failed to fetch/i.test(`${e?.name} ${e?.message}`);
 
 async function get(url, fetchImpl, now) {
   if (downUntil > now) throw new Error('잠시 쉼 (최근 실패)');
   try {
     const r = await fetchImpl(url, { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(BINANCE.timeoutMs) });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    return await r.json();
-  } catch (e) { downUntil = now + BINANCE.failMin * 60e3; throw e; }
+    const j = await r.json();
+    fails = 0;
+    return j;
+  } catch (e) {
+    if (isBlip(e) && ++fails < BINANCE.failMax) { const q = new Error('잠깐 끊김'); q.quiet = true; throw q; }
+    fails = 0; downUntil = now + BINANCE.failMin * 60e3;
+    throw new Error(isBlip(e) ? `연결이 ${BINANCE.failMax}번 연속 끊김` : /^HTTP/.test(e.message) ? `거래소 응답 오류 (${e.message})` : '응답을 못 읽음');
+  }
 }
 // 바이낸스 USDT 마켓에 있는 코인 기호 (BTC, ETH …)
 export async function bnSymbols({ fetchImpl = globalThis.fetch.bind(globalThis), now = Date.now() } = {}) {

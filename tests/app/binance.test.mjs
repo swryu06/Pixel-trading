@@ -67,3 +67,15 @@ test('🌏 엔진: 15초 시세 → 바이낸스가 먼저 오르면 앞당긴 �
   assert.ok(e.binanceInfo('KRW-A', t).binance1mPct === 1);
   _resetBinance();
 });
+
+test('🌏 끊김(abort)은 조용히 다음에 다시, 3번 연속이면 10분 쉼', async () => {
+  _resetBinance();
+  const ab = async () => { const e = new Error('Fetch is aborted'); e.name = 'AbortError'; throw e; };
+  const ok = async () => ({ ok: true, json: async () => [{ symbol: 'AUSDT', price: '1' }] });
+  await assert.rejects(bnPrices(['KRW-A'], { fetchImpl: ab, now: 1 }), e => e.quiet && /잠깐 끊김/.test(e.message));
+  assert.deepEqual(await bnPrices(['KRW-A'], { fetchImpl: ok, now: 2 }), { 'KRW-A': 1 }); // 쉼 없이 바로 다시
+  for (const n of [3, 4]) await assert.rejects(bnPrices(['KRW-A'], { fetchImpl: ab, now: n }), e => e.quiet);
+  await assert.rejects(bnPrices(['KRW-A'], { fetchImpl: ab, now: 5 }), e => !e.quiet && /3번 연속 끊김/.test(e.message));
+  await assert.rejects(bnPrices(['KRW-A'], { fetchImpl: ok, now: 6 }), /잠시 쉼/);
+  _resetBinance();
+});

@@ -165,7 +165,7 @@ export const methods = {
     const want = [...new Set(['KRW-BTC', ...this.st.positions.map(p => p.market), ...(this.st.watch?.coins || []).map(c => c.m)])].filter(m => bn.markets.has(m.slice(4))).slice(0, BINANCE.maxMarkets);
     if (want.length < 2) return 0;
     let usd;
-    try { usd = await bnPrices(want, { now }); } catch (e) { bn.marketsAt = 0; throw e; } // 기호 목록이 바뀌었을 수 있음 → 다음에 다시 받음
+    try { usd = await bnPrices(want, { now }); } catch (e) { if (!e.quiet) bn.marketsAt = 0; throw e; } // 기호 목록이 바뀌었을 수 있음 → 다음에 다시 받음
     const bts = await this.api.ticker(want);
     const krw = Object.fromEntries((bts || []).map(t => [t.market, +t.trade_price]));
     const conv = toKRW(usd, krw['KRW-BTC']);
