@@ -7,6 +7,7 @@
 //  (자르고 섞기 전 회귀 계수로만 재면 카드 상관이 실제로 쓰는 공식보다 몇 배 좋게 나옴)
 //  🔁 비교 기준은 늘 "기본 공식"(학습 안 쓸 때 도는 공식)을 시험 줄 원래 점수로 다시 매긴 것 · 한 번 통과하면 기본보다 낮아질 때까지 계속 씀
 import { preds, agentStats } from './journal.js';
+import { trades, STRONG } from './journal.js'; // 📐 모든 매수 매도 방식 · 🏃 더 들고 가기 실제 거래 확인
 import { load, save } from './store.js';
 
 export const LEARN = { minN: 120, last: 800, ridge: 1, k: 200, margin: 0.03, minR: 0.05, wMax: 2, split: 0.7 };
@@ -353,14 +354,95 @@ export function xrWhy(list = preds(), last = LEARN.last) {
 // ⭐ 고득점 매수 매도 방식 자동 선택: 고득점 후보(기준 +1.5 이상)마다 계산해 둔 4가지 방식(xv)의 평균을 비교해서
 //  STYLE.minN건 이상 쌓였고 기본보다 STYLE.margin%p 넘게 나은 방식이 있으면 그걸 씀. 아니면 기본
 export const STYLE = { minN: 30, last: 200, margin: 0.05 };
+// ⭐ 줄만: v162부터 기준 넘은 후보(BUY)에도 xv 를 남기므로, 점수가 있는 줄은 ⭐(기준 +1.5 이상)만 · 점수 없는 예전 줄은 그대로 (그땐 ⭐만 xv 를 남김)
+const starRow = p => !(Number.isFinite(p.total) && Number.isFinite(p.need)) || p.total >= p.need + STRONG.margin;
 export function strongExit(list = preds(), { noTrail = false } = {}) {
-  const x = list.filter(p => p.src === 'TEAM' && p.xv && typeof p.xv === 'object').slice(-STYLE.last);
+  const x = list.filter(p => p.src === 'TEAM' && p.xv && typeof p.xv === 'object' && starRow(p)).slice(-STYLE.last);
   const keys = ['base', 'long', 'trail', 'loose'];
-  const avg = Object.fromEntries(keys.map(k => [k, x.length ? +mean(x.map(p => p.xv[k] ?? 0)).toFixed(3) : null]));
-  const win = Object.fromEntries(keys.map(k => [k, x.length ? Math.round(x.filter(p => (p.xv[k] ?? 0) > 0).length / x.length * 100) : null]));
+  const has = k => x.filter(p => Number.isFinite(p.xv[k])); // 빈 칸은 0 으로 세지 않고 뺌
+  const avg = Object.fromEntries(keys.map(k => { const h = has(k); return [k, h.length ? +mean(h.map(p => p.xv[k])).toFixed(3) : null]; }));
+  const win = Object.fromEntries(keys.map(k => { const h = has(k); return [k, h.length ? Math.round(h.filter(p => p.xv[k] > 0).length / h.length * 100) : null]; }));
   let pick = 'base';
-  if (x.length >= STYLE.minN) for (const k of keys.slice(1)) if (!(noTrail && k === 'trail') && avg[k] > avg[pick] && avg[k] >= avg.base + STYLE.margin) pick = k;
+  if (x.length >= STYLE.minN && avg.base != null) for (const k of keys.slice(1)) if (!(noTrail && k === 'trail') && avg[k] != null && avg[k] > avg[pick] && avg[k] >= avg.base + STYLE.margin) pick = k;
   return { n: x.length, avg, win, pick, ready: x.length >= STYLE.minN };
+}
+
+// 📐 모든 매수 매도 방식 자동 선택 (⚙ exitPick): 같은 후보를 방식마다 같은 봉으로 계산한 짝 차이(그 방식 − 기본, 비용 뺌)로 판단
+//  90분·목표 없이 추적·점검 완화: 기준 넘은 후보(BUY) 줄의 xv (그 칸이 있는 줄만) · 🏃 더 들고 가기: 점수와 상관없이 목표가에 닿은 후보 전부
+//  (xrd − xr: 목표가에 닿기 전까진 기본과 똑같아서 닿은 줄만 다름)
+//  같은 회의(at) 후보는 회의 평균 먼저 → 2시간 칸(blockH)마다 회의 평균의 평균 → t 는 칸 평균으로 (같은 코인이 이웃 회의에 또 나오고
+//   장 흐름이 몇 시간 이어져 이웃 회의끼리 결과가 같이 움직임: 회의로만 묶으면 아무 차이 없는 세계에서도 15~23% 잘못 고름) →
+//   칸 30개↑ · 평균 ≥ +0.05%p · t ≥ 2.8(후보 4개 · 칸끼리도 조금 이어짐) · 앞·뒤 절반 모두 + 일 때만 통과.
+//   (아무 차이 없는 세계 · 코인 이어짐 50~70% · 장 흐름 ρ 0.5~0.6 에서 잘못 고르는 비율: 회의 묶음 t 2.4 면 15~24% · 2시간 칸 t 2.4 면 4~8% · t 2.8 이면 0.7~4.3%)
+//  '목표 없이 추적'은 아래쪽 한계(xv.tl, 목표가 닿은 봉부터 봉 안에서 불리한 순서)로 · 🏃 더 들고 가기도 아래쪽 한계(xrd)로 (5분봉 0.3% 추적은 저가 먼저로 세면 낙관적)
+//  통과한 것 중 매수 1번당 이득이 가장 큰 것 (🏃 은 '목표가에 닿은 것' 평균이라 기준 넘은 후보 중 닿는 비율을 곱해 같은 잣대로).
+//  고른 방식은 평균 > 0 · t ≥ 1 인 동안 유지 (자주 안 바뀌게) · noTrail(🏃 '더 들고 가기' 채점 나쁨)이면 추적·더 들고 가기 안 고름 · off.ride(실제 거래 나빠 쉼)면 더 들고 가기 안 고름
+export const PICK = { minM: 30, t: 2.8, holdT: 1, blockH: 2, last: 1000, keys: ['long', 'trail', 'loose', 'ride'] }; // last: 최근 몇 줄 (2시간 묶음 30개 = 약 60시간 치가 들어가게 · 점수판 보관 약 1,100줄)
+// 묶음 통계: rows [{ at, d }] → 회의(at) 평균 → blockH 시간 칸마다 평균 → { m(칸 수), mean, t, h1, h2(시간 순 앞·뒤 절반 평균) } (blockH 0 이면 회의마다)
+export function meetStat(rows, blockH = PICK.blockH) {
+  const g = new Map();
+  for (const r of rows) { if (!Number.isFinite(r.d)) continue; const k = String(r.at); if (!g.has(k)) g.set(k, []); g.get(k).push(r.d); }
+  const b = new Map();
+  [...g.entries()].forEach(([at, ds], i) => { const t = Date.parse(at), k = Number.isFinite(t) && blockH > 0 ? Math.floor(t / (blockH * 3600e3)) : `m${at}`; if (!b.has(k)) b.set(k, { t, i, vs: [] }); b.get(k).vs.push(mean(ds)); });
+  const ms = [...b.values()].sort((a, c) => (a.t - c.t) || (a.i - c.i)).map(x => mean(x.vs));
+  const m = ms.length; if (!m) return { m: 0, mean: null, t: null, h1: null, h2: null };
+  const mu = mean(ms), sd = m > 1 ? Math.sqrt(ms.reduce((s, x) => s + (x - mu) ** 2, 0) / (m - 1)) : 0, h = Math.floor(m / 2), r3 = x => +x.toFixed(3);
+  const t = sd > 1e-9 ? Math.max(-99, Math.min(99, mu / (sd / Math.sqrt(m)))) : mu > 1e-9 ? 99 : mu < -1e-9 ? -99 : 0; // 차이가 모두 같으면(소수 오차) ±99
+  return { m, mean: r3(mu), t: +t.toFixed(2), h1: h ? r3(mean(ms.slice(0, h))) : null, h2: r3(mean(ms.slice(h))) };
+}
+const buyRow = p => p.src === 'TEAM' && Number.isFinite(p.total) && Number.isFinite(p.need) && p.total >= p.need;
+const rideRows = list => list.filter(p => p.src === 'TEAM' && p.xw === 'target' && Number.isFinite(p.xrd) && Number.isFinite(p.xr)).slice(-PICK.last);
+export function exitPick(list = preds(), { noTrail = false, was = null, off = {} } = {}) {
+  const xs = list.filter(p => buyRow(p) && p.xv && typeof p.xv === 'object').slice(-PICK.last), rd = rideRows(list);
+  const bx = list.filter(p => buyRow(p) && p.xw && Number.isFinite(p.xr)).slice(-PICK.last);
+  const share = bx.length ? bx.filter(p => p.xw === 'target').length / bx.length : 0; // 기준 넘은 후보 중 목표가에 닿은 비율
+  const st = {};
+  for (const k of PICK.keys) {
+    const kv = k === 'trail' ? 'tl' : k; // 목표 없이 추적: 아래쪽 한계 칸(tl)이 있는 줄만
+    const s = meetStat(k === 'ride' ? rd.map(p => ({ at: p.at, d: p.xrd - p.xr })) : xs.filter(p => Number.isFinite(p.xv[kv]) && Number.isFinite(p.xv.base)).map(p => ({ at: p.at, d: p.xv[kv] - p.xv.base })));
+    const block = noTrail && (k === 'trail' || k === 'ride') ? 'kept' : k === 'ride' && off.ride ? 'off' : '';
+    const pass = s.m >= PICK.minM && s.mean >= STYLE.margin && s.t >= PICK.t && s.h1 > 0 && s.h2 > 0;
+    st[k] = { ...s, pass, block, per: s.mean == null ? null : +(k === 'ride' ? s.mean * share : s.mean).toFixed(3) };
+  }
+  const ok = k => !!st[k] && !st[k].block;
+  const keep = !!was && was !== 'base' && ok(was) && st[was].m > 0 && st[was].mean > 0 && st[was].t >= PICK.holdT;
+  let pick = keep ? was : 'base';
+  if (!keep) for (const k of PICK.keys) if (ok(k) && st[k].pass && (pick === 'base' || st[k].per > st[pick].per)) pick = k;
+  return { pick, held: keep, st, share: +share.toFixed(3), n: xs.length, nRide: rd.length };
+}
+// 엔진용: 지난번 고른 방식(상태 'exitPick')으로 유지 조건을 보고, 바뀌면 저장 (작은 ASCII)
+export function exitPickNow(o = {}, list = preds()) {
+  const was = load('exitPick', null)?.pick || null, r = exitPick(list, { ...o, was });
+  if (r.pick !== (was || 'base')) save('exitPick', { pick: r.pick, at: Date.now() });
+  return r;
+}
+// 🏃 더 들고 가기 실제 거래 확인: 목표가에서 더 들고 간 거래(ride:1, tgtPct = 목표가 %)의 실제 판 값 % − 목표가 % (둘 다 비용 전, 같은 산 값 기준)
+//  그런 거래 최근 30건 중 10건 이상인데 평균이 0 미만이면 3일 쉼 (쉬는 동안 ride 방식 포지션도 목표가에선 예전처럼 매도 회의) · 쉼이 끝나면 그 뒤 거래로만 새로 셈
+export const RIDE = { recent: 30, minN: 10, offDays: 3 };
+export const rideGain = t => {
+  const o = Array.isArray(t?.outs) && t.outs.length ? t.outs : null, q = o ? o.reduce((s, x) => s + (+x[2] || 0), 0) : 0;
+  const ex = o && q > 0 ? o.reduce((s, x) => s + (+x[1]) * (+x[2] || 0), 0) / q : t?.exit; // 나눠 판 거래는 판 값 평균
+  return t?.entry > 0 && ex > 0 && Number.isFinite(t.tgtPct) ? (ex / t.entry - 1) * 100 - t.tgtPct : null;
+};
+export function rideOff(now = Date.now(), list = trades()) {
+  const st = load('rideOff', {}) || {};
+  if (st.until > now) return { ...st, why: rideOffWhy(st) };
+  if (st.until) { save('rideOff', { reset: st.until }); return null; }
+  const xs = list.filter(t => t.ride && !t.gone && Date.parse(t.at) > (st.reset || 0)).map(rideGain).filter(Number.isFinite).slice(-RIDE.recent);
+  if (xs.length < RIDE.minN) return null;
+  const d = mean(xs);
+  if (d >= 0) return null;
+  const off = { until: now + RIDE.offDays * 86400e3, n: xs.length, avg: +d.toFixed(3) };
+  save('rideOff', off);
+  return { ...off, why: rideOffWhy(off) };
+}
+// 저장은 숫자만 { until, n, avg } · 문장은 보여 줄 때
+export const rideOffWhy = o => (o?.until ? `최근 ${o.n}번 더 들고 간 거래가 목표가에 판 것보다 평균 ${(+o.avg).toFixed(2)}%p` : '');
+// 🔍 카드용: 목표가에 닿은 후보를 더 들고 갔으면 (xrd) vs 규칙대로 목표가에 팔았으면 (xr), 둘 다 비용 뺌
+//  ride: 아래쪽 한계(봉 안에서 불리한 순서, 고르기에 씀) · up: 저가 먼저(유리한 순서) — 엔진 실제는 그 사이
+export function rideWhy(list = preds()) {
+  const rd = rideRows(list), avg = k => { const v = rd.map(p => p[k]).filter(Number.isFinite); return v.length ? +mean(v).toFixed(2) : null; };
+  return { n: rd.length, ride: avg('xrd'), up: avg('xru'), rule: avg('xr') };
 }
 
 // 🤝 직원 의견 일치도: 점수판에서 직원(민재·재윤·기찬·헌재·영민·하준)이 합계와 같은 방향인 비율.

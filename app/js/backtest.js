@@ -5,6 +5,7 @@
 import { SCALP, scalpTrail } from './sim.js';
 import { load, save } from './store.js';
 import { BE_ARM } from './risk.js';
+import { SELL } from './sellmeet.js'; // 🏃 더 들고 가기 잠금·추적 %
 
 const barMs = b => Date.parse(String(b.t).slice(0, 19) + '+09:00');
 export const kstTo = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19);
@@ -13,7 +14,8 @@ export const kstTo = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19);
 //  p: { stopPct, targetPct, rtPct, beR=1, check=true(20분에 손실이면 정리), checkMin, maxMin }
 //  🛟 BE+ (없으면 예전과 똑같음): p.beLvl(본전선 %, 기본 rtPct — 높으면 risk.scalpExit 처럼 선 × BE_ARM 위에서만 검)
 //   · p.ov(손절류 매도가 설정 미끄러짐보다 더 밀린 %, 기본 0): 손절·추적 손절 체결을 그만큼 낮춤 (시가가 더 낮으면 시가)
-//  p.from (선택, 📡 매도 회의 채점): 보유 중간부터 { stop, checked, peak, trail, age(산 뒤 분), noTarget(목표가 안 봄), ext(이 분까지 점검 미룸), keep } · 이때는 시작 시각 뒤 봉만
+//  p.from (선택, 📡 매도 회의 채점): 보유 중간부터 { stop, checked, peak, trail, age(산 뒤 분), noTarget(목표가 안 봄), ext(이 분까지 점검 미룸), keep, ride } · 이때는 시작 시각 뒤 봉만
+//  🏃 p.ride · from.ride: 목표가에서 팔지 않고 '더 들고 가기' (analog.exitWhy ride 와 같음: 목표가 −runLockPct% 잠금 · 최고가 −runTrailPct% 추적 · 그 봉 종가가 잠근 선 이하면 잠근 값)
 //  손절: 산 뒤 시작한 봉이 손절선 아래에서 열리면 그 시가에 팔림 (엔진은 시세가 손절선 아래면 시장가로 팖 · analog.exitWhy 와 같음).
 //   산 봉(시작 시각 전에 열린 봉 · 눌림 체결 봉)의 시가는 사기 전 값이라 손절선 그대로
 export function simTrade(bars, entry, startMs, p) {
@@ -26,10 +28,17 @@ export function simTrade(bars, entry, startMs, p) {
   const be = entry * (1 + bl / 100), arm = plus ? be * BE_ARM : be, target = entry * (1 + targetPct / 100), keep = entry * (1 + (f?.keep || 0) / 100);
   let stop = f?.stop > 0 ? f.stop : entry * (1 - stopPct / 100), checked = !!f?.checked, peak = f?.peak > 0 ? f.peak : entry, trail = f?.trail > 0 ? f.trail : scalpTrail(stopPct);
   const out = (px, why, i, cut) => ({ pct: +((px / entry - 1) * 100 - rtPct).toFixed(3), why, min: i + 1, px, ...(cut ? { cut: true } : {}) });
+  const ride = !!(p.ride || f?.ride);
+  let riding = false;
   for (let i = 0; i < xs.length && i < left; i++) {
     const b = xs[i], m = age + i + 1;
     if (b.low <= stop) return out((f || barMs(b) > startMs) && b.open > 0 ? Math.min(b.open, stop * ovK) : stop * ovK, checked && stop > entry * (1 - stopPct / 100) ? 'trailstop' : 'stop', i);
-    if (!f?.noTarget && b.high >= target) return out(target, 'target', i);
+    if (!f?.noTarget && !riding && b.high >= target) {
+      if (!ride) return out(target, 'target', i);
+      riding = checked = true; trail = SELL.runTrailPct; peak = target; stop = Math.max(stop, target * (1 - SELL.runLockPct / 100));
+      if (b.close <= stop) return out(stop * ovK, 'trailstop', i); // 같은 봉에 잠근 선 아래로 마감 → 잠근 값 (보수적)
+      continue;
+    }
     if (checked) { peak = Math.max(peak, b.high); stop = Math.max(stop, peak * (1 - trail / 100)); continue; }
     if (m >= checkMin && !(f?.ext && m < f.ext)) {
       if (check && b.close < keep) return out(b.close, 'scalptime', i);

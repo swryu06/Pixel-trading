@@ -5,6 +5,7 @@
 //  결과: 손절·목표는 그때 그 코인의 ATR 비율로 맞춰서(지금 손절이 ATR의 몇 배인지 그대로) 20분 점검 · 60분 정리까지 따라감
 //  한계: 체결(시장가 매수 비율)·호가는 과거 기록이 없어 못 씀 → 그건 하준·재윤이 실시간으로 봄
 import { SCALP } from './sim.js';
+import { SELL } from './sellmeet.js'; // 🏃 더 들고 가기 잠금·추적 % (매도 회의 LET_RUN 과 같은 값 하나)
 
 export const ANALOG = { k: 60, warm: 60, spread: 6, minN: 20, baseEvery: 7, volBars: 48 };
 const clip = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -48,18 +49,33 @@ function atrAt(b, i) {
 //  o: { maxBars, noTarget(목표 없이 추적만), keep(점검 기준 %), rt(본전선 비용 %) }. 수익 % (비용 전)
 export const exitWalk = (entry, next, stopPct, targetPct, o = {}) => exitWhy(entry, next, stopPct, targetPct, o).r;
 // 🔍 어디서 팔렸나까지: why = gap(봉 시작부터 손절 아래) · stop(첫 손절선) · be(본전으로 올린 손절선) · trail(점검 뒤 추적 손절) · target · check(20분 점검 정리) · time(60분) · none(봉 없음), min = 판 시점(분)
+// 🏃 o.ride: 목표가에서 팔지 않고 엔진 '더 들고 가기'(LET_RUN)와 똑같이 — 손절선을 목표가 −runLockPct%로 잠그고 최고가 −runTrailPct% 추적.
+//  목표가 닿은 봉: 최고가는 목표가로 봄 · 그 봉 종가가 잠근 선 이하면 잠근 값에 팖. 들고 가기 시작한 뒤 판 것은 why 'ride' (60분 끝 포함)
+// 📉 o.lo (아래쪽 한계, 🏃 ride · 목표 없이 추적 noTarget 에만 영향): 봉 안 순서를 모르니 목표가에 닿은 봉부터는 늘 불리하게 —
+//  목표가 봉은 저가가 잠근 선 이하면 잠근 값(닿은 뒤 내려갔다고 봄) · 그 뒤 봉은 고가 먼저(손절선을 올린 뒤 저가로 판단).
+//  기본(저가 먼저)은 봉 안에서 내려갔다 회복하면 공짜라 0.3% 추적이 5분봉에선 낙관적 → 📐 고르기는 이 한계로도 이길 때만
 export function exitWhy(entry, next, stopPct, targetPct, o = {}) {
   const check = SCALP.checkMin / SCALP.barMin, max = o.maxBars ?? SCALP.maxMin / SCALP.barMin, keep = o.keep ?? SCALP.keepPct;
   const hi = entry * (1 + targetPct / 100), be = entry * (1 + (o.rt || 0) / 100), trail = Math.max(0.3, Math.min(0.8, stopPct / 2));
   const stop0 = entry * (1 - stopPct / 100), beAt = entry * (1 + stopPct * (o.beR ?? 1) / 100);
-  let stop = stop0, checked = false, peak = 0;
-  const n = Math.min(max, next.length), at = j => (j + 1) * SCALP.barMin;
+  let stop = stop0, checked = false, peak = 0, riding = false, tr = trail, hf = false; // hf: o.lo 이고 목표가에 이미 닿음 → 봉 안에서 고가 먼저
+  const n = Math.min(max, next.length), at = j => (j + 1) * SCALP.barMin, rw = w => riding ? 'ride' : w;
   for (let j = 0; j < n; j++) {
     const k = next[j];
-    if (k.open <= stop) return { r: (k.open / entry - 1) * 100, why: stop === stop0 ? 'gap' : checked ? 'trail' : 'be', min: at(j) };
-    if (k.low <= stop) return { r: stop === stop0 ? -stopPct : (stop / entry - 1) * 100, why: stop === stop0 ? 'stop' : checked ? 'trail' : 'be', min: at(j) };
-    if (!o.noTarget && k.high >= hi) return { r: targetPct, why: 'target', min: at(j) };
-    if (checked) { peak = Math.max(peak, k.high); stop = Math.max(stop, peak * (1 - trail / 100)); continue; }
+    if (k.open <= stop) return { r: (k.open / entry - 1) * 100, why: rw(stop === stop0 ? 'gap' : checked ? 'trail' : 'be'), min: at(j) };
+    if (hf) { if (checked) { peak = Math.max(peak, k.high); stop = Math.max(stop, peak * (1 - tr / 100)); } else if (k.high >= beAt && stop < be) stop = be; } // 고가 먼저
+    if (k.low <= stop) return { r: stop === stop0 ? -stopPct : (stop / entry - 1) * 100, why: rw(stop === stop0 ? 'stop' : checked ? 'trail' : 'be'), min: at(j) };
+    if (!o.noTarget && !riding && k.high >= hi) {
+      if (!o.ride) return { r: targetPct, why: 'target', min: at(j) };
+      riding = checked = true; tr = SELL.runTrailPct; peak = hi; stop = Math.max(stop, hi * (1 - SELL.runLockPct / 100)); hf = !!o.lo;
+      if ((o.lo ? k.low : k.close) <= stop) return { r: (stop / entry - 1) * 100, why: 'ride', min: at(j) }; // 같은 봉에 잠근 선 아래로 마감 → 잠근 값 (o.lo: 저가가 닿기만 해도)
+      continue;
+    }
+    if (o.lo && o.noTarget && !hf && k.high >= hi) { // 목표 없이 추적: 기본이 목표가에 팔 봉부터 불리하게 (최고가는 목표가로 보고 그 봉 저가로 판단)
+      hf = true;
+      if (checked) { peak = Math.max(peak, hi); stop = Math.max(stop, peak * (1 - tr / 100)); if (k.low <= stop) return { r: (stop / entry - 1) * 100, why: 'trail', min: at(j) }; continue; }
+    }
+    if (checked) { if (!hf) { peak = Math.max(peak, k.high); stop = Math.max(stop, peak * (1 - tr / 100)); } continue; }
     if (j + 1 === check) {
       if ((k.close / entry - 1) * 100 < keep) return { r: (k.close / entry - 1) * 100, why: 'check', min: at(j) }; // 엔진과 같게: 기준 '미만'이면 정리
       checked = true; peak = k.close; stop = Math.max(stop, k.close >= be ? be : stop, k.close * (1 - trail / 100));
@@ -68,12 +84,14 @@ export function exitWhy(entry, next, stopPct, targetPct, o = {}) {
     if (k.high >= beAt && stop < be) stop = be;
   }
   const last = next[n - 1];
-  return last ? { r: (last.close / entry - 1) * 100, why: 'time', min: at(n - 1) } : { r: 0, why: 'none', min: 0 };
+  return last ? { r: (last.close / entry - 1) * 100, why: rw('time'), min: at(n - 1) } : { r: 0, why: 'none', min: 0 };
 }
-// ⭐ 고득점 매수 매도 방식 후보: 기본 · 90분 · 목표 없이 추적 · 20분 점검 완화(−0.1%까지 버팀)
-export const EXIT_STYLES = { base: {}, long: { maxBars: 18 }, trail: { noTarget: true }, loose: { keep: -0.1 } };
-export const STYLE_KO = { base: '기본', long: '90분까지', trail: '목표 없이 추적', loose: '20분 점검 완화' };
-export const exitStyles = (entry, next, stopPct, targetPct, rt = 0) => Object.fromEntries(Object.entries(EXIT_STYLES).map(([k, o]) => [k, +(exitWalk(entry, next, stopPct, targetPct, { ...o, rt }) - rt).toFixed(3)]));
+// ⭐ 고득점 매수 매도 방식 후보: 기본 · 90분 · 목표 없이 추적 · 20분 점검 완화(−0.1%까지 버팀) · 🏃 목표가에서 더 들고 가기 (📐 모든 매수 자동 선택만)
+//  ride 는 아래쪽 한계(lo)로 셈 (📐 고르기가 봉 안 순서 덕에 고르지 않게) · tl: '목표 없이 추적'의 아래쪽 한계 (📐 모든 매수 고르기만 · ⭐ 는 예전 trail 그대로)
+export const EXIT_STYLES = { base: {}, long: { maxBars: 18 }, trail: { noTarget: true }, loose: { keep: -0.1 }, ride: { ride: true, lo: true } };
+export const STYLE_KO = { base: '기본', long: '90분까지', trail: '목표 없이 추적', loose: '20분 점검 완화', ride: '목표가에서 더 들고 가기' };
+const LO_OF = { tl: { noTarget: true, lo: true } };
+export const exitStyles = (entry, next, stopPct, targetPct, rt = 0) => Object.fromEntries([...Object.entries(EXIT_STYLES), ...Object.entries(LO_OF)].map(([k, o]) => [k, +(exitWalk(entry, next, stopPct, targetPct, { ...o, rt }) - rt).toFixed(3)]));
 const btcMap = bars => {
   const m = new Map(), d = (bars || []).slice(0, -1);
   for (let i = 12; i < d.length; i++) m.set(d[i].t, (d[i].close / d[i - 12].close - 1) * 100);

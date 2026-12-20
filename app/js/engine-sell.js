@@ -13,6 +13,8 @@ import { bookImbalance } from './ta.js';
 import { phase, toHM, addExtra, endExtra } from './schedule.js';
 import { entryBlock, sizePlan, checkExit, roundTripPct, protectBlock, coinProtect } from './risk.js';
 import { beLine } from './risk.js'; // 🛟 BE+
+import { exitPickNow, rideOff, PICK } from './scorelearn.js'; // 📐 모든 매수 매도 방식 · 🏃 더 들고 가기 쉼
+import { STYLE_KO } from './analog.js';
 import { Broker } from './broker.js';
 import { SCALP, isScalp, breakoutNow, HOT_MULT } from './sim.js';
 import { normCandles } from './ta.js';
@@ -72,10 +74,36 @@ export const methods = {
   },
   // 🔬 부검 규칙 '손실 중엔 매도 회의로 안 팖'이 켜져 있고 지금 손실(왕복 비용 포함) 중인가
   lossLock(pos, px) { return this.cfg.autopsy !== false && px < pos.entry * (1 + roundTripPct(this.cfg) / 100) && !!autCheck({}).noMeetLoss; },
+  // 📐 모든 매수 매도 방식 자동 선택 (⚙ exitPick · ⚡스캘핑 · 직접 주문·추가 매수 아님): 같은 후보 짝 시험을 통과한 방식만, 아니면 null (기본 = 예전 그대로)
+  exitPickFor(res, scoutPos) {
+    if (this.cfg.exitPick === false || !isScalp(this.cfg) || this.cfg.mode === 'hand' || scoutPos) return null;
+    const r = exitPickNow({ noTrail: this.cfg.sellFix !== false && keptTooLong(J.sellMeetStats()), off: { ride: !!rideOff() } });
+    if (r.pick === 'base') return null;
+    const s = r.st[r.pick], sg = v => (v > 0 ? '+' : '') + v;
+    this.ui.say('WATCH', `📐 ${res.name}: 매도 방식을 '${STYLE_KO[r.pick]}'(으)로 합니다 (기록 ${PICK.blockH}시간 묶음 ${s.m}개${r.pick === 'ride' ? '·목표가 닿은 것' : ''}: 기본보다 평균 ${sg(s.mean)}%p, t ${s.t}).`);
+    return r.pick;
+  },
+  // 🏃 '목표가에서 더 들고 가기' 방식(pos.exitStyle 'ride')이 목표가에 닿으면 AI 매도 회의 없이 코드가 LET_RUN 과 똑같이 (같은 normalize · keepPlan)
+  //  ⚙ 끔 · 실제 거래가 나빠 쉼(rideOff) · '더 들고 가기' 채점 나쁨(🏃 매도 회의 자동 교정) · 직접 주문이면 false → 예전처럼 매도 회의
+  rideOn(pos) { return pos?.exitStyle === 'ride' && !!pos.scalp && pos.mode !== 'hand' && this.cfg.exitPick !== false && !rideOff() && !(this.cfg.sellFix !== false && keptTooLong(J.sellMeetStats())); },
+  async rideAtTarget(pos, px) {
+    pos.met ||= {}; pos.met.target = true; pos.lastMeet = Date.now(); // 회의로 '더 들고 가기'를 정했을 때와 같은 표시 (같은 신호로 두 번 안 함 · 약한 신호 회의 간격)
+    const a = normalize({ decision: 'LET_RUN' }, 'target', pos, px), fmt = n => Math.round(n).toLocaleString();
+    if (a.act !== 'run') { // 잠글 손절선이 이미 현재가 근처 → 예전처럼 익절
+      this.ui.say('WATCH', `${pos.name} 목표가(${fmt(pos.target)}원) 도달. ${a.note || ''} → 규칙대로 익절합니다.`);
+      pos.noteDone = Date.now(); await this.sellOrAsk(pos, 'target', px); return a;
+    }
+    this.keepPlan(pos, a, px); pos.ride = 1;
+    this.ui.say('WATCH', `🏃 ${pos.name}: 목표가 도달 — 기록상 더 들고 가는 게 나아서 번 돈을 잠그고 따라갑니다 (손절선 ${fmt(a.stop)}원).`);
+    this.watchNote(pos, px, '더 들고 감 (번 돈 잠금)', [`신호: 목표가(${fmt(pos.target)}원) 도달`, `📐 매도 방식 '${STYLE_KO.ride}': 같은 후보 기록상 목표가에서 팔기보다 나아서 회의 없이 코드가 정함`, `손절선 ${fmt(a.stop)}원 · 최고가에서 ${SELL.runTrailPct}% 빠지면 팖 (최대 ${pos.maxMin || SCALP.maxMin}분)`]);
+    pos.noteDone = Date.now(); this.save();
+    return a;
+  },
   // 매도 회의: sig 는 'target' · 'scalptime' · 약한 신호 문장
   async sellMeeting(pos, sig, px, pre = {}) {
     this.sellBusy ||= new Set();
     if (this.sellBusy.has(pos.id) || this.closing?.has(pos.id)) return null;
+    if (sig === 'target' && !pos.ran && this.rideOn(pos)) return this.rideAtTarget(pos, px); // 🏃 회의 없이 코드가 더 들고 감
     const kind = kindOf(sig), choices = CHOICES[kind], hard = kind !== 'soft';
     pos.met ||= {};
     const sigText = sig === 'target' ? `목표가(${Math.round(pos.target).toLocaleString()}원) 도달` : sig === 'scalptime' ? `${SCALP.checkMin}분 점검: ${SCALP.keepPct > 0 ? `+${SCALP.keepPct}% 미달` : '손실 중'}` : sig;
@@ -148,7 +176,7 @@ export const methods = {
       a = { act: 'hold', want: a.act, note: '🔬 손실 부검 규칙: 손실 중엔 회의로 팔지 않고 손절·시간 규칙에 맡김 (지난 거래 백테스트 통과)' };
     }
     // 📏 pid: 실제 경로 채점용 (들고 간 결정은 그 포지션이 실제로 판 값 · 판 결정은 alt: 안 팔았다면 걸었을 규칙으로 1분봉 재시뮬)
-    const alt = cur && ACT_SELLS.has(a.act) ? holdAlt(sig, cur, nowPx, roundTripPct(this.cfg)) : null;
+    const alt = cur && ACT_SELLS.has(a.act) ? holdAlt(sig, cur, nowPx, roundTripPct(this.cfg), Date.now(), { ride: this.rideOn(cur) }) : null; // 🏃 ride 방식이면 안 팔았다면 목표가에서도 더 들고 감
     S.append('sellmeets', { at: new Date().toISOString(), market: pos.market, name: pos.name, pid: pos.id, sig: kind, text: sigText, decision: dec?.decision || null, act: a.act, ...(a.want ? { want: a.want } : {}), px: nowPx, pnlPct: +((nowPx / pos.entry - 1) * 100).toFixed(2), ...(alt ? { alt } : {}), ret20: null, good: null });
     if (!cur) { this.ui.say('WATCH', `${pos.name}은 회의 중에 이미 정리됐습니다.`); return a; }
     if (dec) this.ui.say('WATCH', `${dec.summary} (결정: ${DECISION_LABEL[dec.decision] || dec.decision}${a.note ? ` → ${a.note}` : ''})`);

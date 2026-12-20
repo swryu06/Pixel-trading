@@ -17,15 +17,16 @@ export function _resetBinance() { downUntil = 0; fails = 0; }
 // 끊김·시간초과(아이폰이 화면 꺼질 때 요청을 끊음 포함)는 잠깐 문제 → 조용히 다음에 다시. 3번 연속이면 10분 쉼
 const isBlip = e => /abort|timeout|timed out|network|load failed|failed to fetch/i.test(`${e?.name} ${e?.message}`);
 
-async function get(url, fetchImpl, now) {
+async function get(url, fetchImpl, now, soft = false) {
   if (downUntil > now) throw new Error('잠시 쉼 (최근 실패)');
   try {
     const r = await fetchImpl(url, { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(BINANCE.timeoutMs) });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const j = await r.json();
-    fails = 0;
+    if (!soft) fails = 0;
     return j;
   } catch (e) {
+    if (soft) throw Object.assign(new Error(`넓힌 감시 시세 실패 (${e?.message || e})`), { soft: true }); // 📡 넓힌 감시: 실패해도 원래 감시는 안 쉼 (엔진이 따로 셈)
     if (isBlip(e) && ++fails < BINANCE.failMax) { const q = new Error('잠깐 끊김'); q.quiet = true; throw q; }
     fails = 0; downUntil = now + BINANCE.failMin * 60e3;
     throw new Error(isBlip(e) ? `연결이 ${BINANCE.failMax}번 연속 끊김` : /^HTTP/.test(e.message) ? `거래소 응답 오류 (${e.message})` : '응답을 못 읽음');
@@ -37,10 +38,10 @@ export async function bnSymbols({ fetchImpl = globalThis.fetch.bind(globalThis),
   return new Set((j || []).map(t => t.symbol).filter(s => /^[A-Z0-9]{1,12}USDT$/.test(s)).map(s => s.slice(0, -4)));
 }
 // 원하는 코인만 한 번에: { 'KRW-BTC': 달러 가격 }
-export async function bnPrices(markets, { fetchImpl = globalThis.fetch.bind(globalThis), now = Date.now() } = {}) {
+export async function bnPrices(markets, { fetchImpl = globalThis.fetch.bind(globalThis), now = Date.now(), soft = false } = {}) {
   if (!markets.length) return {};
   const syms = markets.map(m => m.slice(4) + 'USDT');
-  const j = await get(`${BASE}/api/v3/ticker/price?symbols=${encodeURIComponent(JSON.stringify(syms))}`, fetchImpl, now);
+  const j = await get(`${BASE}/api/v3/ticker/price?symbols=${encodeURIComponent(JSON.stringify(syms))}`, fetchImpl, now, soft);
   return Object.fromEntries((j || []).filter(t => t.symbol?.endsWith('USDT')).map(t => [`KRW-${t.symbol.slice(0, -4)}`, +t.price]).filter(([, v]) => v > 0));
 }
 export class BinanceLead extends UpbitLead { constructor() { super(BINANCE); } }

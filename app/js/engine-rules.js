@@ -132,7 +132,8 @@ export function unchanged(prev, snap, everyMin, now = Date.now()) {
 // ✂ 고득점 나눠 사기: 먼저 70%, afterMin 분 뒤 산 가격 위면 나머지
 export const SPLIT = { first: 0.7, afterMin: 10, minKRW: 5000 };
 // ⭐ 고득점 매수 매도 방식 → 포지션 값 (risk.scalpExit 이 읽음). trail 은 목표가를 안 봄(ran)
-export const styleFields = st => st === 'long' ? { exitStyle: st, maxMin: 90 } : st === 'trail' ? { exitStyle: st, ran: true } : st === 'loose' ? { exitStyle: st, keepPct: -0.1 } : {};
+// 🏃 ride: 목표가에서 매도 회의 대신 코드가 '더 들고 가기' (engine-sell rideAtTarget). 실제로 들고 가기 시작하면 pos.ride = 1 → 거래 기록 ride·tgtPct
+export const styleFields = st => st === 'long' ? { exitStyle: st, maxMin: 90 } : st === 'trail' ? { exitStyle: st, ran: true } : st === 'loose' ? { exitStyle: st, keepPct: -0.1 } : st === 'ride' ? { exitStyle: st } : {};
 
 // 🔁 고득점 재회의: 3분 뒤 · 같은 코인 30분에 한 번 · 확신이 기준보다 15 넘게 낮으면 애매가 아님 · 10분 넘게 밀리면 접음
 export const REMEET = { afterMin: 0, coolMin: 30, confGap: 15, staleMin: 10 };

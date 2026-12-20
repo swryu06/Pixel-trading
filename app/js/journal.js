@@ -83,11 +83,19 @@ const kstDate = s => new Date(s.replace(' ', 'T') + '+09:00');
 // 📐 회의 점수판 후보를 "우리 매도 규칙대로 팔았으면"으로 채점: 그때 시완 추천 손절·목표, 20분 점검, 60분 정리, 비용(rt) 뺌 → xr
 //  (1시간 뒤 가격만 보면 손절·점검에 걸렸을 움직임까지 수익으로 세서 점수 검증이 흐려짐)
 export const XR = { min: 65, styleMin: 95, maxAgeH: 16 };
+// 🏃 목표가에 닿은 후보를 '더 들고 가기'(엔진 LET_RUN 과 같은 규칙)로 들고 갔으면: 같은 60분 봉 · 비용 뺌
+//  xrd: 아래쪽 한계 (목표가 봉부터 봉 안에서 불리한 순서 · 📐 고르기에 씀) · xru: 저가 먼저(유리한 순서, 🔍 카드에 범위로만)
+const rideNet = (p, w, lo = true) => +(exitWhy(p.price, w, p.sp, p.tp, { rt: p.rt || 0, ride: true, lo }).r - (p.rt || 0)).toFixed(3);
+const rideSet = (p, w) => { p.xrd = rideNet(p, w); p.xru = rideNet(p, w, false); };
 async function scoreTeamExit(api, ps, now) {
-  const age = p => now - Date.parse(p.at);
+  const age = p => now - Date.parse(p.at), young = p => age(p) < XR.maxAgeH * 3600e3;
   // 🔍 예전에 채점했지만 어디서 팔렸는지(xw) 없는 것도 봉이 남아 있으면(16시간 안) 다시 계산
-  const redo = p => Number.isFinite(p.xr) && !p.xw && age(p) < XR.maxAgeH * 3600e3;
-  const due = ps.filter(p => p.src === 'TEAM' && Number.isFinite(p.sp) && ((p.xr === null && age(p) >= XR.min * 60e3) || redo(p) || (p.xv === null && age(p) >= XR.styleMin * 60e3)));
+  const redo = p => Number.isFinite(p.xr) && !p.xw && young(p);
+  // 🏃 v162 전 기록 한 번 채우기 (봉이 남은 16시간 안): 목표가 후보의 xrd · ride·tl 칸 없는 xv · xv 없던 기준 넘은 후보(⭐ 아님)
+  const buy = p => Number.isFinite(p.total) && Number.isFinite(p.need) && p.total >= p.need;
+  const rideFill = p => p.xw === 'target' && Number.isFinite(p.xr) && p.xrd === undefined && young(p);
+  const xvFill = p => age(p) >= XR.styleMin * 60e3 && young(p) && (p.xv && typeof p.xv === 'object' ? !('tl' in p.xv) : !('xv' in p) && buy(p));
+  const due = ps.filter(p => p.src === 'TEAM' && Number.isFinite(p.sp) && ((p.xr === null && age(p) >= XR.min * 60e3) || redo(p) || (p.xv === null && age(p) >= XR.styleMin * 60e3) || rideFill(p) || xvFill(p)));
   if (!due.length) return 0;
   const byM = {};
   for (const p of due) (byM[p.market] ||= []).push(p);
@@ -103,11 +111,17 @@ async function scoreTeamExit(api, ps, now) {
           p.xr = +(x.r - (p.rt || 0)).toFixed(3); p.xw = x.why; p.xm = x.min; // 🔍 어디서 팔렸나 · 몇 분에
           p.xh = +((w[Math.min(11, w.length - 1)].close / p.price - 1) * 100 - (p.rt || 0)).toFixed(3); // 그냥 1시간 들고 있었으면 (비용 뺌)
           p.x0 = +((w[0].open / p.price - 1) * 100).toFixed(3); // 회의 끝난 첫 5분봉 시가가 회의 가격과 얼마나 다른가 (점검용)
+          if (x.why === 'target') rideSet(p, w); else { delete p.xrd; delete p.xru; } // 🏃 목표가 후보만
           n++;
         }
         else if (now - t0 > XR.maxAgeH * 3600e3) { delete p.xr; n++; }
+      } else if (rideFill(p)) { if (w.length >= 11) rideSet(p, w); else p.xrd = null; n++; } // 봉이 모자라면 null (다시 안 받음)
+      if (xvFill(p)) { // 🏃 예전 줄: 같은 90분 봉으로 5방식 다시 (예전 4칸은 같은 값) · 봉이 모자라면 ride 칸만 null / xv 없던 줄은 아래 순서로
+        const w90 = cs.filter(k => k.t >= t0 && k.t < t0 + 90 * 60e3);
+        if (w90.length >= 17) p.xv = exitStyles(p.price, w90, p.sp, p.tp, p.rt || 0); else if (p.xv) { p.xv.tl = null; if (!('ride' in p.xv)) p.xv.ride = null; } else p.xv = null;
+        n++;
       }
-      // ⭐ 고득점 후보: 매도 방식 4가지(기본·90분·목표 없이 추적·점검 완화)를 같은 봉으로 계산 → 가장 나은 방식을 고득점 매수에 씀
+      // ⭐ 고득점 후보 → 📐 v162부터 기준 넘은 후보 전부: 매도 방식 5가지(기본·90분·목표 없이 추적·점검 완화·🏃 더 들고 가기)를 같은 봉으로 계산 → 기록상 나은 방식을 매수에 씀
       if (p.xv === null && now - t0 >= XR.styleMin * 60e3) {
         const w90 = cs.filter(k => k.t >= t0 && k.t < t0 + 90 * 60e3);
         if (w90.length >= 17) { p.xv = exitStyles(p.price, w90, p.sp, p.tp, p.rt || 0); n++; }
@@ -615,6 +629,7 @@ export const OUTCOME_LABEL = {
   late: ['⏱ 늦은 신호', '회의가 본 가격에서 10분 넘게 지났거나 1% 넘게 움직임'], latewait: ['⏱ 늦어서 눌림 대기', '회의 사이 1% 넘게 올라 회의 가격까지 기다림'], driftwait: ['⏱ 오른 코인 기다림', '회의 사이 손절 폭의 30% 넘게 올라 회의 가격까지 기다림'],
   spr: ['📏 호가 차이 큼', '호가 차이가 손절 폭에 비해 커서 안 삼 (사자마자 손절 가까움)'],
   confirm: ['⏳ 확인 매수 취소', '꼭대기 위험이 있어 확인하는 동안 밀림'],
+  chasewait: ['🪝 추격 매수 대기', '이미 많이 오른 코인이라 조금 아래에서 기다렸는데 5분 안에 안 내려옴'],
   block: ['한도·시간', '하루 한도·보유 한도·시간 때문에 막힘'], size: ['금액 너무 작음', '계산한 주문 금액이 최소 주문(또는 찔끔 매수 방지 최소 크기)보다 작음'],
   cash: ['💸 현금 부족', '현금으로 최소 매수 크기도 못 채워 회의를 열지 않음 (AI 0원)'], autopsy: ['🔬 부검 규칙', '손실 부검 규칙(백테스트 통과)에 걸려 안 삼'],
   protect: ['🛡 보호 장치', '연속 손실·며칠 낙폭이라 정기 분석을 쉼 (AI 0원)'],

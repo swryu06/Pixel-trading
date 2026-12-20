@@ -14,6 +14,8 @@ import { simTrade } from './backtest.js';
 import { beLevel } from './journal.js';
 import { trades, measureStats, MEAS } from './journal.js'; // 📏 호가÷손절 막기 · ⏱ 회의 중 오른 코인 기다리기
 import { ghosts, SPR_GHOST } from './autopsy.js';
+import { AUT } from './autopsy.js'; // 🪝 추격 매수 대기 채점: 부검 눌림과 같은 체결 기준(dipThru)
+import { preds } from './journal.js'; // 🪝 회의 후보 기록(점수판 xr)으로 전제 확인
 import { chaseWhy } from './meetgate.js';
 import { riskChecks } from './codecrew.js';
 
@@ -169,9 +171,12 @@ export function driftFill(id, at, px) { const l = driftLog(), e = l.find(x => x.
 export const driftDue = (now = Date.now()) => driftLog().filter(e => e.diff == null && now - e.at >= DRIFT.scoreMin * 60e3 && now - (e.buyAt || e.at) >= DRIFT.scoreMin * 60e3 && now - e.at <= DRIFT.scoreMaxMin * 60e3);
 // 같은 재시뮬(실제 매도 규칙) · 같은 손절·목표. 비용은 기록 때 그 코인 실제 왕복(rt) — 재시뮬 본전선은 예전 선(rtPct) 그대로
 //  bias: 재시뮬이 실제보다 좋게 나오는 만큼 (👻 유령과 같은 보정 · 부검 기록이 없으면 0). 두 쪽 다 재시뮬이라 둘 다 뺌 — 못 산 쪽(0)은 재시뮬이 아니라 안 뺌
+// '바로 샀다면' 쪽: 산 시각(at)이 들어 있는 1분봉의 고가·저가는 사기 전일 수 있음 (추격 매수는 바로 앞이 급등 → 그 봉 저점이 손절 아래면 바로 산 쪽만 손절로 셈)
+//  → 그 봉은 시가 = 산 값, 고가·저가 = 산 값과 종가 사이로 자름 (기다린 쪽 체결 봉을 자르는 것과 같은 방식). 봉이 at 에 딱 시작하면 그대로
+export const nowBars = (bars, px0, at) => (bars || []).map(b => { const t = barMs(b); return t < at && at < t + 60e3 ? { ...b, open: px0, high: Math.max(px0, b.close), low: Math.min(px0, b.close) } : b; });
 export function scoreDrift(e, bars, rtPct, bias = 0) {
-  const x = (px, at) => { const r = simTrade(bars, px, at, { stopPct: e.stopPct, targetPct: e.targetPct, rtPct }); return r ? +(r.pct - ((e.rt ?? rtPct) - rtPct) - bias).toFixed(3) : null; };
-  const now1 = x(e.px, e.at), mine = e.buyAt ? x(e.buyPx, e.buyAt) : 0;
+  const x = (px, at, bs = bars) => { const r = simTrade(bs, px, at, { stopPct: e.stopPct, targetPct: e.targetPct, rtPct }); return r ? +(r.pct - ((e.rt ?? rtPct) - rtPct) - bias).toFixed(3) : null; };
+  const now1 = x(e.px, e.at, nowBars(bars, e.px, e.at)), mine = e.buyAt ? x(e.buyPx, e.buyAt) : 0;
   if (now1 == null || mine == null) return null;
   return { now: now1, mine, diff: +(mine - now1).toFixed(3) };
 }
@@ -179,8 +184,9 @@ export function saveDriftScore(at, m, r) {
   const list = driftLog(), e = list.find(x => x.at === at && x.m === m);
   if (e) { if (r) Object.assign(e, r); else e.diff = 'x'; save('driftLog', list.filter(x => x.diff !== 'x')); }
 }
+// 🪝 추격 대기와 합쳐 더 낮은 값에서 기다린 것(ch)은 ⏱ 판단·표에서 뺌 (그 대기는 🪝 짝이 잼 · ⏱ 은 회의 가격 대기만)
 export function driftStats(list = driftLog()) {
-  const done = list.filter(e => typeof e.diff === 'number'), av = xs => (xs.length ? +spMean(xs).toFixed(2) : null);
+  const done = list.filter(e => typeof e.diff === 'number' && !e.ch), av = xs => (xs.length ? +spMean(xs).toFixed(2) : null);
   return { n: done.length, mine: av(done.map(e => e.mine)), now: av(done.map(e => e.now)), diff: av(done.map(e => e.diff)), buys: done.filter(e => e.buyAt).length, wait: list.filter(e => e.diff == null).length };
 }
 // 기다리기를 쉬나? (최근 30건 평균이 바로 사기보다 손해면 3일)
@@ -188,7 +194,7 @@ export function driftOff(now = Date.now(), list = driftLog()) {
   const st = load('driftOff', {});
   if (st.until > now) return st;
   if (st.until) { save('driftOff', { reset: st.until }); return null; }
-  const done = list.filter(e => typeof e.diff === 'number' && e.at > (st.reset || 0)).slice(-DRIFT.recent);
+  const done = list.filter(e => typeof e.diff === 'number' && !e.ch && e.at > (st.reset || 0)).slice(-DRIFT.recent);
   if (done.length < DRIFT.minN) return null;
   const d = spMean(done.map(e => e.diff));
   if (d >= 0) return null;
@@ -298,4 +304,114 @@ export function bePlusPos(cfg, list, g = bePlusGate(cfg, list)) {
   if (!g.on) return {};
   const bl = beLevel(cfg, list), rt = (cfg.feePct + cfg.slippagePct) * 2;
   return bl > rt + 1e-6 ? { beLvl: bl } : {};
+}
+
+// ── 🪝 추격 매수 → 눌림 대기 (⚙ chaseWait, AI 0원)
+//  ⚡스캘핑 자동 매수 때 급등(30분 +1%↑) · 1시간 평균가보다 0.8%↑ · RSI 68↑ 태그가 있으면 바로 안 사고 손절 폭의 f배 아래(0.15~0.8%)에서 5분 기다림
+//   (⭐·체결 강함·거래대금 몰림도 예외 없음 — 그 이유는 짝에 기록만). 안 오면 안 삼
+//  켜는 근거(하나라도): 회의 후보 기록(점수판 '규칙대로 팔았으면' xr)에서 추격 후보가 나머지보다 확실히 나쁨 (각 30건↑ · t ≤ −2 · 앞뒤 절반 모두) · 짝 15건↑
+//   · 그다음 산 거래에서 추격 태그가 나머지보다 확실히 나쁨 (각 10건↑ · t ≤ −2 · 앞뒤 절반 모두). 근거가 없으면 예전 그대로
+//  끔: 후보 기록에서 추격 후보가 안 나쁨(전제 틀림) · 짝(바로 샀다면 vs 깊이 0.25·0.5·0.75배로 기다렸다면, 못 사면 0) 최근 30건에서
+//   가장 나은 깊이도 손해면 3일 쉼. 꺼져 있거나 쉬는 동안엔 예전 그대로(⏳ 확인 매수 켬이면 그것, 아니면 바로 삼) + 그림자 짝만 쌓음
+export const CHASE = { tags: ['surge', 'far_vwap', 'overheat'], fs: [0.25, 0.5, 0.75], f0: 0.5, dMin: 0.15, dMax: 0.8, waitMin: 5, minN: 15, recent: 30, offDays: 3, minGain: 0.03, keep: 200, scoreMin: 75, scoreMaxMin: 16 * 60, premN: 30, tradeN: 10, sigT: 2, halfN: 3 };
+const CH_CODE = { surge: 's', far_vwap: 'v', overheat: 'o' };
+export const chaseTags = sit => (sit || []).filter(s => CHASE.tags.includes(s));
+export const chaseCode = tags => chaseTags(tags).map(t => CH_CODE[t]).join(''); // 저장용 짧은 글자 (s 급등 · v VWAP 위 · o 과열)
+export const chaseDepth = (f, stopPct) => +Math.min(CHASE.dMax, Math.max(CHASE.dMin, f * stopPct)).toFixed(2);
+// 힘이 확실하다던 이유 (예전 ⏳ 확인 매수가 건너뛰던 조건). 🪝 는 예외로 안 쓰고 짝에 기록만 (나중에 따로 볼 수 있게)
+export function chaseSure(pick, strong = false) { const sf = pick?.sf || {}, tp = pick?.tape || {}; return strong ? 'star' : tp.buyPct >= 65 ? 'tape' : sf.value5mVsAvg >= 2 ? 'val' : ''; }
+// 회의 점수판 기록(rk)에 더함: 1시간 VWAP 대비 % · 30분 등락 % → 뒤 기록은 추격 태그 그대로 판단 (한 줄 약 20바이트)
+export function chaseRk(sf) { const o = {}; if (spFin(sf?.vsVwap60mPct)) o.vw = +sf.vsVwap60mPct.toFixed(2); if (spFin(sf?.ret30m)) o.r30 = +sf.ret30m.toFixed(2); return o; }
+// 후보 한 줄이 추격인가: vw·r30 이 있으면 태그 그대로, 없으면 대신 15분 +1%↑ · 1시간 범위 85%↑ · RSI 68↑ (없는 값은 건너뜀)
+export const chaseRow = rk => (spFin(rk?.vw) || spFin(rk?.r30) ? rk.r30 > 1 || rk.vw > 0.8 || rk.rsi >= 68 : rk?.r15 >= 1 || rk?.pos >= 85 || rk?.rsi >= 68);
+export const chaseLog = () => load('chaseLog', []);
+const chaseDone = e => Array.isArray(e?.df) && e.df.length === CHASE.fs.length;
+// 기록 (채점 못 한 채 16시간 지난 것은 버림)
+export function logChase(e, now = e.at) { save('chaseLog', [...chaseLog().filter(x => x.df != null || now - x.at <= CHASE.scoreMaxMin * 60e3), e].slice(-CHASE.keep)); }
+// 기다린 결과 (key: { at, m } · ⏱ 대기 작전과 합친 것은 { dw }). 'wait' 일 때만 바꿈
+export function chaseSet(key, outcome) {
+  const l = chaseLog(), e = l.find(x => (key.dw ? x.dw === key.dw : x.at === key.at && x.m === key.m));
+  if (!e || e.outcome !== 'wait') return false;
+  e.outcome = outcome; save('chaseLog', l); return true;
+}
+export const chaseDue = (now = Date.now()) => chaseLog().filter(e => e.df == null && now - e.at >= CHASE.scoreMin * 60e3 && now - e.at <= CHASE.scoreMaxMin * 60e3);
+// 짝 채점 (75분 뒤 1분봉): 바로 샀다면(px0 · at) vs 깊이마다 기다렸다면 — 모든 쪽을 같은 재시뮬 하나로
+//  (backtest.simTrade = 실제 매도 규칙: 손절 · 목표 · 본전 · 20분 점검 · 점검 뒤 추적 · 손절 아래 시가. ⏱ 짝·🛟 BE+ 와 같은 함수)
+//  기다림: at 뒤에 시작한 1분봉 5개 중 저점이 그 값을 0.03% 넘게 뚫은 첫 봉에서 그 값에 삼 (🔬 부검 눌림과 같은 체결 기준) · 못 사면 정확히 0
+//   체결 봉은 보수적으로: 그 봉 저점(체결 뒤일 수 있음)까지 손절을 보고, 고점은 체결 전일 수 있어 종가까지만 (같은 봉 목표가는 종가가 넘을 때만)
+//  비용: 모든 쪽이 그 코인 실제 왕복(rt) · 같은 재시뮬 보정(bias) (⏱ 짝과 같음). df: 깊이마다 (기다림 − 바로) · fl: 체결된 깊이 (비트)
+export function scoreChase(e, bars, rtPct, bias = 0) {
+  const p = { stopPct: e.stopPct, targetPct: e.targetPct, rtPct }, net = r => r.pct - ((e.rt ?? rtPct) - rtPct) - bias;
+  const r0 = simTrade(nowBars(bars, e.px0, e.at), e.px0, e.at, p); // 산 시각이 든 봉은 산 값~종가로 자름 (사기 전 저점으로 바로 산 쪽만 손절되지 않게)
+  if (!r0) return null;
+  const now = net(r0), end = e.at + CHASE.waitMin * 60e3, win = (bars || []).filter(b => barMs(b) >= e.at && barMs(b) < end).sort((a, b) => barMs(a) - barMs(b)), df = [];
+  let fl = 0;
+  for (const [i, f] of CHASE.fs.entries()) {
+    const px = e.px0 * (1 - chaseDepth(f, e.stopPct) / 100), hit = win.find(b => b.low <= px * (1 - AUT.dipThru / 100));
+    if (!hit) { df.push(+(0 - now).toFixed(3) || 0); continue; }
+    const fb = { ...hit, open: px, high: Math.max(px, hit.close) }, r = simTrade(bars.map(b => (b === hit ? fb : b)), px, barMs(hit), p);
+    if (!r) return null;
+    fl |= 1 << i; df.push(+(net(r) - now).toFixed(3) || 0);
+  }
+  return { now: +now.toFixed(3), df, fl };
+}
+export function saveChaseScore(at, m, r) {
+  const l = chaseLog(), e = l.find(x => x.at === at && x.m === m);
+  if (!e) return;
+  if (!r) { save('chaseLog', l.filter(x => x !== e)); return; } // 봉이 모자라 못 채점 → 버림
+  Object.assign(e, r); if (e.outcome === 'wait') e.outcome = 'miss'; // 대기 작전과 합친 것: 안 샀으면 못 산 것
+  save('chaseLog', l);
+}
+export function chaseStats(list = chaseLog()) {
+  const done = list.filter(chaseDone), av = xs => (xs.length ? +spMean(xs).toFixed(2) : null), cnt = o => list.filter(e => e.outcome === o).length;
+  return { n: done.length, buy: cnt('buy'), miss: cnt('miss'), shadow: cnt('shadow'), wait: list.filter(e => e.df == null).length, now: av(done.map(e => e.now)),
+    rows: CHASE.fs.map((f, i) => ({ f, w: av(done.map(e => e.now + e.df[i])), d: av(done.map(e => e.df[i])), fill: done.length ? Math.round(done.filter(e => (e.fl >> i) & 1).length / done.length * 100) : null })) };
+}
+// 깊이 고르기: 최근 30건 중 15건↑ 채점되면 평균 (기다림 − 바로)가 가장 좋은 깊이. 0.5배보다 0.03%p 넘게 나을 때만 바꿈
+export function chaseTune(list = chaseLog()) {
+  const done = list.filter(chaseDone).slice(-CHASE.recent), n = done.length;
+  const rows = CHASE.fs.map((f, i) => ({ f, avg: n ? spMean(done.map(e => e.df[i])) : null }));
+  if (n < CHASE.minN) return { f: CHASE.f0, n, rows, best: null, why: `짝 ${n}/${CHASE.minN}건 → ${CHASE.f0}배` };
+  const best = rows.reduce((a, b) => (b.avg > a.avg ? b : a)), base = rows.find(r => r.f === CHASE.f0), g = best.avg - base.avg;
+  const f = best.f !== CHASE.f0 && g >= CHASE.minGain - 1e-9 ? best.f : CHASE.f0;
+  return { f, n, rows, best, why: f === CHASE.f0 ? `${CHASE.f0}배 그대로 (다른 깊이가 ${CHASE.minGain}%p 넘게 낫지 않음)` : `${f}배가 ${CHASE.f0}배보다 평균 ${g.toFixed(2)}%p 나음` };
+}
+// 쉬나? 짝 15건↑인데 가장 나은 깊이도 평균 손해면 3일. 쉬는 동안 쌓인 그림자 짝까지 최근 30건으로 다시 봄 (안 바뀌었으면 3일 더)
+//  저장은 숫자만 { until, n, f, avg } (작은 ASCII) · 문장은 보여 줄 때 만듦
+export const chaseOffWhy = o => (o?.until ? `짝 ${o.n}건: 가장 나은 깊이(${o.f}배)로 기다려도 바로 사기보다 평균 ${(+o.avg).toFixed(2)}%p 손해` : '');
+export function chaseOff(now = Date.now(), list = chaseLog()) {
+  const st = load('chaseOff', {});
+  if (st.until > now) return { ...st, why: chaseOffWhy(st) };
+  const t = chaseTune(list);
+  if (t.n < CHASE.minN || !(t.best.avg < 0)) { if (st.until) save('chaseOff', {}); return null; }
+  const off = { until: now + CHASE.offDays * 86400e3, n: t.n, f: t.best.f, avg: +t.best.avg.toFixed(3) };
+  save('chaseOff', off);
+  return { ...off, why: chaseOffWhy(off) };
+}
+// ok: 추격 쪽 평균이 낮은가 (각 minN건↑, 아니면 null) · sig(켜는 근거): 그에 더해 Welch t ≤ −2 · 시간 순 앞·뒤 절반 모두 추격 쪽이 낮음 (각 절반 각 3건↑)
+//  (10건 대 10건 평균만 보면 우연한 차이로도 켜짐 → 끄는 쪽(ok false)은 평균만, 켜는 쪽은 확실할 때만)
+const chaseSplit = (xs, isC, val, minN) => {
+  const c = xs.map(x => [!!isC(x), val(x)]), grp = (s, k) => s.filter(x => x[0] === k).map(x => x[1]), a = grp(c, true), b = grp(c, false), av = v => (v.length ? +spMean(v).toFixed(2) : null);
+  const ok = a.length >= minN && b.length >= minN ? spMean(a) < spMean(b) : null, h = Math.floor(c.length / 2);
+  const lower = s => { const p = grp(s, true), q = grp(s, false); return p.length >= CHASE.halfN && q.length >= CHASE.halfN && spMean(p) < spMean(q); };
+  const t = ok == null ? null : Math.max(-99, Math.min(99, welchT(a, b)));
+  return { n1: a.length, n0: b.length, a1: av(a), a0: av(b), ok, t: t == null ? null : +t.toFixed(2), sig: !!ok && t <= -CHASE.sigT && lower(c.slice(0, h)) && lower(c.slice(h)) };
+};
+// 전제: 회의 후보 기록(점수판 TEAM · 규칙대로 팔았으면 xr, 비용 뺌)에서 추격 후보가 나머지보다 나쁜가 (각 30건↑, 아니면 ok: null)
+export const chasePremise = (ps = preds()) => chaseSplit(ps.filter(p => p?.src === 'TEAM' && p.rk && spFin(p.xr) && !p.expired), p => chaseRow(p.rk), p => p.xr, CHASE.premN);
+// 후보 기록이 모자랄 때만: 산 거래(수수료 뺀 %)에서 추격 태그가 나머지보다 나쁜가 (각 10건↑). 눌림·추격 대기로 산 거래(px0)는 뺌 (제 효과가 제 근거를 지우지 않게)
+export const chaseTradePrem = (ts = trades(), mode = 'dry') => chaseSplit(ts.filter(t => t.mode === spMode(mode) && !t.gone && t.scalp !== false && spFin(t.pct) && !(t.px0 > 0)).slice(-300), t => chaseTags(t.sit).length > 0, t => t.pct, CHASE.tradeN);
+// 지금 켜졌나: { on, f(깊이 배수), why, off?(쉼), premise?(전제 틀림), none?(근거 없음), t(깊이 표), pr(후보 기록), tp?(산 거래) }
+export function chaseGate(cfg, now = Date.now(), o = {}) {
+  if (cfg?.chaseWait === false) return { on: false, sw: 0, f: CHASE.f0, why: '⚙에서 꺼짐' };
+  if (cfg?.mode === 'hand') return { on: false, sw: 0, f: CHASE.f0, why: '직접 주문 모드는 안 씀' };
+  const list = o.list || chaseLog(), t = chaseTune(list), off = chaseOff(now, list), pr = chasePremise(o.preds || preds()), base = { on: false, f: t.f, t, pr }, sg = v => `${v > 0 ? '+' : ''}${v}%`;
+  if (off) return { ...base, off, why: off.why };
+  if (pr.ok === false) return { ...base, premise: 1, why: `후보 기록상 추격 후보(${pr.n1}건 ${sg(pr.a1)})가 나머지(${pr.n0}건 ${sg(pr.a0)})보다 안 나빠 안 씀` };
+  if (pr.sig) return { ...base, on: true, why: `후보 기록상 추격 후보 ${pr.n1}건 ${sg(pr.a1)} < 나머지 ${sg(pr.a0)} (t ${pr.t})` };
+  if (t.n >= CHASE.minN) return { ...base, on: true, why: `짝 ${t.n}건: ${t.best.f}배로 기다리면 평균 ${sg(+t.best.avg.toFixed(2))}p` };
+  const tp = chaseTradePrem(o.ts || trades(), cfg?.mode);
+  if (tp.sig) return { ...base, tp, on: true, why: `산 거래 중 추격 ${tp.n1}건 ${sg(tp.a1)} < 나머지 ${tp.n0}건 ${sg(tp.a0)} (t ${tp.t})` };
+  const unsure = x => (x.ok ? ` (더 나쁘지만 t ${x.t} · 앞뒤 절반 확인 전)` : '');
+  return { ...base, tp, none: 1, why: `후보 기록 추격 ${pr.n1}·나머지 ${pr.n0}건 (각 ${CHASE.premN}건)${unsure(pr)} · 짝 ${t.n}/${CHASE.minN}건${tp.ok === false ? ' · 산 거래에선 추격이 안 나쁨' : ` · 산 거래 ${tp.n1}·${tp.n0}건 (각 ${CHASE.tradeN}건)${unsure(tp)}`}` };
 }

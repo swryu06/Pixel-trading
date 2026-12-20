@@ -26,6 +26,7 @@ import { gateState, applyGate } from './meetgate.js';
 import { needConfirm, confirmStep, logConfirm, confirmOff, confirmDue, scoreConfirm, saveConfirmScore, CONFIRM, beTune, beSims, beSimFor, saveBeSim, beDone, BE, kstTo } from './entry.js';
 import { beTuneFor, bePlusGate } from './entry.js'; // 🛟 BE+ 정직한 본전선
 import { SPR, sprGate, driftGate, driftCheck, logDrift, driftDue, scoreDrift, saveDriftScore } from './entry.js'; // 📏 호가÷손절 막기 · ⏱ 회의 중 오른 코인 기다리기
+import { CHASE, chaseTags, chaseCode, chaseDepth, chaseSure, chaseGate, logChase, chaseDue, scoreChase, saveChaseScore } from './entry.js'; // 🪝 추격 매수 → 눌림 대기
 import { addGhost, SPR_GHOST, costBias } from './autopsy.js';
 import { upGateCheck, logUpGate, dueUpGate, scoreUpGateOne, reasonTag, gateLimits } from './upgate.js';
 import { scalpFeatures } from './ta.js';
@@ -55,11 +56,34 @@ export const methods = {
     if (others.length >= WAIT_MAX && !others.some(w => w.dw)) return null; // 대기 자리(3개)가 AI 작전으로 차 있으면 밀어내지 않고 예전 그대로
     const p = res.pick, d = driftCheck(p, res.plan, px), g = d ? this.ghostOf(p, res.plan) : null;
     if (!d || !g) return null;
-    const id = uid();
-    logDrift({ at: now, id, m: res.market, px, px0: p.ticker.price, stopPct: g.stopPct, targetPct: g.targetPct, rt: J.roundTrip(this.cfg, res.market, res.spNow ?? p.book?.spreadPct) });
-    this.ui.say('GUARD', `⏱ ${res.name}: 회의하는 사이 +${d.move.toFixed(2)}% 올랐어요 (${d.why}). 쫓아 사지 않고 회의 가격으로 돌아오면 삽니다.`);
-    this.addWaits([{ ...waitBase({ ...res, guardMult: res.guard.size_multiplier }, p.ticker.price, px, 'GUARD', now, true), dropPct: +d.move.toFixed(2), expiresAt: now + LATE.waitMin * 60e3, approved: true, dw: id }]);
+    const id = uid(), cw = this.chaseDrift(res, px, g, id, now), w0 = cw && cw.px < p.ticker.price ? cw.px : p.ticker.price; // 🪝 추격 대기와 겹치면 대기 하나 (더 낮은 값)
+    logDrift({ at: now, id, m: res.market, px, px0: p.ticker.price, stopPct: g.stopPct, targetPct: g.targetPct, rt: J.roundTrip(this.cfg, res.market, res.spNow ?? p.book?.spreadPct), ...(w0 < p.ticker.price ? { ch: 1 } : {}) }); // ch: 🪝 값이 더 낮아 그 값에서 기다림 → ⏱ 판단에선 뺌 (🪝 짝이 잼)
+    this.ui.say('GUARD', `⏱ ${res.name}: 회의하는 사이 +${d.move.toFixed(2)}% 올랐어요 (${d.why}). 쫓아 사지 않고 ${w0 < p.ticker.price ? `${(+w0.toPrecision(6)).toLocaleString()}원(🪝 이미 많이 오른 뒤라 ${cw.d}% 아래)에 오면 삽니다.` : `회의 가격으로 돌아오면 삽니다.${cw ? ` 🪝 추격 대기(${cw.d}% 아래)보다 낮아 이 값 하나로.` : ''}`}`);
+    this.addWaits([{ ...waitBase({ ...res, guardMult: res.guard.size_multiplier }, w0, px, 'GUARD', now, true), dropPct: w0 < p.ticker.price ? +((px / w0 - 1) * 100).toFixed(2) : +d.move.toFixed(2), expiresAt: now + LATE.waitMin * 60e3, approved: true, dw: id }]);
     return 'driftwait';
+  },
+  // 🪝 추격 매수 → 눌림 대기 (⚙ chaseWait): 이번 매수(pending)에 급등·VWAP 위·과열 태그가 있으면 바로 안 사고 손절 폭의 f배 아래에서 5분 (관문이 열렸을 때만)
+  //  관문이 닫혀 있으면 예전 그대로(⏳ 확인 매수 켬이면 그것 · 아니면 바로 삼) + 그림자 짝. 대기 작전으로 온 매수(눌림·⏱)는 이미 기다렸으니 안 함 (대기 두 번 없음)
+  //  🔬 부검 '조금 아래에서 사기'와 겹치면 더 깊은 값으로 한 번. 기다리는 동안 회의가 막히는 시간은 부검 눌림과 같은 최대 5분. 돌려줌: true(대기 시작)
+  chaseStart(res, price, sz, autDip = 0, now = Date.now()) {
+    const p = this.st.pending, tags = chaseTags(p?.sit);
+    if (!p || !tags.length || this.cfg.chaseWait === false || ['wait', 'wbreak'].includes(res.via) || res.dw) return false; // 대기 작전(눌림·돌파·⏱)으로 온 매수는 이미 기다림
+    const g = chaseGate(this.cfg, now), f = g.f ?? CHASE.f0, d = chaseDepth(f, sz.stopPct), sure = chaseSure(res.pick, !!res.strong);
+    logChase({ at: now, m: res.market, px0: price, stopPct: sz.stopPct, targetPct: sz.targetPct, rt: J.roundTrip(this.cfg, res.market, res.spNow ?? res.pick.book?.spreadPct), f, d, tags: chaseCode(tags), ...(sure ? { sure } : {}), outcome: g.on ? 'wait' : 'shadow' });
+    if (!g.on) { this.log(`🪝 추격 매수 대기 안 씀 (${g.why}) → 예전 그대로`); return false; }
+    const dd = Math.max(d, autDip || 0), px = price * (1 - dd / 100);
+    p.dip = { since: now, d: dd, px, until: now + CHASE.waitMin * 60e3, chase: 1, f, ...(autDip ? { aut: autDip } : {}) };
+    this.save();
+    this.ui.say('SIM', `🪝 ${res.name}: 이미 많이 오른 뒤라 바로 안 사고 ${dd}% 아래 ${(+px.toPrecision(6)).toLocaleString()}원에 오면 삽니다 (${CHASE.waitMin}분).${autDip ? ` 🔬 부검 규칙(${autDip}%)과 겹쳐 더 깊은 값 하나로.` : ''}`);
+    return true;
+  },
+  // 🪝 ⏱ 회의 중 오른 코인 대기와 겹칠 때: 짝은 남기고(⏱ 작전 id 로 이음) 켜졌으면 추격 대기 값 { px, d, f } (아니면 null → ⏱ 그대로)
+  chaseDrift(res, px, g, id, now = Date.now()) {
+    const tags = chaseTags(J.sitTags(res.pick));
+    if (!tags.length || this.cfg.chaseWait === false || !(this.autoOn || this.scalpAuto)) return null;
+    const gt = chaseGate(this.cfg, now), f = gt.f ?? CHASE.f0, d = chaseDepth(f, g.stopPct), sure = chaseSure(res.pick, !!res.strong);
+    logChase({ at: now, m: res.market, px0: px, stopPct: g.stopPct, targetPct: g.targetPct, rt: J.roundTrip(this.cfg, res.market, res.spNow ?? res.pick.book?.spreadPct), f, d, tags: chaseCode(tags), ...(sure ? { sure } : {}), outcome: gt.on ? 'wait' : 'shadow', dw: id });
+    return gt.on ? { px: px * (1 - d / 100), d, f } : null;
   },
   // ⏳ 확인 매수: 10초마다 1분봉·시세로 사거나 취소
   async checkConfirm(now = Date.now()) {
@@ -90,11 +114,15 @@ export const methods = {
       const bars = normCandles(await this.api.candles(e.m, 1, 200, kstTo(Math.min(now, e.at + 130 * 60e3))));
       saveConfirmScore(e.at, e.m, scoreConfirm(e, bars, rt));
     }
-    const dd = driftDue(now).slice(0, 3), md = this.cfg.mode === 'live' ? 'live' : this.cfg.mode === 'hand' ? 'hand' : 'dry';
-    const dB = dd.length ? costBias(J.trades().filter(t => (t.mode || 'dry') === md), rt, { fee2: 2 * this.cfg.feePct, rtOf: (m, sp) => J.roundTrip(this.cfg, m, sp) }) : 0; // 👻 유령과 같은 재시뮬 보정
+    const dd = driftDue(now).slice(0, 3), cd = chaseDue(now).slice(0, 3), md = this.cfg.mode === 'live' ? 'live' : this.cfg.mode === 'hand' ? 'hand' : 'dry';
+    const dB = dd.length || cd.length ? costBias(J.trades().filter(t => (t.mode || 'dry') === md), rt, { fee2: 2 * this.cfg.feePct, rtOf: (m, sp) => J.roundTrip(this.cfg, m, sp) }) : 0; // 👻 유령과 같은 재시뮬 보정
     for (const e of dd) { // ⏱ 기다린 결과 vs 오른 값에 바로 샀다면 (같은 1분봉)
       const bars = normCandles(await this.api.candles(e.m, 1, 200, kstTo(Math.min(now, e.at + 130 * 60e3))));
       saveDriftScore(e.at, e.m, scoreDrift(e, bars, rt, dB));
+    }
+    for (const e of cd) { // 🪝 바로 샀다면 vs 깊이마다 기다렸다면 (같은 1분봉 · 같은 재시뮬 · 같은 보정)
+      const bars = normCandles(await this.api.candles(e.m, 1, 200, kstTo(Math.min(now, e.at + 130 * 60e3))));
+      saveChaseScore(e.at, e.m, scoreChase(e, bars, rt, dB));
     }
     for (const d of duelDue(now).slice(0, 3)) {
       const cache = {}, to = kstTo(Math.min(now, d.at + 130 * 60e3));
@@ -131,7 +159,7 @@ export const methods = {
       const bn = ev.kind === 'binance', src = bn ? this.bn : this.up;
       const g = upGateCheck({ lead: f.lead, fade: src?.fade(m, now), sf: scalpFeatures(c1, c5), c1, book: bookImbalance((ob || [])[0]), fake, rtPct: roundTripPct(this.cfg), kind: ev.kind, lim: gateLimits(undefined, roundTripPct(this.cfg), ev.kind) });
       const px = c1.at(-1)?.close || null;
-      logUpGate({ at: now, kind: ev.kind, m, name: f.name, px, ok: g.ok, tags: g.why.map(reasonTag), why: g.why, info: g.info });
+      logUpGate({ at: now, kind: ev.kind, m, name: f.name, px, ok: g.ok, tags: g.why.map(reasonTag), why: g.why, info: g.info, ...(f.w ? { w: 1 } : {}) }); // 📡 w: 넓힌 감시에서만 본 코인
       if (g.ok) { f.gate = g.info; return true; }
       const msg = `🚧 ${f.name} ${bn ? '바이낸스' : '업비트'} 신호, 문턱에서 막았어요: ${g.why.join(' · ')}. 회의 안 엽니다 (30분 뒤 맞았는지 채점).`;
       if (now - (this.upGateSaid || 0) > 5 * 60e3) { this.upGateSaid = now; this.ui.say('SIM', msg); } else this.log(msg);

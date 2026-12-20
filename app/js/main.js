@@ -24,7 +24,9 @@ import { INSTALL_SH } from './relay-script.js';
 import { reviewState, rules as allRules, newTrades, REVIEW } from './review.js';
 import { tutorTips, tutorState, tutorRows, tutorCard, TUTOR } from './tutor.js';
 import { upGateStats, TAG_KO, spreadMaxOf, gateLimits, UPGATE } from './upgate.js';
+import { wideOff, wideOffWhy, WIDE } from './upgate.js'; // 📡 넓힌 선행 감시
 import { confirmStats, confirmOff, beTune, CONFIRM } from './entry.js';
+import { chaseStats, chaseGate, CHASE } from './entry.js'; // 🪝 추격 매수 → 눌림 대기
 import { beTuneFor, bePlusGate } from './entry.js'; // 🛟 BE+ 정직한 본전선
 import { sprGate, driftGate, driftStats, DRIFT, SPR } from './entry.js'; // 📏 호가÷손절 막기 · ⏱ 회의 중 오른 코인 기다리기
 import { duelStats } from './duel.js';
@@ -174,6 +176,34 @@ window.__pxPop = pxPop; // 테스트용
 const BT = { minN: 15, max: 120 };
 let btBusy = false;
 // 🛟 BE+ 정직한 본전선 상태 (🛟 카드 아래): 손절 매도 밀림 중앙값 → BE+ 선 · 그림자 짝 · 실전 본전 손절
+// 🪝 추격 매수 대기 카드: 짝(바로 샀다면 vs 깊이마다 기다렸다면, 못 사면 0) · 지금 깊이 · 켜짐/쉼/근거 없음
+function chaseHtml(c = engine.cfg) {
+  const g = chaseGate(c), s = chaseStats(), cv = v => (v == null ? '—' : (v > 0 ? '+' : '') + v + '%');
+  const dt = ms => new Date(ms).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', hourCycle: 'h23' });
+  const state = g.on ? `✓ 켜짐: 손절 폭 ×${g.f} 아래에서 ${CHASE.waitMin}분 · ${esc(g.why)}` : g.off?.until ? `⛔ ${dt(g.off.until)}까지 쉼 (예전대로): ${esc(g.why)}` : g.none ? `근거 없음 (예전대로): ${esc(g.why)}` : `꺼짐 (예전대로): ${esc(g.why)}`;
+  const tb = s.n ? `<table class="sb"><tr><th>깊이</th><th>바로 샀다면</th><th>기다렸다면</th><th>차이</th><th>체결</th></tr>${s.rows.map(r => `<tr${g.on && r.f === g.f ? ' style="font-weight:bold"' : ''}><td>손절×${r.f}</td><td class="${signCls(s.now)}">${cv(s.now)}</td><td class="${signCls(r.w)}">${cv(r.w)}</td><td class="${signCls(r.d)}">${cv(r.d)}</td><td>${r.fill}%</td></tr>`).join('')}</table>`
+    : `<p class="empty">아직 채점된 추격 매수가 없습니다${s.wait ? ` (채점 대기 ${s.wait}건)` : ''}. 75분 뒤 채점해요.</p>`;
+  return tb + `<p class="note">추격 매수 ${s.n + s.wait}건 (채점 ${s.n}): 기다려서 삼 ${s.buy} · 안 와서 안 삼 ${s.miss} · 그림자 ${s.shadow}<br>${state}</p>`;
+}
+function wideLine(kk) { // 📡 🚧 카드: 소스마다 감시 개수 · 넓힌 코인 · 넓힌 감시 신호 결과 (아래 표와 같은 계산: 30분 뒤 − 호가 · 호가·비용 빼고 남은 비율)
+  if (kk !== 'upbit' && kk !== 'binance') return '';
+  if (engine.cfg[kk] === false) return `<p class="note">📡 ${kk === 'upbit' ? '업비트' : '바이낸스'} 선행 꺼짐 (⚙)</p>`;
+  const c = engine.cfg, rt = roundTripPct(c), wn = engine.wideNow?.[kk], ws = upGateStats(undefined, rt, kk, { w: 1 }), pc = v => v == null ? '—' : (v > 0 ? '+' : '') + v + '%';
+  const res = ws.pass.n || ws.block.n ? ` · 넓힌 감시 통과 ${ws.pass.n}건 30분 뒤 ${pc(ws.pass.avg)} (호가·비용 빼고 남음 ${ws.pass.up ?? '—'}%) · 막음 ${ws.block.n}건 ${pc(ws.block.avg)} · 아래 표는 예전 목록 신호만` : ` · 넓힌 감시 신호 아직 없음${ws.wait ? ` (채점 대기 ${ws.wait}건)` : ''}`;
+  if (c.wideWatch === false) return `<p class="note">📡 감시 ${wn?.n ?? '—'}개 · 넓히기 꺼짐 (⚙)</p>`;
+  if (c.upGate === false) return `<p class="note">📡 감시 ${wn?.n ?? '—'}개 · 🚧 문턱이 꺼져 있어 안 넓힘 (⚙)</p>`;
+  const off = wideOff(Date.now(), rt);
+  if (off) return `<p class="note">📡 감시 ${wn?.n ?? '—'}개 · ⛔ ${esc(wideOffWhy(off))} → ${new Date(off.until).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' })}까지 예전 목록${res}</p>`;
+  if (!wn) return `<p class="note">📡 감시: 아직 시세를 안 받았어요 (⚡스캘핑 근무 중 15초마다)${res}</p>`;
+  if (!wn.on) return `<p class="note">📡 감시 ${wn.n}개 (넓히기 준비 중: 1분 시세 20분 뒤 · ${WIDE.surveyMin}분마다 호가 조사)${res}</p>`;
+  return `<p class="note">📡 감시 ${wn.n}개 (넓힘 +${wn.k}개, 호가 ${wn.lim}% 이하)${res}</p>`;
+}
+function wideTrades(mode) { // 📡 🧭 카드 한 줄: 넓힌 감시 신호로 연 회의에서 산 거래 (w:1)
+  const ts = J.trades().filter(t => t.w && t.mode === mode && !t.gone);
+  if (!ts.length) return '';
+  const avg = +(ts.reduce((s, t) => s + (t.pct || 0), 0) / ts.length).toFixed(2), win = Math.round(ts.filter(t => t.pnl > 0).length / ts.length * 100);
+  return `<p class="note">📡 넓힌 감시 신호로 산 거래 ${ts.length}건 · 승률 ${win}% · 평균 ${avg > 0 ? '+' : ''}${avg}% (위 업비트·바이낸스 선행에 포함)</p>`;
+}
 function bePlusHtml(c = engine.cfg) {
   const tl = J.trades(), o = J.stopOver(c, tl), bl = J.beLevel(c, tl, o), g = bePlusGate(c, tl), p2 = x => (+x).toFixed(2), sg = v => v == null ? '—' : (v > 0 ? '+' : '') + v + '%';
   return `<h3>🛟 정직한 본전선 (BE+): ${c.bePlus === false ? '⚙ 끔' : g.on ? '켬' : '그림자'}</h3><p class="note">손절 매도 ${o.n}건 밀림 중앙값 ${o.med ?? '—'}% → 본전선 +${p2(bl)}% (예전 +${p2(roundTripPct(c))}%)`
@@ -341,7 +371,7 @@ function render(e = engine) {
     : e.busy ? '직원들이 분석 중입니다…'
     : ph.phase === 'off' ? '지금은 쉬는 시간입니다. 폰을 쓸 수 있으면 위에서 임시 근무를 시작하세요.'
     : st.credit ? '💳 API 충전금 부족 · 충전하면 자동으로 다시 시작 (30분마다 확인 · 지금 분석은 바로 시도)'
-    : st.pending?.dip ? `🔬 ${st.pending.name} ${(+st.pending.dip.px.toPrecision(6)).toLocaleString()}원 오면 매수 (결재 아님 · 5분 안 오면 취소)`
+    : st.pending?.dip ? `${st.pending.dip.chase ? '🪝' : '🔬'} ${st.pending.name} ${(+st.pending.dip.px.toPrecision(6)).toLocaleString()}원 오면 매수 (결재 아님 · 5분 안 오면 취소)`
     : st.pending?.confirm ? `⏳ ${st.pending.name} 확인 매수 중 (결재 아님 · 자동으로 사거나 취소)`
     : st.pending && !(e.autoOn || e.scalpAuto) ? '대표님 결재를 기다리고 있습니다!'
     : st.pending ? `⚡ ${st.pending.name} 바로 사는 중…`
@@ -422,7 +452,7 @@ function renderApproval(p, cfg) {
   if (box.dataset.id === p.id) { box.querySelector('.left').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`; return; }
   box.dataset.id = p.id; box.classList.remove('hide');
   box.innerHTML = `
-    <h3>${p.dip ? '🔬 조금 아래에서 사기 대기 (결재 아님)' : p.confirm ? '⏳ 확인 매수 중 (결재 아님)' : `📝 ${cfg.mode === 'hand' ? '매수 추천' : '결재 요청'}`} · ${esc(p.name)} 매수</h3>${p.dip ? `<p class="muted">손실 부검 규칙: ${(+p.dip.px.toPrecision(6)).toLocaleString()}원(−${p.dip.d}%)에 오면 자동으로 사고, 5분 안 오면 취소합니다.</p>` : ''}${p.confirm ? '<p class="muted">꼭대기 위험이 있어 1분봉을 확인하고 자동으로 사거나 취소합니다. 누를 필요 없어요.</p>' : ''}
+    <h3>${p.dip?.chase ? '🪝 추격 매수 대기 (결재 아님)' : p.dip ? '🔬 조금 아래에서 사기 대기 (결재 아님)' : p.confirm ? '⏳ 확인 매수 중 (결재 아님)' : `📝 ${cfg.mode === 'hand' ? '매수 추천' : '결재 요청'}`} · ${esc(p.name)} 매수</h3>${p.dip ? `<p class="muted">${p.dip.chase ? '이미 많이 오른 뒤라' : '손실 부검 규칙:'} ${(+p.dip.px.toPrecision(6)).toLocaleString()}원(−${p.dip.d}%)에 오면 자동으로 사고, 5분 안 오면 취소합니다.</p>` : ''}${p.confirm ? '<p class="muted">꼭대기 위험이 있어 1분봉을 확인하고 자동으로 사거나 취소합니다. 누를 필요 없어요.</p>' : ''}
     <p>${esc(koNames(p.thesis))}</p>
     <div class="nums">
       <div><span>금액</span>${won(p.krw)}원</div>
@@ -493,7 +523,7 @@ function renderTrade(e) {
   if (!typing) $('#positions').innerHTML = st.positions.map(p => {
     const px = e.prices[p.market] || p.entry, pct = (px / p.entry - 1) * 100;
     const age = Math.floor((Date.now() - p.openedAt) / 60e3);
-    const sc = p.scalp ? ` <span class="muted">${p.exitStyle ? `⭐${STYLE_KO[p.exitStyle]} ` : ''}${p.split ? '✂ ' : ''}⚡ ${p.checked ? `점검 통과 · ${(p.maxMin || 60) - age}분 안에 정리` : `${Math.max(0, 20 - age)}분 뒤 점검`}</span>` : '';
+    const sc = p.scalp ? ` <span class="muted">${p.exitStyle ? `${p.exitStyle === 'ride' ? '📐' : '⭐'}${STYLE_KO[p.exitStyle]} ` : ''}${p.split ? '✂ ' : ''}⚡ ${p.checked ? `점검 통과 · ${(p.maxMin || 60) - age}분 안에 정리` : `${Math.max(0, 20 - age)}분 뒤 점검`}</span>` : '';
     const info = `<b>${esc(p.name)}</b> <span class="muted">${ML(p.mode)}</span>${sc}<br><span class="${signCls(pct)}">${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%</span> · 진입 ${price(p.entry)} · 손절 ${price(p.stop)} · 목표 ${price(p.target)}`;
     if (p.mode !== 'hand') return `<div class="row"><div>${info}${p.exitFail?.alarmAt ? `<p class="sellnow">${esc(e.exitFailLine(p))}</p>` : ''}</div><button data-sell="${esc(p.id)}">지금 매도</button></div>`; // 🚨 손절류 매도가 안 됨: 빨간 줄
     const ask = p.sellAsk ? `<p class="sellnow">🚨 지금 빗썸 앱에서 전량 파세요 (${esc(EXIT_LABEL[p.sellAsk.why] || p.sellAsk.why)})</p>` : '';
@@ -551,6 +581,35 @@ function anCardHtml(a) {
 <p class="note">🔎 예측 평균이 실제보다 ${a.evBias > 0 ? '낮게' : '높게'} 나와요 (평균 ${p(a.evBias)}p 차이, ${a.n}건). 지금 예측에 ${Math.round(a.w * 100)}% 반영해서 당겨요. 높은 구간의 실제 평균이 낮은 구간보다 꾸준히 높아야 시완 장면 찾기가 쓸모 있어요.</p>`;
 }
 // 📐 점수대별 "규칙대로 팔았으면" (손절·20분 점검·60분 정리·비용) + 점수 공식 학습 상태
+// 📐 모든 매수 매도 방식 · 🏃 목표가에서 더 들고 가기: 지금 고른 방식 · 방식별 켜짐/꺼짐 이유 (카드)
+function exitPickView() {
+  const c = engine.cfg, ro = XB.rideOff(), r = XB.exitPick(undefined, { noTrail: c.sellFix !== false && keptTooLong(J.sellMeetStats()), was: S.load('exitPick', null)?.pick || null, off: { ride: !!ro } });
+  const why = k => {
+    const s = r.st[k];
+    if (c.exitPick === false) return '꺼짐 (⚙)';
+    if (r.pick === k) return r.held ? '켜짐 (유지: 아직 +)' : '켜짐';
+    if (s.block === 'kept') return "꺼짐 ('더 들고 가기' 채점 나쁨)";
+    if (s.block === 'off') return `꺼짐 (실제 거래 나빠 ${XB.RIDE.offDays}일 쉼)`;
+    if (s.m < XB.PICK.minM) return `꺼짐 (기록 ${XB.PICK.blockH}시간 묶음 ${s.m}/${XB.PICK.minM}개)`;
+    if (!(s.mean >= XB.STYLE.margin)) return '꺼짐 (이득 부족)';
+    if (!(s.t >= XB.PICK.t)) return `꺼짐 (t < ${XB.PICK.t})`;
+    if (!(s.h1 > 0 && s.h2 > 0)) return '꺼짐 (앞·뒤 절반 중 하나 −)';
+    return `꺼짐 ('${STYLE_KO[r.pick]}'이 더 나음)`;
+  };
+  return { r, why };
+}
+const sgn = v => v == null ? '—' : (v > 0 ? '+' : '') + v;
+function rideLine() {
+  const rw = XB.rideWhy(); if (!rw.n) return '';
+  const { r, why } = exitPickView();
+  return `<br>🏃 목표가에서 더 들고 갔으면: 목표가 ${rw.n}건 평균 ${sgn(rw.ride)}%${rw.up != null ? `~${sgn(rw.up)}%` : ''} (지금 ${sgn(rw.rule)}%) · t ${r.st.ride.t ?? '—'} · ${esc(why('ride'))}<br><small class="muted">5분봉 안 순서를 몰라 범위로 셈 · 고르기는 낮은 쪽으로</small>`;
+}
+function exitPickLine() {
+  const { r, why } = exitPickView();
+  if (!r.n && !r.nRide) return '📐 모든 매수 매도 방식: 아직 계산 전 (기준 넘은 후보 95분 뒤부터)';
+  const best = XB.PICK.keys.reduce((a, k) => (r.st[k].t ?? -99) > (r.st[a].t ?? -99) ? k : a);
+  return `📐 모든 매수 매도 방식 (기본보다, ${XB.PICK.blockH}시간 묶음): ${XB.PICK.keys.map(k => `${STYLE_KO[k]}${k === 'ride' ? '(목표가 닿은 것)' : ''} ${sgn(r.st[k].mean)}%p·t ${r.st[k].t ?? '—'}·${r.st[k].m}묶음`).join(' · ')} → ${r.pick === 'base' ? '기본' : `<b>${STYLE_KO[r.pick]}</b>`} · ${esc(why(r.pick === 'base' ? best : r.pick))}`;
+}
 function xrHtml() {
   const x = XB.xrBands(), L = XB.learnWeights(), p = v => v == null ? '—' : (v > 0 ? '+' : '') + v + '%';
   if (!x.n) return '<p class="note">📐 규칙대로 팔았으면: 아직 채점 전이에요 (새 회의부터 65분 뒤 쌓임).</p>';
@@ -558,9 +617,9 @@ function xrHtml() {
   const lw = L.learned ? Object.entries(L.learned).map(([k, w]) => XB.FX_KO[k] ? `🏃${XB.FX_KO[k]} ${w > 0 ? '+' : ''}${w}` : `${k === 'Q' ? '차트점수' : k === 'KNN' ? '시완장면' : nameOf(k)} ×${w}`).join(' · ') : '';
   const xw = XB.xrWhy();
   const diag = xw.n ? `<h3>🔍 출구 규칙 진단 (어디서 팔렸나)</h3><table class="sb"><tr><th>판 곳</th><th>건수</th><th>규칙대로</th><th>그냥 1시간</th></tr>${xw.rows.map(r => `<tr><td>${esc(XB.XW_KO[r.k])}${r.min ? ` <small class="muted">평균 ${r.min}분</small>` : ''}</td><td>${r.n}</td><td class="${signCls(r.rule)}">${p(r.rule)}</td><td class="${signCls(r.hold)}">${p(r.hold)}</td></tr>`).join('')}</table>
-<p class="note">전체 ${xw.n}건: 규칙대로 ${p(xw.rule)} vs 그냥 1시간 들고 있기 ${p(xw.hold)} (둘 다 비용 뺌)${xw.cut != null ? ` · 일찍 판 ${xw.earlyN}건 중 들고 있었으면 나았던 비율 ${xw.cut}%` : ''}${xw.x0 != null ? `<br><small class="muted">점검: 회의 뒤 첫 5분봉 시가가 회의 가격보다 평균 ${p(xw.x0)} (크게 −면 채점 가격이 어긋난 것)</small>` : ''}<br>${{ few: `20건부터 판단해요 (지금 ${xw.n}건).`, rules: '⚠ 그냥 들고 있는 게 0.15%p 넘게 나아요. 손절이 너무 좁거나 20분 점검이 너무 빡빡해 오를 코인을 털어내고 있을 수 있어요.', ok: '✓ 규칙이 그냥 들고 있기보다 나쁘지 않아요.' }[xw.verdict]}</p>` : '<p class="note">🔍 출구 규칙 진단: 새 회의부터 65분 뒤 쌓여요.</p>';
+<p class="note">전체 ${xw.n}건: 규칙대로 ${p(xw.rule)} vs 그냥 1시간 들고 있기 ${p(xw.hold)} (둘 다 비용 뺌)${xw.cut != null ? ` · 일찍 판 ${xw.earlyN}건 중 들고 있었으면 나았던 비율 ${xw.cut}%` : ''}${xw.x0 != null ? `<br><small class="muted">점검: 회의 뒤 첫 5분봉 시가가 회의 가격보다 평균 ${p(xw.x0)} (크게 −면 채점 가격이 어긋난 것)</small>` : ''}<br>${{ few: `20건부터 판단해요 (지금 ${xw.n}건).`, rules: '⚠ 그냥 들고 있는 게 0.15%p 넘게 나아요. 손절이 너무 좁거나 20분 점검이 너무 빡빡해 오를 코인을 털어내고 있을 수 있어요.', ok: '✓ 규칙이 그냥 들고 있기보다 나쁘지 않아요.' }[xw.verdict]}${rideLine()}</p>` : '<p class="note">🔍 출구 규칙 진단: 새 회의부터 65분 뒤 쌓여요.</p>';
   return `<h3>📐 우리 규칙대로 팔았으면 (비용 뺌)</h3><div class="grid3">${c('weak', '기준 미달')}${c('pass', '기준~+1.5')}${c('strong', '+1.5 이상 ⭐')}</div>${diag}
-<p class="note">같은 회의 후보끼리 비교한 점수↔수익 상관 ${x.rIn ?? '—'} (시장 전체 흐름 뺌 · ${x.pairs}건)<br>${(() => { const se = XB.strongExit(undefined, { noTrail: engine.cfg.sellFix !== false && keptTooLong(J.sellMeetStats()) }); return se.n ? `⭐ 고득점 매도 방식 (${se.n}건 계산): ${Object.entries(se.avg).map(([k, v]) => `${STYLE_KO[k]} ${p(v)}`).join(' · ')} → ${engine.cfg.strongExit === false ? '⚙에서 꺼짐' : se.ready ? `<b>${STYLE_KO[se.pick]}</b> 사용` : `${se.n}/${XB.STYLE.minN}건 모이면 자동 선택 (그 전엔 기본)`}` : `⭐ 고득점 매도 방식: 아직 계산 전 (고득점 후보 95분 뒤부터)`; })()}<br>📐 점수 공식 학습: ${esc(engine.cfg.scoreLearn === false ? '⚙에서 꺼짐' : L.why)}${L.rLive != null ? `<br><small class="muted">🔁 실제로 돌던 점수 상관 ${L.rLive} (같은 최근 ${L.te}건 · 그때 쓰던 공식 그대로, 판단엔 안 씀) · 기본 공식 = 직원 성적표 무게 + 🎓 관문 · 차트 ×0.5</small>` : ''}${lw ?`<br><small class="muted">학습 가중치: ${esc(lw)}</small>` : ''}<br>${calibLine(L)}<br>${aceLine()}<br>${agreeLine()}</p>`;
+<p class="note">같은 회의 후보끼리 비교한 점수↔수익 상관 ${x.rIn ?? '—'} (시장 전체 흐름 뺌 · ${x.pairs}건)<br>${(() => { const se = XB.strongExit(undefined, { noTrail: engine.cfg.sellFix !== false && keptTooLong(J.sellMeetStats()) }); return se.n ? `⭐ 고득점 매도 방식 (${se.n}건 계산): ${Object.entries(se.avg).map(([k, v]) => `${STYLE_KO[k]} ${p(v)}`).join(' · ')} → ${engine.cfg.strongExit === false ? '⚙에서 꺼짐' : se.ready ? `<b>${STYLE_KO[se.pick]}</b> 사용` : `${se.n}/${XB.STYLE.minN}건 모이면 자동 선택 (그 전엔 기본)`}` : `⭐ 고득점 매도 방식: 아직 계산 전 (고득점 후보 95분 뒤부터)`; })()}<br>${exitPickLine()}<br>📐 점수 공식 학습: ${esc(engine.cfg.scoreLearn === false ? '⚙에서 꺼짐' : L.why)}${L.rLive != null ? `<br><small class="muted">🔁 실제로 돌던 점수 상관 ${L.rLive} (같은 최근 ${L.te}건 · 그때 쓰던 공식 그대로, 판단엔 안 씀) · 기본 공식 = 직원 성적표 무게 + 🎓 관문 · 차트 ×0.5</small>` : ''}${lw ?`<br><small class="muted">학습 가중치: ${esc(lw)}</small>` : ''}<br>${calibLine(L)}<br>${aceLine()}<br>${agreeLine()}</p>`;
 }
 // 📏 직원별 점수 환산표: 같은 회의 후보끼리 점수 칸(-2~+2)별 실제 결과로 환산 · 시험 통과하면 회의에 씀 (📐 학습 공식도 환산 점수로 배움)
 function calibLine(L) {
@@ -702,6 +761,7 @@ function renderRecord() {
   $('#confirmcard').innerHTML = `<h3>⏳ 확인 매수</h3>` + (cs.n ? `<div class="grid3"><div><span>확인 매수 결과</span><b class="${signCls(cs.mine)}">${cav(cs.mine)}</b><span>${cs.n}건 (산 것 ${cs.buys} · 취소 ${cs.cancels})</span></div><div><span>바로 샀다면</span><b class="${signCls(cs.now)}">${cav(cs.now)}</b><span>같은 규칙</span></div><div><span>차이</span><b class="${signCls(cs.diff)}">${cav(cs.diff)}</b><span>취소해서 피한 손실 ${cs.cancelSaved}건</span></div></div>` : `<p class="empty">아직 채점된 확인 매수가 없습니다${cs.wait ? ` (채점 대기 ${cs.wait}건)` : ''}.</p>`)
     + `<p class="note">${cof?.until ? `⛔ ${esc(cof.why)} → ${new Date(cof.until).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', hourCycle: 'h23' })}까지 바로 사기` : cs.n < CONFIRM.minN ? `채점 ${cs.n}/${CONFIRM.minN}건 · 힘이 확실해서 확인 없이 산 것 ${cs.skipped}건` : cs.diff >= 0 ? '✓ 확인 매수가 바로 사기보다 나아요.' : '다음 판단 때 쉼'}</p>`
     + `<h3>🛟 본전 보호 시점: 지금 ${bt.r}R</h3><table class="sb"><tr><th>시점</th><th>평균</th><th>승률</th></tr>${bt.rows.map(x => `<tr${x.r === bt.r ? ' style="font-weight:bold"' : ''}><td>${x.r}R${x.r === 1 ? ' (예전)' : ''}</td><td class="${signCls(x.avg)}">${bt.n ? cav(x.avg) : '—'}</td><td>${bt.n ? x.win + '%' : '—'}</td></tr>`).join('')}</table><p class="note">${esc(bt.why)} (최근 ${bt.n}건을 1분봉으로 다시 돌린 값)</p>` + bePlusHtml();
+  $('#chasecard').innerHTML = chaseHtml(); // 🪝
   const ts0 = tuneState(), tradeN = J.trades().filter(t => t.mode !== 'hand').length, left = Math.max(0, TUNE.every - (tradeN - (ts0.lastN || 0)));
   $('#tunecard').innerHTML = knobTable(ts0).map(g => `<h3>${esc(g.name)}</h3><table class="sb"><tr><th>기준</th><th>지금</th><th>처음</th></tr>${g.rows.map(r => `<tr${r.v !== r.def ? ' style="font-weight:bold"' : ''}><td>${esc(r.label)}</td><td>${r.v}${r.v !== r.def ? ' 🔧' : ''}</td><td class="muted">${r.def}</td></tr>`).join('')}</table>`).join('')
     + (ts0.last?.length ? `<p class="note">마지막 확인 ${esc(new Date(Date.parse(ts0.lastAt) + 9 * 3600e3).toISOString().slice(5, 16).replace('T', ' '))}<br>${ts0.last.map(x => `${esc(WHO_KO[x.who] || x.who)}: ${esc(x.why)}`).join('<br>')}</p>` : '')
@@ -719,7 +779,7 @@ function renderRecord() {
     : `<p class="empty">아직 채점된 회의가 없습니다${dv.wait ? ` (채점 대기 ${dv.wait}회의)` : ''}. 회의 1시간 뒤 채점됩니다.</p>`);
   renderBacktest(); renderAutopsy(); renderProtect();
   const ugAll = ['upbit', 'binance', 'breakout'].map(k => [k, upGateStats(undefined, roundTripPct(engine.cfg), k)]), ugc = (x, nm) => `<div><span>${nm}</span><b class="${signCls(x.avg)}">${cav(x.avg)}</b><span>${x.n}건 · 호가·비용 빼고 남음 ${x.up ?? '—'}%${x.raw != null && x.raw !== x.avg ? ` · 체결가로는 ${cav(x.raw)}` : ''}</span></div>`;
-  $('#upgatecard').innerHTML = ugAll.map(([kk, ug]) => `<h3>${{ upbit: '📈 업비트 선행', binance: '🌏 바이낸스 선행' }[kk] || '⚡ 박스 돌파'}</h3>` + (ug.pass.n + ug.block.n ? `<div class="grid3">${ugc(ug.pass, '통과 → 30분 뒤')}${ugc(ug.block, '막음 → 30분 뒤')}<div><span>채점 대기</span><b>${ug.wait}</b><span>건</span></div></div>`
+  $('#upgatecard').innerHTML = ugAll.map(([kk, ug]) => `<h3>${{ upbit: '📈 업비트 선행', binance: '🌏 바이낸스 선행' }[kk] || '⚡ 박스 돌파'}</h3>` + wideLine(kk) + (ug.pass.n + ug.block.n ? `<div class="grid3">${ugc(ug.pass, '통과 → 30분 뒤')}${ugc(ug.block, '막음 → 30분 뒤')}<div><span>채점 대기</span><b>${ug.wait}</b><span>건</span></div></div>`
     + (ug.reasons.length ? `<table class="sb"><tr><th>막은 이유</th><th>횟수</th><th>30분 뒤 (호가 뺌)</th></tr>${ug.reasons.map(x => `<tr><td>${esc(TAG_KO[x.k] || x.k)}</td><td>${x.n}</td><td class="${signCls(x.avg)}">${cav(x.avg)}</td></tr>`).join('')}</table>` : '')
     + `<p class="note">${ug.pass.n >= 10 && ug.block.n >= 10 ? (ug.block.avg < ug.pass.avg ? '✓ 막은 신호가 더 덜 올랐어요. 문턱이 제 역할을 해요.' : '△ 막은 신호가 오히려 더 올랐어요. 문턱이 좋은 신호를 놓치고 있을 수 있어요.') : '통과·막음 각각 10건부터 판단해요.'}<br>💱 호가 차이 기준: ${esc(spreadMaxOf(undefined, roundTripPct(engine.cfg), kk).why)}<br>🔓 결과로 풀린 기준: ${(w => w.length ? esc(w.join(' · ')) : '아직 없음 (그 이유 하나로만 막힌 신호가 15건 넘게 쌓이고, 비용 빼고도 플러스면 한 칸씩 풀림)')(gateLimits(undefined, roundTripPct(engine.cfg), kk).why)}</p>`
     : `<p class="empty">아직 채점된 신호가 없습니다${ug.wait ? ` (채점 대기 ${ug.wait}건)` : ''}.</p>`)).join('');
@@ -739,7 +799,7 @@ function renderRecord() {
   const qs = J.quickStops(mode);
   $('#quickcard').innerHTML = qs.all.n ? `<p class="note">전체 ${qs.all.n}건 중 10분 안 손절 ${qs.all.q}건 (${qs.all.rate}%)</p><table class="sb"><tr><th>살 때 상황</th><th>건수</th><th>10분 안 손절</th><th>평균</th></tr>${qs.rows.map(r => `<tr><td>${r.danger ? '⚠ ' : ''}${esc(r.label)}</td><td>${r.n}</td><td>${r.rate ?? '—'}%</td><td class="${signCls(r.avg)}">${cav(r.avg)}</td></tr>`).join('')}</table>${qs.danger.length ? `<p class="note">⚠ 이 상황에서 살 땐 절반 크기${engine.cfg.dangerSize === false ? ' (⚙에서 꺼짐)' : ''}</p>` : ''}` : '<p class="empty">아직 거래가 없습니다.</p>';
   const es = J.entryStats(mode), autoOn = engine.cfg.entryAuto !== false;
-  $('#entrycard').innerHTML = es.length ? `<table class="sb"><tr><th>유형</th><th>횟수</th><th>승률</th><th>평균</th><th>합계</th></tr>${es.map(x => `<tr><td>${esc(x.label)}<br><small class="muted">${x.offUntil ? `⛔ ${new Date(x.offUntil).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', hourCycle: 'h23' })}까지 쉼${x.ghostN ? ` (쉬는 동안 막힌 ${x.ghostN}건, 샀다면 평균 ${x.ghostAvg > 0 ? '+' : ''}${x.ghostAvg}%)` : ''} <button type="button" class="mini" data-entry-on="${esc(x.k)}">다시 켜기</button>` : !x.auto ? '끄지 않음' : !autoOn ? '자동 끄기 꺼짐' : x.judgedN < J.ENTRY.minN ? `채점 ${x.judgedN}/${J.ENTRY.minN}` : !(x.judgedT < J.ENTRY.offT) ? '✓ 유지' : '다음 판단 때 쉼'}</small></td><td>${x.n}</td><td>${x.win}%</td><td class="${signCls(x.avg)}">${cav(x.avg)}</td><td class="${signCls(x.pnl)}">${won(x.pnl)}</td></tr>`).join('')}</table>` : '<p class="empty">아직 거래가 없습니다. 이제부터 사는 거래마다 유형이 기록됩니다.</p>';
+  $('#entrycard').innerHTML = (es.length ? `<table class="sb"><tr><th>유형</th><th>횟수</th><th>승률</th><th>평균</th><th>합계</th></tr>${es.map(x => `<tr><td>${esc(x.label)}<br><small class="muted">${x.offUntil ? `⛔ ${new Date(x.offUntil).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', hourCycle: 'h23' })}까지 쉼${x.ghostN ? ` (쉬는 동안 막힌 ${x.ghostN}건, 샀다면 평균 ${x.ghostAvg > 0 ? '+' : ''}${x.ghostAvg}%)` : ''} <button type="button" class="mini" data-entry-on="${esc(x.k)}">다시 켜기</button>` : !x.auto ? '끄지 않음' : !autoOn ? '자동 끄기 꺼짐' : x.judgedN < J.ENTRY.minN ? `채점 ${x.judgedN}/${J.ENTRY.minN}` : !(x.judgedT < J.ENTRY.offT) ? '✓ 유지' : '다음 판단 때 쉼'}</small></td><td>${x.n}</td><td>${x.win}%</td><td class="${signCls(x.avg)}">${cav(x.avg)}</td><td class="${signCls(x.pnl)}">${won(x.pnl)}</td></tr>`).join('')}</table>` : '<p class="empty">아직 거래가 없습니다. 이제부터 사는 거래마다 유형이 기록됩니다.</p>') + wideTrades(mode); // 📡
   const ex = J.exitStats(mode);
   $('#exitcard').innerHTML = ex.length ? `<table class="sb"><tr><th>이유</th><th>횟수</th><th>승률</th><th>평균</th><th>합계</th></tr>${ex.map(x => `<tr><td>${esc(EXIT_LABEL[x.why] || x.why)}<br><small class="muted">평균 ${x.hold}분 보유</small></td><td>${x.n}</td><td>${x.win}%</td><td class="${signCls(x.avg)}">${cav(x.avg)}</td><td class="${signCls(x.pnl)}">${won(x.pnl)}</td></tr>`).join('')}</table>${(() => { const c = ex.find(x => x.why === 'scalptime'); return c && c.n >= 8 && c.avg < 0 ? `<p class="note">💡 20분 점검 정리가 ${c.n}번 평균 ${c.avg}%예요. 작은 손실이 쌓이고 있으니 점검 기준(지금은 손실일 때만 정리)이나 점검 시간을 바꿔 볼 때예요.</p>` : ''; })()}${(() => { const b = ex.find(x => x.why === 'bestop'); return b && b.n >= 5 && b.avg < 0 ? `<p class="note">🛟 본전 손절 ${b.n}번 평균 ${b.avg}%: 손절 매도가 밀려 '본전'이 작은 손실이 돼요. ⚙ 정직한 본전선(BE+)이 그림자 채점 뒤 고쳐요.</p>` : ''; })()}` : '<p class="empty">아직 거래가 없습니다.</p>';
   const sl = J.slipStats(), sp3 = v => (v > 0 ? '+' : '') + v + '%';
@@ -859,8 +919,11 @@ function fillForm() {
   f.elements.breakerHardStop.value = String(!!c.breakerHardStop);
   f.elements.simGate.value = String(c.simGate !== false);
   for (const k of ['sprSkip', 'driftWait']) f.elements[k].value = String(c[k] !== false); // 📏 호가÷손절 막기 · ⏱ 회의 중 오른 코인 기다리기
+  f.elements.chaseWait.value = String(c.chaseWait !== false); // 🪝 추격 매수는 눌림 기다리기
+  f.elements.wideWatch.value = String(c.wideWatch !== false); // 📡 선행 신호 감시 넓히기
   f.elements.bePlus.value = String(c.bePlus !== false); // 🛟 BE+
   f.elements.ghostCost.value = String(c.ghostCost !== false); // 👻 유령 실제 비용
+  f.elements.exitPick.value = String(c.exitPick !== false); // 📐 모든 매수 매도 방식
   for (const k of ['zenXr', 'gateNet', 'autT', 're60']) f.elements[k].value = String(c[k] !== false); // 🎯 ✋·🚪 규칙대로 팔았으면 · 🧪 부검 정직한 시험 · 🔁 60분 재매수
   f.elements.teamCheck.value = String(c.teamCheck !== false); f.elements.nearFill.value = String(!!c.nearFill);
   f.elements.maxReview.value = String(c.secondLook === false ? 1 : (c.maxReview ?? 2)); f.elements.waitEntry.value = String(c.waitEntry !== false); f.elements.protect.value = String(c.protect !== false); f.elements.sellMeet.value = String(c.sellMeet !== false); f.elements.social.value = String(c.social !== false); f.elements.riskTeam.value = String(c.riskTeam !== false); f.elements.upbit.value = String(c.upbit !== false); for (const k of ['autopsy', 'squeeze', 'breadth', 'agreeSize', 'livePrice', 'targetLock', 'zenCheck', 'zenWhy', 'feeGate', 'aceCode', 'fastStop', 'limitBuy', 'sellFix', 'reMeet', 'preCheck', 'dangerSize', 'splitBuy', 'strongExit', 'scoreLearn', 'rankGate', 'analog', 'scoreSize', 'binance', 'btcGuard', 'confCalib', 'slipLearn', 'strongBonus', 'scout', 'entryAuto', 'meetGate', 'timingProbe', 'strongFast', 'review', 'upGate', 'confirmEntry', 'codeCrew', 'autoTune']) f.elements[k].value = String(c[k] !== false); f.elements.dipWait.value = String(c.dipWait === true); f.elements.tradeReflect.value = String(c.tradeReflect === true);
@@ -900,8 +963,11 @@ $('#settings').onsubmit = ev => {
   c.breakerHardStop = f.elements.breakerHardStop.value === 'true';
   c.simGate = f.elements.simGate.value !== 'false';
   for (const k of ['sprSkip', 'driftWait']) c[k] = f.elements[k].value !== 'false'; // 📏 · ⏱
+  c.chaseWait = f.elements.chaseWait.value !== 'false'; // 🪝
+  c.wideWatch = f.elements.wideWatch.value !== 'false'; // 📡
   c.bePlus = f.elements.bePlus.value !== 'false'; // 🛟 BE+
   c.ghostCost = f.elements.ghostCost.value !== 'false'; // 👻 유령 실제 비용
+  c.exitPick = f.elements.exitPick.value !== 'false'; // 📐 모든 매수 매도 방식
   for (const k of ['zenXr', 'gateNet', 'autT', 're60']) c[k] = f.elements[k].value !== 'false'; // 🎯 · 🧪 · 🔁
   c.teamCheck = f.elements.teamCheck.value !== 'false'; c.nearFill = f.elements.nearFill.value === 'true';
   c.maxReview = +f.elements.maxReview.value; delete c.secondLook; c.waitEntry = f.elements.waitEntry.value !== 'false'; c.protect = f.elements.protect.value !== 'false'; c.sellMeet = f.elements.sellMeet.value !== 'false'; c.social = f.elements.social.value !== 'false'; c.riskTeam = f.elements.riskTeam.value !== 'false'; c.upbit = f.elements.upbit.value !== 'false'; for (const k of ['autopsy', 'squeeze', 'breadth', 'agreeSize', 'livePrice', 'targetLock', 'zenCheck', 'zenWhy', 'feeGate', 'aceCode', 'fastStop', 'limitBuy', 'sellFix', 'reMeet', 'preCheck', 'dangerSize', 'splitBuy', 'strongExit', 'scoreLearn', 'rankGate', 'analog', 'scoreSize', 'binance', 'btcGuard', 'confCalib', 'slipLearn', 'strongBonus', 'scout', 'entryAuto', 'meetGate', 'timingProbe', 'strongFast', 'review', 'upGate', 'confirmEntry', 'codeCrew', 'autoTune']) c[k] = f.elements[k].value !== 'false'; c.dipWait = f.elements.dipWait.value === 'true'; c.tradeReflect = f.elements.tradeReflect.value === 'true';

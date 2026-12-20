@@ -19,6 +19,7 @@ const okM = m => /^KRW-[A-Z0-9]{1,12}$/.test(m);
 export const SRC = {
   markets: { direct: () => 'https://api.upbit.com/v1/market/all?is_details=true', relay: () => '/upbit/markets' }, // is_details: 공식 유의 종목 표시(market_event.warning) 포함 (서버 경로는 표시 없이 목록만)
   ticker: { direct: ms => `https://api.upbit.com/v1/ticker?markets=${ms.join(',')}`, relay: ms => `/upbit/ticker/${ms.join(',')}` },
+  tickerW: { direct: ms => `https://api.upbit.com/v1/ticker?markets=${ms.join(',')}`, relay: ms => `/upbit/ticker/${ms.join(',')}` }, // 📡 넓힌 감시 코인 (같은 주소 · 실패해도 원래 감시는 안 쉬게 따로 셈, 서버 경로는 60개까지)
   notices: { direct: () => 'https://api-manager.upbit.com/api/v1/announcements?os=web&page=1&per_page=20&category=trade', relay: () => '/upbit/notices' },
 };
 

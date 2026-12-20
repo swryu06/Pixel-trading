@@ -67,7 +67,8 @@ export function autopsyOf(t, bars, btc, rtPct) {
   //  눌림 규칙으로 실제로 산 거래: 그 칸(dipD, 예전 기록은 산 값으로 추정)은 실제 체결 그대로 · 다른 칸은 기다리기 시작한 봉부터 (그 봉 안에서 체결될 수 있음)
   const dip = {}, dd = t.px0 > 0;
   const real = d => dd && (t.dipD > 0 ? d === t.dipD : t.entry <= t.px0 * (1 - d / 100) * (1 + 1e-4));
-  if (base) for (const d of AUT.dips) {
+  //  🪝 추격 대기 값에 산 거래(ch)는 칸을 안 만듦: 못 산 추격 대기는 유령이 없어 산 것만 들어가면 눌림 규칙이 좋아 보임
+  if (base && !t.ch) for (const d of AUT.dips) {
     if (real(d)) { const r = simTrade(bars, t.entry, o, p); dip[d] = { f: 1, pct: r?.pct ?? t.pct }; continue; }
     const px = e0 * (1 - d / 100), f = (bars || []).find(b => (dd ? barMs(b) + 60e3 > o0 : barMs(b) >= o0) && barMs(b) < o0 + AUT.dipMin * 60e3 && b.low <= px * (1 - AUT.dipThru / 100));
     const r = f ? simTrade(bars, px, Math.max(barMs(f), o0), p) : null;
@@ -159,7 +160,8 @@ const isMeetLoss = t => ['meetsell', 'meethalf'].includes(t.why) && t.pct < 0;
 //  눌림·넓힘 규칙으로 산 거래(px0·sp0)는 base 가 '규칙 없이 바로 샀다면'이라 규칙 효과가 섞임 → 뺌
 //  adj(t) (📏 유령 실제 비용): 거래 재시뮬을 유령과 같은 비용으로 다시 셈 (adj 를 더함). 없으면 예전 그대로
 export function simBias(trades, aut = {}, adj = null) {
-  const xs = trades.filter(t => RULE_EXIT.includes(t.why) && !(t.px0 > 0) && !(t.sp0 > 0)).map(t => [aut[autKey(t)], t.pct, adj ? adj(t) : 0]).filter(([a, p, j]) => fin(a?.base - p + j));
+  //  📐 모든 매수 매도 방식 자동 선택으로 다른 방식(xp: 90분·추적·점검 완화·🏃 더 들고 가기)으로 판 거래도 뺌 (재시뮬은 기본 방식이라 차이가 방식 효과)
+  const xs = trades.filter(t => RULE_EXIT.includes(t.why) && !(t.px0 > 0) && !(t.sp0 > 0) && !t.xp).map(t => [aut[autKey(t)], t.pct, adj ? adj(t) : 0]).filter(([a, p, j]) => fin(a?.base - p + j));
   const cur = xs.filter(([a]) => a.v >= AUT.v), use = cur.length >= 5 ? cur : xs;
   return use.length >= 5 ? +avg(use.map(([a, p, j]) => a.base - p + j)).toFixed(3) : 0;
 }
@@ -173,7 +175,8 @@ export function testRule(rule, trades, aut = {}, o = {}) {
       if (!rule.skip || t.kind !== 'skip') continue;
     }
     if (rule.meet) { const a = aut[autKey(t)]; if (a && fin(a.nml)) { const d = t.pct - a.nml; blocked++; if (d < 0) missed++; ds.push(d); continue; } if (!a || !fin(a.base)) continue; if (isMeetLoss(t)) { const d = a.base - bias - t.pct; blocked++; if (d < 0) missed++; ds.push(d); } else ds.push(0); continue; }
-    if (rule.dip) { const a = aut[autKey(t)], x = a?.dip?.[rule.dip]; if (!x || !fin(a.base)) continue; if (!x.f) { blocked++; if (a.base > 0) missed++; } ds.push((x.f ? x.pct : 0) - a.base); continue; }
+    // 🪝 추격 대기 값에 산 거래(ch)는 뺌: 못 산 추격 대기는 유령이 없어 산 것만 세면 눌림 규칙이 좋아 보임
+    if (rule.dip) { if (t.ch) continue; const a = aut[autKey(t)], x = a?.dip?.[rule.dip]; if (!x || !fin(a.base)) continue; if (!x.f) { blocked++; if (a.base > 0) missed++; } ds.push((x.f ? x.pct : 0) - a.base); continue; }
     if (rule.wide) { const a = aut[autKey(t)]; if (a && fin(a.base) && fin(a.wide)) { ds.push(a.wide - a.base); if (a.wide !== a.base) blocked++; } continue; }
     if (rule.e && !t.ent) continue; // 매수 때 숫자가 없는 예전 거래는 뺌
     const s = !!rule.skip(t);

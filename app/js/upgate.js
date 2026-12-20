@@ -3,6 +3,7 @@
 //  막은 신호·통과한 신호 모두 30분 뒤 빗썸 가격으로 채점해서, 문턱이 진짜 나쁜 걸 걸렀는지 기록 탭에서 확인.
 import { load, save } from './store.js';
 import { scalpPlan } from './sim.js';
+import { bookImbalance } from './ta.js'; // 📡 넓힌 감시 호가 조사 (문턱과 같은 계산)
 
 export const UPGATE = {
   gapCostX: 1.5,     // 남은 가격 차이가 왕복 비용의 이 배수보다 작으면 "이미 따라잡음"
@@ -88,7 +89,7 @@ export const netOf = e => +(e.ret - (spOf(e) ?? 0)).toFixed(3);
 //  호가 차이·왕복 비용까지 빼고도 평균 +0.05% 넘게 남았으면(15건 이상) 그만큼 기준을 올림. 아니면 기본 0.25%
 export const SPREAD_STEPS = [0.3, 0.35, 0.4, 0.5];
 export function spreadMaxOf(list = upGateLog(), rtPct = 0.2, kind = 'upbit') {
-  const xs = list.filter(e => (e.kind || 'upbit') === kind && typeof e.ret === 'number' && !e.ok && (e.tags || []).length === 1 && e.tags[0] === 'spread' && spOf(e) != null);
+  const xs = list.filter(e => !e.w && (e.kind || 'upbit') === kind && typeof e.ret === 'number' && !e.ok && (e.tags || []).length === 1 && e.tags[0] === 'spread' && spOf(e) != null); // 📡 넓힌 감시(w) 신호는 기준 학습에 안 씀 (예전 목록 신호만)
   let best = { max: UPGATE.spreadMax, n: 0, avg: null }, prev = UPGATE.spreadMax;
   for (const t of SPREAD_STEPS) {
     // 한 칸씩만: 새로 열리는 구간(이전 기준 ~ t)에 실제 기록이 3건 이상 있어야 (기록 없는 구간까지 열지 않음)
@@ -112,7 +113,7 @@ export const LOOSE = {
 };
 export function looseOf(tag, list = upGateLog(), rtPct = 0.2, kind = 'upbit') {
   const K = LOOSE[tag], base = K.base(kind), val = e => e?.info?.[K.key];
-  const xs = list.filter(e => (e.kind || 'upbit') === kind && typeof e.ret === 'number' && !e.ok && (e.tags || []).length === 1 && e.tags[0] === tag && Number.isFinite(val(e)));
+  const xs = list.filter(e => !e.w && (e.kind || 'upbit') === kind && typeof e.ret === 'number' && !e.ok && (e.tags || []).length === 1 && e.tags[0] === tag && Number.isFinite(val(e)));
   let best = { v: base, n: 0, avg: null }, prev = base;
   for (const t of K.steps(kind)) {
     if (xs.filter(e => K.bad(val(e), prev) && !K.bad(val(e), t)).length < 3) break;
@@ -137,7 +138,11 @@ export function gateLimits(list = upGateLog(), rtPct = 0.2, kind = 'upbit') {
 }
 // 채점 기록: 통과·막힘 모두 30분 뒤 빗썸 가격 변화
 export const upGateLog = () => load('upGate', []);
-export function logUpGate(e) { save('upGate', [...upGateLog(), e].slice(-UPGATE.keep)); }
+//  📡 넓힌 감시(w) 기록은 따로 셈: 예전 목록 신호는 지금처럼 최근 300건 그대로 · w 는 통과 WIDE.keepPass · 막힘 WIDE.keepBlock 건까지 (예전 기록을 밀어내지 않게)
+export function logUpGate(e) {
+  const all = [...upGateLog(), e], keep = new Set([...all.filter(x => !x.w).slice(-UPGATE.keep), ...all.filter(x => x.w && x.ok).slice(-WIDE.keepPass), ...all.filter(x => x.w && !x.ok).slice(-WIDE.keepBlock)]);
+  save('upGate', all.filter(x => keep.has(x)));
+}
 export function dueUpGate(now = Date.now()) { return upGateLog().filter(e => e.ret == null && now - e.at >= UPGATE.scoreMin * 60e3); }
 // 정확히 30분 뒤 가격 (1분봉에서 그 시각이 들어 있는 봉의 종가). 폰이 몇 시간 꺼져 있다 켜져도 같은 시각으로 채점
 export const barStart = b => Date.parse(String(b.t).slice(0, 19) + '+09:00');
@@ -157,8 +162,9 @@ export function scoreUpGateOne(at, m, bars, now = Date.now()) {
   return !!px;
 }
 // 기록 탭 카드: 통과 vs 막힘 30분 뒤 평균, 막은 이유별
-export function upGateStats(list = upGateLog(), rtPct = 0.2, kind = 'upbit') {
-  list = list.filter(e => (e.kind || 'upbit') === kind);
+//  o.w: 📡 넓힌 감시 신호만 (없으면 예전 목록 신호만 → 넓혀도 위 표·판단은 예전과 같은 신호)
+export function upGateStats(list = upGateLog(), rtPct = 0.2, kind = 'upbit', o = {}) {
+  list = list.filter(e => (e.kind || 'upbit') === kind && !e.w === !o.w);
   const done = list.filter(e => typeof e.ret === 'number');
   // avg: 호가 차이를 뺀 30분 뒤 (실제로 사고팔았을 때에 가까움) · raw: 체결가 그대로 · up: 호가·왕복 비용 빼고도 남은 비율
   const grp = x => ({ n: x.length, avg: x.length ? +(x.reduce((s, e) => s + netOf(e), 0) / x.length).toFixed(2) : null, raw: x.length ? +(x.reduce((s, e) => s + e.ret, 0) / x.length).toFixed(2) : null, up: x.length ? Math.round(x.filter(e => netOf(e) > rtPct).length / x.length * 100) : null });
@@ -169,3 +175,81 @@ export function upGateStats(list = upGateLog(), rtPct = 0.2, kind = 'upbit') {
 // 이유 문장 → 짧은 태그 (통계용)
 export const reasonTag = w => /따라잡/.test(w) ? 'caught' : /꺾임/.test(w) ? 'fade' : /RSI/.test(w) ? 'rsi' : /신호 전/.test(w) ? 'prerun' : /손절선/.test(w) ? 'noise' : /호가 차이/.test(w) ? 'spread' : /매도벽/.test(w) ? 'wall' : /체결/.test(w) ? 'tape' : 'etc';
 export const TAG_KO = { caught: '이미 따라잡음', fade: '업비트 꺾임', rsi: '과열(RSI)', prerun: '이미 오른 뒤', noise: '노이즈 손절 위험', spread: '호가 차이', wall: '매도벽', tape: '매도 체결', etc: '기타' };
+
+// 📡 업비트·바이낸스 선행 감시 넓히기 (⚙ wideWatch, 코드 · AI 0원)
+//  선행 신호는 줄어든 게 아니라 🚧 문턱의 '호가 차이'에서 죽음: 감시 목록이 '보유 + 지난 스캔 코인 + BTC'뿐이고 지난 스캔 코인은 대부분 거래가 얇고 호가가 넓은 급등 코인.
+//  문턱은 그대로 두고, 무엇을 볼지만 넓힘:
+//   1) 5분마다 1분 전체 시세(pollAll)의 최근 1시간 거래대금 상위 150개(시간당 3천만 원↑) 호가를 30개씩 받아 문턱과 같은 계산(bookImbalance)으로 호가 차이를 잼
+//   2) 감시 목록 = 보유 → 지난 스캔 코인(지금처럼) → 호가가 그 종류의 지금 문턱 기준(spreadMaxOf) 이하인 코인(거래대금 순). 소스마다 최대 120개
+//   3) 넓혀서 생긴 코인은 기록 20번(약 5분) 쌓인 뒤부터 신호 (처음 몇 번의 '평소 차이'로 쏘지 않게). 쿨다운·회의 간격은 그대로
+//   4) 넓혀서 생긴 신호는 문턱 기록·거래에 w:1 → 🚧 카드에 따로. 통과 신호 15건↑ 30분 뒤 평균(호가·왕복 비용 뺌)이 마이너스면 3일 예전 목록 (wideOff)
+//  꺼짐 · 쉼 · 조사 전(1분 시세 20분 전) · 조사가 15분 넘게 낡음 · 넓힌 요청이 3번 연속 실패 → 예전 목록 그대로
+
+export const WIDE = {
+  surveyMin: 5,       // 호가 조사 간격 (분)
+  topN: 150,          // 최근 1시간 거래대금 상위 몇 개까지 조사
+  obChunk: 30,        // 호가 요청 한 번에 코인 수 (스캔이 쓰는 크기와 같음)
+  tkChunk: 100,       // 빗썸 시세 요청 한 번에 (1분 전체 시세·시장 폭과 같음)
+  upChunk: 60,        // 업비트 시세 한 번에 (전달 서버 /upbit/ticker/* 가 60개까지만 받음)
+  minValKRW: 3e7,     // 시간당 거래대금 바닥 (원): 1분에 약 50만 원 → 기본 크기 주문(30만 원)이 1분 거래보다 작음 · 스캔 바닥(하루 1억 ≈ 시간당 420만)의 7배
+  maxMarkets: 120,    // 소스마다 감시 최대
+  staleMin: 15,       // 조사가 이보다 낡으면 안 씀 (조사가 계속 실패하면 예전 목록)
+  warmN: 20,          // 넓혀서 생긴 코인은 기록 이만큼(15초마다 → 약 5분) 쌓인 뒤부터 신호
+  minN: 15, recent: 30, offDays: 3, // 자가 점검: 통과 신호 15건부터 최근 30건 평균(호가·왕복 비용 뺌) < 0 이면 3일 쉼
+  keepPass: 40, keepBlock: 60, // 🚧 기록에 넓힌 감시 신호를 따로 이만큼 (예전 목록 신호 300건은 그대로)
+  failMax: 3, backMin: 30, // 넓힌 요청이 3번 연속 실패하면 그 소스는 30분 예전 목록
+};
+
+// 조사할 코인: {market: 시간당 거래대금} 중 바닥 이상 · skip(m) 아닌 것, 거래대금 순 상위 topN → [[m, v]]
+export function surveyPick(hv, skip = () => false, P = WIDE) {
+  return Object.entries(hv || {}).filter(([m, v]) => v >= P.minValKRW && !skip(m)).sort((a, b) => b[1] - a[1]).slice(0, P.topN);
+}
+// 호가 조사: chunk 개씩 차례로 (한꺼번에 몰아 보내지 않음). 문턱과 같은 함수로 호가 차이 % → { market: sp }
+export async function surveySpreads(api, ms, P = WIDE) {
+  const out = {};
+  for (let i = 0; i < ms.length; i += P.obChunk) {
+    const obs = await api.orderbook(ms.slice(i, i + P.obChunk)).catch(() => []);
+    for (const ob of obs || []) { const sp = bookImbalance(ob)?.spreadPct; if (ob?.market && Number.isFinite(sp)) out[ob.market] = sp; }
+  }
+  return out;
+}
+// 넓혀서 붙일 코인: full(예전 목록, 상한 전) 다음에 조사 결과 중 이 소스에 있고(has) 호가 ≤ lim 인 코인 (거래대금 순)
+//  돌려줌 { base: 예전 목록 그대로(상한 cap0), extra: 더 볼 코인(상한 넘었던 예전 목록 코인 먼저), wide: extra 중 넓혀서만 생긴 코인 }
+export function wideLists(full, sv, lim, has, cap0, P = WIDE) {
+  const base = full.slice(0, cap0);
+  if (!sv?.list?.length || !Number.isFinite(lim)) return { base, extra: [], wide: [] };
+  const inFull = new Set(full);
+  const sur = sv.list.filter(x => x.sp <= lim + 1e-9 && x.v >= P.minValKRW && has(x.m) && !inFull.has(x.m)).map(x => x.m);
+  const extra = [...full.slice(cap0), ...sur].slice(0, Math.max(0, P.maxMarkets - base.length));
+  return { base, extra, wide: extra.filter(m => !inFull.has(m)) };
+}
+// 여러 번에 나눠 받기 (각 조각 결과를 합침)
+export async function chunked(ms, n, get) {
+  const out = [];
+  for (let i = 0; i < ms.length; i += n) out.push(...(await get(ms.slice(i, i + n)) || []));
+  return out;
+}
+
+// 넓혀서 생긴 신호 (업비트·바이낸스) 채점 결과: 30분 뒤 − 호가 차이 − 왕복 비용
+const wLead = e => ['upbit', 'binance'].includes(e?.kind || 'upbit');
+const wNet = (e, rt) => netOf(e) - rt;
+const wAvg = xs => xs.length ? +(xs.reduce((s, x) => s + x, 0) / xs.length).toFixed(2) : null;
+export function wideStats(list = upGateLog(), rtPct = 0.2, kind = null) {
+  const done = list.filter(e => e.w && wLead(e) && (!kind || (e.kind || 'upbit') === kind) && typeof e.ret === 'number');
+  const g = xs => ({ n: xs.length, avg: wAvg(xs.map(e => wNet(e, rtPct))) });
+  return { pass: g(done.filter(e => e.ok)), block: g(done.filter(e => !e.ok)), wait: list.filter(e => e.w && wLead(e) && (!kind || (e.kind || 'upbit') === kind) && e.ret == null).length };
+}
+// 넓히기를 쉬나? (confirmOff 와 같은 방식) 저장: { until, n, avg } | { reset } — 숫자만 (짧은 ASCII)
+export function wideOff(now = Date.now(), rtPct = 0.2, list = upGateLog(), P = WIDE) {
+  const st = load('wideOff', {});
+  if (st.until > now) return st;
+  if (st.until) { save('wideOff', { reset: st.until }); return null; } // 3일 지남: 그 뒤 신호로만 새로 채점
+  const xs = list.filter(e => e.w && e.ok && wLead(e) && typeof e.ret === 'number' && e.at > (st.reset || 0)).slice(-P.recent);
+  if (xs.length < P.minN) return null;
+  const a = wAvg(xs.map(e => wNet(e, rtPct)));
+  if (!(a < 0)) return null;
+  const off = { until: now + P.offDays * 86400e3, n: xs.length, avg: a };
+  save('wideOff', off);
+  return off;
+}
+export const wideOffWhy = o => o?.until ? `넓힌 감시 통과 ${o.n}건 30분 뒤 평균 ${o.avg}% (호가·비용 뺌)` : '';

@@ -11,7 +11,7 @@ import { runResearch, reflect, reflectReq, scoreNeed, recheckWait, runSellMeetin
 import { SELL, CHOICES, DECISION_LABEL, kindOf, softSignal, normalize, ACT_SELLS, sellTooEarly, weakSoft } from './sellmeet.js';
 import { bookImbalance } from './ta.js';
 import { phase, toHM, addExtra, endExtra } from './schedule.js';
-import { entryBlock, sizePlan, checkExit, roundTripPct, protectBlock, coinProtect } from './risk.js';
+import { entryBlock, sizePlan, checkExit, roundTripPct, protectBlock, coinProtect, coinHits, protectTrades } from './risk.js';
 import { Broker } from './broker.js';
 import { SCALP, isScalp, breakoutNow, HOT_MULT } from './sim.js';
 import { normCandles } from './ta.js';
@@ -24,7 +24,8 @@ import { CircuitBreaker, openQuestion, waitsOnHuman } from '../vendor/upstream.m
 import { registerSecrets } from './redact.js';
 import { gateState, applyGate } from './meetgate.js';
 import { needConfirm, confirmStep, logConfirm, confirmOff, confirmDue, scoreConfirm, saveConfirmScore, CONFIRM, beTune, beSims, beSimFor, saveBeSim, BE, kstTo } from './entry.js';
-import { upGateCheck, logUpGate, dueUpGate, scoreUpGateOne, reasonTag } from './upgate.js';
+import { upGateCheck, logUpGate, dueUpGate, scoreUpGateOne, reasonTag, spreadMaxOf } from './upgate.js';
+import { WIDE, surveyPick, surveySpreads, wideLists, chunked, wideOff, wideOffWhy } from './upgate.js'; // 📡 넓힌 감시
 import { scalpFeatures } from './ta.js';
 import { duelOf, logDuel, duelDue, scoreDuel, saveDuel } from './duel.js';
 import { MIN_HOLD_MIN, PROBE_MULT, ADD, TIMING, REFLECT_POLL_MS, BOUNCE, bounceNeed, bounceStep, CREDIT, CALM, calmOf, NO_AGAIN_MIN, recentlyNo, waitPlan, timingOnly, HOT, LATE, BO_BAD_MULT, SCOUT, BTC_GUARD, BREAKER_WORD, CAUSE_WORD, uid, scalpMult, MODE_LABEL, EXIT_LABEL, unchanged } from './engine-rules.js';
@@ -48,14 +49,14 @@ export const methods = {
   },
   // ⚡ 1분 시세 기록: 누적 거래대금(acc_trade_price)의 1분 차이를 모아 최근 1시간 거래대금을 계산. 하루 기준 시각에 0으로 돌아가면 새 값을 그대로 더함
   // 정기 분석 전에 특정 코인부터 회의 (박스 돌파 · 업비트 선행 · 업비트 상장 공지)
-  async earlyMeet({ focus, who, text, kind }) {
+  async earlyMeet({ focus, who, text, kind, w }) {
     const off = J.entryOff(this.cfg, kind);
     if (off) { // 🧭 이 유형 매수는 성적이 나빠 꺼져 있음 → 회의(AI 비용)도 안 엶
       this.st.lastEarly = Date.now();
       if (Date.now() - (this.offSaid?.[kind] || 0) > 3600e3) { (this.offSaid ||= {})[kind] = Date.now(); this.ui.say('SIM', `🧭 ${J.ENTRY_LABEL[kind]} 신호가 왔지만, 이 유형 매수는 ${off.why}라 ${new Date(off.until).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' })}까지 쉬는 중이에요. 회의를 열지 않습니다 (AI 0원).`); }
       return;
     }
-    this.st.lastEarly = Date.now(); this.focus = focus; this.meetKind = kind; this.meetWhy = text.replace(/정기 분석 전이지만.*$/, '').replace(/^⚡\s*/, '').trim();
+    this.st.lastEarly = Date.now(); this.focus = focus; this.meetKind = kind; this.meetW = w ? 1 : 0; this.meetWhy = text.replace(/정기 분석 전이지만.*$/, '').replace(/^⚡\s*/, '').trim();
     this.ui.say(who, text); this.ui.fx?.('buy'); this.surging = true;
     try { await this.cycle(); } finally { this.surging = false; this.focus = []; }
   },
@@ -70,17 +71,72 @@ export const methods = {
     return this.allM.list;
   },
   // 📈 업비트·빗썸 가격을 같이 받음: 지난 스캔 코인 + 보유 코인 (업비트에도 있는 것만)
-  async upbitPoll(now = Date.now()) {
+  //  📡 넓힌 감시(wide: 회의·결재 대기 없을 때): 그 뒤에 호가 좁은 코인을 따로 받아 합침 (예전 목록 요청은 그대로 · 넓힌 쪽이 실패해도 예전 감시는 안 쉼)
+  async upbitPoll(now = Date.now(), wide = true) {
     const up = (this.up ||= new UpbitLead());
     if (!up.markets || now - up.marketsAt > 3600e3) {
       const { j } = await upGet('markets', null, this.cfg, { now });
       up.markets = new Set((j || []).map(m => m.market).filter(m => /^KRW-[A-Z0-9]{1,12}$/.test(m))); up.marketsAt = now;
     }
-    const want = [...new Set([...this.st.positions.map(p => p.market), ...(this.st.watch?.coins || []).map(c => c.m), 'KRW-BTC'])].filter(m => up.markets.has(m)).slice(0, UPBIT.maxMarkets);
+    const full = [...new Set([...this.st.positions.map(p => p.market), ...(this.st.watch?.coins || []).map(c => c.m), 'KRW-BTC'])].filter(m => up.markets.has(m));
+    const { base: want, extra } = this.wideFor('upbit', full, m => up.markets.has(m), UPBIT.maxMarkets, now, wide);
     if (!want.length) return 0;
-    const [{ j }, bts] = await Promise.all([upGet('ticker', want, this.cfg, { now }), this.api.ticker(want)]);
-    up.push(now, Object.fromEntries((j || []).map(t => [t.market, +t.trade_price])), Object.fromEntries((bts || []).map(t => [t.market, +t.trade_price])));
-    return want.length;
+    const bp = Promise.all([upGet('ticker', want, this.cfg, { now }), this.api.ticker(want)]); // 예전 목록 요청 먼저
+    const xp = extra.length ? this.wideGet('upbit', extra, now) : null;
+    const [{ j }, bts] = await bp;
+    const upPx = Object.fromEntries((j || []).map(t => [t.market, +t.trade_price])), btPx = Object.fromEntries((bts || []).map(t => [t.market, +t.trade_price]));
+    const x = this.wideDone('upbit', await xp, now);
+    if (x) { Object.assign(upPx, x.px); Object.assign(btPx, x.bt); }
+    up.push(now, upPx, btPx);
+    return want.length + (x ? extra.length : 0);
+  },
+  // 📡 넓힌 감시 목록: 예전 목록(full, 상한 cap0 그대로) + 조사에서 호가 좁은 코인. 꺼짐·쉼·조사 없음/낡음·실패 뒤 30분이면 예전 그대로
+  wideFor(src, full, has, cap0, now = Date.now(), on = true) {
+    const sv = this.wideSv, ok = !!(on && this.cfg.wideWatch !== false && this.cfg.upGate !== false && sv && now - sv.at <= WIDE.staleMin * 60e3 && !(this.wideBack?.[src] > now)); // 🚧 문턱이 꺼져 있으면 넓힌 신호를 거를 곳·채점이 없어 예전 목록
+    const r = ok ? wideLists(full, sv, sv.lim?.[src], has, cap0) : { base: full.slice(0, cap0), extra: [], wide: [] };
+    (this.wideSet ||= {})[src] = new Set(r.wide);
+    (this.wideNow ||= {})[src] = { n: r.base.length + r.extra.length, k: r.wide.length, lim: sv?.lim?.[src] ?? null, on: ok, at: now };
+    return r;
+  },
+  // 📡 넓힌 코인 시세: 업비트(서버 경로 60개씩)·바이낸스 + 빗썸(100개씩) → { px, bt } | { err }
+  async wideGet(src, ms, now = Date.now()) {
+    try {
+      const [a, b] = await Promise.all([src === 'upbit' ? chunked(ms, WIDE.upChunk, async c => (await upGet('tickerW', c, this.cfg, { now })).j) : bnPrices(ms, { now, soft: true }), chunked(ms, WIDE.tkChunk, c => this.api.ticker(c))]);
+      const px = src === 'upbit' ? Object.fromEntries((a || []).map(t => [t.market, +t.trade_price])) : a || {};
+      return { px, bt: Object.fromEntries((b || []).map(t => [t.market, +t.trade_price])) };
+    } catch (e) { return { err: e }; }
+  },
+  // 예전 목록은 받았는데 넓힌 쪽만 실패한 횟수 (예전 목록까지 못 받으면 넓힌 탓이 아니라 안 셈): 3번 연속이면 그 소스 30분 예전 목록
+  wideDone(src, x, now = Date.now()) {
+    if (!x) return null;
+    const f = (this.wideFails ||= {});
+    if (!x.err) { f[src] = 0; return x; }
+    if ((f[src] = (f[src] || 0) + 1) >= WIDE.failMax) {
+      f[src] = 0; (this.wideBack ||= {})[src] = now + WIDE.backMin * 60e3;
+      this.log(`📡 ${src === 'upbit' ? '업비트' : '바이낸스'} 넓힌 감시 시세를 ${WIDE.failMax}번 연속 못 받아 ${WIDE.backMin}분 예전 목록으로 봅니다 (${String(x.err?.message || x.err).slice(0, 60)})`);
+    }
+    return null;
+  },
+  // 📡 넓힌 감시 호가 조사 (⚡스캘핑 5분마다, 공개 시세 0원): 최근 1시간 거래대금 상위(시간당 3천만 원↑) 중 보유·지난 스캔·스테이블·유의·공지 막힘·🛡 코인 쉼을 뺀 150개
+  //  호가를 30개씩 받아 문턱과 같은 계산으로 호가 차이 % · 그 종류 지금 문턱 기준(spreadMaxOf)도 같이. 1분 시세 20분 전이면 안 함 (예전 목록)
+  async wideSurvey(now = Date.now()) {
+    if (this.cfg.wideWatch === false || this.cfg.upGate === false) { this.wideSv = null; return null; } // 🚧 문턱 꺼짐: 넓히지 않음
+    const rt = roundTripPct(this.cfg), off = wideOff(now, rt);
+    if (off) {
+      this.wideSv = null;
+      if (this.wideOffSaid !== off.until) { this.wideOffSaid = off.until; this.ui.say('SIM', `📡 ${wideOffWhy(off)}라 ${new Date(off.until).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' })}까지 선행 신호 감시를 예전 목록(보유·지난 스캔 코인)으로 되돌립니다.`); }
+      return null;
+    }
+    const hv = this.hourValues(now);
+    if (!hv) return null;
+    const ub = this.st.upBlock || {}, inBase = new Set([...this.st.positions.map(p => p.market), ...(this.st.watch?.coins || []).map(c => c.m)]);
+    const warned = new Set(((await this.api.warnings?.().catch(() => [])) || []).map(w => w.market));
+    const done = this.cfg.protect !== false ? protectTrades(J.trades(), this.cfg) : null;
+    const pick = surveyPick(hv, m => isStable(m) || inBase.has(m) || ub[m] > now || warned.has(m) || (done ? coinHits(done, m, now).length > 0 : false));
+    const sp = pick.length ? await surveySpreads(this.api, pick.map(([m]) => m)) : {};
+    const lim = { upbit: spreadMaxOf(undefined, rt, 'upbit').max, binance: spreadMaxOf(undefined, rt, 'binance').max };
+    this.wideSv = { at: now, list: pick.filter(([m]) => Number.isFinite(sp[m])).map(([m, v]) => ({ m, sp: sp[m], v })), lim, n: pick.length };
+    return this.wideSv;
   },
   // 📢 업비트 거래 공지: 새 상장이면 바로 회의, 유의·종료면 24시간 새로 안 사고 들고 있으면 바로 정리
   async upbitNotices(now = Date.now()) {
@@ -151,38 +207,43 @@ export const methods = {
       return { kind: 'listing', focus: [{ market: l.market, name: l.name, listing: { title: l.title } }], who: 'NOVA', text: `📢 업비트 상장 공지: "${l.title}". 빗썸 ${l.name}이 같이 움직일 수 있어 바로 회의합니다 (이미 1% 넘게 올랐으면 쫓아 사지 않아요).` };
     }
     if (!this.up || now - this.st.lastCycle < 3 * 60e3 || now - (this.st.lastEarly || 0) < 5 * 60e3) return null;
-    const seen = (this.leadSeen ||= {}), held = new Set(this.st.positions.map(p => p.market));
-    const x = this.up.leads(now).find(l => l.market !== 'KRW-BTC' && !held.has(l.market) && !(now - (seen[l.market] || 0) < UPBIT.cooldownMin * 60e3) && !(this.st.upBlock?.[l.market] > now));
+    const seen = (this.leadSeen ||= {}), held = new Set(this.st.positions.map(p => p.market)), ws = this.wideSet?.upbit;
+    const x = this.up.leads(now).find(l => l.market !== 'KRW-BTC' && !held.has(l.market) && !(now - (seen[l.market] || 0) < UPBIT.cooldownMin * 60e3) && !(this.st.upBlock?.[l.market] > now) && !(ws?.has(l.market) && l.n < WIDE.warmN)); // 📡 넓혀서 생긴 코인은 기록 20번 뒤부터
     if (!x) return null;
     seen[x.market] = now;
-    const name = this.names?.[x.market] || x.market.slice(4);
-    return { kind: 'upbit', focus: [{ market: x.market, name, lead: x }], who: 'DIANA', text: `📈 ${name}: 업비트가 1분 새 ${x.up1m > 0 ? '+' : ''}${x.up1m}% 먼저 올랐는데 빗썸은 ${x.bt1m > 0 ? '+' : ''}${x.bt1m}%예요. 두 거래소 가격 차이가 평소보다 ${(x.usualGapPct - x.gapPct).toFixed(2)}% 벌어져 바로 회의합니다.` };
+    const name = this.names?.[x.market] || x.market.slice(4), w = ws?.has(x.market) ? { w: 1 } : {};
+    return { kind: 'upbit', ...w, focus: [{ market: x.market, name, lead: x, ...w }], who: 'DIANA', text: `📈 ${name}: 업비트가 1분 새 ${x.up1m > 0 ? '+' : ''}${x.up1m}% 먼저 올랐는데 빗썸은 ${x.bt1m > 0 ? '+' : ''}${x.bt1m}%예요. 두 거래소 가격 차이가 평소보다 ${(x.usualGapPct - x.gapPct).toFixed(2)}% 벌어져 바로 회의합니다.${w.w ? ' (📡 넓힌 감시 코인)' : ''}` };
   },
   // 🌏 바이낸스·빗썸 가격을 같이 받음 (15초마다): 지난 스캔 코인 + 보유 코인 (바이낸스 USDT 마켓에 있는 것만) + BTC(원화 환산용)
-  async binancePoll(now = Date.now()) {
+  async binancePoll(now = Date.now(), wide = true) {
     const bn = (this.bn ||= new BinanceLead());
     if (!bn.markets || now - bn.marketsAt > BINANCE.symbolsEveryMin * 60e3) { bn.markets = await bnSymbols({ now }); bn.marketsAt = now; }
-    const want = [...new Set(['KRW-BTC', ...this.st.positions.map(p => p.market), ...(this.st.watch?.coins || []).map(c => c.m)])].filter(m => bn.markets.has(m.slice(4))).slice(0, BINANCE.maxMarkets);
-    if (want.length < 2) return 0;
+    const full = [...new Set(['KRW-BTC', ...this.st.positions.map(p => p.market), ...(this.st.watch?.coins || []).map(c => c.m)])].filter(m => bn.markets.has(m.slice(4)));
+    const { base: want, extra } = this.wideFor('binance', full, m => bn.markets.has(m.slice(4)), BINANCE.maxMarkets, now, wide);
+    if (want.length < 2 && !extra.length) return 0;
+    const bp = bnPrices(want, { now }); // 예전 목록 요청 먼저
+    const xp = extra.length ? this.wideGet('binance', extra, now) : null; // 📡 넓힌 코인은 따로 (실패해도 예전 감시는 안 쉼)
     let usd;
-    try { usd = await bnPrices(want, { now }); } catch (e) { if (!e.quiet) bn.marketsAt = 0; throw e; } // 기호 목록이 바뀌었을 수 있음 → 다음에 다시 받음
+    try { usd = await bp; } catch (e) { if (!e.quiet) bn.marketsAt = 0; throw e; } // 기호 목록이 바뀌었을 수 있음 → 다음에 다시 받음
     const bts = await this.api.ticker(want);
     const krw = Object.fromEntries((bts || []).map(t => [t.market, +t.trade_price]));
+    const x = this.wideDone('binance', await xp, now);
+    if (x) { Object.assign(usd, x.px); Object.assign(krw, x.bt); }
     const conv = toKRW(usd, krw['KRW-BTC']);
     if (!conv) return 0;
     bn.push(now, conv, krw);
-    return want.length;
+    return want.length + (x ? extra.length : 0);
   },
   // 바이낸스가 먼저 오른 코인 → 앞당긴 회의 (업비트 선행과 같은 간격 · 같은 코인은 두 신호 합쳐 30분에 한 번)
   binanceEarly(now = Date.now()) {
     if (this.down || this.block(this.ph())) return null;
     if (!this.bn || now - this.st.lastCycle < 3 * 60e3 || now - (this.st.lastEarly || 0) < 5 * 60e3) return null;
-    const seen = (this.leadSeen ||= {}), held = new Set(this.st.positions.map(p => p.market));
-    const x = this.bn.leads(now).find(l => l.market !== 'KRW-BTC' && !held.has(l.market) && !(now - (seen[l.market] || 0) < BINANCE.cooldownMin * 60e3) && !(this.st.upBlock?.[l.market] > now));
+    const seen = (this.leadSeen ||= {}), held = new Set(this.st.positions.map(p => p.market)), ws = this.wideSet?.binance;
+    const x = this.bn.leads(now).find(l => l.market !== 'KRW-BTC' && !held.has(l.market) && !(now - (seen[l.market] || 0) < BINANCE.cooldownMin * 60e3) && !(this.st.upBlock?.[l.market] > now) && !(ws?.has(l.market) && l.n < WIDE.warmN)); // 📡 넓혀서 생긴 코인은 기록 20번 뒤부터
     if (!x) return null;
     seen[x.market] = now;
-    const name = this.names?.[x.market] || x.market.slice(4);
-    return { kind: 'binance', focus: [{ market: x.market, name, lead: x }], who: 'DIANA', text: `🌏 ${name}: 바이낸스가 1분 새 ${x.up1m > 0 ? '+' : ''}${x.up1m}% 먼저 올랐는데 빗썸은 ${x.bt1m > 0 ? '+' : ''}${x.bt1m}%예요. 두 거래소 가격 차이가 평소보다 ${(x.usualGapPct - x.gapPct).toFixed(2)}% 벌어져 바로 회의합니다.` };
+    const name = this.names?.[x.market] || x.market.slice(4), w = ws?.has(x.market) ? { w: 1 } : {};
+    return { kind: 'binance', ...w, focus: [{ market: x.market, name, lead: x, ...w }], who: 'DIANA', text: `🌏 ${name}: 바이낸스가 1분 새 ${x.up1m > 0 ? '+' : ''}${x.up1m}% 먼저 올랐는데 빗썸은 ${x.bt1m > 0 ? '+' : ''}${x.bt1m}%예요. 두 거래소 가격 차이가 평소보다 ${(x.usualGapPct - x.gapPct).toFixed(2)}% 벌어져 바로 회의합니다.${w.w ? ' (📡 넓힌 감시 코인)' : ''}` };
   },
   // 회의 자료: 바이낸스 대비 (BTC 환산이라 김프는 빠진 값)
   binanceInfo(m, now = Date.now()) {
