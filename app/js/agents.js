@@ -543,22 +543,24 @@ export async function runResearch(llm, ctx, io) {
     if (strong) io.say('ZEN', `${pick.name} 점수 ${top.total}점이 기준(${need}점)보다 ${STRONG.margin}점 넘게 높습니다. ⭐ 가산점: 이번엔 매수가 기본이고, 반대하려면 데이터로 확인된 구체적인 위험이 있어야 합니다.`);
     const strongRule = strong ? dyn(STRONG_RULE(top.total, need)) : '';
     // 🚩 선발대: 점수가 압도적이고 체결도 사는 쪽이면 토론 전에 엔진이 1/4을 먼저 삼 (조건 판단·주문은 엔진 코드, AI 0원)
-    if (sc && ctx.scout && top.total >= need + STRONG.margin) await ctx.scout(pick, top.total, need).catch(e => io.say('BLITZ', `선발대 매수 중 문제: ${e.message}`));
+    //  ⭐ 가산점이 꺼져 있으면(ctx.strongOn === false) 선발대도 쉼
+    if (sc && ctx.scout && ctx.strongOn !== false && top.total >= need + STRONG.margin) await ctx.scout(pick, top.total, need).catch(e => io.say('BLITZ', `선발대 매수 중 문제: ${e.message}`));
     const myEv = ev.filter(e => e.market === top.market || e.market === '*');
     const evText = myEv.map(e => `[${e.id}] ${e.text}`).join('\n');
     const lessons = io.recall(top.market, [v.regime, pick.f.trend1h === 'up' ? 'uptrend' : 'downtrend', ...sitTags(pick)]);
     const dataText = `대상: ${pick.name} (${pick.market})\n수치: ${cj(fmtPick(pick))}\n근거 목록:\n${evText}\n시장 분위기: ${v.regime}\n지난 거래에서 배운 점:\n${lessonsText(lessons)}`;
 
     // ⭐ 빠른 길: 점수가 기준 +1.5 이상(⭐)이면 강혁·동헌 토론과 도현 판정을 건너뛰고 성안 계획 → 리스크 팀 → 승우 최종으로
-    //  (성적표: ⭐ 점수대 1시간 뒤 +1.01%로 가장 좋았고, 도현 매수·관망 판정 뒤 결과는 차이가 없었음. ⭐가 실제로 안 맞으면 strongOn 이 자동으로 꺼져 이 길도 닫힘)
+    //  (만들 때 성적표: ⭐ 점수대 1시간 뒤 +1.01%로 가장 좋았고, 도현 매수·관망 판정 뒤 결과는 차이가 없었음. ⭐가 실제로 안 맞으면 strongOn 이 자동으로 꺼져 이 길도 닫힘)
     const fast = strong && ctx.cfg.strongFast !== false;
     const hist = []; let z, debate;
     if (fast) {
       debate = '(⭐ 압도적 점수라 토론·판정은 생략했습니다. 자료와 리스크 팀 의견으로 판단하세요)';
       z = { verdict: 'BUY', conviction: null, skipped: true, risk_codes: [], bull_best: '', bear_best: '',
-        thesis: `⭐ 애널리스트 팀 점수 ${top.total}점 (기준 ${need}점 + ${STRONG.margin} 이상). 기록상 이 점수대가 실제로 가장 많이 올랐음`,
+        // 기록에 대해선 주장하지 않음: ⭐ 기록이 15건 전이면 판단 전이라 기본으로 켜져 있음 (상태는 기록 탭 ⭐ 카드)
+        thesis: `⭐ 애널리스트 팀 점수 ${top.total}점 (기준 ${need}점 + ${STRONG.margin} 이상) · ⭐ 가산점 켜짐 (⭐ 점수대가 마이너스이거나 기준 근처보다 못하면 자동으로 꺼짐)`,
         key_evidence: myEv.slice(0, 5).map(e => e.id), invalidation: '손절가 이탈, 또는 체결이 매도 쪽으로 쏠리며 거래대금이 꺼짐', summary: '⭐ 압도적 점수: 토론·판정 생략' };
-      io.say('ZEN', `⭐ ${pick.name} 점수 ${top.total}점이 기준보다 ${STRONG.margin}점 넘게 높습니다. 기록상 이 점수대는 실제로 잘 올라서, 토론·판정 없이 성안 계획 → 리스크 팀 → 승우 최종으로 바로 갑니다.`);
+      io.say('ZEN', `⭐ ${pick.name} 점수 ${top.total}점이 기준보다 ${STRONG.margin}점 넘게 높고 ⭐ 가산점이 켜져 있어서, 토론·판정 없이 성안 계획 → 리스크 팀 → 승우 최종으로 바로 갑니다.`);
       note('ZEN', { summary: z.summary, sections: [{ h: `${pick.name} · ⭐ 빠른 길`, items: [{ t: '왜 생략했나', body: z.thesis }] }] });
     } else {
       // 3) BULL ↔ BEAR
@@ -725,11 +727,13 @@ export async function runResearch(llm, ctx, io) {
   }
   const win = results.find(r => passes(r, ctx));
   // ⭐ 1등을 사도, 다음 순위가 ⭐(기준 +1.5점, 위험 회피 날은 +2점) 이상이면 같은 기준으로 한 개 더 심사 (자리·손실 여유가 있을 때만)
+  //  ⭐ 가산점이 꺼져 있으면(ctx.strongOn === false) 심사도 안 함 (AI 0원) → 카드에 이유만
   const extras = [];
   if (win && ctx.extraOk) {
     const bar = extraBar(need, v.regime);
     for (const c of board.filter(b => b.total >= need && !results.some(r => r.market === b.market))) {
       if (extras.length >= EXTRA.max || c.total < bar) break;
+      if (ctx.strongOn === false) { notes[c.market] = `심사 안 함: ⭐ 추가 매수 쉬는 중 (${ctx.cfg.strongBonus === false ? '⚙에서 가산점 꺼짐' : '⭐ 점수대 성적이 안 좋아 가산점 꺼짐'})`; break; }
       const why = (ctx.extraWhy ? ctx.extraWhy(win.market) : !ctx.extraOk(win.market) ? '보유 자리·손실 여유 없음' : '') || reviewStop(1, ctx, Date.now() - t0, c, need);
       if (why) { notes[c.market] = `심사 안 함: ⭐ 추가 매수 후보지만 ${why}`; break; }
       io.say('ZEN', `${win.name}은(는) 통과했습니다. ${c.name}도 점수 ${c.total}로 ⭐ 기준(${bar}점)을 넘어 추가 매수 후보로 같은 기준으로 심사합니다.`);
@@ -832,10 +836,12 @@ export function waitBase(out, w, p, by, now, scalp) {
   const atr = scalp ? (out.pick?.sf?.m5?.atrPct || out.pick?.sim?.atr5 || 0.4) : (out.pick?.f?.atrPct || 1);
   const item = r => (r?.items || []).find(i => i.market === out.market) || null;
   const a = out.analysts || {};
+  // 📊 작전을 만든 회의 점수(점수판) · ⭐ 추가 매수 배수: 작전 가격에 와서 살 때도 바로 샀을 때와 같은 크기 규칙을 쓰게 (엔진 propose)
+  const tot = out.board?.find(b => b.market === out.market)?.total ?? out.meetTotal;
   return {
     market: out.market, name: out.name, entry: +w.toPrecision(8), ref: p, atrPct: atr, by, kind: 'dip', scalp: !!scalp,
     setAt: now, expiresAt: now + (scalp ? SCALP.waitMin : WAIT_MIN) * 60e3, regime: out.regime,
-    ...(scalp ? { conf: out.ace?.confidence ?? out.zen?.conviction ?? null, guardMult: out.guardMult ?? null } : {}),
+    ...(scalp ? { conf: out.ace?.confidence ?? out.zen?.conviction ?? null, guardMult: out.guardMult ?? null, ...(Number.isFinite(tot) ? { meetTotal: tot } : {}), ...(out.sizeX ? { sizeX: out.sizeX } : {}) } : {}),
     zen: out.zen && { thesis: out.zen.thesis, invalidation: out.zen.invalidation, key_evidence: out.zen.key_evidence, conviction: out.zen.conviction, summary: out.zen.summary },
     bull: (out.debate || []).filter(d => d.who === 'BULL').map(d => d.text).pop() || '',
     bear: (out.debate || []).filter(d => d.who === 'BEAR').map(d => d.text).pop() || '',

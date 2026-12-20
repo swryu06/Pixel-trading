@@ -121,7 +121,7 @@ export async function scorePredictions(api, cfg, now = Date.now()) {
   const ps = preds();
   const due = ps.filter(p => p.ret == null && now - Date.parse(p.at) >= p.horizonH * 3600e3);
   const xn = await scoreTeamExit(api, ps, now);
-  if (!due.length) { if (xn) save('preds', ps); return xn; }
+  if (!due.length) { if (xn) saveScored(ps); return xn; }
   const rt = (cfg.feePct + cfg.slippagePct) * 2;
   const byM = {};
   for (const p of due) (byM[p.market] ||= []).push(p);
@@ -160,8 +160,16 @@ export async function scorePredictions(api, cfg, now = Date.now()) {
     if (m != null) p.ex = ex;
     p.hit = p.verdict === 'UP' ? (ex > 0.2 ? true : ex < -0.2 ? false : null) : (ex < -0.2 ? true : ex > 0.2 ? false : null);
   }
-  save('preds', ps);
+  saveScored(ps);
   return n;
+}
+// 💾 채점한 예측 저장: 봉을 받는 동안(await) 회의가 새 예측(점수판 TEAM 등)을 남겼을 수 있음 → 지금 목록을 다시 읽어
+//  채점한 줄만 (같은 출처·코인·시각·채점 시점) 바꿔 끼움. 그사이 새로 생긴 줄은 그대로, 그사이 개수 한도로 빠진 줄은 다시 안 넣음
+const predKey = p => `${p.src}|${p.market}|${p.at}|${p.horizonH}`;
+function saveScored(ps) {
+  const mine = new Map();
+  for (const p of ps) { const k = predKey(p); if (!mine.has(k)) mine.set(k, []); mine.get(k).push(p); }
+  save('preds', preds().map(p => mine.get(predKey(p))?.shift() ?? p));
 }
 export const SCORE5 = { maxH: 2, minMk: 3 };
 
@@ -492,6 +500,13 @@ export function scoreBands(cfg, last = 600, list = preds()) {
   return { ...b, above, r, gap, trust, off, why, n: ps.length, xr: { ...xb, use: useX } };
 }
 export const strongOn = cfg => cfg.strongBonus !== false && !scoreBands(cfg).off;
+// ⭐ 기록 탭 '⭐ 점수대별 실제 수익' 카드의 가산점 상태 줄 (글자만, 화면에서 이스케이프)
+//  ⚙ 끔이면 한 줄 · 자동 꺼짐이면 이유 + 같이 쉬는 ⭐ 전용 기능 · 켜짐이면 이유만
+export const STAR_ONLY = '⭐ 전용 기능(빠른 길·전액 크기·2등 추가 매수·재회의·선발대)';
+export function starLines(cfg, bd = scoreBands(cfg)) {
+  if (cfg.strongBonus === false) return [`⭐ 가산점 꺼짐 (⚙) → ${STAR_ONLY}도 쉼 · ⚙에서 켜면 ⭐ 성적대로 다시 판단`];
+  return bd.off ? [bd.why, `⭐ 가산점 꺼짐 → ${STAR_ONLY}도 쉼 · ⭐ 성적이 플러스이고 기준 근처보다 나아지면 자동으로 다시 켜짐`] : [bd.why];
+}
 
 // 직원별 AI 비용 (날짜별, 최근 30일)
 export function addCost(date, who, krw) {
