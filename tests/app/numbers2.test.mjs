@@ -9,7 +9,7 @@ const B = await import('../../app/js/bithumb.js');
 const MC = await import('../../app/js/mcap.js');
 const N = await import('../../app/js/numbers.js');
 const NN = await import('../../app/js/newnums.js');
-const { cgGate } = await import('../../app/js/community.js');
+const { cgGate, _resetCg, cgHold, cgSaw, CGQ } = await import('../../app/js/community.js');
 const { leviItem, leviCode, d5Line } = await import('../../app/js/codecrew.js');
 const { kitRows } = await import('../../app/js/kit.js');
 const { jobRows } = await import('../../app/js/jobs.js');
@@ -257,24 +257,28 @@ function cgFetch(log, pages, { status = 200 } = {}) {
     return { ok: true, status: 200, json: async () => pages[+url.searchParams.get('page')] ?? [] };
   };
 }
-const fresh = () => { mem.clear(); MC._resetMcap(); cgGate.last = 0; cgGate.until = 0; };
+const fresh = () => { mem.clear(); MC._resetMcap(); _resetCg(); };
 
-test('📊 시총 받기: 4쪽을 15초 넘게 띄워 · 6시간에 한 번 · 영민과 같은 간격 · 빗썸 목록을 모르면 안 받음 · 폰에 짧게 저장', async () => {
+test('📊 시총 받기: 4쪽을 20초씩 띄워 (CoinGecko 공용 문 하나) · 켠 직후 60초 쉼 · 6시간에 한 번 · 빗썸 목록을 모르면 안 받음 · 폰에 짧게 저장', async () => {
   fresh();
   const log = [], f = cgFetch(log, { 1: PAGE1, 2: PAGE2 }), T = NOW;
   assert.equal((await MC.mcapTick({ now: T, fetchImpl: f, keep: null })).why, 'nokeep'); assert.equal(log.length, 0);
+  cgHold(T - 30e3); // 앱을 30초 전에 켬 → 30초 더 쉼 (회의 자료 먼저 · 한꺼번에 안 몰림)
+  assert.equal((await MC.mcapTick({ now: T, fetchImpl: f, keep: KEEP })).why, 'cg', '켠 직후 60초');
+  _resetCg();
   const a = await MC.mcapTick({ now: T, fetchImpl: f, keep: KEEP });
   assert.deepEqual([a.did, a.page, a.n], [true, 1, 3]); assert.equal(log.length, 1);
-  assert.equal((await MC.mcapTick({ now: T + 10e3, fetchImpl: f, keep: KEEP })).why, 'gap', '15초 안 됨');
-  assert.equal((await MC.mcapTick({ now: T + 16e3, fetchImpl: f, keep: () => KEEP })).page, 2, '함수로 줘도 됨');
+  assert.equal(CGQ.gapMs, 20e3);
+  assert.equal((await MC.mcapTick({ now: T + 16e3, fetchImpl: f, keep: KEEP })).why, 'gap', '20초 안 됨');
+  assert.equal((await MC.mcapTick({ now: T + 21e3, fetchImpl: f, keep: () => KEEP })).page, 2, '함수로 줘도 됨');
   // 영민(community.js)이 방금 CoinGecko 를 불렀으면 기다림
-  cgGate.last = T + 30e3;
-  assert.equal((await MC.mcapTick({ now: T + 35e3, fetchImpl: f, keep: KEEP })).why, 'gap');
-  assert.equal((await MC.mcapTick({ now: T + 46e3, fetchImpl: f, keep: KEEP })).page, 3);
-  assert.equal((await MC.mcapTick({ now: T + 62e3, fetchImpl: f, keep: [...KEEP] })).page, 4, '배열도 됨');
-  assert.equal((await MC.mcapTick({ now: T + 80e3, fetchImpl: f, keep: KEEP })).why, 'fresh');
+  cgGate.last = T + 40e3;
+  assert.equal((await MC.mcapTick({ now: T + 55e3, fetchImpl: f, keep: KEEP })).why, 'gap');
+  assert.equal((await MC.mcapTick({ now: T + 61e3, fetchImpl: f, keep: KEEP })).page, 3);
+  assert.equal((await MC.mcapTick({ now: T + 82e3, fetchImpl: f, keep: [...KEEP] })).page, 4, '배열도 됨');
+  assert.equal((await MC.mcapTick({ now: T + 103e3, fetchImpl: f, keep: KEEP })).why, 'fresh');
   assert.equal(log.length, 4); assert.deepEqual(log.map(u => new URL(u).searchParams.get('page')), ['1', '2', '3', '4']);
-  assert.ok(cgGate.last >= T + 62e3, '시총 요청도 공용 간격에 남김');
+  assert.ok(cgGate.last >= T + 82e3, '시총 요청도 공용 간격에 남김'); assert.equal(cgGate.who, 'mcap');
   assert.equal((await MC.mcapTick({ now: T + 5.9 * 3600e3, fetchImpl: f, keep: KEEP })).why, 'fresh');
   assert.equal((await MC.mcapTick({ now: T + 6 * 3600e3 + 1, fetchImpl: f, keep: KEEP })).page, 1, '6시간 지나면 1쪽부터 다시');
   // 폰 저장: 빗썸 기호만 · 짧게
@@ -301,8 +305,16 @@ test('📊 시총 실패: 오류 응답·네트워크 오류 → 못 받음 + 10
   fresh();
   const lim = cgFetch(log, {}, { status: 429 });
   await MC.mcapTick({ now: T, fetchImpl: lim, keep: KEEP });
-  assert.ok(cgGate.until >= T + 2 * 60e3);
+  assert.ok(cgGate.until >= T + 2 * 60e3); assert.equal(cgGate.hits, 1);
   assert.equal((await MC.mcapTick({ now: T + 20 * 60e3, fetchImpl: ok, keep: KEEP })).why, 'wait', '30분 쉼');
+  // 429 는 공용 문 전체가 쉼: 두 배씩 (2 → 4 → 8 → 16 → 30분까지) · Retry-After 가 더 길면 그만큼 · 성공하면 처음부터
+  _resetCg();
+  for (const [i, m] of [[1, 2], [2, 4], [3, 8], [4, 16], [5, 30], [6, 30]]) { cgSaw(429, T); assert.equal(cgGate.hits, i); assert.equal(cgGate.until, T + m * 60e3, `${i}번째`); }
+  _resetCg(); cgSaw(429, T, '600'); assert.equal(cgGate.until, T + 10 * 60e3, 'Retry-After 600초');
+  cgSaw(200, T + 11 * 60e3); assert.equal(cgGate.hits, 0);
+  _resetCg(); cgGate.until = T + 5 * 3600e3; // 폰 시계가 뒤로 감 → 옛 쉼이 몇 시간 막지 않음
+  MC._resetMcap(); mem.clear();
+  assert.equal((await MC.mcapTick({ now: T, fetchImpl: ok, keep: KEEP })).n, 3);
   fresh();
   const net = async () => { throw new TypeError('Failed to fetch'); };
   assert.ok((await MC.mcapTick({ now: T, fetchImpl: net, keep: KEEP })).err);
@@ -319,7 +331,7 @@ test('📊 시총 실패: 오류 응답·네트워크 오류 → 못 받음 + 10
 test('📊 시총 기호 겹침: 영문 이름 같은 것 → 없으면 시총 큰 것 · 겹친 수 표시 · 같은 코인이 두 쪽에 있으면 새 것 하나 · 48시간 지나면 안 씀', async () => {
   fresh();
   const log = [], f = cgFetch(log, { 1: PAGE1, 2: PAGE2 }), T = NOW;
-  await MC.mcapTick({ now: T, fetchImpl: f, keep: KEEP }); await MC.mcapTick({ now: T + 16e3, fetchImpl: f, keep: KEEP });
+  await MC.mcapTick({ now: T, fetchImpl: f, keep: KEEP }); await MC.mcapTick({ now: T + 21e3, fetchImpl: f, keep: KEEP });
   const big = MC.mcapOf('KRW-ONE', '', T + 20e3), named = MC.mcapOf('ONE', 'Harmony', T + 20e3);
   assert.equal(big.mcB, 10000); assert.equal(big.amb, 2, '시총 큰 BigONE');
   assert.equal(named.mcB, 3000); assert.equal(named.amb, 2, '영문 이름이 같은 Harmony');
@@ -330,8 +342,8 @@ test('📊 시총 기호 겹침: 영문 이름 같은 것 → 없으면 시총 �
   assert.equal(MC.mcapStatus(T + 20e3).amb, 1);
   // BTC 가 2쪽에도 (순위가 바뀐 뒤 받은 쪽): 겹침 아님 · 새 값
   const moved = cgFetch(log, { 3: [cgRow({ id: 'bitcoin', symbol: 'btc', name: 'Bitcoin', market_cap: 2.8e15, circulating_supply: 19800000, total_supply: 21000000, max_supply: 21000000, fully_diluted_valuation: 2.97e15 })] });
-  await MC.mcapTick({ now: T + 40e3, fetchImpl: moved, keep: KEEP });
-  const btc = MC.mcapOf('KRW-BTC', 'Bitcoin', T + 41e3);
+  await MC.mcapTick({ now: T + 42e3, fetchImpl: moved, keep: KEEP }); // (2쪽 뒤 20초 · 공용 문)
+  const btc = MC.mcapOf('KRW-BTC', 'Bitcoin', T + 43e3);
   assert.equal(btc.amb, 0); assert.equal(btc.mcB, 28000000);
   assert.equal(MC.mcapOf('KRW-BTC', '', T + 49 * 3600e3), null, '48시간 넘은 자료는 안 씀');
 });

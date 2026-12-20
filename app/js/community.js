@@ -11,30 +11,71 @@ const FNG = 'https://api.alternative.me/fng/?limit=2';
 const TTL = { fng: 60 * 60e3, trend: 10 * 60e3, coin: 30 * 60e3 };
 const cache = { fng: null, trend: null, coin: new Map(), ids: new Map() };
 
-// 🦎 CoinGecko 공용 간격 (무료 요청 한도 · 📊 시총 mcap.js 와 같이 씀): 마지막 요청 시각 · 429(한도) 뒤 쉴 때까지
-export const cgGate = { last: 0, until: 0 };
-async function getJSON(url, fetchImpl) {
-  const cg = url.startsWith(CG);
-  if (cg) { cgGate.last = Date.now(); cgLast = Date.now(); } // 🦎 📊 시총 · 🧩 테마 목록과 같은 간격
-  const r = await fetchImpl(url, { cache: 'no-store', signal: AbortSignal.timeout(8000) });
-  if (!r.ok) { if (cg && r.status === 429) cgGate.until = Date.now() + 2 * 60e3; throw new Error(`HTTP ${r.status}`); }
+// 🦎 CoinGecko 공용 문 하나 (무료 요청 한도 · 키 없음): 영민 회의 자료(이 파일) · 📊 시총(mcap.js) · 🧩 테마 목록(themelane.js)이 모두 이 문으로
+//  · 배경 요청(시총 쪽 · 테마 목록)은 CGQ.gapMs(20초)에 한 번만 · 기다리지 않음: 차례가 아니면 그 틱은 건너뜀 (cgFree → cgJSON / cgTake)
+//    → 시총 4쪽 · 테마 16개가 켜자마자 몰리지 않고 20초에 하나씩 · 앱을 켠 뒤 CGQ.bootMs(60초)는 배경 요청 안 함 (엔진 start → cgHold)
+//  · 회의 자료(인기 검색 · 코인 검색·투표)는 회의를 기다리게 하지 않으려 간격을 안 기다리지만, 부른 시각을 남겨 배경 요청이 그 뒤 20초 비켜 줌
+//  · 429(한도)는 누가 받든 모두 쉼: 2분 → 4 → 8 → 16 → 30분 (Retry-After 가 더 길면 그만큼 · 30분까지) · 쉬는 동안 회의 자료도 안 부름(모름 = 0점) · 한 번 성공하면 다시 2분부터
+//  하루 요청 수 (최악 계산):
+//   배경 평소 = 시총 4쪽 × 하루 4번(6시간) 16 + 테마 16개 × 하루 한 번 16 = 32번
+//   배경 최악 (계속 실패 · 429 아님) = 시총 10분마다 1번 144 + 테마 16개 × 1시간마다 384 = 528번 (20초 간격이라 하루 4,320번을 넘을 수 없음)
+//   회의 자료 = 인기 검색 10분 캐시 → 최대 144번 + 후보마다 투표 30분 캐시(+ 처음 한 번 검색 · 앱 켜 있는 동안 기억)
+//    → 회의 n번 × 후보 k개면 최대 n × 2k (스캘핑 하루 약 39번 × 3개 ≈ 234번 · 같은 코인이 30분 안에 다시 오면 0번)
+//   합계 평소 ≈ 32 + 144 + 234 ≈ 410번/일 이하 · 최악 ≈ 528 + 144 + 234 ≈ 906번/일 (1분에 약 0.6번)
+export const CG_BASE = CG;
+export const CGQ = Object.freeze({ gapMs: 20e3, bootMs: 60e3, back0Ms: 2 * 60e3, backMaxMs: 30 * 60e3, timeoutMs: 8e3, skewMs: 60e3 });
+export const CG_GAP_MS = CGQ.gapMs;
+// last: 마지막 CoinGecko 요청 시각 (누가 했든) · until: 429 뒤 모두 쉴 때까지 · hits: 연속 429 수 · from: 켠 직후 배경 요청 안 할 때까지 · who: 마지막 배경 요청
+export const cgGate = { last: 0, until: 0, hits: 0, from: 0, who: '' };
+// 폰 시계가 뒤로 가면(시간 바뀜) 옛 값이 오래 막지 않게: 지금보다 한참 뒤 값은 없는 것으로
+const ahead = (t, now, max) => t > now + max;
+// 배경 요청을 못 하는 이유 ('' = 됨): 'cg' 429 쉼 · 'boot' 켠 직후 · 'gap' 20초 안
+export function cgWhy(now = Date.now()) {
+  const g = cgGate;
+  if (now < (g.until || 0) && !ahead(g.until, now, CGQ.backMaxMs + CGQ.skewMs)) return 'cg';
+  if (now < (g.from || 0) && !ahead(g.from, now, CGQ.bootMs + CGQ.skewMs)) return 'boot';
+  if (now - (g.last || 0) < CGQ.gapMs && !ahead(g.last, now, CGQ.skewMs)) return 'gap';
+  return '';
+}
+export const cgFree = (now = Date.now()) => !cgWhy(now);
+export const cgLastAt = () => cgGate.last;
+export const cgResting = (now = Date.now()) => now < (cgGate.until || 0) && !ahead(cgGate.until, now, CGQ.backMaxMs + CGQ.skewMs);
+// 차례 잡기 (부르기 직전): 시각을 남김
+export function cgTake(who = '', now = Date.now()) { cgGate.last = Math.max(ahead(cgGate.last, now, CGQ.skewMs) ? 0 : cgGate.last || 0, now); cgGate.who = who; }
+// 응답 보기: 429 → 모두 쉼 (두 배씩 · 30분까지 · Retry-After 초) · 성공 → 다시 2분부터 · 그 밖의 오류는 쉼 안 늘림
+export function cgSaw(status, now = Date.now(), retryAfter = null) {
+  if (status === 429) {
+    cgGate.hits = Math.min(10, (cgGate.hits || 0) + 1);
+    const ra = Number.isFinite(+retryAfter) && +retryAfter > 0 ? +retryAfter * 1e3 : 0;
+    const ms = Math.min(CGQ.backMaxMs, Math.max(CGQ.back0Ms * 2 ** (cgGate.hits - 1), ra));
+    cgGate.until = Math.max(cgResting(now) ? cgGate.until : 0, now + ms);
+  } else if (status >= 200 && status < 300) cgGate.hits = 0;
+}
+// 켠 직후 배경 요청 쉬기 (엔진 start): 회의 자료가 먼저 · 시총·테마가 같이 몰리지 않게
+export function cgHold(now = Date.now(), ms = CGQ.bootMs) { cgGate.from = Math.max(ahead(cgGate.from, now, CGQ.bootMs + CGQ.skewMs) ? 0 : cgGate.from || 0, now + ms); }
+const retryOf = r => { try { return r?.headers?.get?.('retry-after') ?? null; } catch { return null; } };
+const sigT = ms => (typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(ms) } : {});
+// 배경 요청 하나 (차례가 아니면 부르지 않고 null · 기다리지 않음) · 응답이 오류면 던짐 (429면 모두 쉼)
+export async function cgJSON(path, fetchImpl = globalThis.fetch.bind(globalThis), now = Date.now(), who = '') {
+  if (!cgFree(now)) return null;
+  cgTake(who, now);
+  const r = await fetchImpl(CG + path, { cache: 'no-store', credentials: 'omit', ...sigT(CGQ.timeoutMs) });
+  cgSaw(r?.status ?? (r?.ok ? 200 : 0), now, retryOf(r));
+  if (!r?.ok) throw new Error(`HTTP ${r?.status}`);
   return r.json();
 }
-// 🧩 CoinGecko 공용 간격 (무료 한도 ≈ 1분에 몇 번): 회의 때 영민이 부른 것 · 테마 목록 받기 모두 마지막 부른 시각을 같이 씀
-//  cgFree: 마지막 CoinGecko 요청 뒤 CG_GAP_MS 지났나 · cgJSON: 간격이 안 됐으면 부르지 않고 null (기다리지 않음) · 됐으면 부르고 시각을 남김
-export const CG_BASE = CG, CG_GAP_MS = 20e3;
-let cgLast = 0;
-export const cgLastAt = () => cgLast;
-export const cgFree = (now = Date.now()) => !(now - cgLast < CG_GAP_MS) || cgLast > now + 60e3; // 시계가 뒤로 갔으면(폰 시간 바뀜) 막지 않음
-export async function cgJSON(path, fetchImpl = globalThis.fetch.bind(globalThis), now = Date.now()) {
-  if (!cgFree(now)) return null;
-  cgLast = now;
-  const r = await fetchImpl(CG + path, { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(8000) });
-  cgLast = Math.max(cgLast, now);
+export function _resetCg() { Object.assign(cgGate, { last: 0, until: 0, hits: 0, from: 0, who: '' }); }
+async function getJSON(url, fetchImpl) {
+  const cg = url.startsWith(CG), now = Date.now();
+  if (cg) {
+    if (cgResting(now)) throw new Error('CoinGecko 요청 한도로 잠시 쉼'); // 429 뒤: 회의 자료도 안 부름 (모름 = 0점)
+    cgTake('meet', now); // 🦎 배경 요청(📊 시총 · 🧩 테마 목록)이 20초 비켜 줌
+  }
+  const r = await fetchImpl(url, { cache: 'no-store', ...sigT(CGQ.timeoutMs) });
+  if (cg) cgSaw(r?.status ?? (r?.ok ? 200 : 0), Date.now(), retryOf(r));
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   return r.json();
 }
-export function _resetCg() { cgLast = 0; }
 const fresh = (x, ttl, now) => x && now - x.at < ttl;
 
 export async function fearGreed(fetchImpl, now = Date.now()) {

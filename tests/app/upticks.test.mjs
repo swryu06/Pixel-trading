@@ -14,7 +14,7 @@ const { INSPECTORS, tCrit } = await import('../../app/js/inspect.js');
 const read = f => readFileSync(new URL('../../' + f, import.meta.url), 'utf8');
 const { UBT, ubOf } = U;
 const TICKS_URL = m => `https://api.upbit.com/v1/trades/ticks?market=${m}&count=200`;
-const reset = () => { U._resetUbt(); _resetUpbit(); for (const k of ['upGate', 'ubArm']) mem.delete('pt.' + k); };
+const reset = () => { U._resetUbt(); _resetUpbit(); for (const k of ['upGate', 'ubArm', 'ubLog']) mem.delete('pt.' + k); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // 업비트 /v1/trades/ticks 실제 모양 (새 것부터 · 필드 그대로)
@@ -240,7 +240,20 @@ test('🧾 그림자 U (실전 문턱 안 바뀜): U 마다 남김·걸렀을 �
   const g = U.ubProof(bad, rt, 50);
   assert.equal(g.n, 24); assert.equal(g.B, 12); assert.equal(g.crit, tCrit(0.01 / 5, 11)); assert.equal(g.ok, true, JSON.stringify(g));
   assert.equal(U.ubProof(bad, rt, 45).n, 0, 'b ≥ U 는 걸렀을 것이 아님');
-  assert.equal(U.ubProof(gateRows(9, 3, () => ({ ok: true, ret: -0.6, ub: { b: 45 } })), rt, 50).ok, false, '9일');
+  assert.equal(U.UBT.minDays, 8);
+  assert.equal(U.ubProof(gateRows(7, 3, () => ({ ok: true, ret: -0.6, ub: { b: 45 } })), rt, 50).ok, false, '7일');
+  // 증명 재료 'ubLog': 🚧 기록(300건)에서 밀려나도 남음 · 업비트 선행 · 통과 · 채점 · 체결 쏠림 있는 것만 · 같은 신호 한 번 · 짧은 줄 · 400건까지
+  assert.equal(U.ubFold(bad).length, 24);
+  const gl = U.ubProof([], rt, 50, U.UBT, U.ubLog());
+  assert.equal(gl.n, g.n); assert.equal(gl.t, g.t); assert.equal(gl.ok, true, '🚧 기록이 비어도 모은 재료로 같은 증명');
+  assert.equal(U.ubProof(bad, rt, 50, U.UBT, U.ubLog()).n, g.n, '겹치면 한 번만');
+  const folded = U.ubFold([...bad, ...list]);
+  assert.equal(folded.length, 24 + 2, '통과한 업비트 선행 (A · B) 더함 · 같은 신호 다시 안 넣음');
+  assert.deepEqual(folded.find(r => r[1] === 'KRW-B'), [2, 'KRW-B', 40, -0.5]);
+  assert.ok(JSON.stringify(U.ubLog()).length / 26 < 45, '한 줄 45자 안');
+  U.ubFold(gateRows(500, 1, () => ({ ok: true, ret: -0.1, ub: { b: 45 } })));
+  assert.equal(U.ubLog().length, U.UBT.logKeep); assert.equal(U.UBT.logKeep, 400);
+  reset();
   assert.equal(U.ubProof(gateRows(12, 2, (d, j) => ({ ok: true, ret: 0.5 + j * 0.1, ub: { b: 45 } })), rt, 50).ok, false, '걸렀으면 손해였음');
   // 같은 코인 60분 안 = 한 묶음
   const twin = [{ at: 0, kind: 'upbit', m: 'KRW-A', ok: true, ret: -1, ub: { b: 40 } }, { at: 30 * 60e3, kind: 'upbit', m: 'KRW-A', ok: true, ret: -1, ub: { b: 40 } }, { at: 31 * 60e3, kind: 'upbit', m: 'KRW-B', ok: true, ret: -1, ub: { b: 40 } }];

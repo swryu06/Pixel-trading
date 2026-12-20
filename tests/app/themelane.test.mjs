@@ -8,7 +8,7 @@ globalThis.localStorage = { getItem: k => mem.has(k) ? mem.get(k) : null, setIte
 const S = await import('../../app/js/store.js');
 const J = await import('../../app/js/journal.js');
 const T = await import('../../app/js/themelane.js');
-const { cgFree, cgLastAt, _resetCg, trending, _reset: resetCommunity } = await import('../../app/js/community.js');
+const { cgFree, cgWhy, cgLastAt, _resetCg, cgSaw, cgGate, trending, _reset: resetCommunity } = await import('../../app/js/community.js');
 const { scoreFast } = await import('../../app/js/fastlane.js');
 const { scalpPlan, atrPctOf } = await import('../../app/js/sim.js');
 const { bars5 } = await import('../../app/js/newswatch.js');
@@ -69,9 +69,12 @@ test('🧩 받기: CoinGecko 20초 간격(영민 회의 자료와 같이 씀) ·
   const mi = T.mapInfo(T.themeMap(), t0 + 43e3);
   assert.equal(mi.n, 2); assert.equal(mi.fail, 1); assert.equal(mi.err, 'HTTP 429');
   assert.notEqual(T.themeDueId(T.themeMap(), t0 + 30 * 60e3), 'artificial-intelligence', '1시간 안엔 다른 테마부터');
+  // 429 는 CoinGecko 공용 문 전체가 2분 쉼 (📊 시총 · 영민 회의 자료도)
+  assert.equal(cgFree(t0 + 63e3), false); assert.equal(cgWhy(t0 + 63e3), 'cg');
+  assert.equal(await T.themeFetch(LISTED, { fetchImpl, now: t0 + 63e3 }), null, '쉬는 중엔 안 부름');
   // 모양이 다름 (배열 아님)
   reply = () => ({ ok: true, json: async () => ({ error: 'category not found' }) });
-  const r4 = await T.themeFetch(LISTED, { fetchImpl, now: t0 + 63e3 });
+  const r4 = await T.themeFetch(LISTED, { fetchImpl, now: t0 + 42e3 + 2 * 60e3 + 1e3 });
   assert.equal(r4.ok, false); assert.equal(r4.err, '모양이 다름');
   // 나머지 다 받기 → 하루 안엔 받을 것 없음 · 하루 지나면 가장 오래된 것부터
   reply = () => ({ ok: true, json: async () => CAT_L1 });
@@ -90,6 +93,17 @@ test('🧩 받기: CoinGecko 20초 간격(영민 회의 자료와 같이 씀) ·
   mem.delete('pt.themeMap');
   assert.equal(await T.themeFetch(LISTED, { fetchImpl, now: Date.now() }), null);
   assert.equal(urls.length, n0);
+  // 429 뒤엔 영민 회의 자료도 안 부름 (누가 받든 모두 쉼 · 모름 = 0점) · 회의 자료는 간격을 안 기다림 (회의를 늦추지 않음)
+  _resetCg(); resetCommunity(); cgSaw(429, Date.now());
+  let calls = 0; const cg = async () => { calls++; return { ok: true, status: 200, json: async () => ({ coins: [] }) }; };
+  await assert.rejects(trending(cg), /쉼/); assert.equal(calls, 0);
+  _resetCg(); resetCommunity(); cgGate.last = Date.now();
+  await trending(cg); assert.equal(calls, 1, '배경 요청 20초 안이어도 회의 자료는 바로');
+  // 공용 문은 하나: 📊 시총 · 🧩 테마가 같은 cgGate 를 씀 (따로 간격 장치 없음) · 엔진을 켜면 60초 배경 요청 쉼
+  assert.match(read('js/mcap.js'), /import \{ cgWhy, cgTake, cgSaw \} from '\.\/community\.js'/); assert.doesNotMatch(read('js/mcap.js'), /gapMs/);
+  assert.match(read('js/themelane.js'), /cgJSON\(`\/coins\/markets\?vs_currency=krw&category=.*'theme'\)/);
+  assert.match(read('js/engine.js'), /start\(\) \{\n\s+if \(this\.timer\) return;\n\s+try \{ cgHold\(\); \}/);
+  assert.equal((read('js/community.js').match(/let cgLast|cgGate = \{/g) || []).length, 1, '간격 장치 하나');
 });
 
 // ── 1분 전체 시세 (16번 · 1분 간격 · 마지막 = 10초 전) · r: { m: 15분 등락 % }
@@ -173,7 +187,7 @@ const logOf = (days, k, net, pv = 1, from = DAY0) => {
   return out;
 };
 
-test('🧩 관문: 같은 테마 60분 = 한 묶음 · 20묶음↑ · 10일↑ · 날짜 t ≥ 기준(p 0.01) · 앞뒤 절반 + · 안 자른 평균 + · 이 버전만', () => {
+test('🧩 관문: 같은 테마 60분 = 한 묶음 · 20묶음↑ · 8일↑ · 날짜 t ≥ 기준(p 0.01) · 앞뒤 절반 + · 안 자른 평균 + · 이 버전만', () => {
   const cl = T.themeRows([{ at: 0, th: 'a', net: 1, pv: 1 }, { at: 50 * 60e3, th: 'a', net: 3, pv: 1 }, { at: 100 * 60e3, th: 'a', net: -1, pv: 1 }, { at: 400 * 60e3, th: 'a', net: 0.2, pv: 1 }, { at: 10e3, th: 'b', net: 0.5, pv: 1 }, { at: 20e3, th: 'b', net: 9, pv: 2 }, { at: 30e3, th: 'b', net: null, pv: 1 }], 1);
   assert.equal(cl.length, 3, '이어지는 같은 테마는 한 묶음');
   assert.deepEqual(cl[0], { t: 0, n: 3, w: (1 + 2.5 - 1) / 3, y: 1 }, '자르기 −2~+2.5');
@@ -181,7 +195,23 @@ test('🧩 관문: 같은 테마 60분 = 한 묶음 · 20묶음↑ · 10일↑ �
   const g = T.laneProof(T.themeRows(good, 1));
   assert.equal(g.n, 24); assert.equal(g.B, 12); assert.equal(g.crit, tCrit(0.01, 11)); assert.ok(g.t >= g.crit, `t ${g.t}`); assert.equal(g.ok, true);
   assert.equal(T.laneProof(T.themeRows(good, 2)).n, 0, '다른 버전 기록은 안 셈');
-  assert.equal(T.laneProof(T.themeRows(logOf(9, 3, () => 0.3), 1)).ok, false, '9일');
+  assert.equal(T.THEME.minDays, 8);
+  assert.equal(T.laneProof(T.themeRows(logOf(7, 3, () => 0.3), 1)).ok, false, '7일');
+  const g8 = T.laneProof(T.themeRows(logOf(8, 3, (d, j) => 0.3 + ((d + j) % 3) * 0.05), 1));
+  assert.equal(g8.B, 8); assert.equal(g8.crit, tCrit(0.01, 7)); assert.equal(g8.ok, true, '8일 (기준 t 가 더 높음)');
+  // 🗜 오래된 채점 끝난 줄은 증명에 쓰는 칸만 (최근 60건 · 채점 전 줄은 그대로) → 같은 자리로 1,000건 · 증명 숫자는 그대로
+  const big = logOf(90, 12, (d, j) => 0.3 + ((d * 7 + j * 3) % 5 - 2) * 0.05).map(e => ({ ...e, m: 'KRW-ABCD', px: 1234.5678, sp: 0.081, ld: ['AAA', 'BBB', 'CCC'], lu: [2.1, 1.8, 1.6], lr: 0.12, md: 0.7, a: 1, net: +(e.net - 0.0004).toFixed(3), xw: 'target', sl: 0.71 })); // 실제 줄 모양 (themeWatch · scoreTheme)
+  big[100] = { ...big[100], net: null }; delete big[100].net; // 채점 전 (오래돼도 그대로)
+  const cmp = T.themeCompact(big);
+  assert.equal(cmp.length, T.THEME.keep); assert.equal(T.THEME.keep, 1000);
+  const tail = cmp.slice(-T.THEME.full), head = cmp.slice(0, -T.THEME.full);
+  assert.ok(tail.every(e => 'ld' in e), '최근 60건은 다'); assert.ok(head.every(e => !('ld' in e) || e.net == null));
+  assert.deepEqual(Object.keys(head[0]).sort(), ['at', 'net', 'pv', 'th']);
+  const kept = big.slice(-1000);
+  assert.deepEqual(T.laneProof(T.themeRows(cmp, 1)), T.laneProof(T.themeRows(kept, 1)), '증명 숫자 같음');
+  const len = a => JSON.stringify(a).length;
+  assert.ok(len(cmp) <= len(big.slice(-400)) * 1.05, `1,000건 ${len(cmp)}자 ≤ 예전 400건 ${len(big.slice(-400))}자`);
+  assert.ok('ld' in cmp.find(e => e.at === big[100].at && e.m === big[100].m), '채점 전 줄은 안 줄임');
   assert.equal(T.laneProof(T.themeRows(logOf(12, 1, () => 0.3), 1)).ok, false, '묶음 12개');
   assert.equal(T.laneProof(T.themeRows(logOf(12, 2, d => (d < 6 ? -0.1 : 0.9)), 1)).ok, false, '앞 절반 −');
   const spike = T.themeRows(logOf(12, 4, (d, j) => (d === 0 && j === 0 ? -200 : 0.3 + (d % 3) * 0.02)), 1);

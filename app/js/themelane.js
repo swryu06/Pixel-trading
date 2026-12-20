@@ -1,17 +1,19 @@
 // 🧩 테마 동반 상승 (영민 VIBE · 코드 · AI 0원 · 그림자 먼저 → 증명되면 회의만 · 직접 안 삼)
 //  왜: 같은 테마(레이어1 · AI · 밈 …) 코인 몇 개가 먼저 오르면 덜 오른 같은 테마 코인이 뒤따라 오르는지 — 앱 제 기록으로 확인
 //  테마 목록: CoinGecko 분류(THEMES 16개) → /coins/markets?vs_currency=krw&category=…&per_page=250 → 기호. 빗썸 원화 상장 코인만 · 스테이블 뺌
-//   하루 한 번 새로 · CoinGecko 는 20초에 한 번만 (영민 회의 자료와 같은 간격 · community.js cgJSON) · 폰 저장 'themeMap'
+//   하루 한 번 새로 · CoinGecko 공용 문 하나(community.js cgJSON: 📊 시총과 함께 20초에 하나 · 켠 직후 60초 쉼 · 429면 모두 쉼) · 폰 저장 'themeMap'
 //   못 받으면 그 테마만 1시간 뒤 다시 · 카드에 '못 받음' (받아 둔 목록은 그대로 씀)
 //  신호 (요청 0 · 이미 받는 1분 전체 시세 this.polls): 상장 코인 4개↑ 테마에서 15분 +1.5%↑ · 시간당 거래대금 3천만 원↑ '앞선 코인' 2개↑
 //   + 테마 15분 중앙값 +0.5%↑ → 같은 테마에서 15분 +0.5% 미만(−2%보다 더 빠진 코인은 다른 일이 있는 것이라 뺌) · 거래대금 됨
 //   · 보유·빗썸 유의·업비트 공지·스테이블 아님 → '덜 오른 코인' (신호마다 최대 2개 · 거래대금 큰 순)
 //   호가 1번(고른 코인을 한 번에): 호가 차이 ≤ 🚧 박스 돌파 문턱 기준(⚡ 빠른 돌파와 같음) · 매도호가로 기록 (호가를 못 받으면 📡 조사 호가 · 그것도 없으면 안 적음)
 //   테마마다 30분 · 코인마다 60분에 한 번 · 1시간 6건까지 · 매매 시간만
-//  기록 themeLog { at, m, th, ld(앞선 기호), lu(앞선 15분 %), lr(이 코인 15분 %), md(테마 중앙값 %), px(매도호가), sp, pv } (최근 400건)
+//  기록 themeLog { at, m, th, ld(앞선 기호), lu(앞선 15분 %), lr(이 코인 15분 %), md(테마 중앙값 %), px(매도호가), sp, pv } (최근 1,000건)
+//   · 최근 60건만 다 남기고, 그 전 채점이 끝난 줄은 증명에 쓰는 것만 { at, th, pv, net | x } (약 190자 → 약 65자)
+//     → 예전 400건 × 다 남긴 줄과 같은 자리(약 8만 자)로 1,000건 · 1시간 6건(최대)으로 하루 내내 와도 약 7일 · 하루 40건이면 25일
 //  채점 (65분 뒤 1분봉 · 5분마다 3건): ⚡ 빠른 돌파와 같은 재시뮬(실제 매도 규칙 · scoreFast) · 손절·목표는 📰 뉴스 신호처럼 들어가기 전 5분봉 ATR 계획
 //   · 그 코인 실제 왕복 비용(매도호가에 샀으니 호가 절반은 이미 냄) · 👻 유령과 같은 보정 → net %
-//  증명 (🔍 검사팀과 같은 관문 · 하루 한 번): 같은 테마 60분 안 = 한 묶음 · 묶음 20개↑ · 한국 날짜 10일↑ · 날짜 평균 t ≥ 기준(한쪽 p 0.01)
+//  증명 (🔍 검사팀과 같은 관문 · 하루 한 번): 같은 테마 60분 안 = 한 묶음 · 묶음 20개↑ · 한국 날짜 8일↑(🔍 검사팀과 같음 · 날짜가 적으면 t 기준이 저절로 높아짐) · 날짜 평균 t ≥ 기준(한쪽 p 0.01)
 //   · 시간 순 앞·뒤 절반 모두 + · 안 자른 평균 + · 2번 연속 → ✓ 증명. 버전(pv)은 고정: 그 버전으로 적은 신호만 셈 (규칙이 바뀌면 새 버전으로 처음부터)
 //   증명된 뒤 최근 14일(증명 뒤 기록만) 날짜 3개↑ · 평균 < 0 · t ≤ −1 이면 그림자로 (새 버전으로 처음부터)
 //  ⚙ themeLane: auto(기본: 증명되면 ⚡스캘핑에서 덜 오른 코인을 바로 회의 — 📰 뉴스 신호처럼 · 사는 건 회의가 정함 · 회의·매수 길의 모든 막기 그대로)
@@ -44,8 +46,8 @@ export const THEME = Object.freeze({
   refreshH: 24, failMin: 60, perPage: 250, maxSyms: 80,                                   // 테마 목록
   winMin: 15, spanMin: 13, minMembers: 4, leadUp: 1.5, minLeaders: 2, medUp: 0.5, lagUp: 0.5, lagLo: -2, minVal: WIDE.minValKRW, // 신호
   coolThemeMin: 30, coolCoinMin: 60, perHour: 6, perSignal: 2,                               // 쿨다운 · 횟수
-  keep: 400, scoreMin: 65, scoreMaxMin: 16 * 60, perScore: 3, scoreEveryMin: 5,             // 기록 · 채점
-  clusterMin: 60, lo: -2, hi: 2.5, minN: 20, minDays: 10, p: 0.01, looks: 2, revDays: 14, revT: -1, revB: 3, // 증명 · 되돌리기
+  keep: 1000, full: 60, scoreMin: 65, scoreMaxMin: 16 * 60, perScore: 3, scoreEveryMin: 5, // 기록(1,000건 · 최근 60건만 다) · 채점
+  clusterMin: 60, lo: -2, hi: 2.5, minN: 20, minDays: 8, p: 0.01, looks: 2, revDays: 14, revT: -1, revB: 3, // 증명 · 되돌리기
   freshMin: 5, gapSec: 60, meetCoolMin: 60, meetPerHour: 2,                                 // 회의 (증명된 뒤 · auto)
 });
 const MAP_KEY = 'themeMap', LOG_KEY = 'themeLog', ST_KEY = 'themeSt';
@@ -103,7 +105,7 @@ export async function themeFetch(listed, { fetchImpl, now = Date.now(), P = THEM
   const map = themeMap(), id = themeDueId(map, now, P);
   if (!id || !cgFree(now)) return null;
   try {
-    const j = await cgJSON(`/coins/markets?vs_currency=krw&category=${encodeURIComponent(id)}&order=market_cap_desc&per_page=${P.perPage}&page=1&sparkline=false`, fetchImpl, now);
+    const j = await cgJSON(`/coins/markets?vs_currency=krw&category=${encodeURIComponent(id)}&order=market_cap_desc&per_page=${P.perPage}&page=1&sparkline=false`, fetchImpl, now, 'theme');
     if (j == null) return null; // 간격 (다른 CoinGecko 요청이 방금)
     const rows = parseCat(j);
     if (!rows) throw new Error('모양이 다름');
@@ -177,7 +179,14 @@ export function themePick(sigs, log = [], now = Date.now(), P = THEME) {
 
 // ── ③ 기록 · 채점 ────────────────────────────────────────────────────────────
 export const themeLog = () => { const l = load(LOG_KEY, []); return Array.isArray(l) ? l : []; };
-export function logTheme(es) { const l = [...themeLog(), ...es].slice(-THEME.keep); save(LOG_KEY, l); return l; }
+// 오래된 줄 줄이기 (순수): 최근 full 건 밖 · 채점이 끝난(net · x) 줄만 증명에 쓰는 칸으로 · 채점 전 줄은 그대로 (themeMark 가 찾음)
+//  (코인 m 도 뺌: 채점은 65분 뒤라 끝난 줄은 코인 60분 쉼(themePick)·채점(themeMark)·카드 최근 8건 어디에도 안 걸림)
+export const themeSlim = e => (!e || typeof e !== 'object' ? e : { at: e.at, th: e.th, pv: e.pv, ...(fin(e.net) ? { net: e.net } : { x: 1 }) });
+export function themeCompact(l, P = THEME) {
+  const cut = l.length - P.full;
+  return l.map((e, i) => (i < cut && e && (fin(e.net) || e.x) && ('ld' in e || 'px' in e) ? themeSlim(e) : e)).slice(-P.keep);
+}
+export function logTheme(es) { const l = themeCompact([...themeLog(), ...es]); save(LOG_KEY, l); return l; }
 export function themeMark(at, m, o) { const l = themeLog(), e = l.find(x => x.at === at && x.m === m); if (!e) return false; Object.assign(e, o); save(LOG_KEY, l); return true; }
 export const themeDue = (now = Date.now(), l = themeLog(), P = THEME) => l.filter(e => e.net == null && !e.x && now - e.at >= P.scoreMin * 60e3 && now - e.at <= P.scoreMaxMin * 60e3);
 // 채점: 들어가기 전 1분봉 → 5분봉 ATR 계획(📰 뉴스 신호와 같은 scalpPlan) → ⚡ 빠른 돌파와 같은 재시뮬·비용·보정 (scoreFast)

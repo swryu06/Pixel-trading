@@ -50,6 +50,7 @@ import { methods as surgeMethods } from './surgediag.js'; // 🎯 놓친 급등 
 import { methods as newsMethods } from './newswatch.js'; // 📰 뉴스 신호
 import { numRk } from './numbers.js'; // 🧮 숫자 재검사 (점수판 기록에 숫자 더 남김)
 import { mcapTick } from './mcap.js'; // 📊 시총·유통량 (6시간 캐시 · 기록만)
+import { cgHold } from './community.js'; // 🦎 CoinGecko 공용 문: 켠 직후 60초는 배경 요청(시총·테마 목록) 안 함
 import { methods as inspMethods } from './inspect.js'; // 🔍 코드 검사팀 (그림자 → 증명되면 거부권)
 import { methods as rescueMethods } from './rescue.js'; // 🔍 구조 매수 (문턱 아래 후보 · 그림자 → 증명되면 삼)
 import { methods as themeMethods } from './themelane.js'; // 🧩 테마 동반 상승 (그림자 → 증명되면 회의만)
@@ -248,6 +249,7 @@ export class Engine {
 
   start() {
     if (this.timer) return;
+    try { cgHold(); } catch { /* 🦎 켠 직후 CoinGecko 배경 요청 쉬기 (못 해도 20초 간격은 그대로) */ }
     this.timer = setInterval(() => this.tick().catch(e => this.log(`오류: ${this.fail(e).message}`)), 5000);
     this.fastTimer = setInterval(() => this.fastStop().catch(() => {}), FAST_STOP.ms);
     this.settleIntents().catch(() => {}); // 💾 앱이 주문 중에 꺼졌으면 남은 주문 결과부터 맞춤
@@ -516,7 +518,7 @@ export class Engine {
     if (scalp && free && this.cfg.wideWatch !== false && this.cfg.upGate !== false && (this.cfg.upbit !== false || this.cfg.binance !== false) && Date.now() - (this.lastWide || 0) > WIDE.surveyMin * 60e3) { this.lastWide = Date.now(); this.wideSurvey().catch(() => {}); }
     // 📰 뉴스 신호 (⚡스캘핑 2분 · 그 외 5분마다, 기다리지 않음): 새 코인 기사 기록·채점 (AI 0원 · ⚙ newsWatch)
     if (this.cfg.newsWatch !== false && !this.newsBusy) this.newsTick().catch(() => {});
-    // 📊 시총·유통량 (6시간에 한 번 · 쪽마다 15초 넘게 띄움 · 영민과 같은 CoinGecko 간격 · 기다리지 않음 · 기록만 · ⚙ mcap)
+    // 📊 시총·유통량 (6시간에 한 번 · CoinGecko 공용 문: 배경 요청 20초에 하나 · 켠 직후 60초 쉼 · 429면 모두 쉼 · 기다리지 않음 · 기록만 · ⚙ mcap)
     if (this.cfg.mcap !== false && !this.busy) { try { mcapTick({ keep: () => this.mcapKeep() }).catch(() => {}); } catch { /* 예전대로 */ } }
     // 🧩 테마 동반 상승 (⚡스캘핑 · ⚙ themeLane, 기다리지 않음): 테마 목록(CoinGecko 20초에 하나 · 하루 한 번) · 1분 시세에서 신호 기록·채점 (AI 0원)
     if (scalp && this.cfg.themeLane !== 'off' && !this.themeBusy) { try { this.themeTick().catch(() => {}); } catch { /* 예전대로 */ } }

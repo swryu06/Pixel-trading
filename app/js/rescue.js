@@ -1,18 +1,20 @@
 // 🔍 구조 매수 (코드 · AI 0원 · 그림자 먼저 → 증명되면 문턱 아래 후보 중 일부만 삼 · ⚙ rescueBuy)
 //  왜: 점수판 문턱 아래 후보는 회의(토론)에 안 올라가는데, "규칙대로 팔았으면"(xr, 비용 뺌 · 누가 샀든 상관없는 값) 평균은 +였음
-//  ① 규칙: 🧮 숫자 재검사와 같은 방법으로 '문턱 아래 후보끼리' 따로 맞춤 (끝 구간·조합 · n ≥ 30 · |t| ≥ 2 · 앞뒤 절반 · 원래 값 방향)
-//     문턱 아래 묶음(같은 코인 60분 안은 1건)이 200개 모이면 한 번 자동으로 맞추고 고정 (버전 rv · 되돌리거나 '다시 맞추기' 전엔 안 바뀜)
+//  ① 규칙: 🧮 숫자 재검사와 같은 calibrate() 로 '문턱 아래 후보끼리' 따로 맞춤 (끝 구간·조합 · n ≥ 30 · |t| ≥ 3 · 2구간 숫자는 규칙 하나 · 앞뒤 절반 · 원래 값 방향)
+//     문턱 아래 묶음(같은 코인 60분 안은 1건)이 needN(🧮 과 같은 150)개 모이면 한 번 자동으로 맞추고 고정 (버전 rv · 되돌리거나 '다시 맞추기' 전엔 안 바뀜)
 //  ② 판정 (기록 때 · 코드 · 기다림 없음): 문턱 아래 점수판 줄마다 이득 쪽 규칙이 하나 이상 맞고 손해 쪽 규칙은 하나도 안 맞으면 '살 만함'(v 1)
-//     세기 s = 맞은 이득 쪽 규칙 세기(🔍 검사팀 ruleStr)를 센 것부터 1 · ½ · ¼ … 더함 · TEAM 줄에 rs { v, rv, s, f(맞은 규칙) }
-//  ③ 증명 (하루 한 번 · 한국 날짜가 바뀐 뒤 첫 회의): 이 버전 rv 의 '살 만함' 줄 · 같은 코인 60분 묶음 · 값 = xr
-//     묶음 30개↑ · 날짜 10일↑ · 날짜별 평균 t ≥ 기준(p 0.01) · 앞뒤 절반 + · 안 자른 평균 + · 2번 연속 → 실전
+//     세기 s = 맞은 이득 쪽 규칙 세기(🔍 검사팀 ruleStr)를 센 것부터 1 · ½ · ¼ … 더함
+//     TEAM 줄에 rs (점수판 기록 자리 아끼기): 살 만함 { v: 1, rv, s, f(센 규칙 3개) } · 아님 { v: 0, rv }
+//  ③ 증명 (하루 한 번 · 한국 날짜가 바뀐 뒤 첫 회의): 이 버전 rv 의 '살 만함' 줄 · 같은 코인 60분 묶음 · 값 = xr (비용 뺌 · 산다면 그대로 손익)
+//     묶음 30개↑ · 날짜 8일↑ (🔍 검사팀과 같은 날짜 기준 · 점수판 기록 자리 약 9~10일 안 · 날짜가 적으면 t 기준이 저절로 높아짐)
+//     · 날짜별 평균 t ≥ 기준(한쪽 p 0.01 · 자유도 날짜−1) · 날짜 순 앞뒤 절반 + · 안 자른 평균 + · 나머지 문턱 아래보다 나음 · 2번 연속 → 실전
 //  ④ 실전 (⚙ 자동 · ⚡스캘핑 · 자동 매수 모드): 회의가 끝난 뒤 '살 만함' 후보 하나를 회의 매수와 같은 길(propose: 모든 막기·크기 바닥·
 //     부검·수수료·호가·추격 대기)로 '🔍 구조' 유형으로 삼 · 1시간 2번까지 · 보유·결재 대기·대기 작전 코인 · 🔍 검사팀이 '사기'가 아니라고 본 줄은 안 삼
 //     되돌리기: 최근 14일 실전 줄 날짜 평균 < 0 이고 t ≤ −1 → 그림자로 (새 버전 rv · 규칙도 지금 기록으로 다시)
 import { load, save } from './store.js';
 import { preds, trades, entryOff, recordPrediction } from './journal.js';
 import { rowNums, applyRules, numStats, calibrate, ruleKo, clusterRows, REPLAY, CAL } from './numbers.js';
-import { ruleStr, kstDay, proofStats, PROOF } from './inspect.js';
+import { ruleStr, kstDay, tCrit, PROOF } from './inspect.js';
 import { isScalp } from './sim.js';
 import { isStable } from './market.js';
 
@@ -21,9 +23,14 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const rnd = (v, d) => (+(+v).toFixed(d)) || 0;
 const r2 = v => (v == null || !fin(v) ? null : rnd(v, 2)), r3 = v => (v == null || !fin(v) ? null : rnd(v, 3));
 const mean = a => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
+const sd = a => { if (a.length < 2) return 0; const m = mean(a); return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / (a.length - 1)); };
+// 날짜 칸 값들 → 평균 · t (칸 2개부터 · 흩어짐 0 이면 ±99) — 🔍 검사팀 증명과 같은 계산
+const dayT = ds => { const B = ds.length, m = B ? mean(ds) : null, se = B >= 2 ? sd(ds) / Math.sqrt(B) : null; return { B, m, t: m == null || B < 2 ? null : se > 0 ? clamp(m / se, -99, 99) : m > 0 ? 99 : m < 0 ? -99 : 0 }; };
+const byDay = rows => { const m = new Map(); for (const r of rows || []) { const d = kstDay(r.t), a = m.get(d); if (a) a.push(r.w); else m.set(d, [r.w]); } return m; };
 
-// needN: 자동으로 맞출 문턱 아래 묶음 수 · minN/minDays/looks: 증명 · perHour: 1시간 실전 매수 · rev*: 되돌리기 · sMax·decay: 세기 · fTop: 기록할 규칙 수
-export const RESCUE = { needN: CAL.needN, minN: 30, minDays: PROOF.minDays, looks: PROOF.looks, perHour: 2, revDays: PROOF.revDays, revT: PROOF.revT, revB: PROOF.revB, sMax: 1.5, decay: 0.5, fTop: 6, krw: PROOF.krw, hist: 12, buyKeep: 10 };
+// needN: 자동으로 맞출 문턱 아래 묶음 수 (🧮 CAL.needN 150) · minN/minDays/looks: 증명 (minDays = 🔍 PROOF.minDays 8) · perHour: 1시간 실전 매수 · rev*: 되돌리기
+//  sMax·decay: 세기 · fTop: 판정에 남길 규칙 수 · fRec: 점수판 줄에 기록할 규칙 수 (🔍 검사팀 ip.f 와 같은 3개)
+export const RESCUE = { needN: CAL.needN, minN: 30, minDays: PROOF.minDays, p: PROOF.p, looks: PROOF.looks, perHour: 2, revDays: PROOF.revDays, revT: PROOF.revT, revB: PROOF.revB, sMax: 1.5, decay: 0.5, fTop: 6, fRec: 3, krw: PROOF.krw, hist: 12, buyKeep: 10 };
 export const RESCUE_KEY = 'rescue'; // 폰 저장: { rv, at, n, rules, mode, since, looks, day, last, rev, hist, buys } (작은 객체 하나 · 규칙 24개까지)
 export const RESCUE_MODES = ['auto', 'shadow', 'off'];
 const modeOf = cfg => (RESCUE_MODES.includes(cfg?.rescueBuy) ? cfg.rescueBuy : 'auto');
@@ -51,7 +58,7 @@ function newRv(prev, list, now, k, why) {
   histAdd(st, { at: now, k, rv: st.rv, why: why(st) });
   return st;
 }
-// 지금 상태: 있으면 그대로 (고정) · 없고 문턱 아래 묶음이 200개↑면 한 번 자동으로 맞춰 저장 · list: 배열 또는 함수(필요할 때만 읽음)
+// 지금 상태: 있으면 그대로 (고정) · 없고 문턱 아래 묶음이 needN(150)개↑면 한 번 자동으로 맞춰 저장 · list: 배열 또는 함수(필요할 때만 읽음)
 export function rescueSync(list = preds, now = Date.now()) {
   const cur = rescueState();
   if (cur) return cur;
@@ -74,24 +81,36 @@ export function rescueVerdict(nums, st) {
 }
 // 점수판 한 줄 (기록하려는 모양 그대로) → rs (문턱 아래만 · 아니면 null)
 export const rescueRow = (row, st) => (row?.src === 'TEAM' && below(row) && st ? rescueVerdict(rowNums(row), st) : null);
+// 기록용 rs (점수판 자리 아끼기 · 줄 약 +25~70자): 살 만함 → { v: 1, rv, s, f(센 규칙 fRec개) } · 아님 → { v: 0, rv } ('나머지 문턱 아래' 비교 · 오늘 판정 수에만 씀)
+export const rsSlim = rs => (!rs || typeof rs !== 'object' ? rs : rs.v === 1 ? { v: 1, rv: rs.rv, s: rs.s, ...(rs.f?.length ? { f: rs.f.slice(0, RESCUE.fRec) } : {}) } : { v: 0, rv: rs.rv });
 
 // ── 증명 · 되돌리기 (순수) ───────────────────────────────────────────────────
-// 이 버전 '살 만함' · 문턱 아래 · 채점된 줄 → 같은 코인 60분 묶음 · w = −2~+2.5% 로 자른 xr
-export function rescueRows(list = [], rv = null, filt = null) {
+// 이 버전 '살 만함'(v 1 · v 0 이면 '나머지 문턱 아래') · 문턱 아래 · 채점된 줄 → 같은 코인 60분 묶음 · w = −2~+2.5% 로 자른 xr
+export function rescueRows(list = [], rv = null, filt = null, v = 1) {
   const rows = [];
   for (const p of list || []) {
-    if (p?.src !== 'TEAM' || !p.rs || p.rs.v !== 1 || (rv != null && p.rs.rv !== rv) || p.expired || !below(p) || !fin(p.xr)) continue;
+    if (p?.src !== 'TEAM' || !p.rs || p.rs.v !== v || (rv != null && p.rs.rv !== rv) || p.expired || !below(p) || !fin(p.xr)) continue;
     const t = Date.parse(p.at); if (!fin(t) || (filt && !filt(p))) continue;
     rows.push({ t, m: p.market, p, y: p.xr, w: clamp(p.xr, REPLAY.lo, REPLAY.hi) });
   }
   rows.sort((a, b) => a.t - b.t || (a.m < b.m ? -1 : a.m > b.m ? 1 : 0));
   return clusterRows(rows, REPLAY.clusterMin);
 }
-// 🔍 검사팀 증명과 같은 계산 (날짜별 평균 t · 기준 p 0.01 · 앞뒤 절반 · 안 자른 값) · 값은 +xr (검사팀은 −xr) · 묶음 30개↑
-export function rescueProof(rows = []) {
-  const s = proofStats(rows.map(r => ({ ...r, w: -r.w, y: -r.y })));
-  return { ...s, ok: !!s.ok && s.n >= RESCUE.minN && s.B >= RESCUE.minDays };
+// 증명 (순수): rows = rescueRows (이 버전 '살 만함' 묶음) · 값 = +xr (자른 것 w · 안 자른 것 y · 비용 뺀 "규칙대로 팔았으면" = 사면 그대로 손익이라 한쪽 검정)
+//  ref = 같은 버전 '살 만함 아님' 묶음 (rescueRows(…, 0)) — 규칙이 실제로 갈랐나 보려고 (시장 전체가 오른 날만 모인 것 거르기)
+//  한국 날짜마다 평균 → t · 기준 = 한쪽 p 0.01 (자유도 날짜−1 · 🔍 검사팀·🧩 테마와 같은 관문) · 날짜 순 앞·뒤 절반 (🔍 검사팀과 같음)
+//  통과: 묶음 30↑ · 날짜 8↑ · t ≥ 기준 · 앞·뒤 절반 + · 안 자른 평균 + · 묶음 평균 + · 두 쪽이 다 있는 날(2일↑)의 (살 만함 − 나머지) 날짜 평균 > 0
+export function rescueProof(rows = [], ref = [], krw = RESCUE.krw) {
+  const days = byDay(rows), ks = [...days.keys()].sort(), dm = ks.map(d => mean(days.get(d)));
+  const c = dayT(dm), B = c.B, crit = B >= 2 ? tCrit(RESCUE.p, B - 1) : null, h = Math.floor(B / 2);
+  const h1 = B >= 2 ? mean(dm.slice(0, h)) : null, h2 = B >= 2 ? mean(dm.slice(h)) : null;
+  const n = rows.length, avg = n ? mean(rows.map(r => r.w)) : null, raw = n ? mean(rows.map(r => r.y)) : null;
+  const rd = byDay(ref), both = ks.filter(d => rd.has(d)), vs = dayT(both.map(d => mean(days.get(d)) - mean(rd.get(d))));
+  const k = fin(+krw) && krw > 0 ? +krw : RESCUE.krw;
+  const ok = n >= RESCUE.minN && B >= RESCUE.minDays && c.t != null && crit != null && c.t >= crit && h1 > 0 && h2 > 0 && raw > 0 && avg > 0 && (vs.B < 2 || vs.m > 0);
+  return { n, B, day: r3(c.m), t: r2(c.t), crit, h1: r3(h1), h2: r3(h2), raw: r3(raw), mean: r3(avg), krw: avg == null ? null : Math.round(avg * k), nRef: (ref || []).length, vsB: vs.B, vs: r3(vs.m), ok };
 }
+const proofOf = (list, rv) => rescueProof(rescueRows(list, rv), rescueRows(list, rv, null, 0));
 export function rescueRevert(list, st, now = Date.now()) {
   const from = kstDay(now - (RESCUE.revDays - 1) * 86400e3);
   const s = rescueProof(rescueRows(list, st?.rv, p => Date.parse(p.at) >= (st?.since ?? 0) && kstDay(Date.parse(p.at)) >= from));
@@ -111,15 +130,15 @@ export function rescueDaily(cfg = {}, list = preds, now = Date.now()) {
     st.last = { n: rv.n, B: rv.B, day: rv.day, t: rv.t, at: now, rev: 1 };
     if (rv.bad) st = newRv(st, L(), now, 'revert', s => `실전 최근 ${RESCUE.revDays}일 ${rv.n}묶음 날짜 평균 ${rv.day}% · t ${rv.t} → 그림자로 되돌림 (규칙 ${s.rules.length}개로 v${s.rv} 다시 증명)`);
   } else {
-    const g = rescueProof(rescueRows(L(), st.rv));
+    const g = proofOf(L(), st.rv);
     st.looks = g.ok ? (st.looks || 0) + 1 : 0;
-    st.last = { n: g.n, B: g.B, day: g.day, mean: g.mean, t: g.t, crit: g.crit, ok: g.ok, at: now };
+    st.last = { n: g.n, B: g.B, day: g.day, mean: g.mean, t: g.t, crit: g.crit, vs: g.vs, ok: g.ok, at: now };
     if (st.looks >= RESCUE.looks) { st.mode = 'live'; st.since = now; histAdd(st, { at: now, k: 'live', rv: st.rv, why: `증명됨: ${g.n}묶음 · ${g.B}일 · 평균 ${g.mean}% · t ${g.t} ≥ ${g.crit} · 앞뒤 절반 + · ${RESCUE.looks}번 연속 → 실전` }); }
   }
   save(RESCUE_KEY, st);
   return st;
 }
-// 🔍 다시 맞추기 (카드 버튼): 문턱 아래 묶음이 200개↑면 지금 기록으로 규칙 새로 · 새 버전 · 그림자부터
+// 🔍 다시 맞추기 (카드 버튼): 문턱 아래 묶음이 needN(150)개↑면 지금 기록으로 규칙 새로 · 새 버전 · 그림자부터
 export function rescueRecal(list = preds(), now = Date.now()) {
   const n = belowCount(list);
   if (n < RESCUE.needN) return { ok: false, msg: `문턱 아래 묶음 ${n}/${RESCUE.needN}개라 아직 못 맞춰요.` };
@@ -145,7 +164,7 @@ export const methods = {
         let r = row;
         try {
           const rs = rescueRow(row, st);
-          if (rs) { r = { ...row, rs }; got.rows.push({ m: row.market, rs, ip: row.ip || null, sp: row.sp, tp: row.tp, total: row.total, need: row.need }); }
+          if (rs) { r = { ...row, rs: rsSlim(rs) }; got.rows.push({ m: row.market, rs, ip: row.ip || null, sp: row.sp, tp: row.tp, total: row.total, need: row.need }); }
         } catch { r = row; }
         recordPrediction(r);
       };
@@ -212,7 +231,7 @@ export function rescueSummary(cfg = {}, list = preds(), now = Date.now()) {
   if (modeOf(cfg) === 'off') return { off: true };
   const st = rescueSync(list, now);
   if (!st) return { st: null, n: belowCount(list) };
-  return { st, g: rescueProof(rescueRows(list, st.rv)), act: st.mode === 'live' && rescueLive(cfg) };
+  return { st, g: proofOf(list, st.rv), act: st.mode === 'live' && rescueLive(cfg) };
 }
 export function rescueKit(cfg = {}, list = preds(), now = Date.now()) {
   const s = rescueSummary(cfg, list, now);
@@ -232,7 +251,7 @@ const won = n => (n == null ? '—' : `${n > 0 ? '+' : ''}${Math.round(n).toLoca
 // list: 예측 기록 · cfg: 설정 · tl: 거래 일지 (없으면 읽음) · msg: '다시 맞추기' 뒤 한 줄
 export function rescueCard(list = preds(), cfg = {}, now = Date.now(), msg = '', tl = null) {
   const note = msg ? `<p class="note">${esc(msg)}</p>` : '';
-  const how = `<p class="note">문턱 아래 후보끼리 따로 맞춘 고정 규칙에서 이득 쪽이 맞고 손해 쪽이 하나도 안 맞으면 '살 만함'. 기록만 하다가(그림자) "규칙대로 팔았으면"(비용 뺌) 평균이 확실히 +이면(${RESCUE.minN}묶음 · ${RESCUE.minDays}일 · t 기준 · 앞뒤 절반 · ${RESCUE.looks}번 연속) ⚡스캘핑 자동에서 회의 매수와 같은 절차로 삽니다 (1시간 ${RESCUE.perHour}번까지 · 크기 바닥 그대로 · AI 0원).</p>`;
+  const how = `<p class="note">문턱 아래 후보끼리 따로 맞춘 고정 규칙에서 이득 쪽이 맞고 손해 쪽이 하나도 안 맞으면 '살 만함'. 기록만 하다가(그림자) "규칙대로 팔았으면"(비용 뺌) 평균이 +로 증명되면(${RESCUE.minN}묶음 · ${RESCUE.minDays}일 · t 기준 · 앞뒤 절반 · 나머지 문턱 아래보다 나음 · ${RESCUE.looks}번 연속) ⚡스캘핑 자동에서 회의 매수와 같은 절차로 삽니다 (1시간 ${RESCUE.perHour}번까지 · 크기 바닥 그대로 · AI 0원).</p>`;
   if (modeOf(cfg) === 'off') return `<p><b>⚙ 꺼짐</b> · 판정도 기록도 안 해요 (예전 그대로).</p>${how}${note}`;
   const st = rescueSync(list, now);
   if (!st) return `<p><b>기록 모으는 중</b> · 문턱 아래 묶음 ${belowCount(list)}/${RESCUE.needN}개 (같은 코인 60분 안은 1개). 모이면 규칙을 한 번 맞추고 고정해요.</p>${how}${note}`;
@@ -242,16 +261,16 @@ export function rescueCard(list = preds(), cfg = {}, now = Date.now(), msg = '',
   const pro = st.rules.filter(r => r.side === 'pro'), con = st.rules.filter(r => r.side === 'con');
   const head = `<p><b>${esc(state)}</b> · v${st.rv} (${kst(st.at)} 맞춤 · 그때 문턱 아래 ${st.n ?? '—'}묶음) · 규칙 ${st.rules.length}개 (이득 쪽 ${pro.length} · 손해 쪽 ${con.length})<br><small class="muted">다음 확인: 한국 날짜가 바뀐 뒤 첫 회의 · ${live ? `최근 ${RESCUE.revDays}일 실전 줄 평균이 손해이고 t ≤ ${RESCUE.revT}이면 그림자로 되돌려요` : `${RESCUE.minN}묶음·${RESCUE.minDays}일 넘고 t가 기준을 ${RESCUE.looks}번 연속 넘으면 실전`}.</small></p>`;
   const ruleH = st.rules.length ? st.rules.slice(0, 8).map(r => `<div class="row"><span>${r.side === 'pro' ? '👍' : '👎'} ${esc(ruleKo(r))}</span><small>${r.n}건 · 나머지보다 ${sg(r.contrast)}%p · t ${r.t}</small></div>`).join('') + (st.rules.length > 8 ? `<p class="note">… 외 ${st.rules.length - 8}개</p>` : '')
-    : '<p class="note">문턱 아래 후보에서 확실히 갈린 구간이 없어 규칙 0개예요 (살 만함 판정 없음).</p>';
+    : '<p class="note">문턱 아래 후보에서 기준(t 3 · 앞뒤 절반 · 원래 값 방향)을 넘게 갈린 구간이 없어 규칙 0개예요 (살 만함 판정 없음).</p>';
   // 오늘 · 증명
   const today = kstDay(now), td = (list || []).filter(p => p?.src === 'TEAM' && p.rs?.rv === st.rv && kstDay(Date.parse(p.at)) === today);
   const todayH = `<p>오늘 문턱 아래 판정 ${td.length}건 · 살 만함 ${td.filter(p => p.rs.v === 1).length}건${td.some(p => p.rs.v === 1 && p.ip && p.ip.v !== 'B') ? ` (그중 🔍 검사팀 안 사기·대기 ${td.filter(p => p.rs.v === 1 && p.ip && p.ip.v !== 'B').length}건은 안 삼)` : ''}</p>`;
-  const rows = rescueRows(list, st.rv), g = rescueProof(rows), ok = (b, t) => `${b ? '✓' : '✗'} ${t}`;
+  const g = proofOf(list, st.rv), ok = (b, t) => `${b ? '✓' : '✗'} ${t}`;
   const krw = g.mean == null ? null : Math.round(g.mean * RESCUE.krw);
   const proofH = `<div class="grid3"><div><span>살 만함 묶음</span><b>${g.n}/${RESCUE.minN}</b><span>날짜 ${g.B}/${RESCUE.minDays}일 · 줄 ${(list || []).filter(p => p?.src === 'TEAM' && p.rs?.v === 1 && p.rs.rv === st.rv && fin(p.xr)).length}건</span></div>`
     + `<div><span>규칙대로 팔았으면 (묶음 평균)</span><b class="${cls(g.mean)}">${g.mean == null ? '—' : `${sg(g.mean)}%`}</b><span>${krw == null ? '—' : `≈ ${sg(krw)}원/건`}</span></div>`
-    + `<div><span>날짜별 t</span><b>${g.t ?? '—'}</b><span>기준 ${g.crit ?? '—'} (p ${PROOF.p})</span></div></div>`
-    + `<p class="note">${esc([ok(g.h1 > 0 && g.h2 > 0, `앞·뒤 절반 ${sg(g.h1)} · ${sg(g.h2)}`), ok(g.raw > 0, `안 자른 평균 ${sg(g.raw)}`), `연속 통과 ${live ? RESCUE.looks : st.looks || 0}/${RESCUE.looks}`].join(' · '))}<br>`
+    + `<div><span>날짜별 t</span><b>${g.t ?? '—'}</b><span>기준 ${g.crit ?? '—'} (p ${RESCUE.p})</span></div></div>`
+    + `<p class="note">${esc([ok(g.h1 > 0 && g.h2 > 0, `앞·뒤 절반(날짜 순) ${sg(g.h1)} · ${sg(g.h2)}`), ok(g.raw > 0, `안 자른 평균 ${sg(g.raw)}`), ok(g.vsB < 2 || g.vs > 0, `나머지 문턱 아래보다 ${g.vsB >= 2 ? `${sg(g.vs)}%p (${g.vsB}일)` : '비교할 날 모자람'}`), `연속 통과 ${live ? RESCUE.looks : st.looks || 0}/${RESCUE.looks}`].join(' · '))}<br>`
     + `값 = 문턱 아래 '살 만함' 후보를 회의 가격에 샀다면 "규칙대로 팔았으면"(손절·목표·20분 점검·60분, 비용 뺌) · 같은 코인 60분 안은 첫 번만 · 평균은 −2~+2.5%로 잘라서 · 1%p ≈ ${RESCUE.krw}원 · 이 버전(v${st.rv}) 줄만.</p>`;
   const rvH = live ? (() => { const rv = rescueRevert(list, st, now); return `<p class="note">실전 최근 ${RESCUE.revDays}일: ${rv.n}묶음 · ${rv.B}일 · 날짜 평균 ${sg(rv.day)}% · t ${rv.t ?? '—'} (평균 < 0 이고 t ≤ ${RESCUE.revT} 이면 되돌림)</p>`; })() : '';
   // 실제 거래

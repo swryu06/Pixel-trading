@@ -7,7 +7,9 @@
 //        ubPace = 최근 체결 속도(1분당 건수) ÷ 200건 전체 평균 속도 (최근 = 3분 · 200건이 9분보다 짧으면 그 3분의 1)
 //  쓰는 곳: 🚧 문턱 기록(업비트·바이낸스 선행) ub { b, p } · 회의 후보 pick.ubt → 🧮 숫자표 ubBuy · ubPace (점수판 rk ubb · ubp)
 //  그림자: 업비트 선행마다 'ubBuy ≥ U 였다면'(U = 50·55·60·65·70 고정) — 통과 신호 중 U 아래를 걸렀다면 · 막은 신호 중 U 이상 — 30분 뒤 결과(호가·왕복 비용 뺌)
-//   U 는 증명된 뒤에만 고름 (같은 코인 60분 = 한 묶음 · 20묶음↑ · 10일↑ · t ≥ 기준(p 0.01÷5) · 앞뒤 절반 + · 안 자른 평균 + · 하루 한 번 2번 연속) — 카드에만 · 실전 문턱은 안 바뀜
+//   U 는 증명된 뒤에만 고름 (같은 코인 60분 = 한 묶음 · 20묶음↑ · 8일↑(🔍 검사팀과 같음) · t ≥ 기준(p 0.01÷5) · 앞뒤 절반 + · 안 자른 평균 + · 하루 한 번 2번 연속) — 카드에만 · 실전 문턱은 안 바뀜
+//   증명 재료는 따로 짧게 모음 'ubLog' [시각, 코인, 체결 쏠림 b, 30분 뒤 − 호가 차이 %] (업비트 선행 · 통과 · 채점된 것만 · 최근 400건 ≈ 1.6만 자):
+//    🚧 기록은 모든 신호 300건뿐이라 (하루 30건이 넘으면 10일이 안 됨) 증명 날짜가 모자라던 것
 import { upGet, upDownUntil, UPBIT } from './upbit.js';
 import { load, save } from './store.js';
 import { upGateLog, netOf } from './upgate.js';
@@ -16,7 +18,7 @@ import { kstDay } from './inspect.js';
 import { isScalp } from './sim.js';
 
 export const UBT = Object.freeze({ winMin: 3, ttlSec: 30, perMin: 3, minTrades: 5, minPaceN: 10, meetMaxAgeSec: 90, histMax: 300, grid: Object.freeze([50, 55, 60, 65, 70]),
-  clusterMin: 60, lo: -2, hi: 2.5, minN: 20, minDays: 10, p: 0.01, looks: 2 });
+  clusterMin: 60, lo: -2, hi: 2.5, minN: 20, minDays: 8, p: 0.01, looks: 2, logKeep: 400 });
 const fin = Number.isFinite;
 const mean = a => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -98,10 +100,29 @@ export function ubArms(list = upGateLog(), rtPct = 0.2, P = UBT) {
   const rows = ubRows(list, rtPct), pass = rows.filter(r => r.ok), block = rows.filter(r => !r.ok);
   return { n: rows.length, pass: grp(pass), block: grp(block), arms: P.grid.map(u => ({ u, keep: grp(pass.filter(r => r.b >= u)), cut: grp(pass.filter(r => r.b < u)), save: grp(block.filter(r => r.b >= u)) })) };
 }
+// 증명 재료 모으기 'ubLog' (짧은 줄 [at, m, b, n] · n = 30분 뒤 − 호가 차이 · 왕복 비용은 볼 때 뺌): 🚧 기록에서 업비트 선행 · 통과 · 채점 · 체결 쏠림 있는 것
+export const UB_LOG = 'ubLog';
+export const ubLog = () => { try { const l = load(UB_LOG, []); return Array.isArray(l) ? l.filter(r => Array.isArray(r) && fin(r[0]) && fin(r[2]) && fin(r[3])) : []; } catch { return []; } };
+export function ubFold(list = upGateLog(), P = UBT) {
+  const l = ubLog(), seen = new Set(l.map(r => `${r[0]}|${r[1]}`));
+  let add = 0;
+  for (const e of list || []) {
+    if ((e?.kind || 'upbit') !== 'upbit' || !e.ok || typeof e.ret !== 'number' || !fin(e.ub?.b) || !fin(e.at)) continue;
+    const k = `${e.at}|${e.m}`; if (seen.has(k)) continue;
+    const n = netOf(e); if (!fin(n)) continue;
+    seen.add(k); l.push([e.at, e.m, e.ub.b, n]); add++;
+  }
+  if (!add) return l;
+  const out = l.sort((a, b) => a[0] - b[0]).slice(-P.logKeep);
+  save(UB_LOG, out);
+  return out;
+}
 // 거르기 증명: 통과 중 b < U 를 걸렀다면 아낀 몫 (= −x) · 같은 코인 60분 = 한 묶음 · 기준 p = 0.01 ÷ U 수 (여러 U 중 고르니 더 엄격히)
-export function ubProof(list = upGateLog(), rtPct = 0.2, u = 60, P = UBT) {
-  const open = {}, cl = [];
-  for (const r of ubRows(list, rtPct).filter(r => r.ok && r.b < u).sort((a, b) => a.at - b.at)) {
+//  log: ubLog 줄 (🚧 기록에서 밀려난 옛 신호까지) — 같은 시각·코인은 한 번만
+export function ubProof(list = upGateLog(), rtPct = 0.2, u = 60, P = UBT, log = []) {
+  const open = {}, cl = [], all = ubRows(list, rtPct).filter(r => r.ok), seen = new Set(all.map(r => `${r.at}|${r.m}`));
+  for (const x of log || []) if (Array.isArray(x) && !seen.has(`${x[0]}|${x[1]}`)) { seen.add(`${x[0]}|${x[1]}`); all.push({ at: x[0], m: x[1], ok: true, b: x[2], x: x[3] - rtPct }); }
+  for (const r of all.filter(r => r.b < u).sort((a, b) => a.at - b.at)) {
     const c = open[r.m];
     if (c && r.at - c.last < P.clusterMin * 60e3) { c.xs.push(-r.x); c.last = r.at; } else cl.push(open[r.m] = { t: r.at, last: r.at, xs: [-r.x] });
   }
@@ -113,8 +134,11 @@ export function ubProof(list = upGateLog(), rtPct = 0.2, u = 60, P = UBT) {
 export const ubArmState = () => { const s = load('ubArm', null); return s && typeof s === 'object' ? s : {}; };
 export function ubDaily(list = upGateLog(), rtPct = 0.2, now = Date.now(), P = UBT) {
   const st = ubArmState(), today = kstDay(now);
-  if (st.day === today || fin(st.u)) return st;
-  const best = P.grid.map(u => ({ u, g: ubProof(list, rtPct, u, P) })).filter(x => x.g.ok).sort((a, b) => b.g.t - a.g.t)[0];
+  if (fin(st.u)) return st;
+  let log = [];
+  try { log = ubFold(list, P); } catch { log = []; } // 5분마다 모음 (🚧 기록에서 밀려나기 전에)
+  if (st.day === today) return st;
+  const best = P.grid.map(u => ({ u, g: ubProof(list, rtPct, u, P, log) })).filter(x => x.g.ok).sort((a, b) => b.g.t - a.g.t)[0];
   const looks = best && best.u === st.cand ? (st.looks || 0) + 1 : best ? 1 : 0;
   const nx = { day: today, cand: best?.u ?? null, looks, ...(best && looks >= P.looks ? { u: best.u, at: now } : {}) };
   save('ubArm', nx);
@@ -140,7 +164,7 @@ export function ubCard(list = upGateLog(), rtPct = 0.2, cfg = {}, now = Date.now
   if (!a.n) return head + '<p class="empty">아직 체결 쏠림이 적힌 채점된 선행 신호가 없어요.</p>';
   const c = g => `${g.n}건 <b class="${scl(g.mean)}">${pc(g.mean)}</b> · 승률 ${g.win ?? '—'}%`;
   const rows = a.arms.map(x => `<tr${x.u === st.u ? ' class="up"' : ''}><td>${x.u}%</td><td>${c(x.keep)}</td><td>${c(x.cut)}</td><td>${c(x.save)}</td></tr>`).join('');
-  const pick = fin(st.u) ? `✓ U ${st.u}% 증명됨 (${kt(st.at)} · 그림자만: 실전 문턱 그대로)` : st.cand != null ? `🔎 U ${st.cand}% 확인 중 (${st.looks || 0}/${UBT.looks}번)` : 'U 아직 안 고름 (걸렀을 신호가 20묶음·10일↑ 쌓이고 확실히 손해였을 때만)';
+  const pick = fin(st.u) ? `✓ U ${st.u}% 증명됨 (${kt(st.at)} · 그림자만: 실전 문턱 그대로)` : st.cand != null ? `🔎 U ${st.cand}% 확인 중 (${st.looks || 0}/${UBT.looks}번)` : `U 아직 안 고름 (걸렀을 신호가 ${UBT.minN}묶음·${UBT.minDays}일↑ 쌓이고 기준 t 를 넘게 손해였을 때만)`;
   return head + `<p class="note">통과 ${c(a.pass)} · 막음 ${c(a.block)}</p><table class="sb"><tr><th>U</th><th>통과 중 U 이상 (남김)</th><th>통과 중 U 미만 (걸렀을 것)</th><th>막음 중 U 이상 (풀었을 것)</th></tr>${rows}</table><p class="note">${esc(pick)}</p>`;
 }
 

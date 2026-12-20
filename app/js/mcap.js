@@ -1,15 +1,16 @@
 // 📊 시가총액 · 유통량 (영민 VIBE 가 받아 둠 · 기록만 · 매매는 안 바뀜 · AI 0원)
 //  CoinGecko 공개 시세 /coins/markets (원화 · 시가총액 순 250개 × 4쪽 = 상위 1,000개). 폰에서 바로 받음 (주소는 영민 커뮤니티와 같음)
-//  · 6시간에 한 번만 다시 받음 · 쪽 사이 15초 넘게 띄움 · 영민 커뮤니티(community.js)와 같은 간격 장치(cgGate)를 같이 씀
+//  · 6시간에 한 번만 다시 받음 · CoinGecko 공용 문 하나(community.js cgFree·cgTake·cgSaw)로: 배경 요청은 20초에 하나 · 켠 직후 60초 쉼 · 429면 모두 쉼
+//    → 4쪽이 한꺼번에 안 나가고 🧩 테마 목록과 번갈아 20초씩 띄워짐 (하루 최악 계산은 community.js 위)
 //  · 실패하면 10분(요청 한도 429면 30분) 쉬고, 화면엔 '못 받음' · 못 받아도 아무것도 막지 않음 (숫자만 null)
 //  · 폰 저장 'mcap': 빗썸 원화 코인 기호만 짧게 { pg: { 쪽: { at, rows: [[기호, 시총(억원), 유통량, 총공급, 최대공급, 완전희석가치(억원), 이름, id]] } } }
 //  · 같은 기호가 여럿(다른 코인): 빗썸 영문 이름과 같은 것 → 없으면 시가총액이 가장 큰 것 · amb(겹친 수)로 표시
 //  숫자 (🧮 숫자표): mcapB 시가총액(억원) · floatPct 유통 비율(유통량 ÷ 최대 공급, 없으면 총공급 · %) · fdvX 완전 희석 가치 ÷ 시가총액(배)
 import { load, save } from './store.js';
-import { cgGate } from './community.js';
+import { cgWhy, cgTake, cgSaw } from './community.js';
 
 const CG = 'https://api.coingecko.com/api/v3';
-export const MCAP = Object.freeze({ key: 'mcap', pages: 4, per: 250, everyMs: 6 * 3600e3, gapMs: 15e3, waitMs: 10 * 60e3, wait429Ms: 30 * 60e3, maxAgeMs: 48 * 3600e3, timeoutMs: 10e3 });
+export const MCAP = Object.freeze({ key: 'mcap', pages: 4, per: 250, everyMs: 6 * 3600e3, waitMs: 10 * 60e3, wait429Ms: 30 * 60e3, maxAgeMs: 48 * 3600e3, timeoutMs: 10e3 });
 export const mcapUrl = page => `${CG}/coins/markets?vs_currency=krw&order=market_cap_desc&per_page=${MCAP.per}&page=${page}&sparkline=false`;
 const fin = Number.isFinite;
 const posN = v => { const x = typeof v === 'number' || typeof v === 'string' ? +v : NaN; return fin(x) && x > 0 ? x : null; };
@@ -93,22 +94,22 @@ export async function mcapTick({ now = Date.now(), fetchImpl = globalThis.fetch?
   const s = st(), page = duePage(s, now);
   if (!page) return { did: false, why: 'fresh' };
   if (now < (s.wait || 0)) return { did: false, why: 'wait' };
-  if (now < (cgGate.until || 0)) return { did: false, why: 'cg' };
-  if (now - Math.max(cgGate.last || 0, s.last || 0) < MCAP.gapMs) return { did: false, why: 'gap' };
+  const cw = cgWhy(now); // 'cg' 429 쉼 · 'boot' 켠 직후 · 'gap' 다른 CoinGecko 요청 20초 안
+  if (cw) return { did: false, why: cw === 'boot' ? 'cg' : cw };
   let ks = typeof keep === 'function' ? keep() : keep;
   ks = ks instanceof Set ? ks : new Set((ks || []).map(symOf));
   if (!ks.size || typeof fetchImpl !== 'function') return { did: false, why: 'nokeep' };
-  busy = true; s.last = now; cgGate.last = Math.max(cgGate.last || 0, now);
+  busy = true; s.last = now; cgTake('mcap', now);
   try {
     const sigT = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(MCAP.timeoutMs) } : {};
     const r = await fetchImpl(mcapUrl(page), { cache: 'no-store', ...sigT });
+    cgSaw(r?.status ?? (r?.ok ? 200 : 0), now, (() => { try { return r?.headers?.get?.('retry-after') ?? null; } catch { return null; } })());
     if (!r?.ok) throw Object.assign(new Error(`HTTP ${r?.status}`), { status: r?.status });
     const rows = parseMarkets(await r.json(), ks);
     put({ ...s, pg: { ...s.pg, [page]: { at: now, rows } }, ok: now, fail: null, wait: 0 });
     return { did: true, page, n: rows.length };
   } catch (e) {
-    const lim = e?.status === 429;
-    if (lim) cgGate.until = Math.max(cgGate.until || 0, now + 2 * 60e3);
+    const lim = e?.status === 429; // (모두 쉬는 것은 위 cgSaw 가 함)
     put({ ...s, fail: { at: now, page, why: String(e?.message || e).slice(0, 80) }, wait: now + (lim ? MCAP.wait429Ms : MCAP.waitMs) });
     return { did: true, page, err: String(e?.message || e) };
   } finally { busy = false; }

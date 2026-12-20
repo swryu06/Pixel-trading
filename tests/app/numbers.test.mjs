@@ -143,7 +143,7 @@ test('🧮 점수판 rk 더 남기기: 없는 칸만 · 예전 키·값 그대�
   const rk = { ...base, ...extra };
   assert.equal(typeof rk.ema, 'boolean', 'ema 는 예전처럼 참/거짓 (🎯 과외가 씀)');
   assert.deepEqual(fxOf(rk), fxOf(base)); assert.equal(chaseRow(rk), chaseRow(base)); assert.deepEqual(riskRows(rk), riskRows(base));
-  assert.ok(JSON.stringify(extra).length < 340, `한 줄 크기 ${JSON.stringify(extra).length}`); // 📊 새 숫자 11칸(매물대·MFI·OBV·선물 5분·시총)으로 약 +100바이트
+  assert.ok(JSON.stringify(extra).length < 330, `한 줄 크기 ${JSON.stringify(extra).length}`); // 잰 값 321자 (v166 260 한도 · 📊 새 숫자 11칸 + 🧾 체결 쏠림 2칸 = 점수판 줄당 +127자)
   // 기록 줄 → 같은 표 (rk · parts · knn · sp/tp/rt)
   const row = { src: 'TEAM', rk, parts: CTX.parts, knn: 0.17, sp: p.sim.stopPct, tp: p.sim.targetPct, rt: p.sim.rtPct };
   const live = N.numTable(p, CTX), back = N.rowNums(row);
@@ -363,6 +363,6 @@ test('🧮 장치 표 · 직무표 · 화면 연결 · 서비스 워커', async 
   assert.match(html, /<div id="taropromo"><\/div><\/div>\n\s*<div class="px card"><h2>🧮 숫자 재검사<\/h2>.*<div id="numcard"><\/div><\/div>/);
   assert.match(main, /function renderNum\(\)/); assert.match(main, /renderNum\(\); \/\/ 🧮/);
   assert.match(main, /closest\('#num-recal'\)[\s\S]{0,80}if \(!confirm\(/);
-  assert.match(sw, /'js\/numbers\.js'/); assert.match(sw, /^const V = 'pt-v166';$/m);
+  assert.match(sw, /'js\/numbers\.js'/); assert.match(sw, /^const V = 'pt-v167';$/m);
   S.save('preds', []);
 });
