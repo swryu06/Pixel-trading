@@ -31,6 +31,7 @@ const DEV = {
   taroPromote: { label: '📈 민재 코드 승격', kit: 'taroPromote' },
   taroLearn: { label: '🔧 민재 코드 학습', kit: 'taroLearn' },
   numcheck: { label: '🧮 숫자 재검사', kit: 'numcheck' }, // 점수판 기록으로 어느 숫자·직원 점수가 결과를 갈랐나 (읽기만)
+  insp: { label: '🔍 검사팀', kit: 'insp' }, // 도현 검사팀장: 코드 검사관 4명 판정 · 거부권 증명
   meetgate: { label: '🚪 회의 문턱', kit: 'meetgate' },
   news: { label: '📰 뉴스 신호', kit: 'news' },
   need: { label: '🌡 시장 분위기 → 기준 점수', f: () => {
@@ -78,7 +79,7 @@ export const JOBS = {
   TAPE: { job: '체결·호가창 읽기', devices: ['tune:TAPE'] },
   BULL: { job: '살 이유 정리 (강세 토론)', devices: [] },
   BEAR: { job: '사면 안 될 이유 · 손실 부검 · 보호', devices: ['autopsy', 'protect'] },
-  ZEN: { job: '토론 판정', devices: [] },
+  ZEN: { job: '토론 판정 · 🔍 검사팀장 (코드 검사관 4명)', devices: ['insp'] },
   BLITZ: { job: '손절·목표·진입 계획 · 대기 작전', devices: ['wait', 'chase', 'drift', 'beplus', 'tune:BLITZ'] },
   AGGR: { job: '크게 갈 이유 (리스크팀)', devices: ['spr', 'tune:RISK'] },
   NEUT: { job: '기회와 위험 저울질 (리스크팀)', devices: ['spr', 'tune:RISK'] },
@@ -135,6 +136,7 @@ function todayLines(k, day, x) {
     const rv = todayOf(reviewState().log, day), real = rv.filter(r => !r.skipped).length; add(real, `📚 복기 ${real}번`); // 건너뛴 복기는 한 줄로 합쳐 저장돼 횟수를 모름 → 안 셈
     const b = outs('buy') + outs('probe'); add(b, `매수 결정 ${b}번`);
   }
+  if (k === 'ZEN') { const ip = todayOf(J.preds(), day).filter(q => q.src === 'TEAM' && q.ip); add(ip.length, `🔍 검사팀 ${ip.length}건 판정 (안 사기 ${ip.filter(q => q.ip.v === 'N').length} · 🪝 대기 ${ip.filter(q => q.ip.v === 'W').length})`); }
   if (k === 'CHIEF') { const r = lastChief(); L.push(r?.date === day ? '🧑‍💼 오늘 보고 올림' : '🧑‍💼 오늘 보고 아직'); }
   add(meets, cut ? `회의 ${meets}번+ 참석 (최근 ${ms.length}번만 기록)` : `회의 ${meets}번 참석`);
   return L.length ? L : ['오늘 기록 없음'];

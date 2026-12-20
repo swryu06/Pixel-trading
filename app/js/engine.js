@@ -49,6 +49,7 @@ import { methods as fastMethods } from './engine-fast.js'; // ⚡ 빠른 돌파 
 import { methods as surgeMethods } from './surgediag.js'; // 🎯 놓친 급등 진단 (측정만)
 import { methods as newsMethods } from './newswatch.js'; // 📰 뉴스 신호
 import { numRk } from './numbers.js'; // 🧮 숫자 재검사 (점수판 기록에 숫자 더 남김)
+import { methods as inspMethods } from './inspect.js'; // 🔍 코드 검사팀 (그림자 → 증명되면 거부권)
 import { MIN_HOLD_MIN, PROBE_MULT, ADD, TIMING, REFLECT_POLL_MS, BOUNCE, bounceNeed, bounceStep, CREDIT, CALM, calmOf, NO_AGAIN_MIN, recentlyNo, waitPlan, timingOnly, HOT, LATE, BO_BAD_MULT, SCOUT, BTC_GUARD, BREAKER_WORD, CAUSE_WORD, uid, scalpMult, MODE_LABEL, EXIT_LABEL, unchanged, SCORE_SIZE, SPLIT, styleFields, REMEET, DANGER, FAST_STOP, trimWaits } from './engine-rules.js';
 export * from './engine-rules.js';
 
@@ -384,7 +385,7 @@ export class Engine {
     if (now > d.until) {
       // 👻 🪝 추격 대기가 🔬 부검 값보다 깊었으면 부검 값엔 왔을 수 있어 부검 시험용 '못 산 것'으로 안 남김 (같은 값이면 그 대기 그대로라 남김)
       if (this.cfg.mode !== 'hand' && (!d.chase || d.aut >= d.d)) addGhost({ kind: 'dipmiss', market: p.market, price: p.price, stopPct: p.stopPct, targetPct: p.targetPct, d: d.d, mode: this.cfg.mode }, d.since); // 👻 안 내려와서 못 산 것: 바로 샀다면 어땠나
-      if (d.chase) { chaseSet({ at: d.since, m: p.market }, 'miss'); this.closeAsk(null, '추격 매수 대기 취소'); if (!p.meet) J.addOutcome('chasewait'); this.ui.say('SIM', `🪝 ${p.name}: ${CHASE.waitMin}분 동안 ${(+d.px.toPrecision(6)).toLocaleString()}원까지 안 내려와서 안 삽니다 (추격 매수 대기).`); return 'cancel'; }
+      if (d.chase) { chaseSet({ at: d.since, m: p.market }, 'miss'); this.closeAsk(null, '추격 매수 대기 취소'); if (!p.meet) J.addOutcome(d.ip ? 'insp' : 'chasewait'); this.ui.say('SIM', `🪝 ${p.name}: ${CHASE.waitMin}분 동안 ${(+d.px.toPrecision(6)).toLocaleString()}원까지 안 내려와서 안 삽니다 (추격 매수 대기).`); return 'cancel'; }
       this.closeAsk(null, '눌림 매수 취소'); if (!p.meet) J.addOutcome('autdip'); this.ui.say('SIM', `🔬 ${p.name}: ${AUT.dipMin}분 동안 ${(+d.px.toPrecision(6)).toLocaleString()}원까지 안 내려와서 안 삽니다 (부검 규칙).`); return 'cancel'; }
     return null;
   }
@@ -657,7 +658,7 @@ export class Engine {
     if (q) { if (answer) { q.a = answer; q.answeredAt = new Date().toISOString(); } else { q.dismissedAt = new Date().toISOString(); q.note = note; } }
     card.status = 'done';
     S.append('asks', { at: q?.askedAt, market: card.market, name: card.name, krw: card.krw, conf: card.conf, q: q?.q, a: q?.a || null, dismissed: q?.dismissedAt ? note : null });
-    if (card.meet) J.addOutcome(answer ? (card.probe ? 'probe' : 'buy') : card.confirm ? 'confirm' : card.dip?.chase ? 'chasewait' : 'autdip', card.meet); // 눌림·확인 대기였던 회의 결과 (한 번만)
+    if (card.meet) J.addOutcome(answer ? (card.probe ? 'probe' : 'buy') : card.confirm ? 'confirm' : card.dip?.chase ? (card.dip.ip ? 'insp' : 'chasewait') : 'autdip', card.meet); // 눌림·확인 대기였던 회의 결과 (한 번만) · 🔍 검사팀 🪝 대기는 'insp'
     this.st.pending = null; this.save();
     return card;
   }
@@ -816,7 +817,8 @@ export class Engine {
       S.append('meetings', { at: Date.now(), name: res.name || res.board?.[0]?.name || '', decision: res.decision, lines: lines.map(l => ({ who: l.who, text: String(l.text).slice(0, 600) })) });
       const at = new Date().toISOString();
       const need = scoreNeed(res.regime);
-      for (const b of res.board.filter(x => !x.pre)) J.recordPrediction({ at, market: b.market, name: b.name, price: b.price, verdict: b.total >= need ? 'BUY' : b.total <= -need ? 'AVOID' : 'HOLD', conf: null, total: b.total, need, src: 'TEAM', horizonH: this.horizonH(), ...(b.parts ? { parts: b.parts } : {}), ...(Number.isFinite(b.knn) ? { knn: b.knn } : {}), ...(b.rk ? { rk: this.rkPlus(b, { ...b.rk, ...chaseRk(snap.picks.find(p => p.market === b.market)?.sf) }, snap) } : {}), ...(b.ti ? { ti: b.ti } : {}), ...(b.plan ? { ...b.plan, xr: null, ...(b.total >= need ? { xv: null } : {}) } : {}) }); // 📐 xv: 기준 넘은 후보 전부 매도 방식 계산 (⭐만 쓰던 것 → 모든 매수 자동 선택)
+      const ipOf = this.inspPrep?.(res, snap) || (() => ({})); // 🔍 코드 검사팀: 점수판 줄마다 검사 (코드 · 기다림 없음 · 실패하면 예전 기록 그대로)
+      for (const b of res.board.filter(x => !x.pre)) J.recordPrediction({ at, market: b.market, name: b.name, price: b.price, verdict: b.total >= need ? 'BUY' : b.total <= -need ? 'AVOID' : 'HOLD', conf: null, total: b.total, need, src: 'TEAM', horizonH: this.horizonH(), ...(b.parts ? { parts: b.parts } : {}), ...(Number.isFinite(b.knn) ? { knn: b.knn } : {}), ...(b.rk ? { rk: this.rkPlus(b, { ...b.rk, ...chaseRk(snap.picks.find(p => p.market === b.market)?.sf) }, snap) } : {}), ...(b.ti ? { ti: b.ti } : {}), ...(b.plan ? { ...b.plan, xr: null, ...(b.total >= need ? { xv: null } : {}) } : {}), ...ipOf(b) }); // 🔍 ip: 검사팀 판정 · 📐 xv: 기준 넘은 후보 전부 매도 방식 계산 (⭐만 쓰던 것 → 모든 매수 자동 선택)
       // 직원 성적표용: 애널리스트별 방향 예측
       const price = m => res.board.find(b => b.market === m)?.price;
       for (const [src, rep] of [['TARO', res.analysts.t], ['DIANA', res.analysts.d], ['NOVA', res.analysts.n], ['LEVI', res.analysts.l], ['VIBE', res.analysts.v], ['TAPE', res.analysts.k], ['TARO_CODE', res.analysts.tc]])
@@ -1059,11 +1061,11 @@ export class Engine {
   async buyStep(res, meet, tp = null) {
     const out0 = res.decision === 'BUY' ? (await this.propose(res)) || 'buy' : tp ? await this.timingProbe(tp) : res.reason || 'zen';
     let out = out0, main = res, extras = res.extras || [];
-    if (res.decision === 'BUY' && CODE_VETO.includes(out0) && extras.length) {
+    if (res.decision === 'BUY' && (CODE_VETO.includes(out0) || out0 === 'insp') && extras.length) { // 🔍 검사팀 거부도: 그 후보만 빼고 회의실이 고른 다음 후보는 그대로 (검사팀은 더 사게 하지 않음)
       J.addOutcome(out0, meet);
       const { extra, sizeX, ...x } = extras[0];
       main = { ...x, via: x.via || this.via || 'meet' }; extras = extras.slice(1);
-      this.ui.say('GUARD', `↪ ${res.name}은 코드 점검에 걸려서, 같은 회의에서 심사를 통과한 ${main.name}을 대신 삽니다.`);
+      this.ui.say('GUARD', `↪ ${res.name}은 ${out0 === 'insp' ? '🔍 검사팀이 막아서' : '코드 점검에 걸려서'}, 같은 회의에서 심사를 통과한 ${main.name}을 대신 삽니다.`);
       out = (await this.propose(main)) || 'buy';
     }
     // 🔬⏳ 1등이 눌림·확인 대기면 지금 'buy'로 세지 않고, 사거나 취소될 때 한 번만 셈 (closeAsk)
@@ -1325,6 +1327,9 @@ export class Engine {
     if (scoutPos && !scoutPos.scout && price < scoutPos.entry * (1 - ADD.maxDipPct / 100)) { this.ui.say('GUARD', `➕ ${res.name}: 이미 들고 있는데 지금 손실 중(${((price / scoutPos.entry - 1) * 100).toFixed(2)}%)이라 물타기는 하지 않습니다.`); return 'block'; }
     const block = this.block(ph, res.market, scoutPos, !!scoutPos?.scout);
     if (block) { this.ui.say('GUARD', `매수 제안을 막았습니다: ${block}`); return 'block'; }
+    // 🔍 코드 검사팀 실전 거부권 (증명됐을 때만 · ⚙ inspectPanel 자동 · 회의 결론에 붙은 판정만): '안 사기' → 안 삼 · '🪝 대기' → 아래 🪝 눌림 대기 (못 걸면 안 삼 · 돌파 대기 없음)
+    const iv = this.inspVeto?.(res, (this.autoOn || this.scalpAuto) && isScalp(this.cfg) && !scoutPos && this.cfg.mode !== 'hand') || null;
+    if (iv === 'N') return this.inspNo(res);
     const cash = await this.broker.cashKRW(this.st);
     const base = this.st.day.startEquity || this.equity();
     const lossLeft = base * this.cfg.dailyLossPct / 100 + this.st.day.realized + this.unrealized();
@@ -1419,7 +1424,8 @@ export class Engine {
     const tag = probe ? 'probe' : 'buy';
     if (probe && !res.forceProbe) this.ui.say('GUARD', `확신 ${res.ace.confidence}은 기준 ${need}에 조금 못 미쳐서 🧪 맛보기로 평소의 ${Math.round(sz.sizeK * 100)}% 금액만 제안합니다.`);
     // 🪝 추격 매수 → 눌림 대기 (⚙ chaseWait): 급등·VWAP 위·과열이면 바로 안 사고 조금 아래에서 5분 (관문이 열렸을 때만 · 🔬 부검 눌림과 겹치면 깊은 값 하나)
-    if ((this.autoOn || this.scalpAuto) && scalp && !scoutPos && this.cfg.mode !== 'hand' && this.chaseStart(res, price, sz, autDip)) return tag;
+    if ((this.autoOn || this.scalpAuto) && scalp && !scoutPos && this.cfg.mode !== 'hand' && this.chaseStart(res, price, sz, autDip)) { if (iv === 'W') this.log('🔍 검사팀 🪝 대기: 🪝 추격 대기와 같은 값 하나로'); return tag; }
+    if (iv === 'W') { if (this.inspChase(res, price, sz, autDip)) return tag; this.st.pending = null; this.save(); return this.inspNo(res); } // 🔍 🪝 대기 (못 걸면 안 삼)
     // 🔬 부검 규칙 '조금 아래에서 사기': 바로 안 사고 d% 아래에 오면 삼 (5분 안 오면 안 삼). 백테스트 통과했을 때만
     if (autDip && (this.autoOn || this.scalpAuto) && scalp && !scoutPos && this.cfg.mode !== 'hand') {
       this.st.pending.dip = { since: Date.now(), d: autDip, px: price * (1 - autDip / 100), until: Date.now() + AUT.dipMin * 60e3 };
@@ -1744,5 +1750,5 @@ export class Engine {
     this.save();
   }
 }
-Object.assign(Engine.prototype, watchMethods, shadowMethods, sellMethods, fastMethods, surgeMethods, newsMethods, chiefMethods);
+Object.assign(Engine.prototype, watchMethods, shadowMethods, sellMethods, fastMethods, surgeMethods, newsMethods, chiefMethods, inspMethods);
 export { roundTripPct };
