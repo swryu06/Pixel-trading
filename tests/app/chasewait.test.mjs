@@ -304,7 +304,7 @@ test('🪝 그림자 채점 (5분마다): 75분 지난 짝을 1분봉으로 · �
   const s = E.chaseLog()[0];
   assert.deepEqual(s.df, [0, 0, 2.5]); assert.equal(s.fl, 7); assert.equal(s.outcome, 'miss');
   const src = readFileSync(new URL('../../app/js/engine.js', import.meta.url), 'utf8');
-  assert.match(src, /rk: this\.rkPlus\(b, \{ \.\.\.b\.rk, \.\.\.chaseRk\(snap\.picks\.find\(p => p\.market === b\.market\)\?\.sf\) \}, snap\)/); // 🧮 rkPlus: 없는 칸만 더함 (있는 키 그대로)
+  assert.match(src, /rk: this\.rkPlus\(b, \{ \.\.\.b\.rk, \.\.\.chaseRk\(snap\.picks\.find\(p => p\.market === b\.market\)\?\.sf\) \}, snap, reOf\)/); // 🧮 rkPlus: 없는 칸만 더함 (있는 키 그대로 · 판 지 몇 분은 기록 단계에서 한 번 읽은 reOf)
 });
 
 test('🪝 ⚙ 스위치 · 카드 (자료 없어도 그려짐) · 결재 카드 문구', async () => {

@@ -298,12 +298,12 @@ function many(n, start = T0) {
   return Array.from({ length: n }, (_, i) => row({ t: start + i * 61 * 60e3, rk: { r15: (i % 50) / 25, buy: 40 + (i % 37) }, parts: { NOVA: (i % 5) / 2 - 1, TARO: 0 }, xr: +(-(i % 50) / 50 + alt(i, 0.4)).toFixed(3) }));
 }
 
-test('🧮 저장: 문턱 위 200건 모이면 한 번만 자동으로 맞춰 고정 · 기록이 늘어도 그대로 · 다시 맞추기는 버전 +1', () => {
+test('🧮 저장: 문턱 위 150건 모이면 한 번만 자동으로 맞춰 고정 · 기록이 늘어도 그대로 · 다시 맞추기는 버전 +1', () => {
   mem.clear(); N.numStatsReset();
-  const few = many(150);
+  const few = many(149);
   let c = N.numCalNow(few, 1000);
-  assert.equal(c.cal, null); assert.equal(c.made, false); assert.equal(c.nAbove, 150); assert.equal(c.need, 200);
-  assert.equal(N.loadCal(), null); assert.equal(N.recalibrate(few, 1000), null, '200건 전엔 다시 맞추기도 안 함');
+  assert.equal(c.cal, null); assert.equal(c.made, false); assert.equal(c.nAbove, 149); assert.equal(c.need, 150);
+  assert.equal(N.loadCal(), null); assert.equal(N.recalibrate(few, 1000), null, '150건 전엔 다시 맞추기도 안 함');
   const enough = many(220);
   c = N.numCalNow(enough, 2000);
   assert.equal(c.made, true); assert.equal(c.cal.pv, 1); assert.equal(c.cal.at, 2000); assert.equal(c.cal.nAbove, 220);
@@ -326,7 +326,7 @@ test('🧮 카드: 빈 기록 · 모으는 중 · 규칙 · 점수대 · 직원 
   const few = many(120);
   let h = N.numCard(few, 1);
   assert.match(h, /문턱 위 후보 120건 · 비용 뺀 결과/); assert.match(h, /점수 거꾸로 확인/); assert.match(h, /⭐ \+1\.5 이상/);
-  assert.match(h, /기록 120\/200건 모으는 중/); assert.doesNotMatch(h, /num-recal/);
+  assert.match(h, /기록 120\/150건 모으는 중/); assert.doesNotMatch(h, /num-recal/);
   assert.match(h, /👥 직원 점수/); assert.match(h, /기찬 점수/); assert.match(h, /15분 등락 <small class="muted">높을수록 손해/);
   assert.doesNotMatch(h, /undefined|NaN|null%/);
   const st1 = N.numStats(few, 1); assert.equal(N.numStats(few, 2), st1, '캐시'); assert.notEqual(N.numStats(many(121), 2), st1);
@@ -341,7 +341,7 @@ test('🧮 장치 표 · 직무표 · 화면 연결 · 서비스 워커', async 
   const { JOBS, jobRows } = await import('../../app/js/jobs.js');
   const cfg = { ...S.DEFAULT_SETTINGS, mode: 'dry' };
   let k = kitRows(cfg).find(r => r[3] === 'numcheck');
-  assert.deepEqual(k.slice(0, 3), ['🧮 숫자 재검사', '모으는 중', '가르는 숫자 0개 · 문턱 위 0/200건']);
+  assert.deepEqual(k.slice(0, 3), ['🧮 숫자 재검사', '모으는 중', '가르는 숫자 0개 · 문턱 위 0/150건']);
   S.save('preds', many(230));
   k = kitRows(cfg).find(r => r[3] === 'numcheck');
   assert.match(k[1], /^규칙 \d+개$/); assert.match(k[2], /^가르는 숫자 [1-9]\d*개 · 문턱 위 230건$/);

@@ -141,14 +141,16 @@ test('🗣 검산: 값은 늘 코드 숫자표 · 틀린 숫자는 ❌ · 없는
   const r = await runResearch(llm, nctx({ strongOn: false }), o);
   const zen = llm.calls.find(x => x.who === 'ZEN'), ace = llm.calls.find(x => x.who === 'ACE');
   assert.ok(zen.system.includes(A.NUM_JUDGE) && /✅ 표시된 주장만/.test(zen.system));
-  for (const s of ['✅ 15분 등락 1% 이상 [r15 >= 1] (실제 1.1%)', '❌ 틀림 3분 체결 중 시장가 매수 70% 이상 [buy >= 70] (실제 64%)', '⚪ 자료 없음 선물 펀딩비 0% 이하 [fund <= 0]',
-    '✅ 1시간 범위 위치 60% 이상 + 5분봉 RSI 60 이상 [pos >= 60 · rsi >= 60] (실제 70% · 61)', '❌ 틀림 3분 체결 중 시장가 매수 50% 이하 [buy <= 50] (실제 64%)', A.NUM_HEAD]) {
+  assert.ok(ace.system.includes(A.NUM_JUDGE), '검산 표시 설명은 승우도 지시문(캐시되는 쪽)에 한 번만');
+  for (const s of ['✅ 15분 등락 1% 이상 (실제 1.1%)', '❌ 틀림 3분 체결 중 시장가 매수 70% 이상 (실제 64%)', '⚪ 자료 없음 선물 펀딩비 0% 이하',
+    '✅ 1시간 범위 위치 60% 이상 + 5분봉 RSI 60 이상 (실제 70% · 61)', '❌ 틀림 3분 체결 중 시장가 매수 50% 이하 (실제 64%)']) {
     assert.ok(zen.user.includes(s), `도현: ${s}`); assert.ok(ace.user.includes(s), `승우: ${s}`);
   }
-  assert.ok(!zen.user.includes('rsi <= 99'), '한 사람 숫자 주장은 3개까지');
+  for (const c of [zen, ace]) { assert.doesNotMatch(c.user, /\[(r15|buy|fund|pos) (>=|<=)/, '[키 >= 값] 겹쳐 쓰기 없음'); assert.doesNotMatch(c.user, /🗣 숫자 토론: 강혁·동헌/, '설명 머리글은 토론 글에 안 붙임'); }
+  assert.ok(!zen.user.includes('RSI 99 이하'), '한 사람 숫자 주장은 3개까지');
   assert.deepEqual(r.dc, [
-    { w: 'B', k: 'r15', op: '>=', t: 1, ok: 1 }, { w: 'B', k: 'buy', op: '>=', t: 70, ok: 0 }, { w: 'B', k: 'fund', op: '<=', t: 0, ok: -1 },
-    { w: 'R', k: 'pos', op: '>=', t: 60, a: { k: 'rsi', op: '>=', t: 60 }, ok: 1 }, { w: 'R', k: 'buy', op: '<=', t: 50, ok: 0 },
+    { w: 'B', k: 'r15', ok: 1 }, { w: 'B', k: 'buy', ok: 0 }, { w: 'B', k: 'fund', ok: -1 },
+    { w: 'R', k: 'pos', a: 'rsi', ok: 1 }, { w: 'R', k: 'buy', ok: 0 },
   ]);
   assert.deepEqual(o.said.filter(([a]) => a === 'BULL' || a === 'BEAR'), [['BULL', SENT.bull], ['BEAR', SENT.bear]]);
   const bn = o.notes.find(([a]) => a === 'BULL')[1];
@@ -176,16 +178,48 @@ test('🗣 숫자 근거가 이상해도 회의는 그대로: 검산 중 오류 
   const r = await runResearch(llm, nctx({ strongOn: false }), nio());
   const zen = llm.calls.find(x => x.who === 'ZEN');
   assert.ok(zen.user.includes('⚪ 검산 못 함 (읽지 못한 주장)'));
-  assert.ok(zen.user.includes('✅ 15분 등락 1% 이상 [r15 >= 1] (실제 1.1%)'), '다른 주장은 그대로 검산');
+  assert.ok(zen.user.includes('✅ 15분 등락 1% 이상 (실제 1.1%)'), '다른 주장은 그대로 검산');
   assert.ok(zen.user.includes('BEAR(동헌 · 사지 말자): 사지 말자 한 줄'));
-  assert.deepEqual(r.dc, [{ w: 'B', k: 'r15', op: '>=', t: 1, ok: 1 }], '읽지 못한 주장은 기록에서 뺌');
+  assert.deepEqual(r.dc, [{ w: 'B', k: 'r15', ok: 1 }], '읽지 못한 주장은 기록에서 뺌');
   assert.equal(r.decision, 'BUY');
   // 숫자표 자체가 망가져도(값을 읽다 오류) 검산은 '검산 못 함'으로 · 예외는 밖으로 안 나감
   const bad = new Proxy({}, { has: () => { throw new Error('표 고장'); }, get: () => { throw new Error('표 고장'); } });
   const ck = A.checkClaims([{ metric: 'r15', op: '>=', thr: 1 }], bad);
-  assert.equal(ck[0].ok, 'fail'); assert.equal(A.claimLine(ck[0]), '⚪ 검산 못 함 15분 등락 1% 이상 [r15 >= 1]');
+  assert.equal(ck[0].ok, 'fail'); assert.equal(A.claimLine(ck[0]), '⚪ 검산 못 함 15분 등락 1% 이상');
   assert.deepEqual(A.checkClaims(null, {}), []);
   assert.deepEqual(A.numSide({ json: null, text: '' }), { conclusion: '(의견 없음)', text: '', claims: [] });
+});
+
+test('🗣 형식 있는 답을 못 읽어도(길어서 잘림) 회의는 안 멈춤: 형식 없이 한 번 더 → 글로 받음 · 돈·연결 오류는 예전처럼 위로', async () => {
+  mem.clear();
+  // llm.js 와 같은 규칙: 형식(schema)이 있는데 JSON 을 못 읽으면 던짐 · 형식이 없으면 글 그대로
+  const cut = '{"conclusion":"사자 결론","text":"근거..."';
+  const llm = numLLM();
+  llm.ask = (ask => async a => {
+    if (a.who === 'BULL') { llm.calls.push(a); if (a.schema) throw new Error('AI 응답을 읽지 못했습니다 (응답이 잘림)'); return { text: `사자 한 줄\n${cut}` }; }
+    if (a.who === 'BEAR' && !a.schema) throw new Error('형식 없이 다시 물으면 안 됨');
+    return ask(a);
+  })(llm.ask);
+  const r = await runResearch(llm, nctx({ strongOn: false }), nio());
+  assert.equal(r.decision, 'BUY', '회의가 끝까지 감');
+  const bull = llm.calls.filter(c => c.who === 'BULL');
+  assert.equal(bull.length, 2); assert.equal(bull[0].schema, A.NUM_DEBATE_SCHEMA); assert.equal(bull[1].schema, undefined, '두 번째는 형식 없이');
+  assert.equal(bull[1].system, bull[0].system); assert.equal(bull[1].shared, bull[0].shared); assert.equal(bull[1].tier, 'debate');
+  assert.equal(llm.calls.filter(c => c.who === 'BEAR').length, 1, '동헌은 한 번 그대로');
+  const zen = llm.calls.find(c => c.who === 'ZEN');
+  assert.ok(zen.user.includes('BULL(강혁 · 사자): 사자 한 줄'), '글 첫 줄이 결론'); assert.ok(zen.user.includes('숫자 근거: 없음'));
+  assert.deepEqual(r.dc.filter(d => d.w === 'B'), [], '강혁 숫자 주장 없음 (동헌 것만)');
+  // 글 속에 온전한 JSON 이 있으면 그대로 읽음 (코드 블록 · 앞뒤 말)
+  assert.deepEqual(A.numSide({ text: '```json\n{"conclusion":"사자","text":"t","claims":[{"metric":"r15","op":">=","thr":1}]}\n```' }), { conclusion: '사자', text: 't', claims: [{ metric: 'r15', op: '>=', thr: 1 }] });
+  assert.deepEqual(A.numSide({ text: '{"a":' }), { conclusion: '{"a":', text: '{"a":', claims: [] });
+  assert.deepEqual(A.numSide({ text: '사자 한 줄\n근거 {"K1": 3}' }), { conclusion: '사자 한 줄', text: '사자 한 줄\n근거 {"K1": 3}', claims: [] }, '우리 모양이 아닌 JSON 조각은 글 그대로');
+  // 돈(크레딧)·연결 오류는 예전처럼 회의를 멈춤 (다시 안 물음)
+  for (const msg of ['credit balance is too low', '연결 실패']) {
+    const bad = numLLM(); let n = 0;
+    bad.ask = (ask => async a => { if (a.who === 'BULL') { n++; throw new Error(msg); } return ask(a); })(bad.ask);
+    await assert.rejects(runResearch(bad, nctx({ strongOn: false }), nio()), new RegExp(msg));
+    assert.equal(n, 1, `${msg}: 한 번만`);
+  }
 });
 
 test('🗣 다른 직원 회의 흐름은 그대로: 빠른 길(⭐)은 토론 없음 · 숫자 주장 0개면 dc 는 빈 배열 · 승격 중엔 코드 민재 의견을 보여 줌', async () => {
@@ -217,7 +251,7 @@ function rows({ days = 4, perDay = 6, gap = 90 } = {}) {
     out.push({ src: 'TEAM', at: at(t), market: m, total: 3, need: 1, xr });
     out.push({ src: 'ZEN', at: at(t), market: m, verdict: 'BUY', dc: [
       ...(bullOk ? [{ w: 'B', k: 'r15', op: '>=', t: 1, ok: 1 }] : [{ w: 'B', k: 'r15', op: '>=', t: 1, ok: 0 }]),
-      ...(bearOk ? [{ w: 'R', k: 'pos', op: '>=', t: 80, a: { k: 'rsi', op: '>=', t: 65 }, ok: 1 }] : []),
+      ...(bearOk ? [i % 2 ? { w: 'R', k: 'pos', a: 'rsi', ok: 1 } : { w: 'R', k: 'pos', op: '>=', t: 80, a: { k: 'rsi', op: '>=', t: 65 }, ok: 1 }] : []), // 새 모양(a: 키) · 예전 모양(a: { k, op, t }) 섞임
       { w: 'R', k: 'fund', op: '>=', t: 0.01, ok: -1 },
     ] });
   }
@@ -304,7 +338,8 @@ test('🗣 숫자 토론 도우미: 직원 결과 줄 · 검산 표시 · dc 크
   const table = N.numTable(OPK(), { parts: { TARO: 2 } });
   const ck = A.checkClaims([{ metric: 'sc_TARO', op: '>=', thr: 1.5, and: { metric: 'none' } }, { metric: 'nope', op: '>=', thr: 1 }, { metric: 'r15', op: '>=', thr: 'abc' }], table);
   assert.deepEqual(ck.map(c => c.ok), ['ok', 'offlist', 'offlist']);
-  assert.equal(A.claimLine(ck[0]), '✅ 민재 점수 1.5점 이상 [sc_TARO >= 1.5] (실제 2점)');
+  assert.equal(A.claimLine(ck[0]), '✅ 민재 점수 1.5점 이상 (실제 2점)');
+  assert.equal(A.claimKo(ck[0]), '민재 점수 1.5점 이상 [sc_TARO >= 1.5]', '노트 화면은 키도 같이');
   assert.equal(ck[0].and, undefined, "and.metric 'none' 은 조건 없음");
   const hist = [{ who: 'BULL', num: { claims: Array.from({ length: 5 }, () => ck[0]) } }, { who: 'BEAR', num: { claims: [...ck, ...Array.from({ length: 4 }, () => ck[0])] } }];
   const dc = A.dcOf(hist);

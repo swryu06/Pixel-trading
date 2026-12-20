@@ -128,36 +128,53 @@ test('🔍 t 기준값 (한쪽 p 0.01): 자유도 9 → 2.821 · 19 → 2.539 ·
   assert.equal(I.tCrit(0.01, 0), null);
 });
 
-// 거부 묶음: 회의실 매수(a:1) · 검사팀 안 사기 · 날마다 하나 (d일째)
+// 회의실 매수(a:1) 묶음: 검사팀 안 사기(거부) · 사기(통과) · 날마다 하나씩 (d일째 · 통과는 2시간 뒤 · 같은 한국 날짜)
 const veto = (d, xr, o = {}, ip = {}) => row(T0 + d * DAY, xr, { v: 'N', a: 1, ...ip }, o);
+const pass = (d, xr, o = {}, ip = {}) => row(T0 + d * DAY + 2 * 3600e3, xr, { v: 'B', a: 1, ...ip }, o);
 const vetoes = (n, f = i => -1 - 0.1 * (i % 3)) => many(n, i => veto(i, f(i)));
-test('🔍 증명: 묶음 20↑ · 날짜 10↑ · t ≥ 기준 · 앞뒤 절반 + · 안 자른 값 + · 이 버전만 · 회의실이 산 것만 · 사기 판정은 안 셈', () => {
-  const ok = I.proofStats(I.vetoRows(vetoes(20), 1));
-  assert.equal(ok.n, 20); assert.equal(ok.B, 20); assert.equal(ok.ok, true); assert.ok(ok.t >= ok.crit); assert.equal(ok.crit, 2.539);
-  assert.equal(ok.krw, Math.round(ok.mean * 459));
-  assert.equal(I.proofStats(I.vetoRows(vetoes(19), 1)).ok, false, '묶음 19');
-  // 20묶음 · 9일
-  const nine = many(20, i => row(T0 + (i % 9) * DAY + Math.floor(i / 9) * 7200e3, -1 - 0.1 * (i % 4), { v: 'N', a: 1 }));
-  const g9 = I.proofStats(I.vetoRows(nine, 1));
-  assert.equal(g9.n, 20); assert.equal(g9.B, 9); assert.equal(g9.ok, false, '날짜 9일');
-  // t 는 넘지만 뒤 절반이 −
-  const half = vetoes(20, i => (i < 12 ? -1 : 0.3));
-  const gh = I.proofStats(I.vetoRows(half, 1));
+// 날마다 거부 1 + 통과 1: 기본은 막은 것이 손해 · 통과시킨 것은 조금 이득 (실력 있음)
+const pairs = (n, fv = i => -1 - 0.1 * (i % 3), fp = i => 0.2 + 0.05 * (i % 2)) => many(n, i => [veto(i, fv(i)), pass(i, fp(i))]).flat();
+test('🔍 증명 = 회의실이 살 후보 안에서 막은 것 vs 통과시킨 것: 묶음 20↑ · 비교한 날 10↑ · 실력 t ≥ 기준 · 앞뒤 절반 + · 안 자른 값 + · 막은 것 평균 손해', () => {
+  const ok = I.proofStats(I.roomRows(pairs(20), 1));
+  assert.equal(ok.n, 20); assert.equal(ok.nP, 20); assert.equal(ok.B, 20); assert.equal(ok.ok, true, JSON.stringify(ok)); assert.ok(ok.t >= ok.crit); assert.equal(ok.crit, 2.539);
+  assert.ok(Math.abs(ok.day - (ok.mean - ok.pass)) < 0.002, '실력 = 막은 것 아낀 몫 − 통과시킨 것');
+  assert.equal(ok.krw, Math.round(ok.mean * 459)); assert.equal(I.proofStats(I.roomRows(pairs(20), 1), 1000).krw, Math.round(ok.mean * 1000));
+  assert.equal(I.proofStats(I.roomRows(pairs(19), 1)).ok, false, '묶음 19');
+  // 회의실 매수가 다 지는 날: 막은 것도 통과시킨 것도 똑같이 −1 근처 → 아낀 몫은 + 지만 실력 없음 → 증명 안 됨 (예전 방식은 통과)
+  const placebo = pairs(30, i => -1 - 0.1 * (i % 3), i => -1 - 0.1 * ((i + 1) % 3));
+  const gp = I.proofStats(I.roomRows(placebo, 1));
+  assert.ok(gp.mean > 0.9, `아낀 몫 ${gp.mean}`); assert.ok(Math.abs(gp.day) < 0.1); assert.equal(gp.ok, false);
+  // 통과시킨 것이 없으면 비교할 날이 없음 → 증명 안 됨
+  const only = I.proofStats(I.roomRows(vetoes(25), 1));
+  assert.equal(only.n, 25); assert.equal(only.B, 0); assert.equal(only.ok, false);
+  // 20묶음 · 7일 (비교한 날 8일부터)
+  const seven = many(20, i => [row(T0 + (i % 7) * DAY + Math.floor(i / 7) * 7200e3, -1 - 0.1 * (i % 4), { v: 'N', a: 1 }), row(T0 + (i % 7) * DAY + Math.floor(i / 7) * 7200e3 + 3600e3, 0.3, { v: 'B', a: 1 })]).flat();
+  const g7 = I.proofStats(I.roomRows(seven, 1));
+  assert.equal(g7.n, 20); assert.equal(g7.B, 7); assert.equal(g7.ok, false, '날짜 7일');
+  // 거부는 8일에 있어도 통과시킨 것이 있는 날이 7일뿐이면 비교한 날 7일 → 증명 안 됨
+  const onlyV = [...pairs(7), ...many(13, i => veto(7, -1.2 - 0.01 * i, {}, {}))].map((r, i) => ({ ...r, market: `KRW-Q${i}` }));
+  const gv = I.proofStats(I.roomRows(onlyV, 1));
+  assert.equal(gv.n, 20); assert.equal(gv.B, 7); assert.equal(gv.ok, false);
+  // t 는 넘지만 뒤 절반 실력이 −
+  const half = pairs(20, i => (i < 10 ? -1 - 0.1 * (i % 3) : -0.1), i => (i < 10 ? 0.2 : -0.15 - 0.02 * (i % 2)));
+  const gh = I.proofStats(I.roomRows(half, 1));
   assert.ok(gh.t >= gh.crit, `t ${gh.t}`); assert.ok(gh.h2 < 0); assert.equal(gh.ok, false);
-  // 자른 값은 + 인데 안 자른 값은 − (한 번 +30%)
-  const raw = vetoes(20, i => (i === 5 ? 30 : -1));
-  const gr = I.proofStats(I.vetoRows(raw, 1));
+  // 자른 값 실력은 + 인데 안 자른 값은 − (막은 것 하나가 +30%)
+  const raw = pairs(20, i => (i === 5 ? 30 : -1 - 0.1 * (i % 3)));
+  const gr = I.proofStats(I.roomRows(raw, 1));
   assert.ok(gr.t >= gr.crit && gr.h1 > 0 && gr.h2 > 0); assert.ok(gr.raw < 0); assert.equal(gr.ok, false);
+  // 실력은 있는데(통과시킨 것이 더 좋음) 막은 것도 평균 이득 → 막으면 돈을 잃음 → 증명 안 됨
+  const lvl = I.proofStats(I.roomRows(pairs(20, i => 0.5 + 0.1 * (i % 3), i => 1.5 + 0.05 * (i % 2)), 1));
+  assert.ok(lvl.t >= lvl.crit, `t ${lvl.t}`); assert.ok(lvl.mean < 0); assert.equal(lvl.ok, false);
   // t 모자람 (들쭉날쭉)
-  assert.equal(I.proofStats(I.vetoRows(vetoes(20, i => (i % 2 ? -1.5 : 1)), 1)).ok, false);
-  // 버전 · 회의실 · 판정
-  const mix = [...vetoes(20), ...many(5, i => veto(i, -2, {}, { pv: 2 })), ...many(5, i => veto(i, -2, {}, { v: 'B' })), ...many(5, i => veto(i, -2, {}, { a: 0 }))];
-  assert.equal(I.vetoRows(mix, 1).length, 20); assert.equal(I.vetoRows(mix, 2).length, 5);
-  // 회의실 매수 = 승우 같은 시각·코인 BUY (ip.a 없어도)
-  const r0 = veto(0, -1, {}, { a: 0 }), ace = { src: 'ACE', at: r0.at, market: r0.market, verdict: 'BUY' };
-  assert.equal(I.vetoRows([r0], 1).length, 0); assert.equal(I.vetoRows([r0, ace], 1).length, 1);
-  // 🪝 대기도 거부로 셈 (기다려서 산 이득은 안 넣음 · 안 산 것으로)
-  assert.equal(I.vetoRows([veto(0, -1, {}, { v: 'W' })], 1).length, 1);
+  assert.equal(I.proofStats(I.roomRows(pairs(20, i => (i % 2 ? -1.5 : 1)), 1)).ok, false);
+  // 버전 · 회의실 · 판정: 🪝 대기는 어느 쪽에도 안 넣음
+  const mix = [...pairs(20), ...many(5, i => veto(i, -2, {}, { pv: 2 })), ...many(5, i => veto(i, -2, {}, { a: 0 })), ...many(5, i => veto(i + 0.3, -2, {}, { v: 'W' }))];
+  assert.equal(I.roomRows(mix, 1).length, 40); assert.equal(I.vetoRows(mix, 1).length, 20); assert.equal(I.vetoRows(mix, 2).length, 5);
+  assert.equal(I.roomRows([veto(0, -1, {}, { v: 'W' })], 1).length, 0, '🪝 대기는 막은 것도 통과도 아님 (실전에서도 눌림에 오면 삼)');
+  // 회의실 매수 = 기록 때 표시(ip.a)만: 승우 BUY 예측이 따로 있어도 표시가 없으면(확신이 모자라 안 살 것) 안 셈
+  const r0 = veto(0, -1, {}, { a: 0 }), ace = { src: 'ACE', at: r0.at, market: r0.market, verdict: 'BUY', conf: 40 };
+  assert.equal(I.vetoRows([r0, ace], 1).length, 0); assert.equal(I.roomBuy(r0.p ?? r0), false); assert.equal(I.roomBuy(veto(0, -1)), true);
 });
 
 test('🔍 하루 한 번 · 2번 연속 통과 → 실전 · 실패하면 다시 0 · ⚙ 끔은 아무것도 안 함', () => {
@@ -165,14 +182,14 @@ test('🔍 하루 한 번 · 2번 연속 통과 → 실전 · 실패하면 다�
   S.save(N.CAL_KEY, CAL);
   const cfg = { inspectPanel: 'auto', style: 'scalp' };
   assert.equal(I.inspDaily({ inspectPanel: 'off' }, [], T0), null); assert.equal(S.load(I.INSP_KEY, null), null, '끔: 상태도 안 만듦');
-  const list = vetoes(20);
+  const list = pairs(20);
   const d0 = T0 + 25 * DAY;
   let st = I.inspDaily(cfg, list, d0);
   assert.deepEqual([st.pv, st.calPv, st.mode, st.looks], [1, 1, 'shadow', 0], '첫날: 버전 1 · 그림자');
   assert.equal(st.hist[0].k, 'new');
   st = I.inspDaily(cfg, list, d0 + 3600e3); assert.equal(st.looks, 0, '같은 날 다시 안 봄');
   st = I.inspDaily(cfg, list, d0 + DAY); assert.equal(st.looks, 1); assert.equal(st.mode, 'shadow'); assert.equal(st.last.ok, true);
-  st = I.inspDaily(cfg, list.slice(0, 10), d0 + 2 * DAY); assert.equal(st.looks, 0, '못 넘으면 다시 0');
+  st = I.inspDaily(cfg, list.slice(0, 20), d0 + 2 * DAY); assert.equal(st.looks, 0, '못 넘으면 다시 0');
   st = I.inspDaily(cfg, list, d0 + 3 * DAY); assert.equal(st.looks, 1);
   st = I.inspDaily(cfg, list, d0 + 4 * DAY); assert.equal(st.mode, 'live'); assert.equal(st.since, d0 + 4 * DAY); assert.equal(st.hist[0].k, 'live');
   // ⚙ 그림자 설정이어도 증명 확인은 함 (막는 건 자동일 때만)
@@ -183,21 +200,31 @@ test('🔍 하루 한 번 · 2번 연속 통과 → 실전 · 실패하면 다�
   assert.deepEqual([st.pv, st.calPv, st.mode, st.looks], [2, 2, 'shadow', 0]); assert.equal(st.hist[0].k, 'recal');
 });
 
-test('🔍 되돌리기: 실전 거부가 최근 14일 평균 손해이고 t ≤ −1 → 그림자 · 새 버전 · 기록 남김', () => {
-  reset();
-  S.save(N.CAL_KEY, CAL);
-  const since = T0 + 30 * DAY, now = since + 6 * DAY;
-  S.save(I.INSP_KEY, { pv: 1, calPv: 1, at: T0, w: { go: 1, room: 1, top: 1, fake: 1 }, mode: 'live', since, looks: 2, day: I.kstDay(now - DAY), hist: [] });
-  const before = vetoes(20, () => -2); // 실전 전 (안 셈)
-  const live = many(5, i => veto(30 + i + 0.1, 0.8 + 0.1 * (i % 2))); // 실전 뒤: 막은 게 손해 (샀으면 벌었음)
-  const rv = I.revertStats([...before, ...live], I.inspState(), now);
-  assert.equal(rv.n, 5); assert.ok(rv.day < 0 && rv.t <= -1); assert.equal(rv.bad, true);
-  const st = I.inspDaily({ inspectPanel: 'auto', style: 'scalp' }, [...before, ...live], now);
-  assert.deepEqual([st.pv, st.mode, st.looks], [2, 'shadow', 0]); assert.equal(st.rev, now); assert.equal(st.hist[0].k, 'revert');
-  // 이득이면 그대로
-  reset(); S.save(N.CAL_KEY, CAL);
-  S.save(I.INSP_KEY, { pv: 1, calPv: 1, at: T0, w: {}, mode: 'live', since, looks: 2, day: I.kstDay(now - DAY), hist: [] });
-  const keep = I.inspDaily({ inspectPanel: 'auto', style: 'scalp' }, many(5, i => veto(30 + i + 0.1, -0.8)), now);
+test('🔍 되돌리기: 실전 최근 14일 실력(막은 것 − 통과)이나 크기(막은 것 아낀 몫)가 평균 손해이고 t ≤ −1 → 그림자 · 새 버전 · 기록 남김', () => {
+  const since = T0 + 30 * DAY, now = since + 6 * DAY, cfg = { inspectPanel: 'auto', style: 'scalp' };
+  const before = pairs(20, () => -2); // 실전 전 (안 셈)
+  const liveSt = () => { reset(); S.save(N.CAL_KEY, CAL); S.save(I.INSP_KEY, { pv: 1, calPv: 1, at: T0, w: { go: 1, room: 1, top: 1, fake: 1 }, mode: 'live', since, looks: 2, day: I.kstDay(now - DAY), hist: [] }); };
+  const live = (fv, fp) => many(5, i => [veto(30 + i + 0.1, fv(i)), pass(30 + i + 0.1, fp(i))]).flat();
+  // 막은 게 손해 (샀으면 벌었음) + 통과시킨 것보다도 나았음 → 둘 다 나쁨
+  liveSt();
+  const both = live(i => 0.8 + 0.1 * (i % 2), i => -0.5 - 0.1 * (i % 3));
+  const rv = I.revertStats([...before, ...both], I.inspState(), now);
+  assert.equal(rv.n, 5); assert.ok(rv.day < 0 && rv.t <= -1); assert.equal(rv.skillBad, true); assert.equal(rv.sizeBad, true); assert.equal(rv.bad, true);
+  const st = I.inspDaily(cfg, [...before, ...both], now);
+  assert.deepEqual([st.pv, st.mode, st.looks], [2, 'shadow', 0]); assert.equal(st.rev, now); assert.equal(st.hist[0].k, 'revert'); assert.match(st.hist[0].why, /거부한 거래가 통과시킨 거래보다/);
+  // 실력만 나쁨: 막은 것은 조금 손해(아낀 몫 +)인데 통과시킨 것이 훨씬 더 손해 → 아무거나 막는 것보다 못함 → 되돌림
+  liveSt();
+  const sk = I.revertStats(live(i => -0.2 - 0.05 * (i % 2), i => -1.5 - 0.1 * (i % 3)), I.inspState(), now);
+  assert.equal(sk.skillBad, true); assert.equal(sk.sizeBad, false); assert.equal(sk.bad, true);
+  // 크기만 나쁨: 통과시킨 것이 더 좋았지만(실력 +) 막은 것도 이득 → 막아서 돈을 잃음 → 되돌림
+  liveSt();
+  const sz = I.revertStats(live(i => 0.5 + 0.1 * (i % 2), i => 1.5 + 0.1 * (i % 3)), I.inspState(), now);
+  assert.equal(sz.skillBad, false); assert.equal(sz.sizeBad, true); assert.equal(sz.bad, true);
+  const st2 = I.inspDaily(cfg, live(i => 0.5 + 0.1 * (i % 2), i => 1.5 + 0.1 * (i % 3)), now);
+  assert.equal(st2.mode, 'shadow'); assert.match(st2.hist[0].why, /샀으면 날짜 평균/);
+  // 막은 게 손해였고 통과시킨 것보다 나빴으면 그대로
+  liveSt();
+  const keep = I.inspDaily(cfg, live(() => -0.8, i => 0.3 + 0.1 * (i % 2)), now);
   assert.deepEqual([keep.pv, keep.mode], [1, 'live']);
 });
 
@@ -330,7 +357,8 @@ test('🔍 회의·매매로 안 던짐: 망가진 회의 결과·후보·저장
   assert.equal(I.methods.inspChase.call({ st: {} }, res(), 1000, { stopPct: 0.7 }), false);
   // 엔진 기록 줄: 검사팀 판정은 맨 뒤 ...ipOf(b) 로만 붙음 · 실패하면 {} (예전 기록 그대로)
   const src = read('js/engine.js');
-  assert.match(src, /const ipOf = this\.inspPrep\?\.\(res, snap\) \|\| \(\(\) => \(\{\}\)\);/);
+  assert.match(src, /const reOf = this\.reMemo\(\);[^\n]*\n\s*const ipOf = this\.inspPrep\?\.\(res, snap, Date\.now\(\), reOf\) \|\| \(\(\) => \(\{\}\)\);/);
+  assert.match(src, /rk: this\.rkPlus\(b, \{ \.\.\.b\.rk, \.\.\.chaseRk\([^)]*\)\?\.sf\) \}, snap, reOf\)/, '기록 단계: 거래 일지 한 번만 읽은 reOf 를 숫자 칸·검사팀이 같이 씀');
   assert.match(src, /\.\.\.ipOf\(b\) \}\);/);
   const sw = read('sw.js');
   assert.ok(sw.includes("'js/inspect.js'"));
@@ -343,17 +371,25 @@ test('🔍 카드 · 📸 한 줄: ⚙ 끔 · 기록 모으는 중 · 그림자(
   reset();
   assert.deepEqual(I.inspKit({ inspectPanel: 'off' }, [], T0), ['⚙ 끔', '']);
   assert.match(I.inspCard([], { inspectPanel: 'off' }, T0), /꺼짐/);
-  assert.deepEqual(I.inspKit({}, [], T0), ['모으는 중', '🧮 규칙이 생기면 시작']);
+  assert.deepEqual(I.inspKit({}, [], T0), ['모으는 중', '🧮 규칙이 생기면 시작 (문턱 위 0/150건)']);
   const empty = I.inspCard([], {}, T0);
   assert.match(empty, /기록 모으는 중/); assert.doesNotMatch(empty, bad);
   S.save(N.CAL_KEY, CAL);
-  const list = [...vetoes(12).map((r, i) => ({ ...r, parts: { TARO: 1 + (i % 2), DIANA: -0.5 }, ip: { ...r.ip, f: ['sc_TARO_hi', 'r15_hi'], i: 't', P: 0, C: 1 } })), ...many(6, i => row(T0 + i * DAY + 3600e3, 0.4, { i: 'g', P: 0.64 }, { parts: { TARO: -1, TAPE: 1.5 } }))];
+  const list = [...vetoes(12).map((r, i) => ({ ...r, parts: { TARO: 1 + (i % 2), DIANA: -0.5 }, ip: { ...r.ip, f: ['sc_TARO_hi', 'r15_hi'], i: 't', P: 0, C: 1 } })), ...many(6, i => row(T0 + i * DAY + 3600e3, 0.4, { i: 'g', P: 0.64 }, { parts: { TARO: -1, TAPE: 1.5 } })),
+    ...many(12, i => pass(i, 0.3 + 0.1 * (i % 2), { parts: { TARO: -1 } }))];
   const now = T0 + 13 * DAY;
   const kit = I.inspKit({ inspectPanel: 'auto', style: 'scalp' }, list, now);
-  assert.equal(kit[0], '👻 그림자'); assert.match(kit[1], /^v1 · 거부 12\/20묶음 · 12\/10일 · t /);
+  assert.equal(kit[0], '👻 그림자'); assert.match(kit[1], /^v1 · 거부 12\/20건 · 비교한 날 12\/8일 · t /);
   const html = I.inspCard(list, { inspectPanel: 'auto', style: 'scalp' }, now, '✓ 메시지');
-  for (const s of ['👻 그림자', '검사관 4명', '발언율', '다음 무게', '거부권 증명', '12/20', '👥 직원 분석과 같이 보기', '주장에 씀', '🔍 다시 맞추기', 'id="insp-recal"', '✓ 메시지', '🪝 대기는 어느 쪽에도 안 셈']) assert.ok(html.includes(s), s);
-  assert.doesNotMatch(html, bad);
+  for (const s of ['👻 그림자', '검사관 4명', '발언율', '다음 무게', '거부권 증명', '12/20', '👥 직원 분석과 같이 보기', '주장에 씀', '🔍 다시 맞추기', 'id="insp-recal"', '✓ 메시지', '🪝 대기는 어느 쪽에도 안 셈',
+    '실력 (말했을 때 − 안 했을 때)', '거부 − 통과 (실력)', '거부해서 아낀 몫', '비교한 날 12/8일', '1%p ≈ 459원', '회의실이 살 24건 중 검사팀 안 사기 12건 · 🪝 대기 0건',
+    '실력 = 거부한 거래가 통과시킨 거래보다 얼마나 나빴나', '아낀 몫만으로는 실력이 증명되지 않아요']) assert.ok(html.includes(s), s);
+  assert.doesNotMatch(html, bad); assert.doesNotMatch(html, /m̃|± se/, '어려운 기호 없음');
+  // 1%p ≈ 원: 같은 모드 최근 거래 크기 (손익 ÷ 수익률 중앙값) · 5건 안 되면 기본값
+  S.save('journal', many(6, i => ({ at: iso(T0 + i * 3600e3), market: 'KRW-A', mode: 'dry', pnl: 300 + 10 * i, pct: 0.5 })));
+  assert.equal(I.krwPerPct({ mode: 'dry' }), 660); assert.equal(I.krwPerPct({ mode: 'live' }), I.PROOF.krw);
+  assert.match(I.inspCard(list, { inspectPanel: 'auto', style: 'scalp', mode: 'dry' }, now), /1%p ≈ 660원/);
+  S.save('journal', []);
   assert.match(html, /<td>민재<\/td><td>-1<\/td><td>\+1\.5<\/td><td>12번<\/td>/, '민재 점수: 사기 후보 평균 −1 · 안 사기 후보 +1.5 · 주장에 12번');
   // 📸 한 장 요약 줄
   const k = Object.fromEntries(kitRows({ ...S.DEFAULT_SETTINGS, mode: 'dry', style: 'scalp' }, {}).map(r => [r[3], r]));

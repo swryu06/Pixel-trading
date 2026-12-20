@@ -4,11 +4,14 @@
 //  · ✅ 주장이 결과를 맞혔나: ✅ 주장을 낸 회의 vs 안 낸 회의 평균 (강혁은 + 쪽, 동헌은 − 쪽이면 맞음)
 //  · 숫자마다 (같은 숫자 ✅ 주장 8번 이상): 그 숫자로 ✅ 주장한 회의 vs 나머지
 //  같은 코인 60분 안 재회의는 첫 번만 · 평균은 −2~+2.5%로 잘라서 · t 는 하루(한국 시간) 단위로 묶어서 (하루 안 회의끼리는 닮아서)
+//  '확실' = 날짜 sureDays 이상 + |t| ≥ 날짜 수에 맞는 기준 (양쪽 5% · 자유도 날짜−1: 3일이면 4.3 · 10일이면 2.26) — 날짜가 적을 때 t 2 는 우연이 많음
 import { preds } from './journal.js';
-import { CAT, REPLAY, clusterRows } from './numbers.js';
+import { CAT, REPLAY, clusterRows, tCrit } from './numbers.js';
 import { nameOf } from './names.js';
 
-export const DSTAT = { clusterMin: REPLAY.clusterMin, minN: 8, lo: REPLAY.lo, hi: REPLAY.hi, minDays: 3 };
+export const DSTAT = { clusterMin: REPLAY.clusterMin, minN: 8, lo: REPLAY.lo, hi: REPLAY.hi, minDays: 3, sureDays: 5, sureP: 0.025 };
+// 확실한가: 날짜 sureDays 이상 · |t| ≥ 양쪽 5% 기준(자유도 날짜−1)
+export const sureOf = c => !!c && c.t != null && c.days >= DSTAT.sureDays && Math.abs(c.t) >= (tCrit(DSTAT.sureP, c.days - 1) ?? Infinity);
 export const SIDES = { B: { who: 'BULL', sign: 1, ko: '사자' }, R: { who: 'BEAR', sign: -1, ko: '사지 말자' } };
 const fin = Number.isFinite;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -16,8 +19,8 @@ const mean = a => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
 const r3 = v => (v == null || !fin(v) ? null : +v.toFixed(3) || 0), r2 = v => (v == null || !fin(v) ? null : +v.toFixed(2) || 0);
 export const kstDay = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
 const okDc = d => d && (d.w === 'B' || d.w === 'R') && typeof d.k === 'string' && [1, 0, -1].includes(d.ok);
-// ✅ 주장에 쓴 숫자 키 (두 숫자 함께면 둘 다)
-const keysOf = d => [d.k, ...(d.a && typeof d.a.k === 'string' ? [d.a.k] : [])];
+// ✅ 주장에 쓴 숫자 키 (두 숫자 함께면 둘 다 · a 는 키 글자 · 예전 기록은 { k, op, t })
+const keysOf = d => { const a = typeof d.a === 'string' ? d.a : typeof d.a?.k === 'string' ? d.a.k : null; return [d.k, ...(a ? [a] : [])]; };
 
 // 안(with) · 밖(out) 비교: 평균 · 차이 · 하루 묶음 t (두 쪽이 다 있는 날의 하루 차이들로) · 맞음(사람 방향과 같은 부호)
 function compare(rows, isIn, sign, K) {
@@ -75,7 +78,7 @@ export function debateSummary(list = preds()) {
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const cls = v => (v > 0 ? 'up' : v < 0 ? 'dn' : '');
 const pc = v => (v == null ? '—' : `${v > 0 ? '+' : ''}${(+v).toFixed(2)}%`);
-const verdictOf = c => (c.right == null ? '판단 전' : c.right ? '맞음' : '틀림') + (c.t != null ? ` (t ${c.t} · ${c.days}일${Math.abs(c.t) >= 2 ? ' · 확실' : ''})` : '');
+const verdictOf = c => (c.right == null ? '판단 전' : c.right ? '맞음' : '틀림') + (c.t != null ? ` (t ${c.t} · ${c.days}일${sureOf(c) ? ' · 확실' : ''})` : '');
 export function debateCard(list = preds(), cfg = {}) {
   const s = debateStats(list), off = cfg?.debateNumeric === false;
   const head = `<p><b>숫자 토론 ${s.all}번</b> · 채점 ${s.n}번${s.pend > 0 ? ` · 채점 대기 ${s.pend}번` : ''}${off ? ' · ⚙ 지금 꺼짐 (예전 토론)' : ''}<br><small class="muted">강혁(사자)·동헌(사지 말자)이 서로 안 보고 숫자표·직원 분석만 보고 낸 숫자 근거를 코드가 검산해요 (✅ 맞음 · ❌ 틀림 · ⚪ 자료 없음). 채점은 "규칙대로 팔았으면"(비용 뺌) · 같은 코인 60분 안 재회의는 첫 번만 · 평균은 −2~+2.5%로 잘라서 (AI 0원)</small></p>`;
@@ -89,5 +92,5 @@ export function debateCard(list = preds(), cfg = {}) {
       + `<div class="row"><span>✅ 주장이 결과를 맞혔나</span><small>${a.n && a.nOut ? `✅ 낸 회의 ${a.n}번 <b class="${cls(a.mean)}">${pc(a.mean)}</b> · 안 낸 회의 ${a.nOut}번 ${pc(a.meanOut)} → ${esc(verdictOf(a))}` : `채점된 회의가 아직 모자라요 (✅ 낸 ${a.n} · 안 낸 ${a.nOut})`}</small></div>`
       + ms;
   };
-  return head + part('B') + part('R') + `<p class="note">강혁은 ✅ 주장 뒤 결과가 나머지보다 좋아야, 동헌은 나빠야 "맞음"이에요. t 는 하루(한국 시간)씩 묶어서 ${DSTAT.minDays}일부터 셈 (2 넘으면 확실). 숫자별은 두 숫자 함께 주장이면 둘 다에 넣어요.</p>`;
+  return head + part('B') + part('R') + `<p class="note">강혁은 ✅ 주장 뒤 결과가 나머지보다 좋아야, 동헌은 나빠야 "맞음"이에요. t 는 하루(한국 시간)씩 묶어서 ${DSTAT.minDays}일부터 셈. '확실'은 ${DSTAT.sureDays}일부터, 날짜 수에 맞는 기준을 넘을 때만 (날짜가 적을수록 기준이 높아요: 5일 2.8 · 10일 2.3). 숫자별은 두 숫자 함께 주장이면 둘 다에 넣어요.</p>`;
 }

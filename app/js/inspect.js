@@ -7,15 +7,18 @@
 //     그 안 사기를 🏔 '이미 오름' 규칙이 이끌었으면 '🪝 대기' · 아니면 '사기' (반만 사기는 없음: 크기 바닥 50%라 효과 없음)
 //  ③ 무게: 검사관마다 '말했을 때 − 안 말했을 때' 결과 차이 (문턱 위 묶음 · 한국 날짜 칸 · m·B/(B+8)) → 1 + m̃/0.4 (0~2 · 음수 없음)
 //     전체가 다 지는 날도 말했든 안 했든 같이 져서 무게가 저절로 안 움직임 · 규칙 + 무게 = 검사팀 버전 pv (증명 중엔 고정)
-//  ④ 기록: 점수판 TEAM 줄마다 ip { v: B 사기|N 안 사기|W 대기, P, C, pv, f(맞은 규칙), i(말한 검사관), a(회의실 매수) }
-//  ⑤ 증명 = 거부권: 회의실(승우 최종)이 사기로 한 문턱 위 후보 중 검사팀이 '사기'가 아니었던 것 · 값 = −xr (안 샀으면 아낀 몫)
-//     하루 한 번(한국 날짜가 바뀐 뒤 첫 회의) · 묶음 20개↑ · 날짜 10일↑ · 날짜별 평균 t ≥ 기준(p 0.01) · 앞뒤 절반 + · 안 자른 값도 + · 2번 연속
-//     🪝 대기는 어느 쪽에도 안 셈 (기다려서 산 결과는 증명에 안 넣음 · 안 산 것으로 셈)
+//  ④ 기록: 점수판 TEAM 줄마다 ip { v: B 사기|N 안 사기|W 대기, P, C, pv, f(맞은 규칙 중 센 것 3개), i(말한 검사관), a(회의실 매수) }
+//  ⑤ 증명 = 거부권: 회의실이 실제로 살 후보(승우 매수 + 확신 기준 · ip.a) 안에서 비교 · 값 = −xr (안 샀으면 아낀 몫)
+//     실력: 한국 날짜마다 (검사팀이 '안 사기'한 것 평균 − '사기'로 통과시킨 것 평균) → 그 날짜 차이들의 t ≥ 기준(p 0.01) · 앞뒤 절반 + · 안 자른 값도 +
+//       (회의실 매수가 다 지는 날엔 아무렇게나 막아도 '아낀 몫'이 + 라서, 막은 것이 통과시킨 것보다 나빠야 실력)
+//     크기: 막은 것 평균도 손해여야 (아낀 몫 + · 안 자른 값도 +) · 거부 묶음 20개↑ · 두 쪽이 다 있는 날짜 8일↑ · 하루 한 번 · 2번 연속
+//       (날짜 8일: 예측 기록의 점수판 자리는 약 9~10일 치라 10일이면 늘 경계에 걸림 · t 기준은 날짜 수에 맞춰 저절로 높아짐)
+//     🪝 대기는 어느 쪽에도 안 셈 (실전에서도 눌림에 오면 사니까 '막은 것'이 아님)
 //  ⑥ 실전 (⚙ inspectPanel 자동 · ⚡스캘핑): 회의실이 사기로 했는데 '안 사기' → 안 삼 · '🪝 대기' → 🪝 눌림 대기 (위로 돌파 대기는 안 씀)
-//     되돌리기: 최근 14일 실전 거부 평균 < 0 이고 t ≤ −1 → 그림자로 (새 버전으로 처음부터 다시 증명)
+//     되돌리기: 최근 14일 실전에서 실력(막은 것 − 통과시킨 것)이나 크기(막은 것 아낀 몫)가 날짜 평균 < 0 이고 t ≤ −1 → 그림자로 (새 버전으로 처음부터 다시 증명)
 import { load, save } from './store.js';
-import { preds } from './journal.js';
-import { CATALOG, CAT, COMBOS, STAFF, numTable, verifyClaim, loadCal, numCalNow, recalibrate, ruleKo, clusterRows, REPLAY } from './numbers.js';
+import { preds, trades, STRONG } from './journal.js';
+import { CATALOG, CAT, COMBOS, STAFF, numTable, verifyClaim, loadCal, numCalNow, numStats, recalibrate, ruleKo, clusterRows, REPLAY, CAL, tTail, tCrit } from './numbers.js';
 import { nameOf } from './names.js';
 import { isScalp } from './sim.js';
 import { CHASE, chaseDepth, chaseTune, chaseLog } from './entry.js';
@@ -51,8 +54,9 @@ export const INSPECTORS = Object.freeze([
 ]);
 export const INSP_BY = Object.freeze(Object.fromEntries(INSPECTORS.map(x => [x.id, x])));
 export const VERDICT_KO = { B: '사기', N: '안 사기', W: '🪝 대기' };
-// gap: 안 사기 − 사기 차이 · sMax: 검사관 세기 한도 · strC/strT: 규칙 세기 1 이 되는 차이(%p)·t · wDen·shrink·wMax·wMinB: 무게 · hot: 너무 자주 말함 경고 · fTop: 기록할 규칙 수
-export const INSP = { gap: 0.25, sMax: 1.5, decay: 0.5, strC: 0.5, strT: 3, wDen: 0.4, shrink: 8, wMax: 2, wMinB: 3, hot: 0.9, fTop: 6 };
+// gap: 안 사기 − 사기 차이 · sMax: 검사관 세기 한도 · strC/strT: 규칙 세기 1 이 되는 차이(%p)·t · wDen·shrink·wMax·wMinB: 무게 · hot: 너무 자주 말함 경고
+//  fTop: 기록할 규칙 수 (센 것부터 3개 · 카드 '최근 후보' 2개 · '주장에 씀' 셈용 — 무게·증명은 i·v·a 만 써서 다 남길 필요 없음)
+export const INSP = { gap: 0.25, sMax: 1.5, decay: 0.5, strC: 0.5, strT: 3, wDen: 0.4, shrink: 8, wMax: 2, wMinB: 3, hot: 0.9, fTop: 3 };
 // 이 규칙의 주인 검사관 id (쪽이 다르거나 목록 밖이면 null)
 export function ownerOf(rule) {
   if (!rule || (rule.side !== 'pro' && rule.side !== 'con')) return null;
@@ -123,64 +127,53 @@ export function inspWeights(list = preds(), filt = null) {
 }
 export const wOnly = W => Object.fromEntries(INSPECTORS.map(x => [x.id, W?.[x.id]?.w ?? 1]));
 
-// Student t: 한쪽 꼬리 확률 · 기준값 (불완전 베타 · 숫자 계산만)
-function lgamma(x) {
-  const g = [676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059, 12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
-  if (x < 0.5) return Math.log(Math.PI / Math.abs(Math.sin(Math.PI * x))) - lgamma(1 - x);
-  x -= 1; let a = 0.99999999999980993; const t = x + 7.5;
-  for (let i = 0; i < 8; i++) a += g[i] / (x + i + 1);
-  return 0.5 * Math.log(2 * Math.PI) + (x + 0.5) * Math.log(t) - t + Math.log(a);
+export { tTail, tCrit }; // (🧮 numbers.js 로 옮김 · 🗣 성적도 같이 씀)
+// krw: 1%p ≈ 원 (같은 모드 최근 거래가 모자랄 때 · 예전 실거래 평균 크기 약 4.6만원)
+export const PROOF = { minN: 20, minDays: 8, p: 0.01, looks: 2, krw: 459, revDays: 14, revT: -1, revB: 3 };
+// 회의실이 사기로 함 = 기록 때 남긴 표시 ip.a (승우 매수 + 확신이 매수 직전 기준 이상 · 맛보기 폭 포함) — 확신이 모자라 어차피 안 살 승우 매수는 아님
+export const roomBuy = p => p?.ip?.a === 1;
+// 증명 묶음: 이 버전(pv) · 회의실 매수 · 채점된 문턱 위 → 검사팀 '안 사기'(N) = 거부 · '사기'(B) = 통과 · 🪝 대기(W)는 어느 쪽에도 안 넣음
+export function roomRows(list = [], pv = null, filt = null) {
+  return ipRows(list, p => (pv == null || p.ip.pv === pv) && roomBuy(p) && (p.ip.v === 'N' || p.ip.v === 'B') && (!filt || filt(p)));
 }
-function betacf(a, b, x) {
-  const TINY = 1e-300; let c = 1, d = 1 - (a + b) * x / (a + 1); if (Math.abs(d) < TINY) d = TINY; d = 1 / d; let h = d;
-  for (let m = 1; m <= 300; m++) {
-    const m2 = 2 * m; let aa = m * (b - m) * x / ((a + m2 - 1) * (a + m2));
-    d = 1 + aa * d; if (Math.abs(d) < TINY) d = TINY; c = 1 + aa / c; if (Math.abs(c) < TINY) c = TINY; d = 1 / d; h *= d * c;
-    aa = -(a + m) * (a + b + m) * x / ((a + m2) * (a + m2 + 1));
-    d = 1 + aa * d; if (Math.abs(d) < TINY) d = TINY; c = 1 + aa / c; if (Math.abs(c) < TINY) c = TINY; d = 1 / d;
-    const del = d * c; h *= del; if (Math.abs(del - 1) < 1e-12) break;
-  }
-  return h;
-}
-function ibeta(a, b, x) {
-  if (x <= 0) return 0; if (x >= 1) return 1;
-  const bt = Math.exp(lgamma(a + b) - lgamma(a) - lgamma(b) + a * Math.log(x) + b * Math.log(1 - x));
-  return x < (a + 1) / (a + b + 2) ? bt * betacf(a, b, x) / a : 1 - bt * betacf(b, a, 1 - x) / b;
-}
-export const tTail = (t, df) => (!(t > 0) ? (t < 0 ? 1 - tTail(-t, df) : 0.5) : 0.5 * ibeta(df / 2, 0.5, df / (df + t * t)));
-const tMemo = new Map();
-export function tCrit(p, df) {
-  if (!(df >= 1) || !(p > 0 && p < 0.5)) return null;
-  const k = `${p}|${df}`; if (tMemo.has(k)) return tMemo.get(k);
-  let lo = 0, hi = 1000;
-  for (let i = 0; i < 200; i++) { const mid = (lo + hi) / 2; if (tTail(mid, df) > p) lo = mid; else hi = mid; }
-  const v = +((lo + hi) / 2).toFixed(3); tMemo.set(k, v); return v;
-}
-export const PROOF = { minN: 20, minDays: 10, p: 0.01, looks: 2, krw: 459, revDays: 14, revT: -1, revB: 3 };
-const aceIdx = list => { const s = new Set(); for (const p of list || []) if (p?.src === 'ACE' && p.verdict === 'BUY') s.add(`${p.at}|${p.market}`); return s; };
-// 회의실이 사기로 함: 승우 최종 예측(같은 회의 시각 + 코인)이 매수 · ip.a = 기록 때 남긴 같은 표시 (승우 기록이 먼저 지워져도 남게)
-export const roomBuy = (p, idx) => p?.ip?.a === 1 || !!idx?.has(`${p?.at}|${p?.market}`);
-// 거부 묶음: 이 버전(pv) · 회의실 매수 · 검사팀 '사기' 아님 (안 사기 · 🪝 대기) · 채점된 문턱 위
-export function vetoRows(list = [], pv = null, filt = null) {
-  const idx = aceIdx(list);
-  return ipRows(list, p => (pv == null || p.ip.pv === pv) && p.ip.v !== 'B' && roomBuy(p, idx) && (!filt || filt(p)));
-}
-// 거부권 성적 (순수): 값 = −xr (자른 것) · 날짜별 평균으로 t · 기준 = 한쪽 p 0.01 (자유도 날짜−1) · 시간 순 앞·뒤 절반 · 안 자른 평균 부호
-export function proofStats(rows = []) {
-  const n = rows.length, days = new Map();
-  for (const r of rows) { const d = kstDay(r.t); if (!days.has(d)) days.set(d, []); days.get(d).push(-r.w); }
-  const dm = [...days.values()].map(mean), B = dm.length, m = B ? mean(dm) : null, se = B >= 2 ? sd(dm) / Math.sqrt(B) : null;
+// 거부 묶음 (안 사기만)
+export const vetoRows = (list = [], pv = null, filt = null) => roomRows(list, pv, filt).filter(r => r.p.ip.v === 'N');
+// 날짜 칸 값들 → 평균 · t (칸 2개부터 · 흩어짐 0 이면 ±99)
+function dayT(ds) {
+  const B = ds.length, m = B ? mean(ds) : null, se = B >= 2 ? sd(ds) / Math.sqrt(B) : null;
   const t = m == null || B < 2 ? null : se > 0 ? clamp(m / se, -99, 99) : m > 0 ? 99 : m < 0 ? -99 : 0;
-  const crit = B >= 2 ? tCrit(PROOF.p, B - 1) : null, h = Math.floor(n / 2), avg = a => (a.length ? mean(a.map(r => -r.w)) : null);
-  const h1 = avg(rows.slice(0, h)), h2 = avg(rows.slice(h)), raw = n ? mean(rows.map(r => -r.y)) : null, all = avg(rows);
-  const ok = n >= PROOF.minN && B >= PROOF.minDays && t != null && crit != null && t >= crit && h1 > 0 && h2 > 0 && raw > 0;
-  return { n, B, day: r3(m), mean: r3(all), krw: all == null ? null : Math.round(all * PROOF.krw), t: r2(t), crit, h1: r3(h1), h2: r3(h2), raw: r3(raw), ok };
+  return { B, m, t };
 }
-// 되돌리기: 실전(since 뒤) 최근 14 한국 날짜 거부 → 날짜 칸 3개↑ · 평균 < 0 · t ≤ −1
+// 거부권 성적 (순수): rows = roomRows (거부 N · 통과 B) · 값 = −xr (자른 것) · krw: 1%p 원
+//  실력 = 날짜별 (거부 평균 − 통과 평균) [두 쪽이 다 있는 날만] → day · t · 기준 crit(한쪽 p 0.01 · 자유도 날짜−1) · 날짜 순 앞·뒤 절반 h1·h2 · 안 자른 값 차이 raw
+//  크기 = 거부한 것의 아낀 몫 평균 mean (안 자른 값 rawS) · 날짜별 lvDay·lvT (되돌리기용)
+export function proofStats(rows = [], krw = PROOF.krw) {
+  const V = rows.filter(r => r.p?.ip?.v === 'N'), P = rows.filter(r => r.p?.ip?.v === 'B'), days = new Map();
+  for (const r of [...V, ...P]) { const d = kstDay(r.t), o = days.get(d) || { v: [], b: [] }; (r.p.ip.v === 'N' ? o.v : o.b).push(-r.w); days.set(d, o); }
+  const ks = [...days.keys()].sort(), both = ks.filter(d => days.get(d).v.length && days.get(d).b.length);
+  const c = dayT(both.map(d => mean(days.get(d).v) - mean(days.get(d).b))), lv = dayT(ks.filter(d => days.get(d).v.length).map(d => mean(days.get(d).v)));
+  const crit = c.B >= 2 ? tCrit(PROOF.p, c.B - 1) : null, h = Math.floor(c.B / 2);
+  const half = part => (part.length ? mean(part.map(d => mean(days.get(d).v) - mean(days.get(d).b))) : null);
+  const h1 = c.B >= 2 ? half(both.slice(0, h)) : null, h2 = c.B >= 2 ? half(both.slice(h)) : null;
+  const avg = (a, k) => (a.length ? mean(a.map(r => -r[k])) : null), save = avg(V, 'w'), pass = avg(P, 'w'), rawS = avg(V, 'y');
+  const raw = V.length && P.length ? rawS - avg(P, 'y') : null, k = fin(+krw) && krw > 0 ? +krw : PROOF.krw;
+  const ok = V.length >= PROOF.minN && c.B >= PROOF.minDays && c.t != null && crit != null && c.t >= crit && h1 > 0 && h2 > 0 && raw > 0 && save > 0 && rawS > 0;
+  return { n: V.length, nP: P.length, B: c.B, day: r3(c.m), t: r2(c.t), crit, h1: r3(h1), h2: r3(h2), raw: r3(raw), mean: r3(save), pass: r3(pass), rawS: r3(rawS), krw: save == null ? null : Math.round(save * k), lvB: lv.B, lvDay: r3(lv.m), lvT: r2(lv.t), ok };
+}
+// 되돌리기: 실전(since 뒤) 최근 14 한국 날짜 → 실력(막은 것 − 통과시킨 것)이 날짜 칸 3개↑ · 평균 < 0 · t ≤ −1 이거나, 크기(막은 것 아낀 몫)가 같은 기준으로 손해
 export function revertStats(list, st, now = Date.now()) {
   const from = kstDay(now - (PROOF.revDays - 1) * 86400e3);
-  const s = proofStats(vetoRows(list, st?.pv, p => Date.parse(p.at) >= (st?.since ?? 0) && kstDay(Date.parse(p.at)) >= from));
-  return { ...s, bad: s.B >= PROOF.revB && s.day < 0 && s.t != null && s.t <= PROOF.revT };
+  const s = proofStats(roomRows(list, st?.pv, p => Date.parse(p.at) >= (st?.since ?? 0) && kstDay(Date.parse(p.at)) >= from));
+  const skillBad = s.B >= PROOF.revB && s.day < 0 && s.t != null && s.t <= PROOF.revT, sizeBad = s.lvB >= PROOF.revB && s.lvDay < 0 && s.lvT != null && s.lvT <= PROOF.revT;
+  return { ...s, skillBad, sizeBad, bad: skillBad || sizeBad };
+}
+// 1%p ≈ 원: 같은 모드 최근 거래 30건의 (손익 ÷ 수익률) 중앙값 · 5건 안 되면 PROOF.krw
+export function krwPerPct(cfg = {}, ts = null) {
+  try {
+    const mode = cfg?.mode === 'live' ? 'live' : cfg?.mode === 'hand' ? 'hand' : 'dry';
+    const v = (ts || trades()).filter(t => t && (t.mode || 'dry') === mode && fin(t.pnl) && fin(t.pct) && Math.abs(t.pct) >= 0.1).slice(-30).map(t => t.pnl / t.pct).filter(x => x > 0).sort((a, b) => a - b);
+    return v.length >= 5 ? Math.round(v[Math.floor(v.length / 2)]) : PROOF.krw;
+  } catch { return PROOF.krw; }
 }
 
 // ── 상태 (폰 저장 'inspPanel' · 작은 객체 하나 · 백업에 들어감) ────────────────
@@ -218,13 +211,13 @@ export function inspDaily(cfg = {}, list = preds, now = Date.now(), cal = loadCa
   st = { ...st, day: today };
   if (st.mode === 'live') {
     const rv = revertStats(L(), st, now);
-    st.last = { n: rv.n, B: rv.B, day: rv.day, t: rv.t, at: now, rev: 1 };
-    if (rv.bad) st = newPv(st, cal, L, now, 'revert', `실전 거부 최근 ${PROOF.revDays}일 ${rv.n}묶음 평균 ${rv.day}%p · t ${rv.t} → 그림자로 되돌림 (새 버전으로 다시 증명)`);
+    st.last = { n: rv.n, B: rv.B, day: rv.day, t: rv.t, lvDay: rv.lvDay, lvT: rv.lvT, at: now, rev: 1 };
+    if (rv.bad) st = newPv(st, cal, L, now, 'revert', rv.skillBad ? `실전 최근 ${PROOF.revDays}일: 거부한 거래가 통과시킨 거래보다 날짜 평균 ${-rv.day}%p 나았음 (t ${rv.t}) → 그림자로 되돌림 (새 버전으로 다시 증명)` : `실전 최근 ${PROOF.revDays}일: 거부한 ${rv.n}건을 샀으면 날짜 평균 ${-rv.lvDay}%p 벌었음 (t ${rv.lvT}) → 그림자로 되돌림 (새 버전으로 다시 증명)`);
   } else {
-    const g = proofStats(vetoRows(L(), st.pv));
+    const g = proofStats(roomRows(L(), st.pv));
     st.looks = g.ok ? (st.looks || 0) + 1 : 0;
     st.last = { n: g.n, B: g.B, day: g.day, mean: g.mean, t: g.t, crit: g.crit, ok: g.ok, at: now };
-    if (st.looks >= PROOF.looks) { st.mode = 'live'; st.since = now; histAdd(st, { at: now, k: 'live', pv: st.pv, why: `증명됨: 거부 ${g.n}묶음 · ${g.B}일 · t ${g.t} ≥ ${g.crit} · 앞뒤 절반 + · ${PROOF.looks}번 연속 → 실전 거부권` }); }
+    if (st.looks >= PROOF.looks) { st.mode = 'live'; st.since = now; histAdd(st, { at: now, k: 'live', pv: st.pv, why: `증명됨: 거부 ${g.n}건 · 비교한 날 ${g.B}일 · 거부한 거래가 통과시킨 거래보다 날짜 평균 ${g.day}%p 나쁨 (t ${g.t} ≥ ${g.crit}) · 거부한 거래 평균 손해 · 앞뒤 절반 + · ${PROOF.looks}번 연속 → 실전 거부권` }); }
   }
   save(INSP_KEY, st);
   return st;
@@ -259,20 +252,26 @@ export function claimKo(r, side = 'con', n = 2) {
 // ── 엔진 메서드 (Object.assign(Engine.prototype, …)) · 어떤 오류도 회의·매매로 안 던짐 ──
 export const methods = {
   // 회의 기록 직전 한 번: 하루 확인 + 줄마다 검사할 함수 (b → { ip } 또는 {}) · 같은 코인 회의 결과(res·others·extras)에 r.ip · r.ipd 를 붙임
-  inspPrep(res, snap, now = Date.now()) {
+  //  회의실 매수 표시 a:1 = 승우 매수이고 확신이 매수 직전(propose)과 같은 기준(⭐ 완화 · 🧪 맛보기 폭 포함) 이상 — 확신이 모자라 어차피 안 살 것은 아님
+  //  reOf: 기록 단계에서 한 번 읽은 거래 일지로 '판 지 몇 분'을 주는 함수 (없으면 엔진 reOf)
+  inspPrep(res, snap, now = Date.now(), reOf = null) {
     const none = () => ({});
     try {
       if (this.cfg?.inspectPanel === 'off') return none;
       const cal = loadCal(), st = inspDaily(this.cfg, preds, now, cal);
       if (!st || !cal || st.calPv !== cal.pv) return none;
       const rs = [res, ...(res?.others || []), ...(res?.extras || [])].filter(r => r?.market);
-      const buy = new Set(rs.filter(r => r.ace?.decision === 'BUY').map(r => r.market));
+      let nc = null; try { nc = +this.needConf?.(); } catch { nc = null; }
+      const band = +this.cfg?.probeBand > 0 ? +this.cfg.probeBand : 0;
+      const willBuy = r => { if (r.ace?.decision !== 'BUY') return false; const c = +r.ace.confidence; return r.forceProbe || !fin(nc) || !fin(c) || c >= nc - (r.strong ? STRONG.confRelief : 0) - band; };
+      const buy = new Set(rs.filter(willBuy).map(r => r.market));
+      const re = typeof reOf === 'function' ? reOf : m => this.reOf?.(m);
       return b => {
         try {
           const pick = snap?.picks?.find(p => p.market === b.market);
           if (!pick) return {};
           let btc15 = b.rk?.btc ?? null; if (btc15 == null) try { btc15 = this.btc15?.() ?? null; } catch { btc15 = null; }
-          let reMin = null; try { reMin = this.reOf?.(b.market)?.re ?? null; } catch { reMin = null; }
+          let reMin = null; try { reMin = re(b.market)?.re ?? null; } catch { reMin = null; }
           const x = inspRow(numTable(pick, { parts: b.parts || {}, btc15, btcK: snap?.market?.btcKimchi ?? null, reMin }), cal, st);
           if (!x) return {};
           const ip = { ...x.ip, ...(buy.has(b.market) ? { a: 1 } : {}) };
@@ -316,16 +315,16 @@ export const methods = {
 export function inspSummary(cfg = {}, list = preds(), now = Date.now()) {
   if (cfg?.inspectPanel === 'off') return { off: true };
   const cal = loadCal(), st = cal ? inspSync(cal, list, now) : null;
-  if (!st) return { st: null };
-  return { st, g: proofStats(vetoRows(list, st.pv)), act: st.mode === 'live' && inspLive(cfg) };
+  if (!st) { let n = null; try { n = numStats(list, now).nAbove; } catch { n = null; } return { st: null, nAbove: n, need: CAL.needN }; } // 🧮 규칙 전: 문턱 위 몇 건 모였나
+  return { st, g: proofStats(roomRows(list, st.pv)), act: st.mode === 'live' && inspLive(cfg) };
 }
 export function inspKit(cfg = {}, list = preds(), now = Date.now()) {
   const s = inspSummary(cfg, list, now);
   if (s.off) return ['⚙ 끔', ''];
-  if (!s.st) return ['모으는 중', '🧮 규칙이 생기면 시작'];
+  if (!s.st) return ['모으는 중', `🧮 규칙이 생기면 시작${s.nAbove != null ? ` (문턱 위 ${s.nAbove}/${s.need}건)` : ''}`];
   const st = s.st, g = s.g;
   const state = st.mode === 'live' ? (s.act ? '✓ 실전 거부권' : cfg?.inspectPanel === 'shadow' ? '증명됨 (⚙ 그림자)' : '증명됨 (⚡스캘핑에서만)') : '👻 그림자';
-  return [state, `v${st.pv} · 거부 ${g.n}/${PROOF.minN}묶음 · ${g.B}/${PROOF.minDays}일 · t ${g.t ?? '—'}`];
+  return [state, `v${st.pv} · 거부 ${g.n}/${PROOF.minN}건 · 비교한 날 ${g.B}/${PROOF.minDays}일 · t ${g.t ?? '—'}`];
 }
 
 // ── 기록 탭 카드 '🔍 검사팀 (코드 · 0원)' ────────────────────────────────────
@@ -345,38 +344,40 @@ export function inspCard(list = preds(), cfg = {}, now = Date.now(), msg = '') {
   const c = numCalNow(list, now), cal = c.cal;
   if (!cal) return `<p><b>기록 모으는 중</b> · 🧮 규칙이 생기면 (문턱 위 후보 ${c.nAbove}/${c.need}건) 검사관 4명이 말하기 시작해요. 그 전엔 조용해요.</p>${who}${note}`;
   const st = inspSync(cal, list, now) || {};
-  const cur = ipRows(list, p => p.ip.pv === st.pv, false), next = inspWeights(list), aidx = aceIdx(list);
+  const cur = ipRows(list, p => p.ip.pv === st.pv, false), next = inspWeights(list), krw = krwPerPct(cfg);
   // 상태
   const days = st.at ? Math.max(1, Math.round((now - st.at) / 86400e3)) : 0;
   const state = st.mode === 'live' ? `✓ 실전 거부권 (${st.since ? kst(st.since) : ''}부터)${!inspLive(cfg) ? (cfg?.inspectPanel === 'shadow' ? ' · ⚙ 그림자라 실제로는 안 막음' : ' · ⚡스캘핑에서만 막음') : ''}` : `👻 그림자 ${days}일째${st.rev ? ` (${kst(st.rev)} 되돌림 뒤 다시 증명 중)` : ''}`;
-  const head = `<p><b>${esc(state)}</b> · v${st.pv} (${st.at ? kst(st.at) : '—'} 시작 · 🧮 규칙 v${cal.pv} ${cal.rules.length}개)<br><small class="muted">다음 확인: 한국 날짜가 바뀐 뒤 첫 회의 · ${st.mode === 'live' ? `최근 ${PROOF.revDays}일 실전 거부가 평균 손해이고 t ≤ ${PROOF.revT}이면 그림자로 되돌려요` : `거부 ${PROOF.minN}묶음·${PROOF.minDays}일 넘고 t가 기준 넘기를 ${PROOF.looks}번 연속이면 실전`}. 검사팀은 회의실이 사기로 한 것을 막기만 하고, 더 사는 일은 없어요.</small></p>`;
+  const head = `<p><b>${esc(state)}</b> · v${st.pv} (${st.at ? kst(st.at) : '—'} 시작 · 🧮 규칙 v${cal.pv} ${cal.rules.length}개)<br><small class="muted">다음 확인: 한국 날짜가 바뀐 뒤 첫 회의 · ${st.mode === 'live' ? `최근 ${PROOF.revDays}일 실전에서 거부한 거래가 통과시킨 거래보다 나았거나, 거부한 거래를 샀으면 벌었을 때(t ≤ ${PROOF.revT}) 그림자로 되돌려요` : `거부 ${PROOF.minN}건·비교한 날 ${PROOF.minDays}일을 넘고, 거부한 거래가 통과시킨 거래보다 확실히 나쁘기를 ${PROOF.looks}번 연속이면 실전`}. 검사팀은 회의실이 사기로 한 것을 막기만 하고, 더 사는 일은 없어요.</small></p>`;
   // 검사관 표
   const rate = x => (cur.length ? Math.round(cur.filter(r => String(r.p.ip.i || '').includes(x.code)).length / cur.length * 100) : null);
   const hot = [];
   const rows = INSPECTORS.map(x => {
     const rt = rate(x), nx = next[x.id] || {};
     if (rt != null && rt > INSP.hot * 100 && cur.length >= 10) hot.push(`${x.ico} ${x.ko} ${rt}%`);
-    const sk = nx.B ? `${sg(nx.mt)}${nx.se != null ? ` ±${nx.se}` : ''} (${nx.B}일)` : '—';
+    const sk = nx.B ? `${sg(nx.mt)}%p${nx.se != null ? ` (±${nx.se})` : ''} · ${nx.B}일` : '—';
     return `<tr><td>${x.ico} ${esc(x.ko)}</td><td>${rt == null ? '—' : `${rt}%`}</td><td>×${wOf(st.w, x.id)}</td><td class="${cls(nx.mt)}">${esc(sk)}</td><td>×${nx.w ?? 1}</td></tr>`;
   }).join('');
-  const tbl = `<table class="sb"><tr><th>검사관</th><th>발언율</th><th>무게</th><th>실력 m̃ ± se</th><th>다음 무게</th></tr>${rows}</table>`
-    + `<p class="note">발언율 = 이 버전 문턱 위 후보 ${cur.length}건 중 말한 비율. 실력 = 말했을 때 − 안 말했을 때 결과 차이 (사기 쪽은 +가 좋고, 안 사기 쪽은 손해를 더 잘 집을수록 +) · 날짜 칸 평균을 B/(B+8)로 줄임. 무게는 버전이 바뀔 때만 '다음 무게'로 바뀌어요 (지금은 정보만).</p>`
+  const tbl = `<table class="sb"><tr><th>검사관</th><th>발언율</th><th>무게</th><th>실력 (말했을 때 − 안 했을 때)</th><th>다음 무게</th></tr>${rows}</table>`
+    + `<p class="note">발언율 = 이 버전 문턱 위 후보 ${cur.length}건 중 말한 비율. 실력 = 말했을 때 − 안 말했을 때 결과 차이 (사기 쪽은 +가 좋고, 안 사기 쪽은 손해를 더 잘 집을수록 +) · 날짜마다 잰 차이의 평균을 날짜 수가 적으면 작게 줄인 값이에요 (괄호 ± = 흔들림 폭). 무게는 버전이 바뀔 때만 '다음 무게'로 바뀌어요 (지금은 정보만).</p>`
     + (hot.length ? `<p class="note">⚠ ${esc(hot.join(' · '))}: 90% 넘게 말해서 후보를 잘 못 가려요.</p>` : '');
   // 오늘
   const today = kstDay(now), td = list.filter(p => p?.src === 'TEAM' && p.ip?.pv === st.pv && kstDay(Date.parse(p.at)) === today);
   const up = td.filter(p => fin(p.total) && fin(p.need) && p.total >= p.need), cnt = (a, v) => a.filter(p => p.ip.v === v).length;
   const todayH = `<p>오늘 문턱 위 ${up.length}건: 사기 ${cnt(up, 'B')} · 안 사기 ${cnt(up, 'N')} · 🪝 대기 ${cnt(up, 'W')}<br><small class="muted">문턱 아래까지 전체 ${td.length}건 (사기 ${cnt(td, 'B')} · 안 사기 ${cnt(td, 'N')} · 🪝 대기 ${cnt(td, 'W')})</small></p>`;
   // 회의실과 비교 (이 버전 문턱 위)
-  const rb = cur.filter(r => roomBuy(r.p, aidx)), agree = cur.filter(r => roomBuy(r.p, aidx) === (r.p.ip.v === 'B')).length;
-  const roomH = `<p>회의실과 같은 결론 ${cur.length ? Math.round(agree / cur.length * 100) : '—'}% (${cur.length}건) · 회의실이 사기로 한 ${rb.length}건 중 검사팀 거부 ${rb.filter(r => r.p.ip.v !== 'B').length}건</p>`;
-  // 증명
-  const g = proofStats(vetoRows(list, st.pv)), ok = (b, t) => `${b ? '✓' : '✗'} ${t}`;
-  const proofH = `<div class="grid3"><div><span>거부 묶음</span><b>${g.n}/${PROOF.minN}</b><span>날짜 ${g.B}/${PROOF.minDays}일</span></div>`
-    + `<div><span>아낀 몫 (묶음 평균)</span><b class="${cls(g.mean)}">${g.mean == null ? '—' : `${sg(g.mean)}%p`}</b><span>${g.krw == null ? '—' : `≈ ${sg(g.krw)}원/건`}</span></div>`
-    + `<div><span>날짜별 t</span><b>${g.t ?? '—'}</b><span>기준 ${g.crit ?? '—'} (p ${PROOF.p})</span></div></div>`
-    + `<p class="note">${esc([ok(g.h1 > 0 && g.h2 > 0, `앞·뒤 절반 ${sg(g.h1)} · ${sg(g.h2)}`), ok(g.raw > 0, `안 자른 평균 ${sg(g.raw)}`), `연속 통과 ${st.mode === 'live' ? PROOF.looks : st.looks || 0}/${PROOF.looks}`].join(' · '))}<br>`
-    + `거부 = 회의실(승우)이 사기로 한 후보를 검사팀이 '사기'라고 안 한 것. 아낀 몫 = 그 후보를 "규칙대로 팔았으면"(비용 뺌) 결과의 반대 (손해였으면 +). 1%p ≈ ${PROOF.krw}원. 🪝 대기는 어느 쪽에도 안 셈 (기다려서 산 결과는 안 넣고 안 산 것으로 봐요). 이 버전(v${st.pv}) 기록만 셈.</p>`;
-  const live = st.mode === 'live' ? (() => { const rv = revertStats(list, st, now); return `<p class="note">실전 최근 ${PROOF.revDays}일: 거부 ${rv.n}묶음 · ${rv.B}일 · 날짜 평균 ${sg(rv.day)}%p · t ${rv.t ?? '—'} (평균 < 0 이고 t ≤ ${PROOF.revT} 이면 되돌림)</p>`; })() : '';
+  const rb = cur.filter(r => roomBuy(r.p)), agree = cur.filter(r => roomBuy(r.p) === (r.p.ip.v === 'B')).length;
+  const roomH = `<p>회의실과 같은 결론 ${cur.length ? Math.round(agree / cur.length * 100) : '—'}% (${cur.length}건) · 회의실이 살 ${rb.length}건 중 검사팀 안 사기 ${rb.filter(r => r.p.ip.v === 'N').length}건 · 🪝 대기 ${rb.filter(r => r.p.ip.v === 'W').length}건</p>`;
+  // 증명 (회의실이 살 후보 안에서: 막은 것 vs 통과시킨 것)
+  const g = proofStats(roomRows(list, st.pv), krw), ok = (b, t) => `${b ? '✓' : '✗'} ${t}`;
+  const proofH = `<div class="grid3"><div><span>거부한 거래</span><b>${g.n}/${PROOF.minN}</b><span>비교한 날 ${g.B}/${PROOF.minDays}일</span></div>`
+    + `<div><span>거부 − 통과 (실력)</span><b class="${cls(g.day)}">${g.day == null ? '—' : `${sg(g.day)}%p`}</b><span>t ${g.t ?? '—'} · 기준 ${g.crit ?? '—'}</span></div>`
+    + `<div><span>거부해서 아낀 몫</span><b class="${cls(g.mean)}">${g.mean == null ? '—' : `${sg(g.mean)}%p`}</b><span>${g.krw == null ? '—' : `≈ ${sg(g.krw)}원/건`}</span></div></div>`
+    + `<p class="note">${esc([ok(g.h1 > 0 && g.h2 > 0, `실력 앞·뒤 절반 ${sg(g.h1)} · ${sg(g.h2)}`), ok(g.raw > 0, `안 자른 값 실력 ${sg(g.raw)}`), ok(g.mean > 0 && g.rawS > 0, '거부한 거래 평균 손해'), `연속 통과 ${st.mode === 'live' ? PROOF.looks : st.looks || 0}/${PROOF.looks}`].join(' · '))}<br>`
+    + `회의실(승우)이 확신 기준까지 넘어 실제로 살 후보만 봐요. 그 안에서 검사팀이 '안 사기'로 거부한 거래와 '사기'로 통과시킨 거래(${g.nP}건)를 "규칙대로 팔았으면"(비용 뺌)으로 비교해요. `
+    + `실력 = 거부한 거래가 통과시킨 거래보다 얼마나 나빴나 (같은 날끼리 비교 · +면 나쁜 걸 골라 거부함). 회의실 매수가 다 지는 날엔 아무거나 거부해도 '아낀 몫'이 + 로 나와서, 아낀 몫만으로는 실력이 증명되지 않아요. `
+    + `그래서 실력이 기준을 넘고(날짜가 적을수록 기준이 높음) 거부한 거래도 평균 손해여야 실전에 써요. 1%p ≈ ${krw.toLocaleString()}원 (같은 모드 최근 거래 크기). 🪝 대기는 어느 쪽에도 안 셈 (실전에서도 눌림에 오면 사니까). 이 버전(v${st.pv}) 기록만 셈.</p>`;
+  const live = st.mode === 'live' ? (() => { const rv = revertStats(list, st, now); return `<p class="note">실전 최근 ${PROOF.revDays}일: 거부 ${rv.n}건 · 실력(거부 − 통과) ${sg(rv.day)}%p (t ${rv.t ?? '—'} · ${rv.B}일) · 거부해서 아낀 몫 날짜 평균 ${sg(rv.lvDay)}%p (t ${rv.lvT ?? '—'}). 둘 중 하나라도 평균 < 0 이고 t ≤ ${PROOF.revT} 이면 그림자로 되돌려요.</p>`; })() : '';
   // 👥 직원 점수와 같이 보기
   const pool = ipRows(list, null, false), grpB = pool.filter(r => r.p.ip.v === 'B'), grpN = pool.filter(r => r.p.ip.v !== 'B');
   const av = (a, k) => { const v = a.map(r => +r.p.parts?.[k]).filter(fin); return v.length ? r2(mean(v)) : null; };
@@ -385,9 +386,9 @@ export function inspCard(list = preds(), cfg = {}, now = Date.now(), msg = '') {
   const recent = pool.slice(-5).reverse().map(r => {
     const pt = STAFF.filter(k => fin(+r.p.parts?.[k]) && +r.p.parts[k] !== 0).map(k => `${staffKo(k)} ${sg(+r.p.parts[k])}`).join(' · ') || '직원 점수 0';
     const cl = (r.p.ip.f || []).slice(0, 2).map(id => idKo(cal, id)).join(' / ');
-    return `<div class="row"><span>${esc(kst(r.t))} ${esc(String(r.m).replace(/^KRW-/, ''))} · <b>${esc(VERDICT_KO[r.p.ip.v] || r.p.ip.v)}</b> (사기 ${r.p.ip.P} vs 안 사기 ${r.p.ip.C})${roomBuy(r.p, aidx) ? ' · 회의실 매수' : ''}</span><small>👥 ${esc(pt)}${cl ? `<br>🔍 ${esc(cl)}` : ''}${fin(r.p.xr) ? ` · 결과 ${sg(r.p.xr)}%` : ''}</small></div>`;
+    return `<div class="row"><span>${esc(kst(r.t))} ${esc(String(r.m).replace(/^KRW-/, ''))} · <b>${esc(VERDICT_KO[r.p.ip.v] || r.p.ip.v)}</b> (사기 ${r.p.ip.P} vs 안 사기 ${r.p.ip.C})${roomBuy(r.p) ? ' · 회의실 매수' : ''}</span><small>👥 ${esc(pt)}${cl ? `<br>🔍 ${esc(cl)}` : ''}${fin(r.p.xr) ? ` · 결과 ${sg(r.p.xr)}%` : ''}</small></div>`;
   }).join('');
-  const staffH = `<h3>👥 직원 분석과 같이 보기</h3><p class="note">검사관도 직원 점수(민재·재윤·기찬·헌재·영민·하준 · 민재 코드 · 후보 품질)를 숫자 하나로 봐요 (예: 🏔 은 차트·분위기 점수가 높은데 이미 오른 것, 🎭 은 수급·체결·뉴스 점수가 높은데 돈이 안 따라온 것). 문턱 위 후보 ${pool.length}건에서 검사팀 판정별 직원 평균 점수:</p>${staffT}${recent ? `<h3>최근 문턱 위 후보</h3>${recent}` : ''}`;
+  const staffH = `<h3>👥 직원 분석과 같이 보기</h3><p class="note">검사관도 직원 점수(민재·재윤·기찬·헌재·영민·하준 · 민재 코드 · 후보 품질)를 숫자 하나로 봐요 (예: 🏔 은 차트·분위기 점수가 높은데 이미 오른 것, 🎭 은 수급·체결·뉴스 점수가 높은데 돈이 안 따라온 것). 문턱 위 후보 ${pool.length}건에서 검사팀 판정별 직원 평균 점수 ('주장에 씀' = 후보마다 센 규칙 ${INSP.fTop}개 안에 그 직원 점수 규칙이 든 횟수):</p>${staffT}${recent ? `<h3>최근 문턱 위 후보</h3>${recent}` : ''}`;
   const hist = (st.hist || []).slice(0, 5).map(h => `<div class="row"><span>${esc(kst(h.at))} v${h.pv}</span><small>${esc(h.why || h.k)}</small></div>`).join('');
   return head + who + `<h3>검사관 4명</h3>${tbl}<h3>오늘</h3>${todayH}${roomH}<h3>거부권 증명 (v${st.pv})</h3>${proofH}${live}${staffH}`
     + (hist ? `<h3>바뀐 기록</h3>${hist}` : '')

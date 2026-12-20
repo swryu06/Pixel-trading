@@ -817,8 +817,9 @@ export class Engine {
       S.append('meetings', { at: Date.now(), name: res.name || res.board?.[0]?.name || '', decision: res.decision, lines: lines.map(l => ({ who: l.who, text: String(l.text).slice(0, 600) })) });
       const at = new Date().toISOString();
       const need = scoreNeed(res.regime);
-      const ipOf = this.inspPrep?.(res, snap) || (() => ({})); // 🔍 코드 검사팀: 점수판 줄마다 검사 (코드 · 기다림 없음 · 실패하면 예전 기록 그대로)
-      for (const b of res.board.filter(x => !x.pre)) J.recordPrediction({ at, market: b.market, name: b.name, price: b.price, verdict: b.total >= need ? 'BUY' : b.total <= -need ? 'AVOID' : 'HOLD', conf: null, total: b.total, need, src: 'TEAM', horizonH: this.horizonH(), ...(b.parts ? { parts: b.parts } : {}), ...(Number.isFinite(b.knn) ? { knn: b.knn } : {}), ...(b.rk ? { rk: this.rkPlus(b, { ...b.rk, ...chaseRk(snap.picks.find(p => p.market === b.market)?.sf) }, snap) } : {}), ...(b.ti ? { ti: b.ti } : {}), ...(b.plan ? { ...b.plan, xr: null, ...(b.total >= need ? { xv: null } : {}) } : {}), ...ipOf(b) }); // 🔍 ip: 검사팀 판정 · 📐 xv: 기준 넘은 후보 전부 매도 방식 계산 (⭐만 쓰던 것 → 모든 매수 자동 선택)
+      const reOf = this.reMemo(); // 🔁 판 지 몇 분: 거래 일지는 이 기록 단계에서 한 번만 읽음 (줄마다 다시 읽지 않게)
+      const ipOf = this.inspPrep?.(res, snap, Date.now(), reOf) || (() => ({})); // 🔍 코드 검사팀: 점수판 줄마다 검사 (코드 · 기다림 없음 · 실패하면 예전 기록 그대로)
+      for (const b of res.board.filter(x => !x.pre)) J.recordPrediction({ at, market: b.market, name: b.name, price: b.price, verdict: b.total >= need ? 'BUY' : b.total <= -need ? 'AVOID' : 'HOLD', conf: null, total: b.total, need, src: 'TEAM', horizonH: this.horizonH(), ...(b.parts ? { parts: b.parts } : {}), ...(Number.isFinite(b.knn) ? { knn: b.knn } : {}), ...(b.rk ? { rk: this.rkPlus(b, { ...b.rk, ...chaseRk(snap.picks.find(p => p.market === b.market)?.sf) }, snap, reOf) } : {}), ...(b.ti ? { ti: b.ti } : {}), ...(b.plan ? { ...b.plan, xr: null, ...(b.total >= need ? { xv: null } : {}) } : {}), ...ipOf(b) }); // 🔍 ip: 검사팀 판정 · 📐 xv: 기준 넘은 후보 전부 매도 방식 계산 (⭐만 쓰던 것 → 모든 매수 자동 선택)
       // 직원 성적표용: 애널리스트별 방향 예측
       const price = m => res.board.find(b => b.market === m)?.price;
       for (const [src, rep] of [['TARO', res.analysts.t], ['DIANA', res.analysts.d], ['NOVA', res.analysts.n], ['LEVI', res.analysts.l], ['VIBE', res.analysts.v], ['TAPE', res.analysts.k], ['TARO_CODE', res.analysts.tc]])
@@ -1262,9 +1263,16 @@ export class Engine {
   // 🔬 매수 때 숫자 (부검 규칙 입력): 매수 직전(propose)과 회의 전 점검(preVeto)이 같은 값을 씀
   entOf(pick) { try { return { ...entSnap(rkInp(pick, isScalp(this.cfg), { btc15: this.btc15() }), pick), ...(this.cfg.re60 !== false ? this.reOf(pick.market) : {}) }; } catch { return null; } } // 기록용이라 실패해도 매수는 그대로
   // 🧮 숫자 재검사용: 점수판 기록 rk 에 아직 없는 숫자만 더 남김 (있는 키는 그대로 · 실패하면 예전 rk 그대로 · 매매와 무관)
-  rkPlus(b, base, snap) { try { const p = snap?.picks?.find(x => x.market === b.market); return p ? { ...base, ...numRk(p, { btc15: base.btc ?? null, btcK: snap.market?.btcKimchi ?? null, reMin: this.reOf(b.market).re ?? null }, base) } : base; } catch { return base; } }
-  // 🔁 이 코인을 이 모드에서 마지막으로 판 지 몇 분(re, 180분 넘으면 없음) · 판 이유(reWhy) · 수익(rePct) — 부검 규칙 re60 입력
-  reOf(market, now = Date.now()) { const mode = this.cfg.mode === 'live' ? 'live' : this.cfg.mode === 'hand' ? 'hand' : 'dry'; return reLast(J.trades().filter(t => (t.mode || 'dry') === mode), market, now) || {}; }
+  rkPlus(b, base, snap, reOf = null) { try { const p = snap?.picks?.find(x => x.market === b.market); return p ? { ...base, ...numRk(p, { btc15: base.btc ?? null, btcK: snap.market?.btcKimchi ?? null, reMin: (reOf || (m => this.reOf(m)))(b.market).re ?? null }, base) } : base; } catch { return base; } }
+  // 🔁 이 코인을 이 모드에서 마지막으로 판 지 몇 분(re, 180분 넘으면 없음) · 판 이유(reWhy) · 수익(rePct) — 부검 규칙 re60 입력 · ts: 미리 읽은 이 모드 거래 (없으면 일지를 읽음)
+  modeTrades() { const mode = this.cfg.mode === 'live' ? 'live' : this.cfg.mode === 'hand' ? 'hand' : 'dry'; return J.trades().filter(t => (t.mode || 'dry') === mode); }
+  reOf(market, now = Date.now(), ts = null) { return reLast(ts || this.modeTrades(), market, now) || {}; }
+  // 회의 기록 단계용: 거래 일지를 한 번만 읽고 코인마다 기억 (읽기 실패하면 예전처럼 매번 reOf)
+  reMemo(now = Date.now()) {
+    let ts = null; try { ts = this.modeTrades(); } catch { ts = null; }
+    const m = new Map();
+    return mk => { if (!m.has(mk)) { let v = {}; try { v = this.reOf(mk, now, ts) || {}; } catch { v = {}; } m.set(mk, v); } return m.get(mk); };
+  }
   // 🔁 코드 점검(금액·AI 계획 수수료)에 걸린 코인: 30분 동안 같은 가격이면 회의에 다시 안 올림 (점수와 상관없이). 돌려줌: why
   //  부검 규칙·코드 계획 수수료는 다음 회의 전 점검(preVeto)이 AI 0원으로 다시 보니 기억 안 함
   //  (BTC 15분·체결·호가 차이처럼 몇 분이면 풀리는 조건인데 가격이 그대로라 30분 동안 후보에서 빠지던 것)
@@ -1338,7 +1346,7 @@ export class Engine {
     let mult = 1, multWhy = [];
     if (scalp) {
       res.probe = probe; // ⏱ 맛보기 크기 매수는 회의 가격 대기로 바꾸지 않음 (대기 작전은 확신을 기준으로 채워 평소 크기로 삼)
-      const late = await this.lateCheck(res);
+      const late = await this.lateCheck(res, Date.now(), { noWait: iv === 'W' }); // 🔍 🪝 대기 판정이면 회의 가격 대기(⏱·늦은 신호 대기)로 바꾸지 않음 → 아래 🪝 눌림 대기(회의 가격 × (1 − 깊이)) 또는 안 삼
       if (late) return late;
       ({ mult, why: multWhy } = scalpMult(res.pick));
     }
@@ -1549,7 +1557,8 @@ export class Engine {
   }
   // ⏱ 늦은 신호 검사 (스캘핑): 회의가 본 가격에서 10분 넘게 지났거나 지금 가격이 1% 넘게 움직였으면 사지 않음.
   // 올라서 늦었으면 회의가 본 가격까지 내려오는지 20분 지켜봄 (AI 0원)
-  async lateCheck(res, now = Date.now()) {
+  //  o.noWait: 회의 가격 대기 작전으로 바꾸지 않음 (🔍 검사팀 🪝 대기: 눌림 값은 propose 가 따로 걸음) · 1% 넘게 오르면 그냥 안 삼
+  async lateCheck(res, now = Date.now(), o = {}) {
     const p = res.pick, seen = p.seenAt;
     if (seen && now - seen > LATE.maxMin * 60e3) { this.ui.say('GUARD', `⏱ ${res.name}: 회의가 본 가격이 ${Math.round((now - seen) / 60e3)}분 전 것이라 늦은 신호입니다. 사지 않습니다.`); return 'late'; }
     const obOn = this.cfg.sprSkip !== false && this.cfg.mode !== 'hand' && sprGate(this.cfg, now).on; // 📏 호가÷손절 막기가 켜졌으면 주문 직전 호가 차이도 한 번 읽음
@@ -1559,10 +1568,10 @@ export class Engine {
     const px = +t?.trade_price;
     if (!(px > 0)) return null;
     const move = (px / p.ticker.price - 1) * 100;
-    if (Math.abs(move) <= LATE.maxMovePct) return move > 0 ? this.driftWait(res, px, now) : null; // ⏱ 손절 폭의 0.3배 넘게 올랐으면 회의 가격 대기 (켜졌을 때만)
+    if (Math.abs(move) <= LATE.maxMovePct) return move > 0 && !o.noWait ? this.driftWait(res, px, now) : null; // ⏱ 손절 폭의 0.3배 넘게 올랐으면 회의 가격 대기 (켜졌을 때만)
     // ⏱ 타이밍 맛보기(도현·승우가 보류한 걸 맛보기로 사던 것)는 결재받은 매수가 아님 → 대기 작전으로 바꾸지 않고 접음 (원래 작전은 그대로, 오면 결재받고 삼)
     if (move > 0 && (res.forceProbe || res.via === 'timing')) { this.ui.say('GUARD', `⏱ ${res.name}: 회의하는 사이 +${move.toFixed(2)}% 올라 버려 맛보기는 접습니다.${(this.st.waits || []).some(w => w.market === res.market) ? ` 원래 작전 가격에 오면 승우(AI 대표) 결재를 받고 ${this.waitBuyWord()}.` : ''}`); return 'late'; }
-    if (move > 0 && this.cfg.waitEntry !== false) {
+    if (move > 0 && this.cfg.waitEntry !== false && !o.noWait) {
       this.ui.say('GUARD', `⏱ ${res.name}: 회의하는 사이 +${move.toFixed(2)}% 올라 버렸어요. 쫓아 사지 않고, 회의가 본 가격으로 돌아오는지 지켜봅니다.`);
       this.addWaits([{ ...waitBase({ ...res, guardMult: res.guard.size_multiplier }, p.ticker.price, px, 'GUARD', now, true), dropPct: +move.toFixed(2), expiresAt: now + LATE.waitMin * 60e3, approved: true }]);
       return 'latewait';

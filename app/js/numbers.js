@@ -6,6 +6,7 @@
 //  ③ numRk: 점수판 기록(TEAM rk)에 아직 없는 숫자만 더 남김 (키만 더함 · 있는 키는 그대로)
 //  ④ replayStats: 점수판 기록을 "규칙대로 팔았으면"(xr, 비용 뺌)으로 다시 봄 → 숫자 구간별 · 점수대별 · 두 숫자 함께
 //  ⑤ calibrate: 문턱 위 후보에서 확실히 갈린 끝 구간·조합만 규칙으로 (고정 · 다시 맞추기 전엔 안 바뀜) · 폰 저장 'numCal'
+//     숫자가 많아(약 100번 시험) 우연을 거르려고 t 3 이상 · 2구간 숫자는 규칙 하나만 (두 쪽이 늘 같이 맞는 짝이 안 생기게)
 //  ⑥ 🧮 숫자 재검사 카드 (기록 탭)
 import { load, save } from './store.js';
 import { preds, STRONG } from './journal.js';
@@ -135,7 +136,8 @@ export function numRk(pick, ctx = {}, base = {}) {
 
 // ── ④ 다시 보기 (순수) ──────────────────────────────────────────────────────
 // clusterMin: 같은 코인을 이 분 안에 다시 회의했으면 첫 번만 · minBin: 구간마다 최소 건수 · maxBins: 5등분까지 · lo/hi: 평균 낼 때 xr 자르기
-export const REPLAY = { clusterMin: 60, minBin: 25, maxBins: 5, lo: -2, hi: 2.5, tMin: 2 };
+// tMin: 숫자 전체 흐름(순위 상관) 방향 기준 · tSure: ✅ '확실히 다름' · 규칙 기준 (숫자 약 45개 × 끝 2구간 + 조합 = 약 100번 시험이라 2는 우연이 너무 많음)
+export const REPLAY = { clusterMin: 60, minBin: 25, maxBins: 5, lo: -2, hi: 2.5, tMin: 2, tSure: 3 };
 export const BANDS = [
   { id: 'below', ko: '문턱 아래', lo: -Infinity, hi: 0 },
   { id: 'b0', ko: '문턱 +0~0.5', lo: 0, hi: 0.5 },
@@ -159,6 +161,39 @@ export function welch(a, b) {
   if (a.length < 2 || b.length < 2) return null;
   const se = Math.sqrt(sd(a) ** 2 / a.length + sd(b) ** 2 / b.length);
   return se > 0 ? (mean(a) - mean(b)) / se : null;
+}
+// Student t: 한쪽 꼬리 확률 · 기준값 (불완전 베타 · 숫자 계산만 · 🔍 증명 · 🗣 성적이 같이 씀)
+function lgamma(x) {
+  const g = [676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059, 12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
+  if (x < 0.5) return Math.log(Math.PI / Math.abs(Math.sin(Math.PI * x))) - lgamma(1 - x);
+  x -= 1; let a = 0.99999999999980993; const t = x + 7.5;
+  for (let i = 0; i < 8; i++) a += g[i] / (x + i + 1);
+  return 0.5 * Math.log(2 * Math.PI) + (x + 0.5) * Math.log(t) - t + Math.log(a);
+}
+function betacf(a, b, x) {
+  const TINY = 1e-300; let c = 1, d = 1 - (a + b) * x / (a + 1); if (Math.abs(d) < TINY) d = TINY; d = 1 / d; let h = d;
+  for (let m = 1; m <= 300; m++) {
+    const m2 = 2 * m; let aa = m * (b - m) * x / ((a + m2 - 1) * (a + m2));
+    d = 1 + aa * d; if (Math.abs(d) < TINY) d = TINY; c = 1 + aa / c; if (Math.abs(c) < TINY) c = TINY; d = 1 / d; h *= d * c;
+    aa = -(a + m) * (a + b + m) * x / ((a + m2) * (a + m2 + 1));
+    d = 1 + aa * d; if (Math.abs(d) < TINY) d = TINY; c = 1 + aa / c; if (Math.abs(c) < TINY) c = TINY; d = 1 / d;
+    const del = d * c; h *= del; if (Math.abs(del - 1) < 1e-12) break;
+  }
+  return h;
+}
+function ibeta(a, b, x) {
+  if (x <= 0) return 0; if (x >= 1) return 1;
+  const bt = Math.exp(lgamma(a + b) - lgamma(a) - lgamma(b) + a * Math.log(x) + b * Math.log(1 - x));
+  return x < (a + 1) / (a + b + 2) ? bt * betacf(a, b, x) / a : 1 - bt * betacf(b, a, 1 - x) / b;
+}
+export const tTail = (t, df) => (!(t > 0) ? (t < 0 ? 1 - tTail(-t, df) : 0.5) : 0.5 * ibeta(df / 2, 0.5, df / (df + t * t)));
+const tMemo = new Map();
+export function tCrit(p, df) {
+  if (!(df >= 1) || !(p > 0 && p < 0.5)) return null;
+  const k = `${p}|${df}`; if (tMemo.has(k)) return tMemo.get(k);
+  let lo = 0, hi = 1000;
+  for (let i = 0; i < 200; i++) { const mid = (lo + hi) / 2; if (tTail(mid, df) > p) lo = mid; else hi = mid; }
+  const v = +((lo + hi) / 2).toFixed(3); tMemo.set(k, v); return v;
 }
 function ranks(a) {
   const ix = a.map((v, i) => [v, i]).sort((x, y) => x[0] - y[0]), r = new Array(a.length);
@@ -254,8 +289,12 @@ export function replayStats(list = [], opts = {}) {
 // ── ⑤ 규칙 맞추기 (순수 · 같은 입력이면 같은 결과) ───────────────────────────
 // 문턱 위 후보의 끝 구간(제일 낮은·제일 높은)과 두 숫자 조합 중 n ≥ minN · |t| ≥ minT 만 · 안쪽 구간은 안 씀
 //  + 원래 xr(안 자른 것)로도 같은 방향 (rawSign) · 시간 순 앞·뒤 절반 모두 같은 방향 (halves) — 우연 거르기
+//  minT 3: 숫자 약 45개 × 끝 2구간 + 조합 6개 ≈ 100번 시험 (t 2 면 아무 관계 없는 기록에서도 규칙이 평균 4개 생김 · 3이면 약 0.2개)
+//  2구간뿐인 숫자(참/거짓 · 몰린 값)는 두 끝이 서로 반대편이라 규칙 하나만 (차이가 큰 쪽 · 같으면 건수 적은 쪽): 짝이면 둘 중 하나가 늘 맞음
 //  pro(이득 쪽): 차이 > 0 · con(손해 쪽): 차이 < 0 · 제일 높은 구간 → '>= 그 구간 최솟값' · 제일 낮은 구간 → '<= 그 구간 최댓값'
-export const CAL = { minN: 30, minT: 2, needN: 200, maxRules: 24, rawSign: true, halves: true };
+//  needN 150: 예측 기록의 점수판(TEAM) 자리는 출처별 몫 뒤 남는 약 1,140건(회의 하루 약 39번이면 약 9~10일) · 그중 문턱 위 묶음은 실제 기록에서 하루 약 20건
+//   → 200 이면 문턱 위 비율이 조금만 내려가도 영영 못 맞춤 · 150 이면 약 7~8일 (저장 공간이 빠듯해 점수판 자리를 늘리지 않음)
+export const CAL = { minN: 30, minT: REPLAY.tSure, needN: 150, maxRules: 24, rawSign: true, halves: true };
 export const CAL_KEY = 'numCal'; // 폰 저장: { pv, at, nAbove, rules } (맞출 때만 씀)
 const deepFreeze = o => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); for (const v of Object.values(o)) deepFreeze(v); } return o; };
 export function calibrate(stats, opts = {}) {
@@ -267,8 +306,10 @@ export function calibrate(stats, opts = {}) {
     const m = A.metrics?.[d.key];
     if (!(m?.bins?.length >= 2)) continue;
     const lo = m.bins[0], hi = m.bins.at(-1);
-    if (good(lo)) rules.push({ id: `${d.key}_lo`, metric: d.key, op: '<=', thr: lo.hi, side: side(lo), ...nums(lo) });
-    if (good(hi)) rules.push({ id: `${d.key}_hi`, metric: d.key, op: '>=', thr: hi.lo, side: side(hi), ...nums(hi) });
+    let okLo = good(lo), okHi = good(hi);
+    if (okLo && okHi && m.bins.length === 2) { const a = Math.abs(lo.contrast), b = Math.abs(hi.contrast); if (a > b || (a === b && lo.n < hi.n)) okHi = false; else okLo = false; }
+    if (okLo) rules.push({ id: `${d.key}_lo`, metric: d.key, op: '<=', thr: lo.hi, side: side(lo), ...nums(lo) });
+    if (okHi) rules.push({ id: `${d.key}_hi`, metric: d.key, op: '>=', thr: hi.lo, side: side(hi), ...nums(hi) });
   }
   for (const c of A.combos || []) if (good(c)) rules.push({ id: c.id, metric: c.metric, op: c.op, thr: c.thr, and: { ...c.and }, side: side(c), ...nums(c) });
   rules.sort((a, b) => Math.abs(b.t) - Math.abs(a.t) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -306,33 +347,39 @@ export function recalibrate(list = preds(), now = Date.now(), { force = false } 
   saveCal(cal);
   return cal;
 }
-// 📸 한 장 요약 · 📋 직무표 한 줄: 규칙 수 · 가르는 숫자 수(문턱 위 후보에서 |t| ≥ 2 인 구간이 있는 숫자)
+// 가르는 숫자: 숫자 전체 흐름(순위 상관)이 한쪽이고, 어느 구간이 나머지와 확실히 다름(|t| ≥ tSure)
+const sepOk = m => !!m && m.dir !== 'flat' && m.sep >= REPLAY.tSure;
+// 📸 한 장 요약 · 📋 직무표 한 줄: 규칙 수 · 가르는 숫자 수
 export function numSummary(list = preds(), now = Date.now()) {
   const c = numCalNow(list, now), M = c.stats.pools.above.metrics;
-  return { cal: c.cal, nAbove: c.nAbove, need: c.need, sep: Object.values(M).filter(m => m.sep >= REPLAY.tMin).length };
+  return { cal: c.cal, nAbove: c.nAbove, need: c.need, sep: Object.values(M).filter(sepOk).length };
 }
 
 // ── ⑥ 🧮 숫자 재검사 카드 (기록 탭) ───────────────────────────────────────────
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const cls = v => (v > 0 ? 'up' : v < 0 ? 'dn' : '');
 const pc = v => (v == null ? '—' : `${v > 0 ? '+' : ''}${rnd(v, 2)}%`);
+const pa = v => `${rnd(Math.abs(v), 2)}%`; // 부호 없이 (못해요·나아요 앞)
 const kst = ms => new Date(ms + 9 * 3600e3).toISOString().slice(5, 16).replace('T', ' ');
 export const DIR_KO = { up: '높을수록 이득', down: '높을수록 손해', flat: '차이 없음' };
 const valU = (k, v) => `${v}${CAT[k]?.unit || ''}`;
 const rangeOf = (k, b) => (b.lo === b.hi ? valU(k, b.lo) : `${b.lo}~${valU(k, b.hi)}`);
-const okMark = b => (Math.abs(b?.t ?? 0) >= REPLAY.tMin ? ' ✅' : '');
+// ✅ 확실히 다름: |t| ≥ tSure · 숫자 구간은 숫자 전체 흐름(순위 상관)도 한쪽일 때만 (제일 좋은·나쁜 구간은 골라 뽑은 것이라 우연이 많음)
+//  · 건수도 구간 최소(minBin) 이상 (두 숫자 함께는 몇 건뿐일 때가 많아 t 가 크게 튐)
+const okMark = (b, m = null) => (Math.abs(b?.t ?? 0) >= REPLAY.tSure && (b?.n ?? 0) >= REPLAY.minBin && (!m || m.dir !== 'flat') ? ' ✅' : '');
 const condKo = c => `${CAT[c.metric]?.ko || c.metric} ${valU(c.metric, c.thr)} ${c.op === '>=' ? '이상' : '이하'}`;
 export const ruleKo = r => `${condKo(r)}${r.and ? ` + ${condKo(r.and)}` : ''}`;
 function metricLine(d, m) {
   const b = m.bins[m.best], w = m.bins[m.worst];
-  return `<div class="row"><span>${esc(d.ko)} <small class="muted">${esc(DIR_KO[m.dir])}</small></span><small>좋은 구간 ${esc(rangeOf(d.key, b))} (${b.n}건) <b class="${cls(b.mean)}">${pc(b.mean)}</b>${okMark(b)} · 나쁜 구간 ${esc(rangeOf(d.key, w))} (${w.n}건) <b class="${cls(w.mean)}">${pc(w.mean)}</b>${okMark(w)}</small></div>`;
+  const bKo = b.mean < 0 ? '덜 나쁜 구간' : '좋은 구간', wKo = w.mean > 0 ? '덜 좋은 구간' : '나쁜 구간'; // 다 손해(이득)인 숫자도 헷갈리지 않게
+  return `<div class="row"><span>${esc(d.ko)} <small class="muted">${esc(DIR_KO[m.dir])}</small></span><small>${bKo} ${esc(rangeOf(d.key, b))} (${b.n}건) <b class="${cls(b.mean)}">${pc(b.mean)}</b>${okMark(b, m)} · ${wKo} ${esc(rangeOf(d.key, w))} (${w.n}건) <b class="${cls(w.mean)}">${pc(w.mean)}</b>${okMark(w, m)}</small></div>`;
 }
 // list: 예측 기록 · msg: '다시 맞추기' 뒤 한 줄
 export function numCard(list = preds(), now = Date.now(), msg = '') {
   const c = numCalNow(list, now), st = c.stats, A = st.pools.above;
   if (!st.n.rows) return `<p class="empty">아직 채점된 점수판 기록이 없어요. 회의 1시간 뒤 "규칙대로 팔았으면"(비용 뺌)으로 채점되면 여기서 다시 봐요.</p>${msg ? `<p class="note">${esc(msg)}</p>` : ''}`;
   const below = st.bands[0], up = A.mean != null && below.mean != null ? r3(A.mean - below.mean) : null;
-  const verdict = A.n < 20 || below.n < 20 ? '문턱 위·아래 각 20건부터 판단해요.' : up < -0.1 ? `⚠ 점수가 거꾸로예요: 문턱 위 후보가 문턱 아래보다 ${pc(up)}p 못해요.` : up > 0.1 ? `✓ 문턱 위 후보가 문턱 아래보다 ${pc(up)}p 나아요.` : '≈ 문턱 위·아래 차이가 거의 없어요.';
+  const verdict = A.n < 20 || below.n < 20 ? '문턱 위·아래 각 20건부터 판단해요.' : up < -0.1 ? `⚠ 점수가 거꾸로예요: 문턱 위 후보가 문턱 아래보다 ${pa(up)}p 못해요.` : up > 0.1 ? `✓ 문턱 위 후보가 문턱 아래보다 ${pa(up)}p 나아요.` : '≈ 문턱 위·아래 차이가 거의 없어요.';
   const bandT = `<table class="sb"><tr><th>점수 − 문턱</th><th>건수</th><th>평균</th><th>이긴 비율</th></tr>${st.bands.map(b => `<tr><td>${esc(b.ko)}</td><td>${b.n}</td><td class="${cls(b.mean)}">${pc(b.mean)}</td><td>${b.win ?? '—'}%</td></tr>`).join('')}</table>`;
   const has = (g, inv) => CATALOG.filter(d => (inv ? d.grp !== g : d.grp === g) && A.metrics[d.key]?.bins?.length >= 2).sort((x, y) => A.metrics[y.key].sep - A.metrics[x.key].sep || (x.key < y.key ? -1 : 1));
   const nums = has('staff', true), staff = has('staff'), SHOW = 10;
@@ -341,9 +388,10 @@ export function numCard(list = preds(), now = Date.now(), msg = '') {
   const staffH = staff.length ? staff.map(d => metricLine(d, A.metrics[d.key])).join('') : '<p class="empty">직원 점수 구간을 나눌 기록이 아직 모자라요.</p>';
   const combos = A.combos.filter(x => x.n > 0);
   const comboH = combos.length ? combos.map(x => `<div class="row"><span>${esc(x.ko)}</span><small>${x.n}건 <b class="${cls(x.mean)}">${pc(x.mean)}</b> · 나머지 ${x.nOut}건 ${pc(x.meanOut)}${okMark(x)}</small></div>`).join('') : '<p class="empty">아직 해당하는 후보가 없어요.</p>';
+  const ruleNote = r => (r.side === 'pro' && r.mean < 0 ? ' (손해지만 나머지보다 덜함)' : r.side === 'con' && r.mean > 0 ? ' (이득이지만 나머지보다 덜함)' : '');
   const cal = c.cal;
   const calH = cal ? `<p><b>규칙 ${cal.rules.length}개</b> · ${cal.at ? esc(kst(cal.at)) : '—'} 맞춤 · v${cal.pv} · 그때 문턱 위 ${cal.nAbove}건<br><small class="muted">맞춘 뒤로는 고정이에요 ('다시 맞추기'를 눌러야 바뀜).</small></p>`
-    + (cal.rules.length ? cal.rules.slice(0, 8).map(r => `<div class="row"><span>${r.side === 'pro' ? '👍' : '👎'} ${esc(ruleKo(r))}</span><small>${r.n}건 <b class="${cls(r.mean)}">${pc(r.mean)}</b> · 나머지보다 ${pc(r.contrast)}p · t ${r.t}</small></div>`).join('') + (cal.rules.length > 8 ? `<p class="note">… 외 ${cal.rules.length - 8}개</p>` : '') : '<p class="note">확실히 갈린 구간이 없어 규칙 0개예요.</p>')
+    + (cal.rules.length ? cal.rules.slice(0, 8).map(r => `<div class="row"><span>${r.side === 'pro' ? '👍' : '👎'} ${esc(ruleKo(r))}</span><small>${r.n}건 <b class="${cls(r.mean)}">${pc(r.mean)}</b>${ruleNote(r)} · 나머지보다 ${pc(r.contrast)}p · t ${r.t}</small></div>`).join('') + (cal.rules.length > 8 ? `<p class="note">… 외 ${cal.rules.length - 8}개</p>` : '') : '<p class="note">확실히 갈린 구간이 없어 규칙 0개예요.</p>')
     : `<p><b>기록 ${c.nAbove}/${c.need}건 모으는 중</b><br><small class="muted">문턱 위 후보가 ${c.need}건(같은 코인 60분 안 재회의는 1건) 모이면 한 번 자동으로 맞추고 고정해요.</small></p>`;
   const btn = c.nAbove >= c.need ? `<div class="btnrow"><button type="button" id="num-recal">🧮 다시 맞추기</button></div>` : '';
   return `<p><b>문턱 위 후보 ${A.n}건 · 비용 뺀 결과</b> 평균 <b class="${cls(A.mean)}">${pc(A.mean)}</b> · 이긴 비율 ${A.win ?? '—'}%<br><small class="muted">점수판 후보를 "규칙대로 팔았으면"(손절·목표·20분 점검·60분, 비용 뺌)으로 다시 봐요. 같은 코인 60분 안 재회의는 첫 번만 · 평균은 −2~+2.5%로 잘라서 · 전체 ${st.n.all}건 (매매는 안 바뀜 · AI 0원)</small></p>`
@@ -351,6 +399,6 @@ export function numCard(list = preds(), now = Date.now(), msg = '') {
     + `<h3>숫자별 (문턱 위 후보)</h3>${numsH}`
     + `<h3>👥 직원 점수 (높게 준 후보가 실제로 더 벌었나)</h3>${staffH}`
     + `<h3>두 숫자 함께</h3>${comboH}`
-    + `<p class="note">✅ = 그 구간이 나머지와 확실히 다름 (t ${REPLAY.tMin} 이상). 구간은 기록을 5등분(구간마다 ${REPLAY.minBin}건 이상)한 것이에요.</p>`
+    + `<p class="note">✅ = 그 구간이 나머지와 확실히 다름 (t ${REPLAY.tSure} 이상 · ${REPLAY.minBin}건 이상 · 숫자 칸은 '높을수록 이득/손해'일 때만). 숫자가 많아 우연히 다른 구간도 생기니 기준을 높게 잡았어요. 구간은 기록을 5등분(구간마다 ${REPLAY.minBin}건 이상)한 것이에요.</p>`
     + `<h3>규칙</h3>${calH}${btn}${msg ? `<p class="note">${esc(msg)}</p>` : ''}`;
 }
