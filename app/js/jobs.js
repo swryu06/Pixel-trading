@@ -30,6 +30,7 @@ const DEV = {
   surge: { label: '🎯 놓친 급등', kit: 'surge' },
   taroPromote: { label: '📈 민재 코드 승격', kit: 'taroPromote' },
   taroLearn: { label: '🔧 민재 코드 학습', kit: 'taroLearn' },
+  numcheck: { label: '🧮 숫자 재검사', kit: 'numcheck' }, // 점수판 기록으로 어느 숫자·직원 점수가 결과를 갈랐나 (읽기만)
   meetgate: { label: '🚪 회의 문턱', kit: 'meetgate' },
   news: { label: '📰 뉴스 신호', kit: 'news' },
   need: { label: '🌡 시장 분위기 → 기준 점수', f: () => {
@@ -68,7 +69,7 @@ const tuneDev = who => ({ label: '🔧 코드 자동 조정', f: c => {
 
 // 직원마다 직무 한 줄 + 맡은 장치 (화면 순서 = 사무실 직원 카드 순서)
 export const JOBS = {
-  SIM: { job: '회의 전 신호 거르기 · 시뮬 · 급등 진단', devices: ['upgate', 'wide', 'fast', 'surge', 'meetgate'] },
+  SIM: { job: '회의 전 신호 거르기 · 시뮬 · 급등 진단 · 숫자 재검사', devices: ['upgate', 'wide', 'fast', 'surge', 'meetgate', 'numcheck'] },
   NOVA: { job: '뉴스·공지 찾기 · 뉴스 신호 채점', devices: ['news'] },
   TARO: { job: '차트 분석 · 코드 점수 (AI보다 잘 고르면 승격)', devices: ['taroPromote', 'taroLearn', 'tune:TARO_CODE'] },
   DIANA: { job: '호가·거래대금·김프 (코드 계산)', devices: ['tune:DIANA'] },

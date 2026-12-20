@@ -1,0 +1,356 @@
+// 🧮 숫자표 공용 모듈 (AI 0원 · 읽기만 · 매매는 안 바꿈)
+//  ① CATALOG: 회의 후보의 숫자 하나하나 (뜻 · 단위 · 소수 자리 · 어디서 읽나 · 점수판 기록 rk 칸 이름)
+//     + 직원 점수(점수판 parts: 민재·재윤·기찬·헌재·영민·하준 · 민재 코드 · 후보 품질). 점수판 합계·문턱은 안 넣음
+//  ② numTable(후보) → { 키: 값|null } · numText(표) → 프롬프트용 짧은 줄 · verifyClaim(주장, 표) → 코드가 표 값으로 검산
+//     (주장한 쪽이 댄 숫자는 안 믿음: 값은 늘 표에서 · 'and' 조건은 1개까지)
+//  ③ numRk: 점수판 기록(TEAM rk)에 아직 없는 숫자만 더 남김 (키만 더함 · 있는 키는 그대로)
+//  ④ replayStats: 점수판 기록을 "규칙대로 팔았으면"(xr, 비용 뺌)으로 다시 봄 → 숫자 구간별 · 점수대별 · 두 숫자 함께
+//  ⑤ calibrate: 문턱 위 후보에서 확실히 갈린 끝 구간·조합만 규칙으로 (고정 · 다시 맞추기 전엔 안 바뀜) · 폰 저장 'numCal'
+//  ⑥ 🧮 숫자 재검사 카드 (기록 탭)
+import { load, save } from './store.js';
+import { preds, STRONG } from './journal.js';
+import { nameOf } from './names.js';
+
+const fin = Number.isFinite;
+const num = v => (v == null || v === '' || typeof v === 'boolean' ? null : fin(+v) ? +v : null);
+const rnd = (v, d) => (+(+v).toFixed(d)) || 0; // −0 → 0
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const mean = a => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
+const r2 = v => (v == null || !fin(v) ? null : rnd(v, 2)), r3 = v => (v == null || !fin(v) ? null : rnd(v, 3));
+
+// ── ① 숫자 목록 ─────────────────────────────────────────────────────────────
+// 후보(pick) 모양: sf(ta.js scalpFeatures) · sim(sim.js simScalpRef + knn) · tape(tape.js) · book(ta.js bookImbalance) · deriv(바이낸스 선물)
+//  · upbit/binance(engine-watch upbitInfo/binanceInfo) · kimchi · f(ta.js features) · ticker
+// ctx: { parts(점수판 직원 점수), btc15(BTC 15분 %), btcK(BTC 김프 %), reMin(이 코인 판 지 몇 분 · 180분 넘으면 null) }
+const sfOf = p => p?.sf || {};
+const pxOf = p => num(p?.sf?.price) ?? num(p?.ticker?.price);
+const atrOf = p => { const a = num(p?.sf?.m5?.atrPct) ?? num(p?.sim?.atr5); return a > 0 ? a : null; };
+const knnOf = p => (p?.sim?.knn?.n ? p.sim.knn : null);
+// 앞선 거래소보다 빗썸이 덜 오른 폭 %p = 평소 가격 차이 − 지금 가격 차이 (upgate.js gapLeft 와 같은 식)
+const lag = (x, k) => { const u = num(x?.usualPct), g = num(x?.[k]); return u != null && g != null ? u - g : null; };
+// 직원 점수 (점수판 parts 칸): 원래 점수 (−2~+2)
+export const STAFF = ['TARO', 'TC', 'DIANA', 'NOVA', 'LEVI', 'VIBE', 'TAPE', 'Q'];
+const staffKo = k => (k === 'TC' ? `${nameOf('TARO')} 코드 점수` : k === 'Q' ? '후보 품질 점수' : `${nameOf(k)} 점수`);
+
+// d: { key, ko, unit, dec, rk(점수판 rk 칸 · 없으면 null), grp, get(pick, ctx), row?(점수판 기록 → 값: rk 밖에 있는 숫자) }
+const D = (key, ko, unit, dec, rk, grp, get, row) => ({ key, ko, unit, dec, rk, grp, get, ...(row ? { row } : {}) });
+const DEFS = [
+  D('r5', '5분 등락', '%', 2, 'r5', 'chart', p => sfOf(p).ret5m),
+  D('r15', '15분 등락', '%', 2, 'r15', 'chart', p => sfOf(p).ret15m),
+  D('r30', '30분 등락', '%', 2, 'r30', 'chart', p => sfOf(p).ret30m),
+  D('r60', '1시간 등락', '%', 2, 'r60', 'chart', p => sfOf(p).ret60m),
+  D('atrMove', '15분 움직임 ÷ 5분봉 ATR', '배', 2, 'am', 'chart', p => { const r = num(sfOf(p).ret15m), a = atrOf(p); return r != null && a ? clamp(r / Math.max(a, 0.05), -4, 4) : null; }),
+  D('pos', '1시간 범위 위치', '%', 0, 'pos', 'chart', p => sfOf(p).posIn60mRangePct),
+  D('rsi', '5분봉 RSI', '', 1, 'rsi', 'chart', p => sfOf(p).m5?.rsi14),
+  D('vwap', '1시간 평균가(VWAP)보다 위', '%', 2, 'vw', 'chart', p => sfOf(p).vsVwap60mPct),
+  D('box', '1시간 박스 위쪽보다 위', '%', 2, 'bo', 'chart', p => { const px = pxOf(p), hi = num(p?.sim?.boxHi) ?? num(p?.sim?.breakout?.boxHi); return px > 0 && hi > 0 ? (px / hi - 1) * 100 : null; }),
+  D('upBars', '최근 10분 양봉 수', '개', 0, 'ub', 'chart', p => sfOf(p).upBars10m),
+  D('ema', '5분봉 EMA20 위 (1=위 · 0=아래)', '', 0, 'ema', 'chart', p => (p?.sf?.m5 ? (p.sf.m5.aboveEma20 ? 1 : 0) : null)),
+  D('trend', '1시간 추세 (1=오름 · −1=내림)', '', 0, 'td', 'chart', p => (p?.f?.trend1h === 'up' ? 1 : p?.f?.trend1h === 'down' ? -1 : null)),
+  D('valX', '5분 거래대금 (평소 대비)', '배', 2, 'valX', 'flow', p => sfOf(p).value5mVsAvg),
+  D('volX', '박스 돌파 봉 거래대금 (평소 대비)', '배', 1, 'vx', 'flow', p => p?.sim?.breakout?.volX),
+  D('buy', '3분 체결 중 시장가 매수', '%', 0, 'buy', 'flow', p => p?.tape?.buyPct),
+  D('buy1', '1분 체결 중 시장가 매수', '%', 0, 'b1', 'flow', p => p?.tape?.buyPct1),
+  D('pace', '체결 속도 (평소 대비)', '배', 1, 'pc', 'flow', p => p?.tape?.paceX),
+  D('depth', '±1% 호가 두께 (매수÷매도)', '배', 2, 'dp', 'book', p => p?.tape?.depthRatio),
+  D('spread', '호가 차이', '%', 3, 'spread', 'book', p => p?.book?.spreadPct),
+  D('wall', '위 매도벽까지 거리', '%', 2, 'wl', 'book', p => p?.tape?.askWall?.distPct),
+  D('btc15', 'BTC 15분 등락', '%', 2, 'btc', 'market', (p, c) => c?.btc15),
+  D('upLeft', '업비트보다 덜 오른 폭', '%p', 2, 'ul', 'market', p => lag(p?.upbit, 'bithumbVsUpbitPct')),
+  D('bnLeft', '바이낸스보다 덜 오른 폭', '%p', 2, 'nl', 'market', p => lag(p?.binance, 'bithumbVsBinancePct')),
+  D('kgap', '김프 − BTC 김프', '%p', 2, 'kg', 'market', (p, c) => { const k = num(p?.kimchi), b = num(c?.btcK); return k != null && b != null ? k - b : null; }),
+  D('fund', '선물 펀딩비', '%', 3, 'fd', 'market', p => p?.deriv?.fundingPct),
+  D('oi', '선물 미결제약정 4시간 변화', '%', 1, 'oi', 'market', p => p?.deriv?.oiChg4hPct),
+  D('rr', '손익비 (목표÷손절 · 비용 뺌)', '', 2, null, 'plan', p => { const s = p?.sim; return rrOf(s?.stopPct, s?.targetPct, s?.rtPct); }, p => rrOf(p?.sp, p?.tp, p?.rt)),
+  D('tpRoom', '1시간 고점까지 남은 폭', '%', 2, 'hr', 'plan', p => { const px = pxOf(p), hi = num(sfOf(p).hi60m); return px > 0 && hi > 0 ? (hi / px - 1) * 100 : null; }),
+  D('noise20', '20분 안 흔들림 손절 확률', '%', 0, 'nz', 'plan', p => { const sp = num(p?.sim?.stopPct), rows = (p?.sim?.stopMap?.rows || []).filter(r => fin(r?.stop) && fin(r?.pNoise20)); return sp > 0 && rows.length ? rows.reduce((a, r) => (Math.abs(r.stop - sp) < Math.abs(a.stop - sp) ? r : a)).pNoise20 : null; }),
+  D('stopAtr', '손절 폭 ÷ 5분봉 ATR', '배', 2, 'sa', 'plan', p => { const sp = num(p?.sim?.stopPct), a = atrOf(p); return sp > 0 && a ? sp / a : null; }),
+  D('reMin', '이 코인 판 지', '분', 0, 'rm', 'plan', (p, c) => c?.reMin),
+  D('edge', '비슷한 장면 (기준선보다)', '%p', 2, null, 'scene', p => { const k = knnOf(p); return k ? (k.calN ? k.evCal : k.ev) - k.baseEv : null; }, p => p?.knn),
+  D('knnEv', '비슷한 장면 평균 (비용 뺌)', '%', 2, 'ke', 'scene', p => { const k = knnOf(p); return k ? (k.calN ? k.evCal : k.ev) : null; }),
+  D('knnWin', '비슷한 장면 승률', '%', 0, 'kw', 'scene', p => { const k = knnOf(p); return k ? (k.calN ? k.pWinCal : k.pWin) : null; }),
+  D('mcEv', '시뮬 기대 수익', '%', 2, 'mc', 'scene', p => p?.sim?.mc?.ev),
+  ...STAFF.map(k => D(`sc_${k}`, staffKo(k), '점', 2, null, 'staff', (p, c) => c?.parts?.[k], p => p?.parts?.[k])),
+];
+function rrOf(sp, tp, rt) { const s = num(sp), t = num(tp), c = num(rt); return s > 0 && t != null && c != null ? (t - c) / (s + c) : null; }
+export const CATALOG = Object.freeze(DEFS.map(d => Object.freeze(d)));
+export const CAT = Object.freeze(Object.fromEntries(CATALOG.map(d => [d.key, d])));
+export const GRP_KO = { chart: '차트', flow: '거래·체결', book: '호가', market: '시장·선물', plan: '계획·위험', scene: '비슷한 장면', staff: '직원 점수' };
+
+// ── ② 숫자표 · 프롬프트 줄 · 검산 ─────────────────────────────────────────────
+// 모든 키가 들어 있음 (없으면 null) · 소수 자리는 catalog dec 로 반올림
+export function numTable(pick, ctx = {}) {
+  const out = {};
+  for (const d of CATALOG) { let v = null; try { v = num(d.get(pick, ctx)); } catch { v = null; } out[d.key] = v == null ? null : rnd(v, d.dec); }
+  return out;
+}
+// 점수판 기록(TEAM 예측 한 줄) → 같은 모양의 표 (rk 칸 · parts · knn · sp/tp/rt). ema 같은 참/거짓은 1/0
+export function rowNums(p) {
+  const out = {};
+  for (const d of CATALOG) {
+    let v = null;
+    try { const raw = d.row ? d.row(p) : d.rk ? p?.rk?.[d.rk] : null; v = typeof raw === 'boolean' ? (raw ? 1 : 0) : num(raw); } catch { v = null; }
+    out[d.key] = v == null ? null : rnd(v, d.dec);
+  }
+  return out;
+}
+// "키 (한글, 단위): 값" 한 줄씩 · 없는 숫자는 마지막에 "자료 없음: …" 한 줄 (opts.keys: 이 키만 · opts.nulls: true 면 없는 것도 한 줄씩)
+export function numText(table, opts = {}) {
+  const keys = (opts.keys || Object.keys(table || {})).filter(k => CAT[k] && k in (table || {}));
+  const lines = [], none = [];
+  for (const k of keys) {
+    const d = CAT[k], v = table[k], lab = `${k} (${d.ko}${d.unit ? `, ${d.unit}` : ''})`;
+    if (v == null) { if (opts.nulls) lines.push(`${lab}: 없음`); else none.push(k); continue; }
+    lines.push(`${lab}: ${v}`);
+  }
+  if (none.length) lines.push(`자료 없음: ${none.join(', ')}`);
+  return lines.join('\n');
+}
+// 주장 검산: claim { metric, op: '>='|'<=', thr, and?: { metric, op, thr } } → { ok: 'ok'|'wrong'|'nodata'|'offlist', v, v2 }
+//  v·v2 = 표에 있는 코드 값 (주장한 숫자는 안 씀) · offlist = 표에 없는 키, 또는 모양이 틀린 주장(op·thr 이상 · and 가 2단 이상)
+//  우선순위: offlist > nodata > wrong > ok (둘 중 하나라도)
+const OPS = new Set(['>=', '<=']);
+const cmp = (v, op, thr) => (op === '>=' ? v >= thr : v <= thr);
+export function verifyClaim(claim, table) {
+  const t = table || {}, one = c => {
+    if (!c || typeof c !== 'object' || !CAT[c.metric] || !(c.metric in t) || !OPS.has(c.op) || num(c.thr) == null) return { s: 'offlist', v: null };
+    const v = num(t[c.metric]);
+    return v == null ? { s: 'nodata', v: null } : { s: cmp(v, c.op, num(c.thr)) ? 'ok' : 'wrong', v };
+  };
+  const a = one(claim), b = claim?.and != null ? (claim.and?.and != null ? { s: 'offlist', v: null } : one(claim.and)) : null;
+  const ss = [a.s, b?.s].filter(Boolean), ok = ['offlist', 'nodata', 'wrong'].find(s => ss.includes(s)) || 'ok';
+  return { ok, v: a.v, v2: b ? b.v : null };
+}
+// 고정 규칙 전부를 표 하나에 대 봄 → { pro: [맞은 이득 쪽 규칙], con: [맞은 손해 쪽 규칙], rows: [규칙 + 검산 결과] }
+export function applyRules(cal, table) {
+  const rows = (cal?.rules || []).map(r => ({ ...r, ...verifyClaim(r, table) }));
+  return { pro: rows.filter(r => r.ok === 'ok' && r.side === 'pro'), con: rows.filter(r => r.ok === 'ok' && r.side === 'con'), rows };
+}
+// ③ 점수판 기록 rk 에 더 남길 숫자: base(이미 있는 rk)에 없는 칸만 · 값 있는 것만 · 반올림된 숫자만
+export function numRk(pick, ctx = {}, base = {}) {
+  const t = numTable(pick, ctx), out = {};
+  for (const d of CATALOG) if (d.rk && !(d.rk in (base || {})) && t[d.key] != null) out[d.rk] = t[d.key];
+  return out;
+}
+
+// ── ④ 다시 보기 (순수) ──────────────────────────────────────────────────────
+// clusterMin: 같은 코인을 이 분 안에 다시 회의했으면 첫 번만 · minBin: 구간마다 최소 건수 · maxBins: 5등분까지 · lo/hi: 평균 낼 때 xr 자르기
+export const REPLAY = { clusterMin: 60, minBin: 25, maxBins: 5, lo: -2, hi: 2.5, tMin: 2 };
+export const BANDS = [
+  { id: 'below', ko: '문턱 아래', lo: -Infinity, hi: 0 },
+  { id: 'b0', ko: '문턱 +0~0.5', lo: 0, hi: 0.5 },
+  { id: 'b05', ko: '+0.5~1', lo: 0.5, hi: 1 },
+  { id: 'b1', ko: `+1~${STRONG.margin}`, lo: 1, hi: STRONG.margin },
+  { id: 'star', ko: `⭐ +${STRONG.margin} 이상`, lo: STRONG.margin, hi: Infinity },
+];
+// 두 숫자 함께 (고정): 꼭대기·가짜 신호·조용한 매수 모양
+export const COMBOS = Object.freeze([
+  { id: 'r15_buyLo', ko: '15분 1%↑ 올랐는데 매수 체결 55%↓', metric: 'r15', op: '>=', thr: 1, and: { metric: 'buy', op: '<=', thr: 55 } },
+  { id: 'box_valLo', ko: '박스 위 1%↑인데 거래대금 1.5배↓', metric: 'box', op: '>=', thr: 1, and: { metric: 'valX', op: '<=', thr: 1.5 } },
+  { id: 'vwap_valLo', ko: 'VWAP보다 0.8%↑ 위인데 거래대금 평소 이하', metric: 'vwap', op: '>=', thr: 0.8, and: { metric: 'valX', op: '<=', thr: 1 } },
+  { id: 'pos_rsiHot', ko: '1시간 꼭대기(85%↑) + RSI 68↑', metric: 'pos', op: '>=', thr: 85, and: { metric: 'rsi', op: '>=', thr: 68 } },
+  { id: 'val_buyLo', ko: '거래대금 2배↑인데 매수 체결 50%↓', metric: 'valX', op: '>=', thr: 2, and: { metric: 'buy', op: '<=', thr: 50 } },
+  { id: 'calm_buyHi', ko: 'VWAP 근처·아래(0.2%↓)인데 매수 체결 60%↑', metric: 'vwap', op: '<=', thr: 0.2, and: { metric: 'buy', op: '>=', thr: 60 } },
+].map(c => Object.freeze({ ...c, and: Object.freeze(c.and) })));
+
+const sd = a => { if (a.length < 2) return 0; const m = mean(a); return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / (a.length - 1)); };
+// Welch t (a 평균 − b 평균)
+export function welch(a, b) {
+  if (a.length < 2 || b.length < 2) return null;
+  const se = Math.sqrt(sd(a) ** 2 / a.length + sd(b) ** 2 / b.length);
+  return se > 0 ? (mean(a) - mean(b)) / se : null;
+}
+function ranks(a) {
+  const ix = a.map((v, i) => [v, i]).sort((x, y) => x[0] - y[0]), r = new Array(a.length);
+  for (let i = 0; i < ix.length;) { let j = i; while (j + 1 < ix.length && ix[j + 1][0] === ix[i][0]) j++; for (let k = i; k <= j; k++) r[ix[k][1]] = (i + j) / 2 + 1; i = j + 1; }
+  return r;
+}
+// 순위 상관 (Spearman) + t
+function rankCorr(x, y) {
+  const n = x.length; if (n < 3) return { rho: null, t: null };
+  const a = ranks(x), b = ranks(y), ma = mean(a), mb = mean(b);
+  let sxy = 0, sxx = 0, syy = 0;
+  for (let i = 0; i < n; i++) { sxy += (a[i] - ma) * (b[i] - mb); sxx += (a[i] - ma) ** 2; syy += (b[i] - mb) ** 2; }
+  if (!sxx || !syy) return { rho: null, t: null };
+  const rho = sxy / Math.sqrt(sxx * syy), t = Math.abs(rho) >= 1 ? Math.sign(rho) * 99 : rho * Math.sqrt((n - 2) / (1 - rho * rho));
+  return { rho: r3(rho), t: r2(t) };
+}
+// 같은 코인 clusterMin 분 안 재회의는 첫 번만 (첫 회의 시각 기준) · rows 는 시간 순
+export function clusterRows(rows, min = REPLAY.clusterMin) {
+  const first = new Map(), out = [];
+  for (const r of rows) { const t0 = first.get(r.m); if (t0 != null && r.t - t0 < min * 60e3) continue; first.set(r.m, r.t); out.push(r); }
+  return out;
+}
+// 구간 경계: 정렬된 값 vs → 경계값 배열 (구간 i = 경계 i−1 이상 · 경계 i 미만) · 건수가 minN 안 되는 구간은 작은 이웃과 합침
+export function binEdges(vs, k, minN) {
+  const n = vs.length, edges = [];
+  for (let j = 1; j < k; j++) { const c = vs[Math.floor(j * n / k)]; if (c > vs[0] && (!edges.length || c > edges.at(-1))) edges.push(c); }
+  const counts = () => { const c = new Array(edges.length + 1).fill(0); for (const v of vs) c[binOf(v, edges)]++; return c; };
+  while (edges.length) {
+    const c = counts(), i = c.findIndex(x => x < minN);
+    if (i < 0) break;
+    if (i === 0) edges.splice(0, 1); else if (i === c.length - 1) edges.splice(i - 1, 1); else edges.splice(c[i - 1] <= c[i + 1] ? i - 1 : i, 1);
+  }
+  return edges;
+}
+const binOf = (v, edges) => { let i = 0; while (i < edges.length && v >= edges[i]) i++; return i; };
+// 한 묶음(안 · 밖) 성적: n · 평균(자른 xr) · 원래 평균 · 이긴 비율 · 차이(안 − 밖) · Welch t · 원래 차이 · 앞/뒤 절반 차이
+function split(pts, isIn) {
+  const A = [], B = [];
+  for (const p of pts) (isIn(p) ? A : B).push(p);
+  const w = a => a.map(p => p.w), y = a => a.map(p => p.y), h = Math.floor(pts.length / 2);
+  const half = part => { const a = [], b = []; for (const p of part) (isIn(p) ? a : b).push(p.w); return a.length && b.length ? r3(mean(a) - mean(b)) : null; };
+  const mA = mean(w(A)), mB = mean(w(B));
+  return {
+    n: A.length, mean: r3(mA), raw: r3(mean(y(A))), win: A.length ? Math.round(A.filter(p => p.y > 0).length / A.length * 100) : null,
+    nOut: B.length, meanOut: r3(mB),
+    contrast: A.length && B.length ? r3(mA - mB) : null, t: r2(welch(w(A), w(B))), rawC: A.length && B.length ? r3(mean(y(A)) - mean(y(B))) : null,
+    h1: half(pts.slice(0, h)), h2: half(pts.slice(h)),
+  };
+}
+function metricStats(d, rows, K) {
+  const pts = rows.filter(r => r.x[d.key] != null).map(r => ({ v: r.x[d.key], w: r.w, y: r.y, t: r.t }));
+  const n = pts.length, base = { n, bins: [], dir: 'flat', rho: null, rt: null, best: null, worst: null, sep: 0 };
+  if (n < 2 * K.minBin) return base;
+  const vs = pts.map(p => p.v).sort((a, b) => a - b), edges = binEdges(vs, Math.min(K.maxBins, Math.floor(n / K.minBin)), K.minBin);
+  if (!edges.length) return base;
+  const bins = [];
+  for (let i = 0; i <= edges.length; i++) {
+    const inB = pts.filter(p => binOf(p.v, edges) === i).map(p => p.v);
+    bins.push({ i, lo: Math.min(...inB), hi: Math.max(...inB), ...split(pts, p => binOf(p.v, edges) === i) });
+  }
+  const rc = rankCorr(pts.map(p => p.v), pts.map(p => p.w));
+  const by = f => bins.reduce((a, b) => (f(b) > f(a) ? b : a)).i;
+  return { n, edges, bins, rho: rc.rho, rt: rc.t, dir: rc.t >= K.tMin ? 'up' : rc.t <= -K.tMin ? 'down' : 'flat', best: by(b => b.mean), worst: by(b => -b.mean), sep: Math.max(...bins.map(b => Math.abs(b.t ?? 0))) };
+}
+function poolStats(rows, K, all = true) {
+  const metrics = {};
+  for (const d of CATALOG) metrics[d.key] = metricStats(d, rows, K);
+  const combos = [];
+  for (const c of COMBOS) {
+    const pts = rows.map(r => ({ r, s: verifyClaim(c, r.x).ok })).filter(x => x.s === 'ok' || x.s === 'wrong').map(x => ({ w: x.r.w, y: x.r.y, t: x.r.t, s: x.s }));
+    if (!pts.length) continue;
+    combos.push({ id: c.id, ko: c.ko, metric: c.metric, op: c.op, thr: c.thr, and: c.and, nAll: pts.length, ...split(pts, p => p.s === 'ok') });
+  }
+  const w = rows.map(r => r.w), y = rows.map(r => r.y);
+  return { n: rows.length, mean: r3(mean(w)), raw: r3(mean(y)), win: rows.length ? Math.round(rows.filter(r => r.y > 0).length / rows.length * 100) : null, metrics: all ? metrics : {}, combos };
+}
+// preds: 예측 기록 (점수판 TEAM 줄만 씀: xr 이 숫자 · 기한 지남 아님 · 점수·문턱 있음)
+//  → { at, nAbove, n: { rows, all, above }, bands: [점수대], scoreRho, pools: { above: 문턱 위, all: 전부 } }
+export function replayStats(list = [], opts = {}) {
+  const K = { ...REPLAY, ...opts }, rows = [];
+  for (const p of list || []) {
+    if (p?.src !== 'TEAM' || !fin(p.xr) || p.expired || !fin(p.total) || !fin(p.need)) continue;
+    const t = Date.parse(p.at); if (!fin(t)) continue;
+    rows.push({ t, m: p.market, d: p.total - p.need, y: p.xr, w: clamp(p.xr, K.lo, K.hi), x: rowNums(p) });
+  }
+  rows.sort((a, b) => a.t - b.t || (a.m < b.m ? -1 : a.m > b.m ? 1 : 0));
+  const all = clusterRows(rows, K.clusterMin), above = clusterRows(rows.filter(r => r.d >= 0), K.clusterMin);
+  const bands = BANDS.map(b => { const rs = clusterRows(rows.filter(r => r.d >= b.lo && r.d < b.hi), K.clusterMin), w = rs.map(r => r.w); return { id: b.id, ko: b.ko, n: rs.length, mean: r3(mean(w)), raw: r3(mean(rs.map(r => r.y))), win: rs.length ? Math.round(rs.filter(r => r.y > 0).length / rs.length * 100) : null }; });
+  const sr = rankCorr(all.map(r => r.d), all.map(r => r.w));
+  return { at: K.now ?? null, nAbove: above.length, n: { rows: rows.length, all: all.length, above: above.length }, bands, scoreRho: sr, pools: { above: poolStats(above, K), all: poolStats(all, K, K.allMetrics !== false) } };
+}
+
+// ── ⑤ 규칙 맞추기 (순수 · 같은 입력이면 같은 결과) ───────────────────────────
+// 문턱 위 후보의 끝 구간(제일 낮은·제일 높은)과 두 숫자 조합 중 n ≥ minN · |t| ≥ minT 만 · 안쪽 구간은 안 씀
+//  + 원래 xr(안 자른 것)로도 같은 방향 (rawSign) · 시간 순 앞·뒤 절반 모두 같은 방향 (halves) — 우연 거르기
+//  pro(이득 쪽): 차이 > 0 · con(손해 쪽): 차이 < 0 · 제일 높은 구간 → '>= 그 구간 최솟값' · 제일 낮은 구간 → '<= 그 구간 최댓값'
+export const CAL = { minN: 30, minT: 2, needN: 200, maxRules: 24, rawSign: true, halves: true };
+export const CAL_KEY = 'numCal'; // 폰 저장: { pv, at, nAbove, rules } (맞출 때만 씀)
+const deepFreeze = o => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); for (const v of Object.values(o)) deepFreeze(v); } return o; };
+export function calibrate(stats, opts = {}) {
+  const K = { ...CAL, ...opts }, A = stats?.pools?.above || {}, rules = [];
+  const good = x => x && x.n >= K.minN && fin(x.t) && Math.abs(x.t) >= K.minT && fin(x.contrast) && x.contrast !== 0
+    && (!K.rawSign || Math.sign(x.rawC) === Math.sign(x.contrast)) && (!K.halves || (x.h1 * x.contrast > 0 && x.h2 * x.contrast > 0));
+  const side = x => (x.contrast > 0 ? 'pro' : 'con'), nums = x => ({ contrast: x.contrast, t: x.t, n: x.n, mean: x.mean });
+  for (const d of CATALOG) {
+    const m = A.metrics?.[d.key];
+    if (!(m?.bins?.length >= 2)) continue;
+    const lo = m.bins[0], hi = m.bins.at(-1);
+    if (good(lo)) rules.push({ id: `${d.key}_lo`, metric: d.key, op: '<=', thr: lo.hi, side: side(lo), ...nums(lo) });
+    if (good(hi)) rules.push({ id: `${d.key}_hi`, metric: d.key, op: '>=', thr: hi.lo, side: side(hi), ...nums(hi) });
+  }
+  for (const c of A.combos || []) if (good(c)) rules.push({ id: c.id, metric: c.metric, op: c.op, thr: c.thr, and: { ...c.and }, side: side(c), ...nums(c) });
+  rules.sort((a, b) => Math.abs(b.t) - Math.abs(a.t) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return deepFreeze({ pv: K.pv ?? 1, at: K.now ?? stats?.at ?? null, nAbove: stats?.nAbove ?? 0, rules: rules.slice(0, K.maxRules) });
+}
+
+// ── 저장 · 캐시 ──────────────────────────────────────────────────────────────
+export const loadCal = () => { try { const c = load(CAL_KEY, null); return c && typeof c === 'object' && Array.isArray(c.rules) ? deepFreeze(c) : null; } catch { return null; } };
+export const saveCal = cal => save(CAL_KEY, cal);
+// 화면용 캐시: 기록이 그대로면 다시 안 셈 (길이 · 마지막 시각 · 채점된 수 · xr 합)
+let memo = { key: '', stats: null };
+const keyOf = list => { let n = 0, s = 0; for (const p of list || []) if (p?.src === 'TEAM' && fin(p.xr)) { n++; s += p.xr; } return `${list?.length || 0}|${list?.at?.(-1)?.at || ''}|${n}|${s.toFixed(3)}`; };
+export function numStats(list = preds(), now = Date.now()) {
+  const key = keyOf(list);
+  if (memo.key === key && memo.stats) return memo.stats;
+  const stats = replayStats(list, { now });
+  memo = { key, stats };
+  return stats;
+}
+export const numStatsReset = () => { memo = { key: '', stats: null }; };
+// 고정 규칙 상태: 저장된 게 있으면 그대로 (고정) · 없고 문턱 위 묶음이 needN 이상이면 한 번만 자동으로 맞춰 저장
+export function numCalNow(list = preds(), now = Date.now()) {
+  const cur = loadCal(), st = numStats(list, now);
+  if (cur) return { cal: cur, made: false, nAbove: st.nAbove, need: CAL.needN, stats: st };
+  if (st.nAbove < CAL.needN) return { cal: null, made: false, nAbove: st.nAbove, need: CAL.needN, stats: st };
+  const cal = calibrate(st, { now, pv: 1 });
+  saveCal(cal);
+  return { cal, made: true, nAbove: st.nAbove, need: CAL.needN, stats: st };
+}
+// '다시 맞추기': 지금 기록으로 새로 (버전 +1) · 문턱 위 묶음이 needN 안 되면 안 바꾸고 null (force 면 그래도)
+export function recalibrate(list = preds(), now = Date.now(), { force = false } = {}) {
+  const st = numStats(list, now), prev = loadCal();
+  if (st.nAbove < CAL.needN && !force) return null;
+  const cal = calibrate(st, { now, pv: (prev?.pv || 0) + 1 });
+  saveCal(cal);
+  return cal;
+}
+// 📸 한 장 요약 · 📋 직무표 한 줄: 규칙 수 · 가르는 숫자 수(문턱 위 후보에서 |t| ≥ 2 인 구간이 있는 숫자)
+export function numSummary(list = preds(), now = Date.now()) {
+  const c = numCalNow(list, now), M = c.stats.pools.above.metrics;
+  return { cal: c.cal, nAbove: c.nAbove, need: c.need, sep: Object.values(M).filter(m => m.sep >= REPLAY.tMin).length };
+}
+
+// ── ⑥ 🧮 숫자 재검사 카드 (기록 탭) ───────────────────────────────────────────
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const cls = v => (v > 0 ? 'up' : v < 0 ? 'dn' : '');
+const pc = v => (v == null ? '—' : `${v > 0 ? '+' : ''}${rnd(v, 2)}%`);
+const kst = ms => new Date(ms + 9 * 3600e3).toISOString().slice(5, 16).replace('T', ' ');
+export const DIR_KO = { up: '높을수록 이득', down: '높을수록 손해', flat: '차이 없음' };
+const valU = (k, v) => `${v}${CAT[k]?.unit || ''}`;
+const rangeOf = (k, b) => (b.lo === b.hi ? valU(k, b.lo) : `${b.lo}~${valU(k, b.hi)}`);
+const okMark = b => (Math.abs(b?.t ?? 0) >= REPLAY.tMin ? ' ✅' : '');
+const condKo = c => `${CAT[c.metric]?.ko || c.metric} ${valU(c.metric, c.thr)} ${c.op === '>=' ? '이상' : '이하'}`;
+export const ruleKo = r => `${condKo(r)}${r.and ? ` + ${condKo(r.and)}` : ''}`;
+function metricLine(d, m) {
+  const b = m.bins[m.best], w = m.bins[m.worst];
+  return `<div class="row"><span>${esc(d.ko)} <small class="muted">${esc(DIR_KO[m.dir])}</small></span><small>좋은 구간 ${esc(rangeOf(d.key, b))} (${b.n}건) <b class="${cls(b.mean)}">${pc(b.mean)}</b>${okMark(b)} · 나쁜 구간 ${esc(rangeOf(d.key, w))} (${w.n}건) <b class="${cls(w.mean)}">${pc(w.mean)}</b>${okMark(w)}</small></div>`;
+}
+// list: 예측 기록 · msg: '다시 맞추기' 뒤 한 줄
+export function numCard(list = preds(), now = Date.now(), msg = '') {
+  const c = numCalNow(list, now), st = c.stats, A = st.pools.above;
+  if (!st.n.rows) return `<p class="empty">아직 채점된 점수판 기록이 없어요. 회의 1시간 뒤 "규칙대로 팔았으면"(비용 뺌)으로 채점되면 여기서 다시 봐요.</p>${msg ? `<p class="note">${esc(msg)}</p>` : ''}`;
+  const below = st.bands[0], up = A.mean != null && below.mean != null ? r3(A.mean - below.mean) : null;
+  const verdict = A.n < 20 || below.n < 20 ? '문턱 위·아래 각 20건부터 판단해요.' : up < -0.1 ? `⚠ 점수가 거꾸로예요: 문턱 위 후보가 문턱 아래보다 ${pc(up)}p 못해요.` : up > 0.1 ? `✓ 문턱 위 후보가 문턱 아래보다 ${pc(up)}p 나아요.` : '≈ 문턱 위·아래 차이가 거의 없어요.';
+  const bandT = `<table class="sb"><tr><th>점수 − 문턱</th><th>건수</th><th>평균</th><th>이긴 비율</th></tr>${st.bands.map(b => `<tr><td>${esc(b.ko)}</td><td>${b.n}</td><td class="${cls(b.mean)}">${pc(b.mean)}</td><td>${b.win ?? '—'}%</td></tr>`).join('')}</table>`;
+  const has = (g, inv) => CATALOG.filter(d => (inv ? d.grp !== g : d.grp === g) && A.metrics[d.key]?.bins?.length >= 2).sort((x, y) => A.metrics[y.key].sep - A.metrics[x.key].sep || (x.key < y.key ? -1 : 1));
+  const nums = has('staff', true), staff = has('staff'), SHOW = 10;
+  const numsH = nums.length ? nums.slice(0, SHOW).map(d => metricLine(d, A.metrics[d.key])).join('') + (nums.length > SHOW ? `<details><summary class="muted">나머지 숫자 ${nums.length - SHOW}개</summary>${nums.slice(SHOW).map(d => metricLine(d, A.metrics[d.key])).join('')}</details>` : '')
+    : `<p class="empty">숫자마다 구간을 나누려면 문턱 위 후보가 ${REPLAY.minBin * 2}건 넘게 있어야 해요 (지금 ${A.n}건).</p>`;
+  const staffH = staff.length ? staff.map(d => metricLine(d, A.metrics[d.key])).join('') : '<p class="empty">직원 점수 구간을 나눌 기록이 아직 모자라요.</p>';
+  const combos = A.combos.filter(x => x.n > 0);
+  const comboH = combos.length ? combos.map(x => `<div class="row"><span>${esc(x.ko)}</span><small>${x.n}건 <b class="${cls(x.mean)}">${pc(x.mean)}</b> · 나머지 ${x.nOut}건 ${pc(x.meanOut)}${okMark(x)}</small></div>`).join('') : '<p class="empty">아직 해당하는 후보가 없어요.</p>';
+  const cal = c.cal;
+  const calH = cal ? `<p><b>규칙 ${cal.rules.length}개</b> · ${cal.at ? esc(kst(cal.at)) : '—'} 맞춤 · v${cal.pv} · 그때 문턱 위 ${cal.nAbove}건<br><small class="muted">맞춘 뒤로는 고정이에요 ('다시 맞추기'를 눌러야 바뀜).</small></p>`
+    + (cal.rules.length ? cal.rules.slice(0, 8).map(r => `<div class="row"><span>${r.side === 'pro' ? '👍' : '👎'} ${esc(ruleKo(r))}</span><small>${r.n}건 <b class="${cls(r.mean)}">${pc(r.mean)}</b> · 나머지보다 ${pc(r.contrast)}p · t ${r.t}</small></div>`).join('') + (cal.rules.length > 8 ? `<p class="note">… 외 ${cal.rules.length - 8}개</p>` : '') : '<p class="note">확실히 갈린 구간이 없어 규칙 0개예요.</p>')
+    : `<p><b>기록 ${c.nAbove}/${c.need}건 모으는 중</b><br><small class="muted">문턱 위 후보가 ${c.need}건(같은 코인 60분 안 재회의는 1건) 모이면 한 번 자동으로 맞추고 고정해요.</small></p>`;
+  const btn = c.nAbove >= c.need ? `<div class="btnrow"><button type="button" id="num-recal">🧮 다시 맞추기</button></div>` : '';
+  return `<p><b>문턱 위 후보 ${A.n}건 · 비용 뺀 결과</b> 평균 <b class="${cls(A.mean)}">${pc(A.mean)}</b> · 이긴 비율 ${A.win ?? '—'}%<br><small class="muted">점수판 후보를 "규칙대로 팔았으면"(손절·목표·20분 점검·60분, 비용 뺌)으로 다시 봐요. 같은 코인 60분 안 재회의는 첫 번만 · 평균은 −2~+2.5%로 잘라서 · 전체 ${st.n.all}건 (매매는 안 바뀜 · AI 0원)</small></p>`
+    + `<h3>점수 거꾸로 확인</h3>${bandT}<p class="note">${esc(verdict)}${st.scoreRho?.rho != null ? ` 점수 ↔ 결과 순위 상관 ${st.scoreRho.rho} (t ${st.scoreRho.t})` : ''}</p>`
+    + `<h3>숫자별 (문턱 위 후보)</h3>${numsH}`
+    + `<h3>👥 직원 점수 (높게 준 후보가 실제로 더 벌었나)</h3>${staffH}`
+    + `<h3>두 숫자 함께</h3>${comboH}`
+    + `<p class="note">✅ = 그 구간이 나머지와 확실히 다름 (t ${REPLAY.tMin} 이상). 구간은 기록을 5등분(구간마다 ${REPLAY.minBin}건 이상)한 것이에요.</p>`
+    + `<h3>규칙</h3>${calH}${btn}${msg ? `<p class="note">${esc(msg)}</p>` : ''}`;
+}

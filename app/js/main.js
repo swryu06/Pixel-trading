@@ -44,6 +44,7 @@ import { gateState, GATE } from './meetgate.js'; // 🚪 회의 문턱 줄
 import { FAST, fastLog, fastStats, fastGate } from './fastlane.js'; // ⚡ 빠른 돌파
 import { surgeStats, tagKo, CAT, SD, sdDrops } from './surgediag.js'; // 🎯 놓친 급등 진단 (측정만)
 import { taroPromoNow, taroCard } from './taropromo.js'; // 📈 민재 코드 승격 카드
+import { numCard, recalibrate } from './numbers.js'; // 🧮 숫자 재검사 카드 (읽기만)
 import { taroLearnInfo } from './tarolearn.js'; // 🔧 코드 민재 학습 칸
 import { kitRows, onePageData } from './kit.js'; // 📸 한 장 요약 숫자 (🧑‍💼 실장 보고와 같이 씀)
 import { jobRows } from './jobs.js'; // 📋 직무표
@@ -793,6 +794,9 @@ function storeLine() {
 }
 // 📈 민재 AI vs 코드 카드 (기록 탭): 같은 회의 짝 비교 상태 · 숫자 · 규칙 한 줄
 function renderTaroPromo() { const el = $('#taropromo'); if (el) el.innerHTML = taroCard(taroPromoNow(engine.cfg), engine.cfg, taroLearnInfo()); } // + 🔧 코드 민재 학습
+// 🧮 숫자 재검사 카드 (기록 탭): 기록이 그대로면 다시 안 셈(캐시) · 실패해도 다른 카드는 그대로
+let numMsg = '';
+function renderNum() { const el = $('#numcard'); if (!el) return; try { el.innerHTML = numCard(J.preds(), Date.now(), numMsg); } catch (e) { el.innerHTML = `<p class="empty">숫자 재검사를 못 그렸어요: ${esc(e.message)}</p>`; } }
 function renderRecord() {
   const hz = `${engine.horizonH()}시간`; // 채점 시점: 스캘핑 1시간 · 일반 4시간
   document.querySelectorAll('.hz').forEach(x => { x.textContent = hz; });
@@ -861,6 +865,7 @@ function renderRecord() {
   renderJobs(); renderChief(); // 📋 · 🧑‍💼
   renderNews(); // 📰
   renderTaroPromo(); // 📈
+  renderNum(); // 🧮
   const ugAll = ['upbit', 'binance', 'breakout'].map(k => [k, upGateStats(undefined, roundTripPct(engine.cfg), k)]), ugc = (x, nm) => `<div><span>${nm}</span><b class="${signCls(x.avg)}">${cav(x.avg)}</b><span>${x.n}건 · 호가·비용 빼고 남음 ${x.up ?? '—'}%${x.raw != null && x.raw !== x.avg ? ` · 체결가로는 ${cav(x.raw)}` : ''}</span></div>`;
   $('#upgatecard').innerHTML = ugAll.map(([kk, ug]) => `<h3>${{ upbit: '📈 업비트 선행', binance: '🌏 바이낸스 선행' }[kk] || '⚡ 박스 돌파'}</h3>` + wideLine(kk) + (ug.pass.n + ug.block.n ? `<div class="grid3">${ugc(ug.pass, '통과 → 30분 뒤')}${ugc(ug.block, '막음 → 30분 뒤')}<div><span>채점 대기</span><b>${ug.wait}</b><span>건</span></div></div>`
     + (ug.reasons.length ? `<table class="sb"><tr><th>막은 이유</th><th>횟수</th><th>30분 뒤 (호가 뺌)</th></tr>${ug.reasons.map(x => `<tr><td>${esc(TAG_KO[x.k] || x.k)}</td><td>${x.n}</td><td class="${signCls(x.avg)}">${cav(x.avg)}</td></tr>`).join('')}</table>` : '')
@@ -975,6 +980,12 @@ document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => showTab
 $('#onepage-btn').onclick = () => openOnePage();
 $('#bt-run').onclick = () => runBacktest();
 // 🧑‍💼 지금 보고 받기: 같은 예산·키 확인 · 10분에 한 번 · 도는 동안 버튼 잠금
+$('#numcard')?.addEventListener('click', ev => { // 🧮 다시 맞추기 (매매는 안 바뀜)
+  if (!ev.target.closest('#num-recal')) return;
+  if (!confirm('지금까지 기록으로 🧮 규칙을 다시 맞출까요? (매매는 안 바뀌어요)')) return;
+  try { const c = recalibrate(); numMsg = c ? `✓ 다시 맞췄어요: 규칙 ${c.rules.length}개 (v${c.pv})` : '기록이 아직 모자라 그대로 뒀어요.'; } catch (e) { numMsg = `다시 맞추기 실패: ${e.message}`; }
+  renderNum();
+});
 $('#chiefcard')?.addEventListener('click', async ev => {
   if (!ev.target.closest('#chief-run') || chiefRun) return;
   chiefRun = true; chiefMsg = ''; renderChief();

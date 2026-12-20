@@ -26,9 +26,9 @@ test('📋 새로 깐 앱(기록 0)에서도 17명 · 깨진 값 없음', () => 
   if (AGENTS) for (const k of JOB_KEYS) assert.ok(AGENTS[k], `사무실에 ${k}`);
 });
 
-test('📋 장치 주인: 시완 문턱·빠른 돌파·급등·회의 문턱 · 기찬 뉴스 · 성안 작전·추격·기다림·BE+ · 동헌 부검·보호 · 리스크팀 호가÷손절 · 승우 수칙·모델 · 수빈 보고', () => {
+test('📋 장치 주인: 시완 문턱·빠른 돌파·급등·회의 문턱·숫자 재검사 · 기찬 뉴스 · 성안 작전·추격·기다림·BE+ · 동헌 부검·보호 · 리스크팀 호가÷손절 · 승우 수칙·모델 · 수빈 보고', () => {
   const own = k => JOBS[k].devices;
-  assert.deepEqual(own('SIM').filter(d => d !== 'wide'), ['upgate', 'fast', 'surge', 'meetgate']);
+  assert.deepEqual(own('SIM').filter(d => d !== 'wide'), ['upgate', 'fast', 'surge', 'meetgate', 'numcheck']);
   assert.deepEqual(own('NOVA'), ['news']);
   assert.ok(own('TARO').includes('tune:TARO_CODE'));
   for (const k of ['DIANA', 'LEVI', 'TAPE']) assert.deepEqual(own(k), [`tune:${k}`]);
@@ -47,7 +47,7 @@ test('📋 상태는 📸 한 장 요약 🆕 새 장치 표와 똑같음 (⚙ �
   for (const c of [cfg(), cfg({ fastLane: false, newsWatch: false, bePlus: false, meetGate: false, protect: false, chiefReport: false })]) {
     const kit = Object.fromEntries(kitRows(c, { today: DAY }).map(r => [r[3], r]));
     const rows = jobRows(c, { today: DAY }, NOW), dev = (k, id) => rows.find(r => r.key === k).devices.find(d => d.id === id);
-    for (const [k, id] of [['SIM', 'fast'], ['SIM', 'surge'], ['SIM', 'meetgate'], ['NOVA', 'news'], ['BLITZ', 'wait'], ['BLITZ', 'chase'], ['BLITZ', 'drift'], ['BLITZ', 'beplus'], ['BEAR', 'autopsy'], ['BEAR', 'protect'], ['AGGR', 'spr'], ['ACE', 'acemodel'], ['CHIEF', 'chief']]) {
+    for (const [k, id] of [['SIM', 'fast'], ['SIM', 'surge'], ['SIM', 'meetgate'], ['SIM', 'numcheck'], ['NOVA', 'news'], ['BLITZ', 'wait'], ['BLITZ', 'chase'], ['BLITZ', 'drift'], ['BLITZ', 'beplus'], ['BEAR', 'autopsy'], ['BEAR', 'protect'], ['AGGR', 'spr'], ['ACE', 'acemodel'], ['CHIEF', 'chief']]) {
       assert.equal(dev(k, id).state, kit[id][1], `${k} ${id}`);
       assert.equal(dev(k, id).num, kit[id][2], `${k} ${id}`);
     }

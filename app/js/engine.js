@@ -48,6 +48,7 @@ import { methods as sellMethods } from './engine-sell.js';
 import { methods as fastMethods } from './engine-fast.js'; // ⚡ 빠른 돌파 그림자 매수
 import { methods as surgeMethods } from './surgediag.js'; // 🎯 놓친 급등 진단 (측정만)
 import { methods as newsMethods } from './newswatch.js'; // 📰 뉴스 신호
+import { numRk } from './numbers.js'; // 🧮 숫자 재검사 (점수판 기록에 숫자 더 남김)
 import { MIN_HOLD_MIN, PROBE_MULT, ADD, TIMING, REFLECT_POLL_MS, BOUNCE, bounceNeed, bounceStep, CREDIT, CALM, calmOf, NO_AGAIN_MIN, recentlyNo, waitPlan, timingOnly, HOT, LATE, BO_BAD_MULT, SCOUT, BTC_GUARD, BREAKER_WORD, CAUSE_WORD, uid, scalpMult, MODE_LABEL, EXIT_LABEL, unchanged, SCORE_SIZE, SPLIT, styleFields, REMEET, DANGER, FAST_STOP, trimWaits } from './engine-rules.js';
 export * from './engine-rules.js';
 
@@ -815,7 +816,7 @@ export class Engine {
       S.append('meetings', { at: Date.now(), name: res.name || res.board?.[0]?.name || '', decision: res.decision, lines: lines.map(l => ({ who: l.who, text: String(l.text).slice(0, 600) })) });
       const at = new Date().toISOString();
       const need = scoreNeed(res.regime);
-      for (const b of res.board.filter(x => !x.pre)) J.recordPrediction({ at, market: b.market, name: b.name, price: b.price, verdict: b.total >= need ? 'BUY' : b.total <= -need ? 'AVOID' : 'HOLD', conf: null, total: b.total, need, src: 'TEAM', horizonH: this.horizonH(), ...(b.parts ? { parts: b.parts } : {}), ...(Number.isFinite(b.knn) ? { knn: b.knn } : {}), ...(b.rk ? { rk: { ...b.rk, ...chaseRk(snap.picks.find(p => p.market === b.market)?.sf) } } : {}), ...(b.ti ? { ti: b.ti } : {}), ...(b.plan ? { ...b.plan, xr: null, ...(b.total >= need ? { xv: null } : {}) } : {}) }); // 📐 xv: 기준 넘은 후보 전부 매도 방식 계산 (⭐만 쓰던 것 → 모든 매수 자동 선택)
+      for (const b of res.board.filter(x => !x.pre)) J.recordPrediction({ at, market: b.market, name: b.name, price: b.price, verdict: b.total >= need ? 'BUY' : b.total <= -need ? 'AVOID' : 'HOLD', conf: null, total: b.total, need, src: 'TEAM', horizonH: this.horizonH(), ...(b.parts ? { parts: b.parts } : {}), ...(Number.isFinite(b.knn) ? { knn: b.knn } : {}), ...(b.rk ? { rk: this.rkPlus(b, { ...b.rk, ...chaseRk(snap.picks.find(p => p.market === b.market)?.sf) }, snap) } : {}), ...(b.ti ? { ti: b.ti } : {}), ...(b.plan ? { ...b.plan, xr: null, ...(b.total >= need ? { xv: null } : {}) } : {}) }); // 📐 xv: 기준 넘은 후보 전부 매도 방식 계산 (⭐만 쓰던 것 → 모든 매수 자동 선택)
       // 직원 성적표용: 애널리스트별 방향 예측
       const price = m => res.board.find(b => b.market === m)?.price;
       for (const [src, rep] of [['TARO', res.analysts.t], ['DIANA', res.analysts.d], ['NOVA', res.analysts.n], ['LEVI', res.analysts.l], ['VIBE', res.analysts.v], ['TAPE', res.analysts.k], ['TARO_CODE', res.analysts.tc]])
@@ -1257,6 +1258,8 @@ export class Engine {
   heldOf(market) { return this.st.positions.find(p => p.market === market && p.mode === this.cfg.mode && p.mode !== 'hand'); }
   // 🔬 매수 때 숫자 (부검 규칙 입력): 매수 직전(propose)과 회의 전 점검(preVeto)이 같은 값을 씀
   entOf(pick) { try { return { ...entSnap(rkInp(pick, isScalp(this.cfg), { btc15: this.btc15() }), pick), ...(this.cfg.re60 !== false ? this.reOf(pick.market) : {}) }; } catch { return null; } } // 기록용이라 실패해도 매수는 그대로
+  // 🧮 숫자 재검사용: 점수판 기록 rk 에 아직 없는 숫자만 더 남김 (있는 키는 그대로 · 실패하면 예전 rk 그대로 · 매매와 무관)
+  rkPlus(b, base, snap) { try { const p = snap?.picks?.find(x => x.market === b.market); return p ? { ...base, ...numRk(p, { btc15: base.btc ?? null, btcK: snap.market?.btcKimchi ?? null, reMin: this.reOf(b.market).re ?? null }, base) } : base; } catch { return base; } }
   // 🔁 이 코인을 이 모드에서 마지막으로 판 지 몇 분(re, 180분 넘으면 없음) · 판 이유(reWhy) · 수익(rePct) — 부검 규칙 re60 입력
   reOf(market, now = Date.now()) { const mode = this.cfg.mode === 'live' ? 'live' : this.cfg.mode === 'hand' ? 'hand' : 'dry'; return reLast(J.trades().filter(t => (t.mode || 'dry') === mode), market, now) || {}; }
   // 🔁 코드 점검(금액·AI 계획 수수료)에 걸린 코인: 30분 동안 같은 가격이면 회의에 다시 안 올림 (점수와 상관없이). 돌려줌: why
