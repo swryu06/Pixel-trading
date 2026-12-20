@@ -4,8 +4,8 @@
 //  보유 코인·대기 주문 같은 "지금 상태"(state)는 백업에 넣지 않음 (옛 보유 코인이 되살아나면 위험).
 export const BACKUP_APP = 'pixel-trading-backup';
 export const SECRET_KEYS = ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey'];
-// 지금 상태 · 금방 다시 생기는 캐시는 뺌
-export const SKIP = new Set(['state', 'lastTick', 'console', 'cacheSeen', 'newsCache', 'reuse', 'chartSel', 'lastResult', 'bkDay']);
+// 지금 상태 · 금방 다시 생기는 캐시 · 이 폰 저장소 기록(quotaLog: 꽉 차서 줄인 횟수)은 뺌
+export const SKIP = new Set(['state', 'lastTick', 'console', 'cacheSeen', 'newsCache', 'reuse', 'chartSel', 'lastResult', 'bkDay', 'quotaLog']);
 const PREFIX = 'pt.';
 
 const keysOf = ls => Array.from({ length: ls.length }, (_, i) => ls.key(i)).filter(k => k && k.startsWith(PREFIX));

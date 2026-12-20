@@ -2,10 +2,12 @@
 //  회의 점수판(TEAM 기록)마다 직원별 원래 점수(parts)·차트 점수(Q)·시완 장면(KNN)과,
 //  1시간 뒤 "우리 매도 규칙대로 팔았으면"(손절·목표·20분 점검·60분 정리, 비용 뺌) 수익(xr)을 모아
 //  같은 회의 후보끼리 비교(시장 전체 흐름 빼기)해서 누구 점수가 실제로 맞았는지 회귀로 찾음.
-//  예전 70%로 배우고 최근 30%로 시험해서, 지금 공식보다 확실히 나을 때만 씀. 쓸 때도 건수/(건수+200)만큼만 섞음
+//  예전 70%로 배우고 최근 30%로 시험해서, 기본 공식보다 확실히 나을 때만 씀. 쓸 때도 건수/(건수+200)만큼만 섞음
 //  시험은 "실제로 쓸 모양 그대로": 70%로 배운 계수를 똑같이 자르고(직원 0 아래 없음)·크기 맞추고·지금 무게와 섞고·이미 오른 정도 ±0.75 자른 공식으로 잼
 //  (자르고 섞기 전 회귀 계수로만 재면 카드 상관이 실제로 쓰는 공식보다 몇 배 좋게 나옴)
+//  🔁 비교 기준은 늘 "기본 공식"(학습 안 쓸 때 도는 공식)을 시험 줄 원래 점수로 다시 매긴 것 · 한 번 통과하면 기본보다 낮아질 때까지 계속 씀
 import { preds, agentStats } from './journal.js';
+import { load, save } from './store.js';
 
 export const LEARN = { minN: 120, last: 800, ridge: 1, k: 200, margin: 0.03, minR: 0.05, wMax: 2, split: 0.7 };
 export const KEYS = ['TARO', 'DIANA', 'NOVA', 'LEVI', 'VIBE', 'TAPE', 'Q', 'KNN'];
@@ -79,42 +81,60 @@ const useW = (k, learned, mix, old) => FX.includes(k) ? +(mix * learned).toFixed
 // 배운 공식으로 매긴 점수 (같은 회의 안 기준): 직원·차트·장면 + 이미 오른 정도 보정(후보마다 ±CHASE_MAX)
 const scoreOf = (W, x) => ALL.reduce((s, k, i) => FX.includes(k) ? s : s + W[k] * x[i], 0) + clip(FX.reduce((s, k) => s + W[k] * x[ALL.indexOf(k)], 0), -CHASE_MAX, CHASE_MAX);
 
+// 🔁 비교 기준 = 학습이 시험을 못 넘으면 실제로 도는 기본 공식: 직원 성적표 무게 + 🎓 순위 실력 관문 · 차트 ×0.5 · 시완 장면 0 · 이미 오른 정도 없음
+//  (예전엔 그때그때 실제로 돈 점수 total 과 비교 → 학습 공식이 한동안 돌면 자기 자신과 비교하게 돼 꺼졌다 켜졌다 함)
+//  시험 줄의 원래 점수(parts)로 다시 매겨 같은 최근 30%에서 잼 · 관문 실력도 학습처럼 예전 70%로만 봄
+const refW = (ag, R) => {
+  const g = rankGate({ ...ag }, R), w = k => (g[k]?.n >= 8 ? g[k].w : 1); // teamWeights 관문 → 회의 W() 와 같은 식
+  return Object.fromEntries(ALL.map(k => [k, FX.includes(k) ? 0 : AG.includes(k) ? w(k) : BASE_W[k]]));
+};
+export const LEARN_KEY = 'learnOn'; // 🔁 지난 시험에서 쓰기로 했나 (폰에 저장 · 앱 다시 켜도 이어감)
 let memo = { at: 0, v: null };
-export function learnWeights(list = null, now = Date.now(), ag = null) {
+//  was: 지금 학습 공식을 쓰는 중인가. 안 주면 자료 없이 부를 때만 폰 저장값, 자료를 넘기면 false (그 자료만으로 판단)
+export function learnWeights(list = null, now = Date.now(), ag = null, was = null) {
   const useMemo = !list && !ag; // 부른 쪽이 자료를 안 줬을 때만 10분 기억 (ag 는 아래에서 채우니 미리 정함)
   if (useMemo && memo.v && now - memo.at < 10 * 60e3) return memo.v;
+  if (was == null) was = useMemo ? !!load(LEARN_KEY, { on: false }).on : false;
+  const done = v => { if (useMemo) { memo = { at: now, v }; if (v.apply !== was) save(LEARN_KEY, { on: v.apply, at: now }); } return v; };
   const src = list || preds();
   const groups = learnRows(src), all = groups.flatMap(g => g.rows), n = all.length;
   const cut = Math.floor(groups.length * LEARN.split), tr = groups.slice(0, cut).flatMap(g => g.rows), te = groups.slice(cut).flatMap(g => g.rows);
-  const v = { n, groups: groups.length, apply: false, w: null, rOld: null, rNew: null, rUse: null, why: '' };
-  if (n < LEARN.minN || te.length < 20) { v.why = `같은 회의 후보 비교 ${n}/${LEARN.minN}건 (쌓이면 학습)`; return useMemo ? (memo = { at: now, v }).v : v; }
+  const v = { n, groups: groups.length, te: te.length, apply: false, was, kept: false, w: null, rRef: null, rLive: null, rNew: null, rUse: null, why: '' };
+  if (n < LEARN.minN || te.length < 20) { v.why = `같은 회의 후보 비교 ${n}/${LEARN.minN}건 (쌓이면 학습)`; return done(v); }
   const mix = +(n / (n + LEARN.k)).toFixed(2);
   ag ||= agentStats(src);
   // 시험: 예전 70%만으로 "실제로 쓸 공식"을 그대로 만들어 최근 30%에서 잼 (자르기·크기 맞춤·섞기·점수 차이 거의 안 낸 직원은 지금 무게)
   const bt = ridge(tr), lt = learnedOf(bt, tr);
   const live = j => tr.filter(r => Math.abs(r.x[j]) > 1e-9).length;
   const Wt = Object.fromEntries(ALL.map((k, j) => [k, FX.includes(k) ? useW(k, lt[k], mix) : AG.includes(k) && live(j) < 30 ? oldW(k, ag) : useW(k, lt[k], mix, oldW(k, ag))]));
-  v.rOld = corr(te.map(r => r.old), te.map(r => r.y));
-  v.rNew = corr(te.map(r => dot(bt, r.x)), te.map(r => r.y)); // 자르고 섞기 전 회귀만 (참고)
-  v.rUse = corr(te.map(r => scoreOf(Wt, r.x)), te.map(r => r.y));
-  v.apply = v.rUse != null && v.rUse >= LEARN.minR && v.rUse > (v.rOld ?? 0) + LEARN.margin;
+  const ys = te.map(r => r.y), Wb = refW(ag, rankOf(tr));
+  v.rRef = corr(te.map(r => scoreOf(Wb, r.x)), ys); // 기본 공식 (같은 시험 줄)
+  v.rLive = corr(te.map(r => r.old), ys); // 그때 실제로 돈 공식 (카드 참고용 · 판단엔 안 씀)
+  v.rNew = corr(te.map(r => dot(bt, r.x)), ys); // 자르고 섞기 전 회귀만 (참고)
+  v.rUse = corr(te.map(r => scoreOf(Wt, r.x)), ys);
+  const ref = v.rRef ?? 0, pass = v.rUse != null && v.rUse >= LEARN.minR && v.rUse > ref + LEARN.margin;
+  v.kept = !pass && was && v.rUse != null && v.rUse >= ref; // 🔁 쓰던 중이면 기본 공식보다 낮아질 때까지 계속 (조금 흔들릴 때마다 꺼졌다 켜졌다 안 함)
+  v.apply = pass || v.kept;
   // 쓸 때는 전체로 다시 배움 (같은 방식으로 자르고 크기 맞춤) · 음수는 0 (직원은 섞은 뒤 W_FLOOR 아래로 안 내림)
   v.learned = learnedOf(ridge(all), all);
   // 이미 오른 정도는 평균에서 얼마나 벗어났나로 씀(평균 후보는 0) → 점수 크기(기준 1·1.5·2점)가 한쪽으로 밀리지 않게
   const raw = src.filter(p => p.src === 'TEAM' && p.rk).slice(-LEARN.last).map(p => fxOf(p.rk));
   v.mu = Object.fromEntries(FX.map(k => { const xs = raw.map(r => r[k]).filter(x => x != null); return [k, xs.length ? +mean(xs).toFixed(3) : 0]; }));
   v.mix = mix;
-  v.why = v.apply ? `✓ 최근 ${te.length}건 시험: 실제로 쓸 공식(섞은 뒤) 상관 ${v.rUse} > 지금 공식 ${v.rOld ?? '—'} → ${Math.round(mix * 100)}% 섞어 씀`
-    : `실제로 쓸 공식(섞은 뒤) 상관 ${v.rUse ?? '—'} · 지금 공식 ${v.rOld ?? '—'} (최근 ${te.length}건 시험) → 확실히 낫지 않아 지금 공식 유지`;
+  const pc = `${Math.round(mix * 100)}%`, rb = v.rRef ?? '—';
+  v.why = pass ? `✓ 최근 ${te.length}건 시험: 실제로 쓸 공식(섞은 뒤) 상관 ${v.rUse} > 기본 공식 ${rb} → ${pc} 섞어 씀`
+    : v.kept ? `✓ 최근 ${te.length}건 시험: 실제로 쓸 공식(섞은 뒤) 상관 ${v.rUse} ≥ 기본 공식 ${rb} → 쓰던 중이라 계속 ${pc} 섞어 씀 (기본보다 낮아지면 끔)`
+    : was ? `실제로 쓸 공식(섞은 뒤) 상관 ${v.rUse ?? '—'} < 기본 공식 ${rb} (최근 ${te.length}건 시험) → 기본 공식보다 낮아져 기본 공식으로 돌아감`
+    : `실제로 쓸 공식(섞은 뒤) 상관 ${v.rUse ?? '—'} · 기본 공식 ${rb} (최근 ${te.length}건 시험) → 확실히 낫지 않아 기본 공식 유지`;
   v.why += ` · 자르고 섞기 전 회귀 상관 ${v.rNew ?? '—'} (참고)`;
-  if (useMemo) memo = { at: now, v };
-  return v;
+  return done(v);
 }
 export function _resetLearn() { memo = { at: 0, v: null }; }
 
 // 🎓 직원(과 이미 오른 정도)별 순위 실력: 같은 회의 안 상관 · 건수 · 줄인 상관 · 상태
-export function rankSkill(list = preds()) {
-  const all = learnRows(list).flatMap(g => g.rows), ys = all.map(r => r.y);
+export function rankSkill(list = preds()) { return rankOf(learnRows(list).flatMap(g => g.rows)); }
+function rankOf(all) {
+  const ys = all.map(r => r.y);
   const out = {};
   ALL.forEach((k, j) => {
     const xs = all.map(r => r.x[j]), live = xs.filter(x => Math.abs(x) > 1e-9).length;

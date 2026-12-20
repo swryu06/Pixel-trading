@@ -120,6 +120,8 @@ export class Broker {
       let f;
       try { f = await this.reconcileBuy(it, price); }
       catch { FLIGHT.delete(it.id); throw new Error(`주문 결과를 아직 몰라요 (${e.message}). 잔고를 다시 확인해 맞추겠습니다`); } // 기록은 남김 → 나중에 다시 확인
+      // ⏱ 시간 초과인데 아직 안 보임: 빗썸이 늦게 처리할 수 있음 → 기록을 남겨 1분 뒤 한 번 더 확인 (늦게 사졌으면 손절·목표로 지킴, 그사이 같은 코인 안 삼)
+      if (!f && e.timeout) { FLIGHT.delete(it.id); throw new Error(`주문 결과를 아직 몰라요 (${e.message}). 1분 뒤 잔고를 다시 확인해 맞추겠습니다`); }
       this._done(st, it);
       if (f) return f;
       throw new Error(`주문 결과를 확인해 보니 사지지 않았습니다 (${e.message})`);
@@ -230,8 +232,9 @@ export class Broker {
       if (!e.unknown) { this._done(st, it); throw e; }
       let a;
       try { a = await this.api.accounts(); } catch { FLIGHT.delete(it.id); throw e; } // 기록은 남김 → 다음 매도 때 먼저 확인
-      this._done(st, it);
       const f = this._soldFrom(it, bal(a, pos.market.slice(4)), bal(a, 'KRW'), qty, price);
+      if (f || !e.timeout) this._done(st, it);
+      else FLIGHT.delete(it.id); // ⏱ 시간 초과: 빗썸이 늦게 처리할 수 있음 → 기록을 남겨 다음 매도 때 먼저 잔고로 다시 확인 (두 번 팔지 않게)
       if (f) return this._shift(st, pos.market, f);
       throw e; // 안 팔렸음 → 예전처럼 다시 시도
     }

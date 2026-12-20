@@ -39,6 +39,8 @@ export async function authHeader(accessKey, secret, query) {
 export class BithumbError extends Error {
   constructor(status, msg, kind) { super(msg); this.status = status; this.kind = kind; }
 }
+// ⏱ 응답 시간 한도: 전달 서버·빗썸이 멈추면 요청이 끝나지 않아 손절 매도까지 멈췄음 → 조회 8초 · 주문(보내기·취소) 10초
+export const TIMEOUT = { getMs: 8e3, orderMs: 10e3 };
 
 // AWS 전달 서버 주소: 고정 IP 1.2.3.4 → https://1-2-3-4.sslip.io (설치 스크립트가 HTTPS 인증서를 자동으로 받음)
 export const relayBase = ip => {
@@ -56,6 +58,14 @@ export class Bithumb {
     this.base = (base || 'https://api.bithumb.com').replace(/\/$/, '');
     this.fetch = fetchImpl;
   }
+  // ⏱ ms 안에 응답(본문까지)이 안 오면 끊고 TimeoutError (fetch가 끊기 신호를 무시해도 더 기다리지 않음)
+  async _timed(url, init, ms) {
+    const ac = typeof AbortController === 'function' ? new AbortController() : null;
+    let timer;
+    const late = new Promise((_, rej) => { timer = setTimeout(() => { rej(Object.assign(new Error(`${ms / 1000}초 동안 응답 없음`), { name: 'TimeoutError' })); try { ac?.abort(); } catch { /* 이미 끝남 */ } }, ms); });
+    const go = (async () => { const r = await this.fetch(url, ac ? { ...init, signal: ac.signal } : init); return { ok: r.ok, status: r.status, body: await r.text() }; })();
+    try { return await Promise.race([go, late]); } finally { clearTimeout(timer); }
+  }
   async _do(method, path, { params, body, auth } = {}) {
     const qs = queryString(params);
     const url = `${this.base}${path}${qs ? '?' + qs : ''}`;
@@ -66,21 +76,24 @@ export class Bithumb {
       headers.authorization = await authHeader(this.key, this.secret, body ? queryString(body) : qs);
     }
     if (body) headers['content-type'] = 'application/json; charset=utf-8';
+    const ms = method === 'GET' ? TIMEOUT.getMs : TIMEOUT.orderMs;
     let res;
     try {
-      res = await this.fetch(url, { method, headers, body: body ? JSON.stringify(body) : undefined });
+      res = await this._timed(url, { method, headers, body: body ? JSON.stringify(body) : undefined }, ms);
       // 조회(GET)가 요청 한도(429)에 걸리면 잠깐 쉬고 두 번까지 다시 (주문은 다시 보내지 않음)
       for (let k = 1; res.status === 429 && method === 'GET' && k <= 2; k++) {
         await new Promise(r => setTimeout(r, 400 * k));
         if (auth) headers.authorization = await authHeader(this.key, this.secret, qs); // 서명은 매번 새로 (nonce)
-        res = await this.fetch(url, { method, headers });
+        res = await this._timed(url, { method, headers }, ms);
       }
     } catch (e) {
+      // ⏱ 시간 초과: 주문이면 빗썸이 받았는지 모름 → 'network'(결과 모름)로 넘겨 잔고로 맞춤
+      if (e?.name === 'TimeoutError') throw Object.assign(new BithumbError(0, `${this.relayKey ? 'AWS 전달 서버·빗썸' : '빗썸'}이 ${ms / 1000}초 넘게 응답하지 않아 끊었습니다`, 'network'), { timeout: true });
       // 브라우저가 막으면(CORS) 응답 없이 TypeError 가 납니다
       if (this.relayKey) throw new BithumbError(0, `AWS 전달 서버에 연결하지 못했습니다 (${e.message}). 서버가 켜져 있는지, 방화벽에 HTTPS(443)를 열었는지 확인하세요.`, 'network');
       throw new BithumbError(0, `빗썸에 연결하지 못했습니다 (${e.message}). 인터넷 연결을 확인하세요. 계속되면 이 화면을 캡처해 Claude에게 보여 주세요.`, 'network');
     }
-    const text = await res.text();
+    const text = res.body;
     let data; try { data = text ? JSON.parse(text) : null; } catch { data = text; }
     if (!res.ok) {
       const err = data && data.error ? `${data.error.name || ''} ${data.error.message || ''}`.trim() : String(text).slice(0, 200);

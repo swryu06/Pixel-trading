@@ -179,8 +179,16 @@ function claudeReply(body) {
   await page.click('[data-tab=trade]'); await page.waitForTimeout(300);
   await page.click('[data-sell]'); await page.waitForTimeout(1500);
   // ⚡ 오토 모드: 1회, 결재 없이 자동 매수 → 팔고 나면 자동 종료
-  // 방금 비트코인을 수수료만큼 손해 보고 팔아서 🛡 보호 장치(손실 코인 120분 쉼)가 막는 게 맞음 → 이 단계만 끄고 오토 흐름을 봄
-  const protectMsg = await page.evaluate(() => window.__engine.block(window.__engine.ph(), 'KRW-BTC'));
+  // 🛡 v158: 방금 비트코인을 수수료만큼 손해 보고 판 건 '손실'이 아님(처음 손절 폭 절반 넘게 잃어야) → 안 막음.
+  //  같은 거래가 진짜 손실이었다면 120분 쉼으로 막는지 잠깐 바꿔 보고 되돌림 → 이 단계만 끄고 오토 흐름을 봄
+  const protectMsg = await page.evaluate(() => {
+    const e = window.__engine, ph = e.ph(), raw = localStorage.getItem('pt.journal'), j = JSON.parse(raw), t = j.at(-1);
+    const scratch = e.block(ph, 'KRW-BTC');
+    Object.assign(t, { pct: -2, pnl: -2000, stopPct0: 1 }); localStorage.setItem('pt.journal', JSON.stringify(j));
+    const real = e.block(ph, 'KRW-BTC');
+    localStorage.setItem('pt.journal', raw);
+    return /🛡 보호/.test(scratch) ? `scratch blocked: ${scratch}` : real;
+  });
   await page.evaluate(() => { window.__engine.cfg.protect = false; });
   await page.click('[data-tab=office]'); await page.click('#b-auto'); await page.waitForTimeout(200);
   await page.click('[data-an="1"]');

@@ -30,6 +30,10 @@ import { scalpFeatures } from './ta.js';
 import { duelOf, logDuel, duelDue, scoreDuel, saveDuel } from './duel.js';
 import { MIN_HOLD_MIN, PROBE_MULT, ADD, TIMING, REFLECT_POLL_MS, BOUNCE, bounceNeed, bounceStep, CREDIT, CALM, calmOf, NO_AGAIN_MIN, recentlyNo, waitPlan, timingOnly, HOT, LATE, BO_BAD_MULT, SCOUT, BTC_GUARD, BREAKER_WORD, CAUSE_WORD, uid, scalpMult, MODE_LABEL, EXIT_LABEL, unchanged } from './engine-rules.js';
 
+// 🚨 손절류 매도가 안 될 때 (실전): 처음 신호 뒤 30초 넘거나 3번 실패하면 크게 알림, 팔릴 때까지 60초마다 다시
+export const STOPFAIL = { afterSec: 30, tries: 3, everySec: 60 };
+export const STOP_EXITS = new Set(['stop', 'trailstop', 'scalpmax', 'cutoff', 'warning', 'upwarning', 'autoend', 'time']);
+
 export const methods = {
   // 📋 지훈 말풍선 상세: 지금 숫자 + 왜 그렇게 했는지 (사무실에서 지훈을 누르면 보임)
   watchNote(pos, px, head, why = [], extra = []) {
@@ -198,5 +202,45 @@ export const methods = {
     const pos = this.st.positions.find(p => p.id === id); if (!pos) return;
     const [t] = await this.api.ticker(pos.market);
     await this.close(pos, 'manual', +t.trade_price);
+  },
+  // 🚨 손절류 매도 시작 기록 (실전만): 처음 팔기로 한 시각 → 안 팔리면 exitWatch 가 크게 알림
+  exitTrack(pos, why, now = Date.now()) {
+    if ((pos.mode || this.cfg.mode) !== 'live' || !STOP_EXITS.has(why) || pos.exitFail) return;
+    pos.exitFail = { why, since: now, n: 0, err: '' };
+  },
+  exitFailed(pos, e, now = Date.now()) {
+    const x = pos.exitFail; if (!x) return;
+    x.n++; x.err = String(e?.message || e || '').slice(0, 70);
+    this.exitWatch(now);
+  },
+  // 30초 넘게 안 팔렸거나 3번 실패: 소리·진동·사무실 탭 + 🌙 절전 화면 깨움 + 빨간 줄. 팔리거나 계좌에서 없어질 때까지 60초마다 다시
+  exitWatch(now = Date.now()) {
+    for (const pos of this.st.positions || []) {
+      const x = pos.exitFail;
+      // 앱이 더는 팔려는 중이 아님 (매도 중·다시 팔기·더 사는 중 아님): 다른 매도(회의 절반 등)가 돌 때 닿았던 신호 → 지움 (거짓 알림·📏 신호→체결 초 부풀림 방지)
+      if (x && !this.closing?.has(pos.id) && !pos.sellAgain && !pos.adding) { delete pos.exitFail; continue; }
+      if (!x || !(now - x.since >= STOPFAIL.afterSec * 1e3 || x.n >= STOPFAIL.tries) || now - (x.alarmAt || 0) < STOPFAIL.everySec * 1e3) continue;
+      x.alarmAt = now; this.save();
+      this.ui.say('WATCH', this.exitFailLine(pos, now));
+      this.ui.alert?.(); this.ui.wake?.();
+    }
+  },
+  exitFailLine(pos, now = Date.now()) {
+    const x = pos.exitFail; if (!x) return '';
+    const s = Math.max(0, Math.round((now - x.since) / 1e3)), t = s < 120 ? `${s}초` : `${Math.floor(s / 60)}분`;
+    const q = (Math.floor(pos.qty * 1e8) / 1e8).toLocaleString('ko-KR', { maximumFractionDigits: 8 });
+    return `🚨 ${pos.name} ${EXIT_LABEL[x.why] || x.why} 매도가 ${t}째 안 돼요 (${x.n ? `${x.n}번 실패: ${x.err}` : '빗썸 응답 기다리는 중'}) · 빗썸 앱에서 직접 파세요: ${pos.market.slice(4)} ${q}개 시장가`;
+  },
+  // 📏 손절류 매도 측정 (판단엔 안 씀): 신호 → 체결 초(lagS, 실전) · 손절선보다 얼마나 아래서 팔렸나(overStop %, +면 아래)
+  exitMeas(pos, why, avg, now = Date.now()) {
+    const m = {};
+    if (pos.exitFail && STOP_EXITS.has(why)) m.lagS = +((now - pos.exitFail.since) / 1e3).toFixed(1);
+    if ((why === 'stop' || why === 'trailstop') && pos.stop > 0 && avg > 0) m.overStop = +((1 - avg / pos.stop) * 100).toFixed(2);
+    return m;
+  },
+  // 🧹 계좌에 이미 없는 포지션(빗썸 앱에서 직접 판 것): 학습용 정보는 빼고 손익만 '수동 정리'로 기록
+  goneTrade(t, f) {
+    const { at, pid, market, name, entry, exit, pnl, pct, holdMin, mode, auto, opened } = t;
+    return { at, pid, market, name, entry, exit, pnl, pct, why: 'gone', holdMin, mode, auto, opened, gone: true, ...(f?.dust ? { dust: true } : {}) };
   },
 };

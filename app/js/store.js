@@ -13,31 +13,68 @@ export function load(key, fallback) {
     return fallback && typeof fallback === 'object' && !Array.isArray(fallback) ? { ...structuredClone(fallback), ...v } : v;
   } catch { return structuredClone(fallback); }
 }
-// 💾 폰 저장소(약 5MB)가 꽉 차면: 덜 중요한 큰 기록(SIM 채점·예측·대화)을 절반씩 줄이고 다시 저장.
+// 💾 폰 저장소(약 5MB)가 꽉 차면: 화면용 기록(대화·회의·결재·매도 회의)의 오래된 20%부터 줄이고 다시 저장.
+//  그래도 모자라면 학습 기록(예측·SIM 채점)을 줄이되 바닥(예측 800 · SIM 1000건) 밑으로는 안 줄임 (학습 표본 지킴).
 //  그래도 안 되면 메모리에 두고(앱을 켜 둔 동안은 최신 값으로 읽힘) 옛 값은 지워 헷갈리지 않게 함.
-export const SHRINK = ['simcal', 'preds', 'console', 'meetings', 'sellmeets', 'asks'];
-export const storeIssue = { quota: 0 };
+//  🚨 보유 기록(state)을 못 저장하면 storeIssue.stateFail → 새로 안 삼 (engine.block) + 알림
+export const SHRINK = ['console', 'meetings', 'asks', 'sellmeets'];
+export const SHRINK_FLOOR = { preds: 800, simcal: 1000 };
+export const SHRINK_CUT = 0.2, SHRINK_TRIES = 16;
+export const storeIssue = { quota: 0, stateFail: 0 };
 const KEEP_OLD = new Set(['state', 'settings', 'journal']);
-function shrinkOne(skip) {
-  let best = null, size = 0;
-  for (const k of SHRINK) {
-    if (k === skip) continue;
-    const r = ls.getItem('pt.' + k); if (r && r.length > size) { size = r.length; best = k; }
-  }
-  if (!best || size < 2000) return false;
-  try { const a = JSON.parse(ls.getItem('pt.' + best)); if (!Array.isArray(a) || a.length < 2) return false; ls.setItem('pt.' + best, JSON.stringify(a.slice(Math.floor(a.length / 2)))); mem.delete(best); return true; }
-  catch { return false; }
+// 📏 줄인 횟수는 폰에 남김 (앱을 다시 켜도 카드에서 보임): cut 화면용 기록 · learn 학습 기록
+const QLOG = 'pt.quotaLog';
+export function quotaLog() { try { return { cut: 0, learn: 0, ...JSON.parse(ls?.getItem(QLOG) || '{}') }; } catch { return { cut: 0, learn: 0 }; } }
+function bumpQuota(kind, k) { try { const q = quotaLog(); q[kind]++; q.last = new Date().toISOString(); q.lastKey = k; ls.setItem(QLOG, JSON.stringify(q)); } catch { /* 기록용 */ } }
+function trimTo(k, a, keep) { ls.setItem('pt.' + k, JSON.stringify(keep)); mem.delete(k); return a.length > keep.length; }
+const arrOf = k => { try { const a = JSON.parse(ls.getItem('pt.' + k)); return Array.isArray(a) ? a : null; } catch { return null; } };
+// own: 지금 저장하려던 값(배열)도 같은 순서의 후보 — 그 값을 줄이면 { arr, kind } 로 돌려줌
+//  (대화를 저장하다 꽉 차도 대화 자신부터 줄임: 예전엔 자기는 건너뛰어 학습 기록을 줄이거나, 예측 저장이면 예측을 통째로 지웠음)
+function shrinkOne(skip, own = null, ownLen = 0) {
+  const mine = k => k === skip && Array.isArray(own);
+  const big = ks => ks.filter(k => k !== skip || mine(k)).map(k => [k, mine(k) ? ownLen : ls.getItem('pt.' + k)?.length || 0]).sort((x, y) => y[1] - x[1]);
+  const arr = k => mine(k) ? own : arrOf(k);
+  const cut = (kind, k, a, keep) => { if (!(a.length > keep.length)) return false; if (mine(k)) return { arr: keep, kind }; trimTo(k, a, keep); bumpQuota(kind, k); return true; };
+  try {
+    for (const [k, n] of big(SHRINK)) { // 1) 화면용 기록: 큰 것부터 오래된 20%
+      const a = n >= 2000 ? arr(k) : null;
+      const r = a?.length >= 2 && cut('cut', k, a, a.slice(Math.max(1, Math.floor(a.length * SHRINK_CUT))));
+      if (r) return r;
+    }
+    for (const [k] of big(Object.keys(SHRINK_FLOOR))) { // 2) 학습 기록: 바닥보다 많을 때만, 바닥까지
+      const a = arr(k); if (!(a?.length > SHRINK_FLOOR[k])) continue;
+      const max = Math.max(SHRINK_FLOOR[k], Math.floor(a.length * (1 - SHRINK_CUT))), q = RETENTION[k]?.bySrc; // 예측은 출처별 몫을 같은 비율로 줄임 (점수판만 몽땅 줄지 않게)
+      const keep = q ? capBySource(a, Object.fromEntries(Object.entries(q).map(([s, x]) => [s, Math.floor(x * max / RETENTION[k].max)])), max) : a.slice(-max);
+      const r = cut('learn', k, a, keep); if (r) return r;
+    }
+  } catch { /* 못 줄임 */ }
+  return false;
 }
 export function save(key, value) {
-  const raw = JSON.stringify(value);
+  let raw = JSON.stringify(value);
   if (ls) {
-    for (let i = 0; i < 6; i++) {
-      try { ls.setItem('pt.' + key, raw); mem.delete(key); return; }
-      catch { storeIssue.quota++; if (!shrinkOne(key)) break; } // 용량 초과 → 큰 기록 절반 줄이고 다시
+    const cuts = [];
+    for (let i = 0; i < SHRINK_TRIES; i++) {
+      try { ls.setItem('pt.' + key, raw); mem.delete(key); if (key === 'state') storeIssue.stateFail = 0; cuts.forEach(c => bumpQuota(c, key)); return; }
+      catch { // 용량 초과 → 화면용 기록부터 줄이고 다시 (저장하려던 값도 후보)
+        storeIssue.quota++; const r = shrinkOne(key, value, raw.length); if (!r) break;
+        if (r.arr) { value = r.arr; raw = JSON.stringify(value); cuts.push(r.kind); }
+      }
     }
+    if (key === 'state') storeIssue.stateFail ||= Date.now(); // 🚨 앱을 다시 켜면 옛 보유 기록이 읽힘 → 새로 안 삼
     if (!KEEP_OLD.has(key)) try { ls.removeItem('pt.' + key); } catch { /* 그대로 */ } // 보유·설정·거래 일지는 옛 값이라도 남김 (앱을 다시 켰을 때 비면 더 위험)
   }
   mem.set(key, raw);
+}
+// 📏 저장 공간: 키마다 바이트 (아이폰 WebKit: 한글 등이 섞인 글은 글자당 2바이트, 아니면 1바이트) vs 약 5MiB
+export const QUOTA_BYTES = 5 * 1024 * 1024;
+export const strBytes = s => (/[^\u0000-\u00ff]/.test(s) ? 2 : 1) * s.length;
+export function storeUsage(store = ls) {
+  const keys = [];
+  if (typeof store?.key === 'function') for (let i = 0; i < store.length; i++) { const k = store.key(i); if (k == null) continue; const v = store.getItem(k) || ''; keys.push({ k: k.replace(/^pt\./, ''), bytes: strBytes(k) + strBytes(v) }); }
+  keys.sort((a, b) => b.bytes - a.bytes);
+  const total = keys.reduce((s, x) => s + x.bytes, 0);
+  return { total, quota: QUOTA_BYTES, pct: Math.round(total / QUOTA_BYTES * 100), keys, mem: [...mem.keys()], ...quotaLog(), stateFail: storeIssue.stateFail };
 }
 
 export const DEFAULT_SETTINGS = {
@@ -240,20 +277,39 @@ export const saveState = s => save('state', s);
 // 보관 정책: Munder Difflin RetentionPolicy 형식 (why 는 그 숫자인 이유)
 export const RETENTION = {
   console: { id: 'console', label: '직원 대화', kind: 'bytes', max: 200_000, why: '폰 저장 공간(약 5MB)을 다른 기록과 나눠 쓰므로 대화는 최근 200KB, 대략 며칠 치만 남깁니다.' },
-  journal: { id: 'journal', label: '거래 일지', kind: 'count', max: 1000, why: '성적 계산에 필요한 만큼. 하루 4회면 8개월 치입니다.' },
-  preds: { id: 'preds', label: '예측 채점', kind: 'count', max: 3000, why: '확신도·직원 성적표 채점 표본. 하루 약 40건이면 두 달 치입니다.' },
+  journal: { id: 'journal', label: '거래 일지', kind: 'count', max: 1000, why: '성적 계산에 필요한 만큼. 하루 4회면 8개월 치입니다. 긴 글(직원 의견·논리·토론)은 최근 100건만 다 남기고 그 전은 앞 40자(점수)만.' },
+  // 📊 출처별 몫: 회의마다 후보 3개 × (점수판 1 + 직원 기록 5~6) ≈ 18건이 쌓여, 한 통으로 자르면 점수판이 약 490건(4일)뿐이던 문제.
+  //  몫을 넘은 출처는 그 출처의 가장 오래된 것부터 지움. 나머지 자리는 점수판(TEAM): 스캘핑이면 약 1,140건(회의 하루 40번 기준 약 9일)
+  //  민재·기찬·영민 240 (💸 AI 최고점 계산이 최근 200건) · 재윤·하준·민재 코드·헌재 160 (🔧 자동 조정이 채점된 120건 + 채점 전 1시간) · 도현·승우 250 · 시완(스윙) 150
+  preds: { id: 'preds', label: '예측 채점', kind: 'count', max: 3000, bySrc: { TARO: 240, NOVA: 240, VIBE: 240, DIANA: 160, TAPE: 160, TARO_CODE: 160, LEVI: 160, ZEN: 250, ACE: 250, SIM: 150 },
+    why: '회의 점수판(TEAM) 약 1,100건 이상 + 직원별 몫. 회의마다 약 18건이 쌓여 점수판은 회의 하루 40번이면 약 9일 치입니다.' },
   lessons: { id: 'lessons', label: '교훈 메모', kind: 'count', max: 400, why: '회상은 최근 교훈 위주로 3개만 쓰므로 200개면 충분합니다.' },
   meetings: { id: 'meetings', label: '회의 기록', kind: 'count', max: 30, why: '회의 다시 보기용. 최근 30번이면 충분합니다.' },
   sellmeets: { id: 'sellmeets', label: '매도 회의 기록', kind: 'count', max: 300, why: '지훈(보유 감시) 매도 회의 성적 채점용.' },
   asks: { id: 'asks', label: '결재 기록', kind: 'count', max: 300, why: '승인·반려 이력 확인용.' },
 };
 
-export function append(key, item) {
+// 📊 출처별 몫(quota: { src: 최대 건수 })으로 자르기: 몫이 있는 출처는 최신부터 몫까지, 나머지 출처(TEAM 등)는 max 에서 남은 자리만큼 최신부터. 순서는 그대로
+export function capBySource(arr, quota, max) {
+  const n = {}, keep = new Array(arr.length);
+  let used = 0;
+  for (let i = arr.length - 1; i >= 0; i--) {
+    const s = arr[i]?.src;
+    if (quota[s] == null) { keep[i] = null; continue; }
+    keep[i] = (n[s] = (n[s] || 0) + 1) <= quota[s] && used < max;
+    if (keep[i]) used++;
+  }
+  let room = max - used;
+  for (let i = arr.length - 1; i >= 0; i--) if (keep[i] === null) keep[i] = room-- > 0;
+  return arr.filter((_, i) => keep[i]);
+}
+// prep(arr): 새 항목을 넣은 뒤 · 자르기 전에 고칠 것 (예: 거래 일지 오래된 긴 글 줄이기)
+export function append(key, item, prep) {
   const arr = load(key, []);
   arr.push(item);
+  prep?.(arr);
   const policy = RETENTION[key] || { id: key, label: key, kind: 'count', max: 500, why: '기본 상한' };
-  const plan = planTrim(arr.map(x => ({ bytes: JSON.stringify(x).length + 1 })), policy);
-  const kept = arr.slice(plan.drop);
+  const kept = policy.bySrc ? capBySource(arr, policy.bySrc, policy.max) : arr.slice(planTrim(arr.map(x => ({ bytes: JSON.stringify(x).length + 1 })), policy).drop);
   save(key, kept);
   return kept;
 }

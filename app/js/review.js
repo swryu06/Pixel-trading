@@ -55,11 +55,11 @@ const twoPropZ = (h1, n1, h2, n2) => {
 };
 
 // 지난 복기 뒤 새로 끝난 거래 (중복 없이)
-export const newTrades = (st = reviewState(), list = trades()) => list.filter(t => t.mode !== 'hand' && t.at > (st.last || ''));
+export const newTrades = (st = reviewState(), list = trades()) => list.filter(t => t.mode !== 'hand' && !t.gone && t.at > (st.last || '')); // 🧹 '수동 정리'는 복기에 안 씀
 
 // 거래 조건별 누적 통계 (코드 계산). 각 줄: 그 조건에 해당한 거래 vs 나머지
 export function tradeRows(list = trades()) {
-  const ts = list.filter(t => t.mode !== 'hand' && Number.isFinite(t.pct));
+  const ts = list.filter(t => t.mode !== 'hand' && !t.gone && Number.isFinite(t.pct));
   const conds = [];
   const add = (id, label, f) => conds.push({ id, label, f });
   for (const [k, ko] of Object.entries(SIT_KO)) add(`sit:${k}`, `${ko}에 산 거래`, t => (t.sit || []).includes(k));

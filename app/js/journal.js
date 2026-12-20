@@ -1,17 +1,31 @@
 // 거래 일지 · 예측 채점 · 교훈 메모리
 import { load, save, append } from './store.js';
 import { exitWalk, exitWhy, exitStyles } from './analog.js';
-import { ghosts, addGhost } from './autopsy.js';
+import { ghosts, addGhost, PROT_GHOST } from './autopsy.js';
 import { simTrade } from './backtest.js';
 
 export const trades = () => load('journal', []);
 export const preds = () => load('preds', []);
 export const lessons = () => load('lessons', []);
 
-export function logTrade(t) { append('journal', t); }
+// 💾 거래 일지 긴 글: 최근 full 건만 다 남기고, 그 전 거래는 직원 의견(views)·논리(thesis)·무효화(invalidation)를 앞 cut 자만
+//  (📚 복기는 의견 앞 'N점'과 새 거래의 앞 50자만, 부검·학습·측정은 숫자만 읽음. 한글은 폰 저장소에서 글자당 2바이트)
+export const JOURNAL_TEXT = { full: 100, cut: 40 };
+const clip = (s, n) => typeof s === 'string' && s.length > n ? [...s].slice(0, n).join('') : s;
+export function compactTrade(t, n = JOURNAL_TEXT.cut) {
+  if (!t || typeof t !== 'object') return t;
+  const v = t.views && typeof t.views === 'object' ? Object.fromEntries(Object.entries(t.views).map(([a, x]) => [a, clip(x, n)])) : t.views;
+  const ch = clip(t.thesis, n) !== t.thesis || clip(t.invalidation, n) !== t.invalidation || (v !== t.views && Object.keys(v).some(a => v[a] !== t.views[a]));
+  return ch ? { ...t, ...(t.thesis !== undefined ? { thesis: clip(t.thesis, n) } : {}), ...(t.invalidation !== undefined ? { invalidation: clip(t.invalidation, n) } : {}), ...(v !== undefined ? { views: v } : {}) } : t;
+}
+export const compactOld = (arr, full = JOURNAL_TEXT.full) => { for (let i = 0; i < arr.length - full; i++) arr[i] = compactTrade(arr[i]); return arr; };
+export function logTrade(t) { append('journal', t, compactOld); }
 export function addLesson(l) { append('lessons', { id: 'L' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...l }); }
 
-export function recordPrediction(p) { append('preds', { ...p, ret: null, hit: null }); }
+// 💾 코인 한글 이름(name)은 안 남김: 예측 기록이 한글 없이 영어·숫자만이면 폰 저장소에서 절반 크기 (보여 줄 땐 market 으로 찾음)
+//  예전 기록의 name 도 저장할 때 지움: 한 줄이라도 한글이 남으면 통째로 2바이트 (출처별 몫이라 오래된 도현·승우·시완 줄은 오래 남음)
+const noName = arr => { for (const p of arr) if (p && typeof p === 'object' && 'name' in p) delete p.name; return arr; };
+export function recordPrediction(p) { const { name, ...r } = p; append('preds', { ...r, ret: null, hit: null }, noName); }
 
 // 🧠 교훈 무게: 비슷한 교훈(같은 결과 + 태그 하나 이상 겹침)이 LESSON_FIRM번 이상 쌓여야 '반복 확인', 그전엔 '참고'
 //    (거래 몇 번으로 만든 메모가 판단을 뒤집는 과적합 방지)
@@ -51,7 +65,7 @@ export function lessonGrade(l, scores = lessonScores(), base = tradeAvg()) {
   const avg = +(x.sum / x.n).toFixed(2);
   return { n: x.n, avg, retired: x.n >= LESSON_SCORE.min && avg < 0 && avg < (base ?? 0) };
 }
-export function tradeAvg(n = 50) { const ts = trades().slice(-n).filter(t => Number.isFinite(t.pct)); return ts.length ? ts.reduce((s, t) => s + t.pct, 0) / ts.length : null; }
+export function tradeAvg(n = 50) { const ts = trades().slice(-n).filter(t => Number.isFinite(t.pct) && !t.gone); return ts.length ? ts.reduce((s, t) => s + t.pct, 0) / ts.length : null; }
 const alive = (ls, sc, base) => ls.filter(l => !lessonGrade(l, sc, base).retired);
 // 비슷한 상황의 교훈 3개: 같은 코인 +2, 상황 태그 겹침 +1씩, 분위기 태그는 +0.25 (분위기만 같으면 안 꺼냄). 반복 확인된 교훈을 앞에
 export function recall(market, tags = []) {
@@ -185,7 +199,7 @@ export async function scoreSellMeets(api, now = Date.now(), cfg = {}) {
   const due = ms.filter(m => !m.code && (need20(m) || needRp(m)) && now - Date.parse(m.at) >= SELL_SCORE_MIN * 60e3);
   if (!due.length) return 0;
   const slip = (cfg.slippagePct || 0) / 100, raw = {}, byPid = {};
-  for (const t of trades()) if (t.pid) byPid[t.pid] = t;
+  for (const t of trades()) if (t.pid && !t.gone) byPid[t.pid] = t; // 🧹 '수동 정리'(계좌에 이미 없음)는 실제 판 값을 몰라 채점에 안 씀
   const candles = mk => (raw[mk] ??= Promise.resolve().then(() => api.candles(mk, 1, 200)).then(cs => cs || [], () => null)); // 코인마다 한 번만 받음 (못 받으면 다음에)
   const bars = async mk => (await candles(mk))?.map(k => ({ t: String(k.candle_date_time_kst).replace(' ', 'T'), open: +k.opening_price, high: +k.high_price, low: +k.low_price, close: +k.trade_price })).sort((a, b) => a.t < b.t ? -1 : 1);
   let n = 0;
@@ -348,14 +362,17 @@ export function fillMeas({ planPx, spM, ob, avg, stopPct }) {
 // 📏 측정 카드: 새 기록(호가 차이 · 회의→체결 차이 · 빠른 감시 최고가)이 있는 거래가 minN건 넘으면 보여 줌
 //  호가 차이 ÷ 손절 폭 · 회의→체결 차이 ÷ 손절 폭(🔬 눌림 매수는 일부러 아래서 사서 뺌) 구간별 평균 수익률(수수료 포함),
 //  추적 손절 · 더 들고 가기 매도의 반납(최고가 − 판 값, 산 값 대비 %): 빠른 감시 최고가 기준 vs 5초 점검 최고가 기준
-export const MEAS = { minN: 10, last: 300, spCut: [0.1, 0.25], driftCut: 0.3 };
+//  🚨 손절류 매도(실전): 신호 → 체결 초(lagS) · 손절선보다 아래서 팔린 %(overStop) — slowS초 넘게 걸린 건수
+export const MEAS = { minN: 10, last: 300, spCut: [0.1, 0.25], driftCut: 0.3, slowS: 30 };
 export function measureStats(mode, list = trades()) {
   const fin = Number.isFinite, ts = list.filter(t => t.mode === mode && fin(t.pct) && (fin(t.spR) || fin(t.drift) || fin(t.wsPk))).slice(-MEAS.last);
   const g = (xs, f = t => t.pct) => ({ n: xs.length, avg: xs.length ? +(xs.reduce((s, t) => s + f(t), 0) / xs.length).toFixed(2) : null });
   const [a, b] = MEAS.spCut, c = MEAS.driftCut, sp = ts.filter(t => fin(t.spR));
   const dr = ts.filter(t => fin(t.drift) && t.stopPct0 > 0 && !t.px0), dR = t => t.drift / t.stopPct0;
   const tr = ts.filter(t => (t.why === 'trailstop' || t.restWhy === 'trailstop' || t.ran) && fin(t.wsPk) && fin(t.maxPct) && t.entry > 0 && t.exit > 0), ex = t => (t.exit / t.entry - 1) * 100;
-  return { n: ts.length, show: ts.length >= MEAS.minN,
+  const so = list.filter(t => t.mode === mode && (fin(t.lagS) || fin(t.overStop))).slice(-MEAS.last), lg = so.filter(t => fin(t.lagS)), ov = so.filter(t => fin(t.overStop));
+  const stops = { n: so.length, lag: g(lg, t => t.lagS).avg, lagMax: lg.length ? Math.max(...lg.map(t => t.lagS)) : null, slow: lg.filter(t => t.lagS >= MEAS.slowS).length, over: g(ov, t => t.overStop).avg, overMax: ov.length ? Math.max(...ov.map(t => t.overStop)) : null };
+  return { n: ts.length, show: ts.length >= MEAS.minN, stops,
     sp: [g(sp.filter(t => t.spR < a)), g(sp.filter(t => t.spR >= a && t.spR <= b)), g(sp.filter(t => t.spR > b))],
     drift: [g(dr.filter(t => dR(t) <= -c)), g(dr.filter(t => Math.abs(dR(t)) < c)), g(dr.filter(t => dR(t) >= c))],
     give: { n: tr.length, ws: g(tr, t => Math.max(t.wsPk, t.maxPct) - ex(t)).avg, tick: g(tr, t => t.maxPct - ex(t)).avg } };
@@ -532,6 +549,7 @@ export const OUTCOME_LABEL = {
   confirm: ['⏳ 확인 매수 취소', '꼭대기 위험이 있어 확인하는 동안 밀림'],
   block: ['한도·시간', '하루 한도·보유 한도·시간 때문에 막힘'], size: ['금액 너무 작음', '계산한 주문 금액이 최소 주문(또는 찔끔 매수 방지 최소 크기)보다 작음'],
   cash: ['💸 현금 부족', '현금으로 최소 매수 크기도 못 채워 회의를 열지 않음 (AI 0원)'], autopsy: ['🔬 부검 규칙', '손실 부검 규칙(백테스트 통과)에 걸려 안 삼'],
+  protect: ['🛡 보호 장치', '연속 손실·며칠 낙폭이라 정기 분석을 쉼 (AI 0원)'],
 };
 export function addOutcome(reason, meet = null) { append('outcomes', { at: Date.now(), reason, ...(meet ? { meet } : {}) }); }
 // 회의(AI 팀 분석까지 간 것) → 매수 전환율. meet: { picks:[{m, pWin, ev, team, trend1h, rsi}], regime }
@@ -588,11 +606,11 @@ export function recordSimScalp(snap, at = new Date().toISOString()) {
   const picked = new Set((snap.picks || []).map(p => p.market));
   const add = (snap.sim || []).filter(s => s.price && s.stopPct).map(s => {
     const r = s.stopMap?.rows?.find(x => x.stop === s.stopMap.recommend) || s.stopMap?.rows?.find(x => x.stop >= s.stopPct) || null;
-    return { at, market: s.market, name: s.name, price: s.price, stop: s.stopPct, pNoise: r ? (r.pNoiseRaw ?? r.pNoise20) : null,
+    return { at, market: s.market, price: s.price, stop: s.stopPct, pNoise: r ? (r.pNoiseRaw ?? r.pNoise20) : null, // 💾 한글 이름은 안 남김 (저장소 절반)
       bo: !!(s.breakout && !s.breakout.late), weather: s.weather?.tier || null, hot: !!(s.hot && !s.top), picked: picked.has(s.market), ret30: null, hit20: null, hit30: null,
       ...(s.knn ? { anP: s.knn.pWin, anEv: s.knn.ev, anBase: s.knn.baseEv, tgt: s.targetPct, rt: s.rtPct, anNet: null } : {}) };
   });
-  if (add.length) save('simcal', [...simcal(), ...add].slice(-SIMCAL.keep));
+  if (add.length) save('simcal', noName([...simcal(), ...add].slice(-SIMCAL.keep)));
   return add.length;
 }
 export async function scoreSimScalp(api, now = Date.now()) {
@@ -690,7 +708,7 @@ export function hodlCompare(eqNow, btcNow, h = load('hodl', null)) {
 // ⚠ 산 직후 바로 손절된 거래(10분 안 손절)의 공통 상황 태그: 태그별 비율이 전체보다 gapPct%p 넘게 높으면 위험 태그
 export const SIT_KO = { surge: '30분 새 +1% 넘게 오름', far_vwap: '1시간 평균가보다 0.8% 넘게 위', overheat: '5분봉 RSI 68 이상', breakout: '박스 돌파', late_breakout: '늦은 돌파', trend_down_1h: '1시간 하락 추세', none: '특이 상황 없음' };
 export function quickStops(mode, P = { quickMin: 10, minN: 8, gapPct: 15 }) {
-  const ts = trades().filter(t => t.mode === mode && t.scalp !== false && Number.isFinite(t.holdMin)).slice(-300);
+  const ts = trades().filter(t => t.mode === mode && !t.gone && t.scalp !== false && Number.isFinite(t.holdMin)).slice(-300);
   const quick = t => (t.why === 'stop' || t.why === 'trailstop') && t.holdMin <= P.quickMin && t.pnl < 0;
   const all = { n: ts.length, q: ts.filter(quick).length };
   all.rate = all.n ? Math.round(all.q / all.n * 100) : null;
@@ -716,7 +734,7 @@ const KEEP_ON = new Set(['meet', 'manual', 'old']);
 const isType = (t, k) => k === 'probe' ? !!t.probe : k === 'scout' ? !!t.scout : (t.via || 'old') === k;
 const sinceOf = (k, st) => st[k]?.reset || 0;
 export function entryStats(mode, now = Date.now()) {
-  const st = load('entryOff', {}), ts = trades().filter(t => t.mode === mode);
+  const st = load('entryOff', {}), ts = trades().filter(t => t.mode === mode && !t.gone);
   const keys = [...new Set([...ts.map(t => t.via || 'old'), ...(ts.some(t => t.probe) ? ['probe'] : []), ...(ts.some(t => t.scout) ? ['scout'] : [])])];
   return keys.map(k => {
     const all = ts.filter(t => isType(t, k)), a = all.filter(t => Date.parse(t.at) > sinceOf(k, st)).slice(-ENTRY.recent), gh = st[k]?.until ? offGhosts(k, mode, st[k]) : [];
@@ -746,11 +764,45 @@ export function entryOff(cfg, k, now = Date.now(), ghost = null) {
     if (gt != null) { st[k] = { ...st[k], until: now + 86400e3, why: `${String(st[k].why || '').replace(/ · 쉬는 동안.*$/, '')} · 쉬는 동안 막힌 ${gs.length}건도 평균 ${gAvg}%` }; save('entryOff', st); return off(); } // 👻 여전히 확실히 나쁨 → 하루 더
     st[k] = { reset: st[k].until }; save('entryOff', st); // 유령이 모자람 → 예전처럼 쉬는 기간 끝에 다시 켜고 새로 채점
   }
-  const a = trades().filter(t => t.mode === cfg.mode && isType(t, k) && Date.parse(t.at) > sinceOf(k, st)).slice(-ENTRY.recent);
+  const a = trades().filter(t => t.mode === cfg.mode && !t.gone && isType(t, k) && Date.parse(t.at) > sinceOf(k, st)).slice(-ENTRY.recent);
   if (a.length < ENTRY.minN) return null;
   const xs = a.map(t => t.pct || 0), avg = +(xs.reduce((s, x) => s + x, 0) / a.length).toFixed(2);
   if (!(tOf(xs) < ENTRY.offT)) return null; // 평균이 마이너스여도 흔들림 안이면 유지
   st[k] = { until: now + ENTRY.offDays * 86400e3, at: now, why: `최근 ${a.length}번 평균 ${avg}%` };
   save('entryOff', st);
   return off();
+}
+// 🛡 보호 장치 성적: 규칙이 막은 순간(자동으로 풀린 뒤엔 '막았을' 순간)마다 👻 유령을 남겨 1시간 뒤 1분봉으로 채점 (비용 뺌)
+//  연속 손실·며칠 낙폭은 그때 시세 1등 후보, 쿨다운·자주 잃는 코인은 그 코인을 샀다면. 규칙마다 최근 PROT.recent건 중
+//  채점된 게 PROT.minN건 이상이고 평균이 플러스(t > 0)면 그 규칙을 자동으로 풂. 풀린 동안에도 유령은 계속 쌓여 평균이 마이너스(t < 0)가 되면 다시 켬
+export const PROT = { minN: 30, recent: 60, everyMin: 15 };
+export const PROT_LABEL = { streak: '연속 손실 쉬기', cool: '손실 코인 쿨다운', week: '자주 잃는 코인', dd: '며칠 낙폭' };
+const protMode = m => (m === 'live' || m === 'hand' ? m : 'dry');
+const protPct = (rule, m, gs) => gs.filter(g => g.kind === 'protect' && g.type === rule && protMode(g.mode) === m && Number.isFinite(g.pct)).slice(-PROT.recent).map(g => g.pct);
+const meanOf = xs => xs.reduce((s, x) => s + x, 0) / xs.length;
+// 👻 기록 (g: engine.ghostOf 결과, 없으면 안 남김 · 같은 코인·같은 규칙은 30분에 한 번). off: 풀린 규칙이 '막았을' 순간
+export function protGhost(g, rule, off = false, now = Date.now()) { return g && g.mode !== 'hand' ? addGhost({ ...g, kind: 'protect', type: rule, ...(off ? { off: 1 } : {}) }, now, PROT_GHOST) : null; }
+// 막은 횟수 (연속 손실·며칠 낙폭: 건너뛴 정기 분석 · 쿨다운·자주 잃는 코인: 회의 후보에서 뺀 횟수)
+export function protCount(rule, mode) { const c = load('protN', {}), m = protMode(mode); (c[m] ||= {})[rule] = (c[m][rule] || 0) + 1; save('protN', c); }
+// 지금 풀린 규칙 { off: { streak: true, ... }, changed: [{ rule, off, at, n, avg }] } — 판단할 때 상태를 저장
+export function protState(cfg, now = Date.now(), gs = ghosts(PROT_GHOST)) {
+  const m = protMode(cfg.mode), all = load('protOff', {}), st = all[m] || {}, changed = [];
+  if (cfg.protectAuto === false) return { off: {}, changed };
+  for (const rule of Object.keys(PROT_LABEL)) {
+    const xs = protPct(rule, m, gs); if (xs.length < PROT.minN) continue;
+    const t = tOf(xs), was = !!st[rule]?.off;
+    if ((!was && t > 0) || (was && t < 0)) { st[rule] = { off: !was, at: now, n: xs.length, avg: +meanOf(xs).toFixed(2) }; changed.push({ rule, ...st[rule] }); }
+  }
+  if (changed.length) { all[m] = st; save('protOff', all); }
+  return { off: Object.fromEntries(Object.keys(PROT_LABEL).filter(r => st[r]?.off).map(r => [r, true])), changed };
+}
+export const protOff = (cfg, now = Date.now()) => protState(cfg, now).off;
+// 🛡 카드: 규칙마다 막은 횟수 · 유령(샀다면) 평균 % · 지금 상태
+export function protStats(mode, gs = ghosts(PROT_GHOST)) {
+  const m = protMode(mode), st = load('protOff', {})[m] || {}, cnt = load('protN', {})[m] || {};
+  return Object.entries(PROT_LABEL).map(([rule, label]) => {
+    const mine = gs.filter(g => g.kind === 'protect' && g.type === rule && protMode(g.mode) === m), xs = protPct(rule, m, gs);
+    return { rule, label, blocked: cnt[rule] || 0, ghosts: mine.length, wait: mine.filter(g => !Number.isFinite(g.pct) && !g.failed).length,
+      n: xs.length, avg: xs.length ? +meanOf(xs).toFixed(2) : null, t: xs.length >= 2 ? +tOf(xs).toFixed(2) : null, off: !!st[rule]?.off, at: st[rule]?.at || null };
+  });
 }

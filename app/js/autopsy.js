@@ -125,6 +125,7 @@ export function testRule(rule, trades, aut = {}) {
   const ds = [], ps = [], bias = rule.meet ? simBias(trades, aut) : 0;
   let blocked = 0, missed = 0;
   for (const t of trades) {
+    if (t.gone) continue; // 🧹 '수동 정리'(빗썸 앱에서 직접 판 것): 매수 때 정보·실제 판 값이 없어 규칙 시험에 안 씀
     if (t.ghost) { // 👻 막힌 매수: skip 규칙엔 '샀다면' 결과로, 눌림 규칙엔 안 내려와서 못 산 것(0 − 바로 샀다면)으로
       if (rule.dip) { if (t.kind === 'dipmiss' && rule.dip >= t.d && fin(t.base)) { blocked++; if (t.base > 0) missed++; ds.push(-t.base); } continue; }
       if (!rule.skip || t.kind !== 'skip') continue;
@@ -174,12 +175,16 @@ export function autCheck(t, st = autRules()) {
 }
 
 // 👻 막힌 매수 기록 (최대 300건). g: { kind: skip(부검 규칙)|dipmiss(눌림 안 옴)|entry(유형 쉼), market, price, stopPct, targetPct, mode, ent, sit, ids, d, type, pre }
-export const ghosts = () => load('autGhost', []);
-export function addGhost(g, now = Date.now()) {
+//  🛡 보호 장치 유령(kind protect, type: streak|cool|week|dd)은 따로 'protGhost'에 규칙마다 최근 PROT_KEEP건 (부검 규칙 증거를 밀어내지 않게)
+export const PROT_GHOST = 'protGhost', PROT_KEEP = 80;
+export const ghosts = (key = 'autGhost') => load(key, []);
+const keepPer = (a, n) => { const c = {}, out = []; for (let i = a.length - 1; i >= 0; i--) if ((c[a[i].type] = (c[a[i].type] || 0) + 1) <= n) out.push(a[i]); return out.reverse(); };
+export function addGhost(g, now = Date.now(), key = 'autGhost') {
   if (!g?.market || !(g.price > 0) || !(g.stopPct > 0) || !(g.targetPct > 0)) return null;
-  const x = { at: now, ...g }, gs = ghosts();
+  const x = { at: now, ...g }, gs = ghosts(key);
   if (gs.some(y => y.market === x.market && y.kind === x.kind && y.type === x.type && !y.pre === !x.pre && Math.abs(x.at - y.at) < AUT.after * 60e3)) return null; // 같은 코인·같은 이유는 30분에 한 번
-  save('autGhost', gs.concat([x]).slice(-AUT.ghostKeep));
+  const all = gs.concat([x]);
+  save(key, key === PROT_GHOST ? keepPer(all, PROT_KEEP) : all.slice(-AUT.ghostKeep));
   return x;
 }
 // 샀다면: 실제 거래 부검과 같은 1분봉 재시뮬 − 재시뮬 보정(bias). sim: 보정 전 (눌림 규칙끼리 비교용)
@@ -204,11 +209,24 @@ export function ghostStat(id, st = autRules(), gs = ghosts()) {
   return { n: xs.length, scored: sc.length, avg: sc.length ? +avg(sc).toFixed(2) : null };
 }
 
+// 👻 막힌 매수 채점: 최대 보유(60분) 지난 것만 몇 개씩 (코인 1분봉 한 번). 돌려줌: 채점 반영한 유령 목록
+async function scoreGhosts(api, key, rtPct, bias, { now, max, wait }) {
+  const todo = ghosts(key).filter(g => !fin(g.sim) && !g.failed && now - g.at >= (SCALP.maxMin + 5) * 60e3).slice(0, max);
+  for (const g of todo) {
+    try { Object.assign(g, scoreGhost(g, normCandles(await api.candles(g.market, 1, 200, kstTo(g.at + (SCALP.maxMin + 2) * 60e3))), rtPct, bias)); }
+    catch { g.tries = (g.tries || 0) + 1; }
+    if (!fin(g.sim) && g.tries >= AUT.ghostTries) g.failed = 1;
+    if (wait) await new Promise(r => setTimeout(r, wait));
+  }
+  const gs = ghosts(key); // 채점하는 사이 새로 막힌 것도 살림
+  if (todo.length) { for (const g of todo) { const i = gs.findIndex(y => y.at === g.at && y.market === g.market && y.kind === g.kind && y.type === g.type); if (i >= 0) gs[i] = g; } save(key, gs); }
+  return gs;
+}
 // 엔진에서 부르기: 매도 35분 지난 거래를 몇 개씩 부검 → 규칙 다시 시험. 돌려줌: { done, added, dropped }
 export async function autopsyRun(api, trades, rtPct, { now = Date.now(), max = AUT.perRun, wait = 120, mode } = {}) {
   // 예전 방식(v) 부검은 다시 함 (새 거래 부검이 먼저). 다시 하다 1분봉을 못 받으면 예전 부검을 그대로 두고(눌림 결과만 뺌: 예전 체결 기준이 낙관적) 다시 안 함
   const redo = a => a && !a.failed && (a.v || 1) < AUT.v && a.redo !== AUT.v;
-  const aut = autLog(), due = trades.filter(t => t.entry > 0 && fin(t.pct) && t.mode !== 'hand' && now - Date.parse(t.at) >= AUT.waitMin * 60e3);
+  const aut = autLog(), due = trades.filter(t => t.entry > 0 && fin(t.pct) && t.mode !== 'hand' && !t.gone && now - Date.parse(t.at) >= AUT.waitMin * 60e3);
   // 기록이 꽉 찼으면(300건) 남은 가장 오래된 기록보다 새 거래만 (지운 옛 거래를 다시 부검하고 또 지우느라 새 거래·다시 하기가 밀리던 것)
   const rows = Object.values(aut), full = rows.length >= AUT.keep, oldest = full ? rows.reduce((m, r) => (r.at < m ? r.at : m), '\uffff') : '';
   const fresh = due.filter(t => !aut[autKey(t)] && (!full || t.at > oldest));
@@ -228,16 +246,8 @@ export async function autopsyRun(api, trades, rtPct, { now = Date.now(), max = A
   for (const k of ks.slice(0, Math.max(0, ks.length - AUT.keep))) delete aut[k];
   if (todo.length) save('autopsy', aut);
   const last = trades.slice(-AUT.last), bias = simBias(last, aut);
-  // 👻 막힌 매수 채점: 최대 보유(60분) 지난 것만 몇 개씩 (코인 1분봉 한 번)
-  const gtodo = ghosts().filter(g => !fin(g.sim) && !g.failed && now - g.at >= (SCALP.maxMin + 5) * 60e3).slice(0, max);
-  for (const g of gtodo) {
-    try { Object.assign(g, scoreGhost(g, normCandles(await api.candles(g.market, 1, 200, kstTo(g.at + (SCALP.maxMin + 2) * 60e3))), rtPct, bias)); }
-    catch { g.tries = (g.tries || 0) + 1; }
-    if (!fin(g.sim) && g.tries >= AUT.ghostTries) g.failed = 1;
-    if (wait) await new Promise(r => setTimeout(r, wait));
-  }
-  const gs = ghosts(); // 채점하는 사이 새로 막힌 것도 살림
-  if (gtodo.length) { for (const g of gtodo) { const i = gs.findIndex(y => y.at === g.at && y.market === g.market && y.kind === g.kind); if (i >= 0) gs[i] = g; } save('autGhost', gs); }
+  const gs = await scoreGhosts(api, 'autGhost', rtPct, bias, { now, max, wait });
+  await scoreGhosts(api, PROT_GHOST, rtPct, bias, { now, max, wait }); // 🛡 보호 장치 유령도 같은 방식으로
   const old = autRules(), prev = old.active || [], ev = evalRules(withGhosts(last, gs, mode), aut, prev);
   ev.since = Object.fromEntries(ev.active.map(id => [id, old.since?.[id] || now])); // 규칙을 켠 시각 (카드: 그 뒤 막은 매수)
   save('autRules', ev);

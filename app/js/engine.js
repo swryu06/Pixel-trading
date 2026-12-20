@@ -10,7 +10,7 @@ import { runResearch, reflect, reflectReq, scoreNeed, recheckWait, waitReview, r
 import { SELL, CHOICES, DECISION_LABEL, kindOf, softSignal, normalize, ACT_SELLS, sellTooEarly, weakSoft, keptTooLong } from './sellmeet.js';
 import { bookImbalance } from './ta.js';
 import { phase, toHM, addExtra, endExtra } from './schedule.js';
-import { entryBlock, sizePlan, checkExit, roundTripPct, protectBlock, coinProtect, cashNeed } from './risk.js';
+import { entryBlock, sizePlan, checkExit, roundTripPct, protectBlock, coinProtect, cashNeed, protectHits, coinHits, protectTrades } from './risk.js';
 import { Broker, RECON, isOldIntent } from './broker.js';
 import { SCALP, isScalp, breakoutNow, HOT_MULT } from './sim.js';
 import { normCandles } from './ta.js';
@@ -389,8 +389,10 @@ export class Engine {
     this.pollReflect().catch(() => {});
     if (this.cfg.autopsy !== false && Date.now() - (this.autPolled || 0) > AUT.everyMin * 60e3) { this.autPolled = Date.now(); this.autopsyMaybe().catch(() => {}); }
     if (Date.now() - (this.reviewPolled || 0) > 5 * 60e3) { this.reviewPolled = Date.now(); this.reviewMaybe().catch(() => {}); } // 📚 거래가 뜸해도 2시간 지나면 남은 거래로 복기
-    if (S.storeIssue.quota > (this.quotaSeen || 0)) { this.quotaSeen = S.storeIssue.quota; if (!this.quotaSaid) { this.quotaSaid = true; this.log('💾 폰 저장 공간이 꽉 차서 오래된 SIM 채점·예측·대화 기록을 줄였습니다. 거래 일지·보유 코인은 그대로입니다.'); } }
+    if (S.storeIssue.quota > (this.quotaSeen || 0)) { this.quotaSeen = S.storeIssue.quota; if (!this.quotaSaid) { this.quotaSaid = true; this.log('💾 폰 저장 공간이 꽉 차서 오래된 대화·회의 기록부터 줄였습니다 (예측·SIM 채점은 800·1000건 밑으로 안 줄임). 거래 일지·보유 코인은 그대로입니다 (📏 카드에 저장 공간).'); } }
+    if (S.storeIssue.stateFail && Date.now() - (this.stateFailSaid || 0) > 10 * 60e3) { this.stateFailSaid = Date.now(); this.ui.say('GUARD', '🚨 폰 저장 공간이 꽉 차 보유 코인 기록을 저장하지 못했어요. 앱을 다시 켜면 옛 기록이 읽혀 감시가 빠질 수 있어 새로 사지 않습니다 (보유 감시·매도는 계속). 앱을 끄지 말고 📏 카드에서 저장 공간을 확인해 주세요.'); this.ui.alert?.(); }
     this.brakeTick();
+    this.exitWatch?.(); // 🚨 안 팔리는 손절류 매도 알림 (60초마다 다시)
     const ph = this.ph();
     // 화면이 꺼졌다 켜지면(아이폰은 꺼진 동안 앱이 멈춤) 그 사이를 되짚어 봄
     const prevTick = S.load('lastTick', 0), nowMs = Date.now();
@@ -578,8 +580,10 @@ export class Engine {
   }
   // skipPos: 선발대에 나머지를 채울 때 그 선발대는 '이미 보유'·'동시 보유 수'·'오늘 매수 횟수'에서 뺌
   block(ph, market, skipPos = null, sameTrade = true) {
+    this.protHit = null; // 🛡 막은 게 보호 장치면 { rule, why } (정기 분석이 건너뛴 이유 기록용)
     if (['constrained', 'stopped'].includes(this.brakeLevel)) return `서킷 브레이커 ${BREAKER_WORD[this.brakeLevel]} 단계`;
     if (this.down) return `빗썸 응답 이상 (${this.down.why})`;
+    if (S.storeIssue.stateFail) return '💾 폰 저장 공간이 꽉 차 보유 기록을 저장 못 함 (새로 안 삼)';
     if (market && this.st.reMeet?.market === market) return '🔁 재회의 기다리는 중 (재회의 결론 전엔 이 코인 안 삼)';
     if (market && this.st.upBlock?.[market] > Date.now()) return '업비트 유의·거래지원 종료 공지 (24시간 새로 안 삼)';
     const br = isScalp(this.cfg) && this.cfg.breadth !== false ? breadthBlock(breadthOf(this.brHist)) : '';
@@ -587,8 +591,42 @@ export class Engine {
     const bd = isScalp(this.cfg) && this.cfg.btcGuard !== false ? this.btc15() : null;
     if (bd != null && bd <= BTC_GUARD.dropPct) return `BTC가 15분 사이 ${bd.toFixed(2)}% 급락 중 (회복할 때까지 새로 안 삼)`;
     const st = skipPos ? { ...this.st, positions: this.st.positions.filter(p => p !== skipPos), day: { ...this.st.day, trades: this.st.day.trades - (sameTrade ? 1 : 0) } } : this.st;
-    return entryBlock({ ph, st, cfg: this.cfg, equity: this.equity(), unrealized: this.unrealized(), market })
-      || (ph.phase === 'trade' ? protectBlock(J.trades(), this.cfg, market) : '');
+    const eb = entryBlock({ ph, st, cfg: this.cfg, equity: this.equity(), unrealized: this.unrealized(), market });
+    if (eb || ph.phase !== 'trade') return eb;
+    this.protHit = this.protNow(market).find(h => !h.off) || null; // 지금 모드 거래만 · 👻 성적으로 풀린 규칙은 안 막음
+    return this.protHit?.why || '';
+  }
+  // 🛡 보호 장치: 지금 걸리는 규칙 [{ rule, why, off }] (off: 막았던 순간 샀다면이 비용 빼고 플러스라 자동으로 풀림 → 막지 않고 유령만)
+  protNow(market = '') {
+    if (this.cfg.protect === false) return [];
+    const off = this.protOff();
+    return protectHits(J.trades(), this.cfg, market).map(h => ({ ...h, off: !!off[h.rule] }));
+  }
+  protOff() {
+    const { off, changed } = J.protState(this.cfg);
+    for (const c of changed) this.ui.say('GUARD', c.off ? `🛡 ${J.PROT_LABEL[c.rule]}: 막았던 순간 샀다면 최근 ${c.n}건 평균 +${c.avg}% (비용 뺌)라 이 규칙을 자동으로 풉니다. 풀린 동안에도 계속 채점해서 마이너스가 되면 다시 켭니다.` : `🛡 ${J.PROT_LABEL[c.rule]}: 풀어 둔 동안 '막았을' 순간 최근 ${c.n}건 평균 ${c.avg}%로 마이너스가 되어 다시 켭니다.`);
+    return off;
+  }
+  // 🛡 풀린 규칙 포함 규칙마다 15분에 한 번만 시세 1등 유령 (같은 코인·같은 규칙 유령은 addGhost 가 30분에 한 번)
+  protDue(rule, now = Date.now()) { const m = (this.protAt ||= {}); if (now - (m[rule] || 0) < J.PROT.everyMin * 60e3) return false; m[rule] = now; return true; }
+  // 🛡 연속 손실·며칠 낙폭 유령으로 살 코인: 회의라면 올라갔을 1등 (보유·공지·안 풀린 코인 규칙 빼고)
+  protTop(picks) {
+    const done = protectTrades(J.trades(), this.cfg), off = this.protOff(), ub = this.st.upBlock || {}, now = Date.now();
+    return (picks || []).find(p => !this.st.positions.some(x => x.market === p.market) && !(ub[p.market] > now) && !coinHits(done, p.market, now).some(h => !off[h.rule])) || null;
+  }
+  // 🛡 연속 손실·며칠 낙폭이 정기 분석을 막음: 기록하고, 규칙마다 15분에 한 번 시세만 훑어(AI 0원) 1등 후보를 샀다면을 👻 유령으로
+  async protSkip(ph, hit) {
+    J.addOutcome('protect'); J.protCount(hit.rule, this.cfg.mode);
+    if (this.cfg.mode === 'hand' || this.busy) return [];
+    const due = this.protNow().filter(h => this.protDue(h.rule)); // 같이 걸린 시장 전체 규칙(풀린 것 포함)도 각자 유령
+    if (!due.length) return [];
+    this.busy = true;
+    try {
+      const scanCfg = this.autoOn && this.st.auto.coins?.length ? { ...this.cfg, favorites: this.st.auto.coins, coinMode: 'only' } : this.cfg;
+      const snap = await snapshot(this.api, scanCfg, () => {}, { minutesLeft: ph.minutesLeft, ...(isScalp(this.cfg) ? { hourValue: this.hourValues(), focus: [] } : {}) });
+      const top = this.protTop(snap.picks), g = top ? this.ghostOf(top) : null;
+      return due.map(h => J.protGhost(g, h.rule, h.off)).filter(Boolean);
+    } catch { return []; } finally { this.busy = false; }
   }
   // 결재 카드 닫기: answer 가 있으면 답, 없으면 dismiss
   closeAsk(answer, note = '') {
@@ -614,8 +652,11 @@ export class Engine {
     const block = this.block(ph) || (au?.on && au.maxBuys && au.bought >= au.maxBuys ? `오토 모드 매수 ${au.maxBuys}번을 다 씀` : '')
       || (ph.phase === 'trade' && holdLeft < minHold ? `반납 정리까지 ${holdLeft}분뿐이라 들고 갈 시간이 부족 (최소 ${minHold}분)` : '');
     if (block) {
+      const hit = this.protHit && block === this.protHit.why ? this.protHit : null; // 🛡 연속 손실·며칠 낙폭이 막음
       if (manual) this.ui.say('GUARD', `지금은 분석하지 않습니다: ${block}`);
-      this.st.lastCycle = Date.now(); this.save(); return;
+      this.st.lastCycle = Date.now(); this.save();
+      if (hit) await this.protSkip(ph, hit);
+      return;
     }
     if (!this.llm.ready) { this.ui.say('ACE', '설정에서 Claude 키를 넣어 주세요.'); return; }
     if (this.creditWait() && !manual) { this.st.lastCycle = Date.now(); this.save(); return; }
@@ -628,11 +669,19 @@ export class Engine {
       const snap = await snapshot(this.api, scanCfg, m => this.log(m), { minutesLeft: ph.minutesLeft, ...(scalpNow ? { hourValue: this.hourValues(), focus: this.focus || [] } : {}) });
       this.names = snap.names;
       this.ui.busy('SIM', false);
-      // 🛡 보호 장치: 최근 손실 난 코인은 회의 후보에서 미리 뺌 (AI 비용 아낌)
+      // 🛡 보호 장치: 최근 손실 난 코인은 회의 후보에서 미리 뺌 (AI 비용 아낌, 지금 모드 거래만)
+      //  걸린 코인은 👻 유령으로 '샀다면'을 채점 · 유령 성적으로 풀린 규칙은 빼지 않고 유령만 (다시 켤지 계속 봄)
       if (this.cfg.protect !== false) {
-        const done = J.trades();
-        const cut = snap.picks.map(p => [p, coinProtect(done, p.market)]).filter(([, w]) => w);
-        if (cut.length) { snap.picks = snap.picks.filter(p => !cut.some(([q]) => q === p)); cut.forEach(([, w]) => this.log(w)); }
+        const done = protectTrades(J.trades(), this.cfg), off = this.protOff(), cut = [];
+        for (const p of snap.picks) {
+          const hs = coinHits(done, p.market); if (!hs.length) continue;
+          const g = this.ghostOf(p); for (const h of hs) J.protGhost(g, h.rule, !!off[h.rule]);
+          const h = hs.find(x => !off[x.rule]);
+          if (h) { cut.push(p); J.protCount(h.rule, this.cfg.mode); this.log(h.why); }
+        }
+        if (cut.length) snap.picks = snap.picks.filter(p => !cut.includes(p));
+        // 풀린 연속 손실·며칠 낙폭이 '막았을' 회의: 1등 후보를 샀다면도 같은 방식으로 (15분에 한 번)
+        if (ph.phase === 'trade' && this.cfg.mode !== 'hand') for (const h of this.protNow().filter(x => x.off)) if (this.protDue(h.rule)) { const top = this.protTop(snap.picks); if (top) J.protGhost(this.ghostOf(top), h.rule, true); }
       }
       const ub = this.st.upBlock || {};
       snap.picks = snap.picks.filter(p => !(ub[p.market] > Date.now())); // 업비트 유의·종료 공지 코인은 회의에서 뺌
@@ -1478,6 +1527,8 @@ export class Engine {
   async close(pos, why, px, fraction = 1) {
     // 같은 포지션을 두 번 팔지 않게 (5초마다 도는 점검이 겹칠 수 있음)
     this.closing ||= new Set();
+    if (!this.st.positions.includes(pos) && !this.st.positions.some(p => p.id === pos.id)) return; // 이미 정리됨 (겹친 점검이 늦게 옴): 다시 팔거나 '수동 정리'로 두 번 적지 않게
+    this.exitTrack?.(pos, why); // 🚨 손절류 매도 시작 시각 (실전, 다른 매도가 도는 중이어도): 안 팔리면 30초 뒤 크게 알림
     if (this.closing.has(pos.id)) return;
     // ➕✂ 더 사는 중: 지금 일부만 팔지 않고, 다 산 뒤 다음 점검에서 합친 양을 전부 팖 (절반 익절은 다음 점검에 다시 판단)
     if (pos.adding) {
@@ -1532,15 +1583,15 @@ export class Engine {
       }
       this.st.positions = this.st.positions.filter(p => p.id !== pos.id); pos.closedWhy = why;
       if (f.dust) this.ui.say('WATCH', `${pos.name} 남은 양이 5,000원 미만이라 빗썸에서 팔 수 없어 기록만 정리했습니다.`);
-      const pnl = (f.gone ? 0 : f.proceeds - pos.cost * (f.qty / pos.qty || 1)) + (pos.partPnl || 0);
+      const pnl = (f.gone ? pos.qty * (f.avg || px) * (1 - this.cfg.feePct / 100) - pos.cost : f.proceeds - pos.cost * (f.qty / pos.qty || 1)) + (pos.partPnl || 0); // 🧹 계좌에 이미 없음: 지금 시세로 판 것으로 셈
       const lastPnl = pnl - (pos.partPnl || 0);
       this.st.day.realized += lastPnl;
       const au = this.st.auto;
       if (this.autoOn && !(au.maxBuys && au.bought >= au.maxBuys)) this.st.lastCycle = 0; // 오토 모드: 끝나면 바로 다시 분석
       this.save();
-      const label = EXIT_LABEL[why] || why;
+      const label = f.gone ? EXIT_LABEL.gone : EXIT_LABEL[why] || why;
       const pct = pnl / (pos.origCost || pos.cost) * 100; // 수수료·절반 익절까지 합친 실제 수익률
-      this.ui.say('BLITZ', f.gone ? `${pos.name}은 이미 계좌에 없어서 기록만 정리했습니다.` : `${label}: ${pos.name} ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}% (${Math.round(pnl).toLocaleString()}원, 수수료 포함)`);
+      this.ui.say('BLITZ', f.gone ? `🧹 ${pos.name} ${f.dust ? '찌꺼기 정리' : '이미 계좌에 없음 (빗썸 앱에서 직접 판 것으로 봄)'}: 지금 시세 ${Math.round(f.avg || px).toLocaleString()}원으로 '${label}' ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}% (${Math.round(pnl).toLocaleString()}원) 기록했습니다.` : `${label}: ${pos.name} ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}% (${Math.round(pnl).toLocaleString()}원, 수수료 포함)`);
       this.ui.fx(pnl >= 0 ? 'win' : 'lose');
       if (!f.gone) this.ui.popup?.({ kind: 'sell', name: pos.name, pct: +pct.toFixed(2), pnl: Math.round(pnl), why: label });
       // 매도 회의로 절반 판 거래는 나머지가 규칙(손절·추적·시간)으로 끝나도 '매도 회의 절반'으로 기록 (부검이 회의 거래로 셈, 실제 마지막 이유는 restWhy)
@@ -1550,8 +1601,9 @@ export class Engine {
         opened: new Date(pos.openedAt).toISOString(), stopPct0: pos.initStop ? +((1 - pos.initStop / pos.entry) * 100).toFixed(2) : null, targetPct0: pos.target ? +((pos.target / pos.entry - 1) * 100).toFixed(2) : null, ...(pos.exitStyle ? { exitStyle: pos.exitStyle } : {}), ...(pos.splitDone ? { split: true } : {}),
         ...(pos.px0 ? { px0: pos.px0, t0: pos.t0, ...(pos.dipD ? { dipD: pos.dipD } : {}) } : {}), ...(pos.sp0 ? { sp0: pos.sp0, tp0: pos.tp0 } : {}), ...(pos.nml ? { nml: pos.nml } : {}), ...(pos.kn ? { kn: pos.kn, planSrc: pos.planSrc } : {}), ...(pos.outs ? { outs: [...pos.outs, [Date.now(), +f.avg, +f.qty]] } : {}),
         ...(pos.meas || {}), ...(pos.wsPeak > 0 && pos.entry > 0 ? { wsPk: +((pos.wsPeak / pos.entry - 1) * 100).toFixed(2) } : {}), ...(pos.ran ? { ran: true } : {}) }; // 🔬 부검 기준 (눌림 전 값 · 넓히기 전 손절 · 회의가 팔려던 값) · 📏 측정 (체결 순간 호가 차이 · 회의→체결 차이 · 빠른 감시 최고가)
+      if (!f.gone) Object.assign(trade, this.exitMeas?.(pos, why, f.avg) || {}); // 📏 손절류 매도: 신호→체결 초 · 손절선보다 아래서 팔린 %
       if (!f.gone) { this.addCum(trade); J.logTrade(trade); J.scoreLessons(pos.lessonIds, trade.pct); }
-      else if (pos.partPnl) this.addCum({ at: trade.at, mode: pos.mode, pnl: Math.round(pos.partPnl) }); // 절반 판 뒤 나머지가 계좌에 없음: 앱이 이미 판 절반 손익은 누적에 남김
+      else { const g = this.goneTrade(trade, f); this.addCum(g); J.logTrade(g); } // 🧹 '수동 정리': 오늘 손익·손실 한도·누적·일지는 맞게, 학습(부검·복기·유형 성적)엔 안 씀
       if (!f.gone) this.reviewMaybe().catch(e => this.log(`복기 회의 오류: ${e.message}`));
       if (!f.gone) try { this.tuneMaybe(); } catch (e) { this.log(`자동 조정 오류: ${e.message}`); } // 📚 새 거래가 쌓였으면 승우 복기 회의
       if (!f.gone && this.cfg.tradeReflect === true && this.llm.ready && this.st.day.aiKRW < this.cfg.aiDailyBudgetKRW) { // 거래마다 교훈 한 줄 (예전 방식, 기본 끔: 복기 회의로 대체)
@@ -1561,6 +1613,7 @@ export class Engine {
       // 🔁 다시 시도: 손절처럼 매번 다시 걸리는 이유가 아니어도(회의 매도·유의 공지 등) 10초 뒤 같은 이유로 다시 팖
       if (fraction >= 1) { pos.sellAgain = { why, at: Date.now() }; this.save(); }
       this.ui.say('WATCH', `${pos.name} 매도 실패: ${this.fail(e).message}. 다시 시도합니다.`);
+      this.exitFailed?.(pos, e); // 🚨 손절류면 3번째 실패에 바로 알림
     }
     finally { this.closing.delete(pos.id); }
   }

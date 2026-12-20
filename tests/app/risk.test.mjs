@@ -72,9 +72,10 @@ test('🛡 보호 장치: 연속 손실 쉬기 · 코인 쿨다운 · 자주 잃
   assert.match(protectBlock([T(30, -1000)], cfg, 'KRW-A', now), /30분 전에 손실/);
   assert.equal(protectBlock([T(30, -1000)], cfg, 'KRW-Z', now), '', '다른 코인은 괜찮음');
   assert.equal(coinProtect([T(200, -1000)], 'KRW-A', now), '');
-  // 최근 7일 2번 이상 합계 손실
-  assert.match(coinProtect([T(3000, -5000), T(1500, 2000)], 'KRW-A', now), /2번 거래 합계 -3,000원/);
-  assert.equal(coinProtect([T(3000, -5000), T(1500, 8000)], 'KRW-A', now), '');
+  // 최근 7일 2번 이상 합계 손실 (그 코인 마지막 거래 뒤 최대 24시간)
+  assert.match(coinProtect([T(3000, -5000), T(600, 2000)], 'KRW-A', now), /2번 거래 합계 -3,000원 손실이라 14시간 쉽니다/);
+  assert.equal(coinProtect([T(3000, -5000), T(1500, 2000)], 'KRW-A', now), '', '마지막 거래 뒤 24시간 지나면 끝');
+  assert.equal(coinProtect([T(3000, -5000), T(600, 8000)], 'KRW-A', now), '');
   // 72시간 낙폭: 하루 한도(2만 원)의 2배 = 4만 원
   assert.match(protectBlock([T(3000, -25000, 'KRW-B'), T(1000, -20000, 'KRW-C')], cfg, '', now), /최근 3일/);
   assert.equal(protectBlock([T(3000, -25000, 'KRW-B'), T(1000, -20000, 'KRW-C')], { ...cfg, protect: false }, '', now), '', '끌 수 있음');

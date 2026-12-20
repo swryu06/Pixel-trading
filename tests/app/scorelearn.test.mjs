@@ -30,7 +30,7 @@ test('📐 학습: 같은 회의 안에서 비교(시장 흐름 뺌) → 하준 
   assert.equal(few.apply, false); assert.match(few.why, /120/);
   const L = learnWeights(fake(150));
   assert.equal(L.n, 450); assert.ok(L.apply, L.why);
-  assert.ok(L.rNew > L.rOld, `${L.rNew} > ${L.rOld}`);
+  assert.ok(L.rNew > L.rRef, `${L.rNew} > ${L.rRef}`);
   assert.ok(L.learned.TAPE > L.learned.TARO, JSON.stringify(L.learned));
   const ag = { TAPE: { n: 20, w: 1 }, TARO: { n: 20, w: 1 } };
   const { rankSkill: rs } = await import('../../app/js/scorelearn.js');
@@ -145,11 +145,11 @@ function contra(nMeet, seed = 7) {
 test('📐 학습 시험: 실제로 쓸 공식(섞은 뒤) 상관으로 결정 · 카드에 그 값 · 회귀만 좋아 보이는 건 안 씀', () => {
   const L = learnWeights(contra(200));
   assert.ok(L.rNew > 0.5, `회귀만으로는 ${L.rNew}`);
-  assert.ok(L.rUse < L.rOld + 0.03, `실제로 쓸 공식 ${L.rUse} vs 지금 ${L.rOld}`);
+  assert.ok(L.rUse < L.rRef + 0.03, `실제로 쓸 공식 ${L.rUse} vs 기본 ${L.rRef}`);
   assert.equal(L.apply, false); assert.match(L.why, new RegExp(`실제로 쓸 공식\\(섞은 뒤\\) 상관 ${L.rUse}`));
   // 맞히는 직원이 있으면 섞은 공식도 나아져 통과 · 카드에 그 값
   const G = learnWeights(fake(150));
-  assert.ok(G.apply && G.rUse > G.rOld && G.rUse <= G.rNew + 0.05, JSON.stringify([G.rUse, G.rOld, G.rNew]));
+  assert.ok(G.apply && G.rUse > G.rRef && G.rUse <= G.rNew + 0.05, JSON.stringify([G.rUse, G.rRef, G.rNew]));
   assert.match(G.why, new RegExp(`✓ .*상관 ${G.rUse} >`));
   // teamWeights 가 쓰는 무게 = 시험한 식과 같은 섞기
   const w = teamWeights({}, { TAPE: { n: 20, w: 1.2 }, TARO: { n: 20, w: 0.8 } }, G, rankSkill(fake(150)));
@@ -173,4 +173,86 @@ test('📐 v154 리뷰: 자료를 안 넘기면 10분 기억 (자료가 충분�
   assert.notEqual(learnWeights(null, now + 11 * 60e3), a);
   assert.notEqual(learnWeights(fake(150), now), a);
   save('preds', prev); _resetLearn();
+});
+
+// v158 🔁 학습 시험 기준 = "기본 공식"(학습 안 쓸 때 도는 공식: 직원 성적표 무게 + 🎓 관문 · 차트 ×0.5 · 이미 오른 정도 없음)을
+//  시험 줄의 원래 점수(parts)로 다시 매긴 것. 예전엔 그때 실제로 돈 점수(total)와 비교 → 학습 공식이 돌던 기간이 시험에 들어오면
+//  자기 자신과 비교하게 돼 꺼졌다가, 기본 공식이 돌면 다시 켜지기를 반복함
+import { LEARN, LEARN_KEY, _resetLearn } from '../../app/js/scorelearn.js';
+test('🔁 학습 시험 기준: 그때 돈 점수(total)가 아니라 기본 공식 · total 은 카드 참고(rLive)만', () => {
+  const base = fake(150), ran = base.map(p => ({ ...p, total: 2 * p.parts.TAPE })); // 하준 위주 공식이 이미 돌던 기록
+  const A = learnWeights(base), B = learnWeights(ran);
+  assert.equal(B.rRef, A.rRef, '기준은 total 과 상관없음');
+  assert.ok(A.apply && B.apply, B.why);
+  assert.ok(B.rLive > A.rLive, JSON.stringify([A.rLive, B.rLive]));
+  assert.ok(!(B.rUse > B.rLive + LEARN.margin), `예전 식(그때 돈 점수 기준)이면 꺼졌을 것: ${B.rUse} vs ${B.rLive}`);
+  assert.equal(B.te, 135); // 최근 30% (45회의 × 3)
+});
+test('🔁 한 번 통과하면 기본 공식보다 낮아질 때까지 계속 · 낮아지면 끔', () => {
+  const m0 = LEARN.margin; LEARN.margin = 1; // 새로 켜지는 건 막고 "계속 쓰기"만 봄
+  try {
+    const off = learnWeights(fake(150), Date.now(), null, false), on = learnWeights(fake(150), Date.now(), null, true);
+    assert.ok(off.rUse >= off.rRef, JSON.stringify([off.rUse, off.rRef]));
+    assert.equal(off.apply, false); assert.match(off.why, /확실히 낫지 않아 기본 공식 유지/);
+    assert.equal(on.apply, true); assert.equal(on.kept, true); assert.match(on.why, /쓰던 중이라 계속/);
+    const ag = { TAPE: { n: 20, w: 1 }, TARO: { n: 20, w: 1 } };
+    assert.equal(teamWeights({}, ag, on, rankSkill(fake(150))).TAPE.learned, on.learned.TAPE); // 계속 쓰는 동안 학습 무게
+  } finally { LEARN.margin = m0; }
+  const bad = learnWeights(contra(200), Date.now(), null, true); // 쓰던 중이어도 기본 공식(민재 정지)보다 낮음
+  assert.ok(bad.rUse < bad.rRef, JSON.stringify([bad.rUse, bad.rRef]));
+  assert.equal(bad.apply, false); assert.equal(bad.kept, false); assert.match(bad.why, /기본 공식으로 돌아감/);
+  assert.equal(learnWeights(fake(20), Date.now(), null, true).apply, false); // 자료가 모자라면 끔
+});
+test('🔁 쓰는 중인지 폰에 저장 → 앱 다시 켜도 이어감 · 바뀔 때만 저장', () => {
+  const prev = load('preds', []), prevOn = load(LEARN_KEY, null), m0 = LEARN.margin;
+  try {
+    save('preds', contra(200)); save(LEARN_KEY, { on: true, at: 1 }); _resetLearn();
+    const a = learnWeights(null, Date.now());
+    assert.equal(a.was, true); assert.equal(a.apply, false);
+    assert.equal(load(LEARN_KEY, {}).on, false, '꺼짐 저장');
+    LEARN.margin = 1; save('preds', fake(150)); save(LEARN_KEY, { on: true, at: 5 }); _resetLearn();
+    const b = learnWeights(null, Date.now());
+    assert.equal(b.kept, true); assert.deepEqual(load(LEARN_KEY, {}), { on: true, at: 5 }, '그대로면 다시 안 씀');
+    save(LEARN_KEY, { on: false }); _resetLearn();
+    assert.equal(learnWeights(null, Date.now()).apply, false, '저장값이 꺼짐이면 같은 자료라도 안 켬');
+    assert.equal(learnWeights(fake(150), Date.now(), null).was, false, '자료를 넘기면 저장값 안 봄');
+  } finally { LEARN.margin = m0; save('preds', prev); save(LEARN_KEY, prevOn); _resetLearn(); }
+});
+// 실제처럼 돌려 봄: 회의마다 후보 3개를 그때 무게(teamWeights)로 점수 매기고, 4회의 뒤 결과가 채점돼 다음 학습에 들어감
+//  하준·다이애나·차트가 맞히고, 이미 오른 코인은 덜 오르는 세상 (이미 오른 정도는 학습만 잡을 수 있음) → 학습이 진짜로 나음
+function loopWorld(nMeet, seed, mode) {
+  let s = seed >>> 0; const U = () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
+  const N = () => Math.sqrt(-2 * Math.log(U() || 1e-9)) * Math.cos(2 * Math.PI * U()), half = x => Math.round(Math.max(-2, Math.min(2, x)) * 2) / 2;
+  const AGS = ['TARO', 'DIANA', 'NOVA', 'LEVI', 'VIBE', 'TAPE'], ag = Object.fromEntries(AGS.map(a => [a, { n: 40, w: 1 }]));
+  const list = [], pend = []; let on = false, L = null, R = null, flips = 0, onN = 0, seen = 0, oldOff = 0;
+  for (let m = 0; m < nMeet; m++) {
+    const at = new Date(Date.parse('2026-11-01T00:00:00Z') + m * 20 * 60e3).toISOString();
+    while (pend.length && pend[0].m <= m - 4) { const p = pend.shift(); p.row.xr = p.y; }
+    if (m % 3 === 0) { // 10분 기억처럼 몇 회의마다 다시 시험
+      L = learnWeights(list, 0, ag, mode === 'new' ? on : false); R = rankSkill(list);
+      if (mode === 'old') L = { ...L, apply: L.rUse != null && L.rUse >= LEARN.minR && L.rUse > (L.rLive ?? 0) + LEARN.margin }; // 예전 식: 그때 돈 점수와 비교
+      if (m >= 300) { seen++; if (L.apply !== on) flips++; if (L.apply) { onN++; if (!(L.rUse > (L.rLive ?? 0) + LEARN.margin)) oldOff++; } }
+      on = L.apply;
+    }
+    const W = teamWeights({}, ag, L, R), Wa = a => (W[a]?.n >= 8 ? W[a].w : 1), mkt = N() * 0.5, mood = half(N()), cs = [];
+    for (let j = 0; j < 3; j++) {
+      const r15 = 0.4 + N() * 0.9, pos = Math.max(0, Math.min(100, 55 + r15 * 15 + N() * 20)), valX = Math.exp(0.3 + N() * 0.6);
+      const parts = { TARO: half(0.7 * r15 + N() * 0.8), DIANA: half(N()), NOVA: U() < 0.15 ? half(N()) : 0, LEVI: half(N() * 0.6), VIBE: U() < 0.2 ? half(N()) : mood, TAPE: half(N() * 1.1), Q: +(0.5 + N() * 0.8).toFixed(2) };
+      cs.push({ parts, rk: { r15: +r15.toFixed(2), pos: Math.round(pos), valX: +valX.toFixed(2) }, y: mkt + 0.10 * parts.TAPE + 0.07 * parts.DIANA + 0.05 * parts.Q - 0.15 * r15 - 0.4 * pos / 100 - 0.15 * Math.log2(valX) + N() * 0.75 });
+    }
+    const ctr = fxCenter(cs.map(c => c.rk));
+    cs.forEach((c, j) => {
+      const total = +(AGS.reduce((t, a) => t + Wa(a) * c.parts[a], 0) + c.parts.Q * (W.Q?.w ?? 0.5) + chaseAdj(c.rk, W, ctr)).toFixed(2);
+      const row = { src: 'TEAM', at, market: 'KRW-' + j, total, need: 1, parts: c.parts, rk: c.rk, xr: null };
+      list.push(row); pend.push({ m, row, y: c.y });
+    });
+    if (list.length > 500) list.splice(0, list.length - 500);
+  }
+  return { flips, onPct: Math.round(onN / seen * 100), oldOff };
+}
+test('🔁 학습이 진짜로 나은 세상: 켜졌다 꺼졌다 안 함 (예전 식은 자기 자신과 비교해 자주 꺼짐)', () => {
+  const nu = loopWorld(600, 7, 'new'), old = loopWorld(600, 7, 'old');
+  assert.ok(nu.oldOff > 0, '학습 공식이 도는 동안 예전 식이면 꺼졌을 시험이 있음');
+  assert.ok(nu.flips <= 4 && nu.onPct >= 80, JSON.stringify(nu));
+  assert.ok(old.flips >= 3 * Math.max(1, nu.flips) && old.onPct < nu.onPct, JSON.stringify({ nu, old }));
 });

@@ -115,15 +115,17 @@ test('📈 누적은 일지보다 먼저 폰에 저장 (팔자마자 앱이 꺼�
   assert.equal(S.state().cum?.live?.pnl, 700);
 });
 
-test('📈 절반 판 뒤 나머지가 계좌에서 사라져도(앱 밖에서 팜) 앱이 판 절반 손익은 누적에 남음', async () => {
+test('📈 절반 판 뒤 나머지가 계좌에서 사라져도(앱 밖에서 팜) 앱이 판 절반 손익 + 나머지(지금 시세, 🧹 수동 정리)가 누적에 남음', async () => {
   S.save('journal', []);
   const e = await engine('live');
   e.st.positions = [livePos({ qty: 50, cost: 50000, partPnl: 4000, partialDone: true })];
   e.broker = { sell: async () => ({ proceeds: 0, avg: 1000, fee: 0, qty: 0, gone: true }) };
   await e.close(e.st.positions[0], 'trailstop', 1000);
   assert.equal(e.st.positions.length, 0);
-  assert.equal(e.cumOf().pnl, 4000);
-  assert.equal(J.trades().length, 0, '일지엔 안 적음 (예전과 같음)');
+  const pnl = Math.round(4000 + 50 * 1000 * (1 - 0.0004) - 50000);
+  assert.equal(e.cumOf().pnl, pnl);
+  assert.equal(J.trades().length, 1, 'v158: 일지에 수동 정리로 한 번');
+  assert.equal(J.trades()[0].why, 'gone'); assert.equal(J.trades()[0].pnl, pnl);
 });
 
 test('📊 존버 기준점을 코인을 들고 있을 때 잡아도, 그 코인을 팔면 평가 손익을 두 번 세지 않음', async () => {
