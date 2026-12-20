@@ -49,6 +49,7 @@ import { methods as fastMethods } from './engine-fast.js'; // ⚡ 빠른 돌파 
 import { methods as surgeMethods } from './surgediag.js'; // 🎯 놓친 급등 진단 (측정만)
 import { methods as newsMethods } from './newswatch.js'; // 📰 뉴스 신호
 import { numRk } from './numbers.js'; // 🧮 숫자 재검사 (점수판 기록에 숫자 더 남김)
+import { mcapTick } from './mcap.js'; // 📊 시총·유통량 (6시간 캐시 · 기록만)
 import { methods as inspMethods } from './inspect.js'; // 🔍 코드 검사팀 (그림자 → 증명되면 거부권)
 import { MIN_HOLD_MIN, PROBE_MULT, ADD, TIMING, REFLECT_POLL_MS, BOUNCE, bounceNeed, bounceStep, CREDIT, CALM, calmOf, NO_AGAIN_MIN, recentlyNo, waitPlan, timingOnly, HOT, LATE, BO_BAD_MULT, SCOUT, BTC_GUARD, BREAKER_WORD, CAUSE_WORD, uid, scalpMult, MODE_LABEL, EXIT_LABEL, unchanged, SCORE_SIZE, SPLIT, styleFields, REMEET, DANGER, FAST_STOP, trimWaits } from './engine-rules.js';
 export * from './engine-rules.js';
@@ -512,6 +513,8 @@ export class Engine {
     if (scalp && free && this.cfg.wideWatch !== false && this.cfg.upGate !== false && (this.cfg.upbit !== false || this.cfg.binance !== false) && Date.now() - (this.lastWide || 0) > WIDE.surveyMin * 60e3) { this.lastWide = Date.now(); this.wideSurvey().catch(() => {}); }
     // 📰 뉴스 신호 (⚡스캘핑 2분 · 그 외 5분마다, 기다리지 않음): 새 코인 기사 기록·채점 (AI 0원 · ⚙ newsWatch)
     if (this.cfg.newsWatch !== false && !this.newsBusy) this.newsTick().catch(() => {});
+    // 📊 시총·유통량 (6시간에 한 번 · 쪽마다 15초 넘게 띄움 · 영민과 같은 CoinGecko 간격 · 기다리지 않음 · 기록만 · ⚙ mcap)
+    if (this.cfg.mcap !== false && !this.busy) { try { mcapTick({ keep: () => this.mcapKeep() }).catch(() => {}); } catch { /* 예전대로 */ } }
     // 📢 업비트 공지 (1분마다) · 📈 업비트 선행 (⚡스캘핑, 15초마다). 공개 자료, AI 0원
     if (this.cfg.upbit !== false) {
       const now = Date.now();
@@ -1262,6 +1265,7 @@ export class Engine {
   heldOf(market) { return this.st.positions.find(p => p.market === market && p.mode === this.cfg.mode && p.mode !== 'hand'); }
   // 🔬 매수 때 숫자 (부검 규칙 입력): 매수 직전(propose)과 회의 전 점검(preVeto)이 같은 값을 씀
   entOf(pick) { try { return { ...entSnap(rkInp(pick, isScalp(this.cfg), { btc15: this.btc15() }), pick), ...(this.cfg.re60 !== false ? this.reOf(pick.market) : {}) }; } catch { return null; } } // 기록용이라 실패해도 매수는 그대로
+  mcapKeep() { try { const px = this.polls?.at?.(-1)?.px, ms = Object.keys(px || this.names || {}); return new Set(ms.filter(m => /^KRW-/.test(m)).map(m => m.slice(4))); } catch { return new Set(); } } // 📊 빗썸 원화 코인 기호 (시총 캐시를 짧게)
   // 🧮 숫자 재검사용: 점수판 기록 rk 에 아직 없는 숫자만 더 남김 (있는 키는 그대로 · 실패하면 예전 rk 그대로 · 매매와 무관)
   rkPlus(b, base, snap, reOf = null) { try { const p = snap?.picks?.find(x => x.market === b.market); return p ? { ...base, ...numRk(p, { btc15: base.btc ?? null, btcK: snap.market?.btcKimchi ?? null, reMin: (reOf || (m => this.reOf(m)))(b.market).re ?? null }, base) } : base; } catch { return base; } }
   // 🔁 이 코인을 이 모드에서 마지막으로 판 지 몇 분(re, 180분 넘으면 없음) · 판 이유(reWhy) · 수익(rePct) — 부검 규칙 re60 입력 · ts: 미리 읽은 이 모드 거래 (없으면 일지를 읽음)

@@ -176,3 +176,61 @@ export async function binanceDerivs(symbols, fetchImpl = globalThis.fetch.bind(g
   }));
   return out;
 }
+
+// 📊 헌재 5분 선물 (기록만 · 헌재 점수 leviItem 은 안 바뀜): 같은 바이낸스 선물 주소의 5분 자료
+//  oi5 = 미결제약정(계약 수량) 최근 5분 변화 % · oi30 = 30분 변화 % · tk5 = 최근 5분 시장가 매수÷매도 · ls5 = 최근 5분 롱숏 계정 비율
+//  코인마다 1분 캐시 · 받는 중이면 또 안 보냄 · 바이낸스 선물에 없는 코인(4xx)은 10분 쉼 · 요청 한도(429·418)면 5분 전부 쉼
+//  회의 길에서는 기다리지 않음: 받기는 시작만 하고(d5Fetch), 후보에는 캐시 값(d5Cached)만 붙임 → 못 받으면 null ('못 받음')
+export const D5 = Object.freeze({ ttlMs: 60e3, maxAgeMs: 4 * 60e3, badMs: 10 * 60e3, coolMs: 5 * 60e3, staleMs: 20 * 60e3, timeoutMs: 6e3, tolMs: 90e3 });
+const d5c = new Map();
+export const d5Info = { at: 0, ok: 0, fail: 0, until: 0, last: '' };
+const n5 = v => { const x = typeof v === 'string' || typeof v === 'number' ? +v : NaN; return Number.isFinite(x) ? x : null; };
+const tsOf = x => n5(x?.timestamp);
+// 응답 3개 → { oi5, oi30, tk5, ls5, ts } (하나도 못 읽으면 null) · 시각이 있으면 시각으로 5분·30분 전을 찾고, 없으면 순서로
+export function parseD5(oi, tk, ls, now = Date.now()) {
+  const arrOf = a => (Array.isArray(a) ? a.filter(x => x && typeof x === 'object') : []);
+  const sorted = a => { const b = arrOf(a); return b.every(x => tsOf(x) != null) ? b.slice().sort((x, y) => tsOf(x) - tsOf(y)) : b; };
+  const fresh = x => { const t = tsOf(x); return t == null || now - t <= D5.staleMs; };
+  const out = { oi5: null, oi30: null, tk5: null, ls5: null, ts: null };
+  const o = sorted(oi), q = x => { const a = n5(x?.sumOpenInterest); return a > 0 ? a : (n5(x?.sumOpenInterestValue) > 0 ? n5(x.sumOpenInterestValue) : null); };
+  const last = o.at(-1);
+  if (last && fresh(last) && q(last)) {
+    const t = tsOf(last), timed = t != null && o.every(x => tsOf(x) != null);
+    const back = min => { const x = timed ? o.find(y => Math.abs(tsOf(y) - (t - min * 60e3)) <= D5.tolMs && y !== last) : o.at(-1 - min / 5); return x && q(x) ? (q(last) / q(x) - 1) * 100 : null; };
+    const r3 = v => (v == null ? null : +v.toFixed(3));
+    out.oi5 = r3(back(5)); out.oi30 = r3(back(30)); out.ts = t;
+  }
+  const tl = sorted(tk).at(-1), bs = n5(tl?.buySellRatio);
+  if (tl && fresh(tl) && bs > 0) out.tk5 = +bs.toFixed(3);
+  const ll = sorted(ls).at(-1), lr = n5(ll?.longShortRatio);
+  if (ll && fresh(ll) && lr > 0) out.ls5 = +lr.toFixed(3);
+  if (out.ts == null) out.ts = tsOf(tl) ?? tsOf(ll);
+  return ['oi5', 'oi30', 'tk5', 'ls5'].some(k => out[k] != null) ? out : null;
+}
+// 캐시 값 (maxAgeMs 안에 받은 것만 · 없으면 null)
+export function d5Cached(sym, now = Date.now()) { const c = d5c.get(sym); return c && c.v && now - c.at <= D5.maxAgeMs ? c.v : null; }
+// 받기 (기다리지 않아도 됨: 끝나면 캐시에 들어감) → { 기호: 값|null }
+export async function binanceDerivs5(symbols, fetchImpl = globalThis.fetch.bind(globalThis), now = Date.now()) {
+  const F = 'https://fapi.binance.com/futures/data';
+  const sig = () => (typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(D5.timeoutMs) } : undefined);
+  const get = async u => { const r = await fetchImpl(u, sig()); if (!r.ok) throw Object.assign(new Error(`HTTP ${r.status}`), { status: r.status }); return r.json(); };
+  const syms = [...new Set((symbols || []).filter(s => /^[A-Z0-9]{1,15}$/.test(String(s))))];
+  if (now < d5Info.until) return Object.fromEntries(syms.map(s => [s, d5Cached(s, now)]));
+  await Promise.allSettled(syms.map(async s => {
+    const c = d5c.get(s);
+    if (c && (c.busy || now - c.at < (c.bad ? D5.badMs : D5.ttlMs))) return;
+    d5c.set(s, { ...(c || { at: 0, v: null }), busy: true });
+    try {
+      const sym = `${s}USDT`;
+      const rs = await Promise.allSettled([get(`${F}/openInterestHist?symbol=${sym}&period=5m&limit=7`), get(`${F}/takerlongshortRatio?symbol=${sym}&period=5m&limit=1`), get(`${F}/globalLongShortAccountRatio?symbol=${sym}&period=5m&limit=1`)]);
+      const st = rs.map(x => (x.status === 'rejected' ? x.reason?.status : 200));
+      if (st.some(x => x === 429 || x === 418)) d5Info.until = now + D5.coolMs; // 요청 한도: 5분 전부 쉼
+      const val = x => (x.status === 'fulfilled' ? x.value : null), v = parseD5(val(rs[0]), val(rs[1]), val(rs[2]), now);
+      const bad = !v && st.every(x => x >= 400 && x < 500 && x !== 429 && x !== 418); // 선물에 없는 코인
+      d5c.set(s, { at: now, v, bad });
+      d5Info.at = now; if (v) d5Info.ok = now; else { d5Info.fail = now; d5Info.last = rs.find(x => x.status === 'rejected')?.reason?.message || '빈 응답'; }
+    } catch (e) { d5c.set(s, { at: now, v: null }); d5Info.fail = now; d5Info.last = String(e?.message || e).slice(0, 60); }
+  }));
+  return Object.fromEntries(syms.map(s => [s, d5Cached(s, now)]));
+}
+export function _resetD5() { d5c.clear(); Object.assign(d5Info, { at: 0, ok: 0, fail: 0, until: 0, last: '' }); }

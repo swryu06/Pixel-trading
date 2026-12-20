@@ -78,7 +78,14 @@ export function leviItem(p, K = knobs('LEVI')) {
 }
 export function leviCode(ctx) {
   const K = knobs('LEVI'), items = ctx.snap.picks.map(p => leviItem(p, K));
+  for (const it of items) { try { const l = d5Line(ctx.snap.picks.find(p => p.market === it.market)?.d5); if (l) it.calc = [...(it.calc || []), l]; } catch { /* 계산표 그대로 */ } }
   return { summary: codeSummary(items, ctx, '선물'), items, code: true };
+}
+// 📊 헌재 5분 선물 (계산표에 한 줄 · 점수엔 안 씀 · 기록만): 없으면 null
+export function d5Line(d) {
+  if (!d) return null;
+  const pc = v => (fin(v) ? `${sgn(+v.toFixed(2))}%` : '—'), x = v => (fin(v) ? String(+v.toFixed(2)) : '—');
+  return `📊 5분 선물 (기록만 · 점수 안 줌): 미결제약정 5분 ${pc(d.oi5)} · 30분 ${pc(d.oi30)} · 시장가 매수÷매도 ${x(d.tk5)} · 롱숏 계정 ${x(d.ls5)}`;
 }
 
 // ── 민재 코드 그림자 (차트: 1분·5분봉 힘 · 거래대금 · 과열 · 추세) ───────────

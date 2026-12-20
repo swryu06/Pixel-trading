@@ -30,9 +30,10 @@ test('📋 장치 주인: 시완 문턱·빠른 돌파·급등·회의 문턱·�
   const own = k => JOBS[k].devices;
   assert.deepEqual(own('SIM').filter(d => d !== 'wide'), ['upgate', 'fast', 'surge', 'meetgate', 'numcheck']);
   assert.deepEqual(own('NOVA'), ['news']);
-  assert.ok(own('TARO').includes('tune:TARO_CODE'));
-  for (const k of ['DIANA', 'LEVI', 'TAPE']) assert.deepEqual(own(k), [`tune:${k}`]);
-  assert.deepEqual(own('VIBE'), ['need']);
+  assert.ok(own('TARO').includes('tune:TARO_CODE') && own('TARO').includes('vpflow')); // 📊 매물대·MFI·OBV
+  for (const k of ['DIANA', 'TAPE']) assert.deepEqual(own(k), [`tune:${k}`]);
+  assert.deepEqual(own('LEVI'), ['tune:LEVI', 'fut5']); // 📊 선물 5분
+  assert.deepEqual(own('VIBE'), ['need', 'mcap']); // 📊 시총·유통량
   assert.deepEqual(own('BLITZ').slice(0, 4), ['wait', 'chase', 'drift', 'beplus']);
   assert.deepEqual(own('WATCH'), ['sellmeet', 'check20']);
   assert.deepEqual(own('BEAR'), ['numdebate', 'autopsy', 'protect']); // 🗣 숫자 토론

@@ -46,6 +46,7 @@ import { surgeStats, tagKo, CAT, SD, sdDrops } from './surgediag.js'; // 🎯 �
 import { taroPromoNow, taroCard } from './taropromo.js'; // 📈 민재 코드 승격 카드
 import { numCard, recalibrate } from './numbers.js'; // 🧮 숫자 재검사 카드 (읽기만)
 import { inspCard, inspRecal } from './inspect.js'; // 🔍 코드 검사팀 카드
+import { newNumsCard } from './newnums.js'; // 📊 새 숫자 카드 (읽기만)
 import { debateCard } from './debatestats.js'; // 🗣 숫자 토론 성적 카드 (읽기만)
 import { taroLearnInfo } from './tarolearn.js'; // 🔧 코드 민재 학습 칸
 import { kitRows, onePageData } from './kit.js'; // 📸 한 장 요약 숫자 (🧑‍💼 실장 보고와 같이 씀)
@@ -802,6 +803,8 @@ function renderNum() { const el = $('#numcard'); if (!el) return; try { el.inner
 // 🔍 코드 검사팀 카드 (기록 탭): 실패해도 다른 카드는 그대로
 let inspMsg = '';
 function renderInsp() { const el = $('#inspcard'); if (!el) return; try { el.innerHTML = inspCard(J.preds(), engine.cfg, Date.now(), inspMsg); } catch (e) { el.innerHTML = `<p class="empty">검사팀 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
+// 📊 새 숫자 카드 (기록 탭 · 읽기만): 실패해도 다른 카드는 그대로
+function renderNums2() { const el = $('#nums2card'); if (!el) return; try { el.innerHTML = newNumsCard(engine.cfg, J.preds(), Date.now()); } catch (e) { el.innerHTML = `<p class="empty">새 숫자 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
 // 🗣 숫자 토론 성적 카드 (기록 탭 · 읽기만): 실패해도 다른 카드는 그대로
 function renderDebate() { const el = $('#debatecard'); if (!el) return; try { el.innerHTML = debateCard(J.preds(), engine.cfg); } catch (e) { el.innerHTML = `<p class="empty">숫자 토론 성적을 못 그렸어요: ${esc(e.message)}</p>`; } }
 function renderRecord() {
@@ -874,6 +877,7 @@ function renderRecord() {
   renderTaroPromo(); // 📈
   renderNum(); // 🧮
   renderInsp(); // 🔍
+  renderNums2(); // 📊
   renderDebate(); // 🗣
   const ugAll = ['upbit', 'binance', 'breakout'].map(k => [k, upGateStats(undefined, roundTripPct(engine.cfg), k)]), ugc = (x, nm) => `<div><span>${nm}</span><b class="${signCls(x.avg)}">${cav(x.avg)}</b><span>${x.n}건 · 호가·비용 빼고 남음 ${x.up ?? '—'}%${x.raw != null && x.raw !== x.avg ? ` · 체결가로는 ${cav(x.raw)}` : ''}</span></div>`;
   $('#upgatecard').innerHTML = ugAll.map(([kk, ug]) => `<h3>${{ upbit: '📈 업비트 선행', binance: '🌏 바이낸스 선행' }[kk] || '⚡ 박스 돌파'}</h3>` + wideLine(kk) + (ug.pass.n + ug.block.n ? `<div class="grid3">${ugc(ug.pass, '통과 → 30분 뒤')}${ugc(ug.block, '막음 → 30분 뒤')}<div><span>채점 대기</span><b>${ug.wait}</b><span>건</span></div></div>`
@@ -1041,6 +1045,7 @@ function fillForm() {
   f.elements.wideWatch.value = String(c.wideWatch !== false); // 📡 선행 신호 감시 넓히기
   f.elements.fastLane.value = String(c.fastLane !== false); // ⚡ 빠른 돌파 매수
   f.elements.newsWatch.value = String(c.newsWatch !== false); // 📰 뉴스 신호
+  f.elements.fut5.value = String(c.fut5 !== false); f.elements.mcap.value = String(c.mcap !== false); // 📊 새 숫자 (기록만)
   f.elements.chiefReport.value = String(c.chiefReport !== false); // 🧑‍💼 실장 일일 보고
   f.elements.bePlus.value = String(c.bePlus !== false); // 🛟 BE+
   f.elements.ghostCost.value = String(c.ghostCost !== false); // 👻 유령 실제 비용
@@ -1092,6 +1097,7 @@ $('#settings').onsubmit = ev => {
   c.wideWatch = f.elements.wideWatch.value !== 'false'; // 📡
   c.fastLane = f.elements.fastLane.value !== 'false'; // ⚡
   c.newsWatch = f.elements.newsWatch.value !== 'false'; // 📰
+  c.fut5 = f.elements.fut5.value !== 'false'; c.mcap = f.elements.mcap.value !== 'false'; // 📊
   c.chiefReport = f.elements.chiefReport.value !== 'false'; // 🧑‍💼
   c.bePlus = f.elements.bePlus.value !== 'false'; // 🛟 BE+
   c.ghostCost = f.elements.ghostCost.value !== 'false'; // 👻 유령 실제 비용

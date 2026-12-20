@@ -21,13 +21,14 @@ const r2 = v => (v == null || !fin(v) ? null : rnd(v, 2)), r3 = v => (v == null 
 
 // ── ① 숫자 목록 ─────────────────────────────────────────────────────────────
 // 후보(pick) 모양: sf(ta.js scalpFeatures) · sim(sim.js simScalpRef + knn) · tape(tape.js) · book(ta.js bookImbalance) · deriv(바이낸스 선물)
-//  · upbit/binance(engine-watch upbitInfo/binanceInfo) · kimchi · f(ta.js features) · ticker
+//  · upbit/binance(engine-watch upbitInfo/binanceInfo) · kimchi · f(ta.js features) · ticker · vf(ta.js volFeatures) · d5(헌재 5분 선물) · mc(mcap.js 시총)
 // ctx: { parts(점수판 직원 점수), btc15(BTC 15분 %), btcK(BTC 김프 %), reMin(이 코인 판 지 몇 분 · 180분 넘으면 null) }
 const sfOf = p => p?.sf || {};
 const pxOf = p => num(p?.sf?.price) ?? num(p?.ticker?.price);
 const atrOf = p => { const a = num(p?.sf?.m5?.atrPct) ?? num(p?.sim?.atr5); return a > 0 ? a : null; };
 const knnOf = p => (p?.sim?.knn?.n ? p.sim.knn : null);
 // 앞선 거래소보다 빗썸이 덜 오른 폭 %p = 평소 가격 차이 − 지금 가격 차이 (upgate.js gapLeft 와 같은 식)
+const nv = v => (typeof v === 'number' && fin(v) ? v : null); // 📊 새 숫자: 숫자만 (배열·글자 등은 null)
 const lag = (x, k) => { const u = num(x?.usualPct), g = num(x?.[k]); return u != null && g != null ? u - g : null; };
 // 직원 점수 (점수판 parts 칸): 원래 점수 (−2~+2)
 export const STAFF = ['TARO', 'TC', 'DIANA', 'NOVA', 'LEVI', 'VIBE', 'TAPE', 'Q'];
@@ -71,6 +72,19 @@ const DEFS = [
   D('knnEv', '비슷한 장면 평균 (비용 뺌)', '%', 2, 'ke', 'scene', p => { const k = knnOf(p); return k ? (k.calN ? k.evCal : k.ev) : null; }),
   D('knnWin', '비슷한 장면 승률', '%', 0, 'kw', 'scene', p => { const k = knnOf(p); return k ? (k.calN ? k.pWinCal : k.pWin) : null; }),
   D('mcEv', '시뮬 기대 수익', '%', 2, 'mc', 'scene', p => p?.sim?.mc?.ev),
+  // 📊 새 숫자 (기록만): 매물대·MFI·OBV (ta.js volFeatures · 회의 때 받은 5분봉 · 후보 vf) · 헌재 5분 선물 (bithumb.js binanceDerivs5 · 후보 d5)
+  //  · 시가총액·유통량 (mcap.js · CoinGecko 6시간 캐시 · 후보 mc)
+  D('vpUp', '위쪽 매물대 (지금가~+2% 거래량 비중)', '%', 1, 'vpu', 'chart', p => nv(p?.vf?.vpUp)),
+  D('vpGap', '위 매물 덩어리까지 거리', '%', 2, 'vpg', 'chart', p => nv(p?.vf?.vpGap)),
+  D('mfi', '자금흐름 MFI (5분봉)', '', 1, 'mfi', 'flow', p => nv(p?.vf?.mfi)),
+  D('obvS', 'OBV 기울기 (1시간 · 평소 거래량 대비)', '', 2, 'obv', 'flow', p => nv(p?.vf?.obvS)),
+  D('oi5', '선물 미결제약정 5분 변화', '%', 2, 'o5', 'market', p => nv(p?.d5?.oi5)),
+  D('oi30', '선물 미결제약정 30분 변화', '%', 2, 'o30', 'market', p => nv(p?.d5?.oi30)),
+  D('tk5', '선물 시장가 매수÷매도 (5분)', '배', 2, 'tk5', 'market', p => nv(p?.d5?.tk5)),
+  D('ls5', '선물 롱숏 계정 비율 (5분)', '', 2, 'ls5', 'market', p => nv(p?.d5?.ls5)),
+  D('mcapB', '시가총액', '억원', 0, 'mcb', 'market', p => nv(p?.mc?.mcB)),
+  D('floatPct', '유통 비율 (유통량÷최대 공급)', '%', 0, 'flt', 'market', p => nv(p?.mc?.flt)),
+  D('fdvX', '완전 희석 가치 ÷ 시가총액', '배', 2, 'fdx', 'market', p => nv(p?.mc?.fdvX)),
   ...STAFF.map(k => D(`sc_${k}`, staffKo(k), '점', 2, null, 'staff', (p, c) => c?.parts?.[k], p => p?.parts?.[k])),
 ];
 function rrOf(sp, tp, rt) { const s = num(sp), t = num(tp), c = num(rt); return s > 0 && t != null && c != null ? (t - c) / (s + c) : null; }

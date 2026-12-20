@@ -16,6 +16,7 @@ import { autLog, ghosts, PROT_GHOST } from './autopsy.js';
 import { reviewState, rules as allRules } from './review.js';
 import { tuneState, knobTable } from './tune.js';
 import { scoreNeed } from './agents.js';
+import { newNumsDev } from './newnums.js'; // 📊 새 숫자 (기록만)
 
 // 장치: kit 줄이 있으면 그 상태 그대로, 없으면 여기서 계산 → [상태, 숫자]
 const DEV = {
@@ -34,6 +35,9 @@ const DEV = {
   numcheck: { label: '🧮 숫자 재검사', kit: 'numcheck' }, // 점수판 기록으로 어느 숫자·직원 점수가 결과를 갈랐나 (읽기만)
   insp: { label: '🔍 검사팀', kit: 'insp' }, // 도현 검사팀장: 코드 검사관 4명 판정 · 거부권 증명
   meetgate: { label: '🚪 회의 문턱', kit: 'meetgate' },
+  vpflow: { label: '📊 매물대·MFI·OBV (기록만)', f: c => newNumsDev('vp', c) }, // 회의 때 받은 5분봉으로 계산 (요청 0)
+  fut5: { label: '📊 선물 5분 (기록만)', f: c => newNumsDev('fut', c) }, // 미결제약정 5·30분 · 시장가 매수÷매도 · 롱숏
+  mcap: { label: '📊 시총·유통량 (기록만)', f: c => newNumsDev('cap', c) }, // CoinGecko 6시간마다
   news: { label: '📰 뉴스 신호', kit: 'news' },
   need: { label: '🌡 시장 분위기 → 기준 점수', f: () => {
     const rg = S.load('lastResult', null)?.regime;
@@ -73,10 +77,10 @@ const tuneDev = who => ({ label: '🔧 코드 자동 조정', f: c => {
 export const JOBS = {
   SIM: { job: '회의 전 신호 거르기 · 시뮬 · 급등 진단 · 숫자 재검사', devices: ['upgate', 'wide', 'fast', 'surge', 'meetgate', 'numcheck'] },
   NOVA: { job: '뉴스·공지 찾기 · 뉴스 신호 채점', devices: ['news'] },
-  TARO: { job: '차트 분석 · 코드 점수 (AI보다 잘 고르면 승격)', devices: ['taroPromote', 'taroLearn', 'tune:TARO_CODE'] },
+  TARO: { job: '차트 분석 · 코드 점수 (AI보다 잘 고르면 승격) · 매물대·MFI·OBV 기록', devices: ['taroPromote', 'taroLearn', 'tune:TARO_CODE', 'vpflow'] },
   DIANA: { job: '호가·거래대금·김프 (코드 계산)', devices: ['tune:DIANA'] },
-  VIBE: { job: '시장 분위기 → 매수 기준 점수', devices: ['need'] },
-  LEVI: { job: '펀딩비·미결제약정 (코드 계산)', devices: ['tune:LEVI'] },
+  VIBE: { job: '시장 분위기 → 매수 기준 점수 · 시총·유통량 기록', devices: ['need', 'mcap'] },
+  LEVI: { job: '펀딩비·미결제약정 (코드 계산) · 5분 선물 숫자 기록', devices: ['tune:LEVI', 'fut5'] },
   TAPE: { job: '체결·호가창 읽기', devices: ['tune:TAPE'] },
   BULL: { job: '살 이유 정리 (강세 토론 · 숫자 근거, 코드가 검산)', devices: ['numdebate'] },
   BEAR: { job: '사면 안 될 이유 (숫자 근거, 코드가 검산) · 손실 부검 · 보호', devices: ['numdebate', 'autopsy', 'protect'] },

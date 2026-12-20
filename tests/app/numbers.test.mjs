@@ -7,7 +7,9 @@ globalThis.localStorage = { getItem: k => mem.has(k) ? mem.get(k) : null, setIte
 const S = await import('../../app/js/store.js');
 const N = await import('../../app/js/numbers.js');
 const J = await import('../../app/js/journal.js');
-const { scalpFeatures, bookImbalance, features } = await import('../../app/js/ta.js');
+const { scalpFeatures, bookImbalance, features, volFeatures } = await import('../../app/js/ta.js');
+const { parseD5 } = await import('../../app/js/bithumb.js'); // 📊 헌재 5분 선물
+const { parseMarkets, deriveRow } = await import('../../app/js/mcap.js'); // 📊 시총·유통량
 const { simScalpRef, breakoutNow } = await import('../../app/js/sim.js');
 const { tapeOf } = await import('../../app/js/tape.js');
 const { riskInp, riskRows } = await import('../../app/js/codecrew.js');
@@ -34,6 +36,10 @@ function realPick() {
     sim: { ...simScalpRef(c5, 0.25, px), breakout: breakoutNow(bo, 101.2), knn, mc: { ev: 0.07 } },
     tape: tapeOf(ticks, ob, now), book: bookImbalance(ob), kimchi: 1.4,
     deriv: { fundingPct: 0.012, oiChg4hPct: 6.5 }, upbit: watchMethods.upbitInfo.call(eng, 'KRW-A'), binance: watchMethods.binanceInfo.call(eng, 'KRW-A'),
+    // 📊 새 숫자: 받은 5분봉 · 바이낸스 선물 5분 응답 · CoinGecko 한 줄 (진짜 파서)
+    vf: volFeatures(c5),
+    d5: parseD5(Array.from({ length: 7 }, (_, i) => ({ symbol: 'AUSDT', sumOpenInterest: String(1000 + i * 5), sumOpenInterestValue: String(1e6 + i), timestamp: now - (6 - i) * 300e3 })), [{ buySellRatio: '1.08', timestamp: now }], [{ longShortRatio: '1.9', timestamp: now }], now),
+    mc: deriveRow(parseMarkets([{ id: 'a-coin', symbol: 'a', name: 'A', market_cap: 1.2e12, fully_diluted_valuation: 2.4e12, circulating_supply: 5e8, total_supply: 8e8, max_supply: 1e9 }])[0]),
   };
 }
 const CTX = { btc15: -0.12, btcK: 0.9, reMin: 42, parts: { TARO: 1, TC: 0.5, DIANA: -0.5, NOVA: 0, LEVI: -1, VIBE: 0.5, TAPE: 1.5, Q: 1.2 } };
@@ -134,7 +140,7 @@ test('🧮 점수판 rk 더 남기기: 없는 칸만 · 예전 키·값 그대�
   const rk = { ...base, ...extra };
   assert.equal(typeof rk.ema, 'boolean', 'ema 는 예전처럼 참/거짓 (🎯 과외가 씀)');
   assert.deepEqual(fxOf(rk), fxOf(base)); assert.equal(chaseRow(rk), chaseRow(base)); assert.deepEqual(riskRows(rk), riskRows(base));
-  assert.ok(JSON.stringify(extra).length < 260, `한 줄 크기 ${JSON.stringify(extra).length}`);
+  assert.ok(JSON.stringify(extra).length < 340, `한 줄 크기 ${JSON.stringify(extra).length}`); // 📊 새 숫자 11칸(매물대·MFI·OBV·선물 5분·시총)으로 약 +100바이트
   // 기록 줄 → 같은 표 (rk · parts · knn · sp/tp/rt)
   const row = { src: 'TEAM', rk, parts: CTX.parts, knn: 0.17, sp: p.sim.stopPct, tp: p.sim.targetPct, rt: p.sim.rtPct };
   const live = N.numTable(p, CTX), back = N.rowNums(row);

@@ -237,14 +237,14 @@ function claudeReply(body) {
   // 📸 한 장 요약: 🆕 새 장치 표 (줄마다 상태·숫자, '못 읽음' 없음)
   await page.click('#onepage-btn'); await page.waitForTimeout(300);
   const one = await page.evaluate(() => document.querySelector('#sheet-card').innerText);
-  const oneOk = /🆕 새 장치/.test(one) && ['빠른 돌파', '대기 작전', '추격 대기', '놓친 급등', '뉴스 신호', 'BE+', '승우 모델', '민재 코드 승격', '민재 코드 학습', '측정만', '👻 그림자', 'Fable', '실장 보고', '📋 직무표', '🔍 검사팀', '🗣 숫자 토론'].every(k => one.includes(k)) && !/못 읽음|undefined|NaN/.test(one);
+  const oneOk = /🆕 새 장치/.test(one) && ['빠른 돌파', '대기 작전', '추격 대기', '놓친 급등', '뉴스 신호', 'BE+', '승우 모델', '민재 코드 승격', '민재 코드 학습', '측정만', '👻 그림자', 'Fable', '실장 보고', '📋 직무표', '🔍 검사팀', '🗣 숫자 토론', '📊 새 숫자'].every(k => one.includes(k)) && !/못 읽음|undefined|NaN/.test(one);
   if (!oneOk) console.log('onepage:', one.slice(0, 1500));
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/05e-onepage.png' });
   await page.evaluate(() => document.querySelector('#sheet [data-x]')?.click()); await page.waitForTimeout(200);
   // 📋 직무표: 17명 줄 · 깨진 값 없음 · 🧑‍💼 지금 보고 받기 → 보고 카드 (태그 지움 · 모르는 직원 뺌)
   await page.click('[data-tab=record]'); await page.waitForTimeout(300);
-  // 🔍 검사팀 · 🗣 숫자 토론 카드: 그려지고 깨진 값 없음 · 도현은 코드 검산 표시(✅ + 한국어 조건 · [키 >= 값] 겹쳐 쓰기 없음)를 받음
-  const newCards = await page.evaluate(() => ['#inspcard', '#debatecard'].map(s => document.querySelector(s)?.innerText || ''));
+  // 🔍 검사팀 · 🗣 숫자 토론 · 📊 새 숫자 카드: 그려지고 깨진 값 없음 · 도현은 코드 검산 표시(✅ + 한국어 조건 · [키 >= 값] 겹쳐 쓰기 없음)를 받음
+  const newCards = await page.evaluate(() => ['#inspcard', '#debatecard', '#nums2card'].map(s => document.querySelector(s)?.innerText || '')); // 📊 새 숫자 카드도
   const newCardsOk = newCards.every(t => t.trim() && !/못 그렸어요|undefined|NaN/.test(t)) && /✅ 민재 점수 1점 이상 \(실제 /.test(prompts.ZEN || '') && !/\[sc_TARO >= 1\]/.test(prompts.ZEN || '') && /숫자표/.test(prompts.BULL || '') && /숫자표/.test(prompts.BEAR || '');
   if (!newCardsOk) console.log('insp/debate cards:', newCards.map(t => t.slice(0, 600)), (prompts.ZEN || '').match(/숫자 토론[^"]{0,300}/g));
   const jobsOk = await page.evaluate(() => { const el = document.querySelector('#jobscard'); return el.querySelectorAll('tr[data-job]').length === 17 && !/못 읽음|undefined|NaN/.test(el.innerText) && /실장/.test(el.innerText); });

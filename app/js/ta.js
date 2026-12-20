@@ -130,3 +130,82 @@ export function scalpFeatures(c1, c5) {
   }
   return out;
 }
+
+// ── 📊 매물대 · MFI · OBV (5분봉 · 회의 때 이미 받은 봉만 씀 · 요청 0 · 기록만) ─────────────
+//  hours: 매물대 볼 시간(최근 24시간 · 받은 봉이 그보다 짧으면 있는 만큼) · minBars: 이보다 봉이 적으면 null (6시간)
+//  binPct: 가격 칸 너비 (지금가의 0.5%) · upPct: 위쪽 매물대 범위 (지금가 초과 ~ +2% 이하)
+//  hvn: 매물 덩어리 = 가장 많이 거래된 칸(POC)의 70% 이상인 칸 · gapMax: 덩어리까지 거리 상한 (위에 덩어리가 없으면 이 값)
+//  mfiN: MFI 봉 수 (RSI 와 같은 14) · obvN: OBV 기울기 봉 수 (12개 = 1시간) · obvBase: 평소 거래량 봉 수 (48개 = 4시간)
+export const VP = Object.freeze({ hours: 24, minBars: 72, binPct: 0.5, upPct: 2, hvn: 0.7, gapMax: 10, maxSpan: 400, mfiN: 14, obvN: 12, obvBase: 48 });
+const okBar = k => k && [k.high, k.low, k.close].every(v => Number.isFinite(v) && v > 0) && Number.isFinite(k.volume) && k.volume >= 0;
+const kstMs = t => (t ? Date.parse(String(t).slice(0, 19) + '+09:00') : NaN);
+// 최근 hours 시간 봉 (시각을 못 읽으면 개수로: 5분봉 12개 = 1시간)
+function recentBars(c, hours) {
+  const ts = c.map(k => kstMs(k?.t));
+  if (c.length && ts.every(Number.isFinite)) { const end = ts.at(-1); return c.filter((_, i) => ts[i] > end - hours * 3600e3); }
+  return c.slice(-hours * 12);
+}
+// 매물대 (거래량 분포): 봉마다 거래량을 저가~고가에 고르게 나눠 지금가 기준 0.5% 칸에 쌓음
+//  vpUp  = 최근 24시간 거래량 중 지금가 초과 ~ +2% 이하 가격대에서 거래된 비중 % (위에 쌓인 매물 · 0~100)
+//  vpGap = 지금가에서 위쪽 가장 가까운 매물 덩어리(POC의 70% 이상 칸) 가운데까지 % (칸 0 = 지금가~+0.5% → 0.25 · 덩어리가 없거나 10% 넘으면 10)
+export function volProfile(c, price, K = VP) {
+  if (!Array.isArray(c) || !(price > 0)) return null;
+  const bars = recentBars(c, K.hours).filter(okBar);
+  if (bars.length < K.minBars) return null;
+  const tot = bars.reduce((s, k) => s + k.volume, 0);
+  if (!(tot > 0)) return null;
+  const up = price * (1 + K.upPct / 100), w = price * K.binPct / 100, bins = new Map();
+  const add = (i, v) => bins.set(i, (bins.get(i) || 0) + v);
+  let above = 0;
+  for (const k of bars) {
+    const v = k.volume; if (!(v > 0)) continue;
+    const lo = Math.min(k.low, k.high), hi = Math.max(k.low, k.high);
+    if (hi > lo) above += v * Math.max(0, Math.min(hi, up) - Math.max(lo, price)) / (hi - lo);
+    else if (lo > price && lo <= up) above += v;
+    const i0 = Math.floor((lo - price) / w), i1 = Math.floor((hi - price) / w);
+    if (hi === lo || i0 === i1) { add(i0, v); continue; }
+    if (i1 - i0 > K.maxSpan) continue; // 망가진 봉 (칸 400개 넘게 걸침): 건너뜀
+    for (let i = i0; i <= i1; i++) { const a = Math.max(lo, price + i * w), b = Math.min(hi, price + (i + 1) * w); if (b > a) add(i, v * (b - a) / (hi - lo)); }
+  }
+  const poc = Math.max(...bins.values()), thr = poc * K.hvn;
+  const near = [...bins.entries()].filter(([i, v]) => i >= 0 && v >= thr).map(([i]) => i).sort((a, b) => a - b)[0];
+  const gap = near == null ? K.gapMax : Math.min(K.gapMax, (near + 0.5) * K.binPct);
+  return { vpUp: r(Math.min(100, Math.max(0, above / tot * 100)), 1), vpGap: r(gap, 2), n: bars.length };
+}
+// 자금흐름 MFI (n봉): 대표가 (고+저+종)/3 가 오른 봉의 돈(대표가×거래량) ÷ 내린 봉의 돈 → 0~100 (RSI 에 거래량을 곱한 것) · 오르내림이 없으면 null
+export function mfi(c, n = VP.mfiN) {
+  if (!Array.isArray(c) || c.length < n + 1) return null;
+  const tp = k => (k.high + k.low + k.close) / 3;
+  let pos = 0, neg = 0;
+  for (let i = c.length - n; i < c.length; i++) {
+    if (!okBar(c[i]) || !okBar(c[i - 1])) return null;
+    const a = tp(c[i]), b = tp(c[i - 1]), f = a * c[i].volume;
+    if (a > b) pos += f; else if (a < b) neg += f;
+  }
+  if (!(pos + neg > 0)) return null;
+  return neg === 0 ? 100 : 100 - 100 / (1 + pos / neg);
+}
+// OBV 기울기: 최근 n봉 OBV(종가가 오른 봉 거래량 +, 내린 봉 −)의 직선 기울기(봉당) ÷ 최근 base봉 평균 거래량 (단위 없음 · 코인끼리 비교 가능)
+//  +1 ≈ 1시간 내내 평소 거래량만큼 사들이는 쪽 · −1 ≈ 파는 쪽 · −20~+20 로 자름
+export function obvSlope(c, n = VP.obvN, base = VP.obvBase) {
+  if (!Array.isArray(c) || c.length < n + 1) return null;
+  const seg = c.slice(-(n + 1));
+  if (!seg.every(okBar)) return null;
+  const ys = []; let o = 0;
+  for (let i = 1; i < seg.length; i++) { const d = seg[i].close - seg[i - 1].close; o += d > 0 ? seg[i].volume : d < 0 ? -seg[i].volume : 0; ys.push(o); }
+  const m = ys.length, mx = (m - 1) / 2, my = ys.reduce((s, y) => s + y, 0) / m;
+  let sxy = 0, sxx = 0;
+  for (let i = 0; i < m; i++) { sxy += (i - mx) * (ys[i] - my); sxx += (i - mx) ** 2; }
+  const vs = c.slice(-base).filter(okBar).map(k => k.volume), avg = vs.length ? vs.reduce((s, v) => s + v, 0) / vs.length : 0;
+  if (!(sxx > 0) || !(avg > 0)) return null;
+  return Math.max(-20, Math.min(20, sxy / sxx / avg));
+}
+// 5분봉 → { vpUp, vpGap, mfi, obvS } (하나씩 따로: 망가지면 그 숫자만 null) · 봉이 없으면 null
+export function volFeatures(c5) {
+  if (!Array.isArray(c5) || !c5.length) return null;
+  const px = c5.at(-1)?.close, out = { vpUp: null, vpGap: null, mfi: null, obvS: null };
+  try { const v = volProfile(c5, px); if (v) { out.vpUp = v.vpUp; out.vpGap = v.vpGap; } } catch { /* null */ }
+  try { out.mfi = r(mfi(c5), 1); } catch { /* null */ }
+  try { out.obvS = r(obvSlope(c5), 3); } catch { /* null */ }
+  return Object.values(out).some(v => v != null) ? out : null;
+}

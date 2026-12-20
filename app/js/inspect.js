@@ -34,8 +34,9 @@ export const kstDay = ms => (fin(ms) ? new Date(ms + 9 * 3600e3).toISOString().s
 // ── ① 검사관 ────────────────────────────────────────────────────────────────
 // 숫자 묶음 (🧮 CATALOG 키): 차트 꼭대기 · 거래·체결 · 시장 · 남는 몫 · 직원 점수
 const EXT = ['r5', 'r15', 'r30', 'r60', 'atrMove', 'pos', 'rsi', 'vwap', 'box', 'upBars', 'ema', 'trend'];
-const FLOW = ['valX', 'volX', 'buy', 'buy1', 'pace', 'depth'];
-const MKT = ['btc15', 'kgap', 'fund', 'oi', 'spread', 'noise20'];
+const FLOW = ['valX', 'volX', 'buy', 'buy1', 'pace', 'depth', 'mfi', 'obvS'];
+const MKT = ['btc15', 'kgap', 'fund', 'oi', 'spread', 'noise20', 'oi5', 'oi30', 'tk5', 'ls5'];
+const VP = ['vpUp', 'vpGap'], CAP = ['mcapB', 'floatPct', 'fdvX']; // 📊 매물대 (남는 몫) · 시가총액·유통량
 const VALUE = ['rr', 'tpRoom', 'upLeft', 'bnLeft', 'wall', 'stopAtr', 'reMin', 'edge', 'knnEv', 'knnWin', 'mcEv'];
 const sc = ks => ks.map(k => `sc_${k}`);
 const ALL = CATALOG.map(d => d.key);
@@ -47,10 +48,10 @@ const I = (id, code, ico, ko, side, ask, hi, lo, combos) => Object.freeze({
 });
 export const INSPECTORS = Object.freeze([
   I('go', 'g', '🚀', '이어가는 힘', 'pro', '오르는 힘·돈이 이어지나', [...EXT, ...FLOW, ...MKT, ...sc(['TARO', 'TC', 'DIANA', 'TAPE', 'Q'])], [], HOTX),
-  I('room', 'r', '💰', '남는 몫', 'pro', '사고 나서 남을 몫이 있나 (덜 오른·조용한 후보 포함)', [...VALUE, ...sc(['NOVA', 'LEVI', 'VIBE'])], ALL, ['calm_buyHi']),
-  I('top', 't', '🏔', '꼭대기', 'con', '이미 꼭대기를 쫓고 있나', [...EXT, 'btc15', 'kgap', 'fund', 'oi', ...sc(['TARO', 'TC', 'VIBE', 'Q'])], ['rr', 'tpRoom', 'upLeft', 'bnLeft', 'wall', 'stopAtr'], ['pos_rsiHot']),
-  I('fake', 'k', '🎭', '가짜 신호', 'con', '좋아 보이는 신호가 가짜인가 (돈·체결이 안 따라옴)', [...FLOW, 'spread', 'noise20', ...VALUE, ...sc(['DIANA', 'TAPE', 'NOVA', 'LEVI'])],
-    [...EXT, ...FLOW, ...MKT, 'reMin', 'edge', 'knnEv', 'knnWin', 'mcEv', ...sc(STAFF)], ['r15_buyLo', 'box_valLo', 'vwap_valLo', 'val_buyLo', 'calm_buyHi']),
+  I('room', 'r', '💰', '남는 몫', 'pro', '사고 나서 남을 몫이 있나 (덜 오른·조용한 후보 포함)', [...VALUE, ...VP, ...CAP, ...sc(['NOVA', 'LEVI', 'VIBE'])], ALL, ['calm_buyHi']),
+  I('top', 't', '🏔', '꼭대기', 'con', '이미 꼭대기를 쫓고 있나', [...EXT, 'btc15', 'kgap', 'fund', 'oi', 'oi5', 'oi30', 'tk5', 'ls5', ...sc(['TARO', 'TC', 'VIBE', 'Q'])], ['rr', 'tpRoom', 'upLeft', 'bnLeft', 'wall', 'stopAtr', ...VP], ['pos_rsiHot']),
+  I('fake', 'k', '🎭', '가짜 신호', 'con', '좋아 보이는 신호가 가짜인가 (돈·체결이 안 따라옴)', [...FLOW, 'spread', 'noise20', ...VALUE, ...VP, ...CAP, ...sc(['DIANA', 'TAPE', 'NOVA', 'LEVI'])],
+    [...EXT, ...FLOW, ...MKT, 'reMin', 'edge', 'knnEv', 'knnWin', 'mcEv', ...CAP, ...sc(STAFF)], ['r15_buyLo', 'box_valLo', 'vwap_valLo', 'val_buyLo', 'calm_buyHi']),
 ]);
 export const INSP_BY = Object.freeze(Object.fromEntries(INSPECTORS.map(x => [x.id, x])));
 export const VERDICT_KO = { B: '사기', N: '안 사기', W: '🪝 대기' };

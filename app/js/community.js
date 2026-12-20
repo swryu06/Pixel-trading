@@ -11,9 +11,13 @@ const FNG = 'https://api.alternative.me/fng/?limit=2';
 const TTL = { fng: 60 * 60e3, trend: 10 * 60e3, coin: 30 * 60e3 };
 const cache = { fng: null, trend: null, coin: new Map(), ids: new Map() };
 
+// 🦎 CoinGecko 공용 간격 (무료 요청 한도 · 📊 시총 mcap.js 와 같이 씀): 마지막 요청 시각 · 429(한도) 뒤 쉴 때까지
+export const cgGate = { last: 0, until: 0 };
 async function getJSON(url, fetchImpl) {
+  const cg = url.startsWith(CG);
+  if (cg) cgGate.last = Date.now();
   const r = await fetchImpl(url, { cache: 'no-store', signal: AbortSignal.timeout(8000) });
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  if (!r.ok) { if (cg && r.status === 429) cgGate.until = Date.now() + 2 * 60e3; throw new Error(`HTTP ${r.status}`); }
   return r.json();
 }
 const fresh = (x, ttl, now) => x && now - x.at < ttl;

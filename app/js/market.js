@@ -1,6 +1,7 @@
 // 시장 스냅샷: 후보 코인 고르기 + 차트·수급·김프 수치 (AI 호출 없음)
-import { binancePrices, binanceDerivs } from './bithumb.js';
-import { normCandles, features, bookImbalance, kimchi, quickScore, scalpFeatures } from './ta.js';
+import { binancePrices, binanceDerivs, binanceDerivs5, d5Cached } from './bithumb.js';
+import { normCandles, features, bookImbalance, kimchi, quickScore, scalpFeatures, volFeatures } from './ta.js';
+import { mcapOf } from './mcap.js'; // 📊 시총·유통량 (캐시만 읽음 · 요청 0)
 import { riskOf, relativeOf } from '../vendor/upstream.mjs';
 import { roundTrip, noiseFactor, anCalibrate } from './journal.js';
 import { buildScenes, analogOf } from './analog.js';
@@ -197,6 +198,8 @@ export async function snapshot(api, cfg, log = () => {}, { minutesLeft = 240, ho
   if (!picks.length) return { at, picks, names, sim: simList, gate, market: {}, boStats, sqStats };
 
   const syms = ['BTC', 'ETH', ...picks.map(p => p.market.slice(4))];
+  // 📊 헌재 5분 선물 (기록만): 후보 코인만 받기 시작만 하고 기다리지 않음 → 아래에서 캐시 값만 붙임 (못 받으면 null · 다음 회의에)
+  if (cfg.fut5 !== false) { try { binanceDerivs5(picks.map(p => p.market.slice(4))).catch(() => {}); } catch { /* 예전대로 */ } }
   const [books, global, derivs] = await Promise.all([
     api.orderbook(picks.map(p => p.market)).catch(() => []),
     binancePrices(syms),
@@ -222,7 +225,12 @@ export async function snapshot(api, cfg, log = () => {}, { minutesLeft = 240, ho
     p.deriv = derivs[sym] || null;
     p.kimchi = p.global ? kimchi(p.ticker.price, usdt, p.global.price) : null;
     if (scalp) { p.sf = scalpFeatures(normCandles(await api.candles(p.market, 1, 120).catch(() => [])), p.c5); }
+    if (scalp && p.c5) { try { p.vf = volFeatures(p.c5); } catch { p.vf = null; } } // 📊 매물대·MFI·OBV (받은 5분봉 · 요청 0 · 기록만)
     delete p.c5;
+  }
+  for (const p of picks) { // 📊 기록만: 헌재 5분 선물 · 시총 (캐시만 · 망가져도 예전대로)
+    try { p.d5 = cfg.fut5 !== false ? d5Cached(p.market.slice(4)) : null; } catch { p.d5 = null; }
+    try { p.mc = cfg.mcap !== false ? mcapOf(p.market, p.en) : null; } catch { p.mc = null; }
   }
   const breadthUp = tickers.filter(t => t.signed_change_rate > 0).length / (tickers.length || 1);
   return {
@@ -237,6 +245,14 @@ export async function snapshot(api, cfg, log = () => {}, { minutesLeft = 240, ho
   };
 }
 
+// 📊 새 숫자 (기록만 · 요청 0): 매물대·MFI·OBV(받은 5분봉) · 헌재 5분 선물·시총(캐시) — 망가지면 그 칸만 null
+function newNums(cfg, market, c5) {
+  const o = {};
+  try { o.vf = c5 ? volFeatures(c5) : null; } catch { o.vf = null; }
+  try { o.d5 = cfg.fut5 !== false ? d5Cached(market.slice(4)) : null; } catch { o.d5 = null; }
+  try { o.mc = cfg.mcap !== false ? mcapOf(market) : null; } catch { o.mc = null; }
+  return o;
+}
 // 눌림 대기 재확인용: 코인 하나만 새 수치로 (AI 호출 없음). SIM·팀 기준도 지금 가격으로 다시 검사
 export async function coinPick(api, cfg, market, name, minutesLeft = 240) {
   const ts = await api.ticker([...new Set([market, 'KRW-BTC'])]);
@@ -259,6 +275,7 @@ export async function coinPick(api, cfg, market, name, minutesLeft = 240) {
     ticker: { price: +tk.trade_price, chg24h: +(tk.signed_change_rate * 100).toFixed(2), value24hKRW: Math.round(tk.acc_trade_price_24h) },
     book: bookImbalance(ob), seenAt: Date.now(),
     ...(c5 ? { sf: scalpFeatures(normCandles(await api.candles(market, 1, 120).catch(() => [])), c5) } : {}),
+    ...newNums(cfg, market, c5), // 📊 기록만 (캐시 · 받은 봉)
   };
 }
 
