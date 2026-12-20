@@ -18,7 +18,7 @@ export function load(key, fallback) {
 //  그래도 안 되면 메모리에 두고(앱을 켜 둔 동안은 최신 값으로 읽힘) 옛 값은 지워 헷갈리지 않게 함.
 //  🚨 보유 기록(state)을 못 저장하면 storeIssue.stateFail → 새로 안 삼 (engine.block) + 알림
 export const SHRINK = ['console', 'meetings', 'asks', 'sellmeets'];
-export const SHRINK_FLOOR = { preds: 800, simcal: 1000 };
+export const SHRINK_FLOOR = { preds: 800, simcal: 1000, newsLog: 150 }; // 📰 뉴스 신호 기록도 150건 밑으로는 안 줄임
 export const SHRINK_CUT = 0.2, SHRINK_TRIES = 16;
 export const storeIssue = { quota: 0, stateFail: 0 };
 const KEEP_OLD = new Set(['state', 'settings', 'journal']);
@@ -152,6 +152,7 @@ export const DEFAULT_SETTINGS = {
   scoreSize: true,                // 📊 점수별 크기: 회의 점수가 ⭐(기준 +1.5) 미만이면 절반 크기. ⭐ 가산점이 꺼져 있으면 ⭐도 절반 (크기 차이 없음)
   binance: true,                  // 🌏 바이낸스 선행: 바이낸스가 먼저 오르고 빗썸이 아직이면 바로 회의 (공개 시세, AI 0원)
   confirmEntry: false,            // ⏳ 확인 매수 (기본 끔: 결재처럼 보이는 대기 없이 바로 삼): 꼭대기 위험이 있으면 최대 3분 1분봉 확인 뒤 매수 (그림자 채점 · 손해면 자동 쉼)
+  newsWatch: true,                // 📰 뉴스 신호: 새 코인 기사를 먼저 기록만 → 호재 기사 30분 뒤 성적이 비용 빼고 증명되면(묶음 20개↑ · t ≥ 2) 새 호재 기사에 바로 회의 (⚡스캘핑 · 사는 건 회의가 정함)
   wideWatch: true,                // 📡 업비트·바이낸스 선행 감시를 호가 좁은(문턱 기준 이하) · 시간당 3천만 원↑ 코인까지 넓힘 (넓힌 통과 신호 15건↑ 평균 손해면 3일 예전 목록 · 끄면 예전대로)
   fastLane: true,                 // ⚡ 빠른 돌파: 박스 위로 막 넘고 거래대금 3배↑면 그림자로 기록 · 65분 뒤 채점이 비용 빼고 확실히 +면 ⚡스캘핑 자동에서 작게 바로 삼 (끄면 감시·기록 안 함 = 예전대로)
   upGate: true,                   // 🚧 업비트 선행 문턱: 회의 전에 시완이 늦은·꺾인·과열·노이즈·호가 나쁜 신호를 거름 (0원)

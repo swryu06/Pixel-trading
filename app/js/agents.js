@@ -6,7 +6,7 @@
 //          지난 거래 교훈(반성 메모리) 회상 · 판정 확신도 채점 · 코드 안전장치가 AI보다 우선
 import { tailJSON, dyn, SHARED_STAGGER_MS } from './llm.js';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-import { gatherNews, rssReuse, kst, SENT_ICON } from './news.js';
+import { gatherNews, rssReuse, kst, SENT_ICON, withFocus } from './news.js';
 import { SPECS } from '../vendor/tradingagents-specs.mjs';
 import { isScalp, SCALP, squeezeBonus } from './sim.js';
 import { community, hasCommunity } from './community.js';
@@ -268,7 +268,8 @@ export const NEWS_SCALP = {
 export async function nova(llm, ctx) {
   if (ctx.cfg) {
     const g = await gatherNews(ctx.cfg, ctx.snap.picks, { ...(ctx.newsFetch ? { fetchImpl: ctx.newsFetch } : {}), ...(isScalp(ctx.cfg) ? { maxH: NEWS_SCALP.maxH } : {}) }).catch(e => ({ articles: [], status: [], err: e.message }));
-    if (g.status?.some(s => s.ok)) return novaRSS(llm, ctx, g);
+    const fx = ctx.newsFocus?.length ? (g.articles = withFocus(g.articles, ctx.newsFocus)) : null; // 📰 뉴스 신호로 연 회의: 그 기사를 그 코인 기사로 꼭 봄
+    if (g.status?.some(s => s.ok) || fx?.length) return novaRSS(llm, ctx, g);
     if (!g.noRelay) {
       const out = await novaWeb(llm, ctx);
       out.summary = `(뉴스 RSS를 받지 못해 웹 검색으로 찾았습니다: ${g.status?.find(s => s.err)?.err || g.err || '원인 불명'}) ` + out.summary;

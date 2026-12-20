@@ -4,6 +4,7 @@
 // 구글 뉴스는 AWS 서버 IP를 403으로 막아서 쓰지 않고, 언론사 RSS를 직접 받습니다.
 // 빗썸 유의종목·주의 지정은 뉴스가 아니라 빗썸 API(virtual_asset_warning)로 따로 걸러집니다.
 import { relayBase } from './bithumb.js';
+import { isStable } from './market.js'; // 스테이블코인은 코인 찾기에서 뺌 (후보에서 빼는 목록과 같음)
 
 // filter: 코인과 상관없는 기사가 섞인 피드는 코인·거시 관련 제목만 남김
 export const FEEDS = {
@@ -52,20 +53,95 @@ export async function fetchFeed(base, relayKey, f, fetchImpl = globalThis.fetch.
   return parseFeed(await res.text(), f.path === '/news/gn' ? '' : f.name);
 }
 
+// 📰 피드 4곳 한꺼번에 (회의 · 📰 뉴스 신호가 같이 씀): 60초 안에 받은 피드는 다시 안 받음 (실패는 저장 안 함 · 시험용 fetchImpl 이면 저장 안 함)
+//  → [{ kind, f, a }|{ kind, f, err }] · 전달 서버가 없으면 null
+export const FEED_CACHE = new Map(), FEED_TTL_MS = 60e3;
+export async function fetchFeeds(cfg, { fetchImpl, wait = sleep, now = Date.now(), cache = fetchImpl ? null : FEED_CACHE } = {}) {
+  const base = relayBase(cfg.relayIP);
+  if (!base) return null;
+  return Promise.all(Object.entries(FEEDS).map(async ([kind, f]) => {
+    const key = base + f.path, c = cache?.get(key);
+    if (c && now >= c.at && now - c.at < FEED_TTL_MS) return { kind, f, a: c.a };
+    try { const a = await fetchFeed(base, cfg.relayKey, f, fetchImpl, wait); cache?.set(key, { at: now, a }); return { kind, f, a }; }
+    catch (e) { return { kind, f, err: e.message || String(e) }; }
+  }));
+}
+
+// 🔎 코인 찾기 (빗썸 원화 코인 목록 { market, korean_name, english_name } · 후보 { market, name, en } 도 됨)
+//  한글 이름(2글자↑, 앞 글자가 한글이면 안 셈: '트리플'의 '리플') · 띄어쓰기 달라도 셈 ('비트코인캐시' = '비트코인 캐시', 4글자↑ 이름) · 뉴스에서 다르게 부르는 이름도 (KO_ALIAS)
+//   뒤에 한글이 붙으면 조사·흔한 뒷말일 때만 ('솔라나가' ○ · '갈라파고스' ✗)
+//  영어 이름(대소문자 무시, 앞뒤가 영문·숫자 아님, 4글자↑ 또는 두 단어↑) · 기호(대문자 그대로, 앞뒤가 영문·숫자 아님, 3글자↑)
+//  2글자 기호는 "(OP)" "$OP" "OP코인" "OP 코인" "OP토큰" 꼴만 · "(OP)"는 앞이 한글 풀이면 안 셈 ('영지식(ZK)' ✗ · '옵티미즘(OP)' ○)
+//  흔한 낱말인 이름 · 코인 아닌 약어 · 은행 앱 이름(신한 'SOL뱅크')은 안 셈 (다른 방법으로는 찾음). 겹치면 긴 것 ('비트코인캐시' > '비트코인'). 스테이블코인은 뺌
+//  stop: false (회의 후보 코인 표시): 이미 아는 코인이라 흔한 한글 이름·약어 목록 · 뒷말 · 은행 앱 규칙 없이 (예전처럼 '샌드박스'·'세이' 기사도 그 후보 기사)
+//   흔한 영어 낱말 목록은 그대로 (예전엔 영어 이름을 안 봤으니 새로 잘못 붙는 것만 막음)
+export const KO_STOP = new Set(['가스', '스팀', '보라', '밀크', '아이콘', '스토리', '샌드박스', '메이커', '커브', '밴드', '트럼프', '펌프', '하이브', '무브먼트', '플로우', '웨이브', '코어', '베이스', '링크', '그래프', '체인', '엔진', '알파', '오리진', '에이전트', '레이어', '월드', '파이', '네오', '드림', '시그마', '엣지', '메타', '오션', '앵커', '마스크', '플레이', '게임', '갤럭시', '서울', '파워', '에너지', '골드', '실버', '스카이', '퀀텀', '아크', '세이', '제로', '아이디', '비트', '코인', '토큰', '유니온', '스타', '크로스', '에이아이', '트루', '헤지', '센트', '나노', '페이', '스왑', '그린', '블루', '레드', '스페이스', '시티', '리얼', '포인트', '블록', '디지털', '오아시스', '하모니', '브릿지', '에코', '오로라', '플럭스', '쎄타', '세타', '밈코인', '갈라']);
+export const EN_STOP = new Set(['gas', 'wave', 'waves', 'flow', 'core', 'base', 'link', 'story', 'maker', 'curve', 'band', 'mask', 'magic', 'space', 'power', 'energy', 'gold', 'silver', 'ocean', 'origin', 'alpha', 'sigma', 'edge', 'dream', 'world', 'layer', 'zero', 'trump', 'pump', 'hive', 'movement', 'icon', 'quantum', 'meta', 'galaxy', 'agent', 'open', 'swarm', 'bounce', 'render', 'mobile', 'game', 'play', 'union', 'super', 'stable', 'safe', 'moon', 'star', 'light', 'fire', 'water', 'cyber', 'smart', 'vision', 'data', 'cloud', 'prime', 'pixel', 'green', 'blue', 'real', 'swap', 'city', 'true', 'just', 'cross', 'spark', 'nano', 'hedge', 'cent', 'future', 'point', 'token', 'coin', 'network', 'protocol', 'finance', 'chain', 'labs', 'oasis', 'harmony', 'compound', 'status', 'civic', 'loom', 'request', 'anchor', 'bridge', 'echo', 'monster', 'aurora', 'flux', 'theta', 'sonic', 'kernel', 'digital', 'block', 'memecoin']);
+export const SYM_STOP = new Set(['ETF', 'ETN', 'ETP', 'SEC', 'CEO', 'CFO', 'CTO', 'COO', 'CIO', 'NFT', 'USD', 'KRW', 'JPY', 'EUR', 'CNY', 'CPI', 'PPI', 'PCE', 'FED', 'FOMC', 'IPO', 'ICO', 'IEO', 'IDO', 'STO', 'GDP', 'API', 'DAO', 'DEX', 'CEX', 'OTC', 'KYC', 'AML', 'TVL', 'APY', 'APR', 'ATH', 'ATL', 'RWA', 'CBDC', 'DID', 'MEV', 'USA', 'UAE', 'IMF', 'ECB', 'BOJ', 'BOK', 'FBI', 'DOJ', 'CFTC', 'FSC', 'FSS', 'FDIC', 'OCC', 'IRS', 'NYSE', 'CME', 'SPAC', 'ESG', 'GPU', 'CPU', 'LLM', 'AGI', 'GPT', 'MOU', 'NFP', 'WTI', 'KST', 'UTC', 'GMT', 'EPS', 'PER', 'PBR', 'ROE', 'YTD', 'MAU', 'DAU', 'KOSPI', 'KOSDAQ', 'NASDAQ', 'SNS', 'APP', 'WEB', 'NEW', 'TOP', 'HOT', 'ONE', 'WIN', 'MAX', 'BIG', 'ALL', 'ARK', 'MEME', 'META', 'AI', 'IT', 'PC', 'TV', 'OK', 'US', 'UK', 'EU', 'L1', 'L2', 'VC', 'PR', 'IR']);
+// 빗썸 이름과 뉴스에서 흔히 부르는 이름이 다른 코인 (빗썸 '엑스알피' = 뉴스 '리플')
+export const KO_ALIAS = { 'KRW-XRP': ['리플'], 'KRW-ADA': ['카르다노'] };
+// 한글 이름 바로 뒤에 붙어도 되는 말 (조사 · 흔한 뒷말). 그 밖의 한글이 붙으면 다른 낱말 ('갈라파고스' · '맨틀층')
+const KO_NEXT = /^(은|는|이|가|을|를|의|에|와|과|도|로|으로|만|까지|부터|보다|처럼|마저|조차|나|랑|하고|엔|라는|란|인|였|측|사|팀|재단|랩|코인|토큰|값|기반|기술|발|형|진영|생태계|체인|네트워크|커뮤니티|창업|창시|개발|홀더|고래|선물|현물|시세|시총|시장|투자|급등|급락|상승|상장|하락|반등|폭등|폭락|강세|약세|매수|매도|거래|지갑|월렛|메인넷|테스트넷|업그레이드|디파이|레이어|프로젝트|보유|공급|소각|스테이킹|채굴|해킹|브릿지|펀드|재무)/;
+// 코인 기호가 은행 앱 이름으로 쓰이는 꼴: 신한 'SOL뱅크' · '쏠(SOL)' · 'SOL 트래블'
+const SYM_CTX = { SOL: [/(신한\S*|쏠)\s?\(?$/, /^\s?(뱅크|트래블|페이)/] };
+const HANGUL = /[가-힣]/, ALNUM = /[A-Za-z0-9]/, NONE = new Set();
+const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// 한글 이름 → 띄어쓰기 무시 패턴: 이름에 띄어쓰기가 있던 곳 · 4글자↑ 이름은 글자 사이 모두
+const koRe = k => { const ws = k.split(/\s+/).filter(Boolean), n = ws.join('').length; return new RegExp(ws.map(w => [...w].map(reEsc).join(n >= 4 ? '\\s?' : '')).join('\\s?'), 'g'); };
+export function coinMatcher(list, { stop = true } = {}) {
+  const ko = [], en = [], sym = new Map(), sym2 = new Map(), own = {}, KS = stop ? KO_STOP : NONE, SS = stop ? SYM_STOP : NONE;
+  for (const x of list || []) {
+    const m = String(x?.market || '');
+    if (!/^KRW-[A-Z0-9]+$/.test(m) || isStable(m)) continue;
+    const k = String(x.korean_name ?? x.name ?? '').trim(), e = String(x.english_name ?? x.en ?? '').trim().toLowerCase(), s = m.slice(4);
+    own[m] = [...new Set([k, ...(KO_ALIAS[m] || [])].filter(Boolean).map(y => y.replace(/\s+/g, '')))];
+    for (const y of new Set([k, ...(KO_ALIAS[m] || [])])) if (y.replace(/\s+/g, '').length >= 2 && !KS.has(y)) ko.push([koRe(y), m]);
+    if (e && (e.length >= 4 || /\s/.test(e)) && !EN_STOP.has(e)) en.push([e, m]);
+    if (!SS.has(s)) { if (s.length >= 3) sym.set(s, m); else if (s.length === 2) sym2.set(s, m); }
+  }
+  const after = (t, j) => !stop || !HANGUL.test(t[j] || '') || KO_NEXT.test(t.slice(j)); // 뒤에 붙은 한글이 조사·흔한 뒷말인가
+  const ctxOk = (s, t, i, j) => !stop || !SYM_CTX[s] || !(SYM_CTX[s][0].test(t.slice(0, i)) || SYM_CTX[s][1].test(t.slice(j)));
+  const gloss = (m, t, i) => { const b = t.slice(0, i - 1); return HANGUL.test(b.at(-1) || '') && !own[m].some(y => b.replace(/\s+/g, '').endsWith(y)); }; // "(XX)" 앞이 다른 한글 풀이
+  return text => {
+    const t = String(text || ''), lo = t.toLowerCase(), hits = [];
+    for (const [re, m] of ko) for (const w of t.matchAll(re)) { const i = w.index, j = i + w[0].length; if (!HANGUL.test(t[i - 1] || '') && after(t, j)) hits.push([i, j, m]); }
+    for (const [e, m] of en) for (let i = lo.indexOf(e); i >= 0; i = lo.indexOf(e, i + 1)) if (!ALNUM.test(lo[i - 1] || '') && !ALNUM.test(lo[i + e.length] || '')) hits.push([i, i + e.length, m]);
+    for (const w of t.matchAll(/[A-Za-z0-9]+/g)) {
+      const s = w[0], i = w.index, j = i + s.length;
+      if (sym.has(s)) { if (ctxOk(s, t, i, j)) hits.push([i, j, sym.get(s)]); }
+      else if (sym2.has(s)) {
+        const m = sym2.get(s);
+        if ((t[i - 1] === '(' && t[j] === ')' && !gloss(m, t, i)) || t[i - 1] === '$' || /^ ?(코인|토큰)(?!화)/.test(t.slice(j))) hits.push([i, j, m]);
+      }
+    }
+    hits.sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]) || a[0] - b[0]); // 겹치면 긴 것
+    const took = [];
+    for (const h of hits) if (!took.some(x => h[0] < x[1] && x[0] < h[1])) took.push(h);
+    return [...new Set(took.sort((a, b) => a[0] - b[0]).map(h => h[2]))]; // 글에 나온 순서
+  };
+}
+
 // 회의용 기사 모음: 최근 24시간(공지는 48시간), 중복 제거, 최신순, 최대 maxN개
 // → { articles:[{id,title,source,at,summary,url,feed,market}], status:[{name, ok, n, err}] }
-// 제목에 후보 코인 이름(또는 3글자 이상 심볼)이 있으면 그 코인 기사로 표시
-export function tagMarket(title, picks) {
-  for (const p of picks) {
-    const sym = p.market.slice(4);
-    if (title.includes(p.name) || (sym.length >= 3 && new RegExp(`(^|[^A-Za-z])${sym}([^A-Za-z]|$)`).test(title))) return p.market;
+// 제목에 후보 코인이 있으면(🔎 코인 찾기와 같은 규칙, 흔한 낱말 목록은 빼고: 이미 아는 후보라) 그 코인 기사로 표시. en: { market: 영어 이름 } (후보에 en 이 없을 때)
+export function tagMarket(title, picks, en = null) {
+  const ps = picks || [], hit = new Set(coinMatcher(ps.map(p => ({ market: p.market, name: p.name, en: p.en || en?.[p.market] || '' })), { stop: false })(title));
+  return ps.find(p => hit.has(p.market))?.market || '';
+}
+// 📰 뉴스 신호로 연 회의: 그 기사를 그 코인 기사로 맨 앞에 꼭 넣음 (RSS 모으기에서 빠졌어도). focus: [{ market, news: { title, pub, src } }]
+export function withFocus(articles, focus) {
+  const out = [...(articles || [])];
+  for (const f of (focus || []).filter(x => x?.market && x.news?.title)) {
+    const id = articleId(f.news.title), i = out.findIndex(a => a.id === id);
+    const a = { ...(i >= 0 ? out[i] : { id, title: f.news.title, source: f.news.src || '뉴스 신호', at: f.news.pub, summary: '', url: '', feed: 'signal' }), market: f.market };
+    if (i >= 0) out.splice(i, 1);
+    out.unshift(a);
   }
-  return '';
+  return out;
 }
 export async function gatherNews(cfg, picks, { now = Date.now(), maxN = 36, fetchImpl, wait = sleep, maxH = 99 } = {}) {
-  const base = relayBase(cfg.relayIP);
-  if (!base) return { articles: [], status: [], noRelay: true };
-  const got = await Promise.all(Object.entries(FEEDS).map(([kind, f]) => fetchFeed(base, cfg.relayKey, f, fetchImpl, wait).then(a => ({ kind, f, a }), e => ({ kind, f, err: e.message || String(e) }))));
+  const got = await fetchFeeds(cfg, { fetchImpl, wait, now });
+  if (!got) return { articles: [], status: [], noRelay: true };
   const seen = new Map();
   for (const g of got) {
     if (g.err) continue;

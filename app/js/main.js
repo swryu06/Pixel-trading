@@ -28,6 +28,7 @@ import { wideOff, wideOffWhy, WIDE } from './upgate.js'; // 📡 넓힌 선행 �
 import { confirmStats, confirmOff, beTune, CONFIRM } from './entry.js';
 import { chaseStats, chaseGate, CHASE } from './entry.js'; // 🪝 추격 매수 → 눌림 대기
 import { waitStats, waitTune, WS } from './waitscore.js'; // ⏳ 대기 작전 채점 + 깊이 자동 조정
+import { newsCard } from './newswatch.js'; // 📰 뉴스 신호
 import { beTuneFor, bePlusGate } from './entry.js'; // 🛟 BE+ 정직한 본전선
 import { sprGate, driftGate, driftStats, DRIFT, SPR } from './entry.js'; // 📏 호가÷손절 막기 · ⏱ 회의 중 오른 코인 기다리기
 import { duelStats } from './duel.js';
@@ -180,6 +181,8 @@ const BT = { minN: 15, max: 120 };
 let btBusy = false;
 // 🛟 BE+ 정직한 본전선 상태 (🛟 카드 아래): 손절 매도 밀림 중앙값 → BE+ 선 · 그림자 짝 · 실전 본전 손절
 // 🪝 추격 매수 대기 카드: 짝(바로 샀다면 vs 깊이마다 기다렸다면, 못 사면 0) · 지금 깊이 · 켜짐/쉼/근거 없음
+// 📰 뉴스 신호 카드: 기록만/켜짐 · 호재 묶음 성적 · 최근 기사 10건
+function renderNews() { const el = $('#newscard'); if (el) el.innerHTML = newsCard({ cfg: engine.cfg, names: engine.names || {} }); }
 function chaseHtml(c = engine.cfg) {
   const g = chaseGate(c), s = chaseStats(), cv = v => (v == null ? '—' : (v > 0 ? '+' : '') + v + '%');
   const dt = ms => new Date(ms).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', hourCycle: 'h23' });
@@ -817,6 +820,7 @@ function renderRecord() {
     + `<p class="note">${dv.bought.n >= 20 ? (dv.bought.ai >= dv.bought.code ? '✓ AI가 코드 1등보다 잘 고르고 있어요.' : '△ 코드 1등을 그냥 샀으면 더 나았어요. AI 고르기를 다시 볼 때예요.') : 'AI가 산 회의 20번부터 판단해요.'}${dv.skipped.n >= 20 ? (dv.skipped.code > 0 ? ' · AI가 거른 코드 1등이 평균 이득이었어요 (너무 깐깐할 수 있음).' : ' · ✓ AI가 거른 코드 1등은 평균 손해였어요 (잘 거름).') : ''}</p>`
     : `<p class="empty">아직 채점된 회의가 없습니다${dv.wait ? ` (채점 대기 ${dv.wait}회의)` : ''}. 회의 1시간 뒤 채점됩니다.</p>`);
   renderBacktest(); renderAutopsy(); renderProtect();
+  renderNews(); // 📰
   const ugAll = ['upbit', 'binance', 'breakout'].map(k => [k, upGateStats(undefined, roundTripPct(engine.cfg), k)]), ugc = (x, nm) => `<div><span>${nm}</span><b class="${signCls(x.avg)}">${cav(x.avg)}</b><span>${x.n}건 · 호가·비용 빼고 남음 ${x.up ?? '—'}%${x.raw != null && x.raw !== x.avg ? ` · 체결가로는 ${cav(x.raw)}` : ''}</span></div>`;
   $('#upgatecard').innerHTML = ugAll.map(([kk, ug]) => `<h3>${{ upbit: '📈 업비트 선행', binance: '🌏 바이낸스 선행' }[kk] || '⚡ 박스 돌파'}</h3>` + wideLine(kk) + (ug.pass.n + ug.block.n ? `<div class="grid3">${ugc(ug.pass, '통과 → 30분 뒤')}${ugc(ug.block, '막음 → 30분 뒤')}<div><span>채점 대기</span><b>${ug.wait}</b><span>건</span></div></div>`
     + (ug.reasons.length ? `<table class="sb"><tr><th>막은 이유</th><th>횟수</th><th>30분 뒤 (호가 뺌)</th></tr>${ug.reasons.map(x => `<tr><td>${esc(TAG_KO[x.k] || x.k)}</td><td>${x.n}</td><td class="${signCls(x.avg)}">${cav(x.avg)}</td></tr>`).join('')}</table>` : '')
@@ -962,6 +966,7 @@ function fillForm() {
   f.elements.waitTune.value = String(c.waitTune !== false); // ⏳ 대기 가격 자동 조정
   f.elements.wideWatch.value = String(c.wideWatch !== false); // 📡 선행 신호 감시 넓히기
   f.elements.fastLane.value = String(c.fastLane !== false); // ⚡ 빠른 돌파 매수
+  f.elements.newsWatch.value = String(c.newsWatch !== false); // 📰 뉴스 신호
   f.elements.bePlus.value = String(c.bePlus !== false); // 🛟 BE+
   f.elements.ghostCost.value = String(c.ghostCost !== false); // 👻 유령 실제 비용
   f.elements.exitPick.value = String(c.exitPick !== false); // 📐 모든 매수 매도 방식
@@ -1008,6 +1013,7 @@ $('#settings').onsubmit = ev => {
   c.waitTune = f.elements.waitTune.value !== 'false'; // ⏳
   c.wideWatch = f.elements.wideWatch.value !== 'false'; // 📡
   c.fastLane = f.elements.fastLane.value !== 'false'; // ⚡
+  c.newsWatch = f.elements.newsWatch.value !== 'false'; // 📰
   c.bePlus = f.elements.bePlus.value !== 'false'; // 🛟 BE+
   c.ghostCost = f.elements.ghostCost.value !== 'false'; // 👻 유령 실제 비용
   c.exitPick = f.elements.exitPick.value !== 'false'; // 📐 모든 매수 매도 방식

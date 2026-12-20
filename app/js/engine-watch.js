@@ -66,6 +66,7 @@ export const methods = {
       const ms = await this.api.markets();
       const krw = ms.filter(m => m.market.startsWith('KRW-'));
       this.names = { ...Object.fromEntries(krw.map(m => [m.market, m.korean_name])), ...(this.names || {}) };
+      this.enNames = Object.fromEntries(krw.map(m => [m.market, m.english_name || ''])); // 📰 뉴스 신호 코인 찾기 (영어 이름)
       this.allM = { at: now, list: krw.map(m => m.market).filter(m => !isStable(m)) };
     }
     return this.allM.list;
@@ -206,6 +207,7 @@ export const methods = {
       const l = ls.shift();
       return { kind: 'listing', focus: [{ market: l.market, name: l.name, listing: { title: l.title } }], who: 'NOVA', text: `📢 업비트 상장 공지: "${l.title}". 빗썸 ${l.name}이 같이 움직일 수 있어 바로 회의합니다 (이미 1% 넘게 올랐으면 쫓아 사지 않아요).` };
     }
+    const nw = this.newsEarly?.(now); if (nw) return nw; // 📰 뉴스 신호 (증명됐을 때만): 상장 공지 다음, 업비트 선행 앞
     if (!this.up || now - this.st.lastCycle < 3 * 60e3 || now - (this.st.lastEarly || 0) < 5 * 60e3) return null;
     const seen = (this.leadSeen ||= {}), held = new Set(this.st.positions.map(p => p.market)), ws = this.wideSet?.upbit;
     const x = this.up.leads(now).find(l => l.market !== 'KRW-BTC' && !held.has(l.market) && !(now - (seen[l.market] || 0) < UPBIT.cooldownMin * 60e3) && !(this.st.upBlock?.[l.market] > now) && !(ws?.has(l.market) && l.n < WIDE.warmN)); // 📡 넓혀서 생긴 코인은 기록 20번 뒤부터
