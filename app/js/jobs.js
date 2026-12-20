@@ -1,0 +1,190 @@
+// 📋 직무표: 직원마다 맡은 일 · 알아서 도는 장치(상태 · 숫자) · 오늘 한 일 · 성적 한 줄 (AI 0원, 보여 주기만)
+//  장치 상태는 📸 한 장 요약 🆕 새 장치 표(kit.js kitRows)와 같은 계산을 그대로 씀 → 두 화면 상태가 늘 같음
+//  오늘 한 일은 이미 쌓이는 기록(문턱·빠른 돌파·급등·뉴스·작전·추격·기다림·부검·보호·복기·회의·매도 회의·기준 조정)에서
+//  오늘(한국 날짜) 것만 셈. 매매 코드엔 카운터를 안 더함. 직원 하나·장치 하나가 망가져도 나머지는 그대로 ('—')
+import * as S from './store.js';
+import * as J from './journal.js';
+import { nameOf } from './names.js';
+import { kitRows, lastChief } from './kit.js';
+import { upGateLog, upGateStats } from './upgate.js';
+import { roundTripPct } from './risk.js';
+import { fastLog } from './fastlane.js';
+import { surgeLog } from './surgediag.js';
+import { waitLog } from './waitscore.js';
+import { chaseLog, driftLog } from './entry.js';
+import { autLog, ghosts, PROT_GHOST } from './autopsy.js';
+import { reviewState, rules as allRules } from './review.js';
+import { tuneState, knobTable } from './tune.js';
+import { scoreNeed } from './agents.js';
+
+// 장치: kit 줄이 있으면 그 상태 그대로, 없으면 여기서 계산 → [상태, 숫자]
+const DEV = {
+  upgate: { label: '🚧 시완 문턱', f: (c, x) => {
+    if (c.upGate === false) return ['⚙ 끔', ''];
+    const rt = roundTripPct(c), u = ['upbit', 'binance', 'breakout'].map(k => upGateStats(undefined, rt, k));
+    const p = u.reduce((a, s) => a + s.pass.n, 0), b = u.reduce((a, s) => a + s.block.n, 0);
+    return ['✓ 켬', `채점 통과 ${p} · 막음 ${b}`];
+  } },
+  wide: { label: '📡 넓힌 감시', kit: 'wide' },
+  fast: { label: '⚡ 빠른 돌파', kit: 'fast' },
+  surge: { label: '🎯 놓친 급등', kit: 'surge' },
+  taroPromote: { label: '📈 민재 코드 승격', kit: 'taroPromote' },
+  taroLearn: { label: '🔧 민재 코드 학습', kit: 'taroLearn' },
+  meetgate: { label: '🚪 회의 문턱', kit: 'meetgate' },
+  news: { label: '📰 뉴스 신호', kit: 'news' },
+  need: { label: '🌡 시장 분위기 → 기준 점수', f: () => {
+    const rg = S.load('lastResult', null)?.regime;
+    if (!rg) return ['대기', '아직 회의 전'];
+    return [{ risk_on: '위험 선호', neutral: '중립', risk_off: '위험 회피' }[rg] || '중립', `토론 기준 점수 +${scoreNeed(rg)}`];
+  } },
+  wait: { label: '⏳ 대기 작전', kit: 'wait' },
+  chase: { label: '🪝 추격 대기', kit: 'chase' },
+  drift: { label: '⏱ 오른 코인 기다리기', kit: 'drift' },
+  beplus: { label: '🛟 BE+ 본전선', kit: 'beplus' },
+  sellmeet: { label: '📡 매도 회의', f: c => {
+    if (c.sellMeet === false) return ['⚙ 끔', ''];
+    const s = J.sellMeetStats();
+    return ['✓ 켬', s.n ? `${s.n}번 · 잘한 결정 ${s.all.good ?? '—'}%` : '아직 없음'];
+  } },
+  check20: { label: '⏲ 20분 점검', f: (c, x) => {
+    const e = J.exitStats(x.md).find(r => r.why === 'scalptime');
+    return [c.style === 'swing' ? '쉼 (스캘핑 아님)' : '✓ 켬', e ? `정리 ${e.n}건 평균 ${e.avg > 0 ? '+' : ''}${e.avg}%` : '정리 0건'];
+  } },
+  autopsy: { label: '🔬 부검 규칙', kit: 'autopsy' },
+  protect: { label: '🛡 보호 장치', kit: 'protect' },
+  spr: { label: '📏 호가÷손절', kit: 'spr' },
+  review: { label: '📚 수칙 결재', f: c => {
+    const n = allRules().filter(r => r.status === 'active').length;
+    return [c.review === false ? '⚙ 끔' : '✓ 켬', `적용 수칙 ${n}개`];
+  } },
+  acemodel: { label: '🤖 최종 결정 모델', kit: 'acemodel' },
+  chief: { label: '🧑‍💼 실장 보고', kit: 'chief' },
+};
+// 🔧 코드 자동 조정 (tune.js): 직원마다 바뀐 기준 수
+const tuneDev = who => ({ label: '🔧 코드 자동 조정', f: c => {
+  const g = knobTable().find(t => t.who === who), ch = g ? g.rows.filter(r => r.v !== r.def).length : 0;
+  return [c.autoTune === false ? '⚙ 끔' : c.codeCrew === false ? '⚙ 끔 (코드 직원 꺼짐)' : '✓ 켬', g ? `기준 ${g.rows.length}개 중 바뀐 것 ${ch}개` : '']; // 엔진(tuneMaybe)은 코드 직원·자동 조정 둘 다 켜야 돔
+} });
+
+// 직원마다 직무 한 줄 + 맡은 장치 (화면 순서 = 사무실 직원 카드 순서)
+export const JOBS = {
+  SIM: { job: '회의 전 신호 거르기 · 시뮬 · 급등 진단', devices: ['upgate', 'wide', 'fast', 'surge', 'meetgate'] },
+  NOVA: { job: '뉴스·공지 찾기 · 뉴스 신호 채점', devices: ['news'] },
+  TARO: { job: '차트 분석 · 코드 점수 (AI보다 잘 고르면 승격)', devices: ['taroPromote', 'taroLearn', 'tune:TARO_CODE'] },
+  DIANA: { job: '호가·거래대금·김프 (코드 계산)', devices: ['tune:DIANA'] },
+  VIBE: { job: '시장 분위기 → 매수 기준 점수', devices: ['need'] },
+  LEVI: { job: '펀딩비·미결제약정 (코드 계산)', devices: ['tune:LEVI'] },
+  TAPE: { job: '체결·호가창 읽기', devices: ['tune:TAPE'] },
+  BULL: { job: '살 이유 정리 (강세 토론)', devices: [] },
+  BEAR: { job: '사면 안 될 이유 · 손실 부검 · 보호', devices: ['autopsy', 'protect'] },
+  ZEN: { job: '토론 판정', devices: [] },
+  BLITZ: { job: '손절·목표·진입 계획 · 대기 작전', devices: ['wait', 'chase', 'drift', 'beplus', 'tune:BLITZ'] },
+  AGGR: { job: '크게 갈 이유 (리스크팀)', devices: ['spr', 'tune:RISK'] },
+  NEUT: { job: '기회와 위험 저울질 (리스크팀)', devices: ['spr', 'tune:RISK'] },
+  CONS: { job: '실패할 경로 찾기 (리스크팀)', devices: ['spr', 'tune:RISK'] },
+  WATCH: { job: '보유 코인 감시 · 매도 회의 · 20분 점검', devices: ['sellmeet', 'check20'] },
+  ACE: { job: '최종 결정 · 수칙 결재', devices: ['review', 'acemodel'] },
+  CHIEF: { job: '하루 한 번 숫자로 일일 보고', devices: ['chief'] },
+};
+export const JOB_KEYS = Object.keys(JOBS);
+export const devOf = id => id.startsWith('tune:') ? tuneDev(id.slice(5)) : DEV[id];
+
+// 기록 한 줄의 시각 (ms 숫자 · ISO 글자 모두)
+const msOf = x => { const v = x?.at ?? x?.t1 ?? x?.t; return typeof v === 'number' ? v : Date.parse(v); };
+export const kstDay = ms => Number.isFinite(ms) ? new Date(ms + 9 * 3600e3).toISOString().slice(0, 10) : '';
+const arr = v => Array.isArray(v) ? v : v && typeof v === 'object' ? Object.values(v) : [];
+const todayOf = (list, day) => arr(list).filter(x => kstDay(msOf(x)) === day);
+const pct = v => v == null ? '—' : (v > 0 ? '+' : '') + v + '%';
+
+// 오늘 한 일: 직원마다 오늘 기록에서 짧은 줄 몇 개
+function todayLines(k, day, x) {
+  const L = [], add = (n, t) => { if (n > 0) L.push(t); };
+  const ms = arr(S.load('meetings', [])), meets = todayOf(ms, day).filter(m => (m.lines || []).some(l => l?.who === k)).length;
+  const cut = ms.length >= (S.RETENTION.meetings?.max || 30) && kstDay(msOf(ms[0])) === day; // 회의 기록은 최근 30번만: 가장 오래된 것도 오늘이면 앞 회의가 지워졌을 수 있음 → 'N번+'
+  const outs = reason => todayOf(S.load('outcomes', []), day).filter(o => o.reason === reason).length;
+  if (k === 'SIM') {
+    const ug = todayOf(upGateLog(), day);
+    add(ug.length, `🚧 신호 ${ug.length}건 거름 (통과 ${ug.filter(e => e.ok).length} · 막음 ${ug.filter(e => !e.ok).length})`);
+    const f = todayOf(fastLog(), day).length; add(f, `⚡ 빠른 돌파 신호 ${f}건 기록`);
+    const sg = todayOf(surgeLog(), day).length; add(sg, `🎯 급등 ${sg}건 기록`);
+    const g = outs('gate'); add(g, `🚪 문턱으로 회의 ${g}번 안 엶`);
+    const runs = new Set([...todayOf(J.simcal(), day), ...todayOf(J.preds(), day).filter(q => q.src === 'SIM')].map(r => String(r.at))).size;
+    add(runs, `🎲 시뮬 ${runs}번 돌림`);
+  }
+  if (k === 'NOVA') { const n = todayOf(S.load('newsLog', []), day); add(n.length, `📰 기사 ${n.length}건 기록 (호재 ${n.filter(e => e.s === '호재').length})`); }
+  if (['TARO', 'DIANA', 'LEVI', 'TAPE', 'VIBE'].includes(k)) { const p = todayOf(J.preds(), day).filter(q => q.src === k).length; add(p, `예측 ${p}건 남김`); }
+  const tk = { TARO: 'TARO_CODE', AGGR: 'RISK', NEUT: 'RISK', CONS: 'RISK' }[k] || k;
+  const tl = todayOf(tuneState().log, day).filter(l => l.who === tk).length; add(tl, `🔧 기준 ${tl}번 바꿈`);
+  if (k === 'BLITZ') {
+    const w = todayOf(waitLog(), day).length; add(w, `⏳ 대기 작전 ${w}건`);
+    const ch = todayOf(chaseLog(), day).length; add(ch, `🪝 추격 대기 ${ch}건`);
+    const dr = todayOf(driftLog(), day).length; add(dr, `⏱ 오른 코인 기다림 ${dr}건`);
+    const t = todayOf(J.trades(), day).filter(q => q.mode === x.md).length; add(t, `매매 ${t}건 마감`);
+  }
+  if (k === 'WATCH') {
+    const sm = todayOf(J.sellMeets(), day).length; add(sm, `📡 매도 회의 ${sm}번`);
+    const c = todayOf(J.trades(), day).filter(q => q.why === 'scalptime').length; add(c, `⏲ 20분 점검 정리 ${c}건`);
+  }
+  if (k === 'BEAR') {
+    const a = todayOf(autLog(), day).length; add(a, `🔬 부검 ${a}건`);
+    const pg = todayOf(ghosts(PROT_GHOST), day).length; add(pg, `🛡 막은 순간 ${pg}번 기록`);
+  }
+  if (['AGGR', 'NEUT', 'CONS'].includes(k)) { const s = outs('spr'); add(s, `📏 호가 커서 안 삼 ${s}번`); }
+  if (k === 'ACE') {
+    const rv = todayOf(reviewState().log, day), real = rv.filter(r => !r.skipped).length; add(real, `📚 복기 ${real}번`); // 건너뛴 복기는 한 줄로 합쳐 저장돼 횟수를 모름 → 안 셈
+    const b = outs('buy') + outs('probe'); add(b, `매수 결정 ${b}번`);
+  }
+  if (k === 'CHIEF') { const r = lastChief(); L.push(r?.date === day ? '🧑‍💼 오늘 보고 올림' : '🧑‍💼 오늘 보고 아직'); }
+  add(meets, cut ? `회의 ${meets}번+ 참석 (최근 ${ms.length}번만 기록)` : `회의 ${meets}번 참석`);
+  return L.length ? L : ['오늘 기록 없음'];
+}
+
+// 성적 한 줄
+function gradeOf(k, x) {
+  const lv = x.lv[k], ag = x.ag[k];
+  if (k === 'SIM') {
+    const g = (t, u) => u.pass.n + u.block.n ? `${t} 통과 ${pct(u.pass.avg)}(${u.pass.n}) vs 막음 ${pct(u.block.avg)}(${u.block.n})` : '';
+    const us = [upGateStats(undefined, x.rt, 'breakout'), upGateStats(undefined, x.rt, 'upbit')], n = us.reduce((a, u) => a + u.pass.n + u.block.n, 0);
+    if (!n) return '문턱 채점 전 (표본 부족)';
+    return `문턱 30분 뒤 · ${[g('박스', us[0]), g('업비트', us[1])].filter(Boolean).join(' · ')}${n < 8 ? ' · 표본 부족' : ''}`;
+  }
+  if (k === 'BLITZ' || k === 'ACE') { const s = J.stats(x.md); const base = s.n ? `거래 ${s.n} · 승률 ${s.winRate ?? '—'}% · PF ${s.pf === Infinity ? '∞' : s.pf ?? '—'}` : '거래 0건 (표본 부족)'; return k === 'ACE' && lv?.n ? `${base} · 적중 ${lv.hit ?? '—'}% (${lv.n}건)` : base; }
+  if (k === 'WATCH') { const s = J.sellMeetStats(); return s.scored ? `매도 회의 잘한 결정 ${s.all.good ?? '—'}% (${s.scored}건 채점)` : '매도 회의 채점 전 (표본 부족)'; }
+  if (k === 'BEAR') { const st = x.aut; return `부검 규칙 적용 ${(st.active || []).length}개`; }
+  if (k === 'CHIEF') { const n = arr(S.load('chiefLog', [])).length; return n ? `보고 ${n}일치 보관` : '아직 보고 없음'; }
+  if (lv && lv.n) return `${lv.title} · 적중 ${lv.hit ?? '—'}% (${lv.n}건)${lv.n < 8 ? ' · 표본 부족' : ''}`;
+  if (ag && ag.muteN) return `적중 ${ag.muteHit ?? '—'}% (${ag.muteN}건)`;
+  return '채점 기록 없음';
+}
+
+// 직원마다 한 줄씩: { key, name, job, devices:[{id, label, state, num}], today:[...], grade }
+//  ctx: { wideNow, fableBad, today } (kit.js 와 같음) · 직원·장치마다 try → 실패하면 '—'
+export function jobRows(cfg, ctx = {}, now = Date.now()) {
+  const day = ctx.today || kstDay(now), c = cfg || {};
+  let kit = [];
+  try { kit = kitRows(c, { ...ctx, today: day }); } catch { kit = []; }
+  const kitMap = Object.fromEntries(kit.map(r => [r[3], r]));
+  const x = { md: c.mode === 'live' ? 'live' : c.mode === 'hand' ? 'hand' : 'dry', lv: {}, ag: {}, aut: { active: [] }, rt: 0 };
+  try { x.lv = J.levels(); } catch { /* 빈 값 */ }
+  try { x.ag = J.agentStats(); } catch { /* 빈 값 */ }
+  try { x.aut = S.load('autRules', { active: [] }) || { active: [] }; } catch { /* 빈 값 */ }
+  try { x.rt = roundTripPct(c); } catch { /* 0 */ }
+  return JOB_KEYS.map(k => {
+    const j = JOBS[k];
+    const row = { key: k, name: nameOf(k), job: j.job, devices: [], today: ['—'], grade: '—' };
+    try {
+      row.devices = j.devices.map(id => {
+        const d = devOf(id);
+        try {
+          if (!d) return { id, label: id, state: '—', num: '' };
+          const r = d.kit ? kitMap[d.kit] : null;
+          const [state, num] = d.kit ? (r ? [r[1], r[2]] : ['—', '']) : d.f(c, x);
+          return { id, label: d.label, state: String(state ?? '—') || '—', num: String(num ?? '') };
+        } catch { return { id, label: d?.label || id, state: '—', num: '' }; }
+      });
+    } catch { row.devices = []; }
+    try { row.today = todayLines(k, day, x); } catch { row.today = ['—']; }
+    try { row.grade = gradeOf(k, x) || '—'; } catch { row.grade = '—'; }
+    return row;
+  });
+}

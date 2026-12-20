@@ -17,7 +17,8 @@ export function load(key, fallback) {
 //  그래도 모자라면 학습 기록(예측·SIM 채점)을 줄이되 바닥(예측 800 · SIM 1000건) 밑으로는 안 줄임 (학습 표본 지킴).
 //  그래도 안 되면 메모리에 두고(앱을 켜 둔 동안은 최신 값으로 읽힘) 옛 값은 지워 헷갈리지 않게 함.
 //  🚨 보유 기록(state)을 못 저장하면 storeIssue.stateFail → 새로 안 삼 (engine.block) + 알림
-export const SHRINK = ['console', 'meetings', 'asks', 'sellmeets'];
+export const SHRINK = ['console', 'meetings', 'asks', 'sellmeets', 'chiefLog']; // 🧑‍💼 실장 보고도 꽉 차면 오래된 것부터
+export const NEWEST_FIRST = new Set(['chiefLog']); // 최신이 맨 앞인 기록: 뒤(오래된 쪽)부터 줄임
 export const SHRINK_FLOOR = { preds: 800, simcal: 1000, newsLog: 150 }; // 📰 뉴스 신호 기록도 150건 밑으로는 안 줄임
 export const SHRINK_CUT = 0.2, SHRINK_TRIES = 16;
 export const storeIssue = { quota: 0, stateFail: 0 };
@@ -38,7 +39,8 @@ function shrinkOne(skip, own = null, ownLen = 0) {
   try {
     for (const [k, n] of big(SHRINK)) { // 1) 화면용 기록: 큰 것부터 오래된 20%
       const a = n >= 2000 ? arr(k) : null;
-      const r = a?.length >= 2 && cut('cut', k, a, a.slice(Math.max(1, Math.floor(a.length * SHRINK_CUT))));
+      const drop = Math.max(1, Math.floor((a?.length || 0) * SHRINK_CUT));
+      const r = a?.length >= 2 && cut('cut', k, a, NEWEST_FIRST.has(k) ? a.slice(0, a.length - drop) : a.slice(drop));
       if (r) return r;
     }
     for (const [k] of big(Object.keys(SHRINK_FLOOR))) { // 2) 학습 기록: 바닥보다 많을 때만, 바닥까지
@@ -153,6 +155,7 @@ export const DEFAULT_SETTINGS = {
   scoreSize: true,                // 📊 점수별 크기: 회의 점수가 ⭐(기준 +1.5) 미만이면 절반 크기. ⭐ 가산점이 꺼져 있으면 ⭐도 절반 (크기 차이 없음)
   binance: true,                  // 🌏 바이낸스 선행: 바이낸스가 먼저 오르고 빗썸이 아직이면 바로 회의 (공개 시세, AI 0원)
   confirmEntry: false,            // ⏳ 확인 매수 (기본 끔: 결재처럼 보이는 대기 없이 바로 삼): 꼭대기 위험이 있으면 최대 3분 1분봉 확인 뒤 매수 (그림자 채점 · 손해면 자동 쉼)
+  chiefReport: true,              // 🧑‍💼 실장 일일 보고: 근무 시간 첫 틱에 하루 한 번 수빈이 숫자로 보고 (Sonnet 1번 · 제안은 글로만, 설정은 안 바꿈)
   newsWatch: true,                // 📰 뉴스 신호: 새 코인 기사를 먼저 기록만 → 호재 기사 30분 뒤 성적이 비용 빼고 증명되면(묶음 20개↑ · t ≥ 2) 새 호재 기사에 바로 회의 (⚡스캘핑 · 사는 건 회의가 정함)
   wideWatch: true,                // 📡 업비트·바이낸스 선행 감시를 호가 좁은(문턱 기준 이하) · 시간당 3천만 원↑ 코인까지 넓힘 (넓힌 통과 신호 15건↑ 평균 손해면 3일 예전 목록 · 끄면 예전대로)
   fastLane: true,                 // ⚡ 빠른 돌파: 박스 위로 막 넘고 거래대금 3배↑면 그림자로 기록 · 65분 뒤 채점이 비용 빼고 확실히 +면 ⚡스캘핑 자동에서 작게 바로 삼 (끄면 감시·기록 안 함 = 예전대로)

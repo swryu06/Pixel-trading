@@ -1,0 +1,113 @@
+// 📸 한 장 요약 숫자 (화면 · 🧑‍💼 실장 보고가 같이 씀). AI 0원, 읽기만 함
+//  kitRows: 🆕 새 장치 한 줄씩 [장치, 상태, 숫자, id] · 하나가 망가져도 나머지는 그대로 (줄마다 try)
+//  onePageData: 📸 한 장 요약 표들의 숫자 (main.js openOnePage 가 그대로 그림)
+//  ctx: { wideNow (엔진의 넓힌 감시 상태), fableBad (승우 Fable 대신 Opus 중), today (한국 날짜) }
+import * as S from './store.js';
+import * as J from './journal.js';
+import { roundTripPct } from './risk.js';
+import { upGateStats, wideOff } from './upgate.js';
+import { confirmStats, chaseStats, chaseGate, beTuneFor, bePlusGate, sprGate, driftGate, driftStats, DRIFT } from './entry.js';
+import { waitStats, waitTune } from './waitscore.js';
+import { newsGate } from './newswatch.js';
+import { gateState, GATE } from './meetgate.js';
+import { fastLog, fastStats, fastGate } from './fastlane.js';
+import { surgeStats, CAT } from './surgediag.js';
+import { autLog, autRules } from './autopsy.js';
+import { rules as allRules } from './review.js';
+import { taroPromoNow } from './taropromo.js'; // 📈 민재 코드 승격
+import { taroLearnInfo } from './tarolearn.js'; // 🔧 민재 코드 학습
+
+const cv = v => (v == null ? '—' : (v > 0 ? '+' : '') + v + '%');
+const kstDate = (ms = Date.now()) => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
+export const modeOf = c => c.mode === 'live' ? 'live' : c.mode === 'hand' ? 'hand' : 'dry';
+// 🧑‍💼 실장 보고 마지막 것 (chief.js 가 저장 · 여기선 읽기만: 순환 import 피함)
+export const lastChief = () => { const l = S.load('chiefLog', []); return Array.isArray(l) && l[0] && typeof l[0] === 'object' ? l[0] : null; };
+
+export function kitRows(c, ctx = {}) {
+  const md = modeOf(c), out = [];
+  const add = (id, name, f) => { try { const r = f(); if (r) out.push([name, ...r, id]); } catch { out.push([name, '—', '못 읽음', id]); } };
+  add('fast', '⚡ 빠른 돌파', () => {
+    if (c.fastLane === false) return ['⚙ 끔', ''];
+    const g = fastGate(c), s = fastStats(fastLog(), J.trades(), md), T = s.T, off = S.load('entryOff', {}).fast;
+    const st = g.on && off?.until > Date.now() ? '⛔ 쉼' : { on: '✓ 켜짐', cand: '🔎 확인 중', off: '꺼짐' }[g.s] || '👻 그림자';
+    return [st, s.sc ? `그림자 ${cv(T.mean)} (${T.n}묶음 · t ${T.t ?? '—'})${s.live.n ? ` · 실제 ${s.live.n}건 ${cv(s.live.avg)}` : ''}` : `신호 ${s.n}건 (채점 전)`];
+  });
+  add('wait', '⏳ 대기 작전', () => {
+    const s = waitStats(), g = waitTune(c);
+    const dip = s.dip.n ? `눌림 ${s.dip.n}건 바로 ${cv(s.dip.now)} · 절반 ${cv(s.dip.half)} · 끝까지 ${cv(s.dip.full)}` : '';
+    const bo = s.bo.n ? `돌파 ${s.bo.n}건 바로 ${cv(s.bo.now)} · 넘으면 ${cv(s.bo.full)}` : '';
+    return [g.on ? '절반 깊이' : g.cand ? '🔎 확인 중' : '끝까지', [dip, bo].filter(Boolean).join(' / ') || `작전 ${s.n}건 (채점 전)`];
+  });
+  add('chase', '🪝 추격 대기', () => {
+    const g = chaseGate(c), s = chaseStats(), b = s.rows.find(r => r.f === g.f);
+    return [g.on ? `✓ 손절×${g.f}` : g.off?.until ? '⛔ 쉼' : g.none ? '근거 없음' : '꺼짐', s.n ? `${s.n}건 바로 ${cv(s.now)} · 기다림 ${cv(b?.w)}` : `${s.wait}건 채점 대기`];
+  });
+  add('surge', '🎯 놓친 급등', () => {
+    const s = surgeStats(), a = s.all;
+    return ['측정만', s.n ? `${s.n}건 · ${s.top ? `최다 '${CAT[s.top.c]}' ${s.top.share}%` : '모두 샀음'}${a.n ? ` · 그때 샀다면 ${cv(a.net)}${a.t != null ? ` (t ${a.t})` : ''}` : ''}` : '아직 없음'];
+  });
+  add('news', '📰 뉴스 신호', () => {
+    if (c.newsWatch === false) return ['⚙ 끔', ''];
+    const log = S.load('newsLog', []), g = newsGate(log, S.load('newsGate', {})), st = g.st;
+    return [g.on ? '✓ 켜짐' : '기록만', `기사 ${log.length}건 · 호재 ${st.n}묶음 30분 뒤 ${cv(st.mean)}${st.n ? ` (t ${st.t})` : ''}`];
+  });
+  add('beplus', '🛟 BE+ 본전선', () => {
+    if (c.bePlus === false) return ['⚙ 끔', ''];
+    const tl = J.trades(), g = bePlusGate(c, tl), bl = J.beLevel(c, tl, J.stopOver(c, tl));
+    return [g.on ? '✓ 켬' : '👻 그림자', `+${(+bl).toFixed(2)}%${g.n ? ` · 그림자 ${g.n}건 승률 ${g.all.winC}→${g.all.winP}%` : ''}`];
+  });
+  add('spr', '📏 호가÷손절', () => { const g = sprGate(c); return [g.on ? `✓ ${g.cut} 넘으면 안 삼` : '꺼짐', g.gN ? `막은 ${g.gN}건` : '']; });
+  add('drift', '⏱ 오른 코인 기다리기', () => { const d = driftGate(c), s = driftStats(); return [d.on ? '✓ 켬' : '꺼짐', s.n ? `짝 ${s.n}건 기다림 ${cv(s.mine)} vs 바로 ${cv(s.now)}` : `짝 0/${DRIFT.minN}건`]; });
+  add('meetgate', '🚪 회의 문턱', () => {
+    if (c.meetGate === false) return ['⚙ 끔', ''];
+    const g = gateState(J.simcal(), undefined, { net: c.gateNet !== false, rt: roundTripPct(c) });
+    return [g.on ? (g.cut === false ? '켬 · 안 뺌' : '✓ 켬') : '꺼짐', g.avg == null ? (g.n ? `채점 ${g.n}/${GATE.minN}건` : '') : `최근 ${g.n}건 ${cv(g.avg)}`];
+  });
+  add('wide', '📡 넓힌 감시', () => {
+    if (c.wideWatch === false) return ['⚙ 끔', ''];
+    const rt = roundTripPct(c), ns = ['upbit', 'binance'].map(k => ctx.wideNow?.[k]).filter(Boolean), w = ['upbit', 'binance'].map(k => upGateStats(undefined, rt, k, { w: 1 }));
+    const pn = w.reduce((a, x) => a + x.pass.n, 0), pa = pn ? +(w.reduce((a, x) => a + (x.pass.avg || 0) * x.pass.n, 0) / pn).toFixed(2) : null, num = pn ? `넓힌 신호 통과 ${pn}건 30분 뒤 ${cv(pa)}` : '';
+    if (c.upGate === false) return ['🚧 문턱 꺼져 안 넓힘', num];
+    const off = wideOff(Date.now(), rt);
+    if (off) return [`⛔ ${new Date(off.until).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' })}까지 쉼`, num];
+    return [ns.some(x => x.on) ? `+${ns.reduce((a, x) => a + (x.on ? x.k : 0), 0)}개` : '준비 중', num];
+  });
+  add('autopsy', '🔬 부검 규칙', () => { const st = autRules(), rows = Object.values(autLog()), k = (st.active || []).length; return [c.autopsy === false ? `⚙ 끔 (통과 ${k}개)` : `적용 ${k}개`, `부검 ${rows.length}건 · 손실 ${rows.filter(r => r.main).length}건`]; });
+  add('protect', '🛡 보호 장치', () => {
+    if (c.protect === false) return ['⚙ 끔', ''];
+    const rows = J.protStats(c.mode), bl = rows.reduce((a, x) => a + x.blocked, 0), off = c.protectAuto === false ? 0 : rows.filter(x => x.off).length;
+    return [off ? `🔓 ${off}개 풀림` : '✓ 켬', `막음 ${bl}건`];
+  });
+  add('taroPromote', '📈 민재 코드 승격', () => {
+    if (c.taroPromote === false) return ['⚙ 끔', ''];
+    const p = taroPromoNow(c), sg = v => (v == null ? '—' : (v > 0 ? '+' : '') + v);
+    return [p.on ? (p.use ? '✓ 코드 점수 씀' : '켜짐 (⚡스캘핑에서만)') : 'AI 점수 씀', `짝 회의 ${p.n ?? 0}번 · 평균 ${sg(p.mean)} · t ${p.t ?? '—'}`];
+  });
+  add('taroLearn', '🔧 민재 코드 학습', () => {
+    const L = taroLearnInfo().L, sg = v => (v == null ? '—' : (v > 0 ? '+' : '') + v);
+    return [L?.on ? `학습 공식 ${Math.round((L.mix || 0) * 100)}%` : L?.step === 'cand' ? '🔎 확인 중' : '기본 규칙', `후보 ${L?.n ?? 0}건 · 시험 ${sg(L?.rTest)} vs ${sg(L?.rRule)}`];
+  });
+  add('acemodel', '🤖 승우 모델', () => { const m = { ...S.DEFAULT_SETTINGS.agentModels, ...c.agentModels }.ACE || ''; return [/fable/.test(m) ? (ctx.fableBad ? '⚠ Opus로 대신' : 'Fable') : /opus/.test(m) ? 'Opus' : /sonnet/.test(m) ? 'Sonnet' : '—', '']; });
+  add('chief', '🧑‍💼 실장 보고', () => {
+    if (c.chiefReport === false) return ['⚙ 끔', ''];
+    const r = lastChief(), today = ctx.today || kstDate();
+    return [r?.date === today ? '오늘 받음' : '아직', r ? `${r.date === today ? '' : `${r.date} · `}${String(r.lines?.[0] || '').slice(0, 60)}` : ''];
+  });
+  return out;
+}
+
+// 📸 한 장 요약 숫자 (화면 그리기 없이). 실장 보고 자료와 같음
+export function onePageData(c, ctx = {}) {
+  const mode = c.mode, today = ctx.today || kstDate(), rt = roundTripPct(c), s = J.stats(mode);
+  const ts = J.trades().filter(t => t.mode === mode), wins = ts.filter(t => t.pnl > 0), loss = ts.filter(t => t.pnl <= 0);
+  const av = xs => xs.length ? +(xs.reduce((a, t) => a + (t.pct || 0), 0) / xs.length).toFixed(2) : null;
+  return {
+    mode, today, rt, s, avgWin: av(wins), avgLoss: av(loss),
+    nets: J.netPnl(mode, today), es: J.entryStats(mode), ex: J.exitStats(mode), ag: J.agentStats(),
+    ugs: ['upbit', 'binance', 'breakout'].map(k => [k, upGateStats(undefined, rt, k)]),
+    cs: confirmStats(), bt: beTuneFor(c), bd: J.scoreBands(c),
+    rl: allRules().filter(r => r.status === 'active'),
+    cw: J.costByAgent(new Date(Date.parse(today + 'T00:00:00Z') - 6 * 86400e3).toISOString().slice(0, 10)).slice(0, 4),
+    kit: kitRows(c, { ...ctx, today }),
+  };
+}

@@ -41,6 +41,7 @@ function claudeReply(body) {
   else if (who === 'AGGR' || who === 'NEUT' || who === 'CONS') text = J({ view: { AGGR: '체결이 매수 쪽이라 크게 가도 됩니다.', NEUT: '기회와 위험이 비슷해 평소 크기면 됩니다.', CONS: '꼭대기 추격일 수 있어 작게 가야 합니다.' }[who], key_risk: '해외가 꺾이면 같이 밀림', size_multiplier: { AGGR: 1, NEUT: 0.75, CONS: 0.5 }[who] });
   else if (who === 'GUARD') text = J({ aggressive: '좋은 자리', neutral: '크기만 줄이면 됨', conservative: '과열 주의', premortem: '해외가 꺾이면 같이 밀립니다', approve: true, size_multiplier: 0.8, summary: '크기를 80%로 줄여서 승인합니다.' });
   else if (who === 'ACE') text = J({ decision: 'BUY', confidence: 74, summary: '팀 의견대로 비트코인 매수 제안 올리겠습니다.' });
+  else if (who === 'CHIEF') text = J({ lines: ['오늘 거래는 표본 부족이에요.', 'AI 비용은 예산 안이에요.', '<b>새 장치</b>는 그림자로 기록 중이에요.'], good: [{ who: 'NOVA', why: '기사 기록 중' }, { who: 'NOBODY', why: '없는 직원' }], weak: [], changed: ['바뀐 것 없음'], alerts: [], proposals: [{ who: 'SIM', what: '문턱 표본 더 모으기', why: '표본 부족', evidence: '통과 0건' }] });
   else text = '출근 완료';
   const search = who === 'NOVA' ? [{ type: 'server_tool_use', id: 'srvtoolu_1', name: 'web_search', input: { query: '비트코인 뉴스' } }, { type: 'web_search_tool_result', tool_use_id: 'srvtoolu_1', content: [{ type: 'web_search_result', url: 'https://www.blockmedia.co.kr/archives/1', title: '비트코인, 현물 ETF 자금 유입', page_age: '1시간 전', encrypted_content: 'x' }] }] : [];
   return { id: 'msg_1', type: 'message', role: 'assistant', model: body.model, content: [...search, { type: 'text', text }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 3000, output_tokens: 400, server_tool_use: who === 'NOVA' ? { web_search_requests: 4 } : undefined } };
@@ -111,7 +112,7 @@ function claudeReply(body) {
   await page.goto('http://localhost:8123/');
   await page.waitForTimeout(1500);
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/01-start.png' });
-  const crewOk = await page.evaluate(() => document.querySelectorAll('#crew .ac').length === 16 && document.querySelector('#crew .ac b').textContent === '시완');
+  const crewOk = await page.evaluate(() => document.querySelectorAll('#crew .ac').length === 17 && document.querySelector('#crew .ac b').textContent === '시완');
   if (process.env.SCALP) {
     // ⚡ 스캘핑: 직원 전원 회의 → 결재 없이 바로 매수 → 20분 점검 표시
     await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('pt.settings')); s.style = 'scalp'; s.codeCrew = true; localStorage.setItem('pt.settings', JSON.stringify(s)); window.__engine.reload(); });
@@ -233,10 +234,23 @@ function claudeReply(body) {
   // 📸 한 장 요약: 🆕 새 장치 표 (줄마다 상태·숫자, '못 읽음' 없음)
   await page.click('#onepage-btn'); await page.waitForTimeout(300);
   const one = await page.evaluate(() => document.querySelector('#sheet-card').innerText);
-  const oneOk = /🆕 새 장치/.test(one) && ['빠른 돌파', '대기 작전', '추격 대기', '놓친 급등', '뉴스 신호', 'BE+', '승우 모델', '민재 코드 승격', '민재 코드 학습', '측정만', '👻 그림자', 'Fable'].every(k => one.includes(k)) && !/못 읽음|undefined|NaN/.test(one);
+  const oneOk = /🆕 새 장치/.test(one) && ['빠른 돌파', '대기 작전', '추격 대기', '놓친 급등', '뉴스 신호', 'BE+', '승우 모델', '민재 코드 승격', '민재 코드 학습', '측정만', '👻 그림자', 'Fable', '실장 보고', '📋 직무표'].every(k => one.includes(k)) && !/못 읽음|undefined|NaN/.test(one);
   if (!oneOk) console.log('onepage:', one.slice(0, 1500));
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/05e-onepage.png' });
   await page.evaluate(() => document.querySelector('#sheet [data-x]')?.click()); await page.waitForTimeout(200);
+  // 📋 직무표: 17명 줄 · 깨진 값 없음 · 🧑‍💼 지금 보고 받기 → 보고 카드 (태그 지움 · 모르는 직원 뺌)
+  await page.click('[data-tab=record]'); await page.waitForTimeout(300);
+  const jobsOk = await page.evaluate(() => { const el = document.querySelector('#jobscard'); return el.querySelectorAll('tr[data-job]').length === 17 && !/못 읽음|undefined|NaN/.test(el.innerText) && /실장/.test(el.innerText); });
+  if (!jobsOk) console.log('jobs:', await page.evaluate(() => document.querySelector('#jobscard').innerText.slice(0, 1500)));
+  await page.evaluate(() => { localStorage.removeItem('pt.chiefAsk'); localStorage.removeItem('pt.chiefLog'); });
+  await page.click('#chief-run');
+  const chiefOk = await page.waitForFunction(() => /표본 부족이에요/.test(document.querySelector('#chiefcard').innerText) && /개선 제안서/.test(document.querySelector('#chiefcard').innerText), null, { timeout: 15000 }).then(() => true, () => false)
+    && await page.evaluate(() => { const t = document.querySelector('#chiefcard').innerHTML; return !/<b>새 장치/.test(t) && !/없는 직원/.test(t) && /기찬/.test(t) && JSON.parse(localStorage.getItem('pt.chiefLog'))[0].ask === 1 && !/못 읽음|undefined|NaN/.test(document.querySelector('#chiefcard').innerText); });
+  if (!chiefOk) console.log('chief:', await page.evaluate(() => document.querySelector('#chiefcard').innerText.slice(0, 800)));
+  await page.locator('#chiefcard').scrollIntoViewIfNeeded(); await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/05f-chief.png' });
+  await page.evaluate(() => window.__openNote?.('CHIEF')); await page.waitForTimeout(200);
+  const chiefSheet = await page.evaluate(() => /직무/.test(document.querySelector('#sheet').innerText) && /오늘 한 일/.test(document.querySelector('#sheet').innerText) && /표본 부족이에요/.test(document.querySelector('#sheet').innerText));
+  await page.evaluate(() => document.querySelector('#sheet-x')?.click()); await page.waitForTimeout(200);
   await page.click('[data-tab=settings]'); await page.waitForTimeout(300);
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/06-settings.png' });
   await page.click('#t-check'); await page.waitForFunction(() => !/불러 보는 중/.test(document.querySelector('#t-out').textContent), null, { timeout: 20000 });
@@ -249,7 +263,7 @@ function claudeReply(body) {
   await browser.close(); srv.close();
   const want = ['NOVA', 'TARO', 'DIANA', 'LEVI', 'VIBE', 'BULL', 'BEAR', 'ZEN', 'BLITZ', 'AGGR', 'NEUT', 'CONS', 'ACE'];
   const usedSpecs = prompts.LEVI.includes('fundingPct') && prompts.TARO.includes('tradingagents_spec') && prompts.ACE.includes('var_95_1d_pct') && prompts.TARO.includes('ADX(14)') && prompts.ZEN.includes('tradingagents_spec');
-  const bad = [!/🛡 보호/.test(protectMsg) && 'protect ' + protectMsg, !crewOk && 'crew cards', !chartOk && 'chart tab', !indOk && 'chart indicators', !sbOk && 'scoreboard', !oneOk && 'onepage new kit', !autOk && 'autopsy card', !recapOk && 'recap', !(meetings >= 2) && 'meetings', !replayOk && 'replay', !notesOk && 'notes/sheet', !usedSpecs && 'upstream specs/indicators not in prompts', errors.length && 'page errors', want.some(w => !calls.includes(w)) && 'missing agent', !autoOk && 'auto mode', !costOk && 'cost/sim cards', !guardOk && 'guard cards', !checkOk && 'bithumb check', !rbOk && 'rebound test', !prompts.NOVA.includes('전에 정리한 뉴스') && 'nova light search', !(models.NOVA === 'claude-haiku-5-5' && models.TARO === 'claude-sonnet-5-5' && models.DIANA === 'claude-haiku-5-5' && models.VIBE === 'claude-haiku-5-5' && models.LEVI === 'claude-haiku-5-5' && models.ZEN === 'claude-sonnet-5-5' && models.ACE === 'claude-fable-5-2' && ['BULL', 'BEAR', 'BLITZ', 'CONS'].every(k => models[k] === 'claude-sonnet-5-5') && models.AGGR === 'claude-haiku-5-5' && models.NEUT === 'claude-haiku-5-5') && 'per-agent models ' + JSON.stringify(models), /가중치를 줍니다/.test(JSON.stringify(prompts)) && 'weight leaked to prompt', st.journal.length !== 2 && 'journal', st.lessons.length !== 2 && 'lesson', !(thinks.DIANA === 'disabled' && thinks.LEVI === 'disabled' && !thinks.ZEN) && 'think off ' + JSON.stringify(thinks), !(['ZEN', 'ACE', 'TARO', 'BULL', 'CONS'].every(k => /✂ 답은 짧게/.test(prompts[k] || ''))) && 'brief rule', !(batchCount >= 2) && 'reflect batch ' + batchCount, st.reflectQ && 'reflect queue left', !st.lessons.every(l => l.id) && 'lesson id', !st.journal.every(t => Array.isArray(t.sit) && 'stopPct0' in t) && 'trade sit/plan', st.state.positions.length && 'position left'].filter(Boolean);
+  const bad = [!/🛡 보호/.test(protectMsg) && 'protect ' + protectMsg, !crewOk && 'crew cards', !chartOk && 'chart tab', !indOk && 'chart indicators', !sbOk && 'scoreboard', !oneOk && 'onepage new kit', !jobsOk && 'jobs card', !chiefOk && 'chief report', !chiefSheet && 'chief sheet', !calls.includes('CHIEF') && 'chief call', !autOk && 'autopsy card', !recapOk && 'recap', !(meetings >= 2) && 'meetings', !replayOk && 'replay', !notesOk && 'notes/sheet', !usedSpecs && 'upstream specs/indicators not in prompts', errors.length && 'page errors', want.some(w => !calls.includes(w)) && 'missing agent', !autoOk && 'auto mode', !costOk && 'cost/sim cards', !guardOk && 'guard cards', !checkOk && 'bithumb check', !rbOk && 'rebound test', !prompts.NOVA.includes('전에 정리한 뉴스') && 'nova light search', !(models.NOVA === 'claude-haiku-5-5' && models.TARO === 'claude-sonnet-5-5' && models.DIANA === 'claude-haiku-5-5' && models.VIBE === 'claude-haiku-5-5' && models.LEVI === 'claude-haiku-5-5' && models.ZEN === 'claude-sonnet-5-5' && models.ACE === 'claude-fable-5-2' && ['BULL', 'BEAR', 'BLITZ', 'CONS'].every(k => models[k] === 'claude-sonnet-5-5') && models.AGGR === 'claude-haiku-5-5' && models.NEUT === 'claude-haiku-5-5') && 'per-agent models ' + JSON.stringify(models), /가중치를 줍니다/.test(JSON.stringify(prompts)) && 'weight leaked to prompt', st.journal.length !== 2 && 'journal', st.lessons.length !== 2 && 'lesson', !(thinks.DIANA === 'disabled' && thinks.LEVI === 'disabled' && !thinks.ZEN) && 'think off ' + JSON.stringify(thinks), !(['ZEN', 'ACE', 'TARO', 'BULL', 'CONS'].every(k => /✂ 답은 짧게/.test(prompts[k] || ''))) && 'brief rule', !(batchCount >= 2) && 'reflect batch ' + batchCount, st.reflectQ && 'reflect queue left', !st.lessons.every(l => l.id) && 'lesson id', !st.journal.every(t => Array.isArray(t.sit) && 'stopPct0' in t) && 'trade sit/plan', st.state.positions.length && 'position left'].filter(Boolean);
   if (bad.length) { console.error('FAIL:', bad.join(', ')); process.exit(1); }
   if (process.env.SIZES) console.log('SIZES', JSON.stringify(Object.fromEntries(Object.entries(prompts).map(([k, v]) => [k, [v.length, calls.filter(c => c === k).length]]))));
   console.log('E2E OK');

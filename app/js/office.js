@@ -64,6 +64,8 @@ export const AGENTS = {
   CONS: { kind: 'long', hair: '#1e2a4a', skin: '#f5d0b0', shirt: '#4a6a9a', acc: '#d8e4f4', pants: '#1e2638', label: 'CONS', role: '보수형' },
   // 👔 대표 승우: 최종 결정 (예전 준혁의 일을 대표가 직접 맡음. 내부 키는 기록이 이어지게 ACE 그대로)
   ACE: { kind: 'base', hair: '#18181e', skin: '#f2caa4', shirt: '#1c2238', acc: '#d02a3a', pants: '#12141e', label: 'CEO', role: '대표 · 최종 결정' },
+  // 🧑‍💼 실장 수빈: 하루 한 번 숫자로 일일 보고 (회의·투표엔 안 들어감). 올림머리 · 짙은 회색 정장 · 민트 포인트 (오리지널)
+  CHIEF: { kind: 'bun', hair: '#2c1e1a', skin: '#f3cda6', shirt: '#4a4e5a', acc: '#7fe0c0', pants: '#262832', label: 'CHIEF', role: '실장 · 일일 보고' },
 };
 
 function sprite(a, frame) {
@@ -87,18 +89,18 @@ function drawChar(ctx, a, x, y, frame) {
 
 
 // ── 자리 (발 위치). 책상은 발 위치 + 4에 놓임
-//  윗줄: 퀀트·서버실(시완) · 회의실 · 대표실(대표 승우)
+//  윗줄: 퀀트·서버실(시완) · 회의실 · 대표실(대표 승우 + 실장 수빈)
 //  가운데: 분석팀 (책상 섬 3+3) | 리서치팀 (강혁·동헌 + 도현)
 //  아랫줄: 트레이딩팀 (성안·지훈) + 휴게 공간 | 리스크팀 (태오·서진·민호, 결정은 승우가 함)
 const SEATS = {
-  SIM: [52, 114], ACE: [312, 96],
+  SIM: [52, 114], ACE: [312, 96], CHIEF: [272, 117],
   NOVA: [46, 204], TARO: [116, 204], DIANA: [186, 204],
   VIBE: [46, 278], LEVI: [116, 278], TAPE: [186, 278],
   BULL: [282, 204], BEAR: [336, 204], ZEN: [320, 278],
   BLITZ: [56, 360], WATCH: [142, 360],
   AGGR: [210, 360], NEUT: [270, 360], CONS: [330, 360],
 };
-const DESK = { SIM: { mons: 3, wide: 52, paper: false }, BLITZ: { mons: 3, wide: 52 }, ACE: { wide: 44, plate: true }, ZEN: { wide: 44 } };
+const DESK = { SIM: { mons: 3, wide: 52, paper: false }, BLITZ: { mons: 3, wide: 52 }, ACE: { wide: 44, plate: true }, ZEN: { wide: 44 }, CHIEF: { wide: 26 } };
 // 회의 때 앉는 자리: 강세·약세는 테이블 양 끝, 판정은 가운데
 const MEET = { BULL: [122, 96], BEAR: [240, 96], ZEN: [180, 74] };
 const LANE2 = 154, LANE3 = 306, AISLE = 240, DOOR = [158, 128];
@@ -223,7 +225,7 @@ function background(c, hour) {
   plant(c, 242, 50); plant(c, 116, 136);
   // 대표실
   box(c, '#8a2d3a', 262, 66, 90, 58); R(c, '#a3404c', 265, 69, 84, 52); for (let i = 268; i < 346; i += 8) { R(c, '#e8b830', i, 71, 3, 1); R(c, '#e8b830', i, 118, 3, 1); }
-  shelf(c, 300, 30, 52); R(c, '#e8b830', 270, 34, 8, 6); R(c, '#e8b830', 273, 40, 2, 4); R(c, '#e8b830', 270, 44, 8, 2);
+  shelf(c, 300, 30, 52); R(c, '#e8b830', 270, 42, 8, 6); R(c, '#e8b830', 273, 48, 2, 4); R(c, '#e8b830', 270, 52, 8, 2);
   plant(c, 346, 136);
   // 분석팀: 책상 섬 두 줄 사이 칸막이 · 팀 보드 · 프린터
   board(c, 8, 150, 30, 16, [[3, 3, '#ffd84a'], [12, 4, '#ff9ab0'], [20, 3, '#8fd0ff'], [6, 9, '#a8f0b0']]);
@@ -245,7 +247,7 @@ function background(c, hour) {
   board(c, 300, 316, 50, 14, [[4, 3, '#ff9ab0'], [16, 3, '#ffd84a'], [30, 3, '#a8f0b0'], [40, 6, '#8fd0ff']]);
   plant(c, 350, 452);
   // 방·팀 이름
-  sign(c, '퀀트·서버실', 6, 126); sign(c, '회의실', 108, 126); sign(c, '대표실', 258, 126);
+  sign(c, '퀀트·서버실', 6, 126); sign(c, '회의실', 108, 126); sign(c, '대표실', 262, 28); // 수빈 책상(문 옆)·승우 이름표에 안 가리게 윗벽 바로 아래 (트로피는 그 밑)
   sign(c, '분석팀', 68, 288); sign(c, '리서치팀', 256, 252);
   sign(c, '트레이딩팀', 72, 381); sign(c, '리스크팀', 298, 384);
 }

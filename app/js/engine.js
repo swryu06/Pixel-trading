@@ -43,6 +43,7 @@ import { duelOf, logDuel, duelDue, scoreDuel, saveDuel, teamCostDiff } from './d
 import { methods as watchMethods } from './engine-watch.js';
 import { WIDE } from './upgate.js'; // 📡 넓힌 감시
 import { methods as shadowMethods } from './engine-shadow.js';
+import { methods as chiefMethods } from './chief.js'; // 🧑‍💼 실장 일일 보고 (매매와 무관)
 import { methods as sellMethods } from './engine-sell.js';
 import { methods as fastMethods } from './engine-fast.js'; // ⚡ 빠른 돌파 그림자 매수
 import { methods as surgeMethods } from './surgediag.js'; // 🎯 놓친 급등 진단 (측정만)
@@ -421,6 +422,8 @@ export class Engine {
       this.st.recapShown = ph.kst.date; this.save(); this.ui.recap?.();
     }
     this.lastPhase = ph.phase;
+    // 🧑‍💼 실장 일일 보고: 근무 시간 그날 첫 틱에 한 번 (기다리지 않음 · 어떤 오류도 매매로 안 넘어옴)
+    if (ph.phase !== 'off') try { this.chiefMaybe?.(ph)?.catch?.(() => {}); } catch { /* 보고는 매매와 무관 */ }
     // 30분마다 예측 채점 → 직원 승진 확인
     if (Date.now() - (this.lastScore || 0) > 30 * 60e3) {
       this.lastScore = Date.now();
@@ -1738,5 +1741,5 @@ export class Engine {
     this.save();
   }
 }
-Object.assign(Engine.prototype, watchMethods, shadowMethods, sellMethods, fastMethods, surgeMethods, newsMethods);
+Object.assign(Engine.prototype, watchMethods, shadowMethods, sellMethods, fastMethods, surgeMethods, newsMethods, chiefMethods);
 export { roundTripPct };
