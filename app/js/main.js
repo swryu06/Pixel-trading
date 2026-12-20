@@ -43,6 +43,8 @@ import { autLog, autRules, ledger, CAUSE_KO, AUT, ghostStat, HONEST } from './au
 import { gateState, GATE } from './meetgate.js'; // 🚪 회의 문턱 줄
 import { FAST, fastLog, fastStats, fastGate } from './fastlane.js'; // ⚡ 빠른 돌파
 import { surgeStats, tagKo, CAT, SD, sdDrops } from './surgediag.js'; // 🎯 놓친 급등 진단 (측정만)
+import { taroPromoNow, taroCard } from './taropromo.js'; // 📈 민재 코드 승격 카드
+import { taroLearnInfo } from './tarolearn.js'; // 🔧 코드 민재 학습 칸
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -362,6 +364,15 @@ function newKitRows(c = engine.cfg) {
     if (c.protect === false) return ['⚙ 끔', ''];
     const rows = J.protStats(c.mode), bl = rows.reduce((a, x) => a + x.blocked, 0), off = c.protectAuto === false ? 0 : rows.filter(x => x.off).length;
     return [off ? `🔓 ${off}개 풀림` : '✓ 켬', `막음 ${bl}건`];
+  });
+  add('📈 민재 코드 승격', () => {
+    if (c.taroPromote === false) return ['⚙ 끔', ''];
+    const p = taroPromoNow(c), sg = v => (v == null ? '—' : (v > 0 ? '+' : '') + v);
+    return [p.on ? (p.use ? '✓ 코드 점수 씀' : '켜짐 (⚡스캘핑에서만)') : 'AI 점수 씀', `짝 회의 ${p.n ?? 0}번 · 평균 ${sg(p.mean)} · t ${p.t ?? '—'}`];
+  });
+  add('🔧 민재 코드 학습', () => {
+    const L = taroLearnInfo().L, sg = v => (v == null ? '—' : (v > 0 ? '+' : '') + v);
+    return [L?.on ? `학습 공식 ${Math.round((L.mix || 0) * 100)}%` : L?.step === 'cand' ? '🔎 확인 중' : '기본 규칙', `후보 ${L?.n ?? 0}건 · 시험 ${sg(L?.rTest)} vs ${sg(L?.rRule)}`];
   });
   add('🤖 승우 모델', () => { const m = { ...S.DEFAULT_SETTINGS.agentModels, ...c.agentModels }.ACE || ''; return [/fable/.test(m) ? (engine.llm?.claude?.fableBad ? '⚠ Opus로 대신' : 'Fable') : /opus/.test(m) ? 'Opus' : /sonnet/.test(m) ? 'Sonnet' : '—', '']; });
   return out;
@@ -815,6 +826,8 @@ function storeLine() {
   return `<p class="note${u.stateFail || u.pct >= 90 ? ' dn' : ''}">💾 저장 공간 ${sz(u.total)} / ${sz(u.quota)} (${u.pct}%): ${u.keys.filter(x => x.bytes >= 10240).slice(0, 10).map(x => `${esc(x.k)} ${sz(x.bytes)}`).join(' · ')}`
     + `<br>꽉 차서 줄인 횟수 ${cuts ? `${cuts}번 (대화·회의 ${u.cut} · 예측·SIM ${u.learn}${when ? ` · 마지막 ${when} ${esc(u.lastKey || '')}` : ''})` : '0번'}${u.mem.length ? ` · ⚠ 폰에 못 쓰고 메모리에만: ${esc(u.mem.join(', '))}` : ''}${u.stateFail ? '<br>🚨 보유 기록을 폰에 저장 못 함: 새로 안 삽니다 (앱을 끄지 마세요)' : ''}</p>`;
 }
+// 📈 민재 AI vs 코드 카드 (기록 탭): 같은 회의 짝 비교 상태 · 숫자 · 규칙 한 줄
+function renderTaroPromo() { const el = $('#taropromo'); if (el) el.innerHTML = taroCard(taroPromoNow(engine.cfg), engine.cfg, taroLearnInfo()); } // + 🔧 코드 민재 학습
 function renderRecord() {
   const hz = `${engine.horizonH()}시간`; // 채점 시점: 스캘핑 1시간 · 일반 4시간
   document.querySelectorAll('.hz').forEach(x => { x.textContent = hz; });
@@ -881,6 +894,7 @@ function renderRecord() {
     : `<p class="empty">아직 채점된 회의가 없습니다${dv.wait ? ` (채점 대기 ${dv.wait}회의)` : ''}. 회의 1시간 뒤 채점됩니다.</p>`);
   renderBacktest(); renderAutopsy(); renderProtect();
   renderNews(); // 📰
+  renderTaroPromo(); // 📈
   const ugAll = ['upbit', 'binance', 'breakout'].map(k => [k, upGateStats(undefined, roundTripPct(engine.cfg), k)]), ugc = (x, nm) => `<div><span>${nm}</span><b class="${signCls(x.avg)}">${cav(x.avg)}</b><span>${x.n}건 · 호가·비용 빼고 남음 ${x.up ?? '—'}%${x.raw != null && x.raw !== x.avg ? ` · 체결가로는 ${cav(x.raw)}` : ''}</span></div>`;
   $('#upgatecard').innerHTML = ugAll.map(([kk, ug]) => `<h3>${{ upbit: '📈 업비트 선행', binance: '🌏 바이낸스 선행' }[kk] || '⚡ 박스 돌파'}</h3>` + wideLine(kk) + (ug.pass.n + ug.block.n ? `<div class="grid3">${ugc(ug.pass, '통과 → 30분 뒤')}${ugc(ug.block, '막음 → 30분 뒤')}<div><span>채점 대기</span><b>${ug.wait}</b><span>건</span></div></div>`
     + (ug.reasons.length ? `<table class="sb"><tr><th>막은 이유</th><th>횟수</th><th>30분 뒤 (호가 뺌)</th></tr>${ug.reasons.map(x => `<tr><td>${esc(TAG_KO[x.k] || x.k)}</td><td>${x.n}</td><td class="${signCls(x.avg)}">${cav(x.avg)}</td></tr>`).join('')}</table>` : '')
@@ -1030,6 +1044,7 @@ function fillForm() {
   f.elements.bePlus.value = String(c.bePlus !== false); // 🛟 BE+
   f.elements.ghostCost.value = String(c.ghostCost !== false); // 👻 유령 실제 비용
   f.elements.exitPick.value = String(c.exitPick !== false); // 📐 모든 매수 매도 방식
+  f.elements.taroPromote.value = String(c.taroPromote !== false); // 📈 민재 코드 승격
   for (const k of ['zenXr', 'gateNet', 'autT', 're60']) f.elements[k].value = String(c[k] !== false); // 🎯 ✋·🚪 규칙대로 팔았으면 · 🧪 부검 정직한 시험 · 🔁 60분 재매수
   f.elements.teamCheck.value = String(c.teamCheck !== false); f.elements.nearFill.value = String(!!c.nearFill);
   f.elements.maxReview.value = String(c.secondLook === false ? 1 : (c.maxReview ?? 2)); f.elements.waitEntry.value = String(c.waitEntry !== false); f.elements.protect.value = String(c.protect !== false); f.elements.sellMeet.value = String(c.sellMeet !== false); f.elements.social.value = String(c.social !== false); f.elements.riskTeam.value = String(c.riskTeam !== false); f.elements.upbit.value = String(c.upbit !== false); for (const k of ['autopsy', 'squeeze', 'breadth', 'agreeSize', 'livePrice', 'targetLock', 'zenCheck', 'zenWhy', 'feeGate', 'aceCode', 'fastStop', 'limitBuy', 'sellFix', 'reMeet', 'preCheck', 'dangerSize', 'splitBuy', 'strongExit', 'scoreLearn', 'rankGate', 'analog', 'scoreSize', 'binance', 'btcGuard', 'confCalib', 'slipLearn', 'strongBonus', 'scout', 'entryAuto', 'meetGate', 'timingProbe', 'strongFast', 'review', 'upGate', 'confirmEntry', 'codeCrew', 'autoTune']) f.elements[k].value = String(c[k] !== false); f.elements.dipWait.value = String(c.dipWait === true); f.elements.tradeReflect.value = String(c.tradeReflect === true);
@@ -1077,6 +1092,7 @@ $('#settings').onsubmit = ev => {
   c.bePlus = f.elements.bePlus.value !== 'false'; // 🛟 BE+
   c.ghostCost = f.elements.ghostCost.value !== 'false'; // 👻 유령 실제 비용
   c.exitPick = f.elements.exitPick.value !== 'false'; // 📐 모든 매수 매도 방식
+  c.taroPromote = f.elements.taroPromote.value !== 'false'; // 📈 민재 코드 승격
   for (const k of ['zenXr', 'gateNet', 'autT', 're60']) c[k] = f.elements[k].value !== 'false'; // 🎯 · 🧪 · 🔁
   c.teamCheck = f.elements.teamCheck.value !== 'false'; c.nearFill = f.elements.nearFill.value === 'true';
   c.maxReview = +f.elements.maxReview.value; delete c.secondLook; c.waitEntry = f.elements.waitEntry.value !== 'false'; c.protect = f.elements.protect.value !== 'false'; c.sellMeet = f.elements.sellMeet.value !== 'false'; c.social = f.elements.social.value !== 'false'; c.riskTeam = f.elements.riskTeam.value !== 'false'; c.upbit = f.elements.upbit.value !== 'false'; for (const k of ['autopsy', 'squeeze', 'breadth', 'agreeSize', 'livePrice', 'targetLock', 'zenCheck', 'zenWhy', 'feeGate', 'aceCode', 'fastStop', 'limitBuy', 'sellFix', 'reMeet', 'preCheck', 'dangerSize', 'splitBuy', 'strongExit', 'scoreLearn', 'rankGate', 'analog', 'scoreSize', 'binance', 'btcGuard', 'confCalib', 'slipLearn', 'strongBonus', 'scout', 'entryAuto', 'meetGate', 'timingProbe', 'strongFast', 'review', 'upGate', 'confirmEntry', 'codeCrew', 'autoTune']) c[k] = f.elements[k].value !== 'false'; c.dipWait = f.elements.dipWait.value === 'true'; c.tradeReflect = f.elements.tradeReflect.value === 'true';

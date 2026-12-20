@@ -28,6 +28,8 @@ import { registerSecrets } from './redact.js';
 import { gateState, applyGate } from './meetgate.js';
 import { teamWeights, scoreCalib, strongExit, agreeOf, agreeBad, AGREE } from './scorelearn.js';
 import { tutorCtx } from './tutor.js';
+import { taroCtx } from './taropromo.js'; // 📈 민재 코드 승격
+import { taroLearnUse } from './tarolearn.js'; // 🔧 민재 코드 강화: 📐 학습 공식
 import { STYLE_KO } from './analog.js';
 import { needConfirm, confirmStep, logConfirm, confirmOff, confirmDue, scoreConfirm, saveConfirmScore, CONFIRM, beTune, beSims, beSimFor, saveBeSim, BE, kstTo } from './entry.js';
 import { beTuneFor, bePlusPos } from './entry.js'; // 🛟 BE+ 정직한 본전선
@@ -810,7 +812,7 @@ export class Engine {
       S.append('meetings', { at: Date.now(), name: res.name || res.board?.[0]?.name || '', decision: res.decision, lines: lines.map(l => ({ who: l.who, text: String(l.text).slice(0, 600) })) });
       const at = new Date().toISOString();
       const need = scoreNeed(res.regime);
-      for (const b of res.board.filter(x => !x.pre)) J.recordPrediction({ at, market: b.market, name: b.name, price: b.price, verdict: b.total >= need ? 'BUY' : b.total <= -need ? 'AVOID' : 'HOLD', conf: null, total: b.total, need, src: 'TEAM', horizonH: this.horizonH(), ...(b.parts ? { parts: b.parts } : {}), ...(Number.isFinite(b.knn) ? { knn: b.knn } : {}), ...(b.rk ? { rk: { ...b.rk, ...chaseRk(snap.picks.find(p => p.market === b.market)?.sf) } } : {}), ...(b.plan ? { ...b.plan, xr: null, ...(b.total >= need ? { xv: null } : {}) } : {}) }); // 📐 xv: 기준 넘은 후보 전부 매도 방식 계산 (⭐만 쓰던 것 → 모든 매수 자동 선택)
+      for (const b of res.board.filter(x => !x.pre)) J.recordPrediction({ at, market: b.market, name: b.name, price: b.price, verdict: b.total >= need ? 'BUY' : b.total <= -need ? 'AVOID' : 'HOLD', conf: null, total: b.total, need, src: 'TEAM', horizonH: this.horizonH(), ...(b.parts ? { parts: b.parts } : {}), ...(Number.isFinite(b.knn) ? { knn: b.knn } : {}), ...(b.rk ? { rk: { ...b.rk, ...chaseRk(snap.picks.find(p => p.market === b.market)?.sf) } } : {}), ...(b.ti ? { ti: b.ti } : {}), ...(b.plan ? { ...b.plan, xr: null, ...(b.total >= need ? { xv: null } : {}) } : {}) }); // 📐 xv: 기준 넘은 후보 전부 매도 방식 계산 (⭐만 쓰던 것 → 모든 매수 자동 선택)
       // 직원 성적표용: 애널리스트별 방향 예측
       const price = m => res.board.find(b => b.market === m)?.price;
       for (const [src, rep] of [['TARO', res.analysts.t], ['DIANA', res.analysts.d], ['NOVA', res.analysts.n], ['LEVI', res.analysts.l], ['VIBE', res.analysts.v], ['TAPE', res.analysts.k], ['TARO_CODE', res.analysts.tc]])
@@ -846,15 +848,18 @@ export class Engine {
   // 🏢 회의(runResearch)에 넘기는 자료·도구. strongOn 은 늘 진짜 true/false (⭐ 가산점 스위치 하나로 ⭐ 전용 기능을 같이 켜고 끔)
   //  seen: 직원들에게 보여 준 교훈을 모으는 함수 (회의 뒤 교훈 채점용)
   meetCtx(snap, ph, seen = ls => ls) {
+    const tu = taroCtx(this.cfg, this.st, t => this.log(t, 'TARO')); // 📈 민재 코드 승격: 같은 회의 짝 비교로 증명 + ⚙ 켬 + ⚡스캘핑일 때만 (아니면 null → 예전처럼 AI) · AI 비교 회의 순번은 st.taroN
     return {
       ...(this.via === 'remeet' && this.reMeetPrior && snap.picks.length === 1 && snap.picks[0].market === this.reMeetPrior.market ? { prior: this.reMeetPrior.an } : {}),
       willReMeet: (m, total, need) => this.willReMeet(m, total, need),
       codeVeto: p => this.preVeto(p), // 🔬💸 체결이 붙은 뒤, AI 부르기 전에 매수 직전과 같은 코드 점검
       cfg: this.cfg, snap, needConf: this.needConf(), zenBlock: this.cfg.zenWhy === false ? [] : J.zenWhy(this.cfg).block, strongOn: this.starOn() === true, btc15: this.btc15(), day: this.st.day, openCount: this.st.positions.length,
       window: toHM(ph.end), minutesLeft: ph.minutesLeft, today: ph.kst.date,
-      weights: teamWeights(this.cfg), agentLessons: a => seen(J.agentLessons(a)), agentRules: a => activeRules(a),
+      weights: tu?.weights || teamWeights(this.cfg), agentLessons: a => seen(J.agentLessons(a)), agentRules: a => activeRules(a),
       calib: scoreCalib(), // 📏 직원별 점수 환산표 (시험 통과했을 때만, 아니면 null · 기본·학습 공식 둘 다 이 점수에 무게 · 10분 기억 · 직원에겐 안 알림)
       tutor: tutorCtx(isScalp(this.cfg) && this.cfg.tutor !== false), // 🎯 맞춤 과외 (⚡스캘핑 점수 직원 지시문 · 10분 기억 · AI 0원)
+      taroLearn: taroLearnUse(), // 🔧 민재 코드 📐 학습 공식 (시험·확인 통과했을 때만 { w, mu, mix } · 아니면 null = 기본 규칙 · 10분 기억)
+      taroUse: tu, // 📈 승격 중 무게(weights)는 차트 칸 = 민재(코드) 보통 직원 · 📐 학습 쉼 (taropromo taroWeights)
       ...(this.cfg.calmSlow !== false && (this.cfg.reuseMin ?? 30) > 0 && calmOf(this.btcHist, this.st.lastMeet) ? { reuseMin: Math.max(this.cfg.reuseMin ?? 30, CALM.reuseMin) } : {}),
       newsCache: S.load('newsCache', null), saveNews: c => S.save('newsCache', c),
       ...((this.focus || []).some(f => f.news) ? { newsFocus: this.focus.filter(f => f.news) } : {}), // 📰 뉴스 신호로 연 회의: 기찬이 그 기사를 꼭 봄

@@ -82,28 +82,73 @@ export function leviCode(ctx) {
 }
 
 // ── 민재 코드 그림자 (차트: 1분·5분봉 힘 · 거래대금 · 과열 · 추세) ───────────
-export const taroInp = (p, sc = true) => sc && p.sf ? { sc: true, ret5m: p.sf.ret5m, ret15m: p.sf.ret15m, up10: p.sf.upBars10m, valX: p.sf.value5mVsAvg, pos: p.sf.posIn60mRangePct, ema: p.sf.m5?.aboveEma20 ?? null, macd: p.sf.m5?.macdHist ?? null, rsi: p.sf.m5?.rsi14 ?? null, down1h: p.f?.trend1h === 'down' } : { sc: false, q: quickScore(p.f || {}) };
-export function taroScore(x, K) {
+//  🔧 민재 코드 강화: 새 입력(vw 1시간 VWAP 거리 % · r30 30분 % · atr 5분봉 ATR % · bo 1시간 박스 상단 대비 % · sp 호가 차이 %)도 같이 기록
+//   → 기본 규칙 점수엔 안 씀(무게 0) · 📐 학습 공식(tarolearn.js)이 시험·새 회의 확인을 통과했을 때만 씀
+const r2c = x => +x.toFixed(2);
+export const taroInp = (p, sc = true) => sc && p.sf ? { sc: true, ret5m: p.sf.ret5m, ret15m: p.sf.ret15m, up10: p.sf.upBars10m, valX: p.sf.value5mVsAvg, pos: p.sf.posIn60mRangePct, ema: p.sf.m5?.aboveEma20 ?? null, macd: p.sf.m5?.macdHist ?? null, rsi: p.sf.m5?.rsi14 ?? null, down1h: p.f?.trend1h === 'down', ...taroNewInp(p) } : { sc: false, q: quickScore(p.f || {}) };
+// 새 입력 (없으면 null): 박스 = 시완 1시간 박스(지금 봉 전 5분봉 12개) 상단 대비 현재가 % (+ 면 돌파)
+function taroNewInp(p) {
+  const sf = p.sf, px = sf.price ?? p.ticker?.price, box = p.sim?.boxHi ?? p.sim?.breakout?.boxHi, n = v => (fin(v) ? v : null);
+  return { vw: n(sf.vsVwap60mPct), r30: n(sf.ret30m), atr: n(sf.m5?.atrPct ?? p.sim?.atr5), bo: box > 0 && px > 0 ? r2c((px / box - 1) * 100) : null, sp: n(p.book?.spreadPct) };
+}
+// 규칙 8개 (기본 공식 = 그냥 합계 · 📐 학습 공식은 규칙마다 무게). t: 계산표 글 (입력이 없어 안 따진 규칙은 null) · e: 근거
+export const TARO_RULES = ['R15', 'UP10', 'VAL', 'EMA', 'MACD', 'RSI', 'TOP', 'DOWN'];
+export const TARO_NEW = ['VW', 'R30', 'NM', 'BO', 'SP']; // 🔧 새 입력 (기본 규칙 무게 0)
+export const TARO_KO = { R15: '15분 상승', UP10: '최근 10분 양봉', VAL: '거래대금 동반 상승', EMA: '5분봉 EMA20', MACD: '5분봉 MACD', RSI: '5분봉 RSI 과열', TOP: '1시간 꼭대기 추격', DOWN: '1시간 하락 추세',
+  VW: '1시간 평균가(VWAP)와 거리', R30: '30분 등락', NM: '15분 움직임 ÷ 5분봉 ATR', BO: '1시간 박스 돌파', SP: '호가 차이' };
+export const TARO_U = { VW: '%', R30: '%', NM: '배', BO: '', SP: '%' }; // 새 입력 단위
+export function taroRules(x, K) {
+  const r = (k, d, t, e = null) => ({ k, d, t, e });
+  return [
+    r('R15', x.ret15m >= K.ret15 ? 0.5 : x.ret15m <= -0.5 ? -0.5 : 0, () => `15분 ${sgn(x.ret15m)}% (기준 +${K.ret15}% 이상 +0.5, −0.5% 이하 −0.5)`, () => `15분 ${sgn(x.ret15m)}%`),
+    r('UP10', x.ret5m > 0 && x.up10 >= 6 ? 0.5 : x.up10 <= 3 ? -0.5 : 0, () => `최근 10분 양봉 ${x.up10}개 · 5분 ${sgn(x.ret5m)}% (6개 이상+상승 +0.5, 3개 이하 −0.5)`, () => `최근 10분 양봉 ${x.up10}개`),
+    r('VAL', x.valX >= K.valX && x.ret5m > 0 ? 0.5 : 0, () => `거래대금 평소 ${x.valX}배 (기준 ${K.valX}배 이상 + 상승 +0.5)`, () => `거래대금 ${x.valX}배와 함께 오름`),
+    r('EMA', x.ema == null ? 0 : x.ema ? 0.25 : -0.25, () => (x.ema == null ? null : `5분봉 EMA20 ${x.ema ? '위' : '아래'}`)),
+    r('MACD', x.macd == null ? 0 : x.macd > 0 ? 0.25 : -0.25, () => (x.macd == null ? null : `5분봉 MACD 히스토그램 ${x.macd > 0 ? '+' : '−'}`)),
+    r('RSI', x.rsi == null ? 0 : x.rsi >= K.rsiHot ? -1 : 0, () => (x.rsi == null ? null : `5분봉 RSI ${x.rsi} (기준 ${K.rsiHot} 이상 과열 −1)`), () => `5분봉 RSI ${x.rsi} (과열)`),
+    r('TOP', x.pos >= 90 && x.ret15m >= 1.5 ? -0.5 : 0, () => `1시간 범위 위치 ${x.pos}% · 15분 ${sgn(x.ret15m)}% (90% 이상 + 1.5% 이상 꼭대기 추격 −0.5)`, () => `1시간 범위 꼭대기(${x.pos}%) 추격`),
+    r('DOWN', x.down1h ? -0.5 : 0, () => `1시간 추세 ${x.down1h ? '하락' : '하락 아님'}`, () => '1시간 하락 추세'),
+  ];
+}
+// 새 입력을 학습용 숫자로 (잘라서 · 없으면 null): VWAP 거리 ±3% · 30분 ±5% · 15분 ÷ 5분봉 ATR ±4배 · 박스 돌파 1/0 (박스 없으면 1시간 범위 100% = 돌파) · 호가 차이 0~1%
+export function taroNew(x) {
+  const f = v => (v == null || v === '' || typeof v === 'boolean' || !fin(+v) ? null : +v);
+  const vw = f(x.vw), r30 = f(x.r30), r15 = f(x.ret15m), atr = f(x.atr), bo = f(x.bo), pos = f(x.pos), sp = f(x.sp);
+  return { VW: vw == null ? null : clamp(vw, -3, 3), R30: r30 == null ? null : clamp(r30, -5, 5), NM: r15 != null && atr > 0 ? r2c(clamp(r15 / Math.max(atr, 0.05), -4, 4)) : null,
+    BO: bo != null ? (bo > 0 ? 1 : 0) : pos != null ? (pos >= 100 ? 1 : 0) : null, SP: sp == null ? null : clamp(sp, 0, 1) };
+}
+// 학습 줄: [규칙 8개 점수 · 새 입력 5개] (TARO_RULES · TARO_NEW 순서)
+export const taroFeat = (x, K) => [...taroRules(x, K).map(r => r.d), ...Object.values(taroNew(x))];
+const quarter = x => Math.round(clamp(x, -2, 2) * 4) / 4; // 📐 학습 공식 점수는 0.25 단위 (📈 점수판 크기 표 taroMap 은 칸 수와 상관없이 순서대로 맞춤)
+// L: 📐 학습 공식 { w: 규칙·새 입력 무게, mu: 새 입력 평균, mix: 섞는 비율 } (시험·확인 통과했을 때만 · 없으면 기본 규칙)
+export function taroScore(x, K, L = null) {
   if (!x.sc) return { score: half(x.q / 2), ev: [`차트 점수 ${x.q}`], calc: [`15분봉 차트 점수 ${x.q} ÷ 2 → ${sgn(half(x.q / 2))}점`] };
-  let s = 0; const ev = [], calc = [];
-  const step = (d, text, e) => { s += d; calc.push(`${text} → ${pts(d)}`); if (d && e) ev.push(e); };
-  step(x.ret15m >= K.ret15 ? 0.5 : x.ret15m <= -0.5 ? -0.5 : 0, `15분 ${sgn(x.ret15m)}% (기준 +${K.ret15}% 이상 +0.5, −0.5% 이하 −0.5)`, `15분 ${sgn(x.ret15m)}%`);
-  step(x.ret5m > 0 && x.up10 >= 6 ? 0.5 : x.up10 <= 3 ? -0.5 : 0, `최근 10분 양봉 ${x.up10}개 · 5분 ${sgn(x.ret5m)}% (6개 이상+상승 +0.5, 3개 이하 −0.5)`, `최근 10분 양봉 ${x.up10}개`);
-  step(x.valX >= K.valX && x.ret5m > 0 ? 0.5 : 0, `거래대금 평소 ${x.valX}배 (기준 ${K.valX}배 이상 + 상승 +0.5)`, `거래대금 ${x.valX}배와 함께 오름`);
-  if (x.ema != null) step(x.ema ? 0.25 : -0.25, `5분봉 EMA20 ${x.ema ? '위' : '아래'}`);
-  if (x.macd != null) step(x.macd > 0 ? 0.25 : -0.25, `5분봉 MACD 히스토그램 ${x.macd > 0 ? '+' : '−'}`);
-  if (x.rsi != null) step(x.rsi >= K.rsiHot ? -1 : 0, `5분봉 RSI ${x.rsi} (기준 ${K.rsiHot} 이상 과열 −1)`, `5분봉 RSI ${x.rsi} (과열)`);
-  step(x.pos >= 90 && x.ret15m >= 1.5 ? -0.5 : 0, `1시간 범위 위치 ${x.pos}% · 15분 ${sgn(x.ret15m)}% (90% 이상 + 1.5% 이상 꼭대기 추격 −0.5)`, `1시간 범위 꼭대기(${x.pos}%) 추격`);
-  step(x.down1h ? -0.5 : 0, `1시간 추세 ${x.down1h ? '하락' : '하락 아님'}`, '1시간 하락 추세');
-  const score = half(s);
-  calc.push(`합계 ${sgn(+s.toFixed(2))} → ${sgn(score)}점`);
+  const R = taroRules(x, K), s = R.reduce((t, r) => t + r.d, 0), ev = [], calc = [], on = !!L?.w && L.mix > 0, w = k => (fin(L?.w?.[k]) ? L.w[k] : 1);
+  for (const r of R) {
+    const t = r.t(); if (t == null) continue;
+    calc.push(on ? `${t} → ${pts(r.d)} × 학습 무게 ${w(r.k)} = ${pts(r2c(w(r.k) * r.d))}` : `${t} → ${pts(r.d)}`);
+    if (r.d && r.e) ev.push(r.e());
+  }
+  if (!on) { const score = half(s); calc.push(`합계 ${sgn(+s.toFixed(2))} → ${sgn(score)}점`); return { score, ev, calc }; }
+  let lv = R.reduce((t, r) => t + w(r.k) * r.d, 0);
+  const F = taroNew(x);
+  for (const k of TARO_NEW) {
+    const v = F[k], wk = fin(L.w[k]) ? L.w[k] : 0, mu = L.mu?.[k] ?? 0, c = v == null ? 0 : wk * (v - mu);
+    lv += c;
+    const vt = v == null ? '없음 (평균으로 봐서 0점)' : k === 'BO' ? (v ? '돌파' : '안 함') : `${sgn(v)}${TARO_U[k]}`;
+    calc.push(`${TARO_KO[k]} ${vt} (평균 ${mu}${TARO_U[k]}) × 학습 무게 ${wk} → ${pts(r2c(c))}`);
+    if (Math.abs(c) >= 0.25) ev.push(`${TARO_KO[k]} ${vt} (학습 ${sgn(r2c(c))}점)`);
+  }
+  const raw = (1 - L.mix) * s + L.mix * lv, score = quarter(raw);
+  calc.push(`기본 규칙 합계 ${sgn(r2c(s))} · 학습 공식 ${sgn(r2c(lv))} → 학습 ${Math.round(L.mix * 100)}% 섞음 ${sgn(r2c(raw))} → ${sgn(score)}점 (−2~+2, 0.25 단위)`);
   return { score, ev, calc };
 }
-export function taroItem(p, sc = true, K = knobs('TARO_CODE')) {
-  const inp = taroInp(p, sc), { score, ev, calc } = taroScore(inp, K);
+export function taroItem(p, sc = true, K = knobs('TARO_CODE'), L = null) {
+  const inp = taroInp(p, sc), { score, ev, calc } = taroScore(inp, K, L);
   return { market: p.market, score, view: '차트 코드 점수 (그림자)', evidence: ev.length ? ev : ['차트 특이점 없음'], calc, inp };
 }
-export const taroCode = (ctx, sc) => { const K = knobs('TARO_CODE'); return { items: ctx.snap.picks.map(p => taroItem(p, sc, K)), code: true }; };
+// ctx.taroLearn: 엔진이 넘기는 📐 학습 공식 (시험·확인 통과했을 때만 · tarolearn taroLearnUse) · 없으면 기본 규칙
+export const taroCode = (ctx, sc) => { const K = knobs('TARO_CODE'), L = ctx.taroLearn || null; return { items: ctx.snap.picks.map(p => taroItem(p, sc, K, L)), code: true }; };
 
 function codeSummary(items, ctx, what) {
   const name = m => ctx.snap.picks.find(p => p.market === m)?.name || m;

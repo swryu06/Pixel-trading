@@ -16,6 +16,8 @@ import { aceCode, aceSkip, aceRow, logAce } from './acecode.js';
 import { chaseAdj, fxCenter, calOf, LV } from './scorelearn.js';
 import { dianaCode, leviCode, taroCode, blitzPlan, blitzWait, riskTeamCode, riskInp, riskContra } from './codecrew.js';
 import { sceneIndex, sceneLines, sceneBlock } from './scenes.js';
+import { taroScale } from './taropromo.js'; // 📈 코드 점수 → AI 민재 점수 크기
+import { taroTi } from './tarolearn.js'; // 🔧 민재 코드 입력을 점수판 기록(ti)에
 // 확신도: AI가 0~1로 답해도 0~100으로 (0.66 → 66)
 export const pct100 = x => clamp(x > 0 && x <= 1 ? x * 100 : x, 0, 100);
 const VERDICT_KO = { BUY: '매수', HOLD: '관망', AVOID: '회피' };
@@ -449,14 +451,18 @@ export async function runResearch(llm, ctx, io) {
   if (cut.length && !ctx.snap.picks.length) return { board: [], regime: 'risk_on', evidence: [], analysts: kPre ? { k: kPre } : {}, decision: 'HOLD', reason: 'veto', veto: cut.map(([p, v]) => ({ market: p.market, ...v })), notes: Object.fromEntries(cut.map(([p, v]) => [p.market, `코드 점검: ${v.why} · AI 회의 안 함`])) };
   // 📏 직원별 점수 환산표 (시험 통과했을 때만 엔진이 넘김, 없으면 원래 점수 · 📐 학습 공식도 환산 점수로 배웠음). 직원들에겐 안 알려 줌 · 기록(parts)은 원래 점수
   const cal = (a, s) => calOf(ctx.calib?.[a], s), calTop = (a, c) => Math.max(cal(a, c), ...LV.filter(l => l <= c).map(l => cal(a, l))); // c 이하 점수 중 가장 높은 환산값
+  // 📈 민재 코드 승격: 같은 회의 짝 비교로 코드가 AI보다 확실히 나을 때만 엔진이 ctx.taroUse 를 넘김 → 점수판 차트 칸 = 민재 코드 점수
+  //  점수판엔 AI 민재 점수 크기로 맞춘 값(tb · taroMap 표, 순서 그대로) · 무게는 엔진이 넘긴 승격 무게(ctx.weights: 차트 칸 = 관문 없는 보통 직원 · 📐 학습 쉼)
+  const tu = ctx.taroUse?.code ? ctx.taroUse : null, tb = s => taroScale(tu?.map, s);
   if (!pr && pre && ctx.snap.picks.length && kPre) {
     const W0 = a => (ctx.weights?.[a]?.n >= 8 ? ctx.weights[a].w : 1);
     const d0 = dianaCode(ctx), l0 = leviCode(ctx), it = (r, m) => (r?.items || []).find(i => i.market === m)?.score || 0;
     const QW0 = ctx.weights?.Q?.w ?? 0.5, KW0 = ctx.weights?.KNN?.w ?? 0;
-    const ceil = ['TARO', 'NOVA', 'VIBE'].reduce((t, a) => t + W0(a) * calTop(a, aiCeil(a)), 0);
+    const tc0 = tu ? (() => { try { return taroCode(ctx, sc); } catch { return null; } })() : null, tcP = p => (tc0 ? W0('TARO_CODE') * tb(it(tc0, p.market)) : 0); // 📈 승격 중: 차트는 코드 점수(AI 크기로 맞춤) 그대로 (AI 최고점에서 민재 뺌)
+    const ceil = (tu ? ['NOVA', 'VIBE'] : ['TARO', 'NOVA', 'VIBE']).reduce((t, a) => t + W0(a) * calTop(a, aiCeil(a)), 0);
     const kn = p => { const k = p.sim?.knn; return k?.n ? (k.calN ? k.evCal : k.ev) - k.baseEv : 0; };
     const rkP = p => riskInp(p, true, { btc15: ctx.btc15 ?? null }), ctr0 = fxCenter(ctx.snap.picks.map(rkP));
-    const rows = ctx.snap.picks.map(p => { const code = W0('DIANA') * cal('DIANA', it(d0, p.market)) + W0('LEVI') * cal('LEVI', it(l0, p.market)) + W0('TAPE') * cal('TAPE', it(kPre, p.market)) + p.q * QW0 + KW0 * kn(p) + chaseAdj(rkP(p), ctx.weights, ctr0); return { p, code: +code.toFixed(2), best: +(code + ceil).toFixed(2) }; });
+    const rows = ctx.snap.picks.map(p => { const code = W0('DIANA') * cal('DIANA', it(d0, p.market)) + W0('LEVI') * cal('LEVI', it(l0, p.market)) + W0('TAPE') * cal('TAPE', it(kPre, p.market)) + p.q * QW0 + KW0 * kn(p) + chaseAdj(rkP(p), ctx.weights, ctr0) + tcP(p); return { p, code: +code.toFixed(2), best: +(code + ceil).toFixed(2) }; });
     const minNeed = scoreNeed('risk_on'), top = rows.sort((a, b) => b.best - a.best)[0];
     if (top.best < minNeed) {
       const msg = `💸 코드 점수가 낮아 AI 회의를 열지 않아요: 가장 나은 ${top.p.name}도 코드 점수 ${top.code}점 + AI 직원이 평소 주는 높은 점수 ${+ceil.toFixed(2)}점 = ${top.best}점으로 가장 낮은 기준(${minNeed}점)에 못 닿습니다 (AI 0원).`;
@@ -464,9 +470,11 @@ export async function runResearch(llm, ctx, io) {
       return { board: rows.map(r => ({ market: r.p.market, name: r.p.name, total: r.code, price: r.p.ticker.price, pre: true })), regime: 'risk_on', evidence: [], analysts: { d: d0, l: l0, k: kPre }, decision: 'HOLD', reason: 'precheck', notes: Object.fromEntries(rows.map(r => [r.p.market, `코드 점수 ${r.code} + AI 최고 ${+ceil.toFixed(2)} < 기준 · AI 회의 안 함`])) };
     }
   }
+  // 📈 승격 중엔 AI 민재를 3번에 1번만 부름 (비교용: 기록·성적표는 AI 것 그대로, 점수판엔 안 넣음) · 재회의는 아까 자료라 AI 안 부름
+  const askTaro = !pr && (!tu || !!tu.turn?.());
   // 1) 애널리스트 (NOVA 먼저 시작하고 나머지는 동시에). 커뮤니티 자료도 미리 받아 둠 (VIBE가 씀)
   const cmP = pr ? Promise.resolve(null) : community(ctx.snap.picks, { cfg: ctx.cfg, withSocial: ctx.cfg?.social !== false, ...(ctx.communityFetch ? { fetchImpl: ctx.communityFetch } : {}) }).catch(() => null);
-  if (!pr) ['NOVA', 'TARO', ...(cc ? [] : ['DIANA', 'LEVI'])].forEach(a => io.busy(a, true));
+  if (!pr) ['NOVA', ...(askTaro ? ['TARO'] : []), ...(cc ? [] : ['DIANA', 'LEVI'])].forEach(a => io.busy(a, true));
   const novaP = pr ? Promise.resolve(pr.n) : nova(llm, ctx).then(r => {
     note('NOVA', { summary: r.summary, sections: [
       { h: '오늘 시장 분위기', items: r.mood ? [{ t: r.mood }] : [] },
@@ -482,13 +490,28 @@ export async function runResearch(llm, ctx, io) {
     note('TAPE', analystNote(ctx, r, '체결·호가로 본 점수 (코드 계산, AI 0원)'));
     io.busy('TAPE', false); if (r.summary) io.say('TAPE', r.summary); return r;
   }).catch(e => { io.busy('TAPE', false); io.say('TAPE', `체결 내역을 보지 못했습니다 (${e.message}). 이번엔 빠질게요.`); return { summary: '', items: [] }; }) : Promise.resolve(null);
-  let taroR = null;
+  // 🔢 민재 코드 점수: 늘 같이 계산 (그림자 기록 · 같은 회의 짝 비교 · 승격 중엔 점수판 차트 칸)
+  let taroR = null, tc = null; try { tc = taroCode(ctx, sc); } catch { /* 코드 점수가 실패해도 회의는 그대로 (승격 중이면 차트 칸 0) */ }
+  const TARO_NONE = { summary: '', items: [], none: 1 }; // 📈 승격 중 AI 를 안 부른 회의: 민재 AI 기록 없음 (재회의 자료로 넘어가도 none 표시는 남음)
+  const taroP = !askTaro ? Promise.resolve(TARO_NONE) : tu
+    ? taro(llm, ctx).then(r => { taroR = r; io.busy('TARO', false); return r; }).catch(() => { io.busy('TARO', false); return TARO_NONE; }) // 비교용이라 실패해도 회의는 그대로
+    : taro(llm, ctx).then(r => { note('TARO', analystNote(ctx, r, '차트로 본 코인별 점수')); taroR = r; io.busy('TARO', false); io.say('TARO', r.summary); return r; });
   const [t, d, l] = pr ? [pr.t, pr.d, pr.l] : await Promise.all([
-    taro(llm, ctx).then(r => { note('TARO', analystNote(ctx, r, '차트로 본 코인별 점수')); taroR = r; io.busy('TARO', false); io.say('TARO', r.summary); return r; }),
+    taroP,
     (cc ? Promise.resolve(dianaCode(ctx)) : diana(llm, ctx)).then(r => { note('DIANA', analystNote(ctx, r, `호가·거래대금·김프로 본 점수${cc ? ' (코드 계산, AI 0원)' : ''}`)); io.busy('DIANA', false); io.say('DIANA', r.summary); return r; }),
     (cc ? Promise.resolve(leviCode(ctx)) : reuseOr(ctx, 'LEVI', () => levi(llm, ctx))).then(r => { note('LEVI', analystNote(ctx, r, `펀딩비·미결제약정·롱숏으로 본 점수${cc ? ' (코드 계산, AI 0원)' : ''}`)); io.busy('LEVI', false); io.say('LEVI', r.summary); return r; })
       .catch(e => { io.busy('LEVI', false); io.say('LEVI', `파생 데이터를 보지 못했습니다 (${e.message}). 이번엔 빠질게요.`); return { summary: '', items: [] }; }),
   ]);
+  if (tu) { // 📈 차트 칸은 코드 점수: 말풍선·노트에 어느 쪽을 썼는지 밝힘 (AI 비교 점수는 노트 아래쪽에만)
+    const ln = `📈 민재: 코드 점수 사용 중 (실력 증명됨 · AI는 ${tu.every || 3}번에 1번 비교용${taroR ? ' · 이번이 비교 회의' : ''})`;
+    const bs = i => (tu.map && tb(i.score) !== i.score ? `(점수판 ${SIGN(tb(i.score))})` : ''); // AI 크기로 맞춘 값이 다르면 같이
+    const top = (tc?.items || []).filter(i => i.score).sort((a, b) => b.score - a.score).slice(0, 2).map(i => `${coinName(ctx, i.market)} ${SIGN(i.score)}점${bs(i)}`).join(', ');
+    for (const i of tc?.items || []) i.view = '차트 코드 점수 (증명됨 · 점수판에 씀)'; // 거래 일지 의견에도 (그림자 아님)
+    const nt = analystNote(ctx, { ...(tc || {}), summary: ln }, '📈 차트 점수 (코드, 증명됨) · 점수판에 씀');
+    const sz = tu.map && tc ? [{ h: '📏 점수판에 넣은 값 (AI 민재 점수 크기로 맞춤 · 순서 그대로)', items: tc.items.map(i => ({ t: `${coinName(ctx, i.market)} 코드 ${SIGN(i.score)} → 점수판 ${SIGN(tb(i.score))}점` })) }] : [];
+    note('TARO', { ...nt, sections: [nt.sections[0], ...sz, ...nt.sections.slice(1), ...(taroR ? analystNote(ctx, taroR, '🤖 AI 민재 점수 (비교용 · 점수판엔 안 넣음)').sections : [])] });
+    io.say('TARO', `${ln}${top ? `: ${top}` : tc ? ': 눈에 띄는 차트 신호 없음' : ': 코드 점수를 못 냈어요 (차트 0점)'}`);
+  }
   const n = await novaP;
   const k = await kP;
   const REG = { risk_on: '위험 선호', neutral: '중립', risk_off: '위험 회피' };
@@ -506,7 +529,8 @@ export async function runResearch(llm, ctx, io) {
       ...(cm.errors.length ? [{ t: '못 받은 것', sub: cm.errors.join(' / ') }] : []),
     ] : [{ t: '커뮤니티 자료를 받지 못했습니다 (모름 → 0점)' }] }] });
   if (!pr) { io.busy('VIBE', false); io.say('VIBE', v.summary); }
-  tagEvidence('T', t, ev); tagEvidence('D', d, ev); tagEvidence('N', n, ev); tagEvidence('L', l, ev); tagEvidence('C', v, ev); if (k) tagEvidence('K', k, ev);
+  if (tu && taroR) tagEvidence('T', taroR, []); // 📈 비교용 AI 점수도 −2~+2 로 자름 (근거는 토론에 안 넣음: 토론 차트 근거 = 점수판에 쓴 코드)
+  tagEvidence('T', tu ? tc || TARO_NONE : t, ev); tagEvidence('D', d, ev); tagEvidence('N', n, ev); tagEvidence('L', l, ev); tagEvidence('C', v, ev); if (k) tagEvidence('K', k, ev);
   (v.evidence || []).forEach(e => ev.push({ id: `V${ev.length + 1}`, market: '*', text: e }));
 
   // 2) 코드가 점수 합산 → 약하면 토론 없이 관망 (비용 절약)
@@ -515,6 +539,9 @@ export async function runResearch(llm, ctx, io) {
   const bad = new Set(), fin = (v, d, who) => { if (Number.isFinite(+v) && v !== null && v !== '') return +v; if (v != null) bad.add(who); return d; };
   const W = a => (ctx.weights?.[a]?.n >= 8 ? fin(ctx.weights[a].w, 1, `${nameOf(a)} 가중치`) : 1);
   const reps = { TARO: t, DIANA: d, NOVA: n, LEVI: l, VIBE: v, ...(k ? { TAPE: k } : {}) };
+  // 📈 승격 중 차트 칸 = 민재 코드 (AI 민재 점수 크기로 맞춘 값): 무게는 승격 무게 TARO_CODE (민재(코드) 성적표 · 🎓 관문 없는 보통 직원 · taroWeights)
+  //  📏 환산표는 코드용이 없어 맞춘 값 그대로 · AI 민재의 🎓 관문·📐 학습·📏 환산은 안 씀
+  if (tu) { delete reps.TARO; reps.TARO_CODE = tc ? { ...tc, items: tc.items.map(i => ({ ...i, score: tb(i.score) })) } : TARO_NONE; }
   const score = m => Object.entries(reps).reduce((s, [a, r]) => s + W(a) * cal(a, fin((r?.items || []).find(i => i.market === m)?.score, 0, `${nameOf(a)} 점수`)), 0); // 📏 환산 (parts 는 원래 점수)
   // 📐 원래 점수(parts)·시완 장면 차이(knn)·매도 계획도 같이 남겨서 1시간 뒤 "규칙대로 팔았으면"으로 채점 → 점수 공식 학습
   const parts = m => Object.fromEntries(Object.entries(reps).map(([a, r]) => [a, (r.items || []).find(i => i.market === m)?.score || 0]));
@@ -528,12 +555,18 @@ export async function runResearch(llm, ctx, io) {
   const board = ctx.snap.picks.map(p => ({ market: p.market, name: p.name, total: fin(+(score(p.market) + fin(p.q ?? 0, 0, '후보 품질 점수') * QW + KW * (knnEdge(p) || 0) + sqB(p) + chB(p)).toFixed(2), 0, '합계'), price: p.ticker.price,
     parts: { ...parts(p.market), Q: p.q, ...(sqB(p) ? { SQ: sqB(p) } : {}), ...(chB(p) ? { CH: chB(p) } : {}) }, knn: knnEdge(p), ...(sc ? { rk: rkOf(p) } : {}), plan: p.sim?.scalp && p.sim.stopPct ? { sp: p.sim.stopPct, tp: p.sim.targetPct, rt: p.sim.rtPct } : null }));
   board.sort((a, b) => b.total - a.total);
+  // 📈 기록(parts): 코드 점수는 늘 TC (원래 점수 · 같은 회의 짝 비교용) · TARO 는 AI 민재를 실제로 부른 회의만 (승격 중 안 부른 회의엔 없음 →
+  //  📐 학습·🎓 순위 실력·📏 환산표·🎯 과외가 코드 점수를 AI 점수로 착각하지 않음 · 비교 회의의 AI 점수는 진짜 AI 점수라 그대로 배움)
+  //  TB = 승격 중 점수판 차트 칸에 실제로 쓴 값 (🤝 의견 일치도가 TARO(비교용 AI) 대신 이걸 차트 표로 셈)
+  const sc0 = (r, m) => (r?.items || []).find(i => i.market === m)?.score || 0;
+  for (const b of board) { const used = b.parts.TARO_CODE; delete b.parts.TARO_CODE; if (tc) b.parts.TC = sc0(tc, b.market); if (tu) b.parts.TB = used ?? 0; if (tu && taroR) b.parts.TARO = sc0(taroR, b.market); else if (t?.none) delete b.parts.TARO; }
+  // 🔧 민재 코드 강화: 민재 코드가 본 숫자(짧은 배열 ti · ⚡스캘핑만) → 💰 돈 기준 기준 숫자 조정 · 📐 학습 공식이 1시간 뒤 결과(xr)와 짝지어 씀
+  for (const b of board) { const ti = taroTi((tc?.items || []).find(i => i.market === b.market)?.inp); if (ti) b.ti = ti; }
   if (bad.size) io.say('SIM', `⚠ 점수 계산 중 숫자가 아닌 값이 있어 0으로 처리했어요: ${[...bad].join(', ')}. 회의는 그대로 진행합니다.`);
   const need = scoreNeed(v.regime);
   const top = board[0];
-  // 🔢 민재 코드 점수 그림자: 점수판엔 안 넣고 기록만 (성적표 '민재(코드)' 적중률로 AI 민재와 비교)
-  let tc = null; try { tc = taroCode(ctx, sc); } catch { /* 그림자라 실패해도 회의는 그대로 */ }
-  if (tc && taroR) { const nt = analystNote(ctx, taroR, '차트로 본 코인별 점수'); note('TARO', { ...nt, sections: [...nt.sections, ...calcSections(ctx, tc, '🔢 코드 그림자 점수 (점수판엔 안 넣음, 적중률 비교용)')] }); }
+  // 🔢 민재 코드 점수 그림자 (승격 전): 점수판엔 안 넣고 기록만 (성적표 '민재(코드)' 적중률 · 📈 같은 회의 짝 비교로 AI 민재와 비교)
+  if (tc && taroR && !tu) { const nt = analystNote(ctx, taroR, '차트로 본 코인별 점수'); note('TARO', { ...nt, sections: [...nt.sections, ...calcSections(ctx, tc, '🔢 코드 그림자 점수 (점수판엔 안 넣음, 적중률 비교용)')] }); }
   const base = { board, regime: v.regime, evidence: ev, analysts: { t, d, n, v, l, ...(k ? { k } : {}), ...(tc ? { tc } : {}) } };
   const below = b => `기준(${need}점) 미달 · 토론 안 함`;
   if (!top || top.total < need) {

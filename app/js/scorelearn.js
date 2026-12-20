@@ -39,7 +39,9 @@ export function corr(xs, ys) {
   for (let i = 0; i < xs.length; i++) { sxy += (xs[i] - mx) * (ys[i] - my); sxx += (xs[i] - mx) ** 2; syy += (ys[i] - my) ** 2; }
   return sxx && syy ? +(sxy / Math.sqrt(sxx * syy)).toFixed(3) : null;
 }
-const featOf = p => { const fx = fxOf(p.rk); return ALL.map(k => k === 'KNN' ? (Number.isFinite(p.knn) ? p.knn : 0) : FX.includes(k) ? fx[k] : +(p.parts?.[k] || 0)); };
+// 📈 민재 코드 승격 중 AI 민재를 안 부른 회의는 parts 에 TARO 가 없음 (차트 칸은 코드 점수 TC) → 0점이 아니라 '없음'(회의 평균으로 채워 비교에서 0 · 🎓 순위 실력에서 뺌)
+const noTaro = p => !!p.parts && !('TARO' in p.parts);
+const featOf = p => { const fx = fxOf(p.rk); return ALL.map(k => k === 'KNN' ? (Number.isFinite(p.knn) ? p.knn : 0) : FX.includes(k) ? fx[k] : k === 'TARO' && noTaro(p) ? null : +(p.parts?.[k] || 0)); };
 
 // 같은 회의(같은 시각) 후보 2개 이상인 것만 · 회의 안 평균을 빼서 시장 흐름 제거
 export function learnRows(list = preds()) {
@@ -54,6 +56,7 @@ export function learnRows(list = preds()) {
     for (const r of X) for (let j = 0; j < r.length; j++) if (r[j] == null) r[j] = mX[j];
     const my = mean(arr.map(p => p.xr)), mt = mean(arr.map(p => p.total));
     groups.push({ at, rows: arr.map((p, i) => ({ x: X[i].map((v, j) => v - mX[j]), y: p.xr - my, old: p.total - mt, r: X[i] })) }); // r: 원래 점수 그대로 (📏 환산표용)
+    arr.forEach((p, i) => { if (noTaro(p)) groups.at(-1).rows[i].nt = 1; }); // 📈 AI 민재 없는 줄 표시
   }
   return groups;
 }
@@ -142,11 +145,11 @@ export function _resetLearn() { memo = { at: 0, v: null }; }
 // 🎓 직원(과 이미 오른 정도)별 순위 실력: 같은 회의 안 상관 · 건수 · 줄인 상관 · 상태
 export function rankSkill(list = preds()) { return rankOf(learnRows(list).flatMap(g => g.rows)); }
 function rankOf(all) {
-  const ys = all.map(r => r.y);
   const out = {};
   ALL.forEach((k, j) => {
-    const xs = all.map(r => r.x[j]), live = xs.filter(x => Math.abs(x) > 1e-9).length;
-    const ic = live >= 5 ? corr(xs, ys) : null, n = live;
+    const rs = k === 'TARO' ? all.filter(r => !r.nt) : all; // 📈 AI 민재를 안 부른 회의는 민재 순위 실력에서 뺌 (0점으로 세면 상관이 묽어짐)
+    const xs = rs.map(r => r.x[j]), live = xs.filter(x => Math.abs(x) > 1e-9).length;
+    const ic = live >= 5 ? corr(xs, rs.map(r => r.y)) : null, n = live;
     const s = ic == null ? null : +(ic * n / (n + RANK.k)).toFixed(3);
     const status = !AG.includes(k) || ic == null || n < RANK.minN ? 'few' : ic < -1 / Math.sqrt(n) ? 'mute' : s < RANK.low ? 'low' : 'ok';
     out[k] = { ic, n, s, status };
@@ -192,7 +195,7 @@ export function calibFit(groups) {
     const j = ALL.indexOf(a), xs = all.map(r => r.x[j]);
     const sxx = xs.reduce((t, x) => t + x * x, 0), b = sxx ? xs.reduce((t, x, i) => t + x * all[i].y, 0) / sxx : 0;
     const o = out[a] = { n: xs.filter(x => Math.abs(x) > 1e-9).length, nz: all.filter(r => Math.abs(r.r[j]) >= 0.5).length,
-      cnt: LV.map((_, i) => Math.round(all.reduce((t, r) => t + hat(r.r[j])[i], 0))), b: +b.toFixed(4), tab: null, why: '' };
+      cnt: LV.map((_, i) => Math.round(all.reduce((t, r) => (a === 'TARO' && r.nt ? t : t + hat(r.r[j])[i]), 0))), b: +b.toFixed(4), tab: null, why: '' }; // 📈 AI 민재 없는 줄은 칸 수에서 뺌
     o.why = o.nz < CALIB.minNZ || o.n < CALIB.minNZ ? 'few' : !(b > 0) ? 'neg' : ''; // 0 아닌 점수 적음 · 전체로 거꾸로(0 이하)
     o.b0 = b;
   }
@@ -452,7 +455,8 @@ export const AGREE = { bands: [[0, 60], [60, 80], [80, 101]], minN: 30, worse: 0
 const AG_KEYS = ['TARO', 'DIANA', 'NOVA', 'LEVI', 'VIBE', 'TAPE'];
 export function agreeOf(parts) {
   if (!parts) return null;
-  const vs = AG_KEYS.map(k => +parts[k]).filter(v => Number.isFinite(v) && Math.abs(v) >= AGREE.min);
+  // 📈 민재 코드 승격 중 회의(parts.TB = 점수판 차트 칸에 실제로 쓴 코드 점수)는 차트 표를 TB 로 (비교용 AI 점수 TARO 는 점수판에 안 넣었으니 안 셈)
+  const vs = AG_KEYS.map(k => +(k === 'TARO' && 'TB' in parts ? parts.TB : parts[k])).filter(v => Number.isFinite(v) && Math.abs(v) >= AGREE.min);
   if (vs.length < AGREE.minVotes) return null;
   const tot = vs.reduce((s, v) => s + v, 0);
   return tot ? Math.round(vs.filter(v => Math.sign(v) === Math.sign(tot)).length / vs.length * 100) : 0;

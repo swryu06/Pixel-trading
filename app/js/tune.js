@@ -6,7 +6,9 @@
 //   분석가는 같은 줄을 두 기준으로 채점해서 나아진 줄 − 나빠진 줄 ≥ max(3, 2×√(둘 합)) · 예측 수가 10% 넘게 줄면 안 바꿈(꼼수 방지) ·
 //   리스크 팀은 걸린 후보 20건 · 안 걸린 후보 20건 이상 + 차이가 t 2 이상 · 성안은 거래마다 짝지은 차이가 t 2 이상 ·
 //   바꾼 기준은 확인(분석가·리스크 새 기록 40건, 성안 새 거래 20건)이 끝나기 전엔 다시 안 건드림 · 확인 때 나빠졌으면 되돌림
+//  💰 민재(코드)는 방향 적중률 대신 돈 기준: 같은 회의 후보 순위 실력(규칙대로 팔았으면 xr) · 아래 tuneTaro (🔧 민재 코드 강화)
 import { load, save } from './store.js';
+import { taroMeets, skillDiff, ruleScore, blocksOf } from './tarolearn.js'; // 🔧 민재 코드 강화: 점수판 후보마다 기록한 민재 코드 입력 · 같은 회의 순위 실력
 import { KNOBS, knobs, knobDefaults, dianaScore, leviScore, taroScore, riskRows, blitzPct } from './codecrew.js';
 import { tapeScore } from './tape.js';
 import { simTrade } from './backtest.js';
@@ -48,6 +50,7 @@ export function flips(rows, who, K0, K1) {
 const flipOk = x => x.b - x.c >= Math.max(TUNE.minFlip, 2 * Math.sqrt(x.b + x.c));
 
 export function tuneAnalyst(preds, who, cur = knobs(who)) {
+  if (who === 'TARO_CODE') return tuneTaro(preds, cur); // 💰 민재(코드)는 돈 기준
   const rows = tuneRows(preds, who), base = rescore(rows, who, cur);
   if (base.dec < TUNE.minDir) return { who, change: null, base, why: `방향 예측 ${base.dec}/${TUNE.minDir}건 (모이면 조정)` };
   const [old, fresh] = split3(rows), b0 = rescore(old, who, cur);
@@ -68,6 +71,48 @@ export function tuneAnalyst(preds, who, cur = knobs(who)) {
   const all = rescore(rows, who, K1), { b, c } = best.x;
   return { who, change: { key: best.key, from: best.from, to: best.to, gain: +(all.hit - base.hit).toFixed(1), hit: all.hit, dec: all.dec, b, c, b2: y.b, c2: y.c }, base,
     why: `${label}: 최근 ${base.dec}건 다시 채점하면 적중 ${base.hit}% → ${all.hit}% (나아진 줄 ${b} · 나빠진 줄 ${c}, 최근 ${fresh.length}건 확인 ${y.b} · ${y.c})` };
+}
+
+// ── 💰 민재(코드): 돈 기준 (🔧 민재 코드 강화) ─────────────────────────────
+//  점수판 후보마다 기록한 민재 코드 입력(ti · 예전 줄은 민재(코드) 예측 줄 inp)으로 기준 하나만 바꿔 기본 규칙 점수를 다시 매김 →
+//  회의마다 같은 회의 후보 순위 실력 차이(새 기준 − 지금 기준 · 📈 승격 짝 비교와 같은 표준 점수 × 회의 평균 뺀 xr)
+//  t 는 2시간 칸(칸 안 회의 평균)으로 묶어서 (이웃 회의는 같은 코인·겹치는 1시간 결과라 같이 움직임 · 📈 승격과 같음)
+//  오래된 2/3에서 평균 > margin · t ≥ 2.5 · 칸 10개↑ 인 기준 중 t 가 가장 큰 것 → 최근 1/3(40회의 · 칸 10개 이상)에서도 평균 > margin · t ≥ 2 일 때만 한 칸
+//  (방향 적중률만 오르고 순위는 그대로인 기준 — 예: 회의 후보를 다 같이 올리는 기준 — 은 실력 차이 0이라 안 바꿈)
+//  확인: 바꾼 뒤 새 회의 40번 · 칸 5개 · 같은 회의에서 예전 기준보다 평균 − 이고 t ≤ −1 이면 되돌림 · 한 칸·범위는 다른 직원과 같음
+export const TARO_TUNE = { minM: 120, minFresh: 40, minB: 10, recent: 360, t: 2, tOld: 2.5, margin: 0.005, revertN: 40, revertB: 5, revertT: -1 };
+// tOld: 기준 6가지(3개 × ±한 칸) 중 가장 좋은 걸 고르니 우연 걸러 내기를 2.5로 (모의 세계 · 겹치는 결과·같은 코인이 이어지는 잡음 기록 1,000회의: 2 면 20번 중 3번 바뀜 → 1번)
+const taroSk = K => x => ruleScore(x, K);
+export function tuneTaro(preds, cur = knobs('TARO_CODE')) {
+  const who = 'TARO_CODE', T = TARO_TUNE, G = taroMeets(preds, T.recent);
+  const base = { hit: null, n: G.length, skill: skillDiff(G, taroSk(cur), taroSk(cur)).k0 };
+  if (G.length < T.minM) return { who, change: null, base, why: `💰 같은 회의 후보 비교 ${G.length}/${T.minM}회의 (모이면 돈 기준으로 조정)` };
+  const [old, fresh] = split3(G);
+  let best = null;
+  for (const [key, spec] of Object.entries(KNOBS[who])) {
+    for (const m of [1 - TUNE.step, 1 + TUNE.step]) {
+      const v = round(Math.max(spec.min, Math.min(spec.max, cur[key] * m)), { who, key });
+      if (v === cur[key]) continue;
+      const x = skillDiff(old, taroSk(cur), taroSk({ ...cur, [key]: v }));
+      if (x.blocks >= T.minB && x.mean > T.margin && x.t >= T.tOld && (!best || x.t > best.x.t)) best = { key, from: cur[key], to: v, x };
+    }
+  }
+  if (!best) return { who, change: null, base, why: `💰 지금 기준이 가장 나음 (같은 회의 순위 실력 ${base.skill ?? '—'}, ${G.length}회의)` };
+  const K1 = { ...cur, [best.key]: best.to }, y = skillDiff(fresh, taroSk(cur), taroSk(K1)), label = `${KNOBS[who][best.key].label} ${best.from} → ${best.to}`;
+  if (!(y.n >= T.minFresh && y.blocks >= T.minB && y.mean > T.margin && y.t >= T.t)) return { who, change: null, base, why: `💰 ${label}: 앞 ${old.length}회의에선 순위 실력 +${best.x.mean} (t ${best.x.t})였지만 최근 ${fresh.length}회의(2시간 칸 ${y.blocks}개)에선 확인 안 됨 (${y.mean > 0 ? '+' : ''}${y.mean ?? '—'}, t ${y.t ?? '—'}) → 그대로` };
+  const all = skillDiff(G, taroSk(cur), taroSk(K1));
+  return { who, change: { key: best.key, from: best.from, to: best.to, gain: all.mean, skill: base.skill, n: G.length, t: best.x.t, t2: y.t, money: 1 }, base,
+    why: `💰 ${label}: 같은 회의 후보 순위 실력(규칙대로 팔았으면) ${G.length}회의 다시 매기면 회의당 ${all.mean > 0 ? '+' : ''}${all.mean} (앞 ${old.length}회의 t ${best.x.t} · 최근 ${fresh.length}회의 +${y.mean} t ${y.t} · t 는 2시간 칸)` };
+}
+// 바꾼 뒤 새 회의(같은 회의 짝)만으로 예전 기준과 비교 (✓ 40회의 · 2시간 칸 5개 · 예전보다 평균 − 이고 t ≤ −1 이면 되돌림)
+const taroAfter = (preds, b) => taroMeets(preds, 1e9).filter(g => Date.parse(g.at) >= b.at);
+function taroRevert(preds, b, st) {
+  const G = taroAfter(preds, b);
+  if (G.length < TARO_TUNE.revertN || blocksOf(G) < TARO_TUNE.revertB) return null;
+  const K1 = knobs('TARO_CODE', st), d = skillDiff(G, taroSk({ ...K1, [b.key]: b.from }), taroSk(K1));
+  if (d.mean < 0 && d.t <= TARO_TUNE.revertT) return { who: 'TARO_CODE', key: b.key, to: b.from, from: b.to, why: `${KNOBS.TARO_CODE[b.key].label} ${b.to} → ${b.from} 되돌림: 바꾼 뒤 ${G.length}회의에서 같은 회의 순위 실력이 예전 기준보다 ${d.mean} (t ${d.t})` };
+  delete st.base.TARO_CODE; // 충분히 확인됨
+  return null;
 }
 
 // ── 리스크 팀(태오·서진·민호 공통 위험 점검표): 기준마다 '걸린 후보'가 '안 걸린 후보'보다 실제로 얼마나 나빴나(규칙대로 팔았으면 수익, xr)
@@ -179,6 +224,7 @@ export function checkRevert(preds, st) {
   const out = [];
   for (const who of Object.keys(SCORERS)) {
     const b = st.base?.[who]; if (!b) continue;
+    if (who === 'TARO_CODE') { const r = taroRevert(preds, b, st); if (r) out.push(r); continue; } // 💰 돈 기준으로 확인
     const fresh = preds.filter(p => p.src === who && p.hit != null && !p.expired && Date.parse(p.at) >= b.at);
     if (fresh.length < TUNE.revertN) continue;
     const hit = +(fresh.filter(p => p.hit).length / fresh.length * 100).toFixed(1);
@@ -210,7 +256,8 @@ export function runTune(preds, tradeN, now = Date.now()) {
   }
   const results = [];
   // 지난번 바꾼 기준을 아직 확인 중이면 그 직원은 이번에 안 건드림 (확인 전에 또 바꾸면 무엇 때문에 좋아졌는지 모름)
-  const pending = who => { const b = st.base[who]; if (!b) return null; const n = who === 'RISK' ? riskTuneRows(preds, 1e9).filter(p => Date.parse(p.at) >= b.at).length : preds.filter(p => p.src === who && p.hit != null && !p.expired && Date.parse(p.at) >= b.at).length; return { who, change: null, why: `${KNOBS[who][b.key].label} ${b.from} → ${b.to} 확인 중 (바꾼 뒤 새 기록 ${n}/${who === 'RISK' ? TUNE.risk.revertN : TUNE.revertN}건)` }; };
+  const pending = who => { const b = st.base[who]; if (!b) return null; if (who === 'TARO_CODE') return taroPending(b); const n = who === 'RISK' ? riskTuneRows(preds, 1e9).filter(p => Date.parse(p.at) >= b.at).length : preds.filter(p => p.src === who && p.hit != null && !p.expired && Date.parse(p.at) >= b.at).length; return { who, change: null, why: `${KNOBS[who][b.key].label} ${b.from} → ${b.to} 확인 중 (바꾼 뒤 새 기록 ${n}/${who === 'RISK' ? TUNE.risk.revertN : TUNE.revertN}건)` }; };
+  const taroPending = b => { const G = taroAfter(preds, b); return { who: 'TARO_CODE', change: null, why: `💰 ${KNOBS.TARO_CODE[b.key].label} ${b.from} → ${b.to} 확인 중 (바꾼 뒤 새 회의 ${G.length}/${TARO_TUNE.revertN}번 · 2시간 칸 ${blocksOf(G)}/${TARO_TUNE.revertB}개)` }; };
   for (const who of Object.keys(SCORERS)) {
     if (changed.some(c => c.who === who)) continue;
     const p = pending(who); if (p) { results.push(p); continue; }
