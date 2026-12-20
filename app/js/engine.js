@@ -26,7 +26,8 @@ import * as S from './store.js';
 import { CircuitBreaker, openQuestion, waitsOnHuman } from '../vendor/upstream.mjs';
 import { registerSecrets } from './redact.js';
 import { gateState, applyGate } from './meetgate.js';
-import { teamWeights, strongExit, agreeOf, agreeBad, AGREE } from './scorelearn.js';
+import { teamWeights, scoreCalib, strongExit, agreeOf, agreeBad, AGREE } from './scorelearn.js';
+import { tutorCtx } from './tutor.js';
 import { STYLE_KO } from './analog.js';
 import { needConfirm, confirmStep, logConfirm, confirmOff, confirmDue, scoreConfirm, saveConfirmScore, CONFIRM, beTune, beSims, beSimFor, saveBeSim, BE, kstTo } from './entry.js';
 import { upGateCheck, logUpGate, dueUpGate, scoreUpGateOne, reasonTag } from './upgate.js';
@@ -829,6 +830,8 @@ export class Engine {
       cfg: this.cfg, snap, needConf: this.needConf(), zenBlock: this.cfg.zenWhy === false ? [] : J.zenWhy(this.cfg).block, strongOn: this.starOn() === true, btc15: this.btc15(), day: this.st.day, openCount: this.st.positions.length,
       window: toHM(ph.end), minutesLeft: ph.minutesLeft, today: ph.kst.date,
       weights: teamWeights(this.cfg), agentLessons: a => seen(J.agentLessons(a)), agentRules: a => activeRules(a),
+      calib: scoreCalib(), // 📏 직원별 점수 환산표 (시험 통과했을 때만, 아니면 null · 기본·학습 공식 둘 다 이 점수에 무게 · 10분 기억 · 직원에겐 안 알림)
+      tutor: tutorCtx(isScalp(this.cfg) && this.cfg.tutor !== false), // 🎯 맞춤 과외 (⚡스캘핑 점수 직원 지시문 · 10분 기억 · AI 0원)
       ...(this.cfg.calmSlow !== false && (this.cfg.reuseMin ?? 30) > 0 && calmOf(this.btcHist, this.st.lastMeet) ? { reuseMin: Math.max(this.cfg.reuseMin ?? 30, CALM.reuseMin) } : {}),
       newsCache: S.load('newsCache', null), saveNews: c => S.save('newsCache', c),
       reuse: { get: who => S.load('reuse', {})[who] || null, set: (who, r) => { const all = S.load('reuse', {}); all[who] = r; S.save('reuse', all); } },

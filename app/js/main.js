@@ -22,6 +22,7 @@ import { bithumbCheck } from './bcheck.js';
 import { gatherNews } from './news.js';
 import { INSTALL_SH } from './relay-script.js';
 import { reviewState, rules as allRules, newTrades, REVIEW } from './review.js';
+import { tutorTips, tutorState, tutorRows, tutorCard, TUTOR } from './tutor.js';
 import { upGateStats, TAG_KO, spreadMaxOf, gateLimits, UPGATE } from './upgate.js';
 import { confirmStats, confirmOff, beTune, CONFIRM } from './entry.js';
 import { duelStats } from './duel.js';
@@ -544,7 +545,17 @@ function xrHtml() {
   const diag = xw.n ? `<h3>🔍 출구 규칙 진단 (어디서 팔렸나)</h3><table class="sb"><tr><th>판 곳</th><th>건수</th><th>규칙대로</th><th>그냥 1시간</th></tr>${xw.rows.map(r => `<tr><td>${esc(XB.XW_KO[r.k])}${r.min ? ` <small class="muted">평균 ${r.min}분</small>` : ''}</td><td>${r.n}</td><td class="${signCls(r.rule)}">${p(r.rule)}</td><td class="${signCls(r.hold)}">${p(r.hold)}</td></tr>`).join('')}</table>
 <p class="note">전체 ${xw.n}건: 규칙대로 ${p(xw.rule)} vs 그냥 1시간 들고 있기 ${p(xw.hold)} (둘 다 비용 뺌)${xw.cut != null ? ` · 일찍 판 ${xw.earlyN}건 중 들고 있었으면 나았던 비율 ${xw.cut}%` : ''}${xw.x0 != null ? `<br><small class="muted">점검: 회의 뒤 첫 5분봉 시가가 회의 가격보다 평균 ${p(xw.x0)} (크게 −면 채점 가격이 어긋난 것)</small>` : ''}<br>${{ few: `20건부터 판단해요 (지금 ${xw.n}건).`, rules: '⚠ 그냥 들고 있는 게 0.15%p 넘게 나아요. 손절이 너무 좁거나 20분 점검이 너무 빡빡해 오를 코인을 털어내고 있을 수 있어요.', ok: '✓ 규칙이 그냥 들고 있기보다 나쁘지 않아요.' }[xw.verdict]}</p>` : '<p class="note">🔍 출구 규칙 진단: 새 회의부터 65분 뒤 쌓여요.</p>';
   return `<h3>📐 우리 규칙대로 팔았으면 (비용 뺌)</h3><div class="grid3">${c('weak', '기준 미달')}${c('pass', '기준~+1.5')}${c('strong', '+1.5 이상 ⭐')}</div>${diag}
-<p class="note">같은 회의 후보끼리 비교한 점수↔수익 상관 ${x.rIn ?? '—'} (시장 전체 흐름 뺌 · ${x.pairs}건)<br>${(() => { const se = XB.strongExit(undefined, { noTrail: engine.cfg.sellFix !== false && keptTooLong(J.sellMeetStats()) }); return se.n ? `⭐ 고득점 매도 방식 (${se.n}건 계산): ${Object.entries(se.avg).map(([k, v]) => `${STYLE_KO[k]} ${p(v)}`).join(' · ')} → ${engine.cfg.strongExit === false ? '⚙에서 꺼짐' : se.ready ? `<b>${STYLE_KO[se.pick]}</b> 사용` : `${se.n}/${XB.STYLE.minN}건 모이면 자동 선택 (그 전엔 기본)`}` : `⭐ 고득점 매도 방식: 아직 계산 전 (고득점 후보 95분 뒤부터)`; })()}<br>📐 점수 공식 학습: ${esc(engine.cfg.scoreLearn === false ? '⚙에서 꺼짐' : L.why)}${L.rLive != null ? `<br><small class="muted">🔁 실제로 돌던 점수 상관 ${L.rLive} (같은 최근 ${L.te}건 · 그때 쓰던 공식 그대로, 판단엔 안 씀) · 기본 공식 = 직원 성적표 무게 + 🎓 관문 · 차트 ×0.5</small>` : ''}${lw ?`<br><small class="muted">학습 가중치: ${esc(lw)}</small>` : ''}<br>${aceLine()}<br>${agreeLine()}</p>`;
+<p class="note">같은 회의 후보끼리 비교한 점수↔수익 상관 ${x.rIn ?? '—'} (시장 전체 흐름 뺌 · ${x.pairs}건)<br>${(() => { const se = XB.strongExit(undefined, { noTrail: engine.cfg.sellFix !== false && keptTooLong(J.sellMeetStats()) }); return se.n ? `⭐ 고득점 매도 방식 (${se.n}건 계산): ${Object.entries(se.avg).map(([k, v]) => `${STYLE_KO[k]} ${p(v)}`).join(' · ')} → ${engine.cfg.strongExit === false ? '⚙에서 꺼짐' : se.ready ? `<b>${STYLE_KO[se.pick]}</b> 사용` : `${se.n}/${XB.STYLE.minN}건 모이면 자동 선택 (그 전엔 기본)`}` : `⭐ 고득점 매도 방식: 아직 계산 전 (고득점 후보 95분 뒤부터)`; })()}<br>📐 점수 공식 학습: ${esc(engine.cfg.scoreLearn === false ? '⚙에서 꺼짐' : L.why)}${L.rLive != null ? `<br><small class="muted">🔁 실제로 돌던 점수 상관 ${L.rLive} (같은 최근 ${L.te}건 · 그때 쓰던 공식 그대로, 판단엔 안 씀) · 기본 공식 = 직원 성적표 무게 + 🎓 관문 · 차트 ×0.5</small>` : ''}${lw ?`<br><small class="muted">학습 가중치: ${esc(lw)}</small>` : ''}<br>${calibLine(L)}<br>${aceLine()}<br>${agreeLine()}</p>`;
+}
+// 📏 직원별 점수 환산표: 같은 회의 후보끼리 점수 칸(-2~+2)별 실제 결과로 환산 · 시험 통과하면 회의에 씀 (📐 학습 공식도 환산 점수로 배움)
+function calibLine(L) {
+  const C = XB.calibWeights(), sg = v => (v > 0 ? '+' : '') + v;
+  if (C.n < XB.CALIB.minN) return `📏 점수 환산표: ${esc(C.why)} (같은 회의 후보 비교가 쌓이면 시험)`;
+  const use = C.apply, st = C.why + (use && L.calOn && L.apply && engine.cfg.scoreLearn !== false ? ' · 📐 학습 무게도 이 점수에' : '');
+  const on = XB.AG.filter(a => C.T?.[a]?.tab), off = XB.AG.filter(a => C.T?.[a] && !C.T[a].tab && C.T[a].n);
+  const rows = on.map(a => esc(`${nameOf(a)} ${C.T[a].tab.map(sg).join(' ')} (${C.T[a].n}건)`)).join('<br>');
+  const keep = off.map(a => `${nameOf(a)}(${C.T[a].why === 'neg' ? '거꾸로·0 근처' : '0 아닌 점수 적음'})`).join(' · ');
+  return `📏 점수 환산표: ${esc(st)}${on.length ? `<br><small class="muted">점수 ${XB.LV.map(sg).join(' ')} →${use ? ` (쓸 땐 ${Math.round(C.mix * 100)}%만 섞음)` : ''}<br>${rows}</small>` : ''}${keep ? `<br><small class="muted">원래 점수 그대로: ${esc(keep)}</small>` : ''}`;
 }
 // 🎓 직원 순위 실력: 같은 회의 후보끼리, 그 직원이 높게 준 코인이 실제로(규칙대로 팔았으면·비용 뺌) 더 올랐나 + 지금 점수 무게
 function rankHtml() {
@@ -558,6 +569,15 @@ function rankHtml() {
   const fx = XB.FX.filter(k => R[k]?.n).map(k => `${XB.FX_KO[k]} ${ic(R[k].ic)}${W[k]?.w ? ` → 감점 무게 ${W[k].w}` : ''}`).join(' · ');
   return `<h3>🎓 직원 순위 실력 (같은 회의 후보끼리 · 규칙대로 팔았으면)</h3><table class="sb"><tr><th>직원</th><th>상관</th><th>건수</th><th>지금 무게</th><th>상태</th></tr>${ks.filter(k => R[k]).map(k => `<tr><td>${esc(nm(k))}</td><td class="${signCls(R[k].ic)}">${ic(R[k].ic)}</td><td>${R[k].n}</td><td>×${wOf(k)}</td><td>${st(k)}</td></tr>`).join('')}</table>
 <p class="note">상관: 같은 회의 후보 중 그 직원이 높게 준 코인이 실제로 더 올랐나 (+ 잘 맞힘 · − 거꾸로 · 시장 전체 흐름은 뺌). ${XB.RANK.minN}건 넘게 쌓였는데 상관이 −1/√건수 아래(우연으론 보기 힘든 거꾸로)면 ⛔ 발언권 정지(무게 0), (건수로 줄인) 상관이 ${XB.RANK.low} 미만이면 ▽ 최대 ×0.5. 빠진 몫은 나머지 직원에게 나눠 줘서 점수 기준(1·1.5·2점)은 그대로예요. 점수 공식 학습이 시험을 통과하면 학습 무게를 써요. 직원들은 자기 상관을 회의 때 보고 고쳐요.${fx ? `<br>🏃 이미 오른 정도 상관: ${esc(fx)} (−면 많이 오른 후보일수록 실제로 덜 올랐다는 뜻 · 학습이 통과하면 그만큼 감점)` : ''}</p>`;
+}
+// 🎯 직원별 맞춤 과외 (🎓 카드 아래): 지금 과외 중인 약점(또는 없음) · 잘 맞는 상황 · 과외 뒤 같은 상황 결과 (AI 0원)
+function tutorHtml() {
+  const v = tutorTips();
+  if (!v.n) return '';
+  const code = new Set(['TAPE', ...(engine.cfg.codeCrew !== false ? ['DIANA', 'LEVI'] : [])]); // 지시문을 안 받는 코드 직원
+  const rows = tutorCard(v, tutorState(), tutorRows(), code);
+  return `<h3>🎯 직원별 맞춤 과외 (같은 회의 후보끼리 · 규칙대로 팔았으면)</h3><table class="sb"><tr><th>직원</th><th>과외</th></tr>${rows.map(r => `<tr><td style="white-space:nowrap">${esc(nameOf(r.a))}</td><td>${r.lines.map(esc).join('<br>')}</td></tr>`).join('')}</table>
+<p class="note">직원이 +1점 이상 준 코인이 어떤 상황(15분 급등·1시간 꼭대기/바닥·거래대금·매수 쏠림·RSI·EMA20·비트 하락·밤)에서 같은 회의 후보 평균보다 꾸준히 덜 올랐는지 찾아, 그 직원 회의 지시문에 한 줄 넣어요 (무게·순위는 안 알려 줌 · AI 비용 0원). 우연을 거르려고 그 상황 ${TUTOR.minN}건·회의 ${TUTOR.minM}번·코인 ${TUTOR.minE}개 이상, 직원 6명 × 상황 10개 × 2방향 = ${TUTOR.tests}번 시험을 합쳐 ${Math.round(TUTOR.alpha * 100)}% 기준(묶음 수에 따라 t 약 3.4~4.9), 앞뒤 절반 같은 방향일 때만이에요. 한 번 시작한 과외는 느슨한 기준(t −${TUTOR.keepT} · 차이 −${TUTOR.keepGap}%p, 또는 직원이 따라서 그 상황 표본이 줄어듦)으로 계속하고, 끝난 뒤 ${TUTOR.rejoinH}시간 안에 다시 잡히면 이어 붙여요. 확실히 잘 맞는 상황도 같은 기준으로 한 줄 알려 줘요.</p>`;
 }
 // 🤖 승우 코드 판정 그림자 시험
 // 💾 캐시가 거의 안 먹는 직원 (호출 5번 넘었는데 적중 20% 미만)
@@ -685,7 +705,7 @@ function renderRecord() {
   $('#bandcard').innerHTML = bd.n ? `<div class="grid3">${br('weak', '기준 미달')}${br('pass', `기준~+${J.STRONG.margin}`)}${br('strong', `+${J.STRONG.margin} 이상 ⭐`)}</div><p class="note">${{ few: `🎯 점수를 믿을 만한지는 기준 위·아래 각각 20건부터 판단해요 (지금 ${bd.above.n} / ${bd.weak.n}건).`,
     good: `🎯 ✓ 기준을 넘은 후보가 미달보다 ${cav(bd.gap)} 더 올랐어요. 토론 전 점수를 믿을 만해요.`,
     flat: `🎯 △ 기준을 넘어도 미달과 결과가 비슷해요 (차이 ${cav(bd.gap)}). 점수만으로는 못 가려내니 토론·판정이 중요해요.`,
-    bad: `🎯 ✗ 기준을 넘은 후보가 오히려 덜 올랐어요 (차이 ${cav(bd.gap)}). 아래 🎓 직원 순위 실력에서 누가 거꾸로 맞히는지 보세요 (이 표는 시점이 섞여 시장 흐름도 섞여 있어요).` }[bd.trust]}${bd.r != null ? `<br>점수↔수익 상관 ${bd.r} (0이면 무관, 코인에선 0.1만 넘어도 쓸 만한 편) · 채점 ${bd.n}건` : ''}<br>${J.starLines(engine.cfg, bd).map(esc).join('<br>')}</p>${xrHtml()}${rankHtml()}` : '<p class="empty">아직 점수가 기록된 회의가 채점되지 않았습니다 (스캘핑은 회의 1시간 뒤 채점).</p>';
+    bad: `🎯 ✗ 기준을 넘은 후보가 오히려 덜 올랐어요 (차이 ${cav(bd.gap)}). 아래 🎓 직원 순위 실력에서 누가 거꾸로 맞히는지 보세요 (이 표는 시점이 섞여 시장 흐름도 섞여 있어요).` }[bd.trust]}${bd.r != null ? `<br>점수↔수익 상관 ${bd.r} (0이면 무관, 코인에선 0.1만 넘어도 쓸 만한 편) · 채점 ${bd.n}건` : ''}<br>${J.starLines(engine.cfg, bd).map(esc).join('<br>')}</p>${xrHtml()}${rankHtml()}${tutorHtml()}` : '<p class="empty">아직 점수가 기록된 회의가 채점되지 않았습니다 (스캘핑은 회의 1시간 뒤 채점).</p>';
   const hc = J.hodlCompare(engine.hodlEq(), engine.prices['KRW-BTC'] || engine.st.watch?.btc);
   $('#hodlcard').innerHTML = hc ? `<div class="grid3"><div><span>내 자산</span><b class="${signCls(hc.myPct)}">${cav(hc.myPct)}</b><span>${won(hc.eq0)} → ${won(hc.eqNow)}</span></div><div><span>비트코인만</span><b class="${signCls(hc.btcPct)}">${cav(hc.btcPct)}</b><span>지금이면 ${won(hc.hodl)}</span></div><div><span>차이</span><b class="${signCls(hc.diff)}">${won(hc.diff)}</b><span>${hc.diff >= 0 ? '스캘핑이 이김' : '존버가 이김'}</span></div></div><p class="note">기준: ${esc(new Date(Date.parse(hc.since) + 9 * 3600e3).toISOString().slice(0, 16).replace('T', ' '))} (${esc(ML(hc.mode))})</p>` : '<p class="empty">첫 분석 때 기준을 잡아요.</p>';
   const qs = J.quickStops(mode);

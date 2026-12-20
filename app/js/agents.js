@@ -13,7 +13,7 @@ import { community, hasCommunity } from './community.js';
 import { nameOf, rosterKo } from './names.js';
 import { slipPct, STRONG, sitTags, aiCeil, roundTrip, preds, addOutcome } from './journal.js';
 import { aceCode, aceSkip, aceRow, logAce } from './acecode.js';
-import { chaseAdj, fxCenter } from './scorelearn.js';
+import { chaseAdj, fxCenter, calOf, LV } from './scorelearn.js';
 import { dianaCode, leviCode, taroCode, blitzPlan, blitzWait, riskTeamCode, riskInp, riskContra } from './codecrew.js';
 import { sceneIndex, sceneLines, sceneBlock } from './scenes.js';
 // 확신도: AI가 0~1로 답해도 0~100으로 (0.66 → 66)
@@ -76,6 +76,8 @@ export function preamble(name, ctx) {
     // 가중치·직급은 알려 주지 않습니다 (점수를 부풀리거나 몸을 사리는 쏠림 방지). 대신 어느 쪽 판단이 자주 틀렸는지만 객관적으로 알려 줍니다.
     ...(w && w.n >= 8 ? [dyn(habit(w))] : []),
     ...(rankLine(w?.rank) ? [dyn(rankLine(w.rank))] : []),
+    // 🎯 맞춤 과외 (코드가 기록으로 찾은 이 직원의 약점·잘 맞는 상황, 최대 2줄 · 바뀌는 쪽이라 1시간 캐시 그대로)
+    ...(ctx.tutor?.by?.[name]?.lines?.length ? [dyn(ctx.tutor.by[name].lines.join('\n'))] : []),
     `당신은 '픽셀 트레이딩 펌'의 ${name}(${ROSTER[name]})입니다.`,
     `당신의 한국 이름은 ${nameOf(name)}입니다. 동료: ${rosterKo()}. 대표님이 보는 글이니 동료를 부를 때는 영어 키(BULL·ZEN 등)가 아니라 한국 이름(강혁·도현 등)으로 쓰세요. 확신도·conviction·confidence 는 0~100 숫자입니다.`,
     isScalp(c)
@@ -444,14 +446,16 @@ export async function runResearch(llm, ctx, io) {
   // 🔬💸 매수 직전 코드 점검(부검 규칙·수수료)에 어차피 걸릴 후보는 AI 부르기 전에 뺌. 다 걸리면 회의 안 엶 (AI 0원)
   const cut = vetoPicks(ctx, io);
   if (cut.length && !ctx.snap.picks.length) return { board: [], regime: 'risk_on', evidence: [], analysts: kPre ? { k: kPre } : {}, decision: 'HOLD', reason: 'veto', veto: cut.map(([p, v]) => ({ market: p.market, ...v })), notes: Object.fromEntries(cut.map(([p, v]) => [p.market, `코드 점검: ${v.why} · AI 회의 안 함`])) };
+  // 📏 직원별 점수 환산표 (시험 통과했을 때만 엔진이 넘김, 없으면 원래 점수 · 📐 학습 공식도 환산 점수로 배웠음). 직원들에겐 안 알려 줌 · 기록(parts)은 원래 점수
+  const cal = (a, s) => calOf(ctx.calib?.[a], s), calTop = (a, c) => Math.max(cal(a, c), ...LV.filter(l => l <= c).map(l => cal(a, l))); // c 이하 점수 중 가장 높은 환산값
   if (!pr && pre && ctx.snap.picks.length && kPre) {
     const W0 = a => (ctx.weights?.[a]?.n >= 8 ? ctx.weights[a].w : 1);
     const d0 = dianaCode(ctx), l0 = leviCode(ctx), it = (r, m) => (r?.items || []).find(i => i.market === m)?.score || 0;
     const QW0 = ctx.weights?.Q?.w ?? 0.5, KW0 = ctx.weights?.KNN?.w ?? 0;
-    const ceil = ['TARO', 'NOVA', 'VIBE'].reduce((t, a) => t + W0(a) * aiCeil(a), 0);
+    const ceil = ['TARO', 'NOVA', 'VIBE'].reduce((t, a) => t + W0(a) * calTop(a, aiCeil(a)), 0);
     const kn = p => { const k = p.sim?.knn; return k?.n ? (k.calN ? k.evCal : k.ev) - k.baseEv : 0; };
     const rkP = p => riskInp(p, true, { btc15: ctx.btc15 ?? null }), ctr0 = fxCenter(ctx.snap.picks.map(rkP));
-    const rows = ctx.snap.picks.map(p => { const code = W0('DIANA') * it(d0, p.market) + W0('LEVI') * it(l0, p.market) + W0('TAPE') * it(kPre, p.market) + p.q * QW0 + KW0 * kn(p) + chaseAdj(rkP(p), ctx.weights, ctr0); return { p, code: +code.toFixed(2), best: +(code + ceil).toFixed(2) }; });
+    const rows = ctx.snap.picks.map(p => { const code = W0('DIANA') * cal('DIANA', it(d0, p.market)) + W0('LEVI') * cal('LEVI', it(l0, p.market)) + W0('TAPE') * cal('TAPE', it(kPre, p.market)) + p.q * QW0 + KW0 * kn(p) + chaseAdj(rkP(p), ctx.weights, ctr0); return { p, code: +code.toFixed(2), best: +(code + ceil).toFixed(2) }; });
     const minNeed = scoreNeed('risk_on'), top = rows.sort((a, b) => b.best - a.best)[0];
     if (top.best < minNeed) {
       const msg = `💸 코드 점수가 낮아 AI 회의를 열지 않아요: 가장 나은 ${top.p.name}도 코드 점수 ${top.code}점 + AI 직원이 평소 주는 높은 점수 ${+ceil.toFixed(2)}점 = ${top.best}점으로 가장 낮은 기준(${minNeed}점)에 못 닿습니다 (AI 0원).`;
@@ -510,7 +514,7 @@ export async function runResearch(llm, ctx, io) {
   const bad = new Set(), fin = (v, d, who) => { if (Number.isFinite(+v) && v !== null && v !== '') return +v; if (v != null) bad.add(who); return d; };
   const W = a => (ctx.weights?.[a]?.n >= 8 ? fin(ctx.weights[a].w, 1, `${nameOf(a)} 가중치`) : 1);
   const reps = { TARO: t, DIANA: d, NOVA: n, LEVI: l, VIBE: v, ...(k ? { TAPE: k } : {}) };
-  const score = m => Object.entries(reps).reduce((s, [a, r]) => s + W(a) * fin((r?.items || []).find(i => i.market === m)?.score, 0, `${nameOf(a)} 점수`), 0);
+  const score = m => Object.entries(reps).reduce((s, [a, r]) => s + W(a) * cal(a, fin((r?.items || []).find(i => i.market === m)?.score, 0, `${nameOf(a)} 점수`)), 0); // 📏 환산 (parts 는 원래 점수)
   // 📐 원래 점수(parts)·시완 장면 차이(knn)·매도 계획도 같이 남겨서 1시간 뒤 "규칙대로 팔았으면"으로 채점 → 점수 공식 학습
   const parts = m => Object.fromEntries(Object.entries(reps).map(([a, r]) => [a, (r.items || []).find(i => i.market === m)?.score || 0]));
   const knnEdge = p => { const k = p.sim?.knn; if (!k?.n) return null; const e = +((k.calN ? k.evCal : k.ev) - k.baseEv).toFixed(3); if (!Number.isFinite(e)) { bad.add('시완 장면 점수'); return 0; } return e; };
