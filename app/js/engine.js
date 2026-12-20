@@ -774,8 +774,7 @@ export class Engine {
       if (res.decision !== 'BUY') this.planReMeet(res, res.reason || 'zen');
       this.addWaits((res.waits || []).filter(w => w.market !== this.st.reMeet?.market));
       const rmM = this.st.reMeet?.market;
-      const tp = res.decision !== 'BUY' && isScalp(this.cfg) && this.cfg.timingProbe !== false
-        ? [res, ...(res.others || [])].find(r => r.market !== rmM && timingOnly(r) && !this.st.positions.some(p => p.market === r.market)) : null;
+      const tp = this.timingPick(res, rmM);
       if (res.reason === 'zen' && res.zen && !res.zen.skipped) this.ui.popup?.(zenNope(res, this.st.reMeet?.market === res.market, J.zenNoStats(this.cfg))); // ✋ 도현이 거절하면 결과 팝업
       await this.buyStep(res, meet, tp);
       this.keepScout();
@@ -793,6 +792,8 @@ export class Engine {
   everyMin() { return isScalp(this.cfg) ? Math.min(this.cfg.analysisEveryMin, SCALP.everyMin) : this.cfg.analysisEveryMin; } // ⚡ 스캘핑은 15분마다
   horizonH() { return isScalp(this.cfg) ? 1 : 4; } // 예측 채점 시점: 스캘핑은 1시간 뒤
   get scalpAuto() { return isScalp(this.cfg) && this.cfg.mode !== 'hand'; } // ⚡ 스캘핑은 결재 없이 바로 삼
+  // ⚡ 작전 안내 문구: 승우(AI 대표) 결재 뒤 실제로 어떻게 사는지 (propose 와 같은 갈림: 자동 · 직접 주문 알림 · 대표님 결재 카드)
+  waitBuyWord() { return this.autoOn || this.scalpAuto ? '자동으로 삽니다 (대표님은 누를 것 없음)' : this.cfg.mode === 'hand' ? '대표님께 주문 알림을 드립니다 (빗썸 앱에서 직접 주문)' : '대표님께 결재를 올립니다'; }
   baseConf() { return J.confCalib(this.cfg).need; } // 🎯 거래 30건부터 실제 결과로 기준 보정
   needConf() { return this.autoOn ? Math.max(this.baseConf(), this.st.auto.minConf) : this.baseConf(); }
 
@@ -808,7 +809,7 @@ export class Engine {
     for (const w of ws) {
       list.push(w);
       const mins = Math.round((w.expiresAt - w.setAt) / 60e3);
-      const go = w.approved ? '바로 삽니다 (이미 결재받은 가격)' : '리스크 팀 검토와 승우 대표 결재를 받고 삽니다';
+      const go = w.approved ? '바로 삽니다 (이미 결재받은 가격)' : `리스크 팀 검토 → 승우(AI 대표) 결재를 받고 ${this.waitBuyWord()}${w.pre ? ` · 🛡 작전 사전 검토 ${['AGGR', 'NEUT', 'CONS'].map(k => w.pre[k] === 'y' ? '찬성' : w.pre[k] === 't' ? '도착 때 다시' : '반대').join('·')}` : ''}`;
       if (w.kind === 'breakout') this.ui.say(w.by, `⚡ ${w.name} 작전: ${w.entry.toLocaleString()}원(지금보다 +${w.upPct}%)을 넘으면 ${go}. ${mins}분 동안 지켜봅니다.`);
       else if (w.scalp) this.ui.say(w.by, `⚡ ${w.name} 작전: ${w.entry.toLocaleString()}원(지금보다 -${w.dropPct}%)까지 눌리면 ${go}. ${mins}분 동안 지켜봅니다.`);
       else this.ui.say(w.by, `⏳ ${w.name}: 근거는 괜찮은데 지금은 비싸요. ${w.entry.toLocaleString()}원(지금보다 -${w.dropPct}%)까지 내려오면 다시 확인할게요. ${mins}분 동안 기다립니다.`);
@@ -900,7 +901,7 @@ export class Engine {
     let guard = { size_multiplier: w.guardMult ?? 0.5, premortem: '' }, ace = { decision: 'BUY', confidence: Math.max(w.conf ?? 0, need0), ...(low ? { noCal: true } : {}) };
     if (w.approved) this.ui.say('BLITZ', `⚡ ${w.name} 작전 조건 도착 (${px.toLocaleString()}원)! 회의에서 이미 리스크 팀 검토·승우 결재를 받은 가격이라 바로 삽니다.`);
     else {
-      const head = `⚡ ${w.name} 작전 조건 도착 (${px.toLocaleString()}원)! 규정대로 리스크 팀 검토와 승우 대표 결재를 받고 삽니다.`;
+      const head = `⚡ ${w.name} 작전 조건 도착 (${px.toLocaleString()}원)! 규정대로 리스크 팀 검토 → 승우(AI 대표) 결재를 받고 ${this.waitBuyWord()}.`;
       const lines = [{ who: 'BLITZ', text: head }];
       this.ui.say('BLITZ', head);
       const io = { say: (a, t) => { lines.push({ who: a, text: t }); this.ui.say(a, t); }, busy: (a, on) => this.ui.busy(a, on), note: (a, n) => this.ui.note?.(a, n) };
@@ -915,7 +916,7 @@ export class Engine {
       }
       finally { S.append('meetings', { at: Date.now(), name: `${w.name} 대기 작전 결재`, decision: r?.decision || 'HOLD', lines }); }
       J.recordPrediction({ at: new Date().toISOString(), market: w.market, name: w.name, price: px, verdict: r.decision, conf: r.confidence, src: 'ACE', horizonH: this.horizonH() });
-      if (r.decision !== 'BUY') { this.ui.say('BLITZ', `⚡ ${w.name}: 승우 대표 결재가 안 나서 작전을 접습니다.`); J.addOutcome('waitno'); return 'waitno'; }
+      if (r.decision !== 'BUY') { this.ui.say('BLITZ', `⚡ ${w.name}: 승우(AI 대표) 결재가 안 나서 작전을 접습니다.`); J.addOutcome('waitno'); return 'waitno'; }
       // 결재 받는 동안 가격이 또 움직였을 수 있음 → 추격 한도를 지금 가격으로 다시 확인 (돌파 +0.5%, 눌림 반등 한도)
       const [t2] = await this.api.ticker(w.market).catch(() => []);
       const p2 = +t2?.trade_price, lim = w.kind === 'breakout' ? w.entry * (1 + SCALP.chasePct / 100) : w.entry * (1 + BOUNCE.maxAbovePct / 100);
@@ -1320,6 +1321,11 @@ export class Engine {
   }
 
   // ⏱ 타이밍 맛보기 실행: 지금 맛보기 크기로 사고, 작전(돌파·눌림) 가격에 오면 ➕ 추가 매수로 나머지
+  // ⏱ 타이밍 맛보기 대상: 매수 결정이 아닐 때, 점수가 압도적인데 타이밍 이유로만 보류한 후보 (재회의할 코인 · 가진 코인 · 🛡 작전 사전 검토가 막은 코인은 빼고)
+  timingPick(res, rmM = this.st.reMeet?.market) {
+    if (res.decision === 'BUY' || !isScalp(this.cfg) || this.cfg.timingProbe === false) return null;
+    return [res, ...(res.others || [])].find(r => r.market !== rmM && !r.preNo && timingOnly(r) && !this.st.positions.some(p => p.market === r.market)) || null;
+  }
   async timingProbe(r) {
     const off = J.entryOff(this.cfg, 'timing', Date.now(), () => this.ghostOf(r.pick, r.plan));
     if (off) { this.ui.say('GUARD', `⏱ ${r.name}: 타이밍 맛보기는 ${off.why}라 쉬는 중이에요. 작전 가격만 기다립니다.`); return 'entryoff'; }
@@ -1408,7 +1414,7 @@ export class Engine {
     const move = (px / p.ticker.price - 1) * 100;
     if (Math.abs(move) <= LATE.maxMovePct) return null;
     // ⏱ 타이밍 맛보기(도현·승우가 보류한 걸 맛보기로 사던 것)는 결재받은 매수가 아님 → 대기 작전으로 바꾸지 않고 접음 (원래 작전은 그대로, 오면 결재받고 삼)
-    if (move > 0 && (res.forceProbe || res.via === 'timing')) { this.ui.say('GUARD', `⏱ ${res.name}: 회의하는 사이 +${move.toFixed(2)}% 올라 버려 맛보기는 접습니다.${(this.st.waits || []).some(w => w.market === res.market) ? ' 원래 작전 가격에 오면 결재받고 삽니다.' : ''}`); return 'late'; }
+    if (move > 0 && (res.forceProbe || res.via === 'timing')) { this.ui.say('GUARD', `⏱ ${res.name}: 회의하는 사이 +${move.toFixed(2)}% 올라 버려 맛보기는 접습니다.${(this.st.waits || []).some(w => w.market === res.market) ? ` 원래 작전 가격에 오면 승우(AI 대표) 결재를 받고 ${this.waitBuyWord()}.` : ''}`); return 'late'; }
     if (move > 0 && this.cfg.waitEntry !== false) {
       this.ui.say('GUARD', `⏱ ${res.name}: 회의하는 사이 +${move.toFixed(2)}% 올라 버렸어요. 쫓아 사지 않고, 회의가 본 가격으로 돌아오는지 지켜봅니다.`);
       this.addWaits([{ ...waitBase({ ...res, guardMult: res.guard.size_multiplier }, p.ticker.price, px, 'GUARD', now, true), dropPct: +move.toFixed(2), expiresAt: now + LATE.waitMin * 60e3, approved: true }]);

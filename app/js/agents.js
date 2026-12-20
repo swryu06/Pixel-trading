@@ -11,7 +11,7 @@ import { SPECS } from '../vendor/tradingagents-specs.mjs';
 import { isScalp, SCALP, squeezeBonus } from './sim.js';
 import { community, hasCommunity } from './community.js';
 import { nameOf, rosterKo } from './names.js';
-import { slipPct, STRONG, sitTags, aiCeil, roundTrip, preds } from './journal.js';
+import { slipPct, STRONG, sitTags, aiCeil, roundTrip, preds, addOutcome } from './journal.js';
 import { aceCode, aceSkip, aceRow, logAce } from './acecode.js';
 import { chaseAdj, fxCenter } from './scorelearn.js';
 import { dianaCode, leviCode, taroCode, blitzPlan, blitzWait, riskTeamCode, riskInp, riskContra } from './codecrew.js';
@@ -614,6 +614,7 @@ export async function runResearch(llm, ctx, io) {
     }
     const out = { ...base, market: pick.market, name: pick.name, pick, debate: hist, zen: z, lessons, strong };
     // 관망 이유가 "타이밍"(꼭대기 추격·바로 위 저항)이면 성안이 눌림↓·돌파↑ 가격을 정함. 회피면 부르지 않음
+    let preNo = null; // 🛡 작전 사전 검토가 막은 코인 → ⏱ 타이밍 맛보기도 안 삼 (엔진)
     const timingWait = async (j, from) => {
       if (j.decision === 'AVOID' || j.verdict === 'AVOID' || !isTimingHold(j)) return null;
       io.busy('BLITZ', true);
@@ -624,18 +625,30 @@ export async function runResearch(llm, ctx, io) {
           schema: obj({ wait_price: num, ...(sc ? { breakout_price: num } : {}), stop_price: num, target_price: num, rationale: str, summary: str }),
           effort: 'medium', who: 'BLITZ',
         })).json;
-        const w = planOf(t, out, 'BLITZ', ctx.cfg);
+        let w = planOf(t, out, 'BLITZ', ctx.cfg);
         if (w) {
           const s = Number(t.stop_price), g = Number(t.target_price);
           if (s > 0 && g > 0 && s < w.entry && g > w.entry) w.plan = { stop_price: s, target_price: g };
           io.say('BLITZ', t.summary || `${pick.name} ${w.kind === 'breakout' ? '돌파 ↑' : '눌림 ↓'} ${w.entry.toLocaleString()}원 대기`);
+          // 🛡 사전 검토는 도착 때 리스크 팀 검토(waitReview)가 있는 ⚡스캘핑 작전만, 그리고 엔진이 실제로 걸어 둘 작전만 (⚙ 대기 작전 끔 · 눌림 대기 끔이면 엔진이 버림)
+          const keep = sc && ctx.cfg.waitEntry !== false && (w.kind === 'breakout' || ctx.cfg.dipWait !== false);
+          const pr = keep && ctx.cfg.riskTeam !== false ? preRisk(pick, w, ctx, sc) : null;
+          if (pr) {
+            for (const [who, r] of Object.entries(pr.views)) {
+              const v = pr.tally[who];
+              note(who, { summary: r.view, sections: [{ h: `${pick.name} · 작전 사전 검토 (${w.entry}원에 산다면) · ${v === 't' ? '타이밍 위험만 → 도착 때 다시' : v === 'n' ? '반대' : '찬성'} (코드 계산)`, items: [{ t: '의견', body: r.view }, { t: '핵심 위험', body: r.key_risk }] }, ...(r.calc ? [{ h: '📏 계산표', items: r.calc.map(x => ({ t: x })) }] : [])] });
+              io.say(who, `🛡 작전 사전 검토 (${w.entry.toLocaleString()}원에 산다면): ${v === 't' ? `${riskKo(pr.codes[who])}는 작전이 기다리는 이유라 도착 때 다시 봐요` : v === 'n' ? `반대 · ${riskKo(pr.codes[who]) || '손익 비율'}` : '찬성'} (코드 계산)`);
+            }
+            if (!pr.ok) { io.say('BLITZ', `${pick.name}: 리스크 팀 사전 검토에서 막혀 작전을 세우지 않습니다 (${pr.why}).`); addOutcome('waitpre'); preNo = pr.why; w = null; }
+            else w.pre = pr.tally;
+          }
         } else io.say('BLITZ', t.summary ? `${t.summary} (대기 작전 없음)` : `${pick.name}: 기다릴 만한 가격이 없어 대기 작전은 안 세웁니다.`);
         note('BLITZ', { summary: t.summary || '', sections: [{ h: `${pick.name} 대기 작전`, items: [{ t: w ? `${w.kind === 'breakout' ? '돌파 ↑' : '눌림 ↓'} ${w.entry}원 · 손절 ${t.stop_price || '-'} · 목표 ${t.target_price || '-'}` : '대기 작전 없음', body: t.rationale || '' }] }, ...(t.calc ? [{ h: '📏 계산표', items: t.calc.map(x => ({ t: x })) }] : [])] });
         return w;
       } catch (e) { io.say('BLITZ', `대기 작전 가격을 못 정했습니다 (${e.message || e}).`); return null; }
       finally { io.busy('BLITZ', false); }
     };
-    if (z.verdict !== 'BUY') return { ...out, decision: z.verdict === 'AVOID' ? 'AVOID' : 'HOLD', reason: 'zen', wait: z.verdict === 'HOLD' && !ctx.willReMeet?.(top.market, top.total, need) ? await timingWait(z, '도현') : null }; // 🔁 곧 재회의할 코인은 대기 작전을 안 걸음
+    if (z.verdict !== 'BUY') { const wait = z.verdict === 'HOLD' && !ctx.willReMeet?.(top.market, top.total, need) ? await timingWait(z, '도현') : null; return { ...out, decision: z.verdict === 'AVOID' ? 'AVOID' : 'HOLD', reason: 'zen', wait, ...(preNo ? { preNo } : {}) }; } // 🔁 곧 재회의할 코인은 대기 작전을 안 걸음
 
     // 5) BLITZ 트레이더 계획
     io.busy('BLITZ', true);
@@ -687,7 +700,8 @@ export async function runResearch(llm, ctx, io) {
     io.busy('ACE', false); io.say('ACE', `${a.summary} (최종: ${VERDICT_KO[a.decision] || a.decision}, 확신 ${Math.round(pct100(a.confidence))}%${a.decision === 'BUY' ? `, 크기 ×${a.size_multiplier}` : ''})`);
     out.guardMult = a.size_multiplier;
     out.ace = a;
-    return { ...out, plan, guard: g, ace: a, decision: a.decision, reason: 'ace', wait: a.decision === 'HOLD' && !(ctx.willReMeet?.(top.market, top.total, need) && Object.values(views || {}).filter(x => x?.approve === false).length < 2) ? await timingWait(a, '승우') : null };
+    const wait = a.decision === 'HOLD' && !(ctx.willReMeet?.(top.market, top.total, need) && Object.values(views || {}).filter(x => x?.approve === false).length < 2) ? await timingWait(a, '승우') : null;
+    return { ...out, plan, guard: g, ace: a, decision: a.decision, reason: 'ace', wait, ...(preNo ? { preNo } : {}) };
   };
 
   // 1순위가 떨어지면, 점수 기준을 넘은 다음 순위도 같은 기준으로 심사 (기준은 낮추지 않음, 통과하면 바로 멈춤)
@@ -771,6 +785,27 @@ const waitRule = cfg => isScalp(cfg) ? SCALP_RULE : WAIT_RULE;
 // 관망 이유가 타이밍(꼭대기 추격·바로 위 저항)인지: 이때만 성안이 대기 작전 가격을 정함
 const TIMING_RISKS = ['chasing_top', 'resistance'];
 export const isTimingHold = j => (j?.risk_codes || []).some(c => TIMING_RISKS.includes(c));
+// 🛡 작전 세울 때 리스크 팀 사전 검토 (코드 점검표, AI 0원): 그 가격에 들어갔을 때의 계획(손절·목표)으로 태오·서진·민호가 봄
+//  꼭대기 추격·바로 위 저항은 작전이 기다리는 이유라 여기선 반대로 안 셈 → 가격이 오면 최신 숫자로 리스크 팀 검토 · 승우 결재를 다시 받음
+//  안 세우는 경우: ① 서진이 계획 자체(그 가격에서 손익 비율·수수료 뺀 목표)로 반대 → 기다려도 안 바뀜
+//                ② 타이밍 말고 다른 위험으로 둘 이상 반대 (회의의 '리스크 팀 둘 이상 반대 → 보류'와 같은 선)
+//  ⚖ '타이밍 때문만의 반대'는 점검표에서 타이밍 위험을 빼고 다시 셌을 때 찬성으로 바뀌는 반대 (위험 코드 목록만 보면
+//    꼭대기 추격 + 거래대금 없는 상승처럼 혼자서는 반대 사유가 아닌 위험이 섞여도 '다른 위험 반대'로 세어 작전을 막았음)
+//  계획은 도착 때(engine scalpGo)와 같음: 성안 손절·목표가 말이 되면(engine-rules waitPlan: 손절 0.1~3% · 목표 ≥ 손절) 그것, 아니면 그 가격의 코드 성안 계획
+export function preRisk(pick, w, ctx, sc = true) {
+  const at = { ...pick, ticker: { ...pick.ticker, price: w.entry } };
+  const s = Number(w.plan?.stop_price), g = Number(w.plan?.target_price), sp = (1 - s / w.entry) * 100, tp = (g / w.entry - 1) * 100;
+  const plan = s > 0 && g > 0 && sp >= 0.1 && sp <= 3 && tp >= sp ? w.plan : blitzPlan(at, sc);
+  const env = { plan, rt: roundTrip(ctx.cfg, pick.market, pick.book?.spreadPct), btc15: ctx.btc15 ?? null, dayRealized: ctx.day?.realized ?? null, riskKRW: (ctx.cfg.capitalKRW || 0) * (ctx.cfg.riskPerTradePct || 0) / 100 };
+  const views = riskTeamCode(at, sc, false, env), cf = riskTeamCode(at, sc, false, { ...env, skip: TIMING_RISKS });
+  const tally = Object.fromEntries(Object.entries(views).map(([k, r]) => [k, r.approve !== false ? 'y' : cf[k]?.approve === false ? 'n' : 't']));
+  // 직원마다 보여 줄 위험: 반대(n)면 타이밍 뺀 위험, 타이밍 때문(t)이면 타이밍 위험
+  const codes = Object.fromEntries(Object.entries(views).map(([k, r]) => [k, tally[k] === 'n' ? cf[k].risk_codes || [] : tally[k] === 't' ? (r.risk_codes || []).filter(c => TIMING_RISKS.includes(c)) : []]));
+  const no = Object.keys(tally).filter(k => tally[k] === 'n');
+  if (views.NEUT?.rrNo === 'hard') return { ok: false, views, tally, codes, why: `서진: ${w.entry.toLocaleString()}원에 사도 손익 비율이 안 맞아요 — ${views.NEUT.view}` };
+  if (no.length >= 2) return { ok: false, views, tally, codes, why: `${no.map(k => nameOf(k)).join('·')} 반대: ${[...new Set(no.flatMap(k => codes[k]))].map(c => riskKo([c])).join(', ') || '손익 비율'}` };
+  return { ok: true, views, tally, codes };
+}
 // 성안(BLITZ)이 정한 가격 → 대기 작전 (눌림 또는 ⚡돌파)
 export function planOf(j, out, by, cfg, now = Date.now()) {
   if (isScalp(cfg) && Number(j.breakout_price) > 0) return breakoutOf(j.breakout_price, out, by, now);

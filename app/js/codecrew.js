@@ -261,9 +261,9 @@ export function rrEv(pick, stopPct) {
   return { scene, n: scene != null ? k.n : 0, base, row: row?.stop ?? null, ev: scene, src: scene != null ? 'scene' : null };
 }
 
-// env: { plan(성안 계획), rt(왕복 비용 %), btc15, dayRealized, riskKRW(한 번 손실 한도) }
+// env: { plan(성안 계획), rt(왕복 비용 %), btc15, dayRealized, riskKRW(한 번 손실 한도), skip(안 셀 위험 코드: 🛡 작전 사전 검토가 타이밍 위험을 뺀 판단을 볼 때) }
 export function riskTeamCode(pick, sc, strong = false, env = {}) {
-  const rows = riskChecks(pick, sc, env), found = rows.filter(r => r.on), near = rows.filter(r => r.near), n = found.length, codes = found.map(x => x.code), evid = found.map(x => x.ev).join(' · ');
+  const rows = riskChecks(pick, sc, env).map(r => env.skip?.includes(r.code) ? { ...r, on: false, near: false, lv: 0, text: `${r.text} → 작전 가격에선 안 셈 (타이밍)` } : r), found = rows.filter(r => r.on), near = rows.filter(r => r.near), n = found.length, codes = found.map(x => x.code), evid = found.map(x => x.ev).join(' · ');
   const nearN = near.length, serious = found.filter(x => SERIOUS.includes(x.code));
   const table = rows.map(r => `${r.on ? '⚠ 걸림' : r.near ? '△ 아슬' : '✓ 통과'} · ${r.text}`);
   const r2 = x => +x.toFixed(2);
@@ -300,6 +300,7 @@ export function riskTeamCode(pick, sc, strong = false, env = {}) {
       ...(soft ? [`비율 1 미만이라 비슷한 장면(비용 뺀 평균)을 봄: ${E.scene == null ? '없음 → ×0.5로 찬성' : `${E.n}번 ${sgn(E.scene)}% → ${evOk ? '플러스라 찬성' : '플러스가 아니라 반대'}`}${E.base == null ? '' : ` · 3일 거리표 손절 ${E.row}% 줄 ${sgn(E.base)}% (아무 때나 산 평균이라 판단엔 안 씀)`}`] : [])],
     `중립형: 걸림 2개 이상, 성안 바닥보다 나쁜 비율, 또는 비율 1 미만인데 비슷한 장면 평균이 플러스가 아니면 반대 · 크기 ${base} − 0.2×${n} − 0.1×${nearN}(아슬) = ×${r2(clamp(nSize, 0.25, 1))}`,
   );
+  if (badRR) neut.rrNo = hardNo ? 'hard' : 'scene'; // 🛡 작전 사전 검토가 '계획 자체' 반대인지 봄
   if (badRR) { neut.risk_codes = codes; neut.risk_evidence = [evid, `손익 비율 ${rr}:1 (${soft ? `비슷한 장면 기대 수익 ${sgn(E.ev)}%` : thinNet ? `수수료 빼면 ${r2(R.tgtPct - rt)}%` : `성안 바닥 ${rrFloor}:1보다 나쁨`})`].filter(Boolean).join(' · '); }
 
   // 민호: 손실
