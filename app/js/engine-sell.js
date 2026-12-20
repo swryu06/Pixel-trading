@@ -12,6 +12,7 @@ import { SELL, CHOICES, DECISION_LABEL, kindOf, softSig, softRepeat, holdAlt, no
 import { bookImbalance } from './ta.js';
 import { phase, toHM, addExtra, endExtra } from './schedule.js';
 import { entryBlock, sizePlan, checkExit, roundTripPct, protectBlock, coinProtect } from './risk.js';
+import { beLine } from './risk.js'; // 🛟 BE+
 import { Broker } from './broker.js';
 import { SCALP, isScalp, breakoutNow, HOT_MULT } from './sim.js';
 import { normCandles } from './ta.js';
@@ -237,6 +238,12 @@ export const methods = {
     if (pos.exitFail && STOP_EXITS.has(why)) m.lagS = +((now - pos.exitFail.since) / 1e3).toFixed(1);
     if ((why === 'stop' || why === 'trailstop') && pos.stop > 0 && avg > 0) m.overStop = +((1 - avg / pos.stop) * 100).toFixed(2);
     return m;
+  },
+  // 🛟 거래 기록용 (작게): be:1 = 본전으로 올린 손절선(점검 전)에서 판 '본전 손절' · bl = BE+ 본전선 % (켜졌던 포지션만) · beR(1R 아닐 때만, 그림자 짝용)
+  //  손절선이 다른 이유(📉 BTC·🧷 약한 신호·🔒 목표가)로 본전선보다 더 올라가 있었으면 본전 손절이 아님
+  beFields(pos, tw) {
+    const be = tw === 'stop' && pos.beDone && !pos.checked && pos.stop > 0 && Math.abs(pos.stop / beLine(pos, this.cfg).be - 1) < 1e-6;
+    return { ...(be ? { be: 1 } : {}), ...(pos.beLvl > 0 ? { bl: pos.beLvl } : {}), ...(pos.beR != null && pos.beR !== 1 ? { beR: pos.beR } : {}) };
   },
   // 🧹 계좌에 이미 없는 포지션(빗썸 앱에서 직접 판 것): 학습용 정보는 빼고 손익만 '수동 정리'로 기록
   goneTrade(t, f) {

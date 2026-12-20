@@ -88,6 +88,9 @@ export function timingOnly(r) {
 export const HOT = { keepMin: 75, minMin: 20, checks: 5 };
 // ⏱ 늦은 신호 금지: 회의가 본 가격에서 10분 넘게 지났거나 1% 넘게 움직였으면 사지 않음 (올랐으면 회의 가격까지 눌림 대기)
 export const LATE = { maxMin: 10, maxMovePct: 1, waitMin: 20 };
+// ⏳ 대기 작전 최대 개수. 넘치면 ⏱ 회의 중 오른 코인 대기(dw)부터 접음 (AI 작전을 밀어내지 않게)
+export const WAIT_MAX = 3;
+export function trimWaits(list, max = WAIT_MAX) { const l = [...list]; while (l.length > max) { const i = l.findIndex(w => w.dw); l.splice(i >= 0 ? i : 0, 1); } return l; }
 export const BO_BAD_MULT = 0.5;
 // 📉 BTC 급락 필터 (⚡스캘핑): 1분 시세 기준 BTC가 15분 사이 -0.7% 이하면 새로 안 삼. 급락이 시작되면 보유 코인 손절선을 남은 거리의 절반만큼 당김
 // 🚩 선발대 매수 (⚡스캘핑·자동 매수일 때): 회의 점수가 기준+1.5 이상 + 하준 체결이 사는 쪽(시장가 매수 70%↑, 속도 1.5배↑)이면
@@ -115,7 +118,7 @@ export function scalpMult(pick) {
 }
 
 export const MODE_LABEL = { dry: '가상', live: '실전', hand: '직접' };
-export const EXIT_LABEL = { stop: '손절', target: '익절', partial: '절반 익절', trailstop: '추적 익절', time: '시간 손절', warning: '유의 종목 정리', upwarning: '업비트 공지 정리', scoutavoid: '선발대 회수 (회의 회피)', cutoff: '반납 전 정리', manual: '수동 매도', autoend: '오토 종료 정리', scalptime: '20분 점검 정리', scalpmax: '60분 정리', meetsell: '매도 회의 정리', meethalf: '매도 회의 절반', gone: '수동 정리' };
+export const EXIT_LABEL = { stop: '손절', target: '익절', partial: '절반 익절', trailstop: '추적 익절', time: '시간 손절', warning: '유의 종목 정리', upwarning: '업비트 공지 정리', scoutavoid: '선발대 회수 (회의 회피)', cutoff: '반납 전 정리', manual: '수동 매도', autoend: '오토 종료 정리', scalptime: '20분 점검 정리', scalpmax: '60분 정리', meetsell: '매도 회의 정리', meethalf: '매도 회의 절반', gone: '수동 정리', bestop: '본전 손절' }; // bestop: 🚪 성적 카드 줄 이름만 (본전으로 올린 손절선에서 판 손절, 기록은 why 'stop' + be:1)
 
 // 지난 회의 뒤로 바뀐 게 없나: 같은 후보, 가격이 각각 max(0.5%, ATR 절반) 안, 사지 않기로 했던 회의, 분석 간격 3번 안
 //  VETO(후보가 다 회의 전 코드 점검에 걸림)는 아님: BTC·체결·호가처럼 몇 분이면 풀리는 조건이라 매번 다시 봄 (AI 0원)

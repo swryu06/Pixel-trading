@@ -254,10 +254,11 @@ test('✋ 거절 채점 관망·회피 따로 · 관망 이유별 성적과 막�
   assert.equal(st.AVOID.right, 100);
   const holds = [...Array(16)].map((_, i) => P('HOLD', i < 10 ? 0.6 : -0.1, { codes: ['resistance'] }))
     .concat([...Array(16)].map(() => P('HOLD', -0.5, { codes: ['sell_pressure'] })));
-  let w = J.zenWhy(cfg, holds);
+  const cfg0 = { ...cfg, zenXr: false }; // ⚙ zenXr 끔 = 예전 1시간 뒤 가격 기준 (켬은 xrhold.test.mjs)
+  let w = J.zenWhy(cfg0, holds);
   assert.deepEqual(w.block, ['resistance']);
   assert.equal(w.rows.find(r => r.k === 'sell_pressure').block, false);
-  w = J.zenWhy(cfg, holds.concat([...Array(10)].map(() => P('BUY', -0.3, { zb: ['resistance'] }))));
+  w = J.zenWhy(cfg0, holds.concat([...Array(10)].map(() => P('BUY', -0.3, { zb: ['resistance'] }))));
   assert.deepEqual(w.block, []); // 막은 뒤 산 게 평균 마이너스 → 다시 풀어 줌
 });
 

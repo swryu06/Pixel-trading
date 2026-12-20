@@ -612,7 +612,7 @@ export async function runResearch(llm, ctx, io) {
       }
       if (z.verdict === 'HOLD' && ctx.zenBlock?.length) {
         const cut = cleanRisks(z.risk_codes).filter(k => ctx.zenBlock.includes(k));
-        if (cut.length) { z.zb = cut; z.risk_codes = cleanRisks(z.risk_codes).filter(k => !cut.includes(k)); io.say('ZEN', `✋ 관망 이유 '${riskKo(cut)}'는 기록상 자주 틀려서(관망 뒤 비용보다 오른 경우가 많음) 이번엔 근거로 쓰지 않습니다.`); }
+        if (cut.length) { z.zb = cut; z.risk_codes = cleanRisks(z.risk_codes).filter(k => !cut.includes(k)); io.say('ZEN', `✋ 관망 이유 '${riskKo(cut)}'는 기록상 자주 틀려서(${ctx.cfg?.zenXr === false ? '관망 뒤 비용보다 오른 경우가 많음' : '관망한 코인을 규칙대로 샀으면 대부분 남았음'}) 이번엔 근거로 쓰지 않습니다.`); }
       }
       enforceRisk(z, 'verdict', io, 'ZEN');
       note('ZEN', { summary: z.summary, sections: [{ h: `${pick.name} 판정: ${VERDICT_KO[z.verdict] || z.verdict} · 확신 ${Math.round(pct100(z.conviction))}%`, items: [{ t: '강세 쪽 가장 강한 근거', body: z.bull_best || '' }, { t: '약세 쪽 가장 강한 근거', body: z.bear_best || '' }, ...(z.risk_codes?.length ? [{ t: `반대 이유: ${riskKo(z.risk_codes)}`, body: z.risk_evidence || '' }] : []), { t: '논리', body: z.thesis }, { t: '핵심 근거', body: (z.key_evidence || []).join(' / ') }, { t: '이렇게 되면 틀린 것', body: z.invalidation }] }, ...scnSection(zScn)] });

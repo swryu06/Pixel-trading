@@ -67,14 +67,14 @@ export function softRepeat(pos, type, px, code = false) {
   return Math.abs(px / s.px - 1) * 100 < Math.max(SELL.repMinPct, R / 4) && Math.abs((pos.stop || 0) - (s.stop || 0)) <= Math.abs(s.stop || 0) * 1e-9;
 }
 // 📏 판 결정 채점용: 안 팔고 들고 갔다면 걸었을 규칙 (목표가 → 더 들고 가기 · 20분 점검 → 5분 더 보기 · 약한 신호 → 그대로)
-//  돌려줌: backtest.simTrade 에 넣을 회의 때 상태 { e(산 값), sp, tp, rt, beR, mx, from } | null (들고 갈 수 없었음 · 스캘핑 아님)
+//  돌려줌: backtest.simTrade 에 넣을 회의 때 상태 { e(산 값), sp, tp, rt, beR, bl?(🛟 BE+ 본전선 %), mx, from } | null (들고 갈 수 없었음 · 스캘핑 아님)
 export function holdAlt(sig, pos, px, rtPct = 0, now = Date.now()) {
   if (!pos?.scalp || !(pos.entry > 0) || !(pos.initStop > 0) || !(pos.target > 0) || !(px > 0)) return null;
   const kind = kindOf(sig), k = kind === 'soft' ? { act: 'hold' } : normalize({ decision: kind === 'target' ? 'LET_RUN' : 'HOLD_MORE' }, sig, pos, px);
   if (!['run', 'more', 'hold'].includes(k.act)) return null;
   const age = (now - pos.openedAt) / 60e3, run = k.act === 'run', r4 = x => +(+x).toFixed(4);
   const ext = k.act === 'more' ? age + SELL.moreMin : pos.extendUntil > now ? (pos.extendUntil - pos.openedAt) / 60e3 : 0;
-  return { e: pos.entry, sp: r4((1 - pos.initStop / pos.entry) * 100), tp: r4((pos.target / pos.entry - 1) * 100), rt: rtPct, beR: pos.beR ?? 1, mx: pos.maxMin || SCALP.maxMin,
+  return { e: pos.entry, sp: r4((1 - pos.initStop / pos.entry) * 100), tp: r4((pos.target / pos.entry - 1) * 100), rt: rtPct, beR: pos.beR ?? 1, ...(pos.beLvl > 0 ? { bl: pos.beLvl } : {}), mx: pos.maxMin || SCALP.maxMin,
     from: { stop: r4(k.stop ?? pos.stop), checked: run || !!pos.checked, peak: run ? px : pos.peak || 0, trail: run ? SELL.runTrailPct : pos.trailPct || 0, age: r4(age), noTarget: run || !!pos.ran, ext: ext ? r4(ext) : 0, keep: pos.keepPct ?? SCALP.keepPct } };
 }
 

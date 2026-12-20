@@ -323,7 +323,9 @@ test('📏 회의 가격·호가 차이: 대기 → 포지션 → 거래 · 빠�
   assert.equal(await e.propose(res), 'buy');
   const pos = e.st.positions[0], sp0 = (1 - pos.initStop / pos.entry) * 100;
   assert.ok(Math.abs(pos.entry - 1002 * 1.0005) < 1e-9);
-  assert.deepEqual(pos.meas, { sp: 0.08, spR: +(0.08 / sp0).toFixed(2), planPx: 1000, drift: 0.25 }, '가상 모드: 회의 때 호가 차이 · 회의 가격 대비 체결');
+  const { eLag, ...meas0 } = pos.meas; // ⏱ eLag: 회의가 가격을 본 시각 → 주문까지 초 (v161)
+  assert.deepEqual(meas0, { sp: 0.08, spR: +(0.08 / sp0).toFixed(2), planPx: 1000, drift: 0.25 }, '가상 모드: 회의 때 호가 차이 · 회의 가격 대비 체결');
+  assert.ok(eLag >= 0 && eLag <= 5, `eLag ${eLag}`);
   Object.assign(pos, { checked: true, peak: 1003, trailPct: 0.3 });
   const stop0 = pos.stop;
   await e.fastCheck(pos, 1010); await e.fastCheck(pos, 1005);

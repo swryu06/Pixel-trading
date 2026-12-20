@@ -3,6 +3,7 @@ import { load, save, append } from './store.js';
 import { exitWalk, exitWhy, exitStyles } from './analog.js';
 import { ghosts, addGhost, PROT_GHOST } from './autopsy.js';
 import { simTrade } from './backtest.js';
+import { chaseWhy } from './meetgate.js';
 
 export const trades = () => load('journal', []);
 export const preds = () => load('preds', []);
@@ -198,7 +199,7 @@ export function keptExit(t, T) {
 export function soldAlt(bars, alt, T) {
   const start = Math.ceil(T / 60e3) * 60e3;
   if (!bars?.length || Date.parse(String(bars[0].t).slice(0, 19) + '+09:00') > start) return null;
-  const r = simTrade(bars, alt.e, start, { stopPct: alt.sp, targetPct: alt.tp, rtPct: alt.rt || 0, beR: alt.beR ?? 1, maxMin: alt.mx, from: { ...alt.from, age: (alt.from?.age || 0) + (start - T) / 60e3 } });
+  const r = simTrade(bars, alt.e, start, { stopPct: alt.sp, targetPct: alt.tp, rtPct: alt.rt || 0, beR: alt.beR ?? 1, ...(alt.bl > 0 ? { beLvl: alt.bl } : {}), maxMin: alt.mx, from: { ...alt.from, age: (alt.from?.age || 0) + (start - T) / 60e3 } });
   return r && !r.cut ? r : undefined;
 }
 export async function scoreSellMeets(api, now = Date.now(), cfg = {}) {
@@ -349,9 +350,10 @@ export function slipStats() {
 }
 
 // 🚪 매도 이유별 성적: 몇 번, 승률, 평균 수익률(수수료 포함), 합계
-export function exitStats(mode) {
-  const ts = trades().filter(t => t.mode === mode), by = {};
-  for (const t of ts) (by[t.why] ||= []).push(t);
+//  🛟 본전으로 올린 손절선에서 판 거래(be:1)는 '손절'과 따로 'bestop'(본전 손절) 줄
+export function exitStats(mode, list = trades()) {
+  const ts = list.filter(t => t.mode === mode), by = {};
+  for (const t of ts) (by[t.why === 'stop' && t.be ? 'bestop' : t.why] ||= []).push(t);
   return Object.entries(by).map(([why, a]) => ({ why, n: a.length, win: Math.round(a.filter(t => t.pnl > 0).length / a.length * 100),
     avg: +(a.reduce((s, t) => s + (t.pct || 0), 0) / a.length).toFixed(2), pnl: Math.round(a.reduce((s, t) => s + t.pnl, 0)), hold: Math.round(a.reduce((s, t) => s + (t.holdMin || 0), 0) / a.length) }))
     .sort((a, b) => b.n - a.n);
@@ -385,6 +387,22 @@ export function measureStats(mode, list = trades()) {
     drift: [g(dr.filter(t => dR(t) <= -c)), g(dr.filter(t => Math.abs(dR(t)) < c)), g(dr.filter(t => dR(t) >= c))],
     give: { n: tr.length, ws: g(tr, t => Math.max(t.wsPk, t.maxPct) - ex(t)).avg, tick: g(tr, t => t.maxPct - ex(t)).avg } };
 }
+
+// 🛟 BE+ 정직한 본전선: 지금 모드의 최근 30번 손절류 매도(손절·추적 손절)가 손절선보다 아래서 팔린 %(overStop) 중앙값
+//  10건 미만이면 예전 선(왕복 비용 roundTripPct). 아니면 수수료 2번 + 밀린 만큼(음수면 0) + 0.03 → 왕복 비용 ~ 0.6% 안
+export const BEPLUS = { last: 30, minN: 10, pad: 0.03, max: 0.6 };
+const STOP_W = new Set(['stop', 'trailstop']);
+export function stopOver(cfg, list = trades()) {
+  const xs = list.filter(t => t.mode === cfg.mode && Number.isFinite(t.overStop) && (STOP_W.has(t.why) || STOP_W.has(t.restWhy))).slice(-BEPLUS.last).map(t => t.overStop).sort((a, b) => a - b), n = xs.length;
+  return { n, med: n ? +((xs[(n - 1) >> 1] + xs[n >> 1]) / 2).toFixed(3) : null };
+}
+export function beLevel(cfg, list = trades(), o = stopOver(cfg, list)) {
+  const rt = (cfg.feePct + cfg.slippagePct) * 2;
+  if (o.n < BEPLUS.minN) return rt;
+  return Math.min(BEPLUS.max, Math.max(rt, +(2 * cfg.feePct + Math.max(0, o.med) + BEPLUS.pad).toFixed(3)));
+}
+// 재시뮬(backtest.simTrade p.ov)에 넣을 값: 설정 미끄러짐(이미 비용에 있음)보다 더 밀린 만큼. 10건 미만이면 0 (예전 그대로)
+export const stopOvX = (cfg, list = trades(), o = stopOver(cfg, list)) => o.n >= BEPLUS.minN ? +Math.max(0, o.med - cfg.slippagePct).toFixed(3) : 0;
 
 // 🎯 확신 기준 보정: 이 모드 거래가 30건 넘으면 실제 결과로 기준을 ±5씩 (55~85 안에서)
 //  - 기준 바로 위 구간(기준~+10)이 10건 이상인데 평균 손해 → +5 (그 위 구간도 손해면 +10)
@@ -428,21 +446,55 @@ export function zenNoStats(cfg, list = preds()) {
 // ✋ 관망 이유별 성적: 도현이 관망하며 댄 이유(risk_codes)마다 그 뒤 결과. 한 이유가 minN건 넘게 쌓였는데
 //  절반 넘게(upMax%) 비용보다 올랐고 평균도 비용 위면 → 그 이유로는 관망 못 함 (block).
 //  막은 뒤 그 이유 때문에 매수로 바뀐 판정(zb)이 revertN건 넘게 쌓였는데 평균이 마이너스면 → 다시 풀어 줌
-export const ZEN_WHY = { minN: 15, upMax: 50, revertN: 10, last: 200 };
-export function zenWhy(cfg, list = preds()) {
+//  🎯 ⚙ zenXr 켬(기본): 1시간 뒤 가격(ret)이 아니라 같은 회의 점수판(TEAM)의 '규칙대로 팔았으면'(xr: 손절·목표·20분 점검·60분, 비용 뺌)으로 판단.
+//   xr 이 없는 관망은 뺌 (ret 으로 대신 안 함). 막기 = xr 채점 15건 넘게 · 절반 넘게 xr > 0 · 평균 xr > 0 · t ≥ 1.5
+//   풀기 = 막은 판정(zb)들의 평균 xr < 0 (10건) 또는 막아서 산 실제 거래(trade.zb) 평균 < 0 (10건). ret 은 표에 보여 주기만
+//   같은 코인을 60분 안 간격으로 거듭 관망한 줄(재회의·다시 훑기)은 xr 창이 겹쳐 결과가 같이 움직임 → 한 묶음(평균 xr)으로 셈 (건수·비율·평균·t 모두)
+export const ZEN_WHY = { minN: 15, upMax: 50, revertN: 10, last: 200, tMin: 1.5, epMin: 60 };
+// 같은 코인 · 바로 앞 줄과 min 분 안 → 한 묶음 평균 (이어지면 계속 같은 묶음). rows: [{ at, market, x }]
+export function episodes(rows, min = ZEN_WHY.epMin) {
+  const open = {}, out = [];
+  for (const r of [...rows].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))) {
+    const t = Date.parse(r.at), c = open[r.market];
+    if (c && t - c.t < min * 60e3) { c.xs.push(r.x); c.t = t; } else out.push(open[r.market] = { t, xs: [r.x] });
+  }
+  return out.map(c => c.xs.reduce((s, x) => s + x, 0) / c.xs.length);
+}
+const tOne = a => { const n = a.length; if (n < 2) return null; const m = a.reduce((s, v) => s + v, 0) / n, v = a.reduce((s, x) => s + (x - m) ** 2, 0) / (n - 1); const se = Math.sqrt(v / n); return se > 1e-9 ? +Math.max(-99, Math.min(99, m / se)).toFixed(2) : m > 1e-9 ? 99 : m < -1e-9 ? -99 : 0; };
+export function zenWhy(cfg, list = preds(), ts = null) {
   const rt = (cfg.feePct + cfg.slippagePct) * 2;
   const z = list.filter(p => p.src === 'ZEN' && p.ret != null && !p.expired).slice(-ZEN_WHY.last);
   const avg = a => a.length ? +(a.reduce((s, p) => s + p.ret, 0) / a.length).toFixed(2) : null;
   const rows = {};
   for (const p of z.filter(p => p.verdict === 'HOLD')) for (const k of p.codes || []) (rows[k] ||= []).push(p);
-  const out = Object.entries(rows).map(([k, a]) => {
-    const after = z.filter(p => p.zb?.includes(k)), up = Math.round(a.filter(p => p.ret > rt).length / a.length * 100);
-    const bad = a.length >= ZEN_WHY.minN && up > ZEN_WHY.upMax && avg(a) > rt;
-    const back = after.length >= ZEN_WHY.revertN && avg(after) < 0;
-    return { k, n: a.length, avg: avg(a), up, after: after.length, afterAvg: avg(after), block: bad && !back };
-  }).sort((a, b) => b.n - a.n);
   const noCode = z.filter(p => p.verdict === 'HOLD' && !p.codes).length;
-  return { rows: out, block: out.filter(r => r.block).map(r => r.k), noCode, rt: +rt.toFixed(2) };
+  if (cfg.zenXr === false) {
+    const out = Object.entries(rows).map(([k, a]) => {
+      const after = z.filter(p => p.zb?.includes(k)), up = Math.round(a.filter(p => p.ret > rt).length / a.length * 100);
+      const bad = a.length >= ZEN_WHY.minN && up > ZEN_WHY.upMax && avg(a) > rt;
+      const back = after.length >= ZEN_WHY.revertN && avg(after) < 0;
+      return { k, n: a.length, avg: avg(a), up, after: after.length, afterAvg: avg(after), block: bad && !back };
+    }).sort((a, b) => b.n - a.n);
+    return { rows: out, block: out.filter(r => r.block).map(r => r.k), noCode, rt: +rt.toFixed(2) };
+  }
+  // 🎯 xr: 같은 회의(at)·같은 코인 점수판 줄의 '규칙대로 팔았으면'
+  const key = p => `${p.at}|${p.market}`, xm = new Map();
+  for (const p of list) if (p.src === 'TEAM' && Number.isFinite(p.xr)) xm.set(key(p), p.xr);
+  const zx = list.filter(p => p.src === 'ZEN' && !p.expired && xm.has(key(p))).slice(-ZEN_WHY.last).map(p => ({ p, x: xm.get(key(p)) }));
+  const xs = a => episodes(a.map(r => ({ at: r.p.at, market: r.p.market, x: r.x }))), mean = v => v.length ? v.reduce((s, x) => s + x, 0) / v.length : null, r3 = v => v == null ? null : +v.toFixed(3);
+  const rx = {};
+  for (const r of zx.filter(r => r.p.verdict === 'HOLD')) for (const k of r.p.codes || []) (rx[k] ||= []).push(r);
+  const tl = (ts || trades()).filter(t => !t.gone && Number.isFinite(t.pct) && t.zb?.length && (!cfg.mode || (t.mode || 'dry') === cfg.mode));
+  const out = [...new Set([...Object.keys(rows), ...Object.keys(rx)])].map(k => {
+    const a = rows[k] || [], v = xs(rx[k] || []), n = v.length, m = mean(v), pos = v.filter(x => x > 0).length, t = tOne(v);
+    const af = xs(zx.filter(r => r.p.zb?.includes(k))), tz = episodes(tl.filter(t => t.zb.includes(k)).map(t => ({ at: t.at, market: t.market, x: t.pct })));
+    const bad = n >= ZEN_WHY.minN && pos * 100 > ZEN_WHY.upMax * n && m > 0 && t >= ZEN_WHY.tMin;
+    const back = (af.length >= ZEN_WHY.revertN && mean(af) < 0) || (tz.length >= ZEN_WHY.revertN && mean(tz) < 0);
+    return { k, n: a.length, avg: avg(a), up: a.length ? Math.round(a.filter(p => p.ret > rt).length / a.length * 100) : null,
+      xn: n, xAvg: r3(m), xUp: n ? Math.round(pos / n * 100) : null, xt: t, after: af.length, afterAvg: r3(mean(af)), tn: tz.length, tAvg: r3(mean(tz)), block: bad && !back };
+  }).sort((a, b) => Math.max(b.n, b.xn) - Math.max(a.n, a.xn));
+  const noXr = list.filter(p => p.src === 'ZEN' && p.verdict === 'HOLD' && p.codes?.length && !p.expired && p.ret != null && !xm.has(key(p))).length;
+  return { rows: out, block: out.filter(r => r.block).map(r => r.k), noCode, rt: +rt.toFixed(2), xr: true, noXr };
 }
 export function zenCard(cfg, last = 60) {
   const done = p => p.ret != null && !p.expired;
@@ -560,7 +612,8 @@ export const OUTCOME_LABEL = {
   guard: ['GUARD 반대', '리스크 팀이 구체적 위험을 찾음'], ace: ['ACE 관망', '최종 판정에서 사지 않기로 함'], conf: ['확신 부족', 'ACE는 사자고 했지만 확신도가 기준보다 낮음'],
   wait: ['⏳ 눌림 대기 매수', '비싸서 기다렸다가 내려온 가격에 매수'], waitbuy: ['⏳ 눌림 대기 → 매수', '비싸서 기다렸다가 내려온 가격에 매수'], waitprobe: ['⏳ 눌림 대기 → 🧪 맛보기', '내려온 가격에서 재확인 확신이 조금 낮아 1/4 금액'],
   waitno: ['⏳ 눌림 재확인 관망', '가격은 왔지만 재확인에서 근거가 깨짐'], waitsim: ['⏳ 눌림 시뮬 탈락', '가격은 왔지만 새 수치로 시뮬·팀 기준 미달'], waitknife: ['⏳ 급락 접음', '기다린 가격을 한 번에 뚫고 밀림'], waitchase: ['⚡ 추격 접음', '작전 가격을 넘었지만 이미 너무 올라감'], waitpre: ['🛡 작전 사전 반대', '작전을 세울 때 리스크 팀(코드)이 그 가격의 계획으로 반대해 작전을 안 세움 (AI 0원)'], waiterr: ['⚡ 결재 실패 접음', '대기 작전 결재 중 오류(충전금·통신)라 사지 않음'],
-  late: ['⏱ 늦은 신호', '회의가 본 가격에서 10분 넘게 지났거나 1% 넘게 움직임'], latewait: ['⏱ 늦어서 눌림 대기', '회의 사이 1% 넘게 올라 회의 가격까지 기다림'],
+  late: ['⏱ 늦은 신호', '회의가 본 가격에서 10분 넘게 지났거나 1% 넘게 움직임'], latewait: ['⏱ 늦어서 눌림 대기', '회의 사이 1% 넘게 올라 회의 가격까지 기다림'], driftwait: ['⏱ 오른 코인 기다림', '회의 사이 손절 폭의 30% 넘게 올라 회의 가격까지 기다림'],
+  spr: ['📏 호가 차이 큼', '호가 차이가 손절 폭에 비해 커서 안 삼 (사자마자 손절 가까움)'],
   confirm: ['⏳ 확인 매수 취소', '꼭대기 위험이 있어 확인하는 동안 밀림'],
   block: ['한도·시간', '하루 한도·보유 한도·시간 때문에 막힘'], size: ['금액 너무 작음', '계산한 주문 금액이 최소 주문(또는 찔끔 매수 방지 최소 크기)보다 작음'],
   cash: ['💸 현금 부족', '현금으로 최소 매수 크기도 못 채워 회의를 열지 않음 (AI 0원)'], autopsy: ['🔬 부검 규칙', '손실 부검 규칙(백테스트 통과)에 걸려 안 삼'],
@@ -618,12 +671,13 @@ export function dayRecap(date, mode) {
 export const SIMCAL = { horizonMin: 30, noiseMin: 20, anMin: 60, keep: 3000 };
 export const simcal = () => load('simcal', []);
 export function recordSimScalp(snap, at = new Date().toISOString()) {
-  const picked = new Set((snap.picks || []).map(p => p.market));
+  const picked = new Set((snap.picks || []).map(p => p.market)), pk = new Map((snap.picks || []).map(p => [p.market, p]));
   const add = (snap.sim || []).filter(s => s.price && s.stopPct).map(s => {
     const r = s.stopMap?.rows?.find(x => x.stop === s.stopMap.recommend) || s.stopMap?.rows?.find(x => x.stop >= s.stopPct) || null;
     return { at, market: s.market, price: s.price, stop: s.stopPct, pNoise: r ? (r.pNoiseRaw ?? r.pNoise20) : null, // 💾 한글 이름은 안 남김 (저장소 절반)
       bo: !!(s.breakout && !s.breakout.late), weather: s.weather?.tier || null, hot: !!(s.hot && !s.top), picked: picked.has(s.market), ret30: null, hit20: null, hit30: null,
-      ...(s.knn ? { anP: s.knn.pWin, anEv: s.knn.ev, anBase: s.knn.baseEv, tgt: s.targetPct, rt: s.rtPct, anNet: null } : {}) };
+      ...(s.knn ? { anP: s.knn.pWin, anEv: s.knn.ev, anBase: s.knn.baseEv, tgt: s.targetPct, rt: s.rtPct, anNet: null } : {}),
+      ...(pk.has(s.market) ? { ch: chaseWhy(pk.get(s.market)) ? 1 : 0 } : {}) }; // 🚪 ch: 회의 후보가 '쫓아 사는' 자리였나 (문턱 전에 기록 → 쫓는 후보 vs 나머지 비교)
   });
   if (add.length) save('simcal', noName([...simcal(), ...add].slice(-SIMCAL.keep)));
   return add.length;
@@ -721,15 +775,17 @@ export function hodlCompare(eqNow, btcNow, h = load('hodl', null)) {
   return { since: h.at, eq0: h.eq, eqNow: Math.round(eqNow), hodl: Math.round(hodl), myPct: +((eqNow / h.eq - 1) * 100).toFixed(2), btcPct: +((btcNow / h.btc - 1) * 100).toFixed(2), diff: Math.round(eqNow - hodl), mode: h.mode };
 }
 // ⚠ 산 직후 바로 손절된 거래(10분 안 손절)의 공통 상황 태그: 태그별 비율이 전체보다 gapPct%p 넘게 높으면 위험 태그
-export const SIT_KO = { surge: '30분 새 +1% 넘게 오름', far_vwap: '1시간 평균가보다 0.8% 넘게 위', overheat: '5분봉 RSI 68 이상', breakout: '박스 돌파', late_breakout: '늦은 돌파', trend_down_1h: '1시간 하락 추세', none: '특이 상황 없음' };
+export const SIT_KO = { surge: '30분 새 +1% 넘게 오름', far_vwap: '1시간 평균가보다 0.8% 넘게 위', overheat: '5분봉 RSI 68 이상', breakout: '박스 돌파', late_breakout: '늦은 돌파', trend_down_1h: '1시간 하락 추세', wide_spread: '호가 차이가 손절 폭에 비해 큼', none: '특이 상황 없음' };
 export function quickStops(mode, P = { quickMin: 10, minN: 8, gapPct: 15 }) {
   const ts = trades().filter(t => t.mode === mode && !t.gone && t.scalp !== false && Number.isFinite(t.holdMin)).slice(-300);
   const quick = t => (t.why === 'stop' || t.why === 'trailstop') && t.holdMin <= P.quickMin && t.pnl < 0;
   const all = { n: ts.length, q: ts.filter(quick).length };
   all.rate = all.n ? Math.round(all.q / all.n * 100) : null;
-  const tags = [...new Set(ts.flatMap(t => (t.sit?.length ? t.sit : ['none'])))];
-  const rows = tags.map(k => { const g = ts.filter(t => (t.sit?.length ? t.sit : ['none']).includes(k)); const q = g.filter(quick).length; return { k, label: SIT_KO[k] || k, n: g.length, q, rate: g.length ? Math.round(q / g.length * 100) : null, avg: g.length ? +(g.reduce((s, t) => s + (t.pct || 0), 0) / g.length).toFixed(2) : null }; })
-    .map(r => ({ ...r, danger: r.k !== 'none' && r.n >= P.minN && all.rate != null && r.rate >= all.rate + P.gapPct })).sort((a, b) => b.rate - a.rate);
+  // 📏 wide_spread: 매수 때 상황 태그가 아니라(AI 교훈·회상에 안 들어가게) 체결 때 잰 호가 차이 ÷ 손절 폭(spR)이 0.25 넘은 거래 — 이 카드에서만
+  const sitOf = t => [...(t.sit?.length ? t.sit : ['none']), ...(t.spR > MEAS.spCut[1] ? ['wide_spread'] : [])];
+  const tags = [...new Set(ts.flatMap(sitOf))];
+  const rows = tags.map(k => { const g = ts.filter(t => sitOf(t).includes(k)); const q = g.filter(quick).length; return { k, label: SIT_KO[k] || k, n: g.length, q, rate: g.length ? Math.round(q / g.length * 100) : null, avg: g.length ? +(g.reduce((s, t) => s + (t.pct || 0), 0) / g.length).toFixed(2) : null }; })
+    .map(r => ({ ...r, danger: r.k !== 'none' && r.k !== 'wide_spread' && r.n >= P.minN && all.rate != null && r.rate >= all.rate + P.gapPct })).sort((a, b) => b.rate - a.rate);
   return { all, rows, danger: rows.filter(r => r.danger).map(r => r.k) };
 }
 // 🧭 매수 유형별 성적 → 지는 유형 자동 끄기

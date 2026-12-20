@@ -24,13 +24,43 @@ import { CircuitBreaker, openQuestion, waitsOnHuman } from '../vendor/upstream.m
 import { registerSecrets } from './redact.js';
 import { gateState, applyGate } from './meetgate.js';
 import { needConfirm, confirmStep, logConfirm, confirmOff, confirmDue, scoreConfirm, saveConfirmScore, CONFIRM, beTune, beSims, beSimFor, saveBeSim, beDone, BE, kstTo } from './entry.js';
+import { beTuneFor, bePlusGate } from './entry.js'; // 🛟 BE+ 정직한 본전선
+import { SPR, sprGate, driftGate, driftCheck, logDrift, driftDue, scoreDrift, saveDriftScore } from './entry.js'; // 📏 호가÷손절 막기 · ⏱ 회의 중 오른 코인 기다리기
+import { addGhost, SPR_GHOST, costBias } from './autopsy.js';
 import { upGateCheck, logUpGate, dueUpGate, scoreUpGateOne, reasonTag, gateLimits } from './upgate.js';
 import { scalpFeatures } from './ta.js';
 import { runTune, exitSims, exitSimFor, saveExitSim, knOf, WHO_KO } from './tune.js';
 import { duelOf, logDuel, duelDue, scoreDuel, saveDuel } from './duel.js';
-import { MIN_HOLD_MIN, PROBE_MULT, ADD, TIMING, REFLECT_POLL_MS, BOUNCE, bounceNeed, bounceStep, CREDIT, CALM, calmOf, NO_AGAIN_MIN, recentlyNo, waitPlan, timingOnly, HOT, LATE, BO_BAD_MULT, SCOUT, BTC_GUARD, BREAKER_WORD, CAUSE_WORD, uid, scalpMult, MODE_LABEL, EXIT_LABEL, unchanged } from './engine-rules.js';
+import { MIN_HOLD_MIN, PROBE_MULT, ADD, TIMING, REFLECT_POLL_MS, BOUNCE, bounceNeed, bounceStep, CREDIT, CALM, calmOf, NO_AGAIN_MIN, recentlyNo, waitPlan, timingOnly, HOT, LATE, BO_BAD_MULT, SCOUT, BTC_GUARD, BREAKER_WORD, CAUSE_WORD, uid, scalpMult, MODE_LABEL, EXIT_LABEL, unchanged, WAIT_MAX } from './engine-rules.js';
 
 export const methods = {
+  // 📏 호가 차이 ÷ 손절 폭 (⚙ sprSkip): sz = 이 매수의 sizePlan · sp = 호가 차이 % (주문 직전에 읽었으면 그 값)
+  //  돌려줌: null(끔·자료 없음) | { r, cut, on, skip?: { kind: 'spr', why } } — skip 이면 👻 유령(📏 따로 보관)을 남김
+  sprCheck(pick, sz, { pre = false, sp = pick?.book?.spreadPct } = {}, now = Date.now()) {
+    if (this.cfg.sprSkip === false || this.cfg.mode === 'hand' || !(sz?.stopPct > 0) || !(Number.isFinite(sp) && sp >= 0)) return null;
+    const r = +(sp / sz.stopPct).toFixed(3);
+    if (!(r > SPR.min)) return { r, cut: SPR.cut, on: false }; // 가장 낮은 기준보다 작으면 관문을 볼 필요 없음
+    const g = sprGate(this.cfg, now), out = { r, cut: g.cut, on: g.on };
+    if (!g.on || !(r > g.cut)) return out;
+    // 🔬 회의 전 점검은 4번에 1번 회의로 보냄: AI가 사자고 하면 매수 직전(pre 아님)이 막고 'AI가 산다고 한' 유령을 남김 → 기준 조정은 그 유령으로만 (주문은 안 늘어남)
+    if (pre && !((this.sprExplore = (this.sprExplore || 0) + 1) % 4)) return { ...out, explore: true };
+    if (pick.market && pick.ticker?.price > 0 && sz.targetPct > 0) addGhost({ market: pick.market, price: pick.ticker.price, stopPct: sz.stopPct, targetPct: sz.targetPct, mode: this.cfg.mode, kind: 'entry', type: 'spr', sp: +sp.toFixed(3), r, ...(pre ? { pre: 1 } : {}) }, now, SPR_GHOST);
+    return { ...out, skip: { kind: 'spr', why: `호가 차이 ${+sp.toFixed(3)}%가 손절 폭 ${sz.stopPct}%의 ${Math.round(r * 100)}% (기준 ${Math.round(g.cut * 100)}%)` } };
+  },
+  // ⏱ 회의 중 오른 코인 기다리기 (⚙ driftWait): 손절 폭의 0.3배 넘게 올랐거나 오른 만큼 더하면 추격 점검에 걸리면 회의 가격 대기 작전 (결재받은 가격, AI 0원)
+  //  타이밍 맛보기·가진 코인 더 사기·대기 작전으로 사기는 예전 그대로. 짝(바로 샀다면 vs 기다린 결과)을 남겨 65분 뒤 채점. 돌려줌: 'driftwait' | null
+  driftWait(res, px, now = Date.now()) {
+    if (res.forceProbe || res.probe || res.dw || ['timing', 'wait', 'wbreak'].includes(res.via) || this.heldOf(res.market) || !driftGate(this.cfg, now).on) return null; // 대기 작전(눌림·돌파·⏱)은 제 추격 한도가 있음 · 🧪 맛보기는 예전 그대로
+    const others = (this.st.waits || []).filter(w => w.market !== res.market);
+    if (others.length >= WAIT_MAX && !others.some(w => w.dw)) return null; // 대기 자리(3개)가 AI 작전으로 차 있으면 밀어내지 않고 예전 그대로
+    const p = res.pick, d = driftCheck(p, res.plan, px), g = d ? this.ghostOf(p, res.plan) : null;
+    if (!d || !g) return null;
+    const id = uid();
+    logDrift({ at: now, id, m: res.market, px, px0: p.ticker.price, stopPct: g.stopPct, targetPct: g.targetPct, rt: J.roundTrip(this.cfg, res.market, res.spNow ?? p.book?.spreadPct) });
+    this.ui.say('GUARD', `⏱ ${res.name}: 회의하는 사이 +${d.move.toFixed(2)}% 올랐어요 (${d.why}). 쫓아 사지 않고 회의 가격으로 돌아오면 삽니다.`);
+    this.addWaits([{ ...waitBase({ ...res, guardMult: res.guard.size_multiplier }, p.ticker.price, px, 'GUARD', now, true), dropPct: +d.move.toFixed(2), expiresAt: now + LATE.waitMin * 60e3, approved: true, dw: id }]);
+    return 'driftwait';
+  },
   // ⏳ 확인 매수: 10초마다 1분봉·시세로 사거나 취소
   async checkConfirm(now = Date.now()) {
     const p = this.st.pending, c = p?.confirm;
@@ -60,6 +90,12 @@ export const methods = {
       const bars = normCandles(await this.api.candles(e.m, 1, 200, kstTo(Math.min(now, e.at + 130 * 60e3))));
       saveConfirmScore(e.at, e.m, scoreConfirm(e, bars, rt));
     }
+    const dd = driftDue(now).slice(0, 3), md = this.cfg.mode === 'live' ? 'live' : this.cfg.mode === 'hand' ? 'hand' : 'dry';
+    const dB = dd.length ? costBias(J.trades().filter(t => (t.mode || 'dry') === md), rt, { fee2: 2 * this.cfg.feePct, rtOf: (m, sp) => J.roundTrip(this.cfg, m, sp) }) : 0; // 👻 유령과 같은 재시뮬 보정
+    for (const e of dd) { // ⏱ 기다린 결과 vs 오른 값에 바로 샀다면 (같은 1분봉)
+      const bars = normCandles(await this.api.candles(e.m, 1, 200, kstTo(Math.min(now, e.at + 130 * 60e3))));
+      saveDriftScore(e.at, e.m, scoreDrift(e, bars, rt, dB));
+    }
     for (const d of duelDue(now).slice(0, 3)) {
       const cache = {}, to = kstTo(Math.min(now, d.at + 130 * 60e3));
       for (const m of new Set([d.top, d.ai].filter(Boolean))) cache[m] = normCandles(await this.api.candles(m, 1, 200, to));
@@ -71,15 +107,19 @@ export const methods = {
     const todoX = J.trades().filter(t => t.opened && t.mode !== 'hand' && knOf(t) && (!haveX[t.at + t.market] || haveX[t.at + t.market] === 'x') && now - Date.parse(t.opened) >= (SCALP.maxMin + 2) * 60e3 && now - Date.parse(t.opened) <= BE.maxAgeMin * 60e3).slice(-3);
     for (const t of todoX) {
       const bars = normCandles(await this.api.candles(t.market, 1, 200, kstTo(Math.min(now, Date.parse(t.opened) + 130 * 60e3))));
-      saveExitSim(t.at + t.market, exitSimFor(t, bars, rt, beTune().r) || { x: 1 });
+      saveExitSim(t.at + t.market, exitSimFor(t, bars, rt, beTuneFor(this.cfg).r) || { x: 1 });
     }
     // 🛟 본전 보호 재시뮬: 산 뒤 60분치 1분봉이 다 생긴 뒤에 (일찍 끝난 거래를 몇 분치 봉으로 계산하거나 'x'로 버리지 않게)
-    const have = beSims();
-    const todo = J.trades().filter(t => t.opened && t.mode !== 'hand' && t.stopPct0 && !beDone(have[t.at + t.market]) && now - Date.parse(t.at) > 2 * 60e3 && now - Date.parse(t.opened) >= (SCALP.maxMin + 2) * 60e3 && now - Date.parse(t.opened) <= BE.maxAgeMin * 60e3).slice(-3);
+    const have = beSims(), tl = J.trades(), bo = this.cfg.bePlus !== false ? { ov: J.stopOvX(this.cfg, tl), bl: J.beLevel(this.cfg, tl), slip: this.cfg.slippagePct } : {}; // 🛟 BE+ 켬: 손절 매도가 밀린 만큼(ov) · 지금 선 vs BE+ 선 짝(bl)
+    const todo = tl.filter(t => t.opened && t.mode !== 'hand' && t.stopPct0 && !beDone(have[t.at + t.market]) && now - Date.parse(t.at) > 2 * 60e3 && now - Date.parse(t.opened) >= (SCALP.maxMin + 2) * 60e3 && now - Date.parse(t.opened) <= BE.maxAgeMin * 60e3).slice(-3);
     for (const t of todo) {
       const bars = normCandles(await this.api.candles(t.market, 1, 200, kstTo(Math.min(now, Date.parse(t.opened) + 130 * 60e3))));
-      saveBeSim(t.at + t.market, beSimFor(t, bars, rt) || 'x');
+      saveBeSim(t.at + t.market, beSimFor(t, bars, rt, bo) || 'x');
     }
+    // 🛟 BE+ 관문: 새 짝·새 거래마다 다시 봄 (본전 손절 실전 확인이 나쁘면 여기서 3일 쉼 시작) · 켜짐/꺼짐이 바뀌면 한 줄
+    const bg = bePlusGate(this.cfg, tl, beSims(), now);
+    if (this.bpOn != null && bg.on !== this.bpOn) this.ui.say('SIM', `🛟 정직한 본전선(BE+) ${bg.on ? '켬' : '끔'}: ${bg.why}`);
+    this.bpOn = bg.on;
   },
   // 🚧 업비트 선행 문턱 (시완, 0원): 회의 전에 늦었거나 질 확률 높은 신호는 거름. 통과·막힘 모두 30분 뒤 채점
   async upbitGate(ev, now = Date.now()) {

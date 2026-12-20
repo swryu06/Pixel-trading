@@ -146,9 +146,13 @@ export function coinProtect(done, market, now = Date.now(), P = PROTECT, off = {
 //  · 점검 뒤 최고가 추적 · 60분이면 정리. 손절은 위에서 언제든.
 //  돌려주는 값: target · scalptime(20분 점검 정리) · scalpmax(60분 정리) · trail(손절선 올림/점검 통과) · ''
 //  ran: 매도 회의가 목표가에서 "더 들고 가기"로 정함 → 목표가는 더 안 봄 · extendUntil: "5분 더 보기"
+// 🛟 BE+ (정직한 본전선): pos.beLvl(%)이 왕복 비용보다 높으면 본전선 = 산 값 × (1 + beLvl%) — 손절 매도가 실제로 밀리는 만큼 올린 선.
+//  이때만 선보다 BE_ARM 배 위에서 검 (걸자마자 팔리지 않게). pos.beLvl 이 없으면 예전 그대로 (왕복 비용 선, 추가 조건 없음)
+export const BE_ARM = 1.0015;
+export const beLine = (pos, cfg) => { const rt = roundTripPct(cfg), plus = pos.beLvl > rt + 1e-6; return { be: pos.entry * (1 + (plus ? pos.beLvl : rt) / 100), plus }; };
 export function scalpExit(pos, price, cfg, now = Date.now()) {
   if (price >= pos.target && !pos.ran) return 'target';
-  const age = now - pos.openedAt, be = pos.entry * (1 + roundTripPct(cfg) / 100);
+  const age = now - pos.openedAt, { be, plus } = beLine(pos, cfg), arm = plus ? be * BE_ARM : be;
   if (age >= (pos.maxMin || SCALP.maxMin) * 60e3) return 'scalpmax'; // ⭐ 고득점 매수는 방식에 따라 90분 (pos.maxMin)
   if (pos.checked) {
     pos.peak = Math.max(pos.peak || price, price);
@@ -160,9 +164,9 @@ export function scalpExit(pos, price, cfg, now = Date.now()) {
     if (price < pos.entry * (1 + (pos.keepPct ?? SCALP.keepPct) / 100)) return 'scalptime'; // ⭐ 점검 완화 방식이면 pos.keepPct = −0.1
     pos.checked = true; pos.peak = price;
     pos.trailPct = scalpTrail((pos.entry - pos.initStop) / pos.entry * 100);
-    pos.stop = Math.max(pos.stop, price >= be ? be : pos.stop, price * (1 - pos.trailPct / 100)); // 비용 전 수익이면 본전선은 아직 (걸면 바로 팔림)
+    pos.stop = Math.max(pos.stop, price >= arm ? be : pos.stop, price * (1 - pos.trailPct / 100)); // 비용 전 수익이면 본전선은 아직 (걸면 바로 팔림)
     return 'trail';
   }
-  if (price >= pos.entry + (pos.entry - pos.initStop) * (pos.beR ?? 1) && pos.stop < be) { pos.stop = be; return 'trail'; } // 🛟 본전 보호 시점 (기록으로 0.5R~1R 자동)
+  if (price >= Math.max(pos.entry + (pos.entry - pos.initStop) * (pos.beR ?? 1), plus ? arm : 0) && pos.stop < be) { pos.stop = be; return 'trail'; } // 🛟 본전 보호 시점 (기록으로 0.5R~1R 자동)
   return '';
 }
