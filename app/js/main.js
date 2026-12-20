@@ -47,6 +47,8 @@ import { taroPromoNow, taroCard } from './taropromo.js'; // 📈 민재 코드 �
 import { numCard, recalibrate } from './numbers.js'; // 🧮 숫자 재검사 카드 (읽기만)
 import { inspCard, inspRecal } from './inspect.js'; // 🔍 코드 검사팀 카드
 import { newNumsCard } from './newnums.js'; // 📊 새 숫자 카드 (읽기만)
+import { themeCard } from './themelane.js'; // 🧩 테마 동반 상승 카드
+import { ubCard } from './upticks.js'; // 🧾 업비트 체결 쏠림 (🚧 카드 업비트 칸)
 import { debateCard } from './debatestats.js'; // 🗣 숫자 토론 성적 카드 (읽기만)
 import { rescueCard, rescueRecal, RESCUE_MODES } from './rescue.js'; // 🔍 구조 매수 카드
 import { shortCard } from './shortshadow.js'; // 🩳 그림자 숏 (기록만)
@@ -196,6 +198,8 @@ let btBusy = false;
 // 🪝 추격 매수 대기 카드: 짝(바로 샀다면 vs 깊이마다 기다렸다면, 못 사면 0) · 지금 깊이 · 켜짐/쉼/근거 없음
 // 📰 뉴스 신호 카드: 기록만/켜짐 · 호재 묶음 성적 · 최근 기사 10건
 function renderNews() { const el = $('#newscard'); if (el) el.innerHTML = newsCard({ cfg: engine.cfg, names: engine.names || {} }); }
+// 🧩 테마 동반 상승 카드: 테마 목록 · 오늘 신호 · 채점 평균·승률 · t vs 기준 · 상태 (망가져도 다른 카드는 그대로)
+function renderTheme() { const el = $('#themecard'); if (!el) return; try { el.innerHTML = themeCard({ cfg: engine.cfg, names: engine.names || {} }); } catch (e) { el.innerHTML = `<p class="empty">테마 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
 function chaseHtml(c = engine.cfg) {
   const g = chaseGate(c), s = chaseStats(), cv = v => (v == null ? '—' : (v > 0 ? '+' : '') + v + '%');
   const dt = ms => new Date(ms).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', hourCycle: 'h23' });
@@ -880,6 +884,7 @@ function renderRecord() {
   renderBacktest(); renderAutopsy(); renderProtect();
   renderJobs(); renderChief(); // 📋 · 🧑‍💼
   renderNews(); // 📰
+  renderTheme(); // 🧩
   renderTaroPromo(); // 📈
   renderNum(); // 🧮
   renderInsp(); // 🔍
@@ -887,7 +892,7 @@ function renderRecord() {
   renderRescue(); renderShort(); // 🔍 구조 매수 · 🩳 그림자 숏
   renderDebate(); // 🗣
   const ugAll = ['upbit', 'binance', 'breakout'].map(k => [k, upGateStats(undefined, roundTripPct(engine.cfg), k)]), ugc = (x, nm) => `<div><span>${nm}</span><b class="${signCls(x.avg)}">${cav(x.avg)}</b><span>${x.n}건 · 호가·비용 빼고 남음 ${x.up ?? '—'}%${x.raw != null && x.raw !== x.avg ? ` · 체결가로는 ${cav(x.raw)}` : ''}</span></div>`;
-  $('#upgatecard').innerHTML = ugAll.map(([kk, ug]) => `<h3>${{ upbit: '📈 업비트 선행', binance: '🌏 바이낸스 선행' }[kk] || '⚡ 박스 돌파'}</h3>` + wideLine(kk) + (ug.pass.n + ug.block.n ? `<div class="grid3">${ugc(ug.pass, '통과 → 30분 뒤')}${ugc(ug.block, '막음 → 30분 뒤')}<div><span>채점 대기</span><b>${ug.wait}</b><span>건</span></div></div>`
+  $('#upgatecard').innerHTML = ugAll.map(([kk, ug]) => `<h3>${{ upbit: '📈 업비트 선행', binance: '🌏 바이낸스 선행' }[kk] || '⚡ 박스 돌파'}</h3>` + wideLine(kk) + (kk === 'upbit' ? (() => { try { return ubCard(undefined, roundTripPct(engine.cfg), engine.cfg); } catch { return ''; } })() : '') + (ug.pass.n + ug.block.n ? `<div class="grid3">${ugc(ug.pass, '통과 → 30분 뒤')}${ugc(ug.block, '막음 → 30분 뒤')}<div><span>채점 대기</span><b>${ug.wait}</b><span>건</span></div></div>`
     + (ug.reasons.length ? `<table class="sb"><tr><th>막은 이유</th><th>횟수</th><th>30분 뒤 (호가 뺌)</th></tr>${ug.reasons.map(x => `<tr><td>${esc(TAG_KO[x.k] || x.k)}</td><td>${x.n}</td><td class="${signCls(x.avg)}">${cav(x.avg)}</td></tr>`).join('')}</table>` : '')
     + `<p class="note">${ug.pass.n >= 10 && ug.block.n >= 10 ? (ug.block.avg < ug.pass.avg ? '✓ 막은 신호가 더 덜 올랐어요. 문턱이 제 역할을 해요.' : '△ 막은 신호가 오히려 더 올랐어요. 문턱이 좋은 신호를 놓치고 있을 수 있어요.') : '통과·막음 각각 10건부터 판단해요.'}<br>💱 호가 차이 기준: ${esc(spreadMaxOf(undefined, roundTripPct(engine.cfg), kk).why)}<br>🔓 결과로 풀린 기준: ${(w => w.length ? esc(w.join(' · ')) : '아직 없음 (그 이유 하나로만 막힌 신호가 15건 넘게 쌓이고, 비용 빼고도 플러스면 한 칸씩 풀림)')(gateLimits(undefined, roundTripPct(engine.cfg), kk).why)}</p>`
     : `<p class="empty">아직 채점된 신호가 없습니다${ug.wait ? ` (채점 대기 ${ug.wait}건)` : ''}.</p>`)).join('');
@@ -1059,6 +1064,7 @@ function fillForm() {
   f.elements.fastLane.value = String(c.fastLane !== false); // ⚡ 빠른 돌파 매수
   f.elements.newsWatch.value = String(c.newsWatch !== false); // 📰 뉴스 신호
   f.elements.fut5.value = String(c.fut5 !== false); f.elements.mcap.value = String(c.mcap !== false); // 📊 새 숫자 (기록만)
+  f.elements.themeLane.value = ['auto', 'shadow', 'off'].includes(c.themeLane) ? c.themeLane : 'auto'; // 🧩 테마 동반 상승
   f.elements.chiefReport.value = String(c.chiefReport !== false); // 🧑‍💼 실장 일일 보고
   f.elements.bePlus.value = String(c.bePlus !== false); // 🛟 BE+
   f.elements.ghostCost.value = String(c.ghostCost !== false); // 👻 유령 실제 비용
@@ -1112,6 +1118,7 @@ $('#settings').onsubmit = ev => {
   c.fastLane = f.elements.fastLane.value !== 'false'; // ⚡
   c.newsWatch = f.elements.newsWatch.value !== 'false'; // 📰
   c.fut5 = f.elements.fut5.value !== 'false'; c.mcap = f.elements.mcap.value !== 'false'; // 📊
+  { const v = f.elements.themeLane.value; c.themeLane = ['auto', 'shadow', 'off'].includes(v) ? v : 'auto'; } // 🧩
   c.chiefReport = f.elements.chiefReport.value !== 'false'; // 🧑‍💼
   c.bePlus = f.elements.bePlus.value !== 'false'; // 🛟 BE+
   c.ghostCost = f.elements.ghostCost.value !== 'false'; // 👻 유령 실제 비용

@@ -34,7 +34,7 @@ export const kstDay = ms => (fin(ms) ? new Date(ms + 9 * 3600e3).toISOString().s
 // ── ① 검사관 ────────────────────────────────────────────────────────────────
 // 숫자 묶음 (🧮 CATALOG 키): 차트 꼭대기 · 거래·체결 · 시장 · 남는 몫 · 직원 점수
 const EXT = ['r5', 'r15', 'r30', 'r60', 'atrMove', 'pos', 'rsi', 'vwap', 'box', 'upBars', 'ema', 'trend'];
-const FLOW = ['valX', 'volX', 'buy', 'buy1', 'pace', 'depth', 'mfi', 'obvS'];
+const FLOW = ['valX', 'volX', 'buy', 'buy1', 'pace', 'depth', 'mfi', 'obvS', 'ubBuy', 'ubPace']; // 🧾 업비트 체결 쏠림도 거래·체결 숫자
 const MKT = ['btc15', 'kgap', 'fund', 'oi', 'spread', 'noise20', 'oi5', 'oi30', 'tk5', 'ls5'];
 const VP = ['vpUp', 'vpGap'], CAP = ['mcapB', 'floatPct', 'fdvX']; // 📊 매물대 (남는 몫) · 시가총액·유통량
 const VALUE = ['rr', 'tpRoom', 'upLeft', 'bnLeft', 'wall', 'stopAtr', 'reMin', 'edge', 'knnEv', 'knnWin', 'mcEv'];

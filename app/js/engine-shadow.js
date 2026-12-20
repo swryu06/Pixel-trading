@@ -29,6 +29,7 @@ import { SPR, sprGate, driftGate, driftCheck, logDrift, driftDue, scoreDrift, sa
 import { CHASE, chaseTags, chaseCode, chaseDepth, chaseSure, chaseGate, logChase, chaseDue, scoreChase, saveChaseScore } from './entry.js'; // 🪝 추격 매수 → 눌림 대기
 import { addGhost, SPR_GHOST, costBias } from './autopsy.js';
 import { upGateCheck, logUpGate, dueUpGate, scoreUpGateOne, reasonTag, gateLimits } from './upgate.js';
+import { ubDaily } from './upticks.js'; // 🧾 업비트 체결 쏠림 (그림자 U 증명 · 카드에만)
 import { scalpFeatures } from './ta.js';
 import { runTune, exitSims, exitSimFor, saveExitSim, knOf, WHO_KO } from './tune.js';
 import { duelOf, logDuel, duelDue, scoreDuel, saveDuel } from './duel.js';
@@ -111,6 +112,7 @@ export const methods = {
   async shadowScore(now = Date.now()) {
     const rt = roundTripPct(this.cfg);
     await this.upGateScore(now).catch(() => {});
+    try { ubDaily(undefined, rt, now); } catch { /* 🧾 체결 쏠림 U 증명 확인 (하루 한 번 · 카드에만) */ }
     for (const e of confirmDue(now).slice(0, 3)) {
       const bars = normCandles(await this.api.candles(e.m, 1, 200, kstTo(Math.min(now, e.at + 130 * 60e3))));
       saveConfirmScore(e.at, e.m, scoreConfirm(e, bars, rt));
@@ -173,12 +175,15 @@ export const methods = {
     if (this.cfg.upGate === false) return true;
     const f = ev.focus[0], m = f.market;
     try {
+      if (ev.kind === 'upbit') this.ubtKick?.(m, now); // 🧾 업비트 체결 쏠림: 받기 시작만 (기다리지 않음 · 기록용)
       const [r1, r5, ob, fake] = await Promise.all([this.api.candles(m, 1, 120), this.api.candles(m, 5, 40), this.api.orderbook([m]).catch(() => []), fakeBreakout(this.api, m, now)]);
       const c1 = normCandles(r1), c5 = normCandles(r5);
       const bn = ev.kind === 'binance', src = bn ? this.bn : this.up;
       const g = upGateCheck({ lead: f.lead, fade: src?.fade(m, now), sf: scalpFeatures(c1, c5), c1, book: bookImbalance((ob || [])[0]), fake, rtPct: roundTripPct(this.cfg), kind: ev.kind, lim: gateLimits(undefined, roundTripPct(this.cfg), ev.kind) });
       const px = c1.at(-1)?.close || null;
-      logUpGate({ at: now, kind: ev.kind, m, name: f.name, px, ok: g.ok, tags: g.why.map(reasonTag), why: g.why, info: g.info, ...(f.w ? { w: 1 } : {}) }); // 📡 w: 넓힌 감시에서만 본 코인
+      const ub = this.ubtRowOf?.(m, now) || null; // 🧾 업비트 체결 쏠림 (30초 안 값 · 없으면 도착할 때 채움) — 문턱 판단엔 안 씀
+      logUpGate({ at: now, kind: ev.kind, m, name: f.name, px, ok: g.ok, tags: g.why.map(reasonTag), why: g.why, info: g.info, ...(f.w ? { w: 1 } : {}), ...(ub ? { ub } : {}) }); // 📡 w: 넓힌 감시에서만 본 코인
+      if (!ub) this.ubtLate?.(now, m);
       if (g.ok) { f.gate = g.info; return true; }
       const msg = `🚧 ${f.name} ${bn ? '바이낸스' : '업비트'} 신호, 문턱에서 막았어요: ${g.why.join(' · ')}. 회의 안 엽니다 (30분 뒤 맞았는지 채점).`;
       if (now - (this.upGateSaid || 0) > 5 * 60e3) { this.upGateSaid = now; this.ui.say('SIM', msg); } else this.log(msg);

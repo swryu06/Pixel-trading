@@ -22,6 +22,8 @@ import { rescueKit } from './rescue.js'; // 🔍 구조 매수
 import { shortKit } from './shortshadow.js'; // 🩳 그림자 숏 (기록만)
 import { debateSummary } from './debatestats.js'; // 🗣 숫자 토론
 import { newNumsKit } from './newnums.js'; // 📊 새 숫자 (매물대·MFI·OBV · 선물 5분 · 시총)
+import { themeKit } from './themelane.js'; // 🧩 테마 동반 상승
+import { ubKit } from './upticks.js'; // 🧾 업비트 체결 쏠림
 
 const cv = v => (v == null ? '—' : (v > 0 ? '+' : '') + v + '%');
 const kstDate = (ms = Date.now()) => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
@@ -57,6 +59,8 @@ export function kitRows(c, ctx = {}) {
     const log = S.load('newsLog', []), g = newsGate(log, S.load('newsGate', {})), st = g.st;
     return [g.on ? '✓ 켜짐' : '기록만', `기사 ${log.length}건 · 호재 ${st.n}묶음 30분 뒤 ${cv(st.mean)}${st.n ? ` (t ${st.t})` : ''}`];
   });
+  add('theme', '🧩 테마 동반 상승', () => themeKit(c)); // 영민: 같은 테마가 같이 오를 때 덜 오른 코인 (그림자 → 증명되면 회의만)
+  add('upticks', '🧾 업비트 체결 쏠림', () => ubKit(c)); // 하준: 업비트 선행 체결 사는 쪽 % · 속도 (기록·그림자만)
   add('beplus', '🛟 BE+ 본전선', () => {
     if (c.bePlus === false) return ['⚙ 끔', ''];
     const tl = J.trades(), g = bePlusGate(c, tl), bl = J.beLevel(c, tl, J.stopOver(c, tl));

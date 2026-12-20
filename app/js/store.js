@@ -19,7 +19,7 @@ export function load(key, fallback) {
 //  🚨 보유 기록(state)을 못 저장하면 storeIssue.stateFail → 새로 안 삼 (engine.block) + 알림
 export const SHRINK = ['console', 'meetings', 'asks', 'sellmeets', 'chiefLog']; // 🧑‍💼 실장 보고도 꽉 차면 오래된 것부터
 export const NEWEST_FIRST = new Set(['chiefLog']); // 최신이 맨 앞인 기록: 뒤(오래된 쪽)부터 줄임
-export const SHRINK_FLOOR = { preds: 800, simcal: 1000, newsLog: 150 }; // 📰 뉴스 신호 기록도 150건 밑으로는 안 줄임
+export const SHRINK_FLOOR = { preds: 800, simcal: 1000, newsLog: 150, themeLog: 150 }; // 📰 뉴스 신호 · 🧩 테마 동반 상승 기록도 150건 밑으로는 안 줄임
 export const SHRINK_CUT = 0.2, SHRINK_TRIES = 16;
 export const storeIssue = { quota: 0, stateFail: 0 };
 const KEEP_OLD = new Set(['state', 'settings', 'journal']);
@@ -160,6 +160,7 @@ export const DEFAULT_SETTINGS = {
   chiefReport: true,              // 🧑‍💼 실장 일일 보고: 근무 시간 첫 틱에 하루 한 번 수빈이 숫자로 보고 (Sonnet 1번 · 제안은 글로만, 설정은 안 바꿈)
   fut5: true,                     // 📊 헌재 5분 선물 숫자 (바이낸스 선물 미결제약정 5·30분 · 시장가 매수÷매도 · 롱숏): 회의 후보만 1분 캐시 · 기록만 (헌재 점수·매매는 안 바뀜)
   mcap: true,                     // 📊 시총·유통량 (CoinGecko 6시간마다 · 영민과 같은 요청 간격): 기록만 (매매는 안 바뀜)
+  themeLane: 'auto',              // 🧩 테마 동반 상승 (영민 · 코드 · AI 0원): auto = 같은 테마 코인이 같이 오를 때 덜 오른 코인을 그림자로 기록 → 비용 빼고 증명되면(20묶음·10일·t 기준·앞뒤 절반·2번 연속) ⚡스캘핑에서 바로 회의 (직접 안 삼 · 나빠지면 그림자로) · shadow = 기록·채점만 · off = 끔
   newsWatch: true,                // 📰 뉴스 신호: 새 코인 기사를 먼저 기록만 → 호재 기사 30분 뒤 성적이 비용 빼고 증명되면(묶음 20개↑ · t ≥ 2) 새 호재 기사에 바로 회의 (⚡스캘핑 · 사는 건 회의가 정함)
   wideWatch: true,                // 📡 업비트·바이낸스 선행 감시를 호가 좁은(문턱 기준 이하) · 시간당 3천만 원↑ 코인까지 넓힘 (넓힌 통과 신호 15건↑ 평균 손해면 3일 예전 목록 · 끄면 예전대로)
   fastLane: true,                 // ⚡ 빠른 돌파: 박스 위로 막 넘고 거래대금 3배↑면 그림자로 기록 · 65분 뒤 채점이 비용 빼고 확실히 +면 ⚡스캘핑 자동에서 작게 바로 삼 (끄면 감시·기록 안 함 = 예전대로)

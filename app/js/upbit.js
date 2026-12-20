@@ -21,14 +21,16 @@ export const SRC = {
   ticker: { direct: ms => `https://api.upbit.com/v1/ticker?markets=${ms.join(',')}`, relay: ms => `/upbit/ticker/${ms.join(',')}` },
   tickerW: { direct: ms => `https://api.upbit.com/v1/ticker?markets=${ms.join(',')}`, relay: ms => `/upbit/ticker/${ms.join(',')}` }, // 📡 넓힌 감시 코인 (같은 주소 · 실패해도 원래 감시는 안 쉬게 따로 셈, 서버 경로는 60개까지)
   notices: { direct: () => 'https://api-manager.upbit.com/api/v1/announcements?os=web&page=1&per_page=20&category=trade', relay: () => '/upbit/notices' },
+  ticks: { direct: m => `https://api.upbit.com/v1/trades/ticks?market=${encodeURIComponent(m)}&count=200`, relay: null }, // 🧾 업비트 체결 쏠림: 폰에서 바로만 (서버 경로 없음 · 못 받으면 10분 쉬고 '못 받음')
 };
 
 const route = new Map(), down = new Map();
 export function _resetUpbit() { route.clear(); down.clear(); }
+export const upDownUntil = kind => down.get(kind) || 0; // 그 자료를 쉬는 끝 시각 (최근 실패 · 0 이면 안 쉼)
 export async function upGet(kind, arg, cfg = {}, { fetchImpl = globalThis.fetch.bind(globalThis), now = Date.now() } = {}) {
   if ((down.get(kind) || 0) > now) throw new Error('잠시 쉼 (최근 실패)');
   const base = relayBase(cfg.relayIP), S = SRC[kind], ways = [['direct', S.direct(arg), {}]];
-  if (base) ways.push(['relay', base + S.relay(arg), { 'x-relay-key': cfg.relayKey || '' }]);
+  if (base && S.relay) ways.push(['relay', base + S.relay(arg), { 'x-relay-key': cfg.relayKey || '' }]); // relay 가 없는 자료(체결)는 폰에서 바로만
   if (route.get(kind) === 'relay') ways.reverse();
   const errs = [];
   for (const [how, url, headers] of ways) {

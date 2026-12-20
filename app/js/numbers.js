@@ -22,6 +22,7 @@ const r2 = v => (v == null || !fin(v) ? null : rnd(v, 2)), r3 = v => (v == null 
 // ── ① 숫자 목록 ─────────────────────────────────────────────────────────────
 // 후보(pick) 모양: sf(ta.js scalpFeatures) · sim(sim.js simScalpRef + knn) · tape(tape.js) · book(ta.js bookImbalance) · deriv(바이낸스 선물)
 //  · upbit/binance(engine-watch upbitInfo/binanceInfo) · kimchi · f(ta.js features) · ticker · vf(ta.js volFeatures) · d5(헌재 5분 선물) · mc(mcap.js 시총)
+//  · ubt(upticks.js 업비트 체결 쏠림 { buy, pace })
 // ctx: { parts(점수판 직원 점수), btc15(BTC 15분 %), btcK(BTC 김프 %), reMin(이 코인 판 지 몇 분 · 180분 넘으면 null) }
 const sfOf = p => p?.sf || {};
 const pxOf = p => num(p?.sf?.price) ?? num(p?.ticker?.price);
@@ -54,6 +55,8 @@ const DEFS = [
   D('buy', '3분 체결 중 시장가 매수', '%', 0, 'buy', 'flow', p => p?.tape?.buyPct),
   D('buy1', '1분 체결 중 시장가 매수', '%', 0, 'b1', 'flow', p => p?.tape?.buyPct1),
   D('pace', '체결 속도 (평소 대비)', '배', 1, 'pc', 'flow', p => p?.tape?.paceX),
+  D('ubBuy', '업비트 사는 체결 %', '%', 0, 'ubb', 'flow', p => p?.ubt?.buy), // 🧾 업비트 체결 쏠림 (최근 3분 · 사는 사람이 시장가로 산 금액 %)
+  D('ubPace', '업비트 체결 속도', '배', 1, 'ubp', 'flow', p => p?.ubt?.pace), // 🧾 최근 체결 속도 ÷ 200건 평균
   D('depth', '±1% 호가 두께 (매수÷매도)', '배', 2, 'dp', 'book', p => p?.tape?.depthRatio),
   D('spread', '호가 차이', '%', 3, 'spread', 'book', p => p?.book?.spreadPct),
   D('wall', '위 매도벽까지 거리', '%', 2, 'wl', 'book', p => p?.tape?.askWall?.distPct),

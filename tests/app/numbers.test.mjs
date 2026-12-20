@@ -16,6 +16,7 @@ const { riskInp, riskRows } = await import('../../app/js/codecrew.js');
 const { chaseRk, chaseRow } = await import('../../app/js/entry.js');
 const { fxOf } = await import('../../app/js/scorelearn.js');
 const { methods: watchMethods } = await import('../../app/js/engine-watch.js');
+const { ubOf } = await import('../../app/js/upticks.js'); // 🧾 업비트 체결 쏠림 (진짜 계산 함수)
 const read = f => readFileSync(new URL('../../app/' + f, import.meta.url), 'utf8');
 
 // ── 진짜 계산 함수로 만든 후보 (숫자 출처가 코드에 실제로 있는지) ─────────────
@@ -40,6 +41,7 @@ function realPick() {
     vf: volFeatures(c5),
     d5: parseD5(Array.from({ length: 7 }, (_, i) => ({ symbol: 'AUSDT', sumOpenInterest: String(1000 + i * 5), sumOpenInterestValue: String(1e6 + i), timestamp: now - (6 - i) * 300e3 })), [{ buySellRatio: '1.08', timestamp: now }], [{ longShortRatio: '1.9', timestamp: now }], now),
     mc: deriveRow(parseMarkets([{ id: 'a-coin', symbol: 'a', name: 'A', market_cap: 1.2e12, fully_diluted_valuation: 2.4e12, circulating_supply: 5e8, total_supply: 8e8, max_supply: 1e9 }])[0]),
+    ubt: ubOf(ticks, now), // 같은 체결 모양 (업비트 /v1/trades/ticks 와 빗썸 체결이 같은 칸)
   };
 }
 const CTX = { btc15: -0.12, btcK: 0.9, reMin: 42, parts: { TARO: 1, TC: 0.5, DIANA: -0.5, NOVA: 0, LEVI: -1, VIBE: 0.5, TAPE: 1.5, Q: 1.2 } };
@@ -80,6 +82,7 @@ test('🧮 숫자 출처: 진짜 계산 함수(시세·체결·호가·시완·�
   assert.equal(t.noise20, near.pNoise20);
   assert.equal(t.knnEv, +p.sim.knn.evCal.toFixed(2)); assert.equal(t.knnWin, p.sim.knn.pWinCal); assert.equal(t.edge, +(p.sim.knn.evCal - p.sim.knn.baseEv).toFixed(2));
   assert.equal(t.upLeft, 0.5); assert.equal(t.bnLeft, 0.5); assert.equal(t.kgap, 0.5); assert.equal(t.fund, 0.012); assert.equal(t.oi, 6.5); assert.equal(t.mcEv, 0.07);
+  assert.equal(t.ubBuy, p.ubt.buy); assert.equal(t.ubPace, p.ubt.pace); assert.ok(t.ubBuy > 0 && t.ubBuy < 100);
   assert.equal(t.btc15, -0.12); assert.equal(t.reMin, 42); assert.equal(t.sc_TAPE, 1.5); assert.equal(t.sc_Q, 1.2); assert.equal(t.sc_LEVI, -1);
 });
 

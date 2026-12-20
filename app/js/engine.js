@@ -52,6 +52,8 @@ import { numRk } from './numbers.js'; // 🧮 숫자 재검사 (점수판 기록
 import { mcapTick } from './mcap.js'; // 📊 시총·유통량 (6시간 캐시 · 기록만)
 import { methods as inspMethods } from './inspect.js'; // 🔍 코드 검사팀 (그림자 → 증명되면 거부권)
 import { methods as rescueMethods } from './rescue.js'; // 🔍 구조 매수 (문턱 아래 후보 · 그림자 → 증명되면 삼)
+import { methods as themeMethods } from './themelane.js'; // 🧩 테마 동반 상승 (그림자 → 증명되면 회의만)
+import { methods as ubtMethods } from './upticks.js'; // 🧾 업비트 체결 쏠림 (기록·그림자만)
 import { MIN_HOLD_MIN, PROBE_MULT, ADD, TIMING, REFLECT_POLL_MS, BOUNCE, bounceNeed, bounceStep, CREDIT, CALM, calmOf, NO_AGAIN_MIN, recentlyNo, waitPlan, timingOnly, HOT, LATE, BO_BAD_MULT, SCOUT, BTC_GUARD, BREAKER_WORD, CAUSE_WORD, uid, scalpMult, MODE_LABEL, EXIT_LABEL, unchanged, SCORE_SIZE, SPLIT, styleFields, REMEET, DANGER, FAST_STOP, trimWaits } from './engine-rules.js';
 export * from './engine-rules.js';
 
@@ -516,14 +518,16 @@ export class Engine {
     if (this.cfg.newsWatch !== false && !this.newsBusy) this.newsTick().catch(() => {});
     // 📊 시총·유통량 (6시간에 한 번 · 쪽마다 15초 넘게 띄움 · 영민과 같은 CoinGecko 간격 · 기다리지 않음 · 기록만 · ⚙ mcap)
     if (this.cfg.mcap !== false && !this.busy) { try { mcapTick({ keep: () => this.mcapKeep() }).catch(() => {}); } catch { /* 예전대로 */ } }
+    // 🧩 테마 동반 상승 (⚡스캘핑 · ⚙ themeLane, 기다리지 않음): 테마 목록(CoinGecko 20초에 하나 · 하루 한 번) · 1분 시세에서 신호 기록·채점 (AI 0원)
+    if (scalp && this.cfg.themeLane !== 'off' && !this.themeBusy) { try { this.themeTick().catch(() => {}); } catch { /* 예전대로 */ } }
     // 📢 업비트 공지 (1분마다) · 📈 업비트 선행 (⚡스캘핑, 15초마다). 공개 자료, AI 0원
     if (this.cfg.upbit !== false) {
       const now = Date.now();
       if (now - (this.lastNotice || 0) > UPBIT.noticeEverySec * 1e3) { this.lastNotice = now; await this.upbitNotices(now).catch(() => this.upbitEvents(now).catch(() => {})); } // 공지가 막히면 공식 마켓 목록으로
-      if (scalp && (free || this.st.positions.length) && now - (this.lastUp || 0) > UPBIT.everySec * 1e3) { this.lastUp = now; await this.upbitPoll(now, free).catch(() => {}); }
+      if (scalp && (free || this.st.positions.length) && now - (this.lastUp || 0) > UPBIT.everySec * 1e3) { this.lastUp = now; await this.upbitPoll(now, free).catch(() => {}); this.ubtTick?.(now); } // 🧾 업비트 체결 쏠림: 선행·회의 후보 체결 받기 시작만 (기다리지 않음 · 1분 3번)
       const ev = scalp && free && !this.busy && !this.st.pending ? this.upbitEarly(now) : null;
       if (ev && (ev.kind !== 'upbit' || await this.upbitGate(ev, now))) await this.earlyMeet(ev);
-    } else if (scalp && free && !this.busy && !this.st.pending && !this.down && !this.block(ph)) { const nw = this.newsEarly(Date.now()); if (nw) await this.earlyMeet(nw); } // 📰 업비트를 꺼도 뉴스 신호 회의는 그대로
+    } else if (scalp && free && !this.busy && !this.st.pending && !this.down && !this.block(ph)) { const nw = this.newsEarly(Date.now()) || this.themeEarly?.(Date.now()); if (nw) await this.earlyMeet(nw); } // 📰 업비트를 꺼도 뉴스 신호 · 🧩 테마 회의는 그대로
     // 🌊 시장 폭 (⚡스캘핑, 1분마다): 원화 코인 전체 시세 한 번에 (공개 API, AI 0원)
     if (scalp && this.cfg.breadth !== false && Date.now() - (this.lastBr || 0) > BREADTH.everySec * 1e3) { this.lastBr = Date.now(); await this.breadthPoll().catch(() => {}); }
     // 🌏 바이낸스 선행 (⚡스캘핑, 15초마다). 공개 시세, AI 0원. 회의 전 같은 시완 문턱을 거침
@@ -714,6 +718,7 @@ export class Engine {
       const ub = this.st.upBlock || {};
       snap.picks = snap.picks.filter(p => !(ub[p.market] > Date.now())); // 업비트 유의·종료 공지 코인은 회의에서 뺌
       if (this.cfg.upbit !== false) for (const p of snap.picks) { const u = this.upbitInfo(p.market); if (u) p.upbit = u; }
+      if (this.cfg.upbit !== false) this.ubtPick?.(snap.picks); // 🧾 업비트 체결 쏠림: 받아 둔 값은 바로 · 없으면 받기 시작만 (도착하면 후보에 붙음 · 회의는 안 기다림)
       if (this.cfg.binance !== false) for (const p of snap.picks) { const b = this.binanceInfo(p.market); if (b) p.binance = b; }
       // 🔁 재회의는 그 코인 하나만, 시완 보고(전단계) 없이 바로 회의실로
       const remeet = this.via === 'remeet';
@@ -1767,5 +1772,5 @@ export class Engine {
     this.save();
   }
 }
-Object.assign(Engine.prototype, watchMethods, shadowMethods, sellMethods, fastMethods, surgeMethods, newsMethods, chiefMethods, inspMethods, rescueMethods);
+Object.assign(Engine.prototype, watchMethods, shadowMethods, sellMethods, fastMethods, surgeMethods, newsMethods, chiefMethods, inspMethods, rescueMethods, themeMethods, ubtMethods);
 export { roundTripPct };

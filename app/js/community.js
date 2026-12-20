@@ -15,11 +15,26 @@ const cache = { fng: null, trend: null, coin: new Map(), ids: new Map() };
 export const cgGate = { last: 0, until: 0 };
 async function getJSON(url, fetchImpl) {
   const cg = url.startsWith(CG);
-  if (cg) cgGate.last = Date.now();
+  if (cg) { cgGate.last = Date.now(); cgLast = Date.now(); } // 🦎 📊 시총 · 🧩 테마 목록과 같은 간격
   const r = await fetchImpl(url, { cache: 'no-store', signal: AbortSignal.timeout(8000) });
   if (!r.ok) { if (cg && r.status === 429) cgGate.until = Date.now() + 2 * 60e3; throw new Error(`HTTP ${r.status}`); }
   return r.json();
 }
+// 🧩 CoinGecko 공용 간격 (무료 한도 ≈ 1분에 몇 번): 회의 때 영민이 부른 것 · 테마 목록 받기 모두 마지막 부른 시각을 같이 씀
+//  cgFree: 마지막 CoinGecko 요청 뒤 CG_GAP_MS 지났나 · cgJSON: 간격이 안 됐으면 부르지 않고 null (기다리지 않음) · 됐으면 부르고 시각을 남김
+export const CG_BASE = CG, CG_GAP_MS = 20e3;
+let cgLast = 0;
+export const cgLastAt = () => cgLast;
+export const cgFree = (now = Date.now()) => !(now - cgLast < CG_GAP_MS) || cgLast > now + 60e3; // 시계가 뒤로 갔으면(폰 시간 바뀜) 막지 않음
+export async function cgJSON(path, fetchImpl = globalThis.fetch.bind(globalThis), now = Date.now()) {
+  if (!cgFree(now)) return null;
+  cgLast = now;
+  const r = await fetchImpl(CG + path, { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(8000) });
+  cgLast = Math.max(cgLast, now);
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+export function _resetCg() { cgLast = 0; }
 const fresh = (x, ttl, now) => x && now - x.at < ttl;
 
 export async function fearGreed(fetchImpl, now = Date.now()) {
