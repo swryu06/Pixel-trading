@@ -3,6 +3,7 @@ import { Anthropic } from '../vendor/anthropic.mjs';
 
 // $/백만 토큰 (입력, 출력). 웹 검색은 1,000회당 약 $10 (추정).
 export const PRICES = {
+  'claude-fable-5-2': [8, 40], // 🧠 승우(최종 결정) 업그레이드용: 가장 똑똑함, Opus 의 2배 값. 생각은 늘 켜짐(끌 수 없음)
   'claude-opus-5-5': [4, 20],
   'claude-sonnet-5-5': [2, 10],
   'claude-haiku-5-5': [0.1, 0.5],
@@ -17,7 +18,13 @@ export function blockedFrom(msg) {
 }
 
 // 💾 캐시 값: 읽기는 Opus·Sonnet 5.5가 입력값의 5%, 그 밖 10%. 저장은 5분짜리 1.25배, 1시간짜리 2배. 📦 Batch(늦게 받기)는 전부 반값
-export const cacheReadX = model => /^claude-(opus|sonnet)-5-5/.test(model) ? 0.05 : 0.1;
+export const cacheReadX = model => /^claude-fable-5-2/.test(model) ? 0.025 : /^claude-(opus|sonnet)-5-5/.test(model) ? 0.05 : 0.1; // Fable 캐시 읽기 $0.20 (입력 $8 의 2.5%)
+// 🧠 Fable 은 같은 effort 에서 더 오래 생각함 → 스캘핑 결재가 늦지 않게 한 단계 낮춰 보냄 (Opus high ≈ Fable medium)
+export const FABLE_STEP = { max: 'high', xhigh: 'high', high: 'medium' };
+export const isFable = model => /^claude-fable/.test(model || '');
+// 🧠 Fable 을 이 API 키로 못 쓰는 경우(데이터 보관 조건·권한 등 400): 이번 실행 동안 Opus 로 대신
+export const FABLE_BACKUP = 'claude-opus-5-5';
+export const fableUnavailable = e => [400, 403, 404].includes(e?.status) && /fable|retention|zero.data|not available|not.found|access|permission/i.test(e?.message || '') && !/credit balance/i.test(e?.message || '');
 export function costUSD(model, u = {}, batch = false) {
   const [pi, po] = PRICES[model] || PRICES['claude-opus-5-5'];
   const cc = u.cache_creation, w1h = cc?.ephemeral_1h_input_tokens || 0;
@@ -86,15 +93,18 @@ export class LLM {
     return { system: sys, messages: [{ role: 'user', content }], hot };
   }
   modelFor(who, tier, force) {
-    return (PRICES[force] ? force : '') || (PRICES[this.agentModels[who]] ? this.agentModels[who] : '') || (tier === 'collect' && this.collectModel) || this.model;
+    const m = (PRICES[force] ? force : '') || (PRICES[this.agentModels[who]] ? this.agentModels[who] : '') || (tier === 'collect' && this.collectModel) || this.model;
+    return isFable(m) && this.fableBad ? FABLE_BACKUP : m;
   }
   // schema 가 있으면 JSON 으로 받습니다. tools 가 있으면(웹 검색) 텍스트로 받습니다.
   // who: 직원 이름. ⚙에서 직원별로 고른 모델이 있으면 그걸 씁니다 (자료 수집 직원만)
   async ask({ system, user, schema, effort = 'medium', tools, maxTokens = 16000, tier, who, model: force, noThink = false, shared = '' }) {
-    const model = this.modelFor(who, tier, force);
+    let model = this.modelFor(who, tier, force);
     if (!this.client) throw new Error('Claude API 키가 없습니다');
+    const effort0 = effort;
+    if (isFable(model)) effort = FABLE_STEP[effort] || effort;
     const built = this.build(system, user, Date.now(), shared), messages = built.messages; system = built.system;
-    const output_config = { effort };
+    let output_config = { effort };
     if (schema) output_config.format = { type: 'json_schema', schema };
     let res, usd = 0, outUSD = 0; const tok = {}; const sources = []; const searchErrors = [];
     for (let i = 0; i < 5; i++) {
@@ -107,10 +117,15 @@ export class LLM {
       });
       try { res = await withNetRetry(req, this.netWaits); }
       catch (e) {
+        if (isFable(model) && fableUnavailable(e) && !blockedFrom(e.message).length) { // 🧠 Fable 을 못 씀 → 이번 실행 동안 Opus 로 (같은 요청 한 번 더)
+          this.fableBad = String(e.message || e).slice(0, 120); model = FABLE_BACKUP; output_config = { ...output_config, effort: effort0 };
+          res = await withNetRetry(req, this.netWaits);
+        } else {
         const bad = e?.status === 400 ? blockedFrom(e.message) : [];
         if (!bad.length) throw e;
         bad.forEach(d => BLOCKED_DOMAINS.add(d)); // 막힌 사이트는 빼고 한 번 더
         res = await withNetRetry(req, this.netWaits);
+        }
       }
       usd += costUSD(res.model || model, res.usage);
       outUSD += (res.usage?.output_tokens || 0) / 1e6 * (PRICES[res.model] || PRICES[model] || PRICES['claude-opus-5-5'])[1];
