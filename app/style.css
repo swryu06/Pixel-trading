@@ -73,6 +73,7 @@ main{max-width:560px;margin:auto;padding:10px}
 .card h3{margin:12px 0 6px;font-size:14px}
 .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .grid3 div{background:#0b0f22;padding:8px;text-align:center}.grid3 span{display:block;color:var(--mute);font-size:12px}.grid3 b{font-weight:400;font-size:16px}
+#today>div{container-type:inline-size}#today b{word-break:keep-all}
 .row{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:2px dashed #2e3668;font-size:14px;align-items:center;flex-wrap:wrap}
 .row:last-child{border-bottom:0}
 .row button{background:var(--up);color:#fff;border:2px solid var(--line);padding:6px 10px;min-height:40px;cursor:pointer}

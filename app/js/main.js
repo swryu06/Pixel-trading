@@ -441,13 +441,29 @@ function renderVerdict() {
 }
 
 const soldDraft = {};
+// 💰 자산 칸: 실전은 빗썸 실제 계좌(원화 + 가진 코인 전부를 지금 가격으로, 1분마다), 못 읽으면 앱 몫(맡긴 돈 + 누적 손익 + 평가 손익)
+function assetCells(e) {
+  if (e.cfg.mode === 'dry') return [['자산(가상)', `<b>${won(e.equity())}</b>`], ['가상 현금', `<b>${won(e.st.cash ?? e.cfg.capitalKRW)}</b>`]];
+  const a = e.acctFresh?.();
+  if (a) return [[`빗썸 자산${a.est ? '*' : ''}`, `<b>${won(a.total)}</b>`], ['원화', `<b>${won(a.krw)}</b>`]];
+  return [['자산(추정)', `<b>${won(e.appEquity())}</b>`], ['원화', `<b>${e.cfg.mode === 'live' ? '확인 중' : '—'}</b>`]];
+}
+// 📈 누적 칸 (날짜가 바뀌어도 안 돌아감): 이 모드로 지금까지 앱이 낸 손익 · 거래 수 · 승률 · 시작일
+function cumCells(e) {
+  const c = e.cumOf();
+  const since = c.since ? new Date(Date.parse(c.since) + 9 * 3600e3).toISOString().slice(5, 10).replace('-', '/') : '—';
+  return [['누적 손익', `<b class="${signCls(c.pnl)}">${won(c.pnl)}</b>`], ['누적 거래', `<b>${c.n}건${c.n ? ` · 승률 ${Math.round(c.win / c.n * 100)}%` : ''}</b>`], ['누적 시작', `<b>${since}</b>`]];
+}
+// 📱 좁은 아이폰: 띄어쓰기 없는 긴 숫자(빗썸 자산 1억↑ 등)는 칸 너비에 맞춰 글자를 줄임 (칸 밖으로 안 나가게)
+const fitB = v => { const t = v.replace(/<[^>]*>/g, ''); return t.length >= 9 && !/\s/.test(t) ? v.replace('<b', `<b style="font-size:min(16px,calc(100cqi / ${(t.length * 0.6).toFixed(1)}))"`) : v; };
 function renderTrade(e) {
   renderVerdict();
   const st = e.st, ur = e.unrealized();
   $('#today').innerHTML = [
     ['실현 손익', `<b class="${signCls(st.day.realized)}">${won(st.day.realized)}</b>`], ['평가 손익', `<b class="${signCls(ur)}">${won(ur)}</b>`], ['오늘 매수', `<b>${st.day.trades} / ${e.cfg.maxTradesPerDay}</b>`],
-    ['자산(추정)', `<b>${won(e.equity())}</b>`], ['가상 현금', `<b>${e.cfg.mode === 'dry' ? won(st.cash ?? e.cfg.capitalKRW) : '—'}</b>`], ['AI 비용', `<b>${won(st.day.aiKRW)}</b>`],
-  ].map(([k, v]) => `<div><span>${k}</span>${v}</div>`).join('');
+    ...assetCells(e), ['AI 비용', `<b>${won(st.day.aiKRW)}</b>`],
+    ...cumCells(e),
+  ].map(([k, v]) => `<div><span>${k}</span>${fitB(v)}</div>`).join('');
   const typing = document.activeElement?.matches?.('#positions input'); // 판 가격 입력 중이면 다시 그리지 않음
   if (!typing) $('#positions').innerHTML = st.positions.map(p => {
     const px = e.prices[p.market] || p.entry, pct = (px / p.entry - 1) * 100;
@@ -654,7 +670,7 @@ function renderRecord() {
     good: `🎯 ✓ 기준을 넘은 후보가 미달보다 ${cav(bd.gap)} 더 올랐어요. 토론 전 점수를 믿을 만해요.`,
     flat: `🎯 △ 기준을 넘어도 미달과 결과가 비슷해요 (차이 ${cav(bd.gap)}). 점수만으로는 못 가려내니 토론·판정이 중요해요.`,
     bad: `🎯 ✗ 기준을 넘은 후보가 오히려 덜 올랐어요 (차이 ${cav(bd.gap)}). 아래 🎓 직원 순위 실력에서 누가 거꾸로 맞히는지 보세요 (이 표는 시점이 섞여 시장 흐름도 섞여 있어요).` }[bd.trust]}${bd.r != null ? `<br>점수↔수익 상관 ${bd.r} (0이면 무관, 코인에선 0.1만 넘어도 쓸 만한 편) · 채점 ${bd.n}건` : ''}<br>${engine.cfg.strongBonus === false ? '가산점 꺼짐 (⚙)' : esc(bd.why)}</p>${xrHtml()}${rankHtml()}` : '<p class="empty">아직 점수가 기록된 회의가 채점되지 않았습니다 (스캘핑은 회의 1시간 뒤 채점).</p>';
-  const hc = J.hodlCompare(engine.equity(), engine.prices['KRW-BTC'] || engine.st.watch?.btc);
+  const hc = J.hodlCompare(engine.hodlEq(), engine.prices['KRW-BTC'] || engine.st.watch?.btc);
   $('#hodlcard').innerHTML = hc ? `<div class="grid3"><div><span>내 자산</span><b class="${signCls(hc.myPct)}">${cav(hc.myPct)}</b><span>${won(hc.eq0)} → ${won(hc.eqNow)}</span></div><div><span>비트코인만</span><b class="${signCls(hc.btcPct)}">${cav(hc.btcPct)}</b><span>지금이면 ${won(hc.hodl)}</span></div><div><span>차이</span><b class="${signCls(hc.diff)}">${won(hc.diff)}</b><span>${hc.diff >= 0 ? '스캘핑이 이김' : '존버가 이김'}</span></div></div><p class="note">기준: ${esc(new Date(Date.parse(hc.since) + 9 * 3600e3).toISOString().slice(0, 16).replace('T', ' '))} (${esc(ML(hc.mode))})</p>` : '<p class="empty">첫 분석 때 기준을 잡아요.</p>';
   const qs = J.quickStops(mode);
   $('#quickcard').innerHTML = qs.all.n ? `<p class="note">전체 ${qs.all.n}건 중 10분 안 손절 ${qs.all.q}건 (${qs.all.rate}%)</p><table class="sb"><tr><th>살 때 상황</th><th>건수</th><th>10분 안 손절</th><th>평균</th></tr>${qs.rows.map(r => `<tr><td>${r.danger ? '⚠ ' : ''}${esc(r.label)}</td><td>${r.n}</td><td>${r.rate ?? '—'}%</td><td class="${signCls(r.avg)}">${cav(r.avg)}</td></tr>`).join('')}</table>${qs.danger.length ? `<p class="note">⚠ 이 상황에서 살 땐 절반 크기${engine.cfg.dangerSize === false ? ' (⚙에서 꺼짐)' : ''}</p>` : ''}` : '<p class="empty">아직 거래가 없습니다.</p>';

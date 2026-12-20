@@ -48,6 +48,8 @@ export function zenNope(res, remeet = false, st = null) {
 }
 // 💸 수수료 못 넘는 매수 막기: 목표 수익 − 왕복 비용(수수료·밀림·호가 차이)이 minNet% 안 되면 '이겨도 거의 안 남음'
 export const FEE_GATE = { minNet: 0.1 };
+// 💰 화면의 빗썸 실제 자산: 1분마다 읽고, 10분 넘게 못 읽으면 앱 몫 자산(추정)으로 보여 줌
+export const ACCT = { ms: 60e3, freshMs: 10 * 60e3 };
 export function feeGate(targetPct, rt) {
   if (!Number.isFinite(+targetPct) || !Number.isFinite(+rt)) return '';
   const net = +(targetPct - rt).toFixed(2);
@@ -158,6 +160,64 @@ export class Engine {
     return this.cfg.mode !== 'dry' ? this.cfg.capitalKRW + this.unrealized() + this.st.day.realized : cash + held;
   }
   unrealized() { return this.st.positions.reduce((s, p) => s + (p.qty * (this.prices[p.market] || p.entry) * (1 - this.cfg.feePct / 100) - p.cost), 0); }
+  // 📈 누적 손익 (모드별, 날짜가 바뀌어도 안 돌아감): 거래 일지는 1000건만 남기므로 따로 더해 둠. 처음엔 일지에서 채움
+  cumOf(mode = this.cfg.mode) {
+    const c = this.st.cum || (this.st.cum = {});
+    if (!c[mode]) {
+      const ts = J.trades().filter(t => t.mode === mode && Number.isFinite(t.pnl));
+      c[mode] = { pnl: ts.reduce((a, t) => a + t.pnl, 0), n: ts.length, win: ts.filter(t => t.pnl > 0).length, since: ts[0]?.at || null };
+    }
+    return c[mode];
+  }
+  addCum(t) {
+    const c = this.cumOf(t.mode);
+    if (!Number.isFinite(t.pnl)) return;
+    c.pnl += t.pnl; c.n++; if (t.pnl > 0) c.win++; c.since ||= t.at;
+    S.saveState(this.st); // 일지에 적기 전에 저장 (그 사이 앱이 꺼져도 누적에서 안 빠짐)
+  }
+  // 들고 있는 코인 평가 손익 + 절반 먼저 판 손익 (그 모드 것만). 절반 판 손익은 거래가 끝나야 누적에 들어가서 그전엔 여기서 셈
+  openPnl(mode = this.cfg.mode) { return this.st.positions.filter(p => (p.mode || this.cfg.mode) === mode).reduce((s, p) => s + p.qty * (this.prices[p.market] || p.entry) * (1 - this.cfg.feePct / 100) - p.cost + (p.partPnl || 0), 0); }
+  // 📈 앱 몫 자산: 맡긴 돈 + 앱 거래 손익 누적 + 들고 있는 코인 평가 손익 (가상은 가상 잔고 그대로). 화면·존버 비교용 (매매 크기는 equity())
+  appEquity() { return this.cfg.mode === 'dry' ? this.equity() : this.cfg.capitalKRW + this.cumOf().pnl + this.openPnl(); }
+  // 📊 존버 비교용 내 자산: 기준을 잡은 뒤 앱 거래 손익만 더함 → 입출금·직접 산 코인에 안 흔들림
+  //  기준 때 들고 있던 코인 평가 손익(op0)은 그 거래가 끝나면 누적에 들어가므로 뺌 (두 번 세지 않게)
+  hodlEq(h = S.load('hodl', null)) {
+    if (!h) return this.equity();
+    const m = h.mode || this.cfg.mode;
+    if (m === 'dry') return this.cfg.mode === 'dry' ? this.equity() : this.st.cash ?? this.cfg.capitalKRW; // 가상 기준점인데 지금 실전이면 멈춰 둔 가상 잔고
+    const c = this.cumOf(m);
+    if (!Number.isFinite(h.cum0)) { // 예전 기준점: 기준 뒤 거래를 일지에서 빼서 그때의 누적을 거꾸로 구함
+      const after = J.trades().filter(t => t.mode === m && t.at > h.at && Number.isFinite(t.pnl)).reduce((a, t) => a + t.pnl, 0);
+      h.cum0 = c.pnl - after; S.save('hodl', h);
+    }
+    return h.eq + (c.pnl - h.cum0) + this.openPnl(m) - (h.op0 || 0);
+  }
+  // 📊 존버 비교 기준점: 지금 자산 · 비트코인 가격 (실전은 그때 누적 손익 · 들고 있던 코인 평가 손익도)
+  hodlBase(btc, at = new Date().toISOString()) { return { at, eq: Math.round(this.appEquity()), btc, mode: this.cfg.mode, ...(this.cfg.mode !== 'dry' ? { cum0: this.cumOf().pnl, op0: Math.round(this.openPnl()) } : {}) }; }
+  // 💰 빗썸 실제 자산 (실전, 1분마다, 화면용): 원화(주문에 묶인 것 포함) + 가진 코인 전부 × 지금 가격 (가격을 모르면 평균 매수가)
+  //  대표님이 직접 산 코인도 포함한 계좌 전체. 매매 크기·손실 한도 계산엔 쓰지 않음
+  async acctSnap(now = Date.now()) {
+    if (this.cfg.mode !== 'live') return null;
+    const acc = await this.api.accounts();
+    if (!Array.isArray(acc)) return null;
+    const amt = a => (+a.balance || 0) + (+a.locked || 0);
+    const krw = amt(acc.find(a => a.currency === 'KRW') || {});
+    const coins = acc.filter(a => a.currency && a.currency !== 'KRW' && amt(a) > 0).map(a => ({ m: `KRW-${a.currency}`, q: amt(a), avg: +a.avg_buy_price || 0 }));
+    // 앱이 보유 감시 중인 코인 가격만 최신 (나머지 this.prices는 예전에 팔고 난 뒤 멈춘 값일 수 있어 다시 읽음)
+    const watched = m => this.prices[m] > 0 && this.st.positions.some(p => p.market === m);
+    const px = {}, need = coins.map(c => c.m).filter(m => !watched(m));
+    const put = ts => { if (Array.isArray(ts)) for (const t of ts) if (+t?.trade_price > 0) px[t.market] = +t.trade_price; };
+    if (need.length) {
+      const all = await this.api.ticker(need).catch(() => null);
+      if (Array.isArray(all)) put(all); else for (const m of need.slice(0, 20)) put(await this.api.ticker(m).catch(() => null)); // 상장 폐지 코인 하나 때문에 전부 못 읽지 않게
+    }
+    let coin = 0, est = 0;
+    for (const c of coins) { const p = watched(c.m) ? this.prices[c.m] : px[c.m] || (this.prices[c.m] > 0 ? this.prices[c.m] : 0); if (p > 0) coin += c.q * p; else if (c.avg > 0) { coin += c.q * c.avg; est++; } else est++; }
+    this.st.acct = { at: now, krw: Math.round(krw), coin: Math.round(coin), total: Math.round(krw + coin), n: coins.length, ...(est ? { est } : {}) };
+    this.save();
+    return this.st.acct;
+  }
+  acctFresh(now = Date.now()) { const a = this.st.acct; return this.cfg.mode === 'live' && a && now - a.at <= ACCT.freshMs ? a : null; }
 
   rollDay() {
     const d = this.ph().kst.date;
@@ -394,6 +454,7 @@ export class Engine {
     }
     // 💾 실전: 1분마다 결과를 모르는 주문 정리 + 잔고와 앱 기록 비교 (알림만)
     if (this.cfg.mode === 'live' && Date.now() - (this.lastBalCheck || 0) > RECON.checkMs) { this.lastBalCheck = Date.now(); await this.balanceCheck().catch(() => {}); }
+    if (this.cfg.mode === 'live' && Date.now() - (this.lastAcct || 0) > ACCT.ms) { this.lastAcct = Date.now(); await this.acctSnap().catch(() => {}); } // 💰 화면의 빗썸 자산
     // 오토 모드 종료 조건
     const au = this.st.auto;
     if (au?.on) {
@@ -589,7 +650,7 @@ export class Engine {
       // 급변 감시용: 이번에 훑어본 코인 가격 (다음 정기 분석 전에 급등하면 회의를 앞당김)
       this.st.watch = { at: Date.now(), coins: (snap.sim || []).filter(s => s.price).map(s => ({ m: s.market, name: s.name, px: s.price, atr: s.atr || 1, ...(s.boxHi ? { hi: s.boxHi } : {}) })), btc: snap.market?.btcKRW || this.prices['KRW-BTC'] || null };
       // 📊 존버 비교 기준점: 처음 한 번 (지금 자산 · 비트코인 가격). 기록 초기화 때 다시 잡음
-      if (this.st.watch.btc && !S.load('hodl', null)) S.save('hodl', { at: new Date().toISOString(), eq: Math.round(this.equity()), btc: this.st.watch.btc, mode: this.cfg.mode });
+      if (this.st.watch.btc && !S.load('hodl', null)) S.save('hodl', this.hodlBase(this.st.watch.btc));
       const simAt = new Date().toISOString();
       // SIM 성적표: 통과(UP)와 탈락(SKIP)을 모두 기록해 4시간 뒤 비교 (탈락은 기대 수익 높은 8개까지만)
       if (snap.scalpRef) J.recordSimScalp(snap, simAt); // ⚡ 스캘핑: 시완 참고 자료(추천 손절·흔들림 확률)를 30분 뒤 실제 움직임으로 채점
@@ -1483,7 +1544,8 @@ export class Engine {
         opened: new Date(pos.openedAt).toISOString(), stopPct0: pos.initStop ? +((1 - pos.initStop / pos.entry) * 100).toFixed(2) : null, targetPct0: pos.target ? +((pos.target / pos.entry - 1) * 100).toFixed(2) : null, ...(pos.exitStyle ? { exitStyle: pos.exitStyle } : {}), ...(pos.splitDone ? { split: true } : {}),
         ...(pos.px0 ? { px0: pos.px0, t0: pos.t0, ...(pos.dipD ? { dipD: pos.dipD } : {}) } : {}), ...(pos.sp0 ? { sp0: pos.sp0, tp0: pos.tp0 } : {}), ...(pos.nml ? { nml: pos.nml } : {}), ...(pos.kn ? { kn: pos.kn, planSrc: pos.planSrc } : {}), ...(pos.outs ? { outs: [...pos.outs, [Date.now(), +f.avg, +f.qty]] } : {}),
         ...(pos.meas || {}), ...(pos.wsPeak > 0 && pos.entry > 0 ? { wsPk: +((pos.wsPeak / pos.entry - 1) * 100).toFixed(2) } : {}), ...(pos.ran ? { ran: true } : {}) }; // 🔬 부검 기준 (눌림 전 값 · 넓히기 전 손절 · 회의가 팔려던 값) · 📏 측정 (체결 순간 호가 차이 · 회의→체결 차이 · 빠른 감시 최고가)
-      if (!f.gone) { J.logTrade(trade); J.scoreLessons(pos.lessonIds, trade.pct); }
+      if (!f.gone) { this.addCum(trade); J.logTrade(trade); J.scoreLessons(pos.lessonIds, trade.pct); }
+      else if (pos.partPnl) this.addCum({ at: trade.at, mode: pos.mode, pnl: Math.round(pos.partPnl) }); // 절반 판 뒤 나머지가 계좌에 없음: 앱이 이미 판 절반 손익은 누적에 남김
       if (!f.gone) this.reviewMaybe().catch(e => this.log(`복기 회의 오류: ${e.message}`));
       if (!f.gone) try { this.tuneMaybe(); } catch (e) { this.log(`자동 조정 오류: ${e.message}`); } // 📚 새 거래가 쌓였으면 승우 복기 회의
       if (!f.gone && this.cfg.tradeReflect === true && this.llm.ready && this.st.day.aiKRW < this.cfg.aiDailyBudgetKRW) { // 거래마다 교훈 한 줄 (예전 방식, 기본 끔: 복기 회의로 대체)
@@ -1515,7 +1577,13 @@ export class Engine {
     this.ui.say('ACE', '💳 충전 확인! AI 회의를 다시 시작합니다.');
   }
   toggleKill() { this.st.kill = !this.st.kill; this.save(); this.ui.say('GUARD', this.st.kill ? '긴급정지! 신규 매수를 멈춥니다. 보유분 손절·정리는 계속 지킵니다.' : '긴급정지를 풀었습니다.'); }
-  resetDry() { this.st = structuredClone(S.DEFAULT_STATE); S.save('journal', J.trades().filter(t => t.mode !== 'dry')); this.save(); }
+  resetDry() {
+    const cum = { ...this.st.cum }; delete cum.dry; // 실전·직접 누적은 그대로 (일지는 1000건만 남아 다시 채우면 줄어듦)
+    this.st = structuredClone(S.DEFAULT_STATE); this.st.cum = cum;
+    S.save('journal', J.trades().filter(t => t.mode !== 'dry'));
+    if (S.load('hodl', null)?.mode === 'dry') S.save('hodl', null); // 📊 가상 기준점도 다시 잡음 (가상 잔고가 처음으로 돌아가서)
+    this.save();
+  }
 }
 Object.assign(Engine.prototype, watchMethods, shadowMethods, sellMethods);
 export { roundTripPct };
