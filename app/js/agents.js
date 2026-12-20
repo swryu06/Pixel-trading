@@ -83,7 +83,9 @@ export function preamble(name, ctx) {
     c.schedule.always
       ? `지금은 '시간 제한 없음' 모드라 반납 시각이 없습니다. 보유는 몇 시간이며, 시간 손절·추적 손절이 끝냅니다. 대표님이 폰을 자주 못 보니 결재가 늦을 수 있고, 몇 시간 안에 닿을 계획만 세우세요.`
       : `대표님은 군 복무 중이라 폰을 쓸 수 있을 때만 거래합니다. 정해진 시각에 끝나며, 끝나기 ${c.schedule.flattenMin}분 전에 모든 코인을 팝니다.` + dyn(`오늘은 한국 시간 ${ctx.window} 까지이고, 지금 남은 시간은 ${ctx.minutesLeft}분입니다.`),
-    `왕복 수수료는 약 ${(c.feePct * 2 + slipPct(c) * 2).toFixed(2)}% 입니다. 이보다 작게 움직일 거래는 의미가 없습니다.`,
+    // 💾 고정 지시문엔 설정값만 (배운 미끄러짐은 체결마다 바뀌어 1시간 캐시를 깸 → 바뀌는 부분(dyn)으로)
+    `왕복 수수료는 약 ${((c.feePct + c.slippagePct) * 2).toFixed(2)}% 입니다. 이보다 작게 움직일 거래는 의미가 없습니다.`
+      + (slipPct(c) > c.slippagePct ? dyn(`실제 체결로 배운 왕복 비용(수수료+체결 밀림)은 지금 약 ${(c.feePct * 2 + slipPct(c) * 2).toFixed(2)}% 입니다. 이보다 작게 움직일 거래는 의미가 없습니다.`) : ''),
     `주어진 데이터에 없는 숫자는 지어내지 마세요. 근거를 말할 때는 [T1], [N2] 같은 근거 ID를 붙이세요. 데이터가 부족하면 부족하다고 말하세요.`,
     `한국어 존댓말로, 사무실 동료에게 말하듯 짧고 쉽게 씁니다. 대표님 화면에 뜨는 summary(말풍선)는 결론만 한 문장, 40자 안팎으로 쓰세요. 근거 ID·숫자 나열은 summary 말고 다른 칸(evidence·view 등)에 넣습니다.`,
     BRIEF_ALL + (BRIEF[name] ? ' ' + BRIEF[name] : ''),
@@ -390,6 +392,15 @@ function lessonsText(lessons) {
 export const CLOSE_MARGIN = 0.5; // 점수가 기준~기준+0.5 면 경계선이라 토론 한 판 더 (예전 +1: 2.91 vs 기준 2 같은 꽤 강한 후보까지 회의가 길어졌음)
 export const scoreNeed = regime => regime === 'risk_off' ? 2 : regime === 'neutral' ? 1.5 : 1;
 
+// 🔬💸 회의 전 코드 점검: ctx.codeVeto(p) 가 { kind, why } 를 돌려준 후보를 ctx.snap.picks 에서 뺌 (AI 0원). 돌려줌: [[후보, { kind, why }]]
+export function vetoPicks(ctx, io) {
+  const veto = p => { try { return ctx.codeVeto(p); } catch { return null; } }; // 점검이 실패하면 회의에서 보고 매수 직전 점검에 맡김
+  const cut = ctx.codeVeto ? ctx.snap.picks.map(p => [p, veto(p)]).filter(([, v]) => v) : [];
+  if (!cut.length) return cut;
+  ctx.snap.picks = ctx.snap.picks.filter(p => !cut.some(([q]) => q === p));
+  io.say('ZEN', `🔬 매수 직전 코드 점검에 어차피 걸릴 후보는 회의 전에 뺍니다: ${cut.map(([p, v]) => `${p.name}(${v.why})`).join(', ')}.${ctx.snap.picks.length ? '' : ' 남은 후보가 없어 AI 회의를 열지 않아요 (AI 0원).'}`);
+  return cut;
+}
 export async function runResearch(llm, ctx, io) {
   const ev = [];
   const note = io.note || (() => {});
@@ -401,10 +412,17 @@ export async function runResearch(llm, ctx, io) {
   // 🔁 재회의: 애널리스트 단계(전단계)는 아까 자료 그대로 쓰고(AI 0원) 회의실(토론→판정→계획→리스크→최종)만 지금 가격으로 다시
   const pr = ctx.prior || null;
   if (pr) io.say('ZEN', '🔁 재회의: 애널리스트 자료는 아까 회의 것 그대로 쓰고(AI 0원), 지금 가격으로 회의실 토론부터 다시 합니다.');
-  if (!pr && sc && cc && ctx.cfg.preCheck !== false && ctx.snap.picks.length && ctx.tapeRead) {
-    const W0 = a => (ctx.weights?.[a]?.n >= 8 ? ctx.weights[a].w : 1);
+  const pre = sc && cc && ctx.cfg.preCheck !== false;
+  // 🧾 체결(하준)은 AI보다 먼저 받아 후보에 붙임: 코드 점수 먼저 보기 · 회의 전 코드 점검(부검 규칙의 체결 매수 %)이 매수 직전과 같은 숫자를 보게
+  if (!pr && sc && (pre || ctx.codeVeto) && ctx.snap.picks.length && ctx.tapeRead) {
     kPre = await ctx.tapeRead().catch(() => ({ summary: '', items: [] }));
     for (const p of ctx.snap.picks) if (kPre.data?.[p.market]) p.tape = kPre.data[p.market];
+  }
+  // 🔬💸 매수 직전 코드 점검(부검 규칙·수수료)에 어차피 걸릴 후보는 AI 부르기 전에 뺌. 다 걸리면 회의 안 엶 (AI 0원)
+  const cut = vetoPicks(ctx, io);
+  if (cut.length && !ctx.snap.picks.length) return { board: [], regime: 'risk_on', evidence: [], analysts: kPre ? { k: kPre } : {}, decision: 'HOLD', reason: 'veto', veto: cut.map(([p, v]) => ({ market: p.market, ...v })), notes: Object.fromEntries(cut.map(([p, v]) => [p.market, `코드 점검: ${v.why} · AI 회의 안 함`])) };
+  if (!pr && pre && ctx.snap.picks.length && kPre) {
+    const W0 = a => (ctx.weights?.[a]?.n >= 8 ? ctx.weights[a].w : 1);
     const d0 = dianaCode(ctx), l0 = leviCode(ctx), it = (r, m) => (r?.items || []).find(i => i.market === m)?.score || 0;
     const QW0 = ctx.weights?.Q?.w ?? 0.5, KW0 = ctx.weights?.KNN?.w ?? 0;
     const ceil = ['TARO', 'NOVA', 'VIBE'].reduce((t, a) => t + W0(a) * aiCeil(a), 0);

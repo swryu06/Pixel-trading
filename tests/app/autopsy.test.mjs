@@ -130,3 +130,129 @@ test('evalRules: 규칙이 전부 손해인 원인은 건너뛰고 다음 원인
   assert.ok(ev.active.includes('pos85'));
   assert.ok(!ev.active.includes('noMeetLoss'));
 });
+
+// ── 👻 막힌 매수(유령 거래): 적용 중인 규칙이 제 증거를 지우지 않게 ─────────
+const A2 = await import('../../app/js/autopsy.js');
+const S2 = await import('../../app/js/store.js');
+
+test('👻 유령 기록: 최대 300건 · 같은 코인·같은 이유는 30분에 한 번 · 손절·목표 없으면 안 남김', () => {
+  S2.save('autGhost', []);
+  const g = { kind: 'skip', market: 'KRW-X', price: 100, stopPct: 0.8, targetPct: 1.6, mode: 'live', ids: ['pos85'] };
+  assert.ok(A2.addGhost(g, T0));
+  assert.equal(A2.addGhost(g, T0 + 10 * 60e3), null);
+  assert.ok(A2.addGhost({ ...g, kind: 'dipmiss', d: 0.2 }, T0 + 10 * 60e3), '다른 이유는 따로');
+  assert.ok(A2.addGhost(g, T0 + 31 * 60e3));
+  assert.equal(A2.addGhost({ ...g, stopPct: 0 }, T0 + 90 * 60e3), null);
+  for (let i = 0; i < 320; i++) A2.addGhost({ ...g, market: `KRW-${i}` }, T0 + i);
+  assert.equal(A2.ghosts().length, AUT.ghostKeep);
+  S2.save('autGhost', []);
+});
+
+test('👻 유령 채점: 실제 거래 부검과 같은 1분봉 재시뮬 − 재시뮬 보정', () => {
+  const bars = mkBars(T0 - 60e3, 100, i => 100 + i * 0.05); // 천천히 오름 → 목표
+  const g = A2.scoreGhost({ at: T0, market: 'KRW-X', price: 100, stopPct: 0.8, targetPct: 1.6 }, bars, 0.18, 0.1);
+  assert.ok(Number.isFinite(g.sim)); assert.equal(g.pct, +(g.sim - 0.1).toFixed(3));
+  const none = A2.scoreGhost({ at: T0, market: 'KRW-X', price: 100, stopPct: 0.8, targetPct: 1.6 }, bars.slice(0, 5), 0.18);
+  assert.equal(none.sim, undefined); assert.equal(none.tries, 1); // 봉이 모자라면 다시 (몇 번 뒤 포기)
+});
+
+// 꼭대기 규칙이 켜진 뒤: 꼭대기 거래는 더 안 생기고(막힘) 나머지만 쌓임 → 유령 없으면 거래당 이득이 0 쪽으로 희석돼 스스로 내려감
+const ghostCase = () => {
+  const pre = trades.slice(0, 24);                                                     // 켜기 전 24건 (꼭대기 6건 손실)
+  const post = Array.from({ length: 60 }, (_, i) => ({ at: kst(T0 + (40 + i) * 3600e3), market: 'KRW-X', pct: 0.05, pnl: 50, ent: { pos: 40 }, sit: [] }));
+  const gs = Array.from({ length: 20 }, (_, i) => ({ kind: 'skip', at: Date.parse(post[i * 3].at) + 60e3, market: 'KRW-G', price: 100, stopPct: 0.8, targetPct: 1.6, mode: 'live', ent: { pos: 95 }, sit: [], ids: ['pos85'], sim: -0.5, pct: -0.6 }));
+  return { ts: [...pre, ...post], gs };
+};
+test('👻 testRule: 막힌 매수(유령)가 증거로 남아 규칙이 스스로 안 내려감', () => {
+  const { ts, gs } = ghostCase(), r = RULES.find(x => x.id === 'pos85');
+  const bare = testRule(r, ts);
+  assert.ok(!bare.pass, '유령 없이 → 뒤 절반이 0 근처라 불통 (지금까지의 버그)');
+  const rows = A2.withGhosts(ts, gs, 'live');
+  assert.equal(rows.length, ts.length + 20); assert.ok(rows.every((x, i) => !i || Date.parse(rows[i - 1].at) <= Date.parse(x.at)));
+  const w = testRule(r, rows);
+  assert.equal(w.blocked, 6 + 20); assert.ok(w.pass, w.why); assert.ok(w.g2 > 0.05);
+  // 다른 모드 유령 · 다른 규칙이 막은 유령은 이 규칙을 안 바꿈
+  assert.equal(A2.withGhosts(ts, gs, 'dry').length, ts.length);
+  assert.equal(testRule(RULES.find(x => x.id === 'surge'), rows).blocked, 0);
+  // 눌림·넓힘 규칙은 skip 유령을 안 셈
+  assert.equal(testRule(RULES.find(x => x.id === 'wide'), rows).n, 0);
+});
+
+test('👻 눌림 규칙: 안 내려와서 못 산 매수(dipmiss)는 0 − 바로 샀다면, 더 깊은 눌림도 못 산 걸로', () => {
+  const ts = Array.from({ length: 20 }, (_, i) => ({ at: kst(T0 + i * 3600e3), market: 'KRW-X', pct: 0 }));
+  const aut = Object.fromEntries(ts.map(x => [autKey(x), { base: -0.3, dip: { 0.2: { f: 1, pct: 0.1 }, 0.3: { f: 1, pct: 0.2 } } }]));
+  const gs = [0.2, 0.2, 0.3].map((d, i) => ({ kind: 'dipmiss', d, at: Date.parse(ts[i * 5 + 1].at) + 60e3, market: 'KRW-G', price: 100, mode: 'live', sim: 0.9, pct: 0.8 }));
+  const rows = A2.withGhosts(ts, gs);
+  const r2 = testRule(RULES.find(x => x.id === 'dip02'), rows, aut), r3 = testRule(RULES.find(x => x.id === 'dip03'), rows, aut);
+  assert.equal(r2.n, 22); assert.equal(r2.blocked, 2); assert.equal(r2.missed, 2); // 0.3%에서 못 산 건 0.2%에선 모름 → 뺌
+  assert.equal(r3.n, 23); assert.equal(r3.blocked, 3);
+  assert.ok(r2.gain < testRule(RULES.find(x => x.id === 'dip02'), ts, aut).gain, '놓친 수익이 반영됨');
+});
+
+test('🔬 부검 기준: 눌림으로 산 거래는 원래 값·시각, 손절 넓혀 산 거래는 원래 손절 (두 번 안 넓힘)', () => {
+  const bars = mkBars(T0 - 60e3, 100, i => i <= 3 ? 100 - i * 0.1 : 99.7 + (i - 3) * 0.02);
+  const t = { at: new Date(T0 + 40 * 60e3).toISOString(), opened: new Date(T0 + 3 * 60e3).toISOString(), market: 'KRW-X', entry: 99.7, pct: 0.3, pnl: 300, why: 'scalpmax', holdMin: 37, stopPct0: 0.8, targetPct0: 1.6 };
+  const plain = autopsyOf(t, bars, bars, 0.18), dipT = autopsyOf({ ...t, px0: 100, t0: T0 }, bars, bars, 0.18);
+  assert.equal(plain.dip['0.2'].f, 0, '눌림 값(99.7)에서 또 0.2% 아래를 시험 → 안 옴 (예전 버그)');
+  assert.equal(dipT.dip['0.2'].f, 1, '원래 값 100에서 0.2% 아래 → 내려왔음');
+  assert.ok(dipT.base < plain.base, `바로 샀다면(100)이 기준: ${dipT.base} vs ${plain.base}`);
+  // 넓힘: 기준은 원래 손절 0.8, 넓힘 결과는 실제 손절 1.0 (×1.25 를 또 하지 않음)
+  const deep = mkBars(T0 - 60e3, 100, i => i <= 5 ? 100 - i * 0.18 : 99.1 + (i - 5) * 0.03); // −0.9%까지 빠졌다가 회복
+  const w = { ...t, entry: 100, opened: new Date(T0).toISOString(), stopPct0: 1.0, targetPct0: 1.7, sp0: 0.8, tp0: 1.6 };
+  const a = autopsyOf(w, deep, deep, 0.18);
+  assert.ok(a.base < 0 && a.wide > a.base, JSON.stringify(a));
+  const twice = autopsyOf({ ...w, sp0: undefined, tp0: undefined }, deep, deep, 0.18);
+  assert.notEqual(twice.base, a.base, '예전: 넓힌 손절을 기준으로 씀');
+});
+
+test('🗣 손실 중 회의 매도를 규칙이 막은 거래: 회의대로 팔았다면(정확한 값)과 비교', () => {
+  const bars = mkBars(T0 - 60e3, 100, () => 100);
+  const t = { at: new Date(T0 + 40 * 60e3).toISOString(), opened: new Date(T0).toISOString(), market: 'KRW-X', entry: 100, pct: -0.8, pnl: -800, why: 'stop', holdMin: 40, stopPct0: 0.8, targetPct0: 1.6, nml: { at: T0 + 10 * 60e3, px: 99.6 } };
+  assert.equal(autopsyOf(t, bars, bars, 0.18).nml, -0.58);
+  assert.equal(autopsyOf({ ...t, nml: { ...t.nml, half: 1 } }, bars, bars, 0.18).nml, -0.69); // 절반만 팔려던 거면 나머지는 실제
+  // 규칙이 막은 거래가 회의보다 나빴으면(실제 −0.8 vs 회의 −0.58) 손해로 셈
+  const ts = Array.from({ length: 24 }, (_, i) => ({ at: kst(T0 + i * 3600e3), market: 'KRW-X', why: 'stop', pct: i % 3 ? -0.3 : -0.8 }));
+  const aut = Object.fromEntries(ts.map((x, i) => [autKey(x), { base: x.pct, ...(i % 3 ? {} : { nml: -0.58 }) }]));
+  const r = testRule(RULES.find(x => x.id === 'noMeetLoss'), ts, aut);
+  assert.equal(r.blocked, 8); assert.equal(r.missed, 8); assert.ok(r.gain < 0 && !r.pass);
+});
+
+test('🔬 히스테리시스: 적용 중인 규칙은 원인이 상위에서 빠져도 시험하고, 확실히 안 맞을 때만 내림', () => {
+  const { ts, gs } = ghostCase(), rows = A2.withGhosts(ts, gs);
+  // 꼭대기 손실이 줄어 상위 원인은 '힘 없음'뿐 (규칙이 막아서)
+  const aut = Object.fromEntries(ts.filter(t => t.pct < 0).slice(0, 4).map(t => [autKey(t), { at: t.at, pct: -0.3, pnl: -300, main: 'weak', cs: ['weak'] }]));
+  assert.ok(!evalRules(rows, aut).active.includes('pos85'), '처음이면 원인이 상위가 아니라 안 켬');
+  const ev = evalRules(rows, aut, ['pos85']);
+  assert.ok(ev.active.includes('pos85'), JSON.stringify(ev.tests.map(x => [x.id, x.gain, x.why])));
+  // 통과 기준엔 조금 못 미쳐도(거래당 +0.05 미만) 아직 이득이면 유지
+  const weak = gs.map(g => ({ ...g, pct: -0.06 })), rw = A2.withGhosts(ts, weak);
+  const t2 = testRule(RULES.find(x => x.id === 'pos85'), rw);
+  assert.ok(!t2.pass && t2.gain > 0 && t2.g2 > 0, JSON.stringify(t2));
+  const ev2 = evalRules(rw, aut, ['pos85']);
+  assert.ok(ev2.active.includes('pos85')); assert.ok(ev2.tests.find(x => x.id === 'pos85').hold);
+  // 막힌 매수가 샀다면 수익이었으면 내림
+  const good = gs.map(g => ({ ...g, pct: 0.4 }));
+  assert.ok(!evalRules(A2.withGhosts(ts, good), aut, ['pos85']).active.includes('pos85'));
+});
+
+test('👻 autopsyRun: 60분 지난 유령을 1분봉으로 채점 → 규칙 유지 · 켠 시각 기록 · 카드 숫자', async () => {
+  const { ts, gs } = ghostCase();
+  S2.save('autopsy', {}); S2.save('autRules', { active: ['pos85'], since: { pos85: T0 } });
+  // 채점 전 유령 (sim 없음) + 아직 60분 안 된 것 하나
+  S2.save('autGhost', gs.map(({ sim, pct, ...g }) => g).concat([{ kind: 'skip', at: T0 + 200 * 3600e3, market: 'KRW-N', price: 100, stopPct: 0.8, targetPct: 1.6, mode: 'live', ent: { pos: 95 }, ids: ['pos85'] }]));
+  const down = mkBars(T0 - 60e3, 200, i => 100 - i * 0.01);
+  const calls = [];
+  const api = { candles: async (m, u, n, to) => { calls.push(m); const ms = Date.parse(to + '+09:00') - (SCALP_MAX + 2) * 60e3; return down.map((b, i) => ({ candle_date_time_kst: kst(ms - 60e3 + i * 60e3), opening_price: b.open, high_price: b.high, low_price: b.low, trade_price: b.close, candle_acc_trade_price: 1e6 })); } };
+  const aut0 = Object.fromEntries(ts.filter(t => t.pct < 0).map(t => [autKey(t), { v: AUT.v, at: t.at, pct: t.pct, pnl: t.pnl, main: 'chase', cs: ['chase'] }]));
+  S2.save('autopsy', aut0);
+  const r = await A2.autopsyRun(api, ts, 0.18, { now: T0 + 201 * 3600e3, max: 30, wait: 0, mode: 'live' });
+  assert.equal(calls.length, 20, '60분 안 된 유령은 아직 안 채점');
+  const scored = A2.ghosts().filter(g => Number.isFinite(g.sim));
+  assert.equal(scored.length, 20); assert.ok(scored.every(g => g.pct < 0));
+  assert.ok(r.ev.active.includes('pos85'), JSON.stringify(r.ev.tests.find(x => x.id === 'pos85')));
+  assert.deepEqual(r.dropped, []); assert.equal(A2.autRules().since.pos85, T0, '켠 시각은 그대로');
+  const st = A2.ghostStat('pos85');
+  assert.equal(st.n, 21); assert.equal(st.scored, 20); assert.ok(st.avg < 0);
+  S2.save('autGhost', []); S2.save('autopsy', {}); S2.save('autRules', { active: [] });
+});
+const SCALP_MAX = 60;

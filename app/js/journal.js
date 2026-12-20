@@ -1,6 +1,7 @@
 // 거래 일지 · 예측 채점 · 교훈 메모리
 import { load, save, append } from './store.js';
 import { exitWalk, exitWhy, exitStyles } from './analog.js';
+import { ghosts, addGhost } from './autopsy.js';
 
 export const trades = () => load('journal', []);
 export const preds = () => load('preds', []);
@@ -445,7 +446,8 @@ export const OUTCOME_LABEL = {
   waitno: ['⏳ 눌림 재확인 관망', '가격은 왔지만 재확인에서 근거가 깨짐'], waitsim: ['⏳ 눌림 시뮬 탈락', '가격은 왔지만 새 수치로 시뮬·팀 기준 미달'], waitknife: ['⏳ 급락 접음', '기다린 가격을 한 번에 뚫고 밀림'], waitchase: ['⚡ 추격 접음', '작전 가격을 넘었지만 이미 너무 올라감'], waiterr: ['⚡ 결재 실패 접음', '대기 작전 결재 중 오류(충전금·통신)라 사지 않음'],
   late: ['⏱ 늦은 신호', '회의가 본 가격에서 10분 넘게 지났거나 1% 넘게 움직임'], latewait: ['⏱ 늦어서 눌림 대기', '회의 사이 1% 넘게 올라 회의 가격까지 기다림'],
   confirm: ['⏳ 확인 매수 취소', '꼭대기 위험이 있어 확인하는 동안 밀림'],
-  block: ['한도·시간', '하루 한도·보유 한도·시간 때문에 막힘'], size: ['금액 너무 작음', '계산한 주문 금액이 최소 주문보다 작음'],
+  block: ['한도·시간', '하루 한도·보유 한도·시간 때문에 막힘'], size: ['금액 너무 작음', '계산한 주문 금액이 최소 주문(또는 찔끔 매수 방지 최소 크기)보다 작음'],
+  cash: ['💸 현금 부족', '현금으로 최소 매수 크기도 못 채워 회의를 열지 않음 (AI 0원)'], autopsy: ['🔬 부검 규칙', '손실 부검 규칙(백테스트 통과)에 걸려 안 삼'],
 };
 export function addOutcome(reason, meet = null) { append('outcomes', { at: Date.now(), reason, ...(meet ? { meet } : {}) }); }
 // 회의(AI 팀 분석까지 간 것) → 매수 전환율. meet: { picks:[{m, pWin, ev, team, trend1h, rsi}], regime }
@@ -616,8 +618,15 @@ export function quickStops(mode, P = { quickMin: 10, minN: 8, gapPct: 15 }) {
 // 🧭 매수 유형별 성적 → 지는 유형 자동 끄기
 //  via: 무엇 때문에 샀나 (회의 시작 이유 · 대기 작전). probe·scout 은 크기 전략이라 따로 한 줄씩.
 //  정기 회의·지금 분석은 끄지 않음 (이게 꺼지면 아무것도 안 함). 나머지는 최근 기록이 ENTRY.minN건 이상인데
-//  수수료 뺀 평균이 마이너스면 ENTRY.offDays일 동안 끔 → 지나면 다시 켜고 그 뒤 거래로만 새로 채점
-export const ENTRY = { minN: 15, recent: 30, offDays: 3 };
+//  수수료 뺀 평균이 확실히 마이너스(t < −1.5)면 끔. 쉬는 동안 막힌 매수(👻 유령)를 1분봉으로 채점해서
+//  샀어도 괜찮았으면(t > −0.5) 다시 켬, 확실히 나쁘면 계속 쉼. 유령이 모자라면 예전처럼 ENTRY.offDays일 뒤 켬 → 그 뒤 거래로만 새로 채점
+export const ENTRY = { minN: 15, recent: 30, offDays: 3, offT: -1.5, onT: -0.5, ghostMin: 8 };
+// 평균 ÷ (표준편차/√n): 우연이 아니라 확실히 마이너스인지 (전부 같은 값이면 부호대로 ±무한)
+export function tOf(xs) {
+  const n = xs.length; if (!n) return 0;
+  const m = xs.reduce((s, x) => s + x, 0) / n, sd = n > 1 ? Math.sqrt(xs.reduce((s, x) => s + (x - m) ** 2, 0) / (n - 1)) : 0;
+  return sd > 0 ? m / (sd / Math.sqrt(n)) : m < 0 ? -Infinity : m > 0 ? Infinity : 0;
+}
 export const ENTRY_LABEL = { meet: '정기 회의', manual: '지금 분석', breakout: '박스 돌파 회의', upbit: '업비트 선행', binance: '바이낸스 선행', listing: '업비트 상장', remeet: '🔁 고득점 재회의', surge: '급등 회의', wait: '눌림 대기 작전', wbreak: '돌파 대기 작전', probe: '🧪 맛보기', timing: '⏱ 타이밍 맛보기', scout: '🚩 선발대', old: '예전 기록' };
 const KEEP_ON = new Set(['meet', 'manual', 'old']);
 const isType = (t, k) => k === 'probe' ? !!t.probe : k === 'scout' ? !!t.scout : (t.via || 'old') === k;
@@ -626,29 +635,38 @@ export function entryStats(mode, now = Date.now()) {
   const st = load('entryOff', {}), ts = trades().filter(t => t.mode === mode);
   const keys = [...new Set([...ts.map(t => t.via || 'old'), ...(ts.some(t => t.probe) ? ['probe'] : []), ...(ts.some(t => t.scout) ? ['scout'] : [])])];
   return keys.map(k => {
-    const all = ts.filter(t => isType(t, k)), a = all.filter(t => Date.parse(t.at) > sinceOf(k, st)).slice(-ENTRY.recent);
+    const all = ts.filter(t => isType(t, k)), a = all.filter(t => Date.parse(t.at) > sinceOf(k, st)).slice(-ENTRY.recent), gh = st[k]?.until ? offGhosts(k, mode, st[k]) : [];
     const row = { k, label: ENTRY_LABEL[k] || k, n: all.length, win: all.length ? Math.round(all.filter(t => t.pnl > 0).length / all.length * 100) : 0,
       avg: all.length ? +(all.reduce((s, t) => s + (t.pct || 0), 0) / all.length).toFixed(2) : 0, pnl: Math.round(all.reduce((s, t) => s + t.pnl, 0)),
-      judgedN: a.length, judgedAvg: a.length ? +(a.reduce((s, t) => s + (t.pct || 0), 0) / a.length).toFixed(2) : null, auto: !KEEP_ON.has(k) };
+      judgedN: a.length, judgedAvg: a.length ? +(a.reduce((s, t) => s + (t.pct || 0), 0) / a.length).toFixed(2) : null, judgedT: a.length >= 2 ? +tOf(a.map(t => t.pct || 0)).toFixed(2) : null, auto: !KEEP_ON.has(k),
+      ...(gh.length ? { ghostN: gh.length, ghostAvg: +(gh.reduce((s, x) => s + x, 0) / gh.length).toFixed(2) } : {}) };
     row.offUntil = st[k]?.until > now ? st[k].until : null;
     return row;
   }).sort((a, b) => b.n - a.n);
 }
 // 대표님이 직접 다시 켬: 지금부터 새로 채점 (새 거래가 쌓여 다시 평균이 마이너스면 또 쉼)
 export function entryOn(k, now = Date.now()) { const st = load('entryOff', {}); st[k] = { reset: now, manual: true }; save('entryOff', st); }
+// 쉬는 동안 이 유형으로 막힌 매수의 '샀다면' 결과 (%, 채점된 것만, 최근 ENTRY.recent건)
+const offGhosts = (k, mode, s) => ghosts().filter(g => g.kind === 'entry' && g.type === k && g.mode === mode && g.at >= (s?.at || 0) && Number.isFinite(g.pct)).slice(-ENTRY.recent).map(g => g.pct);
 // 지금 이 유형으로 사도 되나? 꺼져 있으면 { until, why } (없으면 null). 판단할 때 상태를 저장함
-export function entryOff(cfg, k, now = Date.now()) {
+//  ghost: 꺼져 있을 때 '샀다면'을 채점할 매수 정보 { market, price, stopPct, targetPct, mode } (또는 그걸 돌려주는 함수)
+export function entryOff(cfg, k, now = Date.now(), ghost = null) {
   if (!k || cfg.entryAuto === false || KEEP_ON.has(k)) return null;
   const st = load('entryOff', {});
+  const off = () => { try { const g = typeof ghost === 'function' ? ghost() : ghost; if (g && cfg.mode !== 'hand') addGhost({ ...g, kind: 'entry', type: k }, now); } catch { /* 기록용 */ } return st[k]; };
   if (st[k]?.until) {
-    if (st[k].until > now) return st[k];
-    st[k] = { reset: st[k].until }; save('entryOff', st); // 쉬는 기간 끝 → 다시 켜고 새로 채점
+    const gs = offGhosts(k, cfg.mode, st[k]), gt = gs.length >= ENTRY.ghostMin ? tOf(gs) : null;
+    const gAvg = gs.length ? +(gs.reduce((s, x) => s + x, 0) / gs.length).toFixed(2) : null;
+    if (gt != null && gt > ENTRY.onT) { st[k] = { reset: now, ghostOn: { n: gs.length, avg: gAvg } }; save('entryOff', st); return null; } // 👻 쉬는 동안 막힌 매수가 괜찮았음 → 다시 켬
+    if (st[k].until > now) return off();
+    if (gt != null) { st[k] = { ...st[k], until: now + 86400e3, why: `${String(st[k].why || '').replace(/ · 쉬는 동안.*$/, '')} · 쉬는 동안 막힌 ${gs.length}건도 평균 ${gAvg}%` }; save('entryOff', st); return off(); } // 👻 여전히 확실히 나쁨 → 하루 더
+    st[k] = { reset: st[k].until }; save('entryOff', st); // 유령이 모자람 → 예전처럼 쉬는 기간 끝에 다시 켜고 새로 채점
   }
   const a = trades().filter(t => t.mode === cfg.mode && isType(t, k) && Date.parse(t.at) > sinceOf(k, st)).slice(-ENTRY.recent);
   if (a.length < ENTRY.minN) return null;
-  const avg = +(a.reduce((s, t) => s + (t.pct || 0), 0) / a.length).toFixed(2);
-  if (avg >= 0) return null;
+  const xs = a.map(t => t.pct || 0), avg = +(xs.reduce((s, x) => s + x, 0) / a.length).toFixed(2);
+  if (!(tOf(xs) < ENTRY.offT)) return null; // 평균이 마이너스여도 흔들림 안이면 유지
   st[k] = { until: now + ENTRY.offDays * 86400e3, at: now, why: `최근 ${a.length}번 평균 ${avg}%` };
   save('entryOff', st);
-  return st[k];
+  return off();
 }

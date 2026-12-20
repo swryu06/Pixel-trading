@@ -115,6 +115,8 @@ export class Bithumb {
   accounts() { return this._do('GET', '/v1/accounts', { auth: true }); }
   chance(market) { return this._do('GET', '/v1/orders/chance', { params: { market }, auth: true }); }
   order(uuid) { return this._do('GET', '/v1/order', { params: { uuid }, auth: true }); }
+  // 주문 목록 (state: wait·done·cancel). 결과를 모르는 주문을 찾아 정리할 때만 씀
+  orders({ market, state = 'wait', limit = 20 } = {}) { return this._do('GET', '/v1/orders', { params: { market, state, limit }, auth: true }); }
   cancel(uuid) { return this._do('DELETE', '/v1/order', { params: { uuid }, auth: true }); }
   buyMarketKRW(market, krw) { return this._do('POST', '/v1/orders', { body: { market, side: 'bid', ord_type: 'price', price: String(Math.floor(krw)) }, auth: true }); }
   buyLimit(market, price, volume) { return this._do('POST', '/v1/orders', { body: { market, side: 'bid', ord_type: 'limit', price: String(price), volume: fmtVol(volume) }, auth: true }); }

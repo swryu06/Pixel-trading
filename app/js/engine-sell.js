@@ -119,8 +119,10 @@ export const methods = {
     const nowPx = this.prices[pos.market] || px;
     let a = cur ? normalize(dec, sig, cur, nowPx, { holdWeak: this.cfg.holdWeak !== false && sellTooEarly(J.sellMeetStats()), sellKept: this.cfg.sellFix !== false && keptTooLong(J.sellMeetStats()) }) : { act: 'gone' };
     // 🔬 부검 규칙: 손실 중엔 약한 신호 매도 회의로 안 팖 (백테스트상 규칙대로 들고 간 쪽이 나았을 때만)
-    if (cur && !hard && (a.act === 'sell' || a.act === 'half') && this.cfg.autopsy !== false && nowPx < cur.entry * (1 + roundTripPct(this.cfg) / 100) && autCheck({}).noMeetLoss)
+    if (cur && !hard && (a.act === 'sell' || a.act === 'half') && this.cfg.autopsy !== false && nowPx < cur.entry * (1 + roundTripPct(this.cfg) / 100) && autCheck({}).noMeetLoss) {
+      cur.nml ||= { at: Date.now(), px: nowPx, ...(a.act === 'half' ? { half: 1 } : {}) }; // 부검 비교용: 회의대로 팔았다면 (처음 막은 값)
       a = { act: 'hold', note: '🔬 손실 부검 규칙: 손실 중엔 회의로 팔지 않고 손절·시간 규칙에 맡김 (지난 거래 백테스트 통과)' };
+    }
     S.append('sellmeets', { at: new Date().toISOString(), market: pos.market, name: pos.name, sig: kind, text: sigText, decision: dec?.decision || null, act: a.act, ...(a.want ? { want: a.want } : {}), px: nowPx, pnlPct: +((nowPx / pos.entry - 1) * 100).toFixed(2), ret20: null, good: null });
     if (!cur) { this.ui.say('WATCH', `${pos.name}은 회의 중에 이미 정리됐습니다.`); return a; }
     if (dec) this.ui.say('WATCH', `${dec.summary} (결정: ${DECISION_LABEL[dec.decision] || dec.decision}${a.note ? ` → ${a.note}` : ''})`);
@@ -137,17 +139,22 @@ export const methods = {
     }
     const fmt = n => Math.round(n).toLocaleString();
     if (a.act === 'sell') await this.sellOrAsk(cur, hard && !dec ? sig : 'meetsell', nowPx);
-    else if (a.act === 'half') await this.sellOrAsk(cur, 'meethalf', nowPx, 0.5);
+    else if (a.act === 'half') { cur.halfSig = kind; await this.sellOrAsk(cur, 'meethalf', nowPx, 0.5); delete cur.halfSig; } // 나머지 계획은 close() 가 신호 보고 정함
     else if (a.act === 'stop') { cur.stop = a.stop; this.ui.say('WATCH', `${cur.name} 손절선을 ${fmt(a.stop)}원으로 올렸습니다.`); }
     else if (a.act === 'run') {
-      Object.assign(cur, { ran: true, checked: true, peak: nowPx, trailPct: SELL.runTrailPct, stop: a.stop });
+      this.keepPlan(cur, a, nowPx);
       this.ui.say('WATCH', `🎯 ${cur.name} 더 들고 갑니다. 손절선 ${fmt(a.stop)}원으로 번 돈을 잠갔고, 최고가에서 ${SELL.runTrailPct}% 빠지면 팝니다 (최대 ${SCALP.maxMin}분).`);
     } else if (a.act === 'more') {
-      Object.assign(cur, { extendUntil: Date.now() + SELL.moreMin * 60e3, stop: a.stop });
+      this.keepPlan(cur, a, nowPx);
       this.ui.say('WATCH', `${cur.name} ${SELL.moreMin}분만 더 봅니다. 손절선은 ${fmt(a.stop)}원으로 올렸어요. 그때도 +${SCALP.keepPct}% 못 가면 바로 팝니다.`);
     }
     this.save();
     return a;
+  },
+  // 🏃 남은 양 계획: 'run' 더 들고 가기(번 돈 잠금 + 최고가 추적) · 'more' 5분 더 보기. 회의 결정과 '절반 팔기' 뒤 나머지에 같이 씀
+  keepPlan(pos, a, px) {
+    if (a.act === 'run') Object.assign(pos, { ran: true, checked: true, peak: px, trailPct: SELL.runTrailPct, stop: a.stop });
+    else if (a.act === 'more') Object.assign(pos, { extendUntil: Date.now() + SELL.moreMin * 60e3, stop: a.stop });
   },
   // 직접 주문 모드: 팔 때가 되면 알림 (같은 사유는 3분마다 다시 울림)
   askSell(pos, why, px) {

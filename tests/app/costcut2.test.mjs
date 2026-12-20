@@ -166,3 +166,125 @@ test('💸 태오·서진 기본 Haiku: 예전 기본값(Sonnet)이면 한 번�
   riskHaiku();
   assert.equal(JSON.parse(localStorage.getItem('pt.settings')).agentModels.AGGR, 'claude-sonnet-5-5', '한 번만');
 });
+
+test('💾 배운 미끄러짐이 체결마다 바뀌어도 고정 지시문(1시간 캐시)은 그대로, 배운 값은 [지금 상황]으로', async () => {
+  const { preamble } = await import('../../app/js/agents.js');
+  const { DEFAULT_SETTINGS, save } = await import('../../app/js/store.js');
+  const ctx = { cfg: { ...DEFAULT_SETTINGS, mode: 'live', style: 'scalp', feePct: 0.04, slippagePct: 0.05 }, window: '21:00', minutesLeft: 60 };
+  const fills = pct => Array.from({ length: 6 }, (_, i) => ({ market: 'KRW-A', side: 'buy', pct, at: i }));
+  save('slips', fills(0.01)); const a = splitSystem(preamble('ACE', ctx));
+  save('slips', fills(0.12)); const b = splitSystem(preamble('ACE', ctx));
+  save('slips', fills(0.2)); const c = splitSystem(preamble('ACE', ctx));
+  assert.equal(b.stat, a.stat); assert.equal(c.stat, a.stat);           // 배운 값만 다른 두 설정 → 고정 지시문 같음
+  assert.match(a.stat, /왕복 수수료는 약 0\.18% 입니다/);              // 고정 지시문은 설정값 (0.04+0.05)×2
+  assert.ok(!a.moved.some(t => /배운 왕복/.test(t)), '배운 값이 설정값 이하면 안 붙임');
+  assert.ok(b.moved.some(t => /배운 왕복 비용.*약 0\.32%/.test(t)));    // (0.04+0.12)×2
+  assert.ok(c.moved.some(t => /약 0\.48%/.test(t)));
+  const llm = new LLM({ model: 'claude-opus-5-5' });
+  save('slips', fills(0.12)); llm.build(preamble('ACE', ctx), 'u', 0);
+  save('slips', fills(0.2)); assert.deepEqual(llm.build(preamble('ACE', ctx), 'u', 60e3).system[0].cache_control, { type: 'ephemeral', ttl: '1h' });
+  save('slips', []);
+});
+
+test('🚫 현금이 최소 크기(평소의 50%)도 못 채우면 찔끔 사지 않음 · 가진 코인은 들고 있는 만큼 덜 필요 · 회의 전 최소 현금', async () => {
+  const { sizePlan, cashNeed, floorKRW } = await import('../../app/js/risk.js');
+  const cfg = { feePct: 0.04, slippagePct: 0.05, riskPerTradePct: 0.7, maxPositionPct: 30, minSizePct: 50 };
+  const base = { price: 1000, plan: { stop_price: 990, target_price: 1020, size_pct: 100 }, atrPct: 0.5, cfg, equity: 1e6, scalp: true };
+  assert.equal(Math.round(floorKRW({ cfg, equity: 1e6, stopPct: 1 })), 150000);  // 평소 30만(한 종목 한도) × 50%
+  assert.match(sizePlan({ ...base, cash: 20000 }).reject, /찔끔 매수 방지/);       // 예전엔 19,900원어치를 샀음
+  assert.equal(sizePlan({ ...base, cash: 160000 }).reject, undefined);
+  assert.equal(sizePlan({ ...base, cash: 160000 }).krw, Math.floor(160000 * 0.995));
+  const top = sizePlan({ ...base, cash: 20000, held: 140000 });                     // 🚩 선발대 채우기: 합쳐서 바닥 넘음
+  assert.equal(top.reject, undefined); assert.equal(top.krw, 19900);
+  assert.match(sizePlan({ ...base, cash: 3000, held: 1e6 }).reject, /최소 주문/);
+  assert.equal(Math.round(cashNeed({ cfg, equity: 1e6, scalp: true })), 150000);   // 손절 1.2%(가장 넓음)로도 15만
+  assert.equal(cashNeed({ cfg, equity: 1e6, scalp: true, held: 149000 }), 5000);
+  assert.equal(cashNeed({ cfg: { ...cfg, minSizePct: 0 }, equity: 1e6, scalp: true }), 5000);
+  assert.equal(cashNeed({ cfg, equity: 1e6, scalp: true, dayLossLeftKRW: 0 }), 5000); // 손실 여유 0이면 최소 주문만 (그 뒤는 block 이 막음)
+});
+
+test('🔬💸 회의 전 코드 점검: 체결을 붙인 뒤 AI 부르기 전에 걸릴 후보를 뺌 · 다 걸리면 AI 0원', async () => {
+  const { runResearch } = await import('../../app/js/agents.js');
+  const { DEFAULT_SETTINGS } = await import('../../app/js/store.js');
+  const calls = [], llm = { async ask({ who }) { calls.push(who); throw new Error('불리면 안 됨'); } };
+  const pick = (m, q = -12) => ({ market: m, name: m.slice(4), ticker: { price: 1000, chg24h: 1, value24hKRW: 1e10 }, f: { atrPct: 1, trend1h: 'up', price: 1000 }, sf: { m5: { atrPct: 0.4 } }, q, sim: null, book: null });
+  const seen = [];
+  const ctx = (buyB, o = {}) => ({ cfg: { ...DEFAULT_SETTINGS, style: 'scalp', ...o }, snap: { picks: [pick('KRW-A'), pick('KRW-B')], market: {} }, weights: {},
+    tapeRead: async () => ({ summary: '', items: [], data: { 'KRW-A': { buyPct: 40 }, 'KRW-B': { buyPct: buyB } } }),
+    codeVeto: p => { seen.push([p.market, p.tape?.buyPct]); return p.tape?.buyPct < 55 ? { kind: 'autopsy', why: '부검 규칙: 시장가 매수 55% 미만이면 안 삼' } : null; } });
+  const said = [], io = { say: (a, t) => said.push(t), busy() {}, note() {}, recall: () => [] };
+  const c1 = ctx(80), r1 = await runResearch(llm, c1, io);
+  assert.deepEqual(seen, [['KRW-A', 40], ['KRW-B', 80]]);                         // 체결이 붙은 뒤 점검 (매수 직전과 같은 숫자)
+  assert.deepEqual(c1.snap.picks.map(p => p.market), ['KRW-B']);                  // 엔진 snap 에서도 빠짐
+  assert.equal(r1.reason, 'precheck'); assert.deepEqual(r1.board.map(b => b.market), ['KRW-B']);
+  assert.ok(said.some(t => /회의 전에 뺍니다: A\(부검 규칙/.test(t)));
+  const r2 = await runResearch(llm, ctx(30, { preCheck: false }), io);              // 코드 점수 먼저 보기를 꺼도 체결은 먼저 받아 점검
+  assert.equal(r2.reason, 'veto'); assert.equal(r2.decision, 'HOLD'); assert.deepEqual(r2.veto.map(v => [v.market, v.kind]), [['KRW-A', 'autopsy'], ['KRW-B', 'autopsy']]);
+  assert.ok(said.some(t => /남은 후보가 없어 AI 회의를 열지 않아요/.test(t)));
+  assert.equal(calls.length, 0, 'AI 0원');
+});
+
+async function vetoEngine() {
+  const { Engine } = await import('../../app/js/engine.js');
+  const S = await import('../../app/js/store.js');
+  const said = [];
+  const e = new Engine(new Proxy({}, { get: (_, k) => k === 'say' ? (a, t) => said.push(t) : () => {} }));
+  Object.assign(e.cfg, { claudeKey: '', mode: 'dry', style: 'scalp', protect: false, btcGuard: false, breadth: false, autopsy: true, feeGate: true, codeCrew: true, confirmEntry: false, splitBuy: false, scoreSize: false, agreeSize: false, dangerSize: false, capitalKRW: 1e6, maxOpen: 30, maxTradesPerDay: 50, maxPositionPct: 30, minSizePct: 50, probeBand: 0 });
+  e.st.kill = false; e.st.pending = null; e.st.positions = []; e.st.cash = 1e6; e.st.upBlock = {}; e.st.recentNo = {}; e.st.reMeet = null; e.st.waits = [];
+  e.st.day = { ...e.st.day, trades: 0, realized: 0, aiKRW: 0, startEquity: 1e6, blocked: '' };
+  e.ph = () => ({ phase: 'trade', minutesLeft: 100, end: 1260, kst: { date: e.st.day.date, min: 1100 } });
+  e.api = { ticker: async m => [].concat(m).map(x => ({ market: x, trade_price: 1000 })) };
+  S.save('autRules', { active: ['buy55'] }); S.save('outcomes', []);
+  return { e, said, S };
+}
+const vPick = (m, buy, o = {}) => ({ market: m, name: m.slice(4), ticker: { price: 1000 }, seenAt: Date.now(), tape: { buyPct: buy }, sim: { stopPct: 0.8, targetPct: 1.6, atr5: 0.5 }, sf: { m5: { atrPct: 0.5 } }, f: { atrPct: 0.5 }, book: { spreadPct: 0.02 }, ...o });
+
+test('🔬💸 preVeto: 부검 규칙·수수료(성안 코드 계획)를 매수 직전과 같은 식으로 · 가진 코인은 부검 제외 · 30분 기억', async () => {
+  const { e, S } = await vetoEngine();
+  const { recentlyNo } = await import('../../app/js/engine.js');
+  const a = vPick('KRW-A', 40);
+  assert.deepEqual(e.preVeto(a), { kind: 'autopsy', why: '부검 규칙: 시장가 매수 55% 미만이면 안 삼' });
+  assert.equal(e.st.recentNo['KRW-A'].pass, false); assert.equal(recentlyNo(e.st.recentNo, a), true); // 다음 정기 분석에 가격 그대로면 다시 안 올림
+  assert.equal(e.preVeto(vPick('KRW-B', 80)), null);
+  e.st.positions = [{ id: 'h', market: 'KRW-C', name: 'C', mode: 'dry', qty: 100, entry: 1000, cost: 100000, stop: 990 }];
+  assert.equal(e.preVeto(vPick('KRW-C', 40)), null, '가진 코인(➕·🚩)은 propose 처럼 부검 규칙 제외');
+  const wide = vPick('KRW-D', 80, { book: { spreadPct: 3 } });                   // 왕복 비용 3.18% > 목표 최대 2.5%
+  const v = e.preVeto(wide);
+  assert.equal(v.kind, 'fee'); assert.match(v.why, /왕복 비용 3\.18%/);
+  e.cfg.codeCrew = false; assert.equal(e.preVeto(vPick('KRW-E', 80, { book: { spreadPct: 3 } })), null, 'AI 성안이 계획을 세우면 회의 전엔 모름');
+  e.cfg.codeCrew = true; e.cfg.autopsy = false; assert.equal(e.preVeto(vPick('KRW-F', 40)), null);
+  S.save('autRules', { active: [] });
+});
+
+test('💸 회의 전 현금 점검: 최소 크기를 못 채우면 새 코인은 뺌 · 가진 코인은 들고 있는 만큼 덜 필요', async () => {
+  const { e } = await vetoEngine();
+  e.broker.cashKRW = async () => 20000; e.equity = () => 1e6;
+  e.st.positions = [{ id: 'h', market: 'KRW-H', name: 'H', mode: 'dry', qty: 140, entry: 1000, cost: 140000, stop: 990 }];
+  const r = await e.cashCut([vPick('KRW-A', 80), vPick('KRW-H', 80)]);
+  assert.equal(r.cash, 20000); assert.equal(Math.round(r.need), 150000);
+  assert.deepEqual(r.cut.map(p => p.market), ['KRW-A']);
+  e.broker.cashKRW = async () => 200000;
+  assert.equal((await e.cashCut([vPick('KRW-A', 80)])).cut.length, 0);
+});
+
+test('↪ 1등이 매수 결론인데 코드 점검(부검)에만 걸리면, 심사를 통과한 ⭐ 후보를 평소 크기로 대신 삼 · 걸린 코인은 30분 기억', async () => {
+  const { e, said, S } = await vetoEngine();
+  const r = (m, buy, o = {}) => ({ market: m, name: m.slice(4), decision: 'BUY', regime: 'risk_on', pick: vPick(m, buy), plan: { stop_price: 992, target_price: 1016, size_pct: 100 }, guard: { size_multiplier: 1, premortem: '' }, ace: { decision: 'BUY', confidence: 90 }, zen: { thesis: 't', invalidation: 'i', key_evidence: [] }, debate: [], analysts: {}, ...o });
+  const meet = { regime: 'risk_on', picks: [] };
+  const out = await e.buyStep(r('KRW-A', 40, { extras: [r('KRW-B', 80, { extra: true, sizeX: 0.7 })] }), meet);
+  assert.equal(out, 'buy');
+  assert.deepEqual(e.st.positions.map(p => p.market), ['KRW-B']);
+  assert.ok(e.st.positions[0].cost > 250000, `⭐ 추가(×0.7)가 아니라 평소 크기: ${e.st.positions[0].cost}`);
+  assert.deepEqual(S.load('outcomes', []).map(o => o.reason), ['autopsy', 'buy']);
+  assert.equal(e.st.recentNo['KRW-A'].pass, false);
+  assert.ok(said.some(t => /A은 코드 점검에 걸려서.*B을 대신 삽니다/.test(t)));
+  // ⭐ 후보가 없으면 예전처럼 1등 결과만
+  const { e: e2 } = await vetoEngine();
+  assert.equal(await e2.buyStep(r('KRW-A', 40), meet), 'autopsy');
+  assert.equal(e2.st.positions.length, 0); assert.deepEqual(S.load('outcomes', []).map(o => o.reason), ['autopsy']);
+  // AI가 관망이면 대신 사지 않음 (코드 점검이 아닌 결론)
+  const { e: e3 } = await vetoEngine();
+  assert.equal(await e3.buyStep(r('KRW-A', 80, { decision: 'HOLD', reason: 'ace', extras: [r('KRW-B', 80, { extra: true, sizeX: 0.7 })] }), meet), 'ace');
+  assert.equal(e3.st.positions.length, 0);
+  S.save('autRules', { active: [] }); S.save('outcomes', []);
+});

@@ -114,24 +114,29 @@ function codeSummary(items, ctx, what) {
 // ── 성안 (매매 계획: 손절 · 목표) ──────────────────────────────────────
 //  ⚡스캘핑: 시완 추천 손절 × 🔧손절 배수 · 박스 돌파면 박스 상단 조금 아래 · 목표는 손절 × 1.7 이상 (60분 안 거리)
 //  그 외: 손절 15분봉 ATR × 1.5 (0.6~5%) · 목표 손절 × 2
+//  🔧 kn: 이 계획을 세운 배수와 재료(시완 손절 sb · 시완 목표 tb · 박스 손절 bs) → 끝난 뒤 다른 배수였다면 어땠을지 같은 식으로 다시 돌림
+const r4 = x => +x.toFixed(4);
+export function blitzPct(kn, K = kn) {
+  const stopPct = kn.bs || clamp(kn.sb * K.stopX, SCALP.stopMin, SCALP.stopMax), floor = stopPct * SCALP.targetMult;
+  return { stopPct, targetPct: Math.min(Math.max((kn.tb || 0) * K.tgtX, floor), Math.max(SCALP.targetMax, floor)) };
+}
 export function blitzPlan(pick, sc, K = knobs('BLITZ')) {
   const p = pick.ticker.price, calc = [];
-  let stopPct, targetPct, why;
+  let stopPct, targetPct, why, kn = null;
   if (sc) {
-    const base = pick.sim?.stopPct || 1.5 * (pick.sf?.m5?.atrPct || pick.sim?.atr5 || 0.4);
-    stopPct = clamp(base * K.stopX, SCALP.stopMin, SCALP.stopMax);
-    calc.push(`시완 추천 손절 ${+base.toFixed(2)}% × 손절 배수 ${K.stopX} = ${+(base * K.stopX).toFixed(2)}% → ${SCALP.stopMin}~${SCALP.stopMax}% 안으로 ${+stopPct.toFixed(2)}%`);
+    const base = pick.sim?.stopPct || 1.5 * (pick.sf?.m5?.atrPct || pick.sim?.atr5 || 0.4), simT = pick.sim?.targetPct || 0;
+    kn = { stopX: K.stopX, tgtX: K.tgtX, sb: base, tb: simT };
+    calc.push(`시완 추천 손절 ${+base.toFixed(2)}% × 손절 배수 ${K.stopX} = ${+(base * K.stopX).toFixed(2)}% → ${SCALP.stopMin}~${SCALP.stopMax}% 안으로 ${+clamp(base * K.stopX, SCALP.stopMin, SCALP.stopMax).toFixed(2)}%`);
     why = `시완 추천 손절 ${+base.toFixed(2)}%${K.stopX !== 1 ? ` × ${K.stopX}` : ''} (20분 흔들림 손절 확률 기준)`;
     const box = pick.sim?.breakout?.boxHi;
     if (box > 0 && box < p) {
       const bs = (1 - box * 0.998 / p) * 100, ok = bs >= SCALP.stopMin && bs <= SCALP.stopMax;
       calc.push(`박스 돌파: 박스 상단 ${box}원 × 0.998 → 손절 ${bs.toFixed(2)}% (${ok ? `${SCALP.stopMin}~${SCALP.stopMax}% 안이라 이걸 씀` : '범위 밖이라 안 씀'})`);
-      if (ok) { stopPct = bs; why = `박스 돌파라 박스 상단(${box}) 조금 아래에 손절`; }
+      if (ok) { kn.bs = bs; why = `박스 돌파라 박스 상단(${box}) 조금 아래에 손절`; }
     }
-    const simT = pick.sim?.targetPct || 0;
-    targetPct = Math.max(simT * K.tgtX, stopPct * SCALP.targetMult);
-    targetPct = Math.min(targetPct, Math.max(SCALP.targetMax, stopPct * SCALP.targetMult));
+    ({ stopPct, targetPct } = blitzPct(kn));
     calc.push(`목표: 시완 목표 ${simT}% × 목표 배수 ${K.tgtX}와 손절 × ${SCALP.targetMult}(${(stopPct * SCALP.targetMult).toFixed(2)}%) 중 큰 값, 최대 ${Math.max(SCALP.targetMax, +(stopPct * SCALP.targetMult).toFixed(2))}% → ${targetPct.toFixed(2)}%`);
+    kn = { stopX: K.stopX, tgtX: K.tgtX, sb: r4(base), tb: r4(simT), ...(kn.bs ? { bs: r4(kn.bs) } : {}) };
   } else {
     stopPct = clamp(1.5 * (pick.f?.atrPct || 1), 0.6, 5); targetPct = stopPct * 2;
     why = `15분봉 ATR ${pick.f?.atrPct ?? '?'}% × 1.5`;
@@ -141,7 +146,7 @@ export function blitzPlan(pick, sc, K = knobs('BLITZ')) {
   const stop_price = r(p * (1 - stopPct / 100)), target_price = r(p * (1 + targetPct / 100));
   calc.push(`현재가 ${p}원 → 손절 ${stop_price}원 · 목표 ${target_price}원`);
   return { stop_price, target_price, size_pct: 100, code: true, calc, rationale: `${why} · 목표는 손절 폭의 ${+(targetPct / stopPct).toFixed(2)}배. 크기는 코드가 변동성·손실 한도로 정함.`,
-    summary: `${pick.name} 계획: 손절 ${stop_price.toLocaleString()}원(-${stopPct.toFixed(2)}%) · 목표 ${target_price.toLocaleString()}원(+${targetPct.toFixed(2)}%) (코드 계산, AI 0원)` };
+    summary: `${pick.name} 계획: 손절 ${stop_price.toLocaleString()}원(-${stopPct.toFixed(2)}%) · 목표 ${target_price.toLocaleString()}원(+${targetPct.toFixed(2)}%) (코드 계산, AI 0원)`, ...(kn ? { kn, planSrc: 'BLITZ' } : {}) };
 }
 // 관망 이유가 타이밍일 때 대기 작전 가격: 바로 위 저항이면 1시간 고점 위 돌파, 꼭대기 추격이면 평균 가격(VWAP) 또는 ATR만큼 아래 눌림
 export function blitzWait(pick, codes, sc) {

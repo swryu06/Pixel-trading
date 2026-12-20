@@ -419,3 +419,124 @@ test('🧭 다시 켜기: 쉬는 유형을 바로 켜고 지금부터 새로 채
   assert.equal(J.entryOff({ mode: 'live' }, 'upbit'), null);
   assert.ok(load('entryOff', {}).upbit.reset > 0);
 });
+
+test('⭐ 추가 매수는 1등의 눌림 대기 주문을 덮어쓰지 않음 · 1등 회의 결과는 한 번만 셈', async () => {
+  const { e, said } = await engine();
+  const { load } = await import('../../app/js/store.js');
+  Object.assign(e.cfg, { mode: 'dry', capitalKRW: 1e6, maxOpen: 3, maxTradesPerDay: 6, scout: false, btcGuard: false, maxPositionPct: 30, extraBuy: true, confirmEntry: false });
+  e.st.day.trades = 0; e.st.day.realized = 0; e.st.day.startEquity = 1e6; e.st.cash = 1e6; e.st.day.aiKRW = 0; e.st.positions = [];
+  let px = 1000;
+  e.api = { ticker: async m => [].concat(m).map(x => ({ market: x, trade_price: px })) };
+  const pick = m => ({ market: m, name: m, ticker: { price: 1000 }, seenAt: Date.now(), tape: { buyPct: 60, paceX: 1 }, sim: { stopPct: 0.8, targetPct: 1.6, atr5: 0.5 }, f: {} });
+  const res = (m, extra = {}) => ({ market: m, name: m, decision: 'BUY', regime: 'risk_on', pick: pick(m), plan: { stop_price: 992, target_price: 1016, size_pct: 100 }, guard: { size_multiplier: 1, premortem: '' }, ace: { confidence: 80 }, zen: { thesis: 't', invalidation: 'i', key_evidence: [] }, debate: [], analysts: {}, ...extra });
+  save('autRules', { active: ['dip02'] }); // 🔬 부검 규칙 '0.2% 아래에서 사기' 적용 중
+  try {
+    assert.equal(await e.propose(res('KRW-A')), 'buy');
+    const pend = e.st.pending, meet = { regime: 'risk_on', picks: [] };
+    assert.ok(pend?.dip && pend.market === 'KRW-A'); assert.equal(e.st.positions.length, 0);
+    pend.meet = meet; // cycle 이 1등 대기 때 하는 일 (지금 'buy'로 안 세고 결과 나올 때 셈)
+    const n0 = load('outcomes', []).length;
+    await e.proposeExtra(res('KRW-B', { extra: true, sizeX: 0.7 }), meet);
+    assert.equal(e.st.pending, pend, '1등 대기 주문 그대로'); assert.equal(e.st.positions.length, 0);
+    assert.ok(said.some(([a, t]) => a === 'GUARD' && /⭐ KRW-B 추가 매수는 KRW-A 주문이 아직 대기 중이라 건너뜁니다/.test(t)));
+    assert.equal(await e.propose(res('KRW-B', { extra: true, sizeX: 0.7 })), 'busy', 'propose 도 추가 매수만 막음');
+    assert.equal(e.st.pending, pend);
+    assert.equal(load('outcomes', []).length, n0, '건너뛴 추가 매수는 매수로 안 셈');
+    // 1등 눌림 가격 도달 → 삼 → 'buy' 한 번 (회의 정보와 함께)
+    px = 997; assert.equal(await e.checkDip(), 'buy');
+    assert.equal(e.st.positions.length, 1); assert.equal(e.st.positions[0].market, 'KRW-A'); assert.equal(e.st.pending, null);
+    const os = load('outcomes', []).slice(n0);
+    assert.deepEqual(os.map(o => o.reason), ['buy']); assert.deepEqual(os[0].meet, meet);
+    // 눌림 가격이 안 오고 5분 지남 → 'autdip' 한 번만 (예전엔 'buy' + 'autdip' 두 번)
+    px = 1000; e.st.positions = [];
+    assert.equal(await e.propose(res('KRW-C')), 'buy');
+    e.st.pending.meet = meet; e.st.pending.dip.until = Date.now() - 1;
+    assert.equal(await e.checkDip(), 'cancel');
+    const os2 = load('outcomes', []).slice(n0 + 1);
+    assert.deepEqual(os2.map(o => o.reason), ['autdip']); assert.deepEqual(os2[0].meet, meet);
+    // 대기 없이 바로 산 1등 뒤엔 추가 매수가 그대로 됨
+    save('autRules', { active: [] });
+    assert.equal(await e.propose(res('KRW-D')), 'buy'); assert.equal(e.st.pending, null);
+    await e.proposeExtra(res('KRW-E', { extra: true, sizeX: 0.7 }), meet);
+    assert.ok(e.st.positions.some(p => p.market === 'KRW-E'));
+  } finally { save('autRules', { active: [] }); }
+});
+
+test('🧭👻 유형 끄기: 확실히 마이너스(t < −1.5)일 때만 끔 · 쉬는 동안 막힌 매수(유령)로 다시 켜거나 더 쉼', async () => {
+  const { ghosts, addGhost } = await import('../../app/js/autopsy.js');
+  const T = (via, pct, at) => ({ at: new Date(at).toISOString(), market: 'KRW-A', name: 'A', mode: 'live', via, pct, pnl: pct * 1000 });
+  const t0 = Date.parse('2026-12-10T00:00:00Z'), cfg = { mode: 'live' }, now = t0 + 3600e3;
+  save('entryOff', {}); save('autGhost', []);
+  // 평균은 마이너스지만 흔들림이 커서 우연일 수 있음 → 유지
+  save('journal', [...Array(16)].map((_, i) => T('breakout', i % 2 ? 1.0 : -1.1, t0 + i * 6e4)));
+  assert.equal(J.entryOff(cfg, 'breakout', now), null);
+  assert.ok(J.tOf([1, -1.1]) > -1.5 && J.tOf([-0.3, -0.3]) === -Infinity && J.tOf([]) === 0);
+  // 확실히 마이너스 → 끔 + 이번 매수는 유령으로 남김
+  save('journal', [...Array(16)].map((_, i) => T('breakout', i % 2 ? -0.2 : -0.4, t0 + i * 6e4)));
+  const g = m => ({ market: m, price: 100, stopPct: 0.8, targetPct: 1.6, mode: 'live' });
+  const off = J.entryOff(cfg, 'breakout', now, () => g('KRW-Z'));
+  assert.ok(off && off.until === now + 3 * 86400e3);
+  assert.deepEqual(ghosts().map(x => [x.kind, x.type, x.market]), [['entry', 'breakout', 'KRW-Z']]);
+  assert.ok(J.entryOff({ mode: 'hand' }, 'breakout', now + 60e3, () => g('KRW-H')) && ghosts().length === 1, '직접 주문 모드는 유령 안 남김');
+  // 유령이 8건 미만이면 판단 안 함 (쉬는 중)
+  const put = (pcts, from) => save('autGhost', ghosts().concat(pcts.map((p, i) => ({ kind: 'entry', type: 'breakout', market: `KRW-${from + i}`, mode: 'live', at: now + (from + i) * 60e3, price: 100, stopPct: 0.8, targetPct: 1.6, sim: p, pct: p }))));
+  put([0.3, 0.2, 0.4], 1);
+  assert.ok(J.entryOff(cfg, 'breakout', now + 86400e3));
+  // 유령이 충분하고 샀어도 괜찮았음(t > −0.5) → 3일 전이라도 다시 켜고 새로 채점
+  put([0.1, -0.2, 0.5, 0.0, 0.2], 10);
+  assert.equal(J.entryOff(cfg, 'breakout', now + 86400e3), null);
+  assert.equal(J.entryStats('live', now + 86400e3).find(r => r.k === 'breakout').judgedN, 0);
+  // 유령도 확실히 나쁘면 3일이 지나도 하루씩 더 쉼 (이유에 유령 성적)
+  save('entryOff', { probe: { until: now + 3 * 86400e3, at: now, why: '최근 16번 평균 -0.5%' } });
+  save('autGhost', [...Array(9)].map((_, i) => ({ kind: 'entry', type: 'probe', market: `KRW-P${i}`, mode: 'live', at: now + (i + 1) * 60e3, price: 100, stopPct: 0.8, targetPct: 1.6, sim: -0.4 - i * 0.01, pct: -0.4 - i * 0.01 })));
+  const later = now + 3 * 86400e3 + 1, p = J.entryOff(cfg, 'probe', later);
+  assert.ok(p && p.until === later + 86400e3 && /쉬는 동안 막힌 9건도 평균 -0\.44%/.test(p.why), JSON.stringify(p));
+  save('journal', [{ ...T('meet', -0.5, t0), probe: true }]);
+  const row = J.entryStats('live', later).find(r => r.k === 'probe');
+  assert.equal(row.ghostN, 9); assert.equal(row.ghostAvg, -0.44); assert.ok(row.offUntil);
+  // 유령이 모자라면 예전처럼 3일 뒤 다시 켬
+  save('autGhost', []); save('entryOff', { probe: { until: now + 3 * 86400e3, at: now, why: 'x' } });
+  assert.equal(J.entryOff(cfg, 'probe', later), null);
+  save('journal', []); save('entryOff', {}); save('autGhost', []);
+});
+
+test('👻 엔진: 부검 규칙에 막힌 매수·안 온 눌림은 유령으로 · 눌림으로 산 거래는 원래 값 · 넓힌 손절은 원래 손절을 남김', async () => {
+  const { e } = await engine();
+  const { load } = await import('../../app/js/store.js');
+  const { ghosts } = await import('../../app/js/autopsy.js');
+  Object.assign(e.cfg, { mode: 'dry', capitalKRW: 1e6, maxOpen: 3, maxTradesPerDay: 9, scout: false, btcGuard: false, breadth: false, maxPositionPct: 30, minSizePct: 50, extraBuy: true, confirmEntry: false, autopsy: true, feeGate: true, codeCrew: true, splitBuy: false, scoreSize: false, agreeSize: false, dangerSize: false, probeBand: 0 });
+  e.st.day.trades = 0; e.st.day.realized = 0; e.st.day.startEquity = 1e6; e.st.cash = 1e6; e.st.day.aiKRW = 0; e.st.positions = []; e.st.recentNo = {}; e.st.waits = [];
+  let px = 1000;
+  e.api = { ticker: async m => [].concat(m).map(x => ({ market: x, trade_price: px })) };
+  const pick = (m, buy = 60) => ({ market: m, name: m, ticker: { price: 1000 }, seenAt: Date.now(), tape: { buyPct: buy, paceX: 1 }, sim: { stopPct: 0.8, targetPct: 1.6, atr5: 0.5 }, sf: { m5: { atrPct: 0.5 } }, f: { atrPct: 0.5 }, book: { spreadPct: 0.02 } });
+  const res = (m, buy) => ({ market: m, name: m, decision: 'BUY', regime: 'risk_on', pick: pick(m, buy), plan: { stop_price: 992, target_price: 1016, size_pct: 100 }, guard: { size_multiplier: 1, premortem: '' }, ace: { confidence: 80 }, zen: { thesis: 't', invalidation: 'i', key_evidence: [] }, debate: [], analysts: {} });
+  save('autGhost', []);
+  try {
+    // 회의 전 점검(preVeto)·매수 직전(propose) 둘 다 막힌 매수를 남김
+    save('autRules', { active: ['buy55'] });
+    assert.equal(e.preVeto(pick('KRW-A', 40)).kind, 'autopsy');
+    assert.equal(await e.propose(res('KRW-B', 40)), 'autopsy');
+    const gs = ghosts();
+    assert.deepEqual(gs.map(g => [g.kind, g.market, g.pre || 0, g.ids]), [['skip', 'KRW-A', 1, ['buy55']], ['skip', 'KRW-B', 0, ['buy55']]]);
+    assert.ok(gs.every(g => g.price === 1000 && g.stopPct > 0 && g.targetPct > g.stopPct && g.mode === 'dry' && g.ent?.buy === 40));
+    // 눌림 규칙: 안 오면 dipmiss 유령 (원래 값·계획·대기 시작 시각)
+    save('autRules', { active: ['dip02'] });
+    assert.equal(await e.propose(res('KRW-C')), 'buy');
+    const since = e.st.pending.dip.since; e.st.pending.dip.until = Date.now() - 1;
+    assert.equal(await e.checkDip(), 'cancel');
+    const dm = ghosts().at(-1);
+    assert.deepEqual([dm.kind, dm.market, dm.price, dm.d, dm.at], ['dipmiss', 'KRW-C', 1000, 0.2, since]);
+    // 눌림이 와서 사면: 포지션에 원래 값(px0)·시각(t0)
+    assert.equal(await e.propose(res('KRW-D')), 'buy');
+    const s2 = e.st.pending.dip.since; px = 997;
+    assert.equal(await e.checkDip(), 'buy');
+    const pos = e.st.positions.find(p => p.market === 'KRW-D');
+    assert.equal(pos.px0, 1000); assert.equal(pos.t0, s2);
+    // 손절 넓힘: 넓히기 전 손절·목표(sp0·tp0)를 남김
+    px = 1000; save('autRules', { active: ['wide'] });
+    assert.equal(await e.propose(res('KRW-E')), 'buy');
+    const pw = e.st.positions.find(p => p.market === 'KRW-E');
+    assert.equal(pw.sp0, 0.8); assert.ok(pw.tp0 > 0);
+    assert.ok((1 - pw.initStop / pw.entry) * 100 > pw.sp0 + 0.1, '실제 손절은 넓힌 값');
+  } finally { save('autRules', { active: [] }); save('autGhost', []); }
+});

@@ -32,7 +32,7 @@ import { roundTripPct } from './risk.js';
 import { normCandles } from './ta.js';
 import { ChartView, chartCoins, UNITS, IND, IND_DEF } from './chart.js';
 import { simViewOf, drawSimChart, simViewLines } from './simview.js';
-import { autLog, autRules, ledger, CAUSE_KO, AUT } from './autopsy.js';
+import { autLog, autRules, ledger, CAUSE_KO, AUT, ghostStat } from './autopsy.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -170,6 +170,8 @@ window.__pxPop = pxPop; // 테스트용
 const BT = { minN: 15, max: 120 };
 let btBusy = false;
 const btName = r => `손절 ×${r.stopX} · 목표 ×${r.tgtX} · 본전 ${r.beR}R · 20분 점검 ${r.check ? '켬' : '끔'}`;
+// 👻 규칙을 켠 뒤 막은 매수: 몇 건 · 샀다면 평균 (1시간 뒤 1분봉으로 채점된 것)
+const ghostKo = (id, st) => { const g = ghostStat(id, st); return g.n ? `<br><small>켠 뒤 막음 ${g.n}건${g.scored ? ` · 샀다면 평균 ${g.avg > 0 ? '+' : ''}${g.avg}% (${g.scored}건 채점)` : ''}</small>` : ''; };
 // 🔬 손실 부검 장부 + 방지 규칙 백테스트 표
 function renderAutopsy() {
   const el = $('#autcard'); if (!el) return;
@@ -179,7 +181,7 @@ function renderAutopsy() {
   const tests = st.tests || [], on = st.active || [];
   el.innerHTML = `<p class="note">부검 ${rows.length}건 · 손실 ${loss.length}건${rows.some(r => r.failed) ? ` · 1분봉 못 받음 ${rows.filter(r => r.failed).length}건` : ''}</p>`
     + (led.length ? `<table class="sb"><tr><th>손실 원인</th><th>건수</th><th>손실</th><th>비중</th></tr>${led.map(g => `<tr${st.top?.includes(g.c) ? ' style="font-weight:bold"' : ''}><td>${esc(CAUSE_KO[g.c] || g.c)}</td><td>${g.n}</td><td class="dn">${g.krw.toLocaleString()}원</td><td>${g.share}%</td></tr>`).join('')}</table>` : '<p class="empty">아직 손실 거래가 없어요.</p>')
-    + (tests.length ? `<p class="note">손실 큰 원인 ${st.top.map(c => esc(CAUSE_KO[c] || c)).join(' · ')}을 막는 규칙 백테스트 (최근 거래 ${AUT.last}건까지, 수수료 포함)${(st.skip || []).length ? `<br>↪ ${st.skip.map(c => esc(CAUSE_KO[c] || c)).join(' · ')}: 막는 규칙이 전부 손해라 지금 방식이 더 나아요 → 건너뛰고 다음 원인을 시험해요` : ''}:</p><table class="sb"><tr><th>규칙</th><th>막힘</th><th>거래당</th><th>결과</th></tr>${tests.map(x => `<tr><td>${esc(x.ko)}${x.bias ? `<br><small>재시뮬 보정 ${x.bias > 0 ? '−' : '+'}${Math.abs(x.bias)}%p (실제 체결과 차이)</small>` : ''}</td><td>${x.blocked}/${x.n}${x.missed ? `<br><small>${x.c === 'meet' ? `회의가 나았던 거래 ${x.missed}건` : `수익 ${x.missed}건 놓침`}</small>` : ''}</td><td class="${x.gain > 0 ? 'up' : x.gain < 0 ? 'dn' : ''}">${sg(x.gain)}%p<br><small>앞 ${sg(x.g1)} · 뒤 ${sg(x.g2)}</small></td><td>${on.includes(x.id) ? (engine.cfg.autopsy === false ? '통과 (⚙에서 꺼짐)' : '✅ 적용 중') : x.pass ? '통과 (같은 원인 다른 규칙 적용)' : esc(x.why)}</td></tr>`).join('')}</table>` : `<p class="note">원인별 손실이 ${AUT.minLoss}건 넘게 쌓이면 방지 규칙을 백테스트해요.</p>`)
+    + (tests.length ? `<p class="note">손실 큰 원인 ${st.top.map(c => esc(CAUSE_KO[c] || c)).join(' · ')}을 막는 규칙 백테스트 (최근 거래 ${AUT.last}건까지, 수수료 포함)${(st.skip || []).length ? `<br>↪ ${st.skip.map(c => esc(CAUSE_KO[c] || c)).join(' · ')}: 막는 규칙이 전부 손해라 지금 방식이 더 나아요 → 건너뛰고 다음 원인을 시험해요` : ''}:</p><table class="sb"><tr><th>규칙</th><th>막힘</th><th>거래당</th><th>결과</th></tr>${tests.map(x => `<tr><td>${esc(x.ko)}${x.bias ? `<br><small>재시뮬 보정 ${x.bias > 0 ? '−' : '+'}${Math.abs(x.bias)}%p (실제 체결과 차이)</small>` : ''}</td><td>${x.blocked}/${x.n}${x.missed ? `<br><small>${x.c === 'meet' ? `회의가 나았던 거래 ${x.missed}건` : `수익 ${x.missed}건 놓침`}</small>` : ''}</td><td class="${x.gain > 0 ? 'up' : x.gain < 0 ? 'dn' : ''}">${sg(x.gain)}%p<br><small>앞 ${sg(x.g1)} · 뒤 ${sg(x.g2)}</small></td><td>${on.includes(x.id) ? (engine.cfg.autopsy === false ? '통과 (⚙에서 꺼짐)' : '✅ 적용 중') + (x.hold ? '<br><small>기준엔 조금 못 미쳐도 아직 이득이라 유지</small>' : '') + ghostKo(x.id, st) : x.pass ? '통과 (같은 원인 다른 규칙 적용)' : esc(x.why)}</td></tr>`).join('')}</table>` : `<p class="note">원인별 손실이 ${AUT.minLoss}건 넘게 쌓이면 방지 규칙을 백테스트해요.</p>`)
     + `<p class="note">원인 기준: BTC 보유 중 −0.4% 이하 · 20분 안 손절 뒤 30분 안에 산 값 위로 회복 · 돌파인데 +0.3%도 못 감 · 1시간 꼭대기 85%·15분 +1.5%·RSI 70 · 호가 차이 0.15% · 시간 정리 · 손절 뒤에도 회복 없음 · 매도 회의 정리. 여러 개면 이 순서로 하나만.</p>`;
 }
 function renderBacktest() {
@@ -654,7 +656,7 @@ function renderRecord() {
   const qs = J.quickStops(mode);
   $('#quickcard').innerHTML = qs.all.n ? `<p class="note">전체 ${qs.all.n}건 중 10분 안 손절 ${qs.all.q}건 (${qs.all.rate}%)</p><table class="sb"><tr><th>살 때 상황</th><th>건수</th><th>10분 안 손절</th><th>평균</th></tr>${qs.rows.map(r => `<tr><td>${r.danger ? '⚠ ' : ''}${esc(r.label)}</td><td>${r.n}</td><td>${r.rate ?? '—'}%</td><td class="${signCls(r.avg)}">${cav(r.avg)}</td></tr>`).join('')}</table>${qs.danger.length ? `<p class="note">⚠ 이 상황에서 살 땐 절반 크기${engine.cfg.dangerSize === false ? ' (⚙에서 꺼짐)' : ''}</p>` : ''}` : '<p class="empty">아직 거래가 없습니다.</p>';
   const es = J.entryStats(mode), autoOn = engine.cfg.entryAuto !== false;
-  $('#entrycard').innerHTML = es.length ? `<table class="sb"><tr><th>유형</th><th>횟수</th><th>승률</th><th>평균</th><th>합계</th></tr>${es.map(x => `<tr><td>${esc(x.label)}<br><small class="muted">${x.offUntil ? `⛔ ${new Date(x.offUntil).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', hourCycle: 'h23' })}까지 쉼 <button type="button" class="mini" data-entry-on="${esc(x.k)}">다시 켜기</button>` : !x.auto ? '끄지 않음' : !autoOn ? '자동 끄기 꺼짐' : x.judgedN < J.ENTRY.minN ? `채점 ${x.judgedN}/${J.ENTRY.minN}` : x.judgedAvg >= 0 ? '✓ 유지' : '다음 판단 때 쉼'}</small></td><td>${x.n}</td><td>${x.win}%</td><td class="${signCls(x.avg)}">${cav(x.avg)}</td><td class="${signCls(x.pnl)}">${won(x.pnl)}</td></tr>`).join('')}</table>` : '<p class="empty">아직 거래가 없습니다. 이제부터 사는 거래마다 유형이 기록됩니다.</p>';
+  $('#entrycard').innerHTML = es.length ? `<table class="sb"><tr><th>유형</th><th>횟수</th><th>승률</th><th>평균</th><th>합계</th></tr>${es.map(x => `<tr><td>${esc(x.label)}<br><small class="muted">${x.offUntil ? `⛔ ${new Date(x.offUntil).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', hourCycle: 'h23' })}까지 쉼${x.ghostN ? ` (쉬는 동안 막힌 ${x.ghostN}건, 샀다면 평균 ${x.ghostAvg > 0 ? '+' : ''}${x.ghostAvg}%)` : ''} <button type="button" class="mini" data-entry-on="${esc(x.k)}">다시 켜기</button>` : !x.auto ? '끄지 않음' : !autoOn ? '자동 끄기 꺼짐' : x.judgedN < J.ENTRY.minN ? `채점 ${x.judgedN}/${J.ENTRY.minN}` : !(x.judgedT < J.ENTRY.offT) ? '✓ 유지' : '다음 판단 때 쉼'}</small></td><td>${x.n}</td><td>${x.win}%</td><td class="${signCls(x.avg)}">${cav(x.avg)}</td><td class="${signCls(x.pnl)}">${won(x.pnl)}</td></tr>`).join('')}</table>` : '<p class="empty">아직 거래가 없습니다. 이제부터 사는 거래마다 유형이 기록됩니다.</p>';
   const ex = J.exitStats(mode);
   $('#exitcard').innerHTML = ex.length ? `<table class="sb"><tr><th>이유</th><th>횟수</th><th>승률</th><th>평균</th><th>합계</th></tr>${ex.map(x => `<tr><td>${esc(EXIT_LABEL[x.why] || x.why)}<br><small class="muted">평균 ${x.hold}분 보유</small></td><td>${x.n}</td><td>${x.win}%</td><td class="${signCls(x.avg)}">${cav(x.avg)}</td><td class="${signCls(x.pnl)}">${won(x.pnl)}</td></tr>`).join('')}</table>${(() => { const c = ex.find(x => x.why === 'scalptime'); return c && c.n >= 8 && c.avg < 0 ? `<p class="note">💡 20분 점검 정리가 ${c.n}번 평균 ${c.avg}%예요. 작은 손실이 쌓이고 있으니 점검 기준(지금은 손실일 때만 정리)이나 점검 시간을 바꿔 볼 때예요.</p>` : ''; })()}` : '<p class="empty">아직 거래가 없습니다.</p>';
   const sl = J.slipStats(), sp3 = v => (v > 0 ? '+' : '') + v + '%';
@@ -1123,8 +1125,8 @@ if (!engine.cfg.claudeKey) {
   setTimeout(() => ui.say('ACE', '대표님, 처음 오셨네요! ⚙ 설정에서 Claude 키를 넣고 연결 확인을 눌러 주세요. 처음에는 가상 매매로 시작합니다.'), 800);
 }
 renderLog(); render();
-// 코인을 가진 채로 앱이 닫혔다면, 열자마자 감시를 시작합니다 (반납 시간이면 바로 정리)
-if (engine.st.positions.length) { engine.start(); ui.say('GUARD', '보유 코인이 있어 감시를 바로 시작합니다.'); }
+// 코인을 가진 채로(또는 주문 도중에) 앱이 닫혔다면, 열자마자 감시를 시작합니다 (반납 시간이면 바로 정리 · 결과를 모르는 주문은 잔고로 맞춤)
+if (engine.st.positions.length || (engine.cfg.mode === 'live' && engine.st.orderIntents?.length)) { engine.start(); ui.say('GUARD', engine.st.positions.length ? '보유 코인이 있어 감시를 바로 시작합니다.' : '주문 도중에 앱이 꺼졌어요. 잔고를 확인하고 감시를 시작합니다.'); }
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   // updateViaCache 'none': sw.js 자체도 캐시 없이 확인. 앱으로 돌아올 때마다 새 버전이 있는지 봄
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {

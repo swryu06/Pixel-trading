@@ -57,9 +57,9 @@ test('🔧 성안 조정: 끝난 거래를 손절·목표 배수 9가지로 다�
   const kst = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19);
   // 손절 0.8% 거래: 4분째 −0.9% 찍고 목표까지 오름 → 손절을 넓히면(×1.25=1%) 살아남음
   const bars = Array.from({ length: 70 }, (_, i) => { const [h, l, c] = i === 3 ? [1000, 991, 995] : i === 15 ? [1020, 1000, 1015] : [1001, 999, 1000]; return { t: kst(t0 + i * 60e3), open: c, high: h, low: l, close: c }; });
-  const t = { at: new Date(t0 + 30 * 60e3).toISOString(), opened: new Date(t0).toISOString(), market: 'KRW-A', entry: 1000, stopPct0: 0.8, targetPct0: 1.36 };
+  const t = { at: new Date(t0 + 30 * 60e3).toISOString(), opened: new Date(t0).toISOString(), market: 'KRW-A', entry: 1000, stopPct0: 0.8, targetPct0: 1.36, kn: { stopX: 1, tgtX: 1, sb: 0.8, tb: 1.36 }, planSrc: 'BLITZ' };
   const sim = exitSimFor(t, bars, 0.2);
-  assert.equal(sim['1|1'], -1); assert.equal(sim['1.25|1'], 1.16);
+  assert.equal(sim['1|1'], -1); assert.equal(sim['1.25|1'], 1.5); // 성안 계획과 같은 식: 손절 1%면 목표도 손절×1.7(1.7%) 이상
   for (let i = 0; i < 25; i++) saveExitSim(`k${String(i).padStart(2, '0')}`, sim);
   const r = tuneExit({ stopX: 1, tgtX: 1 });
   assert.deepEqual([r.change.key, r.change.from, r.change.to], ['stopX', 1, 1.15]);
@@ -77,8 +77,8 @@ test('🔧 거래 3번마다만 · 바뀐 기록 · 나빠지면 되돌림', () 
   const st = tuneState();
   assert.equal(st.knobs.DIANA.valX, 1.7); assert.equal(st.lastN, 13); assert.equal(st.log[0].who, 'DIANA');
   assert.equal(knobs('DIANA').valX, 1.7);
-  // 바꾼 뒤 15건 적중이 이전(50%)보다 5%p 넘게 나쁨 → 되돌림
-  const fresh = Array.from({ length: 15 }, (_, i) => ({ src: 'DIANA', at: new Date(t0 + (i + 1) * 60e3).toISOString(), hit: i < 5 }));
+  // 바꾼 뒤 40건 적중이 이전(50%)보다 5%p 넘게 나쁨 → 되돌림
+  const fresh = Array.from({ length: 40 }, (_, i) => ({ src: 'DIANA', at: new Date(t0 + (i + 1) * 60e3).toISOString(), hit: i < 14 }));
   const rv = checkRevert(fresh, tuneState());
   assert.equal(rv.length, 1); assert.equal(rv[0].to, 2);
   const ch2 = runTune(fresh, 16, t0 + 3600e3);

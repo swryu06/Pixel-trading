@@ -193,3 +193,67 @@ test('📋 지훈 말풍선 상세: 보유·매도 이유와 숫자를 적음 (�
   t = flat(notes.WATCH);
   assert.match(t, /이유: 손절/); assert.match(t, /지금 994원이 손절선 995원 이하로 내려옴/);
 });
+
+// ✂ 목표가·20분 점검에서 '절반 팔기': 나머지 절반은 정말 들고 감 (예전엔 5초 뒤 같은 신호로 나머지까지 팔림)
+const sellLog = e => { const xs = [], s0 = e.broker.sell; e.broker.sell = async (st, p, pr, why) => { xs.push([p.qty, why]); return s0(st, p, pr); }; return xs; };
+test('목표가에서 절반 팔기 → 나머지는 더 들고 가기(번 돈 잠금·추적)와 같게, 같은 신호로 또 팔지 않음', async () => {
+  const { e, calls, said } = await engine(1013, [{ decision: 'SELL_HALF', stop_price: 0, summary: '반만' }]);
+  const sells = sellLog(e);
+  const p = pos(); e.st.positions = [p];
+  assert.equal((await e.sellMeeting(p, 'target', 1013)).act, 'half');
+  assert.equal(p.qty, 50); assert.equal(p.ran, true); assert.equal(p.checked, true); assert.equal(p.trailPct, SELL.runTrailPct);
+  assert.ok(p.stop >= 1012 * (1 - SELL.runLockPct / 100) - 1e-9 && p.stop < 1013, String(p.stop));
+  assert.ok(said.some(t => /절반 팔았습니다.*나머지는 더 들고 갑니다/.test(t)));
+  assert.equal(p.halfSig, undefined);
+  const n = calls.length;
+  await e.tick(); await e.tick(); // 가격은 그대로 목표가 위
+  assert.equal(calls.length, n, '같은 신호로 회의를 또 열지 않음');
+  assert.deepEqual(sells, [[50, 'meethalf']], '나머지는 안 팜');
+  assert.equal(e.st.positions.length, 1);
+  assert.equal(S.load('sellmeets', []).at(-1).act, 'half');
+  // 잠근 손절선 아래로 → 나머지 정리. 기록은 '매도 회의 절반' (부검이 회의 거래로 셈), 실제 마지막 이유는 restWhy
+  e.api.ticker = async m => [].concat(m).map(x => ({ market: x, trade_price: x === 'KRW-BTC' ? 1e8 : 1008, trade_timestamp: Date.now() }));
+  await e.tick();
+  assert.equal(e.st.positions.length, 0);
+  const t = J.trades().at(-1);
+  assert.equal(t.why, 'meethalf'); assert.equal(t.restWhy, 'trailstop');
+  assert.ok(t.pnl > 0, '절반 익절 + 잠근 손절선이라 이익');
+});
+
+test('20분 점검에서 절반 팔기 → 나머지는 5분 더 보기와 같게 (손절선 올림, 점검 통과 아님), 5분 뒤에도 미달이면 규칙대로', async () => {
+  const { e, calls } = await engine(999, [{ decision: 'SELL_HALF', stop_price: 0, summary: '반만' }]);
+  const sells = sellLog(e);
+  const p = pos({ openedAt: Date.now() - 21 * 60e3 }); e.st.positions = [p];
+  assert.equal((await e.sellMeeting(p, 'scalptime', 999)).act, 'half');
+  assert.equal(p.qty, 50); assert.ok(p.extendUntil > Date.now()); assert.ok(!p.checked); assert.ok(!p.ran);
+  assert.ok(Math.abs(p.stop - 999 * (1 - SELL.moreStopPct / 100)) < 1e-6, String(p.stop));
+  const n = calls.length;
+  await e.tick();
+  assert.equal(calls.length, n); assert.deepEqual(sells, [[50, 'meethalf']]); assert.equal(e.st.positions.length, 1);
+  p.extendUntil = Date.now() - 1; // 5분 지남, 아직 손실 → 같은 신호는 회의 없이 규칙대로
+  await e.tick(); await new Promise(r => setTimeout(r, 30)); // 매도 회의 경로는 점검을 안 막고 따로 돎
+  assert.equal(calls.length, n);
+  assert.equal(e.st.positions.length, 0);
+  assert.deepEqual(sells.map(s => s[0]), [50, 50]);
+  const t = J.trades().at(-1);
+  assert.equal(t.why, 'meethalf'); assert.equal(t.restWhy, 'scalptime');
+  assert.ok(t.pct < 0, '손실 회의 거래로 부검에 잡힘');
+});
+
+test('목표가 절반 팔기인데 그사이 값이 잠글 손절선 아래로 → 나머지도 다음 점검에 팖 / 약한 신호 절반은 그대로', async () => {
+  const { e } = await engine(1013, [{ decision: 'SELL_HALF', stop_price: 0, summary: '반만' }]);
+  const sells = sellLog(e);
+  const p = pos(); e.st.positions = [p];
+  e.prices['KRW-XRP'] = 1009.5; // 회의 끝났을 때 값 (잠글 손절선 1008.96 ≥ 현재가 −0.1%)
+  assert.equal((await e.sellMeeting(p, 'target', 1013)).act, 'half');
+  assert.equal(p.qty, 50); assert.ok(p.sellAgain && p.sellAgain.why === 'meethalf');
+  await e.tick();
+  assert.equal(e.st.positions.length, 0);
+  assert.deepEqual(sells, [[50, 'meethalf'], [50, 'meethalf']]);
+  assert.equal(J.trades().at(-1).why, 'meethalf');
+  // 약한 신호 절반은 예전처럼 본전 위 손절선만 (목표가·시간 계획 안 붙음)
+  const b = await engine(1006, [{ decision: 'SELL_HALF', stop_price: 0, summary: '반만' }]);
+  const q = pos(); b.e.st.positions = [q];
+  await b.e.sellMeeting(q, '호가가 매도 쪽으로 크게 쏠림', 1006);
+  assert.equal(q.qty, 50); assert.ok(!q.ran && !q.extendUntil && !q.sellAgain);
+});

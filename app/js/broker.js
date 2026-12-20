@@ -4,10 +4,43 @@ import { fmtVol } from './bithumb.js';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 // 💱 지정가 먼저: 최우선 매도호가에 지정가로 걸고, 약 5초 안에 다 안 사지면 취소 → 남은 돈은 시장가 (실전만)
 export const LIMIT_BUY = { tries: 5, minKRW: 5000 };
+// 💾 결과를 모르는 주문: 연결 끊김·5xx·전달 서버 오류는 빗썸이 받았는지 알 수 없음 → 다시 주문하지 않고 잔고로 맞춤.
+//  4xx 거절(잔고 부족 등)·키 없음·전달 서버 비밀번호 거절은 확실히 안 된 것 (예전처럼)
+export const RECON = { dustKRW: 1000, krwTol: 0.03, alertKRW: 5000, alertMin: 60, tradedH: 24, checkMs: 60e3 };
+export const unknownErr = e => !(e?.kind === 'nokey' || e?.kind === 'relay' || (e?.status >= 400 && e?.status < 500));
+const unk = e => Object.assign(e instanceof Error ? e : new Error(String(e)), { unknown: true });
+const bal = (acc, cur) => +((acc || []).find(a => a.currency === cur)?.balance || 0);
+const FLIGHT = new Set(); // 지금 보내는 중인 주문 기록 (앱이 다시 켜지면 비어 있음 → 남은 기록은 결과를 모르는 주문)
+let SEQ = 0; // 주문 기록 번호 (잔고 비교 중 주문이 오갔는지 확인)
 
 export class Broker {
-  constructor(api, cfg) { this.api = api; this.cfg = cfg; }
+  // book: { state: () => st, save: () => {} } 엔진의 현재 상태에 주문 기록을 남김 (설정 저장으로 상태가 바뀌어도)
+  constructor(api, cfg, book = null) { this.api = api; this.cfg = cfg; this.book = book; }
   get live() { return this.cfg.mode === 'live'; }
+  _st(st) { return this.book?.state?.() || st; }
+  _save() { this.book?.save?.(); }
+  // 주문 보내기 전에 기록 (코인·원화 잔고 포함). 확인되면 지움
+  _intent(st, it) {
+    const s = this._st(st);
+    it = { id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, at: Date.now(), ...it };
+    (s.orderIntents ||= []).push(it); FLIGHT.add(it.id); SEQ++;
+    // 대표님이 원래 가진 양(앱이 추적하는 양 제외)을 기억: 처음 주문 때 잔고, 이후엔 더 적게 보이면 낮춤
+    const tracked = (s.positions || []).filter(p => p.market === it.market && p.mode === 'live').reduce((a, p) => a + p.qty, 0);
+    const own = it.coinBefore - tracked, b = (s.coinBase ||= {})[it.market];
+    s.coinBase[it.market] = { base: b ? (own >= 0 ? Math.min(b.base, own) : b.base) : Math.max(0, own), at: it.at, alertAt: b?.alertAt || 0 };
+    this._save();
+    return it;
+  }
+  _done(st, it) {
+    FLIGHT.delete(it.id);
+    for (const s of new Set([this._st(st), st])) if (s?.orderIntents) s.orderIntents = s.orderIntents.filter(x => x.id !== it.id);
+    this._save();
+  }
+  // 결과 확인 못 하고 남은 주문 기록 (보내는 중인 것은 빼고)
+  leftover(st) { return (this._st(st).orderIntents || []).filter(x => !FLIGHT.has(x.id)); }
+  busy() { return FLIGHT.size > 0; }
+  seq() { return SEQ; }
+  drop(st, it) { this._done(st, it); }
 
   async cashKRW(st) {
     if (this.cfg.mode === 'hand') return this.cfg.capitalKRW + (st.day?.realized || 0) - st.positions.reduce((a, p) => a + p.cost, 0);
@@ -28,7 +61,7 @@ export class Broker {
     if (!o || (o.state !== 'done' && o.state !== 'cancel')) {
       try { await this.api.cancel(uuid); } catch { /* 이미 끝났을 수 있음 */ }
       await sleep(1000);
-      o = await this.api.order(uuid);
+      try { o = await this.api.order(uuid); } catch (e) { throw unk(e); } // 체결 여부를 모름 → 잔고로 맞춤
     }
     const trades = o.trades || [];
     const vol = trades.reduce((s, t) => s + +t.volume, 0) || +o.executed_volume || 0;
@@ -36,38 +69,79 @@ export class Broker {
     return { vol, funds, fee: +(o.paid_fee || 0), state: o.state };
   }
 
-  // 시장가 매수 (원화 금액)
-  async buy(st, market, krw, price) {
+  // 시장가 매수 (원화 금액). plan: { posId, stopPct, targetPct, scalp, name } 결과를 모를 때 포지션을 만들 계획
+  async buy(st, market, krw, price, plan = {}) {
     if (!this.live) {
       const fill = price * (1 + this.cfg.slippagePct / 100);
       const qty = krw * (1 - this.cfg.feePct / 100) / fill;
       st.cash = (st.cash ?? this.cfg.capitalKRW) - krw;
       return { qty, avg: fill, cost: krw, fee: krw * this.cfg.feePct / 100 };
     }
-    if (this.cfg.limitBuy !== false && this.api.buyLimit) {
-      const r = await this._limitFirst(market, krw);
-      if (r) return r;
+    // 같은 코인에 결과를 모르는(또는 보내는 중인) 주문이 있으면 사지 않음 (잔고로 맞출 때 섞이지 않게)
+    if ((this._st(st).orderIntents || []).some(x => x.market === market)) throw new Error(`${market.slice(4)} 지난 주문 결과를 아직 확인 중이라 사지 않습니다`);
+    const acc = await this.api.accounts(); // 주문 전 잔고 (못 읽으면 사지 않음)
+    const it = this._intent(st, { side: 'bid', market, krw, price, posId: plan.posId || null, stopPct: plan.stopPct, targetPct: plan.targetPct, scalp: !!plan.scalp, name: plan.name || '', coinBefore: bal(acc, market.slice(4)), krwBefore: bal(acc, 'KRW') });
+    try {
+      let r = null;
+      if (this.cfg.limitBuy !== false && this.api.buyLimit) r = await this._limitFirst(market, krw, it);
+      r ||= await this._marketBuy(market, krw);
+      this._done(st, it);
+      return r;
+    } catch (e) {
+      if (!e.unknown) { this._done(st, it); throw e; }
+      let f;
+      try { f = await this.reconcileBuy(it, price); }
+      catch { FLIGHT.delete(it.id); throw new Error(`주문 결과를 아직 몰라요 (${e.message}). 잔고를 다시 확인해 맞추겠습니다`); } // 기록은 남김 → 나중에 다시 확인
+      this._done(st, it);
+      if (f) return f;
+      throw new Error(`주문 결과를 확인해 보니 사지지 않았습니다 (${e.message})`);
     }
-    return this._marketBuy(market, krw);
+  }
+  // 결과를 모르는 매수: 아직 걸린 주문은 취소하고, 코인 잔고가 늘어난 만큼을 체결로 봄. 안 늘었으면 null
+  async reconcileBuy(it, price) {
+    const cur = it.market.slice(4);
+    if (this.api.orders) {
+      let n = 0;
+      try {
+        for (const o of (await this.api.orders({ market: it.market, state: 'wait', limit: 20 })) || []) {
+          if (o.side !== 'bid' || !(Date.parse(o.created_at) >= it.at - 60e3)) continue;
+          if (it.limit ? !(Math.abs(+o.price - it.limit.price) < 1e-9 && Math.abs(+o.volume - it.limit.vol) < 1e-8) : o.ord_type !== 'price') continue; // 앱이 낸 주문만
+          try { await this.api.cancel(o.uuid); n++; } catch { /* 이미 끝났을 수 있음 */ }
+        }
+      } catch { /* 목록을 못 읽으면 잔고만으로 */ }
+      if (n) await sleep(1000);
+    }
+    const acc = await this.api.accounts();
+    const qty = bal(acc, cur) - it.coinBefore, ref = it.limit?.price || price;
+    if (!(qty > 0) || (ref > 0 && qty * ref < RECON.dustKRW)) return null;
+    const fee = this.cfg.feePct / 100, spent = it.krwBefore - bal(acc, 'KRW');
+    const avgK = spent > 0 ? spent / (1 + fee) / qty : 0;
+    const ok = avgK > 0 && (!(ref > 0) || Math.abs(avgK / ref - 1) <= RECON.krwTol); // 원화가 준 만큼이 가격과 맞으면 그걸로
+    const avg = ok ? avgK : ref, cost = ok ? spent : qty * ref * (1 + fee);
+    if (!(avg > 0)) return null;
+    return { qty, avg, cost, fee: cost - qty * avg, recon: true };
   }
   async _marketBuy(market, krw) {
-    const o = await this.api.buyMarketKRW(market, krw);
+    let o;
+    try { o = await this.api.buyMarketKRW(market, krw); } catch (e) { throw unknownErr(e) ? unk(e) : e; }
     const f = await this._waitFill(o.uuid);
     if (!f.vol) throw new Error(`매수가 체결되지 않았습니다 (상태 ${f.state})`);
     return { qty: f.vol, avg: f.funds / f.vol, cost: f.funds + f.fee, fee: f.fee, uuid: o.uuid };
   }
   // 지정가 먼저 시도. 주문을 못 걸면 null (→ 평소처럼 시장가). 걸린 뒤엔 체결된 만큼 + 나머지 시장가를 합쳐 돌려줌
-  async _limitFirst(market, krw) {
-    let o, ask;
+  async _limitFirst(market, krw, it = null) {
+    let o, ask, vol;
     try {
       const [ob] = await this.api.orderbook(market);
       ask = +ob?.orderbook_units?.[0]?.ask_price;
       if (!(ask > 0)) return null;
-      const vol = Math.floor(krw / (1 + this.cfg.feePct / 100) / ask * 1e8) / 1e8;
+      vol = Math.floor(krw / (1 + this.cfg.feePct / 100) / ask * 1e8) / 1e8;
       if (!(vol * ask >= LIMIT_BUY.minKRW)) return null;
-      o = await this.api.buyLimit(market, ask, vol);
-      if (!o?.uuid) return null;
     } catch { return null; }
+    if (it) { it.limit = { price: ask, vol }; this._save(); }
+    try { o = await this.api.buyLimit(market, ask, vol); }
+    catch (e) { if (unknownErr(e)) throw unk(e); return null; } // 보냈는데 결과를 모르면 시장가로 또 사지 않음
+    if (!o?.uuid) return null;
     // 여기부터는 주문이 걸린 상태: 실패해도 시장가로 또 사지 않음 (두 번 사는 것 방지)
     const f = await this._waitFill(o.uuid, LIMIT_BUY.tries);
     const a = { qty: f.vol, funds: f.funds, fee: f.fee, cost: f.vol ? f.funds + f.fee : 0 };
@@ -75,7 +149,7 @@ export class Broker {
     let b = null;
     if (rest >= LIMIT_BUY.minKRW) {
       try { const m = await this._marketBuy(market, rest); b = { qty: m.qty, funds: m.avg * m.qty, fee: m.fee, cost: m.cost, uuid: m.uuid }; }
-      catch (e) { if (!a.qty) throw e; }
+      catch (e) { if (e.unknown || !a.qty) throw e; } // 결과를 모르면 잔고로 전체를 맞춤
     }
     const qty = a.qty + (b?.qty || 0);
     if (!qty) throw new Error(`매수가 체결되지 않았습니다 (상태 ${f.state})`);
@@ -83,8 +157,8 @@ export class Broker {
     return { qty, avg: funds / qty, cost: a.cost + (b?.cost || 0), fee, uuid: a.qty ? o.uuid : b.uuid, limit: { price: ask, qty: a.qty, share: +(a.qty / qty).toFixed(2) } };
   }
 
-  // 시장가 매도 (가진 만큼만). 포지션을 산 모드(가상/실전) 기준으로 팝니다.
-  async sell(st, pos, price) {
+  // 시장가 매도 (가진 만큼만). 포지션을 산 모드(가상/실전) 기준으로 팝니다. why: 파는 이유 (결과를 모를 때 기록용)
+  async sell(st, pos, price, why = '') {
     if ((pos.mode || this.cfg.mode) !== 'live') {
       const fill = price * (1 - this.cfg.slippagePct / 100);
       const gross = pos.qty * fill; const fee = gross * this.cfg.feePct / 100;
@@ -92,13 +166,42 @@ export class Broker {
       return { proceeds: gross - fee, avg: fill, fee, qty: pos.qty };
     }
     const acc = await this.api.accounts();
-    const have = +(acc.find(a => a.currency === pos.market.slice(4))?.balance || 0);
+    const have = bal(acc, pos.market.slice(4));
+    // 지난 매도의 결과를 몰랐으면: 그때보다 코인이 줄었으면 팔린 것으로 기록 (다시 팔지 않음)
+    const old = pos.id && this.leftover(st).find(x => x.side === 'ask' && x.posId === pos.id);
+    if (old) {
+      this._done(st, old);
+      const f = this._soldFrom(old, have, bal(acc, 'KRW'), Math.min(pos.qty, old.qty), price);
+      if (f) return f;
+    }
     const qty = Math.min(pos.qty, have);
     if (!(qty > 0)) return { proceeds: 0, avg: price, fee: 0, qty: 0, gone: true }; // 앱 밖에서 이미 판 경우
     if (qty * price < 5000) return { proceeds: 0, avg: price, fee: 0, qty: 0, gone: true, dust: true }; // 빗썸 최소 주문 미만 찌꺼기
-    const o = await this.api.sellMarket(pos.market, fmtVol(qty));
-    const f = await this._waitFill(o.uuid);
-    return { proceeds: f.funds - f.fee, avg: f.vol ? f.funds / f.vol : price, fee: f.fee, qty: f.vol, uuid: o.uuid };
+    const it = this._intent(st, { side: 'ask', market: pos.market, qty, price, posId: pos.id || null, reason: why, coinBefore: have, krwBefore: bal(acc, 'KRW') });
+    try {
+      let o;
+      try { o = await this.api.sellMarket(pos.market, fmtVol(qty)); } catch (e) { throw unknownErr(e) ? unk(e) : e; }
+      const f = await this._waitFill(o.uuid);
+      this._done(st, it);
+      return { proceeds: f.funds - f.fee, avg: f.vol ? f.funds / f.vol : price, fee: f.fee, qty: f.vol, uuid: o.uuid };
+    } catch (e) {
+      if (!e.unknown) { this._done(st, it); throw e; }
+      let a;
+      try { a = await this.api.accounts(); } catch { FLIGHT.delete(it.id); throw e; } // 기록은 남김 → 다음 매도 때 먼저 확인
+      this._done(st, it);
+      const f = this._soldFrom(it, bal(a, pos.market.slice(4)), bal(a, 'KRW'), qty, price);
+      if (f) return f;
+      throw e; // 안 팔렸음 → 예전처럼 다시 시도
+    }
+  }
+  // 매도 전 기록과 지금 잔고 비교: 코인이 준 만큼 팔린 것. 원화가 는 만큼이 가격과 맞으면 그걸로, 아니면 시세로
+  _soldFrom(it, have, krw, maxQty, price) {
+    const drop = it.coinBefore - have, qty = Math.min(drop, maxQty);
+    if (!(qty > 0) || qty * price < RECON.dustKRW) return null;
+    const fee = this.cfg.feePct / 100, got = (krw - it.krwBefore) * qty / drop;
+    const ok = got > 0 && price > 0 && Math.abs(got / (qty * price * (1 - fee)) - 1) <= RECON.krwTol;
+    const proceeds = ok ? got : qty * price * (1 - fee), avg = proceeds / (1 - fee) / qty;
+    return { proceeds, avg, fee: avg * qty - proceeds, qty, recon: true, ...(it.reason ? { why: it.reason } : {}) };
   }
 }
 

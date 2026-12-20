@@ -48,6 +48,7 @@ function limitApi({ limitDone }) {
   return {
     calls,
     orderbook: async () => [{ orderbook_units: [{ ask_price: 1000, bid_price: 999 }] }],
+    accounts: async () => [], // 주문 전 잔고 기록 (v154)
     buyLimit: async (m, p, v) => { calls.push(['limit', m, p, v]); return { uuid: 'L' }; },
     buyMarketKRW: async (m, krw) => { calls.push(['market', m, krw]); return { uuid: 'M' }; },
     cancel: async u => { calls.push(['cancel', u]); },
@@ -163,20 +164,20 @@ test('🔧 자동 조정: 하준 기준도 다시 채점, 리스크 팀은 걸�
   assert.equal(riskChecks({ tape: { buyPct: 44 }, book: { spreadPct: 0.25, imbalance: -0.3 } }, true, {}).map(r => r.lv).join(), '0.5,0,0,0.5,0.5'); // 매도 쏠림 · (1분봉 없어 15분봉 점검 2개) · 호가 차이 · 매도벽 아슬
   // 하준: 매수 56%가 실제로 계속 오름 → 기준을 60에서 51로 내리면 맞음
   const t0 = Date.now() - 864e5, rows = [];
-  for (let i = 0; i < 40; i++) rows.push({ src: 'TAPE', at: new Date(t0 + i * 6e4).toISOString(), inp: { n: 20, buyPct: 57, paceX: 1, whaleN: 0 }, ret: 0.5 });
-  for (let i = 0; i < 40; i++) rows.push({ src: 'TAPE', at: new Date(t0 + (40 + i) * 6e4).toISOString(), inp: { n: 20, buyPct: 75, paceX: 1, whaleN: 0 }, ret: i % 2 ? 0.5 : -0.5 });
+  for (let i = 0; i < 40; i++) { // 섞어서 (최근 1/3 확인에도 같은 줄이 있게)
+    rows.push({ src: 'TAPE', at: new Date(t0 + 2 * i * 6e4).toISOString(), inp: { n: 20, buyPct: 57, paceX: 1, whaleN: 0 }, ret: 0.5 });
+    rows.push({ src: 'TAPE', at: new Date(t0 + (2 * i + 1) * 6e4).toISOString(), inp: { n: 20, buyPct: 75, paceX: 1, whaleN: 0 }, ret: i % 2 ? 0.5 : -0.5 });
+  }
   const tr = tuneAnalyst(rows, 'TAPE', knobs('TAPE', null));
   assert.equal(tr.change?.key, 'buy'); assert.equal(tr.change.to, 52);
   // 리스크: 호가 차이 0.22%인 후보들이 실제로 나빴음 → 걸림 기준 0.3 → 0.255로 낮춤
-  const team = [];
-  for (let i = 0; i < 30; i++) team.push({ src: 'TEAM', at: new Date(t0 + i * 6e4).toISOString(), rk: { sc: true, spread: 0.05 }, xr: 0.3 });
-  for (let i = 0; i < 12; i++) team.push({ src: 'TEAM', at: new Date(t0 + (30 + i) * 6e4).toISOString(), rk: { sc: true, spread: 0.27 }, xr: -0.6 });
-  for (let i = 0; i < 4; i++) team.push({ src: 'TEAM', at: new Date(t0 + (42 + i) * 6e4).toISOString(), rk: { sc: true, spread: 0.4 }, xr: -0.8 });
-  assert.equal(riskSep(team, 'spread', knobs('RISK', null)).on, 4);
+  const team = []; // 10건마다 0.05% 6 · 0.27% 3 · 0.4% 1 (걸린 후보 20건 이상 + 최근 1/3 확인용)
+  for (let i = 0; i < 90; i++) { const j = i % 10, spread = j < 6 ? 0.05 : j < 9 ? 0.27 : 0.4; team.push({ src: 'TEAM', at: new Date(t0 + i * 6e4).toISOString(), rk: { sc: true, spread }, xr: spread === 0.05 ? 0.3 : spread === 0.27 ? -0.6 : -0.8 }); }
+  assert.equal(riskSep(team, 'spread', knobs('RISK', null)).on, 9);
   const rr = tuneRisk(team, knobs('RISK', null));
   assert.equal(rr.change?.key, 'spread'); assert.equal(rr.change.to, 0.255);
   assert.ok(riskRows({ sc: true, spread: 0.27 }, { ...knobs('RISK', null), spread: 0.255 }).some(r => r.code === 'thin_book' && r.on));
-  assert.equal(tuneRisk(team.slice(0, 20), knobs('RISK', null)).change, null); // 40건 전엔 안 바꿈
+  assert.equal(tuneRisk(team.slice(0, 20), knobs('RISK', null)).change, null); // 60건 전엔 안 바꿈
   // runTune 에서 저장 · 기록
   const ch = runTune([...rows, ...team], 99);
   assert.ok(ch.some(c => c.who === 'RISK') && ch.some(c => c.who === 'TAPE'));

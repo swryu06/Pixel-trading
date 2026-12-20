@@ -26,7 +26,7 @@ import { gateState, applyGate } from './meetgate.js';
 import { needConfirm, confirmStep, logConfirm, confirmOff, confirmDue, scoreConfirm, saveConfirmScore, CONFIRM, beTune, beSims, beSimFor, saveBeSim, BE, kstTo } from './entry.js';
 import { upGateCheck, logUpGate, dueUpGate, scoreUpGateOne, reasonTag, gateLimits } from './upgate.js';
 import { scalpFeatures } from './ta.js';
-import { runTune, exitSims, exitSimFor, saveExitSim, WHO_KO } from './tune.js';
+import { runTune, exitSims, exitSimFor, saveExitSim, knOf, WHO_KO } from './tune.js';
 import { duelOf, logDuel, duelDue, scoreDuel, saveDuel } from './duel.js';
 import { MIN_HOLD_MIN, PROBE_MULT, ADD, TIMING, REFLECT_POLL_MS, BOUNCE, bounceNeed, bounceStep, CREDIT, CALM, calmOf, NO_AGAIN_MIN, recentlyNo, waitPlan, timingOnly, HOT, LATE, BO_BAD_MULT, SCOUT, BTC_GUARD, BREAKER_WORD, CAUSE_WORD, uid, scalpMult, MODE_LABEL, EXIT_LABEL, unchanged } from './engine-rules.js';
 
@@ -43,7 +43,7 @@ export const methods = {
     logConfirm({ at: c.since, m: p.market, name: p.name, px0: c.px0, stopPct: p.stopPct, targetPct: p.targetPct, outcome: s.act, buyAt: now, buyPx: price, why: s.why });
     if (s.act === 'cancel') {
       this.closeAsk(null, '확인 매수 취소');
-      J.addOutcome('confirm');
+      if (!p.meet) J.addOutcome('confirm'); // 회의에서 바로 온 대기는 closeAsk 가 셈
       this.ui.say('SIM', `⏳ ${p.name} 확인 매수 취소: ${s.why}. 사지 않습니다 (바로 샀다면 어땠을지 1시간 뒤 채점).`);
       return 'cancel';
     }
@@ -65,9 +65,9 @@ export const methods = {
       for (const m of new Set([d.top, d.ai].filter(Boolean))) cache[m] = normCandles(await this.api.candles(m, 1, 200, to));
       saveDuel(d.at, scoreDuel(d, m => cache[m], rt), now);
     }
-    // 🔧 성안 자동 조정 자료: 끝난 거래마다 손절·목표 배수 9가지를 1분봉으로 다시 돌림
+    // 🔧 성안 자동 조정 자료: 끝난 거래마다 손절·목표 배수 9가지를 1분봉으로 다시 돌림 (성안 코드 계획 그대로 산 거래만: 계획 때 배수 kn 이 있고 손절·목표가 계획과 같음)
     const haveX = exitSims();
-    const todoX = J.trades().filter(t => t.opened && t.mode !== 'hand' && t.stopPct0 && !haveX[t.at + t.market] && now - Date.parse(t.at) > 2 * 60e3 && now - Date.parse(t.opened) <= BE.maxAgeMin * 60e3).slice(-3);
+    const todoX = J.trades().filter(t => t.opened && t.mode !== 'hand' && knOf(t) && !haveX[t.at + t.market] && now - Date.parse(t.at) > 2 * 60e3 && now - Date.parse(t.opened) <= BE.maxAgeMin * 60e3).slice(-3);
     for (const t of todoX) {
       const bars = normCandles(await this.api.candles(t.market, 1, 200, kstTo(Math.min(now, Date.parse(t.opened) + 130 * 60e3))));
       saveExitSim(t.at + t.market, exitSimFor(t, bars, rt, beTune().r) || 'x');

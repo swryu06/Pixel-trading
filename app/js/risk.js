@@ -19,9 +19,22 @@ export function entryBlock({ ph, st, cfg, equity, unrealized = 0, market }) {
   return '';
 }
 
+// 🚫 찔끔 매수 바닥(원): 평소 크기(손실 한도로 정한 크기·한 종목 한도 중 작은 쪽) × minSizePct
+export function floorKRW({ cfg, equity, stopPct, dayLossLeftKRW = Infinity }) {
+  const riskKRW = Math.min(equity * cfg.riskPerTradePct / 100, dayLossLeftKRW);
+  const normal = Math.min(riskKRW / ((stopPct + roundTripPct(cfg)) / 100), equity * cfg.maxPositionPct / 100);
+  return Math.max(0, normal) * clamp((cfg.minSizePct ?? 50) / 100, 0, 1);
+}
+// 💸 회의 전 현금 점검용: 어떤 계획이든 사려면 필요한 최소 현금(원, ×0.995 전). 손절을 가장 넓게 잡을 때 평소 크기가 가장 작음
+//  held: 이미 들고 있는 코인(🚩 선발대 채우기·➕ 추가 매수)이면 들고 있는 금액만큼 바닥에서 뺌
+export function cashNeed({ cfg, equity, dayLossLeftKRW = Infinity, scalp = false, held = 0 }) {
+  return Math.max(MIN_ORDER_KRW, floorKRW({ cfg, equity, stopPct: scalp ? SCALP.stopMax : 5, dayLossLeftKRW }) - held);
+}
+
 // AI 계획 → 실제 주문 크기 (손절까지 가도 자본의 riskPerTradePct 만 잃게)
 // scalp: ⚡ 스캘핑이면 atrPct 는 5분봉 ATR, 손절 폭은 SCALP.stopMin~stopMax 안
-export function sizePlan({ price, plan, atrPct, cfg, equity, cash, guardMult = 1, dayLossLeftKRW = Infinity, scalp = false }) {
+// held: 이미 들고 있는 금액 (🚩·➕ 더 사기). 찔끔 바닥은 들고 있는 것과 합쳐서 봄
+export function sizePlan({ price, plan, atrPct, cfg, equity, cash, guardMult = 1, dayLossLeftKRW = Infinity, scalp = false, held = 0 }) {
   const rt = roundTripPct(cfg);
   let stopPct = plan.stop_price > 0 && plan.stop_price < price ? (price - plan.stop_price) / price * 100 : 1.5 * atrPct;
   stopPct = scalp ? clamp(stopPct || SCALP.stopMax, SCALP.stopMin, SCALP.stopMax) : clamp(stopPct, Math.max(0.6, atrPct || 0), 5);
@@ -45,6 +58,11 @@ export function sizePlan({ price, plan, atrPct, cfg, equity, cash, guardMult = 1
     maxLossKRW: Math.round(krw * (stopPct + rt) / 100),
   };
   if (krw < MIN_ORDER_KRW) out.reject = `주문 금액 ${krw.toLocaleString()}원이 빗썸 최소 주문(5,000원)보다 작음`;
+  // 🚫 현금이 모자라 최소 크기(평소의 minSizePct%)도 못 채우면 찔끔 사지 않음 (작은 포지션도 매도 회의 비용은 같음)
+  else if (sizeK > 0) {
+    const floor = floorKRW({ cfg, equity, stopPct, dayLossLeftKRW });
+    if (cash * 0.995 + held < floor) out.reject = `현금 ${Math.floor(cash).toLocaleString()}원으로는 최소 크기 ${Math.ceil(floor - held).toLocaleString()}원(평소의 ${Math.round(floorK * 100)}%)을 못 채워 사지 않음 (찔끔 매수 방지)`;
+  }
   return out;
 }
 
