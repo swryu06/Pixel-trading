@@ -48,6 +48,8 @@ import { numCard, recalibrate } from './numbers.js'; // 🧮 숫자 재검사 �
 import { inspCard, inspRecal } from './inspect.js'; // 🔍 코드 검사팀 카드
 import { newNumsCard } from './newnums.js'; // 📊 새 숫자 카드 (읽기만)
 import { debateCard } from './debatestats.js'; // 🗣 숫자 토론 성적 카드 (읽기만)
+import { rescueCard, rescueRecal, RESCUE_MODES } from './rescue.js'; // 🔍 구조 매수 카드
+import { shortCard } from './shortshadow.js'; // 🩳 그림자 숏 (기록만)
 import { taroLearnInfo } from './tarolearn.js'; // 🔧 코드 민재 학습 칸
 import { kitRows, onePageData } from './kit.js'; // 📸 한 장 요약 숫자 (🧑‍💼 실장 보고와 같이 씀)
 import { jobRows } from './jobs.js'; // 📋 직무표
@@ -805,6 +807,10 @@ let inspMsg = '';
 function renderInsp() { const el = $('#inspcard'); if (!el) return; try { el.innerHTML = inspCard(J.preds(), engine.cfg, Date.now(), inspMsg); } catch (e) { el.innerHTML = `<p class="empty">검사팀 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
 // 📊 새 숫자 카드 (기록 탭 · 읽기만): 실패해도 다른 카드는 그대로
 function renderNums2() { const el = $('#nums2card'); if (!el) return; try { el.innerHTML = newNumsCard(engine.cfg, J.preds(), Date.now()); } catch (e) { el.innerHTML = `<p class="empty">새 숫자 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
+// 🔍 구조 매수 · 🩳 그림자 숏 카드 (기록 탭): 실패해도 다른 카드는 그대로
+let rescueMsg = '';
+function renderRescue() { const el = $('#rescuecard'); if (!el) return; try { el.innerHTML = rescueCard(J.preds(), engine.cfg, Date.now(), rescueMsg, J.trades()); } catch (e) { el.innerHTML = `<p class="empty">구조 매수 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
+function renderShort() { const el = $('#shortcard'); if (!el) return; try { el.innerHTML = shortCard(J.preds()); } catch (e) { el.innerHTML = `<p class="empty">그림자 숏 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
 // 🗣 숫자 토론 성적 카드 (기록 탭 · 읽기만): 실패해도 다른 카드는 그대로
 function renderDebate() { const el = $('#debatecard'); if (!el) return; try { el.innerHTML = debateCard(J.preds(), engine.cfg); } catch (e) { el.innerHTML = `<p class="empty">숫자 토론 성적을 못 그렸어요: ${esc(e.message)}</p>`; } }
 function renderRecord() {
@@ -878,6 +884,7 @@ function renderRecord() {
   renderNum(); // 🧮
   renderInsp(); // 🔍
   renderNums2(); // 📊
+  renderRescue(); renderShort(); // 🔍 구조 매수 · 🩳 그림자 숏
   renderDebate(); // 🗣
   const ugAll = ['upbit', 'binance', 'breakout'].map(k => [k, upGateStats(undefined, roundTripPct(engine.cfg), k)]), ugc = (x, nm) => `<div><span>${nm}</span><b class="${signCls(x.avg)}">${cav(x.avg)}</b><span>${x.n}건 · 호가·비용 빼고 남음 ${x.up ?? '—'}%${x.raw != null && x.raw !== x.avg ? ` · 체결가로는 ${cav(x.raw)}` : ''}</span></div>`;
   $('#upgatecard').innerHTML = ugAll.map(([kk, ug]) => `<h3>${{ upbit: '📈 업비트 선행', binance: '🌏 바이낸스 선행' }[kk] || '⚡ 박스 돌파'}</h3>` + wideLine(kk) + (ug.pass.n + ug.block.n ? `<div class="grid3">${ugc(ug.pass, '통과 → 30분 뒤')}${ugc(ug.block, '막음 → 30분 뒤')}<div><span>채점 대기</span><b>${ug.wait}</b><span>건</span></div></div>`
@@ -1005,6 +1012,12 @@ $('#inspcard')?.addEventListener('click', ev => { // 🔍 다시 맞추기 (새 
   try { inspMsg = inspRecal(J.preds()).msg; } catch (e) { inspMsg = `다시 맞추기 실패: ${e.message}`; }
   renderInsp(); renderNum();
 });
+$('#rescuecard')?.addEventListener('click', ev => { // 🔍 구조 규칙 다시 맞추기 (새 버전 → 그림자부터 다시 증명)
+  if (!ev.target.closest('#rescue-recal')) return;
+  if (!confirm('🔍 구조 매수 규칙을 지금 기록으로 다시 맞출까요? (새 버전이 되고 그림자부터 다시 증명해요)')) return;
+  try { rescueMsg = rescueRecal(J.preds()).msg; } catch (e) { rescueMsg = `다시 맞추기 실패: ${e.message}`; }
+  renderRescue();
+});
 $('#chiefcard')?.addEventListener('click', async ev => {
   if (!ev.target.closest('#chief-run') || chiefRun) return;
   chiefRun = true; chiefMsg = ''; renderChief();
@@ -1052,6 +1065,7 @@ function fillForm() {
   f.elements.exitPick.value = String(c.exitPick !== false); // 📐 모든 매수 매도 방식
   f.elements.taroPromote.value = String(c.taroPromote !== false); // 📈 민재 코드 승격
   f.elements.inspectPanel.value = ['auto', 'shadow', 'off'].includes(c.inspectPanel) ? c.inspectPanel : 'auto'; // 🔍 코드 검사팀
+  if (f.elements.rescueBuy) f.elements.rescueBuy.value = RESCUE_MODES.includes(c.rescueBuy) ? c.rescueBuy : 'auto'; // 🔍 구조 매수
   f.elements.debateNumeric.value = String(c.debateNumeric !== false); // 🗣 숫자 토론
   for (const k of ['zenXr', 'gateNet', 'autT', 're60']) f.elements[k].value = String(c[k] !== false); // 🎯 ✋·🚪 규칙대로 팔았으면 · 🧪 부검 정직한 시험 · 🔁 60분 재매수
   f.elements.teamCheck.value = String(c.teamCheck !== false); f.elements.nearFill.value = String(!!c.nearFill);
@@ -1104,6 +1118,7 @@ $('#settings').onsubmit = ev => {
   c.exitPick = f.elements.exitPick.value !== 'false'; // 📐 모든 매수 매도 방식
   c.taroPromote = f.elements.taroPromote.value !== 'false'; // 📈 민재 코드 승격
   { const v = f.elements.inspectPanel.value; c.inspectPanel = ['auto', 'shadow', 'off'].includes(v) ? v : 'auto'; } // 🔍 코드 검사팀
+  if (f.elements.rescueBuy) { const v = f.elements.rescueBuy.value; c.rescueBuy = RESCUE_MODES.includes(v) ? v : 'auto'; } // 🔍 구조 매수
   c.debateNumeric = f.elements.debateNumeric.value !== 'false'; // 🗣 숫자 토론
   for (const k of ['zenXr', 'gateNet', 'autT', 're60']) c[k] = f.elements[k].value !== 'false'; // 🎯 · 🧪 · 🔁
   c.teamCheck = f.elements.teamCheck.value !== 'false'; c.nearFill = f.elements.nearFill.value === 'true';

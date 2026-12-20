@@ -181,7 +181,9 @@ test('🧮 replayStats: TEAM·채점된 줄만 · 같은 코인 60분 안 재회
     { src: 'TEAM', at: m(34), market: 'KRW-F', xr: 0.9 }, // 점수 없음
   ];
   const st = N.replayStats(list);
-  assert.deepEqual(st.n, { rows: 6, all: 4, above: 2 });
+  assert.deepEqual(st.n, { rows: 6, all: 4, above: 2, below: 2 }); // 🔍 구조 매수: 문턱 아래끼리 (A 0분 · A 125분)
+  assert.equal(st.pools.below.n, 2); assert.equal(st.pools.below.raw, +((0.1 + 0.5) / 2).toFixed(3));
+  assert.equal(N.replayStats(list, { below: false }).pools.below, undefined, 'below: false 면 문턱 아래 묶음 안 셈');
   assert.equal(st.nAbove, 2);
   assert.equal(st.pools.all.n, 4); assert.equal(st.pools.all.raw, +((0.1 + 0.4 + 0.5 - 0.1) / 4).toFixed(3), '전체: A 0분 · 61분(0분 기준 61분) · 125분(61분 기준 64분) · B');
   assert.equal(st.pools.above.raw, +((0.2 - 0.1) / 2).toFixed(3), '문턱 위끼리: A 20분(첫 번 · 59·61분은 20분 기준 60분 안) · B');

@@ -52,7 +52,7 @@ export const methods = {
   // ⏱ 회의 중 오른 코인 기다리기 (⚙ driftWait): 손절 폭의 0.3배 넘게 올랐거나 오른 만큼 더하면 추격 점검에 걸리면 회의 가격 대기 작전 (결재받은 가격, AI 0원)
   //  타이밍 맛보기·가진 코인 더 사기·대기 작전으로 사기는 예전 그대로. 짝(바로 샀다면 vs 기다린 결과)을 남겨 65분 뒤 채점. 돌려줌: 'driftwait' | null
   driftWait(res, px, now = Date.now()) {
-    if (res.forceProbe || res.probe || res.dw || ['timing', 'wait', 'wbreak'].includes(res.via) || this.heldOf(res.market) || !driftGate(this.cfg, now).on) return null; // 대기 작전(눌림·돌파·⏱)은 제 추격 한도가 있음 · 🧪 맛보기는 예전 그대로
+    if (res.forceProbe || res.probe || res.dw || ['timing', 'wait', 'wbreak', 'rescue'].includes(res.via) || this.heldOf(res.market) || !driftGate(this.cfg, now).on) return null; // 대기 작전(눌림·돌파·⏱)은 제 추격 한도가 있음 · 🧪 맛보기는 예전 그대로
     const others = (this.st.waits || []).filter(w => w.market !== res.market);
     if (others.length >= WAIT_MAX && !others.some(w => w.dw)) return null; // 대기 자리(3개)가 AI 작전으로 차 있으면 밀어내지 않고 예전 그대로
     const p = res.pick, d = driftCheck(p, res.plan, px), g = d ? this.ghostOf(p, res.plan) : null;

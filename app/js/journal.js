@@ -4,6 +4,7 @@ import { exitWalk, exitWhy, exitStyles } from './analog.js';
 import { ghosts, addGhost, PROT_GHOST } from './autopsy.js';
 import { simTrade } from './backtest.js';
 import { chaseWhy } from './meetgate.js';
+import { shortWant, shortScore, SHORT } from './shortshadow.js'; // 🩳 그림자 숏 (기록만 · 같은 봉으로)
 
 export const trades = () => load('journal', []);
 export const preds = () => load('preds', []);
@@ -95,12 +96,16 @@ async function scoreTeamExit(api, ps, now) {
   const buy = p => Number.isFinite(p.total) && Number.isFinite(p.need) && p.total >= p.need;
   const rideFill = p => p.xw === 'target' && Number.isFinite(p.xr) && p.xrd === undefined && young(p);
   const xvFill = p => age(p) >= XR.styleMin * 60e3 && young(p) && (p.xv && typeof p.xv === 'object' ? !('tl' in p.xv) : !('xv' in p) && buy(p));
-  const due = ps.filter(p => p.src === 'TEAM' && Number.isFinite(p.sp) && ((p.xr === null && age(p) >= XR.min * 60e3) || redo(p) || (p.xv === null && age(p) >= XR.styleMin * 60e3) || rideFill(p) || xvFill(p)));
+  const xrDue = p => (p.xr === null && age(p) >= XR.min * 60e3) || redo(p) || (p.xv === null && age(p) >= XR.styleMin * 60e3) || rideFill(p) || xvFill(p);
+  // 🩳 그림자 숏 (기록만): 검사팀 안 사기·대기 · 점수 ≤ −문턱 줄을 같은 봉으로 · 숏만 남은 코인은 한 번에 SHORT.extraPerRun 개까지만 봉을 더 받음
+  const sxDue = p => p.sx === undefined && age(p) >= XR.min * 60e3 && young(p) && shortWant(p);
+  const due = ps.filter(p => p.src === 'TEAM' && Number.isFinite(p.sp) && (xrDue(p) || sxDue(p)));
   if (!due.length) return 0;
   const byM = {};
   for (const p of due) (byM[p.market] ||= []).push(p);
-  let n = 0;
+  let n = 0, sxOnly = 0;
   for (const [m, list] of Object.entries(byM)) {
+    if (!list.some(xrDue) && sxOnly++ >= SHORT.extraPerRun) continue; // 🩳 다음 채점 때
     let cs;
     try { cs = (await api.candles(m, 5, 200)).map(k => ({ t: kstDate(k.candle_date_time_kst).getTime(), open: +k.opening_price, high: +k.high_price, low: +k.low_price, close: +k.trade_price })).sort((a, b) => a.t - b.t); } catch { continue; }
     for (const p of list) {
@@ -127,6 +132,7 @@ async function scoreTeamExit(api, ps, now) {
         if (w90.length >= 17) { p.xv = exitStyles(p.price, w90, p.sp, p.tp, p.rt || 0); n++; }
         else if (now - t0 > XR.maxAgeH * 3600e3) { delete p.xv; n++; }
       }
+      if (sxDue(p)) { try { const sx = shortScore(p, w, cs); if (sx !== undefined) { p.sx = sx; n++; } } catch { /* 🩳 기록만: 실패해도 점수판 채점은 그대로 */ } }
     }
   }
   return n;
@@ -816,7 +822,7 @@ export function tOf(xs) {
   const m = xs.reduce((s, x) => s + x, 0) / n, sd = n > 1 ? Math.sqrt(xs.reduce((s, x) => s + (x - m) ** 2, 0) / (n - 1)) : 0;
   return sd > 0 ? m / (sd / Math.sqrt(n)) : m < 0 ? -Infinity : m > 0 ? Infinity : 0;
 }
-export const ENTRY_LABEL = { meet: '정기 회의', manual: '지금 분석', breakout: '박스 돌파 회의', upbit: '업비트 선행', binance: '바이낸스 선행', listing: '업비트 상장', news: '📰 뉴스 신호', remeet: '🔁 고득점 재회의', surge: '급등 회의', wait: '눌림 대기 작전', wbreak: '돌파 대기 작전', probe: '🧪 맛보기', timing: '⏱ 타이밍 맛보기', scout: '🚩 선발대', fast: '⚡ 빠른 돌파', old: '예전 기록' };
+export const ENTRY_LABEL = { meet: '정기 회의', manual: '지금 분석', breakout: '박스 돌파 회의', upbit: '업비트 선행', binance: '바이낸스 선행', listing: '업비트 상장', news: '📰 뉴스 신호', remeet: '🔁 고득점 재회의', surge: '급등 회의', wait: '눌림 대기 작전', wbreak: '돌파 대기 작전', probe: '🧪 맛보기', timing: '⏱ 타이밍 맛보기', scout: '🚩 선발대', fast: '⚡ 빠른 돌파', rescue: '🔍 구조 매수', old: '예전 기록' };
 const KEEP_ON = new Set(['meet', 'manual', 'old']);
 const isType = (t, k) => k === 'probe' ? !!t.probe : k === 'scout' ? !!t.scout : (t.via || 'old') === k;
 const sinceOf = (k, st) => st[k]?.reset || 0;

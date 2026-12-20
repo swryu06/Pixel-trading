@@ -34,6 +34,8 @@ const DEV = {
   numdebate: { label: '🗣 숫자 토론', kit: 'numdebate' }, // 강혁·동헌 숫자 근거 · 코드 검산 ✅ 비율
   numcheck: { label: '🧮 숫자 재검사', kit: 'numcheck' }, // 점수판 기록으로 어느 숫자·직원 점수가 결과를 갈랐나 (읽기만)
   insp: { label: '🔍 검사팀', kit: 'insp' }, // 도현 검사팀장: 코드 검사관 4명 판정 · 거부권 증명
+  rescue: { label: '🔍 구조 매수', kit: 'rescue' }, // 도현: 문턱 아래 후보 '살 만함' 판정 · 증명되면 삼
+  short: { label: '🩳 그림자 숏', kit: 'short' }, // 동헌: 빌려 팔았다면 (기록만 · 숏 안 침)
   meetgate: { label: '🚪 회의 문턱', kit: 'meetgate' },
   vpflow: { label: '📊 매물대·MFI·OBV (기록만)', f: c => newNumsDev('vp', c) }, // 회의 때 받은 5분봉으로 계산 (요청 0)
   fut5: { label: '📊 선물 5분 (기록만)', f: c => newNumsDev('fut', c) }, // 미결제약정 5·30분 · 시장가 매수÷매도 · 롱숏
@@ -83,8 +85,8 @@ export const JOBS = {
   LEVI: { job: '펀딩비·미결제약정 (코드 계산) · 5분 선물 숫자 기록', devices: ['tune:LEVI', 'fut5'] },
   TAPE: { job: '체결·호가창 읽기', devices: ['tune:TAPE'] },
   BULL: { job: '살 이유 정리 (강세 토론 · 숫자 근거, 코드가 검산)', devices: ['numdebate'] },
-  BEAR: { job: '사면 안 될 이유 (숫자 근거, 코드가 검산) · 손실 부검 · 보호', devices: ['numdebate', 'autopsy', 'protect'] },
-  ZEN: { job: '토론 판정 · 🔍 검사팀장 (코드 검사관 4명)', devices: ['insp'] },
+  BEAR: { job: '사면 안 될 이유 (숫자 근거, 코드가 검산) · 손실 부검 · 보호 · 🩳 그림자 숏 (기록만)', devices: ['numdebate', 'autopsy', 'protect', 'short'] },
+  ZEN: { job: '토론 판정 · 🔍 검사팀장 (코드 검사관 4명) · 🔍 구조 매수 판정', devices: ['insp', 'rescue'] },
   BLITZ: { job: '손절·목표·진입 계획 · 대기 작전', devices: ['wait', 'chase', 'drift', 'beplus', 'tune:BLITZ'] },
   AGGR: { job: '크게 갈 이유 (리스크팀)', devices: ['spr', 'tune:RISK'] },
   NEUT: { job: '기회와 위험 저울질 (리스크팀)', devices: ['spr', 'tune:RISK'] },
@@ -142,6 +144,8 @@ function todayLines(k, day, x) {
     const b = outs('buy') + outs('probe'); add(b, `매수 결정 ${b}번`);
   }
   if (k === 'ZEN') { const ip = todayOf(J.preds(), day).filter(q => q.src === 'TEAM' && q.ip); add(ip.length, `🔍 검사팀 ${ip.length}건 판정 (안 사기 ${ip.filter(q => q.ip.v === 'N').length} · 🪝 대기 ${ip.filter(q => q.ip.v === 'W').length})`); }
+  if (k === 'ZEN') { const rs = todayOf(J.preds(), day).filter(q => q.src === 'TEAM' && q.rs); add(rs.length, `🔍 구조 판정 ${rs.length}건 (살 만함 ${rs.filter(q => q.rs.v === 1).length})`); }
+  if (k === 'BEAR') { const sx = todayOf(J.preds(), day).filter(q => q.src === 'TEAM' && q.sx && Number.isFinite(q.sx.r)); add(sx.length, `🩳 그림자 숏 ${sx.length}건 채점 (기록만)`); }
   if (k === 'CHIEF') { const r = lastChief(); L.push(r?.date === day ? '🧑‍💼 오늘 보고 올림' : '🧑‍💼 오늘 보고 아직'); }
   add(meets, cut ? `회의 ${meets}번+ 참석 (최근 ${ms.length}번만 기록)` : `회의 ${meets}번 참석`);
   return L.length ? L : ['오늘 기록 없음'];

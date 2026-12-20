@@ -51,6 +51,7 @@ import { methods as newsMethods } from './newswatch.js'; // 📰 뉴스 신호
 import { numRk } from './numbers.js'; // 🧮 숫자 재검사 (점수판 기록에 숫자 더 남김)
 import { mcapTick } from './mcap.js'; // 📊 시총·유통량 (6시간 캐시 · 기록만)
 import { methods as inspMethods } from './inspect.js'; // 🔍 코드 검사팀 (그림자 → 증명되면 거부권)
+import { methods as rescueMethods } from './rescue.js'; // 🔍 구조 매수 (문턱 아래 후보 · 그림자 → 증명되면 삼)
 import { MIN_HOLD_MIN, PROBE_MULT, ADD, TIMING, REFLECT_POLL_MS, BOUNCE, bounceNeed, bounceStep, CREDIT, CALM, calmOf, NO_AGAIN_MIN, recentlyNo, waitPlan, timingOnly, HOT, LATE, BO_BAD_MULT, SCOUT, BTC_GUARD, BREAKER_WORD, CAUSE_WORD, uid, scalpMult, MODE_LABEL, EXIT_LABEL, unchanged, SCORE_SIZE, SPLIT, styleFields, REMEET, DANGER, FAST_STOP, trimWaits } from './engine-rules.js';
 export * from './engine-rules.js';
 
@@ -822,7 +823,8 @@ export class Engine {
       const need = scoreNeed(res.regime);
       const reOf = this.reMemo(); // 🔁 판 지 몇 분: 거래 일지는 이 기록 단계에서 한 번만 읽음 (줄마다 다시 읽지 않게)
       const ipOf = this.inspPrep?.(res, snap, Date.now(), reOf) || (() => ({})); // 🔍 코드 검사팀: 점수판 줄마다 검사 (코드 · 기다림 없음 · 실패하면 예전 기록 그대로)
-      for (const b of res.board.filter(x => !x.pre)) J.recordPrediction({ at, market: b.market, name: b.name, price: b.price, verdict: b.total >= need ? 'BUY' : b.total <= -need ? 'AVOID' : 'HOLD', conf: null, total: b.total, need, src: 'TEAM', horizonH: this.horizonH(), ...(b.parts ? { parts: b.parts } : {}), ...(Number.isFinite(b.knn) ? { knn: b.knn } : {}), ...(b.rk ? { rk: this.rkPlus(b, { ...b.rk, ...chaseRk(snap.picks.find(p => p.market === b.market)?.sf) }, snap, reOf) } : {}), ...(b.ti ? { ti: b.ti } : {}), ...(b.plan ? { ...b.plan, xr: null, ...(b.total >= need ? { xv: null } : {}) } : {}), ...ipOf(b) }); // 🔍 ip: 검사팀 판정 · 📐 xv: 기준 넘은 후보 전부 매도 방식 계산 (⭐만 쓰던 것 → 모든 매수 자동 선택)
+      const recTeam = this.rescueRec?.(res, snap) || J.recordPrediction; // 🔍 구조 매수: 문턱 아래 줄에 rs 판정을 붙여 기록 (못 하면 예전 그대로)
+      for (const b of res.board.filter(x => !x.pre)) recTeam({ at, market: b.market, name: b.name, price: b.price, verdict: b.total >= need ? 'BUY' : b.total <= -need ? 'AVOID' : 'HOLD', conf: null, total: b.total, need, src: 'TEAM', horizonH: this.horizonH(), ...(b.parts ? { parts: b.parts } : {}), ...(Number.isFinite(b.knn) ? { knn: b.knn } : {}), ...(b.rk ? { rk: this.rkPlus(b, { ...b.rk, ...chaseRk(snap.picks.find(p => p.market === b.market)?.sf) }, snap, reOf) } : {}), ...(b.ti ? { ti: b.ti } : {}), ...(b.plan ? { ...b.plan, xr: null, ...(b.total >= need ? { xv: null } : {}) } : {}), ...ipOf(b) }); // 🔍 ip: 검사팀 판정 · 📐 xv: 기준 넘은 후보 전부 매도 방식 계산 (⭐만 쓰던 것 → 모든 매수 자동 선택)
       // 직원 성적표용: 애널리스트별 방향 예측
       const price = m => res.board.find(b => b.market === m)?.price;
       for (const [src, rep] of [['TARO', res.analysts.t], ['DIANA', res.analysts.d], ['NOVA', res.analysts.n], ['LEVI', res.analysts.l], ['VIBE', res.analysts.v], ['TAPE', res.analysts.k], ['TARO_CODE', res.analysts.tc]])
@@ -843,6 +845,7 @@ export class Engine {
       const tp = this.timingPick(res, rmM);
       if (res.reason === 'zen' && res.zen && !res.zen.skipped) this.ui.popup?.(zenNope(res, this.st.reMeet?.market === res.market, J.zenNoStats(this.cfg))); // ✋ 도현이 거절하면 결과 팝업
       await this.buyStep(res, meet, tp);
+      try { await this.rescueStep?.(res, snap); } catch { /* 🔍 구조 매수가 실패해도 회의는 그대로 */ }
       this.keepScout();
       this.breaker.recordToolUse('FIRM', 'cycle', { at: Date.now() }); // 한 바퀴 성공 = 진척
     } catch (e) {
@@ -1574,7 +1577,7 @@ export class Engine {
     const move = (px / p.ticker.price - 1) * 100;
     if (Math.abs(move) <= LATE.maxMovePct) return move > 0 && !o.noWait ? this.driftWait(res, px, now) : null; // ⏱ 손절 폭의 0.3배 넘게 올랐으면 회의 가격 대기 (켜졌을 때만)
     // ⏱ 타이밍 맛보기(도현·승우가 보류한 걸 맛보기로 사던 것)는 결재받은 매수가 아님 → 대기 작전으로 바꾸지 않고 접음 (원래 작전은 그대로, 오면 결재받고 삼)
-    if (move > 0 && (res.forceProbe || res.via === 'timing')) { this.ui.say('GUARD', `⏱ ${res.name}: 회의하는 사이 +${move.toFixed(2)}% 올라 버려 맛보기는 접습니다.${(this.st.waits || []).some(w => w.market === res.market) ? ` 원래 작전 가격에 오면 승우(AI 대표) 결재를 받고 ${this.waitBuyWord()}.` : ''}`); return 'late'; }
+    if (move > 0 && (res.forceProbe || res.via === 'timing' || res.via === 'rescue')) { this.ui.say('GUARD', `⏱ ${res.name}: 회의하는 사이 +${move.toFixed(2)}% 올라 버려 ${res.via === 'rescue' ? '🔍 구조 매수' : '맛보기'}는 접습니다.${(this.st.waits || []).some(w => w.market === res.market) ? ` 원래 작전 가격에 오면 승우(AI 대표) 결재를 받고 ${this.waitBuyWord()}.` : ''}`); return 'late'; }
     if (move > 0 && this.cfg.waitEntry !== false && !o.noWait) {
       this.ui.say('GUARD', `⏱ ${res.name}: 회의하는 사이 +${move.toFixed(2)}% 올라 버렸어요. 쫓아 사지 않고, 회의가 본 가격으로 돌아오는지 지켜봅니다.`);
       this.addWaits([{ ...waitBase({ ...res, guardMult: res.guard.size_multiplier }, p.ticker.price, px, 'GUARD', now, true), dropPct: +move.toFixed(2), expiresAt: now + LATE.waitMin * 60e3, approved: true }]);
@@ -1764,5 +1767,5 @@ export class Engine {
     this.save();
   }
 }
-Object.assign(Engine.prototype, watchMethods, shadowMethods, sellMethods, fastMethods, surgeMethods, newsMethods, chiefMethods, inspMethods);
+Object.assign(Engine.prototype, watchMethods, shadowMethods, sellMethods, fastMethods, surgeMethods, newsMethods, chiefMethods, inspMethods, rescueMethods);
 export { roundTripPct };

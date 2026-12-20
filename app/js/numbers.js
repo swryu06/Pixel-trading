@@ -295,9 +295,10 @@ export function replayStats(list = [], opts = {}) {
   }
   rows.sort((a, b) => a.t - b.t || (a.m < b.m ? -1 : a.m > b.m ? 1 : 0));
   const all = clusterRows(rows, K.clusterMin), above = clusterRows(rows.filter(r => r.d >= 0), K.clusterMin);
+  const below = K.below === false ? [] : clusterRows(rows.filter(r => r.d < 0), K.clusterMin); // 🔍 구조 매수: 문턱 아래 후보끼리 (따로 맞춤)
   const bands = BANDS.map(b => { const rs = clusterRows(rows.filter(r => r.d >= b.lo && r.d < b.hi), K.clusterMin), w = rs.map(r => r.w); return { id: b.id, ko: b.ko, n: rs.length, mean: r3(mean(w)), raw: r3(mean(rs.map(r => r.y))), win: rs.length ? Math.round(rs.filter(r => r.y > 0).length / rs.length * 100) : null }; });
   const sr = rankCorr(all.map(r => r.d), all.map(r => r.w));
-  return { at: K.now ?? null, nAbove: above.length, n: { rows: rows.length, all: all.length, above: above.length }, bands, scoreRho: sr, pools: { above: poolStats(above, K), all: poolStats(all, K, K.allMetrics !== false) } };
+  return { at: K.now ?? null, nAbove: above.length, n: { rows: rows.length, all: all.length, above: above.length, below: below.length }, bands, scoreRho: sr, pools: { above: poolStats(above, K), all: poolStats(all, K, K.allMetrics !== false), ...(K.below === false ? {} : { below: poolStats(below, K) }) } };
 }
 
 // ── ⑤ 규칙 맞추기 (순수 · 같은 입력이면 같은 결과) ───────────────────────────
@@ -311,8 +312,9 @@ export function replayStats(list = [], opts = {}) {
 export const CAL = { minN: 30, minT: REPLAY.tSure, needN: 150, maxRules: 24, rawSign: true, halves: true };
 export const CAL_KEY = 'numCal'; // 폰 저장: { pv, at, nAbove, rules } (맞출 때만 씀)
 const deepFreeze = o => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); for (const v of Object.values(o)) deepFreeze(v); } return o; };
+//  opts.pool: 'above'(기본 · 🔍 검사팀) | 'below'(🔍 구조 매수: 문턱 아래 후보끼리 · 같은 기준) — above 가 아니면 { pool, nPool } 을 더 남김
 export function calibrate(stats, opts = {}) {
-  const K = { ...CAL, ...opts }, A = stats?.pools?.above || {}, rules = [];
+  const K = { ...CAL, ...opts }, pool = K.pool || 'above', A = stats?.pools?.[pool] || {}, rules = [];
   const good = x => x && x.n >= K.minN && fin(x.t) && Math.abs(x.t) >= K.minT && fin(x.contrast) && x.contrast !== 0
     && (!K.rawSign || Math.sign(x.rawC) === Math.sign(x.contrast)) && (!K.halves || (x.h1 * x.contrast > 0 && x.h2 * x.contrast > 0));
   const side = x => (x.contrast > 0 ? 'pro' : 'con'), nums = x => ({ contrast: x.contrast, t: x.t, n: x.n, mean: x.mean });
@@ -327,7 +329,7 @@ export function calibrate(stats, opts = {}) {
   }
   for (const c of A.combos || []) if (good(c)) rules.push({ id: c.id, metric: c.metric, op: c.op, thr: c.thr, and: { ...c.and }, side: side(c), ...nums(c) });
   rules.sort((a, b) => Math.abs(b.t) - Math.abs(a.t) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  return deepFreeze({ pv: K.pv ?? 1, at: K.now ?? stats?.at ?? null, nAbove: stats?.nAbove ?? 0, rules: rules.slice(0, K.maxRules) });
+  return deepFreeze({ pv: K.pv ?? 1, at: K.now ?? stats?.at ?? null, nAbove: stats?.nAbove ?? 0, rules: rules.slice(0, K.maxRules), ...(pool !== 'above' ? { pool, nPool: stats?.n?.[pool] ?? A.n ?? 0 } : {}) });
 }
 
 // ── 저장 · 캐시 ──────────────────────────────────────────────────────────────

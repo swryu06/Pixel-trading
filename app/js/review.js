@@ -16,7 +16,7 @@ export const REVIEW_MODEL = 'claude-sonnet-5-5';
 export const RULE_AGENTS = ['TARO', 'NOVA', 'DIANA', 'VIBE', 'LEVI', 'TAPE', 'BULL', 'BEAR', 'ZEN', 'BLITZ', 'AGGR', 'NEUT', 'CONS', 'WATCH', 'ACE'];
 const ANALYST = ['TARO', 'NOVA', 'DIANA', 'LEVI', 'TAPE'];
 const SIT_KO = { surge: '30분 새 1% 넘게 급등한 뒤', far_vwap: 'VWAP보다 0.8% 넘게 위', overheat: '5분봉 RSI 68 이상(과열)', breakout: '박스 돌파', late_breakout: '늦은 박스 돌파', trend_down_1h: '1시간 추세 하락' };
-const VIA_KO = { meet: '정기 회의', wait: '눌림 대기 작전', wbreak: '돌파 대기 작전', upbit: '업비트 선행', box: '박스 돌파 회의', probe: '맛보기', scout: '선발대', timing: '타이밍 맛보기', early: '앞당긴 회의', fast: '⚡ 빠른 돌파 매수' };
+const VIA_KO = { meet: '정기 회의', wait: '눌림 대기 작전', wbreak: '돌파 대기 작전', upbit: '업비트 선행', box: '박스 돌파 회의', probe: '맛보기', scout: '선발대', timing: '타이밍 맛보기', early: '앞당긴 회의', fast: '⚡ 빠른 돌파 매수', rescue: '🔍 구조 매수' };
 const WHY_KO = { stop: '손절', target: '익절', trailstop: '추적 익절', scalptime: '20분 점검 정리', scalpmax: '60분 정리', meetsell: '매도 회의 정리', meethalf: '매도 회의 절반', autoend: '오토 종료 정리' };
 const REG_KO = { risk_on: '위험 선호 날', neutral: '중립 날', risk_off: '위험 회피 날' };
 // 숫자 규칙(손절·크기·한도)을 바꾸려는 수칙은 버림: 그건 코드 몫
