@@ -18,6 +18,7 @@ import { dianaCode, leviCode, taroCode, blitzPlan, blitzWait, riskTeamCode, risk
 import { sceneIndex, sceneLines, sceneBlock } from './scenes.js';
 import { taroScale } from './taropromo.js'; // 📈 코드 점수 → AI 민재 점수 크기
 import { taroTi } from './tarolearn.js'; // 🔧 민재 코드 입력을 점수판 기록(ti)에
+import { numTable, numText, verifyClaim, CATALOG, CAT, ruleKo } from './numbers.js'; // 🗣 숫자 토론: 숫자표 · 코드 검산
 // 확신도: AI가 0~1로 답해도 0~100으로 (0.66 → 66)
 export const pct100 = x => clamp(x > 0 && x <= 1 ? x * 100 : x, 0, 100);
 const VERDICT_KO = { BUY: '매수', HOLD: '관망', AVOID: '회피' };
@@ -67,10 +68,11 @@ const BRIEF = {
   BLITZ: 'rationale 은 두 문장까지.', AGGR: 'view 는 한두 문장, key_risk·risk_evidence 는 한 문장.', NEUT: 'view 는 한두 문장, key_risk·risk_evidence 는 한 문장.',
   CONS: 'view 는 한두 문장, key_risk·risk_evidence·premortem 은 각 한 문장.', ACE: 'premortem·risk_evidence 는 각 한 문장.', WATCH: '세 의견과 결정 이유는 각 한 문장.',
 };
-export function preamble(name, ctx) {
+// opt.blind: 🗣 숫자 토론 (강혁·동헌) — 지난 거래 교훈·개인 수칙을 안 붙임 (지금 숫자와 직원 분석만 보고 주장)
+export function preamble(name, ctx, opt = {}) {
   const c = ctx.cfg;
-  const mine = (ctx.agentLessons?.(name) || []).map(lessonLine).join('\n');
-  const rules = ctx.agentRules?.(name) || [];
+  const mine = opt.blind ? '' : (ctx.agentLessons?.(name) || []).map(lessonLine).join('\n');
+  const rules = opt.blind ? [] : ctx.agentRules?.(name) || [];
   const w = ctx.weights?.[name];
   return [
     ...(rules.length ? [dyn(`📚 당신의 개인 수칙 (대표 승우가 복기 회의에서 전체 거래 기록으로 확인한 것. 꼭 지키되, 지금 데이터가 수칙과 분명히 다르면 그 이유를 근거로 말하세요):\n${rules.map((r, i) => `${i + 1}. ${r.text} (근거: ${r.label} · ${r.check || ''})`).join('\n')}`)] : []),
@@ -414,6 +416,82 @@ function lessonsText(lessons) {
   return lessons.length ? `(${LESSON_RULE})\n` + lessons.map(lessonLine).join('\n') : '없음';
 }
 
+// ── 🗣 숫자 토론 (⚙ debateNumeric · 기본 켬 · 끄면 예전 토론 그대로) ─────────────
+//  강혁(사자)·동헌(사지 말자)이 서로 안 보고 한 번씩: 대상 + 숫자표(코드 계산) + 분석 직원 결과만 봄
+//  (점수판 합계·문턱·⭐·지난 거래 교훈·상대 발언은 안 봄 → 서로·점수에 안 끌려감)
+//  숫자 주장(claims)은 코드가 숫자표 값으로 검산 ✅ 맞음 · ❌ 틀림 · ⚪ 자료 없음 → 도현은 ✅ 주장만 숫자 근거로 씀
+export const NUM_GUIDE = `[숫자표 읽는 법]
+- 숫자표: 코드가 계산한 이 코인의 지금 숫자입니다. 한 줄에 "키 (뜻, 단위): 값". 마지막 "자료 없음" 줄의 키는 지금 값이 없습니다.
+- sc_ 로 시작하는 키는 분석 직원 각자의 점수입니다 (−2~+2, 그 직원의 의견).
+- 분석 직원 결과: 직원마다 한 줄 의견과 근거(근거 ID). 영민은 시장 분위기도 냅니다.
+- 숫자 근거는 claims 에 적습니다: metric(숫자표 키) · op(">=" 또는 "<=") · thr(기준값). 두 숫자를 함께 봐야 하면 and 에 두 번째 조건을, 아니면 and.metric 을 "none" 으로 둡니다. 코드가 숫자표 값으로 검산합니다: 맞으면 ✅, 틀리면 ❌, 값이 없으면 ⚪. 판정하는 도현은 ✅ 주장만 숫자 근거로 씁니다.`;
+const NUM_ROLE = {
+  BULL: '당신은 "지금 사야 한다" 쪽입니다. 사야 하는 이유만 당신 관점에서 주장합니다.',
+  BEAR: '당신은 "지금 사면 안 된다" 쪽입니다. 사면 안 되는 이유와 하락 위험만 당신 관점에서 주장합니다.',
+};
+export const NUM_MAX = 3; // 한 사람 숫자 주장 최대 개수
+const NUM_RULE = ` 상대 쪽 의견은 보지 않고 서로 따로 냅니다: 상대를 짐작해 반박하지 말고 당신 쪽 근거만 대세요. 근거는 회의 자료의 숫자표와 분석 직원 결과로만 댑니다. conclusion 은 말풍선에 뜨는 결론 한 줄(40자 안팎, 숫자·근거 ID 없이). text 는 근거 2~3문장: 숫자표의 키와 값, 분석 직원(한국 이름)과 근거 ID를 인용하세요. claims 는 숫자 근거 ${NUM_MAX}개까지 (숫자표에 있는 키만 · 표 값과 다른 숫자를 대면 ❌ 로 표시됨). 당신 쪽 데이터가 약하면 약하다고 솔직히 쓰고 claims 를 줄이세요.`;
+const NUM_KEYS = CATALOG.map(d => d.key), OP_S = { type: 'string', enum: ['>=', '<='] };
+export const NUM_DEBATE_SCHEMA = obj({ conclusion: str, text: str, claims: arr(obj({ metric: { type: 'string', enum: NUM_KEYS }, op: OP_S, thr: num, and: obj({ metric: { type: 'string', enum: ['none', ...NUM_KEYS] }, op: OP_S, thr: num }) })) });
+export const NUM_JUDGE = ' 🗣 숫자 토론: 숫자 근거는 ✅ 표시된 주장만 쓰고, ❌(숫자를 틀리게 댐)·⚪(자료 없음) 주장은 근거로 쓰지 마세요.';
+export const NUM_HEAD = '(🗣 숫자 토론: 강혁·동헌이 서로 안 보고 한 번씩 냄 · 숫자 주장은 코드가 숫자표로 검산 — ✅ 맞음(실제 값) · ❌ 틀림 · ⚪ 자료 없음 · ✅만 숫자 근거로 셈)';
+const REG_KO = { risk_on: '위험 선호', neutral: '중립', risk_off: '위험 회피' };
+// 분석 직원 결과: [[직원, 보고, 무엇], …] → 이 코인 의견 · 근거(근거 ID) 한 줄씩 + 영민 시장 분위기 (star: 시장 전체 근거 [V…])
+export function analystText(reps, market, v, star = []) {
+  const L = [];
+  for (const [who, rep, what] of reps || []) {
+    const it = (rep?.items || []).find(i => i.market === market);
+    if (!it) continue;
+    const evs = (it.evidence || []).map((e, j) => `${it.ids?.[j] ? `[${it.ids[j]}] ` : ''}${e}`);
+    L.push(`- ${nameOf(who)}(${what}): ${it.view || '의견 없음'}${evs.length ? ` · 근거: ${evs.join(' / ')}` : ''}`);
+  }
+  const ve = (star || []).map(e => `[${e.id}] ${e.text}`);
+  L.push(`- ${nameOf('VIBE')}(시장 분위기): ${REG_KO[v?.regime] || v?.regime || '모름'}${v?.summary ? ` · ${v.summary}` : ''}${ve.length ? ` · 근거: ${ve.join(' / ')}` : ''}`);
+  return L.join('\n');
+}
+// AI 답 → { conclusion, text, claims } (JSON 을 못 받았으면 글 첫 줄을 결론으로 · 숫자 주장 없음)
+export function numSide(r) {
+  const j = r?.json && typeof r.json === 'object' ? r.json : null, raw = String(r?.text ?? '').trim();
+  const conclusion = String(j?.conclusion ?? '').trim() || raw.split('\n')[0].slice(0, 80) || '(의견 없음)';
+  return { conclusion, text: String(j ? j.text ?? '' : raw).trim(), claims: Array.isArray(j?.claims) ? j.claims.slice(0, NUM_MAX) : [] };
+}
+// 코드 검산: 값은 늘 숫자표에서 (주장한 숫자는 안 믿음) · 주장 하나가 이상해도 나머지는 그대로 (ok: 'fail' = 검산 못 함)
+export function checkClaims(claims, table) {
+  const out = [];
+  for (const c of (Array.isArray(claims) ? claims : []).slice(0, NUM_MAX)) {
+    let cl = null;
+    try {
+      const a = c.and && typeof c.and === 'object' && c.and.metric && c.and.metric !== 'none' ? { metric: String(c.and.metric), op: c.and.op, thr: c.and.thr } : null;
+      cl = { metric: String(c.metric), op: c.op, thr: c.thr, ...(a ? { and: a } : {}) };
+      const r = verifyClaim(cl, table);
+      out.push({ ...cl, ok: r.ok, v: r.v, v2: r.v2 });
+    } catch { out.push({ ...(cl || { metric: '', op: '', thr: null }), ok: 'fail', v: null, v2: null }); }
+  }
+  return out;
+}
+export const CLAIM_MARK = { ok: '✅', wrong: '❌ 틀림', nodata: '⚪ 자료 없음', offlist: '⚪ 표에 없음', fail: '⚪ 검산 못 함' };
+const valU = (k, v) => (v == null ? '없음' : `${v}${CAT[k]?.unit || ''}`);
+export function claimKo(c) {
+  try { return CAT[c.metric] ? `${ruleKo(c)} [${c.metric} ${c.op} ${c.thr}${c.and ? ` · ${c.and.metric} ${c.and.op} ${c.and.thr}` : ''}]` : '(읽지 못한 주장)'; } catch { return '(읽지 못한 주장)'; }
+}
+export const claimReal = c => (c.ok === 'ok' || c.ok === 'wrong' ? `실제 ${valU(c.metric, c.v)}${c.and ? ` · ${valU(c.and.metric, c.v2)}` : ''}` : ''); // 값은 늘 코드 숫자표
+export const claimLine = c => `${CLAIM_MARK[c.ok] || CLAIM_MARK.fail} ${claimKo(c)}${claimReal(c) ? ` (${claimReal(c)})` : ''}`;
+// 한 사람 발언 (도현·승우에게 가는 글 · 거래 일지 강혁·동헌 의견)
+export const numSideText = s => `${s.conclusion}\n근거: ${s.text || '없음'}\n숫자 근거: ${s.claims.length ? s.claims.map(claimLine).join(' / ') : '없음'}`;
+const SIDE_KO = { BULL: '사자', BEAR: '사지 말자' };
+export const numDebateText = hist => [NUM_HEAD, ...(hist || []).map(h => `${h.who}(${nameOf(h.who)} · ${SIDE_KO[h.who] || ''}): ${h.text}`)].join('\n');
+// 도현 예측 기록용 (짧게): [{ w: 'B'|'R', k, op, t, a?: { k, op, t }, ok: 1 ✅ | 0 ❌ | -1 ⚪ }] · 최대 2×NUM_MAX
+const r4 = x => Math.round(+x * 1e4) / 1e4;
+const goodClaim = c => !!(c && CAT[c.metric] && (c.op === '>=' || c.op === '<=') && c.thr !== '' && c.thr != null && Number.isFinite(+c.thr));
+export function dcOf(hist) {
+  const out = [];
+  for (const h of hist || []) for (const c of h?.num?.claims || []) {
+    if (!goodClaim(c)) continue;
+    out.push({ w: h.who === 'BULL' ? 'B' : 'R', k: c.metric, op: c.op, t: r4(c.thr), ...(goodClaim(c.and) ? { a: { k: c.and.metric, op: c.and.op, t: r4(c.and.thr) } } : {}), ok: c.ok === 'ok' ? 1 : c.ok === 'wrong' ? 0 : -1 });
+  }
+  return out.slice(0, 2 * NUM_MAX);
+}
+
 // ── 전체 흐름 ───────────────────────────────────────────
 // io: { say(agent, text), busy(agent, on), recall(market, tags) => lessons[] }
 // 토론으로 넘어갈 점수 합 기준. 분명히 약한 후보만 거르는 역할 (깐깐한 판단은 ACE 한 명이 맡음)
@@ -574,6 +652,8 @@ export async function runResearch(llm, ctx, io) {
     io.say('ZEN', `점수가 가장 높은 ${top ? top.name : '후보'}도 ${top ? top.total : 0}점이라 기준(${need}점)에 못 미칩니다. 토론 없이 관망합니다.`);
     return { ...base, decision: 'HOLD', reason: 'weak' };
   }
+  // 🗣 숫자 토론에 보여 줄 분석 직원 결과 (점수판에 쓴 보고 · 근거 ID 그대로)
+  const anReps = [['TARO', tu ? tc || TARO_NONE : t, tu ? '차트 · 코드 점수' : '차트'], ['DIANA', d, '수급·김프'], ['NOVA', n, '뉴스·공시'], ['LEVI', l, '파생'], ['VIBE', v, '커뮤니티 심리'], ...(k ? [['TAPE', k, '체결·호가']] : [])];
   // 3)~7) 후보 하나를 토론 → 판정 → 계획 → 리스크 → 최종까지 심사
   const judge = async top => {
     const pick = ctx.snap.picks.find(p => p.market === top.market);
@@ -591,7 +671,7 @@ export async function runResearch(llm, ctx, io) {
     // ⭐ 빠른 길: 점수가 기준 +1.5 이상(⭐)이면 강혁·동헌 토론과 도현 판정을 건너뛰고 성안 계획 → 리스크 팀 → 승우 최종으로
     //  (만들 때 성적표: ⭐ 점수대 1시간 뒤 +1.01%로 가장 좋았고, 도현 매수·관망 판정 뒤 결과는 차이가 없었음. ⭐가 실제로 안 맞으면 strongOn 이 자동으로 꺼져 이 길도 닫힘)
     const fast = strong && ctx.cfg.strongFast !== false;
-    const hist = []; let z, debate;
+    const hist = []; let z, debate, dc = null; // dc: 🗣 숫자 토론 주장 검산 기록 (도현 예측에 짧게)
     if (fast) {
       debate = '(⭐ 압도적 점수라 토론·판정은 생략했습니다. 자료와 리스크 팀 의견으로 판단하세요)';
       z = { verdict: 'BUY', conviction: null, skipped: true, risk_codes: [], bull_best: '', bear_best: '',
@@ -602,9 +682,37 @@ export async function runResearch(llm, ctx, io) {
       note('ZEN', { summary: z.summary, sections: [{ h: `${pick.name} · ⭐ 빠른 길`, items: [{ t: '왜 생략했나', body: z.thesis }] }] });
     } else {
       // 3) BULL ↔ BEAR
-      const close = ctx.cfg.closeRound === true && top.total < need + CLOSE_MARGIN && ctx.cfg.debateRounds < 3; // 💸 기본은 끔 (AI 아낌)
-      const rounds = ctx.cfg.debateRounds + (close ? 1 : 0);
+      // 🗣 숫자 토론 (⚙ 기본 켬): 대상 + 숫자표(코드 계산) + 분석 직원 결과만 · 한 번씩 서로 안 보고 (라운드·경계선 추가 토론 없음)
+      //  숫자표·직원 글을 못 만들면 null → 예전 토론 그대로
+      const nd = ctx.cfg.debateNumeric !== false ? (() => { try {
+        let reMin = null; try { reMin = ctx.reMin?.(pick.market) ?? null; } catch { reMin = null; }
+        const table = numTable(pick, { parts: top.parts || {}, btc15: ctx.btc15 ?? null, btcK: ctx.snap.market?.btcKimchi ?? null, reMin });
+        return { table, shared: `${NUM_GUIDE}\n대상: ${pick.name} (${pick.market})\n숫자표 (코드 계산):\n${numText(table)}\n분석 직원 결과:\n${analystText(anReps, pick.market, v, myEv.filter(e => e.market === '*'))}` };
+      } catch { return null; } })() : null;
+      const close = !nd && ctx.cfg.closeRound === true && top.total < need + CLOSE_MARGIN && ctx.cfg.debateRounds < 3; // 💸 기본은 끔 (AI 아낌)
+      const rounds = nd ? 0 : ctx.cfg.debateRounds + (close ? 1 : 0);
       if (close) io.say('ZEN', `${pick.name} 점수(${top.total})가 기준(${need}) 바로 위 경계선이라, 토론을 한 판 더 하겠습니다.`);
+      if (nd) {
+        const said = await Promise.all(['BULL', 'BEAR'].map(async (side, i) => {
+          io.busy(side, true);
+          if (i && llm.caches) await sleep(SHARED_STAGGER_MS); // 🤝 강혁이 회의 자료를 캐시에 올린 뒤 동헌이 읽게 (의견은 서로 안 봄)
+          const r1 = await llm.ask({
+            system: preamble(side, ctx, { blind: true }) + '\n' + NUM_ROLE[side] + NUM_RULE,
+            shared: nd.shared,
+            user: '회의 자료(숫자표 · 분석 직원 결과)만 보고 당신 쪽 주장을 conclusion · text · claims 로 내세요. 상대 의견은 보지 않습니다.',
+            schema: NUM_DEBATE_SCHEMA, effort: 'low', maxTokens: 4000, tier: 'debate', who: side, // 💸 예전 토론과 같은 모델·생각 길이
+          });
+          let s; try { s = numSide(r1); } catch { s = { conclusion: '(답을 읽지 못함)', text: '', claims: [] }; }
+          let ck; try { ck = checkClaims(s.claims, nd.table); } catch { ck = []; } // 검산이 망가져도 회의는 그대로 (숫자 근거 없음으로)
+          return [side, { ...s, claims: ck }];
+        }));
+        for (const [side, s] of said) {
+          hist.push({ who: side, text: numSideText(s), num: s });
+          note(side, { summary: s.conclusion, sections: [{ h: `${pick.name} 🗣 숫자 토론 (${SIDE_KO[side]})`, items: [{ t: '결론', body: s.conclusion }, { t: '근거', body: s.text }, ...s.claims.map(c => ({ t: `${CLAIM_MARK[c.ok] || CLAIM_MARK.fail} ${claimKo(c)}`, sub: claimReal(c) }))] }] });
+          io.busy(side, false); io.say(side, s.conclusion);
+        }
+        try { dc = dcOf(hist); } catch { dc = null; }
+      }
       // ⚖ 공정한 토론: 라운드마다 강세·약세가 동시에 말함 (둘 다 지난 라운드까지만 보고 씀 → 마지막 발언 효과 없음, 시간도 절반)
       for (let r = 0; r < rounds; r++) {
         const prev = hist.map(h => `${h.who}: ${h.text}`).join('\n');
@@ -626,13 +734,13 @@ export async function runResearch(llm, ctx, io) {
           io.busy(side, false); io.say(side, text);
         }
       }
-      debate = hist.map(h => `${h.who}: ${h.text}`).join('\n');
+      debate = nd ? numDebateText(hist) : hist.map(h => `${h.who}: ${h.text}`).join('\n');
 
       // 4) ZEN 판정
       io.busy('ZEN', true);
       const zScn = sceneNotes('ZEN', ctx, [pick]);
       z = (await llm.ask({
-        system: withGuide(preamble('ZEN', ctx)) + '\n토론을 심판합니다. 말을 잘한 쪽이 아니라 근거가 강한 쪽을 고릅니다. 양쪽 근거를 비교해 더 강한 쪽으로 판정하세요. 양쪽 다 일리 있다는 이유만으로 HOLD로 피하지 마세요. HOLD는 근거가 정말 팽팽하거나 판단할 데이터가 없을 때만 씁니다. 최종 매수 여부는 ACE가 한 번 더 깐깐하게 보고, 손절·손실 한도는 코드가 지키므로 당신은 근거의 강약 판정에 집중하세요. conviction 은 근거의 강도를 솔직하게 매기세요. 무효화 조건(이렇게 되면 틀린 것)을 꼭 적습니다. 당신은 판정(매수·관망·회피)과 이유만 냅니다. 가격(진입·손절·목표·눌림·돌파)은 트레이더 성안이 정합니다. ' + FAIR_RULE + RISK_RULE + (sc ? SCALP_JUDGE : ' 판정 전에 아래 thesis-review 방식으로 강세 주장을 시험하세요.' + spec('thesisReview')) + strongRule + sceneDyn(zScn),
+        system: withGuide(preamble('ZEN', ctx)) + '\n토론을 심판합니다. 말을 잘한 쪽이 아니라 근거가 강한 쪽을 고릅니다. 양쪽 근거를 비교해 더 강한 쪽으로 판정하세요. 양쪽 다 일리 있다는 이유만으로 HOLD로 피하지 마세요. HOLD는 근거가 정말 팽팽하거나 판단할 데이터가 없을 때만 씁니다. 최종 매수 여부는 ACE가 한 번 더 깐깐하게 보고, 손절·손실 한도는 코드가 지키므로 당신은 근거의 강약 판정에 집중하세요. conviction 은 근거의 강도를 솔직하게 매기세요. 무효화 조건(이렇게 되면 틀린 것)을 꼭 적습니다. 당신은 판정(매수·관망·회피)과 이유만 냅니다. 가격(진입·손절·목표·눌림·돌파)은 트레이더 성안이 정합니다. ' + FAIR_RULE + RISK_RULE + (sc ? SCALP_JUDGE : ' 판정 전에 아래 thesis-review 방식으로 강세 주장을 시험하세요.' + spec('thesisReview')) + (nd ? NUM_JUDGE : '') + strongRule + sceneDyn(zScn),
         user: `${dataText}\n\n토론:\n${debate}`,
         schema: obj({ verdict: { type: 'string', enum: ['BUY', 'HOLD', 'AVOID'] }, conviction: num, bull_best: str, bear_best: str, risk_codes: arr({ type: 'string', enum: RISK_KEYS }), risk_evidence: str, thesis: str, key_evidence: arr(str), invalidation: str, summary: str }),
         effort: ZEN_EFFORT, who: 'ZEN', // 💸 Opus 5.5 기본값 medium: 판정은 근거 비교라 생각을 짧게 (기록 탭 도현 판정 성적으로 확인)
@@ -652,7 +760,7 @@ export async function runResearch(llm, ctx, io) {
       note('ZEN', { summary: z.summary, sections: [{ h: `${pick.name} 판정: ${VERDICT_KO[z.verdict] || z.verdict} · 확신 ${Math.round(pct100(z.conviction))}%`, items: [{ t: '강세 쪽 가장 강한 근거', body: z.bull_best || '' }, { t: '약세 쪽 가장 강한 근거', body: z.bear_best || '' }, ...(z.risk_codes?.length ? [{ t: `반대 이유: ${riskKo(z.risk_codes)}`, body: z.risk_evidence || '' }] : []), { t: '논리', body: z.thesis }, { t: '핵심 근거', body: (z.key_evidence || []).join(' / ') }, { t: '이렇게 되면 틀린 것', body: z.invalidation }] }, ...scnSection(zScn)] });
       io.busy('ZEN', false); io.say('ZEN', `${z.summary} (판정 ${VERDICT_KO[z.verdict] || z.verdict}${z.risk_codes?.length ? ` · 이유: ${riskKo(z.risk_codes)}` : ''}${z.forced ? ' · ⚖ 근거 없는 반대라 매수로' : ''}, 확신 ${Math.round(pct100(z.conviction))}%)`);
     }
-    const out = { ...base, market: pick.market, name: pick.name, pick, debate: hist, zen: z, lessons, strong };
+    const out = { ...base, market: pick.market, name: pick.name, pick, debate: hist, zen: z, lessons, strong, ...(dc ? { dc } : {}) };
     // 관망 이유가 "타이밍"(꼭대기 추격·바로 위 저항)이면 성안이 눌림↓·돌파↑ 가격을 정함. 회피면 부르지 않음
     let preNo = null; // 🛡 작전 사전 검토가 막은 코인 → ⏱ 타이밍 맛보기도 안 삼 (엔진)
     const timingWait = async (j, from) => {

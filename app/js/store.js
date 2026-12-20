@@ -175,6 +175,7 @@ export const DEFAULT_SETTINGS = {
   waitEntry: true,                // "좋은데 지금은 비싸다" → 더 낮은 진입가를 기다렸다가 재확인
   probeBand: 10,                  // 확신이 기준보다 이만큼 이내로 낮으면 1/4 금액 맛보기 매수 (0=끔)
   debateRounds: 1,
+  debateNumeric: true,            // 🗣 숫자 토론: 강혁·동헌이 서로 안 보고 한 번씩 · 숫자표·분석 직원 결과만 보고 숫자 근거 → 코드 검산(✅·❌·⚪) · 도현은 ✅만 (끄면 예전 토론)
   analysisEveryMin: 45,
   aiDailyBudgetKRW: 10000,
   breakerHardStop: false,         // 서킷 브레이커가 끝까지 가면 긴급정지까지 할지 (Munder Difflin 기본값: 아니오)

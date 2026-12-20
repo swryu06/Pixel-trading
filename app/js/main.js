@@ -46,6 +46,7 @@ import { surgeStats, tagKo, CAT, SD, sdDrops } from './surgediag.js'; // 🎯 �
 import { taroPromoNow, taroCard } from './taropromo.js'; // 📈 민재 코드 승격 카드
 import { numCard, recalibrate } from './numbers.js'; // 🧮 숫자 재검사 카드 (읽기만)
 import { inspCard, inspRecal } from './inspect.js'; // 🔍 코드 검사팀 카드
+import { debateCard } from './debatestats.js'; // 🗣 숫자 토론 성적 카드 (읽기만)
 import { taroLearnInfo } from './tarolearn.js'; // 🔧 코드 민재 학습 칸
 import { kitRows, onePageData } from './kit.js'; // 📸 한 장 요약 숫자 (🧑‍💼 실장 보고와 같이 씀)
 import { jobRows } from './jobs.js'; // 📋 직무표
@@ -108,7 +109,7 @@ function isDark(hex) { const n = parseInt(hex.slice(1), 16); return ((n >> 16) *
 // ── 사무실 + 엔진
 const office = new Office($('#office'), $('#overlay'));
 let lastResult = S.load('lastResult', null);
-const totalSteps = () => 5 + 2 * (engine?.cfg.debateRounds || 1) + 4;
+const totalSteps = () => 5 + 2 * (engine?.cfg.debateNumeric !== false ? 1 : engine?.cfg.debateRounds || 1) + 4; // 🗣 숫자 토론은 한 번씩
 
 // 일하는 동안 머리 위에 뜨는 말풍선
 const WORK = {
@@ -801,6 +802,8 @@ function renderNum() { const el = $('#numcard'); if (!el) return; try { el.inner
 // 🔍 코드 검사팀 카드 (기록 탭): 실패해도 다른 카드는 그대로
 let inspMsg = '';
 function renderInsp() { const el = $('#inspcard'); if (!el) return; try { el.innerHTML = inspCard(J.preds(), engine.cfg, Date.now(), inspMsg); } catch (e) { el.innerHTML = `<p class="empty">검사팀 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
+// 🗣 숫자 토론 성적 카드 (기록 탭 · 읽기만): 실패해도 다른 카드는 그대로
+function renderDebate() { const el = $('#debatecard'); if (!el) return; try { el.innerHTML = debateCard(J.preds(), engine.cfg); } catch (e) { el.innerHTML = `<p class="empty">숫자 토론 성적을 못 그렸어요: ${esc(e.message)}</p>`; } }
 function renderRecord() {
   const hz = `${engine.horizonH()}시간`; // 채점 시점: 스캘핑 1시간 · 일반 4시간
   document.querySelectorAll('.hz').forEach(x => { x.textContent = hz; });
@@ -871,6 +874,7 @@ function renderRecord() {
   renderTaroPromo(); // 📈
   renderNum(); // 🧮
   renderInsp(); // 🔍
+  renderDebate(); // 🗣
   const ugAll = ['upbit', 'binance', 'breakout'].map(k => [k, upGateStats(undefined, roundTripPct(engine.cfg), k)]), ugc = (x, nm) => `<div><span>${nm}</span><b class="${signCls(x.avg)}">${cav(x.avg)}</b><span>${x.n}건 · 호가·비용 빼고 남음 ${x.up ?? '—'}%${x.raw != null && x.raw !== x.avg ? ` · 체결가로는 ${cav(x.raw)}` : ''}</span></div>`;
   $('#upgatecard').innerHTML = ugAll.map(([kk, ug]) => `<h3>${{ upbit: '📈 업비트 선행', binance: '🌏 바이낸스 선행' }[kk] || '⚡ 박스 돌파'}</h3>` + wideLine(kk) + (ug.pass.n + ug.block.n ? `<div class="grid3">${ugc(ug.pass, '통과 → 30분 뒤')}${ugc(ug.block, '막음 → 30분 뒤')}<div><span>채점 대기</span><b>${ug.wait}</b><span>건</span></div></div>`
     + (ug.reasons.length ? `<table class="sb"><tr><th>막은 이유</th><th>횟수</th><th>30분 뒤 (호가 뺌)</th></tr>${ug.reasons.map(x => `<tr><td>${esc(TAG_KO[x.k] || x.k)}</td><td>${x.n}</td><td class="${signCls(x.avg)}">${cav(x.avg)}</td></tr>`).join('')}</table>` : '')
@@ -1043,6 +1047,7 @@ function fillForm() {
   f.elements.exitPick.value = String(c.exitPick !== false); // 📐 모든 매수 매도 방식
   f.elements.taroPromote.value = String(c.taroPromote !== false); // 📈 민재 코드 승격
   f.elements.inspectPanel.value = ['auto', 'shadow', 'off'].includes(c.inspectPanel) ? c.inspectPanel : 'auto'; // 🔍 코드 검사팀
+  f.elements.debateNumeric.value = String(c.debateNumeric !== false); // 🗣 숫자 토론
   for (const k of ['zenXr', 'gateNet', 'autT', 're60']) f.elements[k].value = String(c[k] !== false); // 🎯 ✋·🚪 규칙대로 팔았으면 · 🧪 부검 정직한 시험 · 🔁 60분 재매수
   f.elements.teamCheck.value = String(c.teamCheck !== false); f.elements.nearFill.value = String(!!c.nearFill);
   f.elements.maxReview.value = String(c.secondLook === false ? 1 : (c.maxReview ?? 2)); f.elements.waitEntry.value = String(c.waitEntry !== false); f.elements.protect.value = String(c.protect !== false); f.elements.sellMeet.value = String(c.sellMeet !== false); f.elements.social.value = String(c.social !== false); f.elements.riskTeam.value = String(c.riskTeam !== false); f.elements.upbit.value = String(c.upbit !== false); for (const k of ['autopsy', 'squeeze', 'breadth', 'agreeSize', 'livePrice', 'targetLock', 'zenCheck', 'zenWhy', 'feeGate', 'aceCode', 'fastStop', 'limitBuy', 'sellFix', 'reMeet', 'preCheck', 'dangerSize', 'splitBuy', 'strongExit', 'scoreLearn', 'rankGate', 'analog', 'scoreSize', 'binance', 'btcGuard', 'confCalib', 'slipLearn', 'strongBonus', 'scout', 'entryAuto', 'meetGate', 'timingProbe', 'strongFast', 'review', 'upGate', 'confirmEntry', 'codeCrew', 'autoTune']) f.elements[k].value = String(c[k] !== false); f.elements.dipWait.value = String(c.dipWait === true); f.elements.tradeReflect.value = String(c.tradeReflect === true);
@@ -1093,6 +1098,7 @@ $('#settings').onsubmit = ev => {
   c.exitPick = f.elements.exitPick.value !== 'false'; // 📐 모든 매수 매도 방식
   c.taroPromote = f.elements.taroPromote.value !== 'false'; // 📈 민재 코드 승격
   { const v = f.elements.inspectPanel.value; c.inspectPanel = ['auto', 'shadow', 'off'].includes(v) ? v : 'auto'; } // 🔍 코드 검사팀
+  c.debateNumeric = f.elements.debateNumeric.value !== 'false'; // 🗣 숫자 토론
   for (const k of ['zenXr', 'gateNet', 'autT', 're60']) c[k] = f.elements[k].value !== 'false'; // 🎯 · 🧪 · 🔁
   c.teamCheck = f.elements.teamCheck.value !== 'false'; c.nearFill = f.elements.nearFill.value === 'true';
   c.maxReview = +f.elements.maxReview.value; delete c.secondLook; c.waitEntry = f.elements.waitEntry.value !== 'false'; c.protect = f.elements.protect.value !== 'false'; c.sellMeet = f.elements.sellMeet.value !== 'false'; c.social = f.elements.social.value !== 'false'; c.riskTeam = f.elements.riskTeam.value !== 'false'; c.upbit = f.elements.upbit.value !== 'false'; for (const k of ['autopsy', 'squeeze', 'breadth', 'agreeSize', 'livePrice', 'targetLock', 'zenCheck', 'zenWhy', 'feeGate', 'aceCode', 'fastStop', 'limitBuy', 'sellFix', 'reMeet', 'preCheck', 'dangerSize', 'splitBuy', 'strongExit', 'scoreLearn', 'rankGate', 'analog', 'scoreSize', 'binance', 'btcGuard', 'confCalib', 'slipLearn', 'strongBonus', 'scout', 'entryAuto', 'meetGate', 'timingProbe', 'strongFast', 'review', 'upGate', 'confirmEntry', 'codeCrew', 'autoTune']) c[k] = f.elements[k].value !== 'false'; c.dipWait = f.elements.dipWait.value === 'true'; c.tradeReflect = f.elements.tradeReflect.value === 'true';

@@ -18,6 +18,7 @@ import { taroPromoNow } from './taropromo.js'; // 📈 민재 코드 승격
 import { taroLearnInfo } from './tarolearn.js'; // 🔧 민재 코드 학습
 import { numSummary } from './numbers.js'; // 🧮 숫자 재검사
 import { inspKit } from './inspect.js'; // 🔍 코드 검사팀
+import { debateSummary } from './debatestats.js'; // 🗣 숫자 토론
 
 const cv = v => (v == null ? '—' : (v > 0 ? '+' : '') + v + '%');
 const kstDate = (ms = Date.now()) => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
@@ -91,6 +92,7 @@ export function kitRows(c, ctx = {}) {
   });
   add('numcheck', '🧮 숫자 재검사', () => { const n = numSummary(); return [n.cal ? `규칙 ${n.cal.rules.length}개` : '모으는 중', `가르는 숫자 ${n.sep}개 · 문턱 위 ${n.nAbove}${n.cal ? '' : `/${n.need}`}건`]; }); // 읽기만 (매매 안 바뀜)
   add('insp', '🔍 검사팀', () => inspKit(c)); // 도현 검사팀장 · 코드 검사관 4명 (그림자 → 증명되면 거부권)
+  add('numdebate', '🗣 숫자 토론', () => { const d = debateSummary(); return [c.debateNumeric === false ? '⚙ 끔' : '✓ 켬', d.all ? `판정 ${d.all}번 · 숫자 주장 ${d.claims}개${d.okPct != null ? ` · ✅ ${d.okPct}%` : ''}` : '아직 기록 없음']; }); // 강혁·동헌 숫자 근거 · 코드 검산
   add('acemodel', '🤖 승우 모델', () => { const m = { ...S.DEFAULT_SETTINGS.agentModels, ...c.agentModels }.ACE || ''; return [/fable/.test(m) ? (ctx.fableBad ? '⚠ Opus로 대신' : 'Fable') : /opus/.test(m) ? 'Opus' : /sonnet/.test(m) ? 'Sonnet' : '—', '']; });
   add('chief', '🧑‍💼 실장 보고', () => {
     if (c.chiefReport === false) return ['⚙ 끔', ''];

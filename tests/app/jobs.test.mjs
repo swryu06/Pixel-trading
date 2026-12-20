@@ -35,9 +35,9 @@ test('📋 장치 주인: 시완 문턱·빠른 돌파·급등·회의 문턱·�
   assert.deepEqual(own('VIBE'), ['need']);
   assert.deepEqual(own('BLITZ').slice(0, 4), ['wait', 'chase', 'drift', 'beplus']);
   assert.deepEqual(own('WATCH'), ['sellmeet', 'check20']);
-  assert.deepEqual(own('BEAR'), ['autopsy', 'protect']);
+  assert.deepEqual(own('BEAR'), ['numdebate', 'autopsy', 'protect']); // 🗣 숫자 토론
   for (const k of ['AGGR', 'NEUT', 'CONS']) assert.ok(own(k).includes('spr') && own(k).includes('tune:RISK'));
-  assert.deepEqual(own('ZEN'), ['insp']); assert.deepEqual(own('BULL'), []);
+  assert.deepEqual(own('ZEN'), ['insp']); assert.deepEqual(own('BULL'), ['numdebate']);
   assert.deepEqual(own('ACE'), ['review', 'acemodel']);
   assert.deepEqual(own('CHIEF'), ['chief']);
 });
@@ -47,7 +47,7 @@ test('📋 상태는 📸 한 장 요약 🆕 새 장치 표와 똑같음 (⚙ �
   for (const c of [cfg(), cfg({ fastLane: false, newsWatch: false, bePlus: false, meetGate: false, protect: false, chiefReport: false })]) {
     const kit = Object.fromEntries(kitRows(c, { today: DAY }).map(r => [r[3], r]));
     const rows = jobRows(c, { today: DAY }, NOW), dev = (k, id) => rows.find(r => r.key === k).devices.find(d => d.id === id);
-    for (const [k, id] of [['SIM', 'fast'], ['SIM', 'surge'], ['SIM', 'meetgate'], ['SIM', 'numcheck'], ['NOVA', 'news'], ['BLITZ', 'wait'], ['BLITZ', 'chase'], ['BLITZ', 'drift'], ['BLITZ', 'beplus'], ['BEAR', 'autopsy'], ['BEAR', 'protect'], ['AGGR', 'spr'], ['ACE', 'acemodel'], ['CHIEF', 'chief'], ['ZEN', 'insp']]) {
+    for (const [k, id] of [['SIM', 'fast'], ['SIM', 'surge'], ['SIM', 'meetgate'], ['SIM', 'numcheck'], ['NOVA', 'news'], ['BLITZ', 'wait'], ['BLITZ', 'chase'], ['BLITZ', 'drift'], ['BLITZ', 'beplus'], ['BEAR', 'autopsy'], ['BEAR', 'protect'], ['BULL', 'numdebate'], ['BEAR', 'numdebate'], ['AGGR', 'spr'], ['ACE', 'acemodel'], ['CHIEF', 'chief'], ['ZEN', 'insp']]) {
       assert.equal(dev(k, id).state, kit[id][1], `${k} ${id}`);
       assert.equal(dev(k, id).num, kit[id][2], `${k} ${id}`);
     }

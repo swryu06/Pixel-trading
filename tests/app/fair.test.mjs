@@ -49,9 +49,10 @@ test('enforceRisk: 위험 코드 없는 HOLD/AVOID 는 낮은 확신의 BUY 로,
   assert.equal(riskKo(['btc_drop', 'x']), RISKS.btc_drop);
 });
 
-test('토론: 1라운드는 양쪽이 서로 못 본 채 동시에, 2라운드는 둘 다 1라운드만 봄', async () => {
+test('토론(⚙ 숫자 토론 끔 = 예전 토론): 1라운드는 양쪽이 서로 못 본 채 동시에, 2라운드는 둘 다 1라운드만 봄', async () => {
   const llm = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], GUARD: [GUARD(true)], ACE: [ACE('BUY')] });
-  await runResearch(llm, ctx(), io());
+  const c = ctx(); c.cfg.debateNumeric = false; // 🗣 숫자 토론(기본)은 라운드 없이 한 번씩 → debate-numeric.test
+  await runResearch(llm, c, io());
   const d = llm.calls.filter(c => c.who === 'BULL' || c.who === 'BEAR');
   assert.equal(d.length, 4);
   const [b1, e1] = [d.find(c => c.who === 'BULL'), d.find(c => c.who === 'BEAR')];

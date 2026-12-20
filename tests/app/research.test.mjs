@@ -234,17 +234,22 @@ test('💸 경계선 추가 토론은 기본 끔 (closeRound: true 면 한 판 �
   SC = [0.4, 0.4];
   try {
     let llm = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], GUARD: [GUARD], ACE: [ace] });
-    const r = await runResearch(llm, ctx(), io());
+    const c0 = ctx(); c0.cfg.debateNumeric = false; // 예전 토론 (🗣 숫자 토론은 아래)
+    const r = await runResearch(llm, c0, io());
     const { scoreNeed } = await import('../../app/js/agents.js');
     const need = scoreNeed('risk_on');
     assert.ok(r.board[0].total >= need && r.board[0].total < need + CLOSE_MARGIN, `경계선 후보 ${r.board[0].total} (기준 ${need})`);
     const bulls = () => llm.calls.filter(c => c === 'BULL').length;
     assert.equal(bulls(), DEFAULT_SETTINGS.debateRounds);
     llm = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], GUARD: [GUARD], ACE: [ace] });
-    const c = ctx(); c.cfg.closeRound = true;
+    const c = ctx(); c.cfg.closeRound = true; c.cfg.debateNumeric = false;
     const r2 = await runResearch(llm, c, io());
     assert.ok(r2.decision);
     assert.equal(bulls(), DEFAULT_SETTINGS.debateRounds + 1);
+    llm = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], GUARD: [GUARD], ACE: [ace] }); // 🗣 숫자 토론(기본): 경계선이어도 한 번씩
+    const c3 = ctx(); c3.cfg.closeRound = true;
+    assert.ok((await runResearch(llm, c3, io())).decision);
+    assert.equal(bulls(), 1);
   } finally { SC = null; }
 });
 
@@ -275,8 +280,9 @@ test('📉 회의 자료 다이어트: 고정 설명문은 자료에서 빼고 �
   const saved = PICKS;
   PICKS = [{ ...pick('KRW-AAA', '에이', 1000), tape: { buyPct: 60 }, sim: { ref: true, stopPct: 0.7, targetPct: 1.4, stopMap: { rows: [{ stop: 0.7, target: 1.4, pWin: 40, pLoss: 30, pNoise20: 20, ev: -0.1 }] } } }, pick('KRW-BBB', '비비', 2000)];
   try { await runResearch(llm, ctx(), io()); } finally { PICKS = saved; }
-  const guide = /\[자료 읽는 법\]/;
-  for (const w of ['BULL', 'BEAR', 'AGGR', 'NEUT']) { assert.match(got[w].shared, guide); assert.doesNotMatch(got[w].system, guide); }
+  const guide = /\[자료 읽는 법\]/, numGuide = /\[숫자표 읽는 법\]/; // 🗣 숫자 토론(기본): 강혁·동헌은 숫자표 읽는 법을 캐시 자료 맨 앞에
+  for (const w of ['BULL', 'BEAR']) { assert.match(got[w].shared, numGuide); assert.doesNotMatch(got[w].system, numGuide); assert.doesNotMatch(got[w].system + got[w].shared, guide); }
+  for (const w of ['AGGR', 'NEUT']) { assert.match(got[w].shared, guide); assert.doesNotMatch(got[w].system, guide); }
   for (const w of ['ZEN', 'BLITZ', 'CONS', 'ACE']) { assert.match(got[w].system, guide); assert.doesNotMatch(got[w].user, guide); }
   assert.match(got.ZEN.user, /stopTable/);                                     // 숫자는 그대로
   assert.doesNotMatch(got.ZEN.user, /baselineNote|"note"/);                    // 설명문은 자료에서 빠짐

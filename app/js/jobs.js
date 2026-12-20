@@ -30,6 +30,7 @@ const DEV = {
   surge: { label: '🎯 놓친 급등', kit: 'surge' },
   taroPromote: { label: '📈 민재 코드 승격', kit: 'taroPromote' },
   taroLearn: { label: '🔧 민재 코드 학습', kit: 'taroLearn' },
+  numdebate: { label: '🗣 숫자 토론', kit: 'numdebate' }, // 강혁·동헌 숫자 근거 · 코드 검산 ✅ 비율
   numcheck: { label: '🧮 숫자 재검사', kit: 'numcheck' }, // 점수판 기록으로 어느 숫자·직원 점수가 결과를 갈랐나 (읽기만)
   insp: { label: '🔍 검사팀', kit: 'insp' }, // 도현 검사팀장: 코드 검사관 4명 판정 · 거부권 증명
   meetgate: { label: '🚪 회의 문턱', kit: 'meetgate' },
@@ -77,8 +78,8 @@ export const JOBS = {
   VIBE: { job: '시장 분위기 → 매수 기준 점수', devices: ['need'] },
   LEVI: { job: '펀딩비·미결제약정 (코드 계산)', devices: ['tune:LEVI'] },
   TAPE: { job: '체결·호가창 읽기', devices: ['tune:TAPE'] },
-  BULL: { job: '살 이유 정리 (강세 토론)', devices: [] },
-  BEAR: { job: '사면 안 될 이유 · 손실 부검 · 보호', devices: ['autopsy', 'protect'] },
+  BULL: { job: '살 이유 정리 (강세 토론 · 숫자 근거, 코드가 검산)', devices: ['numdebate'] },
+  BEAR: { job: '사면 안 될 이유 (숫자 근거, 코드가 검산) · 손실 부검 · 보호', devices: ['numdebate', 'autopsy', 'protect'] },
   ZEN: { job: '토론 판정 · 🔍 검사팀장 (코드 검사관 4명)', devices: ['insp'] },
   BLITZ: { job: '손절·목표·진입 계획 · 대기 작전', devices: ['wait', 'chase', 'drift', 'beplus', 'tune:BLITZ'] },
   AGGR: { job: '크게 갈 이유 (리스크팀)', devices: ['spr', 'tune:RISK'] },
