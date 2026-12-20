@@ -133,6 +133,7 @@ export const methods = {
     try {
       const r = await runReview(this.llm, { today: this.ph().kst.date, now });
       if (!r) return null;
+      if (r.skipped) { this.log(`📚 복기: 새 거래 ${r.n}건 · ${r.summary}`, 'ACE'); return r; } // 💤 승우 안 부름: 채팅엔 안 띄움
       const KO = { add: '✅ 적용', watch: '👀 관찰 중', drop: '🗑 내림', reject: '✗ 버림' };
       const lines = [...r.applied.map(([k, x, why]) => `${KO[k]} ${nameOf(x.agent)}: ${x.text}${why && k !== 'drop' ? ` (${why})` : ''}`), ...r.dropped.map(x => `🗑 ${nameOf(x.agent)}: ${x.text} (${x.droppedWhy})`)];
       this.ui.say('ACE', `📚 복기 회의 (거래 ${r.n}건 + 전체 누적 기록): ${r.summary}${lines.length ? '\n' + lines.join('\n') : ' 수칙은 그대로.'}`);

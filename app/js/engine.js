@@ -702,7 +702,7 @@ export class Engine {
         for (const it of rep?.reused ? [] : rep?.items || []) if ((it.score || it.inp) && price(it.market)) J.recordPrediction({ at, market: it.market, name: it.market, price: price(it.market), verdict: it.score > 0 ? 'UP' : it.score < 0 ? 'DOWN' : 'FLAT', conf: null, score: it.score, src, horizonH: SHORT_SRC.has(src) && isScalp(this.cfg) ? SHORT_H : this.horizonH(), ...(it.inp ? { inp: it.inp } : {}) }); // 🔢 코드 직원은 본 숫자(inp)도 남김 → 🔧 자동 조정이 기준만 바꿔 다시 채점 (0점도 'FLAT'으로)
       for (const r of [res, ...(res.others || []), ...(res.extras || [])]) {
         if (r.zen && !r.zen.skipped) J.recordPrediction({ at, market: r.market, name: r.name, price: r.pick.ticker.price, verdict: r.zen.verdict, conf: r.zen.conviction, ...(r.zen.forced ? { forced: r.zen.forced } : {}), ...(r.zen.risk_codes?.length ? { codes: r.zen.risk_codes } : {}), ...(r.zen.zb ? { zb: r.zen.zb } : {}), ...(r.zen.zc ? { zc: r.zen.zc } : {}), src: 'ZEN', horizonH: this.horizonH() });
-        if (r.ace) J.recordPrediction({ at, market: r.market, name: r.name, price: r.pick.ticker.price, verdict: r.ace.decision, conf: r.ace.confidence, ...(r.ace.forced ? { forced: r.ace.forced } : {}), ...(r.ace.noCal ? { noCal: true } : {}), src: 'ACE', horizonH: this.horizonH() });
+        if (r.ace) J.recordPrediction({ at, market: r.market, name: r.name, price: r.pick.ticker.price, verdict: r.ace.decision, conf: r.ace.confidence, ...(r.ace.forced ? { forced: r.ace.forced } : {}), ...(r.ace.noCal ? { noCal: true } : {}), ...(r.ace.code ? { code: true } : {}), src: 'ACE', horizonH: this.horizonH() }); // 🤖 code: 승우 대신 코드가 정한 판정 (🔁 오답노트에서 뺌)
       }
       // (대기 작전은 재회의 여부를 정한 뒤에 검): 재회의할 코인은 재회의 결론 전까지 작전도 안 걸음
       // 가진 코인도 작전 유지: 그 가격에 오면 ➕ 추가 매수 (손실 중이면 물타기라 안 함)
