@@ -235,22 +235,35 @@ test('🧾 그림자 U (실전 문턱 안 바뀜): U 마다 남김·걸렀을 �
   assert.equal(u60.cut.mean, +(-0.5 - rt).toFixed(2)); assert.equal(u60.cut.win, 0);
   assert.deepEqual(a.arms.map(x => x.u), [50, 55, 60, 65, 70]);
   assert.deepEqual(a.arms.find(x => x.u === 50).save.n, 2);
-  // 증명: 통과했지만 b < U 였던 신호가 꾸준히 손해 (12일 · 하루 2묶음)
-  const bad = gateRows(12, 2, (d, j) => ({ ok: true, ret: -0.4 - ((d * 3 + j) % 4) * 0.05, ub: { b: 45 } }));
+  // 증명: 통과했지만 b < U 였던 신호가 꾸준히 손해 (12일 · 하루 2묶음) + 같은 날 남긴 신호(b ≥ U)는 이득 (ubBuy 가 정말 가름)
+  const cutR = gateRows(12, 2, (d, j) => ({ ok: true, ret: -0.4 - ((d * 3 + j) % 4) * 0.05, ub: { b: 45 } }));
+  const keepR = gateRows(12, 1, (d) => ({ at: DAY0 + d * 86400e3 + 5 * 3600e3, m: 'KRW-K', ok: true, ret: 0.6 + (d % 3) * 0.1, ub: { b: 80 } }));
+  const bad = [...cutR, ...keepR];
   const g = U.ubProof(bad, rt, 50);
   assert.equal(g.n, 24); assert.equal(g.B, 12); assert.equal(g.crit, tCrit(0.01 / 5, 11)); assert.equal(g.ok, true, JSON.stringify(g));
+  assert.deepEqual([g.vsB, g.vsCrit, g.vsOk], [12, tCrit(0.01 / 5, 11), true]); assert.ok(g.vs > 0 && g.vsT >= g.vsCrit);
   assert.equal(U.ubProof(bad, rt, 45).n, 0, 'b ≥ U 는 걸렀을 것이 아님');
   assert.equal(U.UBT.minDays, 8);
   assert.equal(U.ubProof(gateRows(7, 3, () => ({ ok: true, ret: -0.6, ub: { b: 45 } })), rt, 50).ok, false, '7일');
+  // 남긴 신호가 없으면(같은 날 비교 못 함) 안 됨 · 통과 신호 전체가 손해면(남긴 것도 같이 손해) 어느 U 든 안 됨 — ubBuy 가 가르는 게 아님
+  const g0 = U.ubProof(cutR, rt, 50);
+  assert.ok(g0.t >= g0.crit && g0.h1 > 0 && g0.h2 > 0, JSON.stringify(g0)); assert.equal(g0.vsB, 0); assert.equal(g0.ok, false);
+  const allLose = [...cutR, ...gateRows(12, 2, (d, j) => ({ at: DAY0 + d * 86400e3 + (5 + j) * 3600e3, m: `KRW-L${j}`, ok: true, ret: -0.4 - ((d * 5 + j) % 4) * 0.05, ub: { b: 75 } }))];
+  for (const u of U.UBT.grid) { const x = U.ubProof(allLose, rt, u); assert.equal(x.ok, false, `U ${u}: ${JSON.stringify(x)}`); }
+  assert.ok(U.ubProof(allLose, rt, 50).t >= U.ubProof(allLose, rt, 50).crit, '(예전 기준이면 거른 것 손해만으로 통과)');
+  assert.equal(U.ubDaily(allLose, rt, DAY0 + 13 * 86400e3).cand, null, '고를 U 없음');
+  reset();
+  assert.match(U.ubCard(allLose, rt), /어느 U 로 남겨도 비용 뺀 뒤 손해/);
+  assert.doesNotMatch(U.ubCard(bad, rt), /어느 U 로 남겨도/, '남긴 신호는 이득이면 안 띄움');
   // 증명 재료 'ubLog': 🚧 기록(300건)에서 밀려나도 남음 · 업비트 선행 · 통과 · 채점 · 체결 쏠림 있는 것만 · 같은 신호 한 번 · 짧은 줄 · 400건까지
-  assert.equal(U.ubFold(bad).length, 24);
+  assert.equal(U.ubFold(bad).length, 36);
   const gl = U.ubProof([], rt, 50, U.UBT, U.ubLog());
   assert.equal(gl.n, g.n); assert.equal(gl.t, g.t); assert.equal(gl.ok, true, '🚧 기록이 비어도 모은 재료로 같은 증명');
   assert.equal(U.ubProof(bad, rt, 50, U.UBT, U.ubLog()).n, g.n, '겹치면 한 번만');
   const folded = U.ubFold([...bad, ...list]);
-  assert.equal(folded.length, 24 + 2, '통과한 업비트 선행 (A · B) 더함 · 같은 신호 다시 안 넣음');
+  assert.equal(folded.length, 36 + 2, '통과한 업비트 선행 (A · B) 더함 · 같은 신호 다시 안 넣음');
   assert.deepEqual(folded.find(r => r[1] === 'KRW-B'), [2, 'KRW-B', 40, -0.5]);
-  assert.ok(JSON.stringify(U.ubLog()).length / 26 < 45, '한 줄 45자 안');
+  assert.ok(JSON.stringify(U.ubLog()).length / 38 < 45, '한 줄 45자 안');
   U.ubFold(gateRows(500, 1, () => ({ ok: true, ret: -0.1, ub: { b: 45 } })));
   assert.equal(U.ubLog().length, U.UBT.logKeep); assert.equal(U.UBT.logKeep, 400);
   reset();

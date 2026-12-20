@@ -136,36 +136,56 @@ let pseq = 0;
 const rsRow = (t, xr, o = {}, rs = {}) => ({ src: 'TEAM', at: iso(t), market: o.m ?? `KRW-P${pseq++}`, price: 1000, total: 0.4, need: 1, sp: 0.8, tp: 1.4, rt: 0.25, xr, rs: { v: 1, rv: 1, s: 1, ...rs }, ...o });
 // 15일 × 2묶음 (같은 날 2시간 간격 · 다른 코인)
 const proven = (n = 30, f = i => 0.6 + 0.1 * (i % 4), days = 15) => many(n, i => rsRow(T0 + (i % days) * DAY + Math.floor(i / days) * 7200e3, f(i)));
+// 같은 날 '살 만함 아님'(v 0) 문턱 아래 묶음 (날마다 2개 · 살 만함보다 낮음 = 규칙이 실제로 가름)
+const refRows = (days = 15, x = i => -0.2 + 0.1 * (i % 3)) => many(days * 2, i => rsRow(T0 + (i % days) * DAY + 3600e3 + Math.floor(i / days) * 7200e3, x(i), {}, { v: 0 }));
+const withRef = (list, days = 15, x) => [...list, ...refRows(days, x)];
+const proofL = (list, f = 0) => R.rescueProof(R.rescueRows(list, 1), R.rescueRows(list, 1, null, 0), undefined, f);
 
 test('🔍 증명: 묶음 30↑ · 날짜 8↑ · 날짜별 t ≥ 기준(p 0.01) · 날짜 순 앞뒤 절반 + · 안 자른 값 + · 나머지 문턱 아래보다 나음 · 이 버전 · 살 만함 · 문턱 아래 · 채점된 줄만', () => {
-  const g = R.rescueProof(R.rescueRows(proven(), 1));
-  assert.equal(g.n, 30); assert.equal(g.B, 15); assert.equal(g.ok, true); assert.ok(g.t >= g.crit); assert.equal(g.crit, I.tCrit(0.01, 14));
-  assert.ok(g.mean > 0 && g.h1 > 0 && g.h2 > 0 && g.raw > 0); assert.equal(g.krw, Math.round(g.mean * 459));
-  assert.equal(g.vsB, 0, '나머지 문턱 아래 줄이 없으면 비교 안 함');
+  const g = proofL(withRef(proven()));
+  assert.equal(g.n, 30); assert.equal(g.B, 15); assert.equal(g.ok, true); assert.ok(g.t >= g.crit); assert.equal(g.crit, I.tCrit(0.01, 14)); assert.equal(g.p, 0.01); assert.equal(g.f, 0);
+  assert.ok(g.mean > 0 && g.h1 > 0 && g.h2 > 0 && g.raw > 0); assert.equal(g.krw, Math.round(g.mean * 459)); assert.equal(g.k, 459);
+  assert.equal(g.vsB, 15); assert.ok(g.vs > 0 && g.vsT >= g.vsCrit); assert.equal(g.vsCrit, I.tCrit(0.05, 14)); assert.equal(g.vsOk, true);
+  // 나머지 문턱 아래 줄이 없으면 (같은 날 비교를 못 하면) 안 됨 — 시장 전체가 오른 날만 모인 것과 못 가름
+  const g0 = R.rescueProof(R.rescueRows(proven(), 1));
+  assert.equal(g0.vsB, 0); assert.ok(g0.t >= g0.crit); assert.equal(g0.vsOk, false); assert.equal(g0.ok, false);
+  // 비교한 날 7일 (살 만함은 15일) → 안 됨
+  assert.equal(proofL(withRef(proven(), 7)).vsB, 7); assert.equal(proofL(withRef(proven(), 7)).ok, false);
   // 묶음 29 (🔍 검사팀 기준 20은 넘어도 구조 매수는 30)
-  const g29 = R.rescueProof(R.rescueRows(proven(29), 1));
+  const g29 = proofL(withRef(proven(29)));
   assert.equal(g29.n, 29); assert.equal(g29.ok, false); assert.ok(I.PROOF.minN < R.RESCUE.minN);
   // 8일은 됨 (t 기준이 저절로 높아짐) · 7일은 안 됨
-  const g8 = R.rescueProof(R.rescueRows(proven(32, undefined, 8), 1));
+  const g8 = proofL(withRef(proven(32, undefined, 8), 8));
   assert.equal(g8.B, 8); assert.equal(g8.crit, I.tCrit(0.01, 7)); assert.ok(g8.crit > g.crit); assert.equal(g8.ok, true, JSON.stringify(g8));
-  const g7 = R.rescueProof(R.rescueRows(proven(30, undefined, 7), 1));
+  const g7 = proofL(withRef(proven(30, undefined, 7), 7));
   assert.equal(g7.B, 7); assert.equal(g7.ok, false, '날짜 7일');
   // t 모자람 (날짜별로 들쭉날쭉)
-  const gt = R.rescueProof(R.rescueRows(proven(30, i => ((i % 15) % 2 ? -1.2 : 1.3)), 1));
+  const gt = proofL(withRef(proven(30, i => ((i % 15) % 2 ? -1.2 : 1.3))));
   assert.ok(gt.t < gt.crit, `t ${gt.t}`); assert.equal(gt.ok, false);
   // t 는 넘지만 날짜 순 뒤 절반이 − (앞 6일 +1.5 · 뒤 6일 −0.05)
   const late = many(36, i => rsRow(T0 + (i % 12) * DAY + Math.floor(i / 12) * 7200e3, (i % 12) < 6 ? 1.5 : -0.05));
-  const gh = R.rescueProof(R.rescueRows(late, 1));
-  assert.ok(gh.t >= gh.crit && gh.h1 > 0 && gh.raw > 0, JSON.stringify(gh)); assert.ok(gh.h2 < 0); assert.equal(gh.ok, false);
+  const gh = proofL(withRef(late, 12, () => -0.5));
+  assert.ok(gh.t >= gh.crit && gh.h1 > 0 && gh.raw > 0 && gh.vsOk, JSON.stringify(gh)); assert.ok(gh.h2 < 0); assert.equal(gh.ok, false);
   // 자른 값은 + 인데 안 자른 값은 − (한 번 −30%)
-  const gr = R.rescueProof(R.rescueRows(proven(30, i => (i === 5 ? -30 : 0.6 + 0.1 * (i % 4))), 1));
+  const gr = proofL(withRef(proven(30, i => (i === 5 ? -30 : 0.6 + 0.1 * (i % 4)))));
   assert.ok(gr.t >= gr.crit && gr.h1 > 0 && gr.h2 > 0, JSON.stringify(gr)); assert.ok(gr.raw < 0); assert.equal(gr.ok, false);
   // 같은 날 '살 만함 아님' 문턱 아래가 더 좋았으면 (시장 전체가 오른 날) 안 됨 · 더 나빴으면 됨
-  const other = x => many(30, i => rsRow(T0 + (i % 15) * DAY + 3600e3 + Math.floor(i / 15) * 7200e3, x, {}, { v: 0 }));
+  const other = x => many(30, i => rsRow(T0 + (i % 15) * DAY + 3600e3 + Math.floor(i / 15) * 7200e3, typeof x === 'function' ? x(i % 15) : x, {}, { v: 0 }));
   const gv = R.rescueProof(R.rescueRows(proven(), 1), R.rescueRows(other(1.5), 1, null, 0));
   assert.ok(gv.t >= gv.crit); assert.equal(gv.vsB, 15); assert.ok(gv.vs < 0); assert.equal(gv.nRef, 30); assert.equal(gv.ok, false);
   const gw = R.rescueProof(R.rescueRows(proven(), 1), R.rescueRows(other(-0.3), 1, null, 0));
   assert.ok(gw.vs > 0); assert.equal(gw.ok, true);
+  // 같은 날 차이가 평균은 + 지만 들쭉날쭉 (날마다 +1.05 · −0.85 번갈아) → 규칙이 갈랐다고 못 봄 (예전: 평균 > 0 만 보고 통과)
+  const gz = R.rescueProof(R.rescueRows(proven(), 1), R.rescueRows(other(d => (d % 2 ? -0.3 : 1.6)), 1, null, 0));
+  assert.ok(gz.t >= gz.crit && gz.h1 > 0 && gz.h2 > 0 && gz.raw > 0 && gz.mean > 0, JSON.stringify(gz)); assert.ok(gz.vs > 0, `vs ${gz.vs}`);
+  assert.ok(gz.vsT < gz.vsCrit, `vs t ${gz.vsT}`); assert.equal(gz.vsOk, false); assert.equal(gz.ok, false);
+  // 못 넘은 확인 f 번 → 기준 p ÷ (1 + f) (날마다 거의 같은 9~10일 창을 다시 보니)
+  assert.deepEqual([R.rescueP(0), R.rescueP(1), R.rescueP(3), R.rescueP(-2), R.rescueP('x')], [0.01, 0.005, 0.0025, 0.01, 0.01]);
+  const gf = proofL(withRef(proven()), 3);
+  assert.equal(gf.p, 0.0025); assert.equal(gf.f, 3); assert.equal(gf.crit, I.tCrit(0.0025, 14)); assert.ok(gf.crit > g.crit);
+  // 실전에서 살 수 있는 줄만 (🔍 검사팀 안 사기·대기 · 스테이블 · 손절·목표 없음 뺌)
+  assert.equal(R.rescueBuyable(rsRow(T0, 1)), true); assert.equal(R.rescueBuyable(rsRow(T0, 1, { ip: { v: 'B' } })), true);
+  for (const o of [{ ip: { v: 'N' } }, { ip: { v: 'W' } }, { market: 'KRW-USDT' }, { sp: undefined }, { tp: 0 }]) assert.equal(R.rescueBuyable(rsRow(T0, 1, o)), false, JSON.stringify(o));
   // 버전 · 판정 · 문턱 · 채점 · 만료 · 같은 코인 60분
   const t1 = T0 + 40 * DAY;
   const mix = [...proven(), rsRow(t1, 1, {}, { rv: 2 }), rsRow(t1, 1, {}, { v: 0 }), rsRow(t1, 1, { total: 1.2 }), rsRow(t1, null), rsRow(t1, 1, { expired: true }), { ...rsRow(t1, 1), rs: undefined },
@@ -179,12 +199,13 @@ const save0 = (o = {}) => S.save(R.RESCUE_KEY, { rv: 1, at: T0, n: 200, rules: R
 
 test('🔍 하루 한 번 · 2번 연속 통과 → 실전 · 실패하면 다시 0 · ⚙ 그림자도 증명은 봄 · ⚙ 끔은 아무것도 안 함', () => {
   reset(); save0();
-  const list = proven(), d0 = T0 + 20 * DAY;
+  const list = withRef(proven()), d0 = T0 + 20 * DAY;
   assert.equal(R.rescueDaily({ rescueBuy: 'off' }, list, d0), null); assert.equal(R.rescueState().day, '2000-01-01', '끔: 안 바뀜');
   let st = R.rescueDaily(cfgA, list, d0);
   assert.deepEqual([st.mode, st.looks, st.day], ['shadow', 1, I.kstDay(d0)]); assert.equal(st.last.ok, true); assert.equal(st.last.n, 30);
   st = R.rescueDaily(cfgA, [], d0 + 3600e3); assert.equal(st.looks, 1, '같은 날 다시 안 봄');
   st = R.rescueDaily(cfgA, list.slice(0, 10), d0 + DAY); assert.equal(st.looks, 0, '못 넘으면 다시 0'); assert.equal(st.last.ok, false);
+  assert.equal(st.f || 0, 0, '모자라서 못 넘은 건 실패한 확인으로 안 셈');
   st = R.rescueDaily({ rescueBuy: 'shadow', style: 'scalp' }, list, d0 + 2 * DAY); assert.equal(st.looks, 1, '⚙ 그림자도 증명은 함');
   st = R.rescueDaily(cfgA, list, d0 + 3 * DAY);
   assert.equal(st.mode, 'live'); assert.equal(st.since, d0 + 3 * DAY); assert.equal(st.hist[0].k, 'live'); assert.match(st.hist[0].why, /증명됨: 30묶음 · 15일/);
@@ -195,6 +216,39 @@ test('🔍 하루 한 번 · 2번 연속 통과 → 실전 · 실패하면 다�
   // 실전 가능: ⚙ 자동 + ⚡스캘핑만 (설정 없으면 자동)
   assert.equal(R.rescueLive(cfgA), true); assert.equal(R.rescueLive({ style: 'scalp' }), true);
   assert.equal(R.rescueLive({ ...cfgA, rescueBuy: 'shadow' }), false); assert.equal(R.rescueLive({ ...cfgA, rescueBuy: 'off' }), false); assert.equal(R.rescueLive({ ...cfgA, style: 'swing' }), false);
+});
+
+test('🔍 못 넘은 확인마다 기준을 올림 (모였을 때만) · 증명은 실전에서 살 수 있는 줄만 · 저장값을 잃어도 옛 버전 줄이 새 규칙 증명에 안 섞임', () => {
+  reset(); save0();
+  const d0 = T0 + 20 * DAY, noisy = withRef(proven(30, i => ((i % 15) % 2 ? -1.2 : 1.3)));
+  let st = R.rescueDaily(cfgA, noisy, d0);
+  assert.deepEqual([st.looks, st.f, st.last.ok, st.last.crit], [0, 1, false, I.tCrit(0.01, 14)]);
+  st = R.rescueDaily(cfgA, noisy, d0 + DAY);
+  assert.deepEqual([st.looks, st.f, st.last.crit], [0, 2, I.tCrit(0.005, 14)], '두 번째 확인은 p 0.005');
+  st = R.rescueDaily(cfgA, withRef(proven()), d0 + 2 * DAY);
+  assert.deepEqual([st.looks, st.f, st.last.ok, st.last.crit], [1, 2, true, I.tCrit(0.01 / 3, 14)], '통과해도 올린 기준 그대로 (그 버전 동안)');
+  const card = R.rescueCard(withRef(proven()), cfgA, d0 + 2 * DAY, '', []);
+  assert.ok(card.includes('못 넘은 확인 2번'), card); assert.ok(card.includes(`기준 ${I.tCrit(0.01 / 3, 14)}`), card);
+  // 새 버전(다시 맞추기)은 0부터
+  N.numStatsReset();
+  const re = R.rescueRecal([...world(150, false), ...noisy], d0 + 3 * DAY);
+  assert.equal(re.st.f, 0);
+  // 살 수 있는 줄만: 🔍 검사팀 안 사기 · 스테이블 · 손절·목표 없는 '살 만함' 줄은 증명에서 뺌 (실전에선 어차피 안 삼)
+  reset(); save0();
+  const nope = [...many(8, i => rsRow(T0 + i * DAY + 5 * 3600e3, -2, { ip: { v: 'N' } })), rsRow(T0 + 5 * 3600e3, -2, { market: 'KRW-USDT' }), rsRow(T0 + DAY + 5 * 3600e3, -2, { sp: undefined })];
+  const s1 = R.rescueSummary(cfgA, [...withRef(proven()), ...nope], d0);
+  assert.equal(s1.g.n, 30, '못 살 줄 10개는 안 셈'); assert.equal(s1.g.ok, true);
+  assert.equal(R.rescueRows([...proven(), ...nope], 1).length, 40, '(거르기 전 40)');
+  // 저장값을 잃음 (폰 저장소가 꽉 차 지워짐) → 다시 맞출 때 기록에 남은 가장 큰 버전 + 1 (옛 v1·v3 줄은 새 버전 증명에 안 섞임)
+  reset();
+  const old = [...withRef(proven()), rsRow(T0 + DAY, 0.5, {}, { rv: 3 })];
+  assert.equal(R.maxRv(old), 3); assert.equal(R.maxRv([null, { rs: { rv: 'x' } }]), 0);
+  N.numStatsReset();
+  const fresh = R.rescueSync([...world(150, false), ...old], d0);
+  assert.equal(fresh.rv, 4); assert.equal(fresh.hist[0].k, 'new');
+  assert.equal(R.rescueRows(old, fresh.rv).length, 0, '새 버전은 새 줄만');
+  reset(); N.numStatsReset();
+  assert.equal(R.rescueRecal([...world(150, false), ...old], d0).st.rv, 4, '다시 맞추기도 같음 (저장값 없음)');
 });
 
 test('🔍 되돌리기: 실전 뒤 최근 14일 날짜 평균 < 0 이고 t ≤ −1 → 그림자 · 새 버전 · 기록 남김 · 이득이면 그대로', () => {
@@ -302,6 +356,9 @@ test('🔍 실전 막기: 🔍 검사팀 안 사기·대기 · 보유 · 결재 
     ['유형 쉼', {}, () => S.save('entryOff', { rescue: { until: Date.now() + 3600e3, why: '최근 5건 평균 −0.8%' } }), [teamRow('KRW-AAA')], 'entryoff'],
     ['업비트 공지 (block)', {}, e => { e.st.upBlock = { 'KRW-AAA': Date.now() + 3600e3 }; }, [teamRow('KRW-AAA')], 'block'],
     ['정리 시간 (block)', {}, e => { e.ph = () => ({ phase: 'flatten', minutesLeft: 5, end: 1260, kst: { date: e.st.day.date, min: 1255 } }); }, [teamRow('KRW-AAA')], 'block'],
+    // 🤖 오토 모드: 회의가 방금 마지막 1번을 썼으면 멈춤 · 고른 코인만 (⚡ fastNo 와 같은 한도)
+    ['오토 모드 횟수 다 씀', {}, e => { e.st.auto = { on: true, coins: [], maxBuys: 1, bought: 1, untilMs: null, minConf: 0, startedAt: Date.now() }; }, [teamRow('KRW-AAA')], null],
+    ['오토 모드 고른 코인 아님', {}, e => { e.st.auto = { on: true, coins: ['BBB'], maxBuys: 3, bought: 0, untilMs: null, minConf: 0, startedAt: Date.now() }; }, [teamRow('KRW-AAA')], null],
   ];
   for (const [why, o, prep, rows, want] of cases) {
     reset(); liveSt();
@@ -314,8 +371,16 @@ test('🔍 실전 막기: 🔍 검사팀 안 사기·대기 · 보유 · 결재 
     if (want === 'block') assert.ok(a.said.some(t => t.startsWith('GUARD|매수 제안을 막았습니다')), why);
     if (want === 'entryoff') assert.ok(a.said.some(t => t.includes("'🔍 구조' 매수가 최근 5건 평균 −0.8%라 쉬는 중")), a.said.join('\n'));
     if (why === '⚙ 끔') assert.equal(J.preds()[0].rs, undefined, '⚙ 끔: 판정도 안 붙임 (예전 기록 그대로)');
+    if (why === '오토 모드 횟수 다 씀') { assert.ok(a.logs.some(t => /오토 모드 매수 1번을 다 씀/.test(t)), a.logs.join('\n')); assert.equal(a.e.st.auto.bought, 1, '한도를 넘겨 안 삼'); }
+    if (why === '오토 모드 고른 코인 아님') assert.ok(a.logs.some(t => /오토 모드에서 고른 코인이 아님/.test(t)), a.logs.join('\n'));
     if (why === '⚙ 그림자' || why === '🔍 검사팀 안 사기') assert.equal(J.preds()[0].rs.v, 1, `${why}: 판정 기록은 계속 (그림자)`);
   }
+  // 🤖 오토 모드 1번 한도: 남아 있으면 삼(1/1) → 같은 회의 다음 회의는 안 삼
+  reset(); liveSt();
+  const au = await engine();
+  au.e.st.auto = { on: true, coins: ['AAA', 'BBB'], maxBuys: 1, bought: 0, untilMs: null, minConf: 0, startedAt: Date.now() };
+  assert.equal(await meeting(au, [teamRow('KRW-AAA')]), 'buy'); assert.equal(au.e.st.auto.bought, 1);
+  assert.equal(await meeting(au, [teamRow('KRW-BBB')]), null); assert.equal(au.e.st.auto.bought, 1); assert.deepEqual(au.e.st.positions.map(p => p.market), ['KRW-AAA']);
   // 다른 버전 판정은 안 삼 (새 버전으로 바뀐 직후)
   reset(); liveSt();
   const v = await engine();
@@ -373,10 +438,18 @@ test('🔍 카드 · 📸 한 줄: ⚙ 끔 · 모으는 중 · 그림자(증명 
   // 그림자 · 오늘 판정 · 증명
   save0({ day: I.kstDay(now), looks: 1, hist: [{ at: T0, k: 'new', rv: 1, why: '문턱 아래 200묶음으로 규칙 3개 맞춤 (그림자부터)' }] });
   const today = [rsRow(now - 3600e3, null, { ip: { v: 'N' } }), rsRow(now - 7200e3, null, {}, { v: 0 })];
-  const list = [...proven(), ...today];
+  const list = [...withRef(proven()), ...today];
   const sh = R.rescueCard(list, cfgA, now, '✓ 메모', []);
-  for (const s of ['👻 그림자', 'v1', '규칙 3개 (이득 쪽 2 · 손해 쪽 1)', '오늘 문턱 아래 판정 2건 · 살 만함 1건', '검사팀 안 사기·대기 1건은 안 삼', '30/30', '15/8일', '연속 통과 1/2', '나머지 문턱 아래보다', 'rescue-recal', '✓ 메모']) assert.ok(sh.includes(s), s);
+  for (const s of ['👻 그림자', 'v1', '규칙 3개 (이득 쪽 2 · 손해 쪽 1)', '오늘 문턱 아래 판정 2건 · 살 만함 1건', '검사팀 안 사기·대기 1건은 안 삼', '30/30', '15/8일', '연속 통과 1/2', '✓ 같은 날 나머지 문턱 아래보다 +', '(15/8일 · t ', '1%p ≈ 459원', 'rescue-recal', '✓ 메모', '오토 모드 횟수·고른 코인 그대로']) assert.ok(sh.includes(s), s);
   assert.doesNotMatch(sh, bad);
+  // 비교할 날이 없으면 ✓ 대신 — (비교를 안 했는데 통과로 보이지 않게)
+  const noRef = R.rescueCard([...proven(), ...today], cfgA, now, '', []);
+  assert.ok(noRef.includes('— 같은 날 나머지 문턱 아래와 비교할 날 모자람 (0/8일)'), noRef); assert.ok(!noRef.includes('✓ 같은 날 나머지'));
+  // 1%p ≈ 원: 🔍 검사팀과 같은 krwPerPct (같은 모드 최근 거래 · 5건↑) — 고정 459원이 아님
+  const tl1k = many(6, i => ({ via: 'meet', mode: 'dry', pnl: 1000 * (i % 2 ? 1 : -1) * (1 + i), pct: (i % 2 ? 1 : -1) * (1 + i) }));
+  assert.equal(I.krwPerPct({ mode: 'dry' }, tl1k), 1000);
+  const k1 = R.rescueCard(list, { ...cfgA, mode: 'dry' }, now, '', tl1k), g1 = R.rescueProof(R.rescueRows(list, 1), R.rescueRows(list, 1, null, 0), 1000);
+  assert.ok(k1.includes('1%p ≈ 1,000원'), k1); assert.ok(k1.includes(`≈ +${g1.krw}원/건`), k1); assert.equal(g1.krw, Math.round(g1.mean * 1000));
   const k = R.rescueKit(cfgA, list, now);
   assert.equal(k[0], '👻 그림자'); assert.match(k[1], /^v1 · 30\/30묶음 · 15\/8일 · t \d/);
   // 실전 · 실제 거래 · ⚙ 그림자 표시

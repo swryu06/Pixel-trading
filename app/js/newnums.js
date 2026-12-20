@@ -1,6 +1,7 @@
 // 📊 새 숫자 상태 (📸 한 장 요약 · 📋 직무표 · 기록 탭 카드 · 읽기만 · AI 0원 · 매매는 안 바뀜)
 //  매물대·MFI·OBV (민재 · 회의 때 받은 5분봉) · 헌재 5분 선물 (바이낸스 선물) · 시총·유통량 (영민 · CoinGecko 6시간 캐시)
-//  숫자는 🧮 숫자표(CATALOG)에 들어가 🧮 숫자 재검사 · 🔍 검사팀 · 🗣 숫자 토론이 자동으로 같이 봄
+//  숫자는 🧮 숫자표(CATALOG · 기록만 rec)에 들어가 🧮 숫자 재검사가 바로 봄 · 🔍 검사팀은 🧮 규칙을 새로 맞춘 뒤부터 (고정 규칙)
+//  · 🗣 숫자 토론(실전 회의 판정)엔 안 넣음: 증명 전 숫자가 매수를 바꾸지 않게
 import { preds } from './journal.js';
 import { CAT } from './numbers.js';
 import { d5Info } from './bithumb.js';
@@ -74,5 +75,5 @@ export function newNumsCard(c = {}, list = preds(), now = Date.now()) {
     + `선물 OI 5분 ${show(p, 'oi5', v => `${sg(v)}%`)} · 30분 ${show(p, 'oi30', v => `${sg(v)}%`)} · 매수÷매도 ${show(p, 'tk5', v => v)} · 롱숏 ${show(p, 'ls5', v => v)}<br>`
     + `시총 ${show(p, 'mcapB', won)} · 유통 ${show(p, 'floatPct', v => `${v}%`)} · 완전 희석 ${show(p, 'fdvX', v => `${v}배`)}</small></div>`).join('')
     : '<p class="empty">아직 점수판 기록이 없어요. 회의가 열리면 후보마다 새 숫자가 같이 남아요.</p>';
-  return head + body + `<p class="note">기록만 해요 (매매는 안 바뀜 · AI 0원). 이 숫자들은 🧮 숫자 재검사 · 🔍 검사팀 · 🗣 숫자 토론이 자동으로 같이 봐요. — = 못 받았거나 자료 부족 (막지 않음).</p>`;
+  return head + body + `<p class="note">기록만 해요 (매매는 안 바뀜 · AI 0원). 이 숫자들은 🧮 숫자 재검사가 바로 같이 보고, 🔍 검사팀은 🧮 규칙을 새로 맞춘 뒤부터 봐요 (고정 규칙 · 자기 증명 관문). 🗣 숫자 토론(회의 판정)엔 안 넣어요. — = 못 받았거나 자료 부족 (막지 않음).</p>`;
 }

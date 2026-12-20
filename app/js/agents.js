@@ -18,7 +18,7 @@ import { dianaCode, leviCode, taroCode, blitzPlan, blitzWait, riskTeamCode, risk
 import { sceneIndex, sceneLines, sceneBlock } from './scenes.js';
 import { taroScale } from './taropromo.js'; // 📈 코드 점수 → AI 민재 점수 크기
 import { taroTi } from './tarolearn.js'; // 🔧 민재 코드 입력을 점수판 기록(ti)에
-import { numTable, numText, verifyClaim, CATALOG, CAT, ruleKo } from './numbers.js'; // 🗣 숫자 토론: 숫자표 · 코드 검산
+import { numTable, numText, verifyClaim, CAT, ruleKo, DEBATE_KEYS, debateTable } from './numbers.js'; // 🗣 숫자 토론: 숫자표 · 코드 검산
 // 확신도: AI가 0~1로 답해도 0~100으로 (0.66 → 66)
 export const pct100 = x => clamp(x > 0 && x <= 1 ? x * 100 : x, 0, 100);
 const VERDICT_KO = { BUY: '매수', HOLD: '관망', AVOID: '회피' };
@@ -431,7 +431,8 @@ const NUM_ROLE = {
 };
 export const NUM_MAX = 3; // 한 사람 숫자 주장 최대 개수
 const NUM_RULE = ` 상대 쪽 의견은 보지 않고 서로 따로 냅니다: 상대를 짐작해 반박하지 말고 당신 쪽 근거만 대세요. 근거는 회의 자료의 숫자표와 분석 직원 결과로만 댑니다. conclusion 은 말풍선에 뜨는 결론 한 줄(40자 안팎, 숫자·근거 ID 없이). text 는 근거 2~3문장: 숫자표의 키와 값, 분석 직원(한국 이름)과 근거 ID를 인용하세요. claims 는 숫자 근거 ${NUM_MAX}개까지 (숫자표에 있는 키만 · 표 값과 다른 숫자를 대면 ❌ 로 표시됨). 당신 쪽 데이터가 약하면 약하다고 솔직히 쓰고 claims 를 줄이세요.`;
-const NUM_KEYS = CATALOG.map(d => d.key), OP_S = { type: 'string', enum: ['>=', '<='] };
+// 주장 키 = 토론 숫자표 키 (기록만 숫자 rec 는 뺌: v167 새 숫자는 증명 전이라 실전 판단 근거로 안 씀)
+const NUM_KEYS = [...DEBATE_KEYS], OP_S = { type: 'string', enum: ['>=', '<='] };
 export const NUM_DEBATE_SCHEMA = obj({ conclusion: str, text: str, claims: arr(obj({ metric: { type: 'string', enum: NUM_KEYS }, op: OP_S, thr: num, and: obj({ metric: { type: 'string', enum: ['none', ...NUM_KEYS] }, op: OP_S, thr: num }) })) });
 // 도현·승우 지시문(캐시되는 쪽)에 한 번만: 토론 글마다 같은 설명을 다시 붙이지 않음
 export const NUM_JUDGE = ' 🗣 숫자 토론: 강혁·동헌은 서로 안 보고 한 번씩 말했고, 숫자 주장은 코드가 숫자표로 검산했습니다 (✅ 맞음(실제 값) · ❌ 틀림 · ⚪ 자료 없음). 숫자 근거는 ✅ 표시된 주장만 쓰고, ❌(숫자를 틀리게 댐)·⚪(자료 없음) 주장은 근거로 쓰지 마세요.';
@@ -690,7 +691,7 @@ export async function runResearch(llm, ctx, io) {
       //  숫자표·직원 글을 못 만들면 null → 예전 토론 그대로
       const nd = ctx.cfg.debateNumeric !== false ? (() => { try {
         let reMin = null; try { reMin = ctx.reMin?.(pick.market) ?? null; } catch { reMin = null; }
-        const table = numTable(pick, { parts: top.parts || {}, btc15: ctx.btc15 ?? null, btcK: ctx.snap.market?.btcKimchi ?? null, reMin });
+        const table = debateTable(numTable(pick, { parts: top.parts || {}, btc15: ctx.btc15 ?? null, btcK: ctx.snap.market?.btcKimchi ?? null, reMin })); // 기록만 숫자(rec)는 뺌: 증명 전 숫자가 토론·판정(실전 매수)을 바꾸지 않게
         return { table, shared: `${NUM_GUIDE}\n대상: ${pick.name} (${pick.market})\n숫자표 (코드 계산):\n${numText(table)}\n분석 직원 결과:\n${analystText(anReps, pick.market, v, myEv.filter(e => e.market === '*'))}` };
       } catch { return null; } })() : null;
       const close = !nd && ctx.cfg.closeRound === true && top.total < need + CLOSE_MARGIN && ctx.cfg.debateRounds < 3; // 💸 기본은 끔 (AI 아낌)

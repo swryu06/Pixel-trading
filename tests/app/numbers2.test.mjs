@@ -328,6 +328,28 @@ test('📊 시총 실패: 오류 응답·네트워크 오류 → 못 받음 + 10
   rel.forEach(r => r()); assert.equal((await p1).n, 3);
 });
 
+test('📊 시총 시계 되돌림: 폰 시계가 앞서 있을 때 실패·받은 시각이 남아도 시계를 바로잡으면 며칠 막히지 않음 (쉼 · 받은 쪽 둘 다)', async () => {
+  fresh();
+  const log = [], T = NOW, AHEAD = 3 * 86400e3, ok = cgFetch(log, { 1: PAGE1, 2: PAGE2 });
+  const bad = cgFetch(log, { 1: { status: { error_code: 500 } } });
+  assert.ok((await MC.mcapTick({ now: T + AHEAD, fetchImpl: bad, keep: KEEP })).err, '3일 앞선 시계로 실패 → 쉼이 3일 뒤로 저장됨');
+  _resetCg();
+  const r = await MC.mcapTick({ now: T, fetchImpl: ok, keep: KEEP });
+  assert.equal(r.did, true, `시계를 바로잡은 뒤 바로 다시 받음: ${JSON.stringify(r)}`); assert.equal(r.page, 1);
+  // 받은 시각이 미래(앞선 시계)인 쪽 → 오래된 것으로 보고 다시 받음 · 1분 안 차이는 그대로 (막 받은 것)
+  fresh();
+  for (let p = 1; p <= MC.MCAP.pages; p++) { _resetCg(); assert.equal((await MC.mcapTick({ now: T + AHEAD + p * 21e3, fetchImpl: ok, keep: KEEP })).page, p); }
+  _resetCg();
+  assert.equal(MC.duePage(undefined, T), 1, '미래 시각 쪽은 다시 받을 쪽');
+  const st0 = { pg: { 1: { at: T + 30e3 }, 2: { at: T }, 3: { at: T }, 4: { at: T } } };
+  assert.equal(MC.duePage(st0, T), 0, '30초 앞(시계 오차)은 그대로 신선');
+  assert.equal((await MC.mcapTick({ now: T, fetchImpl: ok, keep: KEEP })).page, 1);
+  // 진짜 쉼(30분 안)은 그대로 지킴
+  fresh();
+  await MC.mcapTick({ now: T, fetchImpl: bad, keep: KEEP }); _resetCg();
+  assert.equal((await MC.mcapTick({ now: T + 5 * 60e3, fetchImpl: ok, keep: KEEP })).why, 'wait', '10분 쉼은 그대로');
+});
+
 test('📊 시총 기호 겹침: 영문 이름 같은 것 → 없으면 시총 큰 것 · 겹친 수 표시 · 같은 코인이 두 쪽에 있으면 새 것 하나 · 48시간 지나면 안 씀', async () => {
   fresh();
   const log = [], f = cgFetch(log, { 1: PAGE1, 2: PAGE2 }), T = NOW;

@@ -171,10 +171,13 @@ test('🧩 채점: ⚡ 빠른 돌파와 같은 재시뮬·실제 비용·👻 �
   const raw = [...many(75, i => bar(t0 - (75 - i) * 60e3, 1000, 1003, 997, 1000 + (i % 3))), bar(t0, 1000, 1003, 999, 1002), ...many(70, i => bar(t0 + (1 + i) * 60e3, 1002 + i * 0.3, 1004 + i * 0.3, 1001 + i * 0.3, 1003 + i * 0.3))];
   const bars = normCandles(raw), e = { at, m: M('DDD'), px: 1002.5, sp: 0.1, th: 'layer-1' };
   const s = T.scoreTheme(e, bars, rt, rtOf, 0.05);
-  const atr = atrPctOf(bars5(bars.filter(b => barStart(b) < at)), 12), pl = scalpPlan(atr, rt);
+  const atr = atrPctOf(bars5(bars.filter(b => barStart(b) + 60e3 <= at)), 12), pl = scalpPlan(atr, rt); // 신호 전에 끝난 1분봉만
   const f = scoreFast({ at, m: e.m, px: e.px, sp: e.sp, stopPct: +pl.stopPct.toFixed(2), targetPct: +pl.targetPct.toFixed(2) }, bars, rt, rtOf, 0.05);
   assert.ok(atr > 0);
   assert.deepEqual(s, { net: f.net, xw: f.xw, sl: +pl.stopPct.toFixed(2) });
+  // 신호가 든 1분봉(t0 · 신호 30초 뒤까지)의 고가가 신호 뒤에 튀어도 손절·목표 계획은 그대로 (미래 값 안 봄)
+  const spikeAt = bars.map(b => (barStart(b) === t0 ? { ...b, high: b.high * 1.03, low: b.low * 0.97 } : b));
+  assert.equal(T.scoreTheme(e, spikeAt, rt, rtOf, 0.05).sl, s.sl, '신호가 든 봉은 계획에 안 씀');
   assert.equal(T.scoreTheme({ ...e, px: null }, bars, rt, rtOf), null, '가격 모름');
   assert.equal(T.scoreTheme(e, bars.slice(0, 20), rt, rtOf), null, '봉 모자람');
 });
@@ -227,6 +230,7 @@ test('🧩 하루 한 번 확인: 2번 연속 통과 → 증명(실전) · 같�
   const cfg = { themeLane: 'auto' }, good = logOf(12, 2, (d, j) => 0.3 + ((d * 7 + j * 3) % 5 - 2) * 0.05);
   const D1 = DAY0 + 13 * 86400e3;
   assert.equal(T.themeDaily({ themeLane: 'off' }, good, D1).st, null, '끔: 상태도 안 만듦');
+  assert.equal(T.themeSync(DAY0, []).pv, 1, '처음 (기록 전에 상태를 만들고, 기록은 그 버전으로 적힘)');
   let r = T.themeDaily(cfg, good, D1);
   assert.equal(r.st.pv, 1); assert.equal(r.st.looks, 1); assert.equal(r.st.mode, 'shadow'); assert.equal(r.changed, null);
   r = T.themeDaily(cfg, good, D1 + 3600e3); assert.equal(r.st.looks, 1, '같은 날');
@@ -250,6 +254,44 @@ test('🧩 하루 한 번 확인: 2번 연속 통과 → 증명(실전) · 같�
   S.save('themeSt', { v: 0, pv: 7, mode: 'live', since: D1, looks: 2, day: '' });
   const st = T.themeSync(D1);
   assert.equal(st.pv, 8); assert.equal(st.mode, 'shadow'); assert.equal(st.v, T.THEME_V); assert.equal(st.hist[0].k, 'ver');
+});
+
+test('🧩 못 넘은 확인마다 기준을 올림 (모였을 때만 · 새 버전은 0부터) · 앞·뒤 절반은 날짜 순 · 상태를 잃어도 옛 버전 신호가 새 버전 증명에 안 섞임', () => {
+  reset();
+  const cfg = { themeLane: 'shadow' }, D1 = DAY0 + 13 * 86400e3;
+  T.themeSync(DAY0, []);
+  // 모였는데(20묶음 · 8일↑) 못 넘음 → f +1 · 기준 p 0.01 → 0.005 → 0.0033
+  const noisy = logOf(12, 2, (d, j) => (d % 2 ? -0.5 : 0.7) + j * 0.01);
+  let r = T.themeDaily(cfg, noisy, D1);
+  assert.deepEqual([r.st.looks, r.st.f, r.g.ok, r.g.crit, r.g.p], [0, 1, false, tCrit(0.01, 11), 0.01]);
+  r = T.themeDaily(cfg, noisy, D1 + 86400e3);
+  assert.deepEqual([r.st.f, r.g.crit, r.g.p], [2, tCrit(0.005, 11), 0.005]);
+  // 모자라면(7일) 실패로 안 셈
+  r = T.themeDaily(cfg, logOf(7, 3, () => 0.3), D1 + 2 * 86400e3);
+  assert.deepEqual([r.st.f, r.g.ok], [2, false]);
+  // 좋은 기록도 올린 기준(p 0.01 ÷ 3)으로 봄
+  const good = logOf(12, 2, (d, j) => 0.3 + ((d * 7 + j * 3) % 5 - 2) * 0.05);
+  r = T.themeDaily(cfg, good, D1 + 3 * 86400e3);
+  assert.equal(r.g.crit, tCrit(0.01 / 3, 11)); assert.equal(r.g.p, 0.01 / 3);
+  assert.deepEqual(T.themeP(0), 0.01); assert.equal(T.themeP(4), 0.002); assert.equal(T.themeP(-1), 0.01);
+  const card = T.themeCard({ log: good, st: T.themeState(), cfg, now: D1 + 3 * 86400e3 });
+  assert.ok(card.includes('못 넘은 확인 2번'), card); assert.ok(card.includes(`기준 ${tCrit(0.01 / 3, 11)}`), card);
+  // 앞·뒤 절반 = 날짜 순 (🔍 검사팀과 같음 · 바쁜 하루가 한쪽 절반을 채우지 않게): 첫날 하루에 묶음 20개(−0.2) · 뒤 9일은 하루 1개(+0.5~0.7)
+  //  묶음 순이면 앞 절반(14묶음)이 모두 첫날이라 − → 안 됨 · 날짜 순이면 앞 5일(첫날 포함) 평균 +
+  const busy = [...many(20, j => ({ at: DAY0 + j * 61 * 60e3 / 3, m: M(`B${j}`), th: THEMES[j % 16].id, pv: 1, net: -0.2 })), ...logOf(9, 1, d => 0.5 + (d % 3) * 0.1, 1, DAY0 + 86400e3)];
+  const rows = T.themeRows(busy, 1), gb = T.laneProof(rows);
+  const byCount = (a => a.slice(0, Math.floor(a.length / 2)).reduce((x, y) => x + y.w, 0) / Math.floor(a.length / 2))(rows);
+  assert.equal(rows.length, 29); assert.equal(gb.B, 10); assert.ok(byCount < 0, `묶음 순 앞 절반 ${byCount}`);
+  assert.ok(gb.h1 > 0 && gb.h2 > 0 && gb.raw > 0, JSON.stringify(gb)); assert.equal(gb.ok, true);
+  // 상태를 잃음 (폰 저장소가 꽉 차 themeSt 가 지워짐) → 새 버전은 기록에 남은 가장 큰 pv + 1
+  reset();
+  const oldLog = [...logOf(12, 2, () => 0.3, 1), ...logOf(2, 1, () => 0.3, 4)];
+  assert.equal(T.maxPv(oldLog), 4); assert.equal(T.maxPv([null, { pv: 'x' }]), 0);
+  const st = T.themeSync(D1, oldLog);
+  assert.equal(st.pv, 5); assert.equal(st.f, 0);
+  assert.equal(T.laneProof(T.themeRows(oldLog, st.pv)).n, 0, '옛 버전 신호는 새 버전 증명에 안 셈');
+  S.save('themeLog', oldLog); S.save('themeSt', null); localStorage.removeItem('pt.themeSt');
+  assert.equal(T.themeSync(D1).pv, 5, '기록을 직접 읽어도 같음');
 });
 
 // ── 엔진 메서드 (작은 가짜 엔진): 신호 → 호가 1번 → 기록 · 증명 + auto 면 회의 줄 → 회의 (직접 사지 않음)
@@ -321,6 +363,18 @@ test('🧩 증명되면 회의만 (직접 안 삼): ⚙ auto · ⚡스캘핑 · 
   const ev2 = f.e.themeEarly(NOW + 70e3); assert.equal(ev2.focus[0].market, M('DDD'));
   f.e.themeQ = [{ at: NOW + 80e3, m: M('CCC'), th: 'layer-1', lr: 0.1, md: 0.6, lead: '' }]; f.e.st.lastEarly = 0;
   assert.equal(f.e.themeEarly(NOW + 90e3), null, '1시간 2번');
+  // 한국 날짜 하루 8번까지 (1시간 2번이어도 하루 내내 열면 AI 예산을 다 써 모든 매수가 막힐 수 있음)
+  assert.equal(T.THEME.meetPerDay, 8);
+  const mk = n => Array.from({ length: n }, (_, i) => Date.parse(`${kstDay(NOW)}T00:30:00+09:00`) + i * 61 * 60e3); // 오늘 00:30부터 61분 간격 (NOW = 한국 12:30)
+  const qq = [{ at: NOW, m: M('CCC'), th: 'layer-1', lr: 0.1, md: 0.6, lead: '' }];
+  assert.ok(mk(8).every(t => t < NOW - 3600e3 && kstDay(t) === kstDay(NOW)));
+  assert.ok(T.themeQPick(qq, { now: NOW, meets: mk(7) }).pick, '오늘 7번 → 됨');
+  assert.equal(T.themeQPick(qq, { now: NOW, meets: mk(8) }).pick, null, '오늘 8번 → 그만');
+  assert.ok(T.themeQPick(qq, { now: NOW, meets: mk(8).map(t => t - 86400e3) }).pick, '어제 8번은 안 셈');
+  const g8 = eng(); g8.e.st.themeMeets = mk(8); g8.e.themeQ = qq.map(e => ({ ...e }));
+  assert.equal(g8.e.themeEarly(NOW + 1e3), null, '엔진: 오늘 8번 열었으면 그만'); assert.equal(g8.e.themeQ.length, 1, '줄은 남김 (신선할 동안)');
+  const g7 = eng(); g7.e.st.themeMeets = mk(7); g7.e.themeQ = qq.map(e => ({ ...e }));
+  assert.ok(g7.e.themeEarly(NOW + 1e3)); assert.equal(g7.e.st.themeMeets.length, 8, '하루 기록 (1시간 지난 것도 남김)');
   // 신선하지 않음 · 막힘 · 보유 · 유의
   const q = (m, at = NOW) => [{ at, m, th: 'layer-1', lr: 0.1, md: 0.6, lead: 'A +2%' }];
   f = eng(); f.e.themeQ = q(M('DDD'), NOW - 6 * 60e3); assert.equal(f.e.themeEarly(NOW), null); assert.equal(f.e.themeQ.length, 0);

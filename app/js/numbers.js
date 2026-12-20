@@ -91,8 +91,15 @@ const DEFS = [
   ...STAFF.map(k => D(`sc_${k}`, staffKo(k), '점', 2, null, 'staff', (p, c) => c?.parts?.[k], p => p?.parts?.[k])),
 ];
 function rrOf(sp, tp, rt) { const s = num(sp), t = num(tp), c = num(rt); return s > 0 && t != null && c != null ? (t - c) / (s + c) : null; }
-export const CATALOG = Object.freeze(DEFS.map(d => Object.freeze(d)));
+// 기록만(rec) 숫자: v167 새 숫자 (📊 매물대·MFI·OBV·헌재 5분 선물·시총·유통 · 🧾 업비트 체결 쏠림)
+//  🧮 재검사 · 🔍 검사팀(고정 규칙 · 자기 증명 관문) · 🔍 구조 매수(그림자 → 증명)는 보지만, 🗣 숫자 토론(강혁·동헌 → 도현 판정 = 실전 매수)엔 안 넣음
+//  (증명 전 숫자가 회의 매수를 바로 바꾸지 않게 · 토론 숫자표·주장 키에서 뺌)
+export const REC_ONLY = Object.freeze(['vpUp', 'vpGap', 'mfi', 'obvS', 'oi5', 'oi30', 'tk5', 'ls5', 'mcapB', 'floatPct', 'fdvX', 'ubBuy', 'ubPace']);
+export const CATALOG = Object.freeze(DEFS.map(d => Object.freeze(REC_ONLY.includes(d.key) ? { ...d, rec: true } : d)));
 export const CAT = Object.freeze(Object.fromEntries(CATALOG.map(d => [d.key, d])));
+// 🗣 숫자 토론에 쓰는 키 (기록만 숫자 뺌) · 토론용 숫자표 (그 키만)
+export const DEBATE_KEYS = Object.freeze(CATALOG.filter(d => !d.rec).map(d => d.key));
+export const debateTable = t => Object.fromEntries(DEBATE_KEYS.filter(k => t && k in t).map(k => [k, t[k]]));
 export const GRP_KO = { chart: '차트', flow: '거래·체결', book: '호가', market: '시장·선물', plan: '계획·위험', scene: '비슷한 장면', staff: '직원 점수' };
 
 // ── ② 숫자표 · 프롬프트 줄 · 검산 ─────────────────────────────────────────────
@@ -308,6 +315,8 @@ export function replayStats(list = [], opts = {}) {
 // 문턱 위 후보의 끝 구간(제일 낮은·제일 높은)과 두 숫자 조합 중 n ≥ minN · |t| ≥ minT 만 · 안쪽 구간은 안 씀
 //  + 원래 xr(안 자른 것)로도 같은 방향 (rawSign) · 시간 순 앞·뒤 절반 모두 같은 방향 (halves) — 우연 거르기
 //  minT 3: 숫자 약 45개 × 끝 2구간 + 조합 6개 ≈ 100번 시험 (t 2 면 아무 관계 없는 기록에서도 규칙이 평균 4개 생김 · 3이면 약 0.2개)
+//   v167: 숫자 56개(약 118번 시험) · 아무 관계 없는 기록 200번으로 재 보니 t 3 에서 평균 약 0.4개 · 하나라도 생길 확률 약 1/3
+//   (그래서 규칙은 고정 뒤 🔍 검사팀·🔍 구조 매수가 저마다 그림자 증명을 다시 거쳐야 실전에 씀 · 숫자가 더 늘면 minT 를 시험 수에 맞춰 올릴 것)
 //  2구간뿐인 숫자(참/거짓 · 몰린 값)는 두 끝이 서로 반대편이라 규칙 하나만 (차이가 큰 쪽 · 같으면 건수 적은 쪽): 짝이면 둘 중 하나가 늘 맞음
 //  pro(이득 쪽): 차이 > 0 · con(손해 쪽): 차이 < 0 · 제일 높은 구간 → '>= 그 구간 최솟값' · 제일 낮은 구간 → '<= 그 구간 최댓값'
 //  needN 150: 예측 기록의 점수판(TEAM) 자리는 출처별 몫 뒤 남는 약 1,140건(회의 하루 약 39번이면 약 9~10일) · 그중 문턱 위 묶음은 실제 기록에서 하루 약 20건

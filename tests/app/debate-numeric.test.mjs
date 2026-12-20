@@ -135,6 +135,36 @@ test('🗣 눈가림: 강혁·동헌은 점수판 합계·문턱·⭐·지난 �
   assert.ok(zen.user.includes(SENT.bull) && zen.user.includes(SENT.bear));
 });
 
+test('🗣 기록만 숫자(v167 새 숫자 13개)는 토론에 안 넣음: 숫자표·주장 키에서 빠짐 · 그래도 댄 주장은 ⚪ 표에 없음 (도현 근거 아님) · 🧮 숫자표·검산엔 그대로', async () => {
+  mem.clear();
+  assert.deepEqual([...N.REC_ONLY], ['vpUp', 'vpGap', 'mfi', 'obvS', 'oi5', 'oi30', 'tk5', 'ls5', 'mcapB', 'floatPct', 'fdvX', 'ubBuy', 'ubPace']);
+  for (const k of N.REC_ONLY) assert.equal(N.CAT[k].rec, true, k);
+  assert.deepEqual([...N.DEBATE_KEYS], N.CATALOG.filter(d => !N.REC_ONLY.includes(d.key)).map(d => d.key));
+  const en = A.NUM_DEBATE_SCHEMA.properties.claims.items.properties;
+  assert.equal(en.metric.enum.length, N.CATALOG.length - N.REC_ONLY.length);
+  for (const k of N.REC_ONLY) { assert.ok(!en.metric.enum.includes(k), k); assert.ok(!en.and.properties.metric.enum.includes(k), k); }
+  assert.ok(en.metric.enum.includes('oi') && en.metric.enum.includes('sc_LEVI'), '예전 숫자는 그대로');
+  const pk = { ...OPK(), vf: { vpUp: 12, vpGap: 1.5, mfi: 70, obvS: 0.4 }, d5: { oi5: 0.5, oi30: 2, tk5: 1.1, ls5: 1.9 }, mc: { mcB: 3000, flt: 80, fdvX: 1.2 }, ubt: { buy: 66, pace: 1.4 } };
+  const full = N.numTable(pk);
+  for (const k of N.REC_ONLY) assert.ok(Number.isFinite(full[k]), `🧮 숫자표엔 그대로: ${k}`);
+  assert.equal(N.verifyClaim({ metric: 'oi5', op: '>=', thr: 0.3 }, full).ok, 'ok', '🧮·🔍 검산엔 그대로');
+  const dt = N.debateTable(full);
+  assert.deepEqual(Object.keys(dt), [...N.DEBATE_KEYS]); assert.equal(N.verifyClaim({ metric: 'oi5', op: '>=', thr: 0.3 }, dt).ok, 'offlist');
+  const none = { metric: 'none', op: '>=', thr: 0 };
+  const llm = numLLM({ bull: { conclusion: SENT.bull, text: SENT.bullT, claims: [{ metric: 'oi5', op: '>=', thr: 0.3, and: none }, { metric: 'r15', op: '>=', thr: 1, and: { metric: 'mfi', op: '>=', thr: 50 } }, { metric: 'r15', op: '>=', thr: 1, and: none }] }, bear: { conclusion: SENT.bear, text: SENT.bearT, claims: [] } });
+  const r = await runResearch(llm, nctx({}, { snap: { picks: [pk], market: { btcKimchi: 0.9 } } }), nio());
+  const deb = llm.calls.filter(x => x.who === 'BULL' || x.who === 'BEAR');
+  assert.deepEqual(deb.map(x => x.who), ['BULL', 'BEAR']);
+  for (const x of deb) {
+    for (const k of N.REC_ONLY) { assert.ok(!x.shared.includes(`${k} (`), `${x.who}: ${k}`); assert.ok(!new RegExp(`\\b${k}\\b`).test(x.shared), `${x.who}: ${k} (자료 없음 줄에도 없음)`); }
+    assert.ok(x.shared.includes('r15 (15분 등락, %): 1.1'), x.who);
+  }
+  const zen = llm.calls.find(x => x.who === 'ZEN');
+  assert.equal((zen.user.match(/⚪ 표에 없음/g) || []).length, 2, '새 숫자를 댄 주장 2개 (and 포함) → ⚪');
+  assert.equal((zen.user.match(/✅/g) || []).length, 1, '예전 숫자 주장만 ✅');
+  assert.ok(Array.isArray(r.dc) || r.dc == null);
+});
+
 test('🗣 검산: 값은 늘 코드 숫자표 · 틀린 숫자는 ❌ · 없는 숫자는 ⚪ · 도현·승우는 표시 그대로 받고 도현은 ✅만 · 말풍선 = 결론 · 노트 · dc', async () => {
   mem.clear();
   const llm = numLLM(), o = nio();

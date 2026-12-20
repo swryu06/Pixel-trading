@@ -81,10 +81,10 @@ export function mcapOf(market, en = '', now = Date.now()) {
 }
 
 // ── 받기 (엔진이 5초마다 부름 · 기다리지 않음) ────────────────────────────────
-// 다시 받을 쪽: 안 받았거나 6시간 지난 쪽 중 가장 오래된 것 (없으면 0)
+// 다시 받을 쪽: 안 받았거나 6시간 지난 쪽 중 가장 오래된 것 (없으면 0) · 받은 시각이 1분 넘게 미래(폰 시계가 앞서 있다 돌아옴)면 오래된 것으로
 export function duePage(s = st(), now = Date.now()) {
   let best = 0, bestAt = Infinity;
-  for (let p = 1; p <= MCAP.pages; p++) { const at = fin(s.pg?.[p]?.at) ? s.pg[p].at : 0; if (now - at >= MCAP.everyMs && at < bestAt) { best = p; bestAt = at; } }
+  for (let p = 1; p <= MCAP.pages; p++) { const a = s.pg?.[p]?.at, at = fin(a) && a <= now + 60e3 ? a : 0; if (now - at >= MCAP.everyMs && at < bestAt) { best = p; bestAt = at; } }
   return best;
 }
 let busy = false;
@@ -93,7 +93,7 @@ export async function mcapTick({ now = Date.now(), fetchImpl = globalThis.fetch?
   if (busy) return { did: false, why: 'busy' };
   const s = st(), page = duePage(s, now);
   if (!page) return { did: false, why: 'fresh' };
-  if (now < (s.wait || 0)) return { did: false, why: 'wait' };
+  if (now < (s.wait || 0) && s.wait <= now + MCAP.wait429Ms) return { did: false, why: 'wait' }; // 쉼이 가장 긴 쉼(30분)보다 멀면 시계가 돌아온 것 → 무시
   const cw = cgWhy(now); // 'cg' 429 쉼 · 'boot' 켠 직후 · 'gap' 다른 CoinGecko 요청 20초 안
   if (cw) return { did: false, why: cw === 'boot' ? 'cg' : cw };
   let ks = typeof keep === 'function' ? keep() : keep;

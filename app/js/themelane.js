@@ -14,7 +14,8 @@
 //  채점 (65분 뒤 1분봉 · 5분마다 3건): ⚡ 빠른 돌파와 같은 재시뮬(실제 매도 규칙 · scoreFast) · 손절·목표는 📰 뉴스 신호처럼 들어가기 전 5분봉 ATR 계획
 //   · 그 코인 실제 왕복 비용(매도호가에 샀으니 호가 절반은 이미 냄) · 👻 유령과 같은 보정 → net %
 //  증명 (🔍 검사팀과 같은 관문 · 하루 한 번): 같은 테마 60분 안 = 한 묶음 · 묶음 20개↑ · 한국 날짜 8일↑(🔍 검사팀과 같음 · 날짜가 적으면 t 기준이 저절로 높아짐) · 날짜 평균 t ≥ 기준(한쪽 p 0.01)
-//   · 시간 순 앞·뒤 절반 모두 + · 안 자른 평균 + · 2번 연속 → ✓ 증명. 버전(pv)은 고정: 그 버전으로 적은 신호만 셈 (규칙이 바뀌면 새 버전으로 처음부터)
+//   · 날짜 순 앞·뒤 절반 모두 + · 안 자른 평균 + · 2번 연속 → ✓ 증명. 모였는데 못 넘은 확인마다 기준 p ÷ (1 + 그 수) (날마다 거의 같은 기록을 다시 보니)
+//   버전(pv)은 고정: 그 버전으로 적은 신호만 셈 (규칙이 바뀌면 새 버전으로 처음부터 · 새 버전 = 기록에 남은 가장 큰 pv + 1)
 //   증명된 뒤 최근 14일(증명 뒤 기록만) 날짜 3개↑ · 평균 < 0 · t ≤ −1 이면 그림자로 (새 버전으로 처음부터)
 //  ⚙ themeLane: auto(기본: 증명되면 ⚡스캘핑에서 덜 오른 코인을 바로 회의 — 📰 뉴스 신호처럼 · 사는 건 회의가 정함 · 회의·매수 길의 모든 막기 그대로)
 //   · shadow(기록·채점·증명만 · 회의 안 엶) · off(아무것도 안 함: 받기·기록·채점 모두 쉼)
@@ -48,7 +49,7 @@ export const THEME = Object.freeze({
   coolThemeMin: 30, coolCoinMin: 60, perHour: 6, perSignal: 2,                               // 쿨다운 · 횟수
   keep: 1000, full: 60, scoreMin: 65, scoreMaxMin: 16 * 60, perScore: 3, scoreEveryMin: 5, // 기록(1,000건 · 최근 60건만 다) · 채점
   clusterMin: 60, lo: -2, hi: 2.5, minN: 20, minDays: 8, p: 0.01, looks: 2, revDays: 14, revT: -1, revB: 3, // 증명 · 되돌리기
-  freshMin: 5, gapSec: 60, meetCoolMin: 60, meetPerHour: 2,                                 // 회의 (증명된 뒤 · auto)
+  freshMin: 5, gapSec: 60, meetCoolMin: 60, meetPerHour: 2, meetPerDay: 8,                 // 회의 (증명된 뒤 · auto · 한국 날짜 하루 8번까지: AI 예산을 다 써 모든 매수가 막히지 않게)
 });
 const MAP_KEY = 'themeMap', LOG_KEY = 'themeLog', ST_KEY = 'themeSt';
 const fin = Number.isFinite;
@@ -192,7 +193,7 @@ export const themeDue = (now = Date.now(), l = themeLog(), P = THEME) => l.filte
 // 채점: 들어가기 전 1분봉 → 5분봉 ATR 계획(📰 뉴스 신호와 같은 scalpPlan) → ⚡ 빠른 돌파와 같은 재시뮬·비용·보정 (scoreFast)
 export function scoreTheme(e, bars, rtPct, rtOf, bias = 0) {
   if (!(e?.px > 0)) return null;
-  const pre = (bars || []).filter(b => barStart(b) < e.at), atr = atrPctOf(bars5(pre), 12), pl = scalpPlan(atr, rtPct);
+  const pre = (bars || []).filter(b => barStart(b) + 60e3 <= e.at), atr = atrPctOf(bars5(pre), 12), pl = scalpPlan(atr, rtPct); // 신호 전에 끝난 1분봉만 (신호가 든 봉의 고가·저가는 신호 뒤 값일 수 있음)
   const s = scoreFast({ at: e.at, m: e.m, px: e.px, sp: e.sp, stopPct: +pl.stopPct.toFixed(2), targetPct: +pl.targetPct.toFixed(2) }, bars, rtPct, rtOf, bias);
   return s ? { net: s.net, xw: s.xw, sl: +pl.stopPct.toFixed(2) } : null;
 }
@@ -207,26 +208,32 @@ export function themeRows(log = themeLog(), pv = null, filt = null, P = THEME) {
   }
   return out.map(c => ({ t: c.t, n: c.xs.length, w: mean(c.xs.map(x => clamp(x, P.lo, P.hi))), y: mean(c.xs) }));
 }
-// 관문 숫자 (순수): 날짜별 평균으로 t · 기준 = 한쪽 p (자유도 날짜−1) · 시간 순 앞·뒤 절반 · 안 자른 평균
+// 관문 숫자 (순수): 날짜별 평균으로 t · 기준 = 한쪽 p (자유도 날짜−1) · 날짜 순 앞·뒤 절반 (🔍 검사팀과 같음: 바쁜 하루가 한쪽 절반을 채우지 않게) · 안 자른 평균
 export function laneProof(rows = [], P = THEME, p = P.p) {
   const n = rows.length, days = new Map();
   for (const r of rows) { const d = kstDay(r.t); if (!days.has(d)) days.set(d, []); days.get(d).push(r.w); }
-  const dm = [...days.values()].map(mean), B = dm.length, m = B ? mean(dm) : null, se = B >= 2 ? sd(dm) / Math.sqrt(B) : null;
+  const dm = [...days.keys()].sort().map(d => mean(days.get(d))), B = dm.length, m = B ? mean(dm) : null, se = B >= 2 ? sd(dm) / Math.sqrt(B) : null;
   const t = m == null || B < 2 ? null : se > 0 ? clamp(m / se, -99, 99) : m > 0 ? 99 : m < 0 ? -99 : 0;
-  const crit = B >= 2 ? tCrit(p, B - 1) : null, h = Math.floor(n / 2), av = a => (a.length ? mean(a.map(r => r.w)) : null);
-  const h1 = av(rows.slice(0, h)), h2 = av(rows.slice(h)), raw = n ? mean(rows.map(r => r.y)) : null;
+  const crit = B >= 2 ? tCrit(p, B - 1) : null, h = Math.floor(B / 2), av = a => (a.length ? mean(a.map(r => r.w)) : null);
+  const h1 = B >= 2 ? mean(dm.slice(0, h)) : null, h2 = B >= 2 ? mean(dm.slice(h)) : null, raw = n ? mean(rows.map(r => r.y)) : null;
   const ok = n >= P.minN && B >= P.minDays && t != null && crit != null && t >= crit && h1 > 0 && h2 > 0 && raw > 0;
-  return { n, B, day: r3(m), mean: r3(av(rows)), t: r2(t), crit, h1: r3(h1), h2: r3(h2), raw: r3(raw), ok };
+  return { n, B, day: r3(m), mean: r3(av(rows)), t: r2(t), crit, p, h1: r3(h1), h2: r3(h2), raw: r3(raw), ok };
 }
+// 못 넘은 확인 f 번 뒤 기준 p (f 0 → 0.01 · 1 → 0.005 · 9 → 0.001 …): 날마다 거의 같은 기록을 다시 보니 같은 기준이면 몇 주 안에 우연 통과가 쌓임
+export const themeP = (f = 0, P = THEME) => P.p / (1 + (fin(+f) && f > 0 ? Math.floor(f) : 0));
+const enough = (g, P = THEME) => g.n >= P.minN && g.B >= P.minDays;
 // 상태 'themeSt' { v(규칙 버전), pv, mode: 'shadow'|'live', since, looks, day(마지막 확인 한국 날짜), last, hist[최근 8] }
 const HIST = 8;
 export const themeState = () => { const s = load(ST_KEY, null); return s && typeof s === 'object' && fin(s.pv) ? s : null; };
-const newSt = (prev, now, k, why) => ({ v: THEME_V, pv: (prev?.pv || 0) + 1, mode: 'shadow', since: null, looks: 0, day: prev?.day || '', last: null, hist: [{ at: now, k, why }, ...(Array.isArray(prev?.hist) ? prev.hist : [])].slice(0, HIST) });
-// 지금 상태 (없거나 규칙 버전이 바뀌었으면 새 버전 · 저장)
-export function themeSync(now = Date.now()) {
+// 기록에 남은 가장 큰 버전 pv — 상태(themeSt)를 잃어도(폰 저장소가 꽉 차 지워짐 등) 옛 버전 신호가 새 버전 증명에 섞이지 않게
+export const maxPv = (log = []) => { let m = 0; for (const e of log || []) { const v = e?.pv; if (fin(v) && v > m) m = v; } return m; };
+const newSt = (prev, now, k, why, log = []) => ({ v: THEME_V, pv: Math.max(prev?.pv || 0, maxPv(log)) + 1, mode: 'shadow', since: null, looks: 0, day: prev?.day || '', last: null, f: 0, hist: [{ at: now, k, why }, ...(Array.isArray(prev?.hist) ? prev.hist : [])].slice(0, HIST) });
+// 지금 상태 (없거나 규칙 버전이 바뀌었으면 새 버전 · 저장) · log: 새 버전을 만들 때만 읽음
+export function themeSync(now = Date.now(), log = null) {
   const st = themeState();
   if (st && st.v === THEME_V) return st;
-  const nx = newSt(st, now, st ? 'ver' : 'new', st ? '신호 규칙이 바뀜 → 그림자부터 다시 증명' : '그림자로 시작');
+  let l = log; if (!Array.isArray(l)) { try { l = themeLog(); } catch { l = []; } }
+  const nx = newSt(st, now, st ? 'ver' : 'new', st ? '신호 규칙이 바뀜 → 그림자부터 다시 증명' : '그림자로 시작', l);
   save(ST_KEY, nx);
   return nx;
 }
@@ -240,7 +247,7 @@ export function themeRevert(log, st, now = Date.now(), P = THEME) {
 //  돌려줌 { st, changed: 'live'|'revert'|null, g }
 export function themeDaily(cfg = {}, log = themeLog(), now = Date.now(), P = THEME) {
   if (laneOf(cfg) === 'off') return { st: themeState(), changed: null, g: null };
-  let st = themeSync(now);
+  let st = themeSync(now, log);
   const today = kstDay(now);
   if (st.day === today) return { st, changed: null, g: null };
   st = { ...st, day: today };
@@ -248,21 +255,23 @@ export function themeDaily(cfg = {}, log = themeLog(), now = Date.now(), P = THE
   if (st.mode === 'live') {
     g = themeRevert(log, st, now, P);
     st.last = { n: g.n, B: g.B, day: g.day, t: g.t, at: now, rev: 1 };
-    if (g.bad) { st = { ...newSt(st, now, 'revert', `증명 뒤 최근 ${P.revDays}일 ${g.n}묶음 날짜 평균 ${g.day}% · t ${g.t} → 그림자로 되돌림`), day: today }; changed = 'revert'; }
+    if (g.bad) { st = { ...newSt(st, now, 'revert', `증명 뒤 최근 ${P.revDays}일 ${g.n}묶음 날짜 평균 ${g.day}% · t ${g.t} → 그림자로 되돌림`, log), day: today }; changed = 'revert'; }
   } else {
-    g = laneProof(themeRows(log, st.pv, null, P), P);
+    g = laneProof(themeRows(log, st.pv, null, P), P, themeP(st.f, P));
     st.looks = g.ok ? (st.looks || 0) + 1 : 0;
+    if (!g.ok && enough(g, P)) st.f = (st.f || 0) + 1; // 모였는데 못 넘음 → 다음 확인부터 기준을 올림
     st.last = { n: g.n, B: g.B, day: g.day, mean: g.mean, t: g.t, crit: g.crit, ok: g.ok, at: now };
     if (st.looks >= P.looks) { st.mode = 'live'; st.since = now; st.hist = [{ at: now, k: 'live', why: `증명됨: ${g.n}묶음 · ${g.B}일 · t ${g.t} ≥ ${g.crit} · 앞뒤 절반 + · ${P.looks}번 연속` }, ...(st.hist || [])].slice(0, HIST); changed = 'live'; }
   }
   save(ST_KEY, st);
   return { st, changed, g };
 }
-// 회의 열 줄에서 하나 고르기 (증명됨 · auto 일 때만): 너무 지난 신호 버림 · 앞당긴 회의 gapSec · 1시간 meetPerHour 번 · 같은 코인 meetCoolMin · 보유·유의·막힌 코인 빼고
-//  → { pick, q(남은 줄) } · 막힌 코인은 줄에 남겨 둠 (풀리면 신선할 때까지 다시 봄) — 📰 newsPick 과 같은 모양
+// 회의 열 줄에서 하나 고르기 (증명됨 · auto 일 때만): 너무 지난 신호 버림 · 앞당긴 회의 gapSec · 1시간 meetPerHour 번 · 한국 날짜 하루 meetPerDay 번 · 같은 코인 meetCoolMin · 보유·유의·막힌 코인 빼고
+//  → { pick, q(남은 줄) } · 막힌 코인은 줄에 남겨 둠 (풀리면 신선할 때까지 다시 봄) — 📰 newsPick 과 같은 모양 · meets: 최근 하루 테마 회의 시각
 export function themeQPick(q, { now = Date.now(), lastEarly = 0, meets = [], cool = {}, held = new Set(), warn = new Set(), blockOf = () => '' } = {}, P = THEME) {
   const live = (q || []).filter(e => now - e.at <= P.freshMin * 60e3 && e.at <= now + 60e3);
-  if (now - lastEarly < P.gapSec * 1e3 || meets.filter(t => now - t < 3600e3).length >= P.meetPerHour) return { pick: null, q: live };
+  const ms = (meets || []).filter(t => fin(t) && t <= now + 60e3), today = kstDay(now);
+  if (now - lastEarly < P.gapSec * 1e3 || ms.filter(t => now - t < 3600e3).length >= P.meetPerHour || ms.filter(t => kstDay(t) === today).length >= P.meetPerDay) return { pick: null, q: live };
   const i = live.findIndex(e => !held.has(e.m) && !warn.has(e.m) && !(now - (cool[e.m] || 0) < P.meetCoolMin * 60e3) && !blockOf(e.m));
   return i < 0 ? { pick: null, q: live } : { pick: live[i], q: live.filter((_, j) => j !== i) };
 }
@@ -274,7 +283,7 @@ const scl = v => (v > 0 ? 'up' : v < 0 ? 'dn' : '');
 const kt = ms => (fin(ms) ? new Date(ms + 9 * 3600e3).toISOString().slice(5, 16).replace('T', ' ') : '—');
 export function themeStats(log = themeLog(), st = themeState(), now = Date.now(), P = THEME) {
   const pv = st?.pv ?? null, sc = log.filter(e => fin(e.net) && (pv == null || e.pv === pv)), today = kstDay(now);
-  const g = laneProof(themeRows(log, pv, null, P), P);
+  const g = laneProof(themeRows(log, pv, null, P), P, themeP(st?.mode === 'live' ? 0 : st?.f, P));
   return { n: log.length, today: log.filter(e => kstDay(e.at) === today).length, sc: sc.length, net: sc.length ? r2(mean(sc.map(e => e.net))) : null,
     win: sc.length ? Math.round(sc.filter(e => e.net > 0).length / sc.length * 100) : null, wait: log.filter(e => e.net == null && !e.x && now - e.at <= P.scoreMaxMin * 60e3).length, g };
 }
@@ -294,14 +303,14 @@ export function themeKit(cfg = {}, now = Date.now()) {
 export function themeCard({ log = themeLog(), st = themeState(), map = themeMap(), cfg = {}, names = {}, now = Date.now() } = {}) {
   const lane = laneOf(cfg), s = themeStats(log, st, now), g = s.g, mi = mapInfo(map, now);
   const state = lane === 'off' ? '⚙ 꺼짐: 테마 목록 받기·기록·채점 모두 쉼'
-    : st?.mode === 'live' ? (lane === 'auto' ? `✓ 증명됨${st.since ? ` (${kt(st.since)}부터)` : ''}: 테마가 같이 오를 때 덜 오른 코인을 바로 회의 (⚡스캘핑 · 사는 건 회의가 정해요)` : '✓ 증명됐지만 ⚙ 그림자만: 회의는 안 열어요')
+    : st?.mode === 'live' ? (lane === 'auto' ? `✓ 증명됨${st.since ? ` (${kt(st.since)}부터)` : ''}: 테마가 같이 오를 때 덜 오른 코인을 바로 회의 (⚡스캘핑 · 1시간 ${THEME.meetPerHour}번 · 하루 ${THEME.meetPerDay}번까지 · 사는 건 회의가 정해요)` : '✓ 증명됐지만 ⚙ 그림자만: 회의는 안 열어요')
       : '기록만 (그림자): 회의·매수 없이 신호와 65분 뒤 결과만 적어요';
   const mapLine = mi.n ? `테마 ${mi.n}/${mi.all}개 · 코인 ${mi.coins}개 · 마지막으로 받은 때 ${kt(mi.last)}${mi.fail ? ` · ${mi.fail}개 못 받음${mi.err ? ` (${esc(mi.err)})` : ''}` : ''}` : mi.fail ? `테마 목록 못 받음${mi.err ? ` (${esc(mi.err)})` : ''} · 1시간 뒤 다시` : '테마 목록 받는 중 (20초에 하나씩)';
   const tOk = g.t != null && g.crit != null && g.t >= g.crit;
   const grid = `<div class="grid3"><div><span>채점된 신호</span><b class="${scl(s.net)}">${pc(s.net)}</b><span>${s.sc}건 · 승률 ${s.win ?? '—'}%</span></div><div><span>묶음 · 날짜</span><b>${g.n}개 · ${g.B}일</b><span>${THEME.minN}개 · ${THEME.minDays}일부터 판단</span></div><div><span>t (기준)</span><b class="${tOk ? 'up' : ''}">${g.t ?? '—'}</b><span>기준 ${g.crit ?? '—'} · 앞 ${pc(g.h1)} · 뒤 ${pc(g.h2)}</span></div></div>`;
   const rows = (log || []).slice(-8).reverse().map(e => `<tr><td>${kt(e.at)}</td><td>${esc(THEME_KO[e.th] || e.th)}</td><td>${esc(names[e.m] || String(e.m || '').slice(4))} ${pc(e.lr)}</td><td>${esc((e.ld || []).slice(0, 2).map((x, i) => `${x} ${pc(e.lu?.[i])}`).join(' · '))}</td><td class="${scl(e.net)}">${fin(e.net) ? pc(e.net) : e.x ? '못 함' : '채점 전'}</td></tr>`).join('');
   const tb = rows ? `<table class="sb"><tr><th>시각</th><th>테마</th><th>덜 오른 코인</th><th>앞선 코인</th><th>65분 결과</th></tr>${rows}</table>` : '<p class="empty">아직 기록된 신호가 없습니다.</p>';
-  const looks = st?.mode === 'live' ? '' : ` · 연속 통과 ${st?.looks || 0}/${THEME.looks}`;
+  const looks = st?.mode === 'live' ? '' : ` · 연속 통과 ${st?.looks || 0}/${THEME.looks}${st?.f ? ` · 못 넘은 확인 ${st.f}번 (기준 p ${+themeP(st.f).toFixed(4)})` : ''}`;
   return grid + tb + `<p class="note">${esc(state)}<br>${mapLine}<br>오늘 신호 ${s.today}건 · 전체 ${s.n}건 (채점 대기 ${s.wait}건) · 버전 v${st?.pv ?? 1}${looks}</p>`;
 }
 
@@ -386,12 +395,12 @@ export const methods = {
       if (laneOf(this.cfg) !== 'auto' || !isScalp(this.cfg) || !this.themeQ?.length || this.down) return null;
       if (themeState()?.mode !== 'live') { this.themeQ = []; return null; }
       const ph = this.ph(), held = new Set(this.st.positions.map(p => p.market)), st = this.st;
-      const cool = Object.fromEntries(Object.entries(st.themeCool || {}).filter(([, t]) => now - t < THEME.meetCoolMin * 60e3)), meets = (st.themeMeets || []).filter(t => now - t < 3600e3);
+      const cool = Object.fromEntries(Object.entries(st.themeCool || {}).filter(([, t]) => now - t < THEME.meetCoolMin * 60e3)), meets = (st.themeMeets || []).filter(t => fin(t) && t <= now + 60e3 && (now - t < 3600e3 || kstDay(t) === kstDay(now))); // 최근 1시간 + 오늘(한국 날짜)만 남김 (많아야 약 10개)
       const r = themeQPick(this.themeQ, { now, lastEarly: st.lastEarly || 0, meets, cool, held, warn: this.themeWarn || new Set(), blockOf: m => this.block(ph, m) });
       this.themeQ = r.q;
       if (!r.pick) return null;
       const e = r.pick, name = this.names?.[e.m] || e.m.slice(4), ko = THEME_KO[e.th] || e.th;
-      st.themeCool = { ...cool, [e.m]: now }; st.themeMeets = [...meets, now]; this.save(); // 💾 같은 코인 60분 · 1시간 2번 (앱을 다시 켜도 그대로)
+      st.themeCool = { ...cool, [e.m]: now }; st.themeMeets = [...meets, now].slice(-(THEME.meetPerDay + THEME.meetPerHour)); this.save(); // 💾 같은 코인 60분 · 1시간 2번 · 하루 8번 (앱을 다시 켜도 그대로)
       return { kind: 'theme', focus: [{ market: e.m, name, theme: { id: e.th, ko, lead: e.lead, lagPct: e.lr, medianPct: e.md } }], who: 'VIBE', text: `🧩 ${ko} 테마가 같이 오르는 중 (${e.lead} · 중앙값 ${pc(e.md)})인데 ${name}은 15분 ${pc(e.lr)}예요. 바로 회의합니다 (사는 건 회의가 정해요).` };
     } catch { return null; }
   },
