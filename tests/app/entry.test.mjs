@@ -66,15 +66,16 @@ test('확인 매수 채점·통계·자동 쉼', () => {
 test('본전 보호 자동 조정: 15건부터, 더 나은 시점이 0.03%p 넘게 좋을 때만', () => {
   save('beSim', {});
   assert.equal(beTune().r, 1);
-  for (let i = 0; i < BE.minN; i++) saveBeSim('k' + String(i).padStart(2, '0'), { 0.5: 0.1, 0.6: 0.2, 0.7: 0.15, 0.8: 0, 1: -0.1 });
+  for (let i = 0; i < BE.minN; i++) saveBeSim('k' + String(i).padStart(2, '0'), { m: BE.m, 0.5: 0.1, 0.6: 0.2, 0.7: 0.15, 0.8: 0, 1: -0.1 });
   const t = beTune();
   assert.equal(t.r, 0.6); assert.equal(t.n, BE.minN); assert.match(t.why, /0\.6R/);
   save('beSim', {});
-  for (let i = 0; i < BE.minN; i++) saveBeSim('k' + i, { 0.5: 0.11, 0.6: 0.1, 0.7: 0.1, 0.8: 0.1, 1: 0.1 });
+  for (let i = 0; i < BE.minN; i++) saveBeSim('k' + i, { m: BE.m, 0.5: 0.11, 0.6: 0.1, 0.7: 0.1, 0.8: 0.1, 1: 0.1 });
   assert.equal(beTune().r, 1);
   // 거래 하나를 1분봉으로 다시 돌리기
   const t0 = Date.parse('2026-12-19T03:00:00Z');
-  const v = beSimFor({ opened: new Date(t0).toISOString(), entry: 1000, stopPct0: 1, targetPct0: 2 }, bars(t0, [[1000, 1006, 999, 1005], [1005, 1006, 1000.5, 1001], [1001, 1002, 990, 991]]), 0.2);
+  const fill = Array.from({ length: 67 }, () => [991, 992, 990.5, 991]); // 실제 매도 규칙(backtest.simTrade)은 60분치 봉이 있어야 계산
+  const v = beSimFor({ opened: new Date(t0).toISOString(), entry: 1000, stopPct0: 1, targetPct0: 2 }, bars(t0, [[1000, 1006, 999, 1005], [1005, 1006, 1000.5, 1001], [1001, 1002, 990, 991], ...fill]), 0.2);
   assert.equal(v[0.5], 0); assert.equal(v[1], -1.2);
   assert.equal(beSimFor({ entry: 1000 }, [], 0.2), null);
 });
@@ -137,4 +138,36 @@ test('그림자 채점: 폰이 꺼져 있었어도 그 시각 1분봉(to)으로 
   await e.shadowScore(now);
   assert.equal(asked[0], kst(at + 130 * 60e3));
   assert.equal(confirmLog()[0].diff, +(1 + (e.cfg.feePct + e.cfg.slippagePct) * 2).toFixed(3)); // 바로 샀으면 손절(−1% − 왕복 비용), 취소라 0
+});
+
+// v154: 🛟 본전 보호 재시뮬을 실제 매도 규칙(20분 점검 · 추적 손절)으로 · 예전 방식 기록은 안 섞음 · 60분치 봉이 생긴 뒤에
+test('🛟 본전 보호 재시뮬: 실제 매도 규칙(20분 점검) · 예전 방식(m 없음) 기록은 안 셈 · 산 뒤 62분부터 채점', async () => {
+  const t0 = Date.parse('2026-12-19T03:00:00Z');
+  // 본전 위로 못 가고 −0.3%에서 맴돎: 예전 simExit 는 60분 종가, 실제 규칙은 20분 점검에서 정리
+  const drift = bars(t0, Array.from({ length: 70 }, (_, i) => [i < 20 ? 999 : 997, 1000, i < 20 ? 998 : 996, i < 20 ? 999 : 997]));
+  const v = beSimFor({ opened: new Date(t0).toISOString(), entry: 1000, stopPct0: 1, targetPct0: 2 }, drift, 0.2);
+  assert.equal(v.m, BE.m); assert.equal(v[1], -0.3); // 20분째 종가 999 (−0.1%) − 비용 0.2
+  assert.equal(simExit(drift, 1000, t0, 1, 2, 0.2), -0.5); // 예전 방식: 60분 종가 997
+  assert.equal(beSimFor({ opened: new Date(t0).toISOString(), entry: 1000, stopPct0: 1, targetPct0: 2 }, drift.slice(0, 10), 0.2), null); // 봉이 모자라면 계산 안 함
+  // 예전 방식 기록(m 없음)은 본전 시점 고르기에 안 씀
+  save('beSim', {});
+  for (let i = 0; i < BE.minN; i++) saveBeSim('o' + String(i).padStart(2, '0'), { 0.5: 0.3, 0.6: 0.2, 0.7: 0.1, 0.8: 0, 1: -0.1 });
+  assert.deepEqual([beTune().r, beTune().n], [1, 0]);
+  // 엔진: 산 지 62분 안 된 거래는 아직 안 채점 ('x'로 버리지 않음) · 예전 방식 기록은 16시간 안이면 다시
+  const { Engine } = await import('../../app/js/engine.js');
+  const e = new Engine(new Proxy({}, { get: () => () => {} }));
+  Object.assign(e.cfg, { claudeKey: '', mode: 'dry', style: 'scalp', relayIP: '' });
+  const now = Date.now(), tr = (opened, at, mk) => ({ opened: new Date(opened).toISOString(), at: new Date(at).toISOString(), market: mk, mode: 'dry', entry: 1000, stopPct0: 1, targetPct0: 2, pct: -0.3 });
+  const early = tr(now - 10 * 60e3, now - 5 * 60e3, 'KRW-E'), done = tr(now - 70 * 60e3, now - 50 * 60e3, 'KRW-D'), oldM = tr(now - 3 * 3600e3, now - 170 * 60e3, 'KRW-O');
+  save('journal', [oldM, done, early]); save('confirmLog', []); save('upGate', []); save('duel', []);
+  save('beSim', { [oldM.at + oldM.market]: { 0.5: 0, 0.6: 0, 0.7: 0, 0.8: 0, 1: 0 } });
+  const kst2 = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19);
+  const asked = [];
+  e.api = { candles: async (m, u, n, to) => { asked.push(m); const st = Date.parse(to + '+09:00') - 130 * 60e3; return Array.from({ length: 140 }, (_, i) => ({ candle_date_time_kst: kst2(st - 5 * 60e3 + i * 60e3), opening_price: 1000, high_price: 1001, low_price: 999, trade_price: 1000, candle_acc_trade_volume: 1, candle_acc_trade_price: 1 })); } };
+  await e.shadowScore(now);
+  const m = load('beSim', {});
+  assert.equal(m[early.at + early.market], undefined, '62분 전엔 안 함');
+  assert.equal(m[done.at + done.market].m, BE.m); assert.equal(m[oldM.at + oldM.market].m, BE.m, '예전 방식 기록은 다시');
+  assert.ok(!asked.includes('KRW-E'));
+  save('beSim', {}); save('journal', []);
 });

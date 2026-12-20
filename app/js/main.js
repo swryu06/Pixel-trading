@@ -181,7 +181,7 @@ function renderAutopsy() {
   const tests = st.tests || [], on = st.active || [];
   el.innerHTML = `<p class="note">부검 ${rows.length}건 · 손실 ${loss.length}건${rows.some(r => r.failed) ? ` · 1분봉 못 받음 ${rows.filter(r => r.failed).length}건` : ''}</p>`
     + (led.length ? `<table class="sb"><tr><th>손실 원인</th><th>건수</th><th>손실</th><th>비중</th></tr>${led.map(g => `<tr${st.top?.includes(g.c) ? ' style="font-weight:bold"' : ''}><td>${esc(CAUSE_KO[g.c] || g.c)}</td><td>${g.n}</td><td class="dn">${g.krw.toLocaleString()}원</td><td>${g.share}%</td></tr>`).join('')}</table>` : '<p class="empty">아직 손실 거래가 없어요.</p>')
-    + (tests.length ? `<p class="note">손실 큰 원인 ${st.top.map(c => esc(CAUSE_KO[c] || c)).join(' · ')}을 막는 규칙 백테스트 (최근 거래 ${AUT.last}건까지, 수수료 포함)${(st.skip || []).length ? `<br>↪ ${st.skip.map(c => esc(CAUSE_KO[c] || c)).join(' · ')}: 막는 규칙이 전부 손해라 지금 방식이 더 나아요 → 건너뛰고 다음 원인을 시험해요` : ''}:</p><table class="sb"><tr><th>규칙</th><th>막힘</th><th>거래당</th><th>결과</th></tr>${tests.map(x => `<tr><td>${esc(x.ko)}${x.bias ? `<br><small>재시뮬 보정 ${x.bias > 0 ? '−' : '+'}${Math.abs(x.bias)}%p (실제 체결과 차이)</small>` : ''}</td><td>${x.blocked}/${x.n}${x.missed ? `<br><small>${x.c === 'meet' ? `회의가 나았던 거래 ${x.missed}건` : `수익 ${x.missed}건 놓침`}</small>` : ''}</td><td class="${x.gain > 0 ? 'up' : x.gain < 0 ? 'dn' : ''}">${sg(x.gain)}%p<br><small>앞 ${sg(x.g1)} · 뒤 ${sg(x.g2)}</small></td><td>${on.includes(x.id) ? (engine.cfg.autopsy === false ? '통과 (⚙에서 꺼짐)' : '✅ 적용 중') + (x.hold ? '<br><small>기준엔 조금 못 미쳐도 아직 이득이라 유지</small>' : '') + ghostKo(x.id, st) : x.pass ? '통과 (같은 원인 다른 규칙 적용)' : esc(x.why)}</td></tr>`).join('')}</table>` : `<p class="note">원인별 손실이 ${AUT.minLoss}건 넘게 쌓이면 방지 규칙을 백테스트해요.</p>`)
+    + (tests.length ? `<p class="note">손실 큰 원인 ${st.top.map(c => esc(CAUSE_KO[c] || c)).join(' · ')}을 막는 규칙 백테스트 (최근 거래 ${AUT.last}건까지, 수수료 포함)${(st.skip || []).length ? `<br>↪ ${st.skip.map(c => esc(CAUSE_KO[c] || c)).join(' · ')}: 막는 규칙이 전부 손해라 지금 방식이 더 나아요 → 건너뛰고 다음 원인을 시험해요` : ''}:</p><table class="sb"><tr><th>규칙</th><th>막힘</th><th>거래당</th><th>결과</th></tr>${tests.map(x => `<tr><td>${esc(x.ko)}${x.bias ? `<br><small>재시뮬 보정 ${x.bias > 0 ? '−' : '+'}${Math.abs(x.bias)}%p (실제 체결과 차이)</small>` : ''}</td><td>${x.blocked}/${x.n}${x.fill != null ? `<br><small>지정가 체결 ${x.fill}%</small>` : ''}${x.missed ? `<br><small>${x.c === 'meet' ? `회의가 나았던 거래 ${x.missed}건` : `수익 ${x.missed}건 놓침`}</small>` : ''}</td><td class="${x.gain > 0 ? 'up' : x.gain < 0 ? 'dn' : ''}">${sg(x.gain)}%p<br><small>앞 ${sg(x.g1)} · 뒤 ${sg(x.g2)}</small>${x.rnd != null ? `<br><small>🎲 무작위로 같은 만큼 막으면 ${sg(x.rnd)}%p</small>` : ''}</td><td>${on.includes(x.id) ? (engine.cfg.autopsy === false ? '통과 (⚙에서 꺼짐)' : '✅ 적용 중') + (x.hold ? '<br><small>기준엔 조금 못 미쳐도 아직 이득이라 유지</small>' : '') + ghostKo(x.id, st) : x.pass ? '통과 (같은 원인 다른 규칙 적용)' : esc(x.why)}</td></tr>`).join('')}</table>${tests.some(x => x.rnd != null) ? '<p class="note">🎲 거래 평균이 마이너스면 아무 거래나 막아도 막은 비율만큼 나아 보여요. 거래당 값이 무작위보다 커야 나쁜 거래를 골라 막는 규칙이에요.</p>' : ''}` : `<p class="note">원인별 손실이 ${AUT.minLoss}건 넘게 쌓이면 방지 규칙을 백테스트해요.</p>`)
     + `<p class="note">원인 기준: BTC 보유 중 −0.4% 이하 · 20분 안 손절 뒤 30분 안에 산 값 위로 회복 · 돌파인데 +0.3%도 못 감 · 1시간 꼭대기 85%·15분 +1.5%·RSI 70 · 호가 차이 0.15% · 시간 정리 · 손절 뒤에도 회복 없음 · 매도 회의 정리. 여러 개면 이 순서로 하나만.</p>`;
 }
 function renderBacktest() {
@@ -532,7 +532,7 @@ function rankHtml() {
   const wOf = k => k === 'Q' || k === 'KNN' ? W[k]?.w ?? 0 : (W[k]?.n >= 8 ? W[k].w : 1);
   const fx = XB.FX.filter(k => R[k]?.n).map(k => `${XB.FX_KO[k]} ${ic(R[k].ic)}${W[k]?.w ? ` → 감점 무게 ${W[k].w}` : ''}`).join(' · ');
   return `<h3>🎓 직원 순위 실력 (같은 회의 후보끼리 · 규칙대로 팔았으면)</h3><table class="sb"><tr><th>직원</th><th>상관</th><th>건수</th><th>지금 무게</th><th>상태</th></tr>${ks.filter(k => R[k]).map(k => `<tr><td>${esc(nm(k))}</td><td class="${signCls(R[k].ic)}">${ic(R[k].ic)}</td><td>${R[k].n}</td><td>×${wOf(k)}</td><td>${st(k)}</td></tr>`).join('')}</table>
-<p class="note">상관: 같은 회의 후보 중 그 직원이 높게 준 코인이 실제로 더 올랐나 (+ 잘 맞힘 · − 거꾸로 · 시장 전체 흐름은 뺌). ${XB.RANK.minN}건 넘게 쌓였는데 (건수로 줄인) 상관이 0 이하면 ⛔ 발언권 정지(무게 0), ${XB.RANK.low} 미만이면 ▽ 최대 ×0.5. 빠진 몫은 나머지 직원에게 나눠 줘서 점수 기준(1·1.5·2점)은 그대로예요. 점수 공식 학습이 시험을 통과하면 학습 무게를 써요. 직원들은 자기 상관을 회의 때 보고 고쳐요.${fx ? `<br>🏃 이미 오른 정도 상관: ${esc(fx)} (−면 많이 오른 후보일수록 실제로 덜 올랐다는 뜻 · 학습이 통과하면 그만큼 감점)` : ''}</p>`;
+<p class="note">상관: 같은 회의 후보 중 그 직원이 높게 준 코인이 실제로 더 올랐나 (+ 잘 맞힘 · − 거꾸로 · 시장 전체 흐름은 뺌). ${XB.RANK.minN}건 넘게 쌓였는데 상관이 −1/√건수 아래(우연으론 보기 힘든 거꾸로)면 ⛔ 발언권 정지(무게 0), (건수로 줄인) 상관이 ${XB.RANK.low} 미만이면 ▽ 최대 ×0.5. 빠진 몫은 나머지 직원에게 나눠 줘서 점수 기준(1·1.5·2점)은 그대로예요. 점수 공식 학습이 시험을 통과하면 학습 무게를 써요. 직원들은 자기 상관을 회의 때 보고 고쳐요.${fx ? `<br>🏃 이미 오른 정도 상관: ${esc(fx)} (−면 많이 오른 후보일수록 실제로 덜 올랐다는 뜻 · 학습이 통과하면 그만큼 감점)` : ''}</p>`;
 }
 // 🤖 승우 코드 판정 그림자 시험
 // 💾 캐시가 거의 안 먹는 직원 (호출 5번 넘었는데 적중 20% 미만)
@@ -557,11 +557,12 @@ function agreeLine() {
   return `🤝 직원 의견 일치도 (기준 넘은 후보 ${a.n}건, 규칙대로 팔았으면): ${a.bands.map(b => `${b.band} ${b.n}건 ${p(b.avg)}${b.bad ? ' ⛔ 크기 절반' : b.n < XB.AGREE.minN ? ` (${XB.AGREE.minN}건부터)` : ''}`).join(' · ')} · 전체 ${p(a.all)}`;
 }
 function aceLine() {
-  const a = aceStats();
+  const a = aceStats(), side = [['wait', '대기 작전 결재'], ['fast', '⭐ 빠른 길']].map(([v, ko]) => [aceStats(undefined, v), ko]).filter(([s]) => s.n).map(([s, ko]) => `${ko} ${s.n}건 일치 ${s.agree}%`).join(' · ');
   if (engine.cfg.aceCode === false) return '🤖 승우 코드 판정: ⚙에서 꺼짐';
-  if (!a.n) return '🤖 승우 코드 판정: 아직 분명한 경우가 없어 비교 전';
-  const on = a.n >= ACE_CODE.minN && a.agree >= ACE_CODE.agree;
-  return `🤖 승우 코드 판정: 분명한 경우 ${a.n}건 중 승우와 일치 ${a.agree}% (매수 ${a.buy} · 보류 ${a.hold}) → ${on ? `<b>사용 중</b> (5번 중 1번은 승우가 검산 · 코드로 대신 ${a.skipped}번)` : `${ACE_CODE.minN}건·일치 ${ACE_CODE.agree}% 넘으면 사용`}`;
+  const old = a.old ? ` · 예전 기록 ${a.old}건은 기준을 몰라 뺌` : '';
+  if (!a.n) return `🤖 승우 코드 판정: 아직 분명한 경우가 없어 비교 전${old}`;
+  const g = (s, ko) => `${ko} ${s.n}건 일치 ${s.agree ?? '—'}%${s.n >= ACE_CODE.minN && s.agree >= ACE_CODE.agree ? ' <b>사용 중</b>' : ''}`;
+  return `🤖 승우 코드 판정 (실제로 살 것이 같은지 비교): ${g(a.buy, '매수')} · ${g(a.hold, '보류')} → 종류마다 ${ACE_CODE.minN}건·일치 ${ACE_CODE.agree}% 넘으면 그 종류만 사용 (5번 중 1번은 승우가 검산 · 코드로 대신 ${a.skipped}번)${old}${side ? ` · 비교만 하고 늘 승우: ${side}` : ''}`;
 }
 // ⚡ 스캘핑 시완 성적표: 30분 뒤 수익 · 흔들림 손절 예측 vs 실제
 function scalpSimCard(c, pct) {
@@ -591,10 +592,11 @@ function renderRecord() {
   if (engine.cfg.style === 'scalp') { $('#simcard').innerHTML = scalpSimCard(J.simScalpCard(), pct); $('#simcard-note').textContent = '⚡ 스캘핑: 시완은 관문이 아니라 참고 자료입니다. 회의마다 본 코인의 추천 손절이 30분 안에 실제로 걸렸는지, "20분 안 흔들림 손절 확률" 예측이 실제와 맞는지, 박스 돌파 뒤 30분 수익을 채점합니다.'; }
   else { $('#simcard').innerHTML = `<div class="grid3"><div><span>통과 → 4시간 뒤</span><b class="${signCls(sc.pass.avg)}">${pct(sc.pass.avg)}</b><span>${sc.pass.n}건 · 오른 비율 ${sc.pass.upRate ?? '—'}%</span></div><div><span>탈락 → 4시간 뒤</span><b class="${signCls(sc.fail.avg)}">${pct(sc.fail.avg)}</b><span>${sc.fail.n}건 · 오른 비율 ${sc.fail.upRate ?? '—'}%</span></div><div><span>차이</span><b>${sc.pass.avg != null && sc.fail.avg != null ? pct(+(sc.pass.avg - sc.fail.avg).toFixed(2)) : '—'}</b></div></div><p class="note">${verdict}</p>`; $('#simcard-note').textContent = '시완이 통과시킨 코인과 떨어뜨린 코인이 4시간 뒤 실제로 얼마나 움직였는지 비교합니다. 통과 쪽이 꾸준히 더 높아야 시완이 쓸모 있는 겁니다.'; }
   const sm = J.sellMeetStats(), DL = { sell: '전부 팔기', half: '절반 팔기', stop: '손절선 올림', run: '더 들고 감', more: '5분 더 봄', hold: '그대로', gone: '회의 중 정리됨' };
-  const recent = J.sellMeets().slice(-6).reverse();
-  $('#sellcard').innerHTML = sm.n ? `<div class="grid3"><div><span>잘한 결정</span><b>${sm.all.good ?? '—'}%</b><span>${sm.scored}/${sm.n}건 채점</span></div><div><span>판 뒤 20분</span><b class="${signCls(-(sm.sold.avg ?? 0))}">${pct(sm.sold.avg)}</b><span>${sm.sold.n}건 · 잘함 ${sm.sold.good ?? '—'}%</span></div><div><span>들고 간 뒤 20분</span><b class="${signCls(sm.kept.avg)}">${pct(sm.kept.avg)}</b><span>${sm.kept.n}건 · 잘함 ${sm.kept.good ?? '—'}%</span></div></div>`
+  const recent = J.sellMeets().slice(-6).reverse(), sk = J.sellSkips(), mv = m => Number.isFinite(m.rp) ? m.rp : m.ret20;
+  $('#sellcard').innerHTML = sm.n || sk.rep || sk.code ? `<div class="grid3"><div><span>잘한 결정</span><b>${sm.all.good ?? '—'}%</b><span>${sm.scored}/${sm.n}건 채점${sm.real ? ` · 실제 경로 ${sm.real}건` : ''}</span></div><div><span>판 결정 (들고 갔다면)</span><b class="${signCls(-(sm.sold.avg ?? 0))}">${pct(sm.sold.avg)}</b><span>${sm.sold.n}건 · 잘함 ${sm.sold.good ?? '—'}%</span></div><div><span>들고 간 결정 (실제로 판 값)</span><b class="${signCls(sm.kept.avg)}">${pct(sm.kept.avg)}</b><span>${sm.kept.n}건 · 잘함 ${sm.kept.good ?? '—'}%</span></div></div>`
     + (engine.cfg.holdWeak !== false && sellTooEarly(sm) ? `<p class="note">🧷 판 결정이 잘한 비율 ${sm.sold.good}%로 낮아서, 약한 신호(호가 쏠림·수익 반납)에서는 팔지 않고 손절선만 올리는 중입니다. 급락·BTC 급락·목표가·20분 점검은 그대로.</p>` : '')
-    + recent.map(m => `<div class="row"><span>${esc(m.name)} <small class="muted">${esc(koNames(m.text))}</small></span><b>${esc(DL[m.act] || m.act)}${m.ret20 != null ? ` <small class="${m.good ? 'up' : 'dn'}">${m.good ? '✓' : '✗'} ${pct(m.ret20)}</small>` : ''}</b></div>`).join('')
+    + (sk.rep || sk.code ? `<p class="note">AI 회의 생략 (AI 0원): 🔁 같은 신호 반복 ${sk.rep || 0}번 · 🔬 손실 중 부검 규칙 ${sk.code || 0}번</p>` : '')
+    + recent.map(m => `<div class="row"><span>${esc(m.name)} <small class="muted">${esc(koNames(m.text))}</small></span><b>${esc(DL[m.act] || m.act)}${m.code ? ' <small class="muted">🔬 코드</small>' : m.good != null ? ` <small class="${m.good ? 'up' : 'dn'}">${m.good ? '✓' : '✗'} ${pct(mv(m))}</small>` : m.ret20 != null ? ` <small class="muted">${pct(m.ret20)}</small>` : ''}</b></div>`).join('')
     : '<p class="empty">아직 매도 회의가 없습니다. 스캘핑으로 산 코인이 목표가·20분 점검·급락 신호를 만나면 열립니다.</p>';
   const today = engine.ph().kst.date, wk = new Date(Date.parse(today) - 6 * 86400e3).toISOString().slice(0, 10);
   const ct = J.costByAgent(today), cw = J.costByAgent(wk), tw = cw.reduce((s, x) => s + x[1], 0), cache = J.cacheByAgent(wk);
@@ -664,6 +666,11 @@ function renderRecord() {
     + sl.coins.map(c => `<div class="row"><span>${esc(c.m.replace('KRW-', ''))} <small class="muted">${c.n}건</small></span><b>${sp3(c.avg)} <small class="muted">계산엔 ${J.slipPct({ ...engine.cfg, mode: 'live' }, c.m)}%</small></b></div>`).join('')
     + `<p class="note">손절로 팔 때는 손절선 가격과 비교하므로 급락 때 크게 나올 수 있어요. 유리하게 체결된 건 0으로 쳐서 보수적으로 계산합니다.</p>`
     : `<p class="empty">아직 실전 체결 기록이 없습니다. 5건이 쌓일 때까지는 설정값 ${engine.cfg.slippagePct}% + 호가 차이로 계산합니다.</p>`;
+  const mst = J.measureStats(mode), mr = (label, g) => `<tr><td>${label}</td><td>${g.n}</td><td class="${signCls(g.avg)}">${cav(g.avg)}</td></tr>`, [m1, m2] = J.MEAS.spCut, mc = J.MEAS.driftCut;
+  $('#measbox').classList.toggle('hide', !mst.show); // 📏 새 기록이 있는 거래가 10건 넘을 때만
+  $('#meascard').innerHTML = mst.show ? `<table class="sb"><tr><th>호가 차이 ÷ 손절 폭</th><th>건수</th><th>평균</th></tr>${mr(`${m1} 미만`, mst.sp[0])}${mr(`${m1}~${m2}`, mst.sp[1])}${mr(`${m2} 넘음`, mst.sp[2])}</table>`
+    + `<table class="sb"><tr><th>회의 가격 → 산 값 ÷ 손절 폭</th><th>건수</th><th>평균</th></tr>${mr(`많이 내려서 삼 (−${mc}배 이하)`, mst.drift[0])}${mr(`비슷 (±${mc}배 안)`, mst.drift[1])}${mr(`많이 올라서 삼 (+${mc}배 이상)`, mst.drift[2])}</table>`
+    + `<p class="note">추적 손절 · 더 들고 가기로 판 ${mst.give.n}건: 최고가에서 판 값까지 반납 (산 값 대비) — 빠른 감시 최고가 기준 ${mst.give.ws ?? '—'}% · 5초 점검 최고가 기준 ${mst.give.tick ?? '—'}%. 거래 ${mst.n}건 기준 · 평균은 수수료 포함.</p>` : '';
   const allL = J.lessons(), ls = allL.slice(-15).reverse();
   const lsc = J.lessonScores(), lbase = J.tradeAvg();
   $('#lessons').innerHTML = ls.map(l => {

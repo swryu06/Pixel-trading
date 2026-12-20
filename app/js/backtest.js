@@ -8,31 +8,35 @@ import { load, save } from './store.js';
 const barMs = b => Date.parse(String(b.t).slice(0, 19) + '+09:00');
 export const kstTo = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19);
 
-// 스캘핑 출구 규칙 그대로 (risk.js scalpExit 와 같은 순서). 돌려줌: { pct(비용 뺀 %), why, min } | null
+// 스캘핑 출구 규칙 그대로 (risk.js scalpExit 와 같은 순서). 돌려줌: { pct(비용 뺀 %), why, min, px(판 값), cut?(봉이 끝나 아직 안 끝남) } | null
 //  p: { stopPct, targetPct, rtPct, beR=1, check=true(20분에 손실이면 정리), checkMin, maxMin }
+//  p.from (선택, 📡 매도 회의 채점): 보유 중간부터 { stop, checked, peak, trail, age(산 뒤 분), noTarget(목표가 안 봄), ext(이 분까지 점검 미룸), keep } · 이때는 시작 시각 뒤 봉만
+//  손절: 산 뒤 시작한 봉이 손절선 아래에서 열리면 그 시가에 팔림 (엔진은 시세가 손절선 아래면 시장가로 팖 · analog.exitWhy 와 같음).
+//   산 봉(시작 시각 전에 열린 봉 · 눌림 체결 봉)의 시가는 사기 전 값이라 손절선 그대로
 export function simTrade(bars, entry, startMs, p) {
-  const { stopPct, targetPct, rtPct = 0.2, beR = 1, check = true, checkMin = SCALP.checkMin, maxMin = SCALP.maxMin } = p;
+  const { stopPct, targetPct, rtPct = 0.2, beR = 1, check = true, checkMin = SCALP.checkMin, maxMin = SCALP.maxMin, from: f = null } = p;
   if (!entry || !(stopPct > 0) || !(targetPct > 0)) return null;
-  const xs = (bars || []).filter(b => barMs(b) + 60e3 > startMs).sort((a, b) => barMs(a) - barMs(b));
-  if (xs.length < Math.min(maxMin, 30)) return null; // 봉이 모자라면 계산 안 함
-  const be = entry * (1 + rtPct / 100), target = entry * (1 + targetPct / 100);
-  let stop = entry * (1 - stopPct / 100), checked = false, peak = entry, trail = scalpTrail(stopPct);
-  const out = (px, why, i) => ({ pct: +((px / entry - 1) * 100 - rtPct).toFixed(3), why, min: i + 1 });
-  for (let i = 0; i < xs.length && i < maxMin; i++) {
-    const b = xs[i];
-    if (b.low <= stop) return out(stop, checked && stop > entry * (1 - stopPct / 100) ? 'trailstop' : 'stop', i);
-    if (b.high >= target) return out(target, 'target', i);
+  const age = f?.age || 0, left = maxMin - age;
+  const xs = (bars || []).filter(b => f ? barMs(b) >= startMs : barMs(b) + 60e3 > startMs).sort((a, b) => barMs(a) - barMs(b));
+  if (!(left > 0) || xs.length < Math.min(left, 30)) return null; // 봉이 모자라면 계산 안 함
+  const be = entry * (1 + rtPct / 100), target = entry * (1 + targetPct / 100), keep = entry * (1 + (f?.keep || 0) / 100);
+  let stop = f?.stop > 0 ? f.stop : entry * (1 - stopPct / 100), checked = !!f?.checked, peak = f?.peak > 0 ? f.peak : entry, trail = f?.trail > 0 ? f.trail : scalpTrail(stopPct);
+  const out = (px, why, i, cut) => ({ pct: +((px / entry - 1) * 100 - rtPct).toFixed(3), why, min: i + 1, px, ...(cut ? { cut: true } : {}) });
+  for (let i = 0; i < xs.length && i < left; i++) {
+    const b = xs[i], m = age + i + 1;
+    if (b.low <= stop) return out((f || barMs(b) > startMs) && b.open > 0 ? Math.min(b.open, stop) : stop, checked && stop > entry * (1 - stopPct / 100) ? 'trailstop' : 'stop', i);
+    if (!f?.noTarget && b.high >= target) return out(target, 'target', i);
     if (checked) { peak = Math.max(peak, b.high); stop = Math.max(stop, peak * (1 - trail / 100)); continue; }
-    if (i + 1 >= checkMin) {
-      if (check && b.close < entry) return out(b.close, 'scalptime', i);
+    if (m >= checkMin && !(f?.ext && m < f.ext)) {
+      if (check && b.close < keep) return out(b.close, 'scalptime', i);
       checked = true; peak = b.close;
       stop = Math.max(stop, b.close >= be ? be : stop, b.close * (1 - trail / 100));
       continue;
     }
     if (b.high >= entry * (1 + beR * stopPct / 100) && stop < be) stop = be;
   }
-  const last = xs[Math.min(xs.length, maxMin) - 1];
-  return out(last.close, 'scalpmax', Math.min(xs.length, maxMin) - 1);
+  const n = Math.min(xs.length, Math.ceil(left)), last = xs[n - 1];
+  return out(last.close, 'scalpmax', n - 1, xs.length < left);
 }
 
 // 실제 매수 시점: 새 거래는 opened, 예전 거래는 매도 시각 − 보유 분

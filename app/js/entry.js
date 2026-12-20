@@ -7,11 +7,13 @@
 //
 // 🛟 본전 보호: 지금은 손절 폭만큼(1R) 오르면 손절선을 본전으로 올림. 끝난 거래마다 1분봉으로
 //   0.5R·0.6R·0.7R·0.8R·1R 에 올렸다면 결과가 어땠을지 계산해서, 평균 수익이 가장 좋은 값을 씀 (15건부터, 0.03%p 넘게 나을 때만).
+//   재시뮬은 실제 매도 규칙 그대로 (backtest.simTrade: 20분 점검 · 점검 뒤 추적 손절 · 손절 아래 시가 포함). 예전 방식(손절·목표·본전만) 기록은 안 섞음
 import { load, save } from './store.js';
 import { SCALP } from './sim.js';
+import { simTrade } from './backtest.js';
 
 export const CONFIRM = { maxMin: 3, everySec: 10, cancelR: 0.5, cancelMin: 0.3, goPct: 0.3, minN: 15, recent: 30, offDays: 3, scoreMin: 65, scoreMaxMin: 16 * 60, keep: 200 };
-export const BE = { rs: [0.5, 0.6, 0.7, 0.8, 1], minN: 15, minGain: 0.03, recent: 60, maxAgeMin: 16 * 60 };
+export const BE = { rs: [0.5, 0.6, 0.7, 0.8, 1], minN: 15, minGain: 0.03, recent: 60, maxAgeMin: 16 * 60, m: 2 }; // m: 재시뮬 방식 (2 = 실제 매도 규칙 그대로)
 // 과거 1분봉 요청용 시각 (빗썸 'to' 는 한국 시간): 폰이 꺼져 있다 켜져도 그 시각 근처 봉을 받음
 export const kstTo = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19);
 
@@ -94,17 +96,18 @@ export function confirmOff(now = Date.now()) {
 
 // ── 🛟 본전 보호 자동 조정
 export const beSims = () => load('beSim', {});
+// 거래 하나를 0.5R~1R 로 다시 돌림 (60분치 봉이 있어야 함: 엔진은 산 뒤 62분부터 부름)
 export function beSimFor(t, bars, rtPct) {
   const start = Date.parse(t.opened);
   if (!start || !t.stopPct0 || !t.targetPct0) return null;
-  const entry = t.entry;
-  const out = {};
-  for (const r of BE.rs) { const v = simExit(bars, entry, start, t.stopPct0, t.targetPct0, rtPct, r); if (v == null) return null; out[r] = v; }
+  const out = { m: BE.m };
+  for (const r of BE.rs) { const v = simTrade(bars, t.entry, start, { stopPct: t.stopPct0, targetPct: t.targetPct0, rtPct, beR: r }); if (!v) return null; out[r] = v.pct; }
   return out;
 }
+export const beDone = v => v === 'x' || v?.m === BE.m; // 이미 계산함 (예전 방식 기록은 16시간 안이면 다시)
 export function saveBeSim(key, v) { const m = beSims(); m[key] = v; const ks = Object.keys(m).sort(); for (const k of ks.slice(0, Math.max(0, ks.length - 300))) delete m[k]; save('beSim', m); }
 export function beTune(m = beSims()) {
-  const vs = Object.entries(m).sort(([a], [b]) => a < b ? -1 : 1).map(([, v]) => v).filter(v => v && v !== 'x').slice(-BE.recent);
+  const vs = Object.entries(m).sort(([a], [b]) => a < b ? -1 : 1).map(([, v]) => v).filter(v => v?.m === BE.m).slice(-BE.recent);
   const avg = r => +(vs.reduce((s, v) => s + v[r], 0) / (vs.length || 1)).toFixed(3);
   const rows = BE.rs.map(r => ({ r, avg: avg(r), win: vs.length ? Math.round(vs.filter(v => v[r] > 0).length / vs.length * 100) : null }));
   if (vs.length < BE.minN) return { r: 1, n: vs.length, rows, why: `채점 ${vs.length}/${BE.minN}건` };

@@ -18,12 +18,12 @@ test('백테스트 출구: 목표 · 손절 · 본전 보호 · 20분 점검 · 
   // 손절
   r = simTrade(mk(70, i => i === 4 ? [1000, 985, 990] : [1001, 999, 1000]), 1000, t0, P);
   assert.deepEqual([r.why, r.pct], ['stop', -1.2]);
-  // 1R(+1%) 닿은 뒤 밀리면 본전(비용만큼 위)에서 나감
-  r = simTrade(mk(70, i => i === 1 ? [1011, 1000, 1008] : i === 3 ? [1003, 1001, 1001] : [1005, 1003, 1004]), 1000, t0, P);
+  // 1R(+1%) 닿은 뒤 밀리면 본전(비용만큼 위)에서 나감 (밀린 봉은 본전 위에서 열림: 이 helper 는 시가 = 종가)
+  r = simTrade(mk(70, i => i === 1 ? [1011, 1000, 1008] : i === 3 ? [1003, 1001, 1003] : [1005, 1003, 1004]), 1000, t0, P);
   assert.equal(r.pct, 0);
   // 0.6R이면 더 일찍 본전으로
-  assert.equal(simTrade(mk(70, i => i === 1 ? [1007, 1000, 1006] : i === 3 ? [1003, 1001, 1001] : [1005, 1003, 1004]), 1000, t0, { ...P, beR: 0.6 }).pct, 0);
-  assert.equal(simTrade(mk(70, i => i === 1 ? [1007, 1000, 1006] : i === 3 ? [1003, 1001, 1001] : [1005, 1003, 1004]), 1000, t0, P).why, 'scalpmax');
+  assert.equal(simTrade(mk(70, i => i === 1 ? [1007, 1000, 1006] : i === 3 ? [1003, 1001, 1003] : [1005, 1003, 1004]), 1000, t0, { ...P, beR: 0.6 }).pct, 0);
+  assert.equal(simTrade(mk(70, i => i === 1 ? [1007, 1000, 1006] : i === 3 ? [1003, 1001, 1003] : [1005, 1003, 1004]), 1000, t0, P).why, 'scalpmax');
   // 20분에 손실이면 정리 / 점검 끄면 60분까지
   r = simTrade(mk(70, () => [1000, 997, 998]), 1000, t0, P);
   assert.deepEqual([r.why, r.min, r.pct], ['scalptime', 20, -0.4]);
@@ -99,4 +99,20 @@ test('🏢 지금 팀 vs 코드 결재 팀: 성안 계획 채점 · 회의 합�
   assert.equal(teamCostDiff({}, { D: { ACE: 10.4 } }, 'D'), 10);
   logDuel(d); saveDuel(d.at, r);
   assert.equal(duelStats().team.n, 1);
+});
+
+// v154: 손절선 아래에서 열린 봉은 그 시가에 팔림 (엔진 시장가 매도 · analog.exitWhy 와 같음). 산 봉의 시가(사기 전 값)는 안 씀
+test('🧪 simTrade: 손절선 아래에서 열린 봉은 시가에 · 산 봉은 손절선 그대로 · 보유 중간부터(from)는 첫 봉부터 시가', () => {
+  const gapBars = (k, open) => Array.from({ length: 70 }, (_, i) => ({ t: kst(t0 + i * 60e3), open: i === k ? open : 1000, high: 1001, low: i === k ? Math.min(open - 2, 988) : 999, close: i === k ? open : 1000 }));
+  let r = simTrade(gapBars(4, 980), 1000, t0 + 20e3, P); // 4분째 봉이 −2%에서 열림
+  assert.deepEqual([r.why, r.px, r.pct], ['stop', 980, -2.2]);
+  r = simTrade(gapBars(4, 995), 1000, t0 + 20e3, P); // 손절선 위에서 열리고 아래로 닿음 → 손절선
+  assert.deepEqual([r.px, r.pct], [990, -1.2]);
+  r = simTrade(gapBars(0, 980), 1000, t0 + 20e3, P); // 산 봉(t0 에 열림, 산 건 20초 뒤)의 시가는 사기 전 값 → 손절선
+  assert.equal(r.px, 990);
+  // 매도 회의 채점: 결정 뒤 첫 봉부터 보유 중 → 첫 봉 시가가 손절선 아래면 시가
+  r = simTrade(gapBars(0, 985), 1000, t0, { ...P, from: { stop: 990, age: 10 } });
+  assert.deepEqual([r.why, r.px], ['stop', 985]);
+  // 시가가 없는 봉은 예전처럼 손절선
+  assert.equal(simTrade(gapBars(4, 980).map(({ open, ...b }) => b), 1000, t0 + 20e3, P).px, 990);
 });

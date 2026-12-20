@@ -127,3 +127,38 @@ test('🏃 학습: 이미 오른 정도에 음수 무게(평균 기준) · 직�
   assert.equal(chaseAdj({ r15: 3 }, { TAPE: { w: 1 } }, ctr), 0); // 학습 무게 없으면 0
   assert.deepEqual(Object.keys(fxOf({})), FX); assert.equal(fxOf({}).R15, null);
 });
+
+// v154: 학습 시험은 "실제로 쓸 공식"(자르기·크기 맞춤·지금 무게와 섞기) 그대로 최근 30%에서 잼
+//  거꾸로 맞히는 직원(민재)은 회귀 계수가 크게 −라 회귀 상관은 높지만, 실제로 쓸 땐 0으로 잘리고 섞여 지금 공식과 같아짐 → 안 씀
+function contra(nMeet, seed = 7) {
+  let s = seed; const r = () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 4294967296 - 0.5; };
+  const out = [];
+  for (let m = 0; m < nMeet; m++) {
+    const at = new Date(Date.parse('2026-12-01T00:00:00Z') + m * 15 * 60e3).toISOString(), mkt = r() * 2;
+    for (let j = 0; j < 3; j++) {
+      const tape = Math.round(r() * 6), taro = Math.round(r() * 6);
+      out.push({ src: 'TEAM', at, market: 'KRW-' + j, total: tape + taro, need: 2, parts: { TAPE: tape, TARO: taro, Q: 0 }, xr: mkt - 0.3 * taro + r() * 1.5 });
+    }
+  }
+  return out;
+}
+test('📐 학습 시험: 실제로 쓸 공식(섞은 뒤) 상관으로 결정 · 카드에 그 값 · 회귀만 좋아 보이는 건 안 씀', () => {
+  const L = learnWeights(contra(200));
+  assert.ok(L.rNew > 0.5, `회귀만으로는 ${L.rNew}`);
+  assert.ok(L.rUse < L.rOld + 0.03, `실제로 쓸 공식 ${L.rUse} vs 지금 ${L.rOld}`);
+  assert.equal(L.apply, false); assert.match(L.why, new RegExp(`실제로 쓸 공식\\(섞은 뒤\\) 상관 ${L.rUse}`));
+  // 맞히는 직원이 있으면 섞은 공식도 나아져 통과 · 카드에 그 값
+  const G = learnWeights(fake(150));
+  assert.ok(G.apply && G.rUse > G.rOld && G.rUse <= G.rNew + 0.05, JSON.stringify([G.rUse, G.rOld, G.rNew]));
+  assert.match(G.why, new RegExp(`✓ .*상관 ${G.rUse} >`));
+  // teamWeights 가 쓰는 무게 = 시험한 식과 같은 섞기
+  const w = teamWeights({}, { TAPE: { n: 20, w: 1.2 }, TARO: { n: 20, w: 0.8 } }, G, rankSkill(fake(150)));
+  assert.equal(w.TAPE.w, +Math.max(0, (1 - G.mix) * 1.2 + G.mix * G.learned.TAPE).toFixed(2));
+});
+test('🎓 발언권 정지는 상관이 −1/√건수 아래일 때만 (0 근처 거꾸로는 ▽ 축소)', () => {
+  const R = rankSkill(fake(150)); // 민재(TARO)는 잡음: 상관이 0 살짝 아래
+  assert.ok(R.TARO.ic <= 0 && R.TARO.ic > -1 / Math.sqrt(R.TARO.n), JSON.stringify(R.TARO));
+  assert.equal(R.TARO.status, 'low');
+  const C = rankSkill(contra(200)); // 확실히 거꾸로
+  assert.ok(C.TARO.ic < -1 / Math.sqrt(C.TARO.n)); assert.equal(C.TARO.status, 'mute');
+});

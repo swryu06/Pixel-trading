@@ -23,7 +23,7 @@ import * as S from './store.js';
 import { CircuitBreaker, openQuestion, waitsOnHuman } from '../vendor/upstream.mjs';
 import { registerSecrets } from './redact.js';
 import { gateState, applyGate } from './meetgate.js';
-import { needConfirm, confirmStep, logConfirm, confirmOff, confirmDue, scoreConfirm, saveConfirmScore, CONFIRM, beTune, beSims, beSimFor, saveBeSim, BE, kstTo } from './entry.js';
+import { needConfirm, confirmStep, logConfirm, confirmOff, confirmDue, scoreConfirm, saveConfirmScore, CONFIRM, beTune, beSims, beSimFor, saveBeSim, beDone, BE, kstTo } from './entry.js';
 import { upGateCheck, logUpGate, dueUpGate, scoreUpGateOne, reasonTag, gateLimits } from './upgate.js';
 import { scalpFeatures } from './ta.js';
 import { runTune, exitSims, exitSimFor, saveExitSim, knOf, WHO_KO } from './tune.js';
@@ -72,8 +72,9 @@ export const methods = {
       const bars = normCandles(await this.api.candles(t.market, 1, 200, kstTo(Math.min(now, Date.parse(t.opened) + 130 * 60e3))));
       saveExitSim(t.at + t.market, exitSimFor(t, bars, rt, beTune().r) || 'x');
     }
+    // 🛟 본전 보호 재시뮬: 산 뒤 60분치 1분봉이 다 생긴 뒤에 (일찍 끝난 거래를 몇 분치 봉으로 계산하거나 'x'로 버리지 않게)
     const have = beSims();
-    const todo = J.trades().filter(t => t.opened && t.mode !== 'hand' && t.stopPct0 && !have[t.at + t.market] && now - Date.parse(t.at) > 2 * 60e3 && now - Date.parse(t.opened) <= BE.maxAgeMin * 60e3).slice(-3);
+    const todo = J.trades().filter(t => t.opened && t.mode !== 'hand' && t.stopPct0 && !beDone(have[t.at + t.market]) && now - Date.parse(t.at) > 2 * 60e3 && now - Date.parse(t.opened) >= (SCALP.maxMin + 2) * 60e3 && now - Date.parse(t.opened) <= BE.maxAgeMin * 60e3).slice(-3);
     for (const t of todo) {
       const bars = normCandles(await this.api.candles(t.market, 1, 200, kstTo(Math.min(now, Date.parse(t.opened) + 130 * 60e3))));
       saveBeSim(t.at + t.market, beSimFor(t, bars, rt) || 'x');

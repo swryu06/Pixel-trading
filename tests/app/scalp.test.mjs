@@ -283,3 +283,45 @@ test('waitPlan: 성안이 정한 손절·목표를 실제 체결가 비율로 �
   assert.equal(waitPlan({ entry: 1000, plan: { stop_price: 900, target_price: 1300 } }, 1000), null);  // 손절 -10%: 너무 멂
   assert.equal(waitPlan({ entry: 1000, plan: { stop_price: 990, target_price: 1005 } }, 1000), null);  // 목표가 손절 폭보다 작음
 });
+
+// v154: 대기 작전에 손절·목표가 없을 때(🔢 코드 성안은 늘 0) 회의와 같은 코드 성안 계획 · 서진 기대 수익 · 대기 작전은 늘 승우 결재
+const wPick = (o = {}) => ({ market: 'KRW-XRP', name: '엑스알피', ticker: { price: 1007 }, f: { atrPct: 0.5 }, book: { imbalance: 0.1, spreadPct: 0.02 }, tape: { buyPct: 60 },
+  sf: { ret15m: 0.3, ret5m: 0.1, posIn60mRangePct: 60, value5mVsAvg: 1.2, ret60m: 0.5, m5: { aboveEma20: true, rsi14: 55, atrPct: 0.3 } },
+  sim: { ref: true, scalp: true, stopPct: 0.5, targetPct: 0.85, rtPct: 0.2, knn: { n: 60, ev: 0.12, calN: 0, baseEv: -0.2 }, stopMap: { rows: [{ stop: 0.5, target: 0.85, ev: -0.18 }] } }, ...o });
+test('⚡ 작전 계획이 없으면 코드 성안 계획(🔧 손절 배수 반영)으로 결재 · 대기 작전은 기록이 좋아도 코드가 대신하지 않음', async () => {
+  const { save, load } = await import('../../app/js/store.js');
+  const { blitzPlan } = await import('../../app/js/codecrew.js');
+  const { e } = await engine(1007);
+  const asked = [];
+  e.llm = { ready: true, ask: async q => { asked.push(q); return { json: { decision: 'HOLD', confidence: 40, size_multiplier: 0.25, premortem: '', risk_codes: ['sell_pressure'], risk_evidence: '[K1]', summary: '보류' } }; } };
+  const good = { code: 'BUY', ace: 'BUY', conf: 80, need: 60, probe: false, size: 0.6, codeSize: 0.6 };
+  save('tune', { knobs: { BLITZ: { stopX: 1.25, tgtX: 1 } } });
+  save('aceShadow', [...Array(60).fill(good), ...Array(60).fill({ ...good, via: 'wait' })]);
+  try {
+    const pk = wPick(), exp = blitzPlan(pk, true);
+    assert.ok(Math.abs((1 - exp.stop_price / 1007) * 100 - 0.625) < 0.01, '시완 0.5% × 손절 배수 1.25');
+    assert.equal(await e.scalpGo(wItem(), pk), 'waitno');
+    const ace = asked.filter(q => q.who === 'ACE');
+    assert.equal(ace.length, 1); // 대기 작전 결재는 늘 진짜 승우
+    assert.ok(ace[0].user.includes(`"stop_price":${exp.stop_price},"target_price":${exp.target_price}`), ace[0].user.slice(0, 400));
+    const row = load('aceShadow', []).at(-1);
+    assert.deepEqual([row.via, row.need, row.ace], ['wait', e.needConf(), 'HOLD']);
+  } finally { save('tune', null); save('aceShadow', []); }
+});
+
+test('⚡ 최소 손절 작전(0.5%·0.85%): 비슷한 장면이 비용 빼고 플러스면 서진이 반대 안 해 코드 매수 판정이 나옴 (그림자 기록)', async () => {
+  const { save, load } = await import('../../app/js/store.js');
+  const { e, said } = await engine(1007);
+  e.llm = { ready: true, ask: async () => ({ json: { decision: 'HOLD', confidence: 40, size_multiplier: 0.25, premortem: '', risk_codes: ['sell_pressure'], risk_evidence: '[K1]', summary: '보류' } }) };
+  save('aceShadow', []);
+  try {
+    assert.equal(await e.scalpGo(wItem(), wPick()), 'waitno');
+    assert.ok(said.some(t => /손익 비율 0.93 : 1로 1이 조금 안 되지만/.test(t)), said.join('\n')); // 왕복 0.2(수수료 관문과 같은 비용 · 호가 차이 0.02 포함)
+    assert.equal(load('aceShadow', []).at(-1).code, 'BUY'); // 예전엔 서진 반대로 null (코드 판정 시험이 안 쌓였음)
+    // 비슷한 장면이 마이너스면 예전처럼 반대 → 코드 판정 없음
+    const b = await engine(1007);
+    b.e.llm = e.llm;
+    assert.equal(await b.e.scalpGo(wItem(), wPick({ sim: { ...wPick().sim, knn: { n: 60, ev: -0.1, calN: 0, baseEv: -0.2 } } })), 'waitno');
+    assert.equal(load('aceShadow', []).at(-1).code, null);
+  } finally { save('aceShadow', []); }
+});

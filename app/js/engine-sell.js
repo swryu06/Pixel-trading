@@ -8,7 +8,7 @@ import { snapshot, coinPick, isStable } from './market.js';
 import { simReport, scalpReport } from './simtalk.js';
 import { runReview, activeRules } from './review.js';
 import { runResearch, reflect, reflectReq, scoreNeed, recheckWait, runSellMeeting, waitBase, pct100, riskKo, EXTRA } from './agents.js';
-import { SELL, CHOICES, DECISION_LABEL, kindOf, softSignal, normalize, ACT_SELLS, sellTooEarly, weakSoft, keptTooLong } from './sellmeet.js';
+import { SELL, CHOICES, DECISION_LABEL, kindOf, softSig, softRepeat, holdAlt, normalize, ACT_SELLS, sellTooEarly, weakSoft, keptTooLong } from './sellmeet.js';
 import { bookImbalance } from './ta.js';
 import { phase, toHM, addExtra, endExtra } from './schedule.js';
 import { entryBlock, sizePlan, checkExit, roundTripPct, protectBlock, coinProtect } from './risk.js';
@@ -57,10 +57,16 @@ export const methods = {
     if (now - (pos.softAt || 0) < SELL.softEverySec * 1e3 || now - (pos.lastMeet || 0) < SELL.cooldownMin * 60e3) return null;
     pos.softAt = now;
     const [c1, obs] = await Promise.all([this.api.candles(pos.market, 1, 21).catch(() => []), this.api.orderbook([pos.market]).catch(() => [])]);
-    const sig = softSignal({ pos, px, c1, book: bookImbalance((obs || [])[0]), btcHist: this.btcHist || [], now, upDrop: (this.cfg.upbit !== false ? this.up?.drop(pos.market, now) : null) || (this.cfg.binance !== false && this.bn?.drop(pos.market, now) ? { ...this.bn.drop(pos.market, now), src: '바이낸스' } : null) });
-    if (sig) await this.sellMeeting(pos, sig, px, { c1, book: bookImbalance((obs || [])[0]) });
-    return sig;
+    const book = bookImbalance((obs || [])[0]);
+    const s = softSig({ pos, px, c1, book, btcHist: this.btcHist || [], now, upDrop: (this.cfg.upbit !== false ? this.up?.drop(pos.market, now) : null) || (this.cfg.binance !== false && this.bn?.drop(pos.market, now) ? { ...this.bn.drop(pos.market, now), src: '바이낸스' } : null) });
+    if (!s) return null;
+    // 🔁 지난 회의와 같은 신호 · 거의 같은 가격 · 같은 손절선이면 AI 회의 없이 지난 결정(그대로·손절선만 올림) 유지. 회의 간격도 그대로 (횟수만 셈)
+    if (this.sellMeetOn() && softRepeat(pos, s.type, px, this.lossLock(pos, px))) { pos.lastMeet = now; pos.soft.n = (pos.soft.n || 0) + 1; J.bumpSellSkip('rep'); this.save(); return s.text; }
+    await this.sellMeeting(pos, s.text, px, { c1, book, type: s.type });
+    return s.text;
   },
+  // 🔬 부검 규칙 '손실 중엔 매도 회의로 안 팖'이 켜져 있고 지금 손실(왕복 비용 포함) 중인가
+  lossLock(pos, px) { return this.cfg.autopsy !== false && px < pos.entry * (1 + roundTripPct(this.cfg) / 100) && !!autCheck({}).noMeetLoss; },
   // 매도 회의: sig 는 'target' · 'scalptime' · 약한 신호 문장
   async sellMeeting(pos, sig, px, pre = {}) {
     this.sellBusy ||= new Set();
@@ -72,6 +78,18 @@ export const methods = {
     if (!this.sellMeetOn() || (hard && pos.met[sig])) {
       if (hard) { this.ui.say('WATCH', `${pos.name} ${sigText}. 규칙대로 ${sig === 'target' ? '익절' : '정리'}합니다.`); this.watchNote(pos, px, `규칙대로 ${sig === 'target' ? '익절' : '정리'}`, [`신호: ${sigText}`, `회의 없이 정한 이유: ${!this.sellMeetOn() ? '매도 회의가 꺼져 있거나 AI 예산·키·충전금 문제' : '같은 신호로 이미 회의를 했음'}`]); pos.noteDone = Date.now(); await this.sellOrAsk(pos, sig, px); }
       return null;
+    }
+    // 🔬 손실 중 약한 신호 + 부검 규칙: 회의해도 팔기는 '그대로'로 바뀌므로 AI 안 부르고 코드가 그대로 둠 (손절·시간 규칙에 맡김). 강한 신호(목표가·20분 점검)는 그대로 회의
+    if (!hard && this.lossLock(pos, this.prices[pos.market] || px)) {
+      const p0 = this.prices[pos.market] || px, first = !pos.nml;
+      pos.nml ||= { at: Date.now(), px: p0, code: 1 }; // 부검 비교용: 회의했다면 팔았을 수 있는 값 (처음 막은 값, code: AI 없이 막음)
+      pos.lastMeet = Date.now(); pos.soft = { type: pre.type || null, px: p0, stop: pos.stop, at: Date.now(), act: 'hold', code: 1 };
+      S.append('sellmeets', { at: new Date().toISOString(), market: pos.market, name: pos.name, pid: pos.id, sig: kind, text: sigText, decision: null, act: 'hold', code: 1, px: p0, pnlPct: +((p0 / pos.entry - 1) * 100).toFixed(2), ret20: null, good: null });
+      J.bumpSellSkip('code');
+      if (first) this.ui.say('WATCH', `🔬 ${pos.name} ${sigText}. 손실 중이라 부검 규칙대로 회의 없이 그대로 둡니다 (손절·시간 규칙에 맡김).`);
+      this.watchNote(pos, p0, '그대로 둠 (부검 규칙)', [`신호: ${sigText}`, '손실 중엔 매도 회의로 팔지 않는 부검 규칙이 켜져 있어 AI 회의 없이 그대로 둠 (손절·시간 규칙에 맡김)']);
+      pos.noteDone = Date.now(); this.save();
+      return { act: 'hold', code: true };
     }
     if (hard) pos.met[sig] = true;
     // 🔒 목표가에 닿으면 회의(AI 몇 초) 기다리는 동안 번 돈을 토하지 않게, 손절선부터 목표가 −0.3%로 올려 둠 (코드, 바로)
@@ -103,7 +121,7 @@ export const methods = {
       // 🧪 매도 회의에서 보여 준 교훈도 이 거래 결과로 채점 (지훈·태오·서진·민호 개인 메모 + 같은 코인·상황 교훈)
       const seenL = ls => { pos.lessonIds = [...new Set([...(pos.lessonIds || []), ...ls.map(J.lessonKey)])]; return ls; };
       const common = seenL(J.recall(pos.market, pos.sit || []));
-      { const ss = J.sellMeetStats(); if (ss.sold.n || ss.kept.n) data.record = `지훈 매도 회의 최근 채점 (결정 20분 뒤 가격): 판 결정 ${ss.sold.n}건 · 그 뒤 평균 ${ss.sold.avg ?? '-'}% · 잘함 ${ss.sold.good ?? '-'}% / 들고 간 결정 ${ss.kept.n}건 · 그 뒤 평균 ${ss.kept.avg ?? '-'}% · 잘함 ${ss.kept.good ?? '-'}%${sellTooEarly(ss) && weakSoft(sig) ? ' → 약한 신호(호가 쏠림·수익 반납)에선 팔기 대신 손절선 올리기를 쓰세요 (코드도 팔기를 막음)' : ''}`; }
+      { const ss = J.sellMeetStats(); if (ss.sold.n || ss.kept.n) data.record = `지훈 매도 회의 최근 채점 (실제 경로: 판 결정은 규칙대로 들고 갔다면과, 들고 간 결정은 실제로 판 값과 회의 가격 비교. 그 뒤 평균 = 들고 간 쪽 − 판 쪽): 판 결정 ${ss.sold.n}건 · 그 뒤 평균 ${ss.sold.avg ?? '-'}% · 잘함 ${ss.sold.good ?? '-'}% / 들고 간 결정 ${ss.kept.n}건 · 그 뒤 평균 ${ss.kept.avg ?? '-'}% · 잘함 ${ss.kept.good ?? '-'}%${sellTooEarly(ss) && weakSoft(sig) ? ' → 약한 신호(호가 쏠림·수익 반납)에선 팔기 대신 손절선 올리기를 쓰세요 (코드도 팔기를 막음)' : ''}`; }
       if (common.length) data.lessons = common.map(l => `[${(l.support || 1) >= J.LESSON_FIRM ? '반복 확인' : '참고'}] ${l.outcome}: ${l.text}`);
       const ctx = { cfg: this.cfg, window: toHM(ph.end), minutesLeft: ph.minutesLeft, weights: J.agentStats(), agentLessons: a => seenL(J.agentLessons(a)), agentRules: a => activeRules(a) };
       const io = { say: (a, t) => this.ui.say(a, t), busy: (a, on) => this.ui.busy(a, on) };
@@ -121,9 +139,11 @@ export const methods = {
     // 🔬 부검 규칙: 손실 중엔 약한 신호 매도 회의로 안 팖 (백테스트상 규칙대로 들고 간 쪽이 나았을 때만)
     if (cur && !hard && (a.act === 'sell' || a.act === 'half') && this.cfg.autopsy !== false && nowPx < cur.entry * (1 + roundTripPct(this.cfg) / 100) && autCheck({}).noMeetLoss) {
       cur.nml ||= { at: Date.now(), px: nowPx, ...(a.act === 'half' ? { half: 1 } : {}) }; // 부검 비교용: 회의대로 팔았다면 (처음 막은 값)
-      a = { act: 'hold', note: '🔬 손실 부검 규칙: 손실 중엔 회의로 팔지 않고 손절·시간 규칙에 맡김 (지난 거래 백테스트 통과)' };
+      a = { act: 'hold', want: a.act, note: '🔬 손실 부검 규칙: 손실 중엔 회의로 팔지 않고 손절·시간 규칙에 맡김 (지난 거래 백테스트 통과)' };
     }
-    S.append('sellmeets', { at: new Date().toISOString(), market: pos.market, name: pos.name, sig: kind, text: sigText, decision: dec?.decision || null, act: a.act, ...(a.want ? { want: a.want } : {}), px: nowPx, pnlPct: +((nowPx / pos.entry - 1) * 100).toFixed(2), ret20: null, good: null });
+    // 📏 pid: 실제 경로 채점용 (들고 간 결정은 그 포지션이 실제로 판 값 · 판 결정은 alt: 안 팔았다면 걸었을 규칙으로 1분봉 재시뮬)
+    const alt = cur && ACT_SELLS.has(a.act) ? holdAlt(sig, cur, nowPx, roundTripPct(this.cfg)) : null;
+    S.append('sellmeets', { at: new Date().toISOString(), market: pos.market, name: pos.name, pid: pos.id, sig: kind, text: sigText, decision: dec?.decision || null, act: a.act, ...(a.want ? { want: a.want } : {}), px: nowPx, pnlPct: +((nowPx / pos.entry - 1) * 100).toFixed(2), ...(alt ? { alt } : {}), ret20: null, good: null });
     if (!cur) { this.ui.say('WATCH', `${pos.name}은 회의 중에 이미 정리됐습니다.`); return a; }
     if (dec) this.ui.say('WATCH', `${dec.summary} (결정: ${DECISION_LABEL[dec.decision] || dec.decision}${a.note ? ` → ${a.note}` : ''})`);
     {
@@ -148,6 +168,8 @@ export const methods = {
       this.keepPlan(cur, a, nowPx);
       this.ui.say('WATCH', `${cur.name} ${SELL.moreMin}분만 더 봅니다. 손절선은 ${fmt(a.stop)}원으로 올렸어요. 그때도 +${SCALP.keepPct}% 못 가면 바로 팝니다.`);
     }
+    // 🔁 약한 신호 회의 결과(그대로·손절선만 올림)를 기억: 같은 신호가 거의 같은 가격으로 또 오면 AI 안 부름 (판 결정 뒤·회의 실패는 기억 안 함)
+    if (kind === 'soft' && dec) { if (a.act === 'hold' || a.act === 'stop') cur.soft = { type: pre.type || null, px: nowPx, stop: cur.stop, at: Date.now(), act: a.act }; else delete cur.soft; }
     this.save();
     return a;
   },

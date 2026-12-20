@@ -356,6 +356,7 @@ test('➕ 가진 코인 추가 매수 · ⏱ 타이밍 맛보기', async () => {
   assert.equal(tag, 'timing');
   const pb = e.st.positions.find(p => p.market === 'KRW-B');
   assert.ok(pb && pb.probe); assert.equal(pb.via, 'timing');
+  assert.equal(pb.noCal, true); // v154: 확신은 코드가 채운 기준값 → 확신 보정에서 뺌
   assert.ok(said.some(([a, t]) => a === 'BLITZ' && /타이밍\(바로 위 저항·매도벽\)뿐/.test(t) && /1,004원을 넘으면 나머지/.test(t)));
 });
 
@@ -539,4 +540,41 @@ test('👻 엔진: 부검 규칙에 막힌 매수·안 온 눌림은 유령으�
     assert.equal(pw.sp0, 0.8); assert.ok(pw.tp0 > 0);
     assert.ok((1 - pw.initStop / pw.entry) * 100 > pw.sp0 + 0.1, '실제 손절은 넓힌 값');
   } finally { save('autRules', { active: [] }); save('autGhost', []); }
+});
+
+test('🎯 v154 코드가 기준값으로 채운 확신(noCal)은 확신 기준 보정·승우 채점에서 뺌', () => {
+  const tr = (pct, conf, o = {}) => ({ why: 'stop', pct, pnl: pct * 1000, conf, mode: 'live', holdMin: 20, ...o });
+  const cfg = { mode: 'live', minConfidence: 65 };
+  // 기준값(65)으로 채운 ⏱ 타이밍 맛보기 20건이 손해여도 기준을 올리지 않음 (승우 확신이 아님)
+  save('journal', [...Array(20)].map(() => tr(-0.3, 65, { noCal: true })).concat([...Array(12)].map(() => tr(0.4, 80))));
+  assert.equal(J.confCalib(cfg).need, 65); assert.match(J.confCalib(cfg).why, /거래 12\/30건/);
+  save('journal', [...Array(20)].map(() => tr(-0.3, 65)).concat([...Array(12)].map(() => tr(0.4, 80)))); // 같은 숫자라도 진짜 확신이면 그대로 셈 → 올림
+  assert.equal(J.confCalib(cfg).need, 70);
+  save('journal', []);
+  // 승우 예측 채점(직급)에서도 뺌
+  const p = (hit, o = {}) => ({ src: 'ACE', verdict: 'BUY', conf: 65, hit, ret: hit ? 1 : -1, ...o });
+  const lv = J.levels([...Array(10)].map(() => p(true)).concat([...Array(30)].map(() => p(false, { noCal: true }))));
+  assert.deepEqual([lv.ACE.n, lv.ACE.hit], [10, 100]);
+});
+
+// v154: ⭐ 가산점 꺼짐은 "규칙대로 팔았으면"(xr, 비용 뺌)으로 판단. 1시간 뒤 가격(ret, 비용 전)은 표에만
+test('⭐ 점수대 꺼짐: xr 30건부터 xr 로 (ret 은 보여 주기만) · 기준 근처 xr 보다 못해도 꺼짐 · xr 적으면 예전 ret 시험', () => {
+  const P = (total, ret, xr) => ({ src: 'TEAM', verdict: 'BUY', total, need: 2, ret, ...(xr != null ? { xr } : {}), market: 'KRW-A', at: '', horizonH: 1 });
+  const cfg = { feePct: 0.04, slippagePct: 0.05 };
+  // 1시간 뒤 +0.1%(비용 전)로는 플러스지만 규칙대로 팔면 −0.08% → 꺼짐 (예전엔 켜져 있었음)
+  const rows = [...Array(30)].map(() => P(4, 0.1, -0.08)).concat([...Array(20)].map(() => P(2.5, 0.05, -0.2)));
+  let b = J.scoreBands(cfg, 600, rows);
+  assert.equal(b.strong.avg, 0.1); assert.equal(b.xr.use, true); assert.equal(b.xr.strong.avg, -0.08);
+  assert.equal(b.off, true); assert.match(b.why, /규칙대로 팔았으면 평균 -0\.08%.*마이너스.*자동 꺼짐/);
+  // 플러스여도 기준 근처(통과) 점수대보다 못하면 꺼짐
+  b = J.scoreBands(cfg, 600, [...Array(30)].map(() => P(4, 0.5, 0.05)).concat([...Array(20)].map(() => P(2.5, 0.1, 0.12))));
+  assert.equal(b.off, true); assert.match(b.why, /기준 근처 점수\(0\.12%\)보다 못함/);
+  // 통과 점수대보다 나으면 유지
+  b = J.scoreBands(cfg, 600, [...Array(30)].map(() => P(4, -0.1, 0.2)).concat([...Array(20)].map(() => P(2.5, 0.1, 0.05))));
+  assert.equal(b.off, false); assert.match(b.why, /✓ 높은 점수 후보를 규칙대로 팔았으면 평균 \+0\.2%/);
+  // xr 이 29건뿐이면 예전처럼 1시간 뒤 가격으로 (xr 없는 옛 기록 포함)
+  b = J.scoreBands(cfg, 600, [...Array(29)].map(() => P(4, 0.6, -0.5)).concat([...Array(15)].map(() => P(2.5, 0.1))));
+  assert.equal(b.xr.use, false); assert.equal(b.off, false); assert.match(b.why, /29\/30건 모이면/);
+  // strongOn 도 xr 로
+  save('preds', rows); assert.equal(J.strongOn(cfg), false); save('preds', []);
 });

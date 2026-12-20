@@ -1,7 +1,7 @@
 // 🤖 승우 코드 판정 · 🧊 연패 브레이크 · 💱 지정가 먼저 매수 · 🏃 매도 회의 자동 교정
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { aceCode, aceSkip, aceStats, ACE_CODE } from '../../app/js/acecode.js';
+import { aceCode, aceSkip, aceStats, aceAgree, aceRow, ACE_CODE } from '../../app/js/acecode.js';
 import { strongExit } from '../../app/js/scorelearn.js';
 import { Broker } from '../../app/js/broker.js';
 import { normalize, keptTooLong } from '../../app/js/sellmeet.js';
@@ -23,14 +23,16 @@ test('🤖 분명한 매수 · 분명한 보류 · 애매하면 null', () => {
 
 test('🤖 50건 · 일치 90% 넘어야 대신하고, 5번 중 1번은 진짜 승우', () => {
   const code = { decision: 'BUY' };
-  const mk = (n, ok) => Array.from({ length: n }, (_, i) => ({ code: 'BUY', ace: i < ok ? 'BUY' : 'HOLD' }));
+  // v154: 확신 기준(need)·크기가 남은 기록만 셈 (예전 기록은 따로 시험)
+  const row = ace => ({ code: 'BUY', ace, conf: 70, need: 60, probe: false, size: 0.6, codeSize: 0.6 });
+  const mk = (n, ok) => Array.from({ length: n }, (_, i) => row(i < ok ? 'BUY' : 'HOLD'));
   assert.equal(aceSkip({}, code, mk(49, 49)), false);
   assert.equal(aceSkip({}, code, mk(50, 44)), false); // 88%
   assert.equal(aceSkip({ aceCode: false }, code, mk(50, 50)), false);
   assert.equal(aceSkip({}, null, mk(50, 50)), false);
   const log = mk(50, 50);
   let skips = 0;
-  for (let i = 0; i < ACE_CODE.audit * 4; i++) { const s = aceSkip({}, code, log); if (s) skips++; log.push(s ? { code: 'BUY', ace: null, skip: true } : { code: 'BUY', ace: 'BUY' }); }
+  for (let i = 0; i < ACE_CODE.audit * 4; i++) { const s = aceSkip({}, code, log); if (s) skips++; log.push(s ? { code: 'BUY', ace: null, skip: true } : row('BUY')); }
   assert.equal(skips, ACE_CODE.audit * 4 - 4);
   assert.equal(aceStats(log).skipped, skips);
 });
@@ -419,4 +421,56 @@ test('🧱 매도벽 소진: 벽 가격에서 사는 체결이 많으면 저항 
   assert.ok(tapeScore(m, K).evidence.some(e => /먹히는 중/.test(e)));
   const m2 = tapeOf(ticks.map(t => ({ ...t, trade_price: 100 })), ob, now);
   assert.ok(tapeScore(m2, K).evidence.some(e => /저항/.test(e)));
+});
+
+test('🤖 v154 일치 = 실제로 살 것이 같음 · 매수·보류 따로 · 대기 작전은 늘 승우 · 예전 기록으론 안 켜짐', () => {
+  const B = (o = {}) => ({ code: 'BUY', ace: 'BUY', conf: 70, need: 65, probe: false, size: 0.6, codeSize: 0.6, ...o });
+  const H = (o = {}) => ({ code: 'HOLD', ace: 'HOLD', conf: 40, need: 65, probe: false, size: 0.25, codeSize: 0.25, ...o });
+  const n = (k, f) => Array.from({ length: k }, (_, i) => f(i));
+  // 승우 매수라도 기준 아래(거절)·맛보기(1/4)·크기 차이 큼이면 코드 매수와 다름
+  assert.equal(aceAgree(B()), true);
+  assert.equal(aceAgree(B({ conf: 60 })), false);
+  assert.equal(aceAgree(B({ conf: 60, probe: true })), false);
+  assert.equal(aceAgree(B({ size: 1 })), false);
+  assert.equal(aceAgree(B({ size: 0.85 })), true); // 0.25 차이까지는 같음
+  // 코드 보류: 승우가 기준 한참 아래로 매수라 해도 엔진이 안 사니 같음, 맛보기는 사는 것이라 다름
+  assert.equal(aceAgree(H({ ace: 'BUY', conf: 50 })), true);
+  assert.equal(aceAgree(H({ ace: 'BUY', conf: 60, probe: true })), false);
+  assert.equal(aceAgree({ code: 'BUY', ace: 'BUY', conf: 70 }), null); // 예전 기록: 판단 못 함
+  // 라벨만 보면 100% 일치지만 다 맛보기였던 매수 60건 → 일치 0%, 안 켜짐
+  const probes = n(60, () => B({ conf: 60, probe: true }));
+  assert.equal(aceStats(probes).buy.agree, 0);
+  assert.equal(aceSkip({}, { decision: 'BUY' }, probes), false);
+  // 쉬운 보류 200건이 매수 일치(80%)를 부풀리지 않음 (전체로는 96%)
+  const mixed = [...n(200, () => H()), ...n(50, i => B(i < 40 ? {} : { conf: 50 }))];
+  const s = aceStats(mixed);
+  assert.equal(s.buy.agree, 80); assert.equal(s.hold.agree, 100); assert.equal(s.agree, 96);
+  assert.equal(aceSkip({}, { decision: 'BUY' }, mixed), false);
+  assert.equal(aceSkip({}, { decision: 'HOLD' }, mixed), true); // 보류는 보류 기록으로 따로 (201번째 → 검산 차례 아님)
+  assert.equal(aceSkip({}, { decision: 'BUY' }, [...mixed.slice(0, 200), ...n(49, () => B())]), false); // 매수 기록 49건
+  // 예전 기록(기준·크기 없음) 300건 → 안 켜짐
+  const old = n(300, () => ({ code: 'BUY', ace: 'BUY', conf: 80 }));
+  assert.equal(aceSkip({}, { decision: 'BUY' }, old), false);
+  assert.deepEqual([aceStats(old).n, aceStats(old).old], [0, 300]);
+  // 대기 작전 기록은 회의 셈에 안 들어가고, 대기 작전은 기록이 좋아도 코드가 대신하지 않음
+  const waits = n(60, () => B({ via: 'wait' }));
+  assert.equal(aceStats(waits).n, 0); assert.equal(aceStats(waits, 'wait').buy.n, 60);
+  assert.equal(aceSkip({}, { decision: 'BUY' }, waits), false);
+  const good = n(60, () => B());
+  assert.equal(aceSkip({}, { decision: 'BUY' }, good), true);
+  assert.equal(aceSkip({}, { decision: 'BUY' }, [...good, ...waits], 'wait'), false);
+  assert.equal(aceSkip({}, { decision: 'HOLD' }, n(60, () => H({ via: 'wait' })), 'wait'), false);
+  // ⭐ 빠른 길: 도현 확신이 없어 코드가 대신하지 않음 (따로 세고 비교만)
+  assert.equal(aceSkip({}, { decision: 'HOLD' }, n(60, () => H())), true);
+  assert.equal(aceSkip({}, { decision: 'BUY' }, good, 'fast'), false);
+  assert.equal(aceSkip({}, { decision: 'HOLD' }, n(60, () => H()), 'fast'), false);
+  const fast = n(60, () => B({ via: 'fast' }));
+  assert.equal(aceStats(fast).n, 0); assert.equal(aceStats(fast, 'fast').buy.n, 60);
+  // 기록 한 줄: 규칙 보정 뒤 답 + 이 후보의 기준 + 맛보기 여부 + 크기
+  const r = aceRow({ market: 'KRW-A', code: { decision: 'BUY', confidence: 72, size_multiplier: 0.6 }, a: { decision: 'BUY', confidence: 61, size_multiplier: 0.5 }, need: 65, probeBand: 10, via: 'meet' });
+  assert.deepEqual([r.code, r.ace, r.conf, r.codeConf, r.need, r.probe, r.size, r.codeSize, r.via], ['BUY', 'BUY', 61, 72, 65, true, 0.5, 0.6, 'meet']);
+  assert.equal(aceAgree(r), false);
+  const sk = aceRow({ market: 'KRW-A', code: { decision: 'HOLD', confidence: 50, size_multiplier: 0.25 }, a: { decision: 'HOLD', confidence: 50, size_multiplier: 0.25 }, skip: true, need: 65 });
+  assert.deepEqual([sk.ace, sk.skip, sk.probe], [null, true, false]);
+  assert.equal(aceAgree(sk), null);
 });

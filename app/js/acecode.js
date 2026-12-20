@@ -2,12 +2,17 @@
 //  · 분명한 매수: 도현 판정 BUY + 확신 ≥ 기준 + 리스크 팀 셋 다 찬성 → BUY (확신 = 도현 확신, 크기 = 세 의견 중간값)
 //  · 분명한 보류: 리스크 팀 둘 이상 반대 → HOLD
 //  · 나머지는 애매 → 늘 진짜 승우가 판정
-//  먼저 그림자로 비교만 하다가, 분명한 경우 50번 이상 · 일치 90% 이상이면 분명한 경우는 코드가 판정 (5번 중 1번은 진짜 승우로 검산)
+//  먼저 그림자로 비교만 하다가, 판정 종류(매수·보류)마다 따로 50번 이상 · 일치 90% 이상이면 그 종류만 코드가 판정 (5번 중 1번은 진짜 승우로 검산)
+//  🎯 일치 = 실제로 살 것이 같음: 승우가 매수라 해도 확신이 기준 아래면 엔진이 안 사거나 🧪 맛보기(1/4)로 사니 코드 매수와 다름 · 크기가 0.25 넘게 달라도 다름
+//   그래서 기록마다 확신 기준(need) · 맛보기 여부(probe) · 크기를 남김. 이 칸이 없는 예전 기록은 판단 못 해 셈에서 뺌 (예전 기록으로는 안 켜짐)
+//  ⚡ 대기 작전 결재(via 'wait')는 회의와 따로 세고, 코드가 대신하지 않음 (확신이 아까 회의 값이라 지금 장면의 확신이 아님)
+//  ⭐ 빠른 길(via 'fast')도 따로 세고 늘 진짜 승우: 도현 판정을 건너뛰어 코드가 쓸 확신이 없음 (기준값으로 채우면 근거 없는 확신이 됨)
 import { load, save } from './store.js';
 
-export const ACE_CODE = { minN: 50, agree: 90, audit: 5, keep: 300 };
+export const ACE_CODE = { minN: 50, agree: 90, audit: 5, keep: 300, sizeTol: 0.25 };
 const clamp = (x, a, b) => Math.min(b, Math.max(a, Number(x) || 0));
 const median = xs => { const a = xs.slice().sort((x, y) => x - y); return a.length ? (a.length % 2 ? a[(a.length - 1) / 2] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2) : null; };
+const fin = Number.isFinite;
 
 // z: 도현(ZEN) 판정, views: {AGGR, NEUT, CONS}, needConf: 확신 기준, upMax: 크기 위 한도
 export function aceCode(z, views, needConf, upMax = 1) {
@@ -26,18 +31,44 @@ export function aceCode(z, views, needConf, upMax = 1) {
   return null;
 }
 
-export function aceStats(log = load('aceShadow', [])) {
-  const xs = log.filter(r => r.code && r.ace);
-  const ok = xs.filter(r => r.code === r.ace).length;
-  return { n: xs.length, agree: xs.length ? Math.round(ok / xs.length * 100) : null, buy: xs.filter(r => r.code === 'BUY').length, hold: xs.filter(r => r.code === 'HOLD').length, skipped: log.filter(r => r.skip).length };
+// 그림자 기록 한 줄. a = 실제로 쓸 승우 답 (규칙 보정 · 확신 0~100 · 크기 범위까지 거친 뒤, 코드가 대신했으면 코드 답)
+//  need = 이 후보의 확신 기준 (엔진 매수 직전과 같은 값: ⭐면 완화 포함), probeBand = 맛보기 폭
+export function aceRow({ market, code, a, skip = false, need, probeBand = 0, via = 'meet' }) {
+  const conf = Math.round(Number(a?.confidence) || 0), nd = fin(need) ? need : null;
+  return {
+    market, code: code?.decision || null, ace: skip ? null : a?.decision ?? null, ...(skip ? { skip: true } : {}), conf, codeConf: code?.confidence ?? null,
+    ...(nd != null ? { need: nd, probe: !skip && a?.decision === 'BUY' && conf < nd && probeBand > 0 && conf >= nd - probeBand } : {}),
+    size: fin(a?.size_multiplier) ? a.size_multiplier : null, codeSize: code?.size_multiplier ?? null, via,
+  };
 }
 
-// 코드 판정을 그대로 써도 되나: 켜짐 + 50번 이상 + 일치 90% 이상 + 5번 중 1번은 검산
-export function aceSkip(cfg, code, log = load('aceShadow', [])) {
-  if (!code || cfg?.aceCode === false) return false;
-  const s = aceStats(log);
+// 이 기록에서 코드와 승우가 실제로 살 것이 같았나: true/false. 판단 못 하면 null (승우 답 없음 · 확신 기준이 없는 예전 기록)
+export function aceAgree(r) {
+  if (!r?.code || !r.ace || !fin(r.need) || !fin(r.conf)) return null;
+  const full = r.ace === 'BUY' && r.conf >= r.need, probe = r.ace === 'BUY' && !full && !!r.probe;
+  if (r.code === 'HOLD') return !full && !probe; // 코드 보류 = 안 삼 → 승우도 안 사야 (맛보기도 사는 것)
+  if (r.code === 'BUY') return full && fin(r.size) && fin(r.codeSize) && Math.abs(r.size - r.codeSize) <= ACE_CODE.sizeTol + 1e-9;
+  return null;
+}
+const pathOf = via => r => (r?.via || 'meet') === via; // 회의(meet · via 없는 예전 기록) · ⭐ 빠른 길(fast) · 대기 작전 결재(wait)
+
+// via: 'meet'(회의, 기본) · 'fast' · 'wait'. 판정 종류마다 따로 셈
+export function aceStats(log = load('aceShadow', []), via = 'meet') {
+  const xs = log.filter(pathOf(via));
+  const one = k => { const a = xs.filter(r => r.code === k).map(aceAgree).filter(v => v != null), ok = a.filter(Boolean).length; return { n: a.length, ok, agree: a.length ? Math.round(ok / a.length * 100) : null }; };
+  const buy = one('BUY'), hold = one('HOLD'), n = buy.n + hold.n;
+  return { n, agree: n ? Math.round((buy.ok + hold.ok) / n * 100) : null, buy, hold, skipped: xs.filter(r => r.skip).length, old: xs.filter(r => r.code && r.ace && aceAgree(r) == null).length };
+}
+
+// 코드 판정을 그대로 써도 되나: 켜짐 + 회의 + 같은 종류(매수·보류) 기록 50번 이상 · 일치 90% 이상 + 5번 중 1번은 검산
+//  대기 작전 결재 · ⭐ 빠른 길은 늘 진짜 승우 (기록은 따로 남겨 비교만)
+export function aceSkip(cfg, code, log = load('aceShadow', []), via = 'meet') {
+  if (!code || cfg?.aceCode === false || via !== 'meet') return false;
+  const k = code.decision === 'BUY' ? 'buy' : code.decision === 'HOLD' ? 'hold' : null;
+  if (!k) return false;
+  const s = aceStats(log, via)[k];
   if (s.n < ACE_CODE.minN || s.agree < ACE_CODE.agree) return false;
-  const runs = log.filter(r => r.code).length;
+  const runs = log.filter(pathOf(via)).filter(r => r.code === code.decision).length;
   return (runs + 1) % ACE_CODE.audit !== 0;
 }
 

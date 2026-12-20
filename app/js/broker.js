@@ -83,8 +83,10 @@ export class Broker {
     const it = this._intent(st, { side: 'bid', market, krw, price, posId: plan.posId || null, stopPct: plan.stopPct, targetPct: plan.targetPct, scalp: !!plan.scalp, name: plan.name || '', coinBefore: bal(acc, market.slice(4)), krwBefore: bal(acc, 'KRW') });
     try {
       let r = null;
-      if (this.cfg.limitBuy !== false && this.api.buyLimit) r = await this._limitFirst(market, krw, it);
+      const seen = {}; // 📏 측정용: 지정가 걸 때 읽은 1호가 (조회 추가 없음)
+      if (this.cfg.limitBuy !== false && this.api.buyLimit) r = await this._limitFirst(market, krw, it, seen);
       r ||= await this._marketBuy(market, krw);
+      if (seen.ask > 0 && seen.bid > 0) r.ob = { bid: seen.bid, ask: seen.ask };
       this._done(st, it);
       return r;
     } catch (e) {
@@ -129,12 +131,14 @@ export class Broker {
     return { qty: f.vol, avg: f.funds / f.vol, cost: f.funds + f.fee, fee: f.fee, uuid: o.uuid };
   }
   // 지정가 먼저 시도. 주문을 못 걸면 null (→ 평소처럼 시장가). 걸린 뒤엔 체결된 만큼 + 나머지 시장가를 합쳐 돌려줌
-  async _limitFirst(market, krw, it = null) {
+  //  seen: 읽은 1호가 {ask, bid}를 적어 줌 (📏 체결 순간 호가 차이 측정용)
+  async _limitFirst(market, krw, it = null, seen = null) {
     let o, ask, vol;
     try {
       const [ob] = await this.api.orderbook(market);
       ask = +ob?.orderbook_units?.[0]?.ask_price;
       if (!(ask > 0)) return null;
+      if (seen) Object.assign(seen, { ask, bid: +ob.orderbook_units[0].bid_price || 0 });
       vol = Math.floor(krw / (1 + this.cfg.feePct / 100) / ask * 1e8) / 1e8;
       if (!(vol * ask >= LIMIT_BUY.minKRW)) return null;
     } catch { return null; }

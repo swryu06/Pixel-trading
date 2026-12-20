@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Broker, RECON } from '../../app/js/broker.js';
 import { BithumbError } from '../../app/js/bithumb.js';
+import * as J from '../../app/js/journal.js';
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const netErr = () => new BithumbError(0, '연결하지 못했습니다', 'network');
@@ -290,4 +291,69 @@ test('💾 가상 모드는 예전 그대로: 잔고 조회·주문 기록 없�
   e.api = api;
   await e.balanceCheck(); await e.settleIntents();
   assert.equal(api.calls.length, 0);
+});
+
+// ── 3) 📏 측정만 (판단엔 안 씀): 체결 순간 호가 차이 · 회의→체결 차이 · 빠른 감시 최고가
+test('📏 지정가 걸 때 읽은 1호가를 체결 결과에 붙임 (조회 추가 없음) · 시장가만이면 없음', async () => {
+  const api = liveApi(); let obN = 0; const ob0 = api.orderbook; api.orderbook = async m => { obN++; return ob0(m); };
+  api.onOrder = async () => ({ state: 'done', trades: [{ volume: '99.96', funds: '99960' }], paid_fee: '40' });
+  const f = await new Broker(api, lcfg).buy({}, 'KRW-XRP', 100000, 1000);
+  assert.deepEqual(f.ob, { bid: 999, ask: 1000 }); assert.equal(obN, 1);
+  assert.equal(api.calls.filter(c => ['limit', 'market'].includes(c[0])).length, 1, '주문은 그대로 한 번');
+  const f2 = await new Broker(api, { ...lcfg, limitBuy: false }).buy({}, 'KRW-XRP', 100000, 1000);
+  assert.equal(f2.ob, undefined); assert.equal(obN, 1);
+});
+
+test('📏 체결 측정 계산: 1호가 있으면 체결 순간 호가 차이·중간값 대비 체결, 없으면 회의 때 호가 차이', () => {
+  assert.deepEqual(J.fillMeas({ planPx: 990, spM: 0.3, ob: { bid: 999, ask: 1000 }, avg: 1000, stopPct: 0.5 }), { mid: 999.5, slipMid: 0.05, sp: 0.1, spR: 0.2, planPx: 990, drift: 1.01 });
+  assert.deepEqual(J.fillMeas({ planPx: 1000, spM: 0.04, avg: 997, stopPct: 0.8 }), { sp: 0.04, spR: 0.05, planPx: 1000, drift: -0.3 });
+  assert.equal(J.fillMeas({ avg: 1000, stopPct: 0.5 }), null);
+});
+
+test('📏 회의 가격·호가 차이: 대기 → 포지션 → 거래 · 빠른 감시 최고가는 기록만 (손절선·추적 그대로)', async () => {
+  const { e } = await engine('dry');
+  Object.assign(e.cfg, { capitalKRW: 1e6, maxOpen: 2, maxTradesPerDay: 6, scout: false, btcGuard: false, maxPositionPct: 30, confirmEntry: false, autopsy: false });
+  e.st.day.trades = 0; e.st.day.startEquity = 1e6;
+  e.api = { ticker: async m => [].concat(m).map(x => ({ market: x, trade_price: 1002 })) };
+  const pick = { market: 'KRW-M', name: '엠', ticker: { price: 1000 }, book: { spreadPct: 0.08, imbalance: 0 }, seenAt: Date.now(), sim: { stopPct: 0.8, targetPct: 1.6, atr5: 0.5 }, f: {} };
+  const res = { market: 'KRW-M', name: '엠', decision: 'BUY', regime: 'risk_on', pick, plan: { stop_price: 992, target_price: 1016, size_pct: 100 }, guard: { size_multiplier: 1, premortem: '' }, ace: { confidence: 80 }, zen: { thesis: 't', invalidation: 'i', key_evidence: [] }, debate: [], analysts: {} };
+  assert.equal(await e.propose(res), 'buy');
+  const pos = e.st.positions[0], sp0 = (1 - pos.initStop / pos.entry) * 100;
+  assert.ok(Math.abs(pos.entry - 1002 * 1.0005) < 1e-9);
+  assert.deepEqual(pos.meas, { sp: 0.08, spR: +(0.08 / sp0).toFixed(2), planPx: 1000, drift: 0.25 }, '가상 모드: 회의 때 호가 차이 · 회의 가격 대비 체결');
+  Object.assign(pos, { checked: true, peak: 1003, trailPct: 0.3 });
+  const stop0 = pos.stop;
+  await e.fastCheck(pos, 1010); await e.fastCheck(pos, 1005);
+  assert.equal(pos.wsPeak, 1010); assert.equal(pos.stop, stop0); assert.equal(pos.peak, 1003); assert.equal(pos.maxPx, undefined, '손절선·추적 최고가·5초 최고가는 안 움직임');
+  pos.maxPx = 1006;
+  await e.close(pos, 'trailstop', 1004);
+  const t = J.trades().at(-1);
+  assert.equal(t.pid, pos.id);
+  assert.deepEqual([t.sp, t.spR, t.planPx, t.drift, t.wsPk, t.maxPct, t.mid], [0.08, pos.meas.spR, 1000, 0.25, +((1010 / pos.entry - 1) * 100).toFixed(2), +((1006 / pos.entry - 1) * 100).toFixed(2), undefined]);
+});
+
+test('📏 측정 카드: 기록 있는 거래 10건부터 · 구간별 평균 · 눌림 매수는 회의 가격 차이에서 뺌 · 추적 손절 반납', () => {
+  const mk = o => ({ mode: 'live', pct: 0, stopPct0: 0.8, ...o });
+  assert.equal(J.measureStats('live', Array.from({ length: 9 }, () => mk({ spR: 0.05 }))).show, false);
+  const list = [
+    mk({ spR: 0.05, pct: 0.4 }), mk({ spR: 0.05, pct: 0.2 }), mk({ spR: 0.2, pct: -0.1 }), mk({ spR: 0.4, pct: -0.6 }),
+    mk({ drift: -0.4, pct: -0.5 }), mk({ drift: 0.1, pct: 0.3 }), mk({ drift: 0.4, pct: -0.2 }), mk({ drift: -0.4, px0: 1000, pct: 0.9 }),
+    mk({ wsPk: 1, maxPct: 0.8, entry: 1000, exit: 1005, why: 'trailstop', pct: 0.42 }), mk({ wsPk: 0.5, maxPct: 0.7, entry: 1000, exit: 1004, ran: true, why: 'scalpmax', pct: 0.32 }),
+    mk({ wsPk: 2, maxPct: 1, entry: 1000, exit: 990, why: 'stop', pct: -1 }), // 추적 아님 → 반납에서 뺌
+    { mode: 'dry', spR: 0.05, pct: 5 }, mk({ pct: 3 }), // 다른 모드 · 새 기록 없음
+  ];
+  const ms = J.measureStats('live', list);
+  assert.equal(ms.n, 11); assert.equal(ms.show, true);
+  assert.deepEqual(ms.sp, [{ n: 2, avg: 0.3 }, { n: 1, avg: -0.1 }, { n: 1, avg: -0.6 }]);
+  assert.deepEqual(ms.drift, [{ n: 1, avg: -0.5 }, { n: 1, avg: 0.3 }, { n: 1, avg: -0.2 }]);
+  assert.deepEqual(ms.give, { n: 2, ws: 0.4, tick: 0.3 }, '빠른 감시 최고가 기준 반납 vs 5초 점검 최고가 기준');
+});
+
+test('📏 선발대·가진 코인에 더 사서 평균 단가가 섞이면 첫 체결 측정은 버림', async () => {
+  const { e } = await engine();
+  e.broker = slowBroker([], 1);
+  const s = { id: 's9', market: 'KRW-XRP', name: 'x', qty: 25, entry: 1000, cost: 25000, stop: 993, initStop: 993, target: 1012, openedAt: Date.now(), mode: 'dry', scalp: true, scout: true, meas: { sp: 0.05, planPx: 1000, drift: 0 } };
+  e.st.positions = [s]; topUp(e, s);
+  await e.approve('승인');
+  assert.equal(s.qty, 100); assert.equal(s.meas, undefined);
 });

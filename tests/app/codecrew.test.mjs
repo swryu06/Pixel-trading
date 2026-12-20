@@ -81,3 +81,33 @@ test('리스크 팀(코드): 같은 점검표를 보되 각자 다른 곳을 봐
   // ⭐ 압도적 점수면 민호도 반대 대신 크기만 줄임
   assert.equal(riskTeamCode(bad, true, true).CONS.approve, true);
 });
+
+test('서진(손익 비율 v154): 최소 손절 계획(0.5%·0.85%)은 기대 수익이 플러스면 반대 안 함 · 확실히 나쁜 계획은 그대로 반대', () => {
+  const calm = P({ sf: { ret15m: 0.3, ret5m: 0.1, posIn60mRangePct: 60, value5mVsAvg: 1.2, ret60m: 0.5, m5: { aboveEma20: true, rsi14: 55, atrPct: 0.4 } }, book: { imbalance: 0.1, spreadPct: 0.05 }, tape: { buyPct: 60 } });
+  const plan = { stop_price: 995, target_price: 1008.5 }; // 성안 최소 손절 계획: 손절 0.5% · 목표 0.5×1.7 = 0.85%
+  const sim = (ev, base = -0.18) => ({ knn: { n: 60, ev, calN: 0, baseEv: -0.2 }, stopMap: { rows: [{ stop: 0.5, target: 0.85, ev: base }, { stop: 0.7, target: 1.19, ev: -0.1 }] } });
+  // 왕복 0.18이면 비율 0.99, 수수료 관문과 같은 비용(호가 차이 0.05 포함 0.23)이면 0.85 → 둘 다 0.8~1 구간
+  for (const [rt, rr] of [[0.18, 0.99], [0.23, 0.85]]) {
+    const ok = riskTeamCode({ ...calm, sim: sim(0.12) }, true, false, { plan, rt }).NEUT;
+    assert.equal(ok.approve, true, ok.view);
+    assert.match(ok.view, new RegExp(`손익 비율 ${rr} : 1로 1이 조금 안 되지만`));
+    assert.ok(ok.calc.some(x => /비슷한 장면 60번 \+0.12% .* 비슷한 장면 기준 플러스라 찬성/.test(x)), ok.calc.join('\n'));
+    assert.equal(ok.size_multiplier, 0.5); // 비율이 1 밑이라 크기는 작게
+    // 비슷한 장면이 마이너스·0이거나 근거가 없으면 예전처럼 반대
+    const neg = riskTeamCode({ ...calm, sim: sim(-0.05, 0.3) }, true, false, { plan, rt }).NEUT; // 거리표가 플러스여도 비슷한 장면이 우선
+    assert.equal(neg.approve, false); assert.match(neg.risk_evidence, /기대 수익 -0.05%/);
+    assert.equal(riskTeamCode({ ...calm, sim: sim(0) }, true, false, { plan, rt }).NEUT.approve, false);
+    assert.equal(riskTeamCode(calm, true, false, { plan, rt }).NEUT.approve, false);
+  }
+  // 비슷한 장면이 없으면 3일 거리표에서 손절이 가장 가까운 줄로
+  const noKnn = ev => ({ stopMap: { rows: [{ stop: 0.5, target: 0.85, ev }, { stop: 0.7, target: 1.19, ev: -0.3 }] } });
+  assert.equal(riskTeamCode({ ...calm, sim: noKnn(0.04) }, true, false, { plan, rt: 0.23 }).NEUT.approve, true);
+  assert.equal(riskTeamCode({ ...calm, sim: noKnn(-0.2) }, true, false, { plan, rt: 0.23 }).NEUT.approve, false);
+  // 확실히 나쁜 계획(비율 0.8 미만)은 근거가 플러스여도 반대
+  const bad = riskTeamCode({ ...calm, sim: sim(0.3) }, true, false, { plan: { stop_price: 995, target_price: 1007 }, rt: 0.18 }).NEUT; // (0.7−0.18)÷(0.5+0.18) = 0.76
+  assert.equal(bad.approve, false); assert.match(bad.risk_evidence, /손익 비율 0.76:1/);
+  assert.equal(riskTeamCode({ ...calm, sim: sim(0.3) }, true, false, { plan, rt: 0.3 }).NEUT.approve, false); // 비용 0.3이면 0.69
+  // 비율 1 이상은 예전과 같음 (기대 수익을 안 봄)
+  const fine = riskTeamCode({ ...calm, sim: sim(-0.3) }, true, false, { plan: { stop_price: 994, target_price: 1012 }, rt: 0.18 }).NEUT;
+  assert.equal(fine.approve, true); assert.ok(!fine.calc.some(x => /기대 수익\(비용 뺀 평균\)을 봄/.test(x)));
+});

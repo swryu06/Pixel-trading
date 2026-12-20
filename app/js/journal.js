@@ -2,6 +2,7 @@
 import { load, save, append } from './store.js';
 import { exitWalk, exitWhy, exitStyles } from './analog.js';
 import { ghosts, addGhost } from './autopsy.js';
+import { simTrade } from './backtest.js';
 
 export const trades = () => load('journal', []);
 export const preds = () => load('preds', []);
@@ -152,38 +153,86 @@ export const SCORE5 = { maxH: 2, minMk: 3 };
 
 // 직원 성적표: 애널리스트가 준 방향(오른다/내린다)이 4시간 뒤 맞았는지. 최근 40건 기준.
 export const ANALYSTS = ['NOVA', 'TARO', 'DIANA', 'LEVI', 'VIBE', 'TAPE', 'TARO_CODE']; // TARO_CODE: 민재 코드 점수 그림자 (점수판엔 안 들어감, 적중률 비교용)
-// 📡 매도 회의 채점: 결정 20분 뒤 가격으로 "잘했나". 판 결정은 그 뒤 떨어졌으면(아낀 손실) 잘함, 들고 간 결정은 올랐으면 잘함
+// 📡 매도 회의 채점. 예전(포지션 id 없는 회의): 결정 20분 뒤 가격으로 판 결정은 그 뒤 떨어졌으면, 들고 간 결정은 올랐으면 잘함
+//  pid 있는 회의는 실제 경로로 (20분 뒤 가격은 손절·추적으로 이미 끝난 뒤 값이라 결정을 못 잼). rp = 들고 간 쪽 − 회의 가격에 판 쪽 (%)
+//  · 들고 간 결정(그대로·손절선 올림·더 들고 가기·5분 더 보기): 그 포지션이 실제로 판 값(뒤의 손절·추적까지, 나눠 팔았으면 양으로 평균) vs 회의 가격에 팔았다면 (체결 밀림 뺌)
+//  · 판 결정(전부·절반): 회의 가격 vs 안 팔고 규칙대로 들고 갔다면 (같은 1분봉으로 backtest.simTrade 재시뮬, 회의 때 손절선·추적·보유 분부터)
+//  판 결정은 rp < 0, 들고 간 결정은 rp ≥ 0 이면 잘함. 코드가 막거나 바꾼 회의는 원래 뜻(want)으로 셈. 실제 경로를 못 구하면(기록 없음·봉 지남) 20분 뒤 가격으로
+//  🔬 코드가 AI 없이 정한 행(code)은 채점·성적에서 뺌
 export const SELL_SCORE_MIN = 20;
+export const SELL_RP = { waitH: 24, simH: 3 }; // 실제 경로를 기다리는 최대 시간: 들고 간 결정(거래 기록) · 판 결정(1분봉 200개 안)
 const SELL_ACTS = new Set(['sell', 'half']);
 const RAN_ACTS = new Set(['run', 'more']);
+const soldWant = m => SELL_ACTS.has(m.want || m.act); // 원래 뜻 (코드가 막았거나 바꿨어도)
+const meetVal = m => Number.isFinite(m.rp) ? m.rp : m.ret20;
 export const sellMeets = () => load('sellmeets', []);
-export async function scoreSellMeets(api, now = Date.now()) {
+// 들고 간 결정 뒤 그 포지션이 실제로 판 값 (거래 기록 outs: 나눠 판 [ms, 값, 양], 없으면 마지막 매도 값)
+export function keptExit(t, T) {
+  const fs = (t?.outs || [[Date.parse(t?.at), t?.exit, 1]]).filter(f => f[0] > T && f[1] > 0 && f[2] > 0);
+  const q = fs.reduce((s, f) => s + f[2], 0);
+  return q > 0 ? fs.reduce((s, f) => s + f[1] * f[2], 0) / q : null;
+}
+// 판 결정의 '안 팔았다면': 회의 뒤 첫 1분봉부터 규칙대로. 돌려줌: 결과 | undefined(아직 봉이 모자람) | null(회의 때 봉이 이미 없음)
+export function soldAlt(bars, alt, T) {
+  const start = Math.ceil(T / 60e3) * 60e3;
+  if (!bars?.length || Date.parse(String(bars[0].t).slice(0, 19) + '+09:00') > start) return null;
+  const r = simTrade(bars, alt.e, start, { stopPct: alt.sp, targetPct: alt.tp, rtPct: alt.rt || 0, beR: alt.beR ?? 1, maxMin: alt.mx, from: { ...alt.from, age: (alt.from?.age || 0) + (start - T) / 60e3 } });
+  return r && !r.cut ? r : undefined;
+}
+export async function scoreSellMeets(api, now = Date.now(), cfg = {}) {
   const ms = sellMeets();
-  const due = ms.filter(m => m.ret20 == null && !m.expired && now - Date.parse(m.at) >= SELL_SCORE_MIN * 60e3);
+  const need20 = m => m.ret20 == null && !m.expired, needRp = m => !!m.pid && m.rp === undefined;
+  const due = ms.filter(m => !m.code && (need20(m) || needRp(m)) && now - Date.parse(m.at) >= SELL_SCORE_MIN * 60e3);
   if (!due.length) return 0;
+  const slip = (cfg.slippagePct || 0) / 100, raw = {}, byPid = {};
+  for (const t of trades()) if (t.pid) byPid[t.pid] = t;
+  const candles = mk => (raw[mk] ??= Promise.resolve().then(() => api.candles(mk, 1, 200)).then(cs => cs || [], () => null)); // 코인마다 한 번만 받음 (못 받으면 다음에)
+  const bars = async mk => (await candles(mk))?.map(k => ({ t: String(k.candle_date_time_kst).replace(' ', 'T'), open: +k.opening_price, high: +k.high_price, low: +k.low_price, close: +k.trade_price })).sort((a, b) => a.t < b.t ? -1 : 1);
   let n = 0;
   for (const m of due) {
-    const t = Date.parse(m.at) + SELL_SCORE_MIN * 60e3;
-    if (now - t > 3 * 3600e3) { m.expired = true; continue; } // 1분봉 200개 밖
-    let cs; try { cs = await api.candles(m.market, 1, 200); } catch { continue; }
-    const k = cs.find(c => kstDate(c.candle_date_time_kst).getTime() <= t && kstDate(c.candle_date_time_kst).getTime() > t - 60e3);
-    if (!k || !(m.px > 0)) continue;
-    const ret = (+k.trade_price / m.px - 1) * 100;
-    m.ret20 = +ret.toFixed(2);
-    m.good = SELL_ACTS.has(m.act) ? ret < 0 : ret >= 0; // 판 뒤 떨어졌으면 / 들고 간 뒤 올랐으면
+    const T = Date.parse(m.at), t = T + SELL_SCORE_MIN * 60e3;
+    if (need20(m)) {
+      if (now - t > 3 * 3600e3) m.expired = true; // 1분봉 200개 밖
+      else {
+        const cs = await candles(m.market);
+        const k = cs?.find(c => kstDate(c.candle_date_time_kst).getTime() <= t && kstDate(c.candle_date_time_kst).getTime() > t - 60e3);
+        if (k && m.px > 0) m.ret20 = +((+k.trade_price / m.px - 1) * 100).toFixed(2);
+      }
+    }
+    if (needRp(m)) {
+      let rp; // undefined = 아직 모름
+      if (m.act === 'gone' || !(m.px > 0)) rp = null; // 회의 중 이미 정리됨: 결정이 한 일이 없음
+      else if (!SELL_ACTS.has(m.act)) {
+        const x = byPid[m.pid] ? keptExit(byPid[m.pid], T) : undefined;
+        if (x > 0) rp = +((x / (m.px * (1 - slip)) - 1) * 100).toFixed(2);
+        else if (x === null || now - T > SELL_RP.waitH * 3600e3) rp = null;
+      } else if (!m.alt || now - T > SELL_RP.simH * 3600e3) rp = null;
+      else {
+        const r = soldAlt(await bars(m.market), m.alt, T);
+        if (r) { rp = +((r.px / m.px - 1) * 100).toFixed(2); m.altWhy = r.why; } else if (r === null && (await candles(m.market))) rp = null;
+      }
+      if (rp !== undefined) m.rp = rp;
+    }
+    if (m.good != null || (m.pid && (m.rp === undefined || m.act === 'gone'))) continue; // 실제 경로를 기다리는 중 · 회의 중 정리된 건 안 셈
+    const v = meetVal(m);
+    if (v == null) continue;
+    m.good = m.pid ? (soldWant(m) ? v < 0 : v >= 0) : SELL_ACTS.has(m.act) ? v < 0 : v >= 0; // 판 뒤 떨어졌으면 / 들고 간 뒤 올랐으면 (pid 없는 예전 회의는 예전 규칙)
     n++;
   }
   save('sellmeets', ms);
   return n;
 }
+// 성적: 판 결정 · 들고 간 결정은 원래 뜻으로 나눔 (🧷 약한 신호 팔기 막기 · 🏃 더 들고 가기 막기가 켜져도 막힌 결정이 계속 채점돼 풀릴 수 있게)
 export function sellMeetStats(list = sellMeets()) {
-  const done = list.filter(m => m.good != null);
-  const side = f => { const x = done.filter(f); return { n: x.length, good: x.length ? Math.round(x.filter(m => m.good).length / x.length * 100) : null, avg: x.length ? +(x.reduce((s, m) => s + m.ret20, 0) / x.length).toFixed(2) : null }; };
-  // 🏃 더 들고 가기(목표가 넘어 계속·20분 점검 뒤 5분 더)를 고른 회의: 코드가 팔기로 바꿨어도 '원래 뜻'으로 셈 (20분 뒤 올랐으면 잘한 것)
-  const rx = done.filter(m => RAN_ACTS.has(m.want || m.act));
-  const ran = { n: rx.length, good: rx.length ? Math.round(rx.filter(m => m.ret20 >= 0).length / rx.length * 100) : null, avg: rx.length ? +(rx.reduce((s, m) => s + m.ret20, 0) / rx.length).toFixed(2) : null };
-  return { n: list.length, scored: done.length, all: side(() => true), sold: side(m => SELL_ACTS.has(m.act)), kept: side(m => !SELL_ACTS.has(m.act)), ran };
+  const rows = list.filter(m => !m.code), done = rows.filter(m => m.good != null && meetVal(m) != null);
+  const ok = m => soldWant(m) ? meetVal(m) < 0 : meetVal(m) >= 0;
+  const side = (f, g = ok) => { const x = done.filter(f); return { n: x.length, good: x.length ? Math.round(x.filter(g).length / x.length * 100) : null, avg: x.length ? +(x.reduce((s, m) => s + meetVal(m), 0) / x.length).toFixed(2) : null }; };
+  // 🏃 더 들고 가기(목표가 넘어 계속·20분 점검 뒤 5분 더)를 고른 회의: 코드가 팔기로 바꿨어도 '원래 뜻'으로 셈 (들고 간 쪽이 회의 가격 이상이면 잘한 것)
+  return { n: rows.length, scored: done.length, real: done.filter(m => Number.isFinite(m.rp)).length, all: side(() => true), sold: side(soldWant), kept: side(m => !soldWant(m)), ran: side(m => RAN_ACTS.has(m.want || m.act), m => meetVal(m) >= 0) };
 }
+// 🔁 매도 회의를 안 열고 넘긴 횟수 (AI 0원): rep 같은 약한 신호 반복 · code 손실 중 부검 규칙이라 코드가 그대로 둠
+export const sellSkips = () => load('sellSkip', { rep: 0, code: 0 });
+export function bumpSellSkip(k) { const s = sellSkips(); s[k] = (s[k] || 0) + 1; s.since ||= new Date().toISOString(); save('sellSkip', s); }
 
 export const MUTE = { win: 60 }; // 성적표 적중률 범위 (levels() 와 같음). 적중 낮다고 빼는 기능은 없앰
 export function agentStats(list = preds(), carry = load('weightCarry', null)) {
@@ -232,7 +281,7 @@ export function stats(mode) {
   const ps = preds().filter(p => p.ret != null && !p.expired && p.src !== 'SIM' && !['UP', 'DOWN', 'FLAT'].includes(p.verdict));
   const avg = a => a.length ? +(a.reduce((s, p) => s + p.ret, 0) / a.length).toFixed(2) : null;
   const buys = ps.filter(p => p.verdict === 'BUY'), avoid = ps.filter(p => p.verdict === 'AVOID');
-  const bucket = (lo, hi) => { const b = buys.filter(p => p.conf >= lo && p.conf < hi); return { n: b.length, hit: b.length ? Math.round(b.filter(p => p.hit).length / b.length * 100) : null }; };
+  const bucket = (lo, hi) => { const b = buys.filter(p => !p.noCal && p.conf >= lo && p.conf < hi); return { n: b.length, hit: b.length ? Math.round(b.filter(p => p.hit).length / b.length * 100) : null }; };
   return {
     n: ts.length, winRate: ts.length ? Math.round(wins.length / ts.length * 100) : null,
     pnl: Math.round(gw - gl), pf: gl ? +(gw / gl).toFixed(2) : (gw ? Infinity : null), mdd: Math.round(mdd),
@@ -286,13 +335,40 @@ export function exitStats(mode) {
     .sort((a, b) => b.n - a.n);
 }
 
+// 📏 측정 (판단엔 안 씀): 살 때 호가 차이 · 회의 가격 → 체결가 차이. ob: 지정가 걸 때 읽은 1호가 {bid, ask}
+//  (없으면 회의 때 본 호가 차이 spM). planPx: 회의가 본 가격. stopPct: 처음 손절 폭(%)
+export function fillMeas({ planPx, spM, ob, avg, stopPct }) {
+  const m = {}, ok = ob?.bid > 0 && ob.ask >= ob.bid;
+  const sp = ok ? (ob.ask - ob.bid) / ob.bid * 100 : Number.isFinite(spM) && spM >= 0 ? spM : null;
+  if (ok) { m.mid = (ob.ask + ob.bid) / 2; if (avg > 0) m.slipMid = +((avg / m.mid - 1) * 100).toFixed(3); }
+  if (sp != null) { m.sp = +sp.toFixed(3); if (stopPct > 0) m.spR = +(sp / stopPct).toFixed(2); }
+  if (planPx > 0 && avg > 0) { m.planPx = planPx; m.drift = +((avg / planPx - 1) * 100).toFixed(2); }
+  return Object.keys(m).length ? m : null;
+}
+// 📏 측정 카드: 새 기록(호가 차이 · 회의→체결 차이 · 빠른 감시 최고가)이 있는 거래가 minN건 넘으면 보여 줌
+//  호가 차이 ÷ 손절 폭 · 회의→체결 차이 ÷ 손절 폭(🔬 눌림 매수는 일부러 아래서 사서 뺌) 구간별 평균 수익률(수수료 포함),
+//  추적 손절 · 더 들고 가기 매도의 반납(최고가 − 판 값, 산 값 대비 %): 빠른 감시 최고가 기준 vs 5초 점검 최고가 기준
+export const MEAS = { minN: 10, last: 300, spCut: [0.1, 0.25], driftCut: 0.3 };
+export function measureStats(mode, list = trades()) {
+  const fin = Number.isFinite, ts = list.filter(t => t.mode === mode && fin(t.pct) && (fin(t.spR) || fin(t.drift) || fin(t.wsPk))).slice(-MEAS.last);
+  const g = (xs, f = t => t.pct) => ({ n: xs.length, avg: xs.length ? +(xs.reduce((s, t) => s + f(t), 0) / xs.length).toFixed(2) : null });
+  const [a, b] = MEAS.spCut, c = MEAS.driftCut, sp = ts.filter(t => fin(t.spR));
+  const dr = ts.filter(t => fin(t.drift) && t.stopPct0 > 0 && !t.px0), dR = t => t.drift / t.stopPct0;
+  const tr = ts.filter(t => (t.why === 'trailstop' || t.restWhy === 'trailstop' || t.ran) && fin(t.wsPk) && fin(t.maxPct) && t.entry > 0 && t.exit > 0), ex = t => (t.exit / t.entry - 1) * 100;
+  return { n: ts.length, show: ts.length >= MEAS.minN,
+    sp: [g(sp.filter(t => t.spR < a)), g(sp.filter(t => t.spR >= a && t.spR <= b)), g(sp.filter(t => t.spR > b))],
+    drift: [g(dr.filter(t => dR(t) <= -c)), g(dr.filter(t => Math.abs(dR(t)) < c)), g(dr.filter(t => dR(t) >= c))],
+    give: { n: tr.length, ws: g(tr, t => Math.max(t.wsPk, t.maxPct) - ex(t)).avg, tick: g(tr, t => t.maxPct - ex(t)).avg } };
+}
+
 // 🎯 확신 기준 보정: 이 모드 거래가 30건 넘으면 실제 결과로 기준을 ±5씩 (55~85 안에서)
 //  - 기준 바로 위 구간(기준~+10)이 10건 이상인데 평균 손해 → +5 (그 위 구간도 손해면 +10)
 //  - 맛보기 구간(기준 아래)이 10건 이상 평균 +0.1% 넘고 기준 위 구간도 이익 → -5
+//  - 코드가 기준값으로 채운 확신(noCal: ⏱ 타이밍 맛보기 · 확신이 모자라 기준으로 채운 결재 끝난 작전)은 승우 확신이 아니라 뺌
 export const CALIB = { minTrades: 30, minBucket: 10, step: 5, lo: 55, hi: 85, probeGood: 0.1 };
 export function confCalib(cfg) {
   const base = cfg.minConfidence;
-  const ts = trades().filter(t => t.mode === cfg.mode && Number.isFinite(t.conf));
+  const ts = trades().filter(t => t.mode === cfg.mode && Number.isFinite(t.conf) && !t.noCal);
   const pick = (lo, hi) => { const a = ts.filter(t => t.conf >= lo && t.conf < hi); return { n: a.length, avg: a.length ? +(a.reduce((s, t) => s + (t.pct || 0), 0) / a.length).toFixed(2) : null }; };
   const b = { probe: pick(0, base), mid: pick(base, base + 10), high: pick(base + 10, 101) };
   let adj = 0, why = '';
@@ -366,17 +442,25 @@ export function zenCard(cfg, last = 60) {
 // ⭐ 압도적 점수 가산점: 회의 점수가 기준보다 STRONG.margin 이상 높으면 판정의 증명 책임을 뒤집고(반대하려면 구체적 위험 필요)
 //  승우 확신 기준을 confRelief 만큼 낮춤 (확신 숫자 자체는 안 건드려서 채점은 정직하게).
 //  점수대별 실제 수익을 채점해, 높은 점수가 실제로 더 낫지 않으면 자동으로 꺼짐
-export const STRONG = { margin: 1.5, confRelief: 5, minN: 15 };
-export function scoreBands(cfg, last = 600) {
-  const ps = preds().filter(p => p.src === 'TEAM' && Number.isFinite(p.total) && Number.isFinite(p.need) && p.ret != null && !p.expired).slice(-last);
+//  꺼짐 판단은 "우리 규칙대로 팔았으면"(xr: 손절·목표·20분 점검·60분, 비용 뺌)으로: 실제로 사고파는 방식의 순수익.
+//  1시간 뒤 가격(ret)은 비용 전이라 +0.1%여도 실제론 손해일 수 있어 표에 보여 주기만. xr 이 xrN건 안 되면 예전처럼 ret 으로
+export const STRONG = { margin: 1.5, confRelief: 5, minN: 15, xrN: 30 };
+export function scoreBands(cfg, last = 600, list = preds()) {
+  const ps = list.filter(p => p.src === 'TEAM' && Number.isFinite(p.total) && Number.isFinite(p.need) && p.ret != null && !p.expired).slice(-last);
   const rt = (cfg.feePct + cfg.slippagePct) * 2;
   const row = a => ({ n: a.length, avg: a.length ? +(a.reduce((s, p) => s + p.ret, 0) / a.length).toFixed(2) : null, up: a.length ? Math.round(a.filter(p => p.ret > rt).length / a.length * 100) : null });
-  const b = { weak: row(ps.filter(p => p.total < p.need)), pass: row(ps.filter(p => p.total >= p.need && p.total < p.need + STRONG.margin)), strong: row(ps.filter(p => p.total >= p.need + STRONG.margin)) };
-  const s = b.strong, base = b.pass.n >= STRONG.minN ? b.pass.avg : 0;
+  const isPass = p => p.total >= p.need && p.total < p.need + STRONG.margin, isStrong = p => p.total >= p.need + STRONG.margin;
+  const b = { weak: row(ps.filter(p => p.total < p.need)), pass: row(ps.filter(isPass)), strong: row(ps.filter(isStrong)) };
+  const xp = list.filter(p => p.src === 'TEAM' && Number.isFinite(p.total) && Number.isFinite(p.need) && Number.isFinite(p.xr)).slice(-last);
+  const xrow = a => ({ n: a.length, avg: a.length ? +(a.reduce((s, p) => s + p.xr, 0) / a.length).toFixed(2) : null });
+  const xb = { pass: xrow(xp.filter(isPass)), strong: xrow(xp.filter(isStrong)) }, useX = xb.strong.n >= STRONG.xrN;
+  const s = useX ? xb.strong : b.strong, ps0 = useX ? xb.pass : b.pass, base = ps0.n >= STRONG.minN ? ps0.avg : 0;
   const off = s.n >= STRONG.minN && (s.avg <= 0 || s.avg <= base);
-  const why = s.n < STRONG.minN ? `기준+${STRONG.margin} 이상 점수 ${s.n}/${STRONG.minN}건 (쌓이면 검증)`
-    : off ? `✗ 높은 점수 뒤 평균 ${s.avg}%로 ${s.avg <= 0 ? '마이너스' : `기준 근처 점수(${base}%)보다 못함`} → 가산점 자동 꺼짐`
-    : `✓ 높은 점수 뒤 평균 ${s.avg}% (기준 근처 ${b.pass.avg ?? '—'}%) → 가산점 유지`;
+  const why = useX ? (off ? `✗ 높은 점수 후보를 규칙대로 팔았으면 평균 ${s.avg}% (비용 뺌, ${s.n}건)로 ${s.avg <= 0 ? '마이너스' : `기준 근처 점수(${base}%)보다 못함`} → 가산점 자동 꺼짐`
+    : `✓ 높은 점수 후보를 규칙대로 팔았으면 평균 +${s.avg}% (비용 뺌, ${s.n}건 · 기준 근처 ${ps0.avg ?? '—'}%) → 가산점 유지`)
+    : s.n < STRONG.minN ? `기준+${STRONG.margin} 이상 점수 ${s.n}/${STRONG.minN}건 (쌓이면 검증)`
+    : (off ? `✗ 높은 점수 뒤 평균 ${s.avg}%로 ${s.avg <= 0 ? '마이너스' : `기준 근처 점수(${base}%)보다 못함`} → 가산점 자동 꺼짐`
+      : `✓ 높은 점수 뒤 평균 ${s.avg}% (기준 근처 ${b.pass.avg ?? '—'}%) → 가산점 유지`) + ` · 규칙대로 팔았으면(비용 뺌) ${xb.strong.n}/${STRONG.xrN}건 모이면 그걸로 판단`;
   // 🎯 점수를 믿을 만한가: 기준을 넘은 후보(통과+⭐)가 기준 미달보다 실제로 더 올랐나 + 점수↔수익 상관 (0 근처면 점수가 결과와 무관)
   const above = row(ps.filter(p => p.total >= p.need));
   let r = null;
@@ -388,7 +472,7 @@ export function scoreBands(cfg, last = 600) {
   }
   const w = b.weak, gap = above.n && w.n ? +(above.avg - w.avg).toFixed(2) : null;
   const trust = above.n < 20 || w.n < 20 ? 'few' : gap > 0.1 && (r == null || r > 0.05) ? 'good' : gap < -0.1 ? 'bad' : 'flat';
-  return { ...b, above, r, gap, trust, off, why, n: ps.length };
+  return { ...b, above, r, gap, trust, off, why, n: ps.length, xr: { ...xb, use: useX } };
 }
 export const strongOn = cfg => cfg.strongBonus !== false && !scoreBands(cfg).off;
 
@@ -479,7 +563,7 @@ export const TITLES = ['', '인턴', '사원', '대리', '과장', '부장'];
 export function levels(list = preds()) {
   const out = {};
   for (const a of ['SIM', ...ANALYSTS, 'ZEN', 'ACE']) {
-    const ps = list.filter(p => p.src === a && p.hit != null && !p.expired).slice(-MUTE.win);
+    const ps = list.filter(p => p.src === a && p.hit != null && !p.expired && !p.noCal).slice(-MUTE.win); // noCal: 코드가 기준값으로 채운 확신이라 채점에서 뺌
     const n = ps.length, hit = n ? Math.round(ps.filter(p => p.hit).length / n * 100) : 0;
     const lv = n < 8 ? 1 : 1 + (hit >= 50) + (hit >= 56 && n >= 15) + (hit >= 62 && n >= 25) + (hit >= 68 && n >= 35);
     out[a] = { lv, title: TITLES[lv], hit: n ? hit : null, n };
