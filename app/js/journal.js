@@ -815,7 +815,7 @@ export function tOf(xs) {
   const m = xs.reduce((s, x) => s + x, 0) / n, sd = n > 1 ? Math.sqrt(xs.reduce((s, x) => s + (x - m) ** 2, 0) / (n - 1)) : 0;
   return sd > 0 ? m / (sd / Math.sqrt(n)) : m < 0 ? -Infinity : m > 0 ? Infinity : 0;
 }
-export const ENTRY_LABEL = { meet: '정기 회의', manual: '지금 분석', breakout: '박스 돌파 회의', upbit: '업비트 선행', binance: '바이낸스 선행', listing: '업비트 상장', remeet: '🔁 고득점 재회의', surge: '급등 회의', wait: '눌림 대기 작전', wbreak: '돌파 대기 작전', probe: '🧪 맛보기', timing: '⏱ 타이밍 맛보기', scout: '🚩 선발대', old: '예전 기록' };
+export const ENTRY_LABEL = { meet: '정기 회의', manual: '지금 분석', breakout: '박스 돌파 회의', upbit: '업비트 선행', binance: '바이낸스 선행', listing: '업비트 상장', remeet: '🔁 고득점 재회의', surge: '급등 회의', wait: '눌림 대기 작전', wbreak: '돌파 대기 작전', probe: '🧪 맛보기', timing: '⏱ 타이밍 맛보기', scout: '🚩 선발대', fast: '⚡ 빠른 돌파', old: '예전 기록' };
 const KEEP_ON = new Set(['meet', 'manual', 'old']);
 const isType = (t, k) => k === 'probe' ? !!t.probe : k === 'scout' ? !!t.scout : (t.via || 'old') === k;
 const sinceOf = (k, st) => st[k]?.reset || 0;

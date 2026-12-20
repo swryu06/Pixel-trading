@@ -836,6 +836,13 @@ export function waitOf(price, out, by, now = Date.now(), scalp = false) {
   if (dropPct > maxDrop || dropPct < (scalp ? 0.1 : 0.2)) return null;
   return { ...waitBase(out, w, p, by, now, scalp), dropPct: +dropPct.toFixed(2) };
 }
+// ⏳ 대기 작전 채점용 (waitscore): 그 값에 산다면 손절·목표 % (도착 때 성안 계획이 없으면 쓰는 코드 계획 blitzPlan 과 같음) · 회의 때 호가 차이 %
+export function waitPP(pick, w) {
+  try {
+    const b = blitzPlan({ ...pick, ticker: { ...pick.ticker, price: w } }, true), s = (1 - b.stop_price / w) * 100, g = (b.target_price / w - 1) * 100, sp = pick.book?.spreadPct;
+    return s > 0 && g > 0 ? { pp: [+s.toFixed(3), +g.toFixed(3), ...(Number.isFinite(sp) ? [+sp.toFixed(3)] : [])] } : {};
+  } catch { return {}; }
+}
 export function waitBase(out, w, p, by, now, scalp) {
   const atr = scalp ? (out.pick?.sf?.m5?.atrPct || out.pick?.sim?.atr5 || 0.4) : (out.pick?.f?.atrPct || 1);
   const item = r => (r?.items || []).find(i => i.market === out.market) || null;
@@ -846,6 +853,7 @@ export function waitBase(out, w, p, by, now, scalp) {
     market: out.market, name: out.name, entry: +w.toPrecision(8), ref: p, atrPct: atr, by, kind: 'dip', scalp: !!scalp,
     setAt: now, expiresAt: now + (scalp ? SCALP.waitMin : WAIT_MIN) * 60e3, regime: out.regime,
     ...(scalp ? { conf: out.ace?.confidence ?? out.zen?.conviction ?? null, guardMult: out.guardMult ?? null, ...(Number.isFinite(tot) ? { meetTotal: tot } : {}), ...(out.sizeX ? { sizeX: out.sizeX } : {}) } : {}),
+    ...(scalp && out.pick?.ticker && w > 0 ? waitPP(out.pick, w) : {}), // ⏳ pp: 대기 작전 채점용 손절·목표 %·호가 차이
     zen: out.zen && { thesis: out.zen.thesis, invalidation: out.zen.invalidation, key_evidence: out.zen.key_evidence, conviction: out.zen.conviction, summary: out.zen.summary },
     bull: (out.debate || []).filter(d => d.who === 'BULL').map(d => d.text).pop() || '',
     bear: (out.debate || []).filter(d => d.who === 'BEAR').map(d => d.text).pop() || '',

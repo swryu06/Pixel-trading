@@ -303,12 +303,11 @@ export const methods = {
     }
     return out;
   },
-  // 박스 돌파 감시: 지난 스캔 코인 중 가격이 1시간 박스 위로 올라간 코인 + 최근 1시간 돈이 몰리며 10분 새 1% 넘게 오른 코인을
-  // 새 5분봉으로 확인 (1분에 최대 HOT.checks개). 같은 코인은 30분에 한 번. 지난 회의 3분 뒤부터, 앞당긴 회의끼리 5분 간격
-  async breakouts(now = Date.now()) {
+  // 박스 돌파 후보 (요청 0 · breakouts 의 앞부분 그대로): 지난 스캔 코인 중 박스 위 + 거래대금 상위 20개 중 10분 새 +1% (30분 안 확인한 코인 뺌) → 많이 오른 순
+  //  🎯 놓친 급등 진단도 바쁜 동안 같은 후보를 기록에만 씀 (surgeBusy)
+  boPre(now = Date.now()) {
     const w = this.st.watch, h = this.polls || [];
-    if (!h.length || this.down || this.block(this.ph())) return null;
-    if (now - this.st.lastCycle < 3 * 60e3 || now - (this.st.lastEarly || 0) < 5 * 60e3) return null;
+    if (!h.length) return [];
     const px = h.at(-1).px, ago = h.find(p => now - p.at <= 11 * 60e3)?.px || {};
     const seen = (this.boSeen ||= {});
     const fresh = m => !(now - (seen[m] || 0) < 30 * 60e3);
@@ -319,7 +318,15 @@ export const methods = {
       const hot = Object.entries(hv).sort((a, b) => b[1] - a[1]).slice(0, 20).map(([m]) => m);
       for (const m of hot) if (!inW.has(m) && fresh(m) && ago[m] && px[m] / ago[m] >= 1.01) cand.push({ m, name: this.names?.[m] || m.slice(4), r: px[m] / ago[m] });
     }
-    cand.sort((a, b) => b.r - a.r);
+    return cand.sort((a, b) => b.r - a.r);
+  },
+  // 박스 돌파 감시: 지난 스캔 코인 중 가격이 1시간 박스 위로 올라간 코인 + 최근 1시간 돈이 몰리며 10분 새 1% 넘게 오른 코인을
+  // 새 5분봉으로 확인 (1분에 최대 HOT.checks개). 같은 코인은 30분에 한 번. 지난 회의 3분 뒤부터, 앞당긴 회의끼리 5분 간격
+  async breakouts(now = Date.now()) {
+    const h = this.polls || [];
+    if (!h.length || this.down || this.block(this.ph())) return null;
+    if (now - this.st.lastCycle < 3 * 60e3 || now - (this.st.lastEarly || 0) < 5 * 60e3) return null;
+    const px = h.at(-1).px, seen = (this.boSeen ||= {}), cand = this.boPre(now);
     for (const c of cand.slice(0, HOT.checks)) {
       const bars = normCandles(await this.api.candles(c.m, 5, 40));
       const bo = breakoutNow(bars, px[c.m]);

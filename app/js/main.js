@@ -27,6 +27,7 @@ import { upGateStats, TAG_KO, spreadMaxOf, gateLimits, UPGATE } from './upgate.j
 import { wideOff, wideOffWhy, WIDE } from './upgate.js'; // 📡 넓힌 선행 감시
 import { confirmStats, confirmOff, beTune, CONFIRM } from './entry.js';
 import { chaseStats, chaseGate, CHASE } from './entry.js'; // 🪝 추격 매수 → 눌림 대기
+import { waitStats, waitTune, WS } from './waitscore.js'; // ⏳ 대기 작전 채점 + 깊이 자동 조정
 import { beTuneFor, bePlusGate } from './entry.js'; // 🛟 BE+ 정직한 본전선
 import { sprGate, driftGate, driftStats, DRIFT, SPR } from './entry.js'; // 📏 호가÷손절 막기 · ⏱ 회의 중 오른 코인 기다리기
 import { duelStats } from './duel.js';
@@ -39,6 +40,8 @@ import { ChartView, chartCoins, UNITS, IND, IND_DEF } from './chart.js';
 import { simViewOf, drawSimChart, simViewLines } from './simview.js';
 import { autLog, autRules, ledger, CAUSE_KO, AUT, ghostStat, HONEST } from './autopsy.js';
 import { gateState, GATE } from './meetgate.js'; // 🚪 회의 문턱 줄
+import { FAST, fastLog, fastStats, fastGate } from './fastlane.js'; // ⚡ 빠른 돌파
+import { surgeStats, tagKo, CAT, SD, sdDrops } from './surgediag.js'; // 🎯 놓친 급등 진단 (측정만)
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -159,7 +162,7 @@ function popNext() {
   const box = $('#overlay'); if (!box) { popQ.length = 0; return; }
   const sign = v => (v > 0 ? '+' : '') + v;
   const win = o.kind !== 'buy' && o.kind !== 'nope' && o.pnl >= 0;
-  const [big, color] = o.kind === 'nope' ? ['✋ PASS', '#9aa4b2'] : o.kind === 'buy' ? [o.tag === 'scout' ? '🚩 GO!' : o.tag === 'add' ? '➕ MORE!' : 'BUY!', '#5ad1ff']
+  const [big, color] = o.kind === 'nope' ? ['✋ PASS', '#9aa4b2'] : o.kind === 'buy' ? [o.tag === 'scout' ? '🚩 GO!' : o.tag === 'fast' ? '⚡ GO!' : o.tag === 'add' ? '➕ MORE!' : 'BUY!', '#5ad1ff']
     : o.kind === 'part' ? ['💰 BONUS!', '#ffd23f'] : win ? ['WIN!', '#ff5a5a'] : ['LOSE…', '#6b8cff'];
   const sub = o.kind === 'nope' ? `도현 ${o.verdict}${o.conf != null ? ` · 확신 ${o.conf}` : ''}${o.why ? ` · ${o.why}` : ''}${o.score ? ` · ${o.score}` : ''}` : o.kind === 'buy' ? `${won(o.krw)}원 · 손절 −${o.stopPct}% · 목표 +${o.targetPct}%`
     : `${o.pct != null ? sign(o.pct) + '% · ' : ''}${sign(won(o.pnl))}원${o.why ? ` · ${o.why}` : ''}`;
@@ -184,6 +187,39 @@ function chaseHtml(c = engine.cfg) {
   const tb = s.n ? `<table class="sb"><tr><th>깊이</th><th>바로 샀다면</th><th>기다렸다면</th><th>차이</th><th>체결</th></tr>${s.rows.map(r => `<tr${g.on && r.f === g.f ? ' style="font-weight:bold"' : ''}><td>손절×${r.f}</td><td class="${signCls(s.now)}">${cv(s.now)}</td><td class="${signCls(r.w)}">${cv(r.w)}</td><td class="${signCls(r.d)}">${cv(r.d)}</td><td>${r.fill}%</td></tr>`).join('')}</table>`
     : `<p class="empty">아직 채점된 추격 매수가 없습니다${s.wait ? ` (채점 대기 ${s.wait}건)` : ''}. 75분 뒤 채점해요.</p>`;
   return tb + `<p class="note">추격 매수 ${s.n + s.wait}건 (채점 ${s.n}): 기다려서 삼 ${s.buy} · 안 와서 안 삼 ${s.miss} · 그림자 ${s.shadow}<br>${state}</p>`;
+}
+function waitHtml(c = engine.cfg) { // ⏳ 대기 작전 채점 카드: 몇 건 · 가격 옴/안 옴 · 눌림(바로·절반·끝까지·실제) · 돌파(바로·넘으면) 평균 (비용 뺌) · 지금 깊이 + 이유
+  const s = waitStats(), g = waitTune(c), cv = v => (v == null ? '—' : (v > 0 ? '+' : '') + v + '%'), td = v => `<td class="${signCls(v)}">${cv(v)}</td>`;
+  const dep = `<b>${g.on ? '절반 깊이' : '끝까지 (예전대로)'}</b> · ${esc(g.why)}`;
+  if (!s.n) return `<p class="empty">아직 대기 작전 기록이 없습니다. 작전이 끝나고 ${WS.scoreMin}분 뒤 채점해요.</p><p class="note">지금 깊이: ${dep}</p>`;
+  const tb = (s.dip.n ? `<table class="sb"><tr><th>눌림 ${s.dip.n}건</th><th>바로</th><th>절반</th><th>끝까지</th><th>실제</th></tr><tr><td>평균</td>${td(s.dip.now)}${td(s.dip.half)}${td(s.dip.full)}${td(s.dip.real)}</tr></table>` : '')
+    + (s.bo.n ? `<table class="sb"><tr><th>돌파 ${s.bo.n}건</th><th>바로</th><th>넘으면</th><th>실제</th></tr><tr><td>평균</td>${td(s.bo.now)}${td(s.bo.full)}${td(s.bo.real)}</tr></table>` : '')
+    || `<p class="empty">아직 채점된 작전이 없습니다${s.wait ? ` (채점 대기 ${s.wait}건)` : ''}.</p>`;
+  return tb + `<p class="note">작전 ${s.n}건: 가격 옴 ${s.came} (산 것 ${s.buy}) · 안 옴 ${s.exp} · 칼날·반등 없음·추격 ${s.cut}${s.open ? ` · 진행 중 ${s.open}` : ''}${s.wait ? ` · 채점 대기 ${s.wait}` : ''}${s.link ? ` · ⏱ 작전 ${s.link}건은 ⏱ 짝으로 채점` : ''}<br>바로는 참고만 (회의가 기다리라 한 작전을 바로 사기로는 안 바꿈)<br>지금 깊이: ${dep}</p>`;
+}
+// ⚡ 빠른 돌파 카드: 그림자(묶음) 평균 · 12시간 칸 t · 앞뒤 · 실제 빠른 매수 · 일반 길 비교 · 상태(그림자만/확인 중/켜짐/쉬는 중) + 이유
+function fastHtml(c = engine.cfg) {
+  if (c.fastLane === false) return '<p class="note">⚙에서 꺼짐: 감시도 기록도 안 합니다 (예전대로).</p>';
+  const md = c.mode === 'live' ? 'live' : c.mode === 'hand' ? 'hand' : 'dry', g = fastGate(c), s = fastStats(fastLog(), J.trades(), md), T = s.T;
+  const cv = v => (v == null ? '—' : (v > 0 ? '+' : '') + v + '%'), off = S.load('entryOff', {}).fast;
+  const dt = ms => new Date(ms).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', hourCycle: 'h23' });
+  const state = g.on && off?.until > Date.now() ? `⛔ 쉬는 중: 실제 빠른 매수가 ${esc(off.why)}라 ${dt(off.until)}까지 (그림자는 계속)`
+    : g.s === 'on' ? `✓ 켜짐: ${esc(g.why)}` : g.s === 'cand' ? `🔎 확인 중: ${esc(g.why)}` : g.s === 'off' ? `꺼짐: ${esc(g.why)}` : `👻 그림자만: ${esc(g.why)}`;
+  if (!s.n) return `<p class="empty">아직 빠른 돌파 신호가 없습니다. 박스 위로 막 넘고 거래대금이 ${FAST.valX}배↑인 코인이 나오면 그림자로 기록하고 ${FAST.scoreMin}분 뒤 채점해요.</p><p class="note">${state}</p>`;
+  const nb = s.nb.n ? `<br>일반 길(회의 등)도 15분 안에 산 ${s.nb.n}건: 실제 ${cv(s.nb.avg)} · 같은 신호 그림자 ${cv(s.nb.ghost)}` : '';
+  return `<div class="grid3"><div><span>그림자 (비용 뺌)</span><b class="${signCls(T.mean)}">${cv(T.mean)}</b><span>${s.sc}건 · ${T.n}묶음 · 승률 ${s.win ?? '—'}%</span></div><div><span>12시간 칸 t</span><b>${T.t ?? '—'}</b><span>칸 ${T.m}개 · 앞 ${cv(T.h1)} · 뒤 ${cv(T.h2)}</span></div><div><span>실제 빠른 매수</span><b class="${signCls(s.live.avg)}">${cv(s.live.avg)}</b><span>${s.live.n}건</span></div></div>`
+    + `<p class="note">신호 ${s.n}건 (채점 ${s.sc}${s.wait ? ` · 대기 ${s.wait}` : ''}) · 빠른 길로 산 신호 ${s.buys}${nb}<br>${state}</p>`;
+}
+function surgeHtml() { // 🎯 놓친 급등 카드: 곳마다 건수 · 비율 · 그때 샀다면(비용 뺌) · 실제(산 것) + 한 줄 + 바닥에서(불가능 · 참고) → { head, body }
+  const s = surgeStats(), cv = v => (v == null ? '—' : (v > 0 ? '+' : '') + v + '%'), td = v => `<td class="${signCls(v)}">${cv(v)}</td>`;
+  const head = s.n ? `(최근 ${s.n}건)` : '';
+  if (!s.n) return { head, body: `<p class="empty">아직 나눈 급등이 없습니다. 5분 저점보다 ${SD.upPct}%↑ 오른 코인을 기록하고 ${SD.scoreMin}분 뒤 어디서 놓쳤는지 나눠요.${s.wait ? ` (기록 ${s.wait}건 · 나누기 대기)` : ''}</p>` };
+  const tg = r => r.tags.map(([g, n]) => `${esc(tagKo(r.c, g, riskKo))} ${n}`).join(' · ') + (r.fd != null ? `${r.tags.length ? ' · ' : ''}평균 ${r.fd}분 늦게` : '');
+  const tb = `<table class="sb"><tr><th>어디서</th><th>건</th><th>비율</th><th>그때 샀다면</th><th>실제</th></tr>${s.rows.map(r => `<tr><td>${CAT[r.c]}${r.tags.length || r.fd != null ? `<br><small>${tg(r)}</small>` : ''}</td><td>${r.n}</td><td>${r.share}%</td>${td(r.net)}<td class="${signCls(r.real)}">${r.rN ? `${cv(r.real)}<br><small>${r.rN}건</small>` : r.bN ? `<small>보유 중 ${r.bN}</small>` : '—'}</td></tr>`).join('')}</table>`;
+  const a = s.all, top = s.top;
+  const say = top ? `급등 ${s.n}건 중 가장 많이 놓친 곳은 '${CAT[top.c]}'(${top.share}%)예요${top.tags[0] ? ` · 주로 ${esc(tagKo(top.c, top.tags[0][0], riskKo))}` : ''}.` : `급등 ${s.n}건 모두 샀어요.`;
+  const verdict = !a.n ? '' : a.net > 0 && a.t >= 2 && a.h1 > 0 && a.h2 > 0 ? ' → 감지한 순간 사도 비용 빼고 남았어요' : a.net <= 0 ? ' → 감지한 순간 사도 비용을 못 넘어요 (빨리 사기만으론 안 됨)' : ' → 아직 확실하지 않아요';
+  return { head, body: tb + `<p class="note">${say}<br>그때(처음 +${SD.upPct}% 본 1분 시세) 매도호가로 ⚡ 계획대로 샀다면 ${a.n}건 평균 ${cv(a.net)} (비용 뺌) · 3시간 칸 ${a.m}개 t ${a.t ?? '—'} · 앞 ${cv(a.h1)} · 뒤 ${cv(a.h2)}${verdict}<br>바닥(5분 저점)에서 샀다면 ${cv(s.floor.net)} — 지나고 나서야 아는 값이라 실제로는 불가능 (참고만)<br>측정만: 매매는 안 바뀜${s.wait ? ` · 나누기 대기 ${s.wait}건` : ''}${sdDrops() ? ` · 급등이 몰려 못 적음 ${sdDrops()}건 (24시간)` : ''}</p>` };
 }
 function wideLine(kk) { // 📡 🚧 카드: 소스마다 감시 개수 · 넓힌 코인 · 넓힌 감시 신호 결과 (아래 표와 같은 계산: 30분 뒤 − 호가 · 호가·비용 빼고 남은 비율)
   if (kk !== 'upbit' && kk !== 'binance') return '';
@@ -762,6 +798,9 @@ function renderRecord() {
     + `<p class="note">${cof?.until ? `⛔ ${esc(cof.why)} → ${new Date(cof.until).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', hourCycle: 'h23' })}까지 바로 사기` : cs.n < CONFIRM.minN ? `채점 ${cs.n}/${CONFIRM.minN}건 · 힘이 확실해서 확인 없이 산 것 ${cs.skipped}건` : cs.diff >= 0 ? '✓ 확인 매수가 바로 사기보다 나아요.' : '다음 판단 때 쉼'}</p>`
     + `<h3>🛟 본전 보호 시점: 지금 ${bt.r}R</h3><table class="sb"><tr><th>시점</th><th>평균</th><th>승률</th></tr>${bt.rows.map(x => `<tr${x.r === bt.r ? ' style="font-weight:bold"' : ''}><td>${x.r}R${x.r === 1 ? ' (예전)' : ''}</td><td class="${signCls(x.avg)}">${bt.n ? cav(x.avg) : '—'}</td><td>${bt.n ? x.win + '%' : '—'}</td></tr>`).join('')}</table><p class="note">${esc(bt.why)} (최근 ${bt.n}건을 1분봉으로 다시 돌린 값)</p>` + bePlusHtml();
   $('#chasecard').innerHTML = chaseHtml(); // 🪝
+  $('#waitscorecard').innerHTML = waitHtml(); // ⏳ 대기 작전 채점
+  $('#fastcard').innerHTML = fastHtml(); // ⚡ 빠른 돌파
+  { const sh = surgeHtml(); $('#surgecard').innerHTML = sh.body; $('#surgen').textContent = sh.head; } // 🎯 놓친 급등
   const ts0 = tuneState(), tradeN = J.trades().filter(t => t.mode !== 'hand').length, left = Math.max(0, TUNE.every - (tradeN - (ts0.lastN || 0)));
   $('#tunecard').innerHTML = knobTable(ts0).map(g => `<h3>${esc(g.name)}</h3><table class="sb"><tr><th>기준</th><th>지금</th><th>처음</th></tr>${g.rows.map(r => `<tr${r.v !== r.def ? ' style="font-weight:bold"' : ''}><td>${esc(r.label)}</td><td>${r.v}${r.v !== r.def ? ' 🔧' : ''}</td><td class="muted">${r.def}</td></tr>`).join('')}</table>`).join('')
     + (ts0.last?.length ? `<p class="note">마지막 확인 ${esc(new Date(Date.parse(ts0.lastAt) + 9 * 3600e3).toISOString().slice(5, 16).replace('T', ' '))}<br>${ts0.last.map(x => `${esc(WHO_KO[x.who] || x.who)}: ${esc(x.why)}`).join('<br>')}</p>` : '')
@@ -920,7 +959,9 @@ function fillForm() {
   f.elements.simGate.value = String(c.simGate !== false);
   for (const k of ['sprSkip', 'driftWait']) f.elements[k].value = String(c[k] !== false); // 📏 호가÷손절 막기 · ⏱ 회의 중 오른 코인 기다리기
   f.elements.chaseWait.value = String(c.chaseWait !== false); // 🪝 추격 매수는 눌림 기다리기
+  f.elements.waitTune.value = String(c.waitTune !== false); // ⏳ 대기 가격 자동 조정
   f.elements.wideWatch.value = String(c.wideWatch !== false); // 📡 선행 신호 감시 넓히기
+  f.elements.fastLane.value = String(c.fastLane !== false); // ⚡ 빠른 돌파 매수
   f.elements.bePlus.value = String(c.bePlus !== false); // 🛟 BE+
   f.elements.ghostCost.value = String(c.ghostCost !== false); // 👻 유령 실제 비용
   f.elements.exitPick.value = String(c.exitPick !== false); // 📐 모든 매수 매도 방식
@@ -964,7 +1005,9 @@ $('#settings').onsubmit = ev => {
   c.simGate = f.elements.simGate.value !== 'false';
   for (const k of ['sprSkip', 'driftWait']) c[k] = f.elements[k].value !== 'false'; // 📏 · ⏱
   c.chaseWait = f.elements.chaseWait.value !== 'false'; // 🪝
+  c.waitTune = f.elements.waitTune.value !== 'false'; // ⏳
   c.wideWatch = f.elements.wideWatch.value !== 'false'; // 📡
+  c.fastLane = f.elements.fastLane.value !== 'false'; // ⚡
   c.bePlus = f.elements.bePlus.value !== 'false'; // 🛟 BE+
   c.ghostCost = f.elements.ghostCost.value !== 'false'; // 👻 유령 실제 비용
   c.exitPick = f.elements.exitPick.value !== 'false'; // 📐 모든 매수 매도 방식

@@ -32,6 +32,7 @@ import { upGateCheck, logUpGate, dueUpGate, scoreUpGateOne, reasonTag, gateLimit
 import { scalpFeatures } from './ta.js';
 import { runTune, exitSims, exitSimFor, saveExitSim, knOf, WHO_KO } from './tune.js';
 import { duelOf, logDuel, duelDue, scoreDuel, saveDuel } from './duel.js';
+import { WS, waitDue, waitTo, scoreWait, saveWaitScore, waitTune } from './waitscore.js'; // ⏳ 대기 작전 채점 + 깊이 자동 조정
 import { MIN_HOLD_MIN, PROBE_MULT, ADD, TIMING, REFLECT_POLL_MS, BOUNCE, bounceNeed, bounceStep, CREDIT, CALM, calmOf, NO_AGAIN_MIN, recentlyNo, waitPlan, timingOnly, HOT, LATE, BO_BAD_MULT, SCOUT, BTC_GUARD, BREAKER_WORD, CAUSE_WORD, uid, scalpMult, MODE_LABEL, EXIT_LABEL, unchanged, WAIT_MAX } from './engine-rules.js';
 
 export const methods = {
@@ -124,6 +125,8 @@ export const methods = {
       const bars = normCandles(await this.api.candles(e.m, 1, 200, kstTo(Math.min(now, e.at + 130 * 60e3))));
       saveChaseScore(e.at, e.m, scoreChase(e, bars, rt, dB));
     }
+    await this.waitScore(now, rt, dB, dd.length || cd.length); // ⏳ 대기 작전 짝 채점
+    await this.surgeScore(now).catch(() => {}); // 🎯 놓친 급등 나누기 · 그때 샀다면 (측정만 · 1분봉 최대 3번)
     for (const d of duelDue(now).slice(0, 3)) {
       const cache = {}, to = kstTo(Math.min(now, d.at + 130 * 60e3));
       for (const m of new Set([d.top, d.ai].filter(Boolean))) cache[m] = normCandles(await this.api.candles(m, 1, 200, to));
@@ -148,6 +151,22 @@ export const methods = {
     const bg = bePlusGate(this.cfg, tl, beSims(), now);
     if (this.bpOn != null && bg.on !== this.bpOn) this.ui.say('SIM', `🛟 정직한 본전선(BE+) ${bg.on ? '켬' : '끔'}: ${bg.why}`);
     this.bpOn = bg.on;
+  },
+  // ⏳ 대기 작전 짝 채점 (끝나고 65분 뒤 · 3개씩): 바로 샀다면 vs 절반·끝까지 기다렸다면 (같은 1분봉 · 🪝 짝과 같은 재시뮬·실제 비용·보정)
+  //  하나가 실패해도 나머지 채점은 계속 · ⏳ 깊이 자동 조정이 켜지거나 꺼지면 한 줄
+  async waitScore(now, rt, dB, haveB) {
+    const wd = waitDue(now).slice(0, WS.perRun);
+    if (!wd.length) return 0;
+    const md = this.cfg.mode === 'live' ? 'live' : this.cfg.mode === 'hand' ? 'hand' : 'dry';
+    const bias = haveB ? dB : costBias(J.trades().filter(t => (t.mode || 'dry') === md), rt, { fee2: 2 * this.cfg.feePct, rtOf: (m, sp) => J.roundTrip(this.cfg, m, sp) });
+    let n = 0;
+    for (const e of wd) {
+      try { saveWaitScore(e.id, scoreWait(e, normCandles(await this.api.candles(e.m, 1, 200, kstTo(waitTo(e, now)))), rt, bias), now); n++; } catch { /* 다음에 다시 (16시간 안) */ }
+    }
+    const g = waitTune(this.cfg, undefined, now);
+    if (this.wtOn != null && g.on !== this.wtOn) this.ui.say('SIM', `⏳ 대기 가격 자동 조정 ${g.on ? '켬: 회의 눌림 작전을 절반 깊이로' : '끔: 끝까지 기다림'} (${g.why})`);
+    this.wtOn = g.on;
+    return n;
   },
   // 🚧 업비트 선행 문턱 (시완, 0원): 회의 전에 늦었거나 질 확률 높은 신호는 거름. 통과·막힘 모두 30분 뒤 채점
   async upbitGate(ev, now = Date.now()) {
