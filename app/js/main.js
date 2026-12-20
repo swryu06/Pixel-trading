@@ -28,7 +28,7 @@ import { wideOff, wideOffWhy, WIDE } from './upgate.js'; // 📡 넓힌 선행 �
 import { confirmStats, confirmOff, beTune, CONFIRM } from './entry.js';
 import { chaseStats, chaseGate, CHASE } from './entry.js'; // 🪝 추격 매수 → 눌림 대기
 import { waitStats, waitTune, WS } from './waitscore.js'; // ⏳ 대기 작전 채점 + 깊이 자동 조정
-import { newsCard } from './newswatch.js'; // 📰 뉴스 신호
+import { newsCard, newsGate } from './newswatch.js'; // 📰 뉴스 신호
 import { beTuneFor, bePlusGate } from './entry.js'; // 🛟 BE+ 정직한 본전선
 import { sprGate, driftGate, driftStats, DRIFT, SPR } from './entry.js'; // 📏 호가÷손절 막기 · ⏱ 회의 중 오른 코인 기다리기
 import { duelStats } from './duel.js';
@@ -307,6 +307,65 @@ async function runBacktest() {
     renderBacktest();
   } finally { btBusy = false; }
 }
+// 🆕 한 장 요약에 새 장치 한 줄씩: [장치, 상태, 핵심 숫자] · 하나가 망가져도 나머지는 그대로 (줄마다 try)
+function newKitRows(c = engine.cfg) {
+  const cv = v => (v == null ? '—' : (v > 0 ? '+' : '') + v + '%'), md = c.mode === 'live' ? 'live' : c.mode === 'hand' ? 'hand' : 'dry', out = [];
+  const add = (name, f) => { try { const r = f(); if (r) out.push([name, ...r]); } catch { out.push([name, '—', '못 읽음']); } };
+  add('⚡ 빠른 돌파', () => {
+    if (c.fastLane === false) return ['⚙ 끔', ''];
+    const g = fastGate(c), s = fastStats(fastLog(), J.trades(), md), T = s.T, off = S.load('entryOff', {}).fast;
+    const st = g.on && off?.until > Date.now() ? '⛔ 쉼' : { on: '✓ 켜짐', cand: '🔎 확인 중', off: '꺼짐' }[g.s] || '👻 그림자';
+    return [st, s.sc ? `그림자 ${cv(T.mean)} (${T.n}묶음 · t ${T.t ?? '—'})${s.live.n ? ` · 실제 ${s.live.n}건 ${cv(s.live.avg)}` : ''}` : `신호 ${s.n}건 (채점 전)`];
+  });
+  add('⏳ 대기 작전', () => {
+    const s = waitStats(), g = waitTune(c);
+    const dip = s.dip.n ? `눌림 ${s.dip.n}건 바로 ${cv(s.dip.now)} · 절반 ${cv(s.dip.half)} · 끝까지 ${cv(s.dip.full)}` : '';
+    const bo = s.bo.n ? `돌파 ${s.bo.n}건 바로 ${cv(s.bo.now)} · 넘으면 ${cv(s.bo.full)}` : '';
+    return [g.on ? '절반 깊이' : g.cand ? '🔎 확인 중' : '끝까지', [dip, bo].filter(Boolean).join(' / ') || `작전 ${s.n}건 (채점 전)`];
+  });
+  add('🪝 추격 대기', () => {
+    const g = chaseGate(c), s = chaseStats(), b = s.rows.find(r => r.f === g.f);
+    return [g.on ? `✓ 손절×${g.f}` : g.off?.until ? '⛔ 쉼' : g.none ? '근거 없음' : '꺼짐', s.n ? `${s.n}건 바로 ${cv(s.now)} · 기다림 ${cv(b?.w)}` : `${s.wait}건 채점 대기`];
+  });
+  add('🎯 놓친 급등', () => {
+    const s = surgeStats(), a = s.all;
+    return ['측정만', s.n ? `${s.n}건 · ${s.top ? `최다 '${CAT[s.top.c]}' ${s.top.share}%` : '모두 샀음'}${a.n ? ` · 그때 샀다면 ${cv(a.net)}${a.t != null ? ` (t ${a.t})` : ''}` : ''}` : '아직 없음'];
+  });
+  add('📰 뉴스 신호', () => {
+    if (c.newsWatch === false) return ['⚙ 끔', ''];
+    const log = S.load('newsLog', []), g = newsGate(log, S.load('newsGate', {})), st = g.st;
+    return [g.on ? '✓ 켜짐' : '기록만', `기사 ${log.length}건 · 호재 ${st.n}묶음 30분 뒤 ${cv(st.mean)}${st.n ? ` (t ${st.t})` : ''}`];
+  });
+  add('🛟 BE+ 본전선', () => {
+    if (c.bePlus === false) return ['⚙ 끔', ''];
+    const tl = J.trades(), g = bePlusGate(c, tl), bl = J.beLevel(c, tl, J.stopOver(c, tl));
+    return [g.on ? '✓ 켬' : '👻 그림자', `+${(+bl).toFixed(2)}%${g.n ? ` · 그림자 ${g.n}건 승률 ${g.all.winC}→${g.all.winP}%` : ''}`];
+  });
+  add('📏 호가÷손절', () => { const g = sprGate(c); return [g.on ? `✓ ${g.cut} 넘으면 안 삼` : '꺼짐', g.gN ? `막은 ${g.gN}건` : '']; });
+  add('⏱ 오른 코인 기다리기', () => { const d = driftGate(c), s = driftStats(); return [d.on ? '✓ 켬' : '꺼짐', s.n ? `짝 ${s.n}건 기다림 ${cv(s.mine)} vs 바로 ${cv(s.now)}` : `짝 0/${DRIFT.minN}건`]; });
+  add('🚪 회의 문턱', () => {
+    if (c.meetGate === false) return ['⚙ 끔', ''];
+    const g = gateState(J.simcal(), undefined, { net: c.gateNet !== false, rt: roundTripPct(c) });
+    return [g.on ? (g.cut === false ? '켬 · 안 뺌' : '✓ 켬') : '꺼짐', g.avg == null ? (g.n ? `채점 ${g.n}/${GATE.minN}건` : '') : `최근 ${g.n}건 ${cv(g.avg)}`];
+  });
+  add('📡 넓힌 감시', () => {
+    if (c.wideWatch === false) return ['⚙ 끔', ''];
+    const rt = roundTripPct(c), ns = ['upbit', 'binance'].map(k => engine.wideNow?.[k]).filter(Boolean), w = ['upbit', 'binance'].map(k => upGateStats(undefined, rt, k, { w: 1 }));
+    const pn = w.reduce((a, x) => a + x.pass.n, 0), pa = pn ? +(w.reduce((a, x) => a + (x.pass.avg || 0) * x.pass.n, 0) / pn).toFixed(2) : null, num = pn ? `넓힌 신호 통과 ${pn}건 30분 뒤 ${cv(pa)}` : '';
+    if (c.upGate === false) return ['🚧 문턱 꺼져 안 넓힘', num];
+    const off = wideOff(Date.now(), rt);
+    if (off) return [`⛔ ${new Date(off.until).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' })}까지 쉼`, num];
+    return [ns.some(x => x.on) ? `+${ns.reduce((a, x) => a + (x.on ? x.k : 0), 0)}개` : '준비 중', num];
+  });
+  add('🔬 부검 규칙', () => { const st = autRules(), rows = Object.values(autLog()), k = (st.active || []).length; return [c.autopsy === false ? `⚙ 끔 (통과 ${k}개)` : `적용 ${k}개`, `부검 ${rows.length}건 · 손실 ${rows.filter(r => r.main).length}건`]; });
+  add('🛡 보호 장치', () => {
+    if (c.protect === false) return ['⚙ 끔', ''];
+    const rows = J.protStats(c.mode), bl = rows.reduce((a, x) => a + x.blocked, 0), off = c.protectAuto === false ? 0 : rows.filter(x => x.off).length;
+    return [off ? `🔓 ${off}개 풀림` : '✓ 켬', `막음 ${bl}건`];
+  });
+  add('🤖 승우 모델', () => { const m = { ...S.DEFAULT_SETTINGS.agentModels, ...c.agentModels }.ACE || ''; return [/fable/.test(m) ? (engine.llm?.claude?.fableBad ? '⚠ Opus로 대신' : 'Fable') : /opus/.test(m) ? 'Opus' : /sonnet/.test(m) ? 'Sonnet' : '—', '']; });
+  return out;
+}
 function openOnePage() {
   const mode = engine.cfg.mode, s = J.stats(mode), rt = roundTripPct(engine.cfg);
   const ts = J.trades().filter(t => t.mode === mode), wins = ts.filter(t => t.pnl > 0), loss = ts.filter(t => t.pnl <= 0);
@@ -328,6 +387,7 @@ function openOnePage() {
     <h4>🚧 시완 문턱 (30분 뒤)</h4><table>${head('', '통과', '막음', '대기')}${ugs.map(([k, u]) => row({ upbit: '업비트', binance: '바이낸스' }[k] || '박스 돌파', `${cv(u.pass.avg)} (${u.pass.n})`, `${cv(u.block.avg)} (${u.block.n})`, u.wait)).join('')}</table>
     <h4>⏳ 확인 매수 · 🛟 본전 보호</h4><table>${row('확인 매수 vs 바로', `${cv(cs.mine)} vs ${cv(cs.now)}`, `${cs.n}건 · 취소 ${cs.cancels}`)}${row('본전 보호', `${bt.r}R`, `${bt.n}건`)}</table>
     <h4>⭐ 점수 믿을 만한가</h4><table>${row('기준 미달 / 통과 / ⭐', `${cv(bd.weak.avg)} / ${cv(bd.pass.avg)} / ${cv(bd.strong.avg)}`, `${bd.n}건 · ${{ few: '표본 부족', good: '✓', flat: '△', bad: '✗' }[bd.trust] || ''}`)}</table>
+    <h4>🆕 새 장치 (상태 · 숫자)</h4><table class="kit">${head('', '상태', '숫자')}${newKitRows().map(([a, b, c]) => row(esc(a), esc(b), esc(c))).join('')}</table>
     <h4>직원 적중 (가중치)</h4><table>${Object.entries(ag).map(([a, x]) => row(esc(nameOf(a)), (x.muteHit ?? '—') + '%', x.muteN + '건', '×' + x.w)).join('')}</table>
     <h4>📚 적용 중 수칙 ${rl.length}개</h4>${rl.length ? `<table>${rl.slice(0, 8).map(r => row(`${esc(nameOf(r.agent))}: ${esc(koNames(r.text))}`)).join('')}</table>` : '<p class="note">아직 없음</p>'}
     <h4>💸 AI 비용 7일 상위</h4><table>${cw.map(([w, k]) => row(esc(nameOf(w)), won(Math.round(k)) + '원')).join('') || row('없음')}</table></div>`;
