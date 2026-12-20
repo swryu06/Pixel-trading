@@ -81,12 +81,13 @@ const scoreOf = (W, x) => ALL.reduce((s, k, i) => FX.includes(k) ? s : s + W[k] 
 
 let memo = { at: 0, v: null };
 export function learnWeights(list = null, now = Date.now(), ag = null) {
-  if (!list && !ag && memo.v && now - memo.at < 10 * 60e3) return memo.v;
+  const useMemo = !list && !ag; // 부른 쪽이 자료를 안 줬을 때만 10분 기억 (ag 는 아래에서 채우니 미리 정함)
+  if (useMemo && memo.v && now - memo.at < 10 * 60e3) return memo.v;
   const src = list || preds();
   const groups = learnRows(src), all = groups.flatMap(g => g.rows), n = all.length;
   const cut = Math.floor(groups.length * LEARN.split), tr = groups.slice(0, cut).flatMap(g => g.rows), te = groups.slice(cut).flatMap(g => g.rows);
   const v = { n, groups: groups.length, apply: false, w: null, rOld: null, rNew: null, rUse: null, why: '' };
-  if (n < LEARN.minN || te.length < 20) { v.why = `같은 회의 후보 비교 ${n}/${LEARN.minN}건 (쌓이면 학습)`; return list || ag ? v : (memo = { at: now, v }).v; }
+  if (n < LEARN.minN || te.length < 20) { v.why = `같은 회의 후보 비교 ${n}/${LEARN.minN}건 (쌓이면 학습)`; return useMemo ? (memo = { at: now, v }).v : v; }
   const mix = +(n / (n + LEARN.k)).toFixed(2);
   ag ||= agentStats(src);
   // 시험: 예전 70%만으로 "실제로 쓸 공식"을 그대로 만들어 최근 30%에서 잼 (자르기·크기 맞춤·섞기·점수 차이 거의 안 낸 직원은 지금 무게)
@@ -106,7 +107,7 @@ export function learnWeights(list = null, now = Date.now(), ag = null) {
   v.why = v.apply ? `✓ 최근 ${te.length}건 시험: 실제로 쓸 공식(섞은 뒤) 상관 ${v.rUse} > 지금 공식 ${v.rOld ?? '—'} → ${Math.round(mix * 100)}% 섞어 씀`
     : `실제로 쓸 공식(섞은 뒤) 상관 ${v.rUse ?? '—'} · 지금 공식 ${v.rOld ?? '—'} (최근 ${te.length}건 시험) → 확실히 낫지 않아 지금 공식 유지`;
   v.why += ` · 자르고 섞기 전 회귀 상관 ${v.rNew ?? '—'} (참고)`;
-  if (!list && !ag) memo = { at: now, v };
+  if (useMemo) memo = { at: now, v };
   return v;
 }
 export function _resetLearn() { memo = { at: 0, v: null }; }

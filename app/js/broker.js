@@ -6,12 +6,20 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 export const LIMIT_BUY = { tries: 5, minKRW: 5000 };
 // 💾 결과를 모르는 주문: 연결 끊김·5xx·전달 서버 오류는 빗썸이 받았는지 알 수 없음 → 다시 주문하지 않고 잔고로 맞춤.
 //  4xx 거절(잔고 부족 등)·키 없음·전달 서버 비밀번호 거절은 확실히 안 된 것 (예전처럼)
-export const RECON = { dustKRW: 1000, krwTol: 0.03, alertKRW: 5000, alertMin: 60, tradedH: 24, checkMs: 60e3 };
+//  oldMs: 이보다 오래됐거나 앱이 다시 켜진 뒤 찾은 기록은 잔고 차이를 믿지 않음 (그사이 대표님이 거래했을 수 있음) → 빗썸 주문 목록으로 앱 주문 확인
+export const RECON = { dustKRW: 1000, krwTol: 0.03, alertKRW: 5000, alertMin: 60, tradedH: 24, checkMs: 60e3, oldMs: 5 * 60e3 };
 export const unknownErr = e => !(e?.kind === 'nokey' || e?.kind === 'relay' || (e?.status >= 400 && e?.status < 500));
 const unk = e => Object.assign(e instanceof Error ? e : new Error(String(e)), { unknown: true });
 const bal = (acc, cur) => +((acc || []).find(a => a.currency === cur)?.balance || 0);
 const FLIGHT = new Set(); // 지금 보내는 중인 주문 기록 (앱이 다시 켜지면 비어 있음 → 남은 기록은 결과를 모르는 주문)
 let SEQ = 0; // 주문 기록 번호 (잔고 비교 중 주문이 오갔는지 확인)
+const SESSION = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`; // 이번에 앱을 켠 표시 (다른 표시의 기록 = 앱이 다시 켜진 뒤 찾은 것)
+export const isOldIntent = (it, now = Date.now()) => it.sess !== SESSION || now - it.at > RECON.oldMs;
+// 체결 조회 결과 → { vol, funds, fee } (체결 목록이 없으면 체결량 × 가격)
+const fillOf = (o, ref = 0) => {
+  const trades = o?.trades || [], vol = trades.reduce((s, t) => s + +t.volume, 0) || +o?.executed_volume || 0;
+  return { vol, funds: trades.reduce((s, t) => s + +t.funds, 0) || +o?.executed_funds || vol * (o?.ord_type === 'limit' && +o.price > 0 ? +o.price : ref), fee: +(o?.paid_fee || 0) };
+};
 
 export class Broker {
   // book: { state: () => st, save: () => {} } 엔진의 현재 상태에 주문 기록을 남김 (설정 저장으로 상태가 바뀌어도)
@@ -22,7 +30,7 @@ export class Broker {
   // 주문 보내기 전에 기록 (코인·원화 잔고 포함). 확인되면 지움
   _intent(st, it) {
     const s = this._st(st);
-    it = { id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, at: Date.now(), ...it };
+    it = { id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, at: Date.now(), sess: SESSION, ...it };
     (s.orderIntents ||= []).push(it); FLIGHT.add(it.id); SEQ++;
     // 대표님이 원래 가진 양(앱이 추적하는 양 제외)을 기억: 처음 주문 때 잔고, 이후엔 더 적게 보이면 낮춤
     const tracked = (s.positions || []).filter(p => p.market === it.market && p.mode === 'live').reduce((a, p) => a + p.qty, 0);
@@ -67,6 +75,24 @@ export class Broker {
     const vol = trades.reduce((s, t) => s + +t.volume, 0) || +o.executed_volume || 0;
     const funds = trades.reduce((s, t) => s + +t.funds, 0) || (vol * +(o.price || 0));
     return { vol, funds, fee: +(o.paid_fee || 0), state: o.state };
+  }
+  // 💾 오래된 기록: 빗썸 주문 목록(체결·취소)에서 앱이 낸 주문만 찾아 체결 합계 (기록 직후 2분 안에 낸 같은 방향·같은 양/금액). 못 읽으면 throw
+  async _ownFill(it, ref = 0) {
+    const os = [];
+    for (const state of ['done', 'cancel']) os.push(...((await this.api.orders({ market: it.market, state, limit: 100 })) || []));
+    const s = { vol: 0, funds: 0, fee: 0 }, seen = new Set();
+    for (const o of os) {
+      const t = Date.parse(o.created_at);
+      if (seen.has(o.uuid) || o.side !== it.side || !(t >= it.at - 5e3 && t <= it.at + 120e3) || !(+o.executed_volume > 0 || o.trades?.length)) continue;
+      const mine = it.side === 'ask' ? Math.abs(+o.volume - it.qty) <= 1e-8 + it.qty * 1e-6
+        : it.limit && o.ord_type === 'limit' ? Math.abs(+o.price - it.limit.price) < 1e-9 && Math.abs(+o.volume - it.limit.vol) < 1e-8
+        : o.ord_type === 'price' && +o.price <= it.krw + 1;
+      if (!mine) continue;
+      seen.add(o.uuid);
+      const f = fillOf(await this.api.order(o.uuid).catch(() => o), ref || it.price);
+      s.vol += f.vol; s.funds += f.funds; s.fee += f.fee;
+    }
+    return s;
   }
 
   // 시장가 매수 (원화 금액). plan: { posId, stopPct, targetPct, scalp, name } 결과를 모를 때 포지션을 만들 계획
@@ -114,9 +140,20 @@ export class Broker {
       if (n) await sleep(1000);
     }
     const acc = await this.api.accounts();
-    const qty = bal(acc, cur) - it.coinBefore, ref = it.limit?.price || price;
+    const ref = it.limit?.price || price || it.price, fee = (this.cfg.feePct || 0) / 100;
+    // 그 주문으로 살 수 있던 양까지만 (대표님 코인을 앱 것으로 잡지 않게). 상한은 주문할 때 가격으로 (그사이 값이 오르면 앱 코인 일부를 놓치지 않게)
+    const refO = it.limit?.price || it.price || price, cap = refO > 0 ? it.krw / (refO * (1 - RECON.krwTol)) : Infinity;
+    if (isOldIntent(it)) { // 💾 오래된 기록: 잔고 차이 대신 빗썸에 남은 앱 주문의 체결로 (없으면 사지 않은 것)
+      const o = await this._ownFill(it, ref);
+      const lim = o.funds > 0 && o.funds <= it.krw * (1 + RECON.krwTol) ? Infinity : cap; // 앱 주문 체결이 확인되고 쓴 돈도 주문 금액 안이면 그 양 그대로
+      const qty = Math.min(o.vol, lim, bal(acc, cur));
+      if (!(qty > 0) || !(o.funds > 0) || qty * (o.funds / o.vol) < RECON.dustKRW) return null;
+      const avg = o.funds / o.vol;
+      return { qty, avg, cost: (o.funds + o.fee) * qty / o.vol, fee: o.fee * qty / o.vol, recon: true };
+    }
+    const qty = Math.min(bal(acc, cur) - it.coinBefore, cap);
     if (!(qty > 0) || (ref > 0 && qty * ref < RECON.dustKRW)) return null;
-    const fee = this.cfg.feePct / 100, spent = it.krwBefore - bal(acc, 'KRW');
+    const spent = it.krwBefore - bal(acc, 'KRW');
     const avgK = spent > 0 ? spent / (1 + fee) / qty : 0;
     const ok = avgK > 0 && (!(ref > 0) || Math.abs(avgK / ref - 1) <= RECON.krwTol); // 원화가 준 만큼이 가격과 맞으면 그걸로
     const avg = ok ? avgK : ref, cost = ok ? spent : qty * ref * (1 + fee);
@@ -175,8 +212,9 @@ export class Broker {
     const old = pos.id && this.leftover(st).find(x => x.side === 'ask' && x.posId === pos.id);
     if (old) {
       this._done(st, old);
-      const f = this._soldFrom(old, have, bal(acc, 'KRW'), Math.min(pos.qty, old.qty), price);
-      if (f) return f;
+      // 오래된 기록(앱이 다시 켜짐·5분 넘음)은 잔고 차이를 믿지 않고 빗썸 주문 목록으로 확인. 못 찾거나 못 읽으면 예전처럼 가진 만큼 팖
+      const f = isOldIntent(old) ? await this._ownSold(old, Math.min(pos.qty, old.qty), price) : this._soldFrom(old, have, bal(acc, 'KRW'), Math.min(pos.qty, old.qty), price);
+      if (f) return this._shift(st, pos.market, f);
     }
     const qty = Math.min(pos.qty, have);
     if (!(qty > 0)) return { proceeds: 0, avg: price, fee: 0, qty: 0, gone: true }; // 앱 밖에서 이미 판 경우
@@ -187,16 +225,30 @@ export class Broker {
       try { o = await this.api.sellMarket(pos.market, fmtVol(qty)); } catch (e) { throw unknownErr(e) ? unk(e) : e; }
       const f = await this._waitFill(o.uuid);
       this._done(st, it);
-      return { proceeds: f.funds - f.fee, avg: f.vol ? f.funds / f.vol : price, fee: f.fee, qty: f.vol, uuid: o.uuid };
+      return this._shift(st, pos.market, { proceeds: f.funds - f.fee, avg: f.vol ? f.funds / f.vol : price, fee: f.fee, qty: f.vol, uuid: o.uuid });
     } catch (e) {
       if (!e.unknown) { this._done(st, it); throw e; }
       let a;
       try { a = await this.api.accounts(); } catch { FLIGHT.delete(it.id); throw e; } // 기록은 남김 → 다음 매도 때 먼저 확인
       this._done(st, it);
       const f = this._soldFrom(it, bal(a, pos.market.slice(4)), bal(a, 'KRW'), qty, price);
-      if (f) return f;
+      if (f) return this._shift(st, pos.market, f);
       throw e; // 안 팔렸음 → 예전처럼 다시 시도
     }
+  }
+  // 앱이 판 만큼 같은 코인의 결과 모르는 매수 기록 기준을 옮김 (나중에 잔고로 맞출 때 판 코인을 '안 산 것'으로 보지 않게)
+  _shift(st, market, f) {
+    if (f.qty > 0) for (const x of this._st(st).orderIntents || []) if (x.side === 'bid' && x.market === market) { x.coinBefore -= f.qty; x.krwBefore += f.proceeds; }
+    this._save();
+    return f;
+  }
+  // 오래된 매도 기록: 빗썸에서 앱 주문이 체결됐으면 그 결과, 못 찾거나 목록을 못 읽으면 null (잔고가 준 것은 대표님 매도일 수 있음)
+  async _ownSold(it, maxQty, price) {
+    let o;
+    try { o = await this._ownFill(it, price); } catch { return null; }
+    const qty = Math.min(o.vol, maxQty), k = qty / o.vol;
+    if (!(qty > 0) || !(o.funds > 0)) return null;
+    return { proceeds: (o.funds - o.fee) * k, avg: o.funds / o.vol, fee: o.fee * k, qty, recon: true, ...(it.reason ? { why: it.reason } : {}) };
   }
   // 매도 전 기록과 지금 잔고 비교: 코인이 준 만큼 팔린 것. 원화가 는 만큼이 가격과 맞으면 그걸로, 아니면 시세로
   _soldFrom(it, have, krw, maxQty, price) {
@@ -216,9 +268,11 @@ export async function orderTest(api, { market = 'KRW-XRP', krw = 6000, wait = sl
   const cash = +(acc.find(a => a.currency === 'KRW')?.balance || 0);
   if (cash < krw) throw new Error(`원화 잔고 ${Math.floor(cash).toLocaleString()}원이 ${krw.toLocaleString()}원보다 적습니다`);
   const before = +(acc.find(a => a.currency === market.slice(4))?.balance || 0);
-  const b = new Broker(api, { mode: 'live' });
+  // 실제 수수료·시세로 (응답이 끊겨 잔고로 맞출 때 '안 사짐'으로 잘못 끝나지 않게)
+  const px = +(await Promise.resolve(api.ticker?.(market)).catch(() => null))?.[0]?.trade_price || 0;
+  const b = new Broker(api, { mode: 'live', feePct: 0.04, slippagePct: 0, limitBuy: false });
   log(`① ${market.slice(4)} ${krw.toLocaleString()}원 시장가 매수 주문…`);
-  const buy = await b.buy({}, market, krw, 0);
+  const buy = await b.buy({}, market, krw, px);
   log(`② 체결: ${buy.qty} 개, 평균 ${Math.round(buy.avg).toLocaleString()}원`);
   await wait(2000);
   log('③ 같은 양 시장가 매도 주문…');

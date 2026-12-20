@@ -169,3 +169,28 @@ test('🪜 성안 계획에 배수(kn)를 남기고, 실제 손절·목표가 �
   assert.ok(sim['1|1'] > -0.5); // 손절 0.92% 는 버팀
   assert.equal(exitSimFor({ ...t, kn: undefined, opened: iso(T0), entry: 1000 }, bars, 0.2).kn, undefined);
 });
+
+test('🪜 v154 리뷰: 손절·목표 9칸 재시뮬은 산 뒤 62분부터 (일찍 끝난 거래를 x로 버리지 않음) · 봉이 잘리면 계산 안 함 · 예전 일정의 x는 다시', async () => {
+  const kst = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19);
+  const kn = { stopX: 1, tgtX: 1, sb: 0.8, tb: 1.6 }, p = blitzPct(kn);
+  const t = { stopPct0: +p.stopPct.toFixed(2), targetPct0: +p.targetPct.toFixed(2), kn, planSrc: 'BLITZ', entry: 1000 };
+  const flat = (from, n) => Array.from({ length: n }, (_, i) => ({ t: kst(from + i * 60e3), open: 1000, high: 1001, low: 999, close: 1000 }));
+  assert.equal(exitSimFor({ ...t, opened: iso(T0) }, flat(T0, 33), 0.2), null, '33분치 봉만: 60분 끝까지 못 봄 → 계산 안 함 (예전: 잘린 값)');
+  assert.ok(exitSimFor({ ...t, opened: iso(T0) }, flat(T0, 70), 0.2)?.['1|1'] != null);
+  const { Engine } = await import('../../app/js/engine.js');
+  const e = new Engine(new Proxy({}, { get: () => () => {} }));
+  Object.assign(e.cfg, { claudeKey: '', mode: 'dry', style: 'scalp', relayIP: '' });
+  const now = Date.now(), tr = (openMin, holdMin, m) => ({ ...t, opened: iso(now - openMin * 60e3), at: iso(now - (openMin - holdMin) * 60e3), market: m, mode: 'dry', pct: -0.3 });
+  const early = tr(10, 5, 'KRW-E'), short = tr(70, 3, 'KRW-S'), oldX = tr(180, 8, 'KRW-O'), newX = tr(120, 8, 'KRW-N');
+  save('journal', [oldX, newX, short, early]); save('confirmLog', []); save('upGate', []); save('duel', []); save('beSim', {});
+  save('exitSim', { [oldX.at + oldX.market]: 'x', [newX.at + newX.market]: { x: 1 } });
+  const asked = [];
+  e.api = { candles: async (m, u, n, to) => { asked.push(m); const st = Date.parse(to + '+09:00') - 130 * 60e3; return Array.from({ length: 140 }, (_, i) => ({ candle_date_time_kst: kst(st - 5 * 60e3 + i * 60e3), opening_price: 1000, high_price: 1001, low_price: 999, trade_price: 1000, candle_acc_trade_volume: 1, candle_acc_trade_price: 1 })); } };
+  await e.shadowScore(now);
+  const { exitSims } = await import('../../app/js/tune.js'), m = exitSims();
+  assert.equal(m[early.at + early.market], undefined, '산 지 62분 전엔 안 함');
+  assert.ok(m[short.at + short.market]?.kn, '3분 만에 끝난 거래도 채점 (예전: x)');
+  assert.ok(m[oldX.at + oldX.market]?.kn, '예전 일정의 x는 다시');
+  assert.deepEqual(m[newX.at + newX.market], { x: 1 }, '새 실패는 다시 안 함');
+  save('exitSim', {}); save('journal', []); save('beSim', {});
+});

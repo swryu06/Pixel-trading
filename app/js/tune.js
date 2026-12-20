@@ -127,7 +127,7 @@ export function exitSimFor(t, bars, rtPct, beR = 1) {
     // kn 이 있으면 성안 계획과 같은 식으로 (손절 범위 · 목표는 손절 × 1.7 이상), 없으면 예전처럼 실제 손절·목표에 그냥 곱함
     const p = kn ? blitzPct(kn, { stopX: kn.stopX * sx, tgtX: kn.tgtX * tx }) : { stopPct: t.stopPct0 * sx, targetPct: t.targetPct0 * tx };
     const r = simTrade(bars, t.entry, start, { ...p, rtPct, beR });
-    if (!r) return null; out[`${sx}|${tx}`] = r.pct;
+    if (!r || r.cut) return null; out[`${sx}|${tx}`] = r.pct; // 봉이 끝까지 없으면(잘림) 계산 안 함
   }
   if (kn) { out.kn = { stopX: kn.stopX, tgtX: kn.tgtX }; out.op = start; }
   return out;

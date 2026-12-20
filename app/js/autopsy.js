@@ -64,14 +64,18 @@ export function autopsyOf(t, bars, btc, rtPct) {
   const wide = base ? simTrade(bars, e0, o0, w0 ? { ...p, stopPct: t.stopPct0, targetPct: t.targetPct0 } : { ...p, stopPct: Math.min(SCALP.stopMax, +(p.stopPct * AUT.wideX).toFixed(2)) }) : null; // 이미 넓혀 샀으면 실제 손절 (두 번 안 넓힘)
   // ⬇ 조금 아래에서 사기: 산 뒤 5분 안에 d% 아래로 내려왔으면 그 값에 샀다고 보고 같은 규칙으로 다시 (안 내려오면 안 산 것)
   //  산 시각 뒤에 시작한 1분봉만 (산 봉의 저점은 사기 전일 수 있음) · 그 값을 dipThru% 넘게 뚫어야 체결로 봄 (닿기만 하면 호가 차이로 못 살 수 있음)
-  const dip = {};
+  //  눌림 규칙으로 실제로 산 거래: 그 칸(dipD, 예전 기록은 산 값으로 추정)은 실제 체결 그대로 · 다른 칸은 기다리기 시작한 봉부터 (그 봉 안에서 체결될 수 있음)
+  const dip = {}, dd = t.px0 > 0;
+  const real = d => dd && (t.dipD > 0 ? d === t.dipD : t.entry <= t.px0 * (1 - d / 100) * (1 + 1e-4));
   if (base) for (const d of AUT.dips) {
-    const px = e0 * (1 - d / 100), f = (bars || []).find(b => barMs(b) >= o0 && barMs(b) < o0 + AUT.dipMin * 60e3 && b.low <= px * (1 - AUT.dipThru / 100));
-    const r = f ? simTrade(bars, px, barMs(f), p) : null;
+    if (real(d)) { const r = simTrade(bars, t.entry, o, p); dip[d] = { f: 1, pct: r?.pct ?? t.pct }; continue; }
+    const px = e0 * (1 - d / 100), f = (bars || []).find(b => (dd ? barMs(b) + 60e3 > o0 : barMs(b) >= o0) && barMs(b) < o0 + AUT.dipMin * 60e3 && b.low <= px * (1 - AUT.dipThru / 100));
+    const r = f ? simTrade(bars, px, Math.max(barMs(f), o0), p) : null;
     dip[d] = f ? (r ? { f: 1, pct: r.pct } : null) : { f: 0 };
   }
   // 🗣 손실 중 회의 매도를 규칙이 막은 거래: 그때 회의대로 팔았다면 (절반이면 나머지는 실제와 같다고 봄)
-  const mp = t.nml?.px > 0 && t.entry > 0 ? (t.nml.px / t.entry - 1) * 100 - rtPct : null;
+  //  code: AI 없이 코드가 그대로 둔 것 (회의가 팔자고 했는지 모름) → 막은 회의 매도로 안 셈
+  const mp = t.nml?.px > 0 && !t.nml.code && t.entry > 0 ? (t.nml.px / t.entry - 1) * 100 - rtPct : null;
   const nml = mp == null ? null : +(t.nml.half && fin(t.pct) ? (mp + t.pct) / 2 : mp).toFixed(3);
   const cs = causesOf(t, { recov, btc: btcMv });
   return { v: AUT.v, dip, k: autKey(t), at: t.at, market: t.market, name: t.name, pct: t.pct, pnl: t.pnl, recov, btc: btcMv, cs, main: cs.length ? mainCause(cs) : null, base: base?.pct ?? null, wide: wide?.pct ?? null, ...(nml != null ? { nml } : {}) };
@@ -111,8 +115,9 @@ const RULE_EXIT = ['stop', 'trailstop', 'target', 'partial', 'scalptime', 'scalp
 const isMeetLoss = t => ['meetsell', 'meethalf'].includes(t.why) && t.pct < 0;
 // 재시뮬이 실제보다 얼마나 좋게 나오나: 규칙대로 끝난 거래의 (재시뮬 − 실제) 평균 → 회의 대신 규칙이었다면에서 뺌
 //  재시뮬 방식이 바뀌면(v3: 손절선 아래에서 열린 봉은 시가에 팔림) 같은 방식 기록이 5건 넘을 때 그것만 씀 (예전 낙관분을 두 번 빼지 않게)
+//  눌림·넓힘 규칙으로 산 거래(px0·sp0)는 base 가 '규칙 없이 바로 샀다면'이라 규칙 효과가 섞임 → 뺌
 export function simBias(trades, aut = {}) {
-  const xs = trades.filter(t => RULE_EXIT.includes(t.why)).map(t => [aut[autKey(t)], t.pct]).filter(([a, p]) => fin(a?.base - p));
+  const xs = trades.filter(t => RULE_EXIT.includes(t.why) && !(t.px0 > 0) && !(t.sp0 > 0)).map(t => [aut[autKey(t)], t.pct]).filter(([a, p]) => fin(a?.base - p));
   const cur = xs.filter(([a]) => a.v >= AUT.v), use = cur.length >= 5 ? cur : xs;
   return use.length >= 5 ? +avg(use.map(([a, p]) => a.base - p)).toFixed(3) : 0;
 }
@@ -173,7 +178,7 @@ export const ghosts = () => load('autGhost', []);
 export function addGhost(g, now = Date.now()) {
   if (!g?.market || !(g.price > 0) || !(g.stopPct > 0) || !(g.targetPct > 0)) return null;
   const x = { at: now, ...g }, gs = ghosts();
-  if (gs.some(y => y.market === x.market && y.kind === x.kind && y.type === x.type && Math.abs(x.at - y.at) < AUT.after * 60e3)) return null; // 같은 코인·같은 이유는 30분에 한 번
+  if (gs.some(y => y.market === x.market && y.kind === x.kind && y.type === x.type && !y.pre === !x.pre && Math.abs(x.at - y.at) < AUT.after * 60e3)) return null; // 같은 코인·같은 이유는 30분에 한 번
   save('autGhost', gs.concat([x]).slice(-AUT.ghostKeep));
   return x;
 }
@@ -183,9 +188,11 @@ export function scoreGhost(g, bars, rtPct, bias = 0) {
   return r ? { ...g, sim: r.pct, pct: +(r.pct - bias).toFixed(3) } : { ...g, tries: (g.tries || 0) + 1 };
 }
 // 시험용 거래 목록에 채점된 유령을 시각 순서로 끼움 (부검 규칙에 막힌 것 · 눌림 안 와서 못 산 것만)
+//  회의 전 점검(pre)에 막힌 것은 뺌: AI가 사자고 한 적 없는 후보라 '샀다면'이 아님 (비용만큼 마이너스라 규칙이 제 자리를 지킴)
+//  대신 회의 전 점검이 4번에 1번은 회의로 보내서, AI가 사자고 한 것을 매수 직전(propose)이 막은 유령이 계속 쌓임
 export function withGhosts(trades, gs, mode) {
   const from = trades.length ? openedOf(trades[0]) : 0;
-  const xs = gs.filter(g => (g.kind === 'skip' || g.kind === 'dipmiss') && fin(g.sim) && g.at >= from && (!mode || g.mode === mode))
+  const xs = gs.filter(g => (g.kind === 'skip' || g.kind === 'dipmiss') && !g.pre && fin(g.sim) && g.at >= from && (!mode || g.mode === mode))
     .map(g => ({ ghost: 1, kind: g.kind, at: new Date(g.at).toISOString(), market: g.market, ent: g.ent, sit: g.sit || [], pct: g.pct, base: g.sim, d: g.d, ids: g.ids }));
   return xs.length ? [...trades, ...xs].sort((a, b) => Date.parse(a.at) - Date.parse(b.at)) : trades;
 }
@@ -202,7 +209,10 @@ export async function autopsyRun(api, trades, rtPct, { now = Date.now(), max = A
   // 예전 방식(v) 부검은 다시 함 (새 거래 부검이 먼저). 다시 하다 1분봉을 못 받으면 예전 부검을 그대로 두고(눌림 결과만 뺌: 예전 체결 기준이 낙관적) 다시 안 함
   const redo = a => a && !a.failed && (a.v || 1) < AUT.v && a.redo !== AUT.v;
   const aut = autLog(), due = trades.filter(t => t.entry > 0 && fin(t.pct) && t.mode !== 'hand' && now - Date.parse(t.at) >= AUT.waitMin * 60e3);
-  const todo = [...due.filter(t => !aut[autKey(t)]).slice(-max * 10), ...due.filter(t => redo(aut[autKey(t)])).slice(-max * 10)].slice(0, max);
+  // 기록이 꽉 찼으면(300건) 남은 가장 오래된 기록보다 새 거래만 (지운 옛 거래를 다시 부검하고 또 지우느라 새 거래·다시 하기가 밀리던 것)
+  const rows = Object.values(aut), full = rows.length >= AUT.keep, oldest = full ? rows.reduce((m, r) => (r.at < m ? r.at : m), '\uffff') : '';
+  const fresh = due.filter(t => !aut[autKey(t)] && (!full || t.at > oldest));
+  const todo = [...fresh.slice(-max), ...due.filter(t => redo(aut[autKey(t)])).slice(-max * 10)].slice(0, max);
   for (const t of todo) {
     const old = aut[autKey(t)], keep = () => ({ ...old, dip: {}, redo: AUT.v });
     try {

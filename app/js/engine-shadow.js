@@ -67,10 +67,11 @@ export const methods = {
     }
     // 🔧 성안 자동 조정 자료: 끝난 거래마다 손절·목표 배수 9가지를 1분봉으로 다시 돌림 (성안 코드 계획 그대로 산 거래만: 계획 때 배수 kn 이 있고 손절·목표가 계획과 같음)
     const haveX = exitSims();
-    const todoX = J.trades().filter(t => t.opened && t.mode !== 'hand' && knOf(t) && !haveX[t.at + t.market] && now - Date.parse(t.at) > 2 * 60e3 && now - Date.parse(t.opened) <= BE.maxAgeMin * 60e3).slice(-3);
+    //  본전 보호처럼 산 뒤 60분치 1분봉이 다 생긴 뒤에 (일찍 끝난 거래가 'x'로 버려지고 오래 간 거래만 남던 것) · 예전 일정의 'x'는 16시간 안이면 다시 · 새 실패는 { x: 1 }로 끝
+    const todoX = J.trades().filter(t => t.opened && t.mode !== 'hand' && knOf(t) && (!haveX[t.at + t.market] || haveX[t.at + t.market] === 'x') && now - Date.parse(t.opened) >= (SCALP.maxMin + 2) * 60e3 && now - Date.parse(t.opened) <= BE.maxAgeMin * 60e3).slice(-3);
     for (const t of todoX) {
       const bars = normCandles(await this.api.candles(t.market, 1, 200, kstTo(Math.min(now, Date.parse(t.opened) + 130 * 60e3))));
-      saveExitSim(t.at + t.market, exitSimFor(t, bars, rt, beTune().r) || 'x');
+      saveExitSim(t.at + t.market, exitSimFor(t, bars, rt, beTune().r) || { x: 1 });
     }
     // 🛟 본전 보호 재시뮬: 산 뒤 60분치 1분봉이 다 생긴 뒤에 (일찍 끝난 거래를 몇 분치 봉으로 계산하거나 'x'로 버리지 않게)
     const have = beSims();

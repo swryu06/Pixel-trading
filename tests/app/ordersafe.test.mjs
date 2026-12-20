@@ -248,6 +248,9 @@ test('💾 앱이 매도 중 꺼졌으면: 다시 켤 때 그 포지션을 원�
   e.st.orderIntents = [{ id: 'old1', side: 'ask', market: 'KRW-XRP', qty: 50, price: 980, posId: 'q4', reason: 'stop', at: Date.now() - 60e3, coinBefore: 50, krwBefore: 1000 }, { id: 'old2', side: 'ask', market: 'KRW-ABC', qty: 1, price: 1, posId: 'gone', reason: 'stop', at: 0, coinBefore: 1, krwBefore: 0 }];
   await e.settleIntents();
   assert.equal(pos.sellAgain.why, 'stop'); assert.equal(e.st.orderIntents.length, 1, '포지션이 없는 기록은 버림');
+  // 다시 켠 뒤라 잔고 차이 대신 빗썸 주문 목록에서 앱 매도를 확인 (v154 리뷰)
+  api.waiting = [{ uuid: 'S0', side: 'ask', ord_type: 'market', volume: '50', executed_volume: '50', state: 'done', created_at: new Date(Date.now() - 59e3).toISOString() }];
+  api.onOrder = async () => ({ state: 'done', trades: [{ volume: '50', funds: '49019.6' }], paid_fee: '19.6' });
   await e.close(pos, pos.sellAgain.why, 980);
   assert.ok(!api.calls.some(c => c[0] === 'sell'));
   const t = (await import('../../app/js/journal.js')).trades().at(-1);
@@ -356,4 +359,145 @@ test('📏 선발대·가진 코인에 더 사서 평균 단가가 섞이면 첫
   e.st.positions = [s]; topUp(e, s);
   await e.approve('승인');
   assert.equal(s.qty, 100); assert.equal(s.meas, undefined);
+});
+
+// ── v154 리뷰: 오래된 주문 기록 · 절반 매도 · 판 뒤 매수 기록 · 주문 테스트
+test('💾 결과 모르는 매수: 잔고가 더 늘어도 그 주문으로 살 수 있던 양까지만 앱 것으로', async () => {
+  const api = liveApi();
+  api.onMarket = async () => { api.bal.XRP += 200; api.bal.KRW -= 50020; throw netErr(); }; // 그사이 대표님이 150개 더 삼
+  const f = await new Broker(api, { ...lcfg, limitBuy: false }).buy({}, 'KRW-XRP', 50000, 1000);
+  assert.ok(f.recon); assert.ok(f.qty <= 50000 / (1000 * (1 - RECON.krwTol)) + 1e-9 && f.qty >= 50, `qty ${f.qty}`);
+});
+
+test('💾 다시 켠 뒤 찾은 매수 기록: 잔고 차이(대표님 매수)는 앱 것으로 잡지 않고, 빗썸 주문 목록에서 앱 주문이 확인될 때만 포지션', async () => {
+  const { e, said } = await engine('live');
+  const api = liveApi({ coin: 200, krw: 800000 }); // 앱이 꺼진 사이 대표님이 직접 200개 삼
+  e.api = api; e.broker = new Broker(api, e.cfg, { state: () => e.st, save: () => {} });
+  const at = Date.now() - 3 * 86400e3;
+  e.st.orderIntents = [{ id: 'x1', at, side: 'bid', market: 'KRW-XRP', krw: 50000, price: 1000, posId: 'pend1', stopPct: 0.7, targetPct: 1.2, scalp: true, name: 'XRP', coinBefore: 0, krwBefore: 1e6 }];
+  await e.settleIntents();
+  assert.deepEqual(e.st.positions, [], '대표님 코인을 앱 포지션으로 만들지 않음');
+  assert.deepEqual(e.st.orderIntents, []);
+  assert.ok(said.some(t => t.includes('주문 목록에서 찾지 못해')), '알림');
+  assert.ok(!api.calls.some(c => ['sell', 'market', 'limit'].includes(c[0])));
+  // 앱 주문이 체결돼 있었으면 그 체결량·금액으로 (잔고 차이 200이 아니라 50)
+  e.st.orderIntents = [{ id: 'x2', at, side: 'bid', market: 'KRW-XRP', krw: 50000, price: 1000, name: 'XRP', stopPct: 0.7, targetPct: 1.2, coinBefore: 0, krwBefore: 1e6 }];
+  api.waiting = [{ uuid: 'B1', side: 'bid', ord_type: 'price', price: '50000', executed_volume: '50', state: 'done', created_at: new Date(at + 1000).toISOString() },
+    { uuid: 'OWN', side: 'bid', ord_type: 'price', price: '50000', executed_volume: '150', state: 'done', created_at: new Date(at + 86400e3).toISOString() }];
+  api.onOrder = async u => u === 'B1' ? { state: 'done', trades: [{ volume: '50', funds: '50000' }], paid_fee: '20' } : { state: 'done', trades: [{ volume: '150', funds: '150000' }], paid_fee: '60' };
+  await e.settleIntents();
+  assert.equal(e.st.positions.length, 1);
+  const p = e.st.positions[0];
+  assert.equal(p.qty, 50); assert.ok(Math.abs(p.cost - 50020) < 1e-6); assert.ok(Math.abs(p.entry - 1000) < 1e-6);
+});
+
+test('💾 다시 켠 뒤 찾은 매도 기록: 대표님이 판 만큼을 앱 매도로 보지 않고, 주문 목록에 없으면 앱 코인을 그대로 팖', async () => {
+  const { e } = await engine('live');
+  const api = liveApi({ coin: 50, krw: 100000 + 99960 }); // 대표님이 원래 100개를 이미 팖
+  e.api = api; e.broker = new Broker(api, e.cfg, { state: () => e.st, save: () => {} });
+  const pos = { id: 'q9', market: 'KRW-XRP', name: 'XRP', qty: 50, entry: 1000, cost: 50020, stop: 993, initStop: 993, target: 1012, openedAt: Date.now() - 3600e3, mode: 'live', scalp: true };
+  e.st.positions = [pos];
+  e.st.coinBase = { 'KRW-XRP': { base: 100, at: Date.now() - 3600e3, alertAt: 0 } };
+  e.st.orderIntents = [{ id: 'k1', at: Date.now() - 3600e3, side: 'ask', market: 'KRW-XRP', qty: 50, price: 992, posId: 'q9', reason: 'stop', coinBefore: 150, krwBefore: 100000 }];
+  await e.settleIntents();
+  assert.equal(pos.sellAgain.why, 'stop');
+  api.onSell = async (m, v) => { api.bal.XRP -= +v; api.bal.KRW += +v * 990 * 0.9996; return { uuid: 'S' }; };
+  api.onOrder = async () => ({ state: 'done', trades: [{ volume: '50', funds: '49500' }], paid_fee: '19.8' });
+  await e.close(pos, 'stop', 990);
+  assert.deepEqual(api.calls.filter(c => c[0] === 'sell').map(c => c[2]), ['50'], '앱의 50개를 실제로 팖');
+  assert.equal(e.st.positions.length, 0); assert.equal(api.bal.XRP, 0);
+  const t = J.trades().at(-1);
+  assert.equal(t.pid, 'q9'); assert.equal(t.why, 'stop'); assert.equal(t.pnl, Math.round(49500 - 19.8 - 50020));
+});
+
+test('💾 결과 모르는 절반 매도(회의 절반): 다시 팔 때도 절반만 · 이미 확인된 기록은 건너뜀', async () => {
+  const { e } = await engine('live');
+  const api = liveApi({ coin: 100, krw: 0 });
+  e.api = api; e.broker = new Broker(api, e.cfg, { state: () => e.st, save: () => {} });
+  api.onSell = async () => { api.accFail = true; throw netErr(); }; // 빗썸에 안 닿음 + 잔고 확인도 실패
+  const pos = { id: 'm1', market: 'KRW-XRP', name: 'XRP', qty: 100, entry: 1000, cost: 100040, stop: 993, initStop: 993, target: 1012, openedAt: Date.now() - 5 * 60e3, mode: 'live', scalp: true };
+  e.st.positions = [pos];
+  await e.close(pos, 'meethalf', 1010, 0.5);
+  assert.equal(e.st.orderIntents.length, 1); assert.equal(pos.sellAgain, undefined);
+  api.accFail = false;
+  await e.settleIntents();
+  assert.deepEqual(pos.sellAgain, { why: 'meethalf', at: 0, frac: 0.5 });
+  const sold = [];
+  api.onSell = async (m, v) => { sold.push(+v); api.bal.XRP -= +v; api.bal.KRW += +v * 1010 * 0.9996; return { uuid: 'S' }; };
+  api.onOrder = async () => ({ state: 'done', trades: [{ volume: String(sold.at(-1)), funds: String(sold.at(-1) * 1010) }], paid_fee: '0' });
+  api.px = 1010; e.lastHealth = Date.now(); e.lastWarnCheck = Date.now(); e.lastBalCheck = Date.now();
+  await e.tick();
+  assert.deepEqual(sold, [50], '전부가 아니라 절반만');
+  assert.equal(e.st.positions.length, 1); assert.equal(pos.qty, 50); assert.ok(pos.halfDone);
+  // 다른 매도가 이미 확인해 지운 기록이면 settleIntents가 다시 팔기 표시를 하지 않음
+  const { e: e2 } = await engine('live');
+  const api2 = liveApi({ coin: 100, krw: 0 });
+  e2.api = api2;
+  const p2 = { ...pos, id: 'm2', qty: 100 }; delete p2.sellAgain; delete p2.halfDone;
+  e2.st.positions = [p2];
+  const rec = { id: 'a2', sess: 'x', at: Date.now(), side: 'ask', market: 'KRW-XRP', qty: 50, posId: 'm2', reason: 'meethalf', coinBefore: 100, krwBefore: 0 };
+  e2.st.orderIntents = [rec];
+  e2.broker = { leftover: () => [rec, { id: 'b2', side: 'bid', market: 'KRW-BTC' }], reconcileBuy: async () => null, drop: () => {} };
+  e2.st.orderIntents = []; // 스냅샷 뒤 이미 확인돼 지워짐
+  await e2.settleIntents();
+  assert.equal(p2.sellAgain, undefined);
+});
+
+test('💾 결과 모르는 나머지 매수 뒤 같은 코인을 팔았으면: 판 만큼 매수 기록 기준을 옮겨 산 코인을 포지션으로 지킴', async () => {
+  const { e, said } = await engine('live');
+  Object.assign(e.cfg, { capitalKRW: 1e6, maxPositionPct: 30, limitBuy: false });
+  e.st.day.startEquity = 1e6;
+  const api = liveApi({ coin: 70, krw: 1e6 });
+  e.api = api; e.broker = new Broker(api, e.cfg, { state: () => e.st, save: () => {} });
+  const pos = { id: 'p1', market: 'KRW-XRP', name: 'XRP', qty: 70, entry: 1000, cost: 70028, stop: 993, initStop: 993, target: 1012, openedAt: Date.now() - 10 * 60e3, mode: 'live', scalp: true, split: { rest: 30000, at: 0, stopPct: 0.7 } };
+  e.st.positions = [pos];
+  api.onMarket = async () => { api.bal.XRP += 30; api.bal.KRW -= 30012; api.accFail = true; throw netErr(); };
+  await e.splitFill(pos, 1001);
+  assert.equal(e.st.orderIntents.length, 1); assert.equal(e.st.orderIntents[0].coinBefore, 70);
+  api.accFail = false;
+  api.onSell = async (m, v) => { api.bal.XRP -= +v; api.bal.KRW += +v * 990 * 0.9996; return { uuid: 'S' }; };
+  api.onOrder = async () => ({ state: 'done', trades: [{ volume: '70', funds: String(70 * 990) }], paid_fee: '28' });
+  await e.close(pos, 'stop', 990);
+  assert.equal(e.st.orderIntents[0].coinBefore, 0, '판 70개만큼 기준을 옮김');
+  await e.settleIntents();
+  assert.equal(e.st.positions.length, 1);
+  assert.equal(e.st.positions[0].qty, 30); assert.equal(e.st.positions[0].via, 'recon');
+  assert.ok(!said.some(t => t.includes('사지지 않았습니다')));
+});
+
+test('🔧 주문 테스트: 매수 응답이 끊겨도 잔고로 산 양을 확인하고 그대로 팖 ("안 사짐"으로 끝내지 않음)', async () => {
+  const { orderTest } = await import('../../app/js/broker.js');
+  const api = liveApi({ coin: 0, krw: 1e6 });
+  api.onMarket = async () => { api.bal.XRP += 6; api.bal.KRW -= 6002.4; throw netErr(); };
+  api.onSell = async (m, v) => { api.bal.XRP -= +v; api.bal.KRW += +v * 999 * 0.9996; return { uuid: 'S' }; };
+  api.onOrder = async () => ({ state: 'done', trades: [{ volume: '6', funds: '5994' }], paid_fee: '2.4' });
+  const r = await orderTest(api, { wait: async () => {} });
+  assert.ok(r.buy.recon); assert.equal(r.buy.qty, 6); assert.ok(Math.abs(r.buy.avg - 1000) < 1e-6);
+  assert.deepEqual(api.calls.filter(c => c[0] === 'sell').map(c => c[2]), ['6']);
+  assert.equal(api.bal.XRP, 0);
+  assert.equal(api.calls.filter(c => c[0] === 'market').length, 1, '다시 사지 않음');
+});
+
+test('💾 다시 켠 뒤 찾은 매수 기록: 그사이 값이 올라도 확인된 앱 체결량은 다 지킴 (지금 가격으로 깎지 않음)', async () => {
+  const { e } = await engine('live');
+  const api = liveApi({ coin: 49.98, krw: 950000 });
+  api.px = 1200; // 하루 사이 +20%
+  e.api = api; e.broker = new Broker(api, e.cfg, { state: () => e.st, save: () => {} });
+  const at = Date.now() - 86400e3;
+  e.st.orderIntents = [{ id: 'y1', at, side: 'bid', market: 'KRW-XRP', krw: 50000, price: 1000, name: 'XRP', stopPct: 0.7, targetPct: 1.2, coinBefore: 0, krwBefore: 1e6 }];
+  api.waiting = [{ uuid: 'B1', side: 'bid', ord_type: 'price', price: '50000', executed_volume: '49.98', state: 'done', created_at: new Date(at + 1000).toISOString() }];
+  api.onOrder = async () => ({ state: 'done', trades: [{ volume: '49.98', funds: '49980' }], paid_fee: '20' });
+  await e.settleIntents();
+  assert.equal(e.st.positions.length, 1); assert.ok(Math.abs(e.st.positions[0].qty - 49.98) < 1e-9, String(e.st.positions[0].qty));
+});
+
+test('💾 다른 주문·매도가 도는 중이면 남은 매수 기록은 다음에 확인 (잔고가 섞여 산 코인을 놓치지 않게)', async () => {
+  const { e } = await engine('live');
+  const api = liveApi({ coin: 30, krw: 1e6 });
+  e.api = api; e.broker = new Broker(api, e.cfg, { state: () => e.st, save: () => {} });
+  e.st.orderIntents = [{ id: 'z1', at: Date.now() - 1000, side: 'bid', market: 'KRW-XRP', krw: 30000, price: 1000, name: 'XRP', stopPct: 0.7, targetPct: 1.2, coinBefore: 70, krwBefore: 1e6, sess: 'other' }];
+  e.closing = new Set(['p1']); // 같은 코인을 파는 중
+  await e.settleIntents();
+  assert.equal(e.st.orderIntents.length, 1, '기록은 남김'); assert.equal(e.st.positions.length, 0);
+  assert.ok(!api.calls.some(c => c[0] === 'accounts'), '섞인 잔고는 읽지도 않음');
 });

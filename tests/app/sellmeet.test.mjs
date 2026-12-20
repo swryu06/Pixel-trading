@@ -457,3 +457,18 @@ test('📏 🏃 더 들고 가기가 막혀도(sellKept) 코드가 판 회의가
   assert.equal(sellTooEarly(J.sellMeetStats([...Array(5)].map(() => w(0.3)).concat([...Array(6)].map(() => w(-0.4))))), false, '막은 팔기가 실제로는 맞았으면 다시 풀림');
   assert.equal(J.sellMeetStats([{ pid: 'z', act: 'hold', code: 1, ret20: 1, good: true }]).n, 0, '코드 행은 성적에서 뺌');
 });
+
+test('🔬 v154 리뷰: 손실 중 약한 신호도 4번에 1번은 진짜 회의 (팔자고 해도 그대로) · 회의가 팔자고 한 값만 부검 비교값(코드 값보다 우선)', async () => {
+  S.save('autRules', { active: ['noMeetLoss'] });
+  try {
+    const { e, calls } = await engine(998, [{ decision: 'SELL_ALL', stop_price: 0, summary: '정리' }]);
+    Object.assign(e.cfg, { upbit: false, binance: false });
+    const p = pos({ maxPx: 1008 }); e.st.positions = [p];
+    for (let i = 0; i < 3; i++) assert.equal((await e.sellMeeting(p, '수익 절반 넘게 반납', 998)).code, true);
+    assert.equal(calls.length, 0); assert.deepEqual([p.nml.px, p.nml.code], [998, 1]);
+    const a = await e.sellMeeting(p, '수익 절반 넘게 반납', 998);
+    assert.ok(calls.length > 0, '4번째는 AI 회의'); assert.deepEqual([a.act, a.want], ['hold', 'sell']);
+    assert.equal(e.st.positions.length, 1, '팔자고 해도 규칙대로 그대로 (주문 없음)');
+    assert.deepEqual([p.nml.px, p.nml.code], [998, undefined], '회의가 팔자고 한 값 (code 아님)');
+  } finally { S.save('autRules', { active: [] }); }
+});

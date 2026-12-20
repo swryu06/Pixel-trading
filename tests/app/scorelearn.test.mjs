@@ -162,3 +162,15 @@ test('🎓 발언권 정지는 상관이 −1/√건수 아래일 때만 (0 근�
   const C = rankSkill(contra(200)); // 확실히 거꾸로
   assert.ok(C.TARO.ic < -1 / Math.sqrt(C.TARO.n)); assert.equal(C.TARO.status, 'mute');
 });
+
+test('📐 v154 리뷰: 자료를 안 넘기면 10분 기억 (자료가 충분해도) · 넘기면 기억 안 씀', async () => {
+  const { _resetLearn } = await import('../../app/js/scorelearn.js');
+  const prev = load('preds', []);
+  save('preds', fake(150)); _resetLearn();
+  const now = Date.now(), a = learnWeights(null, now);
+  assert.ok(a.n >= 120, String(a.why));
+  assert.equal(learnWeights(null, now + 60e3), a, '10분 안엔 같은 값 (다시 계산 안 함)');
+  assert.notEqual(learnWeights(null, now + 11 * 60e3), a);
+  assert.notEqual(learnWeights(fake(150), now), a);
+  save('preds', prev); _resetLearn();
+});

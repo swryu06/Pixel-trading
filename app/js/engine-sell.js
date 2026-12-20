@@ -80,7 +80,8 @@ export const methods = {
       return null;
     }
     // 🔬 손실 중 약한 신호 + 부검 규칙: 회의해도 팔기는 '그대로'로 바뀌므로 AI 안 부르고 코드가 그대로 둠 (손절·시간 규칙에 맡김). 강한 신호(목표가·20분 점검)는 그대로 회의
-    if (!hard && this.lossLock(pos, this.prices[pos.market] || px)) {
+    //  4번에 1번은 진짜 회의로 (규칙이 켜진 뒤에도 '회의가 팔자고 했나' 증거가 계속 쌓이게 · 팔자고 해도 아래에서 그대로 둠)
+    if (!hard && this.lossLock(pos, this.prices[pos.market] || px) && (this.nmlExplore = (this.nmlExplore || 0) + 1) % 4) {
       const p0 = this.prices[pos.market] || px, first = !pos.nml;
       pos.nml ||= { at: Date.now(), px: p0, code: 1 }; // 부검 비교용: 회의했다면 팔았을 수 있는 값 (처음 막은 값, code: AI 없이 막음)
       pos.lastMeet = Date.now(); pos.soft = { type: pre.type || null, px: p0, stop: pos.stop, at: Date.now(), act: 'hold', code: 1 };
@@ -138,7 +139,7 @@ export const methods = {
     let a = cur ? normalize(dec, sig, cur, nowPx, { holdWeak: this.cfg.holdWeak !== false && sellTooEarly(J.sellMeetStats()), sellKept: this.cfg.sellFix !== false && keptTooLong(J.sellMeetStats()) }) : { act: 'gone' };
     // 🔬 부검 규칙: 손실 중엔 약한 신호 매도 회의로 안 팖 (백테스트상 규칙대로 들고 간 쪽이 나았을 때만)
     if (cur && !hard && (a.act === 'sell' || a.act === 'half') && this.cfg.autopsy !== false && nowPx < cur.entry * (1 + roundTripPct(this.cfg) / 100) && autCheck({}).noMeetLoss) {
-      cur.nml ||= { at: Date.now(), px: nowPx, ...(a.act === 'half' ? { half: 1 } : {}) }; // 부검 비교용: 회의대로 팔았다면 (처음 막은 값)
+      if (!cur.nml || cur.nml.code) cur.nml = { at: Date.now(), px: nowPx, ...(a.act === 'half' ? { half: 1 } : {}) }; // 부검 비교용: 회의대로 팔았다면 (처음 막은 값 · 코드가 그대로 둔 값보다 우선)
       a = { act: 'hold', want: a.act, note: '🔬 손실 부검 규칙: 손실 중엔 회의로 팔지 않고 손절·시간 규칙에 맡김 (지난 거래 백테스트 통과)' };
     }
     // 📏 pid: 실제 경로 채점용 (들고 간 결정은 그 포지션이 실제로 판 값 · 판 결정은 alt: 안 팔았다면 걸었을 규칙으로 1분봉 재시뮬)

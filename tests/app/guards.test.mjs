@@ -578,3 +578,22 @@ test('⭐ 점수대 꺼짐: xr 30건부터 xr 로 (ret 은 보여 주기만) · 
   // strongOn 도 xr 로
   save('preds', rows); assert.equal(J.strongOn(cfg), false); save('preds', []);
 });
+
+test('⬇ v154 리뷰: 눌림 규칙으로 산 포지션·거래에 기다린 칸(dipD)을 남김 (부검이 실제 체결로 채점)', async () => {
+  const { e } = await engine();
+  const J = await import('../../app/js/journal.js');
+  Object.assign(e.cfg, { mode: 'dry', capitalKRW: 1e6, maxOpen: 3, maxTradesPerDay: 6, scout: false, btcGuard: false, maxPositionPct: 30, confirmEntry: false });
+  e.st.day.trades = 0; e.st.day.realized = 0; e.st.day.startEquity = 1e6; e.st.cash = 1e6; e.st.day.aiKRW = 0; e.st.positions = [];
+  let px = 1000;
+  e.api = { ticker: async m => [].concat(m).map(x => ({ market: x, trade_price: px })) };
+  const pick = { market: 'KRW-A', name: 'A', ticker: { price: 1000 }, seenAt: Date.now(), tape: { buyPct: 60, paceX: 1 }, sim: { stopPct: 0.8, targetPct: 1.6, atr5: 0.5 }, f: {} };
+  save('autRules', { active: ['dip02'] });
+  try {
+    assert.equal(await e.propose({ market: 'KRW-A', name: 'A', decision: 'BUY', regime: 'risk_on', pick, plan: { stop_price: 992, target_price: 1016, size_pct: 100 }, guard: { size_multiplier: 1, premortem: '' }, ace: { confidence: 80 }, zen: { thesis: 't', invalidation: 'i', key_evidence: [] }, debate: [], analysts: {} }), 'buy');
+    px = 997; assert.equal(await e.checkDip(), 'buy');
+    const p = e.st.positions[0];
+    assert.deepEqual([p.px0, p.dipD], [1000, 0.2]);
+    await e.close(p, 'stop', 990);
+    assert.equal(J.trades().at(-1).dipD, 0.2);
+  } finally { save('autRules', { active: [] }); }
+});

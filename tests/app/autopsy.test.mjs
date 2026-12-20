@@ -323,3 +323,61 @@ test('🔬 다시 부검은 새 거래 부검 다음', async () => {
   assert.deepEqual(asked.filter(m => m !== 'KRW-BTC'), ['KRW-3', 'KRW-0']);
   S2.save('autopsy', {}); S2.save('autRules', { active: [] });
 });
+
+// v154 리뷰: 회의 전 점검(pre)에 막힌 유령은 AI가 사자고 한 적 없는 후보 → 규칙 시험에서 뺌 (비용만큼 마이너스라 규칙이 제 자리를 지키던 것)
+test('👻 v154 리뷰: 회의 전 점검(pre) 유령은 규칙 시험에서 뺌 · 매수 직전 유령과는 따로 기록', () => {
+  const ts = Array.from({ length: 40 }, (_, i) => ({ at: kst(T0 + i * 3600e3), market: 'KRW-X', pct: 0, pnl: 0, ent: { pos: 40 }, sit: [] }));
+  const gs = Array.from({ length: 25 }, (_, i) => ({ kind: 'skip', pre: 1, at: Date.parse(ts[i].at) + 60e3, market: 'KRW-G', price: 100, stopPct: 0.8, targetPct: 1.6, mode: 'live', ent: { pos: 95 }, sit: [], ids: ['pos85'], sim: -0.25, pct: -0.25 }));
+  assert.equal(A2.withGhosts(ts, gs, 'live').length, ts.length, 'pre 유령은 안 끼움');
+  const ev = evalRules(A2.withGhosts(ts, gs, 'live'), {}, ['pos85']);
+  assert.deepEqual(ev.active, [], '증거 없는 규칙은 내려감 (예전: pre 유령 −0.25 때문에 유지)');
+  // AI가 사자고 한 것을 매수 직전이 막은 유령(pre 없음)은 그대로 씀
+  const ai = gs.map(g => ({ ...g, pre: undefined }));
+  assert.equal(A2.withGhosts(ts, ai, 'live').length, ts.length + 25);
+  // 같은 코인을 회의 전 점검이 막은 뒤 회의(4번에 1번)에서 매수 직전이 막아도 'AI가 산다고 한' 유령은 남음
+  S2.save('autGhost', []);
+  const g = { kind: 'skip', market: 'KRW-Q', price: 100, stopPct: 0.8, targetPct: 1.6, mode: 'live', ids: ['pos85'] };
+  assert.ok(A2.addGhost({ ...g, pre: 1 }, T0)); assert.ok(A2.addGhost(g, T0 + 5 * 60e3)); assert.equal(A2.addGhost(g, T0 + 9 * 60e3), null);
+  assert.equal(A2.ghosts().length, 2);
+  S2.save('autGhost', []);
+});
+
+test('🔬 v154 리뷰: 재시뮬 보정은 눌림·넓힘 규칙으로 산 거래(기준이 규칙 없이 샀다면)를 뺌', () => {
+  const ts = Array.from({ length: 10 }, (_, i) => ({ at: kst(T0 + i * 3600e3), market: 'KRW-X', why: 'scalpmax', pct: -0.03, ...(i < 5 ? { px0: 100, t0: T0 } : { sp0: 0.8, tp0: 1.6 }) }));
+  const aut = Object.fromEntries(ts.map(t => [autKey(t), { v: AUT.v, base: -0.23 }]));
+  assert.equal(A2.simBias(ts, aut), 0, '규칙 효과(−0.2)가 보정으로 들어가지 않음');
+  const plain = ts.map(({ px0, t0, sp0, tp0, ...t }) => t);
+  assert.equal(A2.simBias(plain, aut), -0.2);
+});
+
+test('⬇ v154 리뷰: 눌림 규칙으로 실제로 산 거래는 그 칸을 실제 체결로 · 기다리기 시작한 봉도 봄', () => {
+  const bars = mkBars(T0 - 60e3, 120, i => (i <= 1 ? 100 : 100.2 + i * 0.03)).map((b, i) => (i === 1 ? { ...b, low: 99.6 } : b));
+  const fill = T0 + 45e3, t = { at: new Date(fill + 40 * 60e3).toISOString(), opened: new Date(fill).toISOString(), market: 'KRW-D', entry: 99.8, px0: 100, t0: T0 + 30e3, dipD: 0.2, pct: 1.2, pnl: 1200, why: 'target', holdMin: 40, stopPct0: 0.8, targetPct0: 1.4 };
+  const a = autopsyOf(t, bars, bars, 0.18);
+  assert.equal(a.dip[0.2].f, 1, '첫 1분 안에 실제로 산 것 (예전: f 0 → 못 산 걸로)');
+  assert.equal(a.dip[0.3].f, 1, '더 깊은 칸: 기다리기 시작한 봉의 저점 99.6');
+  // 닿기만 한 값에 실제로 산 것도 체결 (예전: 0.03% 뚫어야)
+  const touch = mkBars(T0 - 60e3, 120, i => (i <= 2 ? 100 : 100.2 + i * 0.03)).map((b, i) => (i === 2 ? { ...b, low: 99.8 } : b));
+  assert.equal(autopsyOf({ ...t, opened: new Date(T0 + 75e3).toISOString() }, touch, touch, 0.18).dip[0.2].f, 1);
+  // 20건 다 실제로 샀으면 눌림 규칙이 '못 산 것'으로 손해 보지 않음
+  const trs = Array.from({ length: 20 }, (_, i) => ({ ...t, at: new Date(fill + i * 3600e3).toISOString() }));
+  const r = testRule(RULES.find(x => x.id === 'dip02'), trs, Object.fromEntries(trs.map(x => [autKey(x), a])));
+  assert.deepEqual([r.blocked, r.fill], [0, 100]);
+});
+
+test('🗣 v154 리뷰: 코드가 AI 없이 그대로 둔 값(nml.code)은 막은 회의 매도로 안 셈', () => {
+  const bars = mkBars(T0 - 60e3, 100, () => 100);
+  const t = { at: new Date(T0 + 30 * 60e3).toISOString(), opened: new Date(T0).toISOString(), market: 'KRW-X', entry: 100, pct: -0.5, pnl: -500, why: 'stop', holdMin: 30, stopPct0: 0.8, targetPct0: 1.6 };
+  assert.equal(autopsyOf({ ...t, nml: { px: 99.8, code: 1 } }, bars, bars, 0.18).nml, undefined);
+  assert.equal(autopsyOf({ ...t, nml: { px: 99.8 } }, bars, bars, 0.18).nml, -0.38);
+});
+
+test('🔬 v154 리뷰: 부검 기록이 꽉 차면(300건) 지운 옛 거래 말고 새 거래를 먼저', async () => {
+  const mk = i => ({ at: new Date(T0 + i * 60e3).toISOString(), opened: new Date(T0 + i * 60e3 - 10 * 60e3).toISOString(), market: 'KRW-' + i, entry: 100, pct: -0.9, pnl: -900, why: 'stop', holdMin: 10, stopPct0: 0.8, targetPct0: 1.6 });
+  const tr = Array.from({ length: 402 }, (_, i) => mk(i));
+  S2.save('autopsy', Object.fromEntries(tr.slice(100, 400).map(t => [autKey(t), { v: AUT.v, k: autKey(t), at: t.at, main: null, cs: [], base: -1 }]))); S2.save('autGhost', []); S2.save('autRules', { active: [] });
+  const asked = [];
+  await A2.autopsyRun({ candles: async m => { asked.push(m); return []; } }, tr, 0.18, { now: T0 + 9 * 3600e3, wait: 0 });
+  assert.deepEqual(asked.filter(m => m !== 'KRW-BTC'), ['KRW-400', 'KRW-401'], '지워진 옛 거래(0~99)는 다시 안 함');
+  S2.save('autopsy', {}); S2.save('autRules', { active: [] });
+});

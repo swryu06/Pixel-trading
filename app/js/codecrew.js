@@ -171,11 +171,13 @@ export function blitzWait(pick, codes, sc) {
 //  셋이 같은 위험 점검표(공통)를 보되, 각자 다른 곳을 봄 → 같은 장면에서도 의견이 갈림. 결정은 그대로 승우가 세 의견을 듣고 함
 //   태오(기회): 상승 힘(거래대금·체결 매수세·박스 돌파·추세·매수벽). 위험은 '걸림'만 셈. 힘이 강하고 위험이 없으면 ×1.2까지 권함
 //   서진(손익 비율): 목표까지 ÷ 손절까지 (수수료 뺀 값). 비율대로 크기. 걸림 1개 −0.2, 아슬아슬 1개 −0.1
-//    비율 rrHard 미만은 반대. rrHard~1 은 기대 수익 근거(비슷한 장면 평균, 없으면 3일 거리표의 같은 손절 줄 평균 · 둘 다 비용 뺀 값)가 플러스일 때만 찬성
-//    (성안 계획은 손절 0.5%면 목표 0.85%라 수수료 빼면 비율 0.99 → 예전엔 최소 손절 계획마다 무조건 반대였음)
+//    반대는 ① 성안이 같은 손절·같은 비용으로 세우는 계획(목표 = max(손절×1.7, 비용×3))보다 비율이 나쁘고 rrHard 미만이거나
+//    ② 수수료 빼면 rrMinNet% 도 안 남거나 ③ 비율 1 미만인데 비슷한 장면 평균(비용 뺀 값)이 플러스가 아닐 때만. 비슷한 장면이 없으면 ×0.5로 찬성
+//    (성안 계획은 손절 1.7배 목표라 실제 비용(0.25~0.3%)이면 손절 0.9%까지 비율이 늘 1 밑 → 후보와 상관없이 반대하던 것.
+//     3일 거리표 줄은 '아무 때나 샀다면'이라 늘 비용만큼 마이너스 → 근거로 안 씀)
 //   민호(손실): 변동성(ATR)·손절이 흔들림 안쪽인지·BTC 15분·오늘 손익. 아슬아슬도 반쯤 위험으로 셈
 const SERIOUS = ['sell_pressure', 'thin_book', 'chasing_top', 'downtrend', 'btc_drop'];
-export const RISK_K = { aggrMax: 1.2, near: 0.5, rrHard: 0.8 };
+export const RISK_K = { aggrMax: 1.2, near: 0.5, rrHard: 0.8, rrMinNet: 0.1 }; // rrMinNet: 매수 직전 수수료 관문(engine FEE_GATE.minNet)과 같은 값
 // 위험 점검표: 모든 점검을 값과 기준과 함께. lv 1 = 걸림, 0.5 = 아슬아슬(기준 근처), 0 = 통과
 // 🔧 리스크 점검이 본 숫자만 따로 (기록해 두면 자동 조정이 기준만 바꿔 다시 셈)
 // 🔍 관망 이유 코드 검산: 도현이 댄 위험이 지금 숫자와 정반대면 그 이유는 뺌 (자료가 없으면 못 따지니 그대로 둠)
@@ -250,13 +252,13 @@ export function rrOf(pick, plan, rt = 0.2) {
   return { stopPct: +stopPct.toFixed(2), tgtPct: +tgtPct.toFixed(2), rr: +((tgtPct - rt) / (stopPct + rt)).toFixed(2) };
 }
 // 서진이 보는 기대 수익 근거 (둘 다 비용 뺀 평균 %): scene = 시완이 찾은 비슷한 장면(보정값), base = 3일 5분봉 거리표에서 손절이 가장 가까운 줄
-//  판단(ev)은 이 장면에 더 가까운 비슷한 장면 값, 없으면 거리표 값. 둘 다 없으면 null (근거 없음 → 반대 그대로)
+//  판단(ev)은 비슷한 장면 값만. 거리표 줄은 '아무 때나 샀다면' 평균이라 늘 비용만큼 마이너스 → 보여 주기만 (없으면 null = 근거 없음)
 export function rrEv(pick, stopPct) {
   const k = pick?.sim?.knn, s = k?.n ? (k.calN ? k.evCal : k.ev) : null, scene = fin(s) ? s : null;
   const rows = (pick?.sim?.stopMap?.rows || []).filter(r => fin(r.stop) && fin(r.ev));
   const row = fin(stopPct) && rows.length ? rows.reduce((a, r) => (Math.abs(r.stop - stopPct) < Math.abs(a.stop - stopPct) ? r : a)) : null;
   const base = row ? row.ev : null;
-  return { scene, n: scene != null ? k.n : 0, base, row: row?.stop ?? null, ev: scene ?? base, src: scene != null ? 'scene' : base != null ? 'base' : null };
+  return { scene, n: scene != null ? k.n : 0, base, row: row?.stop ?? null, ev: scene, src: scene != null ? 'scene' : null };
 }
 
 // env: { plan(성안 계획), rt(왕복 비용 %), btc15, dayRealized, riskKRW(한 번 손실 한도) }
@@ -279,22 +281,26 @@ export function riskTeamCode(pick, sc, strong = false, env = {}) {
 
   // 서진: 손익 비율
   //  왕복 비용은 매수 직전 수수료 관문과 같은 값(호가 차이·배운 미끄러짐 포함)을 회의가 넘겨 줌
+  //  반대는 성안이 같은 비용으로 세울 계획(바닥 비율 rrFloor)보다 나쁠 때만 (반올림 여유 0.02) · 1 미만은 비슷한 장면이 마이너스·0이면 반대, 없으면 ×0.5로 찬성
   const rt = env.rt ?? 0.2, R = rrOf(pick, env.plan, rt), rr = R?.rr, hard = RISK_K.rrHard;
-  const soft = rr != null && rr >= hard && rr < 1, E = soft ? rrEv(pick, R.stopPct) : null, evOk = !!E && E.ev != null && E.ev > 0;
-  const badRR = rr != null && (rr < hard || (soft && !evOk));
-  const evWho = E?.src === 'scene' ? `비슷한 장면 ${E.n}번` : `3일 거리표 손절 ${E?.row}% 줄`;
+  const rrFloor = R ? +((Math.max(R.stopPct * SCALP.targetMult, 3 * rt) - rt) / (R.stopPct + rt)).toFixed(2) : null, rrCut = R ? +Math.min(hard, rrFloor - 0.02).toFixed(2) : hard;
+  const thinNet = !!R && R.tgtPct - rt < RISK_K.rrMinNet, hardNo = rr != null && (thinNet || rr < rrCut);
+  const soft = rr != null && !hardNo && rr < 1, E = soft ? rrEv(pick, R.stopPct) : null, evOk = !!E && E.ev != null && E.ev > 0;
+  const badRR = hardNo || (soft && E.src === 'scene' && !evOk);
+  const evWho = `비슷한 장면 ${E?.n}번`;
   const base = rr == null ? 0.8 : rr >= 2 ? 1 : rr >= 1.5 ? 0.85 : rr >= 1.2 ? 0.7 : 0.5;
   const nSize = base - 0.2 * n - 0.1 * nearN;
   const neut = mk(n < 2 && !badRR, nSize,
-    badRR ? (soft ? `손익 비율 ${rr} : 1로 1이 안 되고, ${E?.ev == null ? '기대 수익 근거도 없어요' : `${evWho} 평균도 ${sgn(E.ev)}%예요`}. 손익 비율이 안 맞아요.` : `수수료 빼면 목표(${R.tgtPct}%)가 손절(${R.stopPct}%)보다 작아요. 손익 비율이 안 맞아요.`)
+    badRR ? (soft ? `손익 비율 ${rr} : 1로 1이 안 되고, ${evWho} 평균도 ${sgn(E.ev)}%예요. 손익 비율이 안 맞아요.` : thinNet ? `수수료 빼면 목표(${R.tgtPct}%)에서 ${r2(R.tgtPct - rt)}%밖에 안 남아요. 손익 비율이 안 맞아요.` : `손익 비율 ${rr} : 1로 성안이 이 손절로 세우는 계획(${rrFloor} : 1)보다 나빠요. 손익 비율이 안 맞아요.`)
       : rr == null ? (n || nearN ? `손익 비율을 못 재서, 위험만큼 줄여요.` : '손익 비율을 못 재서 조금 작게 가요.')
-      : soft ? `손익 비율 ${rr} : 1로 1이 조금 안 되지만, ${evWho} 평균이 비용 빼고 ${sgn(E.ev)}%예요. ×${r2(clamp(nSize, 0.25, 1))}로 작게 가요.`
+      : soft ? (E.src ? `손익 비율 ${rr} : 1로 1이 조금 안 되지만, ${evWho} 평균이 비용 빼고 ${sgn(E.ev)}%예요. ×${r2(clamp(nSize, 0.25, 1))}로 작게 가요.` : `손익 비율 ${rr} : 1로 1이 조금 안 되지만 성안 바닥 아래는 아니고, 비슷한 장면 근거가 없어 막을 이유도 없어요. ×${r2(clamp(nSize, 0.25, 1))}로 작게 가요.`)
       : `손익 비율 ${rr} : 1${n || nearN ? `, 위험 ${n + nearN}개만큼 줄여요` : ''}. ×${r2(clamp(nSize, 0.25, 1))}이 균형이에요.`,
-    ['⚖ 서진이 보는 손익 비율', R ? `목표 +${R.tgtPct}% · 손절 −${R.stopPct}% · 왕복 비용 ${rt}%` : '성안 계획 가격이 없어 비율 모름 → 기본 ×0.8', ...(R ? [`(${R.tgtPct} − ${rt}) ÷ (${R.stopPct} + ${rt}) = ${rr} : 1 (2 이상 ×1 · 1.5 ×0.85 · 1.2 ×0.7 · 그 밑 ×0.5 · ${hard} 미만 반대)`] : []),
-      ...(soft ? [`비율 ${hard}~1이라 기대 수익(비용 뺀 평균)을 봄: 비슷한 장면 ${E.scene == null ? '없음' : `${E.n}번 ${sgn(E.scene)}%`} · 3일 거리표 ${E.base == null ? '없음' : `손절 ${E.row}% 줄 ${sgn(E.base)}%`} → ${E.src ? `${E.src === 'scene' ? '비슷한 장면' : '거리표'} 기준 ${evOk ? '플러스라 찬성' : '플러스가 아니라 반대'}` : '근거가 없어 반대'}`] : [])],
-    `중립형: 걸림 2개 이상, 비율 ${hard} 미만, 또는 비율 1 미만인데 기대 수익이 플러스가 아니면 반대 · 크기 ${base} − 0.2×${n} − 0.1×${nearN}(아슬) = ×${r2(clamp(nSize, 0.25, 1))}`,
+    ['⚖ 서진이 보는 손익 비율', R ? `목표 +${R.tgtPct}% · 손절 −${R.stopPct}% · 왕복 비용 ${rt}%` : '성안 계획 가격이 없어 비율 모름 → 기본 ×0.8', ...(R ? [`(${R.tgtPct} − ${rt}) ÷ (${R.stopPct} + ${rt}) = ${rr} : 1 (2 이상 ×1 · 1.5 ×0.85 · 1.2 ×0.7 · 그 밑 ×0.5)`,
+      `성안 바닥: 목표 max(손절×${SCALP.targetMult}, 비용×3)면 ${rrFloor} : 1 → ${r2(rrCut)} 미만이거나 수수료 빼고 ${RISK_K.rrMinNet}% 안 남으면 반대`] : []),
+      ...(soft ? [`비율 1 미만이라 비슷한 장면(비용 뺀 평균)을 봄: ${E.scene == null ? '없음 → ×0.5로 찬성' : `${E.n}번 ${sgn(E.scene)}% → ${evOk ? '플러스라 찬성' : '플러스가 아니라 반대'}`}${E.base == null ? '' : ` · 3일 거리표 손절 ${E.row}% 줄 ${sgn(E.base)}% (아무 때나 산 평균이라 판단엔 안 씀)`}`] : [])],
+    `중립형: 걸림 2개 이상, 성안 바닥보다 나쁜 비율, 또는 비율 1 미만인데 비슷한 장면 평균이 플러스가 아니면 반대 · 크기 ${base} − 0.2×${n} − 0.1×${nearN}(아슬) = ×${r2(clamp(nSize, 0.25, 1))}`,
   );
-  if (badRR) { neut.risk_codes = codes; neut.risk_evidence = [evid, `손익 비율 ${rr}:1 (수수료 뺀 목표 < 손절)${soft ? ` · 기대 수익 ${E?.ev == null ? '근거 없음' : `${sgn(E.ev)}%`}` : ''}`].filter(Boolean).join(' · '); }
+  if (badRR) { neut.risk_codes = codes; neut.risk_evidence = [evid, `손익 비율 ${rr}:1 (${soft ? `비슷한 장면 기대 수익 ${sgn(E.ev)}%` : thinNet ? `수수료 빼면 ${r2(R.tgtPct - rt)}%` : `성안 바닥 ${rrFloor}:1보다 나쁨`})`].filter(Boolean).join(' · '); }
 
   // 민호: 손실
   const atr = pick.sf?.m5?.atrPct ?? pick.sim?.atr5 ?? null, mine = [], lossCut = [];
