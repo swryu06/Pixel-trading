@@ -60,6 +60,8 @@ import { methods as talkMethods } from './talk.js'; // 🗣 v171 매매 후 복�
 import { sceneProofs } from './scene2.js';
 import { methods as simUpMethods } from './simup.js'; // 🎲 v172 시완 개선 (그림자 → 증명되면 켬)
 import * as SB from './scorebar.js'; // 📏 v169 하루 요약 · 기준 점수 검사 · 🛑 통과 구간 브레이크 · ⭐ 두 번째 끄기
+import { methods as makerMethods } from './maker.js'; // 💱 v173 매수호가 대기 지정가 (그림자 → 증명되면 보통 회의 매수만)
+import { methods as hourMethods } from './hourgate.js'; // 🕒 v173 시간대 성적 → 증명된 나쁜 시간 새 매수 쉼
 import { MIN_HOLD_MIN, PROBE_MULT, ADD, TIMING, REFLECT_POLL_MS, BOUNCE, bounceNeed, bounceStep, CREDIT, CALM, calmOf, NO_AGAIN_MIN, recentlyNo, waitPlan, timingOnly, HOT, LATE, BO_BAD_MULT, SCOUT, BTC_GUARD, BREAKER_WORD, CAUSE_WORD, uid, scalpMult, MODE_LABEL, EXIT_LABEL, unchanged, SCORE_SIZE, SPLIT, styleFields, REMEET, DANGER, FAST_STOP, trimWaits } from './engine-rules.js';
 export * from './engine-rules.js';
 
@@ -295,6 +297,7 @@ export class Engine {
     } finally { this.fastBusy = false; }
   }
   async fastCheck(pos, px) {
+    if (px > 0) try { this.makerSee?.(pos.market, px); } catch { /* 💱 v173 그림자 기록만 */ }
     if (!(px > 0) || !this.st.positions.includes(pos) || this.closing?.has(pos.id)) return;
     if (!(pos.wsPeak >= px)) pos.wsPeak = px; // 📏 측정만: 실시간 시세·1.5초 조회로 본 최고가 (손절선·추적은 안 움직임, 저장은 다음 점검 때)
     if (pos.stop > 0 && px <= pos.stop) {
@@ -426,6 +429,7 @@ export class Engine {
     this.brakeTick();
     this.barTick(); // 📏 하루 요약 · 🛑 통과 구간 브레이크 (10분마다 · 하루 한 번 확인)
     this.simUpTick?.(); // 🎲 v172 시완 개선: 날짜별 칸 · 검사 (10분마다 · 실패해도 매매와 무관)
+    try { this.makerTick?.(); this.hourTick?.(); } catch { /* 💱🕒 v173 기록·확인만: 실패해도 매매 그대로 */ }
     this.exitWatch?.(); // 🚨 안 팔리는 손절류 매도 알림 (60초마다 다시)
     const ph = this.ph();
     // 화면이 꺼졌다 켜지면(아이폰은 꺼진 동안 앱이 멈춤) 그 사이를 되짚어 봄
@@ -630,6 +634,7 @@ export class Engine {
     if (market && this.fastIn === market) return '⚡ 빠른 돌파로 사는 중인 코인';
     if (market && this.st.reMeet?.market === market) return '🔁 재회의 기다리는 중 (재회의 결론 전엔 이 코인 안 삼)';
     if (market && this.st.upBlock?.[market] > Date.now()) return '업비트 유의·거래지원 종료 공지 (24시간 새로 안 삼)';
+    if (market) { const hp = this.hourPaused?.(); if (hp) return hp; } // 🕒 v173 증명된 나쁜 시간대: 새 매수만 쉼 (코인이 정해진 매수 길만 · 회의는 열려 기록이 쌓임)
     const br = isScalp(this.cfg) && this.cfg.breadth !== false ? breadthBlock(breadthOf(this.brHist)) : '';
     if (br) return br;
     const bd = isScalp(this.cfg) && this.cfg.btcGuard !== false ? this.btc15() : null;
@@ -1685,7 +1690,8 @@ export class Engine {
     this.breaker.recordToolUse('FIRM', 'order', { market: p.market, side: 'bid' });
     if (scoutPos) scoutPos.adding = true; // 사는 동안 손절이 나면 일부만 팔지 않고, 다 산 뒤 전부 팖
     try {
-      const f = hand ? { qty: fill.krw * (1 - this.cfg.feePct / 100) / fill.price, avg: fill.price, cost: fill.krw } : await this.broker.buy(this.st, p.market, p.krw, now, { posId: scoutPos?.id || p.id, stopPct: p.stopPct, targetPct: p.targetPct, scalp: !!p.scalp, name: p.name });
+      const mk = !hand && !scoutPos ? this.makerPre?.(p) : null; // 💱 v173 매수호가 대기: 그림자 기록 준비 · 증명된 방식이면 실전 주문에 (보통 회의 새 매수만)
+      const f = hand ? { qty: fill.krw * (1 - this.cfg.feePct / 100) / fill.price, avg: fill.price, cost: fill.krw } : await this.broker.buy(this.st, p.market, p.krw, now, { posId: scoutPos?.id || p.id, stopPct: p.stopPct, targetPct: p.targetPct, scalp: !!p.scalp, name: p.name, ...(mk?.plan ? { maker: mk.plan } : {}) });
       if (scoutPos) delete scoutPos.adding;
       if (f.uuid) J.recordSlip(p.market, 'buy', now, f.avg); // 실제 체결가 vs 주문 직전 시세
       const stop = f.avg * (1 - p.stopPct / 100), target = f.avg * (1 + p.targetPct / 100);
@@ -1707,6 +1713,7 @@ export class Engine {
       const meas = lagS != null && lagS >= 0 ? { ...(meas0 || {}), eLag: lagS } : meas0; // 📏 eLag: 회의가 가격을 본 시각 → 주문까지 초
       this.st.positions.push({ id: p.id, ...(meas ? { meas } : {}), ...(p.scalp ? { beR: beTuneFor(this.cfg).r, ...bePlusPos(this.cfg, J.trades()) } : {}), auto: answer !== '승인', scalp: !!p.scalp, market: p.market, name: p.name, qty: f.qty, entry: f.avg, cost: f.cost, stop, initStop: stop, target, openedAt: Date.now(), mode: this.cfg.mode, conf: p.conf, ...(p.noCal ? { noCal: true } : {}), probe: !!p.probe, via: p.via || 'meet', ...(p.w ? { w: 1 } : {}), thesis: p.thesis, invalidation: p.invalidation, regime: p.regime, views: p.views, gap: p.gap ?? null, fast: !!p.fast, sit: p.sit || [], lessonIds: p.lessonIds || [], ...(p.ent ? { ent: p.ent } : {}), ...(p.plan?.kn ? { kn: p.plan.kn, planSrc: p.plan.planSrc } : {}), ...(p.px0 ? { px0: p.px0, t0: p.t0, ...(p.dipD ? { dipD: p.dipD } : {}), ...(p.ch ? { ch: 1 } : {}) } : {}), ...(p.sp0 ? { sp0: p.sp0, tp0: p.tp0 } : {}), ...styleFields(p.exitStyle), ...(p.xp && p.exitStyle ? { xp: 1 } : {}), ...(p.split ? { split: { rest: p.split.rest, at: Date.now() + p.split.afterMin * 60e3, stopPct: p.stopPct } } : {}), ...(p.zb ? { zb: p.zb } : {}) });
       this.prices[p.market] = now;
+      if (mk) this.makerStart?.(p, f, now, mk); // 💱 그림자: 산 뒤 그 코인 시세로 "매수호가에 걸었다면" (기록만)
       if (p.dw) driftFill(p.dw, Date.now(), now); // ⏱ 기다린 작전이 샀음 (짝 채점: 그 시각·시세)
       if (p.dw) chaseSet({ dw: p.dw }, 'buy'); // 🪝 ⏱ 대기와 합친 추격 대기가 샀음
       if (p.via === 'wait' || p.via === 'wbreak') waitBuy(p.market, Date.now(), now); // ⏳ 대기 작전으로 실제로 삼 (짝 채점 real)
@@ -1715,7 +1722,7 @@ export class Engine {
       this.ui.fx('buy');
       this.ui.popup?.({ kind: 'buy', name: p.name, krw: f.cost, stopPct: p.stopPct, targetPct: p.targetPct });
       if (hand) this.ui.say('GUARD', `앱 화면을 켜 두시면 제가 계속 감시하다가 팔 때 알려 드립니다. 앱을 닫을 땐 빗썸 앱 예약 주문으로 손절가 ${Math.round(stop).toLocaleString()}원을 걸어 두시면 안전합니다.`);
-    } catch (e) { this.ui.say('GUARD', `매수 실패: ${this.fail(e).message}`); }
+    } catch (e) { if (e?.makerMiss) this.makerMissSay?.(p); else this.ui.say('GUARD', `매수 실패: ${this.fail(e).message}`); } // 💱 P2: 매수호가에 안 사지면 안 삼 (실패 아님)
     finally { if (scoutPos) delete scoutPos.adding; }
   }
   reject() { if (!this.st.pending || !waitsOnHuman(this.st.pending)) return; const p = this.closeAsk('반려'); this.ui.say('ACE', `알겠습니다. ${p.name}은 넘어가겠습니다.`); }
@@ -1842,4 +1849,5 @@ export class Engine {
   }
 }
 Object.assign(Engine.prototype, watchMethods, shadowMethods, sellMethods, fastMethods, surgeMethods, newsMethods, chiefMethods, inspMethods, rescueMethods, themeMethods, ubtMethods, talkMethods, simUpMethods);
+Object.assign(Engine.prototype, makerMethods, hourMethods); // 💱 v173 매수호가 대기 · 🕒 시간대 쉼
 export { roundTripPct };

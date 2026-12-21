@@ -61,6 +61,8 @@ const DEV = {
   simlow: { label: '🎲 손절 위험 낮은 후보 우대', kit: 'simlow' }, // 🎲 v172 시완: 기준 바로 아래 · 흔들림 낮음 (그림자 → 증명되면 회의에)
   scene2: { label: '🎲 새 장면 찾기', kit: 'scene2' }, // 🎲 v172 시완: 순위 증명되면 점수판 장면 점수
   simpick: { label: '🎲 시완 추천 후보', kit: 'simpick' }, // 🎲 v172 시완: 증명되면 회의 후보 끝 자리에
+  makerbuy: { label: '💱 매수호가 대기', kit: 'makerbuy' }, // v173: 매수호가에 걸었다면 (증명되면 보통 회의 매수만)
+  hourgate: { label: '🕒 시간대 쉼', kit: 'hourgate' }, // v173: 증명된 나쁜 3시간 칸엔 새 매수만 쉼
   wait: { label: '⏳ 대기 작전', kit: 'wait' },
   chase: { label: '🪝 추격 대기', kit: 'chase' },
   drift: { label: '⏱ 오른 코인 기다리기', kit: 'drift' },
@@ -102,10 +104,10 @@ export const JOBS = {
   BULL: { job: '살 이유 정리 (강세 토론 · 숫자 근거, 코드가 검산)', devices: ['numdebate'] },
   BEAR: { job: '사면 안 될 이유 (숫자 근거, 코드가 검산) · 손실 부검 · 보호 · 🩳 그림자 숏 (기록만)', devices: ['numdebate', 'autopsy', 'protect', 'short'] },
   ZEN: { job: '토론 판정 · 🔍 구조 매수 판정', devices: ['rescue'] },
-  BLITZ: { job: '손절·목표·진입 계획 · 대기 작전', devices: ['wait', 'chase', 'drift', 'beplus', 'tune:BLITZ'] },
+  BLITZ: { job: '손절·목표·진입 계획 · 대기 작전 · 💱 매수호가 대기', devices: ['wait', 'chase', 'drift', 'beplus', 'tune:BLITZ', 'makerbuy'] },
   AGGR: { job: '크게 갈 이유 (리스크팀)', devices: ['spr', 'tune:RISK'] },
   NEUT: { job: '기회와 위험 저울질 (리스크팀) · 🧭 장면 근거는 순위 증명 뒤에만', devices: ['spr', 'scenegate', 'tune:RISK'] },
-  CONS: { job: '실패할 경로 찾기 (리스크팀)', devices: ['spr', 'tune:RISK'] },
+  CONS: { job: '실패할 경로 찾기 (리스크팀) · 🕒 나쁜 시간대 쉼', devices: ['spr', 'tune:RISK', 'hourgate'] },
   WATCH: { job: '보유 코인 감시 · 매도 회의 · 20분 점검', devices: ['sellmeet', 'check20'] },
   INSP: { job: '감사관 · 🔍 검사원 4명 (🚀💰🏔🎭) · 증명되면 토론 전에 거름 (🎲 4개 중 1개는 회의 끝까지 기록만)', devices: ['insp'] }, // 🔍 코드 직원 (AI 0원) · 검사원 다음 승우
   ACE: { job: '최종 결정 · 수칙 결재', devices: ['review', 'acemodel'] },

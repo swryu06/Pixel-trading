@@ -4,6 +4,8 @@ import { fmtVol } from './bithumb.js';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 // 💱 지정가 먼저: 최우선 매도호가에 지정가로 걸고, 약 5초 안에 다 안 사지면 취소 → 남은 돈은 시장가 (실전만)
 export const LIMIT_BUY = { tries: 5, minKRW: 5000 };
+// 💱 v173 매수호가 대기 T초 → _waitFill 조회 횟수 (0.7초 ×3 뒤 1.5초씩 → T초 남짓)
+export const makerTries = T => 3 + Math.ceil(Math.max(0, T - 2.1) / 1.5);
 // 💾 결과를 모르는 주문: 연결 끊김·5xx·전달 서버 오류는 빗썸이 받았는지 알 수 없음 → 다시 주문하지 않고 잔고로 맞춤.
 //  4xx 거절(잔고 부족 등)·키 없음·전달 서버 비밀번호 거절은 확실히 안 된 것 (예전처럼)
 //  oldMs: 이보다 오래됐거나 앱이 다시 켜진 뒤 찾은 기록은 잔고 차이를 믿지 않음 (그사이 대표님이 거래했을 수 있음) → 빗썸 주문 목록으로 앱 주문 확인
@@ -15,6 +17,10 @@ const FLIGHT = new Set(); // 지금 보내는 중인 주문 기록 (앱이 다�
 let SEQ = 0; // 주문 기록 번호 (잔고 비교 중 주문이 오갔는지 확인)
 const SESSION = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`; // 이번에 앱을 켠 표시 (다른 표시의 기록 = 앱이 다시 켜진 뒤 찾은 것)
 export const isOldIntent = (it, now = Date.now()) => it.sess !== SESSION || now - it.at > RECON.oldMs;
+// 앱이 건 지정가들 (💱 v173 매수호가 대기 + 매도호가 지정가 · 예전 기록은 limit 하나)
+export const limsOf = it => (Array.isArray(it?.lims) && it.lims.length ? it.lims : it?.limit ? [it.limit] : []);
+const limHit = (o, l) => Math.abs(+o.price - l.price) < 1e-9 && Math.abs(+o.volume - l.vol) < 1e-8;
+const addLim = (it, l) => { it.limit = l; it.lims = [...limsOf(it).filter(x => !(x.price === l.price && x.vol === l.vol)), l]; };
 // 체결 조회 결과 → { vol, funds, fee } (체결 목록이 없으면 체결량 × 가격)
 const fillOf = (o, ref = 0) => {
   const trades = o?.trades || [], vol = trades.reduce((s, t) => s + +t.volume, 0) || +o?.executed_volume || 0;
@@ -85,7 +91,7 @@ export class Broker {
       const t = Date.parse(o.created_at);
       if (seen.has(o.uuid) || o.side !== it.side || !(t >= it.at - 5e3 && t <= it.at + 120e3) || !(+o.executed_volume > 0 || o.trades?.length)) continue;
       const mine = it.side === 'ask' ? Math.abs(+o.volume - it.qty) <= 1e-8 + it.qty * 1e-6
-        : it.limit && o.ord_type === 'limit' ? Math.abs(+o.price - it.limit.price) < 1e-9 && Math.abs(+o.volume - it.limit.vol) < 1e-8
+        : limsOf(it).length && o.ord_type === 'limit' ? limsOf(it).some(l => limHit(o, l))
         : o.ord_type === 'price' && +o.price <= it.krw + 1;
       if (!mine) continue;
       seen.add(o.uuid);
@@ -110,7 +116,8 @@ export class Broker {
     try {
       let r = null;
       const seen = {}; // 📏 측정용: 지정가 걸 때 읽은 1호가 (조회 추가 없음)
-      if (this.cfg.limitBuy !== false && this.api.buyLimit) r = await this._limitFirst(market, krw, it, seen);
+      if (plan.maker && this.cfg.limitBuy !== false && this.api.buyLimit) r = await this._makerBuy(market, krw, it, seen, plan.maker); // 💱 v173 매수호가 대기 (증명된 보통 회의 매수만)
+      else if (this.cfg.limitBuy !== false && this.api.buyLimit) r = await this._limitFirst(market, krw, it, seen);
       r ||= await this._marketBuy(market, krw);
       if (seen.ask > 0 && seen.bid > 0) r.ob = { bid: seen.bid, ask: seen.ask };
       this._done(st, it);
@@ -135,7 +142,7 @@ export class Broker {
       try {
         for (const o of (await this.api.orders({ market: it.market, state: 'wait', limit: 20 })) || []) {
           if (o.side !== 'bid' || !(Date.parse(o.created_at) >= it.at - 60e3)) continue;
-          if (it.limit ? !(Math.abs(+o.price - it.limit.price) < 1e-9 && Math.abs(+o.volume - it.limit.vol) < 1e-8) : o.ord_type !== 'price') continue; // 앱이 낸 주문만
+          if (limsOf(it).length ? !limsOf(it).some(l => limHit(o, l)) : o.ord_type !== 'price') continue; // 앱이 낸 주문만 (💱 매수호가 대기 주문 포함)
           try { await this.api.cancel(o.uuid); n++; } catch { /* 이미 끝났을 수 있음 */ }
         }
       } catch { /* 목록을 못 읽으면 잔고만으로 */ }
@@ -169,6 +176,40 @@ export class Broker {
     if (!f.vol) throw new Error(`매수가 체결되지 않았습니다 (상태 ${f.state})`);
     return { qty: f.vol, avg: f.funds / f.vol, cost: f.funds + f.fee, fee: f.fee, uuid: o.uuid };
   }
+  // 💱 v173 매수호가 대기 (maker.js): 1호가 bid 에 지정가 → 기존 체결 조회로 mk.T 초 → 남은 주문 취소 → 체결된 만큼 기록.
+  //  남은 돈: P1(skip 아님)은 기존 ask 지정가 → 시장가 · P2(skip)는 하나도 안 사졌으면 안 삼 (makerMiss) · 조금 사졌으면 P1 처럼 마저 삼 (찌꺼기 안 남게)
+  //  주문을 못 걸면(호가 못 읽음 · 최소 금액 미만 · 거절) 지금 방식 그대로. 결과를 모르면 잔고로 전체를 맞춤 (기록 it.lims 에 두 주문 다 있음 · 두 번 안 삼)
+  async _makerBuy(market, krw, it, seen, mk) {
+    let bid, ask, vol, o;
+    try {
+      const [ob] = await this.api.orderbook(market), u = ob?.orderbook_units?.[0];
+      bid = +u?.bid_price; ask = +u?.ask_price;
+      if (!(bid > 0) || !(ask >= bid)) return this._limitFirst(market, krw, it, seen);
+      if (seen) Object.assign(seen, { ask, bid });
+      vol = Math.floor(krw / (1 + this.cfg.feePct / 100) / bid * 1e8) / 1e8;
+      if (!(vol * bid >= LIMIT_BUY.minKRW)) return this._limitFirst(market, krw, it, seen);
+    } catch { return this._limitFirst(market, krw, it, seen); }
+    if (it) { addLim(it, { price: bid, vol }); it.maker = 1; this._save(); }
+    try { o = await this.api.buyLimit(market, bid, vol); }
+    catch (e) { if (unknownErr(e)) throw unk(e); return this._limitFirst(market, krw, it, seen); } // 거절이면 지금 방식 · 결과를 모르면 잔고로
+    if (!o?.uuid) return this._limitFirst(market, krw, it, seen);
+    // 여기부터는 주문이 걸린 상태: T초 뒤 남은 주문은 _waitFill 이 취소하고 체결된 만큼만 (조회 못 하면 결과 모름 → 잔고로)
+    const f = await this._waitFill(o.uuid, makerTries(mk.T));
+    const a = { qty: f.vol, funds: f.funds, fee: f.fee, cost: f.vol ? f.funds + f.fee : 0 };
+    if (!a.qty && mk.skip) throw Object.assign(new Error(`매수호가 ${mk.T}초 대기에 안 사져서 사지 않았어요`), { makerMiss: true });
+    const rest = Math.floor(krw - a.cost);
+    let b = null;
+    if (rest >= LIMIT_BUY.minKRW) {
+      try {
+        const r = (await this._limitFirst(market, rest, it, null)) || await this._marketBuy(market, rest);
+        b = { qty: r.qty, funds: r.avg * r.qty, fee: r.fee, cost: r.cost, uuid: r.uuid };
+      } catch (e) { if (e.unknown || !a.qty) throw e; } // 결과를 모르면 잔고로 전체를 맞춤 · 매수호가로 산 게 있으면 그만큼만
+    }
+    const qty = a.qty + (b?.qty || 0);
+    if (!qty) throw new Error(`매수가 체결되지 않았습니다 (상태 ${f.state})`);
+    const funds = a.funds + (b?.funds || 0), fee = a.fee + (b?.fee || 0);
+    return { qty, avg: funds / qty, cost: a.cost + (b?.cost || 0), fee, uuid: a.qty ? o.uuid : b.uuid, mk: { T: mk.T, skip: !!mk.skip, bid, qty: a.qty, share: +(a.qty / qty).toFixed(2) } };
+  }
   // 지정가 먼저 시도. 주문을 못 걸면 null (→ 평소처럼 시장가). 걸린 뒤엔 체결된 만큼 + 나머지 시장가를 합쳐 돌려줌
   //  seen: 읽은 1호가 {ask, bid}를 적어 줌 (📏 체결 순간 호가 차이 측정용)
   async _limitFirst(market, krw, it = null, seen = null) {
@@ -177,11 +218,11 @@ export class Broker {
       const [ob] = await this.api.orderbook(market);
       ask = +ob?.orderbook_units?.[0]?.ask_price;
       if (!(ask > 0)) return null;
-      if (seen) Object.assign(seen, { ask, bid: +ob.orderbook_units[0].bid_price || 0 });
+      if (seen && !(seen.ask > 0)) Object.assign(seen, { ask, bid: +ob.orderbook_units[0].bid_price || 0 }); // 💱 매수호가 대기를 먼저 했으면 그때(결정 순간) 값 그대로
       vol = Math.floor(krw / (1 + this.cfg.feePct / 100) / ask * 1e8) / 1e8;
       if (!(vol * ask >= LIMIT_BUY.minKRW)) return null;
     } catch { return null; }
-    if (it) { it.limit = { price: ask, vol }; this._save(); }
+    if (it) { addLim(it, { price: ask, vol }); this._save(); }
     try { o = await this.api.buyLimit(market, ask, vol); }
     catch (e) { if (unknownErr(e)) throw unk(e); return null; } // 보냈는데 결과를 모르면 시장가로 또 사지 않음
     if (!o?.uuid) return null;

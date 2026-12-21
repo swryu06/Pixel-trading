@@ -59,6 +59,8 @@ import { debateCard } from './debatestats.js'; // 🗣 숫자 토론 성적 카�
 import { rescueCard, rescueRecal, RESCUE_MODES } from './rescue.js'; // 🔍 구조 매수 카드
 import { calcLines, boardHead, barCard, starGate, BAR_MODES, GRAY_MODES } from './scorebar.js'; // 📏 v169 계산 보기 · 기준 점수 검사 · 🛑 통과 구간 브레이크
 import { simUpCard, UP_MODES } from './simup.js'; // 🎲 v172 시완 개선 카드
+import { makerCard, MAKER_MODES } from './maker.js'; // 💱 v173 매수호가 대기 지정가 카드
+import { hourCard, hourPause, HOUR_MODES } from './hourgate.js'; // 🕒 v173 시간대 성적 카드 · 쉼 칩
 import { shortCard } from './shortshadow.js'; // 🩳 그림자 숏 (기록만)
 import { taroLearnInfo } from './tarolearn.js'; // 🔧 코드 민재 학습 칸
 import { kitRows, onePageData } from './kit.js'; // 📸 한 장 요약 숫자 (🧑‍💼 실장 보고와 같이 씀)
@@ -465,12 +467,15 @@ function render(e = engine) {
   $('#b-auto').classList.toggle('on', !!au);
   $('#b-auto').textContent = au ? `⚡ 오토 ${au.bought}/${au.maxBuys || '∞'}` : '⚡ 오토';
   $('#b-start').classList.toggle('running', !!e.timer); $('#b-start').textContent = e.timer ? '● 근무 중' : '▶ 근무 시작';
+  const hp = (() => { try { return hourPause(cfg); } catch { return null; } })(); // 🕒 v173 증명된 나쁜 시간대
+  { const hc = $('#hourchip'); if (hc) { hc.textContent = hp ? hp.why : ''; hc.classList.toggle('hide', !hp); } }
   $('#bar-msg').textContent = !e.timer ? '근무 시작을 누르면 화면이 꺼지지 않고 직원들이 일합니다'
     : e.down ? downMsg(e.down) // 🚧 v170
     : e.busy ? '직원들이 분석 중입니다…'
     : ph.phase === 'off' ? '지금은 쉬는 시간입니다. 폰을 쓸 수 있으면 위에서 임시 근무를 시작하세요.'
     : S.badKeys().length ? `💾 저장 기록이 깨져 새로 안 삼 · 위 💾 상자에서 고쳐 주세요 (${S.badEffect()})`
     : st.kill ? '⏸ 새 매수 멈춤 중 · 보유 손절·정리는 계속 (아래 버튼으로 다시)'
+    : hp ? `${hp.why} · 보유 감시·손절·매도는 계속`
     : st.credit ? '💳 API 충전금 부족 · 충전하면 자동으로 다시 시작 (30분마다 확인 · 지금 분석은 바로 시도)'
     : st.pending?.dip ? `${st.pending.dip.chase ? '🪝' : '🔬'} ${st.pending.name} ${(+st.pending.dip.px.toPrecision(6)).toLocaleString()}원 오면 매수 (결재 아님 · 5분 안 오면 취소)`
     : st.pending?.confirm ? `⏳ ${st.pending.name} 확인 매수 중 (결재 아님 · 자동으로 사거나 취소)`
@@ -839,6 +844,9 @@ function renderRescue() { const el = $('#rescuecard'); if (!el) return; try { el
 function renderShort() { const el = $('#shortcard'); if (!el) return; try { el.innerHTML = shortCard(J.preds()); } catch (e) { el.innerHTML = `<p class="empty">그림자 숏 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
 // 🗣 숫자 토론 성적 카드 (기록 탭 · 읽기만): 실패해도 다른 카드는 그대로
 // 📏 기준 점수 검사 · 🛑 통과 구간 브레이크 · 💾 하루 요약 (기록 탭 · 읽기만): 실패해도 다른 카드는 그대로
+function renderV173() { // 💱 · 🕒 v173 카드 (하나가 망가져도 나머지 그대로)
+  for (const [id, f, nm] of [['#makercard', () => makerCard(engine.cfg, Date.now()), '매수호가 대기'], ['#hourcard', () => hourCard(engine.cfg, Date.now()), '시간대 성적']]) { const el = $(id); if (!el) continue; try { el.innerHTML = f(); } catch (e) { el.innerHTML = `<p class="empty">${nm} 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
+}
 function renderBar() { const el = $('#barcard'); if (!el) return; try { el.innerHTML = barCard(J.preds(), engine.cfg, Date.now()); } catch (e) { el.innerHTML = `<p class="empty">기준 점수 검사 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
 function renderDebate() { const el = $('#debatecard'); if (!el) return; try { el.innerHTML = debateCard(J.preds(), engine.cfg); } catch (e) { el.innerHTML = `<p class="empty">숫자 토론 성적을 못 그렸어요: ${esc(e.message)}</p>`; } }
 function renderRecord() {
@@ -916,6 +924,7 @@ function renderRecord() {
   renderNums2(); // 📊
   renderRescue(); renderShort(); // 🔍 구조 매수 · 🩳 그림자 숏
   renderBar(); // 📏 기준 점수 검사 · 🛑 통과 구간 브레이크
+  renderV173(); // 💱 · 🕒
   renderDebate(); // 🗣
   const ugAll = ['upbit', 'binance', 'breakout'].map(k => [k, upGateStats(undefined, roundTripPct(engine.cfg), k)]), ugc = (x, nm) => `<div><span>${nm}</span><b class="${signCls(x.avg)}">${cav(x.avg)}</b><span>${x.n}건 · 호가·비용 빼고 남음 ${x.up ?? '—'}%${x.raw != null && x.raw !== x.avg ? ` · 체결가로는 ${cav(x.raw)}` : ''}</span></div>`;
   $('#upgatecard').innerHTML = ugAll.map(([kk, ug]) => `<h3>${{ upbit: '📈 업비트 선행', binance: '🌏 바이낸스 선행' }[kk] || '⚡ 박스 돌파'}</h3>` + wideLine(kk) + (kk === 'upbit' ? (() => { try { return ubCard(undefined, roundTripPct(engine.cfg), engine.cfg); } catch { return ''; } })() : '') + (ug.pass.n + ug.block.n ? `<div class="grid3">${ugc(ug.pass, '통과 → 30분 뒤')}${ugc(ug.block, '막음 → 30분 뒤')}<div><span>채점 대기</span><b>${ug.wait}</b><span>건</span></div></div>`
@@ -1110,6 +1119,8 @@ function fillForm() {
   if (f.elements.rescueBuy) f.elements.rescueBuy.value = RESCUE_MODES.includes(c.rescueBuy) ? c.rescueBuy : 'auto'; // 🔍 구조 매수
   if (f.elements.passBrake) f.elements.passBrake.value = BAR_MODES.includes(c.passBrake) ? c.passBrake : 'auto'; // 🛑 통과 구간 브레이크
   if (f.elements.grayZone) f.elements.grayZone.value = GRAY_MODES.includes(c.grayZone) ? c.grayZone : 'auto'; // 🌫 v171 회색 구간
+  if (f.elements.makerBuy) f.elements.makerBuy.value = MAKER_MODES.includes(c.makerBuy) ? c.makerBuy : 'auto'; // 💱 v173
+  if (f.elements.hourGate) f.elements.hourGate.value = HOUR_MODES.includes(c.hourGate) ? c.hourGate : 'auto'; // 🕒 v173
   if (f.elements.burstOnce) f.elements.burstOnce.value = String(c.burstOnce !== false); // 🔁 v171 같은 몰림 한 번만
   for (const k of ['simLow', 'scene2', 'simPick']) if (f.elements[k]) f.elements[k].value = UP_MODES.includes(c[k]) ? c[k] : 'auto'; // 🎲 v172 시완 개선
   f.elements.debateNumeric.value = String(c.debateNumeric !== false); // 🗣 숫자 토론
@@ -1168,6 +1179,8 @@ $('#settings').onsubmit = ev => {
   if (f.elements.rescueBuy) { const v = f.elements.rescueBuy.value; c.rescueBuy = RESCUE_MODES.includes(v) ? v : 'auto'; } // 🔍 구조 매수
   if (f.elements.passBrake) { const v = f.elements.passBrake.value; c.passBrake = BAR_MODES.includes(v) ? v : 'auto'; } // 🛑 통과 구간 브레이크
   if (f.elements.grayZone) { const v = f.elements.grayZone.value; c.grayZone = GRAY_MODES.includes(v) ? v : 'auto'; } // 🌫 v171 회색 구간
+  if (f.elements.makerBuy) { const v = f.elements.makerBuy.value; c.makerBuy = MAKER_MODES.includes(v) ? v : 'auto'; } // 💱 v173
+  if (f.elements.hourGate) { const v = f.elements.hourGate.value; c.hourGate = HOUR_MODES.includes(v) ? v : 'auto'; } // 🕒 v173
   if (f.elements.burstOnce) c.burstOnce = f.elements.burstOnce.value !== 'false'; // 🔁 v171 같은 몰림 한 번만
   for (const k of ['simLow', 'scene2', 'simPick']) if (f.elements[k]) { const v = f.elements[k].value; c[k] = UP_MODES.includes(v) ? v : 'auto'; } // 🎲 v172 시완 개선
   c.debateNumeric = f.elements.debateNumeric.value !== 'false'; // 🗣 숫자 토론

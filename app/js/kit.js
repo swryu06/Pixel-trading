@@ -28,6 +28,8 @@ import { ubKit } from './upticks.js'; // 🧾 업비트 체결 쏠림
 import { barKit, brakeKit, grayKit, burstKit } from './scorebar.js'; // 📏 기준 점수 검사 · 🛑 통과 구간 브레이크
 import { simUpKit } from './simup.js'; // 🎲 v172 시완 개선
 import { sceneProofs } from './scene2.js'; // 🧭 v172 합침: 장면 문 증명 (새·예전)
+import { makerKit } from './maker.js'; // 💱 v173 매수호가 대기
+import { hourKit } from './hourgate.js'; // 🕒 v173 시간대 쉼
 
 const cv = v => (v == null ? '—' : (v > 0 ? '+' : '') + v + '%');
 const kstDate = (ms = Date.now()) => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
@@ -109,6 +111,8 @@ export function kitRows(c, ctx = {}) {
   add('barcheck', '📏 기준 점수 검사', () => barKit(c)); // 영민: 분위기별 기준 점수가 돈이 됐나 (읽기만 · 하루 요약 + 기록)
   add('passbrake', '🛑 통과 구간 브레이크', () => brakeKit(c)); // 영민: 통과 후보가 여러 날 손해면 그 분위기 기준 +0.5 (올리기만)
   add('grayzone', '🌫 회색 구간', () => grayKit(c)); // 영민 · v171: 기준 바로 아래 0.3점 후보 '샀다면' (증명되면 회의 · 크기 ×0.5)
+  add('makerbuy', '💱 매수호가 대기', () => makerKit(c)); // 성안 · v173: 매수호가에 걸었다면 (그림자 → 증명되면 보통 회의 매수만)
+  add('hourgate', '🕒 시간대 쉼', () => hourKit(c)); // 민호 · v173: 증명된 나쁜 3시간 칸엔 새 매수만 쉼
   add('burst', '🔁 같은 몰림 한 번만', () => burstKit(c)); // 재윤·민재·하준·헌재 · v171: 같은 5분 몰림 + 는 한 명만 합계에
   add('scenegate', '🧭 장면 순위 증명', () => { const r = J.sceneRank(), pf = sceneProofs(c), any = r.ok || pf.old || pf.new; return [any ? `✓ 증명됨 (${[pf.new ? '새 예측: 🎲 새 장면 증명' : '', r.ok || pf.old ? `예전 예측: ${pf.old ? '🎲 날짜 칸' : ''}${pf.old && r.ok ? '·' : ''}${r.ok ? 'sceneRank' : ''}` : ''].filter(Boolean).join(' · ')} · 증명된 쪽 예측만 근거로 씀)` : '증명 전 (장면 가점 0 · 감점은 씀 · 서진 + 근거 안 씀)', r.why]; }); // 서진·시완 · v171 · v172 합침: 지금 쓰는 예측(예전·새)의 증명만
   add('talk', '🗣 복기 대화', () => talkKit(c)); // 수빈 · v171: 손실·놓친 급등 뒤 짧은 대화 → 숫자 교훈 (증명된 것만 도현·승우)

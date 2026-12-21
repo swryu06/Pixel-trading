@@ -247,3 +247,4 @@ button.mini { padding: 2px 6px; font-size: 11px; margin-left: 4px; }
 .foldline{display:none;font-size:12px;color:var(--mute);gap:6px;align-items:center}.card.folded>.foldline{display:flex}.foldline .fl{flex:1;min-width:0}.foldline .fchip{border:2px solid #3a4278;padding:0 6px;white-space:nowrap;color:var(--acc)}.foldline .fchip.hide{display:none}
 .lightsheet td:first-child{white-space:nowrap}
 #aicost-card .sb{font-size:12.5px}#aicost-card .sb th,#aicost-card .sb td{padding-left:3px;padding-right:3px}#aicost-card .sb td:not(:first-child){white-space:nowrap}
+.grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.grid4 div{background:#0b0f22;padding:6px;text-align:center}.grid4 span{display:block;color:var(--mute);font-size:11px}.grid4 b{font-weight:400;font-size:15px}.grid4 div.on{outline:2px solid var(--acc)} /* 🕒 v173 시간대 칸 */
