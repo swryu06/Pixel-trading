@@ -463,11 +463,12 @@ export class Office {
     if (!on && !this.cnEl) return;
     if (!this.cnEl) {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'cnline hide';
-      b.addEventListener('click', ev => { ev.stopPropagation(); this.cnOpen(); });
+      b.addEventListener('click', ev => { ev.stopPropagation(); if (this.cnPop) this.cnClose(); else this.cnOpen(); }); // 다시 누르면 닫힘
       this.ov.appendChild(b); this.cnEl = b;
     }
-    if (on && this._cnRef !== this.cn) { this._cnRef = this.cn; this.cnEl.textContent = cnLineText(this.cn); this.cnEl.classList.toggle('ok', this.cn.k >= (this.cn.n || 6) / 2); }
+    if (on && this._cnRef !== this.cn) { this._cnRef = this.cn; this.cnEl.textContent = cnLineText(this.cn); this.cnEl.classList.toggle('ok', this.cn.k >= (this.cn.n || 6) / 2); if (this.cnPop) this.cnOpen(); } // 새 합의 → 열린 창도 새 코인으로
     if (on !== this._cnOn) { this._cnOn = on; this.cnEl.classList.toggle('hide', !on); }
+    if (!on && this.cnPop) this.cnClose();
   }
   cnOpen() {
     const r = cnPopRows(this.cn); if (!r) return;

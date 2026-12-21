@@ -56,3 +56,12 @@ test('📦 서비스 워커 pt-v185 · README v185', () => {
   assert.match(read('app/sw.js'), /^const V = 'pt-v185';$/m);
   const md = read('app/README.md'); assert.match(md, /## 🤝 v185 합의 한 줄 · 눌러서 자세히/); assert.ok(md.indexOf('## 🤝 v185') < md.indexOf('## 🤝 v184'));
 });
+test('🔧 v185 검사: 한 줄은 왼쪽 라운지 (매도 회의 서진 안 가림) · 다시 누르면 닫힘 · 새 합의면 창도 새로', () => {
+  const css = read('app/style.css'); const m = css.match(/#overlay \.cnline\{([^}]*)\}/)[1];
+  assert.match(m, /left:6px/); assert.doesNotMatch(m, /translateX/); assert.match(m, /max-width:calc\(56% - 6px\)/);
+  assert.ok(0.56 * O.W < 210, '매도 테이블(서진 x≈248~) 앞에서 끝남');
+  const of = read('app/js/office.js');
+  assert.match(of, /if \(this\.cnPop\) this\.cnClose\(\); else this\.cnOpen\(\);/);
+  assert.match(of, /this\._cnRef = this\.cn;[^\n]*if \(this\.cnPop\) this\.cnOpen\(\);/);
+  assert.match(of, /if \(!on && this\.cnPop\) this\.cnClose\(\);/);
+});
