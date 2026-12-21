@@ -34,11 +34,13 @@ export function verdictWhy(o = J.lastOutcome(), now = Date.now()) {
 }
 
 // ⚡ v178 칩 다시 계산 기준: 기록을 저장한 횟수 · 분 · 설정 · 엔진 상태(넓힌 감시 · 모델 대신 씀 · 날짜)가 같으면 같은 결과
+//  🔧 v183: 전체 저장 횟수(writeSeq) 대신 칩이 실제로 읽은 기록(keys)의 저장 횟수만 (엔진이 5초마다 lastTick·보유를 써서 늘 다시 세던 것) · keys 를 모르면 예전 그대로
 let cfgRef = null, cfgN = 0;
-export function chipSig(cfg, ctx = {}, now = Date.now()) {
+export function chipSig(cfg, ctx = {}, now = Date.now(), keys = null) {
   if (cfg !== cfgRef) { cfgRef = cfg; cfgN++; }
   let w = ''; try { w = JSON.stringify(ctx.wideNow ?? null); } catch { w = '?'; }
-  return `${S.writeSeq()}|${Math.floor(now / 60e3)}|${cfgN}|${ctx.today || ''}|${ctx.fableBad ? 1 : 0}|${w}`;
+  const kv = keys ? [...keys].sort().map(k => `${k}:${S.keyVer(k)}`).join(',') : `*${S.writeSeq()}`; // 이름을 모르면 예전처럼 전체 저장 횟수
+  return `${kv}|${Math.floor(now / 60e3)}|${cfgN}|${ctx.today || ''}|${ctx.fableBad ? 1 : 0}|${w}`;
 }
 // 🔔 대표님만 할 수 있는 일 (한 곳에서만 정함 → 칩 숫자 · 누르면 첫 번째로)
 //  ctx: { st, cfg, autoOn, phase, today, bkDay, storeBad, stateFail }
@@ -60,7 +62,7 @@ export const isOwnerNeeded = ctx => ownerNeeds(ctx).length > 0;
 // 📁 v181: 이 탭에 있는 동안만 기억 (앱을 켜거나 다른 탭에 갔다 오면 전부 접힘 · 예전 pt.fold 는 켤 때 지움)
 export const FOLD_KEY = 'fold';
 // 카드 → 📸 한 장 요약 🆕 장치 줄 (상태 칩)
-export const FOLD_KIT = { fastcard: 'fast', waitscorecard: 'wait', chasecard: 'chase', surgecard: 'surge', newscard: 'news', themecard: 'theme', autcard: 'autopsy', protcard: 'protect', taropromo: 'taroPromote', numcard: 'numcheck', inspcard: 'insp', nums2card: 'newnums', rescuecard: 'rescue', shortcard: 'short', debatecard: 'numdebate', chiefcard: 'chief', upgatecard: 'wide', confirmcard: 'beplus', barcard: 'passbrake', talkcard: 'talk', makercard: 'makerbuy', hourcard: 'hourgate', v175card: 'combo', leverscard: 'levers' }; // 📏 v169 기준 점수 검사 카드 → 🛑 브레이크 상태 · 🔀 v175 카드 → ✖ 조합 ×1.5 상태
+export const FOLD_KIT = { evcard: 'evgate', tncard: 'tourney', fastcard: 'fast', waitscorecard: 'wait', chasecard: 'chase', surgecard: 'surge', newscard: 'news', themecard: 'theme', autcard: 'autopsy', protcard: 'protect', taropromo: 'taroPromote', numcard: 'numcheck', inspcard: 'insp', nums2card: 'newnums', rescuecard: 'rescue', shortcard: 'short', debatecard: 'numdebate', chiefcard: 'chief', upgatecard: 'wide', confirmcard: 'beplus', barcard: 'passbrake', talkcard: 'talk', makercard: 'makerbuy', hourcard: 'hourgate', v175card: 'combo', leverscard: 'levers' }; // 📏 v169 기준 점수 검사 카드 → 🛑 브레이크 상태 · 🔀 v175 카드 → ✖ 조합 ×1.5 상태
 const FOLD_LINE = { stats: '거래 수 · 승률 · 손익을 한눈에', errcard: '앱이 못 잡고 지나간 오류 (키는 지우고 남김)' };
 // 첫 문장만 (쉬운 한 줄)
 export function firstLine(text, max = 64) {
@@ -146,14 +148,14 @@ export function setupOwner({ engine, $ = s => document.querySelector(s), showTab
       card.classList.toggle('folded', !foldOpen(f, k));
     }
   };
-  let kitAt = 0, kitSig = '', kitLast = {};
+  let kitAt = 0, kitSig = '', kitLast = {}, kitKeys = null;
   const refreshChips = (force = true) => {
     // ⚡ v178: 5초마다 다시 계산하던 것 → 저장된 기록·설정·분이 그대로면 지난 결과를 씀 (접기·펼치기 때는 늘 다시)
-    const kctx = { wideNow: engine.wideNow, fableBad: engine.llm?.claude?.fableBad, today: engine.ph().kst.date }, sig = chipSig(engine.cfg, kctx);
+    const kctx = { wideNow: engine.wideNow, fableBad: engine.llm?.claude?.fableBad, today: engine.ph().kst.date }, sig = chipSig(engine.cfg, kctx, Date.now(), kitKeys);
     let kit = kitLast;
     if (force || sig !== kitSig) {
-      try { kit = Object.fromEntries(kitRows(engine.cfg, kctx).map(r => [r[3], r[1]])); } catch { kit = {}; }
-      kitLast = kit; kitSig = sig;
+      try { const [rows, keys] = S.readKeys(() => kitRows(engine.cfg, kctx)); kit = Object.fromEntries(rows.map(r => [r[3], r[1]])); kitKeys = keys; } catch { kit = {}; kitKeys = null; }
+      kitLast = kit; kitSig = chipSig(engine.cfg, kctx, Date.now(), kitKeys); // 방금 읽은 기록 이름으로 (다음 5초에 같으면 안 셈)
     }
     for (const card of cards()) { const c = card.querySelector(':scope > .foldline .fchip'); if (!c) continue; const st = kit[FOLD_KIT[keyOf(card)]]; c.textContent = st || ''; c.classList.toggle('hide', !st); }
     kitAt = Date.now();

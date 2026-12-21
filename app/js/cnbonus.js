@@ -203,5 +203,6 @@ export const methods = {
   },
   // 회의 ctx.cnBonus: () → { mode, live, size } | null (⚙ 끔 → null = 예전 그대로 · 기록도 안 함)
   cnbFor() { return () => { try { const mode = cnbMode(this.cfg); if (mode === 'off') return null; const g = cnbState().g, live = liveOpen(mode, g); return { mode, live, size: live ? cnbSizeOf(g) : 1 }; } catch { return null; } }; },
+  cnbLive() { try { return liveOpen(cnbMode(this.cfg), cnbState().g); } catch { return false; } }, // 🔧 v183 매수 직전: 🤝 가점으로 넘은 후보는 가점이 아직 실전일 때만
   cnbSizeX() { try { const g = cnbState().g; return liveOpen(cnbMode(this.cfg), g) ? cnbSizeOf(g) : 1; } catch { return 1; } },
 };

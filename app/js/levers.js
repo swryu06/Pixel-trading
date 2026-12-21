@@ -42,7 +42,7 @@ const lookDay = v => { const x = String(v || ''); return /^\d{4}-\d{2}-\d{2}/.te
 const kday = ms => (fin(ms) && ms > 0 ? new Date(ms + 9 * 3600e3).toISOString().slice(5, 10).replace('-', '/') : '');
 const mode3 = v => (['auto', 'shadow', 'off'].includes(v) ? v : 'auto');
 export const KIND_KO = { 'buy-more': '더 삼', size: '크기↑', 'buy-less': '덜 삼', info: '방식', order: '주문 방식' };
-export const STATE_KO = { off: '꺼짐', shadow: '그림자', wait: '대기', open: '켜짐', closed: '다시 증명', base: '기본' };
+export const STATE_KO = { off: '꺼짐', shadow: '그림자', wait: '대기', open: '켜짐', closed: '다시 증명', base: '기본', blk: '막힘' }; // 🔧 v183 blk: 켜졌지만 지금은 아무것도 못 들임 (🏆 🎯 관문에 막힘 등)
 export const LV = { probDays: FAM.probMax, look: 10 * 60e3 };
 
 // 근거 하나: B 날짜(또는 칸) · n 묶음 · t · crit · dir (+1: t ≥ 기준 · −1: t ≤ −기준)
@@ -98,8 +98,9 @@ export const LEVERS = [
     read: cfg => { const g = evState().g || {}, l = g.look || {}, on = g.open === true;
       return { mode: evMode(cfg), on, was: !on && !!g.cut, pOk: on && g.full === true && probPassed(l.pB, l.pM), ev: ev({ B: l.D, n: l.n, m: l.m, t: l.t, crit: l.crit }, EV.minDays, EV.minN), at: on ? g.at : null, look: l.day, sub: `${fin(l.th) ? `문턱 ${l.th}%` : '문턱 없음'}${on && !g.full ? ' · 시험 기간' : ''}${!on && g.up ? ` · ${g.up}/${EV.looks}번 연속` : ''}` }; } },
   { key: 'tourney', ko: '🏆 알고리즘 토너먼트', who: 'ZEN', kind: 'buy-more', fam: true, m: 4, eff: '증명된 우승 방식으로 회의 후보를 고름 (🎯 이기면 관문에 맡김 · 처음 5일 ×0.5)',
-    read: cfg => { const g = tnState().g || {}, l = g.look || {}, on = g.open === true;
-      return { mode: tnMode(cfg), on, was: !on && !!g.cut, pOk: on && g.full === true && probPassed(l.pB, l.pM), ev: ev({ B: l.D, n: l.n, m: l.m, t: l.t, crit: l.crit }, TN.minDays, TN.minN), at: on ? g.at : null, look: l.day, sub: `${on ? `우승 ${P_KO[g.w] || g.w}${g.full ? '' : ' · 시험 기간'}` : l.w ? `앞선 선수 ${P_KO[l.w] || l.w}` : '우승자 없음'}${!on && g.up ? ` · ${g.up}/${TN.looks}번 연속` : ''}` }; } },
+    read: cfg => { const g = tnState().g || {}, l = g.look || {}, on = g.open === true, eg = evState().g || {}, evOn = evMode(cfg) === 'auto' && eg.open === true && eg.mode === 'auto';
+      const blk = on && (g.blk ? '🎯 관문이 열려 쉼' : g.w === 'ev' && !evOn ? '🎯 관문에 맡김 (관문 닫힘)' : ''); // 🔧 v183 켜졌지만 아무것도 못 들임
+      return { mode: tnMode(cfg), on, blk, was: !on && !!g.cut, pOk: on && g.full === true && probPassed(l.pB, l.pM), ev: ev({ B: l.D, n: l.n, m: l.m, t: l.t, crit: l.crit }, TN.minDays, TN.minN), at: on ? g.at : null, look: l.day, sub: `${on ? `우승 ${P_KO[g.w] || g.w}${g.full ? '' : ' · 시험 기간'}${blk ? ` · ${blk}` : ''}` : l.w ? `앞선 선수 ${P_KO[l.w] || l.w}` : '우승자 없음'}${!on && g.up ? ` · ${g.up}/${TN.looks}번 연속` : ''}` }; } },
   { key: 'cnBonus', ko: '🤝 합의 가점', who: 'ZEN', kind: 'buy-more', fam: true, eff: `분석 직원 ${CNB.k}/6↑ 산다 · 합의 기대 + 면 기준 바로 아래 후보 합계 +${CNB.bonus} (처음 ${CNB.stageDays}일 ×${CNB.stageX})`,
     read: cfg => { const g = cnbState().g || {}, l = g.look || {}, on = g.open === true;
       return { mode: cnbMode(cfg), on, was: !on && !!g.cut, pOk: on && g.full === true && probPassed(l.pB, l.pM), ev: ev({ B: l.B, n: l.n, m: l.m, t: l.t, crit: l.crit }, CNB.minDays, CNB.minN), at: on ? g.at : null, look: l.day, sub: `${on && !g.full ? '시험 기간' : ''}${!on && g.up ? `${g.up}/${CNB.looks}번 연속` : ''}` }; } },
@@ -144,12 +145,12 @@ export function leverRows(cfg = {}, now = Date.now()) {
   return LEVERS.map(L => {
     let r;
     try { r = L.read(cfg, now) || {}; } catch (e) { r = { mode: 'auto', on: false, ev: ev({}), err: String(e?.message || e).slice(0, 40) }; }
-    const state = stOf(r.mode, r.on, r.was, L.kind === 'info'), e = r.ev || ev({});
+    const st0 = stOf(r.mode, r.on, r.was, L.kind === 'info'), state = st0 === 'open' && r.blk ? 'blk' : st0, e = r.ev || ev({});
     return { key: L.key, ko: L.ko, who: L.who, whoKo: nameOf(L.who), kind: L.kind, fam: !!L.fam, m: L.m || 1, rule: !!L.rule, eff: L.eff, mode: r.mode, state, on: !!r.on, pOk: !!r.pOk, ev: e, at: fin(+r.at) ? +r.at : null, look: r.look || '', sub: r.sub || '', err: r.err || '', near: state === 'open' ? 1 : e.prog != null ? rnd(Math.min(1, e.prog), 3) : near(e) };
   });
 }
 // 정렬: 켜짐 → 증명에 가까운 순 (대기 · 그림자) → 꺼짐
-const RANK = { open: 0, wait: 1, shadow: 1, closed: 1, base: 2, off: 3 };
+const RANK = { open: 0, blk: 1, wait: 1, shadow: 1, closed: 1, base: 2, off: 3 };
 export const leverSort = rows => [...rows].sort((a, b) => RANK[a.state] - RANK[b.state] || b.near - a.near || (a.ko < b.ko ? -1 : 1));
 // K (Holm 방식): 전체 기준 장치 중 ⚙ 끔이 아닌 것 − 켜진 뒤 시험 기간 20일을 실제로 통과한 것 (이미 증명돼 빠짐) · 최소 1
 //  🔧 v176 검사: 날짜가 지났다고 빼지 않음 (시험을 한 번도 안 봤을 수 있음) · 칸이 여럿인 장치(회색·조합·💱·🛡)는 다른 칸이 아직 증명 중이라 안 뺌
@@ -166,7 +167,7 @@ export function leverSync(cfg = {}, now = Date.now(), force = false) {
 export const methods = { leverTick(now = Date.now()) { try { leverSync(this.cfg, now); } catch { /* 가장 엄격한 K 그대로 */ } } };
 
 // ── 화면 ─────────────────────────────────────────────────────────────────
-const CHIP = { open: 'on', wait: 'wait', shadow: 'sh', closed: 'wait', base: 'sh', off: 'off' };
+const CHIP = { open: 'on', wait: 'wait', shadow: 'sh', closed: 'wait', base: 'sh', off: 'off', blk: 'wait' };
 const evText = r => {
   const e = r.ev || {};
   if (e.txt) return e.txt;
@@ -175,7 +176,7 @@ const evText = r => {
 };
 export function leverSummary(rows, now = Date.now()) {
   const c = famCount(rows, now), xs = rows.filter(r => r.kind !== 'info'), k = s => xs.filter(r => r.state === s).length; // 방식 줄은 증명을 기다리지 않아 머리줄에서 뺌
-  return { open: k('open'), wait: k('wait') + k('shadow') + k('closed'), off: k('off'), K: c.K, act: c.act, done: c.done, p: rnd(FAM.a / c.K, 5) };
+  return { open: k('open'), wait: k('wait') + k('shadow') + k('closed') + k('blk'), off: k('off'), K: c.K, act: c.act, done: c.done, p: rnd(FAM.a / c.K, 5) };
 }
 export function leverCard(cfg = {}, now = Date.now()) {
   const { rows } = leverSync(cfg, now, true), S = leverSummary(rows, now), sorted = leverSort(rows);

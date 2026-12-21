@@ -21,7 +21,7 @@ export const GUARDED = Object.freeze({
 });
 export const GUARD_LABEL = { state: '보유 기록', settings: '설정', journal: '거래 일지', preds: '예측 채점',
   // 💽 v180 큰 저장소 기록 이름 (🔔 못 쓴 기록 알림용)
-  scene2: '장면 기록', simcal: 'SIM 채점', eqsnap: '자산 곡선', iftrail: '이때 샀다면', makerLog: '매수호가 기록', newsLog: '뉴스 기록', themeLog: '테마 기록', meetings: '회의 기록', asks: '결재 기록', sellmeets: '매도 회의', console: '직원 대화', chiefLog: '실장 보고', outcomes: '회의 결과', scoreDaily: '📏 하루 요약', evDaily: '🎯 하루 요약', hourDaily: '🕒 하루 요약', makerDaily: '💱 하루 요약', tnDaily: '🏆 하루 요약' };
+  scene2: '장면 기록', simcal: 'SIM 채점', eqsnap: '자산 곡선', iftrail: '이때 샀다면', makerLog: '매수호가 기록', newsLog: '뉴스 기록', themeLog: '테마 기록', meetings: '회의 기록', asks: '결재 기록', sellmeets: '매도 회의', console: '직원 대화', chiefLog: '실장 보고', outcomes: '회의 결과', scoreDaily: '📏 하루 요약', evDaily: '🎯 하루 요약', hourDaily: '🕒 하루 요약', makerDaily: '💱 하루 요약', tnDaily: '🏆 하루 요약', cnbDaily: '🤝 합의 가점 하루 요약' };
 function checkRaw(key, raw) {
   let v;
   try { v = JSON.parse(raw); } catch { return { why: '글자가 깨져 읽을 수 없음' }; }
@@ -69,7 +69,14 @@ export function shared(fn) {
   scope = new Map();
   try { return fn(); } finally { scope = null; }
 }
+// 🔧 v183 읽은 기록 이름 모으기 (화면 칩: 읽은 기록이 그대로면 다시 안 셈 · 엔진이 5초마다 쓰는 lastTick·보유 같은 기록에 흔들리지 않게)
+let readLog = null;
+export function readKeys(fn) {
+  const prev = readLog, got = new Set(); readLog = got;
+  try { return [fn(), got]; } finally { readLog = prev; if (prev) for (const k of got) prev.add(k); }
+}
 export function load(key, fallback) {
+  if (readLog) readLog.add(key);
   if (scope && SHARED_KEYS.has(key)) {
     let raw = null; try { raw = mem.has(key) ? mem.get(key) : ls ? ls.getItem('pt.' + key) : null; } catch { raw = null; }
     const c = scope.get(key);
@@ -320,6 +327,7 @@ export function rowId(x) {
   if (x.id != null) return 'i' + x.id + '|' + (x.m ?? x.market ?? ''); // 🔧 v180 재검사: 뉴스 기록은 기사 하나(id)가 코인마다 한 줄씩
   if (typeof x.src === 'string' && x.at != null && x.market != null) return 'p' + [x.src, x.at, x.market, x.horizonH ?? ''].join('|');
   if (typeof x.d === 'string' && x.r && typeof x.r === 'object') return 'd' + x.d;
+  { const mk = x.market ?? x.m; if (x.src == null && x.at != null && mk != null) return 'a' + x.at + '|' + mk + '|' + (x.pid ?? ''); } // 🔧 v183: 채점되며 고쳐지는 줄 (SIM 채점 · 매도 회의 · 테마 기록) → 시각 + 코인 (+ 보유 id) 로 같은 줄
   return 'j' + JSON.stringify(x);
 }
 // 두 목록 합치기 (큰 저장소가 안 열린 동안 폰 저장소에 쌓인 것을 잃지 않게): 배열이면 큰 저장소 것 + 폰에만 있는 줄 · 같은 줄은 폰 것 (그사이 채점·고친 값) · 아니면 폰 것
@@ -327,6 +335,10 @@ export function rowId(x) {
 export function mergeRaw(key, idbRaw, lsRaw, keepA = false) {
   try {
     const a = JSON.parse(idbRaw), b = JSON.parse(lsRaw);
+    if (isObj(a) && isObj(b)) { // 🔧 v183: 목록이 아닌 기록(🔮 이때 샀다면 등)은 칸마다 합침 (폰 저장소로 켜진 동안 쓴 작은 값이 큰 저장소 값을 통째로 덮지 않게)
+      const o = keepA ? { ...b, ...a } : { ...a, ...b };
+      return JSON.stringify(o) === JSON.stringify(a) ? idbRaw : JSON.stringify(o);
+    }
     if (!Array.isArray(a) || !Array.isArray(b)) return lsRaw;
     const at = new Map();
     a.forEach((x, i) => { const k = rowId(x); if (at.has(k)) at.get(k).push(i); else at.set(k, [i]); });
@@ -487,7 +499,11 @@ function estimate(nav = globalThis.navigator, now = false) {
 }
 // 시험용: 처음 상태로
 export function _resetBig() { if (timer) clearTimeout(timer); timer = null; if (bootTimer) clearTimeout(bootTimer); bootTimer = null; try { waitLock?.abort?.(); } catch { /* 없음 */ } waitLock = null; flushQ = Promise.resolve(); kv = null; kvFactory = null; reopening = null; rescueAt = 0; try { unlock?.(); } catch { /* 없음 */ } unlock = null; readyP = null; dirty.clear(); gone.clear(); bootBad.clear(); rescued.clear(); storeIssue.bigHold = ''; Object.assign(big, { mode: 'wait', why: '', moved: [], merged: [], est: null, persisted: null, fails: 0, lastOk: 0, lastFail: 0, ro: false, lost: '', reopened: 0, rescued: [], retries: 0 }); applyRetention(false); }
+// 🔧 v183 🪟 다른 창이 큰 저장소 주인(ro): 이 창은 보기만 → 보유(state) · 거래 일지(journal)를 폰에 쓰지 않음 (주인 창이 쓴 보유를 옛 메모리 값으로 덮어 손절 감시가 빠지지 않게)
+export const RO_SKIP = Object.freeze(new Set(['state', 'journal']));
+export const roWatch = () => storeIssue.bigHold === 'ro';
 export function save(key, value) {
+  if (RO_SKIP.has(key) && storeIssue.bigHold === 'ro') return null; // 폰엔 안 씀 (메모리에도 안 둠: 읽으면 주인 창이 쓴 값)
   let raw = JSON.stringify(value);
   if (storeIssue.bad[key]) { mem.set(key, raw); bump(key); return; } // 🛡 깨진 기록은 고칠 때까지 폰에 덮어쓰지 않음 (메모리에만)
   if (isBigKey(key)) { mem.set(key, raw); bump(key); dirty.add(key); gone.delete(key); later(); return value; } // 💽 v180 큰 저장소: 메모리가 원본 · 1.5초 모아서 씀

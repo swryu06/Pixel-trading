@@ -225,9 +225,10 @@ export function tnTick(cfg, now = Date.now(), { list = null } = {}) {
     save(CN_KEY, m ? { ...m, at: now } : { at: now, none: true, n: R.length });
     st.hw = hedgeW(R); changed = true; trained = true;
   }
-  if (mode === 'off' && sm === 'off') { if (st.g?.open || st.g?.up || st.sp?.on) { st.g = {}; st.sp = {}; changed = true; } if (changed) save(STATE_KEY, st); return { trained, added: [], changes: [] }; }
-  if (mode === 'off' && (st.g?.open || st.g?.up)) { st.g = {}; changed = true; } // ⚙ 끔 → 열림·증명 지움 (다시 켜면 새로 2번)
-  if (sm === 'off' && (st.sp?.on || st.sp?.up)) { st.sp = {}; changed = true; }
+  const keepCut = x => (x?.cut ? { cut: x.cut } : {}); // 🔧 v183: 끔에도 cut 유지 (닫은 뒤 옛 날짜 증명으로 바로 다시 열리는 고리 방지 · 🤝 합의 가점과 같게)
+  if (mode === 'off' && sm === 'off') { if (st.g?.open || st.g?.up || st.sp?.on) { st.g = keepCut(st.g); st.sp = keepCut(st.sp); changed = true; } if (changed) save(STATE_KEY, st); return { trained, added: [], changes: [] }; }
+  if (mode === 'off' && (st.g?.open || st.g?.up)) { st.g = keepCut(st.g); changed = true; } // ⚙ 끔 → 열림·증명 지움 (다시 켜면 새로 2번 · cut 은 남김)
+  if (sm === 'off' && (st.sp?.on || st.sp?.up)) { st.sp = keepCut(st.sp); changed = true; }
   if (st.g?.open && tnSync(st.g, mode, st.last || null)) changed = true;
   if (tnBlock(st.g, mode !== 'off' && evLive(cfg), st.last || null)) changed = true;
   let R = null;
@@ -251,7 +252,7 @@ export function tnTick(cfg, now = Date.now(), { list = null } = {}) {
 //  null: ⚙ 그림자·끔 · 우승자 없음 · 🎯 선수가 우승 (v179 관문에 맡김) · 🎯 관문이 열려 있음 (한 번에 하나) · 필요한 값이 없는 선수
 export function pickBoard(cfg, board, { need, evOpen = false, st = tnState() } = {}) {
   const mode = tnMode(cfg), g = st.g || {};
-  if (evOpen || !liveOpen(mode, g) || !RIVALS.includes(g.w) || g.w === 'ev') return null;
+  if (evOpen || g.blk || !liveOpen(mode, g) || !RIVALS.includes(g.w) || g.w === 'ev') return null; // 🔧 v183: 🎯 관문에 막힌 동안(blk)은 아무것도 안 들임 (시험 기간에도 안 셈)
   const B = (board || []).filter(b => b && !b.ai0 && !b.pre && fin(b.total));
   const rows = B.map(b => ({ m: b.market, at: 'live', ev: fin(b.ev) ? b.ev : null, cn: fin(b.cn) ? b.cn : null, cnK: fin(b.cnK) ? b.cnK : null, hs: hedgeScore(st.hw, votesOf(b)), pass: b.total >= need }));
   if (g.w === 'topk' && !rows.some(r => fin(r.ev))) return null; // 🎯 그림자 예측이 없으면 (⚙ 관문 끔 · 모델 없음) 예전 그대로
@@ -301,7 +302,7 @@ export function tnKit(cfg = {}) {
   try {
     const mode = tnMode(cfg); if (mode === 'off') return ['⚙ 끔', '예전 기준 점수'];
     const s = tnState().g || {}, T = tnTable(tnDaily(), s.cut || null);
-    return [s.open ? `🏆 ${P_KO[s.w]}` : `우승자 없음${s.up ? ` · ${s.up}/${TN.looks}` : ''}`, `${T.D}일 채점`];
+    return [s.open ? `🏆 ${P_KO[s.w]}${s.blk ? ' · 막힘' : ''}` : `우승자 없음${s.up ? ` · ${s.up}/${TN.looks}` : ''}`, `${T.D}일 채점`];
   } catch { return ['—', '']; }
 }
 
@@ -318,7 +319,8 @@ export const methods = {
   // 회의 ctx.consensus: board → Map(코인 → 합의) (실패 → null: 예전 그대로)
   cnFor() { return board => { try { return csBoard(board, { cfg: this.cfg }); } catch { return null; } }; },
   // 회의 ctx.pickGate: (board, 분위기, 기준, 기본 기준, evg) → pickBoard | null
-  pickGateFor() { return (board, regime, need, needBase, evg) => { try { return pickBoard(this.cfg, board, { need, evOpen: !!evg?.open }); } catch { return null; } }; },
+  pickGateFor() { return (board, regime, need, needBase, evg) => { try { return pickBoard(this.cfg, board, { need, evOpen: !!evg?.open || evLive(this.cfg) }); } catch { return null; } }; }, // 🔧 v183: 🎯 관문이 실전으로 열려 있으면 (모델이 없어 evg 가 null 이어도) 안 씀
+  pickLive() { try { const g = tnState().g; return liveOpen(tnMode(this.cfg), g) && g.w !== 'ev' && !g.blk; } catch { return false; } }, // 🔧 v183 회의 뒤 매수 직전: 🏆 로 들인 후보는 관문이 아직 실전으로 열려 있을 때만
   pickSizeX() { try { const g = tnState().g; return liveOpen(tnMode(this.cfg), g) && g.w !== 'ev' ? tnSizeOf(g) : 1; } catch { return 1; } },
   cnPromptOn() { try { const g = tnState().g; return liveOpen(tnMode(this.cfg), g) && g.w === 'cons' && !g.blk; } catch { return false; } }, // 🤝 합의 한 줄을 도현·승우에게 (증명 뒤 실전만)
   splitOn() { try { return splitMode(this.cfg) === 'auto' && tnState().sp?.on === true; } catch { return false; } },

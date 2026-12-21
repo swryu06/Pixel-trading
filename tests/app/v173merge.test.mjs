@@ -38,8 +38,8 @@ test('💾 저장 키 따로 · 바닥: 장면(scene2) · 매수호가 기록(ma
   assert.ok(S.CACHE_FIRST.includes('scene2') && !S.CACHE_FIRST.includes('makerLog'));
 });
 
-test('📦 합친 버전: 서비스 워커 pt-v182 · v172·v173 모듈 · ⚙ 4개 + 2개', () => {
-  const sw = read('sw.js'); assert.match(sw, /^const V = 'pt-v182';$/m);
+test('📦 합친 버전: 서비스 워커 pt-v183 · v172·v173 모듈 · ⚙ 4개 + 2개', () => {
+  const sw = read('sw.js'); assert.match(sw, /^const V = 'pt-v183';$/m);
   for (const f of ['scene2', 'simup', 'maker', 'hourgate']) assert.match(sw, new RegExp(`'js/${f}\\.js'`));
   const html = read('index.html');
   for (const n of ['simLow', 'scene2', 'simPick', 'makerBuy', 'hourGate', 'grayZone']) assert.match(html, new RegExp(`name="${n}"`));

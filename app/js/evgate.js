@@ -308,20 +308,20 @@ export function evRetrain(list, recs, now = Date.now(), { kp = 1 } = {}) {
 // 엔진 틱 (10분마다): 6시간마다 다시 배움 · 하루 한 번 날짜 닫기 + 증명 → { trained, added, changes } | null
 export function evTick(cfg, now = Date.now(), { list = null } = {}) {
   const mode = evMode(cfg), st = evState(), today = kstDay(now);
-  if (mode === 'off') { if (st.g?.open || st.g?.up) { st.g = {}; save(STATE_KEY, st); } return null; } // ⚙ 끔 → 열림·증명 지움 (다시 켜면 새로 2번)
+  if (mode === 'off') { if (st.g?.open || st.g?.up) { st.g = st.g?.cut ? { cut: st.g.cut } : {}; save(STATE_KEY, st); } return null; } // ⚙ 끔 → 열림·증명 지움 (다시 켜면 새로 2번) · 🔧 v183 cut 은 남김 (닫은 뒤 옛 날짜로 바로 다시 열리지 않게)
   if (!list && (storeIssue.bad?.preds || storeIssue.bigHold)) return null; // 🛡 점수판 기록이 깨진 동안은 안 배우고 날짜도 안 닫음
-  const L = list || preds();
+  const L = () => list || (list = preds()); // 🔧 v183: 날짜 닫기·다시 배우기를 할 때만 읽음 (10분마다 5MB 풀지 않게)
   let changed = false, trained = false, R = null;
   if (st.g?.open && evSync(st.g, mode, st.last || null)) changed = true; // ⚙ 그림자 → 자동: 시험 기간부터 다시 (다음 날짜 확인을 안 기다림)
   if (st.chk !== today || st.v !== 1) {
-    R = rollEv(L, evDaily(), st.last, now, { maxDays: EV.dayCap }); // 처음·밀린 날은 한 번에 3일까지 (폰 화면 안 멈추게 · 다음 10분에 이어서)
+    R = rollEv(L(), evDaily(), st.last, now, { maxDays: EV.dayCap }); // 처음·밀린 날은 한 번에 3일까지 (폰 화면 안 멈추게 · 다음 10분에 이어서)
     if (R.added.length) save(DAILY_KEY, R.days);
     st.v = 1; st.last = R.last;
     changed = true;
   }
   const recs = R ? R.days : evDaily();
   const m0 = load(MODEL_KEY, null), kp = kpMode(cfg) === 'off' ? 0 : 1;
-  if (evDue(m0, now, kp)) { const m = evRetrain(L, recs, now, { kp }); save(MODEL_KEY, m); trained = true; }
+  if (evDue(m0, now, kp)) { const m = evRetrain(L(), recs, now, { kp }); save(MODEL_KEY, m); trained = true; }
   const changes = [];
   if (R && !(R.last == null || R.last < dayAdd(today, -1))) {
     const th = (trained ? load(MODEL_KEY, null) : m0)?.th;
@@ -416,4 +416,5 @@ export const methods = {
     return (board, regime, need, needBase) => { try { return evBoard(this.cfg, board, snap?.picks || [], { regime, need, needBase, btc15: this.btc15?.() ?? null }); } catch { return null; } };
   },
   evSizeX() { try { const g = evState().g; return liveOpen(evMode(this.cfg), g) ? evSizeOf(g) : 1; } catch { return 1; } },
+  evLive() { try { return liveOpen(evMode(this.cfg), evState().g); } catch { return false; } }, // 🔧 v183 매수 직전: 🎯 로 들인 후보는 관문이 아직 실전으로 열려 있을 때만
 };

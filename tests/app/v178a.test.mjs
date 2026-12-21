@@ -239,8 +239,8 @@ test('🔁 변화 없음 비교는 빼기 전 목록 (🔁·🚪·💸로 뺀 �
 });
 
 // ── 버전 · README ────────────────────────────────────────────────────────
-test('📄 서비스 워커 pt-v182 · README v178 버그 고침', () => {
-  assert.match(read('app/sw.js'), /pt-v182/);
+test('📄 서비스 워커 pt-v183 · README v178 버그 고침', () => {
+  assert.match(read('app/sw.js'), /pt-v183/);
   const md = read('app/README.md');
   assert.match(md, /## 🔧 v178 버그 고침/);
   assert.match(md, /회색 구간[^\n]*보통 통과 매수의 절반/);

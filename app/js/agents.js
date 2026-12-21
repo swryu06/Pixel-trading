@@ -722,7 +722,7 @@ export async function runResearch(llm, ctx, io) {
   for (const b of board) { const c = cns?.get?.(b.market); if (c && Number.isFinite(c.ev)) { b.cn = c.ev; b.cnK = c.k; b.cnD = c.d; if (c.raw) b.cnRaw = 1; } } // 🤝 v182 cnRaw: 배운 무게 없는 임시 합의 (가점 안 씀)
   // 🏆 v180 토너먼트 우승 방식 (tourney.js · 엔진 ctx.pickGate · evGate 와 같은 모양): 관문은 한 번에 하나 → 🎯 관문이 열려 있으면 안 부름
   //  들인 후보(pkA 'in')·보류(pkA 'hold')는 🎯 관문 후보와 같은 길 (토론·다인·승우·리스크 팀 그대로 · 대기 작전·✖ ×1.5 없음) · 그림자·끔·실패 → null (예전 그대로)
-  const pg = evg?.open ? null : (() => { try { return ctx.pickGate ? ctx.pickGate(board, v.regime, need, needBase, evg) : null; } catch { return null; } })();
+  const pg = evg?.open || ctx.evLive ? null : (() => { try { return ctx.pickGate ? ctx.pickGate(board, v.regime, need, needBase, evg) : null; } catch { return null; } })();
   for (const b of board) { const e = pg?.map?.get?.(b.market); if (e?.act === 'in' || e?.act === 'hold') b.pkA = e.act; }
   // 📏 계산 보기: 직원마다 원래 점수 → 📏 환산 → × 성적 가중치 = 점수 (자료 없는 직원은 뺌) + 품질·장면·스퀴즈·오른 정도
   const calcOf = p => { try {
@@ -1205,11 +1205,12 @@ export function waitBase(out, w, p, by, now, scalp) {
   const item = r => (r?.items || []).find(i => i.market === out.market) || null;
   const a = out.analysts || {};
   // 📊 작전을 만든 회의 점수(점수판) · ⭐ 추가 매수 배수: 작전 가격에 와서 살 때도 바로 샀을 때와 같은 크기 규칙을 쓰게 (엔진 propose)
-  const tot = out.board?.find(b => b.market === out.market)?.total ?? out.meetTotal;
+  const row = out.board?.find(b => b.market === out.market) || null, tot = row?.total ?? out.meetTotal;
+  const cnD = row ? row.cnD : out.cnD, cnK = row ? row.cnK : out.cnK, parts = row ? row.parts : out.parts; // 🔧 v183 🤝 의견 갈림 ×0.5 · 의견 일치도도 작전에 (회색처럼)
   return {
     market: out.market, name: out.name, entry: +w.toPrecision(8), ref: p, atrPct: atr, by, kind: 'dip', scalp: !!scalp,
     setAt: now, expiresAt: now + (scalp ? SCALP.waitMin : WAIT_MIN) * 60e3, regime: out.regime, ...(Number.isFinite(out.need) ? { need: out.need } : {}), // 📏 작전을 만든 회의의 실제 기준 (🛑 브레이크 포함)
-    ...(scalp ? { conf: out.ace?.confidence ?? out.zen?.conviction ?? null, guardMult: out.guardMult ?? null, ...(Number.isFinite(tot) ? { meetTotal: tot } : {}), ...(out.sizeX ? { sizeX: out.sizeX } : {}), ...(out.gray ? { gray: 1 } : {}) } : {}),
+    ...(scalp ? { conf: out.ace?.confidence ?? out.zen?.conviction ?? null, guardMult: out.guardMult ?? null, ...(Number.isFinite(tot) ? { meetTotal: tot } : {}), ...(out.sizeX ? { sizeX: out.sizeX } : {}), ...(out.gray ? { gray: 1 } : {}), ...(Number.isFinite(cnD) ? { cnD, cnK } : {}), ...(parts && typeof parts === 'object' ? { parts } : {}) } : {}),
     ...(scalp && out.pick?.ticker && w > 0 ? waitPP(out.pick, w) : {}), // ⏳ pp: 대기 작전 채점용 손절·목표 %·호가 차이
     zen: out.zen && { thesis: out.zen.thesis, invalidation: out.zen.invalidation, key_evidence: out.zen.key_evidence, conviction: out.zen.conviction, summary: out.zen.summary },
     bull: (out.debate || []).filter(d => d.who === 'BULL').map(d => d.text).pop() || '',

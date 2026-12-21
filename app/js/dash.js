@@ -425,11 +425,14 @@ export function setupDash({ engine, doc = globalThis.document, now0 = Date.now }
       + `<div class="calgrid">${['일', '월', '화', '수', '목', '금', '토'].map(d => `<div class="wd">${d}</div>`).join('')}${cells.join('')}</div>`
       + (list || '<p class="note">날짜를 누르면 그날 거래가 나와요. 빨강 = 번 날 · 파랑 = 잃은 날 (진할수록 큼 · 수수료 포함).</p>'));
   };
+  // ⚡ v183 예측 기록은 바뀐 때만 다시 풂 (5초마다 5MB 파싱 안 함 · 읽기만 하는 계산용)
+  let pv = -1, pc = null;
+  const predsNow = () => { const v = S.keyVer('preds'); if (v !== pv || !pc) { pv = v; pc = J.preds(); } return pc; };
   // 🔮 이때 샀다면
   const drawIf = () => {
     const box = $('ifcard'); if (!box) return;
     const now = now0(), md = mode();
-    const rows = ifBoughtRows({ preds: J.preds(), trades: data().trades.filter(t => modeOf(t.mode) === md), positions: (engine.st.positions || []).filter(p => modeOf(p.mode || engine.cfg.mode) === md), priceOf, trail: S.load('iftrail', {}), now, cfgRt: roundTripPct(engine.cfg), cfg: engine.cfg });
+    const rows = ifBoughtRows({ preds: predsNow(), trades: data().trades.filter(t => modeOf(t.mode) === md), positions: (engine.st.positions || []).filter(p => modeOf(p.mode || engine.cfg.mode) === md), priceOf, trail: S.load('iftrail', {}), now, cfgRt: roundTripPct(engine.cfg), cfg: engine.cfg });
     const yes = rows.filter(r => r.bought), no = rows.filter(r => !r.bought), list = st.ifTab === 'yes' ? yes : no, s = ifSummary(list);
     const cell = (v, wait) => (Number.isFinite(v) ? `<b class="${cls(v)}">${sg(v)}%</b>` : `<b class="muted">${wait ? '채점 중' : '—'}</b>`);
     setHtml(box, `<div class="seg"><button type="button" data-if="yes" class="${st.ifTab === 'yes' ? 'on' : ''}">산 것 ${yes.length}</button><button type="button" data-if="no" class="${st.ifTab === 'no' ? 'on' : ''}">안 산 것 ${no.length}</button></div>`
@@ -486,7 +489,7 @@ export function setupDash({ engine, doc = globalThis.document, now0 = Date.now }
     if (now - trailAt >= IFB.trailMin * 60e3) {
       trailAt = now;
       try {
-        const ms12 = IFB.trailH * 3600e3, mk = [...new Set(J.preds().filter(p => teamRow(p) && now - ms(p.at) <= ms12).map(p => p.market))];
+        const ms12 = IFB.trailH * 3600e3, mk = [...new Set(predsNow().filter(p => teamRow(p) && now - ms(p.at) <= ms12).map(p => p.market))];
         if (mk.length || Object.keys(S.load('iftrail', {})).length) S.save('iftrail', trailAdd(S.load('iftrail', {}), mk, priceOf, now));
       } catch { /* 기록 보조 */ }
     }

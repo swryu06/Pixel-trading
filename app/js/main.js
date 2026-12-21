@@ -484,6 +484,7 @@ function render(e = engine) {
   if (!$('#sleep').classList.contains('hide')) drawSleep(); // 절전 화면도 바로 갱신
   const m = $('#mode'); m.textContent = { live: '💰 실전', hand: '✋ 직접' }[cfg.mode] || '🧪 가상'; m.className = 'chip' + (cfg.mode !== 'dry' ? ' live' : '');
   const p = $('#phase'); p.className = 'chip ' + ph.phase;
+  const roW = S.storeIssue.bigHold === 'ro'; { const rc = $('#rochip'); if (rc && rc.hidden === roW) rc.hidden = !roW; } // 🔧 v183 🪟 다른 창이 주인: 이 창은 보기만
   { const mc = $('#macrochip'), t = macroChipNow(cfg); if (mc) { mc.hidden = !t; if (mc.textContent !== t) mc.textContent = t; } } // 📅 v175 큰 경제 일정 전후 새 매수 쉼
   p.textContent = ph.always ? '♾ 매매 시간 · 시간 제한 없음' : ph.phase === 'off' ? `${PHASE_LABEL.off}` : `${ph.extra ? '임시 근무 · ' : ''}${PHASE_LABEL[ph.phase]} · 반납까지 ${Math.floor(ph.minutesLeft / 60)}:${String(ph.minutesLeft % 60).padStart(2, '0')}`;
   const brake = e.brakeLevel;
@@ -496,7 +497,8 @@ function render(e = engine) {
   $('#b-start').classList.toggle('running', !!e.timer); $('#b-start').textContent = e.timer ? '● 근무 중' : '▶ 근무 시작';
   const hp = (() => { try { return hourPauseNow(cfg); } catch { return null; } })(); // 🕒 v173 증명된 나쁜 시간대
   { const hc = $('#hourchip'); if (hc) { hc.textContent = hp ? hp.chip || hp.why : ''; hc.title = hp ? hp.why : ''; hc.classList.toggle('hide', !hp); } } // 칩은 짧게 (머리 줄이 늘지 않게 · 긴 문장은 아래 줄)
-  $('#bar-msg').textContent = !e.timer ? '근무 시작을 누르면 화면이 꺼지지 않고 직원들이 일합니다'
+  $('#bar-msg').textContent = roW ? '🪟 다른 창이 매매 중 · 이 창은 보기만 (새 매수·주문·보유 저장 안 함 · 다른 창을 닫으면 이어받아요)'
+    : !e.timer ? '근무 시작을 누르면 화면이 꺼지지 않고 직원들이 일합니다'
     : e.down ? downMsg(e.down) // 🚧 v170
     : e.busy ? '직원들이 분석 중입니다…'
     : ph.phase === 'off' ? '지금은 쉬는 시간입니다. 폰을 쓸 수 있으면 위에서 임시 근무를 시작하세요.'
@@ -520,7 +522,7 @@ function render(e = engine) {
 // ── 직원 카드 (사무실 아래, 옆으로 넘김). 누르면 그 직원의 최근 판단
 const CREW = ['SIM', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'TAPE', 'BULL', 'BEAR', 'ZEN', 'BLITZ', 'AGGR', 'NEUT', 'CONS', 'WATCH', 'INSP', 'ACE', 'CHIEF']; // 🔍 다인(감사관) 다음 승우
 const CREW_ST = { work: ['일하는 중', 'work'], talk: ['토론 중', 'talk'], walk: ['이동 중', 'walk'], idle: ['대기', 'idle'] };
-let crewAt = 0, crewCost = {}, crewLv = {};
+let crewAt = 0, crewCost = {}, crewLv = {}, crewLvVer = -1; // ⚡ v183 crewLvVer: 직급을 계산한 예측 기록 저장 횟수
 function renderCrew() {
   const box = $('#crew'); if (!box) return;
   if (!box.children.length) {
@@ -529,7 +531,8 @@ function renderCrew() {
   }
   if (Date.now() - crewAt > 5000) { // 비용·직급은 5초마다만 다시 읽음
     crewAt = Date.now();
-    crewCost = Object.fromEntries(J.costByAgent(engine.ph().kst.date)); crewLv = J.levels();
+    crewCost = Object.fromEntries(J.costByAgent(engine.ph().kst.date));
+    { const v = S.keyVer('preds'); if (v !== crewLvVer || !crewLv) { crewLvVer = v; crewLv = J.levels(); } } // ⚡ v183 예측 기록이 바뀐 때만 다시 풂 (5초마다 5MB 파싱 안 함)
   }
   for (const b of box.children) {
     const k = b.dataset.k, s = office.status(k), p = office.people[k], [label, cls] = CREW_ST[s];
@@ -893,7 +896,9 @@ function renderLevers() { const el = $('#leverscard'); if (!el) return; try { el
 function renderV175() { const el = $('#v175card'); if (!el) return; try { el.innerHTML = v175Card(engine.cfg, J.preds(), J.trades(), Date.now()); } catch (e) { el.innerHTML = `<p class="empty">v175 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } // 🌏 v175
 function renderBar() { const el = $('#barcard'); if (!el) return; try { el.innerHTML = barCard(J.preds(), engine.cfg, Date.now()); } catch (e) { el.innerHTML = `<p class="empty">기준 점수 검사 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
 function renderDebate() { const el = $('#debatecard'); if (!el) return; try { el.innerHTML = debateCard(J.preds(), engine.cfg); } catch (e) { el.innerHTML = `<p class="empty">숫자 토론 성적을 못 그렸어요: ${esc(e.message)}</p>`; } }
-function renderRecord() {
+// ⚡ v183: 기록 탭 한 번 그릴 때 예측·거래 일지(약 5MB)를 카드마다 다시 풀지 않고 한 번만 (S.shared · 읽기 전용 계산)
+function renderRecord() { return S.shared(renderRecord0); }
+function renderRecord0() {
   const hz = `${engine.horizonH()}시간`; // 채점 시점: 스캘핑 1시간 · 일반 4시간
   document.querySelectorAll('.hz').forEach(x => { x.textContent = hz; });
   const lv = J.levels(), ag = J.agentStats();

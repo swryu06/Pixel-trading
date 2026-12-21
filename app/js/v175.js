@@ -1,6 +1,6 @@
 // 🌏 v175 묶음 (엔진에 붙는 것 · 카드 · 📸 줄 · ⚙ 칸): 김프 · 큰 경제 일정 쉬기 · 비용 문턱 학습 · 전체 코인 1단계 훑기 · 잘 맞는 조합 ×1.5
 //  모두 코드 · AI 0원 · 어떤 오류도 매매로 안 넘어옴 (실패하면 예전대로)
-import { load } from './store.js';
+import { load, storeIssue } from './store.js';
 import { preds, trades as jTrades } from './journal.js';
 import { bnAll } from './binance.js';
 import { snapshot } from './market.js';
@@ -43,10 +43,11 @@ export const methods = {
     if (!force && now - (this.v175Polled || 0) < 10 * 60e3) return null;
     this.v175Polled = now;
     const out = [];
-    let list = null; try { list = preds(); } catch { return null; }
+    const hold = !!(storeIssue.bigHold || storeIssue.bad?.preds); // 🔧 v183: 큰 저장소를 못 연 동안·예측 기록이 깨진 동안은 🌏 · 💸 날짜를 닫지 않음 (일부 기록으로 닫으면 영영 빠짐 · ✖ 조합은 거래 일지라 계속)
+    let list = null; if (!hold) try { list = preds(); } catch { return null; }
     const say = (who, t, mode) => { if (mode === 'auto') this.ui.say(who, t); else this.log(`${t} (그림자: 실제론 안 바뀜)`, who); };
-    try { for (const c of K.kimpTick(this.cfg, list, now).changes) { say('DIANA', K.kpText(c), c.mode); out.push(c); } } catch { /* 예전대로 */ }
-    try { for (const c of F.flTick(this.cfg, list, now).changes) { say('GUARD', F.flText(c), c.mode); out.push(c); } } catch { /* 예전대로 */ }
+    if (!hold) try { for (const c of K.kimpTick(this.cfg, list, now).changes) { say('DIANA', K.kpText(c), c.mode); out.push(c); } } catch { /* 예전대로 */ }
+    if (!hold) try { for (const c of F.flTick(this.cfg, list, now).changes) { say('GUARD', F.flText(c), c.mode); out.push(c); } } catch { /* 예전대로 */ }
     try { for (const c of C.comboTick(this.cfg, jTrades(), now).changes) { say('ACE', C.cbText(c), c.mode); out.push(c); } } catch { /* 예전대로 */ }
     return out;
   },
