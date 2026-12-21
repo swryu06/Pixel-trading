@@ -43,6 +43,7 @@ const DEV = {
   fut5: { label: '📊 선물 5분 (기록만)', f: c => newNumsDev('fut', c) }, // 미결제약정 5·30분 · 시장가 매수÷매도 · 롱숏
   mcap: { label: '📊 시총·유통량 (기록만)', f: c => newNumsDev('cap', c) }, // CoinGecko 6시간마다
   news: { label: '📰 뉴스 신호', kit: 'news' },
+  big: { label: '🐘 큰 코인 4시간', kit: 'big' }, // 시완: 큰 코인 4시간 길 (그림자 → 증명되면 회의)
   theme: { label: '🧩 테마 동반 상승', kit: 'theme' }, // 영민: 테마 동반 상승 (그림자 → 증명되면 회의)
   upticks: { label: '🧾 업비트 체결 쏠림', kit: 'upticks' }, // 하준: 업비트 선행 체결 (기록·그림자)
   need: { label: '🌡 시장 분위기 → 기준 점수', f: () => {
@@ -100,7 +101,7 @@ const tuneDev = who => ({ label: '🔧 코드 자동 조정', f: c => {
 
 // 직원마다 직무 한 줄 + 맡은 장치 (화면 순서 = 사무실 직원 카드 순서)
 export const JOBS = {
-  SIM: { job: '회의 전 신호 거르기 · 시뮬 · 급등 진단 · 숫자 재검사 · 🎲 손절 위험 낮은 후보 · 새 장면 찾기 · 추천 후보', devices: ['upgate', 'wide', 'fast', 'surge', 'meetgate', 'numcheck', 'simlow', 'scene2', 'simpick', 'widescan'] },
+  SIM: { job: '회의 전 신호 거르기 · 시뮬 · 급등 진단 · 숫자 재검사 · 🎲 손절 위험 낮은 후보 · 새 장면 찾기 · 추천 후보', devices: ['upgate', 'wide', 'fast', 'surge', 'meetgate', 'numcheck', 'simlow', 'scene2', 'simpick', 'widescan', 'big'] },
   NOVA: { job: '뉴스·공지 찾기 · 뉴스 신호 채점', devices: ['news'] },
   TARO: { job: '차트 분석 · 코드 점수 (AI보다 잘 고르면 승격) · 매물대·MFI·OBV 기록', devices: ['taroPromote', 'taroLearn', 'tune:TARO_CODE', 'vpflow'] },
   DIANA: { job: '호가·거래대금·김프 (코드 계산) · 🔁 같은 몰림 한 번만 · 🌏 김프 신호', devices: ['tune:DIANA', 'burst', 'kimp'] },

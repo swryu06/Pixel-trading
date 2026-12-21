@@ -8,6 +8,7 @@ import { buildScenes, analogOf } from './analog.js';
 import { simCoin, isScalp, simScalpRef, mergeBars, breakoutStats, squeezeStats, squeezeGood, SQZ, HOT_MULT } from './sim.js';
 import { sceneStep } from './scene2.js'; // 🎲 v172 새 장면 찾기 (그림자 → 증명되면 점수판 장면 점수)
 import { simPick } from './simup.js'; // 🎲 v172 시완 추천 후보 (그림자 → 증명되면 회의 후보에 더함)
+import { bigSeen, bigWarnSeen } from './biglane.js'; // 🐘 v186 큰 코인 봉 (받은 봉만 · 요청 0)
 import { stage1, wideOn, wideMin, countApi, wideNote as wideNote0 } from './widescan.js'; // 🔭 v175 전체 코인 1단계 훑기 (받은 시세만 · 2단계 봉은 상위 30개만)
 
 // 일봉 → TradingAgents riskOf/relativeOf 입력 (코인은 1년 365일)
@@ -121,6 +122,7 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
   const en = Object.fromEntries(krw.map(m => [m.market, m.english_name || '']));
   const warnList = await api.warnings().catch(() => []);
   const warned = new Set((warnList || []).map(w => w.market));
+  if (!ghost && Array.isArray(warnList)) try { bigWarnSeen(warned); } catch { /* 기록용 */ }
 
   const tickers = [];
   for (let i = 0; i < krw.length; i += 100) tickers.push(...await api.ticker(krw.slice(i, i + 100).map(m => m.market)));
@@ -156,6 +158,7 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
     try {
       const c15 = normCandles(await api.candles(m, 15, 200));
       const c60 = normCandles(await api.candles(m, 60, 120));
+      if (!ghost) try { bigSeen(m, c15, c60); } catch { /* 🐘 v186 큰 코인이면 봉만 기억 */ }
       if (c15.length < 60 || c60.length < 50) return;
       const f = features(c15, c60);
       const spc = spreadCost(spreads, m);

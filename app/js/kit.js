@@ -24,6 +24,7 @@ import { shortKit } from './shortshadow.js'; // 🩳 그림자 숏 (기록만)
 import { debateSummary } from './debatestats.js'; // 🗣 숫자 토론
 import { newNumsKit } from './newnums.js'; // 📊 새 숫자 (매물대·MFI·OBV · 선물 5분 · 시총)
 import { themeKit } from './themelane.js'; // 🧩 테마 동반 상승
+import { bigKit } from './biglane.js'; // 🐘 v186 큰 코인 4시간 길
 import { ubKit } from './upticks.js'; // 🧾 업비트 체결 쏠림
 import { barKit, brakeKit, grayKit, burstKit } from './scorebar.js'; // 📏 기준 점수 검사 · 🛑 통과 구간 브레이크
 import { simUpKit } from './simup.js'; // 🎲 v172 시완 개선
@@ -73,6 +74,7 @@ function kitRows0(c, ctx) {
     const log = S.load('newsLog', []), g = { on: !!S.load('newsGate', {})?.on }, st = newsStats(log); // 🔧 v176 검사: 저장된 관문 그대로
     return [g.on ? '✓ 켜짐' : '기록만', `기사 ${log.length}건 · 호재 ${st.n}묶음 30분 뒤 ${cv(st.mean)}${st.n ? ` (t ${st.t})` : ''}`];
   });
+  add('big', '🐘 큰 코인 4시간', () => bigKit(c)); // 시완: 큰 코인 4시간 보유 (그림자 → 증명되면 회의만)
   add('theme', '🧩 테마 동반 상승', () => themeKit(c)); // 영민: 같은 테마가 같이 오를 때 덜 오른 코인 (그림자 → 증명되면 회의만)
   add('upticks', '🧾 업비트 체결 쏠림', () => ubKit(c)); // 하준: 업비트 선행 체결 사는 쪽 % · 속도 (기록·그림자만)
   add('beplus', '🛟 BE+ 본전선', () => {

@@ -63,7 +63,7 @@ export const isOwnerNeeded = ctx => ownerNeeds(ctx).length > 0;
 // 📁 v181: 이 탭에 있는 동안만 기억 (앱을 켜거나 다른 탭에 갔다 오면 전부 접힘 · 예전 pt.fold 는 켤 때 지움)
 export const FOLD_KEY = 'fold';
 // 카드 → 📸 한 장 요약 🆕 장치 줄 (상태 칩)
-export const FOLD_KIT = { evcard: 'evgate', tncard: 'tourney', fastcard: 'fast', waitscorecard: 'wait', chasecard: 'chase', surgecard: 'surge', newscard: 'news', themecard: 'theme', autcard: 'autopsy', protcard: 'protect', taropromo: 'taroPromote', numcard: 'numcheck', inspcard: 'insp', nums2card: 'newnums', rescuecard: 'rescue', shortcard: 'short', debatecard: 'numdebate', chiefcard: 'chief', upgatecard: 'wide', confirmcard: 'beplus', barcard: 'passbrake', talkcard: 'talk', makercard: 'makerbuy', hourcard: 'hourgate', v175card: 'combo', leverscard: 'levers' }; // 📏 v169 기준 점수 검사 카드 → 🛑 브레이크 상태 · 🔀 v175 카드 → ✖ 조합 ×1.5 상태
+export const FOLD_KIT = { evcard: 'evgate', bigcard: 'big', tncard: 'tourney', fastcard: 'fast', waitscorecard: 'wait', chasecard: 'chase', surgecard: 'surge', newscard: 'news', themecard: 'theme', autcard: 'autopsy', protcard: 'protect', taropromo: 'taroPromote', numcard: 'numcheck', inspcard: 'insp', nums2card: 'newnums', rescuecard: 'rescue', shortcard: 'short', debatecard: 'numdebate', chiefcard: 'chief', upgatecard: 'wide', confirmcard: 'beplus', barcard: 'passbrake', talkcard: 'talk', makercard: 'makerbuy', hourcard: 'hourgate', v175card: 'combo', leverscard: 'levers' }; // 📏 v169 기준 점수 검사 카드 → 🛑 브레이크 상태 · 🔀 v175 카드 → ✖ 조합 ×1.5 상태
 const FOLD_LINE = { stats: '거래 수 · 승률 · 손익을 한눈에', errcard: '앱이 못 잡고 지나간 오류 (키는 지우고 남김)' };
 // 첫 문장만 (쉬운 한 줄)
 export function firstLine(text, max = 64) {

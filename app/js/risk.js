@@ -74,6 +74,7 @@ export function sizePlan({ price, plan, atrPct, cfg, equity, cash, guardMult = 1
 export function checkExit(pos, price, ph, cfg, now = Date.now()) {
   if (ph.phase === 'flatten' || ph.phase === 'off') return 'cutoff';
   if (price <= pos.stop) return 'stop';
+  if (pos.big4) return big4Exit(pos, price, cfg, now); // 🐘 v186 큰 코인 4시간 계획 보유만 (다른 보유는 그대로)
   if (pos.scalp) return scalpExit(pos, price, cfg, now);
   const R = pos.entry - pos.initStop;
   if (pos.partialDone) {
@@ -90,6 +91,17 @@ export function checkExit(pos, price, ph, cfg, now = Date.now()) {
   }
   // 시간 손절: 정해진 시간이 지났는데 0.5R도 못 갔으면 정리 (돈이 묶이는 것 방지)
   if (cfg.timeStopMin > 0 && now - pos.openedAt >= cfg.timeStopMin * 60e3 && price < pos.entry + 0.5 * R) return 'time';
+  return '';
+}
+
+// 🐘 v186 큰 코인 4시간 계획 (pos.big4 { sl, tp, be, bt, maxMin }): 목표가 → 계획대로 익절 (매도 회의 없음) · 240분 → 'time' 정리
+//  +be% (0.6) 넘으면 손절선을 본전(+bt% = 그때 왕복 비용)으로 한 번 올림 ('trail') · 20분 점검·추적·약한 신호 회의 없음 (그림자로 증명한 계획 그대로)
+export function big4Exit(pos, price, cfg, now = Date.now()) {
+  const b = pos.big4 || {};
+  if (price >= pos.target) return 'target';
+  if (now - pos.openedAt >= (b.maxMin || 240) * 60e3) return 'time';
+  const be = pos.entry * (1 + (Number.isFinite(+b.bt) ? +b.bt : roundTripPct(cfg)) / 100);
+  if (price >= pos.entry * (1 + (Number.isFinite(+b.be) ? +b.be : 0.6) / 100) && pos.stop < be && be < price) { pos.stop = be; return 'trail'; }
   return '';
 }
 

@@ -5,11 +5,11 @@
 //   · m = 장치 안에서 따로 증명하는 칸 수 (회색 구간 분위기 3개 · 조합 3개 · 장면 예전/새 2개 …): 장치 몫을 다시 나눔
 //   · 덜 사게 하는 장치(🛑 브레이크 · 🕒 시간대 쉼 · 💸 비용 문턱 · 🔺 김프 벌점 · 🔍 다인)는 그대로 (운으로 켜져도 거래가 조금 줄 뿐)
 //  시험 기간 (probation): 더 사게 하는 장치가 켜진 뒤 새 날짜 5~20일 동안 그 뒤 성적 평균이 + 가 아니면 바로 끔
-//  FAM.a 0.006 은 모의로 고름 (tests/app/levers.test.mjs): 16개(🛡 보호 장치 풀기 · 🔧 v176 검사 · 🎯 v179 기대 수익 관문 · 🏆 v180 토너먼트 · 🤝 v182 합의 가점 포함) 다 켬 · 차이 없는 세계 180일 → 하나라도 켜질 확률 ≈ 8% (≤ 10%)
+//  FAM.a 0.006 은 모의로 고름 (tests/app/levers.test.mjs): 17개(🛡 보호 장치 풀기 · 🔧 v176 검사 · 🎯 v179 기대 수익 관문 · 🏆 v180 토너먼트 · 🤝 v182 합의 가점 · 🐘 v186 큰 코인 4시간 포함) 다 켬 · 차이 없는 세계 180일 → 하나라도 켜질 확률 ≈ 8% (≤ 10%)
 //  K 는 엔진이 10분마다 levers.js leverSync 로 정함 · 정하기 전엔 가장 엄격한 값(전부 = FAM.all)
 import { tCrit } from './numbers.js';
 
-export const FAM = { a: 0.006, all: 16, tMin: 2, probMin: 5, probMax: 20 };
+export const FAM = { a: 0.006, all: 17, tMin: 2, probMin: 5, probMax: 20 };
 let famKv = null, famAt = 0;
 export const famK = () => (Number.isFinite(famKv) && famKv >= 1 ? famKv : FAM.all);
 export const famInfo = () => ({ K: famK(), at: famAt, set: famKv != null });

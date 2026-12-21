@@ -30,7 +30,7 @@ test('📋 새로 깐 앱(기록 0)에서도 18명 · 깨진 값 없음 · 감�
 
 test('📋 장치 주인: 시완 문턱·빠른 돌파·급등·회의 문턱·숫자 재검사 · 기찬 뉴스 · 성안 작전·추격·기다림·BE+ · 동헌 부검·보호 · 리스크팀 호가÷손절 · 승우 수칙·모델 · 수빈 보고', () => {
   const own = k => JOBS[k].devices;
-  assert.deepEqual(own('SIM').filter(d => d !== 'wide'), ['upgate', 'fast', 'surge', 'meetgate', 'numcheck', 'simlow', 'scene2', 'simpick', 'widescan']); // 🎲 v172 · 🔭 v175
+  assert.deepEqual(own('SIM').filter(d => d !== 'wide'), ['upgate', 'fast', 'surge', 'meetgate', 'numcheck', 'simlow', 'scene2', 'simpick', 'widescan', 'big']); // 🎲 v172 · 🔭 v175
   assert.deepEqual(own('NOVA'), ['news']);
   assert.ok(own('TARO').includes('tune:TARO_CODE') && own('TARO').includes('vpflow')); // 📊 매물대·MFI·OBV
   assert.deepEqual(own('DIANA'), ['tune:DIANA', 'burst', 'kimp']); // 🔁 v171 같은 몰림 한 번만 · 🌏 v175 김프
