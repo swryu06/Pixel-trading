@@ -56,6 +56,7 @@ import { methods as inspMethods } from './inspect.js'; // 🔍 감사관 다인 
 import { methods as rescueMethods } from './rescue.js'; // 🔍 구조 매수 (문턱 아래 후보 · 그림자 → 증명되면 삼)
 import { methods as themeMethods } from './themelane.js'; // 🧩 테마 동반 상승 (그림자 → 증명되면 회의만)
 import { methods as ubtMethods } from './upticks.js'; // 🧾 업비트 체결 쏠림 (기록·그림자만)
+import { methods as talkMethods } from './talk.js'; // 🗣 v171 매매 후 복기 대화 → 공유 기억 (그림자 → 증명된 것만 도현·승우에게)
 import * as SB from './scorebar.js'; // 📏 v169 하루 요약 · 기준 점수 검사 · 🛑 통과 구간 브레이크 · ⭐ 두 번째 끄기
 import { MIN_HOLD_MIN, PROBE_MULT, ADD, TIMING, REFLECT_POLL_MS, BOUNCE, bounceNeed, bounceStep, CREDIT, CALM, calmOf, NO_AGAIN_MIN, recentlyNo, waitPlan, timingOnly, HOT, LATE, BO_BAD_MULT, SCOUT, BTC_GUARD, BREAKER_WORD, CAUSE_WORD, uid, scalpMult, MODE_LABEL, EXIT_LABEL, unchanged, SCORE_SIZE, SPLIT, styleFields, REMEET, DANGER, FAST_STOP, trimWaits } from './engine-rules.js';
 export * from './engine-rules.js';
@@ -416,7 +417,7 @@ export class Engine {
     this.rollDay();
     this.pollReflect().catch(() => {});
     if (this.cfg.autopsy !== false && Date.now() - (this.autPolled || 0) > AUT.everyMin * 60e3) { this.autPolled = Date.now(); this.autopsyMaybe().catch(() => {}); }
-    if (Date.now() - (this.reviewPolled || 0) > 5 * 60e3) { this.reviewPolled = Date.now(); this.reviewMaybe().catch(() => {}); } // 📚 거래가 뜸해도 2시간 지나면 남은 거래로 복기
+    if (Date.now() - (this.reviewPolled || 0) > 5 * 60e3) { this.reviewPolled = Date.now(); this.reviewMaybe().catch(() => {}); this.talkMaybe().catch(() => {}); } // 📚 거래가 뜸해도 2시간 지나면 남은 거래로 복기
     if (S.storeIssue.quota > (this.quotaSeen || 0)) { this.quotaSeen = S.storeIssue.quota; if (!this.quotaSaid) { this.quotaSaid = true; this.log('💾 폰 저장 공간이 꽉 차서 오래된 대화·회의 기록부터 줄였습니다 (예측·SIM 채점은 800·1000건 밑으로 안 줄임). 거래 일지·보유 코인은 그대로입니다 (📏 카드에 저장 공간).'); } }
     if (S.badKeys().length && Date.now() - (this.badSaid || 0) > 30 * 60e3) { this.badSaid = Date.now(); this.ui.say('GUARD', `🚨 폰에 저장된 기록이 깨져서 읽지 못했어요 (${S.badKeys().map(k => S.GUARD_LABEL[k] || k).join('·')}). 덮어쓰지 않고 그대로 두었고, 고칠 때까지 새로 사지 않습니다 (${S.badEffect()}). 화면 위 💾 상자에서 '복구 시도' 또는 '새로 시작'을 눌러 주세요.`); this.ui.alert?.(); } // 🛡 v170
     if (S.storeIssue.stateFail && Date.now() - (this.stateFailSaid || 0) > 10 * 60e3) { this.stateFailSaid = Date.now(); this.ui.say('GUARD', '🚨 폰 저장 공간이 꽉 차 보유 코인 기록을 저장하지 못했어요. 앱을 다시 켜면 옛 기록이 읽혀 감시가 빠질 수 있어 새로 사지 않습니다 (보유 감시·매도는 계속). 앱을 끄지 말고 📏 카드에서 저장 공간을 확인해 주세요.'); this.ui.alert?.(); }
@@ -893,7 +894,7 @@ export class Engine {
       scene: (() => { try { return J.sceneRank(); } catch { return { ok: false, why: '장면 채점 기록을 못 읽음' }; } })(), // 🧭 v171 장면 순위 증명 (서진 장면 근거 · 점수판 장면 무게)
       cfg: this.cfg, snap, needConf: this.needConf(), zenBlock: this.cfg.zenWhy === false ? [] : J.zenWhy(this.cfg).block, strongOn: this.starOn() === true, bar: this.barOf(), btc15: this.btc15(), day: this.st.day, openCount: this.st.positions.length,
       window: toHM(ph.end), minutesLeft: ph.minutesLeft, today: ph.kst.date,
-      weights: tu?.weights || teamWeights(this.cfg), agentLessons: a => seen(J.agentLessons(a)), agentRules: a => activeRules(a),
+      weights: tu?.weights || teamWeights(this.cfg), agentLessons: a => seen(J.agentLessons(a)), agentRules: a => activeRules(a), talkLines: this.talkLines(),
       calib: scoreCalib(), // 📏 직원별 점수 환산표 (시험 통과했을 때만, 아니면 null · 기본·학습 공식 둘 다 이 점수에 무게 · 10분 기억 · 직원에겐 안 알림)
       tutor: tutorCtx(isScalp(this.cfg) && this.cfg.tutor !== false), // 🎯 맞춤 과외 (⚡스캘핑 점수 직원 지시문 · 10분 기억 · AI 0원)
       taroLearn: taroLearnUse(), // 🔧 민재 코드 📐 학습 공식 (시험·확인 통과했을 때만 { w, mu, mix } · 아니면 null = 기본 규칙 · 10분 기억)
@@ -998,7 +999,7 @@ export class Engine {
         J.addOutcome('waitsim'); return 'waitsim';
       }
       if (w.scalp) return await this.scalpGo(w, pick);
-      const ctx = { cfg: this.cfg, window: toHM(ph.end), minutesLeft: ph.minutesLeft, weights: teamWeights(this.cfg), agentLessons: a => J.agentLessons(a), agentRules: a => activeRules(a) };
+      const ctx = { cfg: this.cfg, window: toHM(ph.end), minutesLeft: ph.minutesLeft, weights: teamWeights(this.cfg), agentLessons: a => J.agentLessons(a), agentRules: a => activeRules(a), talkLines: this.talkLines() };
       const a = await recheckWait(this.llm, ctx, w, pick);
       this.ui.say('ACE', `${a.summary} (재확인: ${({ BUY: '매수', HOLD: '관망', AVOID: '회피' })[a.decision] || a.decision}, 확신 ${Math.round(pct100(a.confidence))}%)`);
       J.recordPrediction({ at: new Date().toISOString(), market: w.market, name: w.name, price: pick.ticker.price, verdict: a.decision, conf: a.confidence, src: 'ACE', horizonH: this.horizonH() });
@@ -1038,7 +1039,7 @@ export class Engine {
       this.ui.say('BLITZ', head);
       const io = { say: (a, t) => { lines.push({ who: a, text: t }); this.ui.say(a, t); }, busy: (a, on) => this.ui.busy(a, on), note: (a, n) => this.ui.note?.(a, n) };
       const ph = this.ph();
-      const ctx = { cfg: this.cfg, window: toHM(ph.end), minutesLeft: ph.minutesLeft, weights: teamWeights(this.cfg), agentLessons: a => J.agentLessons(a), agentRules: a => activeRules(a), needConf: this.needConf(), btc15: this.btc15(), day: this.st.day, openCount: this.st.positions.length };
+      const ctx = { cfg: this.cfg, window: toHM(ph.end), minutesLeft: ph.minutesLeft, weights: teamWeights(this.cfg), agentLessons: a => J.agentLessons(a), agentRules: a => activeRules(a), talkLines: this.talkLines(), needConf: this.needConf(), btc15: this.btc15(), day: this.st.day, openCount: this.st.positions.length };
       let r = null;
       try { r = await waitReview(this.llm, ctx, w, pick, plan, io); }
       catch (e) { // 결재를 못 받으면 사지 않음 (충전금 부족이면 회의도 쉼)
@@ -1791,6 +1792,7 @@ export class Engine {
       if (!f.gone) { this.addCum(trade); J.logTrade(trade); J.scoreLessons(pos.lessonIds, trade.pct); }
       else { const g = this.goneTrade(trade, f); this.addCum(g); J.logTrade(g); } // 🧹 '수동 정리': 오늘 손익·손실 한도·누적·일지는 맞게, 학습(부검·복기·유형 성적)엔 안 씀
       if (!f.gone) this.reviewMaybe().catch(e => this.log(`복기 회의 오류: ${e.message}`));
+      if (!f.gone && pct < 0) this.talkMaybe().catch(() => {}); // 🗣 손실 거래 → 복기 대화 (AI 1번 · 가장 싼 모델 · 하루 한도)
       if (!f.gone) try { this.tuneMaybe(); } catch (e) { this.log(`자동 조정 오류: ${e.message}`); } // 📚 새 거래가 쌓였으면 승우 복기 회의
       if (!f.gone && this.cfg.tradeReflect === true && this.llm.ready && this.st.day.aiKRW < this.cfg.aiDailyBudgetKRW) { // 거래마다 교훈 한 줄 (예전 방식, 기본 끔: 복기 회의로 대체)
         this.reflectLater(trade, { date: this.ph().kst.date, market: pos.market, outcome: pnl >= 0 ? '수익' : '손실', sit: pos.sit || [], regime: pos.regime || null }).catch(() => {});
@@ -1830,5 +1832,5 @@ export class Engine {
     this.save();
   }
 }
-Object.assign(Engine.prototype, watchMethods, shadowMethods, sellMethods, fastMethods, surgeMethods, newsMethods, chiefMethods, inspMethods, rescueMethods, themeMethods, ubtMethods);
+Object.assign(Engine.prototype, watchMethods, shadowMethods, sellMethods, fastMethods, surgeMethods, newsMethods, chiefMethods, inspMethods, rescueMethods, themeMethods, ubtMethods, talkMethods);
 export { roundTripPct };

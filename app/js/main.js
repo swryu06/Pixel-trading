@@ -49,7 +49,8 @@ import { FAST, fastLog, fastStats, fastGate } from './fastlane.js'; // ⚡ 빠�
 import { surgeStats, tagKo, CAT, SD, sdDrops } from './surgediag.js'; // 🎯 놓친 급등 진단 (측정만)
 import { taroPromoNow, taroCard } from './taropromo.js'; // 📈 민재 코드 승격 카드
 import { numCard, recalibrate } from './numbers.js'; // 🧮 숫자 재검사 카드 (읽기만)
-import { inspCard, inspRecal } from './inspect.js'; // 🔍 감사관 다인 카드
+import { inspCard, inspRecal } from './inspect.js';
+import { talkCard, TALK_WHO } from './talk.js'; // 🗣 v171 복기 대화 카드 // 🔍 감사관 다인 카드
 import { newNumsCard } from './newnums.js'; // 📊 새 숫자 카드 (읽기만)
 import { themeCard } from './themelane.js'; // 🧩 테마 동반 상승 카드
 import { ubCard } from './upticks.js'; // 🧾 업비트 체결 쏠림 (🚧 카드 업비트 칸)
@@ -823,6 +824,8 @@ let numMsg = '';
 function renderNum() { const el = $('#numcard'); if (!el) return; try { el.innerHTML = numCard(J.preds(), Date.now(), numMsg); } catch (e) { el.innerHTML = `<p class="empty">숫자 재검사를 못 그렸어요: ${esc(e.message)}</p>`; } }
 // 🔍 감사관 다인 카드 (기록 탭): 실패해도 다른 카드는 그대로
 let inspMsg = '';
+// 🗣 v171 복기 대화 카드 (기록 탭 · 읽기만): 실패해도 다른 카드는 그대로
+function renderTalk() { const el = $('#talkcard'); if (!el) return; try { el.innerHTML = talkCard(engine.cfg); } catch (e) { el.innerHTML = `<p class="empty">복기 대화 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
 function renderInsp() { const el = $('#inspcard'); if (!el) return; try { el.innerHTML = inspCard(J.preds(), engine.cfg, Date.now(), inspMsg); } catch (e) { el.innerHTML = `<p class="empty">감사관 다인 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
 // 📊 새 숫자 카드 (기록 탭 · 읽기만): 실패해도 다른 카드는 그대로
 function renderNums2() { const el = $('#nums2card'); if (!el) return; try { el.innerHTML = newNumsCard(engine.cfg, J.preds(), Date.now()); } catch (e) { el.innerHTML = `<p class="empty">새 숫자 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
@@ -857,7 +860,7 @@ function renderRecord() {
     : '<p class="empty">아직 매도 회의가 없습니다. 스캘핑으로 산 코인이 목표가·20분 점검·급락 신호를 만나면 열립니다.</p>';
   const today = engine.ph().kst.date, wk = new Date(Date.parse(today) - 6 * 86400e3).toISOString().slice(0, 10);
   const ct = J.costByAgent(today), cw = J.costByAgent(wk), tw = cw.reduce((s, x) => s + x[1], 0), cache = J.cacheByAgent(wk);
-  $('#aicost-card').innerHTML = cw.length ? `<table class="sb"><tr><th>직원</th><th>오늘</th><th>최근 7일</th><th>비중</th><th>💾 캐시</th><th>📤 출력</th><th>📏 최대</th></tr>${cw.map(([w, k]) => `<tr><td>${esc(nameOf(w))}</td><td>${won(Math.round((ct.find(x => x[0] === w) || [, 0])[1]))}원</td><td>${won(Math.round(k))}원</td><td>${Math.round(k / tw * 100)}%</td><td>${cacheLow(cache[w]) ? '⚠ ' : ''}${cache[w]?.pct ?? '—'}${cache[w]?.pct != null ? '%' : ''}</td><td>${cache[w]?.outPct ?? '—'}${cache[w]?.outPct != null ? '%' : ''}</td><td>${maxPromptCell(cache[w])}</td></tr>`).join('')}</table><p class="note">${engine.llm?.claude?.fableBad ? '<b>⚠ 이 API 키로 Fable 5.2 를 못 써서 승우는 Opus 5.5 로 대신하는 중이에요 (앱을 다시 열면 다시 시도).</b> ' : ''}최근 7일 합계 ${won(Math.round(tw))}원. 기찬(뉴스)에는 뉴스 검색 비용이 들어 있어요. 💾 캐시: 읽은 자료 중 캐시로 싸게(5~10% 값) 읽은 비율. 높을수록 아낌. 📤 출력: 그 직원 비용 중 답·생각(출력) 값의 비율. 높으면 생각을 길게 하는 중. 📏 최대: 7일 동안 한 번에 보낸 가장 긴 입력(토큰). Haiku 는 10만(100K)을 넘으면 그 요청 값이 5배라 ⚠.${(l => l.length ? `<br>⚠ 캐시가 거의 안 먹는 직원: <b>${esc(l.join(', '))}</b> (호출 ${CACHE_LOW.minN}번 넘게 ${CACHE_LOW.pct}% 미만 · 매번 다른 자료가 앞쪽에 있어 캐시가 깨지는 중일 수 있음 → 이 화면 캡처 주시면 고칠게요)` : '')(Object.entries(cache).filter(([, c]) => cacheLow(c)).map(([w]) => nameOf(w)))}</p>` : '<p class="empty">아직 AI 비용 기록이 없습니다.</p>';
+  $('#aicost-card').innerHTML = cw.length ? `<table class="sb"><tr><th>직원</th><th>오늘</th><th>최근 7일</th><th>비중</th><th>💾 캐시</th><th>📤 출력</th><th>📏 최대</th></tr>${cw.map(([w, k]) => `<tr><td>${esc(w === TALK_WHO ? '🗣 복기 대화' : nameOf(w))}</td><td>${won(Math.round((ct.find(x => x[0] === w) || [, 0])[1]))}원</td><td>${won(Math.round(k))}원</td><td>${Math.round(k / tw * 100)}%</td><td>${cacheLow(cache[w]) ? '⚠ ' : ''}${cache[w]?.pct ?? '—'}${cache[w]?.pct != null ? '%' : ''}</td><td>${cache[w]?.outPct ?? '—'}${cache[w]?.outPct != null ? '%' : ''}</td><td>${maxPromptCell(cache[w])}</td></tr>`).join('')}</table><p class="note">${engine.llm?.claude?.fableBad ? '<b>⚠ 이 API 키로 Fable 5.2 를 못 써서 승우는 Opus 5.5 로 대신하는 중이에요 (앱을 다시 열면 다시 시도).</b> ' : ''}최근 7일 합계 ${won(Math.round(tw))}원. 기찬(뉴스)에는 뉴스 검색 비용이 들어 있어요. 💾 캐시: 읽은 자료 중 캐시로 싸게(5~10% 값) 읽은 비율. 높을수록 아낌. 📤 출력: 그 직원 비용 중 답·생각(출력) 값의 비율. 높으면 생각을 길게 하는 중. 📏 최대: 7일 동안 한 번에 보낸 가장 긴 입력(토큰). Haiku 는 10만(100K)을 넘으면 그 요청 값이 5배라 ⚠.${(l => l.length ? `<br>⚠ 캐시가 거의 안 먹는 직원: <b>${esc(l.join(', '))}</b> (호출 ${CACHE_LOW.minN}번 넘게 ${CACHE_LOW.pct}% 미만 · 매번 다른 자료가 앞쪽에 있어 캐시가 깨지는 중일 수 있음 → 이 화면 캡처 주시면 고칠게요)` : '')(Object.entries(cache).filter(([, c]) => cacheLow(c)).map(([w]) => nameOf(w)))}</p>` : '<p class="empty">아직 AI 비용 기록이 없습니다.</p>';
   const ms = S.load('meetings', []).slice(-10).reverse();
   $('#meetings').innerHTML = ms.map((m, i) => `<button type="button" class="mt" data-m="${i}"><b>▶ ${esc(m.name || '회의')} · ${esc({ BUY: '매수', HOLD: '관망', AVOID: '회피' }[m.decision] || m.decision || '')}</b><span>${new Date(m.at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} · ${m.lines.length}마디</span></button>`).join('') || '<p class="empty">아직 회의 기록이 없습니다.</p>';
   $('#meetings').querySelectorAll('[data-m]').forEach(b => b.onclick = () => replay(ms[+b.dataset.m]));
@@ -905,6 +908,7 @@ function renderRecord() {
   renderTaroPromo(); // 📈
   renderNum(); // 🧮
   renderInsp(); // 🔍
+  renderTalk(); // 🗣 v171
   renderNums2(); // 📊
   renderRescue(); renderShort(); // 🔍 구조 매수 · 🩳 그림자 숏
   renderBar(); // 📏 기준 점수 검사 · 🛑 통과 구간 브레이크
@@ -1077,7 +1081,7 @@ document.querySelectorAll('.filters button').forEach(b => b.onclick = () => { fi
 
 // ── 설정
 const AM = ['ACE', 'ZEN', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'BULL', 'BEAR', 'BLITZ', 'AGGR', 'NEUT', 'CONS'];
-const NUMS = ['reuseMin', 'timeStopMin', 'partialTakePct', 'capitalKRW', 'maxPositionPct', 'riskPerTradePct', 'dailyLossPct', 'maxTradesPerDay', 'maxOpen', 'minConfidence', 'probeBand', 'minSizePct', 'analysisEveryMin', 'aiDailyBudgetKRW', 'debateRounds', 'candidates', 'simMinWin', 'approvalTimeoutMin', 'feePct', 'noEntryMin', 'flattenMin'];
+const NUMS = ['reuseMin', 'timeStopMin', 'partialTakePct', 'capitalKRW', 'maxPositionPct', 'riskPerTradePct', 'dailyLossPct', 'maxTradesPerDay', 'maxOpen', 'minConfidence', 'probeBand', 'minSizePct', 'analysisEveryMin', 'aiDailyBudgetKRW', 'reviewTalkCap', 'debateRounds', 'candidates', 'simMinWin', 'approvalTimeoutMin', 'feePct', 'noEntryMin', 'flattenMin'];
 function fillForm() {
   const c = S.settings(), f = $('#settings');
   if (!c.relayKey) { c.relayKey = [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join(''); S.saveSettings(c); }

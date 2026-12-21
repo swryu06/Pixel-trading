@@ -85,6 +85,8 @@ export function preamble(name, ctx, opt = {}) {
     ...(rankLine(w?.rank) ? [dyn(rankLine(w.rank))] : []),
     // 🎯 맞춤 과외 (코드가 기록으로 찾은 이 직원의 약점·잘 맞는 상황, 최대 2줄 · 바뀌는 쪽이라 1시간 캐시 그대로)
     ...(ctx.tutor?.by?.[name]?.lines?.length ? [dyn(ctx.tutor.by[name].lines.join('\n'))] : []),
+    // 🗣 v171 공유 기억: 증명된 복기 교훈만 · 도현·승우만 (최대 3줄) · 강혁·동헌(blind)·나머지 직원은 안 봄 · 증명 전(그림자)은 아무 지시문에도 없음
+    ...(!opt.blind && (name === 'ZEN' || name === 'ACE') && ctx.talkLines?.length ? [dyn(ctx.talkLines.slice(0, 3).join('\n'))] : []),
     `당신은 '픽셀 트레이딩 펌'의 ${name}(${ROSTER[name]})입니다.`,
     `당신의 한국 이름은 ${nameOf(name)}입니다. 동료: ${rosterKo()}. 대표님이 보는 글이니 동료를 부를 때는 영어 키(BULL·ZEN 등)가 아니라 한국 이름(강혁·도현 등)으로 쓰세요. 확신도·conviction·confidence 는 0~100 숫자입니다.`,
     isScalp(c)
