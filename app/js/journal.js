@@ -645,7 +645,7 @@ export const OUTCOME_LABEL = {
   cash: ['💸 현금 부족', '현금으로 최소 매수 크기도 못 채워 회의를 열지 않음 (AI 0원)'], autopsy: ['🔬 부검 규칙', '손실 부검 규칙(백테스트 통과)에 걸려 안 삼'],
   protect: ['🛡 보호 장치', '연속 손실·며칠 낙폭이라 정기 분석을 쉼 (AI 0원)'],
 };
-let lastOut; // 🧾 v170: 사무실 판정 상자 '관망 · 🔍 검사팀 거부' 줄 (매초 전체 기록을 읽지 않게 마지막 것만 기억)
+let lastOut; // 🧾 v170: 사무실 판정 상자 '관망 · 🔍 감사로 안 삼' 줄 (매초 전체 기록을 읽지 않게 마지막 것만 기억)
 export function addOutcome(reason, meet = null) { const o = { at: Date.now(), reason, ...(meet ? { meet } : {}) }; append('outcomes', o); lastOut = { at: o.at, reason }; }
 export function lastOutcome() { if (lastOut === undefined) { const l = load('outcomes', []), o = Array.isArray(l) ? l.at(-1) : null; lastOut = o ? { at: o.at, reason: o.reason } : null; } return lastOut; }
 // 회의(AI 팀 분석까지 간 것) → 매수 전환율. meet: { picks:[{m, pWin, ev, team, trend1h, rsi}], regime }

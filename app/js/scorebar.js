@@ -31,7 +31,7 @@ const rnd = (v, d) => (+(+v).toFixed(d)) || 0; // −0 → 0
 const r2 = v => (v == null || !fin(v) ? null : rnd(v, 2)), r3 = v => (v == null || !fin(v) ? null : rnd(v, 3));
 const mean = a => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
 const sd = a => { if (a.length < 2) return 0; const m = mean(a); return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / (a.length - 1)); };
-// 날짜 칸 값들 → { B, m, t } (칸 2개부터 · 흩어짐 0 이면 ±99) — 🔍 검사팀·구조 매수와 같은 계산
+// 날짜 칸 값들 → { B, m, t } (칸 2개부터 · 흩어짐 0 이면 ±99) — 🔍 감사관 다인·구조 매수와 같은 계산
 export const dayT = ds => { const B = ds.length, m = B ? mean(ds) : null, se = B >= 2 ? sd(ds) / Math.sqrt(B) : null; return { B, m, t: m == null || B < 2 ? null : se > 0 ? clamp(m / se, -99, 99) : m > 0 ? 99 : m < 0 ? -99 : 0 }; };
 export const kstDay = ms => (fin(ms) ? new Date(ms + 9 * 3600e3).toISOString().slice(0, 10) : '');
 const dayEnd = d => Date.parse(d + 'T00:00:00Z') - 9 * 3600e3 + 86400e3; // 한국 날짜 d 가 끝나는 때 (ms)

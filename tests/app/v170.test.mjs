@@ -231,7 +231,7 @@ test('📸 한 장 요약: 🔌 연결 6개 · 🧯 오류 수 · 💾 저장 �
 
 // ── 3) 👔 대표 화면 정리
 test('👔 관망 이유 줄 · ⏸ 새 매수 멈춤 이름 · 🔔 대표님 할 일 (한 곳에서 정함)', () => {
-  assert.equal(O.verdictWhy({ at: T0 - 3 * 60e3, reason: 'insp' }, T0), '관망 · 🔍 검사팀 거부 (3분 전)');
+  assert.equal(O.verdictWhy({ at: T0 - 3 * 60e3, reason: 'insp' }, T0), '관망 · 🔍 감사로 안 삼 (3분 전)'); // v168 이름 (journal OUTCOME insp)
   assert.equal(O.verdictWhy({ at: T0, reason: 'buy' }, T0), '매수 제안·매수 (방금)');
   assert.equal(O.verdictWhy({ at: T0, reason: 'chasewait' }, T0), '🪝 추격 매수 대기 (방금)', '이름에 이미 대기가 있으면 한 번만');
   assert.equal(O.verdictWhy({ at: T0, reason: 'driftwait' }, T0), '⏱ 오른 코인 기다림 (방금)'.replace('⏱ 오른 코인 기다림', '대기 · ⏱ 오른 코인 기다림'));

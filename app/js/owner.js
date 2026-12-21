@@ -1,7 +1,7 @@
 // 👔 대표 화면 정리 (v170) — 생각은 munder-difflin(HarnessMD/munder-difflin, MIT)에서 옮김:
 //  "사람이 봐야 할 것만 한 곳에 모으고(받은 편지함), 연결 상태는 불빛으로, 긴 화면은 접어 둔다". 코드·그림은 복사하지 않고 새로 씀
 //  index.html 은 거의 안 건드리고 시작할 때 화면에 덧붙임 (다른 버전과 합치기 쉽게)
-//   🔌 연결 불빛 칩 · 🔔 대표님 할 일 칩 · 판정 상자 아래 '관망 · 🔍 검사팀 거부' 줄 · 💾 깨진 저장 기록 상자 · 기록 탭 카드 접기 · 🧯 오류 기록 카드
+//   🔌 연결 불빛 칩 · 🔔 대표님 할 일 칩 · 판정 상자 아래 '관망 · 🔍 감사로 안 삼' 줄 · 💾 깨진 저장 기록 상자 · 기록 탭 카드 접기 · 🧯 오류 기록 카드
 //  매매 판단은 하나도 안 바꿈 (보여 주기만 · 요청 0)
 import * as S from './store.js';
 import * as J from './journal.js';
@@ -52,7 +52,7 @@ export const isOwnerNeeded = ctx => ownerNeeds(ctx).length > 0;
 // 📂 기록 탭 카드 접기: 열림/닫힘을 카드마다 기억 (pt.fold { 카드: 1 열림 | 0 닫힘, _all: 1 이면 모두 열림 })
 export const FOLD_KEY = 'fold';
 // 카드 → 📸 한 장 요약 🆕 장치 줄 (상태 칩)
-export const FOLD_KIT = { fastcard: 'fast', waitscorecard: 'wait', chasecard: 'chase', surgen: 'surge', newscard: 'news', themecard: 'theme', autcard: 'autopsy', protcard: 'protect', taropromo: 'taroPromote', numcard: 'numcheck', inspcard: 'insp', nums2card: 'newnums', rescuecard: 'rescue', shortcard: 'short', debatecard: 'numdebate', chiefcard: 'chief', upgatecard: 'wide', confirmcard: 'beplus' };
+export const FOLD_KIT = { fastcard: 'fast', waitscorecard: 'wait', chasecard: 'chase', surgen: 'surge', newscard: 'news', themecard: 'theme', autcard: 'autopsy', protcard: 'protect', taropromo: 'taroPromote', numcard: 'numcheck', inspcard: 'insp', nums2card: 'newnums', rescuecard: 'rescue', shortcard: 'short', debatecard: 'numdebate', chiefcard: 'chief', upgatecard: 'wide', confirmcard: 'beplus', barcard: 'passbrake' }; // 📏 v169 기준 점수 검사 카드 → 🛑 브레이크 상태
 const FOLD_LINE = { stats: '거래 수 · 승률 · 손익을 한눈에', errcard: '앱이 못 잡고 지나간 오류 (키는 지우고 남김)' };
 // 첫 문장만 (쉬운 한 줄)
 export function firstLine(text, max = 64) {
