@@ -8,7 +8,7 @@
 //   회의는 그대로 열려 점수판 줄이 계속 쌓임 (= 기록만 회의 · 그 칸을 다시 검사) · 보유 감시·손절·매도·보유 코인 알림은 그대로
 //   대표님 근무 시간(schedule.js · 매매 시간 제한 없음)과 따로 · 그 위에 더하는 쉼 (근무 시간을 늘리거나 바꾸지 않음)
 //  다시 열기: 증명이 한 번이라도 풀림 · 또는 쉰 뒤 새 날짜 3일↑ 그 칸 평균 ≥ 0 이 2번 연속 / 그림자: 계산·기록만 / 끔: 기록도 안 함
-import { load, save, storeIssue, isEvidenceTeam } from './store.js';
+import { load, save, storeIssue, isEvidenceTeam, keyVer } from './store.js';
 import { preds, trades as jTrades } from './journal.js';
 import { tCrit, clusterRows } from './numbers.js';
 import { dayT, kstDay, dayAdd, BAR, sgn } from './scorebar.js';
@@ -135,6 +135,13 @@ export function hourPause(cfg, now = Date.now(), st = hourState()) {
   if (hourMode(cfg) !== 'auto') return null;
   const b = blockOf(now), s = st.bl?.[b];
   return s?.off === true ? { b, lab: blockLab(b), why: hourMsg(b), chip: hourChip(b) } : null;
+}
+// ⚡ v178 1초 화면: 시간대 기록(hourBar)을 매초 폰에서 다시 읽지 않음 (분 · ⚙ · 그 기록을 저장한 횟수가 같으면 지난 값 · 칸은 분 단위로 바뀜)
+let hpMemo = { k: null, v: null };
+export function hourPauseNow(cfg, now = Date.now()) {
+  const k = `${Math.floor(now / 60e3)}|${hourMode(cfg)}|${keyVer(STATE_KEY)}`;
+  if (hpMemo.k !== k) hpMemo = { k, v: hourPause(cfg, now) };
+  return hpMemo.v;
 }
 export const hourMsg = b => `🕒 이 시간대 새 매수 쉼 (${blockLab(b)} · 증명)`;
 export const hourChip = b => `🕒 ${blockLab(b)} 쉼`; // 위 칩은 짧게 (긴 문장은 아래 줄·카드)

@@ -55,7 +55,27 @@ export const BAD_EFFECT = Object.freeze({
 });
 export const badEffect = (keys = badKeys()) => [...new Set(keys.map(k => BAD_EFFECT[k] || BAD_EFFECT.journal))].join(' · ');
 export const badKeys = () => Object.keys(storeIssue.bad);
+// ⚡ v178 한 번 읽은 기록 같이 쓰기 (S.shared 안에서만 · 읽기 전용 화면 계산용): 2MB 예측 기록을 카드마다 다시 풀지 않음
+//  폰 값(글자 그대로)이 같을 때만 같은 목록을 돌려줌 (그사이 저장했거나 다른 곳이 바꿨으면 다시 읽음) · 범위가 끝나면 버림
+export const SHARED_KEYS = new Set(['preds', 'journal']);
+let scope = null;
+export function shared(fn) {
+  if (scope) return fn();
+  scope = new Map();
+  try { return fn(); } finally { scope = null; }
+}
 export function load(key, fallback) {
+  if (scope && SHARED_KEYS.has(key)) {
+    let raw = null; try { raw = mem.has(key) ? mem.get(key) : ls ? ls.getItem('pt.' + key) : null; } catch { raw = null; }
+    const c = scope.get(key);
+    if (c && c.raw === raw) return c.v;
+    const v = load0(key, fallback);
+    if (raw != null && !storeIssue.bad[key]) scope.set(key, { raw, v });
+    return v;
+  }
+  return load0(key, fallback);
+}
+function load0(key, fallback) {
   try {
     const fromMem = mem.has(key), raw = fromMem ? mem.get(key) : ls ? ls.getItem('pt.' + key) : null; // 폰 저장소가 꽉 차 메모리에 둔 최신 값이 먼저
     if (raw == null) return structuredClone(fallback);
@@ -101,13 +121,20 @@ export const NEWEST_FIRST = new Set(['chiefLog']); // 최신이 맨 앞인 기�
 export const SHRINK_FLOOR = { preds: 800, simcal: 1000, newsLog: 150, themeLog: 150, scoreDaily: 60, scene2: 1500, makerLog: 200, eqsnap: 400 }; // 📰 뉴스 신호 · 🧩 테마 동반 상승 기록도 150건 밑으로는 안 줄임 · 📏 하루 요약은 60일 밑으로는 안 줄임 (오래된 날부터) · 🎲 장면 기록(scene2)은 1500줄 밑으로는 안 줄임 (오래된 장면부터) · 💱 매수호가 대기 기록은 200건 밑으로는 안 줄임 · 📈 v174 자산 곡선(eqsnap)은 400개 밑으로는 안 줄임 (dash.js EQ.floor 와 같은 값)
 export const SHRINK_CUT = 0.2, SHRINK_TRIES = 16;
 export const CACHE_FIRST = ['scene2']; // 🎲 v172: 다시 쌓을 수 있는 기록 → 꽉 차면 가장 먼저 줄이고, 자기를 저장하다 꽉 차면 자기만 줄임 (다른 기록을 안 깎음)
-export const storeIssue = { quota: 0, stateFail: 0, bad: {} }; // bad: 🛡 깨져 읽힌 기록 { key: { at, why, kept } }
-const KEEP_OLD = new Set(['state', 'settings', 'journal']);
+export const storeIssue = { quota: 0, stateFail: 0, bad: {}, memOnly: {} }; // bad: 🛡 깨져 읽힌 기록 { key: { at, why, kept } } · memOnly: 🚨 v178 폰에 못 쓰고 메모리에만 있는 중요 기록 { key: at }
+// 🛡 v178: 예측 채점(preds)도 옛 값을 지우지 않음 (예전엔 바닥까지 줄여도 안 들어가면 폰에서 통째로 지워 앱을 다시 켜면 예측 기록이 0건이었음)
+const KEEP_OLD = new Set(['state', 'settings', 'journal', 'preds']);
+export const memOnlyKeys = () => Object.keys(storeIssue.memOnly);
+// ✍ 저장 횟수 (화면 계산을 건너뛸지 판단용 · 키마다 · 전체)
+const ver = {}; let seq = 0;
+export const keyVer = k => ver[k] || 0;
+export const writeSeq = () => seq;
+const bump = k => { ver[k] = (ver[k] || 0) + 1; seq++; };
 // 📏 줄인 횟수는 폰에 남김 (앱을 다시 켜도 카드에서 보임): cut 화면용 기록 · learn 학습 기록
 const QLOG = 'pt.quotaLog';
 export function quotaLog() { try { return { cut: 0, learn: 0, ...JSON.parse(ls?.getItem(QLOG) || '{}') }; } catch { return { cut: 0, learn: 0 }; } }
 function bumpQuota(kind, k) { try { const q = quotaLog(); q[kind]++; q.last = new Date().toISOString(); q.lastKey = k; ls.setItem(QLOG, JSON.stringify(q)); } catch { /* 기록용 */ } }
-function trimTo(k, a, keep) { ls.setItem('pt.' + k, JSON.stringify(keep)); mem.delete(k); return a.length > keep.length; }
+function trimTo(k, a, keep) { ls.setItem('pt.' + k, JSON.stringify(keep)); mem.delete(k); bump(k); return a.length > keep.length; }
 const arrOf = k => { try { const a = JSON.parse(ls.getItem('pt.' + k)); return Array.isArray(a) ? a : null; } catch { return null; } };
 // own: 지금 저장하려던 값(배열)도 같은 순서의 후보 — 그 값을 줄이면 { arr, kind } 로 돌려줌
 //  (대화를 저장하다 꽉 차도 대화 자신부터 줄임: 예전엔 자기는 건너뛰어 학습 기록을 줄이거나, 예측 저장이면 예측을 통째로 지웠음)
@@ -130,8 +157,8 @@ function shrinkOne(skip, own = null, ownLen = 0) {
     }
     for (const [k] of big(Object.keys(SHRINK_FLOOR))) { // 2) 학습 기록: 바닥보다 많을 때만, 바닥까지
       const a = arr(k); if (!(a?.length > SHRINK_FLOOR[k])) continue;
-      const max = Math.max(SHRINK_FLOOR[k], Math.floor(a.length * (1 - SHRINK_CUT))), q = RETENTION[k]?.bySrc; // 예측은 출처별 몫을 같은 비율로 줄임 (점수판만 몽땅 줄지 않게)
-      const keep = q ? capBySource(a, Object.fromEntries(Object.entries(q).map(([s, x]) => [s, Math.floor(x * max / RETENTION[k].max)])), max) : a.slice(-max);
+      const max = Math.max(SHRINK_FLOOR[k], Math.floor(a.length * (1 - SHRINK_CUT)));
+      const keep = k === 'preds' ? predShrink(a, max) : a.slice(-max); // 🛡 v178 예측은 AI 밖 점수판 줄 → 직원 줄 → 점수판 순으로 (점수판 근거를 가장 오래 지킴)
       const r = cut('learn', k, a, keep); if (r) return r;
     }
   } catch { /* 못 줄임 */ }
@@ -139,20 +166,21 @@ function shrinkOne(skip, own = null, ownLen = 0) {
 }
 export function save(key, value) {
   let raw = JSON.stringify(value);
-  if (storeIssue.bad[key]) { mem.set(key, raw); return; } // 🛡 깨진 기록은 고칠 때까지 폰에 덮어쓰지 않음 (메모리에만)
+  if (storeIssue.bad[key]) { mem.set(key, raw); bump(key); return; } // 🛡 깨진 기록은 고칠 때까지 폰에 덮어쓰지 않음 (메모리에만)
   if (ls) {
     const cuts = [];
     for (let i = 0; i < SHRINK_TRIES; i++) {
-      try { ls.setItem('pt.' + key, raw); mem.delete(key); if (key === 'state') storeIssue.stateFail = 0; cuts.forEach(c => bumpQuota(c, key)); return value; } // 실제로 폰에 쓴 값 (줄였으면 줄인 값)
+      try { ls.setItem('pt.' + key, raw); mem.delete(key); bump(key); delete storeIssue.memOnly[key]; if (key === 'state') storeIssue.stateFail = 0; cuts.forEach(c => bumpQuota(c, key)); return value; } // 실제로 폰에 쓴 값 (줄였으면 줄인 값)
       catch { // 용량 초과 → 화면용 기록부터 줄이고 다시 (저장하려던 값도 후보)
         storeIssue.quota++; const r = shrinkOne(key, value, raw.length); if (!r) break;
         if (r.arr) { value = r.arr; raw = JSON.stringify(value); cuts.push(r.kind); }
       }
     }
     if (key === 'state') storeIssue.stateFail ||= Date.now(); // 🚨 앱을 다시 켜면 옛 보유 기록이 읽힘 → 새로 안 삼
+    if (KEEP_OLD.has(key)) storeIssue.memOnly[key] ||= Date.now(); // 🚨 v178 중요 기록이 메모리에만 → 엔진·🔔 이 대표님께 알림 (조용히 사라지지 않게)
     if (!KEEP_OLD.has(key)) try { ls.removeItem('pt.' + key); } catch { /* 그대로 */ } // 보유·설정·거래 일지는 옛 값이라도 남김 (앱을 다시 켰을 때 비면 더 위험)
   }
-  mem.set(key, raw);
+  mem.set(key, raw); bump(key);
   return null; // 폰엔 못 씀 (메모리에만)
 }
 // 📏 저장 공간: 키마다 바이트 (아이폰 WebKit: 한글 등이 섞인 글은 글자당 2바이트, 아니면 1바이트) vs 약 5MiB
@@ -163,7 +191,7 @@ export function storeUsage(store = ls) {
   if (typeof store?.key === 'function') for (let i = 0; i < store.length; i++) { const k = store.key(i); if (k == null) continue; const v = store.getItem(k) || ''; keys.push({ k: k.replace(/^pt\./, ''), bytes: strBytes(k) + strBytes(v) }); }
   keys.sort((a, b) => b.bytes - a.bytes);
   const total = keys.reduce((s, x) => s + x.bytes, 0);
-  return { total, quota: QUOTA_BYTES, pct: Math.round(total / QUOTA_BYTES * 100), keys, mem: [...mem.keys()], ...quotaLog(), stateFail: storeIssue.stateFail, bad: badKeys() };
+  return { total, quota: QUOTA_BYTES, pct: Math.round(total / QUOTA_BYTES * 100), keys, mem: [...mem.keys()], ...quotaLog(), stateFail: storeIssue.stateFail, bad: badKeys(), memOnly: memOnlyKeys() };
 }
 
 export const DEFAULT_SETTINGS = {
@@ -423,8 +451,11 @@ export const RETENTION = {
   //   AI 직원이 본 점수판 줄(최대 5줄)과 AI 밖 줄(ai0 · 코드 점수만)을 나눠 셈: AI 밖 줄은 몫 TEAM0 800 (하루 최대 200줄 → 약 4일)
   //   → 전체 5000 (AI 본 점수판 자리 약 1,870건 = 회의 하루 40번 × 5줄이면 약 9일 · 8일 증명들(검사·구조 매수·대화·숫자표)이 원래 줄로 8일을 모을 수 있게)
   //   약 1.7MB · 폰이 꽉 차면 예전처럼 화면용 기록 → 학습 기록(바닥 800) 순으로 줄임
-  preds: { id: 'preds', label: '예측 채점', kind: 'count', max: 5000, bySrc: { TEAM0: 800, TARO: 240, NOVA: 240, VIBE: 240, DIANA: 240, TAPE: 240, TARO_CODE: 240, LEVI: 240, ZEN: 250, ACE: 250, SIM: 150 },
-    why: '회의 점수판(TEAM) 약 1,900건 + AI 밖 점수판 줄 800건 + 직원별 몫. AI가 본 점수판 줄(회의마다 최대 5줄)은 회의 하루 40번이면 약 9일, AI 밖 줄은 약 4일 치입니다.' },
+  //  💾 v178 저장 예산 (아이폰 약 5MiB 를 모든 기록이 나눠 씀 · PRED_BUDGET): 5000건(약 1.9MB)이면 다른 기록과 합쳐 꽉 차 20%씩 잘리기를 되풀이
+  //   → 4550건 · AI 밖 줄(ai0 · 가장 덜 중요) 800 → 400 (약 2일) · 직원 몫은 그대로 · AI 본 점수판 자리 약 1,820건 (회의 하루 40번 × 5줄이면 약 9일)
+  //   약 1.67MB (예전 약 1.93MB) · 그래도 꽉 차면 AI 밖 줄 → 직원 줄 → 점수판 순으로 줄임 (predShrink) · 오래된 날의 근거는 하루 요약(scoreDaily 등)에 남음
+  preds: { id: 'preds', label: '예측 채점', kind: 'count', max: 4550, bySrc: { TEAM0: 400, TARO: 240, NOVA: 240, VIBE: 240, DIANA: 240, TAPE: 240, TARO_CODE: 240, LEVI: 240, ZEN: 250, ACE: 250, SIM: 150 },
+    why: '회의 점수판(TEAM) 약 1,820건 + AI 밖 점수판 줄 400건 + 직원별 몫. AI가 본 점수판 줄(회의마다 최대 5줄)은 회의 하루 40번이면 약 9일, AI 밖 줄은 약 2일 치입니다. 폰이 꽉 차면 AI 밖 줄 → 직원 줄 → 점수판 순으로 줄입니다.' },
   lessons: { id: 'lessons', label: '교훈 메모', kind: 'count', max: 400, why: '회상은 최근 교훈 위주로 3개만 쓰므로 200개면 충분합니다.' },
   meetings: { id: 'meetings', label: '회의 기록', kind: 'count', max: 30, why: '회의 다시 보기용. 최근 30번이면 충분합니다.' },
   sellmeets: { id: 'sellmeets', label: '매도 회의 기록', kind: 'count', max: 300, why: '지훈(보유 감시) 매도 회의 성적 채점용.' },
@@ -450,10 +481,47 @@ export function capBySource(arr, quota, max) {
   for (let i = arr.length - 1; i >= 0; i--) if (keep[i] === null) keep[i] = room-- > 0;
   return arr.filter((_, i) => keep[i]);
 }
+// 💾 v178 저장 예산 (바이트 · 아이폰 약 5MiB · 한글이 섞인 기록은 글자당 2바이트): 기록마다 대략 이만큼 → 예측은 나머지 안에서
+//  대화 400K · 거래 일지 1.0M · 회의·결재·매도 회의 0.5M · SIM 채점 0.45M · 장면(scene2) 0.25M · 이때 샀다면 0.15M · 자산 곡선 0.1M · 뉴스·테마 0.3M · 그 밖 0.25M
+//  → 약 3.4M · 5MiB(5.24M) 에서 빼면 예측 자리 약 1.84M · 예측 4550건 ≈ 1.67M (점수판 줄 약 550B · AI 밖 줄 약 500B · 직원 줄 약 200B · 예전 5000건 ≈ 1.93M 은 넘침)
+export const STORE_BUDGET = { console: 400e3, journal: 1.0e6, screens: 0.5e6, simcal: 0.45e6, scene2: 0.25e6, iftrail: 0.15e6, eqsnap: 0.1e6, newsTheme: 0.3e6, other: 0.25e6 };
+export const PRED_ROW_BYTES = { TEAM: 550, TEAM0: 500, staff: 200 };
+export const predBytes = (r = RETENTION.preds) => { const q = Object.entries(r.bySrc), staff = q.filter(([s]) => s !== 'TEAM0').reduce((a, [, x]) => a + x, 0); return (r.max - staff - r.bySrc.TEAM0) * PRED_ROW_BYTES.TEAM + r.bySrc.TEAM0 * PRED_ROW_BYTES.TEAM0 + staff * PRED_ROW_BYTES.staff; };
+// 🛡 v178 꽉 찼을 때 예측 줄이기 순서 (점수판 근거를 가장 오래 지킴): 단계마다 출처별 남길 수까지 · 같은 단계 안에서는 남는 만큼 비율로 · 오래된 것부터
+//  ① AI 밖 점수판 줄(ai0) 100 까지 ② 직원 줄 몫의 절반까지 ③ 점수판 800 까지 ④ 직원 줄 30 · AI 밖 줄 0 까지
+const STAFF_SRCS = () => Object.keys(RETENTION.preds.bySrc).filter(s => s !== 'TEAM0');
+export const PRED_TIERS = [
+  { srcs: () => ['TEAM0'], keep: () => 100 },
+  { srcs: STAFF_SRCS, keep: s => Math.floor((RETENTION.preds.bySrc[s] || 0) / 2) },
+  { srcs: () => ['TEAM'], keep: () => 800 },
+  { srcs: () => [...STAFF_SRCS(), 'TEAM0'], keep: s => (s === 'TEAM0' ? 0 : 30) },
+];
+const tierKey = r => { const k = srcKey(r); return k === 'TEAM0' || RETENTION.preds.bySrc[k] != null ? k : 'TEAM'; }; // 몫 없는 출처는 점수판과 같이
+export function predShrink(arr, target) {
+  let need = arr.length - target;
+  if (!(need > 0)) return arr;
+  const drop = new Set();
+  for (const t of PRED_TIERS) {
+    if (need <= 0) break;
+    const srcs = t.srcs(), by = new Map(srcs.map(s => [s, []]));
+    arr.forEach((r, i) => { if (!drop.has(i)) by.get(tierKey(r))?.push(i); });
+    const av = srcs.map(s => [s, Math.max(0, by.get(s).length - t.keep(s))]), tot = av.reduce((a, [, x]) => a + x, 0);
+    if (!tot) continue;
+    const take = Math.min(need, tot);
+    let left = take;
+    const cut = av.map(([s, x]) => { const c = Math.min(x, Math.floor(x * take / tot)); left -= c; return [s, c]; });
+    for (const c of cut) { if (left <= 0) break; const x = av.find(([s]) => s === c[0])[1]; const more = Math.min(left, x - c[1]); c[1] += more; left -= more; }
+    for (const [s, c] of cut) for (const i of by.get(s).slice(0, c)) drop.add(i);
+    need -= take;
+  }
+  return arr.filter((_, i) => !drop.has(i));
+}
 // prep(arr): 새 항목을 넣은 뒤 · 자르기 전에 고칠 것 (예: 거래 일지 오래된 긴 글 줄이기)
-export function append(key, item, prep) {
+export function append(key, item, prep) { return appendMany(key, [item], prep); }
+// ⚡ v178 여러 줄을 한 번에: 읽기 1번 · 자르기 1번 · 쓰기 1번 (회의 한 번에 예측 약 75줄을 줄마다 2MB 다시 쓰던 것)
+export function appendMany(key, items, prep) {
   const arr = load(key, []);
-  arr.push(item);
+  if (items?.length) arr.push(...items);
   prep?.(arr);
   const policy = RETENTION[key] || { id: key, label: key, kind: 'count', max: 500, why: '기본 상한' };
   const kept = policy.bySrc ? capBySource(arr, policy.bySrc, policy.max) : arr.slice(planTrim(arr.map(x => ({ bytes: JSON.stringify(x).length + 1 })), policy).drop);

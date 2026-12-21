@@ -327,12 +327,12 @@ test('🔟 회의 후보: 기본 10 · 예전 기본 3 인 설정만 한 번 10 
   ls.set('pt.settings', JSON.stringify({ candidates: 5 })); S.cand10(L); assert.equal(JSON.parse(ls.get('pt.settings')).candidates, 5);
   assert.match(read('app/index.html'), /name="candidates"[^>]*max="10"/);
   // 예측 기록 몫: 코드 직원 240 · AI 밖 점수판 줄 800 · 전체 5000 (AI 본 점수판 자리 1,800건↑)
-  const q = S.RETENTION.preds; assert.equal(q.max, 5000); assert.equal(q.bySrc.TEAM0, 800);
+  const q = S.RETENTION.preds; assert.equal(q.max, 4550); assert.equal(q.bySrc.TEAM0, 400); // 💾 v178 저장 예산: 5000 → 4550 · AI 밖 줄 800 → 400
   assert.ok(q.max - Object.values(q.bySrc).reduce((s, x) => s + x, 0) >= 1800);
   assert.match(q.why, /약 9일/); assert.doesNotMatch(q.why, /회의마다 약 18건/);
 });
 
-test('🔟 예측 기록 자리: 후보 10개 × 회의 하루 40번이어도 AI 본 점수판 줄은 9일↑ · AI 밖 줄은 3일↑ · 코드 직원은 몫만큼', () => {
+test('🔟 예측 기록 자리: 후보 10개 × 회의 하루 40번이어도 AI 본 점수판 줄은 9일↑ · AI 밖 줄은 2일↑ (v178) · 코드 직원은 몫만큼', () => {
   const T0 = Date.parse('2026-12-01T00:00:00Z'), all = [];
   for (let d = 0; d < 14; d++) for (let m = 0; m < 40; m++) {
     const at = new Date(T0 + d * 86400e3 + m * 36 * 60e3).toISOString();
@@ -344,7 +344,7 @@ test('🔟 예측 기록 자리: 후보 10개 × 회의 하루 40번이어도 AI
   const kept = S.capBySource(all, S.RETENTION.preds.bySrc, S.RETENTION.preds.max), days = rs => new Set(rs.map(p => p.at.slice(0, 10))).size;
   const ai = kept.filter(p => p.src === 'TEAM' && !p.ai0), a0 = kept.filter(p => p.src === 'TEAM' && p.ai0);
   assert.ok(ai.length / 200 >= 9, `AI 본 점수판 ${ai.length}줄 = ${ai.length / 200}일`); assert.ok(days(ai) >= 9, `${days(ai)}일`);
-  assert.ok(a0.length / 200 >= 3.9, `AI 밖 줄 ${a0.length}`); assert.equal(kept.filter(p => p.src === 'DIANA').length, 240);
+  assert.ok(a0.length / 200 >= 1.9, `AI 밖 줄 ${a0.length}`); // 💾 v178 AI 밖 줄은 가장 덜 중요 → 약 2일 assert.equal(kept.filter(p => p.src === 'DIANA').length, 240);
   assert.equal(S.srcKey({ src: 'TEAM', ai0: 1 }), 'TEAM0'); assert.equal(S.srcKey({ src: 'TEAM' }), 'TEAM');
 });
 

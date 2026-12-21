@@ -33,11 +33,18 @@ export function verdictWhy(o = J.lastOutcome(), now = Date.now()) {
   return `${lab.includes(side) ? lab : `${side} · ${lab}`}${o.at ? ` (${ago(o.at, now)})` : ''}`;
 }
 
+// ⚡ v178 칩 다시 계산 기준: 기록을 저장한 횟수 · 분 · 설정 · 엔진 상태(넓힌 감시 · 모델 대신 씀 · 날짜)가 같으면 같은 결과
+let cfgRef = null, cfgN = 0;
+export function chipSig(cfg, ctx = {}, now = Date.now()) {
+  if (cfg !== cfgRef) { cfgRef = cfg; cfgN++; }
+  let w = ''; try { w = JSON.stringify(ctx.wideNow ?? null); } catch { w = '?'; }
+  return `${S.writeSeq()}|${Math.floor(now / 60e3)}|${cfgN}|${ctx.today || ''}|${ctx.fableBad ? 1 : 0}|${w}`;
+}
 // 🔔 대표님만 할 수 있는 일 (한 곳에서만 정함 → 칩 숫자 · 누르면 첫 번째로)
 //  ctx: { st, cfg, autoOn, phase, today, bkDay, storeBad, stateFail }
-export function ownerNeeds({ st = {}, cfg = {}, autoOn = false, phase = '', today = '', bkDay = '', storeBad = [], stateFail = 0, trades = null } = {}) {
+export function ownerNeeds({ st = {}, cfg = {}, autoOn = false, phase = '', today = '', bkDay = '', storeBad = [], stateFail = 0, memOnly = [], trades = null } = {}) {
   const out = [], add = (k, t, go) => out.push({ k, t, go });
-  if (storeBad.length || stateFail) add('store', storeBad.length ? '💾 깨진 저장 기록 고치기' : '💾 폰 저장 공간 확인', 'store');
+  if (storeBad.length || stateFail || memOnly.length) add('store', storeBad.length ? '💾 깨진 저장 기록 고치기' : '💾 폰 저장 공간 확인', 'store'); // 🚨 v178 memOnly: 중요 기록을 폰에 못 씀
   for (const p of st.positions || []) if (p?.exitFail?.alarmAt) add('stopsell', `🚨 ${p.name || p.market} 손절 매도가 안 됨`, 'trade');
   for (const p of st.positions || []) if (p?.mode === 'hand' && p?.sellAsk) add('hand', `✋ ${p.name || p.market} 빗썸 앱에서 팔고 '팔았어요'`, 'trade');
   const pd = st.pending;
@@ -82,7 +89,7 @@ export function setupOwner({ engine, $ = s => document.querySelector(s), showTab
   // 🧯 오류 기록 카드 (기록 탭 맨 아래)
   const rec = doc.getElementById('tab-record');
   if (rec && !doc.getElementById('errcard')) rec.appendChild(mk('div', { class: 'px card' }, '<h2>🧯 숨은 오류 기록</h2><div id="errcard"></div>'));
-  const ctx = (now = Date.now()) => ({ st: engine.st, cfg: engine.cfg, autoOn: !!(engine.autoOn || engine.scalpAuto), phase: engine.ph().phase, today: engine.ph().kst.date, bkDay: S.load('bkDay', ''), storeBad: S.badKeys(), stateFail: S.storeIssue.stateFail, trades: null, now });
+  const ctx = (now = Date.now()) => ({ st: engine.st, cfg: engine.cfg, autoOn: !!(engine.autoOn || engine.scalpAuto), phase: engine.ph().phase, today: engine.ph().kst.date, bkDay: S.load('bkDay', ''), storeBad: S.badKeys(), stateFail: S.storeIssue.stateFail, memOnly: S.memOnlyKeys(), trades: null, now });
   let tradesAt = 0, tradesC = null; // 백업 알림용 거래 일지는 1분에 한 번만 읽음 (매초 전체를 읽지 않게)
   const needs = () => { const c = ctx(); if (c.phase === 'off' && c.bkDay !== c.today) { if (!tradesC || c.now - tradesAt > 60e3) { tradesC = J.trades(); tradesAt = c.now; } c.trades = tradesC; } return ownerNeeds(c); };
   const go = it => {
@@ -136,10 +143,15 @@ export function setupOwner({ engine, $ = s => document.querySelector(s), showTab
       card.classList.toggle('folded', !foldOpen(f, k));
     }
   };
-  let kitAt = 0;
-  const refreshChips = () => {
-    let kit = {};
-    try { kit = Object.fromEntries(kitRows(engine.cfg, { wideNow: engine.wideNow, fableBad: engine.llm?.claude?.fableBad, today: engine.ph().kst.date }).map(r => [r[3], r[1]])); } catch { kit = {}; }
+  let kitAt = 0, kitSig = '', kitLast = {};
+  const refreshChips = (force = true) => {
+    // ⚡ v178: 5초마다 다시 계산하던 것 → 저장된 기록·설정·분이 그대로면 지난 결과를 씀 (접기·펼치기 때는 늘 다시)
+    const kctx = { wideNow: engine.wideNow, fableBad: engine.llm?.claude?.fableBad, today: engine.ph().kst.date }, sig = chipSig(engine.cfg, kctx);
+    let kit = kitLast;
+    if (force || sig !== kitSig) {
+      try { kit = Object.fromEntries(kitRows(engine.cfg, kctx).map(r => [r[3], r[1]])); } catch { kit = {}; }
+      kitLast = kit; kitSig = sig;
+    }
     for (const card of cards()) { const c = card.querySelector(':scope > .foldline .fchip'); if (!c) continue; const st = kit[FOLD_KIT[keyOf(card)]]; c.textContent = st || ''; c.classList.toggle('hide', !st); }
     kitAt = Date.now();
   };
@@ -177,7 +189,7 @@ export function setupOwner({ engine, $ = s => document.querySelector(s), showTab
       // 기록 탭이 보이면: 접힌 카드 상태 칩 (5초마다) · 오류 카드
       if (rec?.classList.contains('on')) {
         if (cards().some(c => !c.classList.contains('foldable') && c.querySelector(':scope > h2'))) { applyFold(); refreshChips(); } // 나중에 붙은 카드도 접히게
-        else if (now - kitAt > 5e3) refreshChips();
+        else if (now - kitAt > 5e3) refreshChips(false);
         const ec = doc.getElementById('errcard'), h = errCardHtml(engine.ph().kst.date);
         if (ec && h !== lastErr) { ec.innerHTML = h; lastErr = h; }
       }

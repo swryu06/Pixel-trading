@@ -191,7 +191,9 @@ test('💾 예전(v175 전) 백업을 불러오면 그 백업에 없는 증명 �
   for (const k of r.reset) assert.equal(mem.get('pt.' + k), undefined, k);
   assert.equal(mem.get('pt.scoreBar'), '{"v":1}', '백업에 있는 건 백업 값');
   for (const k of ['combo175', 'kimp175', 'feeLearn175', 'simUp', 'hourBar', 'makerBar']) assert.ok(B.LEVER_KEYS.includes(k), k);
-  assert.match(read('app/js/main.js'), /증명 장치 \$\{r\.reset\.length\}개는 처음부터 다시 증명/);
+  assert.match(B.restoreMsg(r), /증명 장치 8개는 처음부터 다시 증명/); // 합친 뒤: 안내 한 줄은 backup.js restoreMsg (main.js 가 씀)
+  assert.match(read('app/js/main.js'), /restoreMsg\(r\)/);
+  assert.ok(Array.isArray(r.failed) && r.partial === false, 'B 결과 모양도 그대로');
 });
 
 // ── ⑦ AI 비용 새는 곳 ────────────────────────────────────────────────────
@@ -238,4 +240,20 @@ test('📄 서비스 워커 pt-v178 · README v178 버그 고침', () => {
   const md = read('app/README.md');
   assert.match(md, /## 🔧 v178 버그 고침/);
   assert.match(md, /회색 구간[^\n]*보통 통과 매수의 절반/);
+});
+
+// ── 🔀 합치기: A(증명 줄 = AI 본 점수판만) · B(묶어 쓰기 · 저장 우선순위) 가 같은 줄을 봄 ──
+test('🔀 저장이 꽉 차면 ai0 줄부터 줄이고 · 묶어 쓴 줄도 증명에선 ai0 빠짐', () => {
+  const rows = [];
+  for (let i = 0; i < 300; i++) rows.push({ src: 'TEAM', ai0: 1, at: i });
+  for (let i = 0; i < 300; i++) rows.push({ src: 'TEAM', at: 1000 + i });
+  const kept = S.predShrink(rows, 450);
+  assert.equal(kept.length, 450);
+  assert.equal(kept.filter(S.isEvidenceTeam).length, 300, 'AI 본 점수판 줄은 하나도 안 잘림');
+  assert.equal(kept.filter(r => r.ai0).length, 150);
+  mem.clear();
+  J.predBatch(() => { for (const r of [{ src: 'TEAM', ai0: 1 }, { src: 'TEAM' }, { src: 'TARO' }]) J.recordPrediction({ at: 1, market: 'KRW-X', price: 1, verdict: 'HOLD', horizonH: 1, ...r }); });
+  const all = S.shared(() => J.preds());
+  assert.equal(all.length, 3, '캐시·묶음은 줄을 그대로 돌려줌');
+  assert.equal(all.filter(S.isEvidenceTeam).length, 1, '증명은 도우미가 ai0 를 거름');
 });

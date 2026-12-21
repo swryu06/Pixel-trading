@@ -42,7 +42,7 @@ test('저장소 용량 초과: 회의·대화 같은 화면용 기록의 오래�
   delete globalThis.localStorage;
 });
 
-test('학습 기록은 화면용 기록이 없을 때만, 바닥(예측 800 · 시완 1000)까지만 · 예측은 출처별 몫 비율대로', async () => {
+test('학습 기록은 화면용 기록이 없을 때만, 바닥(예측 800 · 시완 1000)까지만 · 예측은 직원 줄 먼저 · 점수판은 마지막 (v178)', async () => {
   const data = new Map(); let cap = Infinity;
   const fake = fakeLS(data, () => cap);
   globalThis.localStorage = fake;
@@ -53,12 +53,13 @@ test('학습 기록은 화면용 기록이 없을 때만, 바닥(예측 800 · �
   cap = fake.used() + 100;
   S.save('lessons', [{ text: 'q'.repeat(30000) }]); // 큰 값: 학습 기록을 바닥까지 줄여도 안 들어감 → 메모리
   const p = JSON.parse(data.get('pt.preds')), sc = JSON.parse(data.get('pt.simcal'));
-  assert.equal(p.length, 800, '예측은 800건 밑으로 안 줄임');
+  // 🛡 v178: 예측은 직원 줄을 먼저 줄이고 점수판은 800 까지만 (점수판 근거를 가장 오래 지킴) → 점수판 800 + 재윤 30
+  assert.ok(p.length >= 800 && p.length <= 830, `예측은 800건 밑으로 안 줄임 (${p.length})`);
   assert.equal(sc.length, 1000, '시완 채점은 1000건 밑으로 안 줄임');
   assert.equal(p.at(-1).i, 1199, '최근 예측은 남김');
   const diana = p.filter(x => x.src === 'DIANA').length;
-  assert.ok(diana <= Math.floor(S.RETENTION.preds.bySrc.DIANA * 800 / S.RETENTION.preds.max) && diana > 0, `재윤 몫도 같은 비율로 줄임 (${diana})`);
-  assert.ok(p.filter(x => x.src === 'TEAM').length >= 800 - diana, '나머지 자리는 점수판');
+  assert.equal(diana, 30, `재윤 줄은 점수판보다 먼저 줄임 (${diana})`);
+  assert.equal(p.filter(x => x.src === 'TEAM').length, 800, '점수판은 800 까지만 줄임');
   assert.ok(p.every((x, k) => k === 0 || x.i > p[k - 1].i), '순서 그대로');
   assert.ok(S.quotaLog().learn >= 2);
   assert.equal(S.load('lessons', []).length, 1);

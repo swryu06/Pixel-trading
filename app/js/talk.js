@@ -190,14 +190,20 @@ export function proveRule(rule, pts, since = 0, m = 1) {
   const why = st.n < TALK.minN ? `맞은 묶음 ${st.n}/${TALK.minN}` : st.nOut < TALK.minN ? `안 맞은 묶음 ${st.nOut}/${TALK.minN}` : st.days < TALK.minDays ? `두 쪽 다 있는 날짜 ${st.days}/${TALK.minDays}일`
     : !(st.diff * dir > 0) ? `차이 방향이 반대 (${sg(st.diff)}%p)` : !(st.t * dir >= crit) ? `우연일 수 있음 (t ${st.t ?? '—'} · 기준 ${crit})`
       : st.nA < TALK.minN ? `만든 뒤 맞은 묶음 ${st.nA}/${TALK.minN}` : !(dA * dir > 0) ? `만든 뒤 차이 방향이 반대 (${sg(dA)}%p)` : '';
-  return { ...st, ok: !why, why };
+  // 🛡 v178 thin: 기록이 모자라서 못 셈 (묶음·날짜 수) ≠ 증명이 깨짐 (방향 반대 · t 모자람)
+  const thin = !!why && (st.n < TALK.minN || st.nOut < TALK.minN || st.days < TALK.minDays || (st.nA < TALK.minN && st.t * dir >= crit && st.diff * dir > 0));
+  return { ...st, ok: !why, why, thin };
 }
-// 다시 셈: 그림자 → 증명 (새 날짜로 2번 연속) · 증명 → 만료 (한 번이라도 깨지면 바로 · 만료는 다시 안 셈) · 돌려줌 [['up'|'exp', 교훈]]
+// 다시 셈: 그림자 → 증명 (새 날짜로 2번 연속) · 증명 → 만료 (한 번이라도 깨지면 바로 · 만료는 다시 안 셈) · 돌려줌 [['up'|'exp'|'thin', 교훈]]
+//  🛡 v178: 증명된 교훈은 기록이 모자라서(저장 공간이 꽉 차 예측 기록이 줄었을 때 등) 못 센 것만으로는 만료하지 않음
+//   → 증명 그대로 두고 '근거 부족'(l.thin) 표시 · 그동안 도현·승우 지시문에선 쉼 · 기록이 다시 차서 증명되면 표시를 지우고 다시 씀 · 방향이 반대이거나 t 가 모자라면 예전처럼 만료
 export function recheckLessons(ls, pts, now = Date.now()) {
   const ch = [], m = ls.filter(l => l.st !== 'expired').length, ld = pts.length ? kstDay(Math.max(...pts.map(p => p.t))) : '';
   for (const l of ls) {
     if (l.st === 'expired') continue;
     const pf = proveRule(l.rule, pts, l.at, m);
+    if (l.st === 'proven' && !pf.ok && pf.thin) { const was = !!l.thin; l.thin = { at: now, why: pf.why, n: pf.n, days: pf.days }; if (!was) ch.push(['thin', l]); continue; } // 증명 때 숫자(l.pf)는 그대로
+    if (l.thin && pf.ok) delete l.thin;
     l.pf = { n: pf.n, nOut: pf.nOut, days: pf.days, diff: pf.diff, t: pf.t, crit: pf.crit, nA: pf.nA, dA: pf.dA, why: pf.why, at: now };
     if (l.st === 'shadow') {
       if (!pf.ok) l.up = 0;
@@ -232,7 +238,7 @@ function keepBadMem(eng, now) {
   eng.log?.('🗣 공유 기억 기록이 깨져 읽을 수 없어 새로 시작해요 (원본은 talkMem.bad 에 남김)');
   return true;
 }
-export const proven = (st = talkState()) => (st?.lessons || []).filter(l => l.st === 'proven');
+export const proven = (st = talkState()) => (st?.lessons || []).filter(l => l.st === 'proven' && !l.thin); // 🛡 v178 근거 부족인 동안은 안 씀 (증명 상태는 그대로)
 // 도현·승우 지시문 줄 (증명된 것만 · 최대 3줄 · |t| 큰 순) · ⚙ 0이면 안 씀
 export function talkLines(cfg = {}, st = talkState()) {
   if (!(capOf(cfg) > 0)) return [];
@@ -243,7 +249,7 @@ export function talkLines(cfg = {}, st = talkState()) {
 export function talkKit(cfg = {}, st = talkState(), now = Date.now()) {
   const cap = capOf(cfg), today = kstDay(now), n = st?.day === today ? st.n || 0 : 0, krw = st?.day === today ? st.krw || 0 : 0;
   const k = s => (st?.lessons || []).filter(l => l.st === s).length;
-  return [cap > 0 ? '✓ 켬' : '⚙ 끔', `오늘 ${n}/${TALK.perDay}번 · ${Math.round(krw)}/${cap}원 · 교훈 그림자 ${k('shadow')} · 증명 ${k('proven')} · 만료 ${k('expired')}`];
+  return [cap > 0 ? '✓ 켬' : '⚙ 끔', `오늘 ${n}/${TALK.perDay}번 · ${Math.round(krw)}/${cap}원 · 교훈 그림자 ${k('shadow')} · 증명 ${k('proven')}${(st?.lessons || []).some(l => l.st === 'proven' && l.thin) ? ` (근거 부족 ${(st?.lessons || []).filter(l => l.st === 'proven' && l.thin).length})` : ''} · 만료 ${k('expired')}`];
 }
 export const capOf = cfg => (fin(+cfg?.reviewTalkCap) ? +cfg.reviewTalkCap : TALK.capKRW);
 // 오늘 더 할 수 있나 (⚙ 한도 · 하루 6번 · 회사 하루 AI 예산)
@@ -290,7 +296,7 @@ export const methods = {
       const st = st0 || fresh(now), today = this.ph().kst.date;
       if (now - (st.chk || 0) >= TALK.recheckMin * 60e3) {
         st.chk = now;
-        for (const [k, l] of recheckLessons(st.lessons, talkPoints(), now)) this.ui.say('ZEN', k === 'up' ? `🗣 공유 기억 증명: ${lessonKo(l.rule)} (${l.pf.n}묶음 · ${l.pf.days}일 · t ${l.pf.t}) → 이제 도현·승우가 참고해요.` : `🗣 공유 기억 만료: ${lessonKo(l.rule)} (${l.pf.why}) → 더는 안 써요.`);
+        for (const [k, l] of recheckLessons(st.lessons, talkPoints(), now)) this.ui.say('ZEN', k === 'up' ? `🗣 공유 기억 증명: ${lessonKo(l.rule)} (${l.pf.n}묶음 · ${l.pf.days}일 · t ${l.pf.t}) → 이제 도현·승우가 참고해요.` : k === 'thin' ? `🗣 공유 기억 근거 부족: ${lessonKo(l.rule)} (${l.thin.why}) → 증명은 그대로 두고, 기록이 다시 찰 때까지 잠시 안 써요.` : `🗣 공유 기억 만료: ${lessonKo(l.rule)} (${l.pf.why}) → 더는 안 써요.`);
         save(TALK_KEY, st);
       }
       const c = talkCases(st, { now })[0];
@@ -331,7 +337,7 @@ export function talkCard(cfg = {}, st = talkState(), now = Date.now()) {
   const head = `<p class="note">${cap > 0 ? `오늘 ${n}/${TALK.perDay}번 · ${Math.round(krw)}/${cap}원` : '⚙ 꺼짐 (대화도 안 하고 기억도 안 씀)'} · 증명 기준: 맞은 묶음 ${TALK.minN}개↑ · 안 맞은 묶음 ${TALK.minN}개↑ · 날짜 ${TALK.minDays}일↑ · 차이 크기 t가 교훈 방향으로 기준 이상 (덜 벌었음: t ≤ −기준 · 더 벌었음: t ≥ 기준 · 기준 ${TALK.tMin}↑, 교훈이 많으면 더 높게) · 만든 뒤 맞은 묶음 ${TALK.minN}개↑ · 새 날짜로 ${TALK.looks}번 연속</p>`;
   const ls = [...(st?.lessons || [])].sort((a, b) => ({ proven: 0, shadow: 1, expired: 2 })[a.st] - ({ proven: 0, shadow: 1, expired: 2 })[b.st] || b.at - a.at);
   const pf = l => (l.pf ? `${l.pf.n}묶음 (안 맞음 ${l.pf.nOut}) · ${l.pf.days}일 · 차이 ${l.pf.diff == null ? '—' : `${sg(l.pf.diff)}%p`} · t ${l.pf.t ?? '—'}${l.pf.crit != null ? ` (기준 ${l.pf.crit})` : ''} · 만든 뒤 ${l.pf.nA}묶음${l.st === 'shadow' && l.pf.up ? ` · 증명 ${l.pf.up}/${TALK.looks}번` : ''}${l.pf.why ? ` · ${l.pf.why}` : ''}` : '아직 안 셈');
-  const rows = ls.map(l => `<tr><td><b class="${l.st === 'proven' ? 'up' : l.st === 'expired' ? 'dn' : ''}" style="white-space:nowrap">[${esc(STATE_KO[l.st] || l.st)}]</b> ${esc(lessonKo(l.rule))}${l.seen > 1 ? ` (${+l.seen}번)` : ''}<br><span class="note">${esc(l.src === 'loss' ? '손실' : '놓친 급등')} ${esc(l.name)} · ${esc(when(+l.at || 0))} · 틀림 ${esc((l.wrong || []).map(who).join('·'))} · 맞음 ${esc(l.right ? who(l.right) : '—')}</span></td><td>${esc(pf(l))}</td></tr>`).join(''); // 상태는 교훈 앞에 (좁은 화면에서 칸이 글자마다 줄바꿈되지 않게)
+  const rows = ls.map(l => `<tr><td><b class="${l.st === 'proven' ? 'up' : l.st === 'expired' ? 'dn' : ''}" style="white-space:nowrap">[${esc(STATE_KO[l.st] || l.st)}${l.st === 'proven' && l.thin ? ' · 근거 부족' : ''}]</b> ${esc(lessonKo(l.rule))}${l.seen > 1 ? ` (${+l.seen}번)` : ''}<br><span class="note">${esc(l.src === 'loss' ? '손실' : '놓친 급등')} ${esc(l.name)} · ${esc(when(+l.at || 0))} · 틀림 ${esc((l.wrong || []).map(who).join('·'))} · 맞음 ${esc(l.right ? who(l.right) : '—')}</span></td><td>${esc(pf(l))}</td></tr>`).join(''); // 상태는 교훈 앞에 (좁은 화면에서 칸이 글자마다 줄바꿈되지 않게)
   const log = (st?.log || []).slice(0, 5).map(x => `<li>${esc(when(+x.at || 0))} ${esc(x.src === 'loss' ? '손실' : '놓친 급등')} ${esc(x.name)}: ${x.res?.kind === 'skip' ? `건너뜀 (${esc(x.res.why)})` : x.res?.kind === 'reject' ? `교훈 버림 (${esc(x.res.why)})` : esc(x.res?.sig || '')}${(x.lines || []).length ? `<br>${x.lines.map(([k, t]) => `${esc(nameOf(k))}: ${esc(t)}`).join('<br>')}` : ''}</li>`).join('');
   return head + (rows ? `<table class="sb"><tr><th>교훈 (상태)</th><th>증명 숫자</th></tr>${rows}</table>` : '<p class="empty">아직 교훈이 없어요. 손실 거래나 놓친 급등이 생기면 대화를 열어요.</p>') + (log ? `<h3>최근 대화</h3><ul class="note">${log}</ul>` : '');
 }

@@ -1,5 +1,5 @@
 // 거래 일지 · 예측 채점 · 교훈 메모리
-import { load, save, append, isEvidenceTeam } from './store.js';
+import { load, save, append, appendMany, isEvidenceTeam } from './store.js';
 import { exitWalk, exitWhy, exitStyles } from './analog.js';
 import { ghosts, addGhost, PROT_GHOST } from './autopsy.js';
 import { simTrade } from './backtest.js';
@@ -27,7 +27,14 @@ export function addLesson(l) { append('lessons', { id: 'L' + Date.now().toString
 // 💾 코인 한글 이름(name)은 안 남김: 예측 기록이 한글 없이 영어·숫자만이면 폰 저장소에서 절반 크기 (보여 줄 땐 market 으로 찾음)
 //  예전 기록의 name 도 저장할 때 지움: 한 줄이라도 한글이 남으면 통째로 2바이트 (출처별 몫이라 오래된 도현·승우·시완 줄은 오래 남음)
 const noName = arr => { for (const p of arr) if (p && typeof p === 'object' && 'name' in p) delete p.name; return arr; };
-export function recordPrediction(p) { const { name, ...r } = p; append('preds', { ...r, ret: null, hit: null }, noName); }
+export function recordPrediction(p) { const { name, ...r } = p, row = { ...r, ret: null, hit: null }; if (predBuf) predBuf.push(row); else append('preds', row, noName); }
+// ⚡ v178 회의 한 번의 예측 줄(약 75줄)을 모아 한 번에 씀 (줄마다 2MB 를 다시 읽고 쓰던 것 → 읽기·쓰기 1번) · 실패해도 모은 줄은 꼭 씀
+let predBuf = null;
+export function predBatch(fn) {
+  if (predBuf) return fn(); // 이미 모으는 중이면 그 묶음에 같이
+  predBuf = [];
+  try { return fn(); } finally { const rows = predBuf; predBuf = null; if (rows.length) appendMany('preds', rows, noName); }
+}
 
 // 🧠 교훈 무게: 비슷한 교훈(같은 결과 + 태그 하나 이상 겹침)이 LESSON_FIRM번 이상 쌓여야 '반복 확인', 그전엔 '참고'
 //    (거래 몇 번으로 만든 메모가 판단을 뒤집는 과적합 방지)

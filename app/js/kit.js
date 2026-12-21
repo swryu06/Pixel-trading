@@ -38,7 +38,9 @@ export const modeOf = c => c.mode === 'live' ? 'live' : c.mode === 'hand' ? 'han
 // 🧑‍💼 실장 보고 마지막 것 (chief.js 가 저장 · 여기선 읽기만: 순환 import 피함)
 export const lastChief = () => { const l = S.load('chiefLog', []); return Array.isArray(l) && l[0] && typeof l[0] === 'object' ? l[0] : null; };
 
-export function kitRows(c, ctx = {}) {
+// ⚡ v178: 줄마다 예측·거래 일지(약 2MB)를 따로 풀던 것 → 한 번 푼 목록을 같이 읽음 (S.shared · 읽기만)
+export function kitRows(c, ctx = {}) { return S.shared(() => kitRows0(c, ctx)); }
+function kitRows0(c, ctx) {
   const md = modeOf(c), out = [];
   const add = (id, name, f) => { try { const r = f(); if (r) out.push([name, ...r, id]); } catch { out.push([name, '—', '못 읽음', id]); } };
   add('fast', '⚡ 빠른 돌파', () => {

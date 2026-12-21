@@ -56,11 +56,16 @@ export function scalpPool(tradable, fav, spreads, hourValue = null, focus = []) 
   return { pool, top, hot, thinN: tradable.filter(thin).length, wideN: tradable.filter(t => !thin(t) && wide(t)).length };
 }
 // 5분봉 기록 (최근 약 3일): 옛 봉은 1시간마다만 다시 받고, 최신 200개는 매번 받아 합침. 'to'를 못 쓰면 최신 200개만
-const HIST = { pages: 4, ttlMin: 60, maxBars: 1100 };
+// ⚡ v178 메모리: 저장하는 봉도 maxBars 까지만 · 2시간 넘게 안 쓴 코인(회의 후보 밖)은 지움 (넓은 훑기로 후보가 바뀌어도 쌓이지 않게)
+export const HIST = { pages: 4, ttlMin: 60, maxBars: 1100, idleMin: 120 };
 const hist5 = new Map();
+export const hist5Size = () => hist5.size;
+export const hist5Bars = m => hist5.get(m)?.bars.length ?? 0;
+function evictHist(now) { for (const [m, h] of hist5) if (now - (h.used ?? h.at) > HIST.idleMin * 60e3) hist5.delete(m); }
 export async function history5(api, market, fresh, now = Date.now()) {
+  evictHist(now);
   const h = hist5.get(market);
-  if (h && now - h.at < HIST.ttlMin * 60e3) return mergeBars(h.bars, fresh).slice(-HIST.maxBars);
+  if (h && now - h.at < HIST.ttlMin * 60e3) { h.used = now; return mergeBars(h.bars, fresh).slice(-HIST.maxBars); }
   let bars = fresh.slice();
   try {
     for (let i = 0; i < HIST.pages && bars.length; i++) {
@@ -70,8 +75,9 @@ export async function history5(api, market, fresh, now = Date.now()) {
       bars = mergeBars(older, bars);
     }
   } catch { /* 옛 봉을 못 받으면 최신 봉만 */ }
-  hist5.set(market, { at: now, bars });
-  return bars.slice(-HIST.maxBars);
+  bars = bars.slice(-HIST.maxBars);
+  hist5.set(market, { at: now, used: now, bars });
+  return bars;
 }
 export function _resetHist() { hist5.clear(); }
 // 시뮬에 넣을 코인별 호가 비용: 못 받았으면 보수적으로 상한값

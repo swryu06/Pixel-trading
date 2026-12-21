@@ -39,7 +39,7 @@ import { sprGate, driftGate, driftStats, DRIFT, SPR } from './entry.js'; // 📏
 import { duelStats } from './duel.js';
 import { knobTable, tuneState, TUNE, WHO_KO, exitTable, resetTune } from './tune.js';
 import { lastBacktest, saveBacktest, btTrades, runGrid, openedOf, kstTo as btTo } from './backtest.js';
-import { makeBackup, restoreBackup } from './backup.js';
+import { makeBackup, restoreBackup, restoreMsg } from './backup.js';
 import { roundTripPct } from './risk.js';
 import { normCandles } from './ta.js';
 import { ChartView, chartCoins, UNITS, IND, IND_DEF } from './chart.js';
@@ -61,8 +61,8 @@ import { rescueCard, rescueRecal, RESCUE_MODES } from './rescue.js'; // 🔍 구
 import { calcLines, boardHead, barCard, starGate, BAR_MODES, GRAY_MODES } from './scorebar.js'; // 📏 v169 계산 보기 · 기준 점수 검사 · 🛑 통과 구간 브레이크
 import { simUpCard, UP_MODES } from './simup.js'; // 🎲 v172 시완 개선 카드
 import { makerCard, MAKER_MODES } from './maker.js'; // 💱 v173 매수호가 대기 지정가 카드
-import { hourCard, hourPause, HOUR_MODES } from './hourgate.js'; // 🕒 v173 시간대 성적 카드 · 쉼 칩
-import { v175Card, v175FormLoad, v175FormSave, kpCalc, macroChipText } from './v175.js'; // 🌏 v175 김프 · 📅 경제 일정 · 💸 비용 문턱 · 🔭 훑기 · ✖ 조합
+import { hourCard, hourPauseNow, HOUR_MODES } from './hourgate.js'; // 🕒 v173 시간대 성적 카드 · 쉼 칩
+import { v175Card, v175FormLoad, v175FormSave, kpCalc, macroChipNow } from './v175.js'; // 🌏 v175 김프 · 📅 경제 일정 · 💸 비용 문턱 · 🔭 훑기 · ✖ 조합
 import { shortCard } from './shortshadow.js'; // 🩳 그림자 숏 (기록만)
 import { taroLearnInfo } from './tarolearn.js'; // 🔧 코드 민재 학습 칸
 import { kitRows, onePageData } from './kit.js'; // 📸 한 장 요약 숫자 (🧑‍💼 실장 보고와 같이 씀)
@@ -413,9 +413,14 @@ async function saveBackup() {
 async function loadBackup(file) {
   let obj; try { obj = JSON.parse(await file.text()); } catch { $('#bk-msg').textContent = '✗ 파일을 읽지 못했습니다.'; return; }
   if (obj?.app && !confirm(`${String(obj.at || '').slice(0, 10)} 백업으로 기록을 덮어씁니다. 지금 보유 코인과 키는 그대로 둡니다. 계속할까요?`)) return;
-  const r = restoreBackup(obj);
-  if (!r.ok) { $('#bk-msg').textContent = `✗ ${r.why}`; return; }
-  $('#bk-msg').textContent = `✓ 기록 ${r.n}종을 불러왔습니다.${r.reset?.length ? ` 예전 백업이라 증명 장치 ${r.reset.length}개는 처음부터 다시 증명해요.` : ''} 다시 시작합니다…`;
+  let r;
+  try { r = restoreBackup(obj); } catch (e) { r = { ok: false, n: 0, why: `불러오다 멈췄습니다 (${e?.message || e}) · 앱을 다시 켭니다`, failed: [], cut: {}, partial: true, threw: true }; }
+  const msg = restoreMsg(r);
+  $('#bk-msg').textContent = msg;
+  if (!r.ok && !r.threw) return; // 아무것도 안 바뀜
+  // 🛡 v178 일부만 불러왔으면 대표님이 꼭 보시게 알림 창 → 다시 시작 (켜 둔 엔진이 옛 기록을 다시 덮어쓰지 않게 늘 다시 시작)
+  if (r.partial || r.threw) { try { alert(`${msg}\n\n확인을 누르면 앱을 다시 시작합니다.`); } catch { /* 알림 창 없음 */ } location.reload(); return; }
+  $('#bk-msg').textContent = `${msg} 다시 시작합니다…`;
   setTimeout(() => location.reload(), 800);
 }
 
@@ -462,7 +467,7 @@ function render(e = engine) {
   if (!$('#sleep').classList.contains('hide')) drawSleep(); // 절전 화면도 바로 갱신
   const m = $('#mode'); m.textContent = { live: '💰 실전', hand: '✋ 직접' }[cfg.mode] || '🧪 가상'; m.className = 'chip' + (cfg.mode !== 'dry' ? ' live' : '');
   const p = $('#phase'); p.className = 'chip ' + ph.phase;
-  { const mc = $('#macrochip'), t = macroChipText(cfg); if (mc) { mc.hidden = !t; if (mc.textContent !== t) mc.textContent = t; } } // 📅 v175 큰 경제 일정 전후 새 매수 쉼
+  { const mc = $('#macrochip'), t = macroChipNow(cfg); if (mc) { mc.hidden = !t; if (mc.textContent !== t) mc.textContent = t; } } // 📅 v175 큰 경제 일정 전후 새 매수 쉼
   p.textContent = ph.always ? '♾ 매매 시간 · 시간 제한 없음' : ph.phase === 'off' ? `${PHASE_LABEL.off}` : `${ph.extra ? '임시 근무 · ' : ''}${PHASE_LABEL[ph.phase]} · 반납까지 ${Math.floor(ph.minutesLeft / 60)}:${String(ph.minutesLeft % 60).padStart(2, '0')}`;
   const brake = e.brakeLevel;
   $('#aicost').textContent = `AI 오늘 ${won(st.day.aiKRW)}원 / ${won(cfg.aiDailyBudgetKRW)}` + (brake !== 'healthy' ? ` · 브레이커 ${{ steering: '주의', constrained: '매수 중단', stopped: '정지' }[brake]}` : '');
@@ -472,7 +477,7 @@ function render(e = engine) {
   $('#b-auto').classList.toggle('on', !!au);
   $('#b-auto').textContent = au ? `⚡ 오토 ${au.bought}/${au.maxBuys || '∞'}` : '⚡ 오토';
   $('#b-start').classList.toggle('running', !!e.timer); $('#b-start').textContent = e.timer ? '● 근무 중' : '▶ 근무 시작';
-  const hp = (() => { try { return hourPause(cfg); } catch { return null; } })(); // 🕒 v173 증명된 나쁜 시간대
+  const hp = (() => { try { return hourPauseNow(cfg); } catch { return null; } })(); // 🕒 v173 증명된 나쁜 시간대
   { const hc = $('#hourchip'); if (hc) { hc.textContent = hp ? hp.chip || hp.why : ''; hc.title = hp ? hp.why : ''; hc.classList.toggle('hide', !hp); } } // 칩은 짧게 (머리 줄이 늘지 않게 · 긴 문장은 아래 줄)
   $('#bar-msg').textContent = !e.timer ? '근무 시작을 누르면 화면이 꺼지지 않고 직원들이 일합니다'
     : e.down ? downMsg(e.down) // 🚧 v170
@@ -1097,7 +1102,7 @@ $('#stats-reset').onclick = () => {
 };
 $('#bk-save').onclick = () => saveBackup().catch(e => { $('#bk-msg').textContent = `✗ ${e.message}`; });
 $('#bk-load').onclick = () => $('#bk-file').click();
-$('#bk-file').onchange = e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) loadBackup(f); };
+$('#bk-file').onchange = e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) loadBackup(f).catch(err => { $('#bk-msg').textContent = `✗ 불러오기 실패: ${err?.message || err}`; }); };
 $('#entrycard').addEventListener('click', ev => { const k = ev.target.closest('[data-entry-on]')?.dataset.entryOn; if (!k) return; J.entryOn(k); engine.log(`🧭 ${J.ENTRY_LABEL[k] || k} 매수를 다시 켰어요. 지금부터 새로 채점합니다.`); renderRecord(); });
 document.querySelectorAll('.filters button').forEach(b => b.onclick = () => { filter = b.dataset.f; document.querySelectorAll('.filters button').forEach(x => x.classList.toggle('on', x === b)); renderLog(); });
 

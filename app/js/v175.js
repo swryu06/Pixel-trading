@@ -105,6 +105,13 @@ export const methods = {
 export const kpCalc = (r, market) => { try { const x = r?.kp?.[market]; return x ? [K.kpLine(x)] : []; } catch { return []; } };
 // 📅 위쪽 칩 (쉬는 중이면 글 · 아니면 '')
 export const macroChipText = (cfg, now = Date.now()) => { try { const e = M.macroNow(cfg, now); return e ? M.macroChip(e) : ''; } catch { return ''; } };
+// ⚡ v178 1초 화면: 일정 글을 매초 다시 읽지 않음 (분 · 켬/끔 · 일정 글이 같으면 지난 값 · 쉬는 창은 분 단위라 결과가 같음)
+let mcMemo = { k: null, v: '' };
+export function macroChipNow(cfg, now = Date.now()) {
+  const k = `${Math.floor(now / 60e3)}|${cfg?.macroOn}|${typeof cfg?.macroList === 'string' ? cfg.macroList : ''}`;
+  if (mcMemo.k !== k) mcMemo = { k, v: macroChipText(cfg, now) };
+  return mcMemo.v;
+}
 
 // ── 카드 ────────────────────────────────────────────────────────────────
 export function v175Card(cfg = {}, list = preds(), trades = jTrades(), now = Date.now()) {
