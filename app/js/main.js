@@ -1014,7 +1014,7 @@ function showTab(name) {
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === 'tab-' + name));
   if (name === 'record') renderRecord();
-  if (name === 'settings') fillForm();
+  if (name === 'settings') { if (sui?.dirty?.()) sui.refresh(); else fillForm(); } // ⚙ v177 저장 안 한 변경이 있으면 지우지 않고 상태 줄만 새로
   if (name === 'trade') renderTrade(engine);
   if (name === 'chart') renderChart(true);
 }
@@ -1113,7 +1113,7 @@ document.querySelectorAll('.filters button').forEach(b => b.onclick = () => { fi
 // ── 설정
 const AM = ['ACE', 'ZEN', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'BULL', 'BEAR', 'BLITZ', 'AGGR', 'NEUT', 'CONS'];
 const NUMS = ['reuseMin', 'timeStopMin', 'partialTakePct', 'capitalKRW', 'maxPositionPct', 'riskPerTradePct', 'dailyLossPct', 'maxTradesPerDay', 'maxOpen', 'minConfidence', 'probeBand', 'minSizePct', 'analysisEveryMin', 'aiDailyBudgetKRW', 'reviewTalkCap', 'debateRounds', 'candidates', 'simMinWin', 'approvalTimeoutMin', 'feePct', 'noEntryMin', 'flattenMin'];
-const sui = (() => { try { return setupSettingsUI({ form: $('#settings'), status: () => ({ mode: engine.cfg.mode, auto: !!engine.st.auto?.on, ai: engine.st.day?.aiKRW, budget: engine.cfg.aiDailyBudgetKRW }) }); } catch (e) { console.error(e); return null; } })(); // ⚙ v177
+const sui = (() => { try { return setupSettingsUI({ form: $('#settings'), status: () => ({ mode: engine.cfg.mode, auto: !!engine.st.auto?.on, scalp: !!engine.scalpAuto, ai: engine.st.day?.aiKRW, budget: engine.cfg.aiDailyBudgetKRW }) }); } catch (e) { console.error(e); return null; } })(); // ⚙ v177
 function fillForm() {
   const c = S.settings(), f = $('#settings');
   if (!c.relayKey) { c.relayKey = [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join(''); S.saveSettings(c); }
@@ -1226,7 +1226,7 @@ $('#settings').onsubmit = ev => {
   if (c.mode === 'live' && !wasLive && !c.relayIP) { $('#t-out').textContent = '자동 주문은 AWS 전달 서버(고정 IP)가 필요합니다. 아래 "AWS 전달 서버"를 먼저 설정하세요.'; return; }
   S.saveSettings(c);
   const running = !!engine.timer; engine.stop(); engine.reload(); if (running) engine.start();
-  sui?.loaded(); // ⚙ v177
+  fillForm(); // ⚙ v177 저장한 값(고쳐진 값 · 범위 맞춘 값)을 화면에 다시 채움 (fillForm 끝에서 바뀜 점·저장 안 한 변경 수도 새로)
   $('#t-out').textContent = '저장했습니다.' + (c.mode === 'live' && !wasLive ? ' ⚠ 이제부터 승인하면 실제 주문이 나갑니다.' : '');
   render();
 };

@@ -55,7 +55,7 @@ export const FIELDS = {
   macroList: ['safe', '경제 일정 날짜', '한 줄에 하나: YYYY-MM-DD HH:MM 이름'],
   // 👥 직원·AI
   model: ['crew', '기본 AI 모델', '지훈·시완·리스크 점검 같은 나머지 일'],
-  ...Object.fromEntries(Object.entries(AMS).map(([k, v]) => ['am-' + k, ['crew', v, '']])),
+  ...Object.fromEntries(Object.entries(AMS).map(([k, v]) => ['am-' + k, ['crew', v, '이 직원의 AI 모델 · 비쌀수록 AI 비용 ↑']])),
   codeCrew: ['crew', '코드 직원', '재윤·헌재·성안·태오·서진·민호를 코드로 (AI 0원)'],
   autoTune: ['crew', '코드 직원 자동 조정', '거래 3번마다 기준 숫자 조정'],
   riskTeam: ['crew', '리스크 팀', '태오·서진·민호 의견 → 승우 결정'],
@@ -152,6 +152,10 @@ export const FIELDS = {
 };
 // '바뀜' 표시 안 함 (키·주소는 원래 비어 있는 값)
 const NODIFF = new Set(['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayIP', 'relayKey']);
+// 거래 방식 · 맡길 돈은 사람마다 원래 다른 값 → '바뀜' 수에 안 셈 · '기본값으로' 버튼 없음 (한 번 잘못 눌러 실전 금액·방식이 바뀌지 않게)
+export const NORESET = new Set(['mode', 'capitalKRW']);
+// 돈·크기 칸은 '기본값으로' 누를 때 한 번 더 물어봄
+const ASK = new Set(['maxPositionPct', 'riskPerTradePct', 'dailyLossPct', 'aiDailyBudgetKRW', 'maxOpen']);
 const SCHED = ['noEntryMin', 'flattenMin'];
 
 // 칸의 기본값을 화면(form) 값 모양으로 — 모두 store.js DEFAULT_SETTINGS 에서 (main.js fillForm 과 같은 변환)
@@ -182,7 +186,7 @@ const same = (a, b) => {
   if (x !== '' && y !== '' && Number.isFinite(+x) && Number.isFinite(+y)) return +x === +y;
   return x.replace(/\s+/g, ' ') === y.replace(/\s+/g, ' ');
 };
-export const isChanged = (name, value, D) => { const d = formDefault(name, D); return d != null && !same(value, d); };
+export const isChanged = (name, value, D) => { if (NORESET.has(name)) return false; const d = formDefault(name, D); return d != null && !same(value, d); };
 
 // ── 화면 (브라우저에서만)
 const OPEN_KEY = 'pt.sui';
@@ -200,7 +204,7 @@ export function setupSettingsUI({ form, status } = {}) {
   const top = mk('div', 'px card sui-top');
   top.innerHTML = `<div class="sui-status" id="sui-status"></div>
     <div class="sui-tools"><button type="button" id="sui-changed" class="sui-chg"></button>
-    <input id="sui-q" type="search" placeholder="🔎 설정 찾기" aria-label="설정 찾기" autocomplete="off" spellcheck="false"></div>
+    <input id="sui-q" type="search" enterkeyhint="search" placeholder="🔎 설정 찾기" aria-label="설정 찾기" autocomplete="off" spellcheck="false"></div>
     <p class="note sui-empty hide" id="sui-empty">찾는 설정이 없어요.</p>`;
   f.parentNode.insertBefore(top, f);
   // ② 묶음
@@ -225,10 +229,11 @@ export function setupSettingsUI({ form, status } = {}) {
     const hint = meta[2] != null && meta[2] !== '' ? meta[2] : (meta[1] ? '' : (orig.match(/\((.*)\)/)?.[1] || ''));
     L.insertBefore(mk('span', 'sl', `${esc(short)} <i class="sdot hide" title="기본값과 달라요">● 바뀜</i>`), el);
     const row = mk('div', 'srow'); row.dataset.name = n;
-    row.dataset.q = `${short} ${hint} ${orig} ${n}`.toLowerCase();
+    const opts = el.tagName === 'SELECT' ? [...el.options].map(o => `${o.textContent} ${o.value}`).join(' ') : '';
+    row.dataset.q = `${short} ${hint} ${orig} ${n} ${opts}`.replace(/\s+/g, ' ').toLowerCase();
     L.parentNode.insertBefore(row, L); row.appendChild(L);
     const h = mk('div', 'shint');
-    h.innerHTML = `<span>${esc(hint)}</span>` + (formDefault(n) != null ? `<button type="button" class="sdef hide" data-def="${esc(n)}">기본값으로</button>` : '');
+    h.innerHTML = `<span>${esc(hint)}</span>` + (formDefault(n) != null && !NORESET.has(n) ? `<button type="button" class="sdef hide" data-def="${esc(n)}">기본값으로</button>` : '');
     row.appendChild(h);
     if (!el.getAttribute('aria-label')) el.setAttribute('aria-label', short);
     rows[n] = row;
@@ -288,6 +293,8 @@ export function setupSettingsUI({ form, status } = {}) {
   // 가상 매매 초기화는 💾 백업 묶음으로 (form 밖이어도 id 로 동작)
   const rd = doc.querySelector('#reset-dry');
   if (rd) { const r = mk('div', 'btnrow'); r.appendChild(rd); G.backup.body.appendChild(r); }
+  // 💾 묶음은 칸(.srow)이 없어서 찾기용 글을 따로 붙임
+  for (const c of G.backup.body.children) c.dataset.q = `백업 복원 내보내기 가져오기 설정 파일 가상 매매 초기화 잔고 ${c.textContent || ''}`.replace(/\s+/g, ' ').toLowerCase();
   // ⑤ 아래 고정 저장 줄
   const bar = mk('div', 'sui-bar');
   bar.innerHTML = '<div class="sui-dirty" id="sui-dirty">바뀐 것 없음</div><div class="sui-msg" id="sui-msg"></div>';
@@ -299,17 +306,19 @@ export function setupSettingsUI({ form, status } = {}) {
   // 저장 결과 줄(#t-out)은 🔑 묶음 안에 있어도 아래 줄에 한 번 더 보여 줌
   // 아래 근무 버튼 줄(footer) 바로 위에 붙게: 그 높이를 재서 맞춤
   const foot = doc.querySelector('footer.bar');
-  const fitBar = () => { const h = foot?.offsetHeight; if (h) bar.style.bottom = (h + 6) + 'px'; };
+  const fitBar = () => { const h = foot?.offsetHeight; if (h) bar.style.bottom = h + 'px'; };
   if (foot && typeof ResizeObserver !== 'undefined') new ResizeObserver(fitBar).observe(foot);
   const tout = doc.querySelector('#t-out'), msg = bar.querySelector('#sui-msg');
   if (tout && typeof MutationObserver !== 'undefined') new MutationObserver(() => { msg.textContent = (tout.textContent || '').split('\n')[0].slice(0, 80); }).observe(tout, { childList: true, characterData: true, subtree: true });
 
   // ── 상태
-  let snap = {}, onlyChanged = false, query = '';
+  let snap = {}, onlyChanged = false, query = '', lastDirty = 0;
   const val = n => ctl(n)?.value ?? '';
   const names = () => [...new Set([...f.elements].map(e => e.name).filter(Boolean))];
   const changedNames = () => names().filter(n => isChanged(n, val(n)));
-  const missing = () => ['claudeKey', 'bithumbKey', 'bithumbSecret', 'relayIP'].some(n => ctl(n) && !String(val(n)).trim());
+  // 🔑 자동으로 여는 때: Claude 키가 없을 때 · 실전(자동 주문)인데 빗썸 키·서버 주소가 없을 때 (가상·직접 주문은 Claude 키만)
+  const missing = () => ['claudeKey', ...(val('mode') === 'live' ? ['bithumbKey', 'bithumbSecret', 'relayIP'] : [])].some(n => ctl(n) && !String(val(n)).trim());
+  const macroWarn = () => (doc.querySelector('#macroWarn')?.textContent || '').trim();
   // 대표님이 직접 연 것·닫은 것만 기억 (찾기·자동으로 연 것은 기억 안 함)
   for (const g of GROUPS) G[g.id].d.querySelector('summary').addEventListener('click', () => setTimeout(() => {
     if (filtering()) return;
@@ -322,6 +331,7 @@ export function setupSettingsUI({ form, status } = {}) {
     for (const g of GROUPS) {
       let on = g.id in o ? !!o[g.id] : g.id === 'base';
       if (g.id === 'conn' && missing()) on = true;
+      if (g.id === 'safe' && macroWarn()) on = true; // 📅 일정 경고는 접힌 곳에 숨기지 않음
       G[g.id].d.open = on;
     }
   }
@@ -335,26 +345,31 @@ export function setupSettingsUI({ form, status } = {}) {
     }
     for (const g of GROUPS) {
       const n = [...ch].filter(x => (FIELDS[x]?.[0] || 'rules') === g.id).length;
-      G[g.id].d.querySelector('.sg-n').textContent = n ? `바뀜 ${n}` : '';
+      G[g.id].d.querySelector('.sg-n').textContent = [g.id === 'safe' && macroWarn() ? '⚠ 일정' : '', n ? `바뀜 ${n}` : ''].filter(Boolean).join(' · ');
     }
     top.querySelector('#sui-changed').textContent = onlyChanged ? `✕ 전체 보기 (기본값과 다른 설정 ${ch.size}개)` : `● 기본값과 다른 설정 ${ch.size}개`;
     top.querySelector('#sui-changed').classList.toggle('on', onlyChanged);
     const dirty = names().filter(n => n in snap && !same(snap[n], val(n))).length;
     bar.querySelector('#sui-dirty').textContent = dirty ? `저장 안 한 변경 ${dirty}개` : '바뀐 것 없음';
     bar.classList.toggle('dirty', !!dirty);
+    lastDirty = dirty;
     return ch;
   }
   function applyFilter() {
     const ch = marks();
     const q = query.trim().toLowerCase();
-    const hit = row => (!onlyChanged || ch.has(row.dataset.name)) && (!q || row.dataset.q.includes(q));
     let any = 0;
     for (const g of GROUPS) {
       const { d, body } = G[g.id]; let gHit = 0;
+      // 묶음 이름이 맞으면 (예: '백업' · '안전') 그 묶음 전체
+      const gq = !!q && !onlyChanged && g.t.toLowerCase().includes(q);
+      const hit = row => gq || ((!onlyChanged || ch.has(row.dataset.name)) && (!q || row.dataset.q.includes(q)));
       for (const node of body.children) {
         if (!filtering()) { node.classList.remove('sui-off'); continue; }
         let show = false;
         if (node.classList.contains('srow')) show = hit(node);
+        else if (gq) { show = true; for (const r of node.querySelectorAll('.srow')) r.classList.remove('sui-off'); }
+        else if (node.dataset.q && !node.querySelector('.srow')) show = !onlyChanged && !!q && node.dataset.q.includes(q);
         else {
           const rs = [...node.querySelectorAll('.srow')];
           if (rs.length) { for (const r of rs) r.classList.toggle('sui-off', !hit(r)); show = rs.some(hit) || (onlyChanged && !q && node.querySelector('[name=coinMode]') && ch.has('coinMode')); }
@@ -371,12 +386,17 @@ export function setupSettingsUI({ form, status } = {}) {
     const s = (() => { try { return status?.() || {}; } catch { return {}; } })();
     const mode = { live: '🔴 실전 (자동 주문)', hand: '🟡 직접 주문 (알림)', dry: '🟢 가상' }[s.mode || val('mode')] || (s.mode || val('mode'));
     const won = x => Math.round(+x || 0).toLocaleString('ko-KR');
-    top.querySelector('#sui-status').innerHTML = `<span>모드 <b>${esc(mode)}</b></span><span>자동 매수 <b>${s.auto ? '⚡ 켬' : '끔'}</b></span><span>오늘 AI <b>${won(s.ai)}원</b> / ${won(s.budget ?? val('aiDailyBudgetKRW'))}원</span>`;
+    // 자동 매수: 🤖 오토 모드 또는 ⚡ 스캘핑(가상·실전은 결재 없이 바로 삼) — 둘 다 아니면 끔
+    const buy = s.auto ? '🤖 오토 모드' : s.scalp ? '⚡ 바로 삼 (스캘핑)' : '끔 (결재·알림)';
+    const mw = macroWarn();
+    top.querySelector('#sui-status').innerHTML = `<span>모드 <b>${esc(mode)}</b></span><span>자동 매수 <b>${esc(buy)}</b></span><span>오늘 AI <b>${won(s.ai)}원</b> / ${won(s.budget ?? val('aiDailyBudgetKRW'))}원</span>` + (mw ? `<span class="sui-warn">${esc(mw)}</span>` : '');
   }
-  f.addEventListener('input', () => marks());
-  f.addEventListener('change', () => marks());
+  // 다시 고치기 시작하면 '저장했습니다.' 는 지움 ('저장 안 한 변경 n개' 와 엇갈리지 않게)
+  const edited = () => { marks(); if (lastDirty > 0) msg.textContent = ''; };
+  f.addEventListener('input', edited);
+  f.addEventListener('change', edited);
   f.addEventListener('click', ev => {
-    const b = ev.target.closest?.('.sdef'); if (b) { const n = b.dataset.def, d = formDefault(n); if (d != null && ctl(n)) { ctl(n).value = d; ctl(n).dispatchEvent(new Event('change', { bubbles: true })); } applyFilter(); return; }
+    const b = ev.target.closest?.('.sdef'); if (b) { const n = b.dataset.def, d = formDefault(n); if (d != null && ctl(n)) { if (ASK.has(n) && !confirm(`'${FIELDS[n]?.[1] || n}' 를 기본값 ${d} 로 바꿀까요?\n저장을 눌러야 적용돼요.`)) return; ctl(n).value = d; ctl(n).dispatchEvent(new Event('change', { bubbles: true })); } applyFilter(); return; }
     if (ev.target.closest?.('[data-cm]')) setTimeout(marks, 0);
     if (ev.target.closest?.('#coin-chips')) setTimeout(marks, 0);
     if (ev.target.id === 'sui-proof-reset') {
@@ -390,11 +410,14 @@ export function setupSettingsUI({ form, status } = {}) {
   });
   top.querySelector('#sui-changed').onclick = () => { onlyChanged = !onlyChanged; applyFilter(); };
   top.querySelector('#sui-q').addEventListener('input', e => { query = e.target.value; applyFilter(); });
+  // iPhone '검색' 키: 키보드만 닫음 (설정 form 밖이라 저장은 안 됨)
+  top.querySelector('#sui-q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
   restoreOpen();
   const api = {
     // main.js fillForm 끝 · 저장 뒤에 부름: 지금 값을 '저장된 값'으로
     loaded() { fitBar(); snap = Object.fromEntries(names().map(n => [n, val(n)])); if (!filtering()) restoreOpen(); statusLine(); applyFilter(); },
     refresh() { statusLine(); applyFilter(); },
+    dirty() { return names().filter(n => n in snap && !same(snap[n], val(n))).length; }, // 저장 안 한 변경 수 (탭 바꿀 때 지우지 않으려고)
     groups: G, rows,
   };
   return api;

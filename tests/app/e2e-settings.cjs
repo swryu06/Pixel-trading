@@ -43,7 +43,7 @@ const shot = async (page, name, opt = {}) => { if (SHOTS) { fs.mkdirSync(SHOTS, 
   if (a.groups !== 'sg-conn:1 sg-base:1 sg-safe:0 sg-crew:0 sg-proof:0 sg-rules:0 sg-backup:0') bad.push('open ' + a.groups);
   if (!/기본값과 다른 설정 0개/.test(a.changed)) bad.push('defaults not 0: ' + a.changed);
   if (a.dirty !== '바뀐 것 없음') bad.push('dirty ' + a.dirty);
-  if (!/모드.*가상.*자동 매수.*끔.*오늘 AI 0원/.test(a.status)) bad.push('status ' + a.status);
+  if (!/모드.*가상.*자동 매수.*⚡ 바로 삼 \(스캘핑\).*오늘 AI 0원/.test(a.status)) bad.push('status ' + a.status);
   if (a.leftovers.length) bad.push('leftovers ' + a.leftovers.join(' | '));
   // (처음 저장 → 다시 켜기: 예전 설정 고치기(store.js 한 번만 도는 것)가 먼저 끝나게)
   await page.click('.sui-bar button[type=submit]'); await page.waitForTimeout(200);
@@ -70,7 +70,8 @@ const shot = async (page, name, opt = {}) => { if (SHOTS) { fs.mkdirSync(SHOTS, 
   });
   const b = await page.evaluate(() => ({ changed: document.querySelector('#sui-changed').textContent, dirty: document.querySelector('#sui-dirty').textContent }));
   const nSet = Object.keys(setAll).length;
-  if (!new RegExp(`다른 설정 ${nSet}개`).test(b.changed)) bad.push(`changed after set ${b.changed} want ${nSet}`);
+  // 맡길 돈(capitalKRW)은 원래 사람마다 다른 값이라 '기본값과 다른 설정' 수에 안 셈
+  if (!new RegExp(`다른 설정 ${nSet - 1}개`).test(b.changed)) bad.push(`changed after set ${b.changed} want ${nSet - 1}`);
   if (!new RegExp(`저장 안 한 변경 ${nSet}개`).test(b.dirty)) bad.push(`dirty after set ${b.dirty} want ${nSet}`);
   await page.click('.sui-bar button[type=submit]'); await page.waitForTimeout(300);
   const saved1 = await page.evaluate(() => ({ s: localStorage.getItem('pt.settings'), msg: document.querySelector('#sui-msg').textContent, dirty: document.querySelector('#sui-dirty').textContent }));
@@ -90,6 +91,27 @@ const shot = async (page, name, opt = {}) => { if (SHOTS) { fs.mkdirSync(SHOTS, 
     const x = JSON.parse(saved1.s), y = JSON.parse(saved2);
     bad.push('round trip changed: ' + Object.keys({ ...x, ...y }).filter(k => JSON.stringify(x[k]) !== JSON.stringify(y[k])).join(','));
   }
+  // 3b) 저장할 때 고쳐지는 값 (소문자 코인 → 대문자 · 없는 날짜 빠짐 · 빈 시간 → 기본 시간; 숫자 범위는 브라우저가 먼저 막음): 저장 뒤 화면 = 저장된 값 · '바뀐 것 없음'
+  await page.evaluate(() => { const f = document.querySelector('#settings'); f.elements.wdE.value = ''; f.elements.favorites.value = 'btc, pepe'; f.elements.holidays.value = '2027-01-01, 내일'; f.dispatchEvent(new Event('input', { bubbles: true })); });
+  const cl0 = await page.evaluate(() => document.querySelector('#sui-msg').textContent);
+  if (cl0) bad.push('saved msg kept while editing: ' + cl0);
+  await page.click('.sui-bar button[type=submit]'); await page.waitForTimeout(300);
+  const cl = await page.evaluate(() => { const f = document.querySelector('#settings'), st = JSON.parse(localStorage.getItem('pt.settings')); return { we: f.elements.wdE.value, swe: st.schedule.weekday[1], fav: f.elements.favorites.value, hol: f.elements.holidays.value, sfav: st.favorites.join(', '), dirty: document.querySelector('#sui-dirty').textContent }; });
+  if (!(cl.we === '21:00' && cl.swe === '21:00' && cl.fav === 'BTC, PEPE' && cl.sfav === 'BTC, PEPE' && cl.hol === '2027-01-01' && cl.dirty === '바뀐 것 없음')) bad.push('clamped values not shown after save ' + JSON.stringify(cl));
+  // 3c) 저장 안 한 변경은 다른 탭에 갔다 와도 그대로
+  const dl0 = await page.evaluate(() => document.querySelector('#settings').elements.dailyLossPct.value);
+  await page.evaluate(() => { const f = document.querySelector('#settings'); f.elements.dailyLossPct.value = '5'; f.dispatchEvent(new Event('input', { bubbles: true })); });
+  await page.click('[data-tab=office]'); await page.waitForTimeout(150); await page.click('[data-tab=settings]'); await page.waitForTimeout(200);
+  const tb = await page.evaluate(() => ({ v: document.querySelector('#settings').elements.dailyLossPct.value, dirty: document.querySelector('#sui-dirty').textContent }));
+  if (!(tb.v === '5' && tb.dirty === '저장 안 한 변경 1개')) bad.push('unsaved edit lost on tab switch ' + JSON.stringify(tb));
+  // 3d) 찾기로 💾 백업 · 가상 매매 초기화 · 모델 이름(선택지 글)도 찾음
+  for (const [w, sel] of [['백업', '#bk-save'], ['초기화', '#reset-dry'], ['절반 비용', '.srow[data-name=am-ACE]']]) {
+    await page.fill('#sui-q', w); await page.waitForTimeout(100);
+    if (!await page.isVisible(sel)) bad.push('search ' + w + ' → ' + sel + ' hidden');
+  }
+  await page.fill('#sui-q', ''); await page.waitForTimeout(100);
+  await page.evaluate(v => { const f = document.querySelector('#settings'); f.elements.dailyLossPct.value = v; f.dispatchEvent(new Event('input', { bubbles: true })); }, dl0);
+  if (await page.evaluate(() => document.querySelector('#sui-dirty').textContent) !== '바뀐 것 없음') bad.push('dirty after restoring dailyLossPct');
   // 4) 위 사진 (요약 · 상태)
   // 5) 바뀐 것만 보기 → 묶음이 열리고 바뀐 줄만 · 기본값으로 1개 → 저장 안 한 변경 1개
   await page.click('#sui-changed'); await page.waitForTimeout(100);
@@ -97,7 +119,7 @@ const shot = async (page, name, opt = {}) => { if (SHOTS) { fs.mkdirSync(SHOTS, 
     const vis = [...document.querySelectorAll('.srow')].filter(r => r.offsetParent);
     return { vis: vis.length, allChg: vis.every(r => r.classList.contains('chg')), dots: vis.filter(r => !r.querySelector('.sdot').classList.contains('hide')).length };
   });
-  if (!(c.vis >= nSet - 2 && c.allChg && c.dots === c.vis)) bad.push('changed-only ' + JSON.stringify(c));
+  if (!(c.vis >= nSet - 3 && c.allChg && c.dots === c.vis)) bad.push('changed-only ' + JSON.stringify(c));
   await page.click('.srow[data-name=maxOpen] .sdef'); await page.waitForTimeout(100);
   const d = await page.evaluate(() => ({ v: document.querySelector('#settings').elements.maxOpen.value, dirty: document.querySelector('#sui-dirty').textContent }));
   if (!(d.v === '2' && d.dirty === '저장 안 한 변경 1개')) bad.push('default btn ' + JSON.stringify(d));

@@ -77,11 +77,31 @@ test('⚙ v177: main.js 연결 · 서비스 워커 · README', () => {
   const main = read('app/js/main.js');
   assert.match(main, /import \{ setupSettingsUI \} from '\.\/settingsui\.js'/);
   assert.match(main, /sui\?\.loaded\(\); \/\/ ⚙ v177 바뀜/);
-  assert.equal((main.match(/sui\?\.loaded\(\)/g) || []).length, 2, 'fillForm 끝 · 저장 뒤');
+  assert.equal((main.match(/sui\?\.loaded\(\)/g) || []).length, 1, 'fillForm 끝 (저장 뒤엔 fillForm 으로)');
+  // 저장 뒤엔 저장된 값(범위 맞춘 값)을 다시 채움 → 화면 = 저장된 값
+  const sub = main.slice(main.indexOf("$('#settings').onsubmit"), main.indexOf("$('#reset-dry').onclick"));
+  assert.match(sub, /S\.saveSettings\(c\);[\s\S]*fillForm\(\); \/\/ ⚙ v177/);
+  // 탭을 바꿔도 저장 안 한 변경은 지우지 않음
+  assert.match(main, /if \(name === 'settings'\) \{ if \(sui\?\.dirty\?\.\(\)\) sui\.refresh\(\); else fillForm\(\); \}/);
+  // 자동 매수 상태 줄은 ⚡ 스캘핑 자동 매수도 셈
+  assert.match(main, /scalp: !!engine\.scalpAuto/);
   const sw = read('app/sw.js');
   assert.match(sw, /^const V = 'pt-v178';$/m); assert.match(sw, /'js\/settingsui\.js'/);
   const rd = read('app/README.md');
   assert.match(rd, /## ⚙ v177 설정 화면 정리/); assert.match(rd, /서비스 워커 `pt-v177`/);
   // 칸 이름은 그대로 (index.html 설정 칸 수 그대로)
   assert.equal(formNames.length, Object.keys(U.FIELDS).length);
+});
+
+test('⚙ v177 검사: 거래 방식 · 맡길 돈은 바뀜 수에 안 셈 · 기본값 버튼 없음 · 직원 모델 줄에도 회색 한 줄', () => {
+  assert.equal(U.isChanged('mode', 'live'), false);
+  assert.equal(U.isChanged('capitalKRW', '30000000'), false);
+  assert.ok(U.NORESET.has('mode') && U.NORESET.has('capitalKRW'));
+  assert.notEqual(U.formDefault('capitalKRW'), null, '기본값 자체는 그대로');
+  assert.equal(U.isChanged('maxPositionPct', '99'), true, '다른 돈 칸은 그대로 셈 (확인 뒤 기본값)');
+  for (const [n, v] of Object.entries(U.FIELDS)) if (n.startsWith('am-')) assert.match(v[2], /비용/, n);
+  const src = read('app/js/settingsui.js');
+  assert.match(src, /val\('mode'\) === 'live' \? \['bithumbKey', 'bithumbSecret', 'relayIP'\]/, '빗썸 키·서버는 실전일 때만 🔑 자동 열기');
+  assert.match(src, /enterkeyhint="search"/);
+  assert.match(src, /bar\.style\.bottom = h \+ 'px'/);
 });

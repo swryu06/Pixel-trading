@@ -336,6 +336,7 @@ async function dainCheck(page, shadow = true) {
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/07-v170-office.png' });
   await page.click('[data-tab=settings]'); await page.waitForTimeout(300);
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/06-settings.png' });
+  await page.evaluate(() => { const d = document.querySelector('#sg-conn'); if (d) d.open = true; }); // ⚙ v177 🔑 묶음 (가상 모드는 Claude 키만 있으면 닫혀 있음)
   await page.click('#t-check'); await page.waitForFunction(() => !/불러 보는 중/.test(document.querySelector('#t-out').textContent), null, { timeout: 20000 });
   const checkOut = await page.textContent('#t-out');
   const checkOk = /✓ 빗썸 연결 모두 정상/.test(checkOut) && /✓ 과거 5분봉/.test(checkOut) && /✓ 최근 체결/.test(checkOut);
