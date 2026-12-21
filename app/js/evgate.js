@@ -5,12 +5,12 @@
 //     오른 정도 · 같은 몰림 뺀 몫 · 🛑 브레이크 · 분위기 · 흔들림 손절 확률(pn) · 김프(kpm·kp15) · 15분 움직임÷ATR · 15분 등락 ·
 //     거래 규모(하루 거래대금) · 호가 차이 · 시각(하루 주기 sin·cos)
 //     능형 회귀(숫자마다 표준화 · 강한 규제) → 예측을 실제 xr 에 맞추는 구간 보정(오르기만 · isotonic) · 6시간에 한 번만 다시 배움
-//     배우는 줄 = 점수판 TEAM 줄 · AI 직원이 본 줄만(ai0 뺌) · xr 채점됨 · 최근 30일
+//     배우는 줄 = 점수판 TEAM 줄 · AI 직원이 본 줄만(ai0 뺌) · xr 채점됨 · 최근 30일까지 (점수판 보관 5000줄 → TEAM 줄은 실제로 약 9일)
 //     ※ 직원별 📏 환산은 그 환산표가 같은 xr 로 맞춘 것이라 지난 날짜에 지금 환산표를 쓰면 미래를 엿봄 → 직원 점수는 원래 값 · 환산된 합은 '합계 − 기준'으로 들어감
 //  ② 날짜별 앞으로 걷기 (엿보기 없음): 날짜 d 는 d 시작 1.5시간 전까지 채점된 줄로만 배운 모델로 예측 (회의 때 남긴 ev 가 있으면 그 값 = 실전 예측)
 //     같은 코인 60분 안은 한 번 · 하루 요약 'evDaily' (날짜 다시 안 읽음) · 지금 기준(합계 ≥ 기준) 묶음과 같은 날짜·같은 줄로 짝 비교
-//  ③ ⚙ evGate 자동(기본) / 그림자 / 끔 — 열기 증명 (엄격 · 위험을 늘리는 쪽): 닫힌 날짜 8일↑ · 묶음 30개↑ · 관문 묶음 날짜 평균 > 0 ·
-//     날짜 t ≥ 기준(barCrit p 0.003 · 문턱 4개 중 고르므로 p ÷ 4 · 둘 중 엄격한 쪽) · 승률 ≥ 지금 기준 승률 · 하루 거래 수 ≥ 지금 × 1.5 · 2번 연속
+//  ③ ⚙ evGate 자동(기본) / 그림자 / 끔 — 열기 증명 (엄격 · 위험을 늘리는 쪽 · 닫은 적 있으면 닫은 뒤 날짜로만): 닫힌 날짜 8일↑ · 묶음 30개↑ · 관문 묶음 날짜 평균 > 0 · 새로 들인 것만도 평균 > 0 · 승률 ≥ 지금 ·
+//     날짜 t ≥ 기준(barCrit p 0.003 · 문턱 4개 중 고르므로 p ÷ 4 · 둘 중 엄격한 쪽) · 승률 ≥ 지금 기준 승률 · 하루 거래 수 ≥ 지금 × 1.5 · 같은 문턱으로 2번 연속
 //     열리면: 기대 수익 ≥ 문턱인 후보는 기준 아래여도 회의에 (토론·다인·승우·리스크 팀은 그대로) · 기준을 넘었어도 기대 수익 < 0 이면 보류 (승률 몫)
 //     크기: 연 뒤 5일은 관문으로 들어온 후보 ×0.5 → 연 뒤 평균 > 0 이면 보통 · 아니면 자동으로 닫음. 증명이 한 번이라도 풀리면 닫음
 //  문턱(0 · 0.05 · 0.1 · 0.2%)은 다시 배울 때만 고름: 승률 ≥ 지금 기준 승률인 문턱 중 (평균 × 묶음 수) 가장 큰 것
@@ -19,6 +19,7 @@ import { preds } from './journal.js';
 import { tCrit, clusterRows, numRk } from './numbers.js';
 import { dayT, kstDay, dayAdd, barCrit, BAR } from './scorebar.js';
 import { shakeOf } from './simup.js';
+import { kpMode } from './kimp.js';
 
 const fin = Number.isFinite;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -28,7 +29,7 @@ const dayStart = d => Date.parse(d + 'T00:00:00Z') - 9 * 3600e3;
 const num = v => (v != null && v !== '' && fin(+v) ? +v : null);
 
 // lam: 규제 세기 (표본 수 × lam) · bins·k: 구간 보정 칸 수·당김 · gapH: 앞으로 걷기에서 그날 시작 전 비우는 시간 (xr 60분 채점 + 여유)
-export const EV = { trainDays: 30, retrainH: 6, minTrain: 80, lam: 0.3, lam0: 20, bins: 10, binMin: 20, k: 10, thrs: [0, 0.05, 0.1, 0.2], lo: BAR.lo, hi: BAR.hi, clusterMin: BAR.clusterMin, gapH: 1.5, minDays: 8, minN: 30, looks: 2, volX: 1.5, p: BAR.p, stageDays: 5, stageX: 0.5, keep: 180, waitH: BAR.waitH, everyMin: 10, hist: 30 };
+export const EV = { trainDays: 30, retrainH: 6, minTrain: 80, lam: 0.3, lam0: 20, bins: 10, binMin: 20, k: 10, thrs: [0, 0.05, 0.1, 0.2], lo: BAR.lo, hi: BAR.hi, clusterMin: BAR.clusterMin, gapH: 1.5, minDays: 8, minN: 30, looks: 2, volX: 1.5, p: BAR.p, stageDays: 5, stageX: 0.5, keep: 180, waitH: BAR.waitH, everyMin: 10, hist: 30, dayCap: 3, folds: 3 };
 export const EV_MODES = ['auto', 'shadow', 'off'];
 export const evMode = cfg => (EV_MODES.includes(cfg?.evGate) ? cfg.evGate : 'auto');
 export const DAILY_KEY = 'evDaily', STATE_KEY = 'evGate', MODEL_KEY = 'evModel';
@@ -113,11 +114,9 @@ export function isoApply(iso, v) {
   for (let i = 1; i < iso.length; i++) if (v <= iso[i][0]) { const [x0, y0] = iso[i - 1], [x1, y1] = iso[i]; return x1 > x0 ? y0 + (y1 - y0) * (v - x0) / (x1 - x0) : y1; }
   return iso.at(-1)[1];
 }
-// 배우기 (순수): rows [{ x, y }] → 모델 | null
-export function evTrain(rows) {
-  const R = (rows || []).filter(r => r && r.x && fin(r.y)), n = R.length;
-  if (n < EV.minTrain) return null;
-  const mu = new Array(F).fill(0), sd = new Array(F).fill(0); let ym = 0;
+// 능형 회귀 하나 (순수): R [{ x, y }] → { n, b, mu, sd, w } (반올림 전)
+function ridge(R) {
+  const n = R.length, mu = new Array(F).fill(0), sd = new Array(F).fill(0); let ym = 0;
   for (const r of R) { ym += r.y; for (let j = 0; j < F; j++) mu[j] += r.x[j]; }
   ym /= n; for (let j = 0; j < F; j++) mu[j] /= n;
   for (const r of R) for (let j = 0; j < F; j++) sd[j] += (r.x[j] - mu[j]) ** 2;
@@ -132,13 +131,31 @@ export function evTrain(rows) {
   const lam = EV.lam * n + EV.lam0;
   for (let a = 0; a < k; a++) { A[a][a] += lam; for (let c = 0; c < a; c++) A[a][c] = A[c][a]; }
   const wk = k ? solve(A, b) : [], w = new Array(F).fill(0); use.forEach((j, a) => { w[j] = wk[a]; });
-  const m = { v: 1, n, b: ym, mu: mu.map(v => rnd(v, 5)), sd: sd.map(v => rnd(v, 5)), w: w.map(v => rnd(v, 6)) };
-  const px = R.map(r => lin(m, r.x));
-  m.iso = isoFit(px, R.map(r => r.y));
+  return { n, b: ym, mu, sd, w };
+}
+// 배우기 (순수): rows [{ x, y }] (시각 순) → 모델 | null · drop: 0 으로 둘 숫자 이름 (예: 김프 끔 → KPM·KP15)
+//  구간 보정은 '배운 줄 밖' 예측으로 맞춤 (시각 순 3토막 · 토막마다 나머지로 배운 모델의 예측) → 끝 구간(관문 'in'·'hold' 를 가르는 곳)이 낙관적으로 안 나옴
+export function evTrain(rows, { drop = [] } = {}) {
+  const dj = (drop || []).map(k => FEATS.indexOf(k)).filter(j => j >= 0);
+  const R = (rows || []).filter(r => r && r.x && fin(r.y)).map(r => (dj.length ? { ...r, x: (() => { const x = Float64Array.from(r.x); for (const j of dj) x[j] = 0; return x; })() } : r)), n = R.length;
+  if (n < EV.minTrain) return null;
+  const f = ridge(R), m = { v: 2, n, b: f.b, mu: f.mu.map(v => rnd(v, 5)), sd: f.sd.map(v => rnd(v, 5)), w: f.w.map(v => rnd(v, 6)), ...(dj.length ? { drop: drop.filter(k => FEATS.includes(k)) } : {}) };
+  const K = EV.folds, px = new Array(n);
+  let oof = K >= 2;
+  for (let q = 0; q < K && oof; q++) {
+    const a = Math.floor(q * n / K), z = Math.floor((q + 1) * n / K), tr = R.slice(0, a).concat(R.slice(z));
+    if (tr.length < EV.minTrain / 2) { oof = false; break; }
+    const mf = ridge(tr); for (let j = a; j < z; j++) px[j] = lin(mf, R[j].x);
+  }
+  m.iso = isoFit(oof ? px : R.map(r => lin(m, r.x)), R.map(r => r.y));
   return m;
 }
 // 예측 (순수): 모델 · 숫자 배열 → 기대 수익 % (비용 뺌)
-export const evPredict = (m, x) => (m && Array.isArray(m.w) && m.w.length === F && x ? r3(isoApply(m.iso, lin(m, x))) : null);
+export const evPredict = (m, x) => {
+  if (!(m && Array.isArray(m.w) && m.w.length === F && x)) return null;
+  if (Array.isArray(m.drop) && m.drop.length) { x = Float64Array.from(x); for (const k of m.drop) { const j = FEATS.indexOf(k); if (j >= 0) x[j] = 0; } } // 배울 때 0 으로 둔 숫자는 예측 때도 0
+  return r3(isoApply(m.iso, lin(m, x)));
+};
 // 날짜 d 에 쓸 모델: d 시작 gapH 전까지 채점된 줄 (최근 trainDays 일) 로만 (엿보기 없음)
 export function trainBefore(rows, d) {
   const end = dayStart(d) - EV.gapH * 3600e3, from = dayStart(d) - EV.trainDays * 86400e3;
@@ -150,13 +167,13 @@ const add4 = (c, y) => { c[0]++; c[1] = rnd(c[1] + y, 4); c[2] = rnd(c[2] + y * 
 const thrKey = th => String(th);
 // 관문 묶음 (문턱 th): 기대 ≥ th · 또는 기준을 넘었고 기대 ≥ 0 (기준 넘은 후보 중 기대 < 0 만 보류)
 export const gateIn = (ev, pass, th) => fin(ev) && (ev >= th || (pass && ev >= 0));
-// 그날 줄(y 있음 · ev 있음) → { b: 지금 기준, g: { 문턱: [...] }, h: 기준 넘었지만 기대 < 0 (보류될 것), e: 순수 기대 ≥ 문턱, lv, wf }
+// 그날 줄(y 있음 · ev 있음) → { b: 지금 기준, g: { 문턱: [...] }, a: { 문턱: 새로 들인 것만 (기준 아래 · 기대 ≥ 문턱) }, h: 기준 넘었지만 기대 < 0 (보류될 것), e: 순수 기대 ≥ 문턱, lv, wf }
 export function summarizeEvDay(rows) {
   const R = (rows || []).filter(r => fin(r.y) && fin(r.ev)); if (!R.length) return null;
   const cl = sel => { const c = [0, 0, 0, 0]; for (const r of clusterRows(R.filter(sel), EV.clusterMin)) add4(c, r.y); return c; };
-  const g = {}, e = {};
-  for (const th of EV.thrs) { g[thrKey(th)] = cl(r => gateIn(r.ev, r.pass, th)); e[thrKey(th)] = cl(r => r.ev >= th); }
-  return { b: cl(r => r.pass), g, e, h: cl(r => r.pass && r.ev < 0), lv: R.filter(r => r.live).length, wf: R.filter(r => !r.live).length };
+  const g = {}, e = {}, a = {};
+  for (const th of EV.thrs) { g[thrKey(th)] = cl(r => gateIn(r.ev, r.pass, th)); e[thrKey(th)] = cl(r => r.ev >= th); a[thrKey(th)] = cl(r => !r.pass && r.ev >= th); }
+  return { b: cl(r => r.pass), g, a, e, h: cl(r => r.pass && r.ev < 0), lv: R.filter(r => r.live).length, wf: R.filter(r => !r.live).length };
 }
 // 날짜 하나 앞으로 걷기 (순수): 회의 때 남긴 ev 가 있으면 그 값 (실전) · 없으면 그날 전 줄로 배운 모델
 export function evDay(rows, d, memo = null) {
@@ -171,7 +188,7 @@ export function evDay(rows, d, memo = null) {
 }
 const goodRec = x => x && typeof x.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.d) && x.r && typeof x.r === 'object';
 // 닫힌 날 채우기 (순수 · 날짜 다시 안 읽음 · 채점 중이면 그날에서 멈춤): 처음엔 기록의 가장 오래된 날 건너뜀 (보관 정리로 잘렸을 수 있음)
-export function rollEv(list, days = [], last = null, now = Date.now(), { skipFirst = true } = {}) {
+export function rollEv(list, days = [], last = null, now = Date.now(), { skipFirst = true, maxDays = Infinity } = {}) {
   const rows = evRows(list), today = kstDay(now), ks = [...new Set(rows.map(r => r.d))].sort();
   const out = (days || []).filter(goodRec).sort((a, b) => (a.d < b.d ? -1 : 1)).filter((x, i, a) => !i || a[i - 1].d !== x.d);
   let L = typeof last === 'string' ? last : null, stop = null;
@@ -180,17 +197,18 @@ export function rollEv(list, days = [], last = null, now = Date.now(), { skipFir
     L = skipFirst ? (ks[0] < today ? ks[0] : dayAdd(today, -1)) : dayAdd(ks[0], -1);
     if (out.length && out.at(-1).d > L) L = out.at(-1).d;
   }
-  const added = [];
+  const added = []; let capped = false;
   for (const d of ks) {
     if (d <= L || d >= today) continue;
+    if (added.length >= maxDays) { capped = true; break; } // 나머지는 다음 틱에
     const end = dayStart(d) + 86400e3;
     if (now < end || (rows.some(r => r.d === d && r.pend) && now < end + EV.waitH * 3600e3)) { stop = d; break; }
     const r = evDay(rows, d);
     if (r) { out.push({ d, r }); added.push(d); }
     L = d;
   }
-  if (!stop) { const y = dayAdd(today, -1); if (y > L) L = y; }
-  return { days: out.slice(-EV.keep), last: L, added, stop };
+  if (!stop && !capped) { const y = dayAdd(today, -1); if (y > L) L = y; }
+  return { days: out.slice(-EV.keep), last: L, added, stop, capped };
 }
 // 앞으로 걷기 전체 (순수 · 시험·카드용): 모든 닫힌 날짜
 export const evWalk = (list, now = Date.now()) => rollEv(list, [], null, now, { skipFirst: false }).days;
@@ -206,7 +224,7 @@ const pool = (recs, pick, from = null) => {
 export function evTable(recs, from = null) {
   const R = (recs || []).filter(x => goodRec(x) && (!from || x.d > from)), D = R.length;
   const per = P => ({ ...P, perDay: D ? rnd(P.n / D, 2) : null });
-  return { D, bar: per(pool(R, r => r.b)), hold: per(pool(R, r => r.h)), rows: EV.thrs.map(th => ({ th, ...per(pool(R, r => r.g?.[thrKey(th)])), pure: per(pool(R, r => r.e?.[thrKey(th)])) })) };
+  return { D, bar: per(pool(R, r => r.b)), hold: per(pool(R, r => r.h)), rows: EV.thrs.map(th => ({ th, ...per(pool(R, r => r.g?.[thrKey(th)])), add: per(pool(R, r => r.a?.[thrKey(th)])), pure: per(pool(R, r => r.e?.[thrKey(th)])) })) };
 }
 // 문턱 고르기 (다시 배울 때만): 승률 ≥ 지금 기준 승률인 문턱 중 합(평균 × 묶음 수)이 가장 큰 것 (하루 거래 수 ×1.5 도 맞는 문턱 먼저) · 없으면 null
 export function chooseThr(recs) {
@@ -220,18 +238,24 @@ export function evProof(recs, th, from = null) {
   const T = evTable(recs, from), G = T.rows.find(r => r.th === th) || { n: 0, B: 0 }, Bb = T.bar, crit = r2(evCrit(G.B));
   const vol = Bb.n > 0 ? G.n >= EV.volX * Bb.n : G.n >= EV.minN, win = G.win != null && (Bb.win == null || G.win >= Bb.win);
   const enough = T.D >= EV.minDays && G.n >= EV.minN;
-  return { D: T.D, n: G.n, B: G.B, mean: G.mean, t: G.t, win: G.win, winB: Bb.win, perDay: G.perDay, perDayB: Bb.perDay, nB: Bb.n, crit, vol, winOk: win, enough, ok: enough && G.mean > 0 && G.t != null && G.t >= crit && win && vol };
+  // 새로 들인 후보(기준 아래 · 기대 ≥ 문턱)만 따로: 날짜 평균 > 0 · 승률 ≥ 지금 기준 승률 (보류로 묶음 평균을 끌어올려 지는 새 후보를 가리지 않게)
+  const Ad = G.add || { n: 0 }, addOk = Ad.n > 0 && Ad.mean != null && Ad.mean > 0 && Ad.win != null && (Bb.win == null || Ad.win >= Bb.win);
+  return { D: T.D, n: G.n, B: G.B, mean: G.mean, t: G.t, win: G.win, winB: Bb.win, perDay: G.perDay, perDayB: Bb.perDay, nB: Bb.n, crit, vol, winOk: win, enough, addN: Ad.n, addM: Ad.mean ?? null, addWin: Ad.win ?? null, addOk, ok: enough && G.mean > 0 && G.t != null && G.t >= crit && win && vol && addOk };
 }
 // 하루 한 번 (순수): { s, change } · 새 날짜가 없으면 확인으로 안 셈
-export function evStep(s0, recs, th, now = Date.now()) {
+//  cut: 마지막으로 닫은 날 → 다시 열기·열린 동안 검사는 그 뒤 날짜로만 (닫은 뒤 옛 날짜 증명으로 바로 다시 열리는 고리 방지)
+//  up: 같은 문턱으로 2번 연속일 때만 (문턱이 바뀌면 처음부터) · mode: 연 때의 ⚙ (그림자에서 열렸으면 자동으로 바꿀 때 시험 기간부터 다시)
+export function evStep(s0, recs, th, now = Date.now(), mode = 'auto') {
   const s = { open: false, full: false, up: 0, seen: null, ...(s0 && typeof s0 === 'object' ? s0 : {}) }, ld = recs?.length ? recs.at(-1).d : null;
   if (!ld || (s.seen && ld <= s.seen)) return { s, change: null };
   s.seen = ld;
+  evSync(s, mode, ld);
   if (s.open && fin(s.th)) th = s.th; // 열린 동안은 연 때 문턱으로 검사 (다시 고른 문턱은 닫힌 뒤부터)
-  const okTh = fin(th) && EV.thrs.includes(th), T = okTh ? evProof(recs, th) : { ok: false, D: (recs || []).length };
-  s.look = { day: kstDay(now), th: okTh ? th : null, D: T.D, n: T.n, B: T.B, m: T.mean, t: T.t, crit: T.crit, win: T.win, winB: T.winB, perDay: T.perDay, perDayB: T.perDayB, ok: !!T.ok };
+  const prevTh = s.look ? s.look.th : null, okTh = fin(th) && EV.thrs.includes(th), T = okTh ? evProof(recs, th, s.cut || null) : { ok: false, D: (recs || []).length };
+  s.look = { day: kstDay(now), th: okTh ? th : null, D: T.D, n: T.n, B: T.B, m: T.mean, t: T.t, crit: T.crit, win: T.win, winB: T.winB, perDay: T.perDay, perDayB: T.perDayB, addN: T.addN, addM: T.addM, addWin: T.addWin, ok: !!T.ok };
   let change = null;
   if (!s.open) {
+    if (prevTh !== (okTh ? th : null)) s.up = 0; // 문턱이 바뀌면 처음부터 (다른 문턱 두 번은 2번 연속이 아님)
     s.up = T.ok ? Math.min(EV.looks, (s.up || 0) + 1) : 0;
     if (s.up >= EV.looks) change = { kind: 'open', th, D: T.D, n: T.n, m: T.mean, t: T.t, crit: T.crit, win: T.win, winB: T.winB, perDay: T.perDay, perDayB: T.perDayB };
   } else {
@@ -240,13 +264,21 @@ export function evStep(s0, recs, th, now = Date.now()) {
     if (!T.ok) change = { kind: 'close', why: 'proof', th, D: T.D, n: T.n, m: T.mean, t: T.t, crit: T.crit, win: T.win, winB: T.winB };
     else if (!s.full && A.D >= EV.stageDays) change = A.mean != null && A.mean > 0 ? { kind: 'full', D: A.D, n: A.n, m: A.mean } : { kind: 'close', why: 'probation', D: A.D, n: A.n, m: A.mean };
   }
-  if (change?.kind === 'open') Object.assign(s, { open: true, full: false, up: 0, from: ld, th, at: now });
-  else if (change?.kind === 'close') Object.assign(s, { open: false, full: false, up: 0, from: ld, at: now });
+  if (change?.kind === 'open') Object.assign(s, { open: true, full: false, up: 0, from: ld, th, at: now, mode });
+  else if (change?.kind === 'close') Object.assign(s, { open: false, full: false, up: 0, from: ld, cut: ld, at: now });
   else if (change?.kind === 'full') s.full = true;
   return { s, change };
 }
+// ⚙ 바뀜 맞추기 (s 를 고침 · 바뀌었으면 true): 그림자(또는 다른 ⚙)에서 열린 관문을 자동으로 바꾸면 그날부터 시험 기간 (×0.5 · 연 뒤 5일 다시)
+export function evSync(s, mode, ld) {
+  if (!s?.open) return false;
+  if (mode === 'auto' && s.mode !== 'auto') { Object.assign(s, { mode: 'auto', full: false, ...(ld ? { from: ld } : {}) }); return true; }
+  if (mode !== 'auto' && s.mode !== mode) { s.mode = mode; return true; }
+  return false;
+}
 // 크기: 연 뒤 첫 5일(시험 기간)은 관문으로 들어온 후보 ×0.5
 export const evSizeOf = s => (s?.open && !s.full ? EV.stageX : 1);
+const liveOpen = (mode, g) => mode === 'auto' && g?.open === true && g.mode === 'auto'; // 자동에서 열렸거나 자동으로 바꿔 시험 기간을 다시 시작한 관문만
 // 회의 판정 (순수): 기대 수익 · 기준 통과 · 열림 → 'in'(기준 아래지만 들임) | 'hold'(기준 넘었지만 보류) | null
 export function evAct(ev, pass, th, open) {
   if (!open || !fin(ev) || !fin(th)) return null;
@@ -259,12 +291,13 @@ export const evDaily = () => { try { const a = load(DAILY_KEY, []); return Array
 export const evState = () => { try { const s = load(STATE_KEY, null); return s && typeof s === 'object' && !Array.isArray(s) ? s : {}; } catch { return {}; } };
 export const evModel = () => { try { const m = load(MODEL_KEY, null); return m && Array.isArray(m.w) && m.w.length === F ? m : null; } catch { return null; } };
 // 다시 배울 때인가 (6시간에 한 번)
-export const evDue = (m, now = Date.now()) => !m || !fin(m.at) || now - m.at >= EV.retrainH * 3600e3 || now < m.at;
+export const evDue = (m, now = Date.now(), kp = null) => !m || !fin(m.at) || now - m.at >= EV.retrainH * 3600e3 || now < m.at || (kp != null && (m.kp ?? 1) !== kp);
+const KP_F = ['KPM', 'KP15']; // 🌏 김프 끔 → 회의 줄에 김프 숫자가 없음 → 배울 때도 0 (배운 줄·회의 줄이 같은 모양)
 // 다시 배우기 (순수): 최근 30일 채점된 줄 → 모델 + 문턱
-export function evRetrain(list, recs, now = Date.now()) {
+export function evRetrain(list, recs, now = Date.now(), { kp = 1 } = {}) {
   const rows = evRows(list).filter(r => fin(r.y) && r.t >= now - EV.trainDays * 86400e3 && r.t <= now);
-  const m = evTrain(rows), th = chooseThr(recs);
-  return m ? { ...m, at: now, th, days: new Set(rows.map(r => r.d)).size } : { at: now, none: true, n: rows.length, th };
+  const m = evTrain(rows, { drop: kp ? [] : KP_F }), th = chooseThr(recs);
+  return m ? { ...m, at: now, th, kp, days: new Set(rows.map(r => r.d)).size } : { at: now, none: true, n: rows.length, th, kp };
 }
 // 엔진 틱 (10분마다): 6시간마다 다시 배움 · 하루 한 번 날짜 닫기 + 증명 → { trained, added, changes } | null
 export function evTick(cfg, now = Date.now(), { list = null } = {}) {
@@ -273,19 +306,20 @@ export function evTick(cfg, now = Date.now(), { list = null } = {}) {
   if (!list && storeIssue.bad?.preds) return null; // 🛡 점수판 기록이 깨진 동안은 안 배우고 날짜도 안 닫음
   const L = list || preds();
   let changed = false, trained = false, R = null;
+  if (st.g?.open && evSync(st.g, mode, st.last || null)) changed = true; // ⚙ 그림자 → 자동: 시험 기간부터 다시 (다음 날짜 확인을 안 기다림)
   if (st.chk !== today || st.v !== 1) {
-    R = rollEv(L, evDaily(), st.last, now);
+    R = rollEv(L, evDaily(), st.last, now, { maxDays: EV.dayCap }); // 처음·밀린 날은 한 번에 3일까지 (폰 화면 안 멈추게 · 다음 10분에 이어서)
     if (R.added.length) save(DAILY_KEY, R.days);
     st.v = 1; st.last = R.last;
     changed = true;
   }
   const recs = R ? R.days : evDaily();
-  const m0 = load(MODEL_KEY, null);
-  if (evDue(m0, now)) { const m = evRetrain(L, recs, now); save(MODEL_KEY, m); trained = true; }
+  const m0 = load(MODEL_KEY, null), kp = kpMode(cfg) === 'off' ? 0 : 1;
+  if (evDue(m0, now, kp)) { const m = evRetrain(L, recs, now, { kp }); save(MODEL_KEY, m); trained = true; }
   const changes = [];
   if (R && !(R.last == null || R.last < dayAdd(today, -1))) {
     const th = (trained ? load(MODEL_KEY, null) : m0)?.th;
-    const { s, change } = evStep(st.g, recs, fin(th) ? th : null, now);
+    const { s, change } = evStep(st.g, recs, fin(th) ? th : null, now, mode);
     st.g = s;
     if (change) { changes.push({ ...change, mode }); st.hist = [{ at: now, day: today, ...change, mode }, ...(st.hist || [])].slice(0, EV.hist); }
     st.chk = today;
@@ -298,14 +332,15 @@ export function evTick(cfg, now = Date.now(), { list = null } = {}) {
 // 회의 중 후보 하나 → 점수판 줄과 같은 모양 (그 자리에서 숫자만)
 export function liveRow(b, pick, { need, needBase, btc15 = null, now = Date.now() } = {}) {
   let rk = {};
-  try { rk = numRk(pick || {}, { btc15 }); } catch { rk = {}; }
+  // 엔진 기록과 같게: 점수판 후보에 rk 가 있을 때만 (스캘핑) · 그 값 + 빈 칸만 숫자표로 (엔진 rkPlus 와 같은 순서) → 스윙 회의는 배운 줄처럼 0
+  try { rk = b?.rk ? { ...b.rk, ...numRk(pick || {}, { btc15: b.rk.btc ?? btc15 }, b.rk) } : {}; } catch { rk = {}; }
   const pn = (() => { try { return shakeOf(pick?.sim); } catch { return null; } })(), v = pick?.ticker?.value24hKRW;
   return { at: new Date(now).toISOString(), parts: b.parts, total: b.total, t0: b.t0, knn: b.knn, need, needBase, rk, ...(fin(pn) ? { pn } : {}), ...(fin(+v) && v > 0 ? { v24: v / 1e8 } : {}) };
 }
 // 회의 점수판 → Map(코인 → { ev, w(관문이라면 삼), act }) · 모델이 없거나 ⚙ 끔이면 null
 export function evBoard(cfg, board, picks, { regime, need, needBase, btc15 = null, now = Date.now(), m = evModel(), st = evState() } = {}) {
   const mode = evMode(cfg); if (mode === 'off' || !m || m.none) return null;
-  const th = fin(m.th) ? m.th : EV.thrs[1], open = mode === 'auto' && st.g?.open === true, out = new Map();
+  const th = fin(m.th) ? m.th : EV.thrs[1], open = liveOpen(mode, st.g), out = new Map();
   for (const b of board || []) {
     if (!b || b.ai0 || b.pre) continue;
     const ev = evPredict(m, featOf(liveRow(b, (picks || []).find(p => p.market === b.market), { need, needBase, btc15, now })));
@@ -350,12 +385,12 @@ export function evCard(cfg = {}, now = Date.now()) {
   if (mode === 'off') return '<p class="empty">⚙ 끔: 예전 기준 점수(더하기 점수 ≥ 1·1.5·2점)만 써요. 기록·계산도 안 해요.</p>';
   const st = evState(), s = st.g || {}, m = evModel(), recs = evDaily(), T = evTable(recs), th = fin(s.th) && s.open ? s.th : m?.th ?? null;
   const tr = (ko, P, on) => `<tr${on ? ' class="on"' : ''}><td>${esc(ko)}</td><td>${P.perDay ?? '—'}</td><td>${P.win != null ? `${P.win}%` : '—'}</td><td class="${P.mean > 0 ? 'up' : P.mean < 0 ? 'down' : ''}">${pc(P.mean)}</td><td>${P.B >= 2 ? sgn(P.t) : '—'}</td></tr>`;
-  const P = th != null ? evProof(recs, th) : null;
-  const need = P ? [`날짜 ${P.D}/${EV.minDays}`, `묶음 ${P.n}/${EV.minN}`, `평균 ${pc(P.mean)} (> 0)`, `t ${sgn(P.t)} / ${P.crit}`, `승률 ${P.win ?? '—'}% vs ${P.winB ?? '—'}%`, `하루 ${P.perDay ?? '—'} vs ${P.perDayB ?? '—'}×${EV.volX}`].join(' · ') : '';
+  const P = th != null ? evProof(recs, th, s.cut || null) : null;
+  const need = P ? [`날짜 ${P.D}/${EV.minDays}`, `묶음 ${P.n}/${EV.minN}`, `평균 ${pc(P.mean)} (> 0)`, `t ${sgn(P.t)} / ${P.crit}`, `승률 ${P.win ?? '—'}% vs ${P.winB ?? '—'}%`, `하루 ${P.perDay ?? '—'} vs ${P.perDayB ?? '—'}×${EV.volX}`, `새로 들인 후보 ${P.addN}묶음 평균 ${pc(P.addM)} (> 0) · 승률 ${P.addWin ?? '—'}%`].join(' · ') : '';
   const h = (st.hist || [])[0];
   return `<p><b>상태</b> ${esc(stateKo(mode, s))}${th != null ? ` · 고른 문턱 <b>${th}%</b>` : ''}${m && !m.none ? ` · 모델 ${new Date(m.at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} (${m.n}줄 · ${m.days ?? '—'}일)` : ' · 모델 없음 (채점된 줄 ' + EV.minTrain + '개 필요)'}</p>`
     + `<table class="tbl"><tr><th>앞으로 걷기 (${T.D}일)</th><th>하루 거래</th><th>승률</th><th>평균</th><th>t</th></tr>${tr('지금 기준 (점수 ≥ 기준)', T.bar)}${T.rows.map(r => tr(`기대 수익 ≥ ${r.th}%`, r, r.th === th)).join('')}${tr('보류될 것 (기준 넘음 · 기대 < 0)', T.hold)}</table>`
-    + (need ? `<p class="note">열기 증명: ${esc(need)} · ${EV.looks}번 연속 (지금 ${s.up || 0}/${EV.looks})</p>` : '')
+    + (need ? `<p class="note">${s.open ? `열림 유지 검사 중 (닫은 뒤 날짜로): ${esc(need)} · 연 뒤 ${s.look?.aB ?? 0}일 평균 ${pc(s.look?.aM)}` : `열기 증명${s.cut ? ` (${esc(s.cut)} 닫은 뒤 날짜로만)` : ''}: ${esc(need)} · ${EV.looks}번 연속 (지금 ${s.up || 0}/${EV.looks})`}</p>` : '')
     + (h ? `<p class="note">마지막 변경 ${esc(h.day)}: ${esc(evText(h))}</p>` : '')
     + `<p class="note">'하루 거래'는 회의 후보 기준 (같은 코인 60분 안은 한 번) · 실제 매수는 토론·다인·승우·리스크 팀을 거쳐 더 적어요. 값은 "규칙대로 팔았으면"(비용 뺌). 각 날짜는 그날 전 기록으로만 배운 모델로 예측해요 (엿보기 없음 · 회의 때 남긴 예측이 있으면 그 값). 열리면 기대 ≥ 문턱인 후보는 기준 아래여도 회의에 올리고, 기준을 넘었어도 기대 < 0 이면 보류해요. 처음 ${EV.stageDays}일은 관문 후보 크기 ×${EV.stageX}, 연 뒤 평균이 + 가 아니면 자동으로 닫아요 (AI 0원).</p>`;
 }
@@ -374,5 +409,5 @@ export const methods = {
   evGateFor(snap) {
     return (board, regime, need, needBase) => { try { return evBoard(this.cfg, board, snap?.picks || [], { regime, need, needBase, btc15: this.btc15?.() ?? null }); } catch { return null; } };
   },
-  evSizeX() { try { return evMode(this.cfg) === 'auto' ? evSizeOf(evState().g) : 1; } catch { return 1; } },
+  evSizeX() { try { const g = evState().g; return liveOpen(evMode(this.cfg), g) ? evSizeOf(g) : 1; } catch { return 1; } },
 };

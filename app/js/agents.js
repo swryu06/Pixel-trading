@@ -1005,7 +1005,9 @@ export async function runResearch(llm, ctx, io) {
 
   // 1순위가 떨어지면, 점수 기준을 넘은 다음 순위도 같은 기준으로 심사 (기준은 낮추지 않음, 통과하면 바로 멈춤)
   // 최대 maxReview(1~3)개. 3순위는 하루 AI 예산이 30% 넘게 남았을 때만, 회의가 15분을 넘기면 다음 순위는 안 봄
-  const over = board.filter(b => inMeet(b) || lrOk(b)), cands = over.slice(0, maxReview(ctx.cfg)); // 🎲 기준 바로 아래 후보는 맨 뒤 (2순위부터는 reviewStop 이 멈춤 → 1순위로만)
+  // 🎯 v179: 관문이 열려 있으면 회의 후보(🎲 빼고)를 기대 수익 높은 순으로 (증명한 '기대 높은 후보를 산다'와 실제 순서를 맞춤 · 2순위부터의 경계 규칙은 그대로)
+  const evOrd = a => (evg?.open && a.length > 1 ? a.map((b, i) => [b, i]).sort((x, y) => (Number.isFinite(y[0].ev) ? y[0].ev : -Infinity) - (Number.isFinite(x[0].ev) ? x[0].ev : -Infinity) || x[1] - y[1]).map(x => x[0]) : a);
+  const over = [...evOrd(board.filter(inMeet)), ...board.filter(b => !inMeet(b) && lrOk(b))], cands = over.slice(0, maxReview(ctx.cfg)); // 🎲 기준 바로 아래 후보는 맨 뒤 (2순위부터는 reviewStop 이 멈춤 → 1순위로만)
   if (gOpen && cands.some(inGrayB)) io.say('VIBE', `🌫 ${cands.filter(inGrayB).map(b => `${b.name} ${b.total}점`).join(', ')}: 기준(${need}점) 바로 아래 회색 구간이지만 ${REG[v.regime] || v.regime}에서 증명돼 열려 있어 회의에 넣어요 (사면 크기 ×${GRAY_SIZE} · ⭐ 미만 점수 크기 ×0.5와 겹치면 ×${GRAY_SIZE * 0.5}).`);
   const results = [], t0 = Date.now();
   // 📋 후보별로 왜 안 샀는지 (최근 분석 후보 카드에 표시)
@@ -1013,9 +1015,9 @@ export async function runResearch(llm, ctx, io) {
   for (const [i, c] of cands.entries()) {
     if (i) {
       const stop = reviewStop(i, ctx, Date.now() - t0, c, need);
-      if (stop) { cands.slice(i).forEach(x => { notes[x.market] = `심사 안 함: ${x === c ? stop : `${i + 1}순위에서 멈춤 (${stop})`}`; }); io.say('ZEN', `${i + 1}순위 ${c.name}도 기준을 넘었지만 ${stop}이라 여기서 마칩니다.`); break; }
+      if (stop) { cands.slice(i).forEach(x => { notes[x.market] = `심사 안 함: ${x === c ? stop : `${i + 1}순위에서 멈춤 (${stop})`}`; }); io.say('ZEN', `${i + 1}순위 ${c.name}도 ${evIn(c) ? '🎯 기대 수익 관문 후보지만' : '기준을 넘었지만'} ${stop}이라 여기서 마칩니다.`); break; }
       const f = results[i - 1];
-      io.say('ZEN', `${i}순위 ${f.name}은(는) ${STOP_WHY[f.reason] || '통과하지 못했'}습니다. ${i + 1}순위 ${c.name}도 점수 ${c.total}로 기준(${need}점)을 넘었으니 같은 기준으로 심사합니다.`);
+      io.say('ZEN', `${i}순위 ${f.name}은(는) ${STOP_WHY[f.reason] || '통과하지 못했'}습니다. ${i + 1}순위 ${c.name}${evIn(c) ? `은(는) 점수 ${c.total}로 기준(${need}점) 아래지만 🎯 기대 수익 ${c.ev}% ≥ 문턱 ${evg?.th}%라 같은 심사를 합니다.` : `도 점수 ${c.total}로 기준(${need}점)을 넘었으니 같은 기준으로 심사합니다.`}`);
     }
     io.gather?.(['NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', ...(k ? ['TAPE'] : [])], ['BULL', 'BEAR', 'ZEN']); // 📄 자료 정리 끝 → 토론 팀에게 서류
     const lr = c.total < need && lrOk(c), ei = evIn(c) && !(gOpen && inGrayB(c)); // 🌫 열린 회색 구간이면 회색 길 (×0.5 한 번)

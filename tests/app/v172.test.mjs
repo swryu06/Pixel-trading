@@ -273,7 +273,7 @@ test('① 회의에 올리기: 증명 + ⚙ 자동 + 흔들림 낮음 + 기준�
   assert.equal(U.lowLet({ ...cfg, simLow: 'shadow' }, { market: 'KRW-A', total: 1.2 }, 1.5, snap, on), false);
   // 회의·엔진 연결 (소스): 1순위로만 · 대기 작전 없음 · 크기 ×0.5 한 번
   const AG = read('js/agents.js'), E = read('js/engine.js');
-  assert.match(AG, /const over = board\.filter\(b => inMeet\(b\) \|\| lrOk\(b\)\)/); // v172 합침: 🌫 회색 구간(열림) 먼저 · 아니면 🎲 lr
+  assert.match(AG, /const over = \[\.\.\.evOrd\(board\.filter\(inMeet\)\), \.\.\.board\.filter\(b => !inMeet\(b\) && lrOk\(b\)\)\]/); // 🎯 v179: 회의 후보(관문 열림이면 기대 순) 먼저 · 🎲 lr 은 맨 뒤 // v172 합침: 🌫 회색 구간(열림) 먼저 · 아니면 🎲 lr
   assert.match(AG, /if \(lr && r\) \{ r\.lr = 1; r\.wait = null; \}/);
   assert.match(AG, /if \(c && need != null && c\.total < need \+ CLOSE_MARGIN\)/); // 2순위부터는 기준 위 경계선도 멈춤 → 기준 아래 후보는 1순위로만
   assert.match(E, /if \(res\.lr\) \{ if \(!\(mult < m0\)\) \{ mult \*= 0\.5;/);

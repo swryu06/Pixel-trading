@@ -108,7 +108,7 @@ test('🎯 판정: 열림 + 기준 넘음 + 기대 < 0 → 보류 · 기준 아�
   assert.equal(E.evBoard({}, board, picks, { need: 1.5, needBase: 1.5, m: null }), null);
   const sh = E.evBoard({ evGate: 'shadow' }, board, picks, { need: 1.5, needBase: 1.5, m: { ...m, th: 0.05 }, st: { g: { open: true, th: 0.05 } } });
   assert.equal(sh.open, false); assert.ok(!sh.map.has('KRW-C'), 'ai0 는 예측 안 함'); assert.ok([...sh.map.values()].every(x => x.act === null && Number.isFinite(x.ev)));
-  const au = E.evBoard({}, board, picks, { need: 1.5, needBase: 1.5, m: { ...m, th: 0.05 }, st: { g: { open: true, th: 0.05 } } });
+  const au = E.evBoard({}, board, picks, { need: 1.5, needBase: 1.5, m: { ...m, th: 0.05 }, st: { g: { open: true, th: 0.05, mode: 'auto' } } });
   assert.equal(au.open, true); assert.equal(au.size, E.EV.stageX);
   for (const [k, x] of au.map) assert.equal(x.act, E.evAct(x.ev, k === 'KRW-A', 0.05, true));
 });
@@ -174,7 +174,7 @@ test('🎯 회의: 모두 기준 아래 (예전이면 토론 없이 관망) · �
 });
 
 // ── 열기 · 시험 기간 크기 · 자동 닫기 ────────────────────────────────────────
-const dayRec = (d, b, g) => ({ d, r: { b, g: Object.fromEntries(E.EV.thrs.map(th => [String(th), g])), e: {}, h: [0, 0, 0, 0], lv: 1, wf: 0 } });
+const dayRec = (d, b, g, a = g) => ({ d, r: { b, g: Object.fromEntries(E.EV.thrs.map(th => [String(th), g])), a: Object.fromEntries(E.EV.thrs.map(th => [String(th), a])), e: {}, h: [0, 0, 0, 0], lv: 1, wf: 0 } });
 const dN = k => new Date(Date.parse('2026-11-01T00:00:00Z') + k * 86400e3).toISOString().slice(0, 10);
 // 하루: 기준 묶음 2개 (승률 50% · 평균 0) · 관문 묶음 4개 (평균 m · 승률 75%)
 const good = (k, m = 0.3) => dayRec(dN(k), [2, 0, 1, 1], [4, +(4 * m + (k % 3) * 0.05).toFixed(3), 4 * (m * m + 0.04), 3]);
@@ -198,7 +198,7 @@ test('🎯 시험 기간: 연 뒤 5일 평균 + → 보통 크기 · 아니면 �
   const base = Array.from({ length: 20 }, (_, k) => good(k)), K = base.length;
   let s0 = {}; for (let k = 1; k <= base.length; k++) s0 = E.evStep(s0, base.slice(0, k), 0.05).s;
   assert.equal(s0.open, true); assert.equal(s0.full, true, '20일 기록이면 연 뒤 5일 + 로 이미 보통 크기');
-  const s = { open: true, full: false, up: 0, th: 0.05, from: dN(K - 1), seen: dN(K - 1) }; // 마지막 날 막 열림
+  const s = { open: true, full: false, up: 0, th: 0.05, from: dN(K - 1), seen: dN(K - 1), mode: 'auto' }; // 마지막 날 막 열림
   // (가) 연 뒤 5일 + → 'full'
   let a = { ...s }, ra = [...base];
   for (let k = K; k < K + 5; k++) { ra.push(good(k, 0.2)); const r = E.evStep(a, ra, 0.1); a = r.s; if (k < K + 4) assert.equal(r.change, null, `${k}`); else assert.equal(r.change?.kind, 'full'); }
@@ -222,6 +222,8 @@ test('🎯 배우기 주기: 처음 · 6시간 뒤에만 다시 배움 · 날짜
   const list = world({ days: 14, seed: 21 }), t1 = Date.parse('2026-11-15T03:00:00+09:00') + 16 * 3600e3 + 60e3;
   const a = E.evTick({}, t1, { list });
   assert.equal(a.trained, true); assert.ok(E.evModel()); const at1 = E.evModel().at;
+  assert.ok(a.added.length <= E.EV.dayCap, '한 틱에 날짜 3일까지 (폰 화면 안 멈추게)');
+  for (let i = 1; i < 10; i++) E.evTick({}, t1 + i * 60e3, { list }); // 다음 틱들이 이어서 채움
   assert.ok(E.evDaily().length >= 10, `${E.evDaily().length}`); const n1 = E.evDaily().length;
   const b = E.evTick({}, t1 + 60 * 60e3, { list }); assert.equal(b.trained, false); assert.equal(E.evModel().at, at1);
   const c = E.evTick({}, t1 + 5.9 * 3600e3, { list }); assert.equal(c.trained, false);
@@ -277,4 +279,88 @@ test('🎯 연결: 엔진 ctx.evGate · 점수판 줄 ev·evW·evA · 10분 틱 
   assert.equal(S.DEFAULT_SETTINGS.evGate, 'auto');
   const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v179';$/m); assert.match(sw, /'js\/evgate\.js'/);
   const rd = read('app/README.md'); assert.match(rd, /## 🎯 기대 수익 관문 \(v179\)/); assert.match(rd, /evGate/);
+});
+
+// ── v179 검사 결과 반영 ────────────────────────────────────────────────────
+test('🎯 검사: 시험 기간에 져서 닫히면 닫은 뒤 날짜로만 다시 증명 → 옛 날짜 증명으로 2번 확인 안에 다시 안 열림', () => {
+  const base = Array.from({ length: 20 }, (_, k) => good(k)), K = base.length;
+  let s = { open: true, full: false, up: 0, th: 0.05, from: dN(K - 1), seen: dN(K - 1), mode: 'auto' }, recs = [...base], last = null;
+  for (let k = K; k < K + 5; k++) { recs.push(dayRec(dN(k), [2, 0, 1, 1], [4, -0.04, 0.01, 2])); const r = E.evStep(s, recs, 0.05); s = r.s; last = r.change; }
+  assert.equal(last?.kind, 'close'); assert.equal(s.cut, dN(K + 4));
+  assert.equal(E.evProof(recs, 0.05).ok, true, '전체 날짜로는 아직 증명됨 (예전엔 바로 다시 열림)');
+  const opens = [];
+  for (let k = K + 5; k < K + 5 + 4; k++) { recs.push(good(k)); const r = E.evStep(s, recs, 0.05); s = r.s; if (r.change) opens.push(r.change.kind); }
+  assert.deepEqual(opens, [], '닫은 뒤 4일 (8일 미만) → 안 열림');
+  assert.equal(s.look.D, 4);
+  // 닫은 뒤 새 날짜로 8일↑ + 2번 연속이면 다시 열 수 있음
+  for (let k = K + 9; k < K + 15; k++) { recs.push(good(k)); const r = E.evStep(s, recs, 0.05); s = r.s; if (r.change) opens.push(r.change.kind); }
+  assert.deepEqual(opens, ['open']);
+});
+test('🎯 검사: 새로 들인 후보(기준 아래)가 지면 기준 넘은 줄이 좋아도 안 열림 · 문턱이 바뀌면 2번 연속을 처음부터', () => {
+  // 관문 묶음은 좋음 (평균 +0.3 · 75%) 이지만 새로 들인 것만 보면 −0.05 · 25%
+  const bad = Array.from({ length: 14 }, (_, k) => dayRec(dN(k), [2, 0, 1, 1], [4, +(1.2 + (k % 3) * 0.05).toFixed(3), 0.6, 3], [2, -0.1, 0.02, 0]));
+  let s = {}; for (let k = 1; k <= bad.length; k++) s = E.evStep(s, bad.slice(0, k), 0.05).s;
+  assert.equal(s.open, false); assert.equal(s.look.ok, false); assert.equal(s.look.addN, 28); assert.ok(s.look.addM < 0);
+  const P = E.evProof(bad, 0.05); assert.equal(P.addOk, false); assert.ok(P.mean > 0 && P.t >= P.crit && P.vol && P.winOk, '묶음 전체로는 통과');
+  assert.match(E.evTable(bad).rows[1].add.mean + '', /^-/);
+  // 문턱: 0.05 로 1번 통과 → 다음 확인에서 0.1 로 통과 → 열지 않음 (up 1 부터 다시)
+  const recs = Array.from({ length: 9 }, (_, k) => good(k));
+  let t = E.evStep({}, recs.slice(0, 8), 0.05).s; assert.equal(t.up, 1);
+  const r = E.evStep(t, recs, 0.1); assert.equal(r.change, null); assert.equal(r.s.up, 1);
+  assert.equal(E.evStep(r.s, [...recs, good(9)], 0.1).change?.kind, 'open');
+});
+test('🎯 검사: 그림자에서 열린 뒤 ⚙ 자동으로 → 바로 큰 크기로 안 삼 · 시험 기간(×0.5)부터 다시 · 틱이 맞추기 전엔 관문 안 씀', () => {
+  const recs = Array.from({ length: 9 }, (_, k) => good(k));
+  let s = {}; for (let k = 8; k <= 9; k++) s = E.evStep(s, recs.slice(0, k), 0.05, Date.now(), 'shadow').s;
+  assert.equal(s.open, true); assert.equal(s.mode, 'shadow');
+  for (let k = 9; k < 15; k++) { recs.push(good(k)); s = E.evStep(s, recs, 0.05, Date.now(), 'shadow').s; }
+  assert.equal(s.full, true, '그림자에서 6일 → 시험 기간 끝남');
+  mem.clear(); S.save(E.STATE_KEY, { g: s });
+  const eng = { cfg: { evGate: 'auto' } };
+  assert.equal(E.methods.evSizeX.call(eng), 1, '맞추기 전 (관문 안 씀 → 관문 크기 아님)');
+  const m = E.evTrain(E.evRows(world({ days: 10, sig: 0.5, seed: 11 })));
+  const board = [{ market: 'KRW-A', total: 0.2, parts: {} }], picks = [{ market: 'KRW-A', ticker: {} }];
+  assert.equal(E.evBoard({}, board, picks, { need: 1.5, needBase: 1.5, m: { ...m, th: 0.05 }, st: { g: s } }).open, false, '그림자에서 연 상태는 자동이어도 바로 안 씀');
+  const s2 = { ...s }; assert.equal(E.evSync(s2, 'auto', dN(14)), true);
+  assert.equal(s2.full, false); assert.equal(s2.from, dN(14)); assert.equal(E.evSizeOf(s2), 0.5);
+  assert.equal(E.evBoard({}, board, picks, { need: 1.5, needBase: 1.5, m: { ...m, th: 0.05 }, st: { g: s2 } }).open, true);
+  // 엔진 틱도 맞춤 (다음 날짜를 안 기다림)
+  mem.clear(); S.save(E.STATE_KEY, { g: s, last: dN(14), chk: E.evState().chk });
+  const t = Date.parse('2026-11-16T12:00:00+09:00'); E.evTick({}, t, { list: [] });
+  const g = E.evState().g; assert.equal(g.mode, 'auto'); assert.equal(g.full, false); assert.equal(E.methods.evSizeX.call(eng), 0.5);
+});
+test('🎯 검사: 회의 줄 숫자는 엔진 기록과 같은 모양 (rk 없는 스윙 후보는 김프·15분 숫자 0) · 김프 끔 → 배울 때도 0', () => {
+  const pick = { market: 'KRW-A', ticker: { value24hKRW: 1e10 }, kp: { pm: 3, dm15: 1 }, sf: { ret15m: 2, m5: { atrPct: 0.5 } }, book: { spreadPct: 0.3 } };
+  const x0 = E.featOf(E.liveRow({ total: 1, parts: {} }, pick, { need: 1.5, needBase: 1.5 })), J = k => E.FEATS.indexOf(k);
+  for (const k of ['KPM', 'KP15', 'AM', 'R15', 'SPR']) assert.equal(x0[J(k)], 0, k);
+  const x1 = E.featOf(E.liveRow({ total: 1, parts: {}, rk: { r15: 1.5 } }, pick, { need: 1.5, needBase: 1.5 }));
+  assert.equal(x1[J('KPM')], 3); assert.equal(x1[J('R15')], 1.5, '점수판 rk 값이 먼저');
+  const list = world({ days: 12, sig: 0.5, seed: 41 });
+  const nw = Date.parse('2026-11-14T12:00:00+09:00'), on = E.evRetrain(list, [], nw), off = E.evRetrain(list, [], nw, { kp: 0 });
+  assert.notEqual(on.w[J('KPM')], 0); assert.equal(off.w[J('KPM')], 0); assert.equal(off.w[J('KP15')], 0); assert.deepEqual(off.drop, ['KPM', 'KP15']); assert.equal(off.kp, 0);
+  const xr = E.featOf(list[0]); assert.equal(E.evPredict(off, xr), E.evPredict(off, Float64Array.from(xr, (v, j) => (j === J('KPM') || j === J('KP15') ? 0 : v))));
+  assert.ok(E.evDue({ at: NOW, kp: 1 }, NOW + 60e3, 0), '김프 켜기·끄기가 바뀌면 바로 다시 배움'); assert.ok(!E.evDue({ at: NOW, kp: 0 }, NOW + 60e3, 0));
+});
+test('🎯 검사: 구간 보정은 배운 줄 밖 예측으로 (신호 없는 세계에서 위 끝이 덜 낙관적) · 밀린 날짜는 한 번에 3일', () => {
+  const rows = E.evRows(world({ days: 10, perDay: 40, sig: 0, seed: 51 })).filter(r => Number.isFinite(r.y));
+  const m = E.evTrain(rows); assert.equal(m.v, 2); assert.ok(m.iso.length >= 2);
+  const fo = E.EV.folds; E.EV.folds = 0; const mi = E.evTrain(rows); E.EV.folds = fo;
+  assert.ok(m.iso.at(-1)[1] <= mi.iso.at(-1)[1] + 1e-9, `${m.iso.at(-1)[1]} vs ${mi.iso.at(-1)[1]}`);
+  const list = world({ days: 14, seed: 21 }), now = Date.parse('2026-11-15T20:00:00+09:00');
+  const R1 = E.rollEv(list, [], null, now, { maxDays: 3 }); assert.equal(R1.added.length, 3); assert.equal(R1.capped, true);
+  const R2 = E.rollEv(list, R1.days, R1.last, now, { maxDays: 3 }); assert.equal(R2.added[0] > R1.added.at(-1), true);
+  const all = E.rollEv(list, [], null, now); let d = R1, k = 0; while (d.capped && k++ < 20) d = E.rollEv(list, d.days, d.last, now, { maxDays: 3 });
+  assert.deepEqual(d.days.map(x => x.d), all.days.map(x => x.d)); assert.equal(d.last, all.last);
+});
+test('🎯 검사: 관문이 열려 있으면 회의 후보를 기대 수익 순으로 · 2순위 관문 후보 말은 "기준 아래지만"', async () => {
+  const W0 = Object.fromEntries(['TARO', 'DIANA', 'NOVA', 'LEVI', 'VIBE', 'TAPE'].map(a => [a, { n: 20, w: 0 }]));
+  mem.clear();
+  // 둘 다 기준 아래 · 관문 후보 · 2등(비비)이 기대 수익이 더 높음 → 비비 먼저 심사
+  const llm = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], ACE: [{ ...BUY }] }, PICKS), o = io();
+  const r = await runResearch(llm, ctx({ weights: W0, evGate: fakeGate({ 'KRW-AAA': { ev: 0.1, act: 'in' }, 'KRW-BBB': { ev: 0.4, act: 'in' } }) }), o);
+  assert.equal(r.market, 'KRW-BBB'); assert.equal(r.decision, 'BUY');
+  // 그림자(열림 아님)면 순서 그대로 (점수 순)
+  const src = read('app/js/agents.js');
+  assert.match(src, /const evOrd = a => \(evg\?\.open && a\.length > 1/);
+  assert.match(src, /\$\{evIn\(c\) \? `은\(는\) 점수 \$\{c\.total\}로 기준\(\$\{need\}점\) 아래지만 🎯 기대 수익/);
 });
