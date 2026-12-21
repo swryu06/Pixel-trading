@@ -677,7 +677,7 @@ export async function runResearch(llm, ctx, io) {
     return { s, nd, q: [+(+(p.q ?? 0)).toFixed(3), QW], ...(e != null ? { kn: [e, KW] } : {}), sq: sqB(p), ch: chB(p) };
   } catch { return null; } };
   const calc = Object.fromEntries(ctx.snap.picks.map(p => [p.market, calcOf(p)]).filter(([, c]) => c));
-  const vr = v.reused ? { r: 1, ago: Number.isFinite(v.ago) ? v.ago : null } : null;
+  const vr = pr ? { r: 1, ago: null } : v.reused ? { r: 1, ago: Number.isFinite(v.ago) ? v.ago : null } : null; // 재회의(pr)는 앞 회의 판단 재사용 → '♻ 아까'
   const top = board[0];
   // 🔢 민재 코드 점수 그림자 (승격 전): 점수판엔 안 넣고 기록만 (성적표 '민재(코드)' 적중률 · 📈 같은 회의 짝 비교로 AI 민재와 비교)
   if (tc && taroR && !tu) { const nt = analystNote(ctx, taroR, '차트로 본 코인별 점수'); note('TARO', { ...nt, sections: [...nt.sections, ...calcSections(ctx, tc, '🔢 코드 그림자 점수 (점수판엔 안 넣음, 적중률 비교용)')] }); }

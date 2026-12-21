@@ -302,7 +302,7 @@ test('🛑 하루 틱(저장소): 요약 채우고 하루 한 번만 확인 · 2
     assert.equal(SB.brakeOf(cfg).risk_on, undefined);
     // 📸 줄 · 카드
     const kit = Object.fromEntries(kitRows(cfg, { today: '2026-11-12' }).map(x => [x[3], x]));
-    assert.match(kit.passbrake[1], /위험 회피 \+0\.5/); assert.match(kit.passbrake[2], /2026-11-12 확인 · 통과 구간 10일 −/);
+    assert.match(kit.passbrake[1], /위험 회피 \+0\.5/); assert.match(kit.passbrake[2], /2026-11-12 확인 · 위험 회피 통과 구간 10일 −/);
     assert.ok(kit.barcheck && !bad.test(kit.barcheck.join(' ')), String(kit.barcheck));
     const card = SB.barCard(S.load('preds', []), cfg, ms('2026-11-12', 9));
     for (const k of ['하루 요약 10/180일', '위험 회피 때 기준을 2점으로 올린 게 돈이 됐나', '영민 점수 두 번 깎임', '위험 회피 기준 2 → <b>2.5</b> (🛑 +0.5)', '바뀐 기록', '⭐ 두 번째 끄기 검사', '같은 기준이었다면 1.25점']) assert.ok(card.includes(k), k);
@@ -524,4 +524,61 @@ test('📋 영민 장치: 기준 점수 → 실제 기준(🛑 포함) · 코드
     assert.equal(dev('need').num, '토론 기준 점수 +1.5');
     for (const id of ['barcheck', 'passbrake']) { const x = dev(id); assert.ok(x && x.state && !bad.test(`${x.state} ${x.num}`), id); }
   } finally { reset(); }
+});
+
+// ── v169 검사 결과 반영 ──
+test('S1: ⚙ 가산점 끔 → 하루 틱이 ⭐를 "성적 나빠서" 잠그지 않음 → ⚙ 다시 켜면 ⭐는 예전 규칙대로', () => {
+  reset();
+  try {
+    S.save('preds', seedDays('2026-11-01', 11));
+    const cfg = { ...S.DEFAULT_SETTINGS, strongBonus: false, passBrake: 'auto' };
+    // 엔진처럼 예전 규칙을 그대로 넘김 (strongOn 은 ⚙ 끔이면 false)
+    const r = SB.barTick(cfg, ms('2026-11-11', 9), { oldOn: () => J.strongOn(cfg) });
+    assert.equal(r.star, null, '⚙ 끔 때문에 꺼진 건 ⭐ 잠금 아님');
+    assert.ok(!SB.barState().star?.off);
+    assert.ok(!(SB.barState().hist || []).some(h => h.g === 'star'), '거짓 알림 기록 없음');
+    assert.equal(SB.starGate({ strongBonus: true, passBrake: 'auto' }, true), true, '⚙ 다시 켜면 예전 규칙대로 켜짐');
+    assert.equal(SB.starGate(cfg, true), false, '⚙ 끔이면 여전히 꺼짐');
+    // ⚙ 켜짐 + 예전 규칙이 끄면 → 지금처럼 잠금 (끄기는 쉬워지기만)
+    S.save('scoreBar', { ...SB.barState(), chk: null });
+    const r2 = SB.barTick({ ...cfg, strongBonus: true }, ms('2026-11-12', 9), { oldOn: () => false });
+    assert.equal(r2.star?.why, 'old'); assert.equal(SB.barState().star.off, true);
+  } finally { reset(); }
+});
+
+test('UI-1: 백업으로 들어온 이상한 저장값이 🛑 카드·⭐ 줄·📸 줄에 HTML로 안 들어감', () => {
+  reset();
+  try {
+    const x = '<img src=x onerror="window.__pwn=1">';
+    const chk = { day: '2026-11-12', B: x, n: x, m: -0.3, t: -4, crit: x, vs: 0, vsB: 3, bad: true, lo: true, loB: x, loM: 0.1 };
+    S.save('scoreBar', { v: 1, last: '2026-11-11', br: { risk_off: { b: 0.5, up: x, dn: x, chk } }, star: { off: true, why: 'xr', at: 1, chk: { n: x, B: x, m: 0.1 } }, hist: [] });
+    S.save('scoreDaily', [{ d: '2026-11-11', r: { risk_off: { p0: [x, x, x], m: [x, x, x, x, x], v: [x, x] } } }]);
+    const card = SB.barCard([], { passBrake: 'auto' }, ms('2026-11-12', 9));
+    assert.ok(!card.includes('<img'), card.slice(0, 400));
+    assert.ok(!/onerror/.test(card));
+    const k = SB.brakeKit({ passBrake: 'auto' }).join(' ');
+    assert.ok(!k.includes('<img'), k);
+  } finally { reset(); }
+});
+
+test('UI-5 · UI-6: 기준과 같으면 "기준과 같음 (통과)" · 날짜 모자라면 t 기준 대신 "날짜 모자람" · 📸 줄에 분위기 이름', () => {
+  reset();
+  try {
+    const r = { board: [{ market: 'KRW-B', total: 2.5 }], calc: { 'KRW-B': { s: [], nd: [], q: [0, 0.5] } }, need: 2.5, needBase: 2.5, regime: 'risk_off' };
+    const L = SB.calcLines(r, 'KRW-B').join(' ');
+    assert.match(L, /기준과 같음 \(통과\)/); assert.ok(!/기준보다 0\b/.test(L), L);
+    S.save('scoreBar', { v: 1, br: { risk_on: { b: 0, chk: { day: '2026-11-12', B: 2, n: 5, m: 0.1, t: -1, crit: 106.1, vs: 0, vsB: 0, bad: false } }, risk_off: { b: 0, chk: { day: '2026-11-12', B: 9, n: 25, m: -0.4, t: -1, crit: 3.3, vs: 0, vsB: 3, bad: false } } } });
+    const card = SB.barCard([], { passBrake: 'auto' }, ms('2026-11-12', 9));
+    assert.ok(!card.includes('106.1'), '날짜 2일이면 −106.1 같은 기준 안 보임');
+    assert.match(card, /올림 기준: 날짜 모자람/); assert.match(card, /올림 기준 ≤ −3\.3/);
+    assert.match(SB.brakeKit({ passBrake: 'auto' })[1], /2026-11-12 확인 · 위험 회피 통과 구간 9일 −0\.4%/, '같은 날이면 가장 나쁜 분위기');
+  } finally { reset(); }
+});
+
+test('UI-4 · DOC-1: 재회의는 앞 회의 분위기 재사용(♻ 아까) · README 는 트레이딩 탭', () => {
+  const A0 = read('js/agents.js');
+  assert.match(A0, /const vr = pr \? \{ r: 1, ago: null \}/);
+  assert.equal(SB.calcLines({ board: [{ market: 'KRW-B', total: 1 }], calc: { 'KRW-B': { s: [], nd: [], q: [0, 0.5] } }, need: 2, needBase: 2, regime: 'risk_off', vr: { r: 1, ago: null } }, 'KRW-B').some(l => /♻ 아까 판단 재사용/.test(l)), true);
+  const R = read('README.md');
+  assert.match(R, /트레이딩 탭 '최근 분석 후보'/); assert.ok(!/회의 탭 '최근 분석 후보'/.test(R));
 });

@@ -268,9 +268,12 @@ export function barTick(cfg, now = Date.now(), { list = null, oldOn = null } = {
       st.br[g] = s;
       if (change) { changes.push({ ...change, mode }); st.hist = [{ at: now, day: today, ...change, mode }, ...(st.hist || [])].slice(0, BAR.hist); }
     }
-    let old = true; try { old = typeof oldOn === 'function' ? oldOn() !== false : oldOn !== false; } catch { old = true; }
-    const so = starStep(st.star, R.days, old, now);
-    st.star = so.s;
+    // ⚙ 가산점 끔이면 ⭐ 검사·잠금을 아예 건너뜀 (예전 규칙이 ⚙ 때문에 꺼진 걸 '성적 나빠서 꺼짐'으로 잠그면 ⚙을 다시 켜도 안 돌아옴)
+    const so = cfg?.strongBonus === false ? { s: st.star, change: null } : (() => {
+      let old = true; try { old = typeof oldOn === 'function' ? oldOn() !== false : oldOn !== false; } catch { old = true; }
+      return starStep(st.star, R.days, old, now);
+    })();
+    if (so.s !== undefined) st.star = so.s;
     if (so.change) { star = { ...so.change, mode }; st.hist = [{ at: now, day: today, g: 'star', ...so.change, mode }, ...(st.hist || [])].slice(0, BAR.hist); }
   }
   st.chk = today;
@@ -350,9 +353,9 @@ export function calcLines(r, market) {
   const base = fin(+r?.needBase) ? +r.needBase : BASE_NEED[r?.regime] ?? null, need = fin(+r?.need) ? +r.need : base;
   if (need != null) {
     const d = rnd(b.total - need, 2), up = base != null ? rnd(need - base, 2) : 0;
-    L.push(`기준 ${need}점${up > 0 ? ` (기본 ${base} + 🛑 브레이크 ${up})` : ''} → ${d < 0 ? `기준까지 ${sgn(d)}` : `기준보다 ${sgn(d)}${d >= STRONG.margin ? ' (⭐)' : ''}`}`);
+    L.push(`기준 ${need}점${up > 0 ? ` (기본 ${base} + 🛑 브레이크 ${up})` : ''} → ${d < 0 ? `기준까지 ${sgn(d)}` : d === 0 ? '기준과 같음 (통과)' : `기준보다 ${sgn(d)}${d >= STRONG.margin ? ' (⭐)' : ''}`}`);
   }
-  const ago = fin(+r?.vr?.ago) ? +r.vr.ago : null;
+  const ago = r?.vr?.ago != null && fin(+r.vr.ago) ? +r.vr.ago : null; // null → '아까' (재회의)
   L.push(`시장 분위기: ${REG_KO[r?.regime] || '모름'} (${nameOf('VIBE')}${r?.vr?.r ? ` · ♻ ${ago != null ? `${ago}분 전` : '아까'} 판단 재사용` : ''})`);
   return L;
 }
@@ -361,39 +364,41 @@ export function boardHead(r) {
   if (!r) return '';
   if (r.pre) return '코드 점수만 · 분위기 판정 전';
   const base = fin(+r.needBase) ? +r.needBase : BASE_NEED[r.regime] ?? null, need = fin(+r.need) ? +r.need : base;
-  return `시장 분위기 ${REG_KO[r.regime] || ''}${need != null ? ` · 기준 ${need}점${base != null && need > base ? ` (🛑 +${rnd(need - base, 2)})` : ''}` : ''}${r.vr?.r ? ` · ♻ ${fin(+r.vr.ago) ? `${r.vr.ago}분 전` : '아까'} 판단` : ''}`;
+  return `시장 분위기 ${REG_KO[r.regime] || ''}${need != null ? ` · 기준 ${need}점${base != null && need > base ? ` (🛑 +${rnd(need - base, 2)})` : ''}` : ''}${r.vr?.r ? ` · ♻ ${r.vr.ago != null && fin(+r.vr.ago) ? `${r.vr.ago}분 전` : '아까'} 판단` : ''}`;
 }
 
 // ── 카드 · 한 장 요약 ────────────────────────────────────────────────────
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 const cls = v => (v > 0 ? 'up' : v < 0 ? 'down' : '');
+// 저장값(백업 복원 가능)을 화면에 넣을 때: 숫자만 그대로, 아니면 '—' (innerHTML 안전)
+const N = v => (v != null && v !== '' && fin(+v) ? String(+v) : '—');
 const pct = v => (v == null || !fin(+v) ? '—' : `${sgn(v)}%`);
 const kstT = ms => (fin(ms) ? new Date(ms + 9 * 3600e3).toISOString().slice(5, 16).replace('T', ' ') : '—');
 function bandTable(rows) {
-  return `<table class="sb"><tr><th>점수대</th><th>묶음</th><th>날짜</th><th>날짜 평균</th><th>t</th></tr>${rows.map(b => `<tr><td>${esc(b.ko)}</td><td>${b.n}</td><td>${b.B}</td><td class="${cls(b.mean)}">${pct(b.mean)}</td><td>${sgn(b.t)}</td></tr>`).join('')}</table>`;
+  return `<table class="sb"><tr><th>점수대</th><th>묶음</th><th>날짜</th><th>날짜 평균</th><th>t</th></tr>${rows.map(b => `<tr><td>${esc(b.ko)}</td><td>${N(b.n)}</td><td>${N(b.B)}</td><td class="${cls(b.mean)}">${pct(b.mean)}</td><td>${+b.B >= BAR.minDays ? sgn(b.t) : '—'}</td></tr>`).join('')}</table>`;
 }
 export function barCard(list = preds(), cfg = {}, now = Date.now()) {
   const st = barState(), days = dailyLoad(), ck = barCheck(list, now, days, st), mode = barMode(cfg);
-  const head = `<p><b>💾 하루 요약 ${days.length}/${BAR.keep}일</b>${ck.last ? ` · 마지막 ${esc(ck.last)}` : ''}${ck.roll ? ` · 요약 전 ${ck.roll}일은 기록에서 바로` : ''}<br><small class="muted">값 = 점수판 후보를 회의 가격에 샀다면 "규칙대로 팔았으면"(비용 뺌) · 같은 코인 60분 안은 첫 번만 · −2~+2.5%로 자름 · 날짜별 평균의 평균과 t (같은 날 후보는 같이 움직여서) · 점수대 = 합계 − 기본 기준(위험 선호 1 · 중립 1.5 · 위험 회피 2)</small></p>`;
+  const head = `<p><b>💾 하루 요약 ${N(days.length)}/${BAR.keep}일</b>${ck.last ? ` · 마지막 ${esc(ck.last)}` : ''}${ck.roll ? ` · 요약 전 ${N(ck.roll)}일은 기록에서 바로` : ''}<br><small class="muted">값 = 점수판 후보를 회의 가격에 샀다면 "규칙대로 팔았으면"(비용 뺌) · 같은 코인 60분 안은 첫 번만 · −2~+2.5%로 자름 · 날짜별 평균의 평균과 t (같은 날 후보는 같이 움직여서) · 점수대 = 합계 − 기본 기준(위험 선호 1 · 중립 1.5 · 위험 회피 2)</small></p>`;
   const regH = REGS.filter(g => ck.regs[g]).map(g => {
     const x = ck.regs[g], m = x.meta;
-    const meet = m.meet ? `<p class="note">회의 ${m.meet}번 · 1등이 실제 기준 통과 ${m.pass}번 · 같은 기준이었다면 ${BAR.flat.map((f, i) => `${f}점 ${m.flat[i]}번`).join(' · ')} (그림자)${m.vibe != null ? ` · ${esc(nameOf('VIBE'))} 점수 평균 ${sgn(m.vibe)} (${m.vn}건)` : ''}${m.wB ? ` · 같은 회의 안 기준 위 − 아래 ${pct(m.wMean)} (${m.wB}일 · t ${sgn(m.wT)})` : ''}</p>` : '';
+    const meet = m.meet ? `<p class="note">회의 ${N(m.meet)}번 · 1등이 실제 기준 통과 ${N(m.pass)}번 · 같은 기준이었다면 ${BAR.flat.map((f, i) => `${f}점 ${N(m.flat?.[i])}번`).join(' · ')} (그림자)${m.vibe != null ? ` · ${esc(nameOf('VIBE'))} 점수 평균 ${sgn(m.vibe)} (${N(m.vn)}건)` : ''}${m.wB ? ` · 같은 회의 안 기준 위 − 아래 ${pct(m.wMean)} (${N(m.wB)}일 · t ${sgn(m.wT)})` : ''}</p>` : '';
     return `<h3>${esc(REG_KO[g])} (기본 기준 ${BASE_NEED[g]})</h3>${bandTable(x.bands)}${bandTable(x.abs)}${meet}`;
   }).join('') || '<p class="empty">아직 채점된 점수판 기록이 없어요 (회의 1시간 뒤 채점).</p>';
   const q = ck.q, v = ck.vibe;
   const ans = `<p class="note"><b>위험 회피 때 기준을 2점으로 올린 게 돈이 됐나?</b><br>${esc(q.txt)}</p>`;
-  const vib = `<p class="note"><b>${esc(nameOf('VIBE'))} 점수 두 번 깎임?</b> 위험 회피 날 ${esc(nameOf('VIBE'))} 점수 평균 ${v.off != null ? sgn(v.off) : '—'} (${v.offN}건) · 다른 날 ${v.other != null ? sgn(v.other) : '—'} (${v.otherN}건) → ${v.offN < BAR.minN || v.otherN < BAR.minN ? `아직 판단 못 함 (${BAR.minN}건씩 필요)` : v.dbl ? '⚠ 위험 회피 날 점수도 0.3 넘게 낮아요: 기준을 올리고 점수도 깎는 두 번 셈일 수 있어요 (기록만 · 매매 안 바뀜)' : '두 번 깎임 신호 없음'}</p>`;
+  const vib = `<p class="note"><b>${esc(nameOf('VIBE'))} 점수 두 번 깎임?</b> 위험 회피 날 ${esc(nameOf('VIBE'))} 점수 평균 ${v.off != null ? sgn(v.off) : '—'} (${N(v.offN)}건) · 다른 날 ${v.other != null ? sgn(v.other) : '—'} (${N(v.otherN)}건) → ${v.offN < BAR.minN || v.otherN < BAR.minN ? `아직 판단 못 함 (${BAR.minN}건씩 필요)` : v.dbl ? '⚠ 위험 회피 날 점수도 0.3 넘게 낮아요: 기준을 올리고 점수도 깎는 두 번 셈일 수 있어요 (기록만 · 매매 안 바뀜)' : '두 번 깎임 신호 없음'}</p>`;
   // 🛑 브레이크
   const brH = REGS.map(g => {
     const b = st.br?.[g] || {}, lv = fin(b.b) ? b.b : 0, c = b.chk;
     const now0 = `${REG_KO[g]} 기준 ${BASE_NEED[g]}${lv > 0 ? ` → <b>${rnd(BASE_NEED[g] + lv, 2)}</b> (🛑 +${lv}${mode === 'shadow' ? ' · 그림자: 실제 기준은 그대로' : mode === 'off' ? ' · ⚙ 꺼짐: 안 씀' : ''})` : ' (그대로)'}`;
-    const ck1 = c ? `${esc(c.day)} 확인: 통과 구간 ${c.B}/${BAR.minDays}일 · 묶음 ${c.n}/${BAR.minN} · 날짜 평균 ${pct(c.m)} · t ${sgn(c.t)} (올림 기준 ≤ −${c.crit ?? '—'}) · 바로 아래보다 ${c.vsB >= 2 ? `${sgn(c.vs)}%p` : '비교할 날 모자람'}${c.bad ? ` · ✗ 손해 (${b.up || 0}/${BAR.looks}번 연속)` : ''}${c.lo != null ? ` · 한 단계 낮춘 기준 ${pct(c.loM)} (${c.loB}일)${c.lo ? ` · ✓ 되돌릴 만함 (${b.dn || 0}/${BAR.looks})` : ''}` : ''}` : '아직 확인 전 (닫힌 날 요약이 생기면 하루 한 번)';
+    const ck1 = c ? `${esc(c.day)} 확인: 통과 구간 ${N(c.B)}/${BAR.minDays}일 · 묶음 ${N(c.n)}/${BAR.minN} · 날짜 평균 ${pct(c.m)} · t ${sgn(c.t)} (${+c.B >= BAR.minDays ? `올림 기준 ≤ −${N(c.crit)}` : '올림 기준: 날짜 모자람'}) · 바로 아래보다 ${c.vsB >= 2 ? `${sgn(c.vs)}%p` : '비교할 날 모자람'}${c.bad ? ` · ✗ 손해 (${N(b.up || 0)}/${BAR.looks}번 연속)` : ''}${c.lo != null ? ` · 한 단계 낮춘 기준 ${pct(c.loM)} (${N(c.loB)}일)${c.lo ? ` · ✓ 되돌릴 만함 (${N(b.dn || 0)}/${BAR.looks})` : ''}` : ''}` : '아직 확인 전 (닫힌 날 요약이 생기면 하루 한 번)';
     return `<div class="row"><span>${now0}<br><small class="muted">${ck1}</small></span></div>`;
   }).join('');
   const sx = st.star || {}, sc = sx.chk;
-  const starH = `<p class="note">⭐ 두 번째 끄기 검사 (${mode === 'auto' ? '적용' : '기록만'}): ${sx.off ? `<b>꺼짐 잠금</b> (${esc(kstT(sx.at))} · ${sx.why === 'xr' ? '⭐ 후보 날짜 평균 ≤ 0' : '예전 규칙이 끔'}) · 다시 켜기: 꺼진 뒤 새 날짜 ${BAR.minDays}일↑·묶음 ${BAR.minN}개↑에서 ⭐ 후보 평균 > 0` : '켜짐'}${sc ? ` · ${sx.off ? '꺼진 뒤' : `최근 ${BAR.starWin}일`} ⭐ 후보 ${sc.n}묶음 · ${sc.B}일 · 날짜 평균 ${pct(sc.m)}` : ''}</p>`;
+  const starH = `<p class="note">⭐ 두 번째 끄기 검사 (${mode === 'auto' ? '적용' : '기록만'}): ${sx.off ? `<b>꺼짐 잠금</b> (${esc(kstT(sx.at))} · ${sx.why === 'xr' ? '⭐ 후보 날짜 평균 ≤ 0' : '예전 규칙이 끔'}) · 다시 켜기: 꺼진 뒤 새 날짜 ${BAR.minDays}일↑·묶음 ${BAR.minN}개↑에서 ⭐ 후보 평균 > 0` : '켜짐'}${sc ? ` · ${sx.off ? '꺼진 뒤' : `최근 ${BAR.starWin}일`} ⭐ 후보 ${N(sc.n)}묶음 · ${N(sc.B)}일 · 날짜 평균 ${pct(sc.m)}` : ''}</p>`;
   const hist = (st.hist || []).slice(0, 8).map(h => `<div class="row"><span>${esc(h.day || kstT(h.at))}</span><small>${esc(h.g === 'star' ? starText(h) : changeText(h))}${h.mode && h.mode !== 'auto' ? ' (그림자)' : ''}</small></div>`).join('');
-  const how = `<p class="note">🛑 통과 구간 브레이크 (⚙ ${esc(MODE_KO[mode])}): 하루 한 번, 분위기마다 통과 구간(기준~기준+1.5) 후보를 샀다면의 날짜 평균이 현금(0)보다 못하고 우연이라 보기 어려울 만큼(${BAR.minDays}일↑ · ${BAR.minN}묶음↑ · t ≤ −max(${BAR.tMin}, 날짜 수 기준)) 나쁘며 바로 아래(기준−0.5~기준)보다도 낫지 않은 확인이 ${BAR.looks}번 연속이면 그 분위기 기준을 +${BAR.step} 올려요 (최대 +${BAR.cap}). 올린 기준의 통과 후보가 새 날짜 ${BAR.minDays}일↑에서 + 이고 한 단계 낮춰도 + 인 확인이 ${BAR.looks}번 연속일 때만 되돌려요. 기준을 낮추는 쪽으로는 안 움직여요 (기본 기준 아래로 안 감).</p>`;
+  const how = `<p class="note">🛑 통과 구간 브레이크 (⚙ ${esc(MODE_KO[mode])}): 하루 한 번, 분위기마다 통과 구간(기준~기준+1.5) 후보를 샀다면의 날짜 평균이 현금(0)보다 못하고 우연이라 보기 어려울 만큼(${BAR.minDays}일↑ · ${BAR.minN}묶음↑ · t가 −${BAR.tMin}보다, 날짜가 적으면 더 낮아야 함) 나쁘며 바로 아래(기준−0.5~기준)보다도 낫지 않은 확인이 ${BAR.looks}번 연속이면 그 분위기 기준을 +${BAR.step} 올려요 (최대 +${BAR.cap}). 올린 기준의 통과 후보가 새 날짜 ${BAR.minDays}일↑에서 + 이고 한 단계 낮춰도 + 인 확인이 ${BAR.looks}번 연속일 때만 되돌려요. 기준을 낮추는 쪽으로는 안 움직여요 (기본 기준 아래로 안 감).</p>`;
   return head + `<h3>📏 기준 점수 검사 (읽기만)</h3>${ans}${vib}${regH}<h3>🛑 통과 구간 브레이크</h3>${how}${brH}${starH}` + (hist ? `<h3>바뀐 기록</h3>${hist}` : '');
 }
 // 📸 한 장 요약 · 📋 직무표 줄 [상태, 숫자]
@@ -405,6 +410,6 @@ export function brakeKit(cfg = {}) {
   const mode = barMode(cfg), st = barState();
   if (mode === 'off') return ['⚙ 끔', '기본 기준 그대로'];
   const up = REGS.filter(g => fin(st.br?.[g]?.b) && st.br[g].b > 0);
-  const c = REGS.map(g => st.br?.[g]?.chk).filter(Boolean).sort((a, b) => (a.day < b.day ? 1 : -1))[0];
-  return [`${up.length ? up.map(g => `${REG_KO[g]} +${st.br[g].b}`).join(' · ') : '올린 기준 없음'}${mode === 'shadow' ? ' (그림자)' : ''}`, c ? `${c.day} 확인 · 통과 구간 ${c.B}일 ${pct(c.m)}` : '확인 전'];
+  const c = REGS.map(g => st.br?.[g]?.chk && { ...st.br[g].chk, g }).filter(Boolean).sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : (a.m ?? 0) - (b.m ?? 0)))[0]; // 같은 날이면 가장 나쁜 분위기
+  return [`${up.length ? up.map(g => `${REG_KO[g]} +${st.br[g].b}`).join(' · ') : '올린 기준 없음'}${mode === 'shadow' ? ' (그림자)' : ''}`, c ? `${c.day} 확인 · ${REG_KO[c.g]} 통과 구간 ${N(c.B)}일 ${pct(c.m)}` : '확인 전'];
 }
