@@ -18,6 +18,8 @@
 //  ⑥ 실전 (⚙ inspectPanel 자동 · ⚡스캘핑): 회의실이 사기로 했는데 '안 사기' → 안 삼 · '🪝 대기' → 🪝 눌림 대기 (위로 돌파 대기는 안 씀)
 //     되돌리기: 최근 14일 실전에서 실력(막은 것 − 통과시킨 것)이나 크기(막은 것 아낀 몫)가 날짜 평균 < 0 이고 t ≤ −1 → 그림자로 (새 버전으로 처음부터 다시 증명)
 //  ⑦ 순서 (v168): 증명되면(⑥과 같은 조건) 다인이 리스크 팀 다음 · 승우 결재 전에 감사 (inspPre · agents.js judge)
+//     🧭 v171 도현 2: 증명되면 토론 전에 감사 (stage 'pre') · '안 사기' → 토론·도현·성안·리스크 팀·승우·선발대 없음 (기록 ip.pre · x)
+//       🎲 표본 감사면 회의를 끝까지 기록만 (ip.cf · au · 절대 안 삼) · '사기'·'🪝 대기' → 보통 회의 (같은 판정 객체 · 다시 말하지 않음)
 //     '안 사기' → 승우 안 부름 (AI 아낌 · 승우도 못 뒤집음) · '🪝 대기'·'사기' → 승우에게 한 줄로 알림 (대기는 매수 때 그대로 🪝 눌림 대기로 지킴)
 //     정직한 기록: 거른 후보 4개 중 1개(회의 시각·코인으로 정하는 🎲 표본 감사)는 승우를 그대로 불러 판단만 기록 (절대 안 삼) →
 //       증명·되돌리기는 회의실 판단을 아는 줄(ip.a 있음)만 씀 · 거른 후보의 승우 비용 약 75% 아낌
@@ -327,8 +329,10 @@ export const methods = {
         let f = CHASE.f0; try { f = chaseTune(chaseLog()).f ?? CHASE.f0; } catch { f = CHASE.f0; }
         if (sp > 0) dd = chaseDepth(f, sp);
       }
+      const pre = o?.stage === 'pre'; // 🧭 v171 도현 2: 증명되면 토론 전에 감사 (agents judge)
       const mode = !live ? ' (그림자: 기록만)'
         : done ? (act === 'B' ? ` · ${done} 후보라 기록만` : ` · ${done} 후보 · 대기 작전·맛보기 안 함`)
+        : pre ? (act === 'N' ? (audit ? ' · 토론 전에 거름 (🎲 표본 감사: 회의는 끝까지 기록만 · 안 삼)' : ' · 토론 전에 거름 (토론·승우 안 부름 · AI 0원)') : act === 'W' ? ' · 토론으로 (승우에게 🪝 대기 전함)' : ' · 토론으로')
         : act === 'N' ? (audit ? ' · 승우 결재 전에 거름 (🎲 표본 감사: 승우 판단만 기록 · 안 삼)' : ' · 승우 결재 전에 거름 (승우 안 부름 · AI 0원)')
         : ' · 승우에게 전함';
       const why = live && act === 'N' && ip.v === 'W' ? ' · 🪝 대기를 못 걸어 안 사기' : '';
@@ -360,14 +364,16 @@ export const methods = {
       const band = +this.cfg?.probeBand > 0 ? +this.cfg.probeBand : 0;
       const willBuy = r => { if (r.ace?.decision !== 'BUY') return false; const c = +r.ace.confidence; return r.forceProbe || !fin(nc) || !fin(c) || c >= nc - (r.strong ? STRONG.confRelief : 0) - band; };
       const buy = new Set(rs.filter(willBuy).map(r => r.market));
-      const cut = new Map(rs.filter(r => r.reason === 'insp').map(r => [r.market, !!r.ace]));
+      //  🧭 v171: 토론 전에 거른 표본 감사 회의(r.cf)는 도현에서 멈췄어도 회의실 판단(안 삼)을 앎 → au · 기록 줄 ip.cf:1 (기록만 회의 표시) · 토론 전에 거름 ip.pre:1
+      const cut = new Map(rs.filter(r => r.reason === 'insp').map(r => [r.market, !!(r.ace || r.cf)]));
+      const tag = new Map(rs.filter(r => r.reason === 'insp').map(r => [r.market, { ...(r.cf ? { cf: 1 } : {}), ...(r.ipre ? { pre: 1 } : {}) }]));
       return b => {
         try {
           const x = m.of(b, reOf);
           if (!x) return {};
           const ip = x.ip;
           if (buy.has(b.market)) ip.a = 1;
-          if (cut.has(b.market)) { if (cut.get(b.market)) ip.au = 1; else ip.x = 1; }
+          if (cut.has(b.market)) { if (cut.get(b.market)) ip.au = 1; else ip.x = 1; Object.assign(ip, tag.get(b.market)); }
           for (const r of rs) if (r.market === b.market) { r.ip = ip; r.ipd = x.r; }
           return { ip };
         } catch { return {}; }

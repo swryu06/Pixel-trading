@@ -157,6 +157,44 @@ export function taroItem(p, sc = true, K = knobs('TARO_CODE'), L = null) {
 // ctx.taroLearn: 엔진이 넘기는 📐 학습 공식 (시험·확인 통과했을 때만 · tarolearn taroLearnUse) · 없으면 기본 규칙
 export const taroCode = (ctx, sc) => { const K = knobs('TARO_CODE'), L = ctx.taroLearn || null; return { items: ctx.snap.picks.map(p => taroItem(p, sc, K, L)), code: true }; };
 
+// 🔁 v171 같은 매수 몰림 한 번만 세기 (점수판 합계만 · 직원 점수·성적표·환산은 그대로)
+//  같은 몰림 = 같은 코인 · 같은 최근 5분 창(후보 자료 sf 의 5분 거래대금 배수 valX · 5분 등락 ret5m)에서 돈이 들어오며 오름:
+//   valX ≥ (재윤·민재 코드 기준 중 낮은 값) 이고 ret5m > 0 일 때만 '몰림 있음'
+//  그 몰림에서 나온 직원 점수 조각 (원래 점수 단위 · 양수만):
+//   재윤 DIANA: 거래대금 몰림 + 상승 (valX ≥ 재윤 기준 · +1) · 민재 코드 TARO_CODE: VAL 규칙 (valX ≥ 민재 기준 · +0.5)
+//   하준 TAPE: 최근 3분(5분 창 안) 시장가 매수 쏠림 (+1 / +1.5) + 체결 속도 급증과 함께 매수 (+0.5)
+//   헌재 LEVI: 테이커 매수 우위 (+0.5) — 4시간 값이라 같은 5분 창의 선물 시장가 매수÷매도(d5.tk5)도 기준 이상일 때만 같은 몰림으로 봄
+//  코드로 계산한 직원만 (본 숫자 inp 가 있을 때) · AI 직원 점수는 어디서 나왔는지 몰라 안 셈
+export const BURST = { tapePace: 55 };
+export function burstParts(p, reps = {}) {
+  const sf = p?.sf || {}, KD = knobs('DIANA'), KT = knobs('TARO_CODE'), KK = knobs('TAPE'), KL = knobs('LEVI');
+  const valX = sf.value5mVsAvg, r5 = sf.ret5m;
+  if (!fin(valX) || !fin(r5) || !(r5 > 0) || !(valX >= Math.min(KD.valX, KT.valX))) return {};
+  const it = r => (r?.items || []).find(i => i.market === p.market) || null, out = {};
+  const d = it(reps.DIANA)?.inp; if (d && fin(d.valX) && d.valX >= KD.valX && d.ret5m > 0) out.DIANA = 1;
+  const t = it(reps.TARO_CODE)?.inp; if (t?.sc && fin(t.valX) && t.valX >= KT.valX && t.ret5m > 0) out.TARO_CODE = 0.5;
+  const k = it(reps.TAPE)?.inp;
+  if (k && fin(k.buyPct) && k.n >= 5) {
+    const b = k.buyPct >= KK.buy + 10 ? 1.5 : k.buyPct >= KK.buy ? 1 : 0, pc = fin(k.paceX) && k.paceX >= KK.pace && k.buyPct >= BURST.tapePace ? 0.5 : 0;
+    if (b + pc > 0) out.TAPE = b + pc;
+  }
+  const l = it(reps.LEVI)?.inp; if (l && fin(l.taker) && l.taker >= KL.taker && fin(p?.d5?.tk5) && p.d5.tk5 >= KL.taker) out.LEVI = 0.5;
+  return out;
+}
+// 몰림 조각 → 합계에서 뺄 몫: 직원마다 '그 조각이 합계에 더한 몫'(무게·환산 거친 값 · 그 직원 양수 몫을 넘지 않음)을 구해
+//  2명 이상이면 가장 큰 몫만 남기고 나머지는 0 (뺌). 음수 점수는 안 건드림. f(a, score) = 그 직원 점수가 합계에 더하는 값
+export function burstCut(parts, scoreOf, f) {
+  const cs = [];
+  for (const [a, part] of Object.entries(parts || {})) {
+    const s = scoreOf(a); if (!fin(s) || !(s > 0) || !(part > 0)) continue;
+    const full = f(a, s), wo = f(a, half(s - part)), c = Math.min(full - wo, full);
+    if (fin(c) && c > 0) cs.push([a, +c.toFixed(3)]);
+  }
+  if (cs.length < 2) return null;
+  cs.sort((x, y) => y[1] - x[1]);
+  const cut = cs.slice(1), dup = +cut.reduce((t, x) => t + x[1], 0).toFixed(2);
+  return dup > 0 ? { dup, keep: cs[0][0], cut } : null;
+}
 function codeSummary(items, ctx, what) {
   const name = m => ctx.snap.picks.find(p => p.market === m)?.name || m;
   const top = items.filter(i => i.score).sort((a, b) => Math.abs(b.score) - Math.abs(a.score)).slice(0, 2);
@@ -337,7 +375,11 @@ export function riskTeamCode(pick, sc, strong = false, env = {}) {
   const rt = env.rt ?? 0.2, R = rrOf(pick, env.plan, rt), rr = R?.rr, hard = RISK_K.rrHard;
   const rrFloor = R ? +((Math.max(R.stopPct * SCALP.targetMult, 3 * rt) - rt) / (R.stopPct + rt)).toFixed(2) : null, rrCut = R ? +Math.min(hard, rrFloor - 0.02).toFixed(2) : hard;
   const thinNet = !!R && R.tgtPct - rt < RISK_K.rrMinNet, hardNo = rr != null && (thinNet || rr < rrCut);
-  const soft = rr != null && !hardNo && rr < 1, E = soft ? rrEv(pick, R.stopPct) : null, evOk = !!E && E.ev != null && E.ev > 0;
+  //  🧭 v171: 비슷한 장면 평균은 장면 순위 증명(journal sceneRank · env.scene)이 있을 때만 근거 → 없으면 '근거 없음 → ×0.5 찬성'
+  //   (장면 예측이 높은 칸이 실제로 더 높지 않으면 평균도 낙관적이라 찬성·반대 근거로 안 씀)
+  const sceneOk = env.scene?.ok === true, sceneWhy = env.scene?.why || '장면 순위 증명 전';
+  const soft = rr != null && !hardNo && rr < 1, E0 = soft ? rrEv(pick, R.stopPct) : null;
+  const E = E0 && E0.src === 'scene' && !sceneOk ? { ...E0, ev: null, src: null, gated: true } : E0, evOk = !!E && E.ev != null && E.ev > 0;
   const badRR = hardNo || (soft && E.src === 'scene' && !evOk);
   const evWho = `비슷한 장면 ${E?.n}번`;
   const base = rr == null ? 0.8 : rr >= 2 ? 1 : rr >= 1.5 ? 0.85 : rr >= 1.2 ? 0.7 : 0.5;
@@ -345,11 +387,11 @@ export function riskTeamCode(pick, sc, strong = false, env = {}) {
   const neut = mk(n < 2 && !badRR, nSize,
     badRR ? (soft ? `손익 비율 ${rr} : 1로 1이 안 되고, ${evWho} 평균도 ${sgn(E.ev)}%예요. 손익 비율이 안 맞아요.` : thinNet ? `수수료 빼면 목표(${R.tgtPct}%)에서 ${r2(R.tgtPct - rt)}%밖에 안 남아요. 손익 비율이 안 맞아요.` : `손익 비율 ${rr} : 1로 성안이 이 손절로 세우는 계획(${rrFloor} : 1)보다 나빠요. 손익 비율이 안 맞아요.`)
       : rr == null ? (n || nearN ? `손익 비율을 못 재서, 위험만큼 줄여요.` : '손익 비율을 못 재서 조금 작게 가요.')
-      : soft ? (E.src ? `손익 비율 ${rr} : 1로 1이 조금 안 되지만, ${evWho} 평균이 비용 빼고 ${sgn(E.ev)}%예요. ×${r2(clamp(nSize, 0.25, 1))}로 작게 가요.` : `손익 비율 ${rr} : 1로 1이 조금 안 되지만 성안 바닥 아래는 아니고, 비슷한 장면 근거가 없어 막을 이유도 없어요. ×${r2(clamp(nSize, 0.25, 1))}로 작게 가요.`)
+      : soft ? (E.src ? `손익 비율 ${rr} : 1로 1이 조금 안 되지만, ${evWho} 평균이 비용 빼고 ${sgn(E.ev)}%예요 (🧭 장면 ${sceneWhy}). ×${r2(clamp(nSize, 0.25, 1))}로 작게 가요.` : `손익 비율 ${rr} : 1로 1이 조금 안 되지만 성안 바닥 아래는 아니고, 비슷한 장면 근거가 없어 막을 이유도 없어요${E.gated ? ` (🧭 장면 근거 안 씀: ${sceneWhy})` : ''}. ×${r2(clamp(nSize, 0.25, 1))}로 작게 가요.`)
       : `손익 비율 ${rr} : 1${n || nearN ? `, 위험 ${n + nearN}개만큼 줄여요` : ''}. ×${r2(clamp(nSize, 0.25, 1))}이 균형이에요.`,
     ['⚖ 서진이 보는 손익 비율', R ? `목표 +${R.tgtPct}% · 손절 −${R.stopPct}% · 왕복 비용 ${rt}%` : '성안 계획 가격이 없어 비율 모름 → 기본 ×0.8', ...(R ? [`(${R.tgtPct} − ${rt}) ÷ (${R.stopPct} + ${rt}) = ${rr} : 1 (2 이상 ×1 · 1.5 ×0.85 · 1.2 ×0.7 · 그 밑 ×0.5)`,
       `성안 바닥: 목표 max(손절×${SCALP.targetMult}, 비용×3)면 ${rrFloor} : 1 → ${r2(rrCut)} 미만이거나 수수료 빼고 ${RISK_K.rrMinNet}% 안 남으면 반대`] : []),
-      ...(soft ? [`비율 1 미만이라 비슷한 장면(비용 뺀 평균)을 봄: ${E.scene == null ? '없음 → ×0.5로 찬성' : `${E.n}번 ${sgn(E.scene)}% → ${evOk ? '플러스라 찬성' : '플러스가 아니라 반대'}`}${E.base == null ? '' : ` · 3일 거리표 손절 ${E.row}% 줄 ${sgn(E.base)}% (아무 때나 산 평균이라 판단엔 안 씀)`}`] : [])],
+      ...(soft ? [`비율 1 미만이라 비슷한 장면(비용 뺀 평균)을 봄: ${E.scene == null ? '없음 → ×0.5로 찬성' : E.gated ? `${E.n}번 ${sgn(E.scene)}%지만 🧭 근거 없음 (${sceneWhy}) → ×0.5로 찬성` : `${E.n}번 ${sgn(E.scene)}% (🧭 ${sceneWhy}) → ${evOk ? '플러스라 찬성' : '플러스가 아니라 반대'}`}${E.base == null ? '' : ` · 3일 거리표 손절 ${E.row}% 줄 ${sgn(E.base)}% (아무 때나 산 평균이라 판단엔 안 씀)`}`] : [])],
     `중립형: 걸림 2개 이상, 성안 바닥보다 나쁜 비율, 또는 비율 1 미만인데 비슷한 장면 평균이 플러스가 아니면 반대 · 크기 ${base} − 0.2×${n} − 0.1×${nearN}(아슬) = ×${r2(clamp(nSize, 0.25, 1))}`,
   );
   if (badRR) neut.rrNo = hardNo ? 'hard' : 'scene'; // 🛡 작전 사전 검토가 '계획 자체' 반대인지 봄

@@ -761,6 +761,20 @@ export function anCalib(list = null, now = Date.now()) {
   if (!list) anMemo = { at: now, v };
   return v;
 }
+// 🧭 v171 장면 순위 증명 (서진 장면 근거 · 점수판 시완 장면 무게 KW 가 같이 씀): 예측 승률이 높은 칸일수록 실제 평균(비용 뺌)도 높아야 '순위를 맞힘'
+//  조건: 건수 30↑인 칸이 2개↑ · 그 칸들의 실제 평균이 예측 칸 순서대로 줄지 않음(같거나 큼) · 맨 위 칸 − 맨 아래 칸 > 0.2%p
+//  하나라도 안 맞으면 ok:false → 장면 평균은 찬성 근거로 안 씀 (서진 '근거 없음 → ×0.5 찬성') · 점수판 장면 무게 0
+export const SCENE_RANK = { minN: 30, minBands: 2, gap: 0.2 };
+export function sceneRank(cal = null) {
+  try {
+    const c = cal || anCalib(), bs = (c?.bands || []).filter(b => b && b.n >= SCENE_RANK.minN && Number.isFinite(b.avg)).sort((a, b) => a.a - b.a);
+    if (bs.length < SCENE_RANK.minBands) return { ok: false, why: `건수 ${SCENE_RANK.minN}개↑ 칸이 ${bs.length}/${SCENE_RANK.minBands}개`, bands: bs.length };
+    const mono = bs.every((b, i) => !i || b.avg >= bs[i - 1].avg), gap = +(bs.at(-1).avg - bs[0].avg).toFixed(3);
+    if (!mono) return { ok: false, why: '예측이 높은 칸의 실제 평균이 더 낮음 (순위 못 맞힘)', bands: bs.length, gap };
+    if (!(gap > SCENE_RANK.gap)) return { ok: false, why: `위 칸 − 아래 칸 ${gap}%p ≤ ${SCENE_RANK.gap}%p`, bands: bs.length, gap };
+    return { ok: true, why: `순위 맞힘 (칸 ${bs.length}개 · 위 − 아래 +${gap}%p)`, bands: bs.length, gap };
+  } catch { return { ok: false, why: '장면 채점 기록을 못 읽음', bands: 0 }; }
+}
 export function anCalibrate(an, cal = anCalib()) {
   if (!an) return an;
   const b = cal.bands.find(x => an.pWin >= x.a && an.pWin < x.b);

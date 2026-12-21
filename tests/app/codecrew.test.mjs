@@ -6,6 +6,8 @@ import { koNames, nameOf } from '../../app/js/names.js';
 
 const P = (o = {}) => ({ market: 'KRW-A', name: '에이', ticker: { price: 1000, chg24h: 1 }, f: { atrPct: 1 }, ...o });
 
+const SOK = { ok: true, why: '순위 맞힘' }; // 🧭 v171 장면 순위 증명됨 (장면 근거를 쓰는 예전 시험)
+
 test('재윤(수급): 돈 몰림 +, 호가 차이 · 돈 빠짐 · 김프 과열 − (호가 쏠림은 하준이 봄)', () => {
   assert.equal(dianaItem(P({ book: { imbalance: 0.4, spreadPct: 0.05 }, sf: { value5mVsAvg: 2.5, ret5m: 0.4 } })).score, 1);
   assert.equal(dianaItem(P({ book: { imbalance: -0.5, spreadPct: 0.4 }, sf: { value5mVsAvg: 3, ret5m: -0.5 } })).score, -1.5);
@@ -88,16 +90,16 @@ test('서진(손익 비율 v154): 최소 손절 계획(0.5%·0.85%)은 기대 �
   const sim = (ev, base = -0.18) => ({ knn: { n: 60, ev, calN: 0, baseEv: -0.2 }, stopMap: { rows: [{ stop: 0.5, target: 0.85, ev: base }, { stop: 0.7, target: 1.19, ev: -0.1 }] } });
   // 왕복 0.18이면 비율 0.99, 수수료 관문과 같은 비용(호가 차이 0.05 포함 0.23)이면 0.85 → 둘 다 0.8~1 구간
   for (const [rt, rr] of [[0.18, 0.99], [0.23, 0.85]]) {
-    const ok = riskTeamCode({ ...calm, sim: sim(0.12) }, true, false, { plan, rt }).NEUT;
+    const ok = riskTeamCode({ ...calm, sim: sim(0.12) }, true, false, { plan, rt, scene: SOK }).NEUT;
     assert.equal(ok.approve, true, ok.view);
     assert.match(ok.view, new RegExp(`손익 비율 ${rr} : 1로 1이 조금 안 되지만`));
-    assert.ok(ok.calc.some(x => /비슷한 장면\(비용 뺀 평균\)을 봄: 60번 \+0.12% → 플러스라 찬성/.test(x)), ok.calc.join('\n'));
+    assert.ok(ok.calc.some(x => /비슷한 장면\(비용 뺀 평균\)을 봄: 60번 \+0.12% \(🧭 순위 맞힘\) → 플러스라 찬성/.test(x)), ok.calc.join('\n'));
     assert.equal(ok.size_multiplier, 0.5); // 비율이 1 밑이라 크기는 작게
     // 비슷한 장면이 마이너스·0이면 반대 (v154 리뷰: 장면 근거가 없으면 ×0.5로 찬성)
-    const neg = riskTeamCode({ ...calm, sim: sim(-0.05, 0.3) }, true, false, { plan, rt }).NEUT; // 거리표가 플러스여도 비슷한 장면이 우선
+    const neg = riskTeamCode({ ...calm, sim: sim(-0.05, 0.3) }, true, false, { plan, rt, scene: SOK }).NEUT; // 거리표가 플러스여도 비슷한 장면이 우선
     assert.equal(neg.approve, false); assert.match(neg.risk_evidence, /기대 수익 -0.05%/);
-    assert.equal(riskTeamCode({ ...calm, sim: sim(0) }, true, false, { plan, rt }).NEUT.approve, false);
-    const none = riskTeamCode(calm, true, false, { plan, rt }).NEUT;
+    assert.equal(riskTeamCode({ ...calm, sim: sim(0) }, true, false, { plan, rt, scene: SOK }).NEUT.approve, false);
+    const none = riskTeamCode(calm, true, false, { plan, rt, scene: SOK }).NEUT;
     assert.equal(none.approve, true, none.view); assert.equal(none.size_multiplier, 0.5);
   }
   // 3일 거리표 줄은 '아무 때나 샀다면'이라 근거로 안 씀 (마이너스여도 반대 안 함)
@@ -107,7 +109,7 @@ test('서진(손익 비율 v154): 최소 손절 계획(0.5%·0.85%)은 기대 �
   // 확실히 나쁜 계획(비율 0.8 미만)은 근거가 플러스여도 반대
   const bad = riskTeamCode({ ...calm, sim: sim(0.3) }, true, false, { plan: { stop_price: 995, target_price: 1007 }, rt: 0.18 }).NEUT; // (0.7−0.18)÷(0.5+0.18) = 0.76
   assert.equal(bad.approve, false); assert.match(bad.risk_evidence, /손익 비율 0.76:1/);
-  assert.equal(riskTeamCode({ ...calm, sim: sim(0.3) }, true, false, { plan, rt: 0.3 }).NEUT.approve, false); // 비용 0.3이면 0.69
+  assert.equal(riskTeamCode({ ...calm, sim: sim(0.3) }, true, false, { plan, rt: 0.3, scene: SOK }).NEUT.approve, false); // 비용 0.3이면 0.69
   // 비율 1 이상은 예전과 같음 (기대 수익을 안 봄)
   const fine = riskTeamCode({ ...calm, sim: sim(-0.3) }, true, false, { plan: { stop_price: 994, target_price: 1012 }, rt: 0.18 }).NEUT;
   assert.equal(fine.approve, true); assert.ok(!fine.calc.some(x => /비용 뺀 평균\)을 봄/.test(x)));
@@ -121,13 +123,13 @@ test('서진(v154 리뷰): 성안이 세운 계획은 실제 비용(0.18~0.32%)�
     sim: { scalp: true, stopPct: stop, targetPct: +Math.max(stop * 1.7, rt * 3).toFixed(2), atr5: 0.45, stopMap: { rows: [0.5, 0.7, 0.9, 1.2].map(s => ({ stop: s, target: +(s * 1.7).toFixed(2), ev: -rt })) }, ...sim } });
   // 손절 배수 1 · 1.25 (주인 설정), 시완 손절 0.5~1.2%, 비용 0.18~0.32% → 비슷한 장면이 없으면 모두 찬성 (비율 1 밑이면 ×0.5)
   for (const stopX of [1, 1.25]) for (const rt of [0.18, 0.23, 0.26, 0.3, 0.32]) for (const stop of [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.2]) {
-    const p = pick(stop, rt), plan = blitzPlan(p, true, { stopX, tgtX: 1 }), v = riskTeamCode(p, true, false, { plan, rt }).NEUT;
+    const p = pick(stop, rt), plan = blitzPlan(p, true, { stopX, tgtX: 1 }), v = riskTeamCode(p, true, false, { plan, rt, scene: SOK }).NEUT;
     assert.equal(v.approve, true, `stopX ${stopX} · 비용 ${rt} · 손절 ${stop}: ${v.view}`);
     if (/1이 조금 안 되지만/.test(v.view)) { assert.equal(v.size_multiplier, 0.5); assert.ok(v.calc.some(x => /없음 → ×0.5로 찬성 · 3일 거리표 .* 판단엔 안 씀/.test(x)), v.calc.join('\n')); }
   }
   // 같은 계획이라도 후보의 비슷한 장면에 따라 갈림: 비용 0.3 · 손절 0.6 (비율 0.8 밑)
   const p0 = pick(0.6, 0.3), plan = blitzPlan(p0, true, { stopX: 1, tgtX: 1 });
-  const vote = knn => riskTeamCode({ ...p0, sim: { ...p0.sim, knn } }, true, false, { plan, rt: 0.3 }).NEUT;
+  const vote = knn => riskTeamCode({ ...p0, sim: { ...p0.sim, knn } }, true, false, { plan, rt: 0.3, scene: SOK }).NEUT;
   assert.equal(vote({ n: 40, ev: 0.06, calN: 0 }).approve, true);
   const neg = vote({ n: 40, ev: -0.04, calN: 0 });
   assert.equal(neg.approve, false); assert.match(neg.risk_evidence, /비슷한 장면 기대 수익 -0.04%/);

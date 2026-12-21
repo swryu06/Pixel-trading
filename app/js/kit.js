@@ -24,7 +24,7 @@ import { debateSummary } from './debatestats.js'; // 🗣 숫자 토론
 import { newNumsKit } from './newnums.js'; // 📊 새 숫자 (매물대·MFI·OBV · 선물 5분 · 시총)
 import { themeKit } from './themelane.js'; // 🧩 테마 동반 상승
 import { ubKit } from './upticks.js'; // 🧾 업비트 체결 쏠림
-import { barKit, brakeKit } from './scorebar.js'; // 📏 기준 점수 검사 · 🛑 통과 구간 브레이크
+import { barKit, brakeKit, grayKit, burstKit } from './scorebar.js'; // 📏 기준 점수 검사 · 🛑 통과 구간 브레이크
 
 const cv = v => (v == null ? '—' : (v > 0 ? '+' : '') + v + '%');
 const kstDate = (ms = Date.now()) => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
@@ -105,6 +105,9 @@ export function kitRows(c, ctx = {}) {
   add('short', '🩳 그림자 숏', () => shortKit(J.preds())); // 동헌: 안 사기·낮은 점수 후보를 빌려 팔았다면 (기록만)
   add('barcheck', '📏 기준 점수 검사', () => barKit(c)); // 영민: 분위기별 기준 점수가 돈이 됐나 (읽기만 · 하루 요약 + 기록)
   add('passbrake', '🛑 통과 구간 브레이크', () => brakeKit(c)); // 영민: 통과 후보가 여러 날 손해면 그 분위기 기준 +0.5 (올리기만)
+  add('grayzone', '🌫 회색 구간', () => grayKit(c)); // 영민 · v171: 기준 바로 아래 0.3점 후보 '샀다면' (증명되면 회의 · 크기 ×0.5)
+  add('burst', '🔁 같은 몰림 한 번만', () => burstKit(c)); // 재윤·민재·하준·헌재 · v171: 같은 5분 몰림 + 는 한 명만 합계에
+  add('scenegate', '🧭 장면 순위 증명', () => { const r = J.sceneRank(); return [r.ok ? '✓ 증명됨 (장면 근거 씀)' : '증명 전 (장면 무게 0 · 서진 근거 안 씀)', r.why]; }); // 서진·시완 · v171
   add('numdebate', '🗣 숫자 토론', () => { const d = debateSummary(); return [c.debateNumeric === false ? '⚙ 끔' : '✓ 켬', d.all ? `판정 ${d.all}번 · 숫자 주장 ${d.claims}개${d.okPct != null ? ` · ✅ ${d.okPct}%` : ''}` : '아직 기록 없음']; }); // 강혁·동헌 숫자 근거 · 코드 검산
   add('acemodel', '🤖 승우 모델', () => { const m = { ...S.DEFAULT_SETTINGS.agentModels, ...c.agentModels }.ACE || ''; return [/fable/.test(m) ? (ctx.fableBad ? '⚠ Opus로 대신' : 'Fable') : /opus/.test(m) ? 'Opus' : /sonnet/.test(m) ? 'Sonnet' : '—', '']; });
   add('chief', '🧑‍💼 실장 보고', () => {

@@ -54,6 +54,9 @@ const DEV = {
   } },
   barcheck: { label: '📏 기준 점수 검사', kit: 'barcheck' }, // 분위기별 기준 점수가 돈이 됐나 (읽기만)
   passbrake: { label: '🛑 통과 구간 브레이크', kit: 'passbrake' }, // 통과 후보가 여러 날 손해면 기준 +0.5 (올리기만)
+  grayzone: { label: '🌫 회색 구간', kit: 'grayzone' }, // v171: 기준 바로 아래 0.3점 '샀다면' (증명되면 회의 · ×0.5)
+  burst: { label: '🔁 같은 몰림 한 번만', kit: 'burst' }, // v171: 같은 5분 몰림 + 점수는 한 명만 합계에
+  scenegate: { label: '🧭 장면 순위 증명', kit: 'scenegate' }, // v171: 장면 예측이 순위를 맞힐 때만 서진 근거·점수판 무게
   wait: { label: '⏳ 대기 작전', kit: 'wait' },
   chase: { label: '🪝 추격 대기', kit: 'chase' },
   drift: { label: '⏱ 오른 코인 기다리기', kit: 'drift' },
@@ -88,19 +91,19 @@ export const JOBS = {
   SIM: { job: '회의 전 신호 거르기 · 시뮬 · 급등 진단 · 숫자 재검사', devices: ['upgate', 'wide', 'fast', 'surge', 'meetgate', 'numcheck'] },
   NOVA: { job: '뉴스·공지 찾기 · 뉴스 신호 채점', devices: ['news'] },
   TARO: { job: '차트 분석 · 코드 점수 (AI보다 잘 고르면 승격) · 매물대·MFI·OBV 기록', devices: ['taroPromote', 'taroLearn', 'tune:TARO_CODE', 'vpflow'] },
-  DIANA: { job: '호가·거래대금·김프 (코드 계산)', devices: ['tune:DIANA'] },
-  VIBE: { job: '시장 분위기 → 매수 기준 점수 · 📏 기준 점수 검사 · 🛑 통과 구간 브레이크 · 시총·유통량 기록 · 테마 동반 상승', devices: ['need', 'barcheck', 'passbrake', 'mcap', 'theme'] },
+  DIANA: { job: '호가·거래대금·김프 (코드 계산) · 🔁 같은 몰림 한 번만', devices: ['tune:DIANA', 'burst'] },
+  VIBE: { job: '시장 분위기 → 매수 기준 점수 · 📏 기준 점수 검사 · 🛑 통과 구간 브레이크 · 🌫 회색 구간 · 시총·유통량 기록 · 테마 동반 상승', devices: ['need', 'barcheck', 'passbrake', 'grayzone', 'mcap', 'theme'] },
   LEVI: { job: '펀딩비·미결제약정 (코드 계산) · 5분 선물 숫자 기록', devices: ['tune:LEVI', 'fut5'] },
-  TAPE: { job: '체결·호가창 읽기 · 업비트 체결 쏠림', devices: ['tune:TAPE', 'upticks'] },
+  TAPE: { job: '체결·호가창 읽기 · 업비트 체결 쏠림 · 🔁 같은 몰림 한 번만', devices: ['tune:TAPE', 'upticks', 'burst'] },
   BULL: { job: '살 이유 정리 (강세 토론 · 숫자 근거, 코드가 검산)', devices: ['numdebate'] },
   BEAR: { job: '사면 안 될 이유 (숫자 근거, 코드가 검산) · 손실 부검 · 보호 · 🩳 그림자 숏 (기록만)', devices: ['numdebate', 'autopsy', 'protect', 'short'] },
   ZEN: { job: '토론 판정 · 🔍 구조 매수 판정', devices: ['rescue'] },
   BLITZ: { job: '손절·목표·진입 계획 · 대기 작전', devices: ['wait', 'chase', 'drift', 'beplus', 'tune:BLITZ'] },
   AGGR: { job: '크게 갈 이유 (리스크팀)', devices: ['spr', 'tune:RISK'] },
-  NEUT: { job: '기회와 위험 저울질 (리스크팀)', devices: ['spr', 'tune:RISK'] },
+  NEUT: { job: '기회와 위험 저울질 (리스크팀) · 🧭 장면 근거는 순위 증명 뒤에만', devices: ['spr', 'scenegate', 'tune:RISK'] },
   CONS: { job: '실패할 경로 찾기 (리스크팀)', devices: ['spr', 'tune:RISK'] },
   WATCH: { job: '보유 코인 감시 · 매도 회의 · 20분 점검', devices: ['sellmeet', 'check20'] },
-  INSP: { job: '감사관 · 🔍 검사원 4명 (🚀💰🏔🎭) · 증명되면 승우 결재 전에 거름', devices: ['insp'] }, // 🔍 코드 직원 (AI 0원) · 검사원 다음 승우
+  INSP: { job: '감사관 · 🔍 검사원 4명 (🚀💰🏔🎭) · 증명되면 토론 전에 거름 (🎲 4개 중 1개는 회의 끝까지 기록만)', devices: ['insp'] }, // 🔍 코드 직원 (AI 0원) · 검사원 다음 승우
   ACE: { job: '최종 결정 · 수칙 결재', devices: ['review', 'acemodel'] },
   CHIEF: { job: '하루 한 번 숫자로 일일 보고', devices: ['chief'] },
 };

@@ -76,7 +76,8 @@ test('👻 그림자: 다인은 말만 (그림자 표시 · 회의실로 걸어�
   const at = a => o.said.findIndex(([w]) => w === a);
   assert.ok(at('BLITZ') < at('INSP') && at('INSP') < at('ACE'), o.said.map(x => x[0]).join(','));
   assert.equal(r.ip, insp.ips['KRW-AAA'], '회의 결과에 같은 판정 객체');
-  assert.equal(insp.seen[0][1].px, 1000); assert.equal(insp.seen[0][1].stop, 980, '🪝 깊이용 가격·손절');
+  assert.equal(insp.seen[0][1].stage, 'pre', '🧭 v171: 토론 전에 먼저 물어봄 (그림자면 판정을 안 쓰고 말도 안 함)');
+  const sc = insp.seen.find(([, x]) => x?.stop != null); assert.equal(sc[1].px, 1000); assert.equal(sc[1].stop, 980, '🪝 깊이용 가격·손절');
 });
 
 test('🔍 실전 안 사기: 승우 안 부름 · 결과 insp(관망) · 다음 순위·⭐ 추가 심사 없음 (불변식)', async () => {
@@ -87,9 +88,10 @@ test('🔍 실전 안 사기: 승우 안 부름 · 결과 insp(관망) · 다음
   const r = await runResearch(llm, ctx(insp, { extraOk: () => true, strongOn: true }), o);
   assert.equal(aceReqs(llm).length, 0, '승우 안 부름 (AI 0원)');
   assert.equal(r.market, 'KRW-AAA'); assert.equal(r.decision, 'HOLD'); assert.equal(r.reason, 'insp'); assert.equal(r.ace, undefined);
-  assert.equal(llm.calls.filter(c => c === 'ZEN').length, 1, '2순위는 심사 안 함');
+  assert.equal(llm.calls.filter(c => ['ZEN', 'BULL', 'BEAR', 'BLITZ'].includes(c)).length, 0, '🧭 v171: 토론 전에 거름 → 토론·도현·성안 안 부름 · 2순위도 심사 안 함');
+  assert.equal(r.ipre, 1);
   assert.equal(r.others.length, 0); assert.equal(r.extras.length, 0); assert.equal(r.waits.length, 0);
-  assert.match(r.notes['KRW-AAA'], /^🔍 다인 감사: 안 사기 \(사기 0\.2 vs 안 사기 1\) · 승우 결재 전에 거름$/);
+  assert.match(r.notes['KRW-AAA'], /^🔍 다인 감사: 안 사기 \(사기 0\.2 vs 안 사기 1\) · 토론 전에 거름 \(토론·승우 안 부름\)$/);
   assert.equal(r.notes['KRW-BBB'], '심사 안 함: 앞 순위를 🔍 감사관 다인이 거름');
   assert.match(o.said.find(([a]) => a === 'INSP')[1], /→ N$/);
   assert.equal(r.ip, insp.ips['KRW-AAA']); assert.deepEqual(r.insp, { act: 'N', live: true });
@@ -100,7 +102,7 @@ test('🔍 실전 안 사기: 승우 안 부름 · 결과 insp(관망) · 다음
   // 2순위에서 거르면 3순위도 안 봄
   const llm3 = fakeLLM({ ZEN: [ZEN('HOLD'), ZEN('BUY'), ZEN('BUY')], BLITZ: [PLAN, PLAN], ACE: [{ ...BUY }] }, PICKS3);
   const r3 = await runResearch(llm3, ctx(inspFake({ 'KRW-BBB': { live: true, act: 'N' } }), { picks: PICKS3 }, { maxReview: 3 }), io());
-  assert.equal(llm3.calls.filter(c => c === 'ZEN').length, 2); assert.equal(aceReqs(llm3).length, 0);
+  assert.equal(llm3.calls.filter(c => c === 'ZEN').length, 1); assert.equal(aceReqs(llm3).length, 0);
   assert.equal(r3.market, 'KRW-BBB'); assert.equal(r3.reason, 'insp'); assert.equal(r3.others[0].market, 'KRW-AAA');
   assert.equal(r3.notes['KRW-CCC'], '심사 안 함: 앞 순위를 🔍 감사관 다인이 거름');
 });
@@ -115,7 +117,8 @@ test('🎲 표본 감사: 승우를 예전 지시문 그대로(감사 줄 없이
   assert.equal(r.decision, 'HOLD'); assert.equal(r.reason, 'insp'); assert.equal(r.ace.decision, 'BUY', '승우 판단은 기록용으로 남김');
   assert.deepEqual(r.insp, { act: 'N', live: true, audit: 1 });
   assert.equal(llm.calls.filter(c => c === 'ZEN').length, 1, '다음 순위 없음');
-  assert.match(verdictLine(r, ctx()), /🎲 표본 감사 승우 매수 80 \(기록만\)$/);
+  assert.match(verdictLine(r, ctx()), /토론 전에 거름 · 🎲 표본 감사 회의 \(기록만 · 안 삼\): 승우 매수 80$/);
+  assert.equal(r.cf, 1, '🧭 v171: 표본 감사는 토론부터 회의 끝까지 기록만');
   assert.ok(o.said.some(([a, t]) => a === 'ACE' && /^🎲 표본 감사 \(기록만 · 안 삼\)/.test(t)));
   // 승우가 관망이어도 대기 작전(성안 AI)을 안 세움
   const llm2 = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], ACE: [{ ...HOLD, risk_codes: ['chasing_top'] }] }, PICKS3.slice(0, 2));
@@ -153,7 +156,7 @@ test('⭐ 추가 심사도 같은 불변식: 다인이 거른 ⭐ 후보 다음 
   // 실전: 2등을 다인이 거름 → 3등 안 봄 · 1등은 그대로 삼
   const llm = fakeLLM({ ZEN: [ZEN('BUY'), ZEN('BUY'), ZEN('BUY')], BLITZ: [PLAN, PLAN, PLAN], ACE: [{ ...BUY }, { ...BUY }] }, PICKS3);
   const r = await runResearch(llm, { ...base(), insp: inspFake({ 'KRW-BBB': { live: true, act: 'N' } }) }, io());
-  assert.equal(llm.calls.filter(c => c === 'ZEN').length, 2); assert.equal(aceReqs(llm).length, 1);
+  assert.equal(llm.calls.filter(c => c === 'ZEN').length, 1, '🧭 v171: 2등은 토론 전에 거름'); assert.equal(aceReqs(llm).length, 1);
   assert.equal(r.market, 'KRW-AAA'); assert.equal(r.decision, 'BUY'); assert.equal(r.extras.length, 0);
   assert.equal(r.others.find(x => x.market === 'KRW-BBB').reason, 'insp');
 });
@@ -275,7 +278,7 @@ test('🧾 다인은 AI 직원이 아님: 동료 명단·AI 호출·성적표·�
   assert.match(main, /k === 'INSP' \? '코드 · AI 0원'/);
   assert.match(office, /INSP: \{ kind: 'visor'/); assert.match(office, /INSP: \[214, 74\]/, '회의 자리');
   assert.match(idx, /<h2>🔍 감사관 다인 \(코드 · 0원\)<\/h2>/);
-  assert.match(read('sw.js'), /^const V = 'pt-v170';$/m);
+  assert.match(read('sw.js'), /^const V = 'pt-v171';$/m);
   // 점수판·직원 성적표 기록에 다인(INSP) 줄이 생기지 않음 (엔진 기록 단계는 TEAM 줄의 ip 로만)
   mem.clear(); S.save(N.CAL_KEY, CAL); liveState();
   const { e } = await engine();
@@ -322,15 +325,22 @@ test('🔍 도현이 멈춘 후보도 다인이 감사: 그림자면 말만(예�
   const r = await runResearch(llm, ctx(ins, { willReMeet: () => false }, { zenCheck: false }), o);
   const lines = o.said.filter(([a]) => a === 'INSP').map(x => x[1]);
   assert.equal(lines.length, 2, JSON.stringify(o.said)); assert.ok(lines.every(t => /\(그림자: 기록만\)$/.test(t)));
-  assert.deepEqual(ins.seen.map(([m, x]) => [m, x.done]), [['KRW-AAA', '도현 관망'], ['KRW-BBB', '도현 관망']]);
+  assert.deepEqual(ins.seen.filter(([, x]) => x.done).map(([m, x]) => [m, x.done]), [['KRW-AAA', '도현 관망'], ['KRW-BBB', '도현 관망']]);
   assert.equal(r.reason, 'zen'); assert.ok(r.wait, '그림자면 대기 작전 예전 그대로'); assert.equal(r.ip, ins.ips['KRW-AAA'], '같은 판정 객체');
   for (const q of llm.reqs) assert.ok(noInspText(q), q.who);
-  // 실전 안 사기: 대기 작전(성안 AI) 안 부름 · 다음 순위는 예전처럼 심사 (도현 판정엔 다인이 안 들어감)
+  // 🧭 v171 실전 안 사기: 토론 전에 거름 → 도현·대기 작전(성안 AI) 안 부름 · 그 회의는 거기서 멈춤 (예전보다 심사·AI가 늘지 않음)
   const l2 = fakeLLM({ ZEN: [ZENT(), ZEN('BUY')], BLITZ: [PLAN, WAITP], ACE: [{ ...BUY }] }, PICKS3.slice(0, 2));
   const r2 = await runResearch(l2, ctx(inspFake({ 'KRW-AAA': { live: true, act: 'N' } }), { willReMeet: () => false }, { zenCheck: false }), io());
-  assert.equal(l2.calls.filter(c => c === 'ZEN').length, 2, '2순위 심사 (예전과 같음)'); assert.equal(l2.calls.filter(c => c === 'BLITZ').length, 1, '1순위 대기 작전 없음');
-  assert.equal(r2.market, 'KRW-BBB'); const a2 = r2.others.find(x => x.market === 'KRW-AAA');
-  assert.equal(a2.reason, 'zen'); assert.equal(a2.wait, null); assert.deepEqual(a2.insp, { act: 'N', live: true });
+  assert.equal(l2.calls.filter(c => c === 'ZEN').length, 0); assert.equal(l2.calls.filter(c => c === 'BLITZ').length, 0, '대기 작전 없음');
+  assert.equal(r2.market, 'KRW-AAA'); assert.equal(r2.reason, 'insp'); assert.equal(r2.wait, null); assert.deepEqual(r2.insp, { act: 'N', live: true });
+  // 🪝 대기(실전)는 토론으로 가지만 도현이 멈추면 대기 작전 없음 · 다음 순위는 예전처럼 · 다인은 한 번만 말함
+  const l3 = fakeLLM({ ZEN: [ZENT(), ZEN('BUY')], BLITZ: [PLAN, WAITP], ACE: [{ ...BUY }] }, PICKS3.slice(0, 2));
+  const o3 = io();
+  const r3 = await runResearch(l3, ctx(inspFake({ 'KRW-AAA': { live: true, act: 'W' } }), { willReMeet: () => false }, { zenCheck: false }), o3);
+  assert.equal(l3.calls.filter(c => c === 'ZEN').length, 2, '2순위 심사 (예전과 같음)'); assert.equal(l3.calls.filter(c => c === 'BLITZ').length, 1, '1순위 대기 작전 없음');
+  assert.equal(r3.market, 'KRW-BBB'); const a3 = r3.others.find(x => x.market === 'KRW-AAA');
+  assert.equal(a3.reason, 'zen'); assert.equal(a3.wait, null); assert.deepEqual(a3.insp, { act: 'W', live: true });
+  assert.equal(o3.said.filter(([a, t]) => a === 'INSP' && /에이 감사/.test(t)).length, 1, '에이 감사 한 줄만 (토론 전)');
   // 엔진: 기록 때 붙은 실전 판정(r.ip)만 있어도 ⏱ 맛보기·재회의 안 함 (맛보기·대기 작전은 매수 직전 거부권을 안 거침)
   S.save(N.CAL_KEY, CAL); liveState();
   const { e } = await engine(); e.starOn = () => true;
@@ -356,7 +366,8 @@ test('🚩 선발대: 증명된 안 사기·🪝 대기 코인엔 안 보냄 (�
     const o = io();
     await runResearch(llm, ctx(ins, { picks: PICKS3.slice(0, 1), strongOn: true, scout: async p => { sent.push(p.market); } }, { style: 'scalp' }), o);
     assert.equal(sent.length, want, JSON.stringify(s));
-    if (!want) assert.ok(o.said.some(([a, t]) => a === 'INSP' && /🚩 선발대.*안 보냅니다/.test(t)), JSON.stringify(o.said));
+    if (!want && s.act === 'W') assert.ok(o.said.some(([a, t]) => a === 'INSP' && /🚩 선발대.*안 보냅니다/.test(t)), JSON.stringify(o.said));
+    if (!want && s.act === 'N') assert.equal(llm.calls.filter(c => c === 'ZEN').length, 0, '🧭 v171: 토론 전에 거름 (선발대·토론 없음)');
     if (s?.live && s.act !== 'B') assert.equal(new Set(ins.seen.map(([m]) => m)).size, 1);
   }
 });

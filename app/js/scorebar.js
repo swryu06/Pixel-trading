@@ -43,6 +43,13 @@ export const BAR_KEY = 'scoreBar'; // 폰 저장: { v, last(요약한 마지막 
 // minDays·minN: 판단 최소 날짜·묶음 · p·tMin: 브레이크 t 기준 · looks: 연속 확인 · step·cap: 한 번에 올리는 폭·최대 · passW: 통과 구간 너비(⭐ 기준)
 // nearW: 바로 아래 칸 너비 · flat: 같은 기준이었다면 · hist: 바뀐 기록 수 · everyMin: 엔진 확인 주기 · starWin: ⭐ 두 번째 끄기 창(최근 날짜)
 export const BAR = { keep: 180, waitH: 16, clusterMin: REPLAY.clusterMin, lo: REPLAY.lo, hi: REPLAY.hi, minDays: 8, minN: 20, p: 0.003, tMin: 2, looks: 2, step: 0.5, cap: 1, passW: STRONG.margin, nearW: 0.5, flat: [1.25, 1.5, 1.75], hist: 40, everyMin: 10, starWin: 30 };
+// 🌫 v171 회색 구간: 실제 기준(need · 🛑 브레이크 포함) 바로 아래 [need − 0.3, need) 후보를 '샀다면'으로 기록 (점수판 줄 gz:1 · 돈·AI 0)
+//  하루 요약 칸 'gz' (점수대 칸과 따로) · 증명 = 8일↑ · 20묶음↑ · 날짜 평균 > 0 · 날짜 t ≥ 브레이크와 같은 기준(barCrit) · 2번 연속
+//  ⚙ grayZone auto(기본): 증명된 분위기만 회색 후보를 회의에 넣고 크기 ×0.5 · 증명이 한 번이라도 풀리면 바로 닫음 / shadow 기록·계산만 / off 기록도 안 함
+export const GRAY = { w: 0.3, size: 0.5, looks: 2, cell: 'gz' };
+export const GRAY_MODES = ['auto', 'shadow', 'off'];
+export const grayMode = cfg => (GRAY_MODES.includes(cfg?.grayZone) ? cfg.grayZone : 'auto');
+export const inGray = (total, need) => fin(total) && fin(need) && total < need && total >= rnd(need - GRAY.w, 2) - 1e-9;
 export const REGS = ['risk_on', 'neutral', 'risk_off'];
 export const REG_KO = { risk_on: '위험 선호', neutral: '중립', risk_off: '위험 회피' };
 export const BASE_NEED = { risk_on: 1, neutral: 1.5, risk_off: 2 }; // agents.js scoreNeed 와 같음
@@ -79,13 +86,14 @@ export function summarizeDay(rows = []) {
     const nb = nbOf(p), g = regOfNeed(nb), t = Date.parse(p.at);
     if (!g || !fin(t)) continue;
     const vb = p.parts?.VIBE; if (fin(vb)) { const o = R(g); o.v ||= [0, 0]; o.v[0]++; o.v[1] += vb; }
+    if (p.sv === 171) { const o = R(g); o.b ||= [0, 0]; o.b[0]++; if (fin(p.t0) && p.t0 !== p.total) o.b[1]++; } // 🔁 v171 합계(같은 몰림 한 번만) 줄 수 · 그중 합계가 바뀐 줄 (예전 합계 줄과 섞인 날을 카드에 표시)
     const k = String(p.at), m = meets.get(k), need = fin(p.need) ? p.need : nb;
     if (!m || p.total > m.total) meets.set(k, { g, total: p.total, need });
-    if (fin(p.xr) && !p.expired) xs.push({ t, m: p.market, at: k, g, rel: rnd(p.total - nb, 3), tot: p.total, w: clamp(p.xr, BAR.lo, BAR.hi) });
+    if (fin(p.xr) && !p.expired) xs.push({ t, m: p.market, at: k, g, rel: rnd(p.total - nb, 3), tot: p.total, w: clamp(p.xr, BAR.lo, BAR.hi), ...(p.gz ? { gz: 1 } : {}) });
   }
   for (const m of meets.values()) { const o = R(m.g); o.m ||= [0, 0, 0, 0, 0]; o.m[0]++; if (m.total >= m.need) o.m[1]++; BAR.flat.forEach((f, i) => { if (m.total >= f) o.m[2 + i]++; }); }
   xs.sort((a, b) => a.t - b.t || (a.m < b.m ? -1 : a.m > b.m ? 1 : 0));
-  for (const x of clusterRows(xs, BAR.clusterMin)) { const o = R(x.g); o.c ||= {}; add3(o.c, relCell(x.rel), x.w); add3(o.c, absCell(x.tot), x.w); }
+  for (const x of clusterRows(xs, BAR.clusterMin)) { const o = R(x.g); o.c ||= {}; add3(o.c, relCell(x.rel), x.w); add3(o.c, absCell(x.tot), x.w); if (x.gz) add3(o.c, GRAY.cell, x.w); } // 🌫 v171 회색 구간은 따로 칸 'gz' (점수대 칸 합에는 안 들어감 → 두 번 안 셈)
   // 같은 회의 안: 기본 문턱 위 평균 − 아래 평균 (두 쪽이 다 있는 회의만 · 묶기 전 줄)
   const byM = new Map();
   for (const x of xs) { const a = byM.get(x.at) || { g: x.g, up: [], dn: [] }; (x.rel >= 0 ? a.up : a.dn).push(x.w); byM.set(x.at, a); }
@@ -206,6 +214,30 @@ export function brakeStep(st0, recs, g, now = Date.now()) {
   if (change) Object.assign(st, { b: change.to, from: ld, up: 0, dn: 0, at: now });
   return { st, change };
 }
+// 🌫 회색 구간 검사 (순수): 분위기 하나 · 모든 날짜
+export function grayTest(recs, g) {
+  const P = poolOf(recs, g, [GRAY.cell]), crit = r2(barCrit(P.B)), enough = P.B >= BAR.minDays && P.n >= BAR.minN;
+  return { n: P.n, B: P.B, mean: P.mean, t: P.t, cm: P.cm, crit, enough, ok: enough && P.mean > 0 && P.t != null && P.t >= crit };
+}
+// 🌫 하루 한 번 (순수): 열기 = 증명 2번 연속 · 닫기 = 열린 뒤 증명이 한 번이라도 풀림 · 이 분위기 새 회색 기록이 없으면 확인으로 안 셈
+export function grayStep(s0, recs, g, now = Date.now()) {
+  const s = { open: false, up: 0, seen: null, ...(s0 && typeof s0 === 'object' ? s0 : {}) }, ld = lastDay(recs);
+  const fresh = (recs || []).some(x => (!s.seen || x.d > s.seen) && x.r?.[g]?.c?.[GRAY.cell]);
+  if (!ld || !fresh) return { s, change: null };
+  s.seen = ld;
+  const T = grayTest(recs, g);
+  s.chk = { day: kstDay(now), B: T.B, n: T.n, m: T.mean, t: T.t, crit: T.crit, ok: T.ok };
+  let change = null;
+  if (!s.open) { s.up = T.ok ? Math.min(GRAY.looks, (s.up || 0) + 1) : 0; if (s.up >= GRAY.looks) change = { g, kind: 'gopen', B: T.B, n: T.n, m: T.mean, t: T.t, crit: T.crit }; }
+  else if (!T.ok) change = { g, kind: 'gclose', B: T.B, n: T.n, m: T.mean, t: T.t, crit: T.crit };
+  if (change) Object.assign(s, { open: change.kind === 'gopen', up: 0, at: now });
+  return { s, change };
+}
+// 회의에 넘기는 열린 회색 구간: { 분위기: true } (⚙ 자동 · 증명돼 열린 분위기만 · 그림자·끔이면 {})
+export function grayOf(cfg, st = barState()) {
+  if (grayMode(cfg) !== 'auto') return {};
+  return Object.fromEntries(REGS.filter(g => st.gray?.[g]?.open === true).map(g => [g, true]));
+}
 // ⭐ 하루 한 번 (순수): oldOn 예전 규칙(scoreBands) 켜짐? → { s, change }
 export function starStep(s0, recs, oldOn = true, now = Date.now()) {
   const s = { off: false, from: null, ...(s0 && typeof s0 === 'object' ? s0 : {}) }, ld = lastDay(recs);
@@ -277,6 +309,15 @@ export function barTick(cfg, now = Date.now(), { list = null, oldOn = null } = {
     if (so.s !== undefined) st.star = so.s;
     if (so.change) { star = { ...so.change, mode }; st.hist = [{ at: now, day: today, g: 'star', ...so.change, mode }, ...(st.hist || [])].slice(0, BAR.hist); }
   }
+  const gm = grayMode(cfg); // 🌫 v171 회색 구간 (브레이크 ⚙과 따로)
+  if (gm !== 'off') {
+    st.gray = st.gray && typeof st.gray === 'object' ? st.gray : {};
+    for (const g of REGS) {
+      const { s, change } = grayStep(st.gray[g], R.days, g, now);
+      st.gray[g] = s;
+      if (change) { changes.push({ ...change, mode: gm }); st.hist = [{ at: now, day: today, ...change, mode: gm }, ...(st.hist || [])].slice(0, BAR.hist); }
+    }
+  }
   st.chk = today;
   save(BAR_KEY, st);
   return { added: R.added, changes, star, wait: false };
@@ -284,6 +325,8 @@ export function barTick(cfg, now = Date.now(), { list = null, oldOn = null } = {
 // 바뀐 기준 알림 글 (영민 · 대표님께)
 export const sgn = v => (v == null || !fin(+v) ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(rnd(v, 2))}`);
 export function changeText(c) {
+  if (c.kind === 'gopen') return `🌫 ${REG_KO[c.g]} 회색 구간(기준 −${GRAY.w}~기준) 열림: 샀다면 ${c.B}일간 ${sgn(c.m)}% (묶음 ${c.n}개 · t ${sgn(c.t)} ≥ ${c.crit} · ${GRAY.looks}번 연속) → 회의에 넣고 크기 ×${GRAY.size}`;
+  if (c.kind === 'gclose') return `🌫 ${REG_KO[c.g]} 회색 구간 닫힘: 샀다면 ${c.B}일간 ${sgn(c.m)}% (t ${sgn(c.t)} · 기준 ${c.crit}) → 증명이 풀려 다시 기록만`;
   const base = BASE_NEED[c.g], from = rnd(base + c.from, 2), to = rnd(base + c.to, 2);
   return c.kind === 'up'
     ? `🛑 ${REG_KO[c.g]} 기준 ${from} → ${to} (통과 후보가 ${c.B}일간 ${sgn(c.m)}% · 묶음 ${c.n}개 · t ${sgn(c.t)} ≤ −${c.crit} · ${BAR.looks}번 연속)`
@@ -343,7 +386,9 @@ export function calcLines(r, market) {
   if (Array.isArray(c.q) && fin(+c.q[0]) && fin(+c.q[1])) L.push(`차트 품질 점수 q ${nm(c.q[0])} × ${nm(c.q[1])} = ${sgn(c.q[0] * c.q[1])}점`);
   L.push(`이미 오른 정도 보정 ${fin(+c.ch) && +c.ch ? `${sgn(c.ch)}점` : '0점 (학습이 확인 전이거나 평균 후보)'}`);
   if (fin(+c.sq) && +c.sq) L.push(`🗜 스퀴즈 가점 ${sgn(c.sq)}점`);
-  if (Array.isArray(c.kn) && fin(+c.kn[0]) && fin(+c.kn[1])) L.push(`시완 장면 점수 ${sgn(c.kn[0])} × ${nm(c.kn[1])} = ${sgn(c.kn[0] * c.kn[1])}점`);
+  if (Array.isArray(c.kn) && fin(+c.kn[0]) && fin(+c.kn[1])) L.push(`시완 장면 점수 ${sgn(c.kn[0])} × ${nm(c.kn[1])} = ${sgn(c.kn[0] * c.kn[1])}점${typeof c.kz === 'string' ? ` (🧭 장면 순위 증명 전 → 무게 0: ${c.kz})` : ''}`);
+  // 🔁 v171 같은 매수 몰림: 2명 이상이 같은 5분 몰림으로 + 를 받으면 가장 큰 한 명만 셈
+  if (Array.isArray(c.bd) && fin(+c.bd[0]) && +c.bd[0] > 0) L.push(`🔁 같은 몰림 중복 −${nm(c.bd[0])} (${typeof c.bd[1] === 'string' ? nameOf(c.bd[1]) : '—'}만 셈${Array.isArray(c.bd[2]) ? ` · ${c.bd[2].filter(a => typeof a === 'string').map(nameOf).join('·')} 몰림 몫 뺌` : ''})`);
   if (r?.pre) {
     const ai = fin(+c.ai) ? +c.ai : null, min = fin(+r.pre?.min) ? +r.pre.min : 1, best = ai == null ? null : rnd(b.total + ai, 2);
     L.push(`코드 점수 합 ${sgn(b.total)}점${ai == null ? '' : ` + AI 직원이 평소 주는 높은 점수 ${sgn(ai)}점 = ${sgn(best)}점`}`);
@@ -400,7 +445,37 @@ export function barCard(list = preds(), cfg = {}, now = Date.now()) {
   const starH = `<p class="note">⭐ 두 번째 끄기 검사 (${mode === 'auto' ? '적용' : '기록만'}): ${sx.off ? `<b>꺼짐 잠금</b> (${esc(kstT(sx.at))} · ${sx.why === 'xr' ? '⭐ 후보 날짜 평균 ≤ 0' : '예전 규칙이 끔'}) · 다시 켜기: 꺼진 뒤 새 날짜 ${BAR.minDays}일↑·묶음 ${BAR.minN}개↑에서 ⭐ 후보 평균 > 0` : '켜짐'}${sc ? ` · ${sx.off ? '꺼진 뒤' : `최근 ${BAR.starWin}일`} ⭐ 후보 ${N(sc.n)}묶음 · ${N(sc.B)}일 · 날짜 평균 ${pct(sc.m)}` : ''}</p>`;
   const hist = (st.hist || []).slice(0, 8).map(h => `<div class="row"><span>${esc(h.day || kstT(h.at))}</span><small>${esc(h.g === 'star' ? starText(h) : changeText(h))}${h.mode && h.mode !== 'auto' ? ' (그림자)' : ''}</small></div>`).join('');
   const how = `<p class="note">🛑 통과 구간 브레이크 (⚙ ${esc(MODE_KO[mode])}): 하루 한 번, 분위기마다 통과 구간(기준~기준+1.5) 후보를 샀다면의 날짜 평균이 현금(0)보다 못하고 우연이라 보기 어려울 만큼(${BAR.minDays}일↑ · ${BAR.minN}묶음↑ · t가 −${BAR.tMin}보다, 날짜가 적으면 더 낮아야 함) 나쁘며 바로 아래(기준−0.5~기준)보다도 낫지 않은 확인이 ${BAR.looks}번 연속이면 그 분위기 기준을 +${BAR.step} 올려요 (최대 +${BAR.cap}). 올린 기준의 통과 후보가 새 날짜 ${BAR.minDays}일↑에서 + 이고 한 단계 낮춰도 + 인 확인이 ${BAR.looks}번 연속일 때만 되돌려요. 기준을 낮추는 쪽으로는 안 움직여요 (기본 기준 아래로 안 감).</p>`;
-  return head + `<h3>📏 기준 점수 검사 (읽기만)</h3>${ans}${vib}${regH}<h3>🛑 통과 구간 브레이크</h3>${how}${brH}${starH}` + (hist ? `<h3>바뀐 기록</h3>${hist}` : '');
+  return head + `<h3>📏 기준 점수 검사 (읽기만)</h3>${ans}${vib}${burstNote(days)}${regH}<h3>🛑 통과 구간 브레이크</h3>${how}${brH}${starH}${grayCard(cfg, st, list, now, days)}` + (hist ? `<h3>바뀐 기록</h3>${hist}` : '');
+}
+// 🔁 v171 합계 버전 표시: 하루 요약에 같은 몰림 한 번만 센 합계 줄이 섞인 날 수 (그 전 날은 예전 합계)
+function burstNote(days) {
+  let d = 0, rows = 0, ch = 0;
+  for (const x of days || []) { let any = false; for (const g of REGS) { const b = x.r?.[g]?.b; if (Array.isArray(b) && b[0] > 0) { any = true; rows += +b[0] || 0; ch += +b[1] || 0; } } if (any) d++; }
+  return `<p class="note">🔁 합계 버전: v171부터 합계는 '같은 매수 몰림 한 번만' 센 값이에요 (점수판 줄 표시 sv). 하루 요약 ${N(days?.length || 0)}일 중 v171 합계가 든 날 ${N(d)}일 · 그 줄 ${N(rows)}개 중 중복을 뺀 줄 ${N(ch)}개. 그 전 날은 예전 합계라 점수대가 조금 높게 잡혔을 수 있어요.</p>`;
+}
+// 🌫 회색 구간 카드 줄 (분위기마다 · 저장된 요약 + 요약 전 날)
+function grayCard(cfg, st, list, now, days) {
+  const gm = grayMode(cfg), recs = dailyAll(list, days, st.last);
+  const rows = REGS.map(g => {
+    const T = grayTest(recs, g), s = st.gray?.[g] || {};
+    const state = gm === 'off' ? '⚙ 끔' : s.open ? (gm === 'auto' ? '✓ 열림 (회의 · 크기 ×0.5)' : '증명됨 (그림자: 안 열음)') : T.ok ? `증명 ${N(s.up || 0)}/${GRAY.looks}번` : '기록만';
+    return `<tr><td>${esc(REG_KO[g])}</td><td>${N(T.n)}</td><td>${N(T.B)}</td><td class="${cls(T.mean)}">${pct(T.mean)}</td><td>${+T.B >= BAR.minDays ? `${sgn(T.t)} / ${N(T.crit)}` : '—'}</td><td>${esc(state)}</td></tr>`;
+  }).join('');
+  return `<h3>🌫 회색 구간 (기준 −${GRAY.w}~기준 · 샀다면)</h3><p class="note">실제 기준 바로 아래 ${GRAY.w}점 안 후보를 회의 가격에 샀다면 "규칙대로 팔았으면"(비용 뺌)으로 기록만 해요 (돈·AI 0원 · 점수대 표와 따로 셈). 분위기마다 ${BAR.minDays}일↑ · 묶음 ${BAR.minN}개↑ · 날짜 평균 + · t가 기준 이상이 ${GRAY.looks}번 연속이면 그 분위기 회색 후보를 회의에 넣고 크기 ×${GRAY.size} (⚙ ${esc(MODE_KO[gm])}). 증명이 풀리면 바로 닫아요. 증명 전엔 절대 안 사요.</p><table class="sb"><tr><th>분위기</th><th>묶음</th><th>날짜</th><th>날짜 평균</th><th>t / 기준</th><th>상태</th></tr>${rows}</table>`;
+}
+export function grayKit(cfg = {}, list = preds(), now = Date.now()) {
+  const gm = grayMode(cfg);
+  if (gm === 'off') return ['⚙ 끔', '기록 안 함'];
+  const st = barState(), recs = dailyAll(list, dailyLoad(), st.last), open = REGS.filter(g => st.gray?.[g]?.open === true);
+  const T = REGS.map(g => ({ g, ...grayTest(recs, g) })).sort((a, b) => b.n - a.n)[0];
+  return [open.length ? `${gm === 'auto' ? '✓ 열림' : '증명됨 (그림자)'}: ${open.map(g => REG_KO[g]).join('·')}` : '기록만 (증명 전)', T?.n ? `${REG_KO[T.g]} ${N(T.n)}묶음 · ${N(T.B)}/${BAR.minDays}일 · ${pct(T.mean)}` : '아직 기록 없음'];
+}
+// 🔁 같은 몰림 한 번만: 최근 점수판 줄 (v171 합계) 중 중복을 뺀 줄
+export function burstKit(cfg = {}, list = preds()) {
+  if (cfg?.burstOnce === false) return ['⚙ 끔', '예전 합계 (중복 그대로)'];
+  const rs = (list || []).filter(p => p?.src === 'TEAM' && p.sv === 171).slice(-300), ch = rs.filter(p => fin(p.t0) && p.t0 !== p.total);
+  const avg = ch.length ? rnd(ch.reduce((t, p) => t + (p.t0 - p.total), 0) / ch.length, 2) : null;
+  return ['✓ 켬', rs.length ? `최근 ${rs.length}줄 중 ${ch.length}줄 중복 뺌${avg != null ? ` (평균 −${avg}점)` : ''}` : '아직 v171 기록 없음'];
 }
 // 📸 한 장 요약 · 📋 직무표 줄 [상태, 숫자]
 export function barKit(cfg = {}, list = preds(), now = Date.now()) {
