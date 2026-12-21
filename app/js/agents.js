@@ -772,12 +772,17 @@ export async function runResearch(llm, ctx, io) {
   const lrOk = b => { if (bAdd || b?.ai0 || b?.evA || b?.pkA) return false; if (Number.isFinite(b?.total) && b.total >= need) return false; if (gOpen && inGrayB(b)) return false; try { return !!ctx.simLow?.(b, need); } catch { return false; } };
   if (board.some(b => evHold(b) && !b.pkA)) io.say('ZEN', `🎯 ${board.filter(b => evHold(b) && !b.pkA).map(b => `${b.name} ${b.total}점`).join(', ')}: 점수는 기준(${need}점)을 넘었지만 비용 뺀 기대 수익이 마이너스(${board.filter(b => evHold(b) && !b.pkA).map(b => `${b.ev}%`).join(', ')})라 보류합니다 (기대 수익 관문 증명됨).`);
   if (board.some(b => evHold(b) && b.pkA)) io.say('ZEN', `🏆 ${board.filter(b => evHold(b) && b.pkA).map(b => `${b.name} ${b.total}점`).join(', ')}: 점수는 기준(${need}점)을 넘었지만 토너먼트 우승 방식(${pg?.ko})이 안 골라 보류합니다 (토너먼트 증명됨).`);
+  // 🤝 v184 합의 장면은 매 회의 (그림만): 점수판 1등(🔟 ai0 빼고 · 합의 있는 후보) 표지판 + 카드 · 관망으로 끝나면 '· 관망' · 심사(judge)하면 그 후보로 바뀜 · 합의 없음 → 안 띄움
+  const cnTop = board.find(b => !b.ai0 && Number.isFinite(cns?.get?.(b.market)?.ev)) || null;
+  const cnShow = tag => { if (!cnTop) return; try { io.consensus?.({ market: cnTop.market, name: cnTop.name || ctx.snap.picks.find(p => p.market === cnTop.market)?.name || '', ...cns.get(cnTop.market), ...(tag ? { tag } : {}) }); } catch { /* 그림만 */ } };
   if (!top || !board.some(b => inMeet(b) || lrOk(b))) { // 🎯 v179: 1등만 보던 것 → 아무 후보나 (관문이 아래 순위를 들일 수 있음 · 관문 없을 땐 예전과 같음: 점수 순이라 1등이 못 넘으면 아무도 못 넘음)
     base.notes = Object.fromEntries(board.map(b => [b.market, below(b)]));
     if (board.some(evHold) && !board.some(b => !b.ai0 && b.total >= need && !evHold(b))) io.say('ZEN', `기준을 넘은 후보가 모두 ${pg ? '토너먼트 우승 방식' : '기대 수익 관문'}에서 보류돼 토론 없이 관망합니다.`);
     else io.say('ZEN', `점수가 가장 높은 ${top ? top.name : '후보'}도 ${top ? top.total : 0}점이라 기준(${need}점${bTxt})에 못 미칩니다. 토론 없이 관망합니다.`);
+    cnShow('관망'); // 🤝 v184
     return { ...base, decision: 'HOLD', reason: 'weak' };
   }
+  cnShow(); // 🤝 v184 토론 전에 먼저 (심사하면 그 후보로 바뀜)
   // 🗣 숫자 토론에 보여 줄 분석 직원 결과 (점수판에 쓴 보고 · 근거 ID 그대로)
   const anReps = [['TARO', tu ? tc || TARO_NONE : t, tu ? '차트 · 코드 점수' : '차트'], ['DIANA', d, '수급·김프'], ['NOVA', n, '뉴스·공시'], ['LEVI', l, '파생'], ['VIBE', v, '커뮤니티 심리'], ...(k ? [['TAPE', k, '체결·호가']] : [])];
   // 3)~7) 후보 하나를 토론 → 판정 → 계획 → 리스크 → 최종까지 심사
@@ -1101,7 +1106,7 @@ export async function runResearch(llm, ctx, io) {
   // 🔍 다인이 거른 후보가 있으면 그 결과가 회의 결론 (결과 'insp' · 엔진이 이 회의엔 ⏱ 타이밍 맛보기를 안 함 · 재회의 예약도 그 코인은 안 함)
   const main = win || results.find(r => r.reason === 'insp') || results[0];
   const ps = pskip.length ? { pskip } : {}; // 🚦 v183 토론 전에 거른 후보 (엔진: 재회의 예약 안 함)
-  if (!main) return { ...base, decision: 'HOLD', reason: pskip.length ? 'pskip' : 'weak', notes, ...ps }; // 🩹 심사한 후보가 없으면 관망으로 끝냄 (빈 결과로 회의가 멈추지 않게) · 🚦 다 걸렀으면 'pskip'
+  if (!main) { if (!results.length) cnShow('관망'); return { ...base, decision: 'HOLD', reason: pskip.length ? 'pskip' : 'weak', notes, ...ps }; } // 🤝 v184 다 걸렀어도 장면은 '· 관망' // 🩹 심사한 후보가 없으면 관망으로 끝냄 (빈 결과로 회의가 멈추지 않게) · 🚦 다 걸렀으면 'pskip'
   return { ...main, others: results.filter(r => r !== main && !extras.some(x => x.market === r.market)), extras, waits: results.map(r => r.wait).filter(Boolean), notes, ...ps };
 }
 // 심사한 후보 한 줄 결과: 누가 어떤 이유로 멈췄는지

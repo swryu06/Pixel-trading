@@ -340,7 +340,7 @@ export class Papers {
 
 
 // 🤝 v180 합의실: 분석 직원 6명이 각자 숫자 표지판을 들고 (서로 안 보고 낸 표 · + 초록 · − 빨강 · 0 회색) · 회의실 테이블 아래에 합의 카드
-//  cn: { votes: { 직원: 몫 % }, dirs: { 직원: +1|0|−1 }, k, n, ev, d, name } · pos: 직원 → [x, y] (발 위치) · 그림만 (가볍게: 사각형 몇 개 · 글자 8개)
+//  cn: { votes: { 직원: 몫 % }, dirs: { 직원: +1|0|−1 }, k, n, ev, d, name, tag } · pos: 직원 → [x, y] (발 위치) · 그림만 (가볍게: 사각형 몇 개 · 글자 8개)
 export const CN_STAFF = ['SIM', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI'];
 const pcs = v => (Number.isFinite(+v) ? `${v > 0 ? '+' : v < 0 ? '−' : '±'}${Math.abs(+(+v).toFixed(2))}` : '—');
 export const cnSplitKo = d => (!Number.isFinite(+d) ? '—' : d < 0.45 ? '낮음' : d < 0.8 ? '보통' : '높음');
@@ -360,7 +360,7 @@ export function drawConsensus(c, cn, pos) {
     c.fillStyle = '#fffdf6'; c.fillText(s, x + 3, y + 5); n++;
   }
   // 합의 카드 (회의실 테이블 아래)
-  const l1 = `${cn.name ? `${cn.name} · ` : ''}합의 ${cn.k}/${cn.n || 6} 산다`, l2 = `기대 ${pcs(cn.ev)}% · 갈림 ${cnSplitKo(cn.d)}`;
+  const l1 = `${cn.name ? `${cn.name} · ` : ''}합의 ${cn.k}/${cn.n || 6} 산다`, l2 = `기대 ${pcs(cn.ev)}% · 갈림 ${cnSplitKo(cn.d)}${cn.tag ? ` · ${cn.tag}` : ''}`; // 🤝 v184 회의 결과 (관망)
   c.font = `8px ${FONT}`; const cw = Math.min(146, Math.max(c.measureText(l1).width + 20, c.measureText(l2).width + 8) + 6 | 0), cx = Math.round(180 - cw / 2), cy = 104;
   R(c, OL, cx - 1, cy - 1, cw + 2, 26); R(c, '#fffdf2', cx, cy, cw, 24); R(c, cn.k >= (cn.n || 6) / 2 ? '#3cc46a' : '#e8a010', cx, cy, cw, 2); R(c, 'rgba(0,0,0,.18)', cx, cy + 24, cw, 1);
   handshake(c, cx + 3, cy + 3);
@@ -446,7 +446,7 @@ export class Office {
   consensus(c) {
     if (!c || !Number.isFinite(+c.ev)) { this.cn = null; return; }
     const g = Array.isArray(c.g) ? c.g : [], dr = Array.isArray(c.dirs) ? c.dirs : [];
-    this.cn = { votes: Object.fromEntries(CN_STAFF.map((k, i) => [k, g[i]])), dirs: Object.fromEntries(CN_STAFF.map((k, i) => [k, dr[i]])), k: c.k, n: c.n || 6, ev: c.ev, d: c.d, name: c.name || '', until: this.t + 180000 };
+    this.cn = { votes: Object.fromEntries(CN_STAFF.map((k, i) => [k, g[i]])), dirs: Object.fromEntries(CN_STAFF.map((k, i) => [k, dr[i]])), k: c.k, n: c.n || 6, ev: c.ev, d: c.d, name: c.name || '', tag: typeof c.tag === 'string' ? c.tag.slice(0, 8) : '', until: this.t + 180000 };
   }
   setBusy(k, on, workText) {
     const p = this.people[k]; if (!p) return;
