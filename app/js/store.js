@@ -184,7 +184,7 @@ function shrinkOne(skip, own = null, ownLen = 0) {
 //  · 큰 저장소를 못 쓰면(사생활 보호 모드 · 오류 · 시간 초과) 모두 예전처럼 폰 저장소 (기록은 안 사라짐) · 💾 줄에 보임
 //  · 보유(state) · 설정(settings) · 거래 일지(journal) · 키 · 작은 장치 상태는 그대로 폰 저장소 (중요 · 작음)
 //  · 큰 저장소에 못 쓰면 그 기록은 storeIssue.memOnly (🔔) · 다음에 제대로 쓰면 지움
-export const IDB_KEYS = Object.freeze(['preds', 'scene2', 'simcal', 'eqsnap', 'iftrail', 'makerLog', 'newsLog', 'themeLog', 'meetings', 'asks', 'sellmeets', 'console', 'chiefLog', 'outcomes', 'scoreDaily', 'evDaily', 'hourDaily', 'makerDaily', 'tnDaily']); // 🏆 v180 tnDaily: 토너먼트 날짜별 선수 요약 (180일)
+export const IDB_KEYS = Object.freeze(['preds', 'scene2', 'simcal', 'eqsnap', 'iftrail', 'makerLog', 'newsLog', 'themeLog', 'meetings', 'asks', 'sellmeets', 'console', 'chiefLog', 'outcomes', 'scoreDaily', 'evDaily', 'hourDaily', 'makerDaily', 'tnDaily', 'cnbDaily']); // 🏆 v180 tnDaily: 토너먼트 날짜별 선수 요약 (180일) · 🤝 v182 cnbDaily: 합의 가점 날짜별 요약
 const IDB_SET = new Set(IDB_KEYS);
 export const BIG = { flushMs: 1500, timeoutMs: 4000, retryMs: 30e3, rescueRoom: 256 * 1024, bootRetryMs: 60e3, bootRetryMax: 15 * 60e3, bootRetryTimeoutMs: 30e3 }; // rescueRoom: 사본을 써도 폰 저장소에 남길 자리 (보유·일지용) · bootRetry: 폰 저장소로 켜진 뒤 큰 저장소 다시 열어 보기 (점점 길게)
 const big = { mode: 'wait', why: '', moved: [], merged: [], est: null, persisted: null, fails: 0, lastOk: 0, lastFail: 0, ro: false, lost: '', reopened: 0, rescued: [], retries: 0 }; // mode: wait(켜는 중) · idb · ls(예전대로) · ro: 다른 창이 주인 (이 창은 읽기만)
@@ -604,6 +604,7 @@ export const DEFAULT_SETTINGS = {
   makerBuy: 'auto',               // 💱 v173 매수호가 대기 지정가 (코드 · AI 0원): 보통 회의 매수마다 "매수호가에 20·60초 걸었다면"을 그림자로 채점 → auto = 지금 방식보다 거래당 + 가 증명되면(8일↑·20묶음↑·t 기준·2번 연속) 실전 보통 회의 매수만 그 방식 (🎲 4개 중 1개는 지금 방식 · 풀리면 바로 되돌림 · 매도·손절·급한 매수엔 안 씀) / shadow = 채점만 / off = 기록도 안 함
   evGate: 'auto',                 // 🎯 v179 기대 수익 관문 (코드 · AI 0원): 점수 합계 대신 비용 뺀 기대 수익(능형 회귀 + 구간 보정 · 6시간마다 배움)을 그림자로 기록 → auto = 앞으로 걷기·실전 기록 8일↑·30묶음↑에서 평균 + · t 엄격 · 승률 ≥ 지금 기준 · 하루 거래 ≥ ×1.5 가 2번 연속이면 열림 (기대 ≥ 문턱이면 기준 아래도 회의 · 기준 넘어도 기대 < 0 이면 보류 · 첫 5일 ×0.5) / shadow = 기록·계산만 / off = 예전 기준만
   tourney: 'auto',                // 🏆 v180 알고리즘 토너먼트 (코드 · AI 0원): 🎯 기대 수익 · ⚖ 직원 가중 투표 · 🤝 합의 투표 · 🥇 상위 2개를 지금 기준과 날마다 앞으로 걸으며 겨룸 → auto = 8일↑·30묶음↑ · 하루 거래 ×1.5 · 승률 유지 · 엄격한 t · 2번 연속이면 그 방식으로 회의 후보 (🎯 이기면 관문에 맡김 · 첫 5일 ×0.5) / shadow = 표만 / off = 안 함
+  cnBonus: 'auto',                // 🤝 v182 합의 가점: 분석 직원 5/6↑ 산다 · 합의 기대 + 면 합계 +0.3 (기준 바로 아래 후보) → 증명 전엔 그림자 기록만 · 8일↑ 증명되면 켬 (처음 5일 ×0.5) / shadow = 기록만 / off = 안 함
   consensusSplit: 'auto',         // 🤝 v180 의견 갈림 조심 (덜 삼): 분석 직원 6명 의견이 크게 갈린(≥0.8) 후보가 나머지보다 여러 날 확실히 나쁘면 그 후보 크기 ×0.5 / shadow = 계산만 / off = 안 함
   hourGate: 'auto',               // 🕒 v173 시간대 성적 (코드 · AI 0원): 한국 시각 3시간 칸마다 회의가 살 후보의 '규칙대로 팔았으면' + 실제 거래 → auto = 어떤 칸이 여러 날 확실히 손해이고 다른 시간보다 나쁘면(8일↑·20묶음↑·t 기준·2번 연속) 그 시간엔 새 매수만 쉼 (회의·보유 감시·손절·매도는 그대로 · 근무 시간 설정과 따로) / shadow = 계산만 / off = 기록도 안 함
   burstOnce: true,                // 🔁 v171 같은 매수 몰림 한 번만: 재윤·민재(코드)·하준·헌재가 같은 5분 몰림으로 받은 + 점수는 가장 큰 한 명만 합계에 (직원 점수·성적표는 그대로) / false = 예전 합계

@@ -265,5 +265,5 @@ test('🔧 🏆 순위는 회의 줄 전부로 (결과가 아직 없는 줄도) 
 test('🔧 README · 서비스 워커', () => {
   const rd = read('app/README.md');
   assert.match(rd, /v180 검사/);
-  assert.match(read('app/sw.js'), /^const V = 'pt-v181';$/m);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v182';$/m);
 });

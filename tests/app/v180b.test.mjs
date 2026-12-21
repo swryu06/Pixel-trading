@@ -338,7 +338,7 @@ test('🤝 사무실: 분석 직원 6명 표지판(+ 초록 · − 빨강) + 회
 // ── 📋 · ⚙ · 💾 · 카드 · SW · README ──────────────────────────────────────
 test('📋 장치 줄: 🏆 토너먼트 (더 삼 · 📋 · 칸 4) · 🤝 의견 갈림 조심 (덜 삼) · FAM.all 15 · ⚙ FIELDS · 💾 LEVER_KEYS · 카드 · SW · README', () => {
   mem.clear(); F.setFamK(null);
-  assert.equal(F.FAM.all, 15); assert.ok(L.FAM_KEYS.includes('tourney')); assert.ok(!L.FAM_KEYS.includes('cnSplit')); assert.equal(L.FAM_KEYS.length, F.FAM.all);
+  assert.equal(F.FAM.all, 16); assert.ok(L.FAM_KEYS.includes('tourney')); assert.ok(!L.FAM_KEYS.includes('cnSplit')); assert.equal(L.FAM_KEYS.length, F.FAM.all);
   const r = L.leverRows({}).find(x => x.key === 'tourney');
   assert.equal(r.kind, 'buy-more'); assert.equal(r.fam, true); assert.equal(r.m, 4); assert.equal(r.state, 'wait'); assert.ok(!r.err, r.err);
   assert.equal(L.leverRows({ tourney: 'off' }).find(x => x.key === 'tourney').state, 'off');
@@ -352,7 +352,7 @@ test('📋 장치 줄: 🏆 토너먼트 (더 삼 · 📋 · 칸 4) · 🤝 의�
   assert.match(read('app/index.html'), /<h2>🏆 알고리즘 토너먼트<\/h2>.*<div id="tncard"><\/div>/);
   assert.ok(read('app/index.html').indexOf('id="evcard"') < read('app/index.html').indexOf('id="tncard"'));
   assert.match(read('app/js/main.js'), /tnCard\(engine\.cfg, Date\.now\(\)\)/);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v181';$/m); for (const f of ['js/consensus.js', 'js/tourney.js']) assert.ok(sw.includes(`'${f}'`), f);
-  const md = read('app/README.md'); assert.match(md, /## 🏆🤝 v180 토너먼트 · 합의실/); assert.match(md, /pt-v181/); assert.match(md, /10일/);
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v182';$/m); for (const f of ['js/consensus.js', 'js/tourney.js']) assert.ok(sw.includes(`'${f}'`), f);
+  const md = read('app/README.md'); assert.match(md, /## 🏆🤝 v180 토너먼트 · 합의실/); assert.match(md, /pt-v182/); assert.match(md, /10일/);
   assert.match(read('app/js/engine.js'), /this\.tnTick\?\.\(\)/);
 });

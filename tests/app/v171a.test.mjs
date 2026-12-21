@@ -376,7 +376,7 @@ test('🧭 (E) 점수판 시완 장면 무게(KW): 증명 전엔 가점만 0 · 
 });
 
 // ── 화면 · 버전 ──────────────────────────────────────────────────────────────
-test('📦 v171: ⚙ 회색 구간·같은 몰림 · 📸 줄 · 📋 장치 · 서비스 워커 pt-v181 · README', async () => {
+test('📦 v171: ⚙ 회색 구간·같은 몰림 · 📸 줄 · 📋 장치 · 서비스 워커 pt-v182 · README', async () => {
   const H = read('index.html'), M = read('js/main.js');
   assert.match(H, /<select name="grayZone"><option value="auto">/); assert.match(H, /<select name="burstOnce"><option value="true">/);
   assert.match(M, /c\.grayZone = GRAY_MODES\.includes\(v\) \? v : 'auto'/); assert.match(M, /c\.burstOnce = f\.elements\.burstOnce\.value !== 'false'/);
@@ -385,6 +385,6 @@ test('📦 v171: ⚙ 회색 구간·같은 몰림 · 📸 줄 · 📋 장치 · 
   for (const id of ['grayzone', 'burst', 'scenegate']) { const x = rows.find(r => r.at(-1) === id); assert.ok(x && x[1] && !/undefined|NaN|못 읽음/.test(x.join(' ')), id); }
   const { JOBS } = await import('../../app/js/jobs.js');
   assert.ok(JOBS.VIBE.devices.includes('grayzone')); assert.ok(JOBS.NEUT.devices.includes('scenegate')); assert.ok(JOBS.DIANA.devices.includes('burst'));
-  assert.match(read('sw.js'), /^const V = 'pt-v181';$/m);
+  assert.match(read('sw.js'), /^const V = 'pt-v182';$/m);
   assert.match(read('README.md'), /^## 🧭 v171 /m);
 });

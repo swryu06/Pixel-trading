@@ -30,6 +30,7 @@ import { PROT_LABEL } from './journal.js';
 import { PROTG } from './protgate.js';
 import { evState, evMode, EV } from './evgate.js'; // 🎯 v179
 import { tnState, tnMode, TN, P_KO } from './tourney.js'; // 🏆 v180
+import { cnbState, cnbMode, CNB } from './cnbonus.js'; // 🤝 v182
 import { splitMode, SPLIT } from './consensus.js'; // 🤝 v180
 
 const fin = Number.isFinite;
@@ -99,6 +100,9 @@ export const LEVERS = [
   { key: 'tourney', ko: '🏆 알고리즘 토너먼트', who: 'ZEN', kind: 'buy-more', fam: true, m: 4, eff: '증명된 우승 방식으로 회의 후보를 고름 (🎯 이기면 관문에 맡김 · 처음 5일 ×0.5)',
     read: cfg => { const g = tnState().g || {}, l = g.look || {}, on = g.open === true;
       return { mode: tnMode(cfg), on, was: !on && !!g.cut, pOk: on && g.full === true && probPassed(l.pB, l.pM), ev: ev({ B: l.D, n: l.n, m: l.m, t: l.t, crit: l.crit }, TN.minDays, TN.minN), at: on ? g.at : null, look: l.day, sub: `${on ? `우승 ${P_KO[g.w] || g.w}${g.full ? '' : ' · 시험 기간'}` : l.w ? `앞선 선수 ${P_KO[l.w] || l.w}` : '우승자 없음'}${!on && g.up ? ` · ${g.up}/${TN.looks}번 연속` : ''}` }; } },
+  { key: 'cnBonus', ko: '🤝 합의 가점', who: 'ZEN', kind: 'buy-more', fam: true, eff: `분석 직원 ${CNB.k}/6↑ 산다 · 합의 기대 + 면 기준 바로 아래 후보 합계 +${CNB.bonus} (처음 ${CNB.stageDays}일 ×${CNB.stageX})`,
+    read: cfg => { const g = cnbState().g || {}, l = g.look || {}, on = g.open === true;
+      return { mode: cnbMode(cfg), on, was: !on && !!g.cut, pOk: on && g.full === true && probPassed(l.pB, l.pM), ev: ev({ B: l.B, n: l.n, m: l.m, t: l.t, crit: l.crit }, CNB.minDays, CNB.minN), at: on ? g.at : null, look: l.day, sub: `${on && !g.full ? '시험 기간' : ''}${!on && g.up ? `${g.up}/${CNB.looks}번 연속` : ''}` }; } },
   // ── 덜 사게 하는 장치 (기준 그대로) ──
   { key: 'brake', ko: '🛑 통과 구간 브레이크', who: 'VIBE', kind: 'buy-less', fam: false, eff: '손해난 분위기의 기준 점수를 올림',
     read: cfg => { const br = barState().br || {}, on = REGS.find(g => br[g]?.b > 0), g = on || REGS.slice().sort((a, b) => near(ev(br[b]?.chk, BAR.minDays, BAR.minN, -1)) - near(ev(br[a]?.chk, BAR.minDays, BAR.minN, -1)))[0], s = br[g] || {};

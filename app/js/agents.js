@@ -23,6 +23,7 @@ import { taroScale } from './taropromo.js'; // 📈 코드 점수 → AI 민재 
 import { taroTi } from './tarolearn.js'; // 🔧 민재 코드 입력을 점수판 기록(ti)에
 import { numTable, numText, verifyClaim, CAT, ruleKo, DEBATE_KEYS, debateTable } from './numbers.js'; // 🗣 숫자 토론: 숫자표 · 코드 검산
 import { csLine } from './consensus.js'; // 🤝 v180 합의실 한 줄 (도현·승우만)
+import { cnbApply, CNB } from './cnbonus.js'; // 🤝 v182 합의 가점
 // 확신도: AI가 0~1로 답해도 0~100으로 (0.66 → 66)
 export const pct100 = x => clamp(x > 0 && x <= 1 ? x * 100 : x, 0, 100);
 const VERDICT_KO = { BUY: '매수', HOLD: '관망', AVOID: '회피' };
@@ -718,7 +719,7 @@ export async function runResearch(llm, ctx, io) {
   // 🤝 v180 합의실 (consensus.js · 엔진 ctx.consensus · AI 0원): 분석 직원 6명이 토론 전에 서로 안 보고 낸 숫자 → k/6 · 합의 기대(비용 뺌) · 갈림 (점수판 줄 cn·cnK·cnD)
   //  한 줄은 도현·승우에게만 (강혁·동헌 눈 가린 토론 · 분석 직원에겐 안 보여 줌) · 없음·실패 → null (예전 그대로)
   const cns = (() => { try { return ctx.consensus ? ctx.consensus(board) : null; } catch { return null; } })();
-  for (const b of board) { const c = cns?.get?.(b.market); if (c && Number.isFinite(c.ev)) { b.cn = c.ev; b.cnK = c.k; b.cnD = c.d; } }
+  for (const b of board) { const c = cns?.get?.(b.market); if (c && Number.isFinite(c.ev)) { b.cn = c.ev; b.cnK = c.k; b.cnD = c.d; if (c.raw) b.cnRaw = 1; } } // 🤝 v182 cnRaw: 배운 무게 없는 임시 합의 (가점 안 씀)
   // 🏆 v180 토너먼트 우승 방식 (tourney.js · 엔진 ctx.pickGate · evGate 와 같은 모양): 관문은 한 번에 하나 → 🎯 관문이 열려 있으면 안 부름
   //  들인 후보(pkA 'in')·보류(pkA 'hold')는 🎯 관문 후보와 같은 길 (토론·다인·승우·리스크 팀 그대로 · 대기 작전·✖ ×1.5 없음) · 그림자·끔·실패 → null (예전 그대로)
   const pg = evg?.open ? null : (() => { try { return ctx.pickGate ? ctx.pickGate(board, v.regime, need, needBase, evg) : null; } catch { return null; } })();
@@ -745,6 +746,12 @@ export async function runResearch(llm, ctx, io) {
   // 🌫 v171 회색 구간: 실제 기준 바로 아래 0.3점 안 후보 — 엔진이 증명돼 열린 분위기를 ctx.gray 로 넘길 때만 회의에 넣음 (크기 ×0.5) · 아니면 기록만
   const gOpen = ctx.gray?.[v.regime] === true && !bAdd, gLo = +(need - GRAY_W).toFixed(2);
   const inGrayB = b => Number.isFinite(b?.total) && b.total < need && b.total >= gLo - 1e-9;
+  // 🤝 v182 합의 가점 (cnbonus.js · 엔진 ctx.cnBonus): 분석 직원 5명↑ 산다 · 합의 기대 + · 배운 합의 · 합계 < 기준 ≤ 합계 + 0.3 · 🛑 브레이크 없음
+  //  그림자: 점수판 줄 cbn 만 (합계 그대로) · 증명돼 실전(live): 합계 +0.3 (cbT 원래 합계 · cbA) → 보통 회의 (토론·도현·다인·승우·리스크 팀 그대로)
+  //  한 길만: 🎯·🏆 가 들인 후보 · 🌫 열린 회색 구간 후보 · 🎯 관문이 열린 날 기대 < 0 (넘었으면 보류됐을 후보) 엔 가점 안 씀 · 없음·실패 → 예전 그대로
+  const cnbg = (() => { try { return ctx.cnBonus ? ctx.cnBonus() : null; } catch { return null; } })();
+  const cnbGot = (() => { try { return cnbApply(board, need, cnbg, { brake: bAdd > 0, skip: b => b.evA === 'in' || b.pkA === 'in' || (gOpen && inGrayB(b)) || (!!evg?.open && Number.isFinite(b.ev) && b.ev < 0) }); } catch { return []; } })();
+  if (cnbGot.length) { board.sort((a, b) => b.total - a.total); io.say('ZEN', `🤝 ${cnbGot.map(b => `${b.name} ${b.cbT}점 + 합의 가점 ${CNB.bonus} = ${b.total}점 (분석 직원 ${b.cnK}/6 산다 · 합의 기대 ${b.cn > 0 ? '+' : ''}${b.cn}%)`).join(', ')} → 기준(${need}점)을 넘어 보통 회의를 해요 (증명됨${cnbg?.size < 1 ? ` · 시험 기간이라 사면 크기 ×${cnbg.size}` : ''}).`); }
   // 🎯 v179: 열린 관문만 — 기대 ≥ 문턱이면 기준 아래도 회의 (토론·다인·승우·리스크 팀 그대로) · 기준 넘었어도 기대 < 0 이면 보류
   //  🏆 v180: 토너먼트 우승 방식(pkA)도 같은 길 (둘 중 하나만 붙음: 🎯 관문이 열리면 pickGate 안 부름)
   const evIn = b => !b?.ai0 && (b?.evA === 'in' || b?.pkA === 'in') && Number.isFinite(b.total) && b.total < need, evHold = b => !b?.ai0 && (b?.evA === 'hold' || b?.pkA === 'hold');
@@ -1041,9 +1048,10 @@ export async function runResearch(llm, ctx, io) {
     if (lr) io.say('SIM', `🎲 ${c.name} ${c.total}점은 기준(${need}점) 바로 아래지만 손절 위험이 낮은 후보라 회의에 올려요 (기록으로 증명됨 · 승우 결재 그대로 · 사면 크기 ×0.5).`);
     const r = await judge(c);
     if (lr && r) { r.lr = 1; r.wait = null; } // 🎲 크기 ×0.5 (엔진) · 대기 작전은 안 세움
+    if (c.cbA && !ei && !lr && r) { r.cbIn = 1; r.wait = null; } // 🤝 v182 합의 가점으로 넘은 후보: 시험 기간 크기 (엔진 cnbSizeX) · 대기 작전·✖ ×1.5 없음
     if (ei && r) { r.evIn = 1; if (c.pkA) r.pkIn = 1; r.wait = null; } // 🏆 v180 토너먼트로 들인 후보는 pkIn (엔진 크기 pickSizeX) // 🎯 시험 기간 크기 (엔진 evSizeX) · 대기 작전은 안 세움 (작전엔 관문 크기가 안 따라감)
     results.push(r);
-    notes[c.market] = (lr ? '🎲 손절 위험 낮은 후보 · ' : '') + (ei ? (c.pkA ? `🏆 ${pg?.ko} · ` : `🎯 기대 수익 ${c.ev}% · `) : '') + verdictLine(r, ctx);
+    notes[c.market] = (lr ? '🎲 손절 위험 낮은 후보 · ' : '') + (c.cbA ? `🤝 합의 가점 +${CNB.bonus} · ` : '') + (ei ? (c.pkA ? `🏆 ${pg?.ko} · ` : `🎯 기대 수익 ${c.ev}% · `) : '') + verdictLine(r, ctx);
     if (passes(r, ctx)) { cands.slice(i + 1).forEach(x => { notes[x.market] = '심사 안 함: 앞 순위가 통과'; }); break; }
     // 🔍 다인이 승우 결재 전에 거른 후보(또는 다인 🪝 대기를 들은 승우가 통과 안 시킨 후보)에서 심사를 멈춤 → 다음 순위·⭐ 추가 심사 없음
     //  불변식: 승우 결재 전 감사는 예전(매수 직전 거부권)보다 더 많은 후보를 심사하거나 AI를 더 쓰거나 더 사지 않음.
