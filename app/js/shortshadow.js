@@ -17,7 +17,8 @@ export const borrowable = m => BORROWABLE.includes(String(m || '').replace(/^KRW
 // 들고 있던 분만큼 이자 (%): 연 apr% × 분 / (365일 × 24시간 × 60분)
 export const borrowFee = (min, apr = BORROW_APR) => (fin(min) && min > 0 && fin(apr) && apr > 0 ? (apr * min) / 525600 : 0);
 // 대상: 🔍 다인 '안 사기'(N)·'🪝 대기'(W) 또는 점수 ≤ −문턱 · 손절·목표·가격이 있는 점수판 줄
-export const shortWhyOf = p => (p?.ip && (p.ip.v === 'N' || p.ip.v === 'W') ? 'ip' : fin(p?.total) && fin(p?.need) && p.need > 0 && p.total <= -p.need ? 'low' : null);
+const nb = p => (fin(p?.needBase) ? p.needBase : p?.need); // 📏 v169 기본 문턱 (🧮 nbOf 와 같음 · 브레이크가 올린 기준이 아님)
+export const shortWhyOf = p => (p?.ip && (p.ip.v === 'N' || p.ip.v === 'W') ? 'ip' : fin(p?.total) && fin(nb(p)) && nb(p) > 0 && p.total <= -nb(p) ? 'low' : null);
 export const shortWant = p => p?.src === 'TEAM' && !p.expired && fin(p.sp) && p.sp > 0 && fin(p.tp) && p.tp > 0 && fin(p.price) && p.price > 0 && !!shortWhyOf(p);
 
 // 📐 analog.js exitWhy(기본 규칙)를 위아래만 뒤집은 것 (같은 순서): 손절(같은 봉이면 손절 먼저 · 시가가 위면 시가) · 목표 ·

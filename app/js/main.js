@@ -51,6 +51,7 @@ import { themeCard } from './themelane.js'; // 🧩 테마 동반 상승 카드
 import { ubCard } from './upticks.js'; // 🧾 업비트 체결 쏠림 (🚧 카드 업비트 칸)
 import { debateCard } from './debatestats.js'; // 🗣 숫자 토론 성적 카드 (읽기만)
 import { rescueCard, rescueRecal, RESCUE_MODES } from './rescue.js'; // 🔍 구조 매수 카드
+import { calcLines, boardHead, barCard, starGate, BAR_MODES } from './scorebar.js'; // 📏 v169 계산 보기 · 기준 점수 검사 · 🛑 통과 구간 브레이크
 import { shortCard } from './shortshadow.js'; // 🩳 그림자 숏 (기록만)
 import { taroLearnInfo } from './tarolearn.js'; // 🔧 코드 민재 학습 칸
 import { kitRows, onePageData } from './kit.js'; // 📸 한 장 요약 숫자 (🧑‍💼 실장 보고와 같이 씀)
@@ -114,6 +115,7 @@ function isDark(hex) { const n = parseInt(hex.slice(1), 16); return ((n >> 16) *
 // ── 사무실 + 엔진
 const office = new Office($('#office'), $('#overlay'));
 let lastResult = S.load('lastResult', null);
+const calcOpen = new Set(); // 📏 계산 보기를 펼친 후보 (화면을 다시 그려도 유지 · 새 회의면 접음)
 const totalSteps = () => 5 + 2 * (engine?.cfg.debateNumeric !== false ? 1 : engine?.cfg.debateRounds || 1) + 4; // 🗣 숫자 토론은 한 번씩
 
 // 일하는 동안 머리 위에 뜨는 말풍선
@@ -423,7 +425,8 @@ const ui = {
     $('#stage-name').textContent = step < 0 ? '대기 중' : name ? `${nameOf(name)} ${ROSTER[name] ? '· ' + ROSTER[name] : ''}` : '분석 중';
     $('#stage-fill').style.width = step < 0 ? '0' : `${Math.min(100, Math.round(step / totalSteps() * 100))}%`;
   },
-  result: res => { lastResult = { at: Date.now(), decision: res.decision, market: res.market, name: res.name, board: res.board, regime: res.regime, notes: res.notes || null }; S.save('lastResult', lastResult); renderVerdict(); },
+  // 📏 계산 보기용: calc(직원별 계산) · need(실제 기준) · needBase(기본 기준) · bar(🛑 브레이크) · vr(영민 판단 재사용) · pre(코드 점수만 · 분위기 판정 전)
+  result: res => { calcOpen.clear(); lastResult = { at: Date.now(), decision: res.decision, market: res.market, name: res.name, board: res.board, regime: res.regime, notes: res.notes || null, ...(res.calc ? { calc: res.calc } : {}), ...(Number.isFinite(res.need) ? { need: res.need } : {}), ...(Number.isFinite(res.needBase) ? { needBase: res.needBase } : {}), ...(res.bar ? { bar: res.bar } : {}), ...(res.vr ? { vr: res.vr } : {}), ...(res.pre || res.reason === 'precheck' ? { pre: res.pre || {} } : {}) }; S.save('lastResult', lastResult); renderVerdict(); },
   alert: () => { office.alert(); beep(SFX.alert); if (navigator.vibrate) navigator.vibrate([200, 100, 200]); showTab('office'); },
   fx: kind => { office.burst(kind); beep(SFX[kind] || SFX.buy); },
   popup: o => pxPop(o),
@@ -624,7 +627,8 @@ function renderTrade(e) {
   const r = lastResult;
   const ws = st.waits || [];
   $('#waits').innerHTML = ws.length ? ws.map(w => `<div class="row"><span>${w.kind === 'breakout' ? '⚡ 돌파' : w.scalp ? '⚡ 눌림' : '⏳'} ${esc(w.name)} <span class="muted">${esc(nameOf(w.by))} 판단 · ${new Date(w.expiresAt).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}까지</span></span><b>${w.entry.toLocaleString()}원 <small class="muted">(${w.kind === 'breakout' ? '+' + w.upPct : '-' + w.dropPct}%)</small></b></div>`).join('') : '<p class="empty">기다리는 코인 없음. "좋은데 지금은 비싸다"는 판정이 나오면 여기서 더 낮은 가격을 기다립니다.</p>';
-  $('#board').innerHTML = r && r.board ? `<p class="note">${new Date(r.at).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} · 시장 분위기 ${esc({ risk_on: '위험 선호', neutral: '중립', risk_off: '위험 회피' }[r.regime] || '')}</p>` + r.board.map(b => `<div class="row"><span>${esc(b.name)} <span class="muted">${esc(b.market)}</span>${r.notes?.[b.market] ? `<br><small class="muted">${esc(r.notes[b.market])}</small>` : ''}</span><b class="${signCls(b.total)}">${b.total > 0 ? '+' : ''}${b.total}점</b></div>`).join('') : '<p class="empty">아직 분석 전</p>';
+  // 📏 줄을 누르면 점수 계산 펼침 (표시만) · 코드 점검만 한 회의는 '코드 점수만 · 분위기 판정 전'
+  $('#board').innerHTML = r && r.board ? `<p class="note">${new Date(r.at).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} · ${esc(boardHead(r))}${r.board.length ? ' · <small class="muted">줄을 누르면 점수 계산</small>' : ''}</p>` + r.board.map(b => `<div class="row calcrow" data-calc="${esc(b.market)}" role="button" tabindex="0" aria-expanded="${calcOpen.has(b.market)}"><span>${calcOpen.has(b.market) ? '▾' : '▸'} ${esc(b.name)} <span class="muted">${esc(b.market)}</span>${r.notes?.[b.market] ? `<br><small class="muted">${esc(r.notes[b.market])}</small>` : ''}</span><b class="${signCls(b.total)}">${b.total > 0 ? '+' : ''}${b.total}점</b></div>${calcOpen.has(b.market) ? `<div class="calc note">${calcLines(r, b.market).map(esc).join('<br>')}</div>` : ''}`).join('') : '<p class="empty">아직 분석 전</p>';
   const ts = J.trades().slice(-10).reverse();
   $('#recent').innerHTML = ts.map(t => `<div class="row"><span>${esc(t.name)} · ${esc(EXIT_LABEL[t.why] || t.why)} <span class="muted">${ML(t.mode)} ${t.holdMin}분</span></span><b class="${signCls(t.pnl)}">${t.pct > 0 ? '+' : ''}${t.pct}% (${won(t.pnl)})</b></div>`).join('') || '<p class="empty">아직 거래 없음</p>';
 }
@@ -816,6 +820,8 @@ let rescueMsg = '';
 function renderRescue() { const el = $('#rescuecard'); if (!el) return; try { el.innerHTML = rescueCard(J.preds(), engine.cfg, Date.now(), rescueMsg, J.trades()); } catch (e) { el.innerHTML = `<p class="empty">구조 매수 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
 function renderShort() { const el = $('#shortcard'); if (!el) return; try { el.innerHTML = shortCard(J.preds()); } catch (e) { el.innerHTML = `<p class="empty">그림자 숏 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
 // 🗣 숫자 토론 성적 카드 (기록 탭 · 읽기만): 실패해도 다른 카드는 그대로
+// 📏 기준 점수 검사 · 🛑 통과 구간 브레이크 · 💾 하루 요약 (기록 탭 · 읽기만): 실패해도 다른 카드는 그대로
+function renderBar() { const el = $('#barcard'); if (!el) return; try { el.innerHTML = barCard(J.preds(), engine.cfg, Date.now()); } catch (e) { el.innerHTML = `<p class="empty">기준 점수 검사 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
 function renderDebate() { const el = $('#debatecard'); if (!el) return; try { el.innerHTML = debateCard(J.preds(), engine.cfg); } catch (e) { el.innerHTML = `<p class="empty">숫자 토론 성적을 못 그렸어요: ${esc(e.message)}</p>`; } }
 function renderRecord() {
   const hz = `${engine.horizonH()}시간`; // 채점 시점: 스캘핑 1시간 · 일반 4시간
@@ -890,6 +896,7 @@ function renderRecord() {
   renderInsp(); // 🔍
   renderNums2(); // 📊
   renderRescue(); renderShort(); // 🔍 구조 매수 · 🩳 그림자 숏
+  renderBar(); // 📏 기준 점수 검사 · 🛑 통과 구간 브레이크
   renderDebate(); // 🗣
   const ugAll = ['upbit', 'binance', 'breakout'].map(k => [k, upGateStats(undefined, roundTripPct(engine.cfg), k)]), ugc = (x, nm) => `<div><span>${nm}</span><b class="${signCls(x.avg)}">${cav(x.avg)}</b><span>${x.n}건 · 호가·비용 빼고 남음 ${x.up ?? '—'}%${x.raw != null && x.raw !== x.avg ? ` · 체결가로는 ${cav(x.raw)}` : ''}</span></div>`;
   $('#upgatecard').innerHTML = ugAll.map(([kk, ug]) => `<h3>${{ upbit: '📈 업비트 선행', binance: '🌏 바이낸스 선행' }[kk] || '⚡ 박스 돌파'}</h3>` + wideLine(kk) + (kk === 'upbit' ? (() => { try { return ubCard(undefined, roundTripPct(engine.cfg), engine.cfg); } catch { return ''; } })() : '') + (ug.pass.n + ug.block.n ? `<div class="grid3">${ugc(ug.pass, '통과 → 30분 뒤')}${ugc(ug.block, '막음 → 30분 뒤')}<div><span>채점 대기</span><b>${ug.wait}</b><span>건</span></div></div>`
@@ -906,7 +913,7 @@ function renderRecord() {
   $('#bandcard').innerHTML = bd.n ? `<div class="grid3">${br('weak', '기준 미달')}${br('pass', `기준~+${J.STRONG.margin}`)}${br('strong', `+${J.STRONG.margin} 이상 ⭐`)}</div><p class="note">${{ few: `🎯 점수를 믿을 만한지는 기준 위·아래 각각 20건부터 판단해요 (지금 ${bd.above.n} / ${bd.weak.n}건).`,
     good: `🎯 ✓ 기준을 넘은 후보가 미달보다 ${cav(bd.gap)} 더 올랐어요. 토론 전 점수를 믿을 만해요.`,
     flat: `🎯 △ 기준을 넘어도 미달과 결과가 비슷해요 (차이 ${cav(bd.gap)}). 점수만으로는 못 가려내니 토론·판정이 중요해요.`,
-    bad: `🎯 ✗ 기준을 넘은 후보가 오히려 덜 올랐어요 (차이 ${cav(bd.gap)}). 아래 🎓 직원 순위 실력에서 누가 거꾸로 맞히는지 보세요 (이 표는 시점이 섞여 시장 흐름도 섞여 있어요).` }[bd.trust]}${bd.r != null ? `<br>점수↔수익 상관 ${bd.r} (0이면 무관, 코인에선 0.1만 넘어도 쓸 만한 편) · 채점 ${bd.n}건` : ''}<br>${J.starLines(engine.cfg, bd).map(esc).join('<br>')}</p>${xrHtml()}${rankHtml()}${tutorHtml()}` : '<p class="empty">아직 점수가 기록된 회의가 채점되지 않았습니다 (스캘핑은 회의 1시간 뒤 채점).</p>';
+    bad: `🎯 ✗ 기준을 넘은 후보가 오히려 덜 올랐어요 (차이 ${cav(bd.gap)}). 아래 🎓 직원 순위 실력에서 누가 거꾸로 맞히는지 보세요 (이 표는 시점이 섞여 시장 흐름도 섞여 있어요).` }[bd.trust]}${bd.r != null ? `<br>점수↔수익 상관 ${bd.r} (0이면 무관, 코인에선 0.1만 넘어도 쓸 만한 편) · 채점 ${bd.n}건` : ''}<br>${J.starLines(engine.cfg, bd).map(esc).join('<br>')}${(() => { try { return !bd.off && engine.cfg.strongBonus !== false && !starGate(engine.cfg, true) ? `<br>${esc('⭐ 가산점 꺼짐 잠금 (📏 두 번째 검사 · 기록 탭 📏 기준 점수 검사 카드) → ⭐ 전용 기능도 쉼')}` : ''; } catch { return ''; } })()}</p>${xrHtml()}${rankHtml()}${tutorHtml()}` : '<p class="empty">아직 점수가 기록된 회의가 채점되지 않았습니다 (스캘핑은 회의 1시간 뒤 채점).</p>';
   const hc = J.hodlCompare(engine.hodlEq(), engine.prices['KRW-BTC'] || engine.st.watch?.btc);
   $('#hodlcard').innerHTML = hc ? `<div class="grid3"><div><span>내 자산</span><b class="${signCls(hc.myPct)}">${cav(hc.myPct)}</b><span>${won(hc.eq0)} → ${won(hc.eqNow)}</span></div><div><span>비트코인만</span><b class="${signCls(hc.btcPct)}">${cav(hc.btcPct)}</b><span>지금이면 ${won(hc.hodl)}</span></div><div><span>차이</span><b class="${signCls(hc.diff)}">${won(hc.diff)}</b><span>${hc.diff >= 0 ? '스캘핑이 이김' : '존버가 이김'}</span></div></div><p class="note">기준: ${esc(new Date(Date.parse(hc.since) + 9 * 3600e3).toISOString().slice(0, 16).replace('T', ' '))} (${esc(ML(hc.mode))})</p>` : '<p class="empty">첫 분석 때 기준을 잡아요.</p>';
   const qs = J.quickStops(mode);
@@ -1017,6 +1024,16 @@ $('#inspcard')?.addEventListener('click', ev => { // 🔍 다시 맞추기 (새 
   try { inspMsg = inspRecal(J.preds()).msg; } catch (e) { inspMsg = `다시 맞추기 실패: ${e.message}`; }
   renderInsp(); renderNum();
 });
+// 📏 계산 보기: '최근 분석 후보' 줄을 누르면 그 후보의 점수 계산을 펼치고 다시 누르면 접음 (표시만)
+const calcToggle = ev => {
+  const row = ev.target?.closest?.('[data-calc]'); if (!row) return;
+  if (ev.type === 'keydown' && ev.key !== 'Enter' && ev.key !== ' ') return;
+  ev.preventDefault?.();
+  const m = row.dataset.calc; if (calcOpen.has(m)) calcOpen.delete(m); else calcOpen.add(m);
+  renderTrade(engine);
+};
+$('#board')?.addEventListener('click', calcToggle);
+$('#board')?.addEventListener('keydown', calcToggle);
 $('#rescuecard')?.addEventListener('click', ev => { // 🔍 구조 규칙 다시 맞추기 (새 버전 → 그림자부터 다시 증명)
   if (!ev.target.closest('#rescue-recal')) return;
   if (!confirm('🔍 구조 매수 규칙을 지금 기록으로 다시 맞출까요? (새 버전이 되고 그림자부터 다시 증명해요)')) return;
@@ -1072,6 +1089,7 @@ function fillForm() {
   f.elements.taroPromote.value = String(c.taroPromote !== false); // 📈 민재 코드 승격
   f.elements.inspectPanel.value = ['auto', 'shadow', 'off'].includes(c.inspectPanel) ? c.inspectPanel : 'auto'; // 🔍 감사관 다인
   if (f.elements.rescueBuy) f.elements.rescueBuy.value = RESCUE_MODES.includes(c.rescueBuy) ? c.rescueBuy : 'auto'; // 🔍 구조 매수
+  if (f.elements.passBrake) f.elements.passBrake.value = BAR_MODES.includes(c.passBrake) ? c.passBrake : 'auto'; // 🛑 통과 구간 브레이크
   f.elements.debateNumeric.value = String(c.debateNumeric !== false); // 🗣 숫자 토론
   for (const k of ['zenXr', 'gateNet', 'autT', 're60']) f.elements[k].value = String(c[k] !== false); // 🎯 ✋·🚪 규칙대로 팔았으면 · 🧪 부검 정직한 시험 · 🔁 60분 재매수
   f.elements.teamCheck.value = String(c.teamCheck !== false); f.elements.nearFill.value = String(!!c.nearFill);
@@ -1126,6 +1144,7 @@ $('#settings').onsubmit = ev => {
   c.taroPromote = f.elements.taroPromote.value !== 'false'; // 📈 민재 코드 승격
   { const v = f.elements.inspectPanel.value; c.inspectPanel = ['auto', 'shadow', 'off'].includes(v) ? v : 'auto'; } // 🔍 감사관 다인
   if (f.elements.rescueBuy) { const v = f.elements.rescueBuy.value; c.rescueBuy = RESCUE_MODES.includes(v) ? v : 'auto'; } // 🔍 구조 매수
+  if (f.elements.passBrake) { const v = f.elements.passBrake.value; c.passBrake = BAR_MODES.includes(v) ? v : 'auto'; } // 🛑 통과 구간 브레이크
   c.debateNumeric = f.elements.debateNumeric.value !== 'false'; // 🗣 숫자 토론
   for (const k of ['zenXr', 'gateNet', 'autT', 're60']) c[k] = f.elements[k].value !== 'false'; // 🎯 · 🧪 · 🔁
   c.teamCheck = f.elements.teamCheck.value !== 'false'; c.nearFill = f.elements.nearFill.value === 'true';

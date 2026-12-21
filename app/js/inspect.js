@@ -26,7 +26,7 @@
 //       (도현에서 멈춘 후보 · 🪝 대기 한 줄 뒤 승우 관망 포함 · engine inspHeld) → 예전보다 더 사거나 AI를 더 쓰지 않음
 import { load, save } from './store.js';
 import { preds, trades, STRONG } from './journal.js';
-import { CATALOG, CAT, COMBOS, STAFF, numTable, verifyClaim, loadCal, numCalNow, numStats, recalibrate, ruleKo, clusterRows, REPLAY, CAL, tTail, tCrit } from './numbers.js';
+import { CATALOG, CAT, COMBOS, STAFF, numTable, verifyClaim, loadCal, numCalNow, numStats, recalibrate, ruleKo, clusterRows, REPLAY, CAL, tTail, tCrit, nbOf } from './numbers.js';
 import { nameOf } from './names.js';
 import { isScalp } from './sim.js';
 import { CHASE, chaseDepth, chaseTune, chaseLog } from './entry.js';
@@ -110,7 +110,7 @@ export function inspect(table, cal, W = {}) {
 export function ipRows(list = [], filt = null, scored = true) {
   const rows = [];
   for (const p of list || []) {
-    if (p?.src !== 'TEAM' || !p.ip || !((p.ip.pv ?? 0) >= 1) || p.expired || !fin(p.total) || !fin(p.need) || p.total < p.need) continue;
+    if (p?.src !== 'TEAM' || !p.ip || !((p.ip.pv ?? 0) >= 1) || p.expired || !fin(p.total) || nbOf(p) == null || p.total < nbOf(p)) continue; // 📏 문턱 위 = 기본 문턱(needBase) 위 (🧮 nbOf · 회의실 매수 ip.a 는 실제 기준을 넘은 줄에만 있음)
     if (scored && !fin(p.xr)) continue;
     const t = Date.parse(p.at); if (!fin(t) || (filt && !filt(p))) continue;
     rows.push({ t, m: p.market, p, y: fin(p.xr) ? p.xr : null, w: fin(p.xr) ? clamp(p.xr, REPLAY.lo, REPLAY.hi) : null });
@@ -456,7 +456,7 @@ export function inspCard(list = preds(), cfg = {}, now = Date.now(), msg = '') {
     + (hot.length ? `<p class="note">⚠ ${esc(hot.join(' · '))}: 90% 넘게 말해서 후보를 잘 못 가려요.</p>` : '');
   // 오늘
   const today = kstDay(now), td = list.filter(p => p?.src === 'TEAM' && p.ip?.pv === st.pv && kstDay(Date.parse(p.at)) === today);
-  const up = td.filter(p => fin(p.total) && fin(p.need) && p.total >= p.need), cnt = (a, v) => a.filter(p => p.ip.v === v).length;
+  const up = td.filter(p => fin(p.total) && nbOf(p) != null && p.total >= nbOf(p)), cnt = (a, v) => a.filter(p => p.ip.v === v).length;
   const todayH = `<p>오늘 문턱 위 ${up.length}건: 사기 ${cnt(up, 'B')} · 안 사기 ${cnt(up, 'N')} · 🪝 대기 ${cnt(up, 'W')}<br><small class="muted">문턱 아래까지 전체 ${td.length}건 (사기 ${cnt(td, 'B')} · 안 사기 ${cnt(td, 'N')} · 🪝 대기 ${cnt(td, 'W')})</small></p>`;
   // 회의실과 비교 (이 버전 문턱 위)
   // 승우 결재 전에 걸러 회의실 판단을 모르는 줄(ip.x)은 '같은 결론' 비교에서 뺌 (🎲 표본 감사 줄은 판단이 있어 넣음)

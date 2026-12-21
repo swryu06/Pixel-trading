@@ -16,7 +16,7 @@
 //     되돌리기: 최근 14일 실전 줄 날짜 평균 < 0 이고 t ≤ −1 → 그림자로 (새 버전 rv · 규칙도 지금 기록으로 다시)
 import { load, save } from './store.js';
 import { preds, trades, entryOff, recordPrediction } from './journal.js';
-import { rowNums, applyRules, numStats, calibrate, ruleKo, clusterRows, REPLAY, CAL } from './numbers.js';
+import { rowNums, applyRules, numStats, calibrate, ruleKo, clusterRows, REPLAY, CAL, nbOf } from './numbers.js';
 import { ruleStr, kstDay, tCrit, PROOF, krwPerPct } from './inspect.js';
 import { isScalp } from './sim.js';
 import { isStable } from './market.js';
@@ -46,7 +46,8 @@ const histAdd = (st, e) => { st.hist = [e, ...(Array.isArray(st.hist) ? st.hist 
 
 // ── 상태 ──────────────────────────────────────────────────────────────────
 export const rescueState = () => { try { const s = load(RESCUE_KEY, null); return s && typeof s === 'object' && fin(s.rv) && Array.isArray(s.rules) ? s : null; } catch { return null; } };
-const below = p => fin(p?.total) && fin(p?.need) && p.total < p.need;
+// 📏 v169 문턱 아래 = 기본 문턱(needBase) 아래 (🧮 nbOf): 🛑 브레이크로 막힌 후보(기본 문턱 이상 · 올린 기준 미만)는 구조 매수 후보가 아님
+const below = p => fin(p?.total) && nbOf(p) != null && p.total < nbOf(p);
 // 문턱 아래 · 채점된(xr) 점수판 줄 묶음 수 (가볍게: 규칙 맞추기 전 매 회의 확인용)
 export function belowCount(list = []) {
   const rows = [];
@@ -181,7 +182,7 @@ export const methods = {
         let r = row;
         try {
           const rs = rescueRow(row, st);
-          if (rs) { r = { ...row, rs: rsSlim(rs) }; got.rows.push({ m: row.market, rs, ip: row.ip || null, sp: row.sp, tp: row.tp, total: row.total, need: row.need }); }
+          if (rs) { r = { ...row, rs: rsSlim(rs) }; got.rows.push({ m: row.market, rs, ip: row.ip || null, sp: row.sp, tp: row.tp, total: row.total, need: nbOf(row) }); } // 📏 문턱 = 기본 문턱
         } catch { r = row; }
         recordPrediction(r);
       };

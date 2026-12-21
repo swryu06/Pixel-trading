@@ -333,7 +333,8 @@ export function chaseAdj(rk, W, ctr) {
 
 // 성적표: 점수대별 "규칙대로 팔았으면" 수익 · 같은 회의 안 상관
 export function xrBands(list = preds()) {
-  const ps = list.filter(p => p.src === 'TEAM' && Number.isFinite(p.xr) && Number.isFinite(p.total) && Number.isFinite(p.need)).slice(-LEARN.last);
+  const ps = list.filter(p => p.src === 'TEAM' && Number.isFinite(p.xr) && Number.isFinite(p.total) && Number.isFinite(p.need)).slice(-LEARN.last)
+    .map(p => (Number.isFinite(p.needBase) && p.needBase !== p.need ? { ...p, need: p.needBase } : p)); // 📏 v169 점수대는 기본 기준으로 (🛑 브레이크와 무관)
   const row = a => ({ n: a.length, avg: a.length ? +mean(a.map(p => p.xr)).toFixed(2) : null, win: a.length ? Math.round(a.filter(p => p.xr > 0).length / a.length * 100) : null });
   const groups = learnRows(list);
   const all = groups.flatMap(g => g.rows);

@@ -19,7 +19,7 @@ export function load(key, fallback) {
 //  🚨 보유 기록(state)을 못 저장하면 storeIssue.stateFail → 새로 안 삼 (engine.block) + 알림
 export const SHRINK = ['console', 'meetings', 'asks', 'sellmeets', 'chiefLog']; // 🧑‍💼 실장 보고도 꽉 차면 오래된 것부터
 export const NEWEST_FIRST = new Set(['chiefLog']); // 최신이 맨 앞인 기록: 뒤(오래된 쪽)부터 줄임
-export const SHRINK_FLOOR = { preds: 800, simcal: 1000, newsLog: 150, themeLog: 150 }; // 📰 뉴스 신호 · 🧩 테마 동반 상승 기록도 150건 밑으로는 안 줄임
+export const SHRINK_FLOOR = { preds: 800, simcal: 1000, newsLog: 150, themeLog: 150, scoreDaily: 60 }; // 📰 뉴스 신호 · 🧩 테마 동반 상승 기록도 150건 밑으로는 안 줄임 · 📏 하루 요약은 60일 밑으로는 안 줄임 (오래된 날부터)
 export const SHRINK_CUT = 0.2, SHRINK_TRIES = 16;
 export const storeIssue = { quota: 0, stateFail: 0 };
 const KEEP_OLD = new Set(['state', 'settings', 'journal']);
@@ -156,6 +156,7 @@ export const DEFAULT_SETTINGS = {
   binance: true,                  // 🌏 바이낸스 선행: 바이낸스가 먼저 오르고 빗썸이 아직이면 바로 회의 (공개 시세, AI 0원)
   confirmEntry: false,            // ⏳ 확인 매수 (기본 끔: 결재처럼 보이는 대기 없이 바로 삼): 꼭대기 위험이 있으면 최대 3분 1분봉 확인 뒤 매수 (그림자 채점 · 손해면 자동 쉼)
   rescueBuy: 'auto',              // 🔍 구조 매수 (코드 · AI 0원): auto = 문턱 아래 후보를 문턱 아래끼리 맞춘 고정 규칙으로 판정해 그림자로 기록 → '살 만함' 후보의 규칙대로 팔았으면(비용 뺌) 평균이 증명되면(30묶음·8일·t 기준(못 넘은 확인마다 올림)·앞뒤 절반·같은 날 나머지 문턱 아래보다 나음도 t 기준·2번 연속) ⚡스캘핑 자동에서 회의 매수와 같은 절차로 삼 (1시간 2번 · 오토 모드 횟수·코인 그대로 · 나빠지면 자동 되돌림) / shadow = 기록만 / off = 안 함
+  passBrake: 'auto',              // 🛑 통과 구간 브레이크 (📏 v169 · 코드 · AI 0원): auto = 하루 한 번 분위기마다 통과 구간(기준~+1.5) 후보를 '규칙대로 팔았으면'(비용 뺌) 날짜 평균으로 검사 → 8일↑·20묶음↑·평균 < 0·t ≤ −max(2, 날짜 기준)·바로 아래보다 낫지 않음이 2번 연속이면 그 분위기 기준 +0.5 (최대 +1 · 올리기만) · 올린 기준이 새 날짜로 + 가 2번 연속이면 −0.5 · ⭐ 두 번째 끄기 검사도 적용 / shadow = 계산·기록만 / off = 예전 기준
   inspectPanel: 'auto',           // 🔍 감사관 다인 (코드 검사원 4명 · AI 0원): auto = 그림자로 기록 → 거부권이 증명되면 승우 결재 전에 감사하고(회의실이 살 후보 안에서 거부한 거래가 통과시킨 거래보다 나쁨 · 거부 20건·비교한 날 8일·t 기준·앞뒤 절반·2번 연속) 회의실 매수 중 '안 사기'만 막음 · 나빠지면 자동 되돌림 / shadow = 기록만 / off = 안 함
   chiefReport: true,              // 🧑‍💼 실장 일일 보고: 근무 시간 첫 틱에 하루 한 번 수빈이 숫자로 보고 (Sonnet 1번 · 제안은 글로만, 설정은 안 바꿈)
   fut5: true,                     // 📊 헌재 5분 선물 숫자 (바이낸스 선물 미결제약정 5·30분 · 시장가 매수÷매도 · 롱숏): 회의 후보만 1분 캐시 · 기록만 (헌재 점수·매매는 안 바뀜)

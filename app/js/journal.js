@@ -542,7 +542,10 @@ export function zenCard(cfg, last = 60) {
 //  꺼짐 판단은 "우리 규칙대로 팔았으면"(xr: 손절·목표·20분 점검·60분, 비용 뺌)으로: 실제로 사고파는 방식의 순수익.
 //  1시간 뒤 가격(ret)은 비용 전이라 +0.1%여도 실제론 손해일 수 있어 표에 보여 주기만. xr 이 xrN건 안 되면 예전처럼 ret 으로
 export const STRONG = { margin: 1.5, confRelief: 5, minN: 15, xrN: 30 };
+// 📏 v169: 점수대는 기본 기준(needBase · 🧮 nbOf 와 같음)으로 나눔 — 🛑 브레이크가 기준을 올려도 ⭐·통과 묶음이 예전과 같은 정의 (⭐ 끄기 규칙 그대로)
+const nbJ = p => (Number.isFinite(p?.needBase) ? p.needBase : p?.need);
 export function scoreBands(cfg, last = 600, list = preds()) {
+  list = list.map(p => (p?.src === 'TEAM' && Number.isFinite(p.needBase) && p.needBase !== p.need ? { ...p, need: nbJ(p) } : p));
   const ps = list.filter(p => p.src === 'TEAM' && Number.isFinite(p.total) && Number.isFinite(p.need) && p.ret != null && !p.expired).slice(-last);
   const rt = (cfg.feePct + cfg.slippagePct) * 2;
   const row = a => ({ n: a.length, avg: a.length ? +(a.reduce((s, p) => s + p.ret, 0) / a.length).toFixed(2) : null, up: a.length ? Math.round(a.filter(p => p.ret > rt).length / a.length * 100) : null });

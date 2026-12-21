@@ -294,14 +294,19 @@ function poolStats(rows, K, all = true) {
   const w = rows.map(r => r.w), y = rows.map(r => r.y);
   return { n: rows.length, mean: r3(mean(w)), raw: r3(mean(y)), win: rows.length ? Math.round(rows.filter(r => r.y > 0).length / rows.length * 100) : null, metrics: all ? metrics : {}, combos };
 }
+// 📏 v169 문턱 = 기본 문턱(needBase: 시장 분위기 기준 1·1.5·2) — 점수판 줄의 need 는 🛑 통과 구간 브레이크가 올린 실제 기준일 수 있음
+//  묶음·점수대(🧮 BANDS · 문턱 위/아래 pool · 🔍 검사팀 문턱 위 · 🔍 구조 매수 문턱 아래 · 🩳 낮은 점수)는 모두 기본 문턱으로 나눔:
+//  브레이크가 기준을 올리고 내려도 묶음 구성이 조용히 바뀌지 않게 · 브레이크로 막힌 후보(기본 문턱 이상 · 실제 기준 미만)가
+//  🔍 구조 매수 '문턱 아래' 후보로 되살아나 브레이크를 되돌리지 않게. v169 전 줄은 needBase 가 없어 need(그때는 같은 값) 그대로
+export const nbOf = p => (fin(p?.needBase) ? p.needBase : fin(p?.need) ? p.need : null);
 // preds: 예측 기록 (점수판 TEAM 줄만 씀: xr 이 숫자 · 기한 지남 아님 · 점수·문턱 있음)
 //  → { at, nAbove, n: { rows, all, above }, bands: [점수대], scoreRho, pools: { above: 문턱 위, all: 전부 } }
 export function replayStats(list = [], opts = {}) {
   const K = { ...REPLAY, ...opts }, rows = [];
   for (const p of list || []) {
-    if (p?.src !== 'TEAM' || !fin(p.xr) || p.expired || !fin(p.total) || !fin(p.need)) continue;
+    if (p?.src !== 'TEAM' || !fin(p.xr) || p.expired || !fin(p.total) || nbOf(p) == null) continue;
     const t = Date.parse(p.at); if (!fin(t)) continue;
-    rows.push({ t, m: p.market, d: p.total - p.need, y: p.xr, w: clamp(p.xr, K.lo, K.hi), x: rowNums(p) });
+    rows.push({ t, m: p.market, d: p.total - nbOf(p), y: p.xr, w: clamp(p.xr, K.lo, K.hi), x: rowNums(p) });
   }
   rows.sort((a, b) => a.t - b.t || (a.m < b.m ? -1 : a.m > b.m ? 1 : 0));
   const all = clusterRows(rows, K.clusterMin), above = clusterRows(rows.filter(r => r.d >= 0), K.clusterMin);

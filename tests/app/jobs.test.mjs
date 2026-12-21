@@ -36,7 +36,7 @@ test('📋 장치 주인: 시완 문턱·빠른 돌파·급등·회의 문턱·�
   assert.deepEqual(own('DIANA'), ['tune:DIANA']);
   assert.deepEqual(own('LEVI'), ['tune:LEVI', 'fut5']); // 📊 선물 5분
   assert.deepEqual(own('TAPE'), ['tune:TAPE', 'upticks']); // 🧾 업비트 체결 쏠림
-  assert.deepEqual(own('VIBE'), ['need', 'mcap', 'theme']); // 📊 시총·유통량 · 🧩 테마 동반 상승
+  assert.deepEqual(own('VIBE'), ['need', 'barcheck', 'passbrake', 'mcap', 'theme']); // 📏 기준 점수 검사 · 🛑 통과 구간 브레이크 · 📊 시총·유통량 · 🧩 테마 동반 상승
   assert.deepEqual(own('BLITZ').slice(0, 4), ['wait', 'chase', 'drift', 'beplus']);
   assert.deepEqual(own('WATCH'), ['sellmeet', 'check20']);
   assert.deepEqual(own('BEAR'), ['numdebate', 'autopsy', 'protect', 'short']); // 🗣 숫자 토론 · 🩳 그림자 숏 (기록만)

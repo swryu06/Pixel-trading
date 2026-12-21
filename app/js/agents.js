@@ -201,7 +201,7 @@ export async function reuseOr(ctx, who, fresh, now = Date.now()) {
   const c = min > 0 ? ctx.reuse?.get(who) : null;
   if (c && now - c.at <= min * 60e3 && ms.every(m => c.markets.includes(m))) {
     const ago = Math.max(1, Math.round((now - c.at) / 60e3));
-    return { ...c.r, items: (c.r.items || []).filter(i => ms.includes(i.market)), summary: `${c.r.summary || ''} (♻ ${ago}분 전 분석 재사용, AI 0원)`.trim(), reused: true, scn: undefined }; // 🔁 이번엔 지시문을 안 보냈으니 오답노트도 없음
+    return { ...c.r, items: (c.r.items || []).filter(i => ms.includes(i.market)), summary: `${c.r.summary || ''} (♻ ${ago}분 전 분석 재사용, AI 0원)`.trim(), reused: true, ago, scn: undefined }; // 📏 ago: 계산 보기 '♻ n분 전 판단 재사용' // 🔁 이번엔 지시문을 안 보냈으니 오답노트도 없음
   }
   const r = await fresh();
   if (min > 0 && ctx.reuse) ctx.reuse.set(who, { at: now, markets: ms, r });
@@ -503,6 +503,10 @@ export function dcOf(hist) {
 // 토론으로 넘어갈 점수 합 기준. 분명히 약한 후보만 거르는 역할 (깐깐한 판단은 ACE 한 명이 맡음)
 export const CLOSE_MARGIN = 0.5; // 점수가 기준~기준+0.5 면 경계선이라 토론 한 판 더 (예전 +1: 2.91 vs 기준 2 같은 꽤 강한 후보까지 회의가 길어졌음)
 export const scoreNeed = regime => regime === 'risk_off' ? 2 : regime === 'neutral' ? 1.5 : 1;
+// 📏 v169 실제 기준 = 기본 기준(scoreNeed) + 🛑 통과 구간 브레이크 (회의 결과 res.need · 없으면 예전처럼 분위기로)
+export const needOf = res => (Number.isFinite(res?.need) ? res.need : scoreNeed(res?.regime));
+// 📏 계산 보기 한 칸: [직원, 원래 점수, 성적 가중치, 📏 환산, 점수] (회의 화면 결과에만 · 점수판 기록엔 안 남김)
+const cRow = (a, raw, w, c) => [a, +(+raw).toFixed(3), +(+w).toFixed(3), +(+c).toFixed(3), +(w * c).toFixed(3)];
 
 // 🔬💸 회의 전 코드 점검: ctx.codeVeto(p) 가 { kind, why } 를 돌려준 후보를 ctx.snap.picks 에서 뺌 (AI 0원). 돌려줌: [[후보, { kind, why }]]
 export function vetoPicks(ctx, io) {
@@ -547,11 +551,21 @@ export async function runResearch(llm, ctx, io) {
     const kn = p => { const k = p.sim?.knn; return k?.n ? (k.calN ? k.evCal : k.ev) - k.baseEv : 0; };
     const rkP = p => riskInp(p, true, { btc15: ctx.btc15 ?? null }), ctr0 = fxCenter(ctx.snap.picks.map(rkP));
     const rows = ctx.snap.picks.map(p => { const code = W0('DIANA') * cal('DIANA', it(d0, p.market)) + W0('LEVI') * cal('LEVI', it(l0, p.market)) + W0('TAPE') * cal('TAPE', it(kPre, p.market)) + p.q * QW0 + KW0 * kn(p) + chaseAdj(rkP(p), ctx.weights, ctr0) + tcP(p); return { p, code: +code.toFixed(2), best: +(code + ceil).toFixed(2) }; });
+    // 📏 계산 보기 (코드 점수만 · 분위기 판정 전): 자료가 있는 코드 직원 · 품질 · 장면 · 오른 정도 · AI 최고 가정
+    const preCalc = p => { try {
+      const s = [], nd = [], has = (r, m) => (r?.items || []).find(i => i.market === m && Number.isFinite(+i.score) && i.score !== null);
+      for (const [a, r] of [['DIANA', d0], ['LEVI', l0], ['TAPE', kPre], ...(tc0 ? [['TARO_CODE', tc0]] : [])]) {
+        const i = has(r, p.market); if (!i) { nd.push(a); continue; }
+        const raw = a === 'TARO_CODE' ? tb(+i.score) : +i.score; s.push(cRow(a, raw, W0(a), a === 'TARO_CODE' ? raw : cal(a, raw)));
+      }
+      const ch = chaseAdj(rkP(p), ctx.weights, ctr0);
+      return { s, nd, q: [+(+(p.q ?? 0)).toFixed(3), QW0], ...(p.sim?.knn?.n ? { kn: [+kn(p).toFixed(3), KW0] } : {}), ch: Number.isFinite(ch) ? ch : 0, ai: +ceil.toFixed(2) };
+    } catch { return null; } };
     const minNeed = scoreNeed('risk_on'), top = rows.sort((a, b) => b.best - a.best)[0];
     if (top.best < minNeed) {
       const msg = `💸 코드 점수가 낮아 AI 회의를 열지 않아요: 가장 나은 ${top.p.name}도 코드 점수 ${top.code}점 + AI 직원이 평소 주는 높은 점수 ${+ceil.toFixed(2)}점 = ${top.best}점으로 가장 낮은 기준(${minNeed}점)에 못 닿습니다 (AI 0원).`;
       io.say('ZEN', msg);
-      return { board: rows.map(r => ({ market: r.p.market, name: r.p.name, total: r.code, price: r.p.ticker.price, pre: true })), regime: 'risk_on', evidence: [], analysts: { d: d0, l: l0, k: kPre }, decision: 'HOLD', reason: 'precheck', notes: Object.fromEntries(rows.map(r => [r.p.market, `코드 점수 ${r.code} + AI 최고 ${+ceil.toFixed(2)} < 기준 · AI 회의 안 함`])) };
+      return { board: rows.map(r => ({ market: r.p.market, name: r.p.name, total: r.code, price: r.p.ticker.price, pre: true })), regime: 'risk_on', need: minNeed, needBase: minNeed, pre: { min: minNeed }, calc: Object.fromEntries(rows.map(r => [r.p.market, preCalc(r.p)]).filter(([, c]) => c)), evidence: [], analysts: { d: d0, l: l0, k: kPre }, decision: 'HOLD', reason: 'precheck', notes: Object.fromEntries(rows.map(r => [r.p.market, `코드 점수 ${r.code} + AI 최고 ${+ceil.toFixed(2)} < 기준 · AI 회의 안 함`])) };
     }
   }
   // 📈 승격 중엔 AI 민재를 3번에 1번만 부름 (비교용: 기록·성적표는 AI 것 그대로, 점수판엔 안 넣음) · 재회의는 아까 자료라 AI 안 부름
@@ -647,15 +661,32 @@ export async function runResearch(llm, ctx, io) {
   // 🔧 민재 코드 강화: 민재 코드가 본 숫자(짧은 배열 ti · ⚡스캘핑만) → 💰 돈 기준 기준 숫자 조정 · 📐 학습 공식이 1시간 뒤 결과(xr)와 짝지어 씀
   for (const b of board) { const ti = taroTi((tc?.items || []).find(i => i.market === b.market)?.inp); if (ti) b.ti = ti; }
   if (bad.size) io.say('SIM', `⚠ 점수 계산 중 숫자가 아닌 값이 있어 0으로 처리했어요: ${[...bad].join(', ')}. 회의는 그대로 진행합니다.`);
-  const need = scoreNeed(v.regime);
+  // 📏 실제 기준 = 기본 기준 + 🛑 통과 구간 브레이크 (엔진이 ctx.bar 로 넘김 · ⚙ 자동일 때만 add > 0 · 올리기만 함)
+  const needBase = scoreNeed(v.regime), bk = ctx.bar?.[v.regime] || null, bAdd = Number.isFinite(bk?.add) && bk.add > 0 ? bk.add : 0;
+  const need = +(needBase + bAdd).toFixed(2);
+  if (bAdd) io.say('VIBE', `🛑 ${REG[v.regime] || v.regime} 기준 ${needBase} → ${need} (${bk.why || '통과 구간 성적이 손해'})`);
+  // 📏 계산 보기: 직원마다 원래 점수 → 📏 환산 → × 성적 가중치 = 점수 (자료 없는 직원은 뺌) + 품질·장면·스퀴즈·오른 정도
+  const calcOf = p => { try {
+    const s = [], nd = [];
+    for (const [a, r] of Object.entries(reps)) {
+      const i = (r?.items || []).find(x => x.market === p.market), raw = i && i.score !== null && i.score !== '' && Number.isFinite(+i.score) ? +i.score : null;
+      if (r?.none || raw == null) { nd.push(a); continue; }
+      s.push(cRow(a, raw, W(a), cal(a, raw)));
+    }
+    const e = knnEdge(p);
+    return { s, nd, q: [+(+(p.q ?? 0)).toFixed(3), QW], ...(e != null ? { kn: [e, KW] } : {}), sq: sqB(p), ch: chB(p) };
+  } catch { return null; } };
+  const calc = Object.fromEntries(ctx.snap.picks.map(p => [p.market, calcOf(p)]).filter(([, c]) => c));
+  const vr = v.reused ? { r: 1, ago: Number.isFinite(v.ago) ? v.ago : null } : null;
   const top = board[0];
   // 🔢 민재 코드 점수 그림자 (승격 전): 점수판엔 안 넣고 기록만 (성적표 '민재(코드)' 적중률 · 📈 같은 회의 짝 비교로 AI 민재와 비교)
   if (tc && taroR && !tu) { const nt = analystNote(ctx, taroR, '차트로 본 코인별 점수'); note('TARO', { ...nt, sections: [...nt.sections, ...calcSections(ctx, tc, '🔢 코드 그림자 점수 (점수판엔 안 넣음, 적중률 비교용)')] }); }
-  const base = { board, regime: v.regime, evidence: ev, analysts: { t, d, n, v, l, ...(k ? { k } : {}), ...(tc ? { tc } : {}) } };
-  const below = b => `기준(${need}점) 미달 · 토론 안 함`;
+  const base = { board, regime: v.regime, need, needBase, ...(bAdd ? { bar: { add: bAdd, why: bk.why || '' } } : {}), calc, ...(vr ? { vr } : {}), evidence: ev, analysts: { t, d, n, v, l, ...(k ? { k } : {}), ...(tc ? { tc } : {}) } };
+  const bTxt = bAdd ? ` · 기본 ${needBase} + 🛑 ${bAdd}` : '';
+  const below = b => `기준(${need}점${bTxt}) 미달 · 토론 안 함${bAdd && b.total >= needBase ? ' (🛑 브레이크로 막힘)' : ''}`;
   if (!top || top.total < need) {
     base.notes = Object.fromEntries(board.map(b => [b.market, below(b)]));
-    io.say('ZEN', `점수가 가장 높은 ${top ? top.name : '후보'}도 ${top ? top.total : 0}점이라 기준(${need}점)에 못 미칩니다. 토론 없이 관망합니다.`);
+    io.say('ZEN', `점수가 가장 높은 ${top ? top.name : '후보'}도 ${top ? top.total : 0}점이라 기준(${need}점${bTxt})에 못 미칩니다. 토론 없이 관망합니다.`);
     return { ...base, decision: 'HOLD', reason: 'weak' };
   }
   // 🗣 숫자 토론에 보여 줄 분석 직원 결과 (점수판에 쓴 보고 · 근거 ID 그대로)
@@ -1051,7 +1082,7 @@ export function waitBase(out, w, p, by, now, scalp) {
   const tot = out.board?.find(b => b.market === out.market)?.total ?? out.meetTotal;
   return {
     market: out.market, name: out.name, entry: +w.toPrecision(8), ref: p, atrPct: atr, by, kind: 'dip', scalp: !!scalp,
-    setAt: now, expiresAt: now + (scalp ? SCALP.waitMin : WAIT_MIN) * 60e3, regime: out.regime,
+    setAt: now, expiresAt: now + (scalp ? SCALP.waitMin : WAIT_MIN) * 60e3, regime: out.regime, ...(Number.isFinite(out.need) ? { need: out.need } : {}), // 📏 작전을 만든 회의의 실제 기준 (🛑 브레이크 포함)
     ...(scalp ? { conf: out.ace?.confidence ?? out.zen?.conviction ?? null, guardMult: out.guardMult ?? null, ...(Number.isFinite(tot) ? { meetTotal: tot } : {}), ...(out.sizeX ? { sizeX: out.sizeX } : {}) } : {}),
     ...(scalp && out.pick?.ticker && w > 0 ? waitPP(out.pick, w) : {}), // ⏳ pp: 대기 작전 채점용 손절·목표 %·호가 차이
     zen: out.zen && { thesis: out.zen.thesis, invalidation: out.zen.invalidation, key_evidence: out.zen.key_evidence, conviction: out.zen.conviction, summary: out.zen.summary },

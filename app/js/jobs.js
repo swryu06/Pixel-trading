@@ -16,6 +16,7 @@ import { autLog, ghosts, PROT_GHOST } from './autopsy.js';
 import { reviewState, rules as allRules } from './review.js';
 import { tuneState, knobTable } from './tune.js';
 import { scoreNeed } from './agents.js';
+import { REG_KO } from './scorebar.js'; // 📏 실제 기준 = 기본 + 🛑 브레이크
 import { newNumsDev } from './newnums.js'; // 📊 새 숫자 (기록만)
 
 // 장치: kit 줄이 있으면 그 상태 그대로, 없으면 여기서 계산 → [상태, 숫자]
@@ -44,10 +45,14 @@ const DEV = {
   theme: { label: '🧩 테마 동반 상승', kit: 'theme' }, // 영민: 테마 동반 상승 (그림자 → 증명되면 회의)
   upticks: { label: '🧾 업비트 체결 쏠림', kit: 'upticks' }, // 하준: 업비트 선행 체결 (기록·그림자)
   need: { label: '🌡 시장 분위기 → 기준 점수', f: () => {
-    const rg = S.load('lastResult', null)?.regime;
+    const lr = S.load('lastResult', null), rg = lr?.regime;
     if (!rg) return ['대기', '아직 회의 전'];
-    return [{ risk_on: '위험 선호', neutral: '중립', risk_off: '위험 회피' }[rg] || '중립', `토론 기준 점수 +${scoreNeed(rg)}`];
+    if (lr.pre) return ['분위기 판정 전', '코드 점수만 (AI 회의 안 엶)']; // 📏 코드 점검만 한 회의: 가짜 분위기·기준을 안 보임
+    const base = Number.isFinite(lr.needBase) ? lr.needBase : scoreNeed(rg), need = Number.isFinite(lr.need) ? lr.need : base;
+    return [REG_KO[rg] || '중립', `토론 기준 점수 +${need}${need > base ? ` (기본 ${base} + 🛑 ${+(need - base).toFixed(2)})` : ''}`];
   } },
+  barcheck: { label: '📏 기준 점수 검사', kit: 'barcheck' }, // 분위기별 기준 점수가 돈이 됐나 (읽기만)
+  passbrake: { label: '🛑 통과 구간 브레이크', kit: 'passbrake' }, // 통과 후보가 여러 날 손해면 기준 +0.5 (올리기만)
   wait: { label: '⏳ 대기 작전', kit: 'wait' },
   chase: { label: '🪝 추격 대기', kit: 'chase' },
   drift: { label: '⏱ 오른 코인 기다리기', kit: 'drift' },
@@ -83,7 +88,7 @@ export const JOBS = {
   NOVA: { job: '뉴스·공지 찾기 · 뉴스 신호 채점', devices: ['news'] },
   TARO: { job: '차트 분석 · 코드 점수 (AI보다 잘 고르면 승격) · 매물대·MFI·OBV 기록', devices: ['taroPromote', 'taroLearn', 'tune:TARO_CODE', 'vpflow'] },
   DIANA: { job: '호가·거래대금·김프 (코드 계산)', devices: ['tune:DIANA'] },
-  VIBE: { job: '시장 분위기 → 매수 기준 점수 · 시총·유통량 기록 · 테마 동반 상승', devices: ['need', 'mcap', 'theme'] },
+  VIBE: { job: '시장 분위기 → 매수 기준 점수 · 📏 기준 점수 검사 · 🛑 통과 구간 브레이크 · 시총·유통량 기록 · 테마 동반 상승', devices: ['need', 'barcheck', 'passbrake', 'mcap', 'theme'] },
   LEVI: { job: '펀딩비·미결제약정 (코드 계산) · 5분 선물 숫자 기록', devices: ['tune:LEVI', 'fut5'] },
   TAPE: { job: '체결·호가창 읽기 · 업비트 체결 쏠림', devices: ['tune:TAPE', 'upticks'] },
   BULL: { job: '살 이유 정리 (강세 토론 · 숫자 근거, 코드가 검산)', devices: ['numdebate'] },

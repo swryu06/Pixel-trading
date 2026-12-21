@@ -13,15 +13,17 @@ const BAD = [...Array(30)].map(() => P(4, -0.54, -0.3)).concat([...Array(20)].ma
 // ⭐ 점수대가 기준 근처보다 나음 → 켜짐
 const GOOD = [...Array(30)].map(() => P(4, 0.5, 0.3)).concat([...Array(20)].map(() => P(2.5, 0.1, 0.05)));
 const cfg0 = { ...DEFAULT_SETTINGS };
+// 📏 v169: ⭐가 한 번 꺼지면(잠금) 새 날짜로 다시 증명된 뒤에만 켜짐 → 기록을 바꿔 끼우는 시험은 그때마다 잠금도 비움 (잠금 자체는 scorebar.test.mjs)
+const put = rows => { save('preds', rows); save('scoreBar', {}); };
 
 test('⭐ 기록 준비: 폰 기록 모양(⭐ −0.54% · 기준 근처 −0.12%)이면 꺼짐, ⭐가 나으면 켜짐', () => {
   const phone = [...Array(380)].map(() => P(1, -0.03)).concat([...Array(144)].map(() => P(2.5, -0.12)), [...Array(76)].map(() => P(4, -0.54)));
   assert.equal(J.scoreBands(cfg0, 600, phone).off, true);
   assert.equal(J.scoreBands(cfg0, 600, BAD).off, true);
   assert.equal(J.scoreBands(cfg0, 600, GOOD).off, false);
-  save('preds', BAD); assert.equal(J.strongOn(cfg0), false);
-  save('preds', GOOD); assert.equal(J.strongOn(cfg0), true); assert.equal(J.strongOn({ ...cfg0, strongBonus: false }), false);
-  save('preds', []);
+  put(BAD); assert.equal(J.strongOn(cfg0), false);
+  put(GOOD); assert.equal(J.strongOn(cfg0), true); assert.equal(J.strongOn({ ...cfg0, strongBonus: false }), false);
+  put([]);
 });
 
 async function engine({ px = 1000 } = {}) {
@@ -47,7 +49,7 @@ const res = (o = {}) => ({
 
 test('📊 점수별 크기: 가산점 켜짐이면 ⭐만 평소 크기 · 꺼짐(자동·⚙)이면 ⭐도 절반이라 크기 차이 없음', async () => {
   const need = scoreNeed('risk_on');
-  const buy = async (total, rows, o = {}) => { save('preds', rows); const { e, said } = await engine(); Object.assign(e.cfg, o); await e.propose(res({ board: [{ market: 'KRW-AAA', total }] })); return { krw: e.st.positions[0]?.cost ?? 0, said }; };
+  const buy = async (total, rows, o = {}) => { put(rows); const { e, said } = await engine(); Object.assign(e.cfg, o); await e.propose(res({ board: [{ market: 'KRW-AAA', total }] })); return { krw: e.st.positions[0]?.cost ?? 0, said }; };
   try {
     // 켜짐: 예전 그대로 (⭐ 평소, ⭐ 미만 절반)
     const onStar = await buy(need + 2, GOOD), onMid = await buy(need + 0.5, GOOD);
@@ -66,46 +68,46 @@ test('📊 점수별 크기: 가산점 켜짐이면 ⭐만 평소 크기 · 꺼�
     // 📊 점수별 크기 자체를 끄면 예전처럼 평소 크기
     const noSize = await buy(need + 2, BAD, { scoreSize: false });
     assert.ok(Math.abs(noSize.krw - onStar.krw) / onStar.krw < 0.02, `${noSize.krw} vs ${onStar.krw}`);
-  } finally { save('preds', []); }
+  } finally { put([]); }
 });
 
 test('🔁 재회의: 가산점 꺼짐(자동·⚙)이면 재회의 대상 아님 · 예약 안 함 / 켜짐이면 예전 그대로', async () => {
   const need = scoreNeed('risk_on');
   const r = () => ({ regime: 'risk_on', market: 'KRW-A', board: [{ market: 'KRW-A', name: '에이', total: need + 2 }], zen: { verdict: 'HOLD' }, ace: { decision: 'HOLD', confidence: 60 } });
   try {
-    save('preds', GOOD);
+    put(GOOD);
     let { e } = await engine(); e.via = 'meet';
     assert.equal(e.willReMeet('KRW-A', need + 2, need), true);
     e.planReMeet(r(), 'zen'); assert.equal(e.st.reMeet?.market, 'KRW-A');
-    save('preds', BAD);
+    put(BAD);
     ({ e } = await engine()); e.via = 'meet';
     assert.equal(e.willReMeet('KRW-A', need + 2, need), false);
     e.st.waits = [{ market: 'KRW-A', kind: 'breakout' }];
     e.planReMeet(r(), 'zen'); assert.equal(e.st.reMeet, null);
     assert.deepEqual(e.st.waits.map(w => w.market), ['KRW-A']); // 재회의를 안 잡으니 대기 작전도 그대로
-    save('preds', GOOD);
+    put(GOOD);
     ({ e } = await engine()); e.via = 'meet'; e.cfg.strongBonus = false;
     assert.equal(e.willReMeet('KRW-A', need + 2, need), false);
     e.planReMeet(r(), 'zen'); assert.equal(e.st.reMeet, null);
-  } finally { save('preds', []); }
+  } finally { put([]); }
 });
 
 test('🚩 선발대(엔진): 가산점 꺼짐이면 조건이 맞아도 안 삼 / 켜짐이면 삼', async () => {
   const pick = () => ({ market: 'KRW-A', name: '에이', ticker: { price: 1000 }, seenAt: Date.now(), tape: { buyPct: 91, paceX: 2.2 }, sim: { stopPct: 0.8, targetPct: 1.6, atr5: 0.5 }, f: {} });
   const prep = e => { Object.assign(e.cfg, { capitalKRW: 1e6, maxOpen: 2, maxTradesPerDay: 4 }); e.st.day.startEquity = 1e6; e.st.day.aiKRW = 0; };
   try {
-    save('preds', BAD);
+    put(BAD);
     let { e } = await engine(); prep(e);
     assert.equal(await e.scout(pick(), 4, 2), null);
     assert.equal(e.st.positions.length, 0); assert.equal(e.st.day.trades, 0);
-    save('preds', GOOD);
+    put(GOOD);
     ({ e } = await engine()); prep(e); e.cfg.strongBonus = false;
     assert.equal(await e.scout(pick(), 4, 2), null);
     assert.equal(e.st.positions.length, 0);
     ({ e } = await engine()); prep(e);
     const s = await e.scout(pick(), 4, 2);
     assert.ok(s && s.krw > 5000); assert.equal(e.st.positions[0].scout, true);
-  } finally { save('preds', []); }
+  } finally { put([]); }
 });
 
 // 회의(가짜 AI): 후보 둘 다 ⭐ 점수
@@ -182,7 +184,7 @@ test('📊 대기 작전으로 살 때도 회의 점수대로 크기: ⏱ 늦은
   const need = scoreNeed('risk_on');
   // 회의 중 +1.5% 올라 'latewait' → 회의 가격으로 돌아오면 작전으로 삼 (scalpGo, 승우 결재 받은 가격)
   const late = async (total, rows, o = {}) => {
-    save('preds', rows);
+    put(rows);
     const { e, said } = await engine({ px: 1015 });
     const tag = await e.propose(res({ board: [{ market: 'KRW-AAA', total }], ...o }));
     assert.equal(tag, 'latewait');
@@ -207,7 +209,7 @@ test('📊 대기 작전으로 살 때도 회의 점수대로 크기: ⏱ 늦은
     const extra = await late(need + 2, GOOD, { extra: true, sizeX: 0.7 });
     assert.equal(extra.w.sizeX, 0.7);
     assert.ok(Math.abs(extra.krw / onStar.krw - 0.7) < 0.02, `${extra.krw} / ${onStar.krw}`);
-  } finally { save('preds', []); }
+  } finally { put([]); }
 });
 
 test('📊 회의가 만든 눌림·돌파 작전에도 회의 점수가 남음 (작전 가격에 와서 살 때 같은 크기 규칙)', async () => {
@@ -218,7 +220,7 @@ test('📊 회의가 만든 눌림·돌파 작전에도 회의 점수가 남음 
   // 엔진: 작전 체결(scalpGo) 때 회의 점수로 📊 적용 — ⭐ 가산점 꺼짐이면 ⭐ 작전도 절반
   const need = scoreNeed('risk_on');
   const fill = async (rows, meetTotal) => {
-    save('preds', rows);
+    put(rows);
     const { e } = await engine();
     const w = { ...waitOf(995, { ...out, market: 'KRW-AAA', board: [{ market: 'KRW-AAA', total: meetTotal }], guardMult: 1, ace: { confidence: 90 } }, 'BLITZ', Date.now(), true), approved: true };
     await e.scalpGo(w, res().pick);
@@ -228,7 +230,7 @@ test('📊 회의가 만든 눌림·돌파 작전에도 회의 점수가 남음 
     const on = await fill(GOOD, need + 2), off = await fill(BAD, need + 2);
     assert.ok(on > 0);
     assert.ok(Math.abs(off / on - 0.5) < 0.02, `${off} / ${on}`);
-  } finally { save('preds', []); }
+  } finally { put([]); }
 });
 
 test('⭐ 빠른 길 문구: ⭐ 기록이 15건 전이라 켜져 있을 때도 맞는 말만 (기록이 좋다고 주장하지 않음)', async () => {
@@ -258,22 +260,22 @@ test('⚙·카드 문구: 타이밍 맛보기도 ⭐ 가산점 따라감 · ⭐ 
 
 test('⭐ 카드 가산점 줄: ⚙ 끔이면 "꺼짐"을 한 번만 · 자동 꺼짐이면 이유 + 쉬는 기능 · 켜짐이면 이유만', () => {
   try {
-    save('preds', GOOD);
+    put(GOOD);
     const man = J.starLines({ ...cfg0, strongBonus: false });
     assert.equal(man.length, 1);
     assert.equal(man.join(' ').match(/꺼짐/g).length, 1, man.join(' / '));
     assert.match(man[0], /⚙/); assert.match(man[0], /빠른 길·전액 크기·2등 추가 매수·재회의·선발대/);
     const on = J.starLines(cfg0);
     assert.deepEqual(on, [J.scoreBands(cfg0).why]); assert.match(on[0], /가산점 유지/);
-    save('preds', BAD);
+    put(BAD);
     const auto = J.starLines(cfg0);
     assert.equal(auto.length, 2); assert.match(auto[0], /가산점 자동 꺼짐/); assert.match(auto[1], /자동으로 다시 켜짐/);
-  } finally { save('preds', []); }
+  } finally { put([]); }
 });
 
 test('🔁 예약된 재회의: 때가 됐을 때 ⭐ 가산점이 꺼져 있으면 열지 않고 접음 / 켜져 있으면 엶', async () => {
   const run = async (rows, o = {}) => {
-    save('preds', rows);
+    put(rows);
     const { e } = await engine(); Object.assign(e.cfg, o);
     const met = [], logs = [];
     e.earlyMeet = async ev => { met.push(ev); };
@@ -289,30 +291,30 @@ test('🔁 예약된 재회의: 때가 됐을 때 ⭐ 가산점이 꺼져 있으
     assert.equal(man.out, 'staroff'); assert.equal(man.met.length, 0);
     const on = await run(GOOD);
     assert.equal(on.out, 'meet'); assert.equal(on.met.length, 1); assert.equal(on.met[0].kind, 'remeet'); assert.equal(on.left, null);
-  } finally { save('preds', []); }
+  } finally { put([]); }
 });
 
 test('🏢 엔진이 회의에 넘기는 strongOn 은 늘 진짜 true/false (⭐ 성적·⚙ 따라)', async () => {
   const snap = { scalpRef: true, picks: [], market: {} };
   try {
-    save('preds', BAD);
+    put(BAD);
     let { e } = await engine();
     let c = e.meetCtx(snap, e.ph());
     assert.equal(c.strongOn, false);
     assert.equal(typeof c.willReMeet, 'function');
-    save('preds', GOOD);
+    put(GOOD);
     ({ e } = await engine());
     c = e.meetCtx(snap, e.ph());
     assert.equal(c.strongOn, true);
     e.cfg.strongBonus = false;
     assert.equal(e.meetCtx(snap, e.ph()).strongOn, false);
-  } finally { save('preds', []); }
+  } finally { put([]); }
 });
 
 test('💾 채점 도중(봉 받는 사이) 회의가 남긴 점수판 예측이 채점 저장에 덮여 사라지지 않음', async () => {
   const kst = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19);
   const at = Math.floor((Date.now() - 2 * 3600e3) / 1000) * 1000, t = at + 3600e3;
-  save('preds', [{ src: 'TEAM', market: 'KRW-A', at: new Date(at).toISOString(), price: 100, verdict: 'BUY', total: 4, need: 2, horizonH: 1, ret: null, hit: null }]);
+  put([{ src: 'TEAM', market: 'KRW-A', at: new Date(at).toISOString(), price: 100, verdict: 'BUY', total: 4, need: 2, horizonH: 1, ret: null, hit: null }]);
   const api = { candles: async () => { await new Promise(r => setTimeout(r, 30)); return [{ candle_date_time_kst: kst(t), trade_price: 101, opening_price: 100, high_price: 101, low_price: 100 }]; } };
   try {
     const p = J.scorePredictions(api, cfg0);
@@ -323,5 +325,5 @@ test('💾 채점 도중(봉 받는 사이) 회의가 남긴 점수판 예측이
     assert.deepEqual(ps.map(x => x.market), ['KRW-A', 'KRW-B']);
     assert.equal(ps[0].ret, 1, '채점 결과는 저장됨');
     assert.equal(ps[1].ret, null, '새 예측은 그대로 (다음 채점 차례)');
-  } finally { save('preds', []); }
+  } finally { put([]); }
 });
