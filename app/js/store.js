@@ -100,6 +100,7 @@ export const SHRINK = ['console', 'meetings', 'asks', 'sellmeets', 'chiefLog']; 
 export const NEWEST_FIRST = new Set(['chiefLog']); // 최신이 맨 앞인 기록: 뒤(오래된 쪽)부터 줄임
 export const SHRINK_FLOOR = { preds: 800, simcal: 1000, newsLog: 150, themeLog: 150, scoreDaily: 60, scene2: 1500 }; // 📰 뉴스 신호 · 🧩 테마 동반 상승 기록도 150건 밑으로는 안 줄임 · 📏 하루 요약은 60일 밑으로는 안 줄임 (오래된 날부터) · 🎲 장면 기록(scene2)은 1500줄 밑으로는 안 줄임 (오래된 장면부터)
 export const SHRINK_CUT = 0.2, SHRINK_TRIES = 16;
+export const CACHE_FIRST = ['scene2']; // 🎲 v172: 다시 쌓을 수 있는 기록 → 꽉 차면 가장 먼저 줄이고, 자기를 저장하다 꽉 차면 자기만 줄임 (다른 기록을 안 깎음)
 export const storeIssue = { quota: 0, stateFail: 0, bad: {} }; // bad: 🛡 깨져 읽힌 기록 { key: { at, why, kept } }
 const KEEP_OLD = new Set(['state', 'settings', 'journal']);
 // 📏 줄인 횟수는 폰에 남김 (앱을 다시 켜도 카드에서 보임): cut 화면용 기록 · learn 학습 기록
@@ -116,6 +117,11 @@ function shrinkOne(skip, own = null, ownLen = 0) {
   const arr = k => mine(k) ? own : arrOf(k);
   const cut = (kind, k, a, keep) => { if (!(a.length > keep.length)) return false; if (mine(k)) return { arr: keep, kind }; trimTo(k, a, keep); bumpQuota(kind, k); return true; };
   try {
+    for (const k of CACHE_FIRST) { // 0) 다시 쌓을 수 있는 기록부터 (바닥까지)
+      const a = arr(k); if (!(a?.length > (SHRINK_FLOOR[k] || 0))) continue;
+      const r = cut('learn', k, a, a.slice(-Math.max(SHRINK_FLOOR[k] || 0, Math.floor(a.length * (1 - SHRINK_CUT))))); if (r) return r;
+    }
+    if (CACHE_FIRST.includes(skip)) return false; // 자기를 저장하다 꽉 차면 다른 기록은 안 깎음 (메모리로)
     for (const [k, n] of big(SHRINK)) { // 1) 화면용 기록: 큰 것부터 오래된 20%
       const a = n >= 2000 ? arr(k) : null;
       const drop = Math.max(1, Math.floor((a?.length || 0) * SHRINK_CUT));
@@ -137,7 +143,7 @@ export function save(key, value) {
   if (ls) {
     const cuts = [];
     for (let i = 0; i < SHRINK_TRIES; i++) {
-      try { ls.setItem('pt.' + key, raw); mem.delete(key); if (key === 'state') storeIssue.stateFail = 0; cuts.forEach(c => bumpQuota(c, key)); return; }
+      try { ls.setItem('pt.' + key, raw); mem.delete(key); if (key === 'state') storeIssue.stateFail = 0; cuts.forEach(c => bumpQuota(c, key)); return value; } // 실제로 폰에 쓴 값 (줄였으면 줄인 값)
       catch { // 용량 초과 → 화면용 기록부터 줄이고 다시 (저장하려던 값도 후보)
         storeIssue.quota++; const r = shrinkOne(key, value, raw.length); if (!r) break;
         if (r.arr) { value = r.arr; raw = JSON.stringify(value); cuts.push(r.kind); }
@@ -147,6 +153,7 @@ export function save(key, value) {
     if (!KEEP_OLD.has(key)) try { ls.removeItem('pt.' + key); } catch { /* 그대로 */ } // 보유·설정·거래 일지는 옛 값이라도 남김 (앱을 다시 켰을 때 비면 더 위험)
   }
   mem.set(key, raw);
+  return null; // 폰엔 못 씀 (메모리에만)
 }
 // 📏 저장 공간: 키마다 바이트 (아이폰 WebKit: 한글 등이 섞인 글은 글자당 2바이트, 아니면 1바이트) vs 약 5MiB
 export const QUOTA_BYTES = 5 * 1024 * 1024;

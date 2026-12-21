@@ -28,13 +28,13 @@ export const UP_KEY = SC2_STATE; // 폰 저장 'simUp'
 // minDays·minN: 판단 최소 날짜·묶음 · bandN: 장면 칸마다 최소 묶음 · gap: 위−아래 최소 %p · looks: 연속 확인 · waitH: 날짜 닫기(채점 끝 16시간 + 1)
 // lowMax·midMax: 흔들림 칸 경계 % · nearW: 기준 바로 아래 폭 · K: 시완 추천 후보 수 · add: 스캔마다 더하는 최대 · half: 크기
 export const UP = { keep: 180, minDays: 8, minN: 20, bandN: 30, gap: 0.2, looks: 2, pairMin: 4, waitH: 17, clusterMin: BAR.clusterMin, lo: BAR.lo, hi: BAR.hi,
-  lowMax: 20, midMax: 35, nearW: 0.5, K: 3, add: 2, half: 0.5, hist: 40, closeWin: 20 };
+  lowMax: 20, midMax: 35, nearW: 0.5, K: 3, add: 2, half: 0.5, hist: 40, closeWin: 20, stickyMin: 30, vPt: 1 };
 export const UP_MODES = ['auto', 'shadow', 'off'];
 const modeOf = v => (UP_MODES.includes(v) ? v : 'auto');
 export const lowMode = cfg => modeOf(cfg?.simLow);
 export const pickMode = cfg => modeOf(cfg?.simPick);
 export { scene2Mode, sceneProven };
-export const MODE_KO = { auto: '자동', shadow: '그림자 (기록만)', off: '꺼짐' };
+export const MODE_KO = { auto: '자동', shadow: '그림자', off: '끔' };
 const dayEnd = d => Date.parse(d + 'T00:00:00Z') - 9 * 3600e3 + 86400e3;
 export const upState = () => { try { const s = load(UP_KEY, null); return s && typeof s === 'object' && !Array.isArray(s) ? s : {}; } catch { return {}; } };
 
@@ -61,28 +61,37 @@ export function rerank({ pn, mv, edge = null }) {
   return +(-(pn / 100) * 2 - clamp(mv, -2, 3) * 0.3 + (fin(edge) ? clamp(edge, -1, 1) : 0)).toFixed(3);
 }
 // 증명된 장면 예측의 차이 (새 것이면 k2, 예전 것이면 knn) · 아니면 null
-export function provenEdge(sim, cfg) {
-  const v = sceneProven(cfg), k = v === 'new' ? sim?.k2 : v === 'old' ? (sim?.knnOld || sim?.knn) : null;
+export function provenEdge(sim, cfg, st = null) {
+  const v = sceneProven(cfg, st), k = v === 'new' ? sim?.k2 : v === 'old' ? (sim?.knnOld || sim?.knn) : null;
   if (!k?.n) return null;
   const e = (k.calN ? k.evCal : k.ev) - k.baseEv;
   return fin(e) ? e : null;
 }
 // ③ 스캔마다 (market.js): 재정렬 점수(sim.rr) · 시완 추천 후보(sim.rc) · ⚙ 자동 + 증명이면 최대 2개를 회의 후보에 (sim.ri)
-export function simPick(scored, picks, cfg = {}, st = upState()) {
+//  더한 코인은 30분 동안 그대로 (추천 상위 3개에서 빠지면 바로 뺌) → 스캔마다 후보가 바뀌어 '안 바뀐 회의 건너뛰기'가 깨지지 않게
+//  회의 후보 수(⚙ candidates)는 그대로: 끝 자리(가장 낮은 후보)를 바꿈 · 원래 후보는 적어도 1개 남김
+let riMemo = new Map(); // 코인 → 더하기 시작한 시각(ms)
+export const _resetPick = () => { riMemo = new Map(); };
+export function simPick(scored, picks, cfg = {}, st = upState(), now = Date.now()) {
   const mode = pickMode(cfg);
-  if (mode === 'off' || !isScalp(cfg)) return picks;
-  const inP = new Set((picks || []).map(p => p.market));
+  if (mode === 'off' || !isScalp(cfg)) { riMemo.clear(); return picks; }
+  const base = picks || [], inP = new Set(base.map(p => p.market));
   for (const s of scored || []) {
     if (!s.sim?.scalp) continue;
-    const rr = rerank({ pn: shakeOf(s.sim), mv: moveOf(s.c5, s.sim.atr5), edge: provenEdge(s.sim, cfg) });
+    const rr = rerank({ pn: shakeOf(s.sim), mv: moveOf(s.c5, s.sim.atr5), edge: provenEdge(s.sim, cfg, st) });
     if (fin(rr)) s.sim.rr = rr;
   }
   const rc = (scored || []).filter(s => fin(s.sim?.rr) && !inP.has(s.market)).sort((a, b) => b.sim.rr - a.sim.rr).slice(0, UP.K);
   rc.forEach(s => { s.sim.rc = 1; });
-  if (mode !== 'auto' || st?.pk?.on !== true) return picks;
-  const add = rc.slice(0, UP.add);
-  add.forEach(s => { s.sim.ri = 1; });
-  return [...(picks || []), ...add];
+  if (mode !== 'auto' || st?.pk?.on !== true) { riMemo.clear(); return picks; }
+  const cap = Math.max(base.length, fin(+cfg.candidates) && +cfg.candidates > 0 ? Math.floor(+cfg.candidates) : base.length);
+  const keepN = Math.max(Math.min(base.length, 1), Math.min(base.length, cap - UP.add)), room = Math.max(0, cap - keepN);
+  const stay = rc.filter(s => riMemo.has(s.market) && now - riMemo.get(s.market) < UP.stickyMin * 60e3 && now >= riMemo.get(s.market));
+  const add = [...stay, ...rc.filter(s => !stay.includes(s))].slice(0, Math.min(UP.add, room));
+  const next = new Map();
+  for (const s of add) { s.sim.ri = 1; next.set(s.market, riMemo.has(s.market) && stay.includes(s) ? riMemo.get(s.market) : now); }
+  riMemo = next;
+  return add.length ? [...base.slice(0, cap - add.length), ...add] : picks;
 }
 // ① 회의(agents.js)가 묻는 것: 이 점수판 후보를 기준 바로 아래지만 회의에 올리나
 export function lowLet(cfg, b, need, snap, st = upState()) {
@@ -158,7 +167,9 @@ export function calAdd(cal0, items, now = Date.now()) {
       const key = `${k}|${m}`, t0 = cal.cl[key];
       if (fin(t0) && tm - t0 < UP.clusterMin && tm >= t0) continue;
       cal.cl[key] = tm;
-      add3(cal.acc[d] ||= {}, k, clamp(r.xn, UP.lo, UP.hi)); n++;
+      // 장면 순위 칸(o·n)은 비용 빼기 전 값 (코인마다 비용이 달라 비용만으로 위·아래가 갈리지 않게) · 나머지는 비용 뺀 값
+      const g = /^[on]\d$/.test(k) ? r.xn + (fin(+r.rt) ? +r.rt : 0) : r.xn;
+      add3(cal.acc[d] ||= {}, k, clamp(g, UP.lo, UP.hi)); n++;
     }
   }
   const lim = Math.floor(now / 60e3) - 6 * 60; // 6시간 지난 묶음 기억은 지움
@@ -214,10 +225,12 @@ export function sceneTest(days, ver, from = null) {
 // ③ 시완 추천 후보 vs 안 고른 나머지 · 회의 후보 (같은 날 짝)
 export function pickTest(days, from = null) {
   const R = poolC(days, ['rc'], from), N = poolC(days, ['np'], from), P = poolC(days, ['pk'], from), vN = pairOf(R, N), vP = pairOf(R, P);
-  const enough = R.B >= UP.minDays && R.n >= UP.minN, crit = r2(barCrit(vN.B));
-  const ok = enough && vN.B >= UP.minDays && vN.mean > 0 && vN.t != null && vN.t >= crit && vP.B >= UP.pairMin && vP.mean >= 0;
-  const bad = enough && (vN.mean == null || vN.mean <= 0 || (vP.B >= UP.pairMin && vP.mean < 0));
-  return { ok, bad, chk: { R: pk(R), N: pk(N), P: pk(P), vN: vN.mean, vNB: vN.B, vNt: vN.t, vP: vP.mean, vPB: vP.B, crit } };
+  const enough = R.B >= UP.minDays && R.n >= UP.minN, crit = r2(barCrit(vN.B)), critR = r2(barCrit(R.B));
+  // 켜기: 추천 자체가 비용 빼고 + (t ≥ 기준 · ① 과 같은 규칙) · 안 고른 나머지보다 나음 (t ≥ 기준) · 회의 후보보다도 나음 (8일↑ · t ≥ 1)
+  const ok = enough && R.mean > 0 && R.t != null && R.t >= critR && vN.B >= UP.minDays && vN.mean > 0 && vN.t != null && vN.t >= crit
+    && vP.B >= UP.minDays && vP.mean > 0 && vP.t != null && vP.t >= UP.vPt;
+  const bad = enough && (R.mean == null || R.mean <= 0 || vN.mean == null || vN.mean <= 0 || (vP.B >= UP.pairMin && vP.mean < 0));
+  return { ok, bad, chk: { R: pk(R), N: pk(N), P: pk(P), vN: vN.mean, vNB: vN.B, vNt: vN.t, vP: vP.mean, vPB: vP.B, vPt: vP.t, crit, critR } };
 }
 // 하루 한 번 (새로 닫힌 날이 있을 때만): 꺼져 있으면 ok 2번 연속 → 켬 · 켜져 있으면 켠 뒤 새 날짜로 bad 2번 연속 → 끔
 export function leverStep(st0, days, test, now = Date.now()) {
@@ -257,6 +270,10 @@ export function simUpTick(cfg = {}, now = Date.now(), { list = null, items = nul
       }
     }
     if (pm !== 'off') {
+      // 장면 증명이 바뀌면(③ 재정렬 점수에 들어가는 장면 차이가 바뀜) 예전 규칙으로 모은 증거는 안 씀: 연속 확인을 0으로 · 오늘부터 다시 셈
+      const pv = sceneProven(cfg, st) || null;
+      if (st.pk && typeof st.pk === 'object' && (st.pk.pv ?? null) !== pv) st.pk = { ...st.pk, up: 0, dn: 0, from: dayAdd(kstDay(now), -1) };
+      st.pk = { ...(st.pk && typeof st.pk === 'object' ? st.pk : {}), pv };
       const { st: s, change } = leverStep(st.pk, days, pickTest, now);
       st.pk = s;
       if (change) { const c = { lv: 'pk', mode: pm, ...change }; changes.push(c); hist(c); }
@@ -292,7 +309,7 @@ const N = v => (v != null && v !== '' && fin(+v) ? String(+v) : '—');
 const pct = v => (v == null || !fin(+v) ? '—' : `${sgn(v)}%`);
 const row = (ko, p) => `<tr><td>${esc(ko)}</td><td>${N(p.n)}</td><td>${N(p.B)}</td><td class="${cls(p.mean)}">${pct(p.mean)}</td><td>${+p.B >= 2 ? sgn(p.t) : '—'}</td></tr>`;
 const head = first => `<tr><th>${esc(first)}</th><th>묶음</th><th>날짜</th><th>날짜 평균</th><th>t</th></tr>`;
-const stLine = (s, mode) => `${s?.on ? `<b>켜짐</b>${mode !== 'auto' ? ' (⚙ 그림자: 실제론 안 씀)' : ''}` : '꺼짐 (증명 전 · 아무것도 안 바뀜)'}${s?.chk ? ` · ${esc(s.chk.day)} 확인${s.on ? (s.dn ? ` · 나빠짐 ${s.dn}/${UP.looks}` : '') : s.up ? ` · 통과 ${s.up}/${UP.looks}` : ''}` : ''}`;
+const stLine = (s, mode) => mode === 'off' ? '⚙ 끔 (기록·검사 안 함 · 예전대로)' : `${s?.on ? `<b>켜짐</b>${mode !== 'auto' ? ' (⚙ 그림자: 실제론 안 씀)' : ''}` : '꺼짐 (증명 전 · 아무것도 안 바뀜)'}${s?.chk ? ` · ${esc(s.chk.day)} 확인${s.on ? (s.dn ? ` · 나빠짐 ${s.dn}/${UP.looks}` : '') : s.up ? ` · 통과 ${s.up}/${UP.looks}` : ''}` : ''}`;
 // 오늘·아직 안 닫힌 날까지 화면에만 더함 (검사엔 안 씀)
 function liveDays(st, list, now) {
   const lo = st.lo || {}, R = rollLow(list, lo.days, lo.last, now + 400 * 86400e3); // 화면용: 모두 닫힌 것처럼 (검사엔 안 씀)
@@ -308,12 +325,14 @@ export function simUpCard(cfg = {}, list = preds(), now = Date.now(), st = upSta
   // ②
   const sb = v => [1, 2, 3].map(k => poolC(L.cal, [`${v}${k}`]));
   const o = sb('o'), n = sb('n'), BK = ['아래 1/3', '가운데', '위 1/3'];
-  const scRows = [0, 1, 2].map(i => `<tr><td>${BK[i]}</td><td>${N(o[i].n)}</td><td class="${cls(o[i].mean)}">${pct(o[i].mean)}</td><td>${N(n[i].n)}</td><td class="${cls(n[i].mean)}">${pct(n[i].mean)}</td></tr>`).join('');
+  const nb = p => `${N(p.n)} · ${N(p.B)}일`;
+  const scRows = [0, 1, 2].map(i => `<tr><td>${BK[i]}</td><td>${nb(o[i])}</td><td class="${cls(o[i].mean)}">${pct(o[i].mean)}</td><td>${nb(n[i])}</td><td class="${cls(n[i].mean)}">${pct(n[i].mean)}</td></tr>`).join('');
   const gapO = o[2].mean != null && o[0].mean != null ? r3(o[2].mean - o[0].mean) : null, gapN = n[2].mean != null && n[0].mean != null ? r3(n[2].mean - n[0].mean) : null;
+  const pairT = (hi, lo) => { const d = pairOf(hi, lo); return d.B >= 2 && d.t != null ? `같은 날 ${d.B}일 · t ${sgn(d.t)} (기준 ${r2(barCrit(d.B))})` : '같은 날 짝 모으는 중'; };
   const pv = sceneProven(cfg, st);
   const sc = `<h3>🎲 ② 장면 찾기: 예전 vs 새 (⚙ ${esc(MODE_KO[sm])})</h3><p class="note">예전: 최근 약 3일 5분봉 · 새: 결과까지 끝난 장면 최대 ${14}일 · 비트코인·시장 분위기 · ATR로 맞춤 (미래 안 봄)<br>예전 ${stLine(st.sc?.old, 'auto')} · 새 ${stLine(st.sc?.new, sm)} · 지금 점수판 장면 점수: <b>${pv === 'new' ? '새 것' : '예전 것'}</b>${pv ? '' : ' (증명된 것 없음)'}</p>
 <table class="sb"><tr><th>예측 순위 (스캔마다)</th><th>예전 묶음</th><th>예전 실제</th><th>새 묶음</th><th>새 실제</th></tr>${scRows}<tr><td>위 − 아래</td><td></td><td class="${cls(gapO)}">${gapO == null ? '—' : `${sgn(gapO)}%p`}</td><td></td><td class="${cls(gapN)}">${gapN == null ? '—' : `${sgn(gapN)}%p`}</td></tr></table>
-<p class="note">순위를 맞힌다 = 위 칸 실제가 아래 칸보다 ${UP.gap}%p 넘게 높고 · 아래 ≤ 가운데 ≤ 위 · 칸마다 ${UP.bandN}묶음↑ · 같은 날 (위 − 아래) t ≥ 기준 · ${UP.looks}번 연속</p>`;
+<p class="note">위 − 아래: 예전 ${pairT(o[2], o[0])} · 새 ${pairT(n[2], n[0])}<br>순위 = 스캔마다 장면 차이(기대 수익 − 전체 평균) 순 · 칸 값은 비용 빼기 전 (코인마다 비용이 달라 비용만으로 순위가 맞아 보이지 않게)<br>순위를 맞힌다 = 위 칸 실제가 아래 칸보다 ${UP.gap}%p 넘게 높고 · 아래 ≤ 가운데 ≤ 위 · 칸마다 ${UP.bandN}묶음↑ · 같은 날 (위 − 아래) t ≥ 기준 · ${UP.looks}번 연속</p>`;
   // ③
   const R = poolC(L.cal, ['rc']), Nn = poolC(L.cal, ['np']), P = poolC(L.cal, ['pk']), vN = pairOf(R, Nn), vP = pairOf(R, P);
   const pkH = `<h3>🎲 ③ 시완 추천 후보 (⚙ ${esc(MODE_KO[pm])})</h3><p class="note">${stLine(st.pk, pm)}<br>회의 후보(급등을 쫓기 쉬움) 밖에서 흔들림 낮고 아직 덜 움직인 코인 ${UP.K}개를 시완이 고름. 켜지면 스캔마다 최대 ${UP.add}개를 회의 후보에 더해요 (점수판·기준·토론·승우는 그대로)</p><table class="sb">${head('후보')}${row(`시완 추천 (${UP.K}개)`, R)}${row('안 고른 나머지', Nn)}${row('회의 후보', P)}</table><p class="note">같은 날 짝: 추천 − 나머지 ${vN.B ? `${sgn(vN.mean)}%p (${vN.B}일 · t ${sgn(vN.t)})` : '—'} · 추천 − 회의 후보 ${vP.B ? `${sgn(vP.mean)}%p (${vP.B}일)` : '—'}</p>`;
@@ -343,5 +362,13 @@ export const methods = {
     return r;
   },
   simUpTeam(snap, market) { try { return teamTag((snap?.picks || []).find(p => p.market === market)); } catch { return {}; } },
-  simLowLet(b, need, snap) { try { return lowLet(this.cfg, b, need, snap); } catch { return false; } },
+  // 회의 하나(snap)에 한 번만 폰에서 읽음 (점수판 줄마다 다시 읽지 않게)
+  simLowLet(b, need, snap) {
+    try {
+      const memo = (this.simUpMemo ||= new WeakMap()), key = snap && typeof snap === 'object' ? snap : null;
+      let st = key ? memo.get(key) : null;
+      if (!st) { st = upState(); if (key) memo.set(key, st); }
+      return lowLet(this.cfg, b, need, snap, st);
+    } catch { return false; }
+  },
 };

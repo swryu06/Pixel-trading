@@ -800,8 +800,9 @@ function meetGateHtml(c = engine.cfg) {
   return `<p class="note">🚪 회의 문턱: <b>${g.on ? (g.cut === false ? '켬 · 안 뺌' : '켬') : '꺼짐'}</b> · ${esc(g.why)}${gap}</p>`;
 }
 // ⚡ 스캘핑 시완 성적표: 30분 뒤 수익 · 흔들림 손절 예측 vs 실제
+const simUpHtml = () => { try { return simUpCard(engine.cfg, J.preds(), Date.now()); } catch (e) { return `<p class="empty">🎲 시완 개선 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }; // 🎲 v172 (채점 기록이 없어도 켜짐·꺼짐은 보임)
 function scalpSimCard(c, pct) {
-  if (!c.n) return '<p class="empty">아직 채점된 기록이 없습니다. 스캘핑 분석이 돌고 35분쯤 지나면 쌓입니다.</p>';
+  if (!c.n) return `<p class="empty">아직 채점된 기록이 없습니다. 스캘핑 분석이 돌고 35분쯤 지나면 쌓입니다.</p>${simUpHtml()}`;
   const cell = (h, g) => `<div><span>${h}</span><b class="${signCls(g.avg)}">${pct(g.avg)}</b><span>${g.n}건 · 오른 비율 ${g.upRate ?? '—'}%</span></div>`;
   const ok = c.bands.filter(b => b.n >= 20);
   const off = ok.filter(b => Math.abs(b.real - b.pred) > 15);
@@ -811,7 +812,7 @@ function scalpSimCard(c, pct) {
   const few = g => (g.n < 30 ? `<span class="muted">표본 부족 (${g.n}/30건 · 판단 안 함)</span>` : ''); // 🎲 v172: 30건 전엔 결론 내지 않음
   return `<div class="grid3">${cell('회의 후보 → 30분 뒤', c.picked)}${cell('안 고른 코인 → 30분 뒤', c.other)}${cell('박스 돌파 → 30분 뒤', c.bo)}</div>${c.bo.n < 30 ? `<p class="note">📦 박스 돌파: ${few(c.bo)}</p>` : ''}
 <table class="sb"><tr><th>흔들림 예측</th><th>건수</th><th>예측</th><th>실제 (20분 안 손절)</th></tr>${c.bands.map(b => `<tr><td>${b.band}</td><td>${b.n}</td><td>${b.pred ?? '—'}%</td><td>${b.real ?? '—'}%</td></tr>`).join('')}</table>
-${anCardHtml(c.an)}${meetGateHtml()}<p class="note">${verdict}<br>추천 손절이 30분 안에 걸린 비율 ${c.stopHit30 ?? '—'}%<br>${(() => { const f = J.noiseFactor(); return f.x !== 1 ? `🎯 보정 ×${f.x} 적용 중: 시완 예측이 실제보다 ${f.x < 1 ? '겁이 많아' : '낙관적이라'} 추천 손절을 고를 때 흔들림 확률에 ×${f.x}를 곱합니다 (최근 ${f.n}건 기준, 표의 예측은 보정 전).` : `🎯 흔들림 보정: 채점 ${f.n}/${J.NOISE_CAL.minN}건 (모이면 자동 보정)`; })()}</p>${(() => { try { return simUpCard(engine.cfg, J.preds(), Date.now()); } catch (e) { return `<p class="empty">🎲 시완 개선 카드를 못 그렸어요: ${esc(e.message)}</p>`; } })()}`;
+${anCardHtml(c.an)}${meetGateHtml()}<p class="note">${verdict}<br>추천 손절이 30분 안에 걸린 비율 ${c.stopHit30 ?? '—'}%<br>${(() => { const f = J.noiseFactor(); return f.x !== 1 ? `🎯 보정 ×${f.x} 적용 중: 시완 예측이 실제보다 ${f.x < 1 ? '겁이 많아' : '낙관적이라'} 추천 손절을 고를 때 흔들림 확률에 ×${f.x}를 곱합니다 (최근 ${f.n}건 기준, 표의 예측은 보정 전).` : `🎯 흔들림 보정: 채점 ${f.n}/${J.NOISE_CAL.minN}건 (모이면 자동 보정)`; })()}</p>${simUpHtml()}`;
 }
 // 💾 저장 공간 한 줄 (📏 카드): 키별 바이트 vs 약 5MB · 꽉 차서 줄인 횟수 (폰에 남음) · 메모리에만 있는 기록
 function storeLine() {

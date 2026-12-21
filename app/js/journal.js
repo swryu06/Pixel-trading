@@ -748,7 +748,7 @@ export async function scoreSimScalp(api, now = Date.now()) {
       }
       if (r.xn === null && now - t0 >= (SIMCAL.anMin + 5) * 60e3) { // 🎲 v172: 같은 계산 (모든 코인)
         const w60 = win(SIMCAL.anMin);
-        if (w60.length >= SIMCAL.anMin / 5 - 1) { r.xn = +(exitWalk(r.price, w60, r.stop, r.tgt, { rt: r.rt || 0 }) - (r.rt || 0)).toFixed(3); n++; xnNew.push({ at: r.at, market: r.market, xn: r.xn, picked: r.picked, ...(r.rc ? { rc: 1 } : {}), ...(r.kb ? { kb: r.kb } : {}) }); }
+        if (w60.length >= SIMCAL.anMin / 5 - 1) { r.xn = +(exitWalk(r.price, w60, r.stop, r.tgt, { rt: r.rt || 0 }) - (r.rt || 0)).toFixed(3); n++; xnNew.push({ at: r.at, market: r.market, xn: r.xn, rt: r.rt || 0, picked: r.picked, ...(r.rc ? { rc: 1 } : {}), ...(r.kb ? { kb: r.kb } : {}) }); }
         else if (now - t0 > 16 * 3600e3) r.xn = undefined;
       }
     }

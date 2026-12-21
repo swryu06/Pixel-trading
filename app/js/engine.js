@@ -1425,7 +1425,7 @@ export class Engine {
       if (sb.total < needS + J.STRONG.margin) { mult *= SCORE_SIZE.below; multWhy.push(`회의 점수 ${sb.total}점이 ⭐ 기준(${+(needS + J.STRONG.margin).toFixed(2)}점) 미만 ×${SCORE_SIZE.below}`); }
       else if (!this.starOn()) { mult *= SCORE_SIZE.below; multWhy.push(`⭐ 점수 ${sb.total}점이지만 ${this.cfg.strongBonus === false ? '⚙에서 가산점을 꺼서' : '⭐ 점수대 성적이 안 좋아 가산점 꺼짐 →'} 크기 차이 없이 ×${SCORE_SIZE.below}`); }
     }
-    if (res.lr) { if (!(mult < m0)) mult *= 0.5; multWhy.push('🎲 기준 바로 아래 · 손절 위험 낮은 후보 ×0.5'); }
+    if (res.lr) { if (!(mult < m0)) { mult *= 0.5; multWhy.push('🎲 기준 바로 아래 · 손절 위험 낮은 후보 ×0.5'); } else multWhy.push('🎲 기준 바로 아래 · 손절 위험 낮은 후보 (×0.5는 위 점수별 크기에 이미 들어감)'); }
     // 🤝 직원 의견 일치도: 기록상 지는 일치도 구간이면 크기 절반
     if (scalp && this.cfg.agreeSize !== false && !probe && res.board?.length) {
       const b = res.board.find(x => x.market === res.market), a = agreeOf(b?.parts), bad = agreeBad(a);
@@ -1645,6 +1645,7 @@ export class Engine {
     const px = +t?.trade_price;
     if (!(px > 0)) return null;
     const move = (px / p.ticker.price - 1) * 100;
+    if (res.lr) o = { ...o, noWait: true }; // 🎲 v172 손절 위험 낮은 후보 (기준 바로 아래 · ×0.5): 대기 작전으로 바꾸지 않음 (작전엔 ×0.5 가 안 따라감) → 조금 오르면 지금 사고, 많이 오르면 안 삼
     if (Math.abs(move) <= LATE.maxMovePct) return move > 0 && !o.noWait ? this.driftWait(res, px, now) : null; // ⏱ 손절 폭의 0.3배 넘게 올랐으면 회의 가격 대기 (켜졌을 때만)
     // ⏱ 타이밍 맛보기(도현·승우가 보류한 걸 맛보기로 사던 것)는 결재받은 매수가 아님 → 대기 작전으로 바꾸지 않고 접음 (원래 작전은 그대로, 오면 결재받고 삼)
     if (move > 0 && (res.forceProbe || res.via === 'timing' || res.via === 'rescue')) { this.ui.say('GUARD', `⏱ ${res.name}: 회의하는 사이 +${move.toFixed(2)}% 올라 버려 ${res.via === 'rescue' ? '🔍 구조 매수' : '맛보기'}는 접습니다.${(this.st.waits || []).some(w => w.market === res.market) ? ` 원래 작전 가격에 오면 승우(AI 대표) 결재를 받고 ${this.waitBuyWord()}.` : ''}`); return 'late'; }

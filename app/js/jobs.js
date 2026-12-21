@@ -58,6 +58,9 @@ const DEV = {
   burst: { label: '🔁 같은 몰림 한 번만', kit: 'burst' }, // v171: 같은 5분 몰림 + 점수는 한 명만 합계에
   talk: { label: '🗣 복기 대화', kit: 'talk' }, // v171: 손실·놓친 급등 복기 → 숫자 교훈 (증명된 것만 도현·승우)
   scenegate: { label: '🧭 장면 순위 증명', kit: 'scenegate' }, // v171: 장면 예측이 순위를 맞힐 때만 서진 근거·점수판 무게
+  simlow: { label: '🎲 손절 위험 낮은 후보 우대', kit: 'simlow' }, // 🎲 v172 시완: 기준 바로 아래 · 흔들림 낮음 (그림자 → 증명되면 회의에)
+  scene2: { label: '🎲 새 장면 찾기', kit: 'scene2' }, // 🎲 v172 시완: 순위 증명되면 점수판 장면 점수
+  simpick: { label: '🎲 시완 추천 후보', kit: 'simpick' }, // 🎲 v172 시완: 증명되면 회의 후보 끝 자리에
   wait: { label: '⏳ 대기 작전', kit: 'wait' },
   chase: { label: '🪝 추격 대기', kit: 'chase' },
   drift: { label: '⏱ 오른 코인 기다리기', kit: 'drift' },

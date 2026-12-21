@@ -118,8 +118,14 @@ test('② 순위 증명: 위 칸이 아래보다 0.2%p↑ · 아래≤가운데�
 });
 
 test('③ 시완 추천 후보 증명: 나머지보다 확실히 낫고 회의 후보만큼은 → 켬 · 회의 후보보다 못하면 안 켬', () => {
-  const good = mkDays(20, ['rc', 'np', 'pk'], 5, (k, r, m) => ({ rc: 0.1, np: -0.5, pk: -0.2 })[k] + m + gauss(r) * 0.4, 11);
-  assert.equal(U.pickTest(good).ok, true);
+  const good = mkDays(20, ['rc', 'np', 'pk'], 5, (k, r, m) => ({ rc: 0.4, np: -0.5, pk: -0.2 })[k] + m * 0.2 + gauss(r) * 0.4, 11);
+  assert.equal(U.pickTest(good).ok, true, JSON.stringify(U.pickTest(good).chk));
+  // v172 검사: 나머지·회의 후보보다 낫더라도 추천 자체가 비용 빼고 − 면 안 켬 (실제 숫자: 회의 후보 −0.11% · 나머지 −0.18%)
+  const allLose = mkDays(20, ['rc', 'np', 'pk'], 5, (k, r, m) => ({ rc: -0.1, np: -0.6, pk: -0.4 })[k] + m * 0.2 + gauss(r) * 0.4, 13);
+  const AL = U.pickTest(allLose); assert.equal(AL.ok, false); assert.ok(AL.chk.vN > 0 && AL.chk.vP > 0 && AL.chk.R.mean < 0);
+  // 회의 후보와 비슷한 정도(t < 1)면 안 켬
+  const tie = mkDays(20, ['rc', 'np', 'pk'], 5, (k, r, m) => ({ rc: 0.4, np: -0.5, pk: 0.45 })[k] + m * 0.2 + gauss(r) * 0.4, 14);
+  assert.equal(U.pickTest(tie).ok, false);
   const worseThanPk = mkDays(20, ['rc', 'np', 'pk'], 5, (k, r, m) => ({ rc: 0.1, np: -0.5, pk: 0.5 })[k] + m + gauss(r) * 0.4, 12);
   assert.equal(U.pickTest(worseThanPk).ok, false);
 });
@@ -197,6 +203,7 @@ test('② 스캔: 새 예측(k2) · 순위 칸(kb) · 증명 전엔 점수판 �
   const t0 = ms('2026-12-10', 0), n = 500, mk = ['KRW-A', 'KRW-B', 'KRW-C', 'KRW-D'];
   const series = mk.map((m, k) => ({ market: m, bars: mkBars(n, t0, 20 + k) })), btc = mkBars(n, t0, 98);
   const now = t0 + n * 300e3;
+  S.save('scene2Seen', Object.fromEntries(mk.map(m => [m.slice(4), [Math.floor(t0 / 60e3), Math.floor(now / 60e3) - 5]]))); // 오래전부터 본 코인
   const scored = () => mk.map((m, k) => ({ market: m, sim: { scalp: true, stopPct: 0.7, rtPct: 0.2, knn: { n: 60, pWin: 40, ev: -0.1 * k, baseEv: -0.2 } } }));
   const s1 = scored();
   C.sceneStep(series, btc, s1, { scene2: 'auto' }, now);
@@ -224,7 +231,7 @@ test('③ 재정렬: 흔들림 낮고 덜 움직인 코인이 위 · 회의 후�
   const c5 = up => [100, 100, 100, 100 * (1 + up / 100)].map(c => ({ close: c }));
   const s = (m, pn, up) => ({ market: m, c5: c5(up), sim: { scalp: true, stopPct: 0.7, atr5: 0.4, stopMap: stopMap(pn) } });
   const mk = () => [s('KRW-P', 40, 2), s('KRW-A', 5, 0), s('KRW-B', 10, 0.1), s('KRW-C', 15, -0.2), s('KRW-D', 30, 1.5), s('KRW-E', 8, 0.05)];
-  const cfg = { style: 'scalp' };
+  const cfg = { style: 'scalp', candidates: 3 };
   let sc = mk(); let picks = U.simPick(sc, [sc[0]], cfg);
   assert.equal(picks.length, 1);
   const rc = sc.filter(x => x.sim.rc).map(x => x.market);
@@ -237,6 +244,22 @@ test('③ 재정렬: 흔들림 낮고 덜 움직인 코인이 위 · 회의 후�
   sc = mk(); assert.equal(U.simPick(sc, [sc[0]], { ...cfg, simPick: 'shadow' }).length, 1);
   sc = mk(); assert.equal(U.simPick(sc, [sc[0]], { ...cfg, simPick: 'off' }).length, 1); assert.ok(sc.every(x => x.sim.rr === undefined));
   sc = mk(); assert.equal(U.simPick(sc, [sc[0]], {}).length, 1); // ⚡스캘핑 아님
+  // v172 검사: 회의 후보 수는 그대로 (끝 자리를 바꿈 · 원래 후보 1개는 남김) · 더한 코인은 30분 동안 그대로
+  U._resetPick();
+  const T0 = Date.parse('2026-12-20T03:00:00Z');
+  sc = mk(); picks = U.simPick(sc, [sc[0], sc[4]], { ...cfg, candidates: 2 }, undefined, T0);
+  assert.equal(picks.length, 2); assert.equal(picks[0].market, 'KRW-P'); assert.equal(picks.filter(p => p.sim.ri).length, 1);
+  const first = picks[1].market;
+  sc = mk(); assert.equal(U.simPick(sc, [sc[0]], { ...cfg, candidates: 1 }, undefined, T0).length, 1); // 자리가 없으면 더하지 않음
+  U._resetPick();
+  sc = mk(); const p1 = U.simPick(sc, [sc[0]], cfg, undefined, T0).filter(p => p.sim.ri).map(p => p.market);
+  // 다음 스캔: 재정렬 1등이 바뀌어도 (새 코인이 위로) 30분 안엔 같은 코인
+  const mk2 = () => [...mk(), s('KRW-N', 1, -0.5)];
+  sc = mk2(); const p2 = U.simPick(sc, [sc[0]], cfg, undefined, T0 + 10 * 60e3).filter(p => p.sim.ri).map(p => p.market);
+  assert.deepEqual(p2, p1); assert.ok(sc.find(x => x.market === 'KRW-N').sim.rc === 1);
+  sc = mk2(); const p3 = U.simPick(sc, [sc[0]], cfg, undefined, T0 + 31 * 60e3).filter(p => p.sim.ri).map(p => p.market);
+  assert.ok(p3.includes('KRW-N'));
+  assert.ok(first);
 });
 
 test('① 회의에 올리기: 증명 + ⚙ 자동 + 흔들림 낮음 + 기준−0.5~기준 일 때만', () => {
@@ -253,7 +276,8 @@ test('① 회의에 올리기: 증명 + ⚙ 자동 + 흔들림 낮음 + 기준�
   assert.match(AG, /const over = board\.filter\(b => b\.total >= need \|\| lrOk\(b\)\)/);
   assert.match(AG, /if \(lr && r\) \{ r\.lr = 1; r\.wait = null; \}/);
   assert.match(AG, /if \(c && need != null && c\.total < need \+ CLOSE_MARGIN\)/); // 2순위부터는 기준 위 경계선도 멈춤 → 기준 아래 후보는 1순위로만
-  assert.match(E, /if \(res\.lr\) \{ if \(!\(mult < m0\)\) mult \*= 0\.5;/);
+  assert.match(E, /if \(res\.lr\) \{ if \(!\(mult < m0\)\) \{ mult \*= 0\.5;/);
+  assert.match(E, /if \(res\.lr\) o = \{ \.\.\.o, noWait: true \};/); // 대기 작전으로 안 바꿈 (×0.5 가 작전에 안 따라감)
   assert.match(E, /simLow: \(b, need\) => this\.simLowLet\?\.\(b, need, snap\) \|\| false/);
   assert.match(E, /\.\.\.this\.simUpTeam\?\.\(snap, b\.market\)/);
 });
@@ -329,6 +353,11 @@ test('🔗 스캔 한 번 (snapshot · ⚡스캘핑 · 가짜 빗썸): 새 장�
   globalThis.fetch = async () => ({ ok: false, status: 404, json: async () => ({}) });
   try {
     const cfg = { ...S.DEFAULT_SETTINGS, style: 'scalp', favorites: [], coinMode: 'auto', candidates: 2, squeeze: false, fut5: false, mcap: false };
+    // 처음 본 코인: 지난 봉 장면은 안 씀 (급등해서 뽑힌 코인의 지난 급등을 거꾸로 배우지 않게)
+    await snapshot(api, cfg, () => {}, { hourValue: null });
+    assert.equal(C.sceneRows().length, 0);
+    reset();
+    S.save('scene2Seen', Object.fromEntries(MK.map(m => [m.slice(4), [Math.floor(now / 60e3) - 5 * 1440, Math.floor(now / 60e3) - 5]]))); // 며칠 전부터 본 코인
     const snap = await snapshot(api, cfg, () => {}, { hourValue: null });
     assert.ok(C.sceneRows().length > 100, String(C.sceneRows().length));
     const sims = snap.sim.filter(s => s.scalp);
@@ -345,7 +374,7 @@ test('🔗 스캔 한 번 (snapshot · ⚡스캘핑 · 가짜 빗썸): 새 장�
     // 증명 + ⚙ 자동: 추천 후보 최대 2개가 회의 후보에 (점수판·회의는 그대로 거침)
     S.save('simUp', { pk: { on: true } });
     const snap2 = await snapshot(api, cfg, () => {}, { hourValue: null });
-    assert.equal(snap2.picks.length, 4); assert.equal(snap2.picks.filter(p => p.sim.ri).length, 2);
+    assert.equal(snap2.picks.length, 2); assert.equal(snap2.picks.filter(p => p.sim.ri).length, 1); // 회의 후보 수(2) 그대로 · 끝 자리를 바꿈
     assert.ok(snap2.picks.every(p => p.ticker && p.book !== undefined)); // 다른 후보처럼 시세·호가가 붙음
   } finally { globalThis.fetch = real; }
 });
