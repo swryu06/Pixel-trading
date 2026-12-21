@@ -50,6 +50,20 @@ function claudeReply(body) {
   return { id: 'msg_1', type: 'message', role: 'assistant', model: body.model, content: [...search, { type: 'text', text }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 3000, output_tokens: 400, server_tool_use: who === 'NOVA' ? { web_search_requests: 4 } : undefined } };
 }
 
+// 🔍 감사관 다인: 콘솔에 '다인 · 감사관' 감사 줄 · 사무실에 그려짐 · 몸·이름표·책상이 다른 직원과 안 겹침
+async function dainCheck(page, shadow = true) {
+  return page.evaluate(sh => {
+    const con = JSON.parse(localStorage.getItem('pt.console') || '[]').filter(x => x.who === 'INSP');
+    const said = con.some(x => /^🔍 .+ 감사: .+ → .+/.test(x.text) && (!sh || /\(그림자: 기록만\)$/.test(x.text)));
+    const o = window.__office, B = o?.boxes?.() || {};
+    const hit = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
+    const bad = [];
+    for (const k of ['INSP', 'ZEN']) for (const [j, bj] of Object.entries(B)) if (j !== k && B[k]) for (const [n1, a] of Object.entries(B[k])) for (const [n2, b] of Object.entries(bj)) if (hit(a, b)) bad.push(`${k}.${n1}×${j}.${n2}`);
+    const logLine = [...document.querySelectorAll('#log .msg')].some(el => el.querySelector('.who')?.textContent === '다인' && /^감사관 · /.test(el.querySelector('.role')?.textContent || '') && /감사: /.test(el.querySelector('.txt')?.textContent || ''));
+    return { said, drawn: !!o?.people?.INSP && !!B.INSP, bad, logLine, n: con.length };
+  }, shadow);
+}
+
 (async () => {
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: Number(process.env.DSF || 1) });
@@ -111,11 +125,14 @@ function claudeReply(body) {
     if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1');
     localStorage.clear();
     localStorage.setItem('pt.settings', JSON.stringify({ claudeKey: 'sk-test', bithumbKey: 'k', bithumbSecret: 's', style: 'swing', nearFill: true, simGate: false, strongFast: false, tradeReflect: true, codeCrew: false, schedule: { weekday: ['00:00', '23:59'], weekend: ['00:00', '23:59'], noEntryMin: 60, flattenMin: 30, holidays: [] } }));
+    // 🧮 규칙(맞춘 기록)이 있어야 🔍 감사관 다인이 회의에서 말함 (처음엔 👻 그림자)
+    const R = (id, metric, op, thr, side, contrast, t) => ({ id, metric, op, thr, side, contrast, t, n: 40, mean: 0 });
+    localStorage.setItem('pt.numCal', JSON.stringify({ pv: 1, at: Date.now() - 10 * 864e5, nAbove: 200, rules: [R('r15_hi', 'r15', '>=', 1, 'con', -0.6, -3.5), R('valX_lo', 'valX', '<=', 0.8, 'con', -0.3, -2.1), R('rr_hi', 'rr', '>=', 1.5, 'pro', 0.5, 3)] }));
   });
   await page.goto('http://localhost:8123/');
   await page.waitForTimeout(1500);
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/01-start.png' });
-  const crewOk = await page.evaluate(() => document.querySelectorAll('#crew .ac').length === 17 && document.querySelector('#crew .ac b').textContent === '시완');
+  const crewOk = await page.evaluate(() => document.querySelectorAll('#crew .ac').length === 18 && document.querySelector('#crew .ac b').textContent === '시완');
   if (process.env.SCALP) {
     // ⚡ 스캘핑: 직원 전원 회의 → 결재 없이 바로 매수 → 20분 점검 표시
     await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('pt.settings')); s.style = 'scalp'; s.codeCrew = true; localStorage.setItem('pt.settings', JSON.stringify(s)); window.__engine.reload(); });
@@ -135,9 +152,11 @@ function claudeReply(body) {
     await page.evaluate(() => document.querySelector('#sheet [data-x]')?.click());
     const meetWhy = await page.evaluate(() => JSON.parse(localStorage.getItem('pt.console')).some(x => /📣 회의 시작 · 이유: /.test(x.text)) && !!document.querySelector('#log details.more') && !!document.querySelector('#entrycard'));
     const localStorage_console = await page.evaluate(() => localStorage.getItem('pt.console'));
+    const dain = await dainCheck(page);
     const res = { simChart, meetWhy, calls: [...new Set(calls)], pending: st.pending, scalp: st.positions[0].scalp, via: st.positions[0].via, posText, taroHasScalp: /scalp1m5m/.test(prompts.TARO || ''), novaScalp: /스캘핑\(20~60분 매매\)/.test(prompts.NOVA || ''), vibeCommunity: /fearGreed/.test(prompts.VIBE || '') && /83.5/.test(prompts.VIBE || '') && /BTC breaking out/.test(prompts.VIBE || '') && /Bluesky 받음/.test(prompts.VIBE || ''), crewOk, codeCrew: !['DIANA', 'LEVI', 'BLITZ', 'AGGR', 'NEUT', 'CONS'].some(c => calls.includes(c)) && JSON.parse(localStorage_console || '[]').some(x => /코드 계산/.test(x.text)), riskTeam: /태오\(공격형\)/.test(prompts.ACE || '') && !calls.includes('GUARD') && /시장가 매수 \d+%/.test(prompts.ZEN || ''), zenScalp: /양쪽을 똑같이 시험/.test(prompts.ZEN || '') && /공정 판정 원칙/.test(prompts.ZEN || '') && /공정 판정 원칙/.test(prompts.ACE || '') && !/thesis-review/.test(prompts.ZEN || '') && /baselineAvgAnyEntry/.test(prompts.ZEN || ''), errors };
     console.log(JSON.stringify(res, null, 1));
-    const ok = simChart && ['NOVA', 'VIBE', 'TARO', 'BULL', 'BEAR', 'ZEN', 'ACE'].every(c => res.calls.includes(c)) && !res.pending && res.scalp && /20분 뒤 점검|19분 뒤 점검/.test(posText) && res.taroHasScalp && res.novaScalp && res.vibeCommunity && res.crewOk && res.codeCrew && res.riskTeam && res.zenScalp && res.meetWhy && ['meet', 'manual'].includes(res.via) && !errors.length;
+    const ok = simChart && ['NOVA', 'VIBE', 'TARO', 'BULL', 'BEAR', 'ZEN', 'ACE'].every(c => res.calls.includes(c)) && !res.pending && res.scalp && /20분 뒤 점검|19분 뒤 점검/.test(posText) && res.taroHasScalp && res.novaScalp && res.vibeCommunity && res.crewOk && res.codeCrew && res.riskTeam && res.zenScalp && res.meetWhy && ['meet', 'manual'].includes(res.via) && !errors.length && dain.said && dain.drawn && !dain.bad.length;
+    if (!(dain.said && dain.drawn && !dain.bad.length)) console.log('dain:', JSON.stringify(dain));
     await browser.close(); srv.close();
     if (!ok) { console.log('SCALP E2E FAIL'); process.exit(1); }
     console.log('SCALP E2E OK'); return;
@@ -146,6 +165,9 @@ function claudeReply(body) {
   await page.waitForSelector('#ap-yes', { timeout: 30000 });
   await page.waitForTimeout(600);
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/02-approval.png', fullPage: false });
+  const dain = await dainCheck(page);
+  const dainOk = dain.said && dain.drawn && !dain.bad.length && dain.logLine;
+  if (!dainOk) console.log('dain:', JSON.stringify(dain));
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/02b-approval-full.png', fullPage: true });
   // NOVA 말풍선 → 조사 노트
   const note = await page.evaluate(() => JSON.parse(localStorage.getItem('pt.notes') || '{}'));
@@ -237,17 +259,17 @@ function claudeReply(body) {
   // 📸 한 장 요약: 🆕 새 장치 표 (줄마다 상태·숫자, '못 읽음' 없음)
   await page.click('#onepage-btn'); await page.waitForTimeout(300);
   const one = await page.evaluate(() => document.querySelector('#sheet-card').innerText);
-  const oneOk = /🆕 새 장치/.test(one) && ['빠른 돌파', '대기 작전', '추격 대기', '놓친 급등', '뉴스 신호', 'BE+', '승우 모델', '민재 코드 승격', '민재 코드 학습', '측정만', '👻 그림자', 'Fable', '실장 보고', '📋 직무표', '🔍 검사팀', '🗣 숫자 토론', '📊 새 숫자', '🧩 테마 동반 상승', '🧾 업비트 체결 쏠림'].every(k => one.includes(k)) && !/못 읽음|undefined|NaN/.test(one);
+  const oneOk = /🆕 새 장치/.test(one) && ['빠른 돌파', '대기 작전', '추격 대기', '놓친 급등', '뉴스 신호', 'BE+', '승우 모델', '민재 코드 승격', '민재 코드 학습', '측정만', '👻 그림자', 'Fable', '실장 보고', '📋 직무표', '🔍 감사관 다인', '🗣 숫자 토론', '📊 새 숫자', '🧩 테마 동반 상승', '🧾 업비트 체결 쏠림'].every(k => one.includes(k)) && !/못 읽음|undefined|NaN/.test(one);
   if (!oneOk) console.log('onepage:', one.slice(0, 1500));
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/05e-onepage.png' });
   await page.evaluate(() => document.querySelector('#sheet [data-x]')?.click()); await page.waitForTimeout(200);
-  // 📋 직무표: 17명 줄 · 깨진 값 없음 · 🧑‍💼 지금 보고 받기 → 보고 카드 (태그 지움 · 모르는 직원 뺌)
+  // 📋 직무표: 18명 줄 · 깨진 값 없음 · 🧑‍💼 지금 보고 받기 → 보고 카드 (태그 지움 · 모르는 직원 뺌)
   await page.click('[data-tab=record]'); await page.waitForTimeout(300);
-  // 🔍 검사팀 · 🗣 숫자 토론 · 📊 새 숫자 · 🔍 구조 매수 · 🩳 그림자 숏 · 🧩 테마 동반 상승 카드 · 🚧 카드의 🧾 체결 쏠림 칸: 그려지고 깨진 값 없음 · 도현은 코드 검산 표시(✅ + 한국어 조건 · [키 >= 값] 겹쳐 쓰기 없음)를 받음
+  // 🔍 감사관 다인 · 🗣 숫자 토론 · 📊 새 숫자 · 🔍 구조 매수 · 🩳 그림자 숏 · 🧩 테마 동반 상승 카드 · 🚧 카드의 🧾 체결 쏠림 칸: 그려지고 깨진 값 없음 · 도현은 코드 검산 표시(✅ + 한국어 조건 · [키 >= 값] 겹쳐 쓰기 없음)를 받음
   const newCards = await page.evaluate(() => ['#inspcard', '#debatecard', '#nums2card', '#rescuecard', '#shortcard', '#themecard'].map(s => document.querySelector(s)?.innerText || ''));
   const newCardsOk = newCards.every(t => t.trim() && !/못 그렸어요|undefined|NaN/.test(t)) && /테마/.test(newCards[5]) && await page.evaluate(() => /🧾 업비트 체결 쏠림/.test(document.querySelector('#upgatecard').innerText)) && /✅ 민재 점수 1점 이상 \(실제 /.test(prompts.ZEN || '') && !/\[sc_TARO >= 1\]/.test(prompts.ZEN || '') && /숫자표/.test(prompts.BULL || '') && /숫자표/.test(prompts.BEAR || '');
   if (!newCardsOk) console.log('insp/debate/new cards:', newCards.map(t => t.slice(0, 600)), (prompts.ZEN || '').match(/숫자 토론[^"]{0,300}/g));
-  const jobsOk = await page.evaluate(() => { const el = document.querySelector('#jobscard'); return el.querySelectorAll('tr[data-job]').length === 17 && !/못 읽음|undefined|NaN/.test(el.innerText) && /실장/.test(el.innerText); });
+  const jobsOk = await page.evaluate(() => { const el = document.querySelector('#jobscard'); return el.querySelectorAll('tr[data-job]').length === 18 && !/못 읽음|undefined|NaN/.test(el.innerText) && /실장/.test(el.innerText); });
   if (!jobsOk) console.log('jobs:', await page.evaluate(() => document.querySelector('#jobscard').innerText.slice(0, 1500)));
   await page.evaluate(() => { localStorage.removeItem('pt.chiefAsk'); localStorage.removeItem('pt.chiefLog'); });
   await page.click('#chief-run');
@@ -271,6 +293,7 @@ function claudeReply(body) {
   const want = ['NOVA', 'TARO', 'DIANA', 'LEVI', 'VIBE', 'BULL', 'BEAR', 'ZEN', 'BLITZ', 'AGGR', 'NEUT', 'CONS', 'ACE'];
   const usedSpecs = prompts.LEVI.includes('fundingPct') && prompts.TARO.includes('tradingagents_spec') && prompts.ACE.includes('var_95_1d_pct') && prompts.TARO.includes('ADX(14)') && prompts.ZEN.includes('tradingagents_spec');
   const bad = [!/🛡 보호/.test(protectMsg) && 'protect ' + protectMsg, !crewOk && 'crew cards', !chartOk && 'chart tab', !indOk && 'chart indicators', !sbOk && 'scoreboard', !oneOk && 'onepage new kit', !newCardsOk && 'insp/debate/theme cards', !jobsOk && 'jobs card', !chiefOk && 'chief report', !chiefSheet && 'chief sheet', !calls.includes('CHIEF') && 'chief call', !autOk && 'autopsy card', !recapOk && 'recap', !(meetings >= 2) && 'meetings', !replayOk && 'replay', !notesOk && 'notes/sheet', !usedSpecs && 'upstream specs/indicators not in prompts', errors.length && 'page errors', want.some(w => !calls.includes(w)) && 'missing agent', !autoOk && 'auto mode', !costOk && 'cost/sim cards', !guardOk && 'guard cards', !checkOk && 'bithumb check', !rbOk && 'rebound test', !prompts.NOVA.includes('전에 정리한 뉴스') && 'nova light search', !(models.NOVA === 'claude-haiku-5-5' && models.TARO === 'claude-sonnet-5-5' && models.DIANA === 'claude-haiku-5-5' && models.VIBE === 'claude-haiku-5-5' && models.LEVI === 'claude-haiku-5-5' && models.ZEN === 'claude-sonnet-5-5' && models.ACE === 'claude-fable-5-2' && ['BULL', 'BEAR', 'BLITZ', 'CONS'].every(k => models[k] === 'claude-sonnet-5-5') && models.AGGR === 'claude-haiku-5-5' && models.NEUT === 'claude-haiku-5-5') && 'per-agent models ' + JSON.stringify(models), /가중치를 줍니다/.test(JSON.stringify(prompts)) && 'weight leaked to prompt', st.journal.length !== 2 && 'journal', st.lessons.length !== 2 && 'lesson', !(thinks.DIANA === 'disabled' && thinks.LEVI === 'disabled' && !thinks.ZEN) && 'think off ' + JSON.stringify(thinks), !(['ZEN', 'ACE', 'TARO', 'BULL', 'CONS'].every(k => /✂ 답은 짧게/.test(prompts[k] || ''))) && 'brief rule', !(batchCount >= 2) && 'reflect batch ' + batchCount, st.reflectQ && 'reflect queue left', !st.lessons.every(l => l.id) && 'lesson id', !st.journal.every(t => Array.isArray(t.sit) && 'stopPct0' in t) && 'trade sit/plan', st.state.positions.length && 'position left'].filter(Boolean);
+  if (!dainOk) bad.push('dain (INSP line/office)');
   if (bad.length) { console.error('FAIL:', bad.join(', ')); process.exit(1); }
   if (process.env.SIZES) console.log('SIZES', JSON.stringify(Object.fromEntries(Object.entries(prompts).map(([k, v]) => [k, [v.length, calls.filter(c => c === k).length]]))));
   console.log('E2E OK');

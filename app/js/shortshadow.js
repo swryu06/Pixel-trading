@@ -1,5 +1,5 @@
 // 🩳 그림자 숏 (기록만 · 이 앱은 숏(공매도·코인 빌려 팔기)을 절대 안 함 · AI 0원)
-//  점수판 TEAM 줄 중 🔍 검사팀이 '안 사기'·'🪝 대기'로 본 후보, 또는 점수 ≤ −문턱 후보를
+//  점수판 TEAM 줄 중 🔍 다인이 '안 사기'·'🪝 대기'로 본 후보, 또는 점수 ≤ −문턱 후보를
 //  "그때 빌려서 팔았다면" 결과로 채점만 함: 점수판 xr(규칙대로 팔았으면)과 똑같은 규칙을 위아래만 뒤집어
 //  (손절은 위 · 목표는 아래 · 20분 점검 · +1R 본전선 · 점검 뒤 최저가 추적 · 60분 정리) · 같은 5분봉 · 비용(왕복)과 빌리는 이자(연 BORROW_APR% · 들고 있던 분만큼) 뺌
 //  봉은 점수판 xr 채점(journal.js scoreTeamExit)이 이미 받은 것을 같이 씀 · 숏만 남은 코인은 한 번에 SHORT.extraPerRun 개까지만 더 받음
@@ -16,7 +16,7 @@ export const BORROW_NOTE = '예시 목록 · 빗썸 공지로 확인 필요';
 export const borrowable = m => BORROWABLE.includes(String(m || '').replace(/^KRW-/, ''));
 // 들고 있던 분만큼 이자 (%): 연 apr% × 분 / (365일 × 24시간 × 60분)
 export const borrowFee = (min, apr = BORROW_APR) => (fin(min) && min > 0 && fin(apr) && apr > 0 ? (apr * min) / 525600 : 0);
-// 대상: 🔍 검사팀 '안 사기'(N)·'🪝 대기'(W) 또는 점수 ≤ −문턱 · 손절·목표·가격이 있는 점수판 줄
+// 대상: 🔍 다인 '안 사기'(N)·'🪝 대기'(W) 또는 점수 ≤ −문턱 · 손절·목표·가격이 있는 점수판 줄
 export const shortWhyOf = p => (p?.ip && (p.ip.v === 'N' || p.ip.v === 'W') ? 'ip' : fin(p?.total) && fin(p?.need) && p.need > 0 && p.total <= -p.need ? 'low' : null);
 export const shortWant = p => p?.src === 'TEAM' && !p.expired && fin(p.sp) && p.sp > 0 && fin(p.tp) && p.tp > 0 && fin(p.price) && p.price > 0 && !!shortWhyOf(p);
 
@@ -79,7 +79,7 @@ export function shortRows(list = []) {
   return out;
 }
 const grp = rs => { const xs = rs.map(r => r.r); return { n: xs.length, mean: xs.length ? rnd(mean(xs), 3) : null, win: xs.length ? Math.round(xs.filter(x => x > 0).length / xs.length * 100) : null, t: xs.length >= 2 ? rnd(tOf(xs), 2) : null }; };
-// { all, bor(빌릴 수 있는 코인만), ip(검사팀 안 사기·대기), low(점수 ≤ −문턱), wait(채점 기다림), why: { 끝난 곳: 수 } }
+// { all, bor(빌릴 수 있는 코인만), ip(다인 안 사기·대기), low(점수 ≤ −문턱), wait(채점 기다림), why: { 끝난 곳: 수 } }
 export function shortStats(list = []) {
   const rows = shortRows(list), why = {};
   for (const r of rows) why[r.w] = (why[r.w] || 0) + 1;
@@ -104,10 +104,10 @@ export function shortCard(list = []) {
   const body = s.all.n
     ? `<div class="grid3">${cell('전체', s.all)}${cell('빌릴 수 있는 코인만', s.bor)}<div><span>채점 대기</span><b>${s.wait}</b><span>건</span></div></div>`
       + `<table class="sb"><tr><th>왜 골랐나</th><th>묶음</th><th>평균</th><th>이긴 비율</th><th>t</th></tr>`
-      + [['🔍 검사팀 안 사기·🪝 대기', s.ip], ['점수 ≤ −문턱', s.low]].map(([k, g]) => `<tr><td>${esc(k)}</td><td>${g.n}</td><td class="${cls(g.mean)}">${pc(g.mean)}</td><td>${g.win ?? '—'}%</td><td>${g.t ?? '—'}</td></tr>`).join('') + '</table>'
+      + [['🔍 다인 안 사기·🪝 대기', s.ip], ['점수 ≤ −문턱', s.low]].map(([k, g]) => `<tr><td>${esc(k)}</td><td>${g.n}</td><td class="${cls(g.mean)}">${pc(g.mean)}</td><td>${g.win ?? '—'}%</td><td>${g.t ?? '—'}</td></tr>`).join('') + '</table>'
       + `<p class="note">끝난 곳: ${esc(Object.entries(s.why).map(([w, n]) => `${WHY_KO[w] || w} ${n}`).join(' · ') || '—')}</p>`
     : `<p class="empty">아직 채점된 기록이 없어요${s.wait ? ` (채점 대기 ${s.wait}건)` : ''}. 회의 1시간쯤 뒤 점수판 채점 때 같이 채점돼요.</p>`;
   return head + body
-    + `<p class="note">대상: 🔍 검사팀이 '안 사기'·'🪝 대기'로 본 후보 또는 점수판 점수가 −문턱 이하인 후보. 점수판 "규칙대로 팔았으면"과 같은 규칙을 위아래로 뒤집어(손절은 위 · 목표는 아래 · 20분 점검 · 60분) 같은 5분봉으로 셈. 왕복 비용과 빌리는 이자(연 ${BORROW_APR}% · 들고 있던 분만큼)를 뺐어요. 같은 코인 60분 안은 첫 번만. 평균이 +여도 실제 대여 조건(이자 · 수수료 · 강제 상환)은 다를 수 있어요.</p>`
+    + `<p class="note">대상: 🔍 감사관 다인이 '안 사기'·'🪝 대기'로 본 후보 또는 점수판 점수가 −문턱 이하인 후보. 점수판 "규칙대로 팔았으면"과 같은 규칙을 위아래로 뒤집어(손절은 위 · 목표는 아래 · 20분 점검 · 60분) 같은 5분봉으로 셈. 왕복 비용과 빌리는 이자(연 ${BORROW_APR}% · 들고 있던 분만큼)를 뺐어요. 같은 코인 60분 안은 첫 번만. 평균이 +여도 실제 대여 조건(이자 · 수수료 · 강제 상환)은 다를 수 있어요.</p>`
     + `<p class="note">빌릴 수 있는 코인 (${esc(BORROW_NOTE)}): ${esc(BORROWABLE.join(' '))}</p>`;
 }

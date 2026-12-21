@@ -11,8 +11,10 @@ test('영어 키 → 한국 이름 (붙은 조사·괄호도), 다른 영어는 
   assert.equal(koNames(null), null);
   assert.match(rosterKo(), /강혁\(BULL, 강세\)/);
   assert.match(rosterKo(), /승우\(ACE, 대표 · 최종 결정\)/); // 👔 대표 승우가 최종 결정 (예전 준혁)
-  assert.equal(Object.keys(NAMES).length, 19); // + 민재(코드) 그림자 + 🧑‍💼 실장 수빈
+  assert.equal(Object.keys(NAMES).length, 20); // + 민재(코드) 그림자 + 🧑‍💼 실장 수빈 + 🔍 감사관 다인
   assert.doesNotMatch(rosterKo(), /CHIEF|수빈/); // 실장은 회의 동료 명단에 안 들어감 (회의 지시문 그대로)
+  assert.doesNotMatch(rosterKo(), /INSP|다인|감사/); // 🔍 다인도 안 들어감 (증명 전 AI 지시문은 예전 그대로)
+  assert.equal(koNames('INSP 감사'), '다인 감사'); assert.deepEqual(NAMES.INSP, ['다인', '감사관']);
 });
 
 test('확신도: 0.66 → 66, 72 → 72, 범위 밖은 자름', () => {

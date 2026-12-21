@@ -51,7 +51,7 @@ import { methods as newsMethods } from './newswatch.js'; // 📰 뉴스 신호
 import { numRk } from './numbers.js'; // 🧮 숫자 재검사 (점수판 기록에 숫자 더 남김)
 import { mcapTick } from './mcap.js'; // 📊 시총·유통량 (6시간 캐시 · 기록만)
 import { cgHold } from './community.js'; // 🦎 CoinGecko 공용 문: 켠 직후 60초는 배경 요청(시총·테마 목록) 안 함
-import { methods as inspMethods } from './inspect.js'; // 🔍 코드 검사팀 (그림자 → 증명되면 거부권)
+import { methods as inspMethods } from './inspect.js'; // 🔍 감사관 다인 (그림자 → 증명되면 거부권)
 import { methods as rescueMethods } from './rescue.js'; // 🔍 구조 매수 (문턱 아래 후보 · 그림자 → 증명되면 삼)
 import { methods as themeMethods } from './themelane.js'; // 🧩 테마 동반 상승 (그림자 → 증명되면 회의만)
 import { methods as ubtMethods } from './upticks.js'; // 🧾 업비트 체결 쏠림 (기록·그림자만)
@@ -668,7 +668,7 @@ export class Engine {
     if (q) { if (answer) { q.a = answer; q.answeredAt = new Date().toISOString(); } else { q.dismissedAt = new Date().toISOString(); q.note = note; } }
     card.status = 'done';
     S.append('asks', { at: q?.askedAt, market: card.market, name: card.name, krw: card.krw, conf: card.conf, q: q?.q, a: q?.a || null, dismissed: q?.dismissedAt ? note : null });
-    if (card.meet) J.addOutcome(answer ? (card.probe ? 'probe' : 'buy') : card.confirm ? 'confirm' : card.dip?.chase ? (card.dip.ip ? 'insp' : 'chasewait') : 'autdip', card.meet); // 눌림·확인 대기였던 회의 결과 (한 번만) · 🔍 검사팀 🪝 대기는 'insp'
+    if (card.meet) J.addOutcome(answer ? (card.probe ? 'probe' : 'buy') : card.confirm ? 'confirm' : card.dip?.chase ? (card.dip.ip ? 'insp' : 'chasewait') : 'autdip', card.meet); // 눌림·확인 대기였던 회의 결과 (한 번만) · 🔍 다인 🪝 대기는 'insp'
     this.st.pending = null; this.save();
     return card;
   }
@@ -829,9 +829,9 @@ export class Engine {
       const at = new Date().toISOString();
       const need = scoreNeed(res.regime);
       const reOf = this.reMemo(); // 🔁 판 지 몇 분: 거래 일지는 이 기록 단계에서 한 번만 읽음 (줄마다 다시 읽지 않게)
-      const ipOf = this.inspPrep?.(res, snap, Date.now(), reOf) || (() => ({})); // 🔍 코드 검사팀: 점수판 줄마다 검사 (코드 · 기다림 없음 · 실패하면 예전 기록 그대로)
+      const ipOf = this.inspPrep?.(res, snap, Date.now(), reOf) || (() => ({})); // 🔍 감사관 다인: 점수판 줄마다 검사 (회의 중 감사한 코인은 그 판정 객체 그대로) (코드 · 기다림 없음 · 실패하면 예전 기록 그대로)
       const recTeam = this.rescueRec?.(res, snap) || J.recordPrediction; // 🔍 구조 매수: 문턱 아래 줄에 rs 판정을 붙여 기록 (못 하면 예전 그대로)
-      for (const b of res.board.filter(x => !x.pre)) recTeam({ at, market: b.market, name: b.name, price: b.price, verdict: b.total >= need ? 'BUY' : b.total <= -need ? 'AVOID' : 'HOLD', conf: null, total: b.total, need, src: 'TEAM', horizonH: this.horizonH(), ...(b.parts ? { parts: b.parts } : {}), ...(Number.isFinite(b.knn) ? { knn: b.knn } : {}), ...(b.rk ? { rk: this.rkPlus(b, { ...b.rk, ...chaseRk(snap.picks.find(p => p.market === b.market)?.sf) }, snap, reOf) } : {}), ...(b.ti ? { ti: b.ti } : {}), ...(b.plan ? { ...b.plan, xr: null, ...(b.total >= need ? { xv: null } : {}) } : {}), ...ipOf(b) }); // 🔍 ip: 검사팀 판정 · 📐 xv: 기준 넘은 후보 전부 매도 방식 계산 (⭐만 쓰던 것 → 모든 매수 자동 선택)
+      for (const b of res.board.filter(x => !x.pre)) recTeam({ at, market: b.market, name: b.name, price: b.price, verdict: b.total >= need ? 'BUY' : b.total <= -need ? 'AVOID' : 'HOLD', conf: null, total: b.total, need, src: 'TEAM', horizonH: this.horizonH(), ...(b.parts ? { parts: b.parts } : {}), ...(Number.isFinite(b.knn) ? { knn: b.knn } : {}), ...(b.rk ? { rk: this.rkPlus(b, { ...b.rk, ...chaseRk(snap.picks.find(p => p.market === b.market)?.sf) }, snap, reOf) } : {}), ...(b.ti ? { ti: b.ti } : {}), ...(b.plan ? { ...b.plan, xr: null, ...(b.total >= need ? { xv: null } : {}) } : {}), ...ipOf(b) }); // 🔍 ip: 다인 감사 판정 · 📐 xv: 기준 넘은 후보 전부 매도 방식 계산 (⭐만 쓰던 것 → 모든 매수 자동 선택)
       // 직원 성적표용: 애널리스트별 방향 예측
       const price = m => res.board.find(b => b.market === m)?.price;
       for (const [src, rep] of [['TARO', res.analysts.t], ['DIANA', res.analysts.d], ['NOVA', res.analysts.n], ['LEVI', res.analysts.l], ['VIBE', res.analysts.v], ['TAPE', res.analysts.k], ['TARO_CODE', res.analysts.tc]])
@@ -874,6 +874,7 @@ export class Engine {
       willReMeet: (m, total, need) => this.willReMeet(m, total, need),
       reMin: m => { try { return this.reOf(m).re ?? null; } catch { return null; } }, // 🗣 숫자 토론 숫자표: 이 코인 판 지 몇 분 (기록용 rkPlus 와 같은 값)
       codeVeto: p => this.preVeto(p), // 🔬💸 체결이 붙은 뒤, AI 부르기 전에 매수 직전과 같은 코드 점검
+      insp: (b, o) => this.inspPre(b, snap, o), // 🔍 감사관 다인: 리스크 팀 다음 · 승우 결재 전 (코드 0원 · 증명 전엔 말만 · inspect.js)
       cfg: this.cfg, snap, needConf: this.needConf(), zenBlock: this.cfg.zenWhy === false ? [] : J.zenWhy(this.cfg).block, strongOn: this.starOn() === true, btc15: this.btc15(), day: this.st.day, openCount: this.st.positions.length,
       window: toHM(ph.end), minutesLeft: ph.minutesLeft, today: ph.kst.date,
       weights: tu?.weights || teamWeights(this.cfg), agentLessons: a => seen(J.agentLessons(a)), agentRules: a => activeRules(a),
@@ -1074,13 +1075,15 @@ export class Engine {
   // 💰 회의 결론대로 사기: 1등(또는 ⏱ 타이밍 맛보기) → 샀으면 ⭐ 추가 매수. 회의 결과(outcomes)는 사는 시도마다 한 번씩
   //  ↪ 1등이 매수로 결론 났는데 코드 점검(부검 규칙·금액·수수료)에만 걸렸으면, 같은 회의에서 심사를 통과한 ⭐ 후보를 1등 대신 평소 크기로 (AI 추가 0원)
   async buyStep(res, meet, tp = null) {
+    // 🔍 다인이 승우 결재 전에 거른 후보: 매수 직전 거부권(inspNo)처럼 같은 가격 30분은 다시 안 봄
+    for (const r of [res, ...(res.others || [])]) if (r?.reason === 'insp') try { this.noAgain(r.pick, 'insp'); } catch { /* 기억 못 해도 그대로 */ }
     const out0 = res.decision === 'BUY' ? (await this.propose(res)) || 'buy' : tp ? await this.timingProbe(tp) : res.reason || 'zen';
     let out = out0, main = res, extras = res.extras || [];
-    if (res.decision === 'BUY' && (CODE_VETO.includes(out0) || out0 === 'insp') && extras.length) { // 🔍 검사팀 거부도: 그 후보만 빼고 회의실이 고른 다음 후보는 그대로 (검사팀은 더 사게 하지 않음)
+    if (res.decision === 'BUY' && (CODE_VETO.includes(out0) || out0 === 'insp') && extras.length) { // 🔍 다인 매수 직전 거부도: 그 후보만 빼고 회의실이 고른 다음 후보는 그대로 (다인은 더 사게 하지 않음)
       J.addOutcome(out0, meet);
       const { extra, sizeX, ...x } = extras[0];
       main = { ...x, via: x.via || this.via || 'meet' }; extras = extras.slice(1);
-      this.ui.say('GUARD', `↪ ${res.name}은 ${out0 === 'insp' ? '🔍 검사팀이 막아서' : '코드 점검에 걸려서'}, 같은 회의에서 심사를 통과한 ${main.name}을 대신 삽니다.`);
+      this.ui.say('GUARD', `↪ ${res.name}은 ${out0 === 'insp' ? '🔍 감사관 다인이 막아서' : '코드 점검에 걸려서'}, 같은 회의에서 심사를 통과한 ${main.name}을 대신 삽니다.`);
       out = (await this.propose(main)) || 'buy';
     }
     // 🔬⏳ 1등이 눌림·확인 대기면 지금 'buy'로 세지 않고, 사거나 취소될 때 한 번만 셈 (closeAsk)
@@ -1137,6 +1140,7 @@ export class Engine {
     const b = res.board[0], need = scoreNeed(res.regime);
     if (!(b.total >= need + J.STRONG.margin) || b.pre || !this.starOn()) return;
     const r = [res, ...(res.others || [])].find(x => x?.market === b.market) || res;
+    if (r.reason === 'insp') return; // 🔍 다인이 승우 결재 전에 거른 코인은 재회의 안 함 (예전: 승우 매수 → 거부권이라 재회의 없음 · 관망 → 재회의 → 둘 중 적은 쪽)
     const zen = r.zen?.verdict, ace = r.ace;
     const why = out === 'conf' ? `확신 ${ace?.confidence}이 기준에 조금 못 미침`
       : zen === 'HOLD' ? '도현 판정이 관망' : ace?.decision === 'HOLD' ? '승우 최종이 관망' : '';
@@ -1350,7 +1354,8 @@ export class Engine {
     if (scoutPos && !scoutPos.scout && price < scoutPos.entry * (1 - ADD.maxDipPct / 100)) { this.ui.say('GUARD', `➕ ${res.name}: 이미 들고 있는데 지금 손실 중(${((price / scoutPos.entry - 1) * 100).toFixed(2)}%)이라 물타기는 하지 않습니다.`); return 'block'; }
     const block = this.block(ph, res.market, scoutPos, !!scoutPos?.scout);
     if (block) { this.ui.say('GUARD', `매수 제안을 막았습니다: ${block}`); return 'block'; }
-    // 🔍 코드 검사팀 실전 거부권 (증명됐을 때만 · ⚙ inspectPanel 자동 · 회의 결론에 붙은 판정만): '안 사기' → 안 삼 · '🪝 대기' → 아래 🪝 눌림 대기 (못 걸면 안 삼 · 돌파 대기 없음)
+    // 🔍 감사관 다인 실전 거부권 (증명됐을 때만 · ⚙ inspectPanel 자동 · 회의 결론에 붙은 판정만): '안 사기' → 안 삼 · '🪝 대기' → 아래 🪝 눌림 대기 (못 걸면 안 삼 · 돌파 대기 없음)
+    //  v168: 증명되면 승우 결재 전에 먼저 거름(agents.js judge · inspPre) → 여기는 남은 경우의 뒷문 (🪝 대기 지키기 · 회의 뒤 상태가 바뀐 경우)
     const iv = this.inspVeto?.(res, (this.autoOn || this.scalpAuto) && isScalp(this.cfg) && !scoutPos && this.cfg.mode !== 'hand') || null;
     if (iv === 'N') return this.inspNo(res);
     const cash = await this.broker.cashKRW(this.st);
@@ -1447,7 +1452,7 @@ export class Engine {
     const tag = probe ? 'probe' : 'buy';
     if (probe && !res.forceProbe) this.ui.say('GUARD', `확신 ${res.ace.confidence}은 기준 ${need}에 조금 못 미쳐서 🧪 맛보기로 평소의 ${Math.round(sz.sizeK * 100)}% 금액만 제안합니다.`);
     // 🪝 추격 매수 → 눌림 대기 (⚙ chaseWait): 급등·VWAP 위·과열이면 바로 안 사고 조금 아래에서 5분 (관문이 열렸을 때만 · 🔬 부검 눌림과 겹치면 깊은 값 하나)
-    if ((this.autoOn || this.scalpAuto) && scalp && !scoutPos && this.cfg.mode !== 'hand' && this.chaseStart(res, price, sz, autDip)) { if (iv === 'W') this.log('🔍 검사팀 🪝 대기: 🪝 추격 대기와 같은 값 하나로'); return tag; }
+    if ((this.autoOn || this.scalpAuto) && scalp && !scoutPos && this.cfg.mode !== 'hand' && this.chaseStart(res, price, sz, autDip)) { if (iv === 'W') this.log('🔍 감사관 다인 🪝 대기: 🪝 추격 대기와 같은 값 하나로'); return tag; }
     if (iv === 'W') { if (this.inspChase(res, price, sz, autDip)) return tag; this.st.pending = null; this.save(); return this.inspNo(res); } // 🔍 🪝 대기 (못 걸면 안 삼)
     // 🔬 부검 규칙 '조금 아래에서 사기': 바로 안 사고 d% 아래에 오면 삼 (5분 안 오면 안 삼). 백테스트 통과했을 때만
     if (autDip && (this.autoOn || this.scalpAuto) && scalp && !scoutPos && this.cfg.mode !== 'hand') {
@@ -1486,7 +1491,11 @@ export class Engine {
   // ⏱ 타이밍 맛보기 대상: 매수 결정이 아닐 때, 점수가 압도적인데 타이밍 이유로만 보류한 후보 (재회의할 코인 · 가진 코인 · 🛡 작전 사전 검토가 막은 코인은 빼고)
   timingPick(res, rmM = this.st.reMeet?.market) {
     if (res.decision === 'BUY' || !isScalp(this.cfg) || this.cfg.timingProbe === false) return null;
-    return [res, ...(res.others || [])].find(r => r.market !== rmM && !r.preNo && timingOnly(r) && !this.st.positions.some(p => p.market === r.market)) || null;
+    const all = [res, ...(res.others || [])];
+    // 🔍 다인이 승우 결재 전에 거른 회의는 맛보기 안 함 (예전엔 그 후보를 승우가 사기로 하면 이 회의 결론이 '매수'라 맛보기가 없었음 → 더 사지 않게)
+    //  다인 실전 '🪝 대기'·'안 사기' 후보도 지금 맛보기로 사지 않음 (맛보기는 매수 직전 거부권을 안 거침)
+    if (all.some(r => r?.reason === 'insp')) return null;
+    return all.find(r => r.market !== rmM && !r.preNo && !(r.insp?.live && r.insp.act !== 'B') && timingOnly(r) && !this.st.positions.some(p => p.market === r.market)) || null;
   }
   async timingProbe(r) {
     const off = J.entryOff(this.cfg, 'timing', Date.now(), () => this.ghostOf(r.pick, r.plan));
@@ -1571,7 +1580,7 @@ export class Engine {
   }
   // ⏱ 늦은 신호 검사 (스캘핑): 회의가 본 가격에서 10분 넘게 지났거나 지금 가격이 1% 넘게 움직였으면 사지 않음.
   // 올라서 늦었으면 회의가 본 가격까지 내려오는지 20분 지켜봄 (AI 0원)
-  //  o.noWait: 회의 가격 대기 작전으로 바꾸지 않음 (🔍 검사팀 🪝 대기: 눌림 값은 propose 가 따로 걸음) · 1% 넘게 오르면 그냥 안 삼
+  //  o.noWait: 회의 가격 대기 작전으로 바꾸지 않음 (🔍 다인 🪝 대기: 눌림 값은 propose 가 따로 걸음) · 1% 넘게 오르면 그냥 안 삼
   async lateCheck(res, now = Date.now(), o = {}) {
     const p = res.pick, seen = p.seenAt;
     if (seen && now - seen > LATE.maxMin * 60e3) { this.ui.say('GUARD', `⏱ ${res.name}: 회의가 본 가격이 ${Math.round((now - seen) / 60e3)}분 전 것이라 늦은 신호입니다. 사지 않습니다.`); return 'late'; }

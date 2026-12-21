@@ -42,6 +42,8 @@ function variant(kind) {
     case 'ears': put(r, 0, '.oo.hhhh.oo.'); put(r, 1, '.oohhhhhhoo.'); break;
     case 'bald': put(r, 0, '............'); put(r, 1, '....ssss....'); put(r, 2, '..hssssssh..'); break;
     case 'bun': put(r, 0, '....hhhh....'); r.unshift; put(r, 1, '...hhhhhh...'); put(r, 2, '..hhhhhhhh..'); put(r, 3, '.hhssssssh..'); break;
+    // 🔍 감사관: 단발머리 + 초록 눈가리개 챙(o) + 목에 건 흰 출입증(w)
+    case 'visor': put(r, 0, '...hhhhhh...'); put(r, 1, '..hhhhhhhh..'); put(r, 2, '.oooooooooo.'); put(r, 3, '.hssssssssh.'); put(r, 4, '.hsseessesh.'); put(r, 5, '.hssssssssh.'); put(r, 6, '.h.ssmmss.h.'); put(r, 9, '.cccaacwccc.'); break;
   }
   return r;
 }
@@ -66,6 +68,8 @@ export const AGENTS = {
   ACE: { kind: 'base', hair: '#18181e', skin: '#f2caa4', shirt: '#1c2238', acc: '#d02a3a', pants: '#12141e', label: 'CEO', role: '대표 · 최종 결정' },
   // 🧑‍💼 실장 수빈: 하루 한 번 숫자로 일일 보고 (회의·투표엔 안 들어감). 올림머리 · 짙은 회색 정장 · 민트 포인트 (오리지널)
   CHIEF: { kind: 'bun', hair: '#2c1e1a', skin: '#f3cda6', shirt: '#4a4e5a', acc: '#7fe0c0', pants: '#262832', label: 'CHIEF', role: '실장 · 일일 보고' },
+  // 🔍 감사관 다인: 검사원 4명을 합친 코드 직원. 짙은 자주 단발 · 초록 눈가리개 챙 · 갈색 조끼 · 금색 넥타이 · 흰 출입증 (오리지널)
+  INSP: { kind: 'visor', hair: '#3a2448', skin: '#f0c8a4', shirt: '#8e5a3c', acc: '#ffd84a', pants: '#2a2430', horn: '#2fae6e', label: 'INSP', role: '감사관' },
 };
 
 function sprite(a, frame) {
@@ -90,19 +94,19 @@ function drawChar(ctx, a, x, y, frame) {
 
 // ── 자리 (발 위치). 책상은 발 위치 + 4에 놓임
 //  윗줄: 퀀트·서버실(시완) · 회의실 · 대표실(대표 승우 + 실장 수빈)
-//  가운데: 분석팀 (책상 섬 3+3) | 리서치팀 (강혁·동헌 + 도현)
+//  가운데: 분석팀 (책상 섬 3+3) | 리서치팀 (강혁·동헌 + 도현 · 감사관 다인은 대표실 가는 길목 오른쪽 끝)
 //  아랫줄: 트레이딩팀 (성안·지훈) + 휴게 공간 | 리스크팀 (태오·서진·민호, 결정은 승우가 함)
 const SEATS = {
   SIM: [52, 114], ACE: [312, 96], CHIEF: [272, 117],
   NOVA: [46, 204], TARO: [116, 204], DIANA: [186, 204],
   VIBE: [46, 278], LEVI: [116, 278], TAPE: [186, 278],
-  BULL: [282, 204], BEAR: [336, 204], ZEN: [320, 278],
+  BULL: [282, 204], BEAR: [336, 204], ZEN: [310, 278], INSP: [344, 278],
   BLITZ: [56, 360], WATCH: [142, 360],
   AGGR: [210, 360], NEUT: [270, 360], CONS: [330, 360],
 };
-const DESK = { SIM: { mons: 3, wide: 52, paper: false }, BLITZ: { mons: 3, wide: 52 }, ACE: { wide: 44, plate: true }, ZEN: { wide: 44 }, CHIEF: { wide: 26 } };
-// 회의 때 앉는 자리: 강세·약세는 테이블 양 끝, 판정은 가운데
-const MEET = { BULL: [122, 96], BEAR: [240, 96], ZEN: [180, 74] };
+const DESK = { SIM: { mons: 3, wide: 52, paper: false }, BLITZ: { mons: 3, wide: 52 }, ACE: { wide: 44, plate: true }, ZEN: { wide: 36 }, CHIEF: { wide: 26 }, INSP: { wide: 24, paper: false } };
+// 회의 때 앉는 자리: 강세·약세는 테이블 양 끝, 판정은 가운데, 감사관은 판정 오른쪽
+const MEET = { BULL: [122, 96], BEAR: [240, 96], ZEN: [180, 74], INSP: [214, 74] };
 const LANE2 = 154, LANE3 = 306, AISLE = 240, DOOR = [158, 128];
 // 📡 매도 회의 (지훈 + 리스크팀 태오·서진·민호): 리스크팀 원탁에 넷이 둘러앉음 (지훈은 위, 태오 왼쪽, 민호 오른쪽, 서진 아래)
 const SELL_MEET = { WATCH: [256, 396], AGGR: [218, 420], CONS: [294, 420], NEUT: [256, 452] };
@@ -115,9 +119,11 @@ const SELL_PATH = {
   CONS: [[GAP_R, 360], [GAP_R, TABLE_Y], SELL_MEET.CONS],
 };
 // 걷는 길: 자리 → (아랫줄이면 아랫줄 통로 → 가운데 통로) → 위 통로 → 회의실 문 → 회의 자리. 벽·책상을 뚫고 걷지 않게
+// 🔍 다인: 동헌 책상 앞을 돌아 강혁·동헌 책상 사이 틈(x 309)으로 올라감 (대표실 문 바로 아래로 나옴)
+const ROUTE_UP = { INSP: [[344, 240], [309, 240], [309, LANE2]] };
 function routeTo(k, target) {
   const [sx, sy] = SEATS[k];
-  const up = sy > 300 ? [[sx, LANE3], [AISLE, LANE3], [AISLE, LANE2]] : sy > 140 ? [[sx, LANE2]] : [];
+  const up = ROUTE_UP[k] || (sy > 300 ? [[sx, LANE3], [AISLE, LANE3], [AISLE, LANE2]] : sy > 140 ? [[sx, LANE2]] : []);
   return [...up, [DOOR[0], LANE2], DOOR, target];
 }
 const MEET_HOLD = 90000; // 마지막 발언 뒤 이 시간이 지나면 자리로 돌아감
@@ -359,7 +365,20 @@ export class Office {
     };
     requestAnimationFrame(loop);
   }
-  // 토론팀(강세·약세·판정)은 회의가 열리면 회의실로 걸어가고, 조용해지면 자리로 돌아감
+  // 자리 그림 상자 (논리 좌표 [x, y, w, h]): 몸 · 이름표 · 책상(의자 포함) — 겹침 확인(테스트)용
+  boxes() {
+    const c = this.ctx, out = {};
+    c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
+    for (const k of Object.keys(this.people)) {
+      const [x, y] = SEATS[k], d = DESK[k] || {}, wide = d.wide || 40;
+      c.font = `8px ${FONT}`; const nw = c.measureText(nameOf(k)).width; c.font = `6px ${FONT}`; const rw = c.measureText(roleOf(k)).width;
+      const w = Math.ceil(Math.max(nw + 11, rw + 6));
+      out[k] = { body: [x - 12, y - 32, 24, 32], tag: [Math.round(x - w / 2) - 1, y - 53, w + 2, 19], desk: [x - wide / 2 - 1, y - 9, wide + 2, 28] };
+    }
+    c.restore();
+    return out;
+  }
+  // 토론팀(강세·약세·판정)과 감사관은 회의가 열리면 회의실로 걸어가고, 조용해지면 자리로 돌아감
   toMeeting(k) {
     const p = this.people[k]; if (!MEET[k] || !p) return;
     p.meetUntil = this.t + MEET_HOLD;

@@ -41,6 +41,7 @@ export const ROSTER = {
   SIM: '퀀트 시뮬레이터', NOVA: '뉴스·공시 애널리스트', TARO: '차트 애널리스트', DIANA: '수급·김프 애널리스트', VIBE: '시장·커뮤니티 심리 애널리스트', WATCH: '보유 감시 담당', LEVI: '파생상품 애널리스트',
   BULL: '강세 리서처', BEAR: '약세 리서처', ZEN: '리서치 매니저', BLITZ: '트레이더', ACE: '대표 · 최종 판정 (매수·크기 결정)',
   TAPE: '체결·호가 분석가', AGGR: '공격형 리스크 분석가', NEUT: '중립형 리스크 분석가', CONS: '보수형 리스크 분석가', CHIEF: '실장 · 일일 보고',
+  INSP: '감사관', // 🔍 다인: 코드 검사원 4명을 합친 직원 (AI 0원 · AI 동료 명단 rosterKo 에는 안 넣음 → 증명 전 지시문은 예전 그대로)
 };
 
 // 🎓 상대 평가 규칙 (⚡스캘핑 애널리스트): 기록상 점수가 높은 후보가 오히려 덜 올랐음(이미 오른 코인에 점수 몰림) → 질문을 바꿈
@@ -833,16 +834,28 @@ export async function runResearch(llm, ctx, io) {
     const upMax = views?.AGGR?.size_multiplier > 1 ? views.AGGR.size_multiplier : 1;
     const teamText = teamTextOf(views, upMax);
 
+    // 🔍 감사관 다인 (코드 · AI 0원): 리스크 팀 다음 · 승우 결재 전에 검사원 4명 표를 말함 (엔진 inspPre · 같은 판정 객체가 기록·매수 거부권까지 감)
+    //  증명 전(그림자 · ⚙ 그림자·끔): 말만 하고(그림자 표시) 승우 지시문엔 아무것도 안 붙음 → 예전과 같은 회의
+    //  증명 뒤(매수 직전 거부권과 같은 조건): '안 사기' → 승우 안 부름 · 이 후보는 안 삼 (승우도 못 뒤집음) · '사기'·'🪝 대기' → 승우 user 에 한 줄
+    let au = null; try { au = ctx.insp ? ctx.insp(top, { px: pick.ticker.price, stop: plan?.stop_price }) : null; } catch { au = null; }
+    if (au?.line) { io.busy('INSP', true); if (au.note) note('INSP', au.note); io.busy('INSP', false); io.say('INSP', au.line); }
+    const veto = !!au?.live && au.act === 'N';
+    const inspOut = au ? { ip: au.ip, ipd: au.r, insp: { act: au.act, live: au.live, ...(au.audit ? { audit: 1 } : {}) } } : {};
+
     // 7) ACE 최종 판정: 매수 여부 + 크기 (리스크 팀 세 의견을 듣고)
-    io.busy('ACE', true);
     // 🤖 분명한 경우 코드 판정 (그림자 시험에서 충분히 맞았을 때만 진짜 승우 대신)
     //  ⭐ 빠른 길은 도현 판정(확신)을 건너뛰어 코드가 쓸 확신이 없음 → 늘 진짜 승우 (via 'fast'로 따로 기록해 비교만)
     const code = aceCode(z, views, ctx.needConf ?? ctx.cfg.minConfidence, upMax), via = fast ? 'fast' : 'meet';
     const skip = aceSkip(ctx.cfg, code, undefined, via);
+    // 🔍 증명된 다인이 '안 사기': 🎲 표본 감사(4개 중 1개)가 아니면 승우를 안 부르고 여기서 끝 (AI 0원 · 회의실 매수를 모름 → 기록 ip.x)
+    //  표본 감사면 승우를 예전 지시문 그대로(다인 줄 없이) 불러 판단만 기록 → 아래에서 'insp' 로 끝 (절대 안 삼) · 증명·되돌리기가 이 줄로 회의실 판단과 비교
+    //  (코드 판정 skip 은 0원이라도 표본만: 거른 후보 중 회의실 판단을 아는 줄이 고르게 뽑히게)
+    if (veto && !au.audit) return { ...out, plan, decision: 'HOLD', reason: 'insp', wait: null, ...inspOut, ...(preNo ? { preNo } : {}) };
+    io.busy('ACE', true);
     const aScn = skip ? [] : sceneNotes('ACE', ctx, [pick]);
     const a = skip ? { ...code } : (await llm.ask({
       system: withGuide(preamble('ACE', ctx)) + '\n회사의 최종 판정을 내립니다. 모든 보고와 리스크 팀(태오·서진·민호) 세 의견을 듣고 BUY 또는 HOLD, 그리고 크기(size_multiplier 0.25~1)를 정합니다. 크기는 세 의견의 평균을 기계적으로 내지 말고, 데이터가 받쳐 주는 의견을 따르세요. 위험이 보이면 HOLD 보다 크기를 줄이는 것을 먼저 쓰세요. premortem 에 "이 거래가 실패했다면 이유는?"을 한 문장으로 적습니다. confidence 는 0~100 이며, 이 숫자는 나중에 실제 결과로 채점됩니다. 과신도 과소평가도 하지 마세요. ' + FAIR_RULE.replace('bull_best·bear_best 에 각 쪽의 가장 강한(데이터로 확인되는) 근거를 하나씩 적고 그 둘을 비교해 결론을 냅니다', '각 쪽의 가장 강한 근거를 비교해 결론을 냅니다').replace(/AVOID/g, 'HOLD') + RISK_RULE.replace('HOLD·AVOID', 'HOLD') + ' 당신은 매수 여부·확신·크기만 정합니다. 눌림·돌파 가격은 트레이더 성안이 정합니다.' + (numOn ? NUM_JUDGE : '') + strongRule.replace('AVOID·HOLD', 'HOLD') + spec('risk', 'riskAssessment', 'scenarioAnalysis') + sceneDyn(aScn),
-      user: `${riskData}\n\n토론:\n${debate}${teamText}`,
+      user: `${riskData}\n\n토론:\n${debate}${teamText}${!veto && au?.aceLine ? `\n\n${au.aceLine}` : ''}`, // 🔍 증명된 다인의 한 줄 (그림자·표본 감사엔 없음 · 늘 바뀌는 user 쪽이라 캐시 그대로)
       schema: obj({ decision: { type: 'string', enum: ['BUY', 'HOLD'] }, confidence: num, size_multiplier: num, premortem: str, risk_codes: arr({ type: 'string', enum: RISK_KEYS }), risk_evidence: str, summary: str }),
       effort: 'high', who: 'ACE',
     })).json;
@@ -854,11 +867,13 @@ export async function runResearch(llm, ctx, io) {
     // 엔진이 쓰는 크기·사전 부검 자리 (예전 리스크 매니저 결과와 같은 모양)
     const g = { approve: a.decision === 'BUY', size_multiplier: a.size_multiplier, premortem: a.premortem || views?.CONS?.premortem || '', summary: a.summary, ...(views ? { team: views } : {}) };
     note('ACE', { summary: a.summary, sections: [{ h: `${skip ? '🤖 코드 판정 · ' : ''}최종: ${VERDICT_KO[a.decision] || a.decision} · 확신 ${Math.round(pct100(a.confidence))}% · 크기 ×${a.size_multiplier}`, items: [{ t: pick.name, body: a.summary }, ...(views ? [{ t: '리스크 팀', body: [['AGGR', '태오'], ['NEUT', '서진'], ['CONS', '민호']].map(([w, n]) => views[w] ? `${n} ${views[w].approve === false ? '반대' : '찬성'} ×${views[w].size_multiplier}` : `${n} 없음`).join(' · ') }] : []), { t: '실패한다면 이유는', body: g.premortem }] }, ...scnSection(aScn)] });
-    io.busy('ACE', false); io.say('ACE', `${a.summary} (최종: ${VERDICT_KO[a.decision] || a.decision}, 확신 ${Math.round(pct100(a.confidence))}%${a.decision === 'BUY' ? `, 크기 ×${a.size_multiplier}` : ''})`);
+    io.busy('ACE', false); io.say('ACE', `${veto ? '🎲 표본 감사 (기록만 · 안 삼): ' : ''}${a.summary} (최종: ${VERDICT_KO[a.decision] || a.decision}, 확신 ${Math.round(pct100(a.confidence))}%${a.decision === 'BUY' ? `, 크기 ×${a.size_multiplier}` : ''})`);
     out.guardMult = a.size_multiplier;
     out.ace = a;
+    // 🎲 표본 감사: 승우 판단은 기록만 (증명·되돌리기용) · 결론은 다인 '안 사기' (대기 작전도 안 세움 → 성안 AI 0원)
+    if (veto) return { ...out, plan, guard: g, ace: a, decision: 'HOLD', reason: 'insp', wait: null, ...inspOut, ...(preNo ? { preNo } : {}) };
     const wait = a.decision === 'HOLD' && !(ctx.willReMeet?.(top.market, top.total, need) && Object.values(views || {}).filter(x => x?.approve === false).length < 2) ? await timingWait(a, '승우') : null;
-    return { ...out, plan, guard: g, ace: a, decision: a.decision, reason: 'ace', wait, ...(preNo ? { preNo } : {}) };
+    return { ...out, plan, guard: g, ace: a, decision: a.decision, reason: 'ace', wait, ...inspOut, ...(preNo ? { preNo } : {}) };
   };
 
   // 1순위가 떨어지면, 점수 기준을 넘은 다음 순위도 같은 기준으로 심사 (기준은 낮추지 않음, 통과하면 바로 멈춤)
@@ -879,6 +894,13 @@ export async function runResearch(llm, ctx, io) {
     results.push(r);
     notes[c.market] = verdictLine(r, ctx);
     if (passes(r, ctx)) { cands.slice(i + 1).forEach(x => { notes[x.market] = '심사 안 함: 앞 순위가 통과'; }); break; }
+    // 🔍 다인이 승우 결재 전에 거른 후보(또는 다인 🪝 대기를 들은 승우가 통과 안 시킨 후보)에서 심사를 멈춤 → 다음 순위·⭐ 추가 심사 없음
+    //  불변식: 승우 결재 전 감사는 예전(매수 직전 거부권)보다 더 많은 후보를 심사하거나 AI를 더 쓰거나 더 사지 않음.
+    //   예전 그 후보에서 승우가 (a) 매수 → 심사가 멈추고(+⭐ 추가 심사) 매수 직전에 거부됨 (⭐ 후보로 대신 살 수 있었음)
+    //                        (b) 관망 → 다음 순위를 심사함
+    //   여기서 멈추면 (a)·(b) 둘 다보다 적거나 같음 (다음 순위·⭐ 추가 심사·대신 사기 없음 · 승우 호출은 표본 감사 1/4만)
+    //   이어서 다음 순위를 보면 (a)일 때보다 더 많이 심사·매수할 수 있어 안 됨. 🪝 대기 한 줄이 승우 답을 관망으로 바꿨을 수 있어 같은 이유로 멈춤
+    if (inspStop(r, ctx)) { cands.slice(i + 1).forEach(x => { notes[x.market] = '심사 안 함: 앞 순위를 🔍 감사관 다인이 거름'; }); break; }
   }
   const win = results.find(r => passes(r, ctx));
   // ⭐ 1등을 사도, 다음 순위가 ⭐(기준 +1.5점, 위험 회피 날은 +2점) 이상이면 같은 기준으로 한 개 더 심사 (자리·손실 여유가 있을 때만)
@@ -896,14 +918,17 @@ export async function runResearch(llm, ctx, io) {
       results.push(r);
       notes[c.market] = '⭐ 추가 심사: ' + verdictLine(r, ctx);
       if (passes(r, ctx)) extras.push({ ...r, extra: true, sizeX: EXTRA.size });
+      else if (inspStop(r, ctx)) break; // 🔍 위와 같은 불변식: 다인이 거른 ⭐ 후보 다음 ⭐ 후보는 안 봄 (예전엔 승우 매수면 여기서 멈췄음)
     }
   }
-  const main = win || results[0];
+  // 🔍 다인이 거른 후보가 있으면 그 결과가 회의 결론 (결과 'insp' · 엔진이 이 회의엔 ⏱ 타이밍 맛보기를 안 함 · 재회의 예약도 그 코인은 안 함)
+  const main = win || results.find(r => r.reason === 'insp') || results[0];
   if (!main) return { ...base, decision: 'HOLD', reason: 'weak', notes }; // 🩹 심사한 후보가 없으면 관망으로 끝냄 (빈 결과로 회의가 멈추지 않게)
   return { ...main, others: results.filter(r => r !== main && !extras.some(x => x.market === r.market)), extras, waits: results.map(r => r.wait).filter(Boolean), notes };
 }
 // 심사한 후보 한 줄 결과: 누가 어떤 이유로 멈췄는지
 export function verdictLine(r, ctx) {
+  if (r.reason === 'insp') { const ip = r.ip || {}; return `🔍 다인 감사: 안 사기 (사기 ${ip.P ?? 0} vs 안 사기 ${ip.C ?? 0}) · 승우 결재 전에 거름${r.ace ? ` · 🎲 표본 감사 승우 ${VERDICT_KO[r.ace.decision] || r.ace.decision} ${r.ace.confidence} (기록만)` : ''}`; }
   const wait = r.wait ? ` → ${r.wait.kind === 'breakout' ? '돌파 ↑' : '눌림 ↓'} ${Number(r.wait.entry).toLocaleString()}원 대기` : '';
   if (r.reason === 'zen') { const z = r.zen || {}, rk = riskKo(z.risk_codes); return `도현 ${VERDICT_KO[z.verdict] || z.verdict}${rk ? ` · ${rk}` : ''}${wait}`; }
   const a = r.ace; if (!a) return '';
@@ -920,6 +945,8 @@ export function passes(r, ctx) {
   const need = (ctx.needConf ?? ctx.cfg.minConfidence) - (r.strong ? STRONG.confRelief : 0);
   return r.ace.confidence >= need - (ctx.cfg.probeBand || 0);
 }
+// 🔍 여기서 심사를 멈추나: 증명된 다인이 승우 결재 전에 거름 · 또는 다인 🪝 대기 한 줄을 들은 승우가 통과 안 시킴 (불변식은 runResearch 심사 순서 주석)
+export const inspStop = (r, ctx) => r?.reason === 'insp' || (!!r?.insp?.live && r.insp.act === 'W' && !passes(r, ctx));
 // ⭐ 2등 추가 매수: 최대 1개, 크기는 평소의 70%, 위험 회피 날은 기준 +2점
 export const EXTRA = { max: 1, size: 0.7, riskOffMargin: 2 };
 export const extraBar = (need, regime) => need + (regime === 'risk_off' ? EXTRA.riskOffMargin : STRONG.margin);
@@ -933,7 +960,7 @@ export function reviewStop(i, ctx, elapsedMs, c = null, need = null) {
   if (i >= 2 && budget > 0 && used > budget * 0.7) return `오늘 AI 예산이 ${Math.round((1 - used / budget) * 100)}%만 남아서`;
   return '';
 }
-const STOP_WHY = { zen: '토론 판정에서 멈췄', guard: '리스크 검토에서 멈췄', ace: '최종 판정에서 멈췄' };
+const STOP_WHY = { zen: '토론 판정에서 멈췄', guard: '리스크 검토에서 멈췄', ace: '최종 판정에서 멈췄', insp: '🔍 감사관 다인이 승우 결재 전에 걸렀' };
 
 // 눌림 대기: "좋은데 지금은 비싸다"면 더 낮은 진입가를 적게 하고, 코드가 그 가격을 기다림
 export const WAIT_MIN = 60;

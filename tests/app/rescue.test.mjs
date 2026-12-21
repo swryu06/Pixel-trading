@@ -440,7 +440,7 @@ test('🔍 카드 · 📸 한 줄: ⚙ 끔 · 모으는 중 · 그림자(증명 
   const today = [rsRow(now - 3600e3, null, { ip: { v: 'N' } }), rsRow(now - 7200e3, null, {}, { v: 0 })];
   const list = [...withRef(proven()), ...today];
   const sh = R.rescueCard(list, cfgA, now, '✓ 메모', []);
-  for (const s of ['👻 그림자', 'v1', '규칙 3개 (이득 쪽 2 · 손해 쪽 1)', '오늘 문턱 아래 판정 2건 · 살 만함 1건', '검사팀 안 사기·대기 1건은 안 삼', '30/30', '15/8일', '연속 통과 1/2', '✓ 같은 날 나머지 문턱 아래보다 +', '(15/8일 · t ', '1%p ≈ 459원', 'rescue-recal', '✓ 메모', '오토 모드 횟수·고른 코인 그대로']) assert.ok(sh.includes(s), s);
+  for (const s of ['👻 그림자', 'v1', '규칙 3개 (이득 쪽 2 · 손해 쪽 1)', '오늘 문턱 아래 판정 2건 · 살 만함 1건', '다인 안 사기·대기 1건은 안 삼', '30/30', '15/8일', '연속 통과 1/2', '✓ 같은 날 나머지 문턱 아래보다 +', '(15/8일 · t ', '1%p ≈ 459원', 'rescue-recal', '✓ 메모', '오토 모드 횟수·고른 코인 그대로']) assert.ok(sh.includes(s), s);
   assert.doesNotMatch(sh, bad);
   // 비교할 날이 없으면 ✓ 대신 — (비교를 안 했는데 통과로 보이지 않게)
   const noRef = R.rescueCard([...proven(), ...today], cfgA, now, '', []);

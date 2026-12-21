@@ -1,4 +1,4 @@
-// 📋 직무표: 직원 17명 · 장치 상태는 📸 한 장 요약(kit)과 같음 · 오늘 한 일은 오늘(한국 날짜) 기록만 · 하나가 망가져도 나머지는 그대로
+// 📋 직무표: 직원 18명 (🔍 v168 감사관 다인) · 장치 상태는 📸 한 장 요약(kit)과 같음 · 오늘 한 일은 오늘(한국 날짜) 기록만 · 하나가 망가져도 나머지는 그대로
 import test from 'node:test';
 import assert from 'node:assert/strict';
 const mem = new Map();
@@ -12,10 +12,12 @@ const NOW = Date.parse('2026-12-20T03:00:00Z'), DAY = kstDay(NOW); // 한국 12:
 const cfg = o => ({ ...S.DEFAULT_SETTINGS, mode: 'dry', ...o });
 const bad = /못 읽음|undefined|NaN/;
 
-test('📋 새로 깐 앱(기록 0)에서도 17명 · 깨진 값 없음', () => {
+test('📋 새로 깐 앱(기록 0)에서도 18명 · 깨진 값 없음 · 감사관 다인은 승우 바로 앞', () => {
   mem.clear();
   const rows = jobRows(cfg(), { today: DAY }, NOW);
-  assert.equal(rows.length, 17);
+  assert.equal(rows.length, 18);
+  assert.equal(JOB_KEYS[JOB_KEYS.indexOf('ACE') - 1], 'INSP', '검사원 다음 승우');
+  assert.equal(rows.find(r => r.key === 'INSP').name, '다인');
   assert.deepEqual(rows.map(r => r.key), JOB_KEYS);
   assert.ok(JOB_KEYS.includes('CHIEF'));
   for (const r of rows) {
@@ -39,7 +41,10 @@ test('📋 장치 주인: 시완 문턱·빠른 돌파·급등·회의 문턱·�
   assert.deepEqual(own('WATCH'), ['sellmeet', 'check20']);
   assert.deepEqual(own('BEAR'), ['numdebate', 'autopsy', 'protect', 'short']); // 🗣 숫자 토론 · 🩳 그림자 숏 (기록만)
   for (const k of ['AGGR', 'NEUT', 'CONS']) assert.ok(own(k).includes('spr') && own(k).includes('tune:RISK'));
-  assert.deepEqual(own('ZEN'), ['insp', 'rescue']); assert.deepEqual(own('BULL'), ['numdebate']); // 🔍 검사팀 · 🔍 구조 매수
+  assert.deepEqual(own('ZEN'), ['rescue']); assert.deepEqual(own('BULL'), ['numdebate']); // 🔍 구조 매수 (🔍 검사 장치는 v168 부터 다인)
+  assert.deepEqual(own('INSP'), ['insp']); // 🔍 감사관 다인
+  assert.match(JOBS.INSP.job, /^감사관 · 🔍 검사원 4명 \(🚀💰🏔🎭\) · 증명되면 승우 결재 전에 거름$/);
+  assert.doesNotMatch(JOBS.ZEN.job, /검사팀장|검사원/, '도현은 더는 검사팀장이 아님');
   assert.deepEqual(own('ACE'), ['review', 'acemodel']);
   assert.deepEqual(own('CHIEF'), ['chief']);
 });
@@ -49,7 +54,7 @@ test('📋 상태는 📸 한 장 요약 🆕 새 장치 표와 똑같음 (⚙ �
   for (const c of [cfg(), cfg({ fastLane: false, newsWatch: false, bePlus: false, meetGate: false, protect: false, chiefReport: false })]) {
     const kit = Object.fromEntries(kitRows(c, { today: DAY }).map(r => [r[3], r]));
     const rows = jobRows(c, { today: DAY }, NOW), dev = (k, id) => rows.find(r => r.key === k).devices.find(d => d.id === id);
-    for (const [k, id] of [['SIM', 'fast'], ['SIM', 'surge'], ['SIM', 'meetgate'], ['SIM', 'numcheck'], ['NOVA', 'news'], ['BLITZ', 'wait'], ['BLITZ', 'chase'], ['BLITZ', 'drift'], ['BLITZ', 'beplus'], ['BEAR', 'autopsy'], ['BEAR', 'protect'], ['BULL', 'numdebate'], ['BEAR', 'numdebate'], ['AGGR', 'spr'], ['ACE', 'acemodel'], ['CHIEF', 'chief'], ['ZEN', 'insp'], ['ZEN', 'rescue'], ['BEAR', 'short']]) {
+    for (const [k, id] of [['SIM', 'fast'], ['SIM', 'surge'], ['SIM', 'meetgate'], ['SIM', 'numcheck'], ['NOVA', 'news'], ['BLITZ', 'wait'], ['BLITZ', 'chase'], ['BLITZ', 'drift'], ['BLITZ', 'beplus'], ['BEAR', 'autopsy'], ['BEAR', 'protect'], ['BULL', 'numdebate'], ['BEAR', 'numdebate'], ['AGGR', 'spr'], ['ACE', 'acemodel'], ['CHIEF', 'chief'], ['INSP', 'insp'], ['ZEN', 'rescue'], ['BEAR', 'short']]) {
       assert.equal(dev(k, id).state, kit[id][1], `${k} ${id}`);
       assert.equal(dev(k, id).num, kit[id][2], `${k} ${id}`);
     }
@@ -68,12 +73,13 @@ test('📋 오늘 한 일: 오늘(한국 날짜) 기록만 셈 · 어제 것은 
   S.save('surgeLog', [{ t1: today, m: 'KRW-A' }]);
   S.save('newsLog', [{ at: today, s: '호재' }, { at: today, s: '악재' }, { at: yday, s: '호재' }]);
   S.save('waitLog', [{ at: today }]); S.save('chaseLog', [{ at: today }]); S.save('driftLog', [{ at: today }, { at: yday }]);
-  S.save('meetings', [{ at: today, lines: [{ who: 'BULL', text: 'x' }, { who: 'ZEN', text: 'y' }] }, { at: yday, lines: [{ who: 'BULL', text: 'z' }] }]);
+  S.save('meetings', [{ at: today, lines: [{ who: 'BULL', text: 'x' }, { who: 'ZEN', text: 'y' }, { who: 'INSP', text: '🔍 감사' }] }, { at: yday, lines: [{ who: 'BULL', text: 'z' }] }]);
+  S.save('preds', [{ src: 'TEAM', at: new Date(today).toISOString(), market: 'KRW-A', ip: { v: 'N', P: 0, C: 1, pv: 1, x: 1 } }, { src: 'TEAM', at: new Date(today).toISOString(), market: 'KRW-B', ip: { v: 'W', P: 0, C: 1, pv: 1, au: 1 } }, { src: 'TEAM', at: new Date(yday).toISOString(), market: 'KRW-C', ip: { v: 'N', P: 0, C: 1, pv: 1 } }]);
   S.save('sellmeets', [{ at: new Date(today).toISOString(), act: 'hold' }]);
   S.save('autopsy', { a: { at: new Date(today).toISOString(), main: 'chase' }, b: { at: new Date(yday).toISOString() } });
   S.save('tune', { knobs: {}, log: [{ at: new Date(today).toISOString(), who: 'DIANA', why: 'x' }], lastN: 0, base: {} });
   S.save('review', { last: '', day: '', count: 0, log: [{ at: new Date(today).toISOString(), n: 3, summary: 's', applied: [], dropped: [] }] });
-  S.save('outcomes', [{ at: today, reason: 'gate' }, { at: today, reason: 'spr' }, { at: today, reason: 'buy' }]);
+  S.save('outcomes', [{ at: today, reason: 'gate' }, { at: today, reason: 'spr' }, { at: today, reason: 'buy' }, { at: today, reason: 'insp' }]);
   const rows = jobRows(cfg(), { today: DAY }, NOW), t = k => rows.find(r => r.key === k).today.join(' / ');
   assert.match(t('SIM'), /신호 2건 거름 \(통과 1 · 막음 1\)/);
   assert.match(t('SIM'), /빠른 돌파 신호 1건/); assert.match(t('SIM'), /급등 1건/); assert.match(t('SIM'), /회의 1번 안 엶/);
@@ -87,13 +93,17 @@ test('📋 오늘 한 일: 오늘(한국 날짜) 기록만 셈 · 어제 것은 
   assert.match(t('CONS'), /호가 커서 안 삼 1번/);
   assert.equal(t('LEVI'), '오늘 기록 없음');
   assert.match(t('CHIEF'), /보고 아직/);
+  // 🔍 다인: 오늘 감사 수 · 승우 결재 전에 거른 수 (🎲 표본 감사) · 거부로 안 삼 · 회의 참석 (도현 줄엔 이제 없음)
+  assert.match(t('INSP'), /🔍 2건 감사 \(안 사기 1 · 🪝 대기 1\)/); assert.match(t('INSP'), /승우 결재 전에 거름 2건 \(🎲 표본 감사 1\)/);
+  assert.match(t('INSP'), /🔍 거부로 안 삼 1번/); assert.match(t('INSP'), /회의 1번 참석/);
+  assert.doesNotMatch(t('ZEN'), /검사/);
 });
 
 test('📋 망가진 기록이 있어도 그 줄만 \'—\' · 나머지 직원은 그대로', () => {
   mem.clear();
   S.save('upGate', 'not-an-array'); S.save('newsLog', { x: 1 }); S.save('meetings', [null, 5, { at: 'x' }]); S.save('tune', null); S.save('chiefLog', 'x');
   const rows = jobRows(cfg(), { today: DAY }, NOW);
-  assert.equal(rows.length, 17);
+  assert.equal(rows.length, 18);
   for (const r of rows) assert.doesNotMatch(JSON.stringify(r), /undefined|NaN/, r.key);
   assert.ok(rows.find(r => r.key === 'BULL').today.length >= 1);
 });

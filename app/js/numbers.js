@@ -92,7 +92,7 @@ const DEFS = [
 ];
 function rrOf(sp, tp, rt) { const s = num(sp), t = num(tp), c = num(rt); return s > 0 && t != null && c != null ? (t - c) / (s + c) : null; }
 // 기록만(rec) 숫자: v167 새 숫자 (📊 매물대·MFI·OBV·헌재 5분 선물·시총·유통 · 🧾 업비트 체결 쏠림)
-//  🧮 재검사 · 🔍 검사팀(고정 규칙 · 자기 증명 관문) · 🔍 구조 매수(그림자 → 증명)는 보지만, 🗣 숫자 토론(강혁·동헌 → 도현 판정 = 실전 매수)엔 안 넣음
+//  🧮 재검사 · 🔍 다인 감사(고정 규칙 · 자기 증명 관문) · 🔍 구조 매수(그림자 → 증명)는 보지만, 🗣 숫자 토론(강혁·동헌 → 도현 판정 = 실전 매수)엔 안 넣음
 //  (증명 전 숫자가 회의 매수를 바로 바꾸지 않게 · 토론 숫자표·주장 키에서 뺌)
 export const REC_ONLY = Object.freeze(['vpUp', 'vpGap', 'mfi', 'obvS', 'oi5', 'oi30', 'tk5', 'ls5', 'mcapB', 'floatPct', 'fdvX', 'ubBuy', 'ubPace']);
 export const CATALOG = Object.freeze(DEFS.map(d => Object.freeze(REC_ONLY.includes(d.key) ? { ...d, rec: true } : d)));
@@ -316,7 +316,7 @@ export function replayStats(list = [], opts = {}) {
 //  + 원래 xr(안 자른 것)로도 같은 방향 (rawSign) · 시간 순 앞·뒤 절반 모두 같은 방향 (halves) — 우연 거르기
 //  minT 3: 숫자 약 45개 × 끝 2구간 + 조합 6개 ≈ 100번 시험 (t 2 면 아무 관계 없는 기록에서도 규칙이 평균 4개 생김 · 3이면 약 0.2개)
 //   v167: 숫자 56개(약 118번 시험) · 아무 관계 없는 기록 200번으로 재 보니 t 3 에서 평균 약 0.4개 · 하나라도 생길 확률 약 1/3
-//   (그래서 규칙은 고정 뒤 🔍 검사팀·🔍 구조 매수가 저마다 그림자 증명을 다시 거쳐야 실전에 씀 · 숫자가 더 늘면 minT 를 시험 수에 맞춰 올릴 것)
+//   (그래서 규칙은 고정 뒤 🔍 다인 감사·🔍 구조 매수가 저마다 그림자 증명을 다시 거쳐야 실전에 씀 · 숫자가 더 늘면 minT 를 시험 수에 맞춰 올릴 것)
 //  2구간뿐인 숫자(참/거짓 · 몰린 값)는 두 끝이 서로 반대편이라 규칙 하나만 (차이가 큰 쪽 · 같으면 건수 적은 쪽): 짝이면 둘 중 하나가 늘 맞음
 //  pro(이득 쪽): 차이 > 0 · con(손해 쪽): 차이 < 0 · 제일 높은 구간 → '>= 그 구간 최솟값' · 제일 낮은 구간 → '<= 그 구간 최댓값'
 //  needN 150: 예측 기록의 점수판(TEAM) 자리는 출처별 몫 뒤 남는 약 1,140건(회의 하루 약 39번이면 약 9~10일) · 그중 문턱 위 묶음은 실제 기록에서 하루 약 20건
@@ -324,7 +324,7 @@ export function replayStats(list = [], opts = {}) {
 export const CAL = { minN: 30, minT: REPLAY.tSure, needN: 150, maxRules: 24, rawSign: true, halves: true };
 export const CAL_KEY = 'numCal'; // 폰 저장: { pv, at, nAbove, rules } (맞출 때만 씀)
 const deepFreeze = o => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); for (const v of Object.values(o)) deepFreeze(v); } return o; };
-//  opts.pool: 'above'(기본 · 🔍 검사팀) | 'below'(🔍 구조 매수: 문턱 아래 후보끼리 · 같은 기준) — above 가 아니면 { pool, nPool } 을 더 남김
+//  opts.pool: 'above'(기본 · 🔍 다인 감사) | 'below'(🔍 구조 매수: 문턱 아래 후보끼리 · 같은 기준) — above 가 아니면 { pool, nPool } 을 더 남김
 export function calibrate(stats, opts = {}) {
   const K = { ...CAL, ...opts }, pool = K.pool || 'above', A = stats?.pools?.[pool] || {}, rules = [];
   const good = x => x && x.n >= K.minN && fin(x.t) && Math.abs(x.t) >= K.minT && fin(x.contrast) && x.contrast !== 0

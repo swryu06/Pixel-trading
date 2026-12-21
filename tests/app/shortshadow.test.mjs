@@ -160,7 +160,7 @@ test('🩳 성적 · 카드 · 📸 줄: 전체 vs 빌릴 수 있는 코인 · �
   assert.equal(st.ip.n, 2); assert.equal(st.low.n, 2); assert.equal(st.wait, 1);
   assert.ok(Number.isFinite(st.all.t)); assert.deepEqual(st.why, { target: 2, stop: 2 });
   const html = X.shortCard(list);
-  for (const s of ['이 앱은 숏', '빌릴 수 있는 코인만', '예시 목록 · 빗썸 공지로 확인 필요', '연 10%', '🔍 검사팀 안 사기·🪝 대기', '점수 ≤ −문턱', '4묶음']) assert.ok(html.includes(s), s);
+  for (const s of ['이 앱은 숏', '빌릴 수 있는 코인만', '예시 목록 · 빗썸 공지로 확인 필요', '연 10%', '🔍 다인 안 사기·🪝 대기', '점수 ≤ −문턱', '4묶음']) assert.ok(html.includes(s), s);
   assert.doesNotMatch(html, bad);
   const kit = X.shortKit(list);
   assert.equal(kit[0], '기록만'); assert.match(kit[1], /^4묶음 \+0\.125% · 빌릴 수 있는 코인 2묶음 \+0\.1%$/);

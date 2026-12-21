@@ -264,21 +264,21 @@ const res = (o = {}, m = 'KRW-AAA', name = '에이') => ({
 const liveState = (pv = 1, mode = 'live') => S.save(I.INSP_KEY, { pv, calPv: 1, at: Date.now() - 5 * DAY, w: { go: 1, room: 1, top: 1, fake: 1 }, mode, since: Date.now() - DAY, looks: 2, day: I.kstDay(Date.now()), hist: [] });
 const ipOf = o => { const x = I.inspRow(tbl(o), CAL, { pv: 1, calPv: 1, w: {} }); return { ip: x.ip, ipd: x.r }; };
 
-test('🔍 실전 안 사기: 회의실이 사기로 했어도 안 삼 · 도현 말풍선 (주장 + 지금 값) · 같은 가격 30분 다시 안 봄', async () => {
+test('🔍 실전 안 사기: 회의실이 사기로 했어도 안 삼 · 다인 말풍선 (주장 + 지금 값) · 같은 가격 30분 다시 안 봄', async () => {
   reset(); S.save(N.CAL_KEY, CAL); liveState();
   const a = await engine();
   const r = res(ipOf({ valX: 0.5 }));
   assert.equal(r.ip.v, 'N');
   assert.equal(await a.e.propose(r), 'insp');
   assert.equal(a.e.st.pending, null); assert.equal(a.e.st.positions.length, 0);
-  const z = a.said.find(t => t.startsWith('ZEN|🔍 검사팀: 안 사기'));
+  const z = a.said.find(t => t.startsWith('INSP|🔍 감사: 안 사기'));
   assert.ok(z, a.said.join('\n')); assert.match(z, /지금 0\.5배/); assert.match(z, /사기 0 vs 안 사기 0\.42/);
   assert.equal(a.e.st.recentNo['KRW-AAA'].code, 'insp');
   // 거부된 1등 대신 같은 회의에서 통과한 다음 후보 (검사팀은 더 사게 하지 않음)
   reset(); S.save(N.CAL_KEY, CAL); liveState();
   const b = await engine();
   const out = await b.e.buyStep({ ...res(ipOf({ valX: 0.5 })), extras: [{ ...res({}, 'KRW-BBB', '비'), extra: true, sizeX: 0.5 }] }, 'm1');
-  assert.ok(b.said.some(t => t.includes('↪ 에이은 🔍 검사팀이 막아서')), b.said.join('\n'));
+  assert.ok(b.said.some(t => t.includes('↪ 에이은 🔍 감사관 다인이 막아서')), b.said.join('\n'));
   assert.equal(out, 'buy'); assert.equal(b.e.st.positions[0]?.market, 'KRW-BBB');
   assert.equal(S.load('outcomes', []).find(x => x.reason === 'insp')?.reason, 'insp');
 });
@@ -293,7 +293,7 @@ test('🔍 실전 🪝 대기: 위로 돌파 대기 없이 🪝 눌림 대기 �
   assert.equal(d.chase, 1); assert.equal(d.ip, 1); assert.equal(d.d, E.chaseDepth(E.CHASE.f0, p.stopPct)); assert.equal(d.until - d.since, E.CHASE.waitMin * 60e3);
   assert.ok(Math.abs(d.px - 1000 * (1 - d.d / 100)) < 1e-9);
   assert.equal(p.confirm, undefined); assert.equal(a.e.st.waits.length, 0, '돌파 대기 안 만듦'); assert.equal(a.e.st.positions.length, 0);
-  assert.ok(a.said.some(t => t.startsWith('ZEN|🔍 검사팀: 🪝 대기')), a.said.join('\n'));
+  assert.ok(a.said.some(t => t.startsWith('INSP|🔍 감사: 🪝 대기')), a.said.join('\n'));
   assert.equal(E.chaseLog().length, 0, '🪝 깊이 조정용 짝은 안 남김');
   a.e.setPx(990);
   assert.equal(await a.e.checkDip(), 'buy'); assert.equal(a.e.st.positions.length, 1); assert.equal(a.e.st.positions[0].px0, 1000);
@@ -326,7 +326,7 @@ test('🔍 그대로인 경우: 사기 판정 · ⚙ 그림자 · ⚙ 끔 · 아
     const a = await engine(1000, o);
     assert.equal(await a.e.propose(res(t ? ipOf(t) : {})), 'buy', why);
     assert.equal(a.e.st.positions.length, 1, why);
-    assert.ok(!a.said.some(t => t.includes('🔍 검사팀')), why);
+    assert.ok(!a.said.some(t => t.includes('🔍 감사')), why);
   }
 });
 
@@ -381,8 +381,8 @@ test('🔍 카드 · 📸 한 줄: ⚙ 끔 · 기록 모으는 중 · 그림자(
   const kit = I.inspKit({ inspectPanel: 'auto', style: 'scalp' }, list, now);
   assert.equal(kit[0], '👻 그림자'); assert.match(kit[1], /^v1 · 거부 12\/20건 · 비교한 날 12\/8일 · t /);
   const html = I.inspCard(list, { inspectPanel: 'auto', style: 'scalp' }, now, '✓ 메시지');
-  for (const s of ['👻 그림자', '검사관 4명', '발언율', '다음 무게', '거부권 증명', '12/20', '👥 직원 분석과 같이 보기', '주장에 씀', '🔍 다시 맞추기', 'id="insp-recal"', '✓ 메시지', '🪝 대기는 어느 쪽에도 안 셈',
-    '실력 (말했을 때 − 안 했을 때)', '거부 − 통과 (실력)', '거부해서 아낀 몫', '비교한 날 12/8일', '1%p ≈ 459원', '회의실이 살 24건 중 검사팀 안 사기 12건 · 🪝 대기 0건',
+  for (const s of ['👻 그림자', '검사원 4명', '감사관 다인 = 검사원 4명을 합친 직원', '발언율', '다음 무게', '거부권 증명', '12/20', '👥 직원 분석과 같이 보기', '주장에 씀', '🔍 다시 맞추기', 'id="insp-recal"', '✓ 메시지', '🪝 대기는 어느 쪽에도 안 셈',
+    '실력 (말했을 때 − 안 했을 때)', '거부 − 통과 (실력)', '거부해서 아낀 몫', '비교한 날 12/8일', '1%p ≈ 459원', '회의실이 살 24건 중 다인 안 사기 12건 · 🪝 대기 0건',
     '실력 = 거부한 거래가 통과시킨 거래보다 얼마나 나빴나', '아낀 몫만으로는 실력이 증명되지 않아요']) assert.ok(html.includes(s), s);
   assert.doesNotMatch(html, bad); assert.doesNotMatch(html, /m̃|± se/, '어려운 기호 없음');
   // 1%p ≈ 원: 같은 모드 최근 거래 크기 (손익 ÷ 수익률 중앙값) · 5건 안 되면 기본값
@@ -393,5 +393,5 @@ test('🔍 카드 · 📸 한 줄: ⚙ 끔 · 기록 모으는 중 · 그림자(
   assert.match(html, /<td>민재<\/td><td>-1<\/td><td>\+1\.5<\/td><td>12번<\/td>/, '민재 점수: 사기 후보 평균 −1 · 안 사기 후보 +1.5 · 주장에 12번');
   // 📸 한 장 요약 줄
   const k = Object.fromEntries(kitRows({ ...S.DEFAULT_SETTINGS, mode: 'dry', style: 'scalp' }, {}).map(r => [r[3], r]));
-  assert.ok(k.insp, '📸 🔍 검사팀 줄'); assert.equal(k.insp[0], '🔍 검사팀');
+  assert.ok(k.insp, '📸 🔍 감사관 다인 줄'); assert.equal(k.insp[0], '🔍 감사관 다인');
 });

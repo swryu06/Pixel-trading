@@ -3,16 +3,16 @@
 //  ① 규칙: 🧮 숫자 재검사와 같은 calibrate() 로 '문턱 아래 후보끼리' 따로 맞춤 (끝 구간·조합 · n ≥ 30 · |t| ≥ 3 · 2구간 숫자는 규칙 하나 · 앞뒤 절반 · 원래 값 방향)
 //     문턱 아래 묶음(같은 코인 60분 안은 1건)이 needN(🧮 과 같은 150)개 모이면 한 번 자동으로 맞추고 고정 (버전 rv · 되돌리거나 '다시 맞추기' 전엔 안 바뀜)
 //  ② 판정 (기록 때 · 코드 · 기다림 없음): 문턱 아래 점수판 줄마다 이득 쪽 규칙이 하나 이상 맞고 손해 쪽 규칙은 하나도 안 맞으면 '살 만함'(v 1)
-//     세기 s = 맞은 이득 쪽 규칙 세기(🔍 검사팀 ruleStr)를 센 것부터 1 · ½ · ¼ … 더함
+//     세기 s = 맞은 이득 쪽 규칙 세기(🔍 다인 ruleStr)를 센 것부터 1 · ½ · ¼ … 더함
 //     TEAM 줄에 rs (점수판 기록 자리 아끼기): 살 만함 { v: 1, rv, s, f(센 규칙 3개) } · 아님 { v: 0, rv }
 //  ③ 증명 (하루 한 번 · 한국 날짜가 바뀐 뒤 첫 회의): 이 버전 rv 의 '살 만함' 줄 (실전에서 살 수 있는 줄만) · 같은 코인 60분 묶음 · 값 = xr (비용 뺌 · 산다면 그대로 손익)
-//     묶음 30개↑ · 날짜 8일↑ (🔍 검사팀과 같은 날짜 기준 · 점수판 기록 자리 약 9~10일 안 · 날짜가 적으면 t 기준이 저절로 높아짐)
+//     묶음 30개↑ · 날짜 8일↑ (🔍 다인 감사와 같은 날짜 기준 · 점수판 기록 자리 약 9~10일 안 · 날짜가 적으면 t 기준이 저절로 높아짐)
 //     · 날짜별 평균 t ≥ 기준(한쪽 p 0.01 ÷ (1 + 못 넘은 확인 수) · 자유도 날짜−1) · 날짜 순 앞뒤 절반 + · 안 자른 평균 +
 //     · 같은 날 나머지 문턱 아래보다 나음 (날짜별 차이 t ≥ 기준 p 0.05 · 8일↑) · 2번 연속 → 실전
 //     (버전 rv 는 기록에 남은 가장 큰 버전 + 1: 저장값을 잃어도 옛 규칙 줄이 새 규칙 증명에 안 섞임)
 //  ④ 실전 (⚙ 자동 · ⚡스캘핑 · 자동 매수 모드): 회의가 끝난 뒤 '살 만함' 후보 하나를 회의 매수와 같은 길(propose: 모든 막기·크기 바닥·
 //     부검·수수료·호가·추격 대기)로 '🔍 구조' 유형으로 삼 · 1시간 2번까지 · 🤖 오토 모드 매수 횟수·고른 코인 그대로 ·
-//     보유·결재 대기·대기 작전 코인 · 🔍 검사팀이 '사기'가 아니라고 본 줄은 안 삼
+//     보유·결재 대기·대기 작전 코인 · 🔍 다인이 '사기'가 아니라고 본 줄은 안 삼
 //     되돌리기: 최근 14일 실전 줄 날짜 평균 < 0 이고 t ≤ −1 → 그림자로 (새 버전 rv · 규칙도 지금 기록으로 다시)
 import { load, save } from './store.js';
 import { preds, trades, entryOff, recordPrediction } from './journal.js';
@@ -27,12 +27,12 @@ const rnd = (v, d) => (+(+v).toFixed(d)) || 0;
 const r2 = v => (v == null || !fin(v) ? null : rnd(v, 2)), r3 = v => (v == null || !fin(v) ? null : rnd(v, 3));
 const mean = a => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
 const sd = a => { if (a.length < 2) return 0; const m = mean(a); return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / (a.length - 1)); };
-// 날짜 칸 값들 → 평균 · t (칸 2개부터 · 흩어짐 0 이면 ±99) — 🔍 검사팀 증명과 같은 계산
+// 날짜 칸 값들 → 평균 · t (칸 2개부터 · 흩어짐 0 이면 ±99) — 🔍 다인 감사 증명과 같은 계산
 const dayT = ds => { const B = ds.length, m = B ? mean(ds) : null, se = B >= 2 ? sd(ds) / Math.sqrt(B) : null; return { B, m, t: m == null || B < 2 ? null : se > 0 ? clamp(m / se, -99, 99) : m > 0 ? 99 : m < 0 ? -99 : 0 }; };
 const byDay = rows => { const m = new Map(); for (const r of rows || []) { const d = kstDay(r.t), a = m.get(d); if (a) a.push(r.w); else m.set(d, [r.w]); } return m; };
 
 // needN: 자동으로 맞출 문턱 아래 묶음 수 (🧮 CAL.needN 150) · minN/minDays/looks: 증명 (minDays = 🔍 PROOF.minDays 8) · perHour: 1시간 실전 매수 · rev*: 되돌리기
-//  sMax·decay: 세기 · fTop: 판정에 남길 규칙 수 · fRec: 점수판 줄에 기록할 규칙 수 (🔍 검사팀 ip.f 와 같은 3개)
+//  sMax·decay: 세기 · fTop: 판정에 남길 규칙 수 · fRec: 점수판 줄에 기록할 규칙 수 (🔍 다인 ip.f 와 같은 3개)
 //  vsP: '나머지 문턱 아래보다 나음'도 날짜별 t 로 (한쪽 p 0.05 · 비교한 날 minDays↑) · 그냥 평균 > 0 이면 시장 전체가 오른 날이 쌓인 것과 못 가름
 //  p 는 실패한 확인마다 낮춤: p ÷ (1 + 실패 수 f) — 날마다 9~10일 창을 다시 보니(90% 겹침) 같은 기준이면 몇 주 안에 우연 통과가 쌓임
 export const RESCUE = { needN: CAL.needN, minN: 30, minDays: PROOF.minDays, p: PROOF.p, vsP: 0.05, looks: PROOF.looks, perHour: 2, revDays: PROOF.revDays, revT: PROOF.revT, revB: PROOF.revB, sMax: 1.5, decay: 0.5, fTop: 6, fRec: 3, krw: PROOF.krw, hist: 12, buyKeep: 10 };
@@ -94,7 +94,7 @@ export const rescueRow = (row, st) => (row?.src === 'TEAM' && below(row) && st ?
 export const rsSlim = rs => (!rs || typeof rs !== 'object' ? rs : rs.v === 1 ? { v: 1, rv: rs.rv, s: rs.s, ...(rs.f?.length ? { f: rs.f.slice(0, RESCUE.fRec) } : {}) } : { v: 0, rv: rs.rv });
 
 // ── 증명 · 되돌리기 (순수) ───────────────────────────────────────────────────
-// 실전에서 살 수 있는 줄 (rescueNo 의 고정 조건: 🔍 검사팀 '사기'이거나 판정 없음 · 손절·목표 있음 · 스테이블 아님) — 증명·비교가 실제로 살 줄로만 되게
+// 실전에서 살 수 있는 줄 (rescueNo 의 고정 조건: 🔍 다인 '사기'이거나 판정 없음 · 손절·목표 있음 · 스테이블 아님) — 증명·비교가 실제로 살 줄로만 되게
 export const rescueBuyable = p => !(p?.ip && p.ip.v !== 'B') && p?.sp > 0 && p?.tp > 0 && !isStable(p?.market);
 // 이 버전 '살 만함'(v 1 · v 0 이면 '나머지 문턱 아래') · 문턱 아래 · 채점된 줄 → 같은 코인 60분 묶음 · w = −2~+2.5% 로 자른 xr
 export function rescueRows(list = [], rv = null, filt = null, v = 1) {
@@ -109,7 +109,7 @@ export function rescueRows(list = [], rv = null, filt = null, v = 1) {
 }
 // 증명 (순수): rows = rescueRows (이 버전 '살 만함' 묶음) · 값 = +xr (자른 것 w · 안 자른 것 y · 비용 뺀 "규칙대로 팔았으면" = 사면 그대로 손익이라 한쪽 검정)
 //  ref = 같은 버전 '살 만함 아님' 묶음 (rescueRows(…, 0)) — 규칙이 실제로 갈랐나 보려고 (시장 전체가 오른 날만 모인 것 거르기)
-//  한국 날짜마다 평균 → t · 기준 = 한쪽 p 0.01 ÷ (1 + 실패한 확인 f) (자유도 날짜−1 · 🔍 검사팀·🧩 테마와 같은 관문) · 날짜 순 앞·뒤 절반 (🔍 검사팀과 같음)
+//  한국 날짜마다 평균 → t · 기준 = 한쪽 p 0.01 ÷ (1 + 실패한 확인 f) (자유도 날짜−1 · 🔍 다인 감사·🧩 테마와 같은 관문) · 날짜 순 앞·뒤 절반 (🔍 다인 감사와 같음)
 //  통과: 묶음 30↑ · 날짜 8↑ · t ≥ 기준 · 앞·뒤 절반 + · 안 자른 평균 + · 묶음 평균 + ·
 //   두 쪽이 다 있는 날(8일↑)의 (살 만함 − 나머지) 날짜 평균 > 0 이고 t ≥ 기준(한쪽 p 0.05) — 규칙이 실제로 갈랐나 (같은 날끼리라 시장 전체 흐름은 빠짐)
 export function rescueProof(rows = [], ref = [], krw = RESCUE.krw, f = 0) {
@@ -123,7 +123,7 @@ export function rescueProof(rows = [], ref = [], krw = RESCUE.krw, f = 0) {
   const ok = n >= RESCUE.minN && B >= RESCUE.minDays && c.t != null && crit != null && c.t >= crit && h1 > 0 && h2 > 0 && raw > 0 && avg > 0 && vsOk;
   return { n, B, day: r3(c.m), t: r2(c.t), crit, p, f: fin(+f) && f > 0 ? Math.floor(f) : 0, h1: r3(h1), h2: r3(h2), raw: r3(raw), mean: r3(avg), krw: avg == null ? null : Math.round(avg * k), k, nRef: (ref || []).length, vsB: vs.B, vs: r3(vs.m), vsT: r2(vs.t), vsCrit, vsOk, ok };
 }
-// 증명 숫자 (살 수 있는 줄만 · 살 만함 vs 나머지 문턱 아래) · f: 실패한 확인 수 · krw: 1%p 원 (🔍 검사팀과 같은 krwPerPct)
+// 증명 숫자 (살 수 있는 줄만 · 살 만함 vs 나머지 문턱 아래) · f: 실패한 확인 수 · krw: 1%p 원 (🔍 다인 감사와 같은 krwPerPct)
 const proofOf = (list, rv, f = 0, krw = RESCUE.krw) => rescueProof(rescueRows(list, rv, rescueBuyable), rescueRows(list, rv, rescueBuyable, 0), krw, f);
 // 확인할 만큼 모였나 (묶음 · 날짜) — 모였는데 못 넘으면 실패한 확인으로 셈
 const enough = g => g.n >= RESCUE.minN && g.B >= RESCUE.minDays;
@@ -196,7 +196,7 @@ export const methods = {
     if (au?.maxBuys && au.bought >= au.maxBuys) return `오토 모드 매수 ${au.maxBuys}번을 다 씀`;
     if (au?.coins?.length && !au.coins.includes(String(x?.m || '').replace(/^KRW-/, ''))) return '오토 모드에서 고른 코인이 아님';
     if (!x?.rs || x.rs.v !== 1 || x.rs.rv !== st.rv) return '살 만함 판정 아님';
-    if (x.ip && x.ip.v !== 'B') return '🔍 검사팀이 안 사기·대기로 봄';
+    if (x.ip && x.ip.v !== 'B') return '🔍 다인이 안 사기·대기로 봄';
     if (!(x.sp > 0 && x.tp > 0)) return '손절·목표 없음';
     if (isStable(x.m)) return '스테이블 코인';
     if (this.st.pending) return '다른 결재·매수 대기 중';
@@ -284,14 +284,14 @@ export function rescueCard(list = preds(), cfg = {}, now = Date.now(), msg = '',
     : '<p class="note">문턱 아래 후보에서 기준(t 3 · 앞뒤 절반 · 원래 값 방향)을 넘게 갈린 구간이 없어 규칙 0개예요 (살 만함 판정 없음).</p>';
   // 오늘 · 증명
   const today = kstDay(now), td = (list || []).filter(p => p?.src === 'TEAM' && p.rs?.rv === st.rv && kstDay(Date.parse(p.at)) === today);
-  const todayH = `<p>오늘 문턱 아래 판정 ${td.length}건 · 살 만함 ${td.filter(p => p.rs.v === 1).length}건${td.some(p => p.rs.v === 1 && p.ip && p.ip.v !== 'B') ? ` (그중 🔍 검사팀 안 사기·대기 ${td.filter(p => p.rs.v === 1 && p.ip && p.ip.v !== 'B').length}건은 안 삼)` : ''}</p>`;
+  const todayH = `<p>오늘 문턱 아래 판정 ${td.length}건 · 살 만함 ${td.filter(p => p.rs.v === 1).length}건${td.some(p => p.rs.v === 1 && p.ip && p.ip.v !== 'B') ? ` (그중 🔍 다인 안 사기·대기 ${td.filter(p => p.rs.v === 1 && p.ip && p.ip.v !== 'B').length}건은 안 삼)` : ''}</p>`;
   const K = krwPerPct(cfg, tl), g = proofOf(list, st.rv, st.f || 0, K), ok = (b, t) => `${b ? '✓' : '✗'} ${t}`;
   const krw = g.krw;
   const proofH = `<div class="grid3"><div><span>살 만함 묶음</span><b>${g.n}/${RESCUE.minN}</b><span>날짜 ${g.B}/${RESCUE.minDays}일 · 줄 ${(list || []).filter(p => p?.src === 'TEAM' && p.rs?.v === 1 && p.rs.rv === st.rv && fin(p.xr)).length}건</span></div>`
     + `<div><span>규칙대로 팔았으면 (묶음 평균)</span><b class="${cls(g.mean)}">${g.mean == null ? '—' : `${sg(g.mean)}%`}</b><span>${krw == null ? '—' : `≈ ${sg(krw)}원/건`}</span></div>`
     + `<div><span>날짜별 t</span><b>${g.t ?? '—'}</b><span>기준 ${g.crit ?? '—'} (p ${+g.p.toFixed(4)}${g.f ? ` · 못 넘은 확인 ${g.f}번` : ''})</span></div></div>`
     + `<p class="note">${esc([ok(g.h1 > 0 && g.h2 > 0, `앞·뒤 절반(날짜 순) ${sg(g.h1)} · ${sg(g.h2)}`), ok(g.raw > 0, `안 자른 평균 ${sg(g.raw)}`), g.vsB >= 2 ? ok(g.vsOk, `같은 날 나머지 문턱 아래보다 ${sg(g.vs)}%p (${g.vsB}/${RESCUE.minDays}일 · t ${g.vsT ?? '—'} · 기준 ${g.vsCrit ?? '—'})`) : `— 같은 날 나머지 문턱 아래와 비교할 날 모자람 (${g.vsB}/${RESCUE.minDays}일)`, `연속 통과 ${live ? RESCUE.looks : st.looks || 0}/${RESCUE.looks}`].join(' · '))}<br>`
-    + `값 = 문턱 아래 '살 만함' 후보를 회의 가격에 샀다면 "규칙대로 팔았으면"(손절·목표·20분 점검·60분, 비용 뺌) · 같은 코인 60분 안은 첫 번만 · 평균은 −2~+2.5%로 잘라서 · 1%p ≈ ${g.k.toLocaleString()}원 (같은 모드 최근 거래 · 모자라면 ${RESCUE.krw}원) · 이 버전(v${st.rv}) · 실전에서 살 수 있는 줄만 (🔍 검사팀 안 사기·대기 · 스테이블 · 손절·목표 없음 뺌).</p>`;
+    + `값 = 문턱 아래 '살 만함' 후보를 회의 가격에 샀다면 "규칙대로 팔았으면"(손절·목표·20분 점검·60분, 비용 뺌) · 같은 코인 60분 안은 첫 번만 · 평균은 −2~+2.5%로 잘라서 · 1%p ≈ ${g.k.toLocaleString()}원 (같은 모드 최근 거래 · 모자라면 ${RESCUE.krw}원) · 이 버전(v${st.rv}) · 실전에서 살 수 있는 줄만 (🔍 다인 안 사기·대기 · 스테이블 · 손절·목표 없음 뺌).</p>`;
   const rvH = live ? (() => { const rv = rescueRevert(list, st, now); return `<p class="note">실전 최근 ${RESCUE.revDays}일: ${rv.n}묶음 · ${rv.B}일 · 날짜 평균 ${sg(rv.day)}% · t ${rv.t ?? '—'} (평균 < 0 이고 t ≤ ${RESCUE.revT} 이면 되돌림)</p>`; })() : '';
   // 실제 거래
   const ts = tradeStats(cfg, tl), buys = (st.buys || []).filter(t => now - t < 3600e3).length;

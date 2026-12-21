@@ -17,7 +17,7 @@ import { rules as allRules } from './review.js';
 import { taroPromoNow } from './taropromo.js'; // 📈 민재 코드 승격
 import { taroLearnInfo } from './tarolearn.js'; // 🔧 민재 코드 학습
 import { numSummary } from './numbers.js'; // 🧮 숫자 재검사
-import { inspKit } from './inspect.js'; // 🔍 코드 검사팀
+import { inspKit } from './inspect.js'; // 🔍 감사관 다인
 import { rescueKit } from './rescue.js'; // 🔍 구조 매수
 import { shortKit } from './shortshadow.js'; // 🩳 그림자 숏 (기록만)
 import { debateSummary } from './debatestats.js'; // 🗣 숫자 토론
@@ -98,7 +98,7 @@ export function kitRows(c, ctx = {}) {
     return [L?.on ? `학습 공식 ${Math.round((L.mix || 0) * 100)}%` : L?.step === 'cand' ? '🔎 확인 중' : '기본 규칙', `후보 ${L?.n ?? 0}건 · 시험 ${sg(L?.rTest)} vs ${sg(L?.rRule)}`];
   });
   add('numcheck', '🧮 숫자 재검사', () => { const n = numSummary(); return [n.cal ? `규칙 ${n.cal.rules.length}개` : '모으는 중', `가르는 숫자 ${n.sep}개 · 문턱 위 ${n.nAbove}${n.cal ? '' : `/${n.need}`}건`]; }); // 읽기만 (매매 안 바뀜)
-  add('insp', '🔍 검사팀', () => inspKit(c)); // 도현 검사팀장 · 코드 검사관 4명 (그림자 → 증명되면 거부권)
+  add('insp', '🔍 감사관 다인', () => inspKit(c)); // 다인 · 코드 검사원 4명 (그림자 → 증명되면 승우 결재 전에 거부권)
   add('newnums', '📊 새 숫자 (매물대·MFI·OBV·선물 5분·시총)', () => newNumsKit(c)); // 기록만 (매매 안 바뀜) · 최근 점수판에 채워진 칸 · 마지막으로 받은 때
   add('rescue', '🔍 구조 매수', () => rescueKit(c)); // 도현: 문턱 아래 후보 '살 만함' (그림자 → 증명되면 삼)
   add('short', '🩳 그림자 숏', () => shortKit(J.preds())); // 동헌: 안 사기·낮은 점수 후보를 빌려 팔았다면 (기록만)

@@ -1,21 +1,27 @@
-// 🔍 코드 검사팀 (코드 · AI 0원 · 그림자 먼저 → 증명되면 거부권)
-//  ① 검사관 4명: 사기 쪽 🚀 이어가는 힘 · 💰 남는 몫 | 안 사기 쪽 🏔 꼭대기 · 🎭 가짜 신호
-//     각자 자기 숫자만 봄 (🧮 숫자표의 일부 · 직원 점수 포함). 점수판 합계·문턱·다른 검사관·뉴스 글·시장 분위기·교훈은 안 봄
+// 🔍 감사관 다인 (코드 · AI 0원 · 검사원 4명을 합친 직원 · 그림자 먼저 → 증명되면 거부권)
+//  ① 검사원 4명: 사기 쪽 🚀 이어가는 힘 · 💰 남는 몫 | 안 사기 쪽 🏔 꼭대기 · 🎭 가짜 신호
+//     각자 자기 숫자만 봄 (🧮 숫자표의 일부 · 직원 점수 포함). 점수판 합계·문턱·다른 검사원·뉴스 글·시장 분위기·교훈은 안 봄
 //     주장 = 🧮 고정 규칙(numCal) 중 자기 쪽·자기 숫자 규칙이 지금 숫자에서 맞을 때만 (코드가 표 값으로 검산 · 주장한 숫자는 안 믿음)
-//     세기 = 그 규칙의 차이·t (0~1) · 검사관 세기 = 센 것부터 1 · ½ · ¼ … 더함 (최대 1.5)
-//  ② 판정 (도현 검사팀장 · 코드): P = Σ 사기 쪽 무게×세기 · C = Σ 안 사기 쪽 → C − P ≥ 0.25 면 '안 사기',
+//     세기 = 그 규칙의 차이·t (0~1) · 검사원 세기 = 센 것부터 1 · ½ · ¼ … 더함 (최대 1.5)
+//  ② 판정 (감사관 다인 · 코드): P = Σ 사기 쪽 무게×세기 · C = Σ 안 사기 쪽 → C − P ≥ 0.25 면 '안 사기',
 //     그 안 사기를 🏔 '이미 오름' 규칙이 이끌었으면 '🪝 대기' · 아니면 '사기' (반만 사기는 없음: 크기 바닥 50%라 효과 없음)
-//  ③ 무게: 검사관마다 '말했을 때 − 안 말했을 때' 결과 차이 (문턱 위 묶음 · 한국 날짜 칸 · m·B/(B+8)) → 1 + m̃/0.4 (0~2 · 음수 없음)
-//     전체가 다 지는 날도 말했든 안 했든 같이 져서 무게가 저절로 안 움직임 · 규칙 + 무게 = 검사팀 버전 pv (증명 중엔 고정)
-//  ④ 기록: 점수판 TEAM 줄마다 ip { v: B 사기|N 안 사기|W 대기, P, C, pv, f(맞은 규칙 중 센 것 3개), i(말한 검사관), a(회의실 매수) }
+//  ③ 무게: 검사원마다 '말했을 때 − 안 말했을 때' 결과 차이 (문턱 위 묶음 · 한국 날짜 칸 · m·B/(B+8)) → 1 + m̃/0.4 (0~2 · 음수 없음)
+//     전체가 다 지는 날도 말했든 안 했든 같이 져서 무게가 저절로 안 움직임 · 규칙 + 무게 = 감사 버전 pv (증명 중엔 고정)
+//  ④ 기록: 점수판 TEAM 줄마다 ip { v: B 사기|N 안 사기|W 대기, P, C, pv, f(맞은 규칙 중 센 것 3개), i(말한 검사원), a(회의실 매수),
+//       x(승우 결재 전에 걸러 회의실 매수를 모름 → 증명·되돌리기 비교에서 뺌), au(🎲 표본 감사: 걸렀지만 회의실 판단을 기록함) }
 //  ⑤ 증명 = 거부권: 회의실이 실제로 살 후보(승우 매수 + 확신 기준 · ip.a) 안에서 비교 · 값 = −xr (안 샀으면 아낀 몫)
-//     실력: 한국 날짜마다 (검사팀이 '안 사기'한 것 평균 − '사기'로 통과시킨 것 평균) → 그 날짜 차이들의 t ≥ 기준(p 0.01) · 앞뒤 절반 + · 안 자른 값도 +
+//     실력: 한국 날짜마다 (다인이 '안 사기'한 것 평균 − '사기'로 통과시킨 것 평균) → 그 날짜 차이들의 t ≥ 기준(p 0.01) · 앞뒤 절반 + · 안 자른 값도 +
 //       (회의실 매수가 다 지는 날엔 아무렇게나 막아도 '아낀 몫'이 + 라서, 막은 것이 통과시킨 것보다 나빠야 실력)
 //     크기: 막은 것 평균도 손해여야 (아낀 몫 + · 안 자른 값도 +) · 거부 묶음 20개↑ · 두 쪽이 다 있는 날짜 8일↑ · 하루 한 번 · 2번 연속
 //       (날짜 8일: 예측 기록의 점수판 자리는 약 9~10일 치라 10일이면 늘 경계에 걸림 · t 기준은 날짜 수에 맞춰 저절로 높아짐)
 //     🪝 대기는 어느 쪽에도 안 셈 (실전에서도 눌림에 오면 사니까 '막은 것'이 아님)
 //  ⑥ 실전 (⚙ inspectPanel 자동 · ⚡스캘핑): 회의실이 사기로 했는데 '안 사기' → 안 삼 · '🪝 대기' → 🪝 눌림 대기 (위로 돌파 대기는 안 씀)
 //     되돌리기: 최근 14일 실전에서 실력(막은 것 − 통과시킨 것)이나 크기(막은 것 아낀 몫)가 날짜 평균 < 0 이고 t ≤ −1 → 그림자로 (새 버전으로 처음부터 다시 증명)
+//  ⑦ 순서 (v168): 증명되면(⑥과 같은 조건) 다인이 리스크 팀 다음 · 승우 결재 전에 감사 (inspPre · agents.js judge)
+//     '안 사기' → 승우 안 부름 (AI 아낌 · 승우도 못 뒤집음) · '🪝 대기'·'사기' → 승우에게 한 줄로 알림 (대기는 매수 때 그대로 🪝 눌림 대기로 지킴)
+//     정직한 기록: 거른 후보 4개 중 1개(회의 시각·코인으로 정하는 🎲 표본 감사)는 승우를 그대로 불러 판단만 기록 (절대 안 삼) →
+//       증명·되돌리기는 회의실 판단을 아는 줄(ip.a 있음)만 씀 · 거른 후보의 승우 비용 약 75% 아낌
+//     증명 전(그림자 · ⚙ 그림자·끔)엔 예전 그대로: 다인은 말만 하고(그림자 표시) 어떤 AI 지시문에도 안 들어감
 import { load, save } from './store.js';
 import { preds, trades, STRONG } from './journal.js';
 import { CATALOG, CAT, COMBOS, STAFF, numTable, verifyClaim, loadCal, numCalNow, numStats, recalibrate, ruleKo, clusterRows, REPLAY, CAL, tTail, tCrit } from './numbers.js';
@@ -31,7 +37,7 @@ const rnd = (v, d) => (+(+v).toFixed(d)) || 0;
 const r2 = v => (v == null || !fin(v) ? null : rnd(v, 2)), r3 = v => (v == null || !fin(v) ? null : rnd(v, 3));
 export const kstDay = ms => (fin(ms) ? new Date(ms + 9 * 3600e3).toISOString().slice(0, 10) : '');
 
-// ── ① 검사관 ────────────────────────────────────────────────────────────────
+// ── ① 검사원 ────────────────────────────────────────────────────────────────
 // 숫자 묶음 (🧮 CATALOG 키): 차트 꼭대기 · 거래·체결 · 시장 · 남는 몫 · 직원 점수
 const EXT = ['r5', 'r15', 'r30', 'r60', 'atrMove', 'pos', 'rsi', 'vwap', 'box', 'upBars', 'ema', 'trend'];
 const FLOW = ['valX', 'volX', 'buy', 'buy1', 'pace', 'depth', 'mfi', 'obvS', 'ubBuy', 'ubPace']; // 🧾 업비트 체결 쏠림도 거래·체결 숫자
@@ -55,10 +61,10 @@ export const INSPECTORS = Object.freeze([
 ]);
 export const INSP_BY = Object.freeze(Object.fromEntries(INSPECTORS.map(x => [x.id, x])));
 export const VERDICT_KO = { B: '사기', N: '안 사기', W: '🪝 대기' };
-// gap: 안 사기 − 사기 차이 · sMax: 검사관 세기 한도 · strC/strT: 규칙 세기 1 이 되는 차이(%p)·t · wDen·shrink·wMax·wMinB: 무게 · hot: 너무 자주 말함 경고
+// gap: 안 사기 − 사기 차이 · sMax: 검사원 세기 한도 · strC/strT: 규칙 세기 1 이 되는 차이(%p)·t · wDen·shrink·wMax·wMinB: 무게 · hot: 너무 자주 말함 경고
 //  fTop: 기록할 규칙 수 (센 것부터 3개 · 카드 '최근 후보' 2개 · '주장에 씀' 셈용 — 무게·증명은 i·v·a 만 써서 다 남길 필요 없음)
 export const INSP = { gap: 0.25, sMax: 1.5, decay: 0.5, strC: 0.5, strT: 3, wDen: 0.4, shrink: 8, wMax: 2, wMinB: 3, hot: 0.9, fTop: 3 };
-// 이 규칙의 주인 검사관 id (쪽이 다르거나 목록 밖이면 null)
+// 이 규칙의 주인 검사원 id (쪽이 다르거나 목록 밖이면 null)
 export function ownerOf(rule) {
   if (!rule || (rule.side !== 'pro' && rule.side !== 'con')) return null;
   const x = INSPECTORS.find(i => i.side === rule.side && (rule.and ? i.combos.includes(rule.id) : (rule.op === '>=' ? i.hi : rule.op === '<=' ? i.lo : []).includes(rule.metric)));
@@ -68,7 +74,7 @@ export function ownerOf(rule) {
 export const ruleStr = r => r3(clamp(Math.abs(+r?.contrast || 0) / INSP.strC, 0, 1) * clamp(Math.abs(+r?.t || 0) / INSP.strT, 0, 1));
 // '이미 오름' 규칙 (🏔 이 이끈 안 사기 → 🪝 대기): 차트 꼭대기 숫자 '이상' · 1시간 꼭대기+RSI
 const isExt = r => !!r && ((!r.and && r.op === '>=' && EXT.includes(r.metric)) || r.id === 'pos_rsiHot');
-// 검사관이 보는 표: 자기 숫자 칸만 (나머지는 아예 없음 → 다른 숫자 규칙은 검산에서 'offlist')
+// 검사원이 보는 표: 자기 숫자 칸만 (나머지는 아예 없음 → 다른 숫자 규칙은 검산에서 'offlist')
 export const ownTable = (insp, table) => Object.fromEntries(insp.keys.filter(k => table && k in table).map(k => [k, table[k]]));
 export function inspectOne(insp, table, cal) {
   const own = ownTable(insp, table), fired = [];
@@ -98,7 +104,7 @@ export function inspect(table, cal, W = {}) {
 }
 
 // ── ③ 무게 · ⑤ 증명 (순수) ──────────────────────────────────────────────────
-// 문턱 위 · 채점된(xr) · 검사팀 기록(ip · pv ≥ 1) TEAM 줄 → 같은 코인 60분 안 재회의는 첫 번만 · w = −2~+2.5% 로 자른 xr
+// 문턱 위 · 채점된(xr) · 다인 감사 기록(ip · pv ≥ 1) TEAM 줄 → 같은 코인 60분 안 재회의는 첫 번만 · w = −2~+2.5% 로 자른 xr
 export function ipRows(list = [], filt = null, scored = true) {
   const rows = [];
   for (const p of list || []) {
@@ -110,7 +116,7 @@ export function ipRows(list = [], filt = null, scored = true) {
   rows.sort((a, b) => a.t - b.t || (a.m < b.m ? -1 : a.m > b.m ? 1 : 0));
   return clusterRows(rows, REPLAY.clusterMin);
 }
-// 검사관마다 '말했을 때 − 안 말했을 때' (쪽 부호 곱한 결과) 를 한국 날짜 칸별로 → m · se · B → 줄인 m̃ → 무게
+// 검사원마다 '말했을 때 − 안 말했을 때' (쪽 부호 곱한 결과) 를 한국 날짜 칸별로 → m · se · B → 줄인 m̃ → 무게
 export function inspWeights(list = preds(), filt = null) {
   const rows = ipRows(list, filt), out = {};
   for (const x of INSPECTORS) {
@@ -133,7 +139,7 @@ export { tTail, tCrit }; // (🧮 numbers.js 로 옮김 · 🗣 성적도 같이
 export const PROOF = { minN: 20, minDays: 8, p: 0.01, looks: 2, krw: 459, revDays: 14, revT: -1, revB: 3 };
 // 회의실이 사기로 함 = 기록 때 남긴 표시 ip.a (승우 매수 + 확신이 매수 직전 기준 이상 · 맛보기 폭 포함) — 확신이 모자라 어차피 안 살 승우 매수는 아님
 export const roomBuy = p => p?.ip?.a === 1;
-// 증명 묶음: 이 버전(pv) · 회의실 매수 · 채점된 문턱 위 → 검사팀 '안 사기'(N) = 거부 · '사기'(B) = 통과 · 🪝 대기(W)는 어느 쪽에도 안 넣음
+// 증명 묶음: 이 버전(pv) · 회의실 매수 · 채점된 문턱 위 → 다인 '안 사기'(N) = 거부 · '사기'(B) = 통과 · 🪝 대기(W)는 어느 쪽에도 안 넣음
 export function roomRows(list = [], pv = null, filt = null) {
   return ipRows(list, p => (pv == null || p.ip.pv === pv) && roomBuy(p) && (p.ip.v === 'N' || p.ip.v === 'B') && (!filt || filt(p)));
 }
@@ -192,7 +198,7 @@ function newPv(prev, cal, list, now, k, why) {
   histAdd(st, { at: now, k, pv: st.pv, why });
   return st;
 }
-// 지금 🧮 규칙과 맞춤: 규칙이 처음 생기거나 바뀌었으면 새 버전 (그림자부터) · 규칙이 없으면 null (검사관 조용) · list: 배열 또는 함수(필요할 때만 읽음)
+// 지금 🧮 규칙과 맞춤: 규칙이 처음 생기거나 바뀌었으면 새 버전 (그림자부터) · 규칙이 없으면 null (검사원 조용) · list: 배열 또는 함수(필요할 때만 읽음)
 export function inspSync(cal = loadCal(), list = preds, now = Date.now()) {
   if (!cal) return null;
   const st = inspState();
@@ -250,32 +256,109 @@ export function claimKo(r, side = 'con', n = 2) {
   return fs.map(f => `${ruleKo(f.rule)} (지금 ${f.v}${unit(f.rule.metric)}${f.rule.and && f.v2 != null ? ` · ${f.v2}${unit(f.rule.and.metric)}` : ''})`).join(' · ');
 }
 
+// ── 회의 하나의 감사 묶음 (v168) ──────────────────────────────────────────────
+//  회의 중 감사(inspPre · 승우 결재 전)와 기록(inspPrep)이 코인마다 '같은 판정 객체'를 씀 (회의에서 말한 판정 = 기록 = 매수 때 거부권)
+//  같은 snap(회의 자료)일 때만 이어 씀 · 기록 단계가 한 번 쓰고 버림 · 실패하면 null (예전처럼 기록 때 새로 검사)
+function meetBuild(self, snap, now, reOf) {
+  if (self.cfg?.inspectPanel === 'off') return null;
+  const cal = loadCal(), st = inspDaily(self.cfg, preds, now, cal);
+  if (!st || !cal || st.calPv !== cal.pv) return null;
+  const re = typeof reOf === 'function' ? reOf : m => self.reOf?.(m);
+  const memo = new Map();
+  const of = (b, re2 = null) => { // re2: 기록 단계의 '판 지 몇 분' (회의 중 감사가 안 본 코인만 · 본 코인은 그때 판정 그대로)
+    if (!b?.market) return null;
+    if (memo.has(b.market)) return memo.get(b.market);
+    let x = null;
+    try {
+      const pick = snap?.picks?.find(p => p.market === b.market);
+      if (pick) {
+        let btc15 = b.rk?.btc ?? null; if (btc15 == null) try { btc15 = self.btc15?.() ?? null; } catch { btc15 = null; }
+        let reMin = null; try { reMin = (typeof re2 === 'function' ? re2 : re)(b.market)?.re ?? null; } catch { reMin = null; }
+        x = inspRow(numTable(pick, { parts: b.parts || {}, btc15, btcK: snap?.market?.btcKimchi ?? null, reMin }), cal, st);
+      }
+    } catch { x = null; }
+    memo.set(b.market, x);
+    return x;
+  };
+  return { snap, cal, st, of };
+}
+// 🎲 표본 감사: 승우 결재 전에 거른 후보 4개 중 1개는 승우를 그대로 불러 판단만 기록 (절대 안 삼)
+//  회의 시각(snap.at)·코인으로 정함 (같은 회의·코인이면 늘 같은 답 · 결과·점수와 무관 → 표본이 치우치지 않음)
+export const AUDIT = { every: 4 };
+export function auditPick(at, market) {
+  let h = 0x811c9dc5;
+  for (const ch of `${at ?? ''}|${market ?? ''}`) { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h % AUDIT.every === 0;
+}
+// 다인 말 한 줄: 검사원 4명 표 (무게 × 세기) → 판정
+const voteKo = r => INSPECTORS.map(x => { const b = (r?.by || []).find(y => y.id === x.id); const v = b ? rnd(b.w * b.S, 2) : 0; return v > 0 ? `${x.ico} ${x.side === 'pro' ? '사기' : '안 사기'} ${v}` : `${x.ico} —`; }).join(' · ');
+const VERD = { B: '통과', N: '안 사기', W: '🪝 대기' };
+
 // ── 엔진 메서드 (Object.assign(Engine.prototype, …)) · 어떤 오류도 회의·매매로 안 던짐 ──
 export const methods = {
+  // 🔍 감사관 다인 · 회의 중 감사 (judge 가 ctx.insp 로 부름: 리스크 팀 다음 · 승우 결재 전 · 코드 0원)
+  //  o: { px 지금 가격, stop 성안 손절가 } (🪝 대기 깊이를 승우에게 알려 줄 때만)
+  //  돌려줌: null (⚙ 끔 · 🧮 규칙 전 · 검사 못 함 → 조용 · 예전 그대로) | { ip, r, live, act, audit, line, aceLine, note }
+  //   live = 매수 직전 거부권(inspVeto)과 같은 조건: ⚙ 자동 · ⚡스캘핑 · 증명된(실전) 같은 버전 → 아니면 그림자 (말만 하고 아무 AI에도 안 보임)
+  //   act = 'B' 통과 · 'W' 🪝 대기 (canWait 일 때만) · 'N' 안 사기 (🪝 대기를 못 걸면 매수 직전처럼 안 사기)
+  //   audit = 🎲 표본 감사 (act N 일 때 승우를 기록용으로만 부름) · aceLine = 승우 지시문(user)에 붙일 한 줄 (live 이고 B·W 일 때만)
+  inspPre(b, snap, o = {}, now = Date.now()) {
+    try {
+      if (this.cfg?.inspectPanel === 'off' || !b?.market) return null;
+      let m = this.inspM;
+      if (!m || m.snap !== snap) { let ro = null; try { ro = this.reMemo?.(now) ?? null; } catch { ro = null; } m = meetBuild(this, snap, now, ro) || { snap, none: 1, of: () => null }; this.inspM = m; }
+      const x = m.of(b);
+      if (!x) return null;
+      const ip = x.ip, st = inspState();
+      const live = inspLive(this.cfg) && !!st && st.mode === 'live' && st.pv === ip.pv;
+      let canWait = false; try { canWait = !!((this.autoOn || this.scalpAuto) && isScalp(this.cfg) && !this.heldOf?.(b.market) && this.cfg.mode !== 'hand'); } catch { canWait = false; }
+      const act = ip.v === 'B' ? 'B' : ip.v === 'W' && canWait ? 'W' : 'N';
+      const audit = live && act === 'N' && auditPick(snap?.at, b.market);
+      const name = b.name || snap?.picks?.find(p => p.market === b.market)?.name || b.market;
+      const con = claimKo(x.r), pro = claimKo(x.r, 'pro');
+      let dd = null;
+      if (live && act === 'W') {
+        const sp = o?.px > 0 && o?.stop > 0 && o.stop < o.px ? (1 - o.stop / o.px) * 100 : +b.plan?.sp;
+        let f = CHASE.f0; try { f = chaseTune(chaseLog()).f ?? CHASE.f0; } catch { f = CHASE.f0; }
+        if (sp > 0) dd = chaseDepth(f, sp);
+      }
+      const tail = !live ? ' (그림자: 기록만)'
+        : act === 'N' ? ` · 승우 결재 전에 거름${ip.v === 'W' ? ' (🪝 대기를 못 걸어 안 사기)' : ''}${audit ? ' · 🎲 표본 감사: 승우 판단만 기록하고 안 삼' : ' · 승우 안 부름 (AI 0원)'}`
+        : ' · 승우에게 전함';
+      const line = `🔍 ${name} 감사: ${voteKo(x.r)} → ${live ? VERD[act] : VERD[ip.v]}${tail}`;
+      const aceLine = !live || act === 'N' ? '' : act === 'B' ? `🔍 감사관 다인: 통과 (사기 ${ip.P} vs 안 사기 ${ip.C})`
+        : `🔍 감사관 다인: 바로 사지 말고 ${dd != null ? `약 ${dd}% ` : '조금 '}아래 🪝 대기 (주장 ${con || '—'})`;
+      const note = { summary: line, sections: [{ h: `${name} 감사 (사기 ${ip.P} vs 안 사기 ${ip.C})`, items: [
+        ...INSPECTORS.map(i => { const y = (x.r?.by || []).find(z => z.id === i.id); return { t: `${i.ico} ${i.ko} (${i.side === 'pro' ? '사기 쪽' : '안 사기 쪽'})`, sub: y?.fired?.length ? `세기 ${y.S} × 무게 ${y.w}` : '말 안 함', body: y?.fired?.length ? y.fired.slice(0, 2).map(f => ruleKo(f.rule)).join(' · ') : '' }; }),
+        { t: live ? '✓ 실전 (증명됨)' : '👻 그림자 (기록만 · 회의·승우에게 안 알림)', body: [pro && `사기 쪽: ${pro}`, con && `안 사기 쪽: ${con}`].filter(Boolean).join(' / ') },
+      ] }] };
+      return { ip, r: x.r, live, act, audit, line, aceLine, note };
+    } catch { return null; }
+  },
   // 회의 기록 직전 한 번: 하루 확인 + 줄마다 검사할 함수 (b → { ip } 또는 {}) · 같은 코인 회의 결과(res·others·extras)에 r.ip · r.ipd 를 붙임
   //  회의실 매수 표시 a:1 = 승우 매수이고 확신이 매수 직전(propose)과 같은 기준(⭐ 완화 · 🧪 맛보기 폭 포함) 이상 — 확신이 모자라 어차피 안 살 것은 아님
-  //  reOf: 기록 단계에서 한 번 읽은 거래 일지로 '판 지 몇 분'을 주는 함수 (없으면 엔진 reOf)
+  //  승우 결재 전에 거른 후보(reason 'insp'): 🎲 표본 감사로 판단이 있으면 au:1 (a 는 그 판단대로) · 없으면 x:1 (회의실 매수를 모름 → 증명·비교에서 빠짐)
+  //  reOf: 기록 단계에서 한 번 읽은 거래 일지로 '판 지 몇 분'을 주는 함수 (없으면 엔진 reOf) · 회의 중 감사 묶음이 있으면 그 판정 객체를 그대로 씀
   inspPrep(res, snap, now = Date.now(), reOf = null) {
     const none = () => ({});
     try {
+      const m0 = this.inspM; this.inspM = null; // 회의 중 감사 묶음은 이 기록에서 한 번 쓰고 버림
       if (this.cfg?.inspectPanel === 'off') return none;
-      const cal = loadCal(), st = inspDaily(this.cfg, preds, now, cal);
-      if (!st || !cal || st.calPv !== cal.pv) return none;
+      const m = m0 && !m0.none && snap && m0.snap === snap ? m0 : meetBuild(this, snap, now, reOf);
+      if (!m) return none;
       const rs = [res, ...(res?.others || []), ...(res?.extras || [])].filter(r => r?.market);
       let nc = null; try { nc = +this.needConf?.(); } catch { nc = null; }
       const band = +this.cfg?.probeBand > 0 ? +this.cfg.probeBand : 0;
       const willBuy = r => { if (r.ace?.decision !== 'BUY') return false; const c = +r.ace.confidence; return r.forceProbe || !fin(nc) || !fin(c) || c >= nc - (r.strong ? STRONG.confRelief : 0) - band; };
       const buy = new Set(rs.filter(willBuy).map(r => r.market));
-      const re = typeof reOf === 'function' ? reOf : m => this.reOf?.(m);
+      const cut = new Map(rs.filter(r => r.reason === 'insp').map(r => [r.market, !!r.ace]));
       return b => {
         try {
-          const pick = snap?.picks?.find(p => p.market === b.market);
-          if (!pick) return {};
-          let btc15 = b.rk?.btc ?? null; if (btc15 == null) try { btc15 = this.btc15?.() ?? null; } catch { btc15 = null; }
-          let reMin = null; try { reMin = re(b.market)?.re ?? null; } catch { reMin = null; }
-          const x = inspRow(numTable(pick, { parts: b.parts || {}, btc15, btcK: snap?.market?.btcKimchi ?? null, reMin }), cal, st);
+          const x = m.of(b, reOf);
           if (!x) return {};
-          const ip = { ...x.ip, ...(buy.has(b.market) ? { a: 1 } : {}) };
+          const ip = x.ip;
+          if (buy.has(b.market)) ip.a = 1;
+          if (cut.has(b.market)) { if (cut.get(b.market)) ip.au = 1; else ip.x = 1; }
           for (const r of rs) if (r.market === b.market) { r.ip = ip; r.ipd = x.r; }
           return { ip };
         } catch { return {}; }
@@ -293,7 +376,7 @@ export const methods = {
     } catch { return null; }
   },
   inspNo(res) {
-    try { const c = claimKo(res?.ipd); this.ui.say('ZEN', `🔍 검사팀: 안 사기 (주장 ${c || res?.ip?.f?.join(', ') || '—'}) · ${res?.name || ''}은 회의실이 사기로 했지만 이번엔 안 삽니다 (사기 ${res?.ip?.P ?? 0} vs 안 사기 ${res?.ip?.C ?? 0}).`); } catch { /* 말풍선 실패해도 안 삼 */ }
+    try { const c = claimKo(res?.ipd); this.ui.say('INSP', `🔍 감사: 안 사기 (주장 ${c || res?.ip?.f?.join(', ') || '—'}) · ${res?.name || ''}은 회의실이 사기로 했지만 이번엔 안 삽니다 (사기 ${res?.ip?.P ?? 0} vs 안 사기 ${res?.ip?.C ?? 0}).`); } catch { /* 말풍선 실패해도 안 삼 */ }
     try { return this.noAgain(res.pick, 'insp'); } catch { return 'insp'; }
   },
   // 🪝 대기: 이미 만든 매수(pending)를 🪝 추격 대기와 같은 방식으로 (손절 폭 × 깊이 · 5분 · 🔬 부검 눌림과 겹치면 깊은 값 하나) · 짝 기록(🪝 깊이 조정용)은 안 남김
@@ -306,7 +389,7 @@ export const methods = {
       p.dip = { since: now, d: dd, px, until: now + CHASE.waitMin * 60e3, chase: 1, f, ip: 1, ...(autDip ? { aut: autDip } : {}) };
       this.save();
       const c = claimKo(res?.ipd);
-      this.ui.say('ZEN', `🔍 검사팀: 🪝 대기 (주장 ${c || '—'}) · ${res.name} 바로 안 사고 ${dd}% 아래 ${(+px.toPrecision(6)).toLocaleString()}원에 오면 삽니다 (${CHASE.waitMin}분 · 위로 돌파 대기는 안 해요).`);
+      this.ui.say('INSP', `🔍 감사: 🪝 대기 (주장 ${c || '—'}) · ${res.name} 바로 안 사고 ${dd}% 아래 ${(+px.toPrecision(6)).toLocaleString()}원에 오면 삽니다 (${CHASE.waitMin}분 · 위로 돌파 대기는 안 해요).`);
       return true;
     } catch { return false; }
   },
@@ -328,7 +411,7 @@ export function inspKit(cfg = {}, list = preds(), now = Date.now()) {
   return [state, `v${st.pv} · 거부 ${g.n}/${PROOF.minN}건 · 비교한 날 ${g.B}/${PROOF.minDays}일 · t ${g.t ?? '—'}`];
 }
 
-// ── 기록 탭 카드 '🔍 검사팀 (코드 · 0원)' ────────────────────────────────────
+// ── 기록 탭 카드 '🔍 감사관 다인 (코드 · 0원)' ────────────────────────────────────
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const cls = v => (v > 0 ? 'up' : v < 0 ? 'dn' : '');
 const sg = v => (v == null ? '—' : `${v > 0 ? '+' : ''}${v}`);
@@ -339,18 +422,18 @@ const idKo = (cal, id) => { const r = ruleOf(cal, id); return r ? `${r.side === 
 // list: 예측 기록 · cfg: 설정 · msg: '다시 맞추기' 뒤 한 줄
 export function inspCard(list = preds(), cfg = {}, now = Date.now(), msg = '') {
   const off = cfg?.inspectPanel === 'off', note = msg ? `<p class="note">${esc(msg)}</p>` : '';
-  const who = `<table class="sb"><tr><th>검사관</th><th>쪽</th><th>묻는 것</th></tr>${INSPECTORS.map(x => `<tr><td>${x.ico} ${esc(x.ko)}</td><td>${x.side === 'pro' ? '사기' : '안 사기'}</td><td>${esc(x.ask)}</td></tr>`).join('')}</table>`
-    + `<p class="note">검사관은 자기 숫자(🧮 숫자표 일부 · 직원 점수 포함)만 봐요. 점수판 합계·문턱·다른 검사관·뉴스 글·시장 분위기는 안 봐요. 말은 🧮 고정 규칙이 지금 숫자에서 맞을 때만 하고, 숫자는 코드가 다시 확인해요 (AI 0원).</p>`;
+  const who = `<table class="sb"><tr><th>검사원</th><th>쪽</th><th>묻는 것</th></tr>${INSPECTORS.map(x => `<tr><td>${x.ico} ${esc(x.ko)}</td><td>${x.side === 'pro' ? '사기' : '안 사기'}</td><td>${esc(x.ask)}</td></tr>`).join('')}</table>`
+    + `<p class="note">감사관 다인 = 검사원 4명을 합친 직원 (코드 · AI 0원). 검사원은 자기 숫자(🧮 숫자표 일부 · 직원 점수 포함)만 봐요. 점수판 합계·문턱·다른 검사원·뉴스 글·시장 분위기는 안 봐요. 말은 🧮 고정 규칙이 지금 숫자에서 맞을 때만 하고, 숫자는 코드가 다시 확인해요. 증명 전엔 리스크 팀 다음에 말만 하고(👻 그림자), 증명되면 승우 결재 전에 감사해요: '안 사기'면 승우를 안 부르고, '사기'·'🪝 대기'는 승우에게 한 줄로 알려요.</p>`;
   if (off) return `<p><b>⚙ 꺼짐</b> · 검사도 기록도 안 해요 (예전 그대로).</p>${who}${note}`;
   const c = numCalNow(list, now), cal = c.cal;
-  if (!cal) return `<p><b>기록 모으는 중</b> · 🧮 규칙이 생기면 (문턱 위 후보 ${c.nAbove}/${c.need}건) 검사관 4명이 말하기 시작해요. 그 전엔 조용해요.</p>${who}${note}`;
+  if (!cal) return `<p><b>기록 모으는 중</b> · 🧮 규칙이 생기면 (문턱 위 후보 ${c.nAbove}/${c.need}건) 검사원 4명이 말하기 시작해요. 그 전엔 조용해요.</p>${who}${note}`;
   const st = inspSync(cal, list, now) || {};
   const cur = ipRows(list, p => p.ip.pv === st.pv, false), next = inspWeights(list), krw = krwPerPct(cfg);
   // 상태
   const days = st.at ? Math.max(1, Math.round((now - st.at) / 86400e3)) : 0;
   const state = st.mode === 'live' ? `✓ 실전 거부권 (${st.since ? kst(st.since) : ''}부터)${!inspLive(cfg) ? (cfg?.inspectPanel === 'shadow' ? ' · ⚙ 그림자라 실제로는 안 막음' : ' · ⚡스캘핑에서만 막음') : ''}` : `👻 그림자 ${days}일째${st.rev ? ` (${kst(st.rev)} 되돌림 뒤 다시 증명 중)` : ''}`;
-  const head = `<p><b>${esc(state)}</b> · v${st.pv} (${st.at ? kst(st.at) : '—'} 시작 · 🧮 규칙 v${cal.pv} ${cal.rules.length}개)<br><small class="muted">다음 확인: 한국 날짜가 바뀐 뒤 첫 회의 · ${st.mode === 'live' ? `최근 ${PROOF.revDays}일 실전에서 거부한 거래가 통과시킨 거래보다 나았거나, 거부한 거래를 샀으면 벌었을 때(t ≤ ${PROOF.revT}) 그림자로 되돌려요` : `거부 ${PROOF.minN}건·비교한 날 ${PROOF.minDays}일을 넘고, 거부한 거래가 통과시킨 거래보다 확실히 나쁘기를 ${PROOF.looks}번 연속이면 실전`}. 검사팀은 회의실이 사기로 한 것을 막기만 하고, 더 사는 일은 없어요.</small></p>`;
-  // 검사관 표
+  const head = `<p><b>${esc(state)}</b> · v${st.pv} (${st.at ? kst(st.at) : '—'} 시작 · 🧮 규칙 v${cal.pv} ${cal.rules.length}개)<br><small class="muted">다음 확인: 한국 날짜가 바뀐 뒤 첫 회의 · ${st.mode === 'live' ? `최근 ${PROOF.revDays}일 실전에서 거부한 거래가 통과시킨 거래보다 나았거나, 거부한 거래를 샀으면 벌었을 때(t ≤ ${PROOF.revT}) 그림자로 되돌려요` : `거부 ${PROOF.minN}건·비교한 날 ${PROOF.minDays}일을 넘고, 거부한 거래가 통과시킨 거래보다 확실히 나쁘기를 ${PROOF.looks}번 연속이면 실전`}. 다인은 회의실이 살 것을 막기만 하고, 더 사게 하는 일은 없어요 (승우 결재 전에 거르면 다음 후보·⭐ 추가 심사도 안 해요).</small></p>`;
+  // 검사원 표
   const rate = x => (cur.length ? Math.round(cur.filter(r => String(r.p.ip.i || '').includes(x.code)).length / cur.length * 100) : null);
   const hot = [];
   const rows = INSPECTORS.map(x => {
@@ -359,7 +442,7 @@ export function inspCard(list = preds(), cfg = {}, now = Date.now(), msg = '') {
     const sk = nx.B ? `${sg(nx.mt)}%p${nx.se != null ? ` (±${nx.se})` : ''} · ${nx.B}일` : '—';
     return `<tr><td>${x.ico} ${esc(x.ko)}</td><td>${rt == null ? '—' : `${rt}%`}</td><td>×${wOf(st.w, x.id)}</td><td class="${cls(nx.mt)}">${esc(sk)}</td><td>×${nx.w ?? 1}</td></tr>`;
   }).join('');
-  const tbl = `<table class="sb"><tr><th>검사관</th><th>발언율</th><th>무게</th><th>실력 (말했을 때 − 안 했을 때)</th><th>다음 무게</th></tr>${rows}</table>`
+  const tbl = `<table class="sb"><tr><th>검사원</th><th>발언율</th><th>무게</th><th>실력 (말했을 때 − 안 했을 때)</th><th>다음 무게</th></tr>${rows}</table>`
     + `<p class="note">발언율 = 이 버전 문턱 위 후보 ${cur.length}건 중 말한 비율. 실력 = 말했을 때 − 안 말했을 때 결과 차이 (사기 쪽은 +가 좋고, 안 사기 쪽은 손해를 더 잘 집을수록 +) · 날짜마다 잰 차이의 평균을 날짜 수가 적으면 작게 줄인 값이에요 (괄호 ± = 흔들림 폭). 무게는 버전이 바뀔 때만 '다음 무게'로 바뀌어요 (지금은 정보만).</p>`
     + (hot.length ? `<p class="note">⚠ ${esc(hot.join(' · '))}: 90% 넘게 말해서 후보를 잘 못 가려요.</p>` : '');
   // 오늘
@@ -367,15 +450,18 @@ export function inspCard(list = preds(), cfg = {}, now = Date.now(), msg = '') {
   const up = td.filter(p => fin(p.total) && fin(p.need) && p.total >= p.need), cnt = (a, v) => a.filter(p => p.ip.v === v).length;
   const todayH = `<p>오늘 문턱 위 ${up.length}건: 사기 ${cnt(up, 'B')} · 안 사기 ${cnt(up, 'N')} · 🪝 대기 ${cnt(up, 'W')}<br><small class="muted">문턱 아래까지 전체 ${td.length}건 (사기 ${cnt(td, 'B')} · 안 사기 ${cnt(td, 'N')} · 🪝 대기 ${cnt(td, 'W')})</small></p>`;
   // 회의실과 비교 (이 버전 문턱 위)
-  const rb = cur.filter(r => roomBuy(r.p)), agree = cur.filter(r => roomBuy(r.p) === (r.p.ip.v === 'B')).length;
-  const roomH = `<p>회의실과 같은 결론 ${cur.length ? Math.round(agree / cur.length * 100) : '—'}% (${cur.length}건) · 회의실이 살 ${rb.length}건 중 검사팀 안 사기 ${rb.filter(r => r.p.ip.v === 'N').length}건 · 🪝 대기 ${rb.filter(r => r.p.ip.v === 'W').length}건</p>`;
+  // 승우 결재 전에 걸러 회의실 판단을 모르는 줄(ip.x)은 '같은 결론' 비교에서 뺌 (🎲 표본 감사 줄은 판단이 있어 넣음)
+  const known = cur.filter(r => r.p.ip.x !== 1), rb = known.filter(r => roomBuy(r.p)), agree = known.filter(r => roomBuy(r.p) === (r.p.ip.v === 'B')).length;
+  const pre = cur.filter(r => r.p.ip.x === 1 || r.p.ip.au === 1), au = pre.filter(r => r.p.ip.au === 1).length;
+  const roomH = `<p>회의실과 같은 결론 ${known.length ? Math.round(agree / known.length * 100) : '—'}% (${known.length}건) · 회의실이 살 ${rb.length}건 중 다인 안 사기 ${rb.filter(r => r.p.ip.v === 'N').length}건 · 🪝 대기 ${rb.filter(r => r.p.ip.v === 'W').length}건</p>`
+    + (pre.length ? `<p class="note">승우 결재 전에 거른 후보 ${pre.length}건 (🎲 표본 감사 ${au}건: 승우 판단만 기록하고 안 삼 · 나머지는 승우를 안 불러 AI를 아낌). 증명·되돌리기는 회의실 판단을 아는 줄만 써요.</p>` : '');
   // 증명 (회의실이 살 후보 안에서: 막은 것 vs 통과시킨 것)
   const g = proofStats(roomRows(list, st.pv), krw), ok = (b, t) => `${b ? '✓' : '✗'} ${t}`;
   const proofH = `<div class="grid3"><div><span>거부한 거래</span><b>${g.n}/${PROOF.minN}</b><span>비교한 날 ${g.B}/${PROOF.minDays}일</span></div>`
     + `<div><span>거부 − 통과 (실력)</span><b class="${cls(g.day)}">${g.day == null ? '—' : `${sg(g.day)}%p`}</b><span>t ${g.t ?? '—'} · 기준 ${g.crit ?? '—'}</span></div>`
     + `<div><span>거부해서 아낀 몫</span><b class="${cls(g.mean)}">${g.mean == null ? '—' : `${sg(g.mean)}%p`}</b><span>${g.krw == null ? '—' : `≈ ${sg(g.krw)}원/건`}</span></div></div>`
     + `<p class="note">${esc([ok(g.h1 > 0 && g.h2 > 0, `실력 앞·뒤 절반 ${sg(g.h1)} · ${sg(g.h2)}`), ok(g.raw > 0, `안 자른 값 실력 ${sg(g.raw)}`), ok(g.mean > 0 && g.rawS > 0, '거부한 거래 평균 손해'), `연속 통과 ${st.mode === 'live' ? PROOF.looks : st.looks || 0}/${PROOF.looks}`].join(' · '))}<br>`
-    + `회의실(승우)이 확신 기준까지 넘어 실제로 살 후보만 봐요. 그 안에서 검사팀이 '안 사기'로 거부한 거래와 '사기'로 통과시킨 거래(${g.nP}건)를 "규칙대로 팔았으면"(비용 뺌)으로 비교해요. `
+    + `회의실(승우)이 확신 기준까지 넘어 실제로 살 후보만 봐요. 그 안에서 다인이 '안 사기'로 거부한 거래와 '사기'로 통과시킨 거래(${g.nP}건)를 "규칙대로 팔았으면"(비용 뺌)으로 비교해요. `
     + `실력 = 거부한 거래가 통과시킨 거래보다 얼마나 나빴나 (같은 날끼리 비교 · +면 나쁜 걸 골라 거부함). 회의실 매수가 다 지는 날엔 아무거나 거부해도 '아낀 몫'이 + 로 나와서, 아낀 몫만으로는 실력이 증명되지 않아요. `
     + `그래서 실력이 기준을 넘고(날짜가 적을수록 기준이 높음) 거부한 거래도 평균 손해여야 실전에 써요. 1%p ≈ ${krw.toLocaleString()}원 (같은 모드 최근 거래 크기). 🪝 대기는 어느 쪽에도 안 셈 (실전에서도 눌림에 오면 사니까). 이 버전(v${st.pv}) 기록만 셈.</p>`;
   const live = st.mode === 'live' ? (() => { const rv = revertStats(list, st, now); return `<p class="note">실전 최근 ${PROOF.revDays}일: 거부 ${rv.n}건 · 실력(거부 − 통과) ${sg(rv.day)}%p (t ${rv.t ?? '—'} · ${rv.B}일) · 거부해서 아낀 몫 날짜 평균 ${sg(rv.lvDay)}%p (t ${rv.lvT ?? '—'}). 둘 중 하나라도 평균 < 0 이고 t ≤ ${PROOF.revT} 이면 그림자로 되돌려요.</p>`; })() : '';
@@ -383,15 +469,15 @@ export function inspCard(list = preds(), cfg = {}, now = Date.now(), msg = '') {
   const pool = ipRows(list, null, false), grpB = pool.filter(r => r.p.ip.v === 'B'), grpN = pool.filter(r => r.p.ip.v !== 'B');
   const av = (a, k) => { const v = a.map(r => +r.p.parts?.[k]).filter(fin); return v.length ? r2(mean(v)) : null; };
   const used = {}; for (const r of pool) for (const id of r.p.ip.f || []) if (id.startsWith('sc_')) { const k = id.replace(/^sc_|_(hi|lo)$/g, ''); used[k] = (used[k] || 0) + 1; }
-  const staffT = `<table class="sb"><tr><th>직원</th><th>검사팀 사기 후보</th><th>안 사기·대기 후보</th><th>주장에 씀</th></tr>${STAFF.map(k => `<tr><td>${esc(staffKo(k))}</td><td>${sg(av(grpB, k))}</td><td>${sg(av(grpN, k))}</td><td>${used[k] || 0}번</td></tr>`).join('')}</table>`;
+  const staffT = `<table class="sb"><tr><th>직원</th><th>다인 사기 후보</th><th>안 사기·대기 후보</th><th>주장에 씀</th></tr>${STAFF.map(k => `<tr><td>${esc(staffKo(k))}</td><td>${sg(av(grpB, k))}</td><td>${sg(av(grpN, k))}</td><td>${used[k] || 0}번</td></tr>`).join('')}</table>`;
   const recent = pool.slice(-5).reverse().map(r => {
     const pt = STAFF.filter(k => fin(+r.p.parts?.[k]) && +r.p.parts[k] !== 0).map(k => `${staffKo(k)} ${sg(+r.p.parts[k])}`).join(' · ') || '직원 점수 0';
     const cl = (r.p.ip.f || []).slice(0, 2).map(id => idKo(cal, id)).join(' / ');
     return `<div class="row"><span>${esc(kst(r.t))} ${esc(String(r.m).replace(/^KRW-/, ''))} · <b>${esc(VERDICT_KO[r.p.ip.v] || r.p.ip.v)}</b> (사기 ${r.p.ip.P} vs 안 사기 ${r.p.ip.C})${roomBuy(r.p) ? ' · 회의실 매수' : ''}</span><small>👥 ${esc(pt)}${cl ? `<br>🔍 ${esc(cl)}` : ''}${fin(r.p.xr) ? ` · 결과 ${sg(r.p.xr)}%` : ''}</small></div>`;
   }).join('');
-  const staffH = `<h3>👥 직원 분석과 같이 보기</h3><p class="note">검사관도 직원 점수(민재·재윤·기찬·헌재·영민·하준 · 민재 코드 · 후보 품질)를 숫자 하나로 봐요 (예: 🏔 은 차트·분위기 점수가 높은데 이미 오른 것, 🎭 은 수급·체결·뉴스 점수가 높은데 돈이 안 따라온 것). 문턱 위 후보 ${pool.length}건에서 검사팀 판정별 직원 평균 점수 ('주장에 씀' = 후보마다 센 규칙 ${INSP.fTop}개 안에 그 직원 점수 규칙이 든 횟수):</p>${staffT}${recent ? `<h3>최근 문턱 위 후보</h3>${recent}` : ''}`;
+  const staffH = `<h3>👥 직원 분석과 같이 보기</h3><p class="note">검사원도 직원 점수(민재·재윤·기찬·헌재·영민·하준 · 민재 코드 · 후보 품질)를 숫자 하나로 봐요 (예: 🏔 은 차트·분위기 점수가 높은데 이미 오른 것, 🎭 은 수급·체결·뉴스 점수가 높은데 돈이 안 따라온 것). 문턱 위 후보 ${pool.length}건에서 다인 판정별 직원 평균 점수 ('주장에 씀' = 후보마다 센 규칙 ${INSP.fTop}개 안에 그 직원 점수 규칙이 든 횟수):</p>${staffT}${recent ? `<h3>최근 문턱 위 후보</h3>${recent}` : ''}`;
   const hist = (st.hist || []).slice(0, 5).map(h => `<div class="row"><span>${esc(kst(h.at))} v${h.pv}</span><small>${esc(h.why || h.k)}</small></div>`).join('');
-  return head + who + `<h3>검사관 4명</h3>${tbl}<h3>오늘</h3>${todayH}${roomH}<h3>거부권 증명 (v${st.pv})</h3>${proofH}${live}${staffH}`
+  return head + who + `<h3>검사원 4명</h3>${tbl}<h3>오늘</h3>${todayH}${roomH}<h3>거부권 증명 (v${st.pv})</h3>${proofH}${live}${staffH}`
     + (hist ? `<h3>바뀐 기록</h3>${hist}` : '')
     + `<div class="btnrow"><button type="button" id="insp-recal">🔍 다시 맞추기</button></div><p class="note">다시 맞추기 = 🧮 규칙을 지금 기록으로 다시 맞추고(모자라면 그대로) 무게도 새로 → 새 버전으로 그림자부터 다시 증명해요.</p>${note}`;
 }

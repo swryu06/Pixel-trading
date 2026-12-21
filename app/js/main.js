@@ -45,7 +45,7 @@ import { FAST, fastLog, fastStats, fastGate } from './fastlane.js'; // ⚡ 빠�
 import { surgeStats, tagKo, CAT, SD, sdDrops } from './surgediag.js'; // 🎯 놓친 급등 진단 (측정만)
 import { taroPromoNow, taroCard } from './taropromo.js'; // 📈 민재 코드 승격 카드
 import { numCard, recalibrate } from './numbers.js'; // 🧮 숫자 재검사 카드 (읽기만)
-import { inspCard, inspRecal } from './inspect.js'; // 🔍 코드 검사팀 카드
+import { inspCard, inspRecal } from './inspect.js'; // 🔍 감사관 다인 카드
 import { newNumsCard } from './newnums.js'; // 📊 새 숫자 카드 (읽기만)
 import { themeCard } from './themelane.js'; // 🧩 테마 동반 상승 카드
 import { ubCard } from './upticks.js'; // 🧾 업비트 체결 쏠림 (🚧 카드 업비트 칸)
@@ -83,7 +83,7 @@ function beep(notes, vol = 0.06) {
   } catch { /* 소리 없이 진행 */ }
 }
 // 직원마다 목소리 높이가 다른 '삐삐삐' 말소리
-const VOICE = { SIM: 1047, LEVI: 698, NOVA: 880, TARO: 660, DIANA: 990, VIBE: 740, BULL: 392, BEAR: 330, ZEN: 523, BLITZ: 784, GUARD: 440, ACE: 494, CHIEF: 932 };
+const VOICE = { SIM: 1047, LEVI: 698, NOVA: 880, TARO: 660, DIANA: 990, VIBE: 740, BULL: 392, BEAR: 330, ZEN: 523, BLITZ: 784, GUARD: 440, ACE: 494, CHIEF: 932, INSP: 587 };
 const talkSfx = who => { const f = VOICE[who] || 600; beep([[f, .04], [f * 1.12, .04], [f, .05]], 0.025); };
 const SFX = { paper: [[1568, .02], [1319, .02], [1047, .03]], work: [[523, .05], [784, .05]], open: [[988, .04], [1319, .06]], close: [[1319, .04], [988, .05]], tap: [[1175, .03]], alert: [[880, .1], [660, .1], [880, .1], [660, .1]], buy: [[523, .08], [659, .08], [784, .12]], win: [[523, .08], [659, .08], [784, .08], [1047, .2]], lose: [[392, .15], [330, .15], [262, .3]] };
 
@@ -123,7 +123,7 @@ const WORK = {
   VIBE: '🗣 시장 분위기·커뮤니티 심리 보는 중', LEVI: '📊 펀딩비·미결제약정 보는 중', BULL: '🐂 살 이유 정리하는 중', BEAR: '🐻 사면 안 될 이유 찾는 중', ZEN: '⚖ 토론 심판 보는 중',
   BLITZ: '⚡ 손절·목표가 계산 중', GUARD: '🛡 위험 검토 중', ACE: '👑 최종 판단 중', WATCH: '📡 팔지 말지 정하는 중',
   TAPE: '🧾 체결·호가창 보는 중', AGGR: '🔥 크게 들어갈 이유 찾는 중', NEUT: '⚖ 기회와 위험 저울질 중', CONS: '🧊 실패할 경로 찾는 중',
-  CHIEF: '🧑‍💼 일일 보고 쓰는 중',
+  CHIEF: '🧑‍💼 일일 보고 쓰는 중', INSP: '🔍 검사원 4명 표 모으는 중',
 };
 // 직원별 조사 노트 (말풍선을 누르면 보임)
 const notes = S.load('notes', {});
@@ -468,7 +468,7 @@ function render(e = engine) {
 }
 
 // ── 직원 카드 (사무실 아래, 옆으로 넘김). 누르면 그 직원의 최근 판단
-const CREW = ['SIM', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'TAPE', 'BULL', 'BEAR', 'ZEN', 'BLITZ', 'AGGR', 'NEUT', 'CONS', 'WATCH', 'ACE', 'CHIEF'];
+const CREW = ['SIM', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'TAPE', 'BULL', 'BEAR', 'ZEN', 'BLITZ', 'AGGR', 'NEUT', 'CONS', 'WATCH', 'INSP', 'ACE', 'CHIEF']; // 🔍 다인(감사관) 다음 승우
 const CREW_ST = { work: ['일하는 중', 'work'], talk: ['토론 중', 'talk'], walk: ['이동 중', 'walk'], idle: ['대기', 'idle'] };
 let crewAt = 0, crewCost = {}, crewLv = {};
 function renderCrew() {
@@ -486,7 +486,7 @@ function renderCrew() {
     const st = b.querySelector('.st'); if (st.textContent !== label) { st.textContent = label; st.className = 'st s-' + cls; }
     const what = s === 'work' ? (WORK[k] || '').replace(/^\S+\s/, '') : s === 'walk' ? (p.atMeet ? '회의실로 가는 중' : '자리로 돌아가는 중') : p.atMeet ? '회의실' : '자리에서 대기';
     b.querySelector('.what').textContent = what;
-    b.querySelector('.cost').textContent = `오늘 AI ${won(Math.round(crewCost[k] || 0))}원`;
+    b.querySelector('.cost').textContent = k === 'INSP' ? '코드 · AI 0원' : `오늘 AI ${won(Math.round(crewCost[k] || 0))}원`; // 🔍 다인은 코드 직원
     const lv = crewLv[k]; b.querySelector('.lvl').textContent = lv ? `${lv.title}${'★'.repeat(Math.max(0, lv.lv - 1))} · 적중 ${lv.hit ?? '—'}%` : '';
   }
 }
@@ -806,9 +806,9 @@ function renderTaroPromo() { const el = $('#taropromo'); if (el) el.innerHTML = 
 // 🧮 숫자 재검사 카드 (기록 탭): 기록이 그대로면 다시 안 셈(캐시) · 실패해도 다른 카드는 그대로
 let numMsg = '';
 function renderNum() { const el = $('#numcard'); if (!el) return; try { el.innerHTML = numCard(J.preds(), Date.now(), numMsg); } catch (e) { el.innerHTML = `<p class="empty">숫자 재검사를 못 그렸어요: ${esc(e.message)}</p>`; } }
-// 🔍 코드 검사팀 카드 (기록 탭): 실패해도 다른 카드는 그대로
+// 🔍 감사관 다인 카드 (기록 탭): 실패해도 다른 카드는 그대로
 let inspMsg = '';
-function renderInsp() { const el = $('#inspcard'); if (!el) return; try { el.innerHTML = inspCard(J.preds(), engine.cfg, Date.now(), inspMsg); } catch (e) { el.innerHTML = `<p class="empty">검사팀 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
+function renderInsp() { const el = $('#inspcard'); if (!el) return; try { el.innerHTML = inspCard(J.preds(), engine.cfg, Date.now(), inspMsg); } catch (e) { el.innerHTML = `<p class="empty">감사관 다인 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
 // 📊 새 숫자 카드 (기록 탭 · 읽기만): 실패해도 다른 카드는 그대로
 function renderNums2() { const el = $('#nums2card'); if (!el) return; try { el.innerHTML = newNumsCard(engine.cfg, J.preds(), Date.now()); } catch (e) { el.innerHTML = `<p class="empty">새 숫자 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
 // 🔍 구조 매수 · 🩳 그림자 숏 카드 (기록 탭): 실패해도 다른 카드는 그대로
@@ -1007,13 +1007,13 @@ $('#bt-run').onclick = () => runBacktest();
 // 🧑‍💼 지금 보고 받기: 같은 예산·키 확인 · 10분에 한 번 · 도는 동안 버튼 잠금
 $('#numcard')?.addEventListener('click', ev => { // 🧮 다시 맞추기 (매매는 안 바뀜)
   if (!ev.target.closest('#num-recal')) return;
-  if (!confirm('지금까지 기록으로 🧮 규칙을 다시 맞출까요? (🔍 검사팀도 새 버전이 되어 그림자부터 다시 증명해요)')) return;
+  if (!confirm('지금까지 기록으로 🧮 규칙을 다시 맞출까요? (🔍 감사관 다인도 새 버전이 되어 그림자부터 다시 증명해요)')) return;
   try { const c = recalibrate(); numMsg = c ? `✓ 다시 맞췄어요: 규칙 ${c.rules.length}개 (v${c.pv})` : '기록이 아직 모자라 그대로 뒀어요.'; } catch (e) { numMsg = `다시 맞추기 실패: ${e.message}`; }
-  renderNum(); renderInsp(); // 🔍 새 🧮 규칙 → 검사팀 새 버전
+  renderNum(); renderInsp(); // 🔍 새 🧮 규칙 → 다인 감사 새 버전
 });
 $('#inspcard')?.addEventListener('click', ev => { // 🔍 다시 맞추기 (새 버전 → 그림자부터 다시 증명)
   if (!ev.target.closest('#insp-recal')) return;
-  if (!confirm('🔍 검사팀을 지금 기록으로 다시 맞출까요? (새 버전이 되고 그림자부터 다시 증명해요)')) return;
+  if (!confirm('🔍 감사관 다인을 지금 기록으로 다시 맞출까요? (새 버전이 되고 그림자부터 다시 증명해요)')) return;
   try { inspMsg = inspRecal(J.preds()).msg; } catch (e) { inspMsg = `다시 맞추기 실패: ${e.message}`; }
   renderInsp(); renderNum();
 });
@@ -1070,7 +1070,7 @@ function fillForm() {
   f.elements.ghostCost.value = String(c.ghostCost !== false); // 👻 유령 실제 비용
   f.elements.exitPick.value = String(c.exitPick !== false); // 📐 모든 매수 매도 방식
   f.elements.taroPromote.value = String(c.taroPromote !== false); // 📈 민재 코드 승격
-  f.elements.inspectPanel.value = ['auto', 'shadow', 'off'].includes(c.inspectPanel) ? c.inspectPanel : 'auto'; // 🔍 코드 검사팀
+  f.elements.inspectPanel.value = ['auto', 'shadow', 'off'].includes(c.inspectPanel) ? c.inspectPanel : 'auto'; // 🔍 감사관 다인
   if (f.elements.rescueBuy) f.elements.rescueBuy.value = RESCUE_MODES.includes(c.rescueBuy) ? c.rescueBuy : 'auto'; // 🔍 구조 매수
   f.elements.debateNumeric.value = String(c.debateNumeric !== false); // 🗣 숫자 토론
   for (const k of ['zenXr', 'gateNet', 'autT', 're60']) f.elements[k].value = String(c[k] !== false); // 🎯 ✋·🚪 규칙대로 팔았으면 · 🧪 부검 정직한 시험 · 🔁 60분 재매수
@@ -1124,7 +1124,7 @@ $('#settings').onsubmit = ev => {
   c.ghostCost = f.elements.ghostCost.value !== 'false'; // 👻 유령 실제 비용
   c.exitPick = f.elements.exitPick.value !== 'false'; // 📐 모든 매수 매도 방식
   c.taroPromote = f.elements.taroPromote.value !== 'false'; // 📈 민재 코드 승격
-  { const v = f.elements.inspectPanel.value; c.inspectPanel = ['auto', 'shadow', 'off'].includes(v) ? v : 'auto'; } // 🔍 코드 검사팀
+  { const v = f.elements.inspectPanel.value; c.inspectPanel = ['auto', 'shadow', 'off'].includes(v) ? v : 'auto'; } // 🔍 감사관 다인
   if (f.elements.rescueBuy) { const v = f.elements.rescueBuy.value; c.rescueBuy = RESCUE_MODES.includes(v) ? v : 'auto'; } // 🔍 구조 매수
   c.debateNumeric = f.elements.debateNumeric.value !== 'false'; // 🗣 숫자 토론
   for (const k of ['zenXr', 'gateNet', 'autT', 're60']) c[k] = f.elements[k].value !== 'false'; // 🎯 · 🧪 · 🔁

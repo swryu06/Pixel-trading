@@ -97,7 +97,7 @@ async function scoreTeamExit(api, ps, now) {
   const rideFill = p => p.xw === 'target' && Number.isFinite(p.xr) && p.xrd === undefined && young(p);
   const xvFill = p => age(p) >= XR.styleMin * 60e3 && young(p) && (p.xv && typeof p.xv === 'object' ? !('tl' in p.xv) : !('xv' in p) && buy(p));
   const xrDue = p => (p.xr === null && age(p) >= XR.min * 60e3) || redo(p) || (p.xv === null && age(p) >= XR.styleMin * 60e3) || rideFill(p) || xvFill(p);
-  // 🩳 그림자 숏 (기록만): 검사팀 안 사기·대기 · 점수 ≤ −문턱 줄을 같은 봉으로 · 숏만 남은 코인은 한 번에 SHORT.extraPerRun 개까지만 봉을 더 받음
+  // 🩳 그림자 숏 (기록만): 다인 안 사기·대기 · 점수 ≤ −문턱 줄을 같은 봉으로 · 숏만 남은 코인은 한 번에 SHORT.extraPerRun 개까지만 봉을 더 받음
   const sxDue = p => p.sx === undefined && age(p) >= XR.min * 60e3 && young(p) && shortWant(p);
   const due = ps.filter(p => p.src === 'TEAM' && Number.isFinite(p.sp) && (xrDue(p) || sxDue(p)));
   if (!due.length) return 0;
@@ -636,7 +636,7 @@ export const OUTCOME_LABEL = {
   spr: ['📏 호가 차이 큼', '호가 차이가 손절 폭에 비해 커서 안 삼 (사자마자 손절 가까움)'],
   confirm: ['⏳ 확인 매수 취소', '꼭대기 위험이 있어 확인하는 동안 밀림'],
   chasewait: ['🪝 추격 매수 대기', '이미 많이 오른 코인이라 조금 아래에서 기다렸는데 5분 안에 안 내려옴'],
-  insp: ['🔍 검사팀 거부', '회의실은 사기로 했지만 증명된 코드 검사팀(도현 검사팀장)이 안 사기로 막음'],
+  insp: ['🔍 감사관 거부', '증명된 감사관 다인(코드 검사원 4명)이 안 사기로 막음 (승우 결재 전 또는 매수 직전)'],
   block: ['한도·시간', '하루 한도·보유 한도·시간 때문에 막힘'], size: ['금액 너무 작음', '계산한 주문 금액이 최소 주문(또는 찔끔 매수 방지 최소 크기)보다 작음'],
   cash: ['💸 현금 부족', '현금으로 최소 매수 크기도 못 채워 회의를 열지 않음 (AI 0원)'], autopsy: ['🔬 부검 규칙', '손실 부검 규칙(백테스트 통과)에 걸려 안 삼'],
   protect: ['🛡 보호 장치', '연속 손실·며칠 낙폭이라 정기 분석을 쉼 (AI 0원)'],

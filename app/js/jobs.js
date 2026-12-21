@@ -33,7 +33,7 @@ const DEV = {
   taroLearn: { label: '🔧 민재 코드 학습', kit: 'taroLearn' },
   numdebate: { label: '🗣 숫자 토론', kit: 'numdebate' }, // 강혁·동헌 숫자 근거 · 코드 검산 ✅ 비율
   numcheck: { label: '🧮 숫자 재검사', kit: 'numcheck' }, // 점수판 기록으로 어느 숫자·직원 점수가 결과를 갈랐나 (읽기만)
-  insp: { label: '🔍 검사팀', kit: 'insp' }, // 도현 검사팀장: 코드 검사관 4명 판정 · 거부권 증명
+  insp: { label: '🔍 감사관 다인', kit: 'insp' }, // 다인: 코드 검사원 4명 판정 · 거부권 증명 · 증명되면 승우 결재 전에 감사
   rescue: { label: '🔍 구조 매수', kit: 'rescue' }, // 도현: 문턱 아래 후보 '살 만함' 판정 · 증명되면 삼
   short: { label: '🩳 그림자 숏', kit: 'short' }, // 동헌: 빌려 팔았다면 (기록만 · 숏 안 침)
   meetgate: { label: '🚪 회의 문턱', kit: 'meetgate' },
@@ -88,12 +88,13 @@ export const JOBS = {
   TAPE: { job: '체결·호가창 읽기 · 업비트 체결 쏠림', devices: ['tune:TAPE', 'upticks'] },
   BULL: { job: '살 이유 정리 (강세 토론 · 숫자 근거, 코드가 검산)', devices: ['numdebate'] },
   BEAR: { job: '사면 안 될 이유 (숫자 근거, 코드가 검산) · 손실 부검 · 보호 · 🩳 그림자 숏 (기록만)', devices: ['numdebate', 'autopsy', 'protect', 'short'] },
-  ZEN: { job: '토론 판정 · 🔍 검사팀장 (코드 검사관 4명) · 🔍 구조 매수 판정', devices: ['insp', 'rescue'] },
+  ZEN: { job: '토론 판정 · 🔍 구조 매수 판정', devices: ['rescue'] },
   BLITZ: { job: '손절·목표·진입 계획 · 대기 작전', devices: ['wait', 'chase', 'drift', 'beplus', 'tune:BLITZ'] },
   AGGR: { job: '크게 갈 이유 (리스크팀)', devices: ['spr', 'tune:RISK'] },
   NEUT: { job: '기회와 위험 저울질 (리스크팀)', devices: ['spr', 'tune:RISK'] },
   CONS: { job: '실패할 경로 찾기 (리스크팀)', devices: ['spr', 'tune:RISK'] },
   WATCH: { job: '보유 코인 감시 · 매도 회의 · 20분 점검', devices: ['sellmeet', 'check20'] },
+  INSP: { job: '감사관 · 🔍 검사원 4명 (🚀💰🏔🎭) · 증명되면 승우 결재 전에 거름', devices: ['insp'] }, // 🔍 코드 직원 (AI 0원) · 검사원 다음 승우
   ACE: { job: '최종 결정 · 수칙 결재', devices: ['review', 'acemodel'] },
   CHIEF: { job: '하루 한 번 숫자로 일일 보고', devices: ['chief'] },
 };
@@ -147,7 +148,11 @@ function todayLines(k, day, x) {
     const rv = todayOf(reviewState().log, day), real = rv.filter(r => !r.skipped).length; add(real, `📚 복기 ${real}번`); // 건너뛴 복기는 한 줄로 합쳐 저장돼 횟수를 모름 → 안 셈
     const b = outs('buy') + outs('probe'); add(b, `매수 결정 ${b}번`);
   }
-  if (k === 'ZEN') { const ip = todayOf(J.preds(), day).filter(q => q.src === 'TEAM' && q.ip); add(ip.length, `🔍 검사팀 ${ip.length}건 판정 (안 사기 ${ip.filter(q => q.ip.v === 'N').length} · 🪝 대기 ${ip.filter(q => q.ip.v === 'W').length})`); }
+  if (k === 'INSP') {
+    const ip = todayOf(J.preds(), day).filter(q => q.src === 'TEAM' && q.ip); add(ip.length, `🔍 ${ip.length}건 감사 (안 사기 ${ip.filter(q => q.ip.v === 'N').length} · 🪝 대기 ${ip.filter(q => q.ip.v === 'W').length})`);
+    const pre = ip.filter(q => q.ip.x === 1 || q.ip.au === 1).length; add(pre, `승우 결재 전에 거름 ${pre}건 (🎲 표본 감사 ${ip.filter(q => q.ip.au === 1).length})`);
+    const o = outs('insp'); add(o, `🔍 거부로 안 삼 ${o}번`);
+  }
   if (k === 'ZEN') { const rs = todayOf(J.preds(), day).filter(q => q.src === 'TEAM' && q.rs); add(rs.length, `🔍 구조 판정 ${rs.length}건 (살 만함 ${rs.filter(q => q.rs.v === 1).length})`); }
   if (k === 'BEAR') { const sx = todayOf(J.preds(), day).filter(q => q.src === 'TEAM' && q.sx && Number.isFinite(q.sx.r)); add(sx.length, `🩳 그림자 숏 ${sx.length}건 채점 (기록만)`); }
   if (k === 'CHIEF') { const r = lastChief(); L.push(r?.date === day ? '🧑‍💼 오늘 보고 올림' : '🧑‍💼 오늘 보고 아직'); }
@@ -168,6 +173,7 @@ function gradeOf(k, x) {
   if (k === 'WATCH') { const s = J.sellMeetStats(); return s.scored ? `매도 회의 잘한 결정 ${s.all.good ?? '—'}% (${s.scored}건 채점)` : '매도 회의 채점 전 (표본 부족)'; }
   if (k === 'BEAR') { const st = x.aut; return `부검 규칙 적용 ${(st.active || []).length}개`; }
   if (k === 'CHIEF') { const n = arr(S.load('chiefLog', [])).length; return n ? `보고 ${n}일치 보관` : '아직 보고 없음'; }
+  if (k === 'INSP') { const r = x.kitMap?.insp; return r ? `${r[1]}${r[2] ? ` · ${r[2]}` : ''}` : '채점 기록 없음'; } // 🔍 성적 = 거부권 증명 상태 (📸 줄과 같음)
   if (lv && lv.n) return `${lv.title} · 적중 ${lv.hit ?? '—'}% (${lv.n}건)${lv.n < 8 ? ' · 표본 부족' : ''}`;
   if (ag && ag.muteN) return `적중 ${ag.muteHit ?? '—'}% (${ag.muteN}건)`;
   return '채점 기록 없음';
@@ -180,7 +186,7 @@ export function jobRows(cfg, ctx = {}, now = Date.now()) {
   let kit = [];
   try { kit = kitRows(c, { ...ctx, today: day }); } catch { kit = []; }
   const kitMap = Object.fromEntries(kit.map(r => [r[3], r]));
-  const x = { md: c.mode === 'live' ? 'live' : c.mode === 'hand' ? 'hand' : 'dry', lv: {}, ag: {}, aut: { active: [] }, rt: 0 };
+  const x = { md: c.mode === 'live' ? 'live' : c.mode === 'hand' ? 'hand' : 'dry', lv: {}, ag: {}, aut: { active: [] }, rt: 0, kitMap };
   try { x.lv = J.levels(); } catch { /* 빈 값 */ }
   try { x.ag = J.agentStats(); } catch { /* 빈 값 */ }
   try { x.aut = S.load('autRules', { active: [] }) || { active: [] }; } catch { /* 빈 값 */ }

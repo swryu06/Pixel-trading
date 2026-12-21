@@ -262,7 +262,7 @@ test('🔍 🪝 대기 + 회의 중 조금 오름(⏱ 켬): 회의 가격 대기
   assert.equal(a.e.st.waits.length, 0, '⏱ 회의 가격 대기 안 만듦');
   const d = a.e.st.pending?.dip;
   assert.ok(d && d.ip === 1, JSON.stringify(a.e.st.pending)); assert.ok(Math.abs(d.px - 1000 * (1 - d.d / 100)) < 1e-9, '🪝 값은 회의 가격 기준');
-  assert.ok(a.said.some(t => t.startsWith('ZEN|🔍 검사팀: 🪝 대기')), a.said.join('\n'));
+  assert.ok(a.said.some(t => t.startsWith('INSP|🔍 감사: 🪝 대기')), a.said.join('\n'));
   assert.ok(!a.said.some(t => /회의 가격으로 돌아오면/.test(t)));
   a.e.setPx(1000); // 회의 가격으로 돌아와도 🪝 값 위라 안 삼
   assert.notEqual(await a.e.checkDip(), 'buy'); assert.equal(a.e.st.positions.length, 0);
@@ -313,8 +313,8 @@ test("🗣 '확실'은 날짜 5일부터 · 날짜 수에 맞는 기준(양쪽 5
 });
 
 // ── 서비스 워커 ─────────────────────────────────────────────────────────────
-test('🔧 서비스 워커: 버전 pt-v167 · 모든 js 파일 목록에 있음', () => {
+test('🔧 서비스 워커: 버전 pt-v168 · 모든 js 파일 목록에 있음', () => {
   const sw = read('sw.js');
-  assert.match(sw, /^const V = 'pt-v167';$/m);
+  assert.match(sw, /^const V = 'pt-v168';$/m);
   for (const f of ['numbers.js', 'inspect.js', 'debatestats.js', 'agents.js', 'engine.js']) assert.ok(sw.includes(`'js/${f}'`), f);
 });
