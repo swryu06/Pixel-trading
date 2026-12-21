@@ -322,8 +322,9 @@ test('💾 깨진 보유·거래 일지·설정·예측: 기본값으로 읽되 
     // 🔁 복구 시도: 아직 깨져 있으면 그대로 · 백업을 불러와 제대로 되면 풀림
     assert.equal(S2.retryBad('journal'), false); assert.ok(S2.badKeys().includes('journal'));
     data.set('pt.journal', '[{"id":9}]');
-    assert.equal(S2.retryBad('journal'), true); assert.deepEqual(S2.load('journal', []), [{ id: 9 }]);
-    S2.append('journal', { id: 10 }); assert.equal(JSON.parse(data.get('pt.journal')).length, 2, '고친 뒤엔 다시 폰에 씀');
+    assert.equal(S2.retryBad('journal'), true); assert.deepEqual(S2.load('journal', []), [{ id: 9 }, { id: 2 }], '깨진 동안 메모리에만 있던 거래도 붙여 저장');
+    assert.deepEqual(JSON.parse(data.get('pt.journal')), [{ id: 9 }, { id: 2 }]);
+    S2.append('journal', { id: 10 }); assert.equal(JSON.parse(data.get('pt.journal')).length, 3, '고친 뒤엔 다시 폰에 씀');
     // 🆕 새로 시작: 지금 앱이 쓰는 값(기본값에서 시작)을 씀 · 깨진 원본은 .bad 에 남음
     assert.equal(S2.resetBad('state', S2.DEFAULT_STATE), true);
     assert.equal(JSON.parse(data.get('pt.state')).cash, 1); assert.deepEqual(JSON.parse(data.get('pt.state')).positions, []);
@@ -352,6 +353,123 @@ test('💾 깨진 기록이 있으면 새로 안 삼 (팔기·손절은 계속) 
     assert.match(read('app/js/engine.js'), /S\.badKeys\(\)\.length && Date\.now\(\) - \(this\.badSaid/);
   } finally { delete S.storeIssue.bad.journal; }
   assert.doesNotMatch(String(e.block(e.ph(), 'KRW-A') || ''), /깨져/);
+});
+
+// ── 🔧 v170 검사 결과 반영
+test('🔧 F1 빗썸 시세가 실패해 틱이 멈춰도 보유 코인 악재 알림은 나감 (진짜 tick)', async () => {
+  const { Engine } = await import('../../app/js/engine.js');
+  const said = [];
+  const e = new Engine(new Proxy({}, { get: (_, k) => k === 'say' ? (a, t) => said.push([a, t]) : () => {} }));
+  Object.assign(e.cfg, { claudeKey: '', mode: 'dry', style: 'scalp', protect: false, newsWatch: true, relayIP: '1.2.3.4', relayKey: 'k', upbit: false, binance: false, mcap: false, themeLane: 'off', breadth: false, fastLane: false, autopsy: false, livePrice: false });
+  e.st.positions = [{ id: 'p0', market: 'KRW-DOGE', name: '도지코인', qty: 1, entry: 100, cost: 100, stop: 50, target: 200, openedAt: Date.now(), mode: 'dry', scalp: true }];
+  e.ph = () => ({ phase: 'trade', minutesLeft: 100, end: 1260, kst: { date: e.st.day.date, min: 1100 } });
+  e.api = new Proxy({ markets: async () => MK, ticker: async () => { throw new Error('빗썸 응답 없음'); }, warnings: async () => [], candles: async () => [], orderbook: async () => [] },
+    { get: (t, k) => t[k] || (async () => { throw new Error('stub ' + String(k)); }) });
+  let feed = [];
+  e.newsFetch = async url => ({ ok: true, status: 200, text: async () => (new URL(url).pathname === '/news/blockmedia' ? RSS(feed) : RSS([])) });
+  for (const k of ['newsLog', 'newsSeen']) S.save(k, null);
+  S.save('newsGate', { on: true, at: Date.now() - 3600e3 });
+  await e.newsPoll(Date.now() - 300e3);
+  feed = [['도지코인 상장 폐지 우려', Date.now() - 30e3]];
+  let threw = 0;
+  for (let i = 0; i < 4; i++) { e.lastHealth = Date.now(); e.newsAt = 0; try { await e.tick(); } catch { threw++; } await new Promise(r => setTimeout(r, 30)); }
+  assert.ok(threw >= 1, '시세 오류로 틱은 멈춤');
+  assert.ok(said.some(([, t]) => /🚨 보유 중인 도지코인 악재/.test(t)), '그래도 보유 악재 알림');
+  const src = read('app/js/engine.js');
+  assert.ok(src.indexOf('this.newsTick().catch') < src.indexOf('// 1) 보유 감시'), '뉴스는 보유 감시 앞에서 시작');
+});
+function quotaLS(data, cap) {
+  const size = () => [...data].reduce((n, [k, v]) => n + k.length + v.length, 0);
+  return { get length() { return data.size; }, key: i => [...data.keys()][i] ?? null, getItem: k => (data.has(k) ? data.get(k) : null),
+    setItem: (k, v) => { const old = data.get(k); data.set(k, String(v)); if (size() > cap) { if (old == null) data.delete(k); else data.set(k, old); throw new Error('QuotaExceededError'); } }, removeItem: k => data.delete(k) };
+}
+test('🔧 F2 깨진 원본: 예전 사고 사본이 있으면 이번 것은 .bad2 · 자리가 없으면 화면용 기록을 줄여 남김 · 그래도 못 남기면 "보관함"이라 안 함', async () => {
+  const prev = globalThis.localStorage;
+  try {
+    // (a) 두 번째 사고: .bad 는 첫 사고 그대로, 이번 원본은 .bad2
+    let data = new Map([['pt.journal', '[{"a":1},'], ['pt.journal.bad', 'first incident raw']]);
+    globalThis.localStorage = fakeLS(data);
+    let S2 = await import('../../app/js/store.js?v170f2a');
+    S2.load('journal', []);
+    assert.equal(data.get('pt.journal.bad'), 'first incident raw'); assert.equal(data.get('pt.journal.bad2'), '[{"a":1},');
+    assert.equal(S2.storeIssue.bad.journal.kept, true);
+    S2.resetBad('journal', []); assert.equal(data.get('pt.journal.bad2'), '[{"a":1},', '새로 시작해도 이번 원본은 남음');
+    const { makeBackup } = await import('../../app/js/backup.js');
+    assert.ok(!Object.keys(makeBackup(globalThis.localStorage).data).some(k => /\.bad2?$/.test(k)), '.bad2 도 백업에 안 넣음');
+    // (b) 자리 없음: 화면용 기록(대화)을 줄여 자리를 만들고 남김
+    const big = JSON.stringify(Array.from({ length: 200 }, (_, i) => ({ t: 'x'.repeat(30) + i })));
+    data = new Map([['pt.console', big], ['pt.state', '{"positions":{"a":1},"cash":5,"pad":"' + 'y'.repeat(800) + '"}']]);
+    const cap = [...data].reduce((n, [k, v]) => n + k.length + v.length, 0) + 100;
+    globalThis.localStorage = quotaLS(data, cap);
+    S2 = await import('../../app/js/store.js?v170f2b');
+    S2.state();
+    assert.equal(S2.storeIssue.bad.state.kept, true); assert.ok(data.get('pt.state.bad')?.includes('pad'), '원본 사본 남김');
+    assert.ok(JSON.parse(data.get('pt.console')).length < 200, '대화 기록을 줄여 자리 만듦');
+    // (c) 줄일 것도 없으면 kept=false → 상자·확인창이 "못 남김 · 지워집니다"
+    data = new Map([['pt.journal', '{"not":"array","pad":"' + 'z'.repeat(500) + '"}']]);
+    globalThis.localStorage = quotaLS(data, [...data].reduce((n, [k, v]) => n + k.length + v.length, 0) + 50);
+    S2 = await import('../../app/js/store.js?v170f2c');
+    S2.load('journal', []);
+    assert.equal(S2.storeIssue.bad.journal.kept, false); assert.equal(data.get('pt.journal.bad'), undefined);
+    assert.equal(S2.keepBadNow('journal'), false, '새로 시작 전에 한 번 더 해 봐도 자리 없음');
+    const own = read('app/js/owner.js');
+    assert.match(own, /const kept = S\.keepBadNow\(key\)/); assert.match(own, /깨진 원본을 따로 남기지 못했어요\. 새로 시작하면 깨진 원본은 지워집니다/);
+    assert.match(own, /원본 사본 못 남김/);
+  } finally { globalThis.localStorage = prev; }
+});
+test('🔧 F3 깨진 보유·설정이면 "손절은 계속"이라고 거꾸로 말하지 않음 (기록마다 실제 영향)', async () => {
+  assert.equal(S.badEffect(['journal']), '보유 손절·정리는 계속');
+  assert.match(S.badEffect(['settings']), /빗썸 키를 못 읽어 실전 손절 매도가 안 됩니다 · ⚙에서 키를 다시 넣어 주세요/);
+  assert.match(S.badEffect(['state']), /앱이 손절을 못 봅니다 · 빗썸 앱에서 직접 확인/);
+  assert.doesNotMatch(S.badEffect(['settings', 'state']), /손절·정리는 계속/);
+  const { Engine } = await import('../../app/js/engine.js');
+  const said = [];
+  const e = new Engine(new Proxy({}, { get: (_, k) => k === 'say' ? (a, t) => said.push([a, t]) : () => {} }));
+  e.ph = () => ({ phase: 'trade', minutesLeft: 100, end: 1260, kst: { date: e.st.day.date, min: 1100 } });
+  Object.defineProperty(e, 'brakeLevel', { get: () => 'healthy' }); e.down = null; e.st.kill = false;
+  S.storeIssue.bad.settings = { at: 1, why: '글자가 깨져 읽을 수 없음' };
+  try {
+    const b = e.block(e.ph(), 'KRW-A');
+    assert.match(b, /설정 \(새로 안 삼 · 빗썸 키를 못 읽어 실전 손절 매도가 안 됩니다/); assert.doesNotMatch(b, /손절·정리는 계속/);
+  } finally { delete S.storeIssue.bad.settings; }
+  assert.match(read('app/js/engine.js'), /고칠 때까지 새로 사지 않습니다 \(\$\{S\.badEffect\(\)\}\)/);
+  assert.match(read('app/js/main.js'), /\$\{S\.badEffect\(\)\}/);
+  assert.match(read('app/js/owner.js'), /\$\{esc\(S\.badEffect\(bad\)\)\}/);
+  assert.match(read('app/js/owner.js'), /key === 'settings' \? `✗ \$\{label\}은\(는\) 아직 깨져 있어요\. ⚙에서/, 'F4: 설정은 백업이 아니라 키를 다시 넣고 새로 시작');
+});
+test('🔧 F5 오류 위치: 스택 줄 속 주소(호스트·?뒤)도 지움 · F6 전달 서버가 Retry-After 를 앱에 보여 줌', () => {
+  E.errClear();
+  const now = Date.parse('2026-12-21T03:00:00Z');
+  const a = E.errAdd('promise', 'x', '    at Engine.tick (https://me.github.io/Pixel-trading/js/engine.js?v=3:450:12)', now);
+  const b = E.errAdd('promise', 'y', 'tick@https://me.github.io/Pixel-trading/js/engine.js:450:12', now + 1);
+  for (const x of [a, b]) { assert.doesNotMatch(x.w, /github\.io|https?:|\?v=/); assert.match(x.w, /Pixel-trading\/js\/engine\.js/); }
+  E.errClear();
+  const caddy = read('relay/Caddyfile');
+  assert.equal((caddy.match(/header >Access-Control-Expose-Headers "Retry-After"/g) || []).length, 2, '빗썸 경로 + 뉴스·업비트·커뮤니티 공용 묶음');
+});
+test('🔧 F8 표에 없는 모델 이름(날짜 붙음 등)이 오면 요청한 모델 값으로 (짧은 Haiku 가 Opus 값이 되지 않게)', async () => {
+  let got = null;
+  const l = new LLM({ apiKey: 'k', model: 'claude-haiku-5-5', onCost: usd => { got = usd; } });
+  l.client = { beta: { messages: { create: async () => ({ model: 'claude-haiku-5-5-20261201', stop_reason: 'end_turn', content: [{ type: 'text', text: 'ok' }], usage: { input_tokens: 50_000, output_tokens: 100 } }) } } };
+  await l.ask({ system: 's', user: 'u', who: 'NOVA' });
+  near(got, 50_000 / 1e6 * 0.1 + 100 / 1e6 * 0.5, 'Haiku 값');
+});
+test('🔧 화면: 이모지 반쪽 안 자름 · 늦게 붙은 카드도 접힘 · 카드 이름은 …card id 먼저 · 방금 · 회의 전 멈춤은 "마지막 분석" · 백업 알림 1분 캐시', () => {
+  const s = O.firstLine('가'.repeat(62) + '🔍 검사팀', 64);
+  assert.doesNotMatch(s, /[\ud800-\udbff](?![\udc00-\udfff])/, '외톨이 반쪽 없음'); assert.ok(s.endsWith('…'));
+  const own = read('app/js/owner.js');
+  assert.match(own, /cards\(\)\.some\(c => !c\.classList\.contains\('foldable'\) && c\.querySelector\(':scope > h2'\)\)\) \{ applyFold\(\)/);
+  assert.match(own, /card\.querySelector\('\[id\$="card"\]'\)\?\.id \|\| card\.querySelector\('\[id\]'\)\?\.id/);
+  assert.match(own, /tradesC \|\| c\.now - tradesAt > 60e3/);
+  for (const r of ['same', 'nocoin', 'gate', 'precheck', 'cash', 'protect', 'sim']) assert.ok(O.PRE_MEET.has(r), r);
+  assert.ok(!O.PRE_MEET.has('insp'));
+  assert.match(own, /MEET_R\.has\(J\.lastOutcome\(\)\?\.reason\) \? '마지막 회의' : '마지막 분석'/);
+  L._resetLinks(); L.linkOk('bithumb', T0 - 2e3);
+  assert.equal(L.lightRows({ cfg: {} }, T0).find(r => r.k === 'bithumb').t, '정상 · 방금');
+  L._resetLinks();
+  const css = read('app/style.css');
+  assert.match(css, /\.bar\{grid-template-columns:1\.15fr \.85fr \.95fr 1\.05fr\}\.bar button\{word-break:keep-all\}/);
+  assert.match(css, /\.chip\.lights\{cursor:pointer;background:var\(--panel2\);color:inherit/);
 });
 
 // ── SW · 새 모듈

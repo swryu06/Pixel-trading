@@ -7,7 +7,7 @@ export const SECRET_KEYS = ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKe
 // 지금 상태 · 금방 다시 생기는 캐시 · 이 폰 저장소 기록(quotaLog: 꽉 차서 줄인 횟수)은 뺌
 export const SKIP = new Set(['state', 'lastTick', 'console', 'cacheSeen', 'newsCache', 'reuse', 'chartSel', 'lastResult', 'bkDay', 'quotaLog', 'mcap', 'errlog', 'errdays', 'fold']); // 📊 mcap: 시총 캐시 (다시 받으면 됨) · 🧯 errlog·errdays · 📂 fold: 이 폰 화면용
 // 🛡 v170: 깨진 원본 사본('<key>.bad')은 백업에 안 넣음 (설정 사본엔 키가 들어 있을 수 있음)
-const isBadCopy = name => /\.bad$/.test(name);
+const isBadCopy = name => /\.bad2?$/.test(name); // '.bad2': 두 번째 사고 원본
 // 불러올 때 모양 검사 (깨진 값으로 덮어쓰지 않음)
 const SHAPE = { journal: Array.isArray, preds: Array.isArray, settings: v => !!v && typeof v === 'object' && !Array.isArray(v) };
 const PREFIX = 'pt.';

@@ -418,7 +418,7 @@ export class Engine {
     if (this.cfg.autopsy !== false && Date.now() - (this.autPolled || 0) > AUT.everyMin * 60e3) { this.autPolled = Date.now(); this.autopsyMaybe().catch(() => {}); }
     if (Date.now() - (this.reviewPolled || 0) > 5 * 60e3) { this.reviewPolled = Date.now(); this.reviewMaybe().catch(() => {}); } // 📚 거래가 뜸해도 2시간 지나면 남은 거래로 복기
     if (S.storeIssue.quota > (this.quotaSeen || 0)) { this.quotaSeen = S.storeIssue.quota; if (!this.quotaSaid) { this.quotaSaid = true; this.log('💾 폰 저장 공간이 꽉 차서 오래된 대화·회의 기록부터 줄였습니다 (예측·SIM 채점은 800·1000건 밑으로 안 줄임). 거래 일지·보유 코인은 그대로입니다 (📏 카드에 저장 공간).'); } }
-    if (S.badKeys().length && Date.now() - (this.badSaid || 0) > 30 * 60e3) { this.badSaid = Date.now(); this.ui.say('GUARD', `🚨 폰에 저장된 기록이 깨져서 읽지 못했어요 (${S.badKeys().map(k => S.GUARD_LABEL[k] || k).join('·')}). 덮어쓰지 않고 그대로 두었고, 고칠 때까지 새로 사지 않습니다 (보유 손절·정리는 계속). 화면 위 💾 상자에서 '복구 시도' 또는 '새로 시작'을 눌러 주세요.`); this.ui.alert?.(); } // 🛡 v170
+    if (S.badKeys().length && Date.now() - (this.badSaid || 0) > 30 * 60e3) { this.badSaid = Date.now(); this.ui.say('GUARD', `🚨 폰에 저장된 기록이 깨져서 읽지 못했어요 (${S.badKeys().map(k => S.GUARD_LABEL[k] || k).join('·')}). 덮어쓰지 않고 그대로 두었고, 고칠 때까지 새로 사지 않습니다 (${S.badEffect()}). 화면 위 💾 상자에서 '복구 시도' 또는 '새로 시작'을 눌러 주세요.`); this.ui.alert?.(); } // 🛡 v170
     if (S.storeIssue.stateFail && Date.now() - (this.stateFailSaid || 0) > 10 * 60e3) { this.stateFailSaid = Date.now(); this.ui.say('GUARD', '🚨 폰 저장 공간이 꽉 차 보유 코인 기록을 저장하지 못했어요. 앱을 다시 켜면 옛 기록이 읽혀 감시가 빠질 수 있어 새로 사지 않습니다 (보유 감시·매도는 계속). 앱을 끄지 말고 📏 카드에서 저장 공간을 확인해 주세요.'); this.ui.alert?.(); }
     this.brakeTick();
     this.barTick(); // 📏 하루 요약 · 🛑 통과 구간 브레이크 (10분마다 · 하루 한 번 확인)
@@ -444,6 +444,9 @@ export class Engine {
       J.scoreSellMeets(this.api, Date.now(), this.cfg).catch(() => {});
       J.scoreSimScalp(this.api).catch(() => {});
     }
+    // 📰 뉴스 신호 (⚡스캘핑 2분 · 그 외 5분마다, 기다리지 않음): 새 코인 기사 기록·채점 (AI 0원 · ⚙ newsWatch)
+    // v170: 보유 시세 요청이 실패해 틱이 멈춰도 보유 코인 악재 알림은 나가도록 보유 감시보다 먼저 시작
+    if (this.cfg.newsWatch !== false && !this.newsBusy) this.newsTick().catch(() => {});
     // 1) 보유 감시 (새 매수 멈춤(kill)·한도와 무관하게 항상)
     if (!this.st.positions.length && this.live?.markets.length) this.live.set([]);
     if (this.st.positions.length) {
@@ -521,8 +524,6 @@ export class Engine {
     if (scalp && Date.now() - (this.lastPoll || 0) > 60e3) { this.lastPoll = Date.now(); await this.pollAll().catch(() => {}); this.surgeWatch(); } // 🎯 새 1분 시세에서 급등 기록 (측정만 · 요청 0)
     // 📡 넓힌 감시 호가 조사 (⚡스캘핑 5분마다, 공개 시세 0원 · 기다리지 않음): 호가 좁은 코인을 선행 감시 목록 뒤에 붙임 (⚙ wideWatch)
     if (scalp && free && this.cfg.wideWatch !== false && this.cfg.upGate !== false && (this.cfg.upbit !== false || this.cfg.binance !== false) && Date.now() - (this.lastWide || 0) > WIDE.surveyMin * 60e3) { this.lastWide = Date.now(); this.wideSurvey().catch(() => {}); }
-    // 📰 뉴스 신호 (⚡스캘핑 2분 · 그 외 5분마다, 기다리지 않음): 새 코인 기사 기록·채점 (AI 0원 · ⚙ newsWatch)
-    if (this.cfg.newsWatch !== false && !this.newsBusy) this.newsTick().catch(() => {});
     // 📊 시총·유통량 (6시간에 한 번 · CoinGecko 공용 문: 배경 요청 20초에 하나 · 켠 직후 60초 쉼 · 429면 모두 쉼 · 기다리지 않음 · 기록만 · ⚙ mcap)
     if (this.cfg.mcap !== false && !this.busy) { try { mcapTick({ keep: () => this.mcapKeep() }).catch(() => {}); } catch { /* 예전대로 */ } }
     // 🧩 테마 동반 상승 (⚡스캘핑 · ⚙ themeLane, 기다리지 않음): 테마 목록(CoinGecko 20초에 하나 · 하루 한 번) · 1분 시세에서 신호 기록·채점 (AI 0원)
@@ -621,7 +622,7 @@ export class Engine {
     if (['constrained', 'stopped'].includes(this.brakeLevel)) return `서킷 브레이커 ${BREAKER_WORD[this.brakeLevel]} 단계`;
     if (this.down) return `빗썸 응답 이상 (${this.down.why})`;
     if (S.storeIssue.stateFail) return '💾 폰 저장 공간이 꽉 차 보유 기록을 저장 못 함 (새로 안 삼)';
-    { const bad = S.badKeys(); if (bad.length) return `💾 폰에 저장된 기록이 깨져 읽히지 않음: ${bad.map(k => S.GUARD_LABEL[k] || k).join('·')} (새로 안 삼 · 보유 손절·정리는 계속)`; } // 🛡 v170 저장 보호
+    { const bad = S.badKeys(); if (bad.length) return `💾 폰에 저장된 기록이 깨져 읽히지 않음: ${bad.map(k => S.GUARD_LABEL[k] || k).join('·')} (새로 안 삼 · ${S.badEffect(bad)})`; } // 🛡 v170 저장 보호 (보유·설정이 깨지면 손절도 못 할 수 있어 그대로 알림)
     if (market && this.fastIn === market) return '⚡ 빠른 돌파로 사는 중인 코인';
     if (market && this.st.reMeet?.market === market) return '🔁 재회의 기다리는 중 (재회의 결론 전엔 이 코인 안 삼)';
     if (market && this.st.upBlock?.[market] > Date.now()) return '업비트 유의·거래지원 종료 공지 (24시간 새로 안 삼)';

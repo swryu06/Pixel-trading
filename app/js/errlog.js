@@ -10,7 +10,7 @@ export const ERRLOG = Object.freeze({ max: 50, sameMs: 60e3, len: 160, days: 14,
 const kstDay = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
 const clean = (t, n = ERRLOG.len) => scrubKeys(redact(String(t ?? ''))).replace(/\s+/g, ' ').trim().slice(0, n);
 // 파일 위치는 앱 안 경로만 (주소의 서버 이름·쿼리는 뺌)
-const placeOf = w => clean(String(w || '').replace(/^[a-z]+:\/\/[^/]+/i, '').replace(/\?[^:]*/, ''), 60);
+const placeOf = w => clean(String(w || '').replace(/[a-z][a-z0-9+.-]*:\/\/[^/\s)]+/gi, '').replace(/\?[^:)\s]*/g, ''), 60); // 스택 줄 안의 주소(호스트·?뒤)도 모두 지움
 let lastSave = 0, buf = null, dbuf = null; // 메모리 사본 (같은 오류가 몰려 저장을 건너뛰어도 횟수는 안 잃음)
 
 export const errLog = () => { if (!buf) { const l = S.load('errlog', []); buf = Array.isArray(l) ? l : []; } return buf; };

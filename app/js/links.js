@@ -53,7 +53,7 @@ export function linkForget(prefix) { for (const k of [...L.keys()]) if (k === pr
 export function _resetLinks() { L.clear(); }
 
 // ── 🔌 불빛 (요청 0 · 지금 기록과 쉬는 상태만 읽음) ──────────────────────────
-const ago = (ms, now) => { const s = Math.max(0, Math.round((now - ms) / 1e3)); return s < 60 ? `${s}초 전` : s < 3600 ? `${Math.round(s / 60)}분 전` : `${Math.round(s / 3600)}시간 전`; };
+const ago = (ms, now) => { const s = Math.max(0, Math.round((now - ms) / 1e3)); return s < 5 ? '방금' : s < 60 ? `${s}초 전` : s < 3600 ? `${Math.round(s / 60)}분 전` : `${Math.round(s / 3600)}시간 전`; };
 const left = (until, now) => { const s = Math.max(1, Math.round((until - now) / 1e3)); return s < 60 ? `${s}초 뒤` : `${Math.ceil(s / 60)}분 뒤`; };
 const hm = ms => new Date(ms + 9 * 3600e3).toISOString().slice(11, 16);
 // 여러 이름을 한 불빛으로: 가장 최근 성공 · 가장 나쁜 쉼

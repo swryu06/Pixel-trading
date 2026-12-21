@@ -8,6 +8,7 @@
 (news) {
 	rewrite * {args[0]}
 	header >Access-Control-Allow-Origin "{$APP_ORIGIN}"
+	header >Access-Control-Expose-Headers "Retry-After"
 	header >Vary "Origin"
 	reverse_proxy {args[1]} {
 		header_up Host {http.reverse_proxy.upstream.host}
@@ -56,6 +57,8 @@
 	# 빗썸 API 경로만 전달
 	handle /v1/* {
 		header >Access-Control-Allow-Origin "{$APP_ORIGIN}"
+		# v170: 앱이 Retry-After(몇 초 뒤 다시)를 읽게 (헤더만, 새 경로 아님)
+		header >Access-Control-Expose-Headers "Retry-After"
 		header >Vary "Origin"
 		reverse_proxy {$UPSTREAM} {
 			header_up Host {http.reverse_proxy.upstream.host}

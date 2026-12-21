@@ -146,7 +146,7 @@ export class LLM {
         }
       }
       linkOk('claude');
-      usd += costUSD(res.model || model, res.usage);
+      usd += costUSD(PRICES[res.model] ? res.model : model, res.usage); // 날짜 붙은 모델 이름 등 표에 없으면 요청한 모델 값으로 (outUSD 와 같게)
       outUSD += (res.usage?.output_tokens || 0) / 1e6 * priceOf(PRICES[res.model] ? res.model : model, res.usage)[1];
       tok.maxPrompt = Math.max(tok.maxPrompt || 0, promptTokens(res.usage)); // 📏 한 번에 보낸 가장 긴 입력 (💸 카드 · 10만 넘으면 Haiku 값 5배)
       for (const k of ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens']) tok[k] = (tok[k] || 0) + (res.usage?.[k] || 0);

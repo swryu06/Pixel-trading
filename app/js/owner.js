@@ -23,6 +23,9 @@ export const downMsg = (down, now = Date.now()) => `🚧 빗썸 응답 이상 ${
 // 🧾 판정 상자 아래: 마지막 회의가 어디서 멈췄나 (J.OUTCOME_LABEL 그대로)
 const BUY_R = new Set(['buy', 'probe', 'timing', 'wait', 'waitbuy', 'waitprobe']);
 const WAIT_R = new Set(['chasewait', 'latewait', 'driftwait']);
+// 회의 전에 멈춘 이유 (회의가 안 열림) → '마지막 분석:' · 나머지는 '마지막 회의:'
+export const PRE_MEET = new Set(['same', 'nocoin', 'gate', 'precheck', 'cash', 'protect', 'sim']);
+const MEET_R = { has: r => !!r && !PRE_MEET.has(r) };
 export function verdictWhy(o = J.lastOutcome(), now = Date.now()) {
   if (!o?.reason) return '';
   const lab = (J.OUTCOME_LABEL[o.reason] || [o.reason])[0];
@@ -57,7 +60,8 @@ export function firstLine(text, max = 64) {
   if (!t) return '';
   const m = t.match(/^.+?(?:[.!?。](?=\s|$)|니다(?=[\s.])|요(?=[\s.]))/);
   const s = (m ? m[0] : t).replace(/[.。]$/, '');
-  return s.length > max ? s.slice(0, max - 1) + '…' : s;
+  const a = Array.from(s); // 글자 단위 (이모지 반쪽 안 자름)
+  return a.length > max ? a.slice(0, max - 1).join('') + '…' : s;
 }
 export const foldOpen = (fold, key) => (fold?._all ? true : fold?.[key] === 1);
 
@@ -79,7 +83,8 @@ export function setupOwner({ engine, $ = s => document.querySelector(s), showTab
   const rec = doc.getElementById('tab-record');
   if (rec && !doc.getElementById('errcard')) rec.appendChild(mk('div', { class: 'px card' }, '<h2>🧯 숨은 오류 기록</h2><div id="errcard"></div>'));
   const ctx = (now = Date.now()) => ({ st: engine.st, cfg: engine.cfg, autoOn: !!(engine.autoOn || engine.scalpAuto), phase: engine.ph().phase, today: engine.ph().kst.date, bkDay: S.load('bkDay', ''), storeBad: S.badKeys(), stateFail: S.storeIssue.stateFail, trades: null, now });
-  const needs = () => { const c = ctx(); if (c.phase === 'off' && c.bkDay !== c.today) c.trades = J.trades(); return ownerNeeds(c); };
+  let tradesAt = 0, tradesC = null; // 백업 알림용 거래 일지는 1분에 한 번만 읽음 (매초 전체를 읽지 않게)
+  const needs = () => { const c = ctx(); if (c.phase === 'off' && c.bkDay !== c.today) { if (!tradesC || c.now - tradesAt > 60e3) { tradesC = J.trades(); tradesAt = c.now; } c.trades = tradesC; } return ownerNeeds(c); };
   const go = it => {
     if (!it) return;
     const scroll = sel => setTimeout(() => doc.querySelector(sel)?.scrollIntoView?.({ behavior: 'smooth', block: 'center' }), 60);
@@ -101,11 +106,12 @@ export function setupOwner({ engine, $ = s => document.querySelector(s), showTab
     const key = b.dataset.key, label = S.GUARD_LABEL[key] || key, msg = storeBox.querySelector('.sbmsg');
     if (b.dataset.fix === 'retry') {
       if (S.retryBad(key)) { if (msg) msg.textContent = `✓ ${label}이(가) 제대로 읽혀요. 다시 시작합니다…`; setTimeout(() => globalThis.location?.reload(), 600); }
-      else if (msg) msg.textContent = `✗ ${label}은(는) 아직 깨져 있어요. 📂 백업 불러오기(⚙ 맨 아래) 뒤 다시 눌러 보거나 '새로 시작'을 고르세요.`;
+      else if (msg) msg.textContent = key === 'settings' ? `✗ ${label}은(는) 아직 깨져 있어요. ⚙에서 빗썸·Claude 키를 다시 넣은 뒤 '새로 시작'을 고르세요 (넣은 키가 저장돼요).` : `✗ ${label}은(는) 아직 깨져 있어요. 📂 백업 불러오기(⚙ 맨 아래) 뒤 다시 눌러 보거나 '새로 시작'을 고르세요.`;
       return;
     }
     const warn = key === 'state' ? '\n실전 보유 코인이 있다면 빗썸 앱에서 직접 확인해 주세요 (앱이 그 코인을 모를 수 있어요).' : '';
-    if (!globalThis.confirm?.(`${label}을(를) 새로 시작할까요? 깨진 원본은 따로 남겨 둡니다.${warn}`)) return;
+    const kept = S.keepBadNow(key); // 원본 사본이 정말 남았을 때만 '남겨 둡니다'
+    if (!globalThis.confirm?.(`${label}을(를) 새로 시작할까요? ${kept ? '깨진 원본은 따로 남겨 둡니다.' : '⚠ 폰에 자리가 없어 깨진 원본을 따로 남기지 못했어요. 새로 시작하면 깨진 원본은 지워집니다.'}${warn}`)) return;
     if (!globalThis.confirm?.(`정말 ${label}을(를) 새로 시작합니다. 되돌릴 수 없어요. 계속할까요?`)) return;
     const fb = { state: S.DEFAULT_STATE, settings: S.DEFAULT_SETTINGS, journal: [], preds: [] }[key];
     S.resetBad(key, fb);
@@ -115,7 +121,7 @@ export function setupOwner({ engine, $ = s => document.querySelector(s), showTab
   // 📂 접기
   const fold = () => { const f = S.load(FOLD_KEY, {}); return f && typeof f === 'object' && !Array.isArray(f) ? f : {}; };
   const cards = () => (rec ? [...rec.querySelectorAll(':scope > .card')] : []);
-  const keyOf = card => card.dataset.fold || (card.dataset.fold = card.querySelector('[id]')?.id || firstLine(card.querySelector('h2')?.textContent, 20));
+  const keyOf = card => card.dataset.fold || (card.dataset.fold = card.querySelector('[id$="card"]')?.id || card.querySelector('[id]')?.id || firstLine(card.querySelector('h2')?.textContent, 20));
   const applyFold = () => {
     const f = fold();
     for (const card of cards()) {
@@ -157,20 +163,21 @@ export function setupOwner({ engine, $ = s => document.querySelector(s), showTab
       // 🔔 대표님 할 일
       const n = needs(); bell.textContent = `🔔 ${n.length}`; bell.classList.toggle('hide', !n.length); bell.title = n.map(x => x.t).join(' · ');
       // 🧾 관망 이유
-      const w = verdictWhy(J.lastOutcome(), now); why.textContent = w ? `마지막 회의: ${w}` : ''; why.classList.toggle('hide', !w);
+      const w = verdictWhy(J.lastOutcome(), now); why.textContent = w ? `${MEET_R.has(J.lastOutcome()?.reason) ? '마지막 회의' : '마지막 분석'}: ${w}` : ''; why.classList.toggle('hide', !w);
       // 💾 깨진 저장 기록
       const bad = S.badKeys();
       storeBox.classList.toggle('hide', !bad.length);
-      const sig = bad.join(',');
+      const sig = bad.map(k => k + (S.storeIssue.bad[k]?.kept ? 1 : 0)).join(',');
       if (bad.length && storeBox.dataset.sig !== sig) {
         storeBox.dataset.sig = sig;
-        storeBox.innerHTML = `<b>💾 폰에 저장된 기록이 깨져서 읽지 못했어요</b><p>덮어쓰지 않고 그대로 두었어요. 고칠 때까지 <b>새로 사지 않아요</b> (보유 손절·정리는 계속).</p>`
-          + bad.map(k => `<div class="sbrow"><span>${esc(S.GUARD_LABEL[k] || k)} · ${esc(S.storeIssue.bad[k]?.why || '')}${S.storeIssue.bad[k]?.kept ? ' · 원본 따로 보관함' : ''}</span><button type="button" data-fix="retry" data-key="${esc(k)}">🔁 복구 시도</button><button type="button" data-fix="reset" data-key="${esc(k)}">🆕 새로 시작</button></div>`).join('')
+        storeBox.innerHTML = `<b>💾 폰에 저장된 기록이 깨져서 읽지 못했어요</b><p>덮어쓰지 않고 그대로 두었어요. 고칠 때까지 <b>새로 사지 않아요</b> (${esc(S.badEffect(bad))}).</p>`
+          + bad.map(k => `<div class="sbrow"><span>${esc(S.GUARD_LABEL[k] || k)} · ${esc(S.storeIssue.bad[k]?.why || '')}${S.storeIssue.bad[k]?.kept ? ' · 원본 따로 보관함' : ' · ⚠ 원본 사본 못 남김 (자리 없음)'}</span><button type="button" data-fix="retry" data-key="${esc(k)}">🔁 복구 시도</button><button type="button" data-fix="reset" data-key="${esc(k)}">🆕 새로 시작</button></div>`).join('')
           + '<p class="sbmsg note"></p>';
       }
       // 기록 탭이 보이면: 접힌 카드 상태 칩 (5초마다) · 오류 카드
       if (rec?.classList.contains('on')) {
-        if (now - kitAt > 5e3) refreshChips();
+        if (cards().some(c => !c.classList.contains('foldable') && c.querySelector(':scope > h2'))) { applyFold(); refreshChips(); } // 나중에 붙은 카드도 접히게
+        else if (now - kitAt > 5e3) refreshChips();
         const ec = doc.getElementById('errcard'), h = errCardHtml(engine.ph().kst.date);
         if (ec && h !== lastErr) { ec.innerHTML = h; lastErr = h; }
       }

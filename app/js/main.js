@@ -466,7 +466,7 @@ function render(e = engine) {
     : e.down ? downMsg(e.down) // 🚧 v170
     : e.busy ? '직원들이 분석 중입니다…'
     : ph.phase === 'off' ? '지금은 쉬는 시간입니다. 폰을 쓸 수 있으면 위에서 임시 근무를 시작하세요.'
-    : S.badKeys().length ? '💾 저장 기록이 깨져 새로 안 삼 · 위 💾 상자에서 고쳐 주세요 (보유 손절·정리는 계속)'
+    : S.badKeys().length ? `💾 저장 기록이 깨져 새로 안 삼 · 위 💾 상자에서 고쳐 주세요 (${S.badEffect()})`
     : st.kill ? '⏸ 새 매수 멈춤 중 · 보유 손절·정리는 계속 (아래 버튼으로 다시)'
     : st.credit ? '💳 API 충전금 부족 · 충전하면 자동으로 다시 시작 (30분마다 확인 · 지금 분석은 바로 시도)'
     : st.pending?.dip ? `${st.pending.dip.chase ? '🪝' : '🔬'} ${st.pending.name} ${(+st.pending.dip.px.toPrecision(6)).toLocaleString()}원 오면 매수 (결재 아님 · 5분 안 오면 취소)`

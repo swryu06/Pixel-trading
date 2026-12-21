@@ -25,8 +25,35 @@ function checkRaw(key, raw) {
 }
 function markBad(key, raw, why) {
   if (!storeIssue.bad[key]) storeIssue.bad[key] = { at: Date.now(), why, kept: false };
-  try { if (ls && ls.getItem('pt.' + key + '.bad') == null) { ls.setItem('pt.' + key + '.bad', raw); storeIssue.bad[key].kept = true; } else if (ls) storeIssue.bad[key].kept = true; } catch { /* 공간 없음: 원본은 그 자리에 그대로 둠 (덮어쓰지 않으니 안 사라짐) */ }
+  storeIssue.bad[key].kept = keepBad(key, raw);
 }
+// 깨진 원본을 사본으로 남김 → 이번 원본이 정말 어딘가 남았을 때만 true
+//  '.bad' 에 예전 사고 원본이 있으면 그대로 두고 이번 것은 '.bad2' (가장 최근 것 하나만) · 자리가 없으면 화면용 기록부터 줄이고 다시
+export const BAD_COPIES = key => ['pt.' + key + '.bad', 'pt.' + key + '.bad2'];
+function keepBad(key, raw) {
+  if (!ls || raw == null) return false;
+  const [a, b] = BAD_COPIES(key);
+  try { if (ls.getItem(a) === raw || ls.getItem(b) === raw) return true; } catch { return false; }
+  const slot = (() => { try { return ls.getItem(a) == null ? a : b; } catch { return b; } })();
+  for (let i = 0; i < SHRINK_TRIES; i++) {
+    try { ls.setItem(slot, raw); return true; } catch { if (!shrinkOne(key)) break; }
+  }
+  return false; // 공간 없음: 원본은 그 자리에 그대로 둠 (덮어쓰지 않으니 '새로 시작' 전까지는 안 사라짐)
+}
+// 🆕 새로 시작 전에 원본을 한 번 더 남겨 봄 (그사이 자리가 생겼을 수 있음) → 남았으면 true
+export function keepBadNow(key) {
+  if (!storeIssue.bad[key]) return true;
+  let raw = null; try { raw = ls?.getItem('pt.' + key); } catch { raw = null; }
+  return (storeIssue.bad[key].kept = keepBad(key, raw));
+}
+// 깨진 기록마다 실제로 무엇이 안 되는지 (보유·설정이 깨지면 손절도 못 할 수 있음 · 대표님께 거꾸로 말하지 않게)
+export const BAD_EFFECT = Object.freeze({
+  state: '보유 코인 기록을 못 읽어 앱이 손절을 못 봅니다 · 빗썸 앱에서 직접 확인',
+  settings: '빗썸 키를 못 읽어 실전 손절 매도가 안 됩니다 · ⚙에서 키를 다시 넣어 주세요',
+  journal: '보유 손절·정리는 계속',
+  preds: '보유 손절·정리는 계속',
+});
+export const badEffect = (keys = badKeys()) => [...new Set(keys.map(k => BAD_EFFECT[k] || BAD_EFFECT.journal))].join(' · ');
 export const badKeys = () => Object.keys(storeIssue.bad);
 export function load(key, fallback) {
   try {
@@ -47,8 +74,15 @@ export function retryBad(key) {
   if (!storeIssue.bad[key]) return true;
   const raw = ls?.getItem('pt.' + key);
   if (raw == null) return false;
-  if (checkRaw(key, raw).why) return false;
+  const r = checkRaw(key, raw);
+  if (r.why) return false;
+  // 깨져 있던 동안 메모리에만 쌓인 목록(거래 일지 등)은 폰 값에 없는 것만 뒤에 붙여 저장 (연속 손실 브레이크가 최근 손실을 잃지 않게)
+  let add = [];
+  if (Array.isArray(r.v) && mem.has(key)) {
+    try { const m = JSON.parse(mem.get(key)), have = new Set(r.v.map(x => JSON.stringify(x))); add = Array.isArray(m) ? m.filter(x => !have.has(JSON.stringify(x))) : []; } catch { add = []; }
+  }
   delete storeIssue.bad[key]; mem.delete(key);
+  if (add.length) save(key, [...r.v, ...add]);
   return true;
 }
 // 🆕 새로 시작: 지금 앱이 쓰는 값(깨진 값 대신 기본값에서 시작한 것)을 폰에 씀 · 깨진 원본은 'pt.<key>.bad' 에 남아 있음
