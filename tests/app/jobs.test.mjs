@@ -46,7 +46,7 @@ test('📋 장치 주인: 시완 문턱·빠른 돌파·급등·회의 문턱·�
   assert.match(JOBS.INSP.job, /^감사관 · 🔍 검사원 4명 \(🚀💰🏔🎭\) · 증명되면 토론 전에 거름 \(🎲 4개 중 1개는 회의 끝까지 기록만\)$/); // 🧭 v171
   assert.doesNotMatch(JOBS.ZEN.job, /검사팀장|검사원/, '도현은 더는 검사팀장이 아님');
   assert.deepEqual(own('ACE'), ['review', 'acemodel']);
-  assert.deepEqual(own('CHIEF'), ['chief']);
+  assert.deepEqual(own('CHIEF'), ['chief', 'talk']);
 });
 
 test('📋 상태는 📸 한 장 요약 🆕 새 장치 표와 똑같음 (⚙ 끔 · 켬 그대로)', () => {

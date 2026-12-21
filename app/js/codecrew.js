@@ -375,11 +375,11 @@ export function riskTeamCode(pick, sc, strong = false, env = {}) {
   const rt = env.rt ?? 0.2, R = rrOf(pick, env.plan, rt), rr = R?.rr, hard = RISK_K.rrHard;
   const rrFloor = R ? +((Math.max(R.stopPct * SCALP.targetMult, 3 * rt) - rt) / (R.stopPct + rt)).toFixed(2) : null, rrCut = R ? +Math.min(hard, rrFloor - 0.02).toFixed(2) : hard;
   const thinNet = !!R && R.tgtPct - rt < RISK_K.rrMinNet, hardNo = rr != null && (thinNet || rr < rrCut);
-  //  🧭 v171: 비슷한 장면 평균은 장면 순위 증명(journal sceneRank · env.scene)이 있을 때만 근거 → 없으면 '근거 없음 → ×0.5 찬성'
-  //   (장면 예측이 높은 칸이 실제로 더 높지 않으면 평균도 낙관적이라 찬성·반대 근거로 안 씀)
+  //  🧭 v171: 비슷한 장면 평균이 플러스일 때 찬성 근거로 쓰는 건 장면 순위 증명(journal sceneRank · env.scene)이 있을 때만 → 없으면 '근거 없음 → ×0.5 찬성'
+  //   (장면 예측이 높은 칸이 실제로 더 높지 않으면 평균도 낙관적) · 플러스가 아닌 평균은 증명 전에도 v170처럼 반대 (증명 안 된 변경이 반대를 풀지 않게)
   const sceneOk = env.scene?.ok === true, sceneWhy = env.scene?.why || '장면 순위 증명 전';
   const soft = rr != null && !hardNo && rr < 1, E0 = soft ? rrEv(pick, R.stopPct) : null;
-  const E = E0 && E0.src === 'scene' && !sceneOk ? { ...E0, ev: null, src: null, gated: true } : E0, evOk = !!E && E.ev != null && E.ev > 0;
+  const E = E0 && E0.src === 'scene' && !sceneOk && E0.ev > 0 ? { ...E0, ev: null, src: null, gated: true } : E0, evOk = !!E && E.ev != null && E.ev > 0;
   const badRR = hardNo || (soft && E.src === 'scene' && !evOk);
   const evWho = `비슷한 장면 ${E?.n}번`;
   const base = rr == null ? 0.8 : rr >= 2 ? 1 : rr >= 1.5 ? 0.85 : rr >= 1.2 ? 0.7 : 0.5;
@@ -391,7 +391,7 @@ export function riskTeamCode(pick, sc, strong = false, env = {}) {
       : `손익 비율 ${rr} : 1${n || nearN ? `, 위험 ${n + nearN}개만큼 줄여요` : ''}. ×${r2(clamp(nSize, 0.25, 1))}이 균형이에요.`,
     ['⚖ 서진이 보는 손익 비율', R ? `목표 +${R.tgtPct}% · 손절 −${R.stopPct}% · 왕복 비용 ${rt}%` : '성안 계획 가격이 없어 비율 모름 → 기본 ×0.8', ...(R ? [`(${R.tgtPct} − ${rt}) ÷ (${R.stopPct} + ${rt}) = ${rr} : 1 (2 이상 ×1 · 1.5 ×0.85 · 1.2 ×0.7 · 그 밑 ×0.5)`,
       `성안 바닥: 목표 max(손절×${SCALP.targetMult}, 비용×3)면 ${rrFloor} : 1 → ${r2(rrCut)} 미만이거나 수수료 빼고 ${RISK_K.rrMinNet}% 안 남으면 반대`] : []),
-      ...(soft ? [`비율 1 미만이라 비슷한 장면(비용 뺀 평균)을 봄: ${E.scene == null ? '없음 → ×0.5로 찬성' : E.gated ? `${E.n}번 ${sgn(E.scene)}%지만 🧭 근거 없음 (${sceneWhy}) → ×0.5로 찬성` : `${E.n}번 ${sgn(E.scene)}% (🧭 ${sceneWhy}) → ${evOk ? '플러스라 찬성' : '플러스가 아니라 반대'}`}${E.base == null ? '' : ` · 3일 거리표 손절 ${E.row}% 줄 ${sgn(E.base)}% (아무 때나 산 평균이라 판단엔 안 씀)`}`] : [])],
+      ...(soft ? [`비율 1 미만이라 비슷한 장면(비용 뺀 평균)을 봄: ${E.scene == null ? '없음 → ×0.5로 찬성' : E.gated ? `${E.n}번 ${sgn(E.scene)}%지만 🧭 근거 없음 (${sceneWhy}) → ×0.5로 찬성` : `${E.n}번 ${sgn(E.scene)}% (🧭 ${sceneOk ? sceneWhy : `증명 전이지만 마이너스 근거는 씀: ${sceneWhy}`}) → ${evOk ? '플러스라 찬성' : '플러스가 아니라 반대'}`}${E.base == null ? '' : ` · 3일 거리표 손절 ${E.row}% 줄 ${sgn(E.base)}% (아무 때나 산 평균이라 판단엔 안 씀)`}`] : [])],
     `중립형: 걸림 2개 이상, 성안 바닥보다 나쁜 비율, 또는 비율 1 미만인데 비슷한 장면 평균이 플러스가 아니면 반대 · 크기 ${base} − 0.2×${n} − 0.1×${nearN}(아슬) = ×${r2(clamp(nSize, 0.25, 1))}`,
   );
   if (badRR) neut.rrNo = hardNo ? 'hard' : 'scene'; // 🛡 작전 사전 검토가 '계획 자체' 반대인지 봄

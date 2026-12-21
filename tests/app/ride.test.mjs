@@ -342,7 +342,7 @@ test('💾 예측 기록 크기: 점수판 BUY 줄에 xv(5칸)·xrd 를 더해�
   assert.equal(S.capBySource(arr, q, S.RETENTION.preds.max).length, S.RETENTION.preds.max);
   // 엔진 기록: 기준 넘은 후보 전부 xv: null (⭐만이 아님)
   const src = readFileSync(new URL('../../app/js/engine.js', import.meta.url), 'utf8');
-  assert.match(src, /xr: null, \.\.\.\(b\.total >= need \? \{ xv: null \} : \{\}\)/);
+  assert.match(src, /xr: null, \.\.\.\(b\.total >= need \|\| \(gzOpen && SB\.inGray\(b\.total, need\)\) \? \{ xv: null \} : \{\}\)/); // 🌫 열린 회색 구간 후보도
 });
 
 // ── 엔진 ──

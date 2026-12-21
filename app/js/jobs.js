@@ -56,6 +56,7 @@ const DEV = {
   passbrake: { label: '🛑 통과 구간 브레이크', kit: 'passbrake' }, // 통과 후보가 여러 날 손해면 기준 +0.5 (올리기만)
   grayzone: { label: '🌫 회색 구간', kit: 'grayzone' }, // v171: 기준 바로 아래 0.3점 '샀다면' (증명되면 회의 · ×0.5)
   burst: { label: '🔁 같은 몰림 한 번만', kit: 'burst' }, // v171: 같은 5분 몰림 + 점수는 한 명만 합계에
+  talk: { label: '🗣 복기 대화', kit: 'talk' }, // v171: 손실·놓친 급등 복기 → 숫자 교훈 (증명된 것만 도현·승우)
   scenegate: { label: '🧭 장면 순위 증명', kit: 'scenegate' }, // v171: 장면 예측이 순위를 맞힐 때만 서진 근거·점수판 무게
   wait: { label: '⏳ 대기 작전', kit: 'wait' },
   chase: { label: '🪝 추격 대기', kit: 'chase' },
@@ -105,7 +106,7 @@ export const JOBS = {
   WATCH: { job: '보유 코인 감시 · 매도 회의 · 20분 점검', devices: ['sellmeet', 'check20'] },
   INSP: { job: '감사관 · 🔍 검사원 4명 (🚀💰🏔🎭) · 증명되면 토론 전에 거름 (🎲 4개 중 1개는 회의 끝까지 기록만)', devices: ['insp'] }, // 🔍 코드 직원 (AI 0원) · 검사원 다음 승우
   ACE: { job: '최종 결정 · 수칙 결재', devices: ['review', 'acemodel'] },
-  CHIEF: { job: '하루 한 번 숫자로 일일 보고', devices: ['chief'] },
+  CHIEF: { job: '하루 한 번 숫자로 일일 보고 · 🗣 복기 대화 진행', devices: ['chief', 'talk'] },
 };
 export const JOB_KEYS = Object.keys(JOBS);
 export const devOf = id => id.startsWith('tune:') ? tuneDev(id.slice(5)) : DEV[id];

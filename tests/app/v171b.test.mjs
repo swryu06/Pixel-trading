@@ -1,5 +1,5 @@
 // 🗣 v171 매매 후 복기 대화 → 공유 기억
-//  경우 찾기 · 틀린/맞은 직원 · 숫자 교훈 읽기(글은 버림) · 증명(20묶음 · 5일 · 방향 · t ≥ 2) · 만료 · 40개 · 도현·승우만 · 한도 · 백업
+//  경우 찾기 · 틀린/맞은 직원 · 숫자 교훈 읽기(글은 버림) · 증명(20묶음 · 8일 · 날짜 t · 2번 연속) · 만료 · 40개 · 도현·승우만 · 한도 · 백업
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -87,9 +87,9 @@ function rows(n, { days = 10, eff = -0.6, seed = 1, perDay = null } = {}) {
 }
 const RSI = T.parseRule('rsi >= 70 => worse').rule;
 
-test('🗣 증명: 맞은 묶음 20↑ · 안 맞은 묶음 20↑ · 5일↑ · 방향 같음 · t ≥ 2 (같은 코인 60분 묶음)', () => {
+test('🗣 증명: 맞은 묶음 20↑ · 안 맞은 묶음 20↑ · 8일↑ · 방향 같음 · 날짜 t ≥ 기준 (같은 코인 60분 묶음)', () => {
   const pf = T.proveRule(RSI, T.talkPoints(rows(200)));
-  assert.ok(pf.ok, JSON.stringify(pf)); assert.ok(pf.n >= 20 && pf.days >= 5 && pf.diff < 0 && pf.t <= -2);
+  assert.ok(pf.ok, JSON.stringify(pf)); assert.ok(pf.n >= 20 && pf.days >= 8 && pf.diff < 0 && pf.t <= -pf.crit && pf.crit >= 2);
   assert.equal(T.proveRule({ ...RSI, effect: 'better' }, T.talkPoints(rows(200))).ok, false, '방향 반대면 증명 아님');
   const no = T.proveRule(RSI, T.talkPoints(rows(200, { eff: 0, seed: 3 })));
   assert.equal(no.ok, false, '차이 없으면 증명 아님');
@@ -106,6 +106,8 @@ test('🗣 그림자 → 증명 → 만료 (만료는 다시 안 셈) · 같은 
   assert.equal(l.st, 'shadow');
   const d = T.addLesson(ls, { ...RSI }, c, crew, T0 + 1); assert.ok(d.dup); assert.equal(d.l.seen, 2); assert.equal(d.ls.length, 1);
   let ch = T.recheckLessons(ls, T.talkPoints(rows(200)), T0 + 20 * DAY);
+  assert.equal(ls[0].st, 'shadow', '첫 확인은 1/2'); assert.equal(ch.length, 0);
+  ch = T.recheckLessons(ls, T.talkPoints(rows(220, { days: 11 })), T0 + 20 * DAY + 60e3); // 새 날짜 자료로 두 번째
   assert.equal(ls[0].st, 'proven'); assert.equal(ch[0][0], 'up'); assert.ok(ls[0].pf.n >= 20);
   ch = T.recheckLessons(ls, T.talkPoints(rows(200, { eff: 0.4, seed: 5 })), T0 + 21 * DAY);
   assert.equal(ls[0].st, 'expired'); assert.equal(ch[0][0], 'exp'); assert.ok(ls[0].why);
@@ -152,8 +154,8 @@ test('🗣 대화 한 번: AI 1번 (가장 싼 모델 · 생각 끔) · 코드 �
   assert.doesNotMatch(q.system, /픽셀 트레이딩 펌/); assert.deepEqual(q.schema.properties.lines.items.properties.agent.enum, ['TARO']); // 코드 직원(하준·민재 코드·재윤)은 AI 말 칸이 없음
   assert.doesNotMatch(q.user, /mfi|vpUp/, '기록만 숫자는 안 보여 줌');
   const said = Object.fromEntries(r.lines.map(([k, t]) => [k + (/🔢/.test(t) ? '_C' : ''), t]));
-  assert.match(said.TAPE, /^제 점수 \+1\.5였어요 \(제 숫자: 3분 체결 중 시장가 매수 74%\)/); assert.match(said.TAPE, /틀렸어요/);
-  assert.doesNotMatch(said.TAPE, /AI가/); assert.match(said.TARO_C, /🔢 코드 제 점수 \+1/); assert.equal(said.TARO, '15분에 이미 1.6% 오른 걸 놓쳤어요.');
+  assert.match(said.TAPE, /^제 점수: \+1\.5 \(제 숫자: 3분 체결 중 시장가 매수 74%\)/); assert.match(said.TAPE, /틀렸어요/);
+  assert.doesNotMatch(said.TAPE, /AI가/); assert.match(said.TARO_C, /🔢 코드 제 점수: \+1/); assert.equal(said.TARO, '15분에 이미 1.6% 오른 걸 놓쳤어요.');
   assert.match(said.DIANA, /맞았어요/);
   assert.equal(r.res.kind, 'add'); assert.equal(r.res.l.st, 'shadow'); assert.equal(r.ls.length, 1); assert.ok(Math.abs(r.krw - 0.56) < 1e-9);
   const bad = await T.runTalk(fakeLLM({ lines: [], rule: '하준 매수세가 높으면 추격 위험' }), c, { pl, ls: [], now: T0 + H });
@@ -184,7 +186,7 @@ test('🗣 엔진: 손실 거래 → 사무실 말풍선 (틀린 직원 → 맞�
 
 test('🗣 한도: ⚙ 원 한도 · 하루 6번 · 회사 하루 AI 예산 · ⚙ 0 = 끔 → AI 안 부르고 건너뜀 (기록만)', async () => {
   const { pl, tr } = lossCase();
-  for (const [cfg, st, aiKRW, why] of [[{ reviewTalkCap: 300 }, { day: '2026-12-01', n: 1, krw: 300 }, 0, /한도 300원/], [{}, { day: '2026-12-01', n: 6, krw: 3 }, 0, /6번/], [{}, {}, 30000, /예산/], [{ reviewTalkCap: 0 }, {}, 0, /끔/]]) {
+  for (const [cfg, st, aiKRW, why] of [[{ reviewTalkCap: 300 }, { day: '2026-12-01', n: 1, krw: 300 }, 0, /한도 300원/], [{}, { day: '2026-12-01', n: 6, krw: 3 }, 0, /6번/], [{}, {}, 30000, /예산/]]) {
     seed(pl, [{ ...tr, at: iso(Date.now() - 60e3) }]);
     S.save(T.TALK_KEY, { ...T.talkState(), ...st });
     const e = eng(fakeLLM({ lines: [], rule: 'r15 >= 1 => worse' }), cfg); e.st.day.aiKRW = aiKRW;
@@ -192,6 +194,11 @@ test('🗣 한도: ⚙ 원 한도 · 하루 6번 · 회사 하루 AI 예산 · �
     assert.equal(e.llm.calls.length, 0); assert.equal(e.said.length, 0); assert.match(e.logs.join('\n'), why);
     assert.equal(T.talkState().log[0].res.kind, 'skip');
   }
+  // ⚙ 0 = 끔: AI 안 부르고 경우도 안 씀 (다시 켜면 그 경우로 대화)
+  seed(pl, [{ ...tr, at: iso(Date.now() - 60e3) }]);
+  const off = eng(fakeLLM({ lines: [], rule: 'r15 >= 1 => worse' }), { reviewTalkCap: 0 });
+  assert.equal(await off.talkMaybe(), null); assert.equal(off.llm.calls.length, 0); assert.equal(off.said.length, 0);
+  assert.deepEqual(T.talkState().done, [], '끈 동안 경우를 안 씀'); assert.deepEqual(T.talkState().log, []);
   // 새 날이면 다시 됨
   seed(pl, [{ ...tr, at: iso(Date.now() - 60e3) }]); S.save(T.TALK_KEY, { ...T.talkState(), day: '2026-11-30', n: 6, krw: 300 });
   const e = eng(fakeLLM({ lines: [], rule: 'r15 >= 1 => worse' })); await e.talkMaybe();
@@ -204,6 +211,9 @@ test('🗣 엔진: 30분마다 다시 증명 → 도현이 증명·만료를 알
   reset(); S.save('preds', rows(200));
   S.save(T.TALK_KEY, { since: Date.now(), lessons: [{ id: 'a', at: T0, st: 'shadow', rule: RSI, src: 'loss', name: '<b>에이</b>', wrong: ['TAPE'], right: 'DIANA' }], done: [], log: [], chk: 0 });
   const e = eng(fakeLLM({}));
+  await e.talkMaybe();
+  assert.equal(T.talkState().lessons[0].st, 'shadow', '첫 확인은 1/2'); assert.equal(e.said.length, 0);
+  S.save('preds', rows(220, { days: 11 })); S.save(T.TALK_KEY, { ...T.talkState(), chk: 0 }); // 새 날짜 자료 · 30분 지남
   await e.talkMaybe();
   assert.equal(T.talkState().lessons[0].st, 'proven'); assert.match(e.said[0][1], /공유 기억 증명/); assert.equal(e.said[0][0], 'ZEN');
   const html = T.talkCard({}, T.talkState(), Date.now());

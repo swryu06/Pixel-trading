@@ -20,6 +20,7 @@ import { rowNums, applyRules, numStats, calibrate, ruleKo, clusterRows, REPLAY, 
 import { ruleStr, kstDay, tCrit, PROOF, krwPerPct } from './inspect.js';
 import { isScalp } from './sim.js';
 import { isStable } from './market.js';
+import { grayOf } from './scorebar.js';
 
 const fin = Number.isFinite;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -176,13 +177,16 @@ export const methods = {
       if (modeOf(this.cfg) === 'off') return null;
       const st = rescueDaily(this.cfg, preds, now);
       if (!st) return null;
-      const got = { at: now, rv: st.rv, rows: [] };
+      // 🛡 v171: 회의가 이미 판단한 코인 (회색 구간·재회의 포함) · 열린 회색 구간 → 구조 매수로 회의를 건너뛰지 않게 (실전 매수만 막음 · 기록은 그대로)
+      const met = new Set([res?.market, ...(res?.others || []).map(r => r?.market), ...(res?.extras || []).map(r => r?.market)].filter(Boolean));
+      const gOpen = (() => { try { return grayOf(this.cfg)[res?.regime] === true; } catch { return false; } })();
+      const got = { at: now, rv: st.rv, rows: [], met, gOpen };
       this.rsNow = got;
       return row => {
         let r = row;
         try {
           const rs = rescueRow(row, st);
-          if (rs) { r = { ...row, rs: rsSlim(rs) }; got.rows.push({ m: row.market, rs, ip: row.ip || null, sp: row.sp, tp: row.tp, total: row.total, need: nbOf(row) }); } // 📏 문턱 = 기본 문턱
+          if (rs) { r = { ...row, rs: rsSlim(rs) }; got.rows.push({ m: row.market, rs, ip: row.ip || null, sp: row.sp, tp: row.tp, total: row.total, need: nbOf(row), ...(fin(row.t0) ? { t0: row.t0 } : {}), ...(row.gz ? { gz: 1 } : {}), ...(met.has(row.market) ? { met: 1 } : {}), ...(gOpen ? { go: 1 } : {}) }); } // 📏 문턱 = 기본 문턱
         } catch { r = row; }
         recordPrediction(r);
       };
@@ -198,6 +202,9 @@ export const methods = {
     if (au?.coins?.length && !au.coins.includes(String(x?.m || '').replace(/^KRW-/, ''))) return '오토 모드에서 고른 코인이 아님';
     if (!x?.rs || x.rs.v !== 1 || x.rs.rv !== st.rv) return '살 만함 판정 아님';
     if (x.ip && x.ip.v !== 'B') return '🔍 다인이 안 사기·대기로 봄';
+    if (fin(x.t0) && fin(x.need) && x.t0 >= x.need) return '🔁 몰림 빼기 전 합계는 문턱 위 (회의 몫)'; // 증명은 예전 합계 문턱 아래 줄로 했음
+    if (x.met) return '이번 회의가 이미 판단함';
+    if (x.gz && x.go) return '🌫 열린 회색 구간 후보 (회의 몫)';
     if (!(x.sp > 0 && x.tp > 0)) return '손절·목표 없음';
     if (isStable(x.m)) return '스테이블 코인';
     if (this.st.pending) return '다른 결재·매수 대기 중';

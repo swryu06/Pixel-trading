@@ -199,7 +199,8 @@ test('🌫 (C) 증명 = 8일↑·20묶음↑·평균 +·t ≥ 기준 · 2번 연
   const d11 = grayDays(11, 0.3);
   ({ s, change } = SB.grayStep(s, d11, 'neutral', now));
   assert.equal(change.kind, 'gopen'); assert.equal(s.open, true);
-  assert.match(SB.changeText(change), /^🌫 중립 회색 구간\(기준 −0\.3~기준\) 열림: 샀다면 11일간 \+0\.29% .*크기 ×0\.5$/);
+  assert.match(SB.changeText(change), /^🌫 중립 회색 구간\(기준 −0\.3~기준\) 열림: 샀다면 11일간 \+0\.29% .*크기 ×0\.5 \(⭐ 미만 점수 크기 ×0\.5와 겹치면 ×0\.25\)$/);
+  assert.match(SB.changeText({ ...change, mode: 'shadow' }), /증명됨: .*→ 그림자: 회의엔 안 넣음$/); assert.doesNotMatch(SB.changeText({ ...change, mode: 'shadow' }), /회의에 넣고/);
   // 손해 날이 붙어 증명이 풀리면 바로 닫힘
   const bad = [...d11, ...grayDays(14, -0.6).slice(11)];
   ({ s, change } = SB.grayStep(s, bad, 'neutral', now));
@@ -345,21 +346,29 @@ test('🧭 (E) 서진: 비율 1 미만일 때 장면 평균은 순위 증명이 
   assert.equal(pos.approve, true); assert.equal(pos.size_multiplier, 0.5);
   assert.match(pos.view, /비슷한 장면 근거가 없어 막을 이유도 없어요 \(🧭 장면 근거 안 씀: 예측이 높은 칸의 실제 평균이 더 낮음 \(순위 못 맞힘\)\)/);
   assert.ok(pos.calc.some(x => /60번 \+0.12%지만 🧭 근거 없음 .* → ×0.5로 찬성/.test(x)), pos.calc.join('\n'));
+  // 증명 전이어도 플러스가 아닌 장면 평균은 v170처럼 반대 (증명 안 된 변경이 반대를 풀지 않게)
   const neg = CC.riskTeamCode({ ...calm, sim: sim(-0.1) }, true, false, { plan, rt: 0.18, scene: no }).NEUT;
-  assert.equal(neg.approve, true, '증명 전엔 마이너스 장면도 반대 근거 아님'); assert.equal(neg.size_multiplier, 0.5);
-  assert.equal(CC.riskTeamCode({ ...calm, sim: sim(-0.1) }, true, false, { plan, rt: 0.18 }).NEUT.approve, true, 'scene 없음 = 증명 전');
+  assert.equal(neg.approve, false, '증명 전에도 마이너스 장면은 반대'); assert.equal(neg.rrNo, 'scene');
+  assert.ok(neg.calc.some(x => /증명 전이지만 마이너스 근거는 씀/.test(x)), neg.calc.join('\n'));
+  assert.equal(CC.riskTeamCode({ ...calm, sim: sim(-0.1) }, true, false, { plan, rt: 0.18 }).NEUT.approve, false, 'scene 없음 = 증명 전 → 마이너스는 반대');
+  assert.equal(CC.riskTeamCode({ ...calm, sim: sim(0) }, true, false, { plan, rt: 0.18, scene: no }).NEUT.approve, false, '0 도 플러스가 아님');
   const okP = CC.riskTeamCode({ ...calm, sim: sim(0.12) }, true, false, { plan, rt: 0.18, scene: yes }).NEUT;
   assert.equal(okP.approve, true); assert.match(okP.view, /평균이 비용 빼고 \+0.12%예요 \(🧭 장면 순위 맞힘/);
   assert.equal(CC.riskTeamCode({ ...calm, sim: sim(-0.1) }, true, false, { plan, rt: 0.18, scene: yes }).NEUT.approve, false, '증명되면 예전처럼 마이너스 장면은 반대');
 });
 
-test('🧭 (E) 점수판 시완 장면 무게(KW): 증명 전엔 0 (계산 보기에 이유) · 증명되면 성적 무게 그대로', async () => {
+test('🧭 (E) 점수판 시완 장면 무게(KW): 증명 전엔 가점만 0 · 감점은 그대로 (계산 보기에 이유) · 증명되면 성적 무게 그대로', async () => {
   mem.clear();
-  const picks = PICKS3.slice(0, 2).map(p => ({ ...p, sim: { knn: { n: 40, ev: 0.5, calN: 0, baseEv: 0 } } }));
-  const run = scene => runResearch(fakeLLM({}, picks, [0, 0], 'risk_off'), ctx(null, { picks, weights: { KNN: { w: 1, n: 20 } }, scene }), io());
+  const pk = ev => PICKS3.slice(0, 2).map(p => ({ ...p, sim: { knn: { n: 40, ev, calN: 0, baseEv: 0 } } }));
+  const picks = pk(0.5);
+  const run = (scene, ps = picks) => runResearch(fakeLLM({}, ps, [0, 0], 'risk_off'), ctx(null, { picks: ps, weights: { KNN: { w: 1, n: 20 } }, scene }), io());
   const r0 = await run({ ok: false, why: '건수 30개↑ 칸이 0/2개' });
-  assert.deepEqual(r0.calc['KRW-AAA'].kn, [0.5, 0]); assert.equal(r0.board.find(b => b.market === 'KRW-AAA').total, 0);
-  assert.ok(SB.calcLines(r0, 'KRW-AAA').some(l => /🧭 장면 순위 증명 전 → 무게 0: 건수 30개↑ 칸이 0\/2개/.test(l)));
+  assert.deepEqual(r0.calc['KRW-AAA'].kn, [0.5, 1]); assert.equal(r0.board.find(b => b.market === 'KRW-AAA').total, 0);
+  assert.ok(SB.calcLines(r0, 'KRW-AAA').some(l => /시완 장면 점수 \+0\.5 × 1 = 0점 \(🧭 장면 순위 증명 전 → 가점은 0: 건수 30개↑ 칸이 0\/2개/.test(l)), SB.calcLines(r0, 'KRW-AAA').join('\n'));
+  // 감점은 증명 전에도 v170 그대로 (증명 안 된 변경이 합계를 올리지 않게)
+  const rn = await run({ ok: false, why: '순위 못 맞힘' }, pk(-0.6));
+  assert.equal(rn.board.find(b => b.market === 'KRW-AAA').total, -0.6);
+  assert.ok(SB.calcLines(rn, 'KRW-AAA').some(l => /= −0\.6점 \(🧭 장면 순위 증명 전 → 감점만 씀/.test(l)));
   const r1 = await run({ ok: true, why: '순위 맞힘' });
   assert.deepEqual(r1.calc['KRW-AAA'].kn, [0.5, 1]); assert.equal(r1.board.find(b => b.market === 'KRW-AAA').total, 0.5);
   assert.equal(r1.calc['KRW-AAA'].kz, undefined);

@@ -318,10 +318,10 @@ test('⚡ 최소 손절 작전(0.5%·0.85%): 비슷한 장면이 비용 빼고 �
     assert.equal(await e.scalpGo(wItem(), wPick()), 'waitno');
     assert.ok(said.some(t => /손익 비율 0.93 : 1로 1이 조금 안 되지만/.test(t)), said.join('\n')); // 왕복 0.2(수수료 관문과 같은 비용 · 호가 차이 0.02 포함)
     assert.equal(load('aceShadow', []).at(-1).code, 'BUY'); // 예전엔 서진 반대로 null (코드 판정 시험이 안 쌓였음)
-    // 🧭 v171: 장면 순위 증명 전엔 비슷한 장면이 마이너스여도 근거가 아님 → ×0.5로 찬성 (예전엔 반대 → 코드 판정 없음)
+    // 비슷한 장면이 마이너스면 예전처럼 반대 → 코드 판정 없음 (🧭 v171: 장면 순위 증명 전에도 마이너스 근거는 씀)
     const b = await engine(1007);
     b.e.llm = e.llm;
     assert.equal(await b.e.scalpGo(wItem(), wPick({ sim: { ...wPick().sim, knn: { n: 60, ev: -0.1, calN: 0, baseEv: -0.2 } } })), 'waitno');
-    assert.equal(load('aceShadow', []).at(-1).code, 'BUY');
+    assert.equal(load('aceShadow', []).at(-1).code, null);
   } finally { save('aceShadow', []); }
 });

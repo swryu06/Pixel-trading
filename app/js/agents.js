@@ -549,12 +549,12 @@ export async function runResearch(llm, ctx, io) {
   if (!pr && pre && ctx.snap.picks.length && kPre) {
     const W0 = a => (ctx.weights?.[a]?.n >= 8 ? ctx.weights[a].w : 1);
     const d0 = dianaCode(ctx), l0 = leviCode(ctx), it = (r, m) => (r?.items || []).find(i => i.market === m)?.score || 0;
-    const QW0 = ctx.weights?.Q?.w ?? 0.5, KW0 = sceneOf(ctx)?.ok === true ? ctx.weights?.KNN?.w ?? 0 : 0; // 🧭 v171 장면 순위 증명 전엔 장면 무게 0 (회의 점수판과 같음)
+    const QW0 = ctx.weights?.Q?.w ?? 0.5, KW0 = ctx.weights?.KNN?.w ?? 0, ok0 = sceneOf(ctx)?.ok === true, kT0 = x => (ok0 ? x : Math.min(0, x)); // 🧭 v171 장면 순위 증명 전엔 장면 가점만 0 · 감점은 그대로 (회의 점수판과 같음)
     const tc0 = tu ? (() => { try { return taroCode(ctx, sc); } catch { return null; } })() : null, tcP = p => (tc0 ? W0('TARO_CODE') * tb(it(tc0, p.market)) : 0); // 📈 승격 중: 차트는 코드 점수(AI 크기로 맞춤) 그대로 (AI 최고점에서 민재 뺌)
     const ceil = (tu ? ['NOVA', 'VIBE'] : ['TARO', 'NOVA', 'VIBE']).reduce((t, a) => t + W0(a) * calTop(a, aiCeil(a)), 0);
     const kn = p => { const k = p.sim?.knn; return k?.n ? (k.calN ? k.evCal : k.ev) - k.baseEv : 0; };
     const rkP = p => riskInp(p, true, { btc15: ctx.btc15 ?? null }), ctr0 = fxCenter(ctx.snap.picks.map(rkP));
-    const rows = ctx.snap.picks.map(p => { const code = W0('DIANA') * cal('DIANA', it(d0, p.market)) + W0('LEVI') * cal('LEVI', it(l0, p.market)) + W0('TAPE') * cal('TAPE', it(kPre, p.market)) + p.q * QW0 + KW0 * kn(p) + chaseAdj(rkP(p), ctx.weights, ctr0) + tcP(p); return { p, code: +code.toFixed(2), best: +(code + ceil).toFixed(2) }; });
+    const rows = ctx.snap.picks.map(p => { const code = W0('DIANA') * cal('DIANA', it(d0, p.market)) + W0('LEVI') * cal('LEVI', it(l0, p.market)) + W0('TAPE') * cal('TAPE', it(kPre, p.market)) + p.q * QW0 + kT0(KW0 * kn(p)) + chaseAdj(rkP(p), ctx.weights, ctr0) + tcP(p); return { p, code: +code.toFixed(2), best: +(code + ceil).toFixed(2) }; });
     // 📏 계산 보기 (코드 점수만 · 분위기 판정 전): 자료가 있는 코드 직원 · 품질 · 장면 · 오른 정도 · AI 최고 가정
     const preCalc = p => { try {
       const s = [], nd = [], has = (r, m) => (r?.items || []).find(i => i.market === m && Number.isFinite(+i.score) && i.score !== null);
@@ -563,7 +563,7 @@ export async function runResearch(llm, ctx, io) {
         const raw = a === 'TARO_CODE' ? tb(+i.score) : +i.score; s.push(cRow(a, raw, W0(a), a === 'TARO_CODE' ? raw : cal(a, raw)));
       }
       const ch = chaseAdj(rkP(p), ctx.weights, ctr0);
-      return { s, nd, q: [+(+(p.q ?? 0)).toFixed(3), QW0], ...(p.sim?.knn?.n ? { kn: [+kn(p).toFixed(3), KW0] } : {}), ch: Number.isFinite(ch) ? ch : 0, ai: +ceil.toFixed(2) };
+      return { s, nd, q: [+(+(p.q ?? 0)).toFixed(3), QW0], ...(p.sim?.knn?.n ? { kn: [+kn(p).toFixed(3), KW0], ...(ok0 ? {} : { kz: String(sceneOf(ctx)?.why || '증명 전').slice(0, 60) }) } : {}), ch: Number.isFinite(ch) ? ch : 0, ai: +ceil.toFixed(2) };
     } catch { return null; } };
     const minNeed = +(scoreNeed('risk_on') - (ctx.gray?.risk_on === true ? GRAY_W : 0)).toFixed(2), top = rows.sort((a, b) => b.best - a.best)[0]; // 🌫 v171 위험 선호 회색 구간이 열려 있으면 그만큼 낮은 점수도 회의 (회의 안 열어 놓치지 않게)
     if (top.best < minNeed) {
@@ -648,8 +648,10 @@ export async function runResearch(llm, ctx, io) {
   // 📐 원래 점수(parts)·시완 장면 차이(knn)·매도 계획도 같이 남겨서 1시간 뒤 "규칙대로 팔았으면"으로 채점 → 점수 공식 학습
   const parts = m => Object.fromEntries(Object.entries(reps).map(([a, r]) => [a, (r.items || []).find(i => i.market === m)?.score || 0]));
   const knnEdge = p => { const k = p.sim?.knn; if (!k?.n) return null; const e = +((k.calN ? k.evCal : k.ev) - k.baseEv).toFixed(3); if (!Number.isFinite(e)) { bad.add('시완 장면 점수'); return 0; } return e; };
-  // 🧭 v171: 시완 장면 무게는 장면 순위 증명(sceneRank)이 있을 때만 (없으면 0 · 서진 장면 근거와 같은 규칙)
-  const scn = sceneOf(ctx), QW = fin(ctx.weights?.Q?.w ?? 0.5, 0.5, '후보 품질 가중치'), KW = scn?.ok === true ? fin(ctx.weights?.KNN?.w ?? 0, 0, '시완 장면 가중치') : 0;
+  // 🧭 v171: 시완 장면 가점은 장면 순위 증명(sceneRank)이 있을 때만 (서진 장면 근거와 같은 규칙)
+  //  증명 전엔 가점(+)만 0 · 감점(−)은 v170 그대로 (증명 안 된 변경이 합계를 올려 매수를 늘리지 않게)
+  const scn = sceneOf(ctx), QW = fin(ctx.weights?.Q?.w ?? 0.5, 0.5, '후보 품질 가중치'), KW = fin(ctx.weights?.KNN?.w ?? 0, 0, '시완 장면 가중치');
+  const knT = e => { const x = KW * (e || 0); return scn?.ok === true ? x : Math.min(0, x); };
   // 🗜 시완 스퀴즈 해제 가점: 막 풀린 코인 + 최근 3일 같은 신호 성적이 비용 빼고 플러스일 때만 +0.5
   const sqB = p => (ctx.cfg?.squeeze !== false ? squeezeBonus(p.sim?.squeeze, p.sqStats) : 0);
   // 🏃 이미 오른 정도 보정: 점수 공식 학습이 "이미 많이 오른 후보는 실제로 덜 올랐다"를 시험으로 확인했을 때만 (평균 후보는 0)
@@ -663,7 +665,7 @@ export async function runResearch(llm, ctx, io) {
     const raw = a => fin((bReps[a]?.items || []).find(i => i.market === p.market)?.score, 0, `${nameOf(a)} 점수`);
     return burstCut(burstParts(p, bReps), raw, (a, x) => W(a) * cal(a, a === 'TARO_CODE' ? tb(x) : x));
   } catch { return null; } };
-  const board = ctx.snap.picks.map(p => { const t0 = fin(+(score(p.market) + fin(p.q ?? 0, 0, '후보 품질 점수') * QW + KW * (knnEdge(p) || 0) + sqB(p) + chB(p)).toFixed(2), 0, '합계'), bc = burstOf(p);
+  const board = ctx.snap.picks.map(p => { const t0 = fin(+(score(p.market) + fin(p.q ?? 0, 0, '후보 품질 점수') * QW + knT(knnEdge(p)) + sqB(p) + chB(p)).toFixed(2), 0, '합계'), bc = burstOf(p);
     return { market: p.market, name: p.name, total: bc ? +(t0 - bc.dup).toFixed(2) : t0, ...(bc ? { t0, bc } : {}), ...(burstOn ? { sv: 171 } : {}), price: p.ticker.price,
     parts: { ...parts(p.market), Q: p.q, ...(sqB(p) ? { SQ: sqB(p) } : {}), ...(chB(p) ? { CH: chB(p) } : {}) }, knn: knnEdge(p), ...(sc ? { rk: rkOf(p) } : {}), plan: p.sim?.scalp && p.sim.stopPct ? { sp: p.sim.stopPct, tp: p.sim.targetPct, rt: p.sim.rtPct } : null }; });
   board.sort((a, b) => b.total - a.total);
@@ -699,7 +701,7 @@ export async function runResearch(llm, ctx, io) {
   const bTxt = bAdd ? ` · 기본 ${needBase} + 🛑 ${bAdd}` : '';
   const below = b => `기준(${need}점${bTxt}) 미달 · 토론 안 함${bAdd && b.total >= needBase ? ' (🛑 브레이크로 막힘)' : ''}${inGrayB(b) ? ` · 🌫 회색 구간 (${gOpen ? '열림' : '기록만'})` : ''}`;
   // 🌫 v171 회색 구간: 실제 기준 바로 아래 0.3점 안 후보 — 엔진이 증명돼 열린 분위기를 ctx.gray 로 넘길 때만 회의에 넣음 (크기 ×0.5) · 아니면 기록만
-  const gOpen = ctx.gray?.[v.regime] === true, gLo = +(need - GRAY_W).toFixed(2);
+  const gOpen = ctx.gray?.[v.regime] === true && !bAdd, gLo = +(need - GRAY_W).toFixed(2);
   const inGrayB = b => Number.isFinite(b?.total) && b.total < need && b.total >= gLo - 1e-9;
   const inMeet = b => b.total >= need || (gOpen && inGrayB(b));
   if (!top || !inMeet(top)) {
@@ -962,7 +964,7 @@ export async function runResearch(llm, ctx, io) {
   // 1순위가 떨어지면, 점수 기준을 넘은 다음 순위도 같은 기준으로 심사 (기준은 낮추지 않음, 통과하면 바로 멈춤)
   // 최대 maxReview(1~3)개. 3순위는 하루 AI 예산이 30% 넘게 남았을 때만, 회의가 15분을 넘기면 다음 순위는 안 봄
   const over = board.filter(inMeet), cands = over.slice(0, maxReview(ctx.cfg));
-  if (gOpen && cands.some(inGrayB)) io.say('VIBE', `🌫 ${cands.filter(inGrayB).map(b => `${b.name} ${b.total}점`).join(', ')}: 기준(${need}점) 바로 아래 회색 구간이지만 ${REG[v.regime] || v.regime}에서 증명돼 열려 있어 회의에 넣어요 (사면 크기 ×${GRAY_SIZE}).`);
+  if (gOpen && cands.some(inGrayB)) io.say('VIBE', `🌫 ${cands.filter(inGrayB).map(b => `${b.name} ${b.total}점`).join(', ')}: 기준(${need}점) 바로 아래 회색 구간이지만 ${REG[v.regime] || v.regime}에서 증명돼 열려 있어 회의에 넣어요 (사면 크기 ×${GRAY_SIZE} · ⭐ 미만 점수 크기 ×0.5와 겹치면 ×${GRAY_SIZE * 0.5}).`);
   const results = [], t0 = Date.now();
   // 📋 후보별로 왜 안 샀는지 (최근 분석 후보 카드에 표시)
   const notes = Object.fromEntries(board.map(b => [b.market, inMeet(b) ? `심사 안 함: 한 회의에 최대 ${cands.length}개까지` : below(b)]));

@@ -18,6 +18,7 @@ import { taroPromoNow } from './taropromo.js'; // 📈 민재 코드 승격
 import { taroLearnInfo } from './tarolearn.js'; // 🔧 민재 코드 학습
 import { numSummary } from './numbers.js'; // 🧮 숫자 재검사
 import { inspKit } from './inspect.js'; // 🔍 감사관 다인
+import { talkKit } from './talk.js'; // 🗣 v171 복기 대화
 import { rescueKit } from './rescue.js'; // 🔍 구조 매수
 import { shortKit } from './shortshadow.js'; // 🩳 그림자 숏 (기록만)
 import { debateSummary } from './debatestats.js'; // 🗣 숫자 토론
@@ -107,7 +108,8 @@ export function kitRows(c, ctx = {}) {
   add('passbrake', '🛑 통과 구간 브레이크', () => brakeKit(c)); // 영민: 통과 후보가 여러 날 손해면 그 분위기 기준 +0.5 (올리기만)
   add('grayzone', '🌫 회색 구간', () => grayKit(c)); // 영민 · v171: 기준 바로 아래 0.3점 후보 '샀다면' (증명되면 회의 · 크기 ×0.5)
   add('burst', '🔁 같은 몰림 한 번만', () => burstKit(c)); // 재윤·민재·하준·헌재 · v171: 같은 5분 몰림 + 는 한 명만 합계에
-  add('scenegate', '🧭 장면 순위 증명', () => { const r = J.sceneRank(); return [r.ok ? '✓ 증명됨 (장면 근거 씀)' : '증명 전 (장면 무게 0 · 서진 근거 안 씀)', r.why]; }); // 서진·시완 · v171
+  add('scenegate', '🧭 장면 순위 증명', () => { const r = J.sceneRank(); return [r.ok ? '✓ 증명됨 (장면 근거 씀)' : '증명 전 (장면 가점 0 · 감점은 씀 · 서진 + 근거 안 씀)', r.why]; }); // 서진·시완 · v171
+  add('talk', '🗣 복기 대화', () => talkKit(c)); // 수빈 · v171: 손실·놓친 급등 뒤 짧은 대화 → 숫자 교훈 (증명된 것만 도현·승우)
   add('numdebate', '🗣 숫자 토론', () => { const d = debateSummary(); return [c.debateNumeric === false ? '⚙ 끔' : '✓ 켬', d.all ? `판정 ${d.all}번 · 숫자 주장 ${d.claims}개${d.okPct != null ? ` · ✅ ${d.okPct}%` : ''}` : '아직 기록 없음']; }); // 강혁·동헌 숫자 근거 · 코드 검산
   add('acemodel', '🤖 승우 모델', () => { const m = { ...S.DEFAULT_SETTINGS.agentModels, ...c.agentModels }.ACE || ''; return [/fable/.test(m) ? (ctx.fableBad ? '⚠ Opus로 대신' : 'Fable') : /opus/.test(m) ? 'Opus' : /sonnet/.test(m) ? 'Sonnet' : '—', '']; });
   add('chief', '🧑‍💼 실장 보고', () => {
