@@ -522,7 +522,7 @@ export class Engine {
     if (!!calm !== !!this.calmSaid) { this.calmSaid = !!calm; this.ui.say('SIM', calm ? `💤 시장이 조용해요 (최근 1시간 BTC ${calm.range}% 안). 정기 회의를 ${this.everyMin() * CALM.every}분마다로 늦춥니다. 급등이 보이면 바로 엽니다.` : `🔔 시장이 다시 움직여요. 정기 회의를 ${this.everyMin()}분마다로 돌립니다.`); }
     const every = this.everyMin() * (this.brakeLevel === 'steering' ? 2 : 1) * (calm ? CALM.every : 1);
     const due = Date.now() - this.st.lastCycle >= every * 60e3;
-    const free = ph.phase === 'trade' && !this.busy && !this.st.pending && !this.st.kill;
+    const free = ph.phase === 'trade' && !this.busy && !this.st.pending && !this.st.kill && !(this.buyN > 0); // 💱 매수(매수호가 대기 20~60초 포함)가 도는 동안은 새 회의·대기 작전 안 함 (보유 수·하루 횟수를 같이 넘지 않게)
     if (free && due) await this.cycle();
     else if (free && this.st.waits?.length && Date.now() - (this.lastWaitCheck || 0) > (scalp ? 8e3 : 60e3)) { // ⚡ 스캘핑 작전은 몇 초마다
       this.lastWaitCheck = Date.now();
@@ -625,7 +625,7 @@ export class Engine {
     }
   }
   // skipPos: 선발대에 나머지를 채울 때 그 선발대는 '이미 보유'·'동시 보유 수'·'오늘 매수 횟수'에서 뺌
-  block(ph, market, skipPos = null, sameTrade = true) {
+  block(ph, market, skipPos = null, sameTrade = true, noHour = false) { // noHour: 그림자·후보 고르기 (🕒 시간대 쉼은 실제 주문 길에서만 · 쉬는 시간에도 다른 방식 기록이 쌓이게)
     this.protHit = null; // 🛡 막은 게 보호 장치면 { rule, why } (정기 분석이 건너뛴 이유 기록용)
     if (['constrained', 'stopped'].includes(this.brakeLevel)) return `서킷 브레이커 ${BREAKER_WORD[this.brakeLevel]} 단계`;
     if (this.down) return `빗썸 응답 이상 (${this.down.why})`;
@@ -634,7 +634,7 @@ export class Engine {
     if (market && this.fastIn === market) return '⚡ 빠른 돌파로 사는 중인 코인';
     if (market && this.st.reMeet?.market === market) return '🔁 재회의 기다리는 중 (재회의 결론 전엔 이 코인 안 삼)';
     if (market && this.st.upBlock?.[market] > Date.now()) return '업비트 유의·거래지원 종료 공지 (24시간 새로 안 삼)';
-    if (market) { const hp = this.hourPaused?.(); if (hp) return hp; } // 🕒 v173 증명된 나쁜 시간대: 새 매수만 쉼 (코인이 정해진 매수 길만 · 회의는 열려 기록이 쌓임)
+    if (market && !noHour) { const hp = this.hourPaused?.(); if (hp) return hp; } // 🕒 v173 증명된 나쁜 시간대: 새 매수만 쉼 (코인이 정해진 매수 길만 · 회의는 열려 기록이 쌓임)
     const br = isScalp(this.cfg) && this.cfg.breadth !== false ? breadthBlock(breadthOf(this.brHist)) : '';
     if (br) return br;
     const bd = isScalp(this.cfg) && this.cfg.btcGuard !== false ? this.btc15() : null;

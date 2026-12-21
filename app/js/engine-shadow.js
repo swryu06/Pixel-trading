@@ -103,7 +103,7 @@ export const methods = {
       this.ui.say('SIM', `⏳ ${p.name} 확인 매수 취소: ${s.why}. 사지 않습니다 (바로 샀다면 어땠을지 1시간 뒤 채점).`);
       return 'cancel';
     }
-    delete p.confirm; p.price = price; this.save();
+    delete p.confirm; p.cfw = 1; p.price = price; this.save(); // cfw: 확인 대기로 삼 (💱 매수호가 대기 안 씀)
     this.ui.say('SIM', `⏳ ${p.name} 확인됐어요 (${s.why}). 삽니다.`);
     await this.approve(this.autoOn ? '자동 승인 (오토 모드)' : '자동 승인 (스캘핑)');
     return 'buy';

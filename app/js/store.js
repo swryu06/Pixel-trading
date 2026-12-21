@@ -98,7 +98,7 @@ export function resetBad(key, fallback) {
 //  🚨 보유 기록(state)을 못 저장하면 storeIssue.stateFail → 새로 안 삼 (engine.block) + 알림
 export const SHRINK = ['console', 'meetings', 'asks', 'sellmeets', 'chiefLog']; // 🧑‍💼 실장 보고도 꽉 차면 오래된 것부터
 export const NEWEST_FIRST = new Set(['chiefLog']); // 최신이 맨 앞인 기록: 뒤(오래된 쪽)부터 줄임
-export const SHRINK_FLOOR = { preds: 800, simcal: 1000, newsLog: 150, themeLog: 150, scoreDaily: 60, scene2: 1500 }; // 📰 뉴스 신호 · 🧩 테마 동반 상승 기록도 150건 밑으로는 안 줄임 · 📏 하루 요약은 60일 밑으로는 안 줄임 (오래된 날부터) · 🎲 장면 기록(scene2)은 1500줄 밑으로는 안 줄임 (오래된 장면부터)
+export const SHRINK_FLOOR = { preds: 800, simcal: 1000, newsLog: 150, themeLog: 150, scoreDaily: 60, scene2: 1500, makerLog: 200 }; // 📰 뉴스 신호 · 🧩 테마 동반 상승 기록도 150건 밑으로는 안 줄임 · 📏 하루 요약은 60일 밑으로는 안 줄임 (오래된 날부터) · 🎲 장면 기록(scene2)은 1500줄 밑으로는 안 줄임 (오래된 장면부터) · 💱 매수호가 대기 기록은 200건 밑으로는 안 줄임
 export const SHRINK_CUT = 0.2, SHRINK_TRIES = 16;
 export const CACHE_FIRST = ['scene2']; // 🎲 v172: 다시 쌓을 수 있는 기록 → 꽉 차면 가장 먼저 줄이고, 자기를 저장하다 꽉 차면 자기만 줄임 (다른 기록을 안 깎음)
 export const storeIssue = { quota: 0, stateFail: 0, bad: {} }; // bad: 🛡 깨져 읽힌 기록 { key: { at, why, kept } }

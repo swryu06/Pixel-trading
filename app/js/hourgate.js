@@ -24,7 +24,7 @@ export const HOUR_MODES = ['auto', 'shadow', 'off'];
 export const hourMode = cfg => (HOUR_MODES.includes(cfg?.hourGate) ? cfg.hourGate : 'auto');
 export const DAILY_KEY = 'hourDaily', STATE_KEY = 'hourBar';
 export const blockOf = ms => Math.floor(new Date(ms + 9 * 3600e3).getUTCHours() / HOUR.w); // 한국 시각 3시간 칸 0~7
-export const blockLab = b => `${String(b * HOUR.w).padStart(2, '0')}~${String((b + 1) * HOUR.w).padStart(2, '0')}시`;
+export const blockLab = b => `${b * HOUR.w}~${(b + 1) * HOUR.w}시`; // '0~3시' (칩·알림·카드 같은 모양)
 export const hourCrit = B => Math.max(HOUR.tMin, (B >= 2 ? tCrit(HOUR.p / HOUR.n, B - 1) : null) ?? 99);
 
 // 줄 모으기 (순수): 점수판 기준 넘은 후보 + 실제 거래 → [{ t, m, w }] 시각 순
@@ -46,7 +46,7 @@ export const hourDaily = () => { try { const a = load(DAILY_KEY, []); return Arr
 export const hourState = () => { try { const s = load(STATE_KEY, null); return s && typeof s === 'object' && !Array.isArray(s) ? s : {}; } catch { return {}; } };
 const pending = (list, d) => (list || []).some(p => passRow(p) && p.xr === null && !p.expired && kstDay(Date.parse(p.at)) === d);
 // 닫힌 날 채우기 (순수 · 날짜 다시 안 읽음): 처음 켤 땐 가장 오래된 날 건너뜀 (보관 정리로 잘렸을 수 있음)
-export function rollHour(list, tl, days = [], last = null, now = Date.now()) {
+export function rollHour(list, tl, days = [], last = null, now = Date.now(), held = []) { // held: 아직 보유 중인 포지션의 산 시각 (그날 산 게 남아 있으면 기다림)
   const today = kstDay(now), by = new Map();
   for (const x of hourRows(list, tl)) { const d = kstDay(x.t); if (!by.has(d)) by.set(d, []); by.get(d).push(x); }
   const ks = [...by.keys()].sort(), out = (days || []).filter(goodRec).sort((a, b) => (a.d < b.d ? -1 : 1)).filter((x, i, a) => !i || a[i - 1].d !== x.d);
@@ -60,7 +60,7 @@ export function rollHour(list, tl, days = [], last = null, now = Date.now()) {
   for (const d of ks) {
     if (d <= L || d >= today) continue;
     const end = dayEnd(d);
-    if (now < end || (pending(list, d) && now < end + HOUR.waitH * 3600e3)) { stop = d; break; }
+    if (now < end || ((pending(list, d) || (held || []).some(t => fin(t) && kstDay(t) === d)) && now < end + HOUR.waitH * 3600e3)) { stop = d; break; }
     const r = summarizeHourDay(by.get(d));
     if (Object.keys(r).length) { out.push({ d, r }); added.push(d); }
     L = d;
@@ -110,12 +110,12 @@ export function hourStep(s0, recs, b, now = Date.now()) {
   return { s, change };
 }
 // 엔진 틱 (10분마다 · 하루 한 번 확인) → { added, changes } | null
-export function hourTick(cfg, now = Date.now(), { list = null, tl = null } = {}) {
+export function hourTick(cfg, now = Date.now(), { list = null, tl = null, held = [] } = {}) {
   const mode = hourMode(cfg), st = hourState(), today = kstDay(now);
   if (mode === 'off') { if (st.bl) { delete st.bl; save(STATE_KEY, st); } return null; } // ⚙ 끔 → 증명 기록 지움 (다시 켜면 새로 2번)
   if (!list && storeIssue.bad?.preds) return null; // 🛡 점수판 기록이 깨진 동안은 날짜를 닫지 않음
   if (st.chk === today && st.v === 1) return null;
-  const R = rollHour(list || preds(), tl || jTrades(), hourDaily(), st.last, now);
+  const R = rollHour(list || preds(), tl || jTrades(), hourDaily(), st.last, now, held);
   if (R.added.length) save(DAILY_KEY, R.days);
   st.v = 1; st.last = R.last;
   if (!R.last || R.last < dayAdd(today, -1)) { save(STATE_KEY, st); return { added: R.added, changes: [], wait: true }; }
@@ -134,9 +134,10 @@ export function hourTick(cfg, now = Date.now(), { list = null, tl = null } = {})
 export function hourPause(cfg, now = Date.now(), st = hourState()) {
   if (hourMode(cfg) !== 'auto') return null;
   const b = blockOf(now), s = st.bl?.[b];
-  return s?.off === true ? { b, lab: blockLab(b), why: hourMsg(b) } : null;
+  return s?.off === true ? { b, lab: blockLab(b), why: hourMsg(b), chip: hourChip(b) } : null;
 }
-export const hourMsg = b => `🕒 이 시간대 새 매수 쉼 (${blockLab(b).replace(/^0(\d)/, '$1').replace(/~0(\d)/, '~$1')} · 증명)`;
+export const hourMsg = b => `🕒 이 시간대 새 매수 쉼 (${blockLab(b)} · 증명)`;
+export const hourChip = b => `🕒 ${blockLab(b)} 쉼`; // 위 칩은 짧게 (긴 문장은 아래 줄·카드)
 export function hourText(c) {
   const sh = c.mode && c.mode !== 'auto', lab = blockLab(c.b);
   if (c.kind === 'hoff') return `🕒 ${lab} 새 매수 ${sh ? '쉼 증명됨 (그림자: 그대로 삼)' : '쉼'}: 이 시간 후보가 ${c.B}일간 ${sgn(c.m)}% · 같은 날 다른 시간보다 ${sgn(c.pm)}% (t ${sgn(c.pt)} ≤ −${c.crit} · ${HOUR.looks}번 연속) · 보유 감시·손절·매도는 그대로`;
@@ -172,11 +173,21 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 export const methods = {
   hourPaused(now = Date.now()) { try { return hourPause(this.cfg, now)?.why || ''; } catch { return ''; } },
   hourTick(now = Date.now()) {
+    if (this.hrLm !== hourMode(this.cfg)) this.hourModeSay();
     if (now - (this.hourPolled || 0) < HOUR.everyMin * 60e3) return null;
     this.hourPolled = now;
     let r = null;
-    try { r = hourTick(this.cfg, now); } catch { return null; }
+    try { r = hourTick(this.cfg, now, { held: (this.st?.positions || []).filter(p => p.mode !== 'hand').map(p => p.openedAt) }); } catch { return null; }
     for (const c of r?.changes || []) { const t = hourText(c); if (c.mode === 'auto') this.ui.say('CONS', t); else this.log(t, 'CONS'); }
     return r;
+  },
+  // ⚙ 그림자에서 쉼이 증명된 채로 자동으로 바꾸면 그때부터 실제로 쉼 → 민호가 한 줄
+  hourModeSay() {
+    const mode = hourMode(this.cfg); this.hrLm = mode;
+    try {
+      const s = hourState(), offs = Object.entries(s.bl || {}).filter(([, x]) => x?.off === true).map(([b]) => blockLab(+b));
+      if (mode === 'auto' && offs.length && s.lm && s.lm !== 'auto') this.ui.say('CONS', `🕒 증명된 쉬는 시간대(${offs.join('·')})를 지금부터 실제로 쉽니다 (⚙ 자동 · 보유 감시·손절·매도는 그대로).`);
+      if (s.lm !== mode && mode !== 'off') save(STATE_KEY, { ...s, lm: mode });
+    } catch { /* 알림만 */ }
   },
 };

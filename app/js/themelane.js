@@ -396,7 +396,7 @@ export const methods = {
       if (themeState()?.mode !== 'live') { this.themeQ = []; return null; }
       const ph = this.ph(), held = new Set(this.st.positions.map(p => p.market)), st = this.st;
       const cool = Object.fromEntries(Object.entries(st.themeCool || {}).filter(([, t]) => now - t < THEME.meetCoolMin * 60e3)), meets = (st.themeMeets || []).filter(t => fin(t) && t <= now + 60e3 && (now - t < 3600e3 || kstDay(t) === kstDay(now))); // 최근 1시간 + 오늘(한국 날짜)만 남김 (많아야 약 10개)
-      const r = themeQPick(this.themeQ, { now, lastEarly: st.lastEarly || 0, meets, cool, held, warn: this.themeWarn || new Set(), blockOf: m => this.block(ph, m) });
+      const r = themeQPick(this.themeQ, { now, lastEarly: st.lastEarly || 0, meets, cool, held, warn: this.themeWarn || new Set(), blockOf: m => this.block(ph, m, null, true, true) });
       this.themeQ = r.q;
       if (!r.pick) return null;
       const e = r.pick, name = this.names?.[e.m] || e.m.slice(4), ko = THEME_KO[e.th] || e.th;

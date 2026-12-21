@@ -5,6 +5,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 // 💱 지정가 먼저: 최우선 매도호가에 지정가로 걸고, 약 5초 안에 다 안 사지면 취소 → 남은 돈은 시장가 (실전만)
 export const LIMIT_BUY = { tries: 5, minKRW: 5000 };
 // 💱 v173 매수호가 대기 T초 → _waitFill 조회 횟수 (0.7초 ×3 뒤 1.5초씩 → T초 남짓)
+export const MAKER_CANCEL = { tries: 3, ms: 1000 };
 export const makerTries = T => 3 + Math.ceil(Math.max(0, T - 2.1) / 1.5);
 // 💾 결과를 모르는 주문: 연결 끊김·5xx·전달 서버 오류는 빗썸이 받았는지 알 수 없음 → 다시 주문하지 않고 잔고로 맞춤.
 //  4xx 거절(잔고 부족 등)·키 없음·전달 서버 비밀번호 거절은 확실히 안 된 것 (예전처럼)
@@ -89,7 +90,7 @@ export class Broker {
     const s = { vol: 0, funds: 0, fee: 0 }, seen = new Set();
     for (const o of os) {
       const t = Date.parse(o.created_at);
-      if (seen.has(o.uuid) || o.side !== it.side || !(t >= it.at - 5e3 && t <= it.at + 120e3) || !(+o.executed_volume > 0 || o.trades?.length)) continue;
+      if (seen.has(o.uuid) || o.side !== it.side || !(t >= it.at - 5e3 && t <= it.at + 120e3 + (it.maker ? (+it.mkT || 60) * 1e3 + 60e3 : 0)) || !(+o.executed_volume > 0 || o.trades?.length)) continue;
       const mine = it.side === 'ask' ? Math.abs(+o.volume - it.qty) <= 1e-8 + it.qty * 1e-6
         : limsOf(it).length && o.ord_type === 'limit' ? limsOf(it).some(l => limHit(o, l))
         : o.ord_type === 'price' && +o.price <= it.krw + 1;
@@ -116,7 +117,7 @@ export class Broker {
     try {
       let r = null;
       const seen = {}; // 📏 측정용: 지정가 걸 때 읽은 1호가 (조회 추가 없음)
-      if (plan.maker && this.cfg.limitBuy !== false && this.api.buyLimit) r = await this._makerBuy(market, krw, it, seen, plan.maker); // 💱 v173 매수호가 대기 (증명된 보통 회의 매수만)
+      if (plan.maker && this.cfg.limitBuy !== false && this.api.buyLimit) r = await this._makerBuy(market, krw, it, seen, plan.maker, price); // 💱 v173 매수호가 대기 (증명된 보통 회의 매수만)
       else if (this.cfg.limitBuy !== false && this.api.buyLimit) r = await this._limitFirst(market, krw, it, seen);
       r ||= await this._marketBuy(market, krw);
       if (seen.ask > 0 && seen.bid > 0) r.ob = { bid: seen.bid, ask: seen.ask };
@@ -151,7 +152,7 @@ export class Broker {
     const acc = await this.api.accounts();
     const ref = it.limit?.price || price || it.price, fee = (this.cfg.feePct || 0) / 100;
     // 그 주문으로 살 수 있던 양까지만 (대표님 코인을 앱 것으로 잡지 않게). 상한은 주문할 때 가격으로 (그사이 값이 오르면 앱 코인 일부를 놓치지 않게)
-    const refO = it.limit?.price || it.price || price, cap = refO > 0 ? it.krw / (refO * (1 - RECON.krwTol)) : Infinity;
+    const lo = Math.min(...limsOf(it).map(l => +l.price).filter(x => x > 0)), refO = (it.maker && lo > 0 && lo < Infinity ? lo : 0) || it.limit?.price || it.price || price, cap = refO > 0 ? it.krw / (refO * (1 - RECON.krwTol)) : Infinity;
     if (isOldIntent(it)) { // 💾 오래된 기록: 잔고 차이 대신 빗썸에 남은 앱 주문의 체결로 (없으면 사지 않은 것)
       const o = await this._ownFill(it, ref);
       const lim = o.funds > 0 && o.funds <= it.krw * (1 + RECON.krwTol) ? Infinity : cap; // 앱 주문 체결이 확인되고 쓴 돈도 주문 금액 안이면 그 양 그대로
@@ -179,7 +180,7 @@ export class Broker {
   // 💱 v173 매수호가 대기 (maker.js): 1호가 bid 에 지정가 → 기존 체결 조회로 mk.T 초 → 남은 주문 취소 → 체결된 만큼 기록.
   //  남은 돈: P1(skip 아님)은 기존 ask 지정가 → 시장가 · P2(skip)는 하나도 안 사졌으면 안 삼 (makerMiss) · 조금 사졌으면 P1 처럼 마저 삼 (찌꺼기 안 남게)
   //  주문을 못 걸면(호가 못 읽음 · 최소 금액 미만 · 거절) 지금 방식 그대로. 결과를 모르면 잔고로 전체를 맞춤 (기록 it.lims 에 두 주문 다 있음 · 두 번 안 삼)
-  async _makerBuy(market, krw, it, seen, mk) {
+  async _makerBuy(market, krw, it, seen, mk, price0 = 0) {
     let bid, ask, vol, o;
     try {
       const [ob] = await this.api.orderbook(market), u = ob?.orderbook_units?.[0];
@@ -189,16 +190,33 @@ export class Broker {
       vol = Math.floor(krw / (1 + this.cfg.feePct / 100) / bid * 1e8) / 1e8;
       if (!(vol * bid >= LIMIT_BUY.minKRW)) return this._limitFirst(market, krw, it, seen);
     } catch { return this._limitFirst(market, krw, it, seen); }
-    if (it) { addLim(it, { price: bid, vol }); it.maker = 1; this._save(); }
+    if (it) { addLim(it, { price: bid, vol }); it.maker = 1; it.mkT = mk.T; this._save(); }
     try { o = await this.api.buyLimit(market, bid, vol); }
     catch (e) { if (unknownErr(e)) throw unk(e); return this._limitFirst(market, krw, it, seen); } // 거절이면 지금 방식 · 결과를 모르면 잔고로
     if (!o?.uuid) return this._limitFirst(market, krw, it, seen);
     // 여기부터는 주문이 걸린 상태: T초 뒤 남은 주문은 _waitFill 이 취소하고 체결된 만큼만 (조회 못 하면 결과 모름 → 잔고로)
-    const f = await this._waitFill(o.uuid, makerTries(mk.T));
+    let f = await this._waitFill(o.uuid, makerTries(mk.T));
+    // 취소가 확인 안 됨(아직 'wait' 등): 걸린 주문이 나중에 사질 수 있음 → 취소·조회를 몇 번 더. 그래도 모르면 결과 모름으로 (기록 남김 → 잔고·주문 목록으로 맞춤 · 남은 돈은 안 삼)
+    for (let i = 0; i < MAKER_CANCEL.tries && f.state !== 'done' && f.state !== 'cancel'; i++) {
+      try { await this.api.cancel(o.uuid); } catch { /* 이미 끝났을 수 있음 */ }
+      await sleep(MAKER_CANCEL.ms);
+      try { const x = await this.api.order(o.uuid), y = fillOf(x, bid); f = { vol: y.vol, funds: y.funds, fee: y.fee, state: x.state }; } catch { /* 다시 */ }
+    }
+    if (f.state !== 'done' && f.state !== 'cancel') throw unk(new Error(`매수호가 주문 취소를 확인 못 했어요 (상태 ${f.state})`));
     const a = { qty: f.vol, funds: f.funds, fee: f.fee, cost: f.vol ? f.funds + f.fee : 0 };
     if (!a.qty && mk.skip) throw Object.assign(new Error(`매수호가 ${mk.T}초 대기에 안 사져서 사지 않았어요`), { makerMiss: true });
     const rest = Math.floor(krw - a.cost);
     let b = null;
+    // 기다리는 사이 값이 많이 움직였으면 남은 돈은 안 삼 (승인 때 0.7% 기준과 같음 · 산 만큼만 포지션) · 하나도 안 사졌으면 매수 안 함
+    if (rest >= LIMIT_BUY.minKRW && price0 > 0 && this.cfg.approvalMaxMovePct > 0) {
+      let a2 = 0;
+      try { const [ob2] = await this.api.orderbook(market); a2 = +ob2?.orderbook_units?.[0]?.ask_price; } catch { /* 못 읽으면 아래 지정가가 다시 읽음 */ }
+      const mv = a2 > 0 ? Math.abs(a2 / price0 - 1) * 100 : 0;
+      if (mv > this.cfg.approvalMaxMovePct) {
+        if (!a.qty) throw new Error(`매수호가 ${mk.T}초 기다리는 사이 ${mv.toFixed(2)}% 움직여 사지 않았어요`);
+        return { qty: a.qty, avg: a.funds / a.qty, cost: a.cost, fee: a.fee, uuid: o.uuid, mk: { T: mk.T, skip: !!mk.skip, bid, qty: a.qty, share: 1, moved: +mv.toFixed(2) } };
+      }
+    }
     if (rest >= LIMIT_BUY.minKRW) {
       try {
         const r = (await this._limitFirst(market, rest, it, null)) || await this._marketBuy(market, rest);

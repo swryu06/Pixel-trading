@@ -67,7 +67,7 @@ export const methods = {
     const log = fastLog(), chk = (this.fastChk ||= {}), ph = this.ph();
     const c = cs.find(x => !isStable(x.m) && !(chk[x.m] > now - FAST.recheckMin * 60e3)
       && !log.some(e => e.m === x.m && now - e.at < FAST.coolMin * 60e3) // 같은 코인 30분에 한 번
-      && !this.st.positions.some(p => p.market === x.m) && !this.block(ph, x.m) && !this.fastRe(x.m));
+      && !this.st.positions.some(p => p.market === x.m) && !this.block(ph, x.m, null, true, true) && !this.fastRe(x.m));
     if (!c) return null;
     chk[c.m] = now;
     for (const k of Object.keys(chk)) if (chk[k] < now - 3600e3) delete chk[k];

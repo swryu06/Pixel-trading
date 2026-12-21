@@ -468,7 +468,7 @@ function render(e = engine) {
   $('#b-auto').textContent = au ? `⚡ 오토 ${au.bought}/${au.maxBuys || '∞'}` : '⚡ 오토';
   $('#b-start').classList.toggle('running', !!e.timer); $('#b-start').textContent = e.timer ? '● 근무 중' : '▶ 근무 시작';
   const hp = (() => { try { return hourPause(cfg); } catch { return null; } })(); // 🕒 v173 증명된 나쁜 시간대
-  { const hc = $('#hourchip'); if (hc) { hc.textContent = hp ? hp.why : ''; hc.classList.toggle('hide', !hp); } }
+  { const hc = $('#hourchip'); if (hc) { hc.textContent = hp ? hp.chip || hp.why : ''; hc.title = hp ? hp.why : ''; hc.classList.toggle('hide', !hp); } } // 칩은 짧게 (머리 줄이 늘지 않게 · 긴 문장은 아래 줄)
   $('#bar-msg').textContent = !e.timer ? '근무 시작을 누르면 화면이 꺼지지 않고 직원들이 일합니다'
     : e.down ? downMsg(e.down) // 🚧 v170
     : e.busy ? '직원들이 분석 중입니다…'
@@ -1491,7 +1491,7 @@ $('#b-auto').onclick = () => { drawAuto(); $('#autosheet').classList.remove('hid
 $('#autosheet').onclick = e => { if (e.target.id === 'autosheet') closeAuto(); };
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') linkWake(); // 🔌 v170: 화면을 다시 보면 짧은 쉼(업비트·바이낸스·커뮤니티)은 끝내고 바로 다시
-  if (document.visibilityState === 'visible' && engine.timer) { keepAwake(); engine.tick().catch(() => {}); }
+  if (document.visibilityState === 'visible' && engine.timer) { keepAwake(); engine.tick().catch(() => {}); engine.settleIntents?.().catch(() => {}); } // 💾 화면이 꺼진 사이 걸린 주문(💱 매수호가 대기 등)이 남았으면 바로 확인
 });
 window.addEventListener('online', () => { linkWake(); if (engine.timer) engine.tick().catch(() => {}); }); // 🔌 인터넷이 돌아오면 바로 (거절 4xx·429 쉼은 그대로)
 

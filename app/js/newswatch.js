@@ -218,7 +218,7 @@ export const methods = {
     if (!S.load('newsGate', {}).on) { this.newsQ = []; return null; }
     const ph = this.ph(), held = new Set(this.st.positions.map(p => p.market)), st = this.st;
     const cool = Object.fromEntries(Object.entries(st.newsCool || {}).filter(([, t]) => now - t < NEWSW.coolMin * 60e3)), meets = (st.newsMeets || []).filter(t => now - t < 3600e3);
-    const r = newsPick(this.newsQ, { now, lastEarly: st.lastEarly || 0, meets, cool, held, warn: this.newsWarn || new Set(), blockOf: m => this.block(ph, m) });
+    const r = newsPick(this.newsQ, { now, lastEarly: st.lastEarly || 0, meets, cool, held, warn: this.newsWarn || new Set(), blockOf: m => this.block(ph, m, null, true, true) });
     this.newsQ = r.q;
     if (!r.pick) return null;
     const e = r.pick, name = this.names?.[e.m] || e.m.slice(4), minAgo = Math.max(0, Math.round((now - e.pub) / 60e3));

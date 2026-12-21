@@ -7,6 +7,9 @@
 //     체결 규칙 (보수적): 체결가가 내 bid보다 '아래'(<)로 찍혀야 체결로 봄. 같은 값(=)은 내 앞 줄(먼저 건 주문)이 먼저 사서
 //     내 차례가 안 왔을 수 있음 → 안 셈. bid 아래 체결은 그 가격대 줄이 다 팔렸다는 뜻이라 내 주문도 사진 것.
 //     시세는 0.3~1.5초 간격이라 잠깐 찍은 아래 값을 놓칠 수 있음 → 체결을 덜 세는 쪽 (P1 이득은 작게 셈)
+//     작은 매도 한 번이 내 주문 전부를 채운다고 보지 않게 bid 아래 시세가 따로 2번 찍혀야 체결 (MAKER.prints)
+//     시세가 중간에 끊긴 기록(앱 멈춤·일찍 팜)은 '안 사짐'으로 치지 않고 그 방식에서 뺌 (마지막 시세 T−5초 뒤 · T÷4 번↑ · armSeen)
+//     자르기는 양쪽 같은 폭 ±2.5 (한쪽만 넓으면 효과 없는 방식도 + 로 기울어 증명 쪽으로 쏠림) · 가상(ap) 기록은 화면 숫자만
 //     T = 20초 · 60초. 기록: 체결? · 몇 초 · T초 때 마지막 시세
 //  ② 짝 비교 (거래마다 · 실제 매도 결과 pct 로): 지금 방식(ask 지정가 → 시장가) 대비
 //     체결: + (실제 평균가 ÷ bid − 1) (같은 출구 가격 · 수수료 같음) — 실전은 실제 평균가, 가상은 ask (미끄러짐 0으로 · 보수적)
@@ -38,8 +41,9 @@ const r2 = v => (v == null || !fin(v) ? null : rnd(v, 2)), r3 = v => (v == null 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const dayEnd = d => Date.parse(d + 'T00:00:00Z') - 9 * 3600e3 + 86400e3;
 
-export const MAKER = { Ts: [20, 60], grace: 3, lo: -2, hi: 2.5, clusterMin: 60, minDays: 8, minN: 20, looks: 2, closeDays: 3, p: BAR.p, tMin: BAR.tMin, waitH: 16, keepDays: 180, keepLog: 600, hold: 4, everyMin: 10, hist: 30 };
+export const MAKER = { Ts: [20, 60], grace: 3, lo: -2.5, hi: 2.5, prints: 2, tailS: 5, tickPerS: 1 / 4, clusterMin: 60, minDays: 8, minN: 20, looks: 2, closeDays: 3, p: BAR.p, tMin: BAR.tMin, waitH: 16, keepDays: 180, keepLog: 600, hold: 4, everyMin: 10, hist: 30 };
 export const ARMS = ['p1_20', 'p1_60', 'p2_20', 'p2_60'];
+export const ARM_SHORT = { p1_20: 'P1 20초', p1_60: 'P1 60초', p2_20: 'P2 20초', p2_60: 'P2 60초' };
 export const ARM_KO = { p1_20: 'P1 20초 (안 사지면 지금 방식)', p1_60: 'P1 60초 (안 사지면 지금 방식)', p2_20: 'P2 20초 (안 사지면 안 삼)', p2_60: 'P2 60초 (안 사지면 안 삼)' };
 export const armOf = a => ({ T: +a.split('_')[1], skip: a.startsWith('p2') });
 export const MAKER_MODES = ['auto', 'shadow', 'off'];
@@ -51,7 +55,8 @@ export const LOG_KEY = 'makerLog', DAILY_KEY = 'makerDaily', STATE_KEY = 'makerB
 export function makerOk(p) {
   if (!p || typeof p !== 'object') return false;
   if (!MAKER_VIA.includes(p.via || 'meet')) return false;
-  return !(p.probe || p.forceProbe || p.fast || p.dip || p.confirm || p.topUp || p.scout || p.urgent);
+  // 🔬 눌림·🪝 추격·⏳ 확인 대기로 산 매수는 대기 표시를 지운 뒤 approve 로 옴 → 남는 흔적(px0·dipD·ch·cfw)으로도 뺌
+  return !(p.probe || p.forceProbe || p.fast || p.dip || p.confirm || p.cfw || p.dipD || p.ch || p.px0 || p.topUp || p.scout || p.urgent);
 }
 // 🎲 4개 중 1개는 지금 방식으로 (증명이 열린 뒤에도 짝 비교를 계속 정직하게) · 같은 id 면 늘 같음
 export function holdout(id) {
@@ -63,7 +68,7 @@ export function holdout(id) {
 // 새 기록: 결정 순간 시각 t · bid · ask · 시세 px0 · 기준 가격 ref (실전 = 실제 평균가 · 가상 = ask)
 export function makerRec({ id, t, m, pid, md, via, bid, ask, px0, ref, h = 0, lv = null, avg = null }) {
   if (!(bid > 0 && ask >= bid && px0 > 0 && ref > 0 && fin(t))) return null;
-  return { id: String(id ?? pid), t, m, pid, md, via, bid, ask, px0, ref, h: h ? 1 : 0, ...(lv ? { lv, avg } : {}), fill: MAKER.Ts.map(() => null), pT: MAKER.Ts.map(() => null), n: 0 };
+  return { id: String(id ?? pid), t, m, pid, md, via, bid, ask, px0, ref, h: h ? 1 : 0, ...(lv ? { lv, avg } : {}), fill: MAKER.Ts.map(() => null), pT: MAKER.Ts.map(() => null), k: MAKER.Ts.map(() => 0), le: MAKER.Ts.map(() => null), b: MAKER.Ts.map(() => 0), n: 0 };
 }
 // 시세 한 건 (순수): 아직 진행 중인 기록 r 에 반영
 export function makerSeeOne(r, px, now) {
@@ -71,7 +76,13 @@ export function makerSeeOne(r, px, now) {
   const e = (now - r.t) / 1e3;
   if (e < 0 || e > MAKER.Ts.at(-1)) return r;
   r.n++;
-  MAKER.Ts.forEach((T, i) => { if (e <= T) { r.pT[i] = px; if (r.fill[i] == null && px < r.bid) r.fill[i] = Math.max(0, Math.round(e)); } });
+  for (const f of ['k', 'le', 'b']) if (!Array.isArray(r[f])) r[f] = MAKER.Ts.map(() => (f === 'le' ? null : 0));
+  // 체결: bid 아래(<) 시세가 따로 2번 찍혀야 (한 번 작은 매도로 내 주문 전부가 사졌다고 보지 않음)
+  MAKER.Ts.forEach((T, i) => {
+    if (e > T) return;
+    r.pT[i] = px; r.k[i]++; r.le[i] = rnd(e, 1);
+    if (r.fill[i] == null && px < r.bid && ++r.b[i] >= MAKER.prints) r.fill[i] = Math.max(0, Math.round(e));
+  });
   return r;
 }
 export const makerDue = (r, now) => now - r.t > (MAKER.Ts.at(-1) + MAKER.grace) * 1e3;
@@ -83,13 +94,15 @@ export function makerPush(r, last = makerState().last) {
 
 // ── 짝 비교 (순수) ─────────────────────────────────────────────────────────
 // r: 기록 · pct: 실제 거래 % (수수료 포함) → { p1_20, p1_60, p2_20, p2_60, dF, f: [체결?] } (값 없으면 null)
+// 안 사짐을 믿을 만큼 T초 끝까지 시세를 봤나: 마지막 시세가 T−5초 뒤 · 시세 T÷4 번↑
+export const armSeen = (r, i, T) => Array.isArray(r.le) && Array.isArray(r.k) && r.le[i] != null && r.le[i] >= T - MAKER.tailS && r.k[i] >= Math.ceil(T * MAKER.tickPerS);
 export function armDelta(r, pct) {
   if (!r || !(r.n > 0) || !(r.bid > 0) || !(r.ref > 0)) return null;
   const dF = (r.ref / r.bid - 1) * 100, out = { dF: r3(dF), f: r.fill.map(x => x != null) }, c = v => (fin(v) ? rnd(clamp(v, MAKER.lo, MAKER.hi), 4) : null);
   MAKER.Ts.forEach((T, i) => {
-    const filled = r.fill[i] != null;
-    out[`p1_${T}`] = c(filled ? dF : r.pT[i] > 0 ? (r.px0 / r.pT[i] - 1) * 100 : null);
-    out[`p2_${T}`] = c(filled ? dF : fin(pct) ? -pct : null);
+    const filled = r.fill[i] != null, seen = armSeen(r, i, T); // 시세가 끊겼으면(앱 멈춤·일찍 팜) '안 사짐'으로 치지 않고 뺌
+    out[`p1_${T}`] = c(filled ? dF : seen && r.pT[i] > 0 ? (r.px0 / r.pT[i] - 1) * 100 : null);
+    out[`p2_${T}`] = c(filled ? dF : seen && fin(pct) ? -pct : null);
   });
   return out;
 }
@@ -99,17 +112,17 @@ export function summarizeMakerDay(recs = [], pctOf = () => null) {
   const o = {}, rows = [], live = [];
   for (const r of recs) {
     const pct = pctOf(r.pid);
-    if (!fin(pct) || !(r.n > 0)) continue;
+    if (!fin(pct) || !(r.n > 0 || r.lv)) continue; // 실전 매수(lv)는 시세 없이도 L 칸 (60초 대기면 산 뒤엔 이미 60초가 지남)
     (r.lv ? live : rows).push({ t: r.t, m: r.m, r, pct });
   }
   const by = (a, b) => a.t - b.t || (a.m < b.m ? -1 : a.m > b.m ? 1 : 0);
   for (const x of clusterRows(rows.sort(by), MAKER.clusterMin)) {
     const d = armDelta(x.r, x.pct); if (!d) continue;
-    o.a ||= {}; for (const k of ARMS) add3(o.a, k, d[k]);
+    if (!x.r.ap && ARMS.some(k => fin(d[k]))) { o.a ||= {}; for (const k of ARMS) add3(o.a, k, d[k]); } // 가상(ap: 호가를 시세 양쪽에 둔 값)은 증명에 안 씀 · 화면 숫자만
     o.f ||= [0, 0, 0]; o.f[0]++; d.f.forEach((v, i) => { if (v) o.f[1 + i]++; });
     o.sp ||= [0, 0]; o.sp[0]++; o.sp[1] = rnd(o.sp[1] + (x.r.ask / x.r.bid - 1) * 100, 4);
     if (d.f[0]) { o.sv ||= [0, 0]; o.sv[0]++; o.sv[1] = rnd(o.sv[1] + d.dF, 4); }
-    else { o.mw ||= [0, 0, 0]; o.mw[0]++; if (x.pct > 0) { o.mw[1]++; o.mw[2] = rnd(o.mw[2] + x.pct, 4); } }
+    else if (armSeen(x.r, 0, MAKER.Ts[0])) { o.mw ||= [0, 0, 0]; o.mw[0]++; if (x.pct > 0) { o.mw[1]++; o.mw[2] = rnd(o.mw[2] + x.pct, 4); } }
   }
   for (const x of clusterRows(live.sort(by), MAKER.clusterMin)) if (x.r.avg > 0) add3(o, 'L', rnd(clamp((x.r.ask / x.r.avg - 1) * 100, MAKER.lo, MAKER.hi), 4)); // 연 뒤 실전: ask 대비 실제로 얼마나 싸게 샀나
   return o;
@@ -132,7 +145,7 @@ export function rollMaker(log, pcts, days = [], last = null, now = Date.now()) {
   for (const d of [...by.keys()].sort()) {
     if ((L && d <= L) || d >= today) continue;
     const rs = by.get(d), end = dayEnd(d);
-    if (now < end || (rs.some(r => r.n > 0 && !pcts.has(r.pid)) && now < end + MAKER.waitH * 3600e3)) { stop = d; break; } // 아직 안 판 거래가 있음 → 기다림
+    if (now < end || (rs.some(r => (r.n > 0 || r.lv) && !pcts.has(r.pid)) && now < end + MAKER.waitH * 3600e3)) { stop = d; break; } // 아직 안 판 거래가 있음 → 기다림
     const r = summarizeMakerDay(rs, pctOf);
     if (Object.keys(r).length) { out.push({ d, r }); added.push(d); }
     L = d;
@@ -183,7 +196,7 @@ export function makerStep(s0, recs, now = Date.now()) {
     const best = pre => ARMS.filter(a => a.startsWith(pre) && s.up[a] >= MAKER.looks).sort((a, b) => T[b].mean - T[a].mean)[0] || null;
     const p1 = best('p1'), p2 = best('p2');
     let pick = p1;
-    if (p2) { const v = p1 ? pairT(T[p2], T[p1]) : null; if (!p1 || (v.B >= MAKER.minDays && v.mean > 0 && v.t != null && v.t >= makerCrit(v.B))) pick = p2; } // P2 는 같은 날 P1 보다 확실히 나을 때만
+    if (p2) { const v = pairT(T[p2], T[p1 || p2.replace('p2', 'p1')]); if (v.B >= MAKER.minDays && v.mean > 0 && v.t != null && v.t >= makerCrit(v.B)) pick = p2; } // P2 는 같은 날 P1 보다 확실히 나을 때만 (P1 이 증명 전이어도 같은 T초 P1 과 비교)
     if (pick) change = { kind: 'mopen', arm: pick, B: T[pick].B, n: T[pick].n, m: T[pick].mean, t: T[pick].t, crit: T[pick].crit };
   } else {
     const a = s.on, A = makerPool(recs, a, s.from), Lv = makerPool(recs, 'L', s.from);
@@ -213,6 +226,7 @@ export function makerTick(cfg, now = Date.now(), { log = null, trades = null } =
 // 실전 매수에 쓸 방식 (⚙ 자동 · 증명돼 열림 · 실전 · 보통 회의 매수 · 🎲 표본 아님) → { T, skip, arm } | null
 export function makerPlan(cfg, p, st = makerState()) {
   if (makerMode(cfg) !== 'auto' || cfg?.mode !== 'live' || cfg?.limitBuy === false || !makerOk(p) || holdout(p.id)) return null;
+  if (globalThis.document?.visibilityState === 'hidden') return null; // 화면이 꺼지면 앱이 멈춰 걸린 주문을 못 챙길 수 있음 → 지금 방식 (5초)
   return ARMS.includes(st.on) ? { ...armOf(st.on), arm: st.on } : null;
 }
 export function makerText(c) {
@@ -247,11 +261,12 @@ export function makerCard(cfg = {}, now = Date.now()) {
   if (mode === 'off') return '<p class="empty">⚙ 끔: 기록도 안 해요 (실전 매수는 지금 방식).</p>';
   const st = makerState(), recs = makerAll(), S = makerStats(recs), on = ARMS.includes(st.on) ? st.on : null;
   const head = on ? (mode === 'auto' ? `✓ 켬: ${esc(ARM_KO[on])} · 보통 회의 매수만 (🎲 4개 중 1개는 지금 방식으로 계속 비교)` : `증명됨 · 그림자라 실전 매수는 그대로 (${esc(ARM_KO[on])})`) : '기록만 (증명 전 · 실전 매수는 지금 방식)';
-  const rows = ARMS.map(a => { const T = makerTest(recs, a); return `<tr><td>${esc(ARM_KO[a])}${on === a ? ' ✓' : ''}</td><td>${T.n}</td><td>${T.B}</td><td>${pc(T.mean)}</td><td>${T.t == null ? '—' : sgn(T.t)}</td><td>${T.crit}</td><td>${T.ok ? `✓ ${st.up?.[a] || 0}/${MAKER.looks}` : '—'}</td></tr>`; }).join('');
+  const head2 = head + (mode === 'shadow' ? ' · 그림자만 (계산·기록만)' : '');
+  const rows = ARMS.map(a => { const T = makerTest(recs, a); return `<tr><td style="white-space:nowrap">${ARM_SHORT[a]}${on === a ? ' ✓' : ''}</td><td>${T.n}</td><td>${T.B}</td><td>${pc(T.mean)}</td><td>${T.t == null ? '—' : sgn(T.t)}</td><td>${T.crit}</td><td>${T.ok ? `✓ ${st.up?.[a] || 0}/${MAKER.looks}` : '—'}</td></tr>`; }).join('');
   const h = (st.hist || [])[0];
-  return `<p><b>상태</b> ${head}</p>`
-    + (S.n ? `<div class="grid3"><div><span>매수호가 체결</span><b>${S.fill20}% · ${S.fill60}%</b><span>20초 · 60초 (${S.n}묶음)</span></div><div><span>체결 때 아낀 값</span><b>${pc(S.saved)}</b><span>평균 호가 차이 ${pc(S.sp)}</span></div><div><span>놓친 이긴 거래</span><b>${S.missWin}/${S.unfilled}</b><span>${S.missAvg == null ? '20초 안 안 사진 거래 중' : `평균 ${pc(S.missAvg)} · 안 사진 거래당 ${pc(-S.missCost)}`}</span></div></div>`
-      + `<table class="sb"><tr><th>방식 (지금 방식 대비 · 거래당)</th><th>묶음</th><th>날짜</th><th>날짜 평균</th><th>t</th><th>기준</th><th>증명</th></tr>${rows}</table>`
+  return `<p><b>상태</b> ${head2}</p>`
+    + (S.n ? `<div class="grid3"><div><span>매수호가 체결</span><b>${S.fill20}%<br>${S.fill60}%</b><span>20초 · 60초 (${S.n}묶음)</span></div><div><span>체결 때 아낀 값</span><b>${pc(S.saved)}</b><span>평균 호가 차이 ${pc(S.sp)}</span></div><div><span>안 사진 ${S.unfilled}개 중 이긴 거래</span><b>${S.missWin}개</b><span>${S.missAvg == null ? '20초 동안 안 사진 거래 중' : `평균 ${pc(S.missAvg)} · 안 사진 거래당 ${pc(-S.missCost)}`}</span></div></div>`
+      + `<table class="sb"><tr><th>방식 (지금 대비)</th><th style="white-space:nowrap">묶음</th><th style="white-space:nowrap">날짜</th><th>날짜 평균</th><th>t</th><th style="white-space:nowrap">기준</th><th style="white-space:nowrap">증명</th></tr>${rows}</table>`
       : '<p class="empty">아직 채점된 매수가 없어요. 보통 회의 매수가 끝나면(판 뒤) 쌓여요.</p>')
     + (h ? `<p class="note">마지막 변경 ${esc(h.day)}: ${esc(makerText(h))}</p>` : '')
     + `<p class="note">P1 = 매수호가에 T초 걸고 안 사지면 지금 방식 · P2 = 안 사지면 안 삼. 체결은 시세가 내 매수호가보다 아래로 찍힐 때만 셈 (같은 값은 앞 줄이 먼저 사서 안 셈). 증명 = ${MAKER.minDays}일↑ · ${MAKER.minN}묶음↑ · 날짜 평균 + · t ≥ 기준 · ${MAKER.looks}번 연속 (같은 코인 60분 안은 한 번). 매도·손절·급한 매수엔 안 써요 (AI 0원).</p>`;
@@ -293,6 +308,7 @@ export const methods = {
   // 10분마다 (하루 한 번 확인 · 어떤 오류도 매매로 안 넘어옴) · 바뀌면 성안이 한 줄
   makerTick(now = Date.now()) {
     this.makerFlush(now);
+    if (this.mkLm !== makerMode(this.cfg)) this.makerModeSay();
     if (now - (this.makerPolled || 0) < MAKER.everyMin * 60e3) return null;
     this.makerPolled = now;
     let r = null;
@@ -300,6 +316,15 @@ export const methods = {
     const c = r?.change;
     if (c) { const t = makerText(c); if (c.mode === 'auto') this.ui.say('BLITZ', t); else this.log(t, 'BLITZ'); }
     return r;
+  },
+  // ⚙ 그림자에서 증명된 채로 자동으로 바꾸면 그때부터 실전 적용 → 성안이 한 줄 (증명 변경 알림과 따로)
+  makerModeSay() {
+    const mode = makerMode(this.cfg); this.mkLm = mode;
+    try {
+      const s = makerState();
+      if (mode === 'auto' && ARMS.includes(s.on) && s.lm && s.lm !== 'auto') this.ui.say('BLITZ', `💱 매수호가 대기: 증명된 방식(${ARM_KO[s.on]})으로 지금부터 실전 매수에 씁니다 (⚙ 자동).`);
+      if (s.lm !== mode && mode !== 'off') save(STATE_KEY, { ...s, lm: mode });
+    } catch { /* 알림만 */ }
   },
   makerMissSay(p) { this.ui.say('BLITZ', `💱 ${p.name || nameOf(p.market)}: 매수호가에 ${armOf(makerState().on || 'p2_20').T}초 걸었는데 안 사져서 사지 않았어요 (증명된 P2 방식).`); },
 };
