@@ -87,7 +87,7 @@ test('🌫 회색 매수는 정말 보통 통과 매수의 절반: 찔끔 바닥
   assert.ok(sizePlan({ ...szBase, guardMult: 0.25, cash: need * 0.4 }).reject, '보통 바닥이면 거절');
   assert.ok(!sizePlan({ ...szBase, guardMult: 0.25, cash: need * 0.6, floorMult: 0.5 }).reject, '회색 바닥이면 삼');
   assert.equal(sizePlan({ ...szBase, guardMult: 0.25 }).sizeK, 0.5, 'floorMult 없으면 예전 그대로');
-  assert.match(read('app/js/engine.js'), /\.\.\.\(res\.gray \? \{ floorMult: SB\.GRAY\.size \} : \{\}\)/);
+  assert.match(read('app/js/engine.js'), /\.\.\.\(res\.gray \? \{ floorMult: SB\.GRAY\.size \} : evX < 1 \? \{ floorMult: evX \} : \{\}\)/);
   assert.match(SB.changeText({ kind: 'gopen', g: 'neutral', B: 9, m: 0.3, n: 30, t: 3, crit: 2 }), /보통 통과 매수의 절반 \(회색 ×0\.5 × ⭐ 미만 ×0\.5 = 평소의 ×0\.25/);
 });
 

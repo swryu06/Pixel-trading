@@ -97,3 +97,29 @@ test('📄 README: v179 절은 v178 바로 뒤 · 요약 줄 · 서비스 워커
   assert.match(md, /> - \*\*v179\*\* 🎯/); assert.match(md, /14개째/);
   const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v179';$/m); assert.ok(sw.includes("'js/evgate.js'") && sw.includes("'js/levers.js'") && sw.includes("'js/settingsui.js'"));
 });
+
+// 🔧 합치기 검사: 관문 시험 기간 ×0.5 가 v178 찔끔 바닥(50%)에 지워지지 않게 (회색과 같은 floorMult)
+test('🎯 시험 기간 관문 매수는 정말 같은 조건 보통 ⭐ 미만 통과 매수의 절반 (바닥 × evSizeX)', async () => {
+  const { sizePlan } = await import('../../app/js/risk.js');
+  mem.clear(); S.save(E.STATE_KEY, { g: { open: true, full: false, mode: 'auto', th: 0.05 } });
+  const ex = E.methods.evSizeX.call({ cfg: { evGate: 'auto' } });
+  assert.equal(ex, E.EV.stageX);
+  const base = { price: 1000, plan: { stop_price: 990, target_price: 1012 }, atrPct: 0.4, cfg: { ...S.DEFAULT_SETTINGS, style: 'scalp', minSizePct: 50 }, equity: 1e6, cash: 1e6, scalp: true, dayLossLeftKRW: 1e9 };
+  for (const g of [1, 0.5]) { // g: 다른 줄이기 (예: 승우 ×0.5)
+    const pass = sizePlan({ ...base, guardMult: g * 0.5 }); // ⭐ 미만 ×0.5
+    const old = sizePlan({ ...base, guardMult: g * 0.5 * ex }); // 바닥 그대로 (예전)
+    const evIn = sizePlan({ ...base, guardMult: g * 0.5 * ex, floorMult: ex });
+    assert.ok(!pass.reject && !evIn.reject);
+    if (g === 0.5) assert.equal(old.krw, pass.krw, '예전: 바닥이 ×0.5 를 지움 (버그)');
+    assert.ok(Math.abs(evIn.krw / pass.krw - 0.5) < 0.01, `g=${g}: ${evIn.krw} / ${pass.krw}`);
+  }
+  // 자리 잡은 뒤(full)는 ×1 → 바닥 그대로
+  S.save(E.STATE_KEY, { g: { open: true, full: true, mode: 'auto', th: 0.05 } });
+  assert.equal(E.methods.evSizeX.call({ cfg: { evGate: 'auto' } }), 1);
+  const eng = read('app/js/engine.js');
+  assert.match(eng, /let evX = 1;[^\n]*\n\s*if \(res\.evIn && !res\.gray && !res\.lr\) \{ const ex = this\.evSizeX\?\.\(\) \?\? 1; if \(ex < 1\) \{ evX = ex; mult \*= ex;/);
+  assert.match(eng, /res\.gray \? \{ floorMult: SB\.GRAY\.size \} : evX < 1 \? \{ floorMult: evX \} : \{\}/);
+  const hdr = read('app/js/evgate.js').split('\nimport ')[0];
+  assert.match(hdr, /4550줄/); assert.doesNotMatch(hdr, /5000줄/); assert.match(hdr, /riskCrit/); assert.match(hdr, /probFail/);
+  mem.clear();
+});

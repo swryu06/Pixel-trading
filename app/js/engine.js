@@ -1454,7 +1454,8 @@ export class Engine {
       if (sb.total < needS + J.STRONG.margin) { mult *= SCORE_SIZE.below; scoreCut = SCORE_SIZE.below; multWhy.push(`회의 점수 ${sb.total}점이 ⭐ 기준(${+(needS + J.STRONG.margin).toFixed(2)}점) 미만 ×${SCORE_SIZE.below}`); }
       else if (!this.starOn()) { mult *= SCORE_SIZE.below; scoreCut = SCORE_SIZE.below; multWhy.push(`⭐ 점수 ${sb.total}점이지만 ${this.cfg.strongBonus === false ? '⚙에서 가산점을 꺼서' : '⭐ 점수대 성적이 안 좋아 가산점 꺼짐 →'} 크기 차이 없이 ×${SCORE_SIZE.below}`); }
     }
-    if (res.evIn && !res.gray && !res.lr) { const ex = this.evSizeX?.() ?? 1; if (ex < 1) { mult *= ex; multWhy.push(`🎯 기대 수익 관문 시험 기간 (연 뒤 첫 날들) ×${ex}`); } } // 🎯 v179 관문으로 들어온 기준 아래 후보
+    let evX = 1; // 🔧 v179 시험 기간 ×0.5 → 찔끔 바닥도 같은 비율 (바닥이 ×0.5 를 지워 보통 매수와 같은 크기가 되지 않게)
+    if (res.evIn && !res.gray && !res.lr) { const ex = this.evSizeX?.() ?? 1; if (ex < 1) { evX = ex; mult *= ex; multWhy.push(`🎯 기대 수익 관문 시험 기간 (연 뒤 첫 날들) ×${ex}`); } } // 🎯 v179 관문으로 들어온 기준 아래 후보
     if (res.lr) { if (!(mult < m0)) { mult *= 0.5; multWhy.push('🎲 기준 바로 아래 · 손절 위험 낮은 후보 ×0.5'); } else multWhy.push('🎲 기준 바로 아래 · 손절 위험 낮은 후보 (×0.5는 위 점수별 크기에 이미 들어감)'); }
     // 🤝 직원 의견 일치도: 기록상 지는 일치도 구간이면 크기 절반
     if (scalp && this.cfg.agreeSize !== false && !probe && res.board?.length) {
@@ -1484,7 +1485,8 @@ export class Engine {
     const cx = scalp && !res.extra ? this.comboFor?.(res, sb, probe, scoutPos, scoreCut, riskShrink) : null;
     if (cx?.x > 1) { mult *= cx.x; multWhy.push(cx.why); } else if (cx?.why) this.log(cx.why, 'ACE');
     // 🔧 v178 🌫 회색 구간: 찔끔 바닥도 ×GRAY.size (바닥이 회색 ×0.5 를 지워 보통 통과 매수와 같은 크기가 되지 않게 → 실제로 보통 매수의 절반)
-    const szIn = { price, plan: res.plan, atrPct: scalp ? (res.pick.sf?.m5?.atrPct || res.pick.sim?.atr5 || 0.4) : res.pick.f.atrPct, cfg: this.cfg, equity: Math.min(this.equity(), this.cfg.capitalKRW * 2), cash, guardMult: res.guard.size_multiplier * (probe ? PROBE_MULT : 1) * mult, dayLossLeftKRW: lossLeft, scalp, held: scoutPos?.cost || 0, ...(res.gray ? { floorMult: SB.GRAY.size } : {}) };
+    //  🎯 v179 관문 시험 기간(evX < 1)도 같은 방식으로 바닥 ×evX
+    const szIn = { price, plan: res.plan, atrPct: scalp ? (res.pick.sf?.m5?.atrPct || res.pick.sim?.atr5 || 0.4) : res.pick.f.atrPct, cfg: this.cfg, equity: Math.min(this.equity(), this.cfg.capitalKRW * 2), cash, guardMult: res.guard.size_multiplier * (probe ? PROBE_MULT : 1) * mult, dayLossLeftKRW: lossLeft, scalp, held: scoutPos?.cost || 0, ...(res.gray ? { floorMult: SB.GRAY.size } : evX < 1 ? { floorMult: evX } : {}) };
     const sz = sizePlan(szIn), sz0 = plan0 && !sz.reject ? sizePlan({ ...szIn, plan: plan0 }) : null; // 🔬 넓히기 전 손절·목표 (부검이 두 번 넓히지 않게)
     // 🔧 v178 ✖ 조합: 바닥·계획 크기·현금 때문에 ×1.5 를 붙여도 금액이 같으면 ×1 (하루 3번·연속 손실·카드에 안 셈) · 그림자(cbe)도 실제로 붙었을 때만
     let cbx = 0, cbe = 0;
