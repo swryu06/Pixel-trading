@@ -7,6 +7,7 @@
 //   ② 15분봉 눌렸다 돌아섬: 최근 8개 봉(지금 봉 빼고) 중 RSI14 < 45 가 있었고 지금 RSI14 ≥ 50
 //      또는 바로 앞 봉 종가 < 그 봉 EMA20 이고 지금 종가 > EMA20 (EMA20 다시 위로)
 //   ③ BTC 15분 급락 아님 (BTC_GUARD: 15분 −0.7% 이하면 안 봄)
+//   🔧 v186 검사 (BIG_V 2): 닫힌 봉만 봄 (만들어지는 마지막 봉 빼고 '지금' = 마지막 닫힌 봉) · 같은 봉 묶음은 한 번만 · 반납 전 4시간을 못 채우는 신호는 기록만 (ok4 0 · 증명에 안 셈)
 //   봉: 스캔이 이미 받은 1시간봉·15분봉 (20분 안 것) · 없으면 코인마다 30분에 한 번만 직접 받음 (1시간봉 120개 + 15분봉 100개 = 요청 2번 · 셈)
 //  그림자 기록 'bigLog' (💽 큰 저장소): { at, m, px(그때 값), sp, sl(손절 %), tp(목표 %), be(본전 이동 %), bt(본전선 %=왕복 비용), atr(1시간 ATR %), w(신호), pv }
 //   4시간 계획: 손절 = max(0.8%, 1.2 × 1시간 ATR%) · 목표 = max(1.2%, 1.8 × 1시간 ATR%) · +0.6% 넘으면 손절선을 본전(비용 포함)으로 · 240분이면 정리
@@ -30,12 +31,12 @@ import { costBias } from './autopsy.js';
 import * as J from './journal.js';
 
 export const BIG_COINS = Object.freeze(['KRW-BTC', 'KRW-ETH', 'KRW-XRP', 'KRW-SOL']);
-export const BIG_V = 1; // 신호 규칙 버전 (아래 숫자를 바꾸면 올림)
+export const BIG_V = 2; // 신호 규칙 버전 (아래 숫자를 바꾸면 올림 · 바뀌면 증명을 처음부터) · 🔧 v186 검사: 2 = 닫힌 봉만 · 4시간 다 들고 갈 수 있던 신호만 증명
 export const BIG = Object.freeze({
   everyMin: 15, freshMin: 20, fetchMin: 30, n60: 120, n15: 100, pxMin: 3,                      // 보기 · 봉
   e1: 20, e2: 50, rsiN: 14, rsiLo: 45, rsiUp: 50, look: 8, btcDrop: -0.7,                        // 신호
   stopMin: 0.8, stopAtr: 1.2, tgtMin: 1.2, tgtAtr: 1.8, be: 0.6, holdMin: 240, atrN: 14,         // 4시간 계획
-  scoreMin: 245, scoreMaxMin: 24 * 60, perScore: 3, scoreEveryMin: 5, n5: 60,                    // 채점
+  scoreMin: 245, scoreMaxMin: 7 * 24 * 60, perScore: 3, scoreEveryMin: 5, n5: 60,                    // 채점
   clusterMin: 60, minDays: 8, minN: 20, looks: 2, stageDays: 5, stageX: 0.5, hist: 30,           // 증명
   meetCoolMin: 60, meetFresh: 5, everyProofMin: 10,                                               // 회의
 });
@@ -136,19 +137,19 @@ export function replay4h(e, bars, rt, bias = 0, hold = BIG.holdMin) {
   const gross = (px / e.px - 1) * 100;
   return { net: r3(gross - (fin(rt) ? rt : 0) - (fin(bias) ? bias : 0)), g: r3(gross), xw };
 }
-// 묶음: 같은 코인 · 그 코인 앞 신호와 60분 안이면 한 묶음 (이어지면 계속) → [{ t0, m, n, x(평균 net) }] 시각 순 (채점된 줄만)
+// 묶음: 같은 코인 · 그 코인 앞 신호와 60분 안이면 한 묶음 (이어지면 계속 · 🔧 v186 검사: 한국 날짜는 안 넘음 → 닫힌 날짜 값이 다음 날 채점으로 안 바뀜) → [{ t0, m, n, x(평균 net) }] 시각 순 (채점된 줄만)
 export function bigClusters(log = [], filt = null) {
   const open = {}, out = [];
   for (const e of [...(log || [])].filter(x => fin(x?.net) && fin(x.at) && (!filt || filt(x))).sort((a, b) => a.at - b.at)) {
     const c = open[e.m];
-    if (c && e.at - c.t < BIG.clusterMin * 60e3) { c.xs.push(e.net); c.t = e.at; } else out.push(open[e.m] = { t0: e.at, t: e.at, m: e.m, xs: [e.net] });
+    if (c && e.at - c.t < BIG.clusterMin * 60e3 && kstDay(e.at) === kstDay(c.t0)) { c.xs.push(e.net); c.t = e.at; } else out.push(open[e.m] = { t0: e.at, t: e.at, m: e.m, xs: [e.net] });
   }
   return out.map(c => ({ t0: c.t0, m: c.m, n: c.xs.length, x: mean(c.xs) }));
 }
 // 닫힌 날짜 (한국 날짜 · 오늘 전 · 그날 신호가 다 채점됐거나 못 함): 앞에서부터 채점 대기가 있는 날에서 멈춤
 //  → [{ d, xs: [묶음 x] }] 날짜 순 (묶음 없는 날은 빠짐)
 export function bigDays(log = [], now = Date.now(), pv = null) {
-  const L = (log || []).filter(e => fin(e?.at) && (pv == null || e.pv === pv)), today = kstDay(now);
+  const L = (log || []).filter(e => fin(e?.at) && (pv == null || e.pv === pv) && e.ok4 !== 0), today = kstDay(now); // 🔧 v186 검사: 반납 전에 4시간을 다 못 채우는 신호(ok4 0)는 실제로 못 사니 증명에서 뺌
   const ds = [...new Set(L.map(e => kstDay(e.at)))].filter(d => d < today).sort(), ok = [];
   for (const d of ds) { if (L.some(e => kstDay(e.at) === d && e.net == null && !e.x)) break; ok.push(d); }
   const set = new Set(ok), by = new Map();
@@ -199,6 +200,10 @@ export function bigStep(s0, days, now = Date.now(), mode = 'auto') {
   return { s, change };
 }
 export const bigSizeOf = s => (s?.open && !s.full ? BIG.stageX : 1);
+// 반납(정리)까지 남은 분: 🐘 4시간 계획을 다 채울 수 있나 (bigEarly · bigWatch 같은 셈)
+export const bigLeft = (ph, cfg) => (fin(ph?.minutesLeft) ? ph.minutesLeft - (cfg?.schedule?.flattenMin || 0) : Infinity);
+// 닫힌 봉만 (at = 봉을 받은 때 · unit 분): 아직 만들어지는 마지막 봉은 뺌
+export const closedBars = (cs, unit, at) => (cs || []).filter(b => fin(barStart(b)) && barStart(b) + unit * 60e3 <= at);
 export const liveOpen = (mode, g) => mode === 'auto' && g?.open === true && g.mode === 'auto';
 
 // ── ⑥ 저장 · 증명 틱 ─────────────────────────────────────────────────────
@@ -208,10 +213,10 @@ export function bigProofTick(cfg, now = Date.now(), { log = null } = {}) {
   const mode = bigMode(cfg), st = bigState();
   if (mode === 'off') { if (st.g?.open || st.g?.up) { st.g = st.g?.cut ? { cut: st.g.cut } : {}; save(STATE_KEY, st); } return null; } // ⚙ 끔 → 열림·증명 지움 (cut 은 남김)
   if (!log && (storeIssue.bigHold || storeIssue.bad?.[LOG_KEY])) return null; // 💽 큰 저장소를 못 연 동안·🪟 보기만 창은 날짜를 안 닫음
-  const L = log || bigLog(), days = bigDays(L, now, st.pv ?? BIG_V);
+  const L = log || bigLog(), days = bigDays(L, now, BIG_V);
   let changed = false;
   if (st.g?.open && bigSync(st.g, mode, st.g.seen || null)) changed = true;
-  if (st.pv == null) { st.pv = BIG_V; changed = true; }
+  if (st.pv !== BIG_V) { if (st.pv != null) st.g = st.g?.cut ? { cut: st.g.cut } : {}; st.pv = BIG_V; changed = true; } // 규칙이 바뀌면 증명을 처음부터 (cut 은 남김)
   const { s, change } = bigStep(st.g, days, now, mode);
   const changes = [];
   if (s.seen !== st.g?.seen || change) { st.g = s; changed = true; }
@@ -237,9 +242,9 @@ export function bigOwns(res, focus = [], via = '', held = false) {
   return fo.big;
 }
 // 크기: 4시간 손절이 스캘핑 손절 한도(1.2%)보다 넓으면 같은 손실 한도가 되게 금액을 줄임 → { krw, stopPct, targetPct, maxLossKRW }
-export function bigSize(sz, plan, rt) {
+export function bigSize(sz, plan, rt, price = 0) {
   const k = (sz.stopPct + rt) / (plan.sl + rt), krw = Math.floor(sz.krw * Math.min(1, k > 0 ? k : 1));
-  return { krw, stopPct: plan.sl, targetPct: plan.tp, maxLossKRW: Math.round(krw * (plan.sl + rt) / 100) };
+  return { krw, stopPct: plan.sl, targetPct: plan.tp, maxLossKRW: Math.round(krw * (plan.sl + rt) / 100), ...(price > 0 ? { stop: price * (1 - plan.sl / 100), target: price * (1 + plan.tp / 100) } : {}) }; // 🔧 v186 검사: 승인 카드 손절·목표 값도 4시간 계획으로
 }
 
 // ── ⑧ 글 · 카드 ──────────────────────────────────────────────────────────
@@ -256,7 +261,7 @@ export function bigText(c) {
 export function bigStats(log = bigLog(), now = Date.now()) {
   const sc = log.filter(e => fin(e.net)), today = kstDay(now), by = {};
   for (const m of BIG_COINS) { const xs = log.filter(e => e.m === m), s = xs.filter(e => fin(e.net)); by[m] = { n: xs.length, sc: s.length, win: s.length ? Math.round(s.filter(e => e.net > 0).length / s.length * 100) : null, net: s.length ? r2(mean(s.map(e => e.net))) : null }; }
-  return { n: log.length, today: log.filter(e => kstDay(e.at) === today).length, sc: sc.length, wait: log.filter(e => e.net == null && !e.x).length, net: sc.length ? r2(mean(sc.map(e => e.net))) : null, win: sc.length ? Math.round(sc.filter(e => e.net > 0).length / sc.length * 100) : null, by };
+  return { n: log.length, today: log.filter(e => kstDay(e.at) === today).length, sc: sc.length, wait: log.filter(e => e.net == null && !e.x).length, x: log.filter(e => e.net == null && e.x).length, net: sc.length ? r2(mean(sc.map(e => e.net))) : null, win: sc.length ? Math.round(sc.filter(e => e.net > 0).length / sc.length * 100) : null, by };
 }
 export function bigStateKo(cfg, g = bigState().g) {
   const mode = bigMode(cfg);
@@ -280,7 +285,7 @@ export function bigCard({ cfg = {}, log = bigLog(), names = {}, now = Date.now()
   const tb = `<table class="sb"><tr><th>코인</th><th>신호</th><th>승률</th><th>평균 (비용 뺌)</th></tr>${rows}</table>`;
   const looks = g.open ? '' : ` · 연속 통과 ${g.up || 0}/${BIG.looks}${g.cut ? ` · ${g.cut} 뒤 날짜로 다시 증명` : ''}`;
   const why = `왜: 큰 코인은 천천히 움직여서 1시간 스캘핑으론 비용(왕복 약 ${rnd(roundTripPct({ feePct: cfg.feePct ?? 0.04, slippagePct: cfg.slippagePct ?? 0.05 }), 2)}%)을 넘기 어려워요. 그래서 4시간 들고 가기를 기록으로 먼저 시험해요 (손절 −${BIG.stopMin}%↑ · 목표 +${BIG.tgtMin}%↑ · +${BIG.be}% 넘으면 본전 · ${BIG.holdMin}분 정리). 증명 전엔 아무것도 안 사요. BTC·ETH 는 조건이 까다로워 신호가 드물 수 있어요.`;
-  return grid + tb + `<p class="note">${esc(state)}<br>${esc(why)}<br>오늘 신호 ${s.today}건 · 전체 ${s.n}건 (채점 대기 ${s.wait}건)${looks}${req ? ` · 최근 1시간 빗썸 요청 ${req}번` : ''}</p>`;
+  return grid + tb + `<p class="note">${esc(state)}<br>${esc(why)}<br>오늘 신호 ${s.today}건 · 전체 ${s.n}건 (채점 대기 ${s.wait}건${s.x ? ` · 못 채점 ${s.x}건` : ''})${looks}${req ? ` · 최근 1시간 빗썸 요청 ${req}번` : ''}</p>`;
 }
 
 // ── ⑨ 엔진 메서드 (Object.assign(Engine.prototype, …)) · 어떤 오류도 매매로 안 던짐 ──
@@ -291,7 +296,12 @@ export const methods = {
     if (this.bigBusy) return null;
     this.bigBusy = true;
     try {
-      if (bigMode(this.cfg) === 'off' || roWatch() || this.roOn || this.down) return null;
+      if (roWatch() || this.roOn || this.down) return null;
+      const mode = bigMode(this.cfg), was = this.bigLastMode; this.bigLastMode = mode;
+      if (mode === 'off') { // 🔧 v186 검사: ⚙ 끔 → 열림·증명 지움 (cut 은 남김) · 다시 자동으로 바꾸면 새로 2번 증명
+        if (was !== 'off' || now - (this.bigOffAt || 0) >= 60e3) { this.bigOffAt = now; try { bigProofTick(this.cfg, now); } catch { /* 예전대로 */ } this.bigQ = []; }
+        return null;
+      }
       if (now - (this.bigProofAt || 0) >= BIG.everyProofMin * 60e3) { this.bigProofAt = now; this.bigProofNow(now); }
       if (now - (this.bigScAt || 0) >= BIG.scoreEveryMin * 60e3) { this.bigScAt = now; await this.bigScore(now).catch(() => {}); }
       if (this.ph().phase === 'trade') await this.bigWatch(now).catch(() => {});
@@ -310,7 +320,8 @@ export const methods = {
   // 코인마다 15분에 한 번: 봉(스캔 것 · 없으면 30분에 한 번 직접) → 신호 → 기록
   async bigWatch(now = Date.now()) {
     const seen = (this.bigSeenAt ||= {}), got = (this.bigGotAt ||= {}), out = [];
-    const st = bigState(), live = liveOpen(bigMode(this.cfg), st.g);
+    const st = bigState(), live = liveOpen(bigMode(this.cfg), st.g), evAt = (this.bigEvAt ||= {});
+    const ok4 = bigLeft(this.ph(), this.cfg) >= BIG.holdMin ? 1 : 0; // 🔧 v186 검사: 실제로 4시간 다 들고 갈 수 있던 신호만 증명에 셈
     for (const m of BIG_COINS) {
       if (now - (seen[m] || 0) < BIG.everyMin * 60e3 || bigWarned(m, now)) continue;
       let b = bigBarsOf(m);
@@ -322,9 +333,10 @@ export const methods = {
           bigSeen(m, c15, c60, now); b = bigBarsOf(m);
         } catch { continue; }
       }
-      seen[m] = now;
-      const btc = this.btc15?.(now), bb = bigBarsOf('KRW-BTC'), btc15 = fin(btc) ? btc : bb?.c15?.length >= 2 ? (bb.c15.at(-1).close / bb.c15.at(-2).close - 1) * 100 : null;
-      const sg = bigSignal(b.c60, b.c15, btc15);
+      if (evAt[m] === b.at) continue; // 🔧 v186 검사: 같은 봉 묶음을 두 번 보지 않음 (새 스캔 봉이 오면 바로 봄)
+      seen[m] = now; evAt[m] = b.at;
+      const btc = this.btc15?.(now), bb = bigBarsOf('KRW-BTC'), bc = bb ? closedBars(bb.c15, 15, bb.at) : [], btc15 = fin(btc) ? btc : bc.length >= 2 ? (bc.at(-1).close / bc.at(-2).close - 1) * 100 : null;
+      const sg = bigSignal(closedBars(b.c60, 60, b.at), closedBars(b.c15, 15, b.at), btc15); // 🔧 v186 검사: 닫힌 봉만 (나중에 봉으로 다시 맞춰 볼 수 있게)
       if (!sg.ok) continue;
       const pp = this.polls?.at?.(-1), pxP = pp && now - pp.at <= BIG.pxMin * 60e3 ? +pp.px?.[m] : NaN;
       let px = pxP > 0 ? pxP : now - b.at <= 2 * 60e3 ? b.c15.at(-1).close : NaN;
@@ -332,16 +344,16 @@ export const methods = {
       if (!(px > 0)) continue;
       const sv = this.wideSv && now - this.wideSv.at <= 10 * 60e3 ? this.wideSv : null, sp = fin(sv?.list?.find(x => x.m === m)?.sp) ? +sv.list.find(x => x.m === m).sp : 0;
       const rt = J.roundTrip(this.cfg, m, sp), plan = bigPlan(sg.atr, rt);
-      const e = { at: now, m, px: +(+px).toPrecision(8), sp: rnd(sp, 3), sl: plan.sl, tp: plan.tp, be: plan.be, bt: plan.bt, atr: sg.atr, w: sg.why, pv: st.pv ?? BIG_V };
+      const e = { at: now, m, px: +(+px).toPrecision(8), sp: rnd(sp, 3), sl: plan.sl, tp: plan.tp, be: plan.be, bt: plan.bt, atr: sg.atr, w: sg.why, pv: BIG_V, ok4 };
       out.push(e);
       const name = this.names?.[m] || m.slice(4);
-      if (live && bigMode(this.cfg) === 'auto') { (this.bigQ ||= []).push({ at: now, m, plan }); this.log(`🐘 ${name}: 1시간 오름세 + 15분 ${sg.why === 'rsi' ? 'RSI 다시 50 위' : 'EMA20 다시 위'} → 회의 줄에 올림 (4시간 계획 손절 −${plan.sl}% · 목표 +${plan.tp}%)`, 'SIM'); }
-      else this.log(`🐘 기록만: ${name} 1시간 오름세 + 15분 ${sg.why === 'rsi' ? 'RSI 다시 50 위' : 'EMA20 다시 위'} · 4시간 뒤 채점 (손절 −${plan.sl}% · 목표 +${plan.tp}%)`, 'SIM');
+      if (live && ok4 && bigMode(this.cfg) === 'auto') { (this.bigQ ||= []).push({ at: now, m, plan }); this.log(`🐘 ${name}: 1시간 오름세 + 15분 ${sg.why === 'rsi' ? 'RSI 다시 50 위' : 'EMA20 다시 위'} → 회의 줄에 올림 (4시간 계획 손절 −${plan.sl}% · 목표 +${plan.tp}%)`, 'SIM'); }
+      else this.log(`🐘 기록만${ok4 ? '' : ' (반납 전 4시간 안 됨 · 증명엔 안 셈)'}: ${name} 1시간 오름세 + 15분 ${sg.why === 'rsi' ? 'RSI 다시 50 위' : 'EMA20 다시 위'} · 4시간 뒤 채점 (손절 −${plan.sl}% · 목표 +${plan.tp}%)`, 'SIM');
     }
     if (out.length) logBig(out);
     return out.length;
   },
-  // 📏 채점 (245분 뒤 · 5분봉 한 번 · 5분마다 3건) · 24시간 넘게 못 하면 닫음
+  // 📏 채점 (245분 뒤 · 5분봉 한 번 · 5분마다 3건) · 7일 넘게 못 하면 닫음 (🔧 v186 검사: 지난 봉으로 채점하니 폰이 오래 꺼져도 버리지 않음)
   async bigScore(now = Date.now()) {
     for (const e of bigLog().filter(x => x.net == null && !x.x && now - x.at > BIG.scoreMaxMin * 60e3)) bigMark(e.at, e.m, { x: 1 });
     const due = bigDue(now).slice(0, BIG.perScore);
@@ -365,7 +377,7 @@ export const methods = {
       if (!liveOpen('auto', bigState().g)) { this.bigQ = []; return null; }
       const ph = this.ph(), held = new Set(this.st.positions.map(p => p.market)), st = this.st;
       const cool = Object.fromEntries(Object.entries(st.bigCool || {}).filter(([, t]) => now - t < BIG.meetCoolMin * 60e3));
-      const left = fin(ph.minutesLeft) ? ph.minutesLeft - (this.cfg.schedule?.flattenMin || 0) : Infinity;
+      const left = bigLeft(ph, this.cfg);
       const r = bigQPick(this.bigQ, { now, cool, held, warn: new Set(BIG_COINS.filter(m => bigWarned(m, now))), blockOf: m => this.block(ph, m, null, true, true), left });
       this.bigQ = r.q;
       if (!r.pick) return null;

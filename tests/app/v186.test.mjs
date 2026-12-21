@@ -247,9 +247,13 @@ const res = (o = {}) => ({
   plan: { stop_price: 993, target_price: 1012 }, guard: { size_multiplier: 1, premortem: '' }, ace: { decision: 'BUY', confidence: 90 },
   zen: { thesis: 't', invalidation: 'i', key_evidence: [] }, debate: [], analysts: {}, ...o,
 });
-const openSt = (o = {}) => S.save(G.STATE_KEY, { pv: 1, g: { open: true, full: false, mode: 'auto', at: 1, k: 17, look: { day: '2026-12-20', B: 9, n: 25, m: 0.3, t: 5, crit: 4.5 }, ...o } });
+const openSt = (o = {}) => S.save(G.STATE_KEY, { pv: G.BIG_V, g: { open: true, full: false, mode: 'auto', at: 1, k: 17, look: { day: '2026-12-20', B: 9, n: 25, m: 0.3, t: 5, crit: 4.5 }, ...o } });
 const clean = () => { mem.clear(); S.storeIssue.bigHold = ''; S.save('journal', []); G._resetBigCache(); };
 const plan = G.bigPlan(0.5, 0.18);
+// 스캔 봉처럼 시각 붙이기: 모두 닫힌 봉 (마지막 봉이 at 전에 끝남) + 만들어지는 봉 하나 (빼야 함)
+const kstOf = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19);
+const stamp = (cs, unit, at) => { const u = unit * 60e3, end = Math.floor(at / u) * u; return [...cs.map((b, i) => ({ ...b, t: kstOf(end - (cs.length - i) * u) })), { ...cs.at(-1), close: cs.at(-1).close * 0.9, low: cs.at(-1).close * 0.89, t: kstOf(end) }]; };
+const seeBtc = t => G.bigSeen('KRW-BTC', stamp(rsi15, 15, t), stamp(up60, 60, t), t);
 
 test('🎯 앞당긴 회의: 증명 + ⚙ 자동 + ⚡스캘핑일 때만 · big 표시 · 그림자·닫힘·🪟 보기만·반납 4시간 안이면 안 엶', async () => {
   clean();
@@ -330,7 +334,7 @@ test('📡 요청 예산: 스캔 봉이 있으면 요청 0 · 없으면 코인�
   const { e, calls } = await engine();
   const t = Date.now();
   // 스캔이 받은 봉 (BTC 신호 · 나머지는 없음 → 직접 받기 · 빈 봉이라 신호 없음)
-  G.bigSeen('KRW-BTC', rsi15, up60, t);
+  seeBtc(t);
   e.polls = [{ at: t, px: { 'KRW-BTC': 102.8 } }];
   assert.equal(await e.bigWatch(t), 1);
   assert.deepEqual(calls.filter(c => c.startsWith('KRW-BTC')), [], 'BTC 는 스캔 봉 · 값은 폴링');
@@ -341,26 +345,28 @@ test('📡 요청 예산: 스캔 봉이 있으면 요청 0 · 없으면 코인�
   // 15분 안 다시 → 아무것도 안 봄
   assert.equal(await e.bigWatch(t + 5 * 60e3), 0); assert.equal(calls.length, 6);
   // 16분 뒤: BTC 는 스캔 봉이 20분 안이라 다시 봄 (요청 0) · 나머지는 30분 안이라 안 받음
-  assert.equal(await e.bigWatch(t + 16 * 60e3), 1, 'BTC 다시 봄 (스캔 봉 20분 안 · 요청 0)');
-  assert.deepEqual(calls.slice(6), ['ticker'], '값(폴링·봉)이 3분·2분 넘게 지나면 ticker 한 번만 (셈)'); assert.equal(e.bigReqN(t + 16 * 60e3), 7);
+  assert.equal(await e.bigWatch(t + 16 * 60e3), 0, '같은 봉 묶음은 두 번 안 봄 (🔧 v186 검사)'); assert.equal(calls.length, 6);
+  seeBtc(t + 14 * 60e3);
+  assert.equal(await e.bigWatch(t + 17 * 60e3), 1, 'BTC 다시 봄 (새 스캔 봉 · 요청 0)');
+  assert.deepEqual(calls.slice(6), ['ticker'], '값(폴링·봉)이 3분·2분 넘게 지나면 ticker 한 번만 (셈)'); assert.equal(e.bigReqN(t + 17 * 60e3), 7);
   // 31분 뒤 → 다시 직접 받음
   const n0 = calls.length; await e.bigWatch(t + 31 * 60e3); assert.ok(calls.length - n0 >= 6);
   // 켜지면 회의 줄
   clean(); openSt();
-  const k = await engine(); G.bigSeen('KRW-BTC', rsi15, up60, t); k.e.polls = [{ at: t, px: { 'KRW-BTC': 102.8 } }];
+  const k = await engine(); seeBtc(t); k.e.polls = [{ at: t, px: { 'KRW-BTC': 102.8 } }];
   await k.e.bigWatch(t);
   assert.equal(k.e.bigQ?.length, 1); assert.equal(k.e.bigQ[0].m, 'KRW-BTC');
   // 유의 코인은 안 봄
-  clean(); const w = await engine(); G.bigSeen('KRW-BTC', rsi15, up60, t); G.bigWarnSeen(['KRW-BTC'], t); w.e.polls = [{ at: t, px: { 'KRW-BTC': 102.8 } }];
+  clean(); const w = await engine(); seeBtc(t); G.bigWarnSeen(['KRW-BTC'], t); w.e.polls = [{ at: t, px: { 'KRW-BTC': 102.8 } }];
   await w.e.bigWatch(t); assert.equal(G.bigLog().length, 0);
 });
 
-test('📏 채점 틱: 245분 뒤 · 3건씩 · 3번 못 하면 닫음 · 24시간 넘으면 닫음', async () => {
+test('📏 채점 틱: 245분 뒤 · 3건씩 · 3번 못 하면 닫음 · 7일 넘으면 닫음 (🔧 v186 검사: 24시간 → 7일)', async () => {
   clean();
   const { e } = await engine();
   const now = Date.now();
-  G.logBig([{ at: now - 250 * 60e3, m: 'KRW-BTC', px: 100, sl: 0.8, tp: 1.2, be: 0.6, bt: 0.18 }, { at: now - 100 * 60e3, m: 'KRW-ETH', px: 100 }, { at: now - 25 * 3600e3, m: 'KRW-SOL', px: 100 }]);
-  assert.equal(G.bigDue(now).length, 1);
+  G.logBig([{ at: now - 250 * 60e3, m: 'KRW-BTC', px: 100, sl: 0.8, tp: 1.2, be: 0.6, bt: 0.18 }, { at: now - 100 * 60e3, m: 'KRW-ETH', px: 100 }, { at: now - 8 * 86400e3, m: 'KRW-SOL', px: 100 }, { at: now - 25 * 3600e3, m: 'KRW-XRP', px: 100 }]);
+  assert.equal(G.bigDue(now).length, 2, '25시간 지난 것도 채점 (지난 봉)');
   await e.bigScore(now); // 봉이 빈 배열 → 못 함 (tries 1)
   let l = G.bigLog(); assert.equal(l.find(x => x.m === 'KRW-SOL').x, 1); assert.equal(l.find(x => x.m === 'KRW-BTC').tries, 1);
   await e.bigScore(now); await e.bigScore(now);
@@ -411,4 +417,100 @@ test('📋 장치 줄 (시완 · 더 삼 · 📋 · 칸 1) · FAM.all 17 · ⚙ 
   assert.match(sw, /const V = 'pt-v186'/); assert.match(sw, /'js\/biglane\.js'/);
   const md = read('app/README.md');
   assert.match(md, /## 🐘 v186 큰 코인 4시간 길/); assert.match(md, /최소 약 10일/); assert.match(md, /신호가 드물 수 있어요/);
+});
+
+// ── 🔧 v186 검사 반영 ──────────────────────────────────────────────────────
+const bigPos = (o = {}) => ({ id: 'b1', market: 'KRW-BTC', name: '비트코인', scalp: true, mode: 'dry', qty: 1, entry: 100, cost: 100, stop: 98.8, initStop: 98.8, target: 101.8, openedAt: Date.now(), big4: { sl: 1.2, tp: 1.8, be: 0.6, bt: 0.18, maxMin: 240 }, maxMin: 240, ...o });
+test('🔧 빠른 감시: 🐘 4시간 계획 보유는 목표가에서 매도 회의 없이 바로 익절 · 보통 스캘핑은 예전대로 회의', async () => {
+  clean();
+  const { e, said } = await engine();
+  const met = [], closed = [];
+  e.sellMeeting = async (p, why) => { met.push(why); }; e.close = async (p, why, px) => { closed.push([why, px]); };
+  const p = bigPos(); e.st.positions = [p];
+  await e.fastCheck(p, 101.9);
+  assert.deepEqual(met, [], '🐘 는 매도 회의 안 엶');
+  assert.deepEqual(closed, [['target', 101.9]]); assert.ok(said.some(t => /🐘.*목표가 도달/.test(t)));
+  await e.fastCheck(p, 101); assert.deepEqual(met, []); assert.equal(closed.length, 1, '목표 아래 → 아무것도 안 함');
+  const n = bigPos({ id: 'n1', big4: undefined, maxMin: undefined }); e.st.positions = [n];
+  await e.fastCheck(n, 101.9); await new Promise(r => setTimeout(r, 0));
+  assert.deepEqual(met, ['target'], '보통 스캘핑은 그대로 회의');
+});
+
+test('🔧 🐘 보유에 보통 회의가 ➕ 더 사면 4시간 계획을 지움 (보통 스캘핑 규칙으로)', async () => {
+  clean(); openSt();
+  const { e, said } = await engine(100);
+  const p = bigPos({ openedAt: Date.now() - 30 * 60e3 }); e.st.positions = [p]; e.prices['KRW-BTC'] = 100;
+  const r = await e.propose(res({ market: 'KRW-BTC', name: '비트코인', pick: { ...res().pick, market: 'KRW-BTC', name: '비트코인', ticker: { price: 100 } }, plan: { stop_price: 99.3, target_price: 101.2 } }));
+  assert.equal(r, 'buy', said.join('\n'));
+  const q = e.st.positions.find(x => x.market === 'KRW-BTC');
+  assert.ok(q.qty > 1, '➕ 더 삼');
+  assert.equal(q.big4, undefined); assert.equal(q.maxMin, undefined);
+  assert.notEqual(R.checkExit(q, 100.1, { phase: 'trade', minutesLeft: 400 }, e.cfg, Date.now() + 200 * 60e3), '', '스캘핑 시간 정리로 돌아옴');
+});
+
+test('🔧 화면 꺼진 동안: 🐘 목표가를 찍었으면 계획대로 정리 · +0.6% 만 넘었으면 손절선을 계획 본전(+bt%)으로', async () => {
+  clean();
+  const { e } = await engine();
+  const closed = []; e.close = async (p, why, px) => { closed.push([p.id, why, px]); };
+  const from = Date.now() - 30 * 60e3;
+  const cs = hi => Array.from({ length: 30 }, (_, i) => ({ candle_date_time_kst: kstOf(from + i * 60e3), opening_price: 100, high_price: i === 10 ? hi : 100.1, low_price: 99.9, trade_price: 100 }));
+  let hiNow = 102;
+  e.api.candles = async () => cs(hiNow);
+  const a = bigPos(); e.st.positions = [a];
+  await e.catchUp(from, 30 * 60e3, [{ market: 'KRW-BTC', trade_price: 100.5 }]);
+  assert.deepEqual(closed, [['b1', 'target', 100.5]]);
+  hiNow = 100.7; const b = bigPos({ id: 'b2' }); e.st.positions = [b];
+  await e.catchUp(from, 30 * 60e3, [{ market: 'KRW-BTC', trade_price: 100.4 }]);
+  assert.equal(closed.length, 1); assert.equal(+b.stop.toFixed(4), 100.18, '계획 본전 (BE+ 아님)'); assert.equal(b.beDone, true);
+});
+
+test('🔧 ⚙ 끔 틱 → 열림·증명 지움 (cut 만 남김) → 다시 자동이면 바로 실전 아님 · 규칙 버전이 바뀌면 증명 처음부터', async () => {
+  clean();
+  S.save(G.STATE_KEY, { pv: G.BIG_V, g: { open: true, full: true, mode: 'auto', k: 17, up: 0, cut: '2026-11-03', seen: '2026-12-01' } });
+  const { e } = await engine();
+  assert.equal(e.bigLive(), true);
+  e.cfg.bigLane = 'off';
+  assert.equal(await e.bigTick(), null);
+  assert.deepEqual(G.bigState().g, { cut: '2026-11-03' });
+  e.cfg.bigLane = 'auto';
+  assert.equal(e.bigLive(), false, '새로 2번 증명해야 켜짐');
+  assert.match(read('app/js/engine.js'), /if \(!this\.bigBusy\) \{ try \{ this\.bigTick\?\.\(\)/, '⚙ 끔이어도 틱에서 부름');
+  // 규칙 버전
+  clean(); S.save(G.STATE_KEY, { pv: 1, g: { open: true, full: true, mode: 'auto', k: 17, cut: '2026-11-03' } });
+  G.bigProofTick({ bigLane: 'auto' }, Date.now(), { log: [] });
+  const st = G.bigState(); assert.equal(st.pv, G.BIG_V); assert.equal(st.g.open, false); assert.equal(st.g.cut, '2026-11-03');
+});
+
+test('🔧 묶음은 한국 날짜를 안 넘음: 닫힌 날짜 값이 다음 날 채점으로 안 바뀜', () => {
+  const a = Date.parse('2026-12-10T14:50:00Z'), b = Date.parse('2026-12-10T15:30:00Z'), now = Date.parse('2026-12-11T03:00:00Z'); // 한국 12-10 23:50 · 12-11 00:30
+  const log = [{ at: a, m: 'KRW-BTC', net: 1, pv: 2 }, { at: b, m: 'KRW-BTC', pv: 2 }];
+  assert.deepEqual(G.bigDays(log, now, 2), [{ d: '2026-12-10', xs: [1] }]);
+  log[1].net = -2;
+  assert.deepEqual(G.bigDays(log, now, 2), [{ d: '2026-12-10', xs: [1] }], '닫힌 날 그대로');
+  assert.equal(G.bigClusters(log).length, 2);
+});
+
+test('🔧 반납 전 4시간을 못 채우는 신호는 기록만 (ok4 0) · 회의 줄 안 올림 · 증명에 안 셈 · 닫힌 봉만 봄 · 승인 카드 손절·목표도 4시간 계획', async () => {
+  clean(); openSt();
+  const { e } = await engine(); const t = Date.now();
+  e.ph = () => ({ phase: 'trade', minutesLeft: 200, end: 1260, kst: { date: e.st.day.date, min: 900 } });
+  seeBtc(t); e.polls = [{ at: t, px: { 'KRW-BTC': 102.8 } }];
+  assert.equal(await e.bigWatch(t), 1);
+  const lg = G.bigLog(); assert.equal(lg[0].ok4, 0); assert.equal(lg[0].pv, G.BIG_V); assert.equal(e.bigQ, undefined, '회의 줄 없음');
+  const d0 = Date.parse('2026-12-10T03:00:00Z'), nw = d0 + 86400e3;
+  assert.deepEqual(G.bigDays([{ at: d0, m: 'KRW-BTC', net: 1, pv: 2, ok4: 0 }], nw, 2), []);
+  assert.deepEqual(G.bigDays([{ at: d0, m: 'KRW-BTC', net: 1, pv: 2, ok4: 1 }], nw, 2), [{ d: '2026-12-10', xs: [1] }]);
+  // 만들어지는 봉 빼기
+  const c = G.closedBars([{ t: kstOf(t - 30 * 60e3) }, { t: kstOf(t - 15 * 60e3) }, { t: kstOf(t - 60e3) }], 15, t);
+  assert.equal(c.length, 2);
+  // 승인 카드 값
+  const z = G.bigSize({ krw: 100000, stopPct: 0.7, targetPct: 1.2, stop: 1, target: 2 }, { sl: 1.5, tp: 3 }, 0.18, 1000);
+  assert.equal(z.stop, 985); assert.equal(z.target, 1030);
+});
+
+test('🔧 보유 카드: 🐘 4시간 계획은 20분 점검 글 대신 계획 글', async () => {
+  const { holdView } = await import('../../app/js/dash.js');
+  const v = holdView(bigPos({ openedAt: Date.now() - 5 * 60e3 }), 100.2, { feePct: 0.04, slippagePct: 0.05 });
+  const txt = JSON.stringify(v);
+  assert.match(txt, /🐘 4시간 계획 · 목표 \+1\.8%/); assert.doesNotMatch(txt, /20분 점검/);
 });
