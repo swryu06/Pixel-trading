@@ -192,8 +192,8 @@ const same = (a, b) => {
 export const isChanged = (name, value, D) => { if (NORESET.has(name)) return false; const d = formDefault(name, D); return d != null && !same(value, d); };
 
 // ── 화면 (브라우저에서만)
-const OPEN_KEY = 'pt.sui';
-const readOpen = () => { try { return JSON.parse(localStorage.getItem(OPEN_KEY) || '{}') || {}; } catch { return {}; } };
+// 📁 v181: 묶음 열림은 이 탭에 있는 동안만 기억 (앱을 켜거나 다른 탭에 갔다 오면 전부 접힘 · 폰에 저장 안 함)
+export const OPEN_KEY = 'pt.sui'; // 예전(v177~v180) 저장 자리 — 켤 때 지움
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 export function setupSettingsUI({ form, status } = {}) {
@@ -202,7 +202,8 @@ export function setupSettingsUI({ form, status } = {}) {
   f.dataset.sui = '1';
   const doc = f.ownerDocument, mk = (tag, cls, html) => { const e = doc.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
   const ctl = n => f.elements[n];
-  const open = readOpen();
+  try { localStorage.removeItem(OPEN_KEY); } catch { /* 없음 */ }
+  let mem = {}; // 대표님이 이 탭에서 연 묶음 (탭 들어올 때 비움)
   // ① 위: 요약 · 찾기 · 상태 줄
   const top = mk('div', 'px card sui-top');
   top.innerHTML = `<div class="sui-status" id="sui-status"></div>
@@ -325,18 +326,12 @@ export function setupSettingsUI({ form, status } = {}) {
   // 대표님이 직접 연 것·닫은 것만 기억 (찾기·자동으로 연 것은 기억 안 함)
   for (const g of GROUPS) G[g.id].d.querySelector('summary').addEventListener('click', () => setTimeout(() => {
     if (filtering()) return;
-    const o = readOpen(); o[g.id] = G[g.id].d.open ? 1 : 0;
-    try { localStorage.setItem(OPEN_KEY, JSON.stringify(o)); } catch { /* 가득 */ }
+    mem[g.id] = G[g.id].d.open ? 1 : 0;
   }, 0));
   const filtering = () => onlyChanged || !!query;
   function restoreOpen() {
-    const o = readOpen();
-    for (const g of GROUPS) {
-      let on = g.id in o ? !!o[g.id] : g.id === 'base';
-      if (g.id === 'conn' && missing()) on = true;
-      if (g.id === 'safe' && macroWarn()) on = true; // 📅 일정 경고는 접힌 곳에 숨기지 않음
-      G[g.id].d.open = on;
-    }
+    // 📁 v181: 처음엔 전부 접힘 (🔑 키 없음 · 📅 일정 경고는 묶음 이름 옆 글자로 알림)
+    for (const g of GROUPS) G[g.id].d.open = mem[g.id] === 1;
   }
   function marks() {
     const ch = new Set(changedNames());
@@ -348,7 +343,7 @@ export function setupSettingsUI({ form, status } = {}) {
     }
     for (const g of GROUPS) {
       const n = [...ch].filter(x => (FIELDS[x]?.[0] || 'rules') === g.id).length;
-      G[g.id].d.querySelector('.sg-n').textContent = [g.id === 'safe' && macroWarn() ? '⚠ 일정' : '', n ? `바뀜 ${n}` : ''].filter(Boolean).join(' · ');
+      G[g.id].d.querySelector('.sg-n').textContent = [g.id === 'conn' && missing() ? '🔑 키 필요' : '', g.id === 'safe' && macroWarn() ? '⚠ 일정' : '', n ? `바뀜 ${n}` : ''].filter(Boolean).join(' · ');
     }
     top.querySelector('#sui-changed').textContent = onlyChanged ? `✕ 전체 보기 (기본값과 다른 설정 ${ch.size}개)` : `● 기본값과 다른 설정 ${ch.size}개`;
     top.querySelector('#sui-changed').classList.toggle('on', onlyChanged);
@@ -420,6 +415,13 @@ export function setupSettingsUI({ form, status } = {}) {
     // main.js fillForm 끝 · 저장 뒤에 부름: 지금 값을 '저장된 값'으로
     loaded() { fitBar(); snap = Object.fromEntries(names().map(n => [n, val(n)])); if (!filtering()) restoreOpen(); statusLine(); applyFilter(); },
     refresh() { statusLine(); applyFilter(); },
+    // 📁 v181 탭에 들어올 때: 묶음·속 접기 전부 닫고 찾기·'바뀐 것만'도 처음 보기로 (넣고 저장 안 한 값은 그대로)
+    collapse() {
+      mem = {}; query = ''; onlyChanged = false;
+      const q = top.querySelector('#sui-q'); if (q) q.value = '';
+      for (const d of f.querySelectorAll('details')) d.open = false;
+      applyFilter();
+    },
     dirty() { return names().filter(n => n in snap && !same(snap[n], val(n))).length; }, // 저장 안 한 변경 수 (탭 바꿀 때 지우지 않으려고)
     groups: G, rows,
   };

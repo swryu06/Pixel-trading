@@ -1041,8 +1041,11 @@ $('#rb-run')?.addEventListener('click', async e => {
 
 // ── 탭
 function showTab(name) {
+  const prev = document.querySelector('.tab.on')?.id?.slice(4) || ''; // 📁 v181 들어오는 탭만 접음 (같은 탭 다시 그리기는 그대로)
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === 'tab-' + name));
+  if (name !== prev && name === 'record') owner?.collapseAll?.();
+  if (name !== prev && name === 'settings') sui?.collapse?.();
   if (name === 'record') renderRecord();
   if (name === 'settings') { if (sui?.dirty?.()) sui.refresh(); else fillForm(); } // ⚙ v177 저장 안 한 변경이 있으면 지우지 않고 상태 줄만 새로
   if (name === 'trade') renderTrade(engine);

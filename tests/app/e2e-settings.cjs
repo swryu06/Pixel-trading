@@ -24,7 +24,7 @@ const shot = async (page, name, opt = {}) => { if (SHOTS) { fs.mkdirSync(SHOTS, 
   page.on('dialog', d => d.accept());
   const bad = [];
   const openSettings = async () => { await page.waitForFunction(() => window.__ptUp === true, null, { timeout: 15000 }); await page.click('[data-tab=settings]'); await page.waitForTimeout(300); };
-  // 1) 처음 (저장된 설정 없음 = 기본값): 바뀜 0개 · 🔑 은 키가 없으니 열림 · 🧪 · 🔧 닫힘
+  // 1) 처음 (저장된 설정 없음 = 기본값): 바뀜 0개 · 📁 v181 묶음은 전부 접힘 (🔑 는 키가 없으니 이름 옆 '🔑 키 필요')
   await page.goto(BASE + '/'); await openSettings();
   const a = await page.evaluate(() => {
     const f = document.querySelector('#settings'), o = {};
@@ -32,6 +32,7 @@ const shot = async (page, name, opt = {}) => { if (SHOTS) { fs.mkdirSync(SHOTS, 
     o.n = names.length;
     o.orphan = names.filter(n => { const e = f.elements[n]; const gs = []; let p = e; while ((p = p.parentElement)) if (p.classList?.contains('sgrp')) gs.push(p.id); return gs.length !== 1; });
     o.groups = [...document.querySelectorAll('.sgrp')].map(d => d.id + ':' + (d.open ? 1 : 0)).join(' ');
+    o.keyHint = document.querySelector('#sg-conn .sg-n').textContent;
     o.changed = document.querySelector('#sui-changed').textContent;
     o.dirty = document.querySelector('#sui-dirty').textContent;
     o.status = document.querySelector('#sui-status').textContent;
@@ -40,7 +41,8 @@ const shot = async (page, name, opt = {}) => { if (SHOTS) { fs.mkdirSync(SHOTS, 
   });
   if (a.n < 130) bad.push('fields ' + a.n);
   if (a.orphan.length) bad.push('not in exactly one group: ' + a.orphan.join(','));
-  if (a.groups !== 'sg-conn:1 sg-base:1 sg-safe:0 sg-crew:0 sg-proof:0 sg-rules:0 sg-backup:0') bad.push('open ' + a.groups);
+  if (a.groups !== 'sg-conn:0 sg-base:0 sg-safe:0 sg-crew:0 sg-proof:0 sg-rules:0 sg-backup:0') bad.push('open ' + a.groups);
+  if (!/🔑 키 필요/.test(a.keyHint)) bad.push('key hint ' + a.keyHint);
   if (!/기본값과 다른 설정 0개/.test(a.changed)) bad.push('defaults not 0: ' + a.changed);
   if (a.dirty !== '바뀐 것 없음') bad.push('dirty ' + a.dirty);
   if (!/모드.*가상.*자동 매수.*⚡ 바로 삼 \(스캘핑\).*오늘 AI 0원/.test(a.status)) bad.push('status ' + a.status);
@@ -104,6 +106,20 @@ const shot = async (page, name, opt = {}) => { if (SHOTS) { fs.mkdirSync(SHOTS, 
   await page.click('[data-tab=office]'); await page.waitForTimeout(150); await page.click('[data-tab=settings]'); await page.waitForTimeout(200);
   const tb = await page.evaluate(() => ({ v: document.querySelector('#settings').elements.dailyLossPct.value, dirty: document.querySelector('#sui-dirty').textContent }));
   if (!(tb.v === '5' && tb.dirty === '저장 안 한 변경 1개')) bad.push('unsaved edit lost on tab switch ' + JSON.stringify(tb));
+  // 📁 v181: 묶음·속 접기를 열고 찾기·'바뀐 것만'을 켠 채 다른 탭에 갔다 오면 → 전부 접힘 · 찾기 비움 · 전체 보기 · 저장 안 한 값은 그대로
+  //          탭 안에 있는 동안은 열어 둔 묶음이 그대로 (상태 줄 다시 그리기로 안 접힘)
+  await page.click('#sg-safe > summary'); await page.click('#sg-base > summary'); await page.waitForTimeout(100);
+  await page.evaluate(() => document.querySelectorAll('#settings details').forEach(d => { if (!d.classList.contains('sgrp')) d.open = true; }));
+  await page.click('[data-tab=settings]'); await page.waitForTimeout(150); // 같은 탭 다시 누름 = 다시 그리기만
+  const stay = await page.evaluate(() => document.querySelector('#sg-safe').open && document.querySelector('#sg-base').open);
+  if (!stay) bad.push('group closed while staying in tab');
+  await page.click('[data-tab=record]'); await page.waitForTimeout(150); await page.click('[data-tab=settings]'); await page.waitForTimeout(200);
+  const f1 = await page.evaluate(() => ({ open: [...document.querySelectorAll('#tab-settings details')].filter(d => d.open).map(d => d.id || d.className), v: document.querySelector('#settings').elements.dailyLossPct.value, dirty: document.querySelector('#sui-dirty').textContent, stored: localStorage.getItem('pt.sui') }));
+  if (!(f1.open.length === 0 && f1.v === '5' && f1.dirty === '저장 안 한 변경 1개' && f1.stored === null)) bad.push('v181 fold on tab return ' + JSON.stringify(f1));
+  await page.fill('#sui-q', '손절'); await page.click('#sui-changed'); await page.waitForTimeout(100);
+  await page.click('[data-tab=trade]'); await page.waitForTimeout(150); await page.click('[data-tab=settings]'); await page.waitForTimeout(200);
+  const f2 = await page.evaluate(() => ({ q: document.querySelector('#sui-q').value, chg: document.querySelector('#sui-changed').classList.contains('on'), off: document.querySelectorAll('#tab-settings .sui-off').length, open: [...document.querySelectorAll('#tab-settings details')].filter(d => d.open).length, v: document.querySelector('#settings').elements.dailyLossPct.value }));
+  if (!(f2.q === '' && !f2.chg && f2.off === 0 && f2.open === 0 && f2.v === '5')) bad.push('v181 search/filter reset ' + JSON.stringify(f2));
   // 3d) 찾기로 💾 백업 · 가상 매매 초기화 · 모델 이름(선택지 글)도 찾음
   for (const [w, sel] of [['백업', '#bk-save'], ['초기화', '#reset-dry'], ['절반 비용', '.srow[data-name=am-ACE]']]) {
     await page.fill('#sui-q', w); await page.waitForTimeout(100);
@@ -129,8 +145,7 @@ const shot = async (page, name, opt = {}) => { if (SHOTS) { fs.mkdirSync(SHOTS, 
   await page.evaluate(() => document.querySelector('#sg-safe').scrollIntoView());
   const barOk = await page.evaluate(() => { const b = document.querySelector('.sui-bar').getBoundingClientRect(), f = document.querySelector('footer.bar').getBoundingClientRect(); return b.bottom <= f.top + 1 && b.bottom > 0; });
   if (!barOk) bad.push('save bar hidden under footer');
-  const remembered = await page.evaluate(() => JSON.parse(localStorage.getItem('pt.sui') || '{}').safe);
-  if (remembered !== 1) bad.push('open not remembered');
+  if (await page.evaluate(() => localStorage.getItem('pt.sui')) !== null) bad.push('v181 open state stored on phone');
   // 7) 찾기: '손절' → 여러 묶음에서 맞는 줄만 · 맞는 묶음 열림 · 지우면 원래대로
   await page.evaluate(() => scrollTo(0, 0));
   await page.fill('#sui-q', '손절'); await page.waitForTimeout(150);

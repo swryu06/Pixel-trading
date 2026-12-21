@@ -53,6 +53,7 @@ const caddy = spawn(process.env.CADDY || 'caddy', ['run', '--config', path.join(
   await page.addInitScript(k => { if (sessionStorage.getItem('s')) return; sessionStorage.setItem('s', 1); localStorage.clear(); localStorage.setItem('pt.settings', JSON.stringify({ relayKey: k, bithumbKey: 'ak', bithumbSecret: 'sk' })); }, KEY);
   await page.goto('http://localhost:8124/Pixel-trading/app/');
   await page.click('[data-tab=settings]'); await page.waitForTimeout(800);
+  await page.click('#sg-conn > summary'); await page.waitForTimeout(100); // 📁 v181: 묶음은 처음에 전부 접힘 → 🔑 연결 묶음 펼침
   const pw = await page.inputValue('[name=relayKey]');
   await page.click('#relay-copy'); await page.waitForTimeout(300);
   const clip = await page.evaluate(() => navigator.clipboard.readText());

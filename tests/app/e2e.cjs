@@ -69,6 +69,8 @@ async function dainCheck(page, shadow = true) {
 (async () => {
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: Number(process.env.DSF || 1) });
+  // 📂 v170 · 📁 v181: 기록 탭은 들어올 때마다 전부 접힘 → 아래 검사가 카드 안 버튼을 누르니 들어온 뒤 모두 펼침
+  const openRecord = async () => { await page.click('[data-tab=record]'); await page.evaluate(() => { const b = document.querySelector('#fold-all'); if (b && document.querySelector('#tab-record > .card.folded')) { if (/접기/.test(b.textContent)) b.click(); b.click(); } }); };
   const errors = []; page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   await page.route('https://api.bithumb.com/**', async route => {
     const u = new URL(route.request().url()); const p = u.pathname;
@@ -130,7 +132,6 @@ async function dainCheck(page, shadow = true) {
     // 🧮 규칙(맞춘 기록)이 있어야 🔍 감사관 다인이 회의에서 말함 (처음엔 👻 그림자)
     const R = (id, metric, op, thr, side, contrast, t) => ({ id, metric, op, thr, side, contrast, t, n: 40, mean: 0 });
     localStorage.setItem('pt.numCal', JSON.stringify({ pv: 1, at: Date.now() - 10 * 864e5, nAbove: 200, rules: [R('r15_hi', 'r15', '>=', 1, 'con', -0.6, -3.5), R('valX_lo', 'valX', '<=', 0.8, 'con', -0.3, -2.1), R('rr_hi', 'rr', '>=', 1.5, 'pro', 0.5, 3)] }));
-    localStorage.setItem('pt.fold', JSON.stringify({ _all: 1 })); // 📂 v170: 기록 카드 모두 펼친 채로 (아래 검사가 카드 안 버튼을 누름)
   });
   await page.goto('http://localhost:8123/');
   await page.waitForTimeout(1500);
@@ -253,7 +254,7 @@ async function dainCheck(page, shadow = true) {
   await page.click('[data-tab=trade]'); await page.waitForTimeout(300); await page.click('[data-sell]'); await page.waitForTimeout(1500);
   await page.waitForFunction(() => !JSON.parse(localStorage.getItem('pt.state')).auto.on, null, { timeout: 15000 });
   const autoOk = autoSt.auto.on && autoSt.auto.bought === 1 && autoSt.positions[0].auto && !autoSt.pending;
-  await page.click('[data-tab=record]'); await page.waitForTimeout(300);
+  await openRecord(); await page.waitForTimeout(300);
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/05-record.png', fullPage: true });
   await page.click('#recap-btn'); await page.waitForTimeout(300);
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/05b-recap.png' });
@@ -263,7 +264,7 @@ async function dainCheck(page, shadow = true) {
   const guardOk = /기준 미달|아직 점수/.test(guardCards[3]) && /횟수|아직 거래/.test(guardCards[0]) && /체결/.test(guardCards[1]) && /지금 매수 기준: \d+/.test(guardCards[2]);
   if (!guardOk) console.log('guard cards:', guardCards);
   await page.click('#sheet [data-x]');
-  await page.click('[data-tab=record]'); await page.waitForTimeout(200);
+  await openRecord(); await page.waitForTimeout(200);
   const rbOk = await (async () => { await page.click('#rb-run'); try { await page.waitForFunction(() => /근무 시간에만/.test(document.querySelector('#rebound').innerText), null, { timeout: 60000 }); return true; } catch { console.log('rebound:', await page.textContent('#rebound')); return false; } })();
   await page.evaluate(() => document.querySelector('#rebound').scrollIntoView());
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/05d-rebound.png' });
@@ -271,7 +272,7 @@ async function dainCheck(page, shadow = true) {
   await page.click('#meetings [data-m="0"]'); await page.waitForTimeout(1200);
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/05c-replay.png' });
   const replayOk = (await page.textContent('#stage-name')).includes('다시 보기');
-  await page.click('[data-tab=record]'); await page.waitForTimeout(200); const sbOk = await page.evaluate(() => document.querySelectorAll('#scoreboard tr').length === 11);
+  await openRecord(); await page.waitForTimeout(200); const sbOk = await page.evaluate(() => document.querySelectorAll('#scoreboard tr').length === 11);
   // 🔬 손실 부검 카드: 기록 넣고 지금 부검 버튼 → 표가 그려지고 에러 없음
   await page.evaluate(() => { localStorage.setItem('pt.autopsy', JSON.stringify({ a: { at: '2026-12-01T00:00:00Z', pct: -1, pnl: -1200, main: 'chase', cs: ['chase'] }, b: { at: '2026-12-01T01:00:00Z', pct: -0.5, pnl: -500, main: 'btc', cs: ['btc'] } })); });
   await page.click('#aut-run'); await page.waitForFunction(() => /다시|도는 중|실패/.test(document.querySelector('#aut-run').textContent), null, { timeout: 15000 });
@@ -285,7 +286,7 @@ async function dainCheck(page, shadow = true) {
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/05e-onepage.png' });
   await page.evaluate(() => document.querySelector('#sheet [data-x]')?.click()); await page.waitForTimeout(200);
   // 📋 직무표: 18명 줄 · 깨진 값 없음 · 🧑‍💼 지금 보고 받기 → 보고 카드 (태그 지움 · 모르는 직원 뺌)
-  await page.click('[data-tab=record]'); await page.waitForTimeout(300);
+  await openRecord(); await page.waitForTimeout(300);
   // 🔍 감사관 다인 · 🗣 숫자 토론 · 📊 새 숫자 · 🔍 구조 매수 · 🩳 그림자 숏 · 🧩 테마 동반 상승 카드 · 🚧 카드의 🧾 체결 쏠림 칸: 그려지고 깨진 값 없음 · 도현은 코드 검산 표시(✅ + 한국어 조건 · [키 >= 값] 겹쳐 쓰기 없음)를 받음
   const newCards = await page.evaluate(() => ['#inspcard', '#debatecard', '#nums2card', '#rescuecard', '#shortcard', '#themecard', '#barcard'].map(s => document.querySelector(s)?.innerText || ''));
   const newCardsOk = newCards.every(t => t.trim() && !/못 그렸어요|undefined|NaN/.test(t)) && /테마/.test(newCards[5]) && /하루 요약/.test(newCards[6]) && /위험 회피 때 기준을 2점으로 올린 게 돈이 됐나/.test(newCards[6]) && /통과 구간 브레이크/.test(newCards[6]) && await page.evaluate(() => /🧾 업비트 체결 쏠림/.test(document.querySelector('#upgatecard').innerText)) && /✅ 민재 점수 1점 이상 \(실제 /.test(prompts.ZEN || '') && !/\[sc_TARO >= 1\]/.test(prompts.ZEN || '') && /숫자표/.test(prompts.BULL || '') && /숫자표/.test(prompts.BEAR || '');
@@ -321,11 +322,18 @@ async function dainCheck(page, shadow = true) {
     const sb = cards.find(c => c.querySelector('#scoreboard'));
     o.fold = cards.length >= 40 && folded.length === cards.length && !q('#aicost-card').offsetParent && /채점합니다/.test(sb.querySelector('.foldline').innerText);
     q('#aicost-card').closest('.card').querySelector('h2').click(); await wait(100);
-    o.foldOne = !q('#aicost-card').closest('.card').classList.contains('folded') && !!q('#aicost-card').offsetParent && JSON.parse(localStorage.getItem('pt.fold'))['aicost-card'] === 1;
+    o.foldOne = !q('#aicost-card').closest('.card').classList.contains('folded') && !!q('#aicost-card').offsetParent && !localStorage.getItem('pt.fold');
     o.chip = [...document.querySelectorAll('#tab-record > .card.folded .fchip')].some(c => !c.classList.contains('hide') && c.textContent.trim());
     o.maxCol = /📏 최대/.test(q('#aicost-card').innerText);
     q('#fold-all').click(); await wait(100);
-    o.unfold = !document.querySelector('#tab-record > .card.folded') && JSON.parse(localStorage.getItem('pt.fold'))._all === 1;
+    o.unfold = !document.querySelector('#tab-record > .card.folded') && !localStorage.getItem('pt.fold');
+    // 📁 v181: 다른 탭에 갔다 오면 전부 접힘 · 같은 탭 안 5초 다시 그리기로는 안 접힘
+    window.__owner.tick(); window.__owner.tick(Date.now() + 6e3); await wait(50);
+    o.stayOpen = !document.querySelector('#tab-record > .card.folded');
+    q('[data-tab=office]').click(); await wait(50); q('[data-tab=record]').click(); await wait(100);
+    const cs2 = [...document.querySelectorAll('#tab-record > .card.foldable')];
+    o.reFold = cs2.length >= 40 && cs2.every(c => c.classList.contains('folded')) && q('#fold-all').textContent === '📂 모두 펼치기' && !document.querySelector('#tab-record details[open]');
+    q('#fold-all').click(); await wait(100); // 아래 검사용으로 다시 모두 펼침
     o.err = !!q('#errcard');
     o.why = /^마지막 회의: \S.* \((방금|\d+분 전|\d+시간 전)\)$/.test(q('#v-why')?.textContent || '') && !/undefined/.test(q('#v-why').textContent);
     return o;

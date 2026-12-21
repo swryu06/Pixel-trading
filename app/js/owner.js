@@ -56,7 +56,8 @@ export function ownerNeeds({ st = {}, cfg = {}, autoOn = false, phase = '', toda
 }
 export const isOwnerNeeded = ctx => ownerNeeds(ctx).length > 0;
 
-// 📂 기록 탭 카드 접기: 열림/닫힘을 카드마다 기억 (pt.fold { 카드: 1 열림 | 0 닫힘, _all: 1 이면 모두 열림 })
+// 📂 기록 탭 카드 접기: 열림/닫힘을 카드마다 기억 ({ 카드: 1 열림 | 0 닫힘, _all: 1 이면 모두 열림 })
+// 📁 v181: 이 탭에 있는 동안만 기억 (앱을 켜거나 다른 탭에 갔다 오면 전부 접힘 · 예전 pt.fold 는 켤 때 지움)
 export const FOLD_KEY = 'fold';
 // 카드 → 📸 한 장 요약 🆕 장치 줄 (상태 칩)
 export const FOLD_KIT = { fastcard: 'fast', waitscorecard: 'wait', chasecard: 'chase', surgecard: 'surge', newscard: 'news', themecard: 'theme', autcard: 'autopsy', protcard: 'protect', taropromo: 'taroPromote', numcard: 'numcheck', inspcard: 'insp', nums2card: 'newnums', rescuecard: 'rescue', shortcard: 'short', debatecard: 'numdebate', chiefcard: 'chief', upgatecard: 'wide', confirmcard: 'beplus', barcard: 'passbrake', talkcard: 'talk', makercard: 'makerbuy', hourcard: 'hourgate', v175card: 'combo', leverscard: 'levers' }; // 📏 v169 기준 점수 검사 카드 → 🛑 브레이크 상태 · 🔀 v175 카드 → ✖ 조합 ×1.5 상태
@@ -126,7 +127,9 @@ export function setupOwner({ engine, $ = s => document.querySelector(s), showTab
     setTimeout(() => globalThis.location?.reload(), 600);
   };
   // 📂 접기
-  const fold = () => { const f = S.load(FOLD_KEY, {}); return f && typeof f === 'object' && !Array.isArray(f) ? f : {}; };
+  try { S.remove(FOLD_KEY); } catch { /* 없음 */ }
+  let F = {}; // 📁 v181 폰에 저장 안 함
+  const fold = () => F;
   const cards = () => (rec ? [...rec.querySelectorAll(':scope > .card')] : []);
   const keyOf = card => card.dataset.fold || (card.dataset.fold = card.querySelector('[id$="card"]')?.id || card.querySelector('[id]')?.id || firstLine(card.querySelector('h2')?.textContent, 20));
   const applyFold = () => {
@@ -138,7 +141,7 @@ export function setupOwner({ engine, $ = s => document.querySelector(s), showTab
         h2.setAttribute('role', 'button'); h2.tabIndex = 0;
         const note = card.querySelector(':scope > p.note');
         h2.after(mk('div', { class: 'foldline' }, `<span class="fl">${esc(FOLD_LINE[k] || firstLine(note?.textContent) || '')}</span><span class="fchip"></span>`));
-        h2.onclick = ev => { if (ev.target.closest('button,a,input,select')) return; const f2 = fold(), open = !card.classList.contains('folded'); delete f2._all; f2[k] = open ? 0 : 1; S.save(FOLD_KEY, f2); card.classList.toggle('folded', open); if (!open) refreshChips(); };
+        h2.onclick = ev => { if (ev.target.closest('button,a,input,select')) return; const f2 = fold(), open = !card.classList.contains('folded'); delete f2._all; f2[k] = open ? 0 : 1; card.classList.toggle('folded', open); if (!open) refreshChips(); };
       }
       card.classList.toggle('folded', !foldOpen(f, k));
     }
@@ -157,13 +160,19 @@ export function setupOwner({ engine, $ = s => document.querySelector(s), showTab
   };
   // 모두 펼치기 · 접기 (📸 한 장 요약 옆)
   const row = rec?.querySelector(':scope > .btnrow');
+  let all = null;
   if (row) {
-    const all = mk('button', { type: 'button', id: 'fold-all' }, '📂 모두 펼치기');
-    all.onclick = () => { const open = !fold()._all; S.save(FOLD_KEY, open ? { _all: 1 } : {}); applyFold(); all.textContent = open ? '📁 모두 접기' : '📂 모두 펼치기'; if (open) refreshChips(); };
-    all.textContent = fold()._all ? '📁 모두 접기' : '📂 모두 펼치기';
+    all = mk('button', { type: 'button', id: 'fold-all' }, '📂 모두 펼치기');
+    all.onclick = () => { const open = !fold()._all; F = open ? { _all: 1 } : {}; applyFold(); all.textContent = open ? '📁 모두 접기' : '📂 모두 펼치기'; if (open) refreshChips(); };
     row.appendChild(all);
   }
   applyFold();
+  // 📁 v181 기록 탭에 들어올 때: 카드 · 카드 속 접기(details) 전부 닫음 (탭 안에서 다시 그릴 때는 안 부름)
+  const collapseAll = () => {
+    F = {}; applyFold();
+    if (all) all.textContent = '📂 모두 펼치기';
+    for (const d of rec?.querySelectorAll('details[open]') || []) d.open = false;
+  };
   let lastErr = '';
   const tick = (now = Date.now()) => {
     try {
@@ -195,7 +204,7 @@ export function setupOwner({ engine, $ = s => document.querySelector(s), showTab
       }
     } catch { /* 화면 보조: 실패해도 앱은 그대로 */ }
   };
-  return { tick, needs, go, applyFold, refreshChips };
+  return { tick, needs, go, applyFold, refreshChips, collapseAll };
 }
 
 // 💸 AI 비용 카드 '📏 최대 입력' 칸: 한 번에 보낸 가장 긴 입력 (10만 토큰 넘으면 Haiku 값 5배라 ⚠)
