@@ -49,8 +49,8 @@ import { FAST, fastLog, fastStats, fastGate } from './fastlane.js'; // ⚡ 빠�
 import { surgeStats, tagKo, CAT, SD, sdDrops } from './surgediag.js'; // 🎯 놓친 급등 진단 (측정만)
 import { taroPromoNow, taroCard } from './taropromo.js'; // 📈 민재 코드 승격 카드
 import { numCard, recalibrate } from './numbers.js'; // 🧮 숫자 재검사 카드 (읽기만)
-import { inspCard, inspRecal } from './inspect.js';
-import { talkCard, TALK_WHO } from './talk.js'; // 🗣 v171 복기 대화 카드 // 🔍 감사관 다인 카드
+import { inspCard, inspRecal } from './inspect.js'; // 🔍 감사관 다인 카드
+import { talkCard, TALK_WHO } from './talk.js'; // 🗣 v171 복기 대화 카드
 import { newNumsCard } from './newnums.js'; // 📊 새 숫자 카드 (읽기만)
 import { themeCard } from './themelane.js'; // 🧩 테마 동반 상승 카드
 import { ubCard } from './upticks.js'; // 🧾 업비트 체결 쏠림 (🚧 카드 업비트 칸)

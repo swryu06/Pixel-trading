@@ -154,6 +154,7 @@ function meetPath(p, ev, D, P) {
   const same = s => (D.preds || []).find(q => q.src === s && q.at === p.at && q.market === ev.m), z = same('ZEN'), a = same('ACE');
   if (z && z.verdict !== 'BUY') return { c: 'm', g: z.codes?.[0] ? `zen:${String(z.codes[0]).slice(0, 16)}` : 'zen' };
   if (a && a.verdict !== 'BUY') return { c: 'm', g: 'ace' };
+  if (!z && !a && p.ip?.pre) return { c: 'm', g: 'insp' }; // 🧭 v171 도현 2: 증명된 다인이 토론 전에 거름 (토론·승우 없음 → '다른 코인'이 아님)
   const f = afterOf(D, ev.m, Date.parse(p.at), P);
   if (f.chase) return { c: 'c' };
   if (f.wait) return { c: 'w', g: f.wait.out || 'open' };
