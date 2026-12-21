@@ -289,7 +289,7 @@ export function simUpTick(cfg = {}, now = Date.now(), { list = null, items = nul
     }
   }
   // ① 점수판 (🛡 기록이 깨진 동안은 날짜를 닫지 않음)
-  if (lm !== 'off' && (list || !storeIssue.bad?.preds)) {
+  if (lm !== 'off' && (list || !(storeIssue.bad?.preds || storeIssue.bigHold))) {
     let lo = st.lo && typeof st.lo === 'object' ? st.lo : {};
     const PL = list || preds();
     if (st.lcv !== DAILY_CV) { const c = cvReset(lo.days, lo.last, PL); lo = { ...lo, days: c.days, last: c.last }; st.lcv = DAILY_CV; } // 🔧 v178 ai0 섞인 날 한 번 다시 요약 (scorebar DAILY_CV)

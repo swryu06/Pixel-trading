@@ -309,7 +309,7 @@ export function evRetrain(list, recs, now = Date.now(), { kp = 1 } = {}) {
 export function evTick(cfg, now = Date.now(), { list = null } = {}) {
   const mode = evMode(cfg), st = evState(), today = kstDay(now);
   if (mode === 'off') { if (st.g?.open || st.g?.up) { st.g = {}; save(STATE_KEY, st); } return null; } // ⚙ 끔 → 열림·증명 지움 (다시 켜면 새로 2번)
-  if (!list && storeIssue.bad?.preds) return null; // 🛡 점수판 기록이 깨진 동안은 안 배우고 날짜도 안 닫음
+  if (!list && (storeIssue.bad?.preds || storeIssue.bigHold)) return null; // 🛡 점수판 기록이 깨진 동안은 안 배우고 날짜도 안 닫음
   const L = list || preds();
   let changed = false, trained = false, R = null;
   if (st.g?.open && evSync(st.g, mode, st.last || null)) changed = true; // ⚙ 그림자 → 자동: 시험 기간부터 다시 (다음 날짜 확인을 안 기다림)

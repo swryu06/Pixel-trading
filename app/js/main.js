@@ -405,7 +405,12 @@ function openOnePage() {
 }
 
 // 💾 백업 파일 저장 · 불러오기
-const reloadSafe = async () => { try { await S.flush(); } catch { /* 그대로 */ } location.reload(); }; // 💽 v180 큰 저장소에 다 쓴 뒤 다시 시작
+// 💽 v180 큰 저장소에 다 쓴 뒤 다시 시작 · 🔧 못 썼으면 다시 시작하지 않음 (메모리에만 있는 불러온 기록이 사라지지 않게)
+const reloadSafe = async () => {
+  let ok = false; try { ok = await S.flush(); } catch { ok = false; }
+  if (!ok) { bkMsg('💽 큰 저장소에 못 썼어요 · 다시 시도 (앱을 끄지 마세요)'); try { alert('💽 큰 저장소에 못 썼어요. 앱을 끄지 말고 잠시 뒤 다시 시도해 주세요.'); } catch { /* 알림 창 없음 */ } return false; }
+  location.reload(); return true;
+};
 const bkMsg = t => { const el = $('#bk-msg'); if (el) el.textContent = t; const el2 = $('#bk-day'); if (el2) el2.textContent = t; };
 const bkDone = () => S.save('bkDay', engine.ph().kst.date);
 async function saveBackup() {
@@ -855,9 +860,10 @@ function bigLine(u, sz) {
     const est = b.est?.quota ? ` · 폰이 준 자리 ${sz(b.est.usage)} / ${sz(b.est.quota)}` : '';
     const top = b.keys.filter(x => x.bytes >= 10240).slice(0, 6).map(x => `${esc(x.k)} ${sz(x.bytes)}`).join(' · ');
     const mo = u.memOnly.filter(k => S.IDB_KEYS.includes(k));
+    if (b.ro) return '💽 다른 창에서 켜져 있어요 · 이 창은 큰 기록을 읽기만 하고 저장하지 않아요 (증명 날짜 닫기도 쉼) · 다른 창을 닫고 이 앱을 다시 켜 주세요';
     return `💽 큰 저장소 켜짐: 기록 ${b.keys.length}종 ${sz(b.total)}${est}${top ? ` (${top})` : ''} · 예측은 약 두 달 보관${b.persisted === true ? ' · 오래 보관 허락됨' : b.persisted === false ? ' · 오래 보관은 폰이 정함' : ''}${mo.length ? `<br>🚨 큰 저장소에 못 쓴 기록: ${esc(mo.join(', '))} (켜 둔 동안은 메모리에 있음)` : ''}`;
   }
-  if (b.mode === 'ls') return `💽 큰 저장소를 못 써서 예전처럼 폰 저장소(5MB)만 씁니다${b.why ? ` (${esc(b.why)})` : ''} · 기록은 그대로, 보관 기간만 짧아요`;
+  if (b.mode === 'ls') return `💽 큰 저장소를 못 써서 예전처럼 폰 저장소(5MB)만 씁니다${b.why ? ` (${esc(b.why)})` : ''} · 기록은 그대로, 보관 기간만 짧아요${b.hold ? '<br>⏸ 큰 저장소가 다시 열릴 때까지 증명 날짜 닫기는 쉬어요 (일부 기록으로 닫지 않게) · 앱을 다시 켜 보세요' : ''}`;
   return '💽 큰 저장소 여는 중…';
 }
 // 📈 민재 AI vs 코드 카드 (기록 탭): 같은 회의 짝 비교 상태 · 숫자 · 규칙 한 줄

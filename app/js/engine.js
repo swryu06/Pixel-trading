@@ -434,6 +434,7 @@ export class Engine {
     if (S.storeIssue.quota > (this.quotaSeen || 0)) { this.quotaSeen = S.storeIssue.quota; if (!this.quotaSaid) { this.quotaSaid = true; this.log('💾 폰 저장 공간이 꽉 차서 오래된 대화·회의 기록부터 줄였습니다 (예측은 AI 밖 점수판 줄 → 직원 줄 → 점수판 순으로 · 점수판 800 · SIM 1000건 밑으로 안 줄임). 거래 일지·보유 코인은 그대로입니다 (📏 카드에 저장 공간).'); } }
     if (S.badKeys().length && Date.now() - (this.badSaid || 0) > 30 * 60e3) { this.badSaid = Date.now(); this.ui.say('GUARD', `🚨 폰에 저장된 기록이 깨져서 읽지 못했어요 (${S.badKeys().map(k => S.GUARD_LABEL[k] || k).join('·')}). 덮어쓰지 않고 그대로 두었고, 고칠 때까지 새로 사지 않습니다 (${S.badEffect()}). 화면 위 💾 상자에서 '복구 시도' 또는 '새로 시작'을 눌러 주세요.`); this.ui.alert?.(); } // 🛡 v170
     { const mo = S.memOnlyKeys().filter(k => k !== 'state'); if (mo.length && Date.now() - (this.memOnlySaid || 0) > 30 * 60e3) { this.memOnlySaid = Date.now(); this.ui.say('GUARD', `🚨 ${S.bigOn() && mo.some(k => S.IDB_KEYS.includes(k)) ? '💽 큰 저장소에' : '폰 저장 공간이 꽉 차'} ${mo.map(k => S.GUARD_LABEL[k] || k).join('·')} 기록을 폰에 쓰지 못했어요. 지금 앱을 켜 둔 동안만 새 기록이 남고, 폰에는 예전 기록이 그대로 있어요 (지우지 않음). 매매는 그대로입니다. 📏 카드에서 저장 공간을 확인하고 💾 백업을 받아 두세요.`); this.ui.alert?.(); } } // 🛡 v178
+    if (S.storeIssue.bigHold && !this.bigHoldSaid) { this.bigHoldSaid = true; this.ui.say('GUARD', S.storeIssue.bigHold === 'ro' ? '💽 다른 창에서 이 앱이 켜져 있어요. 서로 기록을 지우지 않게 이 창은 큰 기록을 저장하지 않고, 증명 날짜 닫기도 쉬어요. 다른 창을 닫고 앱을 다시 켜 주세요.' : '💽 큰 저장소가 열리지 않아 예전 폰 저장소로 켰어요. 일부 기록으로 증명 날짜를 닫지 않게 증명은 쉬어요 (매매·보유 감시는 그대로). 앱을 다시 켜 보세요.'); this.ui.alert?.(); } // 🔧 v180 검사
     if (S.storeIssue.stateFail && Date.now() - (this.stateFailSaid || 0) > 10 * 60e3) { this.stateFailSaid = Date.now(); this.ui.say('GUARD', '🚨 폰 저장 공간이 꽉 차 보유 코인 기록을 저장하지 못했어요. 앱을 다시 켜면 옛 기록이 읽혀 감시가 빠질 수 있어 새로 사지 않습니다 (보유 감시·매도는 계속). 앱을 끄지 말고 📏 카드에서 저장 공간을 확인해 주세요.'); this.ui.alert?.(); }
     this.brakeTick();
     this.leverTick?.(); // 📋 v176 증명 검사들 앞에서 K(더 사게 하는 장치 수)를 정함 (10분마다 · 실패하면 가장 엄격한 값)
@@ -922,6 +923,7 @@ export class Engine {
       reMin: m => { try { return this.reOf(m).re ?? null; } catch { return null; } }, // 🗣 숫자 토론 숫자표: 이 코인 판 지 몇 분 (기록용 rkPlus 와 같은 값)
       evGate: this.evGateFor?.(snap) || null, // 🎯 v179 기대 수익 관문 (모델 없음·⚙ 끔·실패 → null = 예전 기준)
       consensus: this.cnFor?.() || null, // 🤝 v180 합의실 (분석 직원 6명 숫자 → k/6 · 합의 기대 · 갈림 · 도현·승우 한 줄만)
+      cnPrompt: () => { try { return !!this.cnPromptOn?.(); } catch { return false; } }, // 🔧 v180 검사: 합의 한 줄은 🤝 합의 투표가 토너먼트에서 증명돼 실전일 때만 도현·승우에게 (그 전엔 사무실 카드만)
       pickGate: this.pickGateFor?.() || null, // 🏆 v180 토너먼트 우승 방식 (🎯 관문이 열려 있으면 안 씀 · 그림자·끔·실패 → null = 예전 기준)
       simLow: (b, need) => this.simLowLet?.(b, need, snap) || false, // 🎲 v172 ① 손절 위험 낮은 기준 바로 아래 후보 (증명 + ⚙ 자동일 때만 true)
       codeVeto: p => this.preVeto(p), // 🔬💸 체결이 붙은 뒤, AI 부르기 전에 매수 직전과 같은 코드 점검
@@ -1464,7 +1466,7 @@ export class Engine {
     if (res.evIn && !res.gray && !res.lr) { const ex = this.evSizeX?.() ?? 1; if (ex < 1) { evX = ex; mult *= ex; multWhy.push(`🎯 기대 수익 관문 시험 기간 (연 뒤 첫 날들) ×${ex}`); } } // 🎯 v179 관문으로 들어온 기준 아래 후보
     if (res.pkIn && res.evIn && !res.gray && !res.lr && evX === 1) { const px = this.pickSizeX?.() ?? 1; if (px < 1) { evX = px; mult *= px; multWhy.push(`🏆 토너먼트 우승 방식 시험 기간 (연 뒤 첫 날들) ×${px}`); } } // 🏆 v180 (관문은 한 번에 하나: 🎯 evSizeX 는 그때 1)
     let cnX = 1; // 🤝 v180 의견 갈림 조심 (증명 + ⚙ 자동일 때만): 분석 직원 의견이 크게 갈린 후보 ×0.5 · 찔끔 바닥도 같은 비율
-    if (sb && Number.isFinite(sb.cnD) && sb.cnD >= CN_SPLIT.th && !probe && this.splitOn?.()) { cnX = CN_SPLIT.x; mult *= cnX; multWhy.push(`🤝 분석 직원 의견 갈림 높음 (${sb.cnK}/6 산다) ×${cnX}`); }
+    if (sb && Number.isFinite(sb.cnD) && sb.cnD >= CN_SPLIT.th && !probe && !res.gray && !res.lr && !res.evIn && Number.isFinite(sb.total) && sb.total >= needOf(res) && this.splitOn?.()) { cnX = CN_SPLIT.x; mult *= cnX; multWhy.push(`🤝 분석 직원 의견 갈림 높음 (${sb.cnK}/6 산다) ×${cnX}`); } // 🔧 v180 검사: 증명한 무리(기준 넘은 보통 회의 후보)만
     if (res.lr) { if (!(mult < m0)) { mult *= 0.5; multWhy.push('🎲 기준 바로 아래 · 손절 위험 낮은 후보 ×0.5'); } else multWhy.push('🎲 기준 바로 아래 · 손절 위험 낮은 후보 (×0.5는 위 점수별 크기에 이미 들어감)'); }
     // 🤝 직원 의견 일치도: 기록상 지는 일치도 구간이면 크기 절반
     if (scalp && this.cfg.agreeSize !== false && !probe && res.board?.length) {

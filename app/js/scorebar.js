@@ -310,7 +310,7 @@ export function brakeOf(cfg, st = barState()) {
 // 엔진 틱 (10분마다 · 실패해도 매매와 무관): 하루 요약 채우기 → 어제까지 다 채웠으면 하루 한 번 브레이크·⭐ 확인
 //  oldOn: () => 예전 ⭐ 규칙 (필요할 때만 계산) · 돌려줌: { added, changes, star, wait } | null (오늘 확인 끝)
 export function barTick(cfg, now = Date.now(), { list = null, oldOn = null } = {}) {
-  if (!list && storeIssue.bad?.preds) return null; // 🛡 v170 점수판 기록이 깨진 동안은 요약·확인 안 함 (빈/일부 기록으로 날짜를 닫으면 고친 뒤에도 영영 빠짐)
+  if (!list && (storeIssue.bad?.preds || storeIssue.bigHold)) return null; // 🛡 v170 점수판 기록이 깨진 동안은 요약·확인 안 함 (빈/일부 기록으로 날짜를 닫으면 고친 뒤에도 영영 빠짐)
   const st = barState(), today = kstDay(now);
   if (st.chk === today && st.v === 1 && st.cv === DAILY_CV) return null;
   const L = list || preds();

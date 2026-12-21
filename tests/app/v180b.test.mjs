@@ -113,7 +113,8 @@ const txt = q => [q.system, q.shared, q.user].filter(Boolean).join('\n');
 test('🤝 지시문: 합의 한 줄은 도현(ZEN)·승우(ACE)에만 · 강혁·동헌(눈 가린 토론)·분석 직원 6명엔 없음 · 점수판 cn·cnK·cnD · 사무실 표지판', async () => {
   mem.clear();
   const llm = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], ACE: [{ ...BUY }] }, PICKS), o = io();
-  const r = await runResearch(llm, ctx({ consensus: board => C.csBoard(board, { m: null, cfg: {} }) }), o);
+  const M = { v: 1, n: 100, m0: 0, e: Array.from({ length: 6 }, () => [-0.1, 0, 0.2]), w: new Array(6).fill(1) }; // 배운 무게 (🔧 임시 값 raw 는 AI 에 안 줌)
+  const r = await runResearch(llm, ctx({ consensus: board => C.csBoard(board, { m: M, cfg: {} }), cnPrompt: () => true }), o);
   assert.equal(r.decision, 'BUY');
   const by = w => llm.reqs.filter(q => q.who === w);
   for (const w of ['ZEN', 'ACE']) { assert.ok(by(w).length, w); assert.ok(by(w).every(q => /🤝 합의실 \(분석 직원 6명이 서로 안 보고 낸 점수\): \d\/6 산다/.test(q.user)), w); }
@@ -125,6 +126,13 @@ test('🤝 지시문: 합의 한 줄은 도현(ZEN)·승우(ACE)에만 · 강혁
   const b = r.board.find(x => x.market === r.market);
   assert.ok(Number.isFinite(b.cn) && Number.isFinite(b.cnK) && Number.isFinite(b.cnD));
   assert.equal(o.cons.length >= 1, true); assert.equal(o.cons[0].market, r.market); assert.ok(Array.isArray(o.cons[0].g) && o.cons[0].g.length === 6);
+  // 🔧 증명 전(cnPrompt false) · 배운 무게가 없는 임시 값(raw)은 AI 에 절대 안 줌 (사무실 표지판만)
+  for (const [m, on] of [[M, false], [null, true]]) {
+    mem.clear();
+    const l3 = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], ACE: [{ ...BUY }] }, PICKS), o3 = io();
+    await runResearch(l3, ctx({ consensus: board => C.csBoard(board, { m, cfg: {} }), cnPrompt: () => on }), o3);
+    assert.ok(l3.reqs.every(q => !/합의실/.test(txt(q))), `m ${!!m} · on ${on}`); assert.ok(o3.cons.length >= 1, '사무실 표지판은 그대로');
+  }
   // 합의가 없으면(실패) 예전 그대로 · 한 줄 없음
   mem.clear();
   const llm2 = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], ACE: [{ ...BUY }] }, PICKS), r2 = await runResearch(llm2, ctx({ consensus: () => { throw new Error('x'); } }), io());
@@ -133,7 +141,8 @@ test('🤝 지시문: 합의 한 줄은 도현(ZEN)·승우(ACE)에만 · 강혁
   // 엔진: 점수판 줄에 cn · cnK · cnD · pkA 를 남김 (v178 묶어 쓰기 안)
   const eng = read('app/js/engine.js');
   assert.match(eng, /\.\.\.\(Number\.isFinite\(b\.cn\) \? \{ cn: b\.cn, cnK: b\.cnK, cnD: b\.cnD \} : \{\}\), \.\.\.\(b\.pkA \? \{ pkA: b\.pkA \} : \{\}\)/);
-  assert.match(eng, /consensus: this\.cnFor\?\.\(\) \|\| null/); assert.match(eng, /pickGate: this\.pickGateFor\?\.\(\) \|\| null/);
+  assert.match(eng, /consensus: this\.cnFor\?\.\(\) \|\| null/);
+  assert.match(eng, /cnPrompt: \(\) => \{ try \{ return !!this\.cnPromptOn\?\.\(\); \}/); assert.match(eng, /pickGate: this\.pickGateFor\?\.\(\) \|\| null/);
   assert.match(eng, /consensus: c => this\.ui\.consensus\?\.\(c\)/);
   // 독립: 영민만 기찬의 분위기 한 줄을 봄 (README 에 적음) · 분석 직원 지시문은 그대로
   assert.match(read('app/js/agents.js'), /vibe\(llm, aiCtx, n\.mood, cm\)/);
@@ -168,7 +177,7 @@ test('🏆 묶음: 같은 코인 60분 안은 한 번 · ai0 줄은 빠짐 · �
   assert.deepEqual(R.a.topk.slice(0, 2), [1, -0.5]); // 새로 들인 것: B
   const L0 = [{ src: 'TEAM', at: at(0), market: 'X', total: 2, need: 1, xr: 1, ai0: 1 }, { src: 'TEAM', at: at(0), market: 'Y', total: 2, need: 1, xr: 1 }, { src: 'TARO', at: at(0), market: 'Z', total: 2, xr: 1 }];
   assert.deepEqual(T.tnRows(L0).map(r => r.m), ['Y']);
-  assert.match(read('app/js/tourney.js'), /teamRow, featOf, trainBefore, evPredict, gateIn, EV \} from '\.\/evgate\.js'/, '🎯 모델·예측은 evgate 것 그대로');
+  assert.match(read('app/js/tourney.js'), /teamRow, featOf, trainBefore, evPredict, gateIn, EV[, \w]*\} from '\.\/evgate\.js'/, '🎯 모델·예측은 evgate 것 그대로');
 });
 
 // ── 우연 · 힘 ─────────────────────────────────────────────────────────────
@@ -286,7 +295,7 @@ test('🤝 의견 갈림 조심: 그림자 → 증명(갈림 높은 묶음이 �
   assert.equal(s2.on, false);
   // 엔진: 갈림 높은 후보만 · 찔끔 바닥도 같은 비율 · 📋 덜 삼 줄
   const eng = read('app/js/engine.js');
-  assert.match(eng, /sb\.cnD >= CN_SPLIT\.th && !probe && this\.splitOn\?\.\(\)\) \{ cnX = CN_SPLIT\.x; mult \*= cnX;/);
+  assert.match(eng, /sb\.cnD >= CN_SPLIT\.th && !probe && !res\.gray && !res\.lr && !res\.evIn && Number\.isFinite\(sb\.total\) && sb\.total >= needOf\(res\) && this\.splitOn\?\.\(\)\) \{ cnX = CN_SPLIT\.x; mult \*= cnX;/);
   assert.match(eng, /\.\.\.\(cnX < 1 \? \{ floorMult: cnX \* \(res\.gray \? SB\.GRAY\.size : evX < 1 \? evX : 1\) \} : \{\}\)/);
   const row = L.leverRows({}).find(r => r.key === 'cnSplit');
   assert.equal(row.kind, 'buy-less'); assert.equal(row.fam, false); assert.equal(row.state, 'open');

@@ -1,5 +1,5 @@
 // 거래 일지 · 예측 채점 · 교훈 메모리
-import { load, save, append, appendMany, isEvidenceTeam, room } from './store.js';
+import { load, save, append, appendMany, isEvidenceTeam, room, flush } from './store.js';
 import { exitWalk, exitWhy, exitStyles } from './analog.js';
 import { ghosts, addGhost, PROT_GHOST } from './autopsy.js';
 import { simTrade } from './backtest.js';
@@ -33,7 +33,7 @@ let predBuf = null;
 export function predBatch(fn) {
   if (predBuf) return fn(); // 이미 모으는 중이면 그 묶음에 같이
   predBuf = [];
-  try { return fn(); } finally { const rows = predBuf; predBuf = null; if (rows.length) appendMany('preds', rows, noName); }
+  try { return fn(); } finally { const rows = predBuf; predBuf = null; if (rows.length) { appendMany('preds', rows, noName); flush().catch(() => {}); } } // 🔧 v180 회의 줄은 바로 큰 저장소에 (곧바로 새로고침해도 안 잃게)
 }
 
 // 🧠 교훈 무게: 비슷한 교훈(같은 결과 + 태그 하나 이상 겹침)이 LESSON_FIRM번 이상 쌓여야 '반복 확인', 그전엔 '참고'

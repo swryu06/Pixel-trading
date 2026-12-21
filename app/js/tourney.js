@@ -14,7 +14,7 @@ import { load, save, storeIssue } from './store.js';
 import { preds } from './journal.js';
 import { tCrit, clusterRows } from './numbers.js';
 import { dayT, kstDay, dayAdd, barCrit } from './scorebar.js';
-import { teamRow, featOf, trainBefore, evPredict, gateIn, EV } from './evgate.js'; // 🎯 v179 모델·예측 (따로 만들지 않음)
+import { teamRow, featOf, trainBefore, evPredict, gateIn, EV, evMode, evState } from './evgate.js'; // 🎯 v179 모델·예측 (따로 만들지 않음)
 import { votesOf, csTrain, csVote, csBoard, hitsOf, costOf, CS, CN_KEY, SPLIT, splitMode, splitStep, splitText } from './consensus.js';
 import { riskCrit, heldCrit, famK, probFail, FAM } from './famcrit.js';
 
@@ -81,8 +81,8 @@ function rankIn(rows) {
 const add4 = (c, y) => { c[0]++; c[1] = rnd(c[1] + y, 4); c[2] = rnd(c[2] + y * y, 4); if (y > 0) c[3]++; };
 // 그날 줄 (ev · cn · hs 채운 것) → { p: { 선수: [n, Σ, Σ², 이김] }, a: { 선수: 새로 들인 것만 (기준 아래) }, sp: 🤝 갈림 높음/나머지 (기준 넘은 것), lv, wf }
 export function summarizeDay(rows) {
+  rankIn(rows || []); // 🔧 순위는 그 회의 줄 전부로 (실전 pickBoard 와 같게 · 결과가 아직 없는 줄도 자리를 차지)
   const R = (rows || []).filter(r => fin(r.y)); if (!R.length) return null;
-  rankIn(R);
   const pk = R.map(r => [r, picks(r)]);
   const cl = sel => { const c = [0, 0, 0, 0]; for (const r of clusterRows(pk.filter(sel).map(x => x[0]), TN.clusterMin)) add4(c, r.y); return c; };
   const p = {}, a = {};
@@ -92,7 +92,7 @@ export function summarizeDay(rows) {
 }
 // 날짜 하나 앞으로 걷기 (순수): list(직원 줄 적중률용) 없으면 적중률 안 씀
 export function tnDay(rows, d, { list = null, cost = 0.18 } = {}) {
-  const day = rows.filter(r => r.d === d && fin(r.y)); if (!day.length) return null;
+  const day = rows.filter(r => r.d === d); if (!day.some(r => fin(r.y))) return null;
   const cut = dayStart(d) - TN.gapH * 3600e3, from = dayStart(d) - TN.trainDays * 86400e3;
   const prior = rows.filter(r => r.t < cut && r.t >= from && fin(r.y));
   let em, cm; // 그날 쓰는 모델은 필요할 때 한 번만 배움
@@ -176,6 +176,7 @@ export function tnStep(s0, recs, now = Date.now(), mode = 'auto') {
     const W = tnProof((recs || []).filter(x => goodRec(x) && (!s.from || x.d > s.from)).sort((a, b) => (a.d < b.d ? -1 : 1)).slice(0, FAM.probMax), s.w, null, s.k ?? null);
     s.look = { day: kstDay(now), w: s.w, D: T.D, n: T.n, B: T.B, m: T.mean, t: T.t, crit: T.crit, win: T.win, winB: T.winB, perDay: T.perDay, perDayB: T.perDayB, ok: T.ok, aB: A.D, aM: A.mean, pB: W.D, pM: W.mean };
     if (!T.ok) change = { kind: 'close', why: 'proof', w: s.w, D: T.D, m: T.mean, t: T.t, crit: T.crit, win: T.win, winB: T.winB };
+    else if (s.blk) { /* 🎯 관문이 열려 막힌 동안: 시험 기간을 세지 않음 (실제로 들인 적 없음) */ }
     else if (!s.full && A.D >= TN.stageDays) change = A.mean != null && A.mean > 0 ? { kind: 'full', w: s.w, D: A.D, m: A.mean } : { kind: 'close', why: 'probation', w: s.w, D: A.D, m: A.mean };
     else if (s.full && probFail(W.D, W.mean)) change = { kind: 'close', why: 'probation', w: s.w, D: W.D, m: W.mean };
   }
@@ -191,7 +192,15 @@ export function tnSync(s, mode, ld) {
   if (mode !== 'auto' && s.mode !== mode) { s.mode = mode; return true; }
   return false;
 }
-export const tnSizeOf = s => (s?.open && !s.full ? TN.stageX : 1);
+export const tnSizeOf = s => (s?.open && (!s.full || s.blk) ? TN.stageX : 1);
+// 🔧 v180 검사: 🎯 관문이 열려 있으면 토너먼트 우승자는 아무것도 못 들임 → 그림자처럼 (막힘 표시) · 풀리면 그날부터 시험 기간(×0.5 · 5일)과 20일 시험을 다시
+export function tnBlock(g, evOn, last) {
+  if (!g?.open) { if (g?.blk) { delete g.blk; return true; } return false; }
+  if (evOn) { if (!g.blk) { g.blk = 1; return true; } return false; }
+  if (g.blk) { delete g.blk; Object.assign(g, { full: false, ...(last ? { from: last } : {}) }); return true; }
+  return false;
+}
+const evLive = cfg => { try { const g = evState().g; return evMode(cfg) === 'auto' && g?.open === true && g.mode === 'auto'; } catch { return false; } };
 const liveOpen = (mode, g) => mode === 'auto' && g?.open === true && g.mode === 'auto';
 
 // ── 저장 · 틱 ────────────────────────────────────────────────────────────
@@ -200,10 +209,12 @@ export const tnState = () => { try { const s = load(STATE_KEY, null); return s &
 // 엔진 틱 (10분마다): 🤝 합의 모델·⚖ 무게 6시간마다 · 하루 한 번 날짜 닫기(3일씩) + 증명 → { trained, added, changes } | null
 export function tnTick(cfg, now = Date.now(), { list = null } = {}) {
   const mode = tnMode(cfg), sm = splitMode(cfg), st = tnState(), today = kstDay(now);
-  if (!list && storeIssue.bad?.preds) return null; // 🛡 점수판 기록이 깨진 동안은 안 배우고 날짜도 안 닫음
+  if (!list && (storeIssue.bad?.preds || storeIssue.bigHold)) return null; // 🛡 점수판 기록이 깨진 동안은 안 배우고 날짜도 안 닫음
   let changed = false, trained = false, rows = null;
   // 💽 v180 큰 저장소로 예측 기록이 약 두 달까지 늘어남 → 필요한 날짜만 풂 (마지막 닫은 날 − 배움 30일 · 길어도 62일 · 합의 배움 30일은 이 안)
-  const lo = Math.max(now - TN.rowDays * 86400e3, typeof st.last === 'string' ? dayStart(st.last) - (TN.trainDays + 2) * 86400e3 : -Infinity);
+  const lo0 = dayStart(kstDay(now - TN.rowDays * 86400e3)); // 🔧 날짜 시작으로 (반쪽 날을 온전한 날처럼 닫지 않게)
+  if (typeof st.last === 'string' && st.last < kstDay(lo0)) st.last = kstDay(lo0); // 🔧 오래 꺼졌다 켜짐: 처음 켤 때처럼 읽은 첫날은 건너뜀
+  const lo = Math.max(lo0, typeof st.last === 'string' ? dayStart(st.last) - (TN.trainDays + 2) * 86400e3 : -Infinity);
   const L = () => list || (list = preds()), RW = () => rows || (rows = tnRows(L(), lo));
   const cost = costOf(cfg);
   // 🤝 합의 모델 (회의 한 줄 · 사무실 표지판 · 점수판 cn) · ⚖ 실전 무게: 6시간에 한 번 (⚙ 와 상관없이 · AI 0원)
@@ -218,6 +229,7 @@ export function tnTick(cfg, now = Date.now(), { list = null } = {}) {
   if (mode === 'off' && (st.g?.open || st.g?.up)) { st.g = {}; changed = true; } // ⚙ 끔 → 열림·증명 지움 (다시 켜면 새로 2번)
   if (sm === 'off' && (st.sp?.on || st.sp?.up)) { st.sp = {}; changed = true; }
   if (st.g?.open && tnSync(st.g, mode, st.last || null)) changed = true;
+  if (tnBlock(st.g, mode !== 'off' && evLive(cfg), st.last || null)) changed = true;
   let R = null;
   if (st.chk !== today || st.v !== 1) {
     R = rollTn(L(), tnDaily(), st.last, now, { maxDays: TN.dayCap, cost, rows: RW() });
@@ -308,5 +320,6 @@ export const methods = {
   // 회의 ctx.pickGate: (board, 분위기, 기준, 기본 기준, evg) → pickBoard | null
   pickGateFor() { return (board, regime, need, needBase, evg) => { try { return pickBoard(this.cfg, board, { need, evOpen: !!evg?.open }); } catch { return null; } }; },
   pickSizeX() { try { const g = tnState().g; return liveOpen(tnMode(this.cfg), g) && g.w !== 'ev' ? tnSizeOf(g) : 1; } catch { return 1; } },
+  cnPromptOn() { try { const g = tnState().g; return liveOpen(tnMode(this.cfg), g) && g.w === 'cons' && !g.blk; } catch { return false; } }, // 🤝 합의 한 줄을 도현·승우에게 (증명 뒤 실전만)
   splitOn() { try { return splitMode(this.cfg) === 'auto' && tnState().sp?.on === true; } catch { return false; } },
 };

@@ -27,7 +27,7 @@
 //  쓰는 매수 (보통 회의 매수만): 정기 회의(meet) · 🔁 재회의(remeet) · 지금 분석(manual) 의 새 매수
 //  안 쓰는 매수 (급한 매수 · 늘 지금 방식): ⚡ 빠른 돌파(fast) · 🚩 선발대 · 📰 뉴스 · 🧩 테마 · 📢 상장 · 📈 업비트 · 🌏 바이낸스 선행 ·
 //   ⚡ 급등·박스 돌파 회의 · ⏳ 대기 작전(눌림·돌파) · 🔬 눌림·⏳ 확인 대기 · 🧪 맛보기 · ⏱ 타이밍 · 🔍 구조 매수 · ✂ 나눠 사기 나머지 · ➕ 추가 매수 · ⭐ 빠른 길(p.fast) · 🚩 선발대 채우기(topUp)
-import { load, save, room } from './store.js';
+import { load, save, room, storeIssue } from './store.js';
 import { trades as jTrades } from './journal.js';
 import { tCrit, clusterRows } from './numbers.js';
 import { dayT, kstDay, dayAdd, BAR, sgn } from './scorebar.js';
@@ -214,6 +214,7 @@ export function makerStep(s0, recs, now = Date.now()) {
 export function makerTick(cfg, now = Date.now(), { log = null, trades = null } = {}) {
   const mode = makerMode(cfg), st = makerState(), today = kstDay(now);
   if (mode === 'off') { if (st.on || st.up || st.seen) save(STATE_KEY, { last: st.last || null, chk: today, v: 1 }); return null; } // ⚙ 끔 → 증명 기록 지움 (다시 켜면 새로 2번)
+  if (!log && storeIssue.bigHold) return null; // 🔧 v180 큰 저장소를 못 연 동안은 날짜를 닫지 않음 (일부 기록으로 닫으면 영영 빠짐)
   if (st.chk === today && st.v === 1) return null;
   const R = rollMaker(log || makerLog(), pctMap(trades || jTrades()), makerDaily(), st.last, now);
   if (R.added.length) save(DAILY_KEY, R.days);

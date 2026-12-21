@@ -11,6 +11,7 @@
 //  회의: 한 줄을 도현(ZEN)·승우(ACE)에게만 (강혁·동헌 눈 가린 토론과 분석 직원 6명에겐 안 보여 줌 · 닻 내리기 방지)
 //  🤝 '의견 갈림 조심' (덜 삼 · ⚙ consensusSplit 자동/그림자/끔): 갈림 높음(≥ 0.8) 후보를 사면 크기 ×0.5
 //     증명(📏 브레이크처럼 자기 기준): 기준 넘은 후보 중 갈림 높은 묶음 − 나머지 묶음 날짜 차이 평균 < 0 · t ≤ −barCrit · 8일↑ · 높은 묶음 20개↑ · 2번 연속
+//     + 갈림 높은 묶음 평균 < 0 · 실제로 줄이는 것도 증명한 무리(기준 넘은 보통 회의 매수)만
 //     켜진 뒤 증명이 풀리면 끄고 그 뒤 날짜로만 다시 (tourney.js 하루 요약 sp 칸을 씀)
 import { load } from './store.js';
 import { dayT, barCrit, BAR } from './scorebar.js';
@@ -110,7 +111,7 @@ export function splitProof(recs, from = null) {
   let nh = 0, nl = 0, sh = 0, sl = 0;
   for (const x of R) { const h = x.r.sp.hi, l = x.r.sp.lo; if (!(h?.[0] > 0 && l?.[0] > 0)) continue; ds.push(h[1] / h[0] - l[1] / l[0]); nh += h[0]; nl += l[0]; sh += h[1]; sl += l[1]; }
   const T = dayT(ds), crit = rnd(barCrit(T.B), 2);
-  const ok = T.B >= SPLIT.minDays && nh >= SPLIT.minN && T.m != null && T.m < 0 && T.t != null && T.t <= -crit;
+  const ok = T.B >= SPLIT.minDays && nh >= SPLIT.minN && T.m != null && T.m < 0 && T.t != null && T.t <= -crit && nh > 0 && sh / nh < 0; // 🔧 갈림 높은 묶음 자체도 손해일 때만 (버는 거래를 줄이지 않게)
   return { D: R.length, B: T.B, nH: nh, nL: nl, mH: nh ? rnd(sh / nh, 3) : null, mL: nl ? rnd(sl / nl, 3) : null, m: T.m == null ? null : rnd(T.m, 3), t: T.t == null ? null : rnd(T.t, 2), crit, ok };
 }
 // 하루 한 번 (순수): 2번 연속 → 켬 · 켜진 동안 증명이 풀리면 끔 (그 뒤 날짜로만 다시)

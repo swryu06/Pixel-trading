@@ -113,7 +113,7 @@ export function hourStep(s0, recs, b, now = Date.now()) {
 export function hourTick(cfg, now = Date.now(), { list = null, tl = null, held = [] } = {}) {
   const mode = hourMode(cfg), st = hourState(), today = kstDay(now);
   if (mode === 'off') { if (st.bl) { delete st.bl; save(STATE_KEY, st); } return null; } // ⚙ 끔 → 증명 기록 지움 (다시 켜면 새로 2번)
-  if (!list && storeIssue.bad?.preds) return null; // 🛡 점수판 기록이 깨진 동안은 날짜를 닫지 않음
+  if (!list && (storeIssue.bad?.preds || storeIssue.bigHold)) return null; // 🛡 점수판 기록이 깨진 동안은 날짜를 닫지 않음
   if (st.chk === today && st.v === 1) return null;
   const R = rollHour(list || preds(), tl || jTrades(), hourDaily(), st.last, now, held);
   if (R.added.length) save(DAILY_KEY, R.days);
