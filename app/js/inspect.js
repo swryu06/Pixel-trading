@@ -22,6 +22,8 @@
 //     정직한 기록: 거른 후보 4개 중 1개(회의 시각·코인으로 정하는 🎲 표본 감사)는 승우를 그대로 불러 판단만 기록 (절대 안 삼) →
 //       증명·되돌리기는 회의실 판단을 아는 줄(ip.a 있음)만 씀 · 거른 후보의 승우 비용 약 75% 아낌
 //     증명 전(그림자 · ⚙ 그림자·끔)엔 예전 그대로: 다인은 말만 하고(그림자 표시) 어떤 AI 지시문에도 안 들어감
+//     매수 직전 거부권을 안 거치는 길(🚩 선발대 · 대기 작전 도착 매수 · ⏱ 타이밍 맛보기 · 🔁 재회의)은 증명된 '안 사기'·'🪝 대기' 코인엔 안 엶
+//       (도현에서 멈춘 후보 · 🪝 대기 한 줄 뒤 승우 관망 포함 · engine inspHeld) → 예전보다 더 사거나 AI를 더 쓰지 않음
 import { load, save } from './store.js';
 import { preds, trades, STRONG } from './journal.js';
 import { CATALOG, CAT, COMBOS, STAFF, numTable, verifyClaim, loadCal, numCalNow, numStats, recalibrate, ruleKo, clusterRows, REPLAY, CAL, tTail, tCrit } from './numbers.js';
@@ -298,7 +300,9 @@ const VERD = { B: '통과', N: '안 사기', W: '🪝 대기' };
 export const methods = {
   // 🔍 감사관 다인 · 회의 중 감사 (judge 가 ctx.insp 로 부름: 리스크 팀 다음 · 승우 결재 전 · 코드 0원)
   //  o: { px 지금 가격, stop 성안 손절가 } (🪝 대기 깊이를 승우에게 알려 줄 때만)
+  //     done: '도현 관망' 처럼 회의가 이 후보에서 이미 멈춤 (승우를 안 부름 → 표본 감사·승우 한 줄 없음 · 말·기록만 · 실전이면 대기 작전·맛보기 안 함)
   //  돌려줌: null (⚙ 끔 · 🧮 규칙 전 · 검사 못 함 → 조용 · 예전 그대로) | { ip, r, live, act, audit, line, aceLine, note }
+  //   line: 판정·그림자/실전 표시를 맨 앞에, 검사원 4표는 뒤에 (말풍선 64자·콘솔 70자로 잘려도 판정과 '그림자'는 남게)
   //   live = 매수 직전 거부권(inspVeto)과 같은 조건: ⚙ 자동 · ⚡스캘핑 · 증명된(실전) 같은 버전 → 아니면 그림자 (말만 하고 아무 AI에도 안 보임)
   //   act = 'B' 통과 · 'W' 🪝 대기 (canWait 일 때만) · 'N' 안 사기 (🪝 대기를 못 걸면 매수 직전처럼 안 사기)
   //   audit = 🎲 표본 감사 (act N 일 때 승우를 기록용으로만 부름) · aceLine = 승우 지시문(user)에 붙일 한 줄 (live 이고 B·W 일 때만)
@@ -313,20 +317,25 @@ export const methods = {
       const live = inspLive(this.cfg) && !!st && st.mode === 'live' && st.pv === ip.pv;
       let canWait = false; try { canWait = !!((this.autoOn || this.scalpAuto) && isScalp(this.cfg) && !this.heldOf?.(b.market) && this.cfg.mode !== 'hand'); } catch { canWait = false; }
       const act = ip.v === 'B' ? 'B' : ip.v === 'W' && canWait ? 'W' : 'N';
-      const audit = live && act === 'N' && auditPick(snap?.at, b.market);
+      const done = typeof o?.done === 'string' && o.done ? o.done : '';
+      const audit = live && act === 'N' && !done && auditPick(snap?.at, b.market);
       const name = b.name || snap?.picks?.find(p => p.market === b.market)?.name || b.market;
       const con = claimKo(x.r), pro = claimKo(x.r, 'pro');
       let dd = null;
-      if (live && act === 'W') {
+      if (live && act === 'W' && !done) {
         const sp = o?.px > 0 && o?.stop > 0 && o.stop < o.px ? (1 - o.stop / o.px) * 100 : +b.plan?.sp;
         let f = CHASE.f0; try { f = chaseTune(chaseLog()).f ?? CHASE.f0; } catch { f = CHASE.f0; }
         if (sp > 0) dd = chaseDepth(f, sp);
       }
-      const tail = !live ? ' (그림자: 기록만)'
-        : act === 'N' ? ` · 승우 결재 전에 거름${ip.v === 'W' ? ' (🪝 대기를 못 걸어 안 사기)' : ''}${audit ? ' · 🎲 표본 감사: 승우 판단만 기록하고 안 삼' : ' · 승우 안 부름 (AI 0원)'}`
+      const mode = !live ? ' (그림자: 기록만)'
+        : done ? (act === 'B' ? ` · ${done} 후보라 기록만` : ` · ${done} 후보 · 대기 작전·맛보기 안 함`)
+        : act === 'N' ? (audit ? ' · 승우 결재 전에 거름 (🎲 표본 감사: 승우 판단만 기록 · 안 삼)' : ' · 승우 결재 전에 거름 (승우 안 부름 · AI 0원)')
         : ' · 승우에게 전함';
-      const line = `🔍 ${name} 감사: ${voteKo(x.r)} → ${live ? VERD[act] : VERD[ip.v]}${tail}`;
-      const aceLine = !live || act === 'N' ? '' : act === 'B' ? `🔍 감사관 다인: 통과 (사기 ${ip.P} vs 안 사기 ${ip.C})`
+      const why = live && act === 'N' && ip.v === 'W' ? ' · 🪝 대기를 못 걸어 안 사기' : '';
+      const line = `🔍 ${name} 감사 → ${live ? VERD[act] : VERD[ip.v]}${mode} · ${voteKo(x.r)}${why}`;
+      // '통과'는 막을 이유가 없다는 뜻 (사는 근거가 아님): 아무 검사원도 말 안 했으면 그렇게 적어 승우가 추천으로 읽지 않게
+      const quiet = !(ip.P > 0) && !(ip.C > 0);
+      const aceLine = !live || done || act === 'N' ? '' : act === 'B' ? `🔍 감사관 다인: 통과 (사기 ${ip.P} vs 안 사기 ${ip.C}${quiet ? ' · 검사원 넷 다 특이 신호 없음, 사는 근거는 아님' : ''})`
         : `🔍 감사관 다인: 바로 사지 말고 ${dd != null ? `약 ${dd}% ` : '조금 '}아래 🪝 대기 (주장 ${con || '—'})`;
       const note = { summary: line, sections: [{ h: `${name} 감사 (사기 ${ip.P} vs 안 사기 ${ip.C})`, items: [
         ...INSPECTORS.map(i => { const y = (x.r?.by || []).find(z => z.id === i.id); return { t: `${i.ico} ${i.ko} (${i.side === 'pro' ? '사기 쪽' : '안 사기 쪽'})`, sub: y?.fired?.length ? `세기 ${y.S} × 무게 ${y.w}` : '말 안 함', body: y?.fired?.length ? y.fired.slice(0, 2).map(f => ruleKo(f.rule)).join(' · ') : '' }; }),

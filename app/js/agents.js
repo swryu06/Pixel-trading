@@ -666,9 +666,18 @@ export async function runResearch(llm, ctx, io) {
     const strong = !!ctx.strongOn && top.total >= need + STRONG.margin; // ⭐ 압도적 점수: 반대하려면 구체적 위험이 필요
     if (strong) io.say('ZEN', `${pick.name} 점수 ${top.total}점이 기준(${need}점)보다 ${STRONG.margin}점 넘게 높습니다. ⭐ 가산점: 이번엔 매수가 기본이고, 반대하려면 데이터로 확인된 구체적인 위험이 있어야 합니다.`);
     const strongRule = strong ? dyn(STRONG_RULE(top.total, need)) : '';
+    // 🔍 감사관 다인 (코드 · AI 0원): 같은 회의·같은 코인이면 몇 번 불러도 같은 판정 객체 (엔진 inspPre 메모 → 기록·매수 거부권까지 그 객체)
+    const audit = o => { try { return ctx.insp ? ctx.insp(top, o) || null : null; } catch { return null; } };
+    const sayAudit = x => { if (!x?.line) return; io.busy('INSP', true); if (x.note) note('INSP', x.note); io.busy('INSP', false); io.say('INSP', x.line); };
+    const inspOf = x => (x ? { ip: x.ip, ipd: x.r, insp: { act: x.act, live: x.live, ...(x.audit ? { audit: 1 } : {}) } } : {});
     // 🚩 선발대: 점수가 압도적이고 체결도 사는 쪽이면 토론 전에 엔진이 1/4을 먼저 삼 (조건 판단·주문은 엔진 코드, AI 0원)
     //  ⭐ 가산점이 꺼져 있으면(ctx.strongOn === false) 선발대도 쉼
-    if (sc && ctx.scout && ctx.strongOn !== false && top.total >= need + STRONG.margin) await ctx.scout(pick, top.total, need).catch(e => io.say('BLITZ', `선발대 매수 중 문제: ${e.message}`));
+    //  🔍 증명된 다인이 '안 사기'·'🪝 대기'인 코인은 선발대도 안 보냄 (선발대는 다인 감사보다 먼저 사서 거부권을 비켜 갔음 · 그림자면 예전 그대로)
+    if (sc && ctx.scout && ctx.strongOn !== false && top.total >= need + STRONG.margin) {
+      const a0 = audit({ px: pick.ticker.price });
+      if (a0?.live && a0.act !== 'B') io.say('INSP', `🔍 ${pick.name}: 증명된 감사가 '${a0.act === 'W' ? '🪝 대기' : '안 사기'}'라 🚩 선발대(먼저 1/4 매수)는 안 보냅니다. 회의는 그대로 해요.`);
+      else await ctx.scout(pick, top.total, need).catch(e => io.say('BLITZ', `선발대 매수 중 문제: ${e.message}`));
+    }
     const myEv = ev.filter(e => e.market === top.market || e.market === '*');
     const evText = myEv.map(e => `[${e.id}] ${e.text}`).join('\n');
     const lessons = io.recall(top.market, [v.regime, pick.f.trend1h === 'up' ? 'uptrend' : 'downtrend', ...sitTags(pick)]);
@@ -806,7 +815,15 @@ export async function runResearch(llm, ctx, io) {
       } catch (e) { io.say('BLITZ', `대기 작전 가격을 못 정했습니다 (${e.message || e}).`); return null; }
       finally { io.busy('BLITZ', false); }
     };
-    if (z.verdict !== 'BUY') { const wait = z.verdict === 'HOLD' && !ctx.willReMeet?.(top.market, top.total, need) ? await timingWait(z, '도현') : null; return { ...out, decision: z.verdict === 'AVOID' ? 'AVOID' : 'HOLD', reason: 'zen', wait, ...(preNo ? { preNo } : {}) }; } // 🔁 곧 재회의할 코인은 대기 작전을 안 걸음
+    if (z.verdict !== 'BUY') {
+      // 🔍 도현에서 멈춘 후보도 다인이 감사 (말·기록만 · 승우를 안 부르니 표본 감사·승우 한 줄 없음 · 그림자면 예전 그대로)
+      //  증명된 '안 사기'·'🪝 대기'면 대기 작전(성안 AI)을 안 세움 · 엔진도 ⏱ 맛보기·재회의를 안 함 (대기 작전·맛보기는 매수 직전 거부권을 안 거침)
+      const a0 = audit({ px: pick.ticker.price, done: `도현 ${VERDICT_KO[z.verdict] || z.verdict}` });
+      sayAudit(a0);
+      const held = !!a0?.live && a0.act !== 'B';
+      const wait = !held && z.verdict === 'HOLD' && !ctx.willReMeet?.(top.market, top.total, need) ? await timingWait(z, '도현') : null; // 🔁 곧 재회의할 코인은 대기 작전을 안 걸음
+      return { ...out, decision: z.verdict === 'AVOID' ? 'AVOID' : 'HOLD', reason: 'zen', wait, ...inspOf(a0), ...(preNo ? { preNo } : {}) };
+    }
 
     // 5) BLITZ 트레이더 계획
     io.busy('BLITZ', true);
@@ -837,10 +854,10 @@ export async function runResearch(llm, ctx, io) {
     // 🔍 감사관 다인 (코드 · AI 0원): 리스크 팀 다음 · 승우 결재 전에 검사원 4명 표를 말함 (엔진 inspPre · 같은 판정 객체가 기록·매수 거부권까지 감)
     //  증명 전(그림자 · ⚙ 그림자·끔): 말만 하고(그림자 표시) 승우 지시문엔 아무것도 안 붙음 → 예전과 같은 회의
     //  증명 뒤(매수 직전 거부권과 같은 조건): '안 사기' → 승우 안 부름 · 이 후보는 안 삼 (승우도 못 뒤집음) · '사기'·'🪝 대기' → 승우 user 에 한 줄
-    let au = null; try { au = ctx.insp ? ctx.insp(top, { px: pick.ticker.price, stop: plan?.stop_price }) : null; } catch { au = null; }
-    if (au?.line) { io.busy('INSP', true); if (au.note) note('INSP', au.note); io.busy('INSP', false); io.say('INSP', au.line); }
+    const au = audit({ px: pick.ticker.price, stop: plan?.stop_price });
+    sayAudit(au);
     const veto = !!au?.live && au.act === 'N';
-    const inspOut = au ? { ip: au.ip, ipd: au.r, insp: { act: au.act, live: au.live, ...(au.audit ? { audit: 1 } : {}) } } : {};
+    const inspOut = inspOf(au);
 
     // 7) ACE 최종 판정: 매수 여부 + 크기 (리스크 팀 세 의견을 듣고)
     // 🤖 분명한 경우 코드 판정 (그림자 시험에서 충분히 맞았을 때만 진짜 승우 대신)
@@ -872,7 +889,11 @@ export async function runResearch(llm, ctx, io) {
     out.ace = a;
     // 🎲 표본 감사: 승우 판단은 기록만 (증명·되돌리기용) · 결론은 다인 '안 사기' (대기 작전도 안 세움 → 성안 AI 0원)
     if (veto) return { ...out, plan, guard: g, ace: a, decision: 'HOLD', reason: 'insp', wait: null, ...inspOut, ...(preNo ? { preNo } : {}) };
-    const wait = a.decision === 'HOLD' && !(ctx.willReMeet?.(top.market, top.total, need) && Object.values(views || {}).filter(x => x?.approve === false).length < 2) ? await timingWait(a, '승우') : null;
+    // 🔍 증명된 다인 🪝 대기 한 줄을 들은 승우가 관망: 그 관망은 다인 한 줄 때문일 수 있음 → 'insp' 처럼 뒤따르는 것 없음
+    //  (대기 작전(성안 AI)은 나중에 매수 직전 거부권 없이 사고 · 돌파 대기는 다인이 막은 '위로 쫓기'라서. 엔진도 재회의·⏱ 맛보기 안 함)
+    //  예전(매수 직전 거부권)엔 같은 후보가 (a) 승우 매수 → 🪝 눌림 대기만 (작전·재회의 없음) 또는 (b) 관망 → 작전·재회의 → 둘 중 적은 쪽
+    const inspHeld = !!au?.live && au.act === 'W';
+    const wait = !inspHeld && a.decision === 'HOLD' && !(ctx.willReMeet?.(top.market, top.total, need) && Object.values(views || {}).filter(x => x?.approve === false).length < 2) ? await timingWait(a, '승우') : null;
     return { ...out, plan, guard: g, ace: a, decision: a.decision, reason: 'ace', wait, ...inspOut, ...(preNo ? { preNo } : {}) };
   };
 
@@ -946,7 +967,8 @@ export function passes(r, ctx) {
   return r.ace.confidence >= need - (ctx.cfg.probeBand || 0);
 }
 // 🔍 여기서 심사를 멈추나: 증명된 다인이 승우 결재 전에 거름 · 또는 다인 🪝 대기 한 줄을 들은 승우가 통과 안 시킴 (불변식은 runResearch 심사 순서 주석)
-export const inspStop = (r, ctx) => r?.reason === 'insp' || (!!r?.insp?.live && r.insp.act === 'W' && !passes(r, ctx));
+//  도현에서 멈춘 후보(reason 'zen')는 다인 한 줄이 판정에 안 들어갔으니 예전처럼 다음 순위를 봄
+export const inspStop = (r, ctx) => r?.reason === 'insp' || (r?.reason === 'ace' && !!r?.insp?.live && r.insp.act === 'W' && !passes(r, ctx));
 // ⭐ 2등 추가 매수: 최대 1개, 크기는 평소의 70%, 위험 회피 날은 기준 +2점
 export const EXTRA = { max: 1, size: 0.7, riskOffMargin: 2 };
 export const extraBar = (need, regime) => need + (regime === 'risk_off' ? EXTRA.riskOffMargin : STRONG.margin);

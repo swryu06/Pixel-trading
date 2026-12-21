@@ -12,7 +12,7 @@ const N = await import('../../app/js/numbers.js');
 const I = await import('../../app/js/inspect.js');
 const J = await import('../../app/js/journal.js');
 const { runResearch, verdictLine, inspStop } = await import('../../app/js/agents.js');
-const { rosterKo, NAMES } = await import('../../app/js/names.js');
+const { rosterKo, NAMES, shortLine } = await import('../../app/js/names.js');
 const read = f => readFileSync(new URL('../../app/' + f, import.meta.url), 'utf8');
 const DAY = 86400e3;
 
@@ -182,7 +182,7 @@ test('🔍 inspPre (진짜 다인): 그림자 → 말만 · 실전 → 🪝 대�
   const { e } = await engine();
   const sh = e.inspPre(b, snap, { px: 1000, stop: 993 });
   assert.equal(sh.live, false); assert.equal(sh.ip.v, 'W'); assert.equal(sh.aceLine, '');
-  assert.match(sh.line, /^🔍 에이 감사: 🚀 — · 💰 — · 🏔 안 사기 1 · 🎭 — → 🪝 대기 \(그림자: 기록만\)$/);
+  assert.match(sh.line, /^🔍 에이 감사 → 🪝 대기 \(그림자: 기록만\) · 🚀 — · 💰 — · 🏔 안 사기 1 · 🎭 —$/);
   assert.equal(e.inspPre(b, snap).ip, sh.ip, '같은 회의 · 같은 코인 → 같은 판정 객체');
   // 실전 (⚙ 자동 · ⚡스캘핑 · 같은 버전): 🪝 대기 → 승우에게 깊이 한 줄
   mem.clear(); S.save(N.CAL_KEY, CAL); liveState();
@@ -190,11 +190,11 @@ test('🔍 inspPre (진짜 다인): 그림자 → 말만 · 실전 → 🪝 대�
   const lv = e2.inspPre(b, snap, { px: 1000, stop: 993 });
   assert.equal(lv.live, true); assert.equal(lv.act, 'W');
   assert.match(lv.aceLine, /^🔍 감사관 다인: 바로 사지 말고 약 0\.35% 아래 🪝 대기 \(주장 15분 등락 1% 이상 \(지금 2%\)\)$/);
-  assert.match(lv.line, /→ 🪝 대기 · 승우에게 전함$/);
+  assert.match(lv.line, /^🔍 에이 감사 → 🪝 대기 · 승우에게 전함 · /);
   // 🪝 대기를 못 거는 경우(이미 들고 있음) → 매수 직전처럼 안 사기
   const { e: e3 } = await engine(); e3.st.positions = [{ market: 'KRW-AAA', mode: 'dry', qty: 1, entry: 1000 }];
   const nw = e3.inspPre(b, { ...snap }, { px: 1000, stop: 993 });
-  assert.equal(nw.act, 'N'); assert.match(nw.line, /안 사기 · 승우 결재 전에 거름 \(🪝 대기를 못 걸어 안 사기\)/);
+  assert.equal(nw.act, 'N'); assert.match(nw.line, /→ 안 사기 · 승우 결재 전에 거름 .* · 🪝 대기를 못 걸어 안 사기$/);
   // ⚙ 끔 → 조용 (예전 그대로)
   const { e: e4 } = await engine({ inspectPanel: 'off' });
   assert.equal(e4.inspPre(b, snap), null);
@@ -262,7 +262,7 @@ test('💰 엔진: 다인이 거른 회의는 안 삼 · 결과 insp · 30분 �
   e.starOn = () => true; e.st.reMeet = null;
   const top = eres(pa, { decision: 'HOLD', reason: 'insp', ace: undefined, zen: { verdict: 'BUY' }, board: [{ market: 'KRW-AAA', name: '에이', total: 9 }], regime: 'risk_on', others: [] });
   e.planReMeet(top, 'insp'); assert.equal(e.st.reMeet, null);
-  assert.equal(J.OUTCOME_LABEL.insp[0], '🔍 감사관 거부');
+  assert.equal(J.OUTCOME_LABEL.insp[0], '🔍 감사로 안 삼', '거부 + 다인 🪝 대기 가격 안 옴 (거부만은 아님)');
 });
 
 test('🧾 다인은 AI 직원이 아님: 동료 명단·AI 호출·성적표·비용표에 없음 · 콘솔 역할 감사관 · 화면 연결', async () => {
@@ -285,4 +285,114 @@ test('🧾 다인은 AI 직원이 아님: 동료 명단·AI 호출·성적표·�
   assert.ok(!J.preds().some(q => q.src === 'INSP'));
   assert.ok(!Object.keys(S.load('aicost', {})).some(d => JSON.stringify(S.load('aicost', {})[d]).includes('INSP')));
   assert.equal(J.agentStats().INSP, undefined); assert.equal(J.levels().INSP, undefined);
+});
+
+// ── v168 검사 결과 반영 ────────────────────────────────────────────────────────
+const WAITP = { wait_price: 990, stop_price: 980, target_price: 1030, rationale: '', summary: '대기' };
+const HOLDT = { decision: 'HOLD', confidence: 40, summary: '관망', risk_codes: ['chasing_top'] };
+const ZENT = () => ({ ...ZEN('HOLD'), risk_codes: ['chasing_top'] });
+const bubble = t => (t.length > 64 ? t.slice(0, 62) + '…' : t); // office.js 말풍선 자르기와 같음
+const shown = t => shortLine(t) || t; // 콘솔 접힌 줄
+
+test('🪝 실전 대기 한 줄 뒤 승우 관망(타이밍 이유): 대기 작전(성안 AI)·재회의 없음 · 그림자·사기면 예전처럼 작전', async () => {
+  mem.clear();
+  const llm = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN, WAITP], ACE: [{ ...HOLDT }] }, PICKS3.slice(0, 1));
+  const r = await runResearch(llm, ctx(inspFake({ 'KRW-AAA': { live: true, act: 'W' } }), { picks: PICKS3.slice(0, 1), willReMeet: () => false }), io());
+  assert.equal(r.reason, 'ace'); assert.equal(r.decision, 'HOLD'); assert.deepEqual(r.insp, { act: 'W', live: true });
+  assert.equal(llm.calls.filter(c => c === 'BLITZ').length, 1, '계획만 · 대기 작전 AI 안 부름'); assert.equal(r.wait, null); assert.equal(r.waits.length, 0);
+  for (const s of [{ live: true, act: 'B' }, { live: false, act: 'W' }]) { // 대조: 예전과 같은 길은 그대로 작전을 세움
+    const l2 = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN, WAITP], ACE: [{ ...HOLDT }] }, PICKS3.slice(0, 1));
+    const r2 = await runResearch(l2, ctx(inspFake({ 'KRW-AAA': s }), { picks: PICKS3.slice(0, 1), willReMeet: () => false }), io());
+    assert.equal(l2.calls.filter(c => c === 'BLITZ').length, 2, JSON.stringify(s)); assert.ok(r2.wait, JSON.stringify(s));
+  }
+  // 엔진: 그 코인은 재회의 예약 안 함 (재회의 = 승우 AI 회의 한 번 더)
+  S.save(N.CAL_KEY, CAL); liveState();
+  const { e } = await engine(); e.starOn = () => true;
+  const mk = o => eres(epick('KRW-AAA', {}), { decision: 'HOLD', reason: 'ace', ace: { decision: 'HOLD', confidence: 60, risk_codes: ['chasing_top'] }, zen: { verdict: 'BUY' }, board: [{ market: 'KRW-AAA', name: '에이', total: 9 }], regime: 'risk_on', others: [], ...o });
+  e.st.reMeet = null; e.planReMeet(mk({ insp: { act: 'W', live: true } }), 'ace'); assert.equal(e.st.reMeet, null, '다인 🪝 대기 뒤 관망 → 재회의 없음');
+  e.st.reMeet = null; e.st.reMeetDone = {}; e.planReMeet(mk({}), 'ace'); assert.equal(e.st.reMeet?.market, 'KRW-AAA', '대조: 예전 관망은 재회의');
+});
+
+test('🔍 도현이 멈춘 후보도 다인이 감사: 그림자면 말만(예전 그대로) · 실전 안 사기·🪝 대기면 대기 작전·⏱ 맛보기·재회의 없음 · 다음 순위는 예전처럼', async () => {
+  mem.clear();
+  // 그림자: 도현 관망 후보마다 다인 한 줄(그림자 표시) · 대기 작전은 예전처럼 (AI 지시문엔 감사 줄 없음)
+  const ins = inspFake({ 'KRW-AAA': { live: false, act: 'N' }, 'KRW-BBB': { live: false, act: 'B' } });
+  const llm = fakeLLM({ ZEN: [ZENT(), ZEN('HOLD')], BLITZ: [WAITP] }, PICKS3.slice(0, 2));
+  const o = io();
+  const r = await runResearch(llm, ctx(ins, { willReMeet: () => false }, { zenCheck: false }), o);
+  const lines = o.said.filter(([a]) => a === 'INSP').map(x => x[1]);
+  assert.equal(lines.length, 2, JSON.stringify(o.said)); assert.ok(lines.every(t => /\(그림자: 기록만\)$/.test(t)));
+  assert.deepEqual(ins.seen.map(([m, x]) => [m, x.done]), [['KRW-AAA', '도현 관망'], ['KRW-BBB', '도현 관망']]);
+  assert.equal(r.reason, 'zen'); assert.ok(r.wait, '그림자면 대기 작전 예전 그대로'); assert.equal(r.ip, ins.ips['KRW-AAA'], '같은 판정 객체');
+  for (const q of llm.reqs) assert.ok(noInspText(q), q.who);
+  // 실전 안 사기: 대기 작전(성안 AI) 안 부름 · 다음 순위는 예전처럼 심사 (도현 판정엔 다인이 안 들어감)
+  const l2 = fakeLLM({ ZEN: [ZENT(), ZEN('BUY')], BLITZ: [PLAN, WAITP], ACE: [{ ...BUY }] }, PICKS3.slice(0, 2));
+  const r2 = await runResearch(l2, ctx(inspFake({ 'KRW-AAA': { live: true, act: 'N' } }), { willReMeet: () => false }, { zenCheck: false }), io());
+  assert.equal(l2.calls.filter(c => c === 'ZEN').length, 2, '2순위 심사 (예전과 같음)'); assert.equal(l2.calls.filter(c => c === 'BLITZ').length, 1, '1순위 대기 작전 없음');
+  assert.equal(r2.market, 'KRW-BBB'); const a2 = r2.others.find(x => x.market === 'KRW-AAA');
+  assert.equal(a2.reason, 'zen'); assert.equal(a2.wait, null); assert.deepEqual(a2.insp, { act: 'N', live: true });
+  // 엔진: 기록 때 붙은 실전 판정(r.ip)만 있어도 ⏱ 맛보기·재회의 안 함 (맛보기·대기 작전은 매수 직전 거부권을 안 거침)
+  S.save(N.CAL_KEY, CAL); liveState();
+  const { e } = await engine(); e.starOn = () => true;
+  const zh = { verdict: 'HOLD', risk_codes: ['chasing_top'], conviction: 60 };
+  const mk = ip => eres(epick('KRW-AAA', {}), { decision: 'HOLD', reason: 'zen', zen: zh, ace: undefined, strong: true, others: [], board: [{ market: 'KRW-AAA', name: '에이', total: 9 }], regime: 'risk_on', ...(ip ? { ip } : {}) });
+  for (const v of ['N', 'W']) {
+    const x = mk({ v, P: 0, C: 1, pv: 1 });
+    assert.equal(e.timingPick(x), null, v); assert.equal(e.inspHeld(x), true, v);
+    e.st.reMeet = null; e.st.reMeetDone = {}; e.planReMeet(x, 'zen'); assert.equal(e.st.reMeet, null, v);
+  }
+  const ok = mk({ v: 'B', P: 0, C: 0, pv: 1 }); assert.equal(e.timingPick(ok), ok, '통과면 예전처럼 맛보기 후보');
+  e.st.reMeet = null; e.st.reMeetDone = {}; e.planReMeet(ok, 'zen'); assert.equal(e.st.reMeet?.market, 'KRW-AAA');
+  liveState('shadow'); e.st.reMeet = null; const sh = mk({ v: 'N', P: 0, C: 1, pv: 1 });
+  assert.equal(e.timingPick(sh), sh, '그림자면 예전 그대로'); assert.equal(e.inspHeld(sh), false);
+});
+
+test('🚩 선발대: 증명된 안 사기·🪝 대기 코인엔 안 보냄 (선발대는 다인 감사 전에 사서 거부권을 비켜 갔음) · 그림자·사기면 예전 그대로', async () => {
+  for (const [s, want] of [[{ live: true, act: 'N' }, 0], [{ live: true, act: 'W' }, 0], [{ live: false, act: 'N' }, 1], [{ live: true, act: 'B' }, 1], [null, 1]]) {
+    mem.clear();
+    const sent = [];
+    const ins = inspFake(s ? { 'KRW-AAA': s } : {});
+    const llm = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], ACE: [{ ...BUY }] }, PICKS3.slice(0, 1));
+    const o = io();
+    await runResearch(llm, ctx(ins, { picks: PICKS3.slice(0, 1), strongOn: true, scout: async p => { sent.push(p.market); } }, { style: 'scalp' }), o);
+    assert.equal(sent.length, want, JSON.stringify(s));
+    if (!want) assert.ok(o.said.some(([a, t]) => a === 'INSP' && /🚩 선발대.*안 보냅니다/.test(t)), JSON.stringify(o.said));
+    if (s?.live && s.act !== 'B') assert.equal(new Set(ins.seen.map(([m]) => m)).size, 1);
+  }
+});
+
+test('🔍 다인 한 줄: 판정·그림자 표시가 맨 앞 (말풍선 64자·콘솔 70자로 잘려도 남음) · 아무도 말 안 한 사기 한 줄은 "사는 근거 아님"', async () => {
+  mem.clear(); S.save(N.CAL_KEY, CAL); liveState('shadow');
+  const p = epick('KRW-AAA', { ret15m: 2 }), snap = { at: '2026-12-20T03:00:00.000Z', picks: [p], market: {} };
+  const b = { market: 'KRW-AAA', name: '아주아주긴이름의코인토큰', parts: {} };
+  const { e } = await engine();
+  const sh = e.inspPre(b, snap, { px: 1000, stop: 993 });
+  assert.match(sh.line, /^🔍 아주아주긴이름의코인토큰 감사 → 🪝 대기 \(그림자: 기록만\) · 🚀 — · 💰 — · 🏔 안 사기 1 · 🎭 —$/);
+  assert.ok(sh.line.length > 64, '긴 줄이라 잘림');
+  for (const t of [bubble(sh.line), shown(sh.line)]) { assert.match(t, /→ 🪝 대기/); assert.match(t, /그림자/); }
+  // 실전 안 사기 (🪝 대기를 못 걸어) · 승우 결재 전에 거름 · 그것도 앞쪽에
+  mem.clear(); S.save(N.CAL_KEY, CAL); liveState();
+  const { e: e2 } = await engine(); e2.st.positions = [{ market: 'KRW-AAA', mode: 'dry', qty: 1, entry: 1000 }];
+  const lv = e2.inspPre(b, { ...snap }, { px: 1000, stop: 993 });
+  assert.equal(lv.act, 'N');
+  for (const t of [bubble(lv.line), shown(lv.line)]) assert.match(t, /→ 안 사기 · 승우 결재 전에 거름/);
+  assert.match(lv.line, /🪝 대기를 못 걸어 안 사기$/);
+  // 도현이 멈춘 후보: 승우 줄·표본 감사 없음
+  const { e: e3 } = await engine();
+  const dz = e3.inspPre(b, { ...snap }, { px: 1000, done: '도현 관망' });
+  assert.equal(dz.aceLine, ''); assert.equal(dz.audit, false); assert.match(dz.line, /→ 🪝 대기 · 도현 관망 후보 · 대기 작전·맛보기 안 함/);
+  // 사기 (아무 검사원도 말 안 함): 승우에게 "통과"를 추천처럼 안 보이게
+  const q = epick('KRW-AAA', { ret15m: 0.7 }), qs = { at: 'q', picks: [q], market: {} };
+  const { e: e4 } = await engine();
+  const bq = e4.inspPre({ market: 'KRW-AAA', name: '에이', parts: {} }, qs);
+  assert.equal(bq.act, 'B'); assert.equal(bq.live, true);
+  assert.equal(bq.aceLine, '🔍 감사관 다인: 통과 (사기 0 vs 안 사기 0 · 검사원 넷 다 특이 신호 없음, 사는 근거는 아님)');
+  assert.match(bq.line, /^🔍 에이 감사 → 통과 · 승우에게 전함 · 🚀 — · 💰 — · 🏔 — · 🎭 —$/);
+});
+
+test('🧯 오류 이름: 다인(코드 0원) 단계 뒤 오류를 다인 탓으로 안 돌림 · 다인 일 수 줄은 "감사로 안 삼"', async () => {
+  const { e } = await engine();
+  e.stageWho = 'BLITZ'; e.stageBusy('INSP', true); assert.equal(e.stageWho, 'BLITZ');
+  e.stageBusy('INSP', false); e.stageBusy('ACE', true); assert.equal(e.stageWho, 'ACE');
+  assert.match(read('js/jobs.js'), /🔍 감사로 안 삼 \$\{o\}번 \(거부 · 🪝 대기 가격 안 옴\)/);
 });

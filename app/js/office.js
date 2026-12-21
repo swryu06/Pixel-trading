@@ -107,6 +107,8 @@ const SEATS = {
 const DESK = { SIM: { mons: 3, wide: 52, paper: false }, BLITZ: { mons: 3, wide: 52 }, ACE: { wide: 44, plate: true }, ZEN: { wide: 36 }, CHIEF: { wide: 26 }, INSP: { wide: 24, paper: false } };
 // 회의 때 앉는 자리: 강세·약세는 테이블 양 끝, 판정은 가운데, 감사관은 판정 오른쪽
 const MEET = { BULL: [122, 96], BEAR: [240, 96], ZEN: [180, 74], INSP: [214, 74] };
+// 이름표 왼쪽 x: 사람 가운데 · 바깥 벽(양쪽 2px) 안쪽으로 (테두리 1px 포함) → 벽 옆 자리(다인)의 이름표가 벽에 붙거나 잘리지 않게
+const tagX = (x, w) => Math.max(3, Math.min(W - 3 - w, Math.round(x - w / 2)));
 const LANE2 = 154, LANE3 = 306, AISLE = 240, DOOR = [158, 128];
 // 📡 매도 회의 (지훈 + 리스크팀 태오·서진·민호): 리스크팀 원탁에 넷이 둘러앉음 (지훈은 위, 태오 왼쪽, 민호 오른쪽, 서진 아래)
 const SELL_MEET = { WATCH: [256, 396], AGGR: [218, 420], CONS: [294, 420], NEUT: [256, 452] };
@@ -373,7 +375,7 @@ export class Office {
       const [x, y] = SEATS[k], d = DESK[k] || {}, wide = d.wide || 40;
       c.font = `8px ${FONT}`; const nw = c.measureText(nameOf(k)).width; c.font = `6px ${FONT}`; const rw = c.measureText(roleOf(k)).width;
       const w = Math.ceil(Math.max(nw + 11, rw + 6));
-      out[k] = { body: [x - 12, y - 32, 24, 32], tag: [Math.round(x - w / 2) - 1, y - 53, w + 2, 19], desk: [x - wide / 2 - 1, y - 9, wide + 2, 28] };
+      out[k] = { body: [x - 12, y - 32, 24, 32], tag: [tagX(x, w) - 1, y - 53, w + 2, 19], desk: [x - wide / 2 - 1, y - 9, wide + 2, 28] };
     }
     c.restore();
     return out;
@@ -573,7 +575,7 @@ export class Office {
       const name = nameOf(k), role = roleOf(k), lv = this.lv[k] || 0, stars = Math.max(0, lv - 1);
       c.font = `8px ${FONT}`; const nw = c.measureText(name).width;
       c.font = `6px ${FONT}`; const rw = c.measureText(role).width, stw = stars ? c.measureText('★'.repeat(stars)).width + 2 : 0;
-      const w = Math.ceil(Math.max(nw + 11 + stw, rw + 6)), bx = Math.round(p.x - w / 2), by = Math.round(p.y - 52);
+      const w = Math.ceil(Math.max(nw + 11 + stw, rw + 6)), bx = tagX(p.x, w), by = Math.round(p.y - 52);
       const gold = k === 'ACE';
       R(c, OL, bx - 1, by - 1, w + 2, 19); R(c, gold ? '#ffd84a' : lv >= 4 ? '#fff0c0' : '#fffdf6', bx, by, w, 17); R(c, 'rgba(0,0,0,.18)', bx, by + 17, w, 1);
       R(c, STATUS[this.status(k)], bx + 3, by + 3, 4, 4);

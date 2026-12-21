@@ -151,7 +151,7 @@ function todayLines(k, day, x) {
   if (k === 'INSP') {
     const ip = todayOf(J.preds(), day).filter(q => q.src === 'TEAM' && q.ip); add(ip.length, `🔍 ${ip.length}건 감사 (안 사기 ${ip.filter(q => q.ip.v === 'N').length} · 🪝 대기 ${ip.filter(q => q.ip.v === 'W').length})`);
     const pre = ip.filter(q => q.ip.x === 1 || q.ip.au === 1).length; add(pre, `승우 결재 전에 거름 ${pre}건 (🎲 표본 감사 ${ip.filter(q => q.ip.au === 1).length})`);
-    const o = outs('insp'); add(o, `🔍 거부로 안 삼 ${o}번`);
+    const o = outs('insp'); add(o, `🔍 감사로 안 삼 ${o}번 (거부 · 🪝 대기 가격 안 옴)`); // 'insp' 결과 = 거부 + 다인 🪝 대기가 5분 안에 안 와서 접은 것
   }
   if (k === 'ZEN') { const rs = todayOf(J.preds(), day).filter(q => q.src === 'TEAM' && q.rs); add(rs.length, `🔍 구조 판정 ${rs.length}건 (살 만함 ${rs.filter(q => q.rs.v === 1).length})`); }
   if (k === 'BEAR') { const sx = todayOf(J.preds(), day).filter(q => q.src === 'TEAM' && q.sx && Number.isFinite(q.sx.r)); add(sx.length, `🩳 그림자 숏 ${sx.length}건 채점 (기록만)`); }

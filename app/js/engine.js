@@ -795,7 +795,7 @@ export class Engine {
       this.meetingLines = lines;
       const io = {
         say: (a, t) => { lines.push({ who: a, text: t }); this.ui.say(a, t); this.ui.stage(a, ++step); },
-        busy: (a, on) => { if (on) this.stageWho = a; this.ui.busy(a, on); },
+        busy: (a, on) => this.stageBusy(a, on),
         note: (a, n) => this.ui.note?.(a, n),
         gather: (froms, to) => this.ui.gather?.(froms, to),
         recall: (m, tags) => seen(J.recall(m, tags)),
@@ -847,7 +847,11 @@ export class Engine {
       // ⏱ 타이밍 맛보기: 1순위가 아니어도, 점수가 압도적인데 타이밍 이유로만 보류한 후보가 있으면 일부 지금
       // 🔁 매수 결정이 아니면 재회의 여부부터 정함 → 재회의할 코인은 재회의 결론 전까지 절대 안 삼 (타이밍 맛보기·대기 작전도)
       if (res.decision !== 'BUY') this.planReMeet(res, res.reason || 'zen');
-      this.addWaits((res.waits || []).filter(w => w.market !== this.st.reMeet?.market));
+      // 🔍 증명된 다인이 막은 코인(안 사기 · 🪝 대기)엔 대기 작전도 안 걸음: 작전 도착 매수는 매수 직전 거부권을 안 거침 (회의가 이미 안 세우지만 한 번 더)
+      const inspCut = new Set([res, ...(res.others || [])].filter(r => r?.market && this.inspHeld(r)).map(r => r.market));
+      const ws0 = (res.waits || []).filter(w => w.market !== this.st.reMeet?.market), ws = ws0.filter(w => !inspCut.has(w.market));
+      if (ws.length < ws0.length) this.ui.say('INSP', `🔍 ${ws0.filter(w => !ws.includes(w)).map(w => w.name).join(', ')}: 증명된 감사가 막은 코인이라 대기 작전은 안 걸어요.`);
+      this.addWaits(ws);
       const rmM = this.st.reMeet?.market;
       const tp = this.timingPick(res, rmM);
       if (res.reason === 'zen' && res.zen && !res.zen.skipped) this.ui.popup?.(zenNope(res, this.st.reMeet?.market === res.market, J.zenNoStats(this.cfg))); // ✋ 도현이 거절하면 결과 팝업
@@ -891,6 +895,8 @@ export class Engine {
       ...(snap.scalpRef && this.cfg.mode !== 'hand' && this.cfg.scout !== false && this.via !== 'remeet' ? { scout: (pick, total, need) => this.scout(pick, total, need) } : {}),
     };
   }
+  // 회의 단계 표시 + 오류 때 이름을 댈 직원 · 🔍 다인(코드 0원)은 자기 단계에서 오류를 안 던지므로 그 뒤 오류를 다인 탓으로 돌리지 않음
+  stageBusy(a, on) { if (on && a !== 'INSP') this.stageWho = a; this.ui.busy(a, on); }
   everyMin() { return isScalp(this.cfg) ? Math.min(this.cfg.analysisEveryMin, SCALP.everyMin) : this.cfg.analysisEveryMin; } // ⚡ 스캘핑은 15분마다
   horizonH() { return isScalp(this.cfg) ? 1 : 4; } // 예측 채점 시점: 스캘핑은 1시간 뒤
   get scalpAuto() { return isScalp(this.cfg) && this.cfg.mode !== 'hand'; } // ⚡ 스캘핑은 결재 없이 바로 삼
@@ -1140,7 +1146,7 @@ export class Engine {
     const b = res.board[0], need = scoreNeed(res.regime);
     if (!(b.total >= need + J.STRONG.margin) || b.pre || !this.starOn()) return;
     const r = [res, ...(res.others || [])].find(x => x?.market === b.market) || res;
-    if (r.reason === 'insp') return; // 🔍 다인이 승우 결재 전에 거른 코인은 재회의 안 함 (예전: 승우 매수 → 거부권이라 재회의 없음 · 관망 → 재회의 → 둘 중 적은 쪽)
+    if (this.inspHeld(r)) return; // 🔍 다인이 승우 결재 전에 거른 코인 · 증명된 '안 사기'·'🪝 대기' 코인은 재회의 안 함 (예전: 승우 매수 → 거부권이라 재회의 없음 · 관망 → 재회의 → 둘 중 적은 쪽)
     const zen = r.zen?.verdict, ace = r.ace;
     const why = out === 'conf' ? `확신 ${ace?.confidence}이 기준에 조금 못 미침`
       : zen === 'HOLD' ? '도현 판정이 관망' : ace?.decision === 'HOLD' ? '승우 최종이 관망' : '';
@@ -1493,9 +1499,16 @@ export class Engine {
     if (res.decision === 'BUY' || !isScalp(this.cfg) || this.cfg.timingProbe === false) return null;
     const all = [res, ...(res.others || [])];
     // 🔍 다인이 승우 결재 전에 거른 회의는 맛보기 안 함 (예전엔 그 후보를 승우가 사기로 하면 이 회의 결론이 '매수'라 맛보기가 없었음 → 더 사지 않게)
-    //  다인 실전 '🪝 대기'·'안 사기' 후보도 지금 맛보기로 사지 않음 (맛보기는 매수 직전 거부권을 안 거침)
+    //  다인 실전 '🪝 대기'·'안 사기' 후보도 지금 맛보기로 사지 않음 (맛보기는 매수 직전 거부권을 안 거침) · 도현에서 멈춘 후보도 기록 때 붙은 판정(r.ip)으로 봄
     if (all.some(r => r?.reason === 'insp')) return null;
-    return all.find(r => r.market !== rmM && !r.preNo && !(r.insp?.live && r.insp.act !== 'B') && timingOnly(r) && !this.st.positions.some(p => p.market === r.market)) || null;
+    return all.find(r => r.market !== rmM && !r.preNo && !this.inspHeld(r) && timingOnly(r) && !this.st.positions.some(p => p.market === r.market)) || null;
+  }
+  // 🔍 증명된 다인이 이 후보를 막았나 (승우 결재 전에 거름 · 실전 '안 사기'·'🪝 대기' · 매수 직전 거부권이 막을 판정) → 맛보기·대기 작전·재회의 안 함
+  //  매수 직전 거부권(inspVeto)과 같은 조건이라 그림자·⚙ 그림자·끔이면 늘 false (예전 그대로)
+  inspHeld(r) {
+    if (!r) return false;
+    if (r.reason === 'insp' || (r.insp?.live && r.insp.act !== 'B')) return true;
+    try { return !!this.inspVeto?.(r, false); } catch { return false; }
   }
   async timingProbe(r) {
     const off = J.entryOff(this.cfg, 'timing', Date.now(), () => this.ghostOf(r.pick, r.plan));

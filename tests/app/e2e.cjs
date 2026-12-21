@@ -54,12 +54,14 @@ function claudeReply(body) {
 async function dainCheck(page, shadow = true) {
   return page.evaluate(sh => {
     const con = JSON.parse(localStorage.getItem('pt.console') || '[]').filter(x => x.who === 'INSP');
-    const said = con.some(x => /^🔍 .+ 감사: .+ → .+/.test(x.text) && (!sh || /\(그림자: 기록만\)$/.test(x.text)));
+    const said = con.some(x => /^🔍 .+ 감사 → .+ · 🚀 .+ · 💰 .+ · 🏔 .+ · 🎭 /.test(x.text) && (!sh || /^🔍 .+ 감사 → [^·]+ \(그림자: 기록만\) · /.test(x.text))); // 판정·그림자 표시가 앞, 4표는 뒤
     const o = window.__office, B = o?.boxes?.() || {};
     const hit = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
     const bad = [];
     for (const k of ['INSP', 'ZEN']) for (const [j, bj] of Object.entries(B)) if (j !== k && B[k]) for (const [n1, a] of Object.entries(B[k])) for (const [n2, b] of Object.entries(bj)) if (hit(a, b)) bad.push(`${k}.${n1}×${j}.${n2}`);
-    const logLine = [...document.querySelectorAll('#log .msg')].some(el => el.querySelector('.who')?.textContent === '다인' && /^감사관 · /.test(el.querySelector('.role')?.textContent || '') && /감사: /.test(el.querySelector('.txt')?.textContent || ''));
+    // 바깥 벽(논리 폭 360 · 양쪽 2px) 안쪽: 다인은 오른쪽 벽 옆 자리라 이름표·책상이 벽에 붙거나 잘리면 안 됨
+    for (const k of ['INSP', 'ZEN']) for (const [n, a] of Object.entries(B[k] || {})) if (a[0] < 2 || a[0] + a[2] > 358) bad.push(`${k}.${n}×벽`);
+    const logLine = [...document.querySelectorAll('#log .msg')].some(el => el.querySelector('.who')?.textContent === '다인' && /^감사관 · /.test(el.querySelector('.role')?.textContent || '') && /감사 → /.test(el.querySelector('.txt')?.textContent || ''));
     return { said, drawn: !!o?.people?.INSP && !!B.INSP, bad, logLine, n: con.length };
   }, shadow);
 }

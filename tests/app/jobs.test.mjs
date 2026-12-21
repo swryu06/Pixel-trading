@@ -95,7 +95,7 @@ test('📋 오늘 한 일: 오늘(한국 날짜) 기록만 셈 · 어제 것은 
   assert.match(t('CHIEF'), /보고 아직/);
   // 🔍 다인: 오늘 감사 수 · 승우 결재 전에 거른 수 (🎲 표본 감사) · 거부로 안 삼 · 회의 참석 (도현 줄엔 이제 없음)
   assert.match(t('INSP'), /🔍 2건 감사 \(안 사기 1 · 🪝 대기 1\)/); assert.match(t('INSP'), /승우 결재 전에 거름 2건 \(🎲 표본 감사 1\)/);
-  assert.match(t('INSP'), /🔍 거부로 안 삼 1번/); assert.match(t('INSP'), /회의 1번 참석/);
+  assert.match(t('INSP'), /🔍 감사로 안 삼 1번 \(거부 · 🪝 대기 가격 안 옴\)/); assert.match(t('INSP'), /회의 1번 참석/);
   assert.doesNotMatch(t('ZEN'), /검사/);
 });
 
