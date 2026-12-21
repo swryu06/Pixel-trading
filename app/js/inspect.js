@@ -26,7 +26,7 @@
 //     증명 전(그림자 · ⚙ 그림자·끔)엔 예전 그대로: 다인은 말만 하고(그림자 표시) 어떤 AI 지시문에도 안 들어감
 //     매수 직전 거부권을 안 거치는 길(🚩 선발대 · 대기 작전 도착 매수 · ⏱ 타이밍 맛보기 · 🔁 재회의)은 증명된 '안 사기'·'🪝 대기' 코인엔 안 엶
 //       (도현에서 멈춘 후보 · 🪝 대기 한 줄 뒤 승우 관망 포함 · engine inspHeld) → 예전보다 더 사거나 AI를 더 쓰지 않음
-import { load, save } from './store.js';
+import { load, save, isEvidenceTeam } from './store.js';
 import { preds, trades, STRONG } from './journal.js';
 import { CATALOG, CAT, COMBOS, STAFF, numTable, verifyClaim, loadCal, numCalNow, numStats, recalibrate, ruleKo, clusterRows, REPLAY, CAL, tTail, tCrit, nbOf } from './numbers.js';
 import { nameOf } from './names.js';
@@ -113,7 +113,7 @@ export function inspect(table, cal, W = {}) {
 export function ipRows(list = [], filt = null, scored = true) {
   const rows = [];
   for (const p of list || []) {
-    if (p?.src !== 'TEAM' || !p.ip || !((p.ip.pv ?? 0) >= 1) || p.expired || !fin(p.total) || nbOf(p) == null || p.total < nbOf(p)) continue; // 📏 문턱 위 = 기본 문턱(needBase) 위 (🧮 nbOf · 회의실 매수 ip.a 는 실제 기준을 넘은 줄에만 있음)
+    if (!isEvidenceTeam(p) || !p.ip || !((p.ip.pv ?? 0) >= 1) || p.expired || !fin(p.total) || nbOf(p) == null || p.total < nbOf(p)) continue; // 📏 문턱 위 = 기본 문턱(needBase) 위 (🧮 nbOf · 회의실 매수 ip.a 는 실제 기준을 넘은 줄에만 있음)
     if (scored && !fin(p.xr)) continue;
     const t = Date.parse(p.at); if (!fin(t) || (filt && !filt(p))) continue;
     rows.push({ t, m: p.market, p, y: fin(p.xr) ? p.xr : null, w: fin(p.xr) ? clamp(p.xr, REPLAY.lo, REPLAY.hi) : null });

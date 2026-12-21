@@ -12,7 +12,7 @@ import { rollRows, liveRows, poolC, pairOf, barCrit, leverStep, kstDay, pk } fro
 
 const fin = Number.isFinite;
 const rnd = (v, d) => (+(+v).toFixed(d)) || 0;
-export const KP = { everyMs: 60e3, keepMin: 75, tolMin: 3, sane: 15, spike: 1.0, lagBn: 0.5, lagGap: 0.4, coolMs: 5 * 60e3, pxAgeMs: 15e3, frozenMin: 15, frozenN: 8, minCoins: 8, sample: 4, minDays: 8, minN: 20, pairMin: 4 };
+export const KP = { everyMs: 60e3, keepMin: 75, tolMin: 3, sane: 15, spike: 1.0, lagBn: 0.5, lagGap: 0.4, coolMs: 5 * 60e3, pxAgeMs: 15e3, frozenMin: 15, frozenN: 8, minCoins: 8, sample: 4, minDays: 8, minN: 20, pairMin: 4, maxOnDays: 30 };
 export const KP_KEY = 'kimp175';
 export const KP_MODES = ['auto', 'shadow', 'off'];
 export const kpMode = cfg => (KP_MODES.includes(cfg?.kimpLever) ? cfg.kimpLever : 'auto');
@@ -100,13 +100,17 @@ export const kpRk = x => (x ? { kp: x.p, kpm: x.pm, ...(fin(x.dm15) ? { kp15: x.
 
 // ── 증명 ────────────────────────────────────────────────────────────────
 export const kpCell = p => { const f = p?.rk?.kf; return f === 1 ? ['s'] : f === -1 ? ['l'] : f === 0 ? ['o'] : []; };
+kpCell.ai0 = true; // 🔧 v178: 김프는 AI 직원이 안 본 줄(ai0)도 씀 (벌점·가점이 회의 전 10개 후보 전부에 걸림 · 결과(xr)만 보고 점수와 무관)
 // 급등 코인이 같은 날 나머지보다 나쁜가 (벌점)
-export function penTest(days, from = null) {
+//  🔧 v178 on: 벌점이 켜져 있는 동안 끄기 검사 (급등 코인은 sample 개 중 1개만 남아 증거가 1/4 → 날짜·묶음 기준도 1/4 · 날짜 짝은 pairMin)
+//   (남긴 1개는 아무거나 고른 표본이라 평균은 그대로 맞음 · 수만 적음) → 증거가 모자라 벌점이 영영 안 꺼지는 일을 막음
+export function penTest(days, from = null, on = false) {
   const S = poolC(days, ['s'], from), O = poolC(days, ['o'], from), vs = pairOf(S, O);
-  const enough = S.B >= KP.minDays && S.n >= KP.minN, crit = rnd(barCrit(vs.B), 2);
+  const minD = on ? KP.pairMin : KP.minDays, minN = on ? Math.ceil(KP.minN / KP.sample) : KP.minN;
+  const enough = S.B >= minD && S.n >= minN, crit = rnd(barCrit(vs.B), 2);
   const ok = enough && vs.B >= KP.minDays && vs.mean < 0 && vs.t != null && vs.t <= -crit;
   const bad = enough && vs.B >= KP.pairMin && !(vs.mean < 0);
-  return { ok, bad, chk: { S: pk(S), O: pk(O), vs: vs.mean, vsB: vs.B, vsT: vs.t, crit, B: S.B, n: S.n } };
+  return { ok, bad, chk: { S: pk(S), O: pk(O), vs: vs.mean, vsB: vs.B, vsT: vs.t, crit, B: S.B, n: S.n, enough } };
 }
 // 바이낸스 먼저 · 빗썸 늦은 코인이 같은 날 나머지보다 나은가 (가점) · 자체도 + 여야 함
 export function bonTest(days, from = null) {
@@ -122,8 +126,13 @@ export function kimpTick(cfg, list, now = Date.now()) {
   const mode = kpMode(cfg); if (mode === 'off') return { changes: [], st: kpState() };
   const st = kpState(), R = rollRows(list, st.days, st.last, now, kpCell), changes = [];
   st.days = R.days; st.last = R.last;
-  for (const [lv, test] of [['pen', penTest], ['bon', bonTest]]) {
-    const { st: s, change } = leverStep(st[lv], R.days, test, now);
+  for (const [lv, test] of [['pen', (d, f) => penTest(d, f, st.pen?.on === true)], ['bon', bonTest]]) {
+    let { st: s, change } = leverStep(st[lv], R.days, test, now);
+    // 🔧 v178: 벌점을 켠 지 maxOnDays 일이 넘었는데도 끄기 검사 증거가 모자라면 → 끄고 처음부터 다시 증명 (그동안 급등 코인도 다 기록돼 증거가 다시 쌓임)
+    if (!change && lv === 'pen' && s.on && fin(s.at) && now - s.at > KP.maxOnDays * 86400e3 && s.chk && s.chk.enough === false) {
+      const ld = R.days.at(-1)?.d || s.seen || null;
+      change = { kind: 'close', why: 'age', ...s.chk }; Object.assign(s, { on: false, from: ld, up: 0, dn: 0, at: now });
+    }
     st[lv] = s; if (change) changes.push({ lv, mode, ...change });
   }
   if (changes.length) st.hist = [...changes.map(c => ({ at: now, day: kstDay(now), ...c })), ...(st.hist || [])].slice(0, 30);
@@ -143,7 +152,7 @@ export function kimpApply(picks, cfg, st = kpState()) {
 }
 const sgn = v => (v == null || !fin(+v) ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(rnd(v, 2))}`);
 export function kpText(c) {
-  if (c.lv === 'pen') return c.kind === 'open' ? `🌏 김프 급등 코인 벌점 켬: 김프가 갑자기 뛴 코인이 같은 날 나머지보다 ${sgn(c.vs)}%p (${c.vsB}일 · t ${sgn(c.vsT)}) → 회의 후보에서 빼요 (4개 중 1개는 증거로 남김)` : `🌏 김프 급등 벌점 끔: 켠 뒤 나머지보다 ${sgn(c.vs)}%p → 예전대로`;
+  if (c.lv === 'pen') return c.kind === 'open' ? `🌏 김프 급등 코인 벌점 켬: 김프가 갑자기 뛴 코인이 같은 날 나머지보다 ${sgn(c.vs)}%p (${c.vsB}일 · t ${sgn(c.vsT)}) → 회의 후보에서 빼요 (4개 중 1개는 증거로 남김)` : (c.why === 'age' ? `🌏 김프 급등 벌점 끔: 켠 지 ${KP.maxOnDays}일이 넘었는데 끄기 검사 증거가 모자라 (급등 ${c.B}일 · ${c.n}묶음) → 예전대로 기록하며 처음부터 다시 증명` : `🌏 김프 급등 벌점 끔: 켠 뒤 나머지보다 ${sgn(c.vs)}%p → 예전대로`);
   return c.kind === 'open' ? `🌏 바이낸스 먼저 · 빗썸 늦은 코인 가점 켬: 같은 날 나머지보다 ${sgn(c.vs)}%p (${c.vsB}일 · t ${sgn(c.vsT)}) → 회의 후보 앞으로` : `🌏 바이낸스 먼저 가점 끔: 켠 뒤 나머지보다 ${sgn(c.vs)}%p → 예전대로`;
 }
 export const kpLine = x => (x ? `🌏 김프 ${sgn(x.p)}% (가운데 값보다 ${sgn(x.pm)}%p${fin(x.dm15) ? ` · 15분 ${sgn(x.dm15)}%p` : ''}${fin(x.dm60) ? ` · 1시간 ${sgn(x.dm60)}%p` : ''})${x.f === 1 ? ' 🔺 급등' : x.f === -1 ? ' 🌏 바이낸스 먼저·빗썸 늦음' : ''}` : '');

@@ -7,7 +7,7 @@
 //   리스크 팀은 걸린 후보 20건 · 안 걸린 후보 20건 이상 + 차이가 t 2 이상 · 성안은 거래마다 짝지은 차이가 t 2 이상 ·
 //   바꾼 기준은 확인(분석가·리스크 새 기록 40건, 성안 새 거래 20건)이 끝나기 전엔 다시 안 건드림 · 확인 때 나빠졌으면 되돌림
 //  💰 민재(코드)는 방향 적중률 대신 돈 기준: 같은 회의 후보 순위 실력(규칙대로 팔았으면 xr) · 아래 tuneTaro (🔧 민재 코드 강화)
-import { load, save } from './store.js';
+import { load, save, isEvidenceTeam } from './store.js';
 import { taroMeets, skillDiff, ruleScore, blocksOf } from './tarolearn.js'; // 🔧 민재 코드 강화: 점수판 후보마다 기록한 민재 코드 입력 · 같은 회의 순위 실력
 import { KNOBS, knobs, knobDefaults, dianaScore, leviScore, taroScore, riskRows, blitzPct } from './codecrew.js';
 import { tapeScore } from './tape.js';
@@ -119,7 +119,7 @@ function taroRevert(preds, b, st) {
 //  가름 = 안 걸린 평균 − 걸린 평균 (클수록 위험을 잘 가려냄). 걸린 20건 · 안 걸린 20건 이상 + 가름이 t 2 이상 + 0.05%p 넘게 나아질 때 한 칸
 //  확인: 최근 1/3에서 기준을 바꿔 걸림이 달라진 후보가 맞는 쪽(새로 걸린 건 더 나쁨 · 새로 풀린 건 더 나음)인지 t 1 이상
 const RISK_CODE = { sell: 'sell_pressure', chase15: 'chasing_top', rsiHot: 'chasing_top', spread: 'thin_book', wall: 'resistance', down60: 'downtrend', btc: 'btc_drop' };
-export const riskTuneRows = (preds, recent = TUNE.risk.recent) => preds.filter(p => p.src === 'TEAM' && p.rk && Number.isFinite(p.xr) && !p.expired).slice(-recent);
+export const riskTuneRows = (preds, recent = TUNE.risk.recent) => preds.filter(p => isEvidenceTeam(p) && p.rk && Number.isFinite(p.xr) && !p.expired).slice(-recent);
 // Welch t: a 평균이 b 평균보다 큰 정도 ÷ 표준오차 (양쪽 2건 이상일 때만)
 export const welch = (a, b) => a.length < 2 || b.length < 2 ? null : tOf(mean(a) - mean(b), Math.sqrt(vari(a) / a.length + vari(b) / b.length));
 const flagged = (rows, key, K) => rows.map(r => riskRows(r.rk, K).some(c => c.code === RISK_CODE[key] && c.on));

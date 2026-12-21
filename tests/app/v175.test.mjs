@@ -417,9 +417,9 @@ const recs = (D, g, f, seed, nPer = 3) => {
 };
 const tickAll = (rs, trades = [], cfg = { combo15: 'auto' }, from = 1) => { let opened = null, closed = null; for (let i = from; i <= rs.length; i++) { const t = C.comboTick(cfg, trades, ms(day('2026-01-01', i), 10), rs.slice(0, i)); for (const c of t.changes) { if (c.kind === 'open' && !opened) opened = { i, c }; if (c.kind === 'close' && !closed) closed = { i, c }; } } return { opened, closed }; };
 test('✖ 조합: 분위기 × 점수대 (통과 기준~+1.5 · ⭐ +1.5↑) · 기준 아래는 조합 없음', () => {
-  assert.equal(C.comboOf('neutral', 1.6, 1.5), 'neutral:pass'); assert.equal(C.comboOf('neutral', 3.0, 1.5), 'neutral:star');
+  assert.equal(C.comboOf('neutral', 1.6, 1.5), 'neutral:pass'); assert.equal(C.comboOf('neutral', 3.0, 1.5), null, '🔧 v178: ⭐ 점수대는 조합 아님');
   assert.equal(C.comboOf('neutral', 1.4, 1.5), null); assert.equal(C.comboOf('x', 3, 1.5), null); assert.equal(C.comboOf('risk_on', NaN, 1), null);
-  assert.equal(C.COMBOS.length, 6);
+  assert.equal(C.COMBOS.length, 3, '🔧 v178: 통과 점수대만');
 });
 
 test('✖ 조합 증명 (엄격): 15일·30묶음·평균 +·t ≥ 기준 · 2번 연속 → 켬 · 14일이면 안 켬 · 차이 없는 세계(평균 0)에서 켜지는 비율 ≤ 5%', () => {
@@ -429,7 +429,7 @@ test('✖ 조합 증명 (엄격): 15일·30묶음·평균 +·t ≥ 기준 · 2�
   reset();
   const g = tickAll(good);
   assert.ok(g.opened, '켬'); assert.equal(g.opened.c.key, 'neutral:pass'); assert.ok(g.opened.i >= 16, `2번 연속 (${g.opened.i}일째)`);
-  assert.equal(C.cbState().c['neutral:star'].on, false);
+  assert.equal(C.cbState().c['neutral:star'], undefined, '🔧 v178: ⭐ 조합 없음');
   assert.match(C.cbText(g.opened.c), /잘 맞는 조합 켬/); assert.doesNotMatch(C.cbText(g.opened.c), bad);
   // 위약
   const Wn = 150; let fp = 0;
@@ -453,10 +453,11 @@ test('✖ ×1.5 실제: 증명 + ⚙ 자동 · 맛보기·추가 매수·하루 
   assert.equal(C.comboX({ combo15: 'auto' }, { ...a, baseG: 0.5, held: true }, st).x, 1);
   assert.equal(C.comboX({ combo15: 'auto' }, { ...a, baseG: 0.5, nToday: 3 }, st).x, 1);
   assert.equal(C.comboX({ combo15: 'shadow' }, { ...a, baseG: 0.5 }, st).x, 1); assert.equal(C.comboX({ combo15: 'off' }, a, st), null);
-  assert.deepEqual(C.comboX({ combo15: 'auto' }, { ...a, baseG: 0.5 }, {}), { key: 'neutral:pass', x: 1, shadow: false }, '증명 전 ×1 (조합 이름만 기록)');
+  assert.deepEqual(C.comboX({ combo15: 'auto' }, { ...a, baseG: 0.5 }, {}), { key: 'neutral:pass', x: 1, ex: 1.5, shadow: false }, '증명 전 ×1 (조합 이름만 기록 · ex = 켜졌다면)');
   // 오늘 ×1.5 수 (일지 + 보유)
   const now = Date.now(), kst = t => new Date(t + 9 * 3600e3).toISOString().slice(0, 19);
-  assert.equal(C.todayX([{ cbx: 1.5, at: kst(now) }, { cbx: 1.5, at: kst(now - 3 * 86400e3) }, { at: kst(now) }], [{ cbx: 1.5, openedAt: now }]), 2);
+  const iso = t => new Date(t).toISOString(); // 🔧 v178: 거래 시각은 ISO(UTC) — 시간대 없는 글은 시각에 따라 날짜가 어긋나 테스트가 흔들렸음
+  assert.equal(C.todayX([{ cbx: 1.5, at: iso(now) }, { cbx: 1.5, at: iso(now - 3 * 86400e3) }, { at: iso(now) }], [{ cbx: 1.5, openedAt: now }]), 2);
   // ×1.5 거래 2번 연속 손실 → 바로 끔
   reset();
   S.save(C.CB_KEY, { c: { 'neutral:pass': { on: true, at: now - 3600e3 } }, seen: '2099-01-01' });
@@ -467,7 +468,7 @@ test('✖ ×1.5 실제: 증명 + ⚙ 자동 · 맛보기·추가 매수·하루 
   assert.equal(C.cbState().c['neutral:pass'].on, false);
   assert.ok(C.lossRun([...tr, { cb: 'neutral:pass', cbx: 1.5, pct: 0.3, at: kst(now) }], 'neutral:pass') === false, '마지막이 이기면 아님');
   // 카드 '×1.5 였다면'
-  const pn = C.comboPnl([{ cb: 'neutral:pass', pnl: 1000 }, { cb: 'neutral:pass', cbx: 1.5, pnl: 1500 }]);
+  const pn = C.comboPnl([{ cb: 'neutral:pass', cbe: 1.5, pnl: 1000 }, { cb: 'neutral:pass', cbx: 1.5, pnl: 1500 }, { cb: 'neutral:pass', pnl: 9999 }]); // 🔧 v178: cb 만 있는 줄(어차피 ×1)은 안 셈
   assert.deepEqual(pn['neutral:pass'], { n: 2, x: 1, extra: 1000 });
   // 엔진: 크기 배수에 곱하고(guard × 승우 clamp · sizePlan 한도) · 거래에 cb·cbx 가 이어짐
   const src = read('app/js/engine.js');
@@ -507,7 +508,7 @@ test('🧾 카드 · 📸 줄 · 📋 장치 · ⚙ 칸 · 백업(키 없음) ·
   assert.doesNotMatch(JSON.stringify(b), /sk-secret|"sec"/);
   // 서비스 워커
   const sw = read('app/sw.js');
-  assert.match(sw, /const V = 'pt-v175'/);
+  assert.match(sw, /const V = 'pt-v178'/);
   for (const f2 of ['proof175', 'kimp', 'macro', 'feelearn', 'combo', 'widescan', 'v175']) assert.ok(sw.includes(`'js/${f2}.js'`), f2);
   // 새 바깥 주소 없음: 바이낸스는 이미 쓰던 api.binance.com 만
   for (const f2 of ['kimp', 'macro', 'feelearn', 'combo', 'widescan', 'v175', 'proof175']) assert.doesNotMatch(read(`app/js/${f2}.js`), /https?:\/\//, f2);

@@ -415,7 +415,7 @@ async function loadBackup(file) {
   if (obj?.app && !confirm(`${String(obj.at || '').slice(0, 10)} 백업으로 기록을 덮어씁니다. 지금 보유 코인과 키는 그대로 둡니다. 계속할까요?`)) return;
   const r = restoreBackup(obj);
   if (!r.ok) { $('#bk-msg').textContent = `✗ ${r.why}`; return; }
-  $('#bk-msg').textContent = `✓ 기록 ${r.n}종을 불러왔습니다. 다시 시작합니다…`;
+  $('#bk-msg').textContent = `✓ 기록 ${r.n}종을 불러왔습니다.${r.reset?.length ? ` 예전 백업이라 증명 장치 ${r.reset.length}개는 처음부터 다시 증명해요.` : ''} 다시 시작합니다…`;
   setTimeout(() => location.reload(), 800);
 }
 

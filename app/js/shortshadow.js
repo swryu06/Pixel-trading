@@ -19,7 +19,7 @@ export const borrowFee = (min, apr = BORROW_APR) => (fin(min) && min > 0 && fin(
 // 대상: 🔍 다인 '안 사기'(N)·'🪝 대기'(W) 또는 점수 ≤ −문턱 · 손절·목표·가격이 있는 점수판 줄
 const nb = p => (fin(p?.needBase) ? p.needBase : p?.need); // 📏 v169 기본 문턱 (🧮 nbOf 와 같음 · 브레이크가 올린 기준이 아님)
 export const shortWhyOf = p => (p?.ip && (p.ip.v === 'N' || p.ip.v === 'W') ? 'ip' : fin(p?.total) && fin(nb(p)) && nb(p) > 0 && p.total <= -nb(p) ? 'low' : null);
-export const shortWant = p => p?.src === 'TEAM' && !p.expired && fin(p.sp) && p.sp > 0 && fin(p.tp) && p.tp > 0 && fin(p.price) && p.price > 0 && !!shortWhyOf(p);
+export const shortWant = p => p?.src === 'TEAM' && !p.ai0 && !p.expired && fin(p.sp) && p.sp > 0 && fin(p.tp) && p.tp > 0 && fin(p.price) && p.price > 0 && !!shortWhyOf(p);
 
 // 📐 analog.js exitWhy(기본 규칙)를 위아래만 뒤집은 것 (같은 순서): 손절(같은 봉이면 손절 먼저 · 시가가 위면 시가) · 목표 ·
 //  +1R(가격이 손절 폭만큼 내려감)이면 손절선을 본전(비용 포함)으로 · 20분(4봉) 점검에서 수익 keep 미만이면 정리, 넘으면 최저가 추적(손절의 절반, 0.3~0.8%) · 60분이면 정리
@@ -70,7 +70,7 @@ const tOf = a => { if (a.length < 2) return null; const s = sdv(a), m = mean(a);
 export function shortRows(list = []) {
   const rows = [];
   for (const p of list || []) {
-    if (p?.src !== 'TEAM' || !p.sx || !fin(p.sx.r)) continue;
+    if (p?.src !== 'TEAM' || p.ai0 || !p.sx || !fin(p.sx.r)) continue; // 🔧 v178: ai0 뺌 (store 를 안 읽는 파일이라 직접)
     const t = Date.parse(p.at); if (!fin(t)) continue;
     rows.push({ t, m: p.market, r: p.sx.r, w: p.sx.w, b: !!p.sx.b, k: shortWhyOf(p) || 'low' });
   }

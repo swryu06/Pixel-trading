@@ -13,7 +13,7 @@
 //  승격 중에도 AI 민재를 3번에 1번 부름(비교용 · 기록은 늘 AI 것 · 점수판엔 안 넣음) → 짝 자료가 계속 쌓여 되돌릴 수 있음
 //  ⚡스캘핑에서만 씀 (짝 자료 = 스캘핑 점수판 · 스윙 코드 점수는 다른 계산)
 import { preds, agentStats } from './journal.js';
-import { load, save } from './store.js';
+import { load, save, isEvidenceTeam } from './store.js';
 import { corr, meetStat, teamWeights, rankSkill, AG, CALIB } from './scorelearn.js';
 import { isScalp } from './sim.js';
 import { taroLearnCard } from './tarolearn.js'; // 🔧 코드 민재 학습 칸
@@ -34,7 +34,7 @@ export function taroPairs(list = preds()) {
   for (const p of list) if (p?.src === 'TARO_CODE' && num(p.score) != null) code.set(`${p.at}|${p.market}`, +p.score);
   const g = new Map();
   for (const p of list) {
-    if (p?.src !== 'TEAM' || !p.parts || !Number.isFinite(p.xr) || !Number.isFinite(p.total)) continue;
+    if (!isEvidenceTeam(p) || !p.parts || !Number.isFinite(p.xr) || !Number.isFinite(p.total)) continue;
     const a = num(p.parts.TARO), c = num(p.parts.TC) ?? code.get(`${p.at}|${p.market}`) ?? null;
     if (a == null || c == null) continue; // AI 를 안 부른 회의(승격 중) · 코드 점수 없는 줄
     if (!g.has(p.at)) g.set(p.at, []);

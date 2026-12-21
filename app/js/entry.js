@@ -8,7 +8,7 @@
 // 🛟 본전 보호: 지금은 손절 폭만큼(1R) 오르면 손절선을 본전으로 올림. 끝난 거래마다 1분봉으로
 //   0.5R·0.6R·0.7R·0.8R·1R 에 올렸다면 결과가 어땠을지 계산해서, 평균 수익이 가장 좋은 값을 씀 (15건부터, 0.03%p 넘게 나을 때만).
 //   재시뮬은 실제 매도 규칙 그대로 (backtest.simTrade: 20분 점검 · 점검 뒤 추적 손절 · 손절 아래 시가 포함). 예전 방식(손절·목표·본전만) 기록은 안 섞음
-import { load, save } from './store.js';
+import { load, save, isEvidenceTeam } from './store.js';
 import { SCALP } from './sim.js';
 import { simTrade } from './backtest.js';
 import { beLevel } from './journal.js';
@@ -398,7 +398,7 @@ const chaseSplit = (xs, isC, val, minN) => {
   return { n1: a.length, n0: b.length, a1: av(a), a0: av(b), ok, t: t == null ? null : +t.toFixed(2), sig: !!ok && t <= -CHASE.sigT && lower(c.slice(0, h)) && lower(c.slice(h)) };
 };
 // 전제: 회의 후보 기록(점수판 TEAM · 규칙대로 팔았으면 xr, 비용 뺌)에서 추격 후보가 나머지보다 나쁜가 (각 30건↑, 아니면 ok: null)
-export const chasePremise = (ps = preds()) => chaseSplit(ps.filter(p => p?.src === 'TEAM' && p.rk && spFin(p.xr) && !p.expired), p => chaseRow(p.rk), p => p.xr, CHASE.premN);
+export const chasePremise = (ps = preds()) => chaseSplit(ps.filter(p => isEvidenceTeam(p) && p.rk && spFin(p.xr) && !p.expired), p => chaseRow(p.rk), p => p.xr, CHASE.premN);
 // 후보 기록이 모자랄 때만: 산 거래(수수료 뺀 %)에서 추격 태그가 나머지보다 나쁜가 (각 10건↑). 눌림·추격 대기로 산 거래(px0)는 뺌 (제 효과가 제 근거를 지우지 않게)
 export const chaseTradePrem = (ts = trades(), mode = 'dry') => chaseSplit(ts.filter(t => t.mode === spMode(mode) && !t.gone && t.scalp !== false && spFin(t.pct) && !(t.px0 > 0)).slice(-300), t => chaseTags(t.sit).length > 0, t => t.pct, CHASE.tradeN);
 // 지금 켜졌나: { on, f(깊이 배수), why, off?(쉼), premise?(전제 틀림), none?(근거 없음), t(깊이 표), pr(후보 기록), tp?(산 거래) }

@@ -124,6 +124,9 @@ export const EXIT_LABEL = { stop: '손절', target: '익절', partial: '절반 �
 //  VETO(후보가 다 회의 전 코드 점검에 걸림)는 아님: BTC·체결·호가처럼 몇 분이면 풀리는 조건이라 매번 다시 봄 (AI 0원)
 //  🔟 v175 후보 10개: 앞 UNCH_TOP(3)개(예전 기본 후보 수)만 비교 · 뒤쪽 후보 순서가 섞여도 같은 회의로 봄 (앞 3개가 같은 코인·같은 가격일 때만)
 export const UNCH_TOP = 3;
+// 🔧 v178: '변화 없음' 비교용으로 남기는 후보 = unchanged() 가 보는 것과 같은 목록 (🔁 다시 안 보기 · 🚪 문턱 · 💸 현금으로 빼기 전)
+//  예전엔 뺀 뒤 목록을 남겨, 뺀 코인 때문에 다음 정기 분석이 늘 '바뀜'으로 보여 같은 회의가 15분마다 다시 열림 (AI 비용)
+export const meetPicks = picks => (picks || []).map(p => ({ m: p.market, px: p.ticker.price, atr: p.f?.atrPct }));
 export function unchanged(prev, snap, everyMin, now = Date.now(), top = UNCH_TOP) {
   if (!prev || prev.decision === 'BUY' || prev.decision === 'VETO' || !snap.picks?.length || now - prev.at > 3 * everyMin * 60e3) return false;
   const a = snap.picks.slice(0, top), b = (prev.picks || []).slice(0, top), was = new Map(b.map(p => [p.m, p]));

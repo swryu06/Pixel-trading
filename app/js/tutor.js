@@ -14,7 +14,7 @@
 //     계속 쌓이는 무작위 기록 모의 시험(저장소 밖 · 하루 회의 24번 × 30일 × 24번): 가짜 과외가 새로 시작하는 건 직원 1명·하루 약 0.3%,
 //     아래 유지 기준 때문에 한 번 시작하면 오래 가서 가짜 과외가 보이는 날은 직원 1명당 약 1~1.8% (유지 기준이 없을 땐 0.4~0.8% · 대신 진짜 약점이 켜졌다 꺼졌다 함)
 import { preds } from './journal.js';
-import { load, save } from './store.js';
+import { load, save, isEvidenceTeam } from './store.js';
 import { AG } from './scorelearn.js';
 
 export const TUTOR = { last: 800, hi: 1, minN: 20, minM: 15, minE: 10, minGap: 0.3, minAvg: 0.1, alpha: 0.05, tests: 120, halfM: 4, epMin: 60, sdFloor: 0.1, memoMin: 10, keepT: 2.5, keepGap: 0.15, rejoinH: 24 };
@@ -42,7 +42,7 @@ const mean = a => a.reduce((s, x) => s + x, 0) / (a.length || 1);
 // 회의 점수판 기록 → 같은 회의(같은 시각) 후보 2개 이상만 · y = 규칙대로 팔았으면(xr) − 그 회의 후보 평균 (learnRows 와 같은 줄 고르기)
 //  ep: 같은 코인이 60분 안에 다시 후보로 나오면 같은 '판' (1시간 채점 구간이 겹쳐 결과가 같이 움직임 → 한 덩어리로 셈)
 export function tutorRows(list = preds()) {
-  const ps = list.filter(p => p?.src === 'TEAM' && p.parts && Number.isFinite(p.xr) && Number.isFinite(p.total)).slice(-TUTOR.last);
+  const ps = list.filter(p => isEvidenceTeam(p) && p.parts && Number.isFinite(p.xr) && Number.isFinite(p.total)).slice(-TUTOR.last);
   const g = new Map();
   for (const p of ps) { if (!g.has(p.at)) g.set(p.at, []); g.get(p.at).push(p); }
   const last = new Map(), rows = []; let nEp = 0;

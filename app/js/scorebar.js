@@ -20,7 +20,7 @@
 //  ⭐ 두 번째 끄기 (⚙ passBrake auto 일 때만 적용): 예전 끄기 규칙(scoreBands)은 그대로 + ⭐ 묶음(기본 문턱 +1.5↑ · 모든 분위기)의
 //     날짜 평균이 8일↑·20묶음↑에서 ≤ 0 이면 끔. 한 번 꺼지면(어느 규칙으로든) 다시 켜기는 더 깐깐하게: 꺼진 뒤 새 날짜로
 //     ⭐ 묶음 날짜 평균 > 0 (8일↑ · 20묶음↑) + 예전 규칙도 켜짐 → ⭐를 끄기는 예전보다 쉬워지기만 함
-import { load, save, storeIssue } from './store.js';
+import { load, save, storeIssue, isEvidenceTeam } from './store.js';
 import { preds, STRONG } from './journal.js';
 import { tCrit, nbOf, clusterRows, REPLAY } from './numbers.js';
 import { nameOf } from './names.js';
@@ -84,7 +84,7 @@ const add3 = (o, k, w) => { if (!k) return; const c = o[k] || (o[k] = [0, 0, 0])
 export function summarizeDay(rows = []) {
   const r = {}, R = g => (r[g] ||= {}), meets = new Map(), xs = [];
   for (const p of rows || []) {
-    if (p?.src !== 'TEAM' || !fin(p.total)) continue;
+    if (!isEvidenceTeam(p) || !fin(p.total)) continue; // 🔧 v178: AI 직원이 안 본 줄(ai0)은 빼고 (점수 공식이 다르고 회의·매수 못 함)
     const nb = nbOf(p), g = regOfNeed(nb), t = Date.parse(p.at);
     if (!g || !fin(t)) continue;
     const vb = p.parts?.VIBE; if (fin(vb)) { const o = R(g); o.v ||= [0, 0]; o.v[0]++; o.v[1] += vb; }
@@ -341,7 +341,7 @@ export function barTick(cfg, now = Date.now(), { list = null, oldOn = null } = {
 // 바뀐 기준 알림 글 (영민 · 대표님께)
 export const sgn = v => (v == null || !fin(+v) ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(rnd(v, 2))}`);
 export function changeText(c) {
-  if (c.kind === 'gopen') return `🌫 ${REG_KO[c.g]} 회색 구간(기준 −${GRAY.w}~기준) ${c.mode && c.mode !== 'auto' ? '증명됨' : '열림'}: 샀다면 ${c.B}일간 ${sgn(c.m)}% (묶음 ${c.n}개 · t ${sgn(c.t)} ≥ ${c.crit} · ${GRAY.looks}번 연속) → ${c.mode && c.mode !== 'auto' ? '그림자: 회의엔 안 넣음' : `회의에 넣고 크기 ×${GRAY.size} (⭐ 미만 점수 크기 ×0.5와 겹치면 ×0.25)`}`;
+  if (c.kind === 'gopen') return `🌫 ${REG_KO[c.g]} 회색 구간(기준 −${GRAY.w}~기준) ${c.mode && c.mode !== 'auto' ? '증명됨' : '열림'}: 샀다면 ${c.B}일간 ${sgn(c.m)}% (묶음 ${c.n}개 · t ${sgn(c.t)} ≥ ${c.crit} · ${GRAY.looks}번 연속) → ${c.mode && c.mode !== 'auto' ? '그림자: 회의엔 안 넣음' : `회의에 넣고 크기는 보통 통과 매수의 절반 (회색 ×${GRAY.size} × ⭐ 미만 ×0.5 = 평소의 ×0.25 · 찔끔 바닥도 절반)`}`;
   if (c.kind === 'gclose' && c.why === 'brake') return `🌫 ${REG_KO[c.g]} 회색 구간 닫힘: 🛑 브레이크가 기준을 올려서 (그 점수대는 손해로 증명됨) → 브레이크가 풀린 뒤 새로 ${GRAY.looks}번 증명해야 열려요`;
   if (c.kind === 'gclose' && c.why === 'after') return `🌫 ${REG_KO[c.g]} 회색 구간 닫힘: 연 뒤 ${c.B}일간 샀다면 ${sgn(c.m)}% (+ 가 아님) → 다시 기록만`;
   if (c.kind === 'gclose') return `🌫 ${REG_KO[c.g]} 회색 구간 닫힘: 샀다면 ${c.B}일간 ${sgn(c.m)}% (t ${sgn(c.t)} · 기준 ${c.crit}) → 증명이 풀려 다시 기록만`;
@@ -477,10 +477,10 @@ function grayCard(cfg, st, list, now, days) {
   const gm = grayMode(cfg), recs = dailyAll(list, days, st.last);
   const rows = REGS.map(g => {
     const T = grayTest(recs, g), s = st.gray?.[g] || {};
-    const state = gm === 'off' ? '⚙ 끔' : s.open ? (gm === 'auto' ? '✓ 열림 (회의 · 크기 ×0.5)' : '증명됨 (그림자: 안 열음)') : T.ok ? `증명 ${N(s.up || 0)}/${GRAY.looks}번` : '기록만';
+    const state = gm === 'off' ? '⚙ 끔' : s.open ? (gm === 'auto' ? '✓ 열림 (회의 · 보통 매수의 절반)' : '증명됨 (그림자: 안 열음)') : T.ok ? `증명 ${N(s.up || 0)}/${GRAY.looks}번` : '기록만';
     return `<tr><td>${esc(REG_KO[g])}</td><td>${N(T.n)}</td><td>${N(T.B)}</td><td class="${cls(T.mean)}">${pct(T.mean)}</td><td>${+T.B >= BAR.minDays ? `${sgn(T.t)} / ${N(T.crit)}` : '—'}</td><td>${esc(state)}</td></tr>`;
   }).join('');
-  return `<h3>🌫 회색 구간 (기준 −${GRAY.w}~기준 · 샀다면)</h3><p class="note">실제 기준 바로 아래 ${GRAY.w}점 안 후보를 회의 가격에 샀다면 "규칙대로 팔았으면"(비용 뺌)으로 기록만 해요 (돈·AI 0원 · 점수대 표와 따로 셈). 분위기마다 ${BAR.minDays}일↑ · 묶음 ${BAR.minN}개↑ · 날짜 평균 + · t가 기준 이상이 ${GRAY.looks}번 연속이면 그 분위기 회색 후보를 회의에 넣고 크기 ×${GRAY.size} (⚙ ${esc(MODE_KO[gm])}). 증명이 풀리면 바로 닫아요. 증명 전엔 절대 안 사요.</p><table class="sb"><tr><th>분위기</th><th>묶음</th><th>날짜</th><th>날짜 평균</th><th>t / 기준</th><th>상태</th></tr>${rows}</table>`;
+  return `<h3>🌫 회색 구간 (기준 −${GRAY.w}~기준 · 샀다면)</h3><p class="note">실제 기준 바로 아래 ${GRAY.w}점 안 후보를 회의 가격에 샀다면 "규칙대로 팔았으면"(비용 뺌)으로 기록만 해요 (돈·AI 0원 · 점수대 표와 따로 셈). 분위기마다 ${BAR.minDays}일↑ · 묶음 ${BAR.minN}개↑ · 날짜 평균 + · t가 기준 이상이 ${GRAY.looks}번 연속이면 그 분위기 회색 후보를 회의에 넣고 크기는 보통 통과 매수의 절반 (평소의 ×0.25 · 찔끔 바닥도 ×${GRAY.size}) (⚙ ${esc(MODE_KO[gm])}). 증명이 풀리면 바로 닫아요. 증명 전엔 절대 안 사요.</p><table class="sb"><tr><th>분위기</th><th>묶음</th><th>날짜</th><th>날짜 평균</th><th>t / 기준</th><th>상태</th></tr>${rows}</table>`;
 }
 export function grayKit(cfg = {}, list = preds(), now = Date.now()) {
   const gm = grayMode(cfg);

@@ -155,7 +155,7 @@ export function dayTrades(trades, mode, d) {
 // 회의 점수판 줄(TEAM) 중 최근 것: 같은 코인 60분 안은 한 번으로 · 산 것(그 뒤 2시간 안 실제로 삼) / 안 산 것
 //  지금 = (지금가 ÷ 회의 가격 − 1) − 왕복 비용 · 규칙대로 = 그때 추천 손절·목표·20분 점검·60분으로 판 값(xr, 비용 뺌)
 // 🔀 v175 합침: 회의 후보 10 중 AI 직원이 안 본 줄(ai0 · 코드 점수만 · 회의·토론·매수 안 함)은 회의 ● · 🔮 · 가격 흔적에서 뺌
-export const teamRow = p => p?.src === 'TEAM' && !p.ai0;
+export const teamRow = p => S.isEvidenceTeam(p);
 export const IFB = { hours: 24, clusterMin: 60, boughtMin: 120, max: 12, trailMin: 5, trailH: 12, trailMk: 40 };
 export function ifBoughtRows({ preds = [], trades = [], positions = [], priceOf = () => 0, trail = {}, now = Date.now(), cfgRt = 0, hours = IFB.hours, cfg = {} } = {}) {
   const rows = preds.filter(p => teamRow(p) && p.price > 0 && now - ms(p.at) <= hours * 3600e3 && ms(p.at) <= now).sort((a, b) => ms(a.at) - ms(b.at));

@@ -2,6 +2,7 @@
 //  점수판(TEAM) 줄 → 닫힌 한국 날짜마다 칸 [묶음 수 · 합 · 제곱합] (같은 코인 60분 안은 첫 번만 · 값 = "규칙대로 팔았으면" xr · 비용 뺌 · −2~+2.5로 자름)
 //  하루를 두 번 세지 않음 (마지막으로 요약한 날 last 뒤만 · 채점 중인 날에서 멈춤 · 처음엔 가장 오래된 날 건너뜀 = high-water)
 import { clusterRows } from './numbers.js';
+import { isEvidenceTeam } from './store.js';
 import { dayT, pairOf, barCrit, kstDay, dayAdd, teamByDay, BAR } from './scorebar.js';
 import { poolC, leverStep } from './simup.js';
 
@@ -14,10 +15,11 @@ const goodRec = x => x && typeof x.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(
 const add3 = (o, k, w) => { const c = o[k] || (o[k] = [0, 0, 0]); c[0]++; c[1] = rnd(c[1] + w, 4); c[2] = rnd(c[2] + w * w, 4); };
 
 // 한 날짜 줄 → 칸 (cellFn(줄) → 칸 이름 배열 · 없으면 [])
+//  🔧 v178: AI 직원이 안 본 줄(ai0)은 묶기 전에 뺌 (cellFn.ai0 이 true 인 증명만 씀: 🌏 김프 = 회의 전 10개 후보 전부에 씀 · 점수와 무관)
 export function summarizeRows(rows, cellFn) {
-  const xs = [];
+  const xs = [], keep0 = cellFn?.ai0 === true;
   for (const p of rows || []) {
-    if (p?.src !== 'TEAM' || !fin(p.xr) || p.expired) continue;
+    if (!(keep0 ? p?.src === 'TEAM' : isEvidenceTeam(p)) || !fin(p.xr) || p.expired) continue;
     const t = Date.parse(p.at); if (!fin(t)) continue;
     xs.push({ t, m: p.market, p });
   }

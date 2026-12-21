@@ -8,7 +8,7 @@
 //  🔁 비교 기준은 늘 "기본 공식"(학습 안 쓸 때 도는 공식)을 시험 줄 원래 점수로 다시 매긴 것 · 한 번 통과하면 기본보다 낮아질 때까지 계속 씀
 import { preds, agentStats } from './journal.js';
 import { trades, STRONG } from './journal.js'; // 📐 모든 매수 매도 방식 · 🏃 더 들고 가기 실제 거래 확인
-import { load, save } from './store.js';
+import { load, save, isEvidenceTeam } from './store.js'; // 🔧 v178: AI 직원이 안 본 줄(ai0 · AI 칸 없음)은 학습·순위·환산·과외에서 뺌
 
 export const LEARN = { minN: 120, last: 800, ridge: 1, k: 200, margin: 0.03, minR: 0.05, wMax: 2, split: 0.7 };
 export const KEYS = ['TARO', 'DIANA', 'NOVA', 'LEVI', 'VIBE', 'TAPE', 'Q', 'KNN'];
@@ -45,7 +45,7 @@ const featOf = p => { const fx = fxOf(p.rk); return ALL.map(k => k === 'KNN' ? (
 
 // 같은 회의(같은 시각) 후보 2개 이상인 것만 · 회의 안 평균을 빼서 시장 흐름 제거
 export function learnRows(list = preds()) {
-  const ps = list.filter(p => p.src === 'TEAM' && p.parts && Number.isFinite(p.xr) && Number.isFinite(p.total)).slice(-LEARN.last);
+  const ps = list.filter(p => isEvidenceTeam(p) && p.parts && Number.isFinite(p.xr) && Number.isFinite(p.total)).slice(-LEARN.last);
   const g = new Map();
   for (const p of ps) { if (!g.has(p.at)) g.set(p.at, []); g.get(p.at).push(p); }
   const groups = [];
@@ -129,7 +129,7 @@ export function learnWeights(list = null, now = Date.now(), ag = null, was = nul
   // 쓸 때는 전체로 다시 배움 (같은 방식으로 자르고 크기 맞춤) · 음수는 0 (직원은 섞은 뒤 W_FLOOR 아래로 안 내림)
   v.learned = learnedOf(ridge(all), all);
   // 이미 오른 정도는 평균에서 얼마나 벗어났나로 씀(평균 후보는 0) → 점수 크기(기준 1·1.5·2점)가 한쪽으로 밀리지 않게
-  const raw = src.filter(p => p.src === 'TEAM' && p.rk).slice(-LEARN.last).map(p => fxOf(p.rk));
+  const raw = src.filter(p => isEvidenceTeam(p) && p.rk).slice(-LEARN.last).map(p => fxOf(p.rk));
   v.mu = Object.fromEntries(FX.map(k => { const xs = raw.map(r => r[k]).filter(x => x != null); return [k, xs.length ? +mean(xs).toFixed(3) : 0]; }));
   v.mix = mix;
   const pc = `${Math.round(mix * 100)}%`, rb = v.rRef ?? '—';
@@ -333,7 +333,7 @@ export function chaseAdj(rk, W, ctr) {
 
 // 성적표: 점수대별 "규칙대로 팔았으면" 수익 · 같은 회의 안 상관
 export function xrBands(list = preds()) {
-  const ps = list.filter(p => p.src === 'TEAM' && Number.isFinite(p.xr) && Number.isFinite(p.total) && Number.isFinite(p.need)).slice(-LEARN.last)
+  const ps = list.filter(p => isEvidenceTeam(p) && Number.isFinite(p.xr) && Number.isFinite(p.total) && Number.isFinite(p.need)).slice(-LEARN.last)
     .map(p => (Number.isFinite(p.needBase) && p.needBase !== p.need ? { ...p, need: p.needBase } : p)); // 📏 v169 점수대는 기본 기준으로 (🛑 브레이크와 무관)
   const row = a => ({ n: a.length, avg: a.length ? +mean(a.map(p => p.xr)).toFixed(2) : null, win: a.length ? Math.round(a.filter(p => p.xr > 0).length / a.length * 100) : null });
   const groups = learnRows(list);
@@ -345,7 +345,7 @@ export function xrBands(list = preds()) {
 // 🔍 출구 규칙 진단: 규칙대로 팔았으면(xr) 어디서 팔렸나(xw)별로 · 같은 후보를 그냥 1시간 들고 있었으면(xh)과 비교
 export const XW_KO = { stop: '처음 손절선', gap: '봉 시작부터 손절 아래', be: '본전으로 올린 손절선', check: '20분 점검 정리', trail: '점검 뒤 추적 손절', target: '목표가', time: '60분 끝' };
 export function xrWhy(list = preds(), last = LEARN.last) {
-  const ps = list.filter(p => p.src === 'TEAM' && Number.isFinite(p.xr) && p.xw).slice(-last);
+  const ps = list.filter(p => isEvidenceTeam(p) && Number.isFinite(p.xr) && p.xw).slice(-last);
   const avg = (a, k) => { const v = a.map(p => p[k]).filter(Number.isFinite); return v.length ? +mean(v).toFixed(2) : null; };
   const rows = Object.keys(XW_KO).map(k => { const a = ps.filter(p => p.xw === k); return { k, n: a.length, rule: avg(a, 'xr'), hold: avg(a, 'xh'), min: a.length ? Math.round(mean(a.map(p => p.xm || 0))) : null }; }).filter(r => r.n);
   const rule = avg(ps, 'xr'), hold = avg(ps, 'xh'), x0 = avg(ps, 'x0');
@@ -361,7 +361,7 @@ export const STYLE = { minN: 30, last: 200, margin: 0.05 };
 // ⭐ 줄만: v162부터 기준 넘은 후보(BUY)에도 xv 를 남기므로, 점수가 있는 줄은 ⭐(기준 +1.5 이상)만 · 점수 없는 예전 줄은 그대로 (그땐 ⭐만 xv 를 남김)
 const starRow = p => !(Number.isFinite(p.total) && Number.isFinite(p.need)) || p.total >= p.need + STRONG.margin;
 export function strongExit(list = preds(), { noTrail = false } = {}) {
-  const x = list.filter(p => p.src === 'TEAM' && p.xv && typeof p.xv === 'object' && starRow(p)).slice(-STYLE.last);
+  const x = list.filter(p => isEvidenceTeam(p) && p.xv && typeof p.xv === 'object' && starRow(p)).slice(-STYLE.last);
   const keys = ['base', 'long', 'trail', 'loose'];
   const has = k => x.filter(p => Number.isFinite(p.xv[k])); // 빈 칸은 0 으로 세지 않고 뺌
   const avg = Object.fromEntries(keys.map(k => { const h = has(k); return [k, h.length ? +mean(h.map(p => p.xv[k])).toFixed(3) : null]; }));
@@ -394,8 +394,8 @@ export function meetStat(rows, blockH = PICK.blockH) {
   const t = sd > 1e-9 ? Math.max(-99, Math.min(99, mu / (sd / Math.sqrt(m)))) : mu > 1e-9 ? 99 : mu < -1e-9 ? -99 : 0; // 차이가 모두 같으면(소수 오차) ±99
   return { m, mean: r3(mu), t: +t.toFixed(2), h1: h ? r3(mean(ms.slice(0, h))) : null, h2: r3(mean(ms.slice(h))) };
 }
-const buyRow = p => p.src === 'TEAM' && Number.isFinite(p.total) && Number.isFinite(p.need) && p.total >= p.need;
-const rideRows = list => list.filter(p => p.src === 'TEAM' && p.xw === 'target' && Number.isFinite(p.xrd) && Number.isFinite(p.xr)).slice(-PICK.last);
+const buyRow = p => isEvidenceTeam(p) && Number.isFinite(p.total) && Number.isFinite(p.need) && p.total >= p.need;
+const rideRows = list => list.filter(p => isEvidenceTeam(p) && p.xw === 'target' && Number.isFinite(p.xrd) && Number.isFinite(p.xr)).slice(-PICK.last);
 export function exitPick(list = preds(), { noTrail = false, was = null, off = {} } = {}) {
   const xs = list.filter(p => buyRow(p) && p.xv && typeof p.xv === 'object').slice(-PICK.last), rd = rideRows(list);
   const bx = list.filter(p => buyRow(p) && p.xw && Number.isFinite(p.xr)).slice(-PICK.last);
@@ -463,7 +463,7 @@ export function agreeOf(parts) {
   return tot ? Math.round(vs.filter(v => Math.sign(v) === Math.sign(tot)).length / vs.length * 100) : 0;
 }
 export function agreeStats(list = preds()) {
-  const xs = list.filter(p => p.src === 'TEAM' && p.verdict === 'BUY' && Number.isFinite(p.xr) && p.parts).slice(-AGREE.last)
+  const xs = list.filter(p => isEvidenceTeam(p) && p.verdict === 'BUY' && Number.isFinite(p.xr) && p.parts).slice(-AGREE.last)
     .map(p => ({ a: agreeOf(p.parts), v: p.xr })).filter(x => x.a != null);
   const avg = g => g.length ? +(g.reduce((s, x) => s + x.v, 0) / g.length).toFixed(3) : null;
   const all = avg(xs);

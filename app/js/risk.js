@@ -34,7 +34,8 @@ export function cashNeed({ cfg, equity, dayLossLeftKRW = Infinity, scalp = false
 // AI 계획 → 실제 주문 크기 (손절까지 가도 자본의 riskPerTradePct 만 잃게)
 // scalp: ⚡ 스캘핑이면 atrPct 는 5분봉 ATR, 손절 폭은 SCALP.stopMin~stopMax 안
 // held: 이미 들고 있는 금액 (🚩·➕ 더 사기). 찔끔 바닥은 들고 있는 것과 합쳐서 봄
-export function sizePlan({ price, plan, atrPct, cfg, equity, cash, guardMult = 1, dayLossLeftKRW = Infinity, scalp = false, held = 0 }) {
+// floorMult: 찔끔 바닥에 곱하는 값 (🔧 v178 🌫 회색 구간 = 0.5 → 바닥도 절반이라 회색 매수가 정말 보통 매수보다 작음 · 기본 1)
+export function sizePlan({ price, plan, atrPct, cfg, equity, cash, guardMult = 1, dayLossLeftKRW = Infinity, scalp = false, held = 0, floorMult = 1 }) {
   const rt = roundTripPct(cfg);
   let stopPct = plan.stop_price > 0 && plan.stop_price < price ? (price - plan.stop_price) / price * 100 : 1.5 * atrPct;
   stopPct = scalp ? clamp(stopPct || SCALP.stopMax, SCALP.stopMin, SCALP.stopMax) : clamp(stopPct, Math.max(0.6, atrPct || 0), 5);
@@ -49,7 +50,8 @@ export function sizePlan({ price, plan, atrPct, cfg, equity, cash, guardMult = 1
   //  정해지므로, 이렇게 올려도 손절 때 손실은 한 번 한도의 절반 이하. 막아야 할 거래는 크기 말고 위험 코드로 막음
   // 🚀 guardMult 는 태오가 ×1 넘게 권하고 승우가 받아들였을 때만 1.2까지 (그때 한 번 손실 한도·한 종목 한도도 같은 비율로 넘음)
   const rawK = clamp((plan.size_pct || 100) / 100, 0.25, 1) * clamp(guardMult, 0, 1.2);
-  const floorK = clamp((cfg.minSizePct ?? 50) / 100, 0, 1);
+  const fm = Number.isFinite(+floorMult) ? clamp(+floorMult, 0, 1) : 1;
+  const floorK = clamp((cfg.minSizePct ?? 50) / 100, 0, 1) * fm;
   const sizeK = rawK > 0 ? Math.max(rawK, floorK) : 0;
   const krw = Math.floor(Math.min(Math.min(byRisk, byCap) * sizeK, cash * 0.995));
   const out = {
@@ -60,7 +62,7 @@ export function sizePlan({ price, plan, atrPct, cfg, equity, cash, guardMult = 1
   if (krw < MIN_ORDER_KRW) out.reject = `주문 금액 ${krw.toLocaleString()}원이 빗썸 최소 주문(5,000원)보다 작음`;
   // 🚫 현금이 모자라 최소 크기(평소의 minSizePct%)도 못 채우면 찔끔 사지 않음 (작은 포지션도 매도 회의 비용은 같음)
   else if (sizeK > 0) {
-    const floor = floorKRW({ cfg, equity, stopPct, dayLossLeftKRW });
+    const floor = floorKRW({ cfg, equity, stopPct, dayLossLeftKRW }) * fm;
     if (cash * 0.995 + held < floor) out.reject = `현금 ${Math.floor(cash).toLocaleString()}원으로는 최소 크기 ${Math.ceil(floor - held).toLocaleString()}원(평소의 ${Math.round(floorK * 100)}%)을 못 채워 사지 않음 (찔끔 매수 방지)`;
   }
   return out;

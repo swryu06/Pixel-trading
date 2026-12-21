@@ -8,7 +8,7 @@
 //   회의는 그대로 열려 점수판 줄이 계속 쌓임 (= 기록만 회의 · 그 칸을 다시 검사) · 보유 감시·손절·매도·보유 코인 알림은 그대로
 //   대표님 근무 시간(schedule.js · 매매 시간 제한 없음)과 따로 · 그 위에 더하는 쉼 (근무 시간을 늘리거나 바꾸지 않음)
 //  다시 열기: 증명이 한 번이라도 풀림 · 또는 쉰 뒤 새 날짜 3일↑ 그 칸 평균 ≥ 0 이 2번 연속 / 그림자: 계산·기록만 / 끔: 기록도 안 함
-import { load, save, storeIssue } from './store.js';
+import { load, save, storeIssue, isEvidenceTeam } from './store.js';
 import { preds, trades as jTrades } from './journal.js';
 import { tCrit, clusterRows } from './numbers.js';
 import { dayT, kstDay, dayAdd, BAR, sgn } from './scorebar.js';
@@ -28,7 +28,7 @@ export const blockLab = b => `${b * HOUR.w}~${(b + 1) * HOUR.w}시`; // '0~3시'
 export const hourCrit = B => Math.max(HOUR.tMin, (B >= 2 ? tCrit(HOUR.p / HOUR.n, B - 1) : null) ?? 99);
 
 // 줄 모으기 (순수): 점수판 기준 넘은 후보 + 실제 거래 → [{ t, m, w }] 시각 순 · AI 직원이 안 본 줄(ai0 · 회의가 못 사는 줄)은 뺌
-const passRow = p => p?.src === 'TEAM' && !p.ai0 && fin(p.total) && fin(p.need) && p.total >= p.need;
+const passRow = p => isEvidenceTeam(p) && fin(p.total) && fin(p.need) && p.total >= p.need;
 export function hourRows(list = [], tl = []) {
   const out = [];
   for (const p of list || []) { if (!passRow(p) || !fin(p.xr) || p.expired) continue; const t = Date.parse(p.at); if (fin(t)) out.push({ t, m: p.market, w: clamp(p.xr, HOUR.lo, HOUR.hi) }); }

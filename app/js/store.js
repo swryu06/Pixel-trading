@@ -433,6 +433,9 @@ export const RETENTION = {
 
 // 📊 출처별 몫(quota: { src: 최대 건수 })으로 자르기: 몫이 있는 출처는 최신부터 몫까지, 나머지 출처(TEAM 등)는 max 에서 남은 자리만큼 최신부터. 순서는 그대로
 // 🔟 v175: AI 직원이 안 본 점수판 줄(ai0)은 따로 'TEAM0' 몫
+// 🔧 v178: 증명·학습에 쓰는 점수판 줄 = AI 직원이 본 줄만 (ai0 · 코드 점수만 · 회의·매수 못 하는 줄은 빼서 증명과 실제 매수가 같은 후보를 보게)
+//  ai0 를 일부러 쓰는 곳: 🌏 김프(회의 전 코드가 10개 후보 전부에 씀 · 점수와 무관) · 🔎 비슷한 장면(결과만 · 점수와 무관) · 🔧 민재 코드(10개 후보 전부 채점)
+export const isEvidenceTeam = p => p?.src === 'TEAM' && !p.ai0;
 export const srcKey = r => (r?.src === 'TEAM' && r.ai0 ? 'TEAM0' : r?.src);
 export function capBySource(arr, quota, max) {
   const n = {}, keep = new Array(arr.length);

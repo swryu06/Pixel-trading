@@ -8,7 +8,7 @@
 //  ⑤ calibrate: 문턱 위 후보에서 확실히 갈린 끝 구간·조합만 규칙으로 (고정 · 다시 맞추기 전엔 안 바뀜) · 폰 저장 'numCal'
 //     숫자가 많아(약 100번 시험) 우연을 거르려고 t 3 이상 · 2구간 숫자는 규칙 하나만 (두 쪽이 늘 같이 맞는 짝이 안 생기게)
 //  ⑥ 🧮 숫자 재검사 카드 (기록 탭)
-import { load, save } from './store.js';
+import { load, save, isEvidenceTeam } from './store.js';
 import { preds, STRONG } from './journal.js';
 import { nameOf } from './names.js';
 
@@ -309,7 +309,7 @@ export const nbOf = p => (fin(p?.needBase) ? p.needBase : fin(p?.need) ? p.need 
 export function replayStats(list = [], opts = {}) {
   const K = { ...REPLAY, ...opts }, rows = [];
   for (const p of list || []) {
-    if (p?.src !== 'TEAM' || !fin(p.xr) || p.expired || !fin(p.total) || nbOf(p) == null) continue;
+    if (!isEvidenceTeam(p) || !fin(p.xr) || p.expired || !fin(p.total) || nbOf(p) == null) continue; // 🔧 v178: ai0 뺌
     const t = Date.parse(p.at); if (!fin(t)) continue;
     rows.push({ t, m: p.market, d: p.total - nbOf(p), y: p.xr, w: clamp(p.xr, K.lo, K.hi), x: rowNums(p) });
   }

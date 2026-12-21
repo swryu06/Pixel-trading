@@ -90,10 +90,13 @@ export const methods = {
   feeMinFor(pick) { try { return F.feeMin(this.cfg, pick?.ticker?.value24hKRW); } catch { return F.FL.base; } },
   // ✖ 매수 직전 조합 크기 배수
   //  baseG = 점수대 크기 몫(scoreCut) · risk = 다른 위험 줄이기가 걸림 (그땐 ×1)
+  //  🔧 v178: 🛑 브레이크(실제 기준 > 기본 기준) · ⭐ 가산점 꺼짐이면 ×1
   comboFor(res, sb, probe, held, baseG, risk = false) {
     try {
       const needBase = fin(res?.needBase) ? res.needBase : null;
-      return C.comboX(this.cfg, { regime: res?.regime, total: sb?.total, needBase, baseG, probe: !!probe, held: !!held, risk: !!risk, nToday: C.todayX(jTrades(), this.st.positions) });
+      const brake = +res?.bar?.add > 0 || (fin(res?.need) && needBase != null && res.need > needBase + 1e-9);
+      let starOff = false; try { starOff = typeof this.starOn === 'function' && !this.starOn(); } catch { starOff = true; }
+      return C.comboX(this.cfg, { regime: res?.regime, total: sb?.total, needBase, baseG, probe: !!probe, held: !!held, risk: !!risk, brake, starOff, nToday: C.todayX(jTrades(), this.st.positions) });
     } catch { return null; }
   },
 };

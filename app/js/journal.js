@@ -1,5 +1,5 @@
 // 거래 일지 · 예측 채점 · 교훈 메모리
-import { load, save, append } from './store.js';
+import { load, save, append, isEvidenceTeam } from './store.js';
 import { exitWalk, exitWhy, exitStyles } from './analog.js';
 import { ghosts, addGhost, PROT_GHOST } from './autopsy.js';
 import { simTrade } from './backtest.js';
@@ -519,7 +519,7 @@ export function zenWhy(cfg, list = preds(), ts = null) {
 export function zenCard(cfg, last = 60) {
   const done = p => p.ret != null && !p.expired;
   const z = preds().filter(p => p.src === 'ZEN' && done(p)).slice(-last);
-  const team = preds().filter(p => p.src === 'TEAM' && done(p)).slice(-last * 5);
+  const team = preds().filter(p => isEvidenceTeam(p) && done(p)).slice(-last * 5);
   const rt = (cfg.feePct + cfg.slippagePct) * 2;
   const row = a => ({ n: a.length, avg: a.length ? +(a.reduce((s, p) => s + p.ret, 0) / a.length).toFixed(2) : null,
     up: a.length ? Math.round(a.filter(p => p.ret > rt).length / a.length * 100) : null });
@@ -546,12 +546,12 @@ export const STRONG = { margin: 1.5, confRelief: 5, minN: 15, xrN: 30 };
 const nbJ = p => (Number.isFinite(p?.needBase) ? p.needBase : p?.need);
 export function scoreBands(cfg, last = 600, list = preds()) {
   list = list.map(p => (p?.src === 'TEAM' && Number.isFinite(p.needBase) && p.needBase !== p.need ? { ...p, need: nbJ(p) } : p));
-  const ps = list.filter(p => p.src === 'TEAM' && Number.isFinite(p.total) && Number.isFinite(p.need) && p.ret != null && !p.expired).slice(-last);
+  const ps = list.filter(p => isEvidenceTeam(p) && Number.isFinite(p.total) && Number.isFinite(p.need) && p.ret != null && !p.expired).slice(-last); // 🔧 v178: ai0 뺌 (⭐ 끄기 · 점수대)
   const rt = (cfg.feePct + cfg.slippagePct) * 2;
   const row = a => ({ n: a.length, avg: a.length ? +(a.reduce((s, p) => s + p.ret, 0) / a.length).toFixed(2) : null, up: a.length ? Math.round(a.filter(p => p.ret > rt).length / a.length * 100) : null });
   const isPass = p => p.total >= p.need && p.total < p.need + STRONG.margin, isStrong = p => p.total >= p.need + STRONG.margin;
   const b = { weak: row(ps.filter(p => p.total < p.need)), pass: row(ps.filter(isPass)), strong: row(ps.filter(isStrong)) };
-  const xp = list.filter(p => p.src === 'TEAM' && Number.isFinite(p.total) && Number.isFinite(p.need) && Number.isFinite(p.xr)).slice(-last);
+  const xp = list.filter(p => isEvidenceTeam(p) && Number.isFinite(p.total) && Number.isFinite(p.need) && Number.isFinite(p.xr)).slice(-last);
   const xrow = a => ({ n: a.length, avg: a.length ? +(a.reduce((s, p) => s + p.xr, 0) / a.length).toFixed(2) : null });
   const xb = { pass: xrow(xp.filter(isPass)), strong: xrow(xp.filter(isStrong)) }, useX = xb.strong.n >= STRONG.xrN;
   const s = useX ? xb.strong : b.strong, ps0 = useX ? xb.pass : b.pass, base = ps0.n >= STRONG.minN ? ps0.avg : 0;

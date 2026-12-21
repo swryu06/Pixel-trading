@@ -12,7 +12,7 @@
 //  증명 방식은 v169 scorebar.js 와 같음: 같은 코인 60분 안은 첫 번만 · 닫힌 날만 · 날마다 한 번 · 이미 센 날은 다시 안 읽음(high-water)
 //   · 날짜 평균의 t · 한쪽 기준 t = max(2, t(p 0.003, 날짜−1)) · 2번 연속 확인 → 켬 · 켠 뒤 새 날짜(최근 20일)로 나빠지면 2번 연속 → 끔
 //  켜고 끌 때마다 시완이 한 줄로 알림 (⚙ 그림자면 기록 줄만)
-import { load, save, storeIssue } from './store.js';
+import { load, save, storeIssue, isEvidenceTeam } from './store.js';
 import { preds, drainXn } from './journal.js';
 import { clusterRows } from './numbers.js';
 import { dayT, pairOf, barCrit, kstDay, dayAdd, teamByDay, BAR } from './scorebar.js';
@@ -116,7 +116,7 @@ export function lowCell(p) {
 export function summarizeLow(rows = []) {
   const xs = [];
   for (const p of rows || []) {
-    if (p?.src !== 'TEAM' || !fin(p.xr) || p.expired || !fin(p.total)) continue;
+    if (!isEvidenceTeam(p) || !fin(p.xr) || p.expired || !fin(p.total)) continue; // 🔧 v178: ai0(회의가 못 사는 줄 · lrOk 도 안 씀)는 빼서 증명 = 실제로 살 수 있는 후보
     const t = Date.parse(p.at); if (!fin(t)) continue;
     xs.push({ t, m: p.market, p });
   }

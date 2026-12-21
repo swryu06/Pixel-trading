@@ -4,7 +4,7 @@
 //  점수판(TEAM) 줄마다 남는 몫(net = 시완 계획 목표 tp − 왕복 비용 rt)과 규모(v24 · 억원)로 칸을 만듦:
 //   문턱 후보 th (0.15 · 0.2 · 0.25 · 0.3 · 0.4) 마다 '0.1 ≤ net < th'(막힐 줄) · 'net ≥ th'(남는 줄)
 //  올리기 (올리기만 · 0.1 아래로는 절대 안 감): 막힐 줄이 + 아님이 증명 (8일↑ · 20묶음↑ · 날짜 평균 < 0 · t ≤ −기준 · 앞뒤 절반 모두 −)
-//   + 남는 줄이 같은 날 막힐 줄보다 나쁘지 않음 → 그런 th 중 가장 작은 것 · 2번 연속이면 그 문턱으로
+//   + 남는 줄이 같은 날 막힐 줄보다 확실히 나음 (🔧 v178: 날짜 짝 t ≥ 기준) → 그런 th 중 가장 작은 것 · 2번 연속이면 그 문턱으로
 //  되돌리기 (빨리 닫기): 올린 뒤 새 날짜(최근 20일) 8일↑에서 막은 칸(0.1~문턱)이 + 면 2번 연속 → 0.1 로
 //  ※ 회의 전 코드 점검(preVeto)은 늘 0.1 그대로 (막은 칸 후보도 회의·점수판에 남아 계속 채점 → 되돌릴 증거가 끊기지 않음) · 매수 직전만 배운 문턱
 import { load, save } from './store.js';
@@ -43,8 +43,9 @@ export function tierTest(days, T, from = null) {
     const enough = B.B >= FL.minDays && B.n >= FL.minN, crit = rnd(flCrit(B.B), 2);
     const [h1, h2] = halves(B);
     const neg = enough && B.mean < 0 && B.t != null && B.t <= -crit && h1 < 0 && h2 < 0; // 앞뒤 절반 모두 −
-    const notWorse = A.n > 0 && (vs.B >= 2 ? vs.mean >= 0 : A.mean != null && A.mean >= B.mean);
-    rows.push({ th: t, B: pk(B), A: pk(A), vs: vs.mean, vsB: vs.B, crit, ok: neg && notWorse });
+    // 🔧 v178: 남는 줄이 같은 날 막힐 줄보다 확실히 나아야 함 (날짜 짝 8일↑ · 평균 > 0 · t ≥ 기준) → 시장 전체가 지는 날들(둘 다 손해)엔 문턱이 안 오름 (비용 효과만 봄)
+    const critV = rnd(barCrit(vs.B), 2), notWorse = A.n > 0 && vs.B >= FL.minDays && vs.mean > 0 && vs.t != null && vs.t >= critV;
+    rows.push({ th: t, B: pk(B), A: pk(A), vs: vs.mean, vsB: vs.B, vsT: vs.t, crit, critV, ok: neg && notWorse });
     if (th == null && neg && notWorse) th = t;
   }
   return { th, rows };

@@ -199,7 +199,7 @@ test('🌫 (C) 증명 = 8일↑·20묶음↑·평균 +·t ≥ 기준 · 2번 연
   const d11 = grayDays(11, 0.3);
   ({ s, change } = SB.grayStep(s, d11, 'neutral', now));
   assert.equal(change.kind, 'gopen'); assert.equal(s.open, true);
-  assert.match(SB.changeText(change), /^🌫 중립 회색 구간\(기준 −0\.3~기준\) 열림: 샀다면 11일간 \+0\.29% .*크기 ×0\.5 \(⭐ 미만 점수 크기 ×0\.5와 겹치면 ×0\.25\)$/);
+  assert.match(SB.changeText(change), /^🌫 중립 회색 구간\(기준 −0\.3~기준\) 열림: 샀다면 11일간 \+0\.29% .*크기는 보통 통과 매수의 절반 \(회색 ×0\.5 × ⭐ 미만 ×0\.5 = 평소의 ×0\.25 · 찔끔 바닥도 절반\)$/);
   assert.match(SB.changeText({ ...change, mode: 'shadow' }), /증명됨: .*→ 그림자: 회의엔 안 넣음$/); assert.doesNotMatch(SB.changeText({ ...change, mode: 'shadow' }), /회의에 넣고/);
   // 손해 날이 붙어 증명이 풀리면 바로 닫힘
   const bad = [...d11, ...grayDays(14, -0.6).slice(11)];
@@ -237,7 +237,7 @@ test('🌫 (C) 회의: 열린 분위기면 회색 후보를 심사하고 gray:1 
   // 엔진: 회색 후보는 크기 ×0.5 · 점수판 줄 gz · 작전에도 전달
   const E = read('js/engine.js');
   assert.match(E, /if \(res\.gray\) \{ mult \*= SB\.GRAY\.size;/);
-  assert.match(E, /\.\.\.\(gzOn && SB\.inGray\(b\.total, need\) \? \{ gz: 1 \} : \{\}\)/);
+  assert.match(E, /\.\.\.\(gzOn && !b\.ai0 && SB\.inGray\(b\.total, need\) \? \{ gz: 1 \} : \{\}\)/);
   assert.match(E, /\.\.\.\(w\.gray \? \{ gray: 1 \} : \{\}\)/);
   assert.match(E, /gray: \(\(\) => \{ try \{ return SB\.grayOf\(this\.cfg\); \}/);
   const html = SB.barCard([], { grayZone: 'auto' }, Date.now());
@@ -376,7 +376,7 @@ test('🧭 (E) 점수판 시완 장면 무게(KW): 증명 전엔 가점만 0 · 
 });
 
 // ── 화면 · 버전 ──────────────────────────────────────────────────────────────
-test('📦 v171: ⚙ 회색 구간·같은 몰림 · 📸 줄 · 📋 장치 · 서비스 워커 pt-v175 · README', async () => {
+test('📦 v171: ⚙ 회색 구간·같은 몰림 · 📸 줄 · 📋 장치 · 서비스 워커 pt-v178 · README', async () => {
   const H = read('index.html'), M = read('js/main.js');
   assert.match(H, /<select name="grayZone"><option value="auto">/); assert.match(H, /<select name="burstOnce"><option value="true">/);
   assert.match(M, /c\.grayZone = GRAY_MODES\.includes\(v\) \? v : 'auto'/); assert.match(M, /c\.burstOnce = f\.elements\.burstOnce\.value !== 'false'/);
@@ -385,6 +385,6 @@ test('📦 v171: ⚙ 회색 구간·같은 몰림 · 📸 줄 · 📋 장치 · 
   for (const id of ['grayzone', 'burst', 'scenegate']) { const x = rows.find(r => r.at(-1) === id); assert.ok(x && x[1] && !/undefined|NaN|못 읽음/.test(x.join(' ')), id); }
   const { JOBS } = await import('../../app/js/jobs.js');
   assert.ok(JOBS.VIBE.devices.includes('grayzone')); assert.ok(JOBS.NEUT.devices.includes('scenegate')); assert.ok(JOBS.DIANA.devices.includes('burst'));
-  assert.match(read('sw.js'), /^const V = 'pt-v175';$/m);
+  assert.match(read('sw.js'), /^const V = 'pt-v178';$/m);
   assert.match(read('README.md'), /^## 🧭 v171 /m);
 });

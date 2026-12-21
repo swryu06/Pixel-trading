@@ -124,6 +124,7 @@ export class LLM {
     let output_config = { effort };
     if (schema) output_config.format = { type: 'json_schema', schema };
     let res, usd = 0, outUSD = 0; const tok = {}; const sources = []; const searchErrors = [];
+    try { // 🔧 v178: 이어 받기(웹 검색 pause_turn) 중 뒤 요청이 실패해도 앞에서 이미 쓴 돈은 비용·하루 한도에 셈
     for (let i = 0; i < 5; i++) {
       const req = () => this.client.beta.messages.create({
         model, max_tokens: maxTokens, system, messages, output_config,
@@ -157,14 +158,20 @@ export class LLM {
       if (res.stop_reason !== 'pause_turn') break;
       messages.push({ role: 'assistant', content: res.content }); // 웹 검색이 길어지면 이어서
     }
+    } catch (e) {
+      if (usd > 0) { try { tok.outUSD = outUSD; this.onCost(usd, tok, who || '기타'); } catch { /* 비용 기록 실패는 원래 오류를 가리지 않음 */ } }
+      if (usd > 0 && e && typeof e === 'object') try { e.usd = usd; } catch { /* 읽기 전용 오류 */ } // 부른 쪽(🗣 대화 한도)이 쓴 돈을 셈
+      throw e;
+    }
     tok.outUSD = outUSD; // 출력(생각 포함) 값: 어디서 돈이 나가는지 보기용
     this.onCost(usd, tok, who || '기타');
     this.lastUsage = tok;
-    if (res.stop_reason === 'refusal') throw new Error('AI가 이 요청을 거절했습니다');
+    const paid = e => Object.assign(e, { usd }); // 🔧 v178: 돈은 이미 씀 (부른 쪽 한도 셈용)
+    if (res.stop_reason === 'refusal') throw paid(new Error('AI가 이 요청을 거절했습니다'));
     const text = res.content.filter(b => b.type === 'text').map(b => b.text).join('').trim();
     if (!schema) return { text, usd, sources, searchErrors };
     try { return { json: JSON.parse(text), text, usd }; }
-    catch { throw new Error('AI 응답을 읽지 못했습니다' + (res.stop_reason === 'max_tokens' ? ' (응답이 잘림)' : '')); }
+    catch { throw paid(new Error('AI 응답을 읽지 못했습니다' + (res.stop_reason === 'max_tokens' ? ' (응답이 잘림)' : ''))); }
   }
 }
 

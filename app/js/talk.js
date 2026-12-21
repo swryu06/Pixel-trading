@@ -16,7 +16,7 @@
 //       · 새 날짜로 2번 연속 (30분마다 같은 자료로 다시 세도 한 번으로 셈)
 //     증명된 것이 깨지면 바로 '만료'(다시 안 씀 · 같은 교훈이 또 나와도 새로 안 만듦)
 //     증명된 것만 도현·승우 지시문에 한 줄씩 (최대 3줄 · t 큰 순) · 강혁·동헌은 절대 안 봄
-import { load, save } from './store.js';
+import { load, save, isEvidenceTeam } from './store.js';
 import { preds, trades } from './journal.js';
 import { CAT, DEBATE_KEYS, rowNums, verifyClaim, clusterRows, REPLAY, ruleKo, tCrit } from './numbers.js';
 import { PRICES, isCreditErr } from './llm.js';
@@ -59,7 +59,7 @@ export function teamForTrade(t, list) {
   if (!fin(o)) return null;
   let best = null;
   for (const p of list) {
-    if (p?.src !== 'TEAM' || p.market !== t.market) continue;
+    if (!isEvidenceTeam(p) || p.market !== t.market) continue;
     const a = Date.parse(p.at);
     if (!fin(a) || a > o + 5 * 60e3 || o - a > TALK.lossMin * 60e3) continue;
     if (!best || a > Date.parse(best.at)) best = p;
@@ -69,7 +69,7 @@ export function teamForTrade(t, list) {
 // 놓친 급등 → 그때 본 회의 점수판 줄 (surgediag 과 같은 창: t0 − 10분 ~ t1 + 5분 · 처음 것)
 export function teamForSurge(e, list) {
   const W0 = e.t0 - 10 * 60e3, W1 = e.t1 + 5 * 60e3;
-  return list.filter(p => p?.src === 'TEAM' && p.market === e.m && Date.parse(p.at) >= W0 && Date.parse(p.at) <= W1).sort((a, b) => Date.parse(a.at) - Date.parse(b.at))[0] || null;
+  return list.filter(p => isEvidenceTeam(p) && p.market === e.m && Date.parse(p.at) >= W0 && Date.parse(p.at) <= W1).sort((a, b) => Date.parse(a.at) - Date.parse(b.at))[0] || null;
 }
 // 새 경우 (오래된 것부터): since 뒤 · 아직 안 한 것 · 손실 거래(수동·계좌에 없음 제외) · 놓친 급등(회의가 거름 + 그때 샀다면 +)
 export function talkCases(st, { tr = trades(), sl = surgeLog(), pl = preds(), now = Date.now() } = {}) {
@@ -168,7 +168,7 @@ export const lessonKo = r => `${ruleKo(r)} → ${EFFECT_KO[r.effect]}`;
 export function talkPoints(list = preds()) {
   const rows = [];
   for (const p of list || []) {
-    if (p?.src !== 'TEAM' || !fin(p.xr) || p.expired) continue;
+    if (!isEvidenceTeam(p) || !fin(p.xr) || p.expired) continue; // 🔧 v178: ai0 뺌
     const t = Date.parse(p.at); if (!fin(t)) continue;
     rows.push({ t, m: p.market, x: rowNums(p), w: clamp(p.xr, REPLAY.lo, REPLAY.hi) });
   }
@@ -305,7 +305,11 @@ export const methods = {
       save(TALK_KEY, st); // 먼저 '한 것'으로 적음 (실패해도 같은 경우를 다시 안 부름)
       let r;
       try { r = await runTalk(this.llm, c, { ls: st.lessons, usdKrw: this.cfg.usdKrw, now }); }
-      catch (e) { if (isCreditErr(e)) this.creditOut?.(); return skip(`AI 오류: ${String(e?.message || e).slice(0, 60)}`); }
+      catch (e) {
+        if (isCreditErr(e)) this.creditOut?.();
+        if (Number.isFinite(e?.usd) && e.usd > 0) { st.n = (st.n || 0) + 1; st.krw = +((st.krw || 0) + e.usd * (this.cfg.usdKrw || 1400)).toFixed(2); } // 🔧 v178: AI 는 불렀는데 답을 못 읽음 → 하루 횟수·원 한도에 셈
+        return skip(`AI 오류: ${String(e?.message || e).slice(0, 60)}`);
+      }
       st.lessons = r.ls;
       if (r.res.kind !== 'skip') { st.n = (st.n || 0) + 1; st.krw = +((st.krw || 0) + (r.krw || 0)).toFixed(2); }
       st.log = [{ at: now, src: c.kind, name: c.name, pct: c.pct, lines: r.lines, res: { kind: r.res.kind, why: r.res.why, sig: r.res.l ? lessonKo(r.res.l.rule) : undefined } }, ...(st.log || [])].slice(0, TALK.log);

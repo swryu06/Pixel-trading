@@ -14,7 +14,7 @@
 //     부검·수수료·호가·추격 대기)로 '🔍 구조' 유형으로 삼 · 1시간 2번까지 · 🤖 오토 모드 매수 횟수·고른 코인 그대로 ·
 //     보유·결재 대기·대기 작전 코인 · 🔍 다인이 '사기'가 아니라고 본 줄은 안 삼
 //     되돌리기: 최근 14일 실전 줄 날짜 평균 < 0 이고 t ≤ −1 → 그림자로 (새 버전 rv · 규칙도 지금 기록으로 다시)
-import { load, save } from './store.js';
+import { load, save, isEvidenceTeam } from './store.js';
 import { preds, trades, entryOff, recordPrediction } from './journal.js';
 import { rowNums, applyRules, numStats, calibrate, ruleKo, clusterRows, REPLAY, CAL, nbOf } from './numbers.js';
 import { ruleStr, kstDay, tCrit, PROOF, krwPerPct } from './inspect.js';
@@ -52,7 +52,7 @@ const below = p => fin(p?.total) && nbOf(p) != null && p.total < nbOf(p);
 // 문턱 아래 · 채점된(xr) 점수판 줄 묶음 수 (가볍게: 규칙 맞추기 전 매 회의 확인용)
 export function belowCount(list = []) {
   const rows = [];
-  for (const p of list || []) { if (p?.src !== 'TEAM' || !fin(p.xr) || p.expired || !below(p)) continue; const t = Date.parse(p.at); if (fin(t)) rows.push({ t, m: p.market }); }
+  for (const p of list || []) { if (!isEvidenceTeam(p) || !fin(p.xr) || p.expired || !below(p)) continue; const t = Date.parse(p.at); if (fin(t)) rows.push({ t, m: p.market }); }
   rows.sort((a, b) => a.t - b.t || (a.m < b.m ? -1 : a.m > b.m ? 1 : 0));
   return clusterRows(rows, REPLAY.clusterMin).length;
 }
@@ -102,7 +102,7 @@ export const rescueBuyable = p => !(p?.ip && p.ip.v !== 'B') && p?.sp > 0 && p?.
 export function rescueRows(list = [], rv = null, filt = null, v = 1) {
   const rows = [];
   for (const p of list || []) {
-    if (p?.src !== 'TEAM' || !p.rs || p.rs.v !== v || (rv != null && p.rs.rv !== rv) || p.expired || !below(p) || !fin(p.xr)) continue;
+    if (!isEvidenceTeam(p) || !p.rs || p.rs.v !== v || (rv != null && p.rs.rv !== rv) || p.expired || !below(p) || !fin(p.xr)) continue;
     const t = Date.parse(p.at); if (!fin(t) || (filt && !filt(p))) continue;
     rows.push({ t, m: p.market, p, y: p.xr, w: clamp(p.xr, REPLAY.lo, REPLAY.hi) });
   }
