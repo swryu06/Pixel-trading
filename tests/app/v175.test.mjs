@@ -391,7 +391,7 @@ test('🔟 AI 직원은 기준에 닿을 수 있는 후보만: 후보 10개여�
   assert.match(String(a10.r.notes?.['KRW-P9'] || ''), /AI 직원 후보 밖/);
   // 엔진: 점수판 기록(TEAM)은 ai0 줄도 남김 (BUY 판정은 아님) · 구조 매수 안 함
   const eng = read('app/js/engine.js'), rsc = read('app/js/rescue.js');
-  assert.match(eng, /verdict: b\.total >= need && !b\.ai0 \? 'BUY'/); assert.match(eng, /\.\.\.\(b\.ai0 \? \{ ai0: 1 \} : \{\}\)/);
+  assert.match(eng, /verdict: tt >= need && !b\.ai0 \? 'BUY'/); assert.match(eng, /\.\.\.\(b\.ai0 \? \{ ai0: 1 \} : \{\}\)/);
   assert.match(rsc, /if \(x\.ai0\) return/);
   // 코드 점검이 없으면(⚙ preCheck 끔) AI 직원은 앞 5개만 · 코드·점수판은 10개
   assert.equal(AI_PICKS, 5);

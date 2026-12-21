@@ -498,8 +498,8 @@ test('엔진 연결 (소스): 실제 기준 needOf · 점수판 줄에 need·nee
   const E = read('js/engine.js'), AG = read('js/agents.js');
   assert.ok(!/scoreNeed\(res\.regime\)\s*\+|>= scoreNeed\(res\.regime\)|needS = scoreNeed|- scoreNeed\(res\.regime\)/.test(E), '실제 기준은 needOf');
   assert.match(E, /const need = needOf\(res\), needBase = scoreNeed\(res\.regime\);/);
-  assert.match(E, /total: b\.total, need, needBase, \.\.\.\(b\.market === topM \? \{ fb: fbOf\(b\.total\) \} : \{\}\), src: 'TEAM'/);
-  assert.match(E, /b\.total <= -needBase \? 'AVOID'/);
+  assert.match(E, /total: tt, need, needBase, \.\.\.\(b\.market === topM \? \{ fb: fbOf\(tt\) \} : \{\}\), src: 'TEAM'/);
+  assert.match(E, /tt <= -needBase \? 'AVOID'/);
   assert.equal((E.match(/\.\.\.\(Number\.isFinite\(w\.need\) \? \{ need: w\.need \} : \{\}\)/g) || []).length, 2);
   assert.match(E, /regime: r\.regime, \.\.\.\(Number\.isFinite\(r\.need\) \? \{ need: r\.need \} : \{\}\), decision: 'BUY', strong: true, forceProbe: true/);
   assert.match(E, /bar: this\.barOf\(\),/); assert.match(E, /this\.barTick\(\); \/\/ 📏/);

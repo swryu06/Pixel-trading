@@ -440,7 +440,7 @@ test('🔍 회의·매매로 안 던짐: 망가진 저장값·후보·화면 · 
   assert.equal(await R.methods.rescueStep.call({ cfg: { rescueBuy: 'auto', style: 'scalp' }, rsNow: { rows: [{ m: 'KRW-A', rs: { v: 1, rv: 1 } }] }, st: null, ui: {} }, {}, null), null);
   const src = read('js/engine.js');
   assert.match(src, /const recTeam = this\.rescueRec\?\.\(res, snap\) \|\| J\.recordPrediction;/);
-  assert.match(src, /for \(const b of res\.board\.filter\(x => !x\.pre\)\) recTeam\(\{ at, market: b\.market/);
+  assert.match(src, /for \(const b of res\.board\.filter\(x => !x\.pre\)\) \{ const tt = [^;]+; recTeam\(\{ at, market: b\.market/);
   assert.match(src, /await this\.buyStep\(res, meet, tp\);\n\s+try \{ await this\.rescueStep\?\.\(res, snap\); \} catch/);
   assert.match(read('js/engine-shadow.js'), /'rescue'/, '회의 가격 대기 작전으로 안 바꿈');
   assert.ok(read('sw.js').includes("'js/rescue.js'"));

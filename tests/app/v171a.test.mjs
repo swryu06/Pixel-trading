@@ -237,7 +237,7 @@ test('🌫 (C) 회의: 열린 분위기면 회색 후보를 심사하고 gray:1 
   // 엔진: 회색 후보는 크기 ×0.5 · 점수판 줄 gz · 작전에도 전달
   const E = read('js/engine.js');
   assert.match(E, /if \(res\.gray\) \{ mult \*= SB\.GRAY\.size;/);
-  assert.match(E, /\.\.\.\(gzOn && !b\.ai0 && SB\.inGray\(b\.total, need\) \? \{ gz: 1 \} : \{\}\)/);
+  assert.match(E, /\.\.\.\(gzOn && !b\.ai0 && SB\.inGray\(tt, need\) \? \{ gz: 1 \} : \{\}\)/);
   assert.match(E, /\.\.\.\(w\.gray \? \{ gray: 1 \} : \{\}\)/);
   assert.match(E, /gray: \(\(\) => \{ try \{ return SB\.grayOf\(this\.cfg\); \}/);
   const html = SB.barCard([], { grayZone: 'auto' }, Date.now());
@@ -317,7 +317,7 @@ test('🔁 (D) 회의 점수판: 재윤 +1 · 하준 +1.5 가 같은 몰림이�
   assert.equal(a0.total >= 2 && a.total < 2, true, '예전 합계면 기준(위험 회피 2점)을 넘던 후보가 한 번만 세면 안 넘음');
   // 점수판 기록: v171 표시 sv · 바뀐 줄만 t0
   const E = read('js/engine.js');
-  assert.match(E, /\.\.\.\(b\.sv === 171 \? \{ sv: 171 \} : \{\}\), \.\.\.\(Number\.isFinite\(b\.t0\) && b\.t0 !== b\.total \? \{ t0: b\.t0 \} : \{\}\)/);
+  assert.match(E, /\.\.\.\(b\.sv === 171 \? \{ sv: 171 \} : \{\}\), \.\.\.\(Number\.isFinite\(b\.t0\) && b\.t0 !== tt \? \{ t0: b\.t0 \} : \{\}\)/);
   assert.deepEqual(SB.burstKit({ burstOnce: false }, []), ['⚙ 끔', '예전 합계 (중복 그대로)']);
   assert.deepEqual(SB.burstKit({}, [{ src: 'TEAM', sv: 171, total: 1, t0: 2 }, { src: 'TEAM', sv: 171, total: 1 }]), ['✓ 켬', '최근 2줄 중 1줄 중복 뺌 (평균 −1점)']);
 });

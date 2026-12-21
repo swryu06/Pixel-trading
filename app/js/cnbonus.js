@@ -6,7 +6,7 @@
 //  증명 (📋 v176 더 사게 하는 장치 · riskCrit(날짜, barCrit, 1) · 열린 동안은 연 때 K):
 //   근거 = cbn 줄 (AI 직원이 본 TEAM 줄 · 닫힌 날짜 · 같은 코인 60분 안은 한 번) 의 날짜별 평균 xr (규칙대로 팔았으면 · 비용 뺌)
 //   8일↑ · 묶음 20개↑ · 평균 > 0 · 날짜 t ≥ 기준 · 가점 줄 승률 ≥ 같은 날들 지금 기준 통과 줄 승률 · 새 날짜로 2번 연속
-//  열리면 (⚙ 자동): 합계 +0.3 (회의 기록엔 원래 합계 · cbA:1) · 처음 5일은 가점으로 산 것 크기 ×0.5 (찔끔 바닥도 ×0.5) → 평균 + 면 보통 · 아니면 닫음
+//  열리면 (⚙ 자동): 합계 +0.3 (점수판 기록 total·판정·gz 는 원래 합계 · cbA:1 · tB 가점 합계) · 처음 5일은 가점으로 산 것 크기 ×0.5 (찔끔 바닥도 ×0.5) → 평균 + 면 보통 · 아니면 닫음
 //   20일 안 시험 기간(probFail)에 걸리면 닫음 · 증명이 풀려도 닫음 · 닫으면 그 뒤 날짜로만 다시 (cut)
 //  한 길만: 🎯 관문 · 🏆 토너먼트 · 🌫 열린 회색 구간이 들인 후보엔 가점 안 씀 · ✖ ×1.5 · 대기 작전 없음
 import { load, save, storeIssue, isEvidenceTeam } from './store.js';
@@ -112,8 +112,8 @@ export function cnbStep(s0, recs, now = Date.now(), mode = 'auto') {
     s.up = T.ok ? Math.min(CNB.looks, (s.up || 0) + 1) : 0;
     if (s.up >= CNB.looks) change = { kind: 'open', D: T.D, B: T.B, n: T.n, m: T.mean, t: T.t, crit: T.crit, win: T.win, winB: T.winB };
   } else {
-    const after = (recs || []).filter(x => goodRec(x) && (!s.from || x.d > s.from)).sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
-    const A = cnbProof(after, null, s.k ?? null), W = cnbProof(after.slice(0, FAM.probMax), null, s.k ?? null); // 📋 v176 시험 기간 창: 연 뒤 처음 20일
+    const after = (recs || []).filter(x => goodRec(x) && (!s.from || x.d > s.from) && Array.isArray(x.r.a) && x.r.a[0] > 0).sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
+    const A = cnbProof(after, null, s.k ?? null), W = cnbProof(after.slice(0, FAM.probMax), null, s.k ?? null); // 📋 v176 시험 기간 창: 연 뒤 처음 20일 · 가점 줄이 있던 날만 셈 (조용한 날·🛑 브레이크 날로 닫지 않게)
     s.look.aB = A.D; s.look.aM = A.mean; s.look.pB = W.D; s.look.pM = W.mean;
     if (!T.ok) change = { kind: 'close', why: 'proof', D: T.D, B: T.B, n: T.n, m: T.mean, t: T.t, crit: T.crit, win: T.win, winB: T.winB };
     else if (!s.full && A.D >= CNB.stageDays) change = A.mean != null && A.mean > 0 ? { kind: 'full', D: A.D, n: A.n, m: A.mean } : { kind: 'close', why: 'probation', D: A.D, n: A.n, m: A.mean };
@@ -133,7 +133,7 @@ export const cnbState = () => { try { const s = load(STATE_KEY, null); return s 
 // 엔진 틱 (10분마다): 하루 한 번 날짜 닫기 + 증명 → { added, changes } | null
 export function cnbTick(cfg, now = Date.now(), { list = null } = {}) {
   const mode = cnbMode(cfg), st = cnbState(), today = kstDay(now);
-  if (mode === 'off') { if (st.g?.open || st.g?.up) { st.g = {}; save(STATE_KEY, st); } return null; } // ⚙ 끔 → 열림·증명 지움 (다시 켜면 새로 2번)
+  if (mode === 'off') { if (st.g?.open || st.g?.up) { st.g = st.g?.cut ? { cut: st.g.cut } : {}; save(STATE_KEY, st); } return null; } // ⚙ 끔 → 열림·증명 지움 (다시 켜면 새로 2번 · cut 은 남김)
   if (!list && (storeIssue.bad?.preds || storeIssue.bigHold)) return null; // 🛡 점수판 기록이 깨진 동안은 날짜를 안 닫음
   let changed = false, R = null;
   if (st.g?.open && cnbSync(st.g, mode, st.last || null)) changed = true;
@@ -155,7 +155,7 @@ export function cnbTick(cfg, now = Date.now(), { list = null } = {}) {
 
 // ── 회의 연결 ─────────────────────────────────────────────────────────────
 // 회의 점수판에 가점 붙이기 (순수 · agents.js · 합의 cn·cnK·cnRaw 가 붙은 뒤 · 🎯·🏆 판정 뒤)
-//  g: { mode, live } (엔진 ctx.cnBonus) · brake: 🛑 브레이크 걸림 · skip(b): 다른 길로 이미 들어온 후보 (🎯 'in' · 🏆 'in' · 🌫 열린 회색)
+//  g: { mode, live } (엔진 ctx.cnBonus) · brake: 🛑 브레이크 걸림 · skip(b): 다른 길로 이미 들어온·보류될 후보 (🎯 'in' · 🏆 'in' · 🌫 열린 회색 · 🎯 기대 < 0 · 🏆 안 고름) → cbn 도 안 붙임
 //  그림자: cbn 만 · 실전(live): cbT(원래 합계) · 합계 += 가점 · cbA → 실제로 가점 받은 후보 목록
 export function cnbApply(board, need, g, { brake = false, skip = () => false } = {}) {
   const got = [];
@@ -164,10 +164,10 @@ export function cnbApply(board, need, g, { brake = false, skip = () => false } =
     if (!b || b.ai0 || b.pre) continue;
     const c = fin(b.cn) ? { ev: b.cn, k: b.cnK, raw: !!b.cnRaw } : null;
     if (!cnbWould(b.total, need, c)) continue;
+    let sk = false; try { sk = !!skip(b); } catch { sk = true; }
+    if (sk) continue; // 다른 길로 들어온·보류될 후보: 가점이 새로 들이는 후보가 아님 → 그림자 근거(cbn)에도 안 셈
     b.cbn = 1;
     if (!g.live) continue;
-    let sk = false; try { sk = !!skip(b); } catch { sk = true; }
-    if (sk) continue;
     b.cbT = b.total; b.total = +(b.total + CNB.bonus).toFixed(2); b.cbA = 1; got.push(b);
   }
   return got;

@@ -55,7 +55,9 @@ test('🤝 실전(live): 합계 +0.3 · cbT 원래 합계 · cbA · 다른 길�
   const got = N.cnbApply(b, 2, { mode: 'auto', live: true }, { skip: x => x.evA === 'in' });
   assert.deepEqual(got.map(x => x.market), ['A']);
   assert.equal(b[0].total, 2.27); assert.equal(b[0].cbT, 1.97); assert.equal(b[0].cbA, 1); assert.equal(b[0].cbn, 1);
-  assert.equal(b[1].total, 1.8); assert.equal(b[1].cbn, 1); assert.ok(!b[1].cbA);
+  assert.equal(b[1].total, 1.8); assert.ok(!b[1].cbn, '다른 길로 들어온 후보: 그림자 근거(cbn)에도 안 셈'); assert.ok(!b[1].cbA);
+  // 그림자에서도 skip 을 봄 (열린 회색 구간이 산 후보 등은 가점 근거가 아님)
+  const sh = [{ market: 'A', total: 1.8, ...strong }]; N.cnbApply(sh, 2, { mode: 'shadow', live: false }, { skip: () => true }); assert.ok(!sh[0].cbn);
   // skip 이 터지면 안 씀 (예전 그대로)
   const c = [{ market: 'A', total: 1.97, ...strong }]; N.cnbApply(c, 2, { mode: 'auto', live: true }, { skip: () => { throw new Error('x'); } }); assert.equal(c[0].total, 1.97);
   // 📏 계산 보기
@@ -155,6 +157,18 @@ test('🤝 시험 기간: 처음 5일 크기 ×0.5 (찔끔 바닥도) → 평균
   const up = replay(after(0.6, 3)); assert.equal(up.s.full, true, '켠 뒤 평균 + → 보통 크기');
   const st = { ...r.s }; const dn = N.cnbStep(st, after(-1.5, 9), Date.parse('2026-12-02T00:00:00Z'));
   assert.equal(dn.change?.kind, 'close'); assert.equal(dn.s.open, false); assert.equal(dn.s.cut, dN(30));
+});
+test('🤝 🔧 시험 기간: 가점 줄이 없는 날(조용한 날·🛑 브레이크 날)은 안 셈 → 증거 없이 닫지 않음', () => {
+  const all = worldRecs(25, 0.6, 3), r0 = replay(all), good = all.slice(0, r0.first), r = replay(good); assert.equal(r.s.open, true); assert.equal(r.s.full, false);
+  let recs = good, s = r.s;
+  for (let k = good.length; k < good.length + 7; k++) { recs = [...recs, { d: dN(k), r: { a: [0, 0, 0, 0], b: [4, 0, 1, 2] } }]; const x = N.cnbStep(s, recs, Date.parse(dN(k) + 'T20:00:00Z')); s = x.s; assert.equal(x.change, null, `${dN(k)} ${JSON.stringify(x.change)}`); }
+  assert.equal(s.open, true); assert.equal(s.full, false); assert.equal(s.look.aB, 0); assert.equal(s.cut, undefined);
+});
+test('🤝 🔧 ⚙ 끔 → 열림·증명은 지우지만 cut 은 남김 (실패한 옛 날짜로 다시 증명 안 함)', () => {
+  mem.clear();
+  S.save(N.STATE_KEY, { g: { open: false, up: 1, cut: '2026-11-20' } });
+  N.cnbTick({ cnBonus: 'off' }, Date.now(), { list: [] });
+  assert.deepEqual(N.cnbState().g, { cut: '2026-11-20' });
 });
 test('🤝 닫힌 뒤엔 닫은 날 뒤 날짜로만 다시 증명 (옛 날짜로 바로 다시 안 켜짐)', () => {
   const good = worldRecs(25, 0.6, 3), r = replay(good);
@@ -258,6 +272,11 @@ test('🤝 회의: 그림자 · 끔 · 연결 함수가 터짐 · 🛑 브레이
   mem.clear();
   const r4 = await runResearch(fakeLLM({}, PICKS), ctx({ cnBonus: () => ({ mode: 'auto', live: true, size: 1 }), bar: { risk_on: { add: 0.2, why: '손해' } } }), io());
   assert.equal(r4.need, 1.2); assert.equal(r4.reason, 'weak'); assert.ok(r4.board.every(b => !b.cbn), '🛑 브레이크: 가점 없음 (기록도 없음)');
+  // 🔧 🏆 토너먼트가 열렸는데 안 고른 후보 → 가점 없음 (넘었으면 토너먼트가 보류했을 후보 · 근거 cbn 도 없음)
+  mem.clear();
+  const pickGate = () => ({ map: new Map([['KRW-AAA', { pick: 0, act: null }], ['KRW-BBB', { pick: 0, act: null }]]), w: 'cons', ko: '합의 투표', open: true, mode: 'auto', size: 1 });
+  const r6 = await runResearch(fakeLLM({}, PICKS), ctx({ cnBonus: () => ({ mode: 'auto', live: true, size: 1 }), pickGate }), io());
+  assert.equal(r6.reason, 'weak'); const a6 = r6.board.find(b => b.market === 'KRW-AAA'); assert.equal(a6.total, 0.9); assert.ok(!a6.cbn && !a6.cbA);
   // 임시 합의 (raw) → 실전이어도 가점 없음
   mem.clear();
   const r5 = await runResearch(fakeLLM({}, PICKS), ctx({ cnBonus: () => ({ mode: 'auto', live: true, size: 1 }), consensus: board => new Map(board.map(b => [b.market, { k: 6, n: 6, ev: 0.5, d: 0, raw: true }])) }), io());
@@ -267,7 +286,10 @@ test('🤝 엔진 연결 (소스): ctx.cnBonus · 10분 틱 · 점수판 줄 cbn
   const eng = read('app/js/engine.js');
   assert.match(eng, /cnBonus: this\.cnbFor\?\.\(\) \|\| null/);
   assert.match(eng, /this\.cnbTick\?\.\(\)/);
-  assert.match(eng, /\.\.\.\(b\.cbn \? \{ cbn: 1, \.\.\.\(b\.cbA \? \{ cbA: 1, cbT: b\.cbT \} : \{\}\) \} : \{\}\)/);
+  assert.match(eng, /\.\.\.\(b\.cbn \? \{ cbn: 1, \.\.\.\(b\.cbA \? \{ cbA: 1, cbT: b\.cbT, tB: b\.total \} : \{\}\) \} : \{\}\)/);
+  // 🔧 점수판 줄 total·판정·gz·fb 는 원래 합계 (가점 켜짐과 무관하게 다른 장치 근거 같게)
+  assert.match(eng, /const tt = b\.cbA && Number\.isFinite\(b\.cbT\) \? b\.cbT : b\.total; recTeam\(\{ at, market: b\.market, name: b\.name, price: b\.price, verdict: tt >= need && !b\.ai0 \? 'BUY' : tt <= -needBase \? 'AVOID' : 'HOLD', conf: null, total: tt, need, needBase, \.\.\.\(b\.market === topM \? \{ fb: fbOf\(tt\) \} : \{\}\)/);
+  assert.match(eng, /SB\.inGray\(tt, need\) \? \{ gz: 1 \}/);
   assert.match(eng, /Object\.assign\(Engine\.prototype, cnbMethods\)/);
   const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v182';$/m); assert.ok(sw.includes("'js/cnbonus.js'"));
   const md = read('app/README.md'); assert.match(md, /## 🤝 v182 합의 가점/); assert.match(md, /그림자/); assert.match(md, /10일/);

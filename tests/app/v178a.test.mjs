@@ -65,7 +65,7 @@ test('🔟 ai0 줄은 📐 학습·🎓 순위·📏 환산·🗣 교훈·🧮 �
 });
 test('🔟 엔진 기록: ai0 줄엔 🌫 gz · 📐 xv 를 안 붙임 · 증명 파일들이 같은 규칙(isEvidenceTeam)을 씀', () => {
   const E = read('app/js/engine.js');
-  assert.match(E, /\.\.\.\(gzOn && !b\.ai0 && SB\.inGray\(b\.total, need\) \? \{ gz: 1 \} : \{\}\)/);
+  assert.match(E, /\.\.\.\(gzOn && !b\.ai0 && SB\.inGray\(tt, need\) \? \{ gz: 1 \} : \{\}\)/);
   assert.match(E, /\.\.\.\(!b\.ai0 && \(b\.total >= need \|\| \(gzOpen && SB\.inGray\(b\.total, need\)\)\) \? \{ xv: null \} : \{\}\)/);
   for (const f of ['scorebar', 'simup', 'proof175', 'talk', 'tutor', 'scorelearn', 'journal', 'numbers', 'rescue', 'inspect', 'entry', 'tune', 'taropromo', 'hourgate']) assert.match(read(`app/js/${f}.js`), /isEvidenceTeam/, f);
   assert.match(read('app/js/shortshadow.js'), /p\?\.src === 'TEAM' && !p\.ai0/);
