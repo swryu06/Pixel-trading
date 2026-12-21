@@ -53,3 +53,11 @@ export function toKRW(usd, btcKRW) {
   const fx = btcKRW > 0 && usd['KRW-BTC'] > 0 ? btcKRW / usd['KRW-BTC'] : null;
   return fx ? Object.fromEntries(Object.entries(usd).map(([m, v]) => [m, v * fx])) : null;
 }
+// 🌏 v175 김프: 바이낸스 USDT 마켓 전체 가격 한 번에 (/api/v3/ticker/price · 기호 없이 = 무게 4)
+//  soft: 실패해도 바이낸스 선행 감시의 쉬는 시간은 안 건드림 (김프가 따로 5분 쉼) · 선행 감시가 쉬는 중이면 같이 쉼
+export async function bnAll({ fetchImpl = globalThis.fetch.bind(globalThis), now = Date.now() } = {}) {
+  const j = await get(`${BASE}/api/v3/ticker/price`, fetchImpl, now, true);
+  const out = {};
+  for (const t of Array.isArray(j) ? j : []) { const s = String(t?.symbol || ''); if (/^[A-Z0-9]{1,15}USDT$/.test(s) && +t.price > 0) out[s.slice(0, -4)] = +t.price; }
+  return out;
+}

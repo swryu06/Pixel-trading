@@ -338,7 +338,7 @@ test('💾 예측 기록 크기: 점수판 BUY 줄에 xv(5칸)·xrd 를 더해�
   assert.ok(/^[\x20-\x7e]*$/.test(JSON.stringify(plus)), 'ASCII 만 (한 글자 2바이트 안 됨)');
   const q = S.RETENTION.preds.bySrc, quota = Object.values(q).reduce((s, x) => s + x, 0);
   assert.ok((S.RETENTION.preds.max - quota) * b + quota * 200 < 1.2e6, '점수판 줄이 전부 xv·xrd 여도 1.2MB 아래');
-  const arr = [...Array.from({ length: 300 }, () => ({ src: 'TARO' })), ...Array.from({ length: 3000 }, () => ({ ...plus }))];
+  const arr = [...Array.from({ length: 300 }, () => ({ src: 'TARO' })), ...Array.from({ length: S.RETENTION.preds.max }, () => ({ ...plus }))];
   assert.equal(S.capBySource(arr, q, S.RETENTION.preds.max).length, S.RETENTION.preds.max);
   // 엔진 기록: 기준 넘은 후보 전부 xv: null (⭐만이 아님)
   const src = readFileSync(new URL('../../app/js/engine.js', import.meta.url), 'utf8');

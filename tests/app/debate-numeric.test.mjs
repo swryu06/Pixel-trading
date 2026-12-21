@@ -137,14 +137,14 @@ test('🗣 눈가림: 강혁·동헌은 점수판 합계·문턱·⭐·지난 �
 
 test('🗣 기록만 숫자(v167 새 숫자 13개)는 토론에 안 넣음: 숫자표·주장 키에서 빠짐 · 그래도 댄 주장은 ⚪ 표에 없음 (도현 근거 아님) · 🧮 숫자표·검산엔 그대로', async () => {
   mem.clear();
-  assert.deepEqual([...N.REC_ONLY], ['vpUp', 'vpGap', 'mfi', 'obvS', 'oi5', 'oi30', 'tk5', 'ls5', 'mcapB', 'floatPct', 'fdvX', 'ubBuy', 'ubPace']);
+  assert.deepEqual([...N.REC_ONLY], ['vpUp', 'vpGap', 'mfi', 'obvS', 'oi5', 'oi30', 'tk5', 'ls5', 'mcapB', 'floatPct', 'fdvX', 'ubBuy', 'ubPace', 'kpm', 'kp15', 'kp60', 'kpf']); // 🌏 v175 김프 4칸도 기록만
   for (const k of N.REC_ONLY) assert.equal(N.CAT[k].rec, true, k);
   assert.deepEqual([...N.DEBATE_KEYS], N.CATALOG.filter(d => !N.REC_ONLY.includes(d.key)).map(d => d.key));
   const en = A.NUM_DEBATE_SCHEMA.properties.claims.items.properties;
   assert.equal(en.metric.enum.length, N.CATALOG.length - N.REC_ONLY.length);
   for (const k of N.REC_ONLY) { assert.ok(!en.metric.enum.includes(k), k); assert.ok(!en.and.properties.metric.enum.includes(k), k); }
   assert.ok(en.metric.enum.includes('oi') && en.metric.enum.includes('sc_LEVI'), '예전 숫자는 그대로');
-  const pk = { ...OPK(), vf: { vpUp: 12, vpGap: 1.5, mfi: 70, obvS: 0.4 }, d5: { oi5: 0.5, oi30: 2, tk5: 1.1, ls5: 1.9 }, mc: { mcB: 3000, flt: 80, fdvX: 1.2 }, ubt: { buy: 66, pace: 1.4 } };
+  const pk = { ...OPK(), vf: { vpUp: 12, vpGap: 1.5, mfi: 70, obvS: 0.4 }, d5: { oi5: 0.5, oi30: 2, tk5: 1.1, ls5: 1.9 }, mc: { mcB: 3000, flt: 80, fdvX: 1.2 }, ubt: { buy: 66, pace: 1.4 }, kp: { pm: 0.4, dm15: 1.2, dm60: 0.3, f: 1 } };
   const full = N.numTable(pk);
   for (const k of N.REC_ONLY) assert.ok(Number.isFinite(full[k]), `🧮 숫자표엔 그대로: ${k}`);
   assert.equal(N.verifyClaim({ metric: 'oi5', op: '>=', thr: 0.3 }, full).ok, 'ok', '🧮·🔍 검산엔 그대로');
@@ -358,7 +358,7 @@ test('🗣 저장 · 카드 · 📸 한 장 요약 · 📋 직무표 · ⚙ · �
   assert.match(main, /f\.elements\.debateNumeric\.value = String\(c\.debateNumeric !== false\)/);
   assert.match(main, /c\.debateNumeric = f\.elements\.debateNumeric\.value !== 'false'/);
   assert.match(main, /renderDebate\(\); \/\/ 🗣/);
-  assert.match(sw, /'js\/debatestats\.js'/); assert.match(sw, /const V = 'pt-v174'/);
+  assert.match(sw, /'js\/debatestats\.js'/); assert.match(sw, /const V = 'pt-v175'/);
 });
 
 test('🗣 숫자 토론 도우미: 직원 결과 줄 · 검산 표시 · dc 크기 제한', () => {

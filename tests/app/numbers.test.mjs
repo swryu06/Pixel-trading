@@ -1,5 +1,11 @@
 // 🧮 숫자표 공용 모듈 · 숫자 재검사: 숫자 출처 · 빈 값 · 검산(and 포함) · 점수판 rk 더 남기기(옛 키 그대로) · 다시 보기(묶기·자르기·구간) · 규칙 맞추기(같은 결과·기준) · 저장 · 카드
 import test from 'node:test';
+// 🌏 v175: 바이낸스·빗썸 가격 3번 (0 · 15 · 60분 전) → 김프 숫자
+function kpReal() {
+  const T = 1.8e12, mk = (k, b) => { const px = { 'KRW-USDT': 1400 }, bn = {}; for (let i = 0; i < 10; i++) { px[`KRW-C${i}`] = 1400 * (1 + i / 1000); bn[`C${i}`] = 1; } px['KRW-ONE'] = 1400 * k; bn.ONE = b; return { px, bn }; };
+  const hs = [[60, 1.0, 1], [15, 1.004, 1], [0, 1.02, 1.01]].map(([m, k, b]) => { const x = mk(k, b); return premSnap(x.px, x.bn, T - m * 60e3); });
+  return premFeat('KRW-ONE', T, hs);
+}
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const mem = new Map();
@@ -15,6 +21,7 @@ const { tapeOf } = await import('../../app/js/tape.js');
 const { riskInp, riskRows } = await import('../../app/js/codecrew.js');
 const { chaseRk, chaseRow } = await import('../../app/js/entry.js');
 const { fxOf } = await import('../../app/js/scorelearn.js');
+const { premSnap, premFeat } = await import('../../app/js/kimp.js'); // 🌏 v175
 const { methods: watchMethods } = await import('../../app/js/engine-watch.js');
 const { ubOf } = await import('../../app/js/upticks.js'); // 🧾 업비트 체결 쏠림 (진짜 계산 함수)
 const read = f => readFileSync(new URL('../../app/' + f, import.meta.url), 'utf8');
@@ -42,6 +49,7 @@ function realPick() {
     d5: parseD5(Array.from({ length: 7 }, (_, i) => ({ symbol: 'AUSDT', sumOpenInterest: String(1000 + i * 5), sumOpenInterestValue: String(1e6 + i), timestamp: now - (6 - i) * 300e3 })), [{ buySellRatio: '1.08', timestamp: now }], [{ longShortRatio: '1.9', timestamp: now }], now),
     mc: deriveRow(parseMarkets([{ id: 'a-coin', symbol: 'a', name: 'A', market_cap: 1.2e12, fully_diluted_valuation: 2.4e12, circulating_supply: 5e8, total_supply: 8e8, max_supply: 1e9 }])[0]),
     ubt: ubOf(ticks, now), // 같은 체결 모양 (업비트 /v1/trades/ticks 와 빗썸 체결이 같은 칸)
+    kp: kpReal(), // 🌏 v175 김프 (kimp.js 진짜 계산)
   };
 }
 const CTX = { btc15: -0.12, btcK: 0.9, reMin: 42, parts: { TARO: 1, TC: 0.5, DIANA: -0.5, NOVA: 0, LEVI: -1, VIBE: 0.5, TAPE: 1.5, Q: 1.2 } };
@@ -143,7 +151,7 @@ test('🧮 점수판 rk 더 남기기: 없는 칸만 · 예전 키·값 그대�
   const rk = { ...base, ...extra };
   assert.equal(typeof rk.ema, 'boolean', 'ema 는 예전처럼 참/거짓 (🎯 과외가 씀)');
   assert.deepEqual(fxOf(rk), fxOf(base)); assert.equal(chaseRow(rk), chaseRow(base)); assert.deepEqual(riskRows(rk), riskRows(base));
-  assert.ok(JSON.stringify(extra).length < 330, `한 줄 크기 ${JSON.stringify(extra).length}`); // 잰 값 321자 (v166 260 한도 · 📊 새 숫자 11칸 + 🧾 체결 쏠림 2칸 = 점수판 줄당 +127자)
+  assert.ok(JSON.stringify(extra).length < 380, `한 줄 크기 ${JSON.stringify(extra).length}`); // 잰 값 363자 (v166 260 한도 · 📊 새 숫자 11칸 + 🧾 체결 쏠림 2칸 = 점수판 줄당 +127자 · 🌏 v175 김프 4칸 +42자)
   // 기록 줄 → 같은 표 (rk · parts · knn · sp/tp/rt)
   const row = { src: 'TEAM', rk, parts: CTX.parts, knn: 0.17, sp: p.sim.stopPct, tp: p.sim.targetPct, rt: p.sim.rtPct };
   const live = N.numTable(p, CTX), back = N.rowNums(row);
@@ -363,6 +371,6 @@ test('🧮 장치 표 · 직무표 · 화면 연결 · 서비스 워커', async 
   assert.match(html, /<div id="taropromo"><\/div><\/div>\n\s*<div class="px card"><h2>🧮 숫자 재검사<\/h2>.*<div id="numcard"><\/div><\/div>/);
   assert.match(main, /function renderNum\(\)/); assert.match(main, /renderNum\(\); \/\/ 🧮/);
   assert.match(main, /closest\('#num-recal'\)[\s\S]{0,80}if \(!confirm\(/);
-  assert.match(sw, /'js\/numbers\.js'/); assert.match(sw, /^const V = 'pt-v174';$/m);
+  assert.match(sw, /'js\/numbers\.js'/); assert.match(sw, /^const V = 'pt-v175';$/m);
   S.save('preds', []);
 });

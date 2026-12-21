@@ -27,6 +27,7 @@ import { themeKit } from './themelane.js'; // 🧩 테마 동반 상승
 import { ubKit } from './upticks.js'; // 🧾 업비트 체결 쏠림
 import { barKit, brakeKit, grayKit, burstKit } from './scorebar.js'; // 📏 기준 점수 검사 · 🛑 통과 구간 브레이크
 import { simUpKit } from './simup.js'; // 🎲 v172 시완 개선
+import { v175Kit } from './v175.js'; // 🌏📅💸🔭✖ v175
 import { sceneProofs } from './scene2.js'; // 🧭 v172 합침: 장면 문 증명 (새·예전)
 import { makerKit } from './maker.js'; // 💱 v173 매수호가 대기
 import { hourKit } from './hourgate.js'; // 🕒 v173 시간대 쉼
@@ -119,6 +120,11 @@ export function kitRows(c, ctx = {}) {
   add('simlow', '🎲 손절 위험 낮은 후보 우대', () => simUpKit(c, 'lo')); // 시완: 기준 바로 아래 · 흔들림 낮음 (그림자 → 증명되면 회의에)
   add('scene2', '🎲 새 장면 찾기', () => simUpKit(c, 'sc')); // 시완: 14일 · 시장 분위기 (순위 증명되면 점수판 장면 점수)
   add('simpick', '🎲 시완 추천 후보', () => simUpKit(c, 'pk')); // 시완: 회의 후보 밖 상위 3개 (증명되면 최대 2개 더함)
+  add('kimp', '🌏 김프 신호', () => v175Kit(c, 'kimp')); // 재윤 · v175: 김프 급등 벌점 · 바이낸스 먼저 가점 (그림자 → 증명되면)
+  add('macro', '📅 큰 경제 일정 쉬기', () => v175Kit(c, 'macro')); // 민호(리스크) · v175: FOMC·CPI 30분 전~60분 뒤 새 매수 쉼 (규칙 · '샀다면' 유령)
+  add('feelearn', '💸 비용 문턱 학습', () => v175Kit(c, 'feelearn')); // 성안 · v175: 거래 규모별 문턱 (올리기만 · 증명되면)
+  add('widescan', '🔭 전체 코인 1단계 훑기', () => v175Kit(c, 'wide')); // 시완 · v175: 전체 시세 → 상위 30개만 깊게 · 요청 수
+  add('combo', '✖ 잘 맞는 조합 ×1.5', () => v175Kit(c, 'combo')); // 승우 · v175: 엄격한 증명 뒤 크기 ×1.5 (하루 3번 · 한도 안)
   add('numdebate', '🗣 숫자 토론', () => { const d = debateSummary(); return [c.debateNumeric === false ? '⚙ 끔' : '✓ 켬', d.all ? `판정 ${d.all}번 · 숫자 주장 ${d.claims}개${d.okPct != null ? ` · ✅ ${d.okPct}%` : ''}` : '아직 기록 없음']; }); // 강혁·동헌 숫자 근거 · 코드 검산
   add('acemodel', '🤖 승우 모델', () => { const m = { ...S.DEFAULT_SETTINGS.agentModels, ...c.agentModels }.ACE || ''; return [/fable/.test(m) ? (ctx.fableBad ? '⚠ Opus로 대신' : 'Fable') : /opus/.test(m) ? 'Opus' : /sonnet/.test(m) ? 'Sonnet' : '—', '']; });
   add('chief', '🧑‍💼 실장 보고', () => {

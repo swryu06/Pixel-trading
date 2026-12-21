@@ -522,6 +522,7 @@ export function vetoPicks(ctx, io) {
   io.say('ZEN', `🔬 매수 직전 코드 점검에 어차피 걸릴 후보는 회의 전에 뺍니다: ${cut.map(([p, v]) => `${p.name}(${v.why})`).join(', ')}.${ctx.snap.picks.length ? '' : ' 남은 후보가 없어 AI 회의를 열지 않아요 (AI 0원).'}`);
   return cut;
 }
+export const AI_PICKS = 5; // 🔟 v175 코드 점검이 없을 때 AI 직원이 보는 최대 후보 수 (예전 ⚙ 최대 5개)
 export async function runResearch(llm, ctx, io) {
   const ev = [];
   const note = io.note || (() => {});
@@ -530,6 +531,7 @@ export async function runResearch(llm, ctx, io) {
   // 💸 0) AI 부르기 전에 코드 점수 먼저: 코드 직원(재윤·헌재·하준)·차트·시완 장면 점수에, AI 직원(민재·기찬·영민)이 평소 주는 높은 점수(최근 상위 5%)를
   //  다 받는다고 쳐도 가장 낮은 기준(1점)에 못 닿으면 AI 회의를 열지 않음 (AI 0원)
   let kPre = null;
+  let kPreRows = null, kPreMin = null; // 🔟 v175
   // 🔁 재회의: 애널리스트 단계(전단계)는 아까 자료 그대로 쓰고(AI 0원) 회의실(토론→판정→계획→리스크→최종)만 지금 가격으로 다시
   const pr = ctx.prior || null;
   if (pr) io.say('ZEN', '🔁 재회의: 애널리스트 자료는 아까 회의 것 그대로 쓰고(AI 0원), 지금 가격으로 회의실 토론부터 다시 합니다.');
@@ -568,11 +570,20 @@ export async function runResearch(llm, ctx, io) {
     } catch { return null; } };
     // ※ 🎲 v172 ① 손절 위험 낮은 후보(기준 −0.5~)는 여기서 따로 안 낮춤 → 가장 나은 점수가 minNeed 아래면 회의 전에 잘릴 수 있음 (덜 사는 쪽 · v172 그대로)
     const minNeed = +(scoreNeed('risk_on') - (ctx.gray?.risk_on === true ? GRAY_W : 0)).toFixed(2), top = rows.sort((a, b) => b.best - a.best)[0]; // 🌫 v171 위험 선호 회색 구간이 열려 있으면 그만큼 낮은 점수도 회의 (회의 안 열어 놓치지 않게)
+    kPreRows = rows; kPreMin = minNeed; // 🔟 v175 아래에서 AI 직원이 볼 후보 고르기
     if (top.best < minNeed) {
       const msg = `💸 코드 점수가 낮아 AI 회의를 열지 않아요: 가장 나은 ${top.p.name}도 코드 점수 ${top.code}점 + AI 직원이 평소 주는 높은 점수 ${+ceil.toFixed(2)}점 = ${top.best}점으로 가장 낮은 기준(${minNeed}점)에 못 닿습니다 (AI 0원).`;
       io.say('ZEN', msg);
       return { board: rows.map(r => ({ market: r.p.market, name: r.p.name, total: r.code, price: r.p.ticker.price, pre: true })), regime: 'risk_on', need: minNeed, needBase: minNeed, pre: { min: minNeed }, calc: Object.fromEntries(rows.map(r => [r.p.market, preCalc(r.p)]).filter(([, c]) => c)), evidence: [], analysts: { d: d0, l: l0, k: kPre }, decision: 'HOLD', reason: 'precheck', notes: Object.fromEntries(rows.map(r => [r.p.market, `코드 점수 ${r.code} + AI 최고 ${+ceil.toFixed(2)} < 기준 · AI 회의 안 함`])) };
     }
+  }
+  // 🔟 v175 회의 후보 10개: AI 직원(기찬·민재·영민)은 코드 점수 + AI 최고 가정으로 아직 기준에 닿을 수 있는 후보만 봄
+  //  (못 닿는 후보는 AI를 불러도 회의를 못 넘음 → 빼서 AI 비용·글 길이가 후보 수만큼 늘지 않게) · 코드 점검이 없으면 앞 AI_PICKS 개까지만 (예전 최대 5개)
+  if (!pr && ctx.snap.picks.length) {
+    const before = ctx.snap.picks.length;
+    if (kPreRows) { const ok = new Set(kPreRows.filter(r => r.best >= kPreMin).map(r => r.p)); ctx.snap.picks = ctx.snap.picks.filter(p => ok.has(p)); }
+    else if (ctx.snap.picks.length > AI_PICKS) ctx.snap.picks = ctx.snap.picks.slice(0, AI_PICKS);
+    if (ctx.snap.picks.length < before) { ctx.aiCut = before - ctx.snap.picks.length; io.say('ZEN', `🔟 후보 ${before}개 중 ${ctx.aiCut}개는 ${kPreRows ? `AI 직원이 가장 높은 점수를 줘도 기준(${kPreMin}점)에 못 닿아` : `AI 직원은 앞 ${AI_PICKS}개만 봐서`} AI 분석에서 뺐어요 (AI 아낌).`); }
   }
   // 📈 승격 중엔 AI 민재를 3번에 1번만 부름 (비교용: 기록·성적표는 AI 것 그대로, 점수판엔 안 넣음) · 재회의는 아까 자료라 AI 안 부름
   const askTaro = !pr && (!tu || !!tu.turn?.());

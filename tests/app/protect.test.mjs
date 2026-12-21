@@ -158,6 +158,7 @@ test('🛡 엔진: 손실 코인은 회의 후보에서 빼고 코인마다 유�
   reset();
   const { e, said } = await engine();
   // 90분 밖(연속 손실 아님) · 120분 안(쿨다운) 손실 3개 = 후보 3개 전부
+  e.cfg.candidates = 3; // 🔟 v175 기본 10 → 이 시험은 예전처럼 후보 3개
   S.save('journal', [live(110, 'KRW-BTC'), live(105, 'KRW-ETH'), live(100, 'KRW-XRP')]);
   assert.equal(e.block(e.ph()), '');
   await e.cycle();

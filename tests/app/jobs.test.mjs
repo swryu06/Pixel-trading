@@ -30,10 +30,10 @@ test('📋 새로 깐 앱(기록 0)에서도 18명 · 깨진 값 없음 · 감�
 
 test('📋 장치 주인: 시완 문턱·빠른 돌파·급등·회의 문턱·숫자 재검사 · 기찬 뉴스 · 성안 작전·추격·기다림·BE+ · 동헌 부검·보호 · 리스크팀 호가÷손절 · 승우 수칙·모델 · 수빈 보고', () => {
   const own = k => JOBS[k].devices;
-  assert.deepEqual(own('SIM').filter(d => d !== 'wide'), ['upgate', 'fast', 'surge', 'meetgate', 'numcheck', 'simlow', 'scene2', 'simpick']); // 🎲 v172
+  assert.deepEqual(own('SIM').filter(d => d !== 'wide'), ['upgate', 'fast', 'surge', 'meetgate', 'numcheck', 'simlow', 'scene2', 'simpick', 'widescan']); // 🎲 v172 · 🔭 v175
   assert.deepEqual(own('NOVA'), ['news']);
   assert.ok(own('TARO').includes('tune:TARO_CODE') && own('TARO').includes('vpflow')); // 📊 매물대·MFI·OBV
-  assert.deepEqual(own('DIANA'), ['tune:DIANA', 'burst']); // 🔁 v171 같은 몰림 한 번만
+  assert.deepEqual(own('DIANA'), ['tune:DIANA', 'burst', 'kimp']); // 🔁 v171 같은 몰림 한 번만 · 🌏 v175 김프
   assert.deepEqual(own('LEVI'), ['tune:LEVI', 'fut5']); // 📊 선물 5분
   assert.deepEqual(own('TAPE'), ['tune:TAPE', 'upticks', 'burst']); // 🧾 업비트 체결 쏠림
   assert.deepEqual(own('VIBE'), ['need', 'barcheck', 'passbrake', 'grayzone', 'mcap', 'theme']); // 🌫 v171 회색 구간 // 📏 기준 점수 검사 · 🛑 통과 구간 브레이크 · 📊 시총·유통량 · 🧩 테마 동반 상승
@@ -45,7 +45,7 @@ test('📋 장치 주인: 시완 문턱·빠른 돌파·급등·회의 문턱·�
   assert.deepEqual(own('INSP'), ['insp']); // 🔍 감사관 다인
   assert.match(JOBS.INSP.job, /^감사관 · 🔍 검사원 4명 \(🚀💰🏔🎭\) · 증명되면 토론 전에 거름 \(🎲 4개 중 1개는 회의 끝까지 기록만\)$/); // 🧭 v171
   assert.doesNotMatch(JOBS.ZEN.job, /검사팀장|검사원/, '도현은 더는 검사팀장이 아님');
-  assert.deepEqual(own('ACE'), ['review', 'acemodel']);
+  assert.deepEqual(own('ACE'), ['review', 'acemodel', 'combo']);
   assert.deepEqual(own('CHIEF'), ['chief', 'talk']);
 });
 

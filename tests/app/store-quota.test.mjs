@@ -57,7 +57,7 @@ test('학습 기록은 화면용 기록이 없을 때만, 바닥(예측 800 · �
   assert.equal(sc.length, 1000, '시완 채점은 1000건 밑으로 안 줄임');
   assert.equal(p.at(-1).i, 1199, '최근 예측은 남김');
   const diana = p.filter(x => x.src === 'DIANA').length;
-  assert.ok(diana <= Math.floor(160 * 800 / 3000) && diana > 0, `재윤 몫도 같은 비율로 줄임 (${diana})`);
+  assert.ok(diana <= Math.floor(S.RETENTION.preds.bySrc.DIANA * 800 / S.RETENTION.preds.max) && diana > 0, `재윤 몫도 같은 비율로 줄임 (${diana})`);
   assert.ok(p.filter(x => x.src === 'TEAM').length >= 800 - diana, '나머지 자리는 점수판');
   assert.ok(p.every((x, k) => k === 0 || x.i > p[k - 1].i), '순서 그대로');
   assert.ok(S.quotaLog().learn >= 2);

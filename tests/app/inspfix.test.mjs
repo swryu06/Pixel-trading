@@ -138,7 +138,8 @@ test('🧮🔍 문턱이 점수판 기록 자리(출처별 몫 뒤 약 1,140건 
     return { team: kept.filter(p => p.src === 'TEAM').length, c: N.numCalNow(kept, T0 + 30 * DAY) };
   };
   const lo = reach(0.14);
-  assert.ok(lo.team >= 1100 && lo.team <= 1200, `점수판 ${lo.team}건`); assert.ok(lo.c.cal, `문턱 위 14%: ${lo.c.nAbove}/${lo.c.need} (예전 200 이면 못 맞춤)`); assert.ok(lo.c.nAbove < 200);
+  assert.ok(lo.team >= 1250 && lo.team <= 1500, // 🔟 v175 전체 3600 · 코드 직원 240 → 점수판 자리 늘어남 (예전 약 1,140)
+    `점수판 ${lo.team}건`); assert.ok(lo.c.cal, `문턱 위 14%: ${lo.c.nAbove}/${lo.c.need} (예전 200 이면 못 맞춤)`); assert.ok(lo.c.nAbove < 0.16 * lo.team, `${lo.c.nAbove}`); // v175 자리가 늘어 예전 200 근처 · 문턱 위는 14% 만큼만
   // 모으는 중: 📋 한 줄 · 카드에 n/need 그대로
   reset();
   const few = many(40, i => ({ src: 'TEAM', at: iso(T0 + i * 3600e3), market: `KRW-F${i}`, total: 2, need: 1.5, xr: 0.1 }));
@@ -313,8 +314,8 @@ test("🗣 '확실'은 날짜 5일부터 · 날짜 수에 맞는 기준(양쪽 5
 });
 
 // ── 서비스 워커 ─────────────────────────────────────────────────────────────
-test('🔧 서비스 워커: 버전 pt-v174 · 모든 js 파일 목록에 있음', () => {
+test('🔧 서비스 워커: 버전 pt-v175 · 모든 js 파일 목록에 있음', () => {
   const sw = read('sw.js');
-  assert.match(sw, /^const V = 'pt-v174';$/m);
+  assert.match(sw, /^const V = 'pt-v175';$/m);
   for (const f of ['numbers.js', 'inspect.js', 'debatestats.js', 'agents.js', 'engine.js']) assert.ok(sw.includes(`'js/${f}'`), f);
 });

@@ -180,7 +180,7 @@ export const DEFAULT_SETTINGS = {
   partialTakePct: 50,             // 목표가에서 이만큼(%) 먼저 팔고 나머지는 추적 손절 (0=끔, 전량 익절)
   coinMode: 'auto',               // auto: 거래대금 상위 + 고른 코인 / only: 고른 코인만
   sound: 'on',                    // off · on(무음 스위치 따름) · always(무음이어도 소리)
-  candidates: 3,                  // 한 번에 애널리스트가 볼 후보 코인 수
+  candidates: 10,                 // 한 번에 볼 후보 코인 수 (🔟 v175 3 → 10 · 코드 직원은 전부, AI 직원은 기준에 닿을 수 있는 후보만)
   capitalKRW: 1000000,            // 이 앱에 맡긴 돈 (dry 시작 잔고이기도 함)
   maxPositionPct: 30,             // 한 코인에 최대 몇 %
   entryAuto: true,                // 🧭 지는 매수 유형(최근 15번 평균 마이너스) 3일 자동 끄기
@@ -250,6 +250,13 @@ export const DEFAULT_SETTINGS = {
   burstOnce: true,                // 🔁 v171 같은 매수 몰림 한 번만: 재윤·민재(코드)·하준·헌재가 같은 5분 몰림으로 받은 + 점수는 가장 큰 한 명만 합계에 (직원 점수·성적표는 그대로) / false = 예전 합계
   simLow: 'auto',                 // 🎲 v172 ① 손절 위험 낮은 후보 우대 (코드 · AI 0원): 기준 바로 아래 · 흔들림 낮은 후보가 여러 날 + 로 증명되면 회의에 올림 (크기 ×0.5) · shadow = 기록만 · off
   scene2: 'auto',                 // 🎲 v172 ② 새 장면 찾기 (14일 · 시장 분위기): 순위를 맞힌다고 증명되면 점수판 장면 점수를 새 것으로 · shadow = 기록만 · off = 계산 안 함
+  kimpLever: 'auto',              // 🌏 v175 김프 신호: 급등 코인 벌점 · 바이낸스 먼저 가점 (그림자 → 증명되면) · shadow = 기록만 · off
+  macroOn: true,                  // 📅 v175 큰 경제 일정(FOMC·CPI) 30분 전~60분 뒤 새 매수 쉼 (보유·손절·매도는 그대로)
+  macroList: '',                  // 📅 일정 고치기: 한 줄에 'YYYY-MM-DD HH:MM 이름' (한국 시간) · 비우면 기본 일정
+  feeLearn: 'auto',               // 💸 v175 비용 문턱 학습 (거래 규모별 · 올리기만 · 증명되면) · shadow = 기록만 · off
+  wideScan: true,                 // 🔭 v175 전체 코인 1단계 훑기 → 상위 30개만 깊게
+  wideMinKRW: 3e8,                // 🔭 1단계 거래 규모 문턱 (하루 거래대금 · 원)
+  combo15: 'auto',                // ✖ v175 잘 맞는 조합 ×1.5 (엄격한 증명 뒤 · 하루 3번 · 한도 안) · shadow = 기록만 · off
   simPick: 'auto',                // 🎲 v172 ③ 시완 추천 후보: 안 고른 코인보다 낫다고 증명되면 스캔마다 최대 2개를 회의 후보에 · shadow = 기록만 · off
   inspectPanel: 'auto',           // 🔍 감사관 다인 (코드 검사원 4명 · AI 0원): auto = 그림자로 기록 → 거부권이 증명되면 승우 결재 전에 감사하고(회의실이 살 후보 안에서 거부한 거래가 통과시킨 거래보다 나쁨 · 거부 20건·비교한 날 8일·t 기준·앞뒤 절반·2번 연속) 회의실 매수 중 '안 사기'만 막음 · 나빠지면 자동 되돌림 / shadow = 기록만 / off = 안 함
   chiefReport: true,              // 🧑‍💼 실장 일일 보고: 근무 시간 첫 틱에 하루 한 번 수빈이 숫자로 보고 (Sonnet 1번 · 제안은 글로만, 설정은 안 바꿈)
@@ -389,6 +396,17 @@ export function stopWide(ls = LS) {
   } catch { /* 그대로 둠 */ }
 }
 stopWide();
+// 🔟 v175 회의 후보 수 3 → 10 (대표님 요청 · 한 번만 · 예전 기본값 3 그대로인 경우만, 직접 고른 다른 값은 둠)
+export function cand10(ls = LS) {
+  if (!ls) return;
+  try {
+    const raw = ls.getItem('pt.settings'); if (!raw) return;
+    const v = JSON.parse(raw); if (v.cand10V >= 1) return;
+    if (v.candidates == null || v.candidates === 3) v.candidates = 10;
+    v.cand10V = 1; ls.setItem('pt.settings', JSON.stringify(v));
+  } catch { /* 그대로 둠 */ }
+}
+cand10();
 export const settings = () => load('settings', DEFAULT_SETTINGS);
 export const saveSettings = s => save('settings', s);
 export const state = () => load('state', DEFAULT_STATE);
@@ -400,8 +418,9 @@ export const RETENTION = {
   journal: { id: 'journal', label: '거래 일지', kind: 'count', max: 1000, why: '성적 계산에 필요한 만큼. 하루 4회면 8개월 치입니다. 긴 글(직원 의견·논리·토론)은 최근 100건만 다 남기고 그 전은 앞 40자(점수)만.' },
   // 📊 출처별 몫: 회의마다 후보 3개 × (점수판 1 + 직원 기록 5~6) ≈ 18건이 쌓여, 한 통으로 자르면 점수판이 약 490건(4일)뿐이던 문제.
   //  몫을 넘은 출처는 그 출처의 가장 오래된 것부터 지움. 나머지 자리는 점수판(TEAM): 스캘핑이면 약 1,140건(회의 하루 40번 기준 약 9일)
-  //  민재·기찬·영민 240 (💸 AI 최고점 계산이 최근 200건) · 재윤·하준·민재 코드·헌재 160 (🔧 자동 조정이 채점된 120건 + 채점 전 1시간) · 도현·승우 250 · 시완(스윙) 150
-  preds: { id: 'preds', label: '예측 채점', kind: 'count', max: 3000, bySrc: { TARO: 240, NOVA: 240, VIBE: 240, DIANA: 160, TAPE: 160, TARO_CODE: 160, LEVI: 160, ZEN: 250, ACE: 250, SIM: 150 },
+  //  민재·기찬·영민 240 (💸 AI 최고점 계산이 최근 200건) · 재윤·하준·민재 코드·헌재 240 (🔧 자동 조정이 채점된 120건 + 채점 전 1시간) · 도현·승우 250 · 시완(스윙) 150
+  //  🔟 v175 회의 후보 10개: 코드 직원 줄이 회의마다 최대 10건 → 160 → 240 · 전체 3000 → 3600 (점수판 자리 약 1,270건 · 늘어난 600건 ≈ 0.3MB)
+  preds: { id: 'preds', label: '예측 채점', kind: 'count', max: 3600, bySrc: { TARO: 240, NOVA: 240, VIBE: 240, DIANA: 240, TAPE: 240, TARO_CODE: 240, LEVI: 240, ZEN: 250, ACE: 250, SIM: 150 },
     why: '회의 점수판(TEAM) 약 1,100건 이상 + 직원별 몫. 회의마다 약 18건이 쌓여 점수판은 회의 하루 40번이면 약 9일 치입니다.' },
   lessons: { id: 'lessons', label: '교훈 메모', kind: 'count', max: 400, why: '회상은 최근 교훈 위주로 3개만 쓰므로 200개면 충분합니다.' },
   meetings: { id: 'meetings', label: '회의 기록', kind: 'count', max: 30, why: '회의 다시 보기용. 최근 30번이면 충분합니다.' },

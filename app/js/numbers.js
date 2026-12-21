@@ -88,13 +88,18 @@ const DEFS = [
   D('mcapB', '시가총액', '억원', 0, 'mcb', 'market', p => nv(p?.mc?.mcB)),
   D('floatPct', '유통 비율 (유통량÷최대 공급)', '%', 0, 'flt', 'market', p => nv(p?.mc?.flt)),
   D('fdvX', '완전 희석 가치 ÷ 시가총액', '배', 2, 'fdx', 'market', p => nv(p?.mc?.fdvX)),
+  // 🌏 v175 김프 (기록만 · kimp.js · 후보 kp): 가운데 값(중앙값) 대비 · 15분·1시간 변화(가운데 값 대비) · 신호(1 급등 · −1 바이낸스 먼저·빗썸 늦음 · 0)
+  D('kpm', '김프 − 시장 가운데 김프', '%p', 2, 'kpm', 'market', p => nv(p?.kp?.pm)),
+  D('kp15', '김프 15분 변화 (가운데 값 대비)', '%p', 2, 'kp15', 'market', p => nv(p?.kp?.dm15)),
+  D('kp60', '김프 1시간 변화 (가운데 값 대비)', '%p', 2, 'kp60', 'market', p => nv(p?.kp?.dm60)),
+  D('kpf', '김프 신호 (1 급등 · −1 바이낸스 먼저)', '', 0, 'kf', 'market', p => nv(p?.kp?.f)),
   ...STAFF.map(k => D(`sc_${k}`, staffKo(k), '점', 2, null, 'staff', (p, c) => c?.parts?.[k], p => p?.parts?.[k])),
 ];
 function rrOf(sp, tp, rt) { const s = num(sp), t = num(tp), c = num(rt); return s > 0 && t != null && c != null ? (t - c) / (s + c) : null; }
 // 기록만(rec) 숫자: v167 새 숫자 (📊 매물대·MFI·OBV·헌재 5분 선물·시총·유통 · 🧾 업비트 체결 쏠림)
 //  🧮 재검사 · 🔍 다인 감사(고정 규칙 · 자기 증명 관문) · 🔍 구조 매수(그림자 → 증명)는 보지만, 🗣 숫자 토론(강혁·동헌 → 도현 판정 = 실전 매수)엔 안 넣음
 //  (증명 전 숫자가 회의 매수를 바로 바꾸지 않게 · 토론 숫자표·주장 키에서 뺌)
-export const REC_ONLY = Object.freeze(['vpUp', 'vpGap', 'mfi', 'obvS', 'oi5', 'oi30', 'tk5', 'ls5', 'mcapB', 'floatPct', 'fdvX', 'ubBuy', 'ubPace']);
+export const REC_ONLY = Object.freeze(['vpUp', 'vpGap', 'mfi', 'obvS', 'oi5', 'oi30', 'tk5', 'ls5', 'mcapB', 'floatPct', 'fdvX', 'ubBuy', 'ubPace', 'kpm', 'kp15', 'kp60', 'kpf']); // 🌏 v175 김프도 기록만 (증명 전 숫자가 토론 매수를 바꾸지 않게)
 export const CATALOG = Object.freeze(DEFS.map(d => Object.freeze(REC_ONLY.includes(d.key) ? { ...d, rec: true } : d)));
 export const CAT = Object.freeze(Object.fromEntries(CATALOG.map(d => [d.key, d])));
 // 🗣 숫자 토론에 쓰는 키 (기록만 숫자 뺌) · 토론용 숫자표 (그 키만)
