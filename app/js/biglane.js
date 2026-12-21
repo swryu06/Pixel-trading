@@ -299,7 +299,7 @@ export const methods = {
       if (roWatch() || this.roOn || this.down) return null;
       const mode = bigMode(this.cfg), was = this.bigLastMode; this.bigLastMode = mode;
       if (mode === 'off') { // 🔧 v186 검사: ⚙ 끔 → 열림·증명 지움 (cut 은 남김) · 다시 자동으로 바꾸면 새로 2번 증명
-        if (was !== 'off' || now - (this.bigOffAt || 0) >= 60e3) { this.bigOffAt = now; try { bigProofTick(this.cfg, now); } catch { /* 예전대로 */ } this.bigQ = []; }
+        if (was !== 'off' || now - (this.bigOffAt || 0) >= 60e3) { this.bigOffAt = now; try { bigProofTick(this.cfg, now); } catch { /* 예전대로 */ } try { this.dcaProofNow?.(now); } catch { /* 🐘 v187 */ } this.bigQ = []; }
         return null;
       }
       if (now - (this.bigProofAt || 0) >= BIG.everyProofMin * 60e3) { this.bigProofAt = now; this.bigProofNow(now); }
@@ -312,6 +312,7 @@ export const methods = {
     let r = null;
     try { r = bigProofTick(this.cfg, now); } catch { return null; }
     for (const c of r?.changes || []) { const t = bigText(c); if (c.mode === 'auto') this.ui.say('SIM', t); else this.log(t, 'SIM'); if (c.kind === 'close') this.bigQ = []; }
+    try { this.dcaProofNow?.(now); } catch { /* 🐘 v187 나눠 사기 증명 (실패해도 매매 그대로) */ }
     return r;
   },
   // 요청 세기 (최근 1시간 · 화면용)
@@ -336,7 +337,7 @@ export const methods = {
       if (evAt[m] === b.at) continue; // 🔧 v186 검사: 같은 봉 묶음을 두 번 보지 않음 (새 스캔 봉이 오면 바로 봄)
       seen[m] = now; evAt[m] = b.at;
       const btc = this.btc15?.(now), bb = bigBarsOf('KRW-BTC'), bc = bb ? closedBars(bb.c15, 15, bb.at) : [], btc15 = fin(btc) ? btc : bc.length >= 2 ? (bc.at(-1).close / bc.at(-2).close - 1) * 100 : null;
-      const sg = bigSignal(closedBars(b.c60, 60, b.at), closedBars(b.c15, 15, b.at), btc15); // 🔧 v186 검사: 닫힌 봉만 (나중에 봉으로 다시 맞춰 볼 수 있게)
+      const c60c = closedBars(b.c60, 60, b.at), sg = bigSignal(c60c, closedBars(b.c15, 15, b.at), btc15); // 🔧 v186 검사: 닫힌 봉만 (나중에 봉으로 다시 맞춰 볼 수 있게)
       if (!sg.ok) continue;
       const pp = this.polls?.at?.(-1), pxP = pp && now - pp.at <= BIG.pxMin * 60e3 ? +pp.px?.[m] : NaN;
       let px = pxP > 0 ? pxP : now - b.at <= 2 * 60e3 ? b.c15.at(-1).close : NaN;
@@ -344,10 +345,11 @@ export const methods = {
       if (!(px > 0)) continue;
       const sv = this.wideSv && now - this.wideSv.at <= 10 * 60e3 ? this.wideSv : null, sp = fin(sv?.list?.find(x => x.m === m)?.sp) ? +sv.list.find(x => x.m === m).sp : 0;
       const rt = J.roundTrip(this.cfg, m, sp), plan = bigPlan(sg.atr, rt);
-      const e = { at: now, m, px: +(+px).toPrecision(8), sp: rnd(sp, 3), sl: plan.sl, tp: plan.tp, be: plan.be, bt: plan.bt, atr: sg.atr, w: sg.why, pv: BIG_V, ok4 };
+      const h60 = barStart(c60c.at(-1)), tr = fin(sg.e20) && fin(sg.e50) && fin(h60) ? { e20: +sg.e20.toPrecision(10), e50: +sg.e50.toPrecision(10), h60 } : {}; // 🐘 v187 나눠 사기 그림자: 1시간 EMA 를 이어 갈 시작값 (마지막 닫힌 1시간 봉)
+      const e = { at: now, m, px: +(+px).toPrecision(8), sp: rnd(sp, 3), sl: plan.sl, tp: plan.tp, be: plan.be, bt: plan.bt, atr: sg.atr, w: sg.why, pv: BIG_V, ok4, ...tr };
       out.push(e);
       const name = this.names?.[m] || m.slice(4);
-      if (live && ok4 && bigMode(this.cfg) === 'auto') { (this.bigQ ||= []).push({ at: now, m, plan }); this.log(`🐘 ${name}: 1시간 오름세 + 15분 ${sg.why === 'rsi' ? 'RSI 다시 50 위' : 'EMA20 다시 위'} → 회의 줄에 올림 (4시간 계획 손절 −${plan.sl}% · 목표 +${plan.tp}%)`, 'SIM'); }
+      if (live && ok4 && bigMode(this.cfg) === 'auto') { (this.bigQ ||= []).push({ at: now, m, plan: { ...plan, atr: sg.atr } }); /* 🐘 v187 atr: 나눠 사기 자리 (d1·d2) */ this.log(`🐘 ${name}: 1시간 오름세 + 15분 ${sg.why === 'rsi' ? 'RSI 다시 50 위' : 'EMA20 다시 위'} → 회의 줄에 올림 (4시간 계획 손절 −${plan.sl}% · 목표 +${plan.tp}%)`, 'SIM'); }
       else this.log(`🐘 기록만${ok4 ? '' : ' (반납 전 4시간 안 됨 · 증명엔 안 셈)'}: ${name} 1시간 오름세 + 15분 ${sg.why === 'rsi' ? 'RSI 다시 50 위' : 'EMA20 다시 위'} · 4시간 뒤 채점 (손절 −${plan.sl}% · 목표 +${plan.tp}%)`, 'SIM');
     }
     if (out.length) logBig(out);
@@ -363,9 +365,11 @@ export const methods = {
     for (const e of due) {
       try {
         this.bigReq(1, now);
-        const s = replay4h(e, normCandles(await this.api.candles(e.m, 5, BIG.n5, kstTo(Math.min(now, e.at + (BIG.holdMin + 10) * 60e3)))), rtOf(e.m, e.sp || 0), bias);
+        const to = kstTo(Math.min(now, e.at + (BIG.holdMin + 10) * 60e3)), bars = normCandles(await this.api.candles(e.m, 5, BIG.n5, to)), rt = rtOf(e.m, e.sp || 0);
+        const s = replay4h(e, bars, rt, bias);
         if (!s) throw new Error('봉 모자람');
-        bigMark(e.at, e.m, s);
+        let sp = null; try { sp = await this.dcaScore?.(e, bars, rt, bias, to, now); } catch { sp = null; } // 🐘 v187 같은 봉으로 나눠서도 (한 번에 net 은 그대로)
+        bigMark(e.at, e.m, { ...s, ...(sp || {}) });
       } catch { bigMark(e.at, e.m, (e.tries || 0) >= 2 ? { x: 1 } : { tries: (e.tries || 0) + 1 }); }
     }
     return due.length;

@@ -67,6 +67,7 @@ import { leverCard, dnChip } from './levers.js'; // 📋 v176 장치 현황판 �
 import { saveLine } from './v183.js'; // 🚦📰 v183 아낀 AI 호출 (💸 카드 한 줄)
 import { evCard, evCalc, EV_MODES } from './evgate.js';
 import { bigCard, BIG_MODES } from './biglane.js'; // 🐘 v186 큰 코인 4시간 길 (카드 · ⚙)
+import { dcaCard, DCA_MODES } from './bigdca.js'; // 🐘 v187 큰 코인 나눠 사기 (카드 · ⚙)
 import { cnbCalc, CNB_MODES } from './cnbonus.js'; // 🤝 v182 합의 가점 (계산 보기 한 줄 · ⚙)
 import { tnCard, TN_MODES } from './tourney.js'; // 🏆 v180 알고리즘 토너먼트 카드
 import { SPLIT_MODES } from './consensus.js'; // 🤝 v180 의견 갈림 조심 ⚙ // 🎯 v179 기대 수익 관문 카드 · 계산 보기 한 줄
@@ -980,7 +981,7 @@ function renderRecord0() {
   renderV175(); // 🌏📅💸🔭✖ v175
   renderLevers(); // 📋 v176
   { const el = $('#evcard'); if (el) { try { el.innerHTML = evCard(engine.cfg, Date.now()); } catch (e) { el.innerHTML = `<p class="empty">기대 수익 관문 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🎯 v179
-  { const el = $('#bigcard'); if (el) { try { el.innerHTML = bigCard({ cfg: engine.cfg, names: engine.names || {}, req: engine.bigReqN?.() || 0 }); } catch (e) { el.innerHTML = `<p class="empty">큰 코인 4시간 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🐘 v186
+  { const el = $('#bigcard'); if (el) { try { el.innerHTML = bigCard({ cfg: engine.cfg, names: engine.names || {}, req: engine.bigReqN?.() || 0 }) + dcaCard({ cfg: engine.cfg }); } catch (e) { el.innerHTML = `<p class="empty">큰 코인 4시간 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🐘 v186
   { const el = $('#tncard'); if (el) { try { el.innerHTML = tnCard(engine.cfg, Date.now()); } catch (e) { el.innerHTML = `<p class="empty">알고리즘 토너먼트 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🏆 v180
   renderDebate(); // 🗣
   const ugAll = ['upbit', 'binance', 'breakout'].map(k => [k, upGateStats(undefined, roundTripPct(engine.cfg), k)]), ugc = (x, nm) => `<div><span>${nm}</span><b class="${signCls(x.avg)}">${cav(x.avg)}</b><span>${x.n}건 · 호가·비용 빼고 남음 ${x.up ?? '—'}%${x.raw != null && x.raw !== x.avg ? ` · 체결가로는 ${cav(x.raw)}` : ''}</span></div>`;
@@ -1196,6 +1197,7 @@ function fillForm() {
   if (f.elements.tourney) f.elements.tourney.value = TN_MODES.includes(c.tourney) ? c.tourney : 'auto'; // 🏆 v180
   if (f.elements.cnBonus) f.elements.cnBonus.value = CNB_MODES.includes(c.cnBonus) ? c.cnBonus : 'auto'; // 🤝 v182
   if (f.elements.bigLane) f.elements.bigLane.value = BIG_MODES.includes(c.bigLane) ? c.bigLane : 'auto'; // 🐘 v186
+  if (f.elements.bigDca) f.elements.bigDca.value = DCA_MODES.includes(c.bigDca) ? c.bigDca : 'auto'; // 🐘 v187
   if (f.elements.consensusSplit) f.elements.consensusSplit.value = SPLIT_MODES.includes(c.consensusSplit) ? c.consensusSplit : 'auto'; // 🤝 v180
   if (f.elements.burstOnce) f.elements.burstOnce.value = String(c.burstOnce !== false); // 🔁 v171 같은 몰림 한 번만
   for (const k of ['simLow', 'scene2', 'simPick']) if (f.elements[k]) f.elements[k].value = UP_MODES.includes(c[k]) ? c[k] : 'auto'; // 🎲 v172 시완 개선
@@ -1263,6 +1265,7 @@ $('#settings').onsubmit = ev => {
   if (f.elements.tourney) { const v = f.elements.tourney.value; c.tourney = TN_MODES.includes(v) ? v : 'auto'; } // 🏆 v180
   if (f.elements.cnBonus) { const v = f.elements.cnBonus.value; c.cnBonus = CNB_MODES.includes(v) ? v : 'auto'; } // 🤝 v182
   if (f.elements.bigLane) { const v = f.elements.bigLane.value; c.bigLane = BIG_MODES.includes(v) ? v : 'auto'; } // 🐘 v186
+  if (f.elements.bigDca) { const v = f.elements.bigDca.value; c.bigDca = DCA_MODES.includes(v) ? v : 'auto'; } // 🐘 v187
   if (f.elements.consensusSplit) { const v = f.elements.consensusSplit.value; c.consensusSplit = SPLIT_MODES.includes(v) ? v : 'auto'; } // 🤝 v180
   if (f.elements.burstOnce) c.burstOnce = f.elements.burstOnce.value !== 'false'; // 🔁 v171 같은 몰림 한 번만
   for (const k of ['simLow', 'scene2', 'simPick']) if (f.elements[k]) { const v = f.elements[k].value; c[k] = UP_MODES.includes(v) ? v : 'auto'; } // 🎲 v172 시완 개선

@@ -6,6 +6,7 @@ const mem = new Map();
 globalThis.localStorage = { getItem: k => mem.has(k) ? mem.get(k) : null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k), clear: () => mem.clear(), get length() { return mem.size; }, key: i => [...mem.keys()][i] };
 const S = await import('../../app/js/store.js');
 const SB = await import('../../app/js/scorebar.js');
+const F = await import('../../app/js/famcrit.js');
 const R = await import('../../app/js/rescue.js');
 const T = await import('../../app/js/talk.js');
 const K = await import('../../app/js/kit.js');
@@ -42,6 +43,8 @@ test('🌫 브레이크가 기준을 올리면 회색 구간은 바로 닫히고
 });
 
 test('🌫 연 뒤 새 날짜 3일↑ 평균이 + 가 아니면 닫힘 (예전 날짜가 많아도)', () => {
+  F.setFamK(17); // 🐘 v187: 예전 11일 기록은 장치 17개 기준 경계값 (18개면 전체 증명이 먼저 풀림)
+  try {
   const { s, now } = openGray();
   const after = [...gDays(11, 0.3), ...gDays(2, -0.05, 11)];
   const a = SB.grayStep(s, after, 'neutral', now); assert.equal(a.change, null, '2일은 아직');
@@ -49,6 +52,7 @@ test('🌫 연 뒤 새 날짜 3일↑ 평균이 + 가 아니면 닫힘 (예전 �
   assert.equal(b.change?.kind, 'gclose'); assert.equal(b.change.why, 'after'); assert.equal(b.change.B, 3);
   assert.ok(SB.grayTest([...gDays(11, 0.3), ...gDays(3, -0.05, 11)], 'neutral').ok, '전체 기록 증명은 아직 살아 있음');
   assert.match(SB.changeText(b.change), /연 뒤 3일간 샀다면 −0\.\d+%/);
+  } finally { F.setFamK(null); }
 });
 
 test('🌫 하루 요약 gz 칸 = 기본 기준 바로 아래 줄만 (브레이크로 올린 기준 아래 줄은 안 섞음) · ⚙ 끔이면 증명 기록 지움', () => {

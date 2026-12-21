@@ -57,7 +57,7 @@ test('📋 보통 크기가 된 뒤에도 📋 시험 기간(연 뒤 20일 안 �
 });
 
 test('📋 장치 현황판: 🎯 기대 수익 관문 줄 (도현 · 더 삼 · 📋 · 문턱 4칸) · FAM.all 14', () => {
-  assert.equal(F.FAM.all, 17);
+  assert.equal(F.FAM.all, 18);
   assert.ok(L.FAM_KEYS.includes('evGate')); assert.equal(L.FAM_KEYS.length, F.FAM.all);
   const row = () => L.leverRows({}).find(r => r.key === 'evGate');
   let r = row();
@@ -91,11 +91,11 @@ test('✖ v178 조합: 관문으로 들어온 후보(evIn)는 ×1.5 안 씀 · c
   assert.match(eng, /Object\.assign\(Engine\.prototype, leverMethods\);[\s\S]*Object\.assign\(Engine\.prototype, evMethods\);/);
 });
 
-test('📄 README: v179 절은 v178 바로 뒤 · 요약 줄 · 서비스 워커 pt-v186 · evgate.js', () => {
+test('📄 README: v179 절은 v178 바로 뒤 · 요약 줄 · 서비스 워커 pt-v187 · evgate.js', () => {
   const md = read('app/README.md'), a = md.indexOf('## 🔧 v178 버그 고침'), b = md.indexOf('## 🎯 기대 수익 관문 (v179)');
   assert.ok(a > 0 && b > a); assert.equal(md.slice(a + 5, b).indexOf('\n## '), -1, 'v178 과 v179 사이에 다른 절 없음');
   assert.match(md, /> - \*\*v179\*\* 🎯/); assert.match(md, /14개째/);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v186';$/m); assert.ok(sw.includes("'js/evgate.js'") && sw.includes("'js/levers.js'") && sw.includes("'js/settingsui.js'"));
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v187';$/m); assert.ok(sw.includes("'js/evgate.js'") && sw.includes("'js/levers.js'") && sw.includes("'js/settingsui.js'"));
 });
 
 // 🔧 합치기 검사: 관문 시험 기간 ×0.5 가 v178 찔끔 바닥(50%)에 지워지지 않게 (회색과 같은 floorMult)

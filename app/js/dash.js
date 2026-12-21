@@ -8,6 +8,8 @@ import { EXIT_LABEL } from './engine-rules.js';
 import { roundTripPct, beLine } from './risk.js';
 import { SCALP } from './sim.js';
 import { SKIP } from './backup.js';
+// 🐘 v187 나눠 사기 보유 한 줄 (bigdca.js dcaHoldKo 와 같은 글 · 가벼운 화면 모듈이라 여기 둠)
+const dcaHoldKo = p => (p?.dca ? ` · 🐘 나눠 사기 ${p.dca.filled || 1}/3 · 평균 ${Math.round(p.entry).toLocaleString()}원${p.dca.stop && p.dca.stop !== 'done' ? ' (더 안 삼)' : ''}` : '');
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const KST = 9 * 3600e3;
@@ -287,7 +289,7 @@ export function holdView(p, px, cfg = {}, now = Date.now(), minutesLeft = null) 
   if (p.scalp) {
     limit = p.maxMin || SCALP.maxMin;
     const { be } = beLine(p, cfg);
-    if (p.big4) rule = `🐘 4시간 계획 · 목표 +${p.big4.tp}% · +${p.big4.be ?? 0.6}% 넘으면 본전${p.beDone ? ' (🛟 본전 보호 중)' : ''} · ${limit}분 정리`; // 🔧 v186 검사: 20분 점검·BE+ 없음
+    if (p.big4) rule = `🐘 4시간 계획 · 목표 +${p.big4.tp}% · +${p.big4.be ?? 0.6}% 넘으면 본전${p.beDone ? ' (🛟 본전 보호 중)' : ''} · ${limit}분 정리${dcaHoldKo(p)}`; // 🔧 v186 검사: 20분 점검·BE+ 없음 · 🐘 v187 나눠 사기 몇 차 · 평균
     else if (p.ran) rule = `🏃 목표 넘어 더 들고 감 · 최고가에서 빠지면 팖`;
     else if (p.checked) rule = `📈 점검 통과 · 최고가 −${+(p.trailPct || 0.5).toFixed(2)}% 추적`;
     else if (p.extendUntil && now < p.extendUntil) rule = `⏳ ${Math.ceil((p.extendUntil - now) / 60e3)}분 더 보기`;

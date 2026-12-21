@@ -221,13 +221,13 @@ test('📋 하루 기록 lvEta: 오늘 칸 덮어씀 · 8일만 · 칩 글 · �
   assert.match(html, /<div class="lveta">📅 (빠르면 \d\d\/\d\d \(어림 · D-\d+\)|지금 추세론 못 넘음 \(어림\)|어림: 기록이 더 필요)<\/div>/);
   assert.match(html, /📅 날짜는 어림이에요/);
 });
-test('📋 화면 연결: 트레이딩 탭 칩 · 기록 탭에서 현황판만 펼침 (v181 전부 접기 뒤) · 📦 서비스 워커 pt-v186 · README', () => {
+test('📋 화면 연결: 트레이딩 탭 칩 · 기록 탭에서 현황판만 펼침 (v181 전부 접기 뒤) · 📦 서비스 워커 pt-v187 · README', () => {
   const html = read('app/index.html'), main = read('app/js/main.js'), own = read('app/js/owner.js');
   assert.match(html, /<section id="tab-trade" class="tab">\s*<button type="button" id="dn-chip" class="dnchip">/);
   assert.match(main, /function openLevers\(\) \{\s*showTab\('record'\);\s*const card = owner\?\.openOnly\?\.\('leverscard'\);/);
   assert.match(main, /if \(name !== prev && name === 'record'\) owner\?\.collapseAll\?\.\(\);/);
   assert.match(own, /const openOnly = key => \{[\s\S]*?F = \{ \[key\]: 1 \}; applyFold\(\);/);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v186';$/m); assert.ok(sw.includes("'js/v183.js'"));
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v187';$/m); assert.ok(sw.includes("'js/v183.js'"));
   const md = read('app/README.md'); assert.match(md, /## 🚦📰📋 v183 비용 줄이기 · 증명 D-n/); assert.ok(md.indexOf('## 🚦📰📋 v183') < md.indexOf('## 🤝 v182'));
-  assert.match(md, /서비스 워커 `pt-v186`/);
+  assert.match(md, /서비스 워커 `pt-v187`/);
 });

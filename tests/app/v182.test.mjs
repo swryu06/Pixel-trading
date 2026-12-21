@@ -132,6 +132,8 @@ test('🤝 📋 열린 동안은 연 때 K (다른 장치가 바뀌어 K 가 커
   F.setFamK(null);
 });
 test('🤝 시험 기간: 처음 5일 크기 ×0.5 (찔끔 바닥도) → 평균 + 면 보통 · ⚙ 그림자·끔이면 1', () => {
+  F.setFamK(17); // 🐘 v187: 이 모의 기록(worldRecs)은 장치 17개 기준 경계값으로 만든 것 (18개면 기준이 조금 엄격해 넘지 못함)
+  try {
   mem.clear();
   const s = { open: true, full: false, mode: 'auto', from: dN(10) };
   assert.equal(N.cnbSizeOf(s), 0.5); assert.equal(N.cnbSizeOf({ ...s, full: true }), 1); assert.equal(N.cnbSizeOf({}), 1);
@@ -157,6 +159,7 @@ test('🤝 시험 기간: 처음 5일 크기 ×0.5 (찔끔 바닥도) → 평균
   const up = replay(after(0.6, 3)); assert.equal(up.s.full, true, '켠 뒤 평균 + → 보통 크기');
   const st = { ...r.s }; const dn = N.cnbStep(st, after(-1.5, 9), Date.parse('2026-12-02T00:00:00Z'));
   assert.equal(dn.change?.kind, 'close'); assert.equal(dn.s.open, false); assert.equal(dn.s.cut, dN(30));
+  } finally { F.setFamK(null); }
 });
 test('🤝 🔧 시험 기간: 가점 줄이 없는 날(조용한 날·🛑 브레이크 날)은 안 셈 → 증거 없이 닫지 않음', () => {
   const all = worldRecs(25, 0.6, 3), r0 = replay(all), good = all.slice(0, r0.first), r = replay(good); assert.equal(r.s.open, true); assert.equal(r.s.full, false);
@@ -171,6 +174,8 @@ test('🤝 🔧 ⚙ 끔 → 열림·증명은 지우지만 cut 은 남김 (실�
   assert.deepEqual(N.cnbState().g, { cut: '2026-11-20' });
 });
 test('🤝 닫힌 뒤엔 닫은 날 뒤 날짜로만 다시 증명 (옛 날짜로 바로 다시 안 켜짐)', () => {
+  F.setFamK(17); // 🐘 v187: 이 모의 기록(worldRecs)은 장치 17개 기준 경계값으로 만든 것 (18개면 기준이 조금 엄격해 넘지 못함)
+  try {
   const good = worldRecs(25, 0.6, 3), r = replay(good);
   const bad = [...good, ...worldRecs(31, -1.5, 9).slice(25)];
   const c = N.cnbStep(r.s, bad, Date.parse('2026-12-02T00:00:00Z')); assert.equal(c.s.open, false);
@@ -180,6 +185,7 @@ test('🤝 닫힌 뒤엔 닫은 날 뒤 날짜로만 다시 증명 (옛 날짜�
   assert.ok(s.look.D <= 3, `cut ${cut} 뒤 날짜만 (${s.look.D})`);
   // 시험 기간 함수 (probFail) 는 famcrit 그대로
   assert.equal(F.probFail(6, -0.1), true);
+  } finally { F.setFamK(null); }
 });
 test('🤝 틱: ⚙ 끔 → 열림 지움 · 하루 한 번 날짜 닫기 (같은 날 다시 안 읽음)', () => {
   mem.clear();
@@ -198,11 +204,11 @@ test('🤝 틱: ⚙ 끔 → 열림 지움 · 하루 한 번 날짜 닫기 (같�
 // ── 📋 · ⚙ · 💾 ──────────────────────────────────────────────────────────
 test('🤝 📋 장치 줄 (도현 · 더 삼 · 📋 · 칸 1) · FAM.all 16 · ⚙ FIELDS 증명 묶음 · 💾 LEVER_KEYS · 큰 저장소 하루 요약', () => {
   mem.clear();
-  assert.equal(F.FAM.all, 17); assert.ok(L.FAM_KEYS.includes('cnBonus')); assert.equal(L.FAM_KEYS.length, F.FAM.all);
+  assert.equal(F.FAM.all, 18); assert.ok(L.FAM_KEYS.includes('cnBonus')); assert.equal(L.FAM_KEYS.length, F.FAM.all);
   const row = c => L.leverRows(c).find(r => r.key === 'cnBonus');
   assert.equal(row({}).who, 'ZEN'); assert.equal(row({}).whoKo, '도현'); assert.equal(row({}).kind, 'buy-more'); assert.equal(row({}).fam, true); assert.equal(row({}).m, 1);
   assert.equal(row({}).state, 'wait'); assert.equal(row({ cnBonus: 'shadow' }).state, 'shadow'); assert.equal(row({ cnBonus: 'off' }).state, 'off');
-  assert.equal(L.famCount(L.leverRows({ cnBonus: 'off' })).act, 16);
+  assert.equal(L.famCount(L.leverRows({ cnBonus: 'off' })).act, 17);
   S.save(N.STATE_KEY, { g: { open: true, mode: 'auto', at: 5, look: { day: '2026-12-20', B: 9, n: 25, m: 0.3, t: 5, crit: 4.5 } } });
   assert.equal(row({}).state, 'open');
   S.save(N.STATE_KEY, { g: { open: false, cut: '2026-12-10' } }); assert.equal(row({}).state, 'closed');
@@ -291,6 +297,6 @@ test('🤝 엔진 연결 (소스): ctx.cnBonus · 10분 틱 · 점수판 줄 cbn
   assert.match(eng, /const tt = b\.cbA && Number\.isFinite\(b\.cbT\) \? b\.cbT : b\.total; recTeam\(\{ at, market: b\.market, name: b\.name, price: b\.price, verdict: tt >= need && !b\.ai0 \? 'BUY' : tt <= -needBase \? 'AVOID' : 'HOLD', conf: null, total: tt, need, needBase, \.\.\.\(b\.market === topM \? \{ fb: fbOf\(tt\) \} : \{\}\)/);
   assert.match(eng, /SB\.inGray\(tt, need\) \? \{ gz: 1 \}/);
   assert.match(eng, /Object\.assign\(Engine\.prototype, cnbMethods\)/);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v186';$/m); assert.ok(sw.includes("'js/cnbonus.js'"));
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v187';$/m); assert.ok(sw.includes("'js/cnbonus.js'"));
   const md = read('app/README.md'); assert.match(md, /## 🤝 v182 합의 가점/); assert.match(md, /그림자/); assert.match(md, /10일/);
 });

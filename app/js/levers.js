@@ -32,6 +32,7 @@ import { evState, evMode, EV } from './evgate.js'; // 🎯 v179
 import { tnState, tnMode, TN, P_KO } from './tourney.js'; // 🏆 v180
 import { cnbState, cnbMode, CNB } from './cnbonus.js'; // 🤝 v182
 import { bigState, bigMode, BIG } from './biglane.js'; // 🐘 v186
+import { dcaState, dcaMode, BIGDCA } from './bigdca.js'; // 🐘 v187
 import { splitMode, SPLIT } from './consensus.js'; // 🤝 v180
 
 const fin = Number.isFinite;
@@ -108,6 +109,9 @@ export const LEVERS = [
   { key: 'bigLane', ko: '🐘 큰 코인 4시간', who: 'SIM', kind: 'buy-more', fam: true, eff: `BTC·ETH·XRP·SOL 4시간 보유 신호에 바로 회의 (산 것만 4시간 계획 · 처음 ${BIG.stageDays}일 ×${BIG.stageX})`,
     read: cfg => { const g = bigState().g || {}, l = g.look || {}, on = g.open === true;
       return { mode: bigMode(cfg), on, was: !on && !!g.cut, pOk: on && g.full === true && probPassed(l.pB, l.pM), ev: ev({ B: l.B, n: l.n, m: l.m, t: l.t, crit: l.crit }, BIG.minDays, BIG.minN), at: on ? g.at : null, look: l.day, sub: `${on && !g.full ? '시험 기간' : ''}${!on && g.up ? `${g.up}/${BIG.looks}번 연속` : ''}` }; } },
+  { key: 'bigDca', ko: '🐘 큰 코인 나눠 사기', who: 'SIM', kind: 'buy-more', fam: true, eff: `🐘 로 살 때 반 먼저 · 내리면 나눠 더 (합계 ≤ 한 번에 금액 · 손절선 그대로 · 짝 비교로 증명)`,
+    read: cfg => { const g = dcaState().g || {}, l = g.look || {}, on = g.open === true;
+      return { mode: dcaMode(cfg), on, was: !on && !!g.cut, pOk: on && probPassed(l.pB, l.pM), ev: ev({ B: l.B, n: l.n, m: l.m, t: l.t, crit: l.crit }, BIGDCA.minDays, BIGDCA.minN), at: on ? g.at : null, look: l.day, sub: `${on && !(l.pB >= FAM.probMax) ? '시험 기간' : ''}${!on && g.up ? `${g.up}/${BIGDCA.looks}번 연속` : ''}` }; } },
   // ── 덜 사게 하는 장치 (기준 그대로) ──
   { key: 'brake', ko: '🛑 통과 구간 브레이크', who: 'VIBE', kind: 'buy-less', fam: false, eff: '손해난 분위기의 기준 점수를 올림',
     read: cfg => { const br = barState().br || {}, on = REGS.find(g => br[g]?.b > 0), g = on || REGS.slice().sort((a, b) => near(ev(br[b]?.chk, BAR.minDays, BAR.minN, -1)) - near(ev(br[a]?.chk, BAR.minDays, BAR.minN, -1)))[0], s = br[g] || {};
