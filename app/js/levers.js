@@ -2,11 +2,12 @@
 //  장치마다 { key, ko(한글 이름), who(담당 직원), kind, fam, mode, state, ev(근거), at(켠 때), look(마지막 확인 날), eff(한 줄 효과) }
 //   kind: 'buy-more' 더 삼 · 'size' 크기 키움 · 'buy-less' 덜 삼 · 'info' 점수·판정 방식 (매수 수는 그대로 지킴)
 //   fam: 전체 기준(famcrit.riskCrit)을 쓰는 장치 (더 사게 하는 장치 + 💱 매수호가 대기: 보통 매수 전부의 주문 방식이 바뀜)
-//   state: 'off' ⚙ 끔 · 'shadow' ⚙ 그림자 · 'wait' 증명 대기 · 'open' 켜짐 · 'closed' 켰다가 꺼짐 (다시 증명 중)
+//   state: 'off' ⚙ 끔 · 'shadow' ⚙ 그림자 · 'wait' 증명 대기 · 'open' 켜짐 · 'closed' 켰다가 꺼짐 (다시 증명 중) · 'base' 방식 줄의 기본 (기다리는 증명 없음)
+//   pOk (🔧 v176 검사): 켠 뒤 시험 기간 20일을 다 채우고 평균 + (그래야 K 에서 빠짐 · 칸이 하나인 장치만)
 //  각 장치의 저장값은 그대로 읽기만 (모양을 안 바꿈) · 어떤 오류도 밖으로 안 던짐 (그 줄만 '못 읽음')
 import { load } from './store.js';
 import { nameOf } from './names.js';
-import { FAM, famK, setFamK, riskCrit } from './famcrit.js';
+import { FAM, famK, setFamK, riskCrit, probWin, probPassed } from './famcrit.js';
 import { barState, grayMode, barMode, REGS, REG_KO, BAR } from './scorebar.js';
 import { upState, lowMode, pickMode, scene2Mode, UP } from './simup.js';
 import { cbState, cbMode, COMBOS, comboKo, CB } from './combo.js';
@@ -14,7 +15,7 @@ import { kpState, kpMode, KP } from './kimp.js';
 import { makerState, makerMode, ARMS, ARM_SHORT, MAKER } from './maker.js';
 import { rescueState, RESCUE } from './rescue.js';
 import { themeState, laneOf, THEME } from './themelane.js';
-import { newsStats, NEWSW } from './newswatch.js';
+import { newsDays, newsCrit, NEWSW } from './newswatch.js';
 import { talkState, capOf, TALK } from './talk.js';
 import { fastGate, FAST } from './fastlane.js';
 import { hourState, hourMode, HOUR } from './hourgate.js';
@@ -25,21 +26,25 @@ import { PROMO_KEY, PROMO } from './taropromo.js';
 import { TL_KEY } from './tarolearn.js';
 import { aceStats, ACE_CODE } from './acecode.js';
 import { LEARN_KEY, CALIB_KEY } from './scorelearn.js';
+import { PROT_LABEL } from './journal.js';
+import { PROTG } from './protgate.js';
 
 const fin = Number.isFinite;
 const rnd = (v, d) => (+(+v).toFixed(d)) || 0;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 const sgn = v => (v == null || !fin(+v) ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(rnd(v, 2))}`);
+// 확인 날짜: 'YYYY-MM-DD' → 'MM/DD' · 이미 'MM/DD' 면 그대로
+const lookDay = v => { const x = String(v || ''); return /^\d{4}-\d{2}-\d{2}/.test(x) ? x.slice(5, 10).replace('-', '/') : x; };
 const kday = ms => (fin(ms) && ms > 0 ? new Date(ms + 9 * 3600e3).toISOString().slice(5, 10).replace('-', '/') : '');
 const mode3 = v => (['auto', 'shadow', 'off'].includes(v) ? v : 'auto');
-export const KIND_KO = { 'buy-more': '더 삼', size: '크기↑', 'buy-less': '덜 삼', info: '방식' };
-export const STATE_KO = { off: '꺼짐', shadow: '그림자', wait: '대기', open: '켜짐', closed: '꺼짐' };
+export const KIND_KO = { 'buy-more': '더 삼', size: '크기↑', 'buy-less': '덜 삼', info: '방식', order: '주문 방식' };
+export const STATE_KO = { off: '꺼짐', shadow: '그림자', wait: '대기', open: '켜짐', closed: '다시 증명', base: '기본' };
 export const LV = { probDays: FAM.probMax, look: 10 * 60e3 };
 
 // 근거 하나: B 날짜(또는 칸) · n 묶음 · t · crit · dir (+1: t ≥ 기준 · −1: t ≤ −기준)
 const ev = (o = {}, minDays = BAR.minDays, minN = BAR.minN, dir = 1, unit = '날짜') => ({ B: fin(+o.B) ? +o.B : 0, n: fin(+o.n) ? +o.n : 0, mean: fin(+o.m) ? +o.m : fin(+o.mean) ? +o.mean : null, t: fin(+o.t) ? +o.t : null, crit: fin(+o.crit) ? +o.crit : null, minDays, minN, dir, unit });
 // 상태: mode · on(켜짐) · was(켰다가 꺼진 적)
-const stOf = (mode, on, was = false) => (mode === 'off' ? 'off' : mode === 'shadow' ? 'shadow' : on ? 'open' : was ? 'closed' : 'wait');
+const stOf = (mode, on, was = false, info = false) => (mode === 'off' ? 'off' : mode === 'shadow' ? 'shadow' : on ? 'open' : info ? 'base' : was ? 'closed' : 'wait');
 // 여러 칸 중 증명에 가장 가까운 것 (t ÷ 기준)
 const best = xs => xs.filter(Boolean).sort((a, b) => near(b) - near(a))[0] || null;
 // 증명까지 가까운 정도 0~1 (날짜 ¼ · 묶음 ¼ · t ½)
@@ -56,32 +61,35 @@ export const LEVERS = [
     read: cfg => { const st = barState().gray || {}, on = REGS.find(g => st[g]?.open === true), g = on || REGS.slice().sort((a, b) => near(ev(st[b]?.chk)) - near(ev(st[a]?.chk)))[0], s = st[g] || {};
       return { mode: grayMode(cfg), on: !!on, was: REGS.some(x => st[x]?.at && !st[x]?.open), ev: ev(s.chk), at: on ? s.at : null, look: s.chk?.day, sub: REG_KO[g] }; } },
   { key: 'simLow', ko: '🎲 손절 위험 낮은 후보', who: 'SIM', kind: 'buy-more', fam: true, eff: '흔들림 낮은 기준 아래 후보도 회의에 (크기 ×0.5)',
-    read: cfg => { const s = upState().lo || {}; return { mode: lowMode(cfg), on: s.on === true, was: !!s.at, ev: ev(s.chk, UP.minDays, UP.minN), at: s.on ? s.at : null, look: s.chk?.day }; } },
+    read: cfg => { const s = upState().lo || {}; return { mode: lowMode(cfg), on: s.on === true, was: !!s.at, pOk: probPassed(s.chk?.post?.B, s.chk?.post?.m), ev: ev(s.chk, UP.minDays, UP.minN), at: s.on ? s.at : null, look: s.chk?.day }; } },
   { key: 'scene', ko: '🧭 장면 순위 증명', who: 'NEUT', kind: 'buy-more', fam: true, m: 2, eff: '장면 점수를 점수판 가점·서진 근거로 씀',
     read: cfg => { const sc = upState().sc || {}, v = sc.new?.on ? 'new' : sc.old?.on ? 'old' : near(ev(sc.new?.chk)) >= near(ev(sc.old?.chk)) ? 'new' : 'old', s = sc[v] || {}, bn = (s.chk?.bands || []).map(b => +b?.n || 0);
-      return { mode: scene2Mode(cfg), on: !!(sc.new?.on || sc.old?.on), was: !!(sc.new?.at || sc.old?.at), ev: ev({ ...s.chk, n: bn.length ? Math.min(...bn) : 0 }, UP.minDays, UP.bandN), at: s.on ? s.at : null, look: s.chk?.day, sub: v === 'new' ? '새 예측' : '예전 예측' }; } },
+      const sm = scene2Mode(cfg); return { mode: sm === 'off' ? 'off' : sc.old?.on === true ? 'auto' : sm, on: !!((sm === 'auto' && sc.new?.on) || (sm !== 'off' && sc.old?.on)), was: !!(sc.new?.at || sc.old?.at), ev: ev({ ...s.chk, n: bn.length ? Math.min(...bn) : 0 }, UP.minDays, UP.bandN), at: s.on ? s.at : null, look: s.chk?.day, sub: v === 'new' ? '새 예측' : '예전 예측' }; } },
   { key: 'simPick', ko: '🎲 시완 추천 후보', who: 'SIM', kind: 'buy-more', fam: true, eff: '시완 추천 코인 최대 2개를 회의 후보에',
-    read: cfg => { const s = upState().pk || {}, c = s.chk || {}; return { mode: pickMode(cfg), on: s.on === true, was: !!s.at, ev: ev({ B: c.vNB, n: c.R?.n, m: c.vN, t: c.vNt, crit: c.crit }, UP.minDays, UP.minN), at: s.on ? s.at : null, look: c.day }; } },
+    read: cfg => { const s = upState().pk || {}, c = s.chk || {}; return { mode: pickMode(cfg), on: s.on === true, was: !!s.at, pOk: probPassed(s.chk?.post?.B, s.chk?.post?.m), ev: ev({ B: c.vNB, n: c.R?.n, m: c.vN, t: c.vNt, crit: c.crit }, UP.minDays, UP.minN), at: s.on ? s.at : null, look: c.day }; } },
   { key: 'combo', ko: '✖ 잘 맞는 조합 ×1.5', who: 'ACE', kind: 'size', fam: true, m: COMBOS.length, eff: '그 조합 후보 크기 ×1.5 (하루 3번 · 한도 안)',
     read: cfg => { const c = cbState().c || {}, on = COMBOS.find(k => c[k]?.on === true), k = on || COMBOS.slice().sort((a, b) => near(ev(c[b]?.chk, CB.minDays, CB.minN)) - near(ev(c[a]?.chk, CB.minDays, CB.minN)))[0], s = c[k] || {};
       return { mode: cbMode(cfg), on: !!on, was: COMBOS.some(x => c[x]?.at && !c[x]?.on), ev: ev(s.chk, CB.minDays, CB.minN), at: on ? s.at : null, look: s.chk?.day, sub: comboKo(k) }; } },
   { key: 'kimpBon', ko: '🌏 바이낸스 먼저 가점', who: 'DIANA', kind: 'buy-more', fam: true, eff: '바이낸스가 먼저 오른 코인을 회의 후보 앞으로',
-    read: cfg => { const s = kpState().bon || {}, c = s.chk || {}; return { mode: mode3(kpMode(cfg)), on: s.on === true, was: !!s.at, ev: ev({ B: c.L?.B, n: c.L?.n, m: c.vs, t: c.vsT, crit: c.crit }, KP.minDays, KP.minN), at: s.on ? s.at : null, look: c.day }; } },
-  { key: 'maker', ko: '💱 매수호가 대기', who: 'BLITZ', kind: 'buy-less', fam: true, m: ARMS.length, eff: '보통 회의 매수를 매수호가에 걸고 기다림 (주문 방식이 바뀌어 같이 묶음)',
+    read: cfg => { const s = kpState().bon || {}, c = s.chk || {}; return { mode: mode3(kpMode(cfg)), on: s.on === true, was: !!s.at, pOk: probPassed(s.chk?.post?.B, s.chk?.post?.m), ev: ev({ B: c.L?.B, n: c.L?.n, m: c.vs, t: c.vsT, crit: c.crit }, KP.minDays, KP.minN), at: s.on ? s.at : null, look: c.day }; } },
+  { key: 'maker', ko: '💱 매수호가 대기', who: 'BLITZ', kind: 'order', fam: true, m: ARMS.length, eff: '보통 회의 매수를 매수호가에 걸고 기다림 (주문 방식이 바뀌어 같이 묶음)',
     read: cfg => { const s = makerState(), A = s.look?.arms || {}, a = s.on || ARMS.slice().sort((x, y) => near(ev(A[y], MAKER.minDays, MAKER.minN)) - near(ev(A[x], MAKER.minDays, MAKER.minN)))[0];
       return { mode: mode3(makerMode(cfg)), on: !!s.on, was: !!s.at, ev: ev(A[a], MAKER.minDays, MAKER.minN), at: s.on ? s.at : null, look: s.look?.day, sub: ARM_SHORT[a] }; } },
   { key: 'rescue', ko: '🔍 구조 매수', who: 'ZEN', kind: 'buy-more', fam: true, eff: '문턱 아래 "살 만함" 후보 하나를 삼 (1시간 2번)',
-    read: cfg => { const s = rescueState() || {}, l = s.last || {}; return { mode: mode3(cfg?.rescueBuy), on: s.mode === 'live', was: (s.hist || []).some(h => h?.k === 'revert'), ev: ev({ ...l, m: l.day }, RESCUE.minDays, RESCUE.minN), at: s.mode === 'live' ? s.since : null, look: kday(l.at) }; } },
+    read: cfg => { const s = rescueState() || {}, l = s.last || {}; return { mode: mode3(cfg?.rescueBuy), on: s.mode === 'live', pOk: s.mode === 'live' && probPassed(l.pB, l.pd), was: (s.hist || []).some(h => h?.k === 'revert'), ev: ev({ ...l, m: l.day }, RESCUE.minDays, RESCUE.minN), at: s.mode === 'live' ? s.since : null, look: kday(l.at) }; } },
   { key: 'theme', ko: '🧩 테마 동반 상승', who: 'VIBE', kind: 'buy-more', fam: true, eff: '덜 오른 같은 테마 코인에 바로 회의',
-    read: cfg => { const s = themeState() || {}, l = s.last || {}; return { mode: laneOf(cfg), on: s.mode === 'live', was: (s.hist || []).some(h => h?.k === 'revert'), ev: ev({ ...l, m: l.day }, THEME.minDays, THEME.minN), at: s.mode === 'live' ? s.since : null, look: kday(l.at) }; } },
+    read: cfg => { const s = themeState() || {}, l = s.last || {}; return { mode: laneOf(cfg), on: s.mode === 'live', pOk: s.mode === 'live' && probPassed(l.pB, l.pd), was: (s.hist || []).some(h => h?.k === 'revert'), ev: ev({ ...l, m: l.day }, THEME.minDays, THEME.minN), at: s.mode === 'live' ? s.since : null, look: kday(l.at) }; } },
   { key: 'news', ko: '📰 뉴스 신호', who: 'NOVA', kind: 'buy-more', fam: true, eff: '새 호재 기사에 바로 회의',
-    read: cfg => { const g = load('newsGate', {}) || {}, s = newsStats(load('newsLog', []));
-      return { mode: cfg?.newsWatch === false ? 'off' : 'auto', on: g.on === true, was: !g.on && !!g.at, ev: ev({ B: s.n, n: s.n, m: s.mean, t: s.t, crit: rnd(riskCrit(s.n, NEWSW.onT), 2) }, NEWSW.minN, NEWSW.minN, 1, '묶음'), at: g.on ? g.at : null, look: '' }; } },
+    read: cfg => { const g = load('newsGate', {}) || {}, log = load('newsLog', []) || [], D = newsDays(g.from && !g.on ? log.filter(x => x.at > g.from) : log), P = g.on && g.at ? newsDays(probWin(log.filter(x => x.at > g.at), x => new Date(x.at + 9 * 3600e3).toISOString().slice(0, 10))) : null;
+      return { mode: cfg?.newsWatch === false ? 'off' : 'auto', on: g.on === true, was: !g.on && !!g.at, pOk: !!P && probPassed(P.B, P.mean), ev: ev({ B: D.B, n: D.n, m: D.mean, t: D.t, crit: rnd(newsCrit(D.B), 2) }, NEWSW.minDays, NEWSW.minN), at: g.on ? g.at : null, look: g.seen || '', sub: !g.on && g.up ? `${g.up}/${NEWSW.looks}번 연속` : '' }; } },
   { key: 'talkUp', ko: '🗣 복기 교훈 (더 벌었음)', who: 'CHIEF', kind: 'buy-more', fam: true, eff: '증명된 교훈 한 줄을 도현·승우 지시문에',
     read: cfg => { const ls = (talkState()?.lessons || []).filter(l => l?.rule?.effect !== 'worse'), on = ls.filter(l => l.st === 'proven'), b = best(ls.filter(l => l.st === 'shadow').map(l => ev({ B: l.pf?.days, n: l.pf?.n, m: l.pf?.diff, t: l.pf?.t, crit: l.pf?.crit }, TALK.minDays, TALK.minN)));
       return { mode: capOf(cfg) > 0 ? 'auto' : 'off', on: on.length > 0, was: ls.some(l => l.st === 'expired'), ev: on.length ? ev({ B: on[0].pf?.days, n: on[0].pf?.n, m: on[0].pf?.diff, t: on[0].pf?.t, crit: on[0].pf?.crit }, TALK.minDays, TALK.minN) : b || ev({}, TALK.minDays, TALK.minN), at: on.length ? on[0].pAt : null, look: '', sub: on.length ? `${on.length}개` : '' }; } },
   { key: 'fast', ko: '⚡ 빠른 돌파', who: 'SIM', kind: 'buy-more', fam: true, eff: '박스 돌파를 회의 없이 작게 바로 삼',
-    read: (cfg, now) => { const g = fastGate(cfg, now), T = g.T || {}; return { mode: cfg?.fastLane === false || cfg?.mode === 'hand' ? 'off' : 'auto', on: g.on === true, was: !!g.st?.f, ev: ev({ B: T.m, n: T.n, m: T.mean, t: T.t, crit: T.onT }, FAST.minM, FAST.minC, 1, '12시간 칸'), at: g.on ? g.st?.at : null, look: '', sub: g.s === 'cand' ? '새 신호로 확인 중' : '' }; } },
+    read: (cfg, now) => { const g = fastGate(cfg, now), T = g.T || {}; return { mode: cfg?.fastLane === false || cfg?.mode === 'hand' ? 'off' : 'auto', on: g.on === true, was: false, ev: ev({ B: T.m, n: T.n, m: T.mean, t: T.t, crit: T.onT }, FAST.minM, FAST.minC, 1, '12시간 칸'), at: g.on ? g.st?.at : null, look: '', sub: g.s === 'cand' ? '새 신호로 확인 중' : '' }; } },
+  { key: 'protRel', ko: '🛡 보호 장치 자동 풀기', who: 'GUARD', kind: 'buy-more', fam: true, m: PROTG.m, eff: '막았을 때 샀다면이 확실히 + 인 보호 규칙을 풂 (막던 매수가 다시 생김)',
+    read: (cfg, now) => { const md = cfg?.mode === 'live' || cfg?.mode === 'hand' ? cfg.mode : 'dry', st = (load('protOff', {}) || {})[md] || {}, ks = Object.keys(PROT_LABEL), on = ks.filter(k => st[k]?.off === true), k = on[0] || ks.slice().sort((a, b) => near(ev(st[b]?.chk, PROTG.minDays, PROTG.minN)) - near(ev(st[a]?.chk, PROTG.minDays, PROTG.minN)))[0], s = st[k] || {};
+      return { mode: cfg?.protectAuto === false || cfg?.protect === false ? 'off' : 'auto', on: on.length > 0, was: ks.some(x => !st[x]?.off && st[x]?.from), ev: ev(s.chk, PROTG.minDays, PROTG.minN), at: on.length ? s.at : null, look: s.chk?.day, sub: `${PROT_LABEL[k]}${on.length > 1 ? ` 외 ${on.length - 1}개` : ''}` }; } },
   // ── 덜 사게 하는 장치 (기준 그대로) ──
   { key: 'brake', ko: '🛑 통과 구간 브레이크', who: 'VIBE', kind: 'buy-less', fam: false, eff: '손해난 분위기의 기준 점수를 올림',
     read: cfg => { const br = barState().br || {}, on = REGS.find(g => br[g]?.b > 0), g = on || REGS.slice().sort((a, b) => near(ev(br[b]?.chk, BAR.minDays, BAR.minN, -1)) - near(ev(br[a]?.chk, BAR.minDays, BAR.minN, -1)))[0], s = br[g] || {};
@@ -121,16 +129,17 @@ export function leverRows(cfg = {}, now = Date.now()) {
   return LEVERS.map(L => {
     let r;
     try { r = L.read(cfg, now) || {}; } catch (e) { r = { mode: 'auto', on: false, ev: ev({}), err: String(e?.message || e).slice(0, 40) }; }
-    const state = stOf(r.mode, r.on, r.was), e = r.ev || ev({});
-    return { key: L.key, ko: L.ko, who: L.who, whoKo: nameOf(L.who), kind: L.kind, fam: !!L.fam, m: L.m || 1, rule: !!L.rule, eff: L.eff, mode: r.mode, state, on: !!r.on, ev: e, at: fin(+r.at) ? +r.at : null, look: r.look || '', sub: r.sub || '', err: r.err || '', near: state === 'open' ? 1 : e.prog != null ? rnd(Math.min(1, e.prog), 3) : near(e) };
+    const state = stOf(r.mode, r.on, r.was, L.kind === 'info'), e = r.ev || ev({});
+    return { key: L.key, ko: L.ko, who: L.who, whoKo: nameOf(L.who), kind: L.kind, fam: !!L.fam, m: L.m || 1, rule: !!L.rule, eff: L.eff, mode: r.mode, state, on: !!r.on, pOk: !!r.pOk, ev: e, at: fin(+r.at) ? +r.at : null, look: r.look || '', sub: r.sub || '', err: r.err || '', near: state === 'open' ? 1 : e.prog != null ? rnd(Math.min(1, e.prog), 3) : near(e) };
   });
 }
 // 정렬: 켜짐 → 증명에 가까운 순 (대기 · 그림자) → 꺼짐
-const RANK = { open: 0, wait: 1, shadow: 1, closed: 2, off: 3 };
+const RANK = { open: 0, wait: 1, shadow: 1, closed: 1, base: 2, off: 3 };
 export const leverSort = rows => [...rows].sort((a, b) => RANK[a.state] - RANK[b.state] || b.near - a.near || (a.ko < b.ko ? -1 : 1));
-// K (Holm 방식): 전체 기준 장치 중 ⚙ 끔이 아닌 것 − 켜진 뒤 시험 기간(20일)을 넘긴 것 (이미 증명돼 빠짐) · 최소 1
+// K (Holm 방식): 전체 기준 장치 중 ⚙ 끔이 아닌 것 − 켜진 뒤 시험 기간 20일을 실제로 통과한 것 (이미 증명돼 빠짐) · 최소 1
+//  🔧 v176 검사: 날짜가 지났다고 빼지 않음 (시험을 한 번도 안 봤을 수 있음) · 칸이 여럿인 장치(회색·조합·💱·🛡)는 다른 칸이 아직 증명 중이라 안 뺌
 export function famCount(rows, now = Date.now()) {
-  const act = rows.filter(r => r.fam && r.mode !== 'off'), done = act.filter(r => r.state === 'open' && r.at && now - r.at >= LV.probDays * 86400e3);
+  const act = rows.filter(r => r.fam && r.mode !== 'off'), done = act.filter(r => r.state === 'open' && r.m === 1 && r.pOk === true);
   return { K: Math.max(1, act.length - done.length), act: act.length, done: done.length };
 }
 // 엔진·화면: K 를 정함 (10분마다 · 실패하면 가장 엄격한 값 그대로)
@@ -142,7 +151,7 @@ export function leverSync(cfg = {}, now = Date.now(), force = false) {
 export const methods = { leverTick(now = Date.now()) { try { leverSync(this.cfg, now); } catch { /* 가장 엄격한 K 그대로 */ } } };
 
 // ── 화면 ─────────────────────────────────────────────────────────────────
-const CHIP = { open: 'on', wait: 'wait', shadow: 'sh', closed: 'off', off: 'off' };
+const CHIP = { open: 'on', wait: 'wait', shadow: 'sh', closed: 'wait', base: 'sh', off: 'off' };
 const evText = r => {
   const e = r.ev || {};
   if (e.txt) return e.txt;
@@ -150,19 +159,19 @@ const evText = r => {
   return `${e.unit === '묶음' ? '' : `${e.unit || '날짜'} ${e.B}/${e.minDays} · `}묶음 ${e.n}/${e.minN} · t ${e.t == null ? '—' : sgn(e.t)} / 기준 ${e.crit == null ? '—' : `${d}${rnd(e.crit, 2)}`}`;
 };
 export function leverSummary(rows, now = Date.now()) {
-  const c = famCount(rows, now), k = s => rows.filter(r => r.state === s).length;
-  return { open: k('open'), wait: k('wait') + k('shadow'), off: k('off') + k('closed'), K: c.K, act: c.act, done: c.done, p: rnd(FAM.a / c.K, 5) };
+  const c = famCount(rows, now), xs = rows.filter(r => r.kind !== 'info'), k = s => xs.filter(r => r.state === s).length; // 방식 줄은 증명을 기다리지 않아 머리줄에서 뺌
+  return { open: k('open'), wait: k('wait') + k('shadow') + k('closed'), off: k('off'), K: c.K, act: c.act, done: c.done, p: rnd(FAM.a / c.K, 5) };
 }
 export function leverCard(cfg = {}, now = Date.now()) {
   const { rows } = leverSync(cfg, now, true), S = leverSummary(rows, now), sorted = leverSort(rows);
   const line = r => `<div class="lv lv-${CHIP[r.state]}"><div class="lvh"><b>${esc(r.ko)}</b><span class="lvw">${esc(r.whoKo)}</span><span class="lvk">${esc(KIND_KO[r.kind])}${r.fam ? ' · 📋' : ''}</span><span class="lvc">${STATE_KO[r.state]}${r.mode === 'off' ? ' (⚙)' : ''}</span></div>`
-    + `<div class="lvb">${esc(evText(r))}${r.sub ? ` · ${esc(r.sub)}` : ''}${r.at ? ` · ${kday(r.at)} 켬` : ''}${r.look ? ` · ${esc(String(r.look).slice(5))} 확인` : ''}${r.err ? ` · 못 읽음` : ''}</div><div class="lve">${esc(r.eff)}</div></div>`;
+    + `<div class="lvb">${esc(evText(r))}${r.sub ? ` · ${esc(r.sub)}` : ''}${r.at ? ` · ${kday(r.at)} 켬` : ''}${r.look ? ` · ${esc(lookDay(r.look))} 확인` : ''}${r.err ? ` · 못 읽음` : ''}</div><div class="lve">${esc(r.eff)}</div></div>`;
   return `<p class="lvs"><b>켜짐 ${S.open}개 · 증명 대기 ${S.wait}개 · 꺼짐 ${S.off}개 · 운으로 켜질 확률 전체 ≤ 10%</b></p>`
-    + `<p class="note">📋 = 더 사게 하는 장치 묶음 (전체 기준): 지금 ${S.K}개로 나눔 (⚙ 끔 아닌 ${S.act}개${S.done ? ` − 시험 기간 넘긴 ${S.done}개` : ''}) → 장치마다 한쪽 p ${S.p}. 켜진 뒤 새 날짜 ${FAM.probMin}~${FAM.probMax}일 평균이 + 가 아니면 바로 꺼져요. 덜 사게 하는 장치는 예전 기준 그대로.</p>`
+    + `<p class="note">📋 = 같이 기준을 나누는 장치 (더 사게 하는 장치 + 💱 주문 방식): 지금 ${S.K}개가 나눠 가져요 (⚙ 끔 아닌 ${S.act}개${S.done ? ` − 시험 통과 ${S.done}개` : ''}). 켜진 뒤 처음 ${FAM.probMax}일 평균이 + 가 아니면 바로 꺼져요 (🌫·✖·💱·⚡ 는 자기 끄기 규칙). 켜진 장치는 켤 때 기준으로 다시 봐요. 덜 사게 하는 장치는 예전 기준 그대로.</p>`
     + `<div class="lvlist">${sorted.map(line).join('')}</div>`;
 }
 // 📸 한 장 요약 · 📋 직무표 줄 [상태, 숫자]
 export function leverKit(cfg = {}, now = Date.now()) {
-  try { const { rows } = leverSync(cfg, now), S = leverSummary(rows, now); return [`켜짐 ${S.open} · 대기 ${S.wait} · 꺼짐 ${S.off}`, `📋 묶음 ${S.K}개 · 장치마다 p ${S.p} · 운으로 켜질 확률 ≤ 10%`]; } catch { return ['—', '']; }
+  try { const { rows } = leverSync(cfg, now), S = leverSummary(rows, now); return [`켜짐 ${S.open} · 대기 ${S.wait} · 꺼짐 ${S.off}`, `📋 묶음 ${S.K}개 · 운으로 켜질 확률 ≤ 10%`]; } catch { return ['—', '']; }
 }
 export { REG_KO };

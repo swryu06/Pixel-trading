@@ -18,7 +18,7 @@ import { clusterRows } from './numbers.js';
 import { dayT, pairOf, barCrit, kstDay, dayAdd, teamByDay, BAR, DAILY_CV, cvReset } from './scorebar.js';
 import { sceneProven, scene2Mode, SC2_STATE } from './scene2.js';
 import { isScalp } from './sim.js';
-import { riskCrit, probFail, probText } from './famcrit.js'; // 📋 v176 더 사게 하는 장치끼리 나눈 기준 · 켜진 뒤 시험 기간
+import { riskCrit, probFail, probText, FAM } from './famcrit.js'; // 📋 v176 더 사게 하는 장치끼리 나눈 기준 · 켜진 뒤 시험 기간
 
 const fin = Number.isFinite;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -248,7 +248,7 @@ export function leverStep(st0, days, test, now = Date.now(), post = null) {
   if (!st.on) { st.dn = 0; st.up = T.ok ? (st.up || 0) + 1 : 0; if (st.up >= UP.looks) change = { kind: 'open', ...T.chk }; }
   else {
     st.up = 0; st.dn = T.bad ? (st.dn || 0) + 1 : 0;
-    let pr = null; try { pr = post ? post((days || []).filter(x => !st.from || x.d > st.from)) : null; } catch { pr = null; }
+    let pr = null; try { pr = post ? post((days || []).filter(x => !st.from || x.d > st.from).slice(0, FAM.probMax)) : null; } catch { pr = null; } // 🔧 v176 검사: 켠 뒤 처음 20일만 (오래 꺼졌다 켜져도 시험을 건너뛰지 않게)
     if (pr) st.chk.post = { B: pr.B, m: pr.mean };
     if (pr && probFail(pr.B, pr.mean)) change = { kind: 'close', why: 'prob', ...T.chk, pB: pr.B, pm: pr.mean };
     else if (st.dn >= UP.looks) change = { kind: 'close', ...T.chk };

@@ -23,7 +23,7 @@
 import { load, save, storeIssue, isEvidenceTeam } from './store.js';
 import { preds, STRONG } from './journal.js';
 import { tCrit, nbOf, clusterRows, REPLAY } from './numbers.js';
-import { riskCrit } from './famcrit.js'; // 📋 v176 더 사게 하는 장치끼리 나눈 기준
+import { riskCrit, heldCrit, famK } from './famcrit.js'; // 📋 v176 더 사게 하는 장치끼리 나눈 기준
 import { nameOf } from './names.js';
 
 const fin = Number.isFinite;
@@ -227,8 +227,9 @@ export function brakeStep(st0, recs, g, now = Date.now()) {
   return { st, change };
 }
 // 🌫 회색 구간 검사 (순수): 분위기 하나 · 모든 날짜
-export function grayTest(recs, g) {
-  const P = poolOf(recs, g, [GRAY.cell]), crit = r2(riskCrit(P.B, barCrit, REGS.length)), enough = P.B >= BAR.minDays && P.n >= BAR.minN;
+//  held (🔧 v176 검사): 열린 동안은 열 때 K 로 고정한 기준 (undefined = 지금 K · null = v176 전에 열림 → 예전 기준)
+export function grayTest(recs, g, held = undefined) {
+  const P = poolOf(recs, g, [GRAY.cell]), crit = r2(held === undefined ? riskCrit(P.B, barCrit, REGS.length) : heldCrit(P.B, barCrit, REGS.length, held)), enough = P.B >= BAR.minDays && P.n >= BAR.minN;
   return { n: P.n, B: P.B, mean: P.mean, t: P.t, cm: P.cm, crit, enough, ok: enough && P.mean > 0 && P.t != null && P.t >= crit };
 }
 // 🌫 하루 한 번 (순수): 열기 = 증명 2번 연속 · 닫기 = 증명이 한 번이라도 풀림 또는 연 뒤 새 날짜 성적이 + 가 아님 · 이 분위기 새 회색 기록이 없으면 확인으로 안 셈
@@ -242,7 +243,7 @@ export function grayStep(s0, recs, g, now = Date.now(), braked = false) {
   const fresh = (recs || []).some(x => (!s.seen || x.d > s.seen) && x.r?.[g]?.c?.[GRAY.cell]);
   if (!ld || !fresh) return { s, change: null };
   s.seen = ld;
-  const T = grayTest(recs, g);
+  const T = grayTest(recs, g, s.open ? (s.k ?? null) : undefined);
   s.chk = { day: kstDay(now), B: T.B, n: T.n, m: T.mean, t: T.t, crit: T.crit, ok: T.ok };
   let change = null;
   if (!s.open) { s.up = T.ok ? Math.min(GRAY.looks, (s.up || 0) + 1) : 0; if (s.up >= GRAY.looks) change = { g, kind: 'gopen', B: T.B, n: T.n, m: T.mean, t: T.t, crit: T.crit }; }
@@ -252,7 +253,7 @@ export function grayStep(s0, recs, g, now = Date.now(), braked = false) {
     if (!T.ok) change = { g, kind: 'gclose', B: T.B, n: T.n, m: T.mean, t: T.t, crit: T.crit };
     else if (typeof s.from === 'string' && A.B >= GRAY.closeDays && !(A.mean > 0)) change = { g, kind: 'gclose', why: 'after', B: A.B, n: A.n, m: A.mean, t: A.t, crit: T.crit };
   }
-  if (change) Object.assign(s, { open: change.kind === 'gopen', up: 0, at: now, from: change.kind === 'gopen' ? ld : null });
+  if (change) Object.assign(s, { open: change.kind === 'gopen', up: 0, at: now, from: change.kind === 'gopen' ? ld : null, k: change.kind === 'gopen' ? famK() : null });
   return { s, change };
 }
 // 회의에 넘기는 열린 회색 구간: { 분위기: true } (⚙ 자동 · 증명돼 열린 분위기만 · 그림자·끔이면 {})

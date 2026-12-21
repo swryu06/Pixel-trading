@@ -307,7 +307,7 @@ function renderProtect() {
   const el = $('#protcard'); if (!el) return;
   const rows = J.protStats(engine.cfg.mode), cav = v => v == null ? '—' : (v > 0 ? '+' : '') + v + '%', P = J.PROT;
   const when = at => new Date(at + 9 * 3600e3).toISOString().slice(5, 16).replace('T', ' ');
-  const state = x => engine.cfg.protect === false ? '⚙에서 꺼짐' : x.off && engine.cfg.protectAuto !== false ? `🔓 자동으로 풀림${x.at ? ` <small class="muted">${when(x.at)}</small>` : ''}` : x.n >= P.minN ? (x.avg > 0 ? '✓ 켜짐 (다음 판단 때 풀림)' : '✓ 켜짐 (막는 게 나음)') : `켜짐 · 채점 ${x.n}/${P.minN}`;
+  const state = x => engine.cfg.protect === false ? '⚙에서 꺼짐' : x.off && engine.cfg.protectAuto !== false ? `🔓 자동으로 풀림${x.at ? ` <small class="muted">${when(x.at)}</small>` : ''}` : x.n >= P.minN ? (x.avg > 0 ? '✓ 켜짐 (풀기는 날짜 증명 2번 · 📋 현황판)' : '✓ 켜짐 (막는 게 나음)') : `켜짐 · 채점 ${x.n}/${P.minN}`;
   el.innerHTML = `<table class="sb"><tr><th>규칙</th><th>막음</th><th>샀다면 (비용 뺌)</th><th>상태</th></tr>${rows.map(x => `<tr><td>${esc(x.label)}</td><td>${x.blocked}</td><td class="${signCls(x.avg)}">${cav(x.avg)}<br><small class="muted">${x.n}건${x.t != null ? ` · t ${x.t}` : ''}${x.wait ? ` · 채점 대기 ${x.wait}` : ''}</small></td><td>${state(x)}</td></tr>`).join('')}</table>`
     + `<p class="note">막음 = 연속 손실·며칠 낙폭은 건너뛴 정기 분석, 쿨다운·자주 잃는 코인은 회의 후보에서 뺀 횟수. '손실'은 처음 손절 폭의 절반보다 더 잃은 거래만 (본전·20분 점검 정리 같은 작은 손실은 안 셈). 자주 잃는 코인은 그 코인 마지막 거래 뒤 최대 24시간만 쉬어요. 샀다면 평균이 마이너스면 규칙이 돈을 아끼는 중이에요.</p>`;
 }

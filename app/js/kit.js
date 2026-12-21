@@ -8,7 +8,7 @@ import { roundTripPct } from './risk.js';
 import { upGateStats, wideOff } from './upgate.js';
 import { confirmStats, chaseStats, chaseGate, beTuneFor, bePlusGate, sprGate, driftGate, driftStats, DRIFT } from './entry.js';
 import { waitStats, waitTune } from './waitscore.js';
-import { newsGate } from './newswatch.js';
+import { newsStats } from './newswatch.js';
 import { gateState, GATE } from './meetgate.js';
 import { fastLog, fastStats, fastGate } from './fastlane.js';
 import { surgeStats, CAT } from './surgediag.js';
@@ -66,7 +66,7 @@ function kitRows0(c, ctx) {
   });
   add('news', '📰 뉴스 신호', () => {
     if (c.newsWatch === false) return ['⚙ 끔', ''];
-    const log = S.load('newsLog', []), g = newsGate(log, S.load('newsGate', {})), st = g.st;
+    const log = S.load('newsLog', []), g = { on: !!S.load('newsGate', {})?.on }, st = newsStats(log); // 🔧 v176 검사: 저장된 관문 그대로
     return [g.on ? '✓ 켜짐' : '기록만', `기사 ${log.length}건 · 호재 ${st.n}묶음 30분 뒤 ${cv(st.mean)}${st.n ? ` (t ${st.t})` : ''}`];
   });
   add('theme', '🧩 테마 동반 상승', () => themeKit(c)); // 영민: 같은 테마가 같이 오를 때 덜 오른 코인 (그림자 → 증명되면 회의만)
@@ -118,7 +118,7 @@ function kitRows0(c, ctx) {
   add('makerbuy', '💱 매수호가 대기', () => makerKit(c)); // 성안 · v173: 매수호가에 걸었다면 (그림자 → 증명되면 보통 회의 매수만)
   add('hourgate', '🕒 시간대 쉼', () => hourKit(c)); // 민호 · v173: 증명된 나쁜 3시간 칸엔 새 매수만 쉼
   add('burst', '🔁 같은 몰림 한 번만', () => burstKit(c)); // 재윤·민재·하준·헌재 · v171: 같은 5분 몰림 + 는 한 명만 합계에
-  add('scenegate', '🧭 장면 순위 증명', () => { const r = J.sceneRank(), pf = sceneProofs(c), any = r.ok || pf.old || pf.new; return [any ? `✓ 증명됨 (${[pf.new ? '새 예측: 🎲 새 장면 증명' : '', r.ok || pf.old ? `예전 예측: ${pf.old ? '🎲 날짜 칸' : ''}${pf.old && r.ok ? '·' : ''}${r.ok ? 'sceneRank' : ''}` : ''].filter(Boolean).join(' · ')} · 증명된 쪽 예측만 근거로 씀)` : '증명 전 (장면 가점 0 · 감점은 씀 · 서진 + 근거 안 씀)', r.why]; }); // 서진·시완 · v171 · v172 합침: 지금 쓰는 예측(예전·새)의 증명만
+  add('scenegate', '🧭 장면 순위 증명', () => { const r = J.sceneRank(), pf = sceneProofs(c), any = pf.old || pf.new; return [any ? `✓ 증명됨 (${[pf.new ? '새 예측: 🎲 새 장면 증명' : '', pf.old ? '예전 예측: 🎲 날짜 칸' : ''].filter(Boolean).join(' · ')} · 증명된 쪽 예측만 근거로 씀)` : '증명 전 (장면 가점 0 · 감점은 씀 · 서진 + 근거 안 씀)', `참고: ${r.why}`]; }); // 서진·시완 · v171 · v172 합침: 지금 쓰는 예측(예전·새)의 증명만
   add('talk', '🗣 복기 대화', () => talkKit(c)); // 수빈 · v171: 손실·놓친 급등 뒤 짧은 대화 → 숫자 교훈 (증명된 것만 도현·승우)
   add('simlow', '🎲 손절 위험 낮은 후보 우대', () => simUpKit(c, 'lo')); // 시완: 기준 바로 아래 · 흔들림 낮음 (그림자 → 증명되면 회의에)
   add('scene2', '🎲 새 장면 찾기', () => simUpKit(c, 'sc')); // 시완: 14일 · 시장 분위기 (순위 증명되면 점수판 장면 점수)

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { coinMatcher, tagMarket, withFocus, articleId, gatherNews } from '../../app/js/news.js';
-import { NEWSW, classify, pickNew, feedArticles, newsCost, spDefOf, scoreNews, newsStats, newsGate, newsPick, newsCard, newsDue } from '../../app/js/newswatch.js';
+import { NEWSW, classify, pickNew, feedArticles, newsCost, spDefOf, scoreNews, newsStats, newsGate, newsPick, newsCard, newsDue, newsDays, newsCrit, gateSave } from '../../app/js/newswatch.js';
 import { scalpPlan } from '../../app/js/sim.js';
 import { kstTo } from '../../app/js/backtest.js';
 import * as S from '../../app/js/store.js';
@@ -169,22 +169,32 @@ test('📏 채점: 30·60분 뒤 가격 − 그 코인 실제 왕복 비용 · �
 const ev = (m, at, n30, s = '호재') => ({ m, at, n30, s, sc: 1, k: 'listing', t: m });
 const coins = Array.from({ length: 30 }, (_, i) => `KRW-C${i}`);
 const series = vals => vals.map((v, i) => ev(coins[i], T0 + i * 3 * 3600e3, v));
-test('🚦 관문: 같은 코인 2시간은 한 묶음 · 20개 · 평균 +0.05% · t ≥ 2 · 앞뒤 절반 모두 + · 켜진 뒤엔 t < 1 또는 평균 ≤ 0 일 때만 꺼짐', () => {
-  const good = series(Array.from({ length: 20 }, (_, i) => (i % 2 ? 0.3 : 0.1)));
-  const st = newsStats(good);
+const daily = vals => vals.map((v, i) => ev(coins[i], T0 + i * 86400e3, v)); // 🔧 v176 검사: 하루 한 묶음 (관문은 날짜 평균)
+const kdOf = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
+test('🚦 관문 (🔧 v176 검사): 같은 코인 2시간은 한 묶음 → 날짜 평균 · 날짜 8↑ · 묶음 20↑ · 평균 +0.05% · t ≥ 전체 기준 · 앞뒤 절반 + · 하루 한 번 2번 연속 · 켜진 뒤엔 t < 1 또는 평균 ≤ 0', () => {
+  const good = daily(Array.from({ length: 20 }, (_, i) => (i % 2 ? 0.3 : 0.1)));
+  const st = newsStats(good), D = newsDays(good);
   assert.equal(st.n, 20); assert.equal(st.mean, 0.2); assert.ok(st.t > 2); assert.equal(st.h1, 0.2); assert.equal(st.h2, 0.2);
-  assert.equal(newsGate(good, null, T0).on, true);
-  assert.equal(newsGate(good.slice(1), null, T0).on, false, '19개는 아직');
+  assert.equal(D.B, 20); assert.equal(D.n, 20); assert.ok(D.t >= newsCrit(20));
+  const g1 = newsGate(good, null, T0 + 25 * 86400e3);
+  assert.equal(g1.on, false, '첫 확인 (1/2)'); assert.equal(g1.up, 1); assert.equal(g1.seen, kdOf(T0 + 25 * 86400e3));
+  assert.equal(newsGate(good, gateSave(g1), T0 + 25 * 86400e3 + 3600e3).on, false, '같은 날 다시 봐도 안 셈 (피드 볼 때마다 보던 것)');
+  const g2 = newsGate(good, gateSave(g1), T0 + 26 * 86400e3);
+  assert.equal(g2.on, true); assert.equal(g2.flip, true); assert.equal(g2.why, 'proof');
+  assert.equal(newsGate(good.slice(1), { up: 1, seen: '2000-01-01' }, T0).on, false, '19개는 아직');
+  // 같은 날 여러 묶음은 날짜 하나 (하루 안 묶음 20개는 t 가 커도 안 켜짐)
+  const oneDay = series(Array.from({ length: 8 }, (_, i) => (i % 2 ? 0.3 : 0.1)));
+  assert.ok(newsDays(oneDay).B <= 2); assert.equal(newsGate(oneDay, { up: 1, seen: '2000-01-01' }, T0).on, false);
   // 같은 코인 2시간 칸 → 묶음 평균 하나 · 악재·중립·채점 안 된 기사는 안 셈
   const blk = Math.floor(T0 / 7200e3) * 7200e3;
   const one = newsStats([ev('KRW-A', blk + 60e3, 0.5), ev('KRW-A', blk + 600e3, -0.1), ev('KRW-B', blk, 1, '악재'), ev('KRW-C', blk, 1, '중립'), { ...ev('KRW-D', blk, null), sc: 0 }]);
   assert.equal(one.n, 1); assert.equal(one.mean, 0.2);
   // 앞 절반이 마이너스면 평균·t 가 좋아도 안 켜짐 (최근에만 좋아진 것)
-  const late = series([...Array(10).fill(-0.05), ...Array(10).fill(0.5)]);
-  assert.ok(newsStats(late).t >= 2); assert.ok(newsStats(late).h1 < 0);
-  assert.equal(newsGate(late, null, T0).on, false);
+  const late = daily([...Array(10).fill(-0.05), ...Array(10).fill(0.5)]);
+  assert.ok(newsDays(late).h1 < 0);
+  assert.equal(newsGate(late, { up: 1, seen: '2000-01-01' }, T0).on, false);
   // 평균 +0.05% 밑이면 안 켜짐
-  assert.equal(newsGate(series(Array.from({ length: 20 }, (_, i) => (i % 2 ? 0.05 : 0.03))), null, T0).on, false);
+  assert.equal(newsGate(daily(Array.from({ length: 20 }, (_, i) => (i % 2 ? 0.05 : 0.03))), { up: 1, seen: '2000-01-01' }, T0).on, false);
   // 히스테리시스: 1 ≤ t < 2 면 켜진 건 그대로 · 꺼진 건 그대로
   const mid = series(Array.from({ length: 20 }, (_, i) => (i % 2 ? -0.1 : 0.2)));
   assert.ok(newsStats(mid).t >= 1 && newsStats(mid).t < 2);
@@ -192,7 +202,7 @@ test('🚦 관문: 같은 코인 2시간은 한 묶음 · 20개 · 평균 +0.05%
   assert.equal(newsGate(mid, { on: false }, T0).on, false);
   const weak = series(Array.from({ length: 20 }, (_, i) => (i % 2 ? -0.2 : 0.25)));
   const off = newsGate(weak, { on: true, at: 5 }, T0 + 1);
-  assert.equal(off.on, false); assert.equal(off.flip, true); assert.equal(off.at, T0 + 1);
+  assert.equal(off.on, false); assert.equal(off.flip, true); assert.equal(off.at, T0 + 1); assert.equal(off.from, T0 + 1, '끈 때부터 새 기사로만 다시 증명');
   assert.equal(newsGate([], { on: true, at: 5 }, T0).on, false, '기록이 없어지면 꺼짐');
 });
 
@@ -257,7 +267,7 @@ test('👻 그림자(관문 꺼짐): 기록·채점만 · 회의 줄 없음 · �
   const sc = S.load('newsLog', []);
   assert.ok(sc.every(x => x.sc === 1 && Number.isFinite(x.n30)));
   assert.equal(sc[0].n30, +((101 / 100.1 - 1) * 100 - newsCost(e.cfg, sc[0])).toFixed(3));
-  assert.equal(S.load('newsGate', {}).on, undefined, '관문 안 바뀜');
+  assert.ok(!S.load('newsGate', {}).on, '관문 안 바뀜 (하루 한 번 확인만 남음)');
   // ⚙ 끄면 훑지 않음
   e.cfg.newsWatch = false; e.newsAt = 0;
   let fetched = 0; const f0 = e.newsFetch; e.newsFetch = async (...a) => { fetched++; return f0(...a); };
@@ -386,14 +396,18 @@ test('📱 폰이 멈췄다 깨어나면: 가격 받은 시각으로 기록 · �
 
 test('📈 채점으로 관문이 켜지면 기찬이 알림 · 꺼지면 줄 비움', async () => {
   const { e, said } = await engine();
-  S.save('newsLog', series(Array.from({ length: 20 }, (_, i) => (i % 2 ? 0.3 : 0.1))));
-  await e.newsScore(T0 + 100 * 3600e3);
-  assert.equal(S.load('newsGate', {}).on, true); assert.equal(S.load('newsGate', {}).at, T0 + 100 * 3600e3);
+  S.save('newsLog', daily(Array.from({ length: 20 }, (_, i) => (i % 2 ? 0.3 : 0.1))));
+  const t1 = T0 + 25 * 86400e3, t2 = t1 + 86400e3;
+  await e.newsScore(t1);
+  assert.equal(S.load('newsGate', {}).on, false); assert.equal(S.load('newsGate', {}).up, 1, '하루 한 번 · 1/2');
+  await e.newsScore(t2);
+  assert.equal(S.load('newsGate', {}).on, true); assert.equal(S.load('newsGate', {}).at, t2);
   assert.match(said.at(-1)[1], /증명됐어요/);
   e.newsQ = [{ m: 'KRW-SOL', pub: T0 }];
   S.save('newsLog', series(Array.from({ length: 20 }, (_, i) => (i % 2 ? -0.3 : 0.1))));
-  await e.newsScore(T0 + 101 * 3600e3);
+  await e.newsScore(t2 + 3600e3);
   assert.equal(S.load('newsGate', {}).on, false); assert.match(said.at(-1)[1], /다시 기록만/); assert.equal(e.newsQ.length, 0);
+  assert.equal(S.load('newsGate', {}).from, t2 + 3600e3, '끈 때를 저장');
   // 가격 모르는 기사 · 16시간 넘은 기사는 채점 없이 끝 (봉 안 받음)
   const { e: e2, calls } = await engine();
   S.save('newsLog', [{ m: 'KRW-SOL', at: T0, px: null, s: '호재' }, { m: 'KRW-XRP', at: T0, px: 100, s: '호재' }]);

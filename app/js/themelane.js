@@ -32,7 +32,7 @@ import { roundTripPct } from './risk.js';
 import { costBias } from './autopsy.js';
 import { kstTo } from './entry.js';
 import * as J from './journal.js';
-import { riskCrit, probFail } from './famcrit.js'; // 📋 v176 더 사게 하는 장치끼리 나눈 기준 · 켜진 뒤 시험 기간
+import { riskCrit, probFail, probWin } from './famcrit.js'; // 📋 v176 더 사게 하는 장치끼리 나눈 기준 · 켜진 뒤 시험 기간
 
 // CoinGecko 분류 id (실제 있는 것만) → 한글 이름
 export const THEMES = Object.freeze([
@@ -257,7 +257,7 @@ export function themeDaily(cfg = {}, log = themeLog(), now = Date.now(), P = THE
   if (st.mode === 'live') {
     g = themeRevert(log, st, now, P);
     st.last = { n: g.n, B: g.B, day: g.day, t: g.t, at: now, rev: 1 };
-    const pa = g.bad ? null : laneProof(themeRows(log, st?.pv, e => e.at >= (st?.since ?? 0), P), P); // 📋 v176 켠 뒤 시험 기간 (새 날짜 5~20일 평균 + 아니면 되돌림)
+    const pa = g.bad ? null : laneProof(probWin(themeRows(log, st?.pv, e => e.at >= (st?.since ?? 0), P), r => kstDay(r.t)), P); if (pa) { st.last.pB = pa.B; st.last.pd = pa.day; } // 🔧 v176 검사: 켠 뒤 처음 20일만 // 📋 v176 켠 뒤 시험 기간 (새 날짜 5~20일 평균 + 아니면 되돌림)
     if (g.bad) { st = { ...newSt(st, now, 'revert', `증명 뒤 최근 ${P.revDays}일 ${g.n}묶음 날짜 평균 ${g.day}% · t ${g.t} → 그림자로 되돌림`, log), day: today }; changed = 'revert'; }
     else if (probFail(pa.B, pa.day)) { st = { ...newSt(st, now, 'revert', `📋 켠 뒤 시험 기간: ${pa.B}일 ${pa.n}묶음 날짜 평균 ${pa.day}% → 그림자로 되돌림`, log), day: today }; changed = 'revert'; }
   } else {

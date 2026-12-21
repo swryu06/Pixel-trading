@@ -361,10 +361,10 @@ test('🧭 (E) 점수판 시완 장면 무게(KW): 증명 전엔 가점만 0 · 
   mem.clear();
   const pk = ev => PICKS3.slice(0, 2).map(p => ({ ...p, sim: { knn: { n: 40, ev, calN: 0, baseEv: 0 } } }));
   const picks = pk(0.5);
-  const run = (scene, ps = picks) => runResearch(fakeLLM({}, ps, [0, 0], 'risk_off'), ctx(null, { picks: ps, weights: { KNN: { w: 1, n: 20 } }, scene }), io());
+  const run = (scene, ps = picks) => runResearch(fakeLLM({}, ps, [0, 0], 'risk_off'), ctx(null, { picks: ps, weights: { KNN: { w: 1, n: 20 } }, scene, scene2: { old: scene?.ok === true, new: false } }), io()); // 🔧 v176 검사: 예전 예측은 날짜 칸 증명(scene2.old)만
   const r0 = await run({ ok: false, why: '건수 30개↑ 칸이 0/2개' });
   assert.deepEqual(r0.calc['KRW-AAA'].kn, [0.5, 1]); assert.equal(r0.board.find(b => b.market === 'KRW-AAA').total, 0);
-  assert.ok(SB.calcLines(r0, 'KRW-AAA').some(l => /시완 장면 점수 \+0\.5 × 1 = 0점 \(🧭 장면 순위 증명 전 → 가점은 0: 건수 30개↑ 칸이 0\/2개/.test(l)), SB.calcLines(r0, 'KRW-AAA').join('\n'));
+  assert.ok(SB.calcLines(r0, 'KRW-AAA').some(l => /시완 장면 점수 \+0\.5 × 1 = 0점 \(🧭 장면 순위 증명 전 → 가점은 0: 예전 장면 예측 · 날짜 칸 증명 전/.test(l)), SB.calcLines(r0, 'KRW-AAA').join('\n'));
   // 감점은 증명 전에도 v170 그대로 (증명 안 된 변경이 합계를 올리지 않게)
   const rn = await run({ ok: false, why: '순위 못 맞힘' }, pk(-0.6));
   assert.equal(rn.board.find(b => b.market === 'KRW-AAA').total, -0.6);

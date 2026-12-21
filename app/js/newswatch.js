@@ -10,7 +10,7 @@ import { simTrade, kstTo } from './backtest.js';
 import { scalpPlan, atrPctOf, isScalp } from './sim.js';
 import * as J from './journal.js';
 import * as S from './store.js';
-import { riskCrit, probFail } from './famcrit.js'; // 📋 v176 더 사게 하는 장치끼리 나눈 기준 · 켜진 뒤 시험 기간
+import { riskCrit, probFail, probWin } from './famcrit.js'; // 📋 v176 더 사게 하는 장치끼리 나눈 기준 · 켜진 뒤 시험 기간
 import { linkOk, linkSeen } from './links.js'; // 🔌 v170 불빛 · 📋 직무표 '데이터 못 받음'
 
 // everyMin: 피드 훑는 간격 · freshMin: 이보다 오래된 기사는 새 소식 아님 · maxCoins: 코인이 이보다 많이 나오면 시황 모음 기사라 뺌
@@ -18,7 +18,7 @@ import { linkOk, linkSeen } from './links.js'; // 🔌 v170 불빛 · 📋 직�
 // 관문(호재만): 같은 코인 2시간 안 기사는 한 묶음 · 묶음 minN개↑ · 평균 minMean%↑ · t ≥ onT · 앞뒤 절반 모두 + → 켜짐. 켜진 뒤엔 t < offT 또는 평균 ≤ 0 일 때만 꺼짐
 // 회의: 같은 코인 coolMin 분에 한 번 · 1시간 perHour 번 · 앞당긴 회의끼리 gapSec 초 (쿨다운·횟수는 보유 기록 st 에 저장: 폰이 앱을 껐다 켜도 그대로)
 // lagSec: 피드·가격 받는 데 이보다 오래 걸리면(폰이 멈췄다 깨어남) 가격 받은 시각으로 기록 · 그때 기준 freshMin 지난 기사는 버림
-export const NEWSW = { everyMin: { scalp: 2, swing: 5 }, freshMin: 30, futureMin: 5, maxCoins: 3, seenKeep: 500, logKeep: 300, titleMax: 60, scoreMin: 65, maxAgeH: 16, blockH: 2, minN: 20, minMean: 0.05, onT: 2, offT: 1, coolMin: 30, perHour: 3, gapSec: 60, scoreEveryMin: 5, perScore: 4, lagSec: 60, spLast: 200 };
+export const NEWSW = { everyMin: { scalp: 2, swing: 5 }, freshMin: 30, futureMin: 5, maxCoins: 3, seenKeep: 500, logKeep: 300, titleMax: 60, scoreMin: 65, maxAgeH: 16, blockH: 2, minN: 20, minMean: 0.05, onT: 2, offT: 1, minDays: 8, looks: 2, coolMin: 30, perHour: 3, gapSec: 60, scoreEveryMin: 5, perScore: 4, lagSec: 60, spLast: 200 };
 export const KIND_KO = { listing: '상장', partner: '제휴', launch: '출시', bad: '악재', move: '시세', other: '기타' };
 
 // 🏷 제목 낱말로 종류 · 호재/악재 (악재가 이김: '상장 폐지' · '거래 지원 종료' · '상장 철회·연기' · '거래 중단'). '유의 종목 해제'는 상장 쪽 호재
@@ -110,15 +110,41 @@ export function newsStats(log) {
   const ms = [...cl.values()].sort((a, b) => a.at - b.at).map(c => avg(c.xs)), h = Math.floor(ms.length / 2), t = J.tOf(ms);
   return { n: ms.length, mean: r3(avg(ms)), t: +Math.max(-99, Math.min(99, t)).toFixed(2), h1: r3(avg(ms.slice(0, h))), h2: r3(avg(ms.slice(h))), wait: (log || []).filter(x => !x.sc).length };
 }
-// 🚦 관문 (호재만 · 히스테리시스): prev { on, at } → { on, at(바뀐 시각), st, flip }
-export function newsGate(log, prev = null, now = Date.now()) {
-  const st = newsStats(log), was = !!prev?.on, mean = st.mean ?? 0;
-  // 📋 v176 켜기 t 기준 = 전체 기준 (riskCrit · 묶음 수로) · 켜진 뒤 새 날짜 5~20일 평균이 + 가 아니면 끔 (시험 기간)
-  const pl = was && prev?.at ? (log || []).filter(x => x.s === '호재' && Number.isFinite(x.n30) && x.at > prev.at) : [], pd = new Set(pl.map(x => new Date(x.at + 9 * 3600e3).toISOString().slice(0, 10))).size;
-  const prob = was && probFail(pd, pl.length ? newsStats(pl).mean : null);
-  const on = was ? !(st.t < NEWSW.offT || mean <= 0 || prob) : st.n >= NEWSW.minN && mean >= NEWSW.minMean && st.t >= riskCrit(st.n, NEWSW.onT) && st.h1 > 0 && st.h2 > 0;
-  return { on, at: on !== was ? now : prev?.at || 0, st, flip: on !== was };
+// 📅 🔧 v176 검사: 호재 묶음 → 한국 날짜 평균 (같은 날 묶음은 시장 흐름을 같이 타서 따로 세면 t 가 부풀음) → { B 날짜, n 묶음, mean, t, h1, h2 }
+const kd = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
+export function newsDays(log) {
+  const cl = new Map();
+  for (const e of (log || []).filter(x => x.s === '호재' && Number.isFinite(x.n30) && Number.isFinite(x.at))) {
+    const k = `${e.m}|${Math.floor(e.at / (NEWSW.blockH * 3600e3))}`, c = cl.get(k);
+    if (c) c.xs.push(e.n30); else cl.set(k, { at: e.at, xs: [e.n30] });
+  }
+  const by = new Map();
+  for (const c of cl.values()) { const d = kd(c.at), o = by.get(d) || []; o.push(avg(c.xs)); by.set(d, o); }
+  const ds = [...by.keys()].sort(), ms = ds.map(d => avg(by.get(d))), h = Math.floor(ms.length / 2), t = ms.length > 1 ? J.tOf(ms) : null;
+  return { B: ms.length, n: cl.size, mean: r3(avg(ms)), t: t == null || !Number.isFinite(t) ? null : +Math.max(-99, Math.min(99, t)).toFixed(2), h1: r3(avg(ms.slice(0, h))), h2: r3(avg(ms.slice(h))), days: ds };
 }
+export const newsCrit = B => riskCrit(B, NEWSW.onT); // 📋 전체 기준 (날짜 수로)
+// 🚦 관문 (호재만 · 히스테리시스): prev { on, at, from, up, seen } → { on, at(바뀐 시각), st, flip, from, up, seen, D, why }
+//  🔧 v176 검사: 켜기 = 날짜 평균 · 날짜 minDays↑ · 묶음 minN↑ · t ≥ 전체 기준(날짜) · 앞뒤 절반 + · 새 날짜에 한 번만 보고 2번 연속 (피드 볼 때마다 보던 것)
+//   · 켠 뒤: 예전처럼 t < offT 또는 평균 ≤ 0 → 끔 + 시험 기간 (켠 뒤 처음 20일 날짜 평균이 + 아니면 끔)
+//   · 끈 뒤: 그 뒤 기사(at > from)로만 다시 증명 (끄자마자 같은 기록으로 다시 켜지던 것)
+export function newsGate(log, prev = null, now = Date.now()) {
+  const st = newsStats(log), was = !!prev?.on, mean = st.mean ?? 0, today = kd(now), from = fin(prev?.from) ? prev.from : 0;
+  let on = was, up = fin(prev?.up) ? prev.up : 0, seen = prev?.seen || '', why = '', D = null;
+  if (was) {
+    const pl = prev?.at ? probWin((log || []).filter(x => x.s === '호재' && Number.isFinite(x.n30) && x.at > prev.at), x => kd(x.at)) : [], P = newsDays(pl);
+    const prob = probFail(P.B, P.mean);
+    if (st.t < NEWSW.offT || mean <= 0 || prob) { on = false; why = prob ? 'prob' : 'off'; }
+  } else if (seen !== today) {
+    D = newsDays(from ? (log || []).filter(x => x.at > from) : log);
+    const ok = D.B >= NEWSW.minDays && D.n >= NEWSW.minN && D.mean >= NEWSW.minMean && D.t != null && D.t >= newsCrit(D.B) && D.h1 > 0 && D.h2 > 0;
+    up = ok ? up + 1 : 0; seen = today;
+    if (up >= NEWSW.looks) { on = true; up = 0; why = 'proof'; }
+  }
+  const flip = on !== was;
+  return { on, at: flip ? now : prev?.at || 0, st, flip, from: flip && !on ? now : from, up, seen, D, why };
+}
+export const gateSave = g => ({ on: g.on, at: g.at, from: g.from || 0, up: g.up || 0, seen: g.seen || '' });
 // 🎯 회의 열 기사 하나 고르기 (켜졌을 때만): 너무 지난 기사는 버림 · 앞당긴 회의 gapSec 초 · 1시간 perHour 번 · 같은 코인 coolMin 분 · 보유·유의·막힌 코인 빼고
 //  → { pick, q(남은 줄) } · 막힌 코인은 줄에 남겨 둠 (풀리면 신선할 때까지 다시 봄)
 export function newsPick(q, { now = Date.now(), lastEarly = 0, meets = [], cool = {}, held = new Set(), warn = new Set(), blockOf = () => '' } = {}) {
@@ -134,7 +160,7 @@ const pc = v => v == null ? '—' : (v > 0 ? '+' : '') + v + '%';
 const sc = v => v > 0 ? 'up' : v < 0 ? 'dn' : '';
 const kt = ms => new Date(ms + 9 * 3600e3).toISOString().slice(5, 16).replace('T', ' ');
 export function newsCard({ log = S.load('newsLog', []), gate = S.load('newsGate', {}), cfg = {}, names = {}, now = Date.now() } = {}) {
-  const st = newsStats(log), g = newsGate(log, gate, now);
+  const st = newsStats(log), g = { on: !!gate?.on }; // 🔧 v176 검사: 저장된 관문 상태 그대로 (켜기는 하루 한 번 2번 연속이라 여기서 다시 판단 안 함)
   const state = cfg.newsWatch === false ? '꺼짐 (⚙): 피드를 안 훑어요' : g.on ? `✓ 켜짐${gate?.at ? ` (${kt(gate.at)}부터)` : ''}: 새 호재 기사가 오면 바로 회의 (⚡스캘핑)` : '기록만 (그림자): 회의·매수 없이 기사와 30·60분 뒤 결과만 적어요';
   const half = st.n ? `앞 절반 ${pc(st.h1)} · 뒤 절반 ${pc(st.h2)}` : '—';
   const grid = `<div class="grid3"><div><span>호재 묶음</span><b>${st.n}개</b><span>${NEWSW.minN}개부터 판단</span></div><div><span>30분 뒤 평균 (비용 뺌)</span><b class="${sc(st.mean)}">${pc(st.mean)}</b><span>t ${st.n ? st.t : '—'}</span></div><div><span>앞뒤 절반</span><b>${st.n ? (st.h1 > 0 && st.h2 > 0 ? '둘 다 +' : '아님') : '—'}</b><span>${half}</span></div></div>`;
@@ -208,10 +234,10 @@ export const methods = {
       Object.assign(e, scoreNews(e, cache[key], newsCost(this.cfg, e, spDef), rtFlat), { sc: 1 }); n++;
     }
     if (n) S.save('newsLog', log);
-    const prev = S.load('newsGate', {}), g = newsGate(log, prev, now);
+    const prev = S.load('newsGate', {}) || {}, g = newsGate(log, prev, now);
+    if (g.flip || g.seen !== (prev.seen || '') || g.up !== (prev.up || 0)) S.save('newsGate', gateSave(g)); // 🔧 v176 검사: 하루 한 번 확인 · 연속 횟수 · 끈 때도 저장
     if (g.flip) {
-      S.save('newsGate', { on: g.on, at: g.at });
-      this.ui.say('NOVA', g.on ? `📰 뉴스 신호가 증명됐어요 (호재 묶음 ${g.st.n}개 · 30분 뒤 평균 ${pc(g.st.mean)} 비용 뺌 · t ${g.st.t}). 이제 새 호재 기사가 오면 바로 회의합니다 (사는 건 회의가 정해요).` : `📰 뉴스 신호 성적이 떨어져서 (평균 ${pc(g.st.mean)} · t ${g.st.t}) 다시 기록만 합니다.`);
+      this.ui.say('NOVA', g.on ? `📰 뉴스 신호가 증명됐어요 (${g.D?.B ?? '—'}일 · 호재 묶음 ${g.D?.n ?? g.st.n}개 · 날짜 평균 ${pc(g.D?.mean ?? g.st.mean)} 비용 뺌 · t ${g.D?.t ?? g.st.t} · ${NEWSW.looks}번 연속). 이제 새 호재 기사가 오면 바로 회의합니다 (사는 건 회의가 정해요).` : g.why === 'prob' ? `📰 뉴스 신호를 껐어요 (켠 뒤 시험 기간: 켠 뒤 처음 날짜 평균이 + 아님). 다시 기록만 하고, 이제부터 쌓이는 기사로 다시 증명해요.` : `📰 뉴스 신호 성적이 떨어져서 (평균 ${pc(g.st.mean)} · t ${g.st.t}) 다시 기록만 합니다.`);
       if (!g.on) this.newsQ = [];
     }
     return n;

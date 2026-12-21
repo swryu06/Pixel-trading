@@ -1110,14 +1110,15 @@ export const isTimingHold = j => (j?.risk_codes || []).some(c => TIMING_RISKS.in
 export const sceneOf = ctx => { if (ctx && ctx.scene !== undefined) return ctx.scene; try { return sceneRank(); } catch { return { ok: false, why: '장면 채점 기록을 못 읽음' }; } };
 // 🧭 v172 합침: 장면 문 (KW 가점 한쪽 막기 · 서진 + 장면 근거)은 후보마다 "지금 쓰는 장면 예측"의 증명으로 엶
 //  · 새 장면 예측(sim.knn.v2 · scene2 가 바꿔 넣음)  → 🎲 scene2 새 것 증명(⚙ 자동)만 (예전 증명 sceneRank·날짜 칸은 안 씀)
-//  · 예전 장면 예측                                   → 🎲 scene2 예전 것 증명(날짜 칸) 또는 v171 sceneRank (새 것 증명은 안 씀)
+//  · 예전 장면 예측                                   → 🎲 scene2 예전 것 증명(날짜 칸)만 (새 것 증명 · v171 sceneRank 는 안 씀: 🔧 v176 검사)
 //  ctx.scene2 로 넘기면 그것 (엔진) · 없으면 여기서 읽음 · 실패하면 증명 안 됨 (= v171 sceneRank 만)
 export const proofsOf = ctx => { if (ctx && ctx.scene2 !== undefined) return ctx.scene2 || {}; try { return sceneProofs(ctx?.cfg); } catch { return {}; } };
 export const sceneFor = (ctx, p) => {
   const pf = proofsOf(ctx);
   if (p?.sim?.knn?.v2) return pf.new === true ? { ok: true, why: '새 장면 찾기 순위 증명 (🎲 v172)' } : { ok: false, why: '새 장면 예측 · 새 장면 증명 전 (예전 증명은 안 씀)' };
   if (pf.old === true) return { ok: true, why: '예전 장면 순위 증명 (🎲 v172 날짜 칸)' };
-  return sceneOf(ctx);
+  return { ok: false, why: '예전 장면 예측 · 날짜 칸 증명 전 (📋 전체 기준 · v171 순위 맞힘만으론 안 씀)' }; // 🔧 v176 검사: sceneRank 는 t 검정·전체 기준·시험 기간이 없어 장면 가점을 못 엶
+
 };
 export function preRisk(pick, w, ctx, sc = true) {
   const at = { ...pick, ticker: { ...pick.ticker, price: w.entry } };

@@ -21,7 +21,7 @@ import { ruleStr, kstDay, tCrit, PROOF, krwPerPct } from './inspect.js';
 import { isScalp } from './sim.js';
 import { isStable } from './market.js';
 import { grayOf } from './scorebar.js';
-import { riskCrit, probFail } from './famcrit.js'; // 📋 v176 더 사게 하는 장치끼리 나눈 기준 · 켜진 뒤 시험 기간
+import { riskCrit, probFail, probWin } from './famcrit.js'; // 📋 v176 더 사게 하는 장치끼리 나눈 기준 · 켜진 뒤 시험 기간
 
 const fin = Number.isFinite;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -148,7 +148,7 @@ export function rescueDaily(cfg = {}, list = preds, now = Date.now()) {
   if (st.mode === 'live') {
     const rv = rescueRevert(L(), st, now);
     st.last = { n: rv.n, B: rv.B, day: rv.day, t: rv.t, at: now, rev: 1 };
-    const pa = rescueProof(rescueRows(L(), st.rv, p => rescueBuyable(p) && Date.parse(p.at) >= (st.since ?? 0))); // 📋 v176 켠 뒤 시험 기간 (새 날짜 5~20일 평균 + 아니면 되돌림)
+    const pa = rescueProof(probWin(rescueRows(L(), st.rv, p => rescueBuyable(p) && Date.parse(p.at) >= (st.since ?? 0)), r => kstDay(r.t))); st.last.pB = pa.B; st.last.pd = pa.day; // 🔧 v176 검사: 켠 뒤 처음 20일만 // 📋 v176 켠 뒤 시험 기간 (새 날짜 5~20일 평균 + 아니면 되돌림)
     if (rv.bad) st = newRv(st, L(), now, 'revert', s => `실전 최근 ${RESCUE.revDays}일 ${rv.n}묶음 날짜 평균 ${rv.day}% · t ${rv.t} → 그림자로 되돌림 (규칙 ${s.rules.length}개로 v${s.rv} 다시 증명)`);
     else if (probFail(pa.B, pa.day)) st = newRv(st, L(), now, 'revert', s => `📋 켠 뒤 시험 기간: 실전 ${pa.B}일 ${pa.n}묶음 날짜 평균 ${pa.day}% → 그림자로 되돌림 (규칙 ${s.rules.length}개로 v${s.rv} 다시 증명)`);
   } else {

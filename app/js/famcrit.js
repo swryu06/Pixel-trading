@@ -5,11 +5,11 @@
 //   · m = 장치 안에서 따로 증명하는 칸 수 (회색 구간 분위기 3개 · 조합 6개 · 장면 예전/새 2개 …): 장치 몫을 다시 나눔
 //   · 덜 사게 하는 장치(🛑 브레이크 · 🕒 시간대 쉼 · 💸 비용 문턱 · 🔺 김프 벌점 · 🔍 다인)는 그대로 (운으로 켜져도 거래가 조금 줄 뿐)
 //  시험 기간 (probation): 더 사게 하는 장치가 켜진 뒤 새 날짜 5~20일 동안 그 뒤 성적 평균이 + 가 아니면 바로 끔
-//  FAM.a 0.006 은 모의로 고름 (tests/app/levers.test.mjs): 12개 다 켬 · 차이 없는 세계 180일 → 하나라도 켜질 확률 ≈ 8% (≤ 10%)
+//  FAM.a 0.006 은 모의로 고름 (tests/app/levers.test.mjs): 13개(🛡 보호 장치 풀기 포함 · 🔧 v176 검사) 다 켬 · 차이 없는 세계 180일 → 하나라도 켜질 확률 ≈ 8% (≤ 10%)
 //  K 는 엔진이 10분마다 levers.js leverSync 로 정함 · 정하기 전엔 가장 엄격한 값(전부 = FAM.all)
 import { tCrit } from './numbers.js';
 
-export const FAM = { a: 0.006, all: 12, tMin: 2, probMin: 5, probMax: 20 };
+export const FAM = { a: 0.006, all: 13, tMin: 2, probMin: 5, probMax: 20 };
 let famKv = null, famAt = 0;
 export const famK = () => (Number.isFinite(famKv) && famKv >= 1 ? famKv : FAM.all);
 export const famInfo = () => ({ K: famK(), at: famAt, set: famKv != null });
@@ -26,3 +26,13 @@ export function riskCrit(B, base = FAM.tMin, m = 1, K = famK()) {
 export const probText = (name, B, m) => `📋 ${name} 끔 (켠 뒤 시험 기간): 켠 뒤 새 날짜 ${B}일 평균 ${m == null ? '—' : `${m > 0 ? '+' : m < 0 ? '−' : ''}${Math.abs(+(+m).toFixed(2))}`}% → 예전대로 (다시 증명하면 켜요)`;
 // 시험 기간: 켜진 뒤 새 날짜 B 일 · 그 뒤 평균 mean → 끌까? (5~20일 안에서만 · 그 뒤엔 장치 자기 끄기 규칙)
 export const probFail = (B, mean) => Number.isFinite(+B) && B >= FAM.probMin && B <= FAM.probMax && !(mean > 0);
+// 🔧 v176 검사: 시험 기간 창 = 켠 뒤 처음 FAM.probMax 개 날짜만 (앱이 오래 꺼져 있다 켜져도 그 20일은 꼭 한 번 봄 · 날짜가 20을 넘어 시험을 건너뛰던 것)
+//  xs 항목 · dayOf(항목) → 'YYYY-MM-DD' · 20일 다 채우고 평균 + 면 통과 (probPassed: 📋 K 에서 빠질 수 있음)
+export function probWin(xs, dayOf) {
+  const ds = new Set([...new Set((xs || []).map(dayOf).filter(Boolean))].sort().slice(0, FAM.probMax));
+  return (xs || []).filter(x => ds.has(dayOf(x)));
+}
+export const probPassed = (B, mean) => Number.isFinite(+B) && B >= FAM.probMax && mean > 0;
+// 🔧 v176 검사: 켜진 동안 끄기 검사 기준은 켤 때 K(k)로 고정 (다른 장치를 ⚙ 로 바꿔 K 가 바뀌어도 자기 근거로만 꺼짐)
+//  k 없음 = v176 전에 켜진 것 → 그때 기준(자기 기준 base) 그대로
+export const heldCrit = (B, base, m = 1, k = null) => (Number.isFinite(+k) && +k >= 1 ? riskCrit(B, base, m, +k) : Math.max(Number.isFinite(+(typeof base === 'function' ? base(B) : base)) ? +(typeof base === 'function' ? base(B) : base) : 99, FAM.tMin));

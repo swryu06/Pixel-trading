@@ -13,7 +13,7 @@ import { load, save } from './store.js';
 import { dailyLoad, poolOf, RBANDS, REGS, REG_KO, barCrit, kstDay, dayAdd, BAR } from './scorebar.js';
 import { halves } from './proof175.js';
 import { tCrit } from './numbers.js';
-import { riskCrit, probFail } from './famcrit.js'; // 📋 v176 더 사게 하는 장치끼리 나눈 기준 · 켜진 뒤 시험 기간
+import { riskCrit } from './famcrit.js'; // 📋 v176 더 사게 하는 장치끼리 나눈 기준 (켠 뒤엔 자기 끄기 규칙 closeDays)
 
 const fin = Number.isFinite;
 const rnd = (v, d) => (+(+v).toFixed(d)) || 0;

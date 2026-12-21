@@ -18,7 +18,7 @@
 //     증명된 것만 도현·승우 지시문에 한 줄씩 (최대 3줄 · t 큰 순) · 강혁·동헌은 절대 안 봄
 import { load, save, isEvidenceTeam } from './store.js';
 import { preds, trades } from './journal.js';
-import { riskCrit } from './famcrit.js'; // 📋 v176
+import { riskCrit, famK, probFail, FAM } from './famcrit.js'; // 📋 v176 · 🔧 v176 검사 (켤 때 K 고정 · 시험 기간)
 import { CAT, DEBATE_KEYS, rowNums, verifyClaim, clusterRows, REPLAY, ruleKo, tCrit } from './numbers.js';
 import { PRICES, isCreditErr } from './llm.js';
 import { nameOf } from './names.js';
@@ -179,13 +179,14 @@ export function talkPoints(list = preds()) {
 // 조건 맞은 묶음 vs 안 맞은 묶음 (값 없는 묶음은 안 셈) · 날짜로 묶어 셈 (같은 날 묶음끼리는 서로 닮아서)
 //  m = 지금 함께 시험 중인 교훈 수 (많을수록 기준을 올림) · since = 교훈 만든 때 (그 뒤 묶음만으로도 같은 방향이어야)
 //  → { n, nOut, days(두 쪽 다 있는 날), diff(날짜 평균 차이 %p), t, crit, nA(만든 뒤 맞은 묶음), dA(만든 뒤 차이), ok, why }
-export function proveRule(rule, pts, since = 0, m = 1) {
+//  K (🔧 v176 검사): 증명된 '더 벌었음' 교훈의 끄기 검사는 증명 때 K 로 고정 · 0 = v176 전에 증명됨 → 예전 자기 기준
+export function proveRule(rule, pts, since = 0, m = 1, K = undefined) {
   const A = [], B = [];
   for (const p of pts) { const s = verifyClaim(rule, p.x).ok; if (s === 'ok') A.push(p); else if (s === 'wrong') B.push(p); }
   const by = new Map();
   for (const [arr, i] of [[A, 0], [B, 1]]) for (const p of arr) { const d = kstDay(p.t), o = by.get(d) || [[], []]; o[i].push(p.w); by.set(d, o); }
   const dd = [...by.values()].filter(([a, b]) => a.length && b.length).map(([a, b]) => mean(a) - mean(b)), T = dayT(dd);
-  const dir = rule.effect === 'worse' ? -1 : 1, own = Math.max(TALK.tMin, (T.B >= 2 ? tCrit(TALK.p / Math.max(1, m), T.B - 1) : null) ?? 99), crit = r2(dir > 0 ? riskCrit(T.B, own, Math.max(1, m)) : own); // 📋 v176 '더 벌었음'(더 사게) 교훈만 전체 기준
+  const dir = rule.effect === 'worse' ? -1 : 1, own = Math.max(TALK.tMin, (T.B >= 2 ? tCrit(TALK.p / Math.max(1, m), T.B - 1) : null) ?? 99), crit = r2(dir > 0 && K !== 0 ? riskCrit(T.B, own, Math.max(1, m), K ?? famK()) : own); // 📋 v176 '더 벌었음'(더 사게) 교훈만 전체 기준
   const Ap = A.filter(p => p.t > since).map(p => p.w), Bp = B.filter(p => p.t > since).map(p => p.w), dA = Ap.length && Bp.length ? r2(mean(Ap) - mean(Bp)) : null;
   const st = { n: A.length, nOut: B.length, days: T.B, diff: r2(T.m), t: r2(T.t), crit, nA: Ap.length, dA };
   const why = st.n < TALK.minN ? `맞은 묶음 ${st.n}/${TALK.minN}` : st.nOut < TALK.minN ? `안 맞은 묶음 ${st.nOut}/${TALK.minN}` : st.days < TALK.minDays ? `두 쪽 다 있는 날짜 ${st.days}/${TALK.minDays}일`
@@ -195,6 +196,13 @@ export function proveRule(rule, pts, since = 0, m = 1) {
   const thin = !!why && (st.n < TALK.minN || st.nOut < TALK.minN || st.days < TALK.minDays || (st.nA < TALK.minN && st.t * dir >= crit && st.diff * dir > 0));
   return { ...st, ok: !why, why, thin };
 }
+// 증명 뒤 날짜마다 (맞은 묶음 평균 − 안 맞은 묶음 평균) · 처음 20일만 → { B, mean }
+export function postDiff(rule, pts, since = 0) {
+  const by = new Map();
+  for (const p of pts || []) { if (!(p.t > since)) continue; const s = verifyClaim(rule, p.x).ok, i = s === 'ok' ? 0 : s === 'wrong' ? 1 : -1; if (i < 0) continue; const d = kstDay(p.t), o = by.get(d) || [[], []]; o[i].push(p.w); by.set(d, o); }
+  const ds = [...by.keys()].sort().filter(d => by.get(d)[0].length && by.get(d)[1].length).slice(0, FAM.probMax), xs = ds.map(d => mean(by.get(d)[0]) - mean(by.get(d)[1]));
+  return { B: xs.length, mean: xs.length ? r2(mean(xs)) : null };
+}
 // 다시 셈: 그림자 → 증명 (새 날짜로 2번 연속) · 증명 → 만료 (한 번이라도 깨지면 바로 · 만료는 다시 안 셈) · 돌려줌 [['up'|'exp'|'thin', 교훈]]
 //  🛡 v178: 증명된 교훈은 기록이 모자라서(저장 공간이 꽉 차 예측 기록이 줄었을 때 등) 못 센 것만으로는 만료하지 않음
 //   → 증명 그대로 두고 '근거 부족'(l.thin) 표시 · 그동안 도현·승우 지시문에선 쉼 · 기록이 다시 차서 증명되면 표시를 지우고 다시 씀 · 방향이 반대이거나 t 가 모자라면 예전처럼 만료
@@ -202,7 +210,7 @@ export function recheckLessons(ls, pts, now = Date.now()) {
   const ch = [], m = ls.filter(l => l.st !== 'expired').length, ld = pts.length ? kstDay(Math.max(...pts.map(p => p.t))) : '';
   for (const l of ls) {
     if (l.st === 'expired') continue;
-    const pf = proveRule(l.rule, pts, l.at, m);
+    const up = l.rule?.effect !== 'worse', pf = proveRule(l.rule, pts, l.at, m, l.st === 'proven' && up ? (l.k ?? 0) : undefined);
     if (l.st === 'proven' && !pf.ok && pf.thin) { const was = !!l.thin; l.thin = { at: now, why: pf.why, n: pf.n, days: pf.days }; if (!was) ch.push(['thin', l]); continue; } // 증명 때 숫자(l.pf)는 그대로
     if (l.thin && pf.ok) delete l.thin;
     l.pf = { n: pf.n, nOut: pf.nOut, days: pf.days, diff: pf.diff, t: pf.t, crit: pf.crit, nA: pf.nA, dA: pf.dA, why: pf.why, at: now };
@@ -210,8 +218,12 @@ export function recheckLessons(ls, pts, now = Date.now()) {
       if (!pf.ok) l.up = 0;
       else if (ld && ld !== l.lk) { l.up = (l.up || 0) + 1; l.lk = ld; } // 새 날짜 자료일 때만 한 번으로 셈
       l.pf.up = l.up || 0;
-      if ((l.up || 0) >= TALK.looks) { l.st = 'proven'; l.pAt = now; ch.push(['up', l]); }
+      if ((l.up || 0) >= TALK.looks) { l.st = 'proven'; l.pAt = now; if (up) l.k = famK(); ch.push(['up', l]); }
     } else if (l.st === 'proven' && !pf.ok) { l.st = 'expired'; l.xAt = now; l.why = pf.why; ch.push(['exp', l]); }
+    else if (l.st === 'proven' && up) { // 🔧 v176 검사: '더 벌었음' 교훈도 켠 뒤 시험 기간 (증명 뒤 처음 20일 날짜 차이 평균이 + 아니면 만료)
+      const P = postDiff(l.rule, pts, l.pAt || 0); l.pf.pB = P.B; l.pf.pm = P.mean;
+      if (probFail(P.B, P.mean)) { l.st = 'expired'; l.xAt = now; l.why = `켠 뒤 시험 기간: 증명 뒤 ${P.B}일 차이 평균 ${sg(P.mean)}%p`; ch.push(['exp', l]); }
+    }
   }
   return ch;
 }

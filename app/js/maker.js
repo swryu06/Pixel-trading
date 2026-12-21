@@ -32,7 +32,7 @@ import { trades as jTrades } from './journal.js';
 import { tCrit, clusterRows } from './numbers.js';
 import { dayT, kstDay, dayAdd, BAR, sgn } from './scorebar.js';
 import { nameOf } from './names.js';
-import { riskCrit, probFail } from './famcrit.js'; // 📋 v176 더 사게 하는 장치끼리 나눈 기준 · 켜진 뒤 시험 기간
+import { riskCrit, heldCrit, famK } from './famcrit.js'; // 📋 v176 더 사게 하는 장치끼리 나눈 기준 · 켜진 뒤 시험 기간
 export { makerTries } from './broker.js'; // 실전 대기 시간 → 체결 조회 횟수
 
 const fin = Number.isFinite;
@@ -163,7 +163,8 @@ export function makerAll(log = makerLog(), pcts = pctMap(), days = makerDaily(),
 }
 
 // ── 증명 ─────────────────────────────────────────────────────────────────
-export const makerCrit = B => riskCrit(B, Math.max(MAKER.tMin, (B >= 2 ? tCrit(MAKER.p / ARMS.length, B - 1) : null) ?? 99), ARMS.length); // 📋 v176 전체 기준 (주문 방식이 보통 매수 전부에 걸림)
+const makerOwn = B => Math.max(MAKER.tMin, (B >= 2 ? tCrit(MAKER.p / ARMS.length, B - 1) : null) ?? 99);
+export const makerCrit = (B, held = undefined) => (held === undefined ? riskCrit(B, makerOwn(B), ARMS.length) : heldCrit(B, makerOwn(B), ARMS.length, held)); // 🔧 v176 검사: held = 켤 때 K (켜진 동안 끄기 검사) // 📋 v176 전체 기준 (주문 방식이 보통 매수 전부에 걸림)
 // 칸 하나(방식 · 'L')의 날짜 평균 · t (from 이 날 뒤만)
 export function makerPool(recs, cell, from = null) {
   const ds = []; let n = 0;
@@ -175,8 +176,8 @@ export function makerPool(recs, cell, from = null) {
   const st = dayT(ds.map(x => x.m));
   return { n, B: st.B, mean: r3(st.m), t: r2(st.t), days: ds };
 }
-export function makerTest(recs, arm, from = null) {
-  const P = makerPool(recs, arm, from), crit = r2(makerCrit(P.B)), enough = P.B >= MAKER.minDays && P.n >= MAKER.minN;
+export function makerTest(recs, arm, from = null, held = undefined) {
+  const P = makerPool(recs, arm, from), crit = r2(makerCrit(P.B, held)), enough = P.B >= MAKER.minDays && P.n >= MAKER.minN;
   return { ...P, crit, enough, ok: enough && P.mean > 0 && P.t != null && P.t >= crit };
 }
 const pairT = (a, b) => { const mb = new Map(b.days.map(x => [x.d, x.m])), st = dayT(a.days.filter(x => mb.has(x.d)).map(x => x.m - mb.get(x.d))); return { B: st.B, mean: r3(st.m), t: r2(st.t) }; };
@@ -189,7 +190,7 @@ export function makerStep(s0, recs, now = Date.now()) {
   const fresh = (recs || []).some(x => (!s.seen || x.d > s.seen) && (x.r?.a || x.r?.L));
   if (!ld || !fresh) return { s, change: null };
   s.seen = ld;
-  const T = Object.fromEntries(ARMS.map(a => [a, makerTest(recs, a)]));
+  const T = Object.fromEntries(ARMS.map(a => [a, makerTest(recs, a, null, a === s.on ? (s.k ?? null) : undefined)])); // 🔧 v176 검사: 열린 방식은 열 때 K 기준
   for (const a of ARMS) s.up[a] = T[a].ok ? Math.min(MAKER.looks, (s.up[a] || 0) + 1) : 0;
   s.look = { day: kstDay(now), arms: Object.fromEntries(ARMS.map(a => [a, { B: T[a].B, n: T[a].n, m: T[a].mean, t: T[a].t, crit: T[a].crit, ok: T[a].ok }])) };
   let change = null;
@@ -206,7 +207,7 @@ export function makerStep(s0, recs, now = Date.now()) {
     else if (A.B >= MAKER.closeDays && !(A.mean > 0)) change = { kind: 'mclose', arm: a, why: 'after', B: A.B, n: A.n, m: A.mean };
     else if (!armOf(a).skip && Lv.B >= MAKER.closeDays && !(Lv.mean > 0)) change = { kind: 'mclose', arm: a, why: 'live', B: Lv.B, n: Lv.n, m: Lv.mean };
   }
-  if (change) { Object.assign(s, { on: change.kind === 'mopen' ? change.arm : null, from: ld, at: now }); for (const k of ARMS) s.up[k] = 0; }
+  if (change) { Object.assign(s, { on: change.kind === 'mopen' ? change.arm : null, from: ld, at: now, k: change.kind === 'mopen' ? famK() : null }); for (const k of ARMS) s.up[k] = 0; }
   return { s, change };
 }
 // 엔진 틱 (10분마다 · 하루 한 번 확인): 닫힌 날 요약 → 방식 증명 → { added, change } | null

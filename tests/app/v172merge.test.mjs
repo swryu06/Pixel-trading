@@ -35,7 +35,7 @@ const ctx = (extra = {}, cfg = {}) => ({
 const io = () => { const said = []; return { said, busy() {}, say: (a, t) => said.push([a, t]), note() {}, recall: () => [] }; };
 const cnt = (llm, ...who) => llm.calls.filter(c => who.includes(c)).length;
 
-test('🧭 장면 문: 후보가 쓰는 예측의 증명만 (새 예측 ← 새 증명 · 예전 예측 ← 예전 증명 또는 sceneRank)', () => {
+test('🧭 장면 문: 후보가 쓰는 예측의 증명만 (새 예측 ← 새 증명 · 예전 예측 ← 예전 증명(날짜 칸)만)', () => {
   const oldP = { sim: { knn: { n: 40, ev: 0.5, baseEv: 0 } } }, newP = { sim: { knn: { n: 40, ev: 0.5, baseEv: 0, v2: 1 } } };
   const c = (scene, scene2) => ({ cfg: {}, scene, scene2 });
   const no = { ok: false, why: 'x' }, yes = { ok: true, why: 'y' };
@@ -45,7 +45,7 @@ test('🧭 장면 문: 후보가 쓰는 예측의 증명만 (새 예측 ← 새 
   // 예전 예측: 새 증명은 축복 못 함 · 예전 증명(날짜 칸) 또는 sceneRank
   assert.equal(sceneFor(c(no, { old: false, new: true }), oldP).ok, false);
   assert.equal(sceneFor(c(no, { old: true, new: false }), oldP).ok, true);
-  assert.equal(sceneFor(c(yes, {}), oldP).ok, true);
+  assert.equal(sceneFor(c(yes, {}), oldP).ok, false, '🔧 v176 검사: v171 sceneRank 만으로는 안 엶 (t 검정·전체 기준 없음)');
   assert.equal(sceneFor(c(no, {}), oldP).ok, false);
   // scene2.sceneProofs: ⚙ 자동일 때만 새 것 · 예전 것은 늘
   const st = { sc: { new: { on: true }, old: { on: true } } };

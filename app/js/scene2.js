@@ -29,7 +29,7 @@ export function sceneProven(cfg = null, st = null) {
   if (!s) { try { s = load(SC2_STATE, null); } catch { s = null; } }
   const sc = s && typeof s === 'object' ? s.sc || {} : {};
   if (scene2Mode(cfg) === 'auto' && sc.new?.on === true) return 'new';
-  if (sc.old?.on === true) return 'old';
+  if (scene2Mode(cfg) !== 'off' && sc.old?.on === true) return 'old'; // 🔧 v176 검사: ⚙ 끔이면 예전 것 증명도 안 씀 (끔이면 검사도 멈춰 끌 수 없음)
   return null;
 }
 
@@ -39,7 +39,7 @@ export function sceneProofs(cfg = null, st = null) {
   let s = st;
   if (!s) { try { s = load(SC2_STATE, null); } catch { s = null; } }
   const sc = s && typeof s === 'object' ? s.sc || {} : {};
-  return { new: scene2Mode(cfg) === 'auto' && sc.new?.on === true, old: sc.old?.on === true };
+  return { new: scene2Mode(cfg) === 'auto' && sc.new?.on === true, old: scene2Mode(cfg) !== 'off' && sc.old?.on === true }; // 🔧 v176 검사: ⚙ 끔 → 둘 다 안 씀
 }
 
 // ── 특징 ────────────────────────────────────────────────────────────────

@@ -5,6 +5,8 @@ import { protectBlock, protectHits, coinHits, coinProtect, isLoss, protectTrades
 import * as J from '../../app/js/journal.js';
 import * as S from '../../app/js/store.js';
 import { addGhost, ghosts, autopsyRun, PROT_GHOST, PROT_KEEP } from '../../app/js/autopsy.js';
+import * as PG from '../../app/js/protgate.js';
+import * as F from '../../app/js/famcrit.js'; // 🔧 v176 검사: 풀기 증명을 journal 에 끼움
 
 globalThis.fetch = async () => ({ ok: false, json: async () => ({}) }); // 바이낸스 공개 시세: 테스트에선 없음
 const NOW = Date.parse('2026-12-20T03:00:00Z');
@@ -53,26 +55,54 @@ test('🛡 풀린 규칙(off)은 안 막고, 다른 규칙은 그대로', () => 
 });
 
 const gh = (rule, pct, i, mode = 'live') => ({ kind: 'protect', type: rule, market: `KRW-G${i}`, at: NOW - (200 - i) * 60e3, price: 100, stopPct: 0.8, targetPct: 1.6, mode, sim: pct + 0.01, pct });
-test('🛡 유령 성적으로 자동 풀기: 30건 넘게 채점됐는데 평균 플러스(t>0)면 풂 · 마이너스가 되면 다시 켬', () => {
+// 날짜로 퍼진 유령: i 번째 → 10일 전부터 하루 4건 (base 기준)
+const ghD = (rule, pct, i, base = NOW, mode = 'live') => ({ ...gh(rule, pct, i, mode), at: base - (10 - Math.floor(i / 4)) * 86400e3 + (i % 4) * 3600e3 });
+const DAY = 86400e3;
+test('🛡 유령 성적으로 자동 풀기 (🔧 v176 검사): 날짜 평균 · 📋 전체 기준 · 새 날짜로 2번 연속 → 풂 · 풀린 뒤 시험 기간 · 마이너스가 되면 다시 켬', () => {
   reset();
   const cfg = { mode: 'live' };
-  S.save(PROT_GHOST, Array.from({ length: 29 }, (_, i) => gh('cool', 0.3 + (i % 3) * 0.1, i)));
-  assert.deepEqual(J.protState(cfg, NOW), { off: {}, changed: [] }, '29건은 아직');
-  S.save(PROT_GHOST, Array.from({ length: 30 }, (_, i) => gh('cool', 0.3 + (i % 3) * 0.1, i)).concat(Array.from({ length: 30 }, (_, i) => gh('streak', -0.2 - (i % 3) * 0.1, i))));
+  // 하루 안의 30건은 t 가 아무리 커도 날짜 1개라 안 풂 (예전엔 바로 풀림)
+  S.save(PROT_GHOST, Array.from({ length: 30 }, (_, i) => gh('cool', 0.3 + (i % 3) * 0.1, i)));
+  assert.deepEqual(J.protState(cfg, NOW).off, {}, '날짜 1개');
+  reset();
+  const good = Array.from({ length: 40 }, (_, i) => ghD('cool', 0.4 + (Math.floor(i / 4) % 3) * 0.05 + (i % 4) * 0.01, i));
+  S.save(PROT_GHOST, good.concat(Array.from({ length: 40 }, (_, i) => ghD('streak', -0.2 - (i % 3) * 0.1, i))));
   const a = J.protState(cfg, NOW);
-  assert.deepEqual(a.off, { cool: true }, '연속 손실 유령은 마이너스라 계속 켬');
-  assert.equal(a.changed.length, 1); assert.equal(a.changed[0].rule, 'cool'); assert.equal(a.changed[0].n, 30); assert.ok(a.changed[0].avg > 0);
-  assert.deepEqual(J.protState(cfg, NOW).changed, [], '한 번만 알림');
-  assert.deepEqual(J.protState({ mode: 'dry' }, NOW).off, {}, '모드마다 따로');
-  assert.deepEqual(J.protState({ ...cfg, protectAuto: false }, NOW).off, {}, '자동 풀기를 끄면 다 켬');
+  assert.deepEqual(a.off, {}, '첫 확인 (1/2)'); assert.equal(J.protStats('live').find(r => r.rule === 'cool').off, false);
+  const st0 = S.load('protOff', {}).live.cool; assert.equal(st0.up, 1); assert.ok(st0.chk.t >= st0.chk.crit && st0.chk.B === 10, JSON.stringify(st0.chk));
+  assert.equal(st0.chk.crit, +F.riskCrit(10, PG.protBase, 4).toFixed(2), '📋 전체 기준 · 규칙 4개로 나눔'); assert.ok(st0.chk.crit > PG.protBase(10));
+  assert.deepEqual(J.protState(cfg, NOW + 3600e3).off, {}, '같은 날 다시 봐도 2번으로 안 셈');
+  const b = J.protState(cfg, NOW + DAY);
+  assert.deepEqual(b.off, { cool: true }, '새 날짜 2번 연속 → 풂 (연속 손실은 마이너스라 계속 켬)');
+  assert.equal(b.changed.length, 1); assert.equal(b.changed[0].rule, 'cool'); assert.equal(b.changed[0].n, 40); assert.ok(b.changed[0].avg > 0);
+  assert.deepEqual(J.protState(cfg, NOW + DAY).changed, [], '한 번만 알림');
+  assert.deepEqual(J.protState({ mode: 'dry' }, NOW + DAY).off, {}, '모드마다 따로');
+  assert.deepEqual(J.protState({ ...cfg, protectAuto: false }, NOW + DAY).off, {}, '자동 풀기를 끄면 다 켬');
+  // 시험 기간: 풀린 뒤 새 날짜 5일 평균 ≤ 0 → 다시 켬 (최근 60건 t 는 아직 + 여도) · 4일이면 아직
+  const rel = NOW + DAY, post = d => ({ ...gh('cool', -0.1, 300 + d), at: rel + (d + 1) * DAY });
+  S.save(PROT_GHOST, ghosts(PROT_GHOST).concat([0, 1, 2, 3].map(post)));
+  assert.deepEqual(J.protState(cfg, rel + 5 * DAY).off, { cool: true }, '4일은 아직');
+  S.save(PROT_GHOST, ghosts(PROT_GHOST).concat([post(4)]));
+  const c = J.protState(cfg, rel + 6 * DAY);
+  assert.deepEqual(c.off, {}); assert.equal(c.changed[0].off, false); assert.equal(c.changed[0].why, 'prob'); assert.equal(c.changed[0].n, 5);
+  // 다시 켠 뒤엔 그 뒤 유령으로만 다시 증명 (같은 기록으로 바로 안 풀림)
+  J.protState(cfg, rel + 7 * DAY); J.protState(cfg, rel + 8 * DAY);
+  assert.deepEqual(J.protState(cfg, rel + 9 * DAY).off, {}); assert.equal(S.load('protOff', {}).live.cool.chk.B, 0);
+  // 오래 꺼져 있다 켜져도 (풀린 뒤 25일치가 한꺼번에) 처음 20일로 시험 기간을 봄
+  reset();
+  S.save('protOff', { live: { cool: { off: true, at: NOW } } });
+  S.save(PROT_GHOST, Array.from({ length: 25 }, (_, d) => ({ ...gh('cool', d < 20 ? -0.05 : 0.5, 400 + d), at: NOW + (d + 1) * DAY })));
+  assert.equal(J.protState(cfg, NOW + 30 * DAY).changed[0]?.why, 'prob', '예전엔 날짜가 20을 넘어 시험을 건너뜀');
   // 풀린 동안 '막았을' 순간 유령이 마이너스로 돌면 다시 켬 (최근 60건)
-  S.save(PROT_GHOST, ghosts(PROT_GHOST).concat(Array.from({ length: 40 }, (_, i) => gh('cool', -0.5 - (i % 2) * 0.1, 100 + i))));
-  const b = J.protState(cfg, NOW + 1);
-  assert.deepEqual(b.off, {}); assert.equal(b.changed[0].off, false); assert.ok(b.changed[0].avg < 0);
+  reset();
+  S.save('protOff', { live: { cool: { off: true, at: NOW } } });
+  S.save(PROT_GHOST, Array.from({ length: 40 }, (_, i) => gh('cool', -0.5 - (i % 2) * 0.1, 100 + i)));
+  const d = J.protState(cfg, NOW + 1);
+  assert.deepEqual(d.off, {}); assert.equal(d.changed[0].off, false); assert.ok(d.changed[0].avg < 0); assert.equal(d.changed[0].why, 't');
   const rows = J.protStats('live');
   assert.deepEqual(rows.map(r => r.rule), ['streak', 'cool', 'week', 'dd']);
   const cool = rows.find(r => r.rule === 'cool');
-  assert.equal(cool.n, 60, '최근 60건'); assert.ok(cool.avg < 0); assert.equal(cool.off, false); assert.ok(cool.t < 0);
+  assert.equal(cool.n, 40); assert.ok(cool.avg < 0); assert.equal(cool.off, false); assert.ok(cool.t < 0);
   assert.equal(rows.find(r => r.rule === 'week').n, 0);
 });
 
@@ -168,7 +198,10 @@ test('🛡 엔진: 손실 코인은 회의 후보에서 빼고 코인마다 유�
   assert.equal(S.load('protN', {}).live.cool, 3);
   assert.deepEqual(S.load('outcomes', []).map(o => o.reason), ['sim'], '회의 자체를 막은 건 아님 (후보가 다 빠져 SIM 관문에서 끝)');
   // 쿨다운 유령 30건이 비용 빼고 플러스 → 쿨다운만 풀림: 그 코인도 막지 않음 (연속 손실은 그대로)
-  S.save(PROT_GHOST, Array.from({ length: 30 }, (_, i) => gh('cool', 0.2 + (i % 4) * 0.1, i)));
+  //  🔧 v176 검사: 10일에 걸친 유령 · 어제 한 번 통과 → 오늘 두 번째로 풂
+  const now = Date.now(), kd = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
+  S.save(PROT_GHOST, Array.from({ length: 40 }, (_, i) => ghD('cool', 0.4 + (Math.floor(i / 4) % 3) * 0.05 + (i % 4) * 0.01, i, now - 3600e3)));
+  S.save('protOff', { live: { cool: { off: false, up: 1, seen: kd(now - 86400e3) } } });
   assert.equal(e.block(e.ph(), 'KRW-XRP'), '');
   assert.match(said.join('\n'), /손실 코인 쿨다운: .*자동으로 풉니다/);
   assert.deepEqual(e.protNow('KRW-XRP').map(h => [h.rule, h.off]), [['cool', true]]);

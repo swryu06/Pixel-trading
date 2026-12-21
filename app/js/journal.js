@@ -906,7 +906,7 @@ export function entryOff(cfg, k, now = Date.now(), ghost = null) {
 }
 // 🛡 보호 장치 성적: 규칙이 막은 순간(자동으로 풀린 뒤엔 '막았을' 순간)마다 👻 유령을 남겨 1시간 뒤 1분봉으로 채점 (비용 뺌)
 //  연속 손실·며칠 낙폭은 그때 시세 1등 후보, 쿨다운·자주 잃는 코인은 그 코인을 샀다면. 규칙마다 최근 PROT.recent건 중
-//  채점된 게 PROT.minN건 이상이고 평균이 플러스(t > 0)면 그 규칙을 자동으로 풂. 풀린 동안에도 유령은 계속 쌓여 평균이 마이너스(t < 0)가 되면 다시 켬
+//  채점된 게 PROT.minN건 이상이고 날짜로 묶은 평균이 플러스 · t ≥ 📋 전체 기준 · 새 날짜로 2번 연속이면 그 규칙을 자동으로 풂 (v176 검사 · protgate.js). 풀린 동안에도 유령은 계속 쌓여 평균이 마이너스(t < 0)가 되면 다시 켬
 export const PROT = { minN: 30, recent: 60, everyMin: 15 };
 export const PROT_LABEL = { streak: '연속 손실 쉬기', cool: '손실 코인 쿨다운', week: '자주 잃는 코인', dd: '며칠 낙폭' };
 const protMode = m => (m === 'live' || m === 'hand' ? m : 'dry');
@@ -917,15 +917,25 @@ export function protGhost(g, rule, off = false, now = Date.now()) { return g && 
 // 막은 횟수 (연속 손실·며칠 낙폭: 건너뛴 정기 분석 · 쿨다운·자주 잃는 코인: 회의 후보에서 뺀 횟수)
 export function protCount(rule, mode) { const c = load('protN', {}), m = protMode(mode); (c[m] ||= {})[rule] = (c[m][rule] || 0) + 1; save('protN', c); }
 // 지금 풀린 규칙 { off: { streak: true, ... }, changed: [{ rule, off, at, n, avg }] } — 판단할 때 상태를 저장
+// 🔧 v176 검사: 풀기 증명은 protgate.js 가 끼워 넣음 (journal → numbers 순환 import 를 피함) · 없으면 새로 풀지 않음 (다시 켜기만)
+let protStepFn = null;
+export const setProtStep = f => { protStepFn = typeof f === 'function' ? f : null; };
+const protKeep = (s0, gs, xs, now, tf, minN) => { const s = { ...(s0 || {}) }; if (s.off && xs.length >= minN && tf(xs) < 0) { Object.assign(s, { off: false, at: now, from: now }); return { s, change: { off: false, why: 't' } }; } return { s, change: null }; };
 export function protState(cfg, now = Date.now(), gs = ghosts(PROT_GHOST)) {
   const m = protMode(cfg.mode), all = load('protOff', {}), st = all[m] || {}, changed = [];
   if (cfg.protectAuto === false) return { off: {}, changed };
+  let dirty = false;
   for (const rule of Object.keys(PROT_LABEL)) {
-    const xs = protPct(rule, m, gs); if (xs.length < PROT.minN) continue;
-    const t = tOf(xs), was = !!st[rule]?.off;
-    if ((!was && t > 0) || (was && t < 0)) { st[rule] = { off: !was, at: now, n: xs.length, avg: +meanOf(xs).toFixed(2) }; changed.push({ rule, ...st[rule] }); }
+    // 🔧 v176 검사: 풀기는 📋 전체 기준 날짜 증명 + 2번 연속 · 풀린 뒤 시험 기간 (protgate.js) · 다시 켜기(t < 0)는 그대로
+    const mine = gs.filter(g => g.kind === 'protect' && g.type === rule && protMode(g.mode) === m && Number.isFinite(g.pct)).sort((a, b) => a.at - b.at), xs = mine.slice(-PROT.recent).map(g => g.pct);
+    const before = JSON.stringify(st[rule] || null), { s, change } = (protStepFn || protKeep)(st[rule], mine, xs, now, tOf, PROT.minN);
+    if (change) {
+      const P = change.why === 'prob' ? { n: s.pB, avg: s.pm } : change.off ? { n: s.chk?.n, avg: s.chk?.m } : { n: xs.length, avg: xs.length ? +meanOf(xs).toFixed(2) : null };
+      Object.assign(s, { n: P.n, avg: P.avg, why: change.why }); changed.push({ rule, ...s });
+    }
+    if (JSON.stringify(s) !== before) { st[rule] = s; dirty = true; }
   }
-  if (changed.length) { all[m] = st; save('protOff', all); }
+  if (dirty) { all[m] = st; save('protOff', all); }
   return { off: Object.fromEntries(Object.keys(PROT_LABEL).filter(r => st[r]?.off).map(r => [r, true])), changed };
 }
 export const protOff = (cfg, now = Date.now()) => protState(cfg, now).off;
