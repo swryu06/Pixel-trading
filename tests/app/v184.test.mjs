@@ -90,19 +90,16 @@ test('🤝 ⚡ 스캘핑 회의도 관망 장면', async () => {
   assert.equal(r.decision, 'HOLD');
   assert.equal(o.cons.length, 1); assert.equal(o.cons[0].tag, '관망');
 });
-test('🤝 사무실 카드: 둘째 줄 끝에 "· 관망" · 태그 없으면 예전 글', async () => {
-  const { drawConsensus } = await import('../../app/js/office.js');
-  const texts = [], fake = { textBaseline: '', font: '', fillStyle: '', measureText: s => ({ width: s.length * 4 }), fillRect() {}, fillText: t => texts.push(t) };
+test('🤝 사무실 한 줄 끝에 "· 관망" · 태그 없으면 안 붙음 (v185: 2줄 카드 → 한 줄)', async () => {
+  const { cnLineText } = await import('../../app/js/office.js');
   const cn = { votes: { SIM: 0.1 }, dirs: {}, k: 2, n: 6, ev: -0.05, d: 0.6, name: 'BTC', tag: '관망' };
-  drawConsensus(fake, cn, { SIM: [100, 100] });
-  assert.ok(texts.includes('BTC · 합의 2/6 산다')); assert.ok(texts.includes('기대 −0.05% · 갈림 보통 · 관망'), texts.join('|'));
-  texts.length = 0; drawConsensus(fake, { ...cn, tag: '' }, {});
-  assert.ok(texts.includes('기대 −0.05% · 갈림 보통'));
+  assert.equal(cnLineText(cn), '🤝 BTC 2/6 · −0.05% · 관망');
+  assert.equal(cnLineText({ ...cn, tag: '' }), '🤝 BTC 2/6 · −0.05%');
   const of = read('app/js/office.js');
   assert.match(of, /tag: typeof c\.tag === 'string' \? c\.tag\.slice\(0, 8\) : ''/);
   assert.match(of, /if \(this\.cn\) this\.cn\.until = Math\.min\(this\.cn\.until, this\.t \+ 8000\)/, '회의 끝 → 8초 뒤 내림 그대로');
 });
-test('📦 서비스 워커 pt-v184 · README v184', () => {
-  assert.match(read('app/sw.js'), /^const V = 'pt-v184';$/m);
+test('📦 서비스 워커 pt-v185 · README v184', () => {
+  assert.match(read('app/sw.js'), /^const V = 'pt-v185';$/m);
   const md = read('app/README.md'); assert.match(md, /## 🤝 v184 합의 장면 매 회의/); assert.ok(md.indexOf('## 🤝 v184') < md.indexOf('## 🔧 v183'));
 });

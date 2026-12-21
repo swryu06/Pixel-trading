@@ -329,3 +329,15 @@ button.mini { padding: 2px 6px; font-size: 11px; margin-left: 4px; }
 /* 📋 v183 D-n 칩 (트레이딩 탭 위) · 현황판 줄 어림 날짜 */
 .dnchip{display:block;width:100%;text-align:left;margin:0 0 10px;padding:8px 10px;border:2px solid #3a4278;background:#141a3a;color:var(--acc);font-size:13px;overflow-wrap:anywhere}
 .lveta{font-size:12px;color:#ffd166;overflow-wrap:anywhere}
+/* 🤝 v185 합의 한 줄 (사무실 맨 아래 · 말풍선이 닿지 않는 곳 · 말풍선보다 위) · 누르면 작은 창 */
+#overlay .cnline{position:absolute;left:50%;bottom:4px;transform:translateX(-50%);z-index:5;pointer-events:auto;cursor:pointer;max-width:calc(100% - 12px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:11px/1.3 Galmuri11,'Apple SD Gothic Neo',sans-serif;color:#1a1420;background:#fffdf2;border:2px solid #1a1420;border-top:2px solid #e8a010;box-shadow:2px 2px 0 #1a1420;padding:1px 6px;min-height:0;margin:0}
+#overlay .cnline.ok{border-top-color:#3cc46a}
+#overlay .cnline.hide{display:none}
+#overlay .cnpop{position:absolute;left:50%;bottom:28px;transform:translateX(-50%);z-index:6;pointer-events:auto;width:min(calc(100% - 16px),300px);box-sizing:border-box;background:#fffdf2;color:#1a1420;border:2px solid #1a1420;box-shadow:3px 3px 0 #1a1420;padding:6px 8px;font-size:12px;line-height:1.45}
+.cnpop .cnh{display:flex;align-items:center;gap:6px;margin-bottom:2px}.cnpop .cnh b{flex:1;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cnpop .cnx{background:#fff;color:#1a1420;border:2px solid #1a1420;font:inherit;padding:0 6px;min-height:24px;min-width:28px;cursor:pointer}
+.cnpop .cnm{color:#4a4058}
+.cnpop .cnrows{margin:4px 0;border-top:1px dashed #b8b0a0;padding-top:3px}
+.cnpop .cnr{display:flex;gap:6px}.cnpop .cnn{width:3.2em}.cnpop .cns{flex:1}.cnpop .cnv{font-variant-numeric:tabular-nums}
+.cnpop .cnr.cn-y .cns{color:#1f9a4a}.cnpop .cnr.cn-n .cns{color:#c8323c}.cnpop .cnr.cn-z .cns{color:#6a6070}
+.cnpop .cnf{color:#6a6070;font-size:11px;border-top:1px dashed #b8b0a0;padding-top:3px}

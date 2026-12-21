@@ -339,36 +339,41 @@ export class Papers {
 }
 
 
-// 🤝 v180 합의실: 분석 직원 6명이 각자 숫자 표지판을 들고 (서로 안 보고 낸 표 · + 초록 · − 빨강 · 0 회색) · 회의실 테이블 아래에 합의 카드
-//  cn: { votes: { 직원: 몫 % }, dirs: { 직원: +1|0|−1 }, k, n, ev, d, name, tag } · pos: 직원 → [x, y] (발 위치) · 그림만 (가볍게: 사각형 몇 개 · 글자 8개)
+// 🤝 v180 합의실: 분석 직원 6명이 서로 안 보고 낸 표 (+ 초록 · − 빨강 · 0 회색)
+//  cn: { votes: { 직원: 몫 % }, dirs: { 직원: +1|0|−1 }, k, n, ev, d, name, tag, raw } · pos: 직원 → [x, y] (발 위치) · 그림만
 export const CN_STAFF = ['SIM', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI'];
 const pcs = v => (Number.isFinite(+v) ? `${v > 0 ? '+' : v < 0 ? '−' : '±'}${Math.abs(+(+v).toFixed(2))}` : '—');
 export const cnSplitKo = d => (!Number.isFinite(+d) ? '—' : d < 0.45 ? '낮음' : d < 0.8 ? '보통' : '높음');
-function handshake(c, a, b) { // 맞잡은 두 손 (오리지널 10×7 픽셀)
-  R(c, OL, a, b + 1, 10, 6); R(c, '#f2c9a0', a + 1, b + 2, 4, 4); R(c, '#e0b088', a + 5, b + 2, 4, 4); R(c, '#3a6ad0', a, b + 2, 1, 4); R(c, '#d63a3a', a + 9, b + 2, 1, 4); R(c, '#fff3c4', a + 3, b + 3, 4, 1);
-}
+// 🤝 v185: 머리 위 숫자 표지판은 말풍선에 가려서 없앰 → 각 분석 직원 발밑에 3×3 작은 점 (초록 사요 · 빨강 안 사요 · 회색 몰라요) · 글자 없음
+//  자세한 숫자는 사무실 아래 한 줄(🤝 …)을 누르면 뜨는 작은 창에서 (그림만 · 결정엔 안 씀)
 export function drawConsensus(c, cn, pos) {
   if (!cn) return 0;
   let n = 0;
-  c.textBaseline = 'middle';
   for (const k of CN_STAFF) {
     const p = pos[k]; if (!p) continue;
-    const v = cn.votes?.[k], d = cn.dirs?.[k] ?? (v > 0 ? 1 : v < 0 ? -1 : 0), s = pcs(v);
-    c.font = `6px ${FONT}`; const w = Math.ceil(c.measureText(s).width) + 6, x = Math.round(p[0] + 9), y = Math.round(p[1] - 34);
-    R(c, '#8a5a34', x + 3, y + 9, 1, 12); // 손잡이 막대
-    R(c, OL, x - 1, y - 1, w + 2, 11); R(c, d > 0 ? '#3cc46a' : d < 0 ? '#e0505a' : '#9aa0b4', x, y, w, 9); R(c, 'rgba(255,255,255,.35)', x, y, w, 1);
-    c.fillStyle = '#fffdf6'; c.fillText(s, x + 3, y + 5); n++;
+    const d = cnDir(cn, k), x = Math.round(p[0] + 8), y = Math.round(p[1] + 1);
+    R(c, OL, x - 1, y - 1, 5, 5); R(c, d > 0 ? '#3cc46a' : d < 0 ? '#e0505a' : '#9aa0b4', x, y, 3, 3); n++;
   }
-  // 합의 카드 (회의실 테이블 아래)
-  const l1f = nm => `${nm ? `${nm} · ` : ''}합의 ${cn.k}/${cn.n || 6} 산다`, l2 = `기대 ${pcs(cn.ev)}% · 갈림 ${cnSplitKo(cn.d)}${cn.tag ? ` · ${cn.tag}` : ''}`; // 🤝 v184 회의 결과 (관망)
-  c.font = `8px ${FONT}`;
-  let nm = String(cn.name || ''), l1 = l1f(nm); // 긴 코인 이름은 카드 폭(146)에 맞게 줄임
-  while (nm.length > 1 && c.measureText(l1).width + 26 > 146) { nm = nm.slice(0, -1); l1 = l1f(nm + '…'); }
-  const cw = Math.min(146, Math.max(c.measureText(l1).width + 20, c.measureText(l2).width + 8) + 6 | 0), cx = Math.round(180 - cw / 2), cy = 104;
-  R(c, OL, cx - 1, cy - 1, cw + 2, 26); R(c, '#fffdf2', cx, cy, cw, 24); R(c, cn.k >= (cn.n || 6) / 2 ? '#3cc46a' : '#e8a010', cx, cy, cw, 2); R(c, 'rgba(0,0,0,.18)', cx, cy + 24, cw, 1);
-  handshake(c, cx + 3, cy + 3);
-  c.fillStyle = OL; c.fillText(l1, cx + 16, cy + 8); c.fillStyle = '#4a4058'; c.fillText(l2, cx + 4, cy + 18);
   return n;
+}
+const cnDir = (cn, k) => { const v = cn.votes?.[k], d = cn.dirs?.[k]; return Number.isFinite(+d) && d !== null && d !== '' ? Math.sign(+d) : (v > 0 ? 1 : v < 0 ? -1 : 0); };
+// 🤝 v185 한 줄: '🤝 비비 4/6 · +0.15% · 관망' (태그는 있을 때만 · 긴 이름은 8자로 줄임)
+export function cnLineText(cn) {
+  if (!cn) return '';
+  const nm = String(cn.name || '').trim(), short = nm.length > 8 ? nm.slice(0, 7) + '…' : nm;
+  return `🤝 ${short ? short + ' ' : ''}${cn.k}/${cn.n || 6} · ${pcs(cn.ev)}%${cn.tag ? ` · ${cn.tag}` : ''}`;
+}
+// 🤝 v185 눌러서 자세히: 코인 · 합의 · 기대(비용 뺌) · 갈림 · 직원 6줄 · 아랫줄
+export function cnPopRows(cn) {
+  if (!cn) return null;
+  const say = d => (d > 0 ? '사요' : d < 0 ? '안 사요' : '몰라요');
+  return {
+    name: String(cn.name || '').trim() || '코인',
+    head: [`합의 ${cn.k}/${cn.n || 6} 산다`, `기대 (비용 뺀) ${pcs(cn.ev)}%`, `갈림 ${cnSplitKo(cn.d)}`],
+    rows: CN_STAFF.map(k => { const d = cnDir(cn, k); return { k, name: nameOf(k), say: say(d), dir: d, v: pcs(cn.votes?.[k]) }; }),
+    foot: cn.raw ? '성적 기록이 적어 점수로만 계산 · 그림·기록만' : '그림·기록만 · 매매엔 증명 뒤에만 써요',
+    tag: cn.tag || '',
+  };
 }
 
 // 직원 카드용 얼굴 그림
@@ -449,7 +454,42 @@ export class Office {
   consensus(c) {
     if (!c || !Number.isFinite(+c.ev)) { this.cn = null; return; }
     const g = Array.isArray(c.g) ? c.g : [], dr = Array.isArray(c.dirs) ? c.dirs : [];
-    this.cn = { votes: Object.fromEntries(CN_STAFF.map((k, i) => [k, g[i]])), dirs: Object.fromEntries(CN_STAFF.map((k, i) => [k, dr[i]])), k: c.k, n: c.n || 6, ev: c.ev, d: c.d, name: c.name || '', tag: typeof c.tag === 'string' ? c.tag.slice(0, 8) : '', until: this.t + 180000 };
+    this.cn = { votes: Object.fromEntries(CN_STAFF.map((k, i) => [k, g[i]])), dirs: Object.fromEntries(CN_STAFF.map((k, i) => [k, dr[i]])), k: c.k, n: c.n || 6, ev: c.ev, d: c.d, name: c.name || '', tag: typeof c.tag === 'string' ? c.tag.slice(0, 8) : '', raw: !!c.raw, until: this.t + 180000 };
+    this.cnSync();
+  }
+  // 🤝 v185 합의 한 줄 (HTML · 사무실 맨 아래: 말풍선이 닿지 않는 곳 · 말풍선보다 위) → 누르면 작은 창
+  cnSync() {
+    const on = !!(this.cn && this.cn.until > this.t);
+    if (!on && !this.cnEl) return;
+    if (!this.cnEl) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'cnline hide';
+      b.addEventListener('click', ev => { ev.stopPropagation(); this.cnOpen(); });
+      this.ov.appendChild(b); this.cnEl = b;
+    }
+    if (on && this._cnRef !== this.cn) { this._cnRef = this.cn; this.cnEl.textContent = cnLineText(this.cn); this.cnEl.classList.toggle('ok', this.cn.k >= (this.cn.n || 6) / 2); }
+    if (on !== this._cnOn) { this._cnOn = on; this.cnEl.classList.toggle('hide', !on); }
+  }
+  cnOpen() {
+    const r = cnPopRows(this.cn); if (!r) return;
+    this.cnClose();
+    const p = document.createElement('div'); p.className = 'cnpop'; p.setAttribute('role', 'dialog');
+    const el = (tag, cls, txt, to = p) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; to.appendChild(e); return e; };
+    const hd = el('div', 'cnh'); el('b', '', `🤝 ${r.name}${r.tag ? ` · ${r.tag}` : ''}`, hd);
+    const x = el('button', 'cnx', '✕', hd); x.type = 'button'; x.setAttribute('aria-label', '닫기');
+    x.addEventListener('click', ev => { ev.stopPropagation(); this.cnClose(); });
+    for (const h of r.head) el('div', 'cnm', h);
+    const ul = el('div', 'cnrows');
+    for (const w of r.rows) { const row = el('div', `cnr ${w.dir > 0 ? 'cn-y' : w.dir < 0 ? 'cn-n' : 'cn-z'}`, null, ul); el('span', 'cnn', w.name, row); el('span', 'cns', w.say, row); el('span', 'cnv', w.v, row); }
+    el('div', 'cnf', r.foot);
+    p.addEventListener('click', ev => ev.stopPropagation());
+    this.ov.appendChild(p); this.cnPop = p;
+    // 바깥을 누르면 닫힘 (그 한 번은 사무실 누르기로 안 넘김)
+    this._cnOut = ev => { if (this.cnPop && !this.cnPop.contains(ev.target) && ev.target !== this.cnEl) { this.cnClose(); if (this.ov.parentNode?.contains(ev.target)) { ev.stopPropagation(); ev.preventDefault(); } } };
+    setTimeout(() => this.cnPop === p && document.addEventListener('click', this._cnOut, true), 0);
+  }
+  cnClose() {
+    if (this._cnOut) { document.removeEventListener('click', this._cnOut, true); this._cnOut = null; }
+    if (this.cnPop) { this.cnPop.remove(); this.cnPop = null; }
   }
   setBusy(k, on, workText) {
     const p = this.people[k]; if (!p) return;
@@ -603,7 +643,8 @@ export class Office {
     items.push({ y: this.cat.y, draw: () => this.cat.draw(c, t) });
     items.sort((a, b) => a.y - b.y).forEach(i => i.draw());
     this.tags(c, t);
-    if (this.cn && this.cn.until > t) drawConsensus(c, this.cn, Object.fromEntries(CN_STAFF.map(k => [k, [this.people[k].x, this.people[k].y]]))); // 🤝 v180
+    if (this.cn && this.cn.until > t) drawConsensus(c, this.cn, Object.fromEntries(CN_STAFF.map(k => [k, [this.people[k].x, this.people[k].y]]))); // 🤝 v180 (v185: 발밑 작은 점)
+    this.cnSync();
     this.papers.draw(c);
     this.fx.draw(c);
     if (sky(hour)[2]) { c.fillStyle = 'rgba(20,20,60,.12)'; c.fillRect(0, 24, W, H - 24); }
