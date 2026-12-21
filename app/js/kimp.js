@@ -134,6 +134,7 @@ export function kimpTick(cfg, list, now = Date.now()) {
       const ld = R.days.at(-1)?.d || s.seen || null;
       change = { kind: 'close', why: 'age', ...s.chk }; Object.assign(s, { on: false, from: ld, up: 0, dn: 0, at: now });
     }
+    if (change) s.why = change.why || null; // 📋 현황판: 왜 꺼졌는지 (age · prob · 끄기 검사)
     st[lv] = s; if (change) changes.push({ lv, mode, ...change });
   }
   if (changes.length) st.hist = [...changes.map(c => ({ at: now, day: kstDay(now), ...c })), ...(st.hist || [])].slice(0, 30);

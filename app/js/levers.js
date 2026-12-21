@@ -101,7 +101,7 @@ export const LEVERS = [
     read: cfg => { const t = flState().t || {}, up = TIERS.filter(T => +t[T]?.th > FL.base + 1e-9), cand = TIERS.map(T => +t[T]?.up || 0);
       return { mode: mode3(flMode(cfg)), on: up.length > 0, was: false, ev: { ...ev({}, 0, 0), prog: Math.max(...cand, 0) / FL.looks, txt: TIERS.map(T => `${TIER_KO[T].split(' ')[0]} ${+t[T]?.th || FL.base}%`).join(' · ') }, at: null, look: t[TIERS[0]]?.chk?.day }; } },
   { key: 'kimpPen', ko: '🔺 김프 급등 벌점', who: 'DIANA', kind: 'buy-less', fam: false, eff: '김프가 갑자기 뛴 코인을 회의 후보에서 뺌',
-    read: cfg => { const s = kpState().pen || {}, c = s.chk || {}; return { mode: mode3(kpMode(cfg)), on: s.on === true, was: !!s.at && !s.on, ev: ev({ B: c.S?.B, n: c.S?.n, m: c.vs, t: c.vsT, crit: c.crit }, KP.minDays, KP.minN, -1), at: s.on ? s.at : null, look: c.day }; } },
+    read: cfg => { const s = kpState().pen || {}, c = s.chk || {}; return { mode: mode3(kpMode(cfg)), on: s.on === true, was: !!s.at && !s.on, ev: ev({ B: c.S?.B, n: c.S?.n, m: c.vs, t: c.vsT, crit: c.crit }, KP.minDays, KP.minN, -1), at: s.on ? s.at : null, look: c.day, sub: !s.on && s.why === 'age' ? `켠 지 ${KP.maxOnDays}일 넘도록 끄기 증거 모자라 꺼짐 · 처음부터 다시 증명` : '' }; } }, // 🔧 v178 김프 끄기 (age)
   { key: 'insp', ko: '🔍 감사관 다인 거부권', who: 'INSP', kind: 'buy-less', fam: false, eff: '증명되면 승우 결재 전에 안 살 후보를 거름',
     read: cfg => { const s = inspState() || {}, l = s.last || {}; return { mode: mode3(cfg?.inspectPanel), on: s.mode === 'live', was: !!s.rev, ev: ev({ ...l, m: l.day }, PROOF.minDays, PROOF.minN), at: s.mode === 'live' ? s.since : null, look: kday(l.at) }; } },
   { key: 'talkDown', ko: '🗣 복기 교훈 (덜 벌었음)', who: 'CHIEF', kind: 'buy-less', fam: false, eff: '증명된 조심할 조건 한 줄을 도현·승우 지시문에',

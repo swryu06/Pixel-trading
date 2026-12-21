@@ -34,7 +34,8 @@ export function makeBackup(ls = globalThis.localStorage, now = Date.now()) {
 //  ×1.5 · 벌점 같은 켜진 장치를 끌 증거(그 뒤 거래·줄)가 사라짐. 지운 장치는 다음 10분 점검에서 되돌린 기록으로 처음부터 다시 증명 (증명 전엔 예전대로)
 //   v169 scoreDaily · scoreBar(🛑 브레이크 · 🌫 회색 · ⭐ 끄기) · v172 simUp(🎲 시완 개선) · v173 makerDaily · makerBar(매수호가 대기) · hourDaily · hourBar(🕒 시간대)
 //   v175 combo175(✖ 조합) · kimp175(🌏 김프) · feeLearn175(💸 비용 문턱)
-export const LEVER_KEYS = ['scoreDaily', 'scoreBar', 'simUp', 'makerDaily', 'makerBar', 'hourDaily', 'hourBar', 'combo175', 'kimp175', 'feeLearn175'];
+//   v176 protOff(🛡 보호 장치 풀기 증명 · 유령 기록에서) · newsGate(📰 뉴스 관문 증명 · 기사 기록에서)
+export const LEVER_KEYS = ['scoreDaily', 'scoreBar', 'simUp', 'makerDaily', 'makerBar', 'hourDaily', 'hourBar', 'combo175', 'kimp175', 'feeLearn175', 'protOff', 'newsGate'];
 // 🛡 v178 불러오기 순서 · 자리: 중요한 것(설정 · 거래 일지)부터 쓰고, 큰 학습 기록(예측 · 장면 · 자산 곡선 · 이때 샀다면)은 맨 뒤에
 //  · 쓰기 전에 전체 크기를 먼저 셈 → 폰 자리(약 5MiB)를 넘으면 큰 학습 기록을 최근 것만 남기도록 미리 줄임
 //  · 다시 받으면 되는 캐시(대화·뉴스·시총)는 먼저 비움 (불러온 뒤 다시 시작하면 다시 쌓임)

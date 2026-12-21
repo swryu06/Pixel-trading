@@ -149,7 +149,7 @@ test('🌏 벌점이 켜진 동안 끄기 검사는 1/4 표본 기준 (켜기 �
   assert.equal(on.chk.enough, true); assert.equal(on.bad, true, '켜진 동안엔 6일·6묶음으로 끌 수 있음');
   assert.equal(K.penTest(days.slice(0, 3), null, true).bad, false, '날짜 짝 4일 미만이면 아직');
 });
-test('🌏 벌점 켠 지 30일이 넘었는데 끄기 증거가 모자라면 끄고 처음부터 다시 증명', () => {
+test('🌏 벌점 켠 지 30일이 넘었는데 끄기 증거가 모자라면 끄고 처음부터 다시 증명', async () => {
   mem.clear();
   const now = Date.parse('2026-12-20T03:00:00Z');
   // 표본이 거의 없음 (급등 2일)
@@ -159,6 +159,10 @@ test('🌏 벌점 켠 지 30일이 넘었는데 끄기 증거가 모자라면 �
   assert.ok(c && c.kind === 'close' && c.why === 'age', JSON.stringify(r.changes));
   assert.equal(K.kpState().pen.on, false);
   assert.match(K.kpText(c), /30일이 넘었는데 끄기 검사 증거가 모자라/);
+  // 📋 v176 장치 현황판: '다시 증명' 줄에 왜 꺼졌는지
+  assert.equal(K.kpState().pen.why, 'age');
+  const LV = await import('../../app/js/levers.js'), pr = LV.leverRows({ kimpLever: 'auto' }, now).find(x => x.key === 'kimpPen');
+  assert.equal(pr.state, 'closed'); assert.match(pr.sub, /켠 지 30일 넘도록 끄기 증거 모자라 꺼짐/);
   // 30일 안이면 그대로
   mem.clear();
   S.save(K.KP_KEY, { days: kDays(2, () => -0.5, () => 0.1), last: '2026-12-18', pen: { on: true, at: now - 5 * 86400e3, from: '2026-11-15', seen: '2026-11-01' } });
@@ -190,8 +194,8 @@ test('💾 예전(v175 전) 백업을 불러오면 그 백업에 없는 증명 �
   assert.deepEqual(r.reset.sort(), B.LEVER_KEYS.filter(k => !['scoreBar', 'scoreDaily'].includes(k)).sort());
   for (const k of r.reset) assert.equal(mem.get('pt.' + k), undefined, k);
   assert.equal(mem.get('pt.scoreBar'), '{"v":1}', '백업에 있는 건 백업 값');
-  for (const k of ['combo175', 'kimp175', 'feeLearn175', 'simUp', 'hourBar', 'makerBar']) assert.ok(B.LEVER_KEYS.includes(k), k);
-  assert.match(B.restoreMsg(r), /증명 장치 8개는 처음부터 다시 증명/); // 합친 뒤: 안내 한 줄은 backup.js restoreMsg (main.js 가 씀)
+  for (const k of ['combo175', 'kimp175', 'feeLearn175', 'simUp', 'hourBar', 'makerBar', 'protOff', 'newsGate']) assert.ok(B.LEVER_KEYS.includes(k), k);
+  assert.match(B.restoreMsg(r), /증명 장치 10개는 처음부터 다시 증명/); // v176 protOff · newsGate 포함 // 합친 뒤: 안내 한 줄은 backup.js restoreMsg (main.js 가 씀)
   assert.match(read('app/js/main.js'), /restoreMsg\(r\)/);
   assert.ok(Array.isArray(r.failed) && r.partial === false, 'B 결과 모양도 그대로');
 });
