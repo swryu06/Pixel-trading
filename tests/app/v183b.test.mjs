@@ -211,7 +211,7 @@ test('📋 하루 기록 lvEta: 오늘 칸 덮어씀 · 8일만 · 칩 글 · �
   assert.deepEqual(h, { gray: [['2026-12-20', 3, 10], ['2026-12-21', 4, 12]] });
   const cfg = { ...S.DEFAULT_SETTINGS };
   const c = L.dnChip(cfg, now);
-  assert.match(c.text, /^📋 켜짐 \d+ · (가장 가까운 장치: .+ 약 D-\d+|증명 중 \d+개 · 지금 추세론 아직 멀어요|증명 중인 장치 없음)$/);
+  assert.match(c.text, /^📋 켜짐 \d+( · 막힘 \d+)? · (가장 가까운 장치: .+ 약 D-\d+|증명 중 \d+개 · 지금 추세론 아직 멀어요|증명 중인 장치 없음)$/);
   assert.ok(S.load(L.ETA.key, null), '하루 기록 저장');
   // 회색 구간 근거를 넣으면 가장 가까운 장치로
   S.save('scoreBar', { gray: { risk_on: { chk: { B: 6, n: 18, t: 4, crit: 3, day: '2026-12-20' } } } });

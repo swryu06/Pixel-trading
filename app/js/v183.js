@@ -7,7 +7,7 @@
 //   ✗ 안 보는 것: ⚡ 빠른 돌파로 사는 중(몇 초면 풀림) · 시간·한도·현금처럼 회의 전에 이미 본 것 · 부검 규칙·수수료(🔬 회의 전 코드 점검이 이미 봄 · 4번에 1번 시험은 그대로)
 //   점수판 줄(TEAM)·직원 점수 기록은 그대로 (근거가 안 바뀜). 아낀 회의 수는 aiSave 에 하루씩
 //  📰 기찬 뉴스 재사용 (news.js rssReuse): 새 기사가 없고 새 후보에 그 코인 기사가 없으면 AI 안 부름 → 아낀 수 aiSave
-import { load, save } from './store.js';
+import { load, save, roWatch } from './store.js';
 import { cacheByAgent } from './journal.js';
 import { BOUNCE } from './engine-rules.js';
 import { WAIT_MIN } from './agents.js';
@@ -70,6 +70,7 @@ export const saveLine = (now = Date.now()) => { const s = saveSum(7, now); retur
 export const methods = {
   // 🚦 회의(runResearch ctx.canBuy)에서 부름
   canBuy(pick, { top = false } = {}, now = Date.now()) {
+    if (roWatch()) return { kind: 'ro', why: '🪟 다른 창에서 매매 중 (이 창은 보기만)' }; // 🔧 v183 회의 중에 보기만 창이 되면 남은 토론·승우도 안 부름 (cycle 은 보기만 창에서 회의를 안 엶)
     try { return preBlock(pick, { st: this.st, hourPaused: t => this.hourPaused?.(t) || '', via: this.via, top, now }); } catch { return null; }
   },
   aiSaved(k) { try { addSave(k); } catch { /* 숫자만 */ } },

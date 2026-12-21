@@ -335,7 +335,7 @@ async function dainCheck(page, shadow = true) {
     o.reFold = cs2.length >= 40 && cs2.every(c => c.classList.contains('folded')) && q('#fold-all').textContent === '📂 모두 펼치기' && !document.querySelector('#tab-record details[open]');
     // 📋 v183 D-n 칩: 트레이딩 탭 위 · 누르면 기록 탭 + 📋 현황판만 펼침 (다른 카드는 v181 대로 접힘)
     q('[data-tab=trade]').click(); await wait(100);
-    o.dnChip = /^📋 켜짐 \d+ · (가장 가까운 장치: .+ 약 D-\d+|증명 중 \d+개 · 지금 추세론 아직 멀어요|증명 중인 장치 없음)$/.test(q('#dn-chip')?.textContent || '') && !!q('#dn-chip').offsetParent;
+    o.dnChip = /^📋 켜짐 \d+( · 막힘 \d+)? · (가장 가까운 장치: .+ 약 D-\d+|증명 중 \d+개 · 지금 추세론 아직 멀어요|증명 중인 장치 없음)$/.test(q('#dn-chip')?.textContent || '') && !!q('#dn-chip').offsetParent;
     q('#dn-chip').click(); await wait(150);
     const lvc = q('#leverscard').closest('.card'), cs3 = [...document.querySelectorAll('#tab-record > .card.foldable')];
     o.dnOpen = q('#tab-record').classList.contains('on') && !lvc.classList.contains('folded') && !!q('#leverscard').offsetParent && cs3.filter(c => c !== lvc).every(c => c.classList.contains('folded'));

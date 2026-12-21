@@ -217,8 +217,9 @@ export function dnChip(cfg = {}, now = Date.now()) {
     const xs = rows.filter(r => r.kind !== 'info' && ['wait', 'closed'].includes(r.state)).map(r => ({ r, x: leverEta(r, hist, now) })).filter(o => o.x);
     const ok = xs.filter(o => !o.x.no).sort((a, b) => a.x.d - b.x.d || b.r.near - a.r.near)[0];
     const tail = ok ? `가장 가까운 장치: ${ok.r.ko} 약 D-${ok.x.d}` : xs.length ? `증명 중 ${xs.length}개 · 지금 추세론 아직 멀어요` : '증명 중인 장치 없음';
-    v = { text: `📋 켜짐 ${S.open} · ${tail}`, open: S.open, key: ok?.r.key || '', d: ok?.x.d ?? null };
-  } catch { v = { text: '📋 장치 현황판', open: 0, key: '', d: null }; }
+    const blk = rows.filter(r => r.state === 'blk').length; // 🔧 v183 켜졌지만 지금 아무것도 못 들이는 장치 (🏆 🎯 관문에 막힘 등) · 켜짐 수엔 안 셈
+    v = { text: `📋 켜짐 ${S.open}${blk ? ` · 막힘 ${blk}` : ''} · ${tail}`, open: S.open, blk, key: ok?.r.key || '', d: ok?.x.d ?? null };
+  } catch { v = { text: '📋 장치 현황판', open: 0, blk: 0, key: '', d: null }; }
   dnMemo = { k, v };
   return v;
 }
