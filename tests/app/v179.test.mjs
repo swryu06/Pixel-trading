@@ -362,5 +362,5 @@ test('🎯 검사: 관문이 열려 있으면 회의 후보를 기대 수익 순
   // 그림자(열림 아님)면 순서 그대로 (점수 순)
   const src = read('app/js/agents.js');
   assert.match(src, /const evOrd = a => \(evg\?\.open && a\.length > 1/);
-  assert.match(src, /\$\{evIn\(c\) \? `은\(는\) 점수 \$\{c\.total\}로 기준\(\$\{need\}점\) 아래지만 🎯 기대 수익/);
+  assert.match(src, /\$\{evIn\(c\) \? \(c\.pkA \? [^\n]*: `은\(는\) 점수 \$\{c\.total\}로 기준\(\$\{need\}점\) 아래지만 🎯 기대 수익/); // 🏆 v180: 토너먼트 후보 말이 앞에
 });

@@ -339,6 +339,35 @@ export class Papers {
 }
 
 
+// 🤝 v180 합의실: 분석 직원 6명이 각자 숫자 표지판을 들고 (서로 안 보고 낸 표 · + 초록 · − 빨강 · 0 회색) · 회의실 테이블 아래에 합의 카드
+//  cn: { votes: { 직원: 몫 % }, dirs: { 직원: +1|0|−1 }, k, n, ev, d, name } · pos: 직원 → [x, y] (발 위치) · 그림만 (가볍게: 사각형 몇 개 · 글자 8개)
+export const CN_STAFF = ['SIM', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI'];
+const pcs = v => (Number.isFinite(+v) ? `${v > 0 ? '+' : v < 0 ? '−' : '±'}${Math.abs(+(+v).toFixed(2))}` : '—');
+export const cnSplitKo = d => (!Number.isFinite(+d) ? '—' : d < 0.45 ? '낮음' : d < 0.8 ? '보통' : '높음');
+function handshake(c, a, b) { // 맞잡은 두 손 (오리지널 10×7 픽셀)
+  R(c, OL, a, b + 1, 10, 6); R(c, '#f2c9a0', a + 1, b + 2, 4, 4); R(c, '#e0b088', a + 5, b + 2, 4, 4); R(c, '#3a6ad0', a, b + 2, 1, 4); R(c, '#d63a3a', a + 9, b + 2, 1, 4); R(c, '#fff3c4', a + 3, b + 3, 4, 1);
+}
+export function drawConsensus(c, cn, pos) {
+  if (!cn) return 0;
+  let n = 0;
+  c.textBaseline = 'middle';
+  for (const k of CN_STAFF) {
+    const p = pos[k]; if (!p) continue;
+    const v = cn.votes?.[k], d = cn.dirs?.[k] ?? (v > 0 ? 1 : v < 0 ? -1 : 0), s = pcs(v);
+    c.font = `6px ${FONT}`; const w = Math.ceil(c.measureText(s).width) + 6, x = Math.round(p[0] + 9), y = Math.round(p[1] - 34);
+    R(c, '#8a5a34', x + 3, y + 9, 1, 12); // 손잡이 막대
+    R(c, OL, x - 1, y - 1, w + 2, 11); R(c, d > 0 ? '#3cc46a' : d < 0 ? '#e0505a' : '#9aa0b4', x, y, w, 9); R(c, 'rgba(255,255,255,.35)', x, y, w, 1);
+    c.fillStyle = '#fffdf6'; c.fillText(s, x + 3, y + 5); n++;
+  }
+  // 합의 카드 (회의실 테이블 아래)
+  const l1 = `${cn.name ? `${cn.name} · ` : ''}합의 ${cn.k}/${cn.n || 6} 산다`, l2 = `기대 ${pcs(cn.ev)}% · 갈림 ${cnSplitKo(cn.d)}`;
+  c.font = `8px ${FONT}`; const cw = Math.min(146, Math.max(c.measureText(l1).width + 20, c.measureText(l2).width + 8) + 6 | 0), cx = Math.round(180 - cw / 2), cy = 104;
+  R(c, OL, cx - 1, cy - 1, cw + 2, 26); R(c, '#fffdf2', cx, cy, cw, 24); R(c, cn.k >= (cn.n || 6) / 2 ? '#3cc46a' : '#e8a010', cx, cy, cw, 2); R(c, 'rgba(0,0,0,.18)', cx, cy + 24, cw, 1);
+  handshake(c, cx + 3, cy + 3);
+  c.fillStyle = OL; c.fillText(l1, cx + 16, cy + 8); c.fillStyle = '#4a4058'; c.fillText(l2, cx + 4, cy + 18);
+  return n;
+}
+
 // 직원 카드용 얼굴 그림
 export function avatar(cv, k) { const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.clearRect(0, 0, cv.width, cv.height); drawChar(c, AGENTS[k], cv.width / 2, cv.height, {}); }
 
@@ -411,6 +440,13 @@ export class Office {
   // 회의가 끝나면(분석 한 바퀴 종료) 회의실에 있던 사람은 바로 자리로
   endMeeting() {
     for (const k of Object.keys(MEET)) { const p = this.people[k]; if (p?.atMeet) { p.busy = false; this.fromMeeting(k); } }
+    if (this.cn) this.cn.until = Math.min(this.cn.until, this.t + 8000); // 🤝 회의 끝 → 표지판·카드도 곧 내림
+  }
+  // 🤝 v180 합의실: 회의 때 분석 직원 6명 표지판 + 합의 카드 (최대 3분 · 회의가 끝나면 8초 뒤 내림)
+  consensus(c) {
+    if (!c || !Number.isFinite(+c.ev)) { this.cn = null; return; }
+    const g = Array.isArray(c.g) ? c.g : [], dr = Array.isArray(c.dirs) ? c.dirs : [];
+    this.cn = { votes: Object.fromEntries(CN_STAFF.map((k, i) => [k, g[i]])), dirs: Object.fromEntries(CN_STAFF.map((k, i) => [k, dr[i]])), k: c.k, n: c.n || 6, ev: c.ev, d: c.d, name: c.name || '', until: this.t + 180000 };
   }
   setBusy(k, on, workText) {
     const p = this.people[k]; if (!p) return;
@@ -564,6 +600,7 @@ export class Office {
     items.push({ y: this.cat.y, draw: () => this.cat.draw(c, t) });
     items.sort((a, b) => a.y - b.y).forEach(i => i.draw());
     this.tags(c, t);
+    if (this.cn && this.cn.until > t) drawConsensus(c, this.cn, Object.fromEntries(CN_STAFF.map(k => [k, [this.people[k].x, this.people[k].y]]))); // 🤝 v180
     this.papers.draw(c);
     this.fx.draw(c);
     if (sky(hour)[2]) { c.fillStyle = 'rgba(20,20,60,.12)'; c.fillRect(0, 24, W, H - 24); }

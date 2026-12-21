@@ -57,7 +57,7 @@ test('📋 보통 크기가 된 뒤에도 📋 시험 기간(연 뒤 20일 안 �
 });
 
 test('📋 장치 현황판: 🎯 기대 수익 관문 줄 (도현 · 더 삼 · 📋 · 문턱 4칸) · FAM.all 14', () => {
-  assert.equal(F.FAM.all, 14);
+  assert.equal(F.FAM.all, 15);
   assert.ok(L.FAM_KEYS.includes('evGate')); assert.equal(L.FAM_KEYS.length, F.FAM.all);
   const row = () => L.leverRows({}).find(r => r.key === 'evGate');
   let r = row();
@@ -87,7 +87,7 @@ test('✖ v178 조합: 관문으로 들어온 후보(evIn)는 ×1.5 안 씀 · c
   assert.match(eng, /comboFit\(cx, sz\.krw/);
   const i = eng.indexOf('J.predBatch(() => { // ⚡ v178 이 회의의'), j = eng.indexOf('Number.isFinite(b.ev) ? { ev: b.ev', i);
   assert.ok(i > 0 && j > i && j - i < 4000, 'ev 는 v178 묶어 쓰기 안');
-  assert.match(eng, /!b\.ai0 && b\.evA === 'in' \? \{ xv: null \}/);
+  assert.match(eng, /!b\.ai0 && \(b\.evA === 'in' \|\| b\.pkA === 'in'\) \? \{ xv: null \}/); // 🏆 v180 토너먼트로 들인 후보도
   assert.match(eng, /Object\.assign\(Engine\.prototype, leverMethods\);[\s\S]*Object\.assign\(Engine\.prototype, evMethods\);/);
 });
 

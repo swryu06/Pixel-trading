@@ -64,7 +64,9 @@ import { makerCard, MAKER_MODES } from './maker.js'; // 💱 v173 매수호가 �
 import { hourCard, hourPauseNow, HOUR_MODES } from './hourgate.js'; // 🕒 v173 시간대 성적 카드 · 쉼 칩
 import { v175Card, v175FormLoad, v175FormSave, kpCalc, macroChipNow } from './v175.js'; // 🌏 v175 김프 · 📅 경제 일정 · 💸 비용 문턱 · 🔭 훑기 · ✖ 조합
 import { leverCard } from './levers.js'; // 📋 v176 장치 현황판
-import { evCard, evCalc, EV_MODES } from './evgate.js'; // 🎯 v179 기대 수익 관문 카드 · 계산 보기 한 줄
+import { evCard, evCalc, EV_MODES } from './evgate.js';
+import { tnCard, TN_MODES } from './tourney.js'; // 🏆 v180 알고리즘 토너먼트 카드
+import { SPLIT_MODES } from './consensus.js'; // 🤝 v180 의견 갈림 조심 ⚙ // 🎯 v179 기대 수익 관문 카드 · 계산 보기 한 줄
 import { shortCard } from './shortshadow.js'; // 🩳 그림자 숏 (기록만)
 import { taroLearnInfo } from './tarolearn.js'; // 🔧 코드 민재 학습 칸
 import { kitRows, onePageData } from './kit.js'; // 📸 한 장 요약 숫자 (🧑‍💼 실장 보고와 같이 씀)
@@ -461,7 +463,8 @@ const ui = {
   render: e => render(e),
   recap: () => openRecap(),
   levels: l => office.setLevels(l),
-  sellMeet: on => office.sellMeeting(on), // 📡 매도 회의: 지훈이 리스크팀 원탁으로 (태오·서진·민호와)
+  sellMeet: on => office.sellMeeting(on),
+  consensus: c => office.consensus?.(c), // 🤝 v180 합의실: 분석 직원 6명 숫자 표지판 + 합의 카드 (회의실) // 📡 매도 회의: 지훈이 리스크팀 원탁으로 (태오·서진·민호와)
 };
 const engine = new Engine(ui);
 owner = setupOwner({ engine, $, showTab: n => showTab(n), showCard: h => showCard(h), openRecap: () => openRecap() }); // 👔 v170
@@ -961,6 +964,7 @@ function renderRecord() {
   renderV175(); // 🌏📅💸🔭✖ v175
   renderLevers(); // 📋 v176
   { const el = $('#evcard'); if (el) { try { el.innerHTML = evCard(engine.cfg, Date.now()); } catch (e) { el.innerHTML = `<p class="empty">기대 수익 관문 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🎯 v179
+  { const el = $('#tncard'); if (el) { try { el.innerHTML = tnCard(engine.cfg, Date.now()); } catch (e) { el.innerHTML = `<p class="empty">알고리즘 토너먼트 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🏆 v180
   renderDebate(); // 🗣
   const ugAll = ['upbit', 'binance', 'breakout'].map(k => [k, upGateStats(undefined, roundTripPct(engine.cfg), k)]), ugc = (x, nm) => `<div><span>${nm}</span><b class="${signCls(x.avg)}">${cav(x.avg)}</b><span>${x.n}건 · 호가·비용 빼고 남음 ${x.up ?? '—'}%${x.raw != null && x.raw !== x.avg ? ` · 체결가로는 ${cav(x.raw)}` : ''}</span></div>`;
   $('#upgatecard').innerHTML = ugAll.map(([kk, ug]) => `<h3>${{ upbit: '📈 업비트 선행', binance: '🌏 바이낸스 선행' }[kk] || '⚡ 박스 돌파'}</h3>` + wideLine(kk) + (kk === 'upbit' ? (() => { try { return ubCard(undefined, roundTripPct(engine.cfg), engine.cfg); } catch { return ''; } })() : '') + (ug.pass.n + ug.block.n ? `<div class="grid3">${ugc(ug.pass, '통과 → 30분 뒤')}${ugc(ug.block, '막음 → 30분 뒤')}<div><span>채점 대기</span><b>${ug.wait}</b><span>건</span></div></div>`
@@ -1160,6 +1164,8 @@ function fillForm() {
   if (f.elements.makerBuy) f.elements.makerBuy.value = MAKER_MODES.includes(c.makerBuy) ? c.makerBuy : 'auto'; // 💱 v173
   if (f.elements.hourGate) f.elements.hourGate.value = HOUR_MODES.includes(c.hourGate) ? c.hourGate : 'auto'; // 🕒 v173
   if (f.elements.evGate) f.elements.evGate.value = EV_MODES.includes(c.evGate) ? c.evGate : 'auto'; // 🎯 v179
+  if (f.elements.tourney) f.elements.tourney.value = TN_MODES.includes(c.tourney) ? c.tourney : 'auto'; // 🏆 v180
+  if (f.elements.consensusSplit) f.elements.consensusSplit.value = SPLIT_MODES.includes(c.consensusSplit) ? c.consensusSplit : 'auto'; // 🤝 v180
   if (f.elements.burstOnce) f.elements.burstOnce.value = String(c.burstOnce !== false); // 🔁 v171 같은 몰림 한 번만
   for (const k of ['simLow', 'scene2', 'simPick']) if (f.elements[k]) f.elements[k].value = UP_MODES.includes(c[k]) ? c[k] : 'auto'; // 🎲 v172 시완 개선
   v175FormLoad(f, c); // 🌏📅💸🔭✖ v175
@@ -1223,6 +1229,8 @@ $('#settings').onsubmit = ev => {
   if (f.elements.makerBuy) { const v = f.elements.makerBuy.value; c.makerBuy = MAKER_MODES.includes(v) ? v : 'auto'; } // 💱 v173
   if (f.elements.hourGate) { const v = f.elements.hourGate.value; c.hourGate = HOUR_MODES.includes(v) ? v : 'auto'; } // 🕒 v173
   if (f.elements.evGate) { const v = f.elements.evGate.value; c.evGate = EV_MODES.includes(v) ? v : 'auto'; } // 🎯 v179
+  if (f.elements.tourney) { const v = f.elements.tourney.value; c.tourney = TN_MODES.includes(v) ? v : 'auto'; } // 🏆 v180
+  if (f.elements.consensusSplit) { const v = f.elements.consensusSplit.value; c.consensusSplit = SPLIT_MODES.includes(v) ? v : 'auto'; } // 🤝 v180
   if (f.elements.burstOnce) c.burstOnce = f.elements.burstOnce.value !== 'false'; // 🔁 v171 같은 몰림 한 번만
   for (const k of ['simLow', 'scene2', 'simPick']) if (f.elements[k]) { const v = f.elements[k].value; c[k] = UP_MODES.includes(v) ? v : 'auto'; } // 🎲 v172 시완 개선
   v175FormSave(f, c); // 🌏📅💸🔭✖ v175

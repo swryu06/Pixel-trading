@@ -29,6 +29,8 @@ import { LEARN_KEY, CALIB_KEY } from './scorelearn.js';
 import { PROT_LABEL } from './journal.js';
 import { PROTG } from './protgate.js';
 import { evState, evMode, EV } from './evgate.js'; // 🎯 v179
+import { tnState, tnMode, TN, P_KO } from './tourney.js'; // 🏆 v180
+import { splitMode, SPLIT } from './consensus.js'; // 🤝 v180
 
 const fin = Number.isFinite;
 const rnd = (v, d) => (+(+v).toFixed(d)) || 0;
@@ -94,6 +96,9 @@ export const LEVERS = [
   { key: 'evGate', ko: '🎯 기대 수익 관문', who: 'ZEN', kind: 'buy-more', fam: true, m: EV.thrs.length, eff: '기대 수익 ≥ 문턱이면 기준 아래 후보도 회의에 (기대 − 는 보류 · 처음 5일 ×0.5)',
     read: cfg => { const g = evState().g || {}, l = g.look || {}, on = g.open === true;
       return { mode: evMode(cfg), on, was: !on && !!g.cut, pOk: on && g.full === true && probPassed(l.pB, l.pM), ev: ev({ B: l.D, n: l.n, m: l.m, t: l.t, crit: l.crit }, EV.minDays, EV.minN), at: on ? g.at : null, look: l.day, sub: `${fin(l.th) ? `문턱 ${l.th}%` : '문턱 없음'}${on && !g.full ? ' · 시험 기간' : ''}${!on && g.up ? ` · ${g.up}/${EV.looks}번 연속` : ''}` }; } },
+  { key: 'tourney', ko: '🏆 알고리즘 토너먼트', who: 'ZEN', kind: 'buy-more', fam: true, m: 4, eff: '증명된 우승 방식으로 회의 후보를 고름 (🎯 이기면 관문에 맡김 · 처음 5일 ×0.5)',
+    read: cfg => { const g = tnState().g || {}, l = g.look || {}, on = g.open === true;
+      return { mode: tnMode(cfg), on, was: !on && !!g.cut, pOk: on && g.full === true && probPassed(l.pB, l.pM), ev: ev({ B: l.D, n: l.n, m: l.m, t: l.t, crit: l.crit }, TN.minDays, TN.minN), at: on ? g.at : null, look: l.day, sub: `${on ? `우승 ${P_KO[g.w] || g.w}${g.full ? '' : ' · 시험 기간'}` : l.w ? `앞선 선수 ${P_KO[l.w] || l.w}` : '우승자 없음'}${!on && g.up ? ` · ${g.up}/${TN.looks}번 연속` : ''}` }; } },
   // ── 덜 사게 하는 장치 (기준 그대로) ──
   { key: 'brake', ko: '🛑 통과 구간 브레이크', who: 'VIBE', kind: 'buy-less', fam: false, eff: '손해난 분위기의 기준 점수를 올림',
     read: cfg => { const br = barState().br || {}, on = REGS.find(g => br[g]?.b > 0), g = on || REGS.slice().sort((a, b) => near(ev(br[b]?.chk, BAR.minDays, BAR.minN, -1)) - near(ev(br[a]?.chk, BAR.minDays, BAR.minN, -1)))[0], s = br[g] || {};
@@ -113,6 +118,8 @@ export const LEVERS = [
       return { mode: capOf(cfg) > 0 ? 'auto' : 'off', on: on.length > 0, was: ls.some(l => l.st === 'expired'), ev: pick ? ev({ B: pick.pf?.days, n: pick.pf?.n, m: pick.pf?.diff, t: pick.pf?.t, crit: pick.pf?.crit }, TALK.minDays, TALK.minN, -1) : b || ev({}, TALK.minDays, TALK.minN, -1), at: pick ? pick.pAt : null, look: '', sub: on.length ? `${on.length}개` : '' }; } },
   { key: 'macro', ko: '📅 큰 경제 일정 쉬기', who: 'CONS', kind: 'buy-less', fam: false, rule: true, eff: 'FOMC·CPI 30분 전~60분 뒤 새 매수 쉼 (규칙 · 증명 없음)',
     read: cfg => ({ mode: macroOn(cfg) ? 'auto' : 'off', on: macroOn(cfg), was: false, ev: { ...ev({}, 0, 0), txt: '정해진 일정 규칙' }, at: null, look: '' }) },
+  { key: 'cnSplit', ko: '🤝 의견 갈림 조심', who: 'CONS', kind: 'buy-less', fam: false, eff: '분석 직원 6명 의견이 크게 갈린 후보는 크기 ×0.5',
+    read: cfg => { const s = tnState().sp || {}, l = s.look || {}; return { mode: splitMode(cfg), on: s.on === true, was: !s.on && !!s.cut, ev: ev({ B: l.B, n: l.n, m: l.m, t: l.t, crit: l.crit }, SPLIT.minDays, SPLIT.minN, -1), at: s.on ? s.at : null, look: l.day, sub: !s.on && s.up ? `${s.up}/${SPLIT.looks}번 연속` : '' }; } },
   // ── 방식 (매수 수는 그대로 지킴 · 자기 기준) ──
   { key: 'taroPromo', ko: '📈 민재 코드 승격', who: 'TARO', kind: 'info', fam: false, eff: '민재 AI 점수 대신 코드 점수 (기준 넘는 비율 5%p 안으로 지킴)',
     read: cfg => { const s = load(PROMO_KEY, null) || {}; return { mode: cfg?.taroPromote === false ? 'off' : 'auto', on: s.on === true, was: !s.on && s.since != null, ev: ev({ B: s.blocks, n: s.n, m: s.mean, t: s.t, crit: PROMO.t }, PROMO.minM, PROMO.minN, 1, '2시간 칸'), at: s.on ? s.since : null, look: '' }; } },
