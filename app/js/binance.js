@@ -4,6 +4,7 @@
 //  바이낸스 달러 가격은 BTC 환산(빗썸 BTC 원화 ÷ 바이낸스 BTC 달러)으로 원화로 바꿈 → 환율·BTC 김프가 빠지고 코인별 차이만 남음.
 //  그 차이를 '평소 차이'(최근 기록 중앙값)와 비교. 평소 차이가 ±8% 밖이면 이름만 같은 다른 코인일 수 있어 뺌. 바이낸스에 없는 국내 코인은 못 봄.
 import { UpbitLead } from './upbit.js';
+import { linkOk, linkFail, linkSeen, linkUntil, linkForget } from './links.js';
 
 export const BINANCE = {
   everySec: 15, keepMin: 12, winSec: 60,
@@ -12,24 +13,26 @@ export const BINANCE = {
   gapSane: [-8, 8],
 };
 const BASE = 'https://api.binance.com';
-let downUntil = 0, fails = 0;
-export function _resetBinance() { downUntil = 0; fails = 0; }
-// 끊김·시간초과(아이폰이 화면 꺼질 때 요청을 끊음 포함)는 잠깐 문제 → 조용히 다음에 다시. 3번 연속이면 10분 쉼
+let fails = 0;
+export function _resetBinance() { fails = 0; linkForget('binance'); }
+// 끊김·시간초과(아이폰이 화면 꺼질 때 요청을 끊음 포함)는 잠깐 문제 → 조용히 다음에 다시. 3번 연속이면 쉼
+// 🔌 v170: 쉬는 시간은 30초 → 1분 → 2분 → 4분 → 최대 10분 (예전: 늘 10분). 바이낸스가 4xx·418·429 로 거절하면 10분 그대로 (Retry-After 가 더 길면 그만큼)
 const isBlip = e => /abort|timeout|timed out|network|load failed|failed to fetch/i.test(`${e?.name} ${e?.message}`);
 
 async function get(url, fetchImpl, now, soft = false) {
-  if (downUntil > now) throw new Error('잠시 쉼 (최근 실패)');
+  if (linkUntil('binance') > now) throw new Error('잠시 쉼 (최근 실패)');
   try {
     const r = await fetchImpl(url, { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(BINANCE.timeoutMs) });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    if (!r.ok) throw Object.assign(new Error(`HTTP ${r.status}`), { status: r.status, retryAfter: r.headers?.get?.('retry-after') ?? null });
     const j = await r.json();
-    if (!soft) fails = 0;
+    if (!soft) { fails = 0; linkOk('binance', now); }
     return j;
   } catch (e) {
     if (soft) throw Object.assign(new Error(`넓힌 감시 시세 실패 (${e?.message || e})`), { soft: true }); // 📡 넓힌 감시: 실패해도 원래 감시는 안 쉼 (엔진이 따로 셈)
-    if (isBlip(e) && ++fails < BINANCE.failMax) { const q = new Error('잠깐 끊김'); q.quiet = true; throw q; }
-    fails = 0; downUntil = now + BINANCE.failMin * 60e3;
-    throw new Error(isBlip(e) ? `연결이 ${BINANCE.failMax}번 연속 끊김` : /^HTTP/.test(e.message) ? `거래소 응답 오류 (${e.message})` : '응답을 못 읽음');
+    if (isBlip(e) && ++fails < BINANCE.failMax) { linkSeen('binance', false, { now, err: e }); const q = new Error('잠깐 끊김'); q.quiet = true; throw q; }
+    fails = 0;
+    const waitMs = linkFail('binance', { now, status: e?.status || 0, retryAfter: e?.retryAfter, err: e, longMs: BINANCE.failMin * 60e3 });
+    throw Object.assign(new Error(isBlip(e) ? `연결이 ${BINANCE.failMax}번 연속 끊김` : /^HTTP/.test(e.message) ? `거래소 응답 오류 (${e.message})` : '응답을 못 읽음'), { waitMs });
   }
 }
 // 바이낸스 USDT 마켓에 있는 코인 기호 (BTC, ETH …)

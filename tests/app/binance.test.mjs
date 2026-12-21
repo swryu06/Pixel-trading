@@ -68,7 +68,7 @@ test('🌏 엔진: 15초 시세 → 바이낸스가 먼저 오르면 앞당긴 �
   _resetBinance();
 });
 
-test('🌏 끊김(abort)은 조용히 다음에 다시, 3번 연속이면 10분 쉼', async () => {
+test('🌏 끊김(abort)은 조용히 다음에 다시, 3번 연속이면 쉼 (v170: 30초부터)', async () => {
   _resetBinance();
   const ab = async () => { const e = new Error('Fetch is aborted'); e.name = 'AbortError'; throw e; };
   const ok = async () => ({ ok: true, json: async () => [{ symbol: 'AUSDT', price: '1' }] });

@@ -5,7 +5,11 @@
 export const BACKUP_APP = 'pixel-trading-backup';
 export const SECRET_KEYS = ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey'];
 // 지금 상태 · 금방 다시 생기는 캐시 · 이 폰 저장소 기록(quotaLog: 꽉 차서 줄인 횟수)은 뺌
-export const SKIP = new Set(['state', 'lastTick', 'console', 'cacheSeen', 'newsCache', 'reuse', 'chartSel', 'lastResult', 'bkDay', 'quotaLog', 'mcap']); // 📊 mcap: 시총 캐시 (다시 받으면 됨)
+export const SKIP = new Set(['state', 'lastTick', 'console', 'cacheSeen', 'newsCache', 'reuse', 'chartSel', 'lastResult', 'bkDay', 'quotaLog', 'mcap', 'errlog', 'errdays', 'fold']); // 📊 mcap: 시총 캐시 (다시 받으면 됨) · 🧯 errlog·errdays · 📂 fold: 이 폰 화면용
+// 🛡 v170: 깨진 원본 사본('<key>.bad')은 백업에 안 넣음 (설정 사본엔 키가 들어 있을 수 있음)
+const isBadCopy = name => /\.bad$/.test(name);
+// 불러올 때 모양 검사 (깨진 값으로 덮어쓰지 않음)
+const SHAPE = { journal: Array.isArray, preds: Array.isArray, settings: v => !!v && typeof v === 'object' && !Array.isArray(v) };
 const PREFIX = 'pt.';
 
 const keysOf = ls => Array.from({ length: ls.length }, (_, i) => ls.key(i)).filter(k => k && k.startsWith(PREFIX));
@@ -14,7 +18,7 @@ export function makeBackup(ls = globalThis.localStorage, now = Date.now()) {
   const data = {};
   for (const k of keysOf(ls)) {
     const name = k.slice(PREFIX.length);
-    if (SKIP.has(name)) continue;
+    if (SKIP.has(name) || isBadCopy(name)) continue;
     let v = ls.getItem(k);
     if (name === 'settings') {
       try { const o = JSON.parse(v); for (const s of SECRET_KEYS) delete o[s]; v = JSON.stringify(o); } catch { continue; }
@@ -38,7 +42,9 @@ export function restoreBackup(obj, ls = globalThis.localStorage) {
         val = JSON.stringify(o);
       } catch { continue; }
     }
-    try { JSON.parse(val); } catch { continue; }
+    let parsed;
+    try { parsed = JSON.parse(val); } catch { continue; }
+    if (SHAPE[name] && !SHAPE[name](parsed)) continue;
     ls.setItem(PREFIX + name, val); n++;
   }
   return { ok: n > 0, n, why: n ? '' : '불러올 기록이 없습니다' };

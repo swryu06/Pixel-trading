@@ -8,6 +8,7 @@
 // X(트위터)는 유료, 한국 커뮤니티(디시·코인판 등)는 공식 통로가 없어 쓰지 않습니다.
 // 글 내용은 남이 쓴 자료일 뿐이고, 못 받으면 "모름"입니다 (악재 아님).
 import { relayBase } from './bithumb.js';
+import { linkOk, linkFail, linkSeen, linkUntil, linkForget } from './links.js';
 
 export const SOURCES = {
   stocktwits: { name: 'StockTwits', direct: s => `https://api.stocktwits.com/api/2/streams/symbol/${s}.X.json`, relay: s => `/social/st/${s}` },
@@ -19,7 +20,7 @@ export const SOCIAL = { ttlMin: 5, failMin: 20, maxCoins: 8, samples: 3, sampleL
 
 const cache = new Map();   // `${src}:${sym}` → {at, v}
 const route = new Map();   // src → 'direct' | 'relay' (마지막으로 된 길)
-const down = new Map();    // src → 다시 시도할 시각
+// 쉬는 시각은 links.js 'social:<src>' (v170: 30초부터 두 배씩 · 최대 10분, 사이트·서버가 4xx·429 로 거절하면 20분 그대로)
 const okSym = s => /^[A-Z0-9]{1,12}$/.test(s);
 
 export const clean = s => String(s || '')
@@ -88,10 +89,11 @@ export function readBiz(j, picks, now = Date.now()) {
   return out;
 }
 
-// 한 출처에서 받기: 폰에서 바로 → 안 되면 전달 서버. 둘 다 안 되면 20분 쉼
+// 한 출처에서 받기: 폰에서 바로 → 안 되면 전달 서버. 둘 다 안 되면 쉼 (30초 → 1분 → … 최대 10분 · 거절 4xx·429 는 20분)
+const restOf = src => linkUntil('social:' + src);
 async function get(src, sym, tag, cfg, fetchImpl, now) {
   const S = SOURCES[src];
-  if ((down.get(src) || 0) > now) throw new Error('잠시 쉼 (최근 실패)');
+  if (restOf(src) > now) throw new Error('잠시 쉼 (최근 실패)');
   const base = relayBase(cfg?.relayIP);
   const ways = [];
   if (S.direct) ways.push(['direct', S.direct(sym, tag), {}]);
@@ -99,10 +101,12 @@ async function get(src, sym, tag, cfg, fetchImpl, now) {
   if (route.get(src) === 'relay') ways.reverse();
   if (!ways.length) throw new Error('전달 서버 필요');
   const errs = [];
+  let status = 0, retryAfter = null;
   for (const [how, url, headers] of ways) {
     try {
       const r = await fetchImpl(url, { headers, cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(SOCIAL.timeoutMs) });
       if (!r.ok) {
+        if (r.status >= 400 && r.status < 500 && !status) { status = r.status; retryAfter = r.headers?.get?.('retry-after') ?? null; }
         // 전달 서버가 직접 답한 404("not found")만 "경로 없음". 나머지는 그 사이트가 거절한 것
         const body = how === 'relay' ? String(await r.text?.().catch(() => '') ?? '').trim() : '';
         throw new Error(how === 'relay' && r.status === 404 && body === 'not found' ? '서버에 경로 없음 (서버 업데이트 필요)'
@@ -111,10 +115,15 @@ async function get(src, sym, tag, cfg, fetchImpl, now) {
       }
       const j = await r.json();
       route.set(src, how);
+      linkOk('social:' + src, now);
+      if (how === 'relay') linkOk('relay', now);
       return { j, how };
-    } catch (e) { errs.push(`${how === 'relay' ? '서버' : '폰'}: ${e?.name === 'TypeError' ? '연결 막힘' : e?.name === 'TimeoutError' ? '응답 없음' : (e?.message || String(e))}`); }
+    } catch (e) {
+      if (how === 'relay' && e?.name === 'TypeError') linkSeen('relay', false, { now, err: e });
+      errs.push(`${how === 'relay' ? '서버' : '폰'}: ${e?.name === 'TypeError' ? '연결 막힘' : e?.name === 'TimeoutError' ? '응답 없음' : (e?.message || String(e))}`);
+    }
   }
-  down.set(src, now + SOCIAL.failMin * 60e3);
+  linkFail('social:' + src, { now, status, retryAfter, err: errs.join(' / '), longMs: SOCIAL.failMin * 60e3 });
   throw new Error(errs.join(' / '));
 }
 const fresh = (k, now) => { const c = cache.get(k); return c && now - c.at < SOCIAL.ttlMin * 60e3 ? c.v : undefined; };
@@ -132,7 +141,7 @@ export async function social(picks, cfg = {}, { fetchImpl = globalThis.fetch.bin
       const c = fresh(k, now);
       if (c !== undefined) { coins[p.market][src] = c; note(src, true, route.get(src)); continue; }
       try { const { j, how } = await get(src, sym, tagOf(p), cfg, fetchImpl, now); const v = read(j, now); cache.set(k, { at: now, v }); coins[p.market][src] = v; note(src, true, how); }
-      catch (e) { note(src, false, '', e.message); if ((down.get(src) || 0) > now) break; }
+      catch (e) { note(src, false, '', e.message); if (restOf(src) > now) break; }
     }
   };
   const board = async () => {
@@ -160,4 +169,4 @@ export async function relayVersion(cfg, fetchImpl = globalThis.fetch.bind(global
     return r.ok && (await r.text()).trim() === RELAY_VERSION ? 'new' : 'old';
   } catch { return 'down'; }
 }
-export function _resetSocial() { cache.clear(); route.clear(); down.clear(); }
+export function _resetSocial() { cache.clear(); route.clear(); linkForget('social:'); }

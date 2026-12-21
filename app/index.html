@@ -253,7 +253,7 @@
       <div class="two"><label>📐 매도 방식 자동 선택 (모든 매수)<select name="exitPick"><option value="true">켬: 기록상 확실히 나은 방식만 (🏃 목표가에서 더 들고 가기 포함)</option><option value="false">끔: 기본 방식 (⭐는 따로)</option></select></label><span></span></div>
       <p class="note">최대 심사 수: 1순위가 떨어지면 다음 순위도 같은 기준으로 심사 (3순위는 AI 예산이 30% 넘게 남을 때만). ⏳ 눌림 대기: "좋은데 비싸다"면 더 낮은 가격을 1시간 기다렸다가 재확인. 🛡 보호 장치: 연속 손실·손실 난 코인·며칠 낙폭이면 신규 매수를 잠깐 쉼.</p>
       <p class="note">팀 눈높이 검사: 시뮬을 통과해도 1시간 하락 추세·과열·선물 롱 과열·비트코인 급락장이면 회의 전에 뺍니다. 열린 회의가 매수로 이어지게 해서 관망 회의 비용을 아낍니다. 기록 탭 🚦 카드에서 "회의 → 매수 전환율"을 볼 수 있습니다.</p>
-      <label>서킷 브레이커 마지막 단계<select name="breakerHardStop"><option value="false">신규 매수 중단까지 (기본)</option><option value="true">긴급정지까지</option></select></label>
+      <label>서킷 브레이커 마지막 단계<select name="breakerHardStop"><option value="false">신규 매수 중단까지 (기본)</option><option value="true">새 매수 멈춤까지 (보유 손절·정리는 계속)</option></select></label>
       <fieldset class="coins"><legend>분석할 코인</legend>
         <div class="seg"><button type="button" data-cm="auto">자동: 거래대금 상위 + 고른 코인</button><button type="button" data-cm="only">고른 코인만</button></div>
         <input type="hidden" name="coinMode">
@@ -281,7 +281,7 @@
   <button id="b-start" class="primary">▶ 근무 시작</button>
   <button id="b-auto" class="auto">⚡ 오토</button>
   <button id="b-now">지금 분석</button>
-  <button id="b-kill" class="kill">긴급정지</button>
+  <button id="b-kill" class="kill">⏸ 새 매수 멈춤<small>보유 손절·정리는 계속</small></button>
 </footer>
 
 <!-- 🛟 시작 감시: 10초 안에 main.js 가 다 켜지지 않으면(파일 받기 실패 등) 보유 코인 수와 '다시 받기'를 보여 줌 -->

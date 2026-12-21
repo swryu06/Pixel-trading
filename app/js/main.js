@@ -14,6 +14,10 @@ import * as XB from './scorelearn.js';
 import { aceStats, ACE_CODE } from './acecode.js';
 import { STYLE_KO } from './analog.js';
 import { redact } from './redact.js';
+import { linkWake } from './links.js'; // 🔌 v170 연결 상태 · 빠른 복구
+import { setupOwner, killHtml, downMsg, maxPromptCell, onePageOwnerHtml } from './owner.js'; // 👔 v170 대표 화면 정리 (불빛 · 🔔 · 접기 · 관망 이유 · 💾 상자)
+import { installErrLog } from './errlog.js'; // 🧯 v170 숨은 오류 기록 (키는 지우고 · 최근 50개)
+installErrLog();
 import { bithumbFor, relayBase } from './bithumb.js';
 import { runReboundTest } from './rebound.js';
 import { orderTest } from './broker.js';
@@ -64,6 +68,7 @@ const won = n => Number.isFinite(n) ? Math.round(n).toLocaleString('ko-KR') : '�
 const price = n => !Number.isFinite(n) ? '—' : n >= 100 ? Math.round(n).toLocaleString('ko-KR') : n.toPrecision(4);
 const signCls = n => n > 0 ? 'up' : n < 0 ? 'dn' : '';
 const DEBATE = new Set(['BULL', 'BEAR', 'ZEN']);
+let owner = null; // 👔 v170: setupOwner 가 채움 (render 가 매초 tick)
 
 // ── 사운드 (8비트 삐뽀)
 let actx = null;
@@ -335,14 +340,14 @@ function jobSheetHtml(k) {
   try {
     const r = jobList().find(x => x.key === k); if (!r) return '';
     return `<h4>📋 직무</h4><p class="sum">${esc(r.job)}</p>`
-      + (r.devices.length ? `<table class="sb"><tr><th>장치</th><th>상태</th><th>숫자</th></tr>${r.devices.map(d => `<tr><td>${esc(d.label)}</td><td><b>${esc(d.state)}</b></td><td>${esc(d.num)}</td></tr>`).join('')}</table>` : '<p class="note">알아서 도는 장치 없음 (회의에서 일함)</p>')
+      + (r.devices.length ? `<table class="sb"><tr><th>장치</th><th>상태</th><th>숫자</th></tr>${r.devices.map(d => `<tr><td>${esc(d.label)}</td><td><b>${esc(d.word || d.state)}</b></td><td>${esc(d.num)}</td></tr>`).join('')}</table>` : '<p class="note">알아서 도는 장치 없음 (회의에서 일함)</p>')
       + `<h4>오늘 한 일</h4><ul>${r.today.map(x => `<li>${esc(x)}</li>`).join('')}</ul><p class="note">성적: ${esc(r.grade)}</p>`;
   } catch { return '<p class="none">—</p>'; }
 }
 function renderJobs() {
   const el = $('#jobscard'); if (!el) return;
   const rows = jobList();
-  el.innerHTML = rows.length ? `<table class="sb jobs"><tr><th>직원</th><th>장치 · 오늘 한 일 · 성적</th></tr>${rows.map(r => `<tr data-job="${esc(r.key)}"><td><b>${esc(r.name)}</b><br><small class="muted">${esc(r.job)}</small></td><td>${r.devices.length ? `<small>${r.devices.map(d => `${esc(d.label)} <b>${esc(d.state)}</b>`).join('<br>')}</small><br>` : ''}${r.today.map(esc).join(' · ')}<br><small class="muted">${esc(r.grade)}</small></td></tr>`).join('')}</table>`
+  el.innerHTML = rows.length ? `<table class="sb jobs"><tr><th>직원</th><th>장치 · 오늘 한 일 · 성적</th></tr>${rows.map(r => `<tr data-job="${esc(r.key)}"><td><b>${esc(r.name)}</b><br><small class="muted">${esc(r.job)}</small></td><td>${r.devices.length ? `<small>${r.devices.map(d => `${esc(d.label)} <b>${esc(d.word || d.state)}</b>`).join('<br>')}</small><br>` : ''}${r.today.map(esc).join(' · ')}<br><small class="muted">${esc(r.grade)}</small></td></tr>`).join('')}</table>`
     + '<p class="note">장치 상태는 📸 한 장 요약과 같은 계산 · 오늘 한 일은 오늘(한국 시간) 기록만 셈 · 직원을 누르면 자세히 보여요.</p>' : '<p class="empty">—</p>';
   el.querySelectorAll('[data-job]').forEach(tr => tr.onclick = () => openSheet(tr.dataset.job));
 }
@@ -375,6 +380,7 @@ function openOnePage() {
     <h4>⏳ 확인 매수 · 🛟 본전 보호</h4><table>${row('확인 매수 vs 바로', `${cv(cs.mine)} vs ${cv(cs.now)}`, `${cs.n}건 · 취소 ${cs.cancels}`)}${row('본전 보호', `${bt.r}R`, `${bt.n}건`)}</table>
     <h4>⭐ 점수 믿을 만한가</h4><table>${row('기준 미달 / 통과 / ⭐', `${cv(bd.weak.avg)} / ${cv(bd.pass.avg)} / ${cv(bd.strong.avg)}`, `${bd.n}건 · ${{ few: '표본 부족', good: '✓', flat: '△', bad: '✗' }[bd.trust] || ''}`)}</table>
     <h4>🆕 새 장치 (상태 · 숫자)</h4><table class="kit">${head('', '상태', '숫자')}${d.kit.map(([a, b, c]) => row(esc(a), esc(b), esc(c))).join('')}</table>
+    ${onePageOwnerHtml({ cfg: engine.cfg, down: engine.down, credit: engine.st.credit, today: engine.ph().kst.date })}
     <h4>📋 직무표 (오늘 한 일)</h4><table class="jobs">${jobs.map(r => row(esc(r.name), esc(r.today.slice(0, 2).join(' · ')), esc(r.grade))).join('') || row('—')}</table>
     <h4>직원 적중 (가중치)</h4><table>${Object.entries(ag).map(([a, x]) => row(esc(nameOf(a)), (x.muteHit ?? '—') + '%', x.muteN + '건', '×' + x.w)).join('')}</table>
     <h4>📚 적용 중 수칙 ${rl.length}개</h4>${rl.length ? `<table>${rl.slice(0, 8).map(r => row(`${esc(nameOf(r.agent))}: ${esc(koNames(r.text))}`)).join('')}</table>` : '<p class="note">아직 없음</p>'}
@@ -438,7 +444,8 @@ const ui = {
   sellMeet: on => office.sellMeeting(on), // 📡 매도 회의: 지훈이 리스크팀 원탁으로 (태오·서진·민호와)
 };
 const engine = new Engine(ui);
-window.__engine = engine; window.__office = office; // 테스트용
+owner = setupOwner({ engine, $, showTab: n => showTab(n), showCard: h => showCard(h), openRecap: () => openRecap() }); // 👔 v170
+window.__engine = engine; window.__office = office; window.__owner = owner; // 테스트용
 
 // ── 화면 그리기
 function render(e = engine) {
@@ -450,14 +457,17 @@ function render(e = engine) {
   const brake = e.brakeLevel;
   $('#aicost').textContent = `AI 오늘 ${won(st.day.aiKRW)}원 / ${won(cfg.aiDailyBudgetKRW)}` + (brake !== 'healthy' ? ` · 브레이커 ${{ steering: '주의', constrained: '매수 중단', stopped: '정지' }[brake]}` : '');
   $('#aicost').className = 'chip ' + (brake === 'healthy' ? 'dim' : 'flatten');
-  $('#b-kill').classList.toggle('on', st.kill); $('#b-kill').textContent = st.kill ? '정지 해제' : '긴급정지';
+  $('#b-kill').classList.toggle('on', st.kill); { const k = killHtml(st.kill); if ($('#b-kill').innerHTML !== k) $('#b-kill').innerHTML = k; } // ⏸ v170 이름: 새 매수 멈춤 (안쪽 이름 kill 그대로)
   const au = st.auto?.on ? st.auto : null;
   $('#b-auto').classList.toggle('on', !!au);
   $('#b-auto').textContent = au ? `⚡ 오토 ${au.bought}/${au.maxBuys || '∞'}` : '⚡ 오토';
   $('#b-start').classList.toggle('running', !!e.timer); $('#b-start').textContent = e.timer ? '● 근무 중' : '▶ 근무 시작';
   $('#bar-msg').textContent = !e.timer ? '근무 시작을 누르면 화면이 꺼지지 않고 직원들이 일합니다'
+    : e.down ? downMsg(e.down) // 🚧 v170
     : e.busy ? '직원들이 분석 중입니다…'
     : ph.phase === 'off' ? '지금은 쉬는 시간입니다. 폰을 쓸 수 있으면 위에서 임시 근무를 시작하세요.'
+    : S.badKeys().length ? '💾 저장 기록이 깨져 새로 안 삼 · 위 💾 상자에서 고쳐 주세요 (보유 손절·정리는 계속)'
+    : st.kill ? '⏸ 새 매수 멈춤 중 · 보유 손절·정리는 계속 (아래 버튼으로 다시)'
     : st.credit ? '💳 API 충전금 부족 · 충전하면 자동으로 다시 시작 (30분마다 확인 · 지금 분석은 바로 시도)'
     : st.pending?.dip ? `${st.pending.dip.chase ? '🪝' : '🔬'} ${st.pending.name} ${(+st.pending.dip.px.toPrecision(6)).toLocaleString()}원 오면 매수 (결재 아님 · 5분 안 오면 취소)`
     : st.pending?.confirm ? `⏳ ${st.pending.name} 확인 매수 중 (결재 아님 · 자동으로 사거나 취소)`
@@ -468,6 +478,7 @@ function render(e = engine) {
   renderExtra(ph, cfg, st);
   renderTrade(e);
   renderCrew();
+  owner?.tick(); // 🔌🔔 v170 불빛 · 대표님 할 일 · 관망 이유 · 💾 저장 보호 상자
 }
 
 // ── 직원 카드 (사무실 아래, 옆으로 넘김). 누르면 그 직원의 최근 판단
@@ -846,7 +857,7 @@ function renderRecord() {
     : '<p class="empty">아직 매도 회의가 없습니다. 스캘핑으로 산 코인이 목표가·20분 점검·급락 신호를 만나면 열립니다.</p>';
   const today = engine.ph().kst.date, wk = new Date(Date.parse(today) - 6 * 86400e3).toISOString().slice(0, 10);
   const ct = J.costByAgent(today), cw = J.costByAgent(wk), tw = cw.reduce((s, x) => s + x[1], 0), cache = J.cacheByAgent(wk);
-  $('#aicost-card').innerHTML = cw.length ? `<table class="sb"><tr><th>직원</th><th>오늘</th><th>최근 7일</th><th>비중</th><th>💾 캐시</th><th>📤 출력</th></tr>${cw.map(([w, k]) => `<tr><td>${esc(nameOf(w))}</td><td>${won(Math.round((ct.find(x => x[0] === w) || [, 0])[1]))}원</td><td>${won(Math.round(k))}원</td><td>${Math.round(k / tw * 100)}%</td><td>${cacheLow(cache[w]) ? '⚠ ' : ''}${cache[w]?.pct ?? '—'}${cache[w]?.pct != null ? '%' : ''}</td><td>${cache[w]?.outPct ?? '—'}${cache[w]?.outPct != null ? '%' : ''}</td></tr>`).join('')}</table><p class="note">${engine.llm?.claude?.fableBad ? '<b>⚠ 이 API 키로 Fable 5.2 를 못 써서 승우는 Opus 5.5 로 대신하는 중이에요 (앱을 다시 열면 다시 시도).</b> ' : ''}최근 7일 합계 ${won(Math.round(tw))}원. 기찬(뉴스)에는 뉴스 검색 비용이 들어 있어요. 💾 캐시: 읽은 자료 중 캐시로 싸게(5~10% 값) 읽은 비율. 높을수록 아낌. 📤 출력: 그 직원 비용 중 답·생각(출력) 값의 비율. 높으면 생각을 길게 하는 중.${(l => l.length ? `<br>⚠ 캐시가 거의 안 먹는 직원: <b>${esc(l.join(', '))}</b> (호출 ${CACHE_LOW.minN}번 넘게 ${CACHE_LOW.pct}% 미만 · 매번 다른 자료가 앞쪽에 있어 캐시가 깨지는 중일 수 있음 → 이 화면 캡처 주시면 고칠게요)` : '')(Object.entries(cache).filter(([, c]) => cacheLow(c)).map(([w]) => nameOf(w)))}</p>` : '<p class="empty">아직 AI 비용 기록이 없습니다.</p>';
+  $('#aicost-card').innerHTML = cw.length ? `<table class="sb"><tr><th>직원</th><th>오늘</th><th>최근 7일</th><th>비중</th><th>💾 캐시</th><th>📤 출력</th><th>📏 최대</th></tr>${cw.map(([w, k]) => `<tr><td>${esc(nameOf(w))}</td><td>${won(Math.round((ct.find(x => x[0] === w) || [, 0])[1]))}원</td><td>${won(Math.round(k))}원</td><td>${Math.round(k / tw * 100)}%</td><td>${cacheLow(cache[w]) ? '⚠ ' : ''}${cache[w]?.pct ?? '—'}${cache[w]?.pct != null ? '%' : ''}</td><td>${cache[w]?.outPct ?? '—'}${cache[w]?.outPct != null ? '%' : ''}</td><td>${maxPromptCell(cache[w])}</td></tr>`).join('')}</table><p class="note">${engine.llm?.claude?.fableBad ? '<b>⚠ 이 API 키로 Fable 5.2 를 못 써서 승우는 Opus 5.5 로 대신하는 중이에요 (앱을 다시 열면 다시 시도).</b> ' : ''}최근 7일 합계 ${won(Math.round(tw))}원. 기찬(뉴스)에는 뉴스 검색 비용이 들어 있어요. 💾 캐시: 읽은 자료 중 캐시로 싸게(5~10% 값) 읽은 비율. 높을수록 아낌. 📤 출력: 그 직원 비용 중 답·생각(출력) 값의 비율. 높으면 생각을 길게 하는 중. 📏 최대: 7일 동안 한 번에 보낸 가장 긴 입력(토큰). Haiku 는 10만(100K)을 넘으면 그 요청 값이 5배라 ⚠.${(l => l.length ? `<br>⚠ 캐시가 거의 안 먹는 직원: <b>${esc(l.join(', '))}</b> (호출 ${CACHE_LOW.minN}번 넘게 ${CACHE_LOW.pct}% 미만 · 매번 다른 자료가 앞쪽에 있어 캐시가 깨지는 중일 수 있음 → 이 화면 캡처 주시면 고칠게요)` : '')(Object.entries(cache).filter(([, c]) => cacheLow(c)).map(([w]) => nameOf(w)))}</p>` : '<p class="empty">아직 AI 비용 기록이 없습니다.</p>';
   const ms = S.load('meetings', []).slice(-10).reverse();
   $('#meetings').innerHTML = ms.map((m, i) => `<button type="button" class="mt" data-m="${i}"><b>▶ ${esc(m.name || '회의')} · ${esc({ BUY: '매수', HOLD: '관망', AVOID: '회피' }[m.decision] || m.decision || '')}</b><span>${new Date(m.at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} · ${m.lines.length}마디</span></button>`).join('') || '<p class="empty">아직 회의 기록이 없습니다.</p>';
   $('#meetings').querySelectorAll('[data-m]').forEach(b => b.onclick = () => replay(ms[+b.dataset.m]));
@@ -1373,7 +1384,7 @@ function drawSleep() {
 }
 $('#sleep').addEventListener('click', () => { const t = Date.now(); if (t - lastTap < 400) exitSleep(); lastTap = t; });
 $('#b-sleep').onclick = () => enterSleep('manual');
-ui.autoStopped = () => exitSleep(); // 오토가 끝나거나 긴급정지되면 절전 화면도 닫음
+ui.autoStopped = () => exitSleep(); // 오토가 끝나거나 새 매수 멈춤이 되면 절전 화면도 닫음
 ui.wake = () => exitSleep(); // 🚨 손절류 매도가 안 되면 절전 화면을 닫고 사무실로
 // 오토 종료 정리까지 끝나면: 근무를 멈추고 화면 꺼짐 방지를 풀어 아이폰이 스스로 잠기게 (배터리)
 ui.autoDone = allSold => {
@@ -1452,8 +1463,10 @@ function closeAuto() { $('#autosheet').classList.add('hide'); }
 $('#b-auto').onclick = () => { drawAuto(); $('#autosheet').classList.remove('hide'); beep(SFX.open, 0.03); };
 $('#autosheet').onclick = e => { if (e.target.id === 'autosheet') closeAuto(); };
 document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') linkWake(); // 🔌 v170: 화면을 다시 보면 짧은 쉼(업비트·바이낸스·커뮤니티)은 끝내고 바로 다시
   if (document.visibilityState === 'visible' && engine.timer) { keepAwake(); engine.tick().catch(() => {}); }
 });
+window.addEventListener('online', () => { linkWake(); if (engine.timer) engine.tick().catch(() => {}); }); // 🔌 인터넷이 돌아오면 바로 (거절 4xx·429 쉼은 그대로)
 
 // 전광판 시세
 async function ticker() {

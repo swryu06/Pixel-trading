@@ -7,7 +7,7 @@ export function roundTripPct(cfg) { return (cfg.feePct + cfg.slippagePct) * 2; }
 
 // 신규 진입을 막는 이유 (없으면 '')
 export function entryBlock({ ph, st, cfg, equity, unrealized = 0, market }) {
-  if (st.kill) return '긴급정지 중';
+  if (st.kill) return '⏸ 새 매수 멈춤 중 (보유 손절·정리는 계속)';
   if (ph.phase !== 'trade') return ph.phase === 'off' ? '폰 사용 시간이 아님' : '반납 시간이 가까워 신규 진입 금지';
   if (st.day.trades >= cfg.maxTradesPerDay) return `오늘 매수 ${cfg.maxTradesPerDay}회를 다 씀`;
   if (st.positions.length >= cfg.maxOpen) return `동시 보유 ${cfg.maxOpen}개 한도`;

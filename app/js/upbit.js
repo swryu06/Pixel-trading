@@ -5,6 +5,7 @@
 //          공지 목록은 업비트 웹이 쓰는 비공식 주소라 바뀌면 못 받을 수 있음 (못 받으면 조용히 쉼).
 // 받는 길: 폰에서 바로 → 안 되면 AWS 전달 서버의 정해진 /upbit/* 경로 (서버 업데이트 필요)
 import { relayBase } from './bithumb.js';
+import { linkOk, linkFail, linkSeen, linkUntil, linkForget } from './links.js';
 
 export const UPBIT = {
   everySec: 15, keepMin: 12, winSec: 60,
@@ -21,31 +22,40 @@ export const SRC = {
   ticker: { direct: ms => `https://api.upbit.com/v1/ticker?markets=${ms.join(',')}`, relay: ms => `/upbit/ticker/${ms.join(',')}` },
   tickerW: { direct: ms => `https://api.upbit.com/v1/ticker?markets=${ms.join(',')}`, relay: ms => `/upbit/ticker/${ms.join(',')}` }, // 📡 넓힌 감시 코인 (같은 주소 · 실패해도 원래 감시는 안 쉬게 따로 셈, 서버 경로는 60개까지)
   notices: { direct: () => 'https://api-manager.upbit.com/api/v1/announcements?os=web&page=1&per_page=20&category=trade', relay: () => '/upbit/notices' },
-  ticks: { direct: m => `https://api.upbit.com/v1/trades/ticks?market=${encodeURIComponent(m)}&count=200`, relay: null }, // 🧾 업비트 체결 쏠림: 폰에서 바로만 (서버 경로 없음 · 못 받으면 10분 쉬고 '못 받음')
+  ticks: { direct: m => `https://api.upbit.com/v1/trades/ticks?market=${encodeURIComponent(m)}&count=200`, relay: null }, // 🧾 업비트 체결 쏠림: 폰에서 바로만 (서버 경로 없음 · 못 받으면 30초부터 두 배씩 쉬고 '못 받음')
 };
 
-const route = new Map(), down = new Map();
-export function _resetUpbit() { route.clear(); down.clear(); }
-export const upDownUntil = kind => down.get(kind) || 0; // 그 자료를 쉬는 끝 시각 (최근 실패 · 0 이면 안 쉼)
+const route = new Map();
+// 🔌 v170: 실패하면 30초 → 1분 → 2분 → 4분 → 최대 10분 쉼 (links.js). 업비트·전달 서버가 4xx·429 로 거절하면 10분 그대로 (Retry-After 가 더 길면 그만큼)
+export function _resetUpbit() { route.clear(); linkForget('upbit:'); }
+export const upDownUntil = kind => linkUntil('upbit:' + kind); // 그 자료를 쉬는 끝 시각 (최근 실패 · 0 이면 안 쉼)
 export async function upGet(kind, arg, cfg = {}, { fetchImpl = globalThis.fetch.bind(globalThis), now = Date.now() } = {}) {
-  if ((down.get(kind) || 0) > now) throw new Error('잠시 쉼 (최근 실패)');
+  if (linkUntil('upbit:' + kind) > now) throw new Error('잠시 쉼 (최근 실패)');
   const base = relayBase(cfg.relayIP), S = SRC[kind], ways = [['direct', S.direct(arg), {}]];
   if (base && S.relay) ways.push(['relay', base + S.relay(arg), { 'x-relay-key': cfg.relayKey || '' }]); // relay 가 없는 자료(체결)는 폰에서 바로만
   if (route.get(kind) === 'relay') ways.reverse();
   const errs = [];
+  let status = 0, retryAfter = null;
   for (const [how, url, headers] of ways) {
     try {
       const r = await fetchImpl(url, { headers, cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(UPBIT.timeoutMs) });
       if (!r.ok) {
+        if (r.status >= 400 && r.status < 500 && !status) { status = r.status; retryAfter = r.headers?.get?.('retry-after') ?? null; }
         const body = how === 'relay' ? String(await r.text?.().catch(() => '') ?? '').trim() : '';
+        if (how === 'relay') linkSeen('relay', r.status !== 403, { now, status: r.status, err: `HTTP ${r.status}` }); // 전달 서버는 답함 (403 = 비밀번호 틀림)
         throw new Error(how === 'relay' && r.status === 404 && body === 'not found' ? '서버에 경로 없음 (서버 업데이트 필요)' : `HTTP ${r.status}`);
       }
       const j = await r.json();
       route.set(kind, how);
+      linkOk('upbit:' + kind, now);
+      if (how === 'relay') linkOk('relay', now);
       return { j, how };
-    } catch (e) { errs.push(`${how === 'relay' ? '서버' : '폰'}: ${e?.name === 'TypeError' ? '연결 막힘' : e?.name === 'TimeoutError' ? '응답 없음' : e?.message || e}`); }
+    } catch (e) {
+      if (how === 'relay' && !e?.message?.startsWith?.('HTTP') && !/경로 없음/.test(e?.message)) linkSeen('relay', false, { now, err: e });
+      errs.push(`${how === 'relay' ? '서버' : '폰'}: ${e?.name === 'TypeError' ? '연결 막힘' : e?.name === 'TimeoutError' ? '응답 없음' : e?.message || e}`);
+    }
   }
-  down.set(kind, now + UPBIT.failMin * 60e3);
+  linkFail('upbit:' + kind, { now, status, retryAfter, err: errs.join(' / '), longMs: UPBIT.failMin * 60e3 });
   throw new Error(errs.join(' / '));
 }
 

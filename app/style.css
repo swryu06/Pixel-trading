@@ -236,3 +236,14 @@ button.mini { padding: 2px 6px; font-size: 11px; margin-left: 4px; }
 .onepage .jobs td,.onepage .jobs th{white-space:normal;text-align:left;vertical-align:top;word-break:keep-all;overflow-wrap:anywhere}.onepage .jobs td:first-child{white-space:nowrap}
 .svbox{width:100%;margin:4px 0;border:2px solid #2e3668;background:#14171f;line-height:0}.svbox canvas{display:block;max-width:100%;image-rendering:pixelated}.svlines{margin:6px 0 0;padding-left:16px;font-size:13px;line-height:1.5}.svlines li{margin:3px 0}
 .calcrow{cursor:pointer}.calc{margin:0 0 6px 12px;padding:6px 8px;border-left:3px solid #2e3668;line-height:1.6;word-break:keep-all;overflow-wrap:anywhere}
+/* 👔 v170 대표 화면 정리: ⏸ 새 매수 멈춤 버튼 · 🔔 · 🔌 · 💾 상자 · 관망 이유 · 기록 카드 접기 */
+.bar{grid-template-columns:1fr .8fr .95fr 1.25fr}.bar .kill{line-height:1.15;padding:4px 2px;font-size:12.5px;white-space:nowrap}.bar .kill small{display:block;font-size:9px;opacity:.85;margin-top:3px;white-space:nowrap;letter-spacing:-.3px}
+.chip.bell{background:var(--up);border-color:var(--up);color:#fff;cursor:pointer;font-weight:bold}.chip.lights{cursor:pointer;border-color:#3a4278;letter-spacing:-2px;padding:2px 8px 2px 6px}.chip.lights.bad{border-color:var(--up)}
+.chip.hide,.storebad.hide,.vwhy.hide{display:none}
+.storebad{margin:8px 10px 0;padding:10px;border:3px solid var(--up);background:#2a1410;font-size:13px}.storebad p{margin:6px 0}.storebad .sbrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}.storebad .sbrow span{flex:1 1 100%}.storebad button{flex:1;min-height:40px;background:var(--panel2);border:3px solid var(--line);font-size:14px;cursor:pointer}
+.vwhy{margin:6px 2px 0;font-size:13px;color:var(--mute);text-align:center}
+.card.foldable>h2{cursor:pointer;position:relative;padding-right:22px}.card.foldable>h2::after{content:'▾';position:absolute;right:2px;top:0;color:var(--mute)}.card.folded>h2::after{content:'▸'}
+.card.folded>:not(h2):not(.foldline){display:none!important}.card.folded{padding-bottom:8px}.card.folded>h2{margin-bottom:4px}
+.foldline{display:none;font-size:12px;color:var(--mute);gap:6px;align-items:center}.card.folded>.foldline{display:flex}.foldline .fl{flex:1;min-width:0}.foldline .fchip{border:2px solid #3a4278;padding:0 6px;white-space:nowrap;color:var(--acc)}.foldline .fchip.hide{display:none}
+.lightsheet td:first-child{white-space:nowrap}
+#aicost-card .sb{font-size:12.5px}#aicost-card .sb th,#aicost-card .sb td{padding-left:3px;padding-right:3px}#aicost-card .sb td:not(:first-child){white-space:nowrap}

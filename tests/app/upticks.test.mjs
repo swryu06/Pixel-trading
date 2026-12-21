@@ -89,7 +89,7 @@ test('🧾 받기: 업비트 주소 그대로 · 코인마다 30초 캐시 · �
   assert.equal(U.ubtStatus(NOW + 40e3).s, 'ok');
 });
 
-test('🧾 폰에서 바로만: 실패하면 전달 서버로 안 가고 업비트 체결만 10분 쉼 · 카드 "못 받음" · 다른 업비트 자료는 그대로', async () => {
+test('🧾 폰에서 바로만: 실패하면 전달 서버로 안 가고 업비트 체결만 쉼 (v170: 30초부터 두 배) · 카드 "못 받음" · 다른 업비트 자료는 그대로', async () => {
   reset();
   assert.equal(SRC.ticks.relay, null);
   const cfg = { relayIP: '1.2.3.4', relayKey: 'k' }, urls = [];
@@ -97,13 +97,13 @@ test('🧾 폰에서 바로만: 실패하면 전달 서버로 안 가고 업비�
   const fetchImpl = async u => { urls.push(u); if (fail) throw new TypeError('Failed to fetch'); return { ok: true, json: async () => ticksAt(NOW + 11 * 60e3) }; };
   assert.equal(await U.ubtFetch('KRW-XRP', cfg, { fetchImpl, now: NOW }), null);
   assert.deepEqual(urls, [TICKS_URL('KRW-XRP')], '전달 서버(sslip.io) 안 부름');
-  assert.equal(upDownUntil('ticks'), NOW + UPBIT.failMin * 60e3);
+  assert.equal(upDownUntil('ticks'), NOW + 30e3, '🔌 v170: 첫 실패는 30초만 쉼 (예전 10분)');
   const s = U.ubtStatus(NOW + 1e3);
   assert.equal(s.s, 'down'); assert.match(s.err, /연결 막힘/);
   assert.equal(U.ubKit({}, NOW + 1e3, [])[0], '못 받음');
   assert.match(U.ubCard([], 0.2, {}, NOW + 1e3), /못 받음/);
   assert.equal(U.ubtNow('KRW-XRP', NOW + 1e3), null);
-  assert.equal(await U.ubtFetch('KRW-SOL', cfg, { fetchImpl, now: NOW + 60e3 }), null, '쉬는 중');
+  assert.equal(await U.ubtFetch('KRW-SOL', cfg, { fetchImpl, now: NOW + 20e3 }), null, '쉬는 중');
   assert.equal(urls.length, 1);
   // HTTP 오류(무료 한도)도 같음 · 다른 자료(시세)는 원래대로 전달 서버도 씀
   await assert.rejects(upGet('ticker', ['KRW-XRP'], cfg, { fetchImpl, now: NOW }));
@@ -116,7 +116,7 @@ test('🧾 폰에서 바로만: 실패하면 전달 서버로 안 가고 업비�
   reset(); urls.length = 0;
   const r429 = async u => { urls.push(u); return { ok: false, status: 429, json: async () => ({}) }; };
   assert.equal(await U.ubtFetch('KRW-XRP', cfg, { fetchImpl: r429, now: NOW }), null);
-  assert.match(U.ubtStatus(NOW).err, /HTTP 429/); assert.ok(upDownUntil('ticks') > NOW); assert.equal(urls.length, 1);
+  assert.match(U.ubtStatus(NOW).err, /HTTP 429/); assert.equal(upDownUntil('ticks'), NOW + UPBIT.failMin * 60e3, '429 는 10분 그대로'); assert.equal(urls.length, 1);
   // 전달 서버 설정에도 체결 경로 없음 · 새 코드에 전달 서버 이야기 없음
   const caddy = read('relay/Caddyfile');
   assert.doesNotMatch(caddy, /trades\/ticks|\/upbit\/ticks/);

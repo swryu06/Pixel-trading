@@ -8,6 +8,7 @@ import * as J from './journal.js';
 import { nameOf, NAMES } from './names.js';
 import { onePageData, modeOf } from './kit.js';
 import { jobRows, JOB_KEYS, kstDay } from './jobs.js';
+import { errCounts } from './errlog.js'; // 🧯 v170 숨은 오류 개수만
 import { REVIEW_MODEL } from './review.js';
 import { isCreditErr } from './llm.js';
 import { redact } from './redact.js';
@@ -59,9 +60,10 @@ export function chiefData(e, now = Date.now()) {
     confirm: { mine: d.cs?.mine ?? null, now: d.cs?.now ?? null, n: d.cs?.n ?? 0 }, beR: d.bt?.r ?? null,
     scoreBands: { weak: d.bd?.weak?.avg ?? null, pass: d.bd?.pass?.avg ?? null, strong: d.bd?.strong?.avg ?? null, n: d.bd?.n ?? 0, trust: d.bd?.trust || '' },
     kit: (d.kit || []).map(([name, st, num]) => [name, st, num]),
-    staff: jobRows(c, ctx, now).map(r => ({ key: r.key, name: r.name, job: r.job, dev: r.devices.map(v => `${v.label}: ${v.state}${v.num ? ` (${v.num})` : ''}`), today: r.today, grade: r.grade })),
+    staff: jobRows(c, ctx, now).map(r => ({ key: r.key, name: r.name, job: r.job, dev: r.devices.map(v => `${v.label}: ${v.word || v.state}${v.num ? ` (${v.num})` : ''}`), today: r.today, grade: r.grade })),
     aiCostKRW: { today: Object.fromEntries(Object.entries(costT).map(([w, k]) => [w, Math.round(k)])), week: Object.fromEntries(costW.map(([w, k]) => [w, Math.round(k)])), budget: c.aiDailyBudgetKRW },
     rules: (d.rl || []).slice(0, 10).map(r => `${r.agent}: ${String(r.text || '').slice(0, 80)}`),
+    appErrors: errCounts(today, 7), // 🧯 v170: 숨은 오류는 날짜별 개수만 (글 내용은 AI 에 안 보냄)
   };
   return out;
 }
@@ -78,6 +80,7 @@ export function chiefReq(data) {
 - good / weak: 잘한 직원 · 부진한 직원 (who 는 직원 키, why 는 숫자 근거 한 줄). 근거가 없으면 비워 두세요.
 - changed: 자동으로 바뀐 것 (켜짐/꺼짐, 기준 조정, 수칙) · alerts: 대표님이 봐야 할 경보.
 - proposals: 개선 제안서 최대 3개. 대표님이 읽고 판단할 글일 뿐, 어떤 설정도 바꾸지 않습니다. evidence 에 자료의 숫자를 그대로 적으세요.
+- appErrors 는 앱이 못 잡고 지나간 오류의 날짜별 개수입니다. 갑자기 늘었으면 alerts 에 개수만 쓰세요.
 - 짧게. 마크다운·HTML 쓰지 마세요.
 직원 키: ${keys}`,
     user: `[오늘 자료 · 코드 계산]\n${JSON.stringify(data)}`,

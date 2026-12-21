@@ -10,6 +10,7 @@ import { simTrade, kstTo } from './backtest.js';
 import { scalpPlan, atrPctOf, isScalp } from './sim.js';
 import * as J from './journal.js';
 import * as S from './store.js';
+import { linkOk, linkSeen } from './links.js'; // 🔌 v170 불빛 · 📋 직무표 '데이터 못 받음'
 
 // everyMin: 피드 훑는 간격 · freshMin: 이보다 오래된 기사는 새 소식 아님 · maxCoins: 코인이 이보다 많이 나오면 시황 모음 기사라 뺌
 // 채점: scoreMin 분 뒤 1분봉 한 번 (+30·+60분 가격 · 표준 스캘핑 출구 재시뮬) · maxAgeH 시간 지나도 못 하면 버림
@@ -144,18 +145,25 @@ export const methods = {
     if (this.newsBusy) return;
     this.newsBusy = true;
     try {
-      if (this.cfg.newsWatch === false || this.down || this.st.kill || ['constrained', 'stopped'].includes(this.brakeLevel)) return; // 빗썸 이상 · 긴급정지 · 브레이커 제한이면 쉼
+      if (this.cfg.newsWatch === false) return;
+      // 🚨 v170: 빗썸 이상 · 새 매수 멈춤 · 브레이커 제한이어도 피드는 계속 훑음 → 보유 코인 악재 알림은 절대 안 꺼짐 (채점도 계속)
+      //  그동안은 사는 쪽만 쉼: 유의 종목 조회 · 회의 줄에 올리기 · 앞당긴 회의
+      const buyOff = !!(this.down || this.st.kill || ['constrained', 'stopped'].includes(this.brakeLevel));
       const every = NEWSW.everyMin[isScalp(this.cfg) ? 'scalp' : 'swing'] * 60e3;
-      if (now - (this.newsAt || 0) >= every) { this.newsAt = now; await this.newsPoll(now).catch(() => {}); } // 조용히 실패 (다음에 다시)
+      if (now - (this.newsAt || 0) >= every) { this.newsAt = now; await this.newsPoll(now, { buyOff }).catch(() => {}); } // 조용히 실패 (다음에 다시)
       if (now - (this.newsScAt || 0) >= NEWSW.scoreEveryMin * 60e3) { this.newsScAt = now; await this.newsScore(now).catch(() => {}); }
     } finally { this.newsBusy = false; }
   },
-  async newsPoll(now = Date.now()) {
+  async newsPoll(now = Date.now(), { buyOff = false } = {}) {
     const clk = this.newsClock || Date.now, w0 = clk(); // 실제로 걸린 시간 재기 (폰이 멈췄다 깨어난 것 알아채기)
     const got = await fetchFeeds(this.cfg, { fetchImpl: this.newsFetch, now });
-    if (!got || got.every(g => g.err)) return 0;
-    const list = await this.krwMarkets(now);
-    if (this.newsM?.at !== this.allM?.at) this.newsM = { at: this.allM?.at, f: coinMatcher(list.map(m => ({ market: m, korean_name: this.names?.[m] || '', english_name: this.enNames?.[m] || '' }))) };
+    if (!got || got.every(g => g.err)) { linkSeen('feeds', false, { now, err: got?.[0]?.err || '피드 없음' }); return 0; } // 🔌 v170 기록만
+    linkOk('feeds', now);
+    let list; // 빗썸 목록을 못 받아도(빗썸 이상) 지난 목록 · 없으면 보유 코인만으로 찾음 (보유 코인 악재 알림이 먼저)
+    try { list = await this.krwMarkets(now); } catch { list = this.allM?.list || this.st.positions.map(p => p.market); }
+    const mk = this.allM?.at ?? 'held:' + list.join(',');
+    const posName = m => this.st.positions.find(p => p.market === m)?.name || '';
+    if (!this.newsM || this.newsM.at !== mk) this.newsM = { at: mk, f: coinMatcher(list.map(m => ({ market: m, korean_name: this.names?.[m] || posName(m), english_name: this.enNames?.[m] || '' }))) };
     const r = pickNew(feedArticles(got), S.load('newsSeen', null), this.newsM.f, now);
     S.save('newsSeen', r.seen);
     if (!r.evs.length) return 0;
@@ -171,14 +179,14 @@ export const methods = {
       const { k, s } = v, b = ob[v.m], ask = +b?.orderbook_units?.[0]?.ask_price, sp = bookImbalance(b)?.spreadPct, h = held.has(v.m);
       const e = { id: v.id, at, pub: v.pub, m: v.m, k, s, t: v.t, px: ask > 0 ? ask : tp[v.m] || null, ...(ask > 0 ? { a: 1 } : {}), ...(h ? { held: 1 } : {}), ...(sp != null ? { sp } : {}) };
       log.push(e);
-      const name = this.names?.[v.m] || v.m.slice(4);
+      const name = this.names?.[v.m] || posName(v.m) || v.m.slice(4);
       if (h && s === '악재') { this.ui.say('NOVA', `🚨 보유 중인 ${name} 악재 기사: "${v.t}". 자동으로 팔지는 않아요. 직접 확인해 주세요.`); this.ui.alert?.(); continue; }
-      if (on && s === '호재' && !h && isScalp(this.cfg)) {
+      if (on && s === '호재' && !h && isScalp(this.cfg) && !buyOff) { // 새 매수 쉬는 동안(buyOff)은 기록만
         warn ||= new Set(((await this.api.warnings().catch(() => null)) || []).map(w => w.market)); // 빗썸 유의 종목은 회의 안 함
         this.newsWarn = warn;
         if (!warn.has(v.m)) { (this.newsQ ||= []).push({ m: v.m, t: v.t, k, pub: v.pub, src: v.src }); this.log(`📰 ${name} 새 호재 기사 "${v.t.slice(0, 30)}" → 회의 줄에 올림`, 'NOVA'); continue; }
       }
-      this.log(`📰 기록만: ${name} 새 소식 "${v.t.slice(0, 30)}" (${KIND_KO[k]} ${SENT_ICON[s]}) · 30·60분 뒤 채점`, 'NOVA');
+      this.log(`📰 기록만: ${name} 새 소식 "${v.t.slice(0, 30)}" (${KIND_KO[k]} ${SENT_ICON[s]}) · 30·60분 뒤 채점${buyOff && on && s === '호재' ? ' (지금은 새 매수 쉼)' : ''}`, 'NOVA');
     }
     S.save('newsLog', log.slice(-NEWSW.logKeep));
     return evs.length;
@@ -206,7 +214,7 @@ export const methods = {
   },
   // 🎯 앞당긴 회의 (upbitEarly 안: 업비트 상장 공지 다음 · 업비트 선행 앞). 켜졌을 때만 · ⚡스캘핑만
   newsEarly(now = Date.now()) {
-    if (this.cfg.newsWatch === false || !isScalp(this.cfg) || !this.newsQ?.length || this.down) return null;
+    if (this.cfg.newsWatch === false || !isScalp(this.cfg) || !this.newsQ?.length || this.down || this.st.kill || ['constrained', 'stopped'].includes(this.brakeLevel)) return null; // 사는 쪽만 쉼 (줄은 그대로 · 30분 지나면 newsPick 이 버림)
     if (!S.load('newsGate', {}).on) { this.newsQ = []; return null; }
     const ph = this.ph(), held = new Set(this.st.positions.map(p => p.market)), st = this.st;
     const cool = Object.fromEntries(Object.entries(st.newsCool || {}).filter(([, t]) => now - t < NEWSW.coolMin * 60e3)), meets = (st.newsMeets || []).filter(t => now - t < 3600e3);

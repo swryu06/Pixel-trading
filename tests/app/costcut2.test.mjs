@@ -25,7 +25,8 @@ test('💾 비용 계산: Opus·Sonnet 5.5 캐시 읽기 5%, 1시간 저장 2배
   const base = costUSD('claude-sonnet-5-5', { input_tokens: 1e6 });
   assert.equal(base, 2);
   assert.equal(costUSD('claude-sonnet-5-5', { cache_read_input_tokens: 1e6 }), 0.1);
-  assert.ok(Math.abs(costUSD('claude-haiku-5-5', { cache_read_input_tokens: 1e6 }) - 0.01) < 1e-12);
+  assert.ok(Math.abs(costUSD('claude-haiku-5-5', { cache_read_input_tokens: 1e5 }) - 0.001) < 1e-12);
+  assert.ok(Math.abs(costUSD('claude-haiku-5-5', { cache_read_input_tokens: 1e6 }) - 0.05) < 1e-12, '🐇 v170: Haiku 는 한 요청 입력이 10만 토큰을 넘으면 5배 (캐시 읽기도)');
   assert.equal(costUSD('claude-sonnet-5-5', { cache_creation_input_tokens: 1e6, cache_creation: { ephemeral_1h_input_tokens: 1e6, ephemeral_5m_input_tokens: 0 } }), 4);
   assert.equal(costUSD('claude-sonnet-5-5', { input_tokens: 1e6, output_tokens: 1e6 }, true), 6);
 });

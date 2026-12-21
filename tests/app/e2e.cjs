@@ -130,6 +130,7 @@ async function dainCheck(page, shadow = true) {
     // 🧮 규칙(맞춘 기록)이 있어야 🔍 감사관 다인이 회의에서 말함 (처음엔 👻 그림자)
     const R = (id, metric, op, thr, side, contrast, t) => ({ id, metric, op, thr, side, contrast, t, n: 40, mean: 0 });
     localStorage.setItem('pt.numCal', JSON.stringify({ pv: 1, at: Date.now() - 10 * 864e5, nAbove: 200, rules: [R('r15_hi', 'r15', '>=', 1, 'con', -0.6, -3.5), R('valX_lo', 'valX', '<=', 0.8, 'con', -0.3, -2.1), R('rr_hi', 'rr', '>=', 1.5, 'pro', 0.5, 3)] }));
+    localStorage.setItem('pt.fold', JSON.stringify({ _all: 1 })); // 📂 v170: 기록 카드 모두 펼친 채로 (아래 검사가 카드 안 버튼을 누름)
   });
   await page.goto('http://localhost:8123/');
   await page.waitForTimeout(1500);
@@ -300,6 +301,39 @@ async function dainCheck(page, shadow = true) {
   await page.evaluate(() => window.__openNote?.('CHIEF')); await page.waitForTimeout(200);
   const chiefSheet = await page.evaluate(() => /직무/.test(document.querySelector('#sheet').innerText) && /오늘 한 일/.test(document.querySelector('#sheet').innerText) && /표본 부족이에요/.test(document.querySelector('#sheet').innerText));
   await page.evaluate(() => document.querySelector('#sheet-x')?.click()); await page.waitForTimeout(200);
+  // 👔 v170: ⏸ 새 매수 멈춤 이름 · 🔌 불빛 칩 · 🔔 대표님 할 일 칩 · 기록 카드 접기 · 판정 상자 아래 관망 이유
+  const v170 = await page.evaluate(async () => {
+    const q = s => document.querySelector(s), wait = ms => new Promise(r => setTimeout(r, ms)), o = {};
+    o.kill = /새 매수 멈춤/.test(q('#b-kill').innerText) && /보유 손절·정리는 계속/.test(q('#b-kill').innerText) && !/긴급정지/.test(document.body.innerText);
+    o.lights = /^🔌[🟢🟡🔴⚪⚫]{6}$/u.test(q('#lights')?.textContent || '');
+    q('#lights').click(); await wait(150);
+    const ls = q('#sheet-card').innerText;
+    o.lightsSheet = ['빗썸 시세', '전달 서버', 'Claude', '업비트', '바이낸스', 'CoinGecko'].every(k => ls.includes(k)) && /정상 · /.test(ls) && /꺼짐 \(설정\)/.test(ls);
+    q('#sheet [data-x]')?.click(); await wait(100);
+    const e = window.__engine; o.bell0 = q('#bell').classList.contains('hide');
+    e.st.credit = { at: Date.now() }; window.__owner.tick();
+    o.bell1 = !q('#bell').classList.contains('hide') && q('#bell').textContent === '🔔 1';
+    q('#bell').click(); await wait(150); o.bellGo = /충전금 부족/.test(q('#sheet-card').innerText); q('#sheet [data-x]')?.click();
+    e.st.credit = null; window.__owner.tick(); o.bell2 = q('#bell').classList.contains('hide');
+    // 📂 모두 접기 → 카드 접힘 · 한 줄 설명 · 💸 카드만 펼치면 기억 → 다시 모두 펼치기
+    q('#fold-all').click(); await wait(100);
+    const cards = [...document.querySelectorAll('#tab-record > .card')], folded = cards.filter(c => c.classList.contains('folded'));
+    const sb = cards.find(c => c.querySelector('#scoreboard'));
+    o.fold = cards.length >= 40 && folded.length === cards.length && !q('#aicost-card').offsetParent && /채점합니다/.test(sb.querySelector('.foldline').innerText);
+    q('#aicost-card').closest('.card').querySelector('h2').click(); await wait(100);
+    o.foldOne = !q('#aicost-card').closest('.card').classList.contains('folded') && !!q('#aicost-card').offsetParent && JSON.parse(localStorage.getItem('pt.fold'))['aicost-card'] === 1;
+    o.chip = [...document.querySelectorAll('#tab-record > .card.folded .fchip')].some(c => !c.classList.contains('hide') && c.textContent.trim());
+    o.maxCol = /📏 최대/.test(q('#aicost-card').innerText);
+    q('#fold-all').click(); await wait(100);
+    o.unfold = !document.querySelector('#tab-record > .card.folded') && JSON.parse(localStorage.getItem('pt.fold'))._all === 1;
+    o.err = !!q('#errcard');
+    o.why = /^마지막 회의: \S.* \((방금|\d+분 전|\d+시간 전)\)$/.test(q('#v-why')?.textContent || '') && !/undefined/.test(q('#v-why').textContent);
+    return o;
+  });
+  const v170Ok = Object.values(v170).every(Boolean);
+  if (!v170Ok) console.log('v170:', JSON.stringify(v170));
+  await page.click('[data-tab=office]'); await page.waitForTimeout(200);
+  await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/07-v170-office.png' });
   await page.click('[data-tab=settings]'); await page.waitForTimeout(300);
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/06-settings.png' });
   await page.click('#t-check'); await page.waitForFunction(() => !/불러 보는 중/.test(document.querySelector('#t-out').textContent), null, { timeout: 20000 });
@@ -312,7 +346,7 @@ async function dainCheck(page, shadow = true) {
   await browser.close(); srv.close();
   const want = ['NOVA', 'TARO', 'DIANA', 'LEVI', 'VIBE', 'BULL', 'BEAR', 'ZEN', 'BLITZ', 'AGGR', 'NEUT', 'CONS', 'ACE'];
   const usedSpecs = prompts.LEVI.includes('fundingPct') && prompts.TARO.includes('tradingagents_spec') && prompts.ACE.includes('var_95_1d_pct') && prompts.TARO.includes('ADX(14)') && prompts.ZEN.includes('tradingagents_spec');
-  const bad = [!/🛡 보호/.test(protectMsg) && 'protect ' + protectMsg, !crewOk && 'crew cards', !chartOk && 'chart tab', !indOk && 'chart indicators', !sbOk && 'scoreboard', !oneOk && 'onepage new kit', !calcOk && 'board calc view', !newCardsOk && 'insp/debate/theme cards', !jobsOk && 'jobs card', !chiefOk && 'chief report', !chiefSheet && 'chief sheet', !calls.includes('CHIEF') && 'chief call', !autOk && 'autopsy card', !recapOk && 'recap', !(meetings >= 2) && 'meetings', !replayOk && 'replay', !notesOk && 'notes/sheet', !usedSpecs && 'upstream specs/indicators not in prompts', errors.length && 'page errors', want.some(w => !calls.includes(w)) && 'missing agent', !autoOk && 'auto mode', !costOk && 'cost/sim cards', !guardOk && 'guard cards', !checkOk && 'bithumb check', !rbOk && 'rebound test', !prompts.NOVA.includes('전에 정리한 뉴스') && 'nova light search', !(models.NOVA === 'claude-haiku-5-5' && models.TARO === 'claude-sonnet-5-5' && models.DIANA === 'claude-haiku-5-5' && models.VIBE === 'claude-haiku-5-5' && models.LEVI === 'claude-haiku-5-5' && models.ZEN === 'claude-sonnet-5-5' && models.ACE === 'claude-fable-5-2' && ['BULL', 'BEAR', 'BLITZ', 'CONS'].every(k => models[k] === 'claude-sonnet-5-5') && models.AGGR === 'claude-haiku-5-5' && models.NEUT === 'claude-haiku-5-5') && 'per-agent models ' + JSON.stringify(models), /가중치를 줍니다/.test(JSON.stringify(prompts)) && 'weight leaked to prompt', st.journal.length !== 2 && 'journal', st.lessons.length !== 2 && 'lesson', !(thinks.DIANA === 'disabled' && thinks.LEVI === 'disabled' && !thinks.ZEN) && 'think off ' + JSON.stringify(thinks), !(['ZEN', 'ACE', 'TARO', 'BULL', 'CONS'].every(k => /✂ 답은 짧게/.test(prompts[k] || ''))) && 'brief rule', !(batchCount >= 2) && 'reflect batch ' + batchCount, st.reflectQ && 'reflect queue left', !st.lessons.every(l => l.id) && 'lesson id', !st.journal.every(t => Array.isArray(t.sit) && 'stopPct0' in t) && 'trade sit/plan', st.state.positions.length && 'position left'].filter(Boolean);
+  const bad = [!/🛡 보호/.test(protectMsg) && 'protect ' + protectMsg, !v170Ok && 'v170 owner screen ' + JSON.stringify(v170), !crewOk && 'crew cards', !chartOk && 'chart tab', !indOk && 'chart indicators', !sbOk && 'scoreboard', !oneOk && 'onepage new kit', !calcOk && 'board calc view', !newCardsOk && 'insp/debate/theme cards', !jobsOk && 'jobs card', !chiefOk && 'chief report', !chiefSheet && 'chief sheet', !calls.includes('CHIEF') && 'chief call', !autOk && 'autopsy card', !recapOk && 'recap', !(meetings >= 2) && 'meetings', !replayOk && 'replay', !notesOk && 'notes/sheet', !usedSpecs && 'upstream specs/indicators not in prompts', errors.length && 'page errors', want.some(w => !calls.includes(w)) && 'missing agent', !autoOk && 'auto mode', !costOk && 'cost/sim cards', !guardOk && 'guard cards', !checkOk && 'bithumb check', !rbOk && 'rebound test', !prompts.NOVA.includes('전에 정리한 뉴스') && 'nova light search', !(models.NOVA === 'claude-haiku-5-5' && models.TARO === 'claude-sonnet-5-5' && models.DIANA === 'claude-haiku-5-5' && models.VIBE === 'claude-haiku-5-5' && models.LEVI === 'claude-haiku-5-5' && models.ZEN === 'claude-sonnet-5-5' && models.ACE === 'claude-fable-5-2' && ['BULL', 'BEAR', 'BLITZ', 'CONS'].every(k => models[k] === 'claude-sonnet-5-5') && models.AGGR === 'claude-haiku-5-5' && models.NEUT === 'claude-haiku-5-5') && 'per-agent models ' + JSON.stringify(models), /가중치를 줍니다/.test(JSON.stringify(prompts)) && 'weight leaked to prompt', st.journal.length !== 2 && 'journal', st.lessons.length !== 2 && 'lesson', !(thinks.DIANA === 'disabled' && thinks.LEVI === 'disabled' && !thinks.ZEN) && 'think off ' + JSON.stringify(thinks), !(['ZEN', 'ACE', 'TARO', 'BULL', 'CONS'].every(k => /✂ 답은 짧게/.test(prompts[k] || ''))) && 'brief rule', !(batchCount >= 2) && 'reflect batch ' + batchCount, st.reflectQ && 'reflect queue left', !st.lessons.every(l => l.id) && 'lesson id', !st.journal.every(t => Array.isArray(t.sit) && 'stopPct0' in t) && 'trade sit/plan', st.state.positions.length && 'position left'].filter(Boolean);
   if (!dainOk) bad.push('dain (INSP line/office)');
   if (bad.length) { console.error('FAIL:', bad.join(', ')); process.exit(1); }
   if (process.env.SIZES) console.log('SIZES', JSON.stringify(Object.fromEntries(Object.entries(prompts).map(([k, v]) => [k, [v.length, calls.filter(c => c === k).length]]))));

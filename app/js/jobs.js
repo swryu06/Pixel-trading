@@ -18,6 +18,7 @@ import { tuneState, knobTable } from './tune.js';
 import { scoreNeed } from './agents.js';
 import { REG_KO } from './scorebar.js'; // 📏 실제 기준 = 기본 + 🛑 브레이크
 import { newNumsDev } from './newnums.js'; // 📊 새 숫자 (기록만)
+import { linkOf } from './links.js'; // 🔌 v170: 자료를 못 받는 장치는 '데이터 못 받음'으로
 
 // 장치: kit 줄이 있으면 그 상태 그대로, 없으면 여기서 계산 → [상태, 숫자]
 const DEV = {
@@ -105,6 +106,20 @@ export const JOBS = {
 };
 export const JOB_KEYS = Object.keys(JOBS);
 export const devOf = id => id.startsWith('tune:') ? tuneDev(id.slice(5)) : DEV[id];
+
+// 🗣 v170 쉬운 말 상태 (word): '⚙ 끔'(대표님이 끔) · '자동으로 쉼 (이유)'(성적·조건으로 앱이 쉬게 함) · '데이터 못 받음 (언제부터)'
+//  state 는 📸 한 장 요약과 똑같이 그대로 두고, 📋 직무표·실장 보고만 word 를 씀
+export const DEV_SRC = { news: ['feeds'], upticks: ['upbit:ticks'], fut5: ['bnf'], mcap: ['cg'], theme: ['cg'], wide: ['upbit:tickerW', 'binance'] };
+const hmOf = ms => new Date(ms + 9 * 3600e3).toISOString().slice(11, 16);
+export function devWord(id, state, now = Date.now()) {
+  const st = String(state ?? '—');
+  if (/^⚙/.test(st)) return st === '⚙ 끔' ? '⚙ 끔 (설정)' : st; // 대표님이 끈 것은 데이터 상태와 상관없이 그대로
+  const bad = (DEV_SRC[id] || []).map(linkOf).filter(x => x.until > now || (x.fail > x.ok && x.n >= 2)).sort((a, b) => (a.since || a.fail) - (b.since || b.fail))[0];
+  if (bad) return `데이터 못 받음 (${hmOf(bad.since || bad.fail)}부터)`;
+  if (/⛔/.test(st)) { const why = st.replace(/⛔\s*/, '').replace(/^쉼\s*/, '').trim(); return `자동으로 쉼 (${why || '최근 성적이 나빠 잠시'})`; }
+  if (st === '꺼짐') return '자동으로 쉼 (기록이 아직 켤 만큼 아님)';
+  return st;
+}
 
 // 기록 한 줄의 시각 (ms 숫자 · ISO 글자 모두)
 const msOf = x => { const v = x?.at ?? x?.t1 ?? x?.t; return typeof v === 'number' ? v : Date.parse(v); };
@@ -206,7 +221,8 @@ export function jobRows(cfg, ctx = {}, now = Date.now()) {
           if (!d) return { id, label: id, state: '—', num: '' };
           const r = d.kit ? kitMap[d.kit] : null;
           const [state, num] = d.kit ? (r ? [r[1], r[2]] : ['—', '']) : d.f(c, x);
-          return { id, label: d.label, state: String(state ?? '—') || '—', num: String(num ?? '') };
+          const st = String(state ?? '—') || '—';
+          return { id, label: d.label, state: st, word: devWord(id, st, now), num: String(num ?? '') };
         } catch { return { id, label: d?.label || id, state: '—', num: '' }; }
       });
     } catch { row.devices = []; }

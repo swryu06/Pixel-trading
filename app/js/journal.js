@@ -611,6 +611,7 @@ export function addCache(date, who, u, krw = 0, usd = 0) {
   if (!(inTok > 0)) return;
   const all = load('aicache', {}), c = ((all[date] ||= {})[who] ||= { in: 0, read: 0, n: 0 });
   c.in += inTok; c.read += u?.cache_read_input_tokens || 0; c.n++;
+  c.max = Math.max(c.max || 0, u?.maxPrompt || inTok); // 📏 v170: 그 직원이 한 번에 보낸 가장 긴 입력 (Haiku 는 10만 토큰 넘으면 값 5배)
   if (krw > 0 && usd > 0 && u?.outUSD != null) { c.krw = (c.krw || 0) + krw; c.outKrw = (c.outKrw || 0) + krw * Math.min(1, u.outUSD / usd); }
   const days = Object.keys(all).sort();
   for (const d of days.slice(0, Math.max(0, days.length - 30))) delete all[d];
@@ -618,7 +619,7 @@ export function addCache(date, who, u, krw = 0, usd = 0) {
 }
 export function cacheByAgent(fromDate) {
   const all = load('aicache', {}), out = {};
-  for (const [d, m] of Object.entries(all)) if (d >= fromDate) for (const [w, c] of Object.entries(m)) { const o = (out[w] ||= { in: 0, read: 0, n: 0, krw: 0, outKrw: 0 }); o.in += c.in; o.read += c.read; o.n += c.n; o.krw += c.krw || 0; o.outKrw += c.outKrw || 0; }
+  for (const [d, m] of Object.entries(all)) if (d >= fromDate) for (const [w, c] of Object.entries(m)) { const o = (out[w] ||= { in: 0, read: 0, n: 0, krw: 0, outKrw: 0, max: 0 }); o.in += c.in; o.read += c.read; o.n += c.n; o.krw += c.krw || 0; o.outKrw += c.outKrw || 0; o.max = Math.max(o.max, c.max || 0); }
   for (const o of Object.values(out)) { o.pct = o.in ? Math.round(o.read / o.in * 100) : null; o.outPct = o.krw ? Math.round(o.outKrw / o.krw * 100) : null; }
   return out;
 }
@@ -644,7 +645,9 @@ export const OUTCOME_LABEL = {
   cash: ['💸 현금 부족', '현금으로 최소 매수 크기도 못 채워 회의를 열지 않음 (AI 0원)'], autopsy: ['🔬 부검 규칙', '손실 부검 규칙(백테스트 통과)에 걸려 안 삼'],
   protect: ['🛡 보호 장치', '연속 손실·며칠 낙폭이라 정기 분석을 쉼 (AI 0원)'],
 };
-export function addOutcome(reason, meet = null) { append('outcomes', { at: Date.now(), reason, ...(meet ? { meet } : {}) }); }
+let lastOut; // 🧾 v170: 사무실 판정 상자 '관망 · 🔍 검사팀 거부' 줄 (매초 전체 기록을 읽지 않게 마지막 것만 기억)
+export function addOutcome(reason, meet = null) { const o = { at: Date.now(), reason, ...(meet ? { meet } : {}) }; append('outcomes', o); lastOut = { at: o.at, reason }; }
+export function lastOutcome() { if (lastOut === undefined) { const l = load('outcomes', []), o = Array.isArray(l) ? l.at(-1) : null; lastOut = o ? { at: o.at, reason: o.reason } : null; } return lastOut; }
 // 회의(AI 팀 분석까지 간 것) → 매수 전환율. meet: { picks:[{m, pWin, ev, team, trend1h, rsi}], regime }
 export function conversion(sinceMs) {
   const ms = load('outcomes', []).filter(o => o.at >= sinceMs && o.meet);

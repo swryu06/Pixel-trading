@@ -25,6 +25,7 @@ import { riskInp as rkInp, blitzPlan } from './codecrew.js';
 import * as S from './store.js';
 import { CircuitBreaker, openQuestion, waitsOnHuman } from '../vendor/upstream.mjs';
 import { registerSecrets } from './redact.js';
+import { waitWord } from './links.js'; // 🔌 연결 상태 · 빠른 복구 (v170)
 import { gateState, applyGate } from './meetgate.js';
 import { teamWeights, scoreCalib, strongExit, agreeOf, agreeBad, AGREE } from './scorelearn.js';
 import { tutorCtx } from './tutor.js';
@@ -127,7 +128,7 @@ export class Engine {
   // ── 오토 모드: 결재 없이 자동 매수. 손절·한도 같은 코드 안전장치는 그대로.
   get autoOn() { return !!this.st.auto?.on; }
   startAuto({ coins = [], maxBuys = null, untilMs = null, minConf = this.cfg.minConfidence, sellAtEnd = false }) {
-    if (this.st.kill) throw new Error('긴급정지 중에는 오토 모드를 켤 수 없습니다');
+    if (this.st.kill) throw new Error('⏸ 새 매수 멈춤 중에는 오토 모드를 켤 수 없습니다 (보유 손절·정리는 계속)');
     if (!this.llm.ready) throw new Error('설정에서 Claude 키를 먼저 넣어 주세요');
     if (this.cfg.mode === 'hand') throw new Error('직접 주문 모드에서는 대표님이 빗썸 앱에서 주문하셔야 해서 오토 모드를 쓸 수 없습니다');
     if (untilMs && untilMs <= Date.now()) throw new Error('종료 시각이 지금보다 늦어야 합니다');
@@ -334,7 +335,8 @@ export class Engine {
     const [d] = this.breaker.tick([{ agentId: 'FIRM', sample, progressing: true }], Date.now());
     if (d.changed) {
       const why = d.state.cause ? CAUSE_WORD[d.state.cause] : '신호가 가라앉음';
-      this.ui.say('GUARD', `서킷 브레이커 ${BREAKER_WORD[d.state.level]} 단계 (${why})`);
+      // 💬 v170: 실제로 할 일이 바뀔 때(action)와 '정지'만 대화에 (10분 안 오르내림·풀림 단계는 위 칩에만 · 대화창이 시끄럽지 않게)
+      if (d.action !== 'none' || d.state.level === 'stopped') this.ui.say('GUARD', `서킷 브레이커 ${BREAKER_WORD[d.state.level]} 단계 (${why})`);
       if (d.state.level === 'stopped' && !this.st.kill) { this.st.kill = true; this.save(); }
     }
     this.st.brake = d.state.level;
@@ -416,6 +418,7 @@ export class Engine {
     if (this.cfg.autopsy !== false && Date.now() - (this.autPolled || 0) > AUT.everyMin * 60e3) { this.autPolled = Date.now(); this.autopsyMaybe().catch(() => {}); }
     if (Date.now() - (this.reviewPolled || 0) > 5 * 60e3) { this.reviewPolled = Date.now(); this.reviewMaybe().catch(() => {}); } // 📚 거래가 뜸해도 2시간 지나면 남은 거래로 복기
     if (S.storeIssue.quota > (this.quotaSeen || 0)) { this.quotaSeen = S.storeIssue.quota; if (!this.quotaSaid) { this.quotaSaid = true; this.log('💾 폰 저장 공간이 꽉 차서 오래된 대화·회의 기록부터 줄였습니다 (예측·SIM 채점은 800·1000건 밑으로 안 줄임). 거래 일지·보유 코인은 그대로입니다 (📏 카드에 저장 공간).'); } }
+    if (S.badKeys().length && Date.now() - (this.badSaid || 0) > 30 * 60e3) { this.badSaid = Date.now(); this.ui.say('GUARD', `🚨 폰에 저장된 기록이 깨져서 읽지 못했어요 (${S.badKeys().map(k => S.GUARD_LABEL[k] || k).join('·')}). 덮어쓰지 않고 그대로 두었고, 고칠 때까지 새로 사지 않습니다 (보유 손절·정리는 계속). 화면 위 💾 상자에서 '복구 시도' 또는 '새로 시작'을 눌러 주세요.`); this.ui.alert?.(); } // 🛡 v170
     if (S.storeIssue.stateFail && Date.now() - (this.stateFailSaid || 0) > 10 * 60e3) { this.stateFailSaid = Date.now(); this.ui.say('GUARD', '🚨 폰 저장 공간이 꽉 차 보유 코인 기록을 저장하지 못했어요. 앱을 다시 켜면 옛 기록이 읽혀 감시가 빠질 수 있어 새로 사지 않습니다 (보유 감시·매도는 계속). 앱을 끄지 말고 📏 카드에서 저장 공간을 확인해 주세요.'); this.ui.alert?.(); }
     this.brakeTick();
     this.barTick(); // 📏 하루 요약 · 🛑 통과 구간 브레이크 (10분마다 · 하루 한 번 확인)
@@ -441,7 +444,7 @@ export class Engine {
       J.scoreSellMeets(this.api, Date.now(), this.cfg).catch(() => {});
       J.scoreSimScalp(this.api).catch(() => {});
     }
-    // 1) 보유 감시 (긴급정지·한도와 무관하게 항상)
+    // 1) 보유 감시 (새 매수 멈춤(kill)·한도와 무관하게 항상)
     if (!this.st.positions.length && this.live?.markets.length) this.live.set([]);
     if (this.st.positions.length) {
       let ts;
@@ -490,7 +493,7 @@ export class Engine {
     const au = this.st.auto;
     if (au?.on) {
       if (au.untilMs && Date.now() >= au.untilMs) { if (this.stopAuto('종료 시각')) await this.sellAll('autoend'); }
-      else if (this.st.kill) this.stopAuto('긴급정지');
+      else if (this.st.kill) this.stopAuto('새 매수 멈춤');
       else if (au.maxBuys && au.bought >= au.maxBuys && !this.st.positions.length) this.stopAuto(`매수 ${au.maxBuys}번 완료`);
     }
     // 2) 승인 대기 만료 (Munder Difflin humanAsk: 답도 취소도 없으면 열린 질문)
@@ -537,7 +540,7 @@ export class Engine {
     // 🌏 바이낸스 선행 (⚡스캘핑, 15초마다). 공개 시세, AI 0원. 회의 전 같은 시완 문턱을 거침
     if (scalp && this.cfg.binance !== false) {
       const now = Date.now();
-      if ((free || this.st.positions.length) && now - (this.lastBn || 0) > BINANCE.everySec * 1e3) { this.lastBn = now; await this.binancePoll(now, free).catch(e => { if (!e.quiet && !/잠시 쉼/.test(e.message)) this.log(`🌏 바이낸스 시세 못 받음 (10분 쉬고 다시): ${e.message}`); }); }
+      if ((free || this.st.positions.length) && now - (this.lastBn || 0) > BINANCE.everySec * 1e3) { this.lastBn = now; await this.binancePoll(now, free).catch(e => { if (!e.quiet && !/잠시 쉼/.test(e.message)) this.log(`🌏 바이낸스 시세 못 받음 (${e.waitMs ? waitWord(e.waitMs) + ' 쉬고' : '잠시 뒤'} 다시): ${e.message}`); }); }
       const ev = free && !this.busy && !this.st.pending ? this.binanceEarly(now) : null;
       if (ev && await this.upbitGate(ev, now)) await this.earlyMeet(ev);
     }
@@ -618,6 +621,7 @@ export class Engine {
     if (['constrained', 'stopped'].includes(this.brakeLevel)) return `서킷 브레이커 ${BREAKER_WORD[this.brakeLevel]} 단계`;
     if (this.down) return `빗썸 응답 이상 (${this.down.why})`;
     if (S.storeIssue.stateFail) return '💾 폰 저장 공간이 꽉 차 보유 기록을 저장 못 함 (새로 안 삼)';
+    { const bad = S.badKeys(); if (bad.length) return `💾 폰에 저장된 기록이 깨져 읽히지 않음: ${bad.map(k => S.GUARD_LABEL[k] || k).join('·')} (새로 안 삼 · 보유 손절·정리는 계속)`; } // 🛡 v170 저장 보호
     if (market && this.fastIn === market) return '⚡ 빠른 돌파로 사는 중인 코인';
     if (market && this.st.reMeet?.market === market) return '🔁 재회의 기다리는 중 (재회의 결론 전엔 이 코인 안 삼)';
     if (market && this.st.upBlock?.[market] > Date.now()) return '업비트 유의·거래지원 종료 공지 (24시간 새로 안 삼)';
@@ -1812,7 +1816,7 @@ export class Engine {
     delete this.st.credit;
     this.ui.say('ACE', '💳 충전 확인! AI 회의를 다시 시작합니다.');
   }
-  toggleKill() { this.st.kill = !this.st.kill; this.save(); this.ui.say('GUARD', this.st.kill ? '긴급정지! 신규 매수를 멈춥니다. 보유분 손절·정리는 계속 지킵니다.' : '긴급정지를 풀었습니다.'); }
+  toggleKill() { this.st.kill = !this.st.kill; this.save(); this.ui.say('GUARD', this.st.kill ? '⏸ 새 매수 멈춤! 새로 사지 않습니다. 보유 코인 손절·정리는 계속 지킵니다.' : '▶ 새 매수를 다시 합니다.'); }
   resetDry() {
     const cum = { ...this.st.cum }; delete cum.dry; // 실전·직접 누적은 그대로 (일지는 1000건만 남아 다시 채우면 줄어듦)
     this.st = structuredClone(S.DEFAULT_STATE); this.st.cum = cum;

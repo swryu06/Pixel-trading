@@ -5,13 +5,58 @@ const mem = new Map();
 const ls = (() => { try { const k = '__pt'; localStorage.setItem(k, '1'); localStorage.removeItem(k); return localStorage; } catch { return null; } })();
 const LS = ls;
 
+// 🛡 v170 저장 보호 (munder-difflin 교훈: 깨진 저장 파일을 조용히 기본값으로 덮어쓰지 않음)
+//  보유(state) · 설정(settings) · 거래 일지(journal) · 예측(preds)이 깨져 읽히면 (글자 깨짐 · 모양 틀림)
+//   · 깨진 원본은 한 번만 'pt.<key>.bad' 로 남김 (공간이 되면 · 이미 있으면 그대로)
+//   · storeIssue.bad[key] = { at, why } → 엔진이 새로 안 삼 (보유 손절·정리는 계속) + 알림 (🔁 복구 시도 / 🆕 새로 시작)
+//   · 그 키는 다시 제대로 읽히거나 '새로 시작'할 때까지 폰에 덮어쓰지 않음 (앱을 켜 둔 동안은 메모리에만)
+const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+export const GUARDED = Object.freeze({
+  state: v => isObj(v) && (v.positions === undefined || Array.isArray(v.positions)),
+  settings: isObj,
+  journal: Array.isArray,
+  preds: Array.isArray,
+});
+export const GUARD_LABEL = { state: '보유 기록', settings: '설정', journal: '거래 일지', preds: '예측 채점' };
+function checkRaw(key, raw) {
+  let v;
+  try { v = JSON.parse(raw); } catch { return { why: '글자가 깨져 읽을 수 없음' }; }
+  return GUARDED[key](v) ? { v } : { why: '모양이 틀림 (' + (Array.isArray(v) ? '목록' : v === null ? '빈 값' : typeof v) + ')' };
+}
+function markBad(key, raw, why) {
+  if (!storeIssue.bad[key]) storeIssue.bad[key] = { at: Date.now(), why, kept: false };
+  try { if (ls && ls.getItem('pt.' + key + '.bad') == null) { ls.setItem('pt.' + key + '.bad', raw); storeIssue.bad[key].kept = true; } else if (ls) storeIssue.bad[key].kept = true; } catch { /* 공간 없음: 원본은 그 자리에 그대로 둠 (덮어쓰지 않으니 안 사라짐) */ }
+}
+export const badKeys = () => Object.keys(storeIssue.bad);
 export function load(key, fallback) {
   try {
-    const raw = mem.has(key) ? mem.get(key) : ls ? ls.getItem('pt.' + key) : null; // 폰 저장소가 꽉 차 메모리에 둔 최신 값이 먼저
+    const fromMem = mem.has(key), raw = fromMem ? mem.get(key) : ls ? ls.getItem('pt.' + key) : null; // 폰 저장소가 꽉 차 메모리에 둔 최신 값이 먼저
     if (raw == null) return structuredClone(fallback);
-    const v = JSON.parse(raw);
+    let v;
+    if (GUARDED[key] && !fromMem) {
+      if (storeIssue.bad[key]) return structuredClone(fallback); // 이미 깨진 것으로 표시됨 (다시 읽기는 retryBad)
+      const r = checkRaw(key, raw);
+      if (r.why) { markBad(key, raw, r.why); return structuredClone(fallback); }
+      v = r.v;
+    } else v = JSON.parse(raw);
     return fallback && typeof fallback === 'object' && !Array.isArray(fallback) ? { ...structuredClone(fallback), ...v } : v;
   } catch { return structuredClone(fallback); }
+}
+// 🔁 복구 시도: 폰에 있는 값을 다시 읽어 봄 (백업 불러오기 뒤 등) → 제대로 읽히면 표시를 지우고 true (화면은 다시 켜야 새 값을 씀)
+export function retryBad(key) {
+  if (!storeIssue.bad[key]) return true;
+  const raw = ls?.getItem('pt.' + key);
+  if (raw == null) return false;
+  if (checkRaw(key, raw).why) return false;
+  delete storeIssue.bad[key]; mem.delete(key);
+  return true;
+}
+// 🆕 새로 시작: 지금 앱이 쓰는 값(깨진 값 대신 기본값에서 시작한 것)을 폰에 씀 · 깨진 원본은 'pt.<key>.bad' 에 남아 있음
+export function resetBad(key, fallback) {
+  if (!storeIssue.bad[key]) return false;
+  delete storeIssue.bad[key];
+  save(key, mem.has(key) ? JSON.parse(mem.get(key)) : structuredClone(fallback));
+  return true;
 }
 // 💾 폰 저장소(약 5MB)가 꽉 차면: 화면용 기록(대화·회의·결재·매도 회의)의 오래된 20%부터 줄이고 다시 저장.
 //  그래도 모자라면 학습 기록(예측·SIM 채점)을 줄이되 바닥(예측 800 · SIM 1000건) 밑으로는 안 줄임 (학습 표본 지킴).
@@ -21,7 +66,7 @@ export const SHRINK = ['console', 'meetings', 'asks', 'sellmeets', 'chiefLog']; 
 export const NEWEST_FIRST = new Set(['chiefLog']); // 최신이 맨 앞인 기록: 뒤(오래된 쪽)부터 줄임
 export const SHRINK_FLOOR = { preds: 800, simcal: 1000, newsLog: 150, themeLog: 150, scoreDaily: 60 }; // 📰 뉴스 신호 · 🧩 테마 동반 상승 기록도 150건 밑으로는 안 줄임 · 📏 하루 요약은 60일 밑으로는 안 줄임 (오래된 날부터)
 export const SHRINK_CUT = 0.2, SHRINK_TRIES = 16;
-export const storeIssue = { quota: 0, stateFail: 0 };
+export const storeIssue = { quota: 0, stateFail: 0, bad: {} }; // bad: 🛡 깨져 읽힌 기록 { key: { at, why, kept } }
 const KEEP_OLD = new Set(['state', 'settings', 'journal']);
 // 📏 줄인 횟수는 폰에 남김 (앱을 다시 켜도 카드에서 보임): cut 화면용 기록 · learn 학습 기록
 const QLOG = 'pt.quotaLog';
@@ -54,6 +99,7 @@ function shrinkOne(skip, own = null, ownLen = 0) {
 }
 export function save(key, value) {
   let raw = JSON.stringify(value);
+  if (storeIssue.bad[key]) { mem.set(key, raw); return; } // 🛡 깨진 기록은 고칠 때까지 폰에 덮어쓰지 않음 (메모리에만)
   if (ls) {
     const cuts = [];
     for (let i = 0; i < SHRINK_TRIES; i++) {
@@ -76,7 +122,7 @@ export function storeUsage(store = ls) {
   if (typeof store?.key === 'function') for (let i = 0; i < store.length; i++) { const k = store.key(i); if (k == null) continue; const v = store.getItem(k) || ''; keys.push({ k: k.replace(/^pt\./, ''), bytes: strBytes(k) + strBytes(v) }); }
   keys.sort((a, b) => b.bytes - a.bytes);
   const total = keys.reduce((s, x) => s + x.bytes, 0);
-  return { total, quota: QUOTA_BYTES, pct: Math.round(total / QUOTA_BYTES * 100), keys, mem: [...mem.keys()], ...quotaLog(), stateFail: storeIssue.stateFail };
+  return { total, quota: QUOTA_BYTES, pct: Math.round(total / QUOTA_BYTES * 100), keys, mem: [...mem.keys()], ...quotaLog(), stateFail: storeIssue.stateFail, bad: badKeys() };
 }
 
 export const DEFAULT_SETTINGS = {
@@ -183,7 +229,7 @@ export const DEFAULT_SETTINGS = {
   debateNumeric: true,            // 🗣 숫자 토론: 강혁·동헌이 서로 안 보고 한 번씩 · 숫자표·분석 직원 결과만 보고 숫자 근거 → 코드 검산(✅·❌·⚪) · 도현은 ✅만 (끄면 예전 토론)
   analysisEveryMin: 45,
   aiDailyBudgetKRW: 10000,
-  breakerHardStop: false,         // 서킷 브레이커가 끝까지 가면 긴급정지까지 할지 (Munder Difflin 기본값: 아니오)
+  breakerHardStop: false,         // 서킷 브레이커가 끝까지 가면 '새 매수 멈춤'(kill)까지 할지 (Munder Difflin 기본값: 아니오)
   usdKrw: 1450,                   // AI 비용 환산용
   approvalTimeoutMin: 10,
   approvalMaxMovePct: 0.7,        // 승인 대기 중 가격이 이만큼 움직이면 제안 취소

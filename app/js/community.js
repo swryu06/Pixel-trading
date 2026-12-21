@@ -6,6 +6,7 @@
 //  국내 커뮤니티(디시·코인판 등)는 공식 통로가 없어 쓰지 않습니다.
 //  못 받으면 빈 값(모름)이고, 모르는 것은 악재가 아닙니다.
 import { social, hasSocial } from './social.js';
+import { linkOk, linkSeen } from './links.js'; // 🔌 v170 불빛 기록만
 const CG = 'https://api.coingecko.com/api/v3';
 const FNG = 'https://api.alternative.me/fng/?limit=2';
 const TTL = { fng: 60 * 60e3, trend: 10 * 60e3, coin: 30 * 60e3 };
@@ -50,6 +51,7 @@ export function cgSaw(status, now = Date.now(), retryAfter = null) {
     const ms = Math.min(CGQ.backMaxMs, Math.max(CGQ.back0Ms * 2 ** (cgGate.hits - 1), ra));
     cgGate.until = Math.max(cgResting(now) ? cgGate.until : 0, now + ms);
   } else if (status >= 200 && status < 300) cgGate.hits = 0;
+  if (status >= 200 && status < 300) linkOk('cg', now); else linkSeen('cg', false, { now, status, err: `HTTP ${status}` }); // 🔌 v170 기록만 (쉼은 위 cgGate 가 정함)
 }
 // 켠 직후 배경 요청 쉬기 (엔진 start): 회의 자료가 먼저 · 시총·테마가 같이 몰리지 않게
 export function cgHold(now = Date.now(), ms = CGQ.bootMs) { cgGate.from = Math.max(ahead(cgGate.from, now, CGQ.bootMs + CGQ.skewMs) ? 0 : cgGate.from || 0, now + ms); }

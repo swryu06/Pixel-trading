@@ -1,5 +1,6 @@
 // Claude 호출 (공식 SDK를 폰 브라우저에서 직접 사용). 키는 폰에만 있습니다.
 import { Anthropic } from '../vendor/anthropic.mjs';
+import { linkOk, linkSeen } from './links.js'; // 🔌 v170 불빛 기록만 (키는 안 남김)
 
 // $/백만 토큰 (입력, 출력). 웹 검색은 1,000회당 약 $10 (추정).
 export const PRICES = {
@@ -25,8 +26,24 @@ export const isFable = model => /^claude-fable/.test(model || '');
 // 🧠 Fable 을 이 API 키로 못 쓰는 경우(데이터 보관 조건·권한 등 400): 이번 실행 동안 Opus 로 대신
 export const FABLE_BACKUP = 'claude-opus-5-5';
 export const fableUnavailable = e => [400, 403, 404].includes(e?.status) && /fable|retention|zero.data|not available|not.found|access|permission/i.test(e?.message || '') && !/credit balance/i.test(e?.message || '');
+// 🐇 긴 입력 값 (v170): Haiku 5.5 는 한 요청의 입력(입력 + 캐시 읽기 + 캐시 저장)이 10만 토큰을 넘으면 그 요청 전체가 $0.50 / $2.50
+//  (캐시 읽기·저장 값도 같은 배율로 오름 · 10만 이하는 $0.10 / $0.50 그대로)
+//  ⚠ 웹 검색처럼 서버 도구가 한 요청 안에서 여러 번 도는 경우 usage 가 합쳐서 와서 실제 한 번 입력보다 커 보일 수 있음
+//    → 그때는 비싼 쪽으로 셈 (비용을 적게 보이는 것보다 조금 크게 보이는 쪽이 안전한 추정)
+export const LONG_PROMPT = 100_000;
+export const LONG_PRICES = Object.freeze({ 'claude-haiku-5-5': [0.5, 2.5] });
+export function promptTokens(u = {}) {
+  const cc = u?.cache_creation;
+  const w = cc ? (cc.ephemeral_5m_input_tokens || 0) + (cc.ephemeral_1h_input_tokens || 0) : (u?.cache_creation_input_tokens || 0);
+  return (u?.input_tokens || 0) + (u?.cache_read_input_tokens || 0) + w;
+}
+export function priceOf(model, u = {}) {
+  const long = Object.keys(LONG_PRICES).find(k => String(model || '').startsWith(k));
+  if (long && promptTokens(u) > LONG_PROMPT) return LONG_PRICES[long];
+  return PRICES[model] || PRICES['claude-opus-5-5'];
+}
 export function costUSD(model, u = {}, batch = false) {
-  const [pi, po] = PRICES[model] || PRICES['claude-opus-5-5'];
+  const [pi, po] = priceOf(model, u);
   const cc = u.cache_creation, w1h = cc?.ephemeral_1h_input_tokens || 0;
   const w5m = cc ? (cc.ephemeral_5m_input_tokens || 0) : (u.cache_creation_input_tokens || 0);
   const inTok = (u.input_tokens || 0) + w5m * 1.25 + w1h * 2 + (u.cache_read_input_tokens || 0) * cacheReadX(model);
@@ -117,6 +134,7 @@ export class LLM {
       });
       try { res = await withNetRetry(req, this.netWaits); }
       catch (e) {
+        if (!(e?.status >= 400 && e?.status < 500) || [401, 403, 429].includes(e?.status)) linkSeen('claude', false, { status: e?.status || 0, err: e?.status ? `HTTP ${e.status}` : '연결 못 함' }); // 🔌 (400 요청 문제·충전금은 불빛 대신 따로 보임)
         if (isFable(model) && fableUnavailable(e) && !blockedFrom(e.message).length) { // 🧠 Fable 을 못 씀 → 이번 실행 동안 Opus 로 (같은 요청 한 번 더)
           this.fableBad = String(e.message || e).slice(0, 120); model = FABLE_BACKUP; output_config = { ...output_config, effort: effort0 };
           res = await withNetRetry(req, this.netWaits);
@@ -127,8 +145,10 @@ export class LLM {
         res = await withNetRetry(req, this.netWaits);
         }
       }
+      linkOk('claude');
       usd += costUSD(res.model || model, res.usage);
-      outUSD += (res.usage?.output_tokens || 0) / 1e6 * (PRICES[res.model] || PRICES[model] || PRICES['claude-opus-5-5'])[1];
+      outUSD += (res.usage?.output_tokens || 0) / 1e6 * priceOf(PRICES[res.model] ? res.model : model, res.usage)[1];
+      tok.maxPrompt = Math.max(tok.maxPrompt || 0, promptTokens(res.usage)); // 📏 한 번에 보낸 가장 긴 입력 (💸 카드 · 10만 넘으면 Haiku 값 5배)
       for (const k of ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens']) tok[k] = (tok[k] || 0) + (res.usage?.[k] || 0);
       for (const b of res.content || []) if (b.type === 'web_search_tool_result') {
         if (Array.isArray(b.content)) { for (const x of b.content) if (x.url) sources.push({ url: x.url, title: x.title || '', age: x.page_age || '' }); }

@@ -99,7 +99,7 @@ export const SCOUT = { buyPct: 70, paceX: 1.5, size: 0.25, maxMovePct: 1 };
 export const BTC_GUARD = { dropPct: -0.7, winMin: 15, minSpanMin: 10, tighten: 0.5 }; // 지난 약 3일 박스 돌파 성적이 마이너스면 돌파 매수 크기 절반
 
 // Munder Difflin 서킷 브레이커 단계 → 회사 행동
-//  steering(주의): 분석 간격 2배 · constrained(제한): 신규 매수 중단 · stopped(정지, 설정 시): 긴급정지
+//  steering(주의): 분석 간격 2배 · constrained(제한): 신규 매수 중단 · stopped(정지, 설정 시): 새 매수 멈춤(kill)
 export const BREAKER_WORD = { healthy: '정상', steering: '주의', constrained: '매수 중단', stopped: '정지' };
 export const CAUSE_WORD = { repeat_loop: '같은 주문이 반복 거절됨', spend: 'AI 비용 한도 초과', no_progress: '진척 없음', other: '오류가 연달아 남' };
 

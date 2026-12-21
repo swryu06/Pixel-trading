@@ -1,4 +1,5 @@
 // 빗썸 Open API v1 (JWT 인증). 공개 시세는 키 없이, 잔고·주문은 키로.
+import { linkSeen } from './links.js'; // 🔌 v170 불빛 기록만 (요청 0)
 const enc = new TextEncoder();
 const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const b64urlStr = s => b64url(enc.encode(s));
@@ -87,6 +88,9 @@ export class Bithumb {
         res = await this._timed(url, { method, headers }, ms);
       }
     } catch (e) {
+      // 🔌 불빛 기록만 (요청 0 · 키·비밀번호는 안 남김)
+      linkSeen('bithumb', false, { err: e?.name === 'TimeoutError' ? '응답 없음' : '연결 못 함' });
+      if (this.relayKey) linkSeen('relay', false, { err: e?.name === 'TimeoutError' ? '응답 없음' : '연결 못 함' });
       // ⏱ 시간 초과: 주문이면 빗썸이 받았는지 모름 → 'network'(결과 모름)로 넘겨 잔고로 맞춤
       if (e?.name === 'TimeoutError') throw Object.assign(new BithumbError(0, `${this.relayKey ? 'AWS 전달 서버·빗썸' : '빗썸'}이 ${ms / 1000}초 넘게 응답하지 않아 끊었습니다`, 'network'), { timeout: true });
       // 브라우저가 막으면(CORS) 응답 없이 TypeError 가 납니다
@@ -95,6 +99,10 @@ export class Bithumb {
     }
     const text = res.body;
     let data; try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+    // 🔌 불빛: 전달 서버는 답했으면 정상 (403 비밀번호 틀림만 실패) · 빗썸은 5xx·429 면 실패
+    const relayBad = res.status === 403 && /relay key/.test(text);
+    if (this.relayKey) linkSeen('relay', !relayBad, { status: res.status, err: relayBad ? '비밀번호 다름' : '' });
+    if (!relayBad) linkSeen('bithumb', res.status < 500 && res.status !== 429, { status: res.status, err: `HTTP ${res.status}` });
     if (!res.ok) {
       const err = data && data.error ? `${data.error.name || ''} ${data.error.message || ''}`.trim() : String(text).slice(0, 200);
       if (res.status === 403 && /relay key/.test(text)) throw new BithumbError(403, '전달 서버 비밀번호가 다릅니다. ⚙의 서버 비밀번호와 설치 스크립트의 비밀번호가 같아야 합니다.', 'relay');
@@ -229,7 +237,8 @@ export async function binanceDerivs5(symbols, fetchImpl = globalThis.fetch.bind(
       const bad = !v && st.every(x => x >= 400 && x < 500 && x !== 429 && x !== 418); // 선물에 없는 코인
       d5c.set(s, { at: now, v, bad });
       d5Info.at = now; if (v) d5Info.ok = now; else { d5Info.fail = now; d5Info.last = rs.find(x => x.status === 'rejected')?.reason?.message || '빈 응답'; }
-    } catch (e) { d5c.set(s, { at: now, v: null }); d5Info.fail = now; d5Info.last = String(e?.message || e).slice(0, 60); }
+      if (v || bad) linkSeen('bnf', true, { now }); else linkSeen('bnf', false, { now, err: d5Info.last }); // 🔌 v170 기록만 (선물에 없는 코인은 정상)
+    } catch (e) { d5c.set(s, { at: now, v: null }); d5Info.fail = now; d5Info.last = String(e?.message || e).slice(0, 60); linkSeen('bnf', false, { now, err: d5Info.last }); }
   }));
   return Object.fromEntries(syms.map(s => [s, d5Cached(s, now)]));
 }

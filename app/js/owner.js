@@ -1,0 +1,194 @@
+// 👔 대표 화면 정리 (v170) — 생각은 munder-difflin(HarnessMD/munder-difflin, MIT)에서 옮김:
+//  "사람이 봐야 할 것만 한 곳에 모으고(받은 편지함), 연결 상태는 불빛으로, 긴 화면은 접어 둔다". 코드·그림은 복사하지 않고 새로 씀
+//  index.html 은 거의 안 건드리고 시작할 때 화면에 덧붙임 (다른 버전과 합치기 쉽게)
+//   🔌 연결 불빛 칩 · 🔔 대표님 할 일 칩 · 판정 상자 아래 '관망 · 🔍 검사팀 거부' 줄 · 💾 깨진 저장 기록 상자 · 기록 탭 카드 접기 · 🧯 오류 기록 카드
+//  매매 판단은 하나도 안 바꿈 (보여 주기만 · 요청 0)
+import * as S from './store.js';
+import * as J from './journal.js';
+import { lightRows, LIGHT_DOT } from './links.js';
+import { cgGate } from './community.js';
+import { kitRows } from './kit.js';
+import { errCardHtml, errCounts } from './errlog.js';
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const kstDay = (ms = Date.now()) => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
+const ago = (ms, now) => { const m = Math.max(0, Math.round((now - ms) / 60e3)); return m < 1 ? '방금' : m < 60 ? `${m}분 전` : `${Math.floor(m / 60)}시간 전`; };
+
+// ⏸ 아래 버튼 (안쪽 이름 kill 그대로 · 예전 상태도 그대로 읽힘)
+export const KILL_WORD = Object.freeze({ on: '▶ 새 매수 다시', off: '⏸ 새 매수 멈춤', sub: '보유 손절·정리는 계속' });
+export const killHtml = on => `${on ? KILL_WORD.on : KILL_WORD.off}<small>${KILL_WORD.sub}</small>`;
+// 🚧 빗썸 이상 한 줄 (아래 막대)
+export const downMsg = (down, now = Date.now()) => `🚧 빗썸 응답 이상 ${Math.max(1, Math.round((now - (down?.since || now)) / 60e3))}분째 · 새로 안 삼 · 보유 감시 계속`;
+
+// 🧾 판정 상자 아래: 마지막 회의가 어디서 멈췄나 (J.OUTCOME_LABEL 그대로)
+const BUY_R = new Set(['buy', 'probe', 'timing', 'wait', 'waitbuy', 'waitprobe']);
+const WAIT_R = new Set(['chasewait', 'latewait', 'driftwait']);
+export function verdictWhy(o = J.lastOutcome(), now = Date.now()) {
+  if (!o?.reason) return '';
+  const lab = (J.OUTCOME_LABEL[o.reason] || [o.reason])[0];
+  const side = BUY_R.has(o.reason) ? '매수' : WAIT_R.has(o.reason) ? '대기' : '관망';
+  return `${lab.includes(side) ? lab : `${side} · ${lab}`}${o.at ? ` (${ago(o.at, now)})` : ''}`;
+}
+
+// 🔔 대표님만 할 수 있는 일 (한 곳에서만 정함 → 칩 숫자 · 누르면 첫 번째로)
+//  ctx: { st, cfg, autoOn, phase, today, bkDay, storeBad, stateFail }
+export function ownerNeeds({ st = {}, cfg = {}, autoOn = false, phase = '', today = '', bkDay = '', storeBad = [], stateFail = 0, trades = null } = {}) {
+  const out = [], add = (k, t, go) => out.push({ k, t, go });
+  if (storeBad.length || stateFail) add('store', storeBad.length ? '💾 깨진 저장 기록 고치기' : '💾 폰 저장 공간 확인', 'store');
+  for (const p of st.positions || []) if (p?.exitFail?.alarmAt) add('stopsell', `🚨 ${p.name || p.market} 손절 매도가 안 됨`, 'trade');
+  for (const p of st.positions || []) if (p?.mode === 'hand' && p?.sellAsk) add('hand', `✋ ${p.name || p.market} 빗썸 앱에서 팔고 '팔았어요'`, 'trade');
+  const pd = st.pending;
+  if (pd && !autoOn && !pd.dip && !pd.confirm) add('approve', `✍ ${pd.name || '매수'} 결재 기다림`, 'approval');
+  if (st.credit) add('credit', '💳 Claude 충전금 부족 (충전하면 자동으로 다시)', 'credit');
+  const tradedToday = (trades || []).some(t => kstDay(Date.parse(t?.at) || +t?.at || 0) === today);
+  if (phase === 'off' && today && bkDay !== today && tradedToday) add('backup', '💾 오늘 기록 백업', 'backup');
+  return out;
+}
+export const isOwnerNeeded = ctx => ownerNeeds(ctx).length > 0;
+
+// 📂 기록 탭 카드 접기: 열림/닫힘을 카드마다 기억 (pt.fold { 카드: 1 열림 | 0 닫힘, _all: 1 이면 모두 열림 })
+export const FOLD_KEY = 'fold';
+// 카드 → 📸 한 장 요약 🆕 장치 줄 (상태 칩)
+export const FOLD_KIT = { fastcard: 'fast', waitscorecard: 'wait', chasecard: 'chase', surgen: 'surge', newscard: 'news', themecard: 'theme', autcard: 'autopsy', protcard: 'protect', taropromo: 'taroPromote', numcard: 'numcheck', inspcard: 'insp', nums2card: 'newnums', rescuecard: 'rescue', shortcard: 'short', debatecard: 'numdebate', chiefcard: 'chief', upgatecard: 'wide', confirmcard: 'beplus' };
+const FOLD_LINE = { stats: '거래 수 · 승률 · 손익을 한눈에', errcard: '앱이 못 잡고 지나간 오류 (키는 지우고 남김)' };
+// 첫 문장만 (쉬운 한 줄)
+export function firstLine(text, max = 64) {
+  const t = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!t) return '';
+  const m = t.match(/^.+?(?:[.!?。](?=\s|$)|니다(?=[\s.])|요(?=[\s.]))/);
+  const s = (m ? m[0] : t).replace(/[.。]$/, '');
+  return s.length > max ? s.slice(0, max - 1) + '…' : s;
+}
+export const foldOpen = (fold, key) => (fold?._all ? true : fold?.[key] === 1);
+
+export function setupOwner({ engine, $ = s => document.querySelector(s), showTab = () => {}, showCard = () => {}, openRecap = () => {}, doc = globalThis.document } = {}) {
+  if (!doc?.querySelector) return { tick() {} };
+  const strip = doc.querySelector('header .strip');
+  const mk = (tag, attrs = {}, html = '') => { const el = doc.createElement(tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); el.innerHTML = html; return el; };
+  // 🔔 · 🔌 칩
+  const bell = mk('button', { type: 'button', id: 'bell', class: 'chip bell hide', 'aria-label': '대표님 할 일' });
+  const lights = mk('button', { type: 'button', id: 'lights', class: 'chip lights', 'aria-label': '연결 상태' }, '🔌');
+  if (strip) { strip.insertBefore(bell, strip.firstChild); const ai = doc.getElementById('aicost'); (ai?.nextSibling ? strip.insertBefore(lights, ai.nextSibling) : strip.appendChild(lights)); }
+  // 💾 깨진 저장 기록 상자 (어느 탭에서나 보이게 머리 아래)
+  const storeBox = mk('div', { id: 'storebad', class: 'px storebad hide', role: 'alert' });
+  doc.querySelector('header')?.after(storeBox);
+  // 🧾 판정 상자 아래 한 줄
+  const why = mk('div', { id: 'v-why', class: 'vwhy' });
+  doc.querySelector('#tab-office .verdict')?.after(why);
+  // 🧯 오류 기록 카드 (기록 탭 맨 아래)
+  const rec = doc.getElementById('tab-record');
+  if (rec && !doc.getElementById('errcard')) rec.appendChild(mk('div', { class: 'px card' }, '<h2>🧯 숨은 오류 기록</h2><div id="errcard"></div>'));
+  const ctx = (now = Date.now()) => ({ st: engine.st, cfg: engine.cfg, autoOn: !!(engine.autoOn || engine.scalpAuto), phase: engine.ph().phase, today: engine.ph().kst.date, bkDay: S.load('bkDay', ''), storeBad: S.badKeys(), stateFail: S.storeIssue.stateFail, trades: null, now });
+  const needs = () => { const c = ctx(); if (c.phase === 'off' && c.bkDay !== c.today) c.trades = J.trades(); return ownerNeeds(c); };
+  const go = it => {
+    if (!it) return;
+    const scroll = sel => setTimeout(() => doc.querySelector(sel)?.scrollIntoView?.({ behavior: 'smooth', block: 'center' }), 60);
+    if (it.go === 'store') return scroll('#storebad');
+    if (it.go === 'trade') { showTab('trade'); return scroll('#positions'); }
+    if (it.go === 'approval') { showTab('office'); return scroll('#approval'); }
+    if (it.go === 'backup') return openRecap();
+    if (it.go === 'credit') return showCard('<div class="recap"><header><b>💳 Claude 충전금 부족</b><button data-x aria-label="닫기">✕</button></header><p>Anthropic 콘솔(console.anthropic.com)에서 충전해 주세요. 충전되면 30분 안에 저절로 다시 분석해요. 그동안 보유 코인 손절·정리는 계속 지켜요.</p></div>');
+  };
+  bell.onclick = () => go(needs()[0]);
+  lights.onclick = () => {
+    const now = Date.now(), rows = lightRows({ cfg: engine.cfg, down: engine.down, credit: engine.st.credit, cg: cgGate }, now);
+    showCard(`<div class="recap lightsheet"><header><b>🔌 연결 상태</b><button data-x aria-label="닫기">✕</button></header><table class="sb">${rows.map(r => `<tr><td>${LIGHT_DOT[r.c]} ${esc(r.label)}</td><td>${esc(r.t)}</td></tr>`).join('')}</table>`
+      + '<p class="note">새로 묻지 않고 최근 기록만 보여 줘요. 쉬는 연결은 30초 → 1분 → 2분 → 4분 → 최대 10분 뒤 다시 해 보고, 앱을 다시 보거나 인터넷이 돌아오면 바로 다시 해요. 사이트가 거절한 경우(요청 한도 등)는 그대로 쉬어요.</p></div>');
+  };
+  // 💾 상자 버튼: 복구 시도 · 새로 시작 (두 번 확인)
+  storeBox.onclick = ev => {
+    const b = ev.target.closest?.('[data-fix]'); if (!b) return;
+    const key = b.dataset.key, label = S.GUARD_LABEL[key] || key, msg = storeBox.querySelector('.sbmsg');
+    if (b.dataset.fix === 'retry') {
+      if (S.retryBad(key)) { if (msg) msg.textContent = `✓ ${label}이(가) 제대로 읽혀요. 다시 시작합니다…`; setTimeout(() => globalThis.location?.reload(), 600); }
+      else if (msg) msg.textContent = `✗ ${label}은(는) 아직 깨져 있어요. 📂 백업 불러오기(⚙ 맨 아래) 뒤 다시 눌러 보거나 '새로 시작'을 고르세요.`;
+      return;
+    }
+    const warn = key === 'state' ? '\n실전 보유 코인이 있다면 빗썸 앱에서 직접 확인해 주세요 (앱이 그 코인을 모를 수 있어요).' : '';
+    if (!globalThis.confirm?.(`${label}을(를) 새로 시작할까요? 깨진 원본은 따로 남겨 둡니다.${warn}`)) return;
+    if (!globalThis.confirm?.(`정말 ${label}을(를) 새로 시작합니다. 되돌릴 수 없어요. 계속할까요?`)) return;
+    const fb = { state: S.DEFAULT_STATE, settings: S.DEFAULT_SETTINGS, journal: [], preds: [] }[key];
+    S.resetBad(key, fb);
+    if (msg) msg.textContent = `✓ ${label}을(를) 새로 시작했어요. 다시 시작합니다…`;
+    setTimeout(() => globalThis.location?.reload(), 600);
+  };
+  // 📂 접기
+  const fold = () => { const f = S.load(FOLD_KEY, {}); return f && typeof f === 'object' && !Array.isArray(f) ? f : {}; };
+  const cards = () => (rec ? [...rec.querySelectorAll(':scope > .card')] : []);
+  const keyOf = card => card.dataset.fold || (card.dataset.fold = card.querySelector('[id]')?.id || firstLine(card.querySelector('h2')?.textContent, 20));
+  const applyFold = () => {
+    const f = fold();
+    for (const card of cards()) {
+      const k = keyOf(card), h2 = card.querySelector(':scope > h2'); if (!h2) continue;
+      if (!card.querySelector(':scope > .foldline')) {
+        card.classList.add('foldable');
+        h2.setAttribute('role', 'button'); h2.tabIndex = 0;
+        const note = card.querySelector(':scope > p.note');
+        h2.after(mk('div', { class: 'foldline' }, `<span class="fl">${esc(FOLD_LINE[k] || firstLine(note?.textContent) || '')}</span><span class="fchip"></span>`));
+        h2.onclick = ev => { if (ev.target.closest('button,a,input,select')) return; const f2 = fold(), open = !card.classList.contains('folded'); delete f2._all; f2[k] = open ? 0 : 1; S.save(FOLD_KEY, f2); card.classList.toggle('folded', open); if (!open) refreshChips(); };
+      }
+      card.classList.toggle('folded', !foldOpen(f, k));
+    }
+  };
+  let kitAt = 0;
+  const refreshChips = () => {
+    let kit = {};
+    try { kit = Object.fromEntries(kitRows(engine.cfg, { wideNow: engine.wideNow, fableBad: engine.llm?.claude?.fableBad, today: engine.ph().kst.date }).map(r => [r[3], r[1]])); } catch { kit = {}; }
+    for (const card of cards()) { const c = card.querySelector(':scope > .foldline .fchip'); if (!c) continue; const st = kit[FOLD_KIT[keyOf(card)]]; c.textContent = st || ''; c.classList.toggle('hide', !st); }
+    kitAt = Date.now();
+  };
+  // 모두 펼치기 · 접기 (📸 한 장 요약 옆)
+  const row = rec?.querySelector(':scope > .btnrow');
+  if (row) {
+    const all = mk('button', { type: 'button', id: 'fold-all' }, '📂 모두 펼치기');
+    all.onclick = () => { const open = !fold()._all; S.save(FOLD_KEY, open ? { _all: 1 } : {}); applyFold(); all.textContent = open ? '📁 모두 접기' : '📂 모두 펼치기'; if (open) refreshChips(); };
+    all.textContent = fold()._all ? '📁 모두 접기' : '📂 모두 펼치기';
+    row.appendChild(all);
+  }
+  applyFold();
+  let lastErr = '';
+  const tick = (now = Date.now()) => {
+    try {
+      // 🔌 불빛 칩: 점 여섯 개
+      const rows = lightRows({ cfg: engine.cfg, down: engine.down, credit: engine.st.credit, cg: cgGate }, now);
+      const dots = '🔌' + rows.map(r => LIGHT_DOT[r.c]).join('');
+      if (lights.textContent !== dots) lights.textContent = dots;
+      lights.classList.toggle('bad', rows.some(r => r.c === 'bad'));
+      // 🔔 대표님 할 일
+      const n = needs(); bell.textContent = `🔔 ${n.length}`; bell.classList.toggle('hide', !n.length); bell.title = n.map(x => x.t).join(' · ');
+      // 🧾 관망 이유
+      const w = verdictWhy(J.lastOutcome(), now); why.textContent = w ? `마지막 회의: ${w}` : ''; why.classList.toggle('hide', !w);
+      // 💾 깨진 저장 기록
+      const bad = S.badKeys();
+      storeBox.classList.toggle('hide', !bad.length);
+      const sig = bad.join(',');
+      if (bad.length && storeBox.dataset.sig !== sig) {
+        storeBox.dataset.sig = sig;
+        storeBox.innerHTML = `<b>💾 폰에 저장된 기록이 깨져서 읽지 못했어요</b><p>덮어쓰지 않고 그대로 두었어요. 고칠 때까지 <b>새로 사지 않아요</b> (보유 손절·정리는 계속).</p>`
+          + bad.map(k => `<div class="sbrow"><span>${esc(S.GUARD_LABEL[k] || k)} · ${esc(S.storeIssue.bad[k]?.why || '')}${S.storeIssue.bad[k]?.kept ? ' · 원본 따로 보관함' : ''}</span><button type="button" data-fix="retry" data-key="${esc(k)}">🔁 복구 시도</button><button type="button" data-fix="reset" data-key="${esc(k)}">🆕 새로 시작</button></div>`).join('')
+          + '<p class="sbmsg note"></p>';
+      }
+      // 기록 탭이 보이면: 접힌 카드 상태 칩 (5초마다) · 오류 카드
+      if (rec?.classList.contains('on')) {
+        if (now - kitAt > 5e3) refreshChips();
+        const ec = doc.getElementById('errcard'), h = errCardHtml(engine.ph().kst.date);
+        if (ec && h !== lastErr) { ec.innerHTML = h; lastErr = h; }
+      }
+    } catch { /* 화면 보조: 실패해도 앱은 그대로 */ }
+  };
+  return { tick, needs, go, applyFold, refreshChips };
+}
+
+// 💸 AI 비용 카드 '📏 최대 입력' 칸: 한 번에 보낸 가장 긴 입력 (10만 토큰 넘으면 Haiku 값 5배라 ⚠)
+export const maxPromptCell = c => (c?.max > 0 ? `${c.max > 100_000 ? '⚠ ' : ''}${c.max >= 1000 ? Math.round(c.max / 1000) + 'K' : c.max}` : '—');
+
+// 📸 한 장 요약에 붙는 줄: 🔌 연결 6개 · 🧯 숨은 오류 수 (오늘/7일) · 💾 깨진 저장 기록 (요청 0 · 기록만 읽음)
+export function onePageOwnerHtml({ cfg = {}, down = null, credit = null, today = kstDay(), now = Date.now() } = {}) {
+  try {
+    const rows = lightRows({ cfg, down, credit, cg: cgGate }, now), ec = errCounts(today, 7);
+    const e7 = Object.values(ec).reduce((a, b) => a + b, 0), bad = S.badKeys();
+    return `<h4>🔌 연결 · 🧯 오류 · 💾 저장</h4><table class="kit">${rows.map(r => `<tr><td>${LIGHT_DOT[r.c]} ${esc(r.label)}</td><td>${esc(r.t)}</td></tr>`).join('')}`
+      + `<tr><td>🧯 숨은 오류</td><td>오늘 ${ec[today] || 0}번 · 7일 ${e7}번</td></tr>`
+      + `<tr><td>💾 저장 기록</td><td>${bad.length ? `깨짐: ${esc(bad.map(k => S.GUARD_LABEL[k] || k).join(', '))} (새로 안 삼)` : '정상'}</td></tr></table>`;
+  } catch { return ''; }
+}
