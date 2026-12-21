@@ -710,6 +710,10 @@ export async function runResearch(llm, ctx, io) {
   const needBase = scoreNeed(v.regime), bk = ctx.bar?.[v.regime] || null, bAdd = Number.isFinite(bk?.add) && bk.add > 0 ? bk.add : 0;
   const need = +(needBase + bAdd).toFixed(2);
   if (bAdd) io.say('VIBE', `🛑 ${REG[v.regime] || v.regime} 기준 ${needBase} → ${need} (${bk.why || '통과 구간 성적이 손해'})`);
+  // 🎯 v179 기대 수익 관문 (evgate.js · 엔진이 ctx.evGate 로 넘김): 후보마다 비용 뺀 기대 수익 ev · 그림자 표시 evW · 열렸을 때만 evA ('in' 기준 아래지만 회의 · 'hold' 기준 넘었지만 보류)
+  //  모델 없음 · ⚙ 끔 · 실패 → null (예전 기준 그대로)
+  const evg = (() => { try { return ctx.evGate ? ctx.evGate(board, v.regime, need, needBase) : null; } catch { return null; } })();
+  for (const b of board) { const e = evg?.map?.get?.(b.market); if (e && Number.isFinite(e.ev)) { b.ev = e.ev; if (e.w) b.evW = 1; if (e.act) b.evA = e.act; } }
   // 📏 계산 보기: 직원마다 원래 점수 → 📏 환산 → × 성적 가중치 = 점수 (자료 없는 직원은 뺌) + 품질·장면·스퀴즈·오른 정도
   const calcOf = p => { try {
     const s = [], nd = [];
@@ -726,19 +730,24 @@ export async function runResearch(llm, ctx, io) {
   const top = board.find(b => !b.ai0) || null; // 🔟 AI 직원이 안 본 후보(ai0)는 회의·토론·매수 안 함
   // 🔢 민재 코드 점수 그림자 (승격 전): 점수판엔 안 넣고 기록만 (성적표 '민재(코드)' 적중률 · 📈 같은 회의 짝 비교로 AI 민재와 비교)
   if (tc && taroR && !tu) { const nt = analystNote(ctx, taroR, '차트로 본 코인별 점수'); note('TARO', { ...nt, sections: [...nt.sections, ...calcSections(ctx, tc, '🔢 코드 그림자 점수 (점수판엔 안 넣음, 적중률 비교용)')] }); }
-  const base = { board, regime: v.regime, need, needBase, ...(bAdd ? { bar: { add: bAdd, why: bk.why || '' } } : {}), calc, ...(vr ? { vr } : {}), evidence: ev, analysts: { t, d, n, v, l, ...(k ? { k } : {}), ...(tc ? { tc } : {}) } };
+  const base = { board, regime: v.regime, need, needBase, ...(bAdd ? { bar: { add: bAdd, why: bk.why || '' } } : {}), calc, ...(vr ? { vr } : {}), ...(evg ? { evg: { th: evg.th, open: !!evg.open, mode: evg.mode } } : {}), evidence: ev, analysts: { t, d, n, v, l, ...(k ? { k } : {}), ...(tc ? { tc } : {}) } };
   const bTxt = bAdd ? ` · 기본 ${needBase} + 🛑 ${bAdd}` : '';
-  const below = b => b.ai0 ? `🔟 AI 직원 후보 밖 (코드 점수만 ${b.total}점 · 회의 안 함)` : `기준(${need}점${bTxt}) 미달 · 토론 안 함${bAdd && b.total >= needBase ? ' (🛑 브레이크로 막힘)' : ''}${inGrayB(b) ? ` · 🌫 회색 구간 (${gOpen ? '열림' : '기록만'})` : ''}`;
+  const below = b => b.ai0 ? `🔟 AI 직원 후보 밖 (코드 점수만 ${b.total}점 · 회의 안 함)` : evHold(b) ? `점수 ${b.total}점은 기준(${need}점)을 넘었지만 🎯 기대 수익 ${b.ev}% < 0 → 보류 (관문 증명됨)` : `기준(${need}점${bTxt}) 미달 · 토론 안 함${bAdd && b.total >= needBase ? ' (🛑 브레이크로 막힘)' : ''}${inGrayB(b) ? ` · 🌫 회색 구간 (${gOpen ? '열림' : '기록만'})` : ''}`;
   // 🌫 v171 회색 구간: 실제 기준 바로 아래 0.3점 안 후보 — 엔진이 증명돼 열린 분위기를 ctx.gray 로 넘길 때만 회의에 넣음 (크기 ×0.5) · 아니면 기록만
   const gOpen = ctx.gray?.[v.regime] === true && !bAdd, gLo = +(need - GRAY_W).toFixed(2);
   const inGrayB = b => Number.isFinite(b?.total) && b.total < need && b.total >= gLo - 1e-9;
-  const inMeet = b => !b.ai0 && (b.total >= need || (gOpen && inGrayB(b)));
+  // 🎯 v179: 열린 관문만 — 기대 ≥ 문턱이면 기준 아래도 회의 (토론·다인·승우·리스크 팀 그대로) · 기준 넘었어도 기대 < 0 이면 보류
+  const evIn = b => !b?.ai0 && b?.evA === 'in' && Number.isFinite(b.total) && b.total < need, evHold = b => !b?.ai0 && b?.evA === 'hold';
+  const inMeet = b => !b.ai0 && !evHold(b) && (b.total >= need || (gOpen && inGrayB(b)) || evIn(b));
   // 🎲 v172 ① 손절 위험 낮은 후보 (증명 + ⚙ 자동일 때만 · 기준 바로 아래)
   //  합칠 때 순서: 🌫 회색 구간(열림)으로 들어온 후보가 먼저 → 같은 후보는 lr 이 아님 (한 번만 · 크기 ×0.5 가 두 번 겹치지 않게)
-  const lrOk = b => { if (bAdd || b?.ai0) return false; if (Number.isFinite(b?.total) && b.total >= need) return false; if (gOpen && inGrayB(b)) return false; try { return !!ctx.simLow?.(b, need); } catch { return false; } };
-  if (!top || (!inMeet(top) && !board.some(lrOk))) {
+  // 🎯 v179: 관문이 들인·보류한 후보(evA)는 🎲 아님 (한 길로만)
+  const lrOk = b => { if (bAdd || b?.ai0 || b?.evA) return false; if (Number.isFinite(b?.total) && b.total >= need) return false; if (gOpen && inGrayB(b)) return false; try { return !!ctx.simLow?.(b, need); } catch { return false; } };
+  if (board.some(evHold)) io.say('ZEN', `🎯 ${board.filter(evHold).map(b => `${b.name} ${b.total}점`).join(', ')}: 점수는 기준(${need}점)을 넘었지만 비용 뺀 기대 수익이 마이너스(${board.filter(evHold).map(b => `${b.ev}%`).join(', ')})라 보류합니다 (기대 수익 관문 증명됨).`);
+  if (!top || !board.some(b => inMeet(b) || lrOk(b))) { // 🎯 v179: 1등만 보던 것 → 아무 후보나 (관문이 아래 순위를 들일 수 있음 · 관문 없을 땐 예전과 같음: 점수 순이라 1등이 못 넘으면 아무도 못 넘음)
     base.notes = Object.fromEntries(board.map(b => [b.market, below(b)]));
-    io.say('ZEN', `점수가 가장 높은 ${top ? top.name : '후보'}도 ${top ? top.total : 0}점이라 기준(${need}점${bTxt})에 못 미칩니다. 토론 없이 관망합니다.`);
+    if (board.some(evHold) && !board.some(b => !b.ai0 && b.total >= need && !evHold(b))) io.say('ZEN', '기준을 넘은 후보가 모두 기대 수익 관문에서 보류돼 토론 없이 관망합니다.');
+    else io.say('ZEN', `점수가 가장 높은 ${top ? top.name : '후보'}도 ${top ? top.total : 0}점이라 기준(${need}점${bTxt})에 못 미칩니다. 토론 없이 관망합니다.`);
     return { ...base, decision: 'HOLD', reason: 'weak' };
   }
   // 🗣 숫자 토론에 보여 줄 분석 직원 결과 (점수판에 쓴 보고 · 근거 ID 그대로)
@@ -1009,12 +1018,14 @@ export async function runResearch(llm, ctx, io) {
       io.say('ZEN', `${i}순위 ${f.name}은(는) ${STOP_WHY[f.reason] || '통과하지 못했'}습니다. ${i + 1}순위 ${c.name}도 점수 ${c.total}로 기준(${need}점)을 넘었으니 같은 기준으로 심사합니다.`);
     }
     io.gather?.(['NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', ...(k ? ['TAPE'] : [])], ['BULL', 'BEAR', 'ZEN']); // 📄 자료 정리 끝 → 토론 팀에게 서류
-    const lr = c.total < need && lrOk(c);
+    const lr = c.total < need && lrOk(c), ei = evIn(c) && !(gOpen && inGrayB(c)); // 🌫 열린 회색 구간이면 회색 길 (×0.5 한 번)
+    if (ei) io.say('ZEN', `🎯 ${c.name} ${c.total}점은 기준(${need}점) 아래지만 비용 뺀 기대 수익 ${c.ev}% ≥ 문턱 ${evg?.th}% (관문 증명됨)라 회의에 올려요 (토론·다인·승우·리스크 팀은 그대로${evg?.size < 1 ? ` · 시험 기간이라 사면 크기 ×${evg.size}` : ''}).`);
     if (lr) io.say('SIM', `🎲 ${c.name} ${c.total}점은 기준(${need}점) 바로 아래지만 손절 위험이 낮은 후보라 회의에 올려요 (기록으로 증명됨 · 승우 결재 그대로 · 사면 크기 ×0.5).`);
     const r = await judge(c);
     if (lr && r) { r.lr = 1; r.wait = null; } // 🎲 크기 ×0.5 (엔진) · 대기 작전은 안 세움
+    if (ei && r) { r.evIn = 1; r.wait = null; } // 🎯 시험 기간 크기 (엔진 evSizeX) · 대기 작전은 안 세움 (작전엔 관문 크기가 안 따라감)
     results.push(r);
-    notes[c.market] = (lr ? '🎲 손절 위험 낮은 후보 · ' : '') + verdictLine(r, ctx);
+    notes[c.market] = (lr ? '🎲 손절 위험 낮은 후보 · ' : '') + (ei ? `🎯 기대 수익 ${c.ev}% · ` : '') + verdictLine(r, ctx);
     if (passes(r, ctx)) { cands.slice(i + 1).forEach(x => { notes[x.market] = '심사 안 함: 앞 순위가 통과'; }); break; }
     // 🔍 다인이 승우 결재 전에 거른 후보(또는 다인 🪝 대기를 들은 승우가 통과 안 시킨 후보)에서 심사를 멈춤 → 다음 순위·⭐ 추가 심사 없음
     //  불변식: 승우 결재 전 감사는 예전(매수 직전 거부권)보다 더 많은 후보를 심사하거나 AI를 더 쓰거나 더 사지 않음.
@@ -1030,7 +1041,7 @@ export async function runResearch(llm, ctx, io) {
   const extras = [];
   if (win && ctx.extraOk) {
     const bar = extraBar(need, v.regime);
-    for (const c of board.filter(b => !b.ai0 && b.total >= need && !results.some(r => r.market === b.market))) {
+    for (const c of board.filter(b => !b.ai0 && b.total >= need && !evHold(b) && !results.some(r => r.market === b.market))) { // 🎯 관문이 보류한 후보는 ⭐ 추가 심사도 안 함
       if (extras.length >= EXTRA.max || c.total < bar) break;
       if (ctx.strongOn === false) { notes[c.market] = `심사 안 함: ⭐ 추가 매수 쉬는 중 (${ctx.cfg.strongBonus === false ? '⚙에서 가산점 꺼짐' : '⭐ 점수대 성적이 안 좋아 가산점 꺼짐'})`; break; }
       const why = (ctx.extraWhy ? ctx.extraWhy(win.market) : !ctx.extraOk(win.market) ? '보유 자리·손실 여유 없음' : '') || reviewStop(1, ctx, Date.now() - t0, c, need);

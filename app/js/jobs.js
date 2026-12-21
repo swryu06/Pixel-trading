@@ -67,6 +67,7 @@ const DEV = {
   macro: { label: '📅 큰 경제 일정 쉬기', kit: 'macro' }, // 📅 v175: FOMC·CPI 전후 새 매수 쉼
   feelearn: { label: '💸 비용 문턱 학습', kit: 'feelearn' }, // 💸 v175 성안: 거래 규모별 (올리기만)
   widescan: { label: '🔭 전체 코인 1단계 훑기', kit: 'widescan' }, // 🔭 v175 시완: 전체 시세 → 상위 30개
+  evgate: { label: '🎯 기대 수익 관문', kit: 'evgate' }, // 🎯 v179 도현: 점수 → 비용 뺀 기대 수익 (증명되면 기준 아래도 회의 · 기대 − 는 보류)
   combo: { label: '✖ 잘 맞는 조합 ×1.5', kit: 'combo' }, // ✖ v175 승우: 엄격한 증명 뒤 (하루 3번 · 한도 안)
   wait: { label: '⏳ 대기 작전', kit: 'wait' },
   chase: { label: '🪝 추격 대기', kit: 'chase' },
@@ -108,7 +109,7 @@ export const JOBS = {
   TAPE: { job: '체결·호가창 읽기 · 업비트 체결 쏠림 · 🔁 같은 몰림 한 번만', devices: ['tune:TAPE', 'upticks', 'burst'] },
   BULL: { job: '살 이유 정리 (강세 토론 · 숫자 근거, 코드가 검산)', devices: ['numdebate'] },
   BEAR: { job: '사면 안 될 이유 (숫자 근거, 코드가 검산) · 손실 부검 · 보호 · 🩳 그림자 숏 (기록만)', devices: ['numdebate', 'autopsy', 'protect', 'short'] },
-  ZEN: { job: '토론 판정 · 🔍 구조 매수 판정', devices: ['rescue'] },
+  ZEN: { job: '토론 판정 · 🔍 구조 매수 판정 · 🎯 기대 수익 관문 (누가 회의에 오를지)', devices: ['rescue', 'evgate'] },
   BLITZ: { job: '손절·목표·진입 계획 · 대기 작전 · 💱 매수호가 대기 · 💸 비용 문턱 학습', devices: ['wait', 'chase', 'drift', 'beplus', 'tune:BLITZ', 'makerbuy', 'feelearn'] },
   AGGR: { job: '크게 갈 이유 (리스크팀)', devices: ['spr', 'tune:RISK'] },
   NEUT: { job: '기회와 위험 저울질 (리스크팀) · 🧭 장면 근거는 순위 증명 뒤에만', devices: ['spr', 'scenegate', 'tune:RISK'] },

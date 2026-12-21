@@ -32,6 +32,7 @@ import { leverKit } from './levers.js'; // 📋 v176 장치 현황판
 import { sceneProofs } from './scene2.js'; // 🧭 v172 합침: 장면 문 증명 (새·예전)
 import { makerKit } from './maker.js'; // 💱 v173 매수호가 대기
 import { hourKit } from './hourgate.js'; // 🕒 v173 시간대 쉼
+import { evKit } from './evgate.js'; // 🎯 v179 기대 수익 관문
 
 const cv = v => (v == null ? '—' : (v > 0 ? '+' : '') + v + '%');
 const kstDate = (ms = Date.now()) => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
@@ -127,6 +128,7 @@ function kitRows0(c, ctx) {
   add('macro', '📅 큰 경제 일정 쉬기', () => v175Kit(c, 'macro')); // 민호(리스크) · v175: FOMC·CPI 30분 전~60분 뒤 새 매수 쉼 (규칙 · '샀다면' 유령)
   add('feelearn', '💸 비용 문턱 학습', () => v175Kit(c, 'feelearn')); // 성안 · v175: 거래 규모별 문턱 (올리기만 · 증명되면)
   add('widescan', '🔭 전체 코인 1단계 훑기', () => v175Kit(c, 'wide')); // 시완 · v175: 전체 시세 → 상위 30개만 깊게 · 요청 수
+  add('evgate', '🎯 기대 수익 관문', () => evKit(c)); // 도현 · v179: 점수 → 비용 뺀 기대 수익 (거래 ×1.5 + 승률 유지가 증명되면 열림)
   add('combo', '✖ 잘 맞는 조합 ×1.5', () => v175Kit(c, 'combo')); // 승우 · v175: 엄격한 증명 뒤 크기 ×1.5 (하루 3번 · 한도 안)
   add('levers', '📋 장치 현황판', () => leverKit(c)); // 수빈 · v176: 켜짐 · 대기 · 꺼짐 수 · 더 사게 하는 장치 묶음 K
   add('numdebate', '🗣 숫자 토론', () => { const d = debateSummary(); return [c.debateNumeric === false ? '⚙ 끔' : '✓ 켬', d.all ? `판정 ${d.all}번 · 숫자 주장 ${d.claims}개${d.okPct != null ? ` · ✅ ${d.okPct}%` : ''}` : '아직 기록 없음']; }); // 강혁·동헌 숫자 근거 · 코드 검산
