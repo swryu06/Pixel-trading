@@ -360,8 +360,11 @@ export function drawConsensus(c, cn, pos) {
     c.fillStyle = '#fffdf6'; c.fillText(s, x + 3, y + 5); n++;
   }
   // 합의 카드 (회의실 테이블 아래)
-  const l1 = `${cn.name ? `${cn.name} · ` : ''}합의 ${cn.k}/${cn.n || 6} 산다`, l2 = `기대 ${pcs(cn.ev)}% · 갈림 ${cnSplitKo(cn.d)}${cn.tag ? ` · ${cn.tag}` : ''}`; // 🤝 v184 회의 결과 (관망)
-  c.font = `8px ${FONT}`; const cw = Math.min(146, Math.max(c.measureText(l1).width + 20, c.measureText(l2).width + 8) + 6 | 0), cx = Math.round(180 - cw / 2), cy = 104;
+  const l1f = nm => `${nm ? `${nm} · ` : ''}합의 ${cn.k}/${cn.n || 6} 산다`, l2 = `기대 ${pcs(cn.ev)}% · 갈림 ${cnSplitKo(cn.d)}${cn.tag ? ` · ${cn.tag}` : ''}`; // 🤝 v184 회의 결과 (관망)
+  c.font = `8px ${FONT}`;
+  let nm = String(cn.name || ''), l1 = l1f(nm); // 긴 코인 이름은 카드 폭(146)에 맞게 줄임
+  while (nm.length > 1 && c.measureText(l1).width + 26 > 146) { nm = nm.slice(0, -1); l1 = l1f(nm + '…'); }
+  const cw = Math.min(146, Math.max(c.measureText(l1).width + 20, c.measureText(l2).width + 8) + 6 | 0), cx = Math.round(180 - cw / 2), cy = 104;
   R(c, OL, cx - 1, cy - 1, cw + 2, 26); R(c, '#fffdf2', cx, cy, cw, 24); R(c, cn.k >= (cn.n || 6) / 2 ? '#3cc46a' : '#e8a010', cx, cy, cw, 2); R(c, 'rgba(0,0,0,.18)', cx, cy + 24, cw, 1);
   handshake(c, cx + 3, cy + 3);
   c.fillStyle = OL; c.fillText(l1, cx + 16, cy + 8); c.fillStyle = '#4a4058'; c.fillText(l2, cx + 4, cy + 18);
