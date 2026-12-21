@@ -1050,11 +1050,12 @@ export async function runResearch(llm, ctx, io) {
   // 📋 후보별로 왜 안 샀는지 (최근 분석 후보 카드에 표시)
   const notes = Object.fromEntries(board.map(b => [b.market, inMeet(b) || lrOk(b) ? `심사 안 함: 한 회의에 최대 ${cands.length}개까지` : below(b)]));
   for (const [i, c] of cands.entries()) {
+    const ri = results.length; // 🔧 v183 검사: 실제로 심사한 수 (🚦 거른 후보는 안 셈 → 앞이 다 걸렀으면 이 후보가 1순위처럼 심사받음)
     if (i) {
-      const stop = reviewStop(i, ctx, Date.now() - t0, c, need);
-      if (stop) { cands.slice(i).forEach(x => { notes[x.market] = `심사 안 함: ${x === c ? stop : `${i + 1}순위에서 멈춤 (${stop})`}`; }); io.say('ZEN', `${i + 1}순위 ${c.name}도 ${evIn(c) ? (c.pkA ? '🏆 토너먼트 후보지만' : '🎯 기대 수익 관문 후보지만') : '기준을 넘었지만'} ${stop}이라 여기서 마칩니다.`); break; }
+      const stop = ri ? reviewStop(ri, ctx, Date.now() - t0, c, need) : '';
+      if (stop) { cands.slice(i).forEach(x => { notes[x.market] = `심사 안 함: ${x === c ? stop : `${ri + 1}순위에서 멈춤 (${stop})`}`; }); io.say('ZEN', `${ri + 1}순위 ${c.name}도 ${evIn(c) ? (c.pkA ? '🏆 토너먼트 후보지만' : '🎯 기대 수익 관문 후보지만') : '기준을 넘었지만'} ${stop}이라 여기서 마칩니다.`); break; }
       const f = prev;
-      io.say('ZEN', `${i}순위 ${f.name}은(는) ${STOP_WHY[f.reason] || '통과하지 못했'}습니다. ${i + 1}순위 ${c.name}${evIn(c) ? (c.pkA ? `은(는) 점수 ${c.total}로 기준(${need}점) 아래지만 🏆 토너먼트 우승 방식(${pg?.ko})이 골라 같은 심사를 합니다.` : `은(는) 점수 ${c.total}로 기준(${need}점) 아래지만 🎯 기대 수익 ${c.ev}% ≥ 문턱 ${evg?.th}%라 같은 심사를 합니다.`) : `도 점수 ${c.total}로 기준(${need}점)을 넘었으니 같은 기준으로 심사합니다.`}`);
+      io.say('ZEN', `${i}순위 ${f.name}은(는) ${STOP_WHY[f.reason] || '통과하지 못했'}습니다. ${i + 1}순위 ${c.name}${evIn(c) ? (c.pkA ? `은(는) 점수 ${c.total}로 기준(${need}점) 아래지만 🏆 토너먼트 우승 방식(${pg?.ko})이 골라 같은 심사를 합니다.` : `은(는) 점수 ${c.total}로 기준(${need}점) 아래지만 🎯 기대 수익 ${c.ev}% ≥ 문턱 ${evg?.th}%라 같은 심사를 합니다.`) : (!ri && c.total < need ? `은(는) 앞 후보를 🚦 건너뛰어 1순위처럼 심사합니다.` : `도 점수 ${c.total}로 기준(${need}점)을 넘었으니 같은 기준으로 심사합니다.`)}`);
     }
     { const nb = noBuy(c); if (nb) { skipIt(c, nb, i === cands.length - 1); prev = { name: c.name, reason: 'pskip' }; continue; } } // 🚦 v183
     io.gather?.(['NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', ...(k ? ['TAPE'] : [])], ['BULL', 'BEAR', 'ZEN']); // 📄 자료 정리 끝 → 토론 팀에게 서류

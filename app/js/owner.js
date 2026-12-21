@@ -35,6 +35,7 @@ export function verdictWhy(o = J.lastOutcome(), now = Date.now()) {
 
 // ⚡ v178 칩 다시 계산 기준: 기록을 저장한 횟수 · 분 · 설정 · 엔진 상태(넓힌 감시 · 모델 대신 씀 · 날짜)가 같으면 같은 결과
 //  🔧 v183: 전체 저장 횟수(writeSeq) 대신 칩이 실제로 읽은 기록(keys)의 저장 횟수만 (엔진이 5초마다 lastTick·보유를 써서 늘 다시 세던 것) · keys 를 모르면 예전 그대로
+//  🔧 v183 검사: 모듈 기억(sceneRows · hourPauseNow · leverSync 10분)으로 읽은 줄은 keys 에 안 잡힐 수 있음 → 그 줄 칩은 분이 바뀔 때(최대 60초) 새로 셈 (알고 받아들인 한계)
 let cfgRef = null, cfgN = 0;
 export function chipSig(cfg, ctx = {}, now = Date.now(), keys = null) {
   if (cfg !== cfgRef) { cfgRef = cfg; cfgN++; }

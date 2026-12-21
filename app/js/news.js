@@ -187,6 +187,7 @@ export function rssReuse(cache, articles, picks, today, now = Date.now(), maxMin
   const fresh = picks.filter(p => !coins.has(p.market));
   if (!fresh.length) return true;
   const hit = newsHit(articles, fresh, all);
+  for (const n of cache.news || []) if (n?.market) hit.add(n.market); // 🔧 v183 검사: AI 가 지난 정리에서 기사에 붙인 코인 표시도 셈 (코드 이름 맞추기가 놓쳐도 그 코인 점수를 다시 받음)
   return fresh.every(p => !hit.has(p.market));
 }
 

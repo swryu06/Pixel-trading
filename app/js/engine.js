@@ -110,6 +110,7 @@ export class Engine {
       costCapUsd: this.cfg.aiDailyBudgetKRW / this.cfg.usdKrw,
     }));
     this.reload();
+    S.onTakeOver?.(() => { try { this.roTick(); this.ui.render?.(this); } catch { /* 다음 점검에서 */ } }); // 🔧 v183 검사: 이어받으면 바로 다시 읽음
   }
   get brakeLevel() { return this.breaker.levelFor('FIRM'); }
   fail(e) { this.breaker.recordError('FIRM'); return e; }
@@ -296,7 +297,7 @@ export class Engine {
   // 🎯 빠른 감시 (지훈): 자동 매매 보유 코인 전부를 1.5초마다 (실시간 시세가 살아 있는 코인은 조회 생략).
   //  손절선 닿으면 바로 팖 · ⚡스캘핑 목표가 닿으면 바로 매도 회의 (5초 감시를 기다리지 않음)
   async fastStop() {
-    if (this.fastBusy || this.cfg.fastStop === false || S.roWatch()) return; // 🔧 v183 🪟 보기만 창은 주문 안 함 (주인 창이 감시)
+    if (this.fastBusy || this.cfg.fastStop === false || this.roTick()) return; // 🔧 v183 🪟 보기만 창은 주문 안 함 (주인 창이 감시) · 이어받았으면 보유를 먼저 다시 읽음
     const ps = this.st.positions.filter(p => p.mode !== 'hand' && !this.closing?.has(p.id));
     if (!ps.length) return;
     this.fastBusy = true;
@@ -324,7 +325,7 @@ export class Engine {
   // ⚡ 실시간 시세 한 건 (빗썸 웹소켓): 가격 반영하고 그 코인 보유분을 바로 점검 (같은 코인 0.3초에 한 번)
   onLive(m, px) {
     this.prices[m] = px;
-    if (this.cfg.fastStop === false || S.roWatch()) return; // 🔧 v183 🪟 보기만 창은 주문 안 함
+    if (this.cfg.fastStop === false || this.roTick()) return; // 🔧 v183 🪟 보기만 창은 주문 안 함 · 이어받았으면 보유를 먼저 다시 읽음
     const t = Date.now(), at = (this.liveAt ||= {});
     if (t - (at[m] || 0) < 300) return;
     at[m] = t;
@@ -433,12 +434,12 @@ export class Engine {
   roTick() {
     if (S.roWatch()) {
       if (!this.roOn) { this.roOn = true; this.ui.say('GUARD', '🪟 다른 창이 매매 중 · 이 창은 보기만 해요 (새 매수 · 주문 · 보유 저장 안 함). 다른 창을 닫으면 이 창이 이어받아요.'); this.ui.alert?.(); }
-      try { this.st = S.state(); } catch { /* 보기만 */ }
+      try { this.st = S.state(); const c = S.settings(); if (JSON.stringify(c) !== JSON.stringify(this.cfg)) this.cfg = c; } catch { /* 보기만 */ } // 🔧 v183 검사: 화면도 주인 창 ⚙ 설정으로 (바뀐 때만 · 주문 키·api 는 이어받을 때 reload)
       return true;
     }
     if (this.roOn) {
       this.roOn = false;
-      try { this.st = S.state(); for (const p of this.st.positions || []) delete p.adding; } catch { /* 그대로 */ }
+      try { this.reload(); } catch { try { this.st = S.state(); for (const p of this.st.positions || []) delete p.adding; } catch { /* 그대로 */ } } // 🔧 v183 검사: 보유 + ⚙ 설정(모드·한도·키)도 주인 창이 쓴 값으로
       this.ui.say('GUARD', '🪟 다른 창이 닫혀 이 창이 이어받았어요. 보유 기록을 폰에서 다시 읽고 매매를 이어 가요.');
       this.settleIntents().catch(() => {});
     }
@@ -1329,7 +1330,7 @@ export class Engine {
   }
   // 💾 결과를 모르고 남은 실전 주문 정리 (앱이 주문 중에 꺼졌거나 확인이 실패): 매수는 늘어난 잔고만큼 포지션으로, 매도는 그 포지션을 다시 팖(먼저 잔고로 확인)
   async settleIntents() {
-    if (this.cfg.mode !== 'live' || !this.broker.leftover || this.settling || S.roWatch()) return; // 🔧 v183 🪟 보기만 창은 안 맞춤
+    if (this.cfg.mode !== 'live' || !this.broker.leftover || this.settling || S.roWatch() || this.roOn) return; // 🔧 v183 🪟 보기만 창은 안 맞춤 (이어받기는 roTick 이 다시 읽은 뒤 부름)
     this.settling = true;
     try {
       for (const it of this.broker.leftover(this.st)) {
@@ -1580,7 +1581,7 @@ export class Engine {
     if (res.extra && this.extraBusy(res)) return 'busy';
     this.st.pending = {
       id: uid(), market: res.market, name: res.name, price, planPx: price, ...(Number.isFinite(res.pick.book?.spreadPct) ? { spM: res.pick.book.spreadPct } : {}), ...sz, conf: res.ace.confidence, ...(res.ace.noCal ? { noCal: true } : {}), probe, ...(split ? { split } : {}), ...(style ? { exitStyle: style } : {}), ...(xp ? { xp: 1 } : {}), ...(cx?.key ? { cb: cx.key, ...(cbx > 1 ? { cbx } : cbe > 1 ? { cbe } : {}) } : {}),
-      gap: (b => b ? +((b.cbA && Number.isFinite(b.cbT) ? b.cbT : b.total) - needOf(res)).toFixed(2) : null)(res.board?.find(b => b.market === res.market)), fast: !!res.zen?.skipped, ...(res.cbIn ? { cbA: 1 } : {}), // 🔧 v183 🤝 가점으로 산 후보는 원래 합계로 (기준 아래 산 것이 '기준 근처 통과'로 안 보이게) · cbA 표시 // 📚 복기용: 후보 점수 여유 · ⭐ 빠른 길
+      gap: (b => b ? +((b.cbA && Number.isFinite(b.cbT) ? b.cbT : b.total) - needOf(res)).toFixed(2) : null)(res.board?.find(b => b.market === res.market)), fast: !!res.zen?.skipped, ...(res.cbIn ? { cbA: 1, cbIn: 1 } : {}), ...(res.evIn ? { evIn: 1 } : {}), ...(res.pkIn ? { pkIn: 1 } : {}), // 🔧 v183 검사: 승인 때도 관문 다시 봄 (gateGone) · 🔧 v183 🤝 가점으로 산 후보는 원래 합계로 (기준 아래 산 것이 '기준 근처 통과'로 안 보이게) · cbA 표시 // 📚 복기용: 후보 점수 여유 · ⭐ 빠른 길
       thesis: res.zen.thesis, invalidation: res.zen.invalidation, premortem: res.guard.premortem,
       reasons: { bull: res.debate.filter(d => d.who === 'BULL').map(d => d.text).pop(), bear: res.debate.filter(d => d.who === 'BEAR').map(d => d.text).pop() },
       evidence: res.zen.key_evidence, plan: res.plan, regime: res.regime,
@@ -1768,6 +1769,7 @@ export class Engine {
     const wasScout = !!scoutPos?.scout;
     const block = this.block(ph, p.market, scoutPos, wasScout);
     if (block) { this.ui.say('GUARD', `승인하셨지만 지금은 살 수 없습니다: ${block}`); return; }
+    { const gg = this.gateGone(p); if (gg) { this.ui.say('GUARD', `승인하셨지만 ${p.name}: ${gg.replace('회의 중에', '기다리는 사이')} → 기준 아래 후보라 사지 않습니다.`); return; } } // 🔧 v183 검사: 승인을 기다리는 사이 관문이 꺼지거나 닫힘
     const hand = this.cfg.mode === 'hand';
     const [t] = hand ? [{ trade_price: fill.price }] : await this.api.ticker(p.market);
     const now = +t.trade_price;
@@ -1817,7 +1819,7 @@ export class Engine {
   reject() { if (!this.st.pending || !waitsOnHuman(this.st.pending)) return; const p = this.closeAsk('반려'); this.ui.say('ACE', `알겠습니다. ${p.name}은 넘어가겠습니다.`); }
 
   async close(pos, why, px, fraction = 1) {
-    if (S.roWatch()) { this.log(`🪟 ${pos?.name || ''} 매도는 다른 창이 해요 (이 창은 보기만)`, 'GUARD'); return; } // 🔧 v183
+    if (S.roWatch() || this.roOn) { if (!S.roWatch()) this.roTick(); else this.log(`🪟 ${pos?.name || ''} 매도는 다른 창이 해요 (이 창은 보기만)`, 'GUARD'); return; } // 🔧 v183 · 이어받기 직전의 옛 보유로는 안 팖 (다시 읽은 보유로 다음 점검이 판단)
     // 같은 포지션을 두 번 팔지 않게 (5초마다 도는 점검이 겹칠 수 있음)
     this.closing ||= new Set();
     if (!this.st.positions.includes(pos) && !this.st.positions.some(p => p.id === pos.id)) return; // 이미 정리됨 (겹친 점검이 늦게 옴): 다시 팔거나 '수동 정리'로 두 번 적지 않게

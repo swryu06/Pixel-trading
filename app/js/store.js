@@ -115,6 +115,7 @@ export function retryBad(key) {
   }
   delete storeIssue.bad[key]; mem.delete(key);
   if (bootBad.has(key)) { bootBad.delete(key); mem.set(key, raw); } // 💽 큰 저장소 기록은 메모리가 원본
+  bump(key); // 🔧 v183 검사: keyVer 로 묶은 화면 캐시(🔮 · 직급)가 복구한 값을 다시 읽게
   if (add.length) save(key, [...r.v, ...add]);
   return true;
 }
@@ -432,7 +433,7 @@ function attempt({ factory, timeoutMs, nav, retry }) {
   return withTime(boot(), timeoutMs, () => { off = true; }).catch(e => {
     try { unlock?.(); } catch { /* 없음 */ } unlock = null;
     if (!retry) {
-      for (const k of IDB_KEYS) if (!storeIssue.bad[k]) mem.delete(k); // 반쯤 읽은 값은 버리고 폰 저장소 값으로
+      for (const k of IDB_KEYS) if (!storeIssue.bad[k]) { mem.delete(k); bump(k); } // 반쯤 읽은 값은 버리고 폰 저장소 값으로
       for (const k of bootBad.keys()) delete storeIssue.bad[k];
       bootBad.clear(); kv = null; big.ro = false;
       big.mode = 'ls';
@@ -469,6 +470,9 @@ function waitOwner(lk) {
     }).catch(() => {});
   } catch { /* 없음 */ }
 }
+// 🔧 v183 검사: 이어받는 순간 엔진에 알림 (다음 5초 점검을 기다리지 않고 보유·설정을 폰에서 다시 읽게)
+const takeCbs = [];
+export const onTakeOver = f => { if (typeof f === 'function') takeCbs.push(f); };
 //  큰 저장소를 못 읽으면 쓰지 않고 (주인 창이 쓴 줄을 옛 사본으로 덮지 않게) 잠시 뒤 다시
 async function takeOver() {
   waitLock = null;
@@ -488,6 +492,7 @@ async function takeOver() {
     bump(k);
   }
   big.ro = false; storeIssue.bigHold = '';
+  for (const f of takeCbs) try { f(); } catch { /* 엔진 알림만 */ }
   try { ls?.setItem(USED, '1'); } catch { /* 그대로 */ }
   if (dirty.size || gone.size) await flush();
 }
