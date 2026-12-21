@@ -138,7 +138,7 @@ test('🧮🔍 문턱이 점수판 기록 자리(출처별 몫 뒤 약 1,140건 
     return { team: kept.filter(p => p.src === 'TEAM').length, c: N.numCalNow(kept, T0 + 30 * DAY) };
   };
   const lo = reach(0.14);
-  assert.ok(lo.team >= 1250 && lo.team <= 1500, // 🔟 v175 전체 3600 · 코드 직원 240 → 점수판 자리 늘어남 (예전 약 1,140)
+  assert.ok(lo.team >= 2600 && lo.team <= 3000, // 🔟 v175 전체 5000 · AI 밖 줄 몫(TEAM0) 800 은 이 모의엔 없어 점수판이 씀 → 약 2,800 (예전 약 1,140)
     `점수판 ${lo.team}건`); assert.ok(lo.c.cal, `문턱 위 14%: ${lo.c.nAbove}/${lo.c.need} (예전 200 이면 못 맞춤)`); assert.ok(lo.c.nAbove < 0.16 * lo.team, `${lo.c.nAbove}`); // v175 자리가 늘어 예전 200 근처 · 문턱 위는 14% 만큼만
   // 모으는 중: 📋 한 줄 · 카드에 n/need 그대로
   reset();

@@ -46,7 +46,7 @@ test('스캘핑 회의 400번(100시간): 점수판이 예전(한 통 3000건)�
   const t0 = Date.parse('2026-12-01T00:00:00Z'), N = 400;
   let all = [], capped = [];
   for (let k = 0; k < N; k++) { const m = meeting(k, t0); all.push(...m); capped = capBySource([...capped, ...m], Q, MAX); }
-  const old = all.slice(-MAX);
+  const old = all.slice(-3000); // 예전: 한 통 3000건
   assert.ok(capped.length <= MAX);
   const team = count(capped, 'TEAM');
   assert.ok(team >= 1100, `점수판 ${team}건 (스캘핑 약 1,100건 이상)`);

@@ -180,7 +180,7 @@ export const DEFAULT_SETTINGS = {
   partialTakePct: 50,             // 목표가에서 이만큼(%) 먼저 팔고 나머지는 추적 손절 (0=끔, 전량 익절)
   coinMode: 'auto',               // auto: 거래대금 상위 + 고른 코인 / only: 고른 코인만
   sound: 'on',                    // off · on(무음 스위치 따름) · always(무음이어도 소리)
-  candidates: 10,                 // 한 번에 볼 후보 코인 수 (🔟 v175 3 → 10 · 코드 직원은 전부, AI 직원은 기준에 닿을 수 있는 후보만)
+  candidates: 10,                 // 한 번에 볼 후보 코인 수 (🔟 v175 3 → 10 · 코드 직원·점수판은 전부, AI 직원은 기준에 닿을 수 있는 후보 중 최대 5개)
   capitalKRW: 1000000,            // 이 앱에 맡긴 돈 (dry 시작 잔고이기도 함)
   maxPositionPct: 30,             // 한 코인에 최대 몇 %
   entryAuto: true,                // 🧭 지는 매수 유형(최근 15번 평균 마이너스) 3일 자동 끄기
@@ -419,9 +419,12 @@ export const RETENTION = {
   // 📊 출처별 몫: 회의마다 후보 3개 × (점수판 1 + 직원 기록 5~6) ≈ 18건이 쌓여, 한 통으로 자르면 점수판이 약 490건(4일)뿐이던 문제.
   //  몫을 넘은 출처는 그 출처의 가장 오래된 것부터 지움. 나머지 자리는 점수판(TEAM): 스캘핑이면 약 1,140건(회의 하루 40번 기준 약 9일)
   //  민재·기찬·영민 240 (💸 AI 최고점 계산이 최근 200건) · 재윤·하준·민재 코드·헌재 240 (🔧 자동 조정이 채점된 120건 + 채점 전 1시간) · 도현·승우 250 · 시완(스윙) 150
-  //  🔟 v175 회의 후보 10개: 코드 직원 줄이 회의마다 최대 10건 → 160 → 240 · 전체 3000 → 3600 (점수판 자리 약 1,270건 · 늘어난 600건 ≈ 0.3MB)
-  preds: { id: 'preds', label: '예측 채점', kind: 'count', max: 3600, bySrc: { TARO: 240, NOVA: 240, VIBE: 240, DIANA: 240, TAPE: 240, TARO_CODE: 240, LEVI: 240, ZEN: 250, ACE: 250, SIM: 150 },
-    why: '회의 점수판(TEAM) 약 1,100건 이상 + 직원별 몫. 회의마다 약 18건이 쌓여 점수판은 회의 하루 40번이면 약 9일 치입니다.' },
+  //  🔟 v175 회의 후보 10개: 코드 직원 줄이 회의마다 최대 10건 → 160 → 240 · 점수판(TEAM)도 회의마다 최대 10줄
+  //   AI 직원이 본 점수판 줄(최대 5줄)과 AI 밖 줄(ai0 · 코드 점수만)을 나눠 셈: AI 밖 줄은 몫 TEAM0 800 (하루 최대 200줄 → 약 4일)
+  //   → 전체 5000 (AI 본 점수판 자리 약 1,870건 = 회의 하루 40번 × 5줄이면 약 9일 · 8일 증명들(검사·구조 매수·대화·숫자표)이 원래 줄로 8일을 모을 수 있게)
+  //   약 1.7MB · 폰이 꽉 차면 예전처럼 화면용 기록 → 학습 기록(바닥 800) 순으로 줄임
+  preds: { id: 'preds', label: '예측 채점', kind: 'count', max: 5000, bySrc: { TEAM0: 800, TARO: 240, NOVA: 240, VIBE: 240, DIANA: 240, TAPE: 240, TARO_CODE: 240, LEVI: 240, ZEN: 250, ACE: 250, SIM: 150 },
+    why: '회의 점수판(TEAM) 약 1,900건 + AI 밖 점수판 줄 800건 + 직원별 몫. AI가 본 점수판 줄(회의마다 최대 5줄)은 회의 하루 40번이면 약 9일, AI 밖 줄은 약 4일 치입니다.' },
   lessons: { id: 'lessons', label: '교훈 메모', kind: 'count', max: 400, why: '회상은 최근 교훈 위주로 3개만 쓰므로 200개면 충분합니다.' },
   meetings: { id: 'meetings', label: '회의 기록', kind: 'count', max: 30, why: '회의 다시 보기용. 최근 30번이면 충분합니다.' },
   sellmeets: { id: 'sellmeets', label: '매도 회의 기록', kind: 'count', max: 300, why: '지훈(보유 감시) 매도 회의 성적 채점용.' },
@@ -429,11 +432,13 @@ export const RETENTION = {
 };
 
 // 📊 출처별 몫(quota: { src: 최대 건수 })으로 자르기: 몫이 있는 출처는 최신부터 몫까지, 나머지 출처(TEAM 등)는 max 에서 남은 자리만큼 최신부터. 순서는 그대로
+// 🔟 v175: AI 직원이 안 본 점수판 줄(ai0)은 따로 'TEAM0' 몫
+export const srcKey = r => (r?.src === 'TEAM' && r.ai0 ? 'TEAM0' : r?.src);
 export function capBySource(arr, quota, max) {
   const n = {}, keep = new Array(arr.length);
   let used = 0;
   for (let i = arr.length - 1; i >= 0; i--) {
-    const s = arr[i]?.src;
+    const s = srcKey(arr[i]);
     if (quota[s] == null) { keep[i] = null; continue; }
     keep[i] = (n[s] = (n[s] || 0) + 1) <= quota[s] && used < max;
     if (keep[i]) used++;

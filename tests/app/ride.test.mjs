@@ -337,7 +337,8 @@ test('💾 예측 기록 크기: 점수판 BUY 줄에 xv(5칸)·xrd 를 더해�
   assert.ok(b - a <= 115 && (b - a) / a < 0.3, `${a} → ${b}`);
   assert.ok(/^[\x20-\x7e]*$/.test(JSON.stringify(plus)), 'ASCII 만 (한 글자 2바이트 안 됨)');
   const q = S.RETENTION.preds.bySrc, quota = Object.values(q).reduce((s, x) => s + x, 0);
-  assert.ok((S.RETENTION.preds.max - quota) * b + quota * 200 < 1.2e6, '점수판 줄이 전부 xv·xrd 여도 1.2MB 아래');
+  // 🔟 v175: 회의 후보 10개라 점수판 자리를 늘림 (AI 본 줄 약 9일) → 약 1.7MB (폰 약 5MB · 꽉 차면 화면용 기록부터 줄임)
+  assert.ok((S.RETENTION.preds.max - quota) * b + S.RETENTION.preds.bySrc.TEAM0 * b + (quota - S.RETENTION.preds.bySrc.TEAM0) * 200 < 1.8e6, '점수판 줄이 전부 xv·xrd 여도 1.8MB 아래');
   const arr = [...Array.from({ length: 300 }, () => ({ src: 'TARO' })), ...Array.from({ length: S.RETENTION.preds.max }, () => ({ ...plus }))];
   assert.equal(S.capBySource(arr, q, S.RETENTION.preds.max).length, S.RETENTION.preds.max);
   // 엔진 기록: 기준 넘은 후보 전부 xv: null (⭐만이 아님)

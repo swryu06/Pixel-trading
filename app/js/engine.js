@@ -532,8 +532,7 @@ export class Engine {
       await this.checkWaits().catch(e => this.ui.say('GUARD', `눌림 대기 확인 중 문제: ${e.message}`));
     }
     // ⚡ 스캘핑: 1분마다 원화 코인 전체 시세 (공개 API, 0원) → 최근 1시간 거래대금 + 박스 돌파 감시
-    if (scalp && Date.now() - (this.lastPoll || 0) > 60e3) { this.lastPoll = Date.now(); await this.pollAll().catch(() => {}); this.surgeWatch(); } // 🎯 새 1분 시세에서 급등 기록 (측정만 · 요청 0)
-    if (scalp) this.kimpPollTick?.(); // 🌏 v175 김프: 바이낸스 시세 1분에 한 번 (스스로 간격 지킴)
+    if (scalp && Date.now() - (this.lastPoll || 0) > 60e3) { this.lastPoll = Date.now(); const pn = await this.pollAll().catch(() => 0); this.surgeWatch(); if (pn > 0) this.kimpPollTick?.(); } // 🎯 새 1분 시세에서 급등 기록 (측정만 · 요청 0) · 🌏 v175 김프: 빗썸 시세를 방금 받았을 때만 바이낸스 한 번
     // 📡 넓힌 감시 호가 조사 (⚡스캘핑 5분마다, 공개 시세 0원 · 기다리지 않음): 호가 좁은 코인을 선행 감시 목록 뒤에 붙임 (⚙ wideWatch)
     if (scalp && free && this.cfg.wideWatch !== false && this.cfg.upGate !== false && (this.cfg.upbit !== false || this.cfg.binance !== false) && Date.now() - (this.lastWide || 0) > WIDE.surveyMin * 60e3) { this.lastWide = Date.now(); this.wideSurvey().catch(() => {}); }
     // 📊 시총·유통량 (6시간에 한 번 · CoinGecko 공용 문: 배경 요청 20초에 하나 · 켠 직후 60초 쉼 · 429면 모두 쉼 · 기다리지 않음 · 기록만 · ⚙ mcap)
@@ -630,6 +629,7 @@ export class Engine {
   }
   // skipPos: 선발대에 나머지를 채울 때 그 선발대는 '이미 보유'·'동시 보유 수'·'오늘 매수 횟수'에서 뺌
   block(ph, market, skipPos = null, sameTrade = true, noHour = false) { // noHour: 그림자·후보 고르기 (🕒 시간대 쉼은 실제 주문 길에서만 · 쉬는 시간에도 다른 방식 기록이 쌓이게)
+    this.macroHit = null; // 📅 v175: 이번 block 에서 다시 정함 (앞 검사에서 먼저 막히면 지난 값이 남지 않게)
     this.protHit = null; // 🛡 막은 게 보호 장치면 { rule, why } (정기 분석이 건너뛴 이유 기록용)
     if (['constrained', 'stopped'].includes(this.brakeLevel)) return `서킷 브레이커 ${BREAKER_WORD[this.brakeLevel]} 단계`;
     if (this.down) return `빗썸 응답 이상 (${this.down.why})`;
@@ -836,8 +836,8 @@ export class Engine {
       if (!Array.isArray(res.board)) res.board = []; // 🩹 점수판이 비어 와도 회의 기록이 멈추지 않게
       res.lessonIds = [...shown];
       for (const x of [...(res.waits || []), ...(res.others || []), ...(res.extras || [])]) if (x) x.lessonIds = res.lessonIds;
-      const top = res.board?.[0]?.total ?? null;
-      this.st.lastMeet = { at: Date.now(), decision: res.decision, top, topM: res.board?.[0]?.market || null, need: needOf(res), picks: met }; // 📏 실제 기준 (🛑 브레이크 포함)
+      const b0 = res.board?.find(b => !b.ai0) || res.board?.[0], top = b0?.total ?? null; // 🔟 AI 직원이 안 본 후보(ai0)는 회의 1등이 아님
+      this.st.lastMeet = { at: Date.now(), decision: res.decision, top, topM: b0?.market || null, need: needOf(res), picks: met }; // 📏 실제 기준 (🛑 브레이크 포함)
       // ⚔ 그림자 대결 기록: AI가 고른 코인 vs 코드 1등 (1시간 뒤 같은 출구 규칙으로 채점, 0원)
       if (snap.scalpRef) { const bought = [res, ...(res.others || []), ...(res.extras || [])].find(r => r?.decision === 'BUY' && r.market); try {
         const cost1 = S.load('aicost', {}), day = Object.keys(cost1).sort().at(-1);
@@ -853,13 +853,13 @@ export class Engine {
       S.append('meetings', { at: Date.now(), name: res.name || res.board?.[0]?.name || '', decision: res.decision, lines: lines.map(l => ({ who: l.who, text: String(l.text).slice(0, 600) })) });
       const at = new Date().toISOString();
       const need = needOf(res), needBase = scoreNeed(res.regime); // 📏 실제 기준(🛑 브레이크 포함) · 기본 기준 둘 다 기록 (묶음·점수대는 기본 기준으로)
-      const topM = res.board.filter(x => !x.pre).reduce((a, x) => (!a || x.total > a.total ? x : a), null)?.market; // 📏 그림자: 1등이 같은 기준(1.25·1.5·1.75)이었다면 몇 개 통과 (fb)
+      const topM = res.board.filter(x => !x.pre && !x.ai0).reduce((a, x) => (!a || x.total > a.total ? x : a), null)?.market; // 📏 그림자: 1등이 같은 기준(1.25·1.5·1.75)이었다면 몇 개 통과 (fb)
       const fbOf = t => SB.BAR.flat.filter(f => t >= f).length;
       const reOf = this.reMemo(); // 🔁 판 지 몇 분: 거래 일지는 이 기록 단계에서 한 번만 읽음 (줄마다 다시 읽지 않게)
       const ipOf = this.inspPrep?.(res, snap, Date.now(), reOf) || (() => ({})); // 🔍 감사관 다인: 점수판 줄마다 검사 (회의 중 감사한 코인은 그 판정 객체 그대로) (코드 · 기다림 없음 · 실패하면 예전 기록 그대로)
       const recTeam = this.rescueRec?.(res, snap) || J.recordPrediction; // 🔍 구조 매수: 문턱 아래 줄에 rs 판정을 붙여 기록 (못 하면 예전 그대로)
       const gzOn = SB.grayMode(this.cfg) !== 'off', gzOpen = (() => { try { return SB.grayOf(this.cfg)[res.regime] === true; } catch { return false; } })(); // 열린 회색 구간 후보도 매도 방식(xv) 계산 // 🌫 v171 회색 구간 (실제 기준 바로 아래 0.3점) 줄 표시 gz:1 → 하루 요약 'gz' 칸 (기록만 · 돈·AI 0)
-      for (const b of res.board.filter(x => !x.pre)) recTeam({ at, market: b.market, name: b.name, price: b.price, verdict: b.total >= need ? 'BUY' : b.total <= -needBase ? 'AVOID' : 'HOLD', conf: null, total: b.total, need, needBase, ...(b.market === topM ? { fb: fbOf(b.total) } : {}), src: 'TEAM', horizonH: this.horizonH(), ...(b.sv === 171 ? { sv: 171 } : {}), ...(Number.isFinite(b.t0) && b.t0 !== b.total ? { t0: b.t0 } : {}), ...(gzOn && SB.inGray(b.total, need) ? { gz: 1 } : {}), ...this.simUpTeam?.(snap, b.market), ...this.v175Team?.(snap, b.market), ...(b.parts ? { parts: b.parts } : {}), ...(Number.isFinite(b.knn) ? { knn: b.knn } : {}), ...(b.rk ? { rk: this.rkPlus(b, { ...b.rk, ...chaseRk(snap.picks.find(p => p.market === b.market)?.sf) }, snap, reOf) } : {}), ...(b.ti ? { ti: b.ti } : {}), ...(b.plan ? { ...b.plan, xr: null, ...(b.total >= need || (gzOpen && SB.inGray(b.total, need)) ? { xv: null } : {}) } : {}), ...ipOf(b) }); // 🔍 ip: 다인 감사 판정 · 📐 xv: 기준 넘은 후보 전부 매도 방식 계산 (⭐만 쓰던 것 → 모든 매수 자동 선택)
+      for (const b of res.board.filter(x => !x.pre)) recTeam({ at, market: b.market, name: b.name, price: b.price, verdict: b.total >= need && !b.ai0 ? 'BUY' : b.total <= -needBase ? 'AVOID' : 'HOLD', conf: null, total: b.total, need, needBase, ...(b.market === topM ? { fb: fbOf(b.total) } : {}), src: 'TEAM', horizonH: this.horizonH(), ...(b.ai0 ? { ai0: 1 } : {}), ...(b.sv === 171 ? { sv: 171 } : {}), ...(Number.isFinite(b.t0) && b.t0 !== b.total ? { t0: b.t0 } : {}), ...(gzOn && SB.inGray(b.total, need) ? { gz: 1 } : {}), ...this.simUpTeam?.(snap, b.market), ...this.v175Team?.(snap, b.market), ...(b.parts ? { parts: b.parts } : {}), ...(Number.isFinite(b.knn) ? { knn: b.knn } : {}), ...(b.rk ? { rk: this.rkPlus(b, { ...b.rk, ...chaseRk(snap.picks.find(p => p.market === b.market)?.sf) }, snap, reOf) } : {}), ...(b.ti ? { ti: b.ti } : {}), ...(b.plan ? { ...b.plan, xr: null, ...(b.total >= need || (gzOpen && SB.inGray(b.total, need)) ? { xv: null } : {}) } : {}), ...ipOf(b) }); // 🔍 ip: 다인 감사 판정 · 📐 xv: 기준 넘은 후보 전부 매도 방식 계산 (⭐만 쓰던 것 → 모든 매수 자동 선택)
       // 직원 성적표용: 애널리스트별 방향 예측
       const price = m => res.board.find(b => b.market === m)?.price;
       for (const [src, rep] of [['TARO', res.analysts.t], ['DIANA', res.analysts.d], ['NOVA', res.analysts.n], ['LEVI', res.analysts.l], ['VIBE', res.analysts.v], ['TAPE', res.analysts.k], ['TARO_CODE', res.analysts.tc]])
@@ -1196,8 +1196,8 @@ export class Engine {
   planReMeet(res, out) {
     if (!isScalp(this.cfg) || this.cfg.reMeet === false || this.via === 'remeet' || !res?.board?.length) return;
     if (['buy', 'probe', 'timing'].includes(out)) return;
-    const b = res.board[0], need = needOf(res);
-    if (!(b.total >= need + J.STRONG.margin) || b.pre || !this.starOn()) return;
+    const b = res.board.find(x => !x.ai0) || res.board[0], need = needOf(res);
+    if (!(b.total >= need + J.STRONG.margin) || b.pre || b.ai0 || !this.starOn()) return;
     const r = [res, ...(res.others || [])].find(x => x?.market === b.market) || res;
     if (this.inspHeld(r)) return; // 🔍 다인이 승우 결재 전에 거른 코인 · 증명된 '안 사기'·'🪝 대기' 코인은 재회의 안 함 (예전: 승우 매수 → 거부권이라 재회의 없음 · 관망 → 재회의 → 둘 중 적은 쪽)
     const zen = r.zen?.verdict, ace = r.ace;
@@ -1435,10 +1435,11 @@ export class Engine {
     //  ⭐ 가산점이 꺼져 있으면(⭐ 점수대가 마이너스이거나 기준 근처보다 못함 · ⚙ 끔) ⭐도 절반 → 크기 차이 없음 (지금보다 커지는 일은 없음)
     //  대기 작전(⏱ 회의 중 올라 버려 기다린 재진입 · 눌림·돌파 작전)으로 살 때도 그 작전을 만든 회의 점수(meetTotal)로 똑같이
     const sb = res.board?.find(x => x.market === res.market) || (Number.isFinite(res.meetTotal) ? { total: res.meetTotal } : null);
+    let scoreCut = 1; // ✖ v175: 점수대 크기(⭐ 미만 ×0.5)로 줄인 몫만 조합 ×1.5 가 되돌릴 수 있음
     if (scalp && this.cfg.scoreSize !== false && !probe && !res.sizeX && sb && Number.isFinite(sb.total)) {
       const needS = needOf(res); // 📏 실제 기준 (🛑 브레이크 포함 · 작전은 만든 회의의 기준)
-      if (sb.total < needS + J.STRONG.margin) { mult *= SCORE_SIZE.below; multWhy.push(`회의 점수 ${sb.total}점이 ⭐ 기준(${+(needS + J.STRONG.margin).toFixed(2)}점) 미만 ×${SCORE_SIZE.below}`); }
-      else if (!this.starOn()) { mult *= SCORE_SIZE.below; multWhy.push(`⭐ 점수 ${sb.total}점이지만 ${this.cfg.strongBonus === false ? '⚙에서 가산점을 꺼서' : '⭐ 점수대 성적이 안 좋아 가산점 꺼짐 →'} 크기 차이 없이 ×${SCORE_SIZE.below}`); }
+      if (sb.total < needS + J.STRONG.margin) { mult *= SCORE_SIZE.below; scoreCut = SCORE_SIZE.below; multWhy.push(`회의 점수 ${sb.total}점이 ⭐ 기준(${+(needS + J.STRONG.margin).toFixed(2)}점) 미만 ×${SCORE_SIZE.below}`); }
+      else if (!this.starOn()) { mult *= SCORE_SIZE.below; scoreCut = SCORE_SIZE.below; multWhy.push(`⭐ 점수 ${sb.total}점이지만 ${this.cfg.strongBonus === false ? '⚙에서 가산점을 꺼서' : '⭐ 점수대 성적이 안 좋아 가산점 꺼짐 →'} 크기 차이 없이 ×${SCORE_SIZE.below}`); }
     }
     if (res.lr) { if (!(mult < m0)) { mult *= 0.5; multWhy.push('🎲 기준 바로 아래 · 손절 위험 낮은 후보 ×0.5'); } else multWhy.push('🎲 기준 바로 아래 · 손절 위험 낮은 후보 (×0.5는 위 점수별 크기에 이미 들어감)'); }
     // 🤝 직원 의견 일치도: 기록상 지는 일치도 구간이면 크기 절반
@@ -1464,7 +1465,9 @@ export class Engine {
       if (wp) { plan0 = res.plan; res.plan = wp.plan; this.ui.say('GUARD', `🔬 ${res.name}: 흔들림 손절이 잦아 손절을 -${wp.sp.toFixed(2)}% → -${wp.w.toFixed(2)}%로 한 칸 넓혀요 (부검 규칙).`); }
     }
     // ✖ v175 잘 맞는 조합 ×1.5 (증명 + ⚙ 자동 · 하루 3번 · 최종 배수 ≤ 1 → 한도 위로 안 키움)
-    const cx = scalp && !res.extra ? this.comboFor?.(res, sb, probe, scoutPos, (res.guard?.size_multiplier ?? 1) * (probe ? PROBE_MULT : 1) * mult) : null;
+    //  다른 위험 줄이기(승우·태오 크기 · 위험 크기 scalpMult · 🌫 · 🎲 · 🤝 · ⚠ 등)가 걸렸으면 ×1 (따로 증명된 줄이기를 조합이 되돌리지 않게) · 점수대 몫(scoreCut)만 되돌림
+    const riskShrink = (res.guard?.size_multiplier ?? 1) * (probe ? PROBE_MULT : 1) * (mult / scoreCut) < 1 - 1e-9;
+    const cx = scalp && !res.extra ? this.comboFor?.(res, sb, probe, scoutPos, scoreCut, riskShrink) : null;
     if (cx?.x > 1) { mult *= cx.x; multWhy.push(cx.why); } else if (cx?.why) this.log(cx.why, 'ACE');
     const szIn = { price, plan: res.plan, atrPct: scalp ? (res.pick.sf?.m5?.atrPct || res.pick.sim?.atr5 || 0.4) : res.pick.f.atrPct, cfg: this.cfg, equity: Math.min(this.equity(), this.cfg.capitalKRW * 2), cash, guardMult: res.guard.size_multiplier * (probe ? PROBE_MULT : 1) * mult, dayLossLeftKRW: lossLeft, scalp, held: scoutPos?.cost || 0 };
     const sz = sizePlan(szIn), sz0 = plan0 && !sz.reject ? sizePlan({ ...szIn, plan: plan0 }) : null; // 🔬 넓히기 전 손절·목표 (부검이 두 번 넓히지 않게)

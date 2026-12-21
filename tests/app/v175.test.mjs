@@ -156,11 +156,17 @@ test('📅 경제 일정: 30분 전 ~ 60분 뒤 새 매수 쉼 · 경계 · ⚙ 
   assert.equal(M.macroChip(e), '📅 FOMC 발표 전후 새 매수 쉼');
   assert.equal(V.macroChipText(cfg, e.at), '📅 FOMC 발표 전후 새 매수 쉼'); assert.equal(V.macroChipText(cfg, e.at + 2 * 3600e3), '');
   assert.equal(M.macroNext(cfg, e.at + 61 * 60e3), null);
-  // 기본 일정 (빈 칸): FOMC 는 한국 새벽 3시(미국 서머타임) · 4시 · CPI 는 밤 9시 30분 · 10시 30분 · 정책 결정 없는 10월 FOMC 와 12월 CPI 는 없음
+  // 기본 일정 (빈 칸): FOMC 는 한국 새벽 3시(미국 서머타임) · 4시 · CPI 는 밤 9시 30분 · 10시 30분 · 정책 결정 없는 10월 FOMC 는 없음 · 12월 FOMC 는 11/16~17 로 옮겨짐 · 12월 10일 CPI 있음
   const D = M.macroList({}), f = D.filter(x => x.name === 'FOMC'), c = D.filter(x => x.name === 'CPI');
-  assert.equal(f.length, 7); assert.equal(c.length, 11);
+  assert.equal(f.length, 7); assert.equal(c.length, 12);
   assert.ok(f.every(x => ['03:00', '04:00'].includes(x.src.slice(11)))); assert.ok(c.every(x => ['21:30', '22:30'].includes(x.src.slice(11))));
-  assert.ok(!D.some(x => x.src.startsWith('2027-10-2')), '10월 26~27일 회의는 결정 없음'); assert.ok(!D.some(x => x.src.startsWith('2027-12')));
+  assert.ok(!D.some(x => x.src.startsWith('2027-10-2')), '10월 26~27일 회의는 결정 없음'); assert.deepEqual(D.filter(x => x.src.startsWith('2027-12')).map(x => `${x.src} ${x.name}`), ['2027-12-10 22:30 CPI']);
+  // 일정이 곧 끝나면 경고 (30일 안 · 남은 일정 없음) · 끄면 경고 없음
+  assert.equal(M.macroStale({}, Date.parse('2027-06-01T00:00:00+09:00')), '');
+  assert.match(M.macroStale({}, Date.parse('2027-11-20T00:00:00+09:00')), /일정 업데이트 필요/);
+  assert.match(M.macroStale({}, Date.parse('2028-01-01T00:00:00+09:00')), /남은 일정 없음/);
+  assert.equal(M.macroStale({ macroOn: false }, Date.parse('2028-01-01T00:00:00+09:00')), '');
+  assert.match(V.v175Kit({}, 'macro', Date.parse('2028-01-01T00:00:00+09:00'))[0], /일정 업데이트 필요/);
   // 서머타임(3월 14일 ~ 11월 7일)과 맞는지
   const dst = s => { const d = s.slice(0, 10); return d >= '2027-03-14' && d < '2027-11-08'; };
   for (const x of f) assert.equal(x.src.slice(11), dst(x.src) || x.src.startsWith('2027-03-18') ? '03:00' : '04:00', x.src);
@@ -194,17 +200,18 @@ test('📅 엔진: 쉬는 창이면 새 매수 막고 칩 · 보유·매도는 b
 const feeRows = (d, lo, hi, v24 = 50, n = 4, seed = 1) => {
   const r = rng(seed), out = [];
   for (let i = 0; i < n; i++) {
-    out.push({ src: 'TEAM', at: at(d, 9 + i), market: `KRW-L${i}`, total: 1, need: 1, v24, tp: 0.32, rt: 0.2, xr: +(lo + gauss(r) * 0.3).toFixed(3) });
-    out.push({ src: 'TEAM', at: at(d, 9 + i), market: `KRW-H${i}`, total: 1, need: 1, v24, tp: 0.8, rt: 0.2, xr: +(hi + gauss(r) * 0.3).toFixed(3) });
+    out.push({ src: 'TEAM', at: at(d, 9 + i), market: `KRW-L${i}`, verdict: 'BUY', total: 1, need: 1, v24, tp: 0.32, rt: 0.2, xr: +(lo + gauss(r) * 0.3).toFixed(3) });
+    out.push({ src: 'TEAM', at: at(d, 9 + i), market: `KRW-H${i}`, verdict: 'BUY', total: 1, need: 1, v24, tp: 0.8, rt: 0.2, xr: +(hi + gauss(r) * 0.3).toFixed(3) });
   }
   return out;
 };
 test('💸 비용 문턱: 칸 (규모 · 남는 몫) · 0.1 아래 남는 몫은 칸 없음 · 규모 나누기', () => {
   assert.equal(F.tierOf(500), 'big'); assert.equal(F.tierOf(300), 'big'); assert.equal(F.tierOf(50), 'mid'); assert.equal(F.tierOf(29.9), 'small'); assert.equal(F.tierOf(null), null);
-  assert.deepEqual(F.flCells({ v24: 50, tp: 0.32, rt: 0.2 }), ['mid_b15', 'mid_a20', 'mid_a25', 'mid_a30', 'mid_a40'].map((x, i) => i === 0 ? x : x.replace('_a', '_b')));
-  assert.deepEqual(F.flCells({ v24: 50, tp: 0.8, rt: 0.2 }), ['mid_a15', 'mid_a20', 'mid_a25', 'mid_a30', 'mid_a40']);
-  assert.deepEqual(F.flCells({ v24: 50, tp: 0.25, rt: 0.2 }), [], '0.1 아래는 이미 막힘');
-  assert.deepEqual(F.flCells({ tp: 0.8, rt: 0.2 }), []);
+  assert.deepEqual(F.flCells({ verdict: 'BUY', v24: 50, tp: 0.32, rt: 0.2 }), ['mid_b15', 'mid_a20', 'mid_a25', 'mid_a30', 'mid_a40'].map((x, i) => i === 0 ? x : x.replace('_a', '_b')));
+  assert.deepEqual(F.flCells({ verdict: 'BUY', v24: 50, tp: 0.8, rt: 0.2 }), ['mid_a15', 'mid_a20', 'mid_a25', 'mid_a30', 'mid_a40']);
+  assert.deepEqual(F.flCells({ verdict: 'BUY', v24: 50, tp: 0.25, rt: 0.2 }), [], '0.1 아래는 이미 막힘');
+  assert.deepEqual(F.flCells({ verdict: 'BUY', tp: 0.8, rt: 0.2 }), []);
+  assert.deepEqual(F.flCells({ verdict: 'HOLD', v24: 50, tp: 0.8, rt: 0.2 }), [], '기준 아래(관망) 줄은 원래 안 사므로 증거에서 뺌');
 });
 
 test('💸 비용 문턱 학습: 증명 2번 연속이면 올림 · 내리지는 않음 (0.1 아래 절대 안 감) · 막은 칸이 새 날짜로 + 면 0.1 로 되돌림 · ⚙ 그림자는 0.1', () => {
@@ -319,9 +326,26 @@ test('🔟 회의 후보: 기본 10 · 예전 기본 3 인 설정만 한 번 10 
   ls.set('pt.settings', JSON.stringify({ ...JSON.parse(ls.get('pt.settings')), candidates: 3 })); S.cand10(L); assert.equal(JSON.parse(ls.get('pt.settings')).candidates, 3, '한 번만 (대표님이 다시 3 으로 고르면 둠)');
   ls.set('pt.settings', JSON.stringify({ candidates: 5 })); S.cand10(L); assert.equal(JSON.parse(ls.get('pt.settings')).candidates, 5);
   assert.match(read('app/index.html'), /name="candidates"[^>]*max="10"/);
-  // 예측 기록 몫: 코드 직원 240 · 전체 3600 (점수판 자리 1,200건↑)
-  const q = S.RETENTION.preds; assert.equal(q.max, 3600);
-  assert.ok(q.max - Object.values(q.bySrc).reduce((s, x) => s + x, 0) >= 1200);
+  // 예측 기록 몫: 코드 직원 240 · AI 밖 점수판 줄 800 · 전체 5000 (AI 본 점수판 자리 1,800건↑)
+  const q = S.RETENTION.preds; assert.equal(q.max, 5000); assert.equal(q.bySrc.TEAM0, 800);
+  assert.ok(q.max - Object.values(q.bySrc).reduce((s, x) => s + x, 0) >= 1800);
+  assert.match(q.why, /약 9일/); assert.doesNotMatch(q.why, /회의마다 약 18건/);
+});
+
+test('🔟 예측 기록 자리: 후보 10개 × 회의 하루 40번이어도 AI 본 점수판 줄은 9일↑ · AI 밖 줄은 3일↑ · 코드 직원은 몫만큼', () => {
+  const T0 = Date.parse('2026-12-01T00:00:00Z'), all = [];
+  for (let d = 0; d < 14; d++) for (let m = 0; m < 40; m++) {
+    const at = new Date(T0 + d * 86400e3 + m * 36 * 60e3).toISOString();
+    for (let r = 0; r < 10; r++) all.push({ src: 'TEAM', at, market: `KRW-C${r}`, ...(r >= 5 ? { ai0: 1 } : {}) });
+    for (const src of ['DIANA', 'TAPE', 'TARO_CODE', 'LEVI']) for (let r = 0; r < 10; r++) all.push({ src, at, market: `KRW-C${r}` });
+    for (const src of ['TARO', 'NOVA', 'VIBE']) for (let r = 0; r < 5; r++) all.push({ src, at, market: `KRW-C${r}` });
+    all.push({ src: 'ZEN', at }, { src: 'ACE', at });
+  }
+  const kept = S.capBySource(all, S.RETENTION.preds.bySrc, S.RETENTION.preds.max), days = rs => new Set(rs.map(p => p.at.slice(0, 10))).size;
+  const ai = kept.filter(p => p.src === 'TEAM' && !p.ai0), a0 = kept.filter(p => p.src === 'TEAM' && p.ai0);
+  assert.ok(ai.length / 200 >= 9, `AI 본 점수판 ${ai.length}줄 = ${ai.length / 200}일`); assert.ok(days(ai) >= 9, `${days(ai)}일`);
+  assert.ok(a0.length / 200 >= 3.9, `AI 밖 줄 ${a0.length}`); assert.equal(kept.filter(p => p.src === 'DIANA').length, 240);
+  assert.equal(S.srcKey({ src: 'TEAM', ai0: 1 }), 'TEAM0'); assert.equal(S.srcKey({ src: 'TEAM' }), 'TEAM');
 });
 
 const pick = (m, i) => ({ market: m, name: `코인${i}`, ticker: { price: 1000 + i, chg24h: 1, value24hKRW: 1e10 }, f: { atrPct: 1, trend1h: 'up', price: 1000 + i }, q: 0, sim: null, book: null });
@@ -357,14 +381,26 @@ test('🔟 AI 직원은 기준에 닿을 수 있는 후보만: 후보 10개여�
   assert.ok(a10.llm.calls.length <= a3.llm.calls.length * 1.2, `AI 부름 ${a3.llm.calls.length} → ${a10.llm.calls.length}`);
   assert.ok(a10.chars < a3.chars * 1.5, `AI 글 길이 ${a3.chars} → ${a10.chars} (3.3배 아님)`);
   for (const who of ['TARO', 'NOVA', 'VIBE']) if (a10.llm.users[who]) for (let i = 3; i < 10; i++) assert.ok(!a10.llm.users[who].includes(`KRW-P${i}`), `${who} 글에 못 닿는 후보 KRW-P${i}`);
-  assert.deepEqual(a10.r.board.map(b => b.market).sort(), ['KRW-P0', 'KRW-P1', 'KRW-P2']);
-  // 코드 점검이 없으면(⚙ preCheck 끔) 앞 5개만
+  // 코드 직원·점수판·기록은 10개 전부: AI 밖 7개는 ai0 · AI 칸 없음 (0점이 아니라 없음) · 토론·매수 안 함
+  assert.deepEqual(a10.r.board.map(b => b.market).sort(), Array.from({ length: 10 }, (_, i) => `KRW-P${i}`).sort());
+  assert.equal(a10.ctx.snap.picks.length, 10, '회의 후보 목록은 그대로 (엔진 기록·다음 회의 비교용)');
+  const cut = a10.r.board.filter(b => b.ai0);
+  assert.deepEqual(cut.map(b => b.market).sort(), Array.from({ length: 7 }, (_, i) => `KRW-P${i + 3}`).sort());
+  for (const b of cut) { for (const k of ['TARO', 'NOVA', 'VIBE']) assert.ok(!(k in b.parts), `${b.market} ${k} 없음`); assert.ok('TAPE' in b.parts && 'DIANA' in b.parts, '코드 직원 칸은 그대로'); }
+  for (const b of a10.r.board.filter(b => !b.ai0)) assert.ok('NOVA' in b.parts);
+  assert.match(String(a10.r.notes?.['KRW-P9'] || ''), /AI 직원 후보 밖/);
+  // 엔진: 점수판 기록(TEAM)은 ai0 줄도 남김 (BUY 판정은 아님) · 구조 매수 안 함
+  const eng = read('app/js/engine.js'), rsc = read('app/js/rescue.js');
+  assert.match(eng, /verdict: b\.total >= need && !b\.ai0 \? 'BUY'/); assert.match(eng, /\.\.\.\(b\.ai0 \? \{ ai0: 1 \} : \{\}\)/);
+  assert.match(rsc, /if \(x\.ai0\) return/);
+  // 코드 점검이 없으면(⚙ preCheck 끔) AI 직원은 앞 5개만 · 코드·점수판은 10개
   assert.equal(AI_PICKS, 5);
   const picks = Array.from({ length: 10 }, (_, i) => pick(`KRW-Z${i}`, i)), llm = fakeLLM(picks);
   const ctx = { cfg: { ...S.DEFAULT_SETTINGS, style: 'swing', codeCrew: false, relayUrl: '', maxReview: 1 }, snap: { picks, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0, window: '21:00', minutesLeft: 150, today: '2026-12-17', weights: {}, agentLessons: () => [], needConf: 65,
     newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }) };
-  await runResearch(llm, ctx, { say() {}, busy() {}, note() {}, recall: () => [] });
-  assert.equal(ctx.snap.picks.length, 5); assert.ok(!String(llm.users.TARO || '').includes('KRW-Z7'));
+  const rz = await runResearch(llm, ctx, { say() {}, busy() {}, note() {}, recall: () => [] });
+  assert.equal(ctx.snap.picks.length, 10); assert.ok(!String(llm.users.TARO || '').includes('KRW-Z7')); assert.ok(String(llm.users.TARO || '').includes('KRW-Z4'));
+  assert.equal(rz.board.length, 10); assert.equal(rz.board.filter(b => b.ai0).length, 5);
   // 💸 AI 하루 예산 3만 원 지킴은 그대로 (엔진 소스)
   assert.match(read('app/js/engine.js'), /aiBudget|budget/i);
 });

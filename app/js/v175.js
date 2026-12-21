@@ -27,12 +27,15 @@ const stOf = (s, mode) => (mode === 'off' ? '⚙ 끔 (예전대로)' : s?.on ? `
 
 // ── 엔진 ────────────────────────────────────────────────────────────────
 export const methods = {
-  // 🌏 1분마다 (pollAll 뒤): 바이낸스 전체 가격 한 번 · 빗썸은 받은 시세 그대로 (기다리지 않음)
+  // 🌏 pollAll 이 방금 성공한 뒤에만 (엔진 같은 자리): 바이낸스 전체 가격 한 번 · 빗썸은 받은 시세 그대로 (기다리지 않음)
+  //  빗썸 시세가 15초보다 묵었으면 안 함 (바이낸스와 시각이 어긋나 '바이낸스 먼저'처럼 보이는 착시) · 기록 시각 = 빗썸 시세 시각
+  //  이번 1분 거래대금(acc)이 안 바뀐 코인 = 체결 없음 → 급등·늦음 표시 안 함
   kimpPollTick(now = Date.now()) {
     try {
       if (K.kpMode(this.cfg) === 'off') return;
-      const last = this.polls?.at(-1), px = last?.px; if (!px || !(now - last.at <= 2 * 60e3)) return; // 빗썸 1분 시세가 2분보다 오래되면 계산 안 함 (짝이 안 맞음)
-      K.kimpPoll(px, o => bnAll(o), now).catch(() => {});
+      const last = this.polls?.at(-1), prev = this.polls?.at(-2), px = last?.px; if (!px || !(now - last.at >= 0 && now - last.at <= K.KP.pxAgeMs)) return;
+      const quiet = prev?.acc && last.acc ? Object.fromEntries(Object.keys(px).filter(m => prev.acc[m] != null && last.acc[m] === prev.acc[m]).map(m => [m, 1])) : null;
+      K.kimpPoll(px, o => bnAll(o), now, last.at, quiet).catch(() => {});
     } catch { /* 김프는 매매와 무관 */ }
   },
   // 10분마다: 🌏 김프 증명 · 💸 비용 문턱 · ✖ 조합 → 바뀌면 한 줄 (⚙ 그림자면 기록 줄만)
@@ -73,10 +76,12 @@ export const methods = {
   macroBlock(now = Date.now()) { try { this.macroHit = M.macroNow(this.cfg, now); return this.macroHit ? M.macroWhy(this.macroHit) : ''; } catch { this.macroHit = null; return ''; } },
   // 📅 쉬는 동안 15분에 한 번: 회의라면 올라갔을 1등을 '샀다면' 유령으로 (시세만 · AI 0원)
   async macroSkip(ph, e = this.macroHit, now = Date.now()) {
-    if (!e || this.cfg.mode === 'hand' || this.busy || now - (this.macroAt || 0) < M.MACRO.ghostEveryMin * 60e3) return null;
+    if (!e || this.down || this.cfg.mode === 'hand' || this.busy || now - (this.macroAt || 0) < M.MACRO.ghostEveryMin * 60e3) return null;
     this.macroAt = now; this.busy = true;
     try {
-      const snap = await snapshot(this.api, this.cfg, () => {}, { minutesLeft: ph.minutesLeft, hourValue: this.hourValues?.() || null, focus: [], wide: this.v175Wide?.(now) });
+      // 정기 분석과 같은 코인 범위 (🤖 오토 모드 고른 코인) · ghost: 🎲 시완 추천 기억(riMemo)·새 장면 기록·🔭 요청 수 기록은 안 건드림
+      const scanCfg = this.autoOn && this.st.auto?.coins?.length ? { ...this.cfg, favorites: this.st.auto.coins, coinMode: 'only' } : this.cfg;
+      const snap = await snapshot(this.api, scanCfg, () => {}, { minutesLeft: ph.minutesLeft, hourValue: this.hourValues?.() || null, focus: [], wide: this.v175Wide?.(now), ghost: true });
       const top = (snap.picks || []).find(p => !this.st.positions.some(x => x.market === p.market)) || null;
       return top ? M.macroGhost(this.ghostOf(top), e, now) : null;
     } catch { return null; } finally { this.busy = false; }
@@ -84,10 +89,11 @@ export const methods = {
   // 💸 매수 직전 비용 문턱 (거래 규모별 · ⚙ 자동일 때만 배운 값)
   feeMinFor(pick) { try { return F.feeMin(this.cfg, pick?.ticker?.value24hKRW); } catch { return F.FL.base; } },
   // ✖ 매수 직전 조합 크기 배수
-  comboFor(res, sb, probe, held, baseG) {
+  //  baseG = 점수대 크기 몫(scoreCut) · risk = 다른 위험 줄이기가 걸림 (그땐 ×1)
+  comboFor(res, sb, probe, held, baseG, risk = false) {
     try {
       const needBase = fin(res?.needBase) ? res.needBase : null;
-      return C.comboX(this.cfg, { regime: res?.regime, total: sb?.total, needBase, baseG, probe: !!probe, held: !!held, nToday: C.todayX(jTrades(), this.st.positions) });
+      return C.comboX(this.cfg, { regime: res?.regime, total: sb?.total, needBase, baseG, probe: !!probe, held: !!held, risk: !!risk, nToday: C.todayX(jTrades(), this.st.positions) });
     } catch { return null; }
   },
 };
@@ -111,13 +117,14 @@ export function v175Card(cfg = {}, list = preds(), trades = jTrades(), now = Dat
   try {
     const on = M.macroOn(cfg), e = M.macroNow(cfg, now), nx = M.macroNext(cfg, now), ms = M.macroStats(M.macroGhosts());
     const fmt = x => `${esc(x.src)} ${esc(x.name)}`;
-    parts.push(`<h3>📅 큰 경제 일정 쉬기 (⚙ ${on ? '켬' : '끔'})</h3><p class="note">${e ? `<b>지금 쉬는 중: ${fmt(e)}</b> (새 매수만 쉼 · 보유 · 손절 · 매도 · 알림은 그대로)` : nx ? `다음: ${fmt(nx)} (${M.MACRO.before}분 전부터 ${M.MACRO.after}분 뒤까지 새 매수 쉼)` : '남은 일정 없음 (⚙에서 더하기)'}<br>쉬는 동안 '샀다면' 👻 ${ms.n}번 · 채점 ${ms.scored}번${ms.scored ? ` · 평균 ${pct(ms.avg)} · 이긴 비율 ${ms.win}%  → ${ms.avg < 0 ? '쉰 게 돈을 아꼈어요' : '쉬어서 놓친 몫이 있어요'}` : ''}${Object.keys(ms.by).length ? `<br>${Object.entries(ms.by).map(([k, v]) => `${esc(k)} ${v.n}번 ${pct(v.avg)}`).join(' · ')}` : ''}</p>`);
+    const sw = M.macroStale(cfg, now);
+    parts.push(`<h3>📅 큰 경제 일정 쉬기 (⚙ ${on ? '켬' : '끔'})</h3><p class="note">${sw ? `<b>${esc(sw)}</b> (⚙ 일정 칸) · FOMC 날짜는 연준이 바로 앞 회의에서 확정할 때까지 잠정<br>` : ''}${e ? `<b>지금 쉬는 중: ${fmt(e)}</b> (새 매수만 쉼 · 보유 · 손절 · 매도 · 알림은 그대로)` : nx ? `다음: ${fmt(nx)} (${M.MACRO.before}분 전부터 ${M.MACRO.after}분 뒤까지 새 매수 쉼)` : '남은 일정 없음 (⚙에서 더하기)'}<br>쉬는 동안 '샀다면' 👻 ${ms.n}번 · 채점 ${ms.scored}번${ms.scored ? ` · 평균 ${pct(ms.avg)} · 이긴 비율 ${ms.win}%  → ${ms.avg < 0 ? '쉰 게 돈을 아꼈어요' : '쉬어서 놓친 몫이 있어요'}` : ''}${Object.keys(ms.by).length ? `<br>${Object.entries(ms.by).map(([k, v]) => `${esc(k)} ${v.n}번 ${pct(v.avg)}`).join(' · ')}` : ''}</p>`);
   } catch (e) { parts.push(`<p class="empty">📅 경제 일정 카드를 못 그렸어요: ${esc(e.message)}</p>`); }
   // 💸 비용 문턱
   try {
     const fm = F.flMode(cfg), st = F.flState(), D = liveRows(list, st.days, st.last, now, F.flCells);
     const rows = F.TIERS.map(T => {
-      const th = +st.t?.[T]?.th || F.FL.base, tt = F.tierTest(D, T);
+      const th = +st.t?.[T]?.th || F.FL.base, tt = F.tierTest(D, T, st.t?.[T]?.back || null);
       const b = tt.rows.find(r => r.th === (tt.th ?? F.FL.ths[1])) || tt.rows[1];
       return `<tr><td>${esc(F.TIER_KO[T])}</td><td><b>${th}%</b>${fm !== 'auto' && th > F.FL.base ? ' (그림자)' : ''}</td><td>${b ? `0.1~${b.th}%: ${N(b.B.n)}묶음 · ${N(b.B.B)}일 · ${pct(b.B.mean)}` : '—'}</td><td>${b ? `${b.th}%↑: ${pct(b.A.mean)}` : '—'}</td></tr>`;
     }).join('');
@@ -142,7 +149,7 @@ export function v175Card(cfg = {}, list = preds(), trades = jTrades(), now = Dat
 export function v175Kit(cfg = {}, which, now = Date.now()) {
   try {
     if (which === 'kimp') { const m = K.kpMode(cfg); if (m === 'off') return ['⚙ 끔', '']; const st = K.kpState(), mk = K.premMarket(now); return [st.pen?.on || st.bon?.on ? `✓ ${[st.pen?.on && '벌점', st.bon?.on && '가점'].filter(Boolean).join('·')} 켜짐${m === 'shadow' ? ' (그림자)' : ''}` : '모으는 중 (증명 전)', mk ? `가운데 김프 ${sgn(mk.med)}% · 급등 ${mk.spike.length} · 늦음 ${mk.lag.length}` : '김프 기록 없음']; }
-    if (which === 'macro') { if (!M.macroOn(cfg)) return ['⚙ 끔', '']; const e = M.macroNow(cfg, now), nx = M.macroNext(cfg, now), ms = M.macroStats(M.macroGhosts()); return [e ? `📅 쉬는 중 (${e.name})` : '✓ 켬', `${nx ? `다음 ${nx.src} ${nx.name}` : '남은 일정 없음'} · 👻 ${ms.scored}건${ms.scored ? ` ${pct(ms.avg)}` : ''}`]; }
+    if (which === 'macro') { if (!M.macroOn(cfg)) return ['⚙ 끔', '']; const e = M.macroNow(cfg, now), nx = M.macroNext(cfg, now), ms = M.macroStats(M.macroGhosts()); const sw = M.macroStale(cfg, now); return [e ? `📅 쉬는 중 (${e.name})` : sw ? '⚠ 일정 업데이트 필요' : '✓ 켬', `${sw ? `${sw} · ` : ''}${nx ? `다음 ${nx.src} ${nx.name}` : '남은 일정 없음'} · 👻 ${ms.scored}건${ms.scored ? ` ${pct(ms.avg)}` : ''}`]; }
     if (which === 'feelearn') { const m = F.flMode(cfg); if (m === 'off') return ['⚙ 끔', '0.1% 그대로']; const st = F.flState(); return [F.TIERS.some(T => +st.t?.[T]?.th > F.FL.base) ? `✓ 올림${m === 'shadow' ? ' (그림자)' : ''}` : '0.1% (증명 전)', F.TIERS.map(T => `${F.TIER_KO[T].split(' ')[0]} ${+st.t?.[T]?.th || F.FL.base}%`).join(' · ')]; }
     if (which === 'wide') { const w = wideLog.at(-1); return [wideOn(cfg) ? '✓ 켬' : '⚙ 끔', w ? `전체 ${w.all}개 → 깊게 ${w.deep}개 · 빗썸 요청 ${w.n}번` : '스캔 전']; }
     if (which === 'combo') { const m = C.cbMode(cfg); if (m === 'off') return ['⚙ 끔', '×1 그대로']; const st = C.cbState(), on = C.COMBOS.filter(k => st.c?.[k]?.on); return [on.length ? `✓ ×1.5 ${on.length}개${m === 'shadow' ? ' (그림자)' : ''}` : '모으는 중 (증명 전)', on.length ? on.map(C.comboKo).join(' · ') : `${C.CB.minDays}일 · ${C.CB.minN}묶음 필요`]; }
@@ -157,6 +164,7 @@ export function v175FormLoad(f, c) {
     for (const k of MODES3) if (f.elements[k]) f.elements[k].value = ['auto', 'shadow', 'off'].includes(c[k]) ? c[k] : 'auto';
     if (f.elements.macroOn) f.elements.macroOn.value = String(c.macroOn !== false);
     if (f.elements.macroList) f.elements.macroList.value = typeof c.macroList === 'string' && c.macroList.trim() ? c.macroList : M.MACRO_2027;
+    { const w = f.querySelector?.('#macroWarn'); if (w) w.textContent = M.macroStale(c); } // 📅 일정이 곧 끝나면 ⚙에 경고
     if (f.elements.wideScan) f.elements.wideScan.value = String(c.wideScan !== false);
     if (f.elements.wideMinEok) f.elements.wideMinEok.value = String(wideMin(c) / 1e8);
   } catch { /* 예전 칸 그대로 */ }

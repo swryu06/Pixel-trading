@@ -189,7 +189,7 @@ export const methods = {
         let r = row;
         try {
           const rs = rescueRow(row, st);
-          if (rs) { r = { ...row, rs: rsSlim(rs) }; got.rows.push({ m: row.market, rs, ip: row.ip || null, sp: row.sp, tp: row.tp, total: row.total, need: nbOf(row), ...(fin(row.t0) ? { t0: row.t0 } : {}), ...(row.gz ? { gz: 1 } : {}), ...(met.has(row.market) ? { met: 1 } : {}), ...(gOpen ? { go: 1 } : {}), ...(lrOf(row) ? { lr: 1 } : {}) }); } // 📏 문턱 = 기본 문턱
+          if (rs) { r = { ...row, rs: rsSlim(rs) }; got.rows.push({ m: row.market, rs, ip: row.ip || null, sp: row.sp, tp: row.tp, total: row.total, need: nbOf(row), ...(fin(row.t0) ? { t0: row.t0 } : {}), ...(row.gz ? { gz: 1 } : {}), ...(met.has(row.market) ? { met: 1 } : {}), ...(gOpen ? { go: 1 } : {}), ...(lrOf(row) ? { lr: 1 } : {}), ...(row.ai0 ? { ai0: 1 } : {}) }); } // 📏 문턱 = 기본 문턱
         } catch { r = row; }
         recordPrediction(r);
       };
@@ -209,6 +209,7 @@ export const methods = {
     if (x.met) return '이번 회의가 이미 판단함';
     if (x.gz && x.go) return '🌫 열린 회색 구간 후보 (회의 몫)';
     if (x.lr) return '🎲 손절 위험 낮은 후보 (회의 몫)';
+    if (x.ai0) return '🔟 AI 직원이 안 본 후보 (코드 점수만)';
     if (!(x.sp > 0 && x.tp > 0)) return '손절·목표 없음';
     if (isStable(x.m)) return '스테이블 코인';
     if (this.st.pending) return '다른 결재·매수 대기 중';

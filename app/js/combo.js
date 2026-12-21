@@ -71,14 +71,16 @@ export const todayX = (trades, positions, now = Date.now()) => {
   return (trades || []).filter(x => x?.cbx && t(x) === d).length + (positions || []).filter(x => x?.cbx && kstDay(x.openedAt || 0) === d).length;
 };
 // 매수 직전 (엔진): 이 후보 크기 배수 → { key, x(실제 곱할 값), shadow, why } | null
-//  baseG: 지금까지 곱한 크기 배수 (승우·태오 guard × 엔진 mult) → 최종 ≤ max(baseG, 1) (한도 위로는 안 키움)
-export function comboX(cfg, { regime, total, needBase, baseG = 1, probe = false, held = false, nToday = 0 } = {}, st = cbState()) {
+//  baseG: 점수대 크기(⭐ 미만 ×0.5)로 줄인 몫만 (엔진 scoreCut) → ×x ≤ 1/baseG (점수대 몫만 되돌림 · 한도 위로는 안 키움)
+//  risk: 다른 위험 줄이기(⚠ 산 직후 손절 · 🤝 일치도 · 위험 크기 · 승우·태오 크기 등)가 걸림 → ×1 (따로 증명된 줄이기를 되돌리지 않음)
+export function comboX(cfg, { regime, total, needBase, baseG = 1, probe = false, held = false, risk = false, nToday = 0 } = {}, st = cbState()) {
   const mode = cbMode(cfg); if (mode === 'off') return null;
   const key = comboOf(regime, total, needBase); if (!key) return null;
   const on = st?.c?.[key]?.on === true;
   if (!on) return { key, x: 1, shadow: false };
   if (mode !== 'auto') return { key, x: 1, shadow: true, why: `✖ ${comboKo(key)} 조합 ×${CB.x} (⚙ 그림자: 실제론 ×1)` };
   if (probe || held) return { key, x: 1, shadow: true, why: `✖ ${comboKo(key)} 조합이지만 ${probe ? '맛보기' : '추가 매수'}라 ×1` };
+  if (risk) return { key, x: 1, shadow: true, why: `✖ ${comboKo(key)} 조합이지만 다른 위험 줄이기가 걸려 ×1` };
   if (nToday >= CB.perDay) return { key, x: 1, shadow: true, why: `✖ ${comboKo(key)} 조합이지만 오늘 ×${CB.x} ${CB.perDay}번을 다 써서 ×1` };
   const x = Math.floor(Math.max(1, Math.min(CB.x, 1 / Math.max(baseG, 1e-6))) * 1000) / 1000; // 내림 (반올림으로 한도 위로 안 가게)
   if (!(x > 1)) return { key, x: 1, shadow: true, why: `✖ ${comboKo(key)} 조합이지만 크기가 이미 한도라 ×1` };

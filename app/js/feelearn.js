@@ -18,14 +18,16 @@ const rnd = (v, d) => (+(+v).toFixed(d)) || 0;
 export const FL = { base: 0.1, ths: [0.15, 0.2, 0.25, 0.3, 0.4], minDays: 8, minN: 20, looks: 2, big: 300, mid: 30 };
 const FL_THS_N = FL.ths.length;
 export const FL_KEY = 'feeLearn175';
+export const FL_CV = 2; // 칸 규칙 버전 (2: BUY 줄만)
 export const FL_MODES = ['auto', 'shadow', 'off'];
 export const flMode = cfg => (FL_MODES.includes(cfg?.feeLearn) ? cfg.feeLearn : 'auto');
 export const TIERS = ['big', 'mid', 'small'];
 export const TIER_KO = { big: `대형 (하루 ${FL.big}억↑)`, mid: `중형 (${FL.mid}~${FL.big}억)`, small: `소형 (${FL.mid}억 미만)` };
 export const tierOf = v24 => (!fin(+v24) || v24 == null ? null : +v24 >= FL.big ? 'big' : +v24 >= FL.mid ? 'mid' : 'small');
 const k100 = th => Math.round(th * 100);
-// 점수판 줄 → 칸
+// 점수판 줄 → 칸 · 살 수 있었던 줄(기준을 넘은 BUY 줄)만 (기준 아래 관망·회피 줄은 원래 안 사므로 문턱 증거에서 뺌 → 낮은 점수 줄의 손해로 문턱이 오르지 않게)
 export function flCells(p) {
+  if (p?.verdict !== 'BUY') return [];
   const T = tierOf(p?.v24), tp = +p?.tp, rt = +p?.rt;
   if (!T || !fin(tp) || !fin(rt) || p?.tp == null || p?.rt == null) return [];
   const net = tp - rt;
@@ -51,7 +53,9 @@ export const flState = () => { try { const s = load(FL_KEY, null); return s && t
 // 하루 한 번 (새로 닫힌 날이 있을 때만) → 바뀐 것 [{ tier, from, to, kind }]
 export function flTick(cfg, list, now = Date.now()) {
   const mode = flMode(cfg); if (mode === 'off') return { changes: [], st: flState() };
-  const st = flState(), R = rollRows(list, st.days, st.last, now, flCells), changes = [];
+  const st = flState();
+  if (st.cv !== FL_CV) { st.days = []; st.last = null; st.seen = null; st.cv = FL_CV; } // 칸 규칙이 바뀌면 하루 요약을 다시 만듦 (문턱은 그대로)
+  const R = rollRows(list, st.days, st.last, now, flCells), changes = [];
   st.days = R.days; st.last = R.last;
   const ld = R.days.at(-1)?.d;
   st.t ||= {};
@@ -59,7 +63,7 @@ export function flTick(cfg, list, now = Date.now()) {
     st.seen = ld;
     for (const T of TIERS) {
       const s = { th: FL.base, up: 0, cand: null, dn: 0, from: null, ...(st.t[T] || {}) };
-      const all = tierTest(R.days, T, null);
+      const all = tierTest(R.days, T, s.back || null); // 되돌린 뒤엔 그 뒤 새 날짜만 (예전 손해 날짜로 바로 다시 올리지 않게)
       s.chk = { day: kstDay(now), th: all.th };
       // 올리기: 지금보다 높은 문턱이 증명 · 같은 문턱(또는 더 높은)으로 2번 연속
       if (all.th != null && all.th > s.th + 1e-9) { s.up = s.cand != null && all.th >= s.cand - 1e-9 ? s.up + 1 : 1; s.cand = s.up > 1 ? Math.min(s.cand, all.th) : all.th; }
@@ -70,7 +74,7 @@ export function flTick(cfg, list, now = Date.now()) {
         const B = poolC(R.days.filter(x => !s.from || x.d > s.from).slice(-20), [`${T}_b${k100(s.th)}`]), enough = B.B >= FL.minDays && B.n >= FL.minN;
         s.dn = enough && B.mean > 0 ? s.dn + 1 : 0;
         s.chk.back = { B: B.B, n: B.n, m: B.mean };
-        if (s.dn >= FL.looks) { changes.push({ tier: T, from: s.th, to: FL.base, kind: 'back' }); s.th = FL.base; s.dn = 0; s.from = ld; }
+        if (s.dn >= FL.looks) { changes.push({ tier: T, from: s.th, to: FL.base, kind: 'back' }); s.th = FL.base; s.dn = 0; s.from = ld; s.back = ld; s.up = 0; s.cand = null; }
       }
       st.t[T] = s;
     }

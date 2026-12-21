@@ -113,7 +113,7 @@ test('🎯 엔진 급등 기록 (1분 시세마다 한 번 · 요청 0): 박스 
   assert.equal(surgeLog().length, 160); assert.equal(surgeLog()[0].m, 'KRW-X0');
   // tick 이 pollAll 바로 뒤에 부름
   const src = readFileSync(new URL('../../app/js/engine.js', import.meta.url), 'utf8');
-  assert.match(src, /await this\.pollAll\(\)\.catch\(\(\) => \{\}\); this\.surgeWatch\(\); \}/);
+  assert.match(src, /const pn = await this\.pollAll\(\)\.catch\(\(\) => 0\); this\.surgeWatch\(\); if \(pn > 0\) this\.kimpPollTick\?\.\(\); \}/); // 🌏 v175 김프는 빗썸 시세를 방금 받았을 때만
   reset();
 });
 

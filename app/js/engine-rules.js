@@ -122,11 +122,13 @@ export const EXIT_LABEL = { stop: '손절', target: '익절', partial: '절반 �
 
 // 지난 회의 뒤로 바뀐 게 없나: 같은 후보, 가격이 각각 max(0.5%, ATR 절반) 안, 사지 않기로 했던 회의, 분석 간격 3번 안
 //  VETO(후보가 다 회의 전 코드 점검에 걸림)는 아님: BTC·체결·호가처럼 몇 분이면 풀리는 조건이라 매번 다시 봄 (AI 0원)
-export function unchanged(prev, snap, everyMin, now = Date.now()) {
+//  🔟 v175 후보 10개: 앞 UNCH_TOP(3)개(예전 기본 후보 수)만 비교 · 뒤쪽 후보 순서가 섞여도 같은 회의로 봄 (앞 3개가 같은 코인·같은 가격일 때만)
+export const UNCH_TOP = 3;
+export function unchanged(prev, snap, everyMin, now = Date.now(), top = UNCH_TOP) {
   if (!prev || prev.decision === 'BUY' || prev.decision === 'VETO' || !snap.picks?.length || now - prev.at > 3 * everyMin * 60e3) return false;
-  const was = new Map(prev.picks.map(p => [p.m, p]));
-  if (snap.picks.length !== prev.picks.length || snap.picks.some(p => !was.has(p.market))) return false;
-  return snap.picks.every(p => { const w = was.get(p.market); return Math.abs(p.ticker.price / w.px - 1) * 100 < Math.max(0.5, (p.f?.atrPct || w.atr || 1) / 2); });
+  const a = snap.picks.slice(0, top), b = (prev.picks || []).slice(0, top), was = new Map(b.map(p => [p.m, p]));
+  if (a.length !== b.length || a.some(p => !was.has(p.market))) return false;
+  return a.every(p => { const w = was.get(p.market); return Math.abs(p.ticker.price / w.px - 1) * 100 < Math.max(0.5, (p.f?.atrPct || w.atr || 1) / 2); });
 }
 
 // ✂ 고득점 나눠 사기: 먼저 70%, afterMin 분 뒤 산 가격 위면 나머지

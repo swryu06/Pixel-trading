@@ -12,7 +12,7 @@ import { rollRows, liveRows, poolC, pairOf, barCrit, leverStep, kstDay, pk } fro
 
 const fin = Number.isFinite;
 const rnd = (v, d) => (+(+v).toFixed(d)) || 0;
-export const KP = { everyMs: 60e3, keepMin: 75, tolMin: 3, sane: 15, spike: 1.0, lagBn: 0.5, lagGap: 0.4, coolMs: 5 * 60e3, minCoins: 8, sample: 4, minDays: 8, minN: 20, pairMin: 4 };
+export const KP = { everyMs: 60e3, keepMin: 75, tolMin: 3, sane: 15, spike: 1.0, lagBn: 0.5, lagGap: 0.4, coolMs: 5 * 60e3, pxAgeMs: 15e3, frozenMin: 15, frozenN: 8, minCoins: 8, sample: 4, minDays: 8, minN: 20, pairMin: 4 };
 export const KP_KEY = 'kimp175';
 export const KP_MODES = ['auto', 'shadow', 'off'];
 export const kpMode = cfg => (KP_MODES.includes(cfg?.kimpLever) ? cfg.kimpLever : 'auto');
@@ -25,7 +25,8 @@ export function premiumPct(krw, usd, usdtKRW) {
 export const median = a => { const b = (a || []).filter(fin).slice().sort((x, y) => x - y), n = b.length; return n ? (n % 2 ? b[(n - 1) / 2] : (b[n / 2 - 1] + b[n / 2]) / 2) : null; };
 // 한 순간: px {KRW-XXX: 원} · bn {XXX: 달러} → { at, usdt, p: {코인: 김프%}, med, bn: {코인: 달러} } (코인 minCoins 개 안 되면 null)
 //  김프 ±sane% 밖은 뺌 (이름만 같은 다른 코인일 수 있음)
-export function premSnap(px, bn, at = Date.now()) {
+//  quiet: 이번 1분에 빗썸 체결이 없던 코인 {KRW-XXX: 1} (마지막 체결 가격이 몇 분 묵었을 수 있음 → 급등·늦음 표시 안 함)
+export function premSnap(px, bn, at = Date.now(), quiet = null) {
   const usdt = +px?.['KRW-USDT'];
   if (!(usdt > 0)) return null;
   const p = {}, b = {};
@@ -38,7 +39,8 @@ export function premSnap(px, bn, at = Date.now()) {
   }
   const vs = Object.values(p);
   if (vs.length < KP.minCoins) return null;
-  return { at, usdt, p, med: rnd(median(vs), 3), bn: b };
+  const q = quiet ? Object.fromEntries(Object.keys(p).filter(m => quiet[m]).map(m => [m, 1])) : {};
+  return { at, usdt, p, med: rnd(median(vs), 3), bn: b, ...(Object.keys(q).length ? { q } : {}) };
 }
 let H = [];
 export const _resetKimp = () => { H = []; kpInfo.at = 0; kpInfo.ok = 0; kpInfo.fail = 0; kpInfo.until = 0; kpInfo.err = ''; kpInfo.n = 0; };
@@ -51,18 +53,27 @@ export function kimpPush(s, keepMin = KP.keepMin) {
 export const kimpHist = () => H;
 const near = (hs, t) => { let best = null; for (const x of hs) { const d = Math.abs(x.at - t); if (d <= KP.tolMin * 60e3 && (!best || d < Math.abs(best.at - t))) best = x; } return best; };
 // 코인 하나 숫자 → { p, pm, d15, d60, dm15, dm60, bn15, f } (지금 기록 없으면 null) · f: 1 김프 급등 · −1 바이낸스 먼저·빗썸 늦음 · 0 둘 다 아님
+// 바이낸스 가격이 15분 넘게 한 번도 안 바뀜 → 거래 멈춤(BREAK)·상장 폐지된 짝의 얼어붙은 가격일 수 있음 → 김프 숫자 안 씀
+export function bnFrozen(market, hs = H) {
+  const cur = hs.at(-1); if (!cur || !(cur.bn?.[market] > 0)) return false;
+  const win = hs.filter(x => cur.at - x.at <= KP.frozenMin * 60e3 + 30e3 && x.bn?.[market] > 0);
+  return win.length >= KP.frozenN && cur.at - win[0].at >= (KP.frozenMin - 1) * 60e3 && win.every(x => x.bn[market] === cur.bn[market]);
+}
 export function premFeat(market, now = Date.now(), hs = H) {
   const cur = hs.at(-1);
   if (!cur || now - cur.at > 5 * 60e3 || !fin(cur.p[market])) return null;
+  if (bnFrozen(market, hs)) return null;
   const a15 = near(hs, cur.at - 15 * 60e3), a60 = near(hs, cur.at - 60 * 60e3);
   const p = cur.p[market], pm = rnd(p - cur.med, 3);
   const ch = a => (a && fin(a.p[market]) ? { d: rnd(p - a.p[market], 3), dm: rnd(pm - (a.p[market] - a.med), 3) } : null);
   const c15 = ch(a15), c60 = ch(a60);
   const bn15 = a15 && a15.bn[market] > 0 && cur.bn[market] > 0 ? rnd((cur.bn[market] / a15.bn[market] - 1) * 100, 3) : null;
   let f = 0;
-  if (c15 && c15.dm >= KP.spike) f = 1;
+  const qt = !!(cur.q?.[market] || a15?.q?.[market]); // 빗썸 체결이 없던 1분 (묵은 가격) → 급등·늦음 표시 안 함
+  if (qt) f = 0;
+  else if (c15 && c15.dm >= KP.spike) f = 1;
   else if (c15 && fin(bn15) && bn15 >= KP.lagBn && c15.dm <= -KP.lagGap) f = -1;
-  return { p, pm, d15: c15?.d ?? null, d60: c60?.d ?? null, dm15: c15?.dm ?? null, dm60: c60?.dm ?? null, bn15, f, ...(c15 ? {} : { warm: 1 }) };
+  return { p, pm, d15: c15?.d ?? null, d60: c60?.d ?? null, dm15: c15?.dm ?? null, dm60: c60?.dm ?? null, bn15, f, ...(c15 ? {} : { warm: 1 }), ...(qt ? { qt: 1 } : {}) };
 }
 // 시장 전체 (카드용): 가운데 값 · 15분 변화 · 급등/늦음 코인 수
 export function premMarket(now = Date.now(), hs = H) {
@@ -72,12 +83,13 @@ export function premMarket(now = Date.now(), hs = H) {
     top: fs.sort((a, b) => (b[1].pm ?? 0) - (a[1].pm ?? 0)) };
 }
 // 1분마다 (엔진): 지금 빗썸 가격(px) + 바이낸스 전체 가격 → 기록 · 실패하면 KP.coolMs 쉼 → 받은 코인 수
-export async function kimpPoll(px, fetchAll, now = Date.now()) {
+//  at: 빗썸 시세를 받은 때 (기록 시각 = 빗썸 시각 · 바이낸스는 그 직후 받음) · quiet: 체결 없던 코인
+export async function kimpPoll(px, fetchAll, now = Date.now(), at = now, quiet = null) {
   if (now < kpInfo.until || now - kpInfo.at < KP.everyMs - 2e3) return 0;
   kpInfo.at = now;
   try {
     const bn = await fetchAll({ now });
-    const s = premSnap(px, bn, now);
+    const s = premSnap(px, bn, at, quiet);
     if (!s) throw new Error('김프를 계산할 코인이 모자람');
     kimpPush(s); kpInfo.ok = now; kpInfo.n = Object.keys(s.p).length;
     return kpInfo.n;

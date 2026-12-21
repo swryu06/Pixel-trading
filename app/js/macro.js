@@ -8,7 +8,8 @@ import { addGhost, ghosts } from './autopsy.js';
 const fin = Number.isFinite;
 export const MACRO = { before: 30, after: 60, ghostEveryMin: 15, key: 'macroGhost' };
 // FOMC: 미국 동부 오후 2시 발표 (둘째 날) → 한국 다음 날 새벽 3시(서머타임) · 4시(그 외). 10월 26~27일은 정책 결정 없는 회의라 뺌. 모든 날은 연준이 '잠정'이라고 함.
-// CPI: 미국 동부 오전 8시 30분 → 한국 밤 9시 30분(서머타임) · 10시 30분(그 외). 12월 발표일은 공식 일정에서 확인 못 해 뺌.
+// CPI: 미국 동부 오전 8시 30분 → 한국 밤 9시 30분(서머타임) · 10시 30분(그 외). 12월 10일(11월 CPI)은 BLS 2027 일정에서 확인.
+// 12월 FOMC는 연준이 11/16~17로 옮김 (11/18 새벽 4시에 들어 있음)
 export const MACRO_2027 = [
   '2027-01-13 22:30 CPI', '2027-01-28 04:00 FOMC',
   '2027-02-11 22:30 CPI',
@@ -21,6 +22,7 @@ export const MACRO_2027 = [
   '2027-09-14 21:30 CPI', '2027-09-16 03:00 FOMC',
   '2027-10-14 21:30 CPI',
   '2027-11-10 22:30 CPI', '2027-11-18 04:00 FOMC',
+  '2027-12-10 22:30 CPI',
 ].join('\n');
 // 글 → [{ at(ms), name, src }] (틀린 줄은 건너뜀 · 시각 순)
 export function parseMacro(text) {
@@ -43,6 +45,13 @@ export function macroNow(cfg, now = Date.now(), list = macroList(cfg)) {
   return list.find(e => now >= e.at - MACRO.before * 60e3 && now < e.at + MACRO.after * 60e3) || null;
 }
 export const macroNext = (cfg, now = Date.now(), list = macroList(cfg)) => list.find(e => e.at + MACRO.after * 60e3 > now) || null;
+// 일정이 곧 끝남 (남은 일정이 없거나 마지막 일정이 30일 안) → ⚙ · 📸 경고 '일정 업데이트 필요' ('' 이면 괜찮음)
+export function macroStale(cfg, now = Date.now(), list = macroList(cfg)) {
+  if (!macroOn(cfg)) return '';
+  const last = list.at(-1);
+  if (!last || last.at + MACRO.after * 60e3 <= now) return '⚠ 남은 일정 없음: 일정 업데이트 필요';
+  return last.at - now < 30 * 86400e3 ? `⚠ 일정이 ${last.src}에 끝나요: 일정 업데이트 필요` : '';
+}
 export const macroWhy = e => `📅 ${e.name} 발표 전후 새 매수 쉼 (${e.src} · ${MACRO.before}분 전 ~ ${MACRO.after}분 뒤)`;
 export const macroChip = e => `📅 ${e.name} 발표 전후 새 매수 쉼`;
 // 👻 '샀다면' (엔진 ghostOf 결과 g) · 같은 코인·같은 일정은 30분에 한 번 (addGhost)
