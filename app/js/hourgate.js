@@ -27,8 +27,8 @@ export const blockOf = ms => Math.floor(new Date(ms + 9 * 3600e3).getUTCHours() 
 export const blockLab = b => `${b * HOUR.w}~${(b + 1) * HOUR.w}시`; // '0~3시' (칩·알림·카드 같은 모양)
 export const hourCrit = B => Math.max(HOUR.tMin, (B >= 2 ? tCrit(HOUR.p / HOUR.n, B - 1) : null) ?? 99);
 
-// 줄 모으기 (순수): 점수판 기준 넘은 후보 + 실제 거래 → [{ t, m, w }] 시각 순
-const passRow = p => p?.src === 'TEAM' && fin(p.total) && fin(p.need) && p.total >= p.need;
+// 줄 모으기 (순수): 점수판 기준 넘은 후보 + 실제 거래 → [{ t, m, w }] 시각 순 · AI 직원이 안 본 줄(ai0 · 회의가 못 사는 줄)은 뺌
+const passRow = p => p?.src === 'TEAM' && !p.ai0 && fin(p.total) && fin(p.need) && p.total >= p.need;
 export function hourRows(list = [], tl = []) {
   const out = [];
   for (const p of list || []) { if (!passRow(p) || !fin(p.xr) || p.expired) continue; const t = Date.parse(p.at); if (fin(t)) out.push({ t, m: p.market, w: clamp(p.xr, HOUR.lo, HOUR.hi) }); }
