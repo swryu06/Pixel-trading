@@ -425,6 +425,7 @@ async function saveBackup() {
   bkDone(); bkMsg(`✓ ${name} 저장 (기록 ${Object.keys(b.data).length}종). '파일' 앱이나 iCloud에 보관하세요.`);
 }
 async function loadBackup(file) {
+  if (S.bigRO()) { bkMsg('💽 다른 창에서 이 앱이 켜져 있어 이 창에선 불러올 수 없어요 · 다른 창을 닫으면 이 창이 이어받아요 (잠시 뒤 다시)'); return; } // 🔧 v180 재검사: 읽기만 하는 창은 큰 기록을 못 써 불러온 기록이 사라짐
   let obj; try { obj = JSON.parse(await file.text()); } catch { $('#bk-msg').textContent = '✗ 파일을 읽지 못했습니다.'; return; }
   if (obj?.app && !confirm(`${String(obj.at || '').slice(0, 10)} 백업으로 기록을 덮어씁니다. 지금 보유 코인과 키는 그대로 둡니다. 계속할까요?`)) return;
   let r;
@@ -860,7 +861,7 @@ function bigLine(u, sz) {
     const est = b.est?.quota ? ` · 폰이 준 자리 ${sz(b.est.usage)} / ${sz(b.est.quota)}` : '';
     const top = b.keys.filter(x => x.bytes >= 10240).slice(0, 6).map(x => `${esc(x.k)} ${sz(x.bytes)}`).join(' · ');
     const mo = u.memOnly.filter(k => S.IDB_KEYS.includes(k));
-    if (b.ro) return '💽 다른 창에서 켜져 있어요 · 이 창은 큰 기록을 읽기만 하고 저장하지 않아요 (증명 날짜 닫기도 쉼) · 다른 창을 닫고 이 앱을 다시 켜 주세요';
+    if (b.ro) return '💽 다른 창에서 켜져 있어요 · 이 창은 큰 기록을 읽기만 하고 저장하지 않아요 (증명 날짜 닫기도 쉼) · 다른 창을 닫으면 이 창이 이어받아 저장해요';
     return `💽 큰 저장소 켜짐: 기록 ${b.keys.length}종 ${sz(b.total)}${est}${top ? ` (${top})` : ''} · 예측은 약 두 달 보관${b.persisted === true ? ' · 오래 보관 허락됨' : b.persisted === false ? ' · 오래 보관은 폰이 정함' : ''}${mo.length ? `<br>🚨 큰 저장소에 못 쓴 기록: ${esc(mo.join(', '))} (켜 둔 동안은 메모리에 있음)` : ''}`;
   }
   if (b.mode === 'ls') return `💽 큰 저장소를 못 써서 예전처럼 폰 저장소(5MB)만 씁니다${b.why ? ` (${esc(b.why)})` : ''} · 기록은 그대로, 보관 기간만 짧아요${b.hold ? '<br>⏸ 큰 저장소가 다시 열릴 때까지 증명 날짜 닫기는 쉬어요 (일부 기록으로 닫지 않게) · 앱을 다시 켜 보세요' : ''}`;

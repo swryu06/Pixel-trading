@@ -169,6 +169,13 @@ function shrinkOne(skip, own = null, ownLen = 0) {
       const r = cut('learn', k, a, keep); if (r) return r;
     }
   } catch { /* 못 줄임 */ }
+  // 🔧 v180 재검사: 큰 저장소 기록의 폰 저장소 사본(rescue)은 사본일 뿐 (메모리가 원본 · 🔔 은 그대로) → 보유·일지 등을 못 쓰느니 가장 큰 사본부터 지움
+  if (!IDB_SET.has(skip) && rescued.size) {
+    const k = [...rescued].sort((x, y) => (ls.getItem('pt.' + y)?.length || 0) - (ls.getItem('pt.' + x)?.length || 0))[0];
+    rescued.delete(k); big.rescued = [...rescued];
+    try { ls.removeItem('pt.' + k); } catch { /* 그대로 */ }
+    return true;
+  }
   return false;
 }
 // 💽 v180 큰 저장소 (IndexedDB · 수백 MB): 큰 기록(IDB_KEYS)만 옮김 · 앱 전체가 쓰는 load()/save() 는 그대로 (바로 돌아옴)
@@ -179,9 +186,9 @@ function shrinkOne(skip, own = null, ownLen = 0) {
 //  · 큰 저장소에 못 쓰면 그 기록은 storeIssue.memOnly (🔔) · 다음에 제대로 쓰면 지움
 export const IDB_KEYS = Object.freeze(['preds', 'scene2', 'simcal', 'eqsnap', 'iftrail', 'makerLog', 'newsLog', 'themeLog', 'meetings', 'asks', 'sellmeets', 'console', 'chiefLog', 'outcomes', 'scoreDaily', 'evDaily', 'hourDaily', 'makerDaily', 'tnDaily']); // 🏆 v180 tnDaily: 토너먼트 날짜별 선수 요약 (180일)
 const IDB_SET = new Set(IDB_KEYS);
-export const BIG = { flushMs: 1500, timeoutMs: 4000, retryMs: 30e3 };
-const big = { mode: 'wait', why: '', moved: [], merged: [], est: null, persisted: null, fails: 0, lastOk: 0, ro: false, lost: '', reopened: 0, rescued: [] }; // mode: wait(켜는 중) · idb · ls(예전대로) · ro: 다른 창이 주인 (이 창은 읽기만)
-let kv = null, timer = null, flushing = null, estAt = 0, kvFactory = null, reopening = null, rescueAt = 0, unlock = null;
+export const BIG = { flushMs: 1500, timeoutMs: 4000, retryMs: 30e3, rescueRoom: 256 * 1024, bootRetryMs: 60e3, bootRetryMax: 15 * 60e3, bootRetryTimeoutMs: 30e3 }; // rescueRoom: 사본을 써도 폰 저장소에 남길 자리 (보유·일지용) · bootRetry: 폰 저장소로 켜진 뒤 큰 저장소 다시 열어 보기 (점점 길게)
+const big = { mode: 'wait', why: '', moved: [], merged: [], est: null, persisted: null, fails: 0, lastOk: 0, lastFail: 0, ro: false, lost: '', reopened: 0, rescued: [], retries: 0 }; // mode: wait(켜는 중) · idb · ls(예전대로) · ro: 다른 창이 주인 (이 창은 읽기만)
+let kv = null, timer = null, estAt = 0, kvFactory = null, reopening = null, rescueAt = 0, unlock = null, flushQ = Promise.resolve(), waitLock = null, bootTimer = null, hideOn = false;
 const dirty = new Set(), gone = new Set(), bootBad = new Map(), rescued = new Set();
 // 🔧 v180 검사: 큰 저장소를 쓴 적이 있는 폰 (폰 저장소엔 큰 기록이 없음) · ls 에서 지운 큰 기록 (다음에 큰 저장소가 열리면 거기서도 지움)
 const USED = 'pt.idbUsed', GONE = 'pt.idbGone';
@@ -189,10 +196,11 @@ const goneList = () => { try { const a = JSON.parse(ls?.getItem(GONE) || '[]'); 
 const addGone = ks => { try { ls?.setItem(GONE, JSON.stringify([...new Set([...goneList(), ...ks])])); } catch { /* 그대로 */ } };
 export const bigOn = () => big.mode === 'idb';
 export const bigMode = () => big.mode;
+export const bigRO = () => big.ro; // 🔧 v180 재검사: 다른 창이 큰 저장소 주인 (이 창은 읽기만 · 백업 불러오기 막음)
 export const isBigKey = k => bigOn() && IDB_SET.has(k);
 // 보관 한도: 큰 저장소일 때만 크게 (폰 저장소로 돌아가면 예전 한도)
 export const room = (lsN, idbN) => (bigOn() ? idbN : lsN);
-function later(ms = BIG.flushMs) { if (timer) return; timer = setTimeout(() => { timer = null; flush(); }, ms); timer?.unref?.(); }
+function later(ms = BIG.flushMs) { if (timer) return; timer = setTimeout(() => { timer = null; flush().catch(() => {}); }, ms); timer?.unref?.(); }
 // 🔧 연결이 끊김 (아이폰이 뒤에 있던 앱의 연결을 끊음 등): 버리고 다음 쓰기 때 다시 엶
 const lost = w => { if (kv !== w) return; kv = null; big.lost = '연결 끊김'; if (dirty.size || gone.size) later(); };
 // 다시 열기 (한 번에 하나 · 4초 안) → 열렸으면 true
@@ -211,28 +219,42 @@ function rescue(now = false) {
   if (!ls || (!now && Date.now() - rescueAt < 60e3)) return;
   rescueAt = Date.now();
   for (const k of dirty) {
+    if (CACHE_FIRST.includes(k)) continue; // 🔧 v180 재검사: 다시 쌓을 수 있는 기록은 사본 안 남김
     const raw = mem.get(k); if (raw == null) continue;
-    let r = raw, a = null;
-    for (let i = 0; i < SHRINK_TRIES; i++) {
-      try { ls.setItem('pt.' + k, r); rescued.add(k); break; } catch {
-        try { a ??= JSON.parse(raw); } catch { break; }
-        const c = Array.isArray(a) ? shrinkOne(k, a, r.length) : null; if (!c?.arr) break;
-        a = c.arr; r = JSON.stringify(a);
-      }
+    let r = raw, a = null, ok = false;
+    for (let i = 0; i < SHRINK_TRIES && !ok; i++) {
+      try { ls.setItem('pt.' + k, r); if (roomLeft()) ok = true; else ls.removeItem('pt.' + k); } catch { /* 줄여서 다시 */ }
+      if (ok) break;
+      try { a ??= JSON.parse(raw); } catch { break; }
+      const c = Array.isArray(a) ? shrinkOne(k, a, r.length) : null; if (!c?.arr) break;
+      a = c.arr; r = JSON.stringify(a);
     }
+    if (ok) rescued.add(k); else if (rescued.delete(k)) { try { ls.removeItem('pt.' + k); } catch { /* 그대로 */ } }
   }
   if (gone.size) addGone([...gone]);
   big.rescued = [...rescued];
 }
+// 🔧 v180 재검사: 사본을 쓴 뒤에도 보유(state)·거래 일지(journal)가 커질 자리가 남는지 (사본이 폰 저장소를 꽉 채우지 않게)
+function roomLeft() {
+  const k = 'pt.__room';
+  try { ls.setItem(k, 'x'.repeat(BIG.rescueRoom)); return true; } catch { return false; } finally { try { ls.removeItem(k); } catch { /* 그대로 */ } }
+}
 const unrescue = k => { if (rescued.delete(k)) { try { ls?.removeItem('pt.' + k); } catch { /* 그대로 */ } big.rescued = [...rescued]; } };
 // 모아 둔 큰 기록을 지금 씀 → 다 썼으면 true · commit: 화면을 닫는 중 (바로 확정 · 큰 저장소가 안 열리면 폰 저장소에라도)
-export async function flush(commit = false) {
+//  🔧 v180 재검사: 한 번에 하나씩 (차례로) · 뒤에 부른 쪽은 앞의 쓰기가 끝난 뒤 다시 봄 (아직 쓰는 중인데 '다 씀'이라 하지 않게)
+export function flush(commit = false) {
   if (timer) { clearTimeout(timer); timer = null; }
-  while (flushing) await flushing.catch(() => {});
+  // 닫히는 중인데 연결이 끊겨 있거나 지난번에 못 썼음: 다시 열기·앞 쓰기를 못 기다리니 폰 저장소에 먼저 (바로 · 동기)
+  if (commit && !big.ro && big.mode === 'idb' && (dirty.size || gone.size) && (!kv || big.lastFail > big.lastOk)) rescue(true);
+  const p = flushQ.then(() => flush0(commit), () => flush0(commit));
+  flushQ = p.catch(() => {});
+  return p;
+}
+async function flush0(commit) {
+  if (timer) { clearTimeout(timer); timer = null; }
   if (!dirty.size && !gone.size) return true;
-  if (big.ro) return false; // 다른 창이 큰 저장소 주인: 이 창은 덮어쓰지 않음 (서로 지우지 않게)
+  if (big.ro) { for (const k of dirty) storeIssue.memOnly[k] ||= Date.now(); return false; } // 다른 창이 큰 저장소 주인: 이 창은 덮어쓰지 않음 (서로 지우지 않게) · 🔧 메모리에만 있음 → 🔔 (주인 창이 닫히면 이어받아 씀)
   if (big.mode !== 'idb') return true;
-  if (commit && !kv) rescue(true); // 닫히는 중인데 연결이 끊겨 있음: 다시 열기를 못 기다리니 폰 저장소에 먼저
   let tried = [], shut = false;
   for (let n = 0; n < 2; n++) { // 실패하면 연결을 버리고 한 번 다시 엶
     if (!kv && !(await reopen())) { shut = true; break; }
@@ -240,19 +262,19 @@ export async function flush(commit = false) {
     const keys = [...dirty], del = [...gone], obj = {}, db = kv;
     dirty.clear(); gone.clear();
     for (const k of keys) if (mem.has(k)) obj[k] = mem.get(k);
-    flushing = db.putMany(obj, del, commit);
     try {
-      await flushing;
+      await db.putMany(obj, del, commit);
       for (const k of [...keys, ...del]) { delete storeIssue.memOnly[k]; unrescue(k); }
       big.lastOk = Date.now();
       return true;
     } catch (e) {
-      big.fails++; big.err = String(e?.message || e).slice(0, 80);
+      big.fails++; big.lastFail = Date.now(); big.err = String(e?.message || e).slice(0, 80);
       for (const k of keys) if (!gone.has(k)) dirty.add(k);
       for (const k of del) if (!dirty.has(k)) gone.add(k);
       tried = keys;
       if (kv === db) { kv = null; db.close(); }
-    } finally { flushing = null; }
+      if (commit) rescue(true); // 🔧 닫히는 중에 못 씀: 다시 열기(최대 4초)를 기다리기 전에 폰 저장소에 먼저
+    }
   }
   for (const k of tried.length ? tried : dirty) if (dirty.has(k)) storeIssue.memOnly[k] ||= Date.now(); // 🚨 큰 저장소에 못 씀 → 🔔 (앱을 켜 둔 동안은 메모리 값)
   if (shut) rescue(commit); // 다시 열기도 실패
@@ -295,13 +317,14 @@ export function backupLS(base = ls) {
 // 줄 이름표 (🔧 v180 검사: 글자 그대로가 아니라 같은 줄인지로): id · 예측(출처 + 시각 + 코인 + 몇 시간 뒤) · 하루 요약(날짜) · 나머지는 글자 그대로
 export function rowId(x) {
   if (!x || typeof x !== 'object' || Array.isArray(x)) return 'j' + JSON.stringify(x);
-  if (x.id != null) return 'i' + x.id;
+  if (x.id != null) return 'i' + x.id + '|' + (x.m ?? x.market ?? ''); // 🔧 v180 재검사: 뉴스 기록은 기사 하나(id)가 코인마다 한 줄씩
   if (typeof x.src === 'string' && x.at != null && x.market != null) return 'p' + [x.src, x.at, x.market, x.horizonH ?? ''].join('|');
   if (typeof x.d === 'string' && x.r && typeof x.r === 'object') return 'd' + x.d;
   return 'j' + JSON.stringify(x);
 }
 // 두 목록 합치기 (큰 저장소가 안 열린 동안 폰 저장소에 쌓인 것을 잃지 않게): 배열이면 큰 저장소 것 + 폰에만 있는 줄 · 같은 줄은 폰 것 (그사이 채점·고친 값) · 아니면 폰 것
-export function mergeRaw(key, idbRaw, lsRaw) {
+//  keepA: 같은 줄은 큰 저장소 것 (🔧 읽기만 하던 창이 주인이 될 때: 그사이 주인 창이 채점한 값을 옛 사본으로 덮지 않음 · 새 줄만 붙임)
+export function mergeRaw(key, idbRaw, lsRaw, keepA = false) {
   try {
     const a = JSON.parse(idbRaw), b = JSON.parse(lsRaw);
     if (!Array.isArray(a) || !Array.isArray(b)) return lsRaw;
@@ -311,7 +334,7 @@ export function mergeRaw(key, idbRaw, lsRaw) {
     let changed = false;
     for (const x of b) {
       const k = rowId(x), ix = at.get(k), u = used.get(k) || 0;
-      if (ix && u < ix.length) { used.set(k, u + 1); if (JSON.stringify(out[ix[u]]) !== JSON.stringify(x)) { out[ix[u]] = x; changed = true; } } else add.push(x);
+      if (ix && u < ix.length) { used.set(k, u + 1); if (!keepA && JSON.stringify(out[ix[u]]) !== JSON.stringify(x)) { out[ix[u]] = x; changed = true; } } else add.push(x);
     }
     if (!add.length && !changed) return idbRaw;
     return JSON.stringify(NEWEST_FIRST.has(key) ? [...add, ...out] : [...out, ...add]);
@@ -320,8 +343,14 @@ export function mergeRaw(key, idbRaw, lsRaw) {
 const withTime = (p, ms, on) => new Promise((ok, no) => { const t = setTimeout(() => { on(); no(new Error('시간 초과')); }, ms); p.then(v => { clearTimeout(t); ok(v); }, e => { clearTimeout(t); no(e); }); });
 let readyP = null;
 // 켜기: 엔진·회의보다 먼저 await · 실패해도 거절하지 않음 (예전대로 폰 저장소)
+//  🔧 v180 재검사: 폰 저장소로 켜졌으면 뒤에서 큰 저장소를 다시 열어 봄 (점점 길게) · 읽기만 하는 창은 주인 창이 닫히면 이어받음
 export function ready({ factory = globalThis.indexedDB, timeoutMs = BIG.timeoutMs, nav = globalThis.navigator } = {}) {
   if (readyP) return readyP;
+  readyP = attempt({ factory, timeoutMs, nav, retry: false });
+  return readyP;
+}
+// 한 번 켜 보기 · retry: 폰 저장소로 쓰던 중에 다시 열어 봄 (못 하면 그대로 · 읽기만 하는 창이 되지 않음 · 메모리 값은 안 버림)
+function attempt({ factory, timeoutMs, nav, retry }) {
   let off = false; // 시간 초과 뒤엔 폰 저장소를 지우지 않음
   const boot = async () => {
     // 🔧 v180 검사: 창(탭)이 여럿이면 하나만 큰 저장소 주인 (서로 덮어써 줄이 사라지지 않게) · 나머지 창은 읽기만 + 알림
@@ -330,18 +359,22 @@ export function ready({ factory = globalThis.indexedDB, timeoutMs = BIG.timeoutM
       const mine = await new Promise(ok => {
         try { lk.request('pt-big', { ifAvailable: true }, l => { ok(!!l); return l ? new Promise(r => { unlock = r; }) : null; }).catch(() => ok(true)); } catch { ok(true); }
       });
+      if (!mine && retry) throw new Error('다른 창이 주인');
       big.ro = !mine;
     }
     const db = await openKV(factory, undefined, lost);
     const got = await db.getMany(IDB_KEYS);
-    const del = goneList(); // 폰 저장소로 쓰는 동안 지운 큰 기록
+    const put = {}, moved = [], merged = [], orig = {}, seen = {};
+    let del = goneList(); // 폰 저장소로 쓰는 동안 지운 큰 기록
     for (const k of del) delete got[k];
-    const put = {}, moved = [], merged = [], orig = {};
     for (const k of IDB_KEYS) {
-      let lsRaw = null; try { lsRaw = ls?.getItem('pt.' + k) ?? null; } catch { lsRaw = null; }
+      seen[k] = keyVer(k);
+      if (retry && storeIssue.bad[k]) continue; // 깨진 기록은 그대로 둠 (🔁 복구 · 🆕 새로 시작이 정함)
+      let lsRaw = null; try { lsRaw = mem.has(k) && !storeIssue.bad[k] ? mem.get(k) : ls?.getItem('pt.' + k) ?? null; } catch { lsRaw = null; } // 폰 저장소가 꽉 차 메모리에만 있던 값이 먼저
       if (lsRaw == null) continue;
       if (got[k] == null) { put[k] = lsRaw; moved.push(k); } else { orig[k] = got[k]; put[k] = mergeRaw(k, got[k], lsRaw); merged.push(k); }
     }
+    del = del.filter(k => !(k in put)); // 🔧 v180 재검사: 지운 뒤 다시 저장한 기록은 지우지 않음 (방금 옮긴 값을 같은 거래에서 지우면 영영 못 켬)
     if (off) throw new Error('시간 초과');
     if (big.ro) Object.assign(got, put); // 읽기만 하는 창: 합친 값은 메모리에만 (폰 저장소도 그대로)
     else if (Object.keys(put).length || del.length) {
@@ -349,39 +382,102 @@ export function ready({ factory = globalThis.indexedDB, timeoutMs = BIG.timeoutM
       const back = await db.getMany(Object.keys(put));
       for (const k of Object.keys(put)) if (back[k] !== put[k]) throw new Error('옮긴 기록이 다르게 읽힘');
       if (off) { await db.putMany(orig, moved).catch(() => {}); throw new Error('시간 초과'); } // 🔧 늦게 끝남: 방금 쓴 것을 되돌림 (이번엔 폰 저장소로 · 다음에 두 번 합쳐지지 않게)
-      for (const k of Object.keys(put)) { got[k] = put[k]; try { ls?.removeItem('pt.' + k); } catch { /* 그대로 */ } } // 자리 비움
+      for (const k of Object.keys(put)) { got[k] = put[k]; if (!(retry && keyVer(k) !== seen[k])) try { ls?.removeItem('pt.' + k); } catch { /* 그대로 */ } } // 자리 비움 (옮기는 사이 다시 저장한 것은 아래에서 합친 뒤)
       try { ls?.removeItem(GONE); } catch { /* 그대로 */ }
     }
     if (off) throw new Error('시간 초과');
-    const badCopy = {};
+    const badCopy = {}, late = [];
     for (const k of IDB_KEYS) {
-      const raw = got[k]; if (raw == null) continue;
+      if (retry && keyVer(k) !== seen[k]) { late.push(k); continue; } // 옮기는 사이 폰 저장소로 저장·지운 기록: 아래에서 합침
+      const raw = got[k]; if (raw == null) { if (retry && !storeIssue.bad[k]) mem.delete(k); continue; }
       if (GUARDED[k]) { const r = checkRaw(k, raw); if (r.why) { storeIssue.bad[k] = { at: Date.now(), why: r.why, kept: false }; bootBad.set(k, raw); badCopy[k + '.bad'] = raw; continue; } } // 🛡 깨진 값은 메모리에 안 올리고 덮어쓰지 않음
+      if (retry && storeIssue.bad[k]) continue;
       mem.set(k, raw); bump(k);
     }
     if (Object.keys(badCopy).length) db.putMany(badCopy).then(() => { for (const k of Object.keys(badCopy)) { const b = storeIssue.bad[k.slice(0, -4)]; if (b) b.kept = true; } }, () => {}); // 사본 (기다리지 않음)
     kv = db; kvFactory = factory; big.mode = 'idb'; big.moved = moved; big.merged = merged; big.why = '';
+    for (const k of late) { // 방금 저장한 값(폰 저장소 · 메모리)을 큰 저장소 값과 합쳐 다음 쓰기에
+      let cur = null; try { cur = mem.has(k) ? mem.get(k) : ls?.getItem('pt.' + k) ?? null; } catch { cur = null; }
+      try { ls?.removeItem('pt.' + k); } catch { /* 그대로 */ }
+      if (cur == null) { mem.delete(k); if (got[k] != null) gone.add(k); continue; }
+      mem.set(k, got[k] != null ? mergeRaw(k, got[k], cur) : cur); bump(k); dirty.add(k);
+    }
+    if (late.length) later();
     storeIssue.bigHold = big.ro ? 'ro' : '';
     if (!big.ro) try { ls?.setItem(USED, '1'); } catch { /* 그대로 */ }
     applyRetention(true);
     try { if (!ls?.getItem('pt.idbAsk') && nav?.storage?.persist) { ls?.setItem('pt.idbAsk', '1'); nav.storage.persist().then(v => { big.persisted = !!v; }, () => {}); } } catch { /* 아이폰이 정함 */ }
     try { nav?.storage?.persisted?.().then(v => { big.persisted = !!v; }, () => {}); } catch { /* 없음 */ }
     estimate(nav, true);
-    const hide = () => { flush(true); }; // 🔧 바로 확정 (닫히는 중에도 끝까지)
-    try { globalThis.addEventListener?.('pagehide', hide); globalThis.document?.addEventListener?.('visibilitychange', () => { if (globalThis.document.visibilityState === 'hidden') hide(); }); } catch { /* 없음 */ }
+    if (!hideOn) {
+      hideOn = true;
+      const hide = () => { flush(true); }; // 🔧 바로 확정 (닫히는 중에도 끝까지)
+      try { globalThis.addEventListener?.('pagehide', hide); globalThis.document?.addEventListener?.('visibilitychange', () => { if (globalThis.document.visibilityState === 'hidden') hide(); }); } catch { /* 없음 */ }
+    }
+    if (big.ro) waitOwner(lk);
     return big;
   };
-  readyP = withTime(boot(), timeoutMs, () => { off = true; }).catch(e => {
-    for (const k of IDB_KEYS) if (!storeIssue.bad[k]) mem.delete(k); // 반쯤 읽은 값은 버리고 폰 저장소 값으로
-    for (const k of bootBad.keys()) delete storeIssue.bad[k];
-    bootBad.clear(); kv = null; big.ro = false; try { unlock?.(); } catch { /* 없음 */ } unlock = null;
-    big.mode = 'ls'; big.why = String(e?.message || e || '못 엶').slice(0, 80);
-    // 🔧 v180 검사: 큰 저장소를 쓰던 폰이면 폰 저장소엔 큰 기록이 없음 → 일부 기록으로 증명 날짜를 닫지 않음 (큰 저장소가 다시 열릴 때까지)
-    try { storeIssue.bigHold = ls?.getItem(USED) ? 'ls' : ''; } catch { storeIssue.bigHold = ''; }
-    applyRetention(false);
+  return withTime(boot(), timeoutMs, () => { off = true; }).catch(e => {
+    try { unlock?.(); } catch { /* 없음 */ } unlock = null;
+    if (!retry) {
+      for (const k of IDB_KEYS) if (!storeIssue.bad[k]) mem.delete(k); // 반쯤 읽은 값은 버리고 폰 저장소 값으로
+      for (const k of bootBad.keys()) delete storeIssue.bad[k];
+      bootBad.clear(); kv = null; big.ro = false;
+      big.mode = 'ls';
+      // 🔧 v180 검사: 큰 저장소를 쓰던 폰이면 폰 저장소엔 큰 기록이 없음 → 일부 기록으로 증명 날짜를 닫지 않음 (큰 저장소가 다시 열릴 때까지)
+      try { storeIssue.bigHold = ls?.getItem(USED) ? 'ls' : ''; } catch { storeIssue.bigHold = ''; }
+      applyRetention(false);
+    }
+    big.why = String(e?.message || e || '못 엶').slice(0, 80);
+    retryBoot({ factory, nav });
     return big;
   });
-  return readyP;
+}
+// 🔧 v180 재검사: 폰 저장소로 켜졌으면 뒤에서 다시 열어 봄 (1분 → 2분 → … 최대 15분) · 열리면 폰 저장소 기록을 합치고 증명 쉼을 풂
+function retryBoot({ factory, nav }) {
+  if (bootTimer || big.mode !== 'ls' || typeof factory?.open !== 'function') return;
+  const ms = Math.min(BIG.bootRetryMax, BIG.bootRetryMs * 2 ** Math.min(big.retries, 8));
+  bootTimer = setTimeout(() => {
+    bootTimer = null; big.retries++;
+    if (big.mode === 'ls') attempt({ factory, nav, timeoutMs: BIG.bootRetryTimeoutMs, retry: true });
+  }, ms);
+  bootTimer?.unref?.();
+}
+// 🔧 v180 재검사: 읽기만 하는 창은 주인 창이 닫히길 기다림 → 이어받아 큰 저장소 값에 이 창의 새 줄을 합쳐 씀 (혼자 남은 창이 계속 읽기만 하지 않게)
+function waitOwner(lk) {
+  if (waitLock || typeof lk?.request !== 'function') return;
+  const ac = typeof AbortController === 'function' ? new AbortController() : null;
+  waitLock = ac || {};
+  try {
+    lk.request('pt-big', ac ? { signal: ac.signal } : {}, l => {
+      if (!l || waitLock !== (ac || waitLock)) return null;
+      const held = new Promise(r => { unlock = r; });
+      takeOver().catch(() => {});
+      return held;
+    }).catch(() => {});
+  } catch { /* 없음 */ }
+}
+//  큰 저장소를 못 읽으면 쓰지 않고 (주인 창이 쓴 줄을 옛 사본으로 덮지 않게) 잠시 뒤 다시
+async function takeOver() {
+  waitLock = null;
+  if (!big.ro || big.mode !== 'idb') return;
+  let got = null;
+  for (let n = 0; n < 2 && !got; n++) {
+    if (!kv && !(await reopen())) break;
+    const d = kv;
+    try { got = await d.getMany(IDB_KEYS); } catch { if (kv === d) { kv = null; d.close(); } }
+  }
+  if (!got) { const t = setTimeout(() => { takeOver().catch(() => {}); }, BIG.retryMs); t?.unref?.(); return; }
+  for (const k of IDB_KEYS) {
+    if (storeIssue.bad[k] || gone.has(k)) continue;
+    if (dirty.has(k) && mem.has(k)) { if (got[k] != null) mem.set(k, mergeRaw(k, got[k], mem.get(k), true)); }
+    else if (got[k] != null) mem.set(k, got[k]); // 주인 창이 그사이 쓴 값
+    else continue;
+    bump(k);
+  }
+  big.ro = false; storeIssue.bigHold = '';
+  try { ls?.setItem(USED, '1'); } catch { /* 그대로 */ }
+  if (dirty.size || gone.size) await flush();
 }
 // 큰 저장소 사용량 (아이폰이 알려 주는 대략 값 · 1분에 한 번)
 function estimate(nav = globalThis.navigator, now = false) {
@@ -390,7 +486,7 @@ function estimate(nav = globalThis.navigator, now = false) {
   try { nav?.storage?.estimate?.().then(e => { big.est = { usage: e?.usage || 0, quota: e?.quota || 0 }; }, () => {}); } catch { /* 없음 */ }
 }
 // 시험용: 처음 상태로
-export function _resetBig() { if (timer) clearTimeout(timer); timer = null; kv = null; kvFactory = null; reopening = null; rescueAt = 0; try { unlock?.(); } catch { /* 없음 */ } unlock = null; readyP = null; dirty.clear(); gone.clear(); bootBad.clear(); rescued.clear(); storeIssue.bigHold = ''; Object.assign(big, { mode: 'wait', why: '', moved: [], merged: [], est: null, persisted: null, fails: 0, lastOk: 0, ro: false, lost: '', reopened: 0, rescued: [] }); applyRetention(false); }
+export function _resetBig() { if (timer) clearTimeout(timer); timer = null; if (bootTimer) clearTimeout(bootTimer); bootTimer = null; try { waitLock?.abort?.(); } catch { /* 없음 */ } waitLock = null; flushQ = Promise.resolve(); kv = null; kvFactory = null; reopening = null; rescueAt = 0; try { unlock?.(); } catch { /* 없음 */ } unlock = null; readyP = null; dirty.clear(); gone.clear(); bootBad.clear(); rescued.clear(); storeIssue.bigHold = ''; Object.assign(big, { mode: 'wait', why: '', moved: [], merged: [], est: null, persisted: null, fails: 0, lastOk: 0, lastFail: 0, ro: false, lost: '', reopened: 0, rescued: [], retries: 0 }); applyRetention(false); }
 export function save(key, value) {
   let raw = JSON.stringify(value);
   if (storeIssue.bad[key]) { mem.set(key, raw); bump(key); return; } // 🛡 깨진 기록은 고칠 때까지 폰에 덮어쓰지 않음 (메모리에만)
@@ -423,7 +519,7 @@ export function storeUsage(store = ls) {
   const bigKeys = bigOn() ? IDB_KEYS.filter(k => mem.has(k)).map(k => ({ k, bytes: strBytes(mem.get(k)) })).sort((a, b) => b.bytes - a.bytes) : [];
   estimate();
   return { total, quota: QUOTA_BYTES, pct: Math.round(total / QUOTA_BYTES * 100), keys, mem: [...mem.keys()].filter(k => !isBigKey(k) || storeIssue.memOnly[k]), ...quotaLog(), stateFail: storeIssue.stateFail, bad: badKeys(), memOnly: memOnlyKeys(),
-    big: { mode: big.mode, why: big.why, moved: big.moved, merged: big.merged, est: big.est, persisted: big.persisted, fails: big.fails, lastOk: big.lastOk, ro: big.ro, hold: storeIssue.bigHold, rescued: big.rescued, total: bigKeys.reduce((a, x) => a + x.bytes, 0), keys: bigKeys } };
+    big: { mode: big.mode, why: big.why, moved: big.moved, merged: big.merged, est: big.est, persisted: big.persisted, fails: big.fails, lastOk: big.lastOk, ro: big.ro, hold: storeIssue.bigHold, rescued: big.rescued, retries: big.retries, total: bigKeys.reduce((a, x) => a + x.bytes, 0), keys: bigKeys } };
 }
 
 export const DEFAULT_SETTINGS = {
