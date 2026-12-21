@@ -57,6 +57,7 @@ import { methods as rescueMethods } from './rescue.js'; // 🔍 구조 매수 (�
 import { methods as themeMethods } from './themelane.js'; // 🧩 테마 동반 상승 (그림자 → 증명되면 회의만)
 import { methods as ubtMethods } from './upticks.js'; // 🧾 업비트 체결 쏠림 (기록·그림자만)
 import { methods as talkMethods } from './talk.js'; // 🗣 v171 매매 후 복기 대화 → 공유 기억 (그림자 → 증명된 것만 도현·승우에게)
+import { sceneProofs } from './scene2.js';
 import { methods as simUpMethods } from './simup.js'; // 🎲 v172 시완 개선 (그림자 → 증명되면 켬)
 import * as SB from './scorebar.js'; // 📏 v169 하루 요약 · 기준 점수 검사 · 🛑 통과 구간 브레이크 · ⭐ 두 번째 끄기
 import { MIN_HOLD_MIN, PROBE_MULT, ADD, TIMING, REFLECT_POLL_MS, BOUNCE, bounceNeed, bounceStep, CREDIT, CALM, calmOf, NO_AGAIN_MIN, recentlyNo, waitPlan, timingOnly, HOT, LATE, BO_BAD_MULT, SCOUT, BTC_GUARD, BREAKER_WORD, CAUSE_WORD, uid, scalpMult, MODE_LABEL, EXIT_LABEL, unchanged, SCORE_SIZE, SPLIT, styleFields, REMEET, DANGER, FAST_STOP, trimWaits } from './engine-rules.js';
@@ -896,6 +897,7 @@ export class Engine {
       insp: (b, o) => this.inspPre(b, snap, o), // 🔍 감사관 다인: 증명 전엔 리스크 팀 다음 · 승우 결재 전 (말만) · 🧭 v171 증명 뒤엔 토론 전에 (inspect.js · agents judge)
       gray: (() => { try { return SB.grayOf(this.cfg); } catch { return {}; } })(), // 🌫 v171 증명돼 열린 회색 구간 분위기 (⚙ 자동일 때만 · 아니면 {})
       scene: (() => { try { return J.sceneRank(); } catch { return { ok: false, why: '장면 채점 기록을 못 읽음' }; } })(), // 🧭 v171 장면 순위 증명 (서진 장면 근거 · 점수판 장면 무게)
+      scene2: (() => { try { return sceneProofs(this.cfg); } catch { return {}; } })(), // 🧭 v172 합침: 🎲 새·예전 장면 증명 (agents sceneFor: 후보가 쓰는 예측의 증명만 · 새 예측 ← 새 증명 · 예전 예측 ← 예전 증명 또는 sceneRank)
       cfg: this.cfg, snap, needConf: this.needConf(), zenBlock: this.cfg.zenWhy === false ? [] : J.zenWhy(this.cfg).block, strongOn: this.starOn() === true, bar: this.barOf(), btc15: this.btc15(), day: this.st.day, openCount: this.st.positions.length,
       window: toHM(ph.end), minutesLeft: ph.minutesLeft, today: ph.kst.date,
       weights: tu?.weights || teamWeights(this.cfg), agentLessons: a => seen(J.agentLessons(a)), agentRules: a => activeRules(a), talkLines: this.talkLines(),
@@ -1414,12 +1416,12 @@ export class Engine {
       ({ mult, why: multWhy } = scalpMult(res.pick));
     }
     if (res.sizeX) { mult *= res.sizeX; multWhy.push(`⭐ 추가 매수 ×${res.sizeX}`); }
+    const m0 = mult; // 🎲 v172: 점수별 크기(또는 🌫 회색 구간)로 이미 줄었으면 손절 위험 낮은 후보는 더 안 줄임 (×0.5 한 번) · 합침: 회색 구간과 lr 은 회의에서 한쪽만 붙음 (agents lrOk)
     if (res.gray) { mult *= SB.GRAY.size; multWhy.push(`🌫 회색 구간 후보 (기준 바로 아래 · 증명된 분위기) ×${SB.GRAY.size}`); }
     // 📊 점수별 크기: ⭐(기준 +1.5 이상)만 평소 크기, ⭐ 미만은 절반 (기록상 ⭐가 더 올랐을 때 만든 규칙)
     //  ⭐ 가산점이 꺼져 있으면(⭐ 점수대가 마이너스이거나 기준 근처보다 못함 · ⚙ 끔) ⭐도 절반 → 크기 차이 없음 (지금보다 커지는 일은 없음)
     //  대기 작전(⏱ 회의 중 올라 버려 기다린 재진입 · 눌림·돌파 작전)으로 살 때도 그 작전을 만든 회의 점수(meetTotal)로 똑같이
     const sb = res.board?.find(x => x.market === res.market) || (Number.isFinite(res.meetTotal) ? { total: res.meetTotal } : null);
-    const m0 = mult; // 🎲 v172: 점수별 크기로 이미 절반이면 손절 위험 낮은 후보는 더 안 줄임 (×0.5 한 번)
     if (scalp && this.cfg.scoreSize !== false && !probe && !res.sizeX && sb && Number.isFinite(sb.total)) {
       const needS = needOf(res); // 📏 실제 기준 (🛑 브레이크 포함 · 작전은 만든 회의의 기준)
       if (sb.total < needS + J.STRONG.margin) { mult *= SCORE_SIZE.below; multWhy.push(`회의 점수 ${sb.total}점이 ⭐ 기준(${+(needS + J.STRONG.margin).toFixed(2)}점) 미만 ×${SCORE_SIZE.below}`); }

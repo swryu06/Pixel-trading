@@ -33,6 +33,15 @@ export function sceneProven(cfg = null, st = null) {
   return null;
 }
 
+// 🧭 v172 합침: 두 증명을 따로 (v171 장면 문이 "지금 쓰는 예측"의 증명만 보게)
+//  new: ⚙ 자동 + 새 장면 예측 순위 증명 (sim.knn 이 새 것(v2)일 때만 그 예측을 축복) · old: 예전 장면 예측 순위 증명 (날짜 칸 · 예전 예측에만)
+export function sceneProofs(cfg = null, st = null) {
+  let s = st;
+  if (!s) { try { s = load(SC2_STATE, null); } catch { s = null; } }
+  const sc = s && typeof s === 'object' ? s.sc || {} : {};
+  return { new: scene2Mode(cfg) === 'auto' && sc.new?.on === true, old: sc.old?.on === true };
+}
+
 // ── 특징 ────────────────────────────────────────────────────────────────
 function atrAt(b, i) {
   let s = 0;
