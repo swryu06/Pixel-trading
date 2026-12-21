@@ -28,7 +28,7 @@ export const PLAYERS = ['bar', 'ev', 'hedge', 'cons', 'topk'];
 export const RIVALS = PLAYERS.slice(1); // 칸 4 (📋 m)
 export const P_KO = { bar: '지금 기준 (점수 ≥ 기준)', ev: '🎯 기대 수익 예측', hedge: '⚖ 직원 가중 투표', cons: '🤝 합의 투표', topk: '🥇 회의마다 상위 2개' };
 // evTh: 기대 수익 선수 문턱 (고정 · 고르기 없음) · hsTh: 가중 투표 문턱 · eta·share: Hedge 곱셈 세기·고르게 되돌림 · topK · cnK: 합의 투표 최소 산다 수
-export const TN = { evTh: EV.thrs[1], hsTh: 0.2, eta: 0.1, share: 0.01, topK: 2, cnK: 3, trainDays: 30, gapH: EV.gapH, minDays: 8, minN: 30, looks: 2, volX: 1.5, p: EV.p, stageDays: 5, stageX: 0.5, keep: 180, waitH: EV.waitH, everyMin: 10, hist: 30, dayCap: 3, retrainH: 6, clusterMin: EV.clusterMin, lo: EV.lo, hi: EV.hi };
+export const TN = { evTh: EV.thrs[1], hsTh: 0.2, eta: 0.1, share: 0.01, topK: 2, cnK: 3, trainDays: 30, gapH: EV.gapH, minDays: 8, minN: 30, looks: 2, volX: 1.5, p: EV.p, stageDays: 5, stageX: 0.5, keep: 180, waitH: EV.waitH, everyMin: 10, hist: 30, dayCap: 3, rowDays: 62, retrainH: 6, clusterMin: EV.clusterMin, lo: EV.lo, hi: EV.hi };
 export const TN_MODES = ['auto', 'shadow', 'off'];
 export const tnMode = cfg => (TN_MODES.includes(cfg?.tourney) ? cfg.tourney : 'auto');
 export const DAILY_KEY = 'tnDaily', STATE_KEY = 'tnState';
@@ -39,11 +39,11 @@ export const tnCrit = (B, held = undefined) => (held === undefined ? riskCrit(B,
 
 // ── 줄 ───────────────────────────────────────────────────────────────────
 // 점수판 TEAM 줄 (AI 직원이 본 줄 · isEvidenceTeam) → { t, d, m, at(회의), x(🎯 숫자), y, pend, pass, lev, v(직원 6명), cn, cnK, cnD } 시각 순
-export function tnRows(list = []) {
+export function tnRows(list = [], lo = -Infinity) {
   const out = [];
   for (const p of list || []) {
-    if (!teamRow(p)) continue;
-    const t = Date.parse(p.at); if (!fin(t) || typeof p.market !== 'string') continue;
+    if (!p || p.src !== 'TEAM') continue;
+    const t = Date.parse(p.at); if (!fin(t) || t < lo || typeof p.market !== 'string' || !teamRow(p)) continue; // lo: 이보다 오래된 줄은 안 풂 (틱 가볍게)
     out.push({ t, d: kstDay(t), m: p.market, at: String(p.at), x: featOf(p), y: fin(p.xr) ? clamp(p.xr, TN.lo, TN.hi) : null, pend: p.xr === null, pass: fin(p.need) && p.total >= p.need, lev: fin(p.ev) ? p.ev : null, v: votesOf(p), cn: fin(p.cn) ? p.cn : null, cnK: fin(p.cnK) ? p.cnK : null, cnD: fin(p.cnD) ? p.cnD : null });
   }
   return out.sort((a, b) => a.t - b.t || (a.m < b.m ? -1 : a.m > b.m ? 1 : 0));
@@ -202,7 +202,9 @@ export function tnTick(cfg, now = Date.now(), { list = null } = {}) {
   const mode = tnMode(cfg), sm = splitMode(cfg), st = tnState(), today = kstDay(now);
   if (!list && storeIssue.bad?.preds) return null; // 🛡 점수판 기록이 깨진 동안은 안 배우고 날짜도 안 닫음
   let changed = false, trained = false, rows = null;
-  const L = () => list || (list = preds()), RW = () => rows || (rows = tnRows(L()));
+  // 💽 v180 큰 저장소로 예측 기록이 약 두 달까지 늘어남 → 필요한 날짜만 풂 (마지막 닫은 날 − 배움 30일 · 길어도 62일 · 합의 배움 30일은 이 안)
+  const lo = Math.max(now - TN.rowDays * 86400e3, typeof st.last === 'string' ? dayStart(st.last) - (TN.trainDays + 2) * 86400e3 : -Infinity);
+  const L = () => list || (list = preds()), RW = () => rows || (rows = tnRows(L(), lo));
   const cost = costOf(cfg);
   // 🤝 합의 모델 (회의 한 줄 · 사무실 표지판 · 점수판 cn) · ⚖ 실전 무게: 6시간에 한 번 (⚙ 와 상관없이 · AI 0원)
   const m0 = load(CN_KEY, null);
