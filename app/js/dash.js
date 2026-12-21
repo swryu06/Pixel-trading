@@ -154,9 +154,11 @@ export function dayTrades(trades, mode, d) {
 // ── 🔮 이때 샀다면 ─────────────────────────────────────────────
 // 회의 점수판 줄(TEAM) 중 최근 것: 같은 코인 60분 안은 한 번으로 · 산 것(그 뒤 2시간 안 실제로 삼) / 안 산 것
 //  지금 = (지금가 ÷ 회의 가격 − 1) − 왕복 비용 · 규칙대로 = 그때 추천 손절·목표·20분 점검·60분으로 판 값(xr, 비용 뺌)
+// 🔀 v175 합침: 회의 후보 10 중 AI 직원이 안 본 줄(ai0 · 코드 점수만 · 회의·토론·매수 안 함)은 회의 ● · 🔮 · 가격 흔적에서 뺌
+export const teamRow = p => p?.src === 'TEAM' && !p.ai0;
 export const IFB = { hours: 24, clusterMin: 60, boughtMin: 120, max: 12, trailMin: 5, trailH: 12, trailMk: 40 };
 export function ifBoughtRows({ preds = [], trades = [], positions = [], priceOf = () => 0, trail = {}, now = Date.now(), cfgRt = 0, hours = IFB.hours, cfg = {} } = {}) {
-  const rows = preds.filter(p => p?.src === 'TEAM' && p.price > 0 && now - ms(p.at) <= hours * 3600e3 && ms(p.at) <= now).sort((a, b) => ms(a.at) - ms(b.at));
+  const rows = preds.filter(p => teamRow(p) && p.price > 0 && now - ms(p.at) <= hours * 3600e3 && ms(p.at) <= now).sort((a, b) => ms(a.at) - ms(b.at));
   const cl = [];
   for (const p of rows) {
     const t = ms(p.at), c = cl.find(x => x.market === p.market && t - x.last <= IFB.clusterMin * 60e3);
@@ -227,7 +229,7 @@ export function chartEvents({ trades = [], preds = [], held = [], market, unit =
   const out = [], inR = s => s >= from && s <= to;
   // 회의 ●: TEAM 줄 · 같은 회의의 도현(ZEN)·승우(ACE) 판정을 같이
   const mine = preds.filter(p => p?.market === market && Number.isFinite(ms(p.at)));
-  const team = mine.filter(p => p.src === 'TEAM').sort((a, b) => ms(a.at) - ms(b.at));
+  const team = mine.filter(teamRow).sort((a, b) => ms(a.at) - ms(b.at));
   const cl = [];
   for (const p of team) { // 🔮 이때 샀다면과 같은 묶음: 앞 회의에서 60분 안이면 이어 붙임
     const t = ms(p.at), c = cl.at(-1);
@@ -450,7 +452,7 @@ export function setupDash({ engine, doc = globalThis.document, now0 = Date.now }
         + `<div class="hs"><span>${fmtP(v.cur)}원 · <b class="${cls(v.krw)}">${sgWon(v.krw)}원</b></span><span class="muted">수수료 전 ${sg(v.pct)}%</span></div>`
         + `<div class="hbar" role="img" aria-label="손절과 목표 사이 지금 가격"><i class="fill ${v.cur >= v.entry ? 'u' : 'd'}" style="left:${pc(Math.min(v.entryAt, v.at))};width:${pc(Math.abs(v.at - v.entryAt))}"></i><i class="mk en" style="left:${pc(v.entryAt)}"></i><i class="mk now" style="left:${pc(v.at)}"></i></div>`
         + `<div class="hl"><span class="dn">손절 ${fmtP(v.stop)} <small>(${sg(-v.toStop)}%)</small></span><span class="up">목표 ${v.target ? fmtP(v.target) : '—'} <small>${v.toTarget != null ? `(${sg(v.toTarget)}%)` : ''}</small></span></div>`
-        + `<div class="ht"><span>⏱ ${v.heldMin}분${v.limit ? ` / ${v.limit}분` : ''}</span>${v.limit ? `<div class="tbar"><i style="width:${pc(v.timeFrac)}"></i></div>` : ''}</div>`
+        + `<div class="ht"><span>⏱ ${v.heldMin}분${v.limit ? ` / ${v.limit}분` : ''}</span>${v.limit ? `<div class="tbar"><i style="width:${pc(v.timeFrac)}"></i></div>` : ''}${p.cbx > 1 ? `<span>✖ 조합 ×${+p.cbx}</span>` : ''}</div>` // 🔀 v175 조합 ×1.5 로 산 크기면 한 칸
         + `<p class="hr">${esc(v.rule)}</p></div>`;
     }).join('');
     if (html !== holdSig) { hold.innerHTML = html; holdSig = html; }
@@ -484,7 +486,7 @@ export function setupDash({ engine, doc = globalThis.document, now0 = Date.now }
     if (now - trailAt >= IFB.trailMin * 60e3) {
       trailAt = now;
       try {
-        const ms12 = IFB.trailH * 3600e3, mk = [...new Set(J.preds().filter(p => p?.src === 'TEAM' && now - ms(p.at) <= ms12).map(p => p.market))];
+        const ms12 = IFB.trailH * 3600e3, mk = [...new Set(J.preds().filter(p => teamRow(p) && now - ms(p.at) <= ms12).map(p => p.market))];
         if (mk.length || Object.keys(S.load('iftrail', {})).length) S.save('iftrail', trailAdd(S.load('iftrail', {}), mk, priceOf, now));
       } catch { /* 기록 보조 */ }
     }

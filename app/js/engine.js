@@ -1466,7 +1466,7 @@ export class Engine {
     }
     // ✖ v175 잘 맞는 조합 ×1.5 (증명 + ⚙ 자동 · 하루 3번 · 최종 배수 ≤ 1 → 한도 위로 안 키움)
     //  다른 위험 줄이기(승우·태오 크기 · 위험 크기 scalpMult · 🌫 · 🎲 · 🤝 · ⚠ 등)가 걸렸으면 ×1 (따로 증명된 줄이기를 조합이 되돌리지 않게) · 점수대 몫(scoreCut)만 되돌림
-    const riskShrink = (res.guard?.size_multiplier ?? 1) * (probe ? PROBE_MULT : 1) * (mult / scoreCut) < 1 - 1e-9;
+    const riskShrink = (res.guard?.size_multiplier ?? 1) * (probe ? PROBE_MULT : 1) * (mult / scoreCut) < 1 - 1e-9 || !!(res.gray || res.lr || res.via === 'rescue' || res.pick?.via === 'rescue'); // 🔀 합침: 🌫 회색 · 🎲 lr · 🔍 구조 매수는 조합 ×1.5 를 절대 안 씀 (그 길의 조합은 따로 증명되지 않음)
     const cx = scalp && !res.extra ? this.comboFor?.(res, sb, probe, scoutPos, scoreCut, riskShrink) : null;
     if (cx?.x > 1) { mult *= cx.x; multWhy.push(cx.why); } else if (cx?.why) this.log(cx.why, 'ACE');
     const szIn = { price, plan: res.plan, atrPct: scalp ? (res.pick.sf?.m5?.atrPct || res.pick.sim?.atr5 || 0.4) : res.pick.f.atrPct, cfg: this.cfg, equity: Math.min(this.equity(), this.cfg.capitalKRW * 2), cash, guardMult: res.guard.size_multiplier * (probe ? PROBE_MULT : 1) * mult, dayLossLeftKRW: lossLeft, scalp, held: scoutPos?.cost || 0 };
