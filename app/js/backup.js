@@ -2,6 +2,7 @@
 //  폰 안에만 있는 기록(거래 일지 · 직원 성적 · 📚 수칙 · 그림자 채점 · 설정)을 파일 하나로.
 //  빗썸·Claude 키와 전달 서버 비밀번호는 절대 넣지 않음. 불러올 때는 지금 폰의 키를 그대로 둠.
 //  보유 코인·대기 주문 같은 "지금 상태"(state)는 백업에 넣지 않음 (옛 보유 코인이 되살아나면 위험).
+import { predShrink } from './store.js';
 export const BACKUP_APP = 'pixel-trading-backup';
 export const SECRET_KEYS = ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey'];
 // 지금 상태 · 금방 다시 생기는 캐시 · 이 폰 저장소 기록(quotaLog: 꽉 차서 줄인 횟수)은 뺌
@@ -47,6 +48,8 @@ const bytesOf = s => (/[^\u0000-\u00ff]/.test(s) ? 2 : 1) * s.length; // 아이�
 const order = name => (RESTORE_FIRST.includes(name) ? RESTORE_FIRST.indexOf(name) : RESTORE_LAST.includes(name) ? 100 + RESTORE_LAST.indexOf(name) : 10);
 // 배열 값(JSON)을 최근 keep 개만 → 글
 const tail = (val, keep) => { try { const a = JSON.parse(val); return Array.isArray(a) ? JSON.stringify(a.slice(-Math.max(0, keep))) : null; } catch { return null; } };
+// 🔧 v178 예측(preds)은 최근 것만 자르지 않고 store.js 와 같은 순서로 줄임: AI 밖 점수판 줄 → 직원 줄 → 점수판 (점수판 근거를 가장 오래 지킴)
+const predCut = (val, keep) => { try { const a = JSON.parse(val); if (!Array.isArray(a)) return null; const k = Math.max(0, keep), b = predShrink(a, k); return JSON.stringify(b.length > k ? b.slice(-k) : b); } catch { return null; } }; // 바닥(점수판 800 등)에 걸려 덜 줄면 나머지는 최근 것만
 const lenOf = val => { try { const a = JSON.parse(val); return Array.isArray(a) ? a.length : null; } catch { return null; } };
 
 // 돌려줌: { ok, n, why, failed: [이름], cut: { 이름: [원래 건수, 남긴 건수] }, partial, reset(지운 증명 장치 상태 이름 · 있을 때만) }. 설정은 백업 값 위에 지금 폰의 키를 덮어씀
@@ -84,7 +87,7 @@ export function restoreBackup(obj, ls = globalThis.localStorage, { quota = RESTO
   const shrink = x => { // 최근 80% 만 (한 번) → 줄였으면 true
     const n = lenOf(x.val); if (!(n > 1)) return false;
     len0[x.name] ??= n;
-    const v = tail(x.val, Math.floor(n * 0.8)); if (v == null) return false;
+    const v = x.name === 'preds' ? predCut(x.val, Math.floor(n * 0.8)) : tail(x.val, Math.floor(n * 0.8)); if (v == null) return false;
     x.val = v; cut[x.name] = [len0[x.name], Math.floor(n * 0.8)]; return true;
   };
   const last = items.filter(x => RESTORE_LAST.includes(x.name));
@@ -95,9 +98,9 @@ export function restoreBackup(obj, ls = globalThis.localStorage, { quota = RESTO
   // 쓰기 (중요한 것부터 · 하나씩 · 꽉 차면 줄일 수 있는 기록만 줄여 다시)
   let n = 0;
   const failed = [];
-  const pending = new Set(items.map(x => x.name));
+  const pending = new Set(items.map(x => x.name)), freed = new Set();
   // 자리 내기: 아직 안 쓴 큰 학습 기록의 폰 옛 값(어차피 백업 값으로 바뀜)을 먼저 비움 → 없으면 지금 기록을 줄임 (줄일 수 있는 것만)
-  const free = x => { for (const k of RESTORE_LAST) if (k !== x.name && pending.has(k) && ls.getItem(PREFIX + k) != null) { try { ls.removeItem?.(PREFIX + k); return true; } catch { return false; } } return RESTORE_LAST.includes(x.name) && shrink(x); };
+  const free = x => { for (const k of RESTORE_LAST) if (k !== x.name && pending.has(k) && ls.getItem(PREFIX + k) != null) { try { ls.removeItem?.(PREFIX + k); freed.add(k); return true; } catch { return false; } } return RESTORE_LAST.includes(x.name) && shrink(x); };
   for (const x of items) {
     let done = false;
     for (let i = 0; i < 40 && !done; i++) {
@@ -107,7 +110,8 @@ export function restoreBackup(obj, ls = globalThis.localStorage, { quota = RESTO
     if (done) n++; else failed.push(x.name);
   }
   const partial = failed.length > 0 || Object.keys(cut).length > 0;
-  return { ok: n > 0, n, why: n ? '' : '폰 저장 공간이 모자라 불러오지 못했습니다', failed, cut, partial, ...(reset.length ? { reset } : {}) };
+  const emptied = failed.filter(k => freed.has(k)); // 🔧 v178 자리 내느라 폰 옛 값을 비웠는데 백업 값도 못 쓴 기록 (폰에 남은 게 없음)
+  return { ok: n > 0, n, why: n ? '' : '폰 저장 공간이 모자라 불러오지 못했습니다', failed, cut, partial, ...(reset.length ? { reset } : {}), ...(emptied.length ? { emptied } : {}) };
 }
 // 불러오기 결과 한 줄 (한국어 · 대표님께)
 export function restoreMsg(r) {
@@ -117,6 +121,8 @@ export function restoreMsg(r) {
   const cut = Object.entries(r.cut || {});
   if (cut.length) parts.push(`⚠ 폰 저장 공간이 모자라 최근 것만 불러온 기록: ${cut.map(([k, [a, b]]) => `${ko(k)} ${a}→${b}건`).join(' · ')}.`);
   if (r.reset?.length) parts.push(`예전 백업이라 증명 장치 ${r.reset.length}개는 처음부터 다시 증명해요.`);
-  if (r.failed?.length) parts.push(`⚠ 공간이 모자라 못 불러온 기록: ${r.failed.map(ko).join(' · ')} (이 기록은 폰에 있던 것 그대로).`);
+  const gone = new Set(r.emptied || []), kept = (r.failed || []).filter(k => !gone.has(k));
+  if (kept.length) parts.push(`⚠ 공간이 모자라 못 불러온 기록: ${kept.map(ko).join(' · ')} (이 기록은 폰에 있던 것 그대로).`);
+  if (gone.size) parts.push(`⚠ 공간이 모자라 못 불러온 기록: ${[...gone].map(ko).join(' · ')} (자리를 내느라 폰에 있던 것도 비워져, 이 기록은 처음부터 다시 쌓여요).`);
   return parts.join(' ');
 }

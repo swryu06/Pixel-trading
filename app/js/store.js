@@ -141,7 +141,8 @@ const arrOf = k => { try { const a = JSON.parse(ls.getItem('pt.' + k)); return A
 function shrinkOne(skip, own = null, ownLen = 0) {
   const mine = k => k === skip && Array.isArray(own);
   const big = ks => ks.filter(k => k !== skip || mine(k)).map(k => [k, mine(k) ? ownLen : ls.getItem('pt.' + k)?.length || 0]).sort((x, y) => y[1] - x[1]);
-  const arr = k => mine(k) ? own : arrOf(k);
+  // 🛡 v178: 메모리에 더 새 값이 있는 기록(폰에 못 쓴 예측 등)은 폰의 옛 값을 줄이지 않음 — 줄이면 mem 을 지워 새 값이 사라지고 옛 값이 다시 읽힘
+  const arr = k => mine(k) ? own : mem.has(k) ? null : arrOf(k);
   const cut = (kind, k, a, keep) => { if (!(a.length > keep.length)) return false; if (mine(k)) return { arr: keep, kind }; trimTo(k, a, keep); bumpQuota(kind, k); return true; };
   try {
     for (const k of CACHE_FIRST) { // 0) 다시 쌓을 수 있는 기록부터 (바닥까지)
@@ -465,7 +466,7 @@ export const RETENTION = {
 // 📊 출처별 몫(quota: { src: 최대 건수 })으로 자르기: 몫이 있는 출처는 최신부터 몫까지, 나머지 출처(TEAM 등)는 max 에서 남은 자리만큼 최신부터. 순서는 그대로
 // 🔟 v175: AI 직원이 안 본 점수판 줄(ai0)은 따로 'TEAM0' 몫
 // 🔧 v178: 증명·학습에 쓰는 점수판 줄 = AI 직원이 본 줄만 (ai0 · 코드 점수만 · 회의·매수 못 하는 줄은 빼서 증명과 실제 매수가 같은 후보를 보게)
-//  ai0 를 일부러 쓰는 곳: 🌏 김프(회의 전 코드가 10개 후보 전부에 씀 · 점수와 무관) · 🔎 비슷한 장면(결과만 · 점수와 무관) · 🔧 민재 코드(10개 후보 전부 채점)
+//  ai0 를 일부러 쓰는 곳: 🌏 김프(회의 전 코드가 10개 후보 전부에 씀 · 점수와 무관) · 🔎 비슷한 장면(판정 직원은 판정이 있는 줄만 · 애널리스트는 그 직원 점수가 있는 줄만 이웃으로 씀 → ai0 는 AI 직원 줄에서 자연히 빠짐) · 🔧 민재 코드(10개 후보 전부 채점)
 export const isEvidenceTeam = p => p?.src === 'TEAM' && !p.ai0;
 export const srcKey = r => (r?.src === 'TEAM' && r.ai0 ? 'TEAM0' : r?.src);
 export function capBySource(arr, quota, max) {

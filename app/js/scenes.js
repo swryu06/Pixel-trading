@@ -71,8 +71,9 @@ export const sceneTxt = rk => `15분 ${sg1(rk.r15)}% · 1시간 범위 ${Math.ro
 const scoreOf = (r, a) => { const v = r.parts?.[a]; return v == null || v === '' ? NaN : +v; };
 
 // 애널리스트(민재·기찬·영민 등) 한 줄: 비슷한 장면을 이 직원 원래 점수로 나눔 (+1점 이상 / 0점 이하)
+//  🔧 v178: 이 직원 점수가 있는 장면만 가까운 K자리를 다툼 (AI 직원이 안 본 줄(ai0)·그 직원이 없던 회의는 점수가 없어 나눌 수 없는데 자리만 차지했음)
 export function analystLine(agent, name, rk, idx = sceneIndex(), opt = {}) {
-  const nb = neighbors(rk, idx, opt);
+  const only0 = opt.only, nb = neighbors(rk, idx, { ...opt, only: r => Number.isFinite(scoreOf(r, agent)) && (!only0 || only0(r)) });
   if (!nb) return '';
   const hi = grp(nb.filter(r => scoreOf(r, agent) >= 1)), lo = grp(nb.filter(r => scoreOf(r, agent) <= 0));
   if (hi.n < SCENE.minHi) return '';

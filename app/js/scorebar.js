@@ -136,6 +136,15 @@ export function rollDaily(list, days = [], last = null, now = Date.now()) {
   if (!stop) { const y = dayAdd(today, -1); if (y > L) L = y; } // 기록 없는 날까지 닫힘
   return { days: out.slice(-BAR.keep), last: L, added, stop };
 }
+// 🔧 v178 칸 규칙 버전: v175~v177 에 닫힌 날 요약엔 AI 직원이 안 본 줄(ai0)이 섞여 있음 → 한 번, 아직 예측 기록으로 다시 만들 수 있는 날을 지우고 다시 요약
+//  (예측 기록의 가장 오래된 날은 앞부분이 잘렸을 수 있어 그날까지는 그대로 두고, 그 뒤 날만 다시 · 마지막으로 요약한 날도 그날로 되돌림)
+export const DAILY_CV = 178;
+export function cvReset(days, last, list) {
+  const ks = [...teamByDay(list).keys()].sort();
+  if (!ks.length) return { days: days || [], last };
+  const k0 = ks[0];
+  return { days: (days || []).filter(x => x?.d <= k0), last: typeof last === 'string' && last > k0 ? k0 : last };
+}
 export const dailyLoad = () => { try { const a = load(DAILY_KEY, []); return Array.isArray(a) ? a.filter(goodRec) : []; } catch { return []; } };
 export const barState = () => { try { const s = load(BAR_KEY, null); return s && typeof s === 'object' && !Array.isArray(s) ? s : {}; } catch { return {}; } };
 // 화면용: 저장된 요약 + 아직 요약 안 된 날(오늘 · 채점 중)을 기록 줄에서 바로 (roll: true)
@@ -301,9 +310,12 @@ export function brakeOf(cfg, st = barState()) {
 export function barTick(cfg, now = Date.now(), { list = null, oldOn = null } = {}) {
   if (!list && storeIssue.bad?.preds) return null; // 🛡 v170 점수판 기록이 깨진 동안은 요약·확인 안 함 (빈/일부 기록으로 날짜를 닫으면 고친 뒤에도 영영 빠짐)
   const st = barState(), today = kstDay(now);
-  if (st.chk === today && st.v === 1) return null;
-  const L = list || preds(), R = rollDaily(L, dailyLoad(), st.last, now);
-  if (R.added.length) save(DAILY_KEY, R.days);
+  if (st.chk === today && st.v === 1 && st.cv === DAILY_CV) return null;
+  const L = list || preds();
+  let days = dailyLoad(), redo = false;
+  if (st.cv !== DAILY_CV) { const c = cvReset(days, st.last, L); redo = c.days.length !== days.length; days = c.days; st.last = c.last; st.cv = DAILY_CV; } // 🔧 v178 한 번 다시 요약
+  const R = rollDaily(L, days, st.last, now);
+  if (R.added.length || redo) save(DAILY_KEY, R.days);
   st.v = 1; st.last = R.last;
   if (!R.last || R.last < dayAdd(today, -1)) { save(BAR_KEY, st); return { added: R.added, changes: [], star: null, wait: true }; }
   const mode = barMode(cfg), changes = [];
