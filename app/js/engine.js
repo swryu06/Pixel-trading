@@ -64,6 +64,7 @@ import { comboKo, comboFit } from './combo.js'; // 🔧 v178 ✖ 조합 ×1 기�
 import * as SB from './scorebar.js'; // 📏 v169 하루 요약 · 기준 점수 검사 · 🛑 통과 구간 브레이크 · ⭐ 두 번째 끄기
 import { methods as makerMethods } from './maker.js'; // 💱 v173 매수호가 대기 지정가 (그림자 → 증명되면 보통 회의 매수만)
 import { methods as hourMethods } from './hourgate.js'; // 🕒 v173 시간대 성적 → 증명된 나쁜 시간 새 매수 쉼
+import { methods as leverMethods } from './levers.js'; // 📋 v176 장치 현황판 · 더 사게 하는 장치 수(K)
 import { MIN_HOLD_MIN, PROBE_MULT, ADD, TIMING, REFLECT_POLL_MS, BOUNCE, bounceNeed, bounceStep, CREDIT, CALM, calmOf, NO_AGAIN_MIN, recentlyNo, waitPlan, timingOnly, HOT, LATE, BO_BAD_MULT, SCOUT, BTC_GUARD, BREAKER_WORD, CAUSE_WORD, uid, scalpMult, MODE_LABEL, EXIT_LABEL, unchanged, meetPicks, SCORE_SIZE, SPLIT, styleFields, REMEET, DANGER, FAST_STOP, trimWaits } from './engine-rules.js';
 export * from './engine-rules.js';
 
@@ -431,6 +432,7 @@ export class Engine {
     { const mo = S.memOnlyKeys().filter(k => k !== 'state'); if (mo.length && Date.now() - (this.memOnlySaid || 0) > 30 * 60e3) { this.memOnlySaid = Date.now(); this.ui.say('GUARD', `🚨 폰 저장 공간이 꽉 차 ${mo.map(k => S.GUARD_LABEL[k] || k).join('·')} 기록을 폰에 쓰지 못했어요. 지금 앱을 켜 둔 동안만 새 기록이 남고, 폰에는 예전 기록이 그대로 있어요 (지우지 않음). 매매는 그대로입니다. 📏 카드에서 저장 공간을 확인하고 💾 백업을 받아 두세요.`); this.ui.alert?.(); } } // 🛡 v178
     if (S.storeIssue.stateFail && Date.now() - (this.stateFailSaid || 0) > 10 * 60e3) { this.stateFailSaid = Date.now(); this.ui.say('GUARD', '🚨 폰 저장 공간이 꽉 차 보유 코인 기록을 저장하지 못했어요. 앱을 다시 켜면 옛 기록이 읽혀 감시가 빠질 수 있어 새로 사지 않습니다 (보유 감시·매도는 계속). 앱을 끄지 말고 📏 카드에서 저장 공간을 확인해 주세요.'); this.ui.alert?.(); }
     this.brakeTick();
+    this.leverTick?.(); // 📋 v176 증명 검사들 앞에서 K(더 사게 하는 장치 수)를 정함 (10분마다 · 실패하면 가장 엄격한 값)
     this.barTick(); // 📏 하루 요약 · 🛑 통과 구간 브레이크 (10분마다 · 하루 한 번 확인)
     this.simUpTick?.(); // 🎲 v172 시완 개선: 날짜별 칸 · 검사 (10분마다 · 실패해도 매매와 무관)
     try { this.makerTick?.(); this.hourTick?.(); } catch { /* 💱🕒 v173 기록·확인만: 실패해도 매매 그대로 */ }
@@ -1879,4 +1881,5 @@ export class Engine {
 }
 Object.assign(Engine.prototype, watchMethods, shadowMethods, sellMethods, fastMethods, surgeMethods, newsMethods, chiefMethods, inspMethods, rescueMethods, themeMethods, ubtMethods, talkMethods, simUpMethods, v175Methods);
 Object.assign(Engine.prototype, makerMethods, hourMethods); // 💱 v173 매수호가 대기 · 🕒 시간대 쉼
+Object.assign(Engine.prototype, leverMethods); // 📋 v176
 export { roundTripPct };

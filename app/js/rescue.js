@@ -21,6 +21,7 @@ import { ruleStr, kstDay, tCrit, PROOF, krwPerPct } from './inspect.js';
 import { isScalp } from './sim.js';
 import { isStable } from './market.js';
 import { grayOf } from './scorebar.js';
+import { riskCrit, probFail } from './famcrit.js'; // 📋 v176 더 사게 하는 장치끼리 나눈 기준 · 켜진 뒤 시험 기간
 
 const fin = Number.isFinite;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -114,9 +115,10 @@ export function rescueRows(list = [], rv = null, filt = null, v = 1) {
 //  한국 날짜마다 평균 → t · 기준 = 한쪽 p 0.01 ÷ (1 + 실패한 확인 f) (자유도 날짜−1 · 🔍 다인 감사·🧩 테마와 같은 관문) · 날짜 순 앞·뒤 절반 (🔍 다인 감사와 같음)
 //  통과: 묶음 30↑ · 날짜 8↑ · t ≥ 기준 · 앞·뒤 절반 + · 안 자른 평균 + · 묶음 평균 + ·
 //   두 쪽이 다 있는 날(8일↑)의 (살 만함 − 나머지) 날짜 평균 > 0 이고 t ≥ 기준(한쪽 p 0.05) — 규칙이 실제로 갈랐나 (같은 날끼리라 시장 전체 흐름은 빠짐)
-export function rescueProof(rows = [], ref = [], krw = RESCUE.krw, f = 0) {
+//  fam (📋 v176): 실전으로 가는 증명(proofOf)만 true → 전체 기준 (riskCrit · 더 사게 하는 장치끼리 나눔)
+export function rescueProof(rows = [], ref = [], krw = RESCUE.krw, f = 0, fam = false) {
   const days = byDay(rows), ks = [...days.keys()].sort(), dm = ks.map(d => mean(days.get(d))), p = rescueP(f);
-  const c = dayT(dm), B = c.B, crit = B >= 2 ? tCrit(p, B - 1) : null, h = Math.floor(B / 2);
+  const c = dayT(dm), B = c.B, crit = B >= 2 ? (fam ? riskCrit(B, tCrit(p, B - 1)) : tCrit(p, B - 1)) : null, h = Math.floor(B / 2); // 📋 v176 전체 기준
   const h1 = B >= 2 ? mean(dm.slice(0, h)) : null, h2 = B >= 2 ? mean(dm.slice(h)) : null;
   const n = rows.length, avg = n ? mean(rows.map(r => r.w)) : null, raw = n ? mean(rows.map(r => r.y)) : null;
   const rd = byDay(ref), both = ks.filter(d => rd.has(d)), vs = dayT(both.map(d => mean(days.get(d)) - mean(rd.get(d))));
@@ -126,7 +128,7 @@ export function rescueProof(rows = [], ref = [], krw = RESCUE.krw, f = 0) {
   return { n, B, day: r3(c.m), t: r2(c.t), crit, p, f: fin(+f) && f > 0 ? Math.floor(f) : 0, h1: r3(h1), h2: r3(h2), raw: r3(raw), mean: r3(avg), krw: avg == null ? null : Math.round(avg * k), k, nRef: (ref || []).length, vsB: vs.B, vs: r3(vs.m), vsT: r2(vs.t), vsCrit, vsOk, ok };
 }
 // 증명 숫자 (살 수 있는 줄만 · 살 만함 vs 나머지 문턱 아래) · f: 실패한 확인 수 · krw: 1%p 원 (🔍 다인 감사와 같은 krwPerPct)
-const proofOf = (list, rv, f = 0, krw = RESCUE.krw) => rescueProof(rescueRows(list, rv, rescueBuyable), rescueRows(list, rv, rescueBuyable, 0), krw, f);
+const proofOf = (list, rv, f = 0, krw = RESCUE.krw) => rescueProof(rescueRows(list, rv, rescueBuyable), rescueRows(list, rv, rescueBuyable, 0), krw, f, true); // 📋 v176 전체 기준
 // 확인할 만큼 모였나 (묶음 · 날짜) — 모였는데 못 넘으면 실패한 확인으로 셈
 const enough = g => g.n >= RESCUE.minN && g.B >= RESCUE.minDays;
 export function rescueRevert(list, st, now = Date.now()) {
@@ -146,7 +148,9 @@ export function rescueDaily(cfg = {}, list = preds, now = Date.now()) {
   if (st.mode === 'live') {
     const rv = rescueRevert(L(), st, now);
     st.last = { n: rv.n, B: rv.B, day: rv.day, t: rv.t, at: now, rev: 1 };
+    const pa = rescueProof(rescueRows(L(), st.rv, p => rescueBuyable(p) && Date.parse(p.at) >= (st.since ?? 0))); // 📋 v176 켠 뒤 시험 기간 (새 날짜 5~20일 평균 + 아니면 되돌림)
     if (rv.bad) st = newRv(st, L(), now, 'revert', s => `실전 최근 ${RESCUE.revDays}일 ${rv.n}묶음 날짜 평균 ${rv.day}% · t ${rv.t} → 그림자로 되돌림 (규칙 ${s.rules.length}개로 v${s.rv} 다시 증명)`);
+    else if (probFail(pa.B, pa.day)) st = newRv(st, L(), now, 'revert', s => `📋 켠 뒤 시험 기간: 실전 ${pa.B}일 ${pa.n}묶음 날짜 평균 ${pa.day}% → 그림자로 되돌림 (규칙 ${s.rules.length}개로 v${s.rv} 다시 증명)`);
   } else {
     const g = proofOf(L(), st.rv, st.f || 0);
     st.looks = g.ok ? (st.looks || 0) + 1 : 0;

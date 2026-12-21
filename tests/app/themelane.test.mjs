@@ -17,6 +17,7 @@ const { normCandles } = await import('../../app/js/ta.js');
 const { tCrit, kstDay } = await import('../../app/js/inspect.js');
 const { roundTripPct } = await import('../../app/js/risk.js');
 const { methods: watchMethods } = await import('../../app/js/engine-watch.js');
+const { riskCrit: RC } = await import('../../app/js/famcrit.js'); // 📋 v176 실전으로 가는 증명은 전체 기준 (K 기본 = 전부)
 const read = f => readFileSync(new URL('../../app/' + f, import.meta.url), 'utf8');
 const { THEME, THEMES } = T;
 const kst = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19);
@@ -263,19 +264,19 @@ test('🧩 못 넘은 확인마다 기준을 올림 (모였을 때만 · 새 버
   // 모였는데(20묶음 · 8일↑) 못 넘음 → f +1 · 기준 p 0.01 → 0.005 → 0.0033
   const noisy = logOf(12, 2, (d, j) => (d % 2 ? -0.5 : 0.7) + j * 0.01);
   let r = T.themeDaily(cfg, noisy, D1);
-  assert.deepEqual([r.st.looks, r.st.f, r.g.ok, r.g.crit, r.g.p], [0, 1, false, tCrit(0.01, 11), 0.01]);
+  assert.deepEqual([r.st.looks, r.st.f, r.g.ok, r.g.crit, r.g.p], [0, 1, false, RC(12, tCrit(0.01, 11)), 0.01]);
   r = T.themeDaily(cfg, noisy, D1 + 86400e3);
-  assert.deepEqual([r.st.f, r.g.crit, r.g.p], [2, tCrit(0.005, 11), 0.005]);
+  assert.deepEqual([r.st.f, r.g.crit, r.g.p], [2, RC(12, tCrit(0.005, 11)), 0.005]);
   // 모자라면(7일) 실패로 안 셈
   r = T.themeDaily(cfg, logOf(7, 3, () => 0.3), D1 + 2 * 86400e3);
   assert.deepEqual([r.st.f, r.g.ok], [2, false]);
   // 좋은 기록도 올린 기준(p 0.01 ÷ 3)으로 봄
   const good = logOf(12, 2, (d, j) => 0.3 + ((d * 7 + j * 3) % 5 - 2) * 0.05);
   r = T.themeDaily(cfg, good, D1 + 3 * 86400e3);
-  assert.equal(r.g.crit, tCrit(0.01 / 3, 11)); assert.equal(r.g.p, 0.01 / 3);
+  assert.equal(r.g.crit, RC(12, tCrit(0.01 / 3, 11))); assert.equal(r.g.p, 0.01 / 3);
   assert.deepEqual(T.themeP(0), 0.01); assert.equal(T.themeP(4), 0.002); assert.equal(T.themeP(-1), 0.01);
   const card = T.themeCard({ log: good, st: T.themeState(), cfg, now: D1 + 3 * 86400e3 });
-  assert.ok(card.includes('못 넘은 확인 2번'), card); assert.ok(card.includes(`기준 ${tCrit(0.01 / 3, 11)}`), card);
+  assert.ok(card.includes('못 넘은 확인 2번'), card); assert.ok(card.includes(`기준 ${RC(12, tCrit(0.01 / 3, 11))}`), card);
   // 앞·뒤 절반 = 날짜 순 (🔍 검사팀과 같음 · 바쁜 하루가 한쪽 절반을 채우지 않게): 첫날 하루에 묶음 20개(−0.2) · 뒤 9일은 하루 1개(+0.5~0.7)
   //  묶음 순이면 앞 절반(14묶음)이 모두 첫날이라 − → 안 됨 · 날짜 순이면 앞 5일(첫날 포함) 평균 +
   const busy = [...many(20, j => ({ at: DAY0 + j * 61 * 60e3 / 3, m: M(`B${j}`), th: THEMES[j % 16].id, pv: 1, net: -0.2 })), ...logOf(9, 1, d => 0.5 + (d % 3) * 0.1, 1, DAY0 + 86400e3)];

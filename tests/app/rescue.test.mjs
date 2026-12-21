@@ -11,6 +11,7 @@ const N = await import('../../app/js/numbers.js');
 const I = await import('../../app/js/inspect.js');
 const J = await import('../../app/js/journal.js');
 const R = await import('../../app/js/rescue.js');
+const { riskCrit: RC } = await import('../../app/js/famcrit.js'); // 📋 v176 실전으로 가는 증명은 전체 기준 (K 기본 = 전부)
 const { kitRows } = await import('../../app/js/kit.js');
 const read = f => readFileSync(new URL('../../app/' + f, import.meta.url), 'utf8');
 
@@ -222,13 +223,13 @@ test('🔍 못 넘은 확인마다 기준을 올림 (모였을 때만) · 증명
   reset(); save0();
   const d0 = T0 + 20 * DAY, noisy = withRef(proven(30, i => ((i % 15) % 2 ? -1.2 : 1.3)));
   let st = R.rescueDaily(cfgA, noisy, d0);
-  assert.deepEqual([st.looks, st.f, st.last.ok, st.last.crit], [0, 1, false, I.tCrit(0.01, 14)]);
+  assert.deepEqual([st.looks, st.f, st.last.ok, st.last.crit], [0, 1, false, RC(15, I.tCrit(0.01, 14))]);
   st = R.rescueDaily(cfgA, noisy, d0 + DAY);
-  assert.deepEqual([st.looks, st.f, st.last.crit], [0, 2, I.tCrit(0.005, 14)], '두 번째 확인은 p 0.005');
+  assert.deepEqual([st.looks, st.f, st.last.crit], [0, 2, RC(15, I.tCrit(0.005, 14))], '두 번째 확인은 p 0.005');
   st = R.rescueDaily(cfgA, withRef(proven()), d0 + 2 * DAY);
-  assert.deepEqual([st.looks, st.f, st.last.ok, st.last.crit], [1, 2, true, I.tCrit(0.01 / 3, 14)], '통과해도 올린 기준 그대로 (그 버전 동안)');
+  assert.deepEqual([st.looks, st.f, st.last.ok, st.last.crit], [1, 2, true, RC(15, I.tCrit(0.01 / 3, 14))], '통과해도 올린 기준 그대로 (그 버전 동안)');
   const card = R.rescueCard(withRef(proven()), cfgA, d0 + 2 * DAY, '', []);
-  assert.ok(card.includes('못 넘은 확인 2번'), card); assert.ok(card.includes(`기준 ${I.tCrit(0.01 / 3, 14)}`), card);
+  assert.ok(card.includes('못 넘은 확인 2번'), card); assert.ok(card.includes(`기준 ${RC(15, I.tCrit(0.01 / 3, 14))}`), card);
   // 새 버전(다시 맞추기)은 0부터
   N.numStatsReset();
   const re = R.rescueRecal([...world(150, false), ...noisy], d0 + 3 * DAY);

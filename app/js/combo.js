@@ -13,6 +13,7 @@ import { load, save } from './store.js';
 import { dailyLoad, poolOf, RBANDS, REGS, REG_KO, barCrit, kstDay, dayAdd, BAR } from './scorebar.js';
 import { halves } from './proof175.js';
 import { tCrit } from './numbers.js';
+import { riskCrit, probFail } from './famcrit.js'; // 📋 v176 더 사게 하는 장치끼리 나눈 기준 · 켜진 뒤 시험 기간
 
 const fin = Number.isFinite;
 const rnd = (v, d) => (+(+v).toFixed(d)) || 0;
@@ -31,7 +32,7 @@ export function comboOf(regime, total, needBase) {
   return rel >= 0 && rel < 1.5 ? `${regime}:pass` : null; // 🔧 v178: ⭐(+1.5↑)는 조합 아님
 }
 // 조합 3개(분위기 3 × 통과 점수대)를 같이 보므로 기준을 3으로 나눈 유의수준으로 (우연히 하나라도 켜지는 일을 줄임 · 기본 기준보다 늘 같거나 엄격)
-export const comboCrit = B => Math.max(barCrit(B), (B >= 2 ? tCrit(BAR.p / COMBOS.length, B - 1) : null) ?? 99);
+export const comboCrit = B => riskCrit(B, Math.max(barCrit(B), (B >= 2 ? tCrit(BAR.p / COMBOS.length, B - 1) : null) ?? 99), COMBOS.length); // 📋 v176 전체 기준 (조합 3개로 나눈 몫)
 // 증명 (순수): recs 하루 요약 · from 이 날 뒤만 · win 최근 날짜 수
 export function comboTest(recs, key, from = null, win = 0) {
   const [g, b] = key.split(':'), P = poolOf(recs, g, cellsOf(b), from, win), crit = rnd(comboCrit(P.B), 2);

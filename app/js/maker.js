@@ -32,6 +32,7 @@ import { trades as jTrades } from './journal.js';
 import { tCrit, clusterRows } from './numbers.js';
 import { dayT, kstDay, dayAdd, BAR, sgn } from './scorebar.js';
 import { nameOf } from './names.js';
+import { riskCrit, probFail } from './famcrit.js'; // 📋 v176 더 사게 하는 장치끼리 나눈 기준 · 켜진 뒤 시험 기간
 export { makerTries } from './broker.js'; // 실전 대기 시간 → 체결 조회 횟수
 
 const fin = Number.isFinite;
@@ -162,7 +163,7 @@ export function makerAll(log = makerLog(), pcts = pctMap(), days = makerDaily(),
 }
 
 // ── 증명 ─────────────────────────────────────────────────────────────────
-export const makerCrit = B => Math.max(MAKER.tMin, (B >= 2 ? tCrit(MAKER.p / ARMS.length, B - 1) : null) ?? 99);
+export const makerCrit = B => riskCrit(B, Math.max(MAKER.tMin, (B >= 2 ? tCrit(MAKER.p / ARMS.length, B - 1) : null) ?? 99), ARMS.length); // 📋 v176 전체 기준 (주문 방식이 보통 매수 전부에 걸림)
 // 칸 하나(방식 · 'L')의 날짜 평균 · t (from 이 날 뒤만)
 export function makerPool(recs, cell, from = null) {
   const ds = []; let n = 0;

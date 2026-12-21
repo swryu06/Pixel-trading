@@ -32,6 +32,7 @@ import { roundTripPct } from './risk.js';
 import { costBias } from './autopsy.js';
 import { kstTo } from './entry.js';
 import * as J from './journal.js';
+import { riskCrit, probFail } from './famcrit.js'; // 📋 v176 더 사게 하는 장치끼리 나눈 기준 · 켜진 뒤 시험 기간
 
 // CoinGecko 분류 id (실제 있는 것만) → 한글 이름
 export const THEMES = Object.freeze([
@@ -209,12 +210,13 @@ export function themeRows(log = themeLog(), pv = null, filt = null, P = THEME) {
   return out.map(c => ({ t: c.t, n: c.xs.length, w: mean(c.xs.map(x => clamp(x, P.lo, P.hi))), y: mean(c.xs) }));
 }
 // 관문 숫자 (순수): 날짜별 평균으로 t · 기준 = 한쪽 p (자유도 날짜−1) · 날짜 순 앞·뒤 절반 (🔍 다인 감사와 같음: 바쁜 하루가 한쪽 절반을 채우지 않게) · 안 자른 평균
-export function laneProof(rows = [], P = THEME, p = P.p) {
+//  fam (📋 v176): 테마 동반 상승 증명(더 삼)만 true → 전체 기준 (riskCrit) · 🧾 업비트 체결 그림자 U 같은 기록용은 예전 기준
+export function laneProof(rows = [], P = THEME, p = P.p, fam = false) {
   const n = rows.length, days = new Map();
   for (const r of rows) { const d = kstDay(r.t); if (!days.has(d)) days.set(d, []); days.get(d).push(r.w); }
   const dm = [...days.keys()].sort().map(d => mean(days.get(d))), B = dm.length, m = B ? mean(dm) : null, se = B >= 2 ? sd(dm) / Math.sqrt(B) : null;
   const t = m == null || B < 2 ? null : se > 0 ? clamp(m / se, -99, 99) : m > 0 ? 99 : m < 0 ? -99 : 0;
-  const crit = B >= 2 ? tCrit(p, B - 1) : null, h = Math.floor(B / 2), av = a => (a.length ? mean(a.map(r => r.w)) : null);
+  const crit = B >= 2 ? (fam ? riskCrit(B, tCrit(p, B - 1)) : tCrit(p, B - 1)) : null, h = Math.floor(B / 2), av = a => (a.length ? mean(a.map(r => r.w)) : null); // 📋 v176 fam 이면 전체 기준
   const h1 = B >= 2 ? mean(dm.slice(0, h)) : null, h2 = B >= 2 ? mean(dm.slice(h)) : null, raw = n ? mean(rows.map(r => r.y)) : null;
   const ok = n >= P.minN && B >= P.minDays && t != null && crit != null && t >= crit && h1 > 0 && h2 > 0 && raw > 0;
   return { n, B, day: r3(m), mean: r3(av(rows)), t: r2(t), crit, p, h1: r3(h1), h2: r3(h2), raw: r3(raw), ok };
@@ -255,9 +257,11 @@ export function themeDaily(cfg = {}, log = themeLog(), now = Date.now(), P = THE
   if (st.mode === 'live') {
     g = themeRevert(log, st, now, P);
     st.last = { n: g.n, B: g.B, day: g.day, t: g.t, at: now, rev: 1 };
+    const pa = g.bad ? null : laneProof(themeRows(log, st?.pv, e => e.at >= (st?.since ?? 0), P), P); // 📋 v176 켠 뒤 시험 기간 (새 날짜 5~20일 평균 + 아니면 되돌림)
     if (g.bad) { st = { ...newSt(st, now, 'revert', `증명 뒤 최근 ${P.revDays}일 ${g.n}묶음 날짜 평균 ${g.day}% · t ${g.t} → 그림자로 되돌림`, log), day: today }; changed = 'revert'; }
+    else if (probFail(pa.B, pa.day)) { st = { ...newSt(st, now, 'revert', `📋 켠 뒤 시험 기간: ${pa.B}일 ${pa.n}묶음 날짜 평균 ${pa.day}% → 그림자로 되돌림`, log), day: today }; changed = 'revert'; }
   } else {
-    g = laneProof(themeRows(log, st.pv, null, P), P, themeP(st.f, P));
+    g = laneProof(themeRows(log, st.pv, null, P), P, themeP(st.f, P), true);
     st.looks = g.ok ? (st.looks || 0) + 1 : 0;
     if (!g.ok && enough(g, P)) st.f = (st.f || 0) + 1; // 모였는데 못 넘음 → 다음 확인부터 기준을 올림
     st.last = { n: g.n, B: g.B, day: g.day, mean: g.mean, t: g.t, crit: g.crit, ok: g.ok, at: now };
@@ -283,7 +287,7 @@ const scl = v => (v > 0 ? 'up' : v < 0 ? 'dn' : '');
 const kt = ms => (fin(ms) ? new Date(ms + 9 * 3600e3).toISOString().slice(5, 16).replace('T', ' ') : '—');
 export function themeStats(log = themeLog(), st = themeState(), now = Date.now(), P = THEME) {
   const pv = st?.pv ?? null, sc = log.filter(e => fin(e.net) && (pv == null || e.pv === pv)), today = kstDay(now);
-  const g = laneProof(themeRows(log, pv, null, P), P, themeP(st?.mode === 'live' ? 0 : st?.f, P));
+  const g = laneProof(themeRows(log, pv, null, P), P, themeP(st?.mode === 'live' ? 0 : st?.f, P), true);
   return { n: log.length, today: log.filter(e => kstDay(e.at) === today).length, sc: sc.length, net: sc.length ? r2(mean(sc.map(e => e.net))) : null,
     win: sc.length ? Math.round(sc.filter(e => e.net > 0).length / sc.length * 100) : null, wait: log.filter(e => e.net == null && !e.x && now - e.at <= P.scoreMaxMin * 60e3).length, g };
 }

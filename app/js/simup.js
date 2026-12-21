@@ -18,6 +18,7 @@ import { clusterRows } from './numbers.js';
 import { dayT, pairOf, barCrit, kstDay, dayAdd, teamByDay, BAR, DAILY_CV, cvReset } from './scorebar.js';
 import { sceneProven, scene2Mode, SC2_STATE } from './scene2.js';
 import { isScalp } from './sim.js';
+import { riskCrit, probFail, probText } from './famcrit.js'; // 📋 v176 더 사게 하는 장치끼리 나눈 기준 · 켜진 뒤 시험 기간
 
 const fin = Number.isFinite;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -207,7 +208,7 @@ const pk = p => ({ n: p.n, B: p.B, mean: p.mean, t: p.t });
 // ① 낮음+바로 아래가 + 이고 같은 날 중간·높음+바로 아래보다 나은가
 export function lowTest(days, from = null) {
   const L = poolC(days, ['lo_n'], from), O = poolC(days, ['mi_n', 'hi_n'], from), vs = pairOf(L, O);
-  const enough = L.B >= UP.minDays && L.n >= UP.minN, crit = r2(barCrit(L.B));
+  const enough = L.B >= UP.minDays && L.n >= UP.minN, crit = r2(riskCrit(L.B, barCrit)); // 📋 v176 전체 기준
   const better = vs.B >= UP.pairMin && vs.mean > 0;
   const ok = enough && L.mean > 0 && L.t != null && L.t >= crit && better;
   const bad = enough && (L.mean <= 0 || (vs.B >= UP.pairMin && vs.mean <= 0));
@@ -216,7 +217,7 @@ export function lowTest(days, from = null) {
 // ② 예측 순위 3칸 (ver 'o' 예전 · 'n' 새)
 export function sceneTest(days, ver, from = null) {
   const b = [1, 2, 3].map(k => poolC(days, [`${ver}${k}`], from)), d = pairOf(b[2], b[0]);
-  const enough = b.every(x => x.n >= UP.bandN && x.B >= UP.minDays), crit = r2(barCrit(d.B));
+  const enough = b.every(x => x.n >= UP.bandN && x.B >= UP.minDays), crit = r2(riskCrit(d.B, barCrit, 2)); // 📋 v176 예전·새 2개 · 전체 기준
   const spread = b[2].mean != null && b[0].mean != null ? r3(b[2].mean - b[0].mean) : null;
   const mono = b.every(x => x.mean != null) && b[0].mean <= b[1].mean && b[1].mean <= b[2].mean;
   const ok = enough && spread >= UP.gap && mono && d.B >= UP.minDays && d.t != null && d.t >= crit;
@@ -226,7 +227,7 @@ export function sceneTest(days, ver, from = null) {
 // ③ 시완 추천 후보 vs 안 고른 나머지 · 회의 후보 (같은 날 짝)
 export function pickTest(days, from = null) {
   const R = poolC(days, ['rc'], from), N = poolC(days, ['np'], from), P = poolC(days, ['pk'], from), vN = pairOf(R, N), vP = pairOf(R, P);
-  const enough = R.B >= UP.minDays && R.n >= UP.minN, crit = r2(barCrit(vN.B)), critR = r2(barCrit(R.B));
+  const enough = R.B >= UP.minDays && R.n >= UP.minN, crit = r2(riskCrit(vN.B, barCrit)), critR = r2(riskCrit(R.B, barCrit)); // 📋 v176 전체 기준
   // 켜기: 추천 자체가 비용 빼고 + (t ≥ 기준 · ① 과 같은 규칙) · 안 고른 나머지보다 나음 (t ≥ 기준) · 회의 후보보다도 나음 (8일↑ · t ≥ 1)
   const ok = enough && R.mean > 0 && R.t != null && R.t >= critR && vN.B >= UP.minDays && vN.mean > 0 && vN.t != null && vN.t >= crit
     && vP.B >= UP.minDays && vP.mean > 0 && vP.t != null && vP.t >= UP.vPt;
@@ -234,7 +235,8 @@ export function pickTest(days, from = null) {
   return { ok, bad, chk: { R: pk(R), N: pk(N), P: pk(P), vN: vN.mean, vNB: vN.B, vNt: vN.t, vP: vP.mean, vPB: vP.B, vPt: vP.t, crit, critR } };
 }
 // 하루 한 번 (새로 닫힌 날이 있을 때만): 꺼져 있으면 ok 2번 연속 → 켬 · 켜져 있으면 켠 뒤 새 날짜로 bad 2번 연속 → 끔
-export function leverStep(st0, days, test, now = Date.now()) {
+//  post (📋 v176 · 더 사게 하는 장치만): 켠 뒤 날짜 → { B, mean } · 켠 뒤 새 날짜 5~20일 평균이 + 가 아니면 바로 끔 (시험 기간 · famcrit.probFail)
+export function leverStep(st0, days, test, now = Date.now(), post = null) {
   const st = { on: false, up: 0, dn: 0, seen: null, from: null, ...(st0 && typeof st0 === 'object' ? st0 : {}) };
   const ld = (days || []).at(-1)?.d;
   if (!ld || (st.seen && ld <= st.seen)) return { st, change: null };
@@ -244,7 +246,13 @@ export function leverStep(st0, days, test, now = Date.now()) {
   st.chk = { day: kstDay(now), ok: !!T.ok, bad: !!T.bad, ...T.chk };
   let change = null;
   if (!st.on) { st.dn = 0; st.up = T.ok ? (st.up || 0) + 1 : 0; if (st.up >= UP.looks) change = { kind: 'open', ...T.chk }; }
-  else { st.up = 0; st.dn = T.bad ? (st.dn || 0) + 1 : 0; if (st.dn >= UP.looks) change = { kind: 'close', ...T.chk }; }
+  else {
+    st.up = 0; st.dn = T.bad ? (st.dn || 0) + 1 : 0;
+    let pr = null; try { pr = post ? post((days || []).filter(x => !st.from || x.d > st.from)) : null; } catch { pr = null; }
+    if (pr) st.chk.post = { B: pr.B, m: pr.mean };
+    if (pr && probFail(pr.B, pr.mean)) change = { kind: 'close', why: 'prob', ...T.chk, pB: pr.B, pm: pr.mean };
+    else if (st.dn >= UP.looks) change = { kind: 'close', ...T.chk };
+  }
   if (change) Object.assign(st, { on: change.kind === 'open', from: ld, up: 0, dn: 0, at: now });
   return { st, change };
 }
@@ -265,7 +273,7 @@ export function simUpTick(cfg = {}, now = Date.now(), { list = null, items = nul
     if (sm !== 'off') {
       st.sc = st.sc && typeof st.sc === 'object' ? st.sc : {};
       for (const ver of ['new', 'old']) {
-        const { st: s, change } = leverStep(st.sc[ver], days, (ds, from) => sceneTest(ds, ver === 'new' ? 'n' : 'o', from), now);
+        const v = ver === 'new' ? 'n' : 'o', { st: s, change } = leverStep(st.sc[ver], days, (ds, from) => sceneTest(ds, v, from), now, ds => pairOf(poolC(ds, [`${v}3`]), poolC(ds, [`${v}1`])));
         st.sc[ver] = s;
         if (change) { const c = { lv: 'sc', ver, mode: sm, ...change }; changes.push(c); hist(c); }
       }
@@ -275,7 +283,7 @@ export function simUpTick(cfg = {}, now = Date.now(), { list = null, items = nul
       const pv = sceneProven(cfg, st) || null;
       if (st.pk && typeof st.pk === 'object' && (st.pk.pv ?? null) !== pv) st.pk = { ...st.pk, up: 0, dn: 0, from: dayAdd(kstDay(now), -1) };
       st.pk = { ...(st.pk && typeof st.pk === 'object' ? st.pk : {}), pv };
-      const { st: s, change } = leverStep(st.pk, days, pickTest, now);
+      const { st: s, change } = leverStep(st.pk, days, pickTest, now, ds => poolC(ds, ['rc']));
       st.pk = s;
       if (change) { const c = { lv: 'pk', mode: pm, ...change }; changes.push(c); hist(c); }
     }
@@ -286,7 +294,7 @@ export function simUpTick(cfg = {}, now = Date.now(), { list = null, items = nul
     const PL = list || preds();
     if (st.lcv !== DAILY_CV) { const c = cvReset(lo.days, lo.last, PL); lo = { ...lo, days: c.days, last: c.last }; st.lcv = DAILY_CV; } // 🔧 v178 ai0 섞인 날 한 번 다시 요약 (scorebar DAILY_CV)
     const R = rollLow(PL, lo.days, lo.last, now);
-    const { st: s, change } = leverStep({ ...lo, days: undefined, last: undefined }, R.days, lowTest, now);
+    const { st: s, change } = leverStep({ ...lo, days: undefined, last: undefined }, R.days, lowTest, now, ds => poolC(ds, ['lo_n']));
     st.lo = { ...s, days: R.days, last: R.last };
     if (change) { const c = { lv: 'lo', mode: lm, ...change }; changes.push(c); hist(c); }
   }
@@ -296,6 +304,7 @@ export function simUpTick(cfg = {}, now = Date.now(), { list = null, items = nul
 const sgn = v => (v == null || !fin(+v) ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(rnd(v, 2))}`);
 // 켜고 끌 때 시완 한 줄
 export function upText(c) {
+  if (c.why === 'prob') return probText(c.lv === 'lo' ? '🎲 손절 위험 낮은 후보 우대' : c.lv === 'sc' ? `🎲 ${c.ver === 'new' ? '새' : '예전'} 장면 찾기 순위` : '🎲 시완 추천 후보', c.pB, c.pm); // 📋 v176
   const on = c.kind === 'open';
   if (c.lv === 'lo') return on ? `🎲 손절 위험 낮은 후보 우대 켬: 기준 바로 아래 · 흔들림 낮은 후보를 샀다면 ${c.B}일간 ${sgn(c.m)}% (t ${sgn(c.t)} ≥ ${c.crit} · 중간·높음보다 ${sgn(c.vs)}%p) → 회의에 올려요 (크기 ×${UP.half})`
     : `🎲 손절 위험 낮은 후보 우대 끔: 켠 뒤 ${c.B}일간 ${sgn(c.m)}% (중간·높음보다 ${sgn(c.vs)}%p) → 예전처럼 기준 넘은 후보만`;

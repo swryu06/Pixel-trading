@@ -8,6 +8,7 @@
 //   · 🌏 바이낸스 먼저 · 빗썸 늦음 (kf −1): 바이낸스 15분 +lagBn%↑ 인데 김프가 가운데 값보다 lagGap%p↓ 줄어듦 → 증명되면 회의 후보 앞으로
 //  증명: 급등 코인이 같은 날 나머지보다 나쁨(날짜 짝 t ≤ −기준) / 늦은 코인이 같은 날 나머지보다 나음(t ≥ 기준 · 자체도 +) · 8일↑ · 20묶음↑ · 2번 연속
 import { load, save } from './store.js';
+import { riskCrit, probText } from './famcrit.js'; // 📋 v176 더 사게 하는 장치끼리 나눈 기준 · 켜진 뒤 시험 기간
 import { rollRows, liveRows, poolC, pairOf, barCrit, leverStep, kstDay, pk } from './proof175.js';
 
 const fin = Number.isFinite;
@@ -115,7 +116,7 @@ export function penTest(days, from = null, on = false) {
 // 바이낸스 먼저 · 빗썸 늦은 코인이 같은 날 나머지보다 나은가 (가점) · 자체도 + 여야 함
 export function bonTest(days, from = null) {
   const L = poolC(days, ['l'], from), O = poolC(days, ['o'], from), vs = pairOf(L, O);
-  const enough = L.B >= KP.minDays && L.n >= KP.minN, crit = rnd(barCrit(vs.B), 2), critL = rnd(barCrit(L.B), 2);
+  const enough = L.B >= KP.minDays && L.n >= KP.minN, crit = rnd(riskCrit(vs.B, barCrit), 2), critL = rnd(riskCrit(L.B, barCrit), 2); // 📋 v176 가점(더 삼)만 전체 기준 · 벌점은 그대로
   const ok = enough && vs.B >= KP.minDays && vs.mean > 0 && vs.t != null && vs.t >= crit && L.mean > 0 && L.t != null && L.t >= critL;
   const bad = enough && (!(L.mean > 0) || (vs.B >= KP.pairMin && !(vs.mean > 0)));
   return { ok, bad, chk: { L: pk(L), O: pk(O), vs: vs.mean, vsB: vs.B, vsT: vs.t, crit, B: L.B, n: L.n } };
@@ -127,7 +128,7 @@ export function kimpTick(cfg, list, now = Date.now()) {
   const st = kpState(), R = rollRows(list, st.days, st.last, now, kpCell), changes = [];
   st.days = R.days; st.last = R.last;
   for (const [lv, test] of [['pen', (d, f) => penTest(d, f, st.pen?.on === true)], ['bon', bonTest]]) {
-    let { st: s, change } = leverStep(st[lv], R.days, test, now);
+    let { st: s, change } = leverStep(st[lv], R.days, test, now, lv === 'bon' ? ds => poolC(ds, ['l']) : null); // 📋 v176 가점만 켠 뒤 시험 기간
     // 🔧 v178: 벌점을 켠 지 maxOnDays 일이 넘었는데도 끄기 검사 증거가 모자라면 → 끄고 처음부터 다시 증명 (그동안 급등 코인도 다 기록돼 증거가 다시 쌓임)
     if (!change && lv === 'pen' && s.on && fin(s.at) && now - s.at > KP.maxOnDays * 86400e3 && s.chk && s.chk.enough === false) {
       const ld = R.days.at(-1)?.d || s.seen || null;
@@ -152,6 +153,7 @@ export function kimpApply(picks, cfg, st = kpState()) {
 }
 const sgn = v => (v == null || !fin(+v) ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(rnd(v, 2))}`);
 export function kpText(c) {
+  if (c.why === 'prob') return probText('🌏 바이낸스 먼저 가점', c.pB, c.pm); // 📋 v176
   if (c.lv === 'pen') return c.kind === 'open' ? `🌏 김프 급등 코인 벌점 켬: 김프가 갑자기 뛴 코인이 같은 날 나머지보다 ${sgn(c.vs)}%p (${c.vsB}일 · t ${sgn(c.vsT)}) → 회의 후보에서 빼요 (4개 중 1개는 증거로 남김)` : (c.why === 'age' ? `🌏 김프 급등 벌점 끔: 켠 지 ${KP.maxOnDays}일이 넘었는데 끄기 검사 증거가 모자라 (급등 ${c.B}일 · ${c.n}묶음) → 예전대로 기록하며 처음부터 다시 증명` : `🌏 김프 급등 벌점 끔: 켠 뒤 나머지보다 ${sgn(c.vs)}%p → 예전대로`);
   return c.kind === 'open' ? `🌏 바이낸스 먼저 · 빗썸 늦은 코인 가점 켬: 같은 날 나머지보다 ${sgn(c.vs)}%p (${c.vsB}일 · t ${sgn(c.vsT)}) → 회의 후보 앞으로` : `🌏 바이낸스 먼저 가점 끔: 켠 뒤 나머지보다 ${sgn(c.vs)}%p → 예전대로`;
 }

@@ -10,6 +10,7 @@ import { simTrade, kstTo } from './backtest.js';
 import { scalpPlan, atrPctOf, isScalp } from './sim.js';
 import * as J from './journal.js';
 import * as S from './store.js';
+import { riskCrit, probFail } from './famcrit.js'; // 📋 v176 더 사게 하는 장치끼리 나눈 기준 · 켜진 뒤 시험 기간
 import { linkOk, linkSeen } from './links.js'; // 🔌 v170 불빛 · 📋 직무표 '데이터 못 받음'
 
 // everyMin: 피드 훑는 간격 · freshMin: 이보다 오래된 기사는 새 소식 아님 · maxCoins: 코인이 이보다 많이 나오면 시황 모음 기사라 뺌
@@ -112,7 +113,10 @@ export function newsStats(log) {
 // 🚦 관문 (호재만 · 히스테리시스): prev { on, at } → { on, at(바뀐 시각), st, flip }
 export function newsGate(log, prev = null, now = Date.now()) {
   const st = newsStats(log), was = !!prev?.on, mean = st.mean ?? 0;
-  const on = was ? !(st.t < NEWSW.offT || mean <= 0) : st.n >= NEWSW.minN && mean >= NEWSW.minMean && st.t >= NEWSW.onT && st.h1 > 0 && st.h2 > 0;
+  // 📋 v176 켜기 t 기준 = 전체 기준 (riskCrit · 묶음 수로) · 켜진 뒤 새 날짜 5~20일 평균이 + 가 아니면 끔 (시험 기간)
+  const pl = was && prev?.at ? (log || []).filter(x => x.s === '호재' && Number.isFinite(x.n30) && x.at > prev.at) : [], pd = new Set(pl.map(x => new Date(x.at + 9 * 3600e3).toISOString().slice(0, 10))).size;
+  const prob = was && probFail(pd, pl.length ? newsStats(pl).mean : null);
+  const on = was ? !(st.t < NEWSW.offT || mean <= 0 || prob) : st.n >= NEWSW.minN && mean >= NEWSW.minMean && st.t >= riskCrit(st.n, NEWSW.onT) && st.h1 > 0 && st.h2 > 0;
   return { on, at: on !== was ? now : prev?.at || 0, st, flip: on !== was };
 }
 // 🎯 회의 열 기사 하나 고르기 (켜졌을 때만): 너무 지난 기사는 버림 · 앞당긴 회의 gapSec 초 · 1시간 perHour 번 · 같은 코인 coolMin 분 · 보유·유의·막힌 코인 빼고

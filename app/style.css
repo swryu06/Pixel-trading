@@ -283,3 +283,15 @@ button.mini { padding: 2px 6px; font-size: 11px; margin-left: 4px; }
 .chwhy{margin:4px 0;padding:6px 8px;background:#0b0f22;border-left:3px solid var(--acc);font-size:13px;line-height:1.45}.chwhy.hide{display:none}.chwhy .cw+.cw{margin-top:3px;padding-top:3px;border-top:1px dashed #2e3668}
 .calday .row{flex-wrap:nowrap;align-items:flex-start}.calday .row>span{flex:1;min-width:0}.calday .row>b{white-space:nowrap}
 .ifsum small{white-space:nowrap}
+/* 📋 v176 장치 현황판 (390px: 한 줄 머리 · 근거 줄 줄바꿈) */
+.lvs{margin:4px 0;font-size:14px}
+.lvlist{display:flex;flex-direction:column;gap:6px}
+.lv{border-left:4px solid #3a4278;padding:4px 6px;background:rgba(255,255,255,.03);min-width:0}
+.lv.lv-on{border-left-color:var(--ok)}.lv.lv-wait{border-left-color:var(--acc)}.lv.lv-sh{border-left-color:#8a7fd0}.lv.lv-off{opacity:.7}
+.lvh{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline;font-size:14px}
+.lvh b{flex:1 1 auto;min-width:0}
+.lvw,.lvk{font-size:12px;color:var(--mute)}
+.lvc{font-size:12px;border:1px solid currentColor;padding:0 5px}
+.lv-on .lvc{color:var(--ok)}.lv-wait .lvc{color:var(--acc)}.lv-sh .lvc{color:#b3a8ff}.lv-off .lvc{color:var(--mute)}
+.lvb{font-size:12px;overflow-wrap:anywhere}
+.lve{font-size:12px;color:var(--mute)}

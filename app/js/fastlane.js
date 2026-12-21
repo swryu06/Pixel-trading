@@ -20,6 +20,7 @@ import { SCALP } from './sim.js';
 import { simTrade, openedOf } from './backtest.js';
 import { barMs, nowBars } from './entry.js';
 import { tOf } from './journal.js';
+import { riskCrit } from './famcrit.js'; // 📋 v176
 import { roundTripPct } from './risk.js';
 
 export const FAST = {
@@ -112,7 +113,7 @@ export function blockNW(eps, H = FAST.blockH, L = FAST.nwLag) {
 export const onTOf = (f = 0, P = FAST) => Math.min(P.onMax, P.onT + P.onStep * (f || 0));
 // 묶음 평균 · 12시간 칸 통계(blockNW) · 통과? (f: 확인 실패 횟수 → 문턱 올림)
 export function fastTest(eps, P = FAST, f = 0) {
-  const n = eps.length, cm = n ? mean(eps.map(c => c.x)) : null, b = blockNW(eps, P.blockH, P.nwLag), T = onTOf(f, P);
+  const n = eps.length, cm = n ? mean(eps.map(c => c.x)) : null, b = blockNW(eps, P.blockH, P.nwLag), T = +riskCrit(b.m, onTOf(f, P)).toFixed(2); // 📋 v176 전체 기준 (12시간 칸 수로)
   const pass = n >= P.minC && b.m >= P.minM && cm >= P.minMean && b.mean >= P.minMean && b.t >= T && b.h1 > 0 && b.h2 > 0;
   return { n, mean: cm == null ? null : +cm.toFixed(3), m: b.m, bm: b.mean, t: b.t, h1: b.h1, h2: b.h2, onT: T, pass };
 }

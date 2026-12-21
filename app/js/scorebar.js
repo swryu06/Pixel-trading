@@ -23,6 +23,7 @@
 import { load, save, storeIssue, isEvidenceTeam } from './store.js';
 import { preds, STRONG } from './journal.js';
 import { tCrit, nbOf, clusterRows, REPLAY } from './numbers.js';
+import { riskCrit } from './famcrit.js'; // 📋 v176 더 사게 하는 장치끼리 나눈 기준
 import { nameOf } from './names.js';
 
 const fin = Number.isFinite;
@@ -227,7 +228,7 @@ export function brakeStep(st0, recs, g, now = Date.now()) {
 }
 // 🌫 회색 구간 검사 (순수): 분위기 하나 · 모든 날짜
 export function grayTest(recs, g) {
-  const P = poolOf(recs, g, [GRAY.cell]), crit = r2(barCrit(P.B)), enough = P.B >= BAR.minDays && P.n >= BAR.minN;
+  const P = poolOf(recs, g, [GRAY.cell]), crit = r2(riskCrit(P.B, barCrit, REGS.length)), enough = P.B >= BAR.minDays && P.n >= BAR.minN;
   return { n: P.n, B: P.B, mean: P.mean, t: P.t, cm: P.cm, crit, enough, ok: enough && P.mean > 0 && P.t != null && P.t >= crit };
 }
 // 🌫 하루 한 번 (순수): 열기 = 증명 2번 연속 · 닫기 = 증명이 한 번이라도 풀림 또는 연 뒤 새 날짜 성적이 + 가 아님 · 이 분위기 새 회색 기록이 없으면 확인으로 안 셈

@@ -18,6 +18,7 @@
 //     증명된 것만 도현·승우 지시문에 한 줄씩 (최대 3줄 · t 큰 순) · 강혁·동헌은 절대 안 봄
 import { load, save, isEvidenceTeam } from './store.js';
 import { preds, trades } from './journal.js';
+import { riskCrit } from './famcrit.js'; // 📋 v176
 import { CAT, DEBATE_KEYS, rowNums, verifyClaim, clusterRows, REPLAY, ruleKo, tCrit } from './numbers.js';
 import { PRICES, isCreditErr } from './llm.js';
 import { nameOf } from './names.js';
@@ -184,7 +185,7 @@ export function proveRule(rule, pts, since = 0, m = 1) {
   const by = new Map();
   for (const [arr, i] of [[A, 0], [B, 1]]) for (const p of arr) { const d = kstDay(p.t), o = by.get(d) || [[], []]; o[i].push(p.w); by.set(d, o); }
   const dd = [...by.values()].filter(([a, b]) => a.length && b.length).map(([a, b]) => mean(a) - mean(b)), T = dayT(dd);
-  const dir = rule.effect === 'worse' ? -1 : 1, crit = r2(Math.max(TALK.tMin, (T.B >= 2 ? tCrit(TALK.p / Math.max(1, m), T.B - 1) : null) ?? 99));
+  const dir = rule.effect === 'worse' ? -1 : 1, own = Math.max(TALK.tMin, (T.B >= 2 ? tCrit(TALK.p / Math.max(1, m), T.B - 1) : null) ?? 99), crit = r2(dir > 0 ? riskCrit(T.B, own, Math.max(1, m)) : own); // 📋 v176 '더 벌었음'(더 사게) 교훈만 전체 기준
   const Ap = A.filter(p => p.t > since).map(p => p.w), Bp = B.filter(p => p.t > since).map(p => p.w), dA = Ap.length && Bp.length ? r2(mean(Ap) - mean(Bp)) : null;
   const st = { n: A.length, nOut: B.length, days: T.B, diff: r2(T.m), t: r2(T.t), crit, nA: Ap.length, dA };
   const why = st.n < TALK.minN ? `맞은 묶음 ${st.n}/${TALK.minN}` : st.nOut < TALK.minN ? `안 맞은 묶음 ${st.nOut}/${TALK.minN}` : st.days < TALK.minDays ? `두 쪽 다 있는 날짜 ${st.days}/${TALK.minDays}일`
