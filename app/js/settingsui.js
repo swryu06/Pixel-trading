@@ -1,0 +1,401 @@
+// ⚙ v177 설정 화면 정리: index.html 의 설정 칸(이름·값·기본값·저장 방식)은 그대로 두고,
+//  화면에서만 7개 묶음(접기)으로 옮기고 · 짧은 이름 + 회색 한 줄 · 기본값과 다르면 '바뀜' 점 · 찾기 · 저장 안 한 변경 수를 보여 줌.
+//  저장·불러오기는 예전처럼 main.js(fillForm · onsubmit)가 form.elements 로 함 → 칸을 어디로 옮겨도 그대로 동작.
+import { DEFAULT_SETTINGS } from './store.js';
+import { MACRO_2027 } from './macro.js';
+
+export const GROUPS = [
+  { id: 'conn', t: '🔑 연결' },
+  { id: 'base', t: '💰 기본' },
+  { id: 'safe', t: '🛡 안전장치' },
+  { id: 'crew', t: '👥 직원·AI' },
+  { id: 'proof', t: '🧪 자동 증명 장치', note: '증명되기 전엔 아무것도 안 바뀌어요. 기록(그림자)으로 먼저 채점하고, 여러 날 확실할 때만 켜져요.' },
+  { id: 'rules', t: '🔧 세부 매매 규칙' },
+  { id: 'backup', t: '💾 백업' },
+];
+const AMS = { ACE: '승우 · 최종 결정', ZEN: '도현 · 판정', NOVA: '기찬 · 뉴스', TARO: '민재 · 차트', DIANA: '재윤 · 수급', VIBE: '영민 · 심리', LEVI: '헌재 · 파생', BULL: '강혁 · 매수론', BEAR: '동헌 · 반대론', BLITZ: '성안 · 계획', AGGR: '태오 · 리스크', NEUT: '서진 · 리스크', CONS: '민호 · 리스크' };
+// 칸 이름 → [묶음, 짧은 이름, 회색 한 줄] (순서 = 화면 순서)
+export const FIELDS = {
+  // 🔑 연결
+  claudeKey: ['conn', 'Claude API Key', 'AI 직원이 쓰는 키 · 이 폰에만 저장'],
+  bithumbKey: ['conn', '빗썸 Access Key', '자동 주문(실전)에만 필요 · 이 폰에만 저장'],
+  bithumbSecret: ['conn', '빗썸 Secret Key', '출금 권한은 꼭 끄세요'],
+  relayKey: ['conn', '서버 비밀번호', '자동 생성 · 설치 스크립트에 들어 있어요'],
+  relayIP: ['conn', '서버 고정 IP', 'AWS 전달 서버 주소 (예: 3.38.120.15)'],
+  // 💰 기본
+  mode: ['base', '거래 방식', '가상 · 직접 주문(알림) · 자동 주문(실전)'],
+  style: ['base', '보유 스타일', '20분 스캘핑 또는 몇 시간 단타'],
+  capitalKRW: ['base', '맡길 돈 (원)', '이 앱이 쓰는 전체 금액 · 가상 시작 잔고'],
+  maxPositionPct: ['base', '한 코인 최대 비중 %', '한 번에 사는 금액의 상한'],
+  maxOpen: ['base', '동시 보유 최대', '한 번에 들고 있을 코인 수'],
+  aiDailyBudgetKRW: ['base', 'AI 하루 한도 (원)', '넘으면 그날 AI 회의를 쉬어요'],
+  always: ['base', '시간 제한 없음', '켜면 24시간 일해요 (아래 시간표 무시)'],
+  wdS: ['base', '평일 시작', '한국 시간'],
+  wdE: ['base', '평일 끝', '한국 시간'],
+  weS: ['base', '주말 시작', '한국 시간'],
+  weE: ['base', '주말 끝', '한국 시간'],
+  noEntryMin: ['base', '끝나기 전 새 매수 금지 (분)', '근무 끝나기 몇 분 전부터 안 사요'],
+  flattenMin: ['base', '끝나기 전 전량 정리 (분)', '근무 끝나기 몇 분 전 모두 팔아요'],
+  holidays: ['base', '휴일 (주말 시간표)', '쉼표로 · 예: 2026-12-25'],
+  coinMode: ['base', '분석할 코인 방식', '자동(거래대금 상위 + 고른 코인) · 고른 코인만'],
+  favorites: ['base', '고른 코인', '쉼표로 · 예: PEPE, ONDO'],
+  sound: ['base', '효과음', '켜기 · 무음에서도 켜기 · 끄기'],
+  // 🛡 안전장치
+  riskPerTradePct: ['safe', '손절 때 잃는 돈 %', '한 번 손절에 자본의 몇 %'],
+  partialTakePct: ['safe', '목표가에서 먼저 팔 비율 %', '0이면 목표가에서 전량'],
+  timeStopMin: ['safe', '시간 손절 (분)', '오래 안 오르면 정리 · 0=끔'],
+  dailyLossPct: ['safe', '하루 손실 한도 %', '넘으면 그날 새 매수 멈춤'],
+  maxTradesPerDay: ['safe', '하루 최대 매수 횟수', '하루에 새로 사는 횟수 상한'],
+  breakerHardStop: ['safe', '브레이크 마지막 단계', '손실이 이어지면 어디까지 멈출지'],
+  protect: ['safe', '보호 장치', '연속 손실·손실 난 코인이면 잠깐 쉼'],
+  btcGuard: ['safe', 'BTC 급락 필터', 'BTC 15분 −0.7%면 새로 안 삼'],
+  breadth: ['safe', '시장 폭 필터', '5분 새 오른 코인 30% 미만이면 안 삼'],
+  feeGate: ['safe', '수수료 못 넘는 매수 막기', '목표 − 왕복 비용이 0.1% 안 되면 안 삼'],
+  macroOn: ['safe', '경제 일정 전후 쉼', 'FOMC·CPI 30분 전 ~ 60분 뒤 새 매수만 쉼'],
+  macroList: ['safe', '경제 일정 날짜', '한 줄에 하나: YYYY-MM-DD HH:MM 이름'],
+  // 👥 직원·AI
+  model: ['crew', '기본 AI 모델', '지훈·시완·리스크 점검 같은 나머지 일'],
+  ...Object.fromEntries(Object.entries(AMS).map(([k, v]) => ['am-' + k, ['crew', v, '']])),
+  codeCrew: ['crew', '코드 직원', '재윤·헌재·성안·태오·서진·민호를 코드로 (AI 0원)'],
+  autoTune: ['crew', '코드 직원 자동 조정', '거래 3번마다 기준 숫자 조정'],
+  riskTeam: ['crew', '리스크 팀', '태오·서진·민호 의견 → 승우 결정'],
+  inspectPanel: ['crew', '감사관 다인 (다인 감사)', '증명되면 승우 결재 전에 거부권'],
+  debateRounds: ['crew', '토론 라운드', '1~3번'],
+  debateNumeric: ['crew', '숫자 토론', '강혁·동헌이 숫자 근거로 한 번씩'],
+  candidates: ['crew', '후보 코인 수', 'AI 직원은 그중 최대 5개만 봐요'],
+  analysisEveryMin: ['crew', '분석 간격 (분)', '정기 회의 간격'],
+  reuseMin: ['crew', '파생·심리 분석 재사용 (분)', '같은 후보면 다시 안 부름 · 0=끔'],
+  social: ['crew', '커뮤니티 글 (영민)', '해외 커뮤니티 글 수·분위기'],
+  sellMeet: ['crew', '매도 회의 (지훈)', '보유 코인을 팔지 회의'],
+  chiefReport: ['crew', '실장 일일 보고 (수빈)', '하루 한 번 숫자로 보고'],
+  review: ['crew', '복기 회의', '거래 3개마다 승우가 수칙을 고쳐요'],
+  reviewTalkCap: ['crew', '복기 대화 하루 한도 (원)', '0이면 끔'],
+  tradeReflect: ['crew', '거래마다 교훈 한 줄', '예전 방식 · 복기 회의로 대체됨'],
+  // 🧪 자동 증명 장치
+  grayZone: ['proof', '회색 구간', '기준 바로 아래 0.3점 · 증명되면 작게 회의'],
+  burstOnce: ['proof', '같은 매수 몰림 한 번만', '같은 5분 몰림은 점수 한 번만 셈'],
+  simLow: ['proof', '손절 위험 낮은 후보 우대', '증명되면 회의에 올림 (크기 ×0.5)'],
+  scene2: ['proof', '새 장면 찾기', '순위를 맞힌다고 증명되면 새 점수로'],
+  simPick: ['proof', '시완 추천 후보', '증명되면 스캔마다 최대 2개 더'],
+  makerBuy: ['proof', '매수호가 대기 지정가', '증명되면 보통 매수만 걸고 기다림'],
+  hourGate: ['proof', '나쁜 시간대 새 매수 쉼', '3시간 칸 성적이 확실히 나쁘면 쉼'],
+  kimpLever: ['proof', '김프 신호', '김프 급등은 빼고 바이낸스 선행은 앞으로'],
+  feeLearn: ['proof', '비용 문턱 자동 학습', '손해로 증명되면 문턱을 올림 (올리기만)'],
+  combo15: ['proof', '잘 맞는 조합 ×1.5', '엄격한 증명 뒤 그 조합만 크게'],
+  passBrake: ['proof', '통과 구간 브레이크', '손해로 증명되면 기준 +0.5 (최대 +1)'],
+  rescueBuy: ['proof', '구조 매수', '문턱 아래 후보 · 증명되면 평소 절차로 삼'],
+  themeLane: ['proof', '테마 동반 상승', '증명되면 덜 오른 같은 테마 코인 회의'],
+  scoreLearn: ['proof', '점수 공식 자동 학습', '시험 통과할 때만 직원 점수 비중 조정'],
+  rankGate: ['proof', '직원 순위 실력 관문', '못 맞히는 직원은 점수 발언권 축소'],
+  aceCode: ['proof', '승우 코드 판정', '시험 통과하면 분명한 경우는 코드가 (AI ↓)'],
+  taroPromote: ['proof', '민재 코드 승격', '코드가 확실히 나을 때만 차트 점수를 코드로'],
+  fastLane: ['proof', '빠른 돌파 매수', '그림자로 확인되면 작게 바로 삼'],
+  newsWatch: ['proof', '뉴스 신호', '호재 기사가 증명되면 바로 회의'],
+  wideWatch: ['proof', '선행 신호 감시 넓히기', '호가 좁은 코인까지 · 손해면 3일 쉼'],
+  exitPick: ['proof', '매도 방식 자동 선택', '기록상 확실히 나은 방식만'],
+  strongExit: ['proof', '고득점 매도 방식 자동', '⭐ 매수는 기록상 가장 나은 방식'],
+  waitTune: ['proof', '대기 가격 자동 조정', '절반 깊이가 확실히 나을 때만'],
+  chaseWait: ['proof', '추격 매수는 눌림 기다리기', '기록이 나쁠 때만 5분 기다림'],
+  driftWait: ['proof', '회의 중 오른 코인 기다리기', '기록이 나쁠 때만'],
+  sprSkip: ['proof', '호가 차이 큰 코인 안 사기', '기록이 나쁠 때만'],
+  bePlus: ['proof', '정직한 본전선 (BE+)', '그림자 채점이 좋을 때만 올림'],
+  ghostCost: ['proof', '유령 실제 비용 채점', '막힌 매수를 실제 왕복 비용으로 채점'],
+  entryAuto: ['proof', '지는 매수 유형 자동 끄기', '최근 15번 평균 마이너스면 3일 쉼'],
+  confCalib: ['proof', '확신 기준 자동 보정', '거래 30건부터 실제 결과로 ±5'],
+  slipLearn: ['proof', '미끄러짐 학습 (실전)', '실제 체결 기록으로 비용 계산'],
+  autopsy: ['proof', '손실 부검 규칙', '백테스트 통과한 규칙만 적용'],
+  autT: ['proof', '부검 규칙 정직한 시험', '막힌 거래 vs 남긴 거래 t ≥ 2'],
+  re60: ['proof', '판 코인 60분 재매수 막기', '시험 통과할 때만'],
+  zenWhy: ['proof', '틀리는 관망 이유 막기', '자주 틀린 이유는 안 씀'],
+  zenXr: ['proof', '관망 이유 막기 기준', '규칙대로 팔았으면 남았나로 판단'],
+  meetGate: ['proof', '회의 문턱', '후보 성적이 마이너스면 쫓는 후보 회의 안 함'],
+  gateNet: ['proof', '회의 문턱 기준', '규칙대로 팔았으면 남았나로 판단'],
+  sellFix: ['proof', '매도 회의 자동 교정', '더 들고 가기가 안 맞으면 그냥 팖'],
+  agreeSize: ['proof', '직원 의견 일치도 크기', '기록상 지는 일치도면 절반'],
+  confirmEntry: ['proof', '확인 매수', '꼭대기 위험이면 1분봉 확인 뒤 (손해면 쉼)'],
+  fut5: ['proof', '헌재 5분 선물 숫자', '기록만 (매매 그대로)'],
+  mcap: ['proof', '시총·유통량', '기록만 (매매 그대로)'],
+  // 🔧 세부 매매 규칙
+  minConfidence: ['rules', '최종 확신도 기준', '이 이상이어야 매수 제안'],
+  probeBand: ['rules', '맛보기 범위', '기준보다 이만큼 낮으면 작게 · 0=끔'],
+  minSizePct: ['rules', '최소 매수 크기 %', '평소의 몇 % 밑으로는 안 삼 · 0=끔'],
+  approvalTimeoutMin: ['rules', '승인 대기 시간 (분)', '결재를 기다리는 시간'],
+  feePct: ['rules', '빗썸 수수료 %', '쿠폰·등급에 따라 달라요'],
+  simGate: ['rules', 'SIM 시뮬 관문', '승산 있을 때만 회의 (AI 0원)'],
+  simMinWin: ['rules', 'SIM 최소 승률 %', '수수료 빼고 이익일 확률'],
+  teamCheck: ['rules', '팀 눈높이 검사', '팀이 늘 거절하는 모양은 미리 뺌'],
+  nearFill: ['rules', '아깝게 탈락 채우기', '🟡로 3개까지 채움'],
+  maxReview: ['rules', '최대 심사 수', '1순위가 떨어지면 다음 순위도 심사'],
+  waitEntry: ['rules', '눌림 대기', '좋은데 비싸면 낮은 가격을 기다림'],
+  dipWait: ['rules', '눌림 대기 작전', '성적이 나빠 기본 끔'],
+  limitBuy: ['rules', '지정가 먼저 매수 (실전)', '5초 지정가, 남으면 시장가'],
+  splitBuy: ['rules', '고득점 나눠 사기', '70% 먼저, 10분 버티면 30% 더'],
+  targetLock: ['rules', '목표가 닿으면 먼저 잠금', '손절선을 목표가 −0.3%로'],
+  fastStop: ['rules', '손절선 빠른 감시', '보유 코인 1.5초마다'],
+  livePrice: ['rules', '보유 코인 실시간 시세', '빗썸이 가격을 바로 밀어 줌'],
+  scoreSize: ['rules', '점수별 크기', '⭐ 미만 점수면 절반'],
+  dangerSize: ['rules', '바로 손절 패턴 절반 크기', '산 직후 손절되던 상황이면 절반'],
+  upbit: ['rules', '업비트 선행·공지', '상장 공지 회의 · 유의 공지 정리'],
+  binance: ['rules', '바이낸스 선행', '바이낸스가 먼저 오르면 바로 회의'],
+  upGate: ['rules', '시완 문턱', '선행 신호 회의 전에 나쁜 신호 거름'],
+  reMeet: ['rules', '고득점 재회의', '⭐ 점수인데 애매하면 한 번 더'],
+  preCheck: ['rules', 'AI 전 코드 점수 확인', '기준 못 넘으면 AI 회의 안 함'],
+  analog: ['rules', '시완 비슷한 장면', '과거 비슷한 순간 승률을 회의에'],
+  squeeze: ['rules', '스퀴즈 해제 가점', '압축 풀린 코인 +0.5'],
+  zenCheck: ['rules', '관망 이유 코드 검산', '숫자와 정반대인 이유는 뺌'],
+  strongBonus: ['rules', '⭐ 압도적 점수 가산점', '⭐ 전용 기능 전체 스위치'],
+  strongFast: ['rules', '⭐ 빠른 길', '⭐ 점수면 토론·판정 생략'],
+  scout: ['rules', '선발대 매수', '압도적 신호면 회의 전에 일부 먼저'],
+  timingProbe: ['rules', '타이밍 맛보기', '압도적 점수면 일부 지금'],
+  wideScan: ['rules', '전체 코인 1단계 훑기', '시세로 훑고 상위 30개만 깊게'],
+  wideMinEok: ['rules', '1단계 거래대금 문턱 (억 원)', '하루 거래대금 기준'],
+};
+// '바뀜' 표시 안 함 (키·주소는 원래 비어 있는 값)
+const NODIFF = new Set(['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayIP', 'relayKey']);
+const SCHED = ['noEntryMin', 'flattenMin'];
+
+// 칸의 기본값을 화면(form) 값 모양으로 — 모두 store.js DEFAULT_SETTINGS 에서 (main.js fillForm 과 같은 변환)
+export function formDefault(name, D = DEFAULT_SETTINGS) {
+  if (NODIFF.has(name)) return null;
+  if (name.startsWith('am-')) return D.agentModels?.[name.slice(3)] ?? null;
+  const sch = D.schedule || {};
+  switch (name) {
+    case 'wdS': return sch.weekday?.[0] ?? null;
+    case 'wdE': return sch.weekday?.[1] ?? null;
+    case 'weS': return sch.weekend?.[0] ?? null;
+    case 'weE': return sch.weekend?.[1] ?? null;
+    case 'always': return String(!!sch.always);
+    case 'holidays': return (sch.holidays || []).join(', ');
+    case 'favorites': return (D.favorites || []).join(', ');
+    case 'macroList': return typeof D.macroList === 'string' && D.macroList.trim() ? D.macroList : MACRO_2027;
+    case 'wideMinEok': return D.wideMinKRW == null ? null : String(D.wideMinKRW / 1e8);
+  }
+  if (SCHED.includes(name)) return sch[name] == null ? null : String(sch[name]);
+  if (!(name in D)) return null;
+  const v = D[name];
+  return typeof v === 'object' ? null : String(v);
+}
+const same = (a, b) => {
+  if (a === b) return true;
+  const x = String(a ?? '').trim(), y = String(b ?? '').trim();
+  if (x === y) return true;
+  if (x !== '' && y !== '' && Number.isFinite(+x) && Number.isFinite(+y)) return +x === +y;
+  return x.replace(/\s+/g, ' ') === y.replace(/\s+/g, ' ');
+};
+export const isChanged = (name, value, D) => { const d = formDefault(name, D); return d != null && !same(value, d); };
+
+// ── 화면 (브라우저에서만)
+const OPEN_KEY = 'pt.sui';
+const readOpen = () => { try { return JSON.parse(localStorage.getItem(OPEN_KEY) || '{}') || {}; } catch { return {}; } };
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+export function setupSettingsUI({ form, status } = {}) {
+  const f = form || document.querySelector('#settings');
+  if (!f || f.dataset.sui) return null;
+  f.dataset.sui = '1';
+  const doc = f.ownerDocument, mk = (tag, cls, html) => { const e = doc.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+  const ctl = n => f.elements[n];
+  const open = readOpen();
+  // ① 위: 요약 · 찾기 · 상태 줄
+  const top = mk('div', 'px card sui-top');
+  top.innerHTML = `<div class="sui-status" id="sui-status"></div>
+    <div class="sui-tools"><button type="button" id="sui-changed" class="sui-chg"></button>
+    <input id="sui-q" type="search" placeholder="🔎 설정 찾기" aria-label="설정 찾기" autocomplete="off" spellcheck="false"></div>
+    <p class="note sui-empty hide" id="sui-empty">찾는 설정이 없어요.</p>`;
+  f.parentNode.insertBefore(top, f);
+  // ② 묶음
+  const G = {};
+  for (const g of GROUPS) {
+    const d = mk('details', 'px sgrp'); d.id = 'sg-' + g.id; d.dataset.g = g.id;
+    d.innerHTML = `<summary><span class="sg-t">${esc(g.t)}</span><span class="sg-n"></span></summary>`;
+    const body = mk('div', 'sg-body'); d.appendChild(body);
+    if (g.note) body.appendChild(mk('p', 'note sg-note', esc(g.note)));
+    G[g.id] = { d, body, items: [] };
+  }
+  // ③ 칸마다 한 줄 (label 안 글자 → 짧은 이름, 원래 글은 찾기용)
+  const rows = {};
+  for (const el of [...f.elements]) {
+    const n = el.name; if (!n || rows[n]) continue;
+    const L = el.closest('label');
+    if (!L || !f.contains(L)) continue;
+    const meta = FIELDS[n] || [null, null, null];
+    const orig = [...L.childNodes].filter(x => x !== el && !(x.contains && x.contains(el))).map(x => x.textContent).join(' ').replace(/\s+/g, ' ').trim();
+    for (const x of [...L.childNodes]) if (x !== el) L.removeChild(x);
+    const short = meta[1] || orig.replace(/\s*\(.*$/, '') || n;
+    const hint = meta[2] != null && meta[2] !== '' ? meta[2] : (meta[1] ? '' : (orig.match(/\((.*)\)/)?.[1] || ''));
+    L.insertBefore(mk('span', 'sl', `${esc(short)} <i class="sdot hide" title="기본값과 달라요">● 바뀜</i>`), el);
+    const row = mk('div', 'srow'); row.dataset.name = n;
+    row.dataset.q = `${short} ${hint} ${orig} ${n}`.toLowerCase();
+    L.parentNode.insertBefore(row, L); row.appendChild(L);
+    const h = mk('div', 'shint');
+    h.innerHTML = `<span>${esc(hint)}</span>` + (formDefault(n) != null ? `<button type="button" class="sdef hide" data-def="${esc(n)}">기본값으로</button>` : '');
+    row.appendChild(h);
+    if (!el.getAttribute('aria-label')) el.setAttribute('aria-label', short);
+    rows[n] = row;
+  }
+  // ④ 순서대로 묶음에 넣기: 칸 줄 · fieldset(칸이 들어 있으면 그 칸 묶음) · 나머지(설명 등)는 바로 앞 칸을 따라감
+  const flat = [];
+  for (const c of [...f.children]) {
+    if (c.classList.contains('two')) flat.push(...[...c.children]); else flat.push(c);
+  }
+  const groupOf = n => FIELDS[n]?.[0] || 'rules';
+  const itemOf = new Map(); let lastRow = null, lastG = 'conn', submitRow = null, disc = null;
+  const follow = [];
+  for (const node of flat) {
+    if (node.tagName === 'H2') { node.remove(); continue; }
+    if (node.tagName === 'SPAN' && !node.textContent.trim() && !node.children.length) { node.remove(); continue; }
+    if (node.querySelector?.('button[type=submit]')) { submitRow = node; continue; }
+    if (node.tagName === 'P' && /수익을 보장하지/.test(node.textContent)) { disc = node; continue; }
+    let names = [];
+    if (node.classList?.contains('srow')) names = [node.dataset.name];
+    else names = [...(node.querySelectorAll?.('[name]') || [])].map(x => x.name).filter(Boolean);
+    if (names.length) {
+      const key = names.find(x => FIELDS[x]) || names[0];
+      const it = { node, key, g: groupOf(key), fol: [] };
+      itemOf.set(node, it); G[it.g].items.push(it); lastRow = it; lastG = it.g;
+      continue;
+    }
+    // 설명 · 버튼 줄 · 결과 칸
+    const txt = node.textContent || '';
+    let to = lastRow;
+    if (node.querySelector?.('#t-public, #t-check, #t-order') || node.id === 't-out') to = { conn: true };
+    else if (/^최대 심사 수:/.test(txt.trim()) && rows.maxReview) to = itemOf.get(rows.maxReview) || lastRow;
+    else if (/^팀 눈높이 검사:/.test(txt.trim()) && rows.teamCheck) to = itemOf.get(rows.teamCheck) || lastRow;
+    if (to?.conn) { follow.push(node); continue; }
+    if (node.classList?.contains('note') && node.tagName === 'P') { const w = mk('details', 'smore'); w.innerHTML = '<summary>자세히</summary>'; node.replaceWith(w); w.appendChild(node); node.removeAttribute('hidden'); (to ? to.fol : G[lastG].items).push(to ? w : { node: w, g: lastG, fol: [] }); continue; }
+    if (to) to.fol.push(node); else G[lastG].items.push({ node, g: lastG, fol: [] });
+  }
+  const rank = Object.keys(FIELDS);
+  const pos = it => { const i = rank.indexOf(it.key); return i < 0 ? 1e9 : i; };
+  // 묶음 순서: 칸은 FIELDS 순서, 따라온 설명은 그 칸 바로 뒤
+  for (const g of GROUPS) {
+    const { body, items } = G[g.id];
+    items.sort((a, b) => pos(a) - pos(b));
+    for (const it of items) { body.appendChild(it.node); for (const x of it.fol) { x.classList?.add('sfol'); body.appendChild(x); } }
+  }
+  for (const x of follow) { x.classList.add('sfol'); G.conn.body.appendChild(x); }
+  // 🧪 전부 기본값(자동)으로
+  const proofBtn = mk('div', 'btnrow sfol', '<button type="button" id="sui-proof-reset">🧪 전부 기본값(자동)으로</button>');
+  G.proof.body.insertBefore(proofBtn, G.proof.body.children[1] || null);
+  // 붙이기: 묶음 1~6 은 form 안 (저장 그대로), 💾 백업은 form 뒤 카드를 그대로 옮겨 담음
+  for (const g of GROUPS.slice(0, 6)) f.appendChild(G[g.id].d);
+  const bk = doc.querySelector('#bk-save')?.closest('.card');
+  if (bk && bk.parentNode) {
+    bk.parentNode.insertBefore(G.backup.d, bk);
+    for (const c of [...bk.children]) { if (c.tagName === 'H2') continue; G.backup.body.appendChild(c); }
+    bk.remove();
+  } else f.parentNode.insertBefore(G.backup.d, f.nextSibling);
+  // 가상 매매 초기화는 💾 백업 묶음으로 (form 밖이어도 id 로 동작)
+  const rd = doc.querySelector('#reset-dry');
+  if (rd) { const r = mk('div', 'btnrow'); r.appendChild(rd); G.backup.body.appendChild(r); }
+  // ⑤ 아래 고정 저장 줄
+  const bar = mk('div', 'sui-bar');
+  bar.innerHTML = '<div class="sui-dirty" id="sui-dirty">바뀐 것 없음</div><div class="sui-msg" id="sui-msg"></div>';
+  if (submitRow) { submitRow.classList.add('sui-save'); bar.appendChild(submitRow); }
+  f.appendChild(bar);
+  if (disc) { disc.classList.add('sui-disc'); f.appendChild(disc); }
+  // 남은 빈 .two 정리
+  for (const t of [...f.querySelectorAll(':scope > .two')]) if (!t.querySelector('[name], button, pre')) t.remove(); else G.rules.body.appendChild(t);
+  // 저장 결과 줄(#t-out)은 🔑 묶음 안에 있어도 아래 줄에 한 번 더 보여 줌
+  // 아래 근무 버튼 줄(footer) 바로 위에 붙게: 그 높이를 재서 맞춤
+  const foot = doc.querySelector('footer.bar');
+  const fitBar = () => { const h = foot?.offsetHeight; if (h) bar.style.bottom = (h + 6) + 'px'; };
+  if (foot && typeof ResizeObserver !== 'undefined') new ResizeObserver(fitBar).observe(foot);
+  const tout = doc.querySelector('#t-out'), msg = bar.querySelector('#sui-msg');
+  if (tout && typeof MutationObserver !== 'undefined') new MutationObserver(() => { msg.textContent = (tout.textContent || '').split('\n')[0].slice(0, 80); }).observe(tout, { childList: true, characterData: true, subtree: true });
+
+  // ── 상태
+  let snap = {}, onlyChanged = false, query = '';
+  const val = n => ctl(n)?.value ?? '';
+  const names = () => [...new Set([...f.elements].map(e => e.name).filter(Boolean))];
+  const changedNames = () => names().filter(n => isChanged(n, val(n)));
+  const missing = () => ['claudeKey', 'bithumbKey', 'bithumbSecret', 'relayIP'].some(n => ctl(n) && !String(val(n)).trim());
+  // 대표님이 직접 연 것·닫은 것만 기억 (찾기·자동으로 연 것은 기억 안 함)
+  for (const g of GROUPS) G[g.id].d.querySelector('summary').addEventListener('click', () => setTimeout(() => {
+    if (filtering()) return;
+    const o = readOpen(); o[g.id] = G[g.id].d.open ? 1 : 0;
+    try { localStorage.setItem(OPEN_KEY, JSON.stringify(o)); } catch { /* 가득 */ }
+  }, 0));
+  const filtering = () => onlyChanged || !!query;
+  function restoreOpen() {
+    const o = readOpen();
+    for (const g of GROUPS) {
+      let on = g.id in o ? !!o[g.id] : g.id === 'base';
+      if (g.id === 'conn' && missing()) on = true;
+      G[g.id].d.open = on;
+    }
+  }
+  function marks() {
+    const ch = new Set(changedNames());
+    for (const [n, row] of Object.entries(rows)) {
+      const c = ch.has(n);
+      row.classList.toggle('chg', c);
+      row.querySelector('.sdot')?.classList.toggle('hide', !c);
+      row.querySelector('.sdef')?.classList.toggle('hide', !c);
+    }
+    for (const g of GROUPS) {
+      const n = [...ch].filter(x => (FIELDS[x]?.[0] || 'rules') === g.id).length;
+      G[g.id].d.querySelector('.sg-n').textContent = n ? `바뀜 ${n}` : '';
+    }
+    top.querySelector('#sui-changed').textContent = onlyChanged ? `✕ 전체 보기 (기본값과 다른 설정 ${ch.size}개)` : `● 기본값과 다른 설정 ${ch.size}개`;
+    top.querySelector('#sui-changed').classList.toggle('on', onlyChanged);
+    const dirty = names().filter(n => n in snap && !same(snap[n], val(n))).length;
+    bar.querySelector('#sui-dirty').textContent = dirty ? `저장 안 한 변경 ${dirty}개` : '바뀐 것 없음';
+    bar.classList.toggle('dirty', !!dirty);
+    return ch;
+  }
+  function applyFilter() {
+    const ch = marks();
+    const q = query.trim().toLowerCase();
+    const hit = row => (!onlyChanged || ch.has(row.dataset.name)) && (!q || row.dataset.q.includes(q));
+    let any = 0;
+    for (const g of GROUPS) {
+      const { d, body } = G[g.id]; let gHit = 0;
+      for (const node of body.children) {
+        if (!filtering()) { node.classList.remove('sui-off'); continue; }
+        let show = false;
+        if (node.classList.contains('srow')) show = hit(node);
+        else {
+          const rs = [...node.querySelectorAll('.srow')];
+          if (rs.length) { for (const r of rs) r.classList.toggle('sui-off', !hit(r)); show = rs.some(hit) || (onlyChanged && !q && node.querySelector('[name=coinMode]') && ch.has('coinMode')); }
+        }
+        node.classList.toggle('sui-off', !show); if (show) gHit++;
+      }
+      if (!filtering()) { for (const r of body.querySelectorAll('.srow.sui-off')) r.classList.remove('sui-off'); d.classList.remove('sui-off'); continue; }
+      d.classList.toggle('sui-off', !gHit); if (gHit) { d.open = true; any++; }
+    }
+    top.querySelector('#sui-empty').classList.toggle('hide', !filtering() || !!any);
+    if (!filtering()) restoreOpen();
+  }
+  function statusLine() {
+    const s = (() => { try { return status?.() || {}; } catch { return {}; } })();
+    const mode = { live: '🔴 실전 (자동 주문)', hand: '🟡 직접 주문 (알림)', dry: '🟢 가상' }[s.mode || val('mode')] || (s.mode || val('mode'));
+    const won = x => Math.round(+x || 0).toLocaleString('ko-KR');
+    top.querySelector('#sui-status').innerHTML = `<span>모드 <b>${esc(mode)}</b></span><span>자동 매수 <b>${s.auto ? '⚡ 켬' : '끔'}</b></span><span>오늘 AI <b>${won(s.ai)}원</b> / ${won(s.budget ?? val('aiDailyBudgetKRW'))}원</span>`;
+  }
+  f.addEventListener('input', () => marks());
+  f.addEventListener('change', () => marks());
+  f.addEventListener('click', ev => {
+    const b = ev.target.closest?.('.sdef'); if (b) { const n = b.dataset.def, d = formDefault(n); if (d != null && ctl(n)) { ctl(n).value = d; ctl(n).dispatchEvent(new Event('change', { bubbles: true })); } applyFilter(); return; }
+    if (ev.target.closest?.('[data-cm]')) setTimeout(marks, 0);
+    if (ev.target.closest?.('#coin-chips')) setTimeout(marks, 0);
+    if (ev.target.id === 'sui-proof-reset') {
+      const ns = Object.keys(FIELDS).filter(n => FIELDS[n][0] === 'proof' && ctl(n) && isChanged(n, val(n)));
+      if (!ns.length) { msg.textContent = '🧪 이미 모두 기본값이에요.'; return; }
+      if (!confirm(`🧪 자동 증명 장치 ${ns.length}개를 기본값(자동)으로 되돌릴까요?\n저장을 눌러야 적용돼요.`)) return;
+      for (const n of ns) ctl(n).value = formDefault(n);
+      msg.textContent = `🧪 ${ns.length}개를 기본값으로 바꿨어요. 저장을 눌러 주세요.`;
+      applyFilter();
+    }
+  });
+  top.querySelector('#sui-changed').onclick = () => { onlyChanged = !onlyChanged; applyFilter(); };
+  top.querySelector('#sui-q').addEventListener('input', e => { query = e.target.value; applyFilter(); });
+  restoreOpen();
+  const api = {
+    // main.js fillForm 끝 · 저장 뒤에 부름: 지금 값을 '저장된 값'으로
+    loaded() { fitBar(); snap = Object.fromEntries(names().map(n => [n, val(n)])); if (!filtering()) restoreOpen(); statusLine(); applyFilter(); },
+    refresh() { statusLine(); applyFilter(); },
+    groups: G, rows,
+  };
+  return api;
+}

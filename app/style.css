@@ -295,3 +295,33 @@ button.mini { padding: 2px 6px; font-size: 11px; margin-left: 4px; }
 .lv-on .lvc{color:var(--ok)}.lv-wait .lvc{color:var(--acc)}.lv-sh .lvc{color:#b3a8ff}.lv-off .lvc{color:var(--mute)}
 .lvb{font-size:12px;overflow-wrap:anywhere}
 .lve{font-size:12px;color:var(--mute)}
+/* ⚙ v177 설정 화면 정리: 위 요약·찾기 · 접는 묶음 · 칸마다 짧은 이름 + 회색 한 줄 · 바뀜 점 · 아래 고정 저장 줄 */
+#tab-settings form#settings{padding:0;background:none;border:0;box-shadow:none}
+.sui-top{display:flex;flex-direction:column;gap:8px}
+.sui-status{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;color:var(--mute)}.sui-status b{color:var(--ink);font-weight:400}
+.sui-tools{display:flex;flex-direction:column;gap:8px}
+.sui-chg{min-height:40px;text-align:left;background:#0b0f22;border:2px solid #2e3668;padding:6px 10px;color:var(--acc);cursor:pointer;font-size:14px}.sui-chg.on{background:var(--acc);color:#2b2236}
+#sui-q{width:100%;min-height:42px;box-sizing:border-box;background:#0b0f22;border:2px solid #2e3668;padding:8px 10px;font-size:16px;color:var(--ink);border-radius:0;-webkit-appearance:none;appearance:none}
+.sgrp{margin:0 0 12px;padding:0}
+.sgrp>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:6px 12px;cursor:pointer;color:var(--acc);font-size:16px;-webkit-user-select:none;user-select:none}
+.sgrp>summary::-webkit-details-marker{display:none}
+.sgrp>summary::after{content:'▸';color:var(--mute);margin-left:auto}.sgrp[open]>summary::after{content:'▾'}
+.sgrp>summary .sg-n{font-size:12px;color:var(--gold);margin-left:auto}
+.sg-body{padding:0 12px 10px;border-top:2px dashed #2e3668}
+.srow{padding:6px 0;border-bottom:1px dashed #262d58}.srow:last-child{border-bottom:0}
+.srow>label{margin:2px 0}
+.srow .sl{color:var(--ink);font-size:14px}
+.sdot{font-style:normal;font-size:11px;color:var(--gold);margin-left:4px;white-space:nowrap}
+.srow.chg>label>select,.srow.chg>label>input,.srow.chg>label>textarea{border-color:var(--gold)}
+.shint{display:flex;align-items:center;justify-content:space-between;gap:6px;color:var(--mute);font-size:12px;line-height:1.35}
+.shint>span{flex:1;min-width:0}
+.sdef{flex:none;min-height:32px;padding:2px 8px;font-size:12px;background:var(--panel2);border:2px solid var(--line);color:var(--ink);cursor:pointer}
+.smore{margin:2px 0 6px;font-size:12px;color:var(--mute)}.smore>summary{cursor:pointer;min-height:32px;display:flex;align-items:center}.smore .note{margin:2px 0}
+.sg-note{border-left:3px solid var(--acc);padding-left:8px}
+.sui-off{display:none!important}
+#settings textarea{display:block;width:100%;box-sizing:border-box;background:#0b0f22;border:2px solid #2e3668;padding:8px;font-size:15px;color:var(--ink);border-radius:0}
+.sui-bar{position:sticky;bottom:calc(76px + env(safe-area-inset-bottom));z-index:15;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 8px;margin:10px 0;padding:8px 10px;background:#1c1608;border:3px solid var(--line);box-shadow:0 0 0 2px #2b3260}
+.sui-bar .sui-save{margin:0;grid-column:2;grid-row:1/3}.sui-bar .sui-save button{min-height:44px;padding:8px 22px}
+.sui-dirty{font-size:13px;color:var(--mute)}.sui-bar.dirty .sui-dirty{color:var(--acc)}
+.sui-msg{font-size:12px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-height:1em}
+.sui-disc{margin:4px 2px 0}
