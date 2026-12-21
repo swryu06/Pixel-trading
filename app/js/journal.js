@@ -698,13 +698,20 @@ export function dayRecap(date, mode) {
 // ⚡ 스캘핑 시완 채점: 회의마다 본 코인의 추천 손절과 "20분 안 흔들림 손절 확률"을 기록 → 30분 뒤 5분봉으로 실제와 비교
 export const SIMCAL = { horizonMin: 30, noiseMin: 20, anMin: 60, keep: 3000 };
 export const simcal = () => load('simcal', []);
+// 🔎 예전 장면 예측 (🎲 v172: 새 장면이 증명돼 점수판에 쓰여도 예전 것은 knnOld 로 남아 그대로 채점·보정)
+const kOld = s => (s.knnOld !== undefined ? s.knnOld : s.knn?.v2 ? null : s.knn);
+// 🎲 v172: 방금 '규칙대로 팔았으면'(xn)이 채워진 줄 (한 줄은 딱 한 번 · simup.js 가 날짜별 칸에 더하며 비움)
+let xnNew = [];
+export function drainXn() { const a = xnNew; xnNew = []; return a; }
 export function recordSimScalp(snap, at = new Date().toISOString()) {
   const picked = new Set((snap.picks || []).map(p => p.market)), pk = new Map((snap.picks || []).map(p => [p.market, p]));
   const add = (snap.sim || []).filter(s => s.price && s.stopPct).map(s => {
     const r = s.stopMap?.rows?.find(x => x.stop === s.stopMap.recommend) || s.stopMap?.rows?.find(x => x.stop >= s.stopPct) || null;
     return { at, market: s.market, price: s.price, stop: s.stopPct, pNoise: r ? (r.pNoiseRaw ?? r.pNoise20) : null, // 💾 한글 이름은 안 남김 (저장소 절반)
       bo: !!(s.breakout && !s.breakout.late), weather: s.weather?.tier || null, hot: !!(s.hot && !s.top), picked: picked.has(s.market), ret30: null, hit20: null, hit30: null,
-      ...(s.knn ? { anP: s.knn.pWin, anEv: s.knn.ev, anBase: s.knn.baseEv, tgt: s.targetPct, rt: s.rtPct, anNet: null } : {}),
+      ...(kOld(s) ? { anP: kOld(s).pWin, anEv: kOld(s).ev, anBase: kOld(s).baseEv, tgt: s.targetPct, rt: s.rtPct, anNet: null } : {}),
+      ...(s.targetPct > 0 ? { tgt: s.targetPct, rt: s.rtPct, xn: null } : {}), // 🎲 v172: 모든 코인 '규칙대로 팔았으면'(xn · anNet 과 같은 계산 · 회의 문턱은 계속 anNet)
+      ...(Number.isFinite(s.rr) ? { rr: s.rr } : {}), ...(s.rc ? { rc: 1 } : {}), ...(s.ri ? { ri: 1 } : {}), ...(Array.isArray(s.kb) ? { kb: s.kb } : {}), ...(s.k2?.n ? { k2: s.k2.ev } : {}),
       ...(pk.has(s.market) ? { ch: chaseWhy(pk.get(s.market)) ? 1 : 0 } : {}) }; // 🚪 ch: 회의 후보가 '쫓아 사는' 자리였나 (문턱 전에 기록 → 쫓는 후보 vs 나머지 비교)
   });
   if (add.length) save('simcal', noName([...simcal(), ...add].slice(-SIMCAL.keep)));
@@ -713,7 +720,7 @@ export function recordSimScalp(snap, at = new Date().toISOString()) {
 export async function scoreSimScalp(api, now = Date.now()) {
   const all = simcal();
   const age = r => now - Date.parse(r.at);
-  const due = all.filter(r => !r.expired && ((r.ret30 == null && age(r) >= (SIMCAL.horizonMin + 5) * 60e3) || (r.anNet === null && age(r) >= (SIMCAL.anMin + 5) * 60e3)));
+  const due = all.filter(r => !r.expired && ((r.ret30 == null && age(r) >= (SIMCAL.horizonMin + 5) * 60e3) || ((r.anNet === null || r.xn === null) && age(r) >= (SIMCAL.anMin + 5) * 60e3)));
   if (!due.length) return 0;
   const byM = {};
   for (const r of due) (byM[r.market] ||= []).push(r);
@@ -738,6 +745,11 @@ export async function scoreSimScalp(api, now = Date.now()) {
         const w60 = win(SIMCAL.anMin);
         if (w60.length >= SIMCAL.anMin / 5 - 1) { r.anNet = +(exitWalk(r.price, w60, r.stop, r.tgt, { rt: r.rt || 0 }) - (r.rt || 0)).toFixed(3); n++; }
         else if (now - t0 > 16 * 3600e3) r.anNet = undefined;
+      }
+      if (r.xn === null && now - t0 >= (SIMCAL.anMin + 5) * 60e3) { // 🎲 v172: 같은 계산 (모든 코인)
+        const w60 = win(SIMCAL.anMin);
+        if (w60.length >= SIMCAL.anMin / 5 - 1) { r.xn = +(exitWalk(r.price, w60, r.stop, r.tgt, { rt: r.rt || 0 }) - (r.rt || 0)).toFixed(3); n++; xnNew.push({ at: r.at, market: r.market, xn: r.xn, picked: r.picked, ...(r.rc ? { rc: 1 } : {}), ...(r.kb ? { kb: r.kb } : {}) }); }
+        else if (now - t0 > 16 * 3600e3) r.xn = undefined;
       }
     }
   }

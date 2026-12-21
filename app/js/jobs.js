@@ -89,7 +89,7 @@ const tuneDev = who => ({ label: '🔧 코드 자동 조정', f: c => {
 
 // 직원마다 직무 한 줄 + 맡은 장치 (화면 순서 = 사무실 직원 카드 순서)
 export const JOBS = {
-  SIM: { job: '회의 전 신호 거르기 · 시뮬 · 급등 진단 · 숫자 재검사', devices: ['upgate', 'wide', 'fast', 'surge', 'meetgate', 'numcheck'] },
+  SIM: { job: '회의 전 신호 거르기 · 시뮬 · 급등 진단 · 숫자 재검사 · 🎲 손절 위험 낮은 후보 · 새 장면 찾기 · 추천 후보', devices: ['upgate', 'wide', 'fast', 'surge', 'meetgate', 'numcheck', 'simlow', 'scene2', 'simpick'] },
   NOVA: { job: '뉴스·공지 찾기 · 뉴스 신호 채점', devices: ['news'] },
   TARO: { job: '차트 분석 · 코드 점수 (AI보다 잘 고르면 승격) · 매물대·MFI·OBV 기록', devices: ['taroPromote', 'taroLearn', 'tune:TARO_CODE', 'vpflow'] },
   DIANA: { job: '호가·거래대금·김프 (코드 계산) · 🔁 같은 몰림 한 번만', devices: ['tune:DIANA', 'burst'] },

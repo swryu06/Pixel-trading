@@ -57,6 +57,7 @@ import { methods as rescueMethods } from './rescue.js'; // 🔍 구조 매수 (�
 import { methods as themeMethods } from './themelane.js'; // 🧩 테마 동반 상승 (그림자 → 증명되면 회의만)
 import { methods as ubtMethods } from './upticks.js'; // 🧾 업비트 체결 쏠림 (기록·그림자만)
 import { methods as talkMethods } from './talk.js'; // 🗣 v171 매매 후 복기 대화 → 공유 기억 (그림자 → 증명된 것만 도현·승우에게)
+import { methods as simUpMethods } from './simup.js'; // 🎲 v172 시완 개선 (그림자 → 증명되면 켬)
 import * as SB from './scorebar.js'; // 📏 v169 하루 요약 · 기준 점수 검사 · 🛑 통과 구간 브레이크 · ⭐ 두 번째 끄기
 import { MIN_HOLD_MIN, PROBE_MULT, ADD, TIMING, REFLECT_POLL_MS, BOUNCE, bounceNeed, bounceStep, CREDIT, CALM, calmOf, NO_AGAIN_MIN, recentlyNo, waitPlan, timingOnly, HOT, LATE, BO_BAD_MULT, SCOUT, BTC_GUARD, BREAKER_WORD, CAUSE_WORD, uid, scalpMult, MODE_LABEL, EXIT_LABEL, unchanged, SCORE_SIZE, SPLIT, styleFields, REMEET, DANGER, FAST_STOP, trimWaits } from './engine-rules.js';
 export * from './engine-rules.js';
@@ -423,6 +424,7 @@ export class Engine {
     if (S.storeIssue.stateFail && Date.now() - (this.stateFailSaid || 0) > 10 * 60e3) { this.stateFailSaid = Date.now(); this.ui.say('GUARD', '🚨 폰 저장 공간이 꽉 차 보유 코인 기록을 저장하지 못했어요. 앱을 다시 켜면 옛 기록이 읽혀 감시가 빠질 수 있어 새로 사지 않습니다 (보유 감시·매도는 계속). 앱을 끄지 말고 📏 카드에서 저장 공간을 확인해 주세요.'); this.ui.alert?.(); }
     this.brakeTick();
     this.barTick(); // 📏 하루 요약 · 🛑 통과 구간 브레이크 (10분마다 · 하루 한 번 확인)
+    this.simUpTick?.(); // 🎲 v172 시완 개선: 날짜별 칸 · 검사 (10분마다 · 실패해도 매매와 무관)
     this.exitWatch?.(); // 🚨 안 팔리는 손절류 매도 알림 (60초마다 다시)
     const ph = this.ph();
     // 화면이 꺼졌다 켜지면(아이폰은 꺼진 동안 앱이 멈춤) 그 사이를 되짚어 봄
@@ -443,7 +445,7 @@ export class Engine {
       this.lastScore = Date.now();
       this.scoreNow(false);
       J.scoreSellMeets(this.api, Date.now(), this.cfg).catch(() => {});
-      J.scoreSimScalp(this.api).catch(() => {});
+      J.scoreSimScalp(this.api).then(() => this.simUpTick?.(Date.now(), true)).catch(() => {}); // 🎲 방금 채점된 줄을 바로 날짜 칸에
     }
     // 📰 뉴스 신호 (⚡스캘핑 2분 · 그 외 5분마다, 기다리지 않음): 새 코인 기사 기록·채점 (AI 0원 · ⚙ newsWatch)
     // v170: 보유 시세 요청이 실패해 틱이 멈춰도 보유 코인 악재 알림은 나가도록 보유 감시보다 먼저 시작
@@ -738,6 +740,7 @@ export class Engine {
         if (!snap.picks.length) { this.ui.say('ZEN', '🔁 재회의할 코인 자료를 지금 못 받아서(보호 장치·공지·시세 문제) 재회의는 접습니다.'); this.reMeetPrior = null; return; }
       }
       const sr = remeet ? null : snap.scalpRef ? scalpReport(snap) : simReport(snap, this.cfg);
+      { const ri = remeet ? [] : (snap.picks || []).filter(p => p.sim?.ri); if (ri.length) this.ui.say('SIM', `🎲 시완 추천 후보 ${ri.map(p => p.name).join(', ')}도 회의 후보에 넣어요 (흔들림 낮고 아직 덜 움직임 · 기록으로 증명됨 · 점수판·기준·승우는 그대로).`); }
       if (sr) { this.ui.note?.('SIM', sr.note); this.ui.say('SIM', sr.text); }
       // 급변 감시용: 이번에 훑어본 코인 가격 (다음 정기 분석 전에 급등하면 회의를 앞당김)
       this.st.watch = { at: Date.now(), coins: (snap.sim || []).filter(s => s.price).map(s => ({ m: s.market, name: s.name, px: s.price, atr: s.atr || 1, ...(s.boxHi ? { hi: s.boxHi } : {}) })), btc: snap.market?.btcKRW || this.prices['KRW-BTC'] || null };
@@ -842,7 +845,7 @@ export class Engine {
       const ipOf = this.inspPrep?.(res, snap, Date.now(), reOf) || (() => ({})); // 🔍 감사관 다인: 점수판 줄마다 검사 (회의 중 감사한 코인은 그 판정 객체 그대로) (코드 · 기다림 없음 · 실패하면 예전 기록 그대로)
       const recTeam = this.rescueRec?.(res, snap) || J.recordPrediction; // 🔍 구조 매수: 문턱 아래 줄에 rs 판정을 붙여 기록 (못 하면 예전 그대로)
       const gzOn = SB.grayMode(this.cfg) !== 'off', gzOpen = (() => { try { return SB.grayOf(this.cfg)[res.regime] === true; } catch { return false; } })(); // 열린 회색 구간 후보도 매도 방식(xv) 계산 // 🌫 v171 회색 구간 (실제 기준 바로 아래 0.3점) 줄 표시 gz:1 → 하루 요약 'gz' 칸 (기록만 · 돈·AI 0)
-      for (const b of res.board.filter(x => !x.pre)) recTeam({ at, market: b.market, name: b.name, price: b.price, verdict: b.total >= need ? 'BUY' : b.total <= -needBase ? 'AVOID' : 'HOLD', conf: null, total: b.total, need, needBase, ...(b.market === topM ? { fb: fbOf(b.total) } : {}), src: 'TEAM', horizonH: this.horizonH(), ...(b.sv === 171 ? { sv: 171 } : {}), ...(Number.isFinite(b.t0) && b.t0 !== b.total ? { t0: b.t0 } : {}), ...(gzOn && SB.inGray(b.total, need) ? { gz: 1 } : {}), ...(b.parts ? { parts: b.parts } : {}), ...(Number.isFinite(b.knn) ? { knn: b.knn } : {}), ...(b.rk ? { rk: this.rkPlus(b, { ...b.rk, ...chaseRk(snap.picks.find(p => p.market === b.market)?.sf) }, snap, reOf) } : {}), ...(b.ti ? { ti: b.ti } : {}), ...(b.plan ? { ...b.plan, xr: null, ...(b.total >= need || (gzOpen && SB.inGray(b.total, need)) ? { xv: null } : {}) } : {}), ...ipOf(b) }); // 🔍 ip: 다인 감사 판정 · 📐 xv: 기준 넘은 후보 전부 매도 방식 계산 (⭐만 쓰던 것 → 모든 매수 자동 선택)
+      for (const b of res.board.filter(x => !x.pre)) recTeam({ at, market: b.market, name: b.name, price: b.price, verdict: b.total >= need ? 'BUY' : b.total <= -needBase ? 'AVOID' : 'HOLD', conf: null, total: b.total, need, needBase, ...(b.market === topM ? { fb: fbOf(b.total) } : {}), src: 'TEAM', horizonH: this.horizonH(), ...(b.sv === 171 ? { sv: 171 } : {}), ...(Number.isFinite(b.t0) && b.t0 !== b.total ? { t0: b.t0 } : {}), ...(gzOn && SB.inGray(b.total, need) ? { gz: 1 } : {}), ...this.simUpTeam?.(snap, b.market), ...(b.parts ? { parts: b.parts } : {}), ...(Number.isFinite(b.knn) ? { knn: b.knn } : {}), ...(b.rk ? { rk: this.rkPlus(b, { ...b.rk, ...chaseRk(snap.picks.find(p => p.market === b.market)?.sf) }, snap, reOf) } : {}), ...(b.ti ? { ti: b.ti } : {}), ...(b.plan ? { ...b.plan, xr: null, ...(b.total >= need || (gzOpen && SB.inGray(b.total, need)) ? { xv: null } : {}) } : {}), ...ipOf(b) }); // 🔍 ip: 다인 감사 판정 · 📐 xv: 기준 넘은 후보 전부 매도 방식 계산 (⭐만 쓰던 것 → 모든 매수 자동 선택)
       // 직원 성적표용: 애널리스트별 방향 예측
       const price = m => res.board.find(b => b.market === m)?.price;
       for (const [src, rep] of [['TARO', res.analysts.t], ['DIANA', res.analysts.d], ['NOVA', res.analysts.n], ['LEVI', res.analysts.l], ['VIBE', res.analysts.v], ['TAPE', res.analysts.k], ['TARO_CODE', res.analysts.tc]])
@@ -888,6 +891,7 @@ export class Engine {
       ...(this.via === 'remeet' && this.reMeetPrior && snap.picks.length === 1 && snap.picks[0].market === this.reMeetPrior.market ? { prior: this.reMeetPrior.an } : {}),
       willReMeet: (m, total, need) => this.willReMeet(m, total, need),
       reMin: m => { try { return this.reOf(m).re ?? null; } catch { return null; } }, // 🗣 숫자 토론 숫자표: 이 코인 판 지 몇 분 (기록용 rkPlus 와 같은 값)
+      simLow: (b, need) => this.simLowLet?.(b, need, snap) || false, // 🎲 v172 ① 손절 위험 낮은 기준 바로 아래 후보 (증명 + ⚙ 자동일 때만 true)
       codeVeto: p => this.preVeto(p), // 🔬💸 체결이 붙은 뒤, AI 부르기 전에 매수 직전과 같은 코드 점검
       insp: (b, o) => this.inspPre(b, snap, o), // 🔍 감사관 다인: 증명 전엔 리스크 팀 다음 · 승우 결재 전 (말만) · 🧭 v171 증명 뒤엔 토론 전에 (inspect.js · agents judge)
       gray: (() => { try { return SB.grayOf(this.cfg); } catch { return {}; } })(), // 🌫 v171 증명돼 열린 회색 구간 분위기 (⚙ 자동일 때만 · 아니면 {})
@@ -1415,11 +1419,13 @@ export class Engine {
     //  ⭐ 가산점이 꺼져 있으면(⭐ 점수대가 마이너스이거나 기준 근처보다 못함 · ⚙ 끔) ⭐도 절반 → 크기 차이 없음 (지금보다 커지는 일은 없음)
     //  대기 작전(⏱ 회의 중 올라 버려 기다린 재진입 · 눌림·돌파 작전)으로 살 때도 그 작전을 만든 회의 점수(meetTotal)로 똑같이
     const sb = res.board?.find(x => x.market === res.market) || (Number.isFinite(res.meetTotal) ? { total: res.meetTotal } : null);
+    const m0 = mult; // 🎲 v172: 점수별 크기로 이미 절반이면 손절 위험 낮은 후보는 더 안 줄임 (×0.5 한 번)
     if (scalp && this.cfg.scoreSize !== false && !probe && !res.sizeX && sb && Number.isFinite(sb.total)) {
       const needS = needOf(res); // 📏 실제 기준 (🛑 브레이크 포함 · 작전은 만든 회의의 기준)
       if (sb.total < needS + J.STRONG.margin) { mult *= SCORE_SIZE.below; multWhy.push(`회의 점수 ${sb.total}점이 ⭐ 기준(${+(needS + J.STRONG.margin).toFixed(2)}점) 미만 ×${SCORE_SIZE.below}`); }
       else if (!this.starOn()) { mult *= SCORE_SIZE.below; multWhy.push(`⭐ 점수 ${sb.total}점이지만 ${this.cfg.strongBonus === false ? '⚙에서 가산점을 꺼서' : '⭐ 점수대 성적이 안 좋아 가산점 꺼짐 →'} 크기 차이 없이 ×${SCORE_SIZE.below}`); }
     }
+    if (res.lr) { if (!(mult < m0)) mult *= 0.5; multWhy.push('🎲 기준 바로 아래 · 손절 위험 낮은 후보 ×0.5'); }
     // 🤝 직원 의견 일치도: 기록상 지는 일치도 구간이면 크기 절반
     if (scalp && this.cfg.agreeSize !== false && !probe && res.board?.length) {
       const b = res.board.find(x => x.market === res.market), a = agreeOf(b?.parts), bad = agreeBad(a);
@@ -1832,5 +1838,5 @@ export class Engine {
     this.save();
   }
 }
-Object.assign(Engine.prototype, watchMethods, shadowMethods, sellMethods, fastMethods, surgeMethods, newsMethods, chiefMethods, inspMethods, rescueMethods, themeMethods, ubtMethods, talkMethods);
+Object.assign(Engine.prototype, watchMethods, shadowMethods, sellMethods, fastMethods, surgeMethods, newsMethods, chiefMethods, inspMethods, rescueMethods, themeMethods, ubtMethods, talkMethods, simUpMethods);
 export { roundTripPct };

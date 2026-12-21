@@ -98,7 +98,7 @@ export function resetBad(key, fallback) {
 //  🚨 보유 기록(state)을 못 저장하면 storeIssue.stateFail → 새로 안 삼 (engine.block) + 알림
 export const SHRINK = ['console', 'meetings', 'asks', 'sellmeets', 'chiefLog']; // 🧑‍💼 실장 보고도 꽉 차면 오래된 것부터
 export const NEWEST_FIRST = new Set(['chiefLog']); // 최신이 맨 앞인 기록: 뒤(오래된 쪽)부터 줄임
-export const SHRINK_FLOOR = { preds: 800, simcal: 1000, newsLog: 150, themeLog: 150, scoreDaily: 60 }; // 📰 뉴스 신호 · 🧩 테마 동반 상승 기록도 150건 밑으로는 안 줄임 · 📏 하루 요약은 60일 밑으로는 안 줄임 (오래된 날부터)
+export const SHRINK_FLOOR = { preds: 800, simcal: 1000, newsLog: 150, themeLog: 150, scoreDaily: 60, scene2: 1500 }; // 📰 뉴스 신호 · 🧩 테마 동반 상승 기록도 150건 밑으로는 안 줄임 · 📏 하루 요약은 60일 밑으로는 안 줄임 (오래된 날부터) · 🎲 장면 기록(scene2)은 1500줄 밑으로는 안 줄임 (오래된 장면부터)
 export const SHRINK_CUT = 0.2, SHRINK_TRIES = 16;
 export const storeIssue = { quota: 0, stateFail: 0, bad: {} }; // bad: 🛡 깨져 읽힌 기록 { key: { at, why, kept } }
 const KEEP_OLD = new Set(['state', 'settings', 'journal']);
@@ -239,6 +239,9 @@ export const DEFAULT_SETTINGS = {
   passBrake: 'auto',              // 🛑 통과 구간 브레이크 (📏 v169 · 코드 · AI 0원): auto = 하루 한 번 분위기마다 통과 구간(기준~+1.5) 후보를 '규칙대로 팔았으면'(비용 뺌) 날짜 평균으로 검사 → 8일↑·20묶음↑·평균 < 0·t ≤ −max(2, 날짜 기준)·바로 아래보다 낫지 않음이 2번 연속이면 그 분위기 기준 +0.5 (최대 +1 · 올리기만) · 올린 기준이 새 날짜로 + 가 2번 연속이면 −0.5 · ⭐ 두 번째 끄기 검사도 적용 / shadow = 계산·기록만 / off = 예전 기준
   grayZone: 'auto',               // 🌫 v171 회색 구간 (코드 · AI 0원): 실제 기준 바로 아래 0.3점 후보를 '샀다면'으로 기록 → auto = 분위기마다 8일↑·20묶음↑·평균 +·t ≥ 기준이 2번 연속이면 회의에 넣고 크기 ×0.5 (증명 풀리면 바로 닫음 · 증명 전엔 절대 안 삼) / shadow = 기록·계산만 / off = 기록도 안 함
   burstOnce: true,                // 🔁 v171 같은 매수 몰림 한 번만: 재윤·민재(코드)·하준·헌재가 같은 5분 몰림으로 받은 + 점수는 가장 큰 한 명만 합계에 (직원 점수·성적표는 그대로) / false = 예전 합계
+  simLow: 'auto',                 // 🎲 v172 ① 손절 위험 낮은 후보 우대 (코드 · AI 0원): 기준 바로 아래 · 흔들림 낮은 후보가 여러 날 + 로 증명되면 회의에 올림 (크기 ×0.5) · shadow = 기록만 · off
+  scene2: 'auto',                 // 🎲 v172 ② 새 장면 찾기 (14일 · 시장 분위기): 순위를 맞힌다고 증명되면 점수판 장면 점수를 새 것으로 · shadow = 기록만 · off = 계산 안 함
+  simPick: 'auto',                // 🎲 v172 ③ 시완 추천 후보: 안 고른 코인보다 낫다고 증명되면 스캔마다 최대 2개를 회의 후보에 · shadow = 기록만 · off
   inspectPanel: 'auto',           // 🔍 감사관 다인 (코드 검사원 4명 · AI 0원): auto = 그림자로 기록 → 거부권이 증명되면 승우 결재 전에 감사하고(회의실이 살 후보 안에서 거부한 거래가 통과시킨 거래보다 나쁨 · 거부 20건·비교한 날 8일·t 기준·앞뒤 절반·2번 연속) 회의실 매수 중 '안 사기'만 막음 · 나빠지면 자동 되돌림 / shadow = 기록만 / off = 안 함
   chiefReport: true,              // 🧑‍💼 실장 일일 보고: 근무 시간 첫 틱에 하루 한 번 수빈이 숫자로 보고 (Sonnet 1번 · 제안은 글로만, 설정은 안 바꿈)
   fut5: true,                     // 📊 헌재 5분 선물 숫자 (바이낸스 선물 미결제약정 5·30분 · 시장가 매수÷매도 · 롱숏): 회의 후보만 1분 캐시 · 기록만 (헌재 점수·매매는 안 바뀜)

@@ -704,7 +704,10 @@ export async function runResearch(llm, ctx, io) {
   const gOpen = ctx.gray?.[v.regime] === true && !bAdd, gLo = +(need - GRAY_W).toFixed(2);
   const inGrayB = b => Number.isFinite(b?.total) && b.total < need && b.total >= gLo - 1e-9;
   const inMeet = b => b.total >= need || (gOpen && inGrayB(b));
-  if (!top || !inMeet(top)) {
+  // 🎲 v172 ① 손절 위험 낮은 후보 (증명 + ⚙ 자동일 때만 · 기준 바로 아래)
+  //  합칠 때 순서: 🌫 회색 구간(열림)으로 들어온 후보가 먼저 → 같은 후보는 lr 이 아님 (한 번만 · 크기 ×0.5 가 두 번 겹치지 않게)
+  const lrOk = b => { if (Number.isFinite(b?.total) && b.total >= need) return false; if (gOpen && inGrayB(b)) return false; try { return !!ctx.simLow?.(b, need); } catch { return false; } };
+  if (!top || (!inMeet(top) && !board.some(lrOk))) {
     base.notes = Object.fromEntries(board.map(b => [b.market, below(b)]));
     io.say('ZEN', `점수가 가장 높은 ${top ? top.name : '후보'}도 ${top ? top.total : 0}점이라 기준(${need}점${bTxt})에 못 미칩니다. 토론 없이 관망합니다.`);
     return { ...base, decision: 'HOLD', reason: 'weak' };
@@ -721,7 +724,7 @@ export async function runResearch(llm, ctx, io) {
     const audit = o => { try { return ctx.insp ? ctx.insp(top, o) || null : null; } catch { return null; } };
     const sayAudit = x => { if (!x?.line) return; io.busy('INSP', true); if (x.note) note('INSP', x.note); io.busy('INSP', false); io.say('INSP', x.line); };
     const inspOf = x => (x ? { ip: x.ip, ipd: x.r, insp: { act: x.act, live: x.live, ...(x.audit ? { audit: 1 } : {}) } } : {});
-    const gz = inGrayB(top) ? { gray: 1 } : {}; // 🌫 v171 회색 구간으로 들어온 후보 (사면 크기 ×0.5)
+    const gz = gOpen && inGrayB(top) ? { gray: 1 } : {}; // 🌫 v171 회색 구간(열림)으로 들어온 후보 (사면 크기 ×0.5) · v172: 열리지 않은 회색 구간 후보가 🎲 lr 로 들어오면 gray 아님 (lr 만)
     // 🧭 v171 도현 2: 다인이 증명됐으면(매수 직전 거부권과 같은 조건 · inspPre live) 토론 전에 먼저 감사
     //  그림자(증명 전 · ⚙ 그림자·끔): 이 판정은 안 쓰고 말도 안 함 → 예전(v168)과 같은 회의 (리스크 팀 다음에 말만)
     //  '안 사기' → 토론·도현·성안·리스크 팀·승우·🚩 선발대 다 안 함 (AI 아낌 · 결과 'insp' · 토론 전에 거름 ipre)
@@ -963,11 +966,11 @@ export async function runResearch(llm, ctx, io) {
 
   // 1순위가 떨어지면, 점수 기준을 넘은 다음 순위도 같은 기준으로 심사 (기준은 낮추지 않음, 통과하면 바로 멈춤)
   // 최대 maxReview(1~3)개. 3순위는 하루 AI 예산이 30% 넘게 남았을 때만, 회의가 15분을 넘기면 다음 순위는 안 봄
-  const over = board.filter(inMeet), cands = over.slice(0, maxReview(ctx.cfg));
+  const over = board.filter(b => inMeet(b) || lrOk(b)), cands = over.slice(0, maxReview(ctx.cfg)); // 🎲 기준 바로 아래 후보는 맨 뒤 (2순위부터는 reviewStop 이 멈춤 → 1순위로만)
   if (gOpen && cands.some(inGrayB)) io.say('VIBE', `🌫 ${cands.filter(inGrayB).map(b => `${b.name} ${b.total}점`).join(', ')}: 기준(${need}점) 바로 아래 회색 구간이지만 ${REG[v.regime] || v.regime}에서 증명돼 열려 있어 회의에 넣어요 (사면 크기 ×${GRAY_SIZE} · ⭐ 미만 점수 크기 ×0.5와 겹치면 ×${GRAY_SIZE * 0.5}).`);
   const results = [], t0 = Date.now();
   // 📋 후보별로 왜 안 샀는지 (최근 분석 후보 카드에 표시)
-  const notes = Object.fromEntries(board.map(b => [b.market, inMeet(b) ? `심사 안 함: 한 회의에 최대 ${cands.length}개까지` : below(b)]));
+  const notes = Object.fromEntries(board.map(b => [b.market, inMeet(b) || lrOk(b) ? `심사 안 함: 한 회의에 최대 ${cands.length}개까지` : below(b)]));
   for (const [i, c] of cands.entries()) {
     if (i) {
       const stop = reviewStop(i, ctx, Date.now() - t0, c, need);
@@ -976,9 +979,12 @@ export async function runResearch(llm, ctx, io) {
       io.say('ZEN', `${i}순위 ${f.name}은(는) ${STOP_WHY[f.reason] || '통과하지 못했'}습니다. ${i + 1}순위 ${c.name}도 점수 ${c.total}로 기준(${need}점)을 넘었으니 같은 기준으로 심사합니다.`);
     }
     io.gather?.(['NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', ...(k ? ['TAPE'] : [])], ['BULL', 'BEAR', 'ZEN']); // 📄 자료 정리 끝 → 토론 팀에게 서류
+    const lr = c.total < need && lrOk(c);
+    if (lr) io.say('SIM', `🎲 ${c.name} ${c.total}점은 기준(${need}점) 바로 아래지만 손절 위험이 낮은 후보라 회의에 올려요 (기록으로 증명됨 · 승우 결재 그대로 · 사면 크기 ×0.5).`);
     const r = await judge(c);
+    if (lr && r) { r.lr = 1; r.wait = null; } // 🎲 크기 ×0.5 (엔진) · 대기 작전은 안 세움
     results.push(r);
-    notes[c.market] = verdictLine(r, ctx);
+    notes[c.market] = (lr ? '🎲 손절 위험 낮은 후보 · ' : '') + verdictLine(r, ctx);
     if (passes(r, ctx)) { cands.slice(i + 1).forEach(x => { notes[x.market] = '심사 안 함: 앞 순위가 통과'; }); break; }
     // 🔍 다인이 승우 결재 전에 거른 후보(또는 다인 🪝 대기를 들은 승우가 통과 안 시킨 후보)에서 심사를 멈춤 → 다음 순위·⭐ 추가 심사 없음
     //  불변식: 승우 결재 전 감사는 예전(매수 직전 거부권)보다 더 많은 후보를 심사하거나 AI를 더 쓰거나 더 사지 않음.

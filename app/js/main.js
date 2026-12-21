@@ -58,6 +58,7 @@ import { ubCard } from './upticks.js'; // 🧾 업비트 체결 쏠림 (🚧 카
 import { debateCard } from './debatestats.js'; // 🗣 숫자 토론 성적 카드 (읽기만)
 import { rescueCard, rescueRecal, RESCUE_MODES } from './rescue.js'; // 🔍 구조 매수 카드
 import { calcLines, boardHead, barCard, starGate, BAR_MODES, GRAY_MODES } from './scorebar.js'; // 📏 v169 계산 보기 · 기준 점수 검사 · 🛑 통과 구간 브레이크
+import { simUpCard, UP_MODES } from './simup.js'; // 🎲 v172 시완 개선 카드
 import { shortCard } from './shortshadow.js'; // 🩳 그림자 숏 (기록만)
 import { taroLearnInfo } from './tarolearn.js'; // 🔧 코드 민재 학습 칸
 import { kitRows, onePageData } from './kit.js'; // 📸 한 장 요약 숫자 (🧑‍💼 실장 보고와 같이 씀)
@@ -807,9 +808,10 @@ function scalpSimCard(c, pct) {
   const verdict = !ok.length ? `흔들림 예측을 판단하려면 구간마다 20건 이상 필요해요 (지금 ${c.n}건).`
     : off.length ? `✗ 흔들림 예측이 ${off.map(b => `${b.band} 구간(예측 ${b.pred}% · 실제 ${b.real}%)`).join(', ')}에서 15%p 넘게 빗나가요. 실제가 높으면 추천 손절이 너무 좁다는 뜻이에요.`
     : '✓ 흔들림 손절 예측이 실제와 15%p 안으로 맞아요. 추천 손절을 믿어도 됩니다.';
-  return `<div class="grid3">${cell('회의 후보 → 30분 뒤', c.picked)}${cell('안 고른 코인 → 30분 뒤', c.other)}${cell('박스 돌파 → 30분 뒤', c.bo)}</div>
+  const few = g => (g.n < 30 ? `<span class="muted">표본 부족 (${g.n}/30건 · 판단 안 함)</span>` : ''); // 🎲 v172: 30건 전엔 결론 내지 않음
+  return `<div class="grid3">${cell('회의 후보 → 30분 뒤', c.picked)}${cell('안 고른 코인 → 30분 뒤', c.other)}${cell('박스 돌파 → 30분 뒤', c.bo)}</div>${c.bo.n < 30 ? `<p class="note">📦 박스 돌파: ${few(c.bo)}</p>` : ''}
 <table class="sb"><tr><th>흔들림 예측</th><th>건수</th><th>예측</th><th>실제 (20분 안 손절)</th></tr>${c.bands.map(b => `<tr><td>${b.band}</td><td>${b.n}</td><td>${b.pred ?? '—'}%</td><td>${b.real ?? '—'}%</td></tr>`).join('')}</table>
-${anCardHtml(c.an)}${meetGateHtml()}<p class="note">${verdict}<br>추천 손절이 30분 안에 걸린 비율 ${c.stopHit30 ?? '—'}%<br>${(() => { const f = J.noiseFactor(); return f.x !== 1 ? `🎯 보정 ×${f.x} 적용 중: 시완 예측이 실제보다 ${f.x < 1 ? '겁이 많아' : '낙관적이라'} 추천 손절을 고를 때 흔들림 확률에 ×${f.x}를 곱합니다 (최근 ${f.n}건 기준, 표의 예측은 보정 전).` : `🎯 흔들림 보정: 채점 ${f.n}/${J.NOISE_CAL.minN}건 (모이면 자동 보정)`; })()}</p>`;
+${anCardHtml(c.an)}${meetGateHtml()}<p class="note">${verdict}<br>추천 손절이 30분 안에 걸린 비율 ${c.stopHit30 ?? '—'}%<br>${(() => { const f = J.noiseFactor(); return f.x !== 1 ? `🎯 보정 ×${f.x} 적용 중: 시완 예측이 실제보다 ${f.x < 1 ? '겁이 많아' : '낙관적이라'} 추천 손절을 고를 때 흔들림 확률에 ×${f.x}를 곱합니다 (최근 ${f.n}건 기준, 표의 예측은 보정 전).` : `🎯 흔들림 보정: 채점 ${f.n}/${J.NOISE_CAL.minN}건 (모이면 자동 보정)`; })()}</p>${(() => { try { return simUpCard(engine.cfg, J.preds(), Date.now()); } catch (e) { return `<p class="empty">🎲 시완 개선 카드를 못 그렸어요: ${esc(e.message)}</p>`; } })()}`;
 }
 // 💾 저장 공간 한 줄 (📏 카드): 키별 바이트 vs 약 5MB · 꽉 차서 줄인 횟수 (폰에 남음) · 메모리에만 있는 기록
 function storeLine() {
@@ -1108,6 +1110,7 @@ function fillForm() {
   if (f.elements.passBrake) f.elements.passBrake.value = BAR_MODES.includes(c.passBrake) ? c.passBrake : 'auto'; // 🛑 통과 구간 브레이크
   if (f.elements.grayZone) f.elements.grayZone.value = GRAY_MODES.includes(c.grayZone) ? c.grayZone : 'auto'; // 🌫 v171 회색 구간
   if (f.elements.burstOnce) f.elements.burstOnce.value = String(c.burstOnce !== false); // 🔁 v171 같은 몰림 한 번만
+  for (const k of ['simLow', 'scene2', 'simPick']) if (f.elements[k]) f.elements[k].value = UP_MODES.includes(c[k]) ? c[k] : 'auto'; // 🎲 v172 시완 개선
   f.elements.debateNumeric.value = String(c.debateNumeric !== false); // 🗣 숫자 토론
   for (const k of ['zenXr', 'gateNet', 'autT', 're60']) f.elements[k].value = String(c[k] !== false); // 🎯 ✋·🚪 규칙대로 팔았으면 · 🧪 부검 정직한 시험 · 🔁 60분 재매수
   f.elements.teamCheck.value = String(c.teamCheck !== false); f.elements.nearFill.value = String(!!c.nearFill);
@@ -1165,6 +1168,7 @@ $('#settings').onsubmit = ev => {
   if (f.elements.passBrake) { const v = f.elements.passBrake.value; c.passBrake = BAR_MODES.includes(v) ? v : 'auto'; } // 🛑 통과 구간 브레이크
   if (f.elements.grayZone) { const v = f.elements.grayZone.value; c.grayZone = GRAY_MODES.includes(v) ? v : 'auto'; } // 🌫 v171 회색 구간
   if (f.elements.burstOnce) c.burstOnce = f.elements.burstOnce.value !== 'false'; // 🔁 v171 같은 몰림 한 번만
+  for (const k of ['simLow', 'scene2', 'simPick']) if (f.elements[k]) { const v = f.elements[k].value; c[k] = UP_MODES.includes(v) ? v : 'auto'; } // 🎲 v172 시완 개선
   c.debateNumeric = f.elements.debateNumeric.value !== 'false'; // 🗣 숫자 토론
   for (const k of ['zenXr', 'gateNet', 'autT', 're60']) c[k] = f.elements[k].value !== 'false'; // 🎯 · 🧪 · 🔁
   c.teamCheck = f.elements.teamCheck.value !== 'false'; c.nearFill = f.elements.nearFill.value === 'true';

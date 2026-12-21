@@ -6,6 +6,8 @@ import { riskOf, relativeOf } from '../vendor/upstream.mjs';
 import { roundTrip, noiseFactor, anCalibrate } from './journal.js';
 import { buildScenes, analogOf } from './analog.js';
 import { simCoin, isScalp, simScalpRef, mergeBars, breakoutStats, squeezeStats, squeezeGood, SQZ, HOT_MULT } from './sim.js';
+import { sceneStep } from './scene2.js'; // 🎲 v172 새 장면 찾기 (그림자 → 증명되면 점수판 장면 점수)
+import { simPick } from './simup.js'; // 🎲 v172 시완 추천 후보 (그림자 → 증명되면 회의 후보에 더함)
 
 // 일봉 → TradingAgents riskOf/relativeOf 입력 (코인은 1년 365일)
 const daily = cs => ({ dates: cs.map(k => k.candle_date_time_kst.slice(0, 10)), values: cs.map(k => +k.trade_price), perYear: 365 });
@@ -165,6 +167,7 @@ export async function snapshot(api, cfg, log = () => {}, { minutesLeft = 240, ho
       if (!btcBars) btcBars = await history5(api, 'KRW-BTC', normCandles(await api.candles('KRW-BTC', 5, 200))).catch(() => null);
       const scenes = buildScenes(series, btcBars);
       for (const s of scored) if (s.sim?.scalp) s.sim.knn = anCalibrate(analogOf(scenes, s.market, s.sim));
+      try { sceneStep(series, btcBars, scored, cfg); } catch (e) { log(`시완 새 장면 찾기 실패 (예전 것 그대로): ${e.message}`); } // 🎲 v172 (받은 봉만 · 요청 0)
     } catch (e) { log(`시완 비슷한 장면 계산 실패: ${e.message}`); }
   }
   // ⚡ 스캘핑 순서: 박스 돌파로 부른 코인 → 막 돌파 중(늦지 않음, 거래대금 큰 순) → 차트 점수. 고른 코인은 조금 앞으로
@@ -192,8 +195,9 @@ export async function snapshot(api, cfg, log = () => {}, { minutesLeft = 240, ho
   const want = Math.max(cfg.candidates, MIN_PICKS);
   const near = cfg.nearFill && passed.length < want ? scored.filter(s => nearMiss(s.sim, cfg.simMinWin ?? 50)).sort((a, b) => b.sim.mc.ev - a.sim.mc.ev).slice(0, want - Math.min(passed.length, cfg.candidates)) : [];
   near.forEach(s => { s.sim.near = true; });
+  let picks = gate ? [...passed.slice(0, cfg.candidates), ...near] : scored.slice(0, cfg.candidates);
+  if (scalp) { try { picks = simPick(scored, picks, cfg); } catch (e) { log(`시완 추천 후보 계산 실패 (예전 후보 그대로): ${e.message}`); } } // 🎲 v172
   const simList = scored.map(s => ({ market: s.market, name: s.name, ...s.sim })).sort((a, b) => (b.mc?.ev ?? -99) - (a.mc?.ev ?? -99));
-  const picks = gate ? [...passed.slice(0, cfg.candidates), ...near] : scored.slice(0, cfg.candidates);
   const at = new Date().toISOString();
   if (!picks.length) return { at, picks, names, sim: simList, gate, market: {}, boStats, sqStats };
 
