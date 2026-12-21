@@ -338,6 +338,28 @@ test('🔍 실전: 살 만함 후보 하나를 회의 매수와 같은 길(propo
   assert.equal(await meeting(c, [teamRow('KRW-AAA')]), 'buy'); assert.equal(R.rescueState().buys.length, 3);
 });
 
+test('🔍↔🎲 v172 합치기: 회의가 못 본 손절 위험 낮은 후보(lr)는 구조 매수 안 함 (회의 몫) · 🛑 브레이크면 lr 없음', async () => {
+  reset(); liveSt();
+  const a = await engine();
+  const asked = [];
+  a.e.simLowLet = (b, need, sn) => { asked.push([b.market, need, sn === snap]); return b.market === 'KRW-BBB'; };
+  const res = { ...meet([{ market: 'KRW-AAA', total: 0.4 }, { market: 'KRW-BBB', total: 0.4 }]), need: 1 };
+  const rec = a.e.rescueRec(res, snap);
+  rec(teamRow('KRW-BBB', { rk: { buy: 75, r15: 0.5, vw: -1 } })); // 세기 1.24 → 먼저지만 lr
+  rec(teamRow('KRW-AAA'));
+  assert.deepEqual(a.e.rsNow.rows.map(x => [x.m, x.lr]), [['KRW-BBB', 1], ['KRW-AAA', undefined]]);
+  assert.deepEqual(asked[0], ['KRW-BBB', 1, true]);
+  assert.equal(await a.e.rescueStep(res, snap), 'buy');
+  assert.equal(a.e.st.positions[0].market, 'KRW-AAA', 'lr 후보는 건너뜀');
+  // 🛑 브레이크 (res.bar) → lr 묻지도 않음
+  reset(); liveSt();
+  const b = await engine(); let n = 0;
+  b.e.simLowLet = () => { n++; return true; };
+  const rec2 = b.e.rescueRec({ ...res, need: 1.5, bar: { add: 0.5 } }, snap);
+  rec2(teamRow('KRW-BBB'));
+  assert.equal(n, 0); assert.equal(b.e.rsNow.rows[0].lr, undefined);
+});
+
 test('🔍 실전 막기: 🔍 검사팀 안 사기·대기 · 보유 · 결재 대기 · 대기 작전 · 스테이블 · 버전 · 그림자/끔 · 직접 주문 · 스윙 · 유형 쉼 · 막기(block) · 늦음', async () => {
   const cases = [
     ['🔍 검사팀 안 사기', {}, () => {}, [teamRow('KRW-AAA', { ip: { v: 'N', P: 0, C: 1, pv: 1 } })], null],

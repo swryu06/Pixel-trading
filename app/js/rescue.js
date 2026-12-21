@@ -180,13 +180,16 @@ export const methods = {
       // 🛡 v171: 회의가 이미 판단한 코인 (회색 구간·재회의 포함) · 열린 회색 구간 → 구조 매수로 회의를 건너뛰지 않게 (실전 매수만 막음 · 기록은 그대로)
       const met = new Set([res?.market, ...(res?.others || []).map(r => r?.market), ...(res?.extras || []).map(r => r?.market)].filter(Boolean));
       const gOpen = (() => { try { return grayOf(this.cfg)[res?.regime] === true; } catch { return false; } })();
+      // 🎲 v172 합치기: 손절 위험 낮은 후보(lr)도 회의 몫 (회의가 못 본 줄 · 후보 수 제한·reviewStop 이어도 구조 매수가 토론·×0.5·대기 금지를 건너뛰지 않게) · 🛑 브레이크면 lr 자체가 없음
+      const lrNeed = !res?.bar && fin(res?.need) ? res.need : null;
+      const lrOf = row => { if (lrNeed == null) return false; try { return !!this.simLowLet?.(row, lrNeed, snap); } catch { return false; } };
       const got = { at: now, rv: st.rv, rows: [], met, gOpen };
       this.rsNow = got;
       return row => {
         let r = row;
         try {
           const rs = rescueRow(row, st);
-          if (rs) { r = { ...row, rs: rsSlim(rs) }; got.rows.push({ m: row.market, rs, ip: row.ip || null, sp: row.sp, tp: row.tp, total: row.total, need: nbOf(row), ...(fin(row.t0) ? { t0: row.t0 } : {}), ...(row.gz ? { gz: 1 } : {}), ...(met.has(row.market) ? { met: 1 } : {}), ...(gOpen ? { go: 1 } : {}) }); } // 📏 문턱 = 기본 문턱
+          if (rs) { r = { ...row, rs: rsSlim(rs) }; got.rows.push({ m: row.market, rs, ip: row.ip || null, sp: row.sp, tp: row.tp, total: row.total, need: nbOf(row), ...(fin(row.t0) ? { t0: row.t0 } : {}), ...(row.gz ? { gz: 1 } : {}), ...(met.has(row.market) ? { met: 1 } : {}), ...(gOpen ? { go: 1 } : {}), ...(lrOf(row) ? { lr: 1 } : {}) }); } // 📏 문턱 = 기본 문턱
         } catch { r = row; }
         recordPrediction(r);
       };
@@ -205,6 +208,7 @@ export const methods = {
     if (fin(x.t0) && fin(x.need) && x.t0 >= x.need) return '🔁 몰림 빼기 전 합계는 문턱 위 (회의 몫)'; // 증명은 예전 합계 문턱 아래 줄로 했음
     if (x.met) return '이번 회의가 이미 판단함';
     if (x.gz && x.go) return '🌫 열린 회색 구간 후보 (회의 몫)';
+    if (x.lr) return '🎲 손절 위험 낮은 후보 (회의 몫)';
     if (!(x.sp > 0 && x.tp > 0)) return '손절·목표 없음';
     if (isStable(x.m)) return '스테이블 코인';
     if (this.st.pending) return '다른 결재·매수 대기 중';

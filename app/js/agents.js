@@ -566,6 +566,7 @@ export async function runResearch(llm, ctx, io) {
       const ch = chaseAdj(rkP(p), ctx.weights, ctr0);
       return { s, nd, q: [+(+(p.q ?? 0)).toFixed(3), QW0], ...(p.sim?.knn?.n ? { kn: [+kn(p).toFixed(3), KW0], ...(ok0(p) ? {} : { kz: String(sceneFor(ctx, p)?.why || '증명 전').slice(0, 60) }) } : {}), ch: Number.isFinite(ch) ? ch : 0, ai: +ceil.toFixed(2) };
     } catch { return null; } };
+    // ※ 🎲 v172 ① 손절 위험 낮은 후보(기준 −0.5~)는 여기서 따로 안 낮춤 → 가장 나은 점수가 minNeed 아래면 회의 전에 잘릴 수 있음 (덜 사는 쪽 · v172 그대로)
     const minNeed = +(scoreNeed('risk_on') - (ctx.gray?.risk_on === true ? GRAY_W : 0)).toFixed(2), top = rows.sort((a, b) => b.best - a.best)[0]; // 🌫 v171 위험 선호 회색 구간이 열려 있으면 그만큼 낮은 점수도 회의 (회의 안 열어 놓치지 않게)
     if (top.best < minNeed) {
       const msg = `💸 코드 점수가 낮아 AI 회의를 열지 않아요: 가장 나은 ${top.p.name}도 코드 점수 ${top.code}점 + AI 직원이 평소 주는 높은 점수 ${+ceil.toFixed(2)}점 = ${top.best}점으로 가장 낮은 기준(${minNeed}점)에 못 닿습니다 (AI 0원).`;
@@ -707,7 +708,7 @@ export async function runResearch(llm, ctx, io) {
   const inMeet = b => b.total >= need || (gOpen && inGrayB(b));
   // 🎲 v172 ① 손절 위험 낮은 후보 (증명 + ⚙ 자동일 때만 · 기준 바로 아래)
   //  합칠 때 순서: 🌫 회색 구간(열림)으로 들어온 후보가 먼저 → 같은 후보는 lr 이 아님 (한 번만 · 크기 ×0.5 가 두 번 겹치지 않게)
-  const lrOk = b => { if (Number.isFinite(b?.total) && b.total >= need) return false; if (gOpen && inGrayB(b)) return false; try { return !!ctx.simLow?.(b, need); } catch { return false; } };
+  const lrOk = b => { if (bAdd) return false; if (Number.isFinite(b?.total) && b.total >= need) return false; if (gOpen && inGrayB(b)) return false; try { return !!ctx.simLow?.(b, need); } catch { return false; } };
   if (!top || (!inMeet(top) && !board.some(lrOk))) {
     base.notes = Object.fromEntries(board.map(b => [b.market, below(b)]));
     io.say('ZEN', `점수가 가장 높은 ${top ? top.name : '후보'}도 ${top ? top.total : 0}점이라 기준(${need}점${bTxt})에 못 미칩니다. 토론 없이 관망합니다.`);

@@ -82,6 +82,32 @@ test('🌫↔🎲 순서: 열린 회색 구간 후보는 gray 만 (lr 아님) ·
   assert.ok(E.indexOf('const m0 = mult;') < E.indexOf('if (res.gray) { mult *= SB.GRAY.size;'));
 });
 
+test('🛑↔🎲 통과 구간 브레이크가 켜지면 lr 도 닫힘 (회색 구간과 같음) · 브레이크 없으면 같은 후보가 lr', async () => {
+  mem.clear();
+  // 기본 기준 1 + 🛑 0.5 = 1.5 · 에이 1.2 (기본 기준~올린 기준 = 브레이크가 막은 구간) · 손절 위험 낮음 증명
+  const l1 = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], ACE: [{ ...BUY }] }, PICKS, [0.4, 0]);
+  const seen = [];
+  const r1 = await runResearch(l1, ctx({ bar: { risk_on: { add: 0.5, why: '시험' } }, gray: { risk_on: true }, simLow: b => { seen.push(b.market); return true; } }), io());
+  assert.equal(r1.need, 1.5); assert.equal(r1.board.find(b => b.market === 'KRW-AAA').total, 1.2);
+  assert.equal(r1.decision, 'HOLD'); assert.equal(r1.reason, 'weak'); assert.equal(r1.lr, undefined); assert.equal(r1.gray, undefined);
+  assert.equal(cnt(l1, 'ZEN', 'BULL', 'BEAR', 'ACE'), 0); assert.deepEqual(seen, [], 'simLow 을 묻지도 않음');
+  assert.match(r1.notes['KRW-AAA'], /🛑 브레이크로 막힘/);
+  // 같은 판에 브레이크 없음 → 기준 1 · 1.2 는 기준 위 (회의) — lr 쪽 비교는 기준 1.5 효과만 확인
+  const l2 = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], ACE: [{ ...BUY }] }, PICKS, [0.25, 0]);
+  const r2 = await runResearch(l2, ctx({ simLow: b => b.market === 'KRW-AAA' }), io());
+  assert.equal(r2.decision, 'BUY'); assert.equal(r2.lr, 1);
+});
+
+test('🔍↔🎲 구조 매수 rescueNo: lr 줄은 회의 몫', async () => {
+  const R = await import('../../app/js/rescue.js');
+  const cfg = { ...S.DEFAULT_SETTINGS, style: 'scalp', rescueBuy: 'auto' };
+  const x = { m: 'KRW-LLL', rs: { v: 1, rv: 1 }, ip: null, sp: 1, tp: 2, total: 0.6, need: 1, lr: 1 };
+  const eng = { cfg, autoOn: true, st: { auto: null, positions: [], waits: [], pending: null } };
+  const st = { mode: 'live', rv: 1, buys: [] };
+  assert.equal(R.methods.rescueNo.call(eng, x, st), '🎲 손절 위험 낮은 후보 (회의 몫)');
+  assert.equal(R.methods.rescueNo.call(eng, { ...x, lr: undefined }, st), '');
+});
+
 test('🎲 시완 추천 후보(sim.ri)도 v171 토론 전 감사를 그대로 거침 · 증명된 안 사기면 토론 없이 insp', async () => {
   mem.clear();
   const ps = [pick('KRW-RRR', '알알', 1000, { ri: 1 }), PICKS[1]];

@@ -61,6 +61,7 @@ export function rerank({ pn, mv, edge = null }) {
   return +(-(pn / 100) * 2 - clamp(mv, -2, 3) * 0.3 + (fin(edge) ? clamp(edge, -1, 1) : 0)).toFixed(3);
 }
 // 증명된 장면 예측의 차이 (새 것이면 k2, 예전 것이면 knn) · 아니면 null
+//  ※ ② 날짜 칸 증명(sceneProven)만 봄 · v171 sceneRank 는 일부러 안 봄 (agents.js sceneFor 의 장면 문보다 엄격 → 증명 안 된 + 차이가 안 들어감)
 export function provenEdge(sim, cfg, st = null) {
   const v = sceneProven(cfg, st), k = v === 'new' ? sim?.k2 : v === 'old' ? (sim?.knnOld || sim?.knn) : null;
   if (!k?.n) return null;
