@@ -20,7 +20,7 @@
 //  ⭐ 두 번째 끄기 (⚙ passBrake auto 일 때만 적용): 예전 끄기 규칙(scoreBands)은 그대로 + ⭐ 묶음(기본 문턱 +1.5↑ · 모든 분위기)의
 //     날짜 평균이 8일↑·20묶음↑에서 ≤ 0 이면 끔. 한 번 꺼지면(어느 규칙으로든) 다시 켜기는 더 깐깐하게: 꺼진 뒤 새 날짜로
 //     ⭐ 묶음 날짜 평균 > 0 (8일↑ · 20묶음↑) + 예전 규칙도 켜짐 → ⭐를 끄기는 예전보다 쉬워지기만 함
-import { load, save } from './store.js';
+import { load, save, storeIssue } from './store.js';
 import { preds, STRONG } from './journal.js';
 import { tCrit, nbOf, clusterRows, REPLAY } from './numbers.js';
 import { nameOf } from './names.js';
@@ -253,6 +253,7 @@ export function brakeOf(cfg, st = barState()) {
 // 엔진 틱 (10분마다 · 실패해도 매매와 무관): 하루 요약 채우기 → 어제까지 다 채웠으면 하루 한 번 브레이크·⭐ 확인
 //  oldOn: () => 예전 ⭐ 규칙 (필요할 때만 계산) · 돌려줌: { added, changes, star, wait } | null (오늘 확인 끝)
 export function barTick(cfg, now = Date.now(), { list = null, oldOn = null } = {}) {
+  if (!list && storeIssue.bad?.preds) return null; // 🛡 v170 점수판 기록이 깨진 동안은 요약·확인 안 함 (빈/일부 기록으로 날짜를 닫으면 고친 뒤에도 영영 빠짐)
   const st = barState(), today = kstDay(now);
   if (st.chk === today && st.v === 1) return null;
   const L = list || preds(), R = rollDaily(L, dailyLoad(), st.last, now);

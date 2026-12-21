@@ -341,6 +341,21 @@ test('🛑 엔진 틱: 10분마다 · 자동이면 영민이 말함 · 그림자
   } finally { reset(); }
 });
 
+test('🛡 점수판 기록(preds)이 깨진 동안 하루 틱은 날짜를 안 닫음 · 고친 뒤 빠진 날짜를 채움', () => {
+  reset();
+  try {
+    const cfg = { ...S.DEFAULT_SETTINGS };
+    S.save('preds', seedDays('2026-11-01', 11));
+    S.save('scoreBar', { v: 1, last: '2026-11-01' }); S.save('scoreDaily', []);
+    S.storeIssue.bad.preds = { at: 1, why: '모양이 틀림', kept: false };
+    assert.equal(SB.barTick(cfg, ms('2026-11-12', 9), { oldOn: () => true }), null);
+    assert.equal(SB.barState().last, '2026-11-01', 'last 안 움직임'); assert.deepEqual(SB.dailyLoad(), []);
+    delete S.storeIssue.bad.preds;
+    const r = SB.barTick(cfg, ms('2026-11-12', 9), { oldOn: () => true });
+    assert.equal(r.added.length, 10); assert.equal(SB.barState().last, '2026-11-11'); // 11-02~11-11 모두 채움
+  } finally { delete S.storeIssue.bad.preds; reset(); }
+});
+
 // 회의 (가짜 AI): 위험 회피 · 직원 점수로 합계를 정함
 const mk = (m, name, price) => ({ market: m, name, ticker: { price, chg24h: 1, value24hKRW: 1e10 }, f: { atrPct: 1, trend1h: 'up', price }, sf: { m5: { atrPct: 0.4 } }, q: 0.4, sim: null, book: null });
 function fakeLLM(score, regime = 'risk_off') {

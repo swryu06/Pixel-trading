@@ -478,3 +478,10 @@ test('📦 서비스 워커: pt-v170 · 새 모듈(links · errlog · owner) 포
   assert.match(sw, /const V = 'pt-v170'/);
   for (const f of ['links', 'errlog', 'owner']) assert.match(sw, new RegExp(`'js/${f}\\.js'`));
 });
+
+test('📂 접힌 카드 상태 칩: FOLD_KIT 키마다 실제 카드의 접기 키(첫 [id$=card] · 없으면 첫 id)와 맞음 (🎯 놓친 급등 = surgecard)', () => {
+  const html = read('app/index.html');
+  const keys = new Set(html.split(/<div class="px card(?: hide)?">/).slice(1).map(c => (c.match(/id="([^"]*card)"/) || c.match(/id="([^"]+)"/))?.[1]).filter(Boolean));
+  for (const k of Object.keys(O.FOLD_KIT)) assert.ok(keys.has(k), `FOLD_KIT ${k} → 카드 접기 키에 없음`);
+  assert.equal(O.FOLD_KIT.surgecard, 'surge'); assert.equal(O.FOLD_KIT.surgen, undefined);
+});
