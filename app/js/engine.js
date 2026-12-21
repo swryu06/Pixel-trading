@@ -69,6 +69,7 @@ import './protgate.js'; // 🛡 v176 검사: 보호 장치 자동 풀기 증명 
 import { methods as evMethods } from './evgate.js';
 import { methods as tnMethods } from './tourney.js';
 import { methods as cnbMethods } from './cnbonus.js'; // 🤝 v182 합의 가점
+import { methods as v183Methods } from './v183.js'; // 🚦📰 v183 토론 전 살 수 있나 확인 · 기찬 뉴스 재사용 숫자
 import { SPLIT as CN_SPLIT } from './consensus.js'; // 🤝 v180 의견 갈림 조심 크기 // 🏆🤝 v180 알고리즘 토너먼트 · 합의실 (코드 · AI 0원) // 🎯 v179 기대 수익 관문 (점수 → 비용 뺀 기대 수익 · 그림자 → 엄격한 증명 뒤)
 import { MIN_HOLD_MIN, PROBE_MULT, ADD, TIMING, REFLECT_POLL_MS, BOUNCE, bounceNeed, bounceStep, CREDIT, CALM, calmOf, NO_AGAIN_MIN, recentlyNo, waitPlan, timingOnly, HOT, LATE, BO_BAD_MULT, SCOUT, BTC_GUARD, BREAKER_WORD, CAUSE_WORD, uid, scalpMult, MODE_LABEL, EXIT_LABEL, unchanged, meetPicks, SCORE_SIZE, SPLIT, styleFields, REMEET, DANGER, FAST_STOP, trimWaits } from './engine-rules.js';
 export * from './engine-rules.js';
@@ -948,6 +949,9 @@ export class Engine {
       evLive: (() => { try { return !!this.evLive?.(); } catch { return false; } })(), // 🔧 v183: 🎯 관문이 실전으로 열려 있음 (evGate 가 null 이어도 🏆 안 씀)
       pickGate: this.pickGateFor?.() || null, // 🏆 v180 토너먼트 우승 방식 (🎯 관문이 열려 있으면 안 씀 · 그림자·끔·실패 → null = 예전 기준)
       simLow: (b, need) => this.simLowLet?.(b, need, snap) || false, // 🎲 v172 ① 손절 위험 낮은 기준 바로 아래 후보 (증명 + ⚙ 자동일 때만 true)
+      canBuy: (p, o) => this.canBuy?.(p, o) || null, // 🚦 v183 토론 전에 '어차피 못 사는' 후보 (확실할 때만 · 헷갈리면 null)
+      aiSaved: k => this.aiSaved?.(k), // 🚦📰 v183 아낀 AI 호출 수
+      newsAll: () => this.newsAll?.() || null, // 📰 v183 기찬 재사용: 전체 코인 이름표
       codeVeto: p => this.preVeto(p), // 🔬💸 체결이 붙은 뒤, AI 부르기 전에 매수 직전과 같은 코드 점검
       insp: (b, o) => this.inspPre(b, snap, o), // 🔍 감사관 다인: 증명 전엔 리스크 팀 다음 · 승우 결재 전 (말만) · 🧭 v171 증명 뒤엔 토론 전에 (inspect.js · agents judge)
       gray: (() => { try { return SB.grayOf(this.cfg); } catch { return {}; } })(), // 🌫 v171 증명돼 열린 회색 구간 분위기 (⚙ 자동일 때만 · 아니면 {})
@@ -1248,6 +1252,7 @@ export class Engine {
     if (!isScalp(this.cfg) || this.cfg.reMeet === false || this.via === 'remeet' || !res?.board?.length) return;
     if (['buy', 'probe', 'timing'].includes(out)) return;
     const b = res.board.find(x => !x.ai0) || res.board[0], need = needOf(res);
+    if (res.pskip?.some(x => x.market === b.market)) return; // 🚦 v183 토론 전에 거른 1등: 심사 안 했으니 재회의도 안 함 (다른 후보의 판정으로 예약하지 않게)
     if (!(b.total >= need + J.STRONG.margin) || b.pre || b.ai0 || !this.starOn()) return;
     const r = [res, ...(res.others || [])].find(x => x?.market === b.market) || res;
     if (this.inspHeld(r)) return; // 🔍 다인이 승우 결재 전에 거른 코인 · 증명된 '안 사기'·'🪝 대기' 코인은 재회의 안 함 (예전: 승우 매수 → 거부권이라 재회의 없음 · 관망 → 재회의 → 둘 중 적은 쪽)
@@ -1939,4 +1944,5 @@ Object.assign(Engine.prototype, leverMethods); // 📋 v176
 Object.assign(Engine.prototype, evMethods); // 🎯 v179 기대 수익 관문
 Object.assign(Engine.prototype, tnMethods); // 🏆🤝 v180 토너먼트 · 합의실
 Object.assign(Engine.prototype, cnbMethods); // 🤝 v182 합의 가점
+Object.assign(Engine.prototype, v183Methods); // 🚦📰 v183
 export { roundTripPct };

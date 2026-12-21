@@ -326,3 +326,6 @@ button.mini { padding: 2px 6px; font-size: 11px; margin-left: 4px; }
 .sui-dirty{font-size:13px;color:var(--mute)}.sui-bar.dirty .sui-dirty{color:var(--acc)}
 .sui-msg{font-size:12px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-height:1em}
 .sui-disc{margin:4px 2px 0}
+/* 📋 v183 D-n 칩 (트레이딩 탭 위) · 현황판 줄 어림 날짜 */
+.dnchip{display:block;width:100%;text-align:left;margin:0 0 10px;padding:8px 10px;border:2px solid #3a4278;background:#141a3a;color:var(--acc);font-size:13px;overflow-wrap:anywhere}
+.lveta{font-size:12px;color:#ffd166;overflow-wrap:anywhere}

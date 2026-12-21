@@ -63,7 +63,8 @@ import { simUpCard, UP_MODES } from './simup.js'; // 🎲 v172 시완 개선 카
 import { makerCard, MAKER_MODES } from './maker.js'; // 💱 v173 매수호가 대기 지정가 카드
 import { hourCard, hourPauseNow, HOUR_MODES } from './hourgate.js'; // 🕒 v173 시간대 성적 카드 · 쉼 칩
 import { v175Card, v175FormLoad, v175FormSave, kpCalc, macroChipNow } from './v175.js'; // 🌏 v175 김프 · 📅 경제 일정 · 💸 비용 문턱 · 🔭 훑기 · ✖ 조합
-import { leverCard } from './levers.js'; // 📋 v176 장치 현황판
+import { leverCard, dnChip } from './levers.js'; // 📋 v176 장치 현황판 · 📋 v183 D-n 칩
+import { saveLine } from './v183.js'; // 🚦📰 v183 아낀 AI 호출 (💸 카드 한 줄)
 import { evCard, evCalc, EV_MODES } from './evgate.js';
 import { cnbCalc, CNB_MODES } from './cnbonus.js'; // 🤝 v182 합의 가점 (계산 보기 한 줄 · ⚙)
 import { tnCard, TN_MODES } from './tourney.js'; // 🏆 v180 알고리즘 토너먼트 카드
@@ -651,6 +652,7 @@ function cumCells(e) {
 const fitB = v => { const t = v.replace(/<[^>]*>/g, ''); return t.length >= 9 && !/\s/.test(t) ? v.replace('<b', `<b style="font-size:min(16px,calc(100cqi / ${(t.length * 0.6).toFixed(1)}))"`) : v; };
 function renderTrade(e) {
   renderVerdict();
+  try { const dn = $('#dn-chip'); if (dn) { const t = dnChip(e.cfg).text; if (dn.textContent !== t) dn.textContent = t; } } catch { /* 📋 v183 칩만 */ }
   const st = e.st, ur = e.unrealized();
   $('#today').innerHTML = [
     ['실현 손익', `<b class="${signCls(st.day.realized)}">${won(st.day.realized)}</b>`], ['평가 손익', `<b class="${signCls(ur)}">${won(ur)}</b>`], ['오늘 매수', `<b>${st.day.trades} / ${e.cfg.maxTradesPerDay}</b>`],
@@ -921,7 +923,7 @@ function renderRecord0() {
     : '<p class="empty">아직 매도 회의가 없습니다. 스캘핑으로 산 코인이 목표가·20분 점검·급락 신호를 만나면 열립니다.</p>';
   const today = engine.ph().kst.date, wk = new Date(Date.parse(today) - 6 * 86400e3).toISOString().slice(0, 10);
   const ct = J.costByAgent(today), cw = J.costByAgent(wk), tw = cw.reduce((s, x) => s + x[1], 0), cache = J.cacheByAgent(wk);
-  $('#aicost-card').innerHTML = cw.length ? `<table class="sb"><tr><th>직원</th><th>오늘</th><th>최근 7일</th><th>비중</th><th>💾 캐시</th><th>📤 출력</th><th>📏 최대</th></tr>${cw.map(([w, k]) => `<tr><td>${esc(costName(w))}</td><td>${won(Math.round((ct.find(x => x[0] === w) || [, 0])[1]))}원</td><td>${won(Math.round(k))}원</td><td>${Math.round(k / tw * 100)}%</td><td>${cacheLow(cache[w]) ? '⚠ ' : ''}${cache[w]?.pct ?? '—'}${cache[w]?.pct != null ? '%' : ''}</td><td>${cache[w]?.outPct ?? '—'}${cache[w]?.outPct != null ? '%' : ''}</td><td>${maxPromptCell(cache[w])}</td></tr>`).join('')}</table><p class="note">${engine.llm?.claude?.fableBad ? '<b>⚠ 이 API 키로 Fable 5.2 를 못 써서 승우는 Opus 5.5 로 대신하는 중이에요 (앱을 다시 열면 다시 시도).</b> ' : ''}최근 7일 합계 ${won(Math.round(tw))}원. 기찬(뉴스)에는 뉴스 검색 비용이 들어 있어요. 💾 캐시: 읽은 자료 중 캐시로 싸게(5~10% 값) 읽은 비율. 높을수록 아낌. 📤 출력: 그 직원 비용 중 답·생각(출력) 값의 비율. 높으면 생각을 길게 하는 중. 📏 최대: 7일 동안 한 번에 보낸 가장 긴 입력(토큰). Haiku 는 10만(100K)을 넘으면 그 요청 값이 5배라 ⚠.${(l => l.length ? `<br>⚠ 캐시가 거의 안 먹는 직원: <b>${esc(l.join(', '))}</b> (호출 ${CACHE_LOW.minN}번 넘게 ${CACHE_LOW.pct}% 미만 · 매번 다른 자료가 앞쪽에 있어 캐시가 깨지는 중일 수 있음 → 이 화면 캡처 주시면 고칠게요)` : '')(Object.entries(cache).filter(([, c]) => cacheLow(c)).map(([w]) => costName(w)))}</p>` : '<p class="empty">아직 AI 비용 기록이 없습니다.</p>';
+  $('#aicost-card').innerHTML = cw.length ? `<table class="sb"><tr><th>직원</th><th>오늘</th><th>최근 7일</th><th>비중</th><th>💾 캐시</th><th>📤 출력</th><th>📏 최대</th></tr>${cw.map(([w, k]) => `<tr><td>${esc(costName(w))}</td><td>${won(Math.round((ct.find(x => x[0] === w) || [, 0])[1]))}원</td><td>${won(Math.round(k))}원</td><td>${Math.round(k / tw * 100)}%</td><td>${cacheLow(cache[w]) ? '⚠ ' : ''}${cache[w]?.pct ?? '—'}${cache[w]?.pct != null ? '%' : ''}</td><td>${cache[w]?.outPct ?? '—'}${cache[w]?.outPct != null ? '%' : ''}</td><td>${maxPromptCell(cache[w])}</td></tr>`).join('')}</table><p class="note">${engine.llm?.claude?.fableBad ? '<b>⚠ 이 API 키로 Fable 5.2 를 못 써서 승우는 Opus 5.5 로 대신하는 중이에요 (앱을 다시 열면 다시 시도).</b> ' : ''}최근 7일 합계 ${won(Math.round(tw))}원. <b>${esc((() => { try { return saveLine(); } catch { return ''; } })())}</b> 기찬(뉴스)에는 뉴스 검색 비용이 들어 있어요. 💾 캐시: 읽은 자료 중 캐시로 싸게(5~10% 값) 읽은 비율. 높을수록 아낌. 📤 출력: 그 직원 비용 중 답·생각(출력) 값의 비율. 높으면 생각을 길게 하는 중. 📏 최대: 7일 동안 한 번에 보낸 가장 긴 입력(토큰). Haiku 는 10만(100K)을 넘으면 그 요청 값이 5배라 ⚠.${(l => l.length ? `<br>⚠ 캐시가 거의 안 먹는 직원: <b>${esc(l.join(', '))}</b> (호출 ${CACHE_LOW.minN}번 넘게 ${CACHE_LOW.pct}% 미만 · 매번 다른 자료가 앞쪽에 있어 캐시가 깨지는 중일 수 있음 → 이 화면 캡처 주시면 고칠게요)` : '')(Object.entries(cache).filter(([, c]) => cacheLow(c)).map(([w]) => costName(w)))}</p>` : '<p class="empty">아직 AI 비용 기록이 없습니다.</p>';
   const ms = S.load('meetings', []).slice(-10).reverse();
   $('#meetings').innerHTML = ms.map((m, i) => `<button type="button" class="mt" data-m="${i}"><b>▶ ${esc(m.name || '회의')} · ${esc({ BUY: '매수', HOLD: '관망', AVOID: '회피' }[m.decision] || m.decision || '')}</b><span>${new Date(m.at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} · ${m.lines.length}마디</span></button>`).join('') || '<p class="empty">아직 회의 기록이 없습니다.</p>';
   $('#meetings').querySelectorAll('[data-m]').forEach(b => b.onclick = () => replay(ms[+b.dataset.m]));
@@ -1094,6 +1096,15 @@ async function renderChart(fresh = false) {
   }, 5000);
 }
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+// 📋 v183 D-n 칩: 기록 탭으로 가서 (v181 대로 전부 접은 뒤) 📋 현황판만 펼침
+function openLevers() {
+  showTab('record');
+  const card = owner?.openOnly?.('leverscard');
+  try { card?.scrollIntoView?.({ block: 'start' }); } catch { /* 화면만 */ }
+  return !!card;
+}
+$('#dn-chip')?.addEventListener('click', () => openLevers());
+window.__openLevers = openLevers; // 테스트용
 $('#onepage-btn').onclick = () => openOnePage();
 $('#bt-run').onclick = () => runBacktest();
 // 🧑‍💼 지금 보고 받기: 같은 예산·키 확인 · 10분에 한 번 · 도는 동안 버튼 잠금

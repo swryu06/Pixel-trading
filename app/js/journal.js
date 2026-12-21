@@ -651,6 +651,7 @@ export const OUTCOME_LABEL = {
   block: ['한도·시간', '하루 한도·보유 한도·시간 때문에 막힘'], size: ['금액 너무 작음', '계산한 주문 금액이 최소 주문(또는 찔끔 매수 방지 최소 크기)보다 작음'],
   cash: ['💸 현금 부족', '현금으로 최소 매수 크기도 못 채워 회의를 열지 않음 (AI 0원)'], autopsy: ['🔬 부검 규칙', '손실 부검 규칙(백테스트 통과)에 걸려 안 삼'],
   protect: ['🛡 보호 장치', '연속 손실·며칠 낙폭이라 정기 분석을 쉼 (AI 0원)'],
+  pskip: ['🚦 어차피 못 삼', '토론 전에 확인: 시간대 쉼·공지·재회의 대기로 못 사는 후보라 토론·승우를 안 부름 (AI 아낌)'], // 🚦 v183
 };
 let lastOut; // 🧾 v170: 사무실 판정 상자 '관망 · 🔍 감사로 안 삼' 줄 (매초 전체 기록을 읽지 않게 마지막 것만 기억)
 export function addOutcome(reason, meet = null) { const o = { at: Date.now(), reason, ...(meet ? { meet } : {}) }; append('outcomes', o); lastOut = { at: o.at, reason }; }

@@ -333,6 +333,12 @@ async function dainCheck(page, shadow = true) {
     q('[data-tab=office]').click(); await wait(50); q('[data-tab=record]').click(); await wait(100);
     const cs2 = [...document.querySelectorAll('#tab-record > .card.foldable')];
     o.reFold = cs2.length >= 40 && cs2.every(c => c.classList.contains('folded')) && q('#fold-all').textContent === '📂 모두 펼치기' && !document.querySelector('#tab-record details[open]');
+    // 📋 v183 D-n 칩: 트레이딩 탭 위 · 누르면 기록 탭 + 📋 현황판만 펼침 (다른 카드는 v181 대로 접힘)
+    q('[data-tab=trade]').click(); await wait(100);
+    o.dnChip = /^📋 켜짐 \d+ · (가장 가까운 장치: .+ 약 D-\d+|증명 중 \d+개 · 지금 추세론 아직 멀어요|증명 중인 장치 없음)$/.test(q('#dn-chip')?.textContent || '') && !!q('#dn-chip').offsetParent;
+    q('#dn-chip').click(); await wait(150);
+    const lvc = q('#leverscard').closest('.card'), cs3 = [...document.querySelectorAll('#tab-record > .card.foldable')];
+    o.dnOpen = q('#tab-record').classList.contains('on') && !lvc.classList.contains('folded') && !!q('#leverscard').offsetParent && cs3.filter(c => c !== lvc).every(c => c.classList.contains('folded'));
     q('#fold-all').click(); await wait(100); // 아래 검사용으로 다시 모두 펼침
     o.err = !!q('#errcard');
     o.why = /^마지막 회의: \S.* \((방금|\d+분 전|\d+시간 전)\)$/.test(q('#v-why')?.textContent || '') && !/undefined/.test(q('#v-why').textContent);

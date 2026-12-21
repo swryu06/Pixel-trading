@@ -161,11 +161,33 @@ export async function gatherNews(cfg, picks, { now = Date.now(), maxN = 36, fetc
   return { articles, status: got.map(g => ({ name: g.f.name, ok: !g.err, n: g.err ? 0 : g.a.length, err: g.err || '' })) };
 }
 
-// 지난 정리를 그대로 써도 되나: 같은 날, 60분 안, 새 기사도 새 후보 코인도 없음
-export function rssReuse(cache, articles, picks, today, now = Date.now(), maxMin = 60) {
+// 📰 v183 이 후보들 중 '그 코인을 직접 다룬 기사' 가 있는 후보 (코드 이름 맞추기 · AI 0원)
+//  회의 후보 표시(tagMarket)와 같은 규칙(흔한 낱말 목록 없이) + 📰 뉴스 신호의 전체 코인 이름표(all: [{ market, korean_name, english_name }]) 둘 다 봄
+//  · 기사에 이미 붙은 후보 표시(a.market)도 셈 → 하나라도 맞으면 '기사 있음' (헷갈리면 AI 를 부르는 쪽)
+export function newsHit(articles, picks, all = null) {
+  const ps = picks || [], ms = new Set(ps.map(p => p.market)), hit = new Set();
+  if (!ps.length) return hit;
+  const f1 = coinMatcher(ps.map(p => ({ market: p.market, name: p.name, en: p.en || '' })), { stop: false });
+  let f2 = null; try { f2 = all?.length ? coinMatcher(all) : null; } catch { f2 = null; }
+  for (const a of articles || []) {
+    const t = `${a?.title || ''} ${a?.summary || ''}`;
+    if (ms.has(a?.market)) hit.add(a.market);
+    for (const m of f1(t)) hit.add(m);
+    if (f2) for (const m of f2(t)) if (ms.has(m)) hit.add(m);
+  }
+  return hit;
+}
+// 지난 정리를 그대로 써도 되나: 같은 날, 60분 안, 새 기사 없음
+//  📰 v183: 새 후보가 있어도 그 후보를 직접 다룬 기사가 하나도 없으면 재사용 (어차피 그 후보 점수는 0점 · 중립: agents coinItems 규칙)
+//   새 후보 중 하나라도 기사가 있으면 예전처럼 AI 로 다시 정리
+export function rssReuse(cache, articles, picks, today, now = Date.now(), maxMin = 60, all = null) {
   if (!cache || cache.src !== 'rss' || cache.date !== today || now - cache.fullAt > maxMin * 60e3) return false;
   const ids = new Set(cache.ids || []), coins = new Set(cache.coins || []);
-  return articles.every(a => ids.has(a.id)) && picks.every(p => coins.has(p.market));
+  if (!articles.every(a => ids.has(a.id))) return false;
+  const fresh = picks.filter(p => !coins.has(p.market));
+  if (!fresh.length) return true;
+  const hit = newsHit(articles, fresh, all);
+  return fresh.every(p => !hit.has(p.market));
 }
 
 export const SENT_ICON = { 호재: '🟢', 악재: '🔴', 중립: '⚪' };

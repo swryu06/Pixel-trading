@@ -5,7 +5,7 @@
 //   state: 'off' ⚙ 끔 · 'shadow' ⚙ 그림자 · 'wait' 증명 대기 · 'open' 켜짐 · 'closed' 켰다가 꺼짐 (다시 증명 중) · 'base' 방식 줄의 기본 (기다리는 증명 없음)
 //   pOk (🔧 v176 검사): 켠 뒤 시험 기간 20일을 다 채우고 평균 + (그래야 K 에서 빠짐 · 칸이 하나인 장치만)
 //  각 장치의 저장값은 그대로 읽기만 (모양을 안 바꿈) · 어떤 오류도 밖으로 안 던짐 (그 줄만 '못 읽음')
-import { load } from './store.js';
+import { load, save } from './store.js';
 import { nameOf } from './names.js';
 import { FAM, famK, setFamK, riskCrit, probWin, probPassed } from './famcrit.js';
 import { barState, grayMode, barMode, REGS, REG_KO, BAR } from './scorebar.js';
@@ -162,9 +162,66 @@ export function famCount(rows, now = Date.now()) {
 let syncAt = 0, lastRows = null;
 export function leverSync(cfg = {}, now = Date.now(), force = false) {
   if (!force && lastRows && now - syncAt < LV.look) return { K: famK(), rows: lastRows };
-  try { const rows = leverRows(cfg, now), c = famCount(rows, now); setFamK(c.K, now); syncAt = now; lastRows = rows; return { ...c, rows }; } catch { return { K: famK(), rows: [] }; }
+  try { const rows = leverRows(cfg, now), c = famCount(rows, now); setFamK(c.K, now); syncAt = now; lastRows = rows; etaKeep(rows, now); return { ...c, rows }; } catch { return { K: famK(), rows: [] }; }
 }
 export const methods = { leverTick(now = Date.now()) { try { leverSync(this.cfg, now); } catch { /* 가장 엄격한 K 그대로 */ } } };
+
+// ── 📋 v183 증명까지 남은 날 (어림 · 화면만 · 매매와 무관) ──────────────────
+//  묶음 쌓이는 속도 = 최근 7일 하루 기록(lvEta)의 늘어난 묶음 ÷ 날짜 · 기록이 없으면 지금까지 평균(묶음 ÷ 날짜)
+//  필요한 날 = 큰 쪽(모자란 날짜 · 모자란 묶음 ÷ 속도 · t 가 기준에 닿을 묶음 ÷ 속도) + 2번 연속 확인 1일
+//   t 는 평균·흩어짐이 그대로면 √묶음 에 비례한다고 봄 (단순한 어림) · t 가 반대쪽이거나 60일 넘게 걸리면 '지금 추세론 못 넘음'
+export const ETA = { key: 'lvEta', keep: 8, win: 7, maxDays: 60, looks: 2 };
+const UNIT_DAYS = { 날짜: 1, '12시간 칸': 0.5, '2시간 칸': 1 / 12 };
+const ymd = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
+const dAdd = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 86400e3).toISOString().slice(0, 10);
+const dGap = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400e3);
+// 하루 한 줄 [날짜, B, n] (오늘 칸은 덮어씀 · 장치마다 최근 keep 일)
+export function etaNote(rows, now = Date.now(), hist = {}) {
+  const d = ymd(now), out = {};
+  for (const r of rows || []) {
+    if (!r?.key) continue;
+    const e = r.ev || {}, h = (hist?.[r.key] || []).filter(x => Array.isArray(x) && x[0] < d && dGap(x[0], d) <= ETA.keep);
+    out[r.key] = [...h, [d, +e.B || 0, +e.n || 0]].slice(-ETA.keep);
+  }
+  return out;
+}
+function etaKeep(rows, now) { try { const h0 = load(ETA.key, {}) || {}, h1 = etaNote(rows, now, h0); if (JSON.stringify(h1) !== JSON.stringify(h0)) save(ETA.key, h1); } catch { /* 화면용 기록 */ } }
+// 한 줄 어림 → null (어림 안 하는 줄) | { no, why } | { d, date, rate, src }
+export function leverEta(r, hist = {}, now = Date.now()) {
+  if (!r || !['wait', 'closed'].includes(r.state) || r.kind === 'info' || r.rule) return null;
+  const e = r.ev || {};
+  if (e.txt || e.prog != null) return null;
+  const ud = UNIT_DAYS[e.unit || '날짜'] ?? 1, today = ymd(now), B = +e.B || 0, n = +e.n || 0, dir = e.dir || 1, crit = e.crit > 0 ? e.crit : 2;
+  if (!n) return { no: true, why: 'few' };
+  const h = (hist?.[r.key] || []).filter(x => Array.isArray(x) && x[0] < today && dGap(x[0], today) <= ETA.win).sort((a, b) => (a[0] < b[0] ? -1 : 1))[0];
+  let rate = h && n > h[2] ? (n - h[2]) / Math.max(1, dGap(h[0], today)) : 0, src = '7일';
+  if (!(rate > 0)) { rate = B > 0 ? n / (B * ud) : 0; src = '평균'; }
+  if (!(rate > 0)) return { no: true, why: 'few' };
+  const tv = fin(e.t) ? e.t * dir : null;
+  if (tv == null) return { no: true, why: 'few' };
+  if (tv <= 0) return { no: true, why: 'trend', rate: rnd(rate, 2) };
+  const nT = n * (crit / tv) ** 2, need = Math.max(Math.ceil(Math.max(0, (e.minDays || 0) - B) * ud), Math.ceil(Math.max(0, (e.minN || 0) - n, nT - n) / rate));
+  if (need > ETA.maxDays) return { no: true, why: 'trend', rate: rnd(rate, 2) };
+  const d = Math.max(1, need + ETA.looks - 1);
+  return { d, date: dAdd(today, d).slice(5).replace('-', '/'), rate: rnd(rate, 2), src };
+}
+export const etaText = x => (!x ? '' : x.no ? (x.why === 'trend' ? '📅 지금 추세론 못 넘음 (어림)' : '📅 어림: 기록이 더 필요') : `📅 빠르면 ${x.date} (어림 · D-${x.d})`);
+// 📋 트레이딩 탭 위 칩: 켜짐 수 · 증명에 가장 가까운 장치 (1분 기억)
+let dnMemo = { k: '', v: null };
+export function dnChip(cfg = {}, now = Date.now()) {
+  const k = `${Math.floor(now / 60e3)}|${syncAt}`;
+  if (dnMemo.k === k && dnMemo.v) return dnMemo.v;
+  let v;
+  try {
+    const { rows } = leverSync(cfg, now), S = leverSummary(rows, now), hist = load(ETA.key, {}) || {};
+    const xs = rows.filter(r => r.kind !== 'info' && ['wait', 'closed'].includes(r.state)).map(r => ({ r, x: leverEta(r, hist, now) })).filter(o => o.x);
+    const ok = xs.filter(o => !o.x.no).sort((a, b) => a.x.d - b.x.d || b.r.near - a.r.near)[0];
+    const tail = ok ? `가장 가까운 장치: ${ok.r.ko} 약 D-${ok.x.d}` : xs.length ? `증명 중 ${xs.length}개 · 지금 추세론 아직 멀어요` : '증명 중인 장치 없음';
+    v = { text: `📋 켜짐 ${S.open} · ${tail}`, open: S.open, key: ok?.r.key || '', d: ok?.x.d ?? null };
+  } catch { v = { text: '📋 장치 현황판', open: 0, key: '', d: null }; }
+  dnMemo = { k, v };
+  return v;
+}
 
 // ── 화면 ─────────────────────────────────────────────────────────────────
 const CHIP = { open: 'on', wait: 'wait', shadow: 'sh', closed: 'wait', base: 'sh', off: 'off', blk: 'wait' };
@@ -179,11 +236,12 @@ export function leverSummary(rows, now = Date.now()) {
   return { open: k('open'), wait: k('wait') + k('shadow') + k('closed') + k('blk'), off: k('off'), K: c.K, act: c.act, done: c.done, p: rnd(FAM.a / c.K, 5) };
 }
 export function leverCard(cfg = {}, now = Date.now()) {
-  const { rows } = leverSync(cfg, now, true), S = leverSummary(rows, now), sorted = leverSort(rows);
+  const { rows } = leverSync(cfg, now, true), S = leverSummary(rows, now), sorted = leverSort(rows), hist = (() => { try { return load(ETA.key, {}) || {}; } catch { return {}; } })();
+  const eta = r => { try { const t = etaText(leverEta(r, hist, now)); return t ? `<div class="lveta">${esc(t)}</div>` : ''; } catch { return ''; } }; // 📋 v183
   const line = r => `<div class="lv lv-${CHIP[r.state]}"><div class="lvh"><b>${esc(r.ko)}</b><span class="lvw">${esc(r.whoKo)}</span><span class="lvk">${esc(KIND_KO[r.kind])}${r.fam ? ' · 📋' : ''}</span><span class="lvc">${STATE_KO[r.state]}${r.mode === 'off' ? ' (⚙)' : ''}</span></div>`
-    + `<div class="lvb">${esc(evText(r))}${r.sub ? ` · ${esc(r.sub)}` : ''}${r.at ? ` · ${kday(r.at)} 켬` : ''}${r.look ? ` · ${esc(lookDay(r.look))} 확인` : ''}${r.err ? ` · 못 읽음` : ''}</div><div class="lve">${esc(r.eff)}</div></div>`;
+    + `<div class="lvb">${esc(evText(r))}${r.sub ? ` · ${esc(r.sub)}` : ''}${r.at ? ` · ${kday(r.at)} 켬` : ''}${r.look ? ` · ${esc(lookDay(r.look))} 확인` : ''}${r.err ? ` · 못 읽음` : ''}</div>${eta(r)}<div class="lve">${esc(r.eff)}</div></div>`;
   return `<p class="lvs"><b>켜짐 ${S.open}개 · 증명 대기 ${S.wait}개 · 꺼짐 ${S.off}개 · 운으로 켜질 확률 전체 ≤ 10%</b></p>`
-    + `<p class="note">📋 = 같이 기준을 나누는 장치 (더 사게 하는 장치 + 💱 주문 방식): 지금 ${S.K}개가 나눠 가져요 (⚙ 끔 아닌 ${S.act}개${S.done ? ` − 시험 통과 ${S.done}개` : ''}). 켜진 뒤 처음 ${FAM.probMax}일 평균이 + 가 아니면 바로 꺼져요 (🌫·✖·💱·⚡ 는 자기 끄기 규칙). 켜진 장치는 켤 때 기준으로 다시 봐요. 덜 사게 하는 장치는 예전 기준 그대로.</p>`
+    + `<p class="note">📋 = 같이 기준을 나누는 장치 (더 사게 하는 장치 + 💱 주문 방식): 지금 ${S.K}개가 나눠 가져요 (⚙ 끔 아닌 ${S.act}개${S.done ? ` − 시험 통과 ${S.done}개` : ''}). 켜진 뒤 처음 ${FAM.probMax}일 평균이 + 가 아니면 바로 꺼져요 (🌫·✖·💱·⚡ 는 자기 끄기 규칙). 켜진 장치는 켤 때 기준으로 다시 봐요. 덜 사게 하는 장치는 예전 기준 그대로. 📅 날짜는 어림이에요: 최근 7일 묶음 쌓이는 속도와 2번 연속 확인으로 계산 (t 는 지금 평균이 그대로라고 봄).</p>`
     + `<div class="lvlist">${sorted.map(line).join('')}</div>`;
 }
 // 📸 한 장 요약 · 📋 직무표 줄 [상태, 숫자]

@@ -34,6 +34,7 @@ import { makerKit } from './maker.js'; // 💱 v173 매수호가 대기
 import { hourKit } from './hourgate.js'; // 🕒 v173 시간대 쉼
 import { evKit } from './evgate.js'; // 🎯 v179 기대 수익 관문
 import { tnKit } from './tourney.js'; // 🏆 v180 알고리즘 토너먼트 (🔧 v183 접힌 카드 칩)
+import { saveKit } from './v183.js'; // 🚦📰 v183 아낀 AI 호출
 
 const cv = v => (v == null ? '—' : (v > 0 ? '+' : '') + v + '%');
 const kstDate = (ms = Date.now()) => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
@@ -66,6 +67,7 @@ function kitRows0(c, ctx) {
     const s = surgeStats(), a = s.all;
     return ['측정만', s.n ? `${s.n}건 · ${s.top ? `최다 '${CAT[s.top.c]}' ${s.top.share}%` : '모두 샀음'}${a.n ? ` · 그때 샀다면 ${cv(a.net)}${a.t != null ? ` (t ${a.t})` : ''}` : ''}` : '아직 없음'];
   });
+  add('aisave', '🚦📰 AI 아낌', () => saveKit()); // 🚦 토론 전 걸러 아낀 회의 · 📰 기찬 다시 안 부른 횟수 (7일 · 약 ₩)
   add('news', '📰 뉴스 신호', () => {
     if (c.newsWatch === false) return ['⚙ 끔', ''];
     const log = S.load('newsLog', []), g = { on: !!S.load('newsGate', {})?.on }, st = newsStats(log); // 🔧 v176 검사: 저장된 관문 그대로

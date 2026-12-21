@@ -308,7 +308,17 @@ const rssSchema = obj({
 async function novaRSS(llm, ctx, g) {
   const picks = ctx.snap.picks, cache = ctx.newsCache, now = Date.now();
   const feeds = g.status.map(s => ({ name: s.name, ok: s.ok, n: s.n, err: s.err }));
-  if (rssReuse(cache, g.articles, picks, ctx.today, now, isScalp(ctx.cfg) ? NEWS_SCALP.reuseMin : 60)) return { ...cache, feeds, mode: 'reuse' };
+  const all = (() => { try { return ctx.newsAll?.() || null; } catch { return null; } })(); // 📰 v183 전체 코인 이름표 (뉴스 신호와 같은 것)
+  if (rssReuse(cache, g.articles, picks, ctx.today, now, isScalp(ctx.cfg) ? NEWS_SCALP.reuseMin : 60, all)) {
+    // 📰 v183 기사 없는 새 후보: AI 안 부르고 0점(중립) · 캐시에 더해 둠 (fullAt 그대로 → 60분 한도 그대로)
+    const have = new Set((cache.items || []).map(i => i.market)), add = picks.filter(p => !have.has(p.market)).map(p => ({ market: p.market, score: 0, view: '관련 새 소식 없음 (중립)', evidence: [] }));
+    const items = [...(cache.items || []), ...add];
+    if (add.length) {
+      try { ctx.saveNews?.({ ...cache, coins: [...new Set([...(cache.coins || []), ...picks.map(p => p.market)])], items }); } catch { /* 다음 회의가 다시 봄 */ }
+      if (g.articles.length) try { ctx.aiSaved?.('news'); } catch { /* 숫자만 */ } // 예전 규칙이면 AI 를 불렀을 회의만 셈 (기사가 없으면 예전에도 0원)
+    }
+    return { ...cache, items, feeds, mode: 'reuse', ...(add.length ? { reuseNew: add.length } : {}) };
+  }
   let out;
   if (!g.articles.length) {
     out = { summary: '최근 24시간 동안 후보 코인 관련 기사·거래소 공지가 없습니다. 뉴스 점수는 모두 0점입니다 (새 소식이 없는 것은 악재가 아닙니다).', mood: '', news: [], items: picks.map(p => ({ market: p.market, score: 0, view: '새 소식 없음', evidence: [] })) };
@@ -611,7 +621,7 @@ export async function runResearch(llm, ctx, io) {
       { h: r.src === 'rss' ? '받은 기사 (🟢호재 🔴악재 ⚪중립)' : '찾아본 뉴스·공지', items: r.news.map(x => ({ t: (x.sentiment ? `${SENT_ICON[x.sentiment] || ''} ${x.sentiment}${x.impact === '큼' ? '·영향 큼' : ''} | ` : '') + x.title, sub: [x.source, x.time, x.market && x.market !== '*' ? coinName(ctx, x.market) : ''].filter(Boolean).join(' · '), body: x.summary, url: x.url })) },
       ...analystNote(ctx, r, '코인별 뉴스 점수').sections,
       ...(r.feeds?.length ? [{ h: '뉴스 출처 상태', items: r.feeds.map(f => ({ t: `${f.ok ? '✓' : '✗'} ${f.name}`, sub: f.ok ? `${f.n}건` : f.err })) }] : [])] });
-    io.busy('NOVA', false); io.say('NOVA', r.summary + (r.mode === 'light' && !r.failed ? ' (1시간 안에 정리한 뉴스에 새 소식만 더함)' : r.mode === 'reuse' ? ' (새 기사 없음: 지난 정리 그대로, AI 0원)' : r.mode === 'rss' ? ` (한국 언론 RSS 기사 ${r.news.length}건 · 🟢${r.news.filter(x => x.sentiment === '호재').length} 🔴${r.news.filter(x => x.sentiment === '악재').length})` : '')); return r;
+    io.busy('NOVA', false); io.say('NOVA', r.summary + (r.mode === 'light' && !r.failed ? ' (1시간 안에 정리한 뉴스에 새 소식만 더함)' : r.mode === 'reuse' ? ` (새 기사 없음: 지난 정리 그대로${r.reuseNew ? ` · 새 후보 ${r.reuseNew}개는 관련 기사가 없어 0점` : ''}, AI 0원)` : r.mode === 'rss' ? ` (한국 언론 RSS 기사 ${r.news.length}건 · 🟢${r.news.filter(x => x.sentiment === '호재').length} 🔴${r.news.filter(x => x.sentiment === '악재').length})` : '')); return r;
   });
   // 🧾 하준(TAPE): 체결·호가 (코드 계산, AI 0원). ⚡스캘핑에서만 (ctx.tapeRead)
   if (ctx.tapeRead && !pr) io.busy('TAPE', true);
@@ -1031,16 +1041,22 @@ export async function runResearch(llm, ctx, io) {
   const evOrd = a => (evg?.open && a.length > 1 ? a.map((b, i) => [b, i]).sort((x, y) => (Number.isFinite(y[0].ev) ? y[0].ev : -Infinity) - (Number.isFinite(x[0].ev) ? x[0].ev : -Infinity) || x[1] - y[1]).map(x => x[0]) : a);
   const over = [...evOrd(board.filter(inMeet)), ...board.filter(b => !inMeet(b) && lrOk(b))], cands = over.slice(0, maxReview(ctx.cfg)); // 🎲 기준 바로 아래 후보는 맨 뒤 (2순위부터는 reviewStop 이 멈춤 → 1순위로만)
   if (gOpen && cands.some(inGrayB)) io.say('VIBE', `🌫 ${cands.filter(inGrayB).map(b => `${b.name} ${b.total}점`).join(', ')}: 기준(${need}점) 바로 아래 회색 구간이지만 ${REG[v.regime] || v.regime}에서 증명돼 열려 있어 회의에 넣어요 (사면 크기 ×${GRAY_SIZE} · ⭐ 미만 점수 크기 ×0.5와 겹치면 ×${GRAY_SIZE * 0.5}).`);
-  const results = [], t0 = Date.now();
+  const results = [], t0 = Date.now(), pskip = [];
+  // 🚦 v183 토론 전에 '어차피 못 사는' 후보인지 (엔진 ctx.canBuy: 주문 길과 같은 코인별 막기 중 회의가 끝나도 확실히 안 풀리는 것만 · 헷갈리면 안 거름)
+  //  거른 후보는 토론·도현·리스크 팀·승우를 안 부르고 다음 순위로 (점수판 줄·기록은 그대로)
+  const noBuy = c => { if (!ctx.canBuy) return null; try { const pick = ctx.snap.picks.find(p => p.market === c.market); const r = pick ? ctx.canBuy(pick, { top: c.market === top?.market }) : null; return r?.why ? r : null; } catch { return null; } };
+  const skipIt = (c, nb, last) => { notes[c.market] = `🚦 심사 안 함: 어차피 못 사요 (${nb.why})`; pskip.push({ market: c.market, why: nb.why }); io.say('ZEN', `🚦 ${c.name}: 어차피 못 사요 (${nb.why}) → ${last ? '토론 안 함 (AI 아낌)' : '다음 후보'}`); try { ctx.aiSaved?.('pre'); } catch { /* 숫자만 */ } };
+  let prev = null; // 앞 순위: 심사 결과 또는 🚦 거른 후보
   // 📋 후보별로 왜 안 샀는지 (최근 분석 후보 카드에 표시)
   const notes = Object.fromEntries(board.map(b => [b.market, inMeet(b) || lrOk(b) ? `심사 안 함: 한 회의에 최대 ${cands.length}개까지` : below(b)]));
   for (const [i, c] of cands.entries()) {
     if (i) {
       const stop = reviewStop(i, ctx, Date.now() - t0, c, need);
       if (stop) { cands.slice(i).forEach(x => { notes[x.market] = `심사 안 함: ${x === c ? stop : `${i + 1}순위에서 멈춤 (${stop})`}`; }); io.say('ZEN', `${i + 1}순위 ${c.name}도 ${evIn(c) ? (c.pkA ? '🏆 토너먼트 후보지만' : '🎯 기대 수익 관문 후보지만') : '기준을 넘었지만'} ${stop}이라 여기서 마칩니다.`); break; }
-      const f = results[i - 1];
+      const f = prev;
       io.say('ZEN', `${i}순위 ${f.name}은(는) ${STOP_WHY[f.reason] || '통과하지 못했'}습니다. ${i + 1}순위 ${c.name}${evIn(c) ? (c.pkA ? `은(는) 점수 ${c.total}로 기준(${need}점) 아래지만 🏆 토너먼트 우승 방식(${pg?.ko})이 골라 같은 심사를 합니다.` : `은(는) 점수 ${c.total}로 기준(${need}점) 아래지만 🎯 기대 수익 ${c.ev}% ≥ 문턱 ${evg?.th}%라 같은 심사를 합니다.`) : `도 점수 ${c.total}로 기준(${need}점)을 넘었으니 같은 기준으로 심사합니다.`}`);
     }
+    { const nb = noBuy(c); if (nb) { skipIt(c, nb, i === cands.length - 1); prev = { name: c.name, reason: 'pskip' }; continue; } } // 🚦 v183
     io.gather?.(['NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', ...(k ? ['TAPE'] : [])], ['BULL', 'BEAR', 'ZEN']); // 📄 자료 정리 끝 → 토론 팀에게 서류
     const lr = c.total < need && lrOk(c), ei = evIn(c) && !(gOpen && inGrayB(c)); // 🌫 열린 회색 구간이면 회색 길 (×0.5 한 번)
     if (ei && c.pkA) io.say('ZEN', `🏆 ${c.name} ${c.total}점은 기준(${need}점) 아래지만 토너먼트 우승 방식(${pg?.ko} · 증명됨)이 골라 회의에 올려요 (토론·다인·승우·리스크 팀은 그대로${pg?.size < 1 ? ` · 시험 기간이라 사면 크기 ×${pg.size}` : ''}).`);
@@ -1050,7 +1066,7 @@ export async function runResearch(llm, ctx, io) {
     if (lr && r) { r.lr = 1; r.wait = null; } // 🎲 크기 ×0.5 (엔진) · 대기 작전은 안 세움
     if (c.cbA && !ei && !lr && r) { r.cbIn = 1; r.wait = null; } // 🤝 v182 합의 가점으로 넘은 후보: 시험 기간 크기 (엔진 cnbSizeX) · 대기 작전·✖ ×1.5 없음
     if (ei && r) { r.evIn = 1; if (c.pkA) r.pkIn = 1; r.wait = null; } // 🏆 v180 토너먼트로 들인 후보는 pkIn (엔진 크기 pickSizeX) // 🎯 시험 기간 크기 (엔진 evSizeX) · 대기 작전은 안 세움 (작전엔 관문 크기가 안 따라감)
-    results.push(r);
+    results.push(r); prev = r;
     notes[c.market] = (lr ? '🎲 손절 위험 낮은 후보 · ' : '') + (c.cbA ? `🤝 합의 가점 +${CNB.bonus} · ` : '') + (ei ? (c.pkA ? `🏆 ${pg?.ko} · ` : `🎯 기대 수익 ${c.ev}% · `) : '') + verdictLine(r, ctx);
     if (passes(r, ctx)) { cands.slice(i + 1).forEach(x => { notes[x.market] = '심사 안 함: 앞 순위가 통과'; }); break; }
     // 🔍 다인이 승우 결재 전에 거른 후보(또는 다인 🪝 대기를 들은 승우가 통과 안 시킨 후보)에서 심사를 멈춤 → 다음 순위·⭐ 추가 심사 없음
@@ -1072,6 +1088,7 @@ export async function runResearch(llm, ctx, io) {
       if (ctx.strongOn === false) { notes[c.market] = `심사 안 함: ⭐ 추가 매수 쉬는 중 (${ctx.cfg.strongBonus === false ? '⚙에서 가산점 꺼짐' : '⭐ 점수대 성적이 안 좋아 가산점 꺼짐'})`; break; }
       const why = (ctx.extraWhy ? ctx.extraWhy(win.market) : !ctx.extraOk(win.market) ? '보유 자리·손실 여유 없음' : '') || reviewStop(1, ctx, Date.now() - t0, c, need);
       if (why) { notes[c.market] = `심사 안 함: ⭐ 추가 매수 후보지만 ${why}`; break; }
+      { const nb = noBuy(c); if (nb) { skipIt(c, nb, true); continue; } } // 🚦 v183 어차피 못 사는 ⭐ 후보는 심사 안 함
       io.say('ZEN', `${win.name}은(는) 통과했습니다. ${c.name}도 점수 ${c.total}로 ⭐ 기준(${bar}점)을 넘어 추가 매수 후보로 같은 기준으로 심사합니다.`);
       const r = await judge(c);
       results.push(r);
@@ -1082,8 +1099,9 @@ export async function runResearch(llm, ctx, io) {
   }
   // 🔍 다인이 거른 후보가 있으면 그 결과가 회의 결론 (결과 'insp' · 엔진이 이 회의엔 ⏱ 타이밍 맛보기를 안 함 · 재회의 예약도 그 코인은 안 함)
   const main = win || results.find(r => r.reason === 'insp') || results[0];
-  if (!main) return { ...base, decision: 'HOLD', reason: 'weak', notes }; // 🩹 심사한 후보가 없으면 관망으로 끝냄 (빈 결과로 회의가 멈추지 않게)
-  return { ...main, others: results.filter(r => r !== main && !extras.some(x => x.market === r.market)), extras, waits: results.map(r => r.wait).filter(Boolean), notes };
+  const ps = pskip.length ? { pskip } : {}; // 🚦 v183 토론 전에 거른 후보 (엔진: 재회의 예약 안 함)
+  if (!main) return { ...base, decision: 'HOLD', reason: pskip.length ? 'pskip' : 'weak', notes, ...ps }; // 🩹 심사한 후보가 없으면 관망으로 끝냄 (빈 결과로 회의가 멈추지 않게) · 🚦 다 걸렀으면 'pskip'
+  return { ...main, others: results.filter(r => r !== main && !extras.some(x => x.market === r.market)), extras, waits: results.map(r => r.wait).filter(Boolean), notes, ...ps };
 }
 // 심사한 후보 한 줄 결과: 누가 어떤 이유로 멈췄는지
 export function verdictLine(r, ctx) {
@@ -1125,7 +1143,7 @@ export function reviewStop(i, ctx, elapsedMs, c = null, need = null) {
   if (i >= 2 && budget > 0 && used > budget * 0.7) return `오늘 AI 예산이 ${Math.round((1 - used / budget) * 100)}%만 남아서`;
   return '';
 }
-const STOP_WHY = { zen: '토론 판정에서 멈췄', guard: '리스크 검토에서 멈췄', ace: '최종 판정에서 멈췄', insp: '🔍 감사관 다인이 걸렀' };
+const STOP_WHY = { pskip: '🚦 어차피 못 사서 건너뛰었', zen: '토론 판정에서 멈췄', guard: '리스크 검토에서 멈췄', ace: '최종 판정에서 멈췄', insp: '🔍 감사관 다인이 걸렀' };
 
 // 눌림 대기: "좋은데 지금은 비싸다"면 더 낮은 진입가를 적게 하고, 코드가 그 가격을 기다림
 export const WAIT_MIN = 60;

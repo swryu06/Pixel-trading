@@ -51,7 +51,7 @@ test('📂 기록 카드 열림은 폰에 저장 안 함 · 예전 pt.fold 지�
   assert.match(own, /S\.remove\(FOLD_KEY\)/);
   assert.match(own, /const collapseAll = \(\) => \{\s*F = \{\}; applyFold\(\);/);
   assert.match(own, /all\.textContent = '📂 모두 펼치기'/);
-  assert.match(own, /return \{ tick, needs, go, applyFold, refreshChips, collapseAll \}/);
+  assert.match(own, /return \{ tick, needs, go, applyFold, refreshChips, collapseAll(, openOnly)? \}/); // 📋 v183 openOnly (D-n 칩)
 });
 
 test('⚙ 묶음 열림은 이 탭 안에서만 · 처음엔 전부 접힘 · 들어올 때 찾기·바뀐 것만 풀고 값은 그대로', () => {

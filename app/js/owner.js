@@ -206,7 +206,14 @@ export function setupOwner({ engine, $ = s => document.querySelector(s), showTab
       }
     } catch { /* 화면 보조: 실패해도 앱은 그대로 */ }
   };
-  return { tick, needs, go, applyFold, refreshChips, collapseAll };
+  // 📋 v183 D-n 칩: 기록 탭에 들어온 뒤(전부 접힘) 이 카드 하나만 펼침 · 돌려줌: 그 카드 (없으면 null)
+  const openOnly = key => {
+    const card = cards().find(c => keyOf(c) === key);
+    if (!card) return null;
+    F = { [key]: 1 }; applyFold();
+    return card;
+  };
+  return { tick, needs, go, applyFold, refreshChips, collapseAll, openOnly };
 }
 
 // 💸 AI 비용 카드 '📏 최대 입력' 칸: 한 번에 보낸 가장 긴 입력 (10만 토큰 넘으면 Haiku 값 5배라 ⚠)
