@@ -53,7 +53,7 @@ function claudeReply(body) {
 // 🔍 감사관 다인: 콘솔에 '다인 · 감사관' 감사 줄 · 사무실에 그려짐 · 몸·이름표·책상이 다른 직원과 안 겹침
 async function dainCheck(page, shadow = true) {
   return page.evaluate(sh => {
-    const con = JSON.parse(localStorage.getItem('pt.console') || '[]').filter(x => x.who === 'INSP');
+    const con = JSON.parse(window.__S.rawOf('console') || '[]').filter(x => x.who === 'INSP');
     const said = con.some(x => /^🔍 .+ 감사 → .+ · 🚀 .+ · 💰 .+ · 🏔 .+ · 🎭 /.test(x.text) && (!sh || /^🔍 .+ 감사 → [^·]+ \(그림자: 기록만\) · /.test(x.text))); // 판정·그림자 표시가 앞, 4표는 뒤
     const o = window.__office, B = o?.boxes?.() || {};
     const hit = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
@@ -140,7 +140,7 @@ async function dainCheck(page, shadow = true) {
     // ⚡ 스캘핑: 직원 전원 회의 → 결재 없이 바로 매수 → 20분 점검 표시
     await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('pt.settings')); s.style = 'scalp'; s.codeCrew = true; localStorage.setItem('pt.settings', JSON.stringify(s)); window.__engine.reload(); });
     await page.click('#b-start');
-    await page.waitForFunction(() => JSON.parse(localStorage.getItem('pt.state')).positions.length === 1, null, { timeout: 30000 }).catch(async e => { console.log(JSON.stringify((await page.evaluate(() => JSON.parse(localStorage.getItem('pt.console')))).slice(-12).map(x => x.who + ': ' + x.text), null, 1)); throw e; });
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('pt.state')).positions.length === 1, null, { timeout: 30000 }).catch(async e => { console.log(JSON.stringify((await page.evaluate(() => JSON.parse(window.__S.rawOf('console')))).slice(-12).map(x => x.who + ': ' + x.text), null, 1)); throw e; });
     const st = await page.evaluate(() => JSON.parse(localStorage.getItem('pt.state')));
     await page.click('[data-tab=trade]'); await page.waitForTimeout(300);
     const posText = await page.evaluate(() => document.querySelector('#positions').innerText);
@@ -158,8 +158,8 @@ async function dainCheck(page, shadow = true) {
     const simChart = await page.waitForFunction(() => /60분 뒤 가격/.test(document.querySelector('#sv-lines')?.textContent || '') && document.querySelector('#sv-cv')?.width > 100, null, { timeout: 10000 }).then(() => true, () => false);
     await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/scalp-simchart.png' });
     await page.evaluate(() => document.querySelector('#sheet [data-x]')?.click());
-    const meetWhy = await page.evaluate(() => JSON.parse(localStorage.getItem('pt.console')).some(x => /📣 회의 시작 · 이유: /.test(x.text)) && !!document.querySelector('#log details.more') && !!document.querySelector('#entrycard'));
-    const localStorage_console = await page.evaluate(() => localStorage.getItem('pt.console'));
+    const meetWhy = await page.evaluate(() => JSON.parse(window.__S.rawOf('console')).some(x => /📣 회의 시작 · 이유: /.test(x.text)) && !!document.querySelector('#log details.more') && !!document.querySelector('#entrycard'));
+    const localStorage_console = await page.evaluate(() => window.__S.rawOf('console'));
     const dain = await dainCheck(page);
     const res = { simChart, meetWhy, calls: [...new Set(calls)], pending: st.pending, scalp: st.positions[0].scalp, via: st.positions[0].via, posText, taroHasScalp: /scalp1m5m/.test(prompts.TARO || ''), novaScalp: /스캘핑\(20~60분 매매\)/.test(prompts.NOVA || ''), vibeCommunity: /fearGreed/.test(prompts.VIBE || '') && /83.5/.test(prompts.VIBE || '') && /BTC breaking out/.test(prompts.VIBE || '') && /Bluesky 받음/.test(prompts.VIBE || ''), crewOk, codeCrew: !['DIANA', 'LEVI', 'BLITZ', 'AGGR', 'NEUT', 'CONS'].some(c => calls.includes(c)) && JSON.parse(localStorage_console || '[]').some(x => /코드 계산/.test(x.text)), riskTeam: /태오\(공격형\)/.test(prompts.ACE || '') && !calls.includes('GUARD') && /시장가 매수 \d+%/.test(prompts.ZEN || ''), zenScalp: /양쪽을 똑같이 시험/.test(prompts.ZEN || '') && /공정 판정 원칙/.test(prompts.ZEN || '') && /공정 판정 원칙/.test(prompts.ACE || '') && !/thesis-review/.test(prompts.ZEN || '') && /baselineAvgAnyEntry/.test(prompts.ZEN || ''), errors };
     console.log(JSON.stringify(res, null, 1));
@@ -241,7 +241,7 @@ async function dainCheck(page, shadow = true) {
   await page.click('[data-an="1"]');
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/07-auto.png' });
   await page.click('#auto-go');
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem('pt.state')).positions.length === 1, null, { timeout: 30000 }).catch(async e => { console.log(JSON.stringify((await page.evaluate(() => JSON.parse(localStorage.getItem('pt.console')))).slice(-8).map(x => x.who + ': ' + x.text), null, 1)); throw e; });
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('pt.state')).positions.length === 1, null, { timeout: 30000 }).catch(async e => { console.log(JSON.stringify((await page.evaluate(() => JSON.parse(window.__S.rawOf('console')))).slice(-8).map(x => x.who + ': ' + x.text), null, 1)); throw e; });
   const autoSt = await page.evaluate(() => JSON.parse(localStorage.getItem('pt.state')));
   // 🌙 오토를 켜면 절전 화면(검은 화면, 사무실 그리기 멈춤) → 두 번 탭하면 돌아옴
   const sleepOn = await page.evaluate(() => !document.querySelector('#sleep').classList.contains('hide') && window.__office.paused === true && /오토 1\/1/.test(document.querySelector('#sleep-box').innerText));
@@ -292,10 +292,10 @@ async function dainCheck(page, shadow = true) {
   if (!newCardsOk) console.log('insp/debate/new cards:', newCards.map(t => t.slice(0, 600)), (prompts.ZEN || '').match(/숫자 토론[^"]{0,300}/g));
   const jobsOk = await page.evaluate(() => { const el = document.querySelector('#jobscard'); return el.querySelectorAll('tr[data-job]').length === 18 && !/못 읽음|undefined|NaN/.test(el.innerText) && /실장/.test(el.innerText); });
   if (!jobsOk) console.log('jobs:', await page.evaluate(() => document.querySelector('#jobscard').innerText.slice(0, 1500)));
-  await page.evaluate(() => { localStorage.removeItem('pt.chiefAsk'); localStorage.removeItem('pt.chiefLog'); });
+  await page.evaluate(() => { localStorage.removeItem('pt.chiefAsk'); window.__S.remove('chiefLog'); });
   await page.click('#chief-run');
   const chiefOk = await page.waitForFunction(() => /표본 부족이에요/.test(document.querySelector('#chiefcard').innerText) && /개선 제안서/.test(document.querySelector('#chiefcard').innerText), null, { timeout: 15000 }).then(() => true, () => false)
-    && await page.evaluate(() => { const t = document.querySelector('#chiefcard').innerHTML; return !/<b>새 장치/.test(t) && !/없는 직원/.test(t) && /기찬/.test(t) && JSON.parse(localStorage.getItem('pt.chiefLog'))[0].ask === 1 && !/못 읽음|undefined|NaN/.test(document.querySelector('#chiefcard').innerText); });
+    && await page.evaluate(() => { const t = document.querySelector('#chiefcard').innerHTML; return !/<b>새 장치/.test(t) && !/없는 직원/.test(t) && /기찬/.test(t) && JSON.parse(window.__S.rawOf('chiefLog'))[0].ask === 1 && !/못 읽음|undefined|NaN/.test(document.querySelector('#chiefcard').innerText); });
   if (!chiefOk) console.log('chief:', await page.evaluate(() => document.querySelector('#chiefcard').innerText.slice(0, 800)));
   await page.locator('#chiefcard').scrollIntoViewIfNeeded(); await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/05f-chief.png' });
   await page.evaluate(() => window.__openNote?.('CHIEF')); await page.waitForTimeout(200);
@@ -342,7 +342,7 @@ async function dainCheck(page, shadow = true) {
   const checkOk = /✓ 빗썸 연결 모두 정상/.test(checkOut) && /✓ 과거 5분봉/.test(checkOut) && /✓ 최근 체결/.test(checkOut);
   if (!checkOk) console.log('bithumb check:', checkOut);
   await page.evaluate(async () => { window.__engine.reflectPolled = 0; await window.__engine.pollReflect(); }); // 📦 교훈 Batch 결과 받기
-  const st = await page.evaluate(() => ({ state: JSON.parse(localStorage.getItem('pt.state')), journal: JSON.parse(localStorage.getItem('pt.journal') || '[]'), lessons: JSON.parse(localStorage.getItem('pt.lessons') || '[]'), preds: JSON.parse(localStorage.getItem('pt.preds') || '[]').length, reflectQ: JSON.parse(localStorage.getItem('pt.reflectQ') || '[]').length }));
+  const st = await page.evaluate(() => ({ state: JSON.parse(localStorage.getItem('pt.state')), journal: JSON.parse(localStorage.getItem('pt.journal') || '[]'), lessons: JSON.parse(localStorage.getItem('pt.lessons') || '[]'), preds: JSON.parse(window.__S.rawOf('preds') || '[]').length, reflectQ: JSON.parse(localStorage.getItem('pt.reflectQ') || '[]').length }));
   console.log(JSON.stringify({ calls, errors, day: st.state.day, cash: st.state.cash, positions: st.state.positions.length, journal: st.journal, lessons: st.lessons, preds: st.preds }, null, 1));
   await browser.close(); srv.close();
   const want = ['NOVA', 'TARO', 'DIANA', 'LEVI', 'VIBE', 'BULL', 'BEAR', 'ZEN', 'BLITZ', 'AGGR', 'NEUT', 'CONS', 'ACE'];

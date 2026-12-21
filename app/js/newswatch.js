@@ -18,7 +18,7 @@ import { linkOk, linkSeen } from './links.js'; // 🔌 v170 불빛 · 📋 직�
 // 관문(호재만): 같은 코인 2시간 안 기사는 한 묶음 · 묶음 minN개↑ · 평균 minMean%↑ · t ≥ onT · 앞뒤 절반 모두 + → 켜짐. 켜진 뒤엔 t < offT 또는 평균 ≤ 0 일 때만 꺼짐
 // 회의: 같은 코인 coolMin 분에 한 번 · 1시간 perHour 번 · 앞당긴 회의끼리 gapSec 초 (쿨다운·횟수는 보유 기록 st 에 저장: 폰이 앱을 껐다 켜도 그대로)
 // lagSec: 피드·가격 받는 데 이보다 오래 걸리면(폰이 멈췄다 깨어남) 가격 받은 시각으로 기록 · 그때 기준 freshMin 지난 기사는 버림
-export const NEWSW = { everyMin: { scalp: 2, swing: 5 }, freshMin: 30, futureMin: 5, maxCoins: 3, seenKeep: 500, logKeep: 300, titleMax: 60, scoreMin: 65, maxAgeH: 16, blockH: 2, minN: 20, minMean: 0.05, onT: 2, offT: 1, minDays: 8, looks: 2, coolMin: 30, perHour: 3, gapSec: 60, scoreEveryMin: 5, perScore: 4, lagSec: 60, spLast: 200 };
+export const NEWSW = { everyMin: { scalp: 2, swing: 5 }, freshMin: 30, futureMin: 5, maxCoins: 3, seenKeep: 500, get logKeep() { return S.room(300, 2000); }, /* 💽 v180 큰 저장소면 2000 */ titleMax: 60, scoreMin: 65, maxAgeH: 16, blockH: 2, minN: 20, minMean: 0.05, onT: 2, offT: 1, minDays: 8, looks: 2, coolMin: 30, perHour: 3, gapSec: 60, scoreEveryMin: 5, perScore: 4, lagSec: 60, spLast: 200 };
 export const KIND_KO = { listing: '상장', partner: '제휴', launch: '출시', bad: '악재', move: '시세', other: '기타' };
 
 // 🏷 제목 낱말로 종류 · 호재/악재 (악재가 이김: '상장 폐지' · '거래 지원 종료' · '상장 철회·연기' · '거래 중단'). '유의 종목 해제'는 상장 쪽 호재

@@ -103,7 +103,7 @@ const privateHits = [];
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('pt.state')).positions.length === 0, null, { timeout: 10000 });
   const j = await page.evaluate(() => JSON.parse(localStorage.getItem('pt.journal')).at(-1));
   await page.screenshot({ path: O + '/h3-done.png', fullPage: true });
-  const outs = await page.evaluate(() => JSON.parse(localStorage.getItem('pt.outcomes') || '[]').map(o => o.reason));
+  const outs = await page.evaluate(() => JSON.parse(window.__S.rawOf('outcomes') || '[]').map(o => o.reason));
   await browser.close(); srv.close();
   const ok = label.includes('샀어요') && pos.probe === true && j.probe === true && outs.includes('probe') && pos.mode === 'hand' && j.why === 'stop' && j.mode === 'hand' && privateHits.length === 0 && !errors.length;
   console.log(JSON.stringify({ label, probe: pos.probe, cost: pos.cost, outs, posMode: pos.mode, journal: { why: j.why, mode: j.mode, pnl: j.pnl }, privateHits, errors }));

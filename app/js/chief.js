@@ -14,7 +14,7 @@ import { isCreditErr } from './llm.js';
 import { redact } from './redact.js';
 
 export const CHIEF_MODEL = REVIEW_MODEL; // 복기 회의와 같은 Sonnet
-export const CHIEF = { keep: 14, askGapMin: 10, retryMin: 30, triesPerDay: 2, maxTokens: 2500, lines: 3, list: 4, proposals: 3, len: 140 };
+export const CHIEF = { get keep() { return S.room(14, 60); }, /* 💽 v180 큰 저장소면 60일 */ askGapMin: 10, retryMin: 30, triesPerDay: 2, maxTokens: 2500, lines: 3, list: 4, proposals: 3, len: 140 };
 export const chiefLog = () => { const l = S.load('chiefLog', []); return Array.isArray(l) ? l : []; };
 
 // 자를 글: 태그·꺾쇠 지우고 한 줄로, 길이 제한, 키 가리기

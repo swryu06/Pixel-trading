@@ -19,7 +19,7 @@
 //   증명된 뒤 최근 14일(증명 뒤 기록만) 날짜 3개↑ · 평균 < 0 · t ≤ −1 이면 그림자로 (새 버전으로 처음부터)
 //  ⚙ themeLane: auto(기본: 증명되면 ⚡스캘핑에서 덜 오른 코인을 바로 회의 — 📰 뉴스 신호처럼 · 사는 건 회의가 정함 · 회의·매수 길의 모든 막기 그대로)
 //   · shadow(기록·채점·증명만 · 회의 안 엶) · off(아무것도 안 함: 받기·기록·채점 모두 쉼)
-import { load, save } from './store.js';
+import { load, save, room } from './store.js';
 import { isStable } from './market.js';
 import { cgJSON, cgFree } from './community.js';
 import { scoreFast } from './fastlane.js';
@@ -48,7 +48,7 @@ export const THEME = Object.freeze({
   refreshH: 24, failMin: 60, perPage: 250, maxSyms: 80,                                   // 테마 목록
   winMin: 15, spanMin: 13, minMembers: 4, leadUp: 1.5, minLeaders: 2, medUp: 0.5, lagUp: 0.5, lagLo: -2, minVal: WIDE.minValKRW, // 신호
   coolThemeMin: 30, coolCoinMin: 60, perHour: 6, perSignal: 2,                               // 쿨다운 · 횟수
-  keep: 1000, full: 60, scoreMin: 65, scoreMaxMin: 16 * 60, perScore: 3, scoreEveryMin: 5, // 기록(1,000건 · 최근 60건만 다) · 채점
+  get keep() { return room(1000, 4000); }, full: 60, /* 💽 v180 큰 저장소면 4000 */ scoreMin: 65, scoreMaxMin: 16 * 60, perScore: 3, scoreEveryMin: 5, // 기록(1,000건 · 최근 60건만 다) · 채점
   clusterMin: 60, lo: -2, hi: 2.5, minN: 20, minDays: 8, p: 0.01, looks: 2, revDays: 14, revT: -1, revB: 3, // 증명 · 되돌리기
   freshMin: 5, gapSec: 60, meetCoolMin: 60, meetPerHour: 2, meetPerDay: 8,                 // 회의 (증명된 뒤 · auto · 한국 날짜 하루 8번까지: AI 예산을 다 써 모든 매수가 막히지 않게)
 });

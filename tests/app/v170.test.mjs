@@ -473,9 +473,9 @@ test('🔧 화면: 이모지 반쪽 안 자름 · 늦게 붙은 카드도 접힘
 });
 
 // ── SW · 새 모듈
-test('📦 서비스 워커: pt-v179 · 새 모듈(links · errlog · owner) 포함', () => {
+test('📦 서비스 워커: pt-v180 · 새 모듈(links · errlog · owner) 포함', () => {
   const sw = read('app/sw.js');
-  assert.match(sw, /const V = 'pt-v179'/);
+  assert.match(sw, /const V = 'pt-v180'/);
   for (const f of ['links', 'errlog', 'owner']) assert.match(sw, new RegExp(`'js/${f}\\.js'`));
 });
 

@@ -6,7 +6,7 @@ import { predShrink } from './store.js';
 export const BACKUP_APP = 'pixel-trading-backup';
 export const SECRET_KEYS = ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey'];
 // 지금 상태 · 금방 다시 생기는 캐시 · 이 폰 저장소 기록(quotaLog: 꽉 차서 줄인 횟수)은 뺌
-export const SKIP = new Set(['state', 'lastTick', 'console', 'cacheSeen', 'newsCache', 'reuse', 'chartSel', 'lastResult', 'bkDay', 'quotaLog', 'mcap', 'errlog', 'errdays', 'fold']); // 📊 mcap: 시총 캐시 (다시 받으면 됨) · 🧯 errlog·errdays · 📂 fold: 이 폰 화면용
+export const SKIP = new Set(['state', 'lastTick', 'console', 'cacheSeen', 'newsCache', 'reuse', 'chartSel', 'lastResult', 'bkDay', 'quotaLog', 'mcap', 'errlog', 'errdays', 'fold', 'idbAsk']); // 💽 v180 idbAsk: 이 폰에 '오래 보관' 물어봤는지 // 📊 mcap: 시총 캐시 (다시 받으면 됨) · 🧯 errlog·errdays · 📂 fold: 이 폰 화면용
 // 🛡 v170: 깨진 원본 사본('<key>.bad')은 백업에 안 넣음 (설정 사본엔 키가 들어 있을 수 있음)
 const isBadCopy = name => /\.bad2?$/.test(name); // '.bad2': 두 번째 사고 원본
 // 불러올 때 모양 검사 (깨진 값으로 덮어쓰지 않음)
@@ -55,7 +55,8 @@ const predCut = (val, keep) => { try { const a = JSON.parse(val); if (!Array.isA
 const lenOf = val => { try { const a = JSON.parse(val); return Array.isArray(a) ? a.length : null; } catch { return null; } };
 
 // 돌려줌: { ok, n, why, failed: [이름], cut: { 이름: [원래 건수, 남긴 건수] }, partial, reset(지운 증명 장치 상태 이름 · 있을 때만) }. 설정은 백업 값 위에 지금 폰의 키를 덮어씀
-export function restoreBackup(obj, ls = globalThis.localStorage, { quota = RESTORE_QUOTA } = {}) {
+// 💽 v180 큰 저장소: ls 자리에 store.backupLS() (큰 기록은 메모리 → 큰 저장소로) · big(이름) = 폰 자리(5MB)를 안 쓰는 기록 → 크기 셈·줄이기에서 뺌
+export function restoreBackup(obj, ls = globalThis.localStorage, { quota = RESTORE_QUOTA, big = () => false } = {}) {
   if (!obj || obj.app !== BACKUP_APP || typeof obj.data !== 'object' || !obj.data) return { ok: false, n: 0, why: '픽셀 트레이딩 백업 파일이 아닙니다', failed: [], cut: {}, partial: false };
   const items = [];
   for (const [name, v] of Object.entries(obj.data)) {
@@ -83,8 +84,8 @@ export function restoreBackup(obj, ls = globalThis.localStorage, { quota = RESTO
   // 미리 크기 셈: 덮어쓰지 않는 폰 기록 + 불러올 기록
   const names = new Set(items.map(x => PREFIX + x.name));
   let other = 0;
-  try { for (const k of keysOf(ls)) if (!names.has(k)) other += bytesOf(k) + bytesOf(ls.getItem(k) || ''); } catch { other = 0; }
-  const total = () => other + items.reduce((a, x) => a + bytesOf(PREFIX + x.name) + bytesOf(x.val), 0);
+  try { for (const k of keysOf(ls)) if (!names.has(k) && !big(k.slice(PREFIX.length))) other += bytesOf(k) + bytesOf(ls.getItem(k) || ''); } catch { other = 0; }
+  const total = () => other + items.reduce((a, x) => a + (big(x.name) ? 0 : bytesOf(PREFIX + x.name) + bytesOf(x.val)), 0);
   const cut = {}, len0 = {};
   const shrink = x => { // 최근 80% 만 (한 번) → 줄였으면 true
     const n = lenOf(x.val); if (!(n > 1)) return false;
@@ -92,7 +93,7 @@ export function restoreBackup(obj, ls = globalThis.localStorage, { quota = RESTO
     const v = x.name === 'preds' ? predCut(x.val, Math.floor(n * 0.8)) : tail(x.val, Math.floor(n * 0.8)); if (v == null) return false;
     x.val = v; cut[x.name] = [len0[x.name], Math.floor(n * 0.8)]; return true;
   };
-  const last = items.filter(x => RESTORE_LAST.includes(x.name));
+  const last = items.filter(x => RESTORE_LAST.includes(x.name) && !big(x.name));
   for (let guard = 0; total() > quota && guard < 200; guard++) { // 큰 것부터 줄임
     const big = [...last].sort((a, b) => bytesOf(b.val) - bytesOf(a.val)).find(x => (lenOf(x.val) || 0) > 1);
     if (!big || !shrink(big)) break;
@@ -102,7 +103,7 @@ export function restoreBackup(obj, ls = globalThis.localStorage, { quota = RESTO
   const failed = [];
   const pending = new Set(items.map(x => x.name)), freed = new Set();
   // 자리 내기: 아직 안 쓴 큰 학습 기록의 폰 옛 값(어차피 백업 값으로 바뀜)을 먼저 비움 → 없으면 지금 기록을 줄임 (줄일 수 있는 것만)
-  const free = x => { for (const k of RESTORE_LAST) if (k !== x.name && pending.has(k) && ls.getItem(PREFIX + k) != null) { try { ls.removeItem?.(PREFIX + k); freed.add(k); return true; } catch { return false; } } return RESTORE_LAST.includes(x.name) && shrink(x); };
+  const free = x => { for (const k of RESTORE_LAST) if (k !== x.name && !big(k) && pending.has(k) && ls.getItem(PREFIX + k) != null) { try { ls.removeItem?.(PREFIX + k); freed.add(k); return true; } catch { return false; } } return RESTORE_LAST.includes(x.name) && !big(x.name) && shrink(x); };
   for (const x of items) {
     let done = false;
     for (let i = 0; i < 40 && !done; i++) {

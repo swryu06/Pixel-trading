@@ -23,7 +23,7 @@ const modeOf = m => (m === 'live' || m === 'hand' ? m : 'dry');
 // ── 📈 자산 곡선 ───────────────────────────────────────────────
 // 저장: pt.eqsnap = [{ t, m(모드), c(누적 실현 손익), o(보유 평가 손익), a(그날 AI 비용), d(a 가 어느 날 값인지), e?(실전 빗썸 계좌 총액) }]
 //  촘촘함: 2시간 안 전부 · 48시간 안 15분 · 35일 안 1시간 · 그 전은 하루 1개 · 최대 1500개 (백업에 들어감 · 키 없음)
-export const EQ = { key: 'eqsnap', everyMin: 15, sameH: 6, fineH: 48, hourD: 35, max: 1500, floor: 400 };
+export const EQ = { key: 'eqsnap', everyMin: 15, sameH: 6, fineH: 48, hourD: 35, get max() { return S.room(1500, 4000); }, floor: 400 }; // 💽 v180 큰 저장소면 4000
 SHRINK_FLOOR[EQ.key] ??= EQ.floor; // 💾 폰이 꽉 차도 400개(약 2주) 밑으로는 안 줄임 (store.js 를 안 건드리고 여기서 등록)
 for (const k of ['iftrail', 'dashUi']) SKIP.add(k); // 🔮 가격 흔적(다시 쌓임) · 화면 탭 기억은 백업에 안 넣음 (backup.js 를 안 건드리고 등록)
 export function compactSnaps(list, now = Date.now()) {

@@ -1,5 +1,5 @@
 // 거래 일지 · 예측 채점 · 교훈 메모리
-import { load, save, append, appendMany, isEvidenceTeam } from './store.js';
+import { load, save, append, appendMany, isEvidenceTeam, room } from './store.js';
 import { exitWalk, exitWhy, exitStyles } from './analog.js';
 import { ghosts, addGhost, PROT_GHOST } from './autopsy.js';
 import { simTrade } from './backtest.js';
@@ -703,7 +703,7 @@ export function dayRecap(date, mode) {
 }
 
 // ⚡ 스캘핑 시완 채점: 회의마다 본 코인의 추천 손절과 "20분 안 흔들림 손절 확률"을 기록 → 30분 뒤 5분봉으로 실제와 비교
-export const SIMCAL = { horizonMin: 30, noiseMin: 20, anMin: 60, keep: 3000 };
+export const SIMCAL = { horizonMin: 30, noiseMin: 20, anMin: 60, get keep() { return room(3000, 12000); } }; // 💽 v180 큰 저장소면 12000
 export const simcal = () => load('simcal', []);
 // 🔎 예전 장면 예측 (🎲 v172: 새 장면이 증명돼 점수판에 쓰여도 예전 것은 knnOld 로 남아 그대로 채점·보정)
 const kOld = s => (s.knnOld !== undefined ? s.knnOld : s.knn?.v2 ? null : s.knn);

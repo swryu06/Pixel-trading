@@ -71,6 +71,9 @@ import { kitRows, onePageData } from './kit.js'; // 📸 한 장 요약 숫자 (
 import { jobRows } from './jobs.js'; // 📋 직무표
 import { chiefLog } from './chief.js'; // 🧑‍💼 실장 일일 보고
 import { setupSettingsUI } from './settingsui.js'; // ⚙ v177 설정 화면 정리 (묶음·접기·찾기·바뀐 것만 보기 · 칸 이름·값은 그대로)
+// 💽 v180 큰 저장소(IndexedDB)의 기록을 메모리로 다 읽은 뒤에 시작 (엔진·회의보다 먼저 · 못 열면 4초 안에 예전대로 폰 저장소)
+await S.ready();
+window.__S = S; // 시험용 (기록 읽기 · 쓰기 바로 하기)
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -400,10 +403,11 @@ function openOnePage() {
 }
 
 // 💾 백업 파일 저장 · 불러오기
+const reloadSafe = async () => { try { await S.flush(); } catch { /* 그대로 */ } location.reload(); }; // 💽 v180 큰 저장소에 다 쓴 뒤 다시 시작
 const bkMsg = t => { const el = $('#bk-msg'); if (el) el.textContent = t; const el2 = $('#bk-day'); if (el2) el2.textContent = t; };
 const bkDone = () => S.save('bkDay', engine.ph().kst.date);
 async function saveBackup() {
-  const b = makeBackup(), name = `pixel-trading-backup-${b.at.slice(0, 10)}.json`;
+  const b = makeBackup(S.backupLS()), name = `pixel-trading-backup-${b.at.slice(0, 10)}.json`;
   const blob = new Blob([JSON.stringify(b)], { type: 'application/json' });
   const file = typeof File === 'function' ? new File([blob], name, { type: 'application/json' }) : null;
   try {
@@ -417,14 +421,14 @@ async function loadBackup(file) {
   let obj; try { obj = JSON.parse(await file.text()); } catch { $('#bk-msg').textContent = '✗ 파일을 읽지 못했습니다.'; return; }
   if (obj?.app && !confirm(`${String(obj.at || '').slice(0, 10)} 백업으로 기록을 덮어씁니다. 지금 보유 코인과 키는 그대로 둡니다. 계속할까요?`)) return;
   let r;
-  try { r = restoreBackup(obj); } catch (e) { r = { ok: false, n: 0, why: `불러오다 멈췄습니다 (${e?.message || e}) · 앱을 다시 켭니다`, failed: [], cut: {}, partial: true, threw: true }; }
+  try { r = restoreBackup(obj, S.backupLS(), { big: S.isBigKey }); } catch (e) { r = { ok: false, n: 0, why: `불러오다 멈췄습니다 (${e?.message || e}) · 앱을 다시 켭니다`, failed: [], cut: {}, partial: true, threw: true }; }
   const msg = restoreMsg(r);
   $('#bk-msg').textContent = msg;
   if (!r.ok && !r.threw) return; // 아무것도 안 바뀜
   // 🛡 v178 일부만 불러왔으면 대표님이 꼭 보시게 알림 창 → 다시 시작 (켜 둔 엔진이 옛 기록을 다시 덮어쓰지 않게 늘 다시 시작)
-  if (r.partial || r.threw) { try { alert(`${msg}\n\n확인을 누르면 앱을 다시 시작합니다.`); } catch { /* 알림 창 없음 */ } location.reload(); return; }
+  if (r.partial || r.threw) { try { alert(`${msg}\n\n확인을 누르면 앱을 다시 시작합니다.`); } catch { /* 알림 창 없음 */ } reloadSafe(); return; }
   $('#bk-msg').textContent = `${msg} 다시 시작합니다…`;
-  setTimeout(() => location.reload(), 800);
+  setTimeout(() => reloadSafe(), 800);
 }
 
 function showCard(html, color = '#ffd23f') {
@@ -838,7 +842,20 @@ function storeLine() {
   const u = S.storeUsage(), sz = b => b >= 1048576 ? `${(b / 1048576).toFixed(2)}MB` : `${Math.round(b / 1024)}KB`, cuts = u.cut + u.learn;
   const when = u.last ? new Date(u.last).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : '';
   return `<p class="note${u.stateFail || u.pct >= 90 ? ' dn' : ''}">💾 저장 공간 ${sz(u.total)} / ${sz(u.quota)} (${u.pct}%): ${u.keys.filter(x => x.bytes >= 10240).slice(0, 10).map(x => `${esc(x.k)} ${sz(x.bytes)}`).join(' · ')}`
+    + `<br>${bigLine(u, sz)}`
     + `<br>꽉 차서 줄인 횟수 ${cuts ? `${cuts}번 (대화·회의 ${u.cut} · 예측·SIM ${u.learn}${when ? ` · 마지막 ${when} ${esc(u.lastKey || '')}` : ''})` : '0번'}${u.mem.length ? ` · ⚠ 폰에 못 쓰고 메모리에만: ${esc(u.mem.join(', '))}` : ''}${u.stateFail ? '<br>🚨 보유 기록을 폰에 저장 못 함: 새로 안 삽니다 (앱을 끄지 마세요)' : ''}</p>`;
+}
+// 💽 v180 큰 저장소 한 줄
+function bigLine(u, sz) {
+  const b = u.big || {};
+  if (b.mode === 'idb') {
+    const est = b.est?.quota ? ` · 폰이 준 자리 ${sz(b.est.usage)} / ${sz(b.est.quota)}` : '';
+    const top = b.keys.filter(x => x.bytes >= 10240).slice(0, 6).map(x => `${esc(x.k)} ${sz(x.bytes)}`).join(' · ');
+    const mo = u.memOnly.filter(k => S.IDB_KEYS.includes(k));
+    return `💽 큰 저장소 켜짐: 기록 ${b.keys.length}종 ${sz(b.total)}${est}${top ? ` (${top})` : ''} · 예측은 약 두 달 보관${b.persisted === true ? ' · 오래 보관 허락됨' : b.persisted === false ? ' · 오래 보관은 폰이 정함' : ''}${mo.length ? `<br>🚨 큰 저장소에 못 쓴 기록: ${esc(mo.join(', '))} (켜 둔 동안은 메모리에 있음)` : ''}`;
+  }
+  if (b.mode === 'ls') return `💽 큰 저장소를 못 써서 예전처럼 폰 저장소(5MB)만 씁니다${b.why ? ` (${esc(b.why)})` : ''} · 기록은 그대로, 보관 기간만 짧아요`;
+  return '💽 큰 저장소 여는 중…';
 }
 // 📈 민재 AI vs 코드 카드 (기록 탭): 같은 회의 짝 비교 상태 · 숫자 · 규칙 한 줄
 function renderTaroPromo() { const el = $('#taropromo'); if (el) el.innerHTML = taroCard(taroPromoNow(engine.cfg), engine.cfg, taroLearnInfo()); } // + 🔧 코드 민재 학습

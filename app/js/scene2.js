@@ -9,11 +9,11 @@
 //  ③ 미래 보기 없음: 묻는 때보다 결과 창(봉 + 60분)이 먼저 끝난 장면만 씀
 //  ④ 예측: 가장 비슷한 40개(같은 코인은 조금 더 가깝게) → 지금 손절 폭으로 환산한 평균 − 비용 = 기대 수익 · 승률 · 전체 평균과 차이(edge)
 //  어느 쪽이 실제로 순위를 맞히는지는 simup.js 가 날짜별로 검사 → sceneProven() 이 'new' 일 때만 점수판 장면 점수에 새 것을 씀
-import { load, save, SHRINK_FLOOR } from './store.js';
+import { load, save, SHRINK_FLOOR, room } from './store.js';
 import { scalpPlan } from './sim.js';
 import { exitWalk } from './analog.js';
 
-export const SC2 = { seenKey: 'scene2Seen', fresh: 360, key: 'scene2', keep: 3000, days: 14, every: 12, warm: 60, H: 12, k: 40, minN: 20, same: 0.7, rt0: 0.18, vol: 48, nf: 12 };
+export const SC2 = { seenKey: 'scene2Seen', fresh: 360, key: 'scene2', get keep() { return room(3000, 8000); }, /* 💽 v180 큰 저장소면 8000 */ days: 14, every: 12, warm: 60, H: 12, k: 40, minN: 20, same: 0.7, rt0: 0.18, vol: 48, nf: 12 };
 export const SC2_STATE = 'simUp'; // 증명 상태 (simup.js 가 씀 · 여기선 읽기만)
 export const SC2_MODES = ['auto', 'shadow', 'off'];
 export const scene2Mode = cfg => (SC2_MODES.includes(cfg?.scene2) ? cfg.scene2 : 'auto');

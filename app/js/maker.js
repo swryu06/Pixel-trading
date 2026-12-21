@@ -27,7 +27,7 @@
 //  쓰는 매수 (보통 회의 매수만): 정기 회의(meet) · 🔁 재회의(remeet) · 지금 분석(manual) 의 새 매수
 //  안 쓰는 매수 (급한 매수 · 늘 지금 방식): ⚡ 빠른 돌파(fast) · 🚩 선발대 · 📰 뉴스 · 🧩 테마 · 📢 상장 · 📈 업비트 · 🌏 바이낸스 선행 ·
 //   ⚡ 급등·박스 돌파 회의 · ⏳ 대기 작전(눌림·돌파) · 🔬 눌림·⏳ 확인 대기 · 🧪 맛보기 · ⏱ 타이밍 · 🔍 구조 매수 · ✂ 나눠 사기 나머지 · ➕ 추가 매수 · ⭐ 빠른 길(p.fast) · 🚩 선발대 채우기(topUp)
-import { load, save } from './store.js';
+import { load, save, room } from './store.js';
 import { trades as jTrades } from './journal.js';
 import { tCrit, clusterRows } from './numbers.js';
 import { dayT, kstDay, dayAdd, BAR, sgn } from './scorebar.js';
@@ -42,7 +42,7 @@ const r2 = v => (v == null || !fin(v) ? null : rnd(v, 2)), r3 = v => (v == null 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const dayEnd = d => Date.parse(d + 'T00:00:00Z') - 9 * 3600e3 + 86400e3;
 
-export const MAKER = { Ts: [20, 60], grace: 3, lo: -2.5, hi: 2.5, prints: 2, tailS: 5, tickPerS: 1 / 4, clusterMin: 60, minDays: 8, minN: 20, looks: 2, closeDays: 3, p: BAR.p, tMin: BAR.tMin, waitH: 16, keepDays: 180, keepLog: 600, hold: 4, everyMin: 10, hist: 30 };
+export const MAKER = { Ts: [20, 60], grace: 3, lo: -2.5, hi: 2.5, prints: 2, tailS: 5, tickPerS: 1 / 4, clusterMin: 60, minDays: 8, minN: 20, looks: 2, closeDays: 3, p: BAR.p, tMin: BAR.tMin, waitH: 16, keepDays: 180, get keepLog() { return room(600, 3000); }, /* 💽 v180 큰 저장소면 3000 */ hold: 4, everyMin: 10, hist: 30 };
 export const ARMS = ['p1_20', 'p1_60', 'p2_20', 'p2_60'];
 export const ARM_SHORT = { p1_20: 'P1 20초', p1_60: 'P1 60초', p2_20: 'P2 20초', p2_60: 'P2 60초' };
 export const ARM_KO = { p1_20: 'P1 20초 (안 사지면 지금 방식)', p1_60: 'P1 60초 (안 사지면 지금 방식)', p2_20: 'P2 20초 (안 사지면 안 삼)', p2_60: 'P2 60초 (안 사지면 안 삼)' };
