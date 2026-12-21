@@ -1,6 +1,7 @@
 // 차트 탭: 빗썸 분봉 캔들 + 거래대금 + EMA20 · MA50 + 보유 코인의 진입·손절·목표선 + 스퀴즈 모멘텀 칸 · 박스 채널 · 지난 신호 (TradingView Lightweight Charts)
 import { normCandles } from './ta.js';
 import { squeezeSeries, signalBars, boxLines } from './sim.js';
+import { chartEvents, eventsAt } from './dash.js'; // 📍 v174 회의 ● · 매수 ▲가격 · 매도 ▼% · 누르면 이유
 
 export const UNITS = [[1, '1분'], [5, '5분'], [15, '15분'], [60, '1시간']];
 
@@ -101,7 +102,7 @@ export function pxFormat(v) {
 // TradingView Lightweight Charts™ (Apache-2.0, https://www.tradingview.com/) 로 그림:
 // 손가락으로 옆으로 밀기·두 손가락 확대, 누르고 있으면 십자선. 차트 오른쪽 아래 TradingView 로고는 라이선스 표시라 켜 둠
 export class ChartView {
-  constructor(el, info) { this.el = el; this.info = info; this.cs = []; this.lines = []; this.key = ''; this.seq = 0; this.unit = 5; this.ind = { ...IND_DEF }; this.tmarks = []; this.ss = []; }
+  constructor(el, info) { this.el = el; this.info = info; this.cs = []; this.lines = []; this.key = ''; this.seq = 0; this.unit = 5; this.ind = { ...IND_DEF }; this.tmarks = []; this.ss = []; this.evs = []; }
   async ensure() {
     if (this.chart) return;
     const L = await import('../vendor/lightweight-charts.mjs');
@@ -135,6 +136,9 @@ export class ChartView {
     const box = { lineWidth: 1, lineType: L.LineType.WithSteps, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false };
     this.bHi = this.chart.addSeries(L.LineSeries, { ...box, color: '#5ad1ffcc' });
     this.bLo = this.chart.addSeries(L.LineSeries, { ...box, color: '#5ad1ff66', lineStyle: L.LineStyle.Dashed });
+    // 📍 v174: 표시(●▲▼)를 누르면 그 봉의 이유 한 줄 (차트 아래)
+    if (!this.whyEl && this.info?.after && globalThis.document) { this.whyEl = document.createElement('div'); this.whyEl.className = 'chwhy hide'; this.whyEl.id = 'ch-why'; this.info.after(this.whyEl); }
+    this.chart.subscribeClick?.(p => this.showWhy(p?.time));
     this.chart.subscribeCrosshairMove(p => {
       const i = p?.time != null ? this.cs.findIndex(c => kstSec(c.t) === p.time) : -1;
       this.showInfo(i >= 0 ? this.cs[i] : this.cs[this.cs.length - 1]);
@@ -170,7 +174,12 @@ export class ChartView {
       .filter(([v]) => v > 0);
     this.marks = L3.map(([v]) => v);
     this.lines = L3.map(([price, color, title]) => this.candles.createPriceLine({ price, color, title, lineWidth: 1, lineStyle: this.L.LineStyle.Dashed, axisLabelVisible: true }));
-    if (this.markers) { const t0 = kstSec(cs[0].t), t1 = kstSec(last.t); this.tmarks = tradeMarks(extra.trades, market, unit, t0, t1, css('--ok') || '#5ee07a', this.up, pos ? [pos] : []); }
+    if (this.markers) {
+      const t0 = kstSec(cs[0].t), t1 = kstSec(last.t);
+      if (extra.preds) { this.evs = chartEvents({ trades: extra.trades || [], preds: extra.preds, held: pos ? [pos] : [], market, unit, from: t0, to: t1, colors: { up: this.up, dn: this.dn } }); this.tmarks = this.evs.map(e => e.m); } // 📍 v174
+      else { this.evs = []; this.tmarks = tradeMarks(extra.trades, market, unit, t0, t1, css('--ok') || '#5ee07a', this.up, pos ? [pos] : []); }
+    }
+    if (!same) this.showWhy(null);
     this.drawInd();
     if (range) this.chart.timeScale().setVisibleLogicalRange(range);
     else if (!same) this.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, cs.length - 90), to: cs.length + 3 });
@@ -205,6 +214,14 @@ export class ChartView {
     }
     if (this.sqz) { this.sqZone.setData(d.zone); this.sqz.setData(d.sq); }
   }
+  // 📍 누른 봉(±1봉)의 표시 이유 · 표시 없는 곳을 누르면 닫음
+  showWhy(time) {
+    if (!this.whyEl) return;
+    const hit = time == null ? [] : eventsAt(this.evs || [], time, this.unit);
+    this.whyEl.classList.toggle('hide', !hit.length);
+    this.whyEl.textContent = '';
+    for (const e of hit) { const d = document.createElement('div'); d.className = 'cw ' + e.kind; d.textContent = e.why; this.whyEl.appendChild(d); }
+  }
   dropLines() { for (const l of this.lines) this.candles.removePriceLine(l); this.lines = []; }
   // ↺ 보기 초기화: 가격 자동 맞춤 + 최근 90개 봉
   fit() {
@@ -212,7 +229,7 @@ export class ChartView {
     this.candles.priceScale().applyOptions({ autoScale: true });
     this.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, this.cs.length - 90), to: this.cs.length + 3 });
   }
-  clear() { this.seq++; this.cs = []; this.key = ''; this.marks = []; this.tmarks = []; this.ss = []; if (this.chart) { this.dropLines(); this.markers?.setMarkers([]); } if (this.chart) { for (const x of [this.candles, this.vol, this.e20, this.m50, this.bHi, this.bLo, this.sqz, this.sqZone]) x?.setData([]); } this.info.textContent = '차트 불러오는 중…'; }
+  clear() { this.seq++; this.cs = []; this.key = ''; this.marks = []; this.tmarks = []; this.evs = []; this.showWhy(null); this.ss = []; if (this.chart) { this.dropLines(); this.markers?.setMarkers([]); } if (this.chart) { for (const x of [this.candles, this.vol, this.e20, this.m50, this.bHi, this.bLo, this.sqz, this.sqZone]) x?.setData([]); } this.info.textContent = '차트 불러오는 중…'; }
   showInfo(s) {
     if (!s) return;
     const chg = (s.close / s.open - 1) * 100;

@@ -16,6 +16,7 @@ import { STYLE_KO } from './analog.js';
 import { redact } from './redact.js';
 import { linkWake } from './links.js'; // 🔌 v170 연결 상태 · 빠른 복구
 import { setupOwner, killHtml, downMsg, maxPromptCell, onePageOwnerHtml } from './owner.js'; // 👔 v170 대표 화면 정리 (불빛 · 🔔 · 접기 · 관망 이유 · 💾 상자)
+import { setupDash } from './dash.js'; // 📱 v174 화면: 보유 코인 카드 · 자산 곡선 · 손익 달력 · 이때 샀다면 (보여 주기만)
 import { installErrLog } from './errlog.js'; // 🧯 v170 숨은 오류 기록 (키는 지우고 · 최근 50개)
 installErrLog();
 import { bithumbFor, relayBase } from './bithumb.js';
@@ -74,6 +75,7 @@ const price = n => !Number.isFinite(n) ? '—' : n >= 100 ? Math.round(n).toLoca
 const signCls = n => n > 0 ? 'up' : n < 0 ? 'dn' : '';
 const DEBATE = new Set(['BULL', 'BEAR', 'ZEN']);
 let owner = null; // 👔 v170: setupOwner 가 채움 (render 가 매초 tick)
+let dash = null; // 📱 v174: setupDash 가 채움 (render 가 매초 tick)
 
 // ── 사운드 (8비트 삐뽀)
 let actx = null;
@@ -450,6 +452,7 @@ const ui = {
 };
 const engine = new Engine(ui);
 owner = setupOwner({ engine, $, showTab: n => showTab(n), showCard: h => showCard(h), openRecap: () => openRecap() }); // 👔 v170
+try { dash = setupDash({ engine }); } catch { dash = null; } // 📱 v174 (실패해도 앱은 그대로)
 window.__engine = engine; window.__office = office; window.__owner = owner; // 테스트용
 
 // ── 화면 그리기
@@ -486,6 +489,7 @@ function render(e = engine) {
   renderExtra(ph, cfg, st);
   renderTrade(e);
   renderCrew();
+  try { dash?.tick(); } catch { /* 📱 v174 화면 보조 */ }
   owner?.tick(); // 🔌🔔 v170 불빛 · 대표님 할 일 · 관망 이유 · 💾 저장 보호 상자
 }
 
@@ -1004,6 +1008,7 @@ function showTab(name) {
 
 // ── 차트
 const chart = new ChartView($('#ch-chart'), $('#ch-info'));
+window.__chart = chart; // 테스트용 (📍 v174 표시 누르기 검사)
 let chSel = S.load('chartSel', { market: '', unit: 5 }), chT = null, chLive = null, chBusy = false, chAgain = false;
 async function renderChart(fresh = false) {
   clearTimeout(chT); clearInterval(chLive);
@@ -1022,7 +1027,7 @@ async function renderChart(fresh = false) {
   if (chBusy) { chAgain = true; return; }
   chBusy = true;
   const m = chSel.market, pos = engine.st.positions.find(p => p.market === m);
-  try { await chart.load(engine.api, m, chSel.unit, pos, { waits: (engine.st.waits || []).filter(w => w.market === m), trades: J.trades() }); }
+  try { await chart.load(engine.api, m, chSel.unit, pos, { waits: (engine.st.waits || []).filter(w => w.market === m), trades: J.trades(), preds: J.preds().filter(p => p.market === m && (p.src === 'TEAM' || p.src === 'ZEN' || p.src === 'ACE')) }); } // 📍 v174 회의 ● 이유
   catch (err) { $('#ch-info').textContent = `차트를 받지 못했습니다: ${err.message}`; }
   finally { chBusy = false; }
   if (chAgain) { chAgain = false; return renderChart(true); }
