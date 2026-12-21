@@ -21,7 +21,7 @@ const cls = v => (v > 0 ? 'up' : v < 0 ? 'dn' : '');
 const modeOf = m => (m === 'live' || m === 'hand' ? m : 'dry');
 
 // ── 📈 자산 곡선 ───────────────────────────────────────────────
-// 저장: pt.eqsnap = [{ t, m(모드), c(누적 실현 손익), o(보유 평가 손익), a(그날 AI 비용), e?(실전 빗썸 계좌 총액) }]
+// 저장: pt.eqsnap = [{ t, m(모드), c(누적 실현 손익), o(보유 평가 손익), a(그날 AI 비용), d(a 가 어느 날 값인지), e?(실전 빗썸 계좌 총액) }]
 //  촘촘함: 2시간 안 전부 · 48시간 안 15분 · 35일 안 1시간 · 그 전은 하루 1개 · 최대 1500개 (백업에 들어감 · 키 없음)
 export const EQ = { key: 'eqsnap', everyMin: 15, sameH: 6, fineH: 48, hourD: 35, max: 1500, floor: 400 };
 SHRINK_FLOOR[EQ.key] ??= EQ.floor; // 💾 폰이 꽉 차도 400개(약 2주) 밑으로는 안 줄임 (store.js 를 안 건드리고 여기서 등록)
@@ -53,15 +53,17 @@ export function addSnap(list, cur, now = Date.now()) {
   if (!snapDue(last, cur, now)) return null;
   return compactSnaps([...l, { ...cur, t: now }], now);
 }
+// 저장 순간의 AI 비용: 그날(한국 시각) 값일 때만 (엔진이 멈춘 채 자정을 넘기면 어제 값이 남아 있음 → 0)
+export const snapAi = s => (s?.a > 0 && (s.d == null || s.d === kstDay(s.t)) ? s.a : 0);
 // 날마다 AI 비용: 저장된 직원별 비용(30일) · 기록 안 그날 값 중 큰 쪽
 export function dayAiMap(snaps = [], aicost = {}) {
   const out = {};
   for (const [d, m] of Object.entries(aicost || {})) out[d] = Object.values(m || {}).reduce((a, k) => a + (+k || 0), 0);
-  for (const s of snaps) if (s.a > 0) { const d = kstDay(s.t); out[d] = Math.max(out[d] || 0, s.a); }
+  for (const s of snaps) { const a = snapAi(s); if (a > 0) { const d = kstDay(s.t); out[d] = Math.max(out[d] || 0, a); } }
   return out;
 }
 // 점들: 끝난 거래 시점(일지로 거꾸로 셈) + 저장한 순간들. pnl = 누적 실현 + 보유 평가, net = pnl − 곡선 시작 뒤 AI 비용
-//  cNow: 지금 누적 실현 손익 (엔진 cumOf) · oNow: 지금 보유 평가 손익
+//  cNow: 지금 누적 실현 손익 (엔진 cumOf) · oNow: 지금 보유 평가 손익 (null = 시세가 아직 없음 → 앞 저장 값을 이어 씀)
 export function equitySeries({ trades = [], snaps = [], mode = 'dry', cNow = 0, oNow = 0, aicost = {}, now = Date.now(), base = 0 } = {}) {
   const md = modeOf(mode);
   const ts = trades.filter(t => modeOf(t.mode) === md && Number.isFinite(t.pnl) && Number.isFinite(ms(t.at))).sort((a, b) => ms(a.at) - ms(b.at));
@@ -74,23 +76,24 @@ export function equitySeries({ trades = [], snaps = [], mode = 'dry', cNow = 0, 
   for (let i = ts.length - 1; i >= 0; i--) { if (ms(ts[i].at) < snap0) pts.push({ t: ms(ts[i].at), r: cNow - after, o: null, k: 'trade' }); after += ts[i].pnl; }
   if (ts.length && ms(ts[0].at) < snap0) pts.push({ t: ms(ts[0].at) - 60e3, r: cNow - after, o: null, k: 'start' });
   for (const s of sn) pts.push({ t: s.t, r: s.c, o: s.o || 0, k: 'snap', e: s.e });
-  pts.push({ t: now, r: cNow, o: oNow, k: 'now' });
+  pts.push({ t: now, r: cNow, o: Number.isFinite(oNow) ? oNow : null, k: 'now' });
   pts.sort((a, b) => a.t - b.t || (a.k === 'snap') - (b.k === 'snap'));
   // 평가 손익: 저장 순간 값, 거래 점은 바로 앞 저장 순간 값을 이어 씀 (거래로 끝난 코인 몫은 뺄 수 없어 0으로)
   let lastO = 0;
   const day = dayAiMap(sn, aicost);
   for (const p of pts) { if (p.o == null) p.o = p.k === 'trade' ? 0 : lastO; else lastO = p.o; }
-  // AI 비용 누적: 곡선 첫날부터 (그 전날까지 날 합 + 그날은 그 시각까지 본 값)
-  const t0 = pts[0].t, d0 = kstDay(t0), days = Object.keys(day).filter(d => d >= d0).sort();
-  const snapA = sn.map(s => [s.t, kstDay(s.t), s.a || 0]);
-  const aiAt = t => {
-    const d = kstDay(t);
-    let sum = 0; for (const x of days) if (x < d) sum += day[x];
-    let a = 0; for (const [st, sd, v] of snapA) if (sd === d && st <= t) a = Math.max(a, v);
-    if (t >= now - 1 && d === kstDay(now)) a = Math.max(a, day[d] || 0);
-    return sum + a;
-  };
-  for (const p of pts) { p.pnl = Math.round(p.r + p.o); p.ai = Math.round(aiAt(p.t)); p.eq = base + p.pnl; p.net = base + p.pnl - p.ai; }
+  // AI 비용 누적: 곡선 첫날부터 (그 전날까지 날 합 + 그날은 그 시각까지 본 값) · 시간 순으로 한 번만 훑음
+  const d0 = kstDay(pts[0].t), days = Object.keys(day).filter(d => d >= d0).sort();
+  const snapA = sn.map(s => [s.t, kstDay(s.t), snapAi(s)]), dNow = kstDay(now);
+  let di = 0, sum = 0, si = 0, curD = '', curA = 0;
+  for (const p of pts) {
+    const d = kstDay(p.t);
+    while (di < days.length && days[di] < d) sum += day[days[di++]];
+    if (d !== curD) { curD = d; curA = 0; }
+    while (si < snapA.length && snapA[si][0] <= p.t) { const [, sd, v] = snapA[si++]; if (sd === d) curA = Math.max(curA, v); }
+    const a = p.t >= now - 1 && d === dNow ? Math.max(curA, day[d] || 0) : curA;
+    p.pnl = Math.round(p.r + p.o); p.ai = Math.round(sum + a); p.eq = base + p.pnl; p.net = base + p.pnl - p.ai;
+  }
   return pts.map(({ t, pnl, ai, eq, net, k, e }) => ({ t, pnl, ai, eq, net, k, ...(e ? { e } : {}) }));
 }
 // 범위 자르기: 시작 시각 바로 앞 값을 첫 점으로 이어 붙임
@@ -152,7 +155,7 @@ export function dayTrades(trades, mode, d) {
 // 회의 점수판 줄(TEAM) 중 최근 것: 같은 코인 60분 안은 한 번으로 · 산 것(그 뒤 2시간 안 실제로 삼) / 안 산 것
 //  지금 = (지금가 ÷ 회의 가격 − 1) − 왕복 비용 · 규칙대로 = 그때 추천 손절·목표·20분 점검·60분으로 판 값(xr, 비용 뺌)
 export const IFB = { hours: 24, clusterMin: 60, boughtMin: 120, max: 12, trailMin: 5, trailH: 12, trailMk: 40 };
-export function ifBoughtRows({ preds = [], trades = [], positions = [], priceOf = () => 0, trail = {}, now = Date.now(), cfgRt = 0, hours = IFB.hours } = {}) {
+export function ifBoughtRows({ preds = [], trades = [], positions = [], priceOf = () => 0, trail = {}, now = Date.now(), cfgRt = 0, hours = IFB.hours, cfg = {} } = {}) {
   const rows = preds.filter(p => p?.src === 'TEAM' && p.price > 0 && now - ms(p.at) <= hours * 3600e3 && ms(p.at) <= now).sort((a, b) => ms(a.at) - ms(b.at));
   const cl = [];
   for (const p of rows) {
@@ -177,16 +180,18 @@ export function ifBoughtRows({ preds = [], trades = [], positions = [], priceOf 
     const rule = Number.isFinite(p.xr) ? p.xr : null, ruleWait = p.xr === null && Number.isFinite(p.sp) && age < J.XR.maxAgeH * 3600e3;
     let real = null;
     if (buy?.done) real = buy.pct;
-    else if (buy?.pos && px > 0) real = +((px / buy.pos.entry - 1) * 100 - rt).toFixed(2); // 보유 중: 지금 팔면 (왕복 비용 뺌 · 지금 칸과 같은 셈)
+    else if (buy?.pos && px > 0) real = holdView(buy.pos, px, cfg, now).net; // 보유 중: 💼 보유 코인 카드와 같은 값 (실제 수수료만 뺌)
     const spark = sparkPts(trail[c.market], c.at, p.price, now, px);
     return { market: c.market, name: c.name, at: c.at, n: c.n, price: p.price, total: p.total, need: p.need, verdict: p.verdict, bought: !!buy, held: !!buy && !buy.done, real, nowPct, rule, ruleWait, rt, spark };
   }).sort((a, b) => b.at - a.at);
 }
 // 미니 선: 회의 가격 0% 에서 시작 · 저장한 5분 가격 · 지금 (% 값만)
+//  회의 뒤 첫 가격이 20분 넘게 비면(앱이 꺼졌거나 12시간 흔적 밖) 없는 움직임을 직선으로 그리지 않게 선을 안 그림
 export function sparkPts(trail, at, price, now, px) {
   const out = [[at, 0]];
   for (const [t, v] of trail || []) if (t > at && t <= now && v > 0) out.push([t, (v / price - 1) * 100]);
   if (px > 0) out.push([now, (px / price - 1) * 100]);
+  if (out.length < 2 || out[1][0] - at > 4 * IFB.trailMin * 60e3) return [];
   return out;
 }
 export function ifSummary(rows) {
@@ -197,10 +202,9 @@ export function ifSummary(rows) {
 // 가격 흔적: 최근 회의 코인만 5분마다 · 12시간 · 40코인까지 (새 요청 없이 이미 받은 시세에서)
 export function trailAdd(trail, markets, priceOf, now = Date.now()) {
   const out = {};
-  const live = new Set(markets);
   for (const [m, xs] of Object.entries(trail || {})) {
     const kept = (xs || []).filter(([t]) => now - t <= IFB.trailH * 3600e3);
-    if (kept.length && (live.has(m) || now - kept.at(-1)[0] <= IFB.trailH * 3600e3)) out[m] = kept;
+    if (kept.length) out[m] = kept;
   }
   for (const m of markets) {
     const px = priceOf(m); if (!(px > 0)) continue;
@@ -213,23 +217,28 @@ export function trailAdd(trail, markets, priceOf, now = Date.now()) {
 }
 
 // ── 📍 차트 매매 표시 ───────────────────────────────────────────
-// 회의 ●(같은 코인 60분 안은 한 번) · 매수 ▲(가격) · 매도 ▼(수익률) · 누르면 한 줄 이유
+// 회의 ●(같은 코인 60분 안은 한 번 · 🔮 와 같은 묶음) · 매수 ▲(가격) · 매도 ▼(수익률) · 누르면 한 줄 이유
+//  ● 색: 묶음 안에 매수 판정이 한 번이라도 있으면 초록 (🗜 압축 풀림 노란 점과 헷갈리지 않게) · 아니면 회색
 const barOf = (t, unit) => { const s = Math.floor((t + KST) / 1000); return s - s % (unit * 60); };
 const fmtP = v => (v >= 1000 ? Math.round(v).toLocaleString('ko-KR') : v >= 10 ? (+v).toFixed(2) : v >= 1 ? (+v).toFixed(3) : String(+(+v).toPrecision(4)));
 const VERD = { BUY: '매수', HOLD: '관망', AVOID: '회피', UP: '오름', DOWN: '내림', FLAT: '보합' };
 export function chartEvents({ trades = [], preds = [], held = [], market, unit = 5, from = 0, to = Infinity, colors = {} } = {}) {
-  const C = { up: '#ff5a6e', dn: '#5c9bff', buy: '#f2c744', meet: '#c0c6ea', meetBuy: '#f2c744', ...colors };
+  const C = { up: '#ff5a6e', dn: '#5c9bff', buy: '#ffd23f', meet: '#a9aec8', meetBuy: '#5ee07a', ...colors };
   const out = [], inR = s => s >= from && s <= to;
   // 회의 ●: TEAM 줄 · 같은 회의의 도현(ZEN)·승우(ACE) 판정을 같이
   const mine = preds.filter(p => p?.market === market && Number.isFinite(ms(p.at)));
   const team = mine.filter(p => p.src === 'TEAM').sort((a, b) => ms(a.at) - ms(b.at));
-  let lastT = -Infinity;
-  for (const p of team) {
-    const t = ms(p.at); if (t - lastT < IFB.clusterMin * 60e3) continue; lastT = t;
-    const s = barOf(t, unit); if (!inR(s)) continue;
+  const cl = [];
+  for (const p of team) { // 🔮 이때 샀다면과 같은 묶음: 앞 회의에서 60분 안이면 이어 붙임
+    const t = ms(p.at), c = cl.at(-1);
+    if (c && t - c.last <= IFB.clusterMin * 60e3) { c.last = t; c.all.push(p); } else cl.push({ at: t, last: t, all: [p] });
+  }
+  for (const c of cl) {
+    const s = barOf(c.at, unit); if (!inR(s)) continue;
+    const p = c.all.find(q => q.verdict === 'BUY') || c.all[0], t = ms(p.at); // 매수 판정이 있으면 그 회의 이유를 보여 줌
     const z = mine.find(q => q.src === 'ZEN' && q.at === p.at), a = mine.find(q => q.src === 'ACE' && q.at === p.at);
     const go = p.verdict === 'BUY';
-    const why = `● ${kstHM(t)} 회의 · 점수 ${sg(p.total, 1)} (기준 ${p.need ?? '—'}) → ${VERD[p.verdict] || p.verdict || '—'}${z ? ` · 도현 ${VERD[z.verdict] || z.verdict}${z.conf ? ' ' + z.conf : ''}` : ''}${a ? ` · 승우 ${VERD[a.verdict] || a.verdict}${a.conf ? ' ' + a.conf : ''}` : ''}${Number.isFinite(p.xr) ? ` · 규칙대로 팔았다면 ${sg(p.xr)}%` : ''}`;
+    const why = `● ${kstHM(t)} 회의 · 점수 ${sg(p.total, 1)} (기준 ${p.need ?? '—'}) → ${VERD[p.verdict] || p.verdict || '—'}${z ? ` · 도현 ${VERD[z.verdict] || z.verdict}${z.conf ? ' ' + z.conf : ''}` : ''}${a ? ` · 승우 ${VERD[a.verdict] || a.verdict}${a.conf ? ' ' + a.conf : ''}` : ''}${Number.isFinite(p.xr) ? ` · 규칙대로 팔았다면 ${sg(p.xr)}%` : ''}${c.all.length > 1 ? ` · 60분 안 회의 ${c.all.length}번` : ''}`;
     out.push({ m: { time: s, position: 'belowBar', color: go ? C.meetBuy : C.meet, shape: 'circle', size: 0.5, text: '' }, why, kind: 'meet' });
   }
   for (const p of held || []) {
@@ -246,8 +255,15 @@ export function chartEvents({ trades = [], preds = [], held = [], market, unit =
   }
   return out.sort((a, b) => a.m.time - b.m.time);
 }
-// 누른 봉 근처(±1봉)의 표시 이유
-export function eventsAt(evs, time, unit = 5) {
+// 누른 곳의 표시 이유: 화면 좌표를 알면 손가락 폭(가로 ±hitPx)에서 가장 가까운 봉의 표시 · 모르면 누른 봉 ±1봉
+export const HIT_PX = 16;
+export function eventsAt(evs, time, unit = 5, { x, xOf, hitPx = HIT_PX } = {}) {
+  if (Number.isFinite(x) && typeof xOf === 'function') {
+    let best = null, bd = Infinity;
+    for (const e of evs) { const ex = xOf(e.m.time); if (!Number.isFinite(ex)) continue; const d = Math.abs(ex - x); if (d < bd) { bd = d; best = e.m.time; } }
+    if (best != null && bd <= hitPx) return evs.filter(e => e.m.time === best);
+    if (best != null) return [];
+  }
   if (!Number.isFinite(time)) return [];
   const exact = evs.filter(e => e.m.time === time);
   if (exact.length) return exact;
@@ -291,6 +307,22 @@ export function holdView(p, px, cfg = {}, now = Date.now(), minutesLeft = null) 
     toStop: +((cur / p.stop - 1) * 100).toFixed(2), toTarget: p.target ? +((p.target / cur - 1) * 100).toFixed(2) : null,
     heldMin, limit, timeFrac: limit ? Math.min(1, heldMin / limit) : null, rule, ran: !!p.ran,
   };
+}
+
+// ── 시세가 새것인지 ─────────────────────────────────────────────
+// 보유 코인(그 모드) 시세를 모두 최근 2분 안에 받았을 때만 평가 손익을 믿음 (앱을 막 켜면 시세가 비어 산 가격으로 셈 → 곡선이 튐)
+export const PX_FRESH_MS = 120e3;
+export function pricesFresh(positions = [], mode, seen = {}, prices = {}, now = Date.now(), maxMs = PX_FRESH_MS) {
+  return (positions || []).filter(p => modeOf(p.mode || mode) === modeOf(mode)).every(p => prices[p.market] > 0 && now - (seen[p.market] || 0) <= maxMs);
+}
+// engine.prices 에 값이 들어온 시각을 따로 적음 (엔진 코드를 안 바꾸고 · 값은 그대로)
+export function watchPrices(engine, clock = Date.now) {
+  const seen = {};
+  if (!engine || !engine.prices || typeof Proxy !== 'function') return seen;
+  const raw = engine.prices;
+  for (const k of Object.keys(raw)) seen[k] = 0;
+  engine.prices = new Proxy(raw, { set(o, k, v) { o[k] = v; if (+v > 0) seen[k] = clock(); return true; } });
+  return seen;
 }
 
 // ── 그리기 (SVG · 화면용) ───────────────────────────────────────
@@ -347,6 +379,11 @@ export function setupDash({ engine, doc = globalThis.document, now0 = Date.now }
   const trade = $('tab-trade');
 
   const mode = () => modeOf(engine.cfg.mode);
+  const pxSeen = watchPrices(engine, now0);
+  const fresh = md => pricesFresh(engine.st.positions, md, pxSeen, engine.prices || {}, now0());
+  const setHtml = (el, html) => { if (el && el.__h !== html) { el.innerHTML = html; el.__h = html; } }; // 같으면 안 바꿈 (누르는 중인 버튼·읽기 초점이 안 날아감)
+  let cache = null; // 큰 카드 한 번 그릴 때 일지·비용을 한 번만 읽음
+  const data = () => cache || { trades: J.trades(), aicost: S.load('aicost', {}) };
   const pollPx = () => engine.polls?.at?.(-1)?.px || {};
   const priceOf = m => engine.prices?.[m] > 0 ? engine.prices[m] : pollPx()[m] > 0 ? pollPx()[m] : 0;
 
@@ -354,22 +391,26 @@ export function setupDash({ engine, doc = globalThis.document, now0 = Date.now }
   const drawEq = () => {
     const box = $('eqcard'); if (!box) return;
     const now = now0(), md = mode();
-    const pts = equitySeries({ trades: J.trades(), snaps: S.load(EQ.key, []), mode: md, cNow: engine.cumOf?.(md)?.pnl || 0, oNow: engine.openPnl?.(md) || 0, aicost: S.load('aicost', {}), now, base: engine.cfg.capitalKRW || 0 });
+    const { trades, aicost } = data(), cNow = engine.cumOf?.(md)?.pnl || 0, oRaw = engine.openPnl?.(md) || 0;
+    // 가상: 지금 가상 자산(오늘·누적 카드와 같은 값)에 끝을 맞춤 · 실전: 기준 금액 + 앱 손익
+    const dryEq = md === 'dry' && Number.isFinite(engine.appEquity?.()) ? engine.appEquity() : null;
+    const base = dryEq != null ? dryEq - cNow - oRaw : engine.cfg.capitalKRW || 0;
+    const pts = equitySeries({ trades, snaps: S.load(EQ.key, []), mode: md, cNow, oNow: fresh(md) ? oRaw : null, aicost, now, base });
     const r = sliceRange(pts, st.range, now), s = rangeSummary(r);
     const acct = md === 'live' ? engine.acctFresh?.() : null;
-    const head = `${md === 'dry' ? '가상 ' : ''}앱 몫 자산 <b>${won(pts.at(-1)?.eq)}원</b>${s?.pct != null ? ` <span class="${cls(s.pct)}">${sg(s.pct)}%</span>` : ''}${acct?.total ? `<br><small class="muted">빗썸 계좌 전체 ${won(acct.total)}원</small>` : ''}`;
-    box.innerHTML = `<div class="seg eqseg">${RANGES.map(([k, t]) => `<button type="button" data-rg="${k}" class="${k === st.range ? 'on' : ''}">${t}</button>`).join('')}</div>`
+    const head = `${md === 'dry' ? '가상 ' : ''}앱 몫 자산 <b>${won(dryEq ?? pts.at(-1)?.eq)}원</b>${s?.pct != null ? ` <span class="${cls(s.pct)}">${sg(s.pct)}%</span>` : ''}${acct?.total ? `<br><small class="muted">빗썸 계좌 전체 ${won(acct.total)}원</small>` : ''}`;
+    setHtml(box, `<div class="seg eqseg">${RANGES.map(([k, t]) => `<button type="button" data-rg="${k}" class="${k === st.range ? 'on' : ''}">${t}</button>`).join('')}</div>`
       + `<p class="eqhead">${head}</p>`
       + equitySvg(r)
-      + (s ? `<div class="grid3 eqnums"><div><span>기간 손익</span><b class="${cls(s.pnl)}">${sgWon(s.pnl)}</b></div><div><span>AI 뺀 순수익</span><b class="${cls(s.net)}">${sgWon(s.net)}</b></div><div><span>최대 낙폭</span><b class="${s.dd.krw ? 'dn' : ''}">${s.dd.krw ? '−' + won(s.dd.krw) : '0'}</b><span>${s.dd.krw ? `−${s.dd.pct}%` : '없음'}</span></div></div>` : '')
-      + `<p class="note"><i class="lg eq"></i>자산(실현+평가) <i class="lg net"></i>AI 비용 뺀 순수익 <i class="lg ddz"></i>최대 낙폭 구간. 수수료 포함 · 기준 ${won(engine.cfg.capitalKRW)}원 + 앱 손익이라 입출금엔 안 흔들려요.</p>`;
+      + (s ? `<div class="grid3 eqnums"><div><span>기간 손익</span><b class="${cls(s.pnl)}">${sgWon(s.pnl)}원</b></div><div><span>AI 뺀 순수익</span><b class="${cls(s.net)}">${sgWon(s.net)}원</b></div><div><span>최대 낙폭</span><b class="${s.dd.krw ? 'dn' : ''}">${s.dd.krw ? '−' + won(s.dd.krw) : '0'}원</b><span>${s.dd.krw ? `−${s.dd.pct}%` : '없음'}</span></div></div>` : '')
+      + `<p class="note"><i class="lg eq"></i>자산(실현+평가) <i class="lg net"></i>AI 비용 뺀 순수익 <i class="lg ddz"></i>최대 낙폭 구간. 수수료 포함 · ${dryEq != null ? '끝은 지금 가상 자산에 맞춤' : `기준 ${won(engine.cfg.capitalKRW)}원 + 앱 손익이라 입출금엔 안 흔들려요`}.</p>`);
   };
   // 📅 손익 달력
   const drawCal = () => {
     const box = $('calcard'); if (!box) return;
     const now = now0(), md = mode();
     if (!st.ym) st.ym = kstDay(now).slice(0, 7);
-    const trades = J.trades(), aic = S.load('aicost', {}), c = monthCells(trades, md, st.ym, aic), td = kstDay(now);
+    const { trades, aicost: aic } = data(), c = monthCells(trades, md, st.ym, aic), td = kstDay(now);
     const cells = [...Array(c.lead).fill('<div class="cd e"></div>'), ...c.days.map(x => `<button type="button" class="cd ${x.n ? (x.pnl > 0 ? 'u' : x.pnl < 0 ? 'd' : 'z') + x.lv : ''}${x.d === td ? ' td' : ''}${x.d === st.day ? ' sel' : ''}" data-d="${x.d}"><b>${x.day}</b>${x.n ? `<small>${x.pnl >= 0 ? '+' : '−'}${Math.abs(x.pnl) >= 1e4 ? Math.round(Math.abs(x.pnl) / 1e3) / 10 + '만' : won(Math.abs(x.pnl))}</small><i>${x.n}건</i>` : ''}</button>`)];
     let list = '';
     if (st.day && st.day.slice(0, 7) === st.ym) {
@@ -377,22 +418,23 @@ export function setupDash({ engine, doc = globalThis.document, now0 = Date.now }
       list = `<div class="calday"><p><b>${st.day.slice(5).replace('-', '/')}</b> · ${ts.length}건 · <b class="${cls(dc?.pnl)}">${sgWon(dc?.pnl || 0)}원</b>${dc?.ai ? ` · AI ${won(dc.ai)}원 · 순 <b class="${cls(dc.pnl - dc.ai)}">${sgWon(dc.pnl - dc.ai)}원</b>` : ''}</p>`
         + (ts.map(t => `<div class="row"><span>${t.hm} ${esc(t.name)} <small class="muted">${esc(t.why)}${t.via ? ' · ' + esc(t.via) : ''}${t.hold != null ? ` · ${t.hold}분` : ''}</small></span><b class="${cls(t.pct)}">${sg(t.pct)}%</b></div>`).join('') || '<p class="empty">이날 거래 없음</p>') + '</div>';
     }
-    box.innerHTML = `<div class="calnav"><button type="button" data-mv="-1" aria-label="지난달">◀</button><b>${st.ym.replace('-', '년 ')}월</b><button type="button" data-mv="1" aria-label="다음 달">▶</button></div>`
+    setHtml(box, `<div class="calnav"><button type="button" data-mv="-1" aria-label="지난달">◀</button><b>${st.ym.replace('-', '년 ')}월</b><button type="button" data-mv="1" aria-label="다음 달">▶</button></div>`
       + `<p class="calsum">${c.n}건 · <b class="${cls(c.total)}">${sgWon(c.total)}원</b> · 번 날 ${c.up} · 잃은 날 ${c.dn}${c.ai ? ` · AI ${won(c.ai)}원` : ''}</p>`
       + `<div class="calgrid">${['일', '월', '화', '수', '목', '금', '토'].map(d => `<div class="wd">${d}</div>`).join('')}${cells.join('')}</div>`
-      + (list || '<p class="note">날짜를 누르면 그날 거래가 나와요. 빨강 = 번 날 · 파랑 = 잃은 날 (진할수록 큼 · 수수료 포함).</p>');
+      + (list || '<p class="note">날짜를 누르면 그날 거래가 나와요. 빨강 = 번 날 · 파랑 = 잃은 날 (진할수록 큼 · 수수료 포함).</p>'));
   };
   // 🔮 이때 샀다면
   const drawIf = () => {
     const box = $('ifcard'); if (!box) return;
     const now = now0(), md = mode();
-    const rows = ifBoughtRows({ preds: J.preds(), trades: J.trades().filter(t => modeOf(t.mode) === md), positions: engine.st.positions || [], priceOf, trail: S.load('iftrail', {}), now, cfgRt: roundTripPct(engine.cfg) });
+    const rows = ifBoughtRows({ preds: J.preds(), trades: data().trades.filter(t => modeOf(t.mode) === md), positions: (engine.st.positions || []).filter(p => modeOf(p.mode || engine.cfg.mode) === md), priceOf, trail: S.load('iftrail', {}), now, cfgRt: roundTripPct(engine.cfg), cfg: engine.cfg });
     const yes = rows.filter(r => r.bought), no = rows.filter(r => !r.bought), list = st.ifTab === 'yes' ? yes : no, s = ifSummary(list);
     const cell = (v, wait) => (Number.isFinite(v) ? `<b class="${cls(v)}">${sg(v)}%</b>` : `<b class="muted">${wait ? '채점 중' : '—'}</b>`);
-    box.innerHTML = `<div class="seg"><button type="button" data-if="yes" class="${st.ifTab === 'yes' ? 'on' : ''}">산 것 ${yes.length}</button><button type="button" data-if="no" class="${st.ifTab === 'no' ? 'on' : ''}">안 산 것 ${no.length}</button></div>`
-      + (s.n ? `<p class="ifsum">평균: 지금 샀다면 ${cell(s.now)} <small>(${s.nNow}개)</small> · 규칙대로 ${cell(s.rule)} <small>(${s.nRule}개)</small></p>` : '')
+    setHtml(box, `<div class="seg"><button type="button" data-if="yes" class="${st.ifTab === 'yes' ? 'on' : ''}">산 것 ${yes.length}</button><button type="button" data-if="no" class="${st.ifTab === 'no' ? 'on' : ''}">안 산 것 ${no.length}</button></div>`
+      + (s.n ? `<p class="ifsum">평균 · 그때 샀다면 지금 ${cell(s.now)} · 규칙대로 ${cell(s.rule)} <small>(${s.nNow}·${s.nRule}개)</small></p>` : '')
       + (list.slice(0, IFB.max).map(r => `<div class="ifrow"><div class="ifn"><b>${esc(r.name)}</b><small>${kstHM(r.at)} · ${sg(r.total, 1)}점/${r.need ?? '—'}${r.n > 1 ? ` · 회의 ${r.n}번` : ''}</small></div>${sparkSvg(r.spark)}<div class="ifv"><span>지금 ${cell(r.nowPct)}</span><span>규칙 ${cell(r.rule, r.ruleWait)}</span>${r.bought ? `<span>실제 ${cell(r.real)}${r.held ? '<small>보유</small>' : ''}</span>` : ''}</div></div>`).join('') || `<p class="empty">최근 ${IFB.hours}시간 ${st.ifTab === 'yes' ? '산' : '안 산'} 회의 후보가 없어요.</p>`)
-      + `<p class="note">그때 회의 가격에 샀다면 지금 몇 %인지(왕복 비용 뺌)와, 그때 정한 손절·목표·20분 점검·60분 규칙대로 팔았다면 몇 %였는지(비용 뺌, 65분 뒤 채점)예요. 같은 코인 60분 안 회의는 한 번으로 셉니다. 보여 주기만 해요.</p>`;
+      + (list.length > IFB.max ? `<p class="muted">최근 ${IFB.max}개만 보여요 (평균은 ${list.length}개 전부).</p>` : '')
+      + `<p class="note">그때 회의 가격에 샀다면 지금 몇 %인지(왕복 비용 뺌)와, 그때 정한 손절·목표·20분 점검·60분 규칙대로 팔았다면 몇 %였는지(비용 뺌, 65분 뒤 채점)예요. 산 것의 '실제'는 판 결과, 들고 있으면 💼 보유 코인 카드와 같은 값이에요. 같은 코인 60분 안 회의는 한 번으로 셉니다. 보여 주기만 해요.</p>`);
   };
   // 💼 보유 코인 카드 (매초 · 가벼움)
   let holdSig = '';
@@ -405,7 +447,7 @@ export function setupDash({ engine, doc = globalThis.document, now0 = Date.now }
       const v = holdView(p, priceOf(p.market), engine.cfg, now, left);
       const pc = x => (x * 100).toFixed(1) + '%';
       return `<div class="px hold"><div class="hh"><b>${esc(v.name)}</b><span class="hp ${cls(v.net)}">${sg(v.net)}%</span></div>`
-        + `<div class="hs"><span>${fmtP(v.cur)}원 · <b class="${cls(v.krw)}">${sgWon(v.krw)}원</b></span><span class="muted">가격 ${sg(v.pct)}% · 수수료 뺀 값</span></div>`
+        + `<div class="hs"><span>${fmtP(v.cur)}원 · <b class="${cls(v.krw)}">${sgWon(v.krw)}원</b></span><span class="muted">수수료 전 ${sg(v.pct)}%</span></div>`
         + `<div class="hbar" role="img" aria-label="손절과 목표 사이 지금 가격"><i class="fill ${v.cur >= v.entry ? 'u' : 'd'}" style="left:${pc(Math.min(v.entryAt, v.at))};width:${pc(Math.abs(v.at - v.entryAt))}"></i><i class="mk en" style="left:${pc(v.entryAt)}"></i><i class="mk now" style="left:${pc(v.at)}"></i></div>`
         + `<div class="hl"><span class="dn">손절 ${fmtP(v.stop)} <small>(${sg(-v.toStop)}%)</small></span><span class="up">목표 ${v.target ? fmtP(v.target) : '—'} <small>${v.toTarget != null ? `(${sg(v.toTarget)}%)` : ''}</small></span></div>`
         + `<div class="ht"><span>⏱ ${v.heldMin}분${v.limit ? ` / ${v.limit}분` : ''}</span>${v.limit ? `<div class="tbar"><i style="width:${pc(v.timeFrac)}"></i></div>` : ''}</div>`
@@ -427,12 +469,16 @@ export function setupDash({ engine, doc = globalThis.document, now0 = Date.now }
     try { drawHold(); } catch { /* 화면 보조 */ }
     // 💾 자산 기록 (1분마다 확인 · 15분·거래 때 저장)
     if (now - snapAt >= 60e3) {
-      snapAt = now;
       try {
         const md = mode(), acct = md === 'live' ? engine.acctFresh?.() : null;
-        const cur = { m: md, c: Math.round(engine.cumOf?.(md)?.pnl || 0), o: Math.round(engine.openPnl?.(md) || 0), a: Math.round(engine.st.day?.aiKRW || 0), ...(acct?.total ? { e: Math.round(acct.total) } : {}) };
-        const next = addSnap(S.load(EQ.key, []), cur, now); if (next) S.save(EQ.key, next);
-      } catch { /* 기록 보조 */ }
+        // 보유 코인 시세가 2분 안에 안 들어왔으면(앱을 막 켰거나 엔진이 멈춤) 저장 안 함 → 다음 확인 때 다시
+        if (fresh(md)) {
+          snapAt = now;
+          const dd = engine.st.day?.date || '', today = kstDay(now); // 엔진이 멈춘 채 자정을 넘기면 어제 AI 비용이 남아 있음 → 0
+          const cur = { m: md, c: Math.round(engine.cumOf?.(md)?.pnl || 0), o: Math.round(engine.openPnl?.(md) || 0), a: dd === today ? Math.round(engine.st.day?.aiKRW || 0) : 0, d: today, ...(acct?.total ? { e: Math.round(acct.total) } : {}) };
+          const next = addSnap(S.load(EQ.key, []), cur, now); if (next) S.save(EQ.key, next);
+        }
+      } catch { snapAt = now; /* 기록 보조 */ }
     }
     // 🔮 가격 흔적: 최근 회의 코인 (5분마다 · 이미 받은 시세만)
     if (now - trailAt >= IFB.trailMin * 60e3) {
@@ -445,7 +491,9 @@ export function setupDash({ engine, doc = globalThis.document, now0 = Date.now }
     // 트레이딩 탭이 보일 때만 큰 카드 (5초마다)
     if (trade?.classList.contains('on') && now - slowAt >= 5e3) {
       slowAt = now;
+      try { cache = { trades: J.trades(), aicost: S.load('aicost', {}) }; } catch { cache = null; }
       for (const f of [drawEq, drawCal, drawIf]) { try { f(); } catch (e) { /* 하나가 망가져도 나머지는 */ } }
+      cache = null;
     }
   };
   return { tick, drawEq, drawCal, drawIf, drawHold, state: st };

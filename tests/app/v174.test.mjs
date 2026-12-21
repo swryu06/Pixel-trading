@@ -115,15 +115,16 @@ test('🔮 이때 샀다면: 같은 코인 60분 안은 한 번 · 산 것/안 �
     P(9, 0, 'KRW-DOGE', 1, { at: iso('2026-12-18', 9) }), // 24시간 넘음
   ];
   const trades = [{ market: 'KRW-ETH', opened: iso('2026-12-20', 11, 20), at: iso('2026-12-20', 11, 45), pct: 0.9, holdMin: 25 }];
-  const positions = [{ market: 'KRW-BTC', openedAt: T('2026-12-20', 12, 3), entry: 106 }];
+  const positions = [{ market: 'KRW-BTC', openedAt: T('2026-12-20', 12, 3), entry: 106, qty: 1, cost: 106, stop: 100 }];
   const px = { 'KRW-BTC': 110, 'KRW-XRP': 49, 'KRW-ETH': 198 };
-  const trail = { 'KRW-BTC': [[T('2026-12-20', 9, 55), 99], [T('2026-12-20', 10, 30), 102], [T('2026-12-20', 13), 108]] };
+  const trail = { 'KRW-BTC': [[T('2026-12-20', 9, 55), 99], [T('2026-12-20', 10, 15), 102], [T('2026-12-20', 13), 108]] };
   const rows = D.ifBoughtRows({ preds, trades, positions, priceOf: m => px[m] || 0, trail, now, cfgRt: 0.3 });
   assert.deepEqual(rows.map(r => r.market + '@' + D.kstHM(r.at)), ['KRW-XRP@14:40', 'KRW-BTC@12:00', 'KRW-ETH@11:00', 'KRW-BTC@10:00']);
   const [xrp, btc2, eth, btc1] = rows;
   assert.equal(btc1.n, 2); assert.equal(btc1.rule, 0.8); assert.equal(btc1.nowPct, 9.8); // 110/100 −1 = 10% − 0.2
   assert.equal(btc1.bought, false); // 12:03 매수는 바로 앞 12:00 묶음 것 (앞 묶음이 가져가지 않음)
-  assert.equal(btc2.bought, true); assert.equal(btc2.held, true); assert.equal(btc2.real, +((110 / 106 - 1) * 100 - 0.2).toFixed(2));
+  assert.equal(btc2.bought, true); assert.equal(btc2.held, true); assert.equal(btc2.real, D.holdView(positions[0], 110, {}, now).net); // 💼 보유 카드와 같은 값 (실제 수수료만)
+  assert.equal(btc2.real, +((110 * (1 - 0.0004) - 106) / 106 * 100).toFixed(2));
   assert.equal(eth.bought, true); assert.equal(eth.real, 0.9); assert.equal(eth.held, false);
   assert.equal(xrp.rule, null); assert.equal(xrp.ruleWait, true); assert.equal(xrp.nowPct, -2.2);
   // 미니 선: 회의 0% → 회의 뒤 흔적 → 지금
@@ -132,7 +133,7 @@ test('🔮 이때 샀다면: 같은 코인 60분 안은 한 번 · 산 것/안 �
   assert.equal(s.n, 2); assert.equal(s.nRule, 1);
   // 가격 없는 코인: 지금 —
   const r2 = D.ifBoughtRows({ preds, trades: [], positions: [], priceOf: () => 0, now });
-  assert.equal(r2[0].nowPct, null); assert.ok(r2.every(r => r.spark.length === 1));
+  assert.equal(r2[0].nowPct, null); assert.ok(r2.every(r => r.spark.length === 0)); // 회의 뒤 시세가 없으면 선 안 그림
   for (const r of rows) assert.ok(!bad.test(JSON.stringify(r)), JSON.stringify(r));
 });
 test('🔮 가격 흔적: 5분마다 · 12시간 · 40코인 · 가격 없는 코인은 안 넣음', () => {

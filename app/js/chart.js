@@ -138,7 +138,7 @@ export class ChartView {
     this.bLo = this.chart.addSeries(L.LineSeries, { ...box, color: '#5ad1ff66', lineStyle: L.LineStyle.Dashed });
     // 📍 v174: 표시(●▲▼)를 누르면 그 봉의 이유 한 줄 (차트 아래)
     if (!this.whyEl && this.info?.after && globalThis.document) { this.whyEl = document.createElement('div'); this.whyEl.className = 'chwhy hide'; this.whyEl.id = 'ch-why'; this.info.after(this.whyEl); }
-    this.chart.subscribeClick?.(p => this.showWhy(p?.time));
+    this.chart.subscribeClick?.(p => this.showWhy(p?.time, p?.point?.x)); // 손가락 폭(±16px) 안 가장 가까운 표시
     this.chart.subscribeCrosshairMove(p => {
       const i = p?.time != null ? this.cs.findIndex(c => kstSec(c.t) === p.time) : -1;
       this.showInfo(i >= 0 ? this.cs[i] : this.cs[this.cs.length - 1]);
@@ -176,7 +176,7 @@ export class ChartView {
     this.lines = L3.map(([price, color, title]) => this.candles.createPriceLine({ price, color, title, lineWidth: 1, lineStyle: this.L.LineStyle.Dashed, axisLabelVisible: true }));
     if (this.markers) {
       const t0 = kstSec(cs[0].t), t1 = kstSec(last.t);
-      if (extra.preds) { this.evs = chartEvents({ trades: extra.trades || [], preds: extra.preds, held: pos ? [pos] : [], market, unit, from: t0, to: t1, colors: { up: this.up, dn: this.dn } }); this.tmarks = this.evs.map(e => e.m); } // 📍 v174
+      if (extra.preds) { this.evs = chartEvents({ trades: extra.trades || [], preds: extra.preds, held: pos ? [pos] : [], market, unit, from: t0, to: t1, colors: { up: this.up, dn: this.dn, meetBuy: css('--ok') || '#5ee07a' } }); this.tmarks = this.evs.map(e => e.m); } // 📍 v174
       else { this.evs = []; this.tmarks = tradeMarks(extra.trades, market, unit, t0, t1, css('--ok') || '#5ee07a', this.up, pos ? [pos] : []); }
     }
     if (!same) this.showWhy(null);
@@ -214,10 +214,11 @@ export class ChartView {
     }
     if (this.sqz) { this.sqZone.setData(d.zone); this.sqz.setData(d.sq); }
   }
-  // 📍 누른 봉(±1봉)의 표시 이유 · 표시 없는 곳을 누르면 닫음
-  showWhy(time) {
+  // 📍 누른 곳 근처(가로 ±16px · 좌표가 없으면 ±1봉) 표시 이유 · 표시 없는 곳을 누르면 닫음
+  showWhy(time, x) {
     if (!this.whyEl) return;
-    const hit = time == null ? [] : eventsAt(this.evs || [], time, this.unit);
+    const ts = this.chart?.timeScale?.(), xOf = ts?.timeToCoordinate ? t => ts.timeToCoordinate(t) : null;
+    const hit = time == null && !Number.isFinite(x) ? [] : eventsAt(this.evs || [], time, this.unit, { x, xOf });
     this.whyEl.classList.toggle('hide', !hit.length);
     this.whyEl.textContent = '';
     for (const e of hit) { const d = document.createElement('div'); d.className = 'cw ' + e.kind; d.textContent = e.why; this.whyEl.appendChild(d); }
