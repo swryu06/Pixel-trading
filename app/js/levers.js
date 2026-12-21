@@ -28,6 +28,7 @@ import { aceStats, ACE_CODE } from './acecode.js';
 import { LEARN_KEY, CALIB_KEY } from './scorelearn.js';
 import { PROT_LABEL } from './journal.js';
 import { PROTG } from './protgate.js';
+import { evState, evMode, EV } from './evgate.js'; // 🎯 v179
 
 const fin = Number.isFinite;
 const rnd = (v, d) => (+(+v).toFixed(d)) || 0;
@@ -90,6 +91,9 @@ export const LEVERS = [
   { key: 'protRel', ko: '🛡 보호 장치 자동 풀기', who: 'GUARD', kind: 'buy-more', fam: true, m: PROTG.m, eff: '막았을 때 샀다면이 확실히 + 인 보호 규칙을 풂 (막던 매수가 다시 생김)',
     read: (cfg, now) => { const md = cfg?.mode === 'live' || cfg?.mode === 'hand' ? cfg.mode : 'dry', st = (load('protOff', {}) || {})[md] || {}, ks = Object.keys(PROT_LABEL), on = ks.filter(k => st[k]?.off === true), k = on[0] || ks.slice().sort((a, b) => near(ev(st[b]?.chk, PROTG.minDays, PROTG.minN)) - near(ev(st[a]?.chk, PROTG.minDays, PROTG.minN)))[0], s = st[k] || {};
       return { mode: cfg?.protectAuto === false || cfg?.protect === false ? 'off' : 'auto', on: on.length > 0, was: ks.some(x => !st[x]?.off && st[x]?.from), ev: ev(s.chk, PROTG.minDays, PROTG.minN), at: on.length ? s.at : null, look: s.chk?.day, sub: `${PROT_LABEL[k]}${on.length > 1 ? ` 외 ${on.length - 1}개` : ''}` }; } },
+  { key: 'evGate', ko: '🎯 기대 수익 관문', who: 'ZEN', kind: 'buy-more', fam: true, m: EV.thrs.length, eff: '기대 수익 ≥ 문턱이면 기준 아래 후보도 회의에 (기대 − 는 보류 · 처음 5일 ×0.5)',
+    read: cfg => { const g = evState().g || {}, l = g.look || {}, on = g.open === true;
+      return { mode: evMode(cfg), on, was: !on && !!g.cut, pOk: on && g.full === true && probPassed(l.pB, l.pM), ev: ev({ B: l.D, n: l.n, m: l.m, t: l.t, crit: l.crit }, EV.minDays, EV.minN), at: on ? g.at : null, look: l.day, sub: `${fin(l.th) ? `문턱 ${l.th}%` : '문턱 없음'}${on && !g.full ? ' · 시험 기간' : ''}${!on && g.up ? ` · ${g.up}/${EV.looks}번 연속` : ''}` }; } },
   // ── 덜 사게 하는 장치 (기준 그대로) ──
   { key: 'brake', ko: '🛑 통과 구간 브레이크', who: 'VIBE', kind: 'buy-less', fam: false, eff: '손해난 분위기의 기준 점수를 올림',
     read: cfg => { const br = barState().br || {}, on = REGS.find(g => br[g]?.b > 0), g = on || REGS.slice().sort((a, b) => near(ev(br[b]?.chk, BAR.minDays, BAR.minN, -1)) - near(ev(br[a]?.chk, BAR.minDays, BAR.minN, -1)))[0], s = br[g] || {};
