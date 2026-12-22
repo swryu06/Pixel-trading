@@ -22,6 +22,8 @@ export const RT = Object.freeze({
   slowX: 3,                   // 실시간이 신선하면 조회 간격 ×3
   barMs: 300e3, kstMs: 9 * 3600e3, barGraceMs: 1500, // 한국 시각 5분봉 · 경계 1.5초 뒤까지 늦은 체결 기다림
   checkMs: 1000,              // 감시 시계
+  jumpPct: 15,                // 마지막 가격보다 15% 넘게 튄 체결은 다음 체결·조회가 확인할 때까지 안 씀 (엔진 rtSane)
+  skewK: 0.2,                 // 폰 시계 − 거래소 시각 평균 (봉 마감 시각을 거래소 시각으로 맞춤)
 });
 const TD = typeof TextDecoder === 'function' ? new TextDecoder('utf-8') : null;
 
@@ -92,7 +94,7 @@ export class LiveBars {
   }
   close(m) { const b = this.cur[m]; if (!b) return null; delete this.cur[m]; this.done[m] = b.k; return b; }
   flush(now) { const out = []; for (const m of Object.keys(this.cur)) if (now >= barStart(this.cur[m].k + 1) + RT.barGraceMs) out.push(this.close(m)); return out; }
-  drop(m) { delete this.cur[m]; }
+  drop(m) { delete this.cur[m]; delete this.done[m]; }
 }
 
 export class Realtime {
@@ -102,7 +104,7 @@ export class Realtime {
     this.tries = 0; this.retryAt = 0; this.offUntil = 0; this.fails = []; this.epoch = 0;
     this.lastMsg = 0; this.lastPing = 0; this.openAt = 0; this.upAt = 0; this.last = {}; this.bars = new LiveBars();
     this.stats = { upMs: 0, drops: 0, lat: 0, latN: 0, ticks: 0, errs: 0, offs: 0, since: 0 };
-    this.useTimers = timers; this.iv = null; this.why = '';
+    this.useTimers = timers; this.iv = null; this.why = ''; this.skew = null;
   }
   get ok() { return typeof this.WS === 'function'; }
   // 켜기 · 끄기
@@ -121,6 +123,7 @@ export class Realtime {
       return true;
     } catch (e) { this.fail(`구독 목록 오류: ${e?.message || e}`, now); return false; }
   }
+  exNow(now = this.now()) { return now - (Number.isFinite(this.skew) ? this.skew : 0); }
   fresh(m, now = this.now()) { return !!this.open && now - (this.last[m] || 0) <= RT.freshMs; }
   healthy(now = this.now()) { return !!this.open && !!this.got && now - this.lastMsg <= RT.freshMs; }
   // 연결
@@ -189,13 +192,18 @@ export class Realtime {
       if (x.kind === 'error') { this.why = `빗썸 오류 답: ${x.msg}`.slice(0, 60); try { this.onError(`⚡ 실시간 시세: ${this.why}`); } catch { /* 기록만 */ } return null; } // 실패로는 안 셈 (PING 답 모양이 달라도 꺼지지 않게 · 시세가 안 오면 20초 낡음이 다시 붙임)
       if (x.kind !== 'tick') return null;
       this.tries = 0;
-      this.last[x.market] = now; this.stats.ticks++;
+      this.stats.ticks++;
       const ts = x.ts && Math.abs(now - x.ts) <= 60e3 ? x.ts : now; // 시계가 크게 다르면 받은 시각
+      if (x.ts && Math.abs(now - x.ts) <= 60e3) { this.skew = this.skew == null ? now - x.ts : this.skew + RT.skewK * (now - x.ts - this.skew); } // 🔧 v197 검사: 폰 시계 차이 (지연 포함)
       if (x.ts && now >= x.ts && now - x.ts <= 60e3) { this.stats.lat += now - x.ts; this.stats.latN++; }
+      const tick = { market: x.market, price: x.price, ts, at: now, src: 'ws' };
+      // 🔧 v197 검사: 엔진이 먼저 봄 → 튄 체결(false)은 가격·신선함·5분봉 어디에도 안 씀
+      let ok;
+      try { ok = this.onTick(tick); } catch (e) { this.fail(`시세 처리 오류: ${e?.message || e}`, now); }
+      if (ok === false) return null;
+      this.last[x.market] = now;
       const closed = this.bars.push(x.market, x.price, ts, ep);
       if (closed) this.emitBar(closed, now);
-      const tick = { market: x.market, price: x.price, ts, at: now, src: 'ws' };
-      try { this.onTick(tick); } catch (e) { this.fail(`시세 처리 오류: ${e?.message || e}`, now); }
       return tick;
     });
   }
@@ -215,13 +223,13 @@ export class Realtime {
         for (const m of Object.keys(this.last)) if (!this.codes.includes(m)) { delete this.last[m]; this.bars.drop(m); }
         if (!this.codes.length) { if (this.open) { this.stats.upMs += Math.max(0, now - this.upAt); } this.drop(); this.retryAt = 0; }
         else if (this.open) { this.send(subMsg(this.codes)); this.subd = this.codes.slice(); }
-        else if (!this.ws) this.connect(now);
+        else if (!this.ws && !this.retryAt) this.connect(now); // 🔧 v197 검사: 다시 연결 기다림 중이면 그 시각을 지킴
       }
       if (!this.ws && this.retryAt && now >= this.retryAt) this.connect(now);
       if (this.ws && !this.open && now - this.openAt > RT.connectMs) { this.lost('연결 시간 초과', now); return 'timeout'; }
       if (this.open && now - this.lastMsg > RT.staleMs) { this.lost(`${Math.round(RT.staleMs / 1e3)}초 동안 메시지 없음`, now); return 'stale'; }
       if (this.open && now - this.lastPing >= RT.pingMs) { this.lastPing = now; this.send('PING'); }
-      for (const b of this.bars.flush(now)) this.emitBar(b, now);
+      for (const b of this.bars.flush(this.exNow(now))) this.emitBar(b, now); // 🔧 v197 검사: 봉 마감은 거래소 시각으로 (폰 시계가 빨라도 일찍 닫지 않음)
       return this.open ? 'open' : this.ws ? 'connecting' : 'wait';
     });
   }

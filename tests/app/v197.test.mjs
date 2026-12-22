@@ -296,3 +296,107 @@ test('📦 v197: SW pt-v197 + realtime.js · ⚙ realtimeWs (켬 기본 · 화�
   assert.match(read('app/js/settingsui.js'), /realtimeWs: \['rules', '⚡ 실시간 시세'/);
   const md = read('app/README.md'); assert.match(md, /## ⚡ v197 실시간 시세/); assert.match(md, /서비스 워커 `pt-v197`/);
 });
+
+// ── 🔧 v197 검사 뒤 손봄 ─────────────────────────────────────────
+test('🔧 튄 체결: 마지막 가격보다 15% 넘게 벗어나면 바로 안 팖 (비상선도) · 다음 체결이나 조회가 확인하면 그때 · 5분봉·신선함에도 안 씀', async () => {
+  S.save('journal', []); S.save('rtStats', {});
+  const { e } = await engine(1000, { fakeDropStop: 'on' });
+  const p = pos0('o', 'KRW-O', { stop: 950, initStop: 950, fd: { s0: 950, hard: 930 } }); e.st.positions = [p];
+  e.pxRest('KRW-O', 1000);
+  assert.equal(e.onRtTick({ market: 'KRW-O', price: 10, at: Date.now() }), false);
+  await wait(); assert.equal(e.st.positions.length, 1, '튄 체결 한 건으로는 안 팖'); assert.equal(e.prices['KRW-O'], 1000); assert.equal(e.pxAt['KRW-O'].src, 'rest');
+  e.liveAt = {}; assert.equal(e.onRtTick({ market: 'KRW-O', price: 11, at: Date.now() }), true, '다음 체결이 근처 → 확인');
+  await wait(); assert.equal(e.st.positions.length, 0); assert.equal(J.trades().length, 1);
+  // 조회가 확인: 튄 체결 뒤 조회 값이 들어오면(실시간이 더 새 것처럼 보여도) 조회 값을 씀
+  const q = pos0('o2', 'KRW-O2', { stop: 950, initStop: 950 }); e.st.positions = [q];
+  e.onRtTick({ market: 'KRW-O2', price: 1000, at: Date.now() - 100 }); await wait();
+  assert.equal(e.onRtTick({ market: 'KRW-O2', price: 1300, at: Date.now() }), false);
+  e.pxRest('KRW-O2', 1290, Date.now() - 50); assert.equal(e.prices['KRW-O2'], 1290); assert.equal(e.rtOdd['KRW-O2'], undefined);
+  assert.equal(e.rtSane('KRW-O2', 1300, Date.now()), true, '조회 근처면 그대로');
+  // 오래된(60초 넘은) 기준이면 그대로 씀 · 15% 안 움직임은 그대로
+  e.pxAt['KRW-O2'].at = Date.now() - 61e3; assert.equal(e.rtSane('KRW-O2', 500, Date.now()), true);
+  e.prices.X = 100; e.pxAt.X = { src: 'ws', at: Date.now() }; assert.equal(e.rtSane('X', 114, Date.now()), true); assert.equal(e.rtSane('X', 80, Date.now()), false);
+  // Realtime: 엔진이 false 면 신선함·5분봉에 안 씀
+  const x = rt({ onTick: t => t.price < 50 ? false : undefined }); x.r.start(); x.r.want(['KRW-A']); x.made[0].onopen();
+  assert.equal(x.r.handle('{"code":"KRW-A","trade_price":5}', x.now()), null); assert.equal(x.r.fresh('KRW-A'), false); assert.equal(x.r.bars.cur['KRW-A'], undefined);
+  assert.ok(x.r.handle('{"code":"KRW-A","trade_price":100}', x.now())); assert.equal(x.r.fresh('KRW-A'), true); assert.equal(x.r.bars.cur['KRW-A'].c, 100);
+});
+
+test('🔧 매도 실패: 같은 점검에서 또 팔지 않음 · 10초 동안 실시간 점검은 건너뜀 (절반 익절 실패도) · 조회 감시는 그대로', async () => {
+  S.save('journal', []); S.save('rtStats', {});
+  const { e } = await engine(1000, { partialTakePct: 50 });
+  let n = 0; e.broker.sell = async () => { n++; throw new Error('400 bad request'); };
+  const p = pos0('a', 'KRW-A'); e.st.positions = [p];
+  await e.wsExit('KRW-A', 985); assert.equal(n, 1, '한 번만 시도'); assert.ok(p.sellAgain);
+  await e.wsExit('KRW-A', 984); assert.equal(n, 1, '바로 다음 체결은 건너뜀 (5초 점검이 10초 뒤 다시)');
+  await e.fastCheck(p, 984); assert.equal(n, 2, '1.5초 빠른 감시는 그대로 지킴');
+  const sw = pos0('s', 'KRW-S', { scalp: false, target: 1050, qty: 100, cost: 100000 }); e.st.positions = [sw];
+  await e.wsExit('KRW-S', 1051); assert.equal(n, 3); assert.equal(sw.sellAgain, undefined, '절반 실패는 sellAgain 없음');
+  await e.wsExit('KRW-S', 1052); assert.equal(n, 3, '그래도 10초 동안 실시간으로 다시 안 팖');
+  e.sellFailAt.s -= 10e3; await e.wsExit('KRW-S', 1052); assert.equal(n, 4, '10초 뒤 다시');
+  assert.deepEqual(S.load('rtStats', {}), {}, '못 판 것은 안 셈');
+});
+
+test('🔧 간격에 걸린 체결도 0.3초 뒤 마지막 가격으로 한 번 더 · 실시간 처리 수는 이유로 (본전 위 손절은 손절)', async () => {
+  S.save('journal', []); S.save('rtStats', {});
+  const { e } = await engine(1000);
+  const seen = []; const real = e.wsExit.bind(e); e.wsExit = async (m, px) => { seen.push(px); return 0; };
+  e.st.positions = [pos0('q', 'KRW-Q')];
+  e.onRtTick({ market: 'KRW-Q', price: 1000 }); e.onRtTick({ market: 'KRW-Q', price: 985 }); e.onRtTick({ market: 'KRW-Q', price: 984 });
+  assert.deepEqual(seen, [1000]);
+  await wait(RT.throttleMs + 50); assert.deepEqual(seen, [1000, 984], '뒤처리 한 번 (마지막 가격)');
+  e.wsExit = real;
+  const be = pos0('b', 'KRW-B', { stop: 1005, beDone: true }); e.st.positions = [be];
+  await e.wsExit('KRW-B', 1004); assert.equal(e.st.positions.length, 0); assert.deepEqual(S.load('rtStats', {}), { stop: 1 });
+});
+
+test('🔧 🪤 마감 판단: 실시간이면 폰 시계 경계에서 바로 닫지 않고 실시간 5분봉을 기다림 · 5초 넘으면 예전 방식 · 폰이 느려도 덮지 않음 · 앞 봉 먼저', async () => {
+  const K = await import('../../app/js/risk.js'), B = 300e3, k = Math.floor(Date.now() / B), cfg = {};
+  const mk = () => ({ entry: 1000, stop: 990, initStop: 990, fd: { s0: 990, hard: 980 } });
+  let p = mk();
+  assert.equal(K.stopHit(p, 995, cfg, k * B + 1000), ''); assert.equal(K.stopHit(p, 985, cfg, k * B + 299e3), ''); assert.equal(p.fd.dip, 1);
+  p.fd.rt = (k + 1) * B + 500;
+  assert.equal(K.stopHit(p, 996, cfg, (k + 1) * B + 600), '', '실시간 5분봉 기다림'); assert.equal(p.fd.b, k); assert.equal(p.fd.lp, 985);
+  assert.equal(K.fdBarClose(p, k, 995, 985, 996), '', '진짜 종가 995 → 꼬리'); assert.equal(p.fd.wk, 1); assert.equal(p.fd.b, k + 1); assert.equal(p.fd.lp, 996);
+  assert.equal(K.fdBarClose(p, k, 980.5, 980.5, 996), '', '이미 넘긴 봉은 다시 안 봄');
+  // 기다려도 안 오면 예전처럼 본 가격으로
+  p = mk(); K.stopHit(p, 985, cfg, k * B + 299e3); p.fd.rt = (k + 1) * B + 4000;
+  assert.equal(K.stopHit(p, 996, cfg, (k + 1) * B + 4500), ''); assert.equal(K.stopHit(p, 996, cfg, (k + 1) * B + FD_WAIT(K)), 'close');
+  // 실시간이 낡았으면 기다리지 않음 (v196 그대로)
+  p = mk(); K.stopHit(p, 985, cfg, k * B + 299e3); p.fd.rt = k * B; assert.equal(K.stopHit(p, 996, cfg, (k + 1) * B + 10), 'close');
+  // 폰 시계가 느림: 실시간 봉이 먼저 닫음 → 아직 k 봉 시각의 stopHit 이 다음 봉 가격으로 덮어도 k 봉 판단은 그대로
+  p = mk(); K.stopHit(p, 995, cfg, k * B + 1000);
+  assert.equal(K.fdBarClose(p, k, 989, 985, 1001), 'close'); assert.equal(p.fd.cc, 1);
+  p = mk(); K.stopHit(p, 995, cfg, k * B + 1000); K.fdBarClose(p, k, 995, 994, 985);
+  assert.equal(K.stopHit(p, 985, cfg, k * B + 299_900), ''); assert.equal(p.fd.b, k + 1, '느린 폰 시계가 되돌리지 않음');
+  // 앞 봉을 아직 판단 안 했으면 먼저 (#6)
+  p = mk(); K.stopHit(p, 985, cfg, (k - 1) * B + 1000); assert.equal(K.fdBarClose(p, k, 999, 999, 999), 'close', '앞 봉이 손절선 아래 마감');
+  p = mk(); K.stopHit(p, 985, cfg, (k - 1) * B + 1000); K.stopHit(p, 995, cfg, (k - 1) * B + 2000); assert.equal(K.fdBarClose(p, k, 999, 999, 999), ''); assert.equal(p.fd.wk, 1, '앞 봉 꼬리 1번');
+  // 엔진: 체결이 오면 보유에 실시간 표시 · 봉으로 판단
+  const { e } = await engine(1000, { fakeDropStop: 'on' });
+  const q = pos0('f', 'KRW-F', { fd: { s0: 990, hard: 980 } }); e.st.positions = [q];
+  e.onRtTick({ market: 'KRW-F', price: 995 }); assert.ok(Date.now() - q.fd.rt < 1000);
+});
+const FD_WAIT = K => K.FD.rtWaitMs;
+
+test('🔧 폰 시계가 거래소보다 빠르면 봉 마감도 거래소 시각으로 · 다시 연결 기다림 중엔 바뀐 목록으로 바로 연결 안 함 · 실시간만으로 본 5초 점검은 출처 그대로', async () => {
+  const b0 = Date.UTC(2026, 11, 22, 1, 5), fast = 3000; // 폰이 3초 빠름
+  const x = rt({ t0: b0 + 10e3 + fast }); const { r, made, bars } = x;
+  r.start(); r.want(['KRW-A']); made[0].onopen();
+  r.handle(JSON.stringify({ code: 'KRW-A', trade_price: 99, trade_timestamp: b0 + 10e3 }), x.now());
+  x.at(b0 + 299e3 + fast); r.handle(JSON.stringify({ code: 'KRW-A', trade_price: 97, trade_timestamp: b0 + 299e3 }), x.now());
+  x.at(b0 + 300e3 + RT.barGraceMs + 100); r.handle('{"status":"UP"}', x.now()); r.check(); assert.equal(bars.length, 0, '폰 시계로는 지났지만 거래소 시각으로는 아직');
+  r.handle(JSON.stringify({ code: 'KRW-A', trade_price: 96, trade_timestamp: b0 + 299_800 }), x.now()); // 같은 봉의 늦은 체결
+  x.at(b0 + 300e3 + RT.barGraceMs + fast + 50); r.check(); assert.equal(bars.length, 1); assert.equal(bars[0].c, 96, '진짜 마지막 체결');
+  // 다시 연결 기다림
+  const y = rt(); y.r.start(); y.r.want(['KRW-A']); y.r.tries = 4; y.made[0].onclose(); const ra = y.r.retryAt; assert.ok(ra - y.now() > RT.debounceMs);
+  y.r.want(['KRW-A', 'KRW-B']); y.step(RT.debounceMs); y.r.check(); assert.equal(y.made.length, 1, '기다림 시각 지킴'); assert.deepEqual(y.r.codes, ['KRW-A', 'KRW-B']);
+  y.at(ra); y.r.check(); assert.equal(y.made.length, 2);
+  // 5초 점검이 실시간 가격으로만 보면 출처·시각은 ws 그대로
+  const { e } = await engine(1000);
+  e.st.positions = [pos0('a', 'KRW-A', { stop: 500, initStop: 500 })]; e.lastHealth = Date.now() + 3600e3; e.lastWarnCheck = Date.now() + 3600e3;
+  e.rt = { fresh: () => true, state: () => 'live', last: {}, stop() {}, onVisible() {}, view: () => null }; e.liveSync = () => {};
+  await e.tick();
+  const t1 = Date.now() - 2000; e.prices['KRW-A'] = 1002; e.pxAt['KRW-A'] = { src: 'ws', at: t1 }; e.prices['KRW-BTC'] = 9e7;
+  await e.tick(); assert.deepEqual(e.pxAt['KRW-A'], { src: 'ws', at: t1 });
+});

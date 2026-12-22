@@ -82,7 +82,7 @@ export function ratchet(pos) {
 //  처음 손절선(pos.fd.s0)에 있는 동안만 · 5분봉(시계 5분 단위)이 손절선 아래로 '마감'하면 손절 (꼬리만 빠진 건 무시 · wk 로 셈)
 //  비상 손절선 pos.fd.hard = max(손절 − 0.5×(산 값 − 손절), 산 값 × (1 − 손실 한도)) 에 닿으면 바로 손절 · 손절선을 올렸으면(본전·추적·잠금) 예전처럼 바로
 //  봉 마감 값 = 그 5분 안에서 마지막으로 본 가격 · 한 번 마감 확인되면 팔 때까지 계속 'stop' (fd.cc)
-export const FD = Object.freeze({ barMs: 300e3, hardK: 0.5 });
+export const FD = Object.freeze({ barMs: 300e3, hardK: 0.5, rtFreshMs: 5000, rtWaitMs: 5000 }); // ⚡ v197: 실시간 체결이 5초 안에 왔으면 경계 뒤 5초까지 실시간 5분봉 마감을 기다림
 export const fdHard = (entry, stop, capPct) => Math.max(stop - FD.hardK * (entry - stop), entry * (1 - capPct / 100));
 // ✂ 나눠 사기로 평균 단가가 오르면: 비상 손절선을 새 평균 기준 손실 한도 위로만 올림 (내리지 않음)
 export const splitHard = (pos, capPct) => Math.max(pos?.fd?.hard || 0, (pos?.entry || 0) * (1 - capPct / 100));
@@ -96,11 +96,33 @@ export function stopHit(pos, price, cfg, now = Date.now()) {
   if (price <= fd.hard) { fd.p = 'hard'; return 'hard'; }
   if (fd.cc) return 'close';
   if (fd.b != null && b > fd.b) { // 지난 5분봉이 닫힘
+    // ⚡ v197 검사: 실시간 체결을 받는 중이면 폰 시계로 바로 닫지 않고 실시간 5분봉(거래소 시각 · 그 봉의 진짜 마지막 체결)을 기다림 (fdBarClose)
+    //  경계 + 5초가 지나도 안 오면(끊김·체결 없음) 예전처럼 본 가격으로 · 비상 손절선은 위에서 늘 바로
+    if (fd.rt > 0 && now - fd.rt <= FD.rtFreshMs && now < (fd.b + 1) * FD.barMs + FD.rtWaitMs) return '';
     if (fd.lp > 0 && fd.lp <= pos.stop) { fd.cc = 1; fd.p = 'close'; return 'close'; }
     if (fd.dip) { fd.wk = (fd.wk || 0) + 1; fd.dip = 0; } // 🪤 꼬리만 빠졌다가 손절선 위로 마감 → 안 팖
   }
   if (fd.b == null || b > fd.b) fd.b = b;
   fd.lp = price; if (price <= pos.stop) fd.dip = 1;
+  return '';
+}
+// ⚡ v197 실시간 5분봉 k(종가 c · 최저 l)로 🪤 마감 판단 → 'close' | '' · 그 앞 봉이 아직 판단 전이면 먼저 예전 방식으로
+//  판단한 뒤 다음 봉(k+1)으로 넘기고 지금 가격 px 로 시작 (폰 시계가 느려 stopHit 이 늦게 경계를 넘어도 이 봉을 다시 판단하지 않음)
+export function fdBarClose(pos, k, c, l, px) {
+  const fd = pos?.fd;
+  if (!fd || !(c > 0)) return '';
+  if (fd.cc) return 'close';
+  if (fd.b != null && fd.b > k) return '';
+  const hit = () => { fd.cc = 1; fd.p = 'close'; return 'close'; };
+  if (fd.b != null && fd.b < k) { // 앞 봉 (앱이 멈췄다 돌아온 직후 등)
+    if (fd.lp > 0 && fd.lp <= pos.stop) return hit();
+    if (fd.dip) fd.wk = (fd.wk || 0) + 1;
+    fd.dip = 0;
+  }
+  if (c <= pos.stop) return hit();
+  if (l <= pos.stop || (fd.b === k && fd.dip)) fd.wk = (fd.wk || 0) + 1; // 🪤 꼬리만 빠졌다가 손절선 위로 마감 → 안 팖
+  const p = px > 0 ? px : c;
+  fd.b = k + 1; fd.lp = p; fd.dip = p <= pos.stop ? 1 : 0;
   return '';
 }
 export function checkExit(pos, price, ph, cfg, now = Date.now()) {

@@ -40,7 +40,7 @@ import { beTuneFor, bePlusPos } from './entry.js'; // 🛟 BE+ 정직한 본전�
 import { sprGate, driftFill } from './entry.js'; // 📏 호가÷손절 막기 · ⏱ 회의 중 오른 코인 기다리기
 import { CHASE, chaseSet, chaseRk } from './entry.js'; // 🪝 추격 매수 → 눌림 대기
 import { waitNew, waitEnd, waitBuy, waitTag } from './waitscore.js'; // ⏳ 대기 작전 채점 + 깊이 자동 조정
-import { beLine, BE_ARM, stopHit, fdActive, fdHard, ratchet, splitHard } from './risk.js'; // 🪤🛑 v196 종가 확인 손절 · 손절선 올리기만
+import { beLine, BE_ARM, stopHit, fdActive, fdHard, ratchet, splitHard, fdBarClose } from './risk.js'; // 🪤🛑 v196 종가 확인 손절 · 손절선 올리기만
 import { upGateCheck, logUpGate, dueUpGate, scoreUpGateOne, reasonTag } from './upgate.js';
 import { scalpFeatures } from './ta.js';
 import { duelOf, logDuel, duelDue, scoreDuel, saveDuel, teamCostDiff } from './duel.js';
@@ -87,6 +87,8 @@ export * from './engine-rules.js';
 
 // ⏱ 몇 분짜리 신호(재윤 수급 · 하준 체결)는 ⚡스캘핑에서 20분 뒤로 채점 (실제 매매의 20분 점검과 같은 시점). 헌재(선물)·민재는 1시간
 const SHORT_SRC = new Set(['DIANA', 'TAPE']), SHORT_H = 1 / 3;
+// ⚡ v197 검사: 실시간으로 처리한 매도 이유 → 현황판 칸 (본전 위 손절도 '손절' · 목표·절반 익절만 '익절')
+const rtKind = why => (why === 'stop' || why === 'trailstop' ? 'stop' : why === 'target' || why === 'partial' ? 'take' : why ? 'etc' : '');
 
 // ✋ 도현 거절 팝업 내용
 export function zenNope(res, remeet = false, st = null) {
@@ -330,82 +332,113 @@ export class Engine {
       const trail = pos.checked || pos.partialDone || pos.locked;
       this.ui.say('WATCH', `🎯 ${pos.name} ${sh === 'hard' ? '🪤 비상 손절선' : sh === 'close' ? '🪤 손절선 아래 5분봉 마감' : trail ? '추적 손절선' : '손절선'}(${Math.round(sh === 'hard' ? pos.fd.hard : pos.stop).toLocaleString()}원)${sh === 'close' ? ' 확인' : '에 닿았어요'} (빠른 감시). 바로 팝니다.`);
       await this.close(pos, trail ? 'trailstop' : 'stop', px);
-      return;
+      return trail ? 'trailstop' : 'stop'; // ⚡ v197: 팔려고 했음 (실시간 점검이 둘째 단계로 또 팔지 않게)
     }
     if (pos.big4 && pos.target > 0 && px >= pos.target) { // 🔧 v186 검사: 🐘 4시간 계획은 목표가면 매도 회의 없이 계획대로 바로 익절
       this.ui.say('WATCH', `🐘 ${pos.name} 4시간 계획 목표가 도달 (빠른 감시)! 계획대로 익절합니다.`);
       await this.close(pos, 'target', px);
-      return;
+      return 'target';
     }
     if (pos.dca) this.dcaWatch?.(pos, px)?.catch?.(() => {}); // 🐘 v187 나눠 사기 2·3차 (기다리지 않음 · 손절·목표 다음)
     if (pos.scalp && !pos.big4 && pos.target > 0 && px >= pos.target && !pos.ran && !pos.met?.target && !this.sellBusy?.has(pos.id)) {
       if (!(pos.maxPx >= px)) pos.maxPx = px;
       this.sellMeeting(pos, 'target', px).catch(e => this.log(`매도 회의 오류: ${e.message}`));
+      return 'meet';
     }
+    return '';
   }
   // ⚡ 실시간 시세 한 건 (예전 이름 · 시험용): v197 onRtTick 으로
   onLive(m, px) { return this.onRtTick({ market: m, price: px, at: Date.now(), src: 'ws' }); }
   // ⚡ v197 조회 가격: 그 사이 실시간 체결이 더 새로 왔으면 덮지 않음 (한 가격 · 출처·시각 표시)
+  //  🔧 v197 검사: '더 새로'는 실제로 받아들인 실시간 가격의 시각으로 (튄 체결은 가격이 아니라 조회가 확인함)
   pxRest(m, px, t0 = Date.now()) {
     if (!(px > 0)) return;
-    if (this.rt?.last?.[m] > t0 && this.pxAt?.[m]?.src === 'ws') return;
+    const pa = this.pxAt?.[m];
+    if (pa?.src === 'ws' && pa.at > t0) return;
     this.prices[m] = px; (this.pxAt ||= {})[m] = { src: 'rest', at: Date.now() };
+    if (this.rtOdd?.[m]) delete this.rtOdd[m]; // 튄 체결은 조회 값이 대신함
+  }
+  // 🔧 v197 검사: 튄 체결 거르기 · 마지막 가격(조회·실시간, 60초 안)보다 15% 넘게 벗어난 체결은 바로 안 씀
+  //  다음 체결이 그 근처(15% 안)로 오거나 조회가 확인하면 그때 씀 · 비상 손절선도 같은 확인을 거침
+  rtSane(m, px, at = Date.now()) {
+    const odd = (this.rtOdd ||= {}), ref = this.prices[m], pa = this.pxAt?.[m], lim = RT.jumpPct / 100;
+    if (!(ref > 0) || !pa || at - pa.at > 60e3 || Math.abs(px / ref - 1) <= lim) { delete odd[m]; return true; }
+    const o = odd[m];
+    if (o && at - o.at <= 60e3 && Math.abs(px / o.px - 1) <= lim) { delete odd[m]; return true; } // 두 번째 체결이 확인
+    odd[m] = { px, at };
+    try { errAdd('warn', `⚡ 실시간 시세: ${m} 튄 체결 ${px} (마지막 ${ref}) · 확인 전까지 안 씀`, 'engine.js'); } catch { /* 기록만 */ }
+    return false;
   }
   // ⚡ v197 실시간 시세 한 건: 같은 가격 기록에 넣고(출처 ws) · 보유 코인이면 바로 매도 점검 (같은 코인 0.3초에 한 번 · 한 번에 하나)
+  //  false 면 안 쓴 체결 (튐 · 5분봉에도 안 넣음)
   onRtTick(t) {
     const m = t?.market, px = +t?.price;
-    if (!m || !(px > 0)) return;
-    this.prices[m] = px; (this.pxAt ||= {})[m] = { src: 'ws', at: t.at || Date.now() };
-    if (this.cfg.fastStop === false || this.roTick()) return; // 🔧 v183 🪟 보기만 창은 주문 안 함 · 이어받았으면 보유를 먼저 다시 읽음
-    const now = Date.now(), at = (this.liveAt ||= {});
-    if (now - (at[m] || 0) < RT.throttleMs) return;
-    if (!this.st.positions.some(p => p.market === m && p.mode !== 'hand')) return;
+    if (!m || !(px > 0)) return false;
+    const now = Date.now();
+    if (!this.rtSane(m, px, t.at || now)) return false;
+    this.prices[m] = px; (this.pxAt ||= {})[m] = { src: 'ws', at: t.at || now };
+    for (const p of this.st.positions) if (p.market === m && p.fd) p.fd.rt = now; // 🪤 실시간 5분봉 마감을 기다릴 수 있음 (risk.stopHit)
+    if (this.cfg.fastStop === false || this.roTick()) return true; // 🔧 v183 🪟 보기만 창은 주문 안 함 · 이어받았으면 보유를 먼저 다시 읽음
+    if (!this.st.positions.some(p => p.market === m && p.mode !== 'hand')) return true;
+    const at = (this.liveAt ||= {}), later = (this.rtLater ||= {}), gap = now - (at[m] || 0);
+    if (gap < RT.throttleMs) { // 🔧 v197 검사: 간격에 걸린 체결도 0.3초 뒤 마지막 가격으로 한 번 더 봄 (손절선 뚫은 체결을 놓치지 않게)
+      if (!later[m]) later[m] = setTimeout(() => { delete later[m]; try { if (!this.st.positions.some(p => p.market === m && p.mode !== 'hand') || this.cfg.fastStop === false || this.roTick()) return; at[m] = Date.now(); this.wsExit(m, this.prices[m]).catch(e => this.rtErr(e)); } catch (e) { this.rtErr(e); } }, RT.throttleMs - gap);
+      return true;
+    }
     at[m] = now;
     this.wsExit(m, px).catch(e => this.rtErr(e));
+    return true;
   }
   // ⚡ v197 실시간 매도 점검: 빠른 감시(손절 · 🪤 비상선 · 🪤 5분봉 마감 · 🐘 목표 · ⚡ 목표 회의) → 5초 점검과 같은 규칙(본전 · 추적 · 절반 익절 · 목표 · 시간)
   //  같은 코인은 한 번에 하나 (wsBusy) · 매도는 close 의 closing 잠금을 그대로 (두 번 안 팖) · ✋ 직접 주문 보유는 5초 점검이 물어봄
+  //  🔧 v197 검사: 매도가 실패한 보유(sellAgain · 10초 안 실패)는 건너뜀 → 5초 점검의 10초 다시 팔기 · 1.5초 빠른 감시가 그대로 맡음
+  //   빠른 감시가 팔려고 했으면(성공·실패 모두) 같은 점검에서 둘째 단계로 또 팔지 않음
   async wsExit(m, px) {
     const busy = (this.wsBusy ||= new Set());
-    if (busy.has(m)) return 0;
+    if (busy.has(m) || !(px > 0)) return 0;
     busy.add(m);
     let n = 0;
     try {
-      const ph = this.ph();
+      const ph = this.ph(), fails = (this.sellFailAt ||= {});
       for (const pos of this.st.positions.filter(p => p.market === m && p.mode !== 'hand')) {
         if (!this.st.positions.includes(pos) || this.closing?.has(pos.id)) continue;
+        if (pos.sellAgain || Date.now() - (fails[pos.id] || 0) < 10e3) continue;
         const q0 = pos.qty;
-        await this.fastCheck(pos, px);
-        if (this.st.positions.includes(pos) && pos.qty === q0 && !this.closing?.has(pos.id) && !this.sellBusy?.has(pos.id)) {
+        let why = await this.fastCheck(pos, px);
+        const tried = !!why;
+        if (!tried && this.st.positions.includes(pos) && pos.qty === q0 && !this.closing?.has(pos.id) && !this.sellBusy?.has(pos.id) && !pos.sellAgain) {
           const was = { p: pos.partialDone, c: pos.checked, b: pos.beDone };
           if (!(pos.maxPx >= px)) pos.maxPx = px;
-          const why = checkExit(pos, px, ph, this.cfg);
+          why = checkExit(pos, px, ph, this.cfg);
           if (why && !(pos.scalp && !pos.big4 && (why === 'target' || why === 'scalptime'))) await this.exitAct(pos, why, px, was); // ⚡ 목표 회의는 빠른 감시가 · 20분 점검 회의는 5초 점검이
+          else why = '';
+          if (why === 'stop' && (was.p || pos.checked || pos.locked)) why = 'trailstop';
         }
-        if (!this.st.positions.includes(pos) || pos.qty < q0) { n++; this.rtCount(px >= pos.entry ? 'take' : 'stop'); }
+        if (why && why !== 'trail' && why !== 'meet' && (!this.st.positions.includes(pos) || pos.qty < q0)) { n++; this.rtCount(rtKind(why)); } // 🔧 v197 검사: 이 점검이 판 것만 · 이유로 나눔
       }
     } finally { busy.delete(m); }
     return n;
   }
-  // ⚡ v197 실시간 5분봉 마감 (한국 시각 경계): 🪤 종가 확인 손절 보유는 그 봉의 진짜 마지막 체결로 마감 판단 (조회는 그대로 · 끊겼던 봉은 안 옴)
+  // ⚡ v197 실시간 5분봉 마감 (한국 시각 경계 · 거래소 시각): 🪤 종가 확인 손절 보유는 그 봉의 진짜 마지막 체결로 마감 판단
+  //  🔧 v197 검사: 판단은 risk.fdBarClose 한 곳 (앞 봉이 아직 판단 전이면 먼저 · 다음 봉으로 넘김 · 폰 시계가 느려도 덮지 않음)
   onRtBar(b) {
     try {
       if (!b?.m || !(b.c > 0) || this.roTick()) return 0;
-      const k = Math.floor(b.t0 / FD.barMs);
-      let n = 0;
+      const k = Math.floor(b.t0 / FD.barMs), px = this.prices[b.m];
+      let n = 0, sell = 0;
       for (const pos of this.st.positions) {
         if (pos.market !== b.m || pos.mode === 'hand' || !pos.fd || pos.fd.cc || !fdActive(pos, this.cfg)) continue;
         if (pos.fd.b != null && pos.fd.b > k) continue; // 이미 다음 봉으로 넘어감 (조회가 먼저 봄)
-        pos.fd.b = k; pos.fd.lp = b.c; if (b.l <= pos.stop) pos.fd.dip = 1;
+        if (fdBarClose(pos, k, b.c, b.l, px)) sell++;
         n++;
       }
-      if (n && this.cfg.fastStop !== false) this.wsExit(b.m, this.prices[b.m] || b.c).catch(e => this.rtErr(e));
+      if (sell && this.cfg.fastStop !== false) this.wsExit(b.m, px || b.c).catch(e => this.rtErr(e));
       return n;
     } catch (e) { this.rtErr(e); return 0; }
   }
   rtLive() { return this.rt && this.cfg.fastStop !== false && rtWanted(this.cfg) && this.rt.state() === 'live' ? this.rt : null; }
   rtErr(e) { try { errAdd('error', `⚡ 실시간 시세: ${e?.message || e}`, 'engine.js'); } catch { /* 기록만 */ } }
-  rtCount(kind) { try { const c = S.load('rtStats', {}) || {}; c[kind] = (c[kind] || 0) + 1; S.save('rtStats', c); } catch { /* 표시용 */ } }
+  rtCount(kind) { if (!kind) return; try { const c = S.load('rtStats', {}) || {}; c[kind] = (c[kind] || 0) + 1; S.save('rtStats', c); } catch { /* 표시용 */ } }
   rtInfo() { try { return this.rt?.view() || null; } catch { return null; } }
   // 화면을 다시 봄 · 인터넷 돌아옴: 실시간은 바로 다시 연결 · 다음 점검은 조회 한 번 (늦추지 않음)
   rtWake() { this.rtForce = true; try { this.rt?.onVisible(); } catch (e) { this.rtErr(e); } }
@@ -597,13 +630,14 @@ export class Engine {
       let ts;
       // ⚡ v197: 실시간이 보유·BTC 모두 신선(≤ 5초)하면 조회는 ×3 간격(15초)으로만 · 낡거나 끊기거나 화면이 꺼졌다 켜지면 바로 예전 5초
       const want = [...new Set([...this.st.positions.map(p => p.market), 'KRW-BTC'])], rt = this.rtLive(), t0 = Date.now();
-      if (rt && !this.rtForce && gapMs <= 60e3 && want.every(m => rt.fresh(m) && this.prices[m] > 0) && nowMs - (this.heldRestAt || 0) < 5000 * RT.slowX) ts = want.map(m => ({ market: m, trade_price: this.prices[m] }));
+      let wsOnly = false; // 🔧 v197 검사: 실시간 가격으로만 점검하면 조회 가격으로 다시 적지 않음 (출처·시각 그대로)
+      if (rt && !this.rtForce && gapMs <= 60e3 && want.every(m => rt.fresh(m) && this.prices[m] > 0) && nowMs - (this.heldRestAt || 0) < 5000 * RT.slowX) { ts = want.map(m => ({ market: m, trade_price: this.prices[m] })); wsOnly = true; }
       else {
         try { ts = await this.api.ticker(want); this.apiFails = 0; this.heldRestAt = nowMs; this.rtForce = false; }
         catch (e) { this.apiBad(e.message); throw e; }
       }
       if (gapMs > 60e3) await this.catchUp(prevTick, gapMs, ts);
-      for (const t of ts) this.pxRest(t.market, +t.trade_price, t0);
+      if (!wsOnly) for (const t of ts) this.pxRest(t.market, +t.trade_price, t0);
       if (this.prices['KRW-BTC']) { (this.btcHist ||= []).push([nowMs, this.prices['KRW-BTC']]); this.btcHist = this.btcHist.filter(([t]) => nowMs - t <= 60 * 60e3); }
       for (const pos of [...this.st.positions]) {
         const px = this.prices[pos.market]; if (!px) continue;
@@ -2064,6 +2098,7 @@ export class Engine {
     } catch (e) {
       // 🔁 다시 시도: 손절처럼 매번 다시 걸리는 이유가 아니어도(회의 매도·유의 공지 등) 10초 뒤 같은 이유로 다시 팖
       if (fraction >= 1) { pos.sellAgain = { why, at: Date.now() }; this.save(); }
+      (this.sellFailAt ||= {})[pos.id] = Date.now(); // ⚡ v197 검사: 실시간 점검은 10초 동안 이 보유를 다시 팔지 않음 (절반 매도 실패 포함)
       this.ui.say('WATCH', `${pos.name} 매도 실패: ${this.fail(e).message}. 다시 시도합니다.`);
       this.exitFailed?.(pos, e); // 🚨 손절류면 3번째 실패에 바로 알림
     }
