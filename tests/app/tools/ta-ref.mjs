@@ -43,8 +43,13 @@ const ref = {
   superTrend: run(() => new TS.SuperTrend({ interval: 10, multiplier: 3 }), HLC, r => r),
   ichimoku: run(() => new TS.IchimokuCloud({ conversionInterval: 9, baseInterval: 26, spanBInterval: 52 }), b => ({ high: b.h, low: b.l }), r => r),
   // VWAP: 앱은 최근 48봉 창 → 마지막 48봉만 넣은 trading-signals VWAP (끝 5곳)
+  // 🔧 v196 검사: features 가 쓰는 칸도 (ADX·+DI·−DI · ROC16 · %B · 밴드 폭 · MFI14 · OBV)
+  adx14: run(() => new TS.ADX(14), HLC, r => r), // pdi·mdi 는 아래에서 따로
+  roc16: col(run(() => new TS.ROC(16), P)), pb20: col(run(() => new TS.PercentB(20, 2), P)), bbw20: col(run(() => new TS.BollingerBandsWidth(new TS.BollingerBands(20, 2)), P)),
+  mfi14: col(run(() => new TS.MFI(14), HLCV)), obv: col(run(() => new TS.OBV(2), HLCV)),
   vwap48: [N - 1, N - 50, N - 123, 200, 48].map(e => { const v = new TS.VWAP(); let r = null; for (let i = e - 47; i <= e; i++) r = v.update(HLCV(bars[i]), false); return { i: e, v: rr(r) }; }),
 };
+{ const ind = new TS.ADX(14); ref.adx14 = bars.map(b => { const r = ind.update(HLC(b), false); return r == null ? null : { a: rr(r), p: rr(ind.pdi), m: rr(ind.mdi) }; }); }
 for (const k of ['superTrend', 'ichimoku']) ref[k] = ref[k].map(r => (r == null ? null : Object.fromEntries(Object.entries(r).map(([a, b]) => [a, typeof b === 'number' ? rr(b) : b]))));
 writeFileSync(out, JSON.stringify(ref));
 console.log(`썼음: ${out} (${N}봉 · ${Object.keys(ref).length}칸)`);

@@ -10,7 +10,7 @@ import { sceneStep } from './scene2.js'; // 🎲 v172 새 장면 찾기 (그림�
 import { simPick } from './simup.js'; // 🎲 v172 시완 추천 후보 (그림자 → 증명되면 회의 후보에 더함)
 import { bigSeen, bigWarnSeen } from './biglane.js'; // 🐘 v186 큰 코인 봉 (받은 봉만 · 요청 0)
 import { cfOf } from './chartfeat.js'; // 📊 v190 차트 특징 (받은 봉만 · 요청 0 · 닫힌 봉만)
-import { liveSetup, suOn, suPick, suLine, suState, suReady } from './setups.js'; // 📐 v195 차트 단타 자리 (받은 봉만 · 요청 0)
+import { liveSetup, suOn, suPick, suLine, suState, suReady, capOf } from './setups.js'; // 📐 v195 차트 단타 자리 (받은 봉만 · 요청 0)
 import { stage1, wideOn, wideMin, countApi, wideNote as wideNote0 } from './widescan.js'; // 🔭 v175 전체 코인 1단계 훑기 (받은 시세만 · 2단계 봉은 상위 30개만)
 
 // 일봉 → TradingAgents riskOf/relativeOf 입력 (코인은 1년 365일)
@@ -173,7 +173,7 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
         const sim = { ...simScalpRef(bars, rtOf(spc, m), f.price, noiseFactor().x), price: f.price, atr: f.atrPct, spread: spc, hot: !!sp?.hot.includes(m), top: !!sp?.top.includes(m) };
         const fo = focus.find(x => x.market === m);
         if (fo?.breakout && !sim.breakout) sim.breakout = fo.breakout; // 박스 돌파로 불렀으면 그때 본 돌파
-        let su = null; if (suOn(cfg)) { try { su = liveSetup(bars, { cf, rt: rtOf(spc, m), st: suSt(), market: m }); } catch { su = null; } } // 📐 v195 지금 자리 (닫힌 5분봉 · 1년 성적)
+        let su = null; if (suOn(cfg)) { try { su = liveSetup(bars, { cf, rt: rtOf(spc, m), st: suSt(), market: m, cap: capOf(cfg) }); } catch { su = null; } } // 📐 v195 지금 자리 (닫힌 5분봉 · 1년 성적)
         scored.push({ market: m, name: names[m] || m, f, c5, q: quickScore(f), fav: fav.includes(m), focus: !!fo, sim, ...(cf ? { cf } : {}), ...(su ? { su } : {}) });
         return;
       }
@@ -230,6 +230,8 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
         for (const p of picks) log(`📐 후보 ${p.name}: ${p.suWhy === 'keep' ? (p.fav ? '고른 코인' : '박스 돌파로 부른 코인') : p.suWhy === 'setup' ? '살 자리' : '빈자리 채움'}${p.su?.id ? ` · ${suLine(p.su)}` : ' · 자리 없음 (시완 장면 기대 +)'}`);
         const cut = old.filter(p => !picks.includes(p));
         if (cut.length) log(`📐 차트 자리가 없거나 기대 수익이 비용보다 작아 후보에서 뺌: ${cut.slice(0, 6).map(p => p.name).join(', ')}${cut.length > 6 ? ` 외 ${cut.length - 6}개` : ''} (AI 0원)`);
+        const far = scored.filter(s => s.su && !s.su.id && s.su.far?.length); // 🛑 v196 검사: 자리는 있는데 손절이 너무 멀어 안 쓴 코인
+        if (far.length) log(`🛑 손절이 너무 멀어 안 삼: ${far.slice(0, 6).map(s => `${s.name}(${s.su.far.map(f => `${f.ko} −${f.rawPct}%`).slice(0, 2).join('·')})`).join(', ')}${far.length > 6 ? ` 외 ${far.length - 6}개` : ''} (손실 한도 ${capOf(cfg)}%)`);
       }
     } catch (e) { log(`📐 차트 자리 후보 계산 실패 (예전 후보 그대로): ${e.message}`); }
   }

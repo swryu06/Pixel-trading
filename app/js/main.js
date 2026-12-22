@@ -1724,5 +1724,5 @@ async function suSubOpen(d) {
   d.dataset.done = '1';
   const id = d.dataset.su, body = d.querySelector('.su-body'), opt = { cfg: engine.cfg, trades: J.trades(), esc };
   try { body.innerHTML = suSubBody(id, opt); } catch (e) { body.innerHTML = `<p class="empty">못 그렸어요: ${esc(e.message)}</p>`; return; }
-  try { const r = await suSubData(engine.yrCache, id, engine.cfg); body.innerHTML = suSubBody(id, { ...opt, ms: r.ms }); drawSuChart(body.querySelector('canvas'), suChartPts(r.S, r.list)); } catch { drawSuChart(body.querySelector('canvas'), null); }
+  try { const r = await suSubData(engine.yrCache, id, engine.cfg); body.innerHTML = suSubBody(id, { ...opt, ms: r.ms, coin: r.S ? r.m : '' }); drawSuChart(body.querySelector('canvas'), suChartPts(r.S, r.list)); } catch { drawSuChart(body.querySelector('canvas'), null); }
 }

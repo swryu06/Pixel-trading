@@ -4,17 +4,17 @@
 //   계산 방식은 trading-signals(MIT, 시험에서만 씀)와 같게 맞춤 → tests/app/fixtures/ta-ref.json 으로 1e-6 안에서 같은지 봄
 //  자리 8가지: 📊 MACD · ☁ 일목 · 🌀 피보나치 되돌림 · 🟢 슈퍼트렌드 · 🎯 볼린저 하단+RSI 반등 · 🎀 EMA 리본 눌림 · 🔄 스토캐스틱 RSI 교차 · 🪤 가짜 하락 후 회복
 //   (Freqtrade 에 흔한 단타 생각 3가지는 우리 말·우리 코드로 새로 씀 · 코드·글 안 가져옴)
-//  나쁜 자리: 🧨 진짜 하락 (지지 아래 5분봉 마감 · 거래대금 1.5배↑ · 봉 아래 30% 안 마감) → 그 코인 30분 안 삼
+//  나쁜 자리: 🧨 진짜 하락 (두 번 닿은 지지·상자 바닥보다 0.25 ATR↑ 아래 5분봉 마감 · 거래대금 1.5배↑ · 봉 아래 30% 안 마감) → 그 코인 30분 안 삼
 const fin = Number.isFinite;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const r2 = x => +(+x).toFixed(2);
 
 export const SX = Object.freeze({
-  st: { n: 10, k: 3 }, ich: { conv: 9, base: 26, spanB: 52, shift: 26 }, srsi: { n: 14, k: 3, d: 3 }, macd: { f: 12, s: 26, g: 9 },
+  st: { n: 10, k: 3, swing: 2 }, ich: { conv: 9, base: 26, spanB: 52, shift: 26 }, srsi: { n: 14, k: 3, d: 3 }, macd: { f: 12, s: 26, g: 9 },
   ribbon: [8, 13, 21, 34, 55],
   fib: { look: 40, minImp: 4, lo: 0.45, hi: 0.68, deep: 0.786, recent: 4 },
   spring: { volX: 1.5, maxDepth: 1.5, pierce: 0.05 },
-  rd: { volX: 1.5, lowPart: 0.3, bars: 6, pen: 1.0 }, // 🧨 진짜 하락: 감점 1.0%p · 6봉(30분) 안 삼
+  rd: { volX: 1.5, lowPart: 0.3, bars: 6, pen: 1.0, depthA: 0.25, touchA: 0.3 }, // 🧨 진짜 하락: 굳은 지지 0.25 ATR↑ 아래 마감 · 감점 1.0%p · 6봉(30분) 안 삼
 });
 export const SX_SETUPS = Object.freeze([
   { id: 'md', ko: '📊 MACD 반전' }, { id: 'ic', ko: '☁ 일목균형표' }, { id: 'fb', ko: '🌀 피보나치 되돌림' }, { id: 'st', ko: '🟢 슈퍼트렌드' },
@@ -113,11 +113,20 @@ export function supportAt(S, I, k, look = 150) {
   const box = minL(S, k - 48, k - 1);
   return fin(best) && best > box ? best : box;
 }
-// 🧨 진짜 하락 (봉 k): 지지 아래 마감 · 거래대금 1.5배↑ · 종가가 봉 아래 30% 안 → { k, sup, volX }
+// 🧨 진짜 하락에 쓰는 굳은 지지 (봉 k 직전): 확인된 저점 꼭지 중 0.3 ATR 안에 다른 꼭지가 하나 더 있는 것(두 번 닿음) 중 가장 가까운 아래 · 없으면 앞 48봉 저점
+//  🔧 v196 검사: 아무 작은 꼭지나 지지로 보면 거의 모든 봉이 '진짜 하락'이 됨 → 두 번 닿은 꼭지나 상자 바닥만
+export function firmSupportAt(S, I, k, look = 150) {
+  const ref = S.c[k - 1], A = I.atr[k] || I.atr[k - 1] || 0, ps = []; let best = -Infinity;
+  if (I?.piv?.lo) for (let p = k - 4; p >= Math.max(0, k - look); p--) if (I.piv.lo[p]) ps.push(S.l[p]);
+  for (let a = 0; a < ps.length; a++) { const L = ps[a]; if (L > ref || L <= best) continue; for (let b = 0; b < ps.length; b++) if (b !== a && Math.abs(ps[b] - L) <= SX.rd.touchA * A) { best = L; break; } }
+  const box = minL(S, k - 48, k - 1);
+  return fin(best) && best > box ? best : box;
+}
+// 🧨 진짜 하락 (봉 k): 굳은 지지보다 0.25 ATR↑ 아래 마감 · 거래대금 1.5배↑ · 종가가 봉 아래 30% 안 → { k, sup, volX }
 export function realDropBar(S, I, k) {
   const A = I.atr[k]; if (!(A > 0) || !(I.va[k] > 0) || k < 50) return null;
-  const sup = supportAt(S, I, k), rng = S.h[k] - S.l[k], vx = S.v[k] / I.va[k];
-  if (S.c[k] < sup && vx >= SX.rd.volX && rng > 0 && (S.c[k] - S.l[k]) <= SX.rd.lowPart * rng) return { k, sup, volX: r2(vx) };
+  const sup = firmSupportAt(S, I, k), rng = S.h[k] - S.l[k], vx = S.v[k] / I.va[k];
+  if (S.c[k] < sup - SX.rd.depthA * A && vx >= SX.rd.volX && rng > 0 && (S.c[k] - S.l[k]) <= SX.rd.lowPart * rng) return { k, sup, volX: r2(vx) };
   return null;
 }
 // 최근 6봉(30분) 안 진짜 하락 → 가장 최근 것 (그 봉 끝 + 30분까지 안 삼)
@@ -157,7 +166,8 @@ export function detectX(S, I, i, h1, add, cd) {
     }
   }
   // 🟢 슈퍼트렌드: 아래 → 위로 바뀜 (ATR 10 · ×3) · 양봉 · 거래대금 1.2배↑ · 무효선 = 슈퍼트렌드 선
-  if (X.stUp[i] === 1 && X.stUp[i - 1] === 0 && bull && vx >= 1.2) add('st', 0.45 + (h1 > 0 ? 0.2 : 0) + (vx >= 1.5 ? 0.1 : 0), Math.min(X.stLine[i], l[i]) - 0.1 * A, null, `슈퍼트렌드 위로 · 선 ${r2((c[i] - X.stLine[i]) / A)} ATR 아래`);
+  //   🔧 v196 검사: 무효선 = 뒤집힌 봉·앞 봉 저점(구조) 과 슈퍼트렌드 선 중 가까운 쪽 − 0.1 ATR (뒤집힐 때 선은 3 ATR 아래라 거의 늘 손실 한도를 넘었음)
+  if (X.stUp[i] === 1 && X.stUp[i - 1] === 0 && bull && vx >= 1.2) add('st', 0.45 + (h1 > 0 ? 0.2 : 0) + (vx >= 1.5 ? 0.1 : 0), Math.max(minL(S, i - SX.st.swing + 1, i), X.stLine[i]) - 0.1 * A, null, `슈퍼트렌드 위로 · 선 ${r2((c[i] - X.stLine[i]) / A)} ATR 아래`);
   // 🎯 볼린저 하단 + RSI 저점 반등 (평균 회귀): 앞 봉이 아래 밴드 닿음 · 와일더 RSI 30 아래 · 이번 봉 양봉으로 밴드 안 마감 · RSI 오름 · 목표 = 가운데 선
   if (X.lo && fin(X.lo[i - 1]) && fin(X.rsiW[i]) && bull) {
     const touch = Math.min(l[i - 1], l[i]) <= X.lo[i - 1], rlo = Math.min(X.rsiW[i - 1], X.rsiW[i - 2]);
@@ -190,7 +200,7 @@ export const SX_RULES = Object.freeze({
   md: ['MACD(12·26·9) 0 아래 골든 교차 또는 히스토그램(−0.15 ATR↓) 2봉 반전', '양봉 · 거래대금 1.1배↑ · 1시간 내림 아님'],
   ic: ['전환선(9) > 기준선(26) 교차 + 구름(52 · 26봉 밀림) 위', '또는 구름 위로 돌파 · 양봉'],
   fb: ['40봉 안 상승 4 ATR↑ 뒤 45~68% 되돌림 (0.5~0.618 가점)', '바닥이 최근 4봉 안 · 반전 양봉'],
-  st: ['슈퍼트렌드(ATR 10 · ×3) 아래 → 위', '양봉 · 거래대금 1.2배↑'],
+  st: ['슈퍼트렌드(ATR 10 · ×3) 아래 → 위', '양봉 · 거래대금 1.2배↑ · 손절 = 뒤집힌 봉·앞 봉 저점과 선 중 가까운 쪽'],
   mr: ['볼린저(20·2) 아래 밴드 닿음 · 와일더 RSI 30↓', '강한 양봉으로 밴드 안 · RSI 오름 · 목표 가운데 선'],
   rb: ['EMA 8>13>21>34>55 3봉 내내 · 폭 0.5 ATR↑', 'EMA21 까지 눌림 → 13 위 강한 양봉'],
   sx: ['스토캐스틱 RSI(14·3·3) %K > %D 교차 (0.2 아래)', '양봉 · 거래대금 1.2배↑ · EMA50 위 또는 1시간 오름'],

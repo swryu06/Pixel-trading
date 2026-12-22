@@ -12,7 +12,7 @@ import { sprGate, SPR, beTuneFor, bePlusPos, kstTo } from './entry.js';
 import { autCheck, costBias } from './autopsy.js';
 import { uid, styleFields } from './engine-rules.js';
 import * as J from './journal.js';
-import { rdBlocked } from './setups.js'; // 🧨 v196 진짜 하락 30분
+import { rdBlocked, rdNow, capOf, suOn } from './setups.js'; // 🧨 v196 진짜 하락 30분 · 🛑 손실 한도
 
 const modeOf = cfg => (cfg.mode === 'live' ? 'live' : cfg.mode === 'hand' ? 'hand' : 'dry');
 // 크기: 평소 계획(sizePlan, ×1)의 1/4 그대로 (🚫 최소 매수 크기 바닥은 안 씀 — 검증 전 빠른 길이라 작게) · 빗썸 최소 5,000원
@@ -107,12 +107,17 @@ export const methods = {
     if (this.apM?.m === m && now - this.apM.at < AP_HOLD_MS) return '회의가 방금 이 코인을 사기 시작함';
     return this.block(this.ph(), m) || '';
   },
+  // 🧨 v196 검사: 빠른 돌파 직전 그 코인 5분봉(닫힌 봉)으로 진짜 하락만 봄 (빗썸 공개 봉 1번 · AI 0원 · 못 받으면 예전처럼 통과)
+  async fastRd(m, now = Date.now()) {
+    try { return rdNow(normCandles(await this.api.candles(m, 5, 200)), m, now); } catch { return 0; }
+  },
   // 켜졌을 때 작게 바로 삼 (🚩 선발대와 같은 길 · 크기 ×0.25 · 손절·목표는 그림자와 같은 미리 정한 계획)
   async fastBuy(c, e, now = Date.now()) {
     const name = this.names?.[c.m] || c.m.slice(4);
     const no = this.fastNo(c.m, now);
     if (no) { this.log(`⚡ ${name}: 빠른 매수 안 함 (${no})`); return null; }
     if (this.cfg.chartScalp !== 'off' && rdBlocked(c.m, now)) { this.log(`⚡ ${name}: 빠른 매수 안 함 (🧨 진짜 하락 30분)`); return null; } // 🧨 v196
+    if (suOn(this.cfg) && this.fastRd) { const u = await this.fastRd(c.m, now); if (u > now) { this.log(`⚡ ${name}: 빠른 매수 안 함 (🧨 진짜 하락 30분 · 방금 5분봉 확인)`); return null; } } // 🔧 v196 검사: 스캔이 안 본 코인도 5분봉으로 한 번 봄
     const off = J.entryOff(this.cfg, 'fast', now, () => ({ market: c.m, price: e.px, stopPct: e.stopPct, targetPct: e.targetPct, mode: this.cfg.mode }));
     if (off) {
       if (now - (this.fastOffSaid || 0) > 3600e3) { this.fastOffSaid = now; this.ui.say('BLITZ', `⚡ ${name}: 빠른 돌파 조건은 맞지만 빠른 매수가 ${off.why}라 쉬는 중이에요 (그림자 기록은 계속).`); }
@@ -126,6 +131,7 @@ export const methods = {
       const px = e.px;
       const sz = fastSize(sizePlan({ price: px, plan: { stop_price: px * (1 - e.stopPct / 100), target_price: px * (1 + e.targetPct / 100), size_pct: 100 }, atrPct: 0.4, cfg: this.cfg, equity: Math.min(this.equity(), this.cfg.capitalKRW * 2), cash, guardMult: 1, dayLossLeftKRW: lossLeft, scalp: true }));
       if (sz.reject) { this.log(`⚡ ${name}: 빠른 매수 안 함 (${sz.reject})`); return null; }
+      if (sz.stopPct > capOf(this.cfg) + 1e-9) { this.log(`⚡ ${name}: 빠른 매수 안 함 (🛑 손절 −${sz.stopPct}% > 손실 한도 ${capOf(this.cfg)}%)`); return null; } // 🔧 v196 검사
       if (this.st.positions.some(p => p.market === c.m) || this.st.pending?.market === c.m || (this.apM?.m === c.m && Date.now() - this.apM.at < AP_HOLD_MS) || this.buyN > 0) return null; // 기다린 사이 다른 길이 샀거나 사기 시작함
       this.st.day.trades += 1; this.st.day.fast = (this.st.day.fast || 0) + 1;
       if (this.autoOn) this.st.auto.bought += 1; // 🤖 오토 모드 매수 횟수에 셈 (회의 매수와 같음)

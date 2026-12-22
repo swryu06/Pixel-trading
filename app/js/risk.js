@@ -84,6 +84,8 @@ export function ratchet(pos) {
 //  봉 마감 값 = 그 5분 안에서 마지막으로 본 가격 · 한 번 마감 확인되면 팔 때까지 계속 'stop' (fd.cc)
 export const FD = Object.freeze({ barMs: 300e3, hardK: 0.5 });
 export const fdHard = (entry, stop, capPct) => Math.max(stop - FD.hardK * (entry - stop), entry * (1 - capPct / 100));
+// ✂ 나눠 사기로 평균 단가가 오르면: 비상 손절선을 새 평균 기준 손실 한도 위로만 올림 (내리지 않음)
+export const splitHard = (pos, capPct) => Math.max(pos?.fd?.hard || 0, (pos?.entry || 0) * (1 - capPct / 100));
 export const fdActive = (pos, cfg) => cfg?.fakeDropStop !== 'off' && !!pos?.fd && pos.fd.hard > 0 && !pos.fd.off && pos.stop <= pos.fd.s0 + 1e-9 && !pos.checked && !pos.partialDone && !pos.locked && !pos.beDone && !pos.ran;
 // 돌려줌: '' (그대로) · 'stop' (예전 손절) · 'hard' (비상 손절) · 'close' (5분봉 마감 확인)
 export function stopHit(pos, price, cfg, now = Date.now()) {

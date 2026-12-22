@@ -1,11 +1,11 @@
 // 📐 v196 기록 탭 '📐 차트 자리 성적' 카드 아래 자리마다 펼치는 작은 카드 (코드 · AI 0원)
 //  규칙표(살 때 · 팔 때 · 손절) · 작은 차트(🟢 산 곳 · 🟡 이긴 거래 · 🔴 진 거래) · 칸(최대 손실 % · 이긴 거래 % · 거래 n번) · 합격 표시 · '계산 0.2초'
-//  펼칠 때만 그림 (차트는 받아 둔 5분봉 중 그 자리 거래가 가장 많은 코인 하나로 시험을 다시 돌림 · 읽기만)
+//  펼칠 때만 그림 (차트는 받아 둔 5분봉 90일 중 그 자리 거래가 가장 많은 코인(없으면 BTC) 하나로 시험을 다시 돌림 · 읽기만 · 한 번 센 것은 기억)
 import { SETUPS, SU, suState, statOf, allArr, coinArr, backtest, capOf, suExitOk } from './setups.js';
 import { SX_RULES } from './setupsx.js';
 
 const fin = Number.isFinite;
-const SELL = '목표: 다음 저항 (손절 폭 × 1.5↑) · 20분 점검 · 60분이면 정리 · +max(0.6R, 비용 × 2.5) 가면 손절선을 산 값 + 비용으로';
+const SELL = '목표: 다음 저항 (손절 폭 × 1.5↑) · 20분 점검 · 60분이면 정리 · +min(기록으로 정한 R, max(0.6R, 비용 × 2.5)) 가면 손절선을 산 값 + 비용으로';
 // 살 때 (예전 9개는 여기 · 새 8개는 setupsx SX_RULES) · 손절 (무효선)
 export const SU_RULES = Object.freeze({
   pb: ['1시간 오름·옆 · EMA20 까지 눌림', 'EMA20 위 반등 양봉 (캔들 또는 강한 마감)'], bo: ['거래대금 2배↑ 돌파 뒤 돌파선까지 되돌림', '돌파선 지키고 양봉'],
@@ -17,7 +17,7 @@ export const SU_RULES = Object.freeze({
 export const SU_STOPS = Object.freeze({
   pb: '눌림 저점·EMA20 − 0.3 ATR 아래', bo: '돌파선 − 0.3 ATR 아래', sr: '지지 − 0.2 ATR 아래', os: '최근 저점 − 0.2 ATR', sq: '가운데 선·봉 저점 − 0.1 ATR', fl: '수렴 바닥 − 0.1 ATR',
   vw: '3봉 저점 − 0.1 ATR', gc: '6봉 저점 − 0.1 ATR', vs: '첫 양봉 아래 30% − 0.1 ATR', md: '7봉 저점 − 0.1 ATR', ic: '기준선·구름 위·봉 저점 − 0.1 ATR', fb: '되돌림 저점·78.6% − 0.1 ATR',
-  st: '슈퍼트렌드 선·봉 저점 − 0.1 ATR', mr: '2봉 저점 − 0.2 ATR', rb: '눌림 저점·EMA34 − 0.2 ATR', sx: '5봉 저점 − 0.15 ATR', sp: '빠진 꼬리 − 0.2 ATR',
+  st: '뒤집힌 봉·앞 봉 저점과 슈퍼트렌드 선 중 가까운 쪽 − 0.1 ATR', mr: '2봉 저점 − 0.2 ATR', rb: '눌림 저점·EMA34 − 0.2 ATR', sx: '5봉 저점 − 0.15 ATR', sp: '빠진 꼬리 − 0.2 ATR',
 });
 const stopNote = cap => `최소 max(0.5 ATR, 왕복 비용 × 2) · 손실 한도 ${cap}%보다 멀면 안 삼 · 슈퍼트렌드 선이 더 가까우면 그 선 · 올리기만 · 🪤 5분봉 마감이 아래일 때만 (비상 손절선은 바로)`;
 
@@ -38,11 +38,11 @@ export function fdSummary(trades = []) {
   return { n: t.length, ...by, wk };
 }
 // 몸통 글 (차트는 따로 그림)
-export function suSubBody(id, { st = suState(), cfg = {}, trades = [], esc = s => String(s ?? ''), ms = null } = {}) {
+export function suSubBody(id, { st = suState(), cfg = {}, trades = [], esc = s => String(s ?? ''), ms = null, coin = '' } = {}) {
   const r = SU_RULES[id] || ['—', ''], x = subStat(id, st), cap = capOf(cfg), mine = (trades || []).filter(t => t.su === id), fd = fdSummary(mine), ex = suExitOk(st);
   const tile = (k, v) => `<div class="su-tile"><span>${k}</span><b>${v}</b></div>`;
   return `<div class="su-rules"><div class="su-box buy"><b>살 때</b>${esc(r[0])}<br>${esc(r[1])}</div><div class="su-box sell"><b>팔 때</b>${esc(SELL)}</div><div class="su-box stop"><b>손절</b>${esc(SU_STOPS[id] || '무효선 아래')}<br><small>${esc(stopNote(cap))}</small></div></div>`
-    + `<canvas class="su-chart" width="320" height="110" aria-label="자리 차트"></canvas><p class="su-leg"><span class="g">●</span> 산 곳 <span class="y">●</span> 이긴 거래 <span class="r">●</span> 진 거래</p>`
+    + `<canvas class="su-chart" width="320" height="110" aria-label="자리 차트"></canvas><p class="su-leg"><span class="g">●</span> 산 곳 <span class="y">●</span> 이긴 거래 <span class="r">●</span> 진 거래${coin ? ` · ${esc(coin.replace(/^KRW-/, ''))} 5분봉 90일` : ''}</p>`
     + `<div class="su-tiles">${tile('최대 손실 %', fin(x.ml) ? `${x.ml}%` : '—')}${tile('이긴 거래 %', fin(x.w) ? `${x.w}%` : '—')}${tile('거래 n번', `${x.n || 0}번`)}</div>`
     + `<p class="su-foot"><span class="su-badge ${x.pass ? 'ok' : 'no'}">${x.pass ? '합격' : '아직 합격선 아래'}</span> 기대 ${fin(x.ev) ? `${x.ev > 0 ? '+' : ''}${x.ev}%` : '—'} (합격선 +${SU.margin}% · 코인 ${SU.minCoins}개·${SU.minAll}번↑) ${fin(ms) ? `<span class="chip su-ms">계산 ${(ms / 1000).toFixed(1)}초</span>` : ''}</p>`
     + (fd.n ? `<p class="note">🪤 실제 ${fd.n}번: 마감 손절 ${fd.close} · 비상 손절 ${fd.hard} · 바로 손절 ${fd.stop} · 꼬리 무시 ${fd.wk}번</p>` : '')
@@ -50,20 +50,30 @@ export function suSubBody(id, { st = suState(), cfg = {}, trades = [], esc = s =
 }
 // 그 자리 거래가 가장 많은 코인
 export function bestCoin(id, st = suState()) { let best = null, bn = 0; for (const m of Object.keys(st?.coins || {})) { const n = coinArr(st, m, id)[0]; if (n > bn) { bn = n; best = m; } } return best; }
-// 받아 둔 5분봉으로 그 자리 시험을 다시 (화면용 · 읽기만) → { S, list, ms }
+// 받아 둔 5분봉으로 그 자리 시험을 다시 (화면용 · 읽기만) → { S, list, ms, m }
+//  🔧 v196 검사: 코인이 없으면 BTC · 같은 코인·같은 성적 시각·같은 설정이면 다시 안 셈(기억) · 250봉마다 쉼 (화면이 안 멈추게)
+const SUB_MEMO = new Map();
+export const suSubMemo = SUB_MEMO;
 export async function suSubData(cache, id, cfg = {}, st = suState(), now = Date.now()) {
-  const t0 = (globalThis.performance || Date).now(), m = bestCoin(id, st); if (!m || !cache?.load) return { S: null, list: [], ms: null, m };
+  const t0 = (globalThis.performance || Date).now(), m = bestCoin(id, st) || 'KRW-BTC';
+  if (!cache?.load) return { S: null, list: [], ms: null, m };
+  const rt = ((cfg.feePct ?? 0.04) + (cfg.slippagePct ?? 0.05)) * 2, key = [id, m, st?.coins?.[m]?.at || 0, capOf(cfg), cfg.fakeDropStop !== 'off', rt].join('|');
+  const hit = SUB_MEMO.get(key); if (hit) return { ...hit, ms: hit.ms, memo: true };
   const S = await cache.load(m, 5, now, false).catch(() => null); if (!S?.n) return { S: null, list: [], ms: null, m };
-  const rt = ((cfg.feePct ?? 0.04) + (cfg.slippagePct ?? 0.05)) * 2, tr = { id };
-  await backtest({ ...S, u: 5 }, rt, { cap: capOf(cfg), cc: cfg.fakeDropStop !== 'off', pats: false, trades: tr });
-  return { S, list: tr.list || [], ms: (globalThis.performance || Date).now() - t0, m };
+  const tr = { id };
+  await backtest({ ...S, u: 5 }, rt, { cap: capOf(cfg), cc: cfg.fakeDropStop !== 'off', pats: false, trades: tr, yieldEvery: 250 });
+  const out = { S, list: tr.list || [], ms: (globalThis.performance || Date).now() - t0, m };
+  if (SUB_MEMO.size >= 6) SUB_MEMO.delete(SUB_MEMO.keys().next().value); // 기억은 6개까지 (봉이 커서)
+  SUB_MEMO.set(key, out);
+  return out;
 }
-// 작은 차트: 종가 선 (최근 600봉) + 산 곳 🟢 · 결과 🟡/🔴 (산 값 × (1 + 수익률))
+// 작은 차트: 받아 둔 봉 전체(5분 90일)를 n칸으로 줄인 종가 선 + 모든 거래의 산 곳 🟢 · 결과 🟡/🔴 (산 값 × (1 + 수익률))
+//  🔧 v196 검사: 예전엔 마지막 600봉(이틀)만 그려 점이 거의 안 보였음
 export function suChartPts(S, list, n = 600) {
   if (!S?.n) return null;
-  const a = Math.max(0, S.n - n), t0 = S.t[a], t1 = S.t[S.n - 1], line = [];
-  for (let i = a; i < S.n; i++) line.push([S.t[i], S.c[i]]);
-  const idx = t => { let lo = a, hi = S.n - 1; while (lo < hi) { const md = (lo + hi) >> 1; if (S.t[md] < t) lo = md + 1; else hi = md; } return lo; };
+  const t0 = S.t[0], t1 = S.t[S.n - 1], line = [], step = Math.max(1, Math.ceil(S.n / n));
+  for (let a = 0; a < S.n; a += step) { const b = Math.min(S.n, a + step) - 1; line.push([S.t[b], S.c[b]]); }
+  const idx = t => { let lo = 0, hi = S.n - 1; while (lo < hi) { const md = (lo + hi) >> 1; if (S.t[md] < t) lo = md + 1; else hi = md; } return lo; };
   const dots = (list || []).filter(x => x.t >= t0 && x.t <= t1).map(x => { const i = idx(x.t), p = S.o[i]; return { t: x.t, p, q: p * (1 + x.net / 100), win: x.net > 0 }; });
   return { t0, t1, line, dots };
 }

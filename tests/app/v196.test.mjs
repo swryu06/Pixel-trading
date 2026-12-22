@@ -47,20 +47,27 @@ test('🕯 A1 캔들: technicalindicators 3.1.0 캔들만 (tfjs·predictPattern 
   assert.equal(B.c.length, 5, '원래 봉을 안 바꿈');
 });
 
-test('🕯 A1 캔들 무게: 5분 90일 성적 n ≥ 30 · 비용 뺀 평균 > 0 · 기준선보다 나을 때만 + (0.03~0.15) · 아니면 0', () => {
-  const W = (n, m, bm = 0) => CPm.patWeights({ hammerpattern: [n, n, m * n, m * n, 0] }, bm).hammerpattern ?? 0;
-  assert.equal(W(29, 0.5), 0, '29번 → 0'); assert.equal(W(30, 0.5), 0.15, '30번 · +0.5% → 0.15 상한');
-  assert.equal(W(30, 0.1), 0.05); assert.equal(W(30, 0.02), 0.03, '하한 0.03'); assert.equal(W(30, -0.1), 0, '비용 뺀 평균 − → 0');
-  assert.equal(W(100, 0.1, 0.12), 0, '기준선(아무 봉)보다 못함 → 0'); assert.equal(W(100, 0.3, 0.1), 0.1, '기준선 뺀 만큼');
-  assert.deepEqual(CPm.patWeights({ bearishengulfingpattern: [100, 100, 50, 50, 0] }), {}, '내림 캔들은 + 무게 없음');
-  assert.deepEqual(CPm.CP, { minN: 30, wMin: 0.03, wMax: 0.15, wK: 0.5, bearPen: 0.1, nearA: 0.5 });
-  // 시험이 캔들 성적을 쌓음 (지지 근처 봉 · p:이름)
-  assert.match(read('app/js/setups.js'), /const atS = pats && A > 0 && S\.l\[i\] <= minL\(S, i - 48, i - 1\) \+ CP\.nearA \* A;/);
+test('🕯 A1 캔들 무게 (🔧 v196 검사: 엄하게): 자리 거래 중 패턴 있던 것 vs 오름 패턴 없던 것 · 100번↑ · 평균 > 0 · 웰치 t ≥ 2 · 적은 표본은 줄여 봄', () => {
+  // q: [n, 합, 제곱 합] · 평균 m · 표준편차 sd 로 만듦
+  const Q = (n, m, sd) => [n, m * n, n * (sd * sd * (n - 1) / n + m * m)];
+  const base = Q(400, 0, 0.5), W = (n, m, sd = 0.5, b = base) => CPm.patWeights({ hammerpattern: Q(n, m, sd) }, b).hammerpattern ?? 0;
+  assert.equal(W(99, 0.5), 0, '99번 → 0'); assert.equal(W(100, 0.5), 0.125, '100번 · +0.5%p · t≈8 → 0.5×100/200×0.5');
+  assert.equal(W(400, 0.5), 0.15, '상한 0.15'); assert.equal(W(400, 0.072), 0.03, '하한 0.03'); assert.equal(W(400, 0.06), 0, 't≈1.7 → 0');
+  assert.equal(W(100, 0.08), 0, 't < 2 → 0 (운일 수 있음)'); assert.equal(W(100, -0.3, 0.5, Q(400, -0.6, 0.5)), 0, '비용 뺀 평균 − → 0');
+  assert.equal(W(100, 0.5, 0.5, Q(50, 0, 0.5)), 0, '패턴 없던 거래도 100번↑');
+  assert.deepEqual(CPm.patWeights({ bearishengulfingpattern: Q(400, 1, 0.5) }, base), {}, '내림 캔들은 + 무게 없음');
+  assert.deepEqual(CPm.CP, { minN: 100, tMin: 2, kN: 100, wMin: 0.03, wMax: 0.15, wK: 0.5, bearPen: 0.1, nearA: 0.5, cdOverlap: 0.1 });
+  assert.deepEqual(CPm.qAdd(CPm.qAdd(null, 1), -2), [2, -1, 5]); assert.deepEqual(CPm.qSum([1, 2, 3], [1, 1, 1]), [2, 3, 4]);
+  // 시험이 캔들 성적을 쌓음: 자리 거래가 난 봉의 오름 캔들 (봉마다 첫 거래만) · 기대 수익·점수 칸은 패턴 빼고(s0)
+  const src = read('app/js/setups.js');
+  assert.match(src, /if \(pats && pq == null\) \{ pq = patternsAt\(S, i\)\.bull; if \(pq\.length\) for \(const n of pq\) out\['q:' \+ n\] = qAdd\(out\['q:' \+ n\], w\.net\); else out\._s0 = qAdd\(out\._s0, w\.net\); \}/);
+  assert.match(src, /sE = fin\(x\.s0\) \? x\.s0 : x\.strength, base = e\.trusted \? \(e\.m > 0 \? e\.m \* sE : e\.m\) : null/);
+  assert.doesNotMatch(src, /'p:'/, '예전 지지 근처 기준선 성적(p:)은 안 씀');
 });
 
 test('📐 B 새 자리 8가지: 같은 길(detectAt) · 무효선 < 값 · 세기 0~1 · 🔭 미래 엿보기 없음 (자른 봉 = 전체 봉)', () => {
   assert.deepEqual(U.SU_IDS.slice(9), ['md', 'ic', 'fb', 'st', 'mr', 'rb', 'sx', 'sp']);
-  assert.deepEqual(X.SX.st, { n: 10, k: 3 }); assert.deepEqual(X.SX.ich, { conv: 9, base: 26, spanB: 52, shift: 26 });
+  assert.deepEqual(X.SX.st, { n: 10, k: 3, swing: 2 }); assert.deepEqual(X.SX.ich, { conv: 9, base: 26, spanB: 52, shift: 26 });
   for (const id of X.SX_IDS) {
     const hs = hitsOf(id); assert.ok(hs.length >= 5, `${id}: ${hs.length}번`);
     for (const { i, x } of hs.slice(0, 20)) { assert.ok(x.stop > 0 && x.stop < SER.c[i], id); assert.ok(x.strength > 0 && x.strength <= 1, id); assert.equal(x.ko, U.SU_KO[id]); }
@@ -83,19 +90,26 @@ test('📐 B 새 자리는 믿을 만해지기 전엔 + 점수 0 (예전 9개는
   assert.ok(U.NEW_IDS.includes('sp') && !U.NEW_IDS.includes('pb'));
 });
 
-test('🧨 C 진짜 하락: 지지 아래 마감 · 거래대금 1.5배↑ · 아래 30% 안 마감 → −1.0 · 30분 안 삼 · 자리 없음', () => {
-  const C = series(400, 11), n = C.n, k = n - 1;
-  const sup = X.supportAt(C, U.prep(C), k); assert.ok(sup > 0);
-  C.o[k] = C.c[k - 1]; C.h[k] = C.o[k] * 1.001; C.l[k] = sup * 0.99; C.c[k] = sup * 0.991; C.v[k] = 5000;
+test('🧨 C 진짜 하락: 굳은 지지(두 번 닿은 꼭지·상자 바닥)보다 0.25 ATR↑ 아래 마감 · 거래대금 1.5배↑ · 아래 30% 안 마감 → −1.0 · 30분 안 삼 · 자리 없음', () => {
+  const C = series(400, 11), n = C.n, k = n - 1, I0 = U.prep(C), A0 = I0.atr[k - 1];
+  const sup = X.firmSupportAt(C, I0, k); assert.ok(sup > 0 && sup <= X.supportAt(C, I0, k) + 1e-9, '굳은 지지는 아무 꼭지보다 같거나 아래');
+  const drop = (C, depthA, v = 5000) => { C.o[k] = C.c[k - 1]; C.h[k] = C.o[k] * 1.001; C.c[k] = sup - depthA * A0; C.l[k] = C.c[k] - 0.1 * A0; C.v[k] = v; return C; };
+  drop(C, 1.0);
   const I = U.prep(C), rd = X.realDropAt(C, I, k);
   assert.ok(rd && rd.until === (C.t[k] + 5 + 30) * 60e3, JSON.stringify(rd));
   const a = U.antiAt(C, I, k).find(x => x.id === 'rd'); assert.ok(a && a.block && a.pen === 1);
   const j = U.judgeAt(C, I, k, 0.18); assert.deepEqual(j.hits, []); assert.ok(j.rd);
-  // 거래대금이 안 실리면 진짜 하락 아님
-  const C2 = series(400, 11); C2.o[k] = C.o[k]; C2.h[k] = C.h[k]; C2.l[k] = C.l[k]; C2.c[k] = C.c[k]; C2.v[k] = 200;
-  assert.equal(X.realDropAt(C2, U.prep(C2), k), null);
+  // 거래대금이 안 실리면 · 지지 바로 밑(0.25 ATR 안) 마감이면 진짜 하락 아님
+  const C2 = drop(series(400, 11), 1.0, 200); assert.equal(X.realDropAt(C2, U.prep(C2), k), null);
+  const C3 = drop(series(400, 11), 0.05); assert.equal(X.realDropBar(C3, U.prep(C3), k), null, '얕게 빠진 건 가짜일 수 있음');
   U.RD.set('KRW-RD', 2000); assert.equal(U.rdBlocked('KRW-RD', 1000), 2000); assert.equal(U.rdBlocked('KRW-RD', 2000), 0); assert.equal(U.RD.has('KRW-RD'), false);
-  assert.deepEqual(X.SX.rd, { volX: 1.5, lowPart: 0.3, bars: 6, pen: 1 });
+  assert.deepEqual(X.SX.rd, { volX: 1.5, lowPart: 0.3, bars: 6, pen: 1, depthA: 0.25, touchA: 0.3 });
+  // 🔧 v196 검사: 흔한 봉에서 너무 자주 안 걸림 (예전엔 3% 가까이) · 받은 5분봉으로 바로 보기 (⚡ 빠른 돌파)
+  let hit = 0; for (let i = 130; i < SER.n; i++) if (X.realDropBar(SER, SI, i)) hit++;
+  assert.ok(hit / (SER.n - 130) < 0.015, `진짜 하락 ${hit}/${SER.n - 130}`);
+  const bars = []; for (let i = 0; i < n; i++) bars.push({ t: new Date((C.t[i] + 9 * 60) * 60e3).toISOString().slice(0, 19), open: C.o[i], high: C.h[i], low: C.l[i], close: C.c[i], value: C.v[i] });
+  U.RD.clear(); const u = U.rdNow(bars, 'KRW-RD2', (C.t[k] + 6) * 60e3); assert.ok(u > 0 && U.rdBlocked('KRW-RD2', (C.t[k] + 6) * 60e3) === u); U.RD.clear();
+  assert.match(read('app/js/engine-fast.js'), /const u = await this\.fastRd\(c\.m, now\); if \(u > now\)/);
 });
 
 test('🪤 C 종가 확인 손절: 꼬리만 빠지면 안 팖(wk) · 5분봉 마감이 아래면 팖 · 비상 손절선은 바로 · ⚙ 끄면 예전 · 손절선 올라가면 예전', () => {
@@ -153,7 +167,8 @@ test('🛑 D 손절 조이기: 최소 max(0.5 ATR, 비용×2) · 손실 한도 1
   assert.equal(RK.beTrig({ entry: 100, initStop: 99, beR: 1 }, cfg), 101, '보통: 1R');
   assert.ok(Math.abs(RK.beTrig({ entry: 100, initStop: 99, beR: 1, beSoon: 1 }, cfg) - 100.6) < 1e-9, '📐: max(0.6R, 0.45%) = 0.6%');
   assert.ok(Math.abs(RK.beTrig({ entry: 100, initStop: 99.6, beR: 1, beSoon: 1 }, cfg) - 100.4) < 1e-9, '1R(0.4%)가 더 낮으면 그것');
-  assert.deepEqual(U.exitOpt(1, 0.18), { beAt: 0.6, cc: { hard: 1.5 } }); assert.deepEqual(U.exitOpt(1, 0.18, 1.5, false), {});
+  assert.deepEqual(U.exitOpt(1, 0.18), { beAt: 0.6, cc: { hard: 1.5 } }); assert.deepEqual(U.exitOpt(1, 0.18, 1.5, false), { beR: 1 });
+  assert.deepEqual(U.exitOpt(1, 0.18, 1.5, true, 0.5), { beAt: 0.5, cc: { hard: 1.5 } }, '🔧 살 때(beTrig)와 같게 min(R×beR, max(0.6R, 비용×2.5))'); assert.deepEqual(U.exitOpt(1, 0.18, 1.5, false, 0.7), { beR: 0.7 });
   // 엔진: 손절이 너무 멀면 안 삼 · 매도 회의도 손절선을 내리지 않음
   assert.match(read('app/js/engine.js'), /손절이 너무 멀어 안 삼 \(손절 −\$\{sz\.stopPct\}% > 손실 한도/);
   assert.match(read('app/js/v196.js'), /손절이 너무 멀어 안 삼 \(📐/);
@@ -196,23 +211,87 @@ test('🎚 E 관문 (엔진 v196Pre): 자동 매수만 · < 문턱이면 lowconf
   for (const k of ['lowconf', 'sufar', 'rdrop']) assert.ok(J.OUTCOME_LABEL[k], k);
 });
 
-test('🎚 E 문턱 학습: 처음 60 · 20줄마다 50~80 · 날짜 평균 최고 · 후보 30%↑ · 50 밑 안 감', () => {
+test('🎚 E 문턱 학습: 처음 60 · 40줄↑ · 20줄마다 50~80 · 날짜 평균 최고 · 후보 30%↑ · 5일↑ · 표준오차 1배 넘게 나을 때만 · 모드별 · 50 밑 안 감', () => {
   mem.clear();
-  assert.equal(CG.cgThr(), 60); assert.deepEqual([CG.CG.min, CG.CG.max, CG.CG.every, CG.CG.keepMin], [50, 80, 20, 0.3]);
+  assert.equal(CG.cgThr(), 60); assert.deepEqual([CG.CG.min, CG.CG.max, CG.CG.every, CG.CG.keepMin, CG.CG.minRows, CG.CG.minDays, CG.CG.seK], [50, 80, 20, 0.3, 40, 5, 1]);
   const day = d => Date.parse(`2026-12-${String(d).padStart(2, '0')}T03:00:00Z`);
   // 확신도 높을수록 좋음 → 높은 문턱이 낫지만 30% 는 남겨야
-  const rows = []; for (let d = 1; d <= 10; d++) for (let k = 0; k < 10; k++) { const cf = 40 + k * 5; rows.push({ at: day(d) + k, cf, pct: (cf - 62) / 20 }); }
+  const rows = []; for (let d = 1; d <= 10; d++) for (let k = 0; k < 10; k++) { const cf = 40 + k * 5; rows.push({ at: day(d) + k, cf, pct: (cf - 62) / 20 + (d % 2 ? 0.01 : -0.01) }); }
   const t = CG.cgTune(rows, 60); assert.equal(t.thr, 75, JSON.stringify(t.table)); assert.ok(t.table[75].keep >= 0.3); assert.ok(t.table[80].keep < 0.3);
   // 낮은 확신도가 더 좋으면 → 50 (밑으로는 안 감)
   assert.equal(CG.cgTune(rows.map(r => ({ ...r, pct: -r.pct })), 60).thr, 50);
-  // 날짜 묶음: 하루 큰 + 한 날은 하루 몫만
-  const tr = (d, cf, pct) => ({ cfv: cf, pct, opened: new Date(day(d)).toISOString(), mode: 'dry' });
-  const trades = []; for (let i = 0; i < 19; i++) trades.push(tr(1 + (i % 5), 70, 0.1));
-  assert.equal(CG.cgMaybe(trades, []), null, '19줄 → 아직');
-  trades.push(tr(6, 70, 0.1)); const m = CG.cgMaybe(trades, [], day(7)); assert.ok(m && m.n === 20);
-  assert.equal(CG.cgMaybe(trades, [{ cfv: 55, pct: -1, at: day(7) }], day(8)), null, '20줄 더 늘어야 다시');
+  // 차이가 날마다 흔들리는 것보다 작으면 그대로 (운으로 안 뜀)
+  const noisy = rows.map(r => ({ ...r, pct: (r.cf - 62) / 2000 + (Math.floor((r.at - day(1)) / 864e5) % 2 ? 1 : -1) }));
+  const tn = CG.cgTune(noisy, 60); assert.equal(tn.thr, 60, JSON.stringify(tn)); assert.ok(tn.best !== 60);
+  // 날짜 4일뿐이면 안 옮김
+  assert.equal(CG.cgTune(rows.filter(r => r.at < day(5)), 60).thr, 60, '5일 미만');
+  // 날짜 묶음 · 40줄부터 · 20줄 늘 때마다 · 모드별
+  const tr = (d, cf, pct, mode = 'dry') => ({ cfv: cf, pct, opened: new Date(day(d)).toISOString(), mode });
+  const trades = []; for (let i = 0; i < 39; i++) trades.push(tr(1 + (i % 8), 70, 0.1));
+  assert.equal(CG.cgMaybe(trades, [], day(9), 'dry'), null, '39줄 → 아직');
+  trades.push(tr(8, 70, 0.1)); const m = CG.cgMaybe(trades, [], day(9), 'dry'); assert.ok(m && m.n === 40);
+  assert.equal(CG.cgMaybe(trades, [{ cfv: 55, pct: -1, at: day(7), md: 'dry' }], day(9), 'dry'), null, '20줄 더 늘어야 다시');
+  assert.equal(CG.cgMaybe(trades.slice(0, 41), [], day(9), 'live'), null, 'live 줄은 없음 → 안 셈');
+  assert.equal(CG.cgRows(trades, [], 'live').length, 0); assert.equal(CG.cgRows([...trades, tr(2, 60, 1, 'live')], [{ cfv: 55, sim: -0.4, at: 5, md: 'live' }, { cfv: 55, sim: -0.4, at: 6, md: 'dry' }], 'live').length, 2);
+  const st = JSON.parse(localStorage.getItem('pt.confGate') || localStorage.getItem('confGate')); assert.equal(st.n, 40); assert.equal(st.mode, 'dry');
+  assert.equal(CG.cgMaybe(trades.slice(0, 30), [], day(9), 'dry'), null, '기록이 줄면 다시 셈 (40줄 미만이라 아직)');
+  assert.equal(CG.cgMaybe([], [], day(9), 'hand'), null, '직접 주문 모드는 안 셈');
   assert.equal(CG.cgRows([{ cfv: 70, pct: 1, mode: 'hand', opened: '2026-12-01' }]).length, 0, '직접 주문은 뺌');
   assert.deepEqual(CG.cgRows([], [{ cfv: 55, sim: -0.4, at: 5 }, { cfv: 58, at: 6 }]), [{ at: 5, cf: 55, pct: -0.4 }], '👻 채점된 것만 (sim)');
+});
+
+test('🎚 E 대기 작전도 관문 (🔧 v196 검사): 작전을 세운 회의 칸(cf0) + 도착 때 칸 · 점검이 깨지면 자동 매수는 안 삼', () => {
+  mem.clear(); U.RD.clear();
+  const said = [], mk = (o = {}) => ({ cfg: { style: 'scalp', chartScalp: 'on', mode: 'dry', maxLossPct: 1.5, ...o }, scalpAuto: true, autoOn: false, ui: { say: (a, t) => said.push(t) }, ghostOf: () => null, ...V6.methods });
+  // 회의 결과(out) → waitBase 가 남길 칸: 점수판 합의·차트 방향·다인·승우
+  const meet = { market: 'KRW-W', board: [{ market: 'KRW-W', cnK: 1, mtf: -2 }], ip: { P: 0, C: 2 }, ace: { confidence: 62 }, pick: { market: 'KRW-W' } };
+  const cf0 = CG.confSlim(CG.confOf(CG.confInput(meet))); assert.ok(cf0.v < 45 && cf0.parts.length === 4, JSON.stringify(cf0));
+  // 도착: 점수판·다인·📐 없음 · 승우 재확인 70 → 칸 1개라 예전엔 그냥 통과
+  const arrive = (o = {}) => ({ market: 'KRW-W', name: '대기', pick: { market: 'KRW-W' }, plan: {}, ace: { confidence: 70 }, via: 'wait', ...o });
+  assert.equal(mk().v196Pre(arrive(), 100), '', '칸 없으면 (예전 작전) 보여만');
+  const r = arrive({ cf0 }); assert.equal(mk().v196Pre(r, 100), 'lowconf'); assert.ok(r.cfd.v < 60 && r.cfd.line.includes('승우 확신 50'), r.cfd.line);
+  const hi = CG.confSlim(CG.confOf(CG.confInput({ ...meet, board: [{ market: 'KRW-W', cnK: 6, mtf: 3 }], ip: { P: 2, C: 0 } })));
+  assert.equal(mk().v196Pre(arrive({ cf0: hi }), 100), '', '좋은 회의의 작전은 통과');
+  assert.equal(mk().v196Pre(arrive({ cf0, ace: { confidence: 90 } }), 100) === 'lowconf', CG.confMerge(cf0, CG.confOf({ ace: 90 })).v < 60);
+  assert.match(read('app/js/agents.js'), /const c = confSlim\(confOf\(confInput\(out\)\)\); return c \? \{ cf0: c \} : \{\}/);
+  const eng = read('app/js/engine.js'); assert.equal((eng.match(/\.\.\.\(w\.cf0 \? \{ cf0: w\.cf0 \} : \{\}\)/g) || []).length, 2, '두 작전 길 (recheck · scalpGo)');
+  // 점검이 깨지면: 자동은 안 삼 · 직접 결재는 그대로
+  const bad = { ...mk(), cfg: { style: 'scalp', chartScalp: 'on', mode: 'dry', get maxLossPct() { throw new Error('x'); } } };
+  assert.equal(bad.v196Pre(arrive({ plan: { su: 'pb', suRaw: 1 } }), 100), 'block');
+  assert.equal({ ...bad, scalpAuto: false }.v196Pre(arrive({ plan: { su: 'pb', suRaw: 1 } }), 100), '');
+});
+
+test('🛑 돈 지키기 (🔧 v196 검사): 🚩 선발대 채우기는 v195 손절 · ✂ 나눠 사기는 비상선 올림 · ✋ 직접 주문은 종가 확인 안 씀 · 깬 뒤 들고 가면 봉 기록 지움 · 손실 한도 (⚡·🚩)', () => {
+  const eng = read('app/js/engine.js');
+  assert.match(eng, /wasScout \? 0 : Math\.min\(scoutPos\.stop, entry \* 0\.999\), wasScout \? 0 : Math\.min\(ratchet\(scoutPos\) \|\| 0, entry \* 0\.999\)\)/);
+  // 예: 선발대 100 에서 본전(100.18)까지 올렸고 나머지를 100.8 에 → 평균 100.65 · 계획 손절 1.2% → 99.44 (본전선을 물려받지 않음)
+  const entry = 100.65, st2 = Math.max(entry * (1 - 1.2 / 100), 0, 0); assert.ok(Math.abs(st2 - 99.442) < 0.01);
+  // ✂: 평균 100.3 이 되면 비상선 = max(98.5, 100.3 × 0.985) → 손실 한도 1.5% 안
+  const pos = { entry: 100.3, fd: { hard: 98.5 } }; assert.ok(Math.abs(RK.splitHard(pos, 1.5) - 100.3 * 0.985) < 1e-9);
+  assert.ok((100.3 - RK.splitHard(pos, 1.5)) / 100.3 * 100 <= 1.5 + 1e-9); assert.equal(RK.splitHard({ entry: 90, fd: { hard: 98.5 } }, 1.5), 98.5, '내리진 않음');
+  assert.match(eng, /if \(pos\.fd\) pos\.fd\.hard = splitHard\(pos, capOf\(this\.cfg\)\)/);
+  assert.match(eng, /if \(pos\.fd && \(px - pos\.stop\) \/ px \* 100 > capOf\(this\.cfg\) \+ 1e-9\)/);
+  const self = { cfg: { style: 'scalp', chartScalp: 'on', maxLossPct: 1.5, mode: 'hand' } };
+  assert.deepEqual(U.methods.suExitFields.call(self, { scalp: true }, 100, 99), {}, '✋ 직접 주문: 빠른 감시 알림이 없으니 예전 즉시 손절');
+  assert.match(eng, /pos\.fd\.wk = \(pos\.fd\.wk \|\| 0\) \+ 1; pos\.fd\.b = Math\.floor\(Date\.now\(\) \/ 300e3\); pos\.fd\.lp = px; pos\.fd\.dip = 0;/);
+  // 깬 뒤 '들고 갑니다' 다음 틱: 지금 값이 손절선 위면 바로 'close' 로 팔지 않음
+  const p = { entry: 100, stop: 99, initStop: 99, fd: { s0: 99, hard: 98.5, b: 1, lp: 98.9, dip: 1 } }, now = 5 * 300e3;
+  Object.assign(p.fd, { b: Math.floor(now / 300e3), lp: 99.3, dip: 0 }); assert.equal(RK.stopHit(p, 99.3, { fakeDropStop: 'on' }, now + 300e3), '');
+  assert.match(eng, /sz\.stopPct > capOf\(this\.cfg\) \+ 1e-9\) \{ this\.ui\.say\('GUARD', `🚩/);
+  assert.match(read('app/js/engine-fast.js'), /if \(sz\.stopPct > capOf\(this\.cfg\) \+ 1e-9\)/);
+  assert.match(read('app/js/market.js'), /market: m, cap: capOf\(cfg\) \}/);
+  assert.match(read('app/js/setups.js'), /beR = \(\(\) => \{ try \{ return this\.suBeR\?\.\(\) \?\? 1; \} catch \{ return 1; \} \}\)\(\)/);
+});
+
+test('📐 후보·자리 (🔧 v196 검사): 성적 없는 새 자리만으로는 후보 안 채움 · 예전 자리가 앞 · 슈퍼트렌드 손절은 가까운 구조 · 🕯 기대 수익은 패턴 빼고 · 손절이 멀면 말함', () => {
+  const s = (id, ev = null, o = {}) => ({ market: 'KRW-' + id + (o.k || ''), su: { id, ev }, ...o });
+  const old = [s('md'), s('pb', null, { k: 2 }), s('ic', 0.2)];
+  const out = U.suPick([], old, 5).map(x => x.market); assert.deepEqual(out, ['KRW-pb2', 'KRW-ic'], JSON.stringify(out));
+  // 슈퍼트렌드: 무효선 = 뒤집힌 봉·앞 봉 저점과 선 중 가까운 쪽 − 0.1 ATR
+  let n = 0; for (let i = 130; i < SER.n; i++) for (const x of U.detectAt(SER, SI, i)) if (x.id === 'st') { n++; const want = Math.max(Math.min(SER.l[i], SER.l[i - 1]), SI.x.stLine[i]) - 0.1 * SI.atr[i]; assert.ok(Math.abs(x.stop - want) < 1e-9, `st ${i}`); }
+  assert.ok(n > 0);
+  assert.match(read('app/js/market.js'), /🛑 손절이 너무 멀어 안 삼: /); assert.match(read('app/js/agents.js'), /🛑 손절이 너무 멀어 안 삼 \(/);
+  assert.match(read('app/js/setups.js'), /newU\(a\) - newU\(b\)/);
 });
 
 test('📐 F 기록 카드: 자리마다 접힌 작은 카드 · 펼칠 때만 · 규칙표 · 칸 · 합격 · 계산 0.2초 · 차트 점', () => {
@@ -225,11 +304,22 @@ test('📐 F 기록 카드: 자리마다 접힌 작은 카드 · 펼칠 때만 �
   for (const w of ['살 때', '팔 때', '손절', '최대 손실 %', '이긴 거래 %', '거래 n번', '-0.9%', '67%', '150번', '계산 0.2초', '<canvas', '꼬리 무시 2번']) assert.ok(body.includes(w), w);
   const C = series(300, 3), pts = SX.suChartPts(C, [{ t: C.t[250], net: 0.5 }, { t: C.t[260], net: -0.4 }, { t: 1, net: 1 }]);
   assert.equal(pts.dots.length, 2); assert.equal(pts.dots[0].win, true); assert.equal(pts.dots[1].win, false); assert.ok(pts.dots[0].q > pts.dots[0].p);
+  // 🔧 v196 검사: 90일 전체를 600칸으로 줄이고 점은 전부 (예전: 마지막 600봉만)
+  const P2 = SX.suChartPts(SER, [{ t: SER.t[200], net: 1 }, { t: SER.t[SER.n - 10], net: -1 }]); assert.equal(P2.t0, SER.t[0]); assert.ok(P2.line.length <= 600 && P2.line.length >= 590); assert.equal(P2.dots.length, 2);
   const main = read('app/js/main.js');
   assert.match(main, /el\.addEventListener\('toggle', ev => suSubOpen\(ev\.target\), true\)/); assert.match(main, /d\.dataset\.done = '1'/);
   assert.match(read('app/index.html'), /<div id="sucard"><\/div><div id="susubs"><\/div>/);
-  // 시험이 자리 거래 목록을 돌려줌 (차트 점)
-  const tr = { id: 'pb' }; return U.backtest(SER, 0.18, { yieldEvery: 0, trades: tr }).then(r => { assert.equal((tr.list || []).length, r.pb?.[0] || 0); assert.ok(r.pb[5] <= 0, '[5] 가장 큰 손실'); });
+  // 코인이 없으면 BTC · 같은 것은 기억 · 250봉마다 쉼
+  const loads = []; const cache = { load: async (m) => { loads.push(m); return { ...SER }; } };
+  return (async () => {
+    const r1 = await SX.suSubData(cache, 'md', {}, { coins: {} }), r2 = await SX.suSubData(cache, 'md', {}, { coins: {} });
+    assert.equal(r1.m, 'KRW-BTC'); assert.deepEqual(loads, ['KRW-BTC'], '두 번째는 기억'); assert.equal(r2.memo, true); assert.equal(r2.list, r1.list);
+    assert.match(read('app/js/sucardx.js'), /trades: tr, yieldEvery: 250/);
+    assert.ok(SX.suSubBody('md', { coin: 'KRW-BTC' }).includes('BTC 5분봉 90일'));
+    // 시험이 자리 거래 목록을 돌려줌 (차트 점)
+    const tr = { id: 'pb' }, r = await U.backtest(SER, 0.18, { yieldEvery: 0, trades: tr }); assert.equal((tr.list || []).length, r.pb?.[0] || 0); assert.ok(r.pb[5] <= 0, '[5] 가장 큰 손실');
+  })();
+
 });
 
 test('🧪 A2·A3: 기준 값 만드는 도구·파일 · Freqtrade 식 생각은 우리 코드로 (볼린저+RSI · EMA 리본 · 스토캐스틱 RSI)', () => {
@@ -246,7 +336,7 @@ test('📦 G v196: SW pt-v196 + 새 파일 · ⚙ fakeDropStop·maxLossPct·conf
   const html = read('app/index.html'); for (const n of ['fakeDropStop', 'confGate']) assert.match(html, new RegExp(`<select name="${n}"><option value="on">`)); assert.match(html, /<input name="maxLossPct" type="number"/);
   const sui = read('app/js/settingsui.js'); for (const n of ['fakeDropStop', 'maxLossPct', 'confGate']) assert.match(sui, new RegExp(`${n}: \\['safe',`));
   const main = read('app/js/main.js'); assert.match(main, /const NUMS = \['maxLossPct',/); assert.match(main, /for \(const k of \['fakeDropStop', 'confGate'\]\) if \(f\.elements\[k\]\) c\[k\] = /);
-  const rd = read('app/README.md'); assert.match(rd, /## 📐 v196 차트 단타 2/); assert.match(rd, /서비스 워커 `pt-v196`/);
+  const rd = read('app/README.md'); assert.match(rd, /## 📐 v196 차트 단타 2/); assert.match(rd, /서비스 워커 `pt-v196`/); assert.match(rd, /### 🔧 v196 검사 뒤 손봄/);
   assert.match(read('NOTICE'), /technicalindicators v3\.1\.0/);
   assert.equal(U.SU.ver, 196);
 });

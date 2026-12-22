@@ -101,7 +101,7 @@ test('📐 1년 성적: 다음 봉 시가 · 겹침 없음 · 비용 뺌 · 🔭
   const r1 = await U.backtest(C, 0.18, { yieldEvery: 0 }), r2 = await U.backtest(C, 0.18, { yieldEvery: 500 });
   assert.deepEqual(r1, r2, '쉬어 가도 같은 결과');
   assert.ok(Object.keys(r1).length > 0, '자리 몇 개는 나옴');
-  for (const [id, a] of Object.entries(r1)) { assert.ok(U.SU_IDS.includes(id) || ['_b', '_ci', '_cc'].includes(id) || id.startsWith('p:'), id); /* v196: 🪤 매도 비교 · 🕯 캔들 */ assert.equal(a.length, 6); /* v196: [5] 가장 큰 손실 */ assert.ok(a[0] >= a[1]); }
+  for (const [id, a] of Object.entries(r1)) { if (id.startsWith('q:') || id === '_s0') { assert.equal(a.length, 3, id); continue; } /* v196 검사: 🕯 캔들 [n, 합, 제곱 합] */ assert.ok(U.SU_IDS.includes(id) || ['_b', '_ci', '_cc'].includes(id), id); /* v196: 🪤 매도 비교 */ assert.equal(a.length, 6); /* v196: [5] 가장 큰 손실 */ assert.ok(a[0] >= a[1]); }
   assert.ok(r1._b?.[0] > 5, '기준선: 자리 없이 아무 봉에서나 (겹치지 않게)');
   const hi = await U.backtest(C, 1.0, { yieldEvery: 0 }), sum = o => Object.values(o).reduce((s, a) => s + a[2], 0);
   assert.ok(sum(hi) < sum(r1), '비용이 크면 성적이 나쁨');
@@ -401,7 +401,7 @@ test('📦 v195: SW pt-v196 + setups.js · ⚙ chartScalp (켬 기본 · 👥 �
   const main = read('app/js/main.js'); assert.match(main, /c\.chartScalp = f\.elements\.chartScalp\.value === 'off' \? 'off' : 'on'/); assert.match(main, /suCard\(engine\.cfg, J\.trades\(\), J\.preds\(\)/);
   assert.match(read('app/js/settingsui.js'), /chartScalp: \['crew', '📐 차트 단타'/);
   const mk = read('app/js/market.js');
-  assert.match(mk, /liveSetup\(bars, \{ cf, rt: rtOf\(spc, m\), st: suSt\(\), market: m \}\)/); assert.match(mk, /picks = suPick\(scored, old, cfg\.candidates\)/);
+  assert.match(mk, /liveSetup\(bars, \{ cf, rt: rtOf\(spc, m\), st: suSt\(\), market: m, cap: capOf\(cfg\) \}\)/); assert.match(mk, /picks = suPick\(scored, old, cfg\.candidates\)/);
   assert.match(mk, /📐 후보 \$\{p\.name\}/);
   assert.match(mk, /const suGo = scalp && suOn\(cfg\) && \(\(\) => \{ try \{ return suReady\(suSt\(\)\); \}/, '🔧 콜드 스타트엔 예전 후보'); assert.match(mk, /\.\.\.\(suGo \? \{ su: true \} : \{\}\)/);
   const rd = read('app/README.md'); assert.match(rd, /## 📐 v195 차트 단타/); assert.match(rd, /### 🔧 v195 검사 뒤 손봄/); assert.match(rd, /서비스 워커 `pt-v196`/);

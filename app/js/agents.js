@@ -4,6 +4,7 @@
 //  3) BLITZ 트레이더 매매 계획 → 리스크 팀(태오 공격·서진 중립·민호 보수, 각자 찬반·크기) → ACE 최종 판정(매수·크기) → 대표님 승인
 // 더한 것: 근거마다 ID(T1, N2 …)를 붙여 인용하게 함 · 수치는 코드가 계산 · 신호가 약하면 토론 전에 멈춰 비용 절약 ·
 //          지난 거래 교훈(반성 메모리) 회상 · 판정 확신도 채점 · 코드 안전장치가 AI보다 우선
+import { confOf, confInput, confSlim } from './confgate.js'; // 🎚 v196 대기 작전 확신도
 import { tailJSON, dyn, SHARED_STAGGER_MS } from './llm.js';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 import { gatherNews, rssReuse, kst, SENT_ICON, withFocus } from './news.js';
@@ -565,7 +566,7 @@ export async function runResearch(llm, ctx, io) {
   const suPart = p => (ov(p) && Number.isFinite(p?.su?.part) ? p.su.part : 0);
   const suNote = o => { try {
     const xs = ctx.snap.picks.filter(p => p.su); if (!xs.length) return o;
-    return { ...o, sections: [...(o?.sections || []), { h: '📐 차트 단타 자리 (코드 · 1년 성적 · AI 0원)', items: xs.map(p => ({ t: `${p.name}: ${p.su.id ? suLine(p.su) : '자리 없음'}`, sub: [p.su.why || '', p.su.anti?.length ? `⚠ ${p.su.anti.map(a => `${a.ko}(${a.why})`).join(' · ')}` : '', p.su.candle ? `🕯 ${p.su.candle}` : '', `점수 칸 ${p.su.part > 0 ? '+' : ''}${p.su.part}`].filter(Boolean).join(' · ') })) }] };
+    return { ...o, sections: [...(o?.sections || []), { h: '📐 차트 단타 자리 (코드 · 1년 성적 · AI 0원)', items: xs.map(p => ({ t: `${p.name}: ${p.su.id ? suLine(p.su) : p.su.far?.length ? `🛑 손절이 너무 멀어 안 삼 (${p.su.far.map(f => `${f.ko} −${f.rawPct}%`).slice(0, 2).join('·')})` : '자리 없음'}`, sub: [p.su.why || '', p.su.anti?.length ? `⚠ ${p.su.anti.map(a => `${a.ko}(${a.why})`).join(' · ')}` : '', p.su.candle ? `🕯 ${p.su.candle}` : '', `점수 칸 ${p.su.part > 0 ? '+' : ''}${p.su.part}`].filter(Boolean).join(' · ') })) }] };
   } catch { return o; } };
   // 💸 0) AI 부르기 전에 코드 점수 먼저: 코드 직원(재윤·헌재·하준)·차트·시완 장면 점수에, AI 직원(민재·기찬·영민)이 평소 주는 높은 점수(최근 상위 5%)를
   //  다 받는다고 쳐도 가장 낮은 기준(1점)에 못 닿으면 AI 회의를 열지 않음 (AI 0원)
@@ -1380,6 +1381,7 @@ export function waitBase(out, w, p, by, now, scalp) {
     setAt: now, expiresAt: now + (scalp ? SCALP.waitMin : WAIT_MIN) * 60e3, regime: out.regime, ...(Number.isFinite(out.need) ? { need: out.need } : {}), // 📏 작전을 만든 회의의 실제 기준 (🛑 브레이크 포함)
     ...(scalp ? { conf: out.ace?.confidence ?? out.zen?.conviction ?? null, guardMult: out.guardMult ?? null, ...(Number.isFinite(tot) ? { meetTotal: tot } : {}), ...(out.sizeX ? { sizeX: out.sizeX } : {}), ...(out.gray ? { gray: 1 } : {}), ...(Number.isFinite(cnD) ? { cnD, cnK } : {}), ...(parts && typeof parts === 'object' ? { parts } : {}) } : {}),
     ...(out.od ? { od: 1, og: out.og ? 1 : 0 } : {}), // 🗣 v188 토론 항상 열기 회의의 작전 (관문 다시 봄 · 그림자 카드)
+    ...(() => { try { const c = confSlim(confOf(confInput(out))); return c ? { cf0: c } : {}; } catch { return {}; } })(), // 🎚 v196 검사: 작전을 세운 회의의 확신도 칸 (도착 때 관문)
     ...(scalp && out.pick?.ticker && w > 0 ? waitPP(out.pick, w) : {}), // ⏳ pp: 대기 작전 채점용 손절·목표 %·호가 차이
     zen: out.zen && { thesis: out.zen.thesis, invalidation: out.zen.invalidation, key_evidence: out.zen.key_evidence, conviction: out.zen.conviction, summary: out.zen.summary },
     bull: (out.debate || []).filter(d => d.who === 'BULL').map(d => d.text).pop() || '',

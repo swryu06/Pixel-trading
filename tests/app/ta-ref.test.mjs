@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { prep } from '../../app/js/setups.js';
 import { emaFirst, macdArr, atrW, rsiW, stochRsi, superTrend, ichimoku } from '../../app/js/setupsx.js';
-import { upstreamIndicators } from '../../app/js/ta.js';
+import { upstreamIndicators, mfi, obvSlope } from '../../app/js/ta.js';
 
 const R = JSON.parse(readFileSync(new URL('./fixtures/ta-ref.json', import.meta.url), 'utf8'));
 const n = R.n, F = k => Float64Array.from(R.bars, b => b[k]);
@@ -67,4 +67,23 @@ test('🧪 ta.js upstreamIndicators: 와일더 RSI · 볼린저 · 느린 스토
   // 약속 확인: 시작값은 다름 (단순 평균 시작 · 봉 0 TR 안 씀)
   assert.ok(Math.abs(U.ema_20[19] - R.ema20[19]) > 1e-6, 'EMA 단순 평균 시작'); assert.equal(U.ema_20[18], null);
   assert.ok(Math.abs(U.atr_14[14] - R.atrW14[14]) > 1e-6, 'ATR 봉 1..14 시작');
+});
+
+test('🧪 ta.js 나머지 (🔧 v196 검사): ADX·±DI(와일더 · 시작값만 다름) · ROC16(%) · %B · 밴드 폭(%) · MACD 히스토그램 · mfi() · obvSlope 의 OBV', () => {
+  const c = R.bars.map(b => ({ open: b.o, high: b.h, low: b.l, close: b.c, volume: b.v, t: '' }));
+  const U = upstreamIndicators(c).columns, from = 300;
+  // 약속: ROC·밴드 폭은 % (×100) · DI 는 0~100 (trading-signals 는 0~1)
+  cmp(U.roc_16, R.roc16.map(x => (x == null ? null : x * 100)), 'ROC16 %');
+  cmp(U.bb_percent_b_20, R.pb20, '%B'); cmp(U.bb_bandwidth_20, R.bbw20.map(x => (x == null ? null : x * 100)), '밴드 폭 %');
+  cmp(U.macd_histogram_12_26_9, R.macd, 'MACD 히스토그램', from, r => r.h);
+  cmp(U.adx_14, R.adx14, 'ADX14', from, r => r.a); cmp(U.plus_di_14, R.adx14, '+DI', from, r => r.p * 100); cmp(U.minus_di_14, R.adx14, '−DI', from, r => r.m * 100);
+  assert.ok(Math.abs(U.adx_14[40] - R.adx14[40].a) > 1e-6, '약속: ADX 시작값은 다름 (앞쪽 지나면 같음)');
+  let k = 0; for (let i = 20; i < n; i += 7) { if (R.mfi14[i] == null) continue; near(mfi(c.slice(0, i + 1)), R.mfi14[i], `MFI14[${i}]`); k++; } assert.ok(k > 50);
+  // obvSlope: 마지막 13봉 OBV(기준 값 OBV 의 차) 직선 기울기 ÷ 최근 48봉 평균 거래량
+  for (const e of [100, 250, 599]) {
+    const ys = []; for (let i = e - 11; i <= e; i++) ys.push(R.obv[i] - R.obv[e - 12]);
+    const m = ys.length, mx = (m - 1) / 2, my = ys.reduce((s, y) => s + y, 0) / m; let sxy = 0, sxx = 0; for (let i = 0; i < m; i++) { sxy += (i - mx) * (ys[i] - my); sxx += (i - mx) ** 2; }
+    const vs = R.bars.slice(e - 47, e + 1).map(b => b.v), avg = vs.reduce((s, v) => s + v, 0) / vs.length;
+    near(obvSlope(c.slice(0, e + 1)), Math.max(-20, Math.min(20, sxy / sxx / avg)), `obvSlope[${e}]`);
+  }
 });
