@@ -81,3 +81,20 @@ test('🎲 연결: market.js 콘솔 · agents.js suMust · README', () => {
   assert.match(ag, /p\.focus \|\| p\.fav \|\| suMust\(p\)/);
   assert.match(read('app/README.md'), /🎲 시완 추천·고른 코인은 자리 없어도 회의에/);
 });
+
+test('🎲 회의 (후보 7개): 자리 없는 시완 추천은 살 자리 코인보다 먼저 AI 직원 5개 안 (ai0 아님) · 자리 없는 다른 코인은 AI 밖 · AI 5개 안 넘음', async () => {
+  mem.clear();
+  const G = Array.from({ length: 5 }, (_, i) => pick(`KRW-G${i}`, `지${i}`, 1000 + i, { id: 'pb', ev: 0.9 - i / 10, part: 0.5 }));
+  const P = [...G, pick('KRW-DDD', '디디', 2000, { id: null }), pick('KRW-CCC', '씨씨', 3000, { id: null }, { suSim: 1 })];
+  const r = await A.runResearch(fakeLLM({}, P), ctx(P), io()), B = m => r.board.find(b => b.market === m);
+  assert.ok(!B('KRW-CCC').ai0, '시완 추천은 AI 직원이 봄'); assert.equal(B('KRW-DDD').ai0, 1, '시완이 안 넣은 자리 없는 코인은 AI 밖');
+  assert.equal(B('KRW-G4').ai0, 1, '살 자리 꼴찌가 자리를 내줌'); assert.equal(r.board.filter(b => !b.ai0).length, 5);
+});
+
+test('🎲 회의: 자리 없는 시완 추천도 큰 악재(유의·상장 폐지)면 토론 안 함', async () => {
+  mem.clear();
+  const P = [pick('KRW-CCC', '씨씨', 3000, { id: null }, { suSim: 1 })], l = fakeLLM({ TARO: [2], DIANA: [2] }, P), a0 = l.ask;
+  l.ask = async q => { const r = await a0(q); if (q.who === 'NOVA' && r.json) { r.json.news = [{ title: '씨씨 상장 폐지 예정', market: 'KRW-CCC', sentiment: '악재' }]; r.text = '```json\n' + JSON.stringify(r.json) + '\n```'; } return r; };
+  const r = await A.runResearch(l, ctx(P), io());
+  assert.ok(r.board[0].hv); assert.match(r.notes['KRW-CCC'], /🚫/); assert.ok(!l.calls.includes('BULL'));
+});
