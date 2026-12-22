@@ -246,6 +246,8 @@ export function inspRecal(list = preds(), now = Date.now()) {
 }
 // 실전으로 쓸 수 있나 (⚙ 자동 · ⚡스캘핑)
 export const inspLive = cfg => (cfg?.inspectPanel ?? 'auto') === 'auto' && isScalp(cfg || {});
+// 🧑‍⚖️ v191 도현 빼기(⚙ zenOff 켬)면 증명 전 다인도 회의에서 거름 (⚙ 다인 그림자·끔이면 예전 도현 길)
+export const zoVeto = cfg => cfg?.zenOff !== false && (cfg?.inspectPanel ?? 'auto') === 'auto';
 
 // 점수판 한 줄 검사: 규칙·상태가 없으면 null · 있으면 { ip (기록용 작은 것), r (자세한 것: 화면·말풍선용) }
 export function inspRow(table, cal, st) {
@@ -321,7 +323,8 @@ export const methods = {
       let canWait = false; try { canWait = !!((this.autoOn || this.scalpAuto) && isScalp(this.cfg) && !this.heldOf?.(b.market) && this.cfg.mode !== 'hand'); } catch { canWait = false; }
       const act = ip.v === 'B' ? 'B' : ip.v === 'W' && canWait ? 'W' : 'N';
       const done = typeof o?.done === 'string' && o.done ? o.done : '';
-      const audit = live && act === 'N' && !done && auditPick(snap?.at, b.market);
+      const zoM = !!o?.zo && !done; // 🧑‍⚖️ v191 도현 빼기: 증명 전이라도 거부권 (agents judge) · '사기'가 아니면 다 거름 → 🎲 표본도 그 안에서
+      const audit = !done && (zoM ? act !== 'B' : live && act === 'N') && auditPick(snap?.at, b.market);
       const name = b.name || snap?.picks?.find(p => p.market === b.market)?.name || b.market;
       const con = claimKo(x.r), pro = claimKo(x.r, 'pro');
       let dd = null;
@@ -331,8 +334,7 @@ export const methods = {
         if (sp > 0) dd = chaseDepth(f, sp);
       }
       const pre = o?.stage === 'pre'; // 🧭 v171 도현 2: 증명되면 토론 전에 감사 (agents judge)
-      const zoM = !!o?.zo && !done; // 🧑‍⚖️ v191 도현 빼기: 증명 전이라도 거부권 (agents judge)
-      const mode = zoM ? (act === 'B' ? ' · 🧑‍⚖️ 도현 빼기: 리스크 팀 → 승우로' : ' · 🧑‍⚖️ 도현 빼기: 승우 전에 거름 (승우 안 부름)')
+      const mode = zoM ? (act === 'B' ? ' · 🧑‍⚖️ 도현 빼기: 토론 → 리스크 팀 → 승우로' : audit ? ' · 🧑‍⚖️ 도현 빼기: 토론 전에 거름 (🎲 표본 감사: 회의는 끝까지 기록만 · 안 삼)' : ' · 🧑‍⚖️ 도현 빼기: 토론 전에 거름 (토론·승우 안 부름)')
         : !live ? ' (그림자: 기록만)'
         : done ? (act === 'B' ? ` · ${done} 후보라 기록만` : ` · ${done} 후보 · 대기 작전·맛보기 안 함`)
         : pre ? (act === 'N' ? (audit ? ' · 토론 전에 거름 (🎲 표본 감사: 회의는 끝까지 기록만 · 안 삼)' : ' · 토론 전에 거름 (토론·승우 안 부름 · AI 0원)') : act === 'W' ? ' · 토론으로 (승우에게 🪝 대기 전함)' : ' · 토론으로')
@@ -346,7 +348,7 @@ export const methods = {
         : `🔍 감사관 다인: 바로 사지 말고 ${dd != null ? `약 ${dd}% ` : '조금 '}아래 🪝 대기 (주장 ${con || '—'})`;
       const note = { summary: line, sections: [{ h: `${name} 감사 (사기 ${ip.P} vs 안 사기 ${ip.C})`, items: [
         ...INSPECTORS.map(i => { const y = (x.r?.by || []).find(z => z.id === i.id); return { t: `${i.ico} ${i.ko} (${i.side === 'pro' ? '사기 쪽' : '안 사기 쪽'})`, sub: y?.fired?.length ? `세기 ${y.S} × 무게 ${y.w}` : '말 안 함', body: y?.fired?.length ? y.fired.slice(0, 2).map(f => ruleKo(f.rule)).join(' · ') : '' }; }),
-        { t: live ? '✓ 실전 (증명됨)' : '👻 그림자 (기록만 · 회의·승우에게 안 알림)', body: [pro && `사기 쪽: ${pro}`, con && `안 사기 쪽: ${con}`].filter(Boolean).join(' / ') },
+        { t: live ? '✓ 실전 (증명됨)' : zoM ? '🧑‍⚖️ 도현 빼기: 증명 전이라도 거부권 (🎲 4개 중 1개는 승우 판단만 기록 → 증명 자료)' : '👻 그림자 (기록만 · 회의·승우에게 안 알림)', body: [pro && `사기 쪽: ${pro}`, con && `안 사기 쪽: ${con}`].filter(Boolean).join(' / ') },
       ] }] };
       return { ip, r: x.r, live, act, audit, line, aceLine, note };
     } catch { return null; }
@@ -368,7 +370,7 @@ export const methods = {
       const willBuy = r => { if (r.ace?.decision !== 'BUY') return false; const c = +r.ace.confidence; return r.forceProbe || !fin(nc) || !fin(c) || c >= nc - (r.strong ? STRONG.confRelief : 0) - band; };
       const buy = new Set(rs.filter(willBuy).map(r => r.market));
       //  🧭 v171: 토론 전에 거른 표본 감사 회의(r.cf)는 도현에서 멈췄어도 회의실 판단(안 삼)을 앎 → au · 기록 줄 ip.cf:1 (기록만 회의 표시) · 토론 전에 거름 ip.pre:1
-      const cut = new Map(rs.filter(r => r.reason === 'insp').map(r => [r.market, !!(r.ace || r.cf)]));
+      const cut = new Map(rs.filter(r => r.reason === 'insp' || r.reason === 'zocap').map(r => [r.market, r.reason === 'insp' && !!(r.ace || r.cf)])); // 🧑‍⚖️ v191 승우 한도(zocap)도 회의실 판단을 모름 → x
       const tag = new Map(rs.filter(r => r.reason === 'insp').map(r => [r.market, { ...(r.cf ? { cf: 1 } : {}), ...(r.ipre ? { pre: 1 } : {}) }]));
       return b => {
         try {
@@ -425,7 +427,7 @@ export function inspKit(cfg = {}, list = preds(), now = Date.now()) {
   if (s.off) return ['⚙ 끔', ''];
   if (!s.st) return ['모으는 중', `🧮 규칙이 생기면 시작${s.nAbove != null ? ` (문턱 위 ${s.nAbove}/${s.need}건)` : ''}`];
   const st = s.st, g = s.g;
-  const state = st.mode === 'live' ? (s.act ? '✓ 실전 거부권' : cfg?.inspectPanel === 'shadow' ? '증명됨 (⚙ 그림자)' : '증명됨 (⚡스캘핑에서만)') : '👻 그림자';
+  const state = st.mode === 'live' ? (s.act ? '✓ 실전 거부권' : cfg?.inspectPanel === 'shadow' ? '증명됨 (⚙ 그림자)' : '증명됨 (⚡스캘핑에서만)') : zoVeto(cfg) ? '🧑‍⚖️ 증명 전 거부권 (도현 빼기)' : '👻 그림자';
   return [state, `v${st.pv} · 거부 ${g.n}/${PROOF.minN}건 · 비교한 날 ${g.B}/${PROOF.minDays}일 · t ${g.t ?? '—'}`];
 }
 
@@ -449,7 +451,7 @@ export function inspCard(list = preds(), cfg = {}, now = Date.now(), msg = '') {
   const cur = ipRows(list, p => p.ip.pv === st.pv, false), next = inspWeights(list), krw = krwPerPct(cfg);
   // 상태
   const days = st.at ? Math.max(1, Math.round((now - st.at) / 86400e3)) : 0;
-  const state = st.mode === 'live' ? `✓ 실전 거부권 (${st.since ? kst(st.since) : ''}부터)${!inspLive(cfg) ? (cfg?.inspectPanel === 'shadow' ? ' · ⚙ 그림자라 실제로는 안 막음' : ' · ⚡스캘핑에서만 막음') : ''}` : `👻 그림자 ${days}일째${st.rev ? ` (${kst(st.rev)} 되돌림 뒤 다시 증명 중)` : ''}`;
+  const state = st.mode === 'live' ? `✓ 실전 거부권 (${st.since ? kst(st.since) : ''}부터)${!inspLive(cfg) ? (cfg?.inspectPanel === 'shadow' ? ' · ⚙ 그림자라 실제로는 안 막음' : ' · ⚡스캘핑에서만 막음') : ''}` : `${zoVeto(cfg) ? '🧑‍⚖️ 증명 전이지만 도현 빼기라 거부권 씀 (🎲 4개 중 1개는 승우 판단만 기록 → 증명 자료)' : '👻 그림자'} ${days}일째${st.rev ? ` (${kst(st.rev)} 되돌림 뒤 다시 증명 중)` : ''}`;
   const head = `<p><b>${esc(state)}</b> · v${st.pv} (${st.at ? kst(st.at) : '—'} 시작 · 🧮 규칙 v${cal.pv} ${cal.rules.length}개)<br><small class="muted">다음 확인: 한국 날짜가 바뀐 뒤 첫 회의 · ${st.mode === 'live' ? `최근 ${PROOF.revDays}일 실전에서 거부한 거래가 통과시킨 거래보다 나았거나, 거부한 거래를 샀으면 벌었을 때(t ≤ ${PROOF.revT}) 그림자로 되돌려요` : `거부 ${PROOF.minN}건·비교한 날 ${PROOF.minDays}일을 넘고, 거부한 거래가 통과시킨 거래보다 확실히 나쁘기를 ${PROOF.looks}번 연속이면 실전`}. 다인은 회의실이 살 것을 막기만 하고, 더 사게 하는 일은 없어요 (승우 결재 전에 거르면 다음 후보·⭐ 추가 심사도 안 해요).</small></p>`;
   // 검사원 표
   const rate = x => (cur.length ? Math.round(cur.filter(r => String(r.p.ip.i || '').includes(x.code)).length / cur.length * 100) : null);

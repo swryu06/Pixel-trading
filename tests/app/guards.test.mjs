@@ -232,6 +232,15 @@ test('🚩 선발대: 조건이 맞으면 1/4 먼저 → 매수면 나머지를 
   e.keepScout();
   assert.equal(e.st.positions.at(-1).scout, false);
   assert.ok(said.some(([, t]) => /선발대만/.test(t)));
+  // 🧑‍⚖️ v191 도현 빼기 회의: 승우 관망이 타이밍 말고 다른 위험이면 회피처럼 회수 · 타이밍 위험만이면 그대로
+  closed.length = 0; e.scoutId = null; e.st.positions = [];
+  await e.scout(pick({ buyPct: 80, paceX: 1.6 }), 4, 2);
+  await e.settleScout([{ market: 'KRW-A', decision: 'HOLD', zo: { ia: 'B' }, zen: { verdict: 'BUY', zo: 1 }, ace: { decision: 'HOLD', risk_codes: ['chasing_top'] } }], { market: 'KRW-B', decision: 'HOLD' });
+  assert.deepEqual(closed, []);
+  e.scoutId = e.st.positions.at(-1).id;
+  await e.settleScout([{ market: 'KRW-A', decision: 'HOLD', zo: { ia: 'B' }, zen: { verdict: 'BUY', zo: 1 }, ace: { decision: 'HOLD', risk_codes: ['sell_pressure'] } }], { market: 'KRW-B', decision: 'HOLD' });
+  assert.deepEqual(closed, ['scoutavoid']);
+  assert.ok(said.some(([, t]) => /승우가 .* 위험으로 관망해서 선발대를 바로 회수/.test(t)));
   // 직접 주문 모드·끔이면 안 삼
   e.scoutId = null; e.st.positions = []; e.cfg.scout = false;
   assert.equal(await e.scout(pick({ buyPct: 91, paceX: 3 }), 4, 2), null);

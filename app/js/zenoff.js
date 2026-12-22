@@ -1,26 +1,30 @@
 // 🧑‍⚖️ v191 도현 빼기 (⚙ zenOff · 기본 켬 · 끄면 예전 그대로: 토론 → 도현 → 성안 → 리스크 팀 → 다인 → 승우)
-//  켜면 후보마다: 토론(강혁·동헌 · 그대로 · 서로 안 봄) → 🔍 다인(코드 · inspPre 같은 판정 객체) → 리스크 팀(코드) → 승우(최종) → 성안 주문
+//  켜면 후보마다: 🔍 다인(코드 · inspPre 같은 판정 객체 · 토론 전에) → 토론(강혁·동헌 · 그대로 · 서로 안 봄) → 리스크 팀(코드) → 승우(최종) → 성안 주문
 //  ① 도현(ZEN) AI 를 안 부름 → 코드가 도현 자리를 채움 (판정 BUY 자리표 · zo:1 · 확신 없음 · 계획·손절·목표는 예전처럼 성안 코드)
 //     🗣 숫자 주장 검산(dc ✅❌)은 코드라 그대로 → 예측 기록 src 'DEB' 줄 (zo:1 · 같은 dc 모양 · 🗣 숫자 토론 성적·적중률이 그대로 읽음)
 //     도현 줄(src 'ZEN')은 안 씀 → 도현 성적표·관망 이유·장면 채점에 가짜 BUY 가 안 섞임
 //     승우는 토론 글을 직접 + 도현에게 가던 참고 줄(📊 참고 점수 · 🗣 적중률 · 📈 1년)을 늘 바뀌는 user 쪽에서 받음 (🤝 합의 줄 규칙 그대로)
-//  ② 다인 거부권은 처음부터 (증명 없이): 다인이 '사기'가 아니면 (안 사기 · 🪝 대기) 승우 전에 멈춤 (결과 'insp' · inspStop 그대로 → 다음 순위 안 봄)
-//     🎲 표본 감사: 증명된(실전) 다인일 때만 예전처럼 (토론 전에 거른 4개 중 1개 → 승우 판단만 기록) · 증명 전 다인이 거른 후보는 표본 없음 (승우 한도 아낌 · 기록 ip.x)
-//     다인이 못 봄(🧮 규칙 전 · 검사 실패) → 거르지 않고 승우에게 (확실 아님)
+//  ② 다인 거부권은 처음부터 (증명 없이): 다인이 '사기'가 아니면 (안 사기 · 🪝 대기) 토론 전에 멈춤 (결과 'insp' · ipre · inspStop 그대로 → 다음 순위 안 봄 · 토론·승우 AI 0원)
+//     다인 판정은 토론 전에 (같은 판정 객체 · 거를 후보에 토론 AI 를 안 씀) · 🎲 표본 감사: 증명 전이든 뒤든 거른 4개 중 1개는 회의를 끝까지 → 승우 판단만 기록 (안 삼 · 승우 한도에 셈)
+//     → 증명 전 다인도 '회의실이 살 것을 막음' 자료가 계속 쌓임 (증명·되돌리기)
+//     다인이 못 봄(⚙ 다인 끔 · 🧮 규칙 전 · 검사 실패) 또는 ⚙ 다인 그림자 → 그 후보는 예전 그대로 도현 판정 (다인 없이 승우 혼자 보지 않게)
 //  ③ "다인 확실" = 사기 (v B) · 사기 쪽 표 P ≥ 1 · 안 사기 쪽 표 C ≤ 0.25
 //     (P·C 는 검사원 무게 × 세기 합: 한 사람이 무게 1 · 세기 1 로 말한 만큼 = 1 · 0.25 = 거부 문턱 차이 INSP.gap 만큼도 안 됨)
 //  ④ 승우 하루 한도: 한국 날짜마다 회의 매수 결재(승우 AI) 40번 · 넘으면 '다인 확실' 후보만 승우에게 (아니면 '승우 한도 · 다인 확실 아님' · 토론도 안 함)
-//     세는 곳 = 이 앱 저장소 'zoCap' { d: 날짜, n } (다시 켜도 그대로 · 날짜가 바뀌면 0) · 대기 작전 도착 결재(waitReview)는 안 셈
+//     세는 곳 = 이 앱 저장소 'zoCap' { d: 날짜, n } (다시 켜도 그대로 · 날짜가 바뀌면 0) · 답을 받은 결재만 셈
+//     대기 작전 도착 결재(waitReview)·눌림 재확인(recheckWait)도 승우라 같이 셈 (이미 회의를 거친 작전이라 막지는 않음 → 회의 결재가 그만큼 줄어듦)
+//     창 두 개가 같이 세면 한두 번 덜 셀 수 있음 (같은 저장소 · 잠금 없음)
 //  ⑤ 성안 타이밍 그림자: 승우가 매수로 통과시킨 후보만 성안(AI)에게 짧게 "지금 · x% 눌림 · 돌파, 최대 30분" 계획을 물음 → 실제 주문은 안 바꿈
-//     기록 'zoTiming' → 35분 뒤 1분봉으로 "성안 방식이었으면" vs 실제 들어간 값 (같은 손절·목표 출구 규칙 simTrade · 비용 뺌)
+//     기록 'zoTiming' → 95분 뒤(대기 30분 + 최대 보유 60분 + 5분) 1분봉으로 "성안 방식이었으면" vs 실제 들어간 값 (같은 손절·목표 출구 규칙 simTrade · 비용 뺌)
 //  ⑥ 🧑‍⚖️ 다인 성적표 (기록 탭): 예전 짝 자료(도현 판정 + 다인 감사 + 점수판 xr) · 도현 빼기 뒤 자료 · 성안 타이밍 그림자
 import { load, save } from './store.js';
 import { preds } from './journal.js';
 import { REPLAY, clusterRows, tCrit } from './numbers.js';
 import { simTrade, kstTo } from './backtest.js';
 import { normCandles } from './ta.js';
+import { SCALP } from './sim.js';
 
-export const ZO = { cap: 40, sureP: 1, sureC: 0.25, waitMax: 30, pctMax: 2, keep: 200, scoreMin: 35, sureDays: 5, sureP2: 0.025, minDays: 3 };
+export const ZO = { cap: 40, sureP: 1, sureC: 0.25, waitMax: 30, pctMax: 2, keep: 200, scoreMin: 95, sureDays: 5, sureP2: 0.025, minDays: 3 };
 const fin = Number.isFinite;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const mean = a => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
@@ -65,13 +69,15 @@ export function scoreTiming(e, bars, rt = 0.2, act = null) {
   if (xs.length < 30) return null;
   const p = { stopPct: e.sp, targetPct: e.tp, rtPct: rt }, entry = act > 0 ? act : e.px;
   const A = simTrade(xs, entry, e.at, p);
-  if (!A) return null;
+  // 1분봉이 최대 보유 끝까지 안 왔는데 잘렸으면 채점 안 함 (나중에 다시 · 거래 없는 분이 빠진 코인은 끝까지 왔으면 그대로)
+  const short = (R, t0) => !!R?.cut && barMs(xs[xs.length - 1]) < t0 + (SCALP.maxMin - 1) * 60e3;
+  if (!A || short(A, e.at)) return null;
   let s = null, f = 0;
   if (e.mode === 'now' || !(e.pct > 0)) { s = A.pct; f = 1; }
   else {
     const lvl = e.mode === 'pullback' ? e.px * (1 - e.pct / 100) : e.px * (1 + e.pct / 100);
     const i = xs.slice(0, e.wait).findIndex(b => (e.mode === 'pullback' ? b.low <= lvl : b.high >= lvl));
-    if (i < 0) { s = 0; f = 0; } else { const S = simTrade(xs.slice(i), lvl, barMs(xs[i]), p); s = S ? S.pct : null; f = S ? 1 : 0; }
+    if (i < 0) { s = 0; f = 0; } else { const S = simTrade(xs.slice(i), lvl, barMs(xs[i]), p); if (short(S, barMs(xs[i]))) return null; s = S ? S.pct : null; f = S ? 1 : 0; }
   }
   if (s == null) return null;
   return { a: r3(A.pct), s: r3(s), f, d: r3(s - A.pct) };
@@ -115,13 +121,19 @@ export function zoStats(list = []) {
   const row = (p, extra) => { const tm = team.get(`${p.at}|${p.market}`), t = Date.parse(p.at); if (!tm || tm.expired || !fin(tm.xr) || !fin(t)) return null; return { t, m: p.market, y: tm.xr, w: clamp(tm.xr, REPLAY.lo, REPLAY.hi), day: kstDay(t), tm, ...extra(tm) }; };
   const sortC = rs => clusterRows(rs.filter(Boolean).sort((a, b) => a.t - b.t || (a.m < b.m ? -1 : a.m > b.m ? 1 : 0)), REPLAY.clusterMin);
   // (a) 예전 짝: 도현 판정 + 다인 감사(점수판 줄 ip) + xr
+  //  실전 다인이 토론 전에 거른 날(ip.pre · 🎲 표본 cf)은 뺌: 그날은 다인이 막은 후보 4개 중 1개만 도현까지 가서 칸이 치우침
+  //  ⭐ 빠른 길 후보는 도현 판정이 없어 원래 없음
+  const cutD = new Set();
+  for (const tm of team.values()) if (tm?.ip && (tm.ip.pre || tm.ip.cf)) { const t = Date.parse(tm.at); if (fin(t)) cutD.add(kstDay(t)); }
   let pendA = 0;
-  for (const p of zen) { const tm = team.get(`${p.at}|${p.market}`); if (tm?.ip?.v && !tm.expired && tm.xr == null) pendA++; }
-  const A = sortC(zen.map(p => row(p, tm => (tm.ip?.v ? { z: p.verdict === 'BUY', d: tm.ip.v === 'B' } : null))).filter(r => r && r.z != null));
+  for (const p of zen) { const tm = team.get(`${p.at}|${p.market}`); if (tm?.ip?.v && !tm.expired && tm.xr == null && !cutD.has(kstDay(Date.parse(p.at)))) pendA++; }
+  const A0 = sortC(zen.map(p => row(p, tm => (tm.ip?.v ? { z: p.verdict === 'BUY', d: tm.ip.v === 'B' } : null))).filter(r => r && r.z != null));
+  const A = A0.filter(r => !cutD.has(r.day));
   const cells = { zPdP: cell(A.filter(r => r.z && r.d)), zPdB: cell(A.filter(r => r.z && !r.d)), zBdP: cell(A.filter(r => !r.z && r.d)), zBdB: cell(A.filter(r => !r.z && !r.d)) };
-  // 바꾸면 얼마: 날짜마다 Σ(도현 막음 · 다인 통과) − Σ(도현 통과 · 다인 막음) (승우 결재 전 기준 · 산다고 치면 xr · 안 사면 0)
-  const sw = dayT(A.filter(r => r.z !== r.d), rs => rs.reduce((s, r) => s + (r.d ? r.w : -r.w), 0));
-  const past = { n: A.length, pend: pendA, zen: filt(A, r => r.z), dain: filt(A, r => r.d), cells, sw };
+  // 바꾸면 얼마: 날짜마다 둘이 갈린 후보 평균 (도현 막음·다인 통과 = +xr · 도현 통과·다인 막음 = −xr) (승우 결재 전 기준 · 산다고 치면 xr · 안 사면 0)
+  //  합이 아니라 평균: 하루 후보 수가 달라도 날짜마다 같은 무게
+  const sw = dayT(A.filter(r => r.z !== r.d), rs => mean(rs.map(r => (r.d ? r.w : -r.w))) ?? NaN);
+  const past = { n: A.length, cut: A0.length - A.length, cutDays: [...new Set(A0.filter(r => cutD.has(r.day)).map(r => r.day))].length, pend: pendA, zen: filt(A, r => r.z), dain: filt(A, r => r.d), cells, sw };
   // (b) 도현 빼기 뒤: DEB 줄 (zo) + xr
   let pendB = 0;
   for (const p of deb) { const tm = team.get(`${p.at}|${p.market}`); if (tm && !tm.expired && tm.xr == null) pendB++; }
@@ -149,8 +161,9 @@ export function zoCard(list = preds(), cfg = {}, log = timingLog(), now = Date.n
     + (P.n ? cl('도현 통과 (매수 판정)', P.zen.pass) + cl('도현 막음 (관망·회피)', P.zen.block) + `<p class="note">도현 거르는 실력 (통과 − 막음): ${tTxt(P.zen)}${P.zen.m != null ? ` · 하루 평균 ${pc(P.zen.m)}` : ''}</p>`
       + cl('다인 통과 (사기)', P.dain.pass) + cl('다인 막음 (안 사기·🪝 대기)', P.dain.block) + `<p class="note">다인 거르는 실력 (통과 − 막음): ${tTxt(P.dain)}${P.dain.m != null ? ` · 하루 평균 ${pc(P.dain.m)}` : ''}</p>`
       + `<h3>둘이 갈린 후보</h3>` + cl('도현 막음 · 다인 통과', P.cells.zBdP) + cl('도현 통과 · 다인 막음', P.cells.zPdB) + cl('둘 다 통과', P.cells.zPdP) + cl('둘 다 막음', P.cells.zBdB)
-      + `<p class="note">다인으로 바꾸면 하루에 (도현 막음·다인 통과 합 − 도현 통과·다인 막음 합): ${P.sw.m != null ? `<b class="${cls(P.sw.m)}">${pc(P.sw.m)}</b> · ` : ''}${tTxt(P.sw)}</p>`
-      : '<p class="empty">도현 판정과 다인 감사가 같이 있는 채점된 후보가 아직 없어요.</p>') + '</details>';
+      + `<p class="note">다인으로 바꾸면 갈린 후보 하나에 (날짜마다 평균 · 도현 막음·다인 통과 +결과 · 도현 통과·다인 막음 −결과): ${P.sw.m != null ? `<b class="${cls(P.sw.m)}">${pc(P.sw.m)}</b> · ` : ''}${tTxt(P.sw)}</p>`
+      : '<p class="empty">도현 판정과 다인 감사가 같이 있는 채점된 후보가 아직 없어요.</p>')
+    + `<p class="note">뺀 것: ⭐ 빠른 길 후보 (도현 판정 없음)${P.cut ? ` · 실전 다인이 토론 전에 거른 날 ${P.cutDays}일의 ${P.cut}개 (그날은 다인이 막은 후보 4개 중 1개만 도현까지 가서 치우침)` : ' · 실전 다인이 토론 전에 거른 날'}</p></details>`;
   const nw = `<details><summary>도현 빼기 뒤 (다인이 본 후보 ${N.all}개 · 채점 ${N.n}${N.pend ? ` · 대기 ${N.pend}` : ''})</summary>`
     + (N.n ? cl('다인 통과', N.pass) + cl('다인 막음', N.block) + cl('다인 확실 (사기 ≥ 1 · 안 사기 ≤ 0.25)', N.sure) + cl('다인 못 봄 (규칙 전)', N.nosee) + cl('승우 한도로 안 봄', N.cap) + cl('실제 매수 결정', N.buy)
       + `<p class="note">다인 거르는 실력 (통과 − 막음): ${tTxt(N.dain)}</p>` : '<p class="empty">아직 채점된 후보가 없어요 (1시간 뒤 "규칙대로 팔았으면"으로 채점).</p>') + '</details>';
@@ -188,7 +201,7 @@ export const methods = {
       save('zoNote', d);
       const s = zoStats(preds());
       if (s.verdict !== 'zen') return null;
-      const t = `📣 🧑‍⚖️ 예전 기록으로는 도현이 다인보다 확실히 더 잘 걸렀어요 (하루 ${pc(s.past.sw.m)} · t ${s.past.sw.t} · ${s.past.sw.days}일). ⚙ '도현 빼기'를 끌지 대표님이 정하세요 (자동으로 안 바꿔요).`;
+      const t = `📣 🧑‍⚖️ 예전 기록으로는 도현이 다인보다 확실히 더 잘 걸렀어요 (갈린 후보 하나에 ${pc(s.past.sw.m)} · t ${s.past.sw.t} · ${s.past.sw.days}일). ⚙ '도현 빼기'를 끌지 대표님이 정하세요 (자동으로 안 바꿔요).`;
       this.ui?.say?.('INSP', t);
       return t;
     } catch { return null; }

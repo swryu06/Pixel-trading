@@ -1757,10 +1757,12 @@ export class Engine {
     if (!pos || !pos.scout) return;
     const r = results.find(x => x?.market === pos.market);
     if (r === main && main.decision === 'BUY') return; // 나머지 채우기는 propose 가 (못 채우면 keepScout)
-    if (r && (r.decision === 'AVOID' || r.zen?.verdict === 'AVOID')) {
+    // 🧑‍⚖️ v191 도현 빼기 회의(r.zo)엔 도현 회피가 없음 → 승우 관망이 타이밍 말고 다른 위험을 댔으면 회피처럼 회수
+    const zoRisk = !!r?.zo && r.ace?.decision === 'HOLD' && (r.ace.risk_codes || []).some(c => !['chasing_top', 'resistance'].includes(c));
+    if (r && (r.decision === 'AVOID' || r.zen?.verdict === 'AVOID' || zoRisk)) {
       pos.scout = false; this.save();
       const [t] = await this.api.ticker(pos.market).catch(() => []);
-      this.ui.say('WATCH', `🚩 ${pos.name}: 회의가 회피로 결론 나서 선발대를 바로 회수합니다.`);
+      this.ui.say('WATCH', `🚩 ${pos.name}: ${zoRisk ? `승우가 ${riskKo(r.ace.risk_codes)} 위험으로 관망해서` : '회의가 회피로 결론 나서'} 선발대를 바로 회수합니다.`);
       await this.close(pos, 'scoutavoid', +t?.trade_price || pos.entry);
     }
   }
