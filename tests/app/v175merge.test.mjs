@@ -43,7 +43,7 @@ test('💾 저장 바닥 · 📂 카드 접기 · 📋 장치 · ⚙ 칸 · 서�
   const html = read('index.html');
   for (const n of ['makerBuy', 'hourGate', 'kimpLever', 'macroOn', 'macroList', 'feeLearn', 'combo15', 'wideScan', 'wideMinEok', 'simLow', 'scene2', 'simPick']) assert.match(html, new RegExp(`name="${n}"`), n);
   for (const id of ['makercard', 'hourcard', 'v175card', 'hourchip', 'macrochip']) assert.match(html, new RegExp(`id="${id}"`), id);
-  const sw = read('sw.js'); assert.match(sw, /^const V = 'pt-v192';$/m);
+  const sw = read('sw.js'); assert.match(sw, /^const V = 'pt-v192\.1';$/m);
   for (const f of ['maker', 'hourgate', 'dash', 'kimp', 'macro', 'feelearn', 'combo', 'widescan', 'v175', 'proof175']) assert.match(sw, new RegExp(`'js/${f}\\.js'`), f);
   const R = read('README.md'); for (const v of ['v171', 'v172', 'v173', 'v174', 'v175']) assert.match(R.slice(0, 3000), new RegExp(`\\*\\*${v}\\*\\*`), v);
 });

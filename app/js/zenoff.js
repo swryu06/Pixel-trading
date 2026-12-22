@@ -36,7 +36,8 @@ export const kstDay = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10)
 // 켜짐: 엔진이 켠 회의(ctx.zenOff === true)이고 ⚙ zenOff 가 끔이 아닐 때만 (엔진 표시 없는 시험·옛 길은 예전 그대로)
 export const zoOn = ctx => ctx?.zenOff === true && ctx?.cfg?.zenOff !== false;
 // ③ 다인 확실
-export const zoSure = ip => !!ip && ip.v === 'B' && fin(+ip.P) && fin(+ip.C) && +ip.P >= ZO.sureP && +ip.C <= ZO.sureC;
+//  🔧 v192.1 🧮 임시 규칙(ip.tmp · 정식 규칙 전) 판정은 절대 '확실' 아님 (승우 한도를 못 넘김)
+export const zoSure = ip => !!ip && !ip.tmp && ip.v === 'B' && fin(+ip.P) && fin(+ip.C) && +ip.P >= ZO.sureP && +ip.C <= ZO.sureC;
 
 // ④ 승우 하루 한도 (한국 날짜)
 export function capRead(now = Date.now()) {
@@ -73,6 +74,7 @@ export function auditNote(list = auditLog()) {
     const sure = zoSure(x), act = x.act && x.act !== x.v ? ` → ${x.act === 'B' ? '사기' : x.act === 'W' ? '🪝 대기' : '안 사기'}` : '';
     const items = [
       { t: `판정: ${vk(x)}${act}${x.v === 'B' ? (sure ? ' · ✅ 확실' : ' · 확실 아님') : ''}`, sub: `사기 쪽 P ${x.P ?? 0} vs 안 사기 쪽 C ${x.C ?? 0} (확실 = 사기 · P ≥ ${ZO.sureP} · C ≤ ${ZO.sureC})`, body: x.fate ? `결과: ${x.fate}` : '' },
+      { t: x.tmp ? `🧮 임시 규칙 (정식 규칙 전 · 문턱 위 기록 ${x.nA ?? 0}/150건 · 확실한 '안 사기'만 거름 · '확실' 없음)` : `🧮 정식 규칙${x.cv != null ? ` v${x.cv}` : ''}` },
       ...(x.by || []).map(y => ({ t: `${y.ico || ''} ${y.ko || y.id} (${y.side === 'pro' ? '사기 쪽' : '안 사기 쪽'}) ${y.f?.length ? `· 표 ${r2((+y.S || 0) * (+y.w || 0))}` : '· 말 안 함'}`,
         sub: y.f?.length ? `세기 ${y.S} × 무게 ${y.w}` : '걸린 규칙 없음',
         body: (y.f || []).map(f => `${f.t}${f.v != null && f.v !== '' ? ` (지금 ${vv(f.v)}${f.v2 != null ? ` · ${vv(f.v2)}` : ''})` : ''}`).join(' · ') })),
@@ -80,7 +82,7 @@ export function auditNote(list = auditLog()) {
       ...(x.cap ? [{ t: '⏳ 승우 한도로 멈춤 (오늘 승우 결재 다 씀 · 다인 확실 아님)' }] : []),
       ...(x.ace ? [{ t: `👑 승우 ${ACE_KO[x.ace] || x.ace}${x.audit ? ' (🎲 표본 감사: 기록만 · 안 삼)' : ''}` }] : []),
     ];
-    return { h: `${kt(x.at)} ${x.name || x.m} · ${vk(x)}${x.v === 'B' && sure ? ' ✅' : ''}${x.audit ? ' · 🎲' : ''}${x.live ? ' · 실전' : x.zo ? '' : ' · 👻'}`, items };
+    return { h: `${kt(x.at)} ${x.name || x.m} · ${vk(x)}${x.v === 'B' && sure ? ' ✅' : ''}${x.audit ? ' · 🎲' : ''}${x.tmp ? ' · 🧮 임시' : ''}${x.live ? ' · 실전' : x.zo ? '' : ' · 👻'}`, items };
   });
   const x0 = list[0];
   return { summary: `최근 감사 ${list.length}개 (새것 먼저) · 마지막: ${x0.name || x0.m} ${vk(x0)}${x0.fate ? ` · ${x0.fate}` : ''}`, sections };
@@ -174,9 +176,9 @@ export function zoStats(list = []) {
   // (b) 도현 빼기 뒤: DEB 줄 (zo) + xr
   let pendB = 0;
   for (const p of deb) { const tm = team.get(`${p.at}|${p.market}`); if (tm && !tm.expired && tm.xr == null) pendB++; }
-  const B = sortC(deb.map(p => row(p, () => ({ ia: p.ia ?? null, s: !!p.s, cap: !!p.cap, b: !!p.b || ace.get(`${p.at}|${p.market}`)?.verdict === 'BUY' }))));
-  const known = B.filter(r => r.ia);
-  const now = { all: deb.length, n: B.length, pend: pendB, pass: cell(known.filter(r => r.ia === 'B')), block: cell(known.filter(r => r.ia !== 'B')), sure: cell(known.filter(r => r.s)), nosee: cell(B.filter(r => !r.ia)), cap: cell(B.filter(r => r.cap)), buy: cell(B.filter(r => r.b)), dain: filt(known, r => r.ia === 'B') };
+  const B = sortC(deb.map(p => row(p, tm => ({ ia: p.ia ?? null, tp: !!tm.ip?.tmp, s: !!p.s, cap: !!p.cap, b: !!p.b || ace.get(`${p.at}|${p.market}`)?.verdict === 'BUY' }))));
+  const known = B.filter(r => r.ia && !r.tp); // 🔧 v192.1 🧮 임시 규칙 판정은 따로 (정식 다인 성적에 안 섞음)
+  const now = { all: deb.length, n: B.length, pend: pendB, pass: cell(known.filter(r => r.ia === 'B')), block: cell(known.filter(r => r.ia !== 'B')), sure: cell(known.filter(r => r.s)), nosee: cell(B.filter(r => !r.ia)), tmp: cell(B.filter(r => r.ia && r.tp)), cap: cell(B.filter(r => r.cap)), buy: cell(B.filter(r => r.b)), dain: filt(known, r => r.ia === 'B') };
   // 판정: 예전 짝 '바꾸면 얼마'가 확실할 때만
   const verdict = !zoSureT(sw) ? 'few' : sw.m > 0 ? 'dain' : sw.m < 0 ? 'zen' : 'few';
   return { past, now, verdict };
@@ -202,7 +204,7 @@ export function zoCard(list = preds(), cfg = {}, log = timingLog(), now = Date.n
       : '<p class="empty">도현 판정과 다인 감사가 같이 있는 채점된 후보가 아직 없어요.</p>')
     + `<p class="note">뺀 것: ⭐ 빠른 길 후보 (도현 판정 없음)${P.cut ? ` · 실전 다인이 토론 전에 거른 날 ${P.cutDays}일의 ${P.cut}개 (그날은 다인이 막은 후보 4개 중 1개만 도현까지 가서 치우침)` : ' · 실전 다인이 토론 전에 거른 날'}</p></details>`;
   const nw = `<details><summary>도현 빼기 뒤 (다인이 본 후보 ${N.all}개 · 채점 ${N.n}${N.pend ? ` · 대기 ${N.pend}` : ''})</summary>`
-    + (N.n ? cl('다인 통과', N.pass) + cl('다인 막음', N.block) + cl('다인 확실 (사기 ≥ 1 · 안 사기 ≤ 0.25)', N.sure) + cl('다인 못 봄 (규칙 전)', N.nosee) + cl('승우 한도로 안 봄', N.cap) + cl('실제 매수 결정', N.buy)
+    + (N.n ? cl('다인 통과', N.pass) + cl('다인 막음', N.block) + cl('다인 확실 (사기 ≥ 1 · 안 사기 ≤ 0.25)', N.sure) + cl('다인 🧮 임시 규칙으로 봄 (정식 규칙 전 · 따로 셈)', N.tmp) + cl('다인 못 봄', N.nosee) + cl('승우 한도로 안 봄', N.cap) + cl('실제 매수 결정', N.buy)
       + `<p class="note">다인 거르는 실력 (통과 − 막음): ${tTxt(N.dain)}</p>` : '<p class="empty">아직 채점된 후보가 없어요 (1시간 뒤 "규칙대로 팔았으면"으로 채점).</p>') + '</details>';
   const tm = `<details><summary>⏱ 성안 타이밍 그림자 (${ts.all}번 · 채점 ${ts.n})</summary>`
     + (ts.n ? `<div class="row"><span>성안 방식이었으면 − 실제</span><small><b class="${cls(ts.d)}">${pc(ts.d)}</b> (실제 ${pc(ts.a)} · 성안 ${pc(ts.s)} · 들어감 ${ts.fill}%) · ${ts.t != null ? `t ${ts.t} · ${ts.days}일` : `${ts.days}일`}</small></div>` : '<p class="empty">승우가 산 후보가 생기면 성안이 "지금 · 눌림 · 돌파" 계획을 그림자로 내요 (실제 주문은 그대로).</p>')

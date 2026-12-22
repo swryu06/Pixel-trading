@@ -68,7 +68,7 @@ test('🛟 sw: 빗썸·영상·다른 주소·POST 는 그대로 통과, 설치�
   let wait; s.L.install({ waitUntil: p => { wait = p; } }); await wait;
   assert.ok(s.added().length > 50 && s.added().every(q => q.cache === 'reload'), "모든 파일을 cache: 'reload' 로");
   assert.ok(s.added().some(q => q.url === 'js/main.js'));
-  assert.match(read('sw.js'), /^const V = 'pt-v\d+';$/m, '버전 줄은 그대로');
+  assert.match(read('sw.js'), /^const V = 'pt-v\d+(?:\.\d+)?';$/m, '버전 줄은 그대로');
 });
 
 // index.html 의 시작 감시 스크립트를 가짜 화면에서 돌림
