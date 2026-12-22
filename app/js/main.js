@@ -1716,6 +1716,22 @@ if (!engine.cfg.claudeKey) {
 renderLog(); render();
 // 코인을 가진 채로(또는 주문 도중에) 앱이 닫혔다면, 열자마자 감시를 시작합니다 (반납 시간이면 바로 정리 · 결과를 모르는 주문은 잔고로 맞춤)
 if (engine.st.positions.length || (engine.cfg.mode === 'live' && engine.st.orderIntents?.length)) { engine.start(); ui.say('GUARD', engine.st.positions.length ? '보유 코인이 있어 감시를 바로 시작합니다.' : '주문 도중에 앱이 꺼졌어요. 잔고를 확인하고 감시를 시작합니다.'); }
+// ⬇ 아래 동작 줄: 화면 맨 아래에 붙임 · 그 높이만큼 본문 아래 여백(--barh) · iPhone 글자판 뜨면 숨김 (떠서 내용 가리지 않게)
+(() => {
+  const foot = document.querySelector('footer.bar'), root = document.documentElement, vv = window.visualViewport;
+  if (!foot) return;
+  const isField = el => !!el?.matches?.('input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=button]):not([type=submit]), textarea, select, [contenteditable=""], [contenteditable=true]');
+  const fit = () => {
+    const kbd = isField(document.activeElement) || (vv ? vv.height * (vv.scale || 1) < window.innerHeight * 0.75 : false);
+    document.body.classList.toggle('kbd', kbd);
+    const h = foot.offsetHeight; if (h) root.style.setProperty('--barh', h + 'px');
+  };
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(fit).observe(foot);
+  addEventListener('resize', fit); vv?.addEventListener?.('resize', fit);
+  document.addEventListener('focusin', fit);
+  document.addEventListener('focusout', () => setTimeout(() => { fit(); window.scrollTo(window.scrollX, window.scrollY); }, 60)); // iOS: 글자판 닫힌 뒤 고정 줄 자리 다시 잡기
+  fit();
+})();
 window.__ptUp = true; document.getElementById('pt-boot')?.remove(); // 🛟 index.html 시작 감시에 "다 켜졌음" 알림 (늦게 켜졌으면 빨간 안내 닫기)
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   // updateViaCache 'none': sw.js 자체도 캐시 없이 확인. 앱으로 돌아올 때마다 새 버전이 있는지 봄

@@ -103,5 +103,5 @@ test('⚙ v177 검사: 거래 방식 · 맡길 돈은 바뀜 수에 안 셈 · �
   const src = read('app/js/settingsui.js');
   assert.match(src, /val\('mode'\) === 'live' \? \['bithumbKey', 'bithumbSecret', 'relayIP'\]/, '빗썸 키·서버는 실전일 때만 🔑 자동 열기');
   assert.match(src, /enterkeyhint="search"/);
-  assert.match(src, /bar\.style\.bottom = Math\.max\(h, /);
+  assert.match(src, /bar\.style\.bottom = h \+ 6 \+ 'px'/, '저장 줄 = 맨 아래 붙은 동작 줄 바로 위');
 });

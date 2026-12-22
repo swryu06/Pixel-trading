@@ -325,7 +325,7 @@ export function setupSettingsUI({ form, status } = {}) {
   // 저장 결과 줄(#t-out)은 🔑 묶음 안에 있어도 아래 줄에 한 번 더 보여 줌
   // 아래 근무 버튼 줄(footer) 바로 위에 붙게: 그 높이를 재서 맞춤
   const foot = doc.querySelector('footer.bar');
-  const fitBar = () => { const h = foot?.offsetHeight; if (!h) return; const r = foot.getBoundingClientRect?.(), vh = doc.defaultView?.innerHeight || 0; bar.style.bottom = Math.max(h, r && vh && r.top > 0 ? Math.ceil(vh - r.top) + 6 : h) + 'px'; }; // 🎨 v194 떠 있는 둥근 줄: 화면 아래에서 줄 위까지
+  const fitBar = () => { const h = foot?.offsetHeight; if (!h) return; bar.style.bottom = h + 6 + 'px'; }; // ⬇ 아래 줄은 화면 맨 아래에 붙어 있음 → 그 높이 바로 위
   if (foot && typeof ResizeObserver !== 'undefined') new ResizeObserver(fitBar).observe(foot);
   doc.defaultView?.addEventListener?.('resize', fitBar);
   const tout = doc.querySelector('#t-out'), msg = bar.querySelector('#sui-msg');
