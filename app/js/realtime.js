@@ -191,8 +191,8 @@ export class Realtime {
   // 메시지 한 줄
   handle(text, now = this.now(), ep = this.epoch) {
     return this.wrap(() => {
-      this.lastMsg = now; this.got = true;
       const x = parseMsg(text);
+      if (x?.kind !== 'book') { this.lastMsg = now; this.got = true; } // 🔧 v200 검사: 호가만 와선 '살아 있음'이 아님 (시세가 끊기면 20초 낡음이 다시 붙임)
       if (!x) return null;
       if (x.kind === 'error') { this.why = `빗썸 오류 답: ${x.msg}`.slice(0, 60); try { this.onError(`⚡ 실시간 시세: ${this.why}`); } catch { /* 기록만 */ } return null; } // 실패로는 안 셈 (PING 답 모양이 달라도 꺼지지 않게 · 시세가 안 오면 20초 낡음이 다시 붙임)
       if (x.kind === 'book') { try { this.onBook?.({ market: x.market, units: x.units, ts: x.ts, at: now }); } catch (e) { this.fail(`호가 처리 오류: ${e?.message || e}`, now); } return null; } // 📖 v200 (가격·신선함·5분봉엔 안 씀)

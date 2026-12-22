@@ -1705,7 +1705,7 @@ $('#b-auto').onclick = () => { drawAuto(); $('#autosheet').classList.remove('hid
 $('#autosheet').onclick = e => { if (e.target.id === 'autosheet') closeAuto(); };
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') linkWake(); // 🔌 v170: 화면을 다시 보면 짧은 쉼(업비트·바이낸스·커뮤니티)은 끝내고 바로 다시
-  if (document.visibilityState === 'visible' && engine.timer) { keepAwake(); engine.rtWake?.(); engine.tick().catch(() => {}); engine.settleIntents?.().catch(() => {}); } // 💾 화면이 꺼진 사이 걸린 주문(💱 매수호가 대기 등)이 남았으면 바로 확인
+  if (document.visibilityState === 'visible' && engine.timer) { keepAwake(); engine.rtWake?.(); if (engine.resume) engine.resume('visible'); else engine.tick().catch(() => {}); engine.settleIntents?.().catch(() => {}); } // 💾 화면이 꺼진 사이 걸린 주문(💱 매수호가 대기 등)이 남았으면 바로 확인
 });
 window.addEventListener('pageshow', () => { if (engine.timer) { keepAwake(); engine.resume?.('pageshow'); } }); // 📵 v200 앱 꺼짐 보호: 돌아오면 보유 먼저 점검
 window.addEventListener('focus', () => { if (engine.timer) engine.resume?.('focus'); });

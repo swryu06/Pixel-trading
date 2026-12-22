@@ -105,12 +105,13 @@ export class Broker {
 
   // 시장가 매수 (원화 금액). plan: { posId, stopPct, targetPct, scalp, name } 결과를 모를 때 포지션을 만들 계획
   async buy(st, market, krw, price, plan = {}) {
-    if (this.preBuy) { const no = await this.preBuy(market, krw, price); if (no) throw new Error(no); } // 📖 v200 호가가 넓으면 30초까지 기다림 · 안 좁혀지면 안 삼 (매도는 안 기다림)
+    let ref = 0; // 📖 v200 호가가 넓으면 30초까지 기다림 · 안 좁혀지면 안 삼 (실패 아님: bookSkip) · 기다렸으면 그때 값이 결정 가격 (매도는 안 기다림)
+    if (this.preBuy) { const g = await this.preBuy(market, krw, price); if (typeof g === 'string' && g) throw Object.assign(new Error(g), { bookSkip: true }); if (g?.px > 0) price = ref = g.px; }
     if (!this.live) {
       const fill = price * (1 + this.cfg.slippagePct / 100);
       const qty = krw * (1 - this.cfg.feePct / 100) / fill;
       st.cash = (st.cash ?? this.cfg.capitalKRW) - krw;
-      return { qty, avg: fill, cost: krw, fee: krw * this.cfg.feePct / 100 };
+      return { qty, avg: fill, cost: krw, fee: krw * this.cfg.feePct / 100, ...(ref ? { ref } : {}) };
     }
     // 같은 코인에 결과를 모르는(또는 보내는 중인) 주문이 있으면 사지 않음 (잔고로 맞출 때 섞이지 않게)
     if ((this._st(st).orderIntents || []).some(x => x.market === market)) throw new Error(`${market.slice(4)} 지난 주문 결과를 아직 확인 중이라 사지 않습니다`);
@@ -125,6 +126,7 @@ export class Broker {
       r ||= await this._marketBuy(market, krw);
       if (seen.ask > 0 && seen.bid > 0) r.ob = { bid: seen.bid, ask: seen.ask };
       else if (ob0) r.ob = { bid: ob0.bid, ask: ob0.ask }; // 🔬 v200 보낼 때 1호가 (실시간·조회 호가)
+      if (ref) r.ref = ref; // 🔬 v200 기다린 뒤 결정 가격 (기다린 30초 움직임은 슬리피지로 안 셈)
       this._done(st, it);
       return r;
     } catch (e) {

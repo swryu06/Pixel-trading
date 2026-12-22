@@ -465,7 +465,7 @@ test('🔧 화면 꺼진 동안: 🐘 목표가를 찍었으면 계획대로 정
   hiNow = 100.7; const b = bigPos({ id: 'b2' }); e.st.positions = [b];
   await e.catchUp(from, 30 * 60e3, [{ market: 'KRW-BTC', trade_price: 100.4 }]);
   assert.equal(closed.length, 1); assert.equal(+b.stop.toFixed(4), 100.18, '계획 본전 (BE+ 아님)'); assert.equal(b.beDone, true);
-  lowAfter = 99.9; const c = bigPos({ id: 'b3' }); e.st.positions = [c]; // 📵 v200 +0.6% 를 넘은 뒤 본전 아래로 내려왔었으면 → 지금 정리
+  lowAfter = 99.9; const c = bigPos({ id: 'b3', openedAt: from - 60e3 }); /* 🔧 v200 검사: 꺼지기 전에 산 보유 (산 뒤 봉만 봄) */ e.st.positions = [c]; // 📵 v200 +0.6% 를 넘은 뒤 본전 아래로 내려왔었으면 → 지금 정리
   await e.catchUp(from, 30 * 60e3, [{ market: 'KRW-BTC', trade_price: 100.4 }]);
   assert.deepEqual(closed.at(-1), ['b3', 'stop', 100.4]);
 });

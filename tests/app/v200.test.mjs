@@ -111,7 +111,7 @@ test('📵 조회 실패면 lastTick 을 안 넘김 (다음 틱이 다시) · �
   const { e } = await engine(); e.st.positions = [pos()];
   const t0 = Date.now() - 30 * 60e3; S.save('lastTick', t0);
   e.api = { ticker: async () => { throw new Error('net'); }, candles: async () => [], warnings: async () => [] };
-  assert.equal(await e.gapFirst(), false); assert.equal(S.load('lastTick', 0), t0);
+  assert.equal(await e.gapFirst(), 'fail'); assert.equal(S.load('lastTick', 0), t0);
   e.gapBusy = true; S.save('lastTick', t0); await e.tick(); assert.equal(S.load('lastTick', 0), t0, '점검 중엔 틱이 아무것도 안 함'); e.gapBusy = false;
   const main = read('app/js/main.js');
   assert.match(main, /addEventListener\('pageshow', \(\) => \{ if \(engine\.timer\) \{ keepAwake\(\); engine\.resume\?\.\('pageshow'\); \} \}\)/);
@@ -142,8 +142,8 @@ test('🔬 체결 기록 → 튼튼한 평균 · 0.05% 쪽으로 당김 · 코�
   assert.equal(SL.costOf('KRW-A', cfg), 0.18, '기록 없으면 예전 그대로');
   assert.equal(SL.recordFill({ market: 'KRW-A', side: 'buy', ref: 1000, avg: 1001, bid: 999, ask: 1001, krw: 50000 }), 0.1);
   const f0 = SL.fills()[0]; assert.equal(f0.sp, 0.2); assert.equal(f0.krw, 50000);
-  // 전체 1건: (1 × 0.1 + 10 × 0.05) / 11
-  assert.equal(SL.slipModel(cfg, 'KRW-A').v, 0.0545); assert.equal(SL.slipModel(cfg, 'KRW-A').src, 'all');
+  // 전체 1건: 아직 안 믿음 (전체도 10건부터) → 설정값
+  assert.deepEqual(SL.slipModel(cfg, 'KRW-A'), { v: 0.05, src: 'prior', n: 0 });
   // 튄 값(5%)은 ±1% 로 잘리고 위아래 10% 버림
   for (let i = 0; i < 9; i++) SL.recordFill({ market: 'KRW-A', side: i % 2 ? 'sell' : 'buy', ref: 1000, avg: i % 2 ? 999.8 : 1000.2, why: 'target' });
   SL.recordFill({ market: 'KRW-A', side: 'buy', ref: 1000, avg: 1050 });
@@ -231,7 +231,7 @@ test('📖 매수 관문: 넓으면 30초까지 다시 봄 → 좁혀지면 삼 
   BK.bookPut('KRW-A', u(1003, 997), Date.now());
   let n = 0; e.bookSleep = async () => { if (++n === 2) BK.bookPut('KRW-A', u(1001, 1000), Date.now()); else BK.bookPut('KRW-A', u(1003, 997), Date.now()); };
   e.api = { orderbook: async () => { throw new Error('조회 안 해야 함'); } };
-  assert.equal(await e.bookGate('KRW-A'), ''); assert.equal(n, 2);
+  assert.deepEqual(await e.bookGate('KRW-A'), { px: 1000.5 }, '좁혀지면 삼 (그때 호가 가운데 값)'); assert.equal(n, 2);
   assert.ok(said.some(s => s.includes('📖 KRW-A'.slice(4)) || s.includes('호가 차이가 0.60%로 넓어요')));
   // 끝까지 넓음 → 10번 보고 안 삼
   n = 0; BK.bookPut('KRW-A', u(1003, 997), Date.now()); e.bookSleep = async () => { n++; BK.bookPut('KRW-A', u(1003, 997), Date.now()); };
@@ -250,7 +250,7 @@ test('📖 매수 관문: 넓으면 30초까지 다시 봄 → 좁혀지면 삼 
   await assert.rejects(br.buy({ cash: 1e6 }, 'KRW-A', 10000, 1000), /📖 넓음/);
   const s = await br.sell({ cash: 0 }, { market: 'KRW-A', qty: 10, mode: 'dry' }, 1000, 'stop');
   assert.equal(asked, 1); assert.ok(s.proceeds > 0);
-  assert.match(read('app/js/engine.js'), /this\.broker\.preBuy = \(m, krw\) => this\.bookGate\?\.\(m, krw\);/);
+  assert.match(read('app/js/engine.js'), /this\.broker\.preBuy = \(m, krw\) => this\.preBuyGate\?\.\(m, krw\);/);
   BK.bookClear();
 });
 
@@ -259,4 +259,143 @@ test('📦 v200: SW 목록 · README', () => {
   for (const f of ['js/book.js', 'js/slippage.js', 'js/catchup.js']) assert.ok(sw.includes(`'${f}'`), f);
   const md = read('app/README.md');
   assert.match(md, /v200/); assert.match(md, /📵 앱 꺼짐 보호/); assert.match(md, /🔬 실제 슬리피지/); assert.match(md, /📖 실시간 호가/);
+});
+
+// ── 🔧 v200 검사 뒤 손봄 ─────────────────────────────────────────────────────
+test('🔧 📖 가진 코인에 더 사기는 안 기다림 (사는 동안 손절이 밀리지 않게) · 안 산 건 실패 아님 · 기다린 뒤 결정 가격', async () => {
+  BK.bookClear(); S.save('bookStats', {});
+  const u = (a, b) => [{ ask_price: a, bid_price: b, ask_size: 100, bid_size: 100 }];
+  const { e } = await engine({ mode: 'live' });
+  e.st.positions = [pos()];
+  BK.bookPut('KRW-XRP', u(1003, 997), Date.now());
+  let slept = 0; e.bookSleep = async () => { slept++; };
+  const why = await e.preBuyGate('KRW-XRP', 10000);
+  assert.equal(slept, 0, '기다리지 않음'); assert.match(why, /^📖 XRP 호가 차이 0\.60%가 선\(0\.25%\)보다 넓어 더 사지 않습니다/);
+  // 새 코인은 기다림 · 기다리는 사이 호가를 못 읽으면 막지 않음 (지금 시세를 결정 가격으로)
+  BK.bookPut('KRW-A', u(1003, 997), Date.now()); e.prices['KRW-A'] = 1001;
+  e.api = { orderbook: async () => { throw new Error('net'); } };
+  e.bookSleep = async () => { slept++; BK.bookClear(); };
+  assert.deepEqual(await e.preBuyGate('KRW-A', 10000), { px: 1001 }); assert.equal(slept, 1);
+  // 좁혀지면 그때 호가 가운데 값
+  BK.bookPut('KRW-A', u(1003, 997), Date.now());
+  e.bookSleep = async () => { BK.bookPut('KRW-A', u(1011, 1010), Date.now()); };
+  assert.deepEqual(await e.bookGate('KRW-A'), { px: 1010.5 });
+  // 브로커: 안 사면 bookSkip (오류 폭주 차단에 안 셈) · 기다렸으면 price·ref 를 바꿈
+  const br = new Broker({}, { mode: 'dry', feePct: 0, slippagePct: 0, capitalKRW: 1e6 });
+  br.preBuy = async () => '📖 넓음';
+  const err = await br.buy({ cash: 1e6 }, 'KRW-A', 10000, 1000).catch(x => x);
+  assert.equal(err.bookSkip, true);
+  let errs = 0; e.breaker = { recordError: () => { errs++; } };
+  e.fail(err); assert.equal(errs, 0); e.fail(new Error('x')); assert.equal(errs, 1);
+  br.preBuy = async () => ({ px: 1010 });
+  const f = await br.buy({ cash: 1e6 }, 'KRW-A', 10100, 1000);
+  assert.equal(f.avg, 1010); assert.equal(f.ref, 1010);
+  S.save('fills', []); S.save('slips', []);
+  assert.equal(SL.noteFill('KRW-A', 'buy', 1000, { uuid: 'u', avg: 1011, ref: 1010, cost: 5000 }), 0.099, '기다린 30초 움직임은 슬리피지로 안 셈');
+  // 엔진 쪽: 넓은 호가로 안 산 매수는 하루 횟수를 돌려줌 · 나눠 사기는 그만두지 않음
+  const eng = read('app/js/engine.js');
+  assert.match(eng, /else if \(e\?\.bookSkip\) \{ if \(!wasScout\) \{ this\.st\.day\.trades = Math\.max\(0, this\.st\.day\.trades - 1\)/);
+  assert.match(eng, /if \(e\?\.bookSkip\) \{ this\.st\.day\.trades = Math\.max\(0, this\.st\.day\.trades - 1\); this\.save\(\); this\.ui\.say\('GUARD', `🚩 선발대/);
+  assert.match(read('app/js/bigdca.js'), /if \(e\?\.bookSkip\) \{ this\.dcaSay\(pos, `쉼: \$\{e\.message\}`\); return null; \}/);
+  assert.match(read('app/js/engine-fast.js'), /if \(err\?\.bookSkip\) \{ this\.st\.day\.trades = Math\.max/);
+  S.save('fills', []); S.save('slips', []); BK.bookClear();
+});
+
+test('🔧 📖 ✂ 더 사는 중 손절: 넓은 호가에서도 매수가 바로 끝나 손절이 다음 점검에 바로 나감', async () => {
+  BK.bookClear();
+  const { e, sold } = await engine({ mode: 'dry' });
+  const p = pos({ split: { rest: 50000, at: Date.now() - 1000, stopPct: 2 } }); e.st.positions = [p];
+  BK.bookPut('KRW-XRP', [{ ask_price: 1006, bid_price: 1000, ask_size: 100, bid_size: 100 }], Date.now());
+  let slept = 0; e.bookSleep = async () => { slept++; };
+  e.broker = new Broker({}, e.cfg); e.broker.preBuy = (m, krw) => e.preBuyGate(m, krw);
+  const sellOrig = e.broker.sell.bind(e.broker); e.broker.sell = async (...a) => { sold.push(a[2]); return sellOrig(...a); };
+  e.block = () => ''; e.fastIn = null;
+  S.save('bookStats', {}); await e.splitFill(p, 1003);
+  assert.equal(S.load('bookStats', {}).skip, 1, '관문을 거침'); assert.equal(slept, 0); assert.equal(p.adding, undefined, '더 사는 표시가 바로 풀림'); assert.equal(p.qty, 100, '안 삼');
+  await e.close(p, 'stop', 975);
+  assert.equal(sold.length, 1, '손절은 바로'); assert.equal(e.st.positions.length, 0);
+  BK.bookClear();
+});
+
+test('🔧 🔬 슬리피지: 적은 기록·유리한 체결로 비용이 0 이 되지 않음 · 💱 매수호가 대기는 학습에서 뺌', () => {
+  const cfg = { mode: 'live', feePct: 0.04, slippagePct: 0.05 };
+  assert.deepEqual(SL.slipModel(cfg, 'KRW-A', [{ m: 'KRW-A', side: 'buy', pct: -0.6 }]), { v: 0.05, src: 'prior', n: 0 }, '1건은 안 믿음');
+  const neg = Array.from({ length: 12 }, () => ({ m: 'KRW-A', side: 'buy', pct: -0.6 }));
+  const m = SL.slipModel(cfg, 'KRW-A', neg);
+  assert.equal(m.src, 'coin'); assert.equal(m.v, 0.025, '바닥: 설정의 절반');
+  assert.equal(SL.robustMean([-0.6]), -0.25, '유리한 쪽은 −0.25% 까지만');
+  const mk = Array.from({ length: 12 }, () => ({ m: 'KRW-A', side: 'buy', pct: -0.1, mk: 1 }));
+  assert.equal(SL.slipModel(cfg, 'KRW-A', mk).src, 'prior', '매수호가 대기 체결은 학습 안 함');
+  S.save('fills', []); S.save('slips', []);
+  SL.noteFill('KRW-A', 'buy', 1000, { uuid: 'u', avg: 999, cost: 5000, mk: { qty: 5 } });
+  assert.equal(SL.fills()[0].mk, 1); assert.equal(J.slips().length, 0, '예전 📏 에도 안 넣음');
+  // 체결 뒤 호가는 '보낼 때 1호가' 로 안 씀
+  BK.bookPut('KRW-A', [{ ask_price: 1001, bid_price: 1000, ask_size: 1, bid_size: 1 }], Date.now());
+  SL.noteFill('KRW-A', 'buy', 1000, { uuid: 'v', avg: 1001, cost: 5000 });
+  assert.equal(SL.fills()[1].bid, undefined);
+  S.save('fills', []); S.save('slips', []); BK.bookClear();
+});
+
+test('🔧 📵 조회가 두 번 실패해도 꺼진 동안 점검을 잃지 않음 → 조회가 되면 그때 되짚어 팖', async () => {
+  const { e, said, sold } = await engine();
+  e.st.positions = [fdPos()];
+  const { t0 } = suspend(e, { px: 985, bar: i => (i === 7 ? { low_price: 965 } : {}) });
+  const ok = e.api.ticker; e.api.ticker = async () => { throw new Error('net'); };
+  await assert.rejects(e.tick());
+  assert.equal(S.load('lastTick', 0), t0, '못 했으니 안 넘김');
+  e.api.ticker = ok;
+  await e.tick();
+  assert.equal(sold.length, 1); assert.ok(said.some(t => /^📵 앱 꺼짐 \d+분 → 다시 점검: 엑스알피 비상 손절/.test(t)), said.join('\n'));
+  // 조회 첫 번은 실패 · 틱 안의 보유 조회는 성공 → 그 자리 되짚기가 하고 lastTick 을 넘김
+  const r = await engine(); r.e.st.positions = [fdPos()];
+  suspend(r.e, { px: 985, bar: i => (i === 7 ? { low_price: 965 } : {}) });
+  const ok2 = r.e.api.ticker; let n = 0; r.e.api.ticker = async m => { if (++n === 1) throw new Error('net'); return ok2(m); };
+  await r.e.tick();
+  assert.equal(r.sold.length, 1); assert.ok(Date.now() - S.load('lastTick', 0) < 5000);
+});
+
+test('🔧 📵 꺼지기 전 꼬리로 최고점·본전선을 올리지 않음 · 5분봉이 모자라면 예전 방식도 봄 · 조회에 없는 코인은 옛 값으로 안 팖', async () => {
+  // 꺼지기 바로 전 1분봉 최고 1025 (1R 1020 넘음) · 꺼진 동안은 1002 까지 · 지금 1001 → 본전선으로 안 올림 · 안 팖
+  const r = await engine(); const p = pos(); r.e.st.positions = [p];
+  const { t0 } = suspend(r.e, { px: 1001 });
+  const one = await r.e.api.candles('KRW-XRP', 1);
+  r.e.api.candles = async () => [{ candle_date_time_kst: kst(Math.floor(t0 / 60e3) * 60e3 - 60e3), high_price: 1025, low_price: 1000, trade_price: 1001 }, ...one];
+  await r.e.tick();
+  assert.equal(r.sold.length, 0); assert.equal(p.stop, 980); assert.ok(!(p.peak > 1002));
+  assert.equal(C.gapBars([{ candle_date_time_kst: kst(t0 - 60e3) }, { candle_date_time_kst: kst(t0 + 60e3) }], t0).length, 1);
+  assert.equal(C.gapBars([{ candle_date_time_kst: kst(t0 + 60e3) }], t0, t0 + 120e3).length, 0, '산 뒤 봉만');
+  // 5분봉이 꺼진 시각까지 못 닿음 → null (예전 방식으로) · 닿으면 false · 아래 마감 봉이 있으면 true
+  const now = Date.now(), from = now - 3000 * 60e3, b5 = t => ({ candle_date_time_kst: kst(t), trade_price: 990 });
+  const late = Array.from({ length: 10 }, (_, i) => b5(Math.floor(now / 300e3) * 300e3 - (i + 1) * 300e3));
+  assert.equal(C.gapCloseBelow({ stop: 980 }, late, from, now), null);
+  assert.equal(C.gapCloseBelow({ stop: 980 }, [b5(Math.floor(from / 300e3) * 300e3), ...late], from, now), false);
+  assert.equal(C.gapCloseBelow({ stop: 995 }, late, from, now), true);
+  // 조회에 없는 코인 (거래 정지 등): 꺼지기 전 값(손절선 아래)으로 팔지 않음
+  const q = await engine({ timeStopMin: 30 }); q.e.st.positions = [pos({ openedAt: Date.now() - 120 * 60e3 })];
+  suspend(q.e, { px: 1001 });
+  q.e.api.ticker = async () => []; q.e.prices['KRW-XRP'] = 900;
+  await q.e.gapFirst();
+  assert.equal(q.sold.length, 0); assert.ok(q.said.some(t => t.includes('엑스알피 지금 값 없음')), q.said.join('\n'));
+});
+
+test('🔧 📵 화면 보임·pageshow·focus 가 한꺼번에 와도 틱은 한 번 · focus 는 밀린 게 없으면 안 함 · 📖 호가만 와선 실시간이 살아 있지 않음 · 평소 호가 정리', async () => {
+  const { e } = await engine(); let n = 0; e.tick = async () => { n++; }; e.timer = 1;
+  S.save('lastTick', Date.now() - 5 * 60e3);
+  const t = Date.now(); e.resume('visible', t); e.resume('pageshow', t + 100); e.resume('focus', t + 300);
+  assert.equal(n, 1);
+  S.save('lastTick', t + 3000); assert.equal(e.resume('focus', t + 4000), null); assert.equal(n, 1, '밀린 게 없음');
+  e.resume('visible', t + 4000); assert.equal(n, 2);
+  assert.match(read('app/js/main.js'), /if \(engine\.resume\) engine\.resume\('visible'\); else engine\.tick\(\)/);
+  // 실시간: 호가만 와선 lastMsg 를 안 올림
+  let now = 1_700_000_000_000; const { made, FakeWS } = fakeWS();
+  const r = new R.Realtime({ onBook: () => {}, WS: FakeWS, now: () => now, timers: false });
+  r.start(); r.want(['KRW-XRP']); made[0].onopen();
+  const at0 = r.lastMsg; now += 10e3;
+  r.handle(JSON.stringify({ type: 'orderbook', code: 'KRW-XRP', orderbook_units: [{ ask_price: 2, bid_price: 1, ask_size: 1, bid_size: 1 }] }), now);
+  assert.equal(r.lastMsg, at0);
+  // 평소 호가: 3일 넘은 코인 지움 · 80개만
+  const nn = { 'KRW-OLD': { s: [0.1], at: Date.now() - 4 * 864e5 } };
+  for (let i = 0; i < 90; i++) nn['KRW-C' + i] = { s: [0.1], at: Date.now() - i * 1000 };
+  BK.normPrune(nn);
+  assert.equal(nn['KRW-OLD'], undefined); assert.equal(Object.keys(nn).length, 80); assert.ok(nn['KRW-C0'] && !nn['KRW-C89']);
 });

@@ -80,7 +80,7 @@ import { methods as v196Methods } from './v196.js'; // 🧨🛑🎚 v196 매수 
 import { methods as imMethods, imFront } from './instant.js'; // 🎯 v198 즉시 회의
 import { noteFill, costOf } from './slippage.js'; // 🔬 v200 실제 슬리피지 (체결 기록 · 비용 한 곳)
 import { methods as bookMethods } from './book.js'; // 📖 v200 실시간 호가 · 매수 관문
-import { methods as gapMethods, gapCloseBelow, gapTrail, gapLine } from './catchup.js'; // 📵 v200 앱 꺼짐 보호
+import { methods as gapMethods, gapCloseBelow, gapTrail, gapLine, gapBars } from './catchup.js'; // 📵 v200 앱 꺼짐 보호
 import { methods as bsMethods, bsSet } from './buystr.js'; // 💪🌵📐 v196 매수 강도 · 가뭄 자동 완화 · 자동 맞춤
 import { methods as yrMethods } from './yeartest.js'; // 📈 v189 1년 시험 (차트 받기 · 비슷한 장면 · 이중 시험 · 엿보기 검사) // 🐘 v186 큰 코인 4시간 길
 import { methods as dcaMethods, dcaInit } from './bigdca.js'; // 🐘 v187 큰 코인 나눠 사기
@@ -130,7 +130,7 @@ export class Engine {
     S.onTakeOver?.(() => { try { this.roTick(); this.ui.render?.(this); } catch { /* 다음 점검에서 */ } }); // 🔧 v183 검사: 이어받으면 바로 다시 읽음
   }
   get brakeLevel() { return this.breaker.levelFor('FIRM'); }
-  fail(e) { this.breaker.recordError('FIRM'); return e; }
+  fail(e) { if (!e?.bookSkip) this.breaker.recordError('FIRM'); return e; } // 📖 v200 넓은 호가로 안 산 건 오류로 안 셈
   reload() {
     this.cfg = S.settings();
     this.st = S.state();
@@ -148,7 +148,7 @@ export class Engine {
     registerSecrets([this.cfg.bithumbKey, this.cfg.bithumbSecret, this.cfg.claudeKey, this.cfg.relayKey]);
     // 💾 실전 주문 기록은 엔진의 지금 상태에 남김 (설정 저장으로 상태가 바뀌어도)
     this.broker = new Broker(this.api, this.cfg, { state: () => this.st, save: () => S.saveState(this.st) });
-    this.broker.preBuy = (m, krw) => this.bookGate?.(m, krw); // 📖 v200 매수 관문 (매도는 안 거침)
+    this.broker.preBuy = (m, krw) => this.preBuyGate?.(m, krw); // 📖 v200 매수 관문 (매도는 안 거침 · 가진 코인 더 사기는 안 기다림)
     for (const p of this.st.positions || []) delete p.adding; // 더 사는 중에 앱이 꺼졌으면 표시가 남지 않게
   }
   save() { S.saveState(this.st); this.ui.render(this); }
@@ -586,7 +586,7 @@ export class Engine {
   async tick() {
     if (this.roTick()) { this.ui.render(this); return; } // 🔧 v183 🪟 보기만
     if (this.gapBusy) return; // 📵 v200 꺼진 동안 점검 중 (겹치지 않게)
-    await this.gapFirst?.(); // 📵 v200 앱이 1분 넘게 멈췄다 돌아오면 다른 일보다 먼저 보유 점검
+    const gapFail = (await this.gapFirst?.()) === 'fail'; // 📵 v200 앱이 1분 넘게 멈췄다 돌아오면 다른 일보다 먼저 보유 점검 (조회 실패면 lastTick 을 안 넘김)
     this.rollDay();
     try { bsSet(this.cfg); } catch { /* 💪 v196 매수 강도: 설정을 안 넘기는 곳도 지금 설정으로 */ }
     this.pollReflect().catch(() => {});
@@ -611,7 +611,7 @@ export class Engine {
     const ph = this.ph();
     // 화면이 꺼졌다 켜지면(아이폰은 꺼진 동안 앱이 멈춤) 그 사이를 되짚어 봄
     const prevTick = S.load('lastTick', 0), nowMs = Date.now();
-    S.save('lastTick', nowMs);
+    if (!gapFail) S.save('lastTick', nowMs); // 📵 v200 검사: 꺼진 동안 점검을 못 했으면 안 넘김 (아래 되짚기가 하면 그때 넘김)
     const gapMs = prevTick ? nowMs - prevTick : 0;
     // 빗썸 상태 점검 (30초마다, 공개 시세라 키·비용 없음)
     if (nowMs - (this.lastHealth || 0) > 30e3) { this.lastHealth = nowMs; await this.health(); }
@@ -644,7 +644,7 @@ export class Engine {
         try { ts = await this.api.ticker(want); this.apiFails = 0; this.heldRestAt = nowMs; this.rtForce = false; }
         catch (e) { this.apiBad(e.message); throw e; }
       }
-      if (gapMs > 60e3) await this.catchUp(prevTick, gapMs, ts);
+      if (gapMs > 60e3) { await this.catchUp(prevTick, gapMs, ts); if (gapFail) S.save('lastTick', nowMs); }
       if (!wsOnly) for (const t of ts) this.pxRest(t.market, +t.trade_price, t0);
       if (this.prices['KRW-BTC']) { (this.btcHist ||= []).push([nowMs, this.prices['KRW-BTC']]); this.btcHist = this.btcHist.filter(([t]) => nowMs - t <= 60 * 60e3); }
       for (const pos of [...this.st.positions]) {
@@ -809,7 +809,7 @@ export class Engine {
         this.ui.say('WATCH', `🐘 꺼진 동안 ${pos.name}이 4시간 계획 목표가(${fmt(pos.target)}원)를 찍었습니다 (최고 ${fmt(hi)}원, 지금 ${fmt(px)}원). 계획대로 지금 정리합니다.`);
         this.gapRow?.(pos, 'target');
         if (pos.mode === 'hand') this.askSell(pos, 'target', px); else await this.close(pos, 'target', px);
-      } else if (!(!pos.scalp && hi >= pos.target && !pos.partialDone) && (gt = gapTrail(pos, seen, px, this.cfg)).why) { // 스윙이 목표가를 먼저 찍었으면 아래 목표가 길로 // 📵 v200 추적·본전: 꺼진 동안 최고가로 선을 먼저 올림 → 그 뒤 최저가·지금 값이 선 아래면 바로
+      } else if (!(!pos.scalp && hi >= pos.target && !pos.partialDone) && (gt = gapTrail(pos, gapBars(seen, fromMs, pos.openedAt), px, this.cfg)).why) { // 스윙이 목표가를 먼저 찍었으면 아래 목표가 길로 // 📵 v200 추적·본전: 꺼진 동안 최고가로 선을 먼저 올림 → 그 뒤 최저가·지금 값이 선 아래면 바로
         this.save(); this.gapRow?.(pos, gt.why);
         this.ui.say('WATCH', `🚨 꺼진 동안 ${pos.name}이 최고 ${fmt(gt.hi)}원까지 가서 ${gt.kind === 'trail' ? '추적 손절선' : '본전 손절선'}이 ${fmt(pos.stop)}원으로 올라갔는데, 그 뒤 그 선 아래로 내려왔습니다. 규칙대로 지금 정리합니다.`);
         if (pos.mode === 'hand') this.askSell(pos, gt.why, px); else await this.close(pos, gt.why, px);
@@ -1516,7 +1516,7 @@ export class Engine {
       try { this.bsBuy?.(); } catch { /* 🌵 v196 🔧 검사: 나머지 매수도 삼 */ }
       this.ui.say('BLITZ', `✂ ${pos.name} ${SPLIT.afterMin}분 동안 버텨서 나머지 ${Math.round(f.cost).toLocaleString()}원을 더 샀습니다. 평균 ${Math.round(entry).toLocaleString()}원 · 손절선 ${Math.round(pos.stop).toLocaleString()}원 그대로.`);
       this.ui.fx('buy');
-    } catch (e) { this.ui.say('GUARD', `✂ 나머지 매수 실패: ${this.fail(e).message}`); }
+    } catch (e) { this.ui.say('GUARD', e?.bookSkip ? `✂ ${pos.name} 나머지: ${e.message}` : `✂ 나머지 매수 실패: ${this.fail(e).message}`); } // 📖 v200 넓은 호가로 안 삼 (실패 아님)
     finally { delete pos.adding; }
   }
   // ➕✂ 더 사기 전에: 파는 중(매도·매도 회의)이거나 이미 정리됐으면 사지 않음
@@ -1917,7 +1917,7 @@ export class Engine {
       this.ui.fx('buy');
       this.ui.popup?.({ kind: 'buy', tag: 'scout', name, krw: f.cost, stopPct: +((1 - stop / f.avg) * 100).toFixed(2), targetPct: +((target / f.avg - 1) * 100).toFixed(2) });
       return { id, krw: f.cost };
-    } catch (e) { this.ui.say('GUARD', `🚩 선발대 매수 실패: ${this.fail(e).message}`); return null; }
+    } catch (e) { if (e?.bookSkip) { this.st.day.trades = Math.max(0, this.st.day.trades - 1); this.save(); this.ui.say('GUARD', `🚩 선발대: ${e.message}`); return null; } this.ui.say('GUARD', `🚩 선발대 매수 실패: ${this.fail(e).message}`); return null; } // 📖 v200 넓은 호가로 안 삼: 하루 횟수 돌려줌 · 오류로 안 셈
   }
   // 회의가 끝나면 선발대 정리: 매수로 채웠으면 끝 · 회피면 바로 팖 · 그 밖은 1/4만 스캘핑 규칙대로
   async settleScout(results, main) {
@@ -2036,7 +2036,7 @@ export class Engine {
       this.ui.fx('buy');
       this.ui.popup?.({ kind: 'buy', name: p.name, krw: f.cost, stopPct: p.stopPct, targetPct: p.targetPct });
       if (hand) this.ui.say('GUARD', `앱 화면을 켜 두시면 제가 계속 감시하다가 팔 때 알려 드립니다. 앱을 닫을 땐 빗썸 앱 예약 주문으로 손절가 ${Math.round(stop).toLocaleString()}원을 걸어 두시면 안전합니다.`);
-    } catch (e) { if (e?.makerMiss) this.makerMissSay?.(p); else this.ui.say('GUARD', `매수 실패: ${this.fail(e).message}`); } // 💱 P2: 매수호가에 안 사지면 안 삼 (실패 아님)
+    } catch (e) { if (e?.makerMiss) this.makerMissSay?.(p); else if (e?.bookSkip) { if (!wasScout) { this.st.day.trades = Math.max(0, this.st.day.trades - 1); this.save(); } this.ui.say('GUARD', e.message); } else this.ui.say('GUARD', `매수 실패: ${this.fail(e).message}`); } // 💱 P2: 매수호가에 안 사지면 안 삼 (실패 아님) · 📖 v200 넓은 호가로 안 삼 (실패 아님 · 하루 횟수 돌려줌)
     finally { if (scoutPos) delete scoutPos.adding; }
   }
   reject() { if (!this.st.pending || !waitsOnHuman(this.st.pending)) return; const p = this.closeAsk('반려'); this.ui.say('ACE', `알겠습니다. ${p.name}은 넘어가겠습니다.`); }

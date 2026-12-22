@@ -151,7 +151,7 @@ export const methods = {
       this.ui.fx('buy');
       this.ui.popup?.({ kind: 'buy', tag: 'fast', name, krw: f.cost, stopPct: +((1 - stop / f.avg) * 100).toFixed(2), targetPct: +((target / f.avg - 1) * 100).toFixed(2) });
       return { id, krw: f.cost };
-    } catch (err) { this.ui.say('GUARD', `⚡ 빠른 매수 실패: ${this.fail(err).message}`); return null; }
+    } catch (err) { if (err?.bookSkip) { this.st.day.trades = Math.max(0, this.st.day.trades - 1); this.st.day.fast = Math.max(0, (this.st.day.fast || 1) - 1); this.save(); this.log(`⚡ ${name}: ${err.message}`); return null; } this.ui.say('GUARD', `⚡ 빠른 매수 실패: ${this.fail(err).message}`); return null; } // 📖 v200 넓은 호가로 안 삼 (실패 아님 · 횟수 돌려줌)
     finally { this.fastIn = null; }
   },
   // 65분 지난 그림자 채점 (5분마다 최대 3개 · 같은 재시뮬·실제 비용·👻 보정) → 켜기 시험 한 걸음 · 상태가 바뀌면 한 줄
