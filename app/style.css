@@ -771,3 +771,17 @@ html{background:var(--bg)}
 .o3d #overlay .bubble .more{position:absolute;right:6px;bottom:4px;margin:0;font-size:0;line-height:1}
 .o3d #overlay .bubble .more::after{content:'▸';font-size:9px;color:#2f6fdf}
 .stepcard .steps{margin:0;padding:0}
+/* 📐 v196 자리 작은 카드 */
+.su-subs{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.su-sub{border:1px solid var(--line,#e6dccf);border-radius:10px;padding:6px 8px;background:var(--panel,#fff)}
+.su-sub>summary{cursor:pointer;font-weight:600}
+.su-badge{display:inline-block;border-radius:999px;padding:1px 8px;font-size:12px;margin-left:4px}
+.su-badge.ok{background:var(--ok,#2e9e57);color:#fff}.su-badge.no{background:#eee5d9;color:var(--mute,#9a8b7a)}
+.su-rules{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:6px 0;font-size:12.5px}
+.su-box{border-radius:8px;padding:6px;background:#f7f1e8}.su-box b{display:block;margin-bottom:2px}
+.su-box.buy{border-left:3px solid #2e9e57}.su-box.sell{border-left:3px solid #e0b020}.su-box.stop{border-left:3px solid #d0453b}
+.su-chart{width:100%;height:110px;display:block}
+.su-leg{font-size:12px;margin:2px 0}.su-leg .g{color:#2e9e57}.su-leg .y{color:#e0b020}.su-leg .r{color:#d0453b}
+.su-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.su-tile{background:#f7f1e8;border-radius:8px;padding:6px;text-align:center}.su-tile span{display:block;font-size:11.5px;color:var(--mute,#9a8b7a)}
+.su-foot{font-size:12.5px;margin:6px 0 0}
+@media (max-width:420px){.su-rules{grid-template-columns:1fr}}

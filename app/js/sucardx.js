@@ -1,0 +1,80 @@
+// 📐 v196 기록 탭 '📐 차트 자리 성적' 카드 아래 자리마다 펼치는 작은 카드 (코드 · AI 0원)
+//  규칙표(살 때 · 팔 때 · 손절) · 작은 차트(🟢 산 곳 · 🟡 이긴 거래 · 🔴 진 거래) · 칸(최대 손실 % · 이긴 거래 % · 거래 n번) · 합격 표시 · '계산 0.2초'
+//  펼칠 때만 그림 (차트는 받아 둔 5분봉 중 그 자리 거래가 가장 많은 코인 하나로 시험을 다시 돌림 · 읽기만)
+import { SETUPS, SU, suState, statOf, allArr, coinArr, backtest, capOf, suExitOk } from './setups.js';
+import { SX_RULES } from './setupsx.js';
+
+const fin = Number.isFinite;
+const SELL = '목표: 다음 저항 (손절 폭 × 1.5↑) · 20분 점검 · 60분이면 정리 · +max(0.6R, 비용 × 2.5) 가면 손절선을 산 값 + 비용으로';
+// 살 때 (예전 9개는 여기 · 새 8개는 setupsx SX_RULES) · 손절 (무효선)
+export const SU_RULES = Object.freeze({
+  pb: ['1시간 오름·옆 · EMA20 까지 눌림', 'EMA20 위 반등 양봉 (캔들 또는 강한 마감)'], bo: ['거래대금 2배↑ 돌파 뒤 돌파선까지 되돌림', '돌파선 지키고 양봉'],
+  sr: ['저점 꼭지 2번↑ 지지 또는 박스 바닥', '아래꼬리 반등'], os: ['RSI 30↓ → 오름 (다이버전스 가점)', '양봉 반등'],
+  sq: ['볼린저 폭 60봉 최저', '위 밴드 돌파 · 거래대금 1.5배↑'], fl: ['상승 뒤 좁은 수렴 · 거래 줄어듦', '수렴 위로 돌파 양봉'],
+  vw: ['VWAP 아래 → 위로 0.1 ATR↑ 마감', '거래대금 1.3배↑ 양봉'], gc: ['EMA9 > EMA21 교차', '1시간 내림 아님'], vs: ['거래대금 3배↑ 첫 양봉', '바닥에서 2 ATR 안'],
+  ...SX_RULES,
+});
+export const SU_STOPS = Object.freeze({
+  pb: '눌림 저점·EMA20 − 0.3 ATR 아래', bo: '돌파선 − 0.3 ATR 아래', sr: '지지 − 0.2 ATR 아래', os: '최근 저점 − 0.2 ATR', sq: '가운데 선·봉 저점 − 0.1 ATR', fl: '수렴 바닥 − 0.1 ATR',
+  vw: '3봉 저점 − 0.1 ATR', gc: '6봉 저점 − 0.1 ATR', vs: '첫 양봉 아래 30% − 0.1 ATR', md: '7봉 저점 − 0.1 ATR', ic: '기준선·구름 위·봉 저점 − 0.1 ATR', fb: '되돌림 저점·78.6% − 0.1 ATR',
+  st: '슈퍼트렌드 선·봉 저점 − 0.1 ATR', mr: '2봉 저점 − 0.2 ATR', rb: '눌림 저점·EMA34 − 0.2 ATR', sx: '5봉 저점 − 0.15 ATR', sp: '빠진 꼬리 − 0.2 ATR',
+});
+const stopNote = cap => `최소 max(0.5 ATR, 왕복 비용 × 2) · 손실 한도 ${cap}%보다 멀면 안 삼 · 슈퍼트렌드 선이 더 가까우면 그 선 · 올리기만 · 🪤 5분봉 마감이 아래일 때만 (비상 손절선은 바로)`;
+
+// 자리 하나 성적 (5분 90일 · 전체 코인) → 합격: 믿을 만함(코인 5개·100번↑) & 기준선 뺀 기대 ≥ +0.15%
+export function subStat(id, st = suState()) {
+  const a = allArr(st, id), b = allArr(st, '_b'), s = statOf(a), bm = b[0] ? b[2] / b[0] : 0;
+  const trusted = !st?.leak && a.coins >= SU.minCoins && a[0] >= SU.minAll, ev = s.n ? +(s.m - Math.max(0, bm)).toFixed(3) : null;
+  return { ...s, ev, trusted, pass: trusted && fin(ev) && ev >= SU.margin };
+}
+// 펼친 카드 아래 비어 있는 몸통 (펼칠 때 채움)
+export function suSubs(st = suState(), esc = s => String(s ?? '')) {
+  return `<div class="su-subs">${SETUPS.map(({ id, ko }) => { const x = subStat(id, st); return `<details class="su-sub" data-su="${id}"><summary>${esc(ko)} <span class="su-badge ${x.pass ? 'ok' : 'no'}">${x.pass ? '합격' : '아직 합격선 아래'}</span></summary><div class="su-body"></div></details>`; }).join('')}</div>`;
+}
+// 🪤 종가 확인 손절이 한 일 (실제 매매 기록 · 어느 길로 팔았는지 · 꼬리 무시 횟수)
+export function fdSummary(trades = []) {
+  const t = (trades || []).filter(x => x?.su && x.fd), by = { close: 0, hard: 0, stop: 0 }; let wk = 0;
+  for (const x of t) { if (x.fd.p && x.fd.p in by) by[x.fd.p]++; wk += x.fd.wk || 0; }
+  return { n: t.length, ...by, wk };
+}
+// 몸통 글 (차트는 따로 그림)
+export function suSubBody(id, { st = suState(), cfg = {}, trades = [], esc = s => String(s ?? ''), ms = null } = {}) {
+  const r = SU_RULES[id] || ['—', ''], x = subStat(id, st), cap = capOf(cfg), mine = (trades || []).filter(t => t.su === id), fd = fdSummary(mine), ex = suExitOk(st);
+  const tile = (k, v) => `<div class="su-tile"><span>${k}</span><b>${v}</b></div>`;
+  return `<div class="su-rules"><div class="su-box buy"><b>살 때</b>${esc(r[0])}<br>${esc(r[1])}</div><div class="su-box sell"><b>팔 때</b>${esc(SELL)}</div><div class="su-box stop"><b>손절</b>${esc(SU_STOPS[id] || '무효선 아래')}<br><small>${esc(stopNote(cap))}</small></div></div>`
+    + `<canvas class="su-chart" width="320" height="110" aria-label="자리 차트"></canvas><p class="su-leg"><span class="g">●</span> 산 곳 <span class="y">●</span> 이긴 거래 <span class="r">●</span> 진 거래</p>`
+    + `<div class="su-tiles">${tile('최대 손실 %', fin(x.ml) ? `${x.ml}%` : '—')}${tile('이긴 거래 %', fin(x.w) ? `${x.w}%` : '—')}${tile('거래 n번', `${x.n || 0}번`)}</div>`
+    + `<p class="su-foot"><span class="su-badge ${x.pass ? 'ok' : 'no'}">${x.pass ? '합격' : '아직 합격선 아래'}</span> 기대 ${fin(x.ev) ? `${x.ev > 0 ? '+' : ''}${x.ev}%` : '—'} (합격선 +${SU.margin}% · 코인 ${SU.minCoins}개·${SU.minAll}번↑) ${fin(ms) ? `<span class="chip su-ms">계산 ${(ms / 1000).toFixed(1)}초</span>` : ''}</p>`
+    + (fd.n ? `<p class="note">🪤 실제 ${fd.n}번: 마감 손절 ${fd.close} · 비상 손절 ${fd.hard} · 바로 손절 ${fd.stop} · 꼬리 무시 ${fd.wk}번</p>` : '')
+    + `<p class="note">🪤 새 매도 시험: ${ex.ci != null ? `예전 ${ex.ci}% → 새 ${ex.cc}% (${ex.n}번 · ${ex.ok ? '씀' : '예전으로'})` : `${ex.why || ''} (${ex.n || 0}번)`}</p>`;
+}
+// 그 자리 거래가 가장 많은 코인
+export function bestCoin(id, st = suState()) { let best = null, bn = 0; for (const m of Object.keys(st?.coins || {})) { const n = coinArr(st, m, id)[0]; if (n > bn) { bn = n; best = m; } } return best; }
+// 받아 둔 5분봉으로 그 자리 시험을 다시 (화면용 · 읽기만) → { S, list, ms }
+export async function suSubData(cache, id, cfg = {}, st = suState(), now = Date.now()) {
+  const t0 = (globalThis.performance || Date).now(), m = bestCoin(id, st); if (!m || !cache?.load) return { S: null, list: [], ms: null, m };
+  const S = await cache.load(m, 5, now, false).catch(() => null); if (!S?.n) return { S: null, list: [], ms: null, m };
+  const rt = ((cfg.feePct ?? 0.04) + (cfg.slippagePct ?? 0.05)) * 2, tr = { id };
+  await backtest({ ...S, u: 5 }, rt, { cap: capOf(cfg), cc: cfg.fakeDropStop !== 'off', pats: false, trades: tr });
+  return { S, list: tr.list || [], ms: (globalThis.performance || Date).now() - t0, m };
+}
+// 작은 차트: 종가 선 (최근 600봉) + 산 곳 🟢 · 결과 🟡/🔴 (산 값 × (1 + 수익률))
+export function suChartPts(S, list, n = 600) {
+  if (!S?.n) return null;
+  const a = Math.max(0, S.n - n), t0 = S.t[a], t1 = S.t[S.n - 1], line = [];
+  for (let i = a; i < S.n; i++) line.push([S.t[i], S.c[i]]);
+  const idx = t => { let lo = a, hi = S.n - 1; while (lo < hi) { const md = (lo + hi) >> 1; if (S.t[md] < t) lo = md + 1; else hi = md; } return lo; };
+  const dots = (list || []).filter(x => x.t >= t0 && x.t <= t1).map(x => { const i = idx(x.t), p = S.o[i]; return { t: x.t, p, q: p * (1 + x.net / 100), win: x.net > 0 }; });
+  return { t0, t1, line, dots };
+}
+export function drawSuChart(cv, pts) {
+  const g = cv?.getContext?.('2d'); if (!g) return false;
+  const W = cv.width, H = cv.height; g.clearRect(0, 0, W, H);
+  if (!pts?.line?.length) { g.fillStyle = '#9a8b7a'; g.font = '12px sans-serif'; g.fillText('받아 둔 차트가 없어요', 8, H / 2); return false; }
+  const ys = [...pts.line.map(x => x[1]), ...pts.dots.flatMap(d => [d.p, d.q])], lo = Math.min(...ys), hi = Math.max(...ys), sp = hi - lo || 1, dt = pts.t1 - pts.t0 || 1;
+  const X = t => 4 + (t - pts.t0) / dt * (W - 8), Y = p => H - 4 - (p - lo) / sp * (H - 8);
+  g.strokeStyle = '#8a7a68'; g.lineWidth = 1; g.beginPath(); pts.line.forEach(([t, p], k) => (k ? g.lineTo(X(t), Y(p)) : g.moveTo(X(t), Y(p)))); g.stroke();
+  const dot = (x, y, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, 3, 0, Math.PI * 2); g.fill(); };
+  for (const d of pts.dots) { dot(X(d.t), Y(d.p), '#2e9e57'); dot(X(d.t) + 3, Y(d.q), d.win ? '#e0b020' : '#d0453b'); }
+  return true;
+}

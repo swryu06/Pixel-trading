@@ -31,5 +31,13 @@ app/vendor/upstream.mjs with esbuild (scripts/app-build/build.sh):
     vendor/munder-difflin/ (see vendor/munder-difflin/LICENSE and UPSTREAM_COMMIT).
     For the browser, node:crypto is replaced by a small FNV-1a hash shim
     (scripts/app-build/shims/node-crypto.js), used only to fingerprint repeated tool calls.
+The iPhone app (app/) also bundles the candlestick pattern recognizers (lib/candlestick only;
+no TensorFlow model or predictPattern) of technicalindicators v3.1.0
+(https://github.com/anandanand84/technicalindicators), Copyright (c) Anand Aravindan,
+MIT License, compiled unmodified with esbuild into app/vendor/candles.mjs
+(entry scripts/app-build/candles-entry.mjs; see app/vendor/technicalindicators-LICENSE).
+The tests (tests/app/fixtures/ta-ref.json, made by tests/app/tools/ta-ref.mjs) contain reference
+values computed with trading-signals (https://github.com/bennycode/trading-signals, MIT License);
+trading-signals itself is not included and is not shipped in the app.
 The app's screens, Bithumb client and agent prompts are new JavaScript written for this
 project. All office pixel art is drawn in code here.

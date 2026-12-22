@@ -360,6 +360,7 @@ export async function autopsyRun(api, trades, rtPct, { now = Date.now(), max = A
   await scoreGhosts(api, PROT_GHOST, rtPct, bias, go); // 🛡 보호 장치 유령도 같은 방식으로
   await scoreGhosts(api, SPR_GHOST, rtPct, bias, so); // 📏 호가÷손절 막기 유령은 늘 실제 왕복 비용
   await scoreGhosts(api, 'macroGhost', rtPct, bias, go); // 📅 v175 큰 경제 일정 쉬는 동안 '샀다면' 유령도 같은 방식으로
+  await scoreGhosts(api, 'cfGhost', rtPct, bias, go); // 🎚 v196 확신도 관문에 막힌 '샀다면' (문턱 학습)
   const gr = withGhosts(last, gs, mode), old = autRules(), prev = old.active || [], ev = evalRules(re60 ? reFill(gr, trades) : gr, aut, prev, { honest, re60, cand: old.cand, yr, cool: coolMap('aut', now), now }); // 📈 v189 이중 시험 · 📕 30일 쉼 // 🔁 re60: 매수 때 숫자 없는 거래·유령은 일지로 '판 뒤 몇 분'을 채움
   ev.since = Object.fromEntries(ev.active.map(id => [id, old.since?.[id] || now])); // 규칙을 켠 시각 (카드: 그 뒤 막은 매수)
   const tOf = id => ev.tests.find(x => x.id === id);

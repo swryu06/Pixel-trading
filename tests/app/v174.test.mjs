@@ -217,9 +217,9 @@ test('📈 자산 그림 · 화면 붙이기 (index.html 안 건드림) · 매�
   // 새 외부 주소 없음
   assert.doesNotMatch(read('js/dash.js'), /https?:\/\//);
 });
-test('📦 서비스 워커 pt-v195 · dash.js 포함 · README', () => {
+test('📦 서비스 워커 pt-v196 · dash.js 포함 · README', () => {
   const sw = read('sw.js');
-  assert.match(sw, /^const V = 'pt-v195';$/m); assert.match(sw, /'js\/dash\.js'/);
+  assert.match(sw, /^const V = 'pt-v196';$/m); assert.match(sw, /'js\/dash\.js'/);
   const md = read('README.md');
   assert.match(md, /## 📱 화면 업그레이드 \(v174\)/); for (const w of ['이때 샀다면', '자산 곡선', '손익 달력', '보유 코인 카드', '차트']) assert.ok(md.includes(w), w);
 });

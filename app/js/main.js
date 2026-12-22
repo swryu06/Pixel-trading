@@ -72,6 +72,7 @@ import { evCard, evCalc, EV_MODES } from './evgate.js';
 import { wrongCard } from './wrongnote.js'; // 📕 v189 틀린 수정 오답노트
 import { yrCard } from './yeartest.js'; // 📈 v189 1년 시험
 import { suCard } from './setups.js'; // 📐 v195 차트 자리 성적
+import { suSubs, suSubBody, suSubData, suChartPts, drawSuChart } from './sucardx.js'; // 📐 v196 자리마다 작은 카드 (펼칠 때만)
 import { bigCard, BIG_MODES } from './biglane.js'; // 🐘 v186 큰 코인 4시간 길 (카드 · ⚙)
 import { dcaCard, DCA_MODES } from './bigdca.js'; // 🐘 v187 큰 코인 나눠 사기 (카드 · ⚙)
 import { cnbCalc, CNB_MODES } from './cnbonus.js'; // 🤝 v182 합의 가점 (계산 보기 한 줄 · ⚙)
@@ -669,6 +670,7 @@ function renderApproval(p, cfg) {
       <div><span>손절</span><b class="dn">-${p.stopPct}%</b></div>
       <div><span>목표</span><b class="up">+${p.targetPct}%</b></div>
     </div>
+    ${Number.isFinite(p.cfd?.v) ? `<p class="cfd">🎚 확신도 <b class="${p.cfd.v >= p.cfd.thr ? 'up' : 'dn'}">${p.cfd.v}</b> <small>(문턱 ${p.cfd.thr}${p.cfd.v < p.cfd.thr ? ' 아래 · 자동이면 안 샀을 후보' : ''})</small>${p.cfd.line ? `<br><small class="muted">${esc(p.cfd.line)}</small>` : ''}</p>` : ''}
     <p class="muted">손절 시 최대 손실 약 ${won(p.maxLossKRW)}원 · 최종 확신 ${p.conf} · ${cfg.mode === 'live' ? '<b class="up">실제 주문</b>' : cfg.mode === 'hand' ? '<b class="up">빗썸 앱에서 직접 주문</b>' : '가상 주문'}</p>
     <details><summary>토론 요약 · 무효화 조건 · 사전 부검</summary>
       <p><b class="up">강혁(강세)</b> ${esc(koNames(p.reasons.bull))}</p><p><b class="dn">동헌(약세)</b> ${esc(koNames(p.reasons.bear))}</p>
@@ -1039,6 +1041,7 @@ function renderRecord0() {
   renderBacktest(); renderAutopsy(); renderProtect();
   { const el = $('#wrongcard'); if (el) { try { el.innerHTML = wrongCard(Date.now(), undefined, esc); } catch (e) { el.innerHTML = `<p class="empty">틀린 수정 오답노트를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 📕 v189
   { const el = $('#sucard'); if (el) { try { el.innerHTML = suCard(engine.cfg, J.trades(), J.preds(), undefined, esc); } catch (e) { el.innerHTML = `<p class="empty">차트 자리 성적을 못 그렸어요: ${esc(e.message)}</p>`; } } } // 📐 v195
+  { const el = $('#susubs'); if (el && !el.querySelector('details[open]')) { try { el.innerHTML = suSubs(undefined, esc); } catch { el.innerHTML = ''; } } if (el && !el.dataset.on) { el.dataset.on = '1'; el.addEventListener('toggle', ev => suSubOpen(ev.target), true); } } // 📐 v196 펼친 카드가 있으면 다시 안 그림
   { const el = $('#yrcard'); if (el) { try { el.innerHTML = yrCard(engine.cfg, Date.now(), engine.yrCache?.idx ? engine.yrCache.usage() : null, undefined, esc); } catch (e) { el.innerHTML = `<p class="empty">1년 시험 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 📈 v189
   renderJobs(); renderChief(); // 📋 · 🧑‍💼
   renderNews(); // 📰
@@ -1240,7 +1243,7 @@ document.querySelectorAll('.filters button').forEach(b => b.onclick = () => { fi
 
 // ── 설정
 const AM = ['ACE', 'ZEN', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'BULL', 'BEAR', 'BLITZ', 'AGGR', 'NEUT', 'CONS'];
-const NUMS = ['reuseMin', 'timeStopMin', 'partialTakePct', 'capitalKRW', 'maxPositionPct', 'riskPerTradePct', 'dailyLossPct', 'maxTradesPerDay', 'maxOpen', 'minConfidence', 'probeBand', 'minSizePct', 'analysisEveryMin', 'aiDailyBudgetKRW', 'reviewTalkCap', 'debateRounds', 'candidates', 'simMinWin', 'approvalTimeoutMin', 'feePct', 'noEntryMin', 'flattenMin'];
+const NUMS = ['maxLossPct', 'reuseMin', 'timeStopMin', 'partialTakePct', 'capitalKRW', 'maxPositionPct', 'riskPerTradePct', 'dailyLossPct', 'maxTradesPerDay', 'maxOpen', 'minConfidence', 'probeBand', 'minSizePct', 'analysisEveryMin', 'aiDailyBudgetKRW', 'reviewTalkCap', 'debateRounds', 'candidates', 'simMinWin', 'approvalTimeoutMin', 'feePct', 'noEntryMin', 'flattenMin'];
 const sui = (() => { try { return setupSettingsUI({ form: $('#settings'), status: () => ({ mode: engine.cfg.mode, auto: !!engine.st.auto?.on, scalp: !!engine.scalpAuto, ai: engine.st.day?.aiKRW, budget: engine.cfg.aiDailyBudgetKRW }) }); } catch (e) { console.error(e); return null; } })(); // ⚙ v177
 function fillForm() {
   const c = S.settings(), f = $('#settings');
@@ -1282,6 +1285,7 @@ function fillForm() {
   if (f.elements.openDebate) f.elements.openDebate.value = String(c.openDebate !== false); // 🗣 v188 토론 항상 열기
   if (f.elements.zenOff) f.elements.zenOff.value = String(c.zenOff !== false); // 🧑‍⚖️ v191 도현 빼기
   if (f.elements.chartScalp) f.elements.chartScalp.value = c.chartScalp === 'off' ? 'off' : 'on'; // 📐 v195
+  for (const k of ['fakeDropStop', 'confGate']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'on'; // 🪤🎚 v196
   for (const k of ['zenXr', 'gateNet', 'autT', 're60']) f.elements[k].value = String(c[k] !== false);
   if (f.elements.yearTest) f.elements.yearTest.value = String(c.yearTest !== false); // 📈 v189 1년 시험 // 🎯 ✋·🚪 규칙대로 팔았으면 · 🧪 부검 정직한 시험 · 🔁 60분 재매수
   f.elements.teamCheck.value = String(c.teamCheck !== false); f.elements.nearFill.value = String(!!c.nearFill);
@@ -1357,6 +1361,7 @@ $('#settings').onsubmit = ev => {
   if (f.elements.openDebate) c.openDebate = f.elements.openDebate.value !== 'false'; // 🗣 v188 토론 항상 열기
   if (f.elements.zenOff) c.zenOff = f.elements.zenOff.value !== 'false'; // 🧑‍⚖️ v191 도현 빼기
   if (f.elements.chartScalp) c.chartScalp = f.elements.chartScalp.value === 'off' ? 'off' : 'on'; // 📐 v195
+  for (const k of ['fakeDropStop', 'confGate']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'on'; // 🪤🎚 v196
   for (const k of ['zenXr', 'gateNet', 'autT', 're60']) c[k] = f.elements[k].value !== 'false';
   if (f.elements.yearTest) c.yearTest = f.elements.yearTest.value !== 'false'; // 📈 v189 1년 시험 // 🎯 · 🧪 · 🔁
   c.teamCheck = f.elements.teamCheck.value !== 'false'; c.nearFill = f.elements.nearFill.value === 'true';
@@ -1712,4 +1717,12 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
     if (hadCtrl) pushLog('SYS', '🆕 새 버전을 받았어요. 회의가 끝난 뒤 앱을 완전히 껐다 켜면 적용됩니다.');
     hadCtrl = true;
   });
+}
+// 📐 v196 자리 작은 카드: 펼칠 때만 규칙표·칸을 쓰고 받아 둔 차트로 시험을 다시 돌려 점을 그림 (읽기만 · AI 0원)
+async function suSubOpen(d) {
+  if (!d?.open || !d.matches?.('details.su-sub') || d.dataset.done) return;
+  d.dataset.done = '1';
+  const id = d.dataset.su, body = d.querySelector('.su-body'), opt = { cfg: engine.cfg, trades: J.trades(), esc };
+  try { body.innerHTML = suSubBody(id, opt); } catch (e) { body.innerHTML = `<p class="empty">못 그렸어요: ${esc(e.message)}</p>`; return; }
+  try { const r = await suSubData(engine.yrCache, id, engine.cfg); body.innerHTML = suSubBody(id, { ...opt, ms: r.ms }); drawSuChart(body.querySelector('canvas'), suChartPts(r.S, r.list)); } catch { drawSuChart(body.querySelector('canvas'), null); }
 }

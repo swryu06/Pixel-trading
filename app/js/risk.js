@@ -71,9 +71,39 @@ export function sizePlan({ price, plan, atrPct, cfg, equity, cash, guardMult = 1
 // 보유 포지션 점검. 돌려주는 값:
 //  cutoff(반납 정리) · stop(손절/추적 손절) · target(전량 익절) · partial(절반 익절 후 추적)
 //  time(시간 손절: 오래 들고 있어도 안 움직임) · trail(손절선을 올림, 매도 아님) · ''(그대로)
+// 🛑 v196 손절선은 올리기만 (내려가면 지금까지 가장 높았던 선으로 되돌림) · stopHi = 그 선
+export function ratchet(pos) {
+  if (!pos || !(pos.stop > 0)) return pos?.stop;
+  if (Number.isFinite(pos.stopHi) && pos.stop < pos.stopHi) pos.stop = pos.stopHi;
+  pos.stopHi = pos.stop;
+  return pos.stop;
+}
+// 🪤 v196 종가 확인 손절 (📐 차트 자리로 산 보유 · ⚙ fakeDropStop 'on' 기본):
+//  처음 손절선(pos.fd.s0)에 있는 동안만 · 5분봉(시계 5분 단위)이 손절선 아래로 '마감'하면 손절 (꼬리만 빠진 건 무시 · wk 로 셈)
+//  비상 손절선 pos.fd.hard = max(손절 − 0.5×(산 값 − 손절), 산 값 × (1 − 손실 한도)) 에 닿으면 바로 손절 · 손절선을 올렸으면(본전·추적·잠금) 예전처럼 바로
+//  봉 마감 값 = 그 5분 안에서 마지막으로 본 가격 · 한 번 마감 확인되면 팔 때까지 계속 'stop' (fd.cc)
+export const FD = Object.freeze({ barMs: 300e3, hardK: 0.5 });
+export const fdHard = (entry, stop, capPct) => Math.max(stop - FD.hardK * (entry - stop), entry * (1 - capPct / 100));
+export const fdActive = (pos, cfg) => cfg?.fakeDropStop !== 'off' && !!pos?.fd && pos.fd.hard > 0 && !pos.fd.off && pos.stop <= pos.fd.s0 + 1e-9 && !pos.checked && !pos.partialDone && !pos.locked && !pos.beDone && !pos.ran;
+// 돌려줌: '' (그대로) · 'stop' (예전 손절) · 'hard' (비상 손절) · 'close' (5분봉 마감 확인)
+export function stopHit(pos, price, cfg, now = Date.now()) {
+  ratchet(pos);
+  if (!(pos?.stop > 0) || !(price > 0)) return '';
+  if (!fdActive(pos, cfg)) return price <= pos.stop ? 'stop' : '';
+  const fd = pos.fd, b = Math.floor(now / FD.barMs);
+  if (price <= fd.hard) { fd.p = 'hard'; return 'hard'; }
+  if (fd.cc) return 'close';
+  if (fd.b != null && b > fd.b) { // 지난 5분봉이 닫힘
+    if (fd.lp > 0 && fd.lp <= pos.stop) { fd.cc = 1; fd.p = 'close'; return 'close'; }
+    if (fd.dip) { fd.wk = (fd.wk || 0) + 1; fd.dip = 0; } // 🪤 꼬리만 빠졌다가 손절선 위로 마감 → 안 팖
+  }
+  if (fd.b == null || b > fd.b) fd.b = b;
+  fd.lp = price; if (price <= pos.stop) fd.dip = 1;
+  return '';
+}
 export function checkExit(pos, price, ph, cfg, now = Date.now()) {
   if (ph.phase === 'flatten' || ph.phase === 'off') return 'cutoff';
-  if (price <= pos.stop) return 'stop';
+  if (stopHit(pos, price, cfg, now)) return 'stop';
   if (pos.big4) return big4Exit(pos, price, cfg, now); // 🐘 v186 큰 코인 4시간 계획 보유만 (다른 보유는 그대로)
   if (pos.scalp) return scalpExit(pos, price, cfg, now);
   const R = pos.entry - pos.initStop;
@@ -164,6 +194,14 @@ export function coinProtect(done, market, now = Date.now(), P = PROTECT, off = {
 //  이때만 선보다 BE_ARM 배 위에서 검 (걸자마자 팔리지 않게). pos.beLvl 이 없으면 예전 그대로 (왕복 비용 선, 추가 조건 없음)
 export const BE_ARM = 1.0015;
 export const beLine = (pos, cfg) => { const rt = roundTripPct(cfg), plus = pos.beLvl > rt + 1e-6; return { be: pos.entry * (1 + (plus ? pos.beLvl : rt) / 100), plus }; };
+// 🛟 v196 본전 올리는 값: 보통 = 산 값 + R × beR(기록으로 0.5~1) · 📐 자리 보유(pos.beSoon) = 산 값 × (1 + max(0.6R, 왕복 비용×2.5)%) 와 보통 중 낮은 쪽
+export const BE_SOON = Object.freeze({ r: 0.6, costK: 2.5 });
+export function beTrig(pos, cfg) {
+  const R = pos.entry - pos.initStop, base = pos.entry + R * (pos.beR ?? 1);
+  if (!pos.beSoon) return base;
+  const rPct = R / pos.entry * 100, soon = pos.entry * (1 + Math.max(BE_SOON.r * rPct, BE_SOON.costK * roundTripPct(cfg)) / 100);
+  return Math.min(base, soon);
+}
 export function scalpExit(pos, price, cfg, now = Date.now()) {
   if (price >= pos.target && !pos.ran) return 'target';
   const age = now - pos.openedAt, { be, plus } = beLine(pos, cfg), arm = plus ? be * BE_ARM : be;
@@ -181,6 +219,6 @@ export function scalpExit(pos, price, cfg, now = Date.now()) {
     pos.stop = Math.max(pos.stop, price >= arm ? be : pos.stop, price * (1 - pos.trailPct / 100)); // 비용 전 수익이면 본전선은 아직 (걸면 바로 팔림)
     return 'trail';
   }
-  if (price >= Math.max(pos.entry + (pos.entry - pos.initStop) * (pos.beR ?? 1), plus ? arm : 0) && pos.stop < be) { pos.stop = be; return 'trail'; } // 🛟 본전 보호 시점 (기록으로 0.5R~1R 자동)
+  if (price >= Math.max(beTrig(pos, cfg), plus ? arm : 0) && pos.stop < be) { pos.stop = be; return 'trail'; } // 🛟 본전 보호 시점 (기록으로 0.5R~1R 자동 · 📐 자리 보유는 앞당김)
   return '';
 }

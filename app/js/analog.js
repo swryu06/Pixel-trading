@@ -57,14 +57,20 @@ export const exitWalk = (entry, next, stopPct, targetPct, o = {}) => exitWhy(ent
 export function exitWhy(entry, next, stopPct, targetPct, o = {}) {
   const bm = o.bm || SCALP.barMin, check = Math.ceil(SCALP.checkMin / bm), max = o.maxBars ?? Math.round(SCALP.maxMin / bm), keep = o.keep ?? SCALP.keepPct; // 📈 v189 o.bm: 봉 길이(분) · 15분봉이면 20분 점검은 2봉(30분) 뒤 · 60분 정리는 4봉
   const hi = entry * (1 + targetPct / 100), be = entry * (1 + (o.rt || 0) / 100), trail = Math.max(0.3, Math.min(0.8, stopPct / 2));
-  const stop0 = entry * (1 - stopPct / 100), beAt = entry * (1 + stopPct * (o.beR ?? 1) / 100);
+  const stop0 = entry * (1 - stopPct / 100), beAt = entry * (1 + (Number.isFinite(o.beAt) ? o.beAt : stopPct * (o.beR ?? 1)) / 100); // 🛟 v196 o.beAt: 본전 올리는 수익 % (📐 자리 보유: max(0.6R, 비용×2.5))
   let stop = stop0, checked = false, peak = 0, riding = false, tr = trail, hf = false; // hf: o.lo 이고 목표가에 이미 닿음 → 봉 안에서 고가 먼저
   const n = Math.min(max, next.length), at = j => (j + 1) * bm, rw = w => riding ? 'ride' : w;
   for (let j = 0; j < n; j++) {
     const k = next[j];
-    if (k.open <= stop) return { r: (k.open / entry - 1) * 100, why: rw(stop === stop0 ? 'gap' : checked ? 'trail' : 'be'), min: at(j) };
+    // 🪤 v196 o.cc { hard }: 처음 손절선은 봉 종가가 아래로 마감할 때만 (꼬리 무시) · 비상 손절선(hard, 더 아래)은 닿자마자 · 올린 손절선은 예전 그대로
+    if (o.cc && stop === stop0) {
+      if (k.open <= o.cc.hard) return { r: (k.open / entry - 1) * 100, why: 'gap', min: at(j) };
+      if (k.low <= o.cc.hard) return { r: (o.cc.hard / entry - 1) * 100, why: 'hard', min: at(j) };
+      if (k.close <= stop) return { r: (k.close / entry - 1) * 100, why: 'stopc', min: at(j) };
+      if (k.low <= stop) o.cc.wk = (o.cc.wk || 0) + 1; // 꼬리만 빠짐 (무시)
+    } else if (k.open <= stop) return { r: (k.open / entry - 1) * 100, why: rw(stop === stop0 ? 'gap' : checked ? 'trail' : 'be'), min: at(j) };
     if (hf) { if (checked) { peak = Math.max(peak, k.high); stop = Math.max(stop, peak * (1 - tr / 100)); } else if (k.high >= beAt && stop < be) stop = be; } // 고가 먼저
-    if (k.low <= stop) return { r: stop === stop0 ? -stopPct : (stop / entry - 1) * 100, why: rw(stop === stop0 ? 'stop' : checked ? 'trail' : 'be'), min: at(j) };
+    if (k.low <= stop && !(o.cc && stop === stop0)) return { r: stop === stop0 ? -stopPct : (stop / entry - 1) * 100, why: rw(stop === stop0 ? 'stop' : checked ? 'trail' : 'be'), min: at(j) };
     if (!o.noTarget && !riding && k.high >= hi) {
       if (!o.ride) return { r: targetPct, why: 'target', min: at(j) };
       riding = checked = true; tr = SELL.runTrailPct; peak = hi; stop = Math.max(stop, hi * (1 - SELL.runLockPct / 100)); hf = !!o.lo;

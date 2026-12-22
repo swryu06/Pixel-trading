@@ -213,7 +213,7 @@ export function blitzPct(kn, K = kn) {
 }
 export function blitzPlan(pick, sc, K = knobs('BLITZ')) {
   const p = pick.ticker.price, calc = [], rp = x => +(+x).toPrecision(6);
-  let stopPct, targetPct, why, kn = null, suUse = false;
+  let stopPct, targetPct, why, kn = null, suUse = false, suRaw = null;
   if (sc) {
     const base = pick.sim?.stopPct || 1.5 * (pick.sf?.m5?.atrPct || pick.sim?.atr5 || 0.4), simT = pick.sim?.targetPct || 0;
     kn = { stopX: K.stopX, tgtX: K.tgtX, sb: base, tb: simT };
@@ -235,7 +235,7 @@ export function blitzPlan(pick, sc, K = knobs('BLITZ')) {
       stopPct = sp; targetPct = clamp(tg, floor, Math.max(SCALP.targetMax, floor));
       calc.push(`📐 ${SU_KO[su.id] || su.id}: 무효선 ${rp(su.stopPx)}원 → 손절 ${+raw.toFixed(2)}% → ${SCALP.stopMin}~${SCALP.stopMax}% 안으로 ${+sp.toFixed(2)}%`);
       calc.push(`목표: 📐 자리 목표 ${fin(su.targetPx) ? `${rp(su.targetPx)}원 ` : ''}${+tg.toFixed(2)}% → 손절 × ${SCALP.targetMult}(${floor.toFixed(2)}%) 이상 · 최대 ${Math.max(SCALP.targetMax, +floor.toFixed(2))}% → ${targetPct.toFixed(2)}%`);
-      why = `${suLine(su)} · 자리 무효선 아래 손절`; kn = null; suUse = true;
+      why = `${suLine(su)} · 자리 무효선 아래 손절`; kn = null; suUse = true; suRaw = +raw.toFixed(3); // 🛑 v196 구조 손절 거리 (손실 한도보다 멀면 매수 직전에 안 삼)
     } else {
       ({ stopPct, targetPct } = blitzPct(kn));
       calc.push(`목표: 시완 목표 ${simT}% × 목표 배수 ${K.tgtX}와 손절 × ${SCALP.targetMult}(${(stopPct * SCALP.targetMult).toFixed(2)}%) 중 큰 값, 최대 ${Math.max(SCALP.targetMax, +(stopPct * SCALP.targetMult).toFixed(2))}% → ${targetPct.toFixed(2)}%`);
@@ -250,7 +250,7 @@ export function blitzPlan(pick, sc, K = knobs('BLITZ')) {
   const stop_price = r(p * (1 - stopPct / 100)), target_price = r(p * (1 + targetPct / 100));
   calc.push(`현재가 ${p}원 → 손절 ${stop_price}원 · 목표 ${target_price}원`);
   return { stop_price, target_price, size_pct: 100, code: true, calc, rationale: `${why} · 목표는 손절 폭의 ${+(targetPct / stopPct).toFixed(2)}배. 크기는 코드가 변동성·손실 한도로 정함.`,
-    summary: `${pick.name} 계획: 손절 ${stop_price.toLocaleString()}원(-${stopPct.toFixed(2)}%) · 목표 ${target_price.toLocaleString()}원(+${targetPct.toFixed(2)}%)${suUse ? ` · ${suLine(pick.su)}` : ''} (코드 계산, AI 0원)`, ...(kn ? { kn, planSrc: 'BLITZ' } : {}), ...(suUse ? { su: pick.su.id } : {}) };
+    summary: `${pick.name} 계획: 손절 ${stop_price.toLocaleString()}원(-${stopPct.toFixed(2)}%) · 목표 ${target_price.toLocaleString()}원(+${targetPct.toFixed(2)}%)${suUse ? ` · ${suLine(pick.su)}` : ''} (코드 계산, AI 0원)`, ...(kn ? { kn, planSrc: 'BLITZ' } : {}), ...(suUse ? { su: pick.su.id, suRaw } : {}) };
 }
 // 관망 이유가 타이밍일 때 대기 작전 가격: 바로 위 저항이면 1시간 고점 위 돌파, 꼭대기 추격이면 평균 가격(VWAP) 또는 ATR만큼 아래 눌림
 export function blitzWait(pick, codes, sc) {

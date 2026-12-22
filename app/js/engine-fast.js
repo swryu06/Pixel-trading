@@ -12,6 +12,7 @@ import { sprGate, SPR, beTuneFor, bePlusPos, kstTo } from './entry.js';
 import { autCheck, costBias } from './autopsy.js';
 import { uid, styleFields } from './engine-rules.js';
 import * as J from './journal.js';
+import { rdBlocked } from './setups.js'; // 🧨 v196 진짜 하락 30분
 
 const modeOf = cfg => (cfg.mode === 'live' ? 'live' : cfg.mode === 'hand' ? 'hand' : 'dry');
 // 크기: 평소 계획(sizePlan, ×1)의 1/4 그대로 (🚫 최소 매수 크기 바닥은 안 씀 — 검증 전 빠른 길이라 작게) · 빗썸 최소 5,000원
@@ -111,6 +112,7 @@ export const methods = {
     const name = this.names?.[c.m] || c.m.slice(4);
     const no = this.fastNo(c.m, now);
     if (no) { this.log(`⚡ ${name}: 빠른 매수 안 함 (${no})`); return null; }
+    if (this.cfg.chartScalp !== 'off' && rdBlocked(c.m, now)) { this.log(`⚡ ${name}: 빠른 매수 안 함 (🧨 진짜 하락 30분)`); return null; } // 🧨 v196
     const off = J.entryOff(this.cfg, 'fast', now, () => ({ market: c.m, price: e.px, stopPct: e.stopPct, targetPct: e.targetPct, mode: this.cfg.mode }));
     if (off) {
       if (now - (this.fastOffSaid || 0) > 3600e3) { this.fastOffSaid = now; this.ui.say('BLITZ', `⚡ ${name}: 빠른 돌파 조건은 맞지만 빠른 매수가 ${off.why}라 쉬는 중이에요 (그림자 기록은 계속).`); }
