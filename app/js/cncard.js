@@ -1,0 +1,113 @@
+// 🤝 v197 합의 카드 (사무실 탭 · 그림만 · 결정·AI 지시문엔 안 씀)
+//  대표님: "왜 코인 한 종목의 합의 결과만 보여줘?" → 마지막 회의의 합의 있는 후보 전부를 한 카드에
+//  한 줄: '비트코인 5/6 · +0.30% · 🗣 토론함' + 6칸 점 (초록 산다 · 빨강 안 산다 · 회색 의견 없음) · 임시(배운 무게 없음) → '(임시)'
+//  줄을 누르면 분석 직원 6명 표 · AI 직원이 안 본 후보는 맨 아래 'AI 안 봄 n개' (이름만 · 접힘)
+//  사무실 1등 표지판·한 줄(office.consensus)은 그대로 (이 카드는 따로)
+import { nameOf } from './names.js';
+
+export const CN_KEY_ALL = 'cnAll';
+export const CN_ORDER = ['SIM', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI']; // consensus.js votesOf 순서 (시완 · 기찬 · 민재 · 재윤 · 영민 · 헌재)
+const MAX = 20;
+const fin = x => x != null && x !== '' && Number.isFinite(+x);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const r3 = x => Math.round(+x * 1000) / 1000;
+export const pct = v => (!fin(v) ? '—' : `${+v > 0 ? '+' : +v < 0 ? '−' : ''}${Math.abs(+v).toFixed(2)}%`);
+const dirOf = (row, i) => { const d = row.dirs?.[i]; if (fin(d)) return Math.sign(+d); const g = row.g?.[i]; return fin(g) ? Math.sign(+g) : 0; };
+
+// 회의 점수판 + 합의 Map → { at, rows, none } (순수)
+//  rows: 합의 있는 후보 (k 큰 순 → 기대 큰 순) · none: AI 직원이 안 본 후보·합의 없는 후보 이름
+//  res: [{ m, o }] 심사(토론)한 후보와 결과 (o: 'B' 통과 · 'H' 관망 · 'A' 피함)
+export function cnRows(board, cns, { picks = [], res = null, at = Date.now() } = {}) {
+  const nm = b => String(b?.name || picks.find(p => p.market === b?.market)?.name || String(b?.market || '').replace('KRW-', '')).slice(0, 20);
+  const out = new Map((Array.isArray(res) ? res : []).filter(x => x?.m).map(x => [x.m, x.o]));
+  const rows = [], none = [], seen = new Set();
+  for (const b of Array.isArray(board) ? board : []) {
+    if (!b?.market || seen.has(b.market)) continue; seen.add(b.market);
+    const c = b.ai0 ? null : cns?.get?.(b.market);
+    if (!c || !fin(c.ev)) { none.push(nm(b)); continue; }
+    const n = fin(c.n) ? +c.n : 6;
+    rows.push({
+      m: b.market, nm: nm(b), k: fin(c.k) ? +c.k : 0, n, ev: r3(c.ev), ...(fin(c.d) ? { d: +c.d } : {}), ...(c.raw ? { raw: 1 } : {}),
+      g: CN_ORDER.map((_, i) => (fin(c.g?.[i]) ? +c.g[i] : null)), dirs: CN_ORDER.map((_, i) => (fin(c.dirs?.[i]) ? Math.sign(+c.dirs[i]) : null)),
+      ...(out.has(b.market) ? { deb: 1, o: out.get(b.market) || 'H' } : {}),
+    });
+  }
+  rows.sort((a, b) => b.k - a.k || b.ev - a.ev);
+  return { at, rows: rows.slice(0, MAX), none: none.slice(0, MAX) };
+}
+
+// 저장된 값 → 깨끗한 모양 (깨졌으면 null) · 칸마다 다시 맞춤 (저장소 값이 그대로 innerHTML 에 들어가지 않게)
+const OK_O = new Set(['B', 'A', 'H']);
+const arr6 = (a, f) => CN_ORDER.map((_, i) => (Array.isArray(a) && fin(a[i]) ? f(+a[i]) : null));
+function cleanRow(r) {
+  const n = fin(r.n) && +r.n >= 1 && +r.n <= 12 ? Math.round(+r.n) : 6;
+  return {
+    m: r.m.slice(0, 40), nm: String(r.nm ?? r.m.replace('KRW-', '')).slice(0, 20), k: fin(r.k) ? Math.max(0, Math.min(n, Math.round(+r.k))) : 0, n, ev: r3(r.ev),
+    ...(fin(r.d) ? { d: +r.d } : {}), ...(r.raw ? { raw: 1 } : {}), g: arr6(r.g, x => x), dirs: arr6(r.dirs, Math.sign),
+    ...(r.deb ? { deb: 1, o: OK_O.has(r.o) ? r.o : 'H' } : {}),
+  };
+}
+export function cnClean(x) {
+  if (!x || typeof x !== 'object' || !Array.isArray(x.rows)) return null;
+  const rows = x.rows.filter(r => r && typeof r.m === 'string' && r.m && fin(r.ev)).slice(0, MAX).map(cleanRow).sort((a, b) => b.k - a.k || b.ev - a.ev);
+  return { at: fin(x.at) ? +x.at : 0, rows, none: Array.isArray(x.none) ? x.none.slice(0, MAX).map(v => String(v ?? '').slice(0, 20)) : [] };
+}
+
+export function ago(at, now = Date.now()) {
+  if (!fin(at) || !at) return '';
+  const m = Math.floor(Math.max(0, now - at) / 60e3);
+  return m < 1 ? '방금' : m < 60 ? `${m}분 전` : m < 1440 ? `${Math.floor(m / 60)}시간 전` : `${Math.floor(m / 1440)}일 전`;
+}
+const OUT = { B: '✅ 통과', A: '✋ 피함', H: '관망' }; // 토론 뒤 결과 (통과 · 피함 · 관망)
+const debTx = r => (r.deb ? `🗣 토론함 · ${OUT[r.o] || OUT.H}` : '');
+// 한 줄 글 (테스트·화면 같은 셈)
+export const cnRowText = r => `${r.nm} ${r.k}/${r.n || 6} · ${pct(r.ev)}${r.deb ? ` · ${debTx(r)}` : ''}${r.raw ? ' (임시)' : ''}`;
+const say = d => (d > 0 ? '사요' : d < 0 ? '안 사요' : '몰라요');
+const num = v => (!fin(v) ? '—' : `${+v > 0 ? '+' : +v < 0 ? '−' : '±'}${Math.abs(+v).toFixed(2)}`);
+
+// 카드 HTML (순수) · open: 펼친 코인 Set · noneOpen: 'AI 안 봄' 펼침
+export function cnCardHtml(data, { now = Date.now(), open = new Set(), noneOpen = false, clean = false } = {}) {
+  const d = clean ? data : cnClean(data);
+  const t = d?.at ? `<span class="lbl">${esc(ago(d.at, now))}</span>` : '';
+  const head = `<div class="cn-h"><b>🤝 합의 (후보 ${d ? d.rows.length : 0}개)</b>${t}</div>`;
+  if (!d || (!d.rows.length && !d.none.length)) return `${head}<div class="cn-empty lbl">아직 합의 기록이 없어요 · 다음 회의 뒤에 나와요</div>`;
+  const rows = d.rows.map(r => {
+    const on = open.has(r.m), dots = CN_ORDER.map((_, i) => { const x = dirOf(r, i); return `<i class="${x > 0 ? 'y' : x < 0 ? 'n' : 'z'}"></i>`; }).join('');
+    const tags = `${r.deb ? `<span class="cn-tg">${debTx(r)}</span>` : ''}${r.raw ? '<span class="cn-raw">(임시)</span>' : ''}`;
+    const btn = `<button type="button" class="cn-row${on ? ' on' : ''}" data-m="${esc(r.m)}" aria-expanded="${on}"><span class="cn-nm">${esc(r.nm)}</span><span class="cn-k">${r.k}/${r.n || 6}</span><span class="cn-dots" aria-hidden="true">${dots}</span><span class="cn-ev ${r.ev > 0 ? 'up' : r.ev < 0 ? 'dn' : ''}">${pct(r.ev)}</span>${tags}</button>`;
+    if (!on) return btn;
+    const staff = CN_ORDER.map((k, i) => { const x = dirOf(r, i); return `<div class="cn-s ${x > 0 ? 'y' : x < 0 ? 'n' : 'z'}"><span>${esc(nameOf(k))}</span><span>${say(x)}</span><b>${num(r.g?.[i])}</b></div>`; }).join('');
+    const foot = r.raw ? '성적 기록이 적어 점수로만 낸 임시 값' : '분석 직원 6명이 토론 전에 서로 안 보고 낸 몫 (%)';
+    return `${btn}<div class="cn-staff">${staff}<div class="cn-f lbl">${foot}</div></div>`;
+  }).join('');
+  const nr = d.rows.length ? '' : '<div class="cn-empty lbl">합의를 낸 후보가 없어요</div>';
+  const none = d.none.length ? `<button type="button" class="cn-none" data-none="1" aria-expanded="${noneOpen}">AI 안 봄 ${d.none.length}개 ${noneOpen ? '▴' : '▾'}</button>${noneOpen ? `<div class="cn-nl lbl">${d.none.map(esc).join(' · ')}</div>` : ''}` : '';
+  return `${head}<div class="cn-rows">${rows}</div>${nr}${none}`;
+}
+
+// 화면 연결: 메모리 + 가벼운 저장 (다시 켜도 마지막 회의)
+export function setupCnCard({ $, S, now = () => Date.now() }) {
+  let data = null; try { data = cnClean(S?.load?.(CN_KEY_ALL, null)); } catch { data = null; }
+  const open = new Set(); let noneOpen = false, last = '', ver = 0, key = '';
+  const box = () => $('#cncard');
+  // 매초 render 에서 불려도: 상태가 같고 'n분 전' 글이 같으면 HTML 을 다시 만들지 않음
+  function render() {
+    const el = box(); if (!el) return;
+    const t = now(), k = `${ver}|${data?.at ? ago(data.at, t) : ''}`; if (k === key) return; key = k;
+    const h = cnCardHtml(data, { now: t, open, noneOpen, clean: true });
+    if (h !== last) { el.innerHTML = h; last = h; }
+  }
+  box()?.addEventListener('click', ev => {
+    const b = ev.target.closest?.('[data-m],[data-none]'); if (!b) return;
+    if (b.dataset.none) noneOpen = !noneOpen; else if (open.has(b.dataset.m)) open.delete(b.dataset.m); else open.add(b.dataset.m);
+    ver++; render();
+  });
+  function set(d) {
+    const c = cnClean(d); if (!c) return;
+    data = c; for (const m of [...open]) if (!c.rows.some(r => r.m === m)) open.delete(m);
+    try { S?.save?.(CN_KEY_ALL, c); } catch { /* 그림만 */ }
+    ver++; render();
+  }
+  render();
+  return { set, render, get: () => data };
+}

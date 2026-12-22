@@ -85,6 +85,7 @@ import { shortCard } from './shortshadow.js'; // 🩳 그림자 숏 (기록만)
 import { taroLearnInfo } from './tarolearn.js'; // 🔧 코드 민재 학습 칸
 import { kitRows, onePageData } from './kit.js'; // 📸 한 장 요약 숫자 (🧑‍💼 실장 보고와 같이 씀)
 import { jobRows } from './jobs.js'; // 📋 직무표
+import { setupCnCard } from './cncard.js'; // 🤝 v197 합의 카드 (마지막 회의 후보 전부)
 import { setupFloor } from './floor.js'; // 🎨 v194 사무실 탭 위쪽 (승인 시안: 코인 알약 · 시세 · 작은 차트 · 진행 · 6단계 · 발언)
 import { chiefLog } from './chief.js'; // 🧑‍💼 실장 일일 보고
 import { setupSettingsUI } from './settingsui.js'; // ⚙ v177 설정 화면 정리 (묶음·접기·찾기·바뀐 것만 보기 · 칸 이름·값은 그대로)
@@ -101,6 +102,7 @@ const DEBATE = new Set(['BULL', 'BEAR', 'ZEN']);
 let owner = null; // 👔 v170: setupOwner 가 채움 (render 가 매초 tick)
 let dash = null; // 📱 v174: setupDash 가 채움 (render 가 매초 tick)
 let floor = null; // 🎨 v194
+let cncard = null; // 🤝 v197
 const floorCoin = c => { try { floor?.coin?.(c?.name); } catch { /* 🎨 v194 화면만: 이번 회의 코인 */ } };
 
 // ── 사운드 (8비트 삐뽀)
@@ -524,6 +526,7 @@ const ui = {
   recap: () => openRecap(),
   levels: l => office.setLevels(l),
   sellMeet: on => office.sellMeeting(on),
+  consensusAll: d => { try { cncard?.set(d); } catch { /* 🤝 v197 그림만 */ } },
   consensus: c => office.consensus?.(c) ?? floorCoin(c), // 🤝 v180 합의실: 분석 직원 6명 숫자 표지판 + 합의 카드 (회의실) // 📡 매도 회의: 지훈이 리스크팀 원탁으로 (태오·서진·민호와)
 };
 const engine = new Engine(ui);
@@ -535,6 +538,7 @@ function openBell() {
   const b = $('#bell'); if (b && !b.classList.contains('hide')) { b.click(); return; }
   showTab('record'); const card = owner?.openOnly?.('jobscard'); try { (card || $('#jobscard'))?.scrollIntoView?.({ block: 'start' }); } catch { /* 화면만 */ }
 }
+try { cncard = setupCnCard({ $, S }); } catch { cncard = null; } // 🤝 v197
 try { floor = setupFloor({ engine, office, $, logs, getLast: () => lastResult, openConsole, onBell: openBell }); } catch (e) { floor = null; console.warn('사무실 위쪽 카드를 못 켬', e); }
 // ☰ 메뉴 창: 탭 이동 · 실전/모의 · 매매 시간 · AI 비용 · 🔌 · 🔔 · 🌙 절전 (예전 머리 칩)
 const menu = $('#menusheet');
@@ -585,6 +589,7 @@ function render(e = engine) {
   if (office.setZenOff(zoUi())) renderJobs(); // 🧑‍⚖️ v191 다른 창에서 ⚙ 바꿔도 맞춤
   renderCrew();
   try { floor?.render(); } catch { /* 🎨 v194 화면만 */ }
+  try { cncard?.render(); } catch { /* 🤝 v197 'n분 전' */ }
   try { dash?.tick(); } catch { /* 📱 v174 화면 보조 */ }
   owner?.tick(); // 🔌🔔 v170 불빛 · 대표님 할 일 · 관망 이유 · 💾 저장 보호 상자
 }
@@ -1715,6 +1720,22 @@ if (!engine.cfg.claudeKey) {
 renderLog(); render();
 // 코인을 가진 채로(또는 주문 도중에) 앱이 닫혔다면, 열자마자 감시를 시작합니다 (반납 시간이면 바로 정리 · 결과를 모르는 주문은 잔고로 맞춤)
 if (engine.st.positions.length || (engine.cfg.mode === 'live' && engine.st.orderIntents?.length)) { engine.start(); ui.say('GUARD', engine.st.positions.length ? '보유 코인이 있어 감시를 바로 시작합니다.' : '주문 도중에 앱이 꺼졌어요. 잔고를 확인하고 감시를 시작합니다.'); }
+// ⬇ 아래 동작 줄: 화면 맨 아래에 붙임 · 그 높이만큼 본문 아래 여백(--barh) · iPhone 글자판 뜨면 숨김 (떠서 내용 가리지 않게)
+(() => {
+  const foot = document.querySelector('footer.bar'), root = document.documentElement, vv = window.visualViewport;
+  if (!foot) return;
+  const isField = el => !!el?.matches?.('input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=button]):not([type=submit]), textarea, select, [contenteditable=""], [contenteditable=true]');
+  const fit = () => {
+    const kbd = isField(document.activeElement) || (vv ? vv.height * (vv.scale || 1) < window.innerHeight * 0.75 || (vv.scale || 1) > 1.05 : false); // 손가락으로 확대한 동안도 숨김 (iOS 고정 줄이 화면 가운데에 뜸)
+    document.body.classList.toggle('kbd', kbd);
+    const h = foot.offsetHeight; if (h) root.style.setProperty('--barh', h + 'px');
+  };
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(fit).observe(foot);
+  addEventListener('resize', fit); vv?.addEventListener?.('resize', fit);
+  document.addEventListener('focusin', fit);
+  document.addEventListener('focusout', () => setTimeout(() => { fit(); window.scrollTo(window.scrollX, window.scrollY); }, 60)); // iOS: 글자판 닫힌 뒤 고정 줄 자리 다시 잡기
+  fit();
+})();
 window.__ptUp = true; document.getElementById('pt-boot')?.remove(); // 🛟 index.html 시작 감시에 "다 켜졌음" 알림 (늦게 켜졌으면 빨간 안내 닫기)
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   // updateViaCache 'none': sw.js 자체도 캐시 없이 확인. 앱으로 돌아올 때마다 새 버전이 있는지 봄
