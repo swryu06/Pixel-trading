@@ -322,6 +322,7 @@ export const methods = {
       if (!pass) { imSeen(g, [sig.m], () => sig.px, now); this.imSave(); return null; }
     }
     imRecord(g, sig, now); g.q = null; this.imSave();
+    if (sig.src === 'chart') this.csMet?.(sig, now); // ⚡ v205 차트 표시 ✅ (실제로 열림)
     const lc0 = this.st.lastCycle || 0;
     await this.earlyMeet({ kind: 'instant', focus: [{ market: sig.m, name, im: sig.src, ...(sig.src === 'setup' && sig.kind === 'su' ? { su: { id: sig.id, ev: sig.ev } } : {}) }], who: IM_WHO[sig.src] || 'SIM', text });
     // 🔧 검사: 즉시 회의가 정기 회의 시계를 다시 맞추지 않게 (정기 회의는 원래 때 · 단 즉시 회의 3분 뒤부터)

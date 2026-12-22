@@ -95,16 +95,21 @@ test('④ 시험: 같은 계획 · 비용 뺌 · 거르기 통과한 신호만 �
   // 1분봉 쌓기: 새 신호만 붙이고 30일 지난 것은 버림
   mem.clear();
   const st = C.csState(); C.learn1(st, 'KRW-A', evs, lastT, T0 + 3 * 3600e3);
-  const n0 = st.u1['KRW-A'].e.length; assert.ok(n0 >= 2);
+  const n0 = st.u1['KRW-A'].e.length; assert.ok(n0 >= 1); assert.ok(st.u1['KRW-A'].b.length >= 1, '기준선은 하루 묶음');
   C.learn1(st, 'KRW-A', evs, lastT, T0 + 3 * 3600e3); assert.equal(st.u1['KRW-A'].e.length, n0, '같은 신호 두 번 안 셈');
-  assert.deepEqual(C.coinAgg(st, 1, 'KRW-A').bo, C.aggOf(evs).bo);
+  assert.deepEqual(C.coinAgg(st, 1, 'KRW-A').bo.slice(0, 4), C.aggOf(evs).bo.slice(0, 4));
+  assert.deepEqual(C.coinAgg(st, 1, 'KRW-A')._b.slice(0, 3), C.aggOf(evs)._b.slice(0, 3), '기준선 묶음도 같은 셈');
   C.learn1(st, 'KRW-A', [], null, T0 + 31 * 86400e3); assert.equal(st.u1['KRW-A'].e.length, 0, '30일');
 });
 
-// 코인 n 개 × 신호 25번 평균 m · 기준선 b
-const stOf = (n, m = 0.5, b = 0, k = 'bo') => ({
-  u1: Object.fromEntries(Array.from({ length: n }, (_, i) => [`KRW-C${i}`, { e: [...Array.from({ length: 25 }, (_, j) => [j, k === 'bo' ? 0 : 1, Math.round(m * 1000), 1]), ...Array.from({ length: 25 }, (_, j) => [j, 2, Math.round(b * 1000), 1])], last: 0, at: T0 }])),
-  u5: Object.fromEntries(Array.from({ length: n }, (_, i) => [`KRW-C${i}`, { a: { [k]: [25, 15, 25 * m], _b: [25, 12, 25 * b] }, at: T0 }])) });
+// 코인 n 개 × 신호 25번 평균 m (±0.3 흔들림 · f(j) 로 바꿀 수 있음) · 기준선 b · 분은 코인마다 다름
+const stOf = (n, m = 0.5, b = 0, k = 'bo', f = j => m + (j % 2 ? 0.3 : -0.3)) => {
+  const ev = i => Array.from({ length: 25 }, (_, j) => [j * 30 + i * 7, k === 'bo' ? 0 : 1, Math.round(f(j) * 1000), 1]);
+  const agg = i => C.aggOf(ev(i).map(x => ({ t: x[0] * 60e3, k, net: x[2] / 1000, p: 1 })));
+  return {
+    u1: Object.fromEntries(Array.from({ length: n }, (_, i) => [`KRW-C${i}`, { e: ev(i), b: [[0, 25, 12, 25 * b]], last: 0, at: T0 }])),
+    u5: Object.fromEntries(Array.from({ length: n }, (_, i) => [`KRW-C${i}`, { a: { ...agg(i), _b: [25, 12, 25 * b, 0, 0, 0] }, at: T0, v: 2 }])) };
+};
 
 test('④ 기대: 줄여 보기 · 기준선 뺌 · 코인 5개·100번↑ 믿음 · 길: 믿고 기대 ≥ 문턱×2 → 코드 매수 · 아니면 즉시 회의', () => {
   const x = C.evOf(stOf(5), 5, 'KRW-C0', 'bo');
@@ -115,6 +120,19 @@ test('④ 기대: 줄여 보기 · 기준선 뺌 · 코인 5개·100번↑ 믿�
   const four = C.evOf(stOf(4), 5, 'KRW-C0', 'bo'); assert.equal(four.trusted, false); assert.equal(C.csRoute(four, 0.01), 'meet', '코인 4개면 못 믿음');
   const based = C.evOf(stOf(5, 0.5, 0.4), 5, 'KRW-C0', 'bo'); assert.ok(based.ev < x.ev - 0.3, '기준선(아무 봉)이 + 면 뺌');
   assert.equal(C.evOf(stOf(5), 5, null, 'bo').trusted, true, '전체'); assert.equal(C.evOf(stOf(5), 5, 'KRW-C0', 'sq').N, 0);
+  // 🔧 검사: 운 거르기 — 기대는 넘어도 t값 < 2 (흔들림 큼) · 앞 절반이 − 이면 코드 매수 안 함 · 💪 문턱이 낮아도 최소 +0.1%
+  assert.ok(x.t >= 2 && x.h1 > 0 && x.h2 > 0, `t ${x.t}`);
+  const noisy = C.evOf(stOf(5, 0.5, 0, 'bo', j => 0.5 + (j % 2 ? 3 : -3)), 5, 'KRW-C0', 'bo'); assert.ok(noisy.t < 2, `t ${noisy.t}`); assert.equal(C.csRoute({ ...noisy, ev: 1 }, 0.15), 'meet', 't값 모자람');
+  const late = C.evOf(stOf(5, 0.5, 0, 'bo', j => (j < 13 ? -0.2 : 1.2)), 5, 'KRW-C0', 'bo'); assert.ok(late.h1 < 0 && late.h2 > 0); assert.equal(C.csRoute({ ...late, ev: 1, t: 9 }, 0.15), 'meet', '앞 절반 −');
+  assert.equal(C.csRoute({ ...x, ev: 0.08 }, 0.03), 'meet', '최소 +0.1%'); assert.equal(C.csRoute({ ...x, ev: 0.11 }, 0.03), 'code');
+  // 같은 분에 여러 코인이 낸 1분봉 신호는 하나로 셈 (t값이 줄어듦)
+  const same = stOf(5); for (const c of Object.values(same.u1)) c.e = c.e.map((y, j) => [j * 30, ...y.slice(1)]);
+  const xs = C.evOf(same, 1, 'KRW-C0', 'bo'); assert.equal(xs.nEff, 25); assert.ok(xs.t < x.t);
+  // 믿을 만한데 기대 0 이하 → 안 삼 (즉시 회의도 안 보냄)
+  assert.equal(C.csRoute(C.evOf(stOf(5, -0.3), 5, 'KRW-C0', 'bo'), 0.15), 'skip');
+  assert.equal(C.csRoute(C.evOf(stOf(4, -0.3), 5, 'KRW-C0', 'bo'), 0.15), 'meet', '못 믿으면 회의');
+  // 예전 묶음(제곱합 없음)은 t값 0 → 코드 매수 안 함
+  const old = stOf(5); for (const c of Object.values(old.u5)) c.a.bo = c.a.bo.slice(0, 3); assert.equal(C.csRoute(C.evOf(old, 5, 'KRW-C0', 'bo'), 0.15), 'meet');
   // 처음 20번 ×0.5 · 1시간 6번
   const tr = Array.from({ length: 19 }, () => ({ via: 'chartSig', mode: 'dry', pct: 0.1 }));
   assert.equal(C.csSizeX(tr, 'dry'), 0.5); assert.equal(C.csSizeX([...tr, tr[0]], 'dry'), 1); assert.equal(C.csSizeX([...tr, tr[0]], 'live'), 0.5, '모드마다');
@@ -190,8 +208,9 @@ test('⑤ 지킴: 새 매수 멈춤 · 브레이크(block) · 직접 주문 · �
   let t = await go({}, {}); t.e.st.kill = true; // 재사용 안 함 (아래 각각)
   assert.match((await go({ st: { kill: true, positions: [], day: { trades: 0 }, pending: null, upBlock: {} } })).r.why, /코드 매수 안 함 \(새 매수 멈춤\)/);
   assert.match((await go({ block: () => '서킷 브레이커 제한 단계' })).r.why, /서킷 브레이커/);
-  assert.match((await go({}, { mode: 'hand' })).r.why, /직접 주문 모드/);
-  assert.match((await go({ fastIn: 'KRW-X' })).r.why, /다른 매수 주문이 도는 중/);
+  { const h = await go({}, { mode: 'hand' }); assert.equal(h.r.act, 'meet', '🔧 직접 주문 모드 → 코드 길만 막힘 → 즉시 회의로'); assert.equal(h.bought.length, 0); }
+  { const f = await go({ fastIn: 'KRW-X' }); assert.equal(f.r.act, 'meet', '다른 매수 주문 중 → 즉시 회의로'); assert.equal(f.bought.length, 0); }
+  assert.match((await go({ st: { kill: false, positions: [{ market: 'KRW-BTC' }], day: { trades: 0 }, pending: null, upBlock: {} } })).r.why, /이미 보유/, '코인이 막힌 건 안 삼');
   mem.clear(); S.save(CS.key, stOf(5, 1)); S.save('newsLog', [{ m: 'KRW-BTC', s: '악재', at: now - 60e3 }]);
   { const x = eng(); assert.match((await x.e.csAct(sig(s), rOf(s), now)).why, /큰 악재 뉴스/); }
   assert.match((await go({ api: { warnings: async () => [{ market: 'KRW-BTC' }], orderbook: async () => [] } })).r.why, /빗썸 유의 종목/);
@@ -249,4 +268,94 @@ test('📒 카드 · 배선 · SW · README', async () => {
   assert.match(read('app/index.html'), /<div id="cscard"><\/div>/);
   const sw = read('app/sw.js'); assert.match(sw, /'js\/chartsig\.js'/); assert.match(sw, /^const V = 'pt-v198';$/m);
   assert.match(read('app/README.md'), /## ⚡ v205 차트 신호/);
+});
+
+test('🔧 검사: 같은 코인 두 번 사기 막음 (block · 결재가 기다림 · 잠금 안 재확인) · 한도 · 찔끔 · 늦은 매수 · 🧨 5분봉', async () => {
+  const s = BO(), now = C.barMs(s[80]) + 65e3;
+  const eng0 = read('app/js/engine.js');
+  assert.match(eng0, /if \(market && this\.csIn === market\) return '⚡ 차트 신호로 사는 중인 코인';/);
+  assert.equal((eng0.match(/\(this\.csIn && !\(await this\.csDone\?\.\(\)\)\)/g) || []).length, 3, '결재·선발대·나머지 채우기가 기다림');
+  assert.match(read('app/js/bigdca.js'), /this\.csIn && !\(await this\.csDone\?\.\(\)\)/);
+  // 실제 엔진 block: 사는 중인 코인 막음
+  const { Engine } = await import('../../app/js/engine.js');
+  const E = new Engine(new Proxy({}, { get: () => () => {} })); E.csIn = 'KRW-BTC';
+  assert.equal(E.block({ phase: 'trade' }, 'KRW-BTC'), '⚡ 차트 신호로 사는 중인 코인');
+  // 주문 중(broker.buy 를 기다리는 사이) csIn · 끝나면 풀림 · csDone 이 기다림
+  mem.clear(); S.save(CS.key, stOf(5, 1));
+  let release; const gate = new Promise(r => { release = r; });
+  const x = eng({ broker: { cashKRW: async () => 1e6, buy: async (st, m, krw, px) => { await gate; return { uuid: 'u', avg: px, qty: krw / px, cost: krw }; } } });
+  const p = x.e.csAct(sig(s), rOf(s), now);
+  await new Promise(r => setTimeout(r, 20)); assert.equal(x.e.csIn, 'KRW-BTC');
+  let waited = false; const d = x.e.csDone().then(v => { waited = v; });
+  await new Promise(r => setTimeout(r, 20)); assert.equal(waited, false, '주문 끝날 때까지 기다림');
+  release(); await p; await d; assert.equal(waited, true); assert.equal(x.e.csIn, null);
+  // 잠금에 들어갔는데 다른 매수 길이 이미 잠금 안 (buyN>1) → 안 삼
+  mem.clear(); S.save(CS.key, stOf(5, 1));
+  { const y = eng(); y.e.buyLock = async function (fn) { this.buyN += 2; try { return await fn(); } finally { this.buyN -= 2; } };
+    const r = await y.e.csAct(sig(s), rOf(s), now); assert.equal(r.act, 'skip'); assert.match(r.why, /그새 다른 매수 주문/); assert.equal(y.bought.length, 0); }
+  // 회의가 방금 이 코인을 사기 시작함 → 안 삼
+  { const y = eng({ apM: { m: 'KRW-BTC', at: now - 10e3 } }); const r = await y.e.csAct(sig(s), rOf(s), now); assert.match(r.why, /회의가 방금/); assert.equal(y.bought.length, 0); }
+  // 차트 신호 보유 2개까지 · 한 번 돌 때 1개 → 즉시 회의로
+  { const y = eng(); y.e.st.positions = [{ market: 'KRW-A', via: 'chartSig' }, { market: 'KRW-B', via: 'chartSig' }]; const r = await y.e.csAct(sig(s), rOf(s), now); assert.equal(r.act, 'meet'); assert.equal(y.bought.length, 0); }
+  { const y = eng({ csRunBuy: true }); const r = await y.e.csAct(sig(s), rOf(s), now); assert.equal(r.act, 'meet'); assert.equal(y.bought.length, 0); }
+  // 1시간 6번은 저장 (st.csBuys) → 다시 켜도 이어짐
+  { const y = eng(); await y.e.csAct(sig(s), rOf(s), now); assert.equal(y.e.st.csBuys.length, 1); assert.equal(y.e.st.csBuys[0].m, 'KRW-BTC'); assert.equal(y.e.csRunBuy, true); }
+  { const y = eng(); y.e.st.csBuys = Array.from({ length: 6 }, () => ({ t: now - 60e3, m: 'KRW-Z' })); const r = await y.e.csAct(sig(s), rOf(s), now); assert.equal(r.act, 'meet'); assert.equal(y.bought.length, 0); }
+  // 🚫 찔끔 매수 방지: 현금이 최소 크기를 못 채우면 안 삼
+  { const y = eng({ broker: { cashKRW: async () => 6000, buy: async () => { throw new Error('사면 안 됨'); } } }); const r = await y.e.csAct(sig(s), rOf(s), now); assert.equal(r.act, 'skip'); assert.match(r.why, /최소|최소 주문/); }
+  // 늦은 매수: 박스 위 +0.6%↑ → 안 삼 (시험도 같은 기준)
+  const box = Array.from({ length: 13 }, (_, i) => ({ t: kst(T0 + i * 60e3), open: 99.5, high: 100, low: 99, close: 99.5, value: 1 }));
+  const lt = C.planAt(box, 12, 100.7, 0.1, 3, 1); assert.equal(lt.far, true); assert.equal(lt.late, true); assert.match(lt.why, /박스 위로 이미 \+0\.7% 지나침/);
+  assert.equal(C.planAt(box, 12, 100.5, 0.1, 3, 1).far, undefined);
+  // 🧨 5분봉 확인: 훑기가 안 본 코인도 (받아 둔 5분봉)
+  const st6 = await import('../../app/js/setups.js');
+  { const y = eng(); let asked = 0; y.e.csC = { 'KRW-BTC|5': { bars: s, at: now } }; const rd0 = st6.rdNow; assert.equal(typeof rd0, 'function'); y.e.csBars = async () => { asked++; return s; };
+    const r = await y.e.csAct(sig(s), rOf(s), now); assert.equal(asked, 0, '받아 둔 5분봉 씀'); assert.ok(r.act === 'code' || /진짜 하락/.test(r.why)); }
+  assert.match(read('app/js/chartsig.js'), /rdNow\(closedBars\(b5, 5, now\), m, now\) > now\) return \{ no: '🧨 진짜 하락 30분 \(5분봉 확인\)' \}/);
+});
+
+test('🔧 검사: 즉시 회의 ✅ 는 실제로 열렸을 때만 · 못 열면 ✖ · 매매 시간 밖엔 표시 안 함 · 손해 확인된 신호는 안 삼', async () => {
+  const s = BO(), now = C.barMs(s[80]) + 65e3;
+  mem.clear(); S.save(CS.key, stOf(4, 1));
+  { const y = eng({ imBlockWhy: () => 'AI 키 없음' }); const r = await y.e.csAct(sig(s), rOf(s), now); assert.equal(r.act, 'skip'); assert.match(r.why, /즉시 회의 못 엶 \(AI 키 없음\)/); assert.equal(y.e.csCand, undefined); }
+  mem.clear(); S.save(CS.key, stOf(4, 1));
+  const y = eng(); const r = await y.e.csAct(sig(s), rOf(s), now);
+  assert.equal(r.act, 'meet'); assert.equal(C.csLog().at(-1).act, 'q', '줄만 섬');
+  assert.equal(C.csEvents(C.csLog(), 'KRW-BTC', 1).at(-1).m.text, '✖');
+  // instant.js 가 실제로 열면 ✅
+  assert.match(read('app/js/instant.js'), /if \(sig\.src === 'chart'\) this\.csMet\?\.\(sig, now\);/);
+  y.e.csMet(y.e.csCand[0], now + 5e3);
+  assert.equal(C.csLog().at(-1).act, 'meet'); assert.equal(C.csEvents(C.csLog(), 'KRW-BTC', 1).at(-1).m.text, '✅'); assert.equal(y.e.csCand.length, 0);
+  // 매매 시간 밖: 표시 안 함
+  { const z = eng({ ph: () => ({ phase: 'closed' }) }); const n0 = C.csLog().length; assert.equal(await z.e.csAct(sig(s), rOf(s), now), null); assert.equal(C.csLog().length, n0); }
+  // 믿을 만한데 기대 ≤ 0 → 안 삼 (회의도 안 엶)
+  mem.clear(); S.save(CS.key, stOf(5, -0.3));
+  { const z = eng(); const q = await z.e.csAct(sig(s), rOf(s), now); assert.equal(q.act, 'skip'); assert.match(q.why, /^시험 기대 -0\.\d+% \(\d+번\) → 안 삼$/); assert.equal(z.e.csCand, undefined); assert.equal(z.bought.length, 0); }
+});
+
+test('🔧 검사: 1분봉 시험 생존 편향 — 볼 코인이 된 뒤 신호만 · 빠진 코인도 남은 신호 끝까지 채점 · 저장은 한 번', async () => {
+  const s = BO();
+  // 처음 본 코인: 받은 봉 안의 지난 ⚡(80번)는 안 셈
+  mem.clear();
+  const t80 = C.barMs(s[80]), endNow = C.barMs(s[119]) + 60e3;
+  const y = eng(); y.e.csCoins = () => ['KRW-A']; y.e.csBars = async () => s; y.e.csAct = async () => null;
+  await y.e.csRun(endNow + 4e3);
+  assert.equal((C.csState().u1['KRW-A']?.e || []).filter(x => x[1] === 0).length, 0, '볼 코인이 되기 전 ⚡ 안 셈');
+  // 80번 봉 진행 중에 볼 코인이 됨 → 그 봉 ⚡ 도 안 셈 (진행 중 오름을 보고 골랐을 수 있음)
+  mem.clear();
+  { const w = eng(); w.e.csCoins = () => ['KRW-A']; w.e.csAct = async () => null; w.e.csBars = async (m, tf, now) => s.filter(b => C.barMs(b) <= now);
+    for (let k = 0; k <= 22; k++) await w.e.csRun(t80 + k * 60e3 + 4e3);
+    assert.equal((C.csState().u1['KRW-A']?.e || []).filter(x => x[0] === Math.round(t80 / 60e3)).length, 0); }
+  // 79번 봉 진행 중에 볼 코인이 됨 → 80번 ⚡ 는 셈 (80번 봉 마감 뒤 목록에서 빠짐)
+  mem.clear();
+  const z = eng(); z.e.csCoins = () => ['KRW-A']; z.e.csAct = async () => null;
+  z.e.csBars = async (m, tf, now) => s.filter(b => C.barMs(b) <= now);
+  await z.e.csRun(t80 - 56e3); await z.e.csRun(t80 + 4e3); await z.e.csRun(t80 + 64e3);
+  assert.equal((C.csState().u1['KRW-A']?.e || []).length, 0, '아직 20봉이 안 지나 채점 전');
+  z.e.csCoins = () => [];
+  for (let k = 2; k <= 30; k++) await z.e.csRun(t80 + k * 60e3 + 4e3);
+  const e = C.csState().u1['KRW-A']?.e || [];
+  assert.equal(e.filter(x => x[1] === 0 && x[0] === Math.round(t80 / 60e3)).length, 1, '빠진 뒤에도 끝까지 채점');
+  assert.equal(z.e.csW['KRW-A'], undefined, '다 채점하면 그만 받음');
+  assert.ok(e.every(x => x[0] * 60e3 <= t80), '빠진 뒤 신호는 안 셈');
 });
