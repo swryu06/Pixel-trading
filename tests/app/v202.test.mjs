@@ -208,7 +208,7 @@ async function clEngine(now) {
   const e = new Engine(new Proxy({}, { get: (_, k) => (k === 'say' ? (a, t) => said.push([a, t]) : () => {}) }));
   Object.assign(e.cfg, { claudeKey: '', mode: 'dry', style: 'scalp', protect: false, breadth: false, feePct: 0.04, slippagePct: 0.05, relayIP: '', capitalKRW: 1e6, maxOpen: 30, maxTradesPerDay: 100, dailyLossPct: 3, sprSkip: true, entryAuto: true, exitPick: false, codeLane: 'on', chartScalp: 'on' });
   e.st.kill = false; e.st.pending = null; e.st.positions = []; e.st.cash = 1e6; e.st.waits = []; e.st.upBlock = {}; delete e.st.auto;
-  Object.assign(e.st.day, { trades: 0, realized: 0, startEquity: 1e6, aiKRW: 0 }); delete e.st.day.code;
+  Object.assign(e.st.day, { trades: 0, realized: 0, startEquity: 1e6, aiKRW: 0 }); delete e.st.day.code; delete e.st.day.cl;
   e.ph = () => ({ phase: 'trade', minutesLeft: 100, end: 1260, kst: { date: e.st.day.date, min: 1100 } });
   e.block = () => ''; e.fastRe = () => false;
   e.sp = 0.1;
@@ -231,7 +231,7 @@ test('📐 엔진: AI 회의 없이 삼 (via codeLane · 자리 계획 손절·�
   const p = e.st.positions[0];
   assert.equal(p.via, 'codeLane'); assert.equal(p.su, 'pb'); assert.equal(p.auto, true); assert.equal(p.scalp, true);
   assert.ok(Math.abs((1 - p.stop / p.entry) * 100 - 0.8) < 0.02, '자리 손절'); assert.ok(Math.abs((p.target / p.entry - 1) * 100 - 1.4) < 0.02, '자리 목표');
-  assert.equal(e.st.day.trades, 1); assert.equal(e.st.day.code, 1);
+  assert.equal(e.st.day.trades, 1); assert.equal(e.st.day.cl, 1); // 🔀 v204 합침: 📐 코드 매수는 day.cl (🔁·🆕 day.code 와 따로)
   assert.equal(e.clL.at(-1).sk, 0.5);
   assert.ok(said.some(([, t]) => /^📐 코드 매수: AAA 🪜|^📐 코드 매수: AAA /.test(t)), JSON.stringify(said.slice(-2)));
   assert.equal(await e.clTry(c(), e.ph(), now + 1000), null, '보유 · 같은 코인'); assert.equal(e.st.positions.length, 1);
@@ -325,7 +325,7 @@ test('⚙ v202 설정 기본값 · 화면 칸 · 서비스 워커 목록 (버전
   const html = read('app/index.html');
   for (const n of ['multiJudge', 'codeLane', 'staleExit', 'staleMin']) assert.match(html, new RegExp(`<select name="${n}">`));
   const sw = read('app/sw.js');
-  assert.match(sw, /^const V = 'pt-v199';$/m);
+  assert.match(sw, /^const V = 'pt-v204';$/m);
   for (const f of ['funnel.js', 'codelane.js', 'stale.js', 'multibuy.js']) assert.ok(sw.includes(`'js/${f}'`), f);
   assert.match(read('app/README.md'), /## v202/);
 });
@@ -383,7 +383,7 @@ test('🔧 📐 매도호가로 늦음 확인 · 📊 차트 방향 모르면 �
   // 이 길 보유 2개 · 하루 8번
   e.st.positions = [{ market: 'KRW-X', via: 'codeLane' }, { market: 'KRW-Y', via: 'codeLane' }];
   assert.match(e.clNo('KRW-Z', now), /코드 매수 보유는 2개까지/);
-  e.st.positions = []; e.st.day.code = 8; assert.match(e.clNo('KRW-Z', now), /오늘 코드 매수 8번/); e.st.day.code = 0;
+  e.st.positions = []; e.st.day.cl = 8; assert.match(e.clNo('KRW-Z', now), /오늘 코드 매수 8번/); e.st.day.cl = 0;
   // 1시간 6번: 거른 줄 300건에 밀려나도 매수 줄은 따로
   for (let i = 0; i < 6; i++) e.clNote({ at: now - i * 60e3, m: `KRW-B${i}`, buy: 1 });
   for (let i = 0; i < 400; i++) e.clNote({ at: now, m: 'KRW-R', why: 'x' });

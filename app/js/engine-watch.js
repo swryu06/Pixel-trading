@@ -170,6 +170,7 @@ export const methods = {
         }
       }
     }
+    try { this.ulKick?.(j, now); } catch { /* 📢 v204 상장 공지 매매 (실패해도 공지 처리 그대로 · 🔧 검사: tick 안 막음) */ }
     this.st.upSeen = [...seen].slice(-300); this.save();
     return ns.length;
   },

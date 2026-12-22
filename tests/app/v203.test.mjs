@@ -12,6 +12,7 @@ const TH = await import('../../app/js/thincoin.js');
 const L = await import('../../app/js/listing.js');
 const R = await import('../../app/js/reentry.js');
 const W = await import('../../app/js/waitfresh.js');
+const CB = await import('../../app/js/codebuy.js'); // 🔀 v204 합침: codeNo·codeBuy 는 codebuy.js 한 길
 const { memKV } = await import('../../app/js/chartcache.js');
 const read = f => fs.readFileSync(new URL('../../' + f, import.meta.url), 'utf8');
 
@@ -172,7 +173,7 @@ function fakeEng(o = {}) {
     ui: { say: (a, t) => said.push(t), fx() {}, popup() {} }, log: t => logs.push(t), save() {}, ph: () => ({ phase: 'trade' }), block: () => o.block || '',
     equity: () => 1e6, unrealized: () => 0, breaker: { recordToolUse() {} },
     broker: { cashKRW: async () => 1e6, buy: async (st, m, krw, px) => { bought.push({ m, krw, px }); return { qty: krw / px, avg: px, cost: krw }; } },
-    api: o.api || {} }, R.methods, W.methods, L.methods);
+    api: o.api || {} }, R.methods, W.methods, L.methods, CB.methods);
   return e;
 }
 
@@ -256,7 +257,7 @@ test('v203 연결: 엔진 · 스캔 · SW · README · 판 안전 그대로', ()
   assert.match(eng, /this\.v203Mult\?\.\(res\.pick\)/);
   assert.match(mk, /tfPick\(su,/); assert.match(mk, /thinPick\(tradable/); assert.match(mk, /lstSeenStore\(krw, warned\)/);
   for (const f of ['setupstf.js', 'reentry.js', 'waitfresh.js', 'listing.js', 'thincoin.js']) assert.ok(sw.includes(`'js/${f}'`), f);
-  assert.match(sw, /const V = 'pt-v199'/, '버전 그대로');
+  assert.match(sw, /const V = 'pt-v204'/, '버전 그대로');
   assert.match(rd, /v203/);
   for (const f of ['reentry.js', 'listing.js', 'setupstf.js', 'waitfresh.js', 'thincoin.js']) assert.ok(!/broker\.sell|close\(/.test(read('app/js/' + f)), `${f}: 파는 길은 안 건드림`);
 });

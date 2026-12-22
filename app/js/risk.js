@@ -1,5 +1,6 @@
 // 코드 안전장치. AI가 무엇을 말해도 여기를 넘을 수 없습니다.
 import { SCALP, scalpTrail } from './sim.js';
+import { ownExit } from './tp3.js'; // 📈📦 v204
 export const MIN_ORDER_KRW = 5000;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
@@ -150,6 +151,7 @@ export function fdBarClose(pos, k, c, l, px) {
 export function checkExit(pos, price, ph, cfg, now = Date.now()) {
   if (ph.phase === 'flatten' || ph.phase === 'off') return 'cutoff';
   if (stopHit(pos, price, cfg, now)) return 'stop';
+  if (pos.tp3 || pos.grid) { const w = ownExit(pos, price, roundTripPct(cfg), now); if (w != null) return w; } // 📈📦 v204 분할 익절 3단계 · 박스 매매 (손절 다음)
   if (pos.big4) return big4Exit(pos, price, cfg, now); // 🐘 v186 큰 코인 4시간 계획 보유만 (다른 보유는 그대로)
   if (pos.scalp) return scalpExit(pos, price, cfg, now);
   const R = pos.entry - pos.initStop;

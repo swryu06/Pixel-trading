@@ -124,6 +124,7 @@ export const methods = {
     if (['constrained', 'stopped'].includes(this.brakeLevel)) return '서킷 브레이커';
     if (this.busy) return '회의 중';
     if (this.fastIn || this.clIn) return '다른 빠른 매수 중';
+    if (this.codeIn) return '다른 코드 매수 중'; // 🔀 v204 📢📦🔁🆕 코드 매수 길
     if (this.buyN > 0) return '다른 매수 주문이 도는 중';
     if (this.st.pending) return '결재·매수 대기 중';
     const au = this.autoOn ? this.st.auto : null;
@@ -135,7 +136,7 @@ export const methods = {
     if (this.fastRe?.(m)) return '🔁 판 지 60분 안';
     const r = clRate(clBuys(), m, now); if (r) return r;
     if (this.st.positions.filter(p => p.via === 'codeLane').length >= CL.maxOpen) return `코드 매수 보유는 ${CL.maxOpen}개까지`; // 🔧 v202 검사: 회의 매수 자리를 다 차지하지 않게 (⚡ 빠른 돌파처럼)
-    if ((this.st.day.code || 0) >= CL.maxDay) return `오늘 코드 매수 ${CL.maxDay}번을 다 씀`;
+    if ((this.st.day.cl || 0) >= CL.maxDay) return `오늘 코드 매수 ${CL.maxDay}번을 다 씀`;
     return this.block(ph, m) || '';
   },
   // 🔧 v202 검사: 거른 줄은 메모리에 쌓고 60초에 한 번만 저장 (매수 줄은 바로 · 따로 clBuys 에도)
@@ -211,7 +212,7 @@ export const methods = {
   },
   async clBuyNow({ m, s, name, px, sp, cf, k }, now = Date.now()) {
     if (this.block(this.ph(), m) || this.st.kill) return null;
-    this.clIn = m;
+    this.clIn = m; if (!this.codeIn) this.codeIn = m; // 🔀 v204 codeIn: block·회의 결재(codeDone)가 이 매수를 기다림
     try {
       const cash = await this.broker.cashKRW(this.st);
       const base = this.st.day.startEquity || this.equity();
@@ -222,8 +223,8 @@ export const methods = {
       const sk = clSizeK(J.trades(), this.cfg.mode), krw = Math.floor(sz0.krw * sk);
       if (krw < 5000) return miss('💰 최소 주문 미만');
       if (sz0.stopPct > capOf(this.cfg) + 1e-9 || sz0.stopPct > suCapOf(this.cfg) + 1e-9) return miss('🛑 손절 한도'); // 🔧 v199 손절 폭 상한 1.2%도
-      if (this.st.positions.some(p => p.market === m) || this.st.pending || this.buyN > 1 || this.fastIn || this.busy) return null;
-      this.st.day.trades += 1; this.st.day.code = (this.st.day.code || 0) + 1;
+      if (this.st.positions.some(p => p.market === m) || this.st.pending || this.buyN > 1 || this.fastIn || this.busy || (this.codeIn && this.codeIn !== m)) return null;
+      this.st.day.trades += 1; this.st.day.cl = (this.st.day.cl || 0) + 1; // 🔀 v204 합침: 🔁·🆕 의 day.code 와 따로 셈
       if (this.autoOn) this.st.auto.bought += 1;
       this.save();
       this.clNote({ at: now, m, id: s.id, ev: s.ev, why: '', buy: 1, krw, sk });
@@ -242,9 +243,9 @@ export const methods = {
       this.ui.popup?.({ kind: 'buy', tag: 'code', name, krw: f.cost, stopPct: sz0.stopPct, targetPct: sz0.targetPct });
       return { id, krw: f.cost };
     } catch (err) {
-      if (err?.nofill) { this.st.day.code = Math.max(0, (this.st.day.code || 0) - 1); if (this.autoOn && this.st.auto.bought > 0) this.st.auto.bought -= 1; this.tradeBack?.(); } // 🔧 v199 안 사졌으면 횟수 돌려줌
+      if (err?.nofill) { this.st.day.cl = Math.max(0, (this.st.day.cl || 0) - 1); if (this.autoOn && this.st.auto.bought > 0) this.st.auto.bought -= 1; this.tradeBack?.(); } // 🔧 v199 안 사졌으면 횟수 돌려줌
       this.ui.say('GUARD', `📐 코드 매수 실패: ${this.fail(err).message}`); return null;
     }
-    finally { this.clIn = null; }
+    finally { this.clIn = null; if (this.codeIn === m) this.codeIn = null; }
   },
 };

@@ -61,6 +61,7 @@ export const methods = {
   },
   // 약한 신호 확인 (20초마다, 공개 시세라 0원): 1분봉 급락·비트코인 급락·호가 쏠림·수익 반납
   async softWatch(pos, px, now = Date.now()) {
+    if (pos.own) return null; // 📢📦 v204 코드 매수 보유는 정한 계획으로만 팖 (AI 매도 회의 없음)
     if (now - (pos.softAt || 0) < SELL.softEverySec * 1e3 || now - (pos.lastMeet || 0) < SELL.cooldownMin * 60e3) return null;
     pos.softAt = now;
     const [c1, obs] = await Promise.all([this.api.candles(pos.market, 1, 21).catch(() => []), this.api.orderbook([pos.market]).catch(() => [])]);
