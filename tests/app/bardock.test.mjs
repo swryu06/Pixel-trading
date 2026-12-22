@@ -16,3 +16,8 @@ test('⬇ 아래 줄은 맨 아래에 붙음 · 여백 = 줄 높이 · 글자판
   const html = read('app/index.html'), i = html.indexOf('<footer class="bar">');
   assert.ok(i > html.indexOf('</main>') && html.indexOf('</div>', html.lastIndexOf('<div', i)) < i, '줄은 body 바로 아래 (transform 조상 없음)');
 });
+
+test('⬇ iOS 확대로 줄이 가운데에 뜨지 않게: 글자 칸 16px 이상 · 확대 중엔 줄 숨김', () => {
+  assert.match(read('app/style.css'), /#settings textarea\{font-size:16px\}/);
+  assert.match(read('app/js/main.js'), /\(vv\.scale \|\| 1\) > 1\.05/);
+});

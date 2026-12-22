@@ -1722,7 +1722,7 @@ if (engine.st.positions.length || (engine.cfg.mode === 'live' && engine.st.order
   if (!foot) return;
   const isField = el => !!el?.matches?.('input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=button]):not([type=submit]), textarea, select, [contenteditable=""], [contenteditable=true]');
   const fit = () => {
-    const kbd = isField(document.activeElement) || (vv ? vv.height * (vv.scale || 1) < window.innerHeight * 0.75 : false);
+    const kbd = isField(document.activeElement) || (vv ? vv.height * (vv.scale || 1) < window.innerHeight * 0.75 || (vv.scale || 1) > 1.05 : false); // 손가락으로 확대한 동안도 숨김 (iOS 고정 줄이 화면 가운데에 뜸)
     document.body.classList.toggle('kbd', kbd);
     const h = foot.offsetHeight; if (h) root.style.setProperty('--barh', h + 'px');
   };

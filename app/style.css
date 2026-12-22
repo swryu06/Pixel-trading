@@ -814,3 +814,4 @@ html{background:var(--bg)}
 body,body[data-tab]{padding-bottom:calc(var(--barh,calc(62px + env(safe-area-inset-bottom))) + 12px)}
 body.kbd .bar{display:none}
 body.kbd .sui-bar{bottom:0!important}
+#settings textarea{font-size:16px} /* iOS: 16px 아래 글자 칸은 누르면 화면이 확대된 채로 남아 아래 줄이 가운데에 뜸 */
