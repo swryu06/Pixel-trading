@@ -23,7 +23,7 @@ async function engine() {
   Object.assign(e.cfg, { claudeKey: '', mode: 'dry', style: 'scalp', protect: false, feePct: 0.04, slippagePct: 0.05, relayIP: '', confirmEntry: false, chaseWait: false, driftWait: false });
   delete e.cfg.wideWatch; // 기본값 (켬)
   e.st.kill = false; e.st.pending = null; e.st.positions = []; e.st.cash = 1e6; e.st.waits = []; e.st.day.trades = 0; e.st.day.realized = 0; e.st.upBlock = {};
-  e.st.lastCycle = 0; e.st.lastEarly = 0; e.st.watch = { at: Date.now(), coins: [] };
+  e.st.lastCycle = 0; e.st.lastEarly = 0; e.st.watch = { at: Date.now(), coins: [] }; e.st.reArm = []; // 🔁 v203 재진입 감시는 이 시험 밖
   e.ph = () => ({ phase: 'trade', minutesLeft: 100, end: 1260, kst: { date: e.st.day.date, min: 1100 } });
   e.block = () => '';
   const calls = { ticker: [], orderbook: [] };
