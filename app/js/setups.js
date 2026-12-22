@@ -48,7 +48,7 @@ export const SETUPS = Object.freeze([
 ]);
 export const NEW_IDS = Object.freeze(SX_IDS); // 📐 v196 새 자리 (성적 믿기 전엔 가점 0)
 export const SU_IDS = SETUPS.map(s => s.id);
-export const SU_KO = Object.freeze(Object.fromEntries([...SETUPS.map(s => [s.id, s.ko]), ['cd', '🕯 캔들 패턴']]));
+export const SU_KO = Object.fromEntries([...SETUPS.map(s => [s.id, s.ko]), ['cd', '🕯 캔들 패턴']]); // 🔬 v201 얼리지 않음: 수빈 연구 자리 'rs:<n>' 이름을 더함
 // 🔧 v199 반등형 자리(과매도·볼린저 하단·스토캐스틱·스프링)는 하락 추세 역행이 자리 모양 그 자체 → 잰 값이 없을 때 손으로 정한 하락 감점 안 씀
 export const DOWN_FREE = Object.freeze(['os', 'mr', 'sx', 'sp']);
 export const ANTI_KO = Object.freeze({ chase: '추격', wick: '윗꼬리 매물', nearR: '저항 바로 밑', down: '하락 추세 역행', rd: '🧨 진짜 하락', bearR: '🕯 저항 근처 내림 캔들' });

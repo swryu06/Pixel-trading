@@ -77,6 +77,7 @@ export const FIELDS = {
   social: ['crew', '커뮤니티 글 (영민)', '해외 커뮤니티 글 수·분위기'],
   sellMeet: ['crew', '매도 회의 (지훈)', '보유 코인을 팔지 회의'],
   chiefReport: ['crew', '실장 일일 보고 (수빈)', '하루 한 번 숫자로 보고'],
+  research: ['crew', '🔬 수빈 전략 연구', '밤에 규칙 후보 → 90일 시험 → 그림자 → 증명되면 📐 자리'],
   review: ['crew', '복기 회의', '거래 3개마다 승우가 수칙을 고쳐요'],
   reviewTalkCap: ['crew', '복기 대화 하루 한도 (원)', '0이면 끔'],
   tradeReflect: ['crew', '거래마다 교훈 한 줄', '예전 방식 · 복기 회의로 대체됨'],

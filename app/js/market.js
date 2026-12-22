@@ -10,6 +10,7 @@ import { sceneStep } from './scene2.js'; // 🎲 v172 새 장면 찾기 (그림�
 import { simPick } from './simup.js'; // 🎲 v172 시완 추천 후보 (그림자 → 증명되면 회의 후보에 더함)
 import { bigSeen, bigWarnSeen } from './biglane.js'; // 🐘 v186 큰 코인 봉 (받은 봉만 · 요청 0)
 import { cfOf } from './chartfeat.js'; // 📊 v190 차트 특징 (받은 봉만 · 요청 0 · 닫힌 봉만)
+import { rsLive } from './research.js'; // 🔬 v201
 import { liveSetup, suOn, suPick, suLine, suState, suReady, capOf, stopCapOf } from './setups.js'; // 📐 v195 차트 단타 자리 (받은 봉만 · 요청 0)
 import { bsKnobs } from './buystr.js'; // 💪 v196 매수 강도
 import { stage1, wideOn, wideMin, countApi, wideNote as wideNote0 } from './widescan.js'; // 🔭 v175 전체 코인 1단계 훑기 (받은 시세만 · 2단계 봉은 상위 30개만)
@@ -186,6 +187,7 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
         const fo = focus.find(x => x.market === m);
         if (fo?.breakout && !sim.breakout) sim.breakout = fo.breakout; // 박스 돌파로 불렀으면 그때 본 돌파
         let su = null; if (suOn(cfg)) { try { su = liveSetup(bars, { cf, rt: rtOf(spc, m), st: suSt(), market: m, cap: stopCapOf(cfg), buyCap: capOf(cfg) /* 🔧 v196 💪 손절 고르기는 고정 한도 · 사도 되나만 매수 강도 */ }); if (su && f.price > 0) su.price = f.price; /* 🔧 v199 스캔 때 지금 가격 */ } catch { su = null; } } // 📐 v195 지금 자리 (닫힌 5분봉 · 1년 성적)
+        if (su) su = rsLive(m, bars, su, { cf, rt: rtOf(spc, m), cap: stopCapOf(cfg), buyCap: capOf(cfg), on: cfg.research !== 'off' }); // 🔬 v201 수빈 연구 규칙: 그림자 채점 · 채택된 것만 📐 자리로 (오류는 안 던짐)
         scored.push({ market: m, name: names[m] || m, f, c5, q: quickScore(f), fav: fav.includes(m), focus: !!fo, sim, ...(cf ? { cf } : {}), ...(su ? { su } : {}) });
         return;
       }
