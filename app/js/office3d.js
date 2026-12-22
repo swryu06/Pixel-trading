@@ -64,7 +64,7 @@ export const overlaps = (a, b) => a.left < b.left + b.w && b.left < a.left + a.w
 export function glInfo(doc = globalThis.document) {
   try {
     const c = doc.createElement('canvas');
-    const g = c.getContext('webgl2') || c.getContext('webgl');
+    const g = c.getContext('webgl2'); // three r170 은 WebGL2 만 (WebGL1 뿐인 옛 폰은 픽셀 사무실)
     if (!g) return { ok: false, soft: false, name: '' };
     const ext = g.getExtension('WEBGL_debug_renderer_info');
     const name = String((ext && g.getParameter(ext.UNMASKED_RENDERER_WEBGL)) || g.getParameter(g.RENDERER) || '');
@@ -197,8 +197,9 @@ function wbTex() {
 function brandTex() {
   return canvasTex(512, 768, g => {
     g.fillStyle = '#a65f3a'; g.fillRect(0, 0, 512, 768);
-    g.fillStyle = '#fbf3e8'; g.beginPath(); g.roundRect(156, 200, 200, 200, 44); g.fill();
-    g.fillStyle = '#a65f3a'; for (const b of [[196, 320, 30, 46], [241, 286, 30, 80], [286, 240, 30, 126]]) { g.beginPath(); g.roundRect(...b, 6); g.fill(); }
+    const rr = (x, y, w, h, r) => { g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h); g.fill(); }; // 옛 사파리(15)는 roundRect 없음
+    g.fillStyle = '#fbf3e8'; rr(156, 200, 200, 200, 44);
+    g.fillStyle = '#a65f3a'; for (const b of [[196, 320, 30, 46], [241, 286, 30, 80], [286, 240, 30, 126]]) rr(...b, 6);
     g.fillStyle = '#fbf3e8'; g.textAlign = 'center'; g.font = 'bold 62px sans-serif'; g.fillText('픽셀', 256, 500); g.fillText('트레이딩', 256, 572);
     g.font = 'bold 22px sans-serif'; g.globalAlpha = 0.7; g.fillText('P I X E L   T R A D I N G', 256, 630);
   });
@@ -417,6 +418,16 @@ function bake(group) {
   return out;
 }
 
+// 빼낸 덩어리 정리 (모양은 모두 · 재료는 공유 캐시(M)·공유 그림(SCREENS·바닥 빛) 빼고)
+export function disposeTree(root, shared) {
+  root.traverse(o => {
+    if (!o.isMesh && !o.isPoints) return;
+    o.geometry?.dispose?.();
+    for (const m of [].concat(o.material || [])) if (!shared(m)) m.dispose?.();
+  });
+}
+const isShared = m => { for (const v of matCache.values()) if (v === m) return true; return false; };
+
 // ── 장면 만들기 → { scene, screens{k:[mat]}, leds[], tv, ticker, win[], hands, board }
 function buildRoom(zo) {
   const scene = new T.Group(), stat = new T.Group(), dyn = new T.Group(); scene.add(stat, dyn);
@@ -565,7 +576,7 @@ function makeRenderer(office, host, wrap, renderer) {
   let desks = null, deskZo = null;
   const syncDesks = () => {
     if (deskZo === office.zo && desks) return;
-    if (desks) { scene.remove(desks.g); desks.g.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); }
+    if (desks) { scene.remove(desks.g); disposeTree(desks.g, isShared); } // 화면 재료(모니터마다 새것)도 정리 · 그림은 SCREENS 공유
     const d = buildDesks(office.L); deskZo = office.zo;
     // 화면(빛남)은 d.g 에 남고 나머지만 합침
     const bk = bake(d.g); const all = new T.Group(); all.add(bk, d.g);
@@ -667,7 +678,7 @@ function makeRenderer(office, host, wrap, renderer) {
     t += dt; frameN++;
     const o = office, ot = o.t;
     syncDesks();
-    for (const k of Object.keys(chars)) if (!o.people[k]) { const c = chars[k]; scene.remove(c.root, c.ring); delete chars[k]; pills[k]?.e.remove(); delete pills[k]; tags[k]?.e.remove(); delete tags[k]; dirty = true; }
+    for (const k of Object.keys(chars)) if (!o.people[k]) { const c = chars[k]; scene.remove(c.root, c.ring); disposeTree(c.root, isShared); disposeTree(c.ring, () => false); delete chars[k]; delete anchors[k]; pills[k]?.e.remove(); delete pills[k]; tags[k]?.e.remove(); delete tags[k]; dirty = true; }
     let moving = false;
     const k1 = Math.min(1, dt / 1000 * 10), k2 = Math.min(1, dt / 1000 * 6);
     for (const [k, p] of Object.entries(o.people)) {
@@ -786,7 +797,7 @@ function makeRenderer(office, host, wrap, renderer) {
     get zoom() { return zoom; },
     setZoom(z) { zoom = z > 1 ? 1.6 : 1; zb.textContent = zoom > 1 ? '🔍 전체' : '🔍 확대'; fit(); },
     size: () => ({ w: BW, h: BH }),
-    info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }),
+    info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geo: renderer.info.memory.geometries, tex: renderer.info.memory.textures }),
     destroy() {
       ro?.disconnect(); renderer.domElement.removeEventListener('click', onTap); renderer.domElement.removeEventListener('webglcontextlost', onLost);
       scene.traverse(o => { if (o.isMesh || o.isPoints) { o.geometry?.dispose?.(); const ms = [].concat(o.material || []); for (const m of ms) { m.map?.dispose?.(); m.dispose?.(); } } });

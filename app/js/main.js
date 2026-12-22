@@ -1541,7 +1541,7 @@ $('#b-now').onclick = () => { if (!engine.timer) { engine.start(); keepAwake(); 
 $('#b-kill').onclick = () => engine.toggleKill();
 
 // ── 🌙 절전 화면: 검은 화면 + 사무실 그리기 멈춤 (매매·감시·분석은 그대로). 두 번 탭하면 돌아옴
-let sleepT = null, sleepBy = '', lastTap = 0;
+let sleepT = null, sleepBy = '', lastTap = 0, lastTouch = Date.now(); // lastTouch: 🌙 v193 자동 절전
 function enterSleep(by = 'manual') {
   sleepBy = by;
   $('#sleep').classList.remove('hide'); office.paused = true;
@@ -1549,7 +1549,7 @@ function enterSleep(by = 'manual') {
 }
 function exitSleep() {
   if ($('#sleep').classList.contains('hide')) return;
-  $('#sleep').classList.add('hide'); office.paused = false; clearInterval(sleepT); sleepT = null; render();
+  $('#sleep').classList.add('hide'); office.paused = false; clearInterval(sleepT); sleepT = null; lastTouch = Date.now(); render(); // 🌙 깨면(알람·오토 끝 포함) 자동 절전 시간 처음부터
 }
 function drawSleep() {
   const st = engine.st, au = st.auto?.on ? st.auto : null, box = $('#sleep-box');
@@ -1567,11 +1567,13 @@ function drawSleep() {
 $('#sleep').addEventListener('click', () => { const t = Date.now(); if (t - lastTap < 400) exitSleep(); lastTap = t; });
 $('#b-sleep').onclick = () => enterSleep('manual');
 // 🌙 v193 자동 절전 (⚙ autoSleepMin 분 · 0=끔): 그동안 화면을 안 만지면 절전 화면 (매매·감시는 그대로) · 결재 창이 떠 있으면 절대 안 함
-let lastTouch = Date.now();
 for (const ev of ['pointerdown', 'touchstart', 'keydown', 'wheel']) document.addEventListener(ev, () => { lastTouch = Date.now(); }, { capture: true, passive: true });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) lastTouch = Date.now(); }); // 폰을 다시 켜고 보는 중엔 바로 절전 안 함
 setInterval(() => {
   let min = 0; try { min = +S.settings().autoSleepMin || 0; } catch { /* 끔 */ }
-  if (autoSleepDue({ min, idleMs: Date.now() - lastTouch, sleeping: !$('#sleep').classList.contains('hide'), approval: !$('#approval').classList.contains('hide') })) enterSleep('idle');
+  const approval = !$('#approval').classList.contains('hide');
+  if (approval) lastTouch = Date.now(); // 결재 창이 떠 있던 동안은 안 만진 시간으로 안 셈 (창이 저절로 닫혀도 바로 절전 안 함)
+  if (autoSleepDue({ min, idleMs: Date.now() - lastTouch, sleeping: !$('#sleep').classList.contains('hide'), approval })) enterSleep('idle');
 }, 15000);
 ui.autoStopped = () => exitSleep(); // 오토가 끝나거나 새 매수 멈춤이 되면 절전 화면도 닫음
 ui.wake = () => exitSleep(); // 🚨 손절류 매도가 안 되면 절전 화면을 닫고 사무실로

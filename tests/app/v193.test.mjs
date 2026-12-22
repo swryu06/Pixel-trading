@@ -89,7 +89,7 @@ test('🏢 이름표 시간 · 바닥 고리 색 (일 초록 · 회의 파랑 ·
 });
 
 test('🏢 WebGL 확인: 없으면 끔 · 소프트웨어 렌더러는 픽셀 (force 면 켬은 create3d 에서)', () => {
-  const doc = name => ({ createElement: () => ({ getContext: t => (name == null ? null : { getExtension: e => (e === 'WEBGL_debug_renderer_info' ? { UNMASKED_RENDERER_WEBGL: 1 } : null), getParameter: () => name, RENDERER: 2 }) }) });
+  const doc = name => ({ createElement: () => ({ getContext: t => (name == null || t !== 'webgl2' ? null : { getExtension: e => (e === 'WEBGL_debug_renderer_info' ? { UNMASKED_RENDERER_WEBGL: 1 } : null), getParameter: () => name, RENDERER: 2 }) }) });
   assert.deepEqual(O3.glInfo(doc(null)), { ok: false, soft: false, name: '' });
   assert.equal(O3.glInfo(doc('Apple GPU')).soft, false);
   assert.equal(O3.glInfo(doc('ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)))')).soft, true);
@@ -135,14 +135,17 @@ test('🏢 연결: main.js 3D 켜기·실패하면 픽셀 · ⚙ 저장 때 다�
   assert.match(m, /catch \(e\) \{ o3dFailed = true;[^\n]*office\.drop3d\(\); \}/);
   assert.match(m, /office\.r3fail = e => \{\n  console\.warn\('3D 사무실 그리기 오류 → 픽셀 사무실', e\); office\.drop3d\(\);/);
   assert.match(m, /o3dFailed = false; sync3d\(\); \/\/ 🏢 v193/);
-  assert.match(m, /approval: !\$\('#approval'\)\.classList\.contains\('hide'\) \}\)\) enterSleep\('idle'\);/);
+  assert.match(m, /const approval = !\$\('#approval'\)\.classList\.contains\('hide'\);\n  if \(approval\) lastTouch = Date\.now\(\);/, '결재 창 떠 있던 시간은 안 셈');
+  assert.match(m, /sleeping: !\$\('#sleep'\)\.classList\.contains\('hide'\), approval \}\)\) enterSleep\('idle'\);/);
+  assert.match(m, /function exitSleep\(\) \{[^}]*lastTouch = Date\.now\(\);/, '알람(ui.wake)으로 깨도 바로 다시 절전 안 함');
+  assert.match(m, /visibilitychange', \(\) => \{ if \(!document\.hidden\) lastTouch = Date\.now\(\); \}/, '폰 다시 켜면 처음부터');
   assert.match(m, /office\.paused = true;/); assert.match(m, /office\.paused = false;/);
   assert.match(o3, /T = await import\('\.\/\.\.\/vendor\/three\.module\.min\.js'\);/, 'three 는 동적 import (픽셀이면 안 받음)');
   assert.doesNotMatch(o3, /^import .*three/m);
   assert.match(o3, /setPixelRatio\(Math\.min\(2,/, '화면 배율 최대 2');
   assert.ok(!/claude-|haiku|sonnet|opus/i.test(o3), '모델 이름 없음');
   const of = read('app/js/office.js');
-  assert.match(of, /if \(dt >= \(show \? 33 : 66\)\)/, '3D 초당 30번');
+  assert.match(of, /if \(dt >= \(show \? 30 : 66\)\)/, '3D 초당 30번 (60Hz 2칸 · 흔들려도 20번으로 안 떨어짐)');
   assert.match(of, /if \(this\._paused\) return;/);
 });
 
@@ -163,4 +166,27 @@ test('📦 v193: SW pt-v193 + office3d.js + three 파일 · 모든 js 목록에 
   assert.match(md, /## 🏢 v193 움직이는 3D 사무실 · 🌙 자동 절전/); assert.match(md, /서비스 워커 `pt-v193`/); assert.match(md, /\*\*v193\*\*/);
   const css = read('app/style.css');
   assert.match(css, /\.o3d #office\{display:none\}/);
+});
+
+test('🏢 v193 검사: 다른 탭·화면 숨김이면 3D 안 그림 (걷기 계산만) · 빠진 사람·바뀐 책상은 GPU 자원 정리', () => {
+  const tabCls = new Set(['tab', 'on']);
+  const cv = el(); cv.closest = () => ({ classList: { contains: c => tabCls.has(c) } });
+  const o = new OF.Office(cv, el());
+  let frames = 0; o.use3d({ frame: () => { frames++; }, anchor: () => null, boardPoint: () => ({ x: 0, y: 0 }), destroy() {} });
+  o.prev = 0; o._loop(40); assert.equal(frames, 1, '사무실 탭');
+  tabCls.delete('on'); const t0 = o.t; o.prev = 100; o._loop(140); assert.equal(frames, 1, '30ms 로는 계산도 안 함 (다른 탭은 66ms)');
+  o.prev = 200; o._loop(270); assert.equal(frames, 1, '다른 탭: 그리기 없음'); assert.ok(o.t > t0, '걷기 계산은 계속');
+  tabCls.add('on'); globalThis.document.hidden = true; o.prev = 300; o._loop(340); assert.equal(frames, 1, '화면 숨김');
+  delete globalThis.document.hidden; o.prev = 400; o._loop(431); assert.equal(frames, 2, '30ms 넘으면 그림');
+  // disposeTree: 모양은 모두 · 공유 재료는 남김
+  const made = []; const mk = (shared) => { const m = { disposed: 0, dispose() { this.disposed++; } }; made.push([m, shared]); return m; };
+  const g = () => ({ disposed: 0, dispose() { this.disposed++; } });
+  const meshes = [{ isMesh: true, geometry: g(), material: mk(true) }, { isMesh: true, geometry: g(), material: [mk(false), mk(false)] }, { isPoints: true, geometry: g(), material: mk(false) }, { geometry: g() }];
+  O3.disposeTree({ traverse: f => meshes.forEach(f) }, m => made.find(x => x[0] === m)[1]);
+  assert.deepEqual(meshes.map(x => x.geometry.disposed), [1, 1, 1, 0]);
+  assert.deepEqual(made.map(([m]) => m.disposed), [0, 1, 1, 1]);
+  const o3 = read('app/js/office3d.js');
+  assert.match(o3, /scene\.remove\(c\.root, c\.ring\); disposeTree\(c\.root, isShared\); disposeTree\(c\.ring, \(\) => false\);/, '도현 빼기 때 3D 모델 정리');
+  assert.match(o3, /if \(desks\) \{ scene\.remove\(desks\.g\); disposeTree\(desks\.g, isShared\); \}/, '책상 다시 만들 때 화면 재료 정리');
+  assert.match(o3, /if \(g\.roundRect\) g\.roundRect\(x, y, w, h, r\); else g\.rect/, '옛 사파리');
 });
