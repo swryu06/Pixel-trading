@@ -785,3 +785,27 @@ html{background:var(--bg)}
 .su-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.su-tile{background:#f7f1e8;border-radius:8px;padding:6px;text-align:center}.su-tile span{display:block;font-size:11.5px;color:var(--mute,#9a8b7a)}
 .su-foot{font-size:12.5px;margin:6px 0 0}
 @media (max-width:420px){.su-rules{grid-template-columns:1fr}}
+/* 🤝 v197 합의 카드 (마지막 회의 후보 전부 · 누르면 분석 직원 6명) */
+.cncard{padding:11px 13px!important;margin-bottom:9px}
+.cncard .cn-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px}
+.cncard .cn-h b{font-size:14px;font-weight:800;color:var(--ink)}
+.cncard .cn-rows{display:flex;flex-direction:column;gap:4px}
+.cncard .cn-row{display:flex;align-items:center;gap:7px;width:100%;min-height:36px;padding:6px 9px;border:1px solid #efe6da;border-radius:12px;background:var(--well,#faf6f0);font:inherit;font-size:12.5px;color:var(--ink);text-align:left;cursor:pointer;flex-wrap:wrap}
+.cncard .cn-row.on{border-color:#d9b89f;background:#fdf8f3}
+.cncard .cn-nm{font-weight:800;max-width:7.5em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cncard .cn-k{font-weight:800;font-variant-numeric:tabular-nums;color:var(--acc)}
+.cncard .cn-dots{display:inline-flex;gap:2px}
+.cncard .cn-dots i{width:7px;height:7px;border-radius:50%;background:#c9c3ba}
+.cncard .cn-dots i.y{background:#3cc46a}.cncard .cn-dots i.n{background:#e0505a}
+.cncard .cn-ev{font-weight:700;font-variant-numeric:tabular-nums}
+.cncard .cn-tg{font-size:11px;font-weight:700;color:var(--ink2)}
+.cncard .cn-raw{font-size:11px;color:var(--mute)}
+.cncard .cn-staff{display:grid;grid-template-columns:1fr 1fr;gap:3px 10px;padding:6px 10px 8px;font-size:12px}
+.cncard .cn-s{display:flex;gap:6px;align-items:baseline}
+.cncard .cn-s span:first-child{font-weight:700;min-width:2.6em}
+.cncard .cn-s b{margin-left:auto;font-variant-numeric:tabular-nums}
+.cncard .cn-s.y span:nth-child(2),.cncard .cn-s.y b{color:#1f9a4a}.cncard .cn-s.n span:nth-child(2),.cncard .cn-s.n b{color:#c8323c}.cncard .cn-s.z{color:var(--mute)}
+.cncard .cn-f{grid-column:1/-1;font-size:11px}
+.cncard .cn-none{margin-top:6px;border:0;background:none;padding:4px 2px;font:inherit;font-size:12px;color:var(--mute);cursor:pointer}
+.cncard .cn-nl{font-size:12px;padding:0 2px 2px}
+.cncard .cn-empty{font-size:12px;padding:2px 0}

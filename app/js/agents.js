@@ -24,6 +24,7 @@ import { taroScale } from './taropromo.js'; // 📈 코드 점수 → AI 민재 
 import { taroTi } from './tarolearn.js'; // 🔧 민재 코드 입력을 점수판 기록(ti)에
 import { numTable, numText, verifyClaim, CAT, ruleKo, DEBATE_KEYS, debateTable } from './numbers.js'; // 🗣 숫자 토론: 숫자표 · 코드 검산
 import { csLine } from './consensus.js'; // 🤝 v180 합의실 한 줄 (도현·승우만)
+import { cnRows } from './cncard.js'; // 🤝 v197 합의 카드: 마지막 회의의 합의 있는 후보 전부 (그림만)
 import { cnbApply, CNB } from './cnbonus.js'; // 🤝 v182 합의 가점
 import { cfAdj, cfRec } from './chartfeat.js'; // 📊 v190 차트 특징 (그림자 기록 · 증명된 칸만 합계 조정)
 import { zoOn, zoSure, capRead, capTake, capOk, timingPlanOf, logTiming, auditPush, auditNote, auditMark } from './zenoff.js'; // 🧑‍⚖️ v191 도현 빼기 (다인이 거르고 승우가 결재)
@@ -761,6 +762,8 @@ export async function runResearch(llm, ctx, io) {
   //  한 줄은 도현·승우에게만 (강혁·동헌 눈 가린 토론 · 분석 직원에겐 안 보여 줌) · 없음·실패 → null (예전 그대로)
   const cns = (() => { try { return ctx.consensus ? ctx.consensus(board) : null; } catch { return null; } })();
   for (const b of board) { const c = cns?.get?.(b.market); if (c && Number.isFinite(c.ev)) { b.cn = c.ev; b.cnK = c.k; b.cnD = c.d; if (c.raw) b.cnRaw = 1; } } // 🤝 v182 cnRaw: 배운 무게 없는 임시 합의 (가점 안 씀)
+  const cnAll = res => { if (!cns || !io.consensusAll) return; try { io.consensusAll(cnRows(board, cns, { picks: ctx.snap.picks, res: res ? res() : null })); } catch { /* 그림만 */ } }; // 🤝 v197 합의 카드 (후보 전부 · 사무실 1등 표지판은 그대로)
+  cnAll();
   // 🏆 v180 토너먼트 우승 방식 (tourney.js · 엔진 ctx.pickGate · evGate 와 같은 모양): 관문은 한 번에 하나 → 🎯 관문이 열려 있으면 안 부름
   //  들인 후보(pkA 'in')·보류(pkA 'hold')는 🎯 관문 후보와 같은 길 (토론·다인·승우·리스크 팀 그대로 · 대기 작전·✖ ×1.5 없음) · 그림자·끔·실패 → null (예전 그대로)
   const pg = evg?.open || ctx.evLive ? null : (() => { try { return ctx.pickGate ? ctx.pickGate(board, v.regime, need, needBase, evg) : null; } catch { return null; } })();
@@ -1228,6 +1231,7 @@ export async function runResearch(llm, ctx, io) {
   // 🔍 다인이 거른 후보가 있으면 그 결과가 회의 결론 (결과 'insp' · 엔진이 이 회의엔 ⏱ 타이밍 맛보기를 안 함 · 재회의 예약도 그 코인은 안 함)
   const main = win || results.find(r => r.reason === 'insp') || results[0];
   const ps = { ...(pskip.length ? { pskip } : {}), ...(odSkip.length ? { odSkip } : {}) }; // 🚦 v183 토론 전에 거른 후보 (엔진: 재회의 예약 안 함) · 🗣 v188 ♻ 재사용
+  cnAll(() => results.filter(Boolean).map(r => ({ m: r.market, o: passes(r, ctx) ? 'B' : r.decision === 'AVOID' ? 'A' : 'H' }))); // 🤝 v197 심사(토론)한 후보 표시
   if (!main) { if (!results.length) cnShow('관망'); return { ...base, decision: 'HOLD', reason: pskip.length ? 'pskip' : 'weak', notes, ...ps }; } // 🤝 v184 다 걸렀어도 장면은 '· 관망' // 🩹 심사한 후보가 없으면 관망으로 끝냄 (빈 결과로 회의가 멈추지 않게) · 🚦 다 걸렀으면 'pskip'
   return { ...main, others: results.filter(r => r !== main && !extras.some(x => x.market === r.market)), extras, waits: results.map(r => r.wait).filter(Boolean), notes, ...ps };
 }

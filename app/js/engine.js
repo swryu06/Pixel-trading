@@ -906,6 +906,7 @@ export class Engine {
         note: (a, n) => this.ui.note?.(a, n),
         gather: (froms, to) => this.ui.gather?.(froms, to),
         consensus: c => this.ui.consensus?.(c), // 🤝 v180 사무실: 분석 직원 6명 표지판 + 합의 카드
+        consensusAll: d => this.ui.consensusAll?.(d), // 🤝 v197 합의 카드: 후보 전부
         recall: (m, tags) => seen(J.recall(m, tags)),
       };
       const cost0 = structuredClone(S.load('aicost', {})), costDay = Object.keys(cost0).sort().at(-1);
