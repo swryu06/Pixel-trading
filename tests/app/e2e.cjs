@@ -66,11 +66,13 @@ async function dainCheck(page, shadow = true) {
   }, shadow);
 }
 
+// 🎨 v194 사무실 탭은 탭 알약 줄 대신 코인 알약 → 탭 줄이 안 보이면 ☰ 메뉴로 이동
+const goTab = async (page, n) => { if (await page.isVisible(`nav.tabs [data-tab=${n}]`)) return page.click(`nav.tabs [data-tab=${n}]`); await page.click('#b-menu'); await page.click(`#menusheet [data-go=${n}]`); };
 (async () => {
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: Number(process.env.DSF || 1) });
   // 📂 v170 · 📁 v181: 기록 탭은 들어올 때마다 전부 접힘 → 아래 검사가 카드 안 버튼을 누르니 들어온 뒤 모두 펼침
-  const openRecord = async () => { await page.click('[data-tab=record]'); await page.evaluate(() => { const b = document.querySelector('#fold-all'); if (b && document.querySelector('#tab-record > .card.folded')) { if (/접기/.test(b.textContent)) b.click(); b.click(); } }); };
+  const openRecord = async () => { await goTab(page, 'record'); await page.evaluate(() => { const b = document.querySelector('#fold-all'); if (b && document.querySelector('#tab-record > .card.folded')) { if (/접기/.test(b.textContent)) b.click(); b.click(); } }); };
   const errors = []; page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   await page.route('https://api.bithumb.com/**', async route => {
     const u = new URL(route.request().url()); const p = u.pathname;
@@ -143,7 +145,7 @@ async function dainCheck(page, shadow = true) {
     await page.click('#b-start');
     await page.waitForFunction(() => JSON.parse(localStorage.getItem('pt.state')).positions.length === 1, null, { timeout: 30000 }).catch(async e => { console.log(JSON.stringify((await page.evaluate(() => JSON.parse(window.__S.rawOf('console')))).slice(-12).map(x => x.who + ': ' + x.text), null, 1)); throw e; });
     const st = await page.evaluate(() => JSON.parse(localStorage.getItem('pt.state')));
-    await page.click('[data-tab=trade]'); await page.waitForTimeout(300);
+    await goTab(page, 'trade'); await page.waitForTimeout(300);
     const posText = await page.evaluate(() => document.querySelector('#positions').innerText);
     // 📏 계산 보기 (⚡ 코드 직원): 줄을 누르면 직원별 계산 · 깨진 값 없음
     const calcT = await (async () => { if (!(await page.$('#board [data-calc]'))) return ''; await page.click('#board [data-calc]'); await page.waitForTimeout(200); return page.evaluate(() => document.querySelector('#board .calc')?.innerText || ''); })();
@@ -151,7 +153,7 @@ async function dainCheck(page, shadow = true) {
     if (!calcOk) console.log('scalp calc:', calcT);
     await page.evaluate(() => window.scrollTo(0, 0)); // 줄을 누르느라 내려간 화면을 위로 (아래 회의실 칠판을 화면 좌표로 누름)
     await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/scalp-trade.png', fullPage: true });
-    await page.click('[data-tab=office]'); await page.waitForTimeout(300);
+    await goTab(page, 'office'); await page.waitForTimeout(300);
     await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/scalp-office.png' });
     // 📈 회의실 화이트보드를 누르면 시완 예측 차트
     const bp = await page.evaluate(() => window.__office.boardPoint()); // 🏢 v193 픽셀·3D 공통 (화이트보드 화면 위치)
@@ -189,7 +191,7 @@ async function dainCheck(page, shadow = true) {
   await page.click('#ap-yes');
   await page.waitForTimeout(1500);
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/03-bought.png' });
-  await page.click('[data-tab=trade]'); await page.waitForTimeout(300);
+  await goTab(page, 'trade'); await page.waitForTimeout(300);
   // 📏 계산 보기: 최근 분석 후보 줄을 누르면 점수 계산 (직원별 · 합계 · 기준 · 분위기) · 다시 누르면 접힘 · 깨진 값 없음
   const calcOk = await (async () => {
     const n0 = await page.$$eval('#board [data-calc]', r => r.length);
@@ -204,7 +206,7 @@ async function dainCheck(page, shadow = true) {
     return ok;
   })();
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/04-trade.png', fullPage: true });
-  await page.click('[data-tab=chart]'); await page.waitForTimeout(1500);
+  await goTab(page, 'chart'); await page.waitForTimeout(1500);
   await page.hover('#ch-chart', { position: { x: 120, y: 120 } }); await page.waitForTimeout(300);
   const chartOk = await page.evaluate(() => document.querySelector('#ch-coins button.on')?.textContent.includes('보유') && /시 .*고 .*저 .*종/.test(document.querySelector('#ch-info').textContent) && !!document.querySelector('#ch-chart canvas') && !!document.querySelector('#ch-chart a[href*="tradingview"]'));
   await page.evaluate(() => scrollTo(0, 0)); await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/04b-chart.png' });
@@ -225,7 +227,7 @@ async function dainCheck(page, shadow = true) {
     await page.mouse.move(bb.x + bb.width - 20, bb.y + 60); await page.mouse.down(); await page.mouse.move(bb.x + bb.width - 20, bb.y + 200, { steps: 8 }); await page.mouse.up();
     await page.click('#ch-coins button:nth-child(2)'); await page.waitForTimeout(1500);
     await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/04c-chart-switch.png' }); }
-  await page.click('[data-tab=trade]'); await page.waitForTimeout(300);
+  await goTab(page, 'trade'); await page.waitForTimeout(300);
   await page.click('[data-sell]'); await page.waitForTimeout(1500);
   // ⚡ 오토 모드: 1회, 결재 없이 자동 매수 → 팔고 나면 자동 종료
   // 🛡 v158: 방금 비트코인을 수수료만큼 손해 보고 판 건 '손실'이 아님(처음 손절 폭 절반 넘게 잃어야) → 안 막음.
@@ -239,7 +241,7 @@ async function dainCheck(page, shadow = true) {
     return /🛡 보호/.test(scratch) ? `scratch blocked: ${scratch}` : real;
   });
   await page.evaluate(() => { window.__engine.cfg.protect = false; });
-  await page.click('[data-tab=office]'); await page.click('#b-auto'); await page.waitForTimeout(200);
+  await goTab(page, 'office'); await page.click('#b-auto'); await page.waitForTimeout(200);
   await page.click('[data-an="1"]');
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/07-auto.png' });
   await page.click('#auto-go');
@@ -252,7 +254,7 @@ async function dainCheck(page, shadow = true) {
   const sleepOff = await page.evaluate(() => document.querySelector('#sleep').classList.contains('hide') && !window.__office.paused);
   if (!sleepOn || !sleepOff) throw new Error('절전 화면 ' + sleepOn + ' ' + sleepOff);
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/08-auto-bought.png' });
-  await page.click('[data-tab=trade]'); await page.waitForTimeout(300); await page.click('[data-sell]'); await page.waitForTimeout(1500);
+  await goTab(page, 'trade'); await page.waitForTimeout(300); await page.click('[data-sell]'); await page.waitForTimeout(1500);
   await page.waitForFunction(() => !JSON.parse(localStorage.getItem('pt.state')).auto.on, null, { timeout: 15000 });
   const autoOk = autoSt.auto.on && autoSt.auto.bought === 1 && autoSt.positions[0].auto && !autoSt.pending;
   await openRecord(); await page.waitForTimeout(300);
@@ -347,9 +349,9 @@ async function dainCheck(page, shadow = true) {
   });
   const v170Ok = Object.values(v170).every(Boolean);
   if (!v170Ok) console.log('v170:', JSON.stringify(v170));
-  await page.click('[data-tab=office]'); await page.waitForTimeout(200);
+  await goTab(page, 'office'); await page.waitForTimeout(200);
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/07-v170-office.png' });
-  await page.click('[data-tab=settings]'); await page.waitForTimeout(300);
+  await goTab(page, 'settings'); await page.waitForTimeout(300);
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/06-settings.png' });
   await page.evaluate(() => { const d = document.querySelector('#sg-conn'); if (d) d.open = true; }); // ⚙ v177 🔑 묶음 (가상 모드는 Claude 키만 있으면 닫혀 있음)
   await page.click('#t-check'); await page.waitForFunction(() => !/불러 보는 중/.test(document.querySelector('#t-out').textContent), null, { timeout: 20000 });

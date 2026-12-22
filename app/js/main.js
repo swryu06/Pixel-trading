@@ -81,6 +81,7 @@ import { shortCard } from './shortshadow.js'; // 🩳 그림자 숏 (기록만)
 import { taroLearnInfo } from './tarolearn.js'; // 🔧 코드 민재 학습 칸
 import { kitRows, onePageData } from './kit.js'; // 📸 한 장 요약 숫자 (🧑‍💼 실장 보고와 같이 씀)
 import { jobRows } from './jobs.js'; // 📋 직무표
+import { setupFloor } from './floor.js'; // 🎨 v194 사무실 탭 위쪽 (승인 시안: 코인 알약 · 시세 · 작은 차트 · 진행 · 6단계 · 발언)
 import { chiefLog } from './chief.js'; // 🧑‍💼 실장 일일 보고
 import { setupSettingsUI } from './settingsui.js'; // ⚙ v177 설정 화면 정리 (묶음·접기·찾기·바뀐 것만 보기 · 칸 이름·값은 그대로)
 // 💽 v180 큰 저장소(IndexedDB)의 기록을 메모리로 다 읽은 뒤에 시작 (엔진·회의보다 먼저 · 못 열면 4초 안에 예전대로 폰 저장소)
@@ -95,6 +96,7 @@ const signCls = n => n > 0 ? 'up' : n < 0 ? 'dn' : '';
 const DEBATE = new Set(['BULL', 'BEAR', 'ZEN']);
 let owner = null; // 👔 v170: setupOwner 가 채움 (render 가 매초 tick)
 let dash = null; // 📱 v174: setupDash 가 채움 (render 가 매초 tick)
+let floor = null; // 🎨 v194
 
 // ── 사운드 (8비트 삐뽀)
 let actx = null;
@@ -220,7 +222,7 @@ function openSheet(k) {
   // 🔧 v192 다인: 최근 감사 판정 이유 (최근 10개 · 새것 먼저 · 저장 'inspLog') · 아직 없으면 예전 노트
   const al = k === 'INSP' ? auditLog() : [];
   const n = al.length ? { ...auditNote(al), at: al[0].at } : koDeep(notes[k]), a = AGENTS[k], card = $('#sheet-card');
-  const c = a ? (isDark(a.shirt) ? a.acc : a.shirt) : '#ffd23f';
+  const c = a ? (isDark(a.shirt) ? a.acc : a.shirt) : '#b5653a';
   card.style.setProperty('--c', c);
   const t = n ? new Date(n.at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Seoul' }) : '';
   const safeUrl = u => /^https:\/\//.test(u || '') ? u : '';
@@ -484,7 +486,7 @@ async function loadBackup(file) {
   setTimeout(() => reloadSafe(), 800);
 }
 
-function showCard(html, color = '#ffd23f') {
+function showCard(html, color = '#b5653a') {
   const card = $('#sheet-card'); card.style.setProperty('--c', color);
   card.innerHTML = html; $('#sheet').classList.remove('hide');
   card.querySelector('[data-x]')?.addEventListener('click', closeSheet);
@@ -504,11 +506,12 @@ const ui = {
     const nm = dw(name); // 🔧 v192
     $('#stage-name').textContent = step < 0 ? '대기 중' : name ? `${nameOf(nm)} ${ROSTER[nm] ? '· ' + ROSTER[nm] : ''}` : '분석 중';
     $('#stage-fill').style.width = step < 0 ? '0' : `${Math.min(100, Math.round(step / totalSteps() * 100))}%`;
+    try { floor?.stage(name, step); } catch { /* 🎨 v194 화면만 */ }
   },
   // 📏 계산 보기용: calc(직원별 계산) · need(실제 기준) · needBase(기본 기준) · bar(🛑 브레이크) · vr(영민 판단 재사용) · pre(코드 점수만 · 분위기 판정 전)
   result: res => { calcOpen.clear(); lastResult = { at: Date.now(), decision: res.decision, market: res.market, name: res.name, board: res.board, regime: res.regime, notes: res.notes || null, ...(res.calc ? { calc: res.calc } : {}), ...(Number.isFinite(res.need) ? { need: res.need } : {}), ...(Number.isFinite(res.needBase) ? { needBase: res.needBase } : {}), ...(res.bar ? { bar: res.bar } : {}), ...(res.vr ? { vr: res.vr } : {}), ...(res.kp ? { kp: res.kp } : {}), ...(res.evg ? { evg: res.evg } : {}), ...(res.pre || res.reason === 'precheck' ? { pre: res.pre || {} } : {}) }; S.save('lastResult', lastResult); renderVerdict(); },
   alert: () => { office.alert(); beep(SFX.alert); if (navigator.vibrate) navigator.vibrate([200, 100, 200]); showTab('office'); },
-  fx: kind => { office.burst(kind); beep(SFX[kind] || SFX.buy); },
+  fx: kind => { office.burst(kind); beep(SFX[kind] || SFX.buy); if (kind === 'buy') try { floor?.bought(); } catch { /* 화면만 */ } },
   popup: o => pxPop(o),
   toss: (from, to) => office.toss(from, to),
   gather: (froms, to) => office.gather(froms, to),
@@ -521,6 +524,20 @@ const ui = {
 const engine = new Engine(ui);
 owner = setupOwner({ engine, $, showTab: n => showTab(n), showCard: h => showCard(h), openRecap: () => openRecap() }); // 👔 v170
 try { dash = setupDash({ engine }); } catch { dash = null; } // 📱 v174 (실패해도 앱은 그대로)
+// 🎨 v194 사무실 탭 위쪽 (승인 시안) · 🔔 대표님 할 일이 있으면 그것 · 없으면 📋 직무표 · 발언 카드를 누르면 🖥 AGENT CONSOLE
+function openConsole() { const c = $('#console'); if (!c) return; c.scrollIntoView({ behavior: 'smooth', block: 'start' }); c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash'); }
+function openBell() {
+  const b = $('#bell'); if (b && !b.classList.contains('hide')) { b.click(); return; }
+  showTab('record'); const card = owner?.openOnly?.('jobscard'); try { (card || $('#jobscard'))?.scrollIntoView?.({ block: 'start' }); } catch { /* 화면만 */ }
+}
+try { floor = setupFloor({ engine, office, $, logs, getLast: () => lastResult, openConsole, onBell: openBell }); } catch (e) { floor = null; console.warn('사무실 위쪽 카드를 못 켬', e); }
+// ☰ 메뉴 창: 탭 이동 · 실전/모의 · 매매 시간 · AI 비용 · 🔌 · 🔔 · 🌙 절전 (예전 머리 칩)
+const menu = $('#menusheet');
+function closeMenu() { menu.classList.add('hide'); }
+$('#b-menu').onclick = () => { menu.classList.remove('hide'); beep(SFX.open, 0.03); };
+menu.onclick = e => { if (e.target === menu || e.target.closest('[data-x]')) return closeMenu(); const g = e.target.closest('[data-go]'); if (g) { closeMenu(); showTab(g.dataset.go); } if (e.target.closest('.chip')) setTimeout(closeMenu, 0); };
+// 버전 알약: 받아 둔 앱 버전 (서비스 워커 캐시 이름)
+(async () => { try { const ks = (await caches.keys()).filter(k => /^pt-v\d+/.test(k)).sort(); let v = ks.pop(); if (!v) { const t = await (await fetch('sw.js', { cache: 'no-store' })).text(); v = (t.match(/const V = '(pt-v[\d.]+)'/) || [])[1]; } if (v) $('#ver').textContent = v.replace(/^pt-/, ''); } catch { /* 그대로 */ } })();
 office.setZenOff(zoUi()); // 🧑‍⚖️ v191 도현 자리 없앰 (⚙ zenOff 켬)
 window.__engine = engine; window.__office = office; window.__owner = owner; // 테스트용
 
@@ -562,6 +579,7 @@ function render(e = engine) {
   renderTrade(e);
   if (office.setZenOff(zoUi())) renderJobs(); // 🧑‍⚖️ v191 다른 창에서 ⚙ 바꿔도 맞춤
   renderCrew();
+  try { floor?.render(); } catch { /* 🎨 v194 화면만 */ }
   try { dash?.tick(); } catch { /* 📱 v174 화면 보조 */ }
   owner?.tick(); // 🔌🔔 v170 불빛 · 대표님 할 일 · 관망 이유 · 💾 저장 보호 상자
 }
@@ -1108,6 +1126,7 @@ function showTab(name) {
   const prev = document.querySelector('.tab.on')?.id?.slice(4) || ''; // 📁 v181 들어오는 탭만 접음 (같은 탭 다시 그리기는 그대로)
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === 'tab-' + name));
+  if (document.body) document.body.dataset.tab = name; // 🎨 v194 사무실 탭은 시안처럼 코인 알약 · 다른 탭은 탭 알약 줄
   if (name !== prev && name === 'record') owner?.collapseAll?.();
   if (name !== prev && name === 'settings') sui?.collapse?.();
   if (name === 'record') renderRecord();

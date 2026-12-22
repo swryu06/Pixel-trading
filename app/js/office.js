@@ -6,6 +6,8 @@ const S = 2;                      // 캔버스 내부 배율 (한글 이름표�
 const SC = 2;                     // 캐릭터 픽셀 배율
 const OL = '#23202a';             // 외곽선
 const FONT = 'Galmuri11, monospace';
+// 🎨 v194 화면 글은 시스템 글꼴 → 픽셀 글꼴은 이 캔버스만 씀 (화면 글이 안 쓰니 직접 불러 둠)
+try { globalThis.document?.fonts?.load?.(`8px ${FONT}`)?.catch?.(() => {}); globalThis.document?.fonts?.load?.(`bold 8px ${FONT}`)?.catch?.(() => {}); } catch { /* 글꼴 못 불러도 그림은 그림 */ }
 
 import { NAMES, nameOf, roleOf } from './names.js';
 export { NAMES, nameOf, roleOf };
@@ -639,10 +641,11 @@ export class Office {
     const a3 = this.r3?.anchor?.(k); // 🏢 3D: 이름표 바로 위
     const ax = a3 ? a3.x : p.x / W * box.width, ay = a3 ? a3.y : (p.y - 54) / H * box.height; // 이름표 위
     const left = Math.min(box.width - bw - 4, Math.max(4, ax - bw / 2));
-    const top = Math.max(4, ay - bh - 6);
+    const top0 = a3 ? 34 : 4; // 🎨 v194 3D: 위쪽 TRADING FLOOR 표 아래로
+    const top = ay - bh - 6 < top0 ? Math.max(top0, ay + 4) : ay - bh - 6;
     b.style.left = left + 'px'; b.style.top = top + 'px';
     b.style.setProperty('--tail', Math.min(bw - 12, Math.max(8, ax - left)) + 'px');
-    b.classList.toggle('below', ay - bh - 6 < 4);
+    b.classList.toggle('below', ay - bh - 6 < top0);
   }
   // 누른 곳에서 가장 가까운 직원 (머리~이름표까지 넓게 잡음)
   pick(x, y) {

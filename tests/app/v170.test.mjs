@@ -260,7 +260,7 @@ test('📂 기록 카드 접기: 첫 문장 한 줄 · 카드마다 기억 · �
   const html = read('app/index.html');
   assert.match(html, /<section id="tab-record" class="tab">\s*<div class="btnrow"><button type="button" id="onepage-btn"/, '📸 한 장 요약 버튼이 맨 위 (접는 카드 아님)');
   assert.match(read('app/js/owner.js'), /:scope > \.card/);
-  assert.match(read('tests/app/e2e.cjs'), /const openRecord = async \(\) => \{ await page\.click\('\[data-tab=record\]'\)/); // 📁 v181: 들어올 때마다 접히니 들어온 뒤 모두 펼침
+  assert.match(read('tests/app/e2e.cjs'), /const openRecord = async \(\) => \{ await goTab\(page, 'record'\)/); // 📁 v181: 들어올 때마다 접히니 들어온 뒤 모두 펼침
 });
 
 // ── 5) 🐇 Haiku 긴 입력 값 · 📏 직원별 가장 긴 입력
@@ -473,9 +473,9 @@ test('🔧 화면: 이모지 반쪽 안 자름 · 늦게 붙은 카드도 접힘
 });
 
 // ── SW · 새 모듈
-test('📦 서비스 워커: pt-v193 · 새 모듈(links · errlog · owner) 포함', () => {
+test('📦 서비스 워커: pt-v194 · 새 모듈(links · errlog · owner) 포함', () => {
   const sw = read('app/sw.js');
-  assert.match(sw, /const V = 'pt-v193'/);
+  assert.match(sw, /const V = 'pt-v194'/);
   for (const f of ['links', 'errlog', 'owner']) assert.match(sw, new RegExp(`'js/${f}\\.js'`));
 });
 

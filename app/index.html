@@ -6,16 +6,23 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="픽셀트레이딩">
-<meta name="theme-color" content="#10142a">
+<meta name="theme-color" content="#f3ece3">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body data-tab="office">
 <header class="top">
+  <div class="brandrow">
+    <div class="brand"><span class="logo" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 18 18"><rect x="2" y="10" width="3.6" height="5" rx="1" fill="#fff7ee"/><rect x="7.2" y="6.5" width="3.6" height="8.5" rx="1" fill="#fff7ee"/><rect x="12.4" y="2.5" width="3.6" height="12.5" rx="1" fill="#fff7ee"/></svg></span><div class="bname"><b>픽셀 트레이딩</b><small>PIXEL TRADING</small></div><span id="ver" class="ver">v194</span></div>
+    <div class="hbtns">
+      <button type="button" id="b-bell" class="ibtn" aria-label="알림 · 할 일"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#2a231e" stroke-width="2" stroke-linecap="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span id="bell-dot" class="badge hide"></span></button>
+      <button type="button" id="b-menu" class="ibtn" aria-label="메뉴"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#2a231e" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    </div>
+  </div>
   <nav class="tabs">
     <button data-tab="office" class="on">사무실</button>
     <button data-tab="trade">트레이딩</button>
@@ -23,24 +30,26 @@
     <button data-tab="record">기록</button>
     <button data-tab="settings" class="gear" aria-label="설정">⚙</button>
   </nav>
-  <div class="strip">
-    <span id="mode" class="chip">가상</span>
-    <span id="phase" class="chip">시간표</span>
-    <span id="aicost" class="chip dim">AI 0원</span>
-    <span id="hourchip" class="chip flatten hide"></span>
-    <span id="macrochip" class="chip flatten" hidden></span>
-    <span id="rochip" class="chip flatten" hidden>🪟 다른 창이 매매 중 · 이 창은 보기만</span>
-    <button type="button" id="b-sleep" class="chip sleepbtn" aria-label="절전 화면">🌙 절전</button>
-  </div>
 </header>
 
 <main>
   <!-- 사무실 -->
   <section id="tab-office" class="tab on">
+    <div id="coins" class="ctabs" role="tablist" aria-label="코인"></div>
+    <div class="frow">
+      <div class="card pcard" id="pcard"><div class="pc-h"><b id="pc-name">비트코인</b><span id="pc-sym" class="lbl">BTC/KRW</span></div><div class="pc-px"><span id="pc-px">—</span><small>원</small></div><div class="pc-ch"><span id="pc-chg" class="pchip">—</span><span class="lbl">24시간</span></div><div class="pc-hl"><div><span class="lbl">고가</span><b id="pc-hi">—</b></div><div><span class="lbl">저가</span><b id="pc-lo">—</b></div></div></div>
+      <div class="card ccard" id="ccard"><div class="cc-h"><b id="cc-title">빗썸 BTC/KRW</b><div class="seg2" id="cc-units"><button type="button" data-u="15">15분</button><button type="button" data-u="60" class="on">1시간</button><button type="button" data-u="day">1일</button></div></div><canvas id="cc-cv" aria-label="작은 차트"></canvas></div>
+    </div>
+    <div id="approval" class="px approval hide" role="dialog" aria-live="assertive"></div>
     <div class="officebox px">
+      <div class="ohead"><span class="live"></span><em>TRADING FLOOR</em><span class="dot">·</span><span id="oh-stage">대기 중</span></div>
+      <div class="elapsed" id="oh-el">대기</div>
       <canvas id="office"></canvas>
       <div id="overlay"></div>
     </div>
+    <div class="card stcard" id="stcard"><div class="st-l"><div class="st-h"><b id="st-coin">전체 코인</b><span id="st-mode" class="lbl">스캘핑</span></div><div id="st-big" class="st-big">대기 중</div><div id="st-sub" class="lbl st-sub">—</div></div><div class="st-r"><div class="kv"><span>경과</span><b id="st-el" class="big">0:00</b></div><div class="kv"><span>완료</span><b id="st-done">0/6</b></div><div class="prog"><i id="st-prog"></i></div></div></div>
+    <div class="card stepcard"><div id="steps" class="steps"></div></div>
+    <button type="button" class="card feed" id="feed" aria-label="AGENT CONSOLE 보기"><span class="av" id="fd-av">·</span><span class="fd-b"><span class="fd-h"><b id="fd-who">—</b><span id="fd-room" class="lbl"></span><span id="fd-t" class="lbl fd-t"></span></span><span id="fd-txt" class="fd-txt">아직 대화가 없습니다</span></span></button>
 
     <div id="stagebar" class="px stage">
       <b id="stage-name">대기 중</b>
@@ -52,8 +61,6 @@
 
     <div id="extra" class="px extra hide"></div>
 
-    <div id="approval" class="px approval hide" role="dialog" aria-live="assertive"></div>
-
     <div class="px verdict">
       <div id="v-side" class="side">대기</div>
       <div class="vbox"><span>진입</span><b id="v-entry">—</b></div>
@@ -61,9 +68,9 @@
       <div class="vbox green"><span>목표</span><b id="v-target">—</b></div>
     </div>
 
-    <div class="px console">
+    <div class="px console" id="console">
       <div class="chead">
-        <b>◆ AGENT CONSOLE ◆</b>
+        <b>🖥 AGENT CONSOLE</b>
         <div class="filters">
           <button data-f="all" class="on">전체</button><button data-f="agent">에이전트</button><button data-f="debate">토론</button>
         </div>
@@ -90,7 +97,7 @@
       <div id="ch-ind" class="chips"></div>
       <div class="chartbox"><div id="ch-chart"></div></div>
       <p id="ch-info" class="note chinfo"></p>
-      <p class="note">빨강 오름 · 파랑 내림 · 흰 선 EMA20 · <span style="color:#ffa64d">주황 선 MA50</span> · 아래 막대 거래대금. 보유 코인은 <b class="okc">목표</b>·<span style="color:var(--acc)">진입</span>·<span class="dn">손절</span> 점선, 대기 작전은 보라 점선(눌림·돌파 대기), 지난 매매는 ▲매수(가격)·▼매도(수익률), 회의는 ●(초록 = 매수 판정 · 회색 = 아님) 표시가 같이 보입니다. 표시를 누르면 차트 아래에 이유 한 줄이 나와요. <b>🗜 스퀴즈</b>: 아래 칸 막대 = 모멘텀(빨강 위로·파랑 아래로, 흐리면 힘 빠지는 중), 노란 배경 = 압축 중(곧 크게 움직일 수 있음). <b style="color:#5ad1ff">📦 박스</b>: 하늘색 계단선 = 앞 12봉 최고·최저(종가가 위 선을 거래대금과 함께 넘으면 돌파). <b>⚡ 신호</b>: 🗜 노란 점 = 압축 풀림, ⚡ 보라 점 = 박스 돌파 (시완이 점수 매길 때와 같은 계산, 마감된 봉만). 위 버튼으로 각각 켜고 끕니다. 마지막 봉은 5초마다 지금 가격으로 움직입니다. 캔들을 누르면 그 봉의 가격이 나옵니다. 15초마다 새로 받습니다. 옆으로 밀면 지난 봉, 두 손가락으로 확대, 누르고 있으면 십자선이 나옵니다. 화면이 이상하면 ↺ 맞춤을 누르세요. 차트: <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView Lightweight Charts™</a></p>
+      <p class="note">빨강 오름 · 파랑 내림 · <span style="color:#5d544c">진회색 선 EMA20</span> · <span style="color:#b8620e">주황 선 MA50</span> · 아래 막대 거래대금. 보유 코인은 <b class="okc">목표</b>·<span style="color:var(--acc)">진입</span>·<span class="dn">손절</span> 점선, 대기 작전은 보라 점선(눌림·돌파 대기), 지난 매매는 ▲매수(가격)·▼매도(수익률), 회의는 ●(초록 = 매수 판정 · 회색 = 아님) 표시가 같이 보입니다. 표시를 누르면 차트 아래에 이유 한 줄이 나와요. <b>🗜 스퀴즈</b>: 아래 칸 막대 = 모멘텀(빨강 위로·파랑 아래로, 흐리면 힘 빠지는 중), 노란 배경 = 압축 중(곧 크게 움직일 수 있음). <b style="color:#5ad1ff">📦 박스</b>: 하늘색 계단선 = 앞 12봉 최고·최저(종가가 위 선을 거래대금과 함께 넘으면 돌파). <b>⚡ 신호</b>: 🗜 노란 점 = 압축 풀림, ⚡ 보라 점 = 박스 돌파 (시완이 점수 매길 때와 같은 계산, 마감된 봉만). 위 버튼으로 각각 켜고 끕니다. 마지막 봉은 5초마다 지금 가격으로 움직입니다. 캔들을 누르면 그 봉의 가격이 나옵니다. 15초마다 새로 받습니다. 옆으로 밀면 지난 봉, 두 손가락으로 확대, 누르고 있으면 십자선이 나옵니다. 화면이 이상하면 ↺ 맞춤을 누르세요. 차트: <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView Lightweight Charts™</a></p>
     </div>
   </section>
 
@@ -301,6 +308,21 @@
   </section>
 </main>
 
+<div id="menusheet" class="sheet hide" role="dialog" aria-modal="true" aria-label="메뉴"><div class="card menu-card">
+  <header><b>메뉴</b><button type="button" data-x aria-label="닫기">✕</button></header>
+  <div class="mgo"><button type="button" data-go="office">🏢 사무실</button><button type="button" data-go="trade">💹 트레이딩</button><button type="button" data-go="chart">📈 차트</button><button type="button" data-go="record">📋 기록</button><button type="button" data-go="settings">⚙ 설정</button></div>
+  <h4>지금 상태</h4>
+  <div class="strip">
+    <span id="mode" class="chip">가상</span>
+    <span id="phase" class="chip">시간표</span>
+    <span id="aicost" class="chip dim">AI 0원</span>
+    <span id="hourchip" class="chip flatten hide"></span>
+    <span id="macrochip" class="chip flatten" hidden></span>
+    <span id="rochip" class="chip flatten" hidden>🪟 다른 창이 매매 중 · 이 창은 보기만</span>
+    <button type="button" id="b-sleep" class="chip sleepbtn" aria-label="절전 화면">🌙 절전</button>
+  </div>
+  <p class="note">칩을 누르면 자세히 · 🌙 절전은 화면만 끔 (근무는 계속)</p>
+</div></div>
 <div id="sleep" class="hide" role="dialog" aria-label="절전 화면"><div id="sleep-box"></div></div>
 <div id="autosheet" class="sheet hide" role="dialog" aria-modal="true" aria-labelledby="auto-h"><div class="card auto-card" id="auto-card"></div></div>
 <div id="sheet" class="sheet hide" role="dialog" aria-modal="true" aria-labelledby="sheet-name"><div class="card" id="sheet-card"></div></div>

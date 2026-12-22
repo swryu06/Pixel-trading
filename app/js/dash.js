@@ -227,7 +227,7 @@ const barOf = (t, unit) => { const s = Math.floor((t + KST) / 1000); return s - 
 const fmtP = v => (v >= 1000 ? Math.round(v).toLocaleString('ko-KR') : v >= 10 ? (+v).toFixed(2) : v >= 1 ? (+v).toFixed(3) : String(+(+v).toPrecision(4)));
 const VERD = { BUY: '매수', HOLD: '관망', AVOID: '회피', UP: '오름', DOWN: '내림', FLAT: '보합' };
 export function chartEvents({ trades = [], preds = [], held = [], market, unit = 5, from = 0, to = Infinity, colors = {} } = {}) {
-  const C = { up: '#ff5a6e', dn: '#5c9bff', buy: '#ffd23f', meet: '#a9aec8', meetBuy: '#5ee07a', ...colors };
+  const C = { up: '#ff5a6e', dn: '#5c9bff', buy: '#d99a00', meet: '#a9aec8', meetBuy: '#5ee07a', ...colors };
   const out = [], inR = s => s >= from && s <= to;
   // 회의 ●: TEAM 줄 · 같은 회의의 도현(ZEN)·승우(ACE) 판정을 같이
   const mine = preds.filter(p => p?.market === market && Number.isFinite(ms(p.at)));

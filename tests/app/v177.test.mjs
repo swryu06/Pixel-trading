@@ -86,7 +86,7 @@ test('⚙ v177: main.js 연결 · 서비스 워커 · README', () => {
   // 자동 매수 상태 줄은 ⚡ 스캘핑 자동 매수도 셈
   assert.match(main, /scalp: !!engine\.scalpAuto/);
   const sw = read('app/sw.js');
-  assert.match(sw, /^const V = 'pt-v193';$/m); assert.match(sw, /'js\/settingsui\.js'/);
+  assert.match(sw, /^const V = 'pt-v194';$/m); assert.match(sw, /'js\/settingsui\.js'/);
   const rd = read('app/README.md');
   assert.match(rd, /## ⚙ v177 설정 화면 정리/); assert.match(rd, /서비스 워커 `pt-v177`/);
   // 칸 이름은 그대로 (index.html 설정 칸 수 그대로)
@@ -103,5 +103,5 @@ test('⚙ v177 검사: 거래 방식 · 맡길 돈은 바뀜 수에 안 셈 · �
   const src = read('app/js/settingsui.js');
   assert.match(src, /val\('mode'\) === 'live' \? \['bithumbKey', 'bithumbSecret', 'relayIP'\]/, '빗썸 키·서버는 실전일 때만 🔑 자동 열기');
   assert.match(src, /enterkeyhint="search"/);
-  assert.match(src, /bar\.style\.bottom = h \+ 'px'/);
+  assert.match(src, /bar\.style\.bottom = Math\.max\(h, /);
 });

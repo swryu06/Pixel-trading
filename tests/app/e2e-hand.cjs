@@ -45,6 +45,8 @@ function claudeReply(body) {
 }
 
 const privateHits = [];
+// 🎨 v194 사무실 탭은 탭 알약 줄 대신 코인 알약 → 탭 줄이 안 보이면 ☰ 메뉴로 이동
+const goTab = async (page, n) => { if (await page.isVisible(`nav.tabs [data-tab=${n}]`)) return page.click(`nav.tabs [data-tab=${n}]`); await page.click('#b-menu'); await page.click(`#menusheet [data-go=${n}]`); };
 (async () => {
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: Number(process.env.DSF || 1) });
@@ -96,7 +98,7 @@ const privateHits = [];
   await page.evaluate(() => { const e = window.__engine; const p = e.st.positions[0]; e.askSell(p, 'stop', p.stop * 0.999); });
   await page.waitForTimeout(400);
   await page.screenshot({ path: O + '/h2a-alert.png' });
-  await page.click('[data-tab=trade]'); await page.waitForTimeout(300);
+  await goTab(page, 'trade'); await page.waitForTimeout(300);
   await page.screenshot({ path: O + '/h2-sellnow.png' });
   await page.fill('[data-soldpx]', String(Math.round(pos.stop)));
   await page.click('[data-sold]');

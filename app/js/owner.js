@@ -81,7 +81,7 @@ export const foldOpen = (fold, key) => (fold?._all ? true : fold?.[key] === 1);
 
 export function setupOwner({ engine, $ = s => document.querySelector(s), showTab = () => {}, showCard = () => {}, openRecap = () => {}, doc = globalThis.document } = {}) {
   if (!doc?.querySelector) return { tick() {} };
-  const strip = doc.querySelector('header .strip');
+  const strip = doc.querySelector('.strip'); // 🎨 v194 칩 줄은 ☰ 메뉴 창 안
   const mk = (tag, attrs = {}, html = '') => { const el = doc.createElement(tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); el.innerHTML = html; return el; };
   // 🔔 · 🔌 칩
   const bell = mk('button', { type: 'button', id: 'bell', class: 'chip bell hide', 'aria-label': '대표님 할 일' });

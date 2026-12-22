@@ -61,13 +61,13 @@ export function tradeMarks(trades, market, unit, fromSec, toSec, up = '#5ee07a',
   for (const p of held || []) {
     if (p?.market !== market || !p.openedAt) continue;
     const bs = barSec(p.openedAt, unit);
-    if (bs >= fromSec && bs <= toSec) out.push({ time: bs, position: 'belowBar', color: '#ffd23f', shape: 'arrowUp', text: '매수 (보유 중)' });
+    if (bs >= fromSec && bs <= toSec) out.push({ time: bs, position: 'belowBar', color: '#d99a00', shape: 'arrowUp', text: '매수 (보유 중)' });
   }
   for (const t of trades || []) {
     if (t.market !== market || !t.at) continue;
     const end = Date.parse(t.at), start = end - (t.holdMin || 0) * 60e3;
     const bs = barSec(start, unit), be = barSec(end, unit);
-    if (bs >= fromSec && bs <= toSec) out.push({ time: bs, position: 'belowBar', color: '#ffd23f', shape: 'arrowUp', text: '매수' });
+    if (bs >= fromSec && bs <= toSec) out.push({ time: bs, position: 'belowBar', color: '#d99a00', shape: 'arrowUp', text: '매수' });
     if (be >= fromSec && be <= toSec) out.push({ time: be, position: 'aboveBar', color: (t.pnl ?? 0) >= 0 ? up : dn, shape: 'arrowDown', text: `${(t.pct ?? 0) >= 0 ? '+' : ''}${t.pct ?? 0}%` });
   }
   return out.sort((a, b) => a.time - b.time);
@@ -89,7 +89,7 @@ export function indicatorData(cs, up = '#ff5a5a', dn = '#4a8cff') {
   boxLines(cs).forEach((b, i) => { if (b) { hi.push({ time: T(cs[i]), value: b.hi }); lo.push({ time: T(cs[i]), value: b.lo }); } });
   // 신호는 마감된 봉만 (진행 중인 마지막 봉 빼고)
   const sig = signalBars(cs.slice(0, -1)).map(({ i, kind }) => kind === 'sq'
-    ? { time: T(cs[i]), position: 'belowBar', color: '#ffd23f', shape: 'circle', size: 0.6, text: '🗜' }
+    ? { time: T(cs[i]), position: 'belowBar', color: '#d99a00', shape: 'circle', size: 0.6, text: '🗜' }
     : { time: T(cs[i]), position: 'aboveBar', color: '#c08cff', shape: 'circle', size: 0.6, text: '⚡' });
   return { sq, zone, hi, lo, sig, ss };
 }
@@ -110,14 +110,14 @@ export class ChartView {
     const mute = css('--mute') || '#8a90c0';
     this.chart = L.createChart(this.el, {
       autoSize: true,
-      layout: { background: { type: L.ColorType.Solid, color: css('--panel2') || '#1b2048' }, textColor: mute, fontFamily: 'Galmuri11, monospace', fontSize: 11, attributionLogo: true },
-      grid: { vertLines: { color: '#262c5a' }, horzLines: { color: '#262c5a' } },
+      layout: { background: { type: L.ColorType.Solid, color: '#fffdf9' }, textColor: mute, fontFamily: "-apple-system, 'Apple SD Gothic Neo', 'Pretendard', sans-serif", fontSize: 11, attributionLogo: true },
+      grid: { vertLines: { color: '#f3ede4' }, horzLines: { color: '#f3ede4' } },
       crosshair: { mode: L.CrosshairMode.Normal },
-      rightPriceScale: { borderColor: '#3a4180', scaleMargins: { top: 0.08, bottom: 0.24 } },
-      timeScale: { borderColor: '#3a4180', timeVisible: true, secondsVisible: false, rightOffset: 4 },
+      rightPriceScale: { borderColor: '#e6dccf', scaleMargins: { top: 0.08, bottom: 0.24 } },
+      timeScale: { borderColor: '#e6dccf', timeVisible: true, secondsVisible: false, rightOffset: 4 },
       localization: { locale: 'ko-KR', priceFormatter: fmtPx },
     });
-    const up = css('--up') || '#ff5a5a', dn = css('--dn') || '#4a8cff';
+    const up = css('--cup') || css('--up') || '#e5484d', dn = css('--cdn') || css('--dn') || '#3b82f6'; // 🎨 v194 밝은 차트 · 한국식 오름 빨강 · 내림 파랑
     this.up = up; this.dn = dn;
     // 한국식: 오르면 빨강, 내리면 파랑
     this.marks = []; // 진입·손절·목표 가격도 세로 범위에 넣어서 항상 보이게
@@ -129,13 +129,13 @@ export class ChartView {
       } });
     this.vol = this.chart.addSeries(L.HistogramSeries, { priceScaleId: 'vol', priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false });
     this.chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
-    this.e20 = this.chart.addSeries(L.LineSeries, { color: '#f3ead2aa', lineWidth: 1, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
-    this.m50 = this.chart.addSeries(L.LineSeries, { color: '#ffa64dcc', lineWidth: 1, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
+    this.e20 = this.chart.addSeries(L.LineSeries, { color: '#5d544c99', lineWidth: 1, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
+    this.m50 = this.chart.addSeries(L.LineSeries, { color: '#e08a1ecc', lineWidth: 1, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
     this.markers = L.createSeriesMarkers ? L.createSeriesMarkers(this.candles, []) : null;
     // 📦 박스 채널 (앞 12봉 최고가·최저가, 계단선)
     const box = { lineWidth: 1, lineType: L.LineType.WithSteps, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false };
-    this.bHi = this.chart.addSeries(L.LineSeries, { ...box, color: '#5ad1ffcc' });
-    this.bLo = this.chart.addSeries(L.LineSeries, { ...box, color: '#5ad1ff66', lineStyle: L.LineStyle.Dashed });
+    this.bHi = this.chart.addSeries(L.LineSeries, { ...box, color: '#0e8fb0cc' });
+    this.bLo = this.chart.addSeries(L.LineSeries, { ...box, color: '#0e8fb066', lineStyle: L.LineStyle.Dashed });
     // 📍 v174: 표시(●▲▼)를 누르면 그 봉의 이유 한 줄 (차트 아래)
     if (!this.whyEl && this.info?.after && globalThis.document) { this.whyEl = document.createElement('div'); this.whyEl.className = 'chwhy hide'; this.whyEl.id = 'ch-why'; this.info.after(this.whyEl); }
     this.chart.subscribeClick?.(p => this.showWhy(p?.time, p?.point?.x)); // 손가락 폭(±16px) 안 가장 가까운 표시

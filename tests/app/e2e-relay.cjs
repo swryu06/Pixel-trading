@@ -37,6 +37,8 @@ const soc = http.createServer((q, r) => {
 const KEY = 'feedbeefcafe0123456789ab';
 const caddy = spawn(process.env.CADDY || 'caddy', ['run', '--config', path.join(ROOT, 'relay/Caddyfile')], { env: { ...process.env, SITE: 'http://localhost:9920', RELAY_KEY: KEY, APP_ORIGIN: 'http://localhost:8124', UP_API: 'http://127.0.0.1:9923', UP_MGR: 'http://127.0.0.1:9923', UPSTREAM: 'http://127.0.0.1:9921', NEWS_BM: 'http://127.0.0.1:9922', NEWS_TP: 'http://127.0.0.1:9929', NEWS_DT: 'http://127.0.0.1:9922', NEWS_YNA: 'http://127.0.0.1:9922', SOC_BIZ: 'http://127.0.0.1:9923', SOC_ST: 'http://127.0.0.1:9923', SOC_BSKY: 'http://127.0.0.1:9923' }, stdio: 'ignore' });
 
+// 🎨 v194 사무실 탭은 탭 알약 줄 대신 코인 알약 → 탭 줄이 안 보이면 ☰ 메뉴로 이동
+const goTab = async (page, n) => { if (await page.isVisible(`nav.tabs [data-tab=${n}]`)) return page.click(`nav.tabs [data-tab=${n}]`); await page.click('#b-menu'); await page.click(`#menusheet [data-go=${n}]`); };
 (async () => {
   await new Promise(r => setTimeout(r, 1500));
   const browser = await chromium.launch();
@@ -52,7 +54,7 @@ const caddy = spawn(process.env.CADDY || 'caddy', ['run', '--config', path.join(
   });
   await page.addInitScript(k => { if (sessionStorage.getItem('s')) return; sessionStorage.setItem('s', 1); localStorage.clear(); localStorage.setItem('pt.settings', JSON.stringify({ relayKey: k, bithumbKey: 'ak', bithumbSecret: 'sk' })); }, KEY);
   await page.goto('http://localhost:8124/Pixel-trading/app/');
-  await page.click('[data-tab=settings]'); await page.waitForTimeout(800);
+  await goTab(page, 'settings'); await page.waitForTimeout(800);
   await page.click('#sg-conn > summary'); await page.waitForTimeout(100); // 📁 v181: 묶음은 처음에 전부 접힘 → 🔑 연결 묶음 펼침
   const pw = await page.inputValue('[name=relayKey]');
   await page.click('#relay-copy'); await page.waitForTimeout(300);

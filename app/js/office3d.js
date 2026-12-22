@@ -101,7 +101,7 @@ const MEET_C = [180, 92], SELL_C = [256, 419];
 // 방·팀 이름 (바닥 위치)
 export const ZONES = [['퀀트·서버실', 80, 133], ['회의실', 232, 133], ['대표실', 340, 133], ['분석팀', 212, 292], ['리서치팀', 336, 292], ['트레이딩팀', 150, 386], ['리스크팀', 334, 448]]; // 방 앞쪽 모서리 (이름표와 덜 겹침)
 const BOARD = [136, 36];
-export const ELEV = 1.45; // 카메라 높이 (1 = 표준 아이소 · 클수록 위에서 봄 → 세로로 덜 겹침) // 회의실 화이트보드 (누르면 시완 예측 차트)
+export const ELEV = 1.0; // 카메라 높이 (1 = 표준 아이소 · 🎨 v194 승인 시안과 같음)
 
 // ── 작은 도구
 const C = { wall: '#f1e9dc', wallCap: '#4a3a2f', slab: '#946c4b', slabDark: '#c9a77f', desk: '#f7f5f0', deskLeg: '#e7e2da', mon: '#26292d', chair: '#3d3f44', frame: '#34302c', skin: '#f6d6bd', pants: '#3a3d48', shoe: '#2a2a2e' };
@@ -428,117 +428,200 @@ export function disposeTree(root, shared) {
 }
 const isShared = m => { for (const v of matCache.values()) if (v === m) return true; return false; };
 
-// ── 장면 만들기 → { scene, screens{k:[mat]}, leds[], tv, ticker, win[], hands, board }
-function buildRoom(zo) {
+// ── 🏢 v194 승인 시안 배치 (월드 좌표 · 바닥 22×16): 사람 자리·회의 자리는 여기서 정하고, office.js 는 상태(자리·회의·일·말)만 줌
+export const FX3 = 11, FZ3 = 8, WH3 = 3.1;
+const DIRV = { '+x': [1, 0], '-x': [-1, 0], '+z': [0, 1], '-z': [0, -1] };
+const ROT = { '-z': 0, '+x': -Math.PI / 2, '+z': Math.PI, '-x': Math.PI / 2 };
+// 책상 [x, z, 사람이 보는 쪽, 책상 모양] → 사람은 책상에서 0.78 떨어진 의자 (책상을 봄)
+export const SEAT3 = {
+  SIM: [-9.0, -2.6, '+x', { mons: 2 }], NOVA: [-5.6, -2.6, '+x'], TARO: [-9.0, 0.6, '+x'], DIANA: [-5.6, 0.6, '+x', { mons: 2 }],
+  VIBE: [-9.0, 3.8, '+x'], LEVI: [-5.6, 3.8, '+x'], TAPE: [-7.3, 6.7, '+x', { mons: 2 }],
+  INSP: [0.9, -5.4, '+z'], ZEN: [3.1, -5.4, '+z'],
+  BLITZ: [0.6, 3.0, '+z', { mons: 3, w: 1.9 }], WATCH: [2.9, 3.0, '+z', { mons: 2, w: 1.7 }],
+  AGGR: [7.1, -0.5, '+z'], NEUT: [9.4, -0.5, '+z'], CONS: [8.3, 2.0, '+z', { mons: 2 }],
+  ACE: [8.9, -6.4, '+z', { wood: true, w: 2.0, d: 0.95 }], CHIEF: [7.2, -3.95, '+x', { w: 1.3 }],
+};
+// 토론방 (강혁·동헌은 늘 여기 · 작은 탁자를 마주 봄)
+const DEB_T = [-3.1, -6.1], SELL_T = [6.4, 2.6];
+const DEB = { BULL: [-4.25, -6.1], BEAR: [-1.95, -6.1] };
+// 회의 자리: 토론 → 토론방 탁자 · 매도 회의 → 리스크팀 방 원탁
+export const MEET3 = { BULL: DEB.BULL, BEAR: DEB.BEAR, ZEN: [-3.1, -7.0], INSP: [-3.1, -5.2] };
+export const SELL3 = { WATCH: [6.4, 1.82], AGGR: [5.62, 2.6], CONS: [7.18, 2.6], NEUT: [6.4, 3.38] };
+// 회의 가는 길 (책상·유리벽을 돌아감 · 돌아올 땐 거꾸로)
+const ROUTE3 = {
+  meet: { INSP: [[-0.25, -6.18], [-0.25, -3.9], [-1.65, -3.9], [-1.65, -5.0]], ZEN: [[2.0, -6.18], [2.0, -3.9], [-1.65, -3.9], [-1.65, -4.9], [-2.4, -4.9], [-2.4, -7.0]] },
+  sell: { WATCH: [[2.9, 1.2], [4.8, 1.2], [4.8, -0.75], [5.9, -0.75], [5.9, 1.82]], AGGR: [[5.9, -1.28], [5.9, 2.6]], NEUT: [[8.25, -1.28], [8.25, 0.75], [5.9, 0.75], [5.9, 3.38]], CONS: [[7.2, 1.22], [7.2, 2.6]] },
+};
+const face = (x, z, [cx, cz]) => Math.atan2(cx - x, cz - z);
+export function seatSpot(k) {
+  if (DEB[k]) { const [x, z] = DEB[k]; return { x, z, yaw: face(x, z, DEB_T), desk: false }; }
+  const s = SEAT3[k]; if (!s) return null;
+  const [dx, dz] = DIRV[s[2]];
+  return { x: s[0] - dx * 0.78, z: s[1] - dz * 0.78, yaw: Math.atan2(dx, dz), desk: true };
+}
+// 사람이 있어야 할 곳 (자리 · 회의 · 매도 회의) — 상태만 보고 정함 (같은 입력이면 같은 답)
+export function spotOf(k, p) {
+  if (p?.atSell && SELL3[k]) { const [x, z] = SELL3[k]; return { key: 'sell', x, z, yaw: face(x, z, SELL_T), desk: false }; }
+  if (p?.atMeet && MEET3[k]) { const [x, z] = MEET3[k]; return { key: 'meet', x, z, yaw: face(x, z, DEB_T), desk: false }; }
+  const s = seatSpot(k);
+  if (s) return { key: 'seat', ...s };
+  const x = ((p?.x ?? 180) / W - 0.5) * 20, z = (((p?.y ?? 242) - 24) / (H - 24) - 0.5) * 14; // 모르는 직원: 바닥 안쪽 비율로
+  return { key: 'seat', x, z, yaw: 0, desk: false };
+}
+// 걷는 길: 회의 길(있으면) · 아니면 ㄱ자 두 토막
+export function route3(k, from, fromKey, to) {
+  const way = to.key !== 'seat' ? ROUTE3[to.key]?.[k] : fromKey !== 'seat' ? ROUTE3[fromKey]?.[k]?.slice().reverse() : null;
+  const pts = way ? way.map(([x, z]) => ({ x, z })) : Math.abs(to.x - from.x) > 0.05 && Math.abs(to.z - from.z) > 0.05 ? [{ x: to.x, z: from.z }] : [];
+  return [...pts, { x: to.x, z: to.z }];
+}
+
+// ── 가구 (시안)
+function chair3(color = C.chair) {
+  const g = new T.Group(); // 앉는 사람은 -z 를 봄 (등받이 +z)
+  g.add(at(rbox(0.62, 0.1, 0.58, 0.04, color), 0, 0.46, 0));
+  g.add(at(rbox(0.6, 0.62, 0.09, 0.04, color), 0, 0.82, 0.3));
+  g.add(at(cyl(0.04, 0.04, 0.38, '#2a2b2e', 8), 0, 0.24, 0));
+  g.add(at(cyl(0.28, 0.3, 0.04, '#2a2b2e'), 0, 0.04, 0));
+  return g;
+}
+// 책상: 사람은 +z (앉아서 -z 를 봄) · 모니터는 -z 쪽 · 화면 재료(빛남)는 따로 돌려줌
+function desk3({ w = 1.6, d = 0.85, mons = 1, seed = 1, wood = false } = {}) {
+  const g = new T.Group(), screens = [];
+  g.add(at(rbox(w, 0.07, d, 0.03, wood ? '#7a5a42' : C.desk), 0, 0.76, 0));
+  const leg = wood ? '#5f4534' : C.deskLeg;
+  g.add(at(rbox(0.06, 0.74, d - 0.06, 0.02, leg), -w / 2 + 0.07, 0.37, 0));
+  g.add(at(rbox(0.06, 0.74, d - 0.06, 0.02, leg), w / 2 - 0.07, 0.37, 0));
+  g.add(at(rbox(w - 0.2, 0.36, 0.04, 0.015, leg), 0, 0.52, -d / 2 + 0.08));
+  const mw = mons > 2 ? 0.56 : 0.78;
+  for (let i = 0; i < mons; i++) {
+    const m = new T.Group();
+    m.add(at(rbox(mw, 0.48, 0.05, 0.02, C.mon), 0, 1.14, 0));
+    const sm = screenMat(i % 2 ? 'code' : 'chart', seed + i), scr = mesh(new T.PlaneGeometry(mw - 0.06, 0.42), sm, false, false);
+    at(scr, 0, 1.14, 0.027); scr.userData.dyn = true; m.add(scr); screens.push(sm);
+    m.add(at(rbox(0.06, 0.28, 0.05, 0.02, C.mon), 0, 0.9, -0.03));
+    m.add(at(rbox(0.3, 0.025, 0.2, 0.01, C.mon), 0, 0.78, 0));
+    m.position.set(mons === 1 ? 0 : (i - (mons - 1) / 2) * (mons > 2 ? 0.55 : 0.8), 0, -d / 2 + 0.22);
+    if (mons > 2) m.rotation.y = -(i - 1) * 0.35;
+    g.add(m);
+  }
+  g.add(at(rbox(0.46, 0.025, 0.15, 0.01, '#e3ded6'), 0, 0.81, 0.12));
+  g.add(at(cyl(0.05, 0.045, 0.1, ['#c8643f', '#f2efe9', '#5b7f6a'][seed % 3], 10), w / 2 - 0.22, 0.85, 0.12));
+  return { g, screens };
+}
+function glassBox(g0, x0, z0, x1, z1, h, sides, gm, door = null) {
+  const seg = (ax, bx, az, bz, side) => {
+    if (door && door.side === side) {
+      const L = Math.hypot(bx - ax, bz - az), a = door.at, b = door.at + door.w, lp = t => [ax + (bx - ax) * t / L, az + (bz - az) * t / L];
+      const [p1x, p1z] = lp(a), [p2x, p2z] = lp(b);
+      if (a > 0.05) g0.add(glassWall(ax, az, p1x, p1z, h, gm));
+      if (b < L - 0.05) g0.add(glassWall(p2x, p2z, bx, bz, h, gm));
+    } else g0.add(glassWall(ax, az, bx, bz, h, gm));
+  };
+  if (sides.includes('N')) seg(x0, x1, z0, z0, 'N');
+  if (sides.includes('S')) seg(x0, x1, z1, z1, 'S');
+  if (sides.includes('W')) seg(x0, x0, z0, z1, 'W');
+  if (sides.includes('E')) seg(x1, x1, z0, z1, 'E');
+}
+function stool(g, x, z) { g.add(at(cyl(0.2, 0.2, 0.08, '#2f2f2f', 16), x, 0.48, z)); g.add(at(cyl(0.03, 0.03, 0.46, '#2f2f2f', 8), x, 0.23, z)); }
+function roundTable(g, x, z, r = 0.75) { g.add(at(cyl(r, r, 0.06, '#fbf9f5', 28), x, 0.74, z)); g.add(at(cyl(0.06, 0.06, 0.7, '#2f2f2f', 10), x, 0.37, z)); g.add(at(cyl(0.35, 0.35, 0.03, '#2f2f2f', 18), x, 0.02, z)); }
+const rugM = (col, bor) => new T.MeshStandardMaterial({ map: rugTex(col, bor), roughness: 0.95 });
+
+// ── 장면 만들기 → { scene, stat, dyn, win[], leds[], hands, tick, tv }
+function buildRoom() {
   const scene = new T.Group(), stat = new T.Group(), dyn = new T.Group(); scene.add(stat, dyn);
-  const w = (x, y) => toWorld(x, y), put = (o, x, y, ry = 0, g = stat) => { const [X, Z] = w(x, y); o.position.x = X; o.position.z = Z; o.rotation.y = ry; g.add(o); return o; };
+  const FX = FX3, FZ = FZ3, WH = WH3;
   // 판 + 바닥
-  stat.add(at(rbox(FX * 2 + 0.7, 0.9, FZ * 2 + 0.7, 0.12, M(C.slab, { r: 0.85 })), 0, -0.45, 0));
-  stat.add(at(rbox(FX * 2 + 0.75, 0.08, FZ * 2 + 0.75, 0.03, M(C.slabDark, { r: 0.7 })), 0, -0.03, 0));
-  const ft = floorTex(); ft.wrapS = ft.wrapT = T.RepeatWrapping; ft.repeat.set(1, 1.2); ft.anisotropy = 4;
+  stat.add(at(rbox(FX * 2 + 0.7, 0.9, FZ * 2 + 0.7, 0.12, M('#9c8063', { r: 0.85 })), 0, -0.45, 0));
+  stat.add(at(rbox(FX * 2 + 0.75, 0.08, FZ * 2 + 0.75, 0.03, M('#5c4535', { r: 0.7 })), 0, -0.03, 0));
+  const ft = floorTex(); ft.wrapS = ft.wrapT = T.RepeatWrapping; ft.repeat.set(1.4, 1.02); ft.anisotropy = 4;
   const floor = mesh(new T.PlaneGeometry(FX * 2, FZ * 2), new T.MeshStandardMaterial({ map: ft, roughness: 0.78 }), false, true);
   floor.rotation.x = -Math.PI / 2; floor.position.y = 0.012; stat.add(floor);
-  // 방·팀 바닥 (깔개)
-  const rug = (x0, y0, x1, y1, col, bor) => { const [a, b] = w(x0, y0), [c, d] = w(x1, y1); const m = mesh(new T.BoxGeometry(c - a, 0.02, d - b), new T.MeshStandardMaterial({ map: rugTex(col, bor), roughness: 0.95 }), false, true); m.position.set((a + c) / 2, 0.025, (b + d) / 2); stat.add(m); };
-  rug(4, 28, 100, 138, '#c9c8c0', '#b3b2aa');        // 서버실
-  rug(112, 58, 248, 126, '#b9876a', '#9e6c52');      // 회의실
-  rug(262, 66, 352, 128, '#5f7a5c', '#4b6449');      // 대표실
-  rug(10, 166, 232, 304, '#d9d3c6', '#c8bfae');      // 분석팀
-  rug(258, 166, 356, 304, '#e3cdb8', '#cfb59c');     // 리서치팀
-  rug(190, 318, 356, 456, '#6f8576', '#5f7466');     // 리스크팀
-  rug(10, 392, 170, 452, '#d8c3a5', '#c2a985');      // 휴게
   // 벽 (왼쪽 · 뒤)
-  const WH = 2.7, WT = 0.3, wallM = M(C.wall, { r: 0.9 }), capM = M(C.wallCap, { r: 0.6 });
+  const WT = 0.35, wallM = M(C.wall, { r: 0.9 }), capM = M(C.wallCap, { r: 0.6 });
   stat.add(at(rbox(WT, WH, FZ * 2 + WT, 0.02, wallM), -FX - WT / 2, WH / 2, -WT / 2));
   stat.add(at(rbox(FX * 2 + WT, WH, WT, 0.02, wallM), -WT / 2, WH / 2, -FZ - WT / 2));
   stat.add(at(mesh(new T.BoxGeometry(WT + 0.04, 0.1, FZ * 2 + WT + 0.04), capM), -FX - WT / 2, WH + 0.05, -WT / 2));
   stat.add(at(mesh(new T.BoxGeometry(FX * 2 + WT + 0.04, 0.1, WT + 0.04), capM), -WT / 2, WH + 0.05, -FZ - WT / 2));
   stat.add(at(mesh(new T.BoxGeometry(0.05, 0.14, FZ * 2), '#d9cdbb'), -FX + 0.02, 0.07, 0));
   stat.add(at(mesh(new T.BoxGeometry(FX * 2, 0.14, 0.05), '#d9cdbb'), 0, 0.07, -FZ + 0.02));
-  // 왼쪽 벽 창문 (하늘 색은 시간대) · 간판
-  const win = [];
-  for (const y of [196, 262]) {
-    const [, Z] = w(0, y);
-    const wm = new T.MeshStandardMaterial({ color: '#dfe9ee', emissive: '#eef5f8', emissiveIntensity: 0.55, roughness: 0.1 });
-    const pane = mesh(new T.PlaneGeometry(1.7, 1.7), wm, false, false); pane.rotation.y = Math.PI / 2; at(pane, -FX + 0.02, 1.5, Z); pane.userData.dyn = true; dyn.add(pane); win.push(wm);
-    const fm = M('#2f2c29');
-    stat.add(at(mesh(new T.BoxGeometry(0.08, 1.8, 0.07), fm), -FX + 0.05, 1.5, Z - 0.88));
-    stat.add(at(mesh(new T.BoxGeometry(0.08, 1.8, 0.07), fm), -FX + 0.05, 1.5, Z + 0.88));
-    stat.add(at(mesh(new T.BoxGeometry(0.08, 0.07, 1.8), fm), -FX + 0.05, 2.4, Z));
-    stat.add(at(mesh(new T.BoxGeometry(0.12, 0.07, 1.8), fm), -FX + 0.06, 0.62, Z));
-    stat.add(at(mesh(new T.BoxGeometry(0.06, 1.7, 0.04), fm), -FX + 0.05, 1.5, Z));
-  }
-  { const [, Z] = w(0, 352); const b = mesh(new T.PlaneGeometry(1.6, 1.9), new T.MeshStandardMaterial({ map: brandTex(), roughness: 0.7 }), false, false); b.rotation.y = Math.PI / 2; at(b, -FX + 0.04, 1.45, Z); stat.add(b); }
-  // 위쪽 방 유리벽 (문: 서버실 36~64 · 회의실 144~172 · 대표실 284~312)
-  const gm = glassMat(); gm.transparent = true; gm.opacity = 0.32; gm.depthWrite = false; gm.side = T.DoubleSide;
-  const gw = (x0, y0, x1, y1, h = 2.3) => { const [a, b] = w(x0, y0), [c, d] = w(x1, y1); stat.add(glassWall(a, b, c, d, h, gm)); };
-  gw(102, 24, 102, 140); gw(252, 24, 252, 140);
-  gw(0, 140, 36, 140); gw(64, 140, 144, 140); gw(172, 140, 284, 140); gw(312, 140, 360, 140);
-  // 낮은 칸막이 (허리 높이): 분석팀 | 리서치팀 · 트레이딩 | 리스크
-  gw(250, 178, 250, 296, 1.0); gw(182, 318, 182, 452, 1.0);
-  // 퀀트·서버실: 서버 5대 (불빛은 움직임)
-  const leds = [], lt = ledTex(); lt.wrapT = T.RepeatWrapping; lt.magFilter = T.NearestFilter;
-  for (let i = 0; i < 5; i++) {
-    const x = 15 + i * 18, [X, Z] = w(x, 34);
-    stat.add(at(rbox(0.78, 2.0, 0.8, 0.04, '#1d2029'), X, 1.0, Z));
-    const lm = new T.MeshBasicMaterial({ map: lt.clone(), toneMapped: false }); lm.map.needsUpdate = true; lm.map.offset.y = i * 0.17;
-    const p = mesh(new T.PlaneGeometry(0.6, 1.7), lm, false, false); p.userData.dyn = true; at(p, X, 1.0, Z + 0.41); dyn.add(p); leds.push(lm);
-  }
-  // 시계 (뒤 벽 · 진짜 한국 시간)
-  const hands = [];
-  { const [X] = w(52, 0); const clk = new T.Group(); at(clk, X, 2.35, -FZ + 0.03); stat.add(clk);
-    clk.add(at(cyl(0.26, 0.26, 0.04, '#34302c', 24), 0, 0, 0).rotateX(Math.PI / 2)); clk.add(at(cyl(0.22, 0.22, 0.045, '#fffdf2', 24), 0, 0, 0.005).rotateX(Math.PI / 2));
-    for (const [len, wd] of [[0.13, 0.025], [0.19, 0.016]]) { const hg = new T.Group(); hg.position.z = 0.04; const hm = mesh(new T.BoxGeometry(wd, len, 0.01), '#23202a', false); hm.position.y = len / 2; hm.userData.dyn = true; hg.add(hm); hg.userData.dyn = true; clk.add(hg); hands.push(hg); }
-  }
-  // 회의실: 화이트보드 · 테이블 · 의자 · TV (차트 + 흐르는 시세)
-  const board = new T.Group();
-  board.add(at(rbox(1.9, 1.1, 0.06, 0.02, '#d8d6d2'), 0, 1.45, 0));
-  board.add(at(mesh(new T.PlaneGeometry(1.8, 1.0), new T.MeshStandardMaterial({ map: wbTex(), roughness: 0.4 }), false, false), 0, 1.45, 0.035));
-  for (const s of [-1, 1]) { board.add(at(cyl(0.03, 0.03, 0.9, '#555', 8), s * 0.9, 0.45, 0)); board.add(at(rbox(0.06, 0.04, 0.5, 0.01, '#555'), s * 0.9, 0.02, 0)); }
-  put(board, BOARD[0], BOARD[1]);
-  { const t = new T.Group(); t.add(at(rbox(4.0, 0.08, 1.0, 0.04, '#f7f4ee'), 0, 0.74, 0)); for (const s of [-1, 1]) t.add(at(rbox(0.08, 0.7, 0.7, 0.03, '#3a3a3a'), s * 1.7, 0.36, 0)); t.add(at(rbox(0.3, 0.02, 0.22, 0.01, '#ffffff'), -0.6, 0.79, 0.1)); t.add(at(rbox(0.3, 0.02, 0.22, 0.01, '#ffffff'), 0.9, 0.79, -0.05)); t.add(at(cyl(0.05, 0.045, 0.1, '#c8643f', 10), 0.3, 0.83, 0.15)); put(t, MEET_C[0], MEET_C[1]); }
-  const mL = layout(false).meet;
-  for (const [x, y] of Object.values(mL)) { const ch = chair('#7b5a45'); put(ch, x, y, Math.atan2(MEET_C[0] - x, MEET_C[1] - y) + Math.PI); }
-  { const [X] = w(214, 0); stat.add(at(rbox(3.9, 2.0, 0.06, 0.03, '#15181a'), X, 1.55, -FZ + 0.05)); }
-  const tvTex = canvasTex(1024, 512, g => { const gr = g.createLinearGradient(0, 0, 0, 512); gr.addColorStop(0, '#16222a'); gr.addColorStop(1, '#0e171d'); g.fillStyle = gr; g.fillRect(0, 0, 1024, 512); g.fillStyle = '#e9e2d6'; g.font = 'bold 34px sans-serif'; g.fillText('빗썸 · 원화마켓', 36, 58); drawCandles(g, 30, 90, 960, 400, candles(56, 3), true); });
-  const tv = mesh(new T.PlaneGeometry(3.8, 1.6), new T.MeshStandardMaterial({ map: tvTex, emissive: '#ffffff', emissiveMap: tvTex, emissiveIntensity: 0.85, roughness: 0.25 }), false, false);
-  { const [X] = w(214, 0); at(tv, X, 1.65, -FZ + 0.085); tv.userData.dyn = true; dyn.add(tv); }
+  // 뒤 벽 어두운 판 + 큰 TV (차트) + 흐르는 시세 띠 + 아래 낮은 장
+  stat.add(at(rbox(6.2, WH - 0.02, 0.06, 0.01, M('#34383b', { r: 0.7 })), 3.2, WH / 2, -FZ + 0.03));
+  const tvTex = canvasTex(1024, 512, g => { const gr = g.createLinearGradient(0, 0, 0, 512); gr.addColorStop(0, '#16222a'); gr.addColorStop(1, '#0e171d'); g.fillStyle = gr; g.fillRect(0, 0, 1024, 512); g.fillStyle = '#e9e2d6'; g.font = 'bold 30px sans-serif'; g.fillText('빗썸 · 원화마켓', 36, 56); drawCandles(g, 30, 90, 960, 390, candles(64, 3), true); });
+  const tv = mesh(new T.PlaneGeometry(5.0, 2.0), new T.MeshStandardMaterial({ map: tvTex, emissive: '#ffffff', emissiveMap: tvTex, emissiveIntensity: 0.85, roughness: 0.25 }), false, false);
+  at(tv, 3.2, 1.8, -FZ + 0.08); tv.userData.dyn = true; dyn.add(tv);
+  stat.add(at(rbox(5.16, 2.16, 0.05, 0.03, '#15181a'), 3.2, 1.8, -FZ + 0.05));
   const tick = { c: document.createElement('canvas'), text: '' }; tick.c.width = 1024; tick.c.height = 48;
   tick.tex = new T.CanvasTexture(tick.c); tick.tex.colorSpace = T.SRGBColorSpace; tick.tex.wrapS = T.RepeatWrapping;
-  { const [X] = w(214, 0); const tm = mesh(new T.PlaneGeometry(3.8, 0.24), new T.MeshBasicMaterial({ map: tick.tex, toneMapped: false }), false, false); at(tm, X, 0.7, -FZ + 0.085); tm.userData.dyn = true; dyn.add(tm); }
-  put(plant(0.9), 240, 50); put(plant(0.8), 116, 130);
-  // 대표실: 책장 · 트로피 · 화분
-  { const [X] = w(326, 0); stat.add(at(rbox(2.4, 1.4, 0.4, 0.04, '#7a5a42'), X, 0.7, -FZ + 0.25)); for (let i = 0; i < 6; i++) stat.add(at(rbox(0.22, 0.38, 0.26, 0.02, ['#d8c7a8', '#a65f3a', '#3f5f8a', '#efe7da', '#5b7f6a', '#c99a4b'][i]), X - 0.9 + i * 0.36, 1.6, -FZ + 0.28)); }
-  { const tr = new T.Group(); tr.add(at(rbox(0.5, 0.7, 0.5, 0.04, '#e9e2d6'), 0, 0.35, 0)); tr.add(at(cyl(0.12, 0.06, 0.22, M('#e8b830', { m: 0.6, r: 0.3 }), 12), 0, 0.85, 0)); tr.add(at(cyl(0.05, 0.08, 0.1, M('#e8b830', { m: 0.6, r: 0.3 }), 10), 0, 0.73, 0)); put(tr, 272, 40); }
-  put(plant(1.0, '#cfc1ad'), 348, 132);
-  // 분석팀: 프린터 · 화분
-  { const p = new T.Group(); p.add(at(rbox(0.7, 0.75, 0.55, 0.04, '#dcdcd4'), 0, 0.37, 0)); p.add(at(rbox(0.5, 0.04, 0.35, 0.01, '#fffdf2'), 0, 0.78, 0)); put(p, 226, 262); }
-  put(plant(0.85), 16, 172); put(plant(0.8), 268, 296);
-  // 휴게 공간: 소파 · 카운터(커피) · 정수기 · 화분
-  { const s = new T.Group(), sm = '#d9c3a5'; s.add(at(rbox(2.6, 0.42, 0.9, 0.12, sm), 0, 0.25, 0)); s.add(at(rbox(2.6, 0.55, 0.25, 0.1, sm), 0, 0.62, -0.34)); s.add(at(rbox(0.22, 0.6, 0.9, 0.1, sm), -1.3, 0.4, 0)); s.add(at(rbox(0.22, 0.6, 0.9, 0.1, sm), 1.3, 0.4, 0)); s.add(at(rbox(0.5, 0.35, 0.14, 0.07, '#a65f3a'), -0.6, 0.6, -0.15)); s.add(at(rbox(0.5, 0.35, 0.14, 0.07, '#5b7f6a'), 0.6, 0.6, -0.15)); put(s, 64, 446, Math.PI); }
-  { const c = new T.Group(); c.add(at(rbox(0.7, 0.9, 2.6, 0.05, M('#b78a5e', { r: 0.55 })), 0, 0.45, 0)); c.add(at(rbox(0.74, 0.05, 2.64, 0.02, '#f2ede6'), 0, 0.92, 0)); c.add(at(rbox(0.36, 0.42, 0.34, 0.04, '#3a3d48'), 0, 1.15, -0.6)); for (let i = 0; i < 3; i++) c.add(at(cyl(0.05, 0.045, 0.1, '#f4f1ec', 10), 0.05, 1.0, 0.2 + i * 0.2)); put(c, 168, 402); }
-  { const wc = new T.Group(); wc.add(at(rbox(0.45, 1.0, 0.45, 0.05, '#f3f1ee'), 0, 0.5, 0)); const bt = mesh(new T.CylinderGeometry(0.17, 0.17, 0.45, 16), new T.MeshStandardMaterial({ color: '#8cc5ea', transparent: true, opacity: 0.85, roughness: 0.1 })); bt.position.y = 1.24; wc.add(bt); put(wc, 168, 448); }
-  put(plant(1.1), 12, 404); put(plant(0.8), 120, 452);
-  // 리스크팀: 원탁 · 의자 · 서류장 · 화분
-  { const t = new T.Group(); t.add(at(cyl(0.62, 0.62, 0.06, '#f7f4ee', 28), 0, 0.74, 0)); t.add(at(cyl(0.05, 0.05, 0.7, '#3a3a3a', 10), 0, 0.37, 0)); t.add(at(cyl(0.28, 0.28, 0.03, '#3a3a3a', 18), 0, 0.02, 0)); t.add(at(rbox(0.3, 0.02, 0.22, 0.01, '#ffffff'), 0.1, 0.78, 0.05)); put(t, SELL_C[0], SELL_C[1]); }
-  for (const [x, y] of [[256, 396], [218, 420], [294, 420], [256, 452]]) { const s = new T.Group(); s.add(at(cyl(0.22, 0.22, 0.08, '#2f2f2f', 16), 0, 0.48, 0)); s.add(at(cyl(0.03, 0.03, 0.46, '#2f2f2f', 8), 0, 0.23, 0)); put(s, x, y); }
-  { const sh = new T.Group(); sh.add(at(rbox(0.5, 1.1, 1.6, 0.05, '#e9e2d6'), 0, 0.55, 0)); for (let i = 0; i < 4; i++) sh.add(at(rbox(0.3, 0.3, 0.16, 0.02, ['#a65f3a', '#5b7f6a', '#d8c7a8', '#3f5f8a'][i]), 0, 1.25, -0.55 + i * 0.36)); put(sh, 200, 446); }
-  put(plant(0.9), 350, 450); put(plant(0.75), 350, 324);
-  return { scene, stat, dyn, win, leds, hands, tick, board };
+  { const tm = mesh(new T.PlaneGeometry(5.0, 0.22), new T.MeshBasicMaterial({ map: tick.tex, toneMapped: false }), false, false); at(tm, 3.2, 0.62, -FZ + 0.08); tm.userData.dyn = true; dyn.add(tm); }
+  stat.add(at(rbox(4.2, 0.45, 0.55, 0.06, '#e9e2d6'), 3.2, 0.23, -FZ + 0.35));
+  // 왼쪽 벽 창문 (하늘 색은 시간대) · 간판 · 낮은 책장
+  const win = [];
+  for (const z of [-6.4, -4.4]) {
+    const wm = new T.MeshStandardMaterial({ color: '#dfe9ee', emissive: '#eef5f8', emissiveIntensity: 0.55, roughness: 0.1 });
+    const pane = mesh(new T.PlaneGeometry(1.7, 2.0), wm, false, false); pane.rotation.y = Math.PI / 2; at(pane, -FX + 0.02, 1.55, z); pane.userData.dyn = true; dyn.add(pane); win.push(wm);
+    const fm = M('#2f2c29');
+    stat.add(at(mesh(new T.BoxGeometry(0.08, 2.1, 0.07), fm), -FX + 0.05, 1.55, z - 0.88));
+    stat.add(at(mesh(new T.BoxGeometry(0.08, 2.1, 0.07), fm), -FX + 0.05, 1.55, z + 0.88));
+    stat.add(at(mesh(new T.BoxGeometry(0.08, 0.07, 1.8), fm), -FX + 0.05, 2.57, z));
+    stat.add(at(mesh(new T.BoxGeometry(0.12, 0.07, 1.8), fm), -FX + 0.06, 0.53, z));
+    stat.add(at(mesh(new T.BoxGeometry(0.06, 2.0, 0.04), fm), -FX + 0.05, 1.55, z));
+  }
+  { const b = mesh(new T.PlaneGeometry(2.2, 2.4), new T.MeshStandardMaterial({ map: brandTex(), roughness: 0.7 }), false, false); b.rotation.y = Math.PI / 2; at(b, -FX + 0.04, 1.6, 1.0); stat.add(b); }
+  stat.add(at(rbox(0.5, 1.1, 2.4, 0.05, '#e9e2d6'), -FX + 0.27, 0.55, 5.6));
+  for (let i = 0; i < 6; i++) stat.add(at(rbox(0.3, 0.28 + (i % 3) * 0.06, 0.16, 0.02, ['#a65f3a', '#5b7f6a', '#d8c7a8', '#3f5f8a'][i % 4]), -FX + 0.3, 1.25 + (i % 3) * 0.03, 4.7 + i * 0.35));
+  // 시계 (뒤 벽 · 진짜 한국 시간)
+  const hands = [];
+  { const clk = new T.Group(); at(clk, -8.3, 2.35, -FZ + 0.03); stat.add(clk);
+    clk.add(at(cyl(0.3, 0.3, 0.04, '#34302c', 24), 0, 0, 0).rotateX(Math.PI / 2)); clk.add(at(cyl(0.26, 0.26, 0.045, '#fffdf2', 24), 0, 0, 0.005).rotateX(Math.PI / 2));
+    for (const [len, wd] of [[0.15, 0.03], [0.22, 0.018]]) { const hg = new T.Group(); hg.position.z = 0.04; const hm = mesh(new T.BoxGeometry(wd, len, 0.01), '#23202a', false); hm.position.y = len / 2; hm.userData.dyn = true; hg.add(hm); hg.userData.dyn = true; clk.add(hg); hands.push(hg); }
+  }
+  const gm = glassMat(); gm.transparent = true; gm.opacity = 0.26; gm.depthWrite = false; gm.side = T.DoubleSide;
+  // 토론방 (뒤 가운데 유리방): 깔개 · 작은 탁자 · 의자 · 화이트보드(누르면 시완 예측 차트)
+  glassBox(stat, -5.6, -FZ, -0.6, -4.4, 2.5, 'SWE', gm, { side: 'S', at: 3.4, w: 1.1 });
+  { const r = mesh(new T.BoxGeometry(4.4, 0.03, 3.0), rugM('#b9876a', '#9e6c52'), false, true); at(r, -3.1, 0.03, -6.2); stat.add(r); }
+  roundTable(stat, DEB_T[0], DEB_T[1], 0.5); stat.add(at(rbox(0.3, 0.02, 0.22, 0.01, '#ffffff'), -3.05, 0.78, -6.05));
+  for (const [x, z] of [DEB.BULL, DEB.BEAR, MEET3.ZEN, MEET3.INSP]) { const ch = chair3('#7b5a45'); ch.position.set(x, 0, z); ch.rotation.y = face(x, z, DEB_T) + Math.PI; stat.add(ch); }
+  const board = new T.Group();
+  board.add(at(rbox(1.7, 1.1, 0.06, 0.02, '#d8d6d2'), 0, 1.55, 0));
+  board.add(at(mesh(new T.PlaneGeometry(1.6, 1.0), new T.MeshStandardMaterial({ map: wbTex(), roughness: 0.4 }), false, false), 0, 1.55, 0.035));
+  for (const s of [-1, 1]) { board.add(at(cyl(0.03, 0.03, 1.0, '#555', 8), s * 0.8, 0.5, 0)); board.add(at(rbox(0.06, 0.04, 0.5, 0.01, '#555'), s * 0.8, 0.02, 0)); }
+  at(board, BOARD3[0], 0, BOARD3[1]); stat.add(board);
+  stat.add(at(plant(0.9), -5.1, 0, -7.5));
+  // 대표실 (오른쪽 뒤 유리 구석): 초록 깔개 · 책장 · 화분
+  glassBox(stat, 6.2, -FZ, FX, -3.0, 2.5, 'WSE', gm, { side: 'W', at: 3.6, w: 1.1 });
+  { const r = mesh(new T.BoxGeometry(4.0, 0.03, 3.4), rugM('#5f7a5c', '#4b6449'), false, true); at(r, 8.6, 0.03, -5.4); stat.add(r); }
+  stat.add(at(plant(1.0, '#cfc1ad'), 10.5, 0, -7.5));
+  stat.add(at(rbox(2.0, 1.4, 0.4, 0.04, '#7a5a42'), 7.6, 0.7, -7.75));
+  for (let i = 0; i < 5; i++) stat.add(at(rbox(0.22, 0.38, 0.26, 0.02, ['#d8c7a8', '#a65f3a', '#3f5f8a', '#efe7da', '#5b7f6a'][i]), 6.9 + i * 0.34, 1.6, -7.7));
+  stat.add(at(rbox(0.7, 0.08, 0.16, 0.02, M('#e8b830', { m: 0.5, r: 0.35 })), 8.9, 0.84, -6.0)); // 대표 명패
+  // 리스크팀 유리방 (앞 오른쪽): 초록 바닥 · 매도 회의 원탁
+  glassBox(stat, 5.4, -1.6, FX, 3.8, 2.4, 'NWSE', gm, { side: 'W', at: 0.3, w: 1.1 });
+  { const r = mesh(new T.BoxGeometry(FX - 5.4 - 0.1, 0.02, 5.3), M('#5f7466', { r: 0.95 }), false, true); at(r, (5.4 + FX) / 2, 0.025, 1.1); stat.add(r); }
+  roundTable(stat, SELL_T[0], SELL_T[1], 0.42); stat.add(at(rbox(0.3, 0.02, 0.22, 0.01, '#ffffff'), 6.45, 0.78, 2.65));
+  for (const [x, z] of Object.values(SELL3)) stool(stat, x, z);
+  // 휴게 공간 (앞 가운데): 소파 · 둥근 탁자 · 의자 4 · 안내 데스크 · 정수기 · 화분
+  { const s = new T.Group(), sm = '#d9c3a5'; s.add(at(rbox(2.4, 0.42, 0.9, 0.12, sm), 0, 0.25, 0)); s.add(at(rbox(2.4, 0.55, 0.25, 0.1, sm), 0, 0.62, -0.34)); s.add(at(rbox(0.22, 0.6, 0.9, 0.1, sm), -1.2, 0.4, 0)); s.add(at(rbox(0.22, 0.6, 0.9, 0.1, sm), 1.2, 0.4, 0)); s.add(at(rbox(0.5, 0.35, 0.14, 0.07, '#a65f3a'), -0.6, 0.6, -0.15)); s.position.set(8.4, 0, 7.2); s.rotation.y = Math.PI; stat.add(s); }
+  roundTable(stat, 8.0, 5.3); for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2 + 0.4; stool(stat, 8.0 + Math.cos(a) * 1.05, 5.3 + Math.sin(a) * 1.05); }
+  stat.add(at(cyl(0.05, 0.04, 0.1, '#c8643f', 12), 8.2, 0.82, 5.4));
+  stat.add(at(rbox(3.0, 0.9, 0.7, 0.05, M('#b78a5e', { r: 0.55 })), 3.2, 0.45, 7.45)); stat.add(at(rbox(3.04, 0.05, 0.74, 0.02, '#f2ede6'), 3.2, 0.92, 7.45));
+  stat.add(at(cyl(0.12, 0.1, 0.22, '#2e2e30', 14), 2.3, 1.06, 7.45)); for (let i = 0; i < 3; i++) stat.add(at(cyl(0.05, 0.045, 0.1, '#f4f1ec', 10), 3.6 + i * 0.18, 1.0, 7.5));
+  { const wc = new T.Group(); wc.add(at(rbox(0.45, 1.0, 0.45, 0.05, '#f3f1ee'), 0, 0.5, 0)); const bt = mesh(new T.CylinderGeometry(0.17, 0.17, 0.45, 16), new T.MeshStandardMaterial({ color: '#8cc5ea', transparent: true, opacity: 0.85, roughness: 0.1 })); bt.position.y = 1.24; bt.userData.dyn = true; wc.add(bt); wc.position.set(5.2, 0, 7.4); stat.add(wc); }
+  for (const [x, z, s] of [[-10.3, -7.3, 1.25], [-10.3, 7.3, 1.1], [-0.2, -7.4, 1.0], [5.6, 4.1, 0.75], [-3.2, 7.2, 0.9], [10.4, 4.6, 0.9], [-1.8, 1.0, 0.8]]) stat.add(at(plant(s), x, 0, z));
+  { stat.add(at(cyl(0.34, 0.36, 0.36, M('#c9a47e', { r: 0.9 }), 24), -3.4, 0.18, 3.0)); stat.add(at(mesh(new T.TorusGeometry(0.33, 0.035, 8, 24), '#b38b65'), -3.4, 0.36, 3.0).rotateX(Math.PI / 2)); }
+  return { scene, stat, dyn, win, leds: [], hands, tick, board };
 }
+const BOARD3 = [-3.1, -7.55];
 
-// 자리 책상 (도현 빼기 켬/끔마다 다시 만듦)
+// 자리 책상 (도현 빼기 켬/끔마다 다시 만듦) · 강혁·동헌은 토론방 의자라 책상 없음
 function buildDesks(L) {
   const g = new T.Group(), screens = {};
   let seed = 1;
-  for (const [k, [x, y]] of Object.entries(L.seats)) {
-    const d = L.desk[k] || {}, wide = d.wide || 40, small = k === 'CHIEF';
-    const u = new T.Group();
-    const { g: dg, screens: sc } = desk({ w: Math.max(1.0, wide * SC * 0.85), d: small ? 0.62 : 0.8, mons: MONS[k] || 1, seed: seed++, wood: k === 'ACE' });
-    dg.position.z = small ? 0.62 : 0.75; u.add(dg);
-    if (k === 'ACE') u.add(at(rbox(0.7, 0.08, 0.16, 0.02, M('#e8b830', { m: 0.5, r: 0.35 })), 0, 0.84, 0.95));
-    u.add(at(chair(k === 'ACE' ? '#5a3a2c' : C.chair), 0, 0, -0.08).rotateY(Math.PI));
-    const [X, Z] = toWorld(x, y); u.position.set(X, 0, Z); g.add(u);
+  for (const k of Object.keys(L.seats)) {
+    const s = SEAT3[k]; if (!s) continue;
+    const u = new T.Group(), o = s[3] || {};
+    const { g: dg, screens: sc } = desk3({ ...o, seed: seed++ }); u.add(dg);
+    u.add(at(chair3(k === 'ACE' ? '#5a3a2c' : C.chair), 0, 0, 0.78));
+    u.position.set(s[0], 0, s[1]); u.rotation.y = ROT[s[2]]; g.add(u);
     screens[k] = sc;
   }
   return { g, screens };
@@ -564,11 +647,13 @@ export async function create3d(office, host, { force = false } = {}) {
   } catch (e) { try { renderer.dispose(); } catch { /* 이미 */ } wrap.remove(); throw e; }
 }
 
+// 카드 비율 (시안 358×300) · 카메라 확대·이동 (시안 값)
+export const CARD_RATIO = 300 / 358, CAM = { zoom: 1.07, panX: 0.1, panY: 0.75 };
 function makeRenderer(office, host, wrap, renderer) {
   const scene = new T.Scene();
   scene.add(new T.HemisphereLight('#fff7ec', '#b9a58c', 1.55));
   const key = new T.DirectionalLight('#fff0dc', 2.3); key.position.set(-9, 22, 12); key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15, near: 1, far: 60 });
+  key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left: -18, right: 18, top: 18, bottom: -18, near: 1, far: 60 });
   key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02; key.shadow.radius = 4; scene.add(key);
   const fill = new T.DirectionalLight('#e9f0ff', 0.35); fill.position.set(15, 10, -5); scene.add(fill);
   const room = buildRoom(); scene.add(room.scene);
@@ -578,7 +663,6 @@ function makeRenderer(office, host, wrap, renderer) {
     if (deskZo === office.zo && desks) return;
     if (desks) { scene.remove(desks.g); disposeTree(desks.g, isShared); } // 화면 재료(모니터마다 새것)도 정리 · 그림은 SCREENS 공유
     const d = buildDesks(office.L); deskZo = office.zo;
-    // 화면(빛남)은 d.g 에 남고 나머지만 합침
     const bk = bake(d.g); const all = new T.Group(); all.add(bk, d.g);
     desks = { g: all, screens: d.screens }; scene.add(all);
   };
@@ -588,14 +672,14 @@ function makeRenderer(office, host, wrap, renderer) {
   const chars = {};
   const mkChar = k => {
     const c = person(LOOK[k] || { hair: AGENTS[k]?.hair || '#333', shirt: AGENTS[k]?.shirt || '#888' });
-    const rg = new T.Mesh(new T.RingGeometry(0.72, 0.8, 48), new T.MeshBasicMaterial({ color: '#2fbf71', transparent: true, opacity: 0.95, toneMapped: false, depthWrite: false }));
-    rg.rotation.x = -Math.PI / 2; rg.position.y = 0.06; rg.renderOrder = 1; // 깔개(윗면 0.035) 위
-    const gl = new T.Mesh(new T.PlaneGeometry(2.1, 2.1), new T.MeshBasicMaterial({ color: '#2fbf71', map: glow, transparent: true, opacity: 0.42, depthWrite: false, toneMapped: false }));
+    const rg = new T.Mesh(new T.RingGeometry(0.87, 0.95, 48), new T.MeshBasicMaterial({ color: '#2fbf71', transparent: true, opacity: 0.95, toneMapped: false, depthWrite: false }));
+    rg.rotation.x = -Math.PI / 2; rg.position.y = 0.06; rg.renderOrder = 1; // 깔개 위
+    const gl = new T.Mesh(new T.PlaneGeometry(2.4, 2.4), new T.MeshBasicMaterial({ color: '#2fbf71', map: glow, transparent: true, opacity: 0.42, depthWrite: false, toneMapped: false }));
     gl.rotation.x = -Math.PI / 2; gl.position.y = 0.05; gl.renderOrder = 1;
     const ring = new T.Group(); ring.add(rg, gl); ring.visible = false;
     scene.add(c.root, ring);
-    const p = office.people[k];
-    Object.assign(c, { k, ring, rg, gl, sit: 1, yaw: 0, ph: 0, walkAmt: 0, lx: p.x, ly: p.y, seed: (k.charCodeAt(0) * 7 + k.length * 13) % 17 });
+    const sp = spotOf(k, office.people[k]);
+    Object.assign(c, { k, ring, rg, gl, sit: 1, yaw: sp.yaw, ph: 0, walkAmt: 0, pos: { x: sp.x, z: sp.z }, path: [], goal: sp.key, seed: (k.charCodeAt(0) * 7 + k.length * 13) % 17 });
     c.root.traverse(o => { if (o.isMesh && o.geometry.parameters?.radius < 0.08) o.castShadow = false; });
     return c;
   };
@@ -605,22 +689,25 @@ function makeRenderer(office, host, wrap, renderer) {
   ptsGeo.setAttribute('position', new T.BufferAttribute(new Float32Array(PMAX * 3), 3)); ptsGeo.setAttribute('color', new T.BufferAttribute(new Float32Array(PMAX * 3), 3));
   const pts = new T.Points(ptsGeo, new T.PointsMaterial({ size: 4 * Math.min(2, globalThis.devicePixelRatio || 1), sizeAttenuation: false, vertexColors: true, toneMapped: false, transparent: true }));
   pts.frustumCulled = false; scene.add(pts);
-  // 카메라: 정사영 아이소메트릭 (카드 폭에 맞춤) · 전체 / 확대
+  // 카메라: 정사영 아이소메트릭 · 판 전체를 카드 폭에 맞춤 (시안과 같은 계산) · 🔍 확대
   const cam = new T.OrthographicCamera(-1, 1, 1, -1, -100, 200);
   cam.position.copy(new T.Vector3(1, ELEV, 1).normalize().multiplyScalar(60)); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(true);
   const ext = (() => {
     const inv = cam.matrixWorldInverse; let a = 1e9, b = -1e9, c = 1e9, d = -1e9;
-    for (const x of [-FX - 0.6, FX + 0.4]) for (const z of [-FZ - 0.6, FZ + 0.4]) for (const y of [-0.9, 2.8]) { const q = new T.Vector3(x, y, z).applyMatrix4(inv); a = Math.min(a, q.x); b = Math.max(b, q.x); c = Math.min(c, q.y); d = Math.max(d, q.y); }
+    for (const x of [-FX3 - 0.6, FX3 + 0.4]) for (const z of [-FZ3 - 0.6, FZ3 + 0.4]) for (const y of [-0.9, WH3 + 0.1]) { const q = new T.Vector3(x, y, z).applyMatrix4(inv); a = Math.min(a, q.x); b = Math.max(b, q.x); c = Math.min(c, q.y); d = Math.max(d, q.y); }
     return { cx: (a + b) / 2, cy: (c + d) / 2, w: b - a, h: d - c };
   })();
   let zoom = 1, BW = 0, BH = 0, lastPillAt = 0;
   const fit = () => {
-    BW = Math.max(100, host.clientWidth || wrap.clientWidth || 360);
-    BH = Math.round(BW * ext.h / ext.w * 1.08 + 8);
+    BW = Math.max(100, host.clientWidth || wrap.clientWidth || 358);
+    BH = Math.round(BW * CARD_RATIO);
     wrap.style.height = BH + 'px';
     renderer.setSize(BW, BH, true);
-    const w = ext.w * 1.02 / zoom, h = w * BH / BW, cy = ext.cy + (zoom > 1 ? 0.6 : 0.25);
-    Object.assign(cam, { left: ext.cx - w / 2, right: ext.cx + w / 2, top: cy + h / 2, bottom: cy - h / 2 });
+    let w = ext.w, h = ext.h; const asp = BW / BH;
+    if (w / h > asp) h = w / asp; else w = h * asp;
+    const zm = CAM.zoom * zoom; w /= zm; h /= zm;
+    const cx = ext.cx + CAM.panX, cy = ext.cy + CAM.panY + (zoom > 1 ? 1.2 : 0);
+    Object.assign(cam, { left: cx - w / 2, right: cx + w / 2, top: cy + h / 2, bottom: cy - h / 2 });
     cam.updateProjectionMatrix(); dirty = true; lastPillAt = 0;
   };
   let dirty = true;
@@ -628,9 +715,9 @@ function makeRenderer(office, host, wrap, renderer) {
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (Math.abs((host.clientWidth || 0) - BW) > 1) fit(); }) : null; ro?.observe(host);
   const v3 = new T.Vector3();
   const proj = (X, Y, Z) => { v3.set(X, Y, Z).project(cam); return { x: (v3.x + 1) / 2 * BW, y: (1 - v3.y) / 2 * BH, z: v3.z }; };
-  // 겹쳐 그리는 HTML (이름표 · 합의 팻말 · 방 이름 · 확대 단추) — 말풍선·합의 한 줄은 Office 것 그대로
+  // 겹쳐 그리는 HTML (이름표 · 합의 팻말 · 확대 단추) — 말풍선·합의 한 줄은 Office 것 그대로
   const ov = office.ov, layer = document.createElement('div'); layer.className = 'o3layer'; ov.insertBefore(layer, ov.firstChild);
-  const zones = ZONES.map(([t, x, y]) => { const e = document.createElement('div'); e.className = 'o3zone'; e.textContent = t; layer.appendChild(e); return { e, x, y }; });
+  const zones = []; // 🎨 v194 시안처럼 방 이름표 없음 (이름표만)
   const zb = document.createElement('button'); zb.type = 'button'; zb.className = 'o3zoom'; zb.textContent = '🔍 확대'; zb.setAttribute('aria-label', '사무실 확대');
   zb.addEventListener('click', ev => { ev.stopPropagation(); zoom = zoom > 1 ? 1 : 1.6; zb.textContent = zoom > 1 ? '🔍 전체' : '🔍 확대'; fit(); });
   ov.appendChild(zb);
@@ -650,7 +737,6 @@ function makeRenderer(office, host, wrap, renderer) {
       const P = c.root.position;
       for (const hy of [1.0, 1.7]) { const q = proj(P.x, hy, P.z), d = Math.hypot(q.x - x, q.y - y); if (d < bd) { bd = d; best = k; } }
     }
-    // 화이트보드 (바로 앞에 사람 몸이 없으면) → 이름표 → 가까운 사람 → 고양이
     const b = boardRect(); if (b && x >= b.l && x <= b.r && y >= b.t && y <= b.b && !(best && bd < 12)) { office.onBoard?.(); return; }
     for (const [k, pl] of Object.entries(pills)) if (x >= pl.left && x <= pl.left + pl.w && y >= pl.top && y <= pl.top + pl.h) { office.tapWho(k); return; }
     if (best) { office.tapWho(best); return; }
@@ -661,19 +747,22 @@ function makeRenderer(office, host, wrap, renderer) {
   const onLost = ev => { ev.preventDefault(); const e = new Error('WebGL context lost'); e.lost = true; office.r3fail?.(e); };
   renderer.domElement.addEventListener('webglcontextlost', onLost);
   const boardRect = () => {
-    const [X, Z] = toWorld(BOARD[0], BOARD[1]); let l = 1e9, rr = -1e9, t = 1e9, b = -1e9;
-    for (const dx of [-0.95, 0.95]) for (const y of [0.9, 2.0]) { const q = proj(X + dx, y, Z); l = Math.min(l, q.x); rr = Math.max(rr, q.x); t = Math.min(t, q.y); b = Math.max(b, q.y); }
+    const [X, Z] = BOARD3; let l = 1e9, rr = -1e9, t = 1e9, b = -1e9;
+    for (const dx of [-0.85, 0.85]) for (const y of [1.0, 2.1]) { const q = proj(X + dx, y, Z); l = Math.min(l, q.x); rr = Math.max(rr, q.x); t = Math.min(t, q.y); b = Math.max(b, q.y); }
     return { l, r: rr, t, b };
   };
-  // 매 프레임
-  let t = 0, frameN = 0, hourAt = -1, tickText = null, tickOff = 0, ledT = 0;
-  const seatYaw = (k, p) => {
-    if (p.atSell) return Math.atan2(SELL_C[0] - p.x, SELL_C[1] - p.y);
-    if (p.atMeet) return Math.atan2(MEET_C[0] - p.x, MEET_C[1] - p.y);
-    return 0;
+  // 논리 좌표(종이·반짝이) → 가장 가까운 직원의 3D 자리 기준
+  const nearPos = (lx, ly) => {
+    let best = null, bd = Infinity;
+    for (const [k, p] of Object.entries(office.people)) { const d = Math.hypot(p.x - lx, p.y - ly); if (d < bd && chars[k]) { bd = d; best = k; } }
+    const c = best && chars[best], p = best && office.people[best];
+    return c ? { x: c.pos.x + (lx - p.x) * SC * 0.5, z: c.pos.z } : { x: 0, z: 0 };
   };
+  const catPos = () => ({ x: -2 + (office.cat.x / W) * 9, z: 5.9 });
+  // 매 프레임
+  let t = 0, frameN = 0, hourAt = -1, tickText = null, tickOff = 0;
   const lerpAng = (a, b, k) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * k; };
-  const colTmp = new T.Color();
+  const colTmp = new T.Color(), SPEED = 2.4;
   function frame(dt) {
     t += dt; frameN++;
     const o = office, ot = o.t;
@@ -683,53 +772,64 @@ function makeRenderer(office, host, wrap, renderer) {
     const k1 = Math.min(1, dt / 1000 * 10), k2 = Math.min(1, dt / 1000 * 6);
     for (const [k, p] of Object.entries(o.people)) {
       const c = chars[k] || (chars[k] = mkChar(k));
-      const [X, Z] = toWorld(p.x, p.y);
-      const dx = p.x - c.lx, dy = p.y - c.ly, mv = Math.hypot(dx, dy);
-      const seat = o.L.seats[k], home = !p.atMeet && !p.atSell && !p.walking && seat && p.x === seat[0] && p.y === seat[1];
-      const atSpot = !p.walking && (home || p.atMeet || p.atSell);
-      if (p.walking) moving = true;
-      let want = c.yaw;
-      if (p.walking && mv > 0.01) want = Math.atan2(dx, dy);
-      else if (atSpot) want = seatYaw(k, p);
+      // 🚶 v194 걷기는 3D 쪽에서: 상태(자리·회의·매도 회의)가 바뀌면 그 자리까지 길을 따라 걸어감
+      const sp = spotOf(k, p);
+      if (sp.key !== c.goal || (!c.path.length && Math.hypot(sp.x - c.pos.x, sp.z - c.pos.z) > 0.05)) { c.path = route3(k, c.pos, c.goal, sp); c.goal = sp.key; }
+      let want = sp.yaw, walking = false;
+      if (c.path.length) {
+        moving = true;
+        if (c.sit < 0.3) { // 일어난 뒤 걸음
+          let move = dt / 1000 * SPEED;
+          while (c.path.length && move > 0) {
+            const q = c.path[0], dx = q.x - c.pos.x, dz = q.z - c.pos.z, d = Math.hypot(dx, dz);
+            if (d > 1e-4) want = Math.atan2(dx, dz);
+            if (d <= move) { c.pos.x = q.x; c.pos.z = q.z; move -= d; c.path.shift(); }
+            else { c.pos.x += dx / d * move; c.pos.z += dz / d * move; move = 0; }
+          }
+          walking = c.path.length > 0;
+        } else want = c.yaw;
+      }
+      const seated = !c.path.length;
       c.yaw = lerpAng(c.yaw, want, k1);
-      c.sit += ((atSpot ? 1 : 0) - c.sit) * k2;
-      c.walkAmt += ((p.walking ? 1 : 0) - c.walkAmt) * k1;
-      if (p.walking) c.ph += dt * 0.012;
-      c.root.position.set(X, 0, Z); c.root.rotation.y = c.yaw;
-      c.lx = p.x; c.ly = p.y;
-      pose(c, { sit: c.sit, walkAmt: c.walkAmt, ph: c.ph, type: p.busy && home, talk: p.talkUntil > ot, t, seed: c.seed });
+      c.sit += ((seated ? 1 : 0) - c.sit) * k2;
+      c.walkAmt += ((walking ? 1 : 0) - c.walkAmt) * k1;
+      if (walking) c.ph += dt * 0.012;
+      c.root.position.set(c.pos.x, 0, c.pos.z); c.root.rotation.y = c.yaw;
+      const home = seated && sp.key === 'seat';
+      pose(c, { sit: c.sit, walkAmt: c.walkAmt, ph: c.ph, type: p.busy && home && sp.desk, talk: p.talkUntil > ot, t, seed: c.seed });
       const rk = ringKind(p, ot);
-      c.ring.visible = !!rk;
-      if (rk) {
-        c.ring.position.set(X, 0, Z); colTmp.set(RING_COL[rk]); c.rg.material.color.copy(colTmp); c.gl.material.color.copy(colTmp);
+      c.ring.visible = !!rk && seated;
+      if (c.ring.visible) {
+        c.ring.position.set(c.pos.x, 0, c.pos.z); colTmp.set(RING_COL[rk]); c.rg.material.color.copy(colTmp); c.gl.material.color.copy(colTmp);
         const pulse = 0.5 + 0.5 * Math.sin(t * 0.004 + c.seed);
         c.gl.material.opacity = 0.28 + 0.2 * pulse; c.rg.material.opacity = 0.75 + 0.2 * pulse;
       }
       const sc = desks.screens[k];
       if (sc) { const want2 = p.busy && home ? 1.05 + Math.sin(t * 0.01 + c.seed) * 0.08 : 0.3; for (const m of sc) m.emissiveIntensity += (want2 - m.emissiveIntensity) * k2; }
     }
-    // 고양이
-    const cg = kitty.g, [cx, cz] = toWorld(o.cat.x, o.cat.y); cg.position.set(cx, 0, cz); cg.rotation.y = lerpAng(cg.rotation.y, o.cat.dir > 0 ? Math.PI / 2 : -Math.PI / 2, k1);
+    // 고양이 (앞 안내 데스크 옆을 오감)
+    const cg = kitty.g, cp = catPos(); cg.position.set(cp.x, 0, cp.z); cg.rotation.y = lerpAng(cg.rotation.y, o.cat.dir > 0 ? Math.PI / 2 : -Math.PI / 2, k1);
     kitty.tail.rotation.z = Math.sin(t * 0.006) * 0.4; kitty.head.position.y = 0.42 + (o.cat.sit <= 0 ? Math.abs(Math.sin(t * 0.012)) * 0.03 : 0);
     const catMoving = o.cat.sit <= 0;
-    // 종이 (포물선 · 빙글빙글)
+    // 종이 (보낸 사람 → 받는 사람 · 포물선 · 빙글빙글)
     const live = o.papers.list.filter(pp => pp.t >= 0);
     while (papers.length < live.length) { const m = new T.Mesh(paperGeo, paperMat); m.castShadow = true; scene.add(m); papers.push(m); }
     papers.forEach((m, i) => {
       const pp = live[i]; m.visible = !!pp; if (!pp) return;
-      const k = Math.max(0, Math.min(1, pp.t / pp.dur)), [tx, ty] = pp.to(), gx = pp.fx + (tx - pp.fx) * k, gy = (pp.fy + 24) + (ty + 22 - pp.fy - 24) * k;
-      const [PX, PZ] = toWorld(gx, gy), hgt = 1.3 + (26 + Math.abs(tx - pp.fx) * 0.15) * 4 * k * (1 - k) * SC * 1.4;
-      m.position.set(PX, hgt, PZ); m.rotation.set(pp.t * 0.012 * pp.spin, pp.t * 0.008, pp.t * 0.01);
+      const k = Math.max(0, Math.min(1, pp.t / pp.dur)), [tx, ty] = pp.to(), A = nearPos(pp.fx, pp.fy + 24), B = nearPos(tx, ty + 22);
+      const hgt = 1.3 + (1.2 + Math.hypot(B.x - A.x, B.z - A.z) * 0.15) * 4 * k * (1 - k);
+      m.position.set(A.x + (B.x - A.x) * k, hgt, A.z + (B.z - A.z) * k); m.rotation.set(pp.t * 0.012 * pp.spin, pp.t * 0.008, pp.t * 0.01);
     });
     if (live.length) moving = true;
     // 반짝이 (점)
     const fx = o.fx.list, pa = ptsGeo.attributes.position.array, ca = ptsGeo.attributes.color.array;
     const n = Math.min(PMAX, fx.length);
-    for (let i = 0; i < n; i++) { const q = fx[i], g0 = q.g0 ?? q.y + 36; pa[i * 3] = (q.x - OX) * SC; pa[i * 3 + 1] = Math.max(0.05, (g0 - q.y) * SC * 1.5); pa[i * 3 + 2] = (g0 - OY) * SC; colTmp.set(q.c); ca[i * 3] = colTmp.r; ca[i * 3 + 1] = colTmp.g; ca[i * 3 + 2] = colTmp.b; }
+    for (let i = 0; i < n; i++) {
+      const q = fx[i], g0 = q.g0 ?? q.y + 36, nearCat = Math.abs(q.x - o.cat.x) < 30 && Math.abs(g0 - o.cat.y) < 20, B = nearCat ? { x: cp.x + (q.x - o.cat.x) * SC * 0.5, z: cp.z } : nearPos(q.x, g0);
+      pa[i * 3] = B.x; pa[i * 3 + 1] = Math.max(0.05, (g0 - q.y) * SC * 1.5); pa[i * 3 + 2] = B.z; colTmp.set(q.c); ca[i * 3] = colTmp.r; ca[i * 3 + 1] = colTmp.g; ca[i * 3 + 2] = colTmp.b;
+    }
     ptsGeo.setDrawRange(0, n); ptsGeo.attributes.position.needsUpdate = true; ptsGeo.attributes.color.needsUpdate = true;
-    // 서버 불빛 · 시세 띠 · 시계 · 창문
-    ledT += dt * (o.people.SIM?.busy ? 4 : 1);
-    if (ledT > 400) { ledT = 0; room.leds.forEach((m, i) => { m.map.offset.y = (m.map.offset.y + 0.047 * (1 + i % 2)) % 1; }); }
+    // 시세 띠 · 시계 · 창문
     const tk = o.ticker || 'PIXEL TRADING · BITHUMB KRW';
     if (tk !== tickText) { tickText = tk; const g = room.tick.c.getContext('2d'); g.fillStyle = '#0e171d'; g.fillRect(0, 0, 1024, 48); g.fillStyle = '#ffb020'; g.font = 'bold 28px sans-serif'; g.textBaseline = 'middle'; g.fillText((tk + '     ').repeat(4).slice(0, 220), 8, 25); room.tick.tex.needsUpdate = true; }
     tickOff = (tickOff + dt * 0.00004) % 1; room.tick.tex.offset.x = tickOff;
@@ -759,9 +859,9 @@ function makeRenderer(office, host, wrap, renderer) {
     }
     for (const [k, c] of Object.entries(chars)) {
       const p = o.people[k]; if (!p) continue;
-      const P = c.root.position, q = proj(P.x, 2.5 + c.body.position.y, P.z); // 큰 머리 위
+      const P = c.root.position, q = proj(P.x, 2.35 + c.body.position.y - (1 - c.sit) * -0.15, P.z); // 머리 위
       const pl = pills[k] || (pills[k] = mkPill(k));
-      const st = o.status(k), col = DOT_COL[p.atMeet || p.atSell ? (p.busy ? 'work' : 'meet') : st] || DOT_COL.idle;
+      const st = c.path.length ? 'walk' : o.status(k), col = DOT_COL[!c.path.length && (p.atMeet || p.atSell) ? (p.busy ? 'work' : 'meet') : st] || DOT_COL.idle;
       const tm = p.busy && p.busyAt ? fmtElapsed(now - p.busyAt) : '';
       const txt = nameOf(k) + '|' + tm;
       if (pl.txt !== txt) { pl.txt = txt; pl.nm.textContent = nameOf(k); pl.tm.textContent = tm; pl.w = pl.e.offsetWidth; pl.h = pl.e.offsetHeight; }
@@ -781,23 +881,15 @@ function makeRenderer(office, host, wrap, renderer) {
       const pl = pills[k], tg = tags[k]; if (!pl || !tg?.on) continue;
       tg.e.style.transform = `translate(${(pl.left + pl.w + 2).toFixed(1)}px,${(pl.top + (pl.h - (tg.h || pl.h)) / 2).toFixed(1)}px)`;
     }
-    if (now - lastPillAt > 1000) {
-      lastPillAt = now;
-      for (const z of zones) {
-        const [X, Z] = toWorld(z.x, z.y), q = proj(X, 0.05, Z);
-        z.e.style.transform = `translate(${q.x.toFixed(1)}px,${q.y.toFixed(1)}px) translate(-50%,-50%)`;
-        if (!z.w) { z.w = z.e.offsetWidth; z.h = z.e.offsetHeight; }
-        const r = { left: q.x - z.w / 2, top: q.y - z.h / 2, w: z.w, h: z.h }; // 이름표와 겹치면 방 이름은 잠깐 숨김
-        const hide = lay.some(b => overlaps(r, b));
-        if (hide !== z.hid) { z.hid = hide; z.e.style.opacity = hide ? '0' : ''; }
-      }
-    }
+    if (now - lastPillAt > 1000) { lastPillAt = now; for (const z of zones) z.e.remove(); }
   }
   return {
     frame,
     anchor: k => anchors[k] || null,
     boardPoint() { const b = boardRect(), r = renderer.domElement.getBoundingClientRect(); return { x: r.left + (b.l + b.r) / 2, y: r.top + (b.t + b.b) / 2 }; },
     project: (x, y, h = 0) => { const [X, Z] = toWorld(x, y); return proj(X, h, Z); },
+    where: k => (chars[k] ? { x: chars[k].pos.x, z: chars[k].pos.z, walking: chars[k].path.length > 0, sit: chars[k].sit } : null),
+    head: k => { const c = chars[k]; return c ? proj(c.pos.x, 2.35, c.pos.z) : null; },
     get zoom() { return zoom; },
     setZoom(z) { zoom = z > 1 ? 1.6 : 1; zb.textContent = zoom > 1 ? '🔍 전체' : '🔍 확대'; fit(); },
     size: () => ({ w: BW, h: BH }),
