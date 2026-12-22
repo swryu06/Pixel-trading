@@ -38,7 +38,7 @@ export const methods = {
     if (this.st.kill) return '새 매수 멈춤';
     if (!(this.autoOn || (this.scalpAuto ?? isScalp(this.cfg)))) return '자동 매수가 아님'; // 🔀 v203 (결재 모드에선 코드가 혼자 안 삼)
     if (this.fastIn || this.clIn) return '다른 빠른 매수 중';
-    if (this.codeIn) return '다른 코드 매수 중';
+    if (this.codeIn || this.csIn) return '다른 코드 매수 중'; // 🔀 v205 ⚡ 차트 신호도 (codeIn 을 같이 잡음)
     if (this.buyN > 0) return '회의·선발대 매수 주문이 도는 중';
     if (this.st.positions.some(p => p.market === m)) return '이미 보유';
     if (this.cfg.chartScalp !== 'off' && rdBlocked(m, now)) return '🧨 진짜 하락 30분'; // 🔧 v204 검사: ⚡ 빠른 돌파와 같게
@@ -66,7 +66,7 @@ export const methods = {
     const cap = strict ? Math.min(capOf(this.cfg), suCapOf(this.cfg)) : capOf(this.cfg); // 🔧 v199 📐 자리로 사는 🔁·🆕 은 손절 폭 상한 1.2%도
     if (o.stopPct > cap + 1e-9) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (🛑 손절 −${o.stopPct}% > 한도 ${cap}%)`); return { no: '손실 한도' }; }
     if (suOn(this.cfg) && typeof this.fastRd === 'function') { const u = await this.fastRd(o.m, now); if (u > now) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (🧨 진짜 하락 30분 · 방금 5분봉 확인)`); return { no: '🧨 진짜 하락 30분' }; } } // 🔧 v204 검사
-    if (this.codeIn || this.fastIn || this.clIn || this.buyN > 0) return { no: '그새 다른 길이 사기 시작함' };
+    if (this.codeIn || this.csIn || this.fastIn || this.clIn || this.buyN > 0) return { no: '그새 다른 길이 사기 시작함' };
     const off = J.entryOff(this.cfg, o.via, now, () => ({ market: o.m, price: o.px, stopPct: o.stopPct, targetPct: o.targetPct, mode: this.cfg.mode }));
     if (off) { this.log?.(`🧭 ${tg} ${name}: ${J.ENTRY_LABEL[o.via] || o.via} 성적이 나빠 쉬는 중 (${off.why})`); return { no: `성적 쉼 (${off.why})` }; }
     this.codeIn = o.m;

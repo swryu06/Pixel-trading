@@ -282,7 +282,7 @@ export const methods = {
     if (tr !== true) return null; // 모름 → 다음에 다시
     const btc = this.btc15?.(now);
     if (fin(btc) && btc <= BIG.btcDrop) { this.dcaSay(pos, `잠시 쉼: BTC 15분 ${btc}%`, now); return null; }
-    if (this.fastIn && !(await this.fastDone?.())) return null;
+    if ((this.fastIn && !(await this.fastDone?.())) || (this.csIn && !(await this.csDone?.())) || (this.codeIn && !(await this.codeDone?.()))) return null; // ⚡ v205 차트 신호 주문도 기다림 · 🔀 📐📢📦🔁🆕 코드 매수(codeIn)도
     const blk = this.block(this.ph(), pos.market, pos, true); // 같은 보유 (보유 수·하루 매수 횟수 두 번 안 셈)
     if (blk) { this.dcaSay(pos, `막힘: ${blk}`, now); return null; }
     const cash = await this.broker.cashKRW(this.st), room = Math.floor(Math.min(this.equity(), this.cfg.capitalKRW * 2) * this.cfg.maxPositionPct / 100 - (this.liveOf?.(pos) || pos).cost); // 🔧 v188 검사: 지금 보유 금액으로

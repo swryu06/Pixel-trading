@@ -90,6 +90,7 @@ import { methods as bookMethods } from './book.js'; // 📖 v200 실시간 호�
 import { methods as gapMethods, gapCloseBelow, gapTrail, gapLine, gapBars, gapOwn } from './catchup.js'; // 📵 v200 앱 꺼짐 보호
 import { methods as bsMethods, bsSet } from './buystr.js'; // 💪🌵📐 v196 매수 강도 · 가뭄 자동 완화 · 자동 맞춤
 import { methods as v203Re } from './reentry.js'; import { methods as v203Wf } from './waitfresh.js'; import { methods as v203Tf } from './setupstf.js'; import { methods as v203Lst } from './listing.js'; // 📐🔁⏳🆕 v203
+import { methods as csMethods } from './chartsig.js'; // ⚡ v205 차트 신호 → 매매
 import { methods as yrMethods } from './yeartest.js'; // 📈 v189 1년 시험 (차트 받기 · 비슷한 장면 · 이중 시험 · 엿보기 검사) // 🐘 v186 큰 코인 4시간 길
 import { methods as dcaMethods, dcaInit } from './bigdca.js'; // 🐘 v187 큰 코인 나눠 사기
 import { methods as v183Methods } from './v183.js'; // 🚦📰 v183 토론 전 살 수 있나 확인 · 기찬 뉴스 재사용 숫자
@@ -764,6 +765,7 @@ export class Engine {
     if (scalp) { try { await this.clTick?.(ph); } catch { /* 📐 v202 코드 매수 (기다림 짧음 · 실패해도 매매 그대로) */ } }
     try { this.fnTick?.(); this.staleScore?.()?.catch?.(() => {}); } catch { /* 📉😴 v202 기록·채점만 */ }
     if (scalp) await this.v203Tick?.()?.catch?.(() => {}); // 📐🔁🆕 v203 1분봉 차트 · 익절 뒤 재진입 · 신규 상장 (AI 0원)
+    if (scalp && !this.csBusy) { try { this.csTick?.()?.catch?.(() => {}); } catch { /* ⚡ v205 차트 신호 (기다리지 않음 · 새 1분봉이 닫혔을 때만 · ⚙ chartSig) */ } }
     if (scalp) this.surgeBusy(); // 🎯 놓친 급등 진단: 회의 중·결재 대기·회의 간격·매수 막힘 동안 본 선행·돌파 후보를 작게 기록 (요청 0 · 매매 그대로)
     // 🔁 고득점 재회의: 점수가 압도적인데 결과가 애매했던 코인을 몇 분 뒤 새 자료로 한 번 더
     if (free) await this.dueReMeet();
@@ -876,6 +878,7 @@ export class Engine {
     { const mw = this.macroBlock?.(); if (mw) return mw; } // 📅 v175 큰 경제 일정 전후 새 매수 쉼 (보유·손절·매도는 block 을 안 거침)
     if (market && this.fastIn === market) return '⚡ 빠른 돌파로 사는 중인 코인';
     if (market && this.codeIn === market) return '📢📦 코드 매수로 사는 중인 코인'; // v204
+    if (market && this.csIn === market) return '⚡ 차트 신호로 사는 중인 코인'; // 🔧 v205 검사
     if (market && this.st.reMeet?.market === market) return '🔁 재회의 기다리는 중 (재회의 결론 전엔 이 코인 안 삼)';
     if (market && this.st.upBlock?.[market] > Date.now()) return '업비트 유의·거래지원 종료 공지 (24시간 새로 안 삼)';
     if (market && !noHour) { const hp = this.hourPaused?.(); if (hp) return hp; } // 🕒 v173 증명된 나쁜 시간대: 새 매수만 쉼 (코인이 정해진 매수 길만 · 회의는 열려 기록이 쌓임)
@@ -1542,6 +1545,7 @@ export class Engine {
     if (pos.fd && (px - pos.stop) / px * 100 > capOf(this.cfg) + 1e-9) { this.ui.say('GUARD', `✂ ${pos.name}: 나머지를 지금 값에 사면 손절선까지 손실 한도(${capOf(this.cfg)}%)를 넘어 안 삽니다.`); return; } // 🔧 v196 검사: 📐 자리 보유
     if (this.fastIn && !(await this.fastDone())) { this.ui.say('GUARD', `✂ ${pos.name}: ⚡ 빠른 돌파 매수 주문이 끝나지 않아 나머지는 안 삽니다.`); return; }
     if (this.codeIn && !(await this.codeDone())) { this.ui.say('GUARD', `✂ ${pos.name}: 📢📦 코드 매수 주문이 끝나지 않아 나머지는 안 삽니다.`); return; } // 🔧 v204 검사
+    if (this.csIn && !(await this.csDone?.())) { this.ui.say('GUARD', `✂ ${pos.name}: ⚡ 차트 신호 매수 주문이 끝나지 않아 나머지는 안 삽니다.`); return; } // ⚡ v205
     const block = this.block(this.ph(), pos.market, pos, true);
     if (block) { this.ui.say('GUARD', `✂ ${pos.name} 나머지 매수는 막았습니다: ${block}`); return; }
     const room = Math.floor(Math.min(this.equity(), this.cfg.capitalKRW * 2) * this.cfg.maxPositionPct / 100 - pos.cost);
@@ -1939,6 +1943,7 @@ export class Engine {
     if (this.st.positions.some(p => p.market === pick.market)) { this.ui.say('BLITZ', `🚩 ${name}은 이미 들고 있어 선발대는 안 보냅니다. 회의가 다시 매수로 결론 나면 ➕ 추가 매수합니다.`); return null; }
     if (this.fastIn && !(await this.fastDone())) return null; // ⚡ 빠른 매수 주문이 끝난 뒤 block 이 그 매수까지 셈
     if (this.codeIn && !(await this.codeDone())) return null; // 🔧 v204 검사: 📢📦 코드 매수도 같게
+    if (this.csIn && !(await this.csDone?.())) return null; // ⚡ v205 차트 신호 매수도 같게
     const ph = this.ph(), b = this.block(ph, pick.market);
     if (b) { this.ui.say('GUARD', `🚩 ${name} 선발대 조건은 맞지만 지금은 살 수 없습니다: ${b}`); return null; }
     this.apM = { m: pick.market, at: now }; // ⚡ 빠른 돌파가 같은 코인을 같이 사지 않게
@@ -2034,6 +2039,7 @@ export class Engine {
     this.apM = { m: p.market, at: Date.now() }; // ⚡ 빠른 돌파가 같은 코인을 같이 사지 않게 (3분)
     if (this.fastIn && !(await this.fastDone())) { this.ui.say('GUARD', `⚡ 빠른 돌파 매수 주문이 끝나지 않아 ${p.name}은 이번엔 사지 않습니다.`); return; } // 그 매수가 보유 수·하루 횟수에 들어간 뒤 block 이 봄
     if (this.codeIn && !(await this.codeDone())) { this.ui.say('GUARD', `📢📦 코드 매수 주문이 끝나지 않아 ${p.name}은 이번엔 사지 않습니다.`); return; } // 🔧 v204 검사
+    if (this.csIn && !(await this.csDone?.())) { this.ui.say('GUARD', `⚡ 차트 신호 매수 주문이 끝나지 않아 ${p.name}은 이번엔 사지 않습니다.`); return; } // ⚡ v205
     const ph = this.ph();
     let scoutPos = p.topUp ? this.st.positions.find(x => x.id === p.topUp) : null;
     if (p.topUp && !scoutPos) { this.ui.say('GUARD', `🚩 ${p.name}은 그사이 이미 정리돼서 더 사지 않습니다.`); return; }
@@ -2243,6 +2249,7 @@ Object.assign(Engine.prototype, v196Methods); // 🎚 v196
 Object.assign(Engine.prototype, imMethods); // 🎯 v198 즉시 회의
 Object.assign(Engine.prototype, fnMethods, clMethods, stlMethods, mjMethods); fnInstall(Engine.prototype); // 📉📐😴🧾 v202
 Object.assign(Engine.prototype, v204Methods); // 📢📦🚀⏱🧪📈⏳ v204
+Object.assign(Engine.prototype, csMethods); // ⚡ v205 차트 신호
 Object.assign(Engine.prototype, bsMethods); // 💪 v196 매수 강도
 Object.assign(Engine.prototype, rsMethods, snMethods); // 🔬🛡 v201
 Object.assign(Engine.prototype, bookMethods, gapMethods); // 📖📵 v200

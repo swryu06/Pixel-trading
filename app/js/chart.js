@@ -178,6 +178,8 @@ export class ChartView {
       const t0 = kstSec(cs[0].t), t1 = kstSec(last.t);
       if (extra.preds) { this.evs = chartEvents({ trades: extra.trades || [], preds: extra.preds, held: pos ? [pos] : [], market, unit, from: t0, to: t1, colors: { up: this.up, dn: this.dn, meetBuy: css('--ok') || '#5ee07a' } }); this.tmarks = this.evs.map(e => e.m); } // 📍 v174
       else { this.evs = []; this.tmarks = tradeMarks(extra.trades, market, unit, t0, t1, css('--ok') || '#5ee07a', this.up, pos ? [pos] : []); }
+      const ce = (extra.csEv || []).filter(e => e?.m?.time >= t0 && e.m.time <= t1); // ⚡ v205 차트 신호: ✅ 산 것·회의 연 것 · ✖ 안 산 것 (누르면 이유)
+      if (ce.length) { this.evs = [...this.evs, ...ce]; this.tmarks = [...this.tmarks, ...ce.map(e => e.m)].sort((a, b) => a.time - b.time); }
     }
     if (!same) this.showWhy(null);
     this.drawInd();

@@ -125,7 +125,7 @@ export const methods = {
     if (['constrained', 'stopped'].includes(this.brakeLevel)) return '서킷 브레이커';
     if (this.busy) return '회의 중';
     if (this.fastIn || this.clIn) return '다른 빠른 매수 중';
-    if (this.codeIn) return '다른 코드 매수 중'; // 🔀 v204 📢📦🔁🆕 코드 매수 길
+    if (this.codeIn || this.csIn) return '다른 코드 매수 중'; // 🔀 v204 📢📦🔁🆕 코드 매수 길 · v205 ⚡ 차트 신호
     if (this.buyN > 0) return '다른 매수 주문이 도는 중';
     if (this.st.pending) return '결재·매수 대기 중';
     const au = this.autoOn ? this.st.auto : null;
@@ -213,7 +213,7 @@ export const methods = {
   },
   async clBuyNow({ m, s, name, px, sp, cf, k }, now = Date.now()) {
     if (this.block(this.ph(), m) || this.st.kill) return null;
-    if (this.codeIn) return null; // 🔧 v201~v204 합침 검사: 기다린 사이 📢📦🔁🆕 코드 매수가 시작됐으면 안 삼 (그 잠금을 풀지 않게)
+    if (this.codeIn || this.csIn) return null; // 🔧 v201~v204 합침 검사: 기다린 사이 📢📦🔁🆕 코드 매수가 시작됐으면 안 삼 (그 잠금을 풀지 않게)
     this.clIn = m; this.codeIn = m; // 🔀 v204 codeIn: block·회의 결재(codeDone)가 이 매수를 기다림
     try {
       const cash = await this.broker.cashKRW(this.st);

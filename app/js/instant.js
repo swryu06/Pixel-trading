@@ -31,8 +31,8 @@ export const IM = Object.freeze({
   sceneMinN: 30,                                                   // 🔧 검사: 장면은 30번↑ · 보정 전·후 중 낮은 값
   key: 'imStats',
 });
-export const IM_SRC = Object.freeze({ setup: '📐 시완', upbit: '📈 업비트', binance: '🌏 바이낸스', rt: '⚡ 실시간', flow: '🌊 체결 강도' });
-export const IM_WHO = Object.freeze({ setup: 'SIM', upbit: 'DIANA', binance: 'DIANA', rt: 'WATCH', flow: 'WATCH' });
+export const IM_SRC = Object.freeze({ setup: '📐 시완', upbit: '📈 업비트', binance: '🌏 바이낸스', rt: '⚡ 실시간', flow: '🌊 체결 강도' }); // ⚡ v205 chart 는 회의 줄에 안 넣음 (매수 줄은 '⚡ 차트')
+export const IM_WHO = Object.freeze({ setup: 'SIM', upbit: 'DIANA', binance: 'DIANA', rt: 'WATCH', flow: 'WATCH', chart: 'SIM' }); // ⚡ v205 chart: 차트 신호 (chartsig.js)
 export const IM_MODES = ['on', 'off'];
 export const imOn = cfg => !!cfg && cfg.instantMeet !== 'off';
 const fin = Number.isFinite;
@@ -197,6 +197,7 @@ export function imText(sig, name, floor = null) {
   if (sig.src === 'upbit') return `🎯 업비트 선행: ${nm} 1분 ${pc(sig.p1)} · 거래량 ${sig.vx}배${fin(sig.bt) ? ` (빗썸 ${pc(sig.bt)})` : ''} → 즉시 회의`;
   if (sig.src === 'binance') return `🎯 바이낸스 선행: ${nm} 1분 ${pc(sig.p1)} (빗썸 ${pc(sig.bt)})${sig.major ? ' · 큰 코인이 먼저 움직임' : ''} → 즉시 회의`;
   if (sig.src === 'flow') return flowText(sig, nm);
+  if (sig.src === 'chart') return sig.text || `⚡ 차트 신호: ${nm} → 즉시 회의`; // ⚡ v205
   if (sig.src === 'rt') return `🎯 실시간 급변: ${nm} 1분 저점 대비 ${pc(sig.p1)} (${sig.held ? '보유' : '후보'}) → 즉시 회의`;
   if (sig.kind === 'su') return `🎯 시완 자리: ${nm} 📐 ${SU_KO[sig.id] || sig.id} 기대 ${pc(sig.ev)}${fin(floor) ? ` (문턱 +${floor}%)` : ''} → 즉시 회의`;
   return `🎯 시완 장면: ${nm} 비슷한 장면 ${sig.n}번 기대 ${pc(sig.ev)}${fin(floor) ? ` (문턱 +${floor}%)` : ''} → 즉시 회의`;
@@ -206,8 +207,8 @@ export function imBoardText(g, cfg = {}, info = {}) {
   if (!imOn(cfg)) return '🎯 즉시 회의: 꺼짐 (설정)';
   const src = k => `${IM_SRC[k]} ${g?.meet?.[k] || 0}`;
   const n = Object.values(g?.meet || {}).reduce((s, x) => s + x, 0), b = Object.values(g?.buy || {}).reduce((s, x) => s + x, 0);
-  const bs = Object.entries(g?.buy || {}).filter(([, x]) => x > 0).map(([k, x]) => `${IM_SRC[k] || k} ${x}`).join(' · ');
-  return `🎯 즉시 회의 (오늘): ${n}번 (${Object.keys(IM_SRC).map(src).join(' · ')}) → 그 뒤 매수 ${b}번${bs ? ` (${bs})` : ''} · 누적 ${g?.tot?.meet || 0}번 → 매수 ${g?.tot?.buy || 0}번${g?.q ? ' · 1개 줄 섬' : ''}${info.why ? ` · 지금 안 엶: ${info.why}` : ''}`;
+  const bs = Object.entries(g?.buy || {}).filter(([, x]) => x > 0).map(([k, x]) => `${IM_SRC[k] || (k === 'chart' ? '⚡ 차트' : k)} ${x}`).join(' · ');
+  return `🎯 즉시 회의 (오늘): ${n}번 (${Object.keys(IM_SRC).map(src).join(' · ')}${g?.meet?.chart ? ` · ⚡ 차트 ${g.meet.chart}` : ''}) → 그 뒤 매수 ${b}번${bs ? ` (${bs})` : ''} · 누적 ${g?.tot?.meet || 0}번 → 매수 ${g?.tot?.buy || 0}번${g?.q ? ' · 1개 줄 섬' : ''}${info.why ? ` · 지금 안 엶: ${info.why}` : ''}`;
 }
 
 // ── 엔진 메서드 ───────────────────────────────────────────────────────
@@ -264,6 +265,7 @@ export const methods = {
     try { out.push(...rtSigs(this.imRt || {}, this.imWatchMs(), held, now)); } catch { /* 다음에 */ }
     try { out.push(...flowSigs(this.imFl || {}, this.imWatchMs(), now)); } catch { /* 🌊 v204 다음에 */ }
     for (const c of this.imCand || []) if (now - c.at <= IM.candMs) out.push(c);
+    for (const c of this.csCand || []) if (now - c.at <= IM.candMs) out.push(c); // ⚡ v205 차트 신호 (코드 매수 조건이 아닌 것)
     return out.map(s => ({ ...s, px: fin(s.px) ? s.px : this.prices?.[s.m] ?? null }));
   },
   // 지킴을 통과한 첫 신호 (보유 코인은 ⚡ 실시간만 · 업비트 공지·🛡·재회의 등 코인 막힘은 건너뜀)
@@ -326,6 +328,7 @@ export const methods = {
       if (!pass) { imSeen(g, [sig.m], () => sig.px, now); this.imSave(); return null; }
     }
     imRecord(g, sig, now); g.q = null; this.imSave();
+    if (sig.src === 'chart') this.csMet?.(sig, now); // ⚡ v205 차트 표시 ✅ (실제로 열림)
     const lc0 = this.st.lastCycle || 0;
     await this.earlyMeet({ kind: 'instant', focus: [{ market: sig.m, name, im: sig.src, ...(sig.src === 'setup' && sig.kind === 'su' ? { su: { id: sig.id, ev: sig.ev } } : {}) }], who: IM_WHO[sig.src] || 'SIM', text });
     // 🔧 검사: 즉시 회의가 정기 회의 시계를 다시 맞추지 않게 (정기 회의는 원래 때 · 단 즉시 회의 3분 뒤부터)

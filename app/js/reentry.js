@@ -98,7 +98,7 @@ export const methods = {
   // tick 에서 (⚡ 스캘핑): 1분봉 차트 · 재진입 · 신규 상장 (회의 중·결재 대기 중엔 매수 확인 안 함)
   async v203Tick(now = Date.now()) {
     try { this.tfTick?.(now)?.catch?.(() => {}); } catch { /* 1분봉 차트 */ }
-    if (this.busy || this.st.pending || this.buyN > 0 || this.fastIn || this.codeIn || this.clIn) return null;
+    if (this.busy || this.st.pending || this.buyN > 0 || this.fastIn || this.codeIn || this.clIn || this.csIn) return null;
     const r = await this.reTick(now).catch(() => null);
     if (r) return r;
     return await this.lstTick?.(now)?.catch?.(() => null) ?? null;
