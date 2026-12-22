@@ -262,7 +262,7 @@ test('🎯 연결: 엔진 ctx.evGate · 점수판 줄 ev·evW·evA · 10분 틱 
   assert.match(eng, /if \(res\.evIn && !res\.gray && !res\.lr\) \{ const ex = this\.evSizeX\?\.\(\) \?\? 1;/);
   assert.match(eng, /const riskShrink = [^\n]*res\.via === 'rescue' \|\| res\.pick\?\.via === 'rescue' \|\| res\.evIn\)/);
   assert.match(eng, /if \(res\.evIn\) o = \{ \.\.\.o, noWait: true \};/);
-  assert.match(ag, /const inMeet = b => !b\.ai0 && !evHold\(b\) && \(b\.total >= need \|\| \(gOpen && inGrayB\(b\)\) \|\| evIn\(b\)\);/);
+  assert.match(ag, /const inMeet = b => !b\.ai0 && !evHold\(b\) && suF\(b\) && \(b\.total >= need \|\| \(gOpen && inGrayB\(b\)\) \|\| evIn\(b\)\);/);
   assert.match(ag, /!b\.ai0 && b\.total >= need && !evHold\(b\)/);
   assert.match(main, /\.\.\.evCalc\(r, b\.market\)\.map\(esc\)/); assert.match(main, /\.\.\.\(res\.evg \? \{ evg: res\.evg \} : \{\}\)/);
   assert.deepEqual(E.evCalc({ board: [{ market: 'KRW-A', ev: 0.123, evA: 'in' }], evg: { th: 0.05, open: true } }, 'KRW-A'), ['🎯 기대 수익 +0.12% (비용 뺌 · 기준 0.05%) → 기준 아래지만 회의에']);
@@ -277,7 +277,7 @@ test('🎯 연결: 엔진 ctx.evGate · 점수판 줄 ev·evW·evA · 10분 틱 
   assert.match(read('app/js/jobs.js'), /evgate: \{ label: '🎯 기대 수익 관문', kit: 'evgate' \}/);
   assert.match(read('app/index.html'), /<select name="evGate"><option value="auto">/); assert.match(read('app/index.html'), /<div id="evcard"><\/div>/);
   assert.equal(S.DEFAULT_SETTINGS.evGate, 'auto');
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v194';$/m); assert.match(sw, /'js\/evgate\.js'/);
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v195';$/m); assert.match(sw, /'js\/evgate\.js'/);
   const rd = read('app/README.md'); assert.match(rd, /## 🎯 기대 수익 관문 \(v179\)/); assert.match(rd, /evGate/);
 });
 

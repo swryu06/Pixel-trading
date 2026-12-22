@@ -66,7 +66,7 @@ export function taroScale(tab, c) {
 export function taroShift(rows, tab, W = null) {
   if (!rows?.length) return 0;
   const w = k => (W?.[k]?.n >= 8 && num(W[k].w) != null ? +W[k].w : 1), wc = w('TARO_CODE'), qw = num(W?.Q?.w) ?? 0.5, v = (p, k) => num(p?.[k]) ?? 0;
-  const rest = p => AG.filter(k => k !== 'TARO').reduce((t, k) => t + w(k) * v(p, k), 0) + qw * v(p, 'Q') + v(p, 'SQ') + v(p, 'CH');
+  const rest = p => AG.filter(k => k !== 'TARO').reduce((t, k) => t + w(k) * v(p, k), 0) + qw * v(p, 'Q') + v(p, 'SQ') + v(p, 'CH') + w('SETUP') * v(p, 'SETUP'); // 📐 v195 차트 자리 칸 (예전 줄엔 없음 → 0)
   const tA = rows.map(r => rest(r.p) + wc * r.a), tC = rows.map(r => rest(r.p) + wc * taroScale(tab, r.c));
   let worst = 0;
   for (const th of CALIB.th) {

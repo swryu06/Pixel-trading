@@ -249,6 +249,7 @@ export const methods = {
     const out = ['KRW-BTC'], add = m => { if (m && /^KRW-/.test(m) && !out.includes(m)) out.push(m); };
     for (const p of this.st?.positions || []) add(p.market);
     for (const p of this.yrPicks || []) add(p.market);
+    for (const m of this.suWant || []) add(m); // 📐 v195 차트 자리가 보인 코인 (자리 1년 성적용)
     try { for (const t of (this.yrTrades?.() || []).slice().reverse()) if (now - Date.parse(t.at) < 14 * 86400e3) add(t.market); } catch { /* 그대로 */ }
     return out.slice(0, CC.maxCoins);
   },

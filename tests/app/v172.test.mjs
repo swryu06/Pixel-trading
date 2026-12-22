@@ -323,7 +323,7 @@ test('⚙ · 📋 · 서비스 워커 · README', () => {
   for (const k of ['simLow', 'scene2', 'simPick']) { assert.equal(S.DEFAULT_SETTINGS[k], 'auto'); assert.match(read('index.html'), new RegExp(`<select name="${k}">`)); }
   assert.ok(['simlow', 'scene2', 'simpick'].every(d => JOBS.SIM.devices.includes(d)));
   const sw = read('sw.js');
-  assert.match(sw, /^const V = 'pt-v194';$/m); assert.match(sw, /'js\/scene2\.js'/); assert.match(sw, /'js\/simup\.js'/);
+  assert.match(sw, /^const V = 'pt-v195';$/m); assert.match(sw, /'js\/scene2\.js'/); assert.match(sw, /'js\/simup\.js'/);
   const md = read('README.md');
   assert.match(md, /## 🎲 v172 시완 개선/);
   // 박스 돌파: 30건 전엔 표본 부족
@@ -352,7 +352,7 @@ test('🔗 스캔 한 번 (snapshot · ⚡스캘핑 · 가짜 빗썸): 새 장�
   const real = globalThis.fetch;
   globalThis.fetch = async () => ({ ok: false, status: 404, json: async () => ({}) });
   try {
-    const cfg = { ...S.DEFAULT_SETTINGS, style: 'scalp', favorites: [], coinMode: 'auto', candidates: 2, squeeze: false, fut5: false, mcap: false };
+    const cfg = { ...S.DEFAULT_SETTINGS, style: 'scalp', favorites: [], coinMode: 'auto', candidates: 2, squeeze: false, fut5: false, mcap: false, chartScalp: 'off' }; // 📐 v195 예전 후보 고르기로 시험
     // 처음 본 코인: 지난 봉 장면은 안 씀 (급등해서 뽑힌 코인의 지난 급등을 거꾸로 배우지 않게)
     await snapshot(api, cfg, () => {}, { hourValue: null });
     assert.equal(C.sceneRows().length, 0);

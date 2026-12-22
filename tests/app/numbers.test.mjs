@@ -371,6 +371,6 @@ test('🧮 장치 표 · 직무표 · 화면 연결 · 서비스 워커', async 
   assert.match(html, /<div id="taropromo"><\/div><\/div>\n\s*<div class="px card"><h2>🧮 숫자 재검사<\/h2>.*<div id="numcard"><\/div><\/div>/);
   assert.match(main, /function renderNum\(\)/); assert.match(main, /renderNum\(\); \/\/ 🧮/);
   assert.match(main, /closest\('#num-recal'\)[\s\S]{0,80}if \(!confirm\(/);
-  assert.match(sw, /'js\/numbers\.js'/); assert.match(sw, /^const V = 'pt-v194';$/m);
+  assert.match(sw, /'js\/numbers\.js'/); assert.match(sw, /^const V = 'pt-v195';$/m);
   S.save('preds', []);
 });

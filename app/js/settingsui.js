@@ -66,6 +66,7 @@ export const FIELDS = {
   debateNumeric: ['crew', '숫자 토론', '강혁·동헌이 숫자 근거로 한 번씩'],
   zenOff: ['crew', '🧑‍⚖️ 도현 빼기 (다인이 거름)', '다인 → 토론 → 승우 (하루 40번) · 도현 안 부름'],
   openDebate: ['crew', '🗣 토론 항상 열기', '점수 관문은 참고만 · 합의·점수 앞 3개 토론'],
+  chartScalp: ['crew', '📐 차트 단타', '차트 자리 1년 성적으로 후보·점수·토론 · 뉴스는 큰 악재만 막음'],
   candidates: ['crew', '후보 코인 수', 'AI 직원은 그중 최대 5개만 봐요'],
   analysisEveryMin: ['crew', '분석 간격 (분)', '정기 회의 간격'],
   reuseMin: ['crew', '파생·심리 분석 재사용 (분)', '같은 후보면 다시 안 부름 · 0=끔'],

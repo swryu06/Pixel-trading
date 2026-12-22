@@ -141,7 +141,7 @@ const goTab = async (page, n) => { if (await page.isVisible(`nav.tabs [data-tab=
   const crewOk = await page.evaluate(() => document.querySelectorAll('#crew .ac').length === 18 && document.querySelector('#crew .ac b').textContent === '시완');
   if (process.env.SCALP) {
     // ⚡ 스캘핑: 직원 전원 회의 → 결재 없이 바로 매수 → 20분 점검 표시
-    await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('pt.settings')); s.style = 'scalp'; s.codeCrew = true; s.zenOff = true; localStorage.setItem('pt.settings', JSON.stringify(s)); const nc = JSON.parse(localStorage.getItem('pt.numCal')); nc.rules = nc.rules.map(r => r.side === 'con' ? { ...r, thr: r.op === '>=' ? 99 : -99 } : r); localStorage.setItem('pt.numCal', JSON.stringify(nc)); window.__engine.reload(); });
+    await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('pt.settings')); s.style = 'scalp'; s.codeCrew = true; s.zenOff = true; s.chartScalp = 'off'; /* 📐 v195 가짜 봉엔 단타 자리가 없음 → 예전 회의·매수 흐름 시험 (켬 흐름은 v195.test) */ localStorage.setItem('pt.settings', JSON.stringify(s)); const nc = JSON.parse(localStorage.getItem('pt.numCal')); nc.rules = nc.rules.map(r => r.side === 'con' ? { ...r, thr: r.op === '>=' ? 99 : -99 } : r); localStorage.setItem('pt.numCal', JSON.stringify(nc)); window.__engine.reload(); });
     await page.click('#b-start');
     await page.waitForFunction(() => JSON.parse(localStorage.getItem('pt.state')).positions.length === 1, null, { timeout: 30000 }).catch(async e => { console.log(JSON.stringify((await page.evaluate(() => JSON.parse(window.__S.rawOf('console')))).slice(-12).map(x => x.who + ': ' + x.text), null, 1)); throw e; });
     const st = await page.evaluate(() => JSON.parse(localStorage.getItem('pt.state')));

@@ -71,6 +71,7 @@ import { saveLine } from './v183.js'; // 🚦📰 v183 아낀 AI 호출 (💸 �
 import { evCard, evCalc, EV_MODES } from './evgate.js';
 import { wrongCard } from './wrongnote.js'; // 📕 v189 틀린 수정 오답노트
 import { yrCard } from './yeartest.js'; // 📈 v189 1년 시험
+import { suCard } from './setups.js'; // 📐 v195 차트 자리 성적
 import { bigCard, BIG_MODES } from './biglane.js'; // 🐘 v186 큰 코인 4시간 길 (카드 · ⚙)
 import { dcaCard, DCA_MODES } from './bigdca.js'; // 🐘 v187 큰 코인 나눠 사기 (카드 · ⚙)
 import { cnbCalc, CNB_MODES } from './cnbonus.js'; // 🤝 v182 합의 가점 (계산 보기 한 줄 · ⚙)
@@ -825,7 +826,7 @@ function xrHtml() {
   const x = XB.xrBands(), L = XB.learnWeights(), p = v => v == null ? '—' : (v > 0 ? '+' : '') + v + '%';
   if (!x.n) return '<p class="note">📐 규칙대로 팔았으면: 아직 채점 전이에요 (새 회의부터 65분 뒤 쌓임).</p>';
   const c = (k, nm) => `<div><span>${nm}</span><b class="${signCls(x[k].avg)}">${p(x[k].avg)}</b><span>${x[k].n}건 · 이김 ${x[k].win ?? '—'}%</span></div>`;
-  const lw = L.learned ? Object.entries(L.learned).map(([k, w]) => XB.FX_KO[k] ? `🏃${XB.FX_KO[k]} ${w > 0 ? '+' : ''}${w}` : `${k === 'Q' ? '차트점수' : k === 'KNN' ? '시완장면' : nameOf(k)} ×${w}`).join(' · ') : '';
+  const lw = L.learned ? Object.entries(L.learned).map(([k, w]) => XB.FX_KO[k] ? `🏃${XB.FX_KO[k]} ${w > 0 ? '+' : ''}${w}` : `${k === 'Q' ? '차트점수' : k === 'KNN' ? '시완장면' : k === 'SETUP' ? '📐차트자리' : nameOf(k)} ×${w}`).join(' · ') : '';
   const xw = XB.xrWhy();
   const diag = xw.n ? `<h3>🔍 출구 규칙 진단 (어디서 팔렸나)</h3><table class="sb"><tr><th>판 곳</th><th>건수</th><th>규칙대로</th><th>그냥 1시간</th></tr>${xw.rows.map(r => `<tr><td>${esc(XB.XW_KO[r.k])}${r.min ? ` <small class="muted">평균 ${r.min}분</small>` : ''}</td><td>${r.n}</td><td class="${signCls(r.rule)}">${p(r.rule)}</td><td class="${signCls(r.hold)}">${p(r.hold)}</td></tr>`).join('')}</table>
 <p class="note">전체 ${xw.n}건: 규칙대로 ${p(xw.rule)} vs 그냥 1시간 들고 있기 ${p(xw.hold)} (둘 다 비용 뺌)${xw.cut != null ? ` · 일찍 판 ${xw.earlyN}건 중 들고 있었으면 나았던 비율 ${xw.cut}%` : ''}${xw.x0 != null ? `<br><small class="muted">점검: 회의 뒤 첫 5분봉 시가가 회의 가격보다 평균 ${p(xw.x0)} (크게 −면 채점 가격이 어긋난 것)</small>` : ''}<br>${{ few: `20건부터 판단해요 (지금 ${xw.n}건).`, rules: '⚠ 그냥 들고 있는 게 0.15%p 넘게 나아요. 손절이 너무 좁거나 20분 점검이 너무 빡빡해 오를 코인을 털어내고 있을 수 있어요.', ok: '✓ 규칙이 그냥 들고 있기보다 나쁘지 않아요.' }[xw.verdict]}${rideLine()}</p>` : '<p class="note">🔍 출구 규칙 진단: 새 회의부터 65분 뒤 쌓여요.</p>';
@@ -1037,6 +1038,7 @@ function renderRecord0() {
     : `<p class="empty">아직 채점된 회의가 없습니다${dv.wait ? ` (채점 대기 ${dv.wait}회의)` : ''}. 회의 1시간 뒤 채점됩니다.</p>`);
   renderBacktest(); renderAutopsy(); renderProtect();
   { const el = $('#wrongcard'); if (el) { try { el.innerHTML = wrongCard(Date.now(), undefined, esc); } catch (e) { el.innerHTML = `<p class="empty">틀린 수정 오답노트를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 📕 v189
+  { const el = $('#sucard'); if (el) { try { el.innerHTML = suCard(engine.cfg, J.trades(), J.preds(), undefined, esc); } catch (e) { el.innerHTML = `<p class="empty">차트 자리 성적을 못 그렸어요: ${esc(e.message)}</p>`; } } } // 📐 v195
   { const el = $('#yrcard'); if (el) { try { el.innerHTML = yrCard(engine.cfg, Date.now(), engine.yrCache?.idx ? engine.yrCache.usage() : null, undefined, esc); } catch (e) { el.innerHTML = `<p class="empty">1년 시험 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 📈 v189
   renderJobs(); renderChief(); // 📋 · 🧑‍💼
   renderNews(); // 📰
@@ -1279,6 +1281,7 @@ function fillForm() {
   f.elements.debateNumeric.value = String(c.debateNumeric !== false); // 🗣 숫자 토론
   if (f.elements.openDebate) f.elements.openDebate.value = String(c.openDebate !== false); // 🗣 v188 토론 항상 열기
   if (f.elements.zenOff) f.elements.zenOff.value = String(c.zenOff !== false); // 🧑‍⚖️ v191 도현 빼기
+  if (f.elements.chartScalp) f.elements.chartScalp.value = c.chartScalp === 'off' ? 'off' : 'on'; // 📐 v195
   for (const k of ['zenXr', 'gateNet', 'autT', 're60']) f.elements[k].value = String(c[k] !== false);
   if (f.elements.yearTest) f.elements.yearTest.value = String(c.yearTest !== false); // 📈 v189 1년 시험 // 🎯 ✋·🚪 규칙대로 팔았으면 · 🧪 부검 정직한 시험 · 🔁 60분 재매수
   f.elements.teamCheck.value = String(c.teamCheck !== false); f.elements.nearFill.value = String(!!c.nearFill);
@@ -1353,6 +1356,7 @@ $('#settings').onsubmit = ev => {
   c.debateNumeric = f.elements.debateNumeric.value !== 'false'; // 🗣 숫자 토론
   if (f.elements.openDebate) c.openDebate = f.elements.openDebate.value !== 'false'; // 🗣 v188 토론 항상 열기
   if (f.elements.zenOff) c.zenOff = f.elements.zenOff.value !== 'false'; // 🧑‍⚖️ v191 도현 빼기
+  if (f.elements.chartScalp) c.chartScalp = f.elements.chartScalp.value === 'off' ? 'off' : 'on'; // 📐 v195
   for (const k of ['zenXr', 'gateNet', 'autT', 're60']) c[k] = f.elements[k].value !== 'false';
   if (f.elements.yearTest) c.yearTest = f.elements.yearTest.value !== 'false'; // 📈 v189 1년 시험 // 🎯 · 🧪 · 🔁
   c.teamCheck = f.elements.teamCheck.value !== 'false'; c.nearFill = f.elements.nearFill.value === 'true';

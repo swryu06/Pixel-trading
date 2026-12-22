@@ -149,9 +149,9 @@ test('🏢 연결: main.js 3D 켜기·실패하면 픽셀 · ⚙ 저장 때 다�
   assert.match(of, /if \(this\._paused\) return;/);
 });
 
-test('📦 v193: SW pt-v194 + office3d.js + three 파일 · 모든 js 목록에 · ⚙ office3d·autoSleepMin (💰 기본 · 기본 켬/끔) · README', async () => {
+test('📦 v193: SW pt-v195 + office3d.js + three 파일 · 모든 js 목록에 · ⚙ office3d·autoSleepMin (💰 기본 · 기본 켬/끔) · README', async () => {
   const sw = read('app/sw.js');
-  assert.match(sw, /^const V = 'pt-v194';$/m);
+  assert.match(sw, /^const V = 'pt-v195';$/m);
   for (const f of ['js/office3d.js', 'vendor/three.module.min.js', 'vendor/three-LICENSE']) assert.ok(sw.includes(`'${f}'`), f);
   for (const f of readdirSync(new URL('../../app/js/', import.meta.url))) if (f.endsWith('.js')) assert.ok(sw.includes(`'js/${f}'`), f);
   assert.match(read('app/vendor/three-LICENSE'), /MIT License/);
@@ -163,7 +163,7 @@ test('📦 v193: SW pt-v194 + office3d.js + three 파일 · 모든 js 목록에 
   assert.match(idx, /<select name="office3d"><option value="true">/);
   assert.match(idx, /<select name="autoSleepMin"><option value="0">끔<\/option><option value="5">[^<]*<\/option><option value="10">[^<]*<\/option><option value="30">/);
   const md = read('app/README.md');
-  assert.match(md, /## 🏢 v193 움직이는 3D 사무실 · 🌙 자동 절전/); assert.match(md, /서비스 워커 `pt-v194`/); assert.match(md, /\*\*v193\*\*/);
+  assert.match(md, /## 🏢 v193 움직이는 3D 사무실 · 🌙 자동 절전/); assert.match(md, /서비스 워커 `pt-v195`/); assert.match(md, /\*\*v193\*\*/);
   const css = read('app/style.css');
   assert.match(css, /\.o3d #office\{display:none\}/);
 });

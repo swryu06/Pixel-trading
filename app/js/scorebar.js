@@ -418,6 +418,7 @@ export function calcLines(r, market) {
   if (Array.isArray(c.q) && fin(+c.q[0]) && fin(+c.q[1])) L.push(`차트 품질 점수 q ${nm(c.q[0])} × ${nm(c.q[1])} = ${sgn(c.q[0] * c.q[1])}점`);
   L.push(`이미 오른 정도 보정 ${fin(+c.ch) && +c.ch ? `${sgn(c.ch)}점` : '0점 (학습이 확인 전이거나 평균 후보)'}`);
   if (fin(+c.sq) && +c.sq) L.push(`🗜 스퀴즈 가점 ${sgn(c.sq)}점`);
+  if (fin(+c.su)) L.push(`📐 차트 자리 ${+c.su ? `${sgn(c.su)}점` : '0점'}${typeof c.suId === 'string' ? ` (${c.suId})` : ' (자리 없음)'}`); // 📐 v195
   if (Array.isArray(c.kn) && fin(+c.kn[0]) && fin(+c.kn[1])) { const kx = c.kn[0] * c.kn[1], kz = typeof c.kz === 'string'; // 🧭 증명 전: 가점만 0 · 감점은 그대로
     L.push(`시완 장면 점수 ${sgn(c.kn[0])} × ${nm(c.kn[1])} = ${sgn(kz ? Math.min(0, kx) : kx)}점${kz ? ` (🧭 장면 순위 증명 전 → ${kx > 0 ? '가점은 0' : '감점만 씀'}: ${c.kz})` : ''}`); }
   // 🔁 v171 같은 매수 몰림: 2명 이상이 같은 5분 몰림으로 + 를 받으면 가장 큰 한 명만 셈

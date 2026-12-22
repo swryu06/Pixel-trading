@@ -10,6 +10,7 @@ import { sceneStep } from './scene2.js'; // 🎲 v172 새 장면 찾기 (그림�
 import { simPick } from './simup.js'; // 🎲 v172 시완 추천 후보 (그림자 → 증명되면 회의 후보에 더함)
 import { bigSeen, bigWarnSeen } from './biglane.js'; // 🐘 v186 큰 코인 봉 (받은 봉만 · 요청 0)
 import { cfOf } from './chartfeat.js'; // 📊 v190 차트 특징 (받은 봉만 · 요청 0 · 닫힌 봉만)
+import { liveSetup, suOn, suPick, suLine, suState } from './setups.js'; // 📐 v195 차트 단타 자리 (받은 봉만 · 요청 0)
 import { stage1, wideOn, wideMin, countApi, wideNote as wideNote0 } from './widescan.js'; // 🔭 v175 전체 코인 1단계 훑기 (받은 시세만 · 2단계 봉은 상위 30개만)
 
 // 일봉 → TradingAgents riskOf/relativeOf 입력 (코인은 1년 365일)
@@ -154,6 +155,7 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
   const usdt = byM['KRW-USDT'] ? +byM['KRW-USDT'].trade_price : null;
   const btc = byM['KRW-BTC'];
   const scored = [], allBars = [], series = [];
+  let suS = null; const suSt = () => (suS ||= suState()); // 📐 1년 성적은 스캔마다 한 번만 읽음
   const rtOf = (spc, m) => roundTrip(cfg, m, spc); // 미끄러짐은 실전 체결 기록으로 (코인별, 호가 차이와 중복 없이)
   await mapLimit(pool, 6, async m => {
     try {
@@ -171,7 +173,8 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
         const sim = { ...simScalpRef(bars, rtOf(spc, m), f.price, noiseFactor().x), price: f.price, atr: f.atrPct, spread: spc, hot: !!sp?.hot.includes(m), top: !!sp?.top.includes(m) };
         const fo = focus.find(x => x.market === m);
         if (fo?.breakout && !sim.breakout) sim.breakout = fo.breakout; // 박스 돌파로 불렀으면 그때 본 돌파
-        scored.push({ market: m, name: names[m] || m, f, c5, q: quickScore(f), fav: fav.includes(m), focus: !!fo, sim, ...(cf ? { cf } : {}) });
+        let su = null; if (suOn(cfg)) { try { su = liveSetup(bars, { cf, rt: rtOf(spc, m), st: suSt(), market: m }); } catch { su = null; } } // 📐 v195 지금 자리 (닫힌 5분봉 · 1년 성적)
+        scored.push({ market: m, name: names[m] || m, f, c5, q: quickScore(f), fav: fav.includes(m), focus: !!fo, sim, ...(cf ? { cf } : {}), ...(su ? { su } : {}) });
         return;
       }
       scored.push({ market: m, name: names[m] || m, f, q: quickScore(f), fav: fav.includes(m), sim: { ...simCoin(c15, f, cfg, minutesLeft, c60, spc, null), price: f.price, atr: f.atrPct, spread: spc }, ...(cf ? { cf } : {}) });
@@ -214,10 +217,23 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
   near.forEach(s => { s.sim.near = true; });
   let picks = gate ? [...passed.slice(0, cfg.candidates), ...near] : scored.slice(0, cfg.candidates);
   if (scalp && !ghost) { try { picks = simPick(scored, picks, cfg); } catch (e) { log(`시완 추천 후보 계산 실패 (예전 후보 그대로): ${e.message}`); } } // 🎲 v172
+  // 📐 v195 차트 단타 (⚙ chartScalp): 고른 코인·박스 돌파 코인은 그대로 → 살 자리 기대 수익(1년 성적 · 비용 뺌) 높은 순 → 남은 자리만 예전 후보 중 자리가 있거나 시완 장면 기대 + 인 코인
+  //  자리 없는 낮은 점수 코인은 후보에 안 올림 (회의·AI 비용 아낌) · 실패하면 예전 후보 그대로
+  if (scalp && suOn(cfg)) {
+    try {
+      const old = picks; picks = suPick(scored, old, cfg.candidates);
+      if (!ghost) {
+        for (const p of picks) log(`📐 후보 ${p.name}: ${p.suWhy === 'keep' ? (p.fav ? '고른 코인' : '박스 돌파로 부른 코인') : p.suWhy === 'setup' ? '살 자리' : '빈자리 채움'}${p.su?.id ? ` · ${suLine(p.su)}` : ' · 자리 없음 (시완 장면 기대 +)'}`);
+        const cut = old.filter(p => !picks.includes(p));
+        if (cut.length) log(`📐 차트 자리가 없거나 기대 수익이 비용보다 작아 후보에서 뺌: ${cut.slice(0, 6).map(p => p.name).join(', ')}${cut.length > 6 ? ` 외 ${cut.length - 6}개` : ''} (AI 0원)`);
+      }
+    } catch (e) { log(`📐 차트 자리 후보 계산 실패 (예전 후보 그대로): ${e.message}`); }
+  }
   const simList = scored.map(s => ({ market: s.market, name: s.name, ...s.sim })).sort((a, b) => (b.mc?.ev ?? -99) - (a.mc?.ev ?? -99));
+  const suList = scalp && suOn(cfg) ? scored.filter(s => s.su?.id).map(s => ({ market: s.market, ev: s.su.ev })) : []; // 📐 자리 있는 코인 → 1년 차트 받을 목록
   const at = new Date().toISOString();
   const reqScan = reqC.n; // 🔭 회의 후보 자료 받기 전까지 (1·2단계)
-  if (!picks.length) { wideNote({ n: reqC.n, scan: reqScan, deep: pool.length, all: tickers.length }); return { at, picks, names, sim: simList, gate, market: {}, boStats, sqStats, reqN: reqC.n, ...(w1 ? { wide: { all: w1.all, liquid: w1.liquidN, deep: pool.length } } : {}) }; }
+  if (!picks.length) { wideNote({ n: reqC.n, scan: reqScan, deep: pool.length, all: tickers.length }); return { at, picks, names, sim: simList, gate, market: {}, suList, ...(scalp && suOn(cfg) ? { su: true } : {}), boStats, sqStats, reqN: reqC.n, ...(w1 ? { wide: { all: w1.all, liquid: w1.liquidN, deep: pool.length } } : {}) }; }
 
   const syms = ['BTC', 'ETH', ...picks.map(p => p.market.slice(4))];
   // 📊 헌재 5분 선물 (기록만): 후보 코인만 받기 시작만 하고 기다리지 않음 → 아래에서 캐시 값만 붙임 (못 받으면 null · 다음 회의에)
@@ -258,7 +274,7 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
   wideNote({ n: reqC.n, scan: reqScan, deep: pool.length, all: tickers.length });
   log(`🔭 이번 스캔 빗썸 요청 ${reqC.n}번 (훑기·깊게 보기 ${reqScan}번 · 후보 자료 ${reqC.n - reqScan}번)`);
   return {
-    at, boStats, sqStats, scalpRef: scalp, reqN: reqC.n, ...(w1 ? { wide: { all: w1.all, liquid: w1.liquidN, deep: pool.length } } : {}),
+    at, boStats, sqStats, scalpRef: scalp, reqN: reqC.n, suList, ...(scalp && suOn(cfg) ? { su: true } : {}), ...(w1 ? { wide: { all: w1.all, liquid: w1.liquidN, deep: pool.length } } : {}),
     picks, names, sim: simList, gate,
     market: {
       btcKRW: btc ? +btc.trade_price : null, btcChg24h: btc ? +(btc.signed_change_rate * 100).toFixed(2) : null,

@@ -11,7 +11,7 @@ import { trades, STRONG } from './journal.js'; // 📐 모든 매수 매도 방�
 import { load, save, isEvidenceTeam } from './store.js'; // 🔧 v178: AI 직원이 안 본 줄(ai0 · AI 칸 없음)은 학습·순위·환산·과외에서 뺌
 
 export const LEARN = { minN: 120, last: 800, ridge: 1, k: 200, margin: 0.03, minR: 0.05, wMax: 2, split: 0.7 };
-export const KEYS = ['TARO', 'DIANA', 'NOVA', 'LEVI', 'VIBE', 'TAPE', 'Q', 'KNN'];
+export const KEYS = ['TARO', 'DIANA', 'NOVA', 'LEVI', 'VIBE', 'TAPE', 'Q', 'KNN', 'SETUP']; // 📐 v195 SETUP: 차트 자리 칸 (parts.SETUP · 예전 줄엔 없음 → 0)
 // 🏃 "이미 오른 정도" (⚡스캘핑, 회의 때 기록한 rk): 15분 상승 % · 1시간 범위 안 위치(0~1) · 5분 거래대금 배수(log2)
 //  직원들이 이미 오른 코인에 점수를 몰아주면 1시간 안에 되돌림을 맞음 → 학습이 이 부분을 따로 빼게 (음수 무게 허용)
 export const FX = ['R15', 'POS', 'VALX'];
@@ -23,7 +23,7 @@ export function fxOf(rk) {
   const r15 = f(rk?.r15), pos = f(rk?.pos), vx = f(rk?.valX);
   return { R15: r15 == null ? null : clip(r15, -5, 5), POS: pos == null ? null : clip(pos / 100, 0, 1), VALX: vx == null ? null : clip(Math.log2(Math.max(0.1, vx)), -3, 3) };
 }
-const BASE_W = { Q: 0.5, KNN: 0 }; // 지금 공식: 차트 점수 ×0.5, 시완 장면은 안 씀
+const BASE_W = { Q: 0.5, KNN: 0, SETUP: 1 }; // 지금 공식: 차트 점수 ×0.5, 시완 장면은 안 씀 · 📐 차트 자리 ×1
 export const W_FLOOR = 0; // 🎓 성과급제: 같은 회의 비교에서 실제로 못 맞히는 직원은 0까지 내림 (예전엔 ×0.5 아래로 안 내렸음)
 // 🎓 직원 순위 실력: 같은 회의 후보끼리, 그 직원 점수가 높은 코인이 실제로(규칙대로 팔았으면, 비용 뺌) 더 올랐나 (상관)
 //  건수가 적으면 0 쪽으로 줄여서 봄(건수/(건수+k)). minN 건 넘게 쌓였는데 상관이 −1/√건수 아래(우연으론 보기 힘든 거꾸로) → 발언권 정지(무게 0),
@@ -117,7 +117,8 @@ export function learnWeights(list = null, now = Date.now(), ag = null, was = nul
   // 시험: 예전 70%만으로 "실제로 쓸 공식"을 그대로 만들어 최근 30%에서 잼 (자르기·크기 맞춤·섞기·점수 차이 거의 안 낸 직원은 지금 무게)
   const bt = ridge(tr), lt = learnedOf(bt, tr);
   const live = j => tr.filter(r => Math.abs(r.x[j]) > 1e-9).length;
-  const Wt = Object.fromEntries(ALL.map((k, j) => [k, FX.includes(k) ? useW(k, lt[k], mix) : AG.includes(k) && live(j) < 30 ? oldW(k, ag) : useW(k, lt[k], mix, oldW(k, ag))]));
+  const Wt = Object.fromEntries(ALL.map((k, j) => [k, FX.includes(k) ? useW(k, lt[k], mix) : (AG.includes(k) || k === 'SETUP') && live(j) < 30 ? oldW(k, ag) : useW(k, lt[k], mix, oldW(k, ag))]));
+  v.setupN = (j => all.filter(r => Math.abs(r.x[j]) > 1e-9).length)(ALL.indexOf('SETUP')); // 📐 차트 자리 칸이 점수 차이를 낸 줄 (30 미만이면 원래 무게 1)
   const ys = te.map(r => r.y), Wb = refW(ag, rankOf(trRaw)); // 🎓 관문은 늘 원래 점수로
   v.rRef = corr(te.map(r => scoreOf(Wb, r.x)), ys); // 기본 공식 (같은 시험 줄 · 📏 환산 중이면 환산 점수로 = 학습이 안 돌 때 실제로 도는 공식)
   v.rLive = corr(te.map(r => r.old), ys); // 그때 실제로 돈 공식 (카드 참고용 · 판단엔 안 씀)
@@ -300,13 +301,14 @@ export function scoreCalib(C = calibWeights()) {
 // 회의에 넘길 가중치: 직원 성적표 가중치(agentStats) + Q·KNN. 학습이 통과했으면 섞음 (이미 오른 정도도 같이)
 //  학습이 아직(시험 미통과)이면 🎓 순위 실력 관문으로: 같은 회의 비교에서 못 맞히는 직원은 발언권 정지·축소
 export function teamWeights(cfg = {}, ag = agentStats(), L = learnWeights(), R = null) {
-  const out = { ...ag, Q: { n: 8, w: BASE_W.Q }, KNN: { n: 8, w: BASE_W.KNN } };
+  const out = { ...ag, Q: { n: 8, w: BASE_W.Q }, KNN: { n: 8, w: BASE_W.KNN }, SETUP: { n: 8, w: BASE_W.SETUP } };
   R = R || rankSkill();
   for (const k of AG) if (out[k] && R[k]) out[k] = { ...out[k], rank: R[k] }; // 직원에게 보여 줄 같은 회의 비교 성적 (무게는 안 알려 줌)
   if (cfg.scoreLearn !== false && L.apply) {
     for (const k of KEYS) {
       const old = oldW(k, ag);
-      if (AG.includes(k) && (R[k]?.n ?? 0) < 30) continue; // 점수 차이를 거의 안 낸 직원(예: 소식 없으면 0점인 기찬)은 배울 게 없으니 원래 무게
+      if (AG.includes(k) && (R[k]?.n ?? 0) < 30) continue;
+      if (k === 'SETUP' && !((L.setupN ?? 0) >= 30)) continue; // 📐 v195 예전 줄엔 차트 자리 칸이 없음 → 쌓일 때까지 원래 무게 (0으로 배우지 않게) // 점수 차이를 거의 안 낸 직원(예: 소식 없으면 0점인 기찬)은 배울 게 없으니 원래 무게
       out[k] = { ...(out[k] || {}), n: Math.max(8, out[k]?.n || 0), w: useW(k, L.learned[k], L.mix, old), learned: L.learned[k] };
     }
     for (const k of FX) if (L.learned?.[k]) out[k] = { n: 8, w: useW(k, L.learned[k], L.mix), mu: L.mu?.[k] ?? 0, learned: L.learned[k] };

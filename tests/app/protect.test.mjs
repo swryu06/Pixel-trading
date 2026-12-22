@@ -154,7 +154,7 @@ async function engine() {
   const { Engine } = await import('../../app/js/engine.js');
   const said = [];
   const e = new Engine(new Proxy({}, { get: (_, k) => k === 'say' ? (a, t) => said.push(t) : () => {} }));
-  Object.assign(e.cfg, { claudeKey: '', mode: 'live', style: 'scalp', protect: true, breadth: false, btcGuard: false, capitalKRW: 1e6, dailyLossPct: 2, simGate: false, teamCheck: false, upbit: false, binance: false, meetGate: false, noAgain: false });
+  Object.assign(e.cfg, { claudeKey: '', mode: 'live', style: 'scalp', protect: true, breadth: false, btcGuard: false, capitalKRW: 1e6, dailyLossPct: 2, simGate: false, teamCheck: false, upbit: false, binance: false, meetGate: false, noAgain: false, chartScalp: 'off' }); // 📐 v195 예전 후보 고르기로 시험
   e.st.kill = false; e.st.pending = null; e.st.positions = []; e.st.waits = []; e.st.cash = 1e6; e.st.lastMeet = null;
   e.st.day = { ...e.st.day, trades: 0, realized: 0, aiKRW: 0, startEquity: 1e6, blocked: '' };
   e.ph = () => ({ phase: 'trade', minutesLeft: 200, end: 1260, kst: { date: e.st.day.date, min: 1000 } });
