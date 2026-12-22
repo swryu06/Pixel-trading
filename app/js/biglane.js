@@ -238,6 +238,7 @@ export function bigOwns(res, focus = [], via = '', held = false) {
   if (!res || via !== 'big' || held) return null;
   const fo = (focus || []).find(f => f?.big && f.market === res.market);
   if (!fo) return null;
+  if (res.od && res.og === 0) return null; // 🗣 v188 옛 관문이면 토론 안 갔을 후보: 보통 크기 ×1 (시험 크기·4시간 계획 안 붙음)
   if (res.evIn || res.cbIn || res.pkIn || res.gray || res.lr || res.extra || res.sizeX || res.forceProbe || res.via === 'rescue' || res.pick?.via === 'rescue' || (res.via && res.via !== 'big')) return null;
   return fo.big;
 }

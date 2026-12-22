@@ -800,7 +800,8 @@ export async function runResearch(llm, ctx, io) {
     const cnP = cn0 && !cn0.raw && (() => { try { return !!ctx.cnPrompt?.(); } catch { return false; } })() ? cnL : ''; // 🔧 v180 검사: AI(도현·승우)에겐 🤝 합의 투표가 증명돼 실전일 때만 · 배운 무게가 없는 임시 값(raw)은 절대 안 줌 (그 전엔 사무실·메모만)
     if (cn0) { try { io.consensus?.({ market: top.market, name: pick.name, ...cn0 }); } catch { /* 그림만 */ } }
     const refP = od ? refLine(top, need, { brake: bAdd }) : ''; // 🗣 v188 점수 관문 참고 한 줄 (도현·승우 user 에만 · 강혁·동헌엔 안 보여 줌)
-    const strong = !!ctx.strongOn && top.total >= need + STRONG.margin; // ⭐ 압도적 점수: 반대하려면 구체적 위험이 필요
+    const odOut = od && !top.og; // 🗣 v188 옛 관문이면 토론 안 갔을 후보 (🎯·🏆 보류 포함): ⭐ 지름길(🚩 선발대·⭐ 빠른 길·⭐ 완화·⏱ 맛보기·🔁 재회의) 없이 토론 → 도현 → 승우
+    const strong = !!ctx.strongOn && !odOut && top.total >= need + STRONG.margin; // ⭐ 압도적 점수: 반대하려면 구체적 위험이 필요
     if (strong) io.say('ZEN', `${pick.name} 점수 ${top.total}점이 기준(${need}점)보다 ${STRONG.margin}점 넘게 높습니다. ⭐ 가산점: 이번엔 매수가 기본이고, 반대하려면 데이터로 확인된 구체적인 위험이 있어야 합니다.`);
     const strongRule = strong ? dyn(STRONG_RULE(top.total, need)) : '';
     // 🔍 감사관 다인 (코드 · AI 0원): 같은 회의·같은 코인이면 몇 번 불러도 같은 판정 객체 (엔진 inspPre 메모 → 기록·매수 거부권까지 그 객체)
@@ -821,7 +822,7 @@ export async function runResearch(llm, ctx, io) {
     // 🚩 선발대: 점수가 압도적이고 체결도 사는 쪽이면 토론 전에 엔진이 1/4을 먼저 삼 (조건 판단·주문은 엔진 코드, AI 0원)
     //  ⭐ 가산점이 꺼져 있으면(ctx.strongOn === false) 선발대도 쉼
     //  🔍 증명된 다인이 '안 사기'·'🪝 대기'인 코인은 선발대도 안 보냄 (선발대는 다인 감사보다 먼저 사서 거부권을 비켜 갔음 · 그림자면 예전 그대로)
-    if (sc && ctx.scout && ctx.strongOn !== false && top.total >= need + STRONG.margin) {
+    if (sc && ctx.scout && ctx.strongOn !== false && !odOut && top.total >= need + STRONG.margin) {
       if (a0?.live && a0.act !== 'B') io.say('INSP', `🔍 ${pick.name}: 증명된 감사가 '${a0.act === 'W' ? '🪝 대기' : '안 사기'}'라 🚩 선발대(먼저 1/4 매수)는 안 보냅니다.${cf ? ' 🎲 표본 감사라 회의는 기록만 해요.' : ' 회의는 그대로 해요.'}`);
       else await ctx.scout(pick, top.total, need).catch(e => io.say('BLITZ', `선발대 매수 중 문제: ${e.message}`));
     }
@@ -970,7 +971,7 @@ export async function runResearch(llm, ctx, io) {
       if (!pre) sayAudit(az);
       if (cf) return { ...out, decision: 'HOLD', reason: 'insp', wait: null, ...inspOf(az) };
       const held = !!az?.live && az.act !== 'B';
-      const wait = !held && z.verdict === 'HOLD' && !ctx.willReMeet?.(top.market, top.total, need) ? await timingWait(z, '도현') : null; // 🔁 곧 재회의할 코인은 대기 작전을 안 걸음
+      const wait = !odOut && !held && z.verdict === 'HOLD' && !ctx.willReMeet?.(top.market, top.total, need) ? await timingWait(z, '도현') : null; // 🔁 곧 재회의할 코인은 대기 작전을 안 걸음
       return { ...out, decision: z.verdict === 'AVOID' ? 'AVOID' : 'HOLD', reason: 'zen', wait, ...inspOf(az), ...(preNo ? { preNo } : {}) };
     }
 
@@ -1044,7 +1045,7 @@ export async function runResearch(llm, ctx, io) {
     //  (대기 작전(성안 AI)은 나중에 매수 직전 거부권 없이 사고 · 돌파 대기는 다인이 막은 '위로 쫓기'라서. 엔진도 재회의·⏱ 맛보기 안 함)
     //  예전(매수 직전 거부권)엔 같은 후보가 (a) 승우 매수 → 🪝 눌림 대기만 (작전·재회의 없음) 또는 (b) 관망 → 작전·재회의 → 둘 중 적은 쪽
     const inspHeld = !!au?.live && au.act === 'W';
-    const wait = !inspHeld && a.decision === 'HOLD' && !(ctx.willReMeet?.(top.market, top.total, need) && Object.values(views || {}).filter(x => x?.approve === false).length < 2) ? await timingWait(a, '승우') : null;
+    const wait = !odOut && !inspHeld && a.decision === 'HOLD' && !(ctx.willReMeet?.(top.market, top.total, need) && Object.values(views || {}).filter(x => x?.approve === false).length < 2) ? await timingWait(a, '승우') : null;
     return { ...out, plan, guard: g, ace: a, decision: a.decision, reason: 'ace', wait, ...inspOut, ...(preNo ? { preNo } : {}) };
   };
 
@@ -1068,7 +1069,7 @@ export async function runResearch(llm, ctx, io) {
     const ri = results.length; // 🔧 v183 검사: 실제로 심사한 수 (🚦 거른 후보는 안 셈 → 앞이 다 걸렀으면 이 후보가 1순위처럼 심사받음)
     if (od) { // 🗣 v188: 심사는 최대 3개 (♻·🚦 로 건너뛴 후보는 안 셈) · 2번째부터 시간·AI 예산 멈춤은 그대로 (점수 경계선 멈춤은 참고라 안 씀)
       if (ri >= OPEN.top) { cands.slice(i).forEach(x => { notes[x.market] = `심사 안 함: 한 회의에 최대 ${OPEN.top}개까지`; }); break; }
-      const px = ctx.snap.picks.find(p => p.market === c.market)?.ticker?.price, rr = reuseOf(ctx.odMemo, c.market, px);
+      const px = ctx.snap.picks.find(p => p.market === c.market)?.ticker?.price, rr = ctx.odNoReuse ? null : reuseOf(ctx.odMemo, c.market, px); // 🔁 재회의는 ♻ 안 씀 (방금 토론한 코인을 다시 보려고 연 회의)
       if (rr) { const t = `♻ 20분 안 같은 코인 · 지난 결론 ${rr.verdict} 재사용 (토론 생략)`; notes[c.market] = t; odSkip.push(c.market); io.say('ZEN', `${c.name}: ${t}`); continue; }
       const stop = ri ? reviewStop(ri, ctx, Date.now() - t0) : '';
       if (stop) { cands.slice(i).forEach(x => { notes[x.market] = `심사 안 함: ${x === c ? stop : `${ri + 1}번째에서 멈춤 (${stop})`}`; }); io.say('ZEN', `${ri + 1}번째 후보 ${c.name}은(는) ${stop}이라 여기서 마칩니다.`); break; }
@@ -1087,7 +1088,7 @@ export async function runResearch(llm, ctx, io) {
     else if (ei) io.say('ZEN', `🎯 ${c.name} ${c.total}점은 기준(${need}점) 아래지만 비용 뺀 기대 수익 ${c.ev}% ≥ 문턱 ${evg?.th}% (관문 증명됨)라 회의에 올려요 (토론·다인·승우·리스크 팀은 그대로${evg?.size < 1 ? ` · 시험 기간이라 사면 크기 ×${evg.size}` : ''}).`);
     if (lr) io.say('SIM', `🎲 ${c.name} ${c.total}점은 기준(${need}점) 바로 아래지만 손절 위험이 낮은 후보라 회의에 올려요 (기록으로 증명됨 · 승우 결재 그대로 · 사면 크기 ×0.5).`);
     const r = await judge(c);
-    if (od && r) { r.od = 1; r.og = c.og ? 1 : 0; c.dj = 1; if (r.debate?.length) rememberDebate(ctx.odMemo, c.market, r.pick?.ticker?.price, vKo(r), passes(r, ctx)); } // 🗣 v188 크기 ×1 (아래 관문 표시는 옛 관문으로 들어온 후보만 붙음) · ♻ 토론한 결론 기억
+    if (od && r) { r.od = 1; r.og = c.og ? 1 : 0; c.dj = 1; if (r.debate?.length) rememberDebate(ctx.odMemo, c.market, r.pick?.ticker?.price, vKo(r), passes(r, ctx)); if (!c.og) r.wait = null; else if (r.wait) Object.assign(r.wait, { od: 1, og: 1 }); } // 🗣 v188 크기 ×1 (아래 관문 표시는 옛 관문으로 들어온 후보만 붙음) · ♻ 토론한 결론 기억 · 옛 관문 밖 후보는 대기 작전 안 세움 (🎲·🎯·🤝 와 같음) · 작전에도 od/og (그림자 카드)
     if (lr && r) { r.lr = 1; r.wait = null; } // 🎲 크기 ×0.5 (엔진) · 대기 작전은 안 세움
     if (c.cbA && !ei && !lr && r) { r.cbIn = 1; r.wait = null; } // 🤝 v182 합의 가점으로 넘은 후보: 시험 기간 크기 (엔진 cnbSizeX) · 대기 작전·✖ ×1.5 없음
     if (ei && r) { r.evIn = 1; if (c.pkA) r.pkIn = 1; r.wait = null; } // 🏆 v180 토너먼트로 들인 후보는 pkIn (엔진 크기 pickSizeX) // 🎯 시험 기간 크기 (엔진 evSizeX) · 대기 작전은 안 세움 (작전엔 관문 크기가 안 따라감)
@@ -1255,6 +1256,7 @@ export function waitBase(out, w, p, by, now, scalp) {
     market: out.market, name: out.name, entry: +w.toPrecision(8), ref: p, atrPct: atr, by, kind: 'dip', scalp: !!scalp,
     setAt: now, expiresAt: now + (scalp ? SCALP.waitMin : WAIT_MIN) * 60e3, regime: out.regime, ...(Number.isFinite(out.need) ? { need: out.need } : {}), // 📏 작전을 만든 회의의 실제 기준 (🛑 브레이크 포함)
     ...(scalp ? { conf: out.ace?.confidence ?? out.zen?.conviction ?? null, guardMult: out.guardMult ?? null, ...(Number.isFinite(tot) ? { meetTotal: tot } : {}), ...(out.sizeX ? { sizeX: out.sizeX } : {}), ...(out.gray ? { gray: 1 } : {}), ...(Number.isFinite(cnD) ? { cnD, cnK } : {}), ...(parts && typeof parts === 'object' ? { parts } : {}) } : {}),
+    ...(out.od ? { od: 1, og: out.og ? 1 : 0 } : {}), // 🗣 v188 토론 항상 열기 회의의 작전 (관문 다시 봄 · 그림자 카드)
     ...(scalp && out.pick?.ticker && w > 0 ? waitPP(out.pick, w) : {}), // ⏳ pp: 대기 작전 채점용 손절·목표 %·호가 차이
     zen: out.zen && { thesis: out.zen.thesis, invalidation: out.zen.invalidation, key_evidence: out.zen.key_evidence, conviction: out.zen.conviction, summary: out.zen.summary },
     bull: (out.debate || []).filter(d => d.who === 'BULL').map(d => d.text).pop() || '',

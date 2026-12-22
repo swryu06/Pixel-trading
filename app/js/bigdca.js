@@ -264,7 +264,7 @@ export const methods = {
     try {
       if (!pos?.dca || pos.dca.stop || pos.mode === 'hand' || roWatch() || this.roOn) return null;
       const busy = (this.dcaBusy ||= new Set());
-      if (busy.has(pos.id) || this.closing?.has(pos.id) || this.sellBusy?.has(pos.id) || pos.sellAgain || pos.adding) return null;
+      if (busy.has(pos.id) || this.closing?.has(pos.id) || this.sellBusy?.has(pos.id) || pos.sellAgain || pos.adding || this.st?.pending?.market === pos.market) return null; // 🔧 v188 검사: 이 코인 ➕ 결재·주문 중이면 기다림
       const nx = dcaNext(pos, px, now);
       if (!nx) return null;
       if (nx.end) { this.dcaEnd(pos, nx.end); return null; }
@@ -284,10 +284,10 @@ export const methods = {
     if (this.fastIn && !(await this.fastDone?.())) return null;
     const blk = this.block(this.ph(), pos.market, pos, true); // 같은 보유 (보유 수·하루 매수 횟수 두 번 안 셈)
     if (blk) { this.dcaSay(pos, `막힘: ${blk}`, now); return null; }
-    const cash = await this.broker.cashKRW(this.st), room = Math.floor(Math.min(this.equity(), this.cfg.capitalKRW * 2) * this.cfg.maxPositionPct / 100 - pos.cost);
+    const cash = await this.broker.cashKRW(this.st), room = Math.floor(Math.min(this.equity(), this.cfg.capitalKRW * 2) * this.cfg.maxPositionPct / 100 - (this.liveOf?.(pos) || pos).cost); // 🔧 v188 검사: 지금 보유 금액으로
     const px = this.prices[pos.market] > 0 ? this.prices[pos.market] : null;
     const d = pos.dca, nx2 = px ? dcaNext(pos, px, Date.now()) : null; // 기다리는 사이 값이 바뀌었으면 다시 봄 (손절선 아래 · 자리 위 → 안 삼)
-    if (S_ro(this) || this.addBlocked(pos) || pos.sellAgain || !d || d.stop || !nx2 || nx2.end || nx2.i !== nx.i) { if (nx2?.end) this.dcaEnd(pos, nx2.end); return null; }
+    if (S_ro(this) || this.addBlocked(pos) || pos.sellAgain || pos.adding || this.st?.pending?.market === pos.market || !d || d.stop || !nx2 || nx2.end || nx2.i !== nx.i) { if (nx2?.end) this.dcaEnd(pos, nx2.end); return null; }
     const krw = Math.floor(Math.min(nx2.krw, room, cash * 0.995));
     if (krw < MIN_ORDER_KRW) { this.dcaEnd(pos, 'cash'); return null; }
     this.breaker.recordToolUse('FIRM', 'order', { market: pos.market, side: 'bid' });

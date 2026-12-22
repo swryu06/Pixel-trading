@@ -275,7 +275,7 @@ test('💰 크기 ×1: 옛 관문 밖 후보(od · og 0)는 보통 매수와 같
   assert.match(eng, /\.\.\.\(pos\.od \? \{ od: 1, og: pos\.og \? 1 : 0 \} : \{\}\)/);
   assert.match(eng, /\.\.\.\(b\.od \? \{ od: 1, og: b\.og \? 1 : 0, \.\.\.\(b\.dj \? \{ dj: 1 \} : \{\}\) \} : \{\}\)/);
   assert.match(read('app/js/v175.js'), /risk: !!risk \|\| !!\(res\?\.od && res\.og === 0\)/);
-  assert.match(eng, /openDebate: this\.cfg\.openDebate !== false, odMemo: \(this\.odMemo \|\|= \{\}\), debAcc: \(\) => accCached\(\)/);
+  assert.match(eng, /openDebate: this\.cfg\.openDebate !== false, odMemo: \(this\.odMemo \|\|= \{\}\), \.\.\.\(this\.via === 'remeet' \? \{ odNoReuse: true \} : \{\}\), debAcc: \(\) => accCached\(\)/);
   assert.match(read('app/js/rescue.js'), /res\?\.odSkip/);
 });
 
@@ -290,4 +290,71 @@ test('🧩 화면·설정·버전: ⚙ openDebate (👥 묶음) · 🚪 카드 �
   assert.match(main, /ogCard\(J\.preds\(\), J\.trades\(\), engine\.cfg\)/);
   const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v188';$/m); assert.ok(sw.includes("'js/opendebate.js'"));
   const md = read('app/README.md'); assert.match(md, /## 🗣 v188 토론 항상 열기/); assert.match(md, /서비스 워커 `pt-v188`/);
+});
+
+// ── 🔧 v188 검사 반영 ─────────────────────────────────────────────────────
+const TZEN = { ...ZEN('HOLD'), risk_codes: ['chasing_top'], risk_evidence: '꼭대기' };
+test('🔧 옛 관문 밖 ⭐ 후보(🎯 보류): ⭐ 지름길 없음 (빠른 길·선발대·⭐ 완화) · 대기 작전 안 세움 (성안 AI 0) · 옛 관문 후보는 그대로', async () => {
+  const sc = [1, 2, 0.5, 0.2, 0.1], W6 = { weights: Wt(1.5), strongOn: true }; // 비비 2 × 1.5 = 3 ≥ 기준 1 + 1.5
+  const evGate = board => ({ open: true, th: 0.1, mode: 'live', map: new Map(board.map(b => [b.market, b.market === 'KRW-BBB' ? { ev: -0.3, act: 'hold' } : { ev: 0.05 }])) });
+  let scouts = 0;
+  for (const style of ['swing', 'scalp']) {
+    mem.clear();
+    const llm = fakeLLM({ ZEN: [TZEN, ZEN('AVOID'), ZEN('AVOID')], BLITZ: [{ wait_price: 1990, stop_price: 1950, target_price: 2100, rationale: '', summary: '대기' }] }, PICKS, sc);
+    const r = await runResearch(llm, ctx(OD({ evGate, ...W6, scout: async () => { scouts++; } }), { strongFast: true, style }), io());
+    const bb = [r, ...r.others].find(x => x.market === 'KRW-BBB');
+    assert.ok(bb, style); assert.equal(bb.og, 0); assert.equal(bb.strong, false, '⭐ 아님');
+    assert.ok(!bb.zen?.skipped, '⭐ 빠른 길 없음 → 토론·도현');
+    assert.ok(llm.calls.includes('BULL'));
+    assert.equal(bb.wait, null, '대기 작전 없음');
+    assert.ok(!llm.calls.includes('BLITZ'), '성안 대기 작전 AI 안 부름');
+    assert.ok(!r.waits.length);
+  }
+  assert.equal(scouts, 0, '🚩 선발대 안 보냄');
+  // 옛 관문으로 들어온 ⭐ 후보는 예전처럼 ⭐ (빠른 길)
+  mem.clear();
+  const l2 = fakeLLM({}, PICKS, sc), r2 = await runResearch(l2, ctx(OD(W6), { strongFast: true }), io());
+  const b2 = [r2, ...r2.others].find(x => x.market === 'KRW-BBB');
+  assert.equal(b2.og, 1); assert.equal(b2.strong, true); assert.ok(b2.zen.skipped);
+});
+
+test('🔧 옛 관문 후보의 대기 작전엔 od/og (작전 매수도 관문 다시 봄 · 그림자 카드) · 🔁 재회의는 ♻ 안 씀', async () => {
+  const sc = [1, 2, 0.5, 0.2, 0.1], W6 = { weights: Wt(0.6) };
+  mem.clear();
+  const llm = fakeLLM({ ZEN: [TZEN], BLITZ: [{ wait_price: 1990, stop_price: 1950, target_price: 2100, rationale: '', summary: '대기' }] }, PICKS, sc);
+  const r = await runResearch(llm, ctx(OD(W6)), io());
+  const w = r.waits.find(x => x.market === 'KRW-BBB');
+  assert.ok(w, JSON.stringify(r.waits)); assert.equal(w.od, 1); assert.equal(w.og, 1);
+  // 재회의: 방금 토론한 코인 기억이 있어도 새로 토론
+  mem.clear();
+  const odMemo = { 'KRW-AAA': { at: Date.now() - 60e3, price: 1000, verdict: '승우 관망', pass: false } };
+  const l3 = fakeLLM(), r3 = await runResearch(l3, ctx(OD({ odMemo, odNoReuse: true })), io());
+  assert.ok(!r3.odSkip); assert.ok([r3, ...r3.others].some(x => x.market === 'KRW-AAA'));
+});
+
+test('🔧 엔진: 🐘 길은 옛 관문 밖 후보에 시험 크기 안 붙임 · 재회의는 심사한 1등만 · 옛 관문 밖은 재회의 없음 · 작전 매수 res 에 od/og · 결재 카드면 나눠 사기 안 함 · 나눠 사기 중엔 ➕ 안 삼', async () => {
+  const { bigOwns } = await import('../../app/js/biglane.js');
+  const fo = [{ market: 'KRW-AAA', big: { sl: 2, tp: 3 } }];
+  assert.ok(bigOwns({ market: 'KRW-AAA' }, fo, 'big'));
+  assert.ok(bigOwns({ market: 'KRW-AAA', od: 1, og: 1 }, fo, 'big'));
+  assert.equal(bigOwns({ market: 'KRW-AAA', od: 1, og: 0 }, fo, 'big'), null);
+  // 재회의 예약
+  mem.clear();
+  const { e } = await engine();
+  e.starOn = () => true; e.inspHeld = () => false;
+  const board = [{ market: 'KRW-AAA', name: '에이', total: 5, od: 1, og: 1 }, { market: 'KRW-BBB', name: '비비', total: 1, od: 1, og: 1 }];
+  const hold = (m, o = {}) => ({ market: m, name: m, decision: 'HOLD', reason: 'zen', need: 1, zen: { verdict: 'HOLD' }, board, od: 1, og: 1, ...o });
+  e.st.reMeet = null; e.st.reMeetDone = {};
+  e.planReMeet(hold('KRW-BBB'), 'zen'); assert.equal(e.st.reMeet, null, '1등을 심사 안 했으면 예약 안 함');
+  e.planReMeet({ ...hold('KRW-BBB'), odSkip: ['KRW-AAA'] }, 'zen'); assert.equal(e.st.reMeet, null, '♻ 로 건너뛴 1등');
+  e.planReMeet(hold('KRW-AAA', { og: 0 }), 'zen'); assert.equal(e.st.reMeet, null, '옛 관문 밖');
+  e.planReMeet(hold('KRW-AAA'), 'zen'); assert.equal(e.st.reMeet?.market, 'KRW-AAA', '심사한 1등은 예약');
+  // 소스: 작전 매수 res · 나눠 사기 · ➕ 겹침
+  const eng = read('app/js/engine.js');
+  assert.equal((eng.match(/\.\.\.\(w\.od \? \{ od: 1, og: w\.og \? 1 : 0 \} : \{\}\)/g) || []).length, 2);
+  assert.match(eng, /!scoutPos && \(this\.autoOn \|\| this\.scalpAuto\) && this\.cfg\.mode !== 'hand' \? this\.dcaPlanBuy/);
+  assert.match(eng, /scoutPos\.adding \|\| this\.dcaBusy\?\.has\(scoutPos\.id\)/);
+  const dca = read('app/js/bigdca.js');
+  assert.match(dca, /pos\.adding \|\| this\.st\?\.pending\?\.market === pos\.market \|\| !d/);
+  assert.match(dca, /\(this\.liveOf\?\.\(pos\) \|\| pos\)\.cost/);
 });
