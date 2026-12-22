@@ -55,6 +55,11 @@ export function parseMsg(text) {
   if (j.status != null && j.code == null && j.cd == null) return { kind: 'status', status: String(j.status) };
   if (j.error) return { kind: 'error', msg: String(j.error?.message || j.error?.name || j.error).slice(0, 80) };
   const type = String(j.type ?? j.ty ?? 'ticker');
+  if (type === 'orderbook') { // 📖 v200 호가 (orderbook_units · 짧은 이름 obu[ap,bp,as,bs])
+    const market = j.code ?? j.cd, units = j.orderbook_units ?? j.obu;
+    if (typeof market !== 'string' || !/^KRW-[A-Z0-9]{1,15}$/.test(market) || !Array.isArray(units) || !units.length) return null;
+    return { kind: 'book', market, units, ts: msOf(j.timestamp ?? j.tms) };
+  }
   if (type !== 'ticker' && type !== 'trade') return null;
   const market = j.code ?? j.cd, price = num(j.trade_price ?? j.tp);
   if (typeof market !== 'string' || !/^KRW-[A-Z0-9]{1,15}$/.test(market) || !(price > 0)) return null;
@@ -71,9 +76,9 @@ export function rtCodes({ held = [], pending = [], cands = [], btc = true } = {}
   for (const m of [...(btc ? ['KRW-BTC'] : []), ...pending, ...cands]) { if (out.length >= max) break; if (ok(m) && !out.includes(m)) out.push(m); }
   return out;
 }
-export function subMsg(codes, { format = RT.format, trade = RT.trade, ticket } = {}) {
+export function subMsg(codes, { format = RT.format, trade = RT.trade, ticket, book = false } = {}) {
   const t = ticket || (globalThis.crypto?.randomUUID?.() ?? `pt-${Math.random().toString(36).slice(2, 12)}`);
-  return JSON.stringify([{ ticket: t }, { type: 'ticker', codes }, ...(trade ? [{ type: 'trade', codes }] : []), { format }]);
+  return JSON.stringify([{ ticket: t }, { type: 'ticker', codes }, ...(trade ? [{ type: 'trade', codes }] : []), ...(book ? [{ type: 'orderbook', codes }] : []), { format }]); // 📖 v200 호가도 (엔진이 onBook 을 줄 때)
 }
 
 // 실시간 5분봉 (한국 시각 5분 단위): push 가 경계를 넘으면 닫힌 봉 · flush(now) 는 경계 + 1.5초 지나면 닫힌 봉
@@ -99,8 +104,8 @@ export class LiveBars {
 }
 
 export class Realtime {
-  constructor({ onTick = () => {}, onBar = () => {}, onError = () => {}, WS = globalThis.WebSocket, now = () => Date.now(), rand = Math.random, timers = true } = {}) {
-    Object.assign(this, { onTick, onBar, onError, WS, now, rand });
+  constructor({ onTick = () => {}, onBar = () => {}, onError = () => {}, onBook = null, WS = globalThis.WebSocket, now = () => Date.now(), rand = Math.random, timers = true } = {}) {
+    Object.assign(this, { onTick, onBar, onError, onBook, WS, now, rand });
     this.on = false; this.codes = []; this.subd = []; this.pend = null; this.ws = null; this.open = false;
     this.tries = 0; this.retryAt = 0; this.offUntil = 0; this.fails = []; this.epoch = 0;
     this.lastMsg = 0; this.lastPing = 0; this.openAt = 0; this.upAt = 0; this.last = {}; this.bars = new LiveBars();
@@ -138,7 +143,7 @@ export class Realtime {
     ws.onopen = () => this.wrap(() => {
       if (this.ws !== ws) return;
       const t = this.now(); this.open = true; this.got = false; this.upAt = t; this.lastMsg = t; this.lastPing = t;
-      this.send(subMsg(this.codes)); this.subd = this.codes.slice();
+      this.send(subMsg(this.codes, { book: !!this.onBook })); this.subd = this.codes.slice();
     });
     ws.onmessage = ev => {
       if (this.ws !== ws) return;
@@ -187,10 +192,11 @@ export class Realtime {
   // 메시지 한 줄
   handle(text, now = this.now(), ep = this.epoch) {
     return this.wrap(() => {
-      this.lastMsg = now; this.got = true;
       const x = parseMsg(text);
+      if (x?.kind !== 'book') { this.lastMsg = now; this.got = true; } // 🔧 v200 검사: 호가만 와선 '살아 있음'이 아님 (시세가 끊기면 20초 낡음이 다시 붙임)
       if (!x) return null;
       if (x.kind === 'error') { this.why = `빗썸 오류 답: ${x.msg}`.slice(0, 60); try { this.onError(`⚡ 실시간 시세: ${this.why}`); } catch { /* 기록만 */ } return null; } // 실패로는 안 셈 (PING 답 모양이 달라도 꺼지지 않게 · 시세가 안 오면 20초 낡음이 다시 붙임)
+      if (x.kind === 'book') { try { this.onBook?.({ market: x.market, units: x.units, ts: x.ts, at: now }); } catch (e) { this.fail(`호가 처리 오류: ${e?.message || e}`, now); } return null; } // 📖 v200 (가격·신선함·5분봉엔 안 씀)
       if (x.kind !== 'tick') return null;
       this.tries = 0;
       this.stats.ticks++;
@@ -223,7 +229,7 @@ export class Realtime {
         this.codes = this.pend.codes; this.pend = null;
         for (const m of Object.keys(this.last)) if (!this.codes.includes(m)) { delete this.last[m]; this.bars.drop(m); }
         if (!this.codes.length) { if (this.open) { this.stats.upMs += Math.max(0, now - this.upAt); } this.drop(); this.retryAt = 0; }
-        else if (this.open) { this.send(subMsg(this.codes)); this.subd = this.codes.slice(); }
+        else if (this.open) { this.send(subMsg(this.codes, { book: !!this.onBook })); this.subd = this.codes.slice(); }
         else if (!this.ws && !this.retryAt) this.connect(now); // 🔧 v197 검사: 다시 연결 기다림 중이면 그 시각을 지킴
       }
       if (!this.ws && this.retryAt && now >= this.retryAt) this.connect(now);

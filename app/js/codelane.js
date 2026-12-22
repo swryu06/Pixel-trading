@@ -11,6 +11,7 @@ import { liveSetup, suOn, suState, suReady, SU_KO, capOf, stopCapOf, suCapOf, rd
 import { confOf, cgReady } from './confgate.js';
 import { bsKnobs } from './buystr.js';
 import { sizePlan, roundTripPct } from './risk.js';
+import { noteFill, costOf } from './slippage.js'; // 🔬 v200 체결 기록 · 비용 한 곳
 import { bookImbalance, normCandles } from './ta.js';
 import { spreadMaxOf } from './upgate.js';
 import { sprGate, SPR, beTuneFor, bePlusPos } from './entry.js';
@@ -89,11 +90,11 @@ export const methods = {
   clFeed(series, now = Date.now()) {
     try {
       if (!clOn(this.cfg) || !Array.isArray(series)) return 0;
-      const rt = roundTripPct(this.cfg), st = suState(), cap = stopCapOf(this.cfg), buyCap = capOf(this.cfg, false);
+      const st = suState(), cap = stopCapOf(this.cfg), buyCap = capOf(this.cfg, false), rtOf = m => { try { return costOf(m, this.cfg, { book: false }); } catch { return roundTripPct(this.cfg); } }; // 🔬 v200 코인별 배운 슬리피지 (기대 수익 비용)
       const q = (this.clQ ||= []);
       for (const { market: m, bars } of series) {
         if (!m || isStable(m)) continue;
-        let s = null; try { s = liveSetup(bars, { rt, st, market: m, cap, buyCap }); } catch { s = null; }
+        let s = null; try { s = liveSetup(bars, { rt: rtOf(m), st, market: m, cap, buyCap }); } catch { s = null; }
         if (!s?.id || s.trusted !== true || !fin(s.ev)) continue;
         const i = q.findIndex(x => x.m === m); if (i >= 0) q.splice(i, 1);
         q.push({ m, s, at: now, px: s.price });
@@ -232,7 +233,7 @@ export const methods = {
       this.breaker.recordToolUse('FIRM', 'order', { market: m, side: 'bid' });
       this.ui.say('SIM', `📐 코드 매수: ${name} ${SU_KO[s.id] || s.id} · 기대 ${pc(s.ev)} (문턱 ${pc(k.need)}) · 확신도 ${cf?.v} · AI 회의 없이 ${krw.toLocaleString()}원${sk < 1 ? ` (×${sk} · 이 길 ${CL.warmN}번 전)` : ''} · 손절 −${sz0.stopPct}% · 목표 +${sz0.targetPct}%`);
       const f = await this.broker.buy(this.st, m, krw, px, { stopPct: sz0.stopPct, targetPct: sz0.targetPct, scalp: true, name });
-      if (f.uuid) J.recordSlip(m, 'buy', px, f.avg);
+      noteFill(m, 'buy', px, f); // 🔬 v200 체결 기록 (예전 📏 포함)
       const stop = f.avg * (1 - sz0.stopPct / 100), target = f.avg * (1 + sz0.targetPct / 100), id = uid();
       const style = this.exitPickFor?.({ name }, null) || null;
       const pos = { id, beR: beTuneFor(this.cfg).r, ...bePlusPos(this.cfg, J.trades()), auto: true, scalp: true, market: m, name, qty: f.qty, entry: f.avg, cost: f.cost, stop, initStop: stop, target, openedAt: Date.now(), mode: this.cfg.mode, conf: null, probe: false, via: 'codeLane', su: s.id, ...(fin(cf?.v) ? { cfv: cf.v } : {}), thesis: `📐 코드 매수: ${SU_KO[s.id] || s.id} 기대 ${pc(s.ev)} · 확신도 ${cf?.v ?? '-'} · 호가 ${fin(sp) ? sp.toFixed(2) : '?'}%`, regime: null, sit: [], lessonIds: [], ...styleFields(style), ...(style ? { xp: 1 } : {}) };
@@ -245,6 +246,7 @@ export const methods = {
       return { id, krw: f.cost };
     } catch (err) {
       if (err?.nofill) { this.st.day.cl = Math.max(0, (this.st.day.cl || 0) - 1); if (this.autoOn && this.st.auto.bought > 0) this.st.auto.bought -= 1; this.tradeBack?.(); } // 🔧 v199 안 사졌으면 횟수 돌려줌
+      if (err?.bookSkip) { this.save(); this.log(`📐 ${name}: ${err.message}`); return null; } // 📖 v200 넓은 호가로 안 삼 (실패 아님 · 횟수는 위 nofill 이 돌려줌)
       this.ui.say('GUARD', `📐 코드 매수 실패: ${this.fail(err).message}`); return null;
     }
     finally { this.clIn = null; if (this.codeIn === m) this.codeIn = null; }

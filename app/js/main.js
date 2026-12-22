@@ -67,6 +67,7 @@ import { simUpCard, UP_MODES } from './simup.js'; // 🎲 v172 시완 개선 카
 import { makerCard, MAKER_MODES } from './maker.js'; // 💱 v173 매수호가 대기 지정가 카드
 import { hourCard, hourPauseNow, HOUR_MODES } from './hourgate.js'; // 🕒 v173 시간대 성적 카드 · 쉼 칩
 import { v175Card, v175FormLoad, v175FormSave, kpCalc, macroChipNow } from './v175.js'; // 🌏 v175 김프 · 📅 경제 일정 · 💸 비용 문턱 · 🔭 훑기 · ✖ 조합
+import { slipBoardText } from './slippage.js'; // 🔬 v200 실제 슬리피지 한 줄
 import { rtBoardText } from './realtime.js'; // ⚡ v197 실시간 시세 현황 한 줄
 import { imBoardText } from './instant.js'; // 🎯 v198 즉시 회의 현황 한 줄
 import { fnCard, fnBoardText } from './funnel.js'; // 📉 v202 매수 깔때기
@@ -982,11 +983,12 @@ function renderShort() { const el = $('#shortcard'); if (!el) return; try { el.i
 function renderV173() { // 💱 · 🕒 v173 카드 (하나가 망가져도 나머지 그대로)
   for (const [id, f, nm] of [['#makercard', () => makerCard(engine.cfg, Date.now()), '매수호가 대기'], ['#hourcard', () => hourCard(engine.cfg, Date.now()), '시간대 성적']]) { const el = $(id); if (!el) continue; try { el.innerHTML = f(); } catch (e) { el.innerHTML = `<p class="empty">${nm} 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
 }
+function slipBoardHtml() { try { return `<p class="note" id="slipline">${esc(slipBoardText(engine.cfg, undefined, S.load('bookStats', {}) || {}))}</p>`; } catch { return ''; } } // 🔬📖 v200
 function rtBoardHtml() { try { return `<p class="note" id="rtline">${esc(rtBoardText(engine.rtInfo?.(), engine.cfg, S.load('rtStats', {}) || {}))}</p>`; } catch { return ''; } } // ⚡ v197
 function imBoardHtml() { try { return `<p class="note" id="imline">${esc(imBoardText(engine.imG?.() || null, engine.cfg, engine.imInfo?.() || {}))}</p>`; } catch { return ''; } } // 🎯 v198
 function v202Lines() { try { return [fnBoardText(engine.fnS?.()), clText(engine.cfg), staleText(engine.cfg)].map(t => `<p class="note">${esc(t)}</p>`).join(''); } catch { return ''; } } // 📉📐😴 v202
 function v204Html() { try { return (engine.v204Lines?.() || []).map(t => `<p class="note">${esc(t)}</p>`).join(''); } catch { return ''; } } // 📢📦🚀⏱🧪 v204
-function renderLevers() { const el = $('#leverscard'); if (!el) return; try { el.innerHTML = leverCard(engine.cfg, Date.now()) + rtBoardHtml() + imBoardHtml() + v204Html() + v202Lines(); } catch (e) { el.innerHTML = `<p class="empty">장치 현황판을 못 그렸어요: ${esc(e.message)}</p>`; } } // 📋 v176
+function renderLevers() { const el = $('#leverscard'); if (!el) return; try { el.innerHTML = leverCard(engine.cfg, Date.now()) + rtBoardHtml() + imBoardHtml() + v204Html() + v202Lines() + slipBoardHtml(); } catch (e) { el.innerHTML = `<p class="empty">장치 현황판을 못 그렸어요: ${esc(e.message)}</p>`; } } // 📋 v176
 function renderV175() { const el = $('#v175card'); if (!el) return; try { el.innerHTML = v175Card(engine.cfg, J.preds(), J.trades(), Date.now()); } catch (e) { el.innerHTML = `<p class="empty">v175 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } // 🌏 v175
 function renderBar() { const el = $('#barcard'); if (!el) return; try { el.innerHTML = barCard(J.preds(), engine.cfg, Date.now()); } catch (e) { el.innerHTML = `<p class="empty">기준 점수 검사 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
 function renderDebate() { const el = $('#debatecard'); if (el) { try { el.innerHTML = debateCard(J.preds(), engine.cfg); } catch (e) { el.innerHTML = `<p class="empty">숫자 토론 성적을 못 그렸어요: ${esc(e.message)}</p>`; } }
@@ -1723,8 +1725,10 @@ $('#b-auto').onclick = () => { drawAuto(); $('#autosheet').classList.remove('hid
 $('#autosheet').onclick = e => { if (e.target.id === 'autosheet') closeAuto(); };
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') linkWake(); // 🔌 v170: 화면을 다시 보면 짧은 쉼(업비트·바이낸스·커뮤니티)은 끝내고 바로 다시
-  if (document.visibilityState === 'visible' && engine.timer) { keepAwake(); engine.rtWake?.(); engine.tick().catch(() => {}); engine.settleIntents?.().catch(() => {}); } // 💾 화면이 꺼진 사이 걸린 주문(💱 매수호가 대기 등)이 남았으면 바로 확인
+  if (document.visibilityState === 'visible' && engine.timer) { keepAwake(); engine.rtWake?.(); if (engine.resume) engine.resume('visible'); else engine.tick().catch(() => {}); engine.settleIntents?.().catch(() => {}); } // 💾 화면이 꺼진 사이 걸린 주문(💱 매수호가 대기 등)이 남았으면 바로 확인
 });
+window.addEventListener('pageshow', () => { if (engine.timer) { keepAwake(); engine.resume?.('pageshow'); } }); // 📵 v200 앱 꺼짐 보호: 돌아오면 보유 먼저 점검
+window.addEventListener('focus', () => { if (engine.timer) engine.resume?.('focus'); });
 window.addEventListener('online', () => { linkWake(); if (engine.timer) { engine.rtWake?.(); } if (engine.timer) engine.tick().catch(() => {}); }); // 🔌 인터넷이 돌아오면 바로 (거절 4xx·429 쉼은 그대로)
 
 // 전광판 시세

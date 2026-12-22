@@ -197,7 +197,7 @@ test('5 안 사진 주문: 보내기 전 거절·0개 체결·확인해 보니 �
   assert.equal(noFill(new Error('x')).nofill, true);
   const eng = read('app/js/engine.js'), fast = read('app/js/engine-fast.js');
   assert.match(eng, /if \(e\?\.nofill && !wasScout\) this\.tradeBack\(\);/);
-  assert.match(eng, /catch \(e\) \{ if \(e\?\.nofill\) this\.tradeBack\(\); this\.ui\.say\('GUARD', `🚩 선발대 매수 실패/);
+  assert.match(eng, /catch \(e\) \{ if \(e\?\.nofill\) this\.tradeBack\(\);[^\n]*`🚩 선발대 매수 실패/); // 🔀 v200 합침: 그 사이 📖 bookSkip 줄
   assert.match(fast, /if \(err\?\.nofill\) \{ this\.st\.day\.fast = [^}]*this\.tradeBack\?\.\(\); \}/);
   const e = { st: { day: { trades: 2 } }, save() {} }; (await import('../../app/js/engine.js')).Engine.prototype.tradeBack.call(e); assert.equal(e.st.day.trades, 1);
   e.st.day.trades = 0; (await import('../../app/js/engine.js')).Engine.prototype.tradeBack.call(e); assert.equal(e.st.day.trades, 0, '0 밑으로 안 감');

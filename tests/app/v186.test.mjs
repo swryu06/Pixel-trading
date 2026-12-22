@@ -456,8 +456,8 @@ test('🔧 화면 꺼진 동안: 🐘 목표가를 찍었으면 계획대로 정
   const { e } = await engine();
   const closed = []; e.close = async (p, why, px) => { closed.push([p.id, why, px]); };
   const from = Date.now() - 30 * 60e3;
-  const cs = hi => Array.from({ length: 30 }, (_, i) => ({ candle_date_time_kst: kstOf(from + i * 60e3), opening_price: 100, high_price: i === 10 ? hi : 100.1, low_price: 99.9, trade_price: 100 }));
-  let hiNow = 102;
+  const cs = hi => Array.from({ length: 30 }, (_, i) => ({ candle_date_time_kst: kstOf(from + i * 60e3), opening_price: 100, high_price: i === 10 ? hi : 100.1, low_price: i > 10 ? lowAfter : 99.9, trade_price: 100 })); // 📵 v200: 최고가 뒤 최저가가 본전 아래면 팖 (아래 끝)
+  let hiNow = 102, lowAfter = 100.3;
   e.api.candles = async () => cs(hiNow);
   const a = bigPos(); e.st.positions = [a];
   await e.catchUp(from, 30 * 60e3, [{ market: 'KRW-BTC', trade_price: 100.5 }]);
@@ -465,6 +465,9 @@ test('🔧 화면 꺼진 동안: 🐘 목표가를 찍었으면 계획대로 정
   hiNow = 100.7; const b = bigPos({ id: 'b2' }); e.st.positions = [b];
   await e.catchUp(from, 30 * 60e3, [{ market: 'KRW-BTC', trade_price: 100.4 }]);
   assert.equal(closed.length, 1); assert.equal(+b.stop.toFixed(4), 100.18, '계획 본전 (BE+ 아님)'); assert.equal(b.beDone, true);
+  lowAfter = 99.9; const c = bigPos({ id: 'b3', openedAt: from - 60e3 }); /* 🔧 v200 검사: 꺼지기 전에 산 보유 (산 뒤 봉만 봄) */ e.st.positions = [c]; // 📵 v200 +0.6% 를 넘은 뒤 본전 아래로 내려왔었으면 → 지금 정리
+  await e.catchUp(from, 30 * 60e3, [{ market: 'KRW-BTC', trade_price: 100.4 }]);
+  assert.deepEqual(closed.at(-1), ['b3', 'stop', 100.4]);
 });
 
 test('🔧 ⚙ 끔 틱 → 열림·증명 지움 (cut 만 남김) → 다시 자동이면 바로 실전 아님 · 규칙 버전이 바뀌면 증명 처음부터', async () => {

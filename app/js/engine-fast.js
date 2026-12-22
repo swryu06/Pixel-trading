@@ -13,6 +13,7 @@ import { autCheck, costBias } from './autopsy.js';
 import { uid, styleFields } from './engine-rules.js';
 import * as J from './journal.js';
 import { rdBlocked, rdNow, capOf, suOn } from './setups.js'; // 🧨 v196 진짜 하락 30분 · 🛑 손실 한도
+import { noteFill } from './slippage.js'; // 🔬 v200 체결 기록
 
 const modeOf = cfg => (cfg.mode === 'live' ? 'live' : cfg.mode === 'hand' ? 'hand' : 'dry');
 // 크기: 평소 계획(sizePlan, ×1)의 1/4 그대로 (🚫 최소 매수 크기 바닥은 안 씀 — 검증 전 빠른 길이라 작게) · 빗썸 최소 5,000원
@@ -140,7 +141,7 @@ export const methods = {
       this.breaker.recordToolUse('FIRM', 'order', { market: c.m, side: 'bid' });
       this.ui.say('BLITZ', `⚡ ${name}: 박스 돌파 + 거래대금 ${c.valX}배 — 기록상 빠른 매수가 비용 빼고 플러스라 작게 바로 삽니다 (${sz.krw.toLocaleString()}원, 손절 −${sz.stopPct}%).`);
       const f = await this.broker.buy(this.st, c.m, sz.krw, px, { stopPct: sz.stopPct, targetPct: sz.targetPct, scalp: true, name });
-      if (f.uuid) J.recordSlip(c.m, 'buy', c.last > 0 ? c.last : c.px, f.avg); // 📏 다른 매수 길과 같은 기준: 직전 체결가 (매도호가 기준이면 미끄러짐이 0 근처로 적게 배워짐)
+      noteFill(c.m, 'buy', c.last > 0 ? c.last : c.px, f); // 📏 다른 매수 길과 같은 기준: 직전 체결가 (매도호가 기준이면 미끄러짐이 0 근처로 적게 배워짐)
       const stop = f.avg * (1 - sz.stopPct / 100), target = f.avg * (1 + sz.targetPct / 100), id = uid();
       const meas = J.fillMeas({ planPx: c.px, spM: e.sp, ob: f.ob, avg: f.avg, stopPct: sz.stopPct }); // 📏 측정만
       const style = this.exitPickFor?.({ name }, null) || null; // 📐 매도 방식 자동 선택 (⚙ exitPick)
@@ -153,6 +154,7 @@ export const methods = {
       return { id, krw: f.cost };
     } catch (err) {
       if (err?.nofill) { this.st.day.fast = Math.max(0, (this.st.day.fast || 0) - 1); if (this.autoOn && this.st.auto.bought > 0) this.st.auto.bought -= 1; this.tradeBack?.(); } // 🔧 v199 안 사졌으면 횟수 돌려줌
+      if (err?.bookSkip) { this.save(); this.log(`⚡ ${name}: ${err.message}`); return null; } // 📖 v200 넓은 호가로 안 삼 (실패 아님 · 횟수는 위 nofill 이 돌려줌)
       this.ui.say('GUARD', `⚡ 빠른 매수 실패: ${this.fail(err).message}`); return null;
     }
     finally { this.fastIn = null; }

@@ -12,6 +12,7 @@ import { capOf, suCapOf, rdBlocked, suOn } from './setups.js';
 import { isScalp } from './sim.js';
 import { beTuneFor, bePlusPos } from './entry.js';
 import * as J from './journal.js';
+import { noteFill } from './slippage.js'; // 🔬 v200 체결 기록 · 📖 bookSkip
 import { RE, CODE_VIA } from './reentry.js'; // 🔁🆕 v203 코드 매수 길 하루 횟수 · 동시 보유 상한 (부를 때만 읽음)
 
 const fin = Number.isFinite;
@@ -93,7 +94,7 @@ export const methods = {
       if (o.text) this.ui?.say?.(o.who || 'BLITZ', `${o.text} (${sz.krw.toLocaleString()}원 · 손절 −${sz.stopPct}%)`);
       else if (head) this.ui?.say?.('BLITZ', `${head} ${name}: 회의 없이 코드 확인 → 작게 삽니다 (${sz.krw.toLocaleString()}원 · ×${o.sizeK ?? o.size ?? 0.5} · 손절 −${sz.stopPct}% · 목표 +${sz.targetPct}%).`);
       const f = await this.broker.buy(this.st, o.m, sz.krw, px, { stopPct: sz.stopPct, targetPct: sz.targetPct, scalp: true, name });
-      if (f.uuid) J.recordSlip(o.m, 'buy', o.last > 0 ? o.last : px, f.avg); // 📏 ⚡ 빠른 돌파와 같은 기준 (직전 체결가)
+      noteFill(o.m, 'buy', o.last > 0 ? o.last : px, f); // 🔬 v200 체결 기록 (예전 📏 포함) · ⚡ 빠른 돌파와 같은 기준 (직전 체결가)
       const stop = f.avg * (1 - sz.stopPct / 100), target = f.avg * (1 + sz.targetPct / 100), id = uid();
       const ex = typeof o.extra === 'function' ? o.extra(f, stop) : o.extra || {};
       let pos;
@@ -110,6 +111,7 @@ export const methods = {
       return { pos, id, krw: f.cost };
     }); } catch (err) {
       if (err?.nofill && counted) { if (strict) this.st.day.code = Math.max(0, (this.st.day.code || 0) - 1); if (this.autoOn && this.st.auto.bought > 0) this.st.auto.bought -= 1; this.tradeBack?.(); } // 🔧 v199 안 사졌으면 횟수 돌려줌
+      if (err?.bookSkip) { this.save?.(); this.log?.(`${tg} ${name}: ${err.message}`); return { no: err.message }; } // 📖 v200 넓은 호가로 안 삼 (실패 아님 · 횟수는 위 nofill 이 돌려줌)
       this.ui?.say?.('GUARD', `${tg} ${name} 코드 매수 실패: ${this.fail ? this.fail(err).message : err.message}`); return { no: err.message };
     }
     finally { this.codeIn = null; }

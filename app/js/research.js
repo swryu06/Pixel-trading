@@ -21,6 +21,7 @@ import { REVIEW_MODEL } from './review.js';
 import { isCreditErr } from './llm.js';
 import { bsKnobs } from './buystr.js';
 import { costByAgent } from './journal.js';
+import { costOf } from './slippage.js'; // 🔬 v200 비용 한 곳
 import { aiSideOut } from './risk.js'; // 🔧 v199 곁 일 몫 (연구는 곁 일)
 
 const fin = Number.isFinite;
@@ -29,6 +30,8 @@ const r2 = x => +(+x).toFixed(2), r3 = x => +(+x).toFixed(3), r4 = x => +(+x).to
 export const kstDay = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
 const kstHour = ms => new Date(ms + 9 * 3600e3).getUTCHours();
 
+// 🔬 v200·v201 합침: 연구 시험 비용 = 전체 배운 슬리피지 (지금 호가 안 봄) · 못 구하면 설정값
+export const rsCost = (cfg = {}) => { const rt0 = ((cfg.feePct ?? 0.04) + (cfg.slippagePct ?? 0.05)) * 2; try { const v = costOf('', { ...cfg, feePct: cfg.feePct ?? 0.04, slippagePct: cfg.slippagePct ?? 0.05 }, { book: false }); return Number.isFinite(v) && v > 0 ? v : rt0; } catch { return rt0; } };
 export const RS = Object.freeze({
   key: 'rsRules', dayKey: 'rsDay', who: 'CHIEF_RS', hour: 1, maxCand: 5, maxCond: 4, maxActive: 12, keepOld: 20,
   shadowN: 30, lastN: 30, keepSh: 80, keepPd: 40, pendH: 6, capKRW: 300, maxTokens: 2500, tries: 2, retryMin: 30,
@@ -419,7 +422,7 @@ export async function rsNight({ llm, loadS, coins = [], cfg = {}, now = Date.now
   if (!res?.json) row.skip = 'AI 답이 비었거나 잘림';
   row.cand = rules.length; row.bad = bad.length;
   if (rules.length) {
-    const acc = btInit(rules), o = { rt: (cfg.feePct ?? 0.04) * 2 + (cfg.slippagePct ?? 0.05) * 2, cap: stopCapOf(cfg), buyCap: capOf(cfg, false), cc: cfg.fakeDropStop !== 'off', pause, stop, endT: Math.floor(now / 60e3) - RS.holdH * 60 }; // 🔧 검사: 최근 48시간(수빈이 본 자료) 빼고 시험
+    const acc = btInit(rules), o = { rt: rsCost(cfg) /* 🔬 v200 배운 슬리피지 */, cap: stopCapOf(cfg), buyCap: capOf(cfg, false), cc: cfg.fakeDropStop !== 'off', pause, stop, endT: Math.floor(now / 60e3) - RS.holdH * 60 }; // 🔧 검사: 최근 48시간(수빈이 본 자료) 빼고 시험
     for (const m of coins.slice(0, RS.coins)) { if (stop()) break; const S = await Promise.resolve(loadS(m)).catch(() => null); if (S?.n) await btCoin(acc, { ...S, u: 5 }, o); }
     const fl = fin(floor) ? floor : (() => { try { return bsKnobs(cfg, { relax: false }).ev; } catch { return SU.margin; } })();
     const J = btDone(acc, fl);
@@ -463,7 +466,7 @@ export const methods = {
     const cc = this.yrCache;
     if (cc?.idx && this.cfg?.research !== 'off' && now - (this.rsSwAt || 0) >= RS.sweepMin * 60e3) { // 🔧 검사: 후보에서 빠진 코인 그림자 줄도 받아 둔 차트로 채점
       this.rsSwAt = now;
-      try { const c = this.cfg; rsSweep({ loadS: m => (cc.meta?.(m, 5) ? cc.load(m, 5, now, false) : null), now, o: { rt: ((c.feePct ?? 0.04) + (c.slippagePct ?? 0.05)) * 2, cap: stopCapOf(c), buyCap: capOf(c) } }).catch(() => {}); } catch { /* 다음에 */ }
+      try { const c = this.cfg; rsSweep({ loadS: m => (cc.meta?.(m, 5) ? cc.load(m, 5, now, false) : null), now, o: { rt: rsCost(c) /* 🔬 v200 */, cap: stopCapOf(c), buyCap: capOf(c) } }).catch(() => {}); } catch { /* 다음에 */ }
     }
     const coins = cc?.idx ? Object.values(cc.idx).filter(x => x?.u === 5 && x.n > SU.warm + 50).sort((a, b) => b.n - a.n).map(x => x.m) : [];
     let costToday = 0; try { costToday = (costByAgent(kstDay(now)).find(x => x[0] === RS.who) || [, 0])[1]; } catch { /* 0 */ }

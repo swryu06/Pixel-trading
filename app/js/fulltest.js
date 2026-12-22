@@ -11,6 +11,7 @@ import { SCALP } from './sim.js';
 import { BS, BS_LEVELS, BS_KO, bsKnobs, lossOwn } from './buystr.js';
 import { MIN_ORDER_KRW, sizePlan } from './risk.js';
 import { rsCard } from './research.js';
+import { costOf } from './slippage.js'; // 🔬 v200 비용 한 곳
 import { snCard, snCancel } from './safetynet.js';
 
 const fin = Number.isFinite;
@@ -88,6 +89,8 @@ export const ftTable = (sigs, o = {}) => BS_LEVELS.flatMap(pre => { const kn = k
 
 // ── ③ 한 번 돌리기 (받아 둔 차트 · 코인 하나씩 · 멈춤 가능) ────────────────────
 //  cc: ChartCache · onProg(0~1, 글) · stop() → true 면 멈춤 (돌려줌: { cancelled })
+// 🔬 v200·v201 합침: 지난 성적 비용 = costOf(코인 · 지금 호가 안 봄) · 못 구하면 설정값
+export const ftCost = (m, cfg = {}, rt0 = 0.18) => { try { const v = costOf(m, { ...cfg, feePct: cfg.feePct ?? 0.04, slippagePct: cfg.slippagePct ?? 0.05 }, { book: false }); return fin(v) && v > 0 ? v : rt0; } catch { return rt0; } };
 export async function ftRun({ cc, cfg = {}, now = Date.now(), onProg = () => {}, stop = () => false, pause = () => new Promise(r => setTimeout(r, 0)), st = null } = {}) {
   if (!cc?.idx) return { error: '받아 둔 차트가 없어요 (📈 1년 시험 켜기)' };
   const coins = Object.values(cc.idx).filter(x => x?.u === 5 && x.n > SU.warm + 50).sort((a, b) => b.n - a.n || (a.m < b.m ? -1 : 1)).slice(0, FT.coins).map(x => x.m);
@@ -101,7 +104,7 @@ export async function ftRun({ cc, cfg = {}, now = Date.now(), onProg = () => {},
     onProg(k / coins.length, `${coins[k]} (${k + 1}/${coins.length})`);
     const S = await cc.load(coins[k], 5, now, false).catch(() => null); if (!S?.n) continue;
     t0 = Math.min(t0, S.t[0]); t1 = Math.max(t1, S.t[S.n - 1]);
-    const rc = sx?.coins?.[coins[k]]?.rt, rt = Math.max(rt0 + FT.spread, fin(rc) ? rc : 0);
+    const rc = sx?.coins?.[coins[k]]?.rt, rt = Math.max(ftCost(coins[k], cfg, rt0) + FT.spread, fin(rc) ? rc : 0); // 🔬 v200 배운 슬리피지 (그 코인 10건부터 · 없으면 설정값)
     const xs = await ftCoin({ ...S, u: 5 }, { m: coins[k], rt, cap, buyCap, st: sx, pause, stop, cc: cfg.fakeDropStop !== 'off' });
     if (xs == null) return { cancelled: true };
     sigs.push(...xs);
