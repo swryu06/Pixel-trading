@@ -6,7 +6,7 @@ import { predShrink } from './store.js';
 export const BACKUP_APP = 'pixel-trading-backup';
 export const SECRET_KEYS = ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey'];
 // 지금 상태 · 금방 다시 생기는 캐시 · 이 폰 저장소 기록(quotaLog: 꽉 차서 줄인 횟수)은 뺌
-export const SKIP = new Set(['state', 'lastTick', 'console', 'cacheSeen', 'newsCache', 'reuse', 'chartSel', 'lastResult', 'bkDay', 'quotaLog', 'mcap', 'errlog', 'errdays', 'fold', 'idbAsk', 'setupStats', 'buyStr']); // 🌵 v196 buyStr: 오늘 가뭄 완화 상태 (날짜가 바뀌면 처음으로) // 📐 v195 setupStats: 차트 자리 성적 (받아 둔 차트로 다시 셈) // 💽 v180 idbAsk: 이 폰에 '오래 보관' 물어봤는지 // 📊 mcap: 시총 캐시 (다시 받으면 됨) · 🧯 errlog·errdays · 📂 fold: 이 폰 화면용
+export const SKIP = new Set(['state', 'lastTick', 'console', 'cacheSeen', 'newsCache', 'reuse', 'chartSel', 'lastResult', 'bkDay', 'quotaLog', 'mcap', 'errlog', 'errdays', 'fold', 'idbAsk', 'setupStats', 'buyStr', 'setupStatsTF']); // 🌵 v196 buyStr: 오늘 가뭄 완화 상태 (날짜가 바뀌면 처음으로) // 📐 v195 setupStats: 차트 자리 성적 (받아 둔 차트로 다시 셈) // 💽 v180 idbAsk: 이 폰에 '오래 보관' 물어봤는지 // 📊 mcap: 시총 캐시 (다시 받으면 됨) · 🧯 errlog·errdays · 📂 fold: 이 폰 화면용
 // 🛡 v170: 깨진 원본 사본('<key>.bad')은 백업에 안 넣음 (설정 사본엔 키가 들어 있을 수 있음)
 const isBadCopy = name => /\.bad2?$/.test(name); // '.bad2': 두 번째 사고 원본
 // 불러올 때 모양 검사 (깨진 값으로 덮어쓰지 않음)

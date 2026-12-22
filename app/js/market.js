@@ -12,7 +12,8 @@ import { bigSeen, bigWarnSeen } from './biglane.js'; // 🐘 v186 큰 코인 봉
 import { cfOf } from './chartfeat.js'; // 📊 v190 차트 특징 (받은 봉만 · 요청 0 · 닫힌 봉만)
 import { rsLive } from './research.js'; // 🔬 v201
 import { liveSetup, suOn, suPick, suLine, suState, suReady, capOf, stopCapOf } from './setups.js'; // 📐 v195 차트 단타 자리 (받은 봉만 · 요청 0)
-import { bsKnobs } from './buystr.js'; // 💪 v196 매수 강도
+import { bsKnobs } from './buystr.js';
+import { tfPick, tfOn } from './setupstf.js'; import { thinOn, thinPick, thinOrder, depthOf, thinLow, thinFloor } from './thincoin.js'; import { lstOn, lstSeenStore, lstNote, lstWatching } from './listing.js'; import { suWorth } from './setups.js'; // 📐🪙🆕 v203 // 💪 v196 매수 강도
 import { stage1, wideOn, wideMin, countApi, wideNote as wideNote0 } from './widescan.js'; // 🔭 v175 전체 코인 1단계 훑기 (받은 시세만 · 2단계 봉은 상위 30개만)
 
 // 일봉 → TradingAgents riskOf/relativeOf 입력 (코인은 1년 365일)
@@ -132,6 +133,7 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
   const warnList = await api.warnings().catch(() => []);
   const warned = new Set((warnList || []).map(w => w.market));
   if (!ghost && Array.isArray(warnList)) try { bigWarnSeen(warned); } catch { /* 기록용 */ }
+  if (!ghost && lstOn(cfg)) try { const fr = lstSeenStore(krw, warned); if (fr.length) log(lstNote(fr)); } catch { /* 🆕 v203 신규 상장 감시 (받은 목록만) */ }
 
   const tickers = [];
   for (let i = 0; i < krw.length; i += 100) tickers.push(...await api.ticker(krw.slice(i, i + 100).map(m => m.market)));
@@ -141,20 +143,22 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
   const tradable = tickers.filter(t => !warned.has(t.market) && !isStable(t.market)).sort((a, b) => b.acc_trade_price_24h - a.acc_trade_price_24h);
   const fav = cfg.favorites.map(s => `KRW-${s}`).filter(m => byM[m] && !warned.has(m) && !isStable(m));
   if (cfg.favorites.some(s => STABLE.has(s))) log('고른 코인 중 스테이블코인(USDT 등)은 단타 의미가 없어 뺐습니다.');
-  const spreads = {};
+  const spreads = {}, depth = {}; // 🪙 v203 1~3호가 깊이 (받은 호가만)
   { // 🔧 v199: '고른 코인만'(자동 코인 지정 포함)이어도 고른 코인 호가를 받음 (예전엔 안 받아 호가 차이를 0.5%로 가정) · 실패한 묶음은 한 번 더
-    const top = [...new Set([...fav, ...(cfg.coinMode !== 'only' ? tradable.filter(t => +t.acc_trade_price_24h >= MIN_VALUE_KRW).map(t => t.market) : [])])];
+    const obMin = isScalp(cfg) && thinOn(cfg) ? Math.min(MIN_VALUE_KRW, thinLow(thinFloor(cfg))) : MIN_VALUE_KRW; // 🪙 v203 검사: 하위 코인 바닥까지 호가 받음 (30개씩 한 번)
+    const top = [...new Set([...fav, ...(cfg.coinMode !== 'only' ? tradable.filter(t => +t.acc_trade_price_24h >= obMin).map(t => t.market) : [])])];
     for (let i = 0; i < top.length; i += 30) {
       const part = top.slice(i, i + 30);
       let obs = await api.orderbook(part).catch(() => null);
       if (!Array.isArray(obs) || !obs.length) obs = await api.orderbook(part).catch(() => []);
-      for (const ob of obs || []) { const sp = spreadPct(ob); if (sp != null) { spreads[ob.market] = sp; if (!ghost) spreadSeen(ob.market, sp); } }
+      for (const ob of obs || []) { const sp = spreadPct(ob); if (sp != null) { spreads[ob.market] = sp; if (!ghost) spreadSeen(ob.market, sp); } try { depth[ob.market] = depthOf(ob); } catch { /* 🪙 */ } }
     }
   }
   const scalp = isScalp(cfg), focusM = focus.map(f => f.market);
   const w1 = scalp && wideOn(cfg) ? stage1(tradable, { spreads, hourValue, px5: wide?.px5, px15: wide?.px15, kpf: wide?.kpf, bonus: !!wide?.bonus, minKRW: wideMin(cfg), fav, focus: focusM }) : null; // 🔭 v175 1단계
   const sp = w1 || (scalp && cfg.coinMode !== 'only' ? scalpPool(tradable, fav, spreads, hourValue, focusM) : null);
   const { pool, thinN, wideN } = sp || buildPool(tradable, fav, spreads, cfg);
+  let thinX = []; if (scalp && thinOn(cfg) && sp) { try { thinX = thinPick(tradable, { floor: w1 ? wideMin(cfg) : MIN_VALUE_KRW, spreads, depth, order: thinOrder(cfg), pool }); pool.push(...thinX); } catch { thinX = []; } } // 🪙 v203 거래대금 하위 코인 (호가 좁고 깊은 것만 · 최대 5개)
   { // 🔧 v199 검토: 위 목록에 없던 코인(👀 지켜보는 코인 · 거래대금 1억 미만)도 볼 코인이면 호가를 받음
     const miss = pool.filter(m => !Number.isFinite(spreads[m]));
     for (let i = 0; i < miss.length; i += 30) for (const ob of (await api.orderbook(miss.slice(i, i + 30)).catch(() => [])) || []) { const v = spreadPct(ob); if (v != null) { spreads[ob.market] = v; if (!ghost) spreadSeen(ob.market, v); } }
@@ -186,14 +190,17 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
         const sim = { ...simScalpRef(bars, rtOf(spc, m), f.price, noiseFactor().x), price: f.price, atr: f.atrPct, spread: spc, hot: !!sp?.hot.includes(m), top: !!sp?.top.includes(m) };
         const fo = focus.find(x => x.market === m);
         if (fo?.breakout && !sim.breakout) sim.breakout = fo.breakout; // 박스 돌파로 불렀으면 그때 본 돌파
-        let su = null; if (suOn(cfg)) { try { su = liveSetup(bars, { cf, rt: rtOf(spc, m), st: suSt(), market: m, cap: stopCapOf(cfg), buyCap: capOf(cfg) /* 🔧 v196 💪 손절 고르기는 고정 한도 · 사도 되나만 매수 강도 */ }); if (su && f.price > 0) su.price = f.price; /* 🔧 v199 스캔 때 지금 가격 */ } catch { su = null; } } // 📐 v195 지금 자리 (닫힌 5분봉 · 1년 성적)
+        let su = null; if (suOn(cfg)) { try { su = liveSetup(bars, { cf, rt: rtOf(spc, m), st: suSt(), market: m, cap: stopCapOf(cfg), buyCap: capOf(cfg) /* 🔧 v196 💪 손절 고르기는 고정 한도 · 사도 되나만 매수 강도 */ }); } catch { su = null; } } // 📐 v195 지금 자리 (닫힌 5분봉 · 1년 성적)
+        if (suOn(cfg) && tfOn(cfg)) { try { su = await tfPick(su, { api: ghost ? null : api, market: m, c15, rt: rtOf(spc, m), st5: suSt(), cap: stopCapOf(cfg), buyCap: capOf(cfg), hot: !!sp?.hot?.includes(m) }); } catch { /* 📐 v203 1분봉·15분봉 자리 (실패하면 5분봉 그대로) */ } }
         if (su) su = rsLive(m, bars, su, { cf, rt: rtOf(spc, m), cap: stopCapOf(cfg), buyCap: capOf(cfg), on: cfg.research !== 'off' }); // 🔬 v201 수빈 연구 규칙: 그림자 채점 · 채택된 것만 📐 자리로 (오류는 안 던짐)
+        if (su && f.price > 0) su.price = f.price; /* 🔧 v199 스캔 때 지금 가격 (1분·15분·연구 자리도 · 고른 뒤) */
         scored.push({ market: m, name: names[m] || m, f, c5, q: quickScore(f), fav: fav.includes(m), focus: !!fo, sim, ...(cf ? { cf } : {}), ...(su ? { su } : {}) });
         return;
       }
       scored.push({ market: m, name: names[m] || m, f, q: quickScore(f), fav: fav.includes(m), sim: { ...simCoin(c15, f, cfg, minutesLeft, c60, spc, null), price: f.price, atr: f.atrPct, spread: spc }, ...(cf ? { cf } : {}) });
     } catch (e) { log(`${m} 차트 실패: ${e.message}`); }
   });
+  if (thinX.length || lstOn(cfg)) { try { const th = new Set(thinX), ls = new Set(lstOn(cfg) ? lstWatching() : []); for (const s of scored) { if (th.has(s.market)) s.thin = 1; if (ls.has(s.market)) s.listing = 1; } } catch { /* 🪙🆕 v203 꼬리표 */ } }
   // 🔎 시완 비슷한 장면 찾기: 모든 후보 코인의 최근 약 3일에서 지금과 비슷했던 순간 → 우리 매도 규칙으로 승률·기대 수익 (채점 기록으로 보정)
   if (scalp && cfg.analog !== false && series.length) {
     try {
@@ -249,6 +256,7 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
       }
     } catch (e) { log(`📐 차트 자리 후보 계산 실패 (예전 후보 그대로): ${e.message}`); }
   }
+  if (scalp) { try { const ev = bsKnobs(cfg).ev; picks = picks.filter(p => !(p.thin || p.listing) || (suGo && suWorth(p.su, ev))); } catch { picks = picks.filter(p => !(p.thin || p.listing)); } } // 🪙🆕 v203 하위·신규 코인은 📐 살 자리(기대 ≥ 문턱)가 있을 때만
   const suSlim = su => ({ id: su.id, stopPx: su.stopPx, ...(Number.isFinite(su.targetPx) ? { targetPx: su.targetPx } : {}), ...(Number.isFinite(su.stopLo) ? { stopLo: su.stopLo } : {}), at: su.at, price: su.price }); // 🔧 v199 시완 채점이 실제 계획으로도 채점 (ln)
   const simList = scored.map(s => ({ market: s.market, name: s.name, ...s.sim, ...(s.su?.id && Number.isFinite(s.su.stopPx) ? { su: suSlim(s.su) } : {}) })).sort((a, b) => (b.mc?.ev ?? -99) - (a.mc?.ev ?? -99));
   const at = new Date().toISOString();
@@ -276,7 +284,7 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
     const t = byM[p.market]; const sym = p.market.slice(4);
     p.en = en[p.market] || '';
     p.seenAt = Date.parse(at); // 늦은 신호 검사용: 이 가격을 본 시각
-    if (scalp) { p.hot = !!p.sim.hot && !p.sim.top; p.sizeMult = +((p.sim.weather?.mult ?? 1) * (p.hot ? HOT_MULT : 1)).toFixed(2); p.boStats = boStats; p.sqStats = sqStats; }
+    if (scalp) { p.hot = !!p.sim.hot && !p.sim.top; p.sizeMult = +((p.sim.weather?.mult ?? 1) * (p.hot ? HOT_MULT : 1) * (p.thin || p.listing ? 0.5 : 1)).toFixed(2); /* 🪙🆕 v203 ×0.5 */ p.boStats = boStats; p.sqStats = sqStats; }
     p.ticker = { price: +t.trade_price, chg24h: +(t.signed_change_rate * 100).toFixed(2), value24hKRW: Math.round(t.acc_trade_price_24h) };
     p.book = bookImbalance((books || []).find(b => b.market === p.market));
     p.global = global[sym] || null;

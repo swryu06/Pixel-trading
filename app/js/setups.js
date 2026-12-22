@@ -48,7 +48,7 @@ export const SETUPS = Object.freeze([
 ]);
 export const NEW_IDS = Object.freeze(SX_IDS); // 📐 v196 새 자리 (성적 믿기 전엔 가점 0)
 export const SU_IDS = SETUPS.map(s => s.id);
-export const SU_KO = Object.fromEntries([...SETUPS.map(s => [s.id, s.ko]), ['cd', '🕯 캔들 패턴']]); // 🔬 v201 얼리지 않음: 수빈 연구 자리 'rs:<n>' 이름을 더함
+export const SU_KO = Object.fromEntries([...SETUPS.map(s => [s.id, s.ko]), ['cd', '🕯 캔들 패턴'], ...SETUPS.flatMap(s => [[`${s.id}@1m`, `${s.ko} (1분봉)`], [`${s.id}@15m`, `${s.ko} (15분봉)`]])]); // 🔬 v201 얼리지 않음: 수빈 연구 자리 'rs:<n>' 이름을 더함 · 📐 v203 1분봉·15분봉 자리 (setupstf.js)
 // 🔧 v199 반등형 자리(과매도·볼린저 하단·스토캐스틱·스프링)는 하락 추세 역행이 자리 모양 그 자체 → 잰 값이 없을 때 손으로 정한 하락 감점 안 씀
 export const DOWN_FREE = Object.freeze(['os', 'mr', 'sx', 'sp']);
 export const ANTI_KO = Object.freeze({ chase: '추격', wick: '윗꼬리 매물', nearR: '저항 바로 밑', down: '하락 추세 역행', rd: '🧨 진짜 하락', bearR: '🕯 저항 근처 내림 캔들' });
@@ -493,7 +493,7 @@ export const suFloorNote = (b, m = evFloor()) => (b?.su?.id ? `토론 안 함: �
 // 한 줄: "📐 눌림 반등 · 5분 90일 58% · 평균 +0.42% (n번) · 1년(15분) 55%" (기대 수익은 5분봉 성적으로)
 export function suLine(su) {
   if (!su?.id) return '';
-  const s = su.st, y = su.y, yr = (s?.n ? ` · 5분 90일 ${s.w}% · 평균 ${s.m > 0 ? '+' : ''}${s.m}% (${s.n}번)` : ' · 성적 쌓는 중') + (y?.n ? ` · 1년(15분) ${y.w}%` : '');
+  const s = su.st, y = su.y, yr = (s?.n ? ` · ${su.tf ? `${su.tf}분 ${su.tf === 1 ? '30일' : '1년'}` : '5분 90일'} ${s.w}% · 평균 ${s.m > 0 ? '+' : ''}${s.m}% (${s.n}번)` : ' · 성적 쌓는 중') + (y?.n ? ` · 1년(15분) ${y.w}%` : '');
   return `📐 ${SU_KO[su.id]}${yr}${fin(su.ev) ? ` · 기대 ${su.ev > 0 ? '+' : ''}${su.ev}%` : ''}${su.anti?.length ? ` · ⚠ ${su.anti.map(a => a.ko).join('·')}` : ''}`;
 }
 
