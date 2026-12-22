@@ -132,7 +132,8 @@ test('🛑 손절 규칙은 매수 강도·🌵 가뭄 완화와 상관없이 �
   assert.equal(p1.stopPct, p0.stopPct); assert.equal(p1.stopUse, p0.stopUse); assert.equal(p1.rawPct, p0.rawPct);
   // 둘 다 1.5 밖: 신중이면 안 삼 · 공격이면 무효선으로 삼 (손절 폭은 1.2% 상한 그대로)
   const far = { stop: 98.2, stopAlt: 98 };
-  assert.equal(U.structStop(100, far, 1.5, 1.5).far, true); const q = U.planOf(100, far, null, 0.4, 0.18, 1.5, 2.5); assert.ok(!q.far); assert.equal(q.stopPct, 1.2); assert.equal(U.planOf(100, far, null, 0.4, 0.18, 1.5, 1.6).far, true);
+  assert.equal(U.structStop(100, far, 1.5, 1.5).far, true); const q = U.planOf(100, far, null, 0.4, 0.18, 1.5, 2.5, false); assert.ok(!q.far); assert.equal(q.stopPct, 1.2); assert.equal(U.planOf(100, far, null, 0.4, 0.18, 1.5, 1.6, false).far, true);
+  assert.equal(U.planOf(100, far, null, 0.4, 0.18, 1.5, 2.5).far, true, '🔧 v199 1.2% 상한보다 먼 무효선은 잘라서 사지 않고 안 삼');
   // 연결: 비상선·나눠 사기·자리 판단·1년 시험·화면 시험은 고정 한도 · 1년 시험 기록에 그때 손실 한도
   const su = read('app/js/setups.js');
   assert.match(su, /hard: fdHard\(entry, stop, stopCapOf\(this\.cfg\)\) \}/);

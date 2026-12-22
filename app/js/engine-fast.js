@@ -127,7 +127,7 @@ export const methods = {
     try {
       const cash = await this.broker.cashKRW(this.st);
       const base = this.st.day.startEquity || this.equity();
-      const lossLeft = base * this.cfg.dailyLossPct / 100 + this.st.day.realized + this.unrealized();
+      const lossLeft = base * this.cfg.dailyLossPct / 100 + this.st.day.realized + this.dayUnreal();
       const px = e.px;
       const sz = fastSize(sizePlan({ price: px, plan: { stop_price: px * (1 - e.stopPct / 100), target_price: px * (1 + e.targetPct / 100), size_pct: 100 }, atrPct: 0.4, cfg: this.cfg, equity: Math.min(this.equity(), this.cfg.capitalKRW * 2), cash, guardMult: 1, dayLossLeftKRW: lossLeft, scalp: true }));
       if (sz.reject) { this.log(`⚡ ${name}: 빠른 매수 안 함 (${sz.reject})`); return null; }

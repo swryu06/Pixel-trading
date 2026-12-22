@@ -163,7 +163,8 @@ test('🛑 D 손절 조이기: 최소 max(0.5 ATR, 비용×2) · 손실 한도 1
   assert.equal(U.planOf(100, { stop: 99.7 }, 103, 1.6, 0.18).stopPct, 0.8, '0.5 ATR');
   let p = U.planOf(100, { stop: 98 }, 103, 0.2, 0.18); assert.equal(p.far, true, '2% > 1.5%');
   p = U.planOf(100, { stop: 98, stopAlt: 99.2 }, 103, 0.2, 0.18); assert.equal(p.far, undefined); assert.equal(p.stopSrc, 'st'); assert.equal(p.stopUse, 99.2);
-  assert.equal(U.planOf(100, { stop: 98 }, 103, 0.2, 0.18, 2.5).far, undefined, '⚙ 한도 2.5% 면 삼');
+  assert.equal(U.planOf(100, { stop: 98 }, 103, 0.2, 0.18, 2.5, 2.5, false).far, undefined, '⚙ 한도 2.5% 면 삼 (v199 전: 1.2%로 잘라서)');
+  assert.equal(U.planOf(100, { stop: 98 }, 103, 0.2, 0.18, 2.5).far, true, '🔧 v199 무효선이 1.2% 상한보다 멀면 잘라서 지지 위에 걸지 않고 안 삼');
   const pos = { stop: 99 }; RK.ratchet(pos); pos.stop = 98; assert.equal(RK.ratchet(pos), 99, '내려가면 되돌림'); pos.stop = 99.5; assert.equal(RK.ratchet(pos), 99.5);
   const cfg = { feePct: 0.04, slippagePct: 0.05 }; // 왕복 0.18%
   assert.equal(RK.beTrig({ entry: 100, initStop: 99, beR: 1 }, cfg), 101, '보통: 1R');

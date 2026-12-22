@@ -94,12 +94,13 @@ export class ChartCache {
     const S = unpack(ks.map(k => got[k]).filter(Boolean));
     return S.n ? Object.assign(S, { m, u }) : null;
   }
-  // 할 일 고르기: 원하는 코인 순서대로 · 새 봉 채우기(top·hole) 먼저 → 15분봉 1년 → 5분봉 90일
+  // 할 일 고르기: 원하는 코인 순서대로 · 새 봉 채우기(top·hole) 먼저 → 5분봉 90일 → 15분봉 1년
+  //  🔧 v199: 📐 기대 수익은 5분봉 성적만 씀(EV_U) → 5분봉 먼저 (예전엔 화면 참고용 15분봉 1년을 먼저 받아 5분봉이 늦게 쌓였음)
   //  실패한 줄(상장 폐지 등)은 쉬는 동안 건너뛰고 쉼이 끝나도 맨 뒤로 (다른 코인 받기가 막히지 않게 · 한 번 되면 다시 제 순서)
   pick(want, now) {
     const list = [], fl = k => this.fails.get(k) || { n: 0, until: 0 };
     for (const { u, days } of CC.series) for (const m of want) { if (fl(skey(m, u)).until > now) continue; const p = planReq(this.meta(m, u), u, now, days); if (p) list.push({ m, u, days, p }); }
-    const rank = x => (x.p.kind === 'top' || x.p.kind === 'hole' ? 0 : x.u === 15 ? 1 : 2);
+    const rank = x => (x.p.kind === 'top' || x.p.kind === 'hole' ? 0 : x.u === 5 ? 1 : 2);
     const fn = x => fl(skey(x.m, x.u)).n;
     return list.sort((a, b) => (fn(a) > 0) - (fn(b) > 0) || rank(a) - rank(b) || fn(a) - fn(b))[0] || null;
   }

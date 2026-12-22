@@ -90,9 +90,9 @@ test('💽 차트 저장소: 가짜 빗썸으로 1년 15분봉 · 90일 5분봉 
   // 중간에 앱을 껐다 켬 → 같은 저장소에서 이어감 (처음부터 다시 안 받음)
   cc = new C.ChartCache({ kv });
   await cc.init();
-  const mid = cc.meta('KRW-BTC', 15);
+  const mid = cc.meta('KRW-BTC', 5); // 🔧 v199 5분봉 먼저
   assert.ok(mid.n > 0 && !mid.full);
-  assert.equal(C.planReq(mid, 15, NOW, 365).kind, 'back');
+  assert.equal(C.planReq(mid, 5, NOW, 90).kind, 'back');
   for (; steps < 400; steps++) if (!(await cc.step(api, ['KRW-BTC'], NOW))) break;
   assert.ok(steps < 400);
   const m15 = cc.meta('KRW-BTC', 15), m5 = cc.meta('KRW-BTC', 5);

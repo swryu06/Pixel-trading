@@ -4,6 +4,8 @@ import { fmtVol } from './bithumb.js';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 // 💱 지정가 먼저: 최우선 매도호가에 지정가로 걸고, 약 5초 안에 다 안 사지면 취소 → 남은 돈은 시장가 (실전만)
 export const LIMIT_BUY = { tries: 5, minKRW: 5000 };
+// 🔧 v199 찌꺼기 매수 막기: 조금만 사진 양이 이보다 작으면(빗썸 최소 매도 5천 원 + 여유) 못 팔고 남으니, 값이 움직였어도 이만큼까지 마저 삼
+export const BUY_DUST = { minKRW: 6000, topKRW: 7000 };
 // 💱 v173 매수호가 대기 T초 → _waitFill 조회 횟수 (0.7초 ×3 뒤 1.5초씩 → T초 남짓)
 export const MAKER_CANCEL = { tries: 3, ms: 1000 };
 export const makerTries = T => 3 + Math.ceil(Math.max(0, T - 2.1) / 1.5);
@@ -67,7 +69,9 @@ export class Broker {
     return krw ? +krw.balance : 0;
   }
 
-  async _waitFill(uuid, tries = 12) {
+  //  🔧 v199 ref: 지정가 값 (체결 목록이 없을 때) · 체결량은 있는데 체결 금액을 모르면(시장가 주문은 o.price 가 금액이거나 없음) 결과 모름 → 잔고로 맞춤
+  //   예전엔 체결량 × o.price 로 셈 → 시장가 매도는 0원으로 기록되어 −100% 손실 장부가 될 수 있었음
+  async _waitFill(uuid, tries = 12, ref = 0) {
     let o;
     for (let i = 0; i < tries; i++) {
       await sleep(i < 3 ? 700 : 1500);
@@ -80,10 +84,9 @@ export class Broker {
       await sleep(1000);
       try { o = await this.api.order(uuid); } catch (e) { throw unk(e); } // 체결 여부를 모름 → 잔고로 맞춤
     }
-    const trades = o.trades || [];
-    const vol = trades.reduce((s, t) => s + +t.volume, 0) || +o.executed_volume || 0;
-    const funds = trades.reduce((s, t) => s + +t.funds, 0) || (vol * +(o.price || 0));
-    return { vol, funds, fee: +(o.paid_fee || 0), state: o.state };
+    const f = fillOf(o, ref);
+    if (f.vol > 0 && !(f.funds > 0)) throw unk(new Error('체결 금액을 못 읽음'));
+    return { ...f, state: o.state };
   }
   // 💾 오래된 기록: 빗썸 주문 목록(체결·취소)에서 앱이 낸 주문만 찾아 체결 합계 (기록 직후 2분 안에 낸 같은 방향·같은 양/금액). 못 읽으면 throw
   async _ownFill(it, ref = 0) {
@@ -197,7 +200,7 @@ export class Broker {
     catch (e) { if (unknownErr(e)) throw unk(e); return this._limitFirst(market, krw, it, seen); } // 거절이면 지금 방식 · 결과를 모르면 잔고로
     if (!o?.uuid) return this._limitFirst(market, krw, it, seen);
     // 여기부터는 주문이 걸린 상태: T초 뒤 남은 주문은 _waitFill 이 취소하고 체결된 만큼만 (조회 못 하면 결과 모름 → 잔고로)
-    let f = await this._waitFill(o.uuid, makerTries(mk.T));
+    let f = await this._waitFill(o.uuid, makerTries(mk.T), bid);
     // 취소가 확인 안 됨(아직 'wait' 등): 걸린 주문이 나중에 사질 수 있음 → 취소·조회를 몇 번 더. 그래도 모르면 결과 모름으로 (기록 남김 → 잔고·주문 목록으로 맞춤 · 남은 돈은 안 삼)
     for (let i = 0; i < MAKER_CANCEL.tries && f.state !== 'done' && f.state !== 'cancel'; i++) {
       try { await this.api.cancel(o.uuid); } catch { /* 이미 끝났을 수 있음 */ }
@@ -216,10 +219,14 @@ export class Broker {
       const mv = a2 > 0 ? Math.abs(a2 / price0 - 1) * 100 : 0;
       if (mv > this.cfg.approvalMaxMovePct) {
         if (!a.qty) throw new Error(`매수호가 ${mk.T}초 기다리는 사이 ${mv.toFixed(2)}% 움직여 사지 않았어요`);
-        return { qty: a.qty, avg: a.funds / a.qty, cost: a.cost, fee: a.fee, uuid: o.uuid, mk: { T: mk.T, skip: !!mk.skip, bid, qty: a.qty, share: 1, moved: +mv.toFixed(2) } };
+        if (a.cost >= BUY_DUST.minKRW) return { qty: a.qty, avg: a.funds / a.qty, cost: a.cost, fee: a.fee, uuid: o.uuid, mk: { T: mk.T, skip: !!mk.skip, bid, qty: a.qty, share: 1, moved: +mv.toFixed(2) } };
+        // 🔧 v199 산 양이 5천 원대 찌꺼기면 못 팔고 남음 → 팔 수 있는 만큼(7천 원)까지만 마저 삼
+        const top = Math.min(rest, Math.max(LIMIT_BUY.minKRW, Math.ceil(BUY_DUST.topKRW - a.cost)));
+        try { const r = await this._marketBuy(market, top); b = { qty: r.qty, funds: r.avg * r.qty, fee: r.fee, cost: r.cost, uuid: r.uuid }; }
+        catch (e) { if (e.unknown) throw e; }
       }
     }
-    if (rest >= LIMIT_BUY.minKRW) {
+    if (rest >= LIMIT_BUY.minKRW && !b) {
       try {
         const r = (await this._limitFirst(market, rest, it, null)) || await this._marketBuy(market, rest);
         b = { qty: r.qty, funds: r.avg * r.qty, fee: r.fee, cost: r.cost, uuid: r.uuid };
@@ -247,7 +254,7 @@ export class Broker {
     catch (e) { if (unknownErr(e)) throw unk(e); return null; } // 보냈는데 결과를 모르면 시장가로 또 사지 않음
     if (!o?.uuid) return null;
     // 여기부터는 주문이 걸린 상태: 실패해도 시장가로 또 사지 않음 (두 번 사는 것 방지)
-    const f = await this._waitFill(o.uuid, LIMIT_BUY.tries);
+    const f = await this._waitFill(o.uuid, LIMIT_BUY.tries, ask);
     const a = { qty: f.vol, funds: f.funds, fee: f.fee, cost: f.vol ? f.funds + f.fee : 0 };
     const rest = Math.floor(krw - a.cost);
     let b = null;

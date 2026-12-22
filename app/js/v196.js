@@ -5,7 +5,7 @@
 //     ⏳ 대기 작전은 작전을 세운 회의의 칸(cf0)에 도착 때 칸을 바꿔 끼워 봄 · 🔧 점검이 오류로 깨지면 자동 매수는 안 삼('block')
 import * as J from './journal.js';
 import { addGhost, ghosts } from './autopsy.js';
-import { rdBlocked, capOf, suOn, SU_KO } from './setups.js';
+import { rdBlocked, capOf, suCapOf, suOn, SU_KO } from './setups.js';
 import { confOf, confLine, cgOn, cgMaybe, cgReady, confInput, confMerge, CG, confOf2, confMerge2, cg2On, cg2Maybe } from './confgate.js';
 import { bsKnobs, bsLevel, confNb, BS } from './buystr.js'; // 💪 v196 매수 강도
 
@@ -20,8 +20,8 @@ export const methods = {
       if (suOn(this.cfg)) {
         const u = Math.max(rdBlocked(res.market, now) || 0, res.pick?.su?.rd?.until > now ? res.pick.su.rd.until : 0);
         if (u > now) { this.ui.say('GUARD', `🧨 ${res.name}: 지지 아래로 진짜 무너진 봉(거래대금 1.5배↑ · 아래쪽 마감)이 나와 ${Math.ceil((u - now) / 60e3)}분 동안 안 삽니다.`); return 'rdrop'; }
-        const cap = capOf(this.cfg), raw = res.plan?.su ? res.plan.suRaw : null;
-        if (fin(raw) && raw > cap + 1e-9) { this.ui.say('GUARD', `🛑 ${res.name}: 손절이 너무 멀어 안 삼 (📐 ${SU_KO[res.plan.su] || res.plan.su} 무효선까지 −${raw.toFixed(2)}% > 손실 한도 ${cap}%).`); return 'sufar'; }
+        const cap = suCapOf(this.cfg), raw = res.plan?.su ? res.plan.suRaw : null; // 🔧 v199 손절 폭 상한(1.2%)도 (잘라서 지지 위에 걸지 않음)
+        if (fin(raw) && raw > cap + 1e-9) { this.ui.say('GUARD', `🛑 ${res.name}: 손절이 너무 멀어 안 삼 (📐 ${SU_KO[res.plan.su] || res.plan.su} 무효선까지 −${raw.toFixed(2)}% > ${cap < capOf(this.cfg) ? '손절 폭 상한' : '손실 한도'} ${cap}%).`); return 'sufar'; }
       }
       // ⏳ 대기 작전: 지금 칸이 모자라면(작전 도착 때는 점수판·다인·📐 가 없음) 작전을 세운 회의의 칸(cf0)에 새 칸(승우 재확인)을 바꿔 끼움
       const inp = confInput(res);

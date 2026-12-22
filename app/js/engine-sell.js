@@ -8,7 +8,7 @@ import { snapshot, coinPick, isStable } from './market.js';
 import { simReport, scalpReport } from './simtalk.js';
 import { runReview, activeRules } from './review.js';
 import { runResearch, reflect, reflectReq, scoreNeed, recheckWait, runSellMeeting, waitBase, pct100, riskKo, EXTRA } from './agents.js';
-import { SELL, CHOICES, DECISION_LABEL, kindOf, softSig, softRepeat, holdAlt, normalize, ACT_SELLS, sellTooEarly, weakSoft, keptTooLong } from './sellmeet.js';
+import { SELL, CHOICES, DECISION_LABEL, kindOf, suCoded, SU_HARD, softSig, softRepeat, holdAlt, normalize, ACT_SELLS, sellTooEarly, weakSoft, keptTooLong } from './sellmeet.js';
 import { bookImbalance } from './ta.js';
 import { phase, toHM, addExtra, endExtra } from './schedule.js';
 import { entryBlock, sizePlan, checkExit, roundTripPct, protectBlock, coinProtect } from './risk.js';
@@ -67,6 +67,7 @@ export const methods = {
     const book = bookImbalance((obs || [])[0]);
     const s = softSig({ pos, px, c1, book, btcHist: this.btcHist || [], now, upDrop: (this.cfg.upbit !== false ? this.up?.drop(pos.market, now) : null) || (this.cfg.binance !== false && this.bn?.drop(pos.market, now) ? { ...this.bn.drop(pos.market, now), src: '바이낸스' } : null) });
     if (!s) return null;
+    if (suCoded(pos, this.cfg) && !SU_HARD.includes(s.type)) return null; // 🔧 v199 📐 자리 보유: 약한 신호로는 회의 안 함
     // 🔁 지난 회의와 같은 신호 · 거의 같은 가격 · 같은 손절선이면 AI 회의 없이 지난 결정(그대로·손절선만 올림) 유지. 회의 간격도 그대로 (횟수만 셈)
     if (this.sellMeetOn() && softRepeat(pos, s.type, px, this.lossLock(pos, px))) { pos.lastMeet = now; pos.soft.n = (pos.soft.n || 0) + 1; J.bumpSellSkip('rep'); this.save(); return s.text; }
     await this.sellMeeting(pos, s.text, px, { c1, book, type: s.type });
@@ -107,6 +108,15 @@ export const methods = {
     const kind = kindOf(sig), choices = CHOICES[kind], hard = kind !== 'soft';
     pos.met ||= {};
     const sigText = sig === 'target' ? `목표가(${Math.round(pos.target).toLocaleString()}원) 도달` : sig === 'scalptime' ? `${SCALP.checkMin}분 점검: ${SCALP.keepPct > 0 ? `+${SCALP.keepPct}% 미달` : '손실 중'}` : sig;
+    // 🔧 v199 📐 자리로 산 보유: 목표가·20분 점검은 회의 없이 자리 시험과 같은 코드 규칙 · 약한 신호는 회의 안 함 (센 일만 회의)
+    if (suCoded(pos, this.cfg) && (hard || !SU_HARD.includes(pre.type))) {
+      if (!hard) return null;
+      pos.xc = 'su';
+      this.ui.say('WATCH', `📐 ${pos.name} ${sigText}. 자리 규칙대로 ${sig === 'target' ? '익절' : '정리'}합니다 (1년 시험과 같은 매도 · 매도 회의 없음).`);
+      this.watchNote(pos, px, `📐 자리 규칙대로 ${sig === 'target' ? '익절' : '정리'}`, [`신호: ${sigText}`, '📐 자리로 산 보유는 자리 시험이 검증한 매도 규칙 그대로 (목표가 = 익절 · 20분 점검 미달 = 정리)']);
+      pos.noteDone = Date.now(); await this.sellOrAsk(pos, sig, px);
+      return null;
+    }
     // 회의를 못 열면(꺼짐·AI 키·예산, 또는 같은 신호로 이미 회의함) 코드 규칙대로
     if (!this.sellMeetOn() || (hard && pos.met[sig])) {
       if (hard) { this.ui.say('WATCH', `${pos.name} ${sigText}. 규칙대로 ${sig === 'target' ? '익절' : '정리'}합니다.`); this.watchNote(pos, px, `규칙대로 ${sig === 'target' ? '익절' : '정리'}`, [`신호: ${sigText}`, `회의 없이 정한 이유: ${!this.sellMeetOn() ? '매도 회의가 꺼져 있거나 AI 예산·키·충전금 문제' : '같은 신호로 이미 회의를 했음'}`]); pos.noteDone = Date.now(); await this.sellOrAsk(pos, sig, px); }

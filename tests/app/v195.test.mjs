@@ -102,7 +102,7 @@ test('📐 1년 성적: 다음 봉 시가 · 겹침 없음 · 비용 뺌 · 🔭
   const r1 = await U.backtest(C, 0.18, { yieldEvery: 0 }), r2 = await U.backtest(C, 0.18, { yieldEvery: 500 });
   assert.deepEqual(r1, r2, '쉬어 가도 같은 결과');
   assert.ok(Object.keys(r1).length > 0, '자리 몇 개는 나옴');
-  for (const [id, a] of Object.entries(r1)) { if (id.startsWith('q:') || id === '_s0') { assert.equal(a.length, 3, id); continue; } /* v196 검사: 🕯 캔들 [n, 합, 제곱 합] */ assert.ok(U.SU_IDS.includes(id) || ['_b', '_ci', '_cc'].includes(id) || (U.SU_IDS.includes(id.split('|')[0]) && U.ANTI_KO[id.split('|')[1]]), id); /* v199: 자리|나쁜 자리 */ /* v196: 🪤 매도 비교 */ assert.equal(a.length, 6); /* v196: [5] 가장 큰 손실 */ assert.ok(a[0] >= a[1]); }
+  for (const [id, a] of Object.entries(r1)) { if (id.startsWith('q:') || id === '_s0') { assert.equal(a.length, 3, id); continue; } /* v196 검사: 🕯 캔들 [n, 합, 제곱 합] */ assert.ok(U.SU_IDS.includes(id) || ['_b', '_ci', '_cc'].includes(id) || /^[a-z]+@[12]$/.test(id) && U.SU_IDS.includes(id.split('@')[0]) /* v199 늦게 본 자리 */ || (U.SU_IDS.includes(id.split('|')[0]) && U.ANTI_KO[id.split('|')[1]]), id); /* v199: 자리|나쁜 자리 */ /* v196: 🪤 매도 비교 */ assert.equal(a.length, 6); /* v196: [5] 가장 큰 손실 */ assert.ok(a[0] >= a[1]); }
   assert.ok(r1._b?.[0] > 5, '기준선: 자리 없이 아무 봉에서나 (겹치지 않게)');
   const hi = await U.backtest(C, 1.0, { yieldEvery: 0 }), sum = o => Object.values(o).reduce((s, a) => s + a[2], 0);
   assert.ok(sum(hi) < sum(r1), '비용이 크면 성적이 나쁨');
@@ -386,9 +386,10 @@ test('📐 학습·기록·엔진: parts.SETUP 를 학습이 봄 (쌓이기 전�
   assert.ok((await import('../../app/js/backup.js')).SKIP.has('setupStats'), '🔧 백업엔 안 넣음');
   assert.match(read('app/js/setups.js'), /while \(this\.busy && Date\.now\(\) - t0 < SU\.busyMaxMin \* 60e3\)/, '회의 중엔 쉼');
   const L3 = [{ market: 'KRW-A', ev: 0.1 }, { market: 'KRW-B', ev: 0.5 }, { market: 'KRW-C', ev: null }];
-  me.suSeen(L3); me.suSeen(L3); assert.deepEqual(me.suWant, [], '🔧 연속 3번 스캔에 보인 코인만 (차트 저장소가 돌지 않게)');
-  me.suSeen(L3.slice(1)); assert.deepEqual(me.suWant, ['KRW-B', 'KRW-C']);
-  me.suSeen(L3); assert.deepEqual(me.suWant, ['KRW-B', 'KRW-C'], 'A 는 한 번 빠져서 처음부터');
+  me.suSeen(L3); assert.deepEqual(me.suWant, [], '🔧 한 번 본 코인은 아직 (차트 저장소가 돌지 않게)');
+  me.suSeen(L3.slice(1)); assert.deepEqual(me.suWant, ['KRW-B', 'KRW-C'], '🔧 v199 최근 6번 중 2번↑');
+  for (let k = 0; k < 5; k++) me.suSeen(L3.slice(1)); assert.deepEqual(me.suWant, ['KRW-B', 'KRW-C'], 'A 는 6번 창을 벗어남');
+  me.suSeen(L3); assert.deepEqual(me.suWant, ['KRW-B', 'KRW-C'], 'A 는 6번 중 1번뿐');
   // 카드
   const html = U.suCard({}, [{ su: 'pb', pct: 1.2 }, { su: 'pb', pct: -0.4 }], [{ src: 'TEAM', su: 'pb', xr: 0.3 }], st);
   assert.match(html, /📈 눌림 반등<\/td><td>2번 · 50%<br><b class="up">\+0\.4%<\/b>/); assert.match(html, /1번<br><b class="up">\+0\.3%/);

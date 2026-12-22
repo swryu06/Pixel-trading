@@ -30,6 +30,10 @@ export const CHOICES = {
   soft: ['HOLD', 'SELL_ALL', 'SELL_HALF', 'RAISE_STOP'],
 };
 export const DECISION_LABEL = { SELL_ALL: '전부 팔기', SELL_HALF: '절반 팔기', LET_RUN: '더 들고 가기 (번 돈 잠금)', HOLD_MORE: '5분 더 보기 (손절선 올림)', RAISE_STOP: '손절선 올리기', HOLD: '그대로' };
+// 🔧 v199 📐 자리로 산 보유는 자리 1년 시험이 검증한 매도 규칙 그대로 (목표가 = 익절 · 20분 점검 미달 = 정리 · 회의 없음)
+//  AI 매도 회의는 센 일(1분 급락 · 비트코인 급락 · 업비트/바이낸스 먼저 하락)에만 · 호가 쏠림·수익 반납 같은 약한 신호는 안 봄 (시험에 없는 행동) · 큰 악재·손절·서킷은 예전 그대로
+export const SU_HARD = Object.freeze(['dump', 'btc', 'lead']);
+export const suCoded = (pos, cfg = {}) => !!pos?.su && !!pos.scalp && !pos.big4 && pos.mode !== 'hand' && cfg.suExit !== 'meet';
 export const kindOf = sig => sig === 'target' || sig === 'scalptime' ? sig : 'soft';
 
 // 약한 신호 (코드가 20초마다, AI 0원). 하나라도 있으면 { text: 문장, type: lead·dump·btc·book·giveback }, 없으면 null
