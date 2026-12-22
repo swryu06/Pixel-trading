@@ -178,7 +178,7 @@ test('📐 후보 고르기: 고른 코인·박스 돌파 그대로 → 살 자�
 });
 
 test('📰 뉴스·커뮤니티는 더하기만 · 큰 악재 키워드만 막음 (해제·호재는 아님)', () => {
-  assert.equal(U.newsClamp('NOVA', -1.2, true), 0); assert.equal(U.newsClamp('VIBE', -0.5, true), 0); assert.equal(U.newsClamp('NOVA', 0.7, true), 0.7);
+  assert.equal(U.newsClamp('NOVA', -1.2, true), -0.36); assert.equal(U.newsClamp('VIBE', -0.5, true), -0.15); assert.equal(U.newsClamp('NOVA', 0.7, true), 0.7);
   assert.equal(U.newsClamp('TARO', -1, true), -1, '차트는 그대로'); assert.equal(U.newsClamp('NOVA', -1, false), -1, '⚙ 끔 → 예전');
   const n = t => ({ news: [{ market: 'KRW-ABC', title: t, summary: '', sentiment: '악재' }], items: [] });
   for (const t of ['ABC 상장폐지 결정', '거래지원 종료 안내', '투자 유의 종목 지정', '투자경고 지정', 'ABC 유의종목 지정', '입출금 중단 공지', '출금 중지', 'ABC 해킹 피해', '보안 사고 발생'])
@@ -228,7 +228,7 @@ const ctx = (picks, extra = {}, cfg = {}, su = true) => ({
 const io = () => { const said = []; return { said, busy() {}, say: (a, t) => said.push([a, t]), note() {}, recall: () => [], consensus() {} }; };
 const tot = (r, m) => r.board.find(b => b.market === m).total;
 
-test('📐 점수판: 차트 자리 칸 (−1.5~+3) · 민재 ×1.5 · 시완 차트 ×1.5 · 기찬·영민 0 아래 없음 · parts.SETUP · ⚙ 끔/자리 계산 안 한 스캔 = 예전', async () => {
+test('📐 점수판: 차트 자리 칸 (−1.5~+3) · 민재 ×1.5 · 시완 차트 ×1.5 · 기찬·영민 감점 ×0.3 · parts.SETUP · ⚙ 끔/자리 계산 안 한 스캔 = 예전', async () => {
   mem.clear();
   const P = PK(), sc = { TARO: [1, 1, 1], NOVA: [-2, -2, -2], VIBE: [-1, -1, -1], DIANA: [0.5, 0.5, 0.5], LEVI: [0, 0, 0] };
   const old = await runResearch(fakeLLM(sc, P), ctx(P, {}, {}, false), io());
@@ -238,15 +238,15 @@ test('📐 점수판: 차트 자리 칸 (−1.5~+3) · 민재 ×1.5 · 시완 �
   // 예전 = 민재 1 + 기찬 −2 + 재윤 0.5 + q 1 × 0.5 = 0 · 차트 단타 = 민재 1.5 + 0 + 0.5 + 0.75 = 2.75 (+ 자리 칸)
   // 🔧 v195 검사: 가점·×1.5·뉴스 못 깎음은 살 자리(기대 ≥ 문턱) 후보만 → 자리 없는·계산 못 한 후보는 예전 점수 그대로
   assert.equal(tot(old, 'KRW-CCC'), 0); assert.equal(tot(on, 'KRW-CCC'), 0, '자리 계산 못 한 후보: 예전 그대로'); assert.equal(tot(on, 'KRW-BBB'), tot(old, 'KRW-BBB'), '자리 없음: 예전 그대로');
-  assert.equal(tot(on, 'KRW-AAA'), +(2.75 + 1.6).toFixed(2));
+  assert.equal(tot(on, 'KRW-AAA'), +(2.75 - 0.6 + 1.6).toFixed(2)); // 기찬 −2 → ×0.3 = −0.6
   const a = on.board.find(b => b.market === 'KRW-AAA');
-  assert.equal(a.suD, +(2.75 + 1.6 - tot(old, 'KRW-AAA')).toFixed(2), 'suD = 차트 단타로 더해진 몫 (⭐·관문·기록은 뺀 합계로)');
+  assert.equal(a.suD, +(2.75 - 0.6 + 1.6 - tot(old, 'KRW-AAA')).toFixed(2), 'suD = 차트 단타로 더해진 몫 (⭐·관문·기록은 뺀 합계로)');
   assert.ok(!('suD' in on.board.find(b => b.market === 'KRW-BBB')));
   assert.equal(a.parts.SETUP, 1.6); assert.equal(a.parts.NOVA, -2, '기록은 원래 점수'); assert.deepEqual(a.su, { id: 'pb', ev: 0.4, part: 1.6, st: SUA.st });
   assert.ok(!('SETUP' in on.board.find(b => b.market === 'KRW-CCC').parts)); assert.ok(!('SETUP' in on.board.find(b => b.market === 'KRW-BBB').parts)); assert.ok(!old.board.some(b => 'SETUP' in b.parts || b.su));
   // 계산 보기
   const L = SB.calcLines(on, 'KRW-AAA').join('\n');
-  assert.match(L, /📐 차트 자리 \+1\.6점 \(📈 눌림 반등\)/); assert.match(L, /차트 품질 점수 q 1 × 0\.75 = \+0\.75점/); assert.match(L, /기찬 −2 × 성적 가중치 1 = 0점/);
+  assert.match(L, /📐 차트 자리 \+1\.6점 \(📈 눌림 반등\)/); assert.match(L, /차트 품질 점수 q 1 × 0\.75 = \+0\.75점/); assert.match(L, /기찬 −2 × 성적 가중치 1 = −0\.6점/);
 });
 
 test('🗣 차트 단타 바닥: 자리 없음·기대 < 비용 후보는 토론 안 함 (AI 0원 · 메모) · 큰 악재는 차트가 좋아도 안 삼 · 승우 한 줄', async () => {
@@ -319,11 +319,11 @@ test('🔧 v195 검사: 큰 악재 낱말 넓힘 (상폐·거래 중지·상장 
   for (const t of ['ETF 자금 유출 지속', '거래 정지 해제', 'ABC hackathon 우승', '투자 유의 종목 지정 해제']) assert.equal(U.hardVeto('KRW-ABC', n(t)), '', t);
 });
 
-test('🔧 v195 검사: 학습은 차트 단타로 낸 줄(sx)을 회의가 쓴 식대로 (민재 ×1.5 · 품질 ×1.5 · 기찬·영민 0 아래 없음)', () => {
+test('🔧 v195 검사: 학습은 차트 단타로 낸 줄(sx)을 회의가 쓴 식대로 (민재 ×1.5 · 품질 ×1.5 · 기찬·영민 감점 ×0.3)', () => {
   const row = (m, o) => ({ src: 'TEAM', at: '2026-12-22T00:00:00Z', market: m, total: 1, xr: 0.1, need: 1, ...o });
   const g = SL.learnRows([row('A', { parts: { TARO: 1, NOVA: -2, VIBE: 1, Q: 1, SETUP: 1 }, sx: 1 }), row('B', { parts: { TARO: 1, NOVA: -2, VIBE: 1, Q: 1 } })]);
   const [a, b] = g[0].rows, j = k => SL.ALL.indexOf(k);
-  assert.equal(a.x[j('TARO')] - b.x[j('TARO')], 0.5, '민재 1.5 vs 1'); assert.equal(a.x[j('NOVA')] - b.x[j('NOVA')], 2, '기찬 0 vs −2'); assert.equal(a.x[j('Q')] - b.x[j('Q')], 0.5);
+  assert.equal(a.x[j('TARO')] - b.x[j('TARO')], 0.5, '민재 1.5 vs 1'); assert.equal(a.x[j('NOVA')] - b.x[j('NOVA')], 1.4, '기찬 −0.6 vs −2'); assert.equal(a.x[j('Q')] - b.x[j('Q')], 0.5);
   assert.equal(a.r[j('NOVA')], -2, '환산표용 원래 점수는 그대로'); assert.equal(a.sx, 1); assert.equal(SL.SX.taro, U.SU.taroX); assert.equal(SL.SX.sim, U.SU.simX);
 });
 

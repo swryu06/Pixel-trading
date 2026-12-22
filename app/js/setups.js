@@ -336,8 +336,9 @@ export function suPick(scored = [], old = [], want = 5) {
   return out.map(s => { s.suWhy = s.fav || s.focus ? 'keep' : suWorth(s.su) ? 'setup' : 'fill'; return s; });
 }
 
-// ── 뉴스·커뮤니티는 깎지 못함 (큰 악재만 막음) ────────────────────────────
-export const newsClamp = (who, x, on) => (on && (who === 'NOVA' || who === 'VIBE') ? Math.max(0, x) : x);
+// ── 뉴스·커뮤니티 감점은 30%만 (더하는 점수는 그대로 · 큰 악재는 막음) ──────────
+export const NEWS_NEG = 0.3;
+export const newsClamp = (who, x, on) => (on && (who === 'NOVA' || who === 'VIBE') && x < 0 ? Math.round(x * NEWS_NEG * 1e4) / 1e4 : x);
 // 큰 악재: 상장폐지·거래지원 종료·투자 유의/경고·유의 종목·입출금 중단·해킹/보안 사고 → 사지 않음 ('해제'는 빼고)
 export function hardVeto(market, nova, name = '') {
   const sym = String(market || '').replace(/^KRW-/, ''), bad = t0 => { const t = String(t0).replace(new RegExp(NEWS_FREED, 'g'), ' ').replace(NEWS_NOTBAD, ' '); return NEWS_BAD.test(t); }; // '유의 종목 해제'·'자금 유출'은 뺌 (newswatch 와 같은 규칙)

@@ -556,7 +556,7 @@ export async function runResearch(llm, ctx, io) {
   const sc = isScalp(ctx.cfg);
   const cc = ctx.cfg.codeCrew !== false; // 🔢 코드 직원: 재윤·헌재·성안·태오·서진·민호는 AI 대신 코드 (AI 0원)
   // 📐 v195 차트 단타 (⚙ chartScalp · 스캘핑만): 📐 차트 자리 칸(−1.5~+3 · 무게 SETUP 기본 1) · 민재 차트 칸·시완 차트(Q·스퀴즈) ×1.5
-  //  뉴스(기찬)·커뮤니티(영민)는 더하기만 (0 아래로 못 깎음 · 큰 악재는 hardVeto 로 막음) · 끄면 예전 그대로
+  //  뉴스(기찬)·커뮤니티(영민)는 감점은 ×0.3 (대표님 결정 · 큰 악재는 hardVeto 로 막음) · 끄면 예전 그대로
   //  스캔이 자리 성적을 믿을 수 있을 때(snap.su · 코인 5개↑)만 · 🔧 v195 검사: 가점·×1.5·뉴스 못 깎음은 살 자리(기대 ≥ 문턱)가 있는 후보만 (ov)
   //  자리 없는·계산 못 한 후보는 예전 점수 그대로 + 토론 바닥(합의 5/6↑만) · 고른 코인·박스 돌파 등으로 부른 코인(focus·fav)은 바닥 없이 예전처럼
   const suO = sc && suOn(ctx.cfg) && ctx.snap?.su === true, ov = p => suO && suWorth(p?.su);
@@ -769,7 +769,7 @@ export async function runResearch(llm, ctx, io) {
     for (const [a, r] of Object.entries(reps)) {
       const i = (r?.items || []).find(x => x.market === p.market), raw = i && i.score !== null && i.score !== '' && Number.isFinite(+i.score) ? +i.score : null;
       if (r?.none || raw == null) { nd.push(a); continue; }
-      const row = cRow(a, raw, W(a) * (a === 'TARO' || a === 'TARO_CODE' ? tXo(p) : 1), cal(a, raw)); if (row[4] !== newsClamp(a, row[4], ov(p))) row[4] = 0; // 📐 살 자리 후보: 기찬·영민 감점 없음
+      const row = cRow(a, raw, W(a) * (a === 'TARO' || a === 'TARO_CODE' ? tXo(p) : 1), cal(a, raw)); row[4] = newsClamp(a, row[4], ov(p)); // 📐 살 자리 후보: 기찬·영민 감점 없음
       s.push(row);
     }
     const e = knnEdge(p), bb = board.find(x => x.market === p.market)?.bc;

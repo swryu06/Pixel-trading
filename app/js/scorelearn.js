@@ -41,9 +41,9 @@ export function corr(xs, ys) {
 }
 // 📈 민재 코드 승격 중 AI 민재를 안 부른 회의는 parts 에 TARO 가 없음 (차트 칸은 코드 점수 TC) → 0점이 아니라 '없음'(회의 평균으로 채워 비교에서 0 · 🎓 순위 실력에서 뺌)
 const noTaro = p => !!p.parts && !('TARO' in p.parts);
-// 📐 v195 차트 단타로 점수를 낸 줄(sx: 살 자리 후보): 회의가 실제로 쓴 식대로 → 민재 ×1.5 · 차트 품질 ×1.5 · 기찬·영민 0 아래 없음 (setups SU.taroX·simX·newsClamp 와 같음)
+// 📐 v195 차트 단타로 점수를 낸 줄(sx: 살 자리 후보): 회의가 실제로 쓴 식대로 → 민재 ×1.5 · 차트 품질 ×1.5 · 기찬·영민 감점 ×0.3 (setups SU.taroX·simX·newsClamp 와 같음)
 export const SX = Object.freeze({ taro: 1.5, sim: 1.5, clamp: ['NOVA', 'VIBE'] });
-const sxOf = (k, v, on) => (!on || v == null ? v : k === 'TARO' ? v * SX.taro : k === 'Q' ? v * SX.sim : SX.clamp.includes(k) ? Math.max(0, v) : v);
+const sxOf = (k, v, on) => (!on || v == null ? v : k === 'TARO' ? v * SX.taro : k === 'Q' ? v * SX.sim : SX.clamp.includes(k) && v < 0 ? Math.round(v * 0.3 * 1e4) / 1e4 : v);
 const featOf = p => { const fx = fxOf(p.rk); return ALL.map(k => k === 'KNN' ? (Number.isFinite(p.knn) ? p.knn : 0) : FX.includes(k) ? fx[k] : k === 'TARO' && noTaro(p) ? null : sxOf(k, +(p.parts?.[k] || 0), !!p.sx)); };
 
 // 같은 회의(같은 시각) 후보 2개 이상인 것만 · 회의 안 평균을 빼서 시장 흐름 제거
