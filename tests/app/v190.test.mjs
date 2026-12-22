@@ -314,16 +314,16 @@ test('🪧 그리기: 합의 없으면 안 그림 · 새 합의면 바로 새 �
 });
 
 // ── ⑤ 버전 · 설정 · 저장 ───────────────────────────────────────────────────
-test('📦 v190: SW pt-v191 + chartfeat.js · ⚙ chartFeat (증명 묶음 · 기본 자동 · 화면 칸) · 💾 LEVER_KEYS · FAM.all 19 · README', () => {
+test('📦 v190: SW pt-v192 + chartfeat.js · ⚙ chartFeat (증명 묶음 · 기본 자동 · 화면 칸) · 💾 LEVER_KEYS · FAM.all 19 · README', () => {
   const sw = read('app/sw.js');
-  assert.match(sw, /^const V = 'pt-v191';$/m); assert.ok(sw.includes("'js/chartfeat.js'"));
+  assert.match(sw, /^const V = 'pt-v192';$/m); assert.ok(sw.includes("'js/chartfeat.js'"));
   assert.equal(U.FIELDS.chartFeat[0], 'proof'); assert.equal(S.DEFAULT_SETTINGS.chartFeat, 'auto');
   assert.ok(read('app/index.html').includes('<select name="chartFeat">'));
   assert.match(read('app/js/main.js'), /c\.chartFeat = CF_MODES\.includes\(v\) \? v : 'auto'/);
   assert.ok(B.LEVER_KEYS.includes('cfState'));
   assert.equal(F.FAM.all, 19); assert.ok(L.FAM_KEYS.includes('chartFeat')); assert.equal(L.FAM_KEYS.length, F.FAM.all);
   const md = read('app/README.md');
-  assert.match(md, /## 🗣🐘📊🪧 v190/); assert.match(md, /서비스 워커 `pt-v191`/);
+  assert.match(md, /## 🗣🐘📊🪧 v190/); assert.match(md, /서비스 워커 `pt-v192`/);
   assert.ok(md.indexOf('## 🗣🐘📊🪧 v190') < md.indexOf('## 📈📕🧪🔭 v189'));
 });
 

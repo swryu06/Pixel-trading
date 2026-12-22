@@ -62,7 +62,7 @@ export const FIELDS = {
   inspectPanel: ['crew', '감사관 다인 (다인 감사)', '증명되면 승우 결재 전에 거부권'],
   debateRounds: ['crew', '토론 라운드', '1~3번'],
   debateNumeric: ['crew', '숫자 토론', '강혁·동헌이 숫자 근거로 한 번씩'],
-  zenOff: ['crew', '🧑‍⚖️ 도현 빼기 (다인이 거름)', '다인 → 토론 → 승우 (하루 40번) · 다인 못 보면 도현'],
+  zenOff: ['crew', '🧑‍⚖️ 도현 빼기 (다인이 거름)', '다인 → 토론 → 승우 (하루 40번) · 도현 안 부름'],
   openDebate: ['crew', '🗣 토론 항상 열기', '점수 관문은 참고만 · 합의·점수 앞 3개 토론'],
   candidates: ['crew', '후보 코인 수', 'AI 직원은 그중 최대 5개만 봐요'],
   analysisEveryMin: ['crew', '분석 간격 (분)', '정기 회의 간격'],

@@ -8,6 +8,10 @@ export const NAMES = {
 };
 export const nameOf = k => NAMES[k]?.[0] || k;
 export const roleOf = k => NAMES[k]?.[1] || '';
+// 🔧 v192 화면 이름 한 곳: ⚙ 도현 빼기(zenOff 켬)면 도현(ZEN) 몫으로 기록된 말·노트·상태 줄은 다인(INSP)으로 보여 줌 (기록 키는 'ZEN' 그대로 → 성적·통계 안 깨짐)
+//  cfg 가 없으면 그대로 (시험·옛 길) · ⚙ 끔이면 예전 그대로
+export const dispWho = (k, cfg) => (k === 'ZEN' && cfg && typeof cfg === 'object' && cfg.zenOff !== false ? 'INSP' : k);
+export const dispName = (k, cfg) => nameOf(dispWho(k, cfg));
 // AI가 동료를 영어 키(BULL·ZEN 등)로 부른 경우 화면에는 한국 이름으로. 'BULL의'·'[BEAR]'처럼 붙어 있어도 바꿈
 const KEY_RE = new RegExp(`(?<![A-Za-z0-9_])(${Object.keys(NAMES).sort((a, b) => b.length - a.length).join('|')})(?![A-Za-z0-9_])`, 'g');
 // 화면은 마크다운을 안 그리므로 AI가 쓴 **굵게** 별표도 같이 걷어 냄

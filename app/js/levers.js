@@ -6,7 +6,7 @@
 //   pOk (🔧 v176 검사): 켠 뒤 시험 기간 20일을 다 채우고 평균 + (그래야 K 에서 빠짐 · 칸이 하나인 장치만)
 //  각 장치의 저장값은 그대로 읽기만 (모양을 안 바꿈) · 어떤 오류도 밖으로 안 던짐 (그 줄만 '못 읽음')
 import { load, save } from './store.js';
-import { nameOf } from './names.js';
+import { nameOf, dispName } from './names.js';
 import { FAM, famK, setFamK, riskCrit, probWin, probPassed } from './famcrit.js';
 import { barState, grayMode, barMode, REGS, REG_KO, BAR } from './scorebar.js';
 import { upState, lowMode, pickMode, scene2Mode, UP } from './simup.js';
@@ -158,7 +158,7 @@ export function leverRows(cfg = {}, now = Date.now()) {
     let r;
     try { r = L.read(cfg, now) || {}; } catch (e) { r = { mode: 'auto', on: false, ev: ev({}), err: String(e?.message || e).slice(0, 40) }; }
     const st0 = stOf(r.mode, r.on, r.was, L.kind === 'info'), state = st0 === 'open' && r.blk ? 'blk' : st0, e = r.ev || ev({});
-    return { key: L.key, ko: L.ko, who: L.who, whoKo: nameOf(L.who), kind: L.kind, fam: !!L.fam, m: L.m || 1, rule: !!L.rule, eff: L.eff, mode: r.mode, state, on: !!r.on, pOk: !!r.pOk, ev: e, at: fin(+r.at) ? +r.at : null, look: r.look || '', sub: r.sub || '', err: r.err || '', near: state === 'open' ? 1 : e.prog != null ? rnd(Math.min(1, e.prog), 3) : near(e) };
+    return { key: L.key, ko: L.ko, who: L.who, whoKo: dispName(L.who, cfg), kind: L.kind, fam: !!L.fam, m: L.m || 1, rule: !!L.rule, eff: L.eff, mode: r.mode, state, on: !!r.on, pOk: !!r.pOk, ev: e, at: fin(+r.at) ? +r.at : null, look: r.look || '', sub: r.sub || '', err: r.err || '', near: state === 'open' ? 1 : e.prog != null ? rnd(Math.min(1, e.prog), 3) : near(e) };
   });
 }
 // 정렬: 켜짐 → 증명에 가까운 순 (대기 · 그림자) → 꺼짐

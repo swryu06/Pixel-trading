@@ -7,7 +7,9 @@
 //  ② 다인 거부권은 처음부터 (증명 없이): 다인이 '사기'가 아니면 (안 사기 · 🪝 대기) 토론 전에 멈춤 (결과 'insp' · ipre · inspStop 그대로 → 다음 순위 안 봄 · 토론·승우 AI 0원)
 //     다인 판정은 토론 전에 (같은 판정 객체 · 거를 후보에 토론 AI 를 안 씀) · 🎲 표본 감사: 증명 전이든 뒤든 거른 4개 중 1개는 회의를 끝까지 → 승우 판단만 기록 (안 삼 · 승우 한도에 셈)
 //     → 증명 전 다인도 '회의실이 살 것을 막음' 자료가 계속 쌓임 (증명·되돌리기)
-//     다인이 못 봄(⚙ 다인 끔 · 🧮 규칙 전 · 검사 실패) 또는 ⚙ 다인 그림자 → 그 후보는 예전 그대로 도현 판정 (다인 없이 승우 혼자 보지 않게)
+//     🔧 v192: 다인이 못 봄(⚙ 다인 끔 · 🧮 규칙 전 · 검사 실패) 또는 ⚙ 다인 그림자 → 다인 단계만 건너뜀 → 토론 → 리스크 팀 → 승우 ('확실' 아님 · 한도에 셈)
+//      zenOff 가 ⚙ 다인 설정보다 우선: 켜져 있으면 도현(ZEN) AI 는 어떤 길에서도 안 부름 (⭐ 빠른 길·⭐ 추가·재회의 포함)
+//      화면에서 도현(ZEN) 이름으로 나오던 말·기록은 다인으로 보여 줌 (dispWho · 기록 키는 'ZEN' 그대로)
 //  ③ "다인 확실" = 사기 (v B) · 사기 쪽 표 P ≥ 1 · 안 사기 쪽 표 C ≤ 0.25
 //     (P·C 는 검사원 무게 × 세기 합: 한 사람이 무게 1 · 세기 1 로 말한 만큼 = 1 · 0.25 = 거부 문턱 차이 INSP.gap 만큼도 안 됨)
 //  ④ 승우 하루 한도: 한국 날짜마다 회의 매수 결재(승우 AI) 40번 · 넘으면 '다인 확실' 후보만 승우에게 (아니면 '승우 한도 · 다인 확실 아님' · 토론도 안 함)
@@ -48,6 +50,41 @@ export function capTake(now = Date.now()) {
 }
 // 한도가 찼으면 확실한 후보만: true = 승우에게 가도 됨
 export const capOk = (c, sure) => !c || c.n < c.max || !!sure;
+
+// 🔧 v192 다인 판정 이유 노트: 다인이 말한 감사(inspPre rec)를 최근 ALOG.keep 개 저장 (새것 먼저) → 다인을 누르면 보임
+//  같은 회의·같은 코인(k)은 한 줄 (리스크 팀 뒤에 다시 말하면 덮어씀) · mark = 그 뒤 결과 (승우 한도로 멈춤 · 승우 매수/관망)
+export const ALOG = { keep: 10, key: 'inspLog' };
+export const auditLog = () => { try { const a = load(ALOG.key, []); return Array.isArray(a) ? a.filter(x => x && typeof x === 'object') : []; } catch { return []; } };
+export function auditPush(rec, now = Date.now()) {
+  if (!rec?.m) return false;
+  try { const a = auditLog().filter(x => !(rec.k && x.k === rec.k)); a.unshift({ ...rec, at: now }); save(ALOG.key, a.slice(0, ALOG.keep)); return true; } catch { return false; }
+}
+export function auditMark(k, patch) {
+  try { const a = auditLog(), i = a.findIndex(x => x.k === k); if (i < 0) return false; a[i] = { ...a[i], ...patch }; save(ALOG.key, a); return true; } catch { return false; }
+}
+const ACE_KO = { BUY: '매수', HOLD: '관망' };
+const kt = ms => (fin(ms) ? new Date(ms + 9 * 3600e3).toISOString().slice(11, 16) : '');
+const vv = x => String(x ?? '');
+// 노트 (main 직원 노트 모양 { summary, sections: [{ h, items: [{ t, sub, body }] }] })
+export function auditNote(list = auditLog()) {
+  if (!list.length) return { summary: '아직 다인이 감사한 후보가 없어요. 회의에서 후보를 보면 여기에 판정 이유가 쌓여요 (최근 10개).', sections: [] };
+  const vk = x => (x.v === 'B' ? '사기' : x.v === 'W' ? '🪝 대기' : '안 사기');
+  const sections = list.map(x => {
+    const sure = zoSure(x), act = x.act && x.act !== x.v ? ` → ${x.act === 'B' ? '사기' : x.act === 'W' ? '🪝 대기' : '안 사기'}` : '';
+    const items = [
+      { t: `판정: ${vk(x)}${act}${x.v === 'B' ? (sure ? ' · ✅ 확실' : ' · 확실 아님') : ''}`, sub: `사기 쪽 P ${x.P ?? 0} vs 안 사기 쪽 C ${x.C ?? 0} (확실 = 사기 · P ≥ ${ZO.sureP} · C ≤ ${ZO.sureC})`, body: x.fate ? `결과: ${x.fate}` : '' },
+      ...(x.by || []).map(y => ({ t: `${y.ico || ''} ${y.ko || y.id} (${y.side === 'pro' ? '사기 쪽' : '안 사기 쪽'}) ${y.f?.length ? `· 표 ${r2((+y.S || 0) * (+y.w || 0))}` : '· 말 안 함'}`,
+        sub: y.f?.length ? `세기 ${y.S} × 무게 ${y.w}` : '걸린 규칙 없음',
+        body: (y.f || []).map(f => `${f.t}${f.v != null && f.v !== '' ? ` (지금 ${vv(f.v)}${f.v2 != null ? ` · ${vv(f.v2)}` : ''})` : ''}`).join(' · ') })),
+      ...(x.pro || x.con ? [{ t: '주장', body: [x.pro && `사기 쪽: ${x.pro}`, x.con && `안 사기 쪽: ${x.con}`].filter(Boolean).join(' / ') }] : []),
+      ...(x.cap ? [{ t: '⏳ 승우 한도로 멈춤 (오늘 승우 결재 다 씀 · 다인 확실 아님)' }] : []),
+      ...(x.ace ? [{ t: `👑 승우 ${ACE_KO[x.ace] || x.ace}${x.audit ? ' (🎲 표본 감사: 기록만 · 안 삼)' : ''}` }] : []),
+    ];
+    return { h: `${kt(x.at)} ${x.name || x.m} · ${vk(x)}${x.v === 'B' && sure ? ' ✅' : ''}${x.audit ? ' · 🎲' : ''}${x.live ? ' · 실전' : x.zo ? '' : ' · 👻'}`, items };
+  });
+  const x0 = list[0];
+  return { summary: `최근 감사 ${list.length}개 (새것 먼저) · 마지막: ${x0.name || x0.m} ${vk(x0)}${x0.fate ? ` · ${x0.fate}` : ''}`, sections };
+}
 
 // ⑤ 성안 타이밍 그림자 기록
 export function timingPlanOf(j) {

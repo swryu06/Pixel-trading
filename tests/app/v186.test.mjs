@@ -417,7 +417,7 @@ test('📋 장치 줄 (시완 · 더 삼 · 📋 · 칸 1) · FAM.all 17 · ⚙ 
   assert.match(read('app/js/jobs.js'), /big: \{ label: '🐘 큰 코인 4시간', kit: 'big' \}/);
   assert.match(read('app/js/journal.js'), /big: '🐘 큰 코인 4시간'/);
   const sw = read('app/sw.js');
-  assert.match(sw, /const V = 'pt-v191'/); assert.match(sw, /'js\/biglane\.js'/);
+  assert.match(sw, /const V = 'pt-v192'/); assert.match(sw, /'js\/biglane\.js'/);
   const md = read('app/README.md');
   assert.match(md, /## 🐘 v186 큰 코인 4시간 길/); assert.match(md, /최소 약 10일/); assert.match(md, /신호가 드물 수 있어요/);
 });

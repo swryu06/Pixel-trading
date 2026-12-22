@@ -246,7 +246,7 @@ export function inspRecal(list = preds(), now = Date.now()) {
 }
 // 실전으로 쓸 수 있나 (⚙ 자동 · ⚡스캘핑)
 export const inspLive = cfg => (cfg?.inspectPanel ?? 'auto') === 'auto' && isScalp(cfg || {});
-// 🧑‍⚖️ v191 도현 빼기(⚙ zenOff 켬)면 증명 전 다인도 회의에서 거름 (⚙ 다인 그림자·끔이면 예전 도현 길)
+// 🧑‍⚖️ v191 도현 빼기(⚙ zenOff 켬)면 증명 전 다인도 회의에서 거름 (🔧 v192 ⚙ 다인 그림자·끔이면 다인 단계만 건너뜀 · 도현은 안 부름)
 export const zoVeto = cfg => cfg?.zenOff !== false && (cfg?.inspectPanel ?? 'auto') === 'auto';
 
 // 점수판 한 줄 검사: 규칙·상태가 없으면 null · 있으면 { ip (기록용 작은 것), r (자세한 것: 화면·말풍선용) }
@@ -350,7 +350,13 @@ export const methods = {
         ...INSPECTORS.map(i => { const y = (x.r?.by || []).find(z => z.id === i.id); return { t: `${i.ico} ${i.ko} (${i.side === 'pro' ? '사기 쪽' : '안 사기 쪽'})`, sub: y?.fired?.length ? `세기 ${y.S} × 무게 ${y.w}` : '말 안 함', body: y?.fired?.length ? y.fired.slice(0, 2).map(f => ruleKo(f.rule)).join(' · ') : '' }; }),
         { t: live ? '✓ 실전 (증명됨)' : zoM ? '🧑‍⚖️ 도현 빼기: 증명 전이라도 거부권 (🎲 4개 중 1개는 승우 판단만 기록 → 증명 자료)' : '👻 그림자 (기록만 · 회의·승우에게 안 알림)', body: [pro && `사기 쪽: ${pro}`, con && `안 사기 쪽: ${con}`].filter(Boolean).join(' / ') },
       ] }] };
-      return { ip, r: x.r, live, act, audit, line, aceLine, note };
+      // 🔧 v192 다인 판정 이유 노트 한 줄 (말할 때 agents sayAudit 가 zenoff.js auditPush 로 저장 · 다인을 누르면 최근 10개)
+      const rv = v => (fin(+v) ? rnd(+v, 3) : v ?? null);
+      const rec = { k: `${snap?.at ?? ''}|${b.market}`, m: b.market, name, v: ip.v, act, P: ip.P, C: ip.C, live: live ? 1 : 0, zo: zoM ? 1 : 0, audit: audit ? 1 : 0, stage: done ? 'done' : pre ? 'pre' : 'post',
+        fate: !live && !zoM ? '👻 그림자: 기록만 (회의·승우에게 안 알림)' : mode.replace(/^ · /, '').replace(/^🧑‍⚖️ 도현 빼기: /, '') + why,
+        by: INSPECTORS.map(i => { const y = (x.r?.by || []).find(z => z.id === i.id); return { id: i.id, ico: i.ico, ko: i.ko, side: i.side, S: y?.S ?? 0, w: y?.w ?? 1, f: (y?.fired || []).slice(0, 3).map(f => ({ t: ruleKo(f.rule), v: rv(f.v), ...(f.v2 != null ? { v2: rv(f.v2) } : {}) })) }; }),
+        pro: pro || '', con: con || '' };
+      return { ip, r: x.r, live, act, audit, line, aceLine, note, rec };
     } catch { return null; }
   },
   // 회의 기록 직전 한 번: 하루 확인 + 줄마다 검사할 함수 (b → { ip } 또는 {}) · 같은 코인 회의 결과(res·others·extras)에 r.ip · r.ipd 를 붙임

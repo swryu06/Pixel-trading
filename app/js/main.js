@@ -1,5 +1,5 @@
 import { Office, AGENTS, nameOf, roleOf, avatar } from './office.js';
-import { koNames, shortLine } from './names.js';
+import { koNames, shortLine, dispWho } from './names.js';
 import { upGet, parseNotices, _resetUpbit, marketEvents } from './upbit.js';
 // 조사 노트 안의 글도 영어 키 → 한국 이름 (url 은 그대로)
 const koDeep = v => typeof v === 'string' ? koNames(v) : Array.isArray(v) ? v.map(koDeep) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'url' ? x : koDeep(x)])) : v;
@@ -56,7 +56,7 @@ const costName = w => (w === TALK_WHO ? '🗣 복기 대화' : nameOf(w)); // �
 import { newNumsCard } from './newnums.js'; // 📊 새 숫자 카드 (읽기만)
 import { themeCard } from './themelane.js'; // 🧩 테마 동반 상승 카드
 import { ubCard } from './upticks.js'; // 🧾 업비트 체결 쏠림 (🚧 카드 업비트 칸)
-import { zoCard } from './zenoff.js'; // 🧑‍⚖️ v191 다인 성적표 (도현 비교 · 읽기만)
+import { zoCard, auditNote, auditLog } from './zenoff.js'; // 🧑‍⚖️ v191 다인 성적표 (도현 비교 · 읽기만)
 import { debateCard } from './debatestats.js'; // 🗣 숫자 토론 성적 카드 (읽기만)
 import { ogCard } from './opendebate.js'; // 🚪 v188 옛 점수 관문 그림자 비교 (읽기만)
 import { rescueCard, rescueRecal, RESCUE_MODES } from './rescue.js'; // 🔍 구조 매수 카드
@@ -132,14 +132,18 @@ function renderLog() {
   const show = logs.filter(l => filter === 'all' || (filter === 'debate' ? DEBATE.has(l.who) : l.who !== 'SYS' && !DEBATE.has(l.who))).slice(-120);
   const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
   box.innerHTML = show.map(l => {
-    const a = AGENTS[l.who];
+    const w = dw(l.who), a = AGENTS[w]; // 🔧 v192 도현 빼기면 도현 몫 말은 다인 이름·직책·색으로 (기록 키는 그대로)
     const time = new Date(l.t).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Seoul' });
     return l.who === 'SYS'
       ? `<div class="msg sys"><span class="who">SYS</span><span class="t">${time}</span><div class="txt muted">${esc(l.text)}</div></div>`
-      : `<div class="msg" style="--c:${a ? (isDark(a.shirt) ? a.acc : a.shirt) : '#888'}"><span class="who">${esc(nameOf(l.who))}</span><span class="role">${esc(ROSTER[l.who] || (l.who === 'GUARD' ? '코드 안전장치' : ''))} · <span class="t">${time}</span></span><div class="txt">${txtHtml(koNames(l.text))}</div></div>`;
+      : `<div class="msg" style="--c:${a ? (isDark(a.shirt) ? a.acc : a.shirt) : '#888'}"><span class="who" data-who="${esc(w)}">${esc(nameOf(w))}</span><span class="role">${esc(ROSTER[w] || (w === 'GUARD' ? '코드 안전장치' : ''))} · <span class="t">${time}</span></span><div class="txt">${txtHtml(koNames(l.text))}</div></div>`;
   }).join('') || '<p class="empty">아직 대화가 없습니다. 근무 시작을 눌러 주세요.</p>';
   if (atBottom) box.scrollTop = box.scrollHeight;
+  box.querySelectorAll('.who[data-who]').forEach(el => { el.onclick = () => { if (NOTE_OK(el.dataset.who)) openSheet(el.dataset.who); }; }); // 🔧 v192 이름을 누르면 그 직원 노트 (다인: 판정 이유)
 }
+// 🔧 v192 화면 이름 한 곳 (names.js dispWho) · 엔진 전엔 그대로
+function dw(k) { try { return dispWho(k, engine?.cfg); } catch { return k; } }
+const NOTE_OK = k => !!k && k !== 'SYS' && k !== 'GUARD';
 function isDark(hex) { const n = parseInt(hex.slice(1), 16); return ((n >> 16) * .299 + ((n >> 8) & 255) * .587 + (n & 255) * .114) < 110; }
 
 // ── 사무실 + 엔진
@@ -187,7 +191,9 @@ async function openSimChart(market) {
 window.__openSimChart = openSimChart; // 테스트용
 window.__openNote = k => openSheet(k); // 테스트용
 function openSheet(k) {
-  const n = koDeep(notes[k]), a = AGENTS[k], card = $('#sheet-card');
+  k = dw(k); // 🔧 v192 도현 빼기면 도현 노트 자리는 다인
+  // 🔧 v192 다인: 최근 감사 판정 이유 (최근 10개 · 새것 먼저 · 저장 'inspLog') · 아직 없으면 예전 노트
+  const n = k === 'INSP' && auditLog().length ? { ...auditNote(), at: auditLog()[0].at } : koDeep(notes[k]), a = AGENTS[k], card = $('#sheet-card');
   const c = a ? (isDark(a.shirt) ? a.acc : a.shirt) : '#ffd23f';
   card.style.setProperty('--c', c);
   const t = n ? new Date(n.at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Seoul' }) : '';
@@ -212,7 +218,7 @@ function popNext() {
   const win = o.kind !== 'buy' && o.kind !== 'nope' && o.pnl >= 0;
   const [big, color] = o.kind === 'nope' ? ['✋ PASS', '#9aa4b2'] : o.kind === 'buy' ? [o.tag === 'scout' ? '🚩 GO!' : o.tag === 'fast' ? '⚡ GO!' : o.tag === 'add' ? '➕ MORE!' : 'BUY!', '#5ad1ff']
     : o.kind === 'part' ? ['💰 BONUS!', '#ffd23f'] : win ? ['WIN!', '#ff5a5a'] : ['LOSE…', '#6b8cff'];
-  const sub = o.kind === 'nope' ? `도현 ${o.verdict}${o.conf != null ? ` · 확신 ${o.conf}` : ''}${o.why ? ` · ${o.why}` : ''}${o.score ? ` · ${o.score}` : ''}` : o.kind === 'buy' ? `${won(o.krw)}원 · 손절 −${o.stopPct}% · 목표 +${o.targetPct}%`
+  const sub = o.kind === 'nope' ? `${nameOf(dw('ZEN'))} ${o.verdict}${o.conf != null ? ` · 확신 ${o.conf}` : ''}${o.why ? ` · ${o.why}` : ''}${o.score ? ` · ${o.score}` : ''}` : o.kind === 'buy' ? `${won(o.krw)}원 · 손절 −${o.stopPct}% · 목표 +${o.targetPct}%`
     : `${o.pct != null ? sign(o.pct) + '% · ' : ''}${sign(won(o.pnl))}원${o.why ? ` · ${o.why}` : ''}`;
   const el = document.createElement('div');
   el.className = 'pxpop'; el.style.setProperty('--pc', color);
@@ -387,10 +393,10 @@ function chiefHtml(withBtn = true) {
   const btn = withBtn ? `<div class="btnrow"><button type="button" id="chief-run"${chiefRun ? ' disabled' : ''}>${chiefRun ? '🧑‍💼 보고 쓰는 중…' : '🧑‍💼 지금 보고 받기'}</button></div>${chiefMsg ? `<p class="note">${esc(chiefMsg)}</p>` : ''}` : '';
   if (!r) return `<p class="empty">아직 보고가 없어요. 근무 시간 첫 분석 때 하루 한 번 자동으로 받아요${off ? ' (⚙에서 꺼짐)' : ''}.</p>` + btn;
   const when = Number.isFinite(r.at) ? new Date(r.at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Seoul' }) : '';
-  const who = x => `<b>${esc(nameOf(x.who))}</b> ${esc(x.why)}`, sec = (h, xs, f = esc) => xs?.length ? `<h3>${h}</h3><ul>${xs.map(x => `<li>${f(x)}</li>`).join('')}</ul>` : '';
+  const who = x => `<b>${esc(nameOf(dw(x.who)))}</b> ${esc(x.why)}`, sec = (h, xs, f = esc) => xs?.length ? `<h3>${h}</h3><ul>${xs.map(x => `<li>${f(x)}</li>`).join('')}</ul>` : '';
   return `<p class="note">${esc(r.date)} ${esc(when)} · AI ${won(r.krw)}원${r.ask ? ' · 지금 보고' : ''}</p><ol class="chief">${(r.lines || []).map(l => `<li>${esc(l)}</li>`).join('') || '<li>—</li>'}</ol>`
     + sec('👍 잘한 직원', r.good, who) + sec('👎 부진한 직원', r.weak, who) + sec('🔄 바뀐 것', r.changed) + sec('⚠ 경보', r.alerts)
-    + (r.proposals?.length ? `<h3>📝 개선 제안서 (글로만 · 설정은 안 바뀜)</h3>${r.proposals.map(p => `<div class="row"><span><b>${esc(nameOf(p.who))}</b>: ${esc(p.what)}<br><small class="muted">왜: ${esc(p.why)} · 근거: ${esc(p.evidence)}</small></span></div>`).join('')}` : '')
+    + (r.proposals?.length ? `<h3>📝 개선 제안서 (글로만 · 설정은 안 바뀜)</h3>${r.proposals.map(p => `<div class="row"><span><b>${esc(nameOf(dw(p.who)))}</b>: ${esc(p.what)}<br><small class="muted">왜: ${esc(p.why)} · 근거: ${esc(p.evidence)}</small></span></div>`).join('')}` : '')
     + btn;
 }
 function renderChief() { const el = $('#chiefcard'); if (el) el.innerHTML = chiefHtml(); }
@@ -464,12 +470,13 @@ $('#sheet').onclick = e => { if (e.target.id === 'sheet') closeSheet(); };
 
 const ui = {
   log: (who, text) => pushLog(who === 'SYS' ? 'SYS' : who, text),
-  say: (who, text) => { text = koNames(text); office.say(who, redact(text)); pushLog(who, text); talkSfx(who); },
+  say: (who, text) => { text = koNames(text); office.say(who, redact(text)); pushLog(who, text); talkSfx(dw(who)); },
   busy: (who, on) => { office.setBusy(who, on, on ? WORK[who] : ''); if (on) beep(SFX.work, 0.02); },
   note: (who, n) => { notes[who] = { ...koDeep(n), at: Date.now() }; S.save('notes', notes); },
   stage: (name, step) => {
     if (step < 0) office.endMeeting(); // 회의 끝 → 회의실 인원 자리로
-    $('#stage-name').textContent = step < 0 ? '대기 중' : name ? `${nameOf(name)} ${ROSTER[name] ? '· ' + ROSTER[name] : ''}` : '분석 중';
+    const nm = dw(name); // 🔧 v192
+    $('#stage-name').textContent = step < 0 ? '대기 중' : name ? `${nameOf(nm)} ${ROSTER[nm] ? '· ' + ROSTER[nm] : ''}` : '분석 중';
     $('#stage-fill').style.width = step < 0 ? '0' : `${Math.min(100, Math.round(step / totalSteps() * 100))}%`;
   },
   // 📏 계산 보기용: calc(직원별 계산) · need(실제 기준) · needBase(기본 기준) · bar(🛑 브레이크) · vr(영민 판단 재사용) · pre(코드 점수만 · 분위기 판정 전)
@@ -696,7 +703,7 @@ function renderTrade(e) {
   });
   const r = lastResult;
   const ws = st.waits || [];
-  $('#waits').innerHTML = ws.length ? ws.map(w => `<div class="row"><span>${w.kind === 'breakout' ? '⚡ 돌파' : w.scalp ? '⚡ 눌림' : '⏳'} ${esc(w.name)} <span class="muted">${esc(nameOf(w.by))} 판단 · ${new Date(w.expiresAt).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}까지</span></span><b>${w.entry.toLocaleString()}원 <small class="muted">(${w.kind === 'breakout' ? '+' + w.upPct : '-' + w.dropPct}%)</small></b></div>`).join('') : '<p class="empty">기다리는 코인 없음. "좋은데 지금은 비싸다"는 판정이 나오면 여기서 더 낮은 가격을 기다립니다.</p>';
+  $('#waits').innerHTML = ws.length ? ws.map(w => `<div class="row"><span>${w.kind === 'breakout' ? '⚡ 돌파' : w.scalp ? '⚡ 눌림' : '⏳'} ${esc(w.name)} <span class="muted">${esc(nameOf(dw(w.by)))} 판단 · ${new Date(w.expiresAt).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}까지</span></span><b>${w.entry.toLocaleString()}원 <small class="muted">(${w.kind === 'breakout' ? '+' + w.upPct : '-' + w.dropPct}%)</small></b></div>`).join('') : '<p class="empty">기다리는 코인 없음. "좋은데 지금은 비싸다"는 판정이 나오면 여기서 더 낮은 가격을 기다립니다.</p>';
   // 📏 줄을 누르면 점수 계산 펼침 (표시만) · 코드 점검만 한 회의는 '코드 점수만 · 분위기 판정 전'
   $('#board').innerHTML = r && r.board ? `<p class="note">${new Date(r.at).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} · ${esc(boardHead(r))}${r.board.length ? ' · <small class="muted">줄을 누르면 점수 계산</small>' : ''}</p>` + r.board.map(b => `<div class="row calcrow" data-calc="${esc(b.market)}" role="button" tabindex="0" aria-expanded="${calcOpen.has(b.market)}"><span>${calcOpen.has(b.market) ? '▾' : '▸'} ${esc(b.name)} <span class="muted">${esc(b.market)}</span>${r.notes?.[b.market] ? `<br><small class="muted">${esc(r.notes[b.market])}</small>` : ''}</span><b class="${signCls(b.total)}">${b.total > 0 ? '+' : ''}${b.total}점</b></div>${calcOpen.has(b.market) ? `<div class="calc note">${[...calcLines(r, b.market).map(esc), ...kpCalc(r, b.market).map(esc), ...evCalc(r, b.market).map(esc), ...cnbCalc(r, b.market).map(esc)].join('<br>')}</div>` : ''}`).join('') : '<p class="empty">아직 분석 전</p>';
   const ts = J.trades().slice(-10).reverse();
@@ -720,13 +727,13 @@ function openRecap(date = engine.ph().kst.date) {
 let replayT = null;
 function replay(m) {
   clearInterval(replayT); showTab('office');
-  if (engine.busy) { office.say('ZEN', '지금은 회의 중이라 다시 보기는 회의가 끝난 뒤에 할게요.'); return; }
+  if (engine.busy) { office.say(dw('ZEN'), '지금은 회의 중이라 다시 보기는 회의가 끝난 뒤에 할게요.'); return; }
   office.clearBubbles();
   let i = 0;
   const next = () => {
     if (i >= m.lines.length || engine.busy) { clearInterval(replayT); ui.stage('', -1); return; }
     const l = m.lines[i++];
-    office.say(l.who, koNames(l.text)); talkSfx(l.who);
+    office.say(dw(l.who), koNames(l.text)); talkSfx(dw(l.who));
     $('#stage-name').textContent = `▶ 회의 다시 보기 ${i}/${m.lines.length}`;
     $('#stage-fill').style.width = `${Math.round(i / m.lines.length * 100)}%`;
   };

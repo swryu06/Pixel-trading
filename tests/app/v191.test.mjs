@@ -53,7 +53,7 @@ test('⚙ 기본 켬 · 엔진만 켬 (ctx.zenOff) · 설정·화면·버전', (
   assert.match(read('app/js/engine.js'), /zenOff: this\.cfg\.zenOff !== false/);
   assert.match(read('app/index.html'), /name="zenOff"/); assert.match(read('app/index.html'), /id="zocard"/);
   assert.match(read('app/js/settingsui.js'), /zenOff: \['crew', '🧑‍⚖️ 도현 빼기 \(다인이 거름\)'/);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v191';$/m); assert.ok(sw.includes("'js/zenoff.js'"));
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v192';$/m); assert.ok(sw.includes("'js/zenoff.js'"));
   assert.match(read('app/README.md'), /## 🧑‍⚖️ v191 도현 빼기/);
 });
 
@@ -121,18 +121,18 @@ test('🎲 증명 전 다인도 표본 감사 (4개 중 1개): 회의를 끝까�
   assert.match(read('app/js/inspect.js'), /zoM \? act !== 'B' : live && act === 'N'/);
 });
 
-test('🔍 다인 못 봄 (⚙ 끔 · 규칙 전) · ⚙ 다인 그림자 → 그 후보는 예전 그대로 도현 판정 (승우 혼자 안 봄)', async () => {
+test('🔍 다인 못 봄 (⚙ 끔 · 규칙 전) · ⚙ 다인 그림자 → 🔧 v192: 도현 안 부름 · 다인 단계만 건너뛰고 토론 → 승우 (한도에 셈)', async () => {
   mem.clear();
-  let llm = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], ACE: [{ ...BUY }] }, PICKS);
+  let llm = fakeLLM({ BLITZ: [PLAN], ACE: [{ ...BUY }] }, PICKS);
   let r = await runResearch(llm, ctx(null), io());
-  assert.ok(llm.calls.includes('ZEN') && llm.calls.includes('ACE'), llm.calls.join(',')); assert.equal(r.zo, undefined);
-  assert.ok(!/도현 빼기/.test(llm.reqs.find(q => q.who === 'ACE').user));
-  assert.equal(Z.capRead().n, 0);
-  // ⚙ 다인 그림자: 다인이 '안 사기'라도 막지 않고 예전 길 (도현 → 승우)
+  assert.ok(!llm.calls.includes('ZEN') && llm.calls.includes('ACE'), llm.calls.join(',')); assert.equal(r.zo.ia, null);
+  assert.match(llm.reqs.find(q => q.who === 'ACE').user, /도현 판정: 없음/);
+  assert.equal(Z.capRead().n, 1);
+  // ⚙ 다인 그림자: 다인이 '안 사기'라도 막지 않음 (그림자) · 도현도 안 부름
   mem.clear();
-  llm = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], ACE: [{ ...BUY }] }, PICKS);
+  llm = fakeLLM({ BLITZ: [PLAN], ACE: [{ ...BUY }] }, PICKS);
   r = await runResearch(llm, ctx(inspFake({ 'KRW-AAA': { act: 'N', C: 1 } }), {}, { inspectPanel: 'shadow' }), io());
-  assert.ok(llm.calls.includes('ZEN') && llm.calls.includes('ACE'), llm.calls.join(',')); assert.equal(r.zo, undefined); assert.equal(r.decision, 'BUY');
+  assert.ok(!llm.calls.includes('ZEN') && llm.calls.includes('ACE'), llm.calls.join(',')); assert.equal(r.zo.ia, null); assert.equal(r.decision, 'BUY');
 });
 
 test('🔧 코드 성안 끔이면 성안 계획 지시문에도 도현 판정 없음 (BUY 자리표를 안 보냄)', async () => {

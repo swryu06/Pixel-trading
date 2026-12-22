@@ -9,6 +9,7 @@ import { lightRows, LIGHT_DOT } from './links.js';
 import { cgGate } from './community.js';
 import { kitRows } from './kit.js';
 import { errCardHtml, errCounts } from './errlog.js';
+import { dispName } from './names.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const kstDay = (ms = Date.now()) => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
@@ -26,9 +27,11 @@ const WAIT_R = new Set(['chasewait', 'latewait', 'driftwait']);
 // 회의 전에 멈춘 이유 (회의가 안 열림) → '마지막 분석:' · 나머지는 '마지막 회의:'
 export const PRE_MEET = new Set(['same', 'nocoin', 'gate', 'precheck', 'cash', 'protect', 'sim']);
 const MEET_R = { has: r => !!r && !PRE_MEET.has(r) };
-export function verdictWhy(o = J.lastOutcome(), now = Date.now()) {
+//  🔧 v192: 영어 키(ZEN·ACE·GUARD) 대신 한국 이름 · ⚙ 도현 빼기(cfg.zenOff 켬)면 도현 몫은 다인 (dispName)
+export function verdictWhy(o = J.lastOutcome(), now = Date.now(), cfg = null) {
   if (!o?.reason) return '';
-  const lab = (J.OUTCOME_LABEL[o.reason] || [o.reason])[0];
+  let lab = (J.OUTCOME_LABEL[o.reason] || [o.reason])[0];
+  lab = lab.replace(/^도현(?= )/, dispName('ZEN', cfg)).replace(/(?<![A-Za-z])(ZEN|ACE|GUARD)(?![A-Za-z])/g, k => dispName(k, cfg));
   const side = BUY_R.has(o.reason) ? '매수' : WAIT_R.has(o.reason) ? '대기' : '관망';
   return `${lab.includes(side) ? lab : `${side} · ${lab}`}${o.at ? ` (${ago(o.at, now)})` : ''}`;
 }
@@ -187,7 +190,7 @@ export function setupOwner({ engine, $ = s => document.querySelector(s), showTab
       // 🔔 대표님 할 일
       const n = needs(); bell.textContent = `🔔 ${n.length}`; bell.classList.toggle('hide', !n.length); bell.title = n.map(x => x.t).join(' · ');
       // 🧾 관망 이유
-      const w = verdictWhy(J.lastOutcome(), now); why.textContent = w ? `${MEET_R.has(J.lastOutcome()?.reason) ? '마지막 회의' : '마지막 분석'}: ${w}` : ''; why.classList.toggle('hide', !w);
+      const w = verdictWhy(J.lastOutcome(), now, engine.cfg); why.textContent = w ? `${MEET_R.has(J.lastOutcome()?.reason) ? '마지막 회의' : '마지막 분석'}: ${w}` : ''; why.classList.toggle('hide', !w);
       // 💾 깨진 저장 기록
       const bad = S.badKeys();
       storeBox.classList.toggle('hide', !bad.length);
