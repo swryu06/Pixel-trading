@@ -36,8 +36,9 @@ test('🧮 기록이 조금(30건↑) 있으면 낮은 기준으로 맞춘 규�
   const list = rows(80), c = I.provCal(list, T0 + 100 * H);
   assert.ok(c.nAbove >= 30 && c.nAbove < N.CAL.needN, `n ${c.nAbove}`);
   assert.ok(c.nData > 0, '기록에서 맞춘 규칙');
-  const v = c.rules.find(r => r.id === 'valX_lo');
-  assert.ok(v && !v.prior && v.side === 'con', '거래대금 규칙은 기록 값');
+  const d = c.rules.filter(r => !r.prior);
+  assert.ok(d.some(r => r.metric === 'valX'), '거래대금 규칙은 기록에서');
+  assert.ok(d.every(r => r.k > 0 && r.k <= I.PROV.kData), '기록 규칙은 기록 수만큼만 믿음 (최대 0.45)');
   assert.equal(c.rules.filter(r => r.id === 'valX_lo').length, 1, '같은 규칙 하나만');
   assert.equal(N.loadCal(), null, '임시 규칙은 저장 안 함 (정식 규칙 자리 그대로)');
 });
@@ -146,6 +147,60 @@ test('🔧 다인 못 봄 한 줄: 정확한 이유 · 70자 안 (콘솔 ＋ 펼
     for (const t of ln) { assert.match(t, re); assert.ok(t.length <= 70, `${t.length}: ${t}`); assert.doesNotMatch(t, /규칙 준비 전·검사 실패/); }
     for (const nm of ['이더리움', '비비']) assert.ok(ln.filter(t => t.includes(nm)).length <= 1, `${nm} 한 번만`);
   }
+});
+
+// ── 검사 반영 (v192.1 검사) ──
+test('🧮 임시 규칙 세기: 기록 규칙 하나·ATR 하나만으로는 못 막음 · 뻔한 위험 칸을 반대로 맞춘 기록 규칙은 버림', () => {
+  reset();
+  const c = I.provCal([], T0);
+  assert.equal(I.inspect(tbl({ atrMove: 3.8 }), c).v, 'B', 'ATR 3.5배↑ 혼자는 통과 (급등 후보에 흔함)');
+  assert.equal(I.inspect(tbl({ atrMove: 3.8, rsi: 85 }), c).v, 'N', 'ATR + RSI 과열이면 안 사기');
+  for (const [k, v] of [['spread', 0.6], ['valX', 0.3], ['rsi', 84], ['r15', 7], ['btc15', -1.5], ['kpm', 6]]) assert.equal(I.inspect(tbl({ [k]: v }), c).v, 'N', k);
+  // 정식 규칙엔 k 가 없어 세기 그대로
+  assert.equal(I.ruleStr({ contrast: -0.5, t: -3 }), 1); assert.equal(I.ruleStr({ contrast: -0.5, t: -3, k: 0.45 }), 0.45);
+  // 기록 규칙 하나 (센 것 · k 0.45) 만 맞으면 통과
+  const one = { ...c, rules: [{ id: 'oi_hi', metric: 'oi', op: '>=', thr: 5, side: 'con', contrast: -2, t: -6, n: 40, k: I.PROV.kData }] };
+  assert.equal(I.inspect(tbl({ oi: 9 }), one).v, 'B');
+  // 기록이 '호가 차이 넓음 = 사기 쪽'이라고 우연히 맞춰도 뻔한 위험 규칙은 그대로
+  const list = Array.from({ length: 120 }, (_, i) => { const sp = 0.1 + (i % 8) * 0.12; return { src: 'TEAM', at: new Date(T0 + i * 61 * 60e3).toISOString(), market: `KRW-C${i % 9}`, total: 3, needBase: 1, xr: sp >= 0.5 ? 1.2 + (i % 3) * 0.1 : -0.8 + (i % 3) * 0.1, book: {}, rk: { spread: sp } }; });
+  reset();
+  const c2 = I.provCal(list, T0 + 200 * H), sp = c2.rules.filter(r => r.metric === 'spread');
+  assert.ok(sp.every(r => r.side === 'con'), JSON.stringify(sp));
+  assert.ok(sp.some(r => r.id === 'spread_hi' && r.prior));
+});
+
+test('🧮 임시 규칙 통과율 (흔한 급등 후보 흉내 · 기록 0건): 대부분 통과 · 뻔한 위험만 막음', () => {
+  reset();
+  let sd = 7; const rnd = () => (sd = (sd * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const nrm = () => Math.sqrt(-2 * Math.log(rnd() || 1e-9)) * Math.cos(2 * Math.PI * rnd()), lgn = (m, s) => Math.exp(Math.log(m) + s * nrm());
+  const c = I.provCal([], T0); let n = 0; const K = 3000;
+  for (let i = 0; i < K; i++) {
+    const atr = lgn(0.6, 0.4), r15 = 1.2 + 2 * nrm() * (rnd() < 0.2 ? 2 : 1);
+    const t = tbl({ r15, atrMove: Math.max(-4, Math.min(4, r15 / atr)), rsi: Math.max(5, Math.min(98, 62 + 3 * r15 + 9 * nrm())), valX: lgn(2, 0.7), spread: lgn(0.15, 0.7), btc15: 0.35 * nrm(), kpm: 1.2 * nrm() });
+    if (I.inspect(t, c).v !== 'B') n++;
+  }
+  const veto = n / K;
+  assert.ok(veto > 0.05 && veto < 0.25, `막음 ${(veto * 100).toFixed(1)}%`);
+});
+
+test('🔒 임시 규칙은 실전 거부권·다른 기록 줄·도현 비교에 안 씀', () => {
+  reset();
+  // 상태가 어쩌다 pv 0 · 실전이어도 임시 판정은 실전 아님 · 매수 직전 거부권도 안 씀
+  S.save(I.INSP_KEY, { pv: 0, calPv: 0, mode: 'live', w: {}, day: '2099-01-01' });
+  const s = self(), x = I.methods.inspPre.call(s, B, snapOf({}, { spreadPct: 0.9 }), { zo: 1, stage: 'pre' }, T0);
+  assert.equal(x.ip.tmp, 1); assert.equal(x.live, false);
+  assert.equal(I.methods.inspVeto.call(s, { ip: x.ip }, true), null);
+  // 기록 단계: 회의 중 다인이 본 후보만 판정이 붙음 (다른 줄은 예전처럼 없음 → 🔍 구조 매수·🩳 그림자 숏 그대로)
+  const snap2 = { at: T0 + 1, market: {}, picks: [...snapOf().picks, { market: 'KRW-XRP', name: '리플', sf: { ret15m: 0.2, value5mVsAvg: 0.2, m5: { rsi14: 50 } }, book: { spreadPct: 0.9 } }] };
+  const y = I.methods.inspPre.call(s, B, snap2, { zo: 1, stage: 'pre' }, T0);
+  assert.equal(y.ip.tmp, 1);
+  const f = I.methods.inspPrep.call(s, { market: 'KRW-ETH' }, snap2, T0);
+  assert.equal(f({ market: 'KRW-ETH', parts: {} }).ip?.tmp, 1);
+  assert.deepEqual(f({ market: 'KRW-XRP', parts: {} }), {}, '안 본 후보엔 임시 판정 없음');
+  // 도현 비교 (예전 짝) 에 임시 판정 안 섞임
+  const at = new Date(T0).toISOString();
+  const L = [{ src: 'TEAM', at, market: 'KRW-ETH', total: 3, needBase: 1, xr: -1, ip: { v: 'N', P: 0, C: 0.6, pv: 0, tmp: 1 } }, { src: 'ZEN', at, market: 'KRW-ETH', verdict: 'BUY' }];
+  assert.equal(Z.zoStats(L).past.n ?? 0, 0);
 });
 
 test('📦 v192.1: 서비스 워커 · README', () => {

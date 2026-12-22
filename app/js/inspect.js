@@ -77,7 +77,8 @@ export function ownerOf(rule) {
   return x ? x.id : null;
 }
 // 규칙 세기 0~1: 차이 0.5%p · t 3 이면 1
-export const ruleStr = r => r3(clamp(Math.abs(+r?.contrast || 0) / INSP.strC, 0, 1) * clamp(Math.abs(+r?.t || 0) / INSP.strT, 0, 1));
+//  🔧 v192.1 k: 🧮 임시 규칙만 (믿는 정도 0~1 · 정식 규칙엔 없음 → 예전 그대로)
+export const ruleStr = r => r3(clamp(Math.abs(+r?.contrast || 0) / INSP.strC, 0, 1) * clamp(Math.abs(+r?.t || 0) / INSP.strT, 0, 1) * (r?.k != null && fin(+r.k) ? clamp(+r.k, 0, 1) : 1));
 // '이미 오름' 규칙 (🏔 이 이끈 안 사기 → 🪝 대기): 차트 꼭대기 숫자 '이상' · 1시간 꼭대기+RSI
 const isExt = r => !!r && ((!r.and && r.op === '>=' && EXT.includes(r.metric)) || r.id === 'pos_rsiHot');
 // 검사원이 보는 표: 자기 숫자 칸만 (나머지는 아예 없음 → 다른 숫자 규칙은 검산에서 'offlist')
@@ -260,16 +261,20 @@ export function inspRow(table, cal, st) {
 
 // ── 🔧 v192.1 🧮 임시 규칙 (도현 빼기 회의에서 정식 규칙 전에도 다인이 일함) ───────────────
 //  정식 🧮 규칙(numCal · 문턱 위 150건 · 약 9~10일)이 없을 때만 · 저장 안 함 (회의마다 지금 기록으로) · 정식 규칙이 생기면 저절로 그쪽을 씀
-//  ① 기록 30건↑: 정식과 같은 맞추기를 낮은 기준으로 (구간 12건 · 규칙 n 12 · |t| 2.5 · 안 자른 값·앞뒤 절반 같은 방향은 그대로)
-//  ② 모자란 숫자는 미리 정한 '뻔한 위험' 규칙 (안 사기 쪽만): 호가 차이 넓음 · 거래대금 바닥 · RSI·ATR·15분 과열 추격 · BTC 15분 급락 · 김프 과열
+//  ① 기록 30건↑: 정식과 같은 맞추기 · 구간·규칙 n 만 낮춤 (20건) · |t| 3 · 안 자른 값·앞뒤 절반 같은 방향은 그대로
+//     기록이 적으면 우연 규칙이 잘 생겨서 세기를 기록 수만큼만 믿음 (k = 문턱 위 n / 150 · 최대 0.45 → 기록 규칙 하나만으로는 못 막음 (차이 0.5))
+//     (아무 관계 없는 기록으로 재 보니 |t| 2.5 · 구간 12건이면 우연 규칙 하나가 후보 절반 가까이를 막는 일이 잦았음)
+//  ② 미리 정한 '뻔한 위험' 규칙 (안 사기 쪽만 · 기록과 상관없이 늘 있음): 호가 차이 넓음 · 거래대금 바닥 · RSI·15분 과열 추격 · BTC 15분 급락 · 김프 과열 → 하나만 맞아도 안 사기 (세기 0.6)
+//     ATR 3.5배↑ 는 급등 후보에 흔해서 혼자서는 못 막음 (세기 0.3 · 다른 위험과 같이 맞을 때만)
+//     기록 규칙이 같은 칸을 반대쪽(사기)으로 맞추면 그 기록 규칙은 버림 (기록 150건 전에는 뻔한 위험을 못 뒤집음)
 //  표시 pv 0 · tmp 1 → 무게(1)·증명·되돌리기·확실(승우 한도 통과)에 안 섞임 (ipRows 는 pv ≥ 1 만) · 판정은 더 엄격 (INSP.gapTmp · 🪝 대기 없음)
-export const PROV = { needN: 30, minBin: 12, minN: 12, minT: 2.5 };
-const pr = (metric, op, thr) => Object.freeze({ id: `${metric}_${op === '>=' ? 'hi' : 'lo'}`, metric, op, thr, side: 'con', contrast: -0.4, t: -3, n: 0, prior: 1 });
+export const PROV = { needN: 30, minBin: 20, minN: 20, minT: 3, kData: 0.45, kPrior: 0.6, kAtr: 0.3 };
+const pr = (metric, op, thr, k = PROV.kPrior) => Object.freeze({ id: `${metric}_${op === '>=' ? 'hi' : 'lo'}`, metric, op, thr, side: 'con', contrast: -0.5, t: -3, n: 0, k, prior: 1 });
 export const PRIOR = Object.freeze([
   pr('spread', '>=', 0.5), // 호가 차이 0.5%↑ (사고팔 때 그만큼 잃음)
   pr('valX', '<=', 0.4), // 5분 거래대금이 평소의 0.4배↓ (돈이 안 들어옴)
   pr('rsi', '>=', 82), // 5분봉 RSI 82↑ (과열)
-  pr('atrMove', '>=', 3.5), // 15분 움직임이 ATR 3.5배↑ (급등 추격)
+  pr('atrMove', '>=', 3.5, PROV.kAtr), // 15분 움직임이 ATR 3.5배↑ (급등 추격 · 혼자서는 못 막음)
   pr('r15', '>=', 6), // 15분 6%↑ (꼭대기 추격)
   pr('btc15', '<=', -1), // BTC 15분 −1%↓ (시장 급락)
   pr('kpm', '>=', 5), // 김프가 시장 가운데보다 5%p↑ (과열)
@@ -283,8 +288,11 @@ export function provCal(list = [], now = Date.now(), nAbove = null) {
   try {
     const st = replayStats(list, { now, minBin: PROV.minBin, below: false, allMetrics: false });
     n = st.nAbove;
-    if (n >= PROV.needN) data = calibrate(st, { now, pv: 0, minN: PROV.minN, minT: PROV.minT }).rules.filter(r => ownerOf(r));
+    const k = r3(clamp(n / CAL.needN, 0, PROV.kData));
+    if (n >= PROV.needN) data = calibrate(st, { now, pv: 0, minN: PROV.minN, minT: PROV.minT }).rules.filter(r => ownerOf(r)).map(r => ({ ...r, k }));
   } catch { data = []; }
+  const pid = new Map(PRIOR.map(r => [r.id, r]));
+  data = data.filter(r => !pid.has(r.id) || (pid.get(r.id).side === r.side && ruleStr(r) > ruleStr(pid.get(r.id)))); // 뻔한 위험 칸: 반대로 맞춘 기록 규칙은 버림 · 같은 쪽이면 더 센 것 하나
   const ids = new Set(data.map(r => r.id));
   const cal = frz({ pv: 0, tmp: 1, at: now, nAbove: n, nData: data.length, rules: [...data, ...PRIOR.filter(r => !ids.has(r.id))] });
   provMemo = { key, cal };
@@ -334,7 +342,7 @@ function meetBuild(self, snap, now, reOf, prov = false, why = {}) {
     memo.set(b.market, x);
     return x;
   };
-  const out = { snap, cal, st, of, ...(cal.tmp ? { tmp: 1 } : {}) };
+  const out = { snap, cal, st, of, seen: mk => memo.has(mk), ...(cal.tmp ? { tmp: 1 } : {}) };
   return out;
 }
 // 🎲 표본 감사: 승우 결재 전에 거른 후보 4개 중 1개는 승우를 그대로 불러 판단만 기록 (절대 안 삼)
@@ -371,7 +379,7 @@ export const methods = {
       if (!x) return no(m.why || m.err || '이 후보 숫자 없음');
       const tmp = !!m.tmp, tmpKo = tmp ? ` · 🧮 임시 규칙(기록 ${m.cal?.nAbove ?? 0}/${CAL.needN})` : '';
       const ip = x.ip, st = inspState();
-      const live = inspLive(this.cfg) && !!st && st.mode === 'live' && st.pv === ip.pv;
+      const live = !ip.tmp && inspLive(this.cfg) && !!st && st.mode === 'live' && st.pv === ip.pv; // 🧮 임시 규칙은 절대 실전 아님
       let canWait = false; try { canWait = !!((this.autoOn || this.scalpAuto) && isScalp(this.cfg) && !this.heldOf?.(b.market) && this.cfg.mode !== 'hand'); } catch { canWait = false; }
       const act = ip.v === 'B' ? 'B' : ip.v === 'W' && canWait ? 'W' : 'N';
       const done = typeof o?.done === 'string' && o.done ? o.done : '';
@@ -433,6 +441,7 @@ export const methods = {
       const tag = new Map(rs.filter(r => r.reason === 'insp').map(r => [r.market, { ...(r.cf ? { cf: 1 } : {}), ...(r.ipre ? { pre: 1 } : {}) }]));
       return b => {
         try {
+          if (m.tmp && !m.seen(b.market)) return {}; // 🔧 v192.1 🧮 임시 규칙은 회의 중 다인이 본 후보만 (🔍 구조 매수·🩳 그림자 숏 등 다른 줄은 예전 그대로 판정 없음)
           const x = m.of(b, reOf);
           if (!x) return {};
           const ip = x.ip;
@@ -448,7 +457,7 @@ export const methods = {
   inspVeto(res, canWait = false) {
     try {
       const ip = res?.ip;
-      if (!ip || ip.v === 'B' || !inspLive(this.cfg)) return null;
+      if (!ip || ip.tmp || ip.v === 'B' || !inspLive(this.cfg)) return null; // 🔧 v192.1 🧮 임시 규칙 판정은 매수 직전 거부권에 안 씀 (증명된 정식 버전만)
       const st = inspState();
       if (!st || st.mode !== 'live' || st.pv !== ip.pv) return null;
       return ip.v === 'W' && canWait ? 'W' : 'N';

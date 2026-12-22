@@ -165,8 +165,8 @@ export function zoStats(list = []) {
   const cutD = new Set();
   for (const tm of team.values()) if (tm?.ip && (tm.ip.pre || tm.ip.cf)) { const t = Date.parse(tm.at); if (fin(t)) cutD.add(kstDay(t)); }
   let pendA = 0;
-  for (const p of zen) { const tm = team.get(`${p.at}|${p.market}`); if (tm?.ip?.v && !tm.expired && tm.xr == null && !cutD.has(kstDay(Date.parse(p.at)))) pendA++; }
-  const A0 = sortC(zen.map(p => row(p, tm => (tm.ip?.v ? { z: p.verdict === 'BUY', d: tm.ip.v === 'B' } : null))).filter(r => r && r.z != null));
+  for (const p of zen) { const tm = team.get(`${p.at}|${p.market}`); if (tm?.ip?.v && !tm.ip.tmp && !tm.expired && tm.xr == null && !cutD.has(kstDay(Date.parse(p.at)))) pendA++; }
+  const A0 = sortC(zen.map(p => row(p, tm => (tm.ip?.v && !tm.ip.tmp ? { z: p.verdict === 'BUY', d: tm.ip.v === 'B' } : null))).filter(r => r && r.z != null));
   const A = A0.filter(r => !cutD.has(r.day));
   const cells = { zPdP: cell(A.filter(r => r.z && r.d)), zPdB: cell(A.filter(r => r.z && !r.d)), zBdP: cell(A.filter(r => !r.z && r.d)), zBdB: cell(A.filter(r => !r.z && !r.d)) };
   // 바꾸면 얼마: 날짜마다 둘이 갈린 후보 평균 (도현 막음·다인 통과 = +xr · 도현 통과·다인 막음 = −xr) (승우 결재 전 기준 · 산다고 치면 xr · 안 사면 0)
