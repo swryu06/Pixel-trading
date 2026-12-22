@@ -361,3 +361,18 @@ test('📋 장치 줄: 🏆 토너먼트 (더 삼 · 📋 · 칸 4) · 🤝 의�
   const md = read('app/README.md'); assert.match(md, /## 🏆🤝 v180 토너먼트 · 합의실/); assert.match(md, /pt-v197/); assert.match(md, /10일/);
   assert.match(read('app/js/engine.js'), /this\.tnTick\?\.\(\)/);
 });
+
+test('🤝 합의 항상 승우에게: cnPrompt 없음·터짐 → 참고용 꼬리표 · 지시문(system·shared)은 실전·증명 전 같음 (캐시 그대로)', async () => {
+  const M = { v: 1, n: 100, m0: 0, e: Array.from({ length: 6 }, () => [-0.1, 0, 0.2]), w: new Array(6).fill(1) };
+  const run = async cp => { mem.clear(); const l = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], ACE: [{ ...BUY }] }, PICKS); await runResearch(l, ctx({ consensus: board => C.csBoard(board, { m: M, cfg: {} }), ...(cp ? { cnPrompt: cp } : {}) }), io()); return l.reqs; };
+  const live = await run(() => true);
+  for (const cp of [null, () => { throw new Error('x'); }]) {
+    const rq = await run(cp);
+    for (const w of ['ZEN', 'ACE']) {
+      const a = rq.filter(q => q.who === w), b = live.filter(q => q.who === w);
+      assert.ok(a.length && a.length === b.length, w);
+      a.forEach((q, i) => { assert.equal(q.system, b[i].system, `${w} system 같음`); assert.equal(q.shared, b[i].shared, `${w} shared 같음`); assert.ok(q.user.split('\n').some(l => /^🤝 합의실 .*\(참고용 · 아직 증명 전 — 토론·데이터가 우선\)$/.test(l)), w); });
+    }
+    for (const q of rq) if (!['ZEN', 'ACE'].includes(q.who)) assert.doesNotMatch([q.system, q.shared, q.user].filter(Boolean).join('\n'), /합의실/, q.who);
+  }
+});
