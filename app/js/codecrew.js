@@ -4,7 +4,7 @@
 //  📏 calc: 직원을 눌렀을 때 보여 줄 계산표 (값 · 기준 · 몇 점). 걸리지 않은 기준도 "0점"으로 다 보여 줌
 //  🔧 기준 숫자(K)는 tune.js 가 거래 3번마다 기록으로 다시 채점해서 조금씩 조정
 import { SCALP } from './sim.js';
-import { SU_KO, suLine, suFresh } from './setups.js'; // 📐 v195
+import { SU_KO, suLine, suFresh, suPlan } from './setups.js'; // 📐 v195
 import { quickScore } from './ta.js';
 import { load } from './store.js';
 
@@ -230,9 +230,8 @@ export function blitzPlan(pick, sc, K = knobs('BLITZ')) {
     //   손절·목표는 가격(무효선·저항)으로 들고 와서 지금 가격 기준 %로 다시 셈 · 목표 배수·🔧 배수 조정(kn)엔 안 섞음 (그 자리 1년 시험과 같은 식)
     const su = suFresh(pick.su, p) ? pick.su : null;
     if (su) {
-      const raw = (p - su.stopPx) / p * 100, sp = clamp(raw, Math.min(fin(su.stopLo) ? su.stopLo : SCALP.stopMin, SCALP.stopMax), SCALP.stopMax), floor = sp * SCALP.targetMult;
-      const tg = fin(su.targetPx) && su.targetPx > p ? (su.targetPx / p - 1) * 100 : floor;
-      stopPct = sp; targetPct = clamp(tg, floor, Math.max(SCALP.targetMax, floor));
+      const { raw, sp, floor, tg, tp } = suPlan(su, p); // 🔧 v199 채점(suGrade)과 같은 식
+      stopPct = sp; targetPct = tp;
       calc.push(`📐 ${SU_KO[su.id] || su.id}: 무효선 ${rp(su.stopPx)}원 → 손절 ${+raw.toFixed(2)}% → ${SCALP.stopMin}~${SCALP.stopMax}% 안으로 ${+sp.toFixed(2)}%`);
       calc.push(`목표: 📐 자리 목표 ${fin(su.targetPx) ? `${rp(su.targetPx)}원 ` : ''}${+tg.toFixed(2)}% → 손절 × ${SCALP.targetMult}(${floor.toFixed(2)}%) 이상 · 최대 ${Math.max(SCALP.targetMax, +floor.toFixed(2))}% → ${targetPct.toFixed(2)}%`);
       why = `${suLine(su)} · 자리 무효선 아래 손절`; kn = null; suUse = true; suRaw = +raw.toFixed(3); // 🛑 v196 구조 손절 거리 (손실 한도보다 멀면 매수 직전에 안 삼)

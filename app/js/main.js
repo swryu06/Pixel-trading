@@ -1386,6 +1386,7 @@ $('#settings').onsubmit = ev => {
   if (f.elements.autoSleepMin) c.autoSleepMin = [5, 10, 30].includes(+f.elements.autoSleepMin.value) ? +f.elements.autoSleepMin.value : 0; // 🌙 v193 자동 절전
   for (const k of NUMS) { const v = Number(f.elements[k].value); if (!Number.isFinite(v)) continue; if (k in c.schedule) c.schedule[k] = v; else c[k] = v; }
   if (f.elements.maxLossPct) c.maxLossPct = String(f.elements.maxLossPct.value).trim() !== '' && +f.elements.maxLossPct.value > 0 ? +f.elements.maxLossPct.value : null; // 💪 v196 비우면 매수 강도 따라감
+  if (f.elements.maxLossPct) c.maxLossOwned = c.maxLossPct != null; // 🔧 v199 대표님이 직접 적은 값 표시 (예전 기본값 1.5 정리에서 안 건드림)
   c.schedule.always = f.elements.always.value === 'true';
   c.schedule.weekday = [f.elements.wdS.value || '18:00', f.elements.wdE.value || '21:00'];
   c.schedule.weekend = [f.elements.weS.value || '08:30', f.elements.weE.value || '21:00'];

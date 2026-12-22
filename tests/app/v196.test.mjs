@@ -61,7 +61,7 @@ test('🕯 A1 캔들 무게 (🔧 v196 검사: 엄하게): 자리 거래 중 패
   // 시험이 캔들 성적을 쌓음: 자리 거래가 난 봉의 오름 캔들 (봉마다 첫 거래만) · 기대 수익·점수 칸은 패턴 빼고(s0)
   const src = read('app/js/setups.js');
   assert.match(src, /if \(pats && pq == null\) \{ pq = patternsAt\(S, i\)\.bull; if \(pq\.length\) for \(const n of pq\) out\['q:' \+ n\] = qAdd\(out\['q:' \+ n\], w\.net\); else out\._s0 = qAdd\(out\._s0, w\.net\); \}/);
-  assert.match(src, /sE = fin\(x\.s0\) \? x\.s0 : x\.strength, base = e\.trusted \? \(e\.m > 0 \? e\.m \* sE : e\.m\) : null/);
+  assert.match(src, /base = e\.trusted \? e\.m : null/); // 🔧 v199: 기대 수익은 세기를 안 곱함 (캔들 가점도 안 섞임)
   assert.doesNotMatch(src, /'p:'/, '예전 지지 근처 기준선 성적(p:)은 안 씀');
 });
 
@@ -340,5 +340,5 @@ test('📦 G v196: SW pt-v197 + 새 파일 · ⚙ fakeDropStop·maxLossPct·conf
   const main = read('app/js/main.js'); assert.match(main, /const NUMS = \['maxLossPct',/); assert.match(main, /for \(const k of \['fakeDropStop', 'confGate'\]\) if \(f\.elements\[k\]\) c\[k\] = /);
   const rd = read('app/README.md'); assert.match(rd, /## 📐 v196 차트 단타 2/); assert.match(rd, /서비스 워커 `pt-v197`/); assert.match(rd, /### 🔧 v196 검사 뒤 손봄/);
   assert.match(read('NOTICE'), /technicalindicators v3\.1\.0/);
-  assert.equal(U.SU.ver, 196);
+  assert.equal(U.SU.ver, 199); // 🔧 v199 나쁜 자리 표시까지 다시 셈
 });

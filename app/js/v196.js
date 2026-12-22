@@ -29,7 +29,8 @@ export const methods = {
       res.cfd = { v: c.v, thr: bsKnobs(this.cfg, { now }).conf, line: confLine(c) }; // 💪 매수 강도 문턱
       if (!cgReady(c) || !cgOn(this.cfg) || !auto || res.via === 'rescue') return ''; // 직접 결재는 보여만 줌 · 🔍 구조 매수는 승우 확신이 만든 값이라 안 봄 (따로 증명된 길)
       if (c.v < res.cfd.thr) {
-        const g = this.ghostOf?.(res.pick, res.plan); if (g) addGhost({ ...g, kind: 'skip', type: 'lowconf', cfv: c.v, ...(fin(res.pick?.su?.ev) ? { sue: res.pick.su.ev } : {}) /* 📐 자동 맞춤 재료 */, ...(this.cfg.mode ? { md: this.cfg.mode } : {}) }, now, CG.ghost);
+        const g = this.ghostOf?.(res.pick, res.plan), xo = g && res.plan?.su ? this.suXoOf?.(g.stopPct, J.roundTrip(this.cfg, res.market, res.pick?.book?.spreadPct)) : null; // 🔧 v199 📐 자리 계획이면 실제 매도 규칙으로 채점 (pg)
+        if (g) addGhost({ ...g, kind: 'skip', type: 'lowconf', cfv: c.v, ...(fin(res.pick?.su?.ev) ? { sue: res.pick.su.ev } : {}) /* 📐 자동 맞춤 재료 */, ...(this.cfg.mode ? { md: this.cfg.mode } : {}), ...(xo ? { xo } : {}), pg: 1 }, now, CG.ghost);
         this.ui.say('GUARD', `🎚 ${res.name}: 확신도 ${c.v} < 문턱 ${res.cfd.thr} → 승우가 사자고 해도 안 삽니다 (${res.cfd.line}).`);
         return 'lowconf';
       }

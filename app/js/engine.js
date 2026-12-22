@@ -29,7 +29,7 @@ import * as S from './store.js';
 import { CircuitBreaker, openQuestion, waitsOnHuman } from '../vendor/upstream.mjs';
 import { registerSecrets } from './redact.js';
 import { waitWord } from './links.js'; // 🔌 연결 상태 · 빠른 복구 (v170)
-import { gateState, applyGate } from './meetgate.js';
+import { gateState, applyGate, GATE } from './meetgate.js';
 import { teamWeights, scoreCalib, strongExit, agreeOf, agreeBad, AGREE } from './scorelearn.js';
 import { tutorCtx } from './tutor.js';
 import { taroCtx } from './taropromo.js'; // 📈 민재 코드 승격
@@ -75,7 +75,7 @@ import { methods as cnbMethods } from './cnbonus.js'; // 🤝 v182 합의 가점
 import { methods as cfMethods, cfBase, preCnb } from './chartfeat.js'; // 📊 v190 차트 특징
 import { methods as bigMethods, BIG_NOTE, bigSize } from './biglane.js';
 import { methods as zoMethods } from './zenoff.js'; // 🧑‍⚖️ v191 도현 빼기
-import { methods as suMethods, SU_KO, capOf, stopCapOf, rdBlocked } from './setups.js'; // 📐 v195 차트 단타 자리 (1년 성적 · 자리 코인)
+import { methods as suMethods, SU_KO, capOf, stopCapOf, rdBlocked, suWorth } from './setups.js'; // 📐 v195 차트 단타 자리 (1년 성적 · 자리 코인)
 import { methods as v196Methods } from './v196.js'; // 🧨🛑🎚 v196 매수 직전 점검 (진짜 하락 · 손절 너무 멂 · 확신도 관문)
 import { methods as bsMethods, bsSet } from './buystr.js'; // 💪🌵📐 v196 매수 강도 · 가뭄 자동 완화 · 자동 맞춤
 import { methods as yrMethods } from './yeartest.js'; // 📈 v189 1년 시험 (차트 받기 · 비슷한 장면 · 이중 시험 · 엿보기 검사) // 🐘 v186 큰 코인 4시간 길
@@ -947,7 +947,7 @@ export class Engine {
       if (this.st.watch.btc && !S.load('hodl', null)) S.save('hodl', this.hodlBase(this.st.watch.btc));
       const simAt = new Date().toISOString();
       // SIM 성적표: 통과(UP)와 탈락(SKIP)을 모두 기록해 4시간 뒤 비교 (탈락은 기대 수익 높은 8개까지만)
-      if (snap.scalpRef) J.recordSimScalp(snap, simAt); // ⚡ 스캘핑: 시완 참고 자료(추천 손절·흔들림 확률)를 30분 뒤 실제 움직임으로 채점
+      if (snap.scalpRef) J.recordSimScalp(snap, simAt, (su, px, rt) => this.suGradeOf?.(su, px, rt) || null); // 🔧 v199 자리 코인은 실제 계획으로도 채점 (ln) // ⚡ 스캘핑: 시완 참고 자료(추천 손절·흔들림 확률)를 30분 뒤 실제 움직임으로 채점
       else J.predBatch(() => { // ⚡ v178 한 번에 씀
         for (const s of (snap.sim || []).filter(x => x.pass)) J.recordPrediction({ at: simAt, market: s.market, name: s.name, price: s.price, verdict: 'UP', conf: null, src: 'SIM', horizonH: this.horizonH() });
         for (const s of (snap.sim || []).filter(x => !x.pass && x.mc && x.price).slice(0, 8)) J.recordPrediction({ at: simAt, market: s.market, name: s.name, price: s.price, verdict: 'SKIP', conf: null, src: 'SIM', horizonH: this.horizonH() });
@@ -974,9 +974,9 @@ export class Engine {
       // 🚪 회의 문턱 (⚡스캘핑 정기 회의만): 최근 회의 후보 성적이 마이너스면 쫓아 사는 후보는 빼고, 남는 게 없으면 회의 안 엶 (AI 0원)
       if (snap.scalpRef && snap.picks.length && !manual && !this.surging && this.cfg.meetGate !== false) {
         const gs = gateState(J.simcal(), undefined, { net: this.cfg.gateNet !== false, rt: roundTripPct(this.cfg) }); // 🎯 ⚙ gateNet: 규칙대로 팔았으면(비용 뺌) + 쫓는 후보가 정말 못할 때만
-        if (gs.on && gs.cut === false) this.log(`🚪 회의 문턱: ${gs.why}지만 쫓는 후보가 나머지보다 못하지 않아요 (규칙대로 팔았으면 ${gs.prem.a1}% vs ${gs.prem.a0}%) → 빼지 않음`);
+        if (gs.on && gs.cut === false) this.log(gs.prem?.ok === false ? `🚪 회의 문턱: ${gs.why}지만 쫓는 후보가 나머지보다 못하지 않아요 (규칙대로 팔았으면 ${gs.prem.a1}% vs ${gs.prem.a0}%) → 빼지 않음` : `🚪 회의 문턱: ${gs.why}지만 쫓는 후보 기록이 모자라 (${gs.prem?.n1 ?? 0}/${GATE.premN}건) 빼지 않음 · 기록을 쌓는 중`);
         if (gs.on && gs.cut !== false) {
-          const { keep, cut } = applyGate(snap.picks);
+          const { keep, cut } = applyGate(snap.picks, undefined, p => this.suOn?.() && suWorth(p.su)); // 🔧 v199 기대 문턱 넘은 📐 자리는 안 뺌
           if (cut.length) this.ui.say('SIM', `🚪 회의 문턱: ${gs.why}라 쫓아 사는 후보는 뺍니다 — ${cut.map(([p, w]) => `${p.name}(${w})`).join(', ')}.${keep.length ? '' : ' 남은 후보가 없어 이번 정기 회의는 열지 않습니다 (AI 0원).'}`);
           snap.picks = keep;
           if (!keep.length) { J.addOutcome('gate'); return; }
@@ -1108,6 +1108,7 @@ export class Engine {
       cnBonus: this.cnbFor?.() || null, // 🤝 v182 합의 가점 (⚙ 끔 → null · 증명 전엔 그림자 기록 cbn 만)
       evLive: (() => { try { return !!this.evLive?.(); } catch { return false; } })(), // 🔧 v183: 🎯 관문이 실전으로 열려 있음 (evGate 가 null 이어도 🏆 안 씀)
       pickGate: this.pickGateFor?.() || null, // 🏆 v180 토너먼트 우승 방식 (🎯 관문이 열려 있으면 안 씀 · 그림자·끔·실패 → null = 예전 기준)
+      suGrade: (su, px, rt) => this.suGradeOf?.(su, px, rt) || null, // 🔧 v199 📐 자리 후보 채점 계획 (실제 매매와 같은 계획)
       simLow: (b, need) => this.simLowLet?.(b, need, snap) || false, // 🎲 v172 ① 손절 위험 낮은 기준 바로 아래 후보 (증명 + ⚙ 자동일 때만 true)
       openDebate: this.cfg.openDebate !== false, odMemo: (this.odMemo ||= {}), ...(this.via === 'remeet' ? { odNoReuse: true } : {}), debAcc: () => accCached(), yrLine: m => { try { return this.yrLine?.(m) || ''; } catch { return ''; } }, // 📈 v189 1년 비슷한 장면 (도현만 · n ≥ 20) // 🗣 v188 토론 항상 열기 · ♻ 20분 재사용 기억 (이 탭에서만) · 토론자 적중 (10분 기억)
       canBuy: (p, o) => this.canBuy?.(p, o) || null, // 🚦 v183 토론 전에 '어차피 못 사는' 후보 (확실할 때만 · 헷갈리면 null)

@@ -729,11 +729,13 @@ export async function runResearch(llm, ctx, io) {
   const cfo = (() => { try { return ctx.chartFeat ? ctx.chartFeat() : null; } catch { return null; } })();
   const cfA = p => { try { return cfo?.on ? cfAdj(p.cf, cfo.on) : 0; } catch { return 0; } };
   // 🔧 v195 검사: suD = 📐 차트 단타로 더해진 몫 (자리 칸 + 민재·시완 ×1.5 + 뉴스 못 깎음) → ⭐ 점수대·🚩 선발대·🔁 재회의·🎯 관문·기록 total 은 suD 뺀 예전 합계로
+  // 🔧 v199 채점 계획: 📐 자리로 살 후보는 실제로 쓰는 계획(자리 손절·목표 · 종가 확인 손절 · 본전 앞당김)으로 채점 (pg · 시완 계획은 sps/tps → xr0) · 아니면 예전 그대로
+  const planRow = p => { const sim = { sp: p.sim.stopPct, tp: p.sim.targetPct, rt: p.sim.rtPct }; let g = null; try { g = suO && p.su?.id && ctx.suGrade ? ctx.suGrade(p.su, p.ticker.price, p.sim.rtPct) : null; } catch { g = null; } return g ? { ...sim, sp: g.sp, tp: g.tp, xo: g.xo, sps: sim.sp, tps: sim.tp, pg: 1 } : sim; };
   const board = ctx.snap.picks.map(p => { const ca = cfA(p), o = ov(p), q0 = fin(p.q ?? 0, 0, '후보 품질 점수');
     const tB = +(score(p.market) + q0 * QW + knT(knnEdge(p), p) + sqB(p) + chB(p) + ca).toFixed(2), t0 = fin(o ? +(score(p.market, true) + q0 * QW * SU.simX + knT(knnEdge(p), p) + sqB(p) * SU.simX + chB(p) + ca + SUW * fin(suPart(p), 0, '📐 차트 자리')).toFixed(2) : tB, 0, '합계'), bc = burstOf(p), suD = o ? +(t0 - tB).toFixed(2) : 0;
     return { market: p.market, name: p.name, total: bc ? +(t0 - bc.dup).toFixed(2) : t0, ...(bc ? { t0, bc } : {}), ...(suD ? { suD } : {}), ...(suO && (p.focus || p.fav) ? { suK: 1 } : {}), ...(cfo && p.cf ? cfRec(p.cf) : {}), ...(ca ? { cfA: ca } : {}), ...(burstOn ? { sv: 171 } : {}), price: p.ticker.price,
     ...(suO && p.su ? { su: { id: p.su.id ?? null, ev: p.su.ev ?? null, part: suPart(p), ...(p.su.st ? { st: p.su.st } : {}), ...(p.su.anti?.length ? { anti: p.su.anti } : {}) } } : {}),
-    parts: { ...parts(p.market), Q: p.q, ...(sqB(p) ? { SQ: sqB(p) } : {}), ...(chB(p) ? { CH: chB(p) } : {}), ...(o ? { SETUP: suPart(p) } : {}) }, knn: knnEdge(p), ...(sc ? { rk: rkOf(p) } : {}), plan: p.sim?.scalp && p.sim.stopPct ? { sp: p.sim.stopPct, tp: p.sim.targetPct, rt: p.sim.rtPct } : null }; });
+    parts: { ...parts(p.market), Q: p.q, ...(sqB(p) ? { SQ: sqB(p) } : {}), ...(chB(p) ? { CH: chB(p) } : {}), ...(o ? { SETUP: suPart(p) } : {}) }, knn: knnEdge(p), ...(sc ? { rk: rkOf(p) } : {}), plan: p.sim?.scalp && p.sim.stopPct ? planRow(p) : null }; });
   board.sort((a, b) => b.total - a.total);
   const sT = b => (Number.isFinite(b?.suD) ? +(b.total - b.suD).toFixed(2) : b?.total); // 🔧 v195 검사: ⭐ 점수대·관문은 📐 몫(suD) 뺀 예전 합계로
   // 📈 기록(parts): 코드 점수는 늘 TC (원래 점수 · 같은 회의 짝 비교용) · TARO 는 AI 민재를 실제로 부른 회의만 (승격 중 안 부른 회의엔 없음 →

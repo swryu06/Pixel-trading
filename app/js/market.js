@@ -85,7 +85,11 @@ export async function history5(api, market, fresh, now = Date.now()) {
 }
 export function _resetHist() { hist5.clear(); }
 // 시뮬에 넣을 코인별 호가 비용: 못 받았으면 보수적으로 상한값
-export const spreadCost = (spreads, m) => Number.isFinite(spreads[m]) ? +spreads[m].toFixed(3) : MAX_SPREAD_PCT;
+//  🔧 v199: 못 받았으면 최근(6시간 안) 받은 값 · 그것도 없으면 0 (설정 미끄러짐이 비용에 이미 들어감 · 예전엔 상한 0.5%를 넣어 📐 기대가 늘 0.5%p 깎였음)
+const SP_LAST = new Map(), SP_TTL = 6 * 3600e3;
+export const spreadSeen = (m, sp, now = Date.now()) => { if (Number.isFinite(sp)) SP_LAST.set(m, { sp, at: now }); };
+export const spreadCost = (spreads, m, now = Date.now()) => { if (Number.isFinite(spreads[m])) return +spreads[m].toFixed(3); const x = SP_LAST.get(m); return x && now - x.at <= SP_TTL ? +x.sp.toFixed(3) : 0; };
+export const _resetSpreads = () => SP_LAST.clear();
 // 여러 코인 차트를 동시에 몇 개씩 받기 (빗썸 공개 API 요청 한도 안에서)
 export async function mapLimit(items, n, fn) {
   const out = new Array(items.length); let i = 0;
@@ -136,11 +140,13 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
   const fav = cfg.favorites.map(s => `KRW-${s}`).filter(m => byM[m] && !warned.has(m) && !isStable(m));
   if (cfg.favorites.some(s => STABLE.has(s))) log('고른 코인 중 스테이블코인(USDT 등)은 단타 의미가 없어 뺐습니다.');
   const spreads = {};
-  if (cfg.coinMode !== 'only') {
-    const top = tradable.filter(t => +t.acc_trade_price_24h >= MIN_VALUE_KRW).map(t => t.market);
+  { // 🔧 v199: '고른 코인만'(자동 코인 지정 포함)이어도 고른 코인 호가를 받음 (예전엔 안 받아 호가 차이를 0.5%로 가정) · 실패한 묶음은 한 번 더
+    const top = [...new Set([...fav, ...(cfg.coinMode !== 'only' ? tradable.filter(t => +t.acc_trade_price_24h >= MIN_VALUE_KRW).map(t => t.market) : [])])];
     for (let i = 0; i < top.length; i += 30) {
-      const obs = await api.orderbook(top.slice(i, i + 30)).catch(() => []);
-      for (const ob of obs || []) { const sp = spreadPct(ob); if (sp != null) spreads[ob.market] = sp; }
+      const part = top.slice(i, i + 30);
+      let obs = await api.orderbook(part).catch(() => null);
+      if (!Array.isArray(obs) || !obs.length) obs = await api.orderbook(part).catch(() => []);
+      for (const ob of obs || []) { const sp = spreadPct(ob); if (sp != null) { spreads[ob.market] = sp; if (!ghost) spreadSeen(ob.market, sp); } }
     }
   }
   const scalp = isScalp(cfg), focusM = focus.map(f => f.market);
@@ -236,7 +242,8 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
       }
     } catch (e) { log(`📐 차트 자리 후보 계산 실패 (예전 후보 그대로): ${e.message}`); }
   }
-  const simList = scored.map(s => ({ market: s.market, name: s.name, ...s.sim })).sort((a, b) => (b.mc?.ev ?? -99) - (a.mc?.ev ?? -99));
+  const suSlim = su => ({ id: su.id, stopPx: su.stopPx, ...(Number.isFinite(su.targetPx) ? { targetPx: su.targetPx } : {}), ...(Number.isFinite(su.stopLo) ? { stopLo: su.stopLo } : {}), at: su.at, price: su.price }); // 🔧 v199 시완 채점이 실제 계획으로도 채점 (ln)
+  const simList = scored.map(s => ({ market: s.market, name: s.name, ...s.sim, ...(s.su?.id && Number.isFinite(s.su.stopPx) ? { su: suSlim(s.su) } : {}) })).sort((a, b) => (b.mc?.ev ?? -99) - (a.mc?.ev ?? -99));
   const at = new Date().toISOString();
   const reqScan = reqC.n; // 🔭 회의 후보 자료 받기 전까지 (1·2단계)
   if (!picks.length) { wideNote({ n: reqC.n, scan: reqScan, deep: pool.length, all: tickers.length }); return { at, picks, names, sim: simList, gate, market: {}, suList, ...(suGo ? { su: true } : {}), boStats, sqStats, reqN: reqC.n, ...(w1 ? { wide: { all: w1.all, liquid: w1.liquidN, deep: pool.length } } : {}) }; }

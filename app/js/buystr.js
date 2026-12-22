@@ -101,9 +101,10 @@ export function confTuned(pre, md = 'dry', cs = cgState()) { const nb = confNb(p
 // 줄: 점수판 TEAM(📐 suEv · xr 채점됨 · md) + 👻 확신도 관문 막힘(sue · pct/sim · md) → [{ at, ev, pct }] (같은 코인 15분 안 👻 는 점수판 줄과 겹쳐 뺌)
 export function evRows(preds = [], gs = [], mode = null) {
   const okM = m => !mode || m === mode; // 🔧 v196 검사: 모드 표시 없는 예전(v195) 줄은 어느 모드인지 몰라 안 씀
-  const a = (preds || []).filter(p => p?.src === 'TEAM' && fin(p.suEv) && fin(p.xr) && okM(p.md)).map(p => ({ at: +p.at || Date.parse(p.at), ev: p.suEv, pct: p.xr, m: p.market }));
+  // 🔧 v199: 실제 계획으로 채점한 줄(pg)만 · 예전 줄은 시완 계획(꼬리 닿으면 손절)으로 채점돼 자리 성적이 낮게 나왔음 → 안 씀
+  const a = (preds || []).filter(p => p?.src === 'TEAM' && fin(p.suEv) && fin(p.xr) && p.pg && okM(p.md)).map(p => ({ at: +p.at || Date.parse(p.at), ev: p.suEv, pct: p.xr, m: p.market }));
   const near = g => a.some(r => r.m === g.market && Math.abs(r.at - g.at) < 15 * 60e3);
-  const b = (gs || []).filter(g => fin(g?.sue) && okM(g.md) && !near(g)).map(g => ({ at: g.at, ev: g.sue, pct: fin(g.pct) ? g.pct : g.sim, m: g.market })).filter(r => fin(r.pct));
+  const b = (gs || []).filter(g => fin(g?.sue) && g.pg && okM(g.md) && !near(g)) /* 🔧 v199 실제 매도 규칙으로 채점한 유령만 */.map(g => ({ at: g.at, ev: g.sue, pct: fin(g.pct) ? g.pct : g.sim, m: g.market })).filter(r => fin(r.pct));
   return [...a, ...b].filter(r => fin(r.at)).sort((x, y) => x.at - y.at).map(({ at, ev, pct }) => ({ at, ev, pct }));
 }
 export function evTune(rows = [], cur = BS.P[BS.def].ev, cands = BS.evs) {

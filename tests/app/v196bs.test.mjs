@@ -179,13 +179,13 @@ test('📐 자동 맞춤 (기대 문턱): 40줄↑ · 20줄마다 · 날짜 5일
   assert.equal(B.evTune(noisy, 0.08, B.evNb('normal')).ev, 0.08);
   assert.equal(B.evTune(rows.filter(r => r.at < day(5)), 0.08, B.evNb('normal')).ev, 0.08, '5일 미만');
   // 줄 만들기: 점수판 TEAM (suEv · xr) + 👻 (sue) · 같은 코인 15분 안 👻 는 겹쳐 뺌 · 모드 따로
-  const preds = [{ src: 'TEAM', at: day(1), market: 'KRW-A', suEv: 0.1, xr: 0.2, md: 'dry' }, { src: 'TEAM', at: day(1), market: 'KRW-B', suEv: 0.1, xr: null, md: 'dry' }, { src: 'TEAM', at: day(1), market: 'KRW-C', suEv: 0.2, xr: 0.1, md: 'live' }, { src: 'SIM', at: day(1), market: 'KRW-D', suEv: 0.1, xr: 1, md: 'dry' }, { src: 'TEAM', at: day(1), market: 'KRW-H', suEv: 0.3, xr: 2 } /* v195 줄: 모드 모름 */];
-  const gs = [{ market: 'KRW-A', at: day(1) + 5 * MIN, sue: 0.1, pct: 0.5, md: 'dry' }, { market: 'KRW-E', at: day(1), sue: 0.05, sim: -0.2, md: 'dry' }, { market: 'KRW-F', at: day(1), sue: 0.05, md: 'dry' }, { market: 'KRW-G', at: day(1), sue: 0.05, pct: 1, md: 'live' }];
+  const preds = [{ src: 'TEAM', at: day(1), market: 'KRW-A', suEv: 0.1, xr: 0.2, md: 'dry', pg: 1 }, { src: 'TEAM', at: day(1), market: 'KRW-B', suEv: 0.1, xr: null, md: 'dry', pg: 1 }, { src: 'TEAM', at: day(1), market: 'KRW-C', suEv: 0.2, xr: 0.1, md: 'live', pg: 1 }, { src: 'SIM', at: day(1), market: 'KRW-D', suEv: 0.1, xr: 1, md: 'dry', pg: 1 }, { src: 'TEAM', at: day(1), market: 'KRW-H', suEv: 0.3, xr: 2, pg: 1 } /* v195 줄: 모드 모름 */, { src: 'TEAM', at: day(1), market: 'KRW-I', suEv: 0.3, xr: 2, md: 'dry' } /* 🔧 v199 예전 채점(pg 없음) → 안 씀 */];
+  const gs = [{ market: 'KRW-A', at: day(1) + 5 * MIN, sue: 0.1, pct: 0.5, md: 'dry', pg: 1 }, { market: 'KRW-E', at: day(1), sue: 0.05, sim: -0.2, md: 'dry', pg: 1 }, { market: 'KRW-F', at: day(1), sue: 0.05, md: 'dry', pg: 1 }, { market: 'KRW-G', at: day(1), sue: 0.05, pct: 1, md: 'live', pg: 1 }, { market: 'KRW-J', at: day(1), sue: 0.05, pct: 1, md: 'dry' } /* 🔧 v199 예전 유령 → 안 씀 */];
   assert.deepEqual(B.evRows(preds, gs, 'dry'), [{ at: day(1), ev: 0.1, pct: 0.2 }, { at: day(1), ev: 0.05, pct: -0.2 }], '🔧 모드 표시 없는 v195 줄은 안 씀');
   assert.equal(B.evRows(preds, gs, null).length, 5, '모드 안 가리면 다');
   assert.equal(B.evRows(preds, gs, 'live').length, 2);
   // evMaybe: 39줄 → 아직 · 40줄 → 셈 · 20줄 더 늘어야 다시 · 직접 주문 안 셈 · 저장 'evTune' 모드별
-  const P = rows.map((r, i) => ({ src: 'TEAM', at: r.at, market: 'KRW-' + i, suEv: r.ev, xr: r.pct, md: 'dry' }));
+  const P = rows.map((r, i) => ({ src: 'TEAM', at: r.at, market: 'KRW-' + i, suEv: r.ev, xr: r.pct, md: 'dry', pg: 1 }));
   assert.equal(B.evMaybe(P.slice(0, 39), [], { mode: 'dry', pre: 'normal' }), null);
   const m = B.evMaybe(P.slice(0, 56), [], { mode: 'dry', pre: 'normal', now: day(9) }); assert.deepEqual([m.from, m.to, m.n, m.changed], [0.08, 0.05, 56, true]);
   assert.equal(B.evMaybe(P.slice(0, 56), [], { mode: 'dry', pre: 'normal' }), null, '20줄 더 늘어야');

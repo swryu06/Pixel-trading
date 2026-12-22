@@ -102,7 +102,7 @@ test('📐 1년 성적: 다음 봉 시가 · 겹침 없음 · 비용 뺌 · 🔭
   const r1 = await U.backtest(C, 0.18, { yieldEvery: 0 }), r2 = await U.backtest(C, 0.18, { yieldEvery: 500 });
   assert.deepEqual(r1, r2, '쉬어 가도 같은 결과');
   assert.ok(Object.keys(r1).length > 0, '자리 몇 개는 나옴');
-  for (const [id, a] of Object.entries(r1)) { if (id.startsWith('q:') || id === '_s0') { assert.equal(a.length, 3, id); continue; } /* v196 검사: 🕯 캔들 [n, 합, 제곱 합] */ assert.ok(U.SU_IDS.includes(id) || ['_b', '_ci', '_cc'].includes(id), id); /* v196: 🪤 매도 비교 */ assert.equal(a.length, 6); /* v196: [5] 가장 큰 손실 */ assert.ok(a[0] >= a[1]); }
+  for (const [id, a] of Object.entries(r1)) { if (id.startsWith('q:') || id === '_s0') { assert.equal(a.length, 3, id); continue; } /* v196 검사: 🕯 캔들 [n, 합, 제곱 합] */ assert.ok(U.SU_IDS.includes(id) || ['_b', '_ci', '_cc'].includes(id) || (U.SU_IDS.includes(id.split('|')[0]) && U.ANTI_KO[id.split('|')[1]]), id); /* v199: 자리|나쁜 자리 */ /* v196: 🪤 매도 비교 */ assert.equal(a.length, 6); /* v196: [5] 가장 큰 손실 */ assert.ok(a[0] >= a[1]); }
   assert.ok(r1._b?.[0] > 5, '기준선: 자리 없이 아무 봉에서나 (겹치지 않게)');
   const hi = await U.backtest(C, 1.0, { yieldEvery: 0 }), sum = o => Object.values(o).reduce((s, a) => s + a[2], 0);
   assert.ok(sum(hi) < sum(r1), '비용이 크면 성적이 나쁨');
@@ -142,8 +142,8 @@ test('📐 살 때 판단 (liveSetup): 닫힌 5분봉만 · 1년 성적으로 �
   const su = U.liveSetup(B5, { at: last + 5 * 60e3, rt: 0.18, st, market: 'KRW-X' });
   assert.equal(su.id, 'bo'); assert.ok(su.trusted);
   const pen = su.pen;
-  const m = +U.shrink(40, 20, 160, 80).toFixed(3), want = +(m * su.strength - pen).toFixed(3);
-  assert.equal(su.ev, want, '줄인 평균(이 코인 빼고 전체 쪽) × 세기 − 감점 · 기준선 없음 → 그대로');
+  const m = +U.shrink(40, 20, 160, 80).toFixed(3), want = +(m - pen).toFixed(3);
+  assert.equal(su.ev, want, '줄인 평균(이 코인 빼고 전체 쪽) − 감점 (🔧 v199 세기 안 곱함) · 기준선 없음 → 그대로');
   assert.equal(su.part, +Math.min(3, Math.max(-1.5, want * 4)).toFixed(2));
   assert.ok(su.stopPx > 0 && su.stopPx < su.price && su.targetPx > su.price && su.stopLo >= 0.5, '성안이 쓸 무효선·목표 가격');
   assert.match(U.suLine(su), /^📐 💥 거래량 돌파 \+ 되돌림 · 5분 90일 65% · 평균 \+0\.5% \(40번\) · 1년\(15분\) 60% · 기대 /);
@@ -153,7 +153,9 @@ test('📐 살 때 판단 (liveSetup): 닫힌 5분봉만 · 1년 성적으로 �
   // 🔧 기준선: 아무 봉에서나 사도 +0.4% (오르기만 한 코인) → 자리 평균 − 기준선만 셈
   const stB = JSON.parse(JSON.stringify(st)); for (const c of Object.values(stB.coins)) c.u5._b = [200, 140, 80, 120, 40];
   const tr = U.liveSetup(B5, { at: last + 5 * 60e3, rt: 0.18, st: stB, market: 'KRW-X' }), eB = U.evStat(stB, 'KRW-X', 'bo');
-  assert.ok(eB.base > 0.35 && eB.m < eB.raw, '기준선 빼면 작아짐'); assert.ok(tr.ev < su.ev);
+  assert.ok(eB.base > 0.35 && eB.raw > eB.base && eB.m === eB.raw, '🔧 v199 자리가 기준선보다 나으면 자리 평균 그대로'); assert.equal(tr.ev, su.ev);
+  const stC = JSON.parse(JSON.stringify(st)); for (const c of Object.values(stC.coins)) c.u5._b = [200, 160, 160, 170, 10];
+  const eC = U.evStat(stC, 'KRW-X', 'bo'); assert.ok(eC.base > eC.raw && eC.m < eC.raw, '기준선보다 못한 자리 → 자리 평균 − 기준선'); assert.ok(U.liveSetup(B5, { at: last + 5 * 60e3, rt: 0.18, st: stC, market: 'KRW-X' }).ev < su.ev);
   const early = U.liveSetup(B5, { at: last + 4 * 60e3, rt: 0.18, st, market: 'KRW-X' });
   assert.notEqual(early.price, su.price, '마지막 봉이 안 닫혔으면 그 봉은 안 씀');
   const none = U.liveSetup(bars(trend(400, 100, 0, 100, 0.1)), { at: Date.now(), st, market: 'KRW-X' });
@@ -169,7 +171,8 @@ test('📐 후보 고르기: 고른 코인·박스 돌파 그대로 → 살 자�
   assert.deepEqual(got.map(x => x.market), ['F', 'H', 'B', 'A', 'E'], '고른·부른 코인 → 기대 0.6·0.3 (0.1 < 문턱 0.15 빠짐) → 빈자리: 자리 없는 D·G 빼고 시완 + E');
   assert.deepEqual(got.map(x => x.suWhy), ['keep', 'keep', 'setup', 'setup', 'fill']);
   assert.deepEqual(U.suPick([D, G], [D, G], 3), [], '자리 없고 시완 기대도 없으면 후보 없음 → 회의 안 함');
-  assert.deepEqual(U.suPick([Cc], [Cc], 3).map(x => x.market), ['C'], '기대 낮아도 자리 있으면 예전 후보 빈자리엔 들어감');
+  assert.deepEqual(U.suPick([Cc], [Cc], 3).map(x => x.market), [], '🔧 v199 기대를 잰 자리가 문턱 아래면 빈자리를 안 채움');
+  assert.deepEqual(U.suPick([{ ...Cc, sim: { knn: { n: 30, ev: 0.1 } } }], [{ ...Cc, sim: { knn: { n: 30, ev: 0.1 } } }], 3).length, 1, '🔧 v199 0 이상 + 시완 장면 + 면 합의 길로 남김');
   assert.equal(U.SU.margin, 0.15);
   // AI 직원이 볼 후보: 자리 기대 높은 순 (없으면 예전 순서)
   const ps = [{ market: 'a', su: { ev: 0.1 } }, { market: 'b', su: { ev: 0.5 } }, { market: 'c' }];
