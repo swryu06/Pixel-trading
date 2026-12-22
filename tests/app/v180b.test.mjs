@@ -126,12 +126,16 @@ test('🤝 지시문: 합의 한 줄은 도현(ZEN)·승우(ACE)에만 · 강혁
   const b = r.board.find(x => x.market === r.market);
   assert.ok(Number.isFinite(b.cn) && Number.isFinite(b.cnK) && Number.isFinite(b.cnD));
   assert.equal(o.cons.length >= 1, true); assert.equal(o.cons[0].market, r.market); assert.ok(Array.isArray(o.cons[0].g) && o.cons[0].g.length === 6);
-  // 🔧 증명 전(cnPrompt false) · 배운 무게가 없는 임시 값(raw)은 AI 에 절대 안 줌 (사무실 표지판만)
-  for (const [m, on] of [[M, false], [null, true]]) {
+  assert.ok(by('ACE').every(q => !/참고용|임시 ·/.test(q.user)), '증명된 실전이면 꼬리표 없음');
+  // 🤝 합의 항상: 증명 전(cnPrompt false)이면 '참고용' · 배운 무게가 없는 임시 값(raw)이면 '임시' 꼬리표로 도현·승우에게 (토론·분석 직원엔 여전히 없음 · 사무실 표지판 그대로)
+  for (const [m, on, tag] of [[M, false, /\(참고용 · 아직 증명 전 — 토론·데이터가 우선\)$/], [null, true, /\(임시 · 배운 무게 없음 · 참고만\)$/], [null, false, /\(임시 · 배운 무게 없음 · 참고만\)$/]]) {
     mem.clear();
     const l3 = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], ACE: [{ ...BUY }] }, PICKS), o3 = io();
     await runResearch(l3, ctx({ consensus: board => C.csBoard(board, { m, cfg: {} }), cnPrompt: () => on }), o3);
-    assert.ok(l3.reqs.every(q => !/합의실/.test(txt(q))), `m ${!!m} · on ${on}`); assert.ok(o3.cons.length >= 1, '사무실 표지판은 그대로');
+    const b3 = w => l3.reqs.filter(q => q.who === w);
+    for (const w of ['ZEN', 'ACE']) { assert.ok(b3(w).length, w); for (const q of b3(w)) { const ln = q.user.split('\n').find(l => l.startsWith('🤝 합의실')); assert.ok(ln && tag.test(ln), `${w} m ${!!m} · on ${on}: ${ln}`); assert.doesNotMatch([q.system, q.shared].filter(Boolean).join('\n'), /합의실/, '캐시 쪽엔 없음'); } }
+    for (const w of ['BULL', 'BEAR', 'TARO', 'DIANA', 'NOVA', 'LEVI', 'VIBE', 'BLITZ']) for (const q of b3(w)) assert.doesNotMatch(txt(q), /합의실/, w);
+    assert.ok(o3.cons.length >= 1, '사무실 표지판은 그대로');
   }
   // 합의가 없으면(실패) 예전 그대로 · 한 줄 없음
   mem.clear();

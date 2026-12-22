@@ -844,7 +844,7 @@ export async function runResearch(llm, ctx, io) {
     const pick = ctx.snap.picks.find(p => p.market === top.market);
     // 🤝 v180 합의실: 이 후보 한 줄 (도현·승우 user 에만) · 사무실 표지판 (분석 직원 6명 숫자 + 카드)
     const cn0 = cns?.get?.(top.market) || null, cnL = csLine(cn0);
-    const cnP = cn0 && !cn0.raw && (() => { try { return !!ctx.cnPrompt?.(); } catch { return false; } })() ? cnL : ''; // 🔧 v180 검사: AI(도현·승우)에겐 🤝 합의 투표가 증명돼 실전일 때만 · 배운 무게가 없는 임시 값(raw)은 절대 안 줌 (그 전엔 사무실·메모만)
+    const cnP = !cnL ? '' : cn0.raw ? `${cnL} (임시 · 배운 무게 없음 · 참고만)` : (() => { try { return !!ctx.cnPrompt?.(); } catch { return false; } })() ? cnL : `${cnL} (참고용 · 아직 증명 전 — 토론·데이터가 우선)`; // 🤝 합의 항상 승우에게(도현도): 증명된 실전이면 그대로 · 증명 전이면 '참고용' · 임시 값(raw)이면 '임시' 꼬리표 (늘 바뀌는 user 쪽만)
     if (cn0) { try { io.consensus?.({ market: top.market, name: pick.name, ...cn0 }); } catch { /* 그림만 */ } }
     const refP = od ? refLine(top, need, { brake: bAdd }) : '';
     const suP = suO && top.su?.id ? `${suLine(top.su)}\n단타: 뉴스는 큰 악재만 막고 나머지는 참고` : ''; // 📐 v195 승우 user 에만 한 줄 (지시문·캐시 그대로)
