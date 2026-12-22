@@ -39,10 +39,10 @@ export function fnRecord(s, drops, now = Date.now()) {
   }
   return d;
 }
-// 차선: kind 'sig'(신호·후보) · 'pass'(점검 통과) · 'buy'(체결) · why(빠진 이유)
+// 차선: kind 'sig'(신호·후보) · 'pass'(점검 통과) · 'buy'(체결) · null(이유만) · why(빠진 이유)
 export function fnLane(s, lane, kind, why = '', now = Date.now()) {
   const d = dayOf(s, now), l = (d.ln[lane] ||= { sig: 0, pass: 0, buy: 0, w: {} });
-  bump(l, kind);
+  if (kind) bump(l, kind);
   if (why) bumpWhy(l.w, String(why).slice(0, 40));
   return l;
 }
@@ -177,7 +177,7 @@ export const methods = {
       return drops;
     } catch { return null; }
   },
-  // 차선 체결 셈 (보유가 새로 생기면 한 번) · ⚡ 빠른 돌파 신호 수는 fastScan 기록에서
+  // 차선 체결 셈 (보유가 새로 생기면 한 번) · ⚡ 빠른 돌파 신호 수는 fastScan 이 기록할 때 fnLaneHit('fast', 'sig')
   fnTick(now = Date.now()) {
     try {
       let n = 0; const s = this.fnS();
@@ -191,7 +191,8 @@ export const methods = {
       return n;
     } catch { return 0; }
   },
-  fnLaneHit(lane, kind, why = '') { try { fnLane(this.fnS(), lane, kind, why); this.fnPut(); } catch { /* 기록만 */ } },
+  // 🔧 v202 검사: 틱마다 저장하지 않게 60초에 한 번 (회의 끝 fnEnd 는 바로 저장)
+  fnLaneHit(lane, kind, why = '', now = Date.now()) { try { fnLane(this.fnS(), lane, kind, why, now); if (now - (this.fnLaneAt || 0) >= 60e3) { this.fnLaneAt = now; this.fnPut(); } } catch { /* 기록만 */ } },
 };
 // 매수 시도 결과를 깔때기에 남김 (propose 를 한 번 감쌈 · 결과·동작 그대로)
 export function fnInstall(P) {

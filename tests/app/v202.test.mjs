@@ -199,6 +199,9 @@ test('📐 크기 ×0.5 → 20번↑ 합계 ≥ 0 이면 ×1 · 1시간 6번 · 
   assert.match(CLm.clBad('KRW-A', '에이', { news: [{ title: '에이 상장폐지 결정', market: 'KRW-A', sentiment: '악재' }] }, [], T0), /큰 악재/);
 });
 
+// 오르는 봉 (닫힌 봉 · 📊 차트 방향 +3) · dn 이면 내림
+const kstS = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19);
+const upBars = (unit, now, dn = false) => Array.from({ length: 200 }, (_, i) => { const t = Math.floor(now / (unit * 60e3)) * unit * 60e3 - (200 - i) * unit * 60e3, p = dn ? 2000 - i : 800 + i; return { candle_date_time_kst: kstS(t), opening_price: p, high_price: p + 1, low_price: p - 1, trade_price: p, candle_acc_trade_volume: 1, candle_acc_trade_price: p }; });
 async function clEngine(now) {
   const { Engine } = await import('../../app/js/engine.js');
   const said = [];
@@ -209,27 +212,27 @@ async function clEngine(now) {
   e.ph = () => ({ phase: 'trade', minutesLeft: 100, end: 1260, kst: { date: e.st.day.date, min: 1100 } });
   e.block = () => ''; e.fastRe = () => false;
   e.sp = 0.1;
-  e.api = { orderbook: async ms => [].concat(ms).map(m => ({ market: m, orderbook_units: [{ ask_price: 1000 * (1 + e.sp / 100), bid_price: 1000, ask_size: 5, bid_size: 5 }] })), warnings: async () => e.warn || [], candles: async () => [], ticker: async ms => [].concat(ms).map(m => ({ market: m, trade_price: 1000 })) };
+  e.api = { orderbook: async ms => [].concat(ms).map(m => ({ market: m, orderbook_units: [{ ask_price: 1000 * (1 + e.sp / 100), bid_price: 1000, ask_size: 5, bid_size: 5 }] })), warnings: async () => e.warn || [], candles: async (m, unit) => (e.noBars ? [] : upBars(unit, now, e.dn)), ticker: async ms => [].concat(ms).map(m => ({ market: m, trade_price: 1000 })) };
   return { e, said };
 }
 test('📐 엔진: AI 회의 없이 삼 (via codeLane · 자리 계획 손절·목표 · ×0.5) · 콘솔 "📐 코드 매수" · 막힘·회의 중·같은 코인·악재·호가면 안 삼', async () => {
   mem.clear();
   const now = Date.now(), { e, said } = await clEngine(now);
   const c = () => ({ m: 'KRW-AAA', s: SUX(), at: now, px: 1000 });
-  e.busy = true; assert.equal(await e.clTry(c(), e.ph(), now), null); assert.equal(CLm.clLog().at(-1).why, '회의 중'); e.busy = false;
-  e.block = () => '서킷 브레이커 멈춤 단계'; assert.equal(await e.clTry(c(), e.ph(), now), null); assert.equal(CLm.clLog().at(-1).why, '서킷 브레이커 멈춤 단계'); e.block = () => '';
-  e.st.kill = true; assert.equal(await e.clTry(c(), e.ph(), now), null); assert.equal(CLm.clLog().at(-1).why, '새 매수 멈춤'); e.st.kill = false;
-  e.sp = 0.9; assert.equal(await e.clTry(c(), e.ph(), now), null); assert.match(CLm.clLog().at(-1).why, /호가 차이/); e.sp = 0.1;
-  e.warn = [{ market: 'KRW-AAA' }]; assert.equal(await e.clTry(c(), e.ph(), now), null); assert.equal(CLm.clLog().at(-1).why, '🚫 빗썸 유의 종목'); e.warn = [];
+  e.busy = true; assert.equal(await e.clTry(c(), e.ph(), now), null); assert.equal(e.clL.at(-1).why, '회의 중'); e.busy = false;
+  e.block = () => '서킷 브레이커 멈춤 단계'; assert.equal(await e.clTry(c(), e.ph(), now), null); assert.equal(e.clL.at(-1).why, '서킷 브레이커 멈춤 단계'); e.block = () => '';
+  e.st.kill = true; assert.equal(await e.clTry(c(), e.ph(), now), null); assert.equal(e.clL.at(-1).why, '새 매수 멈춤'); e.st.kill = false;
+  e.sp = 0.9; assert.equal(await e.clTry(c(), e.ph(), now), null); assert.match(e.clL.at(-1).why, /호가 차이/); e.sp = 0.1;
+  e.warn = [{ market: 'KRW-AAA' }]; assert.equal(await e.clTry(c(), e.ph(), now), null); assert.equal(e.clL.at(-1).why, '🚫 빗썸 유의 종목'); e.warn = [];
   assert.equal(await e.clTry({ ...c(), s: SUX({ ev: 0.05 }) }, e.ph(), now), null);
   assert.equal(e.st.positions.length, 0);
   const r = await e.clTry(c(), e.ph(), now);
-  assert.ok(r?.id, JSON.stringify(CLm.clLog().at(-1)));
+  assert.ok(r?.id, JSON.stringify(e.clL.at(-1)));
   const p = e.st.positions[0];
   assert.equal(p.via, 'codeLane'); assert.equal(p.su, 'pb'); assert.equal(p.auto, true); assert.equal(p.scalp, true);
   assert.ok(Math.abs((1 - p.stop / p.entry) * 100 - 0.8) < 0.02, '자리 손절'); assert.ok(Math.abs((p.target / p.entry - 1) * 100 - 1.4) < 0.02, '자리 목표');
   assert.equal(e.st.day.trades, 1); assert.equal(e.st.day.code, 1);
-  assert.equal(CLm.clLog().at(-1).sk, 0.5);
+  assert.equal(e.clL.at(-1).sk, 0.5);
   assert.ok(said.some(([, t]) => /^📐 코드 매수: AAA 🪜|^📐 코드 매수: AAA /.test(t)), JSON.stringify(said.slice(-2)));
   assert.equal(await e.clTry(c(), e.ph(), now + 1000), null, '보유 · 같은 코인'); assert.equal(e.st.positions.length, 1);
   // ⚙ 끄면 안 봄 · 매수 유형 라벨
@@ -266,13 +269,18 @@ test('😴 대상: 스캘핑 자동 보유만 · 🐘·직접 주문·직접 결
 });
 
 test('😴 시계: ±폭 안 N분이면 정리 · 밖으로 나가면 다시 셈', () => {
-  const p = POS();
-  assert.equal(ST.staleStep(p, 1000, T0, 0.3, 45), false);
-  assert.equal(ST.staleStep(p, 1002, T0 + 20 * 60e3, 0.3, 45), false);
+  const p = POS(), walk = (px, a, b) => { for (let m = a; m <= b; m++) assert.equal(ST.staleStep(p, px, T0 + m * 60e3, 0.3, 45), false, `${m}분`); };
+  walk(1000, 0, 29); assert.equal(ST.staleStep(p, 1002, T0 + 29.5 * 60e3, 0.3, 45), false);
   assert.equal(ST.staleStep(p, 1005, T0 + 30 * 60e3, 0.3, 45), false, '+0.5% → 다시 셈');
   assert.equal(p.stl.t, T0 + 30 * 60e3);
-  assert.equal(ST.staleStep(p, 1004, T0 + 74 * 60e3, 0.3, 45), false);
+  walk(1004, 31, 74);
   assert.equal(ST.staleStep(p, 1004, T0 + 75 * 60e3, 0.3, 45), true);
+  // 🔧 v202 검사: 틱 사이가 60초 넘게 비면 (화면 꺼짐·앱 다시 켬) 그 사이를 못 봤으니 다시 셈
+  const q = POS();
+  assert.equal(ST.staleStep(q, 1000, T0, 0.3, 45), false);
+  assert.equal(ST.staleStep(q, 1000, T0 + 50 * 60e3, 0.3, 45), false, '50분 비었다가 첫 틱 → 안 팖');
+  assert.equal(q.stl.t, T0 + 50 * 60e3);
+  assert.equal(ST.staleStep(q, 1000, T0 + 50 * 60e3 + 55e3, 0.3, 45), false);
 });
 
 test('😴 엔진: 시장가 정리(이유 stale) · 기록 · 🐘 안 함 · ⚙ 끔 · 5초 점검 연결 · 판 뒤 "들고 있었다면" 채점 → 분 맞춤', async () => {
@@ -284,7 +292,7 @@ test('😴 엔진: 시장가 정리(이유 stale) · 기록 · 🐘 안 함 · �
   e.close = async (pos, why, px) => { closed.push([pos.market, why, px]); e.st.positions = e.st.positions.filter(x => x !== pos); };
   const p = POS(), h = POS({ id: 'p2', market: 'KRW-BIG', big4: { maxMin: 240 } });
   e.st.positions = [p, h];
-  for (const t of [0, 20, 44]) { assert.equal(await e.staleExit(p, 1001, T0 + t * 60e3), false); assert.equal(await e.staleExit(h, 1001, T0 + t * 60e3), false); }
+  for (let t = 0; t <= 44; t++) { assert.equal(await e.staleExit(p, 1001, T0 + t * 60e3), false); assert.equal(await e.staleExit(h, 1001, T0 + t * 60e3), false); }
   assert.equal(await e.staleExit(h, 1001, T0 + 50 * 60e3), false, '🐘 절대 안 함');
   assert.equal(await e.staleExit(p, 1001, T0 + 45 * 60e3), true);
   assert.deepEqual(closed, [['KRW-AAA', 'stale', 1001]]);
@@ -307,7 +315,7 @@ test('😴 엔진: 시장가 정리(이유 stale) · 기록 · 🐘 안 함 · �
   assert.equal(ST.staleTune(L(0.2).slice(1), { min: 45, at: 0 }, T0 + 99), null, '19건');
   assert.match(ST.staleText({ staleExit: 'on', feePct: 0.04, slippagePct: 0.05 }, ST.staleLog(), T0 + 90 * 60e3), /^😴 제자리 정리: 45분 ±0\.3% \(자동\) · 오늘 1번 · 누적 1번 · 최근 1건 '들고 있었다면' \+1\.4%p/);
   const { EXIT_LABEL } = await import('../../app/js/engine-rules.js'); assert.equal(EXIT_LABEL.stale, '😴 제자리 정리');
-  assert.match(read('app/js/engine.js'), /if \(!why && await this\.staleExit\?\.\(pos, px, nowMs\)\) continue;/);
+  assert.match(read('app/js/engine.js'), /if \(!why && await this\.staleExit\?\.\(pos, px, nowMs, gapMs\)\) continue;/);
 });
 
 // ── 설정 · 서비스 워커 ───────────────────────────────────────────────
@@ -320,4 +328,67 @@ test('⚙ v202 설정 기본값 · 화면 칸 · 서비스 워커 목록 (버전
   assert.match(sw, /^const V = 'pt-v198';$/m);
   for (const f of ['funnel.js', 'codelane.js', 'stale.js', 'multibuy.js']) assert.ok(sw.includes(`'js/${f}'`), f);
   assert.match(read('app/README.md'), /## v202/);
+});
+
+// ── 🔧 v202 검사 뒤 손봄 ─────────────────────────────────────────────
+test('🔧 🧾 심사한 수도 multiJudge 개까지 · 여러 코인 결재로 더 심사했으면 ⭐ 추가 심사 안 함', async () => {
+  const HOLD = { decision: 'HOLD', confidence: 40, summary: '관망' };
+  const llm = fakeLLM({ ZEN: [ZEN('BUY'), ZEN('BUY'), ZEN('BUY')], BLITZ: [PLAN, PLAN, PLAN], GUARD: [GUARD, GUARD, GUARD], ACE: [ACE(), HOLD, ACE()] });
+  const o = io();
+  const r = await runResearch(llm, mctx({ multiWhy: () => '', extraOk: () => true, extraWhy: () => '', strongOn: true }, { maxReview: 1, multiJudge: 2 }), o);
+  assert.equal(r.market, 'KRW-AAA'); assert.equal(r.decision, 'BUY');
+  assert.equal(llm.calls.filter(c => c === 'ACE').length, 2, '1등 + 1개만 (2번째가 관망이어도 3번째는 안 봄 · ⭐ 추가 심사도 안 함)');
+  assert.equal(r.extras.length, 0);
+  assert.match(r.notes['KRW-BBB'], /^🧾 2번째 결재/);
+  assert.doesNotMatch(r.notes['KRW-CCC'], /결재|⭐ 추가 심사:/);
+  // multiJudge 3 이면 3번째도 (심사 3개까지)
+  const l2 = fakeLLM({ ZEN: [ZEN('BUY'), ZEN('BUY'), ZEN('BUY')], BLITZ: [PLAN, PLAN, PLAN], GUARD: [GUARD, GUARD, GUARD], ACE: [ACE(), HOLD, ACE()] });
+  const r2 = await runResearch(l2, mctx({ multiWhy: () => '' }, { maxReview: 1, multiJudge: 3 }), io());
+  assert.equal(l2.calls.filter(c => c === 'ACE').length, 3); assert.deepEqual(r2.extras.map(x => x.market), ['KRW-CCC']);
+});
+
+test('🔧 😴 빗썸 응답 이상·틱 사이 60초↑면 안 팖 · 안 팔리면 🔁 무조건 다시 팔기 대신 30초 뒤 여전히 제자리일 때만', async () => {
+  mem.clear();
+  const { Engine } = await import('../../app/js/engine.js');
+  const e = new Engine(new Proxy({}, { get: () => () => {} })), closed = [];
+  Object.assign(e.cfg, { mode: 'dry', style: 'scalp', feePct: 0.04, slippagePct: 0.05, staleExit: 'on', staleMin: 45 });
+  let fail = true;
+  e.close = async (pos, why, px) => { closed.push([why, px]); if (fail) { pos.sellAgain = { why, at: Date.now() }; return; } e.st.positions = e.st.positions.filter(x => x !== pos); };
+  const p = POS(); e.st.positions = [p];
+  const run = async (a, b, px = 1001, gap = 0) => { let out = false; for (let m = a; m <= b; m++) out = await e.staleExit(p, px, T0 + m * 60e3, gap); return out; };
+  // 점검 중: 45분 제자리여도 안 팖 (기준도 새로)
+  e.down = { since: T0, why: '점검' }; assert.equal(await run(0, 50), false); assert.equal(p.stl, undefined); e.down = null;
+  // 화면이 꺼졌다 켜진 첫 틱 (gapMs 40분) → 안 팖
+  assert.equal(await run(0, 44), false);
+  assert.equal(await e.staleExit(p, 1001, T0 + 45 * 60e3, 40 * 60e3), false); assert.equal(closed.length, 0);
+  // 다시 45분 → 팔기 시도 · 안 팔림 → 🔁 sellAgain 지움
+  assert.equal(await run(46, 90), false); assert.equal(closed.length, 0, '기준은 46분부터');
+  assert.equal(await run(91, 91), false); assert.equal(closed.length, 1); assert.equal(p.sellAgain, undefined);
+  assert.equal(await e.staleExit(p, 1001, T0 + 91 * 60e3 + 10e3), false); assert.equal(closed.length, 1, '30초 안엔 다시 안 팖');
+  assert.equal(await e.staleExit(p, 1010, T0 + 91 * 60e3 + 35e3), false); assert.equal(closed.length, 1, '범위 밖으로 나가면 안 팖 (다시 셈)');
+  fail = false; assert.equal(await run(92, 136, 1010), false); assert.equal(await run(137, 137, 1010), true); assert.equal(closed.length, 2); assert.equal(ST.staleLog().length, 1);
+});
+
+test('🔧 📐 매도호가로 늦음 확인 · 📊 차트 방향 모르면 안 삼 · 이 길 보유 2개·하루 8번 · 1시간 한도는 매수 줄 따로 · 📉 신호 30분 한 번', async () => {
+  mem.clear();
+  const now = Date.now(), { e } = await clEngine(now);
+  const hits = []; e.fnLaneHit = (l, k, w) => hits.push([l, k, w]);
+  const c = (m = 'KRW-AAA', px = 1000) => ({ m, s: SUX(), at: now, px });
+  e.sp = 0.1; assert.equal(await e.clTry(c('KRW-AAA', 996), e.ph(), now), null); assert.equal(e.clL.at(-1).why, '본 가격에서 벌써 움직임', '매도호가 1001 vs 996 → 0.5%');
+  e.noBars = true; assert.equal(await e.clTry(c('KRW-BBB'), e.ph(), now), null); assert.equal(e.clL.at(-1).why, '📊 차트 방향 모름'); e.noBars = false;
+  assert.equal(await e.clMtf('KRW-CCC', now), 3);
+  assert.deepEqual(hits.filter(h => h[1] === 'sig').length, 2);
+  assert.equal(await e.clTry(c('KRW-AAA', 996), e.ph(), now + 1000), null); assert.equal(hits.filter(h => h[1] === 'sig').length, 2, '같은 자리 30분 안 → 신호 다시 안 셈');
+  assert.ok(hits.some(h => h[1] === null && h[2] === '📊 차트 방향 모름'));
+  // 이 길 보유 2개 · 하루 8번
+  e.st.positions = [{ market: 'KRW-X', via: 'codeLane' }, { market: 'KRW-Y', via: 'codeLane' }];
+  assert.match(e.clNo('KRW-Z', now), /코드 매수 보유는 2개까지/);
+  e.st.positions = []; e.st.day.code = 8; assert.match(e.clNo('KRW-Z', now), /오늘 코드 매수 8번/); e.st.day.code = 0;
+  // 1시간 6번: 거른 줄 300건에 밀려나도 매수 줄은 따로
+  for (let i = 0; i < 6; i++) e.clNote({ at: now - i * 60e3, m: `KRW-B${i}`, buy: 1 });
+  for (let i = 0; i < 400; i++) e.clNote({ at: now, m: 'KRW-R', why: 'x' });
+  assert.equal(e.clL.filter(x => x.buy).length, 0, '거른 줄에 밀려남');
+  assert.match(e.clNo('KRW-Z', now), /1시간 6번/);
+  assert.match(read('app/js/engine-fast.js'), /this\.fnLaneHit\?\.\('fast', 'sig'\)/);
+  const s = { days: {} }; F.fnLane(s, 'code', null, '이유만', T0); assert.deepEqual(F.fnSum(s, T0).ln.code, { sig: 0, pass: 0, buy: 0, w: { 이유만: 1 } });
 });

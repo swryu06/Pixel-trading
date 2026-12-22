@@ -10,7 +10,7 @@ import { roundTripPct } from './risk.js';
 import { normCandles } from './ta.js';
 import { kstTo } from './entry.js';
 
-export const STL = Object.freeze({ min0: 45, minLo: 30, minHi: 60, step: 5, band: 0.3, nearT: 0.7, look: 30, nTune: 20, tuneK: 0.05, keep: 200, scoreEveryMs: 5 * 60e3, perScore: 3, key: 'staleLog', tuneKey: 'staleTune' });
+export const STL = Object.freeze({ min0: 45, minLo: 30, minHi: 60, step: 5, band: 0.3, nearT: 0.7, look: 30, nTune: 20, tuneK: 0.05, keep: 200, scoreEveryMs: 5 * 60e3, perScore: 3, gapMs: 60e3, retryMs: 30e3, key: 'staleLog', tuneKey: 'staleTune' });
 export const STALE_MODES = ['on', 'off'];
 export const staleOn = cfg => !!cfg && cfg.staleExit !== 'off';
 const fin = Number.isFinite;
@@ -37,10 +37,12 @@ export function staleSkip(pos, px, cfg = {}) {
   return '';
 }
 // 기준가(st.a)에서 ±폭 밖으로 나가면 기준을 새로 잡음 · 안에서 N분 지나면 true
+//  🔧 v202 검사: 마지막으로 본 시각(l)에서 60초 넘게 비면 (화면 꺼짐·앱 다시 켬·점검) 그 사이를 못 봤으니 기준을 새로 잡음
 export function staleStep(pos, px, now = Date.now(), band = STL.band, min = STL.min0) {
   if (!(px > 0)) return false;
   const s = pos.stl;
-  if (!s || !(s.a > 0) || !fin(s.t) || s.t > now || Math.abs(px / s.a - 1) * 100 > band) { pos.stl = { a: px, t: now }; return false; }
+  if (!s || !(s.a > 0) || !fin(s.t) || s.t > now || !fin(s.l) || now - s.l > STL.gapMs || s.l > now || Math.abs(px / s.a - 1) * 100 > band) { pos.stl = { a: px, t: now, l: now }; return false; }
+  s.l = now;
   return now - s.t >= min * 60e3;
 }
 // '계속 들고 있었다면' (비용 뺀 %) · bars: 판 뒤 1분봉
@@ -78,17 +80,24 @@ export function staleText(cfg = {}, log = staleLog(), now = Date.now(), t = tune
 
 export const methods = {
   // 5초 점검에서 (팔 이유가 없을 때만): 제자리면 시장가로 팖 → true
-  async staleExit(pos, px, now = Date.now()) {
+  //  🔧 v202 검사: 빗썸 응답 이상·점검(this.down) 이거나 틱 사이가 60초 넘게 비면 안 팖 (기준을 새로 잡음 · 꼭 팔아야 하는 매도가 아님)
+  async staleExit(pos, px, now = Date.now(), gapMs = 0) {
     try {
       if (!staleOn(this.cfg) || this.closing?.has(pos.id) || this.sellBusy?.has(pos.id)) return false;
-      if (staleSkip(pos, px, this.cfg)) { if (pos.stl) delete pos.stl; return false; }
+      if (this.down || gapMs > STL.gapMs || staleSkip(pos, px, this.cfg)) { if (pos.stl) delete pos.stl; delete pos.stlNext; return false; }
       const band = staleBand(this.cfg), min = staleMinOf(this.cfg);
-      if (!staleStep(pos, px, now, band, min)) return false;
+      if (!staleStep(pos, px, now, band, min)) { if (pos.stl?.t === now) delete pos.stlNext; return false; }
+      if (pos.stlNext > now) return false; // 방금 정리가 안 팔림 → 30초 뒤 (그때도 범위 안이면) 다시
       const name = pos.name || pos.market;
-      this.ui.say('WATCH', `😴 ${name}: ${min}분 동안 ±${band}% 안에서 안 움직여 제자리 정리합니다 (시장가 · 자리·현금 비움).`);
+      if (!pos.stlNext) this.ui.say('WATCH', `😴 ${name}: ${min}분 동안 ±${band}% 안에서 안 움직여 제자리 정리합니다 (시장가 · 자리·현금 비움).`);
       const e = { at: now, m: pos.market, name, entry: pos.entry, px, stop: pos.stop, target: pos.target, min, band, pct: r2((px / pos.entry - 1) * 100 - (() => { try { return roundTripPct(this.cfg); } catch { return 0; } })()), via: pos.via || 'meet' };
+      const again = !!pos.stlNext; pos.stlNext = now + STL.retryMs; // 예외가 나도 30초 뒤에만 다시
+      if (again) this.log?.(`😴 ${name}: 아직 제자리라 정리를 다시 시도해요.`, 'WATCH');
       await this.close(pos, 'stale', px);
-      if (this.st.positions.includes(pos)) return false; // 안 팔렸으면 (다음 점검에 다시)
+      if (this.st.positions.includes(pos)) { // 안 팔렸으면: 🔁 10초 뒤 무조건 다시 팔기 대신, 다음 점검에서 여전히 제자리일 때만 다시 (30초 간격)
+        if (pos.sellAgain?.why === 'stale') { delete pos.sellAgain; this.save?.(); }
+        return false;
+      }
       const log = staleLog(); log.push(e); S.save(STL.key, log.slice(-STL.keep));
       return true;
     } catch { return false; }

@@ -1209,12 +1209,13 @@ export async function runResearch(llm, ctx, io) {
     if (inspStop(r, ctx)) { cands.slice(i + 1).forEach(x => { notes[x.market] = '심사 안 함: 앞 순위를 🔍 감사관 다인이 거름'; }); break; }
   }
   // 🧾 v202 회의 한 번에 여러 코인 결재 (multibuy.js · ⚙ multiJudge): 1등이 통과해도 다음 후보를 같은 관문 그대로 차례로 심사 (지름길 없음)
+  let mjRan = false, mjNul = 0; // 🔧 v202 검사: 여러 코인 결재로 한 개라도 더 심사했으면 ⭐ 추가 심사는 안 함 (심사 수가 multiJudge 를 안 넘게)
   { const w0 = results.find(r => passes(r, ctx)), mx = mjMax(ctx.cfg);
     if (w0 && mx > 1 && ctx.multiWhy) {
       const pool = od ? cands : over, wi = pool.findIndex(c => c.market === w0.market);
       for (const c of wi < 0 ? [] : pool.slice(wi + 1)) {
         const wins = results.filter(r => passes(r, ctx));
-        if (wins.length >= mx) break;
+        if (wins.length >= mx || results.filter(Boolean).length + mjNul >= mx) break; // 🔧 v202 검사: 통과 수뿐 아니라 심사한 수도 회의당 multiJudge 개까지 (AI 비용)
         if (results.some(r => r?.market === c.market) || odSkip.includes(c.market) || pskip.some(x => x.market === c.market)) continue;
         if (!od && !inMeet(c)) continue; // 🎲 기준 아래 후보는 여기서 안 봄 (1순위 길에서만)
         const ri = results.length, el = Date.now() - t0;
@@ -1224,8 +1225,9 @@ export async function runResearch(llm, ctx, io) {
         { const nb = noBuy(c); if (nb) { skipIt(c, nb, true); continue; } }
         io.say('ZEN', `🧾 ${wins.length + 1}/${mx}번째 후보 결재: ${c.name} (점수 ${c.total}) · 앞 후보가 통과해도 같은 관문으로 심사해요.`);
         const ei = evIn(c) && !(gOpen && inGrayB(c));
+        mjRan = true;
         const r = await judge(c);
-        if (!r) continue;
+        if (!r) { mjNul++; continue; }
         r.mj = 1; r.wait = null; // 여러 코인 결재는 대기 작전 안 세움
         if (od) { r.od = 1; r.og = c.og ? 1 : 0; c.dj = 1; if (r.debate?.length) rememberDebate(ctx.odMemo, c.market, r.pick?.ticker?.price, vKo(r), passes(r, ctx)); }
         if (c.cbA && !ei) r.cbIn = 1;
@@ -1241,7 +1243,7 @@ export async function runResearch(llm, ctx, io) {
   //  ⭐ 가산점이 꺼져 있으면(ctx.strongOn === false) 심사도 안 함 (AI 0원) → 카드에 이유만
   const extras = [];
   for (const r of results) if (r?.mj && r !== win && passes(r, ctx)) extras.push({ ...r, extra: true }); // 🧾 v202 여러 코인 결재로 통과한 후보 (평소 크기 · ⭐ 추가 심사는 이미 찼으니 안 함)
-  if (win && ctx.extraOk) {
+  if (win && ctx.extraOk && !mjRan) {
     const bar = extraBar(need, v.regime);
     for (const c of board.filter(b => !b.ai0 && b.total >= need && !evHold(b) && suF(b) && !results.some(r => r.market === b.market))) { // 🎯 관문이 보류한 후보는 ⭐ 추가 심사도 안 함
       if (extras.length >= EXTRA.max || sT(c) < bar) break; // 🔧 v195 검사: ⭐ 추가 심사도 예전 합계로

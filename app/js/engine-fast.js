@@ -86,6 +86,7 @@ export const methods = {
     try { const ts = await this.api.ticks(c.m, TAPE.count); buy = tapeOf(ts, null, now).buyPct1 ?? null; last = lastTrade(ts); } catch { buy = null; } // 못 받으면 모름(null)으로 기록하고 이 조건은 건너뜀
     if (buy != null && buy < FAST.buyPct) return null;
     const e = logFast({ at: now, m: c.m, px: +px, hi: c.hi, valX: c.valX, buy, sp: +sp.toFixed(3), stopPct: plan.stopPct, targetPct: plan.targetPct, btc });
+    try { this.fnLaneHit?.('fast', 'sig'); } catch { /* 📉 v202 깔때기: ⚡ 신호 수 (기록만) */ }
     const name = this.names?.[c.m] || c.m.slice(4), gate = fastGate(this.cfg, now);
     this.log(`⚡ ${name} 박스 돌파 +${c.up}% · 거래대금 ${c.valX}배${buy != null ? ` · 매수 ${buy}%` : ''} → 그림자 기록 (65분 뒤 채점)${gate.on ? '' : ` · ${gate.s === 'cand' ? '확인 중' : '그림자만'}`}`);
     if (!gate.on) return { ghost: e };

@@ -1,7 +1,8 @@
 // 📐 v202 코드 전용 매수 차선: 📐 차트 자리 성적을 믿을 수 있고(신뢰 관문) 비용 뺀 기대가 크게 좋으면 AI 회의 없이 작게 바로 삼 (⚙ codeLane)
 //  조건 (모두 · 하나라도 아니면 안 삼)
 //   · 📐 자리 성적 믿음(trusted) · 비용 뺀 기대 ≥ max(💪 매수 강도 기대 문턱(완화 없이) × 2, +0.1%) · 🧨 진짜 하락·🛑 손절 너무 멂 없음
-//   · 🎚 확신도 코드 칸(📐 기대·승률·세기 · 차트 방향)만으로 3칸↑ · 문턱(💪 매수 강도 · 완화 없이) 이상
+//   · 🎚 확신도 코드 칸(📐 기대·승률·세기 · 📊 차트 방향 — 15분·1시간봉을 받아 셈 · 모르면 안 삼)만으로 문턱(💪 매수 강도 · 완화 없이) 이상
+//   · 지금 매도호가가 자리를 본 가격 ±0.3% 안 (늦었으면 안 삼) · 이 길 보유 2개까지 · 하루 8번
 //   · 큰 악재 뉴스 없음 (기찬 정리 · 📰 뉴스 신호 악재 16시간) · 호가 차이 ≤ 박스 돌파 문턱 · 📏 호가÷손절 막기
 //   · 막힘 전부 그대로: 새 매수 멈춤·서킷 브레이커·쉬는 시간·하루 한도(횟수·손실·동시 보유)·🛡 보호 장치·업비트 공지·🔁 판 지 60분·회의·결재·다른 매수 중
 //   · 1시간 6번 · 같은 코인 60분 · 🧭 이 매수 유형 성적 나쁘면 자동 쉼 (codeLane)
@@ -15,11 +16,12 @@ import { spreadMaxOf } from './upgate.js';
 import { sprGate, SPR, beTuneFor, bePlusPos } from './entry.js';
 import { isScalp } from './sim.js';
 import { isStable } from './market.js';
+import { cfOf } from './chartfeat.js'; // 📊 차트 방향 (15분·1시간·4시간) · 🔧 v202 검사: 확신도 칸에 실제로 넣음
 import { uid, styleFields } from './engine-rules.js';
 import * as J from './journal.js';
 import * as S from './store.js';
 
-export const CL = Object.freeze({ evK: 2, evMin: 0.1, perHour: 6, coinMin: 60, size0: 0.5, warmN: 20, scanMs: 90e3, scanN: 6, freshMs: 120e3, pxDrift: 0.3, badH: 16, key: 'clLog', keep: 300 });
+export const CL = Object.freeze({ evK: 2, evMin: 0.1, perHour: 6, coinMin: 60, size0: 0.5, warmN: 20, scanMs: 90e3, scanN: 6, freshMs: 120e3, pxDrift: 0.3, badH: 16, key: 'clLog', keep: 300, buyKey: 'clBuys', buyKeep: 60, maxOpen: 2, maxDay: 8, cfMs: 5 * 60e3, sigMs: 30 * 60e3, saveMs: 60e3 });
 export const CL_MODES = ['on', 'off'];
 export const clOn = cfg => !!cfg && cfg.codeLane !== 'off' && suOn(cfg);
 const fin = Number.isFinite;
@@ -33,7 +35,7 @@ export function clKnobs(cfg = {}) {
   return { floor, need: r3(Math.max(CL.evK * floor, CL.evMin)), conf };
 }
 // 자리 하나 판정 (돈 안 씀 · 순수 함수) → { ok, why, cf }
-export function clCheck(s, { need, conf, cap, mtf = null, spread = null, spMax = null, bad = '' } = {}) {
+export function clCheck(s, { need, conf, cap, mtf = null, needMtf = false, noCf = false, spread = null, spMax = null, bad = '' } = {}) {
   if (!s?.id) return { ok: false, why: '📐 자리 없음' };
   if (s.trusted !== true) return { ok: false, why: '📐 성적 아직 못 믿음' };
   if (!fin(s.ev) || s.ev < need - 1e-9) return { ok: false, why: `기대 ${fin(s.ev) ? pc(s.ev) : '없음'} < ${pc(need)}` };
@@ -41,9 +43,13 @@ export function clCheck(s, { need, conf, cap, mtf = null, spread = null, spMax =
   if (s.far?.length) return { ok: false, why: '🛑 손절이 너무 멂' };
   if (!(s.stopPct > 0) || !(s.targetPct > 0)) return { ok: false, why: '계획 없음' };
   if (fin(cap) && s.stopPct > cap + 1e-9) return { ok: false, why: `🛑 손절 −${s.stopPct}% > 한도 ${cap}%` };
-  const cf = confOf({ su: s, mtf });
-  if (!cgReady(cf)) return { ok: false, why: '🎚 확신도 칸 모자람', cf };
-  if (cf.v < conf) return { ok: false, why: `🎚 확신도 ${cf.v} < ${conf}`, cf };
+  let cf = null;
+  if (!noCf) { // noCf: 봉 받기 전 먼저 거르기 (확신도는 📊 차트 방향을 받은 뒤)
+    if (needMtf && !fin(mtf)) return { ok: false, why: '📊 차트 방향 모름' };
+    cf = confOf({ su: s, mtf });
+    if (!cgReady(cf)) return { ok: false, why: '🎚 확신도 칸 모자람', cf };
+    if (cf.v < conf) return { ok: false, why: `🎚 확신도 ${cf.v} < ${conf}`, cf };
+  }
   if (bad) return { ok: false, why: `🚫 ${bad}`, cf };
   if (spread != null || spMax != null) { if (!fin(spread)) return { ok: false, why: '호가 모름', cf }; if (fin(spMax) && spread > spMax) return { ok: false, why: `호가 차이 ${spread.toFixed(2)}% > ${spMax}%`, cf }; }
   return { ok: true, why: '', cf };
@@ -53,7 +59,8 @@ export function clSizeK(trades = [], mode = 'dry') {
   const xs = (trades || []).filter(t => t?.via === 'codeLane' && !t.gone && (t.mode || 'dry') === (mode === 'live' ? 'live' : 'dry') && fin(t.pct));
   return xs.length >= CL.warmN && xs.reduce((s, t) => s + t.pct, 0) >= 0 ? 1 : CL.size0;
 }
-// 1시간 6번 · 같은 코인 60분
+// 1시간 6번 · 같은 코인 60분 (🔧 v202 검사: 매수 줄은 따로 보관 clBuys · 거른 줄에 밀려나지 않게)
+export const clBuys = () => { try { const l = S.load(CL.buyKey, []); return Array.isArray(l) ? l : []; } catch { return []; } };
 export function clRate(log = [], m = '', now = Date.now()) {
   const buys = log.filter(e => e.buy);
   if (buys.filter(e => now - e.at < 3600e3).length >= CL.perHour) return `1시간 ${CL.perHour}번 다 씀`;
@@ -126,10 +133,36 @@ export const methods = {
     if (this.apM?.m === m && now - this.apM.at < 180e3) return '회의가 방금 이 코인을 사기 시작함';
     if (rdBlocked(m, now)) return '🧨 진짜 하락 30분';
     if (this.fastRe?.(m)) return '🔁 판 지 60분 안';
-    const r = clRate(clLog(), m, now); if (r) return r;
+    const r = clRate(clBuys(), m, now); if (r) return r;
+    if (this.st.positions.filter(p => p.via === 'codeLane').length >= CL.maxOpen) return `코드 매수 보유는 ${CL.maxOpen}개까지`; // 🔧 v202 검사: 회의 매수 자리를 다 차지하지 않게 (⚡ 빠른 돌파처럼)
+    if ((this.st.day.code || 0) >= CL.maxDay) return `오늘 코드 매수 ${CL.maxDay}번을 다 씀`;
     return this.block(ph, m) || '';
   },
-  clNote(e) { try { const l = clLog(); l.push(e); S.save(CL.key, l.slice(-CL.keep)); } catch { /* 기록만 */ } },
+  // 🔧 v202 검사: 거른 줄은 메모리에 쌓고 60초에 한 번만 저장 (매수 줄은 바로 · 따로 clBuys 에도)
+  clNote(e) {
+    try {
+      const l = (this.clL ||= clLog()); l.push(e); if (l.length > CL.keep) l.splice(0, l.length - CL.keep);
+      if (e.buy) { const b = clBuys(); b.push(e); S.save(CL.buyKey, b.slice(-CL.buyKeep)); }
+      const now = Date.now(); if (e.buy || now - (this.clSaved || 0) >= CL.saveMs) { this.clSaved = now; S.save(CL.key, l); }
+    } catch { /* 기록만 */ }
+  },
+  // 같은 코인·같은 자리는 30분에 신호 한 번으로 셈 (📉 깔때기 · 큐에 다시 들어와도 안 부풀림)
+  clSigNew(m, id, now = Date.now()) {
+    const seen = (this.clSeen ||= {}), k = `${m}|${id}`;
+    for (const x of Object.keys(seen)) if (now - seen[x] > CL.sigMs) delete seen[x];
+    if (seen[k] && now - seen[k] <= CL.sigMs) return false;
+    seen[k] = now; return true;
+  },
+  // 📊 차트 방향 (15분·1시간봉 · 코인마다 5분 저장 · 못 받으면 null)
+  async clMtf(m, now = Date.now()) {
+    const c = (this.clCf ||= {});
+    if (c[m] && now - c[m].at <= CL.cfMs) return c[m].mtf;
+    let mtf = null;
+    try { const [c15, c60] = await Promise.all([this.api.candles(m, 15, 200), this.api.candles(m, 60, 200)]); const f = cfOf(normCandles(c15 || []), normCandles(c60 || []), now); mtf = fin(f?.mtf) ? f.mtf : null; } catch { mtf = null; }
+    for (const k of Object.keys(c)) if (now - c[k].at > CL.cfMs) delete c[k];
+    c[m] = { at: now, mtf };
+    return mtf;
+  },
   // 틱마다 (⚡스캘핑): 훑기 → 신선한 자리 하나씩 점검 → 되면 삼
   async clTick(ph = this.ph(), now = Date.now()) {
     if (!clOn(this.cfg) || !isScalp(this.cfg) || this.cfg.mode === 'hand' || this.clRun) return null;
@@ -144,26 +177,32 @@ export const methods = {
   },
   async clTry(c, ph = this.ph(), now = Date.now()) {
     const m = c.m, s = c.s, name = this.names?.[m] || m.slice(4), k = clKnobs(this.cfg);
-    const note = (why, extra = {}) => { this.clNote({ at: now, m, id: s.id, ev: s.ev, why, ...extra }); try { this.fnLaneHit?.('code', 'sig', why); } catch { /* 기록만 */ } return null; };
-    const pre = clCheck(s, { need: k.need, conf: k.conf, cap: capOf(this.cfg) });
+    const sig = this.clSigNew(m, s.id, now); // 📉 깔때기: 새 신호만 셈 (통과한 것도 신호에 들어감)
+    if (sig) { try { this.fnLaneHit?.('code', 'sig'); } catch { /* 기록만 */ } }
+    const note = (why, extra = {}) => { this.clNote({ at: now, m, id: s.id, ev: s.ev, why, ...extra }); if (sig) { try { this.fnLaneHit?.('code', null, why); } catch { /* 기록만 */ } } return null; };
+    const pre = clCheck(s, { need: k.need, conf: k.conf, cap: capOf(this.cfg), noCf: true });
     if (!pre.ok) return note(pre.why);
     const no = this.clNo(m, now, ph); if (no) return note(no);
-    // 지금 가격이 자리를 본 가격 ±0.3% 안 (늦었으면 안 삼)
-    const px0 = this.fastPx?.(m, now) || this.prices?.[m] || null;
+    // 지금 가격이 자리를 본 가격 ±0.3% 안 (늦었으면 안 삼) · 먼저 새 시세(30초 안)로 · 아래에서 실제로 살 매도호가로 다시
+    const px0 = this.fastPx?.(m, now) || null;
     if (fin(px0) && fin(c.px) && c.px > 0 && Math.abs(px0 / c.px - 1) * 100 > CL.pxDrift) return note('본 가격에서 벌써 움직임');
     let bad = clBad(m, name, S.load('newsCache', null), S.load('newsLog', null) || [], now);
     if (!bad) { const ws = await this.api.warnings?.().catch(() => null); if ((ws || []).some(w => w?.market === m)) bad = '빗썸 유의 종목'; }
     const rt = roundTripPct(this.cfg);
     const ob = await this.api.orderbook([m]).catch(() => null), u = ob?.[0]?.orderbook_units?.[0];
-    const sp = bookImbalance(ob?.[0])?.spreadPct;
-    const chk = clCheck(s, { need: k.need, conf: k.conf, cap: capOf(this.cfg), spread: fin(sp) ? sp : null, spMax: spreadMaxOf(undefined, rt, 'breakout').max, bad });
+    const sp = bookImbalance(ob?.[0])?.spreadPct, ask = +u?.ask_price;
+    const ck = o => clCheck(s, { need: k.need, conf: k.conf, cap: capOf(this.cfg), spread: fin(sp) ? sp : null, spMax: spreadMaxOf(undefined, rt, 'breakout').max, bad, ...o });
+    { const c0 = ck({ noCf: true }); if (!c0.ok) return note(c0.why); } // 악재·호가 먼저 (봉 요청 전)
+    if (!(ask > 0) || !(c.px > 0)) return note('호가 모름');
+    if (Math.abs(ask / c.px - 1) * 100 > CL.pxDrift) return note('본 가격에서 벌써 움직임'); // 🔧 v202 검사: 실제 매수 가격(매도호가)으로
+    const chk = ck({ mtf: await this.clMtf(m, now), needMtf: true });
     if (!chk.ok) return note(chk.why);
     const g = sprGate(this.cfg, now), rr = sp / s.stopPct;
     if (g.on && rr > SPR.min && rr > g.cut) return note('📏 호가÷손절');
-    const off = J.entryOff(this.cfg, 'codeLane', now, () => ({ market: m, price: +u?.ask_price || c.px, stopPct: s.stopPct, targetPct: s.targetPct, mode: this.cfg.mode }));
+    const off = J.entryOff(this.cfg, 'codeLane', now, () => ({ market: m, price: ask, stopPct: s.stopPct, targetPct: s.targetPct, mode: this.cfg.mode }));
     if (off) { if (now - (this.clOffSaid || 0) > 3600e3) { this.clOffSaid = now; this.ui.say('SIM', `📐 코드 매수: ${name} 조건은 맞지만 이 매수 유형이 ${off.why}라 쉬는 중이에요.`); } return note('🧭 유형 쉼'); }
     try { this.fnLaneHit?.('code', 'pass'); } catch { /* 기록만 */ }
-    return this.clBuy({ m, s, name, px: +u?.ask_price > 0 ? +u.ask_price : c.px, sp, cf: chk.cf, k }, now);
+    return this.clBuy({ m, s, name, px: ask, sp, cf: chk.cf, k }, now);
   },
   // ⚡ 매수 잠금(buyLock)으로 감쌈: 도는 동안 회의·빠른 돌파·선발대가 새로 안 삼 (보유 수·하루 횟수를 같이 넘지 않게)
   async clBuy(o, now = Date.now()) {
@@ -178,10 +217,11 @@ export const methods = {
       const base = this.st.day.startEquity || this.equity();
       const lossLeft = base * this.cfg.dailyLossPct / 100 + this.st.day.realized + this.unrealized();
       const sz0 = sizePlan({ price: px, plan: { stop_price: px * (1 - s.stopPct / 100), target_price: px * (1 + s.targetPct / 100), size_pct: 100 }, atrPct: 0.4, cfg: this.cfg, equity: Math.min(this.equity(), this.cfg.capitalKRW * 2), cash, guardMult: 1, dayLossLeftKRW: lossLeft, scalp: true });
-      if (sz0.reject) { this.clNote({ at: now, m, id: s.id, ev: s.ev, why: '💰 크기·현금' }); return null; }
+      const miss = why => { this.clNote({ at: now, m, id: s.id, ev: s.ev, why }); try { this.fnLaneHit?.('code', null, why); } catch { /* 기록만 */ } return null; }; // 📉 깔때기에도
+      if (sz0.reject) return miss('💰 크기·현금');
       const sk = clSizeK(J.trades(), this.cfg.mode), krw = Math.floor(sz0.krw * sk);
-      if (krw < 5000) { this.clNote({ at: now, m, id: s.id, ev: s.ev, why: '💰 최소 주문 미만' }); return null; }
-      if (sz0.stopPct > capOf(this.cfg) + 1e-9) { this.clNote({ at: now, m, id: s.id, ev: s.ev, why: '🛑 손절 한도' }); return null; }
+      if (krw < 5000) return miss('💰 최소 주문 미만');
+      if (sz0.stopPct > capOf(this.cfg) + 1e-9) return miss('🛑 손절 한도');
       if (this.st.positions.some(p => p.market === m) || this.st.pending || this.buyN > 1 || this.fastIn || this.busy) return null;
       this.st.day.trades += 1; this.st.day.code = (this.st.day.code || 0) + 1;
       if (this.autoOn) this.st.auto.bought += 1;
