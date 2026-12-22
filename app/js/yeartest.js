@@ -8,16 +8,18 @@
 //     1년 차트엔 우리 실제 매수가 없으니 대신 '우리 매수와 비슷한 모양의 순간'(대용 매수)을 씀 — 정직하게:
 //       · 실제 거래 10건 이상이 1년 차트 안에 있으면: 그 매수 순간의 특징 평균(중심)에서 가까운 순간들 (실제 매수 60%가 들어가는 거리 안)
 //       · 모자라면: 1시간 오름 + EMA20 위 + 거래대금 평소 이상인 순간 (회의가 고르는 '오르는 중인 코인'을 흉내 낸 것)
+//         (EMA20 아래·1시간 하락·거래대금 적음 규칙은 그 칸만 안 거른 대용 매수로 · YR_FREE)
 //       · AI가 실제로 골랐을 순간은 아님 · 체결·호가(호가 차이·시장가 매수 비율)는 과거 기록이 없어 그 규칙은 1년 시험 못 함
 //     조건: 막은 수익 합계 < 막은 손실 합계 · 거래당 나아짐 > 0 (비용 뺌) · 1년을 앞·뒤 절반으로 나눠도 둘 다 나아짐
+//           · 막기 규칙은 막힌 순간 < 남긴 순간 (Welch t ≥ 2 · 앞·뒤 절반 모두)
 //     1년 차트가 아직 없으면 예전대로(최근 거래 시험만) + '1년 시험 대기' · 켠 규칙이 나중에 1년 시험에 떨어지면 내림(→ 📕)
 //  ③ 🔭 미래 엿보기 검사 (Freqtrade lookahead-analysis 생각): 같은 계산을 전체 봉과 '그 순간까지 자른 봉'으로 두 번 → 그 순간 특징·신호가
-//     하나라도 다르면 미래 봉을 쓴 것. 시험(unit)과 앱(하루 한 번 몇 군데)에서 · 실패하면 1년 줄·1년 시험을 끄고 ⚠
+//     하나라도 다르면 미래 봉을 쓴 것. 시험(unit)과 앱(하루 한 번 BTC 몇 군데 + BTC 붙인 코인 하나)에서 · 실패하면 1년 줄·1년 시험을 끄고 ⚠
 //     매수는 늘 신호 봉이 끝난 '다음 봉 시가' · 만들어지는 중인 봉은 저장도 안 함
 import { load, save, roWatch } from './store.js';
 import { exitWalk } from './analog.js';
 import { SCALP, scalpPlan } from './sim.js';
-import { RULES, AUT, YR_NA } from './autopsy.js';
+import { RULES, AUT, YR_NA, HONEST, welch } from './autopsy.js';
 import { trades as jTrades } from './journal.js';
 import { ChartCache, burst, CC, sliceS } from './chartcache.js';
 import { openedOf } from './backtest.js';
@@ -36,12 +38,12 @@ export function btcOf(B) {
   if (!B?.n) return null;
   const map = new Map(), r1 = new Float64Array(B.n).fill(NaN), r4 = new Float64Array(B.n).fill(NaN);
   for (let i = 0; i < B.n; i++) { map.set(B.t[i], i); if (i >= 1) r1[i] = (B.c[i] / B.c[i - 1] - 1) * 100; if (i >= 4) r4[i] = (B.c[i] / B.c[i - 4] - 1) * 100; }
-  return { map, r1, r4 };
+  return { map, r1, r4, last: B.t[B.n - 1] };
 }
 const btcAt = (btc, min, k = 'r4') => { const i = btc?.map.get(min); return i == null ? NaN : btc[k][i]; };
-// 돌려줌: { D, f: Float64Array(n×D, 앞 warm 개는 NaN), atr(%), ema, rsi, vol }
+// 돌려줌: { D, f: Float64Array(n×D, 앞 warm 개는 NaN), atr(%), ema, rsi, nb(1 = 그 시각 BTC 값 없음 → f[7]=0) }
 export function featAll(S, btc = null) {
-  const { n, t, h, l, c, v } = S, D = YR.D, f = new Float64Array(n * D).fill(NaN), atr = new Float64Array(n).fill(NaN), ema = new Float64Array(n), rsi = new Float64Array(n).fill(NaN);
+  const { n, t, h, l, c, v } = S, D = YR.D, f = new Float64Array(n * D).fill(NaN), nb = new Uint8Array(n), atr = new Float64Array(n).fill(NaN), ema = new Float64Array(n), rsi = new Float64Array(n).fill(NaN);
   const lr = new Float64Array(n), N = YR.volN, a = 2 / 21;
   let e = c[0], s1 = 0, s2 = 0;
   ema[0] = e;
@@ -64,17 +66,17 @@ export function featAll(S, btc = null) {
     f[j + 4] = hi > lo ? ((c[i] - lo) / (hi - lo) - 0.5) * 2 : 0;
     f[j + 5] = clip((c[i] / e - 1) * 100 / vol, -4, 4);
     f[j + 6] = clip(Math.log(Math.max(v8, 0.01) / vol), -2, 2);
-    f[j + 7] = fin(bt) ? clip(bt / 0.5, -4, 4) : 0;
+    f[j + 7] = fin(bt) ? clip(bt / 0.5, -4, 4) : 0; if (!fin(bt)) nb[i] = 1;
     f[j + 8] = clip((c[i] / c[i - 16] - 1) * 100 / (vol * 4), -4, 4);
   }
-  return { D, f, atr, ema, rsi };
+  return { D, f, atr, ema, rsi, nb };
 }
-const distRow = (f, i, q) => { let s = 0; const j = i * YR.D; for (let k = 0; k < YR.D; k++) { const d = f[j + k] - q[k]; s += W[k] * d * d; } return s; };
+const distRow = (f, i, q, w = W) => { let s = 0; const j = i * YR.D; for (let k = 0; k < YR.D; k++) { const d = f[j + k] - q[k]; s += w[k] * d * d; } return s; };
 const rowOf = (F, i) => Array.from(F.f.subarray(i * YR.D, (i + 1) * YR.D));
 // 신호 봉 i 가 끝난 뒤 '다음 봉 시가'에 삼 (i+1 이 없으면 못 삼)
 export const entryOf = (S, i) => (i + 1 < S.n ? { k: i + 1, px: S.o[i + 1] } : null);
 const nextBars = (S, k, m) => { const out = []; for (let j = k; j < Math.min(S.n, k + m); j++) out.push({ open: S.o[j], high: S.h[j], low: S.l[j], close: S.c[j] }); return out; };
-// 봉이 빠짐없이 이어지나 (거래 없던 시간 건너뜀 방지)
+// 봉이 빠짐없이 이어지나 (거래 없던 시간 건너뜀 방지) · 신호 봉 i 부터 재야 '다음 봉 시가'가 바로 다음 봉
 const solid = (S, i, m) => i + m < S.n && S.t[i + m] - S.t[i] <= m * (S.u || 15);
 
 // 매수 때 숫자 흉내 (부검 규칙 skip 그대로 쓰려고): 15분봉으로 잰 값 · 실제는 5분봉·호가라 근사
@@ -105,15 +107,16 @@ export function sceneTest(S, F, { stopPct, targetPct, rtPct = 0.18 } = {}) {
   if (!(atrNow > 0)) return null;
   const sp = stopPct > 0 ? stopPct : scalpPlan(atrNow / Math.sqrt(u / 5), rtPct).stopPct;
   const tp = targetPct > 0 ? targetPct : scalpPlan(atrNow / Math.sqrt(u / 5), rtPct).targetPct;
+  const w = F.nb?.[L] ? W.map((x, k) => (k === 7 ? 0 : x)) : W; // 지금 BTC 값이 없으면 BTC 칸은 안 봄 (0 = 'BTC 잠잠'으로 맞추지 않게)
   const sR = sp / atrNow, tR = tp / atrNow, excl = Math.round(YR.exclH * 60 / u);
   const hiI = Math.min(L - excl, S.n - 2 - YR.maxBars), ids = [], ds = [];
-  for (let i = YR.warm; i <= hiI; i++) { if (!(F.atr[i] > 0)) continue; const d = distRow(F.f, i, q); if (fin(d)) { ids.push(i); ds.push(d); } }
+  for (let i = YR.warm; i <= hiI; i++) { if (!(F.atr[i] > 0)) continue; const d = distRow(F.f, i, q, w); if (fin(d)) { ids.push(i); ds.push(d); } }
   const ord = ids.map((_, j) => j).sort((a, b) => ds[a] - ds[b]), got = [];
   for (const j of ord) {
     if (got.length >= YR.k) break;
     const i = ids[j];
     if (got.some(g => Math.abs(g - i) < YR.spread)) continue; // 겹치는 순간 빼기
-    if (!solid(S, i + 1, YR.maxBars - 1)) continue;
+    if (!solid(S, i, YR.maxBars)) continue;
     got.push(i);
   }
   const vs = got.map(i => { const e = entryOf(S, i), sh = sR * F.atr[i], th = tR * F.atr[i]; return exitWalk(e.px, nextBars(S, e.k, YR.maxBars), sh, th, { bm: u }) / sh * sp - rtPct; }).filter(fin);
@@ -128,7 +131,7 @@ export function candOf(S, F, btc, rtPct) {
   const out = [], u = S.u || 15, hiI = S.n - 2 - YR.maxBars;
   const step = Math.max(YR.spread, Math.ceil((hiI - YR.warm) / YR.cand));
   for (let i = YR.warm + 16; i <= hiI; i += step) {
-    if (!(F.atr[i] > 0) || !fin(F.f[i * YR.D]) || !solid(S, i + 1, YR.maxBars - 1)) continue;
+    if (!(F.atr[i] > 0) || !fin(F.f[i * YR.D]) || !solid(S, i, YR.maxBars)) continue;
     const e = entryOf(S, i), { stopPct, targetPct } = scalpPlan(F.atr[i] / Math.sqrt(u / 5), rtPct), nb = nextBars(S, e.k, YR.maxBars);
     const net = exitWalk(e.px, nb, stopPct, targetPct, { bm: u }) - rtPct;
     const netW = exitWalk(e.px, nb, Math.min(SCALP.stopMax, +(stopPct * AUT.wideX).toFixed(2)), targetPct, { bm: u }) - rtPct;
@@ -151,15 +154,20 @@ export function realRows(S, F, trades) {
   return out;
 }
 // 대용 매수 고르기: 실제 매수 중심에서 가까운 순간 (없으면 '오르는 중' 흉내)
-export function pickProxies(cands, reals) {
+//  free: '오르는 중' 거름에서 뺄 특징 칸 (시험할 규칙이 바로 그 칸을 보는 규칙이면 거름이 해당 순간을 다 없앰)
+const UP = [[1, x => x > 0], [5, x => x > 0], [3, x => x >= 0]];
+export const YR_FREE = { emaDn: [5], down1h: [1, 5], val1: [3] }; // EMA20 아래 · 1시간 하락 · 거래대금 평소 미만
+export function pickProxies(cands, reals, free = []) {
   if (reals.length >= YR.realMin) {
     const mu = Array.from({ length: YR.D }, (_, k) => avg(reals.map(r => r[k])));
     const dd = reals.map(r => r.reduce((s, x, k) => s + W[k] * (x - mu[k]) ** 2, 0)).sort((a, b) => a - b), rad = dd[Math.min(dd.length - 1, Math.floor(dd.length * YR.radQ))];
     return { how: 'real', nReal: reals.length, ps: cands.filter(c => c.f.reduce((s, x, k) => s + W[k] * (x - mu[k]) ** 2, 0) <= rad) };
   }
-  return { how: 'up', nReal: reals.length, ps: cands.filter(c => c.f[1] > 0 && c.f[5] > 0 && c.f[3] >= 0) };
+  return { how: 'up', nReal: reals.length, ps: cands.filter(c => UP.every(([k, ok]) => free.includes(k) || ok(c.f[k]))) };
 }
-// 규칙 하나 1년 시험. ps: 대용 매수 (시각 순 아니어도 됨). 돌려줌: { st: pass|fail|wait, n, blocked, bWinN, bWinSum, bLossSum, gain, g1, g2, why }
+// 규칙 하나 1년 시험. ps: 대용 매수 (시각 순 아니어도 됨). 돌려줌: { st: pass|fail|wait, n, blocked, bWinN, bWinSum, bLossSum, gain, g1, g2, (막기) km, bm, t, why }
+//  막기 규칙은 '막힌 순간 vs 남긴 순간'(Welch t ≥ HONEST.passT · 앞·뒤 절반 모두 남긴 쪽이 나음)도 봄
+//  (막힌 비율 × −평균만 보면 대용 매수 평균이 비용 때문에 마이너스일 때 아무 규칙이나 통과)
 export function yrRuleTest(rule, ps) {
   if (YR_NA.has(rule.id) || (!rule.skip && !rule.wide)) return { st: 'na', why: '1년 차트로 잴 수 없는 규칙 (체결·호가·우리 거래 기록이 필요)' };
   const n = ps.length;
@@ -170,11 +178,20 @@ export function yrRuleTest(rule, ps) {
   ps.forEach((p, j) => { if (!hit[j]) return; blocked++; const x = rule.wide ? -d[j] : p.net; if (x > 0) { bWinN++; bWinSum += x; } else bLossSum -= x; }); // 넓힘: '나빠진 만큼'이 막은 수익, '나아진 만큼'이 막은 손실
   const g = xs => (xs.length ? r3(avg(xs)) : 0), gain = g(d), g1 = g(d.filter((_, j) => ps[j].at < mid)), g2 = g(d.filter((_, j) => ps[j].at >= mid));
   const out = { n, blocked, bWinN, bWinSum: r2(bWinSum), bLossSum: r2(bLossSum), gain, g1, g2 };
+  let hon = null;
+  if (!rule.wide) {
+    const kb = f => [ps.filter((p, j) => !hit[j] && f(p)).map(p => p.net), ps.filter((p, j) => hit[j] && f(p)).map(p => p.net)];
+    const [k, b] = kb(() => true), [k1, b1] = kb(p => p.at < mid), [k2, b2] = kb(p => p.at >= mid), better = (k, b) => k.length > 0 && b.length > 0 && avg(k) > avg(b);
+    hon = { t: welch(k, b), halves: better(k1, b1) && better(k2, b2) };
+    Object.assign(out, { km: r3(avg(k)), bm: r3(avg(b)), t: hon.t });
+  }
   if (blocked < YR.minBlock) return { ...out, st: 'wait', why: `해당 순간 ${blocked}/${YR.minBlock}번` };
-  const why = !(bWinSum < bLossSum) ? `막은 수익 합계 ${r2(bWinSum)}% ≥ 막은 손실 합계 ${r2(bLossSum)}%` : !(gain > 0) ? `거래당 ${gain}%p (0 이하)` : !(g1 > 0 && g2 > 0) ? `1년 앞 절반 ${g1}%p · 뒤 절반 ${g2}%p (둘 다 나아져야)` : '';
+  const why = !(bWinSum < bLossSum) ? `막은 수익 합계 ${r2(bWinSum)}% ≥ 막은 손실 합계 ${r2(bLossSum)}%` : !(gain > 0) ? `거래당 ${gain}%p (0 이하)` : !(g1 > 0 && g2 > 0) ? `1년 앞 절반 ${g1}%p · 뒤 절반 ${g2}%p (둘 다 나아져야)`
+    : hon && !(hon.t >= HONEST.passT) ? `남긴 vs 막힌 순간 t ${hon.t ?? '—'} (기준 ${HONEST.passT} · 평균 ${out.km}% vs ${out.bm}%)` : hon && !hon.halves ? '1년 앞·뒤 절반 중 막힌 순간이 남긴 순간보다 안 나쁜 쪽이 있음' : '';
   return { ...out, st: why ? 'fail' : 'pass', why };
 }
-export function yrRules(ps) { const out = {}; for (const r of RULES) out[r.id] = yrRuleTest(r, ps); return out; }
+// alt { id: 대용 매수 }: 그 규칙만 다른 대용 매수로 (YR_FREE)
+export function yrRules(ps, alt = {}) { const out = {}; for (const r of RULES) out[r.id] = { ...yrRuleTest(r, alt[r.id] || ps), ...(alt[r.id] ? { free: 1 } : {}) }; return out; }
 
 // ── ③ 🔭 미래 엿보기 검사 ──
 //  feat(S) → { f(n×D) } · sig(S, F, i) → 신호 객체 (매수 때 숫자 흉내) · 각 표본 i: 전체로 잰 값 == i 까지 자른 봉으로 잰 값 · 다음 봉 시가 매수
@@ -190,6 +207,12 @@ export function lookCheck(S, idxs, { feat = s => featAll(s), sig = (s, F, i) => 
     if (e && (e.k !== i + 1 || e.px !== S.o[i + 1])) bad.push({ i, why: '다음 봉 시가가 아님' });
   }
   return { ok: !bad.length, bad, n: idxs.length };
+}
+// BTC 를 붙인 검사: 그 순간까지 자른 코인 봉에는 BTC 도 같은 시각까지만 (BTC 시각 맞추기가 어긋나 미래 BTC 를 쓰면 잡힘)
+export const btcUpTo = (B, min) => { let lo = 0, hi = B.n; while (lo < hi) { const m = (lo + hi) >> 1; if (B.t[m] <= min) lo = m + 1; else hi = m; } return sliceS(B, lo); };
+export function lookWithBtc(B, mk = btcOf) {
+  const memo = new Map(), at = s => { const k = s.n ? s.t[s.n - 1] : -1; if (!memo.has(k)) memo.set(k, mk(btcUpTo(B, k))); return memo.get(k); };
+  return { feat: s => featAll(s, at(s)), sig: (s, F, i) => snapAt(s, F, i, at(s)) };
 }
 export const lookIdx = (n, k = YR.lookN) => { const out = [], a = YR.warm + 20, b = n - 2; if (b <= a) return out; for (let j = 0; j < k; j++) out.push(Math.round(a + (b - a) * (j + 0.5) / k)); return out; };
 
@@ -253,17 +276,19 @@ export const methods = {
       return st;
     } catch { return null; } finally { this.yrBusy = false; }
   },
-  async yrBtc(cc, now) {
-    if (this.yrBtcS && now - this.yrBtcAt < 3600e3) return this.yrBtcS;
+  // need: 이 시각(분) 봉까지 있어야 함 (지금 장면의 BTC 칸이 빠지지 않게 · 없으면 다시 읽음)
+  async yrBtc(cc, now, need = null) {
+    if (this.yrBtcS && now - this.yrBtcAt < 3600e3 && !(need != null && !(this.yrBtcS.last >= need))) return this.yrBtcS;
     const B = await cc.load('KRW-BTC', 15, now);
     this.yrBtcS = btcOf(B); this.yrBtcAt = now;
     return this.yrBtcS;
   },
   async yrScenes(cc, st, now) {
-    const btc = await this.yrBtc(cc, now), rt = roundTripPct(this.cfg), sc = (st.scenes ||= {});
+    const rt = roundTripPct(this.cfg), sc = (st.scenes ||= {});
     for (const p of this.yrPicks || []) {
       const S = await cc.load(p.market, 15, now); if (!S || S.n < YR.warm + 200) continue;
       if (now / 60e3 - S.t[S.n - 1] > 15 + 30) continue; // 최근 봉이 아직 안 채워짐 → 지금 장면이 아님
+      const btc = await this.yrBtc(cc, now, S.t[S.n - 1]);
       const r = sceneTest(S, featAll(S, btc), { stopPct: p.stopPct, targetPct: p.targetPct, rtPct: rt });
       if (r) sc[p.market] = { n: r.n, w: r.w, m: r.m, at: now };
       await new Promise(r => setTimeout(r, 0));
@@ -282,12 +307,17 @@ export const methods = {
       await new Promise(r => setTimeout(r, 0));
     }
     const { how, nReal, ps } = pickProxies(cands, reals);
-    st.rules = { at: now, n: ps.length, how, nReal, coins: coins.length, map: yrRules(ps) };
+    const alt = how === 'up' ? Object.fromEntries(Object.entries(YR_FREE).map(([id, fr]) => [id, pickProxies(cands, reals, fr).ps])) : {}; // 그 규칙이 보는 칸은 거르지 않음
+    st.rules = { at: now, n: ps.length, how, nReal, coins: coins.length, map: yrRules(ps, alt) };
   },
   async yrLook(cc, st, now) {
     const S = await cc.load('KRW-BTC', 15, now);
     if (!S || S.n < YR.warm + 100) return false; // BTC 15분봉을 아직 못 받음 → 다음 틱에
     const r = lookCheck(S, lookIdx(S.n));
+    // BTC 를 붙인 계산도 (후보·다 받은 코인 하나 · 시각 맞추기 검사)
+    const m = [...(this.yrPicks || []).map(p => p.market), ...cc.fullCoins(YR.minDays)].find(x => x !== 'KRW-BTC');
+    const X = m ? await cc.load(m, 15, now) : null;
+    if (X && X.n >= YR.warm + 100) { const b = lookCheck(X, lookIdx(X.n), lookWithBtc(S)); r.ok = r.ok && b.ok; r.bad = r.bad.concat(b.bad.map(x => ({ ...x, why: `BTC 붙인 ${x.why}` }))); r.n += b.n; }
     st.look = { at: now, ok: r.ok, n: r.n };
     if (!r.ok) st.leak = { at: now, why: r.bad.map(b => b.why).slice(0, 2).join(' · ') };
     return true;

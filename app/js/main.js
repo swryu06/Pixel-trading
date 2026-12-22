@@ -305,7 +305,7 @@ const btName = r => `손절 ×${r.stopX} · 목표 ×${r.tgtX} · 본전 ${r.beR
 // 👻 규칙을 켠 뒤 막은 매수: 몇 건 · 샀다면 평균 (1시간 뒤 1분봉으로 채점된 것)
 const ghostKo = (id, st) => { const g = ghostStat(id, st); return g.n ? `<br><small>켠 뒤 막음 ${g.n}건${g.scored ? ` · 샀다면 평균 ${g.avg > 0 ? '+' : ''}${g.avg}% (${g.scored}건 채점)` : ''}</small>` : ''; };
 // 📈 v189 🧪 이중 시험 · 📕 30일 쉼 (규칙 칸 아래 한 줄)
-const yrKo = x => { const y = x.yr, sg = v => (v > 0 ? '+' : '') + v; const a = !y ? '' : y.st === 'pass' ? `📈 1년 시험 ✓ (${y.n}번 · 거래당 ${sg(y.gain)}%p · 앞 ${sg(y.g1)} · 뒤 ${sg(y.g2)})` : y.st === 'fail' ? `📈 1년 시험 ✗ ${y.why}` : y.st === 'na' ? '📈 1년 차트로 못 잼 (최근 거래 시험만)' : `📈 1년 시험 대기${y.why ? ` (${y.why})` : ''}`;
+const yrKo = x => { const y = x.yr, sg = v => (v > 0 ? '+' : '') + v; const a = !y ? '' : y.st === 'pass' ? `📈 1년 시험 ✓ (${y.n}번${y.free ? ' (이 규칙 칸은 안 거름)' : ''} · 거래당 ${sg(y.gain)}%p · 앞 ${sg(y.g1)} · 뒤 ${sg(y.g2)}${y.t != null ? ` · 남긴 ${sg(y.km)} vs 막힌 ${sg(y.bm)} t ${y.t}` : ''})` : y.st === 'fail' ? `📈 1년 시험 ✗ ${y.why}` : y.st === 'na' ? '📈 1년 차트로 못 잼 (최근 거래 시험만)' : `📈 1년 시험 대기${y.why ? ` (${y.why})` : ''}`;
   const b = x.cool ? `📕 틀린 수정이라 ${new Date(x.cool + 9 * 3600e3).toISOString().slice(5, 10)}까지 쉼` : '';
   return a || b ? `<br><small class="muted">${esc([a, b].filter(Boolean).join(' · '))}</small>` : ''; };
 // 🔬 손실 부검 장부 + 방지 규칙 백테스트 표

@@ -10,7 +10,7 @@ import { openKV } from './idb.js';
 import { normCandles } from './ta.js';
 import { kstTo } from './backtest.js';
 
-export const CC = { db: 'ptc', series: [{ u: 15, days: 365 }, { u: 5, days: 90 }], maxCoins: 40, maxMB: 60, page: 200, gapMs: 350, perTick: 8, restEvery: 20, restMs: 3000, errMs: 60e3, errMax: 600e3, topMin: 15, chunk: 2048 };
+export const CC = { db: 'ptc', series: [{ u: 15, days: 365 }, { u: 5, days: 90 }], maxCoins: 40, maxMB: 60, page: 200, gapMs: 350, perTick: 8, restEvery: 20, restMs: 3000, errMs: 60e3, errMax: 600e3, failMax: 6 * 3600e3, topMin: 15, chunk: 2048 };
 export const BAR_BYTES = 24;
 const IDX = 'idx';
 const fin = Number.isFinite;
@@ -80,7 +80,7 @@ export function memKV() {
 }
 
 export class ChartCache {
-  constructor({ kv = null, open = () => openKV(globalThis.indexedDB, CC.db) } = {}) { this.kv = kv; this.open = open; this.idx = null; this.err = ''; this.req = 0; this.errs = 0; this.pauseUntil = 0; this.chunks = new Map(); }
+  constructor({ kv = null, open = () => openKV(globalThis.indexedDB, CC.db) } = {}) { this.kv = kv; this.open = open; this.idx = null; this.err = ''; this.req = 0; this.errs = 0; this.pauseUntil = 0; this.chunks = new Map(); this.fails = new Map(); }
   async init() {
     if (this.idx) return true;
     try { this.kv ||= await this.open(); this.idx = (await this.kv.get(IDX)) || {}; return true; } catch (e) { this.err = String(e?.message || e).slice(0, 80); this.kv = null; return false; }
@@ -95,11 +95,13 @@ export class ChartCache {
     return S.n ? Object.assign(S, { m, u }) : null;
   }
   // 할 일 고르기: 원하는 코인 순서대로 · 새 봉 채우기(top·hole) 먼저 → 15분봉 1년 → 5분봉 90일
+  //  실패한 줄(상장 폐지 등)은 쉬는 동안 건너뛰고 쉼이 끝나도 맨 뒤로 (다른 코인 받기가 막히지 않게 · 한 번 되면 다시 제 순서)
   pick(want, now) {
-    const list = [];
-    for (const { u, days } of CC.series) for (const m of want) { const p = planReq(this.meta(m, u), u, now, days); if (p) list.push({ m, u, days, p }); }
+    const list = [], fl = k => this.fails.get(k) || { n: 0, until: 0 };
+    for (const { u, days } of CC.series) for (const m of want) { if (fl(skey(m, u)).until > now) continue; const p = planReq(this.meta(m, u), u, now, days); if (p) list.push({ m, u, days, p }); }
     const rank = x => (x.p.kind === 'top' || x.p.kind === 'hole' ? 0 : x.u === 15 ? 1 : 2);
-    return list.sort((a, b) => rank(a) - rank(b))[0] || null;
+    const fn = x => fl(skey(x.m, x.u)).n;
+    return list.sort((a, b) => (fn(a) > 0) - (fn(b) > 0) || rank(a) - rank(b) || fn(a) - fn(b))[0] || null;
   }
   // 요청 하나 → 저장. 돌려줌: { m, u, kind, got } | null (할 일 없음) · 오류는 던짐 (부르는 쪽이 쉼)
   async step(api, want, now = Date.now()) {
@@ -107,7 +109,9 @@ export class ChartCache {
     const j = this.pick(want, now); if (!j) return null;
     const { m, u, days, p } = j, k = skey(m, u), old = this.idx[k] || null;
     this.req++;
-    const bars = normCandles(await api.candles(m, u, CC.page, p.to));
+    let bars;
+    try { bars = normCandles(await api.candles(m, u, CC.page, p.to)); this.fails.delete(k); }
+    catch (e) { const f = this.fails.get(k) || { n: 0 }; f.n++; f.until = now + Math.min(CC.failMax, CC.errMs * 2 ** (f.n - 1)); this.fails.set(k, f); throw e; } // 이 줄만 점점 길게 쉼 (최대 6시간)
     const { meta, closed } = applyMeta(old, p, bars, u, now, days);
     const from = Math.floor((now - (days + 1) * 86400e3) / 60e3);
     // 바뀐 조각만 다시 씀
@@ -123,8 +127,9 @@ export class ChartCache {
     for (const c of chs) { const x = cs[c]; if (!x?.[0]) continue; n += x[0]; f0 ??= x[1]; t1 = x[2]; }
     Object.assign(meta, { m, u, n, from: f0, to: t1, ch: chs, cs, bytes: n * BAR_BYTES, at: old?.at || now });
     if (!n) { meta.n = 0; if (p.kind === 'new') meta.full = true; } // 빈 코인 (상장 폐지 등): 다시 안 받음
-    this.idx[k] = meta;
-    await this.kv.putMany({ ...put, [IDX]: this.idx }, del);
+    const nidx = { ...this.idx, [k]: meta }; // 저장이 끝난 뒤에만 바꿈 (저장 실패 → 받은 줄 그대로 → 다음에 같은 구간 다시 받음)
+    await this.kv.putMany({ ...put, [IDX]: nidx }, del);
+    this.idx = nidx;
     return { m, u, kind: p.kind, got: closed.length };
   }
   // 원하는 코인은 쓴 시각을 지금으로 · 40개 · 60MB 넘으면 오래 안 쓴 코인부터 지움
@@ -142,9 +147,10 @@ export class ChartCache {
       gone.push(c.m); left--; mb -= c.bytes / 1048576;
     }
     if (!gone.length) { await this.kv.putMany({ [IDX]: this.idx }); return []; }
-    const del = [];
-    for (const [k, x] of Object.entries(this.idx)) if (gone.includes(x.m)) { for (const c of x.ch || []) del.push(ckey(x.m, x.u, c)); delete this.idx[k]; }
-    await this.kv.putMany({ [IDX]: this.idx }, del);
+    const del = [], nidx = { ...this.idx };
+    for (const [k, x] of Object.entries(this.idx)) if (gone.includes(x.m)) { for (const c of x.ch || []) del.push(ckey(x.m, x.u, c)); delete nidx[k]; }
+    await this.kv.putMany({ [IDX]: nidx }, del); // 지운 뒤에만 목록에서 뺌 (실패하면 다음에 다시 지움)
+    this.idx = nidx;
     return gone;
   }
   // 화면: 코인 · 봉 · MB · 다 받은 줄

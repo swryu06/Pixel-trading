@@ -132,7 +132,7 @@ export function reFill(rows, all = rows) {
 //  📆 처음 통과하면 바로 안 켜고, 그 뒤 새 거래 oosN건(막힐 거래 oosB건 이상)에서도 남긴 거래가 막힌 거래보다 나을 때 켬 (10분마다 다시 시험해 우연히 한 번 넘는 규칙 거름)
 //  🔁 re60 은 자리를 다툴 규칙이 없어 t < keepT 이고 막힌 거래가 남긴 거래보다 reDrop 넘게 나쁘지 않으면 내림 (무작위로 막는 것과 같음)
 export const HONEST = { passT: 2, keepT: 1, oosN: 15, oosB: 2, reDrop: 0.05 };
-const welch = (a, b) => {
+export const welch = (a, b) => {
   if (a.length < 2 || b.length < 2) return null;
   const ma = avg(a), mb = avg(b), v = (x, m) => x.reduce((s, y) => s + (y - m) ** 2, 0) / (x.length - 1), se = Math.sqrt(v(a, ma) / a.length + v(b, mb) / b.length), d = ma - mb;
   return se > 1e-9 ? +Math.max(-99, Math.min(99, d / se)).toFixed(2) : d > 1e-9 ? 99 : d < -1e-9 ? -99 : 0;
@@ -251,11 +251,11 @@ export const YR_NA = new Set(['sp012', 'buy55', 'dip02', 'dip03', 'noMeetLoss', 
 // 📕 내린 규칙 → 틀린 수정 한 줄 (x: 지금 시험 · old: 예전 autRules). 아직 통과인데 자리만 밀린 규칙은 null
 export function autWrong(id, x, old = {}, now = Date.now()) {
   const yf = x?.yr?.st === 'fail';
-  if (x && x.pass && !yf) return null;
+  if (!x || (x.pass && !yf)) return null; // 시험 목록에서 빠진 규칙(⚙ 끔 등)은 틀린 수정이 아님
   const r = RULES.find(y => y.id === id), g0 = old.on0?.[id];
   return { k: `aut:${id}`, src: 'aut', id, ko: r?.ko || id, c: r ? cOf(r).map(c => CAUSE_KO[c] || c).join(' · ') : '', on: old.since?.[id] ?? null, off: now,
     n: x?.n ?? null, blocked: x?.blocked ?? null, missed: x?.missed ?? null, ...(fin(x?.missSum) ? { missSum: x.missSum } : {}), g0: g0?.gain ?? null, n0: g0?.n ?? null, g1: x?.gain ?? null,
-    why: yf ? `📈 1년 차트 시험 불합격: ${x.yr.why}` : x ? `다시 시험하니 안 맞음: ${x.why || `거래당 ${x.gain}%p`}` : '시험 목록에서 빠짐',
+    why: yf ? `📈 1년 차트 시험 불합격: ${x.yr.why}` : `다시 시험하니 안 맞음: ${x.why || `거래당 ${x.gain}%p`}`,
     ...(x?.yr?.n ? { yrN: x.yr.n, yrG: x.yr.gain, yrW: x.yr.bWinSum, yrL: x.yr.bLossSum } : {}) };
 }
 
