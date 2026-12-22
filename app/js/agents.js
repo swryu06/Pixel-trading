@@ -801,6 +801,7 @@ export async function runResearch(llm, ctx, io) {
   const anReps = [['TARO', tu ? tc || TARO_NONE : t, tu ? '차트 · 코드 점수' : '차트'], ['DIANA', d, '수급·김프'], ['NOVA', n, '뉴스·공시'], ['LEVI', l, '파생'], ['VIBE', v, '커뮤니티 심리'], ...(k ? [['TAPE', k, '체결·호가']] : [])];
   // 🧑‍⚖️ v191 도현 빼기 (엔진 ctx.zenOff · ⚙ zenOff 끔 → 예전 그대로): 토론 → 🔍 다인 → 리스크 팀 → 승우 (zenoff.js 주석)
   const zo = zoOn(ctx); let zoSaid = false;
+  const zoNo = new Set(); // 🔧 v192.1 '다인 못 봄' 한 줄은 회의·코인마다 한 번
   const ZO_ACT = { B: '사기', N: '안 사기', W: '🪝 대기' };
   // 3)~7) 후보 하나를 토론 → 판정 → 계획 → 리스크 → 최종까지 심사
   const judge = async top => {
@@ -817,7 +818,9 @@ export async function runResearch(llm, ctx, io) {
     //   검사 뒤: 다인도 도현도 안 본 후보라 ⭐ 지름길(🚩 선발대·⭐ 빠른 길·⭐ 완화·⏱ 맛보기) 없이 꼭 토론 (zn)
     const zx = zo; // 도현 AI 안 부름 (이 회의 모든 후보)
     const zw = zo && ctx.cfg?.inspectPanel !== 'shadow';
-    const audit = o => { try { return ctx.insp ? ctx.insp(top, o) || null : null; } catch { return null; } };
+    let zWhy0 = ''; // 🔧 v192.1 다인이 못 본 정확한 이유 (inspPre 가 도현 빼기 회의면 { none, why } 로 돌려줌)
+    const errKo = e => `검사 오류: ${String(e?.message || e || '?').slice(0, 14)}`;
+    const audit = o => { try { const x = ctx.insp ? ctx.insp(top, o) || null : null; if (x?.none) { zWhy0 = x.why || ''; return null; } return x; } catch (e) { zWhy0 = errKo(e); return null; } };
     const a0 = audit({ px: pick.ticker.price, stage: 'pre', ...(zw ? { zo: 1 } : {}) });
     const zoc = zw && !!a0, zn = zx && !zoc;
     const strong = !!ctx.strongOn && !odOut && !zn && top.total >= need + STRONG.margin; // ⭐ 압도적 점수: 반대하려면 구체적 위험이 필요
@@ -839,8 +842,9 @@ export async function runResearch(llm, ctx, io) {
     //  도현 빼기: 다인이 '사기'가 아니면 (증명 전이라도) 토론 전에 거름 · 🎲 4개 중 1개는 회의를 끝까지 하되 기록만 (승우 판단 → 다인 증명 자료 · 안 삼)
     const cf = zoc ? a0.act !== 'B' && !!a0.audit : !!pre && pre.act === 'N' && !!pre.audit;
     if (zx && !zoSaid) { zoSaid = true; io.say('INSP', '🧑‍⚖️ 도현 빼기: 다인이 거르고 승우가 결재해요 (도현은 이번 심사에서 쉬어요)'); }
-    const zWhy = !zw ? '⚙ 다인 그림자' : ctx.cfg?.inspectPanel === 'off' ? '⚙ 다인 끔' : '규칙 준비 전·검사 실패';
-    if (zx && !zoc) io.say('INSP', `🔍 ${pick.name}: 다인이 이번엔 못 봐요 (${zWhy}) → 다인 단계만 건너뛰고 토론 → 리스크 팀 → 승우로 가요 (도현 없음)`);
+    //  🔧 v192.1 이유를 정확히 (⚙ 그림자 · ⚙ 끔 · 🧮 규칙 n/150 쌓는 중 · 검사 오류) · 콘솔에서 안 잘리게 짧게 (＋ 펼침에 같은 말이 두 번 보이던 것) · 회의·코인마다 한 번
+    const zWhy = !zw ? '⚙ 다인 그림자' : ctx.cfg?.inspectPanel === 'off' ? '⚙ 다인 끔' : zWhy0 || (ctx.insp ? '검사 못 함' : '다인 연결 없음');
+    if (zx && !zoc && !zoNo.has(pick.market)) { zoNo.add(pick.market); const t = `🔍 ${pick.name}: 다인이 이번엔 못 봐요 (${zWhy}) → 토론·리스크 팀·승우로`; io.say('INSP', t.length <= 70 ? t : `🔍 ${pick.name}: 다인 못 봄 (${zWhy})`); }
     if (zoc) {
       sayAudit(a0);
       if (a0.act !== 'B' && !cf) return { ...base, market: pick.market, name: pick.name, pick, debate: [], strong, decision: 'HOLD', reason: 'insp', ipre: 1, wait: null, ...inspOf(a0), ...gz, zo: { ia: a0.act } };
