@@ -29,7 +29,7 @@ import { cnbApply, CNB } from './cnbonus.js'; // 🤝 v182 합의 가점
 import { cfAdj, cfRec } from './chartfeat.js'; // 📊 v190 차트 특징 (그림자 기록 · 증명된 칸만 합계 조정)
 import { zoOn, zoSure, capRead, capTake, capOk, timingPlanOf, logTiming, auditPush, auditNote, auditMark } from './zenoff.js'; // 🧑‍⚖️ v191 도현 빼기 (다인이 거르고 승우가 결재)
 import { openOn, openRank, reuseOf, rememberDebate, refLine, OPEN, odFloor, floorNote } from './opendebate.js'; // 🗣 v188 토론 항상 열기
-import { suOn, suFloor, suFloorNote, suLine, suWorth, newsClamp, hardVeto, SU, SU_KO } from './setups.js'; // 📐 v195 차트 단타 자리
+import { suOn, suFloor, suFloorNote, suLine, suWorth, newsClamp, hardVeto, SU, SU_KO, knnEv } from './setups.js'; // 📐 v195 차트 단타 자리
 import { bsKnobs } from './buystr.js'; // 💪 v196 매수 강도 (기대 문턱 · 합의)
 // 확신도: AI가 0~1로 답해도 0~100으로 (0.66 → 66)
 export const pct100 = x => clamp(x > 0 && x <= 1 ? x * 100 : x, 0, 100);
@@ -546,10 +546,14 @@ export const AI_PICKS = 5; // 🔟 v175 AI 직원(뉴스·차트·커뮤니티)�
 // 🔟 AI 직원이 볼 후보 (원래 순서 그대로 돌려줌): rows(회의 전 코드 점수)가 있으면 기준(minNeed)에 닿을 수 있는 것 중 🎲 시완 추천(sim.ri) 먼저 · 가장 나은 점수 순 cap 개
 //  rows 가 없으면 🎲 시완 추천 먼저 · 나머지는 원래 순서로 cap 개 (simPick 이 맨 뒤에 붙인 추천이 잘리지 않게)
 // 📐 v195 suEv(p): 차트 단타(⚙ chartScalp)면 살 자리 기대 수익 (높은 순 먼저 · 자리 없음은 뒤) · 없으면 예전 순서
-export function aiPicksOf(picks, rows, minNeed, cap = AI_PICKS, suEv = null) {
+// 🎲 v199 must(p): 차트 단타에서 자리 없는 🎲 시완 추천·고른 코인 → 부른 코인 다음에 늘 넣음 (기준에 못 닿아도 · 시완 장면 기대 높은 순 · 같으면 고른 코인 먼저) · 그다음 자리 기대 순 · cap 개 안 넘음
+export function aiPicksOf(picks, rows, minNeed, cap = AI_PICKS, suEv = null, must = null) {
   const ri = p => (p?.sim?.ri ? 1 : 0), se = p => { const v = suEv ? suEv(p) : null; return Number.isFinite(v) ? v : -99; }, fo = p => (p?.focus ? 1 : 0); // 🎯 v198 부른 코인(즉시 회의·박스 돌파 등)은 기준에 닿을 수 있으면 맨 앞 (🔧 검사: 못 닿으면 살 수 있는 후보 자리를 뺏지 않음)
-  const keep = rows ? rows.filter(r => r.best >= minNeed).sort((a, b) => fo(b.p) - fo(a.p) || (suEv ? se(b.p) - se(a.p) : 0) || ri(b.p) - ri(a.p) || b.best - a.best).slice(0, cap).map(r => r.p)
-    : picks.map((p, i) => [p, i]).sort((a, b) => fo(b[0]) - fo(a[0]) || (suEv ? se(b[0]) - se(a[0]) : 0) || ri(b[0]) - ri(a[0]) || a[1] - b[1]).slice(0, cap).map(x => x[0]);
+  const all = rows ? rows.filter(r => r.best >= minNeed).sort((a, b) => fo(b.p) - fo(a.p) || (suEv ? se(b.p) - se(a.p) : 0) || ri(b.p) - ri(a.p) || b.best - a.best).map(r => r.p)
+    : picks.map((p, i) => [p, i]).sort((a, b) => fo(b[0]) - fo(a[0]) || (suEv ? se(b[0]) - se(a[0]) : 0) || ri(b[0]) - ri(a[0]) || a[1] - b[1]).map(x => x[0]);
+  const mu = p => { try { return !!must?.(p); } catch { return false; } }, ke = p => { const v = knnEv(p); return Number.isFinite(v) ? v : -99; };
+  const ms = picks.filter(p => mu(p) && !(fo(p) && all.includes(p))).sort((a, b) => ke(b) - ke(a) || (b?.fav ? 1 : 0) - (a?.fav ? 1 : 0));
+  const keep = (must ? [...all.filter(fo), ...ms, ...all.filter(p => !fo(p) && !ms.includes(p))] : all).slice(0, cap);
   const s = new Set(keep);
   return picks.filter(p => s.has(p));
 }
@@ -563,6 +567,7 @@ export async function runResearch(llm, ctx, io) {
   //  스캔이 자리 성적을 믿을 수 있을 때(snap.su · 코인 5개↑)만 · 🔧 v195 검사: 가점·×1.5·뉴스 못 깎음은 살 자리(기대 ≥ 문턱)가 있는 후보만 (ov)
   //  자리 없는·계산 못 한 후보는 예전 점수 그대로 + 토론 바닥(합의 5/6↑만 · 💪 공격 4/6) · 고른 코인·박스 돌파 등으로 부른 코인(focus·fav)은 바닥 없이 예전처럼
   const suO = sc && suOn(ctx.cfg) && ctx.snap?.su === true, bsk = (() => { try { return bsKnobs(ctx.cfg); } catch { return { ev: SU.margin, cons: SU.consK }; } })(), ov = p => suO && suWorth(p?.su, bsk.ev); // 💪 v196 매수 강도
+  const suMust = p => suO && p?.su?.id == null && !!(p?.fav || p?.suSim); // 🎲 v199 자리 없는 고른 코인·🎲 시완 추천 → AI 직원 5개 안 · 합의 바닥 없음 (큰 악재·유의는 그대로 막음)
   const tXo = p => (ov(p) ? SU.taroX : 1), qXo = p => (ov(p) ? SU.simX : 1);
   const SUW = suO ? (Number.isFinite(+ctx.weights?.SETUP?.w) && ctx.weights?.SETUP?.w !== null ? +ctx.weights.SETUP.w : 1) : 0;
   const suPart = p => (ov(p) && Number.isFinite(p?.su?.part) ? p.su.part : 0);
@@ -624,7 +629,7 @@ export async function runResearch(llm, ctx, io) {
   //  AI 밖 후보: 점수판 줄 ai0 (AI 점수 없음 · parts 에서 AI 직원 칸 뺌 · 토론·매수 안 함 · 기록은 그대로)
   let aiCtx = ctx, aiOut = new Set();
   if (!pr && ctx.snap.picks.length) {
-    const all = ctx.snap.picks, sub = aiPicksOf(all, kPreRows, kPreMin, AI_PICKS, suO ? p => p?.su?.ev : null); // 📐 차트 단타: 살 자리 기대 수익 높은 후보부터
+    const all = ctx.snap.picks, sub = aiPicksOf(all, kPreRows, kPreMin, AI_PICKS, suO ? p => p?.su?.ev : null, suO ? suMust : null); // 📐 차트 단타: 살 자리 기대 수익 높은 후보부터
     if (sub.length < all.length) {
       aiOut = new Set(all.filter(p => !sub.includes(p)).map(p => p.market)); aiCtx = { ...ctx, snap: { ...ctx.snap, picks: sub } }; ctx.aiCut = aiOut.size;
       const nReach = kPreRows ? kPreRows.filter(r => r.best >= kPreMin).length : null;
@@ -731,7 +736,7 @@ export async function runResearch(llm, ctx, io) {
   // 🔧 v195 검사: suD = 📐 차트 단타로 더해진 몫 (자리 칸 + 민재·시완 ×1.5 + 뉴스 못 깎음) → ⭐ 점수대·🚩 선발대·🔁 재회의·🎯 관문·기록 total 은 suD 뺀 예전 합계로
   const board = ctx.snap.picks.map(p => { const ca = cfA(p), o = ov(p), q0 = fin(p.q ?? 0, 0, '후보 품질 점수');
     const tB = +(score(p.market) + q0 * QW + knT(knnEdge(p), p) + sqB(p) + chB(p) + ca).toFixed(2), t0 = fin(o ? +(score(p.market, true) + q0 * QW * SU.simX + knT(knnEdge(p), p) + sqB(p) * SU.simX + chB(p) + ca + SUW * fin(suPart(p), 0, '📐 차트 자리')).toFixed(2) : tB, 0, '합계'), bc = burstOf(p), suD = o ? +(t0 - tB).toFixed(2) : 0;
-    return { market: p.market, name: p.name, total: bc ? +(t0 - bc.dup).toFixed(2) : t0, ...(bc ? { t0, bc } : {}), ...(suD ? { suD } : {}), ...(suO && (p.focus || p.fav) ? { suK: 1 } : {}), ...(cfo && p.cf ? cfRec(p.cf) : {}), ...(ca ? { cfA: ca } : {}), ...(burstOn ? { sv: 171 } : {}), price: p.ticker.price,
+    return { market: p.market, name: p.name, total: bc ? +(t0 - bc.dup).toFixed(2) : t0, ...(bc ? { t0, bc } : {}), ...(suD ? { suD } : {}), ...(suO && (p.focus || p.fav || suMust(p)) ? { suK: 1 } : {}), ...(cfo && p.cf ? cfRec(p.cf) : {}), ...(ca ? { cfA: ca } : {}), ...(burstOn ? { sv: 171 } : {}), price: p.ticker.price,
     ...(suO && p.su ? { su: { id: p.su.id ?? null, ev: p.su.ev ?? null, part: suPart(p), ...(p.su.st ? { st: p.su.st } : {}), ...(p.su.anti?.length ? { anti: p.su.anti } : {}) } } : {}),
     parts: { ...parts(p.market), Q: p.q, ...(sqB(p) ? { SQ: sqB(p) } : {}), ...(chB(p) ? { CH: chB(p) } : {}), ...(o ? { SETUP: suPart(p) } : {}) }, knn: knnEdge(p), ...(sc ? { rk: rkOf(p) } : {}), plan: p.sim?.scalp && p.sim.stopPct ? { sp: p.sim.stopPct, tp: p.sim.targetPct, rt: p.sim.rtPct } : null }; });
   board.sort((a, b) => b.total - a.total);

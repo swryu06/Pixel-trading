@@ -415,14 +415,16 @@ export function suLine(su) {
 // ── 후보 고르기 (market.js) ────────────────────────────────────────────────
 //  scored: 시완이 본 코인 (s.su · s.fav · s.focus · s.sim.knn) · old: 예전 방식 후보 (순서대로) · want: 후보 수
 //  → 고른 코인 · 남길 코인(고른 코인·박스 돌파로 부른 코인) → 살 자리 EV 높은 순 → 남은 자리는 예전 후보 중 자리가 있거나 시완 장면 기대 + 인 코인만
-const knnEv = s => { const k = s?.sim?.knn; return k?.n ? (k.calN ? k.evCal : k.ev) : null; };
+export const knnEv = s => { const k = s?.sim?.knn; return k?.n ? (k.calN ? k.evCal : k.ev) : null; };
+// 🎲 v199 자리 없어도 시완이 넣은 코인: 🎲 시완 추천(sim.ri · simPick) 은 늘 남김 (고른 코인 다음) · 시완 장면 기대 + 로 채운 코인도 suSim → 회의(agents.js)가 AI 직원 5개 안에 넣고 합의 5/6 바닥 없이 심사
 export function suPick(scored = [], old = [], want = 5, m = evFloor()) {
   const keep = scored.filter(s => s.fav || s.focus), good = scored.filter(s => suWorth(s.su, m) && !keep.includes(s)).sort((a, b) => b.su.ev - a.su.ev);
+  const ri = old.filter(s => s?.sim?.ri && s.su?.id == null && !keep.includes(s)); // 🎲 자리 없는 시완 추천
   const ok = s => (s.su?.id != null && !(NEW_IDS.includes(s.su.id) && !fin(s.su.ev))) || (fin(knnEv(s)) && knnEv(s) > 0); // 🔧 v196 검사: 성적 믿기 전 새 자리만으로는 후보를 안 채움 (AI 아낌)
-  const out = [...keep];
-  for (const s of good) if (out.length < Math.max(want, keep.length) && !out.includes(s)) out.push(s);
-  for (const s of old) if (out.length < Math.max(want, keep.length) && !out.includes(s) && ok(s)) out.push(s);
-  return out.map(s => { s.suWhy = s.fav || s.focus ? 'keep' : suWorth(s.su, m) ? 'setup' : 'fill'; return s; });
+  const out = [...keep, ...ri], cap = Math.max(want, out.length);
+  for (const s of good) if (out.length < cap && !out.includes(s)) out.push(s);
+  for (const s of old) if (out.length < cap && !out.includes(s) && ok(s)) out.push(s);
+  return out.map(s => { s.suWhy = s.fav || s.focus ? 'keep' : ri.includes(s) ? 'sim' : suWorth(s.su, m) ? 'setup' : 'fill'; delete s.suSim; if (s.su?.id == null && (s.suWhy === 'sim' || s.suWhy === 'fill')) s.suSim = 1; return s; });
 }
 
 // ── 뉴스·커뮤니티 감점은 30%만 (더하는 점수는 그대로 · 큰 악재는 막음) ──────────

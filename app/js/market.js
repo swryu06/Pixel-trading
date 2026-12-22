@@ -228,7 +228,7 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
     try {
       const old = picks; picks = suPick(scored, old, cfg.candidates, bsKnobs(cfg).ev); // 💪 v196 매수 강도 기대 문턱
       if (!ghost) {
-        for (const p of picks) log(`📐 후보 ${p.name}: ${p.suWhy === 'keep' ? (p.fav ? '고른 코인' : '박스 돌파로 부른 코인') : p.suWhy === 'setup' ? '살 자리' : '빈자리 채움'}${p.su?.id ? ` · ${suLine(p.su)}` : ' · 자리 없음 (시완 장면 기대 +)'}`);
+        for (const p of picks) log(p.suSim ? `📐 후보 ${p.name}: 자리 없음 · 🎲 시완 추천 → 회의에 넣음 (AI 직원이 봄)` : `📐 후보 ${p.name}: ${p.suWhy === 'keep' ? (p.fav ? '고른 코인' : '박스 돌파로 부른 코인') : p.suWhy === 'setup' ? '살 자리' : '빈자리 채움'}${p.su?.id ? ` · ${suLine(p.su)}` : p.fav ? ' · 자리 없음 → 회의에 넣음 (AI 직원이 봄)' : ' · 자리 없음'}`);
         const cut = old.filter(p => !picks.includes(p));
         if (cut.length) log(`📐 차트 자리가 없거나 기대 수익이 비용보다 작아 후보에서 뺌: ${cut.slice(0, 6).map(p => p.name).join(', ')}${cut.length > 6 ? ` 외 ${cut.length - 6}개` : ''} (AI 0원)`);
         const far = scored.filter(s => s.su && !s.su.id && s.su.far?.length); // 🛑 v196 검사: 자리는 있는데 손절이 너무 멀어 안 쓴 코인
