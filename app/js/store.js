@@ -808,7 +808,7 @@ export function lossNull(ls = LS) {
   try {
     const raw = ls.getItem('pt.settings'); if (!raw) return;
     const v = JSON.parse(raw); if (v.lossNullV >= 1) return;
-    if (+v.maxLossPct === 1.5 && !v.maxLossOwned) v.maxLossPct = null;
+    if (+v.maxLossPct === 1.5 && !v.maxLossOwned) { v.maxLossPct = null; v.lossNullSay = 1; } // 🔧 v199 검토: 대표님이 직접 1.5를 적었을 수도 있어 한 번 알려 드림 (main.js)
     v.lossNullV = 1; ls.setItem('pt.settings', JSON.stringify(v));
   } catch { /* 그대로 둠 */ }
 }

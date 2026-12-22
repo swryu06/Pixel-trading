@@ -88,7 +88,8 @@ export function _resetHist() { hist5.clear(); }
 //  🔧 v199: 못 받았으면 최근(6시간 안) 받은 값 · 그것도 없으면 0 (설정 미끄러짐이 비용에 이미 들어감 · 예전엔 상한 0.5%를 넣어 📐 기대가 늘 0.5%p 깎였음)
 const SP_LAST = new Map(), SP_TTL = 6 * 3600e3;
 export const spreadSeen = (m, sp, now = Date.now()) => { if (Number.isFinite(sp)) SP_LAST.set(m, { sp, at: now }); };
-export const spreadCost = (spreads, m, now = Date.now()) => { if (Number.isFinite(spreads[m])) return +spreads[m].toFixed(3); const x = SP_LAST.get(m); return x && now - x.at <= SP_TTL ? +x.sp.toFixed(3) : 0; };
+// 🔧 v199 검토: 끝내 모르는 호가 차이는 0 (설정 미끄러짐이 이미 비용에 있음) · 단 거래대금 1억 미만 얇은 코인(thin)은 0.25% (얇은 코인 기대가 부풀지 않게)
+export const spreadCost = (spreads, m, now = Date.now(), thin = false) => { if (Number.isFinite(spreads[m])) return +spreads[m].toFixed(3); const x = SP_LAST.get(m); return x && now - x.at <= SP_TTL ? +x.sp.toFixed(3) : thin ? MAX_SPREAD_PCT / 2 : 0; };
 export const _resetSpreads = () => SP_LAST.clear();
 // 여러 코인 차트를 동시에 몇 개씩 받기 (빗썸 공개 API 요청 한도 안에서)
 export async function mapLimit(items, n, fn) {
@@ -153,6 +154,10 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
   const w1 = scalp && wideOn(cfg) ? stage1(tradable, { spreads, hourValue, px5: wide?.px5, px15: wide?.px15, kpf: wide?.kpf, bonus: !!wide?.bonus, minKRW: wideMin(cfg), fav, focus: focusM }) : null; // 🔭 v175 1단계
   const sp = w1 || (scalp && cfg.coinMode !== 'only' ? scalpPool(tradable, fav, spreads, hourValue, focusM) : null);
   const { pool, thinN, wideN } = sp || buildPool(tradable, fav, spreads, cfg);
+  { // 🔧 v199 검토: 위 목록에 없던 코인(👀 지켜보는 코인 · 거래대금 1억 미만)도 볼 코인이면 호가를 받음
+    const miss = pool.filter(m => !Number.isFinite(spreads[m]));
+    for (let i = 0; i < miss.length; i += 30) for (const ob of (await api.orderbook(miss.slice(i, i + 30)).catch(() => [])) || []) { const v = spreadPct(ob); if (v != null) { spreads[ob.market] = v; if (!ghost) spreadSeen(ob.market, v); } }
+  }
   const why = [thinN && `거래대금 ${(w1 ? wideMin(cfg) : MIN_VALUE_KRW) / 1e8}억 원 미만 ${thinN}개`, wideN && `1호가 차이 ${MAX_SPREAD_PCT}% 초과 ${wideN}개`, warned.size && `경고·주의 ${warned.size}개`].filter(Boolean).join(', ');
   if (w1) log(`🔭 1단계: 빗썸 원화 코인 ${w1.all}개를 시세로 훑음 · 하루 거래대금 ${wideMin(cfg) / 1e8}억↑ ${w1.liquidN}개 → 2단계로 상위 ${w1.pool.length}개만 봉을 받아 시완이 봅니다` + (why ? `. 뺀 코인: ${why}` : '') + '.');
   else if (sp) log(`⚡ 빗썸 원화 코인 ${tickers.length}개 중 24시간 거래대금 상위 ${sp.top.length}개` + (hourValue ? ` + 최근 1시간 돈이 몰린 코인 ${sp.hot.length}개` : ' (최근 1시간 급등 코인은 1분 시세가 몇 번 쌓인 뒤부터 봅니다)') + `를 시완이 봅니다` + (why ? `. 뺀 코인: ${why}` : '') + '.');
@@ -172,7 +177,7 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
       if (c15.length < 60 || c60.length < 50) return;
       const f = features(c15, c60);
       const cf = cfg.chartFeat !== 'off' ? cfOf(c15, c60, Date.now()) : null; // 📊 v190 여러 봉 방향 · 지지·저항 (그림자 기록)
-      const spc = spreadCost(spreads, m);
+      const spc = spreadCost(spreads, m, Date.now(), !(+byM[m]?.acc_trade_price_24h >= MIN_VALUE_KRW));
       if (scalp) { // ⚡ 스캘핑: 시완은 관문이 아니라 참고 자료 (5분봉 최근 약 3일의 실제 움직임)
         const c5 = normCandles(await api.candles(m, 5, 200));
         const bars = await history5(api, m, c5);

@@ -19,7 +19,7 @@ export function entryBlock({ ph, st, cfg, equity, unrealized = 0, market }) {
 }
 // 🔧 v199 AI 예산: 다 쓰면 AI 회의(매수 회의·재확인)만 안 엶 · 코드 매수·손절·매도는 그대로 (매도 회의는 코드 규칙으로)
 //  복기·잡담·보고·교훈(곁 일)은 하루 예산의 AI_SIDE.k 까지만 (회의 몫을 지킴) · 서킷 브레이커 비용 한도는 예산 × AI_SIDE.brake (넘으면 고장으로 봄)
-export const AI_SIDE = Object.freeze({ k: 0.25, brake: 2 });
+export const AI_SIDE = Object.freeze({ k: 0.25, brake: 1.5 }); // 🔧 v199 검토: 브레이커 ×2 → ×1.5 (예산 밑에서 시작한 회의 한 번 넘침은 덮고, 새는 고장은 덜 씀)
 export function aiMeetOut(day = {}, cfg = {}) {
   const b = +cfg.aiDailyBudgetKRW || 0;
   return (+day.aiKRW || 0) >= b ? `오늘 AI 비용 한도 ${b.toLocaleString()}원 도달 (AI 회의만 쉼 · 코드 매수·손절·매도는 그대로)` : '';

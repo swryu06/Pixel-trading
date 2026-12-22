@@ -29,8 +29,9 @@ export const methods = {
       if (!cgReady(c1) && res.cf0?.parts?.length) c1 = confMerge(res.cf0, c1);
       if (!cgReady(c2) && res.cf0?.parts?.length) c2 = confMerge2(res.cf0, c2);
       // 🔧 v199 새 식(겹친 📐 칸 뺌)은 그림자: 둘 다 남기고, 증명(cg2Maybe)되기 전엔 예전 식으로 판단 (모드 따로)
-      const nf = cg2On(this.cfg.mode || 'dry'), c = nf ? c2 : c1, thr = bsKnobs(this.cfg, { now }).conf;
-      res.cfd = { v: c.v, thr, line: confLine(c), ...(fin(c1.v) && fin(c2.v) ? { vv: [c1.v, c2.v, thr], nf: nf ? 1 : 0 } : {}) }; // 💪 매수 강도 문턱
+      //  🔧 v199 검토: 새 식 칸이 3개 미만(다인·차트 방향 없음)이면 관문을 끄지 않고 예전 식으로 판단 · 그림자 기록(vv[1])도 실제로 쓸 값으로 (증명이 부풀지 않게)
+      const cN = cgReady(c2) ? c2 : c1, nf = cg2On(this.cfg.mode || 'dry'), c = nf ? cN : c1, thr = bsKnobs(this.cfg, { now }).conf;
+      res.cfd = { v: c.v, thr, line: confLine(c), ...(fin(c1.v) && fin(cN.v) ? { vv: [c1.v, cN.v, thr], nf: nf ? 1 : 0 } : {}) }; // 💪 매수 강도 문턱
       if (!cgReady(c) || !cgOn(this.cfg) || !auto || res.via === 'rescue') return ''; // 직접 결재는 보여만 줌 · 🔍 구조 매수는 승우 확신이 만든 값이라 안 봄 (따로 증명된 길)
       if (c.v < res.cfd.thr) {
         const g = this.ghostOf?.(res.pick, res.plan), xo = g && res.plan?.su ? this.suXoOf?.(g.stopPct, J.roundTrip(this.cfg, res.market, res.pick?.book?.spreadPct)) : null; // 🔧 v199 📐 자리 계획이면 실제 매도 규칙으로 채점 (pg)
@@ -50,7 +51,7 @@ export const methods = {
     if (now - (this.cgAt || 0) < 10 * 60e3) return null;
     this.cgAt = now;
     try { this.bsTune?.(J.preds(), ghosts(CG.ghost), now); } catch { /* 📐 자동 맞춤: 기대 문턱 */ }
-    try { const r2 = cg2Maybe(J.trades(), ghosts(CG.ghost), this.cfg.mode || 'dry', now); if (r2?.changed) this.ui.say('ACE', `🎚 확신도 새 식으로 바꿉니다: 앞 관문에서 본 📐 기대·승률·세기를 다시 세지 않고 승우 확신 40을 0으로 (${r2.why}). 문턱 학습은 새 식 값으로 다시 셉니다.`); } catch { /* 🔧 v199 그림자 비교 */ }
+    try { const r2 = cg2Maybe(J.trades(), ghosts(CG.ghost), this.cfg.mode || 'dry', now); if (r2?.changed && !r2.on) this.ui.say('ACE', `🎚 확신도 새 식을 예전 식으로 되돌립니다 (${r2.why}). 문턱 학습도 예전 식 값으로 다시 셉니다.`); else if (r2?.changed) this.ui.say('ACE', `🎚 확신도 새 식으로 바꿉니다: 앞 관문에서 본 📐 기대·승률·세기를 다시 세지 않고 승우 확신 40을 0으로 (${r2.why}). 문턱 학습은 새 식 값으로 다시 셉니다.`); } catch { /* 🔧 v199 그림자 비교 */ }
     try { const pre = bsLevel(this.cfg), nb = confNb(pre), r = cgMaybe(J.trades(), ghosts(CG.ghost), now, this.cfg.mode, BS.P[pre].conf, nb[0], nb[1], cg2On(this.cfg.mode || 'dry')); if (r?.changed) this.ui.say('ACE', `🎚 확신도 문턱 ${r.from} → ${r.to} (자동 맞춤 · 채점된 ${r.n}줄 · 날짜마다 평균이 가장 좋은 문턱 · 후보 30%↑ 남김 · 💪 매수 강도 ±5 안 · 지금보다 확실히 나을 때만)`); return r; } catch { return null; }
   },
 };

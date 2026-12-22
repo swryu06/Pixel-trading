@@ -56,32 +56,51 @@ export function confOf2(x = {}) {
 export const confMerge2 = (stored, live) => confMerge({ parts: (stored?.parts || []).filter(p => CG2_KEYS.includes(p?.k)) }, live);
 // ── 🔧 v199 새 식 그림자 → 증명되면 자동으로 바꿈 (모드 dry/live 따로 · 한 번 바꾸면 그대로) ──
 //  A = 예전 식은 막고 새 식은 통과시켰을 👻 (그림자 '샀다면' · 비용 뺀 %) · B = 예전 식으로 산 실제 거래 · C = B 중 새 식이면 막혔을 것
-//  바꿈: A 30줄↑ · A 평균 ≥ 0 · B 10건↑이면 A 평균 ≥ B 평균 − A 표준오차 · C 10건↑이고 C 평균이 A 평균 + 표준오차보다 크면 안 바꿈 (좋은 거래를 막게 되므로)
-export const CG2 = Object.freeze({ key: 'confGate2', minA: 30, minB: 10 });
+//  바꿈: A 30줄↑ · A 평균 > 0 이고 t(평균 ÷ 표준오차) ≥ 1.5 · B 10건↑이면 A 평균 ≥ B 평균 − A 표준오차 · C 10건↑이고 C 평균이 A 평균 + 표준오차보다 크면 안 바꿈 (좋은 거래를 막게 되므로)
+//  🔧 v199 검토: 10분마다 다시 봐도 A 가 10줄 늘었을 때만 다시 판정 (한 번 운 좋게 0 넘은 걸로 안 바꿈)
+//   바꾼 뒤: 새 식만 통과시켜 실제로 산 거래 20건↑ · 평균 + 표준오차 < 0 이면 예전 식으로 되돌림 (그 뒤 줄로만 다시 셈)
+export const CG2 = Object.freeze({ key: 'confGate2', minA: 30, minB: 10, tMin: 1.5, every: 10, backN: 20 });
 const ms = xs => { const n = xs.length; if (!n) return { n: 0, m: null, se: null }; const m = xs.reduce((s, x) => s + x, 0) / n, se = n >= 2 ? Math.sqrt(xs.reduce((s, x) => s + (x - m) ** 2, 0) / (n - 1) / n) : null; return { n, m: +m.toFixed(3), se: se == null ? null : +se.toFixed(3) }; };
 const cfwOk = w => Array.isArray(w) && fin(w[0]) && fin(w[1]) && fin(w[2]);
-export function cg2Judge(trades = [], ghosts = [], mode = null) {
+const onlyNew = w => w[0] < w[2] && w[1] >= w[2];
+const tAt = t => Date.parse(t.opened || t.at) || 0;
+export function cg2Judge(trades = [], ghosts = [], mode = null, since = 0) {
   const okM = m => !mode || (m || 'dry') === mode;
-  const A = (ghosts || []).filter(g => okM(g.md) && cfwOk(g.cfw) && g.cfw[0] < g.cfw[2] && g.cfw[1] >= g.cfw[2]).map(g => (fin(g.pct) ? g.pct : g.sim)).filter(fin);
-  const tB = (trades || []).filter(t => okM(t.mode) && t.mode !== 'hand' && !t.gone && fin(t.pct) && cfwOk(t.cfw) && t.cfw[0] >= t.cfw[2]);
-  const a = ms(A), b = ms(tB.map(t => t.pct)), c = ms(tB.filter(t => t.cfw[1] < t.cfw[2]).map(t => t.pct)), seA = a.se ?? 0;
+  const A = (ghosts || []).filter(g => okM(g.md) && cfwOk(g.cfw) && onlyNew(g.cfw) && !(g.at <= since)).map(g => (fin(g.pct) ? g.pct : g.sim)).filter(fin);
+  const tB = (trades || []).filter(t => okM(t.mode) && t.mode !== 'hand' && !t.gone && fin(t.pct) && cfwOk(t.cfw) && t.cfw[0] >= t.cfw[2] && !(since && tAt(t) <= since));
+  const a = ms(A), b = ms(tB.map(t => t.pct)), c = ms(tB.filter(t => t.cfw[1] < t.cfw[2]).map(t => t.pct)), seA = a.se ?? 0, tA = seA > 0 ? a.m / seA : a.m > 0 ? Infinity : 0;
   let ok = false, why = '';
   if (a.n < CG2.minA) why = `새 식만 통과시킨 그림자 ${a.n}/${CG2.minA}줄`;
-  else if (!(a.m >= 0)) why = `새 식만 통과시킨 그림자 평균 ${a.m}% < 0`;
+  else if (!(a.m > 0)) why = `새 식만 통과시킨 그림자 평균 ${a.m}% ≤ 0`;
+  else if (tA < CG2.tMin) why = `새 식만 통과 평균 +${a.m}%가 아직 운일 수 있음 (t ${tA.toFixed(1)} < ${CG2.tMin})`;
   else if (b.n >= CG2.minB && a.m < b.m - seA) why = `새 식만 통과 평균 ${a.m}%가 산 거래 ${b.m}%보다 못함`;
   else if (c.n >= CG2.minB && c.m > a.m + seA) why = `새 식이 막을 거래 평균 ${c.m}%가 더 좋음`;
-  else { ok = true; why = `새 식만 통과 ${a.n}줄 평균 ${a.m >= 0 ? '+' : ''}${a.m}%${b.n ? ` · 산 거래 ${b.n}건 ${b.m}%` : ''}`; }
+  else { ok = true; why = `새 식만 통과 ${a.n}줄 평균 +${a.m}% (t ${Number.isFinite(tA) ? tA.toFixed(1) : '∞'})${b.n ? ` · 산 거래 ${b.n}건 ${b.m}%` : ''}`; }
   return { ok, why, a, b, c };
+}
+// 바꾼 뒤 실제 성적: 새 식만 통과시켜 산 거래 (바꾼 때 이후)
+export function cg2Back(trades = [], mode = null, since = 0) {
+  const okM = m => !mode || (m || 'dry') === mode;
+  const r = ms((trades || []).filter(t => okM(t.mode) && t.mode !== 'hand' && !t.gone && fin(t.pct) && cfwOk(t.cfw) && onlyNew(t.cfw) && tAt(t) > since).map(t => t.pct));
+  return { r, back: r.n >= CG2.backN && r.m + (r.se ?? 0) < 0 };
 }
 export const cg2All = () => { try { const s = load(CG2.key, null); return s && typeof s === 'object' ? s : {}; } catch { return {}; } };
 export const cg2On = (mode = 'dry') => !!cg2All()[mode || 'dry']?.on;
-// 10분마다 (cgTick): 아직 예전 식이면 비교해 보고 증명되면 바꿈 → { changed, why } | { changed:false, why }
+// 10분마다 (cgTick): 아직 예전 식이면 비교해 보고 증명되면 바꿈 · 바꾼 뒤엔 실제 성적이 나쁘면 되돌림 → { changed, on, why }
 export function cg2Maybe(trades, ghosts, mode = 'dry', now = Date.now()) {
   if (mode === 'hand') return null;
   const all = cg2All(), cur = all[mode] || {};
-  if (cur.on) return { changed: false, on: true, why: cur.why || '' };
-  const j = cg2Judge(trades, ghosts, mode);
-  save(CG2.key, { ...all, [mode]: { on: j.ok, at: now, why: j.why, a: j.a, b: j.b, c: j.c } });
+  if (cur.on) {
+    const k = cg2Back(trades, mode, cur.at || 0);
+    if (!k.back) return { changed: false, on: true, why: cur.why || '' };
+    const why = `새 식만 통과시켜 산 ${k.r.n}건 평균 ${k.r.m}% → 예전 식으로 되돌림`;
+    save(CG2.key, { ...all, [mode]: { on: false, at: now, since: now, why, back: 1 } });
+    return { changed: true, on: false, why };
+  }
+  const since = cur.since || 0, n = cg2Judge(trades, ghosts, mode, since).a.n;
+  if (cur.a?.n >= CG2.minA && n < cur.a.n + CG2.every) return { changed: false, on: false, why: cur.why || '' }; // 10줄 늘 때만 다시 판정
+  const j = cg2Judge(trades, ghosts, mode, since);
+  save(CG2.key, { ...all, [mode]: { on: j.ok, at: now, why: j.why, a: j.a, b: j.b, c: j.c, ...(since ? { since } : {}) } });
   return { changed: j.ok, on: j.ok, why: j.why };
 }
 export function cg2Line(mode = 'dry') {

@@ -286,8 +286,18 @@ export function addGhost(g, now = Date.now(), key = 'autGhost') {
 //  extra (📏 유령 실제 비용): 그 코인 실제 왕복 비용 − rtPct. 재시뮬 본전선은 엔진과 같은 rtPct 로 두고 비용만 더 뺌 (sim 은 예전 그대로)
 // 🔧 v199 1분봉 → 산 뒤 5분 묶음 (exitWhy 는 5분봉 · 엔진 종가 확인 손절도 5분봉 종가)
 export function bars5From(bars, startMs) {
-  const xs = (bars || []).filter(b => barMs(b) + 60e3 > startMs).sort((a, b) => barMs(a) - barMs(b)), out = [];
-  for (let i = 0; i + 5 <= xs.length; i += 5) { const c = xs.slice(i, i + 5); out.push({ open: +c[0].open, high: Math.max(...c.map(b => +b.high)), low: Math.min(...c.map(b => +b.low)), close: +c[4].close }); }
+  // 🔧 v199 검토: 1분봉 5개씩이 아니라 시각으로 5분씩 묶음 (얇은 코인은 거래 없는 분이 빠져 20분 점검이 늦어지던 것) · 빈 5분은 앞 종가로 채움 · 끝 칸은 다 찼을 때만
+  const xs = (bars || []).filter(b => barMs(b) + 60e3 > startMs && Number.isFinite(barMs(b))).sort((a, b) => barMs(a) - barMs(b)), out = [];
+  if (!xs.length) return out;
+  const t0 = barMs(xs[0]), by = new Map();
+  for (const b of xs) { const k = Math.floor((barMs(b) - t0) / 300e3); (by.get(k) || by.set(k, []).get(k)).push(b); }
+  const last = Math.max(...by.keys());
+  for (let k = 0; k <= last; k++) {
+    const c = by.get(k);
+    if (k === last && !(c && (c.length >= 5 || barMs(c.at(-1)) - t0 >= (k + 1) * 300e3 - 60e3))) break;
+    if (!c) { const pc = out.length ? out.at(-1).close : +xs[0].open; out.push({ open: pc, high: pc, low: pc, close: pc }); continue; }
+    out.push({ open: +c[0].open, high: Math.max(...c.map(b => +b.high)), low: Math.min(...c.map(b => +b.low)), close: +c.at(-1).close });
+  }
   return out;
 }
 export function scoreGhost(g, bars, rtPct, bias = 0, extra = 0) {

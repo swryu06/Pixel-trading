@@ -120,7 +120,7 @@ export class Engine {
     this.breaker = new CircuitBreaker(() => ({
       enabled: true, hardStop: !!this.cfg.breakerHardStop,
       errorStormLimit: 3, repeatedToolLimit: 3, tokenVelocityPerMin: 400_000,
-      costCapUsd: this.cfg.aiDailyBudgetKRW * AI_SIDE.brake / this.cfg.usdKrw, // 🔧 v199 예산을 다 써도 코드 매수는 계속 → 브레이커는 예산 × 2 (새는 고장)만
+      costCapUsd: this.cfg.aiDailyBudgetKRW * AI_SIDE.brake / this.cfg.usdKrw, // 🔧 v199 예산을 다 써도 코드 매수는 계속 → 브레이커는 예산 × 1.5 (새는 고장)만
     }));
     this.reload();
     S.onTakeOver?.(() => { try { this.roTick(); this.ui.render?.(this); } catch { /* 다음 점검에서 */ } }); // 🔧 v183 검사: 이어받으면 바로 다시 읽음

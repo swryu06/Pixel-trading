@@ -104,7 +104,7 @@ export const methods = {
   async sellMeeting(pos, sig, px, pre = {}) {
     this.sellBusy ||= new Set();
     if (this.sellBusy.has(pos.id) || this.closing?.has(pos.id)) return null;
-    if (sig === 'target' && !pos.ran && this.rideOn(pos)) return this.rideAtTarget(pos, px); // 🏃 회의 없이 코드가 더 들고 감
+    if (sig === 'target' && !pos.ran && !suCoded(pos, this.cfg) && this.rideOn(pos)) return this.rideAtTarget(pos, px); // 🏃 회의 없이 코드가 더 들고 감 · 🔧 v199 검토: 📐 자리 보유는 1년 시험처럼 목표가에서 익절
     const kind = kindOf(sig), choices = CHOICES[kind], hard = kind !== 'soft';
     pos.met ||= {};
     const sigText = sig === 'target' ? `목표가(${Math.round(pos.target).toLocaleString()}원) 도달` : sig === 'scalptime' ? `${SCALP.checkMin}분 점검: ${SCALP.keepPct > 0 ? `+${SCALP.keepPct}% 미달` : '손실 중'}` : sig;

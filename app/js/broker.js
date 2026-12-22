@@ -211,7 +211,7 @@ export class Broker {
     const a = { qty: f.vol, funds: f.funds, fee: f.fee, cost: f.vol ? f.funds + f.fee : 0 };
     if (!a.qty && mk.skip) throw Object.assign(new Error(`매수호가 ${mk.T}초 대기에 안 사져서 사지 않았어요`), { makerMiss: true });
     const rest = Math.floor(krw - a.cost);
-    let b = null;
+    let b = null, moved = false;
     // 기다리는 사이 값이 많이 움직였으면 남은 돈은 안 삼 (승인 때 0.7% 기준과 같음 · 산 만큼만 포지션) · 하나도 안 사졌으면 매수 안 함
     if (rest >= LIMIT_BUY.minKRW && price0 > 0 && this.cfg.approvalMaxMovePct > 0) {
       let a2 = 0;
@@ -221,12 +221,14 @@ export class Broker {
         if (!a.qty) throw new Error(`매수호가 ${mk.T}초 기다리는 사이 ${mv.toFixed(2)}% 움직여 사지 않았어요`);
         if (a.cost >= BUY_DUST.minKRW) return { qty: a.qty, avg: a.funds / a.qty, cost: a.cost, fee: a.fee, uuid: o.uuid, mk: { T: mk.T, skip: !!mk.skip, bid, qty: a.qty, share: 1, moved: +mv.toFixed(2) } };
         // 🔧 v199 산 양이 5천 원대 찌꺼기면 못 팔고 남음 → 팔 수 있는 만큼(7천 원)까지만 마저 삼
+        //  마저 사기가 실패해도 남은 돈 전부를 움직인 값에 사지 않음 (moved → 아래 블록 건너뜀)
+        moved = true;
         const top = Math.min(rest, Math.max(LIMIT_BUY.minKRW, Math.ceil(BUY_DUST.topKRW - a.cost)));
         try { const r = await this._marketBuy(market, top); b = { qty: r.qty, funds: r.avg * r.qty, fee: r.fee, cost: r.cost, uuid: r.uuid }; }
         catch (e) { if (e.unknown) throw e; }
       }
     }
-    if (rest >= LIMIT_BUY.minKRW && !b) {
+    if (rest >= LIMIT_BUY.minKRW && !b && !moved) {
       try {
         const r = (await this._limitFirst(market, rest, it, null)) || await this._marketBuy(market, rest);
         b = { qty: r.qty, funds: r.avg * r.qty, fee: r.fee, cost: r.cost, uuid: r.uuid };

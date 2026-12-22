@@ -22,7 +22,7 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const r2 = x => +(+x).toFixed(2), r3 = x => +(+x).toFixed(3);
 
 export const SU = Object.freeze({
-  warm: 120, minN: 20, kCoin: 20, kAll: 40, prior: -0.05, margin: 0.15, partK: 4, partMin: -1.5, partMax: 3, untrusted: 0.3, coinCap: 1.5,
+  warm: 120, minN: 20, baseFree: 0.1, kCoin: 20, kAll: 40, prior: -0.05, margin: 0.15, partK: 4, partMin: -1.5, partMax: 3, untrusted: 0.3, coinCap: 1.5,
   taroX: 1.5, simX: 1.5, consK: 5, everyH: 6, tickSec: 60, chunk: 1000, key: 'setupStats', keepCoins: 60,
   minCoins: 5, minAll: 100, rt0: 0.18, grow: 1.3, planMin: 20, planPx: 0.3, busyMaxMin: 10, lookH: 24, // 🔧 v195 검사: 전체 코인 5개·100번↑부터 믿음 · 비용 차이 · 계획 신선도 · 회의 중 쉼
   chaseAtr: 3, chaseRun: 2.5, nearR: 0.5, pivK: 3, look: 150,
@@ -359,12 +359,13 @@ export function shrink(cN, cSum, gN, gSum, K = SU) {
 }
 // 이 코인 이 자리 성적 · 믿을 만한가
 //  🔧 v195 검사: 전체 평균은 이 코인 빼고 · 다른 코인 5개↑ · 100번↑부터 믿음 · 기준선(_b: 아무 봉에서나 샀다면)을 같은 식으로 줄여서 빼 봄
+//   🔧 v199 검토: 기준선이 +0.1%보다 크면(시장이 오른 몫) 넘는 만큼의 절반은 뺌 (오르는 장 · 지금 움직여 뽑힌 코인에서 기대가 부풀지 않게)
 //   🔧 v199: m = 자리 평균 (비용 뺀 실제 기대) · 기준선보다 못하면(자리 덕 없음) 예전처럼 min(자리 평균, 자리 평균 − 기준선) → 오르기만 한 코인에서 아무 데서나 산 것보다 못한 자리는 안 셈
 export function evStat(st, m, id) {
   const ca = coinArr(st, m, id), ga = allArr(st, id, EV_U, m), cb = coinArr(st, m, '_b'), gb = allArr(st, '_b', EV_U, m);
   const raw = shrink(ca[0], ca[2], ga[0], ga[2]), base = shrink(cb[0], cb[2], gb[0], gb[2]);
   const trusted = !st?.leak && ga.coins + (ca[0] ? 1 : 0) >= SU.minCoins && ga[0] + ca[0] >= SU.minAll;
-  return { coin: statOf(ca), all: statOf(ga), y: statOf(coinArr(st, m, id, ['u15'])), raw: r3(raw), base: r3(base), m: r3(raw > base ? raw : Math.min(raw, raw - base)), trusted, coinOk: trusted && ca[0] >= SU.minN };
+  return { coin: statOf(ca), all: statOf(ga), y: statOf(coinArr(st, m, id, ['u15'])), raw: r3(raw), base: r3(base), m: r3(raw > base ? raw - Math.max(0, base - SU.baseFree) / 2 : Math.min(raw, raw - base)), trusted, coinOk: trusted && ca[0] >= SU.minN };
 }
 
 // 🔧 v199 확신도 승률 칸: 이 코인 거래가 적으면(20번 미만) 승률을 전체 코인 승률 쪽으로 줄여 봄 (1~3번짜리 100%·0% 를 그대로 쓰지 않게)

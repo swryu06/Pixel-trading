@@ -160,7 +160,7 @@ test('📦 v199 README', () => {
 });
 
 // ── 2차 ──────────────────────────────────────────────────────────────────
-test('3 AI 예산: 다 써도 코드 매수(entryBlock)는 안 막음 · AI 회의만 쉼 · 복기·잡담·보고·교훈은 예산의 25% 몫 · 브레이커는 예산 × 2', () => {
+test('3 AI 예산: 다 써도 코드 매수(entryBlock)는 안 막음 · AI 회의만 쉼 · 복기·잡담·보고·교훈은 예산의 25% 몫 · 브레이커는 예산 × 1.5', () => {
   const cfg = { ...S.DEFAULT_SETTINGS, aiDailyBudgetKRW: 10000, maxTradesPerDay: 9, maxOpen: 9, dailyLossPct: 2 };
   const st = { kill: false, positions: [], day: { trades: 0, realized: 0, aiKRW: 12000, startEquity: 1e6, blocked: '' } };
   assert.equal(RK.entryBlock({ ph: { phase: 'trade' }, st, cfg, equity: 1e6 }), '', '⚡ 빠른 돌파·🚩 선발대·손절은 계속');
@@ -374,4 +374,93 @@ test('📦 3차 작은 개선: 5분봉 먼저 · 자리 6번 중 2번 · 새 자
   const bk = new BR.Broker(api, { ...S.DEFAULT_SETTINGS, mode: 'live', feePct: 0.04, approvalMaxMovePct: 0.7 });
   const r = await bk._makerBuy('KRW-A', 20000, null, {}, { T: 1, skip: false }, 100);
   assert.deepEqual(bought, [5000], '3,001원어치만 사진 채 값이 움직임 → 팔 수 있게 최소 주문(5천 원)만 마저 삼 (예전: 3천 원 찌꺼기로 끝)'); assert.ok(r.cost > 6000, String(r.cost));
+});
+
+// ── 검토 뒤 고침 (F1~F8) ─────────────────────────────────────────────────
+test('F1 찌꺼기 마저 사기가 거절돼도 남은 돈 전부를 움직인 값에 사지 않음', async () => {
+  const BR = await import('../../app/js/broker.js');
+  let ob = 0; const bought = [], lim = [];
+  const api = { orderbook: async () => [{ orderbook_units: [ob++ ? { bid_price: 101.9, ask_price: 102 } : { bid_price: 100, ask_price: 100.1 }] }],
+    buyLimit: async (m, p, v) => { lim.push(p); return { uuid: 'L' }; }, cancel: async () => ({}),
+    buyMarketKRW: async (m, k) => { bought.push(k); throw Object.assign(new Error('거절'), { status: 400 }); },
+    order: async () => ({ state: 'cancel', ord_type: 'limit', price: '100', executed_volume: '55', paid_fee: '2.2' }) };
+  const bk = new BR.Broker(api, { ...S.DEFAULT_SETTINGS, mode: 'live', feePct: 0.04, approvalMaxMovePct: 0.7 });
+  const r = await bk._makerBuy('KRW-A', 200000, null, {}, { T: 1, skip: false }, 100);
+  assert.deepEqual(bought, [5000], '마저 사기 한 번만'); assert.deepEqual(lim, [100], '매도호가 지정가로 남은 돈을 안 삼');
+  assert.equal(r.qty, 55); assert.ok(r.cost < 6000, String(r.cost));
+});
+
+test('F2 확신도 새 식 바꿈: t ≥ 1.5 · 10줄 늘 때만 다시 판정 · 바꾼 뒤 실제 성적 나쁘면 되돌림', () => {
+  mem.clear();
+  const day = i => T0 + i * 86400e3;
+  const gh = (k, f) => Array.from({ length: k }, (_, i) => ({ at: day(i % 9) + i, md: 'dry', cfw: [40, 60, 50], sim: f(i) }));
+  const noisy = gh(30, i => (i % 2 ? 1.0 : -0.96)); // 평균 +0.02 · 큰 흔들림
+  const j = CG.cg2Judge([], noisy, 'dry'); assert.equal(j.ok, false); assert.match(j.why, /운일 수 있음/);
+  assert.equal(CG.cg2Maybe([], noisy, 'dry', T0).changed, false);
+  // 9줄 더 늘어도 다시 판정 안 함 (좋은 줄이어도)
+  const more = [...noisy, ...gh(9, () => 0.5).map(g => ({ ...g, at: g.at + 1e6 }))];
+  assert.equal(CG.cg2Maybe([], more, 'dry', T0 + 1).changed, false); assert.equal(CG.cg2All().dry.a.n, 30, '판정 안 함');
+  const good = gh(40, i => 0.3 + (i % 2 ? 0.05 : -0.05));
+  assert.equal(CG.cg2Maybe([], good, 'dry', T0 + 2).changed, true); assert.equal(CG.cg2On('dry'), true);
+  // 바꾼 뒤: 새 식만 통과시켜 산 거래가 나쁨 → 되돌림
+  const tr = (k, pct) => Array.from({ length: k }, (_, i) => ({ mode: 'dry', pct: pct + (i % 2 ? 0.05 : -0.05), cfw: [40, 60, 50], opened: new Date(T0 + 3 + 60e3 * (i + 1)).toISOString() }));
+  assert.equal(CG.cg2Maybe(tr(19, -0.4), good, 'dry', T0 + 3).changed, false, '19건은 아직');
+  const r = CG.cg2Maybe(tr(20, -0.4), good, 'dry', day(20)); assert.equal(r.changed, true); assert.equal(r.on, false); assert.equal(CG.cg2On('dry'), false);
+  assert.match(CG.cg2Line('dry'), /예전 식으로 되돌림/);
+  // 되돌린 뒤엔 그 뒤 줄로만 다시 셈 (예전 좋은 그림자로 바로 다시 안 바꿈)
+  assert.equal(CG.cg2Maybe([], good, 'dry', day(21)).changed, false); assert.equal(CG.cg2On('dry'), false);
+  assert.equal(CG.cg2Back(tr(20, 0.2), 'dry', 0).back, false);
+});
+
+test('F3 새 식 칸이 모자라면(다인·차트 방향 없음) 관문을 끄지 않고 예전 식으로 · 그림자 기록도 그 값', () => {
+  mem.clear(); U.RD.clear();
+  const inp = { su: { id: 'pb', ev: -0.2, st: { w: 40 }, strength: 0.3 }, cnK: 5, ace: 65 };
+  assert.equal(CG.cgReady(CG.confOf2(inp)), false); assert.equal(CG.cgReady(CG.confOf(inp)), true);
+  const o = CG.confOf(inp);
+  localStorage.setItem('pt.confGate2', JSON.stringify({ dry: { on: true, at: T0 } }));
+  const said = [], e = { cfg: { style: 'scalp', chartScalp: 'on', mode: 'dry', maxLossPct: 1.5, buyStrength: 'normal' }, scalpAuto: true, ui: { say: (a, t) => said.push(t) }, ghostOf: () => ({ market: 'KRW-A', price: 100, stopPct: 1, targetPct: 2 }), ...V6.methods };
+  const r = { market: 'KRW-A', name: '에이', pick: { market: 'KRW-A', su: inp.su }, plan: {}, board: [{ market: 'KRW-A', cnK: 5 }], ace: { confidence: 65 } };
+  assert.equal(e.v196Pre(r, 100), 'lowconf', '새 식 사용 중이어도 칸이 모자라면 예전 식으로 막음 (예전엔 통째로 통과)');
+  assert.deepEqual(r.cfd.vv, [o.v, o.v, 50]); assert.equal(r.cfd.v, o.v);
+  const g = JSON.parse(localStorage.getItem('pt.cfGhost') || '[]'); assert.equal(CG.cg2Judge([], g, 'dry').a.n, 0, '새 식만 통과로 세지 않음');
+});
+
+test('F4 호가 차이: 볼 코인인데 호가를 못 받았으면 한 번 더 받음 · 끝내 모르는 얇은 코인(1억 미만)은 0.25% (0 아님)', () => {
+  M._resetSpreads();
+  assert.equal(M.spreadCost({}, 'KRW-A', Date.now(), true), 0.25); assert.equal(M.spreadCost({}, 'KRW-A', Date.now(), false), 0);
+  M.spreadSeen('KRW-A', 0.07, 1000); assert.equal(M.spreadCost({}, 'KRW-A', 2000, true), 0.07, '최근 값이 있으면 그 값');
+  const src = read('app/js/market.js');
+  assert.match(src, /const miss = pool\.filter\(m => !Number\.isFinite\(spreads\[m\]\)\)/);
+  assert.match(src, /spreadCost\(spreads, m, Date\.now\(\), !\(\+byM\[m\]\?\.acc_trade_price_24h >= MIN_VALUE_KRW\)\)/);
+});
+
+test('F4 기대 수익: 기준선(아무 데서나 샀다면)이 +0.1%보다 크면 넘는 만큼 절반은 뺌 (시장 오른 몫)', () => {
+  const st = coins5({ bo: [40, 26, 6, 10, 4] });
+  const big = { coins: Object.fromEntries(Object.entries(st.coins).map(([k, c]) => [k, { ...c, u5: { ...c.u5, bo: [100, 70, 60, 8, 3], _b: [100, 55, 30, 8, 3] } }])) };
+  const e = U.evStat(big, 'KRW-X', 'bo');
+  assert.ok(e.raw > e.base && e.base > 0.1, `${e.raw} ${e.base}`);
+  assert.ok(Math.abs(e.m - (e.raw - (e.base - 0.1) / 2)) < 0.0015, `${e.m}`); assert.ok(e.m < e.raw);
+  assert.equal(U.SU.baseFree, 0.1);
+});
+
+test('F6 유령 채점 5분봉: 1분봉 5개씩이 아니라 시각으로 5분씩 · 빈 5분은 앞 종가 · 끝 칸은 다 찼을 때만', () => {
+  const m1 = mins => mins.map(i => ({ t: kst(T0 + i * 60e3), open: 100 + i, high: 101 + i, low: 99 + i, close: 100.5 + i }));
+  const r = A.bars5From(m1([0, 1, 2, 3, 4, 5, 7, 16, 17, 18, 19, 20]), T0);
+  assert.equal(r.length, 4, '0~4 · 5~9 · (빈 10~14) · 15~19 · 20 은 아직');
+  assert.equal(r[1].close, 107.5); assert.deepEqual(r[2], { open: 107.5, high: 107.5, low: 107.5, close: 107.5 }); assert.equal(r[3].open, 116);
+  assert.equal(A.bars5From(m1([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]), T0).length, 2, '빈 분 없으면 예전과 같음');
+});
+
+test('F7 📐 자리 보유는 🏃 들고 가기를 골랐어도 목표가에서 익절 (1년 시험 규칙) · 자리 아닌 보유는 그대로 들고 감', async () => {
+  const mk = () => { const said = [], sold = [], rode = []; const e = { cfg: { mode: 'dry' }, st: { positions: [] }, sellBusy: new Set(), closing: new Set(), prices: {}, ui: { say: (w, t) => said.push(t), sellMeet() {} }, watchNote() {}, rideOn: () => true, rideAtTarget: (p, px) => { rode.push(px); return 'ride'; }, sellMeetOn: () => false, sellOrAsk: async (p, w, px) => sold.push([w, px]), save() {} }; return { e, said, sold, rode }; };
+  { const { e, sold, rode } = mk(); await Engine.prototype.sellMeeting.call(e, { id: 'a', name: '에이', su: 'bo', scalp: true, entry: 100, target: 102, stop: 99 }, 'target', 102); assert.deepEqual(rode, []); assert.deepEqual(sold, [['target', 102]]); }
+  { const { e, sold, rode } = mk(); assert.equal(await Engine.prototype.sellMeeting.call(e, { id: 'b', name: '비', scalp: true, entry: 100, target: 102, stop: 99 }, 'target', 102), 'ride'); assert.deepEqual(rode, [102]); assert.deepEqual(sold, []); }
+});
+
+test('F8 손실 한도 1.5 비움: 대표님이 직접 정했을 수도 있어 한 번 알려 드림', () => {
+  const ls = new Map(), L = { getItem: k => ls.get(k) ?? null, setItem: (k, v) => ls.set(k, v) };
+  ls.set('pt.settings', JSON.stringify({ maxLossPct: 1.5 })); S.lossNull(L);
+  assert.equal(JSON.parse(ls.get('pt.settings')).lossNullSay, 1);
+  ls.set('pt.settings', JSON.stringify({ maxLossPct: 2.2 })); S.lossNull(L); assert.equal(JSON.parse(ls.get('pt.settings')).lossNullSay, undefined);
+  assert.match(read('app/js/main.js'), /if \(engine\.cfg\?\.lossNullSay\) \{ ui\.say\('GUARD', '🛑 손실 한도 칸에 남아 있던 1\.5%/);
 });

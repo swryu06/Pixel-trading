@@ -153,7 +153,7 @@ test('📐 살 때 판단 (liveSetup): 닫힌 5분봉만 · 1년 성적으로 �
   // 🔧 기준선: 아무 봉에서나 사도 +0.4% (오르기만 한 코인) → 자리 평균 − 기준선만 셈
   const stB = JSON.parse(JSON.stringify(st)); for (const c of Object.values(stB.coins)) c.u5._b = [200, 140, 80, 120, 40];
   const tr = U.liveSetup(B5, { at: last + 5 * 60e3, rt: 0.18, st: stB, market: 'KRW-X' }), eB = U.evStat(stB, 'KRW-X', 'bo');
-  assert.ok(eB.base > 0.35 && eB.raw > eB.base && eB.m === eB.raw, '🔧 v199 자리가 기준선보다 나으면 자리 평균 그대로'); assert.equal(tr.ev, su.ev);
+  assert.ok(eB.base > 0.35 && eB.raw > eB.base && Math.abs(eB.m - (eB.raw - (eB.base - 0.1) / 2)) < 0.0015, '🔧 v199 자리가 기준선보다 나으면 자리 평균 · 검토 뒤: 기준선 0.1 넘는 만큼 절반은 뺌'); assert.ok(tr.ev < su.ev && tr.ev > su.ev - eB.base, `${tr.ev} ${su.ev}`);
   const stC = JSON.parse(JSON.stringify(st)); for (const c of Object.values(stC.coins)) c.u5._b = [200, 160, 160, 170, 10];
   const eC = U.evStat(stC, 'KRW-X', 'bo'); assert.ok(eC.base > eC.raw && eC.m < eC.raw, '기준선보다 못한 자리 → 자리 평균 − 기준선'); assert.ok(U.liveSetup(B5, { at: last + 5 * 60e3, rt: 0.18, st: stC, market: 'KRW-X' }).ev < su.ev);
   const early = U.liveSetup(B5, { at: last + 4 * 60e3, rt: 0.18, st, market: 'KRW-X' });
