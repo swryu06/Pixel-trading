@@ -90,9 +90,9 @@ test('💽 차트 저장소: 가짜 빗썸으로 1년 15분봉 · 90일 5분봉 
   // 중간에 앱을 껐다 켬 → 같은 저장소에서 이어감 (처음부터 다시 안 받음)
   cc = new C.ChartCache({ kv });
   await cc.init();
-  const mid = cc.meta('KRW-BTC', 15);
+  const mid = cc.meta('KRW-BTC', 5); // 🔧 v199 5분봉 먼저
   assert.ok(mid.n > 0 && !mid.full);
-  assert.equal(C.planReq(mid, 15, NOW, 365).kind, 'back');
+  assert.equal(C.planReq(mid, 5, NOW, 90).kind, 'back');
   for (; steps < 400; steps++) if (!(await cc.step(api, ['KRW-BTC'], NOW))) break;
   assert.ok(steps < 400);
   const m15 = cc.meta('KRW-BTC', 15), m5 = cc.meta('KRW-BTC', 5);
@@ -322,7 +322,7 @@ test('💾 백업엔 1년 차트가 안 들어감 · 기록 DB 와 따로', asyn
 
 test('📦 v189: SW pt-v198 + 새 파일 · ⚙ yearTest 기본 켬 · 카드 · 도현 한 줄 · 점수판 yr · README', () => {
   const sw = read('app/sw.js');
-  assert.match(sw, /^const V = 'pt-v198.1';$/m);
+  assert.match(sw, /^const V = 'pt-v199';$/m);
   for (const f of ['chartcache', 'yeartest', 'wrongnote']) assert.ok(sw.includes(`'js/${f}.js'`), f);
   assert.equal(S.DEFAULT_SETTINGS.yearTest, true);
   const html = read('app/index.html');

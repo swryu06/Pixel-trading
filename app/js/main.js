@@ -41,7 +41,7 @@ import { duelStats } from './duel.js';
 import { knobTable, tuneState, TUNE, WHO_KO, exitTable, resetTune } from './tune.js';
 import { lastBacktest, saveBacktest, btTrades, runGrid, openedOf, kstTo as btTo } from './backtest.js';
 import { makeBackup, restoreBackup, restoreMsg } from './backup.js';
-import { roundTripPct } from './risk.js';
+import { roundTripPct, fitNote } from './risk.js'; // 🔧 v199 fitNote
 import { normCandles } from './ta.js';
 import { ChartView, chartCoins, UNITS, IND, IND_DEF } from './chart.js';
 import { simViewOf, drawSimChart, simViewLines } from './simview.js';
@@ -531,6 +531,7 @@ const ui = {
   consensus: c => office.consensus?.(c) ?? floorCoin(c), // 🤝 v180 합의실: 분석 직원 6명 숫자 표지판 + 합의 카드 (회의실) // 📡 매도 회의: 지훈이 리스크팀 원탁으로 (태오·서진·민호와)
 };
 const engine = new Engine(ui);
+try { if (engine.cfg?.lossNullSay) { ui.say('GUARD', '🛑 손실 한도 칸에 남아 있던 1.5%(예전 기본값)를 비워 💪 매수 강도를 따라가게 했어요. 직접 1.5%로 정하신 거면 ⚙ 손실 한도에 다시 적어 주세요.'); const c = S.settings(); delete c.lossNullSay; S.saveSettings(c); engine.cfg = { ...engine.cfg }; delete engine.cfg.lossNullSay; } } catch { /* 🔧 v199 알림만 */ }
 owner = setupOwner({ engine, $, showTab: n => showTab(n), showCard: h => showCard(h), openRecap: () => openRecap() }); // 👔 v170
 try { dash = setupDash({ engine }); } catch { dash = null; } // 📱 v174 (실패해도 앱은 그대로)
 // 🎨 v194 사무실 탭 위쪽 (승인 시안) · 🔔 대표님 할 일이 있으면 그것 · 없으면 📋 직무표 · 발언 카드를 누르면 🖥 AGENT CONSOLE
@@ -1300,7 +1301,7 @@ function fillForm() {
   for (const k of ['fakeDropStop', 'confGate']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'on'; // 🪤🎚 v196
   if (f.elements.buyStrength) f.elements.buyStrength.value = BS_LEVELS.includes(c.buyStrength) ? c.buyStrength : 'normal'; // 💪 v196 매수 강도
   if (f.elements.maxLossPct && !(+c.maxLossPct > 0)) f.elements.maxLossPct.value = ''; // 💪 비우면 매수 강도 따라감
-  { const n = document.getElementById('bs-note'); if (n) try { const k = bsKnobs(c), tl = tuneLine(k); n.textContent = `지금: ${bsLine(k)}${tl ? ` · 📐 ${tl}` : ''} · 🌵 오토에서 후보가 있는데 3시간 못 사면 한 단계 낮춤 (산 뒤·연속 손실 2번·날짜 바뀜에 되돌림) · 큰 악재·하루 손실 브레이크·진짜 하락·손절은 안 낮춤`; } catch { /* 글만 */ } } // 💪 v196 지금 숫자 · 자동 맞춤
+  { const n = document.getElementById('bs-note'); if (n) try { const k = bsKnobs(c), tl = tuneLine(k); let fn = ''; try { fn = fitNote(c, engine.equity?.() || c.capitalKRW); } catch { fn = ''; } n.textContent = `지금: ${bsLine(k)}${tl ? ` · 📐 ${tl}` : ''} · 🌵 오토에서 후보가 있는데 3시간 못 사면 한 단계 낮춤 (산 뒤·연속 손실 2번·날짜 바뀜에 되돌림) · 큰 악재·하루 손실 브레이크·진짜 하락·손절은 안 낮춤${fn ? ` · 📦 ${fn}` : ''}`; } catch { /* 글만 */ } } // 💪 v196 지금 숫자 · 자동 맞춤
   for (const k of ['zenXr', 'gateNet', 'autT', 're60']) f.elements[k].value = String(c[k] !== false);
   if (f.elements.yearTest) f.elements.yearTest.value = String(c.yearTest !== false); // 📈 v189 1년 시험 // 🎯 ✋·🚪 규칙대로 팔았으면 · 🧪 부검 정직한 시험 · 🔁 60분 재매수
   f.elements.teamCheck.value = String(c.teamCheck !== false); f.elements.nearFill.value = String(!!c.nearFill);
@@ -1390,6 +1391,7 @@ $('#settings').onsubmit = ev => {
   if (f.elements.autoSleepMin) c.autoSleepMin = [5, 10, 30].includes(+f.elements.autoSleepMin.value) ? +f.elements.autoSleepMin.value : 0; // 🌙 v193 자동 절전
   for (const k of NUMS) { const v = Number(f.elements[k].value); if (!Number.isFinite(v)) continue; if (k in c.schedule) c.schedule[k] = v; else c[k] = v; }
   if (f.elements.maxLossPct) c.maxLossPct = String(f.elements.maxLossPct.value).trim() !== '' && +f.elements.maxLossPct.value > 0 ? +f.elements.maxLossPct.value : null; // 💪 v196 비우면 매수 강도 따라감
+  if (f.elements.maxLossPct) c.maxLossOwned = c.maxLossPct != null; // 🔧 v199 대표님이 직접 적은 값 표시 (예전 기본값 1.5 정리에서 안 건드림)
   c.schedule.always = f.elements.always.value === 'true';
   c.schedule.weekday = [f.elements.wdS.value || '18:00', f.elements.wdE.value || '21:00'];
   c.schedule.weekend = [f.elements.weS.value || '08:30', f.elements.weE.value || '21:00'];

@@ -7,7 +7,7 @@
 //  스캔마다 빗썸 요청 수를 세어 기록에 남김 (snapshot reqN)
 const fin = Number.isFinite;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
-export const WS = { deep: 30, minKRW: 3e8, top: 20, maxSpread: 0.5 };
+export const WS = { deep: 30, minKRW: 3e8, top: 20, maxSpread: 0.5, liq: 15 }; // 🔧 v199 liq: 깊게 볼 자리 중 거래대금만으로 고르는 수 (이미 오른 코인만 뽑히지 않게)
 export const wideOn = cfg => cfg?.wideScan !== false && cfg?.coinMode !== 'only';
 export const wideMin = cfg => { const v = +cfg?.wideMinKRW; return fin(v) && v >= 1e8 ? v : WS.minKRW; }; // 1억 아래로는 안 내림 (예전 안전선)
 const pct = (a, b) => (a > 0 && b > 0 ? (a / b - 1) * 100 : null);
@@ -34,7 +34,11 @@ export function stage1(tradable, o = {}) {
   const hot = hv ? liquid.filter(t => hv[t.market] > 0).sort((a, b) => hv[b.market] - hv[a.market]).slice(0, WS.top).map(t => t.market).filter(m => !top.includes(m)) : [];
   const ok = new Set(tradable.map(t => t.market)), deepN = fin(o.deep) && o.deep > 0 ? o.deep : WS.deep;
   const must = [...new Set([...(o.fav || []), ...(o.focus || []).filter(m => ok.has(m))])];
-  const pool = [...new Set([...must, ...list.map(x => x.market)])].slice(0, Math.max(deepN, must.length));
+  //  🔧 v199 쫓기 치우침 줄임: 점수(돈 몰림·움직임) 순은 deep − liq 개까지 · 남은 liq 자리는 24시간 거래대금 순 (움직임 안 봄) → 그래도 남으면 점수 순
+  const liqN = Math.min(WS.liq, Math.floor(deepN / 2)), byV = liquid.slice().sort((a, b) => b.acc_trade_price_24h - a.acc_trade_price_24h).map(t => t.market), cap = Math.max(deepN, must.length);
+  const pool = [...must];
+  for (const x of list) { if (pool.length >= Math.max(deepN - liqN, must.length)) break; if (!pool.includes(x.market)) pool.push(x.market); }
+  for (const m of [...byV, ...list.map(x => x.market)]) { if (pool.length >= cap) break; if (!pool.includes(m)) pool.push(m); }
   return { pool, list, top, hot, all: tradable.length, liquidN: liquid.length, thinN: tradable.filter(thin).length, wideN: tradable.filter(t => !thin(t) && wide(t)).length };
 }
 // 요청 세기: api 의 함수 부름마다 1 (재시도·형식 바꿔 다시 받기는 빼고 '부른 수')

@@ -5,15 +5,16 @@
 //     신호 봉 다음 봉 시가에 샀다면 → 그 자리의 손절·목표 + 우리 매도 규칙(20분 점검 · 60분 정리) → 비용(수수료·미끄러짐 왕복) 뺀 승률·평균·이익 비율
 //     코인마다 6시간에 한 번만 (한 번에 한 코인 · 쉬어 가며 · 회의를 안 막음) · 폰 저장 'setupStats' (작음 · 백업 안 함, 다시 계산하면 됨)
 //     표본이 적으면 전체 코인 같은 자리 평균 쪽으로 줄여 봄 (n/(n+20)) · 전체도 적으면 보수적 사전값(−0.05%) 쪽으로
-//  ③ 후보 · 점수: 기대 수익 EV = 줄인 평균 × 세기 − 나쁜 자리 감점 · 📐 차트 자리 칸 = EV × 4 (−1.5~+3)
+//  ③ 후보 · 점수: 기대 수익 EV = 줄인 평균 − 나쁜 자리 감점(🔧 v199 시험에서 잰 값 · 세기는 순서만) · 📐 차트 자리 칸 = EV × 4 (−1.5~+3)
 //  ⚙ chartScalp: 'on'(기본) | 'off'(예전 그대로)
 import { load, save } from './store.js';
-import { exitWhy } from './analog.js';
+import { exitWhy, xoOpt } from './analog.js';
 import { SCALP } from './sim.js';
 import { fdHard } from './risk.js'; // 🪤 v196 비상 손절선
 import { NEWS_FREED, NEWS_NOTBAD } from './newswatch.js';
 import { SX, SX_SETUPS, SX_IDS, SX_RULES, prepX, detectX, realDropAt } from './setupsx.js'; // 📐 v196 자리 8가지 더 · 🧨 진짜 하락
 import { patternsAt, patWeights, qAdd, qSum, CP, CP_KO } from './candlepat.js'; // 🕯 v196 캔들 패턴 (technicalindicators · MIT)
+import { cg2Line } from './confgate.js'; // 🔧 v199 확신도 새 식 그림자 상태
 import { bsKnobs, bsNow, bsLine, tuneLine, lossOwn } from './buystr.js'; // 💪 v196 매수 강도 (기대 문턱 · 손실 한도 · 합의)
 
 const fin = Number.isFinite;
@@ -21,20 +22,23 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const r2 = x => +(+x).toFixed(2), r3 = x => +(+x).toFixed(3);
 
 export const SU = Object.freeze({
-  warm: 120, minN: 20, kCoin: 20, kAll: 40, prior: -0.05, margin: 0.15, partK: 4, partMin: -1.5, partMax: 3, untrusted: 0.3, coinCap: 1.5,
+  warm: 120, minN: 20, baseFree: 0.1, kCoin: 20, kAll: 40, prior: -0.05, margin: 0.15, partK: 4, partMin: -1.5, partMax: 3, untrusted: 0.3, coinCap: 1.5,
   taroX: 1.5, simX: 1.5, consK: 5, everyH: 6, tickSec: 60, chunk: 1000, key: 'setupStats', keepCoins: 60,
-  minCoins: 5, minAll: 100, rt0: 0.18, grow: 1.3, planMin: 10, planPx: 0.3, seenN: 3, busyMaxMin: 10, lookH: 24, // 🔧 v195 검사: 전체 코인 5개·100번↑부터 믿음 · 비용 차이 · 계획 신선도 · 회의 중 쉼
+  minCoins: 5, minAll: 100, rt0: 0.18, grow: 1.3, planMin: 20, planPx: 0.3, busyMaxMin: 10, lookH: 24, // 🔧 v195 검사: 전체 코인 5개·100번↑부터 믿음 · 비용 차이 · 계획 신선도 · 회의 중 쉼
   chaseAtr: 3, chaseRun: 2.5, nearR: 0.5, pivK: 3, look: 150,
   pen: Object.freeze({ chase: 0.3, wick: 0.15, nearR: 0.15, down: 0.25, rd: SX.rd.pen, bearR: CP.bearPen }), // 나쁜 자리 감점 (기대 수익 %p) · 🧨 진짜 하락 1.0 · 🕯 저항 근처 내림 캔들 0.1
   // 🛑 v196 손절 강화: 구조 손절(무효선·슈퍼트렌드) 최소 거리 max(0.5 ATR, 왕복 비용×2) · 손실 한도(⚙ maxLossPct · 비우면 💪 매수 강도 1.5/2.0/2.5%)보다 멀면 안 삼 · 넓히지 않음 · 손절 위치·비상선은 고정 한도(stopCapOf)
   //  🪤 종가 확인 손절: 비상 손절선 = max(손절 − 0.5×(산 값−손절), 산 값×(1−손실 한도)) · 🛟 본전 앞당김: +max(0.6R, 비용×2.5) 에서 본전+비용
-  maxLoss: 1.5, rtK: 2, hardK: 0.5, beR: 0.6, beCostK: 2.5, ccWorse: 0.02, ccMinN: 100, ver: 196,
+  maxLoss: 1.5, skipWide: true, lagN: 2, lagPx: 0.3, seenK: 2, seenWin: 6, rtK: 2, hardK: 0.5, beR: 0.6, beCostK: 2.5, ccWorse: 0.02, ccMinN: 100, ver: 199,
+  antiK: 20, antiV: 199, // 🔧 v199 나쁜 자리 감점 = 시험에서 잰 차이 (자리|감점 표본 n 이 손으로 정한 값 쪽으로 antiK 만큼 줄여 봄 · 0 밑으로 안 감)
 });
 export const SU_MODES = ['on', 'off'];
 // 🛑 v196 손실 한도 % (⚙ maxLossPct 직접 적으면 0.5~5 · 비우면 💪 매수 강도 1.5/2.0/2.5 · 🌵 가뭄 완화 포함 · relax false = 고른 강도 그대로)
 export const capOf = (cfg, relax = true) => { try { return bsKnobs(cfg || {}, { relax }).loss; } catch { return SU.maxLoss; } };
 // 🔧 v196 💪 검사: 손절 규칙(비상 손절선 · 구조 손절 고르기 · 시험 비상선)은 매수 강도·🌵 가뭄 완화와 상관없이 고정 (⚙ maxLossPct 직접 적으면 그 값 · 아니면 1.5)
 //  capOf 는 '사도 되나(안 삼)'만 정함
+// 🔧 v199 '손절이 너무 멂' 선: 손실 한도와 손절 폭 상한(1.2%) 중 작은 쪽 (무효선을 1.2%로 잘라 지지 위에 걸지 않고 안 삼)
+export const suCapOf = (cfg, relax = true) => (SU.skipWide ? Math.min(capOf(cfg, relax), SCALP.stopMax) : capOf(cfg, relax));
 export const stopCapOf = cfg => { try { return lossOwn(cfg) ?? SU.maxLoss; } catch { return SU.maxLoss; } };
 export const suOn = cfg => cfg?.chartScalp !== 'off' && cfg?.style === 'scalp';
 export const SETUPS = Object.freeze([
@@ -45,6 +49,8 @@ export const SETUPS = Object.freeze([
 export const NEW_IDS = Object.freeze(SX_IDS); // 📐 v196 새 자리 (성적 믿기 전엔 가점 0)
 export const SU_IDS = SETUPS.map(s => s.id);
 export const SU_KO = Object.freeze(Object.fromEntries([...SETUPS.map(s => [s.id, s.ko]), ['cd', '🕯 캔들 패턴']]));
+// 🔧 v199 반등형 자리(과매도·볼린저 하단·스토캐스틱·스프링)는 하락 추세 역행이 자리 모양 그 자체 → 잰 값이 없을 때 손으로 정한 하락 감점 안 씀
+export const DOWN_FREE = Object.freeze(['os', 'mr', 'sx', 'sp']);
 export const ANTI_KO = Object.freeze({ chase: '추격', wick: '윗꼬리 매물', nearR: '저항 바로 밑', down: '하락 추세 역행', rd: '🧨 진짜 하락', bearR: '🕯 저항 근처 내림 캔들' });
 // 🔧 v195 검사: newswatch 악재 낱말 중 큰 것 다 (상폐·거래 중단·상장/거래지원 철회·연기·취소·보류·유출·도난·거래 유의/경고) · '해제'·'자금 유출'은 뺌 (newswatch 와 같은 규칙)
 const NEWS_BAD = /상장\s*폐지|상폐|(상장|거래\s*지원)\s*(일시\s*)?(종료|철회|연기|무산|취소|보류|중단|중지|정지)|거래\s*(일시\s*)?(중단|중지|정지)|(투자|거래)\s*(유의|경고|주의)|유의\s*종목|경고\s*종목|(입출금|입금|출금)\s*(일시\s*)?(중단|중지|정지)|해킹|보안\s*사고|탈취|유출|도난|러그풀|파산|delist|\bhack(ed|s|ing)?\b|exploit/i;
@@ -238,7 +244,9 @@ export function structStop(entry, hit, cap = SU.maxLoss, buyCap = cap) {
   if (buyCap > cap + 1e-9 && ok(hit.stopAlt, buyCap)) return { stop: hit.stopAlt, src: 'st', raw: pc(hit.stopAlt) };
   return { stop: hit.stop, src: 'far', raw: pc(hit.stop), far: true };
 }
-export function planOf(entry, hit, R, atrPct, rt, cap = SU.maxLoss, buyCap = cap) {
+//  🔧 v199 skipWide: 무효선이 손절 폭 상한(1.2%)보다 멀면 안 삼 (far) · 예전엔 1.2%로 잘라 지지선 위에 손절을 걸었음 (지지 위 흔들림에 손절) · 슈퍼트렌드 선이 1.2% 안이면 그걸 씀
+export function planOf(entry, hit, R, atrPct, rt, cap = SU.maxLoss, buyCap = cap, skipWide = SU.skipWide) {
+  if (skipWide) { cap = Math.min(cap, SCALP.stopMax); buyCap = Math.min(buyCap, SCALP.stopMax); }
   const ss = structStop(entry, hit, cap, buyCap), raw = ss.raw, lo = Math.max(SCALP.stopMin, 0.5 * (atrPct || 0), SU.rtK * rt), stopPct = r2(clamp(fin(raw) && raw > 0 ? raw : SCALP.stopMax, Math.min(lo, SCALP.stopMax), SCALP.stopMax));
   const tg = [hit.target, R].filter(x => x > entry), want = tg.length ? (Math.min(...tg) / entry - 1) * 100 : null;
   const minT = Math.max(stopPct * SCALP.targetMult, rt * 3), maxT = Math.max(SCALP.targetMax, stopPct * SCALP.targetMult);
@@ -251,7 +259,7 @@ export function planOf(entry, hit, R, atrPct, rt, cap = SU.maxLoss, buyCap = cap
 //  🛑 v196 cap: 손실 한도 % · 무효선이 더 멀면 far (안 삼) · 🕯 pw: 증명된 오름 캔들 무게 (지지 근처일 때만 세기 +) · 🧨 진짜 하락이면 자리 없음
 export function judgeAt(S, I, i, rt, htf = null, { cap = SU.maxLoss, buyCap = cap, pw = null } = {}) {
   const hits0 = detectAt(S, I, i, htf), A = I.atr[i], px = S.c[i], atrPct = A / px * 100;
-  const anti = antiAt(S, I, i, htf, hits0.some(x => x.id === 'os'));
+  const antiAll = antiAt(S, I, i, htf, false), anti = hits0.some(x => x.id === 'os') ? antiAll.filter(a => a.id !== 'down') : antiAll; // 🔧 v199 자리마다 감점 (antiAll: 하락 역행 포함)
   const R = resistAt(S, I, i), cd = candleAt(S, i, A), rd = anti.find(a => a.id === 'rd') || null;
   const pats = patternsAt(S, i);
   const bonus = pw ? Math.max(0, Math.min(CP.wMax, pats.bull.reduce((t, n) => t + (pw[n] || 0), 0)) - (cd ? CP.cdOverlap : 0)) : 0; // 🔧 v196 검사: 우리 캔들 +0.1 과 두 번 안 셈
@@ -264,7 +272,7 @@ export function judgeAt(S, I, i, rt, htf = null, { cap = SU.maxLoss, buyCap = ca
     if (bonus > 0) { x.strength = r2(clamp(x.strength + bonus, 0, 1)); x.pb = r2(bonus); x.why += ` · 🕯 ${pats.bull.filter(n => pw[n]).map(n => CP_KO[n] || n).join('·')} +${r2(bonus)}`; }
     hits.push(x);
   }
-  return { hits, anti, R, atrPct: r3(atrPct), candle: cd, ...(far.length ? { far } : {}), ...(rd ? { rd: { until: rd.until, why: rd.why } } : {}), ...(pats.bull.length || pats.bear.length ? { pats: { bull: pats.bull, bear: pats.bear } } : {}) };
+  return { hits, anti, antiAll, R, atrPct: r3(atrPct), candle: cd, ...(far.length ? { far } : {}), ...(rd ? { rd: { until: rd.until, why: rd.why } } : {}), ...(pats.bull.length || pats.bear.length ? { pats: { bull: pats.bull, bear: pats.bear } } : {}) };
 }
 
 // ── ② 1년 성적 (코인 하나 · 열 하나) ───────────────────────────────────────
@@ -277,24 +285,29 @@ export function judgeAt(S, I, i, rt, htf = null, { cap = SU.maxLoss, buyCap = ca
 //   o.trades = { id } → 그 자리 거래 목록 [{ t(분), net, why }] (화면 차트 점)
 //  🔧 v196 검사: 본전 올리는 곳은 살 때(risk.beTrig)와 같게 min(R × beR, max(0.6R, 비용×2.5)) · beR = 기록으로 정한 값 (엔진 suBeR · 없으면 1)
 export const exitOpt = (stopPct, rt, cap = SU.maxLoss, cc = true, beR = 1) => (cc ? { beAt: Math.min(stopPct * (fin(beR) && beR > 0 ? beR : 1), Math.max(SU.beR * stopPct, SU.beCostK * rt)), cc: { hard: Math.min(stopPct * (1 + SU.hardK), cap) } } : { beR: fin(beR) && beR > 0 ? beR : 1 });
-export async function backtest(S, rt, { yieldEvery = SU.chunk, pause = () => new Promise(r => setTimeout(r, 0)), I = null, cap = SU.maxLoss, buyCap = cap, cc = true, pats = true, trades = null, beR = 1 } = {}) {
+export async function backtest(S, rt, { yieldEvery = SU.chunk, pause = () => new Promise(r => setTimeout(r, 0)), I = null, cap = SU.maxLoss, buyCap = cap, cc = true, pats = true, trades = null, beR = 1, anti = true } = {}) {
   const u = S.u || 5, mb = Math.max(1, Math.round(SCALP.maxMin / u)), out = {};
   if (!S?.n || S.n < SU.warm + mb + 10) return out;
   I ||= prep(S);
   const nextI = {}, put = (id, net) => { const a = (out[id] ||= [0, 0, 0, 0, 0, 0]); a[0]++; if (net > 0) a[1]++; a[2] += net; if (net > 0) a[3] += net; else a[4] -= net; if (net < a[5]) a[5] = net; }; // a[5]: 가장 큰 손실 (v196 · 📐 카드)
   const walk = (ent, bars, p, useCc = cc) => { const xo = exitOpt(p.stopPct, rt, cap, useCc, beR), o = { bm: u, rt, ...xo, ...(xo.cc ? { cc: { hard: ent * (1 - xo.cc.hard / 100) } } : {}) }; const w = exitWhy(ent, bars, p.stopPct, p.targetPct, o); return { net: w.r - rt, why: w.why }; };
+  const H = []; // 🔧 v199 늦게 본 자리: 앞 봉들의 자리 (H[L-1] = 봉 i−L)
   for (let i = SU.warm; i < S.n - 1 - mb; i++) {
     if (yieldEvery && i % yieldEvery === 0) await pause();
+    const h0 = detectAt(S, I, i), hp = H.slice(); H.unshift(h0); H.length = Math.min(H.length, SU.lagN);
     if (S.t[i + mb] - S.t[i] > mb * u) continue; // 봉이 이어지지 않음
     const A = I.atr[i], base = (i - SU.warm) % mb === 0 && A > 0;
-    let hits = detectAt(S, I, i);
-    if (!hits.length && !base) continue;
-    if (hits.length && realDropAt(S, I, i)) hits = []; // 🧨 30분 안 삼
+    let hits = h0;
+    // 🔧 v199 늦게 본 자리 (L 봉 전 자리 · 이번 봉엔 같은 자리 없음 · 가격이 그때 종가 ±0.3% 안) → 'id@L' 성적 (같은 봉 다음 시가에 삼 · 살 때 liveSetup 과 같은 규칙)
+    const lag = [], seen = new Set(h0.map(x => x.id));
+    for (let L = 1; L <= hp.length; L++) { for (const x of hp[L - 1] || []) if (!seen.has(x.id) && S.t[i] - S.t[i - L] === L * u && Math.abs(S.c[i] / S.c[i - L] - 1) * 100 <= SU.lagPx) lag.push({ x, L }); for (const x of hp[L - 1] || []) seen.add(x.id); }
+    if (!hits.length && !lag.length && !base) continue;
+    if ((hits.length || lag.length) && realDropAt(S, I, i)) { hits = []; lag.length = 0; } // 🧨 30분 안 삼
     const ent = S.o[i + 1], atrPct = A / S.c[i] * 100, R = resistAt(S, I, i);
     const bars = []; for (let j = i + 1; j <= i + mb; j++) bars.push({ open: S.o[j], high: S.h[j], low: S.l[j], close: S.c[j] });
-    const bs = S.c[i] - 1.5 * A, bp = ent > bs ? planOf(ent, { stop: bs, target: null }, R, atrPct, rt, 99) : null;
+    const bs = S.c[i] - 1.5 * A, bp = ent > bs ? planOf(ent, { stop: bs, target: null }, R, atrPct, rt, 99, 99, false) : null; // 기준선은 예전 그대로 (자르기)
     if (base && bp) { const net = walk(ent, bars, bp).net; if (fin(net)) put('_b', net); }
-    let pq = null; // 🕯 이 봉 첫 자리 거래만 패턴 성적에 (같은 봉 여러 자리를 겹쳐 세지 않게)
+    let pq = null, fl = null; // 🕯 이 봉 첫 자리 거래만 패턴 성적에 (같은 봉 여러 자리를 겹쳐 세지 않게) · 🔧 v199 fl: 이 봉 나쁜 자리 표시 (자리|표시 성적 → 감점을 잼)
     for (const x of hits) {
       if ((nextI[x.id] ?? 0) > i) continue;
       const p = planOf(ent, x, R, atrPct, rt, cap, buyCap);
@@ -303,10 +316,18 @@ export async function backtest(S, rt, { yieldEvery = SU.chunk, pause = () => new
       const w = walk(ent, bars, p);
       if (!fin(w.net)) continue;
       put(x.id, w.net);
+      if (anti) { fl ||= antiAt(S, I, i, null, false).filter(a => a.id !== 'rd').map(a => a.id); for (const f of fl) put(`${x.id}|${f}`, w.net); }
       if (pats && pq == null) { pq = patternsAt(S, i).bull; if (pq.length) for (const n of pq) out['q:' + n] = qAdd(out['q:' + n], w.net); else out._s0 = qAdd(out._s0, w.net); }
       if (trades && trades.id === x.id) (trades.list ||= []).push({ t: S.t[i + 1], net: r3(w.net), why: w.why });
       const o = walk(ent, bars, p, false); if (fin(o.net)) { put('_ci', o.net); put('_cc', cc ? w.net : o.net); }
       nextI[x.id] = i + mb;
+    }
+    for (const { x, L } of lag) {
+      const k = `${x.id}@${L}`; if ((nextI[k] ?? 0) > i) continue;
+      const p = planOf(ent, x, R, atrPct, rt, cap, buyCap);
+      if (p.far || ent <= (p.stopUse ?? x.stop)) continue;
+      const w = walk(ent, bars, p); if (!fin(w.net)) continue;
+      put(k, w.net); nextI[k] = i + mb;
     }
   }
   for (const [k, a] of Object.entries(out)) { if (a.length === 3) { a[1] = +a[1].toFixed(4); a[2] = +a[2].toFixed(4); continue; } a[2] = r3(a[2]); a[3] = r3(a[3]); a[4] = r3(a[4]); a[5] = r3(a[5]); } // 🕯 q:/_s0 는 [n, 합, 제곱 합]
@@ -338,14 +359,36 @@ export function shrink(cN, cSum, gN, gSum, K = SU) {
 }
 // 이 코인 이 자리 성적 · 믿을 만한가
 //  🔧 v195 검사: 전체 평균은 이 코인 빼고 · 다른 코인 5개↑ · 100번↑부터 믿음 · 기준선(_b: 아무 봉에서나 샀다면)을 같은 식으로 줄여서 빼 봄
-//   m = min(자리 평균, 자리 평균 − 기준선 평균) → 오르기만 한 코인에서 '자리 덕'이 아닌 수익은 안 셈 (기준선이 −면 자리 평균 그대로)
+//   🔧 v199 검토: 기준선이 +0.1%보다 크면(시장이 오른 몫) 넘는 만큼의 절반은 뺌 (오르는 장 · 지금 움직여 뽑힌 코인에서 기대가 부풀지 않게)
+//   🔧 v199: m = 자리 평균 (비용 뺀 실제 기대) · 기준선보다 못하면(자리 덕 없음) 예전처럼 min(자리 평균, 자리 평균 − 기준선) → 오르기만 한 코인에서 아무 데서나 산 것보다 못한 자리는 안 셈
 export function evStat(st, m, id) {
   const ca = coinArr(st, m, id), ga = allArr(st, id, EV_U, m), cb = coinArr(st, m, '_b'), gb = allArr(st, '_b', EV_U, m);
   const raw = shrink(ca[0], ca[2], ga[0], ga[2]), base = shrink(cb[0], cb[2], gb[0], gb[2]);
   const trusted = !st?.leak && ga.coins + (ca[0] ? 1 : 0) >= SU.minCoins && ga[0] + ca[0] >= SU.minAll;
-  return { coin: statOf(ca), all: statOf(ga), y: statOf(coinArr(st, m, id, ['u15'])), raw: r3(raw), base: r3(base), m: r3(Math.min(raw, raw - base)), trusted, coinOk: trusted && ca[0] >= SU.minN };
+  return { coin: statOf(ca), all: statOf(ga), y: statOf(coinArr(st, m, id, ['u15'])), raw: r3(raw), base: r3(base), m: r3(raw > base ? raw - Math.max(0, base - SU.baseFree) / 2 : Math.min(raw, raw - base)), trusted, coinOk: trusted && ca[0] >= SU.minN };
 }
 
+// 🔧 v199 확신도 승률 칸: 이 코인 거래가 적으면(20번 미만) 승률을 전체 코인 승률 쪽으로 줄여 봄 (1~3번짜리 100%·0% 를 그대로 쓰지 않게)
+export function stWin(e) {
+  const c = e?.coin, a = e?.all;
+  if (!c?.n) return a;
+  if (c.n >= SU.minN || !fin(a?.w) || !fin(c.w)) return c;
+  return { ...c, w: Math.round((c.w * c.n + a.w * SU.kCoin) / (c.n + SU.kCoin)), wS: 1 };
+}
+// 🔧 v199 나쁜 자리 감점 (자리마다 · %p): 1년 시험에서 그 자리 거래 중 이 표시가 있던 것의 평균이 자리 전체 평균보다 얼마나 낮았나
+//  표본 n 을 손으로 정한 값(SU.pen · 반등형 자리의 하락 역행은 0) 쪽으로 antiK 만큼 줄여 봄 · 0 밑으로 안 감 (좋아도 가점 아님) · 🧨 진짜 하락은 그대로 (어차피 안 삼)
+//  v199 로 다시 센 코인만 (예전 성적엔 표시가 없음 · 다시 세는 동안은 손으로 정한 값)
+export const antiPrior = (id, f) => (f === 'down' && DOWN_FREE.includes(id) ? 0 : SU.pen[f] ?? 0);
+export function antiPen(st, id, f) {
+  const prior = antiPrior(id, f);
+  if (f === 'rd' || st?.leak) return prior;
+  let n = 0, s = 0, na = 0, sa = 0;
+  for (const x of Object.values(st?.coins || {})) { if (!((x?.v || 0) >= SU.antiV)) continue; const a = x.u5?.[id], b = x.u5?.[`${id}|${f}`]; if (a?.[0]) { na += a[0]; sa += a[2]; } if (b?.[0]) { n += b[0]; s += b[2]; } }
+  if (!(n > 0) || !(na > 0)) return prior;
+  const d = sa / na - s / n;
+  return r3(Math.max(0, (n * d + SU.antiK * prior) / (n + SU.antiK)));
+}
+export const penOf = (st, id, anti = []) => r3((anti || []).reduce((t, a) => t + antiPen(st, id, a.id), 0));
 // 🕯 v196 캔들 무게 (전체 코인 5분봉 합 · 기준선 평균보다 나은 것만) · 🧨 진짜 하락 막음 표 · 🪤 새 매도 증명
 export const patStats = (st = suState()) => { const out = {}; for (const c of Object.values(st?.coins || {})) for (const [k, a] of Object.entries(c?.u5 || {})) if (k.startsWith('q:') || k === '_s0') out[k === '_s0' ? k : k.slice(2)] = qSum(out[k === '_s0' ? k : k.slice(2)], a); return out; };
 export function patW(st = suState()) { if (st?.leak) return {}; const ps = patStats(st); return patWeights(ps, ps._s0); }
@@ -376,16 +419,33 @@ export function liveSetup(bars5, { at = Date.now(), cf = null, rt = 0.18, st = s
   const htf = cf?.d ? { h1: fin(cf.d[1]) ? cf.d[1] : I.h1[i], h4: fin(cf.d[2]) ? cf.d[2] : I.h4[i] } : null;
   const c0 = fin(cap) && cap > 0 ? cap : SU.maxLoss, j = judgeAt(S, I, i, rt, htf, { cap: c0, buyCap: fin(buyCap) && buyCap > 0 ? buyCap : c0, pw: patW(st) });
   if (j.rd && market) RD.set(market, j.rd.until);
-  const pen = r3(j.anti.reduce((s, a) => s + a.pen, 0));
+  const pen0 = r3(j.anti.reduce((s, a) => s + a.pen, 0)); // 자리 없을 때 점수 칸 감점 (손으로 정한 값)
   // 🔧 v195 검사: 1년 시험은 기본 비용(rt0)으로 셈 → 이 코인 실제 비용(호가 차이·배운 미끄러짐 · rt)이 더 크면 그만큼 더 뺌
   const rtB = fin(st?.coins?.[market]?.rt) ? st.coins[market].rt : SU.rt0, extra = Math.max(0, (fin(rt) ? rt : SU.rt0) - rtB);
-  const hits = j.hits.map(x => { const e = evStat(st, market, x.id), sE = fin(x.s0) ? x.s0 : x.strength, base = e.trusted ? (e.m > 0 ? e.m * sE : e.m) : null; return { ...x, ev: base == null ? null : r3(base - pen - extra), trusted: e.trusted, coinOk: e.coinOk, st: e.coin.n ? e.coin : e.all, y: e.y }; });
+  //  🔧 v199: 기대 수익 = 줄인 평균 − 이 자리 감점(잰 값) − 비용 차이 (세기는 순서만 · 좋은 쪽만 깎던 '× 세기' 뺌)
+  const hits = j.hits.map(x => { const e = evStat(st, market, x.id), pe = penOf(st, x.id, j.antiAll || j.anti), base = e.trusted ? e.m : null; return { ...x, pen: pe, ev: base == null ? null : r3(base - pe - extra), trusted: e.trusted, coinOk: e.coinOk, st: stWin(e), y: e.y }; });
+  // 🔧 v199 늦게 본 자리: 15분마다 보니 앞 봉(1~2개 전)에 나온 자리를 놓쳤음 → 이번 봉에 같은 자리가 없고 가격이 그때 종가 ±0.3% 안이면 '늦게 산 경우' 성적(id@L)으로 따로 봄 (그 성적을 믿을 만할 때만)
+  if (!j.rd) {
+    const seen = new Set([...j.hits.map(x => x.id), ...(j.far || []).map(x => x.id)]), px0 = S.c[i], bc = fin(buyCap) && buyCap > 0 ? buyCap : c0;
+    for (let L = 1; L <= SU.lagN && i - L >= SU.warm; L++) {
+      const xs = detectAt(S, I, i - L), ok = S.t[i] - S.t[i - L] === L * 5 && Math.abs(px0 / S.c[i - L] - 1) * 100 <= SU.lagPx;
+      for (const x of ok ? xs : []) {
+        if (seen.has(x.id)) continue;
+        const e = evStat(st, market, `${x.id}@${L}`); if (!e.trusted) continue;
+        const p = planOf(px0, x, j.R, j.atrPct, rt, c0, bc); if (p.far || !(px0 > (p.stopUse ?? x.stop))) continue;
+        let sg = x.strength; if (!p.rrOk) sg = r2(sg * 0.5); if (p.wide) sg = r2(sg * 0.7);
+        const pe = penOf(st, x.id, j.antiAll || j.anti);
+        hits.push({ ...x, ...p, strength: sg, s0: sg, lag: L, why: `${x.why} · ${L * 5}분 전 봉 (늦게 본 자리 성적)`, pen: pe, ev: r3(e.m - pe - extra), trusted: true, coinOk: e.coinOk, st: stWin(e), y: e.y });
+      }
+      for (const x of xs) seen.add(x.id);
+    }
+  }
   const newU = x => (x.ev == null && NEW_IDS.includes(x.id) ? 1 : 0); // 🔧 v196 검사: 성적 없는 새 자리는 성적 없는 예전 자리 뒤로
   const best = hits.slice().sort((a, b) => (b.ev ?? -9) - (a.ev ?? -9) || newU(a) - newU(b) || b.strength - a.strength)[0] || null;
-  const part = partOf(best, pen);
+  const pen = best ? best.pen : pen0, part = partOf(best, pen), lagB = best?.lag || 0;
   const slim = x => ({ id: x.id, s: x.strength, ev: x.ev });
   const px = S.c[i], tPx = best && fin(best.targetPct) ? px * (1 + best.targetPct / 100) : null, stopLo = r2(Math.max(SCALP.stopMin, 0.5 * (j.atrPct || 0), SU.rtK * (fin(rt) ? rt : SU.rt0)));
-  return { at, ...(best ? { id: best.id, ko: best.ko, strength: best.strength, ev: best.ev, trusted: best.trusted, stopPct: best.stopPct, targetPct: best.targetPct, stopPx: best.stopUse ?? best.stop, stopRaw: best.rawPct, ...(best.stopSrc ? { stopSrc: best.stopSrc } : {}), stopLo, ...(tPx ? { targetPx: tPx } : {}), rr: best.rr, why: best.why, st: best.st, ...(best.y?.n ? { y: best.y } : {}) } : { id: null, ev: null }),
+  return { at, ...(best ? { id: best.id, ko: best.ko, strength: best.strength, ev: best.ev, trusted: best.trusted, stopPct: best.stopPct, targetPct: best.targetPct, stopPx: best.stopUse ?? best.stop, stopRaw: best.rawPct, ...(best.stopSrc ? { stopSrc: best.stopSrc } : {}), stopLo, ...(tPx ? { targetPx: tPx } : {}), rr: best.rr, why: best.why, st: best.st, ...(best.y?.n ? { y: best.y } : {}), bar: S.t[i - lagB], ...(lagB ? { lag: lagB } : {}) } : { id: null, ev: null }),
     ...(extra > 0.005 ? { extra: r3(extra) } : {}), part, pen, anti: j.anti.map(a => ({ id: a.id, ko: a.ko, why: a.why })), hits: hits.map(slim), candle: j.candle?.ko || null, price: S.c[i],
     ...(j.rd ? { rd: j.rd } : {}), ...(j.far?.length ? { far: j.far } : {}), ...(j.pats ? { pats: j.pats } : {}) };
 }
@@ -396,8 +456,33 @@ export function partOf(best, pen = 0) {
   if (best.ev == null) return r2(clamp((NEW_IDS.includes(best.id) ? 0 : SU.untrusted * (fin(best.s0) ? best.s0 : best.strength)) - pp, SU.partMin, SU.untrusted)); // 📐 v196 새 자리는 성적 믿기 전엔 가점 0
   return r2(clamp(best.ev * SU.partK, SU.partMin, best.coinOk ? SU.partMax : SU.coinCap));
 }
-// 성안 계획에 이 자리를 써도 되나: 본 지 10분 안 · 그때 가격 ±0.3% 안 · 무효선이 지금 가격 아래
-export const suFresh = (su, price, now = Date.now()) => !!su?.id && fin(su.stopPx) && su.stopPx > 0 && fin(price) && su.stopPx < price && fin(su.at) && now - su.at <= SU.planMin * 60e3 && fin(su.price) && su.price > 0 && Math.abs(price / su.price - 1) * 100 <= SU.planPx;
+// 성안 계획에 이 자리를 써도 되나: 본 지 20분 안(회의 15분 + 여유) · 무효선이 지금 가격 아래
+//  🔧 v199: 예전엔 회의가 10분 넘거나 가격이 ±0.3% 움직이면 자리를 버리고 시완 손절로 샀음 (검증된 손절도 '손절이 너무 멂' 확인도 사라짐)
+//   → 가격이 움직여도 자리 무효선을 그대로 쓰고, 멀어진 만큼은 매수 직전 🛑 손절이 너무 멂(suRaw > 손실 한도)이 막음
+export const suFresh = (su, price, now = Date.now()) => !!su?.id && fin(su.stopPx) && su.stopPx > 0 && fin(price) && price > 0 && su.stopPx < price && fin(su.at) && now - su.at <= SU.planMin * 60e3;
+// 📐 성안이 쓰는 자리 계획 (codecrew 와 같은 식): 무효선 → 손절 % (stopLo~1.2%) · 자리 목표 → 목표 % (손절 × 1.7 ~ max(2.5%, 손절 × 1.7))
+export function suPlan(su, price) {
+  if (!su?.id || !fin(su.stopPx) || !(price > 0)) return null;
+  const raw = (price - su.stopPx) / price * 100, sp = clamp(raw, Math.min(fin(su.stopLo) ? su.stopLo : SCALP.stopMin, SCALP.stopMax), SCALP.stopMax), floor = sp * SCALP.targetMult;
+  const tg = fin(su.targetPx) && su.targetPx > price ? (su.targetPx / price - 1) * 100 : floor;
+  return { raw, sp, tg, floor, tp: clamp(tg, floor, Math.max(SCALP.targetMax, floor)) };
+}
+// 🔧 v199 채점 계획: 자리로 사면 실제로 쓰는 계획 그대로 (자리 손절·목표 · 🪤 종가 확인 손절 + 비상선 · 🛟 본전 앞당김) → 학습(기대 문턱·회의 문턱 등)이 실제 매매와 같은 성적표로 배움
+//  돌려줌: { sp, tp, xo: { h(비상선 %)?, be(본전 올리는 %) } } | null (자리 아님·신선하지 않음)
+export function suGrade(su, price, rt, cfg = {}, beR = 1, now = Date.now()) {
+  try {
+    if (!suOn(cfg) || !suFresh(su, price, now)) return null;
+    const p = suPlan(su, price); if (!p) return null;
+    if (p.raw > suCapOf(cfg) + 1e-9) return null; // 🔧 v199 손절이 너무 멀어 안 살 자리 → 예전 채점
+    return { sp: r3(p.sp), tp: r3(p.tp), xo: suXo(p.sp, rt, cfg, beR) };
+  } catch { return null; }
+}
+// 자리 보유 매도 옵션 (엔진 suExitFields 와 같은 조건: ⚙ fakeDropStop · 시험에서 새 매도가 못하지 않음) → { h?, be }
+export function suXo(sp, rt, cfg = {}, beR = 1) {
+  const cc = cfg.fakeDropStop !== 'off' && cfg.mode !== 'hand' && suExitOk().ok, x = exitOpt(sp, fin(rt) ? rt : SU.rt0, stopCapOf(cfg), cc, beR);
+  return cc ? { h: r3(x.cc.hard), be: r3(x.beAt) } : { be: r3(sp * x.beR) };
+}
+export { xoOpt }; // exitWhy 에 넘길 매도 옵션 (analog.js)
 // 💪 v196 매수 강도: 기대 문턱 m (기본 = 지금 매수 강도 · 신중 0.15 · 보통 0.08 · 공격 0.03 · 자동 맞춤 · 🌵 가뭄 완화)
 export const evFloor = () => { try { return bsNow().ev; } catch { return SU.margin; } };
 export const consFloor = () => { try { return bsNow().cons; } catch { return SU.consK; } };
@@ -419,8 +504,10 @@ export const knnEv = s => { const k = s?.sim?.knn; return k?.n ? (k.calN ? k.evC
 // 🎲 v199 자리 없어도 시완이 넣은 코인: 🎲 시완 추천(sim.ri · simPick) 은 늘 남김 (고른 코인 다음) · 시완 장면 기대 + 로 채운 코인도 suSim → 회의(agents.js)가 AI 직원 5개 안에 넣고 합의 5/6 바닥 없이 심사
 export function suPick(scored = [], old = [], want = 5, m = evFloor()) {
   const keep = scored.filter(s => s.fav || s.focus), good = scored.filter(s => suWorth(s.su, m) && !keep.includes(s)).sort((a, b) => b.su.ev - a.su.ev);
-  const ri = old.filter(s => s?.sim?.ri && s.su?.id == null && !keep.includes(s)); // 🎲 자리 없는 시완 추천
-  const ok = s => (s.su?.id != null && !(NEW_IDS.includes(s.su.id) && !fin(s.su.ev))) || (fin(knnEv(s)) && knnEv(s) > 0); // 🔧 v196 검사: 성적 믿기 전 새 자리만으로는 후보를 안 채움 (AI 아낌)
+  // 🔧 v199: 기대 수익을 잰 자리가 문턱 아래면 빈자리를 안 채움 · 단 0 이상이고 시완 장면 기대 + 면 남김 · 빈자리는 비워 둠
+  const ri = old.filter(s => s?.sim?.ri && s.su?.id == null && !keep.includes(s)); // 🎲 자리 없는 시완 추천 (v198.1)
+  const low = s => fin(s.su?.ev) && s.su.ev < m - 1e-9 && !(s.su.ev >= 0 && fin(knnEv(s)) && knnEv(s) > 0);
+  const ok = s => !low(s) && ((s.su?.id != null && !(NEW_IDS.includes(s.su.id) && !fin(s.su.ev))) || (fin(knnEv(s)) && knnEv(s) > 0)); // 🔧 v196 검사: 성적 믿기 전 새 자리만으로는 후보를 안 채움 (AI 아낌)
   const out = [...keep, ...ri], cap = Math.max(want, out.length);
   for (const s of good) if (out.length < cap && !out.includes(s)) out.push(s);
   for (const s of old) if (out.length < cap && !out.includes(s) && ok(s)) out.push(s);
@@ -461,14 +548,17 @@ export function suCard(cfg = {}, trades = [], list = [], st = suState(), esc = s
     + (!off && cfg.yearTest === false ? '<p class="note">⚠ 📈 1년 시험이 꺼져 있어 차트를 안 받아요 → 자리 성적을 못 쌓아 예전 방식으로 후보를 골라요 (⚙ 1년 시험 켜기).</p>' : '')
     + (!off && !ready ? `<p class="note">⏳ 아직 자리 성적이 있는 코인이 ${SU.minCoins}개 미만 (${coins}개) · 그동안은 예전 방식으로 후보·점수·토론을 해요.</p>` : '')
     + (st.leak ? '<p class="note">🔭 미래 엿보기 검사에 걸려 자리 성적을 안 써요 (예전 방식).</p>' : '')
-    + (bk ? `<p class="note su-bs">💪 ${esc(bsLine(bk))}${tl ? `<br>📐 ${esc(tl)}` : ''}</p>` : '')
+    + (bk ? `<p class="note su-bs">💪 ${esc(bsLine(bk))}${tl ? `<br>📐 ${esc(tl)}` : ''}${(() => { try { return cfg.mode === 'hand' ? '' : `<br>${esc(cg2Line(cfg.mode || 'dry'))}`; } catch { return ''; } })()}</p>` : '')
     + `<table class="sb"><tr><th>자리</th><th>실제 매매</th><th>회의 후보 1시간<br><small>시완 계획 채점</small></th><th>5분 90일<br><small>살 때 기준</small></th><th>15분 1년</th></tr>${rows.map(r => `<tr><td>${esc(r.ko)}</td><td>${r.tn ? `${r.tn}번 · ${r.tw}%<br><b class="${cls(r.tm)}">${fmt(r.tm)}</b>` : '—'}</td><td>${r.sn ? `${r.sn}번<br><b class="${cls(r.sm)}">${fmt(r.sm)}</b>` : '—'}</td><td>${cell(r.a)}</td><td>${cell(r.y)}</td></tr>`).join('')}<tr><td>기준선 (아무 봉)</td><td>—</td><td>—</td><td>${cell(b)}</td><td>—</td></tr></table>`
-    + `<p class="note">시험: 받아 둔 차트 코인 ${coins}개 (15분봉 1년 · 5분봉 90일) · 다음 봉 시가에 사서 그 자리 손절·목표 + 20분 점검 · 60분 정리 · 왕복 비용 뺌 · 코인마다 ${SU.everyH}시간에 한 번. 기대 수익은 살 때와 같은 5분봉 성적으로 · 이 코인은 빼고 다른 코인 평균 쪽으로 줄여 보고(${SU.minCoins}개·${SU.minAll}번↑부터 믿음) · 기준선(아무 봉에서나 샀다면)보다 나은 만큼만 · 호가 차이가 크면 그만큼 더 뺌. 후보·토론은 비용 뺀 기대 +${bk ? bk.ev : SU.margin}%↑ 자리만 (AI 아낌 · 💪 매수 강도 따라). 회의 후보 1시간 칸은 시완 계획 손절·목표로 채점해서 시험 칸과 바로 비교하진 않아요.</p>`;
+    + `<p class="note">시험: 받아 둔 차트 코인 ${coins}개 (15분봉 1년 · 5분봉 90일) · 다음 봉 시가에 사서 그 자리 손절·목표 + 20분 점검 · 60분 정리 · 왕복 비용 뺌 · 코인마다 ${SU.everyH}시간에 한 번. 기대 수익은 살 때와 같은 5분봉 성적으로 · 이 코인은 빼고 다른 코인 평균 쪽으로 줄여 보고(${SU.minCoins}개·${SU.minAll}번↑부터 믿음) · 기준선(아무 봉에서나 샀다면)보다 나은 만큼만 · 호가 차이가 크면 그만큼 더 뺌. 후보·토론은 비용 뺀 기대 +${bk ? bk.ev : SU.margin}%↑ 자리만 (AI 아낌 · 💪 매수 강도 따라). 회의 후보 1시간 칸은 v199부터 자리로 살 때 실제 계획(자리 손절·목표 · 종가 확인 손절 · 본전 앞당김)으로 채점해요 (그 전 줄은 시완 계획).</p>`;
 }
 
 // ── 엔진 메서드 (Object.assign(Engine.prototype, …)) · 어떤 오류도 매매로 안 던짐 · 기다리지 않음 ──
 export const methods = {
   suOn() { return suOn(this.cfg); },
+  // 🔧 v199 채점 계획 (점수판 줄 · 시완 채점 기록) · 살 때와 같은 본전 시점(suBeR)
+  suGradeOf(su, price, rt) { try { return suGrade(su, price, rt, this.cfg, this.suBeR?.() ?? 1); } catch { return null; } },
+  suXoOf(sp, rt) { try { return suXo(sp, rt, this.cfg, this.suBeR?.() ?? 1); } catch { return null; } },
   // 🪤🛟 v196 📐 자리로 산 새 보유: 종가 확인 손절(fd) + 본전 앞당김(beSoon) · ⚙ fakeDropStop 'off' · 🐘 · 시험에서 새 매도가 못하면(suExitOk) 예전 그대로
   suExitFields(p, entry, stop) {
     try {
@@ -478,13 +568,14 @@ export const methods = {
     } catch { return {}; }
   },
   // 스캔이 찾은 자리 코인 → 1년 차트 받을 목록 뒤에 (yeartest yrWant)
-  //  🔧 v195 검사: 스캔마다 바뀌는 코인으로 차트 저장소가 돌지 않게 → 연속 3번 스캔에 자리가 보인 코인만 (기대 수익 높은 순 · 최대 12개)
+  //  🔧 v195 검사: 스캔마다 바뀌는 코인으로 차트 저장소가 돌지 않게 · 🔧 v199: 최근 6번 스캔 중 2번↑ 자리가 보인 코인 (연속 3번은 자리가 봉 하나라 거의 안 됐음) · 기대 수익 높은 순 · 최대 12개
   suSeen(list = []) {
     try {
-      const now = new Set((list || []).filter(s => s?.market).map(s => s.market)), old = this.suSeenN || {}, n = {};
-      for (const m of now) n[m] = (old[m] || 0) + 1;
+      const now = new Set((list || []).filter(s => s?.market).map(s => s.market)), h = (this.suSeenH ||= []);
+      h.unshift(now); h.length = Math.min(h.length, SU.seenWin);
+      const n = {}; for (const x of h) for (const m of x) n[m] = (n[m] || 0) + 1;
       this.suSeenN = n;
-      this.suWant = (list || []).filter(s => s?.market && n[s.market] >= SU.seenN).sort((a, b) => (b.ev ?? -9) - (a.ev ?? -9)).slice(0, 12).map(s => s.market);
+      this.suWant = (list || []).filter(s => s?.market && n[s.market] >= SU.seenK).sort((a, b) => (b.ev ?? -9) - (a.ev ?? -9)).slice(0, 12).map(s => s.market);
     } catch { this.suWant = []; }
   },
   // 틱마다 (1분에 한 번 · 한 코인만): 받아 둔 차트 코인 중 6시간 넘게 안 셌거나 · 그 뒤 봉이 30%↑ 늘어난(받는 중이던) 코인 하나 → 5분·15분 성적 다시 셈

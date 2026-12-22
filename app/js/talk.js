@@ -24,6 +24,7 @@ import { PRICES, isCreditErr } from './llm.js';
 import { nameOf } from './names.js';
 import { surgeLog } from './surgediag.js';
 import { openedOf } from './backtest.js';
+import { aiSideOut } from './risk.js'; // 🔧 v199 곁 일 몫
 
 const fin = Number.isFinite;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -266,12 +267,13 @@ export function talkKit(cfg = {}, st = talkState(), now = Date.now()) {
 }
 export const capOf = cfg => (fin(+cfg?.reviewTalkCap) ? +cfg.reviewTalkCap : TALK.capKRW);
 // 오늘 더 할 수 있나 (⚙ 한도 · 하루 6번 · 회사 하루 AI 예산)
-export function talkRoom(st, cfg, today, dayAiKRW = 0) {
+export function talkRoom(st, cfg, today, dayAiKRW = 0, day = null) {
   const cap = capOf(cfg), n = st.day === today ? st.n : 0, krw = st.day === today ? st.krw : 0;
   if (!(cap > 0)) return { ok: false, why: '⚙ 끔' };
   if (n >= TALK.perDay) return { ok: false, why: `오늘 ${TALK.perDay}번 다 함` };
   if (krw >= cap) return { ok: false, why: `오늘 복기 대화 한도 ${cap}원 다 씀` };
   if (dayAiKRW >= (cfg.aiDailyBudgetKRW ?? Infinity)) return { ok: false, why: '하루 AI 예산 다 씀' };
+  if (day && cfg.aiDailyBudgetKRW != null) { const so = aiSideOut(day, cfg); if (so) return { ok: false, why: so }; } // 🔧 v199 곁 일 몫
   return { ok: true, n, krw };
 }
 
@@ -281,7 +283,7 @@ export async function runTalk(llm, c, { pl = preds(), ls = [], usdKrw = 1400, no
   const crew = judgeStaff(c, pl);
   if (!crew.wrong.length || !crew.right) return { lines: [], res: { kind: 'skip', why: !crew.wrong.length ? '틀린 직원 기록 없음' : '맞은 직원 기록 없음' }, usd: 0, ls };
   const table = rowNums(c.team);
-  const out = await llm.ask(talkReq(c, crew, table));
+  const out = await llm.ask({ ...talkReq(c, crew, table), side: true }); // 🔧 v199 곁 일 몫
   const j = out?.json || {}, said = new Map((Array.isArray(j.lines) ? j.lines : []).filter(x => x && typeof x.text === 'string').map(x => [x.agent, x.text.replace(/\s+/g, ' ').trim().slice(0, 90)]));
   const line = (x, ok) => [SPEAK(x.k), CODE_STAFF.has(x.k) || !said.get(x.k) ? codeLine(x, ok, table) : said.get(x.k)];
   const lines = [...crew.wrong.map(x => line(x, false)), line(crew.right, true)];
@@ -316,7 +318,7 @@ export const methods = {
       if (!c) return null;
       st.done = [...(st.done || []), c.key].slice(-TALK.done);
       if (st.day !== today) Object.assign(st, { day: today, n: 0, krw: 0 });
-      const room = talkRoom(st, this.cfg, today, this.st.day.aiKRW);
+      const room = talkRoom(st, this.cfg, today, this.st.day.aiKRW, this.st.day);
       const skip = why => { st.log = [{ at: now, src: c.kind, name: c.name, pct: c.pct, lines: [], res: { kind: 'skip', why } }, ...(st.log || [])].slice(0, TALK.log); save(TALK_KEY, st); this.log(`🗣 복기 대화 건너뜀 (${caseKo(c)}): ${why}`); return null; };
       if (!c.team) return skip('그 코인 회의 점수판 기록이 없음');
       if (!room.ok) return skip(room.why);

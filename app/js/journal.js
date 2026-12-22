@@ -1,6 +1,6 @@
 // 거래 일지 · 예측 채점 · 교훈 메모리
 import { load, save, append, appendMany, isEvidenceTeam, room, flush } from './store.js';
-import { exitWalk, exitWhy, exitStyles } from './analog.js';
+import { exitWalk, exitWhy, exitStyles, xoOpt } from './analog.js'; // 🔧 v199 xoOpt: 채점 계획 매도 옵션
 import { ghosts, addGhost, PROT_GHOST } from './autopsy.js';
 import { simTrade } from './backtest.js';
 import { chaseWhy } from './meetgate.js';
@@ -119,8 +119,9 @@ async function scoreTeamExit(api, ps, now) {
       const t0 = Date.parse(p.at), w = cs.filter(k => k.t >= t0 && k.t < t0 + 60 * 60e3);
       if (p.xr === null || redo(p)) {
         if (w.length >= 11) {
-          const x = exitWhy(p.price, w, p.sp, p.tp, { rt: p.rt || 0 });
+          const x = exitWhy(p.price, w, p.sp, p.tp, { rt: p.rt || 0, ...xoOpt(p.xo, p.price) }); // 🔧 v199 pg: 📐 자리 후보는 실제 계획(종가 확인 손절 · 본전 앞당김)으로
           p.xr = +(x.r - (p.rt || 0)).toFixed(3); p.xw = x.why; p.xm = x.min; // 🔍 어디서 팔렸나 · 몇 분에
+          if (p.pg && Number.isFinite(p.sps) && Number.isFinite(p.tps)) p.xr0 = +(exitWalk(p.price, w, p.sps, p.tps, { rt: p.rt || 0 }) - (p.rt || 0)).toFixed(3); // 예전 방식(시완 계획) 채점 · 비교용
           p.xh = +((w[Math.min(11, w.length - 1)].close / p.price - 1) * 100 - (p.rt || 0)).toFixed(3); // 그냥 1시간 들고 있었으면 (비용 뺌)
           p.x0 = +((w[0].open / p.price - 1) * 100).toFixed(3); // 회의 끝난 첫 5분봉 시가가 회의 가격과 얼마나 다른가 (점검용)
           if (x.why === 'target') rideSet(p, w); else { delete p.xrd; delete p.xru; } // 🏃 목표가 후보만
@@ -713,14 +714,16 @@ const kOld = s => (s.knnOld !== undefined ? s.knnOld : s.knn?.v2 ? null : s.knn)
 // 🎲 v172: 방금 '규칙대로 팔았으면'(xn)이 채워진 줄 (한 줄은 딱 한 번 · simup.js 가 날짜별 칸에 더하며 비움)
 let xnNew = [];
 export function drainXn() { const a = xnNew; xnNew = []; return a; }
-export function recordSimScalp(snap, at = new Date().toISOString()) {
+//  🔧 v199 gp(su, 가격, 비용): 📐 자리 코인이면 실제 계획 { sp, tp, xo } → ps·pt·xo 로 남겨 ln(실제 계획으로 팔았으면) 채점 · 모든 새 줄 pg:1 (회의 문턱은 ln)
+export function recordSimScalp(snap, at = new Date().toISOString(), gp = null) {
   const picked = new Set((snap.picks || []).map(p => p.market)), pk = new Map((snap.picks || []).map(p => [p.market, p]));
+  const gpOf = s => { try { const su = s.su || pk.get(s.market)?.su, g = gp && su?.id ? gp(su, s.price, s.rtPct) : null; return g && Number.isFinite(g.sp) && Number.isFinite(g.tp) ? { ps: g.sp, pt: g.tp, ...(g.xo ? { xo: g.xo } : {}) } : {}; } catch { return {}; } };
   const add = (snap.sim || []).filter(s => s.price && s.stopPct).map(s => {
     const r = s.stopMap?.rows?.find(x => x.stop === s.stopMap.recommend) || s.stopMap?.rows?.find(x => x.stop >= s.stopPct) || null;
     return { at, market: s.market, price: s.price, stop: s.stopPct, pNoise: r ? (r.pNoiseRaw ?? r.pNoise20) : null, // 💾 한글 이름은 안 남김 (저장소 절반)
       bo: !!(s.breakout && !s.breakout.late), weather: s.weather?.tier || null, hot: !!(s.hot && !s.top), picked: picked.has(s.market), ret30: null, hit20: null, hit30: null,
       ...(kOld(s) ? { anP: kOld(s).pWin, anEv: kOld(s).ev, anBase: kOld(s).baseEv, tgt: s.targetPct, rt: s.rtPct, anNet: null } : {}),
-      ...(s.targetPct > 0 ? { tgt: s.targetPct, rt: s.rtPct, xn: null } : {}), // 🎲 v172: 모든 코인 '규칙대로 팔았으면'(xn · anNet 과 같은 계산 · 회의 문턱은 계속 anNet)
+      ...(s.targetPct > 0 ? { tgt: s.targetPct, rt: s.rtPct, xn: null, ln: null, pg: 1, ...gpOf(s) } : {}), // 🎲 v172: 모든 코인 '규칙대로 팔았으면'(xn · anNet 과 같은 계산) · 🔧 v199 ln: 실제 계획으로 (회의 문턱)
       ...(Number.isFinite(s.rr) ? { rr: s.rr } : {}), ...(s.rc ? { rc: 1 } : {}), ...(s.ri ? { ri: 1 } : {}), ...(Array.isArray(s.kb) ? { kb: s.kb } : {}), ...(s.k2?.n ? { k2: s.k2.ev } : {}),
       ...(pk.has(s.market) ? { ch: chaseWhy(pk.get(s.market)) ? 1 : 0 } : {}) }; // 🚪 ch: 회의 후보가 '쫓아 사는' 자리였나 (문턱 전에 기록 → 쫓는 후보 vs 나머지 비교)
   });
@@ -730,7 +733,7 @@ export function recordSimScalp(snap, at = new Date().toISOString()) {
 export async function scoreSimScalp(api, now = Date.now()) {
   const all = simcal();
   const age = r => now - Date.parse(r.at);
-  const due = all.filter(r => !r.expired && ((r.ret30 == null && age(r) >= (SIMCAL.horizonMin + 5) * 60e3) || ((r.anNet === null || r.xn === null) && age(r) >= (SIMCAL.anMin + 5) * 60e3)));
+  const due = all.filter(r => !r.expired && ((r.ret30 == null && age(r) >= (SIMCAL.horizonMin + 5) * 60e3) || ((r.anNet === null || r.xn === null || r.ln === null) && age(r) >= (SIMCAL.anMin + 5) * 60e3)));
   if (!due.length) return 0;
   const byM = {};
   for (const r of due) (byM[r.market] ||= []).push(r);
@@ -760,6 +763,11 @@ export async function scoreSimScalp(api, now = Date.now()) {
         const w60 = win(SIMCAL.anMin);
         if (w60.length >= SIMCAL.anMin / 5 - 1) { r.xn = +(exitWalk(r.price, w60, r.stop, r.tgt, { rt: r.rt || 0 }) - (r.rt || 0)).toFixed(3); n++; xnNew.push({ at: r.at, market: r.market, xn: r.xn, rt: r.rt || 0, picked: r.picked, ...(r.rc ? { rc: 1 } : {}), ...(r.kb ? { kb: r.kb } : {}) }); }
         else if (now - t0 > 16 * 3600e3) r.xn = undefined;
+      }
+      if (r.ln === null && now - t0 >= (SIMCAL.anMin + 5) * 60e3) { // 🔧 v199 실제 계획으로 팔았으면 (📐 자리 코인은 자리 손절·목표 · 종가 확인 손절 · 본전 앞당김 · 아니면 xn 과 같음)
+        const w60 = win(SIMCAL.anMin);
+        if (w60.length >= SIMCAL.anMin / 5 - 1) { r.ln = Number.isFinite(r.ps) ? +(exitWalk(r.price, w60, r.ps, r.pt, { rt: r.rt || 0, ...xoOpt(r.xo, r.price) }) - (r.rt || 0)).toFixed(3) : +(exitWalk(r.price, w60, r.stop, r.tgt, { rt: r.rt || 0 }) - (r.rt || 0)).toFixed(3); n++; }
+        else if (now - t0 > 16 * 3600e3) r.ln = undefined;
       }
     }
   }

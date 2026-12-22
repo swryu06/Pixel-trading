@@ -118,6 +118,7 @@ test('💽 저장 실패해도 받은 줄이 앞서 가지 않음 (빈 구간 �
   let boom = 0; kv.putMany = async (...a) => { if (boom === 1) { boom = 2; throw new Error('QuotaExceededError'); } return put0(...a); };
   const cc = new C.ChartCache({ kv, open: async () => kv });
   await cc.step(api, ['KRW-BTC'], NOW);
+  await cc.step(api, ['KRW-BTC'], NOW); // 🔧 v199 5분봉 먼저 (이 시험엔 5분봉이 없음 → 한 번 받고 끝)
   const m1 = { ...cc.meta('KRW-BTC', 15) };
   boom = 1;
   await assert.rejects(cc.step(api, ['KRW-BTC'], NOW), /Quota/);

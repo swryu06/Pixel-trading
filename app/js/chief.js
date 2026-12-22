@@ -12,6 +12,7 @@ import { errCounts } from './errlog.js'; // 🧯 v170 숨은 오류 개수만
 import { REVIEW_MODEL } from './review.js';
 import { isCreditErr } from './llm.js';
 import { redact } from './redact.js';
+import { aiSideOut } from './risk.js'; // 🔧 v199 곁 일 몫
 
 export const CHIEF_MODEL = REVIEW_MODEL; // 복기 회의와 같은 Sonnet
 export const CHIEF = { get keep() { return S.room(14, 60); }, /* 💽 v180 큰 저장소면 60일 */ askGapMin: 10, retryMin: 30, triesPerDay: 2, maxTokens: 2500, lines: 3, list: 4, proposals: 3, len: 140 };
@@ -104,7 +105,7 @@ export function chiefSkip({ cfg = {}, st = {}, ready = false, busy = false, phas
   if (!force && phase === 'off') return '근무 시간 아님';
   if (!ready || !cfg.claudeKey) return 'Claude 키 없음';
   if (st.credit) return 'API 충전금 부족';
-  if ((st.day?.aiKRW || 0) >= (cfg.aiDailyBudgetKRW ?? 0)) return '오늘 AI 예산 다 씀';
+  { const so = aiSideOut(st.day || {}, { aiDailyBudgetKRW: cfg.aiDailyBudgetKRW ?? 0 }); if (so) return so; } // 🔧 v199 곁 일 몫
   if (force) return now - (+(askAt ?? S.load('chiefAsk', 0)) || 0) < CHIEF.askGapMin * 60e3 ? `${CHIEF.askGapMin}분에 한 번만` : '';
   if ((Array.isArray(log) ? log : chiefLog()).some(r => r?.date === today)) return '오늘 보고 끝'; // 맨 앞만 보지 않음 (기록이 줄어도 다시 안 부름)
   tries ??= S.load('chiefTry', {});
@@ -116,7 +117,7 @@ export function saveChief(rep) { const l = [rep, ...chiefLog().filter(x => x && 
 
 // 보고 한 번. llm.ask 1번 → 정리 → 저장 (돌려줌: 보고)
 export async function runChief(llm, data, { today, now = Date.now(), usdKrw = 1450, force = false } = {}) {
-  const res = await llm.ask({ ...chiefReq(data), who: 'CHIEF' });
+  const res = await llm.ask({ ...chiefReq(data), who: 'CHIEF', side: true }); // 🔧 v199 곁 일 몫
   const rep = { date: today, at: now, ...cleanChief(res?.json), krw: Math.round((res?.usd || 0) * usdKrw), ...(force ? { ask: 1 } : {}) };
   saveChief(rep);
   return rep;

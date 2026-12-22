@@ -65,9 +65,12 @@ export function calmOf(btcHist, lastMeet, now = Date.now()) {
 }
 // 🔁 같은 코인 연속 회의 막기: 30분 안에 회의에서 사지 않기로 한 코인이 가격이 max(0.5%, ATR 절반) 안이면 후보에서 뺌
 export const NO_AGAIN_MIN = 30;
+// 🔧 v199 📐 자리 표시 (자리 · 신호 봉): 새 자리가 생기면 '다시 안 보기'·'변화 없음'으로 건너뛰지 않음
+export const suKey = su => (su?.id ? `${su.id}@${su.bar ?? ''}` : null);
 export function recentlyNo(rec, p, now = Date.now()) {
   const r = rec?.[p.market];
   if (!r || r.pass || now - r.at > NO_AGAIN_MIN * 60e3 || !(r.px > 0)) return false; // 점수가 기준을 넘었던 코인은 다시 봄
+  const k = suKey(p.su); if (k && k !== (r.su ?? null)) return false; // 🔧 v199 그 뒤 새 📐 자리가 생김 → 다시 봄
   return Math.abs(p.ticker.price / r.px - 1) * 100 < Math.max(0.5, (p.f?.atrPct || r.atr || 1) / 2);
 }
 export function waitPlan(w, px) {
@@ -126,11 +129,12 @@ export const EXIT_LABEL = { stop: '손절', target: '익절', partial: '절반 �
 export const UNCH_TOP = 3;
 // 🔧 v178: '변화 없음' 비교용으로 남기는 후보 = unchanged() 가 보는 것과 같은 목록 (🔁 다시 안 보기 · 🚪 문턱 · 💸 현금으로 빼기 전)
 //  예전엔 뺀 뒤 목록을 남겨, 뺀 코인 때문에 다음 정기 분석이 늘 '바뀜'으로 보여 같은 회의가 15분마다 다시 열림 (AI 비용)
-export const meetPicks = picks => (picks || []).map(p => ({ m: p.market, px: p.ticker.price, atr: p.f?.atrPct }));
+export const meetPicks = picks => (picks || []).map(p => ({ m: p.market, px: p.ticker.price, atr: p.f?.atrPct, ...(suKey(p.su) ? { su: suKey(p.su) } : {}) }));
 export function unchanged(prev, snap, everyMin, now = Date.now(), top = UNCH_TOP) {
   if (!prev || prev.decision === 'BUY' || prev.decision === 'VETO' || !snap.picks?.length || now - prev.at > 3 * everyMin * 60e3) return false;
   const a = snap.picks.slice(0, top), b = (prev.picks || []).slice(0, top), was = new Map(b.map(p => [p.m, p]));
   if (a.length !== b.length || a.some(p => !was.has(p.market))) return false;
+  if (snap.picks.some(p => { const k = suKey(p.su); return k && k !== (prev.picks || []).find(w => w.m === p.market)?.su; })) return false; // 🔧 v199 새 📐 자리가 생김 (뒤쪽 후보 포함) → 회의
   return a.every(p => { const w = was.get(p.market); return Math.abs(p.ticker.price / w.px - 1) * 100 < Math.max(0.5, (p.f?.atrPct || w.atr || 1) / 2); });
 }
 

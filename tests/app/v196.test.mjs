@@ -61,7 +61,7 @@ test('🕯 A1 캔들 무게 (🔧 v196 검사: 엄하게): 자리 거래 중 패
   // 시험이 캔들 성적을 쌓음: 자리 거래가 난 봉의 오름 캔들 (봉마다 첫 거래만) · 기대 수익·점수 칸은 패턴 빼고(s0)
   const src = read('app/js/setups.js');
   assert.match(src, /if \(pats && pq == null\) \{ pq = patternsAt\(S, i\)\.bull; if \(pq\.length\) for \(const n of pq\) out\['q:' \+ n\] = qAdd\(out\['q:' \+ n\], w\.net\); else out\._s0 = qAdd\(out\._s0, w\.net\); \}/);
-  assert.match(src, /sE = fin\(x\.s0\) \? x\.s0 : x\.strength, base = e\.trusted \? \(e\.m > 0 \? e\.m \* sE : e\.m\) : null/);
+  assert.match(src, /base = e\.trusted \? e\.m : null/); // 🔧 v199: 기대 수익은 세기를 안 곱함 (캔들 가점도 안 섞임)
   assert.doesNotMatch(src, /'p:'/, '예전 지지 근처 기준선 성적(p:)은 안 씀');
 });
 
@@ -163,7 +163,8 @@ test('🛑 D 손절 조이기: 최소 max(0.5 ATR, 비용×2) · 손실 한도 1
   assert.equal(U.planOf(100, { stop: 99.7 }, 103, 1.6, 0.18).stopPct, 0.8, '0.5 ATR');
   let p = U.planOf(100, { stop: 98 }, 103, 0.2, 0.18); assert.equal(p.far, true, '2% > 1.5%');
   p = U.planOf(100, { stop: 98, stopAlt: 99.2 }, 103, 0.2, 0.18); assert.equal(p.far, undefined); assert.equal(p.stopSrc, 'st'); assert.equal(p.stopUse, 99.2);
-  assert.equal(U.planOf(100, { stop: 98 }, 103, 0.2, 0.18, 2.5).far, undefined, '⚙ 한도 2.5% 면 삼');
+  assert.equal(U.planOf(100, { stop: 98 }, 103, 0.2, 0.18, 2.5, 2.5, false).far, undefined, '⚙ 한도 2.5% 면 삼 (v199 전: 1.2%로 잘라서)');
+  assert.equal(U.planOf(100, { stop: 98 }, 103, 0.2, 0.18, 2.5).far, true, '🔧 v199 무효선이 1.2% 상한보다 멀면 잘라서 지지 위에 걸지 않고 안 삼');
   const pos = { stop: 99 }; RK.ratchet(pos); pos.stop = 98; assert.equal(RK.ratchet(pos), 99, '내려가면 되돌림'); pos.stop = 99.5; assert.equal(RK.ratchet(pos), 99.5);
   const cfg = { feePct: 0.04, slippagePct: 0.05 }; // 왕복 0.18%
   assert.equal(RK.beTrig({ entry: 100, initStop: 99, beR: 1 }, cfg), 101, '보통: 1R');
@@ -179,7 +180,7 @@ test('🛑 D 손절 조이기: 최소 max(0.5 ATR, 비용×2) · 손실 한도 1
 });
 
 test('🎚 E 확신도: 칸 무게 · 있는 칸만 · 0~100 · 칸 3개↑일 때만 관문', () => {
-  assert.deepEqual({ ...CG.CG.w }, { ev: 25, win: 10, str: 10, cons: 15, dain: 10, ace: 20, mtf: 10 });
+  assert.deepEqual({ ...CG.CG.w }, { ev: 25, win: 10, str: 10, cons: 15, dain: 10, ace: 20, mtf: 10, ac2: 20 }); // 🔧 v199 ac2: 새 식 승우 칸
   const all = CG.confOf({ su: { id: 'pb', ev: 0.3, st: { w: 65 }, y: { w: 65 }, strength: 1 }, cnK: 6, ip: { P: 2, C: 0 }, ace: 90, mtf: 3 });
   assert.equal(all.v, 100); assert.equal(all.parts.length, 7);
   const mid = CG.confOf({ su: { id: 'pb', ev: 0, st: { w: 50 }, strength: 0.5 }, cnK: 3, ip: { P: 1, C: 1 }, ace: 70, mtf: 0 });
@@ -331,7 +332,7 @@ test('🧪 A2·A3: 기준 값 만드는 도구·파일 · Freqtrade 식 생각�
 });
 
 test('📦 G v196: SW pt-v198 + 새 파일 · ⚙ fakeDropStop·maxLossPct·confGate (🛡 묶음 · 화면 칸) · README', () => {
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v198.1';$/m);
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v199';$/m);
   for (const f of ['js/setupsx.js', 'js/candlepat.js', 'js/confgate.js', 'js/v196.js', 'js/sucardx.js', 'vendor/candles.mjs', 'vendor/technicalindicators-LICENSE']) assert.ok(sw.includes(`'${f}'`), f);
   for (const f of fs.readdirSync(new URL('../../app/vendor/', import.meta.url))) assert.ok(sw.includes(`'vendor/${f}'`), f);
   assert.equal(S.DEFAULT_SETTINGS.fakeDropStop, 'on'); assert.equal(S.DEFAULT_SETTINGS.confGate, 'on');
@@ -340,5 +341,5 @@ test('📦 G v196: SW pt-v198 + 새 파일 · ⚙ fakeDropStop·maxLossPct·conf
   const main = read('app/js/main.js'); assert.match(main, /const NUMS = \['maxLossPct',/); assert.match(main, /for \(const k of \['fakeDropStop', 'confGate'\]\) if \(f\.elements\[k\]\) c\[k\] = /);
   const rd = read('app/README.md'); assert.match(rd, /## 📐 v196 차트 단타 2/); assert.match(rd, /서비스 워커 `pt-v198`/); assert.match(rd, /### 🔧 v196 검사 뒤 손봄/);
   assert.match(read('NOTICE'), /technicalindicators v3\.1\.0/);
-  assert.equal(U.SU.ver, 196);
+  assert.equal(U.SU.ver, 199); // 🔧 v199 나쁜 자리 표시까지 다시 셈
 });

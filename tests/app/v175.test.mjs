@@ -275,7 +275,7 @@ test('🔭 1단계: 거래대금 문턱 · 호가 차이 · 점수 순 · 깊게
   assert.equal(s.pool[2], 'KRW-C1');
   // 1시간 돈 몰림 · 15분 움직임이 순위를 바꿈
   const hv = Object.fromEntries(T.map((t, i) => [t.market, (400 - i) * 1e5])); hv['KRW-C300'] = 9e9;
-  const s2 = W.stage1(T, { hourValue: hv, px15: { 'KRW-C300': 97 } });
+  const s2 = W.stage1(T, { hourValue: hv, px15: { 'KRW-C300': 97 }, deep: 60 }); // 🔧 v199 점수 순 자리는 deep − 15 (나머지 15는 거래대금 순)
   assert.ok(!s.pool.includes('KRW-C300') && s2.pool.includes('KRW-C300'), s2.pool.join(',')); // 1시간 돈 몰림 → 깊게 볼 30개 안으로
   assert.equal(W.wideMin({ wideMinKRW: 5e7 }), 3e8); assert.equal(W.wideMin({ wideMinKRW: 5e8 }), 5e8); assert.equal(W.wideMin({}), 3e8);
   assert.equal(W.wideOn({}), true); assert.equal(W.wideOn({ wideScan: false }), false); assert.equal(W.wideOn({ coinMode: 'only' }), false);
@@ -508,7 +508,7 @@ test('🧾 카드 · 📸 줄 · 📋 장치 · ⚙ 칸 · 백업(키 없음) ·
   assert.doesNotMatch(JSON.stringify(b), /sk-secret|"sec"/);
   // 서비스 워커
   const sw = read('app/sw.js');
-  assert.match(sw, /const V = 'pt-v198.1'/);
+  assert.match(sw, /const V = 'pt-v199'/);
   for (const f2 of ['proof175', 'kimp', 'macro', 'feelearn', 'combo', 'widescan', 'v175']) assert.ok(sw.includes(`'js/${f2}.js'`), f2);
   // 새 바깥 주소 없음: 바이낸스는 이미 쓰던 api.binance.com 만
   for (const f2 of ['kimp', 'macro', 'feelearn', 'combo', 'widescan', 'v175', 'proof175']) assert.doesNotMatch(read(`app/js/${f2}.js`), /https?:\/\//, f2);

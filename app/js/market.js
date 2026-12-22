@@ -85,7 +85,12 @@ export async function history5(api, market, fresh, now = Date.now()) {
 }
 export function _resetHist() { hist5.clear(); }
 // 시뮬에 넣을 코인별 호가 비용: 못 받았으면 보수적으로 상한값
-export const spreadCost = (spreads, m) => Number.isFinite(spreads[m]) ? +spreads[m].toFixed(3) : MAX_SPREAD_PCT;
+//  🔧 v199: 못 받았으면 최근(6시간 안) 받은 값 · 그것도 없으면 0 (설정 미끄러짐이 비용에 이미 들어감 · 예전엔 상한 0.5%를 넣어 📐 기대가 늘 0.5%p 깎였음)
+const SP_LAST = new Map(), SP_TTL = 6 * 3600e3;
+export const spreadSeen = (m, sp, now = Date.now()) => { if (Number.isFinite(sp)) SP_LAST.set(m, { sp, at: now }); };
+// 🔧 v199 검토: 끝내 모르는 호가 차이는 0 (설정 미끄러짐이 이미 비용에 있음) · 단 거래대금 1억 미만 얇은 코인(thin)은 0.25% (얇은 코인 기대가 부풀지 않게)
+export const spreadCost = (spreads, m, now = Date.now(), thin = false) => { if (Number.isFinite(spreads[m])) return +spreads[m].toFixed(3); const x = SP_LAST.get(m); return x && now - x.at <= SP_TTL ? +x.sp.toFixed(3) : thin ? MAX_SPREAD_PCT / 2 : 0; };
+export const _resetSpreads = () => SP_LAST.clear();
 // 여러 코인 차트를 동시에 몇 개씩 받기 (빗썸 공개 API 요청 한도 안에서)
 export async function mapLimit(items, n, fn) {
   const out = new Array(items.length); let i = 0;
@@ -136,17 +141,23 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
   const fav = cfg.favorites.map(s => `KRW-${s}`).filter(m => byM[m] && !warned.has(m) && !isStable(m));
   if (cfg.favorites.some(s => STABLE.has(s))) log('고른 코인 중 스테이블코인(USDT 등)은 단타 의미가 없어 뺐습니다.');
   const spreads = {};
-  if (cfg.coinMode !== 'only') {
-    const top = tradable.filter(t => +t.acc_trade_price_24h >= MIN_VALUE_KRW).map(t => t.market);
+  { // 🔧 v199: '고른 코인만'(자동 코인 지정 포함)이어도 고른 코인 호가를 받음 (예전엔 안 받아 호가 차이를 0.5%로 가정) · 실패한 묶음은 한 번 더
+    const top = [...new Set([...fav, ...(cfg.coinMode !== 'only' ? tradable.filter(t => +t.acc_trade_price_24h >= MIN_VALUE_KRW).map(t => t.market) : [])])];
     for (let i = 0; i < top.length; i += 30) {
-      const obs = await api.orderbook(top.slice(i, i + 30)).catch(() => []);
-      for (const ob of obs || []) { const sp = spreadPct(ob); if (sp != null) spreads[ob.market] = sp; }
+      const part = top.slice(i, i + 30);
+      let obs = await api.orderbook(part).catch(() => null);
+      if (!Array.isArray(obs) || !obs.length) obs = await api.orderbook(part).catch(() => []);
+      for (const ob of obs || []) { const sp = spreadPct(ob); if (sp != null) { spreads[ob.market] = sp; if (!ghost) spreadSeen(ob.market, sp); } }
     }
   }
   const scalp = isScalp(cfg), focusM = focus.map(f => f.market);
   const w1 = scalp && wideOn(cfg) ? stage1(tradable, { spreads, hourValue, px5: wide?.px5, px15: wide?.px15, kpf: wide?.kpf, bonus: !!wide?.bonus, minKRW: wideMin(cfg), fav, focus: focusM }) : null; // 🔭 v175 1단계
   const sp = w1 || (scalp && cfg.coinMode !== 'only' ? scalpPool(tradable, fav, spreads, hourValue, focusM) : null);
   const { pool, thinN, wideN } = sp || buildPool(tradable, fav, spreads, cfg);
+  { // 🔧 v199 검토: 위 목록에 없던 코인(👀 지켜보는 코인 · 거래대금 1억 미만)도 볼 코인이면 호가를 받음
+    const miss = pool.filter(m => !Number.isFinite(spreads[m]));
+    for (let i = 0; i < miss.length; i += 30) for (const ob of (await api.orderbook(miss.slice(i, i + 30)).catch(() => [])) || []) { const v = spreadPct(ob); if (v != null) { spreads[ob.market] = v; if (!ghost) spreadSeen(ob.market, v); } }
+  }
   const why = [thinN && `거래대금 ${(w1 ? wideMin(cfg) : MIN_VALUE_KRW) / 1e8}억 원 미만 ${thinN}개`, wideN && `1호가 차이 ${MAX_SPREAD_PCT}% 초과 ${wideN}개`, warned.size && `경고·주의 ${warned.size}개`].filter(Boolean).join(', ');
   if (w1) log(`🔭 1단계: 빗썸 원화 코인 ${w1.all}개를 시세로 훑음 · 하루 거래대금 ${wideMin(cfg) / 1e8}억↑ ${w1.liquidN}개 → 2단계로 상위 ${w1.pool.length}개만 봉을 받아 시완이 봅니다` + (why ? `. 뺀 코인: ${why}` : '') + '.');
   else if (sp) log(`⚡ 빗썸 원화 코인 ${tickers.length}개 중 24시간 거래대금 상위 ${sp.top.length}개` + (hourValue ? ` + 최근 1시간 돈이 몰린 코인 ${sp.hot.length}개` : ' (최근 1시간 급등 코인은 1분 시세가 몇 번 쌓인 뒤부터 봅니다)') + `를 시완이 봅니다` + (why ? `. 뺀 코인: ${why}` : '') + '.');
@@ -166,7 +177,7 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
       if (c15.length < 60 || c60.length < 50) return;
       const f = features(c15, c60);
       const cf = cfg.chartFeat !== 'off' ? cfOf(c15, c60, Date.now()) : null; // 📊 v190 여러 봉 방향 · 지지·저항 (그림자 기록)
-      const spc = spreadCost(spreads, m);
+      const spc = spreadCost(spreads, m, Date.now(), !(+byM[m]?.acc_trade_price_24h >= MIN_VALUE_KRW));
       if (scalp) { // ⚡ 스캘핑: 시완은 관문이 아니라 참고 자료 (5분봉 최근 약 3일의 실제 움직임)
         const c5 = normCandles(await api.candles(m, 5, 200));
         const bars = await history5(api, m, c5);
@@ -174,7 +185,7 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
         const sim = { ...simScalpRef(bars, rtOf(spc, m), f.price, noiseFactor().x), price: f.price, atr: f.atrPct, spread: spc, hot: !!sp?.hot.includes(m), top: !!sp?.top.includes(m) };
         const fo = focus.find(x => x.market === m);
         if (fo?.breakout && !sim.breakout) sim.breakout = fo.breakout; // 박스 돌파로 불렀으면 그때 본 돌파
-        let su = null; if (suOn(cfg)) { try { su = liveSetup(bars, { cf, rt: rtOf(spc, m), st: suSt(), market: m, cap: stopCapOf(cfg), buyCap: capOf(cfg) /* 🔧 v196 💪 손절 고르기는 고정 한도 · 사도 되나만 매수 강도 */ }); } catch { su = null; } } // 📐 v195 지금 자리 (닫힌 5분봉 · 1년 성적)
+        let su = null; if (suOn(cfg)) { try { su = liveSetup(bars, { cf, rt: rtOf(spc, m), st: suSt(), market: m, cap: stopCapOf(cfg), buyCap: capOf(cfg) /* 🔧 v196 💪 손절 고르기는 고정 한도 · 사도 되나만 매수 강도 */ }); if (su && f.price > 0) su.price = f.price; /* 🔧 v199 스캔 때 지금 가격 */ } catch { su = null; } } // 📐 v195 지금 자리 (닫힌 5분봉 · 1년 성적)
         scored.push({ market: m, name: names[m] || m, f, c5, q: quickScore(f), fav: fav.includes(m), focus: !!fo, sim, ...(cf ? { cf } : {}), ...(su ? { su } : {}) });
         return;
       }
@@ -236,7 +247,8 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
       }
     } catch (e) { log(`📐 차트 자리 후보 계산 실패 (예전 후보 그대로): ${e.message}`); }
   }
-  const simList = scored.map(s => ({ market: s.market, name: s.name, ...s.sim })).sort((a, b) => (b.mc?.ev ?? -99) - (a.mc?.ev ?? -99));
+  const suSlim = su => ({ id: su.id, stopPx: su.stopPx, ...(Number.isFinite(su.targetPx) ? { targetPx: su.targetPx } : {}), ...(Number.isFinite(su.stopLo) ? { stopLo: su.stopLo } : {}), at: su.at, price: su.price }); // 🔧 v199 시완 채점이 실제 계획으로도 채점 (ln)
+  const simList = scored.map(s => ({ market: s.market, name: s.name, ...s.sim, ...(s.su?.id && Number.isFinite(s.su.stopPx) ? { su: suSlim(s.su) } : {}) })).sort((a, b) => (b.mc?.ev ?? -99) - (a.mc?.ev ?? -99));
   const at = new Date().toISOString();
   const reqScan = reqC.n; // 🔭 회의 후보 자료 받기 전까지 (1·2단계)
   if (!picks.length) { wideNote({ n: reqC.n, scan: reqScan, deep: pool.length, all: tickers.length }); return { at, picks, names, sim: simList, gate, market: {}, suList, ...(suGo ? { su: true } : {}), boStats, sqStats, reqN: reqC.n, ...(w1 ? { wide: { all: w1.all, liquid: w1.liquidN, deep: pool.length } } : {}) }; }

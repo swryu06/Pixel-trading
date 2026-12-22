@@ -16,6 +16,7 @@
 import { load, save } from './store.js';
 import { simTrade, openedOf, kstTo } from './backtest.js';
 import { SCALP } from './sim.js';
+import { exitWhy, xoOpt } from './analog.js'; // 🔧 v199 📐 자리 계획 유령은 실제 매도(종가 확인 손절 · 본전 앞당김)로 채점
 import { normCandles } from './ta.js';
 import { addWrong, coolMap } from './wrongnote.js'; // 📕 v189 틀린 수정 오답노트 · 30일 쉼
 
@@ -283,7 +284,29 @@ export function addGhost(g, now = Date.now(), key = 'autGhost') {
 }
 // 샀다면: 실제 거래 부검과 같은 1분봉 재시뮬 − 재시뮬 보정(bias). sim: 보정 전 (눌림 규칙끼리 비교용)
 //  extra (📏 유령 실제 비용): 그 코인 실제 왕복 비용 − rtPct. 재시뮬 본전선은 엔진과 같은 rtPct 로 두고 비용만 더 뺌 (sim 은 예전 그대로)
+// 🔧 v199 1분봉 → 산 뒤 5분 묶음 (exitWhy 는 5분봉 · 엔진 종가 확인 손절도 5분봉 종가)
+export function bars5From(bars, startMs) {
+  // 🔧 v199 검토: 1분봉 5개씩이 아니라 시각으로 5분씩 묶음 (얇은 코인은 거래 없는 분이 빠져 20분 점검이 늦어지던 것) · 빈 5분은 앞 종가로 채움 · 끝 칸은 다 찼을 때만
+  const xs = (bars || []).filter(b => barMs(b) + 60e3 > startMs && Number.isFinite(barMs(b))).sort((a, b) => barMs(a) - barMs(b)), out = [];
+  if (!xs.length) return out;
+  const t0 = barMs(xs[0]), by = new Map();
+  for (const b of xs) { const k = Math.floor((barMs(b) - t0) / 300e3); (by.get(k) || by.set(k, []).get(k)).push(b); }
+  const last = Math.max(...by.keys());
+  for (let k = 0; k <= last; k++) {
+    const c = by.get(k);
+    if (k === last && !(c && (c.length >= 5 || barMs(c.at(-1)) - t0 >= (k + 1) * 300e3 - 60e3))) break;
+    if (!c) { const pc = out.length ? out.at(-1).close : +xs[0].open; out.push({ open: pc, high: pc, low: pc, close: pc }); continue; }
+    out.push({ open: +c[0].open, high: Math.max(...c.map(b => +b.high)), low: Math.min(...c.map(b => +b.low)), close: +c.at(-1).close });
+  }
+  return out;
+}
 export function scoreGhost(g, bars, rtPct, bias = 0, extra = 0) {
+  if (g.xo && g.price > 0 && g.stopPct > 0 && g.targetPct > 0) { // 🔧 v199 📐 자리 계획: 점수판 채점(xr)과 같은 매도 규칙
+    const b5 = bars5From(bars, g.at);
+    if (b5.length < 6) return { ...g, tries: (g.tries || 0) + 1 };
+    const w = exitWhy(g.price, b5, g.stopPct, g.targetPct, { rt: rtPct, ...xoOpt(g.xo, g.price) }), sim = +(w.r - rtPct).toFixed(3);
+    return { ...g, sim, pct: +(sim - bias - extra).toFixed(3) };
+  }
   const r = simTrade(bars, g.price, g.at, { stopPct: g.stopPct, targetPct: g.targetPct, rtPct });
   return r ? { ...g, sim: r.pct, pct: +(r.pct - bias - extra).toFixed(3) } : { ...g, tries: (g.tries || 0) + 1 };
 }

@@ -132,7 +132,8 @@ test('🛑 손절 규칙은 매수 강도·🌵 가뭄 완화와 상관없이 �
   assert.equal(p1.stopPct, p0.stopPct); assert.equal(p1.stopUse, p0.stopUse); assert.equal(p1.rawPct, p0.rawPct);
   // 둘 다 1.5 밖: 신중이면 안 삼 · 공격이면 무효선으로 삼 (손절 폭은 1.2% 상한 그대로)
   const far = { stop: 98.2, stopAlt: 98 };
-  assert.equal(U.structStop(100, far, 1.5, 1.5).far, true); const q = U.planOf(100, far, null, 0.4, 0.18, 1.5, 2.5); assert.ok(!q.far); assert.equal(q.stopPct, 1.2); assert.equal(U.planOf(100, far, null, 0.4, 0.18, 1.5, 1.6).far, true);
+  assert.equal(U.structStop(100, far, 1.5, 1.5).far, true); const q = U.planOf(100, far, null, 0.4, 0.18, 1.5, 2.5, false); assert.ok(!q.far); assert.equal(q.stopPct, 1.2); assert.equal(U.planOf(100, far, null, 0.4, 0.18, 1.5, 1.6, false).far, true);
+  assert.equal(U.planOf(100, far, null, 0.4, 0.18, 1.5, 2.5).far, true, '🔧 v199 1.2% 상한보다 먼 무효선은 잘라서 사지 않고 안 삼');
   // 연결: 비상선·나눠 사기·자리 판단·1년 시험·화면 시험은 고정 한도 · 1년 시험 기록에 그때 손실 한도
   const su = read('app/js/setups.js');
   assert.match(su, /hard: fdHard\(entry, stop, stopCapOf\(this\.cfg\)\) \}/);
@@ -179,13 +180,13 @@ test('📐 자동 맞춤 (기대 문턱): 40줄↑ · 20줄마다 · 날짜 5일
   assert.equal(B.evTune(noisy, 0.08, B.evNb('normal')).ev, 0.08);
   assert.equal(B.evTune(rows.filter(r => r.at < day(5)), 0.08, B.evNb('normal')).ev, 0.08, '5일 미만');
   // 줄 만들기: 점수판 TEAM (suEv · xr) + 👻 (sue) · 같은 코인 15분 안 👻 는 겹쳐 뺌 · 모드 따로
-  const preds = [{ src: 'TEAM', at: day(1), market: 'KRW-A', suEv: 0.1, xr: 0.2, md: 'dry' }, { src: 'TEAM', at: day(1), market: 'KRW-B', suEv: 0.1, xr: null, md: 'dry' }, { src: 'TEAM', at: day(1), market: 'KRW-C', suEv: 0.2, xr: 0.1, md: 'live' }, { src: 'SIM', at: day(1), market: 'KRW-D', suEv: 0.1, xr: 1, md: 'dry' }, { src: 'TEAM', at: day(1), market: 'KRW-H', suEv: 0.3, xr: 2 } /* v195 줄: 모드 모름 */];
-  const gs = [{ market: 'KRW-A', at: day(1) + 5 * MIN, sue: 0.1, pct: 0.5, md: 'dry' }, { market: 'KRW-E', at: day(1), sue: 0.05, sim: -0.2, md: 'dry' }, { market: 'KRW-F', at: day(1), sue: 0.05, md: 'dry' }, { market: 'KRW-G', at: day(1), sue: 0.05, pct: 1, md: 'live' }];
+  const preds = [{ src: 'TEAM', at: day(1), market: 'KRW-A', suEv: 0.1, xr: 0.2, md: 'dry', pg: 1 }, { src: 'TEAM', at: day(1), market: 'KRW-B', suEv: 0.1, xr: null, md: 'dry', pg: 1 }, { src: 'TEAM', at: day(1), market: 'KRW-C', suEv: 0.2, xr: 0.1, md: 'live', pg: 1 }, { src: 'SIM', at: day(1), market: 'KRW-D', suEv: 0.1, xr: 1, md: 'dry', pg: 1 }, { src: 'TEAM', at: day(1), market: 'KRW-H', suEv: 0.3, xr: 2, pg: 1 } /* v195 줄: 모드 모름 */, { src: 'TEAM', at: day(1), market: 'KRW-I', suEv: 0.3, xr: 2, md: 'dry' } /* 🔧 v199 예전 채점(pg 없음) → 안 씀 */];
+  const gs = [{ market: 'KRW-A', at: day(1) + 5 * MIN, sue: 0.1, pct: 0.5, md: 'dry', pg: 1 }, { market: 'KRW-E', at: day(1), sue: 0.05, sim: -0.2, md: 'dry', pg: 1 }, { market: 'KRW-F', at: day(1), sue: 0.05, md: 'dry', pg: 1 }, { market: 'KRW-G', at: day(1), sue: 0.05, pct: 1, md: 'live', pg: 1 }, { market: 'KRW-J', at: day(1), sue: 0.05, pct: 1, md: 'dry' } /* 🔧 v199 예전 유령 → 안 씀 */];
   assert.deepEqual(B.evRows(preds, gs, 'dry'), [{ at: day(1), ev: 0.1, pct: 0.2 }, { at: day(1), ev: 0.05, pct: -0.2 }], '🔧 모드 표시 없는 v195 줄은 안 씀');
   assert.equal(B.evRows(preds, gs, null).length, 5, '모드 안 가리면 다');
   assert.equal(B.evRows(preds, gs, 'live').length, 2);
   // evMaybe: 39줄 → 아직 · 40줄 → 셈 · 20줄 더 늘어야 다시 · 직접 주문 안 셈 · 저장 'evTune' 모드별
-  const P = rows.map((r, i) => ({ src: 'TEAM', at: r.at, market: 'KRW-' + i, suEv: r.ev, xr: r.pct, md: 'dry' }));
+  const P = rows.map((r, i) => ({ src: 'TEAM', at: r.at, market: 'KRW-' + i, suEv: r.ev, xr: r.pct, md: 'dry', pg: 1 }));
   assert.equal(B.evMaybe(P.slice(0, 39), [], { mode: 'dry', pre: 'normal' }), null);
   const m = B.evMaybe(P.slice(0, 56), [], { mode: 'dry', pre: 'normal', now: day(9) }); assert.deepEqual([m.from, m.to, m.n, m.changed], [0.08, 0.05, 56, true]);
   assert.equal(B.evMaybe(P.slice(0, 56), [], { mode: 'dry', pre: 'normal' }), null, '20줄 더 늘어야');
@@ -233,7 +234,7 @@ test('📦 ⚙ 매수 강도 칸 · 손실 한도 비움 = 따라감 · 📐 카
   const main = read('app/js/main.js');
   assert.match(main, /c\.buyStrength = BS_LEVELS\.includes\(f\.elements\.buyStrength\.value\)/); assert.match(main, /c\.maxLossPct = String\(f\.elements\.maxLossPct\.value\)\.trim\(\) !== '' && \+f\.elements\.maxLossPct\.value > 0 \? \+f\.elements\.maxLossPct\.value : null/);
   const SUI = read('app/js/settingsui.js'); assert.match(SUI, /case 'maxLossPct': return D\.maxLossPct == null \? '' : String\(D\.maxLossPct\)/);
-  assert.match(read('app/sw.js'), /'js\/buystr\.js'/); assert.match(read('app/sw.js'), /const V = 'pt-v198.1'/);
+  assert.match(read('app/sw.js'), /'js\/buystr\.js'/); assert.match(read('app/sw.js'), /const V = 'pt-v199'/);
   mem.clear(); B.bsReset();
   const card = U.suCard({ buyStrength: 'safe' }, [], [], { coins: {} });
   assert.match(card, /💪 매수 강도 🛡 신중 · 📐 기대 문턱 \+0\.15%/); assert.match(card, /후보·토론은 비용 뺀 기대 \+0\.15%↑ 자리만/);

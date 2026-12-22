@@ -48,6 +48,8 @@ function atrAt(b, i) {
 //  +1R이면 손절선 본전(비용 포함) · 20분(4봉) 점검에서 keep 못 넘으면 정리, 넘으면 최고가 추적(손절의 절반, 0.3~0.8%) · 60분이면 정리
 //  o: { maxBars, noTarget(목표 없이 추적만), keep(점검 기준 %), rt(본전선 비용 %) }. 수익 % (비용 전)
 export const exitWalk = (entry, next, stopPct, targetPct, o = {}) => exitWhy(entry, next, stopPct, targetPct, o).r;
+// 🔧 v199 채점 줄의 매도 옵션 xo { h: 비상선 %, be: 본전 올리는 % } → exitWhy 옵션 (🪤 종가 확인 손절 · 🛟 본전 앞당김)
+export const xoOpt = (xo, price) => (xo ? { ...(Number.isFinite(xo.h) && price > 0 ? { cc: { hard: price * (1 - xo.h / 100) } } : {}), ...(Number.isFinite(xo.be) ? { beAt: xo.be } : {}) } : {});
 // 🔍 어디서 팔렸나까지: why = gap(봉 시작부터 손절 아래) · stop(첫 손절선) · be(본전으로 올린 손절선) · trail(점검 뒤 추적 손절) · target · check(20분 점검 정리) · time(60분) · none(봉 없음), min = 판 시점(분)
 // 🏃 o.ride: 목표가에서 팔지 않고 엔진 '더 들고 가기'(LET_RUN)와 똑같이 — 손절선을 목표가 −runLockPct%로 잠그고 최고가 −runTrailPct% 추적.
 //  목표가 닿은 봉: 최고가는 목표가로 봄 · 그 봉 종가가 잠근 선 이하면 잠근 값에 팖. 들고 가기 시작한 뒤 판 것은 why 'ride' (60분 끝 포함)

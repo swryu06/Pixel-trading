@@ -5,8 +5,8 @@
 //     ⏳ 대기 작전은 작전을 세운 회의의 칸(cf0)에 도착 때 칸을 바꿔 끼워 봄 · 🔧 점검이 오류로 깨지면 자동 매수는 안 삼('block')
 import * as J from './journal.js';
 import { addGhost, ghosts } from './autopsy.js';
-import { rdBlocked, capOf, suOn, SU_KO } from './setups.js';
-import { confOf, confLine, cgOn, cgMaybe, cgReady, confInput, confMerge, CG } from './confgate.js';
+import { rdBlocked, capOf, suCapOf, suOn, SU_KO } from './setups.js';
+import { confOf, confLine, cgOn, cgMaybe, cgReady, confInput, confMerge, CG, confOf2, confMerge2, cg2On, cg2Maybe } from './confgate.js';
 import { bsKnobs, bsLevel, confNb, BS } from './buystr.js'; // 💪 v196 매수 강도
 
 const fin = Number.isFinite;
@@ -20,16 +20,22 @@ export const methods = {
       if (suOn(this.cfg)) {
         const u = Math.max(rdBlocked(res.market, now) || 0, res.pick?.su?.rd?.until > now ? res.pick.su.rd.until : 0);
         if (u > now) { this.ui.say('GUARD', `🧨 ${res.name}: 지지 아래로 진짜 무너진 봉(거래대금 1.5배↑ · 아래쪽 마감)이 나와 ${Math.ceil((u - now) / 60e3)}분 동안 안 삽니다.`); return 'rdrop'; }
-        const cap = capOf(this.cfg), raw = res.plan?.su ? res.plan.suRaw : null;
-        if (fin(raw) && raw > cap + 1e-9) { this.ui.say('GUARD', `🛑 ${res.name}: 손절이 너무 멀어 안 삼 (📐 ${SU_KO[res.plan.su] || res.plan.su} 무효선까지 −${raw.toFixed(2)}% > 손실 한도 ${cap}%).`); return 'sufar'; }
+        const cap = suCapOf(this.cfg), raw = res.plan?.su ? res.plan.suRaw : null; // 🔧 v199 손절 폭 상한(1.2%)도 (잘라서 지지 위에 걸지 않음)
+        if (fin(raw) && raw > cap + 1e-9) { this.ui.say('GUARD', `🛑 ${res.name}: 손절이 너무 멀어 안 삼 (📐 ${SU_KO[res.plan.su] || res.plan.su} 무효선까지 −${raw.toFixed(2)}% > ${cap < capOf(this.cfg) ? '손절 폭 상한' : '손실 한도'} ${cap}%).`); return 'sufar'; }
       }
       // ⏳ 대기 작전: 지금 칸이 모자라면(작전 도착 때는 점수판·다인·📐 가 없음) 작전을 세운 회의의 칸(cf0)에 새 칸(승우 재확인)을 바꿔 끼움
-      let c = confOf(confInput(res));
-      if (!cgReady(c) && res.cf0?.parts?.length) c = confMerge(res.cf0, c);
-      res.cfd = { v: c.v, thr: bsKnobs(this.cfg, { now }).conf, line: confLine(c) }; // 💪 매수 강도 문턱
+      const inp = confInput(res);
+      let c1 = confOf(inp), c2 = confOf2(inp);
+      if (!cgReady(c1) && res.cf0?.parts?.length) c1 = confMerge(res.cf0, c1);
+      if (!cgReady(c2) && res.cf0?.parts?.length) c2 = confMerge2(res.cf0, c2);
+      // 🔧 v199 새 식(겹친 📐 칸 뺌)은 그림자: 둘 다 남기고, 증명(cg2Maybe)되기 전엔 예전 식으로 판단 (모드 따로)
+      //  🔧 v199 검토: 새 식 칸이 3개 미만(다인·차트 방향 없음)이면 관문을 끄지 않고 예전 식으로 판단 · 그림자 기록(vv[1])도 실제로 쓸 값으로 (증명이 부풀지 않게)
+      const cN = cgReady(c2) ? c2 : c1, nf = cg2On(this.cfg.mode || 'dry'), c = nf ? cN : c1, thr = bsKnobs(this.cfg, { now }).conf;
+      res.cfd = { v: c.v, thr, line: confLine(c), ...(fin(c1.v) && fin(cN.v) ? { vv: [c1.v, cN.v, thr], nf: nf ? 1 : 0 } : {}) }; // 💪 매수 강도 문턱
       if (!cgReady(c) || !cgOn(this.cfg) || !auto || res.via === 'rescue') return ''; // 직접 결재는 보여만 줌 · 🔍 구조 매수는 승우 확신이 만든 값이라 안 봄 (따로 증명된 길)
       if (c.v < res.cfd.thr) {
-        const g = this.ghostOf?.(res.pick, res.plan); if (g) addGhost({ ...g, kind: 'skip', type: 'lowconf', cfv: c.v, ...(fin(res.pick?.su?.ev) ? { sue: res.pick.su.ev } : {}) /* 📐 자동 맞춤 재료 */, ...(this.cfg.mode ? { md: this.cfg.mode } : {}) }, now, CG.ghost);
+        const g = this.ghostOf?.(res.pick, res.plan), xo = g && res.plan?.su ? this.suXoOf?.(g.stopPct, J.roundTrip(this.cfg, res.market, res.pick?.book?.spreadPct)) : null; // 🔧 v199 📐 자리 계획이면 실제 매도 규칙으로 채점 (pg)
+        if (g) addGhost({ ...g, kind: 'skip', type: 'lowconf', cfv: c.v, ...(res.cfd.vv ? { cfw: res.cfd.vv } : {}), ...(fin(res.pick?.su?.ev) ? { sue: res.pick.su.ev } : {}) /* 📐 자동 맞춤 재료 */, ...(this.cfg.mode ? { md: this.cfg.mode } : {}), ...(xo ? { xo } : {}), pg: 1 }, now, CG.ghost);
         this.ui.say('GUARD', `🎚 ${res.name}: 확신도 ${c.v} < 문턱 ${res.cfd.thr} → 승우가 사자고 해도 안 삽니다 (${res.cfd.line}).`);
         return 'lowconf';
       }
@@ -45,6 +51,7 @@ export const methods = {
     if (now - (this.cgAt || 0) < 10 * 60e3) return null;
     this.cgAt = now;
     try { this.bsTune?.(J.preds(), ghosts(CG.ghost), now); } catch { /* 📐 자동 맞춤: 기대 문턱 */ }
-    try { const pre = bsLevel(this.cfg), nb = confNb(pre), r = cgMaybe(J.trades(), ghosts(CG.ghost), now, this.cfg.mode, BS.P[pre].conf, nb[0], nb[1]); if (r?.changed) this.ui.say('ACE', `🎚 확신도 문턱 ${r.from} → ${r.to} (자동 맞춤 · 채점된 ${r.n}줄 · 날짜마다 평균이 가장 좋은 문턱 · 후보 30%↑ 남김 · 💪 매수 강도 ±5 안 · 지금보다 확실히 나을 때만)`); return r; } catch { return null; }
+    try { const r2 = cg2Maybe(J.trades(), ghosts(CG.ghost), this.cfg.mode || 'dry', now); if (r2?.changed && !r2.on) this.ui.say('ACE', `🎚 확신도 새 식을 예전 식으로 되돌립니다 (${r2.why}). 문턱 학습도 예전 식 값으로 다시 셉니다.`); else if (r2?.changed) this.ui.say('ACE', `🎚 확신도 새 식으로 바꿉니다: 앞 관문에서 본 📐 기대·승률·세기를 다시 세지 않고 승우 확신 40을 0으로 (${r2.why}). 문턱 학습은 새 식 값으로 다시 셉니다.`); } catch { /* 🔧 v199 그림자 비교 */ }
+    try { const pre = bsLevel(this.cfg), nb = confNb(pre), r = cgMaybe(J.trades(), ghosts(CG.ghost), now, this.cfg.mode, BS.P[pre].conf, nb[0], nb[1], cg2On(this.cfg.mode || 'dry')); if (r?.changed) this.ui.say('ACE', `🎚 확신도 문턱 ${r.from} → ${r.to} (자동 맞춤 · 채점된 ${r.n}줄 · 날짜마다 평균이 가장 좋은 문턱 · 후보 30%↑ 남김 · 💪 매수 강도 ±5 안 · 지금보다 확실히 나을 때만)`); return r; } catch { return null; }
   },
 };

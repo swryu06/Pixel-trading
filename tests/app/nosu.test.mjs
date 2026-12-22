@@ -22,7 +22,7 @@ test('🎲 후보 고르기: 자리 없는 🎲 시완 추천은 늘 남김 (suW
   assert.deepEqual(g2.map(x => x.market), ['R', 'E']); assert.equal(E.suWhy, 'fill'); assert.equal(E.suSim, 1);
   // 자리 있는 시완 추천은 예전 그대로 (sim 아님)
   const RS = s('RS', { su: { id: 'pb', ev: 0.05 }, sim: { ri: 1 } });
-  const g3 = U.suPick([RS], [RS], 5); assert.equal(g3[0].suWhy, 'fill'); assert.ok(!RS.suSim);
+  const g3 = U.suPick([RS], [RS], 5); assert.equal(g3.length, 0, 'v199: 기대가 문턱 아래인 자리는 빈자리를 안 채움'); assert.ok(!RS.suSim);
 });
 
 test('🎲 AI 직원 5개: 부른 코인 → 자리 없는 시완 추천·고른 코인 (기준 못 닿아도 · 시완 기대 높은 순 · 같으면 고른 코인) → 자리 기대 순 · 5개 안 넘음', () => {

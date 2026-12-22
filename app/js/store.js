@@ -803,6 +803,17 @@ export function cand10(ls = LS) {
   } catch { /* 그대로 둠 */ }
 }
 cand10();
+// 🔧 v199 손실 한도: v196 첫 판이 기본값으로 저장한 1.5 가 '직접 정함'으로 남아 💪 매수 강도(보통 2.0)를 못 따라가던 것 → 직접 고친 표시(maxLossOwned)가 없으면 한 번 비움 (매수 강도 따라감)
+export function lossNull(ls = LS) {
+  if (!ls) return;
+  try {
+    const raw = ls.getItem('pt.settings'); if (!raw) return;
+    const v = JSON.parse(raw); if (v.lossNullV >= 1) return;
+    if (+v.maxLossPct === 1.5 && !v.maxLossOwned) { v.maxLossPct = null; v.lossNullSay = 1; } // 🔧 v199 검토: 대표님이 직접 1.5를 적었을 수도 있어 한 번 알려 드림 (main.js)
+    v.lossNullV = 1; ls.setItem('pt.settings', JSON.stringify(v));
+  } catch { /* 그대로 둠 */ }
+}
+lossNull();
 export const settings = () => load('settings', DEFAULT_SETTINGS);
 export const saveSettings = s => save('settings', s);
 export const state = () => load('state', DEFAULT_STATE);

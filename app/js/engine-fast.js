@@ -127,7 +127,7 @@ export const methods = {
     try {
       const cash = await this.broker.cashKRW(this.st);
       const base = this.st.day.startEquity || this.equity();
-      const lossLeft = base * this.cfg.dailyLossPct / 100 + this.st.day.realized + this.unrealized();
+      const lossLeft = base * this.cfg.dailyLossPct / 100 + this.st.day.realized + this.dayUnreal();
       const px = e.px;
       const sz = fastSize(sizePlan({ price: px, plan: { stop_price: px * (1 - e.stopPct / 100), target_price: px * (1 + e.targetPct / 100), size_pct: 100 }, atrPct: 0.4, cfg: this.cfg, equity: Math.min(this.equity(), this.cfg.capitalKRW * 2), cash, guardMult: 1, dayLossLeftKRW: lossLeft, scalp: true }));
       if (sz.reject) { this.log(`⚡ ${name}: 빠른 매수 안 함 (${sz.reject})`); return null; }
@@ -150,7 +150,10 @@ export const methods = {
       this.ui.fx('buy');
       this.ui.popup?.({ kind: 'buy', tag: 'fast', name, krw: f.cost, stopPct: +((1 - stop / f.avg) * 100).toFixed(2), targetPct: +((target / f.avg - 1) * 100).toFixed(2) });
       return { id, krw: f.cost };
-    } catch (err) { this.ui.say('GUARD', `⚡ 빠른 매수 실패: ${this.fail(err).message}`); return null; }
+    } catch (err) {
+      if (err?.nofill) { this.st.day.fast = Math.max(0, (this.st.day.fast || 0) - 1); if (this.autoOn && this.st.auto.bought > 0) this.st.auto.bought -= 1; this.tradeBack?.(); } // 🔧 v199 안 사졌으면 횟수 돌려줌
+      this.ui.say('GUARD', `⚡ 빠른 매수 실패: ${this.fail(err).message}`); return null;
+    }
     finally { this.fastIn = null; }
   },
   // 65분 지난 그림자 채점 (5분마다 최대 3개 · 같은 재시뮬·실제 비용·👻 보정) → 켜기 시험 한 걸음 · 상태가 바뀌면 한 줄

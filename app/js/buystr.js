@@ -15,7 +15,7 @@
 //     고르는 값은 고른 매수 강도 한 칸 이웃만 (0.03 · 0.05 · 0.08 · 0.12 · 0.15 · 0.20 중) · 확신도 문턱도 매수 강도 ±5 안에서만
 //     🔧 검사: 맞춘 값은 그때 매수 강도에서만 씀 (강도를 바꾸면 처음부터) · 🌵 가뭄 완화 중엔 낮춘 강도 기본값보다 엄하지 않게
 import { load, save } from './store.js';
-import { cgState, tuneBy } from './confgate.js';
+import { cgState, tuneBy, cg2On } from './confgate.js';
 
 const fin = Number.isFinite;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -96,14 +96,15 @@ export const evTuneState = () => { try { const s = load(BS.evKey, null); return 
 const mdOf = cfg => (cfg?.mode === 'live' ? 'live' : 'dry');
 // 🔧 v196 검사: 그 매수 강도에서 맞춘 값만 (다른 강도에서 맞춘 값은 안 씀 · 확신도는 기준값 base 로 확인 · 예전 기록 base 없음 = 60)
 export function evTuned(pre, md = 'dry', ts = evTuneState()) { const x = ts?.[md], nb = evNb(pre); return x && fin(x.ev) && x.n > 0 && x.pre === pre ? clamp(x.ev, nb[0], nb[nb.length - 1]) : null; }
-export function confTuned(pre, md = 'dry', cs = cgState()) { const nb = confNb(pre); return cs && fin(cs.thr) && cs.n > 0 && (!cs.mode || cs.mode === md) && (fin(cs.base) ? cs.base : 60) === BS.P[pre].conf ? clamp(cs.thr, nb[0], nb[1]) : null; }
+export function confTuned(pre, md = 'dry', cs = cgState()) { const nb = confNb(pre); return cs && fin(cs.thr) && cs.n > 0 && (!cs.mode || cs.mode === md) && (fin(cs.base) ? cs.base : 60) === BS.P[pre].conf && (cs.f || 1) === (cg2On(md) ? 2 : 1) ? clamp(cs.thr, nb[0], nb[1]) : null; } // 🔧 v199 다른 식으로 배운 문턱은 안 씀
 
 // 줄: 점수판 TEAM(📐 suEv · xr 채점됨 · md) + 👻 확신도 관문 막힘(sue · pct/sim · md) → [{ at, ev, pct }] (같은 코인 15분 안 👻 는 점수판 줄과 겹쳐 뺌)
 export function evRows(preds = [], gs = [], mode = null) {
   const okM = m => !mode || m === mode; // 🔧 v196 검사: 모드 표시 없는 예전(v195) 줄은 어느 모드인지 몰라 안 씀
-  const a = (preds || []).filter(p => p?.src === 'TEAM' && fin(p.suEv) && fin(p.xr) && okM(p.md)).map(p => ({ at: +p.at || Date.parse(p.at), ev: p.suEv, pct: p.xr, m: p.market }));
+  // 🔧 v199: 실제 계획으로 채점한 줄(pg)만 · 예전 줄은 시완 계획(꼬리 닿으면 손절)으로 채점돼 자리 성적이 낮게 나왔음 → 안 씀
+  const a = (preds || []).filter(p => p?.src === 'TEAM' && fin(p.suEv) && fin(p.xr) && p.pg && okM(p.md)).map(p => ({ at: +p.at || Date.parse(p.at), ev: p.suEv, pct: p.xr, m: p.market }));
   const near = g => a.some(r => r.m === g.market && Math.abs(r.at - g.at) < 15 * 60e3);
-  const b = (gs || []).filter(g => fin(g?.sue) && okM(g.md) && !near(g)).map(g => ({ at: g.at, ev: g.sue, pct: fin(g.pct) ? g.pct : g.sim, m: g.market })).filter(r => fin(r.pct));
+  const b = (gs || []).filter(g => fin(g?.sue) && g.pg && okM(g.md) && !near(g)) /* 🔧 v199 실제 매도 규칙으로 채점한 유령만 */.map(g => ({ at: g.at, ev: g.sue, pct: fin(g.pct) ? g.pct : g.sim, m: g.market })).filter(r => fin(r.pct));
   return [...a, ...b].filter(r => fin(r.at)).sort((x, y) => x.at - y.at).map(({ at, ev, pct }) => ({ at, ev, pct }));
 }
 export function evTune(rows = [], cur = BS.P[BS.def].ev, cands = BS.evs) {
