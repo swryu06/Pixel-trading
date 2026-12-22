@@ -508,7 +508,7 @@ export class Office {
   }
   // 회의가 끝나면(분석 한 바퀴 종료) 회의실에 있던 사람은 바로 자리로
   endMeeting() {
-    for (const k of Object.keys(this.L.meet)) { const p = this.people[k]; if (p?.atMeet) { p.busy = false; this.fromMeeting(k); } }
+    for (const k of Object.keys(this.L.meet)) { const p = this.people[k]; if (p?.atMeet) { p.busy = false; p.busySrc.clear(); this.fromMeeting(k); } } // 🧑‍⚖️ v191 남은 도현 몫도 비움 (안 비우면 다인이 계속 '일하는 중'으로 회의실에 남음)
     if (this.cn) this.cn.until = Math.min(this.cn.until, this.t + 8000); // 🤝 회의 끝 → 표지판·카드도 곧 내림
   }
   // 🤝 v180 합의실: 회의 때 분석 직원 6명 표지판 + 합의 카드 (최대 3분 · 회의가 끝나면 8초 뒤 내림)

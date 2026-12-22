@@ -18,6 +18,7 @@ function el() {
 }
 globalThis.document = { createElement: t => (t === 'canvas' ? el() : el()), createTextNode: s => ({ textContent: s }), addEventListener() {}, removeEventListener() {} };
 globalThis.requestAnimationFrame = () => 0;
+{ const st = globalThis.setTimeout; globalThis.setTimeout = (f, ms) => { const t = st(f, ms); t.unref?.(); return t; }; } // 말풍선 90초 타이머가 시험을 붙잡지 않게
 const OF = await import('../../app/js/office.js');
 const mk = () => new OF.Office(el(), el());
 const hit = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
@@ -91,4 +92,14 @@ test('🧑‍⚖️ 화면: 직원 카드·직무표에서 빠짐 · ⚙ 저장�
   assert.match(m, /say: \(who, text\) => \{ text = koNames\(text\); office\.say\(who, redact\(text\)\); pushLog\(who, text\);/, '기록은 도현 키 그대로');
   assert.ok(!/ZEN/.test(read('app/js/sellmeet.js')), '매도 회의(지훈·리스크팀)엔 도현 없음');
   assert.match(read('app/sw.js'), /^const V = 'pt-v191';$/m);
+});
+
+test('🧑‍⚖️ 회의 끝: 도현 몫 일이 안 끝난 채 회의가 끝나도 다인은 다음 일 끝나면 쉼 (회의실에 갇히지 않음)', () => {
+  const o = mk(); o.setZenOff(true);
+  o.setBusy('ZEN', true); // 도현 판정 중 오류 → busy(ZEN,false) 안 옴
+  o.endMeeting(); assert.equal(o.people.INSP.busy, false);
+  o.setBusy('INSP', true); o.setBusy('INSP', false);
+  assert.equal(o.people.INSP.busy, false, '남은 도현 몫 때문에 계속 일하는 중이면 안 됨');
+  o.toMeeting('INSP'); o.people.INSP.path = []; o.t = o.people.INSP.meetUntil + 1; o.step(16);
+  assert.ok(!o.people.INSP.atMeet, '조용해지면 자리로');
 });
