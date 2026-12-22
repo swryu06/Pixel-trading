@@ -331,13 +331,15 @@ export const methods = {
         if (sp > 0) dd = chaseDepth(f, sp);
       }
       const pre = o?.stage === 'pre'; // 🧭 v171 도현 2: 증명되면 토론 전에 감사 (agents judge)
-      const mode = !live ? ' (그림자: 기록만)'
+      const zoM = !!o?.zo && !done; // 🧑‍⚖️ v191 도현 빼기: 증명 전이라도 거부권 (agents judge)
+      const mode = zoM ? (act === 'B' ? ' · 🧑‍⚖️ 도현 빼기: 리스크 팀 → 승우로' : ' · 🧑‍⚖️ 도현 빼기: 승우 전에 거름 (승우 안 부름)')
+        : !live ? ' (그림자: 기록만)'
         : done ? (act === 'B' ? ` · ${done} 후보라 기록만` : ` · ${done} 후보 · 대기 작전·맛보기 안 함`)
         : pre ? (act === 'N' ? (audit ? ' · 토론 전에 거름 (🎲 표본 감사: 회의는 끝까지 기록만 · 안 삼)' : ' · 토론 전에 거름 (토론·승우 안 부름 · AI 0원)') : act === 'W' ? ' · 토론으로 (승우에게 🪝 대기 전함)' : ' · 토론으로')
         : act === 'N' ? (audit ? ' · 승우 결재 전에 거름 (🎲 표본 감사: 승우 판단만 기록 · 안 삼)' : ' · 승우 결재 전에 거름 (승우 안 부름 · AI 0원)')
         : ' · 승우에게 전함';
       const why = live && act === 'N' && ip.v === 'W' ? ' · 🪝 대기를 못 걸어 안 사기' : '';
-      const line = `🔍 ${name} 감사 → ${live ? VERD[act] : VERD[ip.v]}${mode} · ${voteKo(x.r)}${why}`;
+      const line = `🔍 ${name} 감사 → ${live || zoM ? VERD[act] : VERD[ip.v]}${mode} · ${voteKo(x.r)}${why}`;
       // '통과'는 막을 이유가 없다는 뜻 (사는 근거가 아님): 아무 검사원도 말 안 했으면 그렇게 적어 승우가 추천으로 읽지 않게
       const quiet = !(ip.P > 0) && !(ip.C > 0);
       const aceLine = !live || done || act === 'N' ? '' : act === 'B' ? `🔍 감사관 다인: 통과 (사기 ${ip.P} vs 안 사기 ${ip.C}${quiet ? ' · 검사원 넷 다 특이 신호 없음, 사는 근거는 아님' : ''})`

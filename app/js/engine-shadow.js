@@ -128,7 +128,9 @@ export const methods = {
       saveChaseScore(e.at, e.m, scoreChase(e, bars, rt, dB));
     }
     await this.waitScore(now, rt, dB, dd.length || cd.length); // ⏳ 대기 작전 짝 채점
-    await this.surgeScore(now).catch(() => {}); // 🎯 놓친 급등 나누기 · 그때 샀다면 (측정만 · 1분봉 최대 3번)
+    await this.surgeScore(now).catch(() => {});
+    await this.zoScore?.(now).catch(() => {}); // 🧑‍⚖️ v191 ⏱ 성안 타이밍 그림자 채점 (1분봉 최대 2번)
+    try { this.zoNotice?.(now); } catch { /* 📣 하루 한 번 (자동으로 안 바꿈) */ } // 🎯 놓친 급등 나누기 · 그때 샀다면 (측정만 · 1분봉 최대 3번)
     for (const d of duelDue(now).slice(0, 3)) {
       const cache = {}, to = kstTo(Math.min(now, d.at + 130 * 60e3));
       for (const m of new Set([d.top, d.ai].filter(Boolean))) cache[m] = normCandles(await this.api.candles(m, 1, 200, to));

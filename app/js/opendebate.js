@@ -46,7 +46,7 @@ export function rememberDebate(memo, market, price, verdict, pass, now = Date.no
 export function debateAcc(list = []) {
   const o = { B: { ok: 0, n: 0 }, R: { ok: 0, n: 0 } };
   for (const p of list || []) {
-    if (p?.src !== 'ZEN' || !Array.isArray(p.dc)) continue;
+    if ((p?.src !== 'ZEN' && p?.src !== 'DEB') || !Array.isArray(p.dc)) continue; // 🧑‍⚖️ v191 'DEB' 줄도
     for (const d of p.dc) if (d && o[d.w] && [1, 0, -1].includes(d.ok)) { o[d.w].n++; if (d.ok === 1) o[d.w].ok++; }
   }
   return o;

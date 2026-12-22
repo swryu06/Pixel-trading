@@ -72,6 +72,7 @@ import { methods as tnMethods } from './tourney.js';
 import { methods as cnbMethods } from './cnbonus.js'; // 🤝 v182 합의 가점
 import { methods as cfMethods, cfBase, preCnb } from './chartfeat.js'; // 📊 v190 차트 특징
 import { methods as bigMethods, BIG_NOTE, bigSize } from './biglane.js';
+import { methods as zoMethods } from './zenoff.js'; // 🧑‍⚖️ v191 도현 빼기
 import { methods as yrMethods } from './yeartest.js'; // 📈 v189 1년 시험 (차트 받기 · 비슷한 장면 · 이중 시험 · 엿보기 검사) // 🐘 v186 큰 코인 4시간 길
 import { methods as dcaMethods, dcaInit } from './bigdca.js'; // 🐘 v187 큰 코인 나눠 사기
 import { methods as v183Methods } from './v183.js'; // 🚦📰 v183 토론 전 살 수 있나 확인 · 기찬 뉴스 재사용 숫자
@@ -931,7 +932,8 @@ export class Engine {
       for (const [src, rep] of [['TARO', res.analysts.t], ['DIANA', res.analysts.d], ['NOVA', res.analysts.n], ['LEVI', res.analysts.l], ['VIBE', res.analysts.v], ['TAPE', res.analysts.k], ['TARO_CODE', res.analysts.tc]])
         for (const it of rep?.reused ? [] : rep?.items || []) if ((it.score || it.inp) && price(it.market)) J.recordPrediction({ at, market: it.market, name: it.market, price: price(it.market), verdict: it.score > 0 ? 'UP' : it.score < 0 ? 'DOWN' : 'FLAT', conf: null, score: it.score, src, horizonH: SHORT_SRC.has(src) && isScalp(this.cfg) ? SHORT_H : this.horizonH(), ...(it.inp ? { inp: it.inp } : {}) }); // 🔢 코드 직원은 본 숫자(inp)도 남김 → 🔧 자동 조정이 기준만 바꿔 다시 채점 (0점도 'FLAT'으로)
       for (const r of [res, ...(res.others || []), ...(res.extras || [])]) {
-        if (r.zen && !r.zen.skipped) J.recordPrediction({ at, market: r.market, name: r.name, price: r.pick.ticker.price, verdict: r.zen.verdict, conf: r.zen.conviction, ...(r.zen.forced ? { forced: r.zen.forced } : {}), ...(r.zen.risk_codes?.length ? { codes: r.zen.risk_codes } : {}), ...(r.zen.zb ? { zb: r.zen.zb } : {}), ...(r.zen.zc ? { zc: r.zen.zc } : {}), ...(Array.isArray(r.dc) ? { dc: r.dc.slice(0, 6) } : {}), src: 'ZEN', horizonH: this.horizonH() }); // 🗣 dc: 숫자 토론 주장 검산 (강혁 B · 동헌 R · ✅1 ❌0 ⚪-1)
+        if (r.zo) J.recordPrediction({ at, market: r.market, name: r.name, price: r.pick?.ticker?.price ?? r.board?.find(b => b.market === r.market)?.price ?? null, verdict: 'DEB', conf: null, zo: 1, ia: r.zo.ia ?? null, ...(r.zo.s ? { s: 1 } : {}), ...(r.zo.cap ? { cap: 1 } : {}), ...(r.zo.b ? { b: 1 } : {}), ...(Array.isArray(r.dc) ? { dc: r.dc.slice(0, 6) } : {}), src: 'DEB', horizonH: this.horizonH() }); // 🧑‍⚖️ v191 도현 빼기: 다인 판정·확실·한도·매수 + 🗣 숫자 주장 검산 (도현 줄 대신 · 🗣 숫자 토론 성적이 같이 읽음)
+        if (r.zen && !r.zen.skipped && !r.zen.zo) J.recordPrediction({ at, market: r.market, name: r.name, price: r.pick.ticker.price, verdict: r.zen.verdict, conf: r.zen.conviction, ...(r.zen.forced ? { forced: r.zen.forced } : {}), ...(r.zen.risk_codes?.length ? { codes: r.zen.risk_codes } : {}), ...(r.zen.zb ? { zb: r.zen.zb } : {}), ...(r.zen.zc ? { zc: r.zen.zc } : {}), ...(Array.isArray(r.dc) ? { dc: r.dc.slice(0, 6) } : {}), src: 'ZEN', horizonH: this.horizonH() }); // 🗣 dc: 숫자 토론 주장 검산 (강혁 B · 동헌 R · ✅1 ❌0 ⚪-1)
         if (r.ace) J.recordPrediction({ at, market: r.market, name: r.name, price: r.pick.ticker.price, verdict: r.ace.decision, conf: r.ace.confidence, ...(r.ace.forced ? { forced: r.ace.forced } : {}), ...(r.ace.noCal ? { noCal: true } : {}), ...(r.ace.code ? { code: true } : {}), src: 'ACE', horizonH: this.horizonH() }); // 🤖 code: 승우 대신 코드가 정한 판정 (🔁 오답노트에서 뺌)
       }
       });
@@ -985,6 +987,7 @@ export class Engine {
       aiSaved: k => this.aiSaved?.(k), // 🚦📰 v183 아낀 AI 호출 수
       newsAll: () => this.newsAll?.() || null, // 📰 v183 기찬 재사용: 전체 코인 이름표
       codeVeto: p => this.preVeto(p), // 🔬💸 체결이 붙은 뒤, AI 부르기 전에 매수 직전과 같은 코드 점검
+      zenOff: this.cfg.zenOff !== false, // 🧑‍⚖️ v191 도현 빼기 (zenoff.js · ⚙ 끔 → 예전 그대로)
       insp: (b, o) => this.inspPre(b, snap, o), // 🔍 감사관 다인: 증명 전엔 리스크 팀 다음 · 승우 결재 전 (말만) · 🧭 v171 증명 뒤엔 토론 전에 (inspect.js · agents judge)
       gray: (() => { try { return SB.grayOf(this.cfg); } catch { return {}; } })(), // 🌫 v171 증명돼 열린 회색 구간 분위기 (⚙ 자동일 때만 · 아니면 {})
       scene: (() => { try { return J.sceneRank(); } catch { return { ok: false, why: '장면 채점 기록을 못 읽음' }; } })(), // 🧭 v171 장면 순위 증명 (서진 장면 근거 · 점수판 장면 무게)
@@ -1996,5 +1999,6 @@ Object.assign(Engine.prototype, cfMethods); // 📊 v190 차트 특징
 Object.assign(Engine.prototype, bigMethods); // 🐘 v186 큰 코인 4시간 길
 Object.assign(Engine.prototype, dcaMethods); // 🐘 v187 큰 코인 나눠 사기
 Object.assign(Engine.prototype, v183Methods);
+Object.assign(Engine.prototype, zoMethods); // 🧑‍⚖️ v191 도현 빼기 (성안 타이밍 그림자 채점 · 📣 하루 한 번)
 Object.assign(Engine.prototype, yrMethods); // 📈 v189 // 🚦📰 v183
 export { roundTripPct };

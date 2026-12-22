@@ -320,20 +320,20 @@ test('💾 백업엔 1년 차트가 안 들어감 · 기록 DB 와 따로', asyn
   assert.ok([...kv.s.keys()].every(k => k === 'idx' || /^KRW-BTC\|15\|\d+$/.test(k)));
 });
 
-test('📦 v189: SW pt-v190 + 새 파일 · ⚙ yearTest 기본 켬 · 카드 · 도현 한 줄 · 점수판 yr · README', () => {
+test('📦 v189: SW pt-v191 + 새 파일 · ⚙ yearTest 기본 켬 · 카드 · 도현 한 줄 · 점수판 yr · README', () => {
   const sw = read('app/sw.js');
-  assert.match(sw, /^const V = 'pt-v190';$/m);
+  assert.match(sw, /^const V = 'pt-v191';$/m);
   for (const f of ['chartcache', 'yeartest', 'wrongnote']) assert.ok(sw.includes(`'js/${f}.js'`), f);
   assert.equal(S.DEFAULT_SETTINGS.yearTest, true);
   const html = read('app/index.html');
   assert.match(html, /id="yrcard"/); assert.match(html, /id="wrongcard"/); assert.match(html, /name="yearTest"/);
   const ag = read('app/js/agents.js');
   assert.match(ag, /yrP \? `\\n\$\{yrP\}` : ''\}`, \/\/ 🤝 v180/, '도현 user 쪽 (캐시 안 되는 쪽)');
-  assert.equal((ag.match(/\$\{yrP \?/g) || []).length, 1, '도현에게만');
+  assert.equal((ag.match(/\$\{yrP \?/g) || []).length, 2, '도현 · 🧑‍⚖️ v191 도현 빼기면 승우 (도현 대신)');
   const en = read('app/js/engine.js');
   assert.match(en, /\.\.\.this\.yrTeam\?\.\(b\.market\)/); assert.match(en, /yr: this\.yrRules\?\.\(\)/);
   const md = read('app/README.md');
-  assert.match(md, /## 📈📕🧪🔭 v189 1년 시험/); assert.match(md, /서비스 워커 `pt-v190`/); assert.match(md, /대용 매수/);
+  assert.match(md, /## 📈📕🧪🔭 v189 1년 시험/); assert.match(md, /서비스 워커 `pt-v191`/); assert.match(md, /대용 매수/);
   assert.match(read('app/js/analog.js'), /o\.bm/);
 });
 

@@ -41,7 +41,7 @@ export function debateStats(list = [], opts = {}) {
   const K = { ...DSTAT, ...opts }, team = new Map(), zen = [];
   for (const p of list || []) {
     if (p?.src === 'TEAM') team.set(`${p.at}|${p.market}`, p);
-    else if (p?.src === 'ZEN' && Array.isArray(p.dc)) zen.push(p);
+    else if ((p?.src === 'ZEN' || p?.src === 'DEB') && Array.isArray(p.dc)) zen.push(p); // 🧑‍⚖️ v191 도현 빼기 뒤엔 'DEB' 줄 (같은 dc)
   }
   const rows = [];
   let pend = 0; // 채점 대기: 점수판 기록이 아직 xr 없음 (기한 지난 것·계획 없는 후보는 안 셈)
