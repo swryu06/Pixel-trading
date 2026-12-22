@@ -101,7 +101,8 @@ test('📐 1년 성적: 다음 봉 시가 · 겹침 없음 · 비용 뺌 · 🔭
   const r1 = await U.backtest(C, 0.18, { yieldEvery: 0 }), r2 = await U.backtest(C, 0.18, { yieldEvery: 500 });
   assert.deepEqual(r1, r2, '쉬어 가도 같은 결과');
   assert.ok(Object.keys(r1).length > 0, '자리 몇 개는 나옴');
-  for (const [id, a] of Object.entries(r1)) { assert.ok(U.SU_IDS.includes(id)); assert.equal(a.length, 5); assert.ok(a[0] >= a[1]); }
+  for (const [id, a] of Object.entries(r1)) { assert.ok(U.SU_IDS.includes(id) || id === '_b'); assert.equal(a.length, 5); assert.ok(a[0] >= a[1]); }
+  assert.ok(r1._b?.[0] > 5, '기준선: 자리 없이 아무 봉에서나 (겹치지 않게)');
   const hi = await U.backtest(C, 1.0, { yieldEvery: 0 }), sum = o => Object.values(o).reduce((s, a) => s + a[2], 0);
   assert.ok(sum(hi) < sum(r1), '비용이 크면 성적이 나쁨');
   const lk = U.suLook(C, [130, 200, 260, 330, 400, C.n - 2]); assert.equal(lk.ok, true, JSON.stringify(lk.bad));
@@ -118,10 +119,16 @@ test('📐 줄여 보기: 표본 적으면 전체 평균 쪽 · 전체도 적으
   assert.equal(+U.shrink(0, 0, 100, 40).toFixed(4), +g.toFixed(4), '코인 표본 0 → 줄인 전체 평균');
   assert.equal(+U.shrink(200, 200 * 0.8, 100, 40).toFixed(4), +((160 + 20 * g) / 220).toFixed(4));
   const st = { coins: { 'KRW-A': { at: 1, u5: { pb: [10, 6, 5, 7, 2] }, u15: { pb: [5, 3, 1, 2, 1] } }, 'KRW-B': { at: 1, u5: { pb: [30, 18, 9, 15, 6] } } } };
-  assert.deepEqual(U.coinArr(st, 'KRW-A', 'pb'), [15, 9, 6, 9, 3], '5분 + 15분');
-  assert.deepEqual(U.allArr(st, 'pb'), [45, 27, 15, 24, 9]);
-  const e = U.evStat(st, 'KRW-A', 'pb'); assert.equal(e.trusted, true); assert.equal(e.coinOk, false); assert.equal(e.coin.n, 15); assert.equal(e.coin.w, 60); assert.equal(e.coin.pf, 3);
+  assert.deepEqual(U.coinArr(st, 'KRW-A', 'pb'), [10, 6, 5, 7, 2], '🔧 기대 수익은 5분봉만');
+  assert.deepEqual(U.coinArr(st, 'KRW-A', 'pb', U.ALL_U), [15, 9, 6, 9, 3], '화면: 5분 + 15분');
+  assert.deepEqual(U.allArr(st, 'pb'), [40, 24, 14, 22, 8]); assert.equal(U.allArr(st, 'pb').coins, 2);
+  assert.deepEqual(U.allArr(st, 'pb', U.EV_U, 'KRW-A'), [30, 18, 9, 15, 6], '🔧 이 코인은 뺌');
+  let e = U.evStat(st, 'KRW-A', 'pb'); assert.equal(e.trusted, false, '🔧 코인 2개 → 아직 안 믿음 (5개·100번↑)'); assert.equal(e.coinOk, false); assert.equal(e.coin.n, 10); assert.equal(e.coin.w, 60); assert.equal(e.coin.pf, 3.5);
+  for (const m of ['KRW-C', 'KRW-D', 'KRW-E']) st.coins[m] = { at: 1, u5: { pb: [25, 14, 5, 10, 5] } };
+  e = U.evStat(st, 'KRW-A', 'pb'); assert.equal(e.trusted, true, '코인 5개 · 115번'); assert.equal(e.coinOk, false, '이 코인 10번 < 20');
   assert.equal(U.evStat(st, 'KRW-A', 'sq').trusted, false, '전체 표본 없음 → 성적 쌓는 중');
+  assert.equal(U.suReady(st), true); assert.equal(U.suReady({ coins: { a: { u5: { pb: [1, 1, 1, 1, 0] } } } }), false, '콜드 스타트');
+  assert.equal(U.suReady({ ...st, leak: { at: 1 } }), false, '🔭 엿보기 걸림 → 안 씀'); assert.equal(U.evStat({ ...st, leak: { at: 1 } }, 'KRW-A', 'pb').trusted, false);
   assert.equal(U.partOf({ ev: 1, coinOk: false, strength: 1 }), 1.5); assert.equal(U.partOf({ ev: 1, coinOk: true, strength: 1 }), 3);
   assert.equal(U.partOf({ ev: -1, coinOk: true }), -1.5); assert.equal(U.partOf({ ev: 0.2, coinOk: true }), 0.8);
   assert.equal(U.partOf({ ev: null, strength: 0.5 }), 0.15, '성적 없음 → +0.3 × 세기'); assert.equal(U.partOf({ ev: null, strength: 1 }, 0.3), -0.9);
@@ -130,14 +137,22 @@ test('📐 줄여 보기: 표본 적으면 전체 평균 쪽 · 전체도 적으
 
 test('📐 살 때 판단 (liveSetup): 닫힌 5분봉만 · 1년 성적으로 기대 수익 · 감점 · 한 줄', () => {
   const B5 = bars(SC.bo()), last = Date.parse(B5.at(-1).t + '+09:00');
-  const st = { coins: { 'KRW-X': { at: 1, u5: { bo: [40, 26, 20, 30, 10] } } } };
+  const st = { coins: Object.fromEntries(['KRW-X', 'KRW-P', 'KRW-Q', 'KRW-R', 'KRW-S'].map(m => [m, { at: 1, rt: 0.18, u5: { bo: [40, 26, 20, 30, 10] }, u15: { bo: [50, 30, 10, 20, 10] } }])) };
   const su = U.liveSetup(B5, { at: last + 5 * 60e3, rt: 0.18, st, market: 'KRW-X' });
   assert.equal(su.id, 'bo'); assert.ok(su.trusted);
-  assert.ok(su.anti.some(a => a.id === 'nearR'));
-  const m = U.shrink(40, 20, 40, 20), want = +(m * su.strength - 0.15).toFixed(3);
-  assert.equal(su.ev, want, '줄인 평균 × 세기 − 감점(저항 밑 0.15)');
+  const pen = su.pen;
+  const m = +U.shrink(40, 20, 160, 80).toFixed(3), want = +(m * su.strength - pen).toFixed(3);
+  assert.equal(su.ev, want, '줄인 평균(이 코인 빼고 전체 쪽) × 세기 − 감점 · 기준선 없음 → 그대로');
   assert.equal(su.part, +Math.min(3, Math.max(-1.5, want * 4)).toFixed(2));
-  assert.match(U.suLine(su), /^📐 💥 거래량 돌파 \+ 되돌림 · 1년 65% · 평균 \+0\.5% \(40번\) · 기대 /);
+  assert.ok(su.stopPx > 0 && su.stopPx < su.price && su.targetPx > su.price && su.stopLo >= 0.5, '성안이 쓸 무효선·목표 가격');
+  assert.match(U.suLine(su), /^📐 💥 거래량 돌파 \+ 되돌림 · 5분 90일 65% · 평균 \+0\.5% \(40번\) · 1년\(15분\) 60% · 기대 /);
+  // 🔧 v195 검사: 이 코인 실제 비용(호가 차이 0.5%)이 시험 비용(0.18%)보다 크면 그만큼 더 뺌
+  const wide = U.liveSetup(B5, { at: last + 5 * 60e3, rt: 0.68, st, market: 'KRW-X' });
+  assert.equal(wide.extra, 0.5); assert.equal(wide.ev, +(want - 0.5).toFixed(3)); assert.equal(U.suWorth(wide), false);
+  // 🔧 기준선: 아무 봉에서나 사도 +0.4% (오르기만 한 코인) → 자리 평균 − 기준선만 셈
+  const stB = JSON.parse(JSON.stringify(st)); for (const c of Object.values(stB.coins)) c.u5._b = [200, 140, 80, 120, 40];
+  const tr = U.liveSetup(B5, { at: last + 5 * 60e3, rt: 0.18, st: stB, market: 'KRW-X' }), eB = U.evStat(stB, 'KRW-X', 'bo');
+  assert.ok(eB.base > 0.35 && eB.m < eB.raw, '기준선 빼면 작아짐'); assert.ok(tr.ev < su.ev);
   const early = U.liveSetup(B5, { at: last + 4 * 60e3, rt: 0.18, st, market: 'KRW-X' });
   assert.notEqual(early.price, su.price, '마지막 봉이 안 닫혔으면 그 봉은 안 씀');
   const none = U.liveSetup(bars(trend(400, 100, 0, 100, 0.1)), { at: Date.now(), st, market: 'KRW-X' });
@@ -187,7 +202,7 @@ test('🗣 토론 바닥 (차트 단타): 살 자리 기대 ≥ +0.15% 또는 �
 
 // ── 회의 (점수판) ─────────────────────────────────────────────────────────
 const pick = (m, name, price, su) => ({ market: m, name, ticker: { price, chg24h: 1, value24hKRW: 1e10 }, f: { atrPct: 1, trend1h: 'up', price }, q: 1, sim: null, book: null, ...(su !== undefined ? { su } : {}) });
-const SUA = { id: 'pb', ko: '📈 눌림 반등', ev: 0.4, part: 1.6, strength: 0.8, stopPct: 0.7, targetPct: 1.5, st: { n: 30, w: 58, m: 0.42, pf: 1.4 }, anti: [] };
+const SUA = { id: 'pb', ko: '📈 눌림 반등', ev: 0.4, part: 1.6, strength: 0.8, stopPct: 0.7, targetPct: 1.5, stopPx: 993, stopLo: 0.5, targetPx: 1015, price: 1000, at: Date.now(), st: { n: 30, w: 58, m: 0.42, pf: 1.4 }, anti: [] };
 const SUB = { id: null, ev: null, part: -0.6, anti: [{ id: 'chase', ko: '추격', why: '15분 +3%' }] };
 const PK = () => [pick('KRW-AAA', '에이', 1000, SUA), pick('KRW-BBB', '비비', 2000, SUB), pick('KRW-CCC', '씨씨', 3000)];
 function fakeLLM(sc, picks, news = [], zv = 'HOLD') {
@@ -221,11 +236,14 @@ test('📐 점수판: 차트 자리 칸 (−1.5~+3) · 민재 ×1.5 · 시완 �
   const off = await runResearch(fakeLLM(sc, P), ctx(P, {}, { chartScalp: 'off' }), io());
   assert.equal(tot(off, 'KRW-AAA'), tot(old, 'KRW-AAA'), '⚙ 끔 = 예전'); assert.equal(tot(off, 'KRW-BBB'), tot(old, 'KRW-BBB'));
   // 예전 = 민재 1 + 기찬 −2 + 재윤 0.5 + q 1 × 0.5 = 0 · 차트 단타 = 민재 1.5 + 0 + 0.5 + 0.75 = 2.75 (+ 자리 칸)
-  assert.equal(tot(old, 'KRW-CCC'), 0); assert.equal(tot(on, 'KRW-CCC'), 2.75, '자리 계산 못 한 후보: 칸 없음 · 배수·뉴스 깎기 없음만');
-  assert.equal(tot(on, 'KRW-AAA'), +(2.75 + 1.6).toFixed(2)); assert.equal(tot(on, 'KRW-BBB'), +(2.75 - 0.6).toFixed(2));
+  // 🔧 v195 검사: 가점·×1.5·뉴스 못 깎음은 살 자리(기대 ≥ 문턱) 후보만 → 자리 없는·계산 못 한 후보는 예전 점수 그대로
+  assert.equal(tot(old, 'KRW-CCC'), 0); assert.equal(tot(on, 'KRW-CCC'), 0, '자리 계산 못 한 후보: 예전 그대로'); assert.equal(tot(on, 'KRW-BBB'), tot(old, 'KRW-BBB'), '자리 없음: 예전 그대로');
+  assert.equal(tot(on, 'KRW-AAA'), +(2.75 + 1.6).toFixed(2));
   const a = on.board.find(b => b.market === 'KRW-AAA');
+  assert.equal(a.suD, +(2.75 + 1.6 - tot(old, 'KRW-AAA')).toFixed(2), 'suD = 차트 단타로 더해진 몫 (⭐·관문·기록은 뺀 합계로)');
+  assert.ok(!('suD' in on.board.find(b => b.market === 'KRW-BBB')));
   assert.equal(a.parts.SETUP, 1.6); assert.equal(a.parts.NOVA, -2, '기록은 원래 점수'); assert.deepEqual(a.su, { id: 'pb', ev: 0.4, part: 1.6, st: SUA.st });
-  assert.ok(!('SETUP' in on.board.find(b => b.market === 'KRW-CCC').parts)); assert.ok(!old.board.some(b => 'SETUP' in b.parts || b.su));
+  assert.ok(!('SETUP' in on.board.find(b => b.market === 'KRW-CCC').parts)); assert.ok(!('SETUP' in on.board.find(b => b.market === 'KRW-BBB').parts)); assert.ok(!old.board.some(b => 'SETUP' in b.parts || b.su));
   // 계산 보기
   const L = SB.calcLines(on, 'KRW-AAA').join('\n');
   assert.match(L, /📐 차트 자리 \+1\.6점 \(📈 눌림 반등\)/); assert.match(L, /차트 품질 점수 q 1 × 0\.75 = \+0\.75점/); assert.match(L, /기찬 −2 × 성적 가중치 1 = 0점/);
@@ -239,7 +257,7 @@ test('🗣 차트 단타 바닥: 자리 없음·기대 < 비용 후보는 토론
   assert.equal(r.notes['KRW-BBB'], '토론 안 함: 📐 차트 자리 없음 (AI 0원)');
   assert.ok(llm.calls.includes('BULL'), '에이는 자리 기대 +0.4% → 토론');
   const ace = llm.reqs.find(q => q.who === 'ACE');
-  assert.ok(ace, '승우 결재'); { assert.match(ace.user, /📐 📈 눌림 반등 · 1년 58% · 평균 \+0\.42% \(30번\) · 기대 \+0\.4%\n단타: 뉴스는 큰 악재만 막고 나머지는 참고/); assert.doesNotMatch(ace.system, /단타: 뉴스는/); }
+  assert.ok(ace, '승우 결재'); { assert.match(ace.user, /📐 📈 눌림 반등 · 5분 90일 58% · 평균 \+0\.42% \(30번\) · 기대 \+0\.4%\n단타: 뉴스는 큰 악재만 막고 나머지는 참고/); assert.doesNotMatch(ace.system, /단타: 뉴스는/); }
   // 자리 있는 후보가 기대 < 문턱 → 토론 없이 관망 (AI 토론 0)
   const P2 = [pick('KRW-AAA', '에이', 1000, { ...SUA, ev: 0.1, part: 0.4 }), pick('KRW-BBB', '비비', 2000, SUB)];
   const l2 = fakeLLM(sc, P2), s2 = io();
@@ -265,19 +283,77 @@ test('🗣 차트 단타 바닥: 자리 없음·기대 < 비용 후보는 토론
   assert.notEqual(r6.notes['KRW-BBB'], '토론 안 함: 📐 차트 자리 없음 (AI 0원)');
 });
 
-test('📐 성안 계획: 자리 손절·목표 (0.5~1.2% · 목표 범위 그대로) · 계획 줄 · su 기록 · 자리 없으면 예전 그대로', () => {
+test('🔧 v195 검사: 자리 계산 못 한 후보도 바닥 (합의 5/6만) · 고른 코인·부른 코인은 예전처럼 · ⭐·🚩 선발대는 📐 몫 빼고', async () => {
+  mem.clear();
+  const P = [pick('KRW-CCC', '씨씨', 3000), pick('KRW-FFF', '에프', 4000)], sc = { TARO: [2, 2], DIANA: [2, 2] };
+  P[1].focus = true;
+  const l1 = fakeLLM(sc, P, [], 'BUY'), r1 = await runResearch(l1, ctx(P, {}, { openDebate: true }), io());
+  assert.equal(r1.notes['KRW-CCC'], '토론 안 함: 📐 차트 자리 없음 (AI 0원)', '자리 계산 못 함(새 상장·봉 빠짐) = 자리 없음');
+  assert.equal(r1.board.find(b => b.market === 'KRW-FFF').suK, 1); assert.ok(l1.calls.includes('BULL'), '박스 돌파·🐘·뉴스로 부른 코인은 바닥 없이 토론');
+  // ⭐·🚩: 예전 합계 0.25 + 📐 몫(자리 칸 3 · 민재 ×1.5 등)으로 기준 + 1.5 를 넘어도 ⭐ 지름길·선발대 안 씀
+  const SU3 = { ...SUA, ev: 1, part: 3 }, P2 = [pick('KRW-AAA', '에이', 1000, SU3)], sc2 = { TARO: [0.5], DIANA: [0.5], NOVA: [-1] };
+  const scout = []; const said = io();
+  const r2 = await runResearch(fakeLLM(sc2, P2, [], 'BUY'), ctx(P2, { strongOn: true, scout: async (...a) => { scout.push(a); } }), said);
+  const b = r2.board[0];
+  assert.ok(b.total >= r2.need + 1.5 && b.total - b.suD < r2.need + 1.5, `합계 ${b.total} · 예전 ${b.total - b.suD}`);
+  assert.equal(scout.length, 0, '🚩 선발대 안 보냄'); assert.ok(!r2.strong, '⭐ 아님'); assert.ok(!said.said.some(([, t]) => /⭐ 가산점/.test(t)));
+  // 같은 점수를 예전 합계로 받으면(⚙ 끔 · 점수 높음) 선발대 그대로
+  const sc3 = { TARO: [3], DIANA: [3] }, s3 = [];
+  await runResearch(fakeLLM(sc3, P2, [], 'BUY'), ctx(P2, { strongOn: true, scout: async (...a) => { s3.push(a); } }, { chartScalp: 'off' }), io());
+  assert.equal(s3.length, 1, '예전 ⭐ 그대로');
+  // 🎯 관문에도 예전 합계로
+  let seen = null;
+  await runResearch(fakeLLM(sc2, P2), ctx(P2, { evGate: bd => { seen = bd.map(x => x.total); return null; } }), io());
+  assert.deepEqual(seen, [+(b.total - b.suD).toFixed(2)]);
+  // 엔진 ⭐ 고득점 · 재회의도 같은 식
+  const eng = read('app/js/engine.js');
+  assert.match(eng, /\(Number\.isFinite\(b\.suD\) \? b\.total - b\.suD : b\.total\) >= needOf\(res\) \+ J\.STRONG\.margin/);
+  assert.match(eng, /sx: 1, tSu: \+\(tt \+ b\.suD\)\.toFixed\(2\)/);
+  const { cfBase } = await import('../../app/js/chartfeat.js');
+  assert.equal(cfBase({ total: 5, suD: 3 }), 2, '기록 total = 예전 합계'); assert.equal(cfBase({ total: 5, suD: 3, cfA: 0.3 }), 1.7); assert.equal(cfBase({ total: 5 }), 5);
+});
+
+test('🔧 v195 검사: 큰 악재 낱말 넓힘 (상폐·거래 중지·상장 연기·유출·도난) · 해제·자금 유출·hackathon 은 아님', () => {
+  const n = t => ({ news: [{ market: 'KRW-ABC', title: t, summary: '', sentiment: '악재' }], items: [] });
+  for (const t of ['ABC 상폐 위기', 'ABC 거래 일시 중지', 'ABC 거래 정지', '상장 연기', '거래지원 철회', 'ABC 상장 보류', '개인키 유출', 'ABC 도난 사고', '거래 유의 지정', 'ABC hacked']) assert.match(U.hardVeto('KRW-ABC', n(t)), /큰 악재/, t);
+  for (const t of ['ETF 자금 유출 지속', '거래 정지 해제', 'ABC hackathon 우승', '투자 유의 종목 지정 해제']) assert.equal(U.hardVeto('KRW-ABC', n(t)), '', t);
+});
+
+test('🔧 v195 검사: 학습은 차트 단타로 낸 줄(sx)을 회의가 쓴 식대로 (민재 ×1.5 · 품질 ×1.5 · 기찬·영민 0 아래 없음)', () => {
+  const row = (m, o) => ({ src: 'TEAM', at: '2026-12-22T00:00:00Z', market: m, total: 1, xr: 0.1, need: 1, ...o });
+  const g = SL.learnRows([row('A', { parts: { TARO: 1, NOVA: -2, VIBE: 1, Q: 1, SETUP: 1 }, sx: 1 }), row('B', { parts: { TARO: 1, NOVA: -2, VIBE: 1, Q: 1 } })]);
+  const [a, b] = g[0].rows, j = k => SL.ALL.indexOf(k);
+  assert.equal(a.x[j('TARO')] - b.x[j('TARO')], 0.5, '민재 1.5 vs 1'); assert.equal(a.x[j('NOVA')] - b.x[j('NOVA')], 2, '기찬 0 vs −2'); assert.equal(a.x[j('Q')] - b.x[j('Q')], 0.5);
+  assert.equal(a.r[j('NOVA')], -2, '환산표용 원래 점수는 그대로'); assert.equal(a.sx, 1); assert.equal(SL.SX.taro, U.SU.taroX); assert.equal(SL.SX.sim, U.SU.simX);
+});
+
+test('📐 성안 계획: 자리 무효선·목표 가격 → 지금 가격 기준 % (0.5~1.2% · 목표 범위) · 계획 줄 · su 기록 · 🔧 오래되거나 가격이 달라진 자리는 안 씀', () => {
   const base = { market: 'KRW-AAA', name: '에이', ticker: { price: 1000 }, sim: { stopPct: 0.8, targetPct: 1.4 }, f: { atrPct: 1 } };
-  const old = blitzPlan(base, true), K = { stopX: 1, tgtX: 1 };
-  const p = blitzPlan({ ...base, su: SUA }, true, K);
-  assert.equal(+((1 - p.stop_price / 1000) * 100).toFixed(2), 0.7); assert.equal(+((p.target_price / 1000 - 1) * 100).toFixed(2), 1.5);
-  assert.equal(p.su, 'pb'); assert.equal(p.kn.bs, 0.7); assert.equal(p.kn.tb, 1.5);
-  assert.match(p.summary, /📐 📈 눌림 반등 · 1년 58% · 평균 \+0\.42% \(30번\)/); assert.ok(p.calc.some(c => /자리 무효선 손절/.test(c)));
-  const w = blitzPlan({ ...base, su: { ...SUA, stopPct: 3, targetPct: 9 } }, true, K);
-  assert.equal(+((1 - w.stop_price / 1000) * 100).toFixed(2), 1.2, '손절 상한 1.2%'); assert.equal(+((w.target_price / 1000 - 1) * 100).toFixed(2), 2.5, '목표 상한');
-  const t = blitzPlan({ ...base, su: { ...SUA, stopPct: 0.2, targetPct: 0.3 } }, true, K);
-  assert.equal(+((1 - t.stop_price / 1000) * 100).toFixed(2), 0.5, '손절 바닥 0.5%'); assert.equal(+((t.target_price / 1000 - 1) * 100).toFixed(2), 0.85, '목표 ≥ 손절 × 1.7');
+  const old = blitzPlan(base, true), K = { stopX: 1, tgtX: 2 };
+  const pc = x => ({ s: +((1 - x.stop_price / 1000) * 100).toFixed(2), t: +((x.target_price / 1000 - 1) * 100).toFixed(2) });
+  const su = () => ({ ...SUA, at: Date.now() });
+  const p = blitzPlan({ ...base, su: su() }, true, K);
+  assert.deepEqual(pc(p), { s: 0.7, t: 1.5 }, '무효선 993 · 목표 1015 (목표 배수 ×2 안 곱함)');
+  assert.equal(p.su, 'pb'); assert.equal(p.kn, undefined, '🔧 배수 조정(kn)엔 안 섞음'); assert.equal(p.planSrc, undefined);
+  assert.match(p.summary, /📐 📈 눌림 반등 · 5분 90일 58% · 평균 \+0\.42% \(30번\)/); assert.ok(p.calc.some(c => /무효선 993원/.test(c)));
+  // 가격이 조금 움직였으면 % 를 지금 가격으로 다시 셈 (무효선은 그대로)
+  const q = blitzPlan({ ...base, ticker: { price: 1002 }, su: su() }, true, K);
+  assert.equal(q.stop_price, 993); assert.equal(q.su, 'pb');
+  const w = blitzPlan({ ...base, su: { ...su(), stopPx: 970, targetPx: 1090 } }, true, K);
+  assert.deepEqual(pc(w), { s: 1.2, t: 2.5 }, '손절 상한 1.2% · 목표 상한');
+  const t = blitzPlan({ ...base, su: { ...su(), stopPx: 998, targetPx: 1003 } }, true, K);
+  assert.deepEqual(pc(t), { s: 0.5, t: 0.85 }, '손절 바닥 0.5% · 목표 ≥ 손절 × 1.7');
+  const lo = blitzPlan({ ...base, su: { ...su(), stopPx: 998, stopLo: 0.7 } }, true, K);
+  assert.equal(pc(lo).s, 0.7, 'ATR·비용 바닥 (stopLo)');
+  // 🔧 v195 검사: 10분 지난 자리 · 0.3% 넘게 움직인 가격 · 무효선 위 가격 → 예전 계획 (📐 표시·su 기록 없음)
+  const kOld = blitzPlan(base, true, K);
+  for (const [why, pk] of [['10분 지남', { ...base, su: { ...su(), at: Date.now() - 11 * 60e3 } }], ['가격 +0.5%', { ...base, ticker: { price: 1005 }, su: su() }], ['무효선 아래', { ...base, ticker: { price: 1000 }, su: { ...su(), stopPx: 1001 } }]]) {
+    const x = blitzPlan(pk, true, K); assert.equal(x.su, undefined, why); assert.doesNotMatch(x.summary, /📐/, why); assert.ok(x.kn, why);
+    if (why !== '가격 +0.5%') assert.equal(x.stop_price, kOld.stop_price, why);
+  }
+  assert.equal(U.suFresh(su(), 1000), true); assert.equal(U.suFresh({ ...su(), at: Date.now() - 11 * 60e3 }, 1000), false);
   assert.equal(old.su, undefined); assert.equal(blitzPlan({ ...base, su: SUB }, true).su, undefined, '자리 없음 → 예전');
-  assert.equal(blitzPlan({ ...base, su: SUA }, false).su, undefined, '스윙은 예전');
+  assert.equal(blitzPlan({ ...base, su: su() }, false).su, undefined, '스윙은 예전');
 });
 
 test('📐 학습·기록·엔진: parts.SETUP 를 학습이 봄 (쌓이기 전엔 무게 1) · 줄에 su · 매매에 su · 1분 한 코인 · 6시간', async () => {
@@ -299,8 +375,16 @@ test('📐 학습·기록·엔진: parts.SETUP 를 학습이 봄 (쌓이기 전�
   assert.equal(await me.suTick(t0), 'KRW-Q'); const st = U.suState(); assert.ok(st.coins['KRW-Q'].at === t0 && st.coins['KRW-Q'].u5);
   assert.equal(await me.suTick(t0 + 30e3), null, '1분 안');
   assert.equal(await me.suTick(t0 + 120e3), null, '6시간 안엔 다시 안 셈');
+  assert.equal(st.coins['KRW-Q'].n5, C.n); assert.equal(st.coins['KRW-Q'].rt, 0.18); assert.ok(st.coins['KRW-Q'].u5._b, '기준선');
+  me.yrCache.idx.a.n = Math.round(C.n * 1.5) + 60; assert.equal(await me.suTick(t0 + 180e3), 'KRW-Q', '🔧 받는 중이던 코인은 봉이 늘면 6시간 안이어도 다시 셈');
+  assert.ok(U.suState().lookAt > 0, '🔭 하루 한 번 엿보기 검사'); assert.equal(U.suState().leak, undefined);
   me.cfg.chartScalp = 'off'; assert.equal(await me.suTick(t0 + 7 * 3600e3), null, '⚙ 끔');
-  me.suSeen([{ market: 'KRW-A', ev: 0.1 }, { market: 'KRW-B', ev: 0.5 }, { market: 'KRW-C', ev: null }]); assert.deepEqual(me.suWant, ['KRW-B', 'KRW-A', 'KRW-C']);
+  assert.ok((await import('../../app/js/backup.js')).SKIP.has('setupStats'), '🔧 백업엔 안 넣음');
+  assert.match(read('app/js/setups.js'), /while \(this\.busy && Date\.now\(\) - t0 < SU\.busyMaxMin \* 60e3\)/, '회의 중엔 쉼');
+  const L3 = [{ market: 'KRW-A', ev: 0.1 }, { market: 'KRW-B', ev: 0.5 }, { market: 'KRW-C', ev: null }];
+  me.suSeen(L3); me.suSeen(L3); assert.deepEqual(me.suWant, [], '🔧 연속 3번 스캔에 보인 코인만 (차트 저장소가 돌지 않게)');
+  me.suSeen(L3.slice(1)); assert.deepEqual(me.suWant, ['KRW-B', 'KRW-C']);
+  me.suSeen(L3); assert.deepEqual(me.suWant, ['KRW-B', 'KRW-C'], 'A 는 한 번 빠져서 처음부터');
   // 카드
   const html = U.suCard({}, [{ su: 'pb', pct: 1.2 }, { su: 'pb', pct: -0.4 }], [{ src: 'TEAM', su: 'pb', xr: 0.3 }], st);
   assert.match(html, /📈 눌림 반등<\/td><td>2번 · 50%<br><b class="up">\+0\.4%<\/b>/); assert.match(html, /1번<br><b class="up">\+0\.3%/);
@@ -319,5 +403,6 @@ test('📦 v195: SW pt-v195 + setups.js · ⚙ chartScalp (켬 기본 · 👥 �
   const mk = read('app/js/market.js');
   assert.match(mk, /liveSetup\(bars, \{ cf, rt: rtOf\(spc, m\), st: suSt\(\), market: m \}\)/); assert.match(mk, /picks = suPick\(scored, old, cfg\.candidates\)/);
   assert.match(mk, /📐 후보 \$\{p\.name\}/);
-  const rd = read('app/README.md'); assert.match(rd, /## 📐 v195 차트 단타/); assert.match(rd, /서비스 워커 `pt-v195`/);
+  assert.match(mk, /const suGo = scalp && suOn\(cfg\) && \(\(\) => \{ try \{ return suReady\(suSt\(\)\); \}/, '🔧 콜드 스타트엔 예전 후보'); assert.match(mk, /\.\.\.\(suGo \? \{ su: true \} : \{\}\)/);
+  const rd = read('app/README.md'); assert.match(rd, /## 📐 v195 차트 단타/); assert.match(rd, /### 🔧 v195 검사 뒤 손봄/); assert.match(rd, /서비스 워커 `pt-v195`/);
 });

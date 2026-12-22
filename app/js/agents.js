@@ -27,7 +27,7 @@ import { cnbApply, CNB } from './cnbonus.js'; // 🤝 v182 합의 가점
 import { cfAdj, cfRec } from './chartfeat.js'; // 📊 v190 차트 특징 (그림자 기록 · 증명된 칸만 합계 조정)
 import { zoOn, zoSure, capRead, capTake, capOk, timingPlanOf, logTiming, auditPush, auditNote, auditMark } from './zenoff.js'; // 🧑‍⚖️ v191 도현 빼기 (다인이 거르고 승우가 결재)
 import { openOn, openRank, reuseOf, rememberDebate, refLine, OPEN, odFloor, floorNote } from './opendebate.js'; // 🗣 v188 토론 항상 열기
-import { suOn, suFloor, suFloorNote, suLine, newsClamp, hardVeto, SU, SU_KO } from './setups.js'; // 📐 v195 차트 단타 자리
+import { suOn, suFloor, suFloorNote, suLine, suWorth, newsClamp, hardVeto, SU, SU_KO } from './setups.js'; // 📐 v195 차트 단타 자리
 // 확신도: AI가 0~1로 답해도 0~100으로 (0.66 → 66)
 export const pct100 = x => clamp(x > 0 && x <= 1 ? x * 100 : x, 0, 100);
 const VERDICT_KO = { BUY: '매수', HOLD: '관망', AVOID: '회피' };
@@ -557,10 +557,12 @@ export async function runResearch(llm, ctx, io) {
   const cc = ctx.cfg.codeCrew !== false; // 🔢 코드 직원: 재윤·헌재·성안·태오·서진·민호는 AI 대신 코드 (AI 0원)
   // 📐 v195 차트 단타 (⚙ chartScalp · 스캘핑만): 📐 차트 자리 칸(−1.5~+3 · 무게 SETUP 기본 1) · 민재 차트 칸·시완 차트(Q·스퀴즈) ×1.5
   //  뉴스(기찬)·커뮤니티(영민)는 더하기만 (0 아래로 못 깎음 · 큰 악재는 hardVeto 로 막음) · 끄면 예전 그대로
-  //  스캔이 자리를 찾은 회의(snap.su)만 · 자리 계산을 못 한 후보(p.su 없음)는 바닥 검사 없이 예전처럼
-  const suO = sc && suOn(ctx.cfg) && ctx.snap?.su === true, tX = suO ? SU.taroX : 1, qX = suO ? SU.simX : 1;
+  //  스캔이 자리 성적을 믿을 수 있을 때(snap.su · 코인 5개↑)만 · 🔧 v195 검사: 가점·×1.5·뉴스 못 깎음은 살 자리(기대 ≥ 문턱)가 있는 후보만 (ov)
+  //  자리 없는·계산 못 한 후보는 예전 점수 그대로 + 토론 바닥(합의 5/6↑만) · 고른 코인·박스 돌파 등으로 부른 코인(focus·fav)은 바닥 없이 예전처럼
+  const suO = sc && suOn(ctx.cfg) && ctx.snap?.su === true, ov = p => suO && suWorth(p?.su);
+  const tXo = p => (ov(p) ? SU.taroX : 1), qXo = p => (ov(p) ? SU.simX : 1);
   const SUW = suO ? (Number.isFinite(+ctx.weights?.SETUP?.w) && ctx.weights?.SETUP?.w !== null ? +ctx.weights.SETUP.w : 1) : 0;
-  const suPart = p => (suO && Number.isFinite(p?.su?.part) ? p.su.part : 0);
+  const suPart = p => (ov(p) && Number.isFinite(p?.su?.part) ? p.su.part : 0);
   const suNote = o => { try {
     const xs = ctx.snap.picks.filter(p => p.su); if (!xs.length) return o;
     return { ...o, sections: [...(o?.sections || []), { h: '📐 차트 단타 자리 (코드 · 1년 성적 · AI 0원)', items: xs.map(p => ({ t: `${p.name}: ${p.su.id ? suLine(p.su) : '자리 없음'}`, sub: [p.su.why || '', p.su.anti?.length ? `⚠ ${p.su.anti.map(a => `${a.ko}(${a.why})`).join(' · ')}` : '', p.su.candle ? `🕯 ${p.su.candle}` : '', `점수 칸 ${p.su.part > 0 ? '+' : ''}${p.su.part}`].filter(Boolean).join(' · ') })) }] };
@@ -590,20 +592,20 @@ export async function runResearch(llm, ctx, io) {
     const W0 = a => (ctx.weights?.[a]?.n >= 8 ? ctx.weights[a].w : 1);
     const d0 = dianaCode(ctx), l0 = leviCode(ctx), it = (r, m) => (r?.items || []).find(i => i.market === m)?.score || 0;
     const QW0 = ctx.weights?.Q?.w ?? 0.5, KW0 = ctx.weights?.KNN?.w ?? 0, ok0 = p => sceneFor(ctx, p)?.ok === true, kT0 = (x, p) => (ok0(p) ? x : Math.min(0, x)); // 🧭 v171 장면 순위 증명 전엔 장면 가점만 0 · 감점은 그대로 (회의 점수판과 같음)
-    const tc0 = tu ? (() => { try { return taroCode(ctx, sc); } catch { return null; } })() : null, tcP = p => (tc0 ? tX * W0('TARO_CODE') * tb(it(tc0, p.market)) : 0); // 📈 승격 중: 차트는 코드 점수(AI 크기로 맞춤) 그대로 (AI 최고점에서 민재 뺌)
-    const ceil = (tu ? ['NOVA', 'VIBE'] : ['TARO', 'NOVA', 'VIBE']).reduce((t, a) => t + (a === 'TARO' ? tX : 1) * W0(a) * calTop(a, aiCeil(a)), 0); // 📐 민재 ×1.5 (차트 단타)
+    const tc0 = tu ? (() => { try { return taroCode(ctx, sc); } catch { return null; } })() : null, tcP = p => (tc0 ? tXo(p) * W0('TARO_CODE') * tb(it(tc0, p.market)) : 0); // 📈 승격 중: 차트는 코드 점수(AI 크기로 맞춤) 그대로 (AI 최고점에서 민재 뺌)
+    const ceilOf = x => (tu ? ['NOVA', 'VIBE'] : ['TARO', 'NOVA', 'VIBE']).reduce((t, a) => t + (a === 'TARO' ? x : 1) * W0(a) * calTop(a, aiCeil(a)), 0), ceil = ceilOf(1), ceilP = p => (ov(p) ? ceilOf(SU.taroX) : ceil); // 📐 살 자리 후보만 민재 ×1.5
     const kn = p => { const k = p.sim?.knn; return k?.n ? (k.calN ? k.evCal : k.ev) - k.baseEv : 0; };
     const rkP = p => riskInp(p, true, { btc15: ctx.btc15 ?? null }), ctr0 = fxCenter(ctx.snap.picks.map(rkP));
-    const rows = ctx.snap.picks.map(p => { const code = W0('DIANA') * cal('DIANA', it(d0, p.market)) + W0('LEVI') * cal('LEVI', it(l0, p.market)) + W0('TAPE') * cal('TAPE', it(kPre, p.market)) + p.q * QW0 * qX + kT0(KW0 * kn(p), p) + chaseAdj(rkP(p), ctx.weights, ctr0) + tcP(p) + SUW * suPart(p); return { p, code: +code.toFixed(2), best: +(code + ceil).toFixed(2) }; });
+    const rows = ctx.snap.picks.map(p => { const code = W0('DIANA') * cal('DIANA', it(d0, p.market)) + W0('LEVI') * cal('LEVI', it(l0, p.market)) + W0('TAPE') * cal('TAPE', it(kPre, p.market)) + p.q * QW0 * qXo(p) + kT0(KW0 * kn(p), p) + chaseAdj(rkP(p), ctx.weights, ctr0) + tcP(p) + SUW * suPart(p); return { p, code: +code.toFixed(2), best: +(code + ceilP(p)).toFixed(2) }; });
     // 📏 계산 보기 (코드 점수만 · 분위기 판정 전): 자료가 있는 코드 직원 · 품질 · 장면 · 오른 정도 · AI 최고 가정
     const preCalc = p => { try {
       const s = [], nd = [], has = (r, m) => (r?.items || []).find(i => i.market === m && Number.isFinite(+i.score) && i.score !== null);
       for (const [a, r] of [['DIANA', d0], ['LEVI', l0], ['TAPE', kPre], ...(tc0 ? [['TARO_CODE', tc0]] : [])]) {
         const i = has(r, p.market); if (!i) { nd.push(a); continue; }
-        const raw = a === 'TARO_CODE' ? tb(+i.score) : +i.score; s.push(cRow(a, raw, W0(a) * (a === 'TARO_CODE' ? tX : 1), a === 'TARO_CODE' ? raw : cal(a, raw)));
+        const raw = a === 'TARO_CODE' ? tb(+i.score) : +i.score; s.push(cRow(a, raw, W0(a) * (a === 'TARO_CODE' ? tXo(p) : 1), a === 'TARO_CODE' ? raw : cal(a, raw)));
       }
       const ch = chaseAdj(rkP(p), ctx.weights, ctr0);
-      return { s, nd, q: [+(+(p.q ?? 0)).toFixed(3), +(QW0 * qX).toFixed(3)], ...(suO ? { su: +(SUW * suPart(p)).toFixed(2) } : {}), ...(p.sim?.knn?.n ? { kn: [+kn(p).toFixed(3), KW0], ...(ok0(p) ? {} : { kz: String(sceneFor(ctx, p)?.why || '증명 전').slice(0, 60) }) } : {}), ch: Number.isFinite(ch) ? ch : 0, ai: +ceil.toFixed(2) };
+      return { s, nd, q: [+(+(p.q ?? 0)).toFixed(3), +(QW0 * qXo(p)).toFixed(3)], ...(suO ? { su: +(SUW * suPart(p)).toFixed(2) } : {}), ...(p.sim?.knn?.n ? { kn: [+kn(p).toFixed(3), KW0], ...(ok0(p) ? {} : { kz: String(sceneFor(ctx, p)?.why || '증명 전').slice(0, 60) }) } : {}), ch: Number.isFinite(ch) ? ch : 0, ai: +ceilP(p).toFixed(2) };
     } catch { return null; } };
     // ※ 🎲 v172 ① 손절 위험 낮은 후보(기준 −0.5~)는 여기서 따로 안 낮춤 → 가장 나은 점수가 minNeed 아래면 회의 전에 잘릴 수 있음 (덜 사는 쪽 · v172 그대로)
     const minNeed = +(scoreNeed('risk_on') - (ctx.gray?.risk_on === true ? GRAY_W : 0)).toFixed(2), top = rows.sort((a, b) => b.best - a.best)[0]; // 🌫 v171 위험 선호 회색 구간이 열려 있으면 그만큼 낮은 점수도 회의 (회의 안 열어 놓치지 않게)
@@ -699,7 +701,7 @@ export async function runResearch(llm, ctx, io) {
   // 📈 승격 중 차트 칸 = 민재 코드 (AI 민재 점수 크기로 맞춘 값): 무게는 승격 무게 TARO_CODE (민재(코드) 성적표 · 🎓 관문 없는 보통 직원 · taroWeights)
   //  📏 환산표는 코드용이 없어 맞춘 값 그대로 · AI 민재의 🎓 관문·📐 학습·📏 환산은 안 씀
   if (tu) { delete reps.TARO; reps.TARO_CODE = tc ? { ...tc, items: tc.items.map(i => ({ ...i, score: tb(i.score) })) } : TARO_NONE; }
-  const score = m => Object.entries(reps).reduce((s, [a, r]) => s + newsClamp(a, (a === 'TARO' || a === 'TARO_CODE' ? tX : 1) * W(a) * cal(a, fin((r?.items || []).find(i => i.market === m)?.score, 0, `${nameOf(a)} 점수`)), suO), 0); // 📏 환산 (parts 는 원래 점수) · 📐 차트 단타: 민재 ×1.5 · 기찬·영민은 0 아래 없음
+  const score = (m, o = false) => Object.entries(reps).reduce((s, [a, r]) => s + newsClamp(a, (o && (a === 'TARO' || a === 'TARO_CODE') ? SU.taroX : 1) * W(a) * cal(a, fin((r?.items || []).find(i => i.market === m)?.score, 0, `${nameOf(a)} 점수`)), o), 0); // 📏 환산 (parts 는 원래 점수) · 📐 o(살 자리 후보): 민재 ×1.5 · 기찬·영민은 0 아래 없음
   // 📐 원래 점수(parts)·시완 장면 차이(knn)·매도 계획도 같이 남겨서 1시간 뒤 "규칙대로 팔았으면"으로 채점 → 점수 공식 학습
   const parts = m => Object.fromEntries(Object.entries(reps).map(([a, r]) => [a, (r.items || []).find(i => i.market === m)?.score || 0]));
   const knnEdge = p => { const k = p.sim?.knn; if (!k?.n) return null; const e = +((k.calN ? k.evCal : k.ev) - k.baseEv).toFixed(3); if (!Number.isFinite(e)) { bad.add('시완 장면 점수'); return 0; } return e; };
@@ -718,16 +720,19 @@ export async function runResearch(llm, ctx, io) {
   const bReps = { DIANA: d, LEVI: l, ...(k ? { TAPE: k } : {}), ...(tu && tc ? { TARO_CODE: tc } : {}) };
   const burstOf = p => { if (!burstOn) return null; try {
     const raw = a => fin((bReps[a]?.items || []).find(i => i.market === p.market)?.score, 0, `${nameOf(a)} 점수`);
-    return burstCut(burstParts(p, bReps), raw, (a, x) => (a === 'TARO_CODE' ? tX : 1) * W(a) * cal(a, a === 'TARO_CODE' ? tb(x) : x));
+    return burstCut(burstParts(p, bReps), raw, (a, x) => (a === 'TARO_CODE' ? tXo(p) : 1) * W(a) * cal(a, a === 'TARO_CODE' ? tb(x) : x));
   } catch { return null; } };
   // 📊 v190 차트 특징 (엔진 ctx.chartFeat · ⚙ 끔 → null): 점수판 줄에 mtf · sr 기록 (그림자) · 증명된 칸만 합계 조정 cfA (오름 맞음 +0.3 · 저항 근처 −0.3 · 지지 근처 +0.2)
   const cfo = (() => { try { return ctx.chartFeat ? ctx.chartFeat() : null; } catch { return null; } })();
   const cfA = p => { try { return cfo?.on ? cfAdj(p.cf, cfo.on) : 0; } catch { return 0; } };
-  const board = ctx.snap.picks.map(p => { const ca = cfA(p), t0 = fin(+(score(p.market) + fin(p.q ?? 0, 0, '후보 품질 점수') * QW * qX + knT(knnEdge(p), p) + sqB(p) * qX + chB(p) + ca + SUW * fin(suPart(p), 0, '📐 차트 자리')).toFixed(2), 0, '합계'), bc = burstOf(p);
-    return { market: p.market, name: p.name, total: bc ? +(t0 - bc.dup).toFixed(2) : t0, ...(bc ? { t0, bc } : {}), ...(cfo && p.cf ? cfRec(p.cf) : {}), ...(ca ? { cfA: ca } : {}), ...(burstOn ? { sv: 171 } : {}), price: p.ticker.price,
+  // 🔧 v195 검사: suD = 📐 차트 단타로 더해진 몫 (자리 칸 + 민재·시완 ×1.5 + 뉴스 못 깎음) → ⭐ 점수대·🚩 선발대·🔁 재회의·🎯 관문·기록 total 은 suD 뺀 예전 합계로
+  const board = ctx.snap.picks.map(p => { const ca = cfA(p), o = ov(p), q0 = fin(p.q ?? 0, 0, '후보 품질 점수');
+    const tB = +(score(p.market) + q0 * QW + knT(knnEdge(p), p) + sqB(p) + chB(p) + ca).toFixed(2), t0 = fin(o ? +(score(p.market, true) + q0 * QW * SU.simX + knT(knnEdge(p), p) + sqB(p) * SU.simX + chB(p) + ca + SUW * fin(suPart(p), 0, '📐 차트 자리')).toFixed(2) : tB, 0, '합계'), bc = burstOf(p), suD = o ? +(t0 - tB).toFixed(2) : 0;
+    return { market: p.market, name: p.name, total: bc ? +(t0 - bc.dup).toFixed(2) : t0, ...(bc ? { t0, bc } : {}), ...(suD ? { suD } : {}), ...(suO && (p.focus || p.fav) ? { suK: 1 } : {}), ...(cfo && p.cf ? cfRec(p.cf) : {}), ...(ca ? { cfA: ca } : {}), ...(burstOn ? { sv: 171 } : {}), price: p.ticker.price,
     ...(suO && p.su ? { su: { id: p.su.id ?? null, ev: p.su.ev ?? null, part: suPart(p), ...(p.su.st ? { st: p.su.st } : {}), ...(p.su.anti?.length ? { anti: p.su.anti } : {}) } } : {}),
-    parts: { ...parts(p.market), Q: p.q, ...(sqB(p) ? { SQ: sqB(p) } : {}), ...(chB(p) ? { CH: chB(p) } : {}), ...(suO && p.su ? { SETUP: suPart(p) } : {}) }, knn: knnEdge(p), ...(sc ? { rk: rkOf(p) } : {}), plan: p.sim?.scalp && p.sim.stopPct ? { sp: p.sim.stopPct, tp: p.sim.targetPct, rt: p.sim.rtPct } : null }; });
+    parts: { ...parts(p.market), Q: p.q, ...(sqB(p) ? { SQ: sqB(p) } : {}), ...(chB(p) ? { CH: chB(p) } : {}), ...(o ? { SETUP: suPart(p) } : {}) }, knn: knnEdge(p), ...(sc ? { rk: rkOf(p) } : {}), plan: p.sim?.scalp && p.sim.stopPct ? { sp: p.sim.stopPct, tp: p.sim.targetPct, rt: p.sim.rtPct } : null }; });
   board.sort((a, b) => b.total - a.total);
+  const sT = b => (Number.isFinite(b?.suD) ? +(b.total - b.suD).toFixed(2) : b?.total); // 🔧 v195 검사: ⭐ 점수대·관문은 📐 몫(suD) 뺀 예전 합계로
   // 📈 기록(parts): 코드 점수는 늘 TC (원래 점수 · 같은 회의 짝 비교용) · TARO 는 AI 민재를 실제로 부른 회의만 (승격 중 안 부른 회의엔 없음 →
   //  📐 학습·🎓 순위 실력·📏 환산표·🎯 과외가 코드 점수를 AI 점수로 착각하지 않음 · 비교 회의의 AI 점수는 진짜 AI 점수라 그대로 배움)
   //  TB = 승격 중 점수판 차트 칸에 실제로 쓴 값 (🤝 의견 일치도가 TARO(비교용 AI) 대신 이걸 차트 표로 셈)
@@ -748,7 +753,7 @@ export async function runResearch(llm, ctx, io) {
   if (bAdd) io.say('VIBE', `🛑 ${REG[v.regime] || v.regime} 기준 ${needBase} → ${need} (${bk.why || '통과 구간 성적이 손해'})`);
   // 🎯 v179 기대 수익 관문 (evgate.js · 엔진이 ctx.evGate 로 넘김): 후보마다 비용 뺀 기대 수익 ev · 그림자 표시 evW · 열렸을 때만 evA ('in' 기준 아래지만 회의 · 'hold' 기준 넘었지만 보류)
   //  모델 없음 · ⚙ 끔 · 실패 → null (예전 기준 그대로)
-  const evg = (() => { try { return ctx.evGate ? ctx.evGate(board, v.regime, need, needBase) : null; } catch { return null; } })();
+  const evg = (() => { try { return ctx.evGate ? ctx.evGate(board.some(b => b.suD) ? board.map(b => (b.suD ? { ...b, total: sT(b) } : b)) : board, v.regime, need, needBase) : null; } catch { return null; } })(); // 🔧 v195 검사: 관문은 예전 합계로 배웠으니 예전 합계(sT)로
   for (const b of board) { const e = evg?.map?.get?.(b.market); if (e && Number.isFinite(e.ev)) { b.ev = e.ev; if (e.w) b.evW = 1; if (e.act) b.evA = e.act; } }
   // 🤝 v180 합의실 (consensus.js · 엔진 ctx.consensus · AI 0원): 분석 직원 6명이 토론 전에 서로 안 보고 낸 숫자 → k/6 · 합의 기대(비용 뺌) · 갈림 (점수판 줄 cn·cnK·cnD)
   //  한 줄은 도현·승우에게만 (강혁·동헌 눈 가린 토론 · 분석 직원에겐 안 보여 줌) · 없음·실패 → null (예전 그대로)
@@ -764,11 +769,11 @@ export async function runResearch(llm, ctx, io) {
     for (const [a, r] of Object.entries(reps)) {
       const i = (r?.items || []).find(x => x.market === p.market), raw = i && i.score !== null && i.score !== '' && Number.isFinite(+i.score) ? +i.score : null;
       if (r?.none || raw == null) { nd.push(a); continue; }
-      const row = cRow(a, raw, W(a) * (a === 'TARO' || a === 'TARO_CODE' ? tX : 1), cal(a, raw)); if (row[4] !== newsClamp(a, row[4], suO)) row[4] = 0; // 📐 기찬·영민 감점 없음
+      const row = cRow(a, raw, W(a) * (a === 'TARO' || a === 'TARO_CODE' ? tXo(p) : 1), cal(a, raw)); if (row[4] !== newsClamp(a, row[4], ov(p))) row[4] = 0; // 📐 살 자리 후보: 기찬·영민 감점 없음
       s.push(row);
     }
     const e = knnEdge(p), bb = board.find(x => x.market === p.market)?.bc;
-    return { s, nd, q: [+(+(p.q ?? 0)).toFixed(3), +(QW * qX).toFixed(3)], ...(suO ? { su: +(SUW * suPart(p)).toFixed(2), ...(p.su?.id ? { suId: SU_KO[p.su.id] || p.su.id } : {}) } : {}), ...(e != null ? { kn: [e, KW], ...((g => (g?.ok !== true ? { kz: String(g?.why || '증명 전').slice(0, 60) } : {}))(sceneFor(ctx, p))) } : {}), sq: +(sqB(p) * qX).toFixed(3), ch: chB(p), ...(bb ? { bd: [bb.dup, bb.keep, bb.cut.map(x => x[0])] } : {}) };
+    return { s, nd, q: [+(+(p.q ?? 0)).toFixed(3), +(QW * qXo(p)).toFixed(3)], ...(suO ? { su: +(SUW * suPart(p)).toFixed(2), ...(p.su?.id ? { suId: SU_KO[p.su.id] || p.su.id } : {}) } : {}), ...(e != null ? { kn: [e, KW], ...((g => (g?.ok !== true ? { kz: String(g?.why || '증명 전').slice(0, 60) } : {}))(sceneFor(ctx, p))) } : {}), sq: +(sqB(p) * qXo(p)).toFixed(3), ch: chB(p), ...(bb ? { bd: [bb.dup, bb.keep, bb.cut.map(x => x[0])] } : {}) };
   } catch { return null; } };
   const calc = Object.fromEntries(ctx.snap.picks.map(p => [p.market, calcOf(p)]).filter(([, c]) => c));
   const vr = pr ? { r: 1, ago: null } : v.reused ? { r: 1, ago: Number.isFinite(v.ago) ? v.ago : null } : null; // 재회의(pr)는 앞 회의 판단 재사용 → '♻ 아까'
@@ -790,7 +795,8 @@ export async function runResearch(llm, ctx, io) {
   // 🎯 v179: 열린 관문만 — 기대 ≥ 문턱이면 기준 아래도 회의 (토론·다인·승우·리스크 팀 그대로) · 기준 넘었어도 기대 < 0 이면 보류
   //  🏆 v180: 토너먼트 우승 방식(pkA)도 같은 길 (둘 중 하나만 붙음: 🎯 관문이 열리면 pickGate 안 부름)
   // 📐 v195 차트 단타 바닥 (⚙ chartScalp): 살 자리 기대 수익(비용 뺌) ≥ +0.15% 또는 분석 직원 5/6↑ 합의만 회의·토론 · 큰 악재 후보는 안 함 (끄면 늘 통과)
-  const suF = b => !suO || (!b?.hv && (!b?.su || suFloor(b)));
+  //  🔧 v195 검사: 자리 계산을 못 한 후보(b.su 없음 · 새 상장·봉 빠짐)도 '자리 없음' → 합의 5/6↑만 · 고른 코인·박스 돌파·🐘·뉴스로 부른 코인(suK)은 바닥 없음 (큰 악재는 막음)
+  const suF = b => !suO || (!b?.hv && (!!b?.suK || suFloor(b)));
   const evIn0 = b => !b?.ai0 && (b?.evA === 'in' || b?.pkA === 'in') && Number.isFinite(b.total) && b.total < need;
   const evIn = b => evIn0(b) && suF(b), evHold = b => !b?.ai0 && (b?.evA === 'hold' || b?.pkA === 'hold');
   const inMeet = b => !b.ai0 && !evHold(b) && suF(b) && (b.total >= need || (gOpen && inGrayB(b)) || evIn(b));
@@ -849,7 +855,7 @@ export async function runResearch(llm, ctx, io) {
     const audit = o => { try { const x = ctx.insp ? ctx.insp(top, o) || null : null; if (x?.none) { zWhy0 = x.why || ''; return null; } return x; } catch (e) { zWhy0 = errKo(e); return null; } };
     const a0 = audit({ px: pick.ticker.price, stage: 'pre', ...(zw ? { zo: 1 } : {}) });
     const zoc = zw && !!a0, zn = zx && !zoc;
-    const strong = !!ctx.strongOn && !odOut && !zn && top.total >= need + STRONG.margin; // ⭐ 압도적 점수: 반대하려면 구체적 위험이 필요
+    const strong = !!ctx.strongOn && !odOut && !zn && sT(top) >= need + STRONG.margin; // 🔧 v195 검사: 📐 차트 단타 몫은 빼고 (⭐ 지름길은 예전 합계로 증명됨) // ⭐ 압도적 점수: 반대하려면 구체적 위험이 필요
     const strongRule = strong ? dyn(STRONG_RULE(top.total, need)) : '';
     // 🔍 감사관 다인 (코드 · AI 0원): 같은 회의·같은 코인이면 몇 번 불러도 같은 판정 객체 (엔진 inspPre 메모 → 기록·매수 거부권까지 그 객체)
     // 🔧 v192 말한 감사는 다인 판정 이유 노트에 쌓임 (최근 10개 · 다인을 누르면 보임)
@@ -891,7 +897,7 @@ export async function runResearch(llm, ctx, io) {
     // 🚩 선발대: 점수가 압도적이고 체결도 사는 쪽이면 토론 전에 엔진이 1/4을 먼저 삼 (조건 판단·주문은 엔진 코드, AI 0원)
     //  ⭐ 가산점이 꺼져 있으면(ctx.strongOn === false) 선발대도 쉼
     //  🔍 증명된 다인이 '안 사기'·'🪝 대기'인 코인은 선발대도 안 보냄 (선발대는 다인 감사보다 먼저 사서 거부권을 비켜 갔음 · 그림자면 예전 그대로)
-    if (sc && ctx.scout && ctx.strongOn !== false && !odOut && !zn && top.total >= need + STRONG.margin) {
+    if (sc && ctx.scout && ctx.strongOn !== false && !odOut && !zn && sT(top) >= need + STRONG.margin) {
       if ((a0?.live || zoc) && a0.act !== 'B') io.say('INSP', `🔍 ${pick.name}: ${a0.live ? '증명된 감사' : '🧑‍⚖️ 다인 감사'}가 '${a0.act === 'W' ? '🪝 대기' : '안 사기'}'라 🚩 선발대(먼저 1/4 매수)는 안 보냅니다.${cf ? ' 🎲 표본 감사라 회의는 기록만 해요.' : ' 회의는 그대로 해요.'}`);
       else await ctx.scout(pick, top.total, need).catch(e => io.say('BLITZ', `선발대 매수 중 문제: ${e.message}`));
     }
@@ -1046,7 +1052,7 @@ export async function runResearch(llm, ctx, io) {
       if (!pre) sayAudit(az);
       if (cf) return { ...out, decision: 'HOLD', reason: 'insp', wait: null, ...inspOf(az) };
       const held = !!az?.live && az.act !== 'B';
-      const wait = !odOut && !held && z.verdict === 'HOLD' && !ctx.willReMeet?.(top.market, top.total, need) ? await timingWait(z, '도현') : null; // 🔁 곧 재회의할 코인은 대기 작전을 안 걸음
+      const wait = !odOut && !held && z.verdict === 'HOLD' && !ctx.willReMeet?.(top.market, sT(top), need) ? await timingWait(z, '도현') : null; // 🔁 곧 재회의할 코인은 대기 작전을 안 걸음
       return { ...out, decision: z.verdict === 'AVOID' ? 'AVOID' : 'HOLD', reason: 'zen', wait, ...inspOf(az), ...(preNo ? { preNo } : {}) };
     }
 
@@ -1138,7 +1144,7 @@ export async function runResearch(llm, ctx, io) {
     //  (대기 작전(성안 AI)은 나중에 매수 직전 거부권 없이 사고 · 돌파 대기는 다인이 막은 '위로 쫓기'라서. 엔진도 재회의·⏱ 맛보기 안 함)
     //  예전(매수 직전 거부권)엔 같은 후보가 (a) 승우 매수 → 🪝 눌림 대기만 (작전·재회의 없음) 또는 (b) 관망 → 작전·재회의 → 둘 중 적은 쪽
     const inspHeld = !!au?.live && au.act === 'W';
-    const wait = !odOut && !inspHeld && a.decision === 'HOLD' && !(ctx.willReMeet?.(top.market, top.total, need) && Object.values(views || {}).filter(x => x?.approve === false).length < 2) ? await timingWait(a, '승우') : null;
+    const wait = !odOut && !inspHeld && a.decision === 'HOLD' && !(ctx.willReMeet?.(top.market, sT(top), need) && Object.values(views || {}).filter(x => x?.approve === false).length < 2) ? await timingWait(a, '승우') : null;
     return { ...out, plan, guard: g, ace: a, decision: a.decision, reason: 'ace', wait, ...inspOut, ...(preNo ? { preNo } : {}) };
   };
 
@@ -1203,7 +1209,7 @@ export async function runResearch(llm, ctx, io) {
   if (win && ctx.extraOk) {
     const bar = extraBar(need, v.regime);
     for (const c of board.filter(b => !b.ai0 && b.total >= need && !evHold(b) && suF(b) && !results.some(r => r.market === b.market))) { // 🎯 관문이 보류한 후보는 ⭐ 추가 심사도 안 함
-      if (extras.length >= EXTRA.max || c.total < bar) break;
+      if (extras.length >= EXTRA.max || sT(c) < bar) break; // 🔧 v195 검사: ⭐ 추가 심사도 예전 합계로
       if (ctx.strongOn === false) { notes[c.market] = `심사 안 함: ⭐ 추가 매수 쉬는 중 (${ctx.cfg.strongBonus === false ? '⚙에서 가산점 꺼짐' : '⭐ 점수대 성적이 안 좋아 가산점 꺼짐'})`; break; }
       const why = (ctx.extraWhy ? ctx.extraWhy(win.market) : !ctx.extraOk(win.market) ? '보유 자리·손실 여유 없음' : '') || reviewStop(1, ctx, Date.now() - t0, c, need);
       if (why) { notes[c.market] = `심사 안 함: ⭐ 추가 매수 후보지만 ${why}`; break; }

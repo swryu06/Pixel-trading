@@ -4,7 +4,7 @@
 //  📏 calc: 직원을 눌렀을 때 보여 줄 계산표 (값 · 기준 · 몇 점). 걸리지 않은 기준도 "0점"으로 다 보여 줌
 //  🔧 기준 숫자(K)는 tune.js 가 거래 3번마다 기록으로 다시 채점해서 조금씩 조정
 import { SCALP } from './sim.js';
-import { SU_KO, suLine } from './setups.js'; // 📐 v195
+import { SU_KO, suLine, suFresh } from './setups.js'; // 📐 v195
 import { quickScore } from './ta.js';
 import { load } from './store.js';
 
@@ -212,10 +212,10 @@ export function blitzPct(kn, K = kn) {
   return { stopPct, targetPct: Math.min(Math.max((kn.tb || 0) * K.tgtX, floor), Math.max(SCALP.targetMax, floor)) };
 }
 export function blitzPlan(pick, sc, K = knobs('BLITZ')) {
-  const p = pick.ticker.price, calc = [];
-  let stopPct, targetPct, why, kn = null;
+  const p = pick.ticker.price, calc = [], rp = x => +(+x).toPrecision(6);
+  let stopPct, targetPct, why, kn = null, suUse = false;
   if (sc) {
-    const base = pick.sim?.stopPct || 1.5 * (pick.sf?.m5?.atrPct || pick.sim?.atr5 || 0.4), simT = pick.sim?.targetPct || 0; let simT0 = simT;
+    const base = pick.sim?.stopPct || 1.5 * (pick.sf?.m5?.atrPct || pick.sim?.atr5 || 0.4), simT = pick.sim?.targetPct || 0;
     kn = { stopX: K.stopX, tgtX: K.tgtX, sb: base, tb: simT };
     calc.push(`시완 추천 손절 ${+base.toFixed(2)}% × 손절 배수 ${K.stopX} = ${+(base * K.stopX).toFixed(2)}% → ${SCALP.stopMin}~${SCALP.stopMax}% 안으로 ${+clamp(base * K.stopX, SCALP.stopMin, SCALP.stopMax).toFixed(2)}%`);
     why = `시완 추천 손절 ${+base.toFixed(2)}%${K.stopX !== 1 ? ` × ${K.stopX}` : ''} (20분 흔들림 손절 확률 기준)`;
@@ -225,16 +225,22 @@ export function blitzPlan(pick, sc, K = knobs('BLITZ')) {
       calc.push(`박스 돌파: 박스 상단 ${box}원 × 0.998 → 손절 ${bs.toFixed(2)}% (${ok ? `${SCALP.stopMin}~${SCALP.stopMax}% 안이라 이걸 씀` : '범위 밖이라 안 씀'})`);
       if (ok) { kn.bs = bs; why = `박스 돌파라 박스 상단(${box}) 조금 아래에 손절`; }
     }
-    const su = pick.su; // 📐 v195 차트 단타 자리 (⚙ chartScalp · 스캔이 찾은 자리): 자리 무효선 손절 · 다음 저항 목표 (같은 범위 안 · 크기·한도는 그대로)
-    if (su?.id && fin(su.stopPct) && su.stopPct > 0) {
-      const bs = clamp(su.stopPct, SCALP.stopMin, SCALP.stopMax);
-      calc.push(`📐 ${SU_KO[su.id] || su.id}: 자리 무효선 손절 ${su.stopPct}% → ${SCALP.stopMin}~${SCALP.stopMax}% 안으로 ${+bs.toFixed(2)}% · 목표 ${su.targetPct}%`);
-      kn.bs = bs; if (fin(su.targetPct) && su.targetPct > 0) { kn.tb = su.targetPct; simT0 = su.targetPct; }
-      why = `${suLine(su)} · 자리 무효선 아래 손절`;
+    // 📐 v195 차트 단타 자리 (⚙ chartScalp · 스캔이 찾은 자리): 자리 무효선 손절 · 다음 저항 목표 (같은 범위 안 · 크기·한도는 그대로)
+    //  🔧 v195 검사: 자리를 본 지 10분 안 · 그때 가격에서 ±0.3% 안일 때만 (늦게 채워지는 대기 작전·다른 가격이면 예전 계획 · 📐 표시도 안 함)
+    //   손절·목표는 가격(무효선·저항)으로 들고 와서 지금 가격 기준 %로 다시 셈 · 목표 배수·🔧 배수 조정(kn)엔 안 섞음 (그 자리 1년 시험과 같은 식)
+    const su = suFresh(pick.su, p) ? pick.su : null;
+    if (su) {
+      const raw = (p - su.stopPx) / p * 100, sp = clamp(raw, Math.min(fin(su.stopLo) ? su.stopLo : SCALP.stopMin, SCALP.stopMax), SCALP.stopMax), floor = sp * SCALP.targetMult;
+      const tg = fin(su.targetPx) && su.targetPx > p ? (su.targetPx / p - 1) * 100 : floor;
+      stopPct = sp; targetPct = clamp(tg, floor, Math.max(SCALP.targetMax, floor));
+      calc.push(`📐 ${SU_KO[su.id] || su.id}: 무효선 ${rp(su.stopPx)}원 → 손절 ${+raw.toFixed(2)}% → ${SCALP.stopMin}~${SCALP.stopMax}% 안으로 ${+sp.toFixed(2)}%`);
+      calc.push(`목표: 📐 자리 목표 ${fin(su.targetPx) ? `${rp(su.targetPx)}원 ` : ''}${+tg.toFixed(2)}% → 손절 × ${SCALP.targetMult}(${floor.toFixed(2)}%) 이상 · 최대 ${Math.max(SCALP.targetMax, +floor.toFixed(2))}% → ${targetPct.toFixed(2)}%`);
+      why = `${suLine(su)} · 자리 무효선 아래 손절`; kn = null; suUse = true;
+    } else {
+      ({ stopPct, targetPct } = blitzPct(kn));
+      calc.push(`목표: 시완 목표 ${simT}% × 목표 배수 ${K.tgtX}와 손절 × ${SCALP.targetMult}(${(stopPct * SCALP.targetMult).toFixed(2)}%) 중 큰 값, 최대 ${Math.max(SCALP.targetMax, +(stopPct * SCALP.targetMult).toFixed(2))}% → ${targetPct.toFixed(2)}%`);
+      kn = { stopX: K.stopX, tgtX: K.tgtX, sb: r4(base), tb: r4(simT), ...(kn.bs ? { bs: r4(kn.bs) } : {}) };
     }
-    ({ stopPct, targetPct } = blitzPct(kn));
-    calc.push(`목표: ${simT0 !== simT ? '📐 자리' : '시완'} 목표 ${simT0}% × 목표 배수 ${K.tgtX}와 손절 × ${SCALP.targetMult}(${(stopPct * SCALP.targetMult).toFixed(2)}%) 중 큰 값, 최대 ${Math.max(SCALP.targetMax, +(stopPct * SCALP.targetMult).toFixed(2))}% → ${targetPct.toFixed(2)}%`);
-    kn = { stopX: K.stopX, tgtX: K.tgtX, sb: r4(base), tb: r4(simT0), ...(kn.bs ? { bs: r4(kn.bs) } : {}) };
   } else {
     stopPct = clamp(1.5 * (pick.f?.atrPct || 1), 0.6, 5); targetPct = stopPct * 2;
     why = `15분봉 ATR ${pick.f?.atrPct ?? '?'}% × 1.5`;
@@ -244,7 +250,7 @@ export function blitzPlan(pick, sc, K = knobs('BLITZ')) {
   const stop_price = r(p * (1 - stopPct / 100)), target_price = r(p * (1 + targetPct / 100));
   calc.push(`현재가 ${p}원 → 손절 ${stop_price}원 · 목표 ${target_price}원`);
   return { stop_price, target_price, size_pct: 100, code: true, calc, rationale: `${why} · 목표는 손절 폭의 ${+(targetPct / stopPct).toFixed(2)}배. 크기는 코드가 변동성·손실 한도로 정함.`,
-    summary: `${pick.name} 계획: 손절 ${stop_price.toLocaleString()}원(-${stopPct.toFixed(2)}%) · 목표 ${target_price.toLocaleString()}원(+${targetPct.toFixed(2)}%)${sc && pick.su?.id ? ` · ${suLine(pick.su)}` : ''} (코드 계산, AI 0원)`, ...(kn ? { kn, planSrc: 'BLITZ' } : {}), ...(sc && pick.su?.id ? { su: pick.su.id } : {}) };
+    summary: `${pick.name} 계획: 손절 ${stop_price.toLocaleString()}원(-${stopPct.toFixed(2)}%) · 목표 ${target_price.toLocaleString()}원(+${targetPct.toFixed(2)}%)${suUse ? ` · ${suLine(pick.su)}` : ''} (코드 계산, AI 0원)`, ...(kn ? { kn, planSrc: 'BLITZ' } : {}), ...(suUse ? { su: pick.su.id } : {}) };
 }
 // 관망 이유가 타이밍일 때 대기 작전 가격: 바로 위 저항이면 1시간 고점 위 돌파, 꼭대기 추격이면 평균 가격(VWAP) 또는 ATR만큼 아래 눌림
 export function blitzWait(pick, codes, sc) {

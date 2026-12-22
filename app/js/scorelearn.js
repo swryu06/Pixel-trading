@@ -41,7 +41,10 @@ export function corr(xs, ys) {
 }
 // 📈 민재 코드 승격 중 AI 민재를 안 부른 회의는 parts 에 TARO 가 없음 (차트 칸은 코드 점수 TC) → 0점이 아니라 '없음'(회의 평균으로 채워 비교에서 0 · 🎓 순위 실력에서 뺌)
 const noTaro = p => !!p.parts && !('TARO' in p.parts);
-const featOf = p => { const fx = fxOf(p.rk); return ALL.map(k => k === 'KNN' ? (Number.isFinite(p.knn) ? p.knn : 0) : FX.includes(k) ? fx[k] : k === 'TARO' && noTaro(p) ? null : +(p.parts?.[k] || 0)); };
+// 📐 v195 차트 단타로 점수를 낸 줄(sx: 살 자리 후보): 회의가 실제로 쓴 식대로 → 민재 ×1.5 · 차트 품질 ×1.5 · 기찬·영민 0 아래 없음 (setups SU.taroX·simX·newsClamp 와 같음)
+export const SX = Object.freeze({ taro: 1.5, sim: 1.5, clamp: ['NOVA', 'VIBE'] });
+const sxOf = (k, v, on) => (!on || v == null ? v : k === 'TARO' ? v * SX.taro : k === 'Q' ? v * SX.sim : SX.clamp.includes(k) ? Math.max(0, v) : v);
+const featOf = p => { const fx = fxOf(p.rk); return ALL.map(k => k === 'KNN' ? (Number.isFinite(p.knn) ? p.knn : 0) : FX.includes(k) ? fx[k] : k === 'TARO' && noTaro(p) ? null : sxOf(k, +(p.parts?.[k] || 0), !!p.sx)); };
 
 // 같은 회의(같은 시각) 후보 2개 이상인 것만 · 회의 안 평균을 빼서 시장 흐름 제거
 export function learnRows(list = preds()) {
@@ -55,7 +58,7 @@ export function learnRows(list = preds()) {
     const X = arr.map(featOf), mX = ALL.map((_, j) => { const v = X.map(r => r[j]).filter(x => x != null); return v.length ? mean(v) : 0; });
     for (const r of X) for (let j = 0; j < r.length; j++) if (r[j] == null) r[j] = mX[j];
     const my = mean(arr.map(p => p.xr)), mt = mean(arr.map(p => p.total));
-    groups.push({ at, rows: arr.map((p, i) => ({ x: X[i].map((v, j) => v - mX[j]), y: p.xr - my, old: p.total - mt, r: X[i] })) }); // r: 원래 점수 그대로 (📏 환산표용)
+    groups.push({ at, rows: arr.map((p, i) => ({ x: X[i].map((v, j) => v - mX[j]), y: p.xr - my, old: p.total - mt, r: X[i].map((v, j) => (p.sx && AG.includes(ALL[j]) && !(ALL[j] === 'TARO' && noTaro(p)) ? +(p.parts?.[ALL[j]] || 0) : v)), ...(p.sx ? { sx: 1 } : {}) })) }); // r: 원래 점수 그대로 (📏 환산표용 · sx 줄도 원래 점수)
     arr.forEach((p, i) => { if (noTaro(p)) groups.at(-1).rows[i].nt = 1; }); // 📈 AI 민재 없는 줄 표시
   }
   return groups;
@@ -244,7 +247,7 @@ function calRows(groups, T, mix) {
   const C = AG.filter(a => T?.[a]?.tab), js = C.map(a => ALL.indexOf(a));
   if (!C.length) return groups.flatMap(g => g.rows);
   return groups.flatMap(g => {
-    const v = g.rows.map(r => js.map((j, q) => (1 - mix) * r.r[j] + mix * calOf(T[C[q]].tab, r.r[j]))), m = js.map((_, q) => mean(v.map(x => x[q])));
+    const v = g.rows.map(r => js.map((j, q) => sxOf(C[q], (1 - mix) * r.r[j] + mix * calOf(T[C[q]].tab, r.r[j]), !!r.sx))), m = js.map((_, q) => mean(v.map(x => x[q]))); // 📐 sx 줄은 환산 뒤 차트 단타 식
     return g.rows.map((r, i) => { const x = r.x.slice(); js.forEach((j, q) => { x[j] = v[i][q] - m[q]; }); return { ...r, x }; });
   });
 }

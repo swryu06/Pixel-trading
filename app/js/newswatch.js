@@ -34,6 +34,7 @@ const W = {
   launch: /출시|런칭|론칭|메인넷|업그레이드|하드포크|에어드[랍롭]|소각|바이백/,
   move: /급등|급락|상승|하락|반등|약세|강세|폭등|폭락|랠리|신고가|\d+(\.\d+)?\s?%/,
 };
+export const NEWS_FREED = W.freed, NEWS_NOTBAD = W.notBad; // 📐 v195 큰 악재 거르기(setups.hardVeto)가 같은 '해제'·'자금 유출' 빼기를 씀
 export function classify(title) {
   const t0 = String(title || ''), freed = W.freed.test(t0), t = t0.replace(new RegExp(W.freed, 'g'), ' ').replace(W.notBad, ' ');
   if (W.bad.test(t)) return { k: 'bad', s: '악재' };

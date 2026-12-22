@@ -10,6 +10,7 @@
 import { load, save } from './store.js';
 import { exitWalk } from './analog.js';
 import { SCALP } from './sim.js';
+import { NEWS_FREED, NEWS_NOTBAD } from './newswatch.js';
 
 const fin = Number.isFinite;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -17,7 +18,8 @@ const r2 = x => +(+x).toFixed(2), r3 = x => +(+x).toFixed(3);
 
 export const SU = Object.freeze({
   warm: 120, minN: 20, kCoin: 20, kAll: 40, prior: -0.05, margin: 0.15, partK: 4, partMin: -1.5, partMax: 3, untrusted: 0.3, coinCap: 1.5,
-  taroX: 1.5, simX: 1.5, consK: 5, everyH: 6, tickSec: 60, chunk: 3000, key: 'setupStats', keepCoins: 60,
+  taroX: 1.5, simX: 1.5, consK: 5, everyH: 6, tickSec: 60, chunk: 1000, key: 'setupStats', keepCoins: 60,
+  minCoins: 5, minAll: 100, rt0: 0.18, grow: 1.3, planMin: 10, planPx: 0.3, seenN: 3, busyMaxMin: 10, lookH: 24, // 🔧 v195 검사: 전체 코인 5개·100번↑부터 믿음 · 비용 차이 · 계획 신선도 · 회의 중 쉼
   chaseAtr: 3, chaseRun: 2.5, nearR: 0.5, pivK: 3, look: 150,
   pen: Object.freeze({ chase: 0.3, wick: 0.15, nearR: 0.15, down: 0.25 }), // 나쁜 자리 감점 (기대 수익 %p)
 });
@@ -31,7 +33,8 @@ export const SETUPS = Object.freeze([
 export const SU_IDS = SETUPS.map(s => s.id);
 export const SU_KO = Object.freeze(Object.fromEntries([...SETUPS.map(s => [s.id, s.ko]), ['cd', '🕯 캔들 패턴']]));
 export const ANTI_KO = Object.freeze({ chase: '추격', wick: '윗꼬리 매물', nearR: '저항 바로 밑', down: '하락 추세 역행' });
-const NEWS_BAD = /상장\s*폐지|거래\s*지원\s*종료|투자\s*(유의|경고|주의)|유의\s*종목|경고\s*종목|입출금\s*(중단|중지|정지)|입금\s*(중단|중지|정지)|출금\s*(중단|중지|정지)|해킹|보안\s*사고|탈취|delist|hack|exploit/i;
+// 🔧 v195 검사: newswatch 악재 낱말 중 큰 것 다 (상폐·거래 중단·상장/거래지원 철회·연기·취소·보류·유출·도난·거래 유의/경고) · '해제'·'자금 유출'은 뺌 (newswatch 와 같은 규칙)
+const NEWS_BAD = /상장\s*폐지|상폐|(상장|거래\s*지원)\s*(일시\s*)?(종료|철회|연기|무산|취소|보류|중단|중지|정지)|거래\s*(일시\s*)?(중단|중지|정지)|(투자|거래)\s*(유의|경고|주의)|유의\s*종목|경고\s*종목|(입출금|입금|출금)\s*(일시\s*)?(중단|중지|정지)|해킹|보안\s*사고|탈취|유출|도난|러그풀|파산|delist|\bhack(ed|s|ing)?\b|exploit/i;
 export const HARD_RE = NEWS_BAD;
 
 // ── 봉 → 열 (계산용) ────────────────────────────────────────────────────────
@@ -116,8 +119,8 @@ export function detectAt(S, I, i, htf = null) {
   const add = (id, strength, stop, target, why) => { if (stop > 0 && stop < c[i]) out.push({ id, ko: SU_KO[id], hit: true, strength: r2(clamp(strength + (cd ? 0.1 : 0), 0, 1)), stop, target: target > c[i] ? target : null, why: why + (cd ? ` · 🕯 ${cd.ko}` : '') }); };
   // 📈 눌림 반등: 위 추세(1시간 내림 아님 · EMA20>EMA50 · EMA20 오름)에서 EMA20/VWAP 까지 눌렸다가 오르는 봉
   if (h1 >= 0 && I.e20[i] > I.e50[i] && I.e20[i] > I.e20[i - 6]) {
-    const lo2 = Math.min(l[i], l[i - 1]), ref = Math.max(I.e20[i], Math.min(I.vw[i], I.e20[i]));
-    const touch = lo2 <= I.e20[i] + 0.3 * A || lo2 <= I.vw[i] + 0.2 * A;
+    const lo2 = Math.min(l[i], l[i - 1]), tE = lo2 <= I.e20[i] + 0.3 * A, tV = lo2 <= I.vw[i] + 0.2 * A, touch = tE || tV;
+    const ref = tE ? I.e20[i] : I.vw[i]; // 🔧 v195 검사: 닿은 쪽(EMA20 먼저 · 아니면 VWAP) 아래가 무효선
     if (touch && c[i] > I.e20[i] && (cd || (strongClose && c[i] > c[i - 1]))) add('pb', 0.5 + (h1 > 0 ? 0.25 : 0) + (cd ? 0.15 : 0), Math.min(lo2, ref - 0.3 * A) - 0.1 * A, null, `1시간 ${h1 > 0 ? '오름' : '옆'} · EMA20 눌림 뒤 반등`);
   }
   // 💥 거래량 돌파 + 되돌림 확인: 최근 2~8봉 전 20봉 고점을 거래대금 2배↑로 돌파 → 그 줄까지 되돌렸다가 지킴 → 다시 오름
@@ -131,9 +134,12 @@ export function detectAt(S, I, i, htf = null) {
   // 🧱 지지 반등: 확인된 저점 꼭지(또는 박스 바닥) 근처에서 아래꼬리·망치·장악형
   { let S0 = null, touches = 0;
     for (let p = i - SU.pivK; p >= Math.max(0, i - SU.look); p--) if (I.piv.lo[p] && Math.abs(l[p] - l[i]) <= 0.5 * A && p < i - 4) { touches++; S0 = S0 == null ? l[p] : Math.min(S0, l[p]); }
-    const boxLo = minL(S, i - 48, i - 4), boxHi = maxH(S, i - 48, i - 4), box = boxHi - boxLo <= 6 * A && Math.abs(l[i] - boxLo) <= 0.4 * A;
+    // 🔧 v195 검사: 느슨함 줄임 → 저점 꼭지 2번↑ 지지 또는 (폭 4 ATR↓ 박스 · 바닥에서 한 번 튄 적 있음)
+    const boxLo = minL(S, i - 48, i - 4), boxHi = maxH(S, i - 48, i - 4);
+    let bounced = false; if (boxHi - boxLo <= 4 * A) for (let k = i - 44; k <= i - 6 && !bounced; k++) if (l[k] <= boxLo + 0.3 * A && maxH(S, k + 1, Math.min(i - 4, k + 8)) >= boxLo + 0.6 * (boxHi - boxLo)) bounced = true;
+    const box = bounced && Math.abs(l[i] - boxLo) <= 0.4 * A;
     const lw = Math.min(o[i], c[i]) - l[i], rng = h[i] - l[i];
-    if ((touches || box) && c[i] > (S0 ?? boxLo) && (cd || (rng > 0 && lw >= 0.5 * rng && c[i] >= o[i])))
+    if ((touches >= 2 || box) && c[i] > (S0 ?? boxLo) && (cd || (rng > 0 && lw >= 0.5 * rng && c[i] >= o[i])))
       add('sr', 0.5 + Math.min(0.2, touches * 0.1) + (box ? 0.1 : 0), Math.min(l[i], S0 ?? boxLo) - 0.2 * A, box ? boxHi : null, `${touches ? `저점 꼭지 ${touches}번 지지` : '박스 바닥'} · 아래꼬리 반등`);
   }
   // 🔻 과매도 반등: RSI(14) 30 아래에서 오르기 시작 (+ 상승 다이버전스 가점)
@@ -175,7 +181,7 @@ export function detectAt(S, I, i, htf = null) {
 export function resistAt(S, I, i) {
   let r = Infinity;
   for (let p = i - SU.pivK; p >= Math.max(0, i - SU.look); p--) if (I.piv.hi[p] && S.h[p] > S.c[i] && S.h[p] < r) r = S.h[p];
-  const hh = maxH(S, i - 48, i - 1);
+  const hh = maxH(S, i - 48, i - 3); // 🔧 v195 검사: 바로 앞 두 봉 고점은 저항으로 안 봄 (방금 만든 꼬리)
   if (hh > S.c[i] && hh < r) r = hh;
   return fin(r) ? r : null;
 }
@@ -216,27 +222,28 @@ export function judgeAt(S, I, i, rt, htf = null) {
 
 // ── ② 1년 성적 (코인 하나 · 열 하나) ───────────────────────────────────────
 //  신호 봉 i 마감 → 다음 봉 시가에 삼 · 같은 자리는 앞 거래가 끝난 뒤에만 다시 (겹침 없음) · 봉이 비면(거래 없음) 건너뜀
-//  돌려줌: { [id]: [n, 이긴 수, 합(%), 이익 합, 손실 합] }
+//  돌려줌: { [id]: [n, 이긴 수, 합(%), 이익 합, 손실 합] } · _b: 기준선 (자리 없이 겹치지 않게 아무 봉에서나 샀다면 · 1.5 ATR 손절 · 같은 목표 규칙)
+//   → 🔧 v195 검사: 오르기만 하는 코인은 아무 데서나 사도 + → 자리 성적에서 기준선을 빼서 '자리 덕'만 봄
 export async function backtest(S, rt, { yieldEvery = SU.chunk, pause = () => new Promise(r => setTimeout(r, 0)), I = null } = {}) {
   const u = S.u || 5, mb = Math.max(1, Math.round(SCALP.maxMin / u)), out = {};
   if (!S?.n || S.n < SU.warm + mb + 10) return out;
   I ||= prep(S);
-  const nextI = {};
+  const nextI = {}, put = (id, net) => { const a = (out[id] ||= [0, 0, 0, 0, 0]); a[0]++; if (net > 0) a[1]++; a[2] += net; if (net > 0) a[3] += net; else a[4] -= net; };
   for (let i = SU.warm; i < S.n - 1 - mb; i++) {
     if (yieldEvery && i % yieldEvery === 0) await pause();
     if (S.t[i + mb] - S.t[i] > mb * u) continue; // 봉이 이어지지 않음
-    const hits = detectAt(S, I, i);
-    if (!hits.length) continue;
+    const base = (i - SU.warm) % mb === 0 && I.atr[i] > 0, hits = detectAt(S, I, i);
+    if (!hits.length && !base) continue;
     const ent = S.o[i + 1], atrPct = I.atr[i] / S.c[i] * 100, R = resistAt(S, I, i);
     const bars = []; for (let j = i + 1; j <= i + mb; j++) bars.push({ open: S.o[j], high: S.h[j], low: S.l[j], close: S.c[j] });
+    if (base) { const bs = S.c[i] - 1.5 * I.atr[i]; if (ent > bs) { const p = planOf(ent, { stop: bs, target: null }, R, atrPct, rt), net = exitWalk(ent, bars, p.stopPct, p.targetPct, { bm: u, rt }) - rt; if (fin(net)) put('_b', net); } }
     for (const x of hits) {
       if ((nextI[x.id] ?? 0) > i) continue;
       const p = planOf(ent, x, R, atrPct, rt);
       if (ent <= x.stop) continue; // 다음 봉 시가가 이미 무효선 아래
       const net = exitWalk(ent, bars, p.stopPct, p.targetPct, { bm: u, rt }) - rt;
       if (!fin(net)) continue;
-      const a = (out[x.id] ||= [0, 0, 0, 0, 0]);
-      a[0]++; if (net > 0) a[1]++; a[2] += net; if (net > 0) a[3] += net; else a[4] -= net;
+      put(x.id, net);
       nextI[x.id] = i + mb;
     }
   }
@@ -255,19 +262,26 @@ export function suLook(S, idxs, rt = 0.18) {
 const addA = (a, b) => (b ? a.map((x, k) => x + (b[k] || 0)) : a);
 export const statOf = a => (a && a[0] ? { n: a[0], w: Math.round(a[1] / a[0] * 100), m: r3(a[2] / a[0]), pf: a[4] > 0 ? r2(a[3] / a[4]) : a[3] > 0 ? 99 : 0 } : { n: 0, w: null, m: null, pf: null });
 export const suState = () => { try { const s = load(SU.key, null); return s && typeof s === 'object' && !Array.isArray(s) && s.coins ? s : { coins: {} }; } catch { return { coins: {} }; } };
-// 코인 하나의 자리 합 (5분 + 15분)
-export function coinArr(st, m, id) { const x = st?.coins?.[m]; return x ? addA(addA([0, 0, 0, 0, 0], x.u5?.[id]), x.u15?.[id]) : [0, 0, 0, 0, 0]; }
-export function allArr(st, id) { let a = [0, 0, 0, 0, 0]; for (const m of Object.keys(st?.coins || {})) a = addA(a, coinArr(st, m, id)); return a; }
+// 코인 하나의 자리 합 · 🔧 v195 검사: 기대 수익은 살 때와 같은 5분봉(u5)만 · 15분봉 1년(u15)은 화면 참고만
+export const EV_U = Object.freeze(['u5']), ALL_U = Object.freeze(['u5', 'u15']);
+export function coinArr(st, m, id, us = EV_U) { const x = st?.coins?.[m]; let a = [0, 0, 0, 0, 0]; if (x) for (const u of us) a = addA(a, x[u]?.[id]); return a; }
+// 전체 코인 합 · skip: 이 코인은 뺌 (자기 표본을 양쪽에 세지 않게) → [합, 표본 있는 코인 수]
+export function allArr(st, id, us = EV_U, skip = null) { let a = [0, 0, 0, 0, 0], k = 0; for (const m of Object.keys(st?.coins || {})) { if (m === skip) continue; const c = coinArr(st, m, id, us); if (c[0]) k++; a = addA(a, c); } return Object.defineProperty(a, 'coins', { value: k }); }
+// 📐 성적을 믿어도 되나: 자리 성적이 있는 코인 5개↑ (콜드 스타트엔 예전 방식) · 🔭 미래 엿보기 걸림이면 안 믿음
+export const suReady = (st = suState()) => !st?.leak && Object.values(st?.coins || {}).filter(x => x?.u5 && Object.keys(x.u5).length).length >= SU.minCoins;
 // 줄인 평균: 전체 평균은 사전값(−0.05%) 쪽으로 kAll · 코인 평균은 줄인 전체 평균 쪽으로 kCoin
 export function shrink(cN, cSum, gN, gSum, K = SU) {
   const gM = (gSum + K.kAll * K.prior) / (gN + K.kAll);
   return (cSum + K.kCoin * gM) / (cN + K.kCoin);
 }
-// 이 코인 이 자리의 1년 성적 · 믿을 만한가
+// 이 코인 이 자리 성적 · 믿을 만한가
+//  🔧 v195 검사: 전체 평균은 이 코인 빼고 · 다른 코인 5개↑ · 100번↑부터 믿음 · 기준선(_b: 아무 봉에서나 샀다면)을 같은 식으로 줄여서 빼 봄
+//   m = min(자리 평균, 자리 평균 − 기준선 평균) → 오르기만 한 코인에서 '자리 덕'이 아닌 수익은 안 셈 (기준선이 −면 자리 평균 그대로)
 export function evStat(st, m, id) {
-  const ca = coinArr(st, m, id), ga = allArr(st, id);
-  const trusted = ga[0] >= SU.minN || ca[0] >= SU.minN;
-  return { coin: statOf(ca), all: statOf(ga), m: r3(shrink(ca[0], ca[2], ga[0], ga[2])), trusted, coinOk: ca[0] >= SU.minN };
+  const ca = coinArr(st, m, id), ga = allArr(st, id, EV_U, m), cb = coinArr(st, m, '_b'), gb = allArr(st, '_b', EV_U, m);
+  const raw = shrink(ca[0], ca[2], ga[0], ga[2]), base = shrink(cb[0], cb[2], gb[0], gb[2]);
+  const trusted = !st?.leak && ga.coins + (ca[0] ? 1 : 0) >= SU.minCoins && ga[0] + ca[0] >= SU.minAll;
+  return { coin: statOf(ca), all: statOf(ga), y: statOf(coinArr(st, m, id, ['u15'])), raw: r3(raw), base: r3(base), m: r3(Math.min(raw, raw - base)), trusted, coinOk: trusted && ca[0] >= SU.minN };
 }
 
 // ── ③ 살 때 판단 (회의 후보 · 점수) ────────────────────────────────────────
@@ -279,12 +293,15 @@ export function liveSetup(bars5, { at = Date.now(), cf = null, rt = 0.18, st = s
   const htf = cf?.d ? { h1: fin(cf.d[1]) ? cf.d[1] : I.h1[i], h4: fin(cf.d[2]) ? cf.d[2] : I.h4[i] } : null;
   const j = judgeAt(S, I, i, rt, htf);
   const pen = r3(j.anti.reduce((s, a) => s + a.pen, 0));
-  const hits = j.hits.map(x => { const e = evStat(st, market, x.id), base = e.trusted ? (e.m > 0 ? e.m * x.strength : e.m) : null; return { ...x, ev: base == null ? null : r3(base - pen), trusted: e.trusted, coinOk: e.coinOk, st: e.coin.n ? e.coin : e.all }; });
+  // 🔧 v195 검사: 1년 시험은 기본 비용(rt0)으로 셈 → 이 코인 실제 비용(호가 차이·배운 미끄러짐 · rt)이 더 크면 그만큼 더 뺌
+  const rtB = fin(st?.coins?.[market]?.rt) ? st.coins[market].rt : SU.rt0, extra = Math.max(0, (fin(rt) ? rt : SU.rt0) - rtB);
+  const hits = j.hits.map(x => { const e = evStat(st, market, x.id), base = e.trusted ? (e.m > 0 ? e.m * x.strength : e.m) : null; return { ...x, ev: base == null ? null : r3(base - pen - extra), trusted: e.trusted, coinOk: e.coinOk, st: e.coin.n ? e.coin : e.all, y: e.y }; });
   const best = hits.slice().sort((a, b) => (b.ev ?? -9) - (a.ev ?? -9) || b.strength - a.strength)[0] || null;
   const part = partOf(best, pen);
   const slim = x => ({ id: x.id, s: x.strength, ev: x.ev });
-  return { at, ...(best ? { id: best.id, ko: best.ko, strength: best.strength, ev: best.ev, trusted: best.trusted, stopPct: best.stopPct, targetPct: best.targetPct, rr: best.rr, why: best.why, st: best.st } : { id: null, ev: null }),
-    part, pen, anti: j.anti.map(a => ({ id: a.id, ko: a.ko, why: a.why })), hits: hits.map(slim), candle: j.candle?.ko || null, price: S.c[i] };
+  const px = S.c[i], tPx = best && fin(best.targetPct) ? px * (1 + best.targetPct / 100) : null, stopLo = r2(Math.max(SCALP.stopMin, 0.5 * (j.atrPct || 0), fin(rt) ? rt : SU.rt0));
+  return { at, ...(best ? { id: best.id, ko: best.ko, strength: best.strength, ev: best.ev, trusted: best.trusted, stopPct: best.stopPct, targetPct: best.targetPct, stopPx: best.stop, stopLo, ...(tPx ? { targetPx: tPx } : {}), rr: best.rr, why: best.why, st: best.st, ...(best.y?.n ? { y: best.y } : {}) } : { id: null, ev: null }),
+    ...(extra > 0.005 ? { extra: r3(extra) } : {}), part, pen, anti: j.anti.map(a => ({ id: a.id, ko: a.ko, why: a.why })), hits: hits.map(slim), candle: j.candle?.ko || null, price: S.c[i] };
 }
 // 📐 차트 자리 점수 칸: 믿을 만한 성적 → EV × 4 (−1.5~+3 · 코인 자체 표본 20 미만이면 최대 +1.5) · 아직 성적 없음 → +0.3 × 세기 − 감점 · 자리 없음 → 감점만
 export function partOf(best, pen = 0) {
@@ -293,14 +310,16 @@ export function partOf(best, pen = 0) {
   if (best.ev == null) return r2(clamp(SU.untrusted * best.strength - pp, SU.partMin, SU.untrusted));
   return r2(clamp(best.ev * SU.partK, SU.partMin, best.coinOk ? SU.partMax : SU.coinCap));
 }
+// 성안 계획에 이 자리를 써도 되나: 본 지 10분 안 · 그때 가격 ±0.3% 안 · 무효선이 지금 가격 아래
+export const suFresh = (su, price, now = Date.now()) => !!su?.id && fin(su.stopPx) && su.stopPx > 0 && fin(price) && su.stopPx < price && fin(su.at) && now - su.at <= SU.planMin * 60e3 && fin(su.price) && su.price > 0 && Math.abs(price / su.price - 1) * 100 <= SU.planPx;
 export const suWorth = su => !!su && su.id != null && fin(su.ev) && su.ev >= SU.margin;
 // 토론 바닥 (⚙ chartScalp): 살 자리 EV ≥ 문턱 또는 분석 직원 5/6↑ 합의
 export const suFloor = b => suWorth(b?.su) || (fin(b?.cnK) && b.cnK >= SU.consK);
 export const suFloorNote = b => (b?.su?.id ? `토론 안 함: 📐 ${SU_KO[b.su.id]} 기대 수익 ${fin(b.su.ev) ? `${b.su.ev > 0 ? '+' : ''}${b.su.ev}%` : '성적 없음'} < 비용 문턱 +${SU.margin}% (AI 0원)` : '토론 안 함: 📐 차트 자리 없음 (AI 0원)');
-// 한 줄: "📐 눌림 반등 · 1년 58% · 평균 +0.42%"
+// 한 줄: "📐 눌림 반등 · 5분 90일 58% · 평균 +0.42% (n번) · 1년(15분) 55%" (기대 수익은 5분봉 성적으로)
 export function suLine(su) {
   if (!su?.id) return '';
-  const s = su.st, yr = s?.n ? ` · 1년 ${s.w}% · 평균 ${s.m > 0 ? '+' : ''}${s.m}% (${s.n}번)` : ' · 1년 성적 쌓는 중';
+  const s = su.st, y = su.y, yr = (s?.n ? ` · 5분 90일 ${s.w}% · 평균 ${s.m > 0 ? '+' : ''}${s.m}% (${s.n}번)` : ' · 성적 쌓는 중') + (y?.n ? ` · 1년(15분) ${y.w}%` : '');
   return `📐 ${SU_KO[su.id]}${yr}${fin(su.ev) ? ` · 기대 ${su.ev > 0 ? '+' : ''}${su.ev}%` : ''}${su.anti?.length ? ` · ⚠ ${su.anti.map(a => a.ko).join('·')}` : ''}`;
 }
 
@@ -321,7 +340,7 @@ export function suPick(scored = [], old = [], want = 5) {
 export const newsClamp = (who, x, on) => (on && (who === 'NOVA' || who === 'VIBE') ? Math.max(0, x) : x);
 // 큰 악재: 상장폐지·거래지원 종료·투자 유의/경고·유의 종목·입출금 중단·해킹/보안 사고 → 사지 않음 ('해제'는 빼고)
 export function hardVeto(market, nova, name = '') {
-  const sym = String(market || '').replace(/^KRW-/, ''), bad = t => NEWS_BAD.test(t) && !/해제/.test(t);
+  const sym = String(market || '').replace(/^KRW-/, ''), bad = t0 => { const t = String(t0).replace(new RegExp(NEWS_FREED, 'g'), ' ').replace(NEWS_NOTBAD, ' '); return NEWS_BAD.test(t); }; // '유의 종목 해제'·'자금 유출'은 뺌 (newswatch 와 같은 규칙)
   for (const x of nova?.news || []) {
     const t = `${x.title || ''} ${x.summary || ''}`;
     const mine = x.market === market || (sym && new RegExp(`\\b${sym}\\b`).test(t)) || (name && t.includes(name));
@@ -339,32 +358,54 @@ export function suCard(cfg = {}, trades = [], list = [], st = suState(), esc = s
   const net = t => (fin(t.pct) ? t.pct : null); // 실제 수익률 (수수료 포함)
   const rows = SETUPS.map(({ id, ko }) => {
     const tr = trades.filter(t => t.su === id && fin(net(t))), sc = list.filter(p => p.src === 'TEAM' && p.su === id && fin(p.xr));
-    const a = statOf(allArr(st, id)), avg = xs => (xs.length ? r2(xs.reduce((s, x) => s + x, 0) / xs.length) : null);
-    return { ko, tn: tr.length, tw: tr.length ? Math.round(tr.filter(t => net(t) > 0).length / tr.length * 100) : null, tm: avg(tr.map(net)), sn: sc.length, sm: avg(sc.map(p => p.xr)), a };
+    const a = statOf(allArr(st, id)), y = statOf(allArr(st, id, ['u15'])), avg = xs => (xs.length ? r2(xs.reduce((s, x) => s + x, 0) / xs.length) : null);
+    return { ko, tn: tr.length, tw: tr.length ? Math.round(tr.filter(t => net(t) > 0).length / tr.length * 100) : null, tm: avg(tr.map(net)), sn: sc.length, sm: avg(sc.map(p => p.xr)), a, y };
   });
-  const coins = Object.keys(st.coins || {}).length;
+  const coins = Object.keys(st.coins || {}).length, ready = suReady(st), b = statOf(allArr(st, '_b'));
+  const cell = x => (x.n ? `${x.n}번 · ${x.w}%<br><b class="${cls(x.m)}">${fmt(x.m)}</b> · 이익비 ${x.pf}` : '—');
   return (off ? '<p class="note">⚙에서 꺼짐 · 예전 방식으로 후보를 골라요 (성적은 그대로 남음)</p>' : '')
-    + `<table class="sb"><tr><th>자리</th><th>실제 매매</th><th>회의 후보 1시간</th><th>1년 시험</th></tr>${rows.map(r => `<tr><td>${esc(r.ko)}</td><td>${r.tn ? `${r.tn}번 · ${r.tw}%<br><b class="${cls(r.tm)}">${fmt(r.tm)}</b>` : '—'}</td><td>${r.sn ? `${r.sn}번<br><b class="${cls(r.sm)}">${fmt(r.sm)}</b>` : '—'}</td><td>${r.a.n ? `${r.a.n}번 · ${r.a.w}%<br><b class="${cls(r.a.m)}">${fmt(r.a.m)}</b> · 이익비 ${r.a.pf}` : '—'}</td></tr>`).join('')}</table>`
-    + `<p class="note">1년 시험: 받아 둔 차트 코인 ${coins}개 (15분봉 1년 · 5분봉 90일) · 다음 봉 시가에 사서 그 자리 손절·목표 + 20분 점검 · 60분 정리 · 왕복 비용 뺌 · 코인마다 ${SU.everyH}시간에 한 번. 표본 ${SU.minN}번 미만은 전체 평균 쪽으로 줄여 봐요. 후보·토론은 비용 뺀 기대 +${SU.margin}%↑ 자리만 (AI 아낌).</p>`;
+    + (!off && cfg.yearTest === false ? '<p class="note">⚠ 📈 1년 시험이 꺼져 있어 차트를 안 받아요 → 자리 성적을 못 쌓아 예전 방식으로 후보를 골라요 (⚙ 1년 시험 켜기).</p>' : '')
+    + (!off && !ready ? `<p class="note">⏳ 아직 자리 성적이 있는 코인이 ${SU.minCoins}개 미만 (${coins}개) · 그동안은 예전 방식으로 후보·점수·토론을 해요.</p>` : '')
+    + (st.leak ? '<p class="note">🔭 미래 엿보기 검사에 걸려 자리 성적을 안 써요 (예전 방식).</p>' : '')
+    + `<table class="sb"><tr><th>자리</th><th>실제 매매</th><th>회의 후보 1시간<br><small>시완 계획 채점</small></th><th>5분 90일<br><small>살 때 기준</small></th><th>15분 1년</th></tr>${rows.map(r => `<tr><td>${esc(r.ko)}</td><td>${r.tn ? `${r.tn}번 · ${r.tw}%<br><b class="${cls(r.tm)}">${fmt(r.tm)}</b>` : '—'}</td><td>${r.sn ? `${r.sn}번<br><b class="${cls(r.sm)}">${fmt(r.sm)}</b>` : '—'}</td><td>${cell(r.a)}</td><td>${cell(r.y)}</td></tr>`).join('')}<tr><td>기준선 (아무 봉)</td><td>—</td><td>—</td><td>${cell(b)}</td><td>—</td></tr></table>`
+    + `<p class="note">시험: 받아 둔 차트 코인 ${coins}개 (15분봉 1년 · 5분봉 90일) · 다음 봉 시가에 사서 그 자리 손절·목표 + 20분 점검 · 60분 정리 · 왕복 비용 뺌 · 코인마다 ${SU.everyH}시간에 한 번. 기대 수익은 살 때와 같은 5분봉 성적으로 · 이 코인은 빼고 다른 코인 평균 쪽으로 줄여 보고(${SU.minCoins}개·${SU.minAll}번↑부터 믿음) · 기준선(아무 봉에서나 샀다면)보다 나은 만큼만 · 호가 차이가 크면 그만큼 더 뺌. 후보·토론은 비용 뺀 기대 +${SU.margin}%↑ 자리만 (AI 아낌). 회의 후보 1시간 칸은 시완 계획 손절·목표로 채점해서 시험 칸과 바로 비교하진 않아요.</p>`;
 }
 
 // ── 엔진 메서드 (Object.assign(Engine.prototype, …)) · 어떤 오류도 매매로 안 던짐 · 기다리지 않음 ──
 export const methods = {
   suOn() { return suOn(this.cfg); },
   // 스캔이 찾은 자리 코인 → 1년 차트 받을 목록 뒤에 (yeartest yrWant)
-  suSeen(list = []) { try { this.suWant = (list || []).filter(s => s?.market).sort((a, b) => (b.ev ?? -9) - (a.ev ?? -9)).slice(0, 12).map(s => s.market); } catch { this.suWant = []; } },
-  // 틱마다 (1분에 한 번 · 한 코인만): 받아 둔 차트 코인 중 6시간 넘게 안 센 코인 하나 → 5분·15분 성적 다시 셈
+  //  🔧 v195 검사: 스캔마다 바뀌는 코인으로 차트 저장소가 돌지 않게 → 연속 3번 스캔에 자리가 보인 코인만 (기대 수익 높은 순 · 최대 12개)
+  suSeen(list = []) {
+    try {
+      const now = new Set((list || []).filter(s => s?.market).map(s => s.market)), old = this.suSeenN || {}, n = {};
+      for (const m of now) n[m] = (old[m] || 0) + 1;
+      this.suSeenN = n;
+      this.suWant = (list || []).filter(s => s?.market && n[s.market] >= SU.seenN).sort((a, b) => (b.ev ?? -9) - (a.ev ?? -9)).slice(0, 12).map(s => s.market);
+    } catch { this.suWant = []; }
+  },
+  // 틱마다 (1분에 한 번 · 한 코인만): 받아 둔 차트 코인 중 6시간 넘게 안 셌거나 · 그 뒤 봉이 30%↑ 늘어난(받는 중이던) 코인 하나 → 5분·15분 성적 다시 셈
+  //  🔧 v195 검사: 회의 중이면 쉬어 감(최대 10분) · 1000봉마다 쉼 · 읽기만(지우기 순서 안 바꿈) · 하루 한 번 🔭 미래 엿보기 검사 (걸리면 성적 안 씀)
   async suTick(now = Date.now()) {
     if (this.suBusy || !this.suOn() || now - (this.suAt || 0) < SU.tickSec * 1e3) return null;
     const cc = this.yrCache; if (!cc?.idx) return null;
     this.suBusy = true; this.suAt = now;
     try {
-      const st = suState(), coins = [...new Set(Object.values(cc.idx).filter(x => x?.n > SU.warm).map(x => x.m))];
-      const m = coins.filter(c => now - (st.coins[c]?.at || 0) >= SU.everyH * 3600e3).sort((a, b) => (st.coins[a]?.at || 0) - (st.coins[b]?.at || 0))[0];
+      const st = suState(), nOf = (m, u) => (cc.meta ? cc.meta(m, u)?.n : Object.values(cc.idx).find(x => x?.m === m && x?.u === u)?.n) || 0;
+      const coins = [...new Set(Object.values(cc.idx).filter(x => x?.n > SU.warm).map(x => x.m))];
+      const grew = c => { const r = st.coins[c]; return !!r && [5, 15].some(u => nOf(c, u) > (r[`n${u}`] || 0) * SU.grow + 50); };
+      const m = coins.filter(c => now - (st.coins[c]?.at || 0) >= SU.everyH * 3600e3 || grew(c)).sort((a, b) => (st.coins[a]?.at || 0) - (st.coins[b]?.at || 0))[0];
       if (!m) return null;
-      const rt = (this.cfg.feePct + this.cfg.slippagePct) * 2, rec = { at: now };
-      for (const u of [5, 15]) { const S = await cc.load(m, u, now).catch(() => null); if (S?.n) rec[`u${u}`] = await backtest({ ...S, u }, rt); }
+      const t0 = Date.now(), pause = async () => { await new Promise(r => setTimeout(r, 0)); while (this.busy && Date.now() - t0 < SU.busyMaxMin * 60e3) await new Promise(r => setTimeout(r, 2000)); };
+      const rt = (this.cfg.feePct + this.cfg.slippagePct) * 2, rec = { at: now, rt: r3(rt) };
+      let look = null;
+      for (const u of [5, 15]) {
+        const S = await cc.load(m, u, now, false).catch(() => null); if (!S?.n) continue;
+        rec[`n${u}`] = S.n; rec[`u${u}`] = await backtest({ ...S, u }, rt, { pause });
+        if (u === 5 && now - (st.lookAt || 0) >= SU.lookH * 3600e3 && S.n > SU.warm + 50) { await pause(); const idx = Array.from({ length: 8 }, () => SU.warm + Math.floor(Math.random() * (S.n - SU.warm))); look = suLook({ ...S, u }, idx, rt); }
+      }
       const st2 = suState(); st2.coins[m] = rec; // 계산하는 동안 바뀐 것 다시 읽고 이 코인만
+      if (look) { st2.lookAt = now; if (!look.ok) { st2.leak = { at: now, m, bad: look.bad.slice(0, 4) }; this.log?.(`🔭 📐 차트 자리 미래 엿보기 검사에 걸림 (${m}) → 자리 성적을 안 쓰고 예전 방식으로 돌아가요.`); } else if (st2.leak) delete st2.leak; }
       const ks = Object.keys(st2.coins).sort((a, b) => (st2.coins[b].at || 0) - (st2.coins[a].at || 0));
       for (const k of ks.slice(SU.keepCoins)) delete st2.coins[k];
       st2.at = now; save(SU.key, st2);

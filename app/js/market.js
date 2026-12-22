@@ -10,7 +10,7 @@ import { sceneStep } from './scene2.js'; // 🎲 v172 새 장면 찾기 (그림�
 import { simPick } from './simup.js'; // 🎲 v172 시완 추천 후보 (그림자 → 증명되면 회의 후보에 더함)
 import { bigSeen, bigWarnSeen } from './biglane.js'; // 🐘 v186 큰 코인 봉 (받은 봉만 · 요청 0)
 import { cfOf } from './chartfeat.js'; // 📊 v190 차트 특징 (받은 봉만 · 요청 0 · 닫힌 봉만)
-import { liveSetup, suOn, suPick, suLine, suState } from './setups.js'; // 📐 v195 차트 단타 자리 (받은 봉만 · 요청 0)
+import { liveSetup, suOn, suPick, suLine, suState, suReady } from './setups.js'; // 📐 v195 차트 단타 자리 (받은 봉만 · 요청 0)
 import { stage1, wideOn, wideMin, countApi, wideNote as wideNote0 } from './widescan.js'; // 🔭 v175 전체 코인 1단계 훑기 (받은 시세만 · 2단계 봉은 상위 30개만)
 
 // 일봉 → TradingAgents riskOf/relativeOf 입력 (코인은 1년 365일)
@@ -219,7 +219,11 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
   if (scalp && !ghost) { try { picks = simPick(scored, picks, cfg); } catch (e) { log(`시완 추천 후보 계산 실패 (예전 후보 그대로): ${e.message}`); } } // 🎲 v172
   // 📐 v195 차트 단타 (⚙ chartScalp): 고른 코인·박스 돌파 코인은 그대로 → 살 자리 기대 수익(1년 성적 · 비용 뺌) 높은 순 → 남은 자리만 예전 후보 중 자리가 있거나 시완 장면 기대 + 인 코인
   //  자리 없는 낮은 점수 코인은 후보에 안 올림 (회의·AI 비용 아낌) · 실패하면 예전 후보 그대로
-  if (scalp && suOn(cfg)) {
+  // 🔧 v195 검사: 자리 성적이 있는 코인이 5개 미만(콜드 스타트 · 1년 시험 꺼짐)이거나 🔭 엿보기 걸림이면 예전 방식 그대로 (자리는 차트 받을 목록에만 씀)
+  const suList = scalp && suOn(cfg) ? scored.filter(s => s.su?.id).map(s => ({ market: s.market, ev: s.su.ev })) : []; // 📐 자리 있는 코인 → 1년 차트 받을 목록
+  const suGo = scalp && suOn(cfg) && (() => { try { return suReady(suSt()); } catch { return false; } })();
+  if (scalp && suOn(cfg) && !suGo) for (const s of scored) delete s.su;
+  if (suGo) {
     try {
       const old = picks; picks = suPick(scored, old, cfg.candidates);
       if (!ghost) {
@@ -230,10 +234,9 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
     } catch (e) { log(`📐 차트 자리 후보 계산 실패 (예전 후보 그대로): ${e.message}`); }
   }
   const simList = scored.map(s => ({ market: s.market, name: s.name, ...s.sim })).sort((a, b) => (b.mc?.ev ?? -99) - (a.mc?.ev ?? -99));
-  const suList = scalp && suOn(cfg) ? scored.filter(s => s.su?.id).map(s => ({ market: s.market, ev: s.su.ev })) : []; // 📐 자리 있는 코인 → 1년 차트 받을 목록
   const at = new Date().toISOString();
   const reqScan = reqC.n; // 🔭 회의 후보 자료 받기 전까지 (1·2단계)
-  if (!picks.length) { wideNote({ n: reqC.n, scan: reqScan, deep: pool.length, all: tickers.length }); return { at, picks, names, sim: simList, gate, market: {}, suList, ...(scalp && suOn(cfg) ? { su: true } : {}), boStats, sqStats, reqN: reqC.n, ...(w1 ? { wide: { all: w1.all, liquid: w1.liquidN, deep: pool.length } } : {}) }; }
+  if (!picks.length) { wideNote({ n: reqC.n, scan: reqScan, deep: pool.length, all: tickers.length }); return { at, picks, names, sim: simList, gate, market: {}, suList, ...(suGo ? { su: true } : {}), boStats, sqStats, reqN: reqC.n, ...(w1 ? { wide: { all: w1.all, liquid: w1.liquidN, deep: pool.length } } : {}) }; }
 
   const syms = ['BTC', 'ETH', ...picks.map(p => p.market.slice(4))];
   // 📊 헌재 5분 선물 (기록만): 후보 코인만 받기 시작만 하고 기다리지 않음 → 아래에서 캐시 값만 붙임 (못 받으면 null · 다음 회의에)
@@ -274,7 +277,7 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
   wideNote({ n: reqC.n, scan: reqScan, deep: pool.length, all: tickers.length });
   log(`🔭 이번 스캔 빗썸 요청 ${reqC.n}번 (훑기·깊게 보기 ${reqScan}번 · 후보 자료 ${reqC.n - reqScan}번)`);
   return {
-    at, boStats, sqStats, scalpRef: scalp, reqN: reqC.n, suList, ...(scalp && suOn(cfg) ? { su: true } : {}), ...(w1 ? { wide: { all: w1.all, liquid: w1.liquidN, deep: pool.length } } : {}),
+    at, boStats, sqStats, scalpRef: scalp, reqN: reqC.n, suList, ...(suGo ? { su: true } : {}), ...(w1 ? { wide: { all: w1.all, liquid: w1.liquidN, deep: pool.length } } : {}),
     picks, names, sim: simList, gate,
     market: {
       btcKRW: btc ? +btc.trade_price : null, btcChg24h: btc ? +(btc.signed_change_rate * 100).toFixed(2) : null,

@@ -73,7 +73,7 @@ import { methods as cnbMethods } from './cnbonus.js'; // 🤝 v182 합의 가점
 import { methods as cfMethods, cfBase, preCnb } from './chartfeat.js'; // 📊 v190 차트 특징
 import { methods as bigMethods, BIG_NOTE, bigSize } from './biglane.js';
 import { methods as zoMethods } from './zenoff.js'; // 🧑‍⚖️ v191 도현 빼기
-import { methods as suMethods } from './setups.js'; // 📐 v195 차트 단타 자리 (1년 성적 · 자리 코인)
+import { methods as suMethods, SU_KO } from './setups.js'; // 📐 v195 차트 단타 자리 (1년 성적 · 자리 코인)
 import { methods as yrMethods } from './yeartest.js'; // 📈 v189 1년 시험 (차트 받기 · 비슷한 장면 · 이중 시험 · 엿보기 검사) // 🐘 v186 큰 코인 4시간 길
 import { methods as dcaMethods, dcaInit } from './bigdca.js'; // 🐘 v187 큰 코인 나눠 사기
 import { methods as v183Methods } from './v183.js'; // 🚦📰 v183 토론 전 살 수 있나 확인 · 기찬 뉴스 재사용 숫자
@@ -788,6 +788,7 @@ export class Engine {
       this.names = snap.names;
       try { this.yrSeen?.(snap.picks); } catch { /* 📈 v189 1년 비슷한 장면 계산할 후보 (기다리지 않음) */ }
       try { this.suSeen?.(snap.suList); } catch { /* 📐 v195 자리 보인 코인 → 1년 차트 받기 */ }
+      if (snap.su) { try { const xs = (snap.picks || []).filter(p => p.su?.id); this.ui.say('SIM', xs.length ? `📐 차트 자리 후보: ${xs.slice(0, 4).map(p => `${p.name} ${SU_KO[p.su.id]}${Number.isFinite(p.su.ev) ? ` 기대 ${p.su.ev > 0 ? '+' : ''}${p.su.ev}%` : ''}`).join(' · ')}` : '📐 지금은 뚜렷한 단타 자리가 없어요 (고른 코인·합의만 회의)'); } catch { /* 표시만 */ } } // 🔧 v195 검사: 3D 사무실 말풍선·콘솔
       if (this.via === 'big') for (const p of snap.picks || []) if ((this.focus || []).some(f => f?.big && f.market === p.market)) p.bigNote = BIG_NOTE; // 🐘 v186 회의 직원이 보는 한 줄 (4시간 보유로 판단)
       this.ui.busy('SIM', false);
       // 🛡 보호 장치: 최근 손실 난 코인은 회의 후보에서 미리 뺌 (AI 비용 아낌, 지금 모드 거래만)
@@ -929,7 +930,7 @@ export class Engine {
       const gzOn = SB.grayMode(this.cfg) !== 'off', gzOpen = (() => { try { return SB.grayOf(this.cfg)[res.regime] === true; } catch { return false; } })(); // 열린 회색 구간 후보도 매도 방식(xv) 계산 // 🌫 v171 회색 구간 (실제 기준 바로 아래 0.3점) 줄 표시 gz:1 → 하루 요약 'gz' 칸 (기록만 · 돈·AI 0)
       const bigM = this.via === 'big' ? new Set((this.focus || []).filter(f => f?.big).map(f => f.market)) : null; // 🐘 v186 큰 코인 4시간 길로 연 회의의 그 코인 줄 (big:1 · 표시만)
       J.predBatch(() => { // ⚡ v178 이 회의의 예측 줄(점수판 · 직원 · 도현·승우)을 모아 한 번에 씀
-      for (const b of res.board.filter(x => !x.pre)) { const tt = cfBase(b); recTeam({ at, market: b.market, name: b.name, price: b.price, verdict: tt >= need && !b.ai0 ? 'BUY' : tt <= -needBase ? 'AVOID' : 'HOLD', conf: null, total: tt, need, needBase, ...(b.market === topM ? { fb: fbOf(tt) } : {}), src: 'TEAM', horizonH: this.horizonH(), ...(b.ai0 ? { ai0: 1 } : {}), ...(b.cbn ? { cbn: 1, ...(b.cbA ? { cbA: 1, cbT: b.cbT, tB: b.total } : {}) } : {}), ...(b.sv === 171 ? { sv: 171 } : {}), ...(Number.isFinite(b.t0) && b.t0 !== tt ? { t0: b.t0 } : {}), ...(gzOn && !b.ai0 && SB.inGray(tt, need) ? { gz: 1 } : {}), ...this.simUpTeam?.(snap, b.market), ...this.v175Team?.(snap, b.market), ...(b.parts ? { parts: b.parts } : {}), ...(Number.isFinite(b.knn) ? { knn: b.knn } : {}), ...(Number.isFinite(b.ev) ? { ev: b.ev, ...(b.evW ? { evW: 1 } : {}), ...(b.evA ? { evA: b.evA } : {}) } : {}), ...(Number.isFinite(b.cn) ? { cn: b.cn, cnK: b.cnK, cnD: b.cnD } : {}), ...(b.pkA ? { pkA: b.pkA } : {}), ...(b.rk ? { rk: this.rkPlus(b, { ...b.rk, ...chaseRk(snap.picks.find(p => p.market === b.market)?.sf) }, snap, reOf) } : {}), ...(b.ti ? { ti: b.ti } : {}), ...(b.plan ? { ...b.plan, xr: null, ...(!b.ai0 && (b.total >= need || (gzOpen && SB.inGray(b.total, need))) ? { xv: null } : {}), ...(!b.ai0 && (b.evA === 'in' || b.pkA === 'in') ? { xv: null } : {}) } : {}), ...(bigM?.has(b.market) ? { big: 1 } : {}), ...this.yrTeam?.(b.market), ...(b.su?.id ? { su: b.su.id, ...(Number.isFinite(b.su.ev) ? { suEv: b.su.ev } : {}) } : {}), ...(b.od ? { od: 1, og: b.og ? 1 : 0, ...(b.dj ? { dj: 1 } : {}) } : {}), ...(Number.isFinite(b.mtf) ? { mtf: b.mtf } : {}), ...(b.sr ? { sr: b.sr } : {}), ...(b.cfA ? { cfA: b.cfA, cfT: preCnb(b) } : {}), ...ipOf(b) }); } // 🤝 v182 cbn: 가점이면 새로 넘었을 줄 (그림자 근거) · cbA·cbT: 실제로 가점 받음 · total·판정·gz 는 원래 합계 (다른 장치 근거가 가점 켜짐과 무관하게 같게) · tB: 가점 합계 · xv 는 가점으로 산 줄에도 // 🔍 ip: 다인 감사 판정 · 📐 xv: 기준 넘은 후보 전부 매도 방식 계산 (⭐만 쓰던 것 → 모든 매수 자동 선택) · 🔧 v178: ai0 줄엔 gz·xv 안 붙임 · 🔧 v190 검사: total·판정·gz·fb 는 📊 차트 특징 조정 전 합계 (cfBase) · cfT: 조정 합계
+      for (const b of res.board.filter(x => !x.pre)) { const tt = cfBase(b); recTeam({ at, market: b.market, name: b.name, price: b.price, verdict: tt >= need && !b.ai0 ? 'BUY' : tt <= -needBase ? 'AVOID' : 'HOLD', conf: null, total: tt, need, needBase, ...(b.market === topM ? { fb: fbOf(tt) } : {}), src: 'TEAM', horizonH: this.horizonH(), ...(b.ai0 ? { ai0: 1 } : {}), ...(b.cbn ? { cbn: 1, ...(b.cbA ? { cbA: 1, cbT: b.cbT, tB: b.total } : {}) } : {}), ...(b.sv === 171 ? { sv: 171 } : {}), ...(Number.isFinite(b.t0) && b.t0 !== tt ? { t0: b.t0 } : {}), ...(gzOn && !b.ai0 && SB.inGray(tt, need) ? { gz: 1 } : {}), ...this.simUpTeam?.(snap, b.market), ...this.v175Team?.(snap, b.market), ...(b.parts ? { parts: b.parts } : {}), ...(Number.isFinite(b.knn) ? { knn: b.knn } : {}), ...(Number.isFinite(b.ev) ? { ev: b.ev, ...(b.evW ? { evW: 1 } : {}), ...(b.evA ? { evA: b.evA } : {}) } : {}), ...(Number.isFinite(b.cn) ? { cn: b.cn, cnK: b.cnK, cnD: b.cnD } : {}), ...(b.pkA ? { pkA: b.pkA } : {}), ...(b.rk ? { rk: this.rkPlus(b, { ...b.rk, ...chaseRk(snap.picks.find(p => p.market === b.market)?.sf) }, snap, reOf) } : {}), ...(b.ti ? { ti: b.ti } : {}), ...(b.plan ? { ...b.plan, xr: null, ...(!b.ai0 && (b.total >= need || (gzOpen && SB.inGray(b.total, need))) ? { xv: null } : {}), ...(!b.ai0 && (b.evA === 'in' || b.pkA === 'in') ? { xv: null } : {}) } : {}), ...(bigM?.has(b.market) ? { big: 1 } : {}), ...this.yrTeam?.(b.market), ...(b.su?.id ? { su: b.su.id, ...(Number.isFinite(b.su.ev) ? { suEv: b.su.ev } : {}) } : {}), ...(Number.isFinite(b.suD) && b.suD ? { sx: 1, tSu: +(tt + b.suD).toFixed(2) } : {}), ...(b.od ? { od: 1, og: b.og ? 1 : 0, ...(b.dj ? { dj: 1 } : {}) } : {}), ...(Number.isFinite(b.mtf) ? { mtf: b.mtf } : {}), ...(b.sr ? { sr: b.sr } : {}), ...(b.cfA ? { cfA: b.cfA, cfT: preCnb(b) } : {}), ...ipOf(b) }); } // 🤝 v182 cbn: 가점이면 새로 넘었을 줄 (그림자 근거) · cbA·cbT: 실제로 가점 받음 · total·판정·gz 는 원래 합계 (다른 장치 근거가 가점 켜짐과 무관하게 같게) · tB: 가점 합계 · xv 는 가점으로 산 줄에도 // 🔍 ip: 다인 감사 판정 · 📐 xv: 기준 넘은 후보 전부 매도 방식 계산 (⭐만 쓰던 것 → 모든 매수 자동 선택) · 🔧 v178: ai0 줄엔 gz·xv 안 붙임 · 🔧 v190 검사: total·판정·gz·fb 는 📊 차트 특징 조정 전 합계 (cfBase) · cfT: 조정 합계
       // 직원 성적표용: 애널리스트별 방향 예측
       const price = m => res.board.find(b => b.market === m)?.price;
       for (const [src, rep] of [['TARO', res.analysts.t], ['DIANA', res.analysts.d], ['NOVA', res.analysts.n], ['LEVI', res.analysts.l], ['VIBE', res.analysts.v], ['TAPE', res.analysts.k], ['TARO_CODE', res.analysts.tc]])
@@ -1295,7 +1296,7 @@ export class Engine {
     const b = res.board.find(x => !x.ai0) || res.board[0], need = needOf(res);
     if (b.od && (res.odSkip?.includes(b.market) || ![res, ...(res.others || [])].some(x => x?.market === b.market))) return; // 🗣 v188 토론 항상 열기: 심사 안 한(♻·순위 밖) 1등은 재회의 안 함 (다른 후보 판정으로 예약하지 않게)
     if (res.pskip?.some(x => x.market === b.market)) return; // 🚦 v183 토론 전에 거른 1등: 심사 안 했으니 재회의도 안 함 (다른 후보의 판정으로 예약하지 않게)
-    if (!(b.total >= need + J.STRONG.margin) || b.pre || b.ai0 || !this.starOn()) return;
+    if (!((Number.isFinite(b.suD) ? b.total - b.suD : b.total) >= need + J.STRONG.margin) || b.pre || b.ai0 || !this.starOn()) return; // 🔧 v195 검사: 📐 차트 단타 몫(suD) 빼고
     const r = [res, ...(res.others || [])].find(x => x?.market === b.market) || res;
     if (r.od && r.og === 0) return; // 🗣 v188 옛 관문 밖 후보는 ⭐ 재회의 없음 (⭐ 지름길 안 씀)
     if (this.inspHeld(r)) return; // 🔍 다인이 승우 결재 전에 거른 코인 · 증명된 '안 사기'·'🪝 대기' 코인은 재회의 안 함 (예전: 승우 매수 → 거부권이라 재회의 없음 · 관망 → 재회의 → 둘 중 적은 쪽)
@@ -1324,7 +1325,7 @@ export class Engine {
   highScore(res, probe, scoutPos) {
     if (!isScalp(this.cfg) || probe || scoutPos || res.sizeX || !res.board?.length) return false;
     const b = res.board.find(x => x.market === res.market);
-    return !!b && Number.isFinite(b.total) && b.total >= needOf(res) + J.STRONG.margin;
+    return !!b && Number.isFinite(b.total) && (Number.isFinite(b.suD) ? b.total - b.suD : b.total) >= needOf(res) + J.STRONG.margin; // 🔧 v195 검사: ⭐ 고득점은 📐 차트 단타 몫(suD) 빼고
   }
   // ✂ 나눠 사기 나머지: 10분 뒤 산 가격 위에서 버티면 더 사고(손절·목표·점검 시계는 그대로), 아니면 접음
   async splitFill(pos, px) { return this.buyLock(() => this.splitFillNow(pos, px)); } // ⚡ 매수 잠금 (engine-fast.js): 도는 동안 빠른 돌파는 안 삼

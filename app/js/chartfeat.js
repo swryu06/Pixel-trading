@@ -120,7 +120,8 @@ export function cfFlags(p) {
 export const cfKnown = (f, key) => (key === 'up' ? f?.mtf != null : !!f?.sr);
 // 🔧 v190 검사: 점수판 기록 합계 = 차트 특징 조정 전 (🤝 cbT 처럼 · 다른 장치 근거가 CF 켜짐과 무관하게 같게) · 조정 합계는 cfT
 export const preCnb = b => (b?.cbA && fin(b.cbT) ? b.cbT : b?.total);
-export const cfBase = b => { const t = preCnb(b); return fin(b?.cfA) && b.cfA && fin(t) ? rnd(t - b.cfA, 2) : t; };
+// 🔧 v195 검사: 📐 차트 단타로 더해진 몫(suD)도 뺌 → 기록 total·판정·gap 은 예전 합계 (🎯 관문·🤝·🏆·⭐ 점수대 증명이 예전 식 그대로) · 실제 합계는 tSu
+export const cfBase = b => { let t = preCnb(b); if (fin(b?.suD) && b.suD && fin(t)) t = rnd(t - b.suD, 2); return fin(b?.cfA) && b.cfA && fin(t) ? rnd(t - b.cfA, 2) : t; };
 // 켜진 칸 → 합계 조정 (on: { up, nR, nS } true 인 칸만)
 export function cfAdj(c, on) {
   if (!c || !on) return 0;

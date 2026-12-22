@@ -87,10 +87,10 @@ export class ChartCache {
   }
   meta(m, u) { return this.idx?.[skey(m, u)] || null; }
   // 코인 하나 열 (없으면 null) · 쓴 시각 갱신 (오래 안 쓴 코인부터 지움)
-  async load(m, u, now = Date.now()) {
+  async load(m, u, now = Date.now(), touch = true) { // 📐 v195 touch=false: 읽기만 (자리 성적 계산이 지우기 순서를 안 바꿈)
     const x = this.meta(m, u); if (!x?.n || !this.kv) return null;
     const ks = (x.ch || []).map(c => ckey(m, u, c)), got = await this.kv.getMany(ks);
-    x.at = now;
+    if (touch) x.at = now;
     const S = unpack(ks.map(k => got[k]).filter(Boolean));
     return S.n ? Object.assign(S, { m, u }) : null;
   }
