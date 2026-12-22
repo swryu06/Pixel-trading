@@ -62,15 +62,48 @@ test('🔬 90일 시험: 심은 급등 → 살 규칙 합격 · 심은 급락 �
   assert.equal(R.btJudge({ n: 200, sum: 200 * 0.3, sq: 200 * 0.0901, w: 120, coins: 6 }, { n: 1000, sum: 0, sq: 1000 * 0.04 }, 'buy', 0.15).pass, true);
 });
 
-test('🔬 그림자 → 채택 → 은퇴 · 그림자 60줄에도 증명 못 하면 은퇴 · 피할 규칙은 반대 방향', () => {
-  const mk = (side, xs) => ({ id: 'rs:1', n: 1, all: [{ f: 'vol5x', op: '>=', a: 4 }], side, stage: 'shadow', sh: xs.map((net, k) => ({ t: k, m: 'KRW-A', net })) });
-  const r = mk('buy', Array.from({ length: 29 }, (_, k) => 0.3 + (k % 3) * 0.05));
+test('🔬 그림자 → 채택 → 은퇴: 기준선 초과(x) 30줄에서 딱 한 번 판정 · 2 SE · 1시간 묶음 SE · 살 규칙은 손익도 + · 채점 못 한 줄 많으면 은퇴 · 피할 규칙은 반대', () => {
+  const mk = (side, xs, o = {}) => ({ id: 'rs:1', n: 1, all: [{ f: 'vol5x', op: '>=', a: 4 }], side, stage: 'shadow', sh: xs.map(([net, x], k) => ({ t: k * 60, m: 'KRW-A', net, x })), ...o });
+  const good = k => [0.3 + (k % 3) * 0.05, 0.25 + (k % 3) * 0.05];
+  const r = mk('buy', Array.from({ length: 29 }, (_, k) => good(k)));
   assert.equal(R.stepRule(r), null, '29줄은 아직');
-  r.sh.push({ t: 99, m: 'KRW-A', net: 0.3 }); assert.equal(R.stepRule(r, 5), 'proven'); assert.equal(r.stage, 'proven');
-  for (let k = 0; k < 30; k++) r.sh.push({ t: 100 + k, m: 'KRW-B', net: -0.1 - (k % 2) * 0.05 });
-  assert.equal(R.stepRule(r, 9), 'retired'); assert.match(r.whyOff, /최근 30줄/);
-  const a = mk('avoid', Array.from({ length: 30 }, (_, k) => -0.4 + (k % 2) * 0.1)); assert.equal(R.stepRule(a), 'proven', '피할 규칙: 평균이 − 로 확실');
-  const z = mk('buy', Array.from({ length: 60 }, (_, k) => (k % 2 ? 0.2 : -0.2))); assert.equal(R.stepRule(z), 'retired'); assert.match(z.whyOff, /증명 못 함/);
+  r.sh.push({ t: 99 * 60, m: 'KRW-A', net: 0.3 }); assert.equal(R.stepRule(r), null, '초과(x) 없는 줄은 안 셈');
+  r.sh.at(-1).x = 0.25; assert.equal(R.stepRule(r, 5), 'proven'); assert.equal(r.stage, 'proven'); assert.equal(r.vn, 30); assert.ok(r.vx > 0.2);
+  for (let k = 0; k < 30; k++) r.sh.push({ t: (200 + k) * 60, m: 'KRW-B', net: 0.1, x: -0.1 - (k % 2) * 0.05 });
+  assert.equal(R.stepRule(r, 9), 'retired', '손익은 + 지만 기준선보다 못함'); assert.match(r.whyOff, /최근 30줄/);
+  // 시장 전체가 올라 손익만 + (기준선보다 안 나음) → 채택 안 함 · 한 번 판정 뒤 은퇴
+  const beta = mk('buy', Array.from({ length: 30 }, (_, k) => [0.4 + (k % 2) * 0.1, (k % 2 ? 0.05 : -0.05)]));
+  assert.equal(R.stepRule(beta), 'retired'); assert.match(beta.whyOff, /증명 못 함/);
+  // 초과는 + 인데 평균 손익이 − 면 살 규칙 채택 안 함
+  assert.equal(R.stepRule(mk('buy', Array.from({ length: 30 }, (_, k) => [-0.1 - (k % 2) * 0.02, 0.3 + (k % 2) * 0.02]))), 'retired');
+  // 같은 시간에 몰린 줄: 묶음 SE 가 커서 채택 안 함 (보통 SE 로는 합격했을 것)
+  const clu = mk('buy', Array.from({ length: 30 }, () => [1, 0]));
+  clu.sh.forEach((z, k) => { z.t = k < 15 ? 0 : 600; z.x = k < 15 ? 0.9 + (k % 3) * 0.01 : -0.3 + (k % 3) * 0.01; });
+  const iid = (() => { const xs = clu.sh.map(z => z.x), m = xs.reduce((a, x) => a + x, 0) / 30, v = xs.reduce((a, x) => a + (x - m) ** 2, 0) / 29; return { m, se: Math.sqrt(v / 30) }; })();
+  assert.ok(iid.m > 2 * iid.se, '보통 SE 로는 합격'); assert.ok(R.cse(clu.sh).se > iid.se * 2); assert.equal(R.stepRule(clu), 'retired');
+  // 채점 못 한 줄(후보에서 빠짐)이 채점한 줄보다 많으면 치우침 → 은퇴
+  const dr = mk('buy', Array.from({ length: 30 }, (_, k) => good(k)), { drop: 31 }); assert.equal(R.stepRule(dr), 'retired'); assert.match(dr.whyOff, /치우침/);
+  const a = mk('avoid', Array.from({ length: 30 }, (_, k) => [-0.4 + (k % 2) * 0.1, -0.3 + (k % 2) * 0.1])); assert.equal(R.stepRule(a), 'proven', '피할 규칙: 초과가 − 로 확실');
+  // 엿보기 없음: 30줄째 한 번만 · 그 뒤 줄이 늘어도 다시 판정 안 함
+  const once = mk('buy', Array.from({ length: 30 }, (_, k) => [0.1, (k % 2 ? 0.05 : -0.04)])); assert.equal(R.stepRule(once), 'retired');
+  for (let k = 0; k < 30; k++) once.sh.push({ t: (300 + k) * 60, m: 'KRW-A', net: 0.5, x: 0.5 }); assert.equal(R.stepRule(once), null); assert.equal(once.stage, 'retired');
+});
+
+test('🔬 시험 통계: z 는 2↑ · 후보가 많으면 더 엄함(본페로니) · 묶음 SE · 기준선 SE 더함 · 최근 48시간 빼고 시험', async () => {
+  assert.equal(R.zOf(1), 2); assert.ok(R.zOf(5) > 2.5 && R.zOf(5) < 2.7, String(R.zOf(5)));
+  const x = { n: 4, sum: 4, sq: 4 + 4 * 0.01, g: { 1: [2, 2.2], 2: [2, 1.8] } };
+  assert.ok(R.seOf(x) >= R.seOf({ n: 4, sum: 4, sq: 4.04 }));
+  // 같은 기준선·같은 규칙이라도 후보 5개면 탈락할 수 있음
+  const xr = { n: 200, sum: 200 * 0.3, sq: 200 * (0.09 + 0.6 * 0.6), w: 120, coins: 6 }, b = { n: 1000, sum: 0, sq: 1000 * 0.04 };
+  const j1 = R.btJudge(xr, b, 'buy', 0.15, 1), j5 = R.btJudge(xr, b, 'buy', 0.15, 5);
+  assert.ok(j1.edge > j1.z * j1.seD && j1.pass, JSON.stringify(j1)); assert.ok(j5.z > j1.z);
+  assert.ok(j1.seD > j1.se, '차이 SE 는 기준선 SE 도 더함');
+  // 최근 48시간 빼기: endT 뒤 거래 0
+  const S = F.series(1, 2400, 'up'), endT = S.t[1500];
+  const all = R.btInit([{ all: [{ f: 'vol5x', op: '>=', a: 4 }], side: 'buy' }]); await R.btCoin(all, S, { rt: 0.18 });
+  const cut = R.btInit([{ all: [{ f: 'vol5x', op: '>=', a: 4 }], side: 'buy' }]); await R.btCoin(cut, S, { rt: 0.18, endT });
+  assert.ok(cut.r[0].n > 0 && cut.r[0].n < all.r[0].n); assert.ok(cut.b.n < all.b.n);
+  assert.ok(Object.keys(cut.r[0].g).every(k => (+k + 1) * 240 > 0 && +k * 240 <= endT), '묶음은 끝 전');
 });
 
 test('🔬 스캔마다: 맞으면 그림자 줄 → 60분 뒤 채점 · 같은 코인 60분 안 한 번 · 채택된 살 규칙은 📐 자리 rs:<n> · 피할 규칙은 감점', () => {
@@ -85,16 +118,32 @@ test('🔬 스캔마다: 맞으면 그림자 줄 → 60분 뒤 채점 · 같은 
   const su0 = { id: null, ev: null, pen: 0, part: 0, anti: [] };
   const a = R.rsLive('KRW-X', bars.slice(0, last + 1), su0, { rt, now: now0, st, put });
   assert.deepEqual(a, su0, '그림자는 자리를 안 바꿈'); assert.equal(st.list[0].pd.length, 1); assert.equal(saved, 1);
-  R.rsLive('KRW-X', bars.slice(0, last + 1), su0, { rt, now: now0 + 60e3, st, put }); assert.equal(st.list[0].pd.length, 1, '같은 봉 두 번 안 적음');
-  R.rsLive('KRW-X', bars, su0, { rt, now: (Sx.t[Sx.n - 1] + 10) * 60e3, st, put });
-  assert.equal(st.list[0].sh.length, 1, '60분 뒤 채점'); assert.equal(st.list[0].pd.length, 0); assert.ok(Number.isFinite(st.list[0].sh[0].net));
-  // 채택된 살 규칙 → 📐 자리
-  const pv = { n: 2, list: [{ ...st.list[0], id: 'rs:2', n: 2, stage: 'proven', sh: Array.from({ length: 30 }, (_, k) => ({ t: k, m: 'KRW-Q', net: 0.2 })), pd: [] }], hist: [], log: [] };
+  assert.equal(st.bpd.length, 1, '같은 때 기준선 줄도 적음'); assert.equal(st.list[0].pd[0].rt, rt, '그때 비용도 적음');
+  R.rsLive('KRW-X', bars.slice(0, last + 1), su0, { rt, now: now0 + 60e3, st, put }); assert.equal(st.list[0].pd.length, 1, '같은 봉 두 번 안 적음'); assert.equal(st.bpd.length, 1);
+  const nowE = (Sx.t[Sx.n - 1] + 10) * 60e3;
+  R.rsLive('KRW-X', bars, su0, { rt, now: nowE, st, put });
+  assert.equal(st.list[0].sh.length, 1, '60분 뒤 채점'); assert.equal(st.list[0].pd.length, 0); assert.ok(Number.isFinite(st.list[0].sh[0].net)); assert.equal(st.base.length, 1);
+  assert.equal(st.list[0].sh[0].x, undefined, '기준선 초과는 2시간 뒤');
+  // 같은 때 다른 코인 기준선 3줄 → 2시간 뒤 x = 손익 − 기준선 평균 (같은 코인 기준선은 안 씀)
+  const t0 = st.list[0].sh[0].t; st.base.push(...[0.1, 0.2, 0.3].map((net, k) => ({ t: t0 + k * 5, m: `KRW-B${k}`, net })));
+  R.rsLive('KRW-X', bars, su0, { rt, now: t0 * 60e3 + 2.1 * 3600e3, st, put });
+  assert.equal(st.list[0].sh[0].x, +(st.list[0].sh[0].net - 0.2).toFixed(3));
+  // 4시간 방향: 받은 봉으로 셈하지 않고 chartfeat(cf.d) 값 · 없으면 그 조건은 안 맞음
+  const rH = { all: [{ f: 'h4', op: '==', a: 0 }], side: 'buy' };
+  const sH = () => ({ n: 9, list: [{ id: 'rs:9', n: 9, ...rH, ko: R.ruleKo(rH), stage: 'shadow', bt: {}, sh: [], pd: [] }], hist: [], log: [] });
+  const h0 = sH(); R.rsLive('KRW-X', bars.slice(0, last + 1), su0, { rt, now: now0, st: h0, put }); assert.equal(h0.list[0].pd.length, 0, 'cf 없으면 h4 조건 안 맞음');
+  const h1 = sH(); R.rsLive('KRW-X', bars.slice(0, last + 1), su0, { rt, now: now0, st: h1, put, cf: { d: [0, 1, 0] } }); assert.equal(h1.list[0].pd.length, 1, 'cf.d[2] = 0 → 맞음');
+  const h2 = sH(); R.rsLive('KRW-X', bars.slice(0, last + 1), su0, { rt, now: now0, st: h2, put, cf: { d: [0, 1, 1] } }); assert.equal(h2.list[0].pd.length, 0);
+  // 6시간 지나도 채점 못 하면 버리고 '채점 못 함' 셈
+  const lost = { n: 1, list: [{ ...st.list[0], all: [{ f: 'vol5x', op: '>=', a: 49 }], sh: [], pd: [{ t: Sx.t[last], m: 'KRW-GONE' }], drop: 0 }], hist: [], log: [], bpd: [{ t: Sx.t[last], m: 'KRW-GONE' }], base: [] };
+  R.rsLive('KRW-X', bars.slice(0, last + 1), su0, { rt, now: now0 + 7 * 3600e3, st: lost, put }); assert.equal(lost.list[0].drop, 1); assert.equal(lost.bpd.filter(p => p.m === 'KRW-GONE').length, 0);
+  // 채택된 살 규칙 → 📐 자리 (기대 = min(시험, 그림자 판정 때 기준선 초과) · 승률은 낮은 쪽)
+  const pv = { n: 2, list: [{ ...st.list[0], id: 'rs:2', n: 2, stage: 'proven', vx: 0.2, bt: { ev: 0.3, n: 200, w: 40, m: 0.35 }, sh: Array.from({ length: 30 }, (_, k) => ({ t: k, m: 'KRW-Q', net: k % 2 ? 0.5 : -0.1 })), pd: [] }], hist: [], log: [] };
   const b = R.rsLive('KRW-X', bars.slice(0, last + 1), { ...su0, ev: null }, { rt, now: now0, st: pv, put });
-  assert.equal(b.id, 'rs:2'); assert.equal(b.ev, 0.2, 'min(시험 0.3, 그림자 0.2)'); assert.ok(b.stopPct > 0 && b.targetPct > 0); assert.ok(b.stopPx < b.price || b.stopPx < Sx.c[last]);
+  assert.equal(b.id, 'rs:2'); assert.equal(b.ev, 0.2, 'min(시험 0.3, 초과 0.2)'); assert.equal(b.st.w, 40); assert.equal(b.st.n, 200); assert.ok(b.stopPct > 0 && b.targetPct > 0); assert.ok(b.stopPx < b.price || b.stopPx < Sx.c[last]);
   const c = R.rsLive('KRW-X', bars.slice(0, last + 1), { ...su0, id: 'pb', ev: 0.5 }, { rt, now: now0, st: pv, put }); assert.equal(c.id, 'pb', '더 좋은 자리는 그대로');
   // 피할 규칙 → 감점
-  const av = { n: 3, list: [{ ...pv.list[0], id: 'rs:3', n: 3, side: 'avoid', stage: 'proven', bt: { pen: 0.2 }, sh: Array.from({ length: 30 }, (_, k) => ({ t: k, m: 'KRW-Q', net: -0.3 })) }], hist: [], log: [] };
+  const av = { n: 3, list: [{ ...pv.list[0], id: 'rs:3', n: 3, side: 'avoid', stage: 'proven', bt: { pen: 0.2 }, sh: Array.from({ length: 30 }, (_, k) => ({ t: k, m: 'KRW-Q', net: -0.3, x: -0.2 })) }], hist: [], log: [] };
   const d = R.rsLive('KRW-X', bars.slice(0, last + 1), { ...su0, id: 'pb', ev: 0.5, part: 2 }, { rt, now: now0, st: av, put });
   assert.equal(d.id, 'pb'); assert.equal(d.ev, 0.3); assert.equal(d.pen, 0.2); assert.equal(d.part, 1.2); assert.equal(d.anti.at(-1).id, 'rs:3');
   // ⚙ 끔 · 자리 없음 · 깨진 입력 → 그대로
@@ -134,6 +183,33 @@ test('🔬 하루 한 번 (01시 뒤 · 저장) · 연구 비용 한도 · 예�
   assert.equal((await R.methods.rsTick.call(eng, T2)).skip, '연구 하루 한도 300원'); assert.equal(asks, 1);
 });
 
+test('🔬 검사 고침: 빠진 코인도 받아 둔 차트로 채점 · 오래된 봉이면 밤 자료 안 씀 · 자료 없음이 그림자 줄을 안 덮음 · AI 답 받자마자 하루 한 번 표시 · 잘린 답 표시', async () => {
+  clear();
+  // 후보에서 빠진 코인: rsSweep 이 chartcache 로 채점 (기준선 줄도)
+  const Sx = F.series(4, 700, null), last = 600, t = Sx.t[last], now = (Sx.t[Sx.n - 1] + 10) * 60e3;
+  const rule = { all: [{ f: 'vol5x', op: '>=', a: 49 }], side: 'buy' };
+  const st = { n: 1, list: [{ id: 'rs:1', n: 1, ...rule, ko: R.ruleKo(rule), stage: 'shadow', bt: {}, sh: [], pd: [{ t, m: 'KRW-OUT', rt: 0.2 }] }], hist: [], log: [], bpd: [{ t, m: 'KRW-OUT', rt: 0.2 }, { t: Sx.t[Sx.n - 2], m: 'KRW-OUT' }], base: [] };
+  let loads = 0; const n = await R.rsSweep({ loadS: async m => { loads++; return m === 'KRW-OUT' ? Sx : null; }, now, st, put: () => {} });
+  assert.equal(loads, 1); assert.equal(n, 2); assert.equal(st.list[0].sh.length, 1); assert.equal(st.list[0].pd.length, 0); assert.equal(st.base.length, 1); assert.equal(st.bpd.length, 1, '아직 60분 안 지난 줄은 그대로');
+  // 밤 자료: 그때까지 차트가 없으면 (마지막 봉이 오래됨) 안 씀
+  const S6 = F.series(5, 400, null), endMs = (S6.t[S6.n - 1] + 5) * 60e3;
+  const trade = at => ({ at: new Date(at + 600e3).toISOString(), opened: new Date(at).toISOString(), market: 'KRW-A', mode: 'dry', pnl: -1, pct: -0.5, why: 'stop' });
+  const f1 = await R.rsFacts({ trades: [trade(endMs)], loadS: async () => S6, now: endMs + 3600e3, mode: 'dry' }); assert.equal(f1.stopped.length, 1);
+  const f2 = await R.rsFacts({ trades: [trade(endMs + 3 * 3600e3)], loadS: async () => S6, now: endMs + 4 * 3600e3, mode: 'dry' }); assert.equal(f2.stopped.length, 0, '3시간 전 봉으로 지금 거래 특징을 만들지 않음');
+  // 자료 없음: 차트 읽는 동안 저장된 그림자 줄을 덮지 않음
+  S.save('rsRules', { n: 1, list: [{ id: 'rs:1', n: 1, ...rule, ko: 'x', stage: 'shadow', sh: [], pd: [] }], hist: [], log: [] });
+  const surges = [{ m: 'KRW-A', c: 'n', t0: endMs, up: 5 }];
+  await R.rsNight({ llm: { ask: async () => { throw new Error('부르면 안 됨'); } }, loadS: async () => { const s1 = R.rsState(); s1.list[0].sh.push({ t: 1, m: 'KRW-Z', net: 0.1 }); R.rsSave(s1); return null; }, surges, now: endMs + 3600e3 });
+  assert.equal(R.rsState().list[0].sh.length, 1, '덮지 않음'); assert.equal(R.rsState().log[0].skip, '자료 없음 (AI 안 부름)');
+  // AI 답 받자마자 onAsk (시험 전에) · 잘린 답이면 표시
+  const order = [];
+  const row = await R.rsNight({ llm: { ask: async () => { order.push('ask'); return { usd: 0.01, json: null }; } }, loadS: async m => { order.push('load'); return S6; }, coins: ['KRW-A'], trades: [trade(endMs)], now: endMs + 3600e3, onAsk: () => order.push('done') });
+  assert.deepEqual(order.slice(-2), ['ask', 'done']); assert.equal(row.skip, 'AI 답이 비었거나 잘림'); assert.equal(row.cand, 0);
+  const order2 = [];
+  await R.rsNight({ llm: { ask: async () => { order2.push('ask'); return { usd: 0.01, json: { rules: [{ all: [{ f: 'vol5x', op: '>=', a: 4, b: 0 }], side: 'buy', why: 'x' }] } }; } }, loadS: async () => { order2.push('load'); return S6; }, coins: ['KRW-A'], trades: [trade(endMs)], now: endMs + 3600e3, onAsk: () => order2.push('done') });
+  assert.equal(order2.indexOf('done'), order2.indexOf('ask') + 1, '시험(차트 읽기) 전에 하루 한 번 표시'); assert.ok(order2.lastIndexOf('load') > order2.indexOf('done'));
+});
+
 // ── 📊 B ─────────────────────────────────────────────────────────────────────
 test('📊 전체 시험: 같은 봉 → 같은 신호·같은 표 · 매수 강도 3 × 동시 보유 3 = 9줄 · 문턱·동시 보유·현금·최소 주문', async () => {
   const evOf = (m, id, s0) => 0.05 + s0 * 0.1, sig = async () => { const out = []; for (let k = 0; k < 4; k++) out.push(...await FT.ftCoin(F.series(k + 1, 2400, 'up'), { m: `KRW-C${k}`, evOf })); return out; };
@@ -152,6 +228,17 @@ test('📊 전체 시험: 같은 봉 → 같은 신호·같은 표 · 매수 강
   assert.equal(FT.ftSim([s(0, 'A')], { start: 4000 }).n, 0, '최소 주문 5,000원');
   const dd = FT.ftSim([s(0, 'A', { net: 10 }), s(40, 'A', { net: -20 })], { maxOpen: 1, start: 100000 }); assert.equal(dd.mdd, 20); assert.equal(dd.by.pb.n, 2);
   assert.equal(FT.confOf(0.5, 0.1), 65);
+  // 🔧 검사: 낙폭은 들고 있는 동안 손실도 셈 (동시에 들고 있다가 둘 다 손실 → 판 뒤가 아니라 산 순간 반영)
+  const both = FT.ftSim([s(0, 'A', { net: -10, min: 100 }), s(1, 'B', { net: 20 })], { maxOpen: 2, start: 100000 });
+  assert.equal(both.mdd, 5, '예전 방식(판 뒤만)이면 4.55');
+  // ⚙ maxLossPct 직접 적은 값 · 맞춘 문턱 → 표에 반영 (bsKnobs)
+  const cfgL = { maxLossPct: 3 }, rowsL = FT.ftTable([s(0, 'A', { raw: 2.8 })], { cfg: cfgL });
+  assert.equal(rowsL.find(r => r.pre === 'safe').n, 1, '직접 적은 3% 가 이김'); assert.equal(FT.ftTable([s(0, 'A', { raw: 2.8 })]).find(r => r.pre === 'aggr').n, 0);
+  // 실제 크기 계산 (sizePlan): 한 번 손실 한도로 크기 · 너무 작으면 안 삼
+  const cfgS = { feePct: 0.04, slippagePct: 0.05, riskPerTradePct: 1, maxPositionPct: 20, minSizePct: 50 };
+  const sz = FT.ftSim([s(0, 'A', { sp: 1, atr: 0.5, net: 1 })], { start: 1e6, cfg: cfgS, maxOpen: 15 });
+  assert.equal(sz.n, 1); assert.ok(Math.abs(sz.end - (1e6 + 1e6 * 0.2 * 0.01)) < 100, String(sz.end));
+  assert.equal(FT.ftSim([s(0, 'A', { sp: 1, atr: 0.5 })], { start: 20000, cfg: cfgS }).n, 0, '5,000원 못 채움');
 });
 
 test('📊 나눠 돌림 · 멈춤 · 결과 저장 · 차트 없음 · 카드 (AI 판단 빼고 코드만)', async () => {
@@ -221,6 +308,8 @@ test('🛡 켜지면 오늘만 매수 강도 🛡 신중 · 🌵 가뭄 완화 �
   assert.match(SN.snCard(cfg, undefined, NOW + 400e3), /대표님이 끔/);
   // 다음 날: 새로 (어제 손실은 평소 기록으로)
   const D2 = NOW + 864e5; assert.equal(SN.snOn(D2), false); assert.equal(SN.snState(D2), null);
+  // 🔧 검사: 수빈 보고 하루 비용 한도 100원 (다른 날 다시 켜져도 이미 100원 썼으면 사실만)
+  { clear(); J.addCost(SN.kstDay(NOW), 'CHIEF_SN', 100); S.save('journal', [...hist(), tr(0, 9, -30000), tr(0, 10, -35000)]); const e2 = { ...eng, snAt: 0 }; const a0 = asks; SN.methods.snTick.call(e2, NOW); await new Promise(r => setTimeout(r, 20)); assert.equal(asks, a0, '한도 넘으면 AI 안 부름'); }
   // 손으로 산 모드는 안 봄
   assert.equal(SN.snStep({ trades: [tr(0, 9, -90000)], now: NOW, mode: 'hand' }), null);
 });

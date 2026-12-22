@@ -106,6 +106,7 @@ export const methods = {
     const c = this.cfg || {};
     if (!this.llm?.ready || !c.claudeKey || this.st?.credit || (this.st?.day?.aiKRW || 0) >= (c.aiDailyBudgetKRW ?? 0) || s?.asked) return null;
     const cur = snState(now); if (!cur || cur.asked) return null;
+    try { const { costByAgent } = await import('./journal.js'); if (((costByAgent(kstDay(now)).find(x => x[0] === SN.who) || [, 0])[1]) >= SN.capKRW) return null; } catch { /* 못 읽으면 asked 로만 */ } // 🔧 검사: 하루 비용 한도 100원
     put({ ...cur, asked: 1 }); // 하루 한 번만 (실패해도 다시 안 부름)
     try {
       const { REVIEW_MODEL } = await import('./review.js');

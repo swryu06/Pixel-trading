@@ -8,22 +8,23 @@ import { load, save } from './store.js';
 import { prep, judgeAt, planOf, exitOpt, evStat, suState, resistAt, SU, stopCapOf } from './setups.js';
 import { exitWhy } from './analog.js';
 import { SCALP } from './sim.js';
-import { BS, BS_LEVELS, BS_KO } from './buystr.js';
-import { MIN_ORDER_KRW } from './risk.js';
+import { BS, BS_LEVELS, BS_KO, bsKnobs, lossOwn } from './buystr.js';
+import { MIN_ORDER_KRW, sizePlan } from './risk.js';
 import { rsCard } from './research.js';
 import { snCard, snCancel } from './safetynet.js';
 
 const fin = Number.isFinite;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const r2 = x => +(+x).toFixed(2), r3 = x => +(+x).toFixed(3);
-export const FT = Object.freeze({ key: 'fullTest', coins: 20, every: 2, start: 1e6, opens: [8, 15, 30], loss: 2.5, chunk: 400, keepCurve: 120 });
+export const FT = Object.freeze({ key: 'fullTest', coins: 20, every: 2, start: 1e6, opens: [8, 15, 30], loss: 2.5, chunk: 400, keepCurve: 120, spread: 0.05 });
 
 // 🎚 확신도 코드 대용 (AI 없음): 40 + 30×자리 세기 + 100×기대 수익(%) · 0~99
 export const confOf = (s0, ev) => clamp(Math.round(40 + 30 * (fin(s0) ? s0 : 0) + 100 * (fin(ev) ? ev : 0)), 0, 99);
 
 // ── ① 신호 (코인 하나 · 매수 강도와 무관하게 한 번만) ──────────────────────────
 //  evOf(m, id, s0, pen) → 기대 수익 | null (기본: 📐 1년 성적 evStat · 믿을 만할 때만)
-export async function ftCoin(S, { m = S?.m || '', rt = SU.rt0, cap = SU.maxLoss, st = null, evOf = null, every = FT.every, pause = null, stop = () => false, beR = 1, cc = true } = {}) {
+//  buyCap: 손절이 이보다 멀면 안 삼 (기본 2.5 · ⚙ maxLossPct 직접 적었으면 그 값까지)
+export async function ftCoin(S, { m = S?.m || '', rt = SU.rt0, cap = SU.maxLoss, buyCap = FT.loss, st = null, evOf = null, every = FT.every, pause = null, stop = () => false, beR = 1, cc = true } = {}) {
   const out = [], u = S?.u || 5, mb = Math.max(1, Math.round(SCALP.maxMin / u));
   if (!S?.n || S.n < SU.warm + mb + 10) return out;
   const I = prep(S), sx = st || suState();
@@ -31,33 +32,36 @@ export async function ftCoin(S, { m = S?.m || '', rt = SU.rt0, cap = SU.maxLoss,
   for (let i = SU.warm, k = 0; i < S.n - 1 - mb; i += every, k++) {
     if (pause && k % FT.chunk === 0) { await pause(); if (stop()) return null; }
     if (S.t[i + mb] - S.t[i] > mb * u) continue;
-    const j = judgeAt(S, I, i, rt, null, { cap, buyCap: FT.loss }); if (!j.hits.length) continue;
+    const j = judgeAt(S, I, i, rt, null, { cap, buyCap }); if (!j.hits.length) continue;
     const pen = j.anti.reduce((s, a) => s + a.pen, 0);
     let best = null;
     for (const x of j.hits) { const s0 = fin(x.s0) ? x.s0 : x.strength, ev = ev0(m, x.id, s0, pen); if (fin(ev) && (!best || ev > best.ev || (ev === best.ev && x.id < best.x.id))) best = { x, ev, s0 }; }
     if (!best) continue;
-    const ent = S.o[i + 1], p = planOf(ent, best.x, resistAt(S, I, i), j.atrPct, rt, cap, FT.loss);
+    const ent = S.o[i + 1], p = planOf(ent, best.x, resistAt(S, I, i), j.atrPct, rt, cap, buyCap);
     if (p.far || !(ent > (p.stopUse ?? best.x.stop))) continue;
     const bars = []; for (let q = i + 1; q <= i + mb; q++) bars.push({ open: S.o[q], high: S.h[q], low: S.l[q], close: S.c[q] });
     const xo = exitOpt(p.stopPct, rt, cap, cc, beR), w = exitWhy(ent, bars, p.stopPct, p.targetPct, { bm: u, rt, ...xo, ...(xo.cc ? { cc: { hard: ent * (1 - xo.cc.hard / 100) } } : {}) });
     if (!fin(w.r)) continue;
-    out.push({ t: S.t[i + 1], m, id: best.x.id, ev: r3(best.ev), conf: confOf(best.s0, best.ev), raw: r2(p.rawPct), net: r3(w.r - rt), min: Math.max(u, w.min || mb * u) });
+    out.push({ t: S.t[i + 1], m, id: best.x.id, ev: r3(best.ev), conf: confOf(best.s0, best.ev), raw: r2(p.rawPct), sp: r2(p.stopPct), atr: r2(j.atrPct || 0), net: r3(w.r - rt), min: Math.max(u, w.min || mb * u) });
   }
   return out;
 }
 
 // ── ② 돈 흐름 (순수 · 같은 입력이면 같은 답) ───────────────────────────────────
-//  pre: 매수 강도 (기대 문턱 · 확신도 · 손실 한도) · maxOpen: 동시 보유 · 크기 = 자산 ÷ maxOpen (현금 안 · 5,000원↑)
-export function ftSim(sigs, { pre = 'normal', maxOpen = 15, start = FT.start } = {}) {
-  const P = BS.P[pre] || BS.P.normal, xs = (sigs || []).slice().sort((a, b) => a.t - b.t || b.ev - a.ev || (a.m < b.m ? -1 : a.m > b.m ? 1 : 0));
+//  pre: 매수 강도 (기대 문턱 · 확신도 · 손실 한도) · kn: 그 강도의 실제 숫자 (bsKnobs · 맞춘 값·⚙ maxLossPct) · maxOpen: 동시 보유
+//  크기: cfg 가 있으면 실제와 같은 sizePlan (한 번 손실 한도·한 종목 한도·찔끔 바닥·현금) · 없으면 자산 ÷ maxOpen (현금 안 · 5,000원↑)
+//  🔧 검사: 최대 낙폭은 보수적으로 — 산 순간 그 거래 손실을 바로 반영 (들고 있는 동안 내려간 것도 셈)
+export function ftSim(sigs, { pre = 'normal', maxOpen = 15, start = FT.start, kn = null, cfg = null } = {}) {
+  const P = kn || BS.P[pre] || BS.P.normal, xs = (sigs || []).slice().sort((a, b) => a.t - b.t || b.ev - a.ev || (a.m < b.m ? -1 : a.m > b.m ? 1 : 0));
   let cash = start, peak = start, mdd = 0; const open = [], by = {}, curve = [], done = [];
   const eq = () => cash + open.reduce((s, p) => s + p.size, 0);
+  const mark = () => { const e = cash + open.reduce((s, p) => s + p.size * (1 + Math.min(0, p.net) / 100), 0); peak = Math.max(peak, e); mdd = Math.max(mdd, (peak - e) / peak * 100); };
   const closeTo = t => {
     open.sort((a, b) => a.out - b.out);
     while (open.length && open[0].out <= t) {
       const p = open.shift(); cash += p.size * (1 + p.net / 100); done.push(p.net);
       const b = (by[p.id] ||= [0, 0, 0]); b[0]++; if (p.net > 0) b[1]++; b[2] += p.net;
-      const e = eq(); peak = Math.max(peak, e); mdd = Math.max(mdd, (peak - e) / peak * 100);
+      const e = eq(); mark();
       const d = new Date((p.out + 540) * 60e3).toISOString().slice(0, 10); if (curve.at(-1)?.[0] === d) curve.at(-1)[1] = Math.round(e); else curve.push([d, Math.round(e)]);
     }
   };
@@ -65,16 +69,22 @@ export function ftSim(sigs, { pre = 'normal', maxOpen = 15, start = FT.start } =
     closeTo(s.t);
     if (s.ev < P.ev - 1e-9 || s.conf < P.conf || s.raw > P.loss + 1e-9) continue;
     if (open.length >= maxOpen || open.some(p => p.m === s.m)) continue;
-    const size = Math.min(cash, Math.max(MIN_ORDER_KRW, eq() / maxOpen));
+    let size;
+    if (cfg && fin(cfg.riskPerTradePct) && fin(cfg.maxPositionPct) && fin(s.sp)) {
+      const z = sizePlan({ price: 100, plan: { stop_price: 100 * (1 - s.sp / 100), target_price: 0, size_pct: 100 }, atrPct: s.atr || 0, cfg, equity: eq(), cash, scalp: true });
+      if (z.reject) continue; size = z.krw;
+    } else size = Math.min(cash, Math.max(MIN_ORDER_KRW, eq() / maxOpen));
     if (!(size >= MIN_ORDER_KRW)) continue;
-    cash -= size; open.push({ m: s.m, id: s.id, size, net: s.net, out: s.t + s.min });
+    cash -= size; open.push({ m: s.m, id: s.id, size, net: s.net, out: s.t + s.min }); mark();
   }
   closeTo(Infinity);
   const n = done.length, end = eq();
   return { pre, maxOpen, n, win: n ? Math.round(done.filter(x => x > 0).length / n * 100) : null, avg: n ? r3(done.reduce((a, x) => a + x, 0) / n) : null, ret: r2((end / start - 1) * 100), mdd: r2(mdd), end: Math.round(end),
     by: Object.fromEntries(Object.entries(by).map(([k, b]) => [k, { n: b[0], win: Math.round(b[1] / b[0] * 100), avg: r3(b[2] / b[0]) }])), curve: curve.slice(-FT.keepCurve) };
 }
-export const ftTable = (sigs, o = {}) => BS_LEVELS.flatMap(pre => FT.opens.map(maxOpen => ftSim(sigs, { ...o, pre, maxOpen })));
+//  cfg 가 있으면 강도마다 실제 숫자 (bsKnobs: 맞춘 기대·확신도 문턱 · ⚙ maxLossPct 직접 적은 값 · 🌵 완화·🛡 안전망은 뺌)
+const knOf = (cfg, pre) => { try { return cfg ? bsKnobs({ ...cfg, buyStrength: pre }, { relax: false }) : null; } catch { return null; } };
+export const ftTable = (sigs, o = {}) => BS_LEVELS.flatMap(pre => { const kn = knOf(o.cfg, pre); return FT.opens.map(maxOpen => ftSim(sigs, { ...o, pre, maxOpen, kn })); });
 
 // ── ③ 한 번 돌리기 (받아 둔 차트 · 코인 하나씩 · 멈춤 가능) ────────────────────
 //  cc: ChartCache · onProg(0~1, 글) · stop() → true 면 멈춤 (돌려줌: { cancelled })
@@ -82,19 +92,22 @@ export async function ftRun({ cc, cfg = {}, now = Date.now(), onProg = () => {},
   if (!cc?.idx) return { error: '받아 둔 차트가 없어요 (📈 1년 시험 켜기)' };
   const coins = Object.values(cc.idx).filter(x => x?.u === 5 && x.n > SU.warm + 50).sort((a, b) => b.n - a.n || (a.m < b.m ? -1 : 1)).slice(0, FT.coins).map(x => x.m);
   if (coins.length < 3) return { error: `받아 둔 5분봉 코인이 ${coins.length}개뿐이에요 (3개↑ 필요)` };
-  const rt = ((cfg.feePct ?? 0.04) + (cfg.slippagePct ?? 0.05)) * 2, cap = stopCapOf(cfg), sigs = [];
+  // 🔧 검사: 비용 = 수수료·미끄러짐 + 호가 차이 (📐 코인별 실제 비용을 알면 그것 · 모르면 호가 차이 0.05% 더함)
+  const rt0 = ((cfg.feePct ?? 0.04) + (cfg.slippagePct ?? 0.05)) * 2, cap = stopCapOf(cfg), buyCap = Math.max(FT.loss, lossOwn(cfg) ?? 0), sigs = [];
+  let sx = st; if (!sx) { try { sx = suState(); } catch { sx = { coins: {} }; } }
   let t0 = Infinity, t1 = -Infinity;
   for (let k = 0; k < coins.length; k++) {
     if (stop()) return { cancelled: true };
     onProg(k / coins.length, `${coins[k]} (${k + 1}/${coins.length})`);
     const S = await cc.load(coins[k], 5, now, false).catch(() => null); if (!S?.n) continue;
     t0 = Math.min(t0, S.t[0]); t1 = Math.max(t1, S.t[S.n - 1]);
-    const xs = await ftCoin({ ...S, u: 5 }, { m: coins[k], rt, cap, st, pause, stop, cc: cfg.fakeDropStop !== 'off' });
+    const rc = sx?.coins?.[coins[k]]?.rt, rt = Math.max(rt0 + FT.spread, fin(rc) ? rc : 0);
+    const xs = await ftCoin({ ...S, u: 5 }, { m: coins[k], rt, cap, buyCap, st: sx, pause, stop, cc: cfg.fakeDropStop !== 'off' });
     if (xs == null) return { cancelled: true };
     sigs.push(...xs);
   }
   onProg(1, '돈 흐름 계산');
-  const rows = ftTable(sigs);
+  const rows = ftTable(sigs, { cfg });
   const res = { at: now, coins: coins.length, days: fin(t1 - t0) ? Math.round((t1 - t0) / 1440) : 0, sigs: sigs.length, rows };
   try { save(FT.key, res); } catch { /* 저장 못 해도 화면엔 */ }
   return res;
@@ -104,7 +117,7 @@ export const ftLast = () => { try { const r = load(FT.key, null); return r && Ar
 // ── 화면 ──────────────────────────────────────────────────────────────────────
 const pc = v => (fin(v) ? `${v > 0 ? '+' : ''}${v}%` : '—'), cl = v => (v > 0 ? 'up' : v < 0 ? 'dn' : '');
 export function ftCard(r = ftLast(), esc = x => String(x ?? ''), run = null) {
-  const head = `<p class="note"><b>AI 판단 빼고 코드만</b> · 받아 둔 5분봉 90일 · 스캔 → 📐 자리·기대 문턱 → 🎚 확신도(코드 대용) → 🛑 손실 한도 → 동시 보유·현금·최소 주문 → 우리 매도 규칙 · 비용 뺌. 기대 수익은 같은 차트로 셈한 성적이라 실제보다 좋게 나올 수 있어요.</p>`;
+  const head = `<p class="note"><b>AI 판단 빼고 코드만</b> · 받아 둔 5분봉 90일 · 스캔 → 📐 자리·기대 문턱 → 🎚 확신도(코드 대용) → 🛑 손실 한도 → 동시 보유·실제 크기 계산·현금·최소 주문 → 우리 매도 규칙 · 비용(호가 차이 포함) 뺌 · 최대 낙폭은 손실을 산 순간 반영(보수적). 기대 수익은 같은 차트로 셈한 성적이라 실제보다 좋게 나올 수 있어요.</p>`;
   const btn = run ? `<div class="btnrow"><button type="button" id="ft-stop">■ 멈춤</button></div><p class="note" id="ft-prog">${esc(run)}</p>` : '<div class="btnrow"><button type="button" id="ft-run">📊 90일 전체 시험</button></div>';
   if (!r) return head + btn + '<p class="empty">아직 시험 결과가 없어요.</p>';
   const best = r.rows.slice().sort((a, b) => b.ret - a.ret)[0], nm = r.rows.find(x => x.pre === 'normal' && x.maxOpen === 15) || r.rows[0];
