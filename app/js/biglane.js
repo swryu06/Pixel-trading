@@ -1,7 +1,8 @@
 // 🐘 v186 큰 코인 4시간 길 (시완 SIM · 코드 · 그림자 AI 0원 · 그림자 → 증명 → 켬)
 //  왜: 비트코인·이더리움 같은 큰 코인은 1시간에 보통 0.2~0.5% 움직이는데 왕복 비용이 약 0.18% → 1시간 스캘핑으론 남는 게 거의 없음
 //   그래서 큰 코인만 따로 '4시간 들고 가기'를 그림자로 시험 → 증명된 뒤에만 회의로 보냄 (사는 건 늘 회의가 정함)
-//  코인 (BIG_COINS 한 곳): BTC · ETH · XRP · SOL (빗썸 유의 종목이면 그 코인은 쉼)
+//  코인 (BIG_COINS 한 곳): BTC · ETH · XRP · SOL + 🐘 v190 DOGE · ADA · TRX · LINK · AVAX · BCH · SUI (11개 · 빗썸 유의 종목이면 그 코인은 쉼 · 빗썸에 없으면 6시간 쉼)
+//   🐘 v190: 규칙(BIG_V)은 그대로라 예전 기록·증명도 그대로 · 직접 받기는 한 번에 최대 3개 코인 (나머지는 다음 틱 · 요청이 몰리지 않게)
 //  신호 (정해 둔 규칙 · 기록에 맞춰 고르지 않음 · 코인마다 15분에 한 번만 봄):
 //   ① 1시간봉 오름세: EMA20 > EMA50 이고 지금 값(마지막 봉 종가) > EMA20
 //   ② 15분봉 눌렸다 돌아섬: 최근 8개 봉(지금 봉 빼고) 중 RSI14 < 45 가 있었고 지금 RSI14 ≥ 50
@@ -30,10 +31,10 @@ import { roundTripPct } from './risk.js';
 import { costBias } from './autopsy.js';
 import * as J from './journal.js';
 
-export const BIG_COINS = Object.freeze(['KRW-BTC', 'KRW-ETH', 'KRW-XRP', 'KRW-SOL']);
+export const BIG_COINS = Object.freeze(['KRW-BTC', 'KRW-ETH', 'KRW-XRP', 'KRW-SOL', 'KRW-DOGE', 'KRW-ADA', 'KRW-TRX', 'KRW-LINK', 'KRW-AVAX', 'KRW-BCH', 'KRW-SUI']); // 🐘 v190 11개
 export const BIG_V = 2; // 신호 규칙 버전 (아래 숫자를 바꾸면 올림 · 바뀌면 증명을 처음부터) · 🔧 v186 검사: 2 = 닫힌 봉만 · 4시간 다 들고 갈 수 있던 신호만 증명
 export const BIG = Object.freeze({
-  everyMin: 15, freshMin: 20, fetchMin: 30, n60: 120, n15: 100, pxMin: 3,                      // 보기 · 봉
+  everyMin: 15, freshMin: 20, fetchMin: 30, n60: 120, n15: 100, pxMin: 3, fetchPer: 3, missH: 6,  // 보기 · 봉 (🐘 v190 fetchPer: 한 번에 직접 받는 코인 수 · missH: 빗썸에 없는 코인 쉼)
   e1: 20, e2: 50, rsiN: 14, rsiLo: 45, rsiUp: 50, look: 8, btcDrop: -0.7,                        // 신호
   stopMin: 0.8, stopAtr: 1.2, tgtMin: 1.2, tgtAtr: 1.8, be: 0.6, holdMin: 240, atrN: 14,         // 4시간 계획
   scoreMin: 245, scoreMaxMin: 7 * 24 * 60, perScore: 3, scoreEveryMin: 5, n5: 60,                    // 채점
@@ -285,7 +286,7 @@ export function bigCard({ cfg = {}, log = bigLog(), names = {}, now = Date.now()
   const rows = BIG_COINS.map(m => { const b = s.by[m]; return `<tr><td>${esc(names[m] || m.slice(4))}</td><td>${b.n}건</td><td>${b.sc ? `${b.win}%` : '—'}</td><td class="${scl(b.net)}">${b.sc ? pc(b.net) : '채점 전'}</td></tr>`; }).join('');
   const tb = `<table class="sb"><tr><th>코인</th><th>신호</th><th>승률</th><th>평균 (비용 뺌)</th></tr>${rows}</table>`;
   const looks = g.open ? '' : ` · 연속 통과 ${g.up || 0}/${BIG.looks}${g.cut ? ` · ${g.cut} 뒤 날짜로 다시 증명` : ''}`;
-  const why = `왜: 큰 코인은 천천히 움직여서 1시간 스캘핑으론 비용(왕복 약 ${rnd(roundTripPct({ feePct: cfg.feePct ?? 0.04, slippagePct: cfg.slippagePct ?? 0.05 }), 2)}%)을 넘기 어려워요. 그래서 4시간 들고 가기를 기록으로 먼저 시험해요 (손절 −${BIG.stopMin}%↑ · 목표 +${BIG.tgtMin}%↑ · +${BIG.be}% 넘으면 본전 · ${BIG.holdMin}분 정리). 증명 전엔 아무것도 안 사요. BTC·ETH 는 조건이 까다로워 신호가 드물 수 있어요.`;
+  const why = `왜: 큰 코인은 천천히 움직여서 1시간 스캘핑으론 비용(왕복 약 ${rnd(roundTripPct({ feePct: cfg.feePct ?? 0.04, slippagePct: cfg.slippagePct ?? 0.05 }), 2)}%)을 넘기 어려워요. 그래서 4시간 들고 가기를 기록으로 먼저 시험해요 (손절 −${BIG.stopMin}%↑ · 목표 +${BIG.tgtMin}%↑ · +${BIG.be}% 넘으면 본전 · ${BIG.holdMin}분 정리). 증명 전엔 아무것도 안 사요. BTC·ETH 는 조건이 까다로워 신호가 드물 수 있어요. 코인 ${BIG_COINS.length}개 (빗썸에 없는 코인은 건너뜀).`;
   return grid + tb + `<p class="note">${esc(state)}<br>${esc(why)}<br>오늘 신호 ${s.today}건 · 전체 ${s.n}건 (채점 대기 ${s.wait}건${s.x ? ` · 못 채점 ${s.x}건` : ''})${looks}${req ? ` · 최근 1시간 빗썸 요청 ${req}번` : ''}</p>`;
 }
 
@@ -324,16 +325,22 @@ export const methods = {
     const seen = (this.bigSeenAt ||= {}), got = (this.bigGotAt ||= {}), out = [];
     const st = bigState(), live = liveOpen(bigMode(this.cfg), st.g), evAt = (this.bigEvAt ||= {});
     const ok4 = bigLeft(this.ph(), this.cfg) >= BIG.holdMin ? 1 : 0; // 🔧 v186 검사: 실제로 4시간 다 들고 갈 수 있던 신호만 증명에 셈
+    const miss = (this.bigMissAt ||= {});
+    let fetched = 0; // 🐘 v190 이번 틱 직접 받은 코인 수 (최대 fetchPer · 나머지는 다음 틱)
     for (const m of BIG_COINS) {
       if (now - (seen[m] || 0) < BIG.everyMin * 60e3 || bigWarned(m, now)) continue;
+      if (now - (miss[m] || 0) < BIG.missH * 3600e3) continue; // 🐘 v190 빗썸에 없는 코인 (빈 봉 · 없는 코인 오류) → 6시간 쉼
       let b = bigBarsOf(m);
       if (!b || now - b.at > BIG.freshMin * 60e3) {
         if (now - (got[m] || 0) < BIG.fetchMin * 60e3) continue; // 직접 받기는 30분에 한 번
-        got[m] = now; this.bigReq(2, now);
+        if (fetched >= BIG.fetchPer) continue; // 🐘 v190 한 틱에 몰리지 않게
+        got[m] = now; fetched++; this.bigReq(2, now);
         try {
-          const c60 = normCandles(await this.api.candles(m, 60, BIG.n60)), c15 = normCandles(await this.api.candles(m, 15, BIG.n15));
+          const c60 = normCandles(await this.api.candles(m, 60, BIG.n60));
+          if (!c60.length) { miss[m] = now; continue; } // 🐘 v190 빗썸에 없음 → 15분봉은 안 받음
+          const c15 = normCandles(await this.api.candles(m, 15, BIG.n15));
           bigSeen(m, c15, c60, now); b = bigBarsOf(m);
-        } catch { continue; }
+        } catch (e) { if (e?.kind === 'api' && (e.status === 400 || e.status === 404)) miss[m] = now; continue; } // 🐘 v190 없는 코인 (빗썸 400·404)
       }
       if (evAt[m] === b.at) continue; // 🔧 v186 검사: 같은 봉 묶음을 두 번 보지 않음 (새 스캔 봉이 오면 바로 봄)
       seen[m] = now; evAt[m] = b.at;

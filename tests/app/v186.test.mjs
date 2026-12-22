@@ -26,7 +26,7 @@ const flat15 = bars(Array.from({ length: 45 }, (_, i) => 100 + 0.05 * i));
 
 // ── ① 신호 ───────────────────────────────────────────────────────────────
 test('🐘 신호: 1시간 EMA20 > EMA50 · 값 > EMA20 + 15분 RSI 눌렸다 50 위 또는 EMA20 다시 위 · BTC 15분 급락 아님 · 봉 모자라면 short', () => {
-  assert.deepEqual([...G.BIG_COINS], ['KRW-BTC', 'KRW-ETH', 'KRW-XRP', 'KRW-SOL']);
+  assert.deepEqual([...G.BIG_COINS].slice(0, 4), ['KRW-BTC', 'KRW-ETH', 'KRW-XRP', 'KRW-SOL']); assert.equal(G.BIG_COINS.length, 11); // 🐘 v190 11개
   const a = G.bigSignal(up60, rsi15, 0.1);
   assert.equal(a.ok, true); assert.equal(a.why, 'rsi'); assert.ok(a.rsiMin < 45 && a.rsi >= 50); assert.ok(a.atr > 0);
   const b = G.bigSignal(up60, ema15, 0);
@@ -237,7 +237,7 @@ async function engine(px = 1000) {
   const calls = [];
   e.api = {
     ticker: async m => { calls.push('ticker'); return [].concat(m).map(x => ({ market: x, trade_price: px, acc_trade_price_24h: 1e10, trade_timestamp: Date.now() })); },
-    candles: async (m, u) => { calls.push(`${m}:${u}`); return []; }, orderbook: async () => [], warnings: async () => [],
+    candles: async (m, u) => { calls.push(`${m}:${u}`); return [{ candle_date_time_kst: '2026-01-01T00:00:00', opening_price: 1, high_price: 1, low_price: 1, trade_price: 1, candle_acc_trade_volume: 1 }]; }, // 🐘 v190 봉 하나 (빈 봉 = 빗썸에 없는 코인) orderbook: async () => [], warnings: async () => [],
   };
   return { e, said, calls };
 }
@@ -338,17 +338,20 @@ test('📡 요청 예산: 스캔 봉이 있으면 요청 0 · 없으면 코인�
   e.polls = [{ at: t, px: { 'KRW-BTC': 102.8 } }];
   assert.equal(await e.bigWatch(t), 1);
   assert.deepEqual(calls.filter(c => c.startsWith('KRW-BTC')), [], 'BTC 는 스캔 봉 · 값은 폴링');
-  assert.equal(calls.filter(c => /:(60|15)$/.test(c)).length, 6, 'ETH · XRP · SOL 직접 (2번씩)');
+  assert.equal(calls.filter(c => /:(60|15)$/.test(c)).length, 6, 'ETH · XRP · SOL 직접 (2번씩 · 🐘 v190 한 틱에 3개 코인까지)');
   assert.equal(e.bigReqN(t), 6);
   const lg = G.bigLog(); assert.equal(lg.length, 1); assert.equal(lg[0].m, 'KRW-BTC'); assert.equal(lg[0].px, 102.8); assert.equal(lg[0].w, 'rsi'); assert.ok(lg[0].sl >= 0.8 && lg[0].tp >= 1.2 && lg[0].bt > 0);
   assert.equal(e.bigQ, undefined, '증명 전: 회의 줄 없음');
   // 15분 안 다시 → 아무것도 안 봄
-  assert.equal(await e.bigWatch(t + 5 * 60e3), 0); assert.equal(calls.length, 6);
-  // 16분 뒤: BTC 는 스캔 봉이 20분 안이라 다시 봄 (요청 0) · 나머지는 30분 안이라 안 받음
-  assert.equal(await e.bigWatch(t + 16 * 60e3), 0, '같은 봉 묶음은 두 번 안 봄 (🔧 v186 검사)'); assert.equal(calls.length, 6);
+  // 🐘 v190: 다음 틱엔 다음 3개 코인 (DOGE · ADA · TRX) · 받은 코인은 30분 안 다시 안 받음
+  assert.equal(await e.bigWatch(t + 5 * 60e3), 0); assert.equal(calls.length, 12);
+  assert.deepEqual(calls.slice(6).filter(c => c.endsWith(':60')), ['KRW-DOGE:60', 'KRW-ADA:60', 'KRW-TRX:60']);
+  // 16분 뒤: BTC 는 스캔 봉이 20분 안이라 다시 봄 (요청 0) · 다음 3개 (LINK · AVAX · BCH)
+  assert.equal(await e.bigWatch(t + 16 * 60e3), 0, '같은 봉 묶음은 두 번 안 봄 (🔧 v186 검사)'); assert.equal(calls.length, 18);
   seeBtc(t + 14 * 60e3);
   assert.equal(await e.bigWatch(t + 17 * 60e3), 1, 'BTC 다시 봄 (새 스캔 봉 · 요청 0)');
-  assert.deepEqual(calls.slice(6), ['ticker'], '값(폴링·봉)이 3분·2분 넘게 지나면 ticker 한 번만 (셈)'); assert.equal(e.bigReqN(t + 17 * 60e3), 7);
+  assert.deepEqual(calls.slice(18), ['ticker', 'KRW-SUI:60', 'KRW-SUI:15'], '값(폴링·봉)이 3분·2분 넘게 지나면 ticker 한 번만 (셈) · 남은 SUI'); assert.equal(e.bigReqN(t + 17 * 60e3), 21);
+  assert.equal(await e.bigWatch(t + 20 * 60e3), 0); assert.equal(calls.length, 21, '11개 다 받은 뒤엔 30분까지 요청 없음');
   // 31분 뒤 → 다시 직접 받음
   const n0 = calls.length; await e.bigWatch(t + 31 * 60e3); assert.ok(calls.length - n0 >= 6);
   // 켜지면 회의 줄
@@ -383,7 +386,7 @@ test('📏 채점 틱: 245분 뒤 · 3건씩 · 3번 못 하면 닫음 · 7일 �
 // ── ⑧ 화면 · 설정 · 저장 ─────────────────────────────────────────────────
 test('📋 장치 줄 (시완 · 더 삼 · 📋 · 칸 1) · FAM.all 17 · ⚙ FIELDS 증명 묶음 · 💾 LEVER_KEYS · 💽 IDB_KEYS · GUARD_LABEL · 카드 · 칩 · SW · README', () => {
   mem.clear();
-  assert.equal(F.FAM.all, 18); assert.ok(L.FAM_KEYS.includes('bigLane')); assert.equal(L.FAM_KEYS.length, F.FAM.all);
+  assert.equal(F.FAM.all, 19); assert.ok(L.FAM_KEYS.includes('bigLane')); assert.equal(L.FAM_KEYS.length, F.FAM.all);
   const row = c => L.leverRows(c).find(r => r.key === 'bigLane');
   assert.equal(row({}).ko, '🐘 큰 코인 4시간'); assert.equal(row({}).who, 'SIM'); assert.equal(row({}).whoKo, '시완'); assert.equal(row({}).kind, 'buy-more'); assert.equal(row({}).fam, true); assert.equal(row({}).m, 1);
   assert.equal(row({}).state, 'wait'); assert.equal(row({ bigLane: 'shadow' }).state, 'shadow'); assert.equal(row({ bigLane: 'off' }).state, 'off');
@@ -414,7 +417,7 @@ test('📋 장치 줄 (시완 · 더 삼 · 📋 · 칸 1) · FAM.all 17 · ⚙ 
   assert.match(read('app/js/jobs.js'), /big: \{ label: '🐘 큰 코인 4시간', kit: 'big' \}/);
   assert.match(read('app/js/journal.js'), /big: '🐘 큰 코인 4시간'/);
   const sw = read('app/sw.js');
-  assert.match(sw, /const V = 'pt-v189'/); assert.match(sw, /'js\/biglane\.js'/);
+  assert.match(sw, /const V = 'pt-v190'/); assert.match(sw, /'js\/biglane\.js'/);
   const md = read('app/README.md');
   assert.match(md, /## 🐘 v186 큰 코인 4시간 길/); assert.match(md, /최소 약 10일/); assert.match(md, /신호가 드물 수 있어요/);
 });

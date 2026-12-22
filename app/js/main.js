@@ -72,6 +72,7 @@ import { yrCard } from './yeartest.js'; // 📈 v189 1년 시험
 import { bigCard, BIG_MODES } from './biglane.js'; // 🐘 v186 큰 코인 4시간 길 (카드 · ⚙)
 import { dcaCard, DCA_MODES } from './bigdca.js'; // 🐘 v187 큰 코인 나눠 사기 (카드 · ⚙)
 import { cnbCalc, CNB_MODES } from './cnbonus.js'; // 🤝 v182 합의 가점 (계산 보기 한 줄 · ⚙)
+import { CF_MODES } from './chartfeat.js'; // 📊 v190 차트 특징 (⚙)
 import { tnCard, TN_MODES } from './tourney.js'; // 🏆 v180 알고리즘 토너먼트 카드
 import { SPLIT_MODES } from './consensus.js'; // 🤝 v180 의견 갈림 조심 ⚙ // 🎯 v179 기대 수익 관문 카드 · 계산 보기 한 줄
 import { shortCard } from './shortshadow.js'; // 🩳 그림자 숏 (기록만)
@@ -1206,6 +1207,7 @@ function fillForm() {
   if (f.elements.evGate) f.elements.evGate.value = EV_MODES.includes(c.evGate) ? c.evGate : 'auto'; // 🎯 v179
   if (f.elements.tourney) f.elements.tourney.value = TN_MODES.includes(c.tourney) ? c.tourney : 'auto'; // 🏆 v180
   if (f.elements.cnBonus) f.elements.cnBonus.value = CNB_MODES.includes(c.cnBonus) ? c.cnBonus : 'auto'; // 🤝 v182
+  if (f.elements.chartFeat) f.elements.chartFeat.value = CF_MODES.includes(c.chartFeat) ? c.chartFeat : 'auto'; // 📊 v190
   if (f.elements.bigLane) f.elements.bigLane.value = BIG_MODES.includes(c.bigLane) ? c.bigLane : 'auto'; // 🐘 v186
   if (f.elements.bigDca) f.elements.bigDca.value = DCA_MODES.includes(c.bigDca) ? c.bigDca : 'auto'; // 🐘 v187
   if (f.elements.consensusSplit) f.elements.consensusSplit.value = SPLIT_MODES.includes(c.consensusSplit) ? c.consensusSplit : 'auto'; // 🤝 v180
@@ -1276,6 +1278,7 @@ $('#settings').onsubmit = ev => {
   if (f.elements.evGate) { const v = f.elements.evGate.value; c.evGate = EV_MODES.includes(v) ? v : 'auto'; } // 🎯 v179
   if (f.elements.tourney) { const v = f.elements.tourney.value; c.tourney = TN_MODES.includes(v) ? v : 'auto'; } // 🏆 v180
   if (f.elements.cnBonus) { const v = f.elements.cnBonus.value; c.cnBonus = CNB_MODES.includes(v) ? v : 'auto'; } // 🤝 v182
+  if (f.elements.chartFeat) { const v = f.elements.chartFeat.value; c.chartFeat = CF_MODES.includes(v) ? v : 'auto'; } // 📊 v190
   if (f.elements.bigLane) { const v = f.elements.bigLane.value; c.bigLane = BIG_MODES.includes(v) ? v : 'auto'; } // 🐘 v186
   if (f.elements.bigDca) { const v = f.elements.bigDca.value; c.bigDca = DCA_MODES.includes(v) ? v : 'auto'; } // 🐘 v187
   if (f.elements.consensusSplit) { const v = f.elements.consensusSplit.value; c.consensusSplit = SPLIT_MODES.includes(v) ? v : 'auto'; } // 🤝 v180

@@ -37,9 +37,9 @@ export function makeBackup(ls = globalThis.localStorage, now = Date.now()) {
 //   v176 protOff(🛡 보호 장치 풀기 증명 · 유령 기록에서) · newsGate(📰 뉴스 관문 증명 · 기사 기록에서)
 //   v179 evDaily(🎯 날짜별 요약 · 마지막 날) · evGate(🎯 열림·증명) · evModel(🎯 배운 모델: 지우면 다음 점검에서 되돌린 기록으로 다시 배움)
 //   v180 tnDaily(🏆 날짜별 선수 요약) · tnState(🏆 우승·증명 · 🤝 의견 갈림 조심 · ⚖ 무게) · cnModel(🤝 합의 모델: 지우면 다음 점검에서 다시 배움)
-//   v182 cnbDaily(🤝 합의 가점 날짜별 요약) · cnbState(🤝 합의 가점 증명·켬)
+//   v182 cnbDaily(🤝 합의 가점 날짜별 요약) · cnbState(🤝 합의 가점 증명·켬) · v190 cfState(📊 차트 특징 증명·켬)
 //   v186 bigLog(🐘 큰 코인 4시간 그림자 기록) · bigState(🐘 증명·켬) · v187 bigDca(🐘 나눠 사기 증명·켬)
-export const LEVER_KEYS = ['scoreDaily', 'scoreBar', 'simUp', 'makerDaily', 'makerBar', 'hourDaily', 'hourBar', 'combo175', 'kimp175', 'feeLearn175', 'protOff', 'newsGate', 'evDaily', 'evGate', 'evModel', 'tnDaily', 'tnState', 'cnModel', 'cnbDaily', 'cnbState', 'bigLog', 'bigState', 'bigDca'];
+export const LEVER_KEYS = ['scoreDaily', 'scoreBar', 'simUp', 'makerDaily', 'makerBar', 'hourDaily', 'hourBar', 'combo175', 'kimp175', 'feeLearn175', 'protOff', 'newsGate', 'evDaily', 'evGate', 'evModel', 'tnDaily', 'tnState', 'cnModel', 'cnbDaily', 'cnbState', 'bigLog', 'bigState', 'bigDca', 'cfState'];
 // 🛡 v178 불러오기 순서 · 자리: 중요한 것(설정 · 거래 일지)부터 쓰고, 큰 학습 기록(예측 · 장면 · 자산 곡선 · 이때 샀다면)은 맨 뒤에
 //  · 쓰기 전에 전체 크기를 먼저 셈 → 폰 자리(약 5MiB)를 넘으면 큰 학습 기록을 최근 것만 남기도록 미리 줄임
 //  · 다시 받으면 되는 캐시(대화·뉴스·시총)는 먼저 비움 (불러온 뒤 다시 시작하면 다시 쌓임)

@@ -9,6 +9,7 @@ import { simCoin, isScalp, simScalpRef, mergeBars, breakoutStats, squeezeStats, 
 import { sceneStep } from './scene2.js'; // 🎲 v172 새 장면 찾기 (그림자 → 증명되면 점수판 장면 점수)
 import { simPick } from './simup.js'; // 🎲 v172 시완 추천 후보 (그림자 → 증명되면 회의 후보에 더함)
 import { bigSeen, bigWarnSeen } from './biglane.js'; // 🐘 v186 큰 코인 봉 (받은 봉만 · 요청 0)
+import { cfOf } from './chartfeat.js'; // 📊 v190 차트 특징 (받은 봉만 · 요청 0 · 닫힌 봉만)
 import { stage1, wideOn, wideMin, countApi, wideNote as wideNote0 } from './widescan.js'; // 🔭 v175 전체 코인 1단계 훑기 (받은 시세만 · 2단계 봉은 상위 30개만)
 
 // 일봉 → TradingAgents riskOf/relativeOf 입력 (코인은 1년 365일)
@@ -161,6 +162,7 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
       if (!ghost) try { bigSeen(m, c15, c60); } catch { /* 🐘 v186 큰 코인이면 봉만 기억 */ }
       if (c15.length < 60 || c60.length < 50) return;
       const f = features(c15, c60);
+      const cf = cfg.chartFeat !== 'off' ? cfOf(c15, c60, Date.now()) : null; // 📊 v190 여러 봉 방향 · 지지·저항 (그림자 기록)
       const spc = spreadCost(spreads, m);
       if (scalp) { // ⚡ 스캘핑: 시완은 관문이 아니라 참고 자료 (5분봉 최근 약 3일의 실제 움직임)
         const c5 = normCandles(await api.candles(m, 5, 200));
@@ -169,10 +171,10 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
         const sim = { ...simScalpRef(bars, rtOf(spc, m), f.price, noiseFactor().x), price: f.price, atr: f.atrPct, spread: spc, hot: !!sp?.hot.includes(m), top: !!sp?.top.includes(m) };
         const fo = focus.find(x => x.market === m);
         if (fo?.breakout && !sim.breakout) sim.breakout = fo.breakout; // 박스 돌파로 불렀으면 그때 본 돌파
-        scored.push({ market: m, name: names[m] || m, f, c5, q: quickScore(f), fav: fav.includes(m), focus: !!fo, sim });
+        scored.push({ market: m, name: names[m] || m, f, c5, q: quickScore(f), fav: fav.includes(m), focus: !!fo, sim, ...(cf ? { cf } : {}) });
         return;
       }
-      scored.push({ market: m, name: names[m] || m, f, q: quickScore(f), fav: fav.includes(m), sim: { ...simCoin(c15, f, cfg, minutesLeft, c60, spc, null), price: f.price, atr: f.atrPct, spread: spc } });
+      scored.push({ market: m, name: names[m] || m, f, q: quickScore(f), fav: fav.includes(m), sim: { ...simCoin(c15, f, cfg, minutesLeft, c60, spc, null), price: f.price, atr: f.atrPct, spread: spc }, ...(cf ? { cf } : {}) });
     } catch (e) { log(`${m} 차트 실패: ${e.message}`); }
   });
   // 🔎 시완 비슷한 장면 찾기: 모든 후보 코인의 최근 약 3일에서 지금과 비슷했던 순간 → 우리 매도 규칙으로 승률·기대 수익 (채점 기록으로 보정)

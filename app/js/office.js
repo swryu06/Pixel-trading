@@ -344,15 +344,35 @@ export class Papers {
 export const CN_STAFF = ['SIM', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI'];
 const pcs = v => (Number.isFinite(+v) ? `${v > 0 ? '+' : v < 0 ? '−' : '±'}${Math.abs(+(+v).toFixed(2))}` : '—');
 export const cnSplitKo = d => (!Number.isFinite(+d) ? '—' : d < 0.45 ? '낮음' : d < 0.8 ? '보통' : '높음');
-// 🤝 v185: 머리 위 숫자 표지판은 말풍선에 가려서 없앰 → 각 분석 직원 발밑에 3×3 작은 점 (초록 사요 · 빨강 안 사요 · 회색 몰라요) · 글자 없음
-//  자세한 숫자는 사무실 아래 한 줄(🤝 …)을 누르면 뜨는 작은 창에서 (그림만 · 결정엔 안 씀)
+// 🤝 v185: 머리 위 숫자 표지판은 말풍선에 가려서 없앰 · 자세한 숫자는 사무실 아래 한 줄(🤝 …)을 누르면 뜨는 작은 창에서 (그림만 · 결정엔 안 씀)
+// 🪧 v190: 발밑 점 대신 각 분석 직원 책상 옆에 작은 숫자 팻말 ('+0.3' 초록 · '−0.2' 빨강 · '0' 회색 · 숫자가 없으면 ✔/✖/·) · 8px · 머리 위 아님
+//  자리: 책상과 옆 책상 사이 틈 가운데 (책상 윗면 높이) · 시완은 서버실 벽이 가까워 책상 앞 오른쪽 아래 (이름표·팀 표지판·다른 직원과 안 겹침 · 테스트)
+//  글자는 4자까지 ('+0.3' · '−1.2' · 0.1 보다 작으면 '+.05') → 틈(30px)에 들어감
+export const CN_TAG = { SIM: [16, 13, 0], NOVA: [35, -6, 1], TARO: [35, -6, 1], DIANA: [35, -6, 1], VIBE: [35, -6, 1], LEVI: [35, -6, 1] }; // [dx, dy, 가운데 맞춤] (발 위치 기준)
+export const CN_TAG_H = 10;
+// 팻말 글자: 숫자(몫 %) → '+0.3' · '−.04' · '0' · 숫자 없음 → 방향 ✔ ✖ ·
+export function cnTagText(v, d) {
+  if (v == null || v === '' || !Number.isFinite(+v)) return d > 0 ? '✔' : d < 0 ? '✖' : '·';
+  const a = Math.min(9.9, Math.abs(+v)); if (a < 0.005) return '0';
+  return `${+v > 0 ? '+' : '−'}${a >= 0.095 ? a.toFixed(1) : a.toFixed(2).slice(1)}`;
+}
+export const CN_TAG_COL = { y: '#1f9a4a', n: '#c8323c', z: '#6a6070' };
+// 팻말 상자 (논리 좌표 [x, y, w, h]) · c 로 글자 너비를 잼 → 겹침 확인(테스트)·그리기 같은 셈
+export function cnTagBox(c, k, text, pos) {
+  const o = CN_TAG[k], p = pos?.[k]; if (!o || !p) return null;
+  c.font = `8px ${FONT}`; const w = Math.ceil(c.measureText(text).width) + 5;
+  return [Math.round(p[0] + o[0] - (o[2] ? w / 2 : 0)), Math.round(p[1] + o[1]), w, CN_TAG_H];
+}
 export function drawConsensus(c, cn, pos) {
   if (!cn) return 0;
   let n = 0;
+  c.textBaseline = 'middle';
   for (const k of CN_STAFF) {
-    const p = pos[k]; if (!p) continue;
-    const d = cnDir(cn, k), x = Math.round(p[0] + 8), y = Math.round(p[1] + 1);
-    R(c, OL, x - 1, y - 1, 5, 5); R(c, d > 0 ? '#3cc46a' : d < 0 ? '#e0505a' : '#9aa0b4', x, y, 3, 3); n++;
+    const d = cnDir(cn, k), t = cnTagText(cn.votes?.[k], d), bx = cnTagBox(c, k, t, pos); if (!bx) continue;
+    const [x, y, w, h] = bx;
+    R(c, OL, x - 1, y - 1, w + 2, h + 2); R(c, '#fffdf6', x, y, w, h); R(c, d > 0 ? '#3cc46a' : d < 0 ? '#e0505a' : '#9aa0b4', x, y + h - 2, w, 2);
+    c.fillStyle = CN_TAG_COL[d > 0 ? 'y' : d < 0 ? 'n' : 'z']; c.font = `8px ${FONT}`; c.fillText(t, x + 3, y + 4.5);
+    n++;
   }
   return n;
 }
@@ -509,17 +529,20 @@ export class Office {
     let b = this.bubbles[k];
     if (!b) {
       b = document.createElement('div'); b.className = 'bubble'; this.ov.appendChild(b); this.bubbles[k] = b;
-      b.addEventListener('click', ev => { ev.stopPropagation(); this.onOpen?.(k); });
+      // 🪧 v190 말풍선은 두 줄까지 (…) → 잘린 말풍선을 누르면 먼저 전체 글 · 그다음(또는 안 잘렸으면) 예전처럼 자세히 보기
+      b.addEventListener('click', ev => { ev.stopPropagation(); if (b.classList.contains('cut') && !b.classList.contains('open')) { b.classList.add('open'); this.place(k); clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove('show'), 15000); return; } this.onOpen?.(k); });
     }
     b.classList.toggle('work', work);
     const more = !work && this.hasNote?.(k);
-    b.textContent = '';
-    const who = document.createElement('b'); who.className = 'bw'; who.textContent = nameOf(k) + ' '; b.appendChild(who);
-    b.appendChild(document.createTextNode(text.length > 64 ? text.slice(0, 62) + '…' : text));
-    if (work) { const d = document.createElement('i'); d.className = 'dots'; b.appendChild(d); }
+    b.textContent = ''; b.classList.remove('open', 'cut');
+    const tx = document.createElement('span'); tx.className = 'bt'; b.appendChild(tx);
+    const who = document.createElement('b'); who.className = 'bw'; who.textContent = nameOf(k) + ' '; tx.appendChild(who);
+    tx.appendChild(document.createTextNode(text.length > 240 ? text.slice(0, 238) + '…' : text)); // 전체 글 (눌러서 펼침) · 보이는 건 두 줄
+    if (work) { const d = document.createElement('i'); d.className = 'dots'; tx.appendChild(d); }
     if (more) { const m = document.createElement('span'); m.className = 'more'; m.textContent = '눌러서 자세히 ▸'; b.appendChild(m); }
     b._at = performance.now();
     b.classList.remove('show'); void b.offsetWidth; b.classList.add('show');
+    b.classList.toggle('cut', tx.scrollHeight > tx.clientHeight + 1); // 두 줄 넘음
     const open = Object.entries(this.bubbles).filter(([, o]) => o.classList.contains('show')).sort((x, y) => y[1]._at - x[1]._at);
     open.slice(2).forEach(([, o]) => o.classList.remove('show'));
     for (const [, o] of open) o.style.zIndex = o === b ? 3 : 2;
@@ -644,7 +667,7 @@ export class Office {
     items.push({ y: this.cat.y, draw: () => this.cat.draw(c, t) });
     items.sort((a, b) => a.y - b.y).forEach(i => i.draw());
     this.tags(c, t);
-    if (this.cn && this.cn.until > t) drawConsensus(c, this.cn, Object.fromEntries(CN_STAFF.map(k => [k, [this.people[k].x, this.people[k].y]]))); // 🤝 v180 (v185: 발밑 작은 점)
+    if (this.cn && this.cn.until > t) drawConsensus(c, this.cn, Object.fromEntries(CN_STAFF.map(k => [k, SEATS[k]]))); // 🤝 v180 (v185: 발밑 작은 점 · 🪧 v190: 책상 옆 숫자 팻말 · 분석 직원은 자리에 있음)
     this.cnSync();
     this.papers.draw(c);
     this.fx.draw(c);

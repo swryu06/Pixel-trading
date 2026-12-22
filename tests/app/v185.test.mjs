@@ -32,14 +32,11 @@ test('🤝 눌러서 자세히: 합의 · 기대(비용 뺀) · 갈림 · 직원
 test('🤝 성적 기록이 적으면(raw) 아랫줄: 점수로만 계산', () => {
   assert.match(O.cnPopRows({ ...CN, raw: true }).foot, /^성적 기록이 적어 점수로만 계산/);
 });
-test('🤝 머리 위 표지판 없음: 글자 0개 · 발밑 3×3 점 6개 (초록·빨강·회색)', () => {
+test('🤝 머리 위 표지판 없음 (🪧 v190: 발밑 점 → 책상 옆 숫자 팻말 6개 · 머리 위 아님)', () => {
   const { c, calls } = fake();
   assert.equal(O.drawConsensus(c, CN, POS), 6);
-  assert.equal(calls.text.length, 0);
-  const dots = calls.rect.filter(r => r[2] === 3 && r[3] === 3);
-  assert.equal(dots.length, 6);
-  assert.deepEqual(dots.map(r => r[4]), ['#3cc46a', '#e0505a', '#3cc46a', '#9aa0b4', '#3cc46a', '#3cc46a']);
-  for (const [i, k] of O.CN_STAFF.entries()) assert.ok(dots[i][1] >= POS[k][1], '발밑 (머리 위 아님)');
+  assert.deepEqual(calls.text, ['+0.3', '−0.1', '+0.1', '0', '+.05', '+0.2']);
+  for (const k of O.CN_STAFF) { const b = O.cnTagBox(c, k, '+0.3', POS); assert.ok(b[1] >= POS[k][1] - 10, '머리 위 아님'); }
   assert.equal(O.drawConsensus(c, null, POS), 0);
 });
 test('🤝 그림만: 사무실 연결·내리는 때 그대로 · HTML 한 줄 · 창 · CSS', () => {
@@ -52,8 +49,8 @@ test('🤝 그림만: 사무실 연결·내리는 때 그대로 · HTML 한 줄 
   const css = read('app/style.css');
   assert.match(css, /#overlay \.cnline\{[^}]*z-index:5[^}]*pointer-events:auto/); assert.match(css, /#overlay \.cnpop\{/);
 });
-test('📦 서비스 워커 pt-v189 · README v185', () => {
-  assert.match(read('app/sw.js'), /^const V = 'pt-v189';$/m);
+test('📦 서비스 워커 pt-v190 · README v185', () => {
+  assert.match(read('app/sw.js'), /^const V = 'pt-v190';$/m);
   const md = read('app/README.md'); assert.match(md, /## 🤝 v185 합의 한 줄 · 눌러서 자세히/); assert.ok(md.indexOf('## 🤝 v185') < md.indexOf('## 🤝 v184'));
 });
 test('🔧 v185 검사: 한 줄은 왼쪽 라운지 (매도 회의 서진 안 가림) · 다시 누르면 닫힘 · 새 합의면 창도 새로', () => {

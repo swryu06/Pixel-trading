@@ -326,7 +326,7 @@ test('🤝 사무실: 분석 직원 6명 발밑 점(+ 초록 · − 빨강) + �
   const cn = { votes: { SIM: 0.3, NOVA: -0.1, TARO: 0.12, DIANA: 0, VIBE: 0.05, LEVI: 0.2 }, k: 4, n: 6, ev: 0.15, d: 0.3, name: '비비' };
   const pos = { SIM: [52, 114], NOVA: [46, 204], TARO: [116, 204], DIANA: [186, 204], VIBE: [46, 278], LEVI: [116, 278] };
   assert.equal(O.drawConsensus(c, cn, pos), 6);
-  assert.equal(calls.text.length, 0, 'v185: 머리 위 글자 없음');
+  assert.deepEqual(calls.text, ['+0.3', '−0.1', '+0.1', '0', '+.05', '+0.2'], 'v185: 머리 위 글자 없음 · 🪧 v190: 책상 옆 숫자 팻말');
   assert.equal(O.cnLineText(cn), '🤝 비비 4/6 · +0.15%');
   assert.deepEqual(O.cnPopRows(cn).rows.map(r => r.v), ['+0.3', '−0.1', '+0.12', '±0', '+0.05', '+0.2']);
   assert.ok(calls.rect < 80, `사각형 ${calls.rect}개`);
@@ -339,7 +339,7 @@ test('🤝 사무실: 분석 직원 6명 발밑 점(+ 초록 · − 빨강) + �
 // ── 📋 · ⚙ · 💾 · 카드 · SW · README ──────────────────────────────────────
 test('📋 장치 줄: 🏆 토너먼트 (더 삼 · 📋 · 칸 4) · 🤝 의견 갈림 조심 (덜 삼) · FAM.all 15 · ⚙ FIELDS · 💾 LEVER_KEYS · 카드 · SW · README', () => {
   mem.clear(); F.setFamK(null);
-  assert.equal(F.FAM.all, 18); assert.ok(L.FAM_KEYS.includes('tourney')); assert.ok(!L.FAM_KEYS.includes('cnSplit')); assert.equal(L.FAM_KEYS.length, F.FAM.all);
+  assert.equal(F.FAM.all, 19); assert.ok(L.FAM_KEYS.includes('tourney')); assert.ok(!L.FAM_KEYS.includes('cnSplit')); assert.equal(L.FAM_KEYS.length, F.FAM.all);
   const r = L.leverRows({}).find(x => x.key === 'tourney');
   assert.equal(r.kind, 'buy-more'); assert.equal(r.fam, true); assert.equal(r.m, 4); assert.equal(r.state, 'wait'); assert.ok(!r.err, r.err);
   assert.equal(L.leverRows({ tourney: 'off' }).find(x => x.key === 'tourney').state, 'off');
@@ -353,7 +353,7 @@ test('📋 장치 줄: 🏆 토너먼트 (더 삼 · 📋 · 칸 4) · 🤝 의�
   assert.match(read('app/index.html'), /<h2>🏆 알고리즘 토너먼트<\/h2>.*<div id="tncard"><\/div>/);
   assert.ok(read('app/index.html').indexOf('id="evcard"') < read('app/index.html').indexOf('id="tncard"'));
   assert.match(read('app/js/main.js'), /tnCard\(engine\.cfg, Date\.now\(\)\)/);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v189';$/m); for (const f of ['js/consensus.js', 'js/tourney.js']) assert.ok(sw.includes(`'${f}'`), f);
-  const md = read('app/README.md'); assert.match(md, /## 🏆🤝 v180 토너먼트 · 합의실/); assert.match(md, /pt-v189/); assert.match(md, /10일/);
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v190';$/m); for (const f of ['js/consensus.js', 'js/tourney.js']) assert.ok(sw.includes(`'${f}'`), f);
+  const md = read('app/README.md'); assert.match(md, /## 🏆🤝 v180 토너먼트 · 합의실/); assert.match(md, /pt-v190/); assert.match(md, /10일/);
   assert.match(read('app/js/engine.js'), /this\.tnTick\?\.\(\)/);
 });

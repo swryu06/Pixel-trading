@@ -1,5 +1,6 @@
 // 🗣 v188 토론 항상 열기 (⚙ openDebate · 기본 켬 · 끄면 예전 그대로)
 //  분석 직원 6명은 분석·합의만 → 점수 관문(기준·🛑·🎯·🏆·🌫·🎲·🤝)은 참고만 · 토론(강혁·동헌) → 도현 → 리스크 팀 → 다인 → 승우 순서는 그대로
+//  · 🗣 v190 바닥: 점수 > 0 또는 합의 4/6↑ 인 후보만 (없으면 관망)
 //  · 후보: 점수판 줄 (ai0 빼고) 을 합의 순위 + 점수 순위 합으로 → 앞 5개만 보고, 그중 최대 3개를 차례로 심사 (통과하면 멈춤)
 //  · ♻ 20분 안 같은 코인 · 가격 ±1% 안 · 지난 결론이 매수 통과가 아니면 토론 생략 (AI 0원 · 칸을 안 씀)
 //  · 🗣 도현에게 토론자 숫자 적중 한 줄 (각자 8개 이상일 때만 · 10분 기억)
@@ -9,10 +10,13 @@ import { REPLAY, clusterRows, tCrit } from './numbers.js';
 import { kstDay, SIDES } from './debatestats.js';
 import { nameOf } from './names.js';
 
-export const OPEN = { top: 3, pool: 5, reuseMin: 20, reusePct: 1, accN: 8, accTtlMin: 10, minN: 8, minDays: 3, sureDays: 5, sureP: 0.025 };
+export const OPEN = { floorK: 4, top: 3, pool: 5, reuseMin: 20, reusePct: 1, accN: 8, accTtlMin: 10, minN: 8, minDays: 3, sureDays: 5, sureP: 0.025 };
 // 엔진이 켠 회의에서만 (ctx.openDebate === true · ⚙ openDebate 끔이면 false)
 export const openOn = ctx => ctx?.openDebate === true && ctx?.cfg?.openDebate !== false;
 const fin = Number.isFinite;
+// 🗣 v190 토론 바닥: 점수 합계 > 0 이거나 분석 직원 6명 중 4명↑ 산다 (합의 cnK · 합의가 없으면 점수만) → 둘 다 아니면 토론 안 함 (기록·og 는 그대로)
+export const odFloor = (b, K = OPEN) => !!b && ((fin(b.total) && b.total > 0) || (fin(b.cnK) && b.cnK >= K.floorK));
+export const floorNote = b => `토론 안 함: 점수 ≤ 0 · 합의 ${fin(b?.cnK) ? b.cnK : '—'}/6`;
 
 // 📊 순위: 합의 순위(합의 기대 cn 큰 순 · cn 없는 줄은 뒤에서 점수 순) + 점수 순위(total 큰 순) → 합이 작을수록 앞
 //  같으면 cn 큰 쪽 → total 큰 쪽 → 코인 이름 순 (늘 같은 순서)

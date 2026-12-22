@@ -283,7 +283,7 @@ test('⚡ 아무 이득 없는 세계: 장 흐름 공유 · 코인 이어짐 · 
   for (const [wi, W] of Ws.entries()) {
     let on = 0, nv = 0, pw = 0;
     for (let r = 0; r < runs; r++) { const rows = world(W, 1000 * wi + r + 1); if (everOn(rows, fastStep)) on++; if (everOn(rows, naive)) nv++; }
-    for (let r = 0; r < 40; r++) if (everOn(world({ ...W, N: W.rate > 1 ? 1000 : 800 }, 5e5 + 1000 * wi + r, 0.4), fastStep)) pw++; // 확인에 96시간이 들어 기록이 길어야 (800~1000줄: 39/40 · 32/40)
+    for (let r = 0; r < 40; r++) if (everOn(world({ ...W, N: W.rate > 1 ? 1400 : 800 }, 5e5 + 1000 * wi + r, 0.4), fastStep)) pw++; // 확인에 96시간이 들어 기록이 길어야 (800~1000줄: 39/40 · 32/40 · 📊 v190 장치 19개라 기준이 조금 엄격 → 세계 2 는 1400줄)
     assert.ok(on / runs <= 0.05, `세계 ${wi + 1}: 잘못 켜짐 ${on}/${runs}`);
     assert.ok(nv / runs > 0.1, `세계 ${wi + 1}: 그대로 t ≥ 2 는 ${nv}/${runs}`);
     assert.ok(pw / 40 >= 0.5, `세계 ${wi + 1}: 진짜 + 를 켬 ${pw}/40`);

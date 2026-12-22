@@ -63,7 +63,7 @@ function power(critOf, mu, runs, seed0) {
 }
 
 test('📋 전체 기준 riskCrit: 자기 기준보다 늘 같거나 엄격 · K·칸 수가 많을수록 엄격 · 날짜 2개 미만이면 자기 기준', () => {
-  assert.equal(F.FAM.a, 0.006); assert.equal(F.FAM.all, 18); assert.equal(F.FAM.probMin, 5); assert.equal(F.FAM.probMax, 20);
+  assert.equal(F.FAM.a, 0.006); assert.equal(F.FAM.all, 19); assert.equal(F.FAM.probMin, 5); assert.equal(F.FAM.probMax, 20);
   for (const B of [8, 10, 15, 30, 90, 180]) {
     assert.ok(F.riskCrit(B, SB.barCrit, 1, 1) >= SB.barCrit(B) - 1e-9, `K=1 B=${B}`);
     assert.equal(F.riskCrit(B, SB.barCrit, 1, 2), Math.max(SB.barCrit(B), tCrit(0.003, B - 1)), 'K=2 → p 0.003 = 예전 기준과 같음');
@@ -73,8 +73,8 @@ test('📋 전체 기준 riskCrit: 자기 기준보다 늘 같거나 엄격 · K
   }
   assert.equal(F.riskCrit(1, 3), 3); assert.equal(F.riskCrit(0, () => 99), 99);
   // K: 정하기 전엔 가장 엄격(12) · 1~12 로 자름
-  F.setFamK(null); assert.equal(F.famK(), 18);
-  assert.equal(F.setFamK(5), 5); assert.equal(F.setFamK(99), 18); assert.equal(F.setFamK(0), 1); F.setFamK(null);
+  F.setFamK(null); assert.equal(F.famK(), 19);
+  assert.equal(F.setFamK(5), 5); assert.equal(F.setFamK(99), 19); assert.equal(F.setFamK(0), 1); F.setFamK(null);
   // 시험 기간: 새 날짜 5~20일 · 평균 + 아니면 끔
   assert.equal(F.probFail(4, -1), false); assert.equal(F.probFail(5, 0), true); assert.equal(F.probFail(5, 0.01), false); assert.equal(F.probFail(20, -0.1), true); assert.equal(F.probFail(21, -0.1), false); assert.equal(F.probFail(6, null), true);
 });
@@ -174,27 +174,27 @@ test('📋 장치 목록: 모든 장치 · 종류 · 담당 · K(끔 빼고 · �
   mem.clear(); F.setFamK(null);
   const rows = L.leverRows({});
   const kinds = Object.fromEntries(rows.map(r => [r.key, r.kind]));
-  assert.deepEqual(kinds, { gray: 'buy-more', simLow: 'buy-more', scene: 'buy-more', simPick: 'buy-more', combo: 'size', kimpBon: 'buy-more', maker: 'order', rescue: 'buy-more', theme: 'buy-more', news: 'buy-more', talkUp: 'buy-more', fast: 'buy-more', protRel: 'buy-more', evGate: 'buy-more', tourney: 'buy-more', cnBonus: 'buy-more', bigLane: 'buy-more', bigDca: 'buy-more',
+  assert.deepEqual(kinds, { gray: 'buy-more', simLow: 'buy-more', scene: 'buy-more', simPick: 'buy-more', combo: 'size', kimpBon: 'buy-more', maker: 'order', rescue: 'buy-more', theme: 'buy-more', news: 'buy-more', talkUp: 'buy-more', fast: 'buy-more', protRel: 'buy-more', evGate: 'buy-more', tourney: 'buy-more', cnBonus: 'buy-more', bigLane: 'buy-more', bigDca: 'buy-more', chartFeat: 'buy-more',
     brake: 'buy-less', hour: 'buy-less', fee: 'buy-less', kimpPen: 'buy-less', insp: 'buy-less', talkDown: 'buy-less', macro: 'buy-less', cnSplit: 'buy-less', taroPromo: 'info', taroLearn: 'info', aceCode: 'info', exitPick: 'info', scoreLearn: 'info' });
-  assert.deepEqual(L.FAM_KEYS, ['gray', 'simLow', 'scene', 'simPick', 'combo', 'kimpBon', 'maker', 'rescue', 'theme', 'news', 'talkUp', 'fast', 'protRel', 'evGate', 'tourney', 'cnBonus', 'bigLane', 'bigDca']);
+  assert.deepEqual(L.FAM_KEYS, ['gray', 'simLow', 'scene', 'simPick', 'combo', 'kimpBon', 'maker', 'rescue', 'theme', 'news', 'talkUp', 'fast', 'protRel', 'evGate', 'tourney', 'cnBonus', 'bigLane', 'bigDca', 'chartFeat']);
   assert.equal(L.FAM_KEYS.length, F.FAM.all);
   for (const r of rows) { assert.ok(r.whoKo && r.ko && r.eff, r.key); assert.ok(!r.err, `${r.key} ${r.err}`); assert.ok(['off', 'shadow', 'wait', 'open', 'closed', 'base'].includes(r.state)); }
   assert.equal(rows.find(r => r.key === 'combo').whoKo, '승우'); assert.equal(rows.find(r => r.key === 'gray').whoKo, '영민');
   const now = Date.parse('2026-12-21T03:00:00Z');
-  assert.equal(L.famCount(rows, now).K, 18);
+  assert.equal(L.famCount(rows, now).K, 19);
   // ⚙ 끔 → K 줄어듦 · 그림자는 셈 (⚙ 자동으로 바꾸면 바로 켜짐)
-  assert.equal(L.famCount(L.leverRows({ grayZone: 'off', combo15: 'off', simLow: 'shadow', newsWatch: false }), now).K, 15);
+  assert.equal(L.famCount(L.leverRows({ grayZone: 'off', combo15: 'off', simLow: 'shadow', newsWatch: false }), now).K, 16);
   // 🔧 v176 검사: 켜진 지 20일 넘었다고 빠지지 않음 · 칸이 여럿인 장치(조합)는 안 빠짐 · 칸 하나 + 시험 기간 통과한 것만 빠짐 (Holm)
   S.save(C.CB_KEY, { c: { 'neutral:pass': { on: true, at: now - 25 * 86400e3, chk: { day: '2026-12-20', n: 40, B: 18, m: 0.3, t: 5.1, crit: 4.6 } } } });
   S.save(SB.BAR_KEY, { gray: { neutral: { open: true, at: now - 2 * 86400e3, chk: { day: '2026-12-20', B: 9, n: 25, m: 0.2, t: 4.4, crit: 4.3 } } } });
   S.save(UPm.UP_KEY, { lo: { on: true, at: now - 25 * 86400e3, chk: { day: '2026-12-20', B: 30, n: 70, m: 0.2, t: 5, crit: 4.8, post: { B: 12, m: 0.1 } } } });
   let r2 = L.leverRows({}, now);
   assert.equal(r2.find(r => r.key === 'combo').state, 'open'); assert.equal(r2.find(r => r.key === 'gray').state, 'open'); assert.equal(r2.find(r => r.key === 'simLow').state, 'open');
-  assert.deepEqual(L.famCount(r2, now), { K: 18, act: 18, done: 0 }, '시험 기간 12일 · 조합은 칸 6개');
+  assert.deepEqual(L.famCount(r2, now), { K: 19, act: 19, done: 0 }, '시험 기간 12일 · 조합은 칸 6개');
   S.save(UPm.UP_KEY, { lo: { on: true, at: now - 25 * 86400e3, chk: { day: '2026-12-20', B: 30, n: 70, m: 0.2, t: 5, crit: 4.8, post: { B: 20, m: 0.1 } } } });
   r2 = L.leverRows({}, now);
-  assert.deepEqual(L.famCount(r2, now), { K: 17, act: 18, done: 1 }, '시험 기간 20일 + 통과');
-  const s = L.leverSync({}, now, true); assert.equal(s.K, 17); assert.equal(F.famK(), 17);
+  assert.deepEqual(L.famCount(r2, now), { K: 18, act: 19, done: 1 }, '시험 기간 20일 + 통과');
+  const s = L.leverSync({}, now, true); assert.equal(s.K, 18); assert.equal(F.famK(), 18);
   // 정렬: 켜짐 먼저 → 증명에 가까운 순
   const so = L.leverSort(r2); assert.equal(so[0].state, 'open'); assert.ok(so.findIndex(r => r.state === 'wait') > so.findIndex(r => r.state === 'open'));
   // 카드
@@ -214,7 +214,7 @@ test('📋 장치 목록: 모든 장치 · 종류 · 담당 · K(끔 빼고 · �
   assert.match(read('app/js/main.js'), /renderLevers\(\); \/\/ 📋 v176/);
   const eng = read('app/js/engine.js'); assert.ok(eng.indexOf('this.leverTick?.()') > 0 && eng.indexOf('this.leverTick?.()') < eng.indexOf('this.barTick(); //'), '증명 검사 앞에서 K');
   assert.match(read('app/style.css'), /\.lvh\{display:flex;flex-wrap:wrap/);
-  const sw = read('app/sw.js'); assert.match(sw, /const V = 'pt-v189'/); for (const f of ['js/famcrit.js', 'js/levers.js']) assert.ok(sw.includes(`'${f}'`), f);
+  const sw = read('app/sw.js'); assert.match(sw, /const V = 'pt-v190'/); for (const f of ['js/famcrit.js', 'js/levers.js']) assert.ok(sw.includes(`'${f}'`), f);
   assert.match(read('app/README.md'), /## 📋 v176 장치 현황판/);
   F.setFamK(null); mem.clear();
 });
@@ -263,7 +263,7 @@ test('🔧 v176 검사: 시험 기간 창 · 🧭 장면 · ⚡ · 방식 줄 ·
   S.save(UPm.UP_KEY, st);
   const sc = c => L.leverRows(c).find(r => r.key === 'scene');
   assert.equal(sc({ scene2: 'shadow' }).state, 'open'); assert.equal(sc({ scene2: 'off' }).state, 'off');
-  assert.equal(L.famCount(L.leverRows({ scene2: 'shadow' })).act, 18);
+  assert.equal(L.famCount(L.leverRows({ scene2: 'shadow' })).act, 19);
   const { sceneFor } = await import('../../app/js/agents.js');
   assert.equal(sceneFor({ cfg: {}, scene: { ok: true }, scene2: {} }, { sim: { knn: { n: 40 } } }).ok, false, 'v171 sceneRank 만으로는 안 엶');
   // ⚡: 확인 실패 횟수(f)는 '켰다가 꺼짐'이 아님
