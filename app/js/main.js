@@ -619,7 +619,7 @@ function renderCrew() {
   for (const b of box.children) {
     const k = b.dataset.k, s = office.status(k), p = office.people[k], [label, cls] = CREW_ST[s];
     const st = b.querySelector('.st'); if (st.textContent !== label) { st.textContent = label; st.className = 'st s-' + cls; }
-    const what = s === 'work' ? (WORK[k] || '').replace(/^\S+\s/, '') : s === 'walk' ? (p?.atMeet ? '회의실로 가는 중' : '자리로 돌아가는 중') : p?.atMeet ? '회의실' : '자리에서 대기';
+    const what = s === 'work' ? (WORK[k] || '').replace(/^\S+\s/, '') : p?.away ? office.awayText(k) : s === 'walk' ? (p?.atMeet ? '회의실로 가는 중' : '자리로 돌아가는 중') : p?.atMeet ? '회의실' : '자리에서 대기';
     b.querySelector('.what').textContent = what;
     b.querySelector('.cost').textContent = k === 'INSP' ? '코드 · AI 0원' : `오늘 AI ${won(Math.round(crewCost[k] || 0))}원`; // 🔍 다인은 코드 직원
     const lv = crewLv[k]; b.querySelector('.lvl').textContent = lv ? `${lv.title}${'★'.repeat(Math.max(0, lv.lv - 1))} · 적중 ${lv.hit ?? '—'}%` : '';

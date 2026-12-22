@@ -1,6 +1,6 @@
 // 🎨 v194 사무실 탭 위쪽 (승인 시안): 코인 알약 · 시세 카드 · 작은 차트 · 진행 상태 · 6단계 · 실시간 발언.
 //  매매·AI 는 그대로 (보여 주기만). 시세는 빗썸 공개 API (사무실 탭이 보일 때만 · 절전·숨김이면 안 받음).
-import { AGENTS, nameOf } from './office.js';
+import { AGENTS, nameOf, AWAY } from './office.js';
 
 export const STEPS6 = [['애널리스트', '분석'], ['토론', '강혁·동헌'], ['다인', '감사'], ['리스크', '점검'], ['승우', '결재'], ['성안', '실행']];
 export const BIG6 = ['분석 중', '토론 중', '다인 감사', '리스크 점검', '승우 결재', '성안 실행'];
@@ -47,8 +47,8 @@ export function shortPx(v) {
 export const fullPx = v => { v = +v; return !Number.isFinite(v) || v <= 0 ? '—' : v >= 100 ? Math.round(v).toLocaleString('ko-KR') : String(+v.toPrecision(5)); };
 export const agoText = (t, now = Date.now()) => { const s = Math.max(0, (now - t) / 1000); return s < 60 ? '방금' : s < 3600 ? `${Math.floor(s / 60)}분 전` : `${Math.floor(s / 3600)}시간 전`; };
 const mmss = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-const ROOM = { BULL: '토론방', BEAR: '토론방', ZEN: '토론방', INSP: '감사석', AGGR: '리스크팀', NEUT: '리스크팀', CONS: '리스크팀', BLITZ: '트레이딩', WATCH: '트레이딩', ACE: '대표실', CHIEF: '대표실' };
-const roomOf = (k, p) => (p?.atSell ? '리스크팀' : p?.atMeet ? '토론방' : ROOM[k] || (ANALYST.has(k) ? '분석팀' : ''));
+const ROOM = { BULL: '토론팀 자리', BEAR: '토론팀 자리', ZEN: '토론방', INSP: '감사석', AGGR: '리스크팀', NEUT: '리스크팀', CONS: '리스크팀', BLITZ: '트레이딩', WATCH: '트레이딩', ACE: '대표실', CHIEF: '대표실' };
+const roomOf = (k, p) => (p?.atSell ? '리스크팀' : p?.atMeet ? '토론방' : p?.away ? AWAY[p.away.spot]?.join(' ') || '' : ROOM[k] || (ANALYST.has(k) ? '분석팀' : '')); // 🚶 산책 중이면 간 곳
 const luma = hex => { const n = parseInt(String(hex).slice(1), 16); return (n >> 16) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114; };
 export const avColor = k => { const a = AGENTS[k]; if (!a) return '#8a7f75'; return luma(a.shirt) > 190 ? (luma(a.hair) > 170 ? '#8a7f75' : a.hair) : a.shirt; };
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);

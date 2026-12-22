@@ -144,6 +144,71 @@ function routeTo(k, target, L = layout(false)) {
 const MEET_HOLD = 90000; // 마지막 발언 뒤 이 시간이 지나면 자리로 돌아감
 const sellPath = k => SELL_PATH[k].map(p => p.slice());
 
+// 🚶 쉬는 시간 (그림만 · 매매와 무관): 일·회의가 없는 직원이 가끔 정수기 · 화장실 · 커피 · 창가 · 옆자리 수다를 다녀옴
+//  한 번에 최대 2명 · 한 사람당 3~10분에 한 번 · 회의·일이 생기면 바로 그쪽으로 · 같은 씨앗이면 같은 움직임 (시험용)
+export const AWAY = { water: ['💧', '정수기'], wc: ['🚻', '화장실'], coffee: ['☕', '커피'], window: ['🪟', '창가'], chat: ['💬', '수다'] };
+export const WANDER = { gap: [180e3, 600e3], first: [20e3, 300e3], max: 2, stay: [8e3, 20e3], wc: [15e3, 35e3], retry: 20e3 };
+export function mkRng(seed = 1) { // mulberry32
+  let s = (seed >>> 0) || 1;
+  return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+const span = (r, [a, b]) => a + r() * (b - a);
+// 산책 가도 되는 사람: 일·회의·매도 회의·걷는 중·말하는 중이 아님
+export const canWander = (p, t) => !!p && !p.busy && !p.atMeet && !p.atSell && !p.away && !p.path.length && !(p.talkUntil > t);
+// 길 그물 (점 이름 → 좌표 · 이웃) → 가장 짧은 길 (점 좌표들, 양 끝 포함)
+export function mkNet(nodes, edges) {
+  const adj = {}; for (const k of Object.keys(nodes)) adj[k] = [];
+  for (const [a, b] of edges) { adj[a].push(b); adj[b].push(a); }
+  return { nodes, adj };
+}
+export function netPath(net, a, b) {
+  const { nodes, adj } = net; if (!nodes[a] || !nodes[b]) return [];
+  const dist = { [a]: 0 }, prev = {}, todo = new Set([a]);
+  while (todo.size) {
+    let u = null; for (const v of todo) if (u === null || dist[v] < dist[u]) u = v;
+    todo.delete(u); if (u === b) break;
+    for (const v of adj[u]) {
+      const d = dist[u] + Math.hypot(nodes[u][0] - nodes[v][0], nodes[u][1] - nodes[v][1]);
+      if (dist[v] === undefined || d < dist[v] - 1e-9) { dist[v] = d; prev[v] = u; todo.add(v); }
+    }
+  }
+  if (dist[b] === undefined) return [];
+  const out = []; for (let u = b; u !== undefined; u = prev[u]) out.unshift(nodes[u].slice());
+  return out;
+}
+// 픽셀 사무실 길: 위 통로(LANE2) · 분석팀 가운데 통로(244) · 아래 통로(LANE3) · 가운데 세로 통로(AISLE)로 이어짐
+const LANE_M = 244;
+const PX_NET = (() => {
+  const nodes = {}, edges = [];
+  for (const [id, y, xs] of [['2', LANE2, [46, 50, 116, 158, 186, 240, 282, 298, 309, 310, 336]], ['m', LANE_M, [46, 116, 186, 240]], ['3', LANE3, [12, 56, 100, 142, 210, 240, 270, 330]]]) {
+    xs.forEach((x, i) => { nodes[`${id}:${x}`] = [x, y]; if (i) edges.push([`${id}:${xs[i - 1]}`, `${id}:${x}`]); });
+  }
+  edges.push(['2:240', 'm:240'], ['m:240', '3:240']);
+  return mkNet(nodes, edges);
+})();
+// 자리 → 통로 (거쳐 가는 점 · 통로 점)
+const PX_EXIT = {
+  SIM: [[[84, 114], [84, 132], [50, 132]], '2:50'], ACE: [[[344, 96], [344, 128], [298, 128]], '2:298'], CHIEF: [[[298, 117]], '2:298'],
+  NOVA: [[], '2:46'], TARO: [[], '2:116'], DIANA: [[], '2:186'], VIBE: [[], 'm:46'], LEVI: [[], 'm:116'], TAPE: [[], 'm:186'],
+  BULL: [[], '2:282'], BEAR: [[], '2:336'], ZEN: [[], '2:310'],
+  BLITZ: [[], '3:56'], WATCH: [[], '3:142'], AGGR: [[], '3:210'], NEUT: [[], '3:270'], CONS: [[], '3:330'],
+};
+const pxExit = (k, L) => (k === 'INSP' ? [L.routeUp.INSP.slice(0, -1).map(p => p.slice()), '2:309'] : PX_EXIT[k] ? [PX_EXIT[k][0].map(p => p.slice()), PX_EXIT[k][1]] : null);
+// 산책 장소: 통로 점 → 거쳐 가는 점 → 설 자리 (마지막) · 정수기·커피는 휴게 공간 · 화장실 문·창문은 왼쪽 벽
+export const PX_SPOT = { water: ['3:100', [[100, 404], [160, 431]]], coffee: ['3:100', [[100, 404], [132, 431]]], window: ['3:12', [[12, 409]]], wc: ['3:12', [[12, 346]]] };
+// 자리에서 산책 장소까지 길 (자리 빼고 · 마지막이 설 자리) · 수다는 옆 사람 자리 옆
+export function pxAwayRoute(k, spot, L, w) {
+  const ex = pxExit(k, L); if (!ex) return null;
+  const [pts, node] = ex;
+  if (spot === 'chat') {
+    const ey = pxExit(w, L), s = L.seats[w]; if (!ey || !s) return null;
+    const sx = s[0] + (s[0] > 300 ? -16 : 16), back = ey[0].slice().reverse(), last = back.length ? back[back.length - 1] : PX_NET.nodes[ey[1]];
+    return [...pts, ...netPath(PX_NET, node, ey[1]), ...back, [sx, last[1]], [sx, s[1] - 2]];
+  }
+  const sp = PX_SPOT[spot]; if (!sp) return null;
+  return [...pts, ...netPath(PX_NET, node, sp[0]), ...sp[1].map(p => p.slice())];
+}
+
 const R = (c, col, a, b, w, h) => { c.fillStyle = col; c.fillRect(a, b, w, h); };
 const box = (c, col, a, b, w, h) => { R(c, OL, a - 1, b - 1, w + 2, h + 2); R(c, col, a, b, w, h); };
 
@@ -261,6 +326,10 @@ function background(c, hour) {
   sofa(c, 20, 418, 76);
   coffee(c, 132, 418); cooler(c, 160, 418);
   plant(c, 110, 452);
+  // 🚶 왼쪽 벽: 화장실 문 (작은 남녀 표시) · 창문 (휴게 공간 옆) — 산책 장소
+  R(c, OL, 0, 332, 10, 27); R(c, '#9db8d6', 2, 333, 7, 25); R(c, '#7f9cbf', 2, 345, 7, 1); R(c, '#f4e7b8', 7, 346, 1, 2);
+  R(c, OL, 2, 335, 7, 8); R(c, '#fffdf6', 3, 336, 5, 6); R(c, '#3a6ad0', 4, 337, 1, 4); R(c, '#d6455a', 6, 337, 1, 4);
+  R(c, OL, 0, 392, 8, 30); R(c, '#6d7f92', 2, 393, 5, 28); R(c, s1, 3, 394, 3, 26); R(c, s2, 3, 396, 1, 8); R(c, '#6d7f92', 3, 406, 3, 1);
   // 리스크팀: 셋이 의견을 맞춰 보는 작은 원탁 · 서류장
   shelf(c, 192, 404, 24); shelf(c, 290, 404, 52);
   box(c, '#d9b47e', 236, 410, 40, 18); R(c, '#eccb98', 236, 410, 40, 3); R(c, '#fffdf2', 244, 415, 9, 6); R(c, '#ff9ab0', 260, 416, 6, 5);
@@ -438,6 +507,7 @@ export class Office {
     this.ticker = ''; this.alertUntil = 0; this.t = 0; this.prev = performance.now();
     this.bubbles = {}; this.lv = {};
     this._paused = false; this.visible = true; this.r3 = null; // 🏢 v193 3D 사무실 (office3d.js) · 사무실 탭 보임
+    this.rng = mkRng((Math.random() * 2 ** 31) | 0); this.wanderOff = false; // 🚶 쉬는 시간 산책 (시험은 o.rng = mkRng(씨앗))
     canvas.addEventListener('click', e => this.tap(e));
     // 🌙 절전이면 rAF 자체를 멈춤 (paused = false 로 다시 돎) · 🏢 3D 는 초당 30번 (다른 탭이면 걷기 계산만 15번)
     this._loop = now => {
@@ -494,7 +564,7 @@ export class Office {
     if (on) delete this.people.ZEN; else this.addPerson('ZEN');
     for (const [k, p] of Object.entries(this.people)) {
       if (p.busySrc.delete('ZEN')) p.busy = p.busySrc.size > 0; // 도현 몫 일은 내려놓음
-      if (!p.atMeet && !p.atSell) { [p.x, p.y] = this.L.seats[k]; p.path = []; continue; }
+      if (!p.atMeet && !p.atSell) { [p.x, p.y] = this.L.seats[k]; p.path = []; p.away = null; p.hidden = false; continue; } // 🚶 산책 중이던 사람도 새 자리로
       if (p.atMeet && this.L.meet[k]) { p.path = [this.L.meet[k].slice()]; continue; }
       if (p.atMeet) { p.atMeet = false; p.path = [this.L.seats[k].slice()]; }
     }
@@ -521,7 +591,63 @@ export class Office {
     const p = this.people[k]; if (!this.L.meet[k] || !p) return;
     p.meetUntil = this.t + MEET_HOLD;
     if (p.atMeet) return;
-    p.atMeet = true; p.path = routeTo(k, this.L.meet[k], this.L);
+    const back = this.recall(k); // 🚶 산책 중이면 지금 자리에서 바로 회의실로
+    p.atMeet = true; p.path = [...back, ...routeTo(k, this.L.meet[k], this.L)];
+  }
+  // 🚶 산책 중인 사람 부르기: 지금 위치에서 왔던 길을 거꾸로 (자리 앞 통로까지) → 그 뒤 길은 부른 쪽이 붙임
+  recall(k) {
+    const p = this.people[k], a = p?.away; if (!a) return [];
+    let near = 0, best = Infinity;
+    a.route.forEach(([x, y], i) => { const d = Math.hypot(x - p.x, y - p.y); if (d < best) { best = d; near = i; } });
+    p.away = null; p.hidden = false; p.nextWander = this.t + span(this.rng, WANDER.gap);
+    return a.route.slice(0, near + 1).reverse().map(q => q.slice());
+  }
+  // 🚶 산책 한 걸음 (step 마다): 새로 보낼 사람 고르기 · 다녀오는 사람 단계 (가는 중 → 머묾 → 돌아옴)
+  wanderTick() {
+    const t = this.t, ps = Object.entries(this.people);
+    let n = ps.filter(([, p]) => p.away).length;
+    for (const [k, p] of ps) {
+      if (p.away) { this.awayStep(k, p); continue; }
+      if (this.wanderOff) continue; // 새로 안 보냄 (다녀오는 사람은 마저)
+      if (p.nextWander == null) { p.nextWander = t + span(this.rng, WANDER.first); continue; }
+      if (t < p.nextWander) continue;
+      if (n >= WANDER.max || !canWander(p, t) || !this.goWander(k)) { p.nextWander = t + WANDER.retry; continue; }
+      n++;
+    }
+  }
+  // 산책 보내기 (spot 을 안 주면 비어 있는 곳 중 아무 데나 · 수다는 자리에 있는 가장 가까운 사람)
+  goWander(k, spot) {
+    const p = this.people[k]; if (!canWander(p, this.t) || !this.L.seats[k] || Object.values(this.people).some(o => o.away?.with === k)) return false; // 수다 상대는 그동안 자리에
+    const used = new Set(Object.values(this.people).map(q => q.away?.spot).filter(s => s && s !== 'chat'));
+    const free = Object.keys(AWAY).filter(s => !used.has(s));
+    spot = spot || free[Math.floor(this.rng() * free.length)];
+    if (!spot || used.has(spot)) return false;
+    let w = null;
+    if (spot === 'chat') {
+      const [sx, sy] = this.L.seats[k]; let bd = Infinity;
+      for (const [j, q] of Object.entries(this.people)) {
+        if (j === k || !this.L.seats[j] || !canWander(q, this.t) || Object.values(this.people).some(o => o.away?.with === j)) continue;
+        const d = Math.hypot(this.L.seats[j][0] - sx, this.L.seats[j][1] - sy); if (d < bd) { bd = d; w = j; }
+      }
+      if (!w) return false;
+    }
+    const route = pxAwayRoute(k, spot, this.L, w); if (!route?.length) return false;
+    p.away = { spot, phase: 'go', route, with: w, at: this.t }; p.path = route.map(q => q.slice());
+    return true;
+  }
+  awayStep(k, p) {
+    const a = p.away, t = this.t;
+    if (a.phase === 'go' && !p.path.length) { a.phase = 'stay'; a.until = t + span(this.rng, a.spot === 'wc' ? WANDER.wc : WANDER.stay); p.hidden = a.spot === 'wc'; }
+    else if (a.phase === 'stay') {
+      const q = a.with && this.people[a.with]; if (a.with && (!q || q.busy || q.atMeet || q.atSell || q.away)) a.until = Math.min(a.until, t); // 수다 상대가 일하러 가면 끝
+      if (t >= a.until) { a.phase = 'back'; p.hidden = false; p.path = [...a.route.slice(0, -1).reverse(), this.L.seats[k]].map(q2 => q2.slice()); }
+    } else if (a.phase === 'back' && !p.path.length) { p.away = null; p.nextWander = t + span(this.rng, WANDER.gap); }
+  }
+  // 직원 카드·실시간 발언용 한 줄 ('💧 정수기 다녀오는 중' · '💬 시완과 수다')
+  awayText(k) {
+    const a = this.people[this.who(k)]?.away; if (!a) return '';
+    const [e, n] = AWAY[a.spot] || ['', ''];
+    return a.spot === 'chat' ? `${e} ${nameOf(a.with)}${a.phase === 'back' ? ' 자리에서 돌아오는 중' : '와 수다'}` : `${e} ${n}${a.phase === 'stay' ? (a.spot === 'wc' ? ' 다녀오는 중' : '에서 쉬는 중') : a.phase === 'back' ? '에서 돌아오는 중' : ' 가는 중'}`;
   }
   fromMeeting(k) {
     const p = this.people[k]; if (!p?.atMeet) return;
@@ -536,7 +662,7 @@ export class Office {
     for (const k of Object.keys(SELL_MEET)) {
       const p = this.people[k]; if (!p) continue;
       const pts = sellPath(k);
-      if (on && !p.atSell) { p.atSell = true; p.path = pts.slice(); }
+      if (on && !p.atSell) { const back = this.recall(k); p.atSell = true; p.path = [...back, ...pts]; }
       else if (!on && p.atSell) {
         let near = 0, best = Infinity;
         pts.forEach(([x, y], i) => { const d = Math.hypot(x - p.x, y - p.y); if (d < best) { best = d; near = i; } });
@@ -598,6 +724,7 @@ export class Office {
     if (!on && p.busySrc.size) return; // 다인이 도현 몫까지 일하는 중이면 하나 끝나도 계속
     if (on && !p.busy) p.busyAt = Date.now(); // 🏢 v193 이름표에 일한 시간
     p.busy = on;
+    if (on && p.away && !this.L.meet[k]) p.path = [...this.recall(k), this.L.seats[k].slice()]; // 🚶 산책 중에 일이 오면 바로 자리로
     if (on) this.toMeeting(k);
     if (on && workText) this.showBubble(k, workText, 90000, true);
     else if (!on) { const b = this.bubbles[k]; if (b && b.classList.contains('work')) b.classList.remove('show'); }
@@ -712,6 +839,7 @@ export class Office {
     froms.forEach((f, n) => setTimeout(() => this.toss(f, to, perEach), n * 220));
   }
   step(dt) {
+    this.wanderTick();
     for (const [k, p] of Object.entries(this.people)) {
       if (p.atMeet && !p.busy && !p.path.length && this.t > p.meetUntil) this.fromMeeting(k);
       let move = dt * 0.06;
@@ -759,7 +887,7 @@ export class Office {
     for (const [k, p] of Object.entries(this.people)) {
       const [sx, sy] = this.L.seats[k], home = !p.atMeet && !p.atSell && !p.walking && p.x === sx && p.y === sy;
       items.push({ y: sy + 4.5, draw: () => desk(c, sx, sy + 4, { ...(this.L.desk[k] || {}), busy: p.busy && home }, t) });
-      items.push({ y: p.y, draw: () => {
+      if (!p.hidden) items.push({ y: p.y, draw: () => { // 🚶 화장실 안이면 안 보임 (이름표는 문 앞에)
         const blink = ((t + p.blinkAt) % 4200) < 140;
         const frame = { blink, talk: p.talkUntil > t && ((t / 160) | 0) % 2, walk: p.walking ? 1 + (((t / 130) | 0) % 2) : 0, type: p.busy && home ? 1 + (((t / 110) | 0) % 2) : 0, bob: !p.walking && ((t / 900 + p.blinkAt) | 0) % 2 };
         const dark = { ...p.a, ...DARK };
@@ -783,7 +911,7 @@ export class Office {
       const name = nameOf(k), role = roleOf(k), lv = this.lv[k] || 0, stars = Math.max(0, lv - 1);
       c.font = `8px ${FONT}`; const nw = c.measureText(name).width;
       c.font = `6px ${FONT}`; const rw = c.measureText(role).width, stw = stars ? c.measureText('★'.repeat(stars)).width + 2 : 0;
-      const w = Math.ceil(Math.max(nw + 11 + stw, rw + 6)), bx = tagX(p.x, w), by = Math.round(p.y - 52);
+      const w = Math.ceil(Math.max(nw + 11 + stw, rw + 6)), bx = tagX(p.x, w), by = Math.round(p.y - (p.hidden ? 28 : 52)); // 🚶 화장실 안이면 이름표만 문 옆에
       const gold = k === 'ACE';
       R(c, OL, bx - 1, by - 1, w + 2, 19); R(c, gold ? '#ffd84a' : lv >= 4 ? '#fff0c0' : '#fffdf6', bx, by, w, 17); R(c, 'rgba(0,0,0,.18)', bx, by + 17, w, 1);
       R(c, STATUS[this.status(k)], bx + 3, by + 3, 4, 4);
@@ -791,6 +919,7 @@ export class Office {
       if (stars) { c.fillStyle = '#e8a010'; c.font = `6px ${FONT}`; c.fillText('★'.repeat(stars), bx + 11 + nw, by + 5.5); }
       c.fillStyle = '#6a6070'; c.font = `6px ${FONT}`; c.fillText(role, bx + (w - rw) / 2, by + 13);
       if (lv >= 5) { const hx = Math.round(p.x) - 5, hy = by - 6; R(c, '#ffd23f', hx, hy + 2, 10, 3); R(c, '#ffd23f', hx, hy, 2, 2); R(c, '#ffd23f', hx + 4, hy - 1, 2, 3); R(c, '#ffd23f', hx + 8, hy, 2, 2); R(c, '#e8402a', hx + 4, hy + 3, 2, 1); }
+      if (p.away) { c.font = '8px sans-serif'; c.fillText(AWAY[p.away.spot]?.[0] || '', bx + w + 2, by + 6); } // 🚶 어디 갔는지
       if (k === 'ACE' && this.alertUntil > t && ((t / 250) | 0) % 2) { R(c, '#ff5a6e', bx + w + 3, by, 4, 10); R(c, '#ff5a6e', bx + w + 3, by + 12, 4, 3); }
     }
   }
