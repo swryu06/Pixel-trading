@@ -38,7 +38,7 @@ export const RING_COL = { work: '#2fbf71', wait: '#f0a830', meet: '#3b82f6' };
 export const DOT_COL = { work: '#2fbf71', talk: '#f0a830', walk: '#3b82f6', meet: '#3b82f6', idle: '#b9b0a6' };
 
 // ── 이름표 겹침 풀기: items [{ k, x, y, w, h }] (x 가운데 · y 아래) → [{ k, left, top, w, h }] · 틀(bw×bh) 안 · 서로 안 겹침
-export function pillLayout(items, bw, bh, { gap = 2, pad = 3, iter = 40 } = {}) {
+export function pillLayout(items, bw, bh, { gap = 2, pad = 3, iter = 40, up = 0.75 } = {}) {
   const r = items.map(it => ({ k: it.k, w: it.w, h: it.h, left: it.x - it.w / 2, top: it.y - it.h }));
   const clamp = b => { b.left = Math.max(pad, Math.min(bw - pad - b.w, b.left)); b.top = Math.max(pad, Math.min(bh - pad - b.h, b.top)); };
   r.forEach(clamp);
@@ -50,7 +50,7 @@ export function pillLayout(items, bw, bh, { gap = 2, pad = 3, iter = 40 } = {}) 
       const oy = Math.min(a.top + a.h, b.top + b.h) - Math.max(a.top, b.top) + gap;
       if (ox <= 0 || oy <= 0) continue;
       moved = true;
-      if (oy <= ox) { const d = oy / 2 + 0.25, s = a.top < b.top || (a.top === b.top && i < j) ? -1 : 1; a.top += s * d; b.top -= s * d; }
+      if (oy <= ox) { const d = oy + 0.5, s = a.top < b.top || (a.top === b.top && i < j) ? -1 : 1; a.top += s * d * (s < 0 ? up : 1 - up); b.top -= s * d * (s < 0 ? 1 - up : up); } // 위쪽 것을 더 올림 (아래 사람 머리를 덜 가림)
       else { const d = ox / 2 + 0.25, s = a.left < b.left || (a.left === b.left && i < j) ? -1 : 1; a.left += s * d; b.left -= s * d; }
     }
     r.forEach(clamp);
@@ -104,7 +104,7 @@ const BOARD = [136, 36];
 export const ELEV = 1.45; // 카메라 높이 (1 = 표준 아이소 · 클수록 위에서 봄 → 세로로 덜 겹침) // 회의실 화이트보드 (누르면 시완 예측 차트)
 
 // ── 작은 도구
-const C = { wall: '#f1e9dc', wallCap: '#4a3a2f', slab: '#9c8063', slabDark: '#5c4535', desk: '#f7f5f0', deskLeg: '#e7e2da', mon: '#26292d', chair: '#3d3f44', frame: '#34302c', skin: '#f6d6bd', pants: '#3a3d48', shoe: '#2a2a2e' };
+const C = { wall: '#f1e9dc', wallCap: '#4a3a2f', slab: '#946c4b', slabDark: '#c9a77f', desk: '#f7f5f0', deskLeg: '#e7e2da', mon: '#26292d', chair: '#3d3f44', frame: '#34302c', skin: '#f6d6bd', pants: '#3a3d48', shoe: '#2a2a2e' };
 const matCache = new Map();
 function M(color, o = {}) {
   const key = color + JSON.stringify(o);
@@ -168,7 +168,7 @@ function drawCandles(g, x, y, w, h, cs, ma = false) {
 // 바닥: 따뜻한 테라조 (흐림 필터 없이 둥근 그라디언트로 → 사파리도 같음)
 function floorTex() {
   return canvasTex(1024, 1024, g => {
-    g.fillStyle = '#dccdb6'; g.fillRect(0, 0, 1024, 1024);
+    g.fillStyle = '#dfcbae'; g.fillRect(0, 0, 1024, 1024);
     const r = rnd(7);
     const blob = (x, y, rad, col) => { const gr = g.createRadialGradient(x, y, 0, x, y, rad); gr.addColorStop(0, col); gr.addColorStop(1, col.replace(/[\d.]+\)$/, '0)')); g.fillStyle = gr; g.fillRect(x - rad, y - rad, rad * 2, rad * 2); };
     for (let i = 0; i < 90; i++) blob(r() * 1024, r() * 1024, 80 + r() * 160, r() < 0.5 ? `rgba(176,150,116,${0.1 + r() * 0.12})` : `rgba(242,232,214,${0.1 + r() * 0.14})`);
@@ -268,7 +268,7 @@ function plant(scale = 1, pot = '#e9e1d4') {
   g.scale.setScalar(scale);
   return g;
 }
-const glassMat = () => M('#d6e6e8', { r: 0.05 });
+const glassMat = () => M('#cde3e7', { r: 0.05, m: 0.1 });
 function glassWall(ax, az, bx, bz, h, gm) {
   const g = new T.Group(), len = Math.hypot(bx - ax, bz - az), ry = -Math.atan2(bz - az, bx - ax), fm = M(C.frame, { r: 0.4 }), ft = 0.06;
   const p = mesh(new T.BoxGeometry(len, h, 0.03), gm, false, false); p.position.set((ax + bx) / 2, h / 2, (az + bz) / 2); p.rotation.y = ry; p.renderOrder = 2; g.add(p);
@@ -303,7 +303,7 @@ function person(look) {
     el.add(at(sphere(0.075, skin, false), 0, -0.2, 0));
     arms.push({ sh, el, s });
   }
-  const headPos = new T.Group(); at(headPos, 0, 1.58, 0.02); body.add(headPos);
+  const headPos = new T.Group(); at(headPos, 0, 1.6, 0.02); headPos.scale.setScalar(1.12); body.add(headPos); // 머리 크게 (귀여운 2등신)
   const head = new T.Group(); // 머리 부품은 합쳐서 그리기 횟수를 줄임 (눈·입은 움직여서 따로)
   const R = 0.4;
   const hd = mesh(new T.SphereGeometry(R, 20, 14), skin); hd.scale.set(1.04, 0.96, 1); head.add(hd);
@@ -470,7 +470,7 @@ function buildRoom(zo) {
   }
   { const [, Z] = w(0, 352); const b = mesh(new T.PlaneGeometry(1.6, 1.9), new T.MeshStandardMaterial({ map: brandTex(), roughness: 0.7 }), false, false); b.rotation.y = Math.PI / 2; at(b, -FX + 0.04, 1.45, Z); stat.add(b); }
   // 위쪽 방 유리벽 (문: 서버실 36~64 · 회의실 144~172 · 대표실 284~312)
-  const gm = glassMat(); gm.transparent = true; gm.opacity = 0.26; gm.depthWrite = false; gm.side = T.DoubleSide;
+  const gm = glassMat(); gm.transparent = true; gm.opacity = 0.32; gm.depthWrite = false; gm.side = T.DoubleSide;
   const gw = (x0, y0, x1, y1, h = 2.3) => { const [a, b] = w(x0, y0), [c, d] = w(x1, y1); stat.add(glassWall(a, b, c, d, h, gm)); };
   gw(102, 24, 102, 140); gw(252, 24, 252, 140);
   gw(0, 140, 36, 140); gw(64, 140, 144, 140); gw(172, 140, 284, 140); gw(312, 140, 360, 140);
@@ -589,9 +589,9 @@ function makeRenderer(office, host, wrap, renderer) {
   const mkChar = k => {
     const c = person(LOOK[k] || { hair: AGENTS[k]?.hair || '#333', shirt: AGENTS[k]?.shirt || '#888' });
     const rg = new T.Mesh(new T.RingGeometry(0.72, 0.8, 48), new T.MeshBasicMaterial({ color: '#2fbf71', transparent: true, opacity: 0.95, toneMapped: false, depthWrite: false }));
-    rg.rotation.x = -Math.PI / 2; rg.position.y = 0.035; rg.renderOrder = 1;
+    rg.rotation.x = -Math.PI / 2; rg.position.y = 0.06; rg.renderOrder = 1; // 깔개(윗면 0.035) 위
     const gl = new T.Mesh(new T.PlaneGeometry(2.1, 2.1), new T.MeshBasicMaterial({ color: '#2fbf71', map: glow, transparent: true, opacity: 0.42, depthWrite: false, toneMapped: false }));
-    gl.rotation.x = -Math.PI / 2; gl.position.y = 0.03;
+    gl.rotation.x = -Math.PI / 2; gl.position.y = 0.05; gl.renderOrder = 1;
     const ring = new T.Group(); ring.add(rg, gl); ring.visible = false;
     scene.add(c.root, ring);
     const p = office.people[k];
@@ -745,37 +745,41 @@ function makeRenderer(office, host, wrap, renderer) {
   // 이름표 (이름 · 상태 점 · 일하는 시간) + 겹침 풀기 → 말풍선은 이름표 위
   const anchors = {};
   function overlay(ot) {
-    const o = office, items = [], now = Date.now();
+    const o = office, items = [], now = Date.now(), cnOn = !!(o.cn && o.cn.until > ot), tagW = {};
+    // 🤝 합의 팻말을 먼저 채워서 이름표+팻말을 한 덩어리로 겹침 풀기 (팻말이 옆 이름표를 덮지 않게)
+    for (const k of CN_STAFF) {
+      if (!pills[k] && !chars[k]) continue;
+      const tg = tags[k] || (tags[k] = mkTag(k));
+      if (!cnOn) { if (tg.on !== false) { tg.on = false; tg.e.style.display = 'none'; } continue; }
+      const v = o.cn.votes?.[k], dr = o.cn.dirs?.[k], d = Number.isFinite(+dr) && dr !== null && dr !== '' ? Math.sign(+dr) : (v > 0 ? 1 : v < 0 ? -1 : 0);
+      const txt = cnTagText(v, d), cls = 'o3tag ' + (d > 0 ? 'y' : d < 0 ? 'n' : 'z');
+      if (tg.on !== true) { tg.on = true; tg.e.style.display = ''; }
+      if (tg.txt !== txt || tg.cls !== cls) { tg.txt = txt; tg.cls = cls; tg.e.textContent = txt; tg.e.className = cls; tg.w = tg.e.offsetWidth; tg.h = tg.e.offsetHeight; }
+      tagW[k] = (tg.w || 20) + 2;
+    }
     for (const [k, c] of Object.entries(chars)) {
       const p = o.people[k]; if (!p) continue;
-      const P = c.root.position, q = proj(P.x, 2.3 + c.body.position.y, P.z);
+      const P = c.root.position, q = proj(P.x, 2.5 + c.body.position.y, P.z); // 큰 머리 위
       const pl = pills[k] || (pills[k] = mkPill(k));
       const st = o.status(k), col = DOT_COL[p.atMeet || p.atSell ? (p.busy ? 'work' : 'meet') : st] || DOT_COL.idle;
       const tm = p.busy && p.busyAt ? fmtElapsed(now - p.busyAt) : '';
       const txt = nameOf(k) + '|' + tm;
       if (pl.txt !== txt) { pl.txt = txt; pl.nm.textContent = nameOf(k); pl.tm.textContent = tm; pl.w = pl.e.offsetWidth; pl.h = pl.e.offsetHeight; }
       if (pl.col !== col) { pl.col = col; pl.dot.style.background = col; pl.e.classList.toggle('dim', st === 'idle' && !p.atMeet && !p.atSell); }
-      items.push({ k, x: q.x, y: q.y, w: pl.w || 40, h: pl.h || 14 });
+      const pw = pl.w || 40, tw = tagW[k] || 0;
+      items.push({ k, x: q.x + tw / 2, y: q.y, w: pw + tw, h: pl.h || 14 });
     }
     const lay = pillLayout(items, BW, BH, { pad: 3, gap: 2 });
     for (const b of lay) {
       const pl = pills[b.k]; pl.left = b.left; pl.top = b.top;
       pl.e.style.transform = `translate(${b.left.toFixed(1)}px,${b.top.toFixed(1)}px)`;
-      const a = anchors[b.k] || (anchors[b.k] = { x: 0, y: 0 }), nx = b.left + b.w / 2, ny = b.top - 1;
+      const a = anchors[b.k] || (anchors[b.k] = { x: 0, y: 0 }), nx = b.left + (pl.w || 40) / 2, ny = b.top - 1;
       if (Math.abs(a.x - nx) > 0.5 || Math.abs(a.y - ny) > 0.5) { a.x = nx; a.y = ny; const bb = o.bubbles[b.k]; if (bb?.classList.contains('show')) o.place(b.k); }
     }
-    // 🤝 합의 팻말 (이름표 오른쪽 · 자리가 없으면 왼쪽)
-    const cnOn = !!(o.cn && o.cn.until > ot);
-    for (const k of CN_STAFF) {
-      const pl = pills[k]; if (!pl) continue;
-      const tg = tags[k] || (tags[k] = mkTag(k));
-      if (!cnOn) { if (tg.on !== false) { tg.on = false; tg.e.style.display = 'none'; } continue; }
-      const v = o.cn.votes?.[k], dr = o.cn.dirs?.[k], d = Number.isFinite(+dr) && dr !== null && dr !== '' ? Math.sign(+dr) : (v > 0 ? 1 : v < 0 ? -1 : 0);
-      const txt = cnTagText(v, d), cls = 'o3tag ' + (d > 0 ? 'y' : d < 0 ? 'n' : 'z');
-      if (tg.on !== true) { tg.on = true; tg.e.style.display = ''; }
-      if (tg.txt !== txt || tg.cls !== cls) { tg.txt = txt; tg.cls = cls; tg.e.textContent = txt; tg.e.className = cls; tg.w = tg.e.offsetWidth; }
-      let x = pl.left + pl.w + 2; if (x + (tg.w || 20) > BW - 2) x = pl.left - (tg.w || 20) - 2;
-      tg.e.style.transform = `translate(${x.toFixed(1)}px,${(pl.top + 1).toFixed(1)}px)`;
+    // 🤝 합의 팻말 (이름표 바로 오른쪽 · 자리는 위 겹침 풀기에서 같이 잡음)
+    if (cnOn) for (const k of CN_STAFF) {
+      const pl = pills[k], tg = tags[k]; if (!pl || !tg?.on) continue;
+      tg.e.style.transform = `translate(${(pl.left + pl.w + 2).toFixed(1)}px,${(pl.top + (pl.h - (tg.h || pl.h)) / 2).toFixed(1)}px)`;
     }
     if (now - lastPillAt > 1000) {
       lastPillAt = now;
