@@ -67,6 +67,8 @@ import { v175Card, v175FormLoad, v175FormSave, kpCalc, macroChipNow } from './v1
 import { leverCard, dnChip } from './levers.js'; // 📋 v176 장치 현황판 · 📋 v183 D-n 칩
 import { saveLine } from './v183.js'; // 🚦📰 v183 아낀 AI 호출 (💸 카드 한 줄)
 import { evCard, evCalc, EV_MODES } from './evgate.js';
+import { wrongCard } from './wrongnote.js'; // 📕 v189 틀린 수정 오답노트
+import { yrCard } from './yeartest.js'; // 📈 v189 1년 시험
 import { bigCard, BIG_MODES } from './biglane.js'; // 🐘 v186 큰 코인 4시간 길 (카드 · ⚙)
 import { dcaCard, DCA_MODES } from './bigdca.js'; // 🐘 v187 큰 코인 나눠 사기 (카드 · ⚙)
 import { cnbCalc, CNB_MODES } from './cnbonus.js'; // 🤝 v182 합의 가점 (계산 보기 한 줄 · ⚙)
@@ -302,6 +304,10 @@ function gateLines(c = engine.cfg) {
 const btName = r => `손절 ×${r.stopX} · 목표 ×${r.tgtX} · 본전 ${r.beR}R · 20분 점검 ${r.check ? '켬' : '끔'}`;
 // 👻 규칙을 켠 뒤 막은 매수: 몇 건 · 샀다면 평균 (1시간 뒤 1분봉으로 채점된 것)
 const ghostKo = (id, st) => { const g = ghostStat(id, st); return g.n ? `<br><small>켠 뒤 막음 ${g.n}건${g.scored ? ` · 샀다면 평균 ${g.avg > 0 ? '+' : ''}${g.avg}% (${g.scored}건 채점)` : ''}</small>` : ''; };
+// 📈 v189 🧪 이중 시험 · 📕 30일 쉼 (규칙 칸 아래 한 줄)
+const yrKo = x => { const y = x.yr, sg = v => (v > 0 ? '+' : '') + v; const a = !y ? '' : y.st === 'pass' ? `📈 1년 시험 ✓ (${y.n}번 · 거래당 ${sg(y.gain)}%p · 앞 ${sg(y.g1)} · 뒤 ${sg(y.g2)})` : y.st === 'fail' ? `📈 1년 시험 ✗ ${y.why}` : y.st === 'na' ? '📈 1년 차트로 못 잼 (최근 거래 시험만)' : `📈 1년 시험 대기${y.why ? ` (${y.why})` : ''}`;
+  const b = x.cool ? `📕 틀린 수정이라 ${new Date(x.cool + 9 * 3600e3).toISOString().slice(5, 10)}까지 쉼` : '';
+  return a || b ? `<br><small class="muted">${esc([a, b].filter(Boolean).join(' · '))}</small>` : ''; };
 // 🔬 손실 부검 장부 + 방지 규칙 백테스트 표
 function renderAutopsy() {
   const el = $('#autcard'); if (!el) return;
@@ -311,7 +317,7 @@ function renderAutopsy() {
   const tests = st.tests || [], on = st.active || [];
   el.innerHTML = `<p class="note">부검 ${rows.length}건 · 손실 ${loss.length}건${rows.some(r => r.failed) ? ` · 1분봉 못 받음 ${rows.filter(r => r.failed).length}건` : ''}</p>`
     + (led.length ? `<table class="sb"><tr><th>손실 원인</th><th>건수</th><th>손실</th><th>비중</th></tr>${led.map(g => `<tr${st.top?.includes(g.c) ? ' style="font-weight:bold"' : ''}><td>${esc(CAUSE_KO[g.c] || g.c)}</td><td>${g.n}</td><td class="dn">${g.krw.toLocaleString()}원</td><td>${g.share}%</td></tr>`).join('')}</table>` : '<p class="empty">아직 손실 거래가 없어요.</p>')
-    + (tests.length ? `<p class="note">손실 큰 원인 ${st.top.map(c => esc(CAUSE_KO[c] || c)).join(' · ')}을 막는 규칙 백테스트 (최근 거래 ${AUT.last}건까지, 수수료 포함)${(st.skip || []).length ? `<br>↪ ${st.skip.map(c => esc(CAUSE_KO[c] || c)).join(' · ')}: 막는 규칙이 전부 손해라 지금 방식이 더 나아요 → 건너뛰고 다음 원인을 시험해요` : ''}:</p><table class="sb"><tr><th>규칙</th><th>막힘</th><th>거래당</th><th>결과</th></tr>${tests.map(x => `<tr><td>${esc(x.ko)}${x.bias ? `<br><small>재시뮬 보정 ${x.bias > 0 ? '−' : '+'}${Math.abs(x.bias)}%p (실제 체결과 차이)</small>` : ''}</td><td>${x.blocked}/${x.n}${x.fill != null ? `<br><small>지정가 체결 ${x.fill}%</small>` : ''}${x.missed ? `<br><small>${x.c === 'meet' ? `회의가 나았던 거래 ${x.missed}건` : `수익 ${x.missed}건 놓침`}</small>` : ''}</td><td class="${x.gain > 0 ? 'up' : x.gain < 0 ? 'dn' : ''}">${sg(x.gain)}%p<br><small>앞 ${sg(x.g1)} · 뒤 ${sg(x.g2)}</small>${x.rnd != null ? `<br><small>🎲 무작위로 같은 만큼 막으면 ${sg(x.rnd)}%p</small>` : ''}${x.hon ? `<br><small>🧪 승률 남긴 ${x.kw ?? '—'}% vs 막힌 ${x.bw ?? '—'}% · 평균 ${sg(x.km)} vs ${sg(x.bm)} · t ${x.t ?? '—'}</small>` : ''}</td><td>${on.includes(x.id) ? (engine.cfg.autopsy === false ? '통과 (⚙에서 꺼짐)' : '✅ 적용 중') + (x.hold ? '<br><small>기준엔 조금 못 미쳐도 아직 이득이라 유지</small>' : '') + (x.flag ? `<br><small>⚠ 정직한 시험 미달 (t &lt; ${HONEST.keepT}): 같은 자리를 통과 규칙이 차지하거나 남긴 거래 평균이 0 이상이면 내림${x.id === 're60' ? ' · 막힌 거래가 남긴 거래만큼 괜찮아도 내림' : ''}</small>` : '') + ghostKo(x.id, st) : x.pass ? (x.wait ? `⏳ ${esc(x.wait)}` : '통과 (같은 원인 다른 규칙 적용)') : esc(x.why)}</td></tr>`).join('')}</table>${tests.some(x => x.rnd != null) ? '<p class="note">🎲 거래 평균이 마이너스면 아무 거래나 막아도 막은 비율만큼 나아 보여요. 거래당 값이 무작위보다 커야 나쁜 거래를 골라 막는 규칙이에요.</p>' : ''}` : `<p class="note">원인별 손실이 ${AUT.minLoss}건 넘게 쌓이면 방지 규칙을 백테스트해요.</p>`)
+    + (tests.length ? `<p class="note">손실 큰 원인 ${st.top.map(c => esc(CAUSE_KO[c] || c)).join(' · ')}을 막는 규칙 백테스트 (최근 거래 ${AUT.last}건까지, 수수료 포함)${(st.skip || []).length ? `<br>↪ ${st.skip.map(c => esc(CAUSE_KO[c] || c)).join(' · ')}: 막는 규칙이 전부 손해라 지금 방식이 더 나아요 → 건너뛰고 다음 원인을 시험해요` : ''}:</p><table class="sb"><tr><th>규칙</th><th>막힘</th><th>거래당</th><th>결과</th></tr>${tests.map(x => `<tr><td>${esc(x.ko)}${x.bias ? `<br><small>재시뮬 보정 ${x.bias > 0 ? '−' : '+'}${Math.abs(x.bias)}%p (실제 체결과 차이)</small>` : ''}</td><td>${x.blocked}/${x.n}${x.fill != null ? `<br><small>지정가 체결 ${x.fill}%</small>` : ''}${x.missed ? `<br><small>${x.c === 'meet' ? `회의가 나았던 거래 ${x.missed}건` : `수익 ${x.missed}건 놓침`}</small>` : ''}</td><td class="${x.gain > 0 ? 'up' : x.gain < 0 ? 'dn' : ''}">${sg(x.gain)}%p<br><small>앞 ${sg(x.g1)} · 뒤 ${sg(x.g2)}</small>${x.rnd != null ? `<br><small>🎲 무작위로 같은 만큼 막으면 ${sg(x.rnd)}%p</small>` : ''}${x.hon ? `<br><small>🧪 승률 남긴 ${x.kw ?? '—'}% vs 막힌 ${x.bw ?? '—'}% · 평균 ${sg(x.km)} vs ${sg(x.bm)} · t ${x.t ?? '—'}</small>` : ''}</td><td>${on.includes(x.id) ? (engine.cfg.autopsy === false ? '통과 (⚙에서 꺼짐)' : '✅ 적용 중') + (x.hold ? '<br><small>기준엔 조금 못 미쳐도 아직 이득이라 유지</small>' : '') + (x.flag ? `<br><small>⚠ 정직한 시험 미달 (t &lt; ${HONEST.keepT}): 같은 자리를 통과 규칙이 차지하거나 남긴 거래 평균이 0 이상이면 내림${x.id === 're60' ? ' · 막힌 거래가 남긴 거래만큼 괜찮아도 내림' : ''}</small>` : '') + ghostKo(x.id, st) : x.pass ? (x.wait ? `⏳ ${esc(x.wait)}` : '통과 (같은 원인 다른 규칙 적용)') : esc(x.why)}${yrKo(x)}</td></tr>`).join('')}</table>${tests.some(x => x.rnd != null) ? '<p class="note">🎲 거래 평균이 마이너스면 아무 거래나 막아도 막은 비율만큼 나아 보여요. 거래당 값이 무작위보다 커야 나쁜 거래를 골라 막는 규칙이에요.</p>' : ''}` : `<p class="note">원인별 손실이 ${AUT.minLoss}건 넘게 쌓이면 방지 규칙을 백테스트해요.</p>`)
     + `<p class="note">원인 기준: BTC 보유 중 −0.4% 이하 · 20분 안 손절 뒤 30분 안에 산 값 위로 회복 · 돌파인데 +0.3%도 못 감 · 1시간 꼭대기 85%·15분 +1.5%·RSI 70 · 호가 차이 0.15% · 시간 정리 · 손절 뒤에도 회복 없음 · 매도 회의 정리. 여러 개면 이 순서로 하나만.${tests.some(x => x.id === 're60') ? '<br>🔁 판 지 60분 안 다시 사기는 원인과 따로 매번 시험해요 (지난 거래 일지로 바로 확인).' : ''}${tests.some(x => x.hon) ? `<br>🧪 막기 규칙은 남긴 거래가 막힌 거래보다 t ≥ ${HONEST.passT}로 낫고(같은 코인 3시간 안 거래는 한 묶음) 앞·뒤 절반 모두 나아야 해요. 처음 통과하면 새 거래 ${HONEST.oosN}건으로 한 번 더 확인하고 켜요.` : ''}</p>`;
 }
 // 🛡 보호 장치 성적: 규칙마다 막은 횟수 · 막은 순간 샀다면(👻 유령, 비용 뺌) 평균 · 자동으로 풀렸나
@@ -969,6 +975,8 @@ function renderRecord0() {
     + `<p class="note">${dv.bought.n >= 20 ? (dv.bought.ai >= dv.bought.code ? '✓ AI가 코드 1등보다 잘 고르고 있어요.' : '△ 코드 1등을 그냥 샀으면 더 나았어요. AI 고르기를 다시 볼 때예요.') : 'AI가 산 회의 20번부터 판단해요.'}${dv.skipped.n >= 20 ? (dv.skipped.code > 0 ? ' · AI가 거른 코드 1등이 평균 이득이었어요 (너무 깐깐할 수 있음).' : ' · ✓ AI가 거른 코드 1등은 평균 손해였어요 (잘 거름).') : ''}</p>`
     : `<p class="empty">아직 채점된 회의가 없습니다${dv.wait ? ` (채점 대기 ${dv.wait}회의)` : ''}. 회의 1시간 뒤 채점됩니다.</p>`);
   renderBacktest(); renderAutopsy(); renderProtect();
+  { const el = $('#wrongcard'); if (el) { try { el.innerHTML = wrongCard(Date.now(), undefined, esc); } catch (e) { el.innerHTML = `<p class="empty">틀린 수정 오답노트를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 📕 v189
+  { const el = $('#yrcard'); if (el) { try { el.innerHTML = yrCard(engine.cfg, Date.now(), engine.yrCache?.idx ? engine.yrCache.usage() : null, undefined, esc); } catch (e) { el.innerHTML = `<p class="empty">1년 시험 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 📈 v189
   renderJobs(); renderChief(); // 📋 · 🧑‍💼
   renderNews(); // 📰
   renderTheme(); // 🧩
@@ -1206,7 +1214,8 @@ function fillForm() {
   v175FormLoad(f, c); // 🌏📅💸🔭✖ v175
   f.elements.debateNumeric.value = String(c.debateNumeric !== false); // 🗣 숫자 토론
   if (f.elements.openDebate) f.elements.openDebate.value = String(c.openDebate !== false); // 🗣 v188 토론 항상 열기
-  for (const k of ['zenXr', 'gateNet', 'autT', 're60']) f.elements[k].value = String(c[k] !== false); // 🎯 ✋·🚪 규칙대로 팔았으면 · 🧪 부검 정직한 시험 · 🔁 60분 재매수
+  for (const k of ['zenXr', 'gateNet', 'autT', 're60']) f.elements[k].value = String(c[k] !== false);
+  if (f.elements.yearTest) f.elements.yearTest.value = String(c.yearTest !== false); // 📈 v189 1년 시험 // 🎯 ✋·🚪 규칙대로 팔았으면 · 🧪 부검 정직한 시험 · 🔁 60분 재매수
   f.elements.teamCheck.value = String(c.teamCheck !== false); f.elements.nearFill.value = String(!!c.nearFill);
   f.elements.maxReview.value = String(c.secondLook === false ? 1 : (c.maxReview ?? 2)); f.elements.waitEntry.value = String(c.waitEntry !== false); f.elements.protect.value = String(c.protect !== false); f.elements.sellMeet.value = String(c.sellMeet !== false); f.elements.social.value = String(c.social !== false); f.elements.riskTeam.value = String(c.riskTeam !== false); f.elements.upbit.value = String(c.upbit !== false); for (const k of ['autopsy', 'squeeze', 'breadth', 'agreeSize', 'livePrice', 'targetLock', 'zenCheck', 'zenWhy', 'feeGate', 'aceCode', 'fastStop', 'limitBuy', 'sellFix', 'reMeet', 'preCheck', 'dangerSize', 'splitBuy', 'strongExit', 'scoreLearn', 'rankGate', 'analog', 'scoreSize', 'binance', 'btcGuard', 'confCalib', 'slipLearn', 'strongBonus', 'scout', 'entryAuto', 'meetGate', 'timingProbe', 'strongFast', 'review', 'upGate', 'confirmEntry', 'codeCrew', 'autoTune']) f.elements[k].value = String(c[k] !== false); f.elements.dipWait.value = String(c.dipWait === true); f.elements.tradeReflect.value = String(c.tradeReflect === true);
   for (const a of AM) f.elements['am-' + a].value = c.agentModels?.[a] || S.DEFAULT_SETTINGS.agentModels[a];
@@ -1275,7 +1284,8 @@ $('#settings').onsubmit = ev => {
   v175FormSave(f, c); // 🌏📅💸🔭✖ v175
   c.debateNumeric = f.elements.debateNumeric.value !== 'false'; // 🗣 숫자 토론
   if (f.elements.openDebate) c.openDebate = f.elements.openDebate.value !== 'false'; // 🗣 v188 토론 항상 열기
-  for (const k of ['zenXr', 'gateNet', 'autT', 're60']) c[k] = f.elements[k].value !== 'false'; // 🎯 · 🧪 · 🔁
+  for (const k of ['zenXr', 'gateNet', 'autT', 're60']) c[k] = f.elements[k].value !== 'false';
+  if (f.elements.yearTest) c.yearTest = f.elements.yearTest.value !== 'false'; // 📈 v189 1년 시험 // 🎯 · 🧪 · 🔁
   c.teamCheck = f.elements.teamCheck.value !== 'false'; c.nearFill = f.elements.nearFill.value === 'true';
   c.maxReview = +f.elements.maxReview.value; delete c.secondLook; c.waitEntry = f.elements.waitEntry.value !== 'false'; c.protect = f.elements.protect.value !== 'false'; c.sellMeet = f.elements.sellMeet.value !== 'false'; c.social = f.elements.social.value !== 'false'; c.riskTeam = f.elements.riskTeam.value !== 'false'; c.upbit = f.elements.upbit.value !== 'false'; for (const k of ['autopsy', 'squeeze', 'breadth', 'agreeSize', 'livePrice', 'targetLock', 'zenCheck', 'zenWhy', 'feeGate', 'aceCode', 'fastStop', 'limitBuy', 'sellFix', 'reMeet', 'preCheck', 'dangerSize', 'splitBuy', 'strongExit', 'scoreLearn', 'rankGate', 'analog', 'scoreSize', 'binance', 'btcGuard', 'confCalib', 'slipLearn', 'strongBonus', 'scout', 'entryAuto', 'meetGate', 'timingProbe', 'strongFast', 'review', 'upGate', 'confirmEntry', 'codeCrew', 'autoTune']) c[k] = f.elements[k].value !== 'false'; c.dipWait = f.elements.dipWait.value === 'true'; c.tradeReflect = f.elements.tradeReflect.value === 'true';
   c.coinMode = f.elements.coinMode.value === 'only' ? 'only' : 'auto';

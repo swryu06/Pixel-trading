@@ -55,11 +55,11 @@ export const exitWalk = (entry, next, stopPct, targetPct, o = {}) => exitWhy(ent
 //  목표가 봉은 저가가 잠근 선 이하면 잠근 값(닿은 뒤 내려갔다고 봄) · 그 뒤 봉은 고가 먼저(손절선을 올린 뒤 저가로 판단).
 //  기본(저가 먼저)은 봉 안에서 내려갔다 회복하면 공짜라 0.3% 추적이 5분봉에선 낙관적 → 📐 고르기는 이 한계로도 이길 때만
 export function exitWhy(entry, next, stopPct, targetPct, o = {}) {
-  const check = SCALP.checkMin / SCALP.barMin, max = o.maxBars ?? SCALP.maxMin / SCALP.barMin, keep = o.keep ?? SCALP.keepPct;
+  const bm = o.bm || SCALP.barMin, check = Math.ceil(SCALP.checkMin / bm), max = o.maxBars ?? Math.round(SCALP.maxMin / bm), keep = o.keep ?? SCALP.keepPct; // 📈 v189 o.bm: 봉 길이(분) · 15분봉이면 20분 점검은 2봉(30분) 뒤 · 60분 정리는 4봉
   const hi = entry * (1 + targetPct / 100), be = entry * (1 + (o.rt || 0) / 100), trail = Math.max(0.3, Math.min(0.8, stopPct / 2));
   const stop0 = entry * (1 - stopPct / 100), beAt = entry * (1 + stopPct * (o.beR ?? 1) / 100);
   let stop = stop0, checked = false, peak = 0, riding = false, tr = trail, hf = false; // hf: o.lo 이고 목표가에 이미 닿음 → 봉 안에서 고가 먼저
-  const n = Math.min(max, next.length), at = j => (j + 1) * SCALP.barMin, rw = w => riding ? 'ride' : w;
+  const n = Math.min(max, next.length), at = j => (j + 1) * bm, rw = w => riding ? 'ride' : w;
   for (let j = 0; j < n; j++) {
     const k = next[j];
     if (k.open <= stop) return { r: (k.open / entry - 1) * 100, why: rw(stop === stop0 ? 'gap' : checked ? 'trail' : 'be'), min: at(j) };

@@ -799,7 +799,8 @@ export async function runResearch(llm, ctx, io) {
     const cn0 = cns?.get?.(top.market) || null, cnL = csLine(cn0);
     const cnP = cn0 && !cn0.raw && (() => { try { return !!ctx.cnPrompt?.(); } catch { return false; } })() ? cnL : ''; // 🔧 v180 검사: AI(도현·승우)에겐 🤝 합의 투표가 증명돼 실전일 때만 · 배운 무게가 없는 임시 값(raw)은 절대 안 줌 (그 전엔 사무실·메모만)
     if (cn0) { try { io.consensus?.({ market: top.market, name: pick.name, ...cn0 }); } catch { /* 그림만 */ } }
-    const refP = od ? refLine(top, need, { brake: bAdd }) : ''; // 🗣 v188 점수 관문 참고 한 줄 (도현·승우 user 에만 · 강혁·동헌엔 안 보여 줌)
+    const refP = od ? refLine(top, need, { brake: bAdd }) : '';
+    const yrP = (() => { try { return String(ctx.yrLine?.(top.market) || ''); } catch { return ''; } })(); // 📈 v189 1년 비슷한 장면 한 줄 (도현 user 에만 · n ≥ 20 · 참고만) // 🗣 v188 점수 관문 참고 한 줄 (도현·승우 user 에만 · 강혁·동헌엔 안 보여 줌)
     const odOut = od && !top.og; // 🗣 v188 옛 관문이면 토론 안 갔을 후보 (🎯·🏆 보류 포함): ⭐ 지름길(🚩 선발대·⭐ 빠른 길·⭐ 완화·⏱ 맛보기·🔁 재회의) 없이 토론 → 도현 → 승우
     const strong = !!ctx.strongOn && !odOut && top.total >= need + STRONG.margin; // ⭐ 압도적 점수: 반대하려면 구체적 위험이 필요
     if (strong) io.say('ZEN', `${pick.name} 점수 ${top.total}점이 기준(${need}점)보다 ${STRONG.margin}점 넘게 높습니다. ⭐ 가산점: 이번엔 매수가 기본이고, 반대하려면 데이터로 확인된 구체적인 위험이 있어야 합니다.`);
@@ -908,7 +909,7 @@ export async function runResearch(llm, ctx, io) {
       const zScn = sceneNotes('ZEN', ctx, [pick]);
       z = (await llm.ask({
         system: withGuide(preamble('ZEN', ctx)) + '\n토론을 심판합니다. 말을 잘한 쪽이 아니라 근거가 강한 쪽을 고릅니다. 양쪽 근거를 비교해 더 강한 쪽으로 판정하세요. 양쪽 다 일리 있다는 이유만으로 HOLD로 피하지 마세요. HOLD는 근거가 정말 팽팽하거나 판단할 데이터가 없을 때만 씁니다. 최종 매수 여부는 ACE가 한 번 더 깐깐하게 보고, 손절·손실 한도는 코드가 지키므로 당신은 근거의 강약 판정에 집중하세요. conviction 은 근거의 강도를 솔직하게 매기세요. 무효화 조건(이렇게 되면 틀린 것)을 꼭 적습니다. 당신은 판정(매수·관망·회피)과 이유만 냅니다. 가격(진입·손절·목표·눌림·돌파)은 트레이더 성안이 정합니다. ' + FAIR_RULE + RISK_RULE + (sc ? SCALP_JUDGE : ' 판정 전에 아래 thesis-review 방식으로 강세 주장을 시험하세요.' + spec('thesisReview')) + (nd ? NUM_JUDGE : '') + strongRule + sceneDyn(zScn),
-        user: `${dataText}\n\n토론:\n${debate}${cnP ? `\n\n${cnP}` : ''}${refP ? `\n\n${refP}` : ''}${accOnce() ? `\n${accOnce()}` : ''}`, // 🤝 v180 합의실 한 줄 (도현·승우만 · 늘 바뀌는 user 쪽) · 🗣 v188 참고 줄 · 토론자 적중
+        user: `${dataText}\n\n토론:\n${debate}${cnP ? `\n\n${cnP}` : ''}${refP ? `\n\n${refP}` : ''}${accOnce() ? `\n${accOnce()}` : ''}${yrP ? `\n${yrP}` : ''}`, // 🤝 v180 합의실 한 줄 (도현·승우만 · 늘 바뀌는 user 쪽) · 🗣 v188 참고 줄 · 토론자 적중
         schema: obj({ verdict: { type: 'string', enum: ['BUY', 'HOLD', 'AVOID'] }, conviction: num, bull_best: str, bear_best: str, risk_codes: arr({ type: 'string', enum: RISK_KEYS }), risk_evidence: str, thesis: str, key_evidence: arr(str), invalidation: str, summary: str }),
         effort: ZEN_EFFORT, who: 'ZEN', // 💸 Opus 5.5 기본값 medium: 판정은 근거 비교라 생각을 짧게 (기록 탭 도현 판정 성적으로 확인)
       })).json;

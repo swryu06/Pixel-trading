@@ -17,6 +17,7 @@ import { load, save } from './store.js';
 import { simTrade, openedOf, kstTo } from './backtest.js';
 import { SCALP } from './sim.js';
 import { normCandles } from './ta.js';
+import { addWrong, coolMap } from './wrongnote.js'; // 📕 v189 틀린 수정 오답노트 · 30일 쉼
 
 export const AUT = { v: 3, dips: [0.2, 0.3], dipThru: 0.03, dipMin: 5, waitMin: 35, perRun: 3, everyMin: 10, keep: 300, after: 30, noiseMin: 20, minN: 20, minBlock: 3, maxBlock: 0.5, minGain: 0.05, topCauses: 2, minLoss: 3, maxActive: 2, last: 200, wideX: 1.25, ghostKeep: 300, ghostTries: 2 };
 export const CAUSE_KO = { btc: '📉 BTC 동반 하락', noise: '〰 흔들림 손절 (판 뒤 회복)', fakebo: '🎭 가짜 돌파', chase: '🏔 꼭대기 추격', thin: '🕳 얇은 호가', weak: '😴 힘 없음 (시간 정리)', drop: '⬇ 진짜 하락 (판 뒤에도 회복 없음)', meet: '🗣 매도 회의 정리', other: '❔ 기타', re: '🔁 판 뒤 바로 다시 삼' };
@@ -167,7 +168,7 @@ export function simBias(trades, aut = {}, adj = null) {
 }
 export function testRule(rule, trades, aut = {}, o = {}) {
   const ds = [], ps = [], sk = [], bias = rule.meet ? simBias(trades, aut) : 0;
-  let blocked = 0, missed = 0;
+  let blocked = 0, missed = 0, missSum = 0;
   for (const t of trades) {
     if (t.gone) continue; // 🧹 '수동 정리'(빗썸 앱에서 직접 판 것): 매수 때 정보·실제 판 값이 없어 규칙 시험에 안 씀
     if (t.ghost) { // 👻 막힌 매수: skip 규칙엔 '샀다면' 결과로, 눌림 규칙엔 안 내려와서 못 산 것(0 − 바로 샀다면)으로
@@ -180,7 +181,7 @@ export function testRule(rule, trades, aut = {}, o = {}) {
     if (rule.wide) { const a = aut[autKey(t)]; if (a && fin(a.base) && fin(a.wide)) { ds.push(a.wide - a.base); if (a.wide !== a.base) blocked++; } continue; }
     if (rule.e && !t.ent) continue; // 매수 때 숫자가 없는 예전 거래는 뺌
     const s = !!rule.skip(t);
-    if (s) { blocked++; if (t.pct > 0) missed++; }
+    if (s) { blocked++; if (t.pct > 0) { missed++; missSum += t.pct; } }
     ds.push(s ? -t.pct : 0); ps.push(t.pct || 0); sk.push([s, t.pct || 0, Date.parse(t.at) || 0, t.market || '']);
   }
   const n = ds.length, h = Math.floor(n / 2), gain = +avg(ds).toFixed(3), g1 = +avg(ds.slice(0, h)).toFixed(3), g2 = +avg(ds.slice(h)).toFixed(3);
@@ -190,7 +191,7 @@ export function testRule(rule, trades, aut = {}, o = {}) {
   const why = n < AUT.minN ? `거래 ${n}/${AUT.minN}건` : blocked < AUT.minBlock ? `해당 거래 ${blocked}건뿐` : !rule.wide && !rule.dip && !rule.meet && blocked / n > AUT.maxBlock ? `거래의 ${Math.round(blocked / n * 100)}%를 막음 (너무 많음)` : gain < AUT.minGain ? `거래당 ${gain >= 0 ? '+' : ''}${gain}%p (기준 +${AUT.minGain})`
     : !(g1 >= AUT.minGain / 2 && g2 >= AUT.minGain / 2) ? `앞 절반 ${g1}%p · 뒤 절반 ${g2}%p (둘 다 +${AUT.minGain / 2} 이상이어야)`
     : hs ? (!(hs.t >= HONEST.passT) ? `남긴 vs 막힌 거래 t ${hs.t ?? '—'} (기준 ${HONEST.passT})` : !hs.halves ? '앞·뒤 절반 중 막힌 거래가 남긴 거래보다 안 나쁜 쪽이 있음' : '') : '';
-  return { id: rule.id, c: rule.c, ko: rule.ko, ...(rule.meet ? { bias } : {}), ...extra, ...(hs ? hs.out : {}), n, blocked, missed, gain, g1, g2, pass: !why, why };
+  return { id: rule.id, c: rule.c, ko: rule.ko, ...(rule.meet ? { bias } : {}), ...extra, ...(hs ? hs.out : {}), n, blocked, missed, ...(rule.skip ? { missSum: +missSum.toFixed(2) } : {}), gain, g1, g2, pass: !why, why };
 }
 // 손실 금액 큰 원인 2개 → 그 원인 규칙만 시험 (여러 개 시험할수록 우연히 통과하는 규칙이 늘어서)
 // prev: 지금 적용 중인 규칙. 원인이 줄어 상위에서 빠져도(규칙이 막아서) 계속 시험하고, 거래당·뒤 절반이 0 이하로 확실히 안 맞을 때만 내림
@@ -226,16 +227,37 @@ export function evalRules(trades, aut, prev = [], o = {}) {
     if (!x.oOk) { x.wait = '처음 통과 뒤 새 거래에선 막힌 거래가 안 나빠 다시 처음부터'; continue; }
     x.ready = 1;
   }
+  // 📈 v189 🧪 이중 시험 (o.yr: { rules: 1년 시험 결과 | null(아직) }): 새로 켤 규칙은 1년 시험 불합격이면 안 켬 · 켠 규칙이 불합격이면 내림
+  //  1년 시험을 못 하는 규칙(na)·아직 대기(wait)는 예전대로 (최근 거래 시험만) · o.yr 없음(⚙ 끔·엿보기 검사 실패) → 예전 그대로
+  //  📕 o.cool { id: 끝 시각 }: 틀린 수정으로 내린 규칙은 30일 동안 새로 안 켬
+  const nowMs = o.now ?? Date.now(), cool = o.cool || {};
+  for (const x of tests) {
+    if (o.yr) x.yr = YR_NA.has(x.id) ? { st: 'na' } : o.yr.rules?.[x.id] || { st: 'wait' };
+    if (!prev.includes(x.id) && cool[x.id] > nowMs) x.cool = cool[x.id];
+  }
+  const yrBad = x => x.yr?.st === 'fail', shut = x => (prev.includes(x.id) ? yrBad(x) : yrBad(x) || !!x.cool);
   const rank = x => (stay(x) ? 0 : flag(x) ? 2 : 1), tv = x => x.t ?? -99, ready = x => !x.hon || prev.includes(x.id) || x.ready;
-  const pass = tests.filter(x => stay(x) || (x.pass && ready(x) && (own(x) || cOf(x).some(c => top.includes(c)))) || (flag(x) && !(x.km >= 0) && !reDrop(x)))
+  const pass = tests.filter(x => !shut(x)).filter(x => stay(x) || (x.pass && ready(x) && (own(x) || cOf(x).some(c => top.includes(c)))) || (flag(x) && !(x.km >= 0) && !reDrop(x)))
     .sort((a, b) => rank(a) - rank(b) || (a.hon && b.hon && tv(a) !== tv(b) ? tv(b) - tv(a) : b.gain - a.gain)); // 같은 자리는 t 큰 순 (정직한 시험끼리)
   const active = [];
   for (const x of pass) if (own(x) ? !active.some(own) : active.filter(y => !own(y)).length < AUT.maxActive && !active.some(y => cOf(y).some(c => cOf(x).includes(c)))) active.push(x); // 원인마다 하나 (🔁 은 제 자리)
   for (const x of tests) if (x.ready && !active.includes(x)) cand[x.id] = cand0[x.id]; // 확인은 끝났는데 자리가 없음 → 확인한 것 그대로 둠
-  return { at: Date.now(), led: ledger(rows), top, skip, tests, active: active.map(x => x.id), ...(Object.keys(cand).length ? { cand } : {}) };
+  return { at: Date.now(), led: ledger(rows), top, skip, tests, active: active.map(x => x.id), ...(Object.keys(cand).length ? { cand } : {}), ...(o.yr ? { yr: 1 } : {}) };
 }
 const cOf = r => [].concat(r.c);
 export const autRules = () => load('autRules', { active: [] });
+// 📈 v189 1년 차트로 잴 수 없는 규칙 (체결·호가·지정가 5분·우리 거래 기록이 필요): 예전대로 최근 거래 시험만
+export const YR_NA = new Set(['sp012', 'buy55', 'dip02', 'dip03', 'noMeetLoss', 're60']);
+// 📕 내린 규칙 → 틀린 수정 한 줄 (x: 지금 시험 · old: 예전 autRules). 아직 통과인데 자리만 밀린 규칙은 null
+export function autWrong(id, x, old = {}, now = Date.now()) {
+  const yf = x?.yr?.st === 'fail';
+  if (x && x.pass && !yf) return null;
+  const r = RULES.find(y => y.id === id), g0 = old.on0?.[id];
+  return { k: `aut:${id}`, src: 'aut', id, ko: r?.ko || id, c: r ? cOf(r).map(c => CAUSE_KO[c] || c).join(' · ') : '', on: old.since?.[id] ?? null, off: now,
+    n: x?.n ?? null, blocked: x?.blocked ?? null, missed: x?.missed ?? null, ...(fin(x?.missSum) ? { missSum: x.missSum } : {}), g0: g0?.gain ?? null, n0: g0?.n ?? null, g1: x?.gain ?? null,
+    why: yf ? `📈 1년 차트 시험 불합격: ${x.yr.why}` : x ? `다시 시험하니 안 맞음: ${x.why || `거래당 ${x.gain}%p`}` : '시험 목록에서 빠짐',
+    ...(x?.yr?.n ? { yrN: x.yr.n, yrG: x.yr.gain, yrW: x.yr.bWinSum, yrL: x.yr.bLossSum } : {}) };
+}
 
 // 매수 직전 검사: 적용 중인 skip 규칙에 걸리면 이유 글, wide 적용 중이면 { wide: true }
 export function autCheck(t, st = autRules()) {
@@ -305,7 +327,7 @@ export function costBias(trades, rtPct, cost, aut = autLog()) {
   return simBias(trades.slice(-AUT.last), aut, t => rtPct - cost.fee2 - (cost.rtOf(t.market, spOf(t)) - cost.fee2) / 2);
 }
 // 엔진에서 부르기: 매도 35분 지난 거래를 몇 개씩 부검 → 규칙 다시 시험. 돌려줌: { done, added, dropped }
-export async function autopsyRun(api, trades, rtPct, { now = Date.now(), max = AUT.perRun, wait = 120, mode, cost = null, honest = false, re60 = false, ghostCost = false } = {}) {
+export async function autopsyRun(api, trades, rtPct, { now = Date.now(), max = AUT.perRun, wait = 120, mode, cost = null, honest = false, re60 = false, ghostCost = false, yr = null } = {}) {
   // 예전 방식(v) 부검은 다시 함 (새 거래 부검이 먼저). 다시 하다 1분봉을 못 받으면 예전 부검을 그대로 두고(눌림 결과만 뺌: 예전 체결 기준이 낙관적) 다시 안 함
   const redo = a => a && !a.failed && (a.v || 1) < AUT.v && a.redo !== AUT.v;
   const aut = autLog(), due = trades.filter(t => t.entry > 0 && fin(t.pct) && t.mode !== 'hand' && !t.gone && now - Date.parse(t.at) >= AUT.waitMin * 60e3);
@@ -338,9 +360,13 @@ export async function autopsyRun(api, trades, rtPct, { now = Date.now(), max = A
   await scoreGhosts(api, PROT_GHOST, rtPct, bias, go); // 🛡 보호 장치 유령도 같은 방식으로
   await scoreGhosts(api, SPR_GHOST, rtPct, bias, so); // 📏 호가÷손절 막기 유령은 늘 실제 왕복 비용
   await scoreGhosts(api, 'macroGhost', rtPct, bias, go); // 📅 v175 큰 경제 일정 쉬는 동안 '샀다면' 유령도 같은 방식으로
-  const gr = withGhosts(last, gs, mode), old = autRules(), prev = old.active || [], ev = evalRules(re60 ? reFill(gr, trades) : gr, aut, prev, { honest, re60, cand: old.cand }); // 🔁 re60: 매수 때 숫자 없는 거래·유령은 일지로 '판 뒤 몇 분'을 채움
+  const gr = withGhosts(last, gs, mode), old = autRules(), prev = old.active || [], ev = evalRules(re60 ? reFill(gr, trades) : gr, aut, prev, { honest, re60, cand: old.cand, yr, cool: coolMap('aut', now), now }); // 📈 v189 이중 시험 · 📕 30일 쉼 // 🔁 re60: 매수 때 숫자 없는 거래·유령은 일지로 '판 뒤 몇 분'을 채움
   ev.since = Object.fromEntries(ev.active.map(id => [id, old.since?.[id] || now])); // 규칙을 켠 시각 (카드: 그 뒤 막은 매수)
+  const tOf = id => ev.tests.find(x => x.id === id);
+  ev.on0 = Object.fromEntries(ev.active.map(id => [id, old.on0?.[id] || (x => ({ gain: x?.gain ?? null, n: x?.n ?? null }))(tOf(id))])); // 📕 켤 때 거래당 차이 (내릴 때 비교)
   save('autRules', ev);
-  return { done: todo.length, added: ev.active.filter(x => !prev.includes(x)), dropped: prev.filter(x => !ev.active.includes(x)), ev };
+  const dropped = prev.filter(x => !ev.active.includes(x)), wrong = [];
+  for (const id of dropped) { try { const w = autWrong(id, tOf(id), old, now); if (w && addWrong(w, now)) wrong.push(id); } catch { /* 기록만 */ } } // 📕 틀린 수정 오답노트
+  return { done: todo.length, added: ev.active.filter(x => !prev.includes(x)), dropped, wrong, ev };
 }
 export const ruleKo = id => RULES.find(r => r.id === id)?.ko || id;

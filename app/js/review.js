@@ -10,6 +10,7 @@
 import { load, save } from './store.js';
 import { trades, preds } from './journal.js';
 import { nameOf } from './names.js';
+import { addWrong, coolUntil } from './wrongnote.js'; // 📕 v189 틀린 수정 오답노트 · 30일 쉼
 
 export const REVIEW = { every: 3, maxPerDay: 6, idleMin: 120, perAgent: 3, minN: 10, minGap: 0.25, predMinN: 20, predHitGap: 10, keepWatch: 20, tMin: 2.5, zMin: 2.5 };
 export const REVIEW_MODEL = 'claude-sonnet-5-5';
@@ -135,6 +136,13 @@ const tradeText = t => `${t.at.slice(5, 16).replace('T', ' ')} ${t.name || t.mar
 // 적용 중 수칙 (회의 지시문용): 직원마다 최대 perAgent 개
 export const activeRules = (agent, list = rules()) => list.filter(r => r.agent === agent && r.status === 'active').slice(0, REVIEW.perAgent);
 
+// 📕 v189 쉼 열쇠: 같은 직원 · 같은 근거 줄
+export const rvKey = r => `rv:${r.agent}|${r.row}`;
+// 📕 자동으로 내린 적용 수칙 → 틀린 수정 한 줄 (row: 지금 근거 줄 통계)
+export function rvWrong(r, row, now = Date.now()) {
+  return { k: rvKey(r), src: 'rv', id: r.id, ko: `${nameOf(r.agent)} 수칙: ${r.text}`, c: r.label || r.row, on: Date.parse(r.at) || null, off: now,
+    n: row?.n ?? null, g0: Number.isFinite(r.gap0) ? r.gap0 : null, g1: row?.gap ?? null, ...(Number.isFinite(row?.t) ? { t: row.t } : {}), why: r.droppedWhy || '다시 확인하니 근거가 약해짐' };
+}
 // 다시 확인: 전체 기록으로 근거 줄을 다시 계산해서 적용/관찰 상태를 갱신 (맞지 않게 된 적용 수칙·결과 줄에 걸린 관찰 수칙은 내림)
 export function recheck(list = rules(), rows = null, now = new Date().toISOString()) {
   const R = rows || [...tradeRows(), ...predRows()];
@@ -146,7 +154,7 @@ export function recheck(list = rules(), rows = null, now = new Date().toISOStrin
     r.check = v.why; r.checkedAt = now;
     if (r.status === 'active' && !v.ok) { r.status = 'dropped'; r.droppedWhy = `전체 기록으로 다시 보니 근거가 약해짐 (${v.why})`; changes.push(['drop', r]); }
     else if (r.status === 'watch' && v.never) { r.status = 'dropped'; r.droppedWhy = v.why; changes.push(['drop', r]); }
-    else if (r.status === 'watch' && v.ok && activeRules(r.agent, list).length < REVIEW.perAgent) { r.status = 'active'; changes.push(['up', r]); }
+    else if (r.status === 'watch' && v.ok && activeRules(r.agent, list).length < REVIEW.perAgent && !coolUntil(rvKey(r), Date.parse(now) || Date.now())) { r.status = 'active'; if (Number.isFinite(by[r.row]?.gap)) r.gap0 = by[r.row].gap; changes.push(['up', r]); } // 📕 30일 쉬는 수칙은 관찰만
   }
   // 관찰 중은 너무 오래 쌓이지 않게
   const watch = list.filter(r => r.status === 'watch');
@@ -195,10 +203,11 @@ export function applyReview(out, list, rows, at = new Date().toISOString()) {
     const row = by[c.row];
     if (!row) { applied.push(['reject', { agent: c.agent, text }, `없는 통계 줄(${c.row})`]); continue; }
     if (list.some(x => x.agent === c.agent && x.row === c.row && x.status !== 'dropped')) { applied.push(['reject', { agent: c.agent, text }, '같은 근거 수칙이 이미 있음']); continue; }
+    { const cu = coolUntil(rvKey({ agent: c.agent, row: c.row }), Date.parse(at) || Date.now()); if (cu) { applied.push(['reject', { agent: c.agent, text }, `📕 틀린 수정으로 내린 수칙이라 ${new Date(cu + 9 * 3600e3).toISOString().slice(5, 10)}까지 쉼`]); continue; } }
     const v = verifyRow(row, c.agent);
     if (v.never) { applied.push(['reject', { agent: c.agent, text }, v.why]); continue; }
     const full = activeRules(c.agent, list).length >= REVIEW.perAgent;
-    const r = { id: ruleId(), agent: c.agent, text, row: c.row, label: row.label, at, status: v.ok && !full ? 'active' : 'watch', check: v.ok && full ? `${v.why} · 수칙 ${REVIEW.perAgent}개가 차서 대기` : v.why };
+    const r = { id: ruleId(), agent: c.agent, text, row: c.row, label: row.label, at, ...(Number.isFinite(row.gap) ? { gap0: row.gap } : {}), status: v.ok && !full ? 'active' : 'watch', check: v.ok && full ? `${v.why} · 수칙 ${REVIEW.perAgent}개가 차서 대기` : v.why };
     list.push(r);
     applied.push([r.status === 'active' ? 'add' : 'watch', r, r.check]);
   }
@@ -219,8 +228,10 @@ export async function runReview(llm, { today, now = Date.now() } = {}) {
   const st = reviewState(), fresh = newTrades(st);
   if (!reviewDue(st, fresh, today, now)) return null;
   const rows = [...tradeRows(), ...predRows()];
+  const prevActive = new Set(rules().filter(r => r.status === 'active').map(r => r.id));
   const re = recheck(rules(), rows);
   let list = re.list;
+  { const by = Object.fromEntries(rows.map(x => [x.id, x])); for (const [k, r] of re.changes) if (k === 'drop' && prevActive.has(r.id)) { try { addWrong(rvWrong(r, by[r.row], now), now); } catch { /* 기록만 */ } } } // 📕 적용 수칙이 자동으로 내려감
   // 💸 새로 확실해진 줄도, 내린 수칙도 없으면 승우를 안 부름 (AI 0원 · 하루 횟수도 안 셈). 이 거래들은 복기한 걸로 넘김
   if (!re.changes.some(([k]) => k === 'drop') && !newEvidence(rows, list).length) {
     save('rules', list);
