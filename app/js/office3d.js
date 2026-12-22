@@ -656,7 +656,7 @@ export async function create3d(office, host, { force = false } = {}) {
 }
 
 // 카드 비율 (시안 358×300) · 카메라 확대·이동 (시안 값)
-export const CARD_RATIO = 300 / 358, CAM = { zoom: 1.07, panX: 0.1, panY: 0.75 };
+export const CARD_RATIO = 300 / 358, CAM = { zoom: 1.05, panX: 0.1, panY: 1.0 };
 function makeRenderer(office, host, wrap, renderer) {
   const scene = new T.Scene();
   scene.add(new T.HemisphereLight('#fff7ec', '#b9a58c', 1.55));

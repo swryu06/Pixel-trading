@@ -631,7 +631,7 @@ export class Office {
     const open = Object.entries(this.bubbles).filter(([, o]) => o.classList.contains('show')).sort((x, y) => y[1]._at - x[1]._at);
     open.slice(2).forEach(([, o]) => o.classList.remove('show'));
     for (const [, o] of open) o.style.zIndex = o === b ? 3 : 2;
-    this.place(k);
+    this.place(k); // 오래된 말풍선은 place 안에서 새 말 자리를 보고 비킴
     clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove('show'), ms);
   }
   place(k) {
@@ -642,10 +642,21 @@ export class Office {
     const ax = a3 ? a3.x : p.x / W * box.width, ay = a3 ? a3.y : (p.y - 54) / H * box.height; // 이름표 위
     const left = Math.min(box.width - bw - 4, Math.max(4, ax - bw / 2));
     const top0 = a3 ? 34 : 4; // 🎨 v194 3D: 위쪽 TRADING FLOOR 표 아래로
-    const top = ay - bh - 6 < top0 ? Math.max(top0, ay + 4) : ay - bh - 6;
+    let top = ay - bh - 6 < top0 ? Math.max(top0, ay + 4) : ay - bh - 6, nudged = false;
+    // 🎨 v194 말풍선 두 개가 겹치면 오래된 쪽을 비켜 놓음 (새 말이 제자리)
+    for (const o of Object.values(this.bubbles)) {
+      if (o === b || !o.classList.contains('show') || (o._at || 0) < (b._at || 0)) continue;
+      const ot = parseFloat(o.style.top) || 0, ol = parseFloat(o.style.left) || 0, oh = o.offsetHeight, ow = o.offsetWidth;
+      if (left < ol + ow && ol < left + bw && top < ot + oh && ot < top + bh) {
+        const up = ot - bh - 3, dn = ot + oh + 3;
+        top = up >= top0 ? up : Math.min(box.height - bh - 2, dn); nudged = true;
+      }
+    }
     b.style.left = left + 'px'; b.style.top = top + 'px';
     b.style.setProperty('--tail', Math.min(bw - 12, Math.max(8, ax - left)) + 'px');
-    b.classList.toggle('below', ay - bh - 6 < top0);
+    b.classList.toggle('below', nudged || ay - bh - 6 < top0);
+    // 새 말풍선이 움직이면 오래된 것도 다시 비킴 (오래된 쪽은 다시 부르지 않음)
+    for (const [ok, o] of Object.entries(this.bubbles)) if (o !== b && o.classList.contains('show') && (o._at || 0) < (b._at || 0)) this.place(ok);
   }
   // 누른 곳에서 가장 가까운 직원 (머리~이름표까지 넓게 잡음)
   pick(x, y) {

@@ -750,3 +750,24 @@ html{background:var(--bg)}
 }
 .ver.live{background:#fbe3e1;color:#b8322e;margin-left:4px}
 .ibtn.warn::after{content:'';position:absolute;top:8px;right:9px;width:7px;height:7px;border-radius:50%;background:#e0a100;border:1.5px solid #fff}
+/* 🎨 v194 아트 점검: 결재 카드 글자 크기를 사무실 탭 크기에 맞춤 · 아래 줄 멈춤 단추 한 줄 · 숫자 굵기 */
+.approval{padding:14px}
+.approval h3{font-size:15.5px;letter-spacing:-.3px;margin-bottom:4px}
+.approval p{font-size:12.5px;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere}
+.approval .nums{gap:6px;margin:8px 0}
+.approval .nums div{padding:7px 4px;font-size:15px;letter-spacing:-.3px}
+.approval .nums span{font-size:10.5px;margin-bottom:1px}
+.approval details{font-size:11.5px}
+.approval .btns button{min-height:46px;font-size:15px}
+.bar{grid-template-columns:1.1fr .85fr .95fr 1.2fr}
+.bar .kill{white-space:nowrap;letter-spacing:-.3px}
+.pc-px{font-weight:750;letter-spacing:-.5px}
+.sui-msg:empty{display:none}
+.sui-bar{padding:7px 8px 7px 14px}
+.sui-bar .sui-save button{min-height:40px;padding:6px 20px;border-radius:13px}
+.sui-bar:has(.sui-msg:empty) .sui-dirty{grid-row:1/3;align-self:center}
+/* 3D 말풍선은 시안처럼 짧게: '눌러서 자세히' 는 끝의 작은 ▸ 로 (글은 그대로 남아 있음) */
+.o3d #overlay .bubble:has(.more){padding-right:16px}
+.o3d #overlay .bubble .more{position:absolute;right:6px;bottom:4px;margin:0;font-size:0;line-height:1}
+.o3d #overlay .bubble .more::after{content:'▸';font-size:9px;color:#2f6fdf}
+.stepcard .steps{margin:0;padding:0}
