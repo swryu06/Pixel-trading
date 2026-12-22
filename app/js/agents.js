@@ -762,7 +762,7 @@ export async function runResearch(llm, ctx, io) {
   //  한 줄은 도현·승우에게만 (강혁·동헌 눈 가린 토론 · 분석 직원에겐 안 보여 줌) · 없음·실패 → null (예전 그대로)
   const cns = (() => { try { return ctx.consensus ? ctx.consensus(board) : null; } catch { return null; } })();
   for (const b of board) { const c = cns?.get?.(b.market); if (c && Number.isFinite(c.ev)) { b.cn = c.ev; b.cnK = c.k; b.cnD = c.d; if (c.raw) b.cnRaw = 1; } } // 🤝 v182 cnRaw: 배운 무게 없는 임시 합의 (가점 안 씀)
-  const cnAll = res => { if (!cns || !io.consensusAll) return; try { io.consensusAll(cnRows(board, cns, { picks: ctx.snap.picks, res: res ? res() : null })); } catch { /* 그림만 */ } }; // 🤝 v197 합의 카드 (후보 전부 · 사무실 1등 표지판은 그대로)
+  const cnAll = res => { if (!cns || !io.consensusAll) return; try { io.consensusAll(cnRows(board, cns, { picks: ctx.snap?.picks || [], res: res ? res() : null })); } catch { /* 그림만 */ } }; // 🤝 v197 합의 카드 (후보 전부 · 사무실 1등 표지판은 그대로)
   cnAll();
   // 🏆 v180 토너먼트 우승 방식 (tourney.js · 엔진 ctx.pickGate · evGate 와 같은 모양): 관문은 한 번에 하나 → 🎯 관문이 열려 있으면 안 부름
   //  들인 후보(pkA 'in')·보류(pkA 'hold')는 🎯 관문 후보와 같은 길 (토론·다인·승우·리스크 팀 그대로 · 대기 작전·✖ ×1.5 없음) · 그림자·끔·실패 → null (예전 그대로)

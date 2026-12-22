@@ -83,8 +83,10 @@ test('🤝 cnRows: ai0 은 none · 같은 코인 한 번 · NaN 기대 = 합의 
   const d = K.cnRows(board, cns, { at: 5 });
   assert.equal(d.at, 5); assert.deepEqual(d.rows.map(x => x.m), ['KRW-A']); assert.deepEqual(d.none, ['나', 'C']);
   assert.equal(K.cnRowText(d.rows[0]), '가 4/6 · +0.12%');
-  assert.equal(K.cnRowText({ ...d.rows[0], deb: 1, o: 'B', raw: 1 }), '가 4/6 · +0.12% · 🗣 토론함 ✅ 통과 (임시)');
-  assert.equal(K.cnRowText({ nm: '비트코인', k: 5, n: 6, ev: 0.3, deb: 1, o: 'H' }), '비트코인 5/6 · +0.30% · 🗣 토론함');
+  assert.equal(K.cnRowText({ ...d.rows[0], deb: 1, o: 'B', raw: 1 }), '가 4/6 · +0.12% · 🗣 토론함 · ✅ 통과 (임시)');
+  assert.equal(K.cnRowText({ nm: '비트코인', k: 5, n: 6, ev: 0.3, deb: 1, o: 'H' }), '비트코인 5/6 · +0.30% · 🗣 토론함 · 관망');
+  assert.equal(K.cnRowText({ nm: '비트코인', k: 5, n: 6, ev: 0.3, deb: 1, o: 'A' }), '비트코인 5/6 · +0.30% · 🗣 토론함 · ✋ 피함');
+  assert.equal(K.cnRowText({ nm: '비트코인', k: 5, n: 6, ev: 0.3 }), '비트코인 5/6 · +0.30%');
 });
 test('🤝 카드 그림: 줄 · 6칸 점 · 임시 · 펼침(6명 이름) · AI 안 봄 · 빈 카드', () => {
   const now = 10 * 60e3 + 1;
@@ -128,4 +130,27 @@ test('🤝 배선: 엔진 io · main ui · 사무실 탭 자리 · 서비스 워
   assert.match(m, /cncard = setupCnCard\(\{ \$, S \}\)/);
   const h = read('app/index.html'); assert.ok(h.indexOf('id="steps"') < h.indexOf('id="cncard"') && h.indexOf('id="cncard"') < h.indexOf('id="feed"'));
   assert.match(read('app/sw.js'), /'js\/cncard\.js'/);
+});
+
+test('🤝 검사 뒤: 저장소 값이 깨져도 HTML 로 안 들어감 · 다시 정렬 · 매초 render 는 글이 같으면 안 다시 그림', () => {
+  const bad = { at: 1, rows: [
+    { m: 'KRW-X', nm: '<img src=x onerror=alert(1)>', k: '<b>9</b>', n: '<i>', ev: 0.1, dirs: ['<s>', 1], g: ['<u>', 0.2], o: '<o>', deb: 1 },
+    { m: 'KRW-Y"><script>', nm: 'y', k: 6, n: 6, ev: 0.5 } ], none: [{ toString: () => '<z>' }, null] };
+  const c = K.cnClean(bad);
+  assert.deepEqual(c.rows.map(r => r.k), [6, 0]); assert.equal(c.rows[1].n, 6); assert.equal(c.rows[1].o, 'H');
+  assert.deepEqual(c.rows[1].dirs.slice(0, 2), [null, 1]); assert.deepEqual(c.none, ['<z>', '']);
+  const h = K.cnCardHtml(bad, { now: 2, open: new Set(['KRW-X']), noneOpen: true });
+  for (const x of ['<img', '<b>9', '/<i>', '<s>', '<u>', '<script', '<z>', '<o>']) assert.ok(!h.includes(x), x);
+  assert.match(h, /🗣 토론함 · 관망/);
+  // 매초 render: 'n분 전' 이 같으면 innerHTML 안 씀
+  let writes = 0, t = 60e3 + 1; const el = { set innerHTML(v) { writes++; }, get innerHTML() { return ''; }, addEventListener() {} };
+  const cc = K.setupCnCard({ $: () => el, S: null, now: () => t });
+  cc.set({ at: 1, rows: [{ m: 'KRW-B', nm: '비비', k: 5, ev: 0.3 }], none: [] });
+  const w0 = writes; for (let i = 0; i < 30; i++) { t += 1000; cc.render(); }
+  assert.ok(writes - w0 <= 1, `writes ${writes - w0}`);
+  t += 60e3; cc.render(); assert.ok(writes > w0, '분이 바뀌면 다시 그림');
+});
+test('🤝 snap.picks 없어도 카드 이름은 시장 이름으로', () => {
+  const d = K.cnRows([{ market: 'KRW-QQ' }], new Map([['KRW-QQ', { k: 2, ev: 0.1 }]]));
+  assert.equal(d.rows[0].nm, 'QQ');
 });
