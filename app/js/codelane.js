@@ -212,7 +212,8 @@ export const methods = {
   },
   async clBuyNow({ m, s, name, px, sp, cf, k }, now = Date.now()) {
     if (this.block(this.ph(), m) || this.st.kill) return null;
-    this.clIn = m; if (!this.codeIn) this.codeIn = m; // 🔀 v204 codeIn: block·회의 결재(codeDone)가 이 매수를 기다림
+    if (this.codeIn) return null; // 🔧 v201~v204 합침 검사: 기다린 사이 📢📦🔁🆕 코드 매수가 시작됐으면 안 삼 (그 잠금을 풀지 않게)
+    this.clIn = m; this.codeIn = m; // 🔀 v204 codeIn: block·회의 결재(codeDone)가 이 매수를 기다림
     try {
       const cash = await this.broker.cashKRW(this.st);
       const base = this.st.day.startEquity || this.equity();

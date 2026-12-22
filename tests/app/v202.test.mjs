@@ -392,3 +392,13 @@ test('🔧 📐 매도호가로 늦음 확인 · 📊 차트 방향 모르면 �
   assert.match(read('app/js/engine-fast.js'), /this\.fnLaneHit\?\.\('fast', 'sig'\)/);
   const s = { days: {} }; F.fnLane(s, 'code', null, '이유만', T0); assert.deepEqual(F.fnSum(s, T0).ln.code, { sig: 0, pass: 0, buy: 0, w: { 이유만: 1 } });
 });
+
+test('🔀 합침 검사: 📐 코드 매수는 다른 코드 매수(📢📦🔁🆕)의 잠금을 풀지 않음', async () => {
+  const { e } = await clEngine(Date.now());
+  e.codeIn = 'KRW-AAA'; // 같은 코인을 codeBuy 가 사는 중
+  e.block = () => '';
+  assert.equal(await e.clBuyNow({ m: 'KRW-AAA' }), null);
+  assert.equal(e.codeIn, 'KRW-AAA', '남의 잠금 그대로');
+  assert.equal(e.clIn ?? null, null);
+  assert.equal(e.st.positions.length, 0);
+});
