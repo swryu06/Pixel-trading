@@ -23,6 +23,7 @@ import { barStart } from './upgate.js';
 import { BIG, BIG_V, bigLog, bigState, bigMode, liveOpen, emaSeries, closedBars, bigBarsOf } from './biglane.js';
 import { MIN_ORDER_KRW } from './risk.js';
 import * as J from './journal.js';
+import { noteFill } from './slippage.js'; // 🔬 v200 체결 기록
 
 export const BIGDCA = Object.freeze({
   w: [0.5, 0.25, 0.25],                                   // 1차 · 2차 · 3차 (S 의 몫 · 합 1)
@@ -296,7 +297,7 @@ export const methods = {
     try {
       const f = await this.broker.buy(this.st, pos.market, krw, px, { posId: pos.id, stopPct, targetPct: tp, scalp: !!pos.scalp, name: pos.name });
       delete pos.adding;
-      if (f.uuid) J.recordSlip(pos.market, 'buy', px, f.avg);
+      noteFill(pos.market, 'buy', px, f); // 🔬 v200
       const cur = this.liveOf(pos);
       if (!cur) { this.orphanBuy(pos, f, stopPct, tp); return null; }
       const qty = cur.qty + f.qty, entry = (cur.entry * cur.qty + f.avg * f.qty) / qty, cd = cur.dca || d;

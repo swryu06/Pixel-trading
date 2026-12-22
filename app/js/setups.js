@@ -10,7 +10,8 @@
 import { load, save } from './store.js';
 import { exitWhy } from './analog.js';
 import { SCALP } from './sim.js';
-import { fdHard } from './risk.js'; // 🪤 v196 비상 손절선
+import { fdHard } from './risk.js';
+import { costOf } from './slippage.js'; // 🔬 v200 비용 한 곳 // 🪤 v196 비상 손절선
 import { NEWS_FREED, NEWS_NOTBAD } from './newswatch.js';
 import { SX, SX_SETUPS, SX_IDS, SX_RULES, prepX, detectX, realDropAt } from './setupsx.js'; // 📐 v196 자리 8가지 더 · 🧨 진짜 하락
 import { patternsAt, patWeights, qAdd, qSum, CP, CP_KO } from './candlepat.js'; // 🕯 v196 캔들 패턴 (technicalindicators · MIT)
@@ -501,7 +502,7 @@ export const methods = {
       const m = coins.filter(c => old(c) || now - (st.coins[c]?.at || 0) >= SU.everyH * 3600e3 || grew(c)).sort((a, b) => (old(b) - old(a)) || (st.coins[a]?.at || 0) - (st.coins[b]?.at || 0))[0];
       if (!m) return null;
       const t0 = Date.now(), pause = async () => { await new Promise(r => setTimeout(r, 0)); while (this.busy && Date.now() - t0 < SU.busyMaxMin * 60e3) await new Promise(r => setTimeout(r, 2000)); };
-      const rt = (this.cfg.feePct + this.cfg.slippagePct) * 2, cap = stopCapOf(this.cfg), buyCap = capOf(this.cfg, false) /* 💪 1년 시험은 🌵 가뭄 완화 없이 · 손절은 고정 한도 */, rec = { at: now, rt: r3(rt), v: SU.ver, cap: buyCap } /* 🔧 그때 쓴 손실 한도 */, ccOn = this.cfg.fakeDropStop !== 'off', beR = (() => { try { return this.suBeR?.() ?? 1; } catch { return 1; } })();
+      const rt = costOf(m, this.cfg, { book: false }) /* 🔬 v200 배운 슬리피지 (그 코인 10건부터 · 없으면 설정값 그대로) */, cap = stopCapOf(this.cfg), buyCap = capOf(this.cfg, false) /* 💪 1년 시험은 🌵 가뭄 완화 없이 · 손절은 고정 한도 */, rec = { at: now, rt: r3(rt), v: SU.ver, cap: buyCap } /* 🔧 그때 쓴 손실 한도 */, ccOn = this.cfg.fakeDropStop !== 'off', beR = (() => { try { return this.suBeR?.() ?? 1; } catch { return 1; } })();
       let look = null;
       for (const u of [5, 15]) {
         const S = await cc.load(m, u, now, false).catch(() => null); if (!S?.n) continue;

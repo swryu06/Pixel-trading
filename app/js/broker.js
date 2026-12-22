@@ -1,5 +1,6 @@
 // 주문 실행: dry(가상) / live(빗썸 실제 주문)
 import { fmtVol } from './bithumb.js';
+import { bookNow } from './book.js'; // 📖🔬 v200 보낼 때 1호가
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 // 💱 지정가 먼저: 최우선 매도호가에 지정가로 걸고, 약 5초 안에 다 안 사지면 취소 → 남은 돈은 시장가 (실전만)
@@ -104,6 +105,7 @@ export class Broker {
 
   // 시장가 매수 (원화 금액). plan: { posId, stopPct, targetPct, scalp, name } 결과를 모를 때 포지션을 만들 계획
   async buy(st, market, krw, price, plan = {}) {
+    if (this.preBuy) { const no = await this.preBuy(market, krw, price); if (no) throw new Error(no); } // 📖 v200 호가가 넓으면 30초까지 기다림 · 안 좁혀지면 안 삼 (매도는 안 기다림)
     if (!this.live) {
       const fill = price * (1 + this.cfg.slippagePct / 100);
       const qty = krw * (1 - this.cfg.feePct / 100) / fill;
@@ -113,6 +115,7 @@ export class Broker {
     // 같은 코인에 결과를 모르는(또는 보내는 중인) 주문이 있으면 사지 않음 (잔고로 맞출 때 섞이지 않게)
     if ((this._st(st).orderIntents || []).some(x => x.market === market)) throw new Error(`${market.slice(4)} 지난 주문 결과를 아직 확인 중이라 사지 않습니다`);
     const acc = await this.api.accounts(); // 주문 전 잔고 (못 읽으면 사지 않음)
+    const ob0 = bookNow(market);
     const it = this._intent(st, { side: 'bid', market, krw, price, posId: plan.posId || null, stopPct: plan.stopPct, targetPct: plan.targetPct, scalp: !!plan.scalp, name: plan.name || '', coinBefore: bal(acc, market.slice(4)), krwBefore: bal(acc, 'KRW') });
     try {
       let r = null;
@@ -121,6 +124,7 @@ export class Broker {
       else if (this.cfg.limitBuy !== false && this.api.buyLimit) r = await this._limitFirst(market, krw, it, seen);
       r ||= await this._marketBuy(market, krw);
       if (seen.ask > 0 && seen.bid > 0) r.ob = { bid: seen.bid, ask: seen.ask };
+      else if (ob0) r.ob = { bid: ob0.bid, ask: ob0.ask }; // 🔬 v200 보낼 때 1호가 (실시간·조회 호가)
       this._done(st, it);
       return r;
     } catch (e) {
@@ -281,12 +285,13 @@ export class Broker {
     if (!(qty > 0)) return { proceeds: 0, avg: price, fee: 0, qty: 0, gone: true }; // 앱 밖에서 이미 판 경우
     if (qty * price < 5000) return { proceeds: 0, avg: price, fee: 0, qty: 0, gone: true, dust: true }; // 빗썸 최소 주문 미만 찌꺼기
     const it = this._intent(st, { side: 'ask', market: pos.market, qty, price, posId: pos.id || null, reason: why, coinBefore: have, krwBefore: bal(acc, 'KRW') });
+    const ob0 = bookNow(pos.market); // 🔬 v200 보낼 때 1호가 (기다리지 않음 · 있으면 기록만)
     try {
       let o;
       try { o = await this.api.sellMarket(pos.market, fmtVol(qty)); } catch (e) { throw unknownErr(e) ? unk(e) : e; }
       const f = await this._waitFill(o.uuid);
       this._done(st, it);
-      return this._shift(st, pos.market, { proceeds: f.funds - f.fee, avg: f.vol ? f.funds / f.vol : price, fee: f.fee, qty: f.vol, uuid: o.uuid });
+      return this._shift(st, pos.market, { proceeds: f.funds - f.fee, avg: f.vol ? f.funds / f.vol : price, fee: f.fee, qty: f.vol, uuid: o.uuid, ...(ob0 ? { ob: { bid: ob0.bid, ask: ob0.ask } } : {}) });
     } catch (e) {
       if (!e.unknown) { this._done(st, it); throw e; }
       let a;

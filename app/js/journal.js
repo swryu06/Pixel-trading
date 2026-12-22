@@ -5,6 +5,7 @@ import { ghosts, addGhost, PROT_GHOST } from './autopsy.js';
 import { simTrade } from './backtest.js';
 import { chaseWhy } from './meetgate.js';
 import { shortWant, shortScore, SHORT } from './shortshadow.js'; // 🩳 그림자 숏 (기록만 · 같은 봉으로)
+import { slipModel } from './slippage.js'; // 🔬 v200 실제 슬리피지
 
 export const trades = () => load('journal', []);
 export const preds = () => load('preds', []);
@@ -356,7 +357,9 @@ export function recordSlip(market, side, ref, avg, now = Date.now(), why) {
 const avgSlip = xs => xs.reduce((s, x) => s + Math.max(0, x.pct), 0) / xs.length; // 유리하게 체결된 건 0으로 (보수적)
 // 배운 미끄러짐(%, 한쪽): 실전만. 이 코인 5건 이상이면 그 평균, 아니면 전체 5건 이상 평균. 기록이 모자라면 null (설정값을 씀)
 export function slipLearned(cfg, market) {
-  if (cfg.mode !== 'live' || cfg.slipLearn === false) return null;
+  if (cfg.slipLearn === false) return null;
+  { const m = slipModel(cfg, market); if (m.n > 0) return m.v; } // 🔬 v200 체결 기록(fills)이 있으면 튼튼한 평균 → 설정값 쪽으로 당김 (코인별 10건부터 · 모든 모드)
+  if (cfg.mode !== 'live') return null;
   const xs = slips().filter(learnable), mine = xs.filter(x => x.market === market).slice(-SLIP.recent);
   const v = mine.length >= SLIP.min ? avgSlip(mine) : xs.length >= SLIP.min ? avgSlip(xs.slice(-SLIP.recent)) : null;
   return v == null ? null : +Math.min(SLIP.cap, Math.max(cfg.slippagePct, v)).toFixed(3);

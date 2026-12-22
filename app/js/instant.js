@@ -16,6 +16,7 @@ import { liveSetup, suOn, suState, suReady, suWorth, SU, SU_KO, capOf, stopCapOf
 import { bsKnobs } from './buystr.js';
 import { buildScenes, analogOf } from './analog.js';
 import * as J from './journal.js';
+import { costOf } from './slippage.js'; // 🔬 v200
 import * as S from './store.js';
 
 export const IM = Object.freeze({
@@ -289,7 +290,7 @@ export const methods = {
       for (const m of ms) { try { const bars = normCandles(await this.api.candles(m, 5, 200)); if (bars.length) series.push({ market: m, bars }); } catch { /* 그 코인만 */ } }
       const btc = an ? normCandles(await this.api.candles('KRW-BTC', 5, 200).catch(() => [])) : null;
       let floor = SU.margin; try { floor = bsKnobs(this.cfg).ev; } catch { /* 기본 */ }
-      const rows = scanRows(series, { rt: roundTripPct(this.cfg), floor, su: sOn, st: sOn ? suState() : null, cap: stopCapOf(this.cfg), buyCap: capOf(this.cfg), analog: an, btc, noise: (() => { try { return J.noiseFactor().x; } catch { return 1; } })(), cal: k => { try { return J.anCalibrate(k); } catch { return k; } } });
+      const rows = scanRows(series, { rt: costOf('', this.cfg) /* 🔬 v200 배운 슬리피지 */, floor, su: sOn, st: sOn ? suState() : null, cap: stopCapOf(this.cfg), buyCap: capOf(this.cfg), analog: an, btc, noise: (() => { try { return J.noiseFactor().x; } catch { return 1; } })(), cal: k => { try { return J.anCalibrate(k); } catch { return k; } } });
       this.imFloor = floor;
       // 🔧 검사: 자리·장면은 이어지는 상태 → 지난번 훑기에선 아니었다가 이번에 새로 된 코인만 (처음 보는 코인은 기록만)
       const hot = (this.imHot ||= {}), fresh = rows.filter(r => hot[r.m] === false);
