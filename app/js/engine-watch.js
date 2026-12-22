@@ -56,6 +56,7 @@ export const methods = {
       if (Date.now() - (this.offSaid?.[kind] || 0) > 3600e3) { (this.offSaid ||= {})[kind] = Date.now(); this.ui.say('SIM', `🧭 ${J.ENTRY_LABEL[kind]} 신호가 왔지만, 이 유형 매수는 ${off.why}라 ${new Date(off.until).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' })}까지 쉬는 중이에요. 회의를 열지 않습니다 (AI 0원).`); }
       return;
     }
+    try { this.imMark?.((focus || []).map(f => f?.market)); } catch { /* 🔧 v198 검사: 앞당긴 회의 코인도 즉시 회의 같은 코인 지킴에 */ }
     this.st.lastEarly = Date.now(); this.focus = focus; this.meetKind = kind; this.meetW = w ? 1 : 0; this.meetWhy = text.replace(/정기 분석 전이지만.*$/, '').replace(/^⚡\s*/, '').trim();
     this.ui.say(who, text); this.ui.fx?.('buy'); this.surging = true;
     try { await this.cycle(); } finally { this.surging = false; this.focus = []; }
