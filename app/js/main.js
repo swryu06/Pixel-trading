@@ -364,7 +364,7 @@ async function runBacktest() {
 const jobCtx = () => ({ wideNow: engine.wideNow, fableBad: engine.llm?.claude?.fableBad, today: engine.ph().kst.date });
 const newKitRows = (c = engine.cfg) => kitRows(c, jobCtx()).map(r => r.slice(0, 3));
 // 📋 직무표: 직원마다 직무 · 장치 상태 · 오늘 한 일 · 성적 (AI 0원). 직원 하나가 망가져도 나머지는 그대로
-function jobList() { try { return jobRows(engine.cfg, jobCtx()); } catch { return []; } }
+function jobList() { try { return jobRows(engine.cfg, jobCtx()).filter(r => !(zoUi() && r.key === 'ZEN')); } catch { return []; } } // 🧑‍⚖️ v191 도현 빼기면 직무표에서 뺌
 function jobSheetHtml(k) {
   try {
     const r = jobList().find(x => x.key === k); if (!r) return '';
@@ -488,6 +488,7 @@ const ui = {
 const engine = new Engine(ui);
 owner = setupOwner({ engine, $, showTab: n => showTab(n), showCard: h => showCard(h), openRecap: () => openRecap() }); // 👔 v170
 try { dash = setupDash({ engine }); } catch { dash = null; } // 📱 v174 (실패해도 앱은 그대로)
+office.setZenOff(zoUi()); // 🧑‍⚖️ v191 도현 자리 없앰 (⚙ zenOff 켬)
 window.__engine = engine; window.__office = office; window.__owner = owner; // 테스트용
 
 // ── 화면 그리기
@@ -526,6 +527,7 @@ function render(e = engine) {
   renderApproval(st.pending, cfg);
   renderExtra(ph, cfg, st);
   renderTrade(e);
+  if (office.setZenOff(zoUi())) renderJobs(); // 🧑‍⚖️ v191 다른 창에서 ⚙ 바꿔도 맞춤
   renderCrew();
   try { dash?.tick(); } catch { /* 📱 v174 화면 보조 */ }
   owner?.tick(); // 🔌🔔 v170 불빛 · 대표님 할 일 · 관망 이유 · 💾 저장 보호 상자
@@ -533,12 +535,17 @@ function render(e = engine) {
 
 // ── 직원 카드 (사무실 아래, 옆으로 넘김). 누르면 그 직원의 최근 판단
 const CREW = ['SIM', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'TAPE', 'BULL', 'BEAR', 'ZEN', 'BLITZ', 'AGGR', 'NEUT', 'CONS', 'WATCH', 'INSP', 'ACE', 'CHIEF']; // 🔍 다인(감사관) 다음 승우
+// 🧑‍⚖️ v191 도현 빼기(⚙ zenOff 켬)면 사무실·직원 카드·직무표에서 도현을 뺌 (도현 말은 다인 말풍선으로 · 기록은 그대로)
+function zoUi() { return engine?.cfg?.zenOff !== false; }
+const crewList = () => (zoUi() ? CREW.filter(k => k !== 'ZEN') : CREW);
 const CREW_ST = { work: ['일하는 중', 'work'], talk: ['토론 중', 'talk'], walk: ['이동 중', 'walk'], idle: ['대기', 'idle'] };
 let crewAt = 0, crewCost = {}, crewLv = {}, crewLvVer = -1; // ⚡ v183 crewLvVer: 직급을 계산한 예측 기록 저장 횟수
 function renderCrew() {
   const box = $('#crew'); if (!box) return;
-  if (!box.children.length) {
-    box.innerHTML = CREW.map(k => `<button type="button" class="ac" data-k="${k}"><span class="hd"><canvas width="24" height="32"></canvas><span><b>${esc(nameOf(k))}</b><small>${esc(roleOf(k))}</small></span></span><span class="st"></span><small class="what"></small><small class="cost"></small><small class="lvl"></small></button>`).join('');
+  const list = crewList(), key = list.join(',');
+  if (!box.children.length || box.dataset.list !== key) {
+    box.dataset.list = key;
+    box.innerHTML = list.map(k => `<button type="button" class="ac" data-k="${k}"><span class="hd"><canvas width="24" height="32"></canvas><span><b>${esc(nameOf(k))}</b><small>${esc(roleOf(k))}</small></span></span><span class="st"></span><small class="what"></small><small class="cost"></small><small class="lvl"></small></button>`).join('');
     box.querySelectorAll('.ac').forEach(b => { avatar(b.querySelector('canvas'), b.dataset.k); b.onclick = () => openSheet(b.dataset.k); });
   }
   if (Date.now() - crewAt > 5000) { // 비용·직급은 5초마다만 다시 읽음
@@ -1312,6 +1319,7 @@ $('#settings').onsubmit = ev => {
   if (c.mode === 'live' && !wasLive && !c.relayIP) { $('#t-out').textContent = '자동 주문은 AWS 전달 서버(고정 IP)가 필요합니다. 아래 "AWS 전달 서버"를 먼저 설정하세요.'; return; }
   S.saveSettings(c);
   const running = !!engine.timer; engine.stop(); engine.reload(); if (running) engine.start();
+  if (office.setZenOff(zoUi())) renderJobs(); // 🧑‍⚖️ v191 도현 자리 다시 배치 (직원 카드는 render 에서)
   fillForm(); // ⚙ v177 저장한 값(고쳐진 값 · 범위 맞춘 값)을 화면에 다시 채움 (fillForm 끝에서 바뀜 점·저장 안 한 변경 수도 새로)
   $('#t-out').textContent = '저장했습니다.' + (c.mode === 'live' && !wasLive ? ' ⚠ 이제부터 승인하면 실제 주문이 나갑니다.' : '');
   render();

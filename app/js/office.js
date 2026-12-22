@@ -95,6 +95,7 @@ function drawChar(ctx, a, x, y, frame) {
 // ── 자리 (발 위치). 책상은 발 위치 + 4에 놓임
 //  윗줄: 퀀트·서버실(시완) · 회의실 · 대표실(대표 승우 + 실장 수빈)
 //  가운데: 분석팀 (책상 섬 3+3) | 리서치팀 (강혁·동헌 + 도현 · 감사관 다인은 대표실 가는 길목 오른쪽 끝)
+//  🧑‍⚖️ v191 ⚙ zenOff 켬: 도현 자리 없음 · 다인이 리서치팀 아랫줄 가운데 (layout())
 //  아랫줄: 트레이딩팀 (성안·지훈) + 휴게 공간 | 리스크팀 (태오·서진·민호, 결정은 승우가 함)
 const SEATS = {
   SIM: [52, 114], ACE: [312, 96], CHIEF: [272, 117],
@@ -108,6 +109,16 @@ const DESK = { SIM: { mons: 3, wide: 52, paper: false }, BLITZ: { mons: 3, wide:
 // 회의 때 앉는 자리: 강세·약세는 테이블 양 끝, 판정은 가운데, 감사관은 판정 오른쪽
 const MEET = { BULL: [122, 96], BEAR: [240, 96], ZEN: [180, 74], INSP: [214, 74] };
 // 이름표 왼쪽 x: 사람 가운데 · 바깥 벽(양쪽 2px) 안쪽으로 (테두리 1px 포함) → 벽 옆 자리(다인)의 이름표가 벽에 붙거나 잘리지 않게
+// 🧑‍⚖️ v191 도현 자리 없앰 (⚙ zenOff 켬): 리서치팀은 강혁·동헌 위 · 다인이 아래 가운데 (강혁·동헌 책상 사이 틈 바로 밑) · 회의 땐 다인이 가운데
+export function layout(zo) {
+  if (!zo) return { seats: SEATS, meet: MEET, routeUp: ROUTE_UP, desk: DESK };
+  const seats = { ...SEATS, INSP: [313, 278] }; delete seats.ZEN; // 가운데(309)에서 살짝 오른쪽: 왼쪽 '리서치팀' 표지판과 띄움
+  const meet = { BULL: MEET.BULL, BEAR: MEET.BEAR, INSP: [180, 74] };
+  const desk = { ...DESK, INSP: { wide: 36, paper: true } }; delete desk.ZEN;
+  return { seats, meet, routeUp: { INSP: [[313, 240], [309, 240], [309, LANE2]] }, desk };
+}
+// 말·일·서류를 받을 사람 (도현이 없으면 다인이 대신 말함 · 기록 키는 그대로)
+export const zoWho = (zo, k) => (zo && k === 'ZEN' ? 'INSP' : k);
 const tagX = (x, w) => Math.max(3, Math.min(W - 3 - w, Math.round(x - w / 2)));
 const LANE2 = 154, LANE3 = 306, AISLE = 240, DOOR = [158, 128];
 // 📡 매도 회의 (지훈 + 리스크팀 태오·서진·민호): 리스크팀 원탁에 넷이 둘러앉음 (지훈은 위, 태오 왼쪽, 민호 오른쪽, 서진 아래)
@@ -123,9 +134,9 @@ const SELL_PATH = {
 // 걷는 길: 자리 → (아랫줄이면 아랫줄 통로 → 가운데 통로) → 위 통로 → 회의실 문 → 회의 자리. 벽·책상을 뚫고 걷지 않게
 // 🔍 다인: 동헌 책상 앞을 돌아 강혁·동헌 책상 사이 틈(x 309)으로 올라감 (대표실 문 바로 아래로 나옴)
 const ROUTE_UP = { INSP: [[344, 240], [309, 240], [309, LANE2]] };
-function routeTo(k, target) {
-  const [sx, sy] = SEATS[k];
-  const up = ROUTE_UP[k] || (sy > 300 ? [[sx, LANE3], [AISLE, LANE3], [AISLE, LANE2]] : sy > 140 ? [[sx, LANE2]] : []);
+function routeTo(k, target, L = layout(false)) {
+  const [sx, sy] = L.seats[k];
+  const up = L.routeUp[k] || (sy > 300 ? [[sx, LANE3], [AISLE, LANE3], [AISLE, LANE2]] : sy > 140 ? [[sx, LANE2]] : []);
   return [...up, [DOOR[0], LANE2], DOOR, target];
 }
 const MEET_HOLD = 90000; // 마지막 발언 뒤 이 시간이 지나면 자리로 돌아감
@@ -419,11 +430,8 @@ export class Office {
     this.cv = canvas; this.ctx = canvas.getContext('2d'); this.ov = overlay;
     canvas.width = W * S; canvas.height = H * S;
     this.bg = document.createElement('canvas'); this.bg.width = W * S; this.bg.height = H * S; this.bgHour = -1;
-    this.people = {};
-    for (const [k, a] of Object.entries(AGENTS)) {
-      const [x, y] = SEATS[k];
-      this.people[k] = { a, x, y, path: [], busy: false, talkUntil: 0, last: '', blinkAt: Math.random() * 4000, atMeet: false, meetUntil: 0 };
-    }
+    this.people = {}; this.zo = false; this.L = layout(false);
+    for (const k of Object.keys(AGENTS)) this.addPerson(k);
     this.cat = new Cat(); this.fx = new Particles(); this.papers = new Papers();
     this.ticker = ''; this.alertUntil = 0; this.t = 0; this.prev = performance.now();
     this.bubbles = {}; this.lv = {};
@@ -436,12 +444,32 @@ export class Office {
     };
     requestAnimationFrame(loop);
   }
+  addPerson(k) {
+    const [x, y] = this.L.seats[k];
+    this.people[k] = { a: AGENTS[k], x, y, path: [], busy: false, busySrc: new Set(), talkUntil: 0, last: '', blinkAt: Math.random() * 4000, atMeet: false, meetUntil: 0 };
+  }
+  // 🧑‍⚖️ v191 도현 자리 없애기 켬/끔 (⚙ zenOff 저장 때 다시 배치 · 걷던 사람은 새 자리로 바로)
+  setZenOff(on) {
+    on = !!on; if (on === this.zo) return false;
+    this.zo = on; this.L = layout(on);
+    const b = this.bubbles.ZEN; if (b) { b.remove(); delete this.bubbles.ZEN; }
+    if (on) delete this.people.ZEN; else this.addPerson('ZEN');
+    for (const [k, p] of Object.entries(this.people)) {
+      if (p.busySrc.delete('ZEN')) p.busy = p.busySrc.size > 0; // 도현 몫 일은 내려놓음
+      if (!p.atMeet && !p.atSell) { [p.x, p.y] = this.L.seats[k]; p.path = []; continue; }
+      if (p.atMeet && this.L.meet[k]) { p.path = [this.L.meet[k].slice()]; continue; }
+      if (p.atMeet) { p.atMeet = false; p.path = [this.L.seats[k].slice()]; }
+    }
+    return true;
+  }
+  who(k) { return zoWho(this.zo, k); }
   // 자리 그림 상자 (논리 좌표 [x, y, w, h]): 몸 · 이름표 · 책상(의자 포함) — 겹침 확인(테스트)용
   boxes() {
-    const c = this.ctx, out = {};
+    const c = this.ctx, out = {}, L = this.L || layout(!!this.zo);
     c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
     for (const k of Object.keys(this.people)) {
-      const [x, y] = SEATS[k], d = DESK[k] || {}, wide = d.wide || 40;
+      if (!L.seats[k]) continue;
+      const [x, y] = L.seats[k], d = L.desk[k] || {}, wide = d.wide || 40;
       c.font = `8px ${FONT}`; const nw = c.measureText(nameOf(k)).width; c.font = `6px ${FONT}`; const rw = c.measureText(roleOf(k)).width;
       const w = Math.ceil(Math.max(nw + 11, rw + 6));
       out[k] = { body: [x - 12, y - 32, 24, 32], tag: [tagX(x, w) - 1, y - 53, w + 2, 19], desk: [x - wide / 2 - 1, y - 9, wide + 2, 28] };
@@ -451,18 +479,19 @@ export class Office {
   }
   // 토론팀(강세·약세·판정)과 감사관은 회의가 열리면 회의실로 걸어가고, 조용해지면 자리로 돌아감
   toMeeting(k) {
-    const p = this.people[k]; if (!MEET[k] || !p) return;
+    k = this.who(k);
+    const p = this.people[k]; if (!this.L.meet[k] || !p) return;
     p.meetUntil = this.t + MEET_HOLD;
     if (p.atMeet) return;
-    p.atMeet = true; p.path = routeTo(k, MEET[k]);
+    p.atMeet = true; p.path = routeTo(k, this.L.meet[k], this.L);
   }
   fromMeeting(k) {
     const p = this.people[k]; if (!p?.atMeet) return;
     // 가던 길 중간이면 지금 위치에서 가장 가까운 지점부터 거꾸로 (회의실까지 갔다 오지 않게)
-    const pts = routeTo(k, MEET[k]);
+    const pts = routeTo(k, this.L.meet[k], this.L);
     let near = 0, best = Infinity;
     pts.forEach(([x, y], i) => { const d = Math.hypot(x - p.x, y - p.y); if (d < best) { best = d; near = i; } });
-    p.atMeet = false; p.path = [...pts.slice(0, near + 1).reverse(), SEATS[k]];
+    p.atMeet = false; p.path = [...pts.slice(0, near + 1).reverse(), this.L.seats[k]];
   }
   // 📡 매도 회의: 넷이 회의실로 (on) / 자리로 (off). 매수 회의(토론팀)와 같이 열려도 자리가 겹치지 않음
   sellMeeting(on) {
@@ -473,13 +502,13 @@ export class Office {
       else if (!on && p.atSell) {
         let near = 0, best = Infinity;
         pts.forEach(([x, y], i) => { const d = Math.hypot(x - p.x, y - p.y); if (d < best) { best = d; near = i; } });
-        p.atSell = false; p.path = [...pts.slice(0, near + 1).reverse(), SEATS[k]];
+        p.atSell = false; p.path = [...pts.slice(0, near + 1).reverse(), this.L.seats[k]];
       }
     }
   }
   // 회의가 끝나면(분석 한 바퀴 종료) 회의실에 있던 사람은 바로 자리로
   endMeeting() {
-    for (const k of Object.keys(MEET)) { const p = this.people[k]; if (p?.atMeet) { p.busy = false; this.fromMeeting(k); } }
+    for (const k of Object.keys(this.L.meet)) { const p = this.people[k]; if (p?.atMeet) { p.busy = false; this.fromMeeting(k); } }
     if (this.cn) this.cn.until = Math.min(this.cn.until, this.t + 8000); // 🤝 회의 끝 → 표지판·카드도 곧 내림
   }
   // 🤝 v180 합의실: 회의 때 분석 직원 6명 표지판 + 합의 카드 (최대 3분 · 회의가 끝나면 8초 뒤 내림)
@@ -525,19 +554,24 @@ export class Office {
     if (this.cnPop) { this.cnPop.remove(); this.cnPop = null; }
   }
   setBusy(k, on, workText) {
+    const src = k; k = this.who(k);
     const p = this.people[k]; if (!p) return;
+    if (on) p.busySrc.add(src); else p.busySrc.delete(src);
+    if (!on && p.busySrc.size) return; // 다인이 도현 몫까지 일하는 중이면 하나 끝나도 계속
     p.busy = on;
     if (on) this.toMeeting(k);
     if (on && workText) this.showBubble(k, workText, 90000, true);
     else if (!on) { const b = this.bubbles[k]; if (b && b.classList.contains('work')) b.classList.remove('show'); }
   }
   say(k, text) {
+    k = this.who(k);
     const p = this.people[k]; if (!p) return;
     p.last = text; p.talkUntil = this.t + 7000;
     if (p.atMeet) p.meetUntil = this.t + MEET_HOLD;
     this.showBubble(k, text, 9000);
   }
   showBubble(k, text, ms, work = false) {
+    k = this.who(k); if (!this.people[k]) return;
     let b = this.bubbles[k];
     if (!b) {
       b = document.createElement('div'); b.className = 'bubble'; this.ov.appendChild(b); this.bubbles[k] = b;
@@ -562,7 +596,7 @@ export class Office {
     clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove('show'), ms);
   }
   place(k) {
-    const b = this.bubbles[k], p = this.people[k]; if (!b) return;
+    const b = this.bubbles[k], p = this.people[k]; if (!b || !p) return;
     const box = this.ov.getBoundingClientRect(); if (!box.width) return;
     const bw = b.offsetWidth, bh = b.offsetHeight;
     const ax = p.x / W * box.width, ay = (p.y - 54) / H * box.height; // 이름표 위
@@ -595,7 +629,7 @@ export class Office {
   setLevels(l) { this.lv = Object.fromEntries(Object.entries(l || {}).map(([k, x]) => [k, x.lv])); }
   // 직원 상태 (이름표 점 색·직원 카드에 씀)
   status(k) {
-    const p = this.people[k]; if (!p) return 'idle';
+    const p = this.people[this.who(k)]; if (!p) return 'idle';
     if (p.path.length) return 'walk';
     if (p.busy) return 'work';
     if (p.atMeet || p.atSell || p.talkUntil > this.t) return 'talk';
@@ -607,9 +641,10 @@ export class Office {
   }
   alert(ms = 60000) { this.alertUntil = this.t + ms; }
   toss(from, to, perEach = 2) {
+    from = this.who(from);
     const a = this.people[from]; if (!a) return;
     let i = 0;
-    for (const k of [].concat(to)) {
+    for (const k of [...new Set([].concat(to).map(x => this.who(x)))]) {
       const b = this.people[k]; if (!b || k === from) continue;
       for (let j = 0; j < perEach; j++, i++) this.papers.throw([a.x, a.y - 24], () => [b.x, b.y - 22], i * 140);
     }
@@ -617,7 +652,7 @@ export class Office {
   }
   // 분석가들이 토론팀에게 서류를 모음 → 토론팀은 회의실로 출발
   gather(froms, to, perEach = 1) {
-    for (const k of [].concat(to)) this.toMeeting(k);
+    for (const k of new Set([].concat(to).map(x => this.who(x)))) this.toMeeting(k);
     froms.forEach((f, n) => setTimeout(() => this.toss(f, to, perEach), n * 220));
   }
   step(dt) {
@@ -666,8 +701,8 @@ export class Office {
     // 깊이 순서대로 그림: 사람 → 앞에 놓인 책상·테이블이 아랫몸을 가림
     const items = [{ y: 100, draw: () => meetTable(c) }];
     for (const [k, p] of Object.entries(this.people)) {
-      const [sx, sy] = SEATS[k], home = !p.atMeet && !p.atSell && !p.walking && p.x === sx && p.y === sy;
-      items.push({ y: sy + 4.5, draw: () => desk(c, sx, sy + 4, { ...(DESK[k] || {}), busy: p.busy && home }, t) });
+      const [sx, sy] = this.L.seats[k], home = !p.atMeet && !p.atSell && !p.walking && p.x === sx && p.y === sy;
+      items.push({ y: sy + 4.5, draw: () => desk(c, sx, sy + 4, { ...(this.L.desk[k] || {}), busy: p.busy && home }, t) });
       items.push({ y: p.y, draw: () => {
         const blink = ((t + p.blinkAt) % 4200) < 140;
         const frame = { blink, talk: p.talkUntil > t && ((t / 160) | 0) % 2, walk: p.walking ? 1 + (((t / 130) | 0) % 2) : 0, type: p.busy && home ? 1 + (((t / 110) | 0) % 2) : 0, bob: !p.walking && ((t / 900 + p.blinkAt) | 0) % 2 };
