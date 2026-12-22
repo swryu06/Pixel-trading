@@ -202,8 +202,9 @@ export function pxAwayRoute(k, spot, L, w) {
   const [pts, node] = ex;
   if (spot === 'chat') {
     const ey = pxExit(w, L), s = L.seats[w]; if (!ey || !s) return null;
-    const sx = s[0] + (s[0] > 300 ? -16 : 16), back = ey[0].slice().reverse(), last = back.length ? back[back.length - 1] : PX_NET.nodes[ey[1]];
-    return [...pts, ...netPath(PX_NET, node, ey[1]), ...back, [sx, last[1]], [sx, s[1] - 2]];
+    const back = ey[0].slice().reverse(), last = back.length ? back[back.length - 1] : PX_NET.nodes[ey[1]];
+    const sx = s[0] + (last[0] < s[0] - 1 ? -16 : last[0] > s[0] + 1 ? 16 : s[0] > 300 ? -16 : 16); // 온 쪽 옆에 섬 (앉은 사람·책상을 뚫고 지나가지 않게)
+    return [...pts, ...(node === ey[1] ? [] : netPath(PX_NET, node, ey[1])), ...back, [sx, last[1]], [sx, s[1] - 2]];
   }
   const sp = PX_SPOT[spot]; if (!sp) return null;
   return [...pts, ...netPath(PX_NET, node, sp[0]), ...sp[1].map(p => p.slice())];
@@ -603,9 +604,11 @@ export class Office {
     return a.route.slice(0, near + 1).reverse().map(q => q.slice());
   }
   // 🚶 산책 한 걸음 (step 마다): 새로 보낼 사람 고르기 · 다녀오는 사람 단계 (가는 중 → 머묾 → 돌아옴)
-  wanderTick() {
+  wanderTick(dt = 0) {
+    if ((this._wt = (this._wt || 0) + dt) < 250) return; // 초당 4번이면 충분 (매 프레임 할 일 아님)
+    this._wt = 0;
     const t = this.t, ps = Object.entries(this.people);
-    let n = ps.filter(([, p]) => p.away).length;
+    let n = 0; for (const [, p] of ps) if (p.away) n++;
     for (const [k, p] of ps) {
       if (p.away) { this.awayStep(k, p); continue; }
       if (this.wanderOff) continue; // 새로 안 보냄 (다녀오는 사람은 마저)
@@ -617,7 +620,7 @@ export class Office {
   }
   // 산책 보내기 (spot 을 안 주면 비어 있는 곳 중 아무 데나 · 수다는 자리에 있는 가장 가까운 사람)
   goWander(k, spot) {
-    const p = this.people[k]; if (!canWander(p, this.t) || !this.L.seats[k] || Object.values(this.people).some(o => o.away?.with === k)) return false; // 수다 상대는 그동안 자리에
+    const p = this.people[k]; if (!canWander(p, this.t) || !this.L.seats[k] || this.r3?.walking?.(k) || Object.values(this.people).some(o => o.away?.with === k)) return false; // 수다 상대는 그동안 자리에
     const used = new Set(Object.values(this.people).map(q => q.away?.spot).filter(s => s && s !== 'chat'));
     const free = Object.keys(AWAY).filter(s => !used.has(s));
     spot = spot || free[Math.floor(this.rng() * free.length)];
@@ -636,12 +639,12 @@ export class Office {
     return true;
   }
   awayStep(k, p) {
-    const a = p.away, t = this.t;
-    if (a.phase === 'go' && !p.path.length) { a.phase = 'stay'; a.until = t + span(this.rng, a.spot === 'wc' ? WANDER.wc : WANDER.stay); p.hidden = a.spot === 'wc'; }
+    const a = p.away, t = this.t, w3 = !!this.r3?.walking?.(k); // 3D 사람이 아직 걷는 중이면 기다림 (3D 길이 더 길 수 있음)
+    if (a.phase === 'go' && !p.path.length && !w3) { a.phase = 'stay'; a.until = t + span(this.rng, a.spot === 'wc' ? WANDER.wc : WANDER.stay); p.hidden = a.spot === 'wc'; }
     else if (a.phase === 'stay') {
       const q = a.with && this.people[a.with]; if (a.with && (!q || q.busy || q.atMeet || q.atSell || q.away)) a.until = Math.min(a.until, t); // 수다 상대가 일하러 가면 끝
       if (t >= a.until) { a.phase = 'back'; p.hidden = false; p.path = [...a.route.slice(0, -1).reverse(), this.L.seats[k]].map(q2 => q2.slice()); }
-    } else if (a.phase === 'back' && !p.path.length) { p.away = null; p.nextWander = t + span(this.rng, WANDER.gap); }
+    } else if (a.phase === 'back' && !p.path.length && !w3) { p.away = null; p.nextWander = t + span(this.rng, WANDER.gap); }
   }
   // 직원 카드·실시간 발언용 한 줄 ('💧 정수기 다녀오는 중' · '💬 시완과 수다')
   awayText(k) {
@@ -662,7 +665,7 @@ export class Office {
     for (const k of Object.keys(SELL_MEET)) {
       const p = this.people[k]; if (!p) continue;
       const pts = sellPath(k);
-      if (on && !p.atSell) { const back = this.recall(k); p.atSell = true; p.path = [...back, ...pts]; }
+      if (on && !p.atSell) { const back = this.recall(k); p.atSell = true; const e = back.at(-1); p.path = [...back, ...(e && (e[0] !== pts[0][0] || e[1] !== pts[0][1]) ? [this.L.seats[k].slice()] : []), ...pts]; } // 🚶 산책 중이면 (길이 안 이어지면 자리 거쳐서)
       else if (!on && p.atSell) {
         let near = 0, best = Infinity;
         pts.forEach(([x, y], i) => { const d = Math.hypot(x - p.x, y - p.y); if (d < best) { best = d; near = i; } });
@@ -839,7 +842,7 @@ export class Office {
     froms.forEach((f, n) => setTimeout(() => this.toss(f, to, perEach), n * 220));
   }
   step(dt) {
-    this.wanderTick();
+    this.wanderTick(dt);
     for (const [k, p] of Object.entries(this.people)) {
       if (p.atMeet && !p.busy && !p.path.length && this.t > p.meetUntil) this.fromMeeting(k);
       let move = dt * 0.06;

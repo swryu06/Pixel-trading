@@ -480,7 +480,7 @@ const EXIT3 = {
   SIM: [[[-9.78, -3.9]], 'A'], TARO: [[[-9.78, -1.0]], 'A1'], VIBE: [[[-9.78, 5.3]], 'B'], NOVA: [[], 'N'], DIANA: [[[-6.38, -1.0]], 'A1'], LEVI: [[], 'J'], TAPE: [[[-8.08, 5.3]], 'B'],
   INSP: [[[-0.25, -6.18]], 'K'], ZEN: [[[2.0, -6.18]], 'E'], BULL: [[], 'Lb'], BEAR: [[], 'K'], BLITZ: [[], 'BL'], WATCH: [[], 'WA'],
   AGGR: [[[5.9, -1.28], [5.9, -0.75]], 'G0'], NEUT: [[[8.25, -1.28], [8.25, 0.75], [5.9, 0.75], [5.9, -0.75]], 'G0'], CONS: [[[5.9, 1.22], [5.9, -0.75]], 'G0'],
-  CHIEF: [[[5.6, -3.95]], 'F'], ACE: [[[7.3, -7.18], [7.3, -4.85], [6.5, -4.85], [6.5, -4.3], [5.6, -3.95]], 'F'],
+  CHIEF: [[[5.6, -3.95]], 'F'], ACE: [[[7.3, -7.18], [7.3, -4.85], [6.5, -4.85], [6.5, -4.33], [5.6, -4.33]], 'F'], // 문 앞 수빈 의자 뒤로 비켜 감
 };
 // 산책 장소: 통로 점 · 거쳐 가는 점 · 설 자리 · 바라볼 곳 (정수기·커피는 앞 안내 데스크 옆 · 창가·화장실 문은 왼쪽 뒤)
 export const WC3 = [-7.6, -FZ3];
@@ -491,8 +491,11 @@ function awaySpot(k, a) {
   const P = ([x, z]) => ({ x, z }), head = ex[0].map(P);
   if (a.spot === 'chat') {
     const ey = EXIT3[a.with], n = seatSpot(a.with); if (!ey || !n) return null;
-    const dx = Math.sin(n.yaw), dz = Math.cos(n.yaw), x = n.x - dx * 0.55 + dz * 0.75, z = n.z - dz * 0.55 - dx * 0.75; // 옆 사람 의자 옆
-    return { x, z, yaw: face(x, z, [n.x, n.z]), way: [...head, ...netPath(NET3, ex[1], ey[1]).map(P), ...ey[0].slice().reverse().map(P)] };
+    const way = [...head, ...(ex[1] === ey[1] ? [] : netPath(NET3, ex[1], ey[1]).map(P)), ...ey[0].slice().reverse().map(P)], l = way.at(-1) || s; // 같은 통로 점이면 문 밖까지 안 나감
+    const dx = Math.sin(n.yaw), dz = Math.cos(n.yaw), side = sg => [n.x - dx * 0.15 + sg * dz * 0.8, n.z - dz * 0.15 - sg * dx * 0.8]; // 의자 옆 (뒤가 벽인 자리도 있어서 거의 옆)
+    const A = side(1), B = side(-1), [x, z] = a.with === 'CHIEF' ? [5.85, -3.95] : // 수빈은 문 바로 안쪽에 앉아 있어 문 앞에서 말 걺
+       Math.hypot(A[0] - l.x, A[1] - l.z) <= Math.hypot(B[0] - l.x, B[1] - l.z) ? A : B; // 옆 사람 의자 옆 (온 쪽 · 앉은 사람을 뚫고 지나가지 않게)
+    return { x, z, yaw: face(x, z, [n.x, n.z]), way };
   }
   const sp = SPOT3[a.spot]; if (!sp) return null;
   const [x, z] = sp[2];
@@ -522,6 +525,40 @@ export function route3(k, from, fromKey, to, fromWay = null) {
 }
 
 // 걷는 중에 목표가 바뀌면 (회의 가다 돌아옴) 새 길에서 지금 위치에 가장 가까운 점부터 (처음 길목까지 되돌아가지 않게)
+// 🚶 지나온 길 되짚기: 자리에서 나온 뒤 지난 점들(crumbs)을 거꾸로 걷다가 자리 → 새 곳 길과 만나는 점부터 그 길로 (중간에 부름이 바뀌어도 책상·벽을 질러가지 않음)
+const same3 = (a, b) => Math.abs(a.x - b.x) < 0.02 && Math.abs(a.z - b.z) < 0.02;
+export function trail3(k, crumbs, home, to) {
+  const fwd = route3(k, home, 'seat', to), cp = q => ({ x: q.x, z: q.z });
+  for (let i = crumbs.length - 1; i >= 0; i--) for (let j = fwd.length - 1; j >= 0; j--) if (same3(crumbs[i], fwd[j])) return [...crumbs.slice(i).reverse(), ...fwd.slice(j + 1)].map(cp);
+  return [...crumbs.slice().reverse(), home, ...fwd].map(cp);
+}
+// 지난 점 기록 (되짚어 온 점이면 빼기)
+export function crumb3(cs, q) {
+  const n = cs.length;
+  if (n && same3(cs[n - 1], q)) return;
+  if (n > 1 && same3(cs[n - 2], q)) cs.pop(); else cs.push(q);
+}
+// 3D 사람 c 의 목적지 맞추기 (있어야 할 곳 sp 가 바뀌면 새 길) · 자리에 앉아 있으면 지난 길 지움
+export function aim3(c, k, sp) {
+  if (sp.key !== c.goal || (!c.path.length && Math.hypot(sp.x - c.pos.x, sp.z - c.pos.z) > 0.05)) {
+    const mid = c.path.length > 0, home = c.home && seatSpot(k);
+    if (home) c.path = trail3(k, c.crumbs, home, sp); // 자리에서 나온 길을 알면 되짚어 감
+    else { c.path = route3(k, c.pos, c.goal, sp, c.way); if (mid) c.path = cutPath(c.path, c.pos); }
+    c.goal = sp.key; c.way = sp.way || null;
+  }
+  if (!c.path.length && sp.key === 'seat' && sp.desk) { c.crumbs.length = 0; c.home = true; }
+}
+// 길 따라 move 만큼 걸음 → 바라볼 방향 (안 움직였으면 null)
+export function walk3(c, move) {
+  let want = null;
+  while (c.path.length && move > 0) {
+    const q = c.path[0], dx = q.x - c.pos.x, dz = q.z - c.pos.z, d = Math.hypot(dx, dz);
+    if (d > 1e-4) want = Math.atan2(dx, dz);
+    if (d <= move) { c.pos.x = q.x; c.pos.z = q.z; move -= d; c.path.shift(); if (c.home) { crumb3(c.crumbs, q); if (c.crumbs.length > 80) c.home = false; } }
+    else { c.pos.x += dx / d * move; c.pos.z += dz / d * move; move = 0; }
+  }
+  return want;
+}
 export function cutPath(path, pos) {
   if (path.length < 2) return path;
   let bi = 0, bd = Infinity;
@@ -738,7 +775,7 @@ function makeRenderer(office, host, wrap, renderer) {
     const ring = new T.Group(); ring.add(rg, gl); ring.visible = false;
     scene.add(c.root, ring);
     const sp = spotOf(k, office.people[k]);
-    Object.assign(c, { k, ring, rg, gl, sit: 1, yaw: sp.yaw, ph: 0, walkAmt: 0, pos: { x: sp.x, z: sp.z }, path: [], goal: sp.key, seed: (k.charCodeAt(0) * 7 + k.length * 13) % 17 });
+    Object.assign(c, { k, ring, rg, gl, sit: 1, yaw: sp.yaw, ph: 0, walkAmt: 0, pos: { x: sp.x, z: sp.z }, path: [], goal: sp.key, way: sp.way || null, crumbs: [], home: sp.key === 'seat' && sp.desk, seed: (k.charCodeAt(0) * 7 + k.length * 13) % 17 });
     c.root.traverse(o => { if (o.isMesh && o.geometry.parameters?.radius < 0.08) o.castShadow = false; });
     return c;
   };
@@ -833,20 +870,12 @@ function makeRenderer(office, host, wrap, renderer) {
       const c = chars[k] || (chars[k] = mkChar(k));
       // 🚶 v194 걷기는 3D 쪽에서: 상태(자리·회의·매도 회의)가 바뀌면 그 자리까지 길을 따라 걸어감
       const sp = spotOf(k, p);
-      if (sp.key !== c.goal || (!c.path.length && Math.hypot(sp.x - c.pos.x, sp.z - c.pos.z) > 0.05)) { const mid = c.path.length > 0; c.path = route3(k, c.pos, c.goal, sp, c.way); c.goal = sp.key; c.way = sp.way || null; if (mid) c.path = cutPath(c.path, c.pos); }
+      aim3(c, k, sp);
       let want = sp.yaw, walking = false;
       if (c.path.length) {
         moving = true;
-        if (c.sit < 0.3) { // 일어난 뒤 걸음
-          let move = dt / 1000 * SPEED;
-          while (c.path.length && move > 0) {
-            const q = c.path[0], dx = q.x - c.pos.x, dz = q.z - c.pos.z, d = Math.hypot(dx, dz);
-            if (d > 1e-4) want = Math.atan2(dx, dz);
-            if (d <= move) { c.pos.x = q.x; c.pos.z = q.z; move -= d; c.path.shift(); }
-            else { c.pos.x += dx / d * move; c.pos.z += dz / d * move; move = 0; }
-          }
-          walking = c.path.length > 0;
-        } else want = c.yaw;
+        if (c.sit < 0.3) { const w = walk3(c, dt / 1000 * SPEED); if (w !== null) want = w; walking = c.path.length > 0; } // 일어난 뒤 걸음
+        else want = c.yaw;
       }
       const seated = !c.path.length;
       c.yaw = lerpAng(c.yaw, want, k1);
@@ -948,6 +977,7 @@ function makeRenderer(office, host, wrap, renderer) {
     anchor: k => anchors[k] || null,
     boardPoint() { const b = boardRect(), r = renderer.domElement.getBoundingClientRect(); return { x: r.left + (b.l + b.r) / 2, y: r.top + (b.t + b.b) / 2 }; },
     project: (x, y, h = 0) => { const [X, Z] = toWorld(x, y); return proj(X, h, Z); },
+    walking: k => !!chars[k]?.path.length, // 🚶 산책 단계는 3D 사람이 도착한 뒤에 넘어감 (office.js)
     where: k => (chars[k] ? { x: chars[k].pos.x, z: chars[k].pos.z, walking: chars[k].path.length > 0, sit: chars[k].sit } : null),
     head: k => { const c = chars[k]; return c ? proj(c.pos.x, 2.35, c.pos.z) : null; },
     get zoom() { return zoom; },

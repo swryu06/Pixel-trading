@@ -143,21 +143,24 @@ test('🌙 절전이면 산책도 멈춤 (rAF 멈춤 · 시간 안 감) · 30fps
   assert.match(src, /dt >= \(show \? 30 : 66\)/);
 });
 
+const segRect = (a, b, [x0, z0, x1, z1]) => { // 선분이 상자 안을 지나는지 (촘촘히 찍어 봄)
+  for (let i = 0; i <= 60; i++) { const t = i / 60, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t; if (x > x0 && x < x1 && z > z0 && z < z1) return true; }
+  return false;
+};
+const desks = Object.entries(O3.SEAT3).map(([k, [x, z, dir, o = {}]]) => {
+  const w = (o.w || 1.6) / 2 - 0.05, d = (o.d || 0.85) / 2 - 0.05, along = dir === '+x' || dir === '-x';
+  return [k, along ? [x - d, z - w, x + d, z + w] : [x - w, z - d, x + w, z + d]];
+});
+// 유리벽: [x0, z0, x1, z1] 얇은 상자 (문 자리는 뺌)
+const TW = 0.04, walls = [
+  [-5.6 - TW, -8, -5.6 + TW, -4.4], [-0.6 - TW, -8, -0.6 + TW, -4.4], [-5.6, -4.4 - TW, -2.2, -4.4 + TW], [-1.1, -4.4 - TW, -0.6, -4.4 + TW], // 토론방 (문: 남쪽 x −2.2~−1.1)
+  [6.2 - TW, -8, 6.2 + TW, -4.4], [6.2 - TW, -3.3, 6.2 + TW, -3.0], [6.2, -3.0 - TW, 11, -3.0 + TW], // 대표실 (문: 서쪽 z −4.4~−3.3)
+  [5.4 - TW, -1.6, 5.4 + TW, -1.3], [5.4 - TW, -0.2, 5.4 + TW, 3.8], [5.4, -1.6 - TW, 11, -1.6 + TW], [5.4, 3.8 - TW, 11, 3.8 + TW], // 리스크팀 (문: 서쪽 z −1.3~−0.2)
+];
+// 앉은 사람 (자리 · 반지름 0.22): 지나가면 안 됨
+const bodies = Object.keys(O3.SEAT3).map(k => { const s = O3.seatSpot(k); return [k, [s.x - 0.22, s.z - 0.22, s.x + 0.22, s.z + 0.22]]; });
+
 test('🚶 3D 산책 길은 책상·유리벽을 뚫지 않음 (문으로만 드나듦)', () => {
-  const segRect = (a, b, [x0, z0, x1, z1]) => { // 선분이 상자 안을 지나는지 (촘촘히 찍어 봄)
-    for (let i = 0; i <= 60; i++) { const t = i / 60, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t; if (x > x0 && x < x1 && z > z0 && z < z1) return true; }
-    return false;
-  };
-  const desks = Object.entries(O3.SEAT3).map(([k, [x, z, dir, o = {}]]) => {
-    const w = (o.w || 1.6) / 2 - 0.05, d = (o.d || 0.85) / 2 - 0.05, along = dir === '+x' || dir === '-x';
-    return [k, along ? [x - d, z - w, x + d, z + w] : [x - w, z - d, x + w, z + d]];
-  });
-  // 유리벽: [x0, z0, x1, z1] 얇은 상자 (문 자리는 뺌)
-  const T = 0.04, walls = [
-    [-5.6 - T, -8, -5.6 + T, -4.4], [-0.6 - T, -8, -0.6 + T, -4.4], [-5.6, -4.4 - T, -2.2, -4.4 + T], [-1.1, -4.4 - T, -0.6, -4.4 + T], // 토론방 (문: 남쪽 x −2.2~−1.1)
-    [6.2 - T, -8, 6.2 + T, -4.4], [6.2 - T, -3.3, 6.2 + T, -3.0], [6.2, -3.0 - T, 11, -3.0 + T], // 대표실 (문: 서쪽 z −4.4~−3.3)
-    [5.4 - T, -1.6, 5.4 + T, -1.3], [5.4 - T, -0.2, 5.4 + T, 3.8], [5.4, -1.6 - T, 11, -1.6 + T], [5.4, 3.8 - T, 11, 3.8 + T], // 리스크팀 (문: 서쪽 z −1.3~−0.2)
-  ];
   for (const k of Object.keys(O3.SEAT3)) for (const spot of Object.keys(OF.AWAY)) {
     const w = spot === 'chat' ? (k === 'NOVA' ? 'TARO' : 'NOVA') : null;
     const s = O3.seatSpot(k), a = O3.spotOf(k, { away: { spot, phase: 'go', with: w } });
@@ -167,4 +170,84 @@ test('🚶 3D 산책 길은 책상·유리벽을 뚫지 않음 (문으로만 드
       for (const r of walls) assert.ok(!segRect(pts[i - 1], pts[i], r), `${k} → ${spot}: 유리벽 (${i}) ${JSON.stringify(pts[i - 1])}→${JSON.stringify(pts[i])}`);
     }
   }
+});
+
+test('🚶 3D 걷는 중에 부름이 바뀌어도 (산책 → 회의·매도 회의·일 · 돌아오다 회의) 지나온 길을 되짚어 감 — 책상·유리벽·앉은 사람을 안 뚫음', () => {
+  const sim = (k, plan) => { // plan: [[p 상태, 걸을 거리(없으면 끝까지)], ...] → 지나간 점들
+    const s = O3.seatSpot(k), c = { pos: { x: s.x, z: s.z }, path: [], goal: 'seat', way: null, crumbs: [], home: true }, pts = [{ ...c.pos }];
+    for (const [p, dist] of plan) {
+      const sp = O3.spotOf(k, p); O3.aim3(c, k, sp);
+      for (let d = 0; c.path.length && (dist == null || d < dist); d += 0.05) { O3.walk3(c, 0.05); pts.push({ ...c.pos }); }
+      O3.aim3(c, k, sp);
+    }
+    return { pts, c };
+  };
+  let n = 0;
+  for (const k of Object.keys(O3.SEAT3)) for (const spot of Object.keys(OF.AWAY)) for (const f of [0.3, 0.6, 0.9]) {
+    const w = spot === 'chat' ? (k === 'NOVA' ? 'TARO' : 'NOVA') : null, away = { spot, phase: 'go', with: w };
+    const full = O3.spotOf(k, { away }).way.length * 1.6 * f + 0.5;
+    const next = O3.MEET3[k] ? { atMeet: true } : O3.SELL3[k] ? { atSell: true } : {};
+    for (const plan of [
+      [[{ away }, full], [next]], // 가는 중에 부름
+      [[{ away }], [{ away: { ...away, phase: 'back' } }, full], [next]], // 돌아오는 중에 부름
+    ]) {
+      const { pts, c } = sim(k, [...plan, [{}]]); n++;
+      const end = O3.seatSpot(k); assert.ok(Math.hypot(c.pos.x - end.x, c.pos.z - end.z) < 1e-6 && c.home && !c.crumbs.length, `${k} ${spot} 자리로 돌아옴`);
+      if (next.atMeet || next.atSell) { const m = O3.spotOf(k, next); assert.ok(pts.some(q => Math.hypot(q.x - m.x, q.z - m.z) < 1e-6), `${k} 회의 자리 도착`); }
+      for (let i = 1; i < pts.length; i++) {
+        for (const [dk, r] of desks) if (dk !== k && dk !== w) assert.ok(!segRect(pts[i - 1], pts[i], r), `${k} ${spot} ${f}: ${dk} 책상 ${JSON.stringify(pts[i])}`);
+        for (const [bk, r] of bodies) if (bk !== k && bk !== w) assert.ok(!segRect(pts[i - 1], pts[i], r), `${k} ${spot} ${f}: ${bk} 사람 ${JSON.stringify(pts[i])}`);
+        for (const r of walls) assert.ok(!segRect(pts[i - 1], pts[i], r), `${k} ${spot} ${f}: 유리벽 ${JSON.stringify(pts[i])}`);
+      }
+    }
+  }
+  assert.ok(n > 300);
+});
+
+test('🚶 수다: 누구와 하든 (3D·픽셀) 길이 바닥 안 · 3D 는 책상·유리벽·앉은 사람을 안 뚫음 · 같은 통로면 문 밖까지 안 나감', () => {
+  for (const zo of [false, true]) {
+    const L = OF.layout(zo);
+    for (const k of Object.keys(L.seats)) for (const w of Object.keys(L.seats)) {
+      if (w === k) continue;
+      const r = OF.pxAwayRoute(k, 'chat', L, w); assert.ok(r?.length, `${k}→${w}`);
+      for (const q of r) assert.ok(inside(q, 4), `${k}→${w} ${q}`);
+      const [sx, sy] = L.seats[w], [ex, ey] = r.at(-1); assert.ok(Math.abs(ex - sx) === 16 && sy - ey === 2, '옆 사람 바로 옆');
+      for (const [j, [x, y]] of Object.entries(L.seats)) if (j !== k && j !== w) assert.ok(Math.hypot(ex - x, ey - y) > 15, `${k}→${w} 서는 곳이 ${j} 와 겹침`);
+    }
+  }
+  for (const k of Object.keys(O3.SEAT3)) for (const w of Object.keys(O3.SEAT3)) {
+    if (w === k) continue;
+    const s = O3.seatSpot(k), a = O3.spotOf(k, { away: { spot: 'chat', phase: 'go', with: w } }), pts = [{ x: s.x, z: s.z }, ...a.way, { x: a.x, z: a.z }];
+    for (let i = 1; i < pts.length; i++) {
+      for (const [dk, r] of desks) if (dk !== k && dk !== w) assert.ok(!segRect(pts[i - 1], pts[i], r), `${k}→${w}: ${dk} 책상 (${i})`);
+      for (const [bk, r] of bodies) if (bk !== k) assert.ok(!segRect(pts[i - 1], pts[i], r), `${k}→${w}: ${bk} 사람 (${i})`);
+      for (const r of walls) assert.ok(!segRect(pts[i - 1], pts[i], r), `${k}→${w}: 유리벽 (${i})`);
+    }
+    for (const [j] of bodies) { const o = O3.seatSpot(j); assert.ok(Math.hypot(a.x - o.x, a.z - o.z) > 0.5, `${k}→${w} 서는 곳이 ${j} 와 겹침`); }
+  }
+});
+
+test('🚶 3D 가 아직 걷는 중이면 산책 단계를 안 넘김 (머무는 시간이 3D 에서도 다 보임 · 최대 2명도 3D 기준)', () => {
+  const o = mk(4); o.wanderOff = true; let w3 = true;
+  o.r3 = { walking: () => w3 };
+  assert.ok(!o.goWander('SIM', 'water'), '3D 에서 걷는 중이면 안 보냄');
+  w3 = false; assert.ok(o.goWander('SIM', 'water')); w3 = true; run(o, 30000);
+  assert.equal(o.people.SIM.away.phase, 'go', '픽셀은 도착했지만 3D 가 걷는 중');
+  w3 = false; run(o, 500); assert.equal(o.people.SIM.away.phase, 'stay');
+  run(o, 25000); assert.equal(o.people.SIM.away.phase, 'back');
+  w3 = true; run(o, 30000); assert.ok(o.people.SIM.away, '3D 가 돌아오는 중이면 아직 산책 중');
+  w3 = false; run(o, 500); assert.ok(!o.people.SIM.away);
+  o.r3 = null;
+});
+
+test('🚶 산책 중 매도 회의: 길이 이어지게 (자리 거쳐서) · 매 프레임 산책 계산 안 함', () => {
+  const o = mk(6); o.wanderOff = true;
+  for (const k of ['AGGR', 'NEUT', 'CONS', 'WATCH']) assert.ok(o.goWander(k, k === 'WATCH' ? 'coffee' : k === 'AGGR' ? 'water' : k === 'NEUT' ? 'window' : 'wc') || k === 'CONS');
+  run(o, 1500);
+  o.sellMeeting(true);
+  for (const k of ['AGGR', 'NEUT']) { const p = o.people[k], i = p.path.findIndex(q => q[0] === o.L.seats[k][0] && q[1] === o.L.seats[k][1]); assert.ok(i > 0, `${k} 자리 거침`); }
+  // 250ms 마다 한 번
+  const o2 = mk(1); let n = 0; const f = o2.awayStep.bind(o2); o2.awayStep = (...a) => { n++; f(...a); };
+  o2.goWander('SIM', 'water'); o2.wanderOff = true; run(o2, 1000, 33);
+  assert.ok(n >= 3 && n <= 5, `${n}`);
 });
