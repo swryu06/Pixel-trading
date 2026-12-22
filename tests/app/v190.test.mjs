@@ -257,7 +257,7 @@ test('📊 회의: 점수판 줄에 mtf · sr 기록 (그림자 · 합계 그대
   assert.ok(off.board.every(b => b.mtf === undefined && !b.sr && !b.cfA));
   // 엔진: 점수판 기록 · 회의 ctx · 틱 · 스캔 (받은 봉 · 요청 0)
   const eng = read('app/js/engine.js');
-  assert.match(eng, /\.\.\.\(Number\.isFinite\(b\.mtf\) \? \{ mtf: b\.mtf \} : \{\}\), \.\.\.\(b\.sr \? \{ sr: b\.sr \} : \{\}\), \.\.\.\(b\.cfA \? \{ cfA: b\.cfA \} : \{\}\)/);
+  assert.match(eng, /\.\.\.\(Number\.isFinite\(b\.mtf\) \? \{ mtf: b\.mtf \} : \{\}\), \.\.\.\(b\.sr \? \{ sr: b\.sr \} : \{\}\), \.\.\.\(b\.cfA \? \{ cfA: b\.cfA, cfT: preCnb\(b\) \} : \{\}\)/);
   assert.match(eng, /chartFeat: this\.cfFor\?\.\(\) \|\| null/); assert.match(eng, /this\.cfTick\?\.\(\)/); assert.match(eng, /Object\.assign\(Engine\.prototype, cfMethods\)/);
   const mk = read('app/js/market.js');
   assert.match(mk, /const cf = cfg\.chartFeat !== 'off' \? cfOf\(c15, c60, Date\.now\(\)\) : null;/);
@@ -303,7 +303,7 @@ test('🪧 그리기: 합의 없으면 안 그림 · 새 합의면 바로 새 �
   const of = read('app/js/office.js');
   assert.match(of, /drawConsensus\(c, this\.cn, Object\.fromEntries\(CN_STAFF\.map\(k => \[k, SEATS\[k\]\]\)\)\)/);
   assert.match(of, /b\.classList\.toggle\('cut', tx\.scrollHeight > tx\.clientHeight \+ 1\)/);
-  assert.match(of, /if \(b\.classList\.contains\('cut'\) && !b\.classList\.contains\('open'\)\) \{ b\.classList\.add\('open'\)/);
+  assert.match(of, /if \(bubbleTap\(b, Object\.values\(this\.bubbles\)\)\) \{ this\.place\(k\)/);
   assert.match(of, /this\.onOpen\?\.\(k\); \}\);/);
   assert.match(of, /className = 'cnline hide'/); assert.match(of, /className = 'cnpop'/);
   const css = read('app/style.css');
@@ -325,4 +325,49 @@ test('📦 v190: SW pt-v190 + chartfeat.js · ⚙ chartFeat (증명 묶음 · �
   const md = read('app/README.md');
   assert.match(md, /## 🗣🐘📊🪧 v190/); assert.match(md, /서비스 워커 `pt-v190`/);
   assert.ok(md.indexOf('## 🗣🐘📊🪧 v190') < md.indexOf('## 📈📕🧪🔭 v189'));
+});
+
+// ── 🔧 v190 검사 반영 ──────────────────────────────────────────────────────
+test('🔧 📊 점수판 기록 합계는 차트 특징 조정 전 (cfBase · 🤝 cbT 와 함께) · cfT 는 조정 합계 · gap 도 조정 전', () => {
+  assert.equal(C.cfBase({ total: 2.1, cfA: 0.3 }), 1.8);
+  assert.equal(C.cfBase({ total: 2.1 }), 2.1, 'CF 없으면 그대로');
+  assert.equal(C.cfBase({ total: 1.4, cfA: -0.3 }), 1.7);
+  assert.equal(C.cfBase({ total: 2.4, cbA: 1, cbT: 2.1, cfA: 0.5 }), 1.6, '가점 뺀 합계(cbT)에서 CF 도 뺌');
+  assert.equal(C.preCnb({ total: 2.4, cbA: 1, cbT: 2.1, cfA: 0.5 }), 2.1);
+  assert.equal(C.preCnb({ total: 2.4, cfA: 0.5 }), 2.4);
+  // need−0.2 후보가 CF +0.3 으로 넘어도 기록은 기준 아래 (판정·gz 가 CF 켜짐과 무관)
+  const need = 2, b = { total: 2.1, cfA: 0.3 };
+  assert.ok(b.total >= need && C.cfBase(b) < need);
+  const eng = read('app/js/engine.js');
+  assert.match(eng, /const tt = cfBase\(b\); recTeam\(\{ at, market: b\.market, name: b\.name, price: b\.price, verdict: tt >= need/);
+  assert.match(eng, /gap: \(b => b \? \+\(cfBase\(b\) - needOf\(res\)\)\.toFixed\(2\) : null\)/);
+});
+test('🔧 📊 증명: 잴 수 없었던 줄은 비교 무리에 안 넣음 (up: mtf 없음 · nR·nS: 지지·저항 없음)', () => {
+  F.setFamK(null);
+  const good = recs(12, 6, (d, i) => (i < 3 ? { mtf: 3, sr: { r: 3, s: 3 }, xr: 0.5 + (((d * 7 + i * 3) % 5) - 2) * 0.05 } : { mtf: 0, sr: { r: 0.2, s: 3 }, xr: -0.1 + (((d * 5 + i) % 5) - 2) * 0.05 }));
+  const base = C.cfProof(C.cfRows(good, '2026-12-01'), 'up');
+  // mtf 없는 줄 (sr 만) · sr 없는 줄 (mtf 만): 아주 나쁜 결과를 붙여도 up / nR 결과가 안 바뀌어야
+  const noMtf = recs(12, 2, () => ({ sr: { r: 3, s: 3 }, xr: -3 })).map(p => ({ ...p, market: p.market + 'N', at: new Date(Date.parse(p.at) + 7 * 3600e3).toISOString() }));
+  const noSr = recs(12, 2, () => ({ mtf: 1, xr: -3 })).map(p => ({ ...p, market: p.market + 'S', at: new Date(Date.parse(p.at) + 8 * 3600e3).toISOString() }));
+  const R2 = C.cfRows([...good, ...noMtf, ...noSr], '2026-12-01');
+  const up2 = C.cfProof(R2, 'up'); // noSr 줄은 mtf 가 있으니 up 비교엔 들어감
+  const upOnlyNoMtf = C.cfProof(C.cfRows([...good, ...noMtf], '2026-12-01'), 'up');
+  assert.deepEqual(upOnlyNoMtf, base, 'mtf 없는 줄은 up 비교에 안 들어감');
+  const nRbase = C.cfProof(C.cfRows(good, '2026-12-01'), 'nR'), nRonlyNoSr = C.cfProof(C.cfRows([...good, ...noSr], '2026-12-01'), 'nR');
+  assert.deepEqual(nRonlyNoSr, nRbase, '지지·저항 없는 줄은 nR 비교에 안 들어감');
+  assert.notDeepEqual(up2, base, 'mtf 있는 줄은 (나쁜 결과면) up 비교에 들어감');
+  // 한쪽만 없음 (위 저항 없음) 은 '근처 아님'으로 셈
+  assert.equal(C.cfKnown(C.cfFlags({ sr: { r: null, s: 2 } }), 'nR'), true);
+  assert.equal(C.cfKnown(C.cfFlags({ mtf: 3 }), 'nS'), false);
+  assert.equal(C.cfKnown(C.cfFlags({ sr: { r: 1, s: null } }), 'up'), false);
+});
+test('🔧 🪧 말풍선 누르기: 잘림은 누른 때 다시 잼 (다른 탭에서 떴던 것) · 펼친 말풍선은 맨 앞 · 이미 펼쳤거나 안 잘렸으면 자세히', () => {
+  const el = (cls, sh, ch) => { const c = new Set(cls); const tx = { scrollHeight: sh, clientHeight: ch }; return { classList: { contains: x => c.has(x), add: (...x) => x.forEach(y => c.add(y)), remove: x => c.delete(x) }, style: { zIndex: '' }, querySelector: s => (s === '.bt' ? tx : null), c, tx }; };
+  // 다른 탭에서 뜸: 'cut' 없음 · 지금은 넘침 → 펼침
+  const a = el(['bubble', 'show'], 65, 26), other = el(['bubble', 'show'], 20, 26); other.style.zIndex = 3; a.style.zIndex = 2;
+  assert.equal(OF.bubbleTap(a, [a, other]), true);
+  assert.ok(a.c.has('open') && a.c.has('cut')); assert.equal(a.style.zIndex, 4); assert.equal(other.style.zIndex, 2, '다른 말풍선은 뒤로');
+  assert.equal(OF.bubbleTap(a, [a, other]), false, '두 번째는 자세히');
+  assert.equal(OF.bubbleTap(el(['bubble', 'show'], 26, 26), []), false, '안 잘림 → 자세히');
+  const b = el(['bubble', 'show', 'cut'], 0, 0); assert.equal(OF.bubbleTap(b, [b]), true, '처음에 잰 cut 도 그대로');
 });

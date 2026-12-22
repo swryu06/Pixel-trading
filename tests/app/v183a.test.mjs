@@ -189,6 +189,16 @@ test('🤝 가점으로 산 거래: 복기 gap 은 원래 합계(cbT) − 기준
   await b.e.propose(res({ board: [{ market: 'KRW-AAA', total: 2.27 }] }));
   assert.equal(b.e.st.positions[0].gap, 0.27); assert.equal(b.e.st.positions[0].cbA, undefined, '보통 후보는 예전 그대로');
 });
+test('🔧 v190 📊 차트 특징 조정으로 넘은 거래: 복기 gap 은 조정 전 합계 − 기준', async () => {
+  clean();
+  const a = await engine();
+  await a.e.propose(res({ board: [{ market: 'KRW-AAA', total: 2.27, cfA: 0.3 }] }));
+  assert.equal(a.e.st.positions[0].gap, -0.03);
+  clean();
+  const b = await engine(); b.e.cnbLive = () => true;
+  await b.e.propose(res({ cbIn: 1, board: [{ market: 'KRW-AAA', total: 2.57, cbA: 1, cbT: 2.27, cbn: 1, cfA: 0.3 }] }));
+  assert.equal(b.e.st.positions[0].gap, -0.03, '가점 · 차트 특징 둘 다 뺌');
+});
 
 // ── 7. 🌏 · 💸 날짜 닫기: 큰 저장소를 못 연 동안 쉼
 test('🌏💸 v175Tick: 큰 저장소를 못 연 동안·예측 기록이 깨진 동안은 김프·비용 문턱 날짜를 안 닫음 (✖ 조합은 계속)', () => {

@@ -294,7 +294,7 @@ test('🤝 엔진 연결 (소스): ctx.cnBonus · 10분 틱 · 점수판 줄 cbn
   assert.match(eng, /this\.cnbTick\?\.\(\)/);
   assert.match(eng, /\.\.\.\(b\.cbn \? \{ cbn: 1, \.\.\.\(b\.cbA \? \{ cbA: 1, cbT: b\.cbT, tB: b\.total \} : \{\}\) \} : \{\}\)/);
   // 🔧 점수판 줄 total·판정·gz·fb 는 원래 합계 (가점 켜짐과 무관하게 다른 장치 근거 같게)
-  assert.match(eng, /const tt = b\.cbA && Number\.isFinite\(b\.cbT\) \? b\.cbT : b\.total; recTeam\(\{ at, market: b\.market, name: b\.name, price: b\.price, verdict: tt >= need && !b\.ai0 \? 'BUY' : tt <= -needBase \? 'AVOID' : 'HOLD', conf: null, total: tt, need, needBase, \.\.\.\(b\.market === topM \? \{ fb: fbOf\(tt\) \} : \{\}\)/);
+  assert.match(eng, /const tt = cfBase\(b\); recTeam\(\{ at, market: b\.market, name: b\.name, price: b\.price, verdict: tt >= need && !b\.ai0 \? 'BUY' : tt <= -needBase \? 'AVOID' : 'HOLD', conf: null, total: tt, need, needBase, \.\.\.\(b\.market === topM \? \{ fb: fbOf\(tt\) \} : \{\}\)/);
   assert.match(eng, /SB\.inGray\(tt, need\) \? \{ gz: 1 \}/);
   assert.match(eng, /Object\.assign\(Engine\.prototype, cnbMethods\)/);
   const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v190';$/m); assert.ok(sw.includes("'js/cnbonus.js'"));

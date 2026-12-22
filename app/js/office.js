@@ -298,6 +298,18 @@ class Particles {
 }
 
 // ── 서류 던지기: 한 직원이 다른 직원들에게 종이를 포물선으로 날림 (받는 사람이 움직여도 따라감)
+// 🔧 v190 검사: 말풍선 누르기 → 펼쳤으면 true (자세히 안 엶)
+//  잘림은 누른 때 다시 잼 (다른 탭에서 뜬 말풍선은 처음 잴 때 높이 0 → 'cut' 이 안 붙었음) · 펼친 말풍선은 맨 앞 (다른 말풍선이 가리지 않게)
+export function bubbleTap(b, all = []) {
+  if (b.classList.contains('open')) return false;
+  const tx = b.querySelector?.('.bt');
+  const cut = b.classList.contains('cut') || (!!tx && tx.scrollHeight > tx.clientHeight + 1);
+  if (!cut) return false;
+  b.classList.add('cut', 'open');
+  for (const o of all) if (o !== b && o.classList.contains('show')) o.style.zIndex = 2;
+  b.style.zIndex = 4;
+  return true;
+}
 export class Papers {
   constructor() { this.list = []; this.sparks = []; }
   // from: [x, y], to: () => [x, y] (도착 순간의 위치), delay(ms)
@@ -530,7 +542,7 @@ export class Office {
     if (!b) {
       b = document.createElement('div'); b.className = 'bubble'; this.ov.appendChild(b); this.bubbles[k] = b;
       // 🪧 v190 말풍선은 두 줄까지 (…) → 잘린 말풍선을 누르면 먼저 전체 글 · 그다음(또는 안 잘렸으면) 예전처럼 자세히 보기
-      b.addEventListener('click', ev => { ev.stopPropagation(); if (b.classList.contains('cut') && !b.classList.contains('open')) { b.classList.add('open'); this.place(k); clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove('show'), 15000); return; } this.onOpen?.(k); });
+      b.addEventListener('click', ev => { ev.stopPropagation(); if (bubbleTap(b, Object.values(this.bubbles))) { this.place(k); clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove('show'), 15000); return; } this.onOpen?.(k); });
     }
     b.classList.toggle('work', work);
     const more = !work && this.hasNote?.(k);

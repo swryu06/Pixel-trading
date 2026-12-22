@@ -114,8 +114,13 @@ export const cfRec = c => (c ? { ...(fin(c.mtf) ? { mtf: c.mtf } : {}), ...(fin(
 // 표시 (기록 줄 또는 cfOf 결과)
 export function cfFlags(p) {
   const mtf = fin(p?.mtf) ? p.mtf : null, r = fin(p?.sr?.r) ? p.sr.r : fin(p?.r) ? p.r : null, s = fin(p?.sr?.s) ? p.sr.s : fin(p?.s) ? p.s : null;
-  return { has: mtf != null || r != null || s != null, up: mtf === 3, nR: r != null && r <= CF.near, nS: s != null && s <= CF.near, mtf, r, s };
+  return { has: mtf != null || r != null || s != null, up: mtf === 3, nR: r != null && r <= CF.near, nS: s != null && s <= CF.near, mtf, r, s, sr: r != null || s != null };
 }
+// 🔧 v190 검사: 칸마다 잴 수 있었던 줄만 비교 (up: mtf 있음 · nR·nS: 지지·저항 계산됨 (ATR 있음) · 한쪽 줄 없음은 '근처 아님'으로 셈)
+export const cfKnown = (f, key) => (key === 'up' ? f?.mtf != null : !!f?.sr);
+// 🔧 v190 검사: 점수판 기록 합계 = 차트 특징 조정 전 (🤝 cbT 처럼 · 다른 장치 근거가 CF 켜짐과 무관하게 같게) · 조정 합계는 cfT
+export const preCnb = b => (b?.cbA && fin(b.cbT) ? b.cbT : b?.total);
+export const cfBase = b => { const t = preCnb(b); return fin(b?.cfA) && b.cfA && fin(t) ? rnd(t - b.cfA, 2) : t; };
 // 켜진 칸 → 합계 조정 (on: { up, nR, nS } true 인 칸만)
 export function cfAdj(c, on) {
   if (!c || !on) return 0;
@@ -149,7 +154,7 @@ export function cfRows(list = [], before = '9999-99-99') {
 const avg = a => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
 // 칸 하나: from 날 뒤만 · held: 켜진 동안 켤 때 K
 export function cfProof(rows, key, from = null, held = undefined) {
-  const R = (rows || []).filter(r => !from || r.d > from), days = new Map();
+  const R = (rows || []).filter(r => (!from || r.d > from) && cfKnown(r.f, key)), days = new Map();
   const A = clusterRows(R.filter(r => r.f[key]), CF.clusterMin), Bx = clusterRows(R.filter(r => !r.f[key]), CF.clusterMin);
   for (const r of A) { const x = days.get(r.d) || { a: [], b: [] }; x.a.push(r.y); days.set(r.d, x); }
   for (const r of Bx) { const x = days.get(r.d) || { a: [], b: [] }; x.b.push(r.y); days.set(r.d, x); }
