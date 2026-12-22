@@ -55,7 +55,7 @@ export const methods = {
   driftWait(res, px, now = Date.now()) {
     if (res.forceProbe || res.probe || res.dw || ['timing', 'wait', 'wbreak', 'rescue'].includes(res.via) || this.heldOf(res.market) || !driftGate(this.cfg, now).on) return null; // 대기 작전(눌림·돌파·⏱)은 제 추격 한도가 있음 · 🧪 맛보기는 예전 그대로
     const others = (this.st.waits || []).filter(w => w.market !== res.market);
-    if (others.length >= WAIT_MAX && !others.some(w => w.dw)) return null; // 대기 자리(3개)가 AI 작전으로 차 있으면 밀어내지 않고 예전 그대로
+    if (others.length >= (this.waitCap?.() ?? WAIT_MAX) && !others.some(w => w.dw)) return null; // 대기 자리(3개)가 AI 작전으로 차 있으면 밀어내지 않고 예전 그대로
     const p = res.pick, d = driftCheck(p, res.plan, px), g = d ? this.ghostOf(p, res.plan) : null;
     if (!d || !g) return null;
     const id = uid(), cw = this.chaseDrift(res, px, g, id, now), w0 = cw && cw.px < p.ticker.price ? cw.px : p.ticker.price; // 🪝 추격 대기와 겹치면 대기 하나 (더 낮은 값)

@@ -17,6 +17,7 @@ import { bsKnobs } from './buystr.js';
 import { buildScenes, analogOf } from './analog.js';
 import * as J from './journal.js';
 import * as S from './store.js';
+import { flowPush, flowSigs, flowText } from './flow.js'; // 🌊 v204 체결 강도
 
 export const IM = Object.freeze({
   coinMin: 20, movePct: 1, gapMin: 3, perHour: 8, qMs: 5 * 60e3, // 지킴
@@ -29,8 +30,8 @@ export const IM = Object.freeze({
   sceneMinN: 30,                                                   // 🔧 검사: 장면은 30번↑ · 보정 전·후 중 낮은 값
   key: 'imStats',
 });
-export const IM_SRC = Object.freeze({ setup: '📐 시완', upbit: '📈 업비트', binance: '🌏 바이낸스', rt: '⚡ 실시간' });
-export const IM_WHO = Object.freeze({ setup: 'SIM', upbit: 'DIANA', binance: 'DIANA', rt: 'WATCH' });
+export const IM_SRC = Object.freeze({ setup: '📐 시완', upbit: '📈 업비트', binance: '🌏 바이낸스', rt: '⚡ 실시간', flow: '🌊 체결 강도' });
+export const IM_WHO = Object.freeze({ setup: 'SIM', upbit: 'DIANA', binance: 'DIANA', rt: 'WATCH', flow: 'WATCH' });
 export const IM_MODES = ['on', 'off'];
 export const imOn = cfg => !!cfg && cfg.instantMeet !== 'off';
 const fin = Number.isFinite;
@@ -194,6 +195,7 @@ export function imText(sig, name, floor = null) {
   const nm = name || sig.m.slice(4);
   if (sig.src === 'upbit') return `🎯 업비트 선행: ${nm} 1분 ${pc(sig.p1)} · 거래량 ${sig.vx}배${fin(sig.bt) ? ` (빗썸 ${pc(sig.bt)})` : ''} → 즉시 회의`;
   if (sig.src === 'binance') return `🎯 바이낸스 선행: ${nm} 1분 ${pc(sig.p1)} (빗썸 ${pc(sig.bt)})${sig.major ? ' · 큰 코인이 먼저 움직임' : ''} → 즉시 회의`;
+  if (sig.src === 'flow') return flowText(sig, nm);
   if (sig.src === 'rt') return `🎯 실시간 급변: ${nm} 1분 저점 대비 ${pc(sig.p1)} (${sig.held ? '보유' : '후보'}) → 즉시 회의`;
   if (sig.kind === 'su') return `🎯 시완 자리: ${nm} 📐 ${SU_KO[sig.id] || sig.id} 기대 ${pc(sig.ev)}${fin(floor) ? ` (문턱 +${floor}%)` : ''} → 즉시 회의`;
   return `🎯 시완 장면: ${nm} 비슷한 장면 ${sig.n}번 기대 ${pc(sig.ev)}${fin(floor) ? ` (문턱 +${floor}%)` : ''} → 즉시 회의`;
@@ -230,6 +232,7 @@ export const methods = {
   },
   imUpPush(now, j) { try { if (!imOn(this.cfg)) return; const r = upRows(j); (this.imUp ||= new ImFlow()).push(now, r.px, r.acc); } catch { /* 기록만 */ } },
   imBnPush(now, usd) { try { if (!imOn(this.cfg)) return; (this.imBn ||= new ImFlow()).push(now, { ...(usd || {}) }); } catch { /* 기록만 */ } },
+  imFlowPush(t, at = Date.now()) { try { if (!imOn(this.cfg) || !t?.market) return; flowPush(((this.imFl ||= {})[t.market] ||= []), t, at); } catch { /* 기록만 */ } }, // 🌊 v204
   imRtPush(m, px, at = Date.now()) { try { if (!imOn(this.cfg) || !(px > 0)) return; rtPush(((this.imRt ||= {})[m] ||= []), px, at); } catch { /* 기록만 */ } },
   // 절대 안 여는 때 (이유 글 · 없으면 '')
   imBlockWhy(ph = this.ph(), now = Date.now()) {
@@ -258,6 +261,7 @@ export const methods = {
     try { if (this.imUp && this.cfg.upbit !== false) out.push(...upSigs(this.imUp, ok(this.up), Object.keys(this.imUp.h.at(-1)?.px || {}), now)); } catch { /* 다음에 */ }
     try { if (this.imBn && this.cfg.binance !== false) out.push(...bnSigs(this.imBn, ok(this.bn), Object.keys(this.imBn.h.at(-1)?.px || {}), now)); } catch { /* 다음에 */ }
     try { out.push(...rtSigs(this.imRt || {}, this.imWatchMs(), held, now)); } catch { /* 다음에 */ }
+    try { out.push(...flowSigs(this.imFl || {}, this.imWatchMs(), now)); } catch { /* 🌊 v204 다음에 */ }
     for (const c of this.imCand || []) if (now - c.at <= IM.candMs) out.push(c);
     return out.map(s => ({ ...s, px: fin(s.px) ? s.px : this.prices?.[s.m] ?? null }));
   },

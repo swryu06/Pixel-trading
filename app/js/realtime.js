@@ -60,7 +60,8 @@ export function parseMsg(text) {
   if (typeof market !== 'string' || !/^KRW-[A-Z0-9]{1,15}$/.test(market) || !(price > 0)) return null;
   const ts = msOf(j.trade_timestamp ?? j.ttms) || msOf(j.timestamp ?? j.tms);
   const vol = num(j.trade_volume ?? j.tv), acc = num(j.acc_trade_volume ?? j.atv);
-  return { kind: 'tick', type, market, price, ts, vol: Number.isFinite(vol) ? vol : 0, acc: Number.isFinite(acc) ? acc : null };
+  const ab = String(j.ask_bid ?? j.ab ?? '').toUpperCase(); // 🌊 v204 체결 쪽 (BID = 시장가 매수)
+  return { kind: 'tick', type, market, price, ts, vol: Number.isFinite(vol) ? vol : 0, acc: Number.isFinite(acc) ? acc : null, ...(ab === 'BID' || ab === 'ASK' ? { ab } : {}) };
 }
 
 // 구독 목록: 보유(늘) → BTC → 결재·대기 → 회의 후보, 합쳐 max 개 (보유가 더 많으면 보유는 다 넣음)
@@ -196,7 +197,7 @@ export class Realtime {
       const ts = x.ts && Math.abs(now - x.ts) <= 60e3 ? x.ts : now; // 시계가 크게 다르면 받은 시각
       if (x.ts && Math.abs(now - x.ts) <= 60e3) { this.skew = this.skew == null ? now - x.ts : this.skew + RT.skewK * (now - x.ts - this.skew); } // 🔧 v197 검사: 폰 시계 차이 (지연 포함)
       if (x.ts && now >= x.ts && now - x.ts <= 60e3) { this.stats.lat += now - x.ts; this.stats.latN++; }
-      const tick = { market: x.market, price: x.price, ts, at: now, src: 'ws' };
+      const tick = { market: x.market, price: x.price, ts, at: now, src: 'ws', ...(x.vol > 0 ? { vol: x.vol } : {}), ...(x.ab ? { ab: x.ab } : {}) }; // 🌊 v204 체결량·쪽
       // 🔧 v197 검사: 엔진이 먼저 봄 → 튄 체결(false)은 가격·신선함·5분봉 어디에도 안 씀
       let ok;
       try { ok = this.onTick(tick); } catch (e) { this.fail(`시세 처리 오류: ${e?.message || e}`, now); }

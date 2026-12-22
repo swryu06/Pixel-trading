@@ -228,7 +228,7 @@ test('🎯 엔진: 매수 수는 출처별로 한 번만 · 📋 현황판 한 �
   assert.equal(e.imBuys(now), 1); assert.equal(e.imBuys(now), 0, '한 번만');
   const g = e.imG(now); assert.deepEqual([g.buy, g.tot.buy], [{ rt: 1 }, 1]);
   const t = I.imBoardText(g, e.cfg, { why: '' });
-  assert.equal(t, '🎯 즉시 회의 (오늘): 1번 (📐 시완 0 · 📈 업비트 0 · 🌏 바이낸스 0 · ⚡ 실시간 1) → 그 뒤 매수 1번 (⚡ 실시간 1) · 누적 1번 → 매수 1번');
+  assert.equal(t, '🎯 즉시 회의 (오늘): 1번 (📐 시완 0 · 📈 업비트 0 · 🌏 바이낸스 0 · ⚡ 실시간 1 · 🌊 체결 강도 0) → 그 뒤 매수 1번 (⚡ 실시간 1) · 누적 1번 → 매수 1번');
   assert.match(I.imBoardText(g, e.cfg, { why: '새 매수 멈춤' }), /지금 안 엶: 새 매수 멈춤$/);
   assert.equal(I.imBoardText(g, { instantMeet: 'off' }), '🎯 즉시 회의: 꺼짐 (설정)');
   assert.equal(e.imLeadMs(15e3), 10e3); e.cfg.instantMeet = 'off'; assert.equal(e.imLeadMs(15e3), 15e3); e.cfg.instantMeet = 'on';
