@@ -30,9 +30,14 @@ export function refreshEntry(w, su, bars, now = Date.now()) {
   if (!(e < px)) return null;
   return { entry: e, dropPct: r2((1 - e / px) * 100) };
 }
+// 🔧 v203 검사: 값을 위로 쫓지 않음 — 새 기다릴 값 ≤ 처음 작전 값 (갱신해도 처음보다 비싸게 사지 않음)
+export const e0Of = w => (w?.rf0?.entry > 0 ? w.rf0.entry : w?.entry);
+export const noChase = (w, nx) => !!nx && nx.entry <= e0Of(w) * (1 + 1e-9);
 // 작전 한 개 고치기 (안에서 바꿈): 기다릴 값 · 손절·목표 값 (같은 %) · 시간 연장 · 갱신 수
+//  🔧 v203 검사: 연장 시간 = 처음 작전 시간 (rf0.dur · setAt 그대로라 갈수록 길어지던 것 고침)
 export function applyRefresh(w, nx, now = Date.now(), atrPct = null) {
-  const k = nx.entry / w.entry, dur = Math.max(5 * 60e3, (w.expiresAt || now) - (w.setAt || now));
+  if (!w.rf0) w.rf0 = { entry: w.entry, dur: Math.max(5 * 60e3, (w.expiresAt || now) - (w.setAt || now)) };
+  const k = nx.entry / w.entry, dur = w.rf0.dur;
   if (w.plan) { if (w.plan.stop_price > 0) w.plan.stop_price *= k; if (w.plan.target_price > 0) w.plan.target_price *= k; }
   w.entry = +nx.entry.toPrecision(8);
   if (fin(nx.dropPct)) w.dropPct = nx.dropPct;
@@ -56,6 +61,7 @@ export const methods = {
         if (why) { this.log?.(`⏳ ${w.name}: 작전 갱신 안 함 (${why}) → 접음`); continue; }
         const nx = refreshEntry(w, su, bars, now);
         if (!nx) { this.log?.(`⏳ ${w.name}: 작전 갱신 안 함 (지금 구조로 기다릴 값을 못 정함) → 접음`); continue; }
+        if (!noChase(w, nx)) { this.log?.(`⏳ ${w.name}: 작전 갱신 안 함 (새 값 ${Math.round(nx.entry).toLocaleString()}원 > 처음 작전 ${Math.round(e0Of(w)).toLocaleString()}원 · 위로 쫓지 않음) → 접음`); continue; }
         const old = w.entry, S = colsOf(bars, 5, now), I = S.n > 20 ? prep(S) : null, atrPct = I ? I.atr[S.n - 1] / S.c[S.n - 1] * 100 : null;
         applyRefresh(w, nx, now, atrPct);
         out.add(w);

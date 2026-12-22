@@ -9,19 +9,23 @@ import { load, save } from './store.js';
 import { openKV } from './idb.js';
 import { ChartCache, planReq, skey } from './chartcache.js';
 import { normCandles } from './ta.js';
-import { SU, SU_KO, colsOf, prep, judgeAt, backtest, coinArr, allArr, shrink, statOf, partOf, suState, capOf, stopCapOf } from './setups.js';
+import { SU, SU_KO, colsOf, prep, judgeAt, backtest, coinArr, allArr, shrink, statOf, partOf, suState, suLook, capOf, stopCapOf } from './setups.js';
 import { SCALP } from './sim.js';
 
 const fin = Number.isFinite;
 const r2 = x => +(+x).toFixed(2), r3 = x => +(+x).toFixed(3);
-export const TF = Object.freeze({ key: 'setupStatsTF', db: 'ptc1', days1: 30, maxCoins: 12, want1: 8, scan1: 6, scanWinSec: 60, tickSec: 20, everyH: 6, ver: 203, keepCoins: 30, gapMs: 300 });
+export const TF = Object.freeze({ key: 'setupStatsTF', db: 'ptc1', days1: 30, maxCoins: 8, want1: 8, scan1: 6, scanWinSec: 60, tickSec: 20, everyH: 6, ver: 203, keepCoins: 30, gapMs: 300, min1N: 20 * 1440 * 0.7, edge: 0.05, lagK: 0.5, lagMin: 0.05, lookH: 6 });
+// 🔧 v203 검사: 1분봉 성적은 코인마다 약 20일치(봉 2만↑)가 쌓여야 셈·씀 (몇 시간 치 성적 = 과적합) · 회의 길은 몇 분 늦게 사므로 1분봉 기대에서 ½ ATR 뺌
+//  · 5분봉 자리보다 +0.05%↑ 높을 때만 바꿈 (셋 중 최대를 고르는 부풀림) · 1분봉도 미래 엿보기 검사 (걸리면 1분봉 성적 안 씀)
+//  · 1분봉 저장 코인 12 → 8개 (폰 저장 한도)
 export const tfId = (id, u) => `${id}@${u}m`;
 export const tfBase = id => String(id ?? '').split('@')[0];
 export const tfOf = id => { const m = /@(\d+)m$/.exec(String(id ?? '')); return m ? +m[1] : 5; };
 export const tfOn = cfg => cfg?.tfSetups !== false;
 
 // 1분봉 성적 (폰 저장 · 작음 · 다시 계산하면 됨)
-export const tfState = () => { try { const s = load(TF.key, null); return s && typeof s === 'object' && s.coins ? s : { coins: {} }; } catch { return { coins: {} }; } };
+export const tfState = () => { try { const s = load(TF.key, null); if (!(s && typeof s === 'object' && s.coins)) return { coins: {} }; const coins = {}; for (const [m, x] of Object.entries(s.coins)) if (x?.n1 >= TF.min1N) coins[m] = x; return { ...s, coins }; } catch { return { coins: {} }; } };
+const tfStateRaw = () => { try { const s = load(TF.key, null); return s && typeof s === 'object' && s.coins ? s : { coins: {} }; } catch { return { coins: {} }; } };
 // 이 코인 이 자리 성적 (us: ['u15'] = 15분봉 1년 · ['u1'] = 1분봉 30일) · setups.evStat 과 같은 식
 export function evStatU(st, m, id, us) {
   const ca = coinArr(st, m, id, us), ga = allArr(st, id, us, m), cb = coinArr(st, m, '_b', us), gb = allArr(st, '_b', us, m);
@@ -51,7 +55,7 @@ export function liveSetupTF(bars, u, { at = Date.now(), rt = SU.rt0, st = null, 
 // 셋 중 고르기: 5분봉 자리(su5) · 15분봉 · 1분봉 → 기대 수익이 가장 높은 것 (5분봉 자리보다 확실히 높을 때만 바꿈 · 🧨 5분봉 진짜 하락이면 그대로)
 export function tfBest(su5, alts = []) {
   if (su5?.rd) return su5;
-  const e5 = su5?.id != null && fin(su5.ev) ? su5.ev : -Infinity;
+  const e5 = su5?.id != null && fin(su5.ev) ? su5.ev + TF.edge : -Infinity;
   const xs = alts.filter(x => x?.id && fin(x.ev) && x.ev > e5 + 1e-9).sort((a, b) => b.ev - a.ev);
   if (!xs.length) return su5;
   const b = xs[0];
@@ -70,12 +74,18 @@ export function tf1Take(m, hot = false, now = Date.now()) {
 }
 export const _tfReset = () => { want1 = new Set(); bud = { at: 0, n: 0 }; };
 
+// 회의 길(스캔 → AI 회의 몇 분)로 사는 1분봉 자리: 늦게 사는 값 만큼 기대를 깎음 (½ × 1분 ATR · 최소 0.05%)
+export function lag1(su) {
+  if (!su?.id || !fin(su.ev)) return su;
+  const lag = r3(Math.max(TF.lagMin, TF.lagK * (fin(su.atrPct) ? su.atrPct : 0)));
+  return { ...su, ev: r3(su.ev - lag), lag };
+}
 // 스캔(market.js)에서: 5분봉 자리 → 15분봉(이미 받은 봉 · 요청 0) · 1분봉(받을 코인만 · 1번) 자리와 비교
 export async function tfPick(su5, { api = null, market, c15 = null, rt, cap, buyCap, st5 = null, hot = false, now = Date.now() } = {}) {
   const alts = [];
   try { if (c15?.length) alts.push(liveSetupTF(c15, 15, { at: now, rt, st: st5 || suState(), market, cap, buyCap })); } catch { /* 15분봉 자리 없음 */ }
   if (api && tf1Take(market, hot, now)) {
-    try { const b1 = normCandles(await api.candles(market, 1, 200)); alts.push(liveSetupTF(b1, 1, { at: now, rt, st: tfState(), market, cap, buyCap })); } catch { /* 1분봉 못 받음 */ }
+    try { const b1 = normCandles(await api.candles(market, 1, 200)); alts.push(lag1(liveSetupTF(b1, 1, { at: now, rt, st: tfState(), market, cap, buyCap }))); } catch { /* 1분봉 못 받음 */ }
   }
   return tfBest(su5, alts);
 }
@@ -107,7 +117,7 @@ export class TfCache extends ChartCache {
 
 // 성적 다시 셀 코인 하나 (6시간 · 봉 30%↑ 늘어남 · 예전 버전)
 export function tfDue(cc, st, now = Date.now()) {
-  const xs = Object.values(cc?.idx || {}).filter(x => x?.u === 1 && x.n > SU.warm + 100);
+  const xs = Object.values(cc?.idx || {}).filter(x => x?.u === 1 && x.n >= TF.min1N);
   const due = x => { const r = st.coins[x.m]; return !r || (r.v || 0) < TF.ver || now - (r.at || 0) >= TF.everyH * 3600e3 || x.n > (r.n1 || 0) * SU.grow + 200; };
   return xs.filter(due).sort((a, b) => (st.coins[a.m]?.at || 0) - (st.coins[b.m]?.at || 0))[0]?.m || null;
 }
@@ -131,7 +141,7 @@ export const methods = {
         catch (e) { cc.errs++; cc.err = String(e?.message || e).slice(0, 80); cc.pauseUntil = now + Math.min(600e3, 60e3 * 2 ** (cc.errs - 1)); }
       }
       if (this.busy || now - (this.tfBtAt || 0) < 60e3) return null;
-      const st = tfState(), m = tfDue(cc, st, now); if (!m) return null;
+      const st = tfStateRaw(), m = tfDue(cc, st, now); if (!m) return null;
       this.tfBtAt = now;
       const S = await cc.load(m, 1, now, false).catch(() => null); if (!S?.n) return null;
       const t0 = Date.now(), pause = async () => { await new Promise(r => setTimeout(r, 0)); while (this.busy && Date.now() - t0 < SU.busyMaxMin * 60e3) await new Promise(r => setTimeout(r, 2000)); };
@@ -139,7 +149,9 @@ export const methods = {
       const cap = stopCapOf(this.cfg), buyCap = capOf(this.cfg, false); // 📐 1년 시험과 같은 한도 (손절은 고정 · 🌵 완화 없음)
       const beR = (() => { try { return this.suBeR?.() ?? 1; } catch { return 1; } })();
       const u1 = await backtest({ ...S, u: 1 }, rt, { pause, cap, buyCap, cc: this.cfg.fakeDropStop !== 'off', pats: false, beR });
-      const st2 = tfState(); st2.coins[m] = { at: now, v: TF.ver, rt: r3(rt), n1: S.n, u1 };
+      let look = null; if (now - (tfStateRaw().lookAt || 0) >= TF.lookH * 3600e3 && S.n > SU.warm + 50) { await pause(); const idx = Array.from({ length: 8 }, () => SU.warm + Math.floor(Math.random() * (S.n - SU.warm))); look = suLook({ ...S, u: 1 }, idx, rt); } // 🔭 1분봉 미래 엿보기 검사
+      const st2 = tfStateRaw(); st2.coins[m] = { at: now, v: TF.ver, rt: r3(rt), n1: S.n, u1 };
+      if (look) { st2.lookAt = now; if (!look.ok) { st2.leak = { at: now, m, bad: look.bad.slice(0, 4) }; this.log?.(`🔭 📐 1분봉 자리 미래 엿보기 검사에 걸림 (${m}) → 1분봉 성적을 안 써요.`); } else if (st2.leak) delete st2.leak; }
       const ks = Object.keys(st2.coins).sort((a, b) => (st2.coins[b].at || 0) - (st2.coins[a].at || 0));
       for (const k of ks.slice(TF.keepCoins)) delete st2.coins[k];
       st2.at = now; save(TF.key, st2);

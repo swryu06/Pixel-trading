@@ -1187,7 +1187,10 @@ export class Engine {
     const ph = this.ph();
     let ws = this.st.waits || [];
     let gone = ws.filter(w => now > w.expiresAt && !(w.touch && now - w.touch.at <= BOUNCE.maxMin * 60e3));
-    if (gone.length) { try { const rf = await this.waitRefresh?.(gone, now); if (rf?.size) gone = gone.filter(w => !rf.has(w)); } catch { /* ⏳ v203 대기 작전 갱신 (실패하면 예전처럼 접음) */ } }
+    if (gone.length && !this.block(ph)) { // ⏳ v203 대기 작전 갱신 (실패하면 예전처럼 접음 · 막힘이면 갱신 요청 안 함)
+      try { const rf = await this.waitRefresh?.(gone, now); if (rf?.size) gone = gone.filter(w => !rf.has(w)); } catch { /* 예전처럼 접음 */ }
+      ws = this.st.waits || []; gone = gone.filter(w => ws.includes(w)); // 🔧 v203 검사: 기다린 사이 바뀐 목록을 다시 읽음 (새 작전 지우거나 지운 작전 되살리지 않게)
+    }
     for (const w of gone) { this.ui.say('SIM', `⏳ ${w.name}: ${w.entry.toLocaleString()}원${w.kind === 'breakout' ? '을 넘지 않아' : '까지 안 내려와서'} 작전을 끝냅니다.`); waitEnd(w.wl, w.touch ? 'tmo' : 'exp', now); }
     const was = ws;
     ws = ws.filter(w => !gone.includes(w) && (this.cfg.dipWait !== false || w.kind === 'breakout' || w.dw)); // ⏳ 눌림 대기 꺼짐이면 남아 있던 것도 접음 (⏱ dw 는 그대로)
@@ -1668,13 +1671,13 @@ export class Engine {
     const base = this.st.day.startEquity || this.equity();
     const lossLeft = base * this.cfg.dailyLossPct / 100 + this.st.day.realized + this.unrealized();
     const scalp = isScalp(this.cfg);
-    let mult = 1, multWhy = [];
+    let mult = 1, multWhy = [], v3 = null;
     if (scalp) {
       res.probe = probe; // ⏱ 맛보기 크기 매수는 회의 가격 대기로 바꾸지 않음 (대기 작전은 확신을 기준으로 채워 평소 크기로 삼)
       const late = await this.lateCheck(res, Date.now(), { noWait: iv === 'W' }); // 🔍 🪝 대기 판정이면 회의 가격 대기(⏱·늦은 신호 대기)로 바꾸지 않음 → 아래 🪝 눌림 대기(회의 가격 × (1 − 깊이)) 또는 안 삼
       if (late) return late;
       ({ mult, why: multWhy } = scalpMult(res.pick));
-      { const x = this.v203Mult?.(res.pick); if (x) { mult *= x.m; multWhy.push(x.why); } } // 🪙🆕 v203 거래대금 하위 · 신규 상장 ×0.5
+      { const x = (v3 = this.v203Mult?.(res.pick) || null); if (x) { mult *= x.m; multWhy.push(x.why); } } // 🪙🆕 v203 거래대금 하위 · 신규 상장 ×0.5 (찔끔 바닥도 ×0.5: 아래 szIn)
     }
     if (res.sizeX) { mult *= res.sizeX; multWhy.push(`⭐ 추가 매수 ×${res.sizeX}`); }
     const m0 = mult; // 🎲 v172: 점수별 크기(또는 🌫 회색 구간)로 이미 줄었으면 손절 위험 낮은 후보는 더 안 줄임 (×0.5 한 번) · 합침: 회색 구간과 lr 은 회의에서 한쪽만 붙음 (agents lrOk)
@@ -1728,6 +1731,7 @@ export class Engine {
     //  🎯 v179 관문 시험 기간(evX < 1)도 같은 방식으로 바닥 ×evX
     if (res.bigIn && res.big4) { res.plan = { ...res.plan, stop_price: price * (1 - res.big4.sl / 100), target_price: price * (1 + res.big4.tp / 100) }; plan0 = null; } // 🐘 v186 4시간 계획 손절·목표 (🔬 넓히기 대신)
     const szIn = { price, plan: res.plan, atrPct: scalp ? (res.pick.sf?.m5?.atrPct || res.pick.sim?.atr5 || 0.4) : res.pick.f.atrPct, cfg: this.cfg, equity: Math.min(this.equity(), this.cfg.capitalKRW * 2), cash, guardMult: res.guard.size_multiplier * (probe ? PROBE_MULT : 1) * mult, dayLossLeftKRW: lossLeft, scalp, held: scoutPos?.cost || 0, ...(res.gray ? { floorMult: SB.GRAY.size } : evX < 1 ? { floorMult: evX } : {}), ...(cnX < 1 ? { floorMult: cnX * (res.gray ? SB.GRAY.size : evX < 1 ? evX : 1) } : {}) };
+    if (v3?.m > 0 && v3.m < 1) szIn.floorMult = (szIn.floorMult ?? 1) * v3.m; // 🔧 v203 검사: 바닥이 ×0.5 를 지우지 않게
     const sz = sizePlan(szIn), sz0 = plan0 && !sz.reject ? sizePlan({ ...szIn, plan: plan0 }) : null; // 🔬 넓히기 전 손절·목표 (부검이 두 번 넓히지 않게)
     if (res.bigIn && res.big4 && !sz.reject) { Object.assign(sz, bigSize(sz, res.big4, roundTripPct(this.cfg), price)); if (sz.krw < 5000) sz.reject = `🐘 4시간 계획 손절(−${res.big4.sl}%)에 맞춘 금액 ${sz.krw.toLocaleString()}원이 빗썸 최소 주문(5,000원)보다 작음`; } // 🐘 v186 넓은 손절이면 같은 손실 한도가 되게 금액을 줄임
     const dca = res.bigIn && res.big4 && !sz.reject && !scoutPos && (this.autoOn || this.scalpAuto) && this.cfg.mode !== 'hand' ? this.dcaPlanBuy?.(sz.krw, res.big4) || null : null; // 🔧 v188 검사: 바로 사는 때만 (결재 카드는 한 번에 금액 그대로 · 승인 안 받은 2·3차 없음) // 🐘 v187 나눠 사기 (증명 + ⚙ 자동 + 🐘 실전): 1차 = 한 번에 금액(S)의 50%

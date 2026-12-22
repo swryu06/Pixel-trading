@@ -12,7 +12,7 @@ import { bigSeen, bigWarnSeen } from './biglane.js'; // 🐘 v186 큰 코인 봉
 import { cfOf } from './chartfeat.js'; // 📊 v190 차트 특징 (받은 봉만 · 요청 0 · 닫힌 봉만)
 import { liveSetup, suOn, suPick, suLine, suState, suReady, capOf, stopCapOf } from './setups.js'; // 📐 v195 차트 단타 자리 (받은 봉만 · 요청 0)
 import { bsKnobs } from './buystr.js';
-import { tfPick, tfOn } from './setupstf.js'; import { thinOn, thinPick, thinOrder, depthOf } from './thincoin.js'; import { lstOn, lstSeenStore, lstNote, lstWatching } from './listing.js'; import { suWorth } from './setups.js'; // 📐🪙🆕 v203 // 💪 v196 매수 강도
+import { tfPick, tfOn } from './setupstf.js'; import { thinOn, thinPick, thinOrder, depthOf, thinLow, thinFloor } from './thincoin.js'; import { lstOn, lstSeenStore, lstNote, lstWatching } from './listing.js'; import { suWorth } from './setups.js'; // 📐🪙🆕 v203 // 💪 v196 매수 강도
 import { stage1, wideOn, wideMin, countApi, wideNote as wideNote0 } from './widescan.js'; // 🔭 v175 전체 코인 1단계 훑기 (받은 시세만 · 2단계 봉은 상위 30개만)
 
 // 일봉 → TradingAgents riskOf/relativeOf 입력 (코인은 1년 365일)
@@ -139,7 +139,8 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
   if (cfg.favorites.some(s => STABLE.has(s))) log('고른 코인 중 스테이블코인(USDT 등)은 단타 의미가 없어 뺐습니다.');
   const spreads = {}, depth = {}; // 🪙 v203 1~3호가 깊이 (받은 호가만)
   if (cfg.coinMode !== 'only') {
-    const top = tradable.filter(t => +t.acc_trade_price_24h >= MIN_VALUE_KRW).map(t => t.market);
+    const obMin = isScalp(cfg) && thinOn(cfg) ? Math.min(MIN_VALUE_KRW, thinLow(thinFloor(cfg))) : MIN_VALUE_KRW; // 🪙 v203 검사: 하위 코인 바닥까지 호가 받음 (30개씩 한 번)
+    const top = tradable.filter(t => +t.acc_trade_price_24h >= obMin).map(t => t.market);
     for (let i = 0; i < top.length; i += 30) {
       const obs = await api.orderbook(top.slice(i, i + 30)).catch(() => []);
       for (const ob of obs || []) { const sp = spreadPct(ob); if (sp != null) spreads[ob.market] = sp; try { depth[ob.market] = depthOf(ob); } catch { /* 🪙 */ } }

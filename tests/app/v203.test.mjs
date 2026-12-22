@@ -73,7 +73,7 @@ test('📐 1분봉은 받을 코인(보유·후보·신규 상장) · 급등 코
   TF._tfReset();
 });
 
-test('📐 1분봉 30일 저장소: 1분봉만 받음 · 12개 넘으면 원하지 않는 코인부터 지움', async () => {
+test('📐 1분봉 30일 저장소: 1분봉만 받음 · 8개 넘으면 원하지 않는 코인부터 지움 · 20일치↑만 셈', async () => {
   const kv = memKV(), cc = new TF.TfCache({ kv });
   await cc.init();
   const j = cc.pick(['KRW-A'], NOW);
@@ -81,28 +81,28 @@ test('📐 1분봉 30일 저장소: 1분봉만 받음 · 12개 넘으면 원하�
   const idx = {}; for (let k = 0; k < 14; k++) idx[`KRW-${k}|1`] = { m: `KRW-${k}`, u: 1, n: 10, ch: [1], at: k };
   cc.idx = idx; await kv.putMany({ 'KRW-0|1|1': { n: 1 } });
   const gone = await cc.trim(['KRW-0'], NOW);
-  assert.deepEqual(gone.sort(), ['KRW-1', 'KRW-2'], '원하는 KRW-0 은 남김');
+  assert.deepEqual(gone.sort(), ['KRW-1', 'KRW-2', 'KRW-3', 'KRW-4', 'KRW-5', 'KRW-6'], '원하는 KRW-0 은 남김');
   assert.ok(!cc.idx['KRW-1|1'] && cc.idx['KRW-0|1']);
   const st = { coins: { 'KRW-3': { at: NOW, v: TF.TF.ver, n1: 10 } } };
-  cc.idx = { a: { m: 'KRW-3', u: 1, n: 500 }, b: { m: 'KRW-4', u: 1, n: 500 }, c: { m: 'KRW-5', u: 1, n: 50 } };
-  assert.equal(TF.tfDue(cc, st, NOW), 'KRW-4', '안 센 코인 · 봉 모자란 코인은 빼고');
+  cc.idx = { a: { m: 'KRW-3', u: 1, n: 30000 }, b: { m: 'KRW-4', u: 1, n: 30000 }, c: { m: 'KRW-5', u: 1, n: 5000 } };
+  assert.equal(TF.tfDue(cc, st, NOW), 'KRW-4', '안 센 코인 · 봉 모자란 코인(몇 시간~며칠 치)은 빼고');
 });
 
 test('🪙 거래대금 하위 코인: 낮은 바닥 · 호가 0.15% · 1~3호가 깊이 ≥ 살 금액×5 · 최대 5개 · 이미 풀에 있으면 뺌', () => {
   const ob = { orderbook_units: [1, 2, 3].map(k => ({ ask_price: 100 + k, ask_size: 100, bid_price: 100 - k, bid_size: 50 })) };
   assert.equal(Math.round(TH.depthOf(ob)), Math.round((99 + 98 + 97) * 50), '얕은 쪽(매수)');
   assert.equal(TH.depthOf({ orderbook_units: [ob.orderbook_units[0]] }), 0, '3호가 모자람 → 0');
-  assert.equal(TH.thinLow(3e8), 1.5e8); assert.equal(TH.thinLow(1e9), 3e8); assert.equal(TH.thinLow(1e8), 1e8);
+  assert.equal(TH.thinLow(3e8), 1.5e8); assert.equal(TH.thinLow(1e9), 3e8); assert.equal(TH.thinLow(1e8), 5e7, '문턱 1억이어도 빈 목록 아님');
   const cfg = { capitalKRW: 1e6, maxPositionPct: 30 }, order = TH.thinOrder(cfg);
-  assert.equal(order, 150000);
+  assert.equal(order, 300000, '자본 × 2 × 한도 × 0.5 (sizePlan 의 가장 큰 값)');
   const t = (m, v) => ({ market: m, acc_trade_price_24h: v });
   const tradable = [t('KRW-BIG', 5e9), t('KRW-A', 2.9e8), t('KRW-B', 2e8), t('KRW-C', 1.6e8), t('KRW-D', 1e8), ...Array.from({ length: 8 }, (_, i) => t(`KRW-E${i}`, 2.5e8))];
-  const spreads = { 'KRW-A': 0.1, 'KRW-B': 0.2, 'KRW-C': 0.1, 'KRW-D': 0.05 }, depth = { 'KRW-A': 8e5, 'KRW-B': 1e7, 'KRW-C': 5e5, 'KRW-D': 1e7 };
+  const spreads = { 'KRW-A': 0.1, 'KRW-B': 0.2, 'KRW-C': 0.1, 'KRW-D': 0.05 }, depth = { 'KRW-A': 1.6e6, 'KRW-B': 1e7, 'KRW-C': 1e6, 'KRW-D': 1e7 };
   for (let i = 0; i < 8; i++) { spreads[`KRW-E${i}`] = 0.1; depth[`KRW-E${i}`] = 1e7; }
   const got = TH.thinPick(tradable, { floor: 3e8, spreads, depth, order, pool: ['KRW-E0'] });
-  assert.ok(got.includes('KRW-A'), '깊이 80만 ≥ 75만');
+  assert.ok(got.includes('KRW-A'), '깊이 160만 ≥ 150만');
   assert.ok(!got.includes('KRW-B'), '호가 0.2%');
-  assert.ok(!got.includes('KRW-C'), '깊이 50만 < 75만');
+  assert.ok(!got.includes('KRW-C'), '깊이 100만 < 150만');
   assert.ok(!got.includes('KRW-D'), '낮은 바닥 1.5억 아래');
   assert.ok(!got.includes('KRW-BIG') && !got.includes('KRW-E0'));
   assert.equal(got.length, 5, '최대 5개');
@@ -177,12 +177,11 @@ function fakeEng(o = {}) {
 }
 
 test('🔁 재진입: 익절 → 60분 감시 → 조건 맞으면 회의 없이 ×0.5 로 삼 · 하루 2번 · 보유·막힘이면 안 삼', async () => {
-  S.save('trades', []);
-  const ob = [{ market: 'KRW-A', orderbook_units: [{ ask_price: 0, bid_price: 0, ask_size: 1, bid_size: 1 }] }];
-  const b = upBars(), last = b.at(-1).close;
-  ob[0].orderbook_units[0] = { ask_price: last * 1.0005, bid_price: last * 0.9995, ask_size: 1e6, bid_size: 1e6 };
+  S.save('trades', []); S.save(U.SU.key, statsFor(5, ['pb', 'rb', 'sx'])); // 📐 믿을 만한 자리 성적 (재진입은 자리 기대 ≥ 문턱일 때만)
+  const b = bars(pbSpec()), last = b.at(-1).close;
+  const ob = [{ market: 'KRW-A', orderbook_units: [1, 2, 3].map(k => ({ ask_price: last * (1 + 0.0004 * k), bid_price: last * (1 - 0.0004 * k), ask_size: 1e6, bid_size: 1e6 })) }];
   const api = { candles: async () => b.map(x => ({ candle_date_time_kst: x.t, opening_price: x.open, high_price: x.high, low_price: x.low, trade_price: x.close, candle_acc_trade_price: x.value })), orderbook: async () => ob };
-  const e = fakeEng({ api, cfg: { chartScalp: 'off' } });
+  const e = fakeEng({ api });
   assert.equal(e.reArm({ scalp: true, market: 'KRW-A', name: 'A', entry: last * 0.99 }, { pct: 0.9, why: 'target', exit: last }, NOW), true);
   assert.equal(e.reArm({ scalp: true, market: 'KRW-B', name: 'B', entry: 1 }, { pct: -0.2, why: 'stop', exit: 1 }, NOW), false);
   assert.equal(e.st.reArm.length, 1);
@@ -198,11 +197,11 @@ test('🔁 재진입: 익절 → 60분 감시 → 조건 맞으면 회의 없이
   e.st.positions = [];
   assert.equal(await e.reTick(NOW + 20 * 60e3), null, '하루 2번까지');
   // 60분 지나면 감시 끝
-  const e2 = fakeEng({ api, cfg: { chartScalp: 'off' } });
+  const e2 = fakeEng({ api });
   e2.reArm({ scalp: true, market: 'KRW-A', name: 'A', entry: 1 }, { pct: 0.5, why: 'target', exit: last }, NOW);
   assert.equal(await e2.reTick(NOW + 61 * 60e3), null); assert.equal(e2.st.reArm.length, 0);
   // 막히면 안 삼 (block) · 직접 주문 · ⚙ 끔
-  const e3 = fakeEng({ api, block: '오늘 손실 한도', cfg: { chartScalp: 'off' } }); e3.reArm({ scalp: true, market: 'KRW-A', name: 'A', entry: 1 }, { pct: 0.5, why: 'target', exit: last }, NOW);
+  const e3 = fakeEng({ api, block: '오늘 손실 한도' }); e3.reArm({ scalp: true, market: 'KRW-A', name: 'A', entry: 1 }, { pct: 0.5, why: 'target', exit: last }, NOW);
   assert.equal(await e3.reTick(NOW + 60e3), null); assert.equal(e3.bought.length, 0);
   const e4 = fakeEng({ api, cfg: { reentry: false } }); assert.equal(e4.reArm({ scalp: true, market: 'KRW-A', entry: 1 }, { pct: 1, why: 'target' }, NOW), false);
 });
@@ -260,4 +259,118 @@ test('v203 연결: 엔진 · 스캔 · SW · README · 판 안전 그대로', ()
   assert.match(sw, /const V = 'pt-v198'/, '버전 그대로');
   assert.match(rd, /v203/);
   for (const f of ['reentry.js', 'listing.js', 'setupstf.js', 'waitfresh.js', 'thincoin.js']) assert.ok(!/broker\.sell|close\(/.test(read('app/js/' + f)), `${f}: 파는 길은 안 건드림`);
+});
+
+// ── 🔧 v203 검사 뒤 손봄 ─────────────────────────────────────────────────────
+const candApi = (b, ob) => ({ candles: async () => b.map(x => ({ candle_date_time_kst: x.t, opening_price: x.open, high_price: x.high, low_price: x.low, trade_price: x.close, candle_acc_trade_price: x.value })), orderbook: async () => ob });
+const obAt = (m, px, size = 1e6) => [{ market: m, orderbook_units: [1, 2, 3].map(k => ({ ask_price: px * (1 + 0.0004 * k), bid_price: px * (1 - 0.0004 * k), ask_size: size, bid_size: size })) }];
+
+test('🔧 1 재진입: 판 값 + 1 ATR 위(급등 꼭대기)는 안 삼 · 📐 자리 없음·성적 없음이면 안 삼', async () => {
+  const b = bars(pbSpec()), last = b.at(-1).close;
+  assert.match(R.reCond(b, { price: last * 1.03, exitPx: last, now: NOW }).why, /추격/);
+  assert.ok(R.reCond(b, { price: last, exitPx: last, now: NOW }).ok);
+  S.save(U.SU.key, { coins: {} }); // 성적 없음 → 기대 null
+  const e = fakeEng({ api: candApi(b, obAt('KRW-A', last)) });
+  e.reArm({ scalp: true, market: 'KRW-A', name: 'A', entry: 1 }, { pct: 0.5, why: 'target', exit: last }, NOW);
+  assert.equal(await e.reTick(NOW + 5 * 60e3), null); assert.equal(e.bought.length, 0, '자리 성적 없음 → 안 삼');
+  S.save(U.SU.key, statsFor(5, ['pb', 'rb', 'sx']));
+  const e2 = fakeEng({ api: candApi(b, obAt('KRW-A', last)) });
+  e2.broker.buy = async (st, m, krw, px) => ({ uuid: 'u1', qty: krw / (px * 1.001), avg: px * 1.001, cost: krw });
+  e2.reArm({ scalp: true, market: 'KRW-A', name: 'A', entry: 1 }, { pct: 0.5, why: 'target', exit: last }, NOW);
+  assert.ok((await e2.reTick(NOW + 5 * 60e3))?.krw > 0, '믿을 만한 자리 → 삼');
+  assert.equal(e2.st.positions[0].su, 'pb');
+  // 🔧 11 미끄러짐 기준 = 직전 체결가 · 체결 측정 남김
+  assert.ok(e2.st.positions[0].meas?.planPx > 0, '체결 측정');
+  const sl = S.load('slips', []).at(-1), ask = obAt('KRW-A', last)[0].orderbook_units[0].ask_price;
+  assert.ok(sl && sl.market === 'KRW-A' && Math.abs(sl.pct - +((ask * 1.001 / last - 1) * 100).toFixed(3)) < 1e-9, `직전 체결가 기준 (${sl?.pct})`);
+  // 🔧 사기 직전 깊이: 얕으면 안 삼
+  const e3 = fakeEng({ api: candApi(b, obAt('KRW-A', last, 1)) });
+  e3.reArm({ scalp: true, market: 'KRW-A', name: 'A', entry: 1 }, { pct: 0.5, why: 'target', exit: last }, NOW);
+  assert.equal(await e3.reTick(NOW + 5 * 60e3), null); assert.ok(e3.logs.some(t => /깊이/.test(t)), e3.logs.join('|'));
+});
+
+test('🔧 2·4 코드 매수 길: 하루 전체 횟수 · 동시 보유 상한 · ⚙ 고른 코인만이면 고른 코인만', () => {
+  const e = fakeEng();
+  assert.equal(e.codeNo('KRW-A', NOW), '');
+  e.st.day.code = R.RE.codeDay; assert.match(e.codeNo('KRW-A', NOW), /코드 매수.*다 씀/); e.st.day.code = 0;
+  e.st.positions = [{ market: 'KRW-X', via: 'reentry' }, { market: 'KRW-Y', via: 'newlist' }];
+  assert.match(e.codeNo('KRW-A', NOW), /보유는 2개까지/);
+  e.st.positions = [{ market: 'KRW-X', via: 'meet' }, { market: 'KRW-Y', via: 'fast' }]; assert.equal(e.codeNo('KRW-A', NOW), '', '다른 길 보유는 안 셈');
+  const o = fakeEng({ cfg: { coinMode: 'only', favorites: ['BTC'] } });
+  assert.match(o.codeNo('KRW-A', NOW), /고른 코인만/); assert.equal(o.codeNo('KRW-BTC', NOW), '');
+  assert.equal(L.lstOn({ style: 'scalp', coinMode: 'only' }), false, '고른 코인만 → 신규 상장 안 삼');
+  assert.equal(TH.thinOn({ style: 'scalp', coinMode: 'only' }), false);
+});
+
+test('🔧 3 신규 상장: 코인당 하루 1번 · 손절은 그 봉 ATR 아래로 안 좁힘 · 기대 문턱 +0.1% · 스테이블 뺌 · 오래 안 봤으면 다시 기준', () => {
+  const st = {}; assert.equal(L.lstCount(st, 'KRW-N', NOW), 0); L.lstBump(st, 'KRW-N', NOW); assert.equal(L.lstCount(st, 'KRW-N', NOW), 1); assert.equal(L.lstCount(st, 'KRW-N', NOW + 86400e3), 0);
+  assert.equal(L.listingPlan({ stopPct: 1.0, targetPct: 1.8, atrPct: 0.9 }, 0.18).stopPct, 0.9, 'ATR 0.9% 아래로 안 좁힘');
+  assert.equal(L.listingPlan({ stopPct: 1.0, targetPct: 1.8, atrPct: 0.3 }, 0.18).stopPct, 0.7);
+  assert.ok(L.LST.maxDay === 1 && L.LST.evAdd > 0);
+  const s2 = { known: [], watch: {} }, mk = ms => ms.map(m => ({ market: m }));
+  L.listingStep(s2, mk(['KRW-A']), NOW);
+  assert.deepEqual(L.listingStep(s2, mk(['KRW-A', 'KRW-USDC', 'KRW-NEW']), NOW + 60e3), ['KRW-NEW'], '스테이블 뺌');
+  assert.deepEqual(L.listingStep(s2, mk(['KRW-A', 'KRW-USDC', 'KRW-NEW', 'KRW-Z1', 'KRW-Z2']), NOW + 2 * 86400e3), [], '24시간↑ 못 봄 → 한꺼번에 새 코인 안 됨');
+  assert.ok(s2.known.includes('KRW-Z1'));
+});
+
+test('🔧 3 신규 상장 길: 오늘 이미 산 코인은 다시 안 봄 (요청 0)', async () => {
+  mem.delete('listingSeen');
+  let n = 0; const api = { orderbook: async () => { n++; return []; }, candles: async () => { n++; return []; } };
+  const e = fakeEng({ api });
+  e.lstSeen([{ market: 'KRW-A' }], new Set(), NOW); e.lstSeen([{ market: 'KRW-A' }, { market: 'KRW-N' }], new Set(), NOW);
+  L.lstBump(e.st, 'KRW-N', NOW + 40 * 60e3);
+  assert.equal(await e.lstTick(NOW + 40 * 60e3), null); assert.equal(n, 0);
+});
+
+test('🔧 5 하위·신규 ×0.5: 꼬리표 없는 pick 도 거래대금·감시 목록으로 · 찔끔 바닥도 ×0.5', async () => {
+  const cfg = { style: 'scalp' };
+  assert.equal(TH.thinFloor(cfg), 3e8); assert.equal(TH.thinFloor({ style: 'scalp', wideScan: false }), 1e8);
+  assert.equal(R.v203Mult({ market: 'KRW-T', ticker: { value24hKRW: 2e8 } }, cfg).m, 0.5, '대기 작전 채움 (coinPick) 도');
+  assert.equal(R.v203Mult({ market: 'KRW-T', ticker: { value24hKRW: 5e9 } }, cfg), null);
+  assert.equal(R.v203Mult({ market: 'KRW-N', ticker: { value24hKRW: 5e9 } }, cfg, ['KRW-N']).m, 0.5);
+  const { sizePlan } = await import('../../app/js/risk.js');
+  const c = { ...S.DEFAULT_SETTINGS, style: 'scalp' }, base = { price: 100, plan: { stop_price: 99.3, target_price: 101.2, size_pct: 100 }, atrPct: 0.4, cfg: c, equity: 1e6, cash: 1e6, scalp: true };
+  const full = sizePlan({ ...base, guardMult: 1 }).krw, half = sizePlan({ ...base, guardMult: 0.25, floorMult: 0.5 }).krw, old = sizePlan({ ...base, guardMult: 0.25 }).krw;
+  assert.ok(old >= full * 0.5 - 1, '예전: 바닥이 ×0.5 를 지움'); assert.ok(half < old, `바닥 ×0.5 → 실제로 작아짐 (${half} < ${old})`);
+  const eng = read('app/js/engine.js');
+  assert.match(eng, /if \(v3\?\.m > 0 && v3\.m < 1\) szIn\.floorMult = \(szIn\.floorMult \?\? 1\) \* v3\.m/);
+});
+
+test('🔧 6·12 대기 작전 갱신: 처음 값보다 위로 안 쫓음 · 연장 시간은 처음 작전 시간 그대로', async () => {
+  const su = { price: 100, stopPx: 99, stopPct: 1.0 };
+  const w = { kind: 'dip', entry: 98, dropPct: 0.4, scalp: true, setAt: NOW - 15 * 60e3, expiresAt: NOW };
+  const nx = W.refreshEntry(w, su, [], NOW);
+  assert.equal(W.noChase(w, nx), false, '99.6 > 98 → 쫓음');
+  assert.equal(W.noChase(w, { entry: 97.5 }), true);
+  W.applyRefresh(w, { entry: 97.5, dropPct: 0.5 }, NOW); assert.equal(w.expiresAt, NOW + 15 * 60e3); assert.equal(w.rf0.entry, 98);
+  W.applyRefresh(w, { entry: 97.4, dropPct: 0.5 }, NOW + 15 * 60e3); assert.equal(w.expiresAt, NOW + 30 * 60e3, '2번째도 15분 (예전 30분)');
+  assert.equal(W.noChase(w, { entry: 97.9 }), true, '처음 값(98) 기준'); assert.equal(W.noChase(w, { entry: 98.1 }), false);
+  // 엔진: 값이 올라 새 기다릴 값이 처음보다 높으면 접음
+  S.save(U.SU.key, statsFor(5, ['pb', 'rb', 'sx']));
+  const b = bars(pbSpec()), last = b.at(-1).close, e = fakeEng({ api: candApi(b, []) });
+  const w2 = { name: 'A', market: 'KRW-A', kind: 'dip', entry: last * 0.95, dropPct: 0.4, scalp: true, setAt: NOW - 900e3, expiresAt: NOW - 1 };
+  assert.equal((await e.waitRefresh([w2], NOW)).size, 0); assert.ok(e.logs.some(t => /위로 쫓지 않음/.test(t)), e.logs.join('|'));
+  const w3 = { ...w2, entry: last };
+  assert.equal((await e.waitRefresh([w3], NOW)).size, 1, '지금 구조 값이 처음보다 낮으면 갱신');
+  assert.ok(w3.entry < last);
+});
+
+test('🔧 7 1분봉 성적: 20일치↑ 코인만 · 회의 길은 늦게 사는 만큼 깎음 · 5분봉보다 +0.05%↑일 때만 바꿈', () => {
+  S.save(TF.TF.key, ({ coins: { 'KRW-A': { n1: 500, u1: {} }, 'KRW-B': { n1: 30000, u1: {} } }, leak: { at: 1 } }));
+  const s = TF.tfState(); assert.deepEqual(Object.keys(s.coins), ['KRW-B']); assert.ok(s.leak, '엿보기 걸림 표시 유지');
+  S.save(TF.TF.key, { coins: {} });
+  assert.equal(TF.tfBest({ id: 'pb', ev: 0.2 }, [{ id: 'pb@1m', ev: 0.24 }]).id, 'pb', '+0.04% 는 안 바꿈');
+  assert.equal(TF.tfBest({ id: 'pb', ev: 0.2 }, [{ id: 'pb@1m', ev: 0.26 }]).id, 'pb@1m');
+  const l = TF.lag1({ id: 'pb@1m', ev: 0.4, atrPct: 0.3 }); assert.equal(l.ev, 0.25); assert.equal(l.lag, 0.15);
+  assert.equal(TF.lag1({ id: 'pb@1m', ev: 0.4 }).ev, 0.35, '최소 0.05%');
+  assert.match(read('app/js/setupstf.js'), /suLook\(\{ \.\.\.S, u: 1 \}/, '🔭 1분봉 엿보기 검사');
+});
+
+test('🔧 9·10 연결: 하위 코인 호가를 낮은 바닥까지 받음 · checkWaits 는 기다린 뒤 목록을 다시 읽음', () => {
+  const mk = read('app/js/market.js'), eng = read('app/js/engine.js');
+  assert.match(mk, /thinLow\(thinFloor\(cfg\)\)/);
+  assert.match(eng, /if \(gone\.length && !this\.block\(ph\)\)/);
+  assert.match(eng, /ws = this\.st\.waits \|\| \[\]; gone = gone\.filter\(w => ws\.includes\(w\)\)/);
+  assert.equal(TH.thinPick([{ market: 'KRW-T', acc_trade_price_24h: 7e7 }], { floor: 1e8, spreads: { 'KRW-T': 0.1 }, depth: { 'KRW-T': 1e9 }, order: 1e5 }).length, 1, '문턱 1억이어도 작동');
 });
