@@ -89,6 +89,7 @@ export const methods = {
     const x = this.wideDone('upbit', await xp, now);
     if (x) { Object.assign(upPx, x.px); Object.assign(btPx, x.bt); }
     up.push(now, upPx, btPx);
+    this.imUpPush?.(now, j); // 🎯 v198 즉시 회의: 업비트 1분 등락 · 거래대금 (받은 것만 · 요청 0)
     return want.length + (x ? extra.length : 0);
   },
   // 📡 넓힌 감시 목록: 예전 목록(full, 상한 cap0 그대로) + 조사에서 호가 좁은 코인. 꺼짐·쉼·조사 없음/낡음·실패 뒤 30분이면 예전 그대로
@@ -233,6 +234,7 @@ export const methods = {
     const krw = Object.fromEntries((bts || []).map(t => [t.market, +t.trade_price]));
     const x = this.wideDone('binance', await xp, now);
     if (x) { Object.assign(usd, x.px); Object.assign(krw, x.bt); }
+    this.imBnPush?.(now, usd); // 🎯 v198 즉시 회의: 바이낸스 달러 가격 그대로 (BTC·ETH 먼저 움직임도 봄)
     const conv = toKRW(usd, krw['KRW-BTC']);
     if (!conv) return 0;
     bn.push(now, conv, krw);

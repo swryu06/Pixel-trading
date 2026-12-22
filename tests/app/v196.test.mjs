@@ -330,15 +330,15 @@ test('🧪 A2·A3: 기준 값 만드는 도구·파일 · Freqtrade 식 생각�
   const sx = read('app/js/setupsx.js'); assert.ok(!/GPL|Copyright|IStrategy|populate_(entry|buy)_trend|dataframe/i.test(sx), '베낀 코드·글 없음'); assert.match(sx, /우리 말·우리 코드로 새로 씀/);
 });
 
-test('📦 G v196: SW pt-v197 + 새 파일 · ⚙ fakeDropStop·maxLossPct·confGate (🛡 묶음 · 화면 칸) · README', () => {
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v197';$/m);
+test('📦 G v196: SW pt-v198 + 새 파일 · ⚙ fakeDropStop·maxLossPct·confGate (🛡 묶음 · 화면 칸) · README', () => {
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v198';$/m);
   for (const f of ['js/setupsx.js', 'js/candlepat.js', 'js/confgate.js', 'js/v196.js', 'js/sucardx.js', 'vendor/candles.mjs', 'vendor/technicalindicators-LICENSE']) assert.ok(sw.includes(`'${f}'`), f);
   for (const f of fs.readdirSync(new URL('../../app/vendor/', import.meta.url))) assert.ok(sw.includes(`'vendor/${f}'`), f);
   assert.equal(S.DEFAULT_SETTINGS.fakeDropStop, 'on'); assert.equal(S.DEFAULT_SETTINGS.confGate, 'on');
   const html = read('app/index.html'); for (const n of ['fakeDropStop', 'confGate']) assert.match(html, new RegExp(`<select name="${n}"><option value="on">`)); assert.match(html, /<input name="maxLossPct" type="number"/);
   const sui = read('app/js/settingsui.js'); for (const n of ['fakeDropStop', 'maxLossPct', 'confGate']) assert.match(sui, new RegExp(`${n}: \\['safe',`));
   const main = read('app/js/main.js'); assert.match(main, /const NUMS = \['maxLossPct',/); assert.match(main, /for \(const k of \['fakeDropStop', 'confGate'\]\) if \(f\.elements\[k\]\) c\[k\] = /);
-  const rd = read('app/README.md'); assert.match(rd, /## 📐 v196 차트 단타 2/); assert.match(rd, /서비스 워커 `pt-v197`/); assert.match(rd, /### 🔧 v196 검사 뒤 손봄/);
+  const rd = read('app/README.md'); assert.match(rd, /## 📐 v196 차트 단타 2/); assert.match(rd, /서비스 워커 `pt-v198`/); assert.match(rd, /### 🔧 v196 검사 뒤 손봄/);
   assert.match(read('NOTICE'), /technicalindicators v3\.1\.0/);
   assert.equal(U.SU.ver, 196);
 });

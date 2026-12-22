@@ -287,14 +287,14 @@ test('⚡ 엔진 연결: 근무 중·⚙ 켬일 때만 · 구독 목록 = 보유
   } finally { globalThis.WebSocket = old; e.timer = null; try { e.rt?.stop(); } catch { /* */ } }
 });
 
-test('📦 v197: SW pt-v197 + realtime.js · ⚙ realtimeWs (켬 기본 · 화면 칸) · 🔌 칩 · 📋 현황판 줄 · 화면 다시 보면 깨움 · README', () => {
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v197';$/m); assert.match(sw, /'js\/realtime\.js'/);
+test('📦 v197: SW pt-v198 + realtime.js · ⚙ realtimeWs (켬 기본 · 화면 칸) · 🔌 칩 · 📋 현황판 줄 · 화면 다시 보면 깨움 · README', () => {
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v198';$/m); assert.match(sw, /'js\/realtime\.js'/);
   assert.equal(S.DEFAULT_SETTINGS.realtimeWs, 'on');
   assert.match(read('app/index.html'), /<select name="realtimeWs"><option value="on">/);
   const main = read('app/js/main.js'); assert.match(main, /c\.realtimeWs = f\.elements\.realtimeWs\.value === 'off' \? 'off' : 'on'/); assert.match(main, /engine\.rtWake\?\.\(\)/); assert.match(main, /leverCard\(engine\.cfg, Date\.now\(\)\) \+ rtBoardHtml\(\)/);
   assert.match(read('app/js/owner.js'), /rtChip\(engine\.rtInfo\?\.\(\), engine\.cfg, now\)/);
   assert.match(read('app/js/settingsui.js'), /realtimeWs: \['rules', '⚡ 실시간 시세'/);
-  const md = read('app/README.md'); assert.match(md, /## ⚡ v197 실시간 시세/); assert.match(md, /서비스 워커 `pt-v197`/);
+  const md = read('app/README.md'); assert.match(md, /## ⚡ v197 실시간 시세/); assert.match(md, /서비스 워커 `pt-v198`/);
 });
 
 // ── 🔧 v197 검사 뒤 손봄 ─────────────────────────────────────────

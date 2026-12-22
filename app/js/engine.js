@@ -77,6 +77,7 @@ import { methods as bigMethods, BIG_NOTE, bigSize } from './biglane.js';
 import { methods as zoMethods } from './zenoff.js'; // 🧑‍⚖️ v191 도현 빼기
 import { methods as suMethods, SU_KO, capOf, stopCapOf, rdBlocked } from './setups.js'; // 📐 v195 차트 단타 자리 (1년 성적 · 자리 코인)
 import { methods as v196Methods } from './v196.js'; // 🧨🛑🎚 v196 매수 직전 점검 (진짜 하락 · 손절 너무 멂 · 확신도 관문)
+import { methods as imMethods, imFront } from './instant.js'; // 🎯 v198 즉시 회의
 import { methods as bsMethods, bsSet } from './buystr.js'; // 💪🌵📐 v196 매수 강도 · 가뭄 자동 완화 · 자동 맞춤
 import { methods as yrMethods } from './yeartest.js'; // 📈 v189 1년 시험 (차트 받기 · 비슷한 장면 · 이중 시험 · 엿보기 검사) // 🐘 v186 큰 코인 4시간 길
 import { methods as dcaMethods, dcaInit } from './bigdca.js'; // 🐘 v187 큰 코인 나눠 사기
@@ -377,6 +378,7 @@ export class Engine {
     const now = Date.now();
     if (!this.rtSane(m, px, t.at || now)) return false;
     this.prices[m] = px; (this.pxAt ||= {})[m] = { src: 'ws', at: t.at || now };
+    this.imRtPush?.(m, px, now); // 🎯 v198 실시간 급변 (기록만 · 판단은 5초 점검)
     for (const p of this.st.positions) if (p.market === m && p.fd) p.fd.rt = now; // 🪤 실시간 5분봉 마감을 기다릴 수 있음 (risk.stopHit)
     if (this.cfg.fastStop === false || this.roTick()) return true; // 🔧 v183 🪟 보기만 창은 주문 안 함 · 이어받았으면 보유를 먼저 다시 읽음
     if (!this.st.positions.some(p => p.market === m && p.mode !== 'hand')) return true;
@@ -688,7 +690,9 @@ export class Engine {
     const every = this.everyMin() * (this.brakeLevel === 'steering' ? 2 : 1) * (calm ? CALM.every : 1);
     const due = Date.now() - this.st.lastCycle >= every * 60e3;
     const free = ph.phase === 'trade' && !this.busy && !this.st.pending && !this.st.kill && !(this.buyN > 0); // 💱 매수(매수호가 대기 20~60초 포함)가 도는 동안은 새 회의·대기 작전 안 함 (보유 수·하루 횟수를 같이 넘지 않게)
-    if (free && due) await this.cycle();
+    let imGo = null;
+    if (scalp) { try { imGo = await this.imTick?.(ph, free, Date.now()); } catch (e) { this.log(`🎯 즉시 회의 확인 실패: ${e.message}`); } } // 🎯 v198 즉시 회의 (신호가 보이면 정기 간격을 기다리지 않음 · AI 0원으로 찾음)
+    if (imGo) { /* 방금 즉시 회의를 열었음 */ } else if (free && due) await this.cycle();
     else if (free && this.st.waits?.length && Date.now() - (this.lastWaitCheck || 0) > (scalp ? 8e3 : 60e3)) { // ⚡ 스캘핑 작전은 몇 초마다
       this.lastWaitCheck = Date.now();
       await this.checkWaits().catch(e => this.ui.say('GUARD', `눌림 대기 확인 중 문제: ${e.message}`));
@@ -710,7 +714,7 @@ export class Engine {
     if (this.cfg.upbit !== false) {
       const now = Date.now();
       if (now - (this.lastNotice || 0) > UPBIT.noticeEverySec * 1e3) { this.lastNotice = now; await this.upbitNotices(now).catch(() => this.upbitEvents(now).catch(() => {})); } // 공지가 막히면 공식 마켓 목록으로
-      if (scalp && (free || this.st.positions.length) && now - (this.lastUp || 0) > UPBIT.everySec * 1e3) { this.lastUp = now; await this.upbitPoll(now, free).catch(() => {}); this.ubtTick?.(now); } // 🧾 업비트 체결 쏠림: 선행·회의 후보 체결 받기 시작만 (기다리지 않음 · 1분 3번)
+      if (scalp && (free || this.st.positions.length || this.imBusyPoll?.(ph)) && now - (this.lastUp || 0) > (this.imLeadMs?.(UPBIT.everySec * 1e3) ?? UPBIT.everySec * 1e3)) { this.lastUp = now; await this.upbitPoll(now, free).catch(() => {}); this.ubtTick?.(now); } // 🧾 업비트 체결 쏠림: 선행·회의 후보 체결 받기 시작만 (기다리지 않음 · 1분 3번)
       const ev = scalp && free && !this.busy && !this.st.pending ? this.upbitEarly(now) : null;
       if (ev && (ev.kind !== 'upbit' || await this.upbitGate(ev, now))) await this.earlyMeet(ev);
     } else if (scalp && free && !this.busy && !this.st.pending && !this.down && !this.block(ph)) { const nw = this.newsEarly(Date.now()) || this.themeEarly?.(Date.now()) || this.bigEarly?.(Date.now()); if (nw) await this.earlyMeet(nw); } // 📰 업비트를 꺼도 뉴스 신호 · 🧩 테마 · 🐘 큰 코인 회의는 그대로
@@ -719,7 +723,7 @@ export class Engine {
     // 🌏 바이낸스 선행 (⚡스캘핑, 15초마다). 공개 시세, AI 0원. 회의 전 같은 시완 문턱을 거침
     if (scalp && this.cfg.binance !== false) {
       const now = Date.now();
-      if ((free || this.st.positions.length) && now - (this.lastBn || 0) > BINANCE.everySec * 1e3) { this.lastBn = now; await this.binancePoll(now, free).catch(e => { if (!e.quiet && !/잠시 쉼/.test(e.message)) this.log(`🌏 바이낸스 시세 못 받음 (${e.waitMs ? waitWord(e.waitMs) + ' 쉬고' : '잠시 뒤'} 다시): ${e.message}`); }); }
+      if ((free || this.st.positions.length || this.imBusyPoll?.(ph)) && now - (this.lastBn || 0) > (this.imLeadMs?.(BINANCE.everySec * 1e3) ?? BINANCE.everySec * 1e3)) { this.lastBn = now; await this.binancePoll(now, free).catch(e => { if (!e.quiet && !/잠시 쉼/.test(e.message)) this.log(`🌏 바이낸스 시세 못 받음 (${e.waitMs ? waitWord(e.waitMs) + ' 쉬고' : '잠시 뒤'} 다시): ${e.message}`); }); }
       const ev = free && !this.busy && !this.st.pending ? this.binanceEarly(now) : null;
       if (ev && await this.upbitGate(ev, now)) await this.earlyMeet(ev);
     }
@@ -927,6 +931,7 @@ export class Engine {
       const ub = this.st.upBlock || {};
       snap.picks = snap.picks.filter(p => !(ub[p.market] > Date.now())); // 업비트 유의·종료 공지 코인은 회의에서 뺌
       bsSnap = snap; bsC = snap.picks.length > 0; // 🌵 v196 🔧 검사: 빼고 남은 후보
+      if (this.via === 'instant') snap.picks = imFront(snap.picks, this.focus); // 🎯 v198 즉시 회의: 신호 코인을 맨 앞으로
       this.v175Picks?.(snap); // 🌏 v175 김프 숫자 · (증명 + ⚙ 자동이면) 급등 벌점·바이낸스 먼저 가점
       if (this.cfg.upbit !== false) for (const p of snap.picks) { const u = this.upbitInfo(p.market); if (u) p.upbit = u; }
       if (this.cfg.upbit !== false) this.ubtPick?.(snap.picks); // 🧾 업비트 체결 쏠림: 받아 둔 값은 바로 · 없으면 받기 시작만 (도착하면 후보에 붙음 · 회의는 안 기다림)
@@ -2145,6 +2150,7 @@ Object.assign(Engine.prototype, v183Methods);
 Object.assign(Engine.prototype, zoMethods); // 🧑‍⚖️ v191 도현 빼기 (성안 타이밍 그림자 채점 · 📣 하루 한 번)
 Object.assign(Engine.prototype, suMethods); // 📐 v195
 Object.assign(Engine.prototype, v196Methods); // 🎚 v196
+Object.assign(Engine.prototype, imMethods); // 🎯 v198 즉시 회의
 Object.assign(Engine.prototype, bsMethods); // 💪 v196 매수 강도
 Object.assign(Engine.prototype, yrMethods); // 📈 v189 // 🚦📰 v183
 export { roundTripPct };

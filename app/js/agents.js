@@ -547,9 +547,9 @@ export const AI_PICKS = 5; // 🔟 v175 AI 직원(뉴스·차트·커뮤니티)�
 //  rows 가 없으면 🎲 시완 추천 먼저 · 나머지는 원래 순서로 cap 개 (simPick 이 맨 뒤에 붙인 추천이 잘리지 않게)
 // 📐 v195 suEv(p): 차트 단타(⚙ chartScalp)면 살 자리 기대 수익 (높은 순 먼저 · 자리 없음은 뒤) · 없으면 예전 순서
 export function aiPicksOf(picks, rows, minNeed, cap = AI_PICKS, suEv = null) {
-  const ri = p => (p?.sim?.ri ? 1 : 0), se = p => { const v = suEv ? suEv(p) : null; return Number.isFinite(v) ? v : -99; };
-  const keep = rows ? rows.filter(r => r.best >= minNeed).sort((a, b) => (suEv ? se(b.p) - se(a.p) : 0) || ri(b.p) - ri(a.p) || b.best - a.best).slice(0, cap).map(r => r.p)
-    : picks.map((p, i) => [p, i]).sort((a, b) => (suEv ? se(b[0]) - se(a[0]) : 0) || ri(b[0]) - ri(a[0]) || a[1] - b[1]).slice(0, cap).map(x => x[0]);
+  const ri = p => (p?.sim?.ri ? 1 : 0), se = p => { const v = suEv ? suEv(p) : null; return Number.isFinite(v) ? v : -99; }, fo = p => (p?.focus ? 1 : 0); // 🎯 v198 부른 코인(즉시 회의·박스 돌파 등)은 늘 AI 직원이 봄 (맨 앞)
+  const keep = rows ? rows.filter(r => r.best >= minNeed || fo(r.p)).sort((a, b) => fo(b.p) - fo(a.p) || (suEv ? se(b.p) - se(a.p) : 0) || ri(b.p) - ri(a.p) || b.best - a.best).slice(0, cap).map(r => r.p)
+    : picks.map((p, i) => [p, i]).sort((a, b) => fo(b[0]) - fo(a[0]) || (suEv ? se(b[0]) - se(a[0]) : 0) || ri(b[0]) - ri(a[0]) || a[1] - b[1]).slice(0, cap).map(x => x[0]);
   const s = new Set(keep);
   return picks.filter(p => s.has(p));
 }

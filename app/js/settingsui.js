@@ -150,6 +150,7 @@ export const FIELDS = {
   targetLock: ['rules', '목표가 닿으면 먼저 잠금', '손절선을 목표가 −0.3%로'],
   fastStop: ['rules', '손절선 빠른 감시', '보유 코인 1.5초마다'],
   livePrice: ['rules', '보유 코인 실시간 시세', '빗썸이 가격을 바로 밀어 줌'],
+  instantMeet: ['rules', '🎯 즉시 회의', '좋은 신호면 정기 간격 안 기다리고 바로 회의'],
   realtimeWs: ['rules', '⚡ 실시간 시세', '웹소켓 체결마다 손절·익절 점검 · 끊기면 조회'],
   scoreSize: ['rules', '점수별 크기', '⭐ 미만 점수면 절반'],
   dangerSize: ['rules', '바로 손절 패턴 절반 크기', '산 직후 손절되던 상황이면 절반'],
