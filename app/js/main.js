@@ -97,6 +97,7 @@ const DEBATE = new Set(['BULL', 'BEAR', 'ZEN']);
 let owner = null; // 👔 v170: setupOwner 가 채움 (render 가 매초 tick)
 let dash = null; // 📱 v174: setupDash 가 채움 (render 가 매초 tick)
 let floor = null; // 🎨 v194
+const floorCoin = c => { try { floor?.coin?.(c?.name); } catch { /* 🎨 v194 화면만: 이번 회의 코인 */ } };
 
 // ── 사운드 (8비트 삐뽀)
 let actx = null;
@@ -519,7 +520,7 @@ const ui = {
   recap: () => openRecap(),
   levels: l => office.setLevels(l),
   sellMeet: on => office.sellMeeting(on),
-  consensus: c => office.consensus?.(c), // 🤝 v180 합의실: 분석 직원 6명 숫자 표지판 + 합의 카드 (회의실) // 📡 매도 회의: 지훈이 리스크팀 원탁으로 (태오·서진·민호와)
+  consensus: c => office.consensus?.(c) ?? floorCoin(c), // 🤝 v180 합의실: 분석 직원 6명 숫자 표지판 + 합의 카드 (회의실) // 📡 매도 회의: 지훈이 리스크팀 원탁으로 (태오·서진·민호와)
 };
 const engine = new Engine(ui);
 owner = setupOwner({ engine, $, showTab: n => showTab(n), showCard: h => showCard(h), openRecap: () => openRecap() }); // 👔 v170

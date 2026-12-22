@@ -10,7 +10,7 @@ test('6단계: 말한 직원 → 단계 · 성안은 승우 앞이면 리스크 
   assert.equal(STEPS6.length, 6); assert.equal(BIG6[2], '다인 감사');
   assert.equal(stepOf('SIM'), 0); assert.equal(stepOf('시장 스캔'), 0);
   assert.equal(stepOf('BULL'), 1); assert.equal(stepOf('BEAR'), 1);
-  assert.equal(stepOf('INSP'), 2); assert.equal(stepOf('ZEN'), 2);
+  assert.equal(stepOf('INSP'), 2); assert.equal(stepOf('ZEN'), 1, '도현 = 토론 심판');
   assert.equal(stepOf('AGGR'), 3); assert.equal(stepOf('CONS'), 3);
   assert.equal(stepOf('ACE'), 4);
   assert.equal(stepOf('BLITZ', 3), 3); assert.equal(stepOf('BLITZ', 4), 5);
@@ -70,4 +70,18 @@ test('서비스 워커 pt-v194 · 모든 js · vendor 파일이 목록에', () =
   assert.match(sw, /const V = 'pt-v194'/);
   for (const f of readdirSync(new URL('../../app/js/', import.meta.url))) if (f.endsWith('.js')) assert.ok(sw.includes(`'js/${f}'`), f);
   for (const f of readdirSync(new URL('../../app/vendor/', import.meta.url))) assert.ok(sw.includes(`vendor/${f}`), f);
+});
+
+test('걷다가 목표가 바뀌면 가까운 길목부터 (되돌아가지 않음)', async () => {
+  const { cutPath } = await import('../../app/js/office3d.js');
+  const p = [{ x: 0, z: 0 }, { x: 5, z: 0 }, { x: 5, z: 5 }, { x: 9, z: 9 }];
+  assert.deepEqual(cutPath(p, { x: 5.1, z: 4.8 }), p.slice(2));
+  assert.deepEqual(cutPath([{ x: 1, z: 1 }], { x: 0, z: 0 }), [{ x: 1, z: 1 }]);
+  assert.deepEqual(cutPath(p, { x: 0, z: 0 }).at(-1), { x: 9, z: 9 });
+});
+
+test('결재 대기 중에는 6단계가 승우 결재에 머묾 · 도현 말은 토론 단계', () => {
+  const f = read('app/js/floor.js');
+  assert.match(f, /pend \? \{ step: 4,/);
+  assert.match(read('app/js/main.js'), /consensus: c => office\.consensus\?\.\(c\) \?\? floorCoin\(c\)/);
 });

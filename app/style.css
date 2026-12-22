@@ -737,3 +737,16 @@ body[data-tab=office] .barmsg{display:none}
 .officebox .ohead{font-size:9px;padding:4px 8px;border-radius:9px}
 .officebox .elapsed{font-size:10px;padding:4px 8px;border-radius:9px}
 .o3d #overlay .bubble{font-size:8.5px;max-width:44%}
+/* 🎨 v194 검사 뒤 손봄: 3D 머리 표가 좁은 폰에서 글자 겹침 · 판정 칸 숫자 잘림 · 긴 화면 아래 바탕 */
+html{background:var(--bg)}
+.ohead em,.ohead .dot{flex:none}
+.ohead #oh-stage{min-width:0;white-space:nowrap}
+@media (max-width:400px){
+  .verdict{grid-template-columns:60px repeat(3,minmax(0,1fr));gap:6px;padding:8px}
+  .side{font-size:17px}
+  .vbox{padding:6px}
+  .vbox b{font-size:11px;letter-spacing:-.4px}
+  .vbox b.long{font-size:9.5px}
+}
+.ver.live{background:#fbe3e1;color:#b8322e;margin-left:4px}
+.ibtn.warn::after{content:'';position:absolute;top:8px;right:9px;width:7px;height:7px;border-radius:50%;background:#e0a100;border:1.5px solid #fff}

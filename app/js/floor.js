@@ -8,8 +8,8 @@ const ANALYST = new Set(['SIM', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'TAPE']
 // 말한 직원 → 단계 (성안은 승우 결재 전이면 리스크 단계의 계획 · 뒤면 실행)
 export function stepOf(who, cur = 0) {
   if (!who || ANALYST.has(who) || who === '시장 스캔') return 0;
-  if (who === 'BULL' || who === 'BEAR') return 1;
-  if (who === 'INSP' || who === 'ZEN') return 2;
+  if (who === 'BULL' || who === 'BEAR' || who === 'ZEN') return 1; // 도현 = 토론 심판 (토론 단계)
+  if (who === 'INSP') return 2;
   if (who === 'AGGR' || who === 'NEUT' || who === 'CONS' || who === 'GUARD') return 3;
   if (who === 'ACE') return 4;
   if (who === 'BLITZ') return cur >= 4 ? 5 : 3;
@@ -106,7 +106,8 @@ export function setupFloor({ engine, office, $, logs, getLast, openConsole, onBe
     const r = tk && Number.isFinite(+tk.signed_change_rate) ? +tk.signed_change_rate * 100 : null, ch = $('#pc-chg');
     ch.textContent = r == null ? '—' : `${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r).toFixed(2)}%`;
     ch.className = 'pchip ' + (r > 0 ? 'up' : r < 0 ? 'dn' : '');
-    const day = unit === 'day' && bars.length ? bars[bars.length - 1] : null;
+    const n24 = unit === 'day' ? 1 : Math.round(1440 / unit), b24 = bars.slice(-n24); // 시세에 고가·저가가 없으면 받은 봉 24시간치로
+    const day = b24.length ? { h: Math.max(...b24.map(b => b.h)), l: Math.min(...b24.map(b => b.l)) } : null;
     $('#pc-hi').textContent = shortPx(tk?.high_price ?? day?.h); $('#pc-lo').textContent = shortPx(tk?.low_price ?? day?.l);
   }
   async function fetchNow(force = false) {
@@ -128,33 +129,38 @@ export function setupFloor({ engine, office, $, logs, getLast, openConsole, onBe
   // 진행 상태 · 6단계 · 발언
   function stage(who, step) {
     const now = Date.now();
-    if (step < 0) { m.step = -1; m.at = 0; return paint(); }
-    if (m.step < 0 || (step === 0 && who === '시장 스캔')) { m.step = 0; m.at = now; m.stepAt = now; m.seen = 1; }
+    if (step < 0) { if (m.step >= 0) { m.lastSeen = m.seen; m.lastAt = m.at; } m.step = -1; m.at = 0; return paint(); }
+    if (m.step < 0 || (step === 0 && who === '시장 스캔')) { m.step = 0; m.at = now; m.stepAt = now; m.seen = 1; m.coin = ''; }
     advance(m, who, now); paint();
   }
-  function bought() { if (m.step >= 0) { m.step = 5; m.stepAt = Date.now(); m.seen |= 1 << 5; paint(); } }
+  // 매수 체결: 회의 중이면 '성안 실행' 단계 · 회의 뒤(결재 승인)면 90초 동안 '성안 실행' 으로 보여 줌
+  function bought() { const now = Date.now(); if (m.step >= 0) { m.step = 5; m.stepAt = now; m.seen |= 1 << 5; } else m.boughtAt = now; paint(); }
   function paint() {
     const e = engine, now = Date.now(), cfg = e?.cfg || {}, st = e?.st || {}, last = getLast();
     const run = m.step >= 0, pend = st.pending && !st.pending.dip && !st.pending.confirm;
+    // 결재 대기: 회의는 끝났지만 6단계 중 '승우 결재' 에 머묾 (지난 회의에서 지나온 단계는 완료로)
+    const pAt = st.pending?.createdAt || now, fresh = m.lastAt && pAt - m.lastAt < 15 * 60e3 && pAt >= m.lastAt; // 방금 끝난 회의가 올린 결재인지 (대기 작전 도착 결재는 회의 없이)
+    const exe = !run && !pend && m.boughtAt && now - m.boughtAt < 90e3, fresh2 = exe && m.lastAt && m.boughtAt - m.lastAt < 30 * 60e3;
+    const v = run ? m : exe ? { step: 5, seen: (fresh2 ? (m.lastSeen || 1) & 0b11111 : 0) | 0b110000, stepAt: m.boughtAt, at: fresh2 ? m.lastAt : m.boughtAt } : pend ? { step: 4, seen: (fresh ? (m.lastSeen || 1) & 0b1111 : 0) | 0b10000, stepAt: pAt, at: fresh ? m.lastAt : pAt } : null;
     const nBusy = Object.entries(office.people).filter(([k, p]) => ANALYST.has(k) && p.busy).length;
     const stName = $('#stage-name')?.textContent || '';
-    const big = run ? BIG6[m.step] : pend ? '결재 대기' : /다시 보기/.test(stName) ? '다시 보기' : '대기 중';
-    const sub = run && m.step === 0 && nBusy ? `애널리스트 ${nBusy}명 동시 분석 중` : run ? stName : /다시 보기/.test(stName) ? stName : pend ? `${st.pending.name || ''} 매수 결재를 기다려요` : ($('#bar-msg')?.textContent || '');
-    const el = run ? mmss(now - m.at) : '';
+    const big = run ? BIG6[m.step] : exe ? BIG6[5] : pend ? '승우 결재' : /다시 보기/.test(stName) ? '다시 보기' : '대기 중';
+    const sub = run && m.step === 0 && nBusy ? `애널리스트 ${nBusy}명 동시 분석 중` : run ? stName : exe ? '매수 주문을 넣었어요' : pend ? `${st.pending.name || ''} 매수 · 대표님 결재를 기다려요` : /다시 보기/.test(stName) ? stName : ($('#bar-msg')?.textContent || '');
+    const el = v ? mmss(now - v.at) : '';
     const set = (id, v) => { const x = $(id); if (x && x.textContent !== v) x.textContent = v; };
-    set('#oh-stage', run ? (m.step === 0 && nBusy ? `애널리스트 ${nBusy}명 동시 분석 중` : `${BIG6[m.step]} · ${stName}`) : big);
-    set('#oh-el', run ? `경과 ${el}` : e?.timer ? '근무 중' : '대기');
-    set('#st-coin', run || pend ? (pend ? st.pending.name : last && now - last.at < 120e3 && last.name ? last.name : '전체 코인') : last?.name || '전체 코인');
+    set('#oh-stage', run ? (m.step === 0 && nBusy ? `애널리스트 ${nBusy}명 동시 분석 중` : `${BIG6[m.step]} · ${stName}`) : exe ? '성안 실행 · 매수 주문' : pend ? `승우 결재 대기 · ${st.pending.name || ''}` : big);
+    set('#oh-el', v ? `경과 ${el}` : e?.timer ? '근무 중' : '대기');
+    set('#st-coin', pend && !run ? st.pending.name || '—' : run ? m.coin || (last && last.at >= m.at && last.name) || '전체 코인' : last?.name || '전체 코인');
     const scalp = cfg.style !== 'swing', every = (() => { try { return e.everyMin(); } catch { return cfg.analysisEveryMin || 15; } })();
     set('#st-mode', `${scalp ? '스캘핑' : '스윙'} · ${every}분 주기${st.auto?.on ? ' · ⚡ 오토' : ''}`);
-    set('#st-big', big); set('#st-sub', sub || '—'); set('#st-el', run ? el : '0:00');
-    const done = run ? doneCount(m) : 0; set('#st-done', `${done}/6`);
+    set('#st-big', big); set('#st-sub', sub || '—'); set('#st-el', v ? el : '0:00');
+    const done = v ? doneCount(v) : 0; set('#st-done', `${done}/6`);
     const pr = $('#st-prog'); if (pr) pr.style.width = `${Math.max(4, Math.round(done / 6 * 100))}%`;
-    $('#stcard')?.classList.toggle('run', run);
+    $('#stcard')?.classList.toggle('run', !!v);
     const sh = STEPS6.map(([a, b], i) => {
-      const cls = !run ? 'off' : i === m.step ? 'on' : (m.seen >> i) & 1 ? 'done' : 'off';
-      const small = cls === 'on' ? `${b.split('·')[0]} ${mmss(now - m.stepAt)}` : b;
-      return `${i ? `<div class="line${run && (m.seen >> i) & 1 && (m.seen >> (i - 1)) & 1 ? ' done' : ''}"></div>` : ''}<div class="step ${cls}"><span class="ring"></span><b>${a}</b><small>${esc(small)}</small></div>`;
+      const cls = !v ? 'off' : i === v.step ? 'on' : (v.seen >> i) & 1 ? 'done' : 'off';
+      const small = cls === 'on' ? `${b.split('·')[0]} ${mmss(now - v.stepAt)}` : b;
+      return `${i ? `<div class="line${v && (v.seen >> i) & 1 && (v.seen >> (i - 1)) & 1 ? ' done' : ''}"></div>` : ''}<div class="step ${cls}"><span class="ring"></span><b>${a}</b><small>${esc(small)}</small></div>`;
     }).join('');
     const sb = $('#steps'); if (sb && sb.innerHTML !== sh) sb.innerHTML = sh;
     // 실시간 발언 (콘솔 마지막 줄)
@@ -173,8 +179,14 @@ export function setupFloor({ engine, office, $, logs, getLast, openConsole, onBe
     if (document.hidden || office.paused) return;
     n++; paint();
     const bell = document.getElementById('bell'); $('#bell-dot')?.classList.toggle('hide', !bell || bell.classList.contains('hide'));
+    // ☰ 안에 숨은 경고 칩(다른 창이 매매 중 · 정리 시간 · 경제 일정)이 켜져 있으면 ☰ 에 점 · 실전이면 버전 알약 옆에 '실전'
+    const shown = id => { const x = $(id); return !!x && !x.hidden && !x.classList.contains('hide'); };
+    $('#b-menu')?.classList.toggle('warn', shown('#rochip') || shown('#hourchip') || shown('#macrochip'));
+    const md = $('#mode'), live = !!md?.classList.contains('live'), lv = $('#ver-live');
+    if (lv) { lv.classList.toggle('hide', !live); const t = (md?.textContent || '').replace(/^\S+\s*/, ''); if (live && lv.textContent !== t) lv.textContent = t; }
     if (on() && n % 5 === 1) fetchNow(false);
   }, 1000);
   renderCoins(); paintPrice(); paint(); fetchNow(true);
-  return { stage, bought, paint, render: () => { renderCoins(); paint(); }, sel: () => sel, state: () => ({ ...m }), stop: () => clearInterval(timer) };
+  const coin = name => { if (m.step >= 0 && name) { m.coin = String(name); paint(); } }; // 🤝 합의 카드가 알려 준 이번 회의 코인
+  return { stage, bought, coin, paint, render: () => { renderCoins(); paint(); }, sel: () => sel, state: () => ({ ...m }), stop: () => clearInterval(timer) };
 }

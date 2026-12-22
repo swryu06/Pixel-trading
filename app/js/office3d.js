@@ -475,6 +475,14 @@ export function route3(k, from, fromKey, to) {
   return [...pts, { x: to.x, z: to.z }];
 }
 
+// 걷는 중에 목표가 바뀌면 (회의 가다 돌아옴) 새 길에서 지금 위치에 가장 가까운 점부터 (처음 길목까지 되돌아가지 않게)
+export function cutPath(path, pos) {
+  if (path.length < 2) return path;
+  let bi = 0, bd = Infinity;
+  for (let i = 0; i < path.length - 1; i++) { const d = Math.hypot(path[i].x - pos.x, path[i].z - pos.z); if (d < bd) { bd = d; bi = i; } }
+  return path.slice(bi);
+}
+
 // ── 가구 (시안)
 function chair3(color = C.chair) {
   const g = new T.Group(); // 앉는 사람은 -z 를 봄 (등받이 +z)
@@ -774,7 +782,7 @@ function makeRenderer(office, host, wrap, renderer) {
       const c = chars[k] || (chars[k] = mkChar(k));
       // 🚶 v194 걷기는 3D 쪽에서: 상태(자리·회의·매도 회의)가 바뀌면 그 자리까지 길을 따라 걸어감
       const sp = spotOf(k, p);
-      if (sp.key !== c.goal || (!c.path.length && Math.hypot(sp.x - c.pos.x, sp.z - c.pos.z) > 0.05)) { c.path = route3(k, c.pos, c.goal, sp); c.goal = sp.key; }
+      if (sp.key !== c.goal || (!c.path.length && Math.hypot(sp.x - c.pos.x, sp.z - c.pos.z) > 0.05)) { const mid = c.path.length > 0; c.path = route3(k, c.pos, c.goal, sp); c.goal = sp.key; if (mid) c.path = cutPath(c.path, c.pos); }
       let want = sp.yaw, walking = false;
       if (c.path.length) {
         moving = true;
