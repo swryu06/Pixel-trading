@@ -103,6 +103,7 @@ export const methods = {
   async sellMeeting(pos, sig, px, pre = {}) {
     this.sellBusy ||= new Set();
     if (this.sellBusy.has(pos.id) || this.closing?.has(pos.id)) return null;
+    if (sig === 'target' && !pos.ran && pos.cs && this.csAtTarget) return this.csAtTarget(pos, px); // ⚡ v205 차트 신호 보유: 계획대로 따라가며 팖 (손절선 올리기만)
     if (sig === 'target' && !pos.ran && this.rideOn(pos)) return this.rideAtTarget(pos, px); // 🏃 회의 없이 코드가 더 들고 감
     const kind = kindOf(sig), choices = CHOICES[kind], hard = kind !== 'soft';
     pos.met ||= {};

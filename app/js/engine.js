@@ -79,6 +79,7 @@ import { methods as suMethods, SU_KO, capOf, stopCapOf, rdBlocked } from './setu
 import { methods as v196Methods } from './v196.js'; // 🧨🛑🎚 v196 매수 직전 점검 (진짜 하락 · 손절 너무 멂 · 확신도 관문)
 import { methods as imMethods, imFront } from './instant.js'; // 🎯 v198 즉시 회의
 import { methods as bsMethods, bsSet } from './buystr.js'; // 💪🌵📐 v196 매수 강도 · 가뭄 자동 완화 · 자동 맞춤
+import { methods as csMethods } from './chartsig.js'; // ⚡ v205 차트 신호 → 매매
 import { methods as yrMethods } from './yeartest.js'; // 📈 v189 1년 시험 (차트 받기 · 비슷한 장면 · 이중 시험 · 엿보기 검사) // 🐘 v186 큰 코인 4시간 길
 import { methods as dcaMethods, dcaInit } from './bigdca.js'; // 🐘 v187 큰 코인 나눠 사기
 import { methods as v183Methods } from './v183.js'; // 🚦📰 v183 토론 전 살 수 있나 확인 · 기찬 뉴스 재사용 숫자
@@ -729,6 +730,7 @@ export class Engine {
     }
     // ⚡ 빠른 돌파 그림자 (⚡스캘핑 · ⚙ fastLane): 이미 받은 시세로 감지(요청 0) · 후보 하나만 15초에 호가·체결 1번씩 · 기록이 비용을 넘으면 작게 바로 삼
     if (scalp && this.cfg.fastLane !== false) await this.fastTick().catch(() => {});
+    if (scalp && !this.csBusy) { try { this.csTick?.()?.catch?.(() => {}); } catch { /* ⚡ v205 차트 신호 (기다리지 않음 · 새 1분봉이 닫혔을 때만 · ⚙ chartSig) */ } }
     if (scalp) this.surgeBusy(); // 🎯 놓친 급등 진단: 회의 중·결재 대기·회의 간격·매수 막힘 동안 본 선행·돌파 후보를 작게 기록 (요청 0 · 매매 그대로)
     // 🔁 고득점 재회의: 점수가 압도적인데 결과가 애매했던 코인을 몇 분 뒤 새 자료로 한 번 더
     if (free) await this.dueReMeet();
@@ -2159,6 +2161,7 @@ Object.assign(Engine.prototype, zoMethods); // 🧑‍⚖️ v191 도현 빼기 
 Object.assign(Engine.prototype, suMethods); // 📐 v195
 Object.assign(Engine.prototype, v196Methods); // 🎚 v196
 Object.assign(Engine.prototype, imMethods); // 🎯 v198 즉시 회의
+Object.assign(Engine.prototype, csMethods); // ⚡ v205 차트 신호
 Object.assign(Engine.prototype, bsMethods); // 💪 v196 매수 강도
 Object.assign(Engine.prototype, yrMethods); // 📈 v189 // 🚦📰 v183
 export { roundTripPct };

@@ -74,6 +74,7 @@ import { evCard, evCalc, EV_MODES } from './evgate.js';
 import { wrongCard } from './wrongnote.js'; // 📕 v189 틀린 수정 오답노트
 import { yrCard } from './yeartest.js'; // 📈 v189 1년 시험
 import { suCard } from './setups.js'; // 📐 v195 차트 자리 성적
+import { csCard, csLog, csEvents } from './chartsig.js'; // ⚡ v205 차트 신호
 import { BS_LEVELS, bsKnobs, bsLine, tuneLine } from './buystr.js'; // 💪 v196 매수 강도
 import { suSubs, suSubBody, suSubData, suChartPts, drawSuChart } from './sucardx.js'; // 📐 v196 자리마다 작은 카드 (펼칠 때만)
 import { bigCard, BIG_MODES } from './biglane.js'; // 🐘 v186 큰 코인 4시간 길 (카드 · ⚙)
@@ -1052,6 +1053,7 @@ function renderRecord0() {
   { const el = $('#wrongcard'); if (el) { try { el.innerHTML = wrongCard(Date.now(), undefined, esc); } catch (e) { el.innerHTML = `<p class="empty">틀린 수정 오답노트를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 📕 v189
   { const el = $('#sucard'); if (el) { try { el.innerHTML = suCard(engine.cfg, J.trades(), J.preds(), undefined, esc); } catch (e) { el.innerHTML = `<p class="empty">차트 자리 성적을 못 그렸어요: ${esc(e.message)}</p>`; } } } // 📐 v195
   { const el = $('#susubs'); if (el && !el.querySelector('details[open]')) { try { el.innerHTML = suSubs(undefined, esc); } catch { el.innerHTML = ''; } } if (el && !el.dataset.on) { el.dataset.on = '1'; el.addEventListener('toggle', ev => suSubOpen(ev.target), true); } } // 📐 v196 펼친 카드가 있으면 다시 안 그림
+  { const el = $('#cscard'); if (el) { try { el.innerHTML = csCard(engine.cfg, J.trades(), csLog(), undefined, esc); } catch (e) { el.innerHTML = `<p class="empty">차트 신호 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } } // ⚡ v205
   { const el = $('#yrcard'); if (el) { try { el.innerHTML = yrCard(engine.cfg, Date.now(), engine.yrCache?.idx ? engine.yrCache.usage() : null, undefined, esc); } catch (e) { el.innerHTML = `<p class="empty">1년 시험 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 📈 v189
   renderJobs(); renderChief(); // 📋 · 🧑‍💼
   renderNews(); // 📰
@@ -1172,7 +1174,7 @@ async function renderChart(fresh = false) {
   if (chBusy) { chAgain = true; return; }
   chBusy = true;
   const m = chSel.market, pos = engine.st.positions.find(p => p.market === m);
-  try { await chart.load(engine.api, m, chSel.unit, pos, { waits: (engine.st.waits || []).filter(w => w.market === m), trades: J.trades(), preds: J.preds().filter(p => p.market === m && (p.src === 'TEAM' || p.src === 'ZEN' || p.src === 'ACE')) }); } // 📍 v174 회의 ● 이유
+  try { await chart.load(engine.api, m, chSel.unit, pos, { waits: (engine.st.waits || []).filter(w => w.market === m), trades: J.trades(), preds: J.preds().filter(p => p.market === m && (p.src === 'TEAM' || p.src === 'ZEN' || p.src === 'ACE')), csEv: (() => { try { return csEvents(csLog(), m, chSel.unit); } catch { return []; } })() }); } // 📍 v174 회의 ● 이유
   catch (err) { $('#ch-info').textContent = `차트를 받지 못했습니다: ${err.message}`; }
   finally { chBusy = false; }
   if (chAgain) { chAgain = false; return renderChart(true); }

@@ -30,7 +30,7 @@ export const IM = Object.freeze({
   key: 'imStats',
 });
 export const IM_SRC = Object.freeze({ setup: '📐 시완', upbit: '📈 업비트', binance: '🌏 바이낸스', rt: '⚡ 실시간' });
-export const IM_WHO = Object.freeze({ setup: 'SIM', upbit: 'DIANA', binance: 'DIANA', rt: 'WATCH' });
+export const IM_WHO = Object.freeze({ setup: 'SIM', upbit: 'DIANA', binance: 'DIANA', rt: 'WATCH', chart: 'SIM' }); // ⚡ v205 chart: 차트 신호 (chartsig.js)
 export const IM_MODES = ['on', 'off'];
 export const imOn = cfg => !!cfg && cfg.instantMeet !== 'off';
 const fin = Number.isFinite;
@@ -194,6 +194,7 @@ export function imText(sig, name, floor = null) {
   const nm = name || sig.m.slice(4);
   if (sig.src === 'upbit') return `🎯 업비트 선행: ${nm} 1분 ${pc(sig.p1)} · 거래량 ${sig.vx}배${fin(sig.bt) ? ` (빗썸 ${pc(sig.bt)})` : ''} → 즉시 회의`;
   if (sig.src === 'binance') return `🎯 바이낸스 선행: ${nm} 1분 ${pc(sig.p1)} (빗썸 ${pc(sig.bt)})${sig.major ? ' · 큰 코인이 먼저 움직임' : ''} → 즉시 회의`;
+  if (sig.src === 'chart') return sig.text || `⚡ 차트 신호: ${nm} → 즉시 회의`; // ⚡ v205
   if (sig.src === 'rt') return `🎯 실시간 급변: ${nm} 1분 저점 대비 ${pc(sig.p1)} (${sig.held ? '보유' : '후보'}) → 즉시 회의`;
   if (sig.kind === 'su') return `🎯 시완 자리: ${nm} 📐 ${SU_KO[sig.id] || sig.id} 기대 ${pc(sig.ev)}${fin(floor) ? ` (문턱 +${floor}%)` : ''} → 즉시 회의`;
   return `🎯 시완 장면: ${nm} 비슷한 장면 ${sig.n}번 기대 ${pc(sig.ev)}${fin(floor) ? ` (문턱 +${floor}%)` : ''} → 즉시 회의`;
@@ -203,8 +204,8 @@ export function imBoardText(g, cfg = {}, info = {}) {
   if (!imOn(cfg)) return '🎯 즉시 회의: 꺼짐 (설정)';
   const src = k => `${IM_SRC[k]} ${g?.meet?.[k] || 0}`;
   const n = Object.values(g?.meet || {}).reduce((s, x) => s + x, 0), b = Object.values(g?.buy || {}).reduce((s, x) => s + x, 0);
-  const bs = Object.entries(g?.buy || {}).filter(([, x]) => x > 0).map(([k, x]) => `${IM_SRC[k] || k} ${x}`).join(' · ');
-  return `🎯 즉시 회의 (오늘): ${n}번 (${Object.keys(IM_SRC).map(src).join(' · ')}) → 그 뒤 매수 ${b}번${bs ? ` (${bs})` : ''} · 누적 ${g?.tot?.meet || 0}번 → 매수 ${g?.tot?.buy || 0}번${g?.q ? ' · 1개 줄 섬' : ''}${info.why ? ` · 지금 안 엶: ${info.why}` : ''}`;
+  const bs = Object.entries(g?.buy || {}).filter(([, x]) => x > 0).map(([k, x]) => `${IM_SRC[k] || (k === 'chart' ? '⚡ 차트' : k)} ${x}`).join(' · ');
+  return `🎯 즉시 회의 (오늘): ${n}번 (${Object.keys(IM_SRC).map(src).join(' · ')}${g?.meet?.chart ? ` · ⚡ 차트 ${g.meet.chart}` : ''}) → 그 뒤 매수 ${b}번${bs ? ` (${bs})` : ''} · 누적 ${g?.tot?.meet || 0}번 → 매수 ${g?.tot?.buy || 0}번${g?.q ? ' · 1개 줄 섬' : ''}${info.why ? ` · 지금 안 엶: ${info.why}` : ''}`;
 }
 
 // ── 엔진 메서드 ───────────────────────────────────────────────────────
@@ -259,6 +260,7 @@ export const methods = {
     try { if (this.imBn && this.cfg.binance !== false) out.push(...bnSigs(this.imBn, ok(this.bn), Object.keys(this.imBn.h.at(-1)?.px || {}), now)); } catch { /* 다음에 */ }
     try { out.push(...rtSigs(this.imRt || {}, this.imWatchMs(), held, now)); } catch { /* 다음에 */ }
     for (const c of this.imCand || []) if (now - c.at <= IM.candMs) out.push(c);
+    for (const c of this.csCand || []) if (now - c.at <= IM.candMs) out.push(c); // ⚡ v205 차트 신호 (코드 매수 조건이 아닌 것)
     return out.map(s => ({ ...s, px: fin(s.px) ? s.px : this.prices?.[s.m] ?? null }));
   },
   // 지킴을 통과한 첫 신호 (보유 코인은 ⚡ 실시간만 · 업비트 공지·🛡·재회의 등 코인 막힘은 건너뜀)
