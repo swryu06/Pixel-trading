@@ -462,7 +462,7 @@ export const methods = {
         const krw = Math.floor(sz.krw * riskK * sx);
         if (krw < 5000) return { no: `주문 금액 ${krw.toLocaleString()}원 < 빗썸 최소 5,000원` };
         if (this.st.positions.some(p => p.market === m) || this.st.pending?.market === m || this.fastIn || this.clIn) return { no: '그새 다른 길이 삼' };
-        const b2 = this.block(this.ph(), m); if (b2) return { no: b2 };
+        const b2 = this.csBlock(m); if (b2) return { no: b2 }; // 🔧 v200·v205 합침 검사: 자기 잠금(csIn·codeIn = m)은 빼고 봄 (예전엔 block 이 자기 잠금에 늘 막혀 코드 매수가 한 번도 안 됨)
         this.st.day.trades += 1; this.st.day.cs = (this.st.day.cs || 0) + 1;
         if (this.autoOn) this.st.auto.bought += 1;
         this.st.csBuys = [...(this.st.csBuys || []), { t: now, m }].filter(b => now - bT(b) < 3600e3); this.csRunBuy = true;
@@ -492,6 +492,12 @@ export const methods = {
       this.ui.say('GUARD', `⚡ 차트 신호 매수 실패: ${this.fail ? this.fail(err).message : err.message}`); return { no: '주문 실패' };
     }
     finally { this.csIn = null; if (this.codeIn === m) this.codeIn = null; }
+  },
+  // 🔧 v200·v205 합침 검사: 잠금 안에서 block 다시 보기 — 이 매수가 건 잠금(csIn · codeIn = 그 코인)만 잠깐 빼고 나머지 지킴은 그대로 (동기 · 기다림 없음 → 그 사이 다른 길이 끼지 못함)
+  csBlock(m) {
+    const a = this.csIn, c = this.codeIn;
+    if (a === m) this.csIn = null; if (c === m) this.codeIn = null;
+    try { return this.block(this.ph(), m) || ''; } finally { this.csIn = a; this.codeIn = c; }
   },
   // 다른 매수 길(회의 결재·선발대·나머지 채우기·나눠 사기)이 차트 신호 매수 주문이 끝나길 기다림 (최대 60초) → 끝났으면 true
   async csDone() { for (const t0 = Date.now(); this.csIn && Date.now() - t0 < 60e3;) await new Promise(r => setTimeout(r, 50)); return !this.csIn; },

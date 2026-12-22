@@ -382,3 +382,23 @@ test('🔀 v200·v205 합침: ⚡ 차트 신호 코드 매수는 codeIn 을 같�
   const src = read('app/js/chartsig.js');
   assert.match(src, /this\.dayUnreal \? this\.dayUnreal\(\) : this\.unrealized\(\)/); assert.match(src, /noteFill\(m, 'buy'/); assert.doesNotMatch(src, /J\.recordSlip/);
 });
+
+test('🔧 v200·v205 합침 검사: 잠금 안 block 은 자기 잠금(csIn·codeIn)만 빼고 봄 — 실제 엔진 block 으로도 코드 매수가 됨 · 다른 막힘은 그대로', async () => {
+  const s = BO(), now = C.barMs(s[80]) + 65e3;
+  // 실제 엔진 block 처럼 사는 중인 코인을 막는 block (예전엔 csAct 가 건 자기 잠금에 늘 막힘)
+  const lockBlock = function (ph, m) { return this.fastIn === m ? '⚡ 빠른 돌파로 사는 중인 코인' : this.codeIn === m ? '📢📦 코드 매수로 사는 중인 코인' : this.csIn === m ? '⚡ 차트 신호로 사는 중인 코인' : this.st.kill ? '새 매수 멈춤' : ''; };
+  mem.clear(); S.save(CS.key, stOf(5, 1));
+  { const x = eng({ block: lockBlock }); const r = await x.e.csAct(sig(s), rOf(s), now);
+    assert.equal(r.act, 'code', r.why); assert.equal(x.bought.length, 1); assert.equal(x.e.csIn, null); assert.equal(x.e.codeIn, null); }
+  // 실제 엔진: 자기 잠금만 빠짐 · 끝나면 그대로 돌려놓음 · 다른 막힘(빠른 돌파 같은 코인)은 그대로
+  const { Engine } = await import('../../app/js/engine.js');
+  const E = new Engine(new Proxy({}, { get: () => () => {} }));
+  E.csIn = 'KRW-BTC'; E.codeIn = 'KRW-BTC';
+  assert.equal(E.block({ phase: 'trade' }, 'KRW-BTC'), '📢📦 코드 매수로 사는 중인 코인');
+  E.ph = () => ({ phase: 'trade' });
+  assert.equal(E.csBlock('KRW-BTC'), ''); assert.equal(E.csIn, 'KRW-BTC'); assert.equal(E.codeIn, 'KRW-BTC');
+  E.fastIn = 'KRW-BTC'; assert.equal(E.csBlock('KRW-BTC'), '⚡ 빠른 돌파로 사는 중인 코인'); E.fastIn = null;
+  E.codeIn = 'KRW-ETH'; assert.equal(E.csBlock('KRW-BTC'), ''); assert.equal(E.codeIn, 'KRW-ETH', '남의 잠금은 안 건드림');
+  mem.clear(); S.save(CS.key, stOf(5, 1));
+  { const x = eng({ block: lockBlock }); x.e.st.kill = false; const r0 = x.e.csBlock.call({ ...x.e, st: { ...x.e.st, kill: true }, csIn: 'KRW-BTC', codeIn: 'KRW-BTC' }, 'KRW-BTC'); assert.equal(r0, '새 매수 멈춤'); }
+});
