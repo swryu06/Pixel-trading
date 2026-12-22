@@ -97,7 +97,7 @@ export const methods = {
       const needBase = fin(res?.needBase) ? res.needBase : null;
       const brake = +res?.bar?.add > 0 || (fin(res?.need) && needBase != null && res.need > needBase + 1e-9);
       let starOff = false; try { starOff = typeof this.starOn === 'function' && !this.starOn(); } catch { starOff = true; }
-      return C.comboX(this.cfg, { regime: res?.regime, total: sb?.total, needBase, baseG, probe: !!probe, held: !!held, risk: !!risk, brake, starOff, nToday: C.todayX(jTrades(), this.st.positions) });
+      return C.comboX(this.cfg, { regime: res?.regime, total: sb?.total, needBase, baseG, probe: !!probe, held: !!held, risk: !!risk || !!(res?.od && res.og === 0), brake, starOff, nToday: C.todayX(jTrades(), this.st.positions) }); // 🗣 v188 옛 관문 밖 후보(od · og 0)는 ×1.5 안 씀 (조합 증명 밖)
     } catch { return null; }
   },
 };

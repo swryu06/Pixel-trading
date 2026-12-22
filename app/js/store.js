@@ -665,6 +665,7 @@ export const DEFAULT_SETTINGS = {
   waitEntry: true,                // "좋은데 지금은 비싸다" → 더 낮은 진입가를 기다렸다가 재확인
   probeBand: 10,                  // 확신이 기준보다 이만큼 이내로 낮으면 1/4 금액 맛보기 매수 (0=끔)
   debateRounds: 1,
+  openDebate: true,              // 🗣 v188 토론 항상 열기: 분석 직원은 분석·합의만 → 점수 관문(기준·🛑·🎯·🏆·🌫·🎲·🤝)은 참고만 · 합의+점수 순위 앞 3개를 토론 → 도현 → 리스크 팀 → 다인 → 승우 (통과하면 멈춤 · 크기 ×1 · ♻ 20분 같은 코인 재사용) / false = 예전 점수 관문
   debateNumeric: true,            // 🗣 숫자 토론: 강혁·동헌이 서로 안 보고 한 번씩 · 숫자표·분석 직원 결과만 보고 숫자 근거 → 코드 검산(✅·❌·⚪) · 도현은 ✅만 (끄면 예전 토론)
   analysisEveryMin: 45,
   aiDailyBudgetKRW: 10000,
