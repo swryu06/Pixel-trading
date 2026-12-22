@@ -11,9 +11,9 @@
 //  관문: 자동 매수(오토·스캘핑 자동)에서 새로 사는 것(회의 매수·대기 작전·➕ 추가·🐘 첫 매수·맛보기)만 · 확신도 < 문턱이면 안 삼 (결과 'lowconf')
 //   매도·🐘 나눠 사기 2·3차·⚡ 빠른 돌파·🚩 선발대(회의 전 숫자가 없음)·🔍 구조 매수(증명된 길)는 안 봄 · 직접 결재(승인 버튼)는 확신도를 보여만 줌
 //   ⏳ 대기 작전은 작전을 세운 회의의 칸(cf0)에 도착 때 칸(승우 재확인)을 바꿔 끼워 봄 (칸이 모자라 그냥 통과하지 않게)
-//  문턱: 처음 60 · 채점된 줄(산 거래 + 관문에 막힌 '샀다면' 👻 · 지금 모드 dry/live 것만) 40개↑ · 20개 늘 때마다 50~80 (5 단위) 중
+//  문턱: 처음 = 💪 매수 강도 문턱 (신중 60 · 보통 50 · 공격 45) · 채점된 줄(산 거래 + 관문에 막힌 '샀다면' 👻 · 지금 모드 dry/live 것만) 40개↑ · 20개 늘 때마다 매수 강도 문턱 ±5 (5 단위) 중
 //   하루 평균(그날 남는 줄 평균 %를 날짜마다 같은 무게로) 이 가장 큰 값 · 남는 줄 30%↑ · 날짜 5일↑ 일 때만 ·
-//   지금 문턱보다 표준오차 1배 넘게 나을 때만 옮김 · 같으면 지금 문턱 → 낮은 쪽 · 50 밑으로 안 감
+//   지금 문턱보다 표준오차 1배 넘게 나을 때만 옮김 · 같으면 지금 문턱 → 낮은 쪽 · 45 밑으로 안 감 · 매수 강도를 바꾸면 처음부터 다시 셈
 import { load, save } from './store.js';
 
 const fin = Number.isFinite;
@@ -102,7 +102,7 @@ export function cgTune(rows = [], cur = CG.thr0, lo = CG.min, hi = CG.max) {
 export function cgMaybe(trades, ghosts, now = Date.now(), mode = null, base = CG.thr0, lo = CG.min, hi = CG.max) {
   if (mode === 'hand') return null;
   const st = cgState(), rows = cgRows(trades, ghosts, mode);
-  const n0 = rows.length < (st.n || 0) || (mode && st.mode && st.mode !== mode) ? 0 : (st.n || 0); // 🔧 v196 검사: 기록이 줄었거나 모드가 바뀌면 다시 셈
+  const n0 = rows.length < (st.n || 0) || (mode && st.mode && st.mode !== mode) || (fin(st.base) ? st.base : CG.thr0) !== base ? 0 : (st.n || 0); // 🔧 v196 검사: 기록이 줄었거나 모드가 바뀌면 다시 셈 · 💪 매수 강도(base)가 바뀌어도
   if (rows.length < CG.minRows || rows.length - n0 < CG.every) return null;
   const from = cgThr(n0 ? st : {}, base, lo, hi), t = cgTune(rows, from, lo, hi);
   save(CG.key, { ...st, thr: t.thr, n: rows.length, at: now, table: t.table, base, ...(mode ? { mode } : {}) });

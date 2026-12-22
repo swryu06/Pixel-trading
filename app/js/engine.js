@@ -73,7 +73,7 @@ import { methods as cnbMethods } from './cnbonus.js'; // 🤝 v182 합의 가점
 import { methods as cfMethods, cfBase, preCnb } from './chartfeat.js'; // 📊 v190 차트 특징
 import { methods as bigMethods, BIG_NOTE, bigSize } from './biglane.js';
 import { methods as zoMethods } from './zenoff.js'; // 🧑‍⚖️ v191 도현 빼기
-import { methods as suMethods, SU_KO, capOf, rdBlocked } from './setups.js'; // 📐 v195 차트 단타 자리 (1년 성적 · 자리 코인)
+import { methods as suMethods, SU_KO, capOf, stopCapOf, rdBlocked } from './setups.js'; // 📐 v195 차트 단타 자리 (1년 성적 · 자리 코인)
 import { methods as v196Methods } from './v196.js'; // 🧨🛑🎚 v196 매수 직전 점검 (진짜 하락 · 손절 너무 멂 · 확신도 관문)
 import { methods as bsMethods, bsSet } from './buystr.js'; // 💪🌵📐 v196 매수 강도 · 가뭄 자동 완화 · 자동 맞춤
 import { methods as yrMethods } from './yeartest.js'; // 📈 v189 1년 시험 (차트 받기 · 비슷한 장면 · 이중 시험 · 엿보기 검사) // 🐘 v186 큰 코인 4시간 길
@@ -790,6 +790,7 @@ export class Engine {
     if (!this.llm.ready) { this.ui.say('ACE', '설정에서 Claude 키를 넣어 주세요.'); return; }
     if (this.creditWait() && !manual) { this.st.lastCycle = Date.now(); this.save(); return; }
     this.busy = true; this.st.lastCycle = Date.now(); this.save();
+    let bsSnap = null, bsC = false; // 🌵 v196 가뭄: 보호 장치·업비트 공지·💸 현금 점검 뒤 남은 후보로 셈 (회의 끝에 한 번)
     this.ui.stage('시장 스캔', 0);
     try {
       this.ui.busy('SIM', true);
@@ -799,7 +800,6 @@ export class Engine {
       this.names = snap.names;
       try { this.yrSeen?.(snap.picks); } catch { /* 📈 v189 1년 비슷한 장면 계산할 후보 (기다리지 않음) */ }
       try { this.suSeen?.(snap.suList); } catch { /* 📐 v195 자리 보인 코인 → 1년 차트 받기 */ }
-      try { this.bsTick?.(snap, ph); } catch { /* 🌵 v196 가뭄 자동 완화 (후보 있는 회의가 3시간 이어졌는데 새 매수 없음 → 한 단계) */ }
       if (snap.su) { try { const xs = (snap.picks || []).filter(p => p.su?.id); this.ui.say('SIM', xs.length ? `📐 차트 자리 후보: ${xs.slice(0, 4).map(p => `${p.name} ${SU_KO[p.su.id]}${Number.isFinite(p.su.ev) ? ` 기대 ${p.su.ev > 0 ? '+' : ''}${p.su.ev}%` : ''}`).join(' · ')}` : '📐 지금은 뚜렷한 단타 자리가 없어요 (고른 코인·합의만 회의)'); } catch { /* 표시만 */ } } // 🔧 v195 검사: 3D 사무실 말풍선·콘솔
       if (this.via === 'big') for (const p of snap.picks || []) if ((this.focus || []).some(f => f?.big && f.market === p.market)) p.bigNote = BIG_NOTE; // 🐘 v186 회의 직원이 보는 한 줄 (4시간 보유로 판단)
       this.ui.busy('SIM', false);
@@ -819,6 +819,7 @@ export class Engine {
       }
       const ub = this.st.upBlock || {};
       snap.picks = snap.picks.filter(p => !(ub[p.market] > Date.now())); // 업비트 유의·종료 공지 코인은 회의에서 뺌
+      bsSnap = snap; bsC = snap.picks.length > 0; // 🌵 v196 🔧 검사: 빼고 남은 후보
       this.v175Picks?.(snap); // 🌏 v175 김프 숫자 · (증명 + ⚙ 자동이면) 급등 벌점·바이낸스 먼저 가점
       if (this.cfg.upbit !== false) for (const p of snap.picks) { const u = this.upbitInfo(p.market); if (u) p.upbit = u; }
       if (this.cfg.upbit !== false) this.ubtPick?.(snap.picks); // 🧾 업비트 체결 쏠림: 받아 둔 값은 바로 · 없으면 받기 시작만 (도착하면 후보에 붙음 · 회의는 안 기다림)
@@ -884,6 +885,7 @@ export class Engine {
       const cs = await this.cashCut(snap.picks);
       if (cs.cut.length) {
         snap.picks = snap.picks.filter(p => !cs.cut.includes(p));
+        bsC = false; // 🌵 v196 🔧 검사: 💸 현금이 모자라 새 코인을 못 사는 회의는 가뭄으로 안 셈
         const f = n => Math.floor(n).toLocaleString();
         this.ui.say('GUARD', snap.picks.length ? `💸 현금 ${f(cs.cash)}원이라 새 코인은 못 사요. 가진 코인 추가 매수 후보만 봅니다.` : `💸 현금 ${f(cs.cash)}원으로는 최소 매수 ${f(cs.need)}원을 못 채워 회의를 열지 않아요 (AI 0원). 팔아서 현금이 생기면 다시 엽니다.`);
         if (!snap.picks.length) { J.addOutcome('cash'); return; }
@@ -977,6 +979,7 @@ export class Engine {
       const who = this.stageWho && this.stageWho !== 'GUARD' ? this.stageWho : 'SIM'; // 오류는 문제가 난 단계의 직원 이름으로
       this.ui.say(who, `${nameOf(who)} 단계에서 문제가 생겨 이번 회의를 멈춥니다: ${this.fail(e).message}`);
     } finally {
+      if (bsSnap) { try { this.bsTick?.(bsSnap, ph, Date.now(), bsC); } catch { /* 🌵 v196 가뭄 자동 완화 (후보 있는 회의가 3시간 이어졌는데 새 매수 없음 → 한 단계) */ } }
       if (this.st.positions.some(p => p.scout)) { this.scoutId = null; this.keepScout(); } // 회의가 중간에 실패해도 선발대는 보통 포지션으로
       this.busy = false; this.ui.busy('SIM', false); this.ui.stage('', -1); this.save();
     }
@@ -1368,8 +1371,9 @@ export class Engine {
       pos = cur;
       const qty = pos.qty + f.qty, entry = (pos.entry * pos.qty + f.avg * f.qty) / qty;
       Object.assign(pos, { qty, entry, cost: pos.cost + f.cost, origCost: (pos.origCost || pos.cost) + f.cost, origQty: (pos.origQty || pos.qty) + f.qty, splitDone: true });
-      if (pos.fd) pos.fd.hard = splitHard(pos, capOf(this.cfg)); // 🔧 v196 검사: 평균 단가가 올랐으니 🪤 비상 손절선도 새 평균 × (1 − 손실 한도) 위로 (한도보다 더 잃지 않게)
+      if (pos.fd) pos.fd.hard = splitHard(pos, stopCapOf(this.cfg)); /* 🔧 v196 💪 손절 규칙은 고정 한도 (매수 강도·가뭄 완화 안 탐) */ // 🔧 v196 검사: 평균 단가가 올랐으니 🪤 비상 손절선도 새 평균 × (1 − 손실 한도) 위로 (한도보다 더 잃지 않게)
       this.save();
+      try { this.bsBuy?.(); } catch { /* 🌵 v196 🔧 검사: 나머지 매수도 삼 */ }
       this.ui.say('BLITZ', `✂ ${pos.name} ${SPLIT.afterMin}분 동안 버텨서 나머지 ${Math.round(f.cost).toLocaleString()}원을 더 샀습니다. 평균 ${Math.round(entry).toLocaleString()}원 · 손절선 ${Math.round(pos.stop).toLocaleString()}원 그대로.`);
       this.ui.fx('buy');
     } catch (e) { this.ui.say('GUARD', `✂ 나머지 매수 실패: ${this.fail(e).message}`); }
@@ -1768,6 +1772,7 @@ export class Engine {
       const meas = J.fillMeas({ planPx: pick.ticker.price, spM: pick.book?.spreadPct, ob: f.ob, avg: f.avg, stopPct: sz.stopPct }); // 📏 측정만
       this.st.positions.push({ id, ...(meas ? { meas } : {}), auto: true, scout: true, scalp: true, market: pick.market, name, qty: f.qty, entry: f.avg, cost: f.cost, stop, initStop: stop, target, openedAt: Date.now(), mode: this.cfg.mode, conf: null, probe: false, scoutBuy: true, via: this.via || 'meet', ...(this.viaW ? { w: 1 } : {}), thesis: `🚩 선발대: 회의 점수 ${total}(기준 ${need}) · 시장가 매수 ${t.buyPct}% · 체결 속도 ${t.paceX}배`, regime: null });
       this.scoutId = id; this.prices[pick.market] = px; this.save();
+      try { this.bsBuy?.(); } catch { /* 🌵 v196 🔧 검사: 🚩 선발대도 삼 */ }
       this.ui.say('BLITZ', `🚩 선발대! ${name} 점수 ${total}점(기준 ${need}) · 시장가 매수 ${t.buyPct}% · 체결 속도 ${t.paceX}배라 회의 전에 ${Math.round(f.cost).toLocaleString()}원(평소의 ${Math.round(sz.sizeK * 100)}%${why.length ? ', ' + why.join(', ') : ''})을 먼저 샀습니다. 손절 ${Math.round(stop).toLocaleString()} · 목표 ${Math.round(target).toLocaleString()}. 회의 결과로 나머지를 정합니다.`);
       this.ui.fx('buy');
       this.ui.popup?.({ kind: 'buy', tag: 'scout', name, krw: f.cost, stopPct: +((1 - stop / f.avg) * 100).toFixed(2), targetPct: +((target / f.avg - 1) * 100).toFixed(2) });
@@ -1869,6 +1874,7 @@ export class Engine {
         if (scoutPos.big4 && !p.big4) { delete scoutPos.big4; delete scoutPos.maxMin; delete scoutPos.dca; Object.assign(scoutPos, styleFields(scoutPos.exitStyle)); } // 🔧 v186 검사: 🐘 보유에 보통 회의가 ➕ 더 샀으면 4시간 계획을 지우고 보통 스캘핑 규칙으로
         Object.assign(scoutPos, { qty, entry, cost: scoutPos.cost + f.cost, origCost: (scoutPos.origCost || scoutPos.cost) + f.cost, origQty: (scoutPos.origQty || scoutPos.qty) + f.qty, stop: st2, stopHi: st2, fd: undefined, initStop: Math.min(st2, entry * (1 - p.stopPct / 100)), target: entry * (1 + p.targetPct / 100), openedAt: Date.now(), scout: false, met: {}, ran: false, ride: undefined, extendUntil: 0, beDone: false, lastMeet: 0, conf: p.conf, noCal: p.noCal || undefined, probe: !!p.probe, thesis: p.thesis, invalidation: p.invalidation, regime: p.regime, views: p.views, gap: p.gap ?? null, fast: !!p.fast, sit: p.sit || scoutPos.sit || [], ...(p.ent ? { ent: p.ent } : {}), lessonIds: [...new Set([...(scoutPos.lessonIds || []), ...(p.lessonIds || [])])], checked: false, peak: null, meas: undefined }); // 📏 평균 단가가 섞여 첫 체결 측정은 버림
         this.prices[p.market] = now; this.save();
+        try { this.bsBuy?.(); } catch { /* 🌵 v196 🔧 검사: 🚩 선발대 채우기·➕ 추가 매수도 삼 */ }
         this.ui.say('BLITZ', `${wasScout ? '🚩' : '➕'} ${p.name} ${wasScout ? '선발대에 이어' : '가진 코인에'} ${f.qty.toFixed(6)}개를 더 샀습니다. 합계 평균 ${Math.round(entry).toLocaleString()}원 · 손절 ${Math.round(st2).toLocaleString()} · 목표 ${Math.round(scoutPos.target).toLocaleString()} · ${SCALP.checkMin}분 점검`);
         this.ui.fx('buy');
         this.ui.popup?.({ kind: 'buy', tag: wasScout ? 'scout' : 'add', name: p.name, krw: f.cost, stopPct: p.stopPct, targetPct: p.targetPct });

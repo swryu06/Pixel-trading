@@ -1,7 +1,7 @@
 // 📐 v196 기록 탭 '📐 차트 자리 성적' 카드 아래 자리마다 펼치는 작은 카드 (코드 · AI 0원)
 //  규칙표(살 때 · 팔 때 · 손절) · 작은 차트(🟢 산 곳 · 🟡 이긴 거래 · 🔴 진 거래) · 칸(최대 손실 % · 이긴 거래 % · 거래 n번) · 합격 표시 · '계산 0.2초'
 //  펼칠 때만 그림 (차트는 받아 둔 5분봉 90일 중 그 자리 거래가 가장 많은 코인(없으면 BTC) 하나로 시험을 다시 돌림 · 읽기만 · 한 번 센 것은 기억)
-import { SETUPS, SU, suState, statOf, allArr, coinArr, backtest, capOf, suExitOk, evFloor } from './setups.js';
+import { SETUPS, SU, suState, statOf, allArr, coinArr, backtest, capOf, stopCapOf, suExitOk, evFloor } from './setups.js';
 import { SX_RULES } from './setupsx.js';
 
 const fin = Number.isFinite;
@@ -19,7 +19,7 @@ export const SU_STOPS = Object.freeze({
   vw: '3봉 저점 − 0.1 ATR', gc: '6봉 저점 − 0.1 ATR', vs: '첫 양봉 아래 30% − 0.1 ATR', md: '7봉 저점 − 0.1 ATR', ic: '기준선·구름 위·봉 저점 − 0.1 ATR', fb: '되돌림 저점·78.6% − 0.1 ATR',
   st: '뒤집힌 봉·앞 봉 저점과 슈퍼트렌드 선 중 가까운 쪽 − 0.1 ATR', mr: '2봉 저점 − 0.2 ATR', rb: '눌림 저점·EMA34 − 0.2 ATR', sx: '5봉 저점 − 0.15 ATR', sp: '빠진 꼬리 − 0.2 ATR',
 });
-const stopNote = cap => `최소 max(0.5 ATR, 왕복 비용 × 2) · 손실 한도 ${cap}%보다 멀면 안 삼 · 슈퍼트렌드 선이 더 가까우면 그 선 · 올리기만 · 🪤 5분봉 마감이 아래일 때만 (비상 손절선은 바로)`;
+const stopNote = (cap, sc = cap) => `최소 max(0.5 ATR, 왕복 비용 × 2) · 손실 한도 ${cap}%보다 멀면 안 삼 · 무효선이 ${sc}%보다 멀고 슈퍼트렌드 선이 그 안이면 그 선 · 올리기만 · 🪤 5분봉 마감이 아래일 때만 (비상 손절선은 바로)`;
 
 // 자리 하나 성적 (5분 90일 · 전체 코인) → 합격: 믿을 만함(코인 5개·100번↑) & 기준선 뺀 기대 ≥ 기대 문턱 (💪 매수 강도 · 보통 +0.08%)
 export function subStat(id, st = suState(), m = evFloor()) {
@@ -41,7 +41,7 @@ export function fdSummary(trades = []) {
 export function suSubBody(id, { st = suState(), cfg = {}, trades = [], esc = s => String(s ?? ''), ms = null, coin = '' } = {}) {
   const r = SU_RULES[id] || ['—', ''], x = subStat(id, st), cap = capOf(cfg), mine = (trades || []).filter(t => t.su === id), fd = fdSummary(mine), ex = suExitOk(st);
   const tile = (k, v) => `<div class="su-tile"><span>${k}</span><b>${v}</b></div>`;
-  return `<div class="su-rules"><div class="su-box buy"><b>살 때</b>${esc(r[0])}<br>${esc(r[1])}</div><div class="su-box sell"><b>팔 때</b>${esc(SELL)}</div><div class="su-box stop"><b>손절</b>${esc(SU_STOPS[id] || '무효선 아래')}<br><small>${esc(stopNote(cap))}</small></div></div>`
+  return `<div class="su-rules"><div class="su-box buy"><b>살 때</b>${esc(r[0])}<br>${esc(r[1])}</div><div class="su-box sell"><b>팔 때</b>${esc(SELL)}</div><div class="su-box stop"><b>손절</b>${esc(SU_STOPS[id] || '무효선 아래')}<br><small>${esc(stopNote(cap, stopCapOf(cfg)))}</small></div></div>`
     + `<canvas class="su-chart" width="320" height="110" aria-label="자리 차트"></canvas><p class="su-leg"><span class="g">●</span> 산 곳 <span class="y">●</span> 이긴 거래 <span class="r">●</span> 진 거래${coin ? ` · ${esc(coin.replace(/^KRW-/, ''))} 5분봉 90일` : ''}</p>`
     + `<div class="su-tiles">${tile('최대 손실 %', fin(x.ml) ? `${x.ml}%` : '—')}${tile('이긴 거래 %', fin(x.w) ? `${x.w}%` : '—')}${tile('거래 n번', `${x.n || 0}번`)}</div>`
     + `<p class="su-foot"><span class="su-badge ${x.pass ? 'ok' : 'no'}">${x.pass ? '합격' : '아직 합격선 아래'}</span> 기대 ${fin(x.ev) ? `${x.ev > 0 ? '+' : ''}${x.ev}%` : '—'} (합격선 +${x.m}% · 코인 ${SU.minCoins}개·${SU.minAll}번↑) ${fin(ms) ? `<span class="chip su-ms">계산 ${(ms / 1000).toFixed(1)}초</span>` : ''}</p>`
@@ -57,11 +57,11 @@ export const suSubMemo = SUB_MEMO;
 export async function suSubData(cache, id, cfg = {}, st = suState(), now = Date.now()) {
   const t0 = (globalThis.performance || Date).now(), m = bestCoin(id, st) || 'KRW-BTC';
   if (!cache?.load) return { S: null, list: [], ms: null, m };
-  const rt = ((cfg.feePct ?? 0.04) + (cfg.slippagePct ?? 0.05)) * 2, key = [id, m, st?.coins?.[m]?.at || 0, capOf(cfg), cfg.fakeDropStop !== 'off', rt].join('|');
+  const rt = ((cfg.feePct ?? 0.04) + (cfg.slippagePct ?? 0.05)) * 2, key = [id, m, st?.coins?.[m]?.at || 0, capOf(cfg, false), stopCapOf(cfg), cfg.fakeDropStop !== 'off', rt].join('|');
   const hit = SUB_MEMO.get(key); if (hit) return { ...hit, ms: hit.ms, memo: true };
   const S = await cache.load(m, 5, now, false).catch(() => null); if (!S?.n) return { S: null, list: [], ms: null, m };
   const tr = { id };
-  await backtest({ ...S, u: 5 }, rt, { cap: capOf(cfg), cc: cfg.fakeDropStop !== 'off', pats: false, trades: tr, yieldEvery: 250 });
+  await backtest({ ...S, u: 5 }, rt, { cap: stopCapOf(cfg), buyCap: capOf(cfg, false) /* 🔧 1년 시험과 같게 */, cc: cfg.fakeDropStop !== 'off', pats: false, trades: tr, yieldEvery: 250 });
   const out = { S, list: tr.list || [], ms: (globalThis.performance || Date).now() - t0, m };
   if (SUB_MEMO.size >= 6) SUB_MEMO.delete(SUB_MEMO.keys().next().value); // 기억은 6개까지 (봉이 커서)
   SUB_MEMO.set(key, out);

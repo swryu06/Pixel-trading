@@ -560,7 +560,7 @@ export async function runResearch(llm, ctx, io) {
   // 📐 v195 차트 단타 (⚙ chartScalp · 스캘핑만): 📐 차트 자리 칸(−1.5~+3 · 무게 SETUP 기본 1) · 민재 차트 칸·시완 차트(Q·스퀴즈) ×1.5
   //  뉴스(기찬)·커뮤니티(영민)는 감점은 ×0.3 (대표님 결정 · 큰 악재는 hardVeto 로 막음) · 끄면 예전 그대로
   //  스캔이 자리 성적을 믿을 수 있을 때(snap.su · 코인 5개↑)만 · 🔧 v195 검사: 가점·×1.5·뉴스 못 깎음은 살 자리(기대 ≥ 문턱)가 있는 후보만 (ov)
-  //  자리 없는·계산 못 한 후보는 예전 점수 그대로 + 토론 바닥(합의 5/6↑만) · 고른 코인·박스 돌파 등으로 부른 코인(focus·fav)은 바닥 없이 예전처럼
+  //  자리 없는·계산 못 한 후보는 예전 점수 그대로 + 토론 바닥(합의 5/6↑만 · 💪 공격 4/6) · 고른 코인·박스 돌파 등으로 부른 코인(focus·fav)은 바닥 없이 예전처럼
   const suO = sc && suOn(ctx.cfg) && ctx.snap?.su === true, bsk = (() => { try { return bsKnobs(ctx.cfg); } catch { return { ev: SU.margin, cons: SU.consK }; } })(), ov = p => suO && suWorth(p?.su, bsk.ev); // 💪 v196 매수 강도
   const tXo = p => (ov(p) ? SU.taroX : 1), qXo = p => (ov(p) ? SU.simX : 1);
   const SUW = suO ? (Number.isFinite(+ctx.weights?.SETUP?.w) && ctx.weights?.SETUP?.w !== null ? +ctx.weights.SETUP.w : 1) : 0;
@@ -796,8 +796,8 @@ export async function runResearch(llm, ctx, io) {
   if (cnbGot.length) { board.sort((a, b) => b.total - a.total); io.say('ZEN', `🤝 ${cnbGot.map(b => `${b.name} ${b.cbT}점 + 합의 가점 ${CNB.bonus} = ${b.total}점 (분석 직원 ${b.cnK}/6 산다 · 합의 기대 ${b.cn > 0 ? '+' : ''}${b.cn}%)`).join(', ')} → 기준(${need}점)을 넘어 보통 회의를 해요 (증명됨${cnbg?.size < 1 ? ` · 시험 기간이라 사면 크기 ×${cnbg.size}` : ''}).`); }
   // 🎯 v179: 열린 관문만 — 기대 ≥ 문턱이면 기준 아래도 회의 (토론·다인·승우·리스크 팀 그대로) · 기준 넘었어도 기대 < 0 이면 보류
   //  🏆 v180: 토너먼트 우승 방식(pkA)도 같은 길 (둘 중 하나만 붙음: 🎯 관문이 열리면 pickGate 안 부름)
-  // 📐 v195 차트 단타 바닥 (⚙ chartScalp): 살 자리 기대 수익(비용 뺌) ≥ +0.15% 또는 분석 직원 5/6↑ 합의만 회의·토론 · 큰 악재 후보는 안 함 (끄면 늘 통과)
-  //  🔧 v195 검사: 자리 계산을 못 한 후보(b.su 없음 · 새 상장·봉 빠짐)도 '자리 없음' → 합의 5/6↑만 · 고른 코인·박스 돌파·🐘·뉴스로 부른 코인(suK)은 바닥 없음 (큰 악재는 막음)
+  // 📐 v195 차트 단타 바닥 (⚙ chartScalp): 살 자리 기대 수익(비용 뺌) ≥ 💪 매수 강도 기대 문턱(+0.15/0.08/0.03%) 또는 분석 직원 합의(5/6 · 공격 4/6)↑만 회의·토론 · 큰 악재 후보는 안 함 (끄면 늘 통과)
+  //  🔧 v195 검사: 자리 계산을 못 한 후보(b.su 없음 · 새 상장·봉 빠짐)도 '자리 없음' → 합의 5/6↑만 (💪 공격 4/6) · 고른 코인·박스 돌파·🐘·뉴스로 부른 코인(suK)은 바닥 없음 (큰 악재는 막음)
   const suF = b => !suO || (!b?.hv && (!!b?.suK || suFloor(b, bsk.ev, bsk.cons)));
   const evIn0 = b => !b?.ai0 && (b?.evA === 'in' || b?.pkA === 'in') && Number.isFinite(b.total) && b.total < need;
   const evIn = b => evIn0(b) && suF(b), evHold = b => !b?.ai0 && (b?.evA === 'hold' || b?.pkA === 'hold');

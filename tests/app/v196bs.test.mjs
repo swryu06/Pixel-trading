@@ -39,8 +39,10 @@ test('🌵 가뭄: 오토·시장 열림·안 막힘·후보 있는 회의가 3�
   for (let i = 0; i <= 17; i++) ({ st, act } = B.bsDryStep(st, { now: T0 + i * 10 * MIN, ok: true, cand: true, pre: 'safe' }));
   assert.equal(act, null); assert.equal(st.dry, 170);
   ({ st, act } = B.bsDryStep(st, { now: T0 + 180 * MIN, ok: true, cand: true, pre: 'safe' })); assert.equal(act, 'relax'); assert.equal(st.relax, 1); assert.equal(st.dry, 0);
-  // 회의 사이가 길어도 30분까지만
-  let s2 = fresh(); ({ st: s2 } = B.bsDryStep(s2, { now: T0, ok: true, cand: true })); ({ st: s2 } = B.bsDryStep(s2, { now: T0 + 300 * MIN, ok: true, cand: true })); assert.equal(s2.dry, 30);
+  // 🔧 검사: 회의 사이가 30분 넘게 비면(앱 꺼짐) 그 사이는 안 셈 · 30분까지는 셈
+  let s2 = fresh(); ({ st: s2 } = B.bsDryStep(s2, { now: T0, ok: true, cand: true })); ({ st: s2 } = B.bsDryStep(s2, { now: T0 + 300 * MIN, ok: true, cand: true })); assert.equal(s2.dry, 0); assert.equal(s2.lastT, T0 + 300 * MIN);
+  ({ st: s2 } = B.bsDryStep(s2, { now: T0 + 330 * MIN, ok: true, cand: true })); assert.equal(s2.dry, 30);
+  for (let i = 0; i < 12; i++) ({ st: s2 } = B.bsDryStep(s2, { now: T0 + (331 + i * 60) * MIN, ok: true, cand: true })); assert.equal(s2.dry, 31, '꺼졌다 켜지기를 되풀이해도 안 쌓임');
   // 후보 없음 · 막힘(ok false) 은 안 셈 · 그 뒤 첫 회의도 0부터
   let s3 = fresh(); ({ st: s3 } = B.bsDryStep(s3, { now: T0, ok: true, cand: true }));
   ({ st: s3 } = B.bsDryStep(s3, { now: T0 + 10 * MIN, ok: true, cand: false })); assert.equal(s3.dry, 0); assert.equal(s3.lastT, null);
@@ -54,18 +56,28 @@ test('🌵 가뭄: 오토·시장 열림·안 막힘·후보 있는 회의가 3�
   assert.equal(B.bsKnobs({ buyStrength: 'normal' }, { now: T0, st: fresh({ relax: 2 }) }).eff, 'aggr', '보통은 한 단계까지만');
 });
 
-test('🌵 되돌림: 산 뒤 한 단계 · 연속 손실 2번 한 단계 · 이기면 다시 셈 · KST 날짜가 바뀌면 처음으로', () => {
-  let r = B.bsBuyStep(fresh({ relax: 2, dry: 50 }), T0); assert.equal(r.act, 'restore'); assert.equal(r.st.relax, 1); assert.equal(r.st.dry, 0);
+test('🌵 되돌림: 산 뒤 한 단계 · 연속 손실 2번 한 단계 · 이기면 다시 셈 · KST 날짜가 바뀌면 한 단계', () => {
+  let r = B.bsBuyStep(fresh({ relax: 2, dry: 50 }), T0, 'safe'); assert.equal(r.act, 'restore'); assert.equal(r.st.relax, 1); assert.equal(r.st.dry, 0);
   r = B.bsBuyStep(fresh({ relax: 0, dry: 50 }), T0); assert.equal(r.act, null); assert.equal(r.st.dry, 0, '안 낮췄어도 가뭄 시계는 처음부터');
   let c = B.bsCloseStep(fresh({ relax: 1 }), -0.3, T0); assert.equal(c.act, null); assert.equal(c.st.loss, 1);
   c = B.bsCloseStep(c.st, 0.2, T0); assert.equal(c.st.loss, 0, '이기면 다시 셈');
   c = B.bsCloseStep(B.bsCloseStep(c.st, -0.1, T0).st, -0.5, T0); assert.equal(c.act, 'lose'); assert.equal(c.st.relax, 0);
   assert.equal(B.bsCloseStep(fresh({ loss: 1 }), -1, T0).act, null, '안 낮춘 때는 되돌릴 것 없음');
-  const next = T0 + 24 * 3600e3, d = B.bsDryStep(fresh({ relax: 2, dry: 100 }), { now: next, ok: false });
-  assert.equal(d.act, 'day'); assert.equal(d.st.relax, 0); assert.equal(d.st.day, B.kstDay(next));
-  // 저장된 완화도 날짜가 바뀌면 안 씀
+  // 🔧 검사: 날짜가 바뀌면 한 단계 (지시대로) · 이틀이면 두 단계 · 가뭄 시간·손실 수는 새로
+  const next = T0 + 24 * 3600e3, d = B.bsDryStep(fresh({ relax: 2, dry: 100, loss: 1 }), { now: next, ok: false, pre: 'safe' });
+  assert.equal(d.act, 'day'); assert.equal(d.st.relax, 1); assert.equal(d.st.day, B.kstDay(next)); assert.equal(d.st.dry, 0); assert.equal(d.st.loss, 0);
+  assert.equal(B.bsRoll(fresh({ relax: 2 }), T0 + 48 * 3600e3).relax, 0);
   mem.clear(); S.save('buyStr', fresh({ relax: 2 })); B.bsReset();
-  assert.equal(B.bsKnobs({ buyStrength: 'safe' }, { now: T0 }).eff, 'aggr'); assert.equal(B.bsKnobs({ buyStrength: 'safe' }, { now: next }).eff, 'safe');
+  assert.equal(B.bsKnobs({ buyStrength: 'safe' }, { now: T0 }).eff, 'aggr'); assert.equal(B.bsKnobs({ buyStrength: 'safe' }, { now: next }).eff, 'normal');
+  assert.equal(B.bsKnobs({ buyStrength: 'safe' }, { now: T0 + 48 * 3600e3 }).eff, 'safe');
+  // 🔧 검사: 완화 전 손실은 안 셈 (완화할 때 0) · 완화 안 된 동안 손실도 안 쌓임
+  const rl = B.bsDryStep(fresh({ dry: 179, lastT: T0, loss: 1 }), { now: T0 + 5 * MIN, ok: true, cand: true, pre: 'safe' }); assert.equal(rl.act, 'relax'); assert.equal(rl.st.loss, 0);
+  assert.equal(B.bsCloseStep(rl.st, -0.4, T0 + 6 * MIN, 'safe').act, null, '완화 뒤 손실 1번으로는 안 되돌림');
+  assert.equal(B.bsCloseStep(fresh(), -0.4, T0).st.loss, 0);
+  // 🔧 검사: 하루 중 강도를 바꿔 저장된 완화가 지금 강도의 최대보다 크면 그만큼으로 (산 뒤 알림과 실제가 같게)
+  const bb = B.bsBuyStep(fresh({ relax: 2 }), T0, 'normal'); assert.equal(bb.act, 'restore'); assert.equal(bb.st.relax, 0);
+  assert.equal(B.bsBuyStep(fresh({ relax: 2 }), T0, 'aggr').act, null, '공격은 낮출 칸이 없어 되돌릴 것도 없음');
+  assert.equal(B.bsDryStep(fresh({ relax: 2 }), { now: T0, pre: 'normal' }).st.relax, 1);
 });
 
 test('🌵 절대 안 낮춤: 큰 악재 · 손실 한도 2.5 위 · 하루 손실 브레이크 · 진짜 하락 · 손절 · 직접 정한 손실 한도', () => {
@@ -86,10 +98,49 @@ test('🌵 절대 안 낮춤: 큰 악재 · 손실 한도 2.5 위 · 하루 손�
   const eng = read('app/js/engine.js');
   assert.match(eng, /if \(\['constrained', 'stopped'\]\.includes\(this\.brakeLevel\)\) return `서킷 브레이커/);
   assert.match(eng, /try \{ this\.bsTick\?\.\(null, ph\); \} catch/, '막힌 회의는 가뭄으로 안 셈');
-  assert.match(eng, /try \{ this\.bsTick\?\.\(snap, ph\); \} catch/);
-  assert.match(eng, /try \{ this\.bsBuy\?\.\(\); \} catch/);
+  // 🔧 검사: 보호 장치·업비트 공지 뒤 남은 후보 · 💸 현금 모자라면 안 셈 · 회의 끝(finally)에 한 번
+  assert.match(eng, /snap\.picks = snap\.picks\.filter\(p => !\(ub\[p\.market\] > Date\.now\(\)\)\);[^\n]*\n {6}bsSnap = snap; bsC = snap\.picks\.length > 0;/);
+  assert.match(eng, /snap\.picks = snap\.picks\.filter\(p => !cs\.cut\.includes\(p\)\);\n {8}bsC = false;/);
+  assert.match(eng, /\} finally \{\n {6}if \(bsSnap\) \{ try \{ this\.bsTick\?\.\(bsSnap, ph, Date\.now\(\), bsC\); \} catch/);
+  assert.ok(!/this\.bsTick\?\.\(snap, ph\)/.test(eng));
+  // 🔧 검사: 모든 매수 길이 가뭄을 끝냄 (보통 · 🚩 선발대 · 선발대 채우기·➕ 추가 · ✂ 나머지 · ⚡ 빠른 돌파)
+  assert.equal((eng.match(/try \{ this\.bsBuy\?\.\(\); \} catch/g) || []).length, 4);
+  assert.match(eng, /this\.scoutId = id; this\.prices\[pick\.market\] = px; this\.save\(\);\n {6}try \{ this\.bsBuy/);
+  assert.match(eng, /this\.prices\[p\.market\] = now; this\.save\(\);\n {8}try \{ this\.bsBuy/);
+  assert.match(read('app/js/engine-fast.js'), /this\.prices\[c\.m\] = f\.avg; this\.save\(\);\n {6}try \{ this\.bsBuy\?\.\(\); \} catch/);
   assert.match(eng, /if \(!f\.gone && this\.cfg\.mode !== 'hand'\) \{ try \{ this\.bsClose\?\.\(trade\.pct\); \} catch/);
   assert.match(eng, /else \{ const g = this\.goneTrade\(trade, f\); this\.addCum\(g\); J\.logTrade\(g\); \}[^\n]*\n {6}if \(!f\.gone && this\.cfg\.mode !== 'hand'\) \{ try \{ this\.bsClose/, 'else 짝을 안 깸');
+});
+
+test('🛑 손절 규칙은 매수 강도·🌵 가뭄 완화와 상관없이 고정 (🔧 v196 검사): 비상 손절선 · 구조 손절 고르기 · 시험', async () => {
+  mem.clear(); B.bsReset();
+  const RK = await import('../../app/js/risk.js');
+  for (const pre of B.BS_LEVELS) for (let rx = 0; rx <= 2; rx++) {
+    S.save('buyStr', fresh({ relax: rx, day: B.kstDay(Date.now()) })); B.bsReset();
+    assert.equal(U.stopCapOf({ buyStrength: pre }), 1.5, `${pre} ${rx}`);
+    assert.ok(Math.abs(RK.fdHard(100, 98.8, U.stopCapOf({ buyStrength: pre })) - 98.5) < 1e-9, '손절 1.2% → 비상선 −1.5% (−1.8% 아님)');
+    assert.ok(Math.abs(RK.splitHard({ entry: 100, fd: { hard: 97 } }, U.stopCapOf({ buyStrength: pre })) - 98.5) < 1e-9);
+  }
+  assert.equal(U.capOf({ buyStrength: 'aggr' }), 2.5, '사도 되나는 매수 강도');
+  assert.equal(U.stopCapOf({ buyStrength: 'aggr', maxLossPct: 1.2 }), 1.2, '직접 적은 한도는 예전처럼 손절에도');
+  assert.equal(U.stopCapOf({ buyStrength: 'safe', maxLossPct: 3 }), 3);
+  mem.clear(); B.bsReset();
+  // 구조 손절: 무효선 −1.8% · 슈퍼트렌드 −1.0% → 공격(사도 되나 2.5)이어도 예전처럼 슈퍼트렌드 선
+  const hit = { stop: 98.2, stopAlt: 99 };
+  assert.deepEqual(U.structStop(100, hit, 1.5, 2.5).src, 'st'); assert.deepEqual(U.structStop(100, hit, 1.5, 1.5).src, 'st');
+  const p0 = U.planOf(100, hit, null, 0.4, 0.18, 1.5, 1.5), p1 = U.planOf(100, hit, null, 0.4, 0.18, 1.5, 2.5);
+  assert.equal(p1.stopPct, p0.stopPct); assert.equal(p1.stopUse, p0.stopUse); assert.equal(p1.rawPct, p0.rawPct);
+  // 둘 다 1.5 밖: 신중이면 안 삼 · 공격이면 무효선으로 삼 (손절 폭은 1.2% 상한 그대로)
+  const far = { stop: 98.2, stopAlt: 98 };
+  assert.equal(U.structStop(100, far, 1.5, 1.5).far, true); const q = U.planOf(100, far, null, 0.4, 0.18, 1.5, 2.5); assert.ok(!q.far); assert.equal(q.stopPct, 1.2); assert.equal(U.planOf(100, far, null, 0.4, 0.18, 1.5, 1.6).far, true);
+  // 연결: 비상선·나눠 사기·자리 판단·1년 시험·화면 시험은 고정 한도 · 1년 시험 기록에 그때 손실 한도
+  const su = read('app/js/setups.js');
+  assert.match(su, /hard: fdHard\(entry, stop, stopCapOf\(this\.cfg\)\) \}/);
+  assert.match(su, /cap = stopCapOf\(this\.cfg\), buyCap = capOf\(this\.cfg, false\)[^\n]*rec = \{ at: now, rt: r3\(rt\), v: SU\.ver, cap: buyCap \}/);
+  assert.match(su, /\{ pause, cap, buyCap, cc: ccOn/);
+  assert.match(read('app/js/sucardx.js'), /\{ cap: stopCapOf\(cfg\), buyCap: capOf\(cfg, false\)/);
+  assert.match(read('app/js/engine.js'), /splitHard\(pos, stopCapOf\(this\.cfg\)\)/);
+  assert.ok(!/fdHard\([^)]*capOf\(this\.cfg\)\)/.test(su) && !/splitHard\(pos, capOf/.test(read('app/js/engine.js')));
 });
 
 test('🌵 엔진: 3시간 매수 없으면 콘솔·사무실 한 줄 · 직접 주문·시간대 쉼·장 닫힘은 안 셈 · 산 뒤 되돌림', () => {
@@ -128,22 +179,30 @@ test('📐 자동 맞춤 (기대 문턱): 40줄↑ · 20줄마다 · 날짜 5일
   assert.equal(B.evTune(noisy, 0.08, B.evNb('normal')).ev, 0.08);
   assert.equal(B.evTune(rows.filter(r => r.at < day(5)), 0.08, B.evNb('normal')).ev, 0.08, '5일 미만');
   // 줄 만들기: 점수판 TEAM (suEv · xr) + 👻 (sue) · 같은 코인 15분 안 👻 는 겹쳐 뺌 · 모드 따로
-  const preds = [{ src: 'TEAM', at: day(1), market: 'KRW-A', suEv: 0.1, xr: 0.2 }, { src: 'TEAM', at: day(1), market: 'KRW-B', suEv: 0.1, xr: null }, { src: 'TEAM', at: day(1), market: 'KRW-C', suEv: 0.2, xr: 0.1, md: 'live' }, { src: 'SIM', at: day(1), market: 'KRW-D', suEv: 0.1, xr: 1 }];
-  const gs = [{ market: 'KRW-A', at: day(1) + 5 * MIN, sue: 0.1, pct: 0.5 }, { market: 'KRW-E', at: day(1), sue: 0.05, sim: -0.2 }, { market: 'KRW-F', at: day(1), sue: 0.05 }, { market: 'KRW-G', at: day(1), sue: 0.05, pct: 1, md: 'live' }];
-  assert.deepEqual(B.evRows(preds, gs, 'dry'), [{ at: day(1), ev: 0.1, pct: 0.2 }, { at: day(1), ev: 0.05, pct: -0.2 }]);
+  const preds = [{ src: 'TEAM', at: day(1), market: 'KRW-A', suEv: 0.1, xr: 0.2, md: 'dry' }, { src: 'TEAM', at: day(1), market: 'KRW-B', suEv: 0.1, xr: null, md: 'dry' }, { src: 'TEAM', at: day(1), market: 'KRW-C', suEv: 0.2, xr: 0.1, md: 'live' }, { src: 'SIM', at: day(1), market: 'KRW-D', suEv: 0.1, xr: 1, md: 'dry' }, { src: 'TEAM', at: day(1), market: 'KRW-H', suEv: 0.3, xr: 2 } /* v195 줄: 모드 모름 */];
+  const gs = [{ market: 'KRW-A', at: day(1) + 5 * MIN, sue: 0.1, pct: 0.5, md: 'dry' }, { market: 'KRW-E', at: day(1), sue: 0.05, sim: -0.2, md: 'dry' }, { market: 'KRW-F', at: day(1), sue: 0.05, md: 'dry' }, { market: 'KRW-G', at: day(1), sue: 0.05, pct: 1, md: 'live' }];
+  assert.deepEqual(B.evRows(preds, gs, 'dry'), [{ at: day(1), ev: 0.1, pct: 0.2 }, { at: day(1), ev: 0.05, pct: -0.2 }], '🔧 모드 표시 없는 v195 줄은 안 씀');
+  assert.equal(B.evRows(preds, gs, null).length, 5, '모드 안 가리면 다');
   assert.equal(B.evRows(preds, gs, 'live').length, 2);
   // evMaybe: 39줄 → 아직 · 40줄 → 셈 · 20줄 더 늘어야 다시 · 직접 주문 안 셈 · 저장 'evTune' 모드별
-  const P = rows.map((r, i) => ({ src: 'TEAM', at: r.at, market: 'KRW-' + i, suEv: r.ev, xr: r.pct }));
+  const P = rows.map((r, i) => ({ src: 'TEAM', at: r.at, market: 'KRW-' + i, suEv: r.ev, xr: r.pct, md: 'dry' }));
   assert.equal(B.evMaybe(P.slice(0, 39), [], { mode: 'dry', pre: 'normal' }), null);
   const m = B.evMaybe(P.slice(0, 56), [], { mode: 'dry', pre: 'normal', now: day(9) }); assert.deepEqual([m.from, m.to, m.n, m.changed], [0.08, 0.05, 56, true]);
   assert.equal(B.evMaybe(P.slice(0, 56), [], { mode: 'dry', pre: 'normal' }), null, '20줄 더 늘어야');
   assert.equal(B.evMaybe(P, [], { mode: 'hand', pre: 'normal' }), null);
   assert.equal(B.evMaybe(P, [], { mode: 'live', pre: 'normal' }), null, 'live 줄 없음');
-  assert.equal(B.evTuned('normal', 'dry'), 0.05); assert.equal(B.evTuned('normal', 'live'), null); assert.equal(B.evTuned('safe', 'dry'), 0.12, '이웃 밖 값은 이웃 끝으로');
+  assert.equal(B.evTuned('normal', 'dry'), 0.05); assert.equal(B.evTuned('normal', 'live'), null); assert.equal(B.evTuned('safe', 'dry'), null, '🔧 다른 강도에서 맞춘 값은 안 씀');
+  assert.equal(B.evTuned('normal', 'dry', { dry: { ev: 0.2, n: 50, pre: 'normal' } }), 0.12, '이웃 밖 값은 이웃 끝으로');
   const k = B.bsKnobs({ buyStrength: 'normal' }, { now: T0 }); assert.equal(k.ev, 0.05); assert.equal(B.tuneLine(k), '자동 맞춤: 기대 문턱 0.08 → 0.05');
   assert.equal(B.bsKnobs({ buyStrength: 'normal', mode: 'live' }, { now: T0 }).ev, 0.08, '모드 따로');
-  // 🌵 가뭄 완화는 맞춘 값에서 매수 강도 차이만큼 (0.03 밑 안 감)
+  // 🌵 가뭄 완화는 맞춘 값에서 매수 강도 차이만큼 (0.03 밑 안 감) · 낮춘 강도 기본값보다 엄하지 않게
   assert.equal(B.bsKnobs({ buyStrength: 'normal' }, { now: T0, st: fresh({ relax: 1 }) }).ev, 0.03);
+  assert.equal(B.bsKnobs({ buyStrength: 'normal' }, { now: T0, st: fresh({ relax: 1 }), ts: { dry: { ev: 0.12, n: 60, pre: 'normal' } } }).ev, 0.03, '🔧 보통 0.12 → 공격이면 0.03 (0.07 아님)');
+  assert.equal(B.bsKnobs({ buyStrength: 'safe' }, { now: T0, st: fresh({ relax: 1 }), ts: { dry: { ev: 0.12, n: 60, pre: 'safe' } } }).ev, 0.05, '맞춘 값이 더 느슨하면 그 차이만큼');
+  // 🔧 검사: 매수 강도를 바꾸면 예전 강도에서 맞춘 값이 안 남음 (⚙·📐 카드 줄도 없음) · 바꾼 강도에서 처음부터 다시 셈
+  for (const pre of ['safe', 'aggr']) { const k2 = B.bsKnobs({ buyStrength: pre }, { now: T0 }); assert.equal(k2.ev, B.BS.P[pre].ev, pre); assert.equal(k2.evT, null); assert.equal(B.tuneLine(k2), '', pre); }
+  const ms = B.evMaybe(P.slice(0, 56), [], { mode: 'dry', pre: 'safe', now: day(9) }); assert.equal(ms.from, 0.15, '신중 기본값에서 출발'); assert.equal(B.evTuneState().dry.pre, 'safe');
+  assert.equal(B.evTuned('normal', 'dry'), null, '이제 보통 값은 없음');
 });
 
 test('🎚 확신도 문턱 자동 맞춤도 매수 강도 ±5 안 (45 밑 안 감) · 가뭄 완화는 그 차이만큼', () => {
@@ -155,10 +214,15 @@ test('🎚 확신도 문턱 자동 맞춤도 매수 강도 ±5 안 (45 밑 안 �
   assert.equal(CG.cgTune(rows, 50, 45, 55).thr, 55, '이웃 끝까지만'); assert.equal(CG.cgTune(rows, 60).thr, 75, '예전 범위는 그대로');
   const tr = rows.map(r => ({ cfv: r.cf, pct: r.pct, opened: new Date(r.at).toISOString(), mode: 'dry' }));
   const m = CG.cgMaybe(tr, [], day(11), 'dry', 50, 45, 55); assert.deepEqual([m.from, m.to], [50, 55]);
-  assert.equal(B.confTuned('normal', 'dry'), 55); assert.equal(B.confTuned('normal', 'live'), null, '모드 따로'); assert.equal(B.confTuned('aggr', 'dry'), 50);
+  assert.equal(B.confTuned('normal', 'dry'), 55); assert.equal(B.confTuned('normal', 'live'), null, '모드 따로'); assert.equal(B.confTuned('aggr', 'dry'), null, '🔧 보통에서 맞춘 값은 공격에서 안 씀');
+  assert.equal(B.confTuned('safe', 'dry'), null); assert.equal(B.bsKnobs({ buyStrength: 'safe' }, { now: T0 }).conf, 60, '🔧 신중을 골랐는데 신중보다 느슨하지 않게');
+  assert.equal(B.confTuned('safe', 'dry', { thr: 65, n: 50 }), 65, '예전(v196) 기록 base 없음 = 60 = 신중');
   const k = B.bsKnobs({ buyStrength: 'normal' }, { now: T0 }); assert.equal(k.conf, 55); assert.equal(B.tuneLine(k), '자동 맞춤: 확신도 문턱 50 → 55');
-  assert.equal(B.bsKnobs({ buyStrength: 'normal' }, { now: T0, st: fresh({ relax: 1 }) }).conf, 50, '55 − 5');
-  assert.equal(B.bsKnobs({ buyStrength: 'aggr' }, { now: T0 }).conf, 50);
+  assert.equal(B.bsKnobs({ buyStrength: 'normal' }, { now: T0, st: fresh({ relax: 1 }) }).conf, 45, '🔧 55 − 5 = 50 이지만 공격 기본 45 보다 엄하지 않게');
+  assert.equal(B.bsKnobs({ buyStrength: 'aggr' }, { now: T0 }).conf, 45);
+  // 🔧 검사: cgMaybe 는 기준값(base)이 바뀌면 줄 수를 처음부터 (20줄 더 기다리지 않음)
+  assert.equal(CG.cgMaybe(tr, [], day(11), 'dry', 50, 45, 55), null, '같은 강도면 20줄 더');
+  const m2 = CG.cgMaybe(tr, [], day(11), 'dry', 60, 55, 65); assert.ok(m2); assert.equal(m2.from, 60); assert.equal(CG.cgState().base, 60);
 });
 
 test('📦 ⚙ 매수 강도 칸 · 손실 한도 비움 = 따라감 · 📐 카드 한 줄 · SW · README', () => {

@@ -7,11 +7,13 @@
 //     ⚙ maxLossPct 를 대표님이 직접 적으면 그 값이 이김 (가뭄 완화도 안 건드림)
 //  ② 🌵 가뭄 자동 완화: 오토(자동 매수)에서 시장 열림 · 막힘 없음(브레이크·쉼·시간대) · 후보가 있는 회의가 이어졌는데
 //     3시간(회의 사이 최대 30분만 셈) 새 매수가 없으면 한 단계 낮춤 (신중 → 보통 → 공격 · 공격 밑은 없음)
-//     되돌림: 산 뒤 한 단계 · 연속 손실 2번이면 한 단계 · KST 날짜가 바뀌면 처음으로
+//     되돌림: 산 뒤 한 단계 (선발대·⚡ 빠른 돌파·추가 매수 포함) · 완화한 뒤 연속 손실 2번이면 한 단계 · KST 날짜가 바뀌면 한 단계
+//     🔧 검사: 30분 넘게 회의가 비면(앱 꺼짐 등) 그 사이는 안 셈 · 후보 = 보호 장치·업비트 공지·💸 현금 점검 뒤 남은 것
 //     절대 안 낮춤: 큰 악재 거부권 · 손실 한도 2.5% 위 · 하루 손실 브레이크 · 🧨 진짜 하락 · 손절 규칙 (이 파일은 위 4개 숫자만 바꿈)
 //  ③ 📐 자동 맞춤: 확신도 문턱(v196 confgate)과 같은 방법을 기대 문턱에도 — 후보 줄(점수판 suEv · 규칙대로 팔았으면 xr) +
-//     👻 확신도 관문에 막힌 '샀다면'(sue) · 40줄↑ · 날짜 5일↑ · 날짜 평균 · 지금보다 표준오차 1배 넘게 나을 때만 · 모드(dry/live) 따로
+//     👻 확신도 관문에 막힌 '샀다면'(sue · 같은 코인 15분 안 점수판 줄이 있으면 그 줄만 · 모드 표시 없는 예전 줄은 안 씀) · 40줄↑ · 날짜 5일↑ · 날짜 평균 · 지금보다 표준오차 1배 넘게 나을 때만 · 모드(dry/live) 따로
 //     고르는 값은 고른 매수 강도 한 칸 이웃만 (0.03 · 0.05 · 0.08 · 0.12 · 0.15 · 0.20 중) · 확신도 문턱도 매수 강도 ±5 안에서만
+//     🔧 검사: 맞춘 값은 그때 매수 강도에서만 씀 (강도를 바꾸면 처음부터) · 🌵 가뭄 완화 중엔 낮춘 강도 기본값보다 엄하지 않게
 import { load, save } from './store.js';
 import { cgState, tuneBy } from './confgate.js';
 
@@ -34,11 +36,21 @@ export const lossOwn = cfg => { const v = cfg?.maxLossPct; return v != null && v
 
 // ── 🌵 가뭄 상태 ('buyStr' · 오늘만 · 백업 안 함) ─────────────────────────────
 const fresh = now => ({ day: kstDay(now), relax: 0, dry: 0, lastT: null, loss: 0 });
+// 🔧 v196 검사: KST 날짜가 바뀌면 완화를 하루에 한 단계씩 되돌림 (지시대로 · 가뭄 시간·연속 손실은 새로)
+export function bsRoll(s, now = Date.now()) {
+  const t = kstDay(now);
+  if (!s || typeof s !== 'object' || typeof s.day !== 'string') return fresh(now);
+  if (s.day === t) return { ...fresh(now), ...s };
+  const g = Math.round((Date.parse(t) - Date.parse(s.day)) / 864e5), r0 = fin(s.relax) ? s.relax : 0;
+  return { ...fresh(now), relax: Math.max(0, r0 - (fin(g) && g >= 1 ? g : 1)) };
+}
 export function bsState(now = Date.now()) {
-  try { const s = load(BS.key, null); return s && typeof s === 'object' && s.day === kstDay(now) ? { ...fresh(now), ...s } : fresh(now); } catch { return fresh(now); }
+  try { return bsRoll(load(BS.key, null), now); } catch { return fresh(now); }
 }
 // 날짜를 안 따지고 저장된 그대로 (🌵 날짜 바뀜 알림용) · 없으면 오늘 새것
 const bsRaw = (now = Date.now()) => { try { const s = load(BS.key, null); return s && typeof s === 'object' && typeof s.day === 'string' ? { ...fresh(now), ...s } : fresh(now); } catch { return fresh(now); } };
+// 저장된 완화가 지금 매수 강도로 낮출 수 있는 칸보다 크면 (하루 중 강도를 바꿈) 그만큼으로
+const fit = (st, pre) => { const m = maxRelax(pre); if (!fin(st.relax) || st.relax < 0) st.relax = 0; else if (st.relax > m) st.relax = m; return st; };
 const put = st => { try { save(BS.key, st); } catch { /* 저장 못 하면 다음에 다시 */ } memo = null; };
 const maxRelax = pre => BS_LEVELS.length - 1 - BS_LEVELS.indexOf(pre);
 
@@ -46,30 +58,32 @@ const maxRelax = pre => BS_LEVELS.length - 1 - BS_LEVELS.indexOf(pre);
 //  → { st, act: 'relax' | 'day' | null }
 export function bsDryStep(st0, { now = Date.now(), ok = false, cand = false, pre = BS.def } = {}) {
   let st = { ...st0 }, act = null;
-  if (st.day !== kstDay(now)) { act = st.relax > 0 ? 'day' : null; st = fresh(now); }
+  if (st.day !== kstDay(now)) { const r1 = bsRoll(st, now); act = (st.relax || 0) > 0 ? 'day' : null; st = r1; }
+  fit(st, pre);
   if (ok && cand) {
-    if (fin(st.lastT) && now > st.lastT) st.dry = (st.dry || 0) + Math.min((now - st.lastT) / 60e3, BS.gapMin);
+    const gap = fin(st.lastT) && now > st.lastT ? (now - st.lastT) / 60e3 : null;
+    if (gap != null && gap <= BS.gapMin) st.dry = (st.dry || 0) + gap; // 🔧 v196 검사: 30분 넘게 비면(앱 꺼짐 등) 그 사이는 안 셈
     st.lastT = now;
   } else st.lastT = null; // 막혔거나 후보 없는 동안은 안 셈 (다음 회의부터 다시)
   if (st.dry >= BS.dryMin) {
-    if ((st.relax || 0) < maxRelax(pre)) { st.relax = (st.relax || 0) + 1; st.dry = 0; act = 'relax'; }
+    if ((st.relax || 0) < maxRelax(pre)) { st.relax = (st.relax || 0) + 1; st.dry = 0; st.loss = 0; act = 'relax'; } // 🔧 v196 검사: 완화 전 손실 수는 안 셈
     else st.dry = BS.dryMin; // 더 낮출 단계가 없음
   }
   st.dry = Math.round(st.dry * 10) / 10;
   return { st, act };
 }
 // 새로 삼 → 가뭄 끝 (한 단계 되돌림)
-export function bsBuyStep(st0, now = Date.now()) {
-  const st = st0.day === kstDay(now) ? { ...st0 } : fresh(now), act = st.relax > 0 ? 'restore' : null;
+export function bsBuyStep(st0, now = Date.now(), pre = BS.def) {
+  const st = fit(bsRoll(st0, now), pre), act = st.relax > 0 ? 'restore' : null;
   if (st.relax > 0) st.relax -= 1;
   st.dry = 0; st.lastT = now;
   return { st, act };
 }
 // 판 거래 → 연속 손실 2번이면 한 단계 되돌림
-export function bsCloseStep(st0, pct, now = Date.now()) {
-  const st = st0.day === kstDay(now) ? { ...st0 } : fresh(now); let act = null;
+export function bsCloseStep(st0, pct, now = Date.now(), pre = BS.def) {
+  const st = fit(bsRoll(st0, now), pre); let act = null;
   if (!fin(pct)) return { st, act };
-  st.loss = pct < 0 ? (st.loss || 0) + 1 : 0;
+  st.loss = st.relax > 0 && pct < 0 ? (st.loss || 0) + 1 : 0; // 🔧 v196 검사: 완화 중 손실만 셈
   if (st.loss >= BS.lossN && st.relax > 0) { st.relax -= 1; st.loss = 0; act = 'lose'; }
   return { st, act };
 }
@@ -80,12 +94,13 @@ export const evNb = pre => { const i = BS.evs.indexOf(BS.P[pre].ev); return BS.e
 export const confNb = pre => [Math.max(BS.confMin, BS.P[pre].conf - BS.confStep), BS.P[pre].conf + BS.confStep];
 export const evTuneState = () => { try { const s = load(BS.evKey, null); return s && typeof s === 'object' && !Array.isArray(s) ? s : {}; } catch { return {}; } };
 const mdOf = cfg => (cfg?.mode === 'live' ? 'live' : 'dry');
-export function evTuned(pre, md = 'dry', ts = evTuneState()) { const x = ts?.[md], nb = evNb(pre); return x && fin(x.ev) && x.n > 0 ? clamp(x.ev, nb[0], nb[nb.length - 1]) : null; }
-export function confTuned(pre, md = 'dry', cs = cgState()) { const nb = confNb(pre); return cs && fin(cs.thr) && cs.n > 0 && (!cs.mode || cs.mode === md) ? clamp(cs.thr, nb[0], nb[1]) : null; }
+// 🔧 v196 검사: 그 매수 강도에서 맞춘 값만 (다른 강도에서 맞춘 값은 안 씀 · 확신도는 기준값 base 로 확인 · 예전 기록 base 없음 = 60)
+export function evTuned(pre, md = 'dry', ts = evTuneState()) { const x = ts?.[md], nb = evNb(pre); return x && fin(x.ev) && x.n > 0 && x.pre === pre ? clamp(x.ev, nb[0], nb[nb.length - 1]) : null; }
+export function confTuned(pre, md = 'dry', cs = cgState()) { const nb = confNb(pre); return cs && fin(cs.thr) && cs.n > 0 && (!cs.mode || cs.mode === md) && (fin(cs.base) ? cs.base : 60) === BS.P[pre].conf ? clamp(cs.thr, nb[0], nb[1]) : null; }
 
 // 줄: 점수판 TEAM(📐 suEv · xr 채점됨 · md) + 👻 확신도 관문 막힘(sue · pct/sim · md) → [{ at, ev, pct }] (같은 코인 15분 안 👻 는 점수판 줄과 겹쳐 뺌)
 export function evRows(preds = [], gs = [], mode = null) {
-  const okM = m => !mode || (m || 'dry') === mode;
+  const okM = m => !mode || m === mode; // 🔧 v196 검사: 모드 표시 없는 예전(v195) 줄은 어느 모드인지 몰라 안 씀
   const a = (preds || []).filter(p => p?.src === 'TEAM' && fin(p.suEv) && fin(p.xr) && okM(p.md)).map(p => ({ at: +p.at || Date.parse(p.at), ev: p.suEv, pct: p.xr, m: p.market }));
   const near = g => a.some(r => r.m === g.market && Math.abs(r.at - g.at) < 15 * 60e3);
   const b = (gs || []).filter(g => fin(g?.sue) && okM(g.md) && !near(g)).map(g => ({ at: g.at, ev: g.sue, pct: fin(g.pct) ? g.pct : g.sim, m: g.market })).filter(r => fin(r.pct));
@@ -113,8 +128,9 @@ export function bsKnobs(cfg = {}, { relax = true, now = Date.now(), st = null, t
   const rx = relax ? clamp(fin(s.relax) ? s.relax : 0, 0, maxRelax(pre)) : 0, eff = BS_LEVELS[pi + rx];
   const P0 = BS.P[pre], P1 = BS.P[eff];
   const evT = evTuned(pre, md, ts || evTuneState()), cfT = confTuned(pre, md, cs || cgState());
-  const ev = r2(Math.max(BS.evMin, (evT ?? P0.ev) + P1.ev - P0.ev));
-  const conf = Math.max(BS.confMin, (cfT ?? P0.conf) + P1.conf - P0.conf);
+  // 🌵 완화 중: 맞춘 값에서 강도 차이만큼 낮추되 낮춘 강도 기본값보다 엄하지 않게 (보통 → 공격이면 기대 0.03 · 확신도 45 이하)
+  const ev = r2(Math.max(BS.evMin, rx ? Math.min((evT ?? P0.ev) + P1.ev - P0.ev, P1.ev) : (evT ?? P0.ev)));
+  const conf = Math.max(BS.confMin, rx ? Math.min((cfT ?? P0.conf) + P1.conf - P0.conf, P1.conf) : (cfT ?? P0.conf));
   const own = lossOwn(cfg), loss = own ?? Math.min(BS.lossMax, P1.loss);
   return { pre, eff, relax: rx, ev, conf, loss, cons: P1.cons, evT, cfT, own: own != null, dry: Math.round(s.dry || 0) };
 }
@@ -142,26 +158,27 @@ const SAY = {
   relax: (k, b) => `🌵 3시간 매수 없음 → 기준 한 단계 낮춤 (${BS_KO[b.eff]} → ${BS_KO[k.eff]}: 📐 기대 +${k.ev}% · 🎚 확신도 ${k.conf} · 🛑 손실 한도 ${k.loss}% · 큰 악재·하루 손실 브레이크·진짜 하락·손절은 그대로)`,
   restore: k => `🌵 샀으니 기준 한 단계 되돌림 (${BS_KO[k.eff]} · 📐 기대 +${k.ev}% · 🎚 확신도 ${k.conf})`,
   lose: k => `🌵 연속 손실 ${BS.lossN}번 → 기준 한 단계 되돌림 (${BS_KO[k.eff]} · 📐 기대 +${k.ev}% · 🎚 확신도 ${k.conf})`,
-  day: k => `🌵 날짜가 바뀌어 기준을 처음(${BS_KO[k.pre]})으로 되돌림`,
+  day: k => `🌵 날짜가 바뀌어 기준을 한 단계 되돌림 (${BS_KO[k.eff]}${k.relax ? ' · 아직 완화 중' : ' · 고른 매수 강도 그대로'})`,
 };
 export const methods = {
   // 정기 회의마다 (cycle): snap 없음 = 막혀서 안 열림
-  bsTick(snap, ph, now = Date.now()) {
+  //  cand: 후보 있음 (엔진이 보호 장치·업비트 공지·💸 현금 점검 뒤 남은 후보로 넘김)
+  bsTick(snap, ph, now = Date.now(), cand = !!snap?.picks?.length) {
     try {
       bsSet(this.cfg);
       const auto = (this.autoOn || this.scalpAuto) && this.cfg.mode !== 'hand';
       const ok = !!snap && auto && ph?.phase === 'trade' && !(this.hourPaused?.(now));
-      const b = bsKnobs(this.cfg, { now }), r = bsDryStep(bsRaw(now), { now, ok, cand: !!snap?.picks?.length, pre: bsLevel(this.cfg) });
+      const b = bsKnobs(this.cfg, { now }), r = bsDryStep(bsRaw(now), { now, ok, cand: !!cand, pre: bsLevel(this.cfg) });
       put(r.st);
       if (r.act) { const k = bsKnobs(this.cfg, { now }); this.ui.say('ACE', SAY[r.act](k, b)); }
       return r.act;
     } catch { return null; }
   },
   bsBuy(now = Date.now()) {
-    try { const r = bsBuyStep(bsRaw(now), now); put(r.st); if (r.act) this.ui.say('ACE', SAY.restore(bsKnobs(this.cfg, { now }))); return r.act; } catch { return null; }
+    try { const r = bsBuyStep(bsRaw(now), now, bsLevel(this.cfg)); put(r.st); if (r.act) this.ui.say('ACE', SAY.restore(bsKnobs(this.cfg, { now }))); return r.act; } catch { return null; }
   },
   bsClose(pct, now = Date.now()) {
-    try { const r = bsCloseStep(bsRaw(now), pct, now); put(r.st); if (r.act) this.ui.say('ACE', SAY.lose(bsKnobs(this.cfg, { now }))); return r.act; } catch { return null; }
+    try { const r = bsCloseStep(bsRaw(now), pct, now, bsLevel(this.cfg)); put(r.st); if (r.act) this.ui.say('ACE', SAY.lose(bsKnobs(this.cfg, { now }))); return r.act; } catch { return null; }
   },
   bsTune(preds, gs, now = Date.now()) {
     try {

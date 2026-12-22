@@ -271,7 +271,7 @@ test('🛑 돈 지키기 (🔧 v196 검사): 🚩 선발대 채우기는 v195 �
   // ✂: 평균 100.3 이 되면 비상선 = max(98.5, 100.3 × 0.985) → 손실 한도 1.5% 안
   const pos = { entry: 100.3, fd: { hard: 98.5 } }; assert.ok(Math.abs(RK.splitHard(pos, 1.5) - 100.3 * 0.985) < 1e-9);
   assert.ok((100.3 - RK.splitHard(pos, 1.5)) / 100.3 * 100 <= 1.5 + 1e-9); assert.equal(RK.splitHard({ entry: 90, fd: { hard: 98.5 } }, 1.5), 98.5, '내리진 않음');
-  assert.match(eng, /if \(pos\.fd\) pos\.fd\.hard = splitHard\(pos, capOf\(this\.cfg\)\)/);
+  assert.match(eng, /if \(pos\.fd\) pos\.fd\.hard = splitHard\(pos, stopCapOf\(this\.cfg\)\)/);
   assert.match(eng, /if \(pos\.fd && \(px - pos\.stop\) \/ px \* 100 > capOf\(this\.cfg\) \+ 1e-9\)/);
   const self = { cfg: { style: 'scalp', chartScalp: 'on', maxLossPct: 1.5, mode: 'hand' } };
   assert.deepEqual(U.methods.suExitFields.call(self, { scalp: true }, 100, 99), {}, '✋ 직접 주문: 빠른 감시 알림이 없으니 예전 즉시 손절');
@@ -281,7 +281,7 @@ test('🛑 돈 지키기 (🔧 v196 검사): 🚩 선발대 채우기는 v195 �
   Object.assign(p.fd, { b: Math.floor(now / 300e3), lp: 99.3, dip: 0 }); assert.equal(RK.stopHit(p, 99.3, { fakeDropStop: 'on' }, now + 300e3), '');
   assert.match(eng, /sz\.stopPct > capOf\(this\.cfg\) \+ 1e-9\) \{ this\.ui\.say\('GUARD', `🚩/);
   assert.match(read('app/js/engine-fast.js'), /if \(sz\.stopPct > capOf\(this\.cfg\) \+ 1e-9\)/);
-  assert.match(read('app/js/market.js'), /market: m, cap: capOf\(cfg\) \}/);
+  assert.match(read('app/js/market.js'), /market: m, cap: stopCapOf\(cfg\), buyCap: capOf\(cfg\)/);
   assert.match(read('app/js/setups.js'), /beR = \(\(\) => \{ try \{ return this\.suBeR\?\.\(\) \?\? 1; \} catch \{ return 1; \} \}\)\(\)/);
 });
 

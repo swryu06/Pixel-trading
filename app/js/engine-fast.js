@@ -145,6 +145,7 @@ export const methods = {
       const style = this.exitPickFor?.({ name }, null) || null; // 📐 매도 방식 자동 선택 (⚙ exitPick)
       this.st.positions.push({ id, ...(meas ? { meas } : {}), beR: beTuneFor(this.cfg).r, ...bePlusPos(this.cfg, J.trades()), auto: true, scalp: true, market: c.m, name, qty: f.qty, entry: f.avg, cost: f.cost, stop, initStop: stop, target, openedAt: Date.now(), mode: this.cfg.mode, conf: null, probe: false, via: 'fast', fl: 1, thesis: `⚡ 빠른 돌파: 박스 위 +${c.up}% · 거래대금 ${c.valX}배${e.buy != null ? ` · 시장가 매수 ${e.buy}%` : ''}`, regime: null, sit: [], lessonIds: [], ...styleFields(style), ...(style ? { xp: 1 } : {}) });
       this.prices[c.m] = f.avg; this.save();
+      try { this.bsBuy?.(); } catch { /* 🌵 v196 🔧 검사: ⚡ 빠른 돌파도 삼 → 가뭄 끝 */ }
       fastMark(e.at, e.m, { live: 1 });
       this.ui.fx('buy');
       this.ui.popup?.({ kind: 'buy', tag: 'fast', name, krw: f.cost, stopPct: +((1 - stop / f.avg) * 100).toFixed(2), targetPct: +((target / f.avg - 1) * 100).toFixed(2) });

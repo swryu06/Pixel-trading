@@ -402,7 +402,7 @@ test('📦 v195: SW pt-v196 + setups.js · ⚙ chartScalp (켬 기본 · 👥 �
   const main = read('app/js/main.js'); assert.match(main, /c\.chartScalp = f\.elements\.chartScalp\.value === 'off' \? 'off' : 'on'/); assert.match(main, /suCard\(engine\.cfg, J\.trades\(\), J\.preds\(\)/);
   assert.match(read('app/js/settingsui.js'), /chartScalp: \['crew', '📐 차트 단타'/);
   const mk = read('app/js/market.js');
-  assert.match(mk, /liveSetup\(bars, \{ cf, rt: rtOf\(spc, m\), st: suSt\(\), market: m, cap: capOf\(cfg\) \}\)/); assert.match(mk, /picks = suPick\(scored, old, cfg\.candidates, bsKnobs\(cfg\)\.ev\)/);
+  assert.match(mk, /liveSetup\(bars, \{ cf, rt: rtOf\(spc, m\), st: suSt\(\), market: m, cap: stopCapOf\(cfg\), buyCap: capOf\(cfg\)/); assert.match(mk, /picks = suPick\(scored, old, cfg\.candidates, bsKnobs\(cfg\)\.ev\)/);
   assert.match(mk, /📐 후보 \$\{p\.name\}/);
   assert.match(mk, /const suGo = scalp && suOn\(cfg\) && \(\(\) => \{ try \{ return suReady\(suSt\(\)\); \}/, '🔧 콜드 스타트엔 예전 후보'); assert.match(mk, /\.\.\.\(suGo \? \{ su: true \} : \{\}\)/);
   const rd = read('app/README.md'); assert.match(rd, /## 📐 v195 차트 단타/); assert.match(rd, /### 🔧 v195 검사 뒤 손봄/); assert.match(rd, /서비스 워커 `pt-v196`/);
