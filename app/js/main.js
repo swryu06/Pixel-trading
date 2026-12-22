@@ -53,7 +53,7 @@ import { taroPromoNow, taroCard } from './taropromo.js'; // 📈 민재 코드 �
 import { numCard, recalibrate } from './numbers.js'; // 🧮 숫자 재검사 카드 (읽기만)
 import { inspCard, inspRecal } from './inspect.js'; // 🔍 감사관 다인 카드
 import { talkCard, TALK_WHO } from './talk.js'; // 🗣 v171 복기 대화 카드
-const costName = w => (w === TALK_WHO ? '🗣 복기 대화' : nameOf(w)); // 💸 비용표 이름 (복기 대화는 직원이 아님)
+const costName = w => (w === TALK_WHO ? '🗣 복기 대화' : w === 'CHIEF_RS' ? '🔬 수빈 연구' : w === 'CHIEF_SN' ? '🛡 수빈 안전망 보고' : nameOf(w)); // 💸 비용표 이름 (복기 대화는 직원이 아님)
 import { newNumsCard } from './newnums.js'; // 📊 새 숫자 카드 (읽기만)
 import { themeCard } from './themelane.js'; // 🧩 테마 동반 상승 카드
 import { ubCard } from './upticks.js'; // 🧾 업비트 체결 쏠림 (🚧 카드 업비트 칸)
@@ -87,7 +87,8 @@ import { kitRows, onePageData } from './kit.js'; // 📸 한 장 요약 숫자 (
 import { jobRows } from './jobs.js'; // 📋 직무표
 import { setupCnCard } from './cncard.js'; // 🤝 v197 합의 카드 (마지막 회의 후보 전부)
 import { setupFloor } from './floor.js'; // 🎨 v194 사무실 탭 위쪽 (승인 시안: 코인 알약 · 시세 · 작은 차트 · 진행 · 6단계 · 발언)
-import { chiefLog } from './chief.js'; // 🧑‍💼 실장 일일 보고
+import { chiefLog } from './chief.js';
+import { mountV201 } from './fulltest.js'; // 🔬📊🛡 v201 수빈 연구 · 90일 전체 시험 · 안전망 카드 // 🧑‍💼 실장 일일 보고
 import { setupSettingsUI } from './settingsui.js'; // ⚙ v177 설정 화면 정리 (묶음·접기·찾기·바뀐 것만 보기 · 칸 이름·값은 그대로)
 // 💽 v180 큰 저장소(IndexedDB)의 기록을 메모리로 다 읽은 뒤에 시작 (엔진·회의보다 먼저 · 못 열면 4초 안에 예전대로 폰 저장소)
 await S.ready();
@@ -1052,6 +1053,7 @@ function renderRecord0() {
   { const el = $('#susubs'); if (el && !el.querySelector('details[open]')) { try { el.innerHTML = suSubs(undefined, esc); } catch { el.innerHTML = ''; } } if (el && !el.dataset.on) { el.dataset.on = '1'; el.addEventListener('toggle', ev => suSubOpen(ev.target), true); } } // 📐 v196 펼친 카드가 있으면 다시 안 그림
   { const el = $('#yrcard'); if (el) { try { el.innerHTML = yrCard(engine.cfg, Date.now(), engine.yrCache?.idx ? engine.yrCache.usage() : null, undefined, esc); } catch (e) { el.innerHTML = `<p class="empty">1년 시험 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 📈 v189
   renderJobs(); renderChief(); // 📋 · 🧑‍💼
+  try { mountV201(engine, esc, $); } catch { /* 🔬📊🛡 v201 */ }
   renderNews(); // 📰
   renderTheme(); // 🧩
   renderTaroPromo(); // 📈
@@ -1269,6 +1271,7 @@ function fillForm() {
   f.elements.fut5.value = String(c.fut5 !== false); f.elements.mcap.value = String(c.mcap !== false); // 📊 새 숫자 (기록만)
   f.elements.themeLane.value = ['auto', 'shadow', 'off'].includes(c.themeLane) ? c.themeLane : 'auto'; // 🧩 테마 동반 상승
   f.elements.chiefReport.value = String(c.chiefReport !== false); // 🧑‍💼 실장 일일 보고
+  if (f.elements.research) f.elements.research.value = c.research === 'off' ? 'off' : 'on'; // 🔬 v201
   f.elements.bePlus.value = String(c.bePlus !== false); // 🛟 BE+
   f.elements.ghostCost.value = String(c.ghostCost !== false); // 👻 유령 실제 비용
   f.elements.exitPick.value = String(c.exitPick !== false); // 📐 모든 매수 매도 방식
@@ -1349,6 +1352,7 @@ $('#settings').onsubmit = ev => {
   c.fut5 = f.elements.fut5.value !== 'false'; c.mcap = f.elements.mcap.value !== 'false'; // 📊
   { const v = f.elements.themeLane.value; c.themeLane = ['auto', 'shadow', 'off'].includes(v) ? v : 'auto'; } // 🧩
   c.chiefReport = f.elements.chiefReport.value !== 'false'; // 🧑‍💼
+  if (f.elements.research) c.research = f.elements.research.value === 'off' ? 'off' : 'on'; // 🔬 v201
   c.bePlus = f.elements.bePlus.value !== 'false'; // 🛟 BE+
   c.ghostCost = f.elements.ghostCost.value !== 'false'; // 👻 유령 실제 비용
   c.exitPick = f.elements.exitPick.value !== 'false'; // 📐 모든 매수 매도 방식

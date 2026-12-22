@@ -16,6 +16,7 @@
 //     🔧 검사: 맞춘 값은 그때 매수 강도에서만 씀 (강도를 바꾸면 처음부터) · 🌵 가뭄 완화 중엔 낮춘 강도 기본값보다 엄하지 않게
 import { load, save } from './store.js';
 import { cgState, tuneBy } from './confgate.js';
+import { snOn } from './safetynet.js'; // 🛡 v201 안전망: 켜진 날은 매수 강도 🛡 신중 · 🌵 가뭄 완화 멈춤
 
 const fin = Number.isFinite;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -124,15 +125,15 @@ export function evMaybe(preds, gs, { now = Date.now(), mode = 'dry', pre = BS.de
 // ── 지금 쓸 숫자 ─────────────────────────────────────────────────────────────
 //  relax: false 면 가뭄 완화 없이 고른 매수 강도 그대로 (1년 시험 계산 등)
 export function bsKnobs(cfg = {}, { relax = true, now = Date.now(), st = null, ts = null, cs = null } = {}) {
-  const pre = bsLevel(cfg), pi = BS_LEVELS.indexOf(pre), s = st || bsState(now), md = mdOf(cfg);
-  const rx = relax ? clamp(fin(s.relax) ? s.relax : 0, 0, maxRelax(pre)) : 0, eff = BS_LEVELS[pi + rx];
+  const sn = relax && snOn(now), pre = sn ? 'safe' : bsLevel(cfg), pi = BS_LEVELS.indexOf(pre), s = st || bsState(now), md = mdOf(cfg); // 🛡 v201 안전망: 오늘만 🛡 신중 (고른 값은 그대로)
+  const rx = relax && !sn ? clamp(fin(s.relax) ? s.relax : 0, 0, maxRelax(pre)) : 0, eff = BS_LEVELS[pi + rx];
   const P0 = BS.P[pre], P1 = BS.P[eff];
   const evT = evTuned(pre, md, ts || evTuneState()), cfT = confTuned(pre, md, cs || cgState());
   // 🌵 완화 중: 맞춘 값에서 강도 차이만큼 낮추되 낮춘 강도 기본값보다 엄하지 않게 (보통 → 공격이면 기대 0.03 · 확신도 45 이하)
   const ev = r2(Math.max(BS.evMin, rx ? Math.min((evT ?? P0.ev) + P1.ev - P0.ev, P1.ev) : (evT ?? P0.ev)));
   const conf = Math.max(BS.confMin, rx ? Math.min((cfT ?? P0.conf) + P1.conf - P0.conf, P1.conf) : (cfT ?? P0.conf));
   const own = lossOwn(cfg), loss = own ?? Math.min(BS.lossMax, P1.loss);
-  return { pre, eff, relax: rx, ev, conf, loss, cons: P1.cons, evT, cfT, own: own != null, dry: Math.round(s.dry || 0) };
+  return { pre, eff, relax: rx, ev, conf, loss, cons: P1.cons, evT, cfT, own: own != null, dry: Math.round(s.dry || 0), ...(sn ? { sn: true } : {}) };
 }
 // 엔진이 지금 설정을 알려 둠 → 설정을 안 넘기는 곳(📐 suWorth 등)이 씀 (2초 기억)
 let CUR = null, memo = null;
@@ -143,7 +144,7 @@ export function bsNow(now = Date.now()) {
 }
 export const bsReset = () => { memo = null; };
 export function bsLine(k) {
-  const rel = k.relax ? ` · 🌵 가뭄 완화 ${BS_KO[k.pre]} → ${BS_KO[k.eff]}` : '';
+  const rel = (k.relax ? ` · 🌵 가뭄 완화 ${BS_KO[k.pre]} → ${BS_KO[k.eff]}` : '') + (k.sn ? ' · 🛡 안전망 (오늘만)' : '');
   return `매수 강도 ${BS_KO[k.pre]}${rel} · 📐 기대 문턱 +${k.ev}% · 🛑 손실 한도 ${k.loss}%${k.own ? ' (직접 정함)' : ''} · 🎚 확신도 문턱 ${k.conf} · 🤝 자리 없으면 합의 ${k.cons}/6↑`;
 }
 export function tuneLine(k) {
@@ -167,7 +168,7 @@ export const methods = {
     try {
       bsSet(this.cfg);
       const auto = (this.autoOn || this.scalpAuto) && this.cfg.mode !== 'hand';
-      const ok = !!snap && auto && ph?.phase === 'trade' && !(this.hourPaused?.(now));
+      const ok = !!snap && auto && ph?.phase === 'trade' && !(this.hourPaused?.(now)) && !snOn(now); // 🛡 v201 안전망 켜진 동안 가뭄으로 안 셈
       const b = bsKnobs(this.cfg, { now }), r = bsDryStep(bsRaw(now), { now, ok, cand: !!cand, pre: bsLevel(this.cfg) });
       put(r.st);
       if (r.act) { const k = bsKnobs(this.cfg, { now }); this.ui.say('ACE', SAY[r.act](k, b)); }

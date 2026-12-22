@@ -12,6 +12,7 @@ import { errCounts } from './errlog.js'; // 🧯 v170 숨은 오류 개수만
 import { REVIEW_MODEL } from './review.js';
 import { isCreditErr } from './llm.js';
 import { redact } from './redact.js';
+import { rsBrief } from './research.js'; // 🔬 v201 수빈 밤 연구 요약
 
 export const CHIEF_MODEL = REVIEW_MODEL; // 복기 회의와 같은 Sonnet
 export const CHIEF = { get keep() { return S.room(14, 60); }, /* 💽 v180 큰 저장소면 60일 */ askGapMin: 10, retryMin: 30, triesPerDay: 2, maxTokens: 2500, lines: 3, list: 4, proposals: 3, len: 140 };
@@ -63,6 +64,7 @@ export function chiefData(e, now = Date.now()) {
     staff: jobRows(c, ctx, now).map(r => ({ key: r.key, name: r.name, job: r.job, dev: r.devices.map(v => `${v.label}: ${v.word || v.state}${v.num ? ` (${v.num})` : ''}`), today: r.today, grade: r.grade })),
     aiCostKRW: { today: Object.fromEntries(Object.entries(costT).map(([w, k]) => [w, Math.round(k)])), week: Object.fromEntries(costW.map(([w, k]) => [w, Math.round(k)])), budget: c.aiDailyBudgetKRW },
     rules: (d.rl || []).slice(0, 10).map(r => `${r.agent}: ${String(r.text || '').slice(0, 80)}`),
+    research: (() => { try { return rsBrief(); } catch { return null; } })(), // 🔬 v201 수빈 밤 연구 (후보 · 합격 · 그림자 · 채택)
     appErrors: errCounts(today, 7), // 🧯 v170: 숨은 오류는 날짜별 개수만 (글 내용은 AI 에 안 보냄)
   };
   return out;

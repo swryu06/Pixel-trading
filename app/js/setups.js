@@ -44,7 +44,7 @@ export const SETUPS = Object.freeze([
 ]);
 export const NEW_IDS = Object.freeze(SX_IDS); // 📐 v196 새 자리 (성적 믿기 전엔 가점 0)
 export const SU_IDS = SETUPS.map(s => s.id);
-export const SU_KO = Object.freeze(Object.fromEntries([...SETUPS.map(s => [s.id, s.ko]), ['cd', '🕯 캔들 패턴']]));
+export const SU_KO = Object.fromEntries([...SETUPS.map(s => [s.id, s.ko]), ['cd', '🕯 캔들 패턴']]); // 🔬 v201 얼리지 않음: 수빈 연구 자리 'rs:<n>' 이름을 더함
 export const ANTI_KO = Object.freeze({ chase: '추격', wick: '윗꼬리 매물', nearR: '저항 바로 밑', down: '하락 추세 역행', rd: '🧨 진짜 하락', bearR: '🕯 저항 근처 내림 캔들' });
 // 🔧 v195 검사: newswatch 악재 낱말 중 큰 것 다 (상폐·거래 중단·상장/거래지원 철회·연기·취소·보류·유출·도난·거래 유의/경고) · '해제'·'자금 유출'은 뺌 (newswatch 와 같은 규칙)
 const NEWS_BAD = /상장\s*폐지|상폐|(상장|거래\s*지원)\s*(일시\s*)?(종료|철회|연기|무산|취소|보류|중단|중지|정지)|거래\s*(일시\s*)?(중단|중지|정지)|(투자|거래)\s*(유의|경고|주의)|유의\s*종목|경고\s*종목|(입출금|입금|출금)\s*(일시\s*)?(중단|중지|정지)|해킹|보안\s*사고|탈취|유출|도난|러그풀|파산|delist|\bhack(ed|s|ing)?\b|exploit/i;

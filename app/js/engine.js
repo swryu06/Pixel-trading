@@ -48,6 +48,8 @@ import { methods as watchMethods } from './engine-watch.js';
 import { WIDE } from './upgate.js'; // 📡 넓힌 감시
 import { methods as shadowMethods } from './engine-shadow.js';
 import { methods as chiefMethods } from './chief.js'; // 🧑‍💼 실장 일일 보고 (매매와 무관)
+import { methods as rsMethods } from './research.js'; // 🔬 v201 수빈 밤 연구
+import { methods as snMethods } from './safetynet.js'; // 🛡 v201 안전망
 import { methods as sellMethods } from './engine-sell.js';
 import { methods as fastMethods } from './engine-fast.js'; // ⚡ 빠른 돌파 그림자 매수
 import { methods as surgeMethods } from './surgediag.js'; // 🎯 놓친 급등 진단 (측정만)
@@ -706,6 +708,7 @@ export class Engine {
     if (!this.yrBusy) { try { this.yrTick?.()?.catch?.(() => {}); } catch { /* 📈 v189 1년 차트 받기 (기다리지 않음 · 읽기만 창·오프라인·⚙ 끔이면 안 함) */ } }
     try { this.cgTick?.(); } catch { /* 🎚 v196 확신도 문턱 학습 (10분마다 · 40줄↑ · 20줄 늘 때마다) */ }
     if (!this.suBusy && !this.busy) { try { this.suTick?.()?.catch?.(() => {}); } catch { /* 📐 v195 자리 1년 성적 (1분에 한 코인 · 6시간에 한 번 · 회의 중엔 쉼 · 기다리지 않음) */ } } // 🔧 v186 검사: ⚙ 끔이어도 부름 (끔 → 열림·증명 지움 · 기록·채점은 안 함)
+    try { this.snTick?.(); if (!this.busy) this.rsTick?.()?.catch?.(() => {}); } catch { /* 🛡🔬 v201 안전망 (1분마다 · 매수 강도만 🛡 신중) · 수빈 밤 연구 (하루 한 번 · 기다리지 않음) */ }
     // 📢 업비트 공지 (1분마다) · 📈 업비트 선행 (⚡스캘핑, 15초마다). 공개 자료, AI 0원
     if (this.cfg.upbit !== false) {
       const now = Date.now();
@@ -2146,5 +2149,6 @@ Object.assign(Engine.prototype, zoMethods); // 🧑‍⚖️ v191 도현 빼기 
 Object.assign(Engine.prototype, suMethods); // 📐 v195
 Object.assign(Engine.prototype, v196Methods); // 🎚 v196
 Object.assign(Engine.prototype, bsMethods); // 💪 v196 매수 강도
+Object.assign(Engine.prototype, rsMethods, snMethods); // 🔬🛡 v201
 Object.assign(Engine.prototype, yrMethods); // 📈 v189 // 🚦📰 v183
 export { roundTripPct };
