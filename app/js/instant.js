@@ -287,6 +287,7 @@ export const methods = {
       if (!sOn && !an) { this.imCand = []; return []; }
       const series = [];
       for (const m of ms) { try { const bars = normCandles(await this.api.candles(m, 5, 200)); if (bars.length) series.push({ market: m, bars }); } catch { /* 그 코인만 */ } }
+      try { this.clFeed?.(series, now); } catch { /* 📐 v202 코드 매수: 같은 5분봉을 그대로 (요청 0) */ }
       const btc = an ? normCandles(await this.api.candles('KRW-BTC', 5, 200).catch(() => [])) : null;
       let floor = SU.margin; try { floor = bsKnobs(this.cfg).ev; } catch { /* 기본 */ }
       const rows = scanRows(series, { rt: roundTripPct(this.cfg), floor, su: sOn, st: sOn ? suState() : null, cap: stopCapOf(this.cfg), buyCap: capOf(this.cfg), analog: an, btc, noise: (() => { try { return J.noiseFactor().x; } catch { return 1; } })(), cal: k => { try { return J.anCalibrate(k); } catch { return k; } } });

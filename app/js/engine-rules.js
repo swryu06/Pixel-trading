@@ -118,7 +118,7 @@ export function scalpMult(pick) {
 }
 
 export const MODE_LABEL = { dry: '가상', live: '실전', hand: '직접' };
-export const EXIT_LABEL = { stop: '손절', target: '익절', partial: '절반 익절', trailstop: '추적 익절', time: '시간 손절', warning: '유의 종목 정리', upwarning: '업비트 공지 정리', scoutavoid: '선발대 회수 (회의 회피)', cutoff: '반납 전 정리', manual: '수동 매도', autoend: '오토 종료 정리', scalptime: '20분 점검 정리', scalpmax: '60분 정리', meetsell: '매도 회의 정리', meethalf: '매도 회의 절반', gone: '수동 정리', bestop: '본전 손절' }; // bestop: 🚪 성적 카드 줄 이름만 (본전으로 올린 손절선에서 판 손절, 기록은 why 'stop' + be:1)
+export const EXIT_LABEL = { stop: '손절', target: '익절', partial: '절반 익절', trailstop: '추적 익절', time: '시간 손절', warning: '유의 종목 정리', upwarning: '업비트 공지 정리', scoutavoid: '선발대 회수 (회의 회피)', cutoff: '반납 전 정리', manual: '수동 매도', autoend: '오토 종료 정리', scalptime: '20분 점검 정리', scalpmax: '60분 정리', meetsell: '매도 회의 정리', meethalf: '매도 회의 절반', gone: '수동 정리', bestop: '본전 손절', stale: '😴 제자리 정리' }; // bestop: 🚪 성적 카드 줄 이름만 (본전으로 올린 손절선에서 판 손절, 기록은 why 'stop' + be:1)
 
 // 지난 회의 뒤로 바뀐 게 없나: 같은 후보, 가격이 각각 max(0.5%, ATR 절반) 안, 사지 않기로 했던 회의, 분석 간격 3번 안
 //  VETO(후보가 다 회의 전 코드 점검에 걸림)는 아님: BTC·체결·호가처럼 몇 분이면 풀리는 조건이라 매번 다시 봄 (AI 0원)
