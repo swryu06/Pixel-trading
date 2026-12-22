@@ -320,9 +320,9 @@ test('💾 백업엔 1년 차트가 안 들어감 · 기록 DB 와 따로', asyn
   assert.ok([...kv.s.keys()].every(k => k === 'idx' || /^KRW-BTC\|15\|\d+$/.test(k)));
 });
 
-test('📦 v189: SW pt-v192 + 새 파일 · ⚙ yearTest 기본 켬 · 카드 · 도현 한 줄 · 점수판 yr · README', () => {
+test('📦 v189: SW pt-v193 + 새 파일 · ⚙ yearTest 기본 켬 · 카드 · 도현 한 줄 · 점수판 yr · README', () => {
   const sw = read('app/sw.js');
-  assert.match(sw, /^const V = 'pt-v192';$/m);
+  assert.match(sw, /^const V = 'pt-v193';$/m);
   for (const f of ['chartcache', 'yeartest', 'wrongnote']) assert.ok(sw.includes(`'js/${f}.js'`), f);
   assert.equal(S.DEFAULT_SETTINGS.yearTest, true);
   const html = read('app/index.html');
@@ -333,7 +333,7 @@ test('📦 v189: SW pt-v192 + 새 파일 · ⚙ yearTest 기본 켬 · 카드 ·
   const en = read('app/js/engine.js');
   assert.match(en, /\.\.\.this\.yrTeam\?\.\(b\.market\)/); assert.match(en, /yr: this\.yrRules\?\.\(\)/);
   const md = read('app/README.md');
-  assert.match(md, /## 📈📕🧪🔭 v189 1년 시험/); assert.match(md, /서비스 워커 `pt-v192`/); assert.match(md, /대용 매수/);
+  assert.match(md, /## 📈📕🧪🔭 v189 1년 시험/); assert.match(md, /서비스 워커 `pt-v193`/); assert.match(md, /대용 매수/);
   assert.match(read('app/js/analog.js'), /o\.bm/);
 });
 

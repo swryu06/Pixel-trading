@@ -1,4 +1,5 @@
 import { Office, AGENTS, nameOf, roleOf, avatar } from './office.js';
+import { autoSleepDue } from './office3d.js';
 import { koNames, shortLine, dispWho } from './names.js';
 import { upGet, parseNotices, _resetUpbit, marketEvents } from './upbit.js';
 // 조사 노트 안의 글도 영어 키 → 한국 이름 (url 은 그대로)
@@ -168,6 +169,30 @@ office.hasNote = k => !!notes[k] || CREW.includes(k); // 말풍선이 뜬 직원
 office.onOpen = k => openSheet(k);
 office.onToss = () => beep(SFX.paper, 0.02);
 office.onBoard = () => openSimChart();
+// 🏢 v193 3D 사무실 (⚙ office3d · 기본 켬): WebGL 이 없거나 만들다 실패하면 예전 픽셀 사무실 그대로
+//  소프트웨어 렌더러(느림·배터리)도 픽셀로 · 시험용 강제 켜기: localStorage 'pt.o3d' = 'force'
+let o3dBusy = false, o3dFailed = false;
+async function sync3d() {
+  let want = true; try { want = S.settings().office3d !== false; } catch { /* 기본 켬 */ }
+  if (!want) { office.drop3d(); return; }
+  if (office.r3 || o3dBusy || o3dFailed) return;
+  o3dBusy = true;
+  try {
+    const force = (() => { try { return localStorage.getItem('pt.o3d') === 'force'; } catch { return false; } })();
+    const m = await import('./office3d.js');
+    const r = await m.create3d(office, $('#office').parentNode, { force });
+    let still = true; try { still = S.settings().office3d !== false; } catch { /* 그대로 */ }
+    if (r && still) office.use3d(r); else r?.destroy();
+  } catch (e) { o3dFailed = true; console.warn('3D 사무실을 못 켜서 픽셀 사무실로 봅니다', e); office.drop3d(); }
+  finally { o3dBusy = false; }
+}
+let o3dLost = 0;
+office.r3fail = e => {
+  console.warn('3D 사무실 그리기 오류 → 픽셀 사무실', e); office.drop3d();
+  if (e?.lost && o3dLost++ < 3) setTimeout(sync3d, 3000); // GPU 를 잠깐 뺏긴 것: 3번까지 다시 켜 봄
+  else o3dFailed = true;
+};
+sync3d();
 // 📈 회의실 차트표: 시완 예측 차트 (회의 후보 → 보유 → 비트코인). 빗썸 공개 차트만 받음, AI 0원
 let simSel = null;
 async function openSimChart(market) {
@@ -1246,6 +1271,8 @@ function fillForm() {
   f.elements.favorites.value = c.favorites.join(', ');
   f.elements.coinMode.value = c.coinMode || 'auto';
   f.elements.sound.value = c.sound || 'on';
+  if (f.elements.office3d) f.elements.office3d.value = String(c.office3d !== false); // 🏢 v193
+  if (f.elements.autoSleepMin) f.elements.autoSleepMin.value = String([5, 10, 30].includes(+c.autoSleepMin) ? +c.autoSleepMin : 0); // 🌙 v193
   drawCoins();
   sui?.loaded(); // ⚙ v177 바뀜 점 · 저장 안 한 변경 수
 }
@@ -1312,6 +1339,8 @@ $('#settings').onsubmit = ev => {
   c.maxReview = +f.elements.maxReview.value; delete c.secondLook; c.waitEntry = f.elements.waitEntry.value !== 'false'; c.protect = f.elements.protect.value !== 'false'; c.sellMeet = f.elements.sellMeet.value !== 'false'; c.social = f.elements.social.value !== 'false'; c.riskTeam = f.elements.riskTeam.value !== 'false'; c.upbit = f.elements.upbit.value !== 'false'; for (const k of ['autopsy', 'squeeze', 'breadth', 'agreeSize', 'livePrice', 'targetLock', 'zenCheck', 'zenWhy', 'feeGate', 'aceCode', 'fastStop', 'limitBuy', 'sellFix', 'reMeet', 'preCheck', 'dangerSize', 'splitBuy', 'strongExit', 'scoreLearn', 'rankGate', 'analog', 'scoreSize', 'binance', 'btcGuard', 'confCalib', 'slipLearn', 'strongBonus', 'scout', 'entryAuto', 'meetGate', 'timingProbe', 'strongFast', 'review', 'upGate', 'confirmEntry', 'codeCrew', 'autoTune']) c[k] = f.elements[k].value !== 'false'; c.dipWait = f.elements.dipWait.value === 'true'; c.tradeReflect = f.elements.tradeReflect.value === 'true';
   c.coinMode = f.elements.coinMode.value === 'only' ? 'only' : 'auto';
   c.sound = f.elements.sound.value;
+  if (f.elements.office3d) c.office3d = f.elements.office3d.value !== 'false'; // 🏢 v193 3D 사무실
+  if (f.elements.autoSleepMin) c.autoSleepMin = [5, 10, 30].includes(+f.elements.autoSleepMin.value) ? +f.elements.autoSleepMin.value : 0; // 🌙 v193 자동 절전
   for (const k of NUMS) { const v = Number(f.elements[k].value); if (!Number.isFinite(v)) continue; if (k in c.schedule) c.schedule[k] = v; else c[k] = v; }
   c.schedule.always = f.elements.always.value === 'true';
   c.schedule.weekday = [f.elements.wdS.value || '18:00', f.elements.wdE.value || '21:00'];
@@ -1328,6 +1357,7 @@ $('#settings').onsubmit = ev => {
   S.saveSettings(c);
   const running = !!engine.timer; engine.stop(); engine.reload(); if (running) engine.start();
   if (office.setZenOff(zoUi())) renderJobs(); // 🧑‍⚖️ v191 도현 자리 다시 배치 (직원 카드는 render 에서)
+  o3dFailed = false; sync3d(); // 🏢 v193 3D 사무실 켬/끔
   fillForm(); // ⚙ v177 저장한 값(고쳐진 값 · 범위 맞춘 값)을 화면에 다시 채움 (fillForm 끝에서 바뀜 점·저장 안 한 변경 수도 새로)
   $('#t-out').textContent = '저장했습니다.' + (c.mode === 'live' && !wasLive ? ' ⚠ 이제부터 승인하면 실제 주문이 나갑니다.' : '');
   render();
@@ -1536,6 +1566,13 @@ function drawSleep() {
 }
 $('#sleep').addEventListener('click', () => { const t = Date.now(); if (t - lastTap < 400) exitSleep(); lastTap = t; });
 $('#b-sleep').onclick = () => enterSleep('manual');
+// 🌙 v193 자동 절전 (⚙ autoSleepMin 분 · 0=끔): 그동안 화면을 안 만지면 절전 화면 (매매·감시는 그대로) · 결재 창이 떠 있으면 절대 안 함
+let lastTouch = Date.now();
+for (const ev of ['pointerdown', 'touchstart', 'keydown', 'wheel']) document.addEventListener(ev, () => { lastTouch = Date.now(); }, { capture: true, passive: true });
+setInterval(() => {
+  let min = 0; try { min = +S.settings().autoSleepMin || 0; } catch { /* 끔 */ }
+  if (autoSleepDue({ min, idleMs: Date.now() - lastTouch, sleeping: !$('#sleep').classList.contains('hide'), approval: !$('#approval').classList.contains('hide') })) enterSleep('idle');
+}, 15000);
 ui.autoStopped = () => exitSleep(); // 오토가 끝나거나 새 매수 멈춤이 되면 절전 화면도 닫음
 ui.wake = () => exitSleep(); // 🚨 손절류 매도가 안 되면 절전 화면을 닫고 사무실로
 // 오토 종료 정리까지 끝나면: 근무를 멈추고 화면 꺼짐 방지를 풀어 아이폰이 스스로 잠기게 (배터리)

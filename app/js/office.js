@@ -296,12 +296,12 @@ class Cat {
 // ── 이펙트
 class Particles {
   constructor() { this.list = []; }
-  burst(x, y, kind) {
+  burst(x, y, kind, g0 = y + 36) { // g0: 바닥 y (🏢 v193 3D 높이 계산용)
     const colors = kind === 'lose' ? ['#5c9bff', '#8ab8ff'] : kind === 'buy' ? ['#ffd23f', '#e8b830', '#fff3a0'] : ['#ff5a6e', '#4fd37e', '#ffd23f', '#5c9bff', '#c878ff'];
     for (let i = 0; i < (kind === 'lose' ? 30 : 40); i++) this.list.push({
       x: x + (Math.random() - .5) * (kind === 'lose' ? 24 : 6), y: kind === 'lose' ? y - 30 : y,
       vx: kind === 'lose' ? 0 : (Math.random() - .5) * .12, vy: kind === 'lose' ? .05 + Math.random() * .04 : -.08 - Math.random() * .1,
-      life: 1200 + Math.random() * 800, c: colors[i % colors.length], g: kind === 'lose' ? 0 : .00018,
+      life: 1200 + Math.random() * 800, c: colors[i % colors.length], g: kind === 'lose' ? 0 : .00018, g0,
     });
   }
   step(dt) { for (const p of this.list) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += p.g * dt; p.life -= dt; } this.list = this.list.filter(p => p.life > 0); }
@@ -435,14 +435,50 @@ export class Office {
     this.cat = new Cat(); this.fx = new Particles(); this.papers = new Papers();
     this.ticker = ''; this.alertUntil = 0; this.t = 0; this.prev = performance.now();
     this.bubbles = {}; this.lv = {};
+    this._paused = false; this.visible = true; this.r3 = null; // 🏢 v193 3D 사무실 (office3d.js) · 사무실 탭 보임
     canvas.addEventListener('click', e => this.tap(e));
-    const loop = now => {
-      const dt = Math.min(200, now - this.prev);
-      if (this.paused) this.prev = now; // 🌙 절전 화면: 그리기 멈춤 (배터리)
-      else if (dt >= 66) { this.prev = now; this.t += dt; this.step(dt); this.draw(); }
-      requestAnimationFrame(loop);
+    // 🌙 절전이면 rAF 자체를 멈춤 (paused = false 로 다시 돎) · 🏢 3D 는 초당 30번 (다른 탭이면 걷기 계산만 15번)
+    this._loop = now => {
+      this.raf = 0;
+      if (this._paused) return;
+      const dt = Math.min(200, now - this.prev), r3 = this.r3;
+      const tab = this._tab === undefined ? (this._tab = this.cv.closest?.('.tab') || null) : this._tab; // 사무실 탭이 아니면 3D 그리기 쉼
+      const show = r3 && this.visible !== false && (!tab || tab.classList.contains('on')) && !(typeof document !== 'undefined' && document.hidden);
+      if (dt >= (show ? 33 : 66)) {
+        this.prev = now; this.t += dt; this.step(dt);
+        if (!r3) this.draw();
+        else if (show) { try { r3.frame(dt); } catch (e) { this.r3fail?.(e); } }
+      }
+      this.raf = requestAnimationFrame(this._loop);
     };
-    requestAnimationFrame(loop);
+    this.raf = requestAnimationFrame(this._loop);
+  }
+  get paused() { return this._paused; }
+  set paused(v) {
+    v = !!v; if (v === this._paused) return;
+    this._paused = v;
+    if (v) { if (this.raf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this.raf); this.raf = 0; return; }
+    this.prev = performance.now();
+    if (!this.raf) this.raf = requestAnimationFrame(this._loop);
+  }
+  // 🏢 v193 3D 켜기/끄기 (픽셀 캔버스는 숨김만 · 끄면 그대로 다시 보임)
+  use3d(r) {
+    this.drop3d(); this.r3 = r;
+    this.cv.parentNode?.classList?.add('o3d');
+    for (const k of Object.keys(this.bubbles)) this.place(k);
+  }
+  drop3d() {
+    const r = this.r3; if (!r) return;
+    this.r3 = null; try { r.destroy(); } catch { /* 이미 */ }
+    this.cv.parentNode?.classList?.remove('o3d');
+    this.bgHour = -1;
+    for (const k of Object.keys(this.bubbles)) this.place(k);
+  }
+  // 📈 화이트보드 화면 위치 (시험·3D 공통)
+  boardPoint() {
+    if (this.r3) return this.r3.boardPoint();
+    const r = this.cv.getBoundingClientRect();
+    return { x: r.left + 136 / W * r.width, y: r.top + 40 / H * r.height };
   }
   addPerson(k) {
     const [x, y] = this.L.seats[k];
@@ -558,6 +594,7 @@ export class Office {
     const p = this.people[k]; if (!p) return;
     if (on) p.busySrc.add(src); else p.busySrc.delete(src);
     if (!on && p.busySrc.size) return; // 다인이 도현 몫까지 일하는 중이면 하나 끝나도 계속
+    if (on && !p.busy) p.busyAt = Date.now(); // 🏢 v193 이름표에 일한 시간
     p.busy = on;
     if (on) this.toMeeting(k);
     if (on && workText) this.showBubble(k, workText, 90000, true);
@@ -599,7 +636,8 @@ export class Office {
     const b = this.bubbles[k], p = this.people[k]; if (!b || !p) return;
     const box = this.ov.getBoundingClientRect(); if (!box.width) return;
     const bw = b.offsetWidth, bh = b.offsetHeight;
-    const ax = p.x / W * box.width, ay = (p.y - 54) / H * box.height; // 이름표 위
+    const a3 = this.r3?.anchor?.(k); // 🏢 3D: 이름표 바로 위
+    const ax = a3 ? a3.x : p.x / W * box.width, ay = a3 ? a3.y : (p.y - 54) / H * box.height; // 이름표 위
     const left = Math.min(box.width - bw - 4, Math.max(4, ax - bw / 2));
     const top = Math.max(4, ay - bh - 6);
     b.style.left = left + 'px'; b.style.top = top + 'px';
@@ -618,13 +656,17 @@ export class Office {
     // 📈 회의실 화이트보드(차트표) → 시완 예측 차트
     if (this.onBoard && x >= 108 && x <= 164 && y >= 26 && y <= 54) { this.onBoard(); return; }
     const best = this.pick(x, y);
-    if (best) {
-      const b = this.bubbles[best];
-      if (b && b.classList.contains('show') && !b.classList.contains('work') && this.hasNote?.(best)) this.onOpen?.(best);
-      else this.showBubble(best, this.people[best].last || `${roleOf(best)} 담당입니다. 대기 중이에요.`, 6000);
-    }
-    else if (Math.hypot(this.cat.x - x, this.cat.y - 5 - y) < 12) { this.cat.sit = 3000; this.fx.burst(this.cat.x, this.cat.y - 12, 'buy'); }
+    if (best) this.tapWho(best);
+    else if (Math.hypot(this.cat.x - x, this.cat.y - 5 - y) < 12) this.tapCat();
   }
+  // 직원을 누름 (픽셀·3D 같은 동작): 말풍선이 떠 있으면 자세히 · 아니면 최근 말
+  tapWho(best) {
+    if (!this.people[best]) return;
+    const b = this.bubbles[best];
+    if (b && b.classList.contains('show') && !b.classList.contains('work') && this.hasNote?.(best)) this.onOpen?.(best);
+    else this.showBubble(best, this.people[best].last || `${roleOf(best)} 담당입니다. 대기 중이에요.`, 6000);
+  }
+  tapCat() { this.cat.sit = 3000; this.fx.burst(this.cat.x, this.cat.y - 12, 'buy', this.cat.y); }
   clearBubbles() { for (const b of Object.values(this.bubbles)) b.classList.remove('show'); }
   setLevels(l) { this.lv = Object.fromEntries(Object.entries(l || {}).map(([k, x]) => [k, x.lv])); }
   // 직원 상태 (이름표 점 색·직원 카드에 씀)

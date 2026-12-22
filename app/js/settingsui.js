@@ -40,6 +40,8 @@ export const FIELDS = {
   coinMode: ['base', '분석할 코인 방식', '자동(거래대금 상위 + 고른 코인) · 고른 코인만'],
   favorites: ['base', '고른 코인', '쉼표로 · 예: PEPE, ONDO'],
   sound: ['base', '효과음', '켜기 · 무음에서도 켜기 · 끄기'],
+  office3d: ['base', '🏢 3D 사무실', '움직이는 3D 사무실 · 끄면 예전 픽셀 사무실'],
+  autoSleepMin: ['base', '🌙 자동 절전', '몇 분 안 만지면 절전 화면 (매매는 그대로) · 결재 창이 뜨면 안 함'],
   // 🛡 안전장치
   riskPerTradePct: ['safe', '손절 때 잃는 돈 %', '한 번 손절에 자본의 몇 %'],
   partialTakePct: ['safe', '목표가에서 먼저 팔 비율 %', '0이면 목표가에서 전량'],

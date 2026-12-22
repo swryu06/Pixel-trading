@@ -314,8 +314,8 @@ test("🗣 '확실'은 날짜 5일부터 · 날짜 수에 맞는 기준(양쪽 5
 });
 
 // ── 서비스 워커 ─────────────────────────────────────────────────────────────
-test('🔧 서비스 워커: 버전 pt-v192 · 모든 js 파일 목록에 있음', () => {
+test('🔧 서비스 워커: 버전 pt-v193 · 모든 js 파일 목록에 있음', () => {
   const sw = read('sw.js');
-  assert.match(sw, /^const V = 'pt-v192';$/m);
+  assert.match(sw, /^const V = 'pt-v193';$/m);
   for (const f of ['numbers.js', 'inspect.js', 'debatestats.js', 'agents.js', 'engine.js']) assert.ok(sw.includes(`'js/${f}'`), f);
 });

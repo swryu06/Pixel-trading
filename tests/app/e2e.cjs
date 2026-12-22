@@ -154,8 +154,8 @@ async function dainCheck(page, shadow = true) {
     await page.click('[data-tab=office]'); await page.waitForTimeout(300);
     await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/scalp-office.png' });
     // 📈 회의실 화이트보드를 누르면 시완 예측 차트
-    const bb = await page.locator('#office').boundingBox();
-    await page.mouse.click(bb.x + 136 / 360 * bb.width, bb.y + 40 / 460 * bb.height);
+    const bp = await page.evaluate(() => window.__office.boardPoint()); // 🏢 v193 픽셀·3D 공통 (화이트보드 화면 위치)
+    await page.mouse.click(bp.x, bp.y);
     const simChart = await page.waitForFunction(() => /60분 뒤 가격/.test(document.querySelector('#sv-lines')?.textContent || '') && document.querySelector('#sv-cv')?.width > 100, null, { timeout: 10000 }).then(() => true, () => false);
     await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/scalp-simchart.png' });
     await page.evaluate(() => document.querySelector('#sheet [data-x]')?.click());

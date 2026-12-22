@@ -66,8 +66,8 @@ test('⚙ 묶음 열림은 이 탭 안에서만 · 처음엔 전부 접힘 · �
   assert.match(sui, /g\.id === 'conn' && missing\(\) \? '🔑 키 필요'/);
 });
 
-test('📦 서비스 워커 pt-v192 · README v181 절', () => {
-  assert.match(read('app/sw.js'), /^const V = 'pt-v192';$/m);
+test('📦 서비스 워커 pt-v193 · README v181 절', () => {
+  assert.match(read('app/sw.js'), /^const V = 'pt-v193';$/m);
   const md = read('app/README.md');
   assert.match(md, /## 📁 v181 탭 다시 열면 전부 접힘/);
   assert.match(md, /저장 안 한 값은 그대로/);
