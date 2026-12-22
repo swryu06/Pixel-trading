@@ -279,7 +279,7 @@ test('💰 크기 ×1: 옛 관문 밖 후보(od · og 0)는 보통 매수와 같
   assert.match(read('app/js/rescue.js'), /res\?\.odSkip/);
 });
 
-test('🧩 화면·설정·버전: ⚙ openDebate (👥 묶음) · 🚪 카드 · 서비스 워커 pt-v196 + opendebate.js · README', () => {
+test('🧩 화면·설정·버전: ⚙ openDebate (👥 묶음) · 🚪 카드 · 서비스 워커 pt-v197 + opendebate.js · README', () => {
   assert.deepEqual(U.FIELDS.openDebate.slice(0, 2), ['crew', '🗣 토론 항상 열기']);
   assert.equal(U.formDefault('openDebate'), 'true');
   const idx = read('app/index.html');
@@ -288,8 +288,8 @@ test('🧩 화면·설정·버전: ⚙ openDebate (👥 묶음) · 🚪 카드 �
   const main = read('app/js/main.js');
   assert.match(main, /c\.openDebate = f\.elements\.openDebate\.value !== 'false'/);
   assert.match(main, /ogCard\(J\.preds\(\), J\.trades\(\), engine\.cfg\)/);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v196';$/m); assert.ok(sw.includes("'js/opendebate.js'"));
-  const md = read('app/README.md'); assert.match(md, /## 🗣 v188 토론 항상 열기/); assert.match(md, /서비스 워커 `pt-v196`/);
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v197';$/m); assert.ok(sw.includes("'js/opendebate.js'"));
+  const md = read('app/README.md'); assert.match(md, /## 🗣 v188 토론 항상 열기/); assert.match(md, /서비스 워커 `pt-v197`/);
 });
 
 // ── 🔧 v188 검사 반영 ─────────────────────────────────────────────────────

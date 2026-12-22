@@ -278,7 +278,7 @@ test('🏷 큰 저장소 기록 이름: 모든 IDB_KEYS 에 한글 이름 (🤝 
   for (const k of S.IDB_KEYS) assert.ok(S.GUARD_LABEL[k], k);
   assert.equal(S.GUARD_LABEL.cnbDaily, '🤝 합의 가점 하루 요약');
 });
-test('📦 서비스 워커 pt-v196 · README v183', () => {
-  assert.match(read('app/sw.js'), /^const V = 'pt-v196';$/m);
+test('📦 서비스 워커 pt-v197 · README v183', () => {
+  assert.match(read('app/sw.js'), /^const V = 'pt-v197';$/m);
   assert.match(read('app/README.md'), /## 🔧 v183 버그 고침/);
 });

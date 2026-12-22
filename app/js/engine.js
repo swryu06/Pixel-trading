@@ -18,7 +18,9 @@ import { normCandles } from './ta.js';
 import { readTape, fakeBreakout } from './tape.js';
 import { UPBIT, UpbitLead, upGet, parseNotices, KIND_WORD, marketEvents } from './upbit.js';
 import { BINANCE, BinanceLead, bnSymbols, bnPrices, toKRW } from './binance.js';
-import { LivePrices } from './live.js';
+import { Realtime, RT, rtWanted, rtCodes } from './realtime.js'; // ⚡ v197 실시간 시세 (빗썸 웹소켓 2.0 · 예전 live.js 대신)
+import { errAdd } from './errlog.js';
+import { FD } from './risk.js';
 import { BREADTH, pushBreadth, breadthOf, breadthBlock } from './breadth.js';
 import * as J from './journal.js';
 import { entSnap, autCheck, autopsyRun, ruleKo, AUT, addGhost, reLast } from './autopsy.js';
@@ -302,7 +304,7 @@ export class Engine {
     S.save('levels', now);
     this.ui.levels?.(now);
   }
-  stop() { clearInterval(this.timer); clearInterval(this.fastTimer); this.timer = null; this.fastTimer = null; this.live?.close(); }
+  stop() { clearInterval(this.timer); clearInterval(this.fastTimer); this.timer = null; this.fastTimer = null; try { this.rt?.stop(); } catch { /* ⚡ v197 */ } }
   // 🎯 빠른 감시 (지훈): 자동 매매 보유 코인 전부를 1.5초마다 (실시간 시세가 살아 있는 코인은 조회 생략).
   //  손절선 닿으면 바로 팖 · ⚡스캘핑 목표가 닿으면 바로 매도 회의 (5초 감시를 기다리지 않음)
   async fastStop() {
@@ -311,8 +313,10 @@ export class Engine {
     if (!ps.length) return;
     this.fastBusy = true;
     try {
-      const need = [...new Set(ps.map(p => p.market))].filter(m => !this.live?.fresh(m));
-      if (need.length) { const ts = await this.api.ticker(need); for (const t of ts || []) if (+t.trade_price > 0) this.prices[t.market] = +t.trade_price; }
+      // ⚡ v197: 실시간이 모두 신선(≤ 5초)하면 조회는 ×3 간격(4.5초)으로만 · 하나라도 낡으면 예전처럼 1.5초마다 전부
+      const ms = [...new Set(ps.map(p => p.market))], rt = this.rtLive(), t0 = Date.now();
+      const slow = rt && !this.rtForce && ms.every(m => rt.fresh(m)) && t0 - (this.fastRestAt || 0) < FAST_STOP.ms * RT.slowX;
+      if (!slow) { this.fastRestAt = t0; const ts = await this.api.ticker(ms); for (const t of ts || []) if (+t.trade_price > 0) this.pxRest(t.market, +t.trade_price, t0); }
       for (const pos of ps) await this.fastCheck(pos, this.prices[pos.market]);
     } finally { this.fastBusy = false; }
   }
@@ -339,15 +343,72 @@ export class Engine {
       this.sellMeeting(pos, 'target', px).catch(e => this.log(`매도 회의 오류: ${e.message}`));
     }
   }
-  // ⚡ 실시간 시세 한 건 (빗썸 웹소켓): 가격 반영하고 그 코인 보유분을 바로 점검 (같은 코인 0.3초에 한 번)
-  onLive(m, px) {
-    this.prices[m] = px;
-    if (this.cfg.fastStop === false || this.roTick()) return; // 🔧 v183 🪟 보기만 창은 주문 안 함 · 이어받았으면 보유를 먼저 다시 읽음
-    const t = Date.now(), at = (this.liveAt ||= {});
-    if (t - (at[m] || 0) < 300) return;
-    at[m] = t;
-    for (const pos of this.st.positions.filter(p => p.market === m && p.mode !== 'hand')) this.fastCheck(pos, px).catch(() => {});
+  // ⚡ 실시간 시세 한 건 (예전 이름 · 시험용): v197 onRtTick 으로
+  onLive(m, px) { return this.onRtTick({ market: m, price: px, at: Date.now(), src: 'ws' }); }
+  // ⚡ v197 조회 가격: 그 사이 실시간 체결이 더 새로 왔으면 덮지 않음 (한 가격 · 출처·시각 표시)
+  pxRest(m, px, t0 = Date.now()) {
+    if (!(px > 0)) return;
+    if (this.rt?.last?.[m] > t0 && this.pxAt?.[m]?.src === 'ws') return;
+    this.prices[m] = px; (this.pxAt ||= {})[m] = { src: 'rest', at: Date.now() };
   }
+  // ⚡ v197 실시간 시세 한 건: 같은 가격 기록에 넣고(출처 ws) · 보유 코인이면 바로 매도 점검 (같은 코인 0.3초에 한 번 · 한 번에 하나)
+  onRtTick(t) {
+    const m = t?.market, px = +t?.price;
+    if (!m || !(px > 0)) return;
+    this.prices[m] = px; (this.pxAt ||= {})[m] = { src: 'ws', at: t.at || Date.now() };
+    if (this.cfg.fastStop === false || this.roTick()) return; // 🔧 v183 🪟 보기만 창은 주문 안 함 · 이어받았으면 보유를 먼저 다시 읽음
+    const now = Date.now(), at = (this.liveAt ||= {});
+    if (now - (at[m] || 0) < RT.throttleMs) return;
+    if (!this.st.positions.some(p => p.market === m && p.mode !== 'hand')) return;
+    at[m] = now;
+    this.wsExit(m, px).catch(e => this.rtErr(e));
+  }
+  // ⚡ v197 실시간 매도 점검: 빠른 감시(손절 · 🪤 비상선 · 🪤 5분봉 마감 · 🐘 목표 · ⚡ 목표 회의) → 5초 점검과 같은 규칙(본전 · 추적 · 절반 익절 · 목표 · 시간)
+  //  같은 코인은 한 번에 하나 (wsBusy) · 매도는 close 의 closing 잠금을 그대로 (두 번 안 팖) · ✋ 직접 주문 보유는 5초 점검이 물어봄
+  async wsExit(m, px) {
+    const busy = (this.wsBusy ||= new Set());
+    if (busy.has(m)) return 0;
+    busy.add(m);
+    let n = 0;
+    try {
+      const ph = this.ph();
+      for (const pos of this.st.positions.filter(p => p.market === m && p.mode !== 'hand')) {
+        if (!this.st.positions.includes(pos) || this.closing?.has(pos.id)) continue;
+        const q0 = pos.qty;
+        await this.fastCheck(pos, px);
+        if (this.st.positions.includes(pos) && pos.qty === q0 && !this.closing?.has(pos.id) && !this.sellBusy?.has(pos.id)) {
+          const was = { p: pos.partialDone, c: pos.checked, b: pos.beDone };
+          if (!(pos.maxPx >= px)) pos.maxPx = px;
+          const why = checkExit(pos, px, ph, this.cfg);
+          if (why && !(pos.scalp && !pos.big4 && (why === 'target' || why === 'scalptime'))) await this.exitAct(pos, why, px, was); // ⚡ 목표 회의는 빠른 감시가 · 20분 점검 회의는 5초 점검이
+        }
+        if (!this.st.positions.includes(pos) || pos.qty < q0) { n++; this.rtCount(px >= pos.entry ? 'take' : 'stop'); }
+      }
+    } finally { busy.delete(m); }
+    return n;
+  }
+  // ⚡ v197 실시간 5분봉 마감 (한국 시각 경계): 🪤 종가 확인 손절 보유는 그 봉의 진짜 마지막 체결로 마감 판단 (조회는 그대로 · 끊겼던 봉은 안 옴)
+  onRtBar(b) {
+    try {
+      if (!b?.m || !(b.c > 0) || this.roTick()) return 0;
+      const k = Math.floor(b.t0 / FD.barMs);
+      let n = 0;
+      for (const pos of this.st.positions) {
+        if (pos.market !== b.m || pos.mode === 'hand' || !pos.fd || pos.fd.cc || !fdActive(pos, this.cfg)) continue;
+        if (pos.fd.b != null && pos.fd.b > k) continue; // 이미 다음 봉으로 넘어감 (조회가 먼저 봄)
+        pos.fd.b = k; pos.fd.lp = b.c; if (b.l <= pos.stop) pos.fd.dip = 1;
+        n++;
+      }
+      if (n && this.cfg.fastStop !== false) this.wsExit(b.m, this.prices[b.m] || b.c).catch(e => this.rtErr(e));
+      return n;
+    } catch (e) { this.rtErr(e); return 0; }
+  }
+  rtLive() { return this.rt && this.cfg.fastStop !== false && rtWanted(this.cfg) && this.rt.state() === 'live' ? this.rt : null; }
+  rtErr(e) { try { errAdd('error', `⚡ 실시간 시세: ${e?.message || e}`, 'engine.js'); } catch { /* 기록만 */ } }
+  rtCount(kind) { try { const c = S.load('rtStats', {}) || {}; c[kind] = (c[kind] || 0) + 1; S.save('rtStats', c); } catch { /* 표시용 */ } }
+  rtInfo() { try { return this.rt?.view() || null; } catch { return null; } }
+  // 화면을 다시 봄 · 인터넷 돌아옴: 실시간은 바로 다시 연결 · 다음 점검은 조회 한 번 (늦추지 않음)
+  rtWake() { this.rtForce = true; try { this.rt?.onVisible(); } catch (e) { this.rtErr(e); } }
   async breadthPoll(now = Date.now()) {
     const ms = await this.krwMarkets(now), px = {};
     for (let i = 0; i < ms.length; i += BREADTH.chunk) for (const t of (await this.api.ticker(ms.slice(i, i + BREADTH.chunk))) || []) if (+t.trade_price > 0) px[t.market] = +t.trade_price;
@@ -357,11 +418,15 @@ export class Engine {
     if (this.brLow !== !!was && b) this.ui.say('SIM', this.brLow ? `${breadthBlock(b)}. 회복할 때까지 새로 안 삽니다.` : `🌊 시장 폭 회복: 최근 ${BREADTH.winMin}분에 오른 코인 ${b.pct}%. 다시 삽니다.`);
     return b;
   }
+  // ⚡ v197 실시간 시세 켜기·구독 목록 (보유 늘 · BTC · 결재·대기 작전 · 회의 후보 · 30개까지) · 어떤 오류도 조회 감시를 멈추지 않음
   liveSync() {
-    if (this.cfg.livePrice === false || this.cfg.fastStop === false) { this.live?.set([]); return; }
-    this.live ||= new LivePrices({ onPrice: (m, px) => this.onLive(m, px) });
-    this.live.resume();
-    this.live.set(this.st.positions.filter(p => p.mode !== 'hand').map(p => p.market));
+    try {
+      if (!rtWanted(this.cfg) || !this.timer || S.roWatch()) { this.rt?.stop(); return; }
+      this.rt ||= new Realtime({ onTick: t => this.onRtTick(t), onBar: b => this.onRtBar(b), onError: msg => { try { errAdd('error', msg, 'realtime.js'); } catch { /* 기록만 */ } } });
+      this.rt.start();
+      const st = this.st;
+      this.rt.want(rtCodes({ held: st.positions.map(p => p.market), pending: [st.pending?.market, ...(st.waits || []).map(w => w.market)].filter(Boolean), cands: (st.watch?.coins || []).map(c => c.m) }));
+    } catch (e) { this.rtErr(e); }
   }
 
   brakeTick() {
@@ -463,6 +528,22 @@ export class Engine {
     }
     return false;
   }
+  // 보유 한 개의 매도 규칙 결과 처리 (5초 점검 · ⚡ v197 실시간 점검이 같이 씀): 매도 회의 · 본전/추적 손절선 · 절반 익절 · 정리
+  async exitAct(pos, why, px, was = {}) {
+    // 📡 보유 코인은 모두 지훈 담당: 약한 신호 감시·매도 회의(스캘핑이 아닌 보유도). ⚡스캘핑 목표가·20분 점검은 매도 회의, 손절·60분·반납 정리는 즉시
+    if (pos.scalp && !pos.big4 && (why === 'target' || why === 'scalptime')) { this.sellMeeting(pos, why, px).catch(e => this.log(`매도 회의 오류: ${e.message}`)); return; }
+    if (pos.scalp && (['stop', 'scalpmax', 'cutoff'].includes(why) || (pos.big4 && why === 'time')) && !this.closing?.has(pos.id)) this.ui.say('WATCH', `🚨 ${pos.name} ${why === 'stop' ? (pos.checked || pos.partialDone ? '추적 손절선' : pos.beDone && pos.big4 ? '본전 손절선' : '손절선') : pos.big4 && why === 'time' ? '🐘 4시간 정리' : EXIT_LABEL[why]}! 회의 없이 바로 팝니다.`);
+    if (pos.big4 && why === 'target' && !this.closing?.has(pos.id)) this.ui.say('WATCH', `🐘 ${pos.name} 4시간 계획 목표가 도달! 계획대로 익절합니다.`); // 🐘 v186 4시간 계획은 매도 회의 없이 계획대로
+    if (why === 'trail') {
+      if (pos.big4) { if (!was.b) { pos.beDone = true; this.ui.say('WATCH', `🐘 ${pos.name} +${pos.big4.be ?? 0.6}% 넘어서 손절선을 본전(비용 포함)으로 올립니다 (4시간 계획).`); } this.save(); return; }
+      if (pos.scalp && pos.checked && !was.c) { this.ui.say('WATCH', `⚡ ${pos.name} ${SCALP.checkMin}분 점검: ${((px / pos.entry - 1) * 100).toFixed(2)}% 수익이라 계속 들고 갑니다. 최고가에서 ${pos.trailPct.toFixed(1)}% 빠지면 팝니다 (최대 ${pos.maxMin || SCALP.maxMin}분).`); this.watchNote?.(pos, px, '계속 보유', [`${SCALP.checkMin}분 점검: 수익 ${((px / pos.entry - 1) * 100).toFixed(2)}%${SCALP.keepPct > 0 ? ` (기준 +${SCALP.keepPct}% 이상)` : ' (수익 중)'}이라 들고 감`, `이제 최고가에서 ${pos.trailPct.toFixed(1)}% 빠지면 팖 · 손절선 ${Math.round(pos.stop).toLocaleString()}원`]); }
+      else if (pos.scalp && !pos.checked && !was.b) { pos.beDone = true; this.ui.say('WATCH', `${pos.name} 수익이 손절 폭만큼 났습니다. 손절선을 본전으로 올립니다.`); this.watchNote?.(pos, px, '손절선 본전으로', [`수익 ${((px / pos.entry - 1) * 100).toFixed(2)}%가 처음 손절 폭만큼 나서, 손해 안 보게 손절선을 본전 근처 ${Math.round(pos.stop).toLocaleString()}원으로 올림`]); }
+      else if (!pos.scalp && !was.p) this.ui.say('WATCH', `${pos.name} 수익이 손절 폭만큼 났습니다. 손절선을 본전으로 올립니다.`);
+      this.save();
+    } else if (why && pos.mode === 'hand') this.askSell(pos, why === 'partial' ? 'target' : why === 'stop' && (was.p || pos.checked) ? 'trailstop' : why, px);
+    else if (why === 'partial') await this.close(pos, 'partial', px, this.cfg.partialTakePct / 100);
+    else if (why) await this.close(pos, why === 'stop' && (was.p || pos.checked || pos.locked) ? 'trailstop' : why, px);
+  }
   async tick() {
     if (this.roTick()) { this.ui.render(this); return; } // 🔧 v183 🪟 보기만
     this.rollDay();
@@ -511,13 +592,18 @@ export class Engine {
     // v170: 보유 시세 요청이 실패해 틱이 멈춰도 보유 코인 악재 알림은 나가도록 보유 감시보다 먼저 시작
     if (this.cfg.newsWatch !== false && !this.newsBusy) this.newsTick().catch(() => {});
     // 1) 보유 감시 (새 매수 멈춤(kill)·한도와 무관하게 항상)
-    if (!this.st.positions.length && this.live?.markets.length) this.live.set([]);
+    this.liveSync(); // ⚡ v197 실시간 시세 구독 목록 (보유가 없어도 BTC·후보)
     if (this.st.positions.length) {
       let ts;
-      try { ts = await this.api.ticker([...new Set([...this.st.positions.map(p => p.market), 'KRW-BTC'])]); this.apiFails = 0; }
-      catch (e) { this.apiBad(e.message); throw e; }
+      // ⚡ v197: 실시간이 보유·BTC 모두 신선(≤ 5초)하면 조회는 ×3 간격(15초)으로만 · 낡거나 끊기거나 화면이 꺼졌다 켜지면 바로 예전 5초
+      const want = [...new Set([...this.st.positions.map(p => p.market), 'KRW-BTC'])], rt = this.rtLive(), t0 = Date.now();
+      if (rt && !this.rtForce && gapMs <= 60e3 && want.every(m => rt.fresh(m) && this.prices[m] > 0) && nowMs - (this.heldRestAt || 0) < 5000 * RT.slowX) ts = want.map(m => ({ market: m, trade_price: this.prices[m] }));
+      else {
+        try { ts = await this.api.ticker(want); this.apiFails = 0; this.heldRestAt = nowMs; this.rtForce = false; }
+        catch (e) { this.apiBad(e.message); throw e; }
+      }
       if (gapMs > 60e3) await this.catchUp(prevTick, gapMs, ts);
-      for (const t of ts) this.prices[t.market] = +t.trade_price;
+      for (const t of ts) this.pxRest(t.market, +t.trade_price, t0);
       if (this.prices['KRW-BTC']) { (this.btcHist ||= []).push([nowMs, this.prices['KRW-BTC']]); this.btcHist = this.btcHist.filter(([t]) => nowMs - t <= 60 * 60e3); }
       for (const pos of [...this.st.positions]) {
         const px = this.prices[pos.market]; if (!px) continue;
@@ -528,22 +614,9 @@ export class Engine {
         if (pos.split && nowMs >= pos.split.at && !this.closing?.has(pos.id)) await this.splitFill(pos, px);
         const why = checkExit(pos, px, ph, this.cfg);
         if (!why && pos.dca) await this.dcaWatch?.(pos, px, nowMs); // 🐘 v187 나눠 사기 2·3차 (파는 중·손절이면 안 삼)
-        // 📡 보유 코인은 모두 지훈 담당: 약한 신호 감시·매도 회의(스캘핑이 아닌 보유도). ⚡스캘핑 목표가·20분 점검은 매도 회의, 손절·60분·반납 정리는 즉시
-        if (pos.scalp && !pos.big4 && (why === 'target' || why === 'scalptime')) { this.sellMeeting(pos, why, px).catch(e => this.log(`매도 회의 오류: ${e.message}`)); continue; }
-        if (pos.scalp && (['stop', 'scalpmax', 'cutoff'].includes(why) || (pos.big4 && why === 'time')) && !this.closing?.has(pos.id)) this.ui.say('WATCH', `🚨 ${pos.name} ${why === 'stop' ? (pos.checked || pos.partialDone ? '추적 손절선' : pos.beDone && pos.big4 ? '본전 손절선' : '손절선') : pos.big4 && why === 'time' ? '🐘 4시간 정리' : EXIT_LABEL[why]}! 회의 없이 바로 팝니다.`);
-        if (pos.big4 && why === 'target' && !this.closing?.has(pos.id)) this.ui.say('WATCH', `🐘 ${pos.name} 4시간 계획 목표가 도달! 계획대로 익절합니다.`); // 🐘 v186 4시간 계획은 매도 회의 없이 계획대로
-        if (!why && !pos.big4 && !this.sellBusy?.has(pos.id)) this.softWatch(pos, px).catch(() => {}); // 🐘 4시간 계획 보유는 약한 신호 매도 회의 안 함 (그림자로 증명한 계획 그대로)
-        if (why === 'trail') {
-          if (pos.big4) { if (!wasBe) { pos.beDone = true; this.ui.say('WATCH', `🐘 ${pos.name} +${pos.big4.be ?? 0.6}% 넘어서 손절선을 본전(비용 포함)으로 올립니다 (4시간 계획).`); } this.save(); continue; }
-          if (pos.scalp && pos.checked && !wasChecked) { this.ui.say('WATCH', `⚡ ${pos.name} ${SCALP.checkMin}분 점검: ${((px / pos.entry - 1) * 100).toFixed(2)}% 수익이라 계속 들고 갑니다. 최고가에서 ${pos.trailPct.toFixed(1)}% 빠지면 팝니다 (최대 ${pos.maxMin || SCALP.maxMin}분).`); this.watchNote?.(pos, px, '계속 보유', [`${SCALP.checkMin}분 점검: 수익 ${((px / pos.entry - 1) * 100).toFixed(2)}%${SCALP.keepPct > 0 ? ` (기준 +${SCALP.keepPct}% 이상)` : ' (수익 중)'}이라 들고 감`, `이제 최고가에서 ${pos.trailPct.toFixed(1)}% 빠지면 팖 · 손절선 ${Math.round(pos.stop).toLocaleString()}원`]); }
-          else if (pos.scalp && !pos.checked && !wasBe) { pos.beDone = true; this.ui.say('WATCH', `${pos.name} 수익이 손절 폭만큼 났습니다. 손절선을 본전으로 올립니다.`); this.watchNote?.(pos, px, '손절선 본전으로', [`수익 ${((px / pos.entry - 1) * 100).toFixed(2)}%가 처음 손절 폭만큼 나서, 손해 안 보게 손절선을 본전 근처 ${Math.round(pos.stop).toLocaleString()}원으로 올림`]); }
-          else if (!pos.scalp && !wasPartial) this.ui.say('WATCH', `${pos.name} 수익이 손절 폭만큼 났습니다. 손절선을 본전으로 올립니다.`);
-          this.save();
-        } else if (why && pos.mode === 'hand') this.askSell(pos, why === 'partial' ? 'target' : why === 'stop' && (wasPartial || pos.checked) ? 'trailstop' : why, px);
-        else if (why === 'partial') await this.close(pos, 'partial', px, this.cfg.partialTakePct / 100);
-        else if (why) await this.close(pos, why === 'stop' && (wasPartial || pos.checked || pos.locked) ? 'trailstop' : why, px);
+        if (!why) { if (!pos.big4 && !this.sellBusy?.has(pos.id)) this.softWatch(pos, px).catch(() => {}); continue; } // 🐘 4시간 계획 보유는 약한 신호 매도 회의 안 함 (그림자로 증명한 계획 그대로)
+        await this.exitAct(pos, why, px, { p: wasPartial, c: wasChecked, b: wasBe }); // ⚡ v197 실시간 점검과 같은 길
       }
-      this.liveSync();
       // 보유 코인이 빗썸 유의 종목으로 지정되면 바로 정리 (1분마다, AI 비용 없음)
       if (Date.now() - (this.lastWarnCheck || 0) > 60e3) {
         this.lastWarnCheck = Date.now();

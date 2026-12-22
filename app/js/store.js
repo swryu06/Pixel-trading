@@ -596,7 +596,8 @@ export const DEFAULT_SETTINGS = {
   squeeze: true,                  // 🗜 스퀴즈 해제: 막 풀린 코인 가점 (최근 성적 플러스일 때만)
   breadth: true,                  // 🌊 시장 폭: 최근 5분 오른 코인 30% 미만이면 새로 안 삼
   agreeSize: true,                // 🤝 기록상 지는 직원 의견 일치도 구간이면 크기 절반
-  livePrice: true,                // ⚡ 보유 코인 실시간 시세 (빗썸 웹소켓)
+  livePrice: true,                // ⚡ 보유 코인 실시간 시세 (빗썸 웹소켓) · 끄면 v197 실시간도 꺼짐
+  realtimeWs: 'on',               // ⚡ v197 실시간 시세: 'on' 빗썸 웹소켓 2.0 (보유·결재·대기·후보 30개까지 · 체결마다 손절·익절 점검 · 5분봉 마감 · 신선하면 조회 ×3 늦춤) / 'off' 예전 조회만
   targetLock: true,               // 🔒 목표가 닿으면 매도 회의 전에 손절선부터 올림
   zenCheck: true,                 // 🔍 도현 관망 이유를 지금 숫자로 검산 (정반대면 뺌)
   zenWhy: true,                   // ✋ 기록상 자주 틀린 관망 이유는 도현이 못 쓰게

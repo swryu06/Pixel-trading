@@ -6,6 +6,7 @@
 import * as S from './store.js';
 import * as J from './journal.js';
 import { lightRows, LIGHT_DOT } from './links.js';
+import { rtLight, rtChip } from './realtime.js'; // ⚡ v197 실시간 불빛
 import { cgGate } from './community.js';
 import { kitRows } from './kit.js';
 import { errCardHtml, errCounts } from './errlog.js';
@@ -108,9 +109,10 @@ export function setupOwner({ engine, $ = s => document.querySelector(s), showTab
     if (it.go === 'backup') return openRecap();
     if (it.go === 'credit') return showCard('<div class="recap"><header><b>💳 Claude 충전금 부족</b><button data-x aria-label="닫기">✕</button></header><p>Anthropic 콘솔(console.anthropic.com)에서 충전해 주세요. 충전되면 30분 안에 저절로 다시 분석해요. 그동안 보유 코인 손절·정리는 계속 지켜요.</p></div>');
   };
+  const rtOf = now => { try { return rtLight(engine.rtInfo?.(), engine.cfg, now); } catch { return null; } }; // ⚡ v197
   bell.onclick = () => go(needs()[0]);
   lights.onclick = () => {
-    const now = Date.now(), rows = lightRows({ cfg: engine.cfg, down: engine.down, credit: engine.st.credit, cg: cgGate }, now);
+    const now = Date.now(), rows = lightRows({ cfg: engine.cfg, down: engine.down, credit: engine.st.credit, cg: cgGate, rt: rtOf(now) }, now);
     showCard(`<div class="recap lightsheet"><header><b>🔌 연결 상태</b><button data-x aria-label="닫기">✕</button></header><table class="sb">${rows.map(r => `<tr><td>${LIGHT_DOT[r.c]} ${esc(r.label)}</td><td>${esc(r.t)}</td></tr>`).join('')}</table>`
       + '<p class="note">새로 묻지 않고 최근 기록만 보여 줘요. 쉬는 연결은 30초 → 1분 → 2분 → 4분 → 최대 10분 뒤 다시 해 보고, 앱을 다시 보거나 인터넷이 돌아오면 바로 다시 해요. 사이트가 거절한 경우(요청 한도 등)는 그대로 쉬어요.</p></div>');
   };
@@ -184,7 +186,8 @@ export function setupOwner({ engine, $ = s => document.querySelector(s), showTab
     try {
       // 🔌 불빛 칩: 점 여섯 개
       const rows = lightRows({ cfg: engine.cfg, down: engine.down, credit: engine.st.credit, cg: cgGate }, now);
-      const dots = '🔌' + rows.map(r => LIGHT_DOT[r.c]).join('');
+      let rtTail = ''; try { rtTail = ' ' + rtChip(engine.rtInfo?.(), engine.cfg, now); } catch { /* ⚡ v197 표시만 */ }
+      const dots = '🔌' + rows.map(r => LIGHT_DOT[r.c]).join('') + rtTail; // ⚡ v197 ⚡🟢3초 (초록 실시간 · 노랑 다시 연결 중 · 회색 꺼짐)
       if (lights.textContent !== dots) lights.textContent = dots;
       lights.classList.toggle('bad', rows.some(r => r.c === 'bad'));
       // 🔔 대표님 할 일

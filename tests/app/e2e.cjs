@@ -91,7 +91,8 @@ const goTab = async (page, n) => { if (await page.isVisible(`nav.tabs [data-tab=
   const fapi = { premiumIndex: { lastFundingRate: '0.0001', markPrice: '95000' }, openInterestHist: Array.from({ length: 25 }, (_, i) => ({ sumOpenInterestValue: String(1e9 + i * 1e6) })), globalLongShortAccountRatio: [{ longShortRatio: '1.8' }], takerlongshortRatio: [{ buySellRatio: '1.1' }] };
   await page.route('https://fapi.binance.com/**', r => { const k = new URL(r.request().url()).pathname.split('/').pop(); r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(fapi[k] ?? {}), headers: { 'access-control-allow-origin': '*' } }); });
   // ⚡ 빗썸 실시간 시세(웹소켓): 가짜 서버가 구독을 받으면 지금 가격을 한 번 보냄
-  await page.routeWebSocket(/ws-api\.bithumb\.com/, ws => { ws.onMessage(m => { try { const codes = JSON.parse(String(m))[1].codes || []; for (const c of codes) ws.send(JSON.stringify({ type: 'ticker', code: c, trade_price: BASE[c.slice(4)] })); } catch { /* 무시 */ } }); });
+  // ⚡ v197 WSBLOCK=1: 웹소켓을 바로 끊음 → 앱은 조회로 똑같이 돌아야 함 (실시간 꺼져도 매매·손절 그대로)
+  await page.routeWebSocket(/ws-api\.bithumb\.com/, ws => { if (process.env.WSBLOCK) { ws.close(); return; } ws.onMessage(m => { try { const codes = JSON.parse(String(m))[1].codes || []; for (const c of codes) ws.send(JSON.stringify({ type: 'ticker', code: c, trade_price: BASE[c.slice(4)] })); } catch { /* 무시 */ } }); });
   await page.route('https://api.upbit.com/**', r => { const u = new URL(r.request().url()); const body = u.pathname.endsWith('/market/all') ? [{ market: 'KRW-BTC', korean_name: '비트코인' }, { market: 'KRW-ETH', korean_name: '이더리움' }] : (u.searchParams.get('markets') || 'KRW-BTC').split(',').map(m => ({ market: m, trade_price: 100, timestamp: Date.now() })); r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) }); });
   await page.route('https://api-manager.upbit.com/**', r => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ success: true, data: { notices: [] } }) }));
   await page.route('https://api.binance.com/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ symbol: 'BTCUSDT', lastPrice: '95000', priceChangePercent: '2.1' }), headers: { 'access-control-allow-origin': '*' } }));
@@ -310,10 +311,10 @@ const goTab = async (page, n) => { if (await page.isVisible(`nav.tabs [data-tab=
   const v170 = await page.evaluate(async () => {
     const q = s => document.querySelector(s), wait = ms => new Promise(r => setTimeout(r, ms)), o = {};
     o.kill = /새 매수 멈춤/.test(q('#b-kill').innerText) && /보유 손절·정리는 계속/.test(q('#b-kill').innerText) && !/긴급정지/.test(document.body.innerText);
-    o.lights = /^🔌[🟢🟡🔴⚪⚫]{6}$/u.test(q('#lights')?.textContent || '');
+    o.lights = /^🔌[🟢🟡🔴⚪⚫]{6} ⚡[🟢🟡⚪](\d+초)?$/u.test(q('#lights')?.textContent || ''); // ⚡ v197 실시간 꼬리
     q('#lights').click(); await wait(150);
     const ls = q('#sheet-card').innerText;
-    o.lightsSheet = ['빗썸 시세', '전달 서버', 'Claude', '업비트', '바이낸스', 'CoinGecko'].every(k => ls.includes(k)) && /정상 · /.test(ls) && /꺼짐 \(설정\)/.test(ls);
+    o.lightsSheet = ['⚡ 실시간', '빗썸 시세', '전달 서버', 'Claude', '업비트', '바이낸스', 'CoinGecko'].every(k => ls.includes(k)) && /정상 · /.test(ls) && /꺼짐 \(설정\)/.test(ls);
     q('#sheet [data-x]')?.click(); await wait(100);
     const e = window.__engine; o.bell0 = q('#bell').classList.contains('hide');
     e.st.credit = { at: Date.now() }; window.__owner.tick();

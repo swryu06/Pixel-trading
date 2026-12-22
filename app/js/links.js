@@ -75,8 +75,10 @@ export function lightOf(x, now = Date.now(), { off = '', bad = '' } = {}) {
   return { c: 'ok', t: `정상 · ${ago(x.ok, now)}` };
 }
 // 불빛 줄 [{ k, label, c, t }] · ctx: { cfg, down, credit, cg: { until, hits, ok, fail } }
-export function lightRows({ cfg = {}, down = null, credit = null, cg = null } = {}, now = Date.now()) {
+//  ⚡ v197 rt: 실시간 시세 불빛 { c, t } (realtime.js rtLight) · 주면 맨 앞 줄에
+export function lightRows({ cfg = {}, down = null, credit = null, cg = null, rt = null } = {}, now = Date.now()) {
   const rows = [], add = (k, label, l) => rows.push({ k, label, ...l });
+  if (rt?.c) add('ws', '⚡ 실시간', rt);
   add('bithumb', '빗썸 시세', lightOf(merged(['bithumb']), now, { bad: down ? `이상 ${Math.max(1, Math.round((now - (down.since || now)) / 60e3))}분째 (${String(down.why || '').slice(0, 40)}) · 새로 안 삼 · 보유 감시 계속` : '' }));
   add('relay', '전달 서버', lightOf(merged(['relay']), now, { off: !cfg.relayIP ? '설정' : '' }));
   add('claude', 'Claude', lightOf(merged(['claude']), now, { off: !cfg.claudeKey ? '설정' : '', bad: credit ? '충전금 부족 (충전하면 자동으로 다시)' : '' }));
