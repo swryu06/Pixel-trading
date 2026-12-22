@@ -1477,6 +1477,7 @@ export class Engine {
     if (px <= pos.stop) return;
     if (pos.fd && (px - pos.stop) / px * 100 > capOf(this.cfg) + 1e-9) { this.ui.say('GUARD', `✂ ${pos.name}: 나머지를 지금 값에 사면 손절선까지 손실 한도(${capOf(this.cfg)}%)를 넘어 안 삽니다.`); return; } // 🔧 v196 검사: 📐 자리 보유
     if (this.fastIn && !(await this.fastDone())) { this.ui.say('GUARD', `✂ ${pos.name}: ⚡ 빠른 돌파 매수 주문이 끝나지 않아 나머지는 안 삽니다.`); return; }
+    if (this.codeIn && !(await this.codeDone())) { this.ui.say('GUARD', `✂ ${pos.name}: 📢📦 코드 매수 주문이 끝나지 않아 나머지는 안 삽니다.`); return; } // 🔧 v204 검사
     const block = this.block(this.ph(), pos.market, pos, true);
     if (block) { this.ui.say('GUARD', `✂ ${pos.name} 나머지 매수는 막았습니다: ${block}`); return; }
     const room = Math.floor(Math.min(this.equity(), this.cfg.capitalKRW * 2) * this.cfg.maxPositionPct / 100 - pos.cost);
@@ -1871,6 +1872,7 @@ export class Engine {
     if (off) { this.ui.say('BLITZ', `🚩 ${name} 선발대 조건은 맞지만, 선발대 매수는 ${off.why}라 쉬는 중이에요. 회의 결과만 따릅니다.`); return null; }
     if (this.st.positions.some(p => p.market === pick.market)) { this.ui.say('BLITZ', `🚩 ${name}은 이미 들고 있어 선발대는 안 보냅니다. 회의가 다시 매수로 결론 나면 ➕ 추가 매수합니다.`); return null; }
     if (this.fastIn && !(await this.fastDone())) return null; // ⚡ 빠른 매수 주문이 끝난 뒤 block 이 그 매수까지 셈
+    if (this.codeIn && !(await this.codeDone())) return null; // 🔧 v204 검사: 📢📦 코드 매수도 같게
     const ph = this.ph(), b = this.block(ph, pick.market);
     if (b) { this.ui.say('GUARD', `🚩 ${name} 선발대 조건은 맞지만 지금은 살 수 없습니다: ${b}`); return null; }
     this.apM = { m: pick.market, at: now }; // ⚡ 빠른 돌파가 같은 코인을 같이 사지 않게
@@ -1965,6 +1967,7 @@ export class Engine {
     const p = this.closeAsk(answer);
     this.apM = { m: p.market, at: Date.now() }; // ⚡ 빠른 돌파가 같은 코인을 같이 사지 않게 (3분)
     if (this.fastIn && !(await this.fastDone())) { this.ui.say('GUARD', `⚡ 빠른 돌파 매수 주문이 끝나지 않아 ${p.name}은 이번엔 사지 않습니다.`); return; } // 그 매수가 보유 수·하루 횟수에 들어간 뒤 block 이 봄
+    if (this.codeIn && !(await this.codeDone())) { this.ui.say('GUARD', `📢📦 코드 매수 주문이 끝나지 않아 ${p.name}은 이번엔 사지 않습니다.`); return; } // 🔧 v204 검사
     const ph = this.ph();
     let scoutPos = p.topUp ? this.st.positions.find(x => x.id === p.topUp) : null;
     if (p.topUp && !scoutPos) { this.ui.say('GUARD', `🚩 ${p.name}은 그사이 이미 정리돼서 더 사지 않습니다.`); return; }

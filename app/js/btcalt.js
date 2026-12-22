@@ -58,7 +58,7 @@ export function baPick(stats, w, P = BA) {
 // 1분봉 채점: 실전 스캘핑 계획대로 → 비용 뺀 %
 export function baGrade(bars, entry, atrPct, rt, at) {
   const pl = scalpPlan(atrPct || 0.4, rt), stop = entry * (1 - pl.stopPct / 100), tgt = entry * (1 + pl.targetPct / 100);
-  const xs = (bars || []).filter(b => Date.parse(b.t + '+09:00') >= at - 30e3);
+  const xs = (bars || []).filter(b => Date.parse(b.t + '+09:00') >= at); // 🔧 v204 검사: 산 시각 뒤에 시작한 봉만 (산 전 가격이 섞이지 않게)
   if (xs.length < 20) return null;
   let peak = entry, checked = false, trail = null, out = null;
   for (let i = 0; i < xs.length; i++) {

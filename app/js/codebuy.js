@@ -4,7 +4,7 @@
 //  · 보유는 own(정한 계획으로만 팖: 매도 회의·약한 신호 회의 없음) · 손절은 늘 risk.checkExit 가 먼저
 import { sizePlan } from './risk.js';
 import { uid } from './engine-rules.js';
-import { capOf } from './setups.js';
+import { capOf, rdBlocked, suOn } from './setups.js';
 import * as J from './journal.js';
 
 // 크기: 평소 계획 × k (빗썸 최소 5,000원 아래면 안 삼)
@@ -17,6 +17,8 @@ export function codeSize(sz, k = 0.5) {
 }
 
 export const methods = {
+  // 🔧 v204 검사: 회의 결재·선발대·✂ 나머지가 코드 매수 주문이 끝나길 기다림 (그 매수가 보유 수·하루 횟수에 들어간 뒤 block 이 봄)
+  async codeDone(ms = 60e3) { for (const t0 = Date.now(); this.codeIn && Date.now() - t0 < ms;) await new Promise(r => setTimeout(r, 50)); return !this.codeIn; },
   // 코드 매수를 못 하는 이유 ('' 이면 됨)
   codeNo(m, now = Date.now()) {
     if (this.cfg.mode === 'hand') return '직접 주문 모드는 안 씀';
@@ -26,6 +28,7 @@ export const methods = {
     if (this.codeIn) return '다른 코드 매수 중';
     if (this.buyN > 0) return '회의·선발대 매수 주문이 도는 중';
     if (this.st.positions.some(p => p.market === m)) return '이미 보유';
+    if (this.cfg.chartScalp !== 'off' && rdBlocked(m, now)) return '🧨 진짜 하락 30분'; // 🔧 v204 검사: ⚡ 빠른 돌파와 같게
     if (this.st.pending?.market === m) return '이 코인 결재·매수 대기 중';
     if (this.apM?.m === m && now - this.apM.at < 180e3) return '회의가 방금 이 코인을 사기 시작함';
     const au = this.autoOn ? this.st.auto : null;
@@ -38,6 +41,8 @@ export const methods = {
     const name = o.name || this.names?.[o.m] || o.m.slice(4);
     const no = this.codeNo(o.m, now);
     if (no) { this.log?.(`${o.tag || '🤖'} ${name}: 코드 매수 안 함 (${no})`); return { no }; }
+    if (suOn(this.cfg) && typeof this.fastRd === 'function') { const u = await this.fastRd(o.m, now); if (u > now) { this.log?.(`${o.tag || '🤖'} ${name}: 코드 매수 안 함 (🧨 진짜 하락 30분 · 방금 5분봉 확인)`); return { no: '🧨 진짜 하락 30분' }; } } // 🔧 v204 검사
+    if (this.codeIn || this.fastIn || this.buyN > 0) return { no: '그새 다른 길이 사기 시작함' };
     const off = J.entryOff(this.cfg, o.via, now, () => ({ market: o.m, price: o.px, stopPct: o.stopPct, targetPct: o.targetPct, mode: this.cfg.mode }));
     if (off) { this.log?.(`${o.tag || '🤖'} ${name}: ${J.ENTRY_LABEL[o.via] || o.via} 성적이 나빠 쉬는 중 (${off.why})`); return { no: `성적 쉼 (${off.why})` }; }
     this.codeIn = o.m;

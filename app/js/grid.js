@@ -45,6 +45,13 @@ export function gridBox(bars, rt = 0.2, P = GRID) {
   const atr = atrOf(xs);
   return { hi, lo, w: r2(w), atr, slope: r2(drift), top, bot };
 }
+// 🔧 v204 검사: 닫힌 봉만 (지금 만들어지는 봉이 상자를 넓히면 지지선이 깨지는 순간에 삼) · 봉 시각(KST)을 모르면 마지막 봉을 뺌
+export function gridClosed(bars, now = Date.now(), P = GRID) {
+  const xs = bars || [], ms = xs.map(b => Date.parse(String(b?.t) + '+09:00'));
+  if (!xs.length) return [];
+  if (ms.every(Number.isFinite)) return xs.filter((b, i) => ms[i] + P.boxMs <= now);
+  return xs.slice(0, -1);
+}
 // 지금 가격으로 살 자리인가 → { buy, sell, stop, stopPct, tgtPct } | { no }
 export function gridPlan(box, px, rt = 0.2, cap = 3, P = GRID) {
   if (!box || box.no || !(px > 0)) return { no: box?.no || '상자 없음' };
@@ -93,7 +100,7 @@ export const methods = {
     for (const t of ts.slice(-20)) {
       const at = Date.parse(t.at); if (!(now - at < GRID.banH * 3600e3) || g.seen[t.pid]) continue;
       g.seen[t.pid] = 1;
-      if (t.why === 'stop' || t.why === 'trailstop') { g.ban[t.market] = at + GRID.banH * 3600e3; this.log?.(`📦 박스 매매: ${t.name} 상자가 깨져 팔았어요 → ${GRID.banH}시간 이 코인 안 봄`); }
+      if (t.why === 'stop' || t.why === 'trailstop' || (t.pct ?? t.pnl ?? 0) < 0) { g.ban[t.market] = at + GRID.banH * 3600e3; this.log?.(`📦 박스 매매: ${t.name} ${t.why === 'stop' || t.why === 'trailstop' ? '상자가 깨져' : '손실로'} 팔았어요 → ${GRID.banH}시간 이 코인 안 봄`); } // 🔧 v204 검사: 시간·끊음 손실로 판 뒤에도 6시간 안 봄
       else g.n.sell++;
     }
     for (const k of Object.keys(g.seen)) if (!ts.some(t => t.pid === k && now - Date.parse(t.at) < 2 * GRID.banH * 3600e3)) delete g.seen[k];
@@ -132,7 +139,7 @@ export const methods = {
     const rt = roundTripPct(this.cfg), boxes = (this.gridBoxes ||= {}), list = this.gridList(now);
     // 상자: 오래된 것부터 3개 새로
     const stale = list.filter(m => !(boxes[m] && now - boxes[m].at < GRID.boxMs)).slice(0, GRID.scanN);
-    for (const m of stale) { try { boxes[m] = { ...gridBox(normCandles(await this.api.candles(m, 15, 40)), rt), at: now }; } catch { boxes[m] = { no: '봉 못 받음', at: now }; } }
+    for (const m of stale) { try { boxes[m] = { ...gridBox(gridClosed(normCandles(await this.api.candles(m, 15, 40)), now), rt), at: now }; } catch { boxes[m] = { no: '봉 못 받음', at: now }; } }
     for (const m of Object.keys(boxes)) if (!list.includes(m) && now - boxes[m].at > GRID.boxMs) delete boxes[m];
     const cap = capOf(this.cfg);
     for (const m of list) {

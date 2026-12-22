@@ -232,7 +232,7 @@ export const methods = {
   },
   imUpPush(now, j) { try { if (!imOn(this.cfg)) return; const r = upRows(j); (this.imUp ||= new ImFlow()).push(now, r.px, r.acc); } catch { /* 기록만 */ } },
   imBnPush(now, usd) { try { if (!imOn(this.cfg)) return; (this.imBn ||= new ImFlow()).push(now, { ...(usd || {}) }); } catch { /* 기록만 */ } },
-  imFlowPush(t, at = Date.now()) { try { if (!imOn(this.cfg) || !t?.market) return; flowPush(((this.imFl ||= {})[t.market] ||= []), t, at); } catch { /* 기록만 */ } }, // 🌊 v204
+  imFlowPush(t, at = Date.now()) { try { if (!imOn(this.cfg) || !t?.market) return; const k = `${t.ts}|${t.price}|${t.vol}|${t.ab}`, L = (this.imFlK ||= {}); if (t.ts && L[t.market] === k) return; L[t.market] = k; flowPush(((this.imFl ||= {})[t.market] ||= []), t, at); } catch { /* 기록만 */ } }, // 🌊 v204 · 🔧 검사: 다시 구독할 때 오는 같은 체결(같은 시각·값·양)은 한 번만
   imRtPush(m, px, at = Date.now()) { try { if (!imOn(this.cfg) || !(px > 0)) return; rtPush(((this.imRt ||= {})[m] ||= []), px, at); } catch { /* 기록만 */ } },
   // 절대 안 여는 때 (이유 글 · 없으면 '')
   imBlockWhy(ph = this.ph(), now = Date.now()) {

@@ -10,7 +10,7 @@ import { PRICES } from './llm.js';
 import { nameOf } from './names.js';
 import * as S from './store.js';
 
-export const CS = Object.freeze({ who: ['NOVA', 'VIBE'], every: 4, perDay: 30, usdDay: 0.15, minN: 40, agree: 0.9, rowAgree: 0.8, revN: 20, revert: 0.85, zero: 0.5, gradeMin: 60, movePct: 0.2, keep: 120, key: 'cheapSh', costWho: '🧪 싼 모델 그림자' });
+export const CS = Object.freeze({ who: ['NOVA', 'VIBE'], every: 4, perDay: 30, usdDay: 0.15, minN: 40, agree: 0.9, rowAgree: 0.8, revN: 20, revert: 0.85, zero: 0.5, gradeMin: 60, movePct: 0.2, keep: 120, key: 'cheapSh', outMin: 5, costWho: '🧪 싼 모델 그림자' });
 const fin = Number.isFinite;
 // 가격표에서 가장 싼 모델 (입력+출력)
 export const cheapest = (P = PRICES) => Object.entries(P).sort((a, b) => (a[1][0] + a[1][1]) - (b[1][0] + b[1][1]))[0]?.[0] || null;
@@ -19,10 +19,10 @@ const scoresOf = j => Object.fromEntries((Array.isArray(j?.items) ? j.items : []
 // 두 답 비교 → { ok, r(일치 비율), n(같이 본 코인), mk: { m: [지금 모델 점수, 싼 모델 점수] } }
 export function csCompare(cur, alt, who, P = CS) {
   const a = scoresOf(cur), b = scoresOf(alt), ms = Object.keys(a).filter(m => m in b), mk = {};
-  let same = 0; for (const m of ms) { mk[m] = [a[m], b[m]]; if (dir(a[m]) === dir(b[m])) same++; }
-  const r = ms.length ? same / ms.length : null;
+  let same = 0, k = 0; for (const m of ms) { mk[m] = [a[m], b[m]]; if (dir(a[m]) === 0 && dir(b[m]) === 0) continue; k++; if (dir(a[m]) === dir(b[m])) same++; } // 🔧 v204 검사: 둘 다 0 인 코인은 안 셈 (자료 없음끼리 일치 아님)
+  const r = k ? same / k : null;
   const reg = who !== 'VIBE' || !cur?.regime || !alt?.regime || cur.regime === alt.regime;
-  return { ok: r != null && r >= P.rowAgree - 1e-9 && reg, r: r == null ? null : Math.round(r * 100) / 100, n: ms.length, reg, mk };
+  return { ok: r != null && r >= P.rowAgree - 1e-9 && reg, r: r == null ? null : Math.round(r * 100) / 100, n: k, reg, mk };
 }
 // 결과 채점: 다르게 본 코인에서 누가 맞았나 → { e: 지금 모델 맞음, c: 싼 모델 맞음 }
 export function csOutcome(row, pxNow, P = CS) {
@@ -39,13 +39,14 @@ export function csOutcome(row, pxNow, P = CS) {
 export function csDecide(st, now = Date.now(), P = CS) {
   const rows = st.rows || [];
   if (!st.sw?.on) {
-    const last = rows.filter(r => !r.sw).slice(-P.minN);
+    const since = st.sw?.at || 0; // 🔧 v204 검사: 되돌린 뒤에는 그 뒤 줄만 (예전 줄로 바로 다시 바꾸지 않게)
+    const last = rows.filter(r => !r.sw && r.at > since && r.n !== 0).slice(-P.minN); // 둘 다 0 뿐인 번은 안 셈
     if (last.length < P.minN) return null;
     const ag = last.filter(r => r.ok).length / last.length, oc = last.reduce((s, r) => ({ e: s.e + (r.out?.e || 0), c: s.c + (r.out?.c || 0) }), { e: 0, c: 0 });
-    if (ag >= P.agree - 1e-9 && oc.c >= oc.e && last.every(r => r.out)) { st.sw = { on: true, at: now, ag: Math.round(ag * 100) }; return 'on'; }
+    if (ag >= P.agree - 1e-9 && oc.c >= oc.e && oc.c + oc.e >= P.outMin && last.every(r => r.out)) { st.sw = { on: true, at: now, ag: Math.round(ag * 100) }; return 'on'; } // 🔧 v204 검사: 결과 비교 표본 최소 5
     return null;
   }
-  const after = rows.filter(r => r.sw && r.at >= st.sw.at).slice(-P.minN);
+  const after = rows.filter(r => r.sw && r.at >= st.sw.at && r.n !== 0).slice(-P.minN);
   if (after.length < P.revN) return null;
   const ag = after.filter(r => r.ok).length / after.length;
   if (ag < P.revert) { st.sw = { on: false, at: now, back: Math.round(ag * 100) }; return 'off'; }
@@ -64,7 +65,7 @@ const save = g => { try { S.save(CS.key, g); } catch { /* 기록만 */ } };
 export function csNote(g = csLoad(), cur = {}) {
   const cm = cheapest(), parts = [];
   for (const w of CS.who) {
-    const st = g[w] || {}, rows = st.rows || [], last = rows.slice(-CS.minN), ag = last.length ? Math.round(last.filter(r => r.ok).length / last.length * 100) : null;
+    const st = g[w] || {}, rows = st.rows || [], last = rows.filter(r => r.n !== 0).slice(-CS.minN), ag = last.length ? Math.round(last.filter(r => r.ok).length / last.length * 100) : null;
     const now = st.sw?.on ? `싼 모델로 바꿈 (${cm})` : cur[w] === cm ? '이미 가장 싼 모델' : `지금 모델 그대로`;
     parts.push(`${nameOf(w)}: ${now} · 일치 ${ag == null ? '—' : ag + '%'} (${rows.length}번)${st.sw && !st.sw.on && st.sw.back != null ? ` · 일치 ${st.sw.back}%로 떨어져 되돌림` : ''}`);
   }
@@ -78,12 +79,13 @@ export const csSetPx = f => { pxFn = typeof f === 'function' ? f : () => null; }
 export async function csAsk(llm, opts, now = Date.now()) {
   const who = opts?.who;
   if (!opts?.schema || opts.tools || !CS.who.includes(who) || opts.model || typeof llm?.modelFor !== 'function') return llm.ask(opts);
-  const g = csLoad(), st = g[who], cm = cheapest();
+  const cm = cheapest();
   const cur = llm.modelFor?.(who, opts.tier) || '';
-  const sw = !!st.sw?.on && !!cm && cur !== cm;
+  const sw = !!csLoad()[who].sw?.on && !!cm && cur !== cm;
   if (!cm || (cur === cm && !sw)) return llm.ask(opts);
   const res = await llm.ask(sw ? { ...opts, model: cm } : opts);
   try {
+    const g = csLoad(), st = g[who]; // 🔧 v204 검사: 답을 기다린 뒤 새로 읽음 (그사이 다른 직원이 쓴 줄·비용을 덮지 않게)
     if (g.day !== kstDay(now)) { g.day = kstDay(now); g.usd = 0; g.n = {}; }
     st.k = (st.k || 0) + 1;
     if (st.k % CS.every === 0 && (g.n[who] || 0) < CS.perDay && g.usd < CS.usdDay && res?.json) {

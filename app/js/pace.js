@@ -1,13 +1,13 @@
 // ⏱ v204 바쁜 시간 회의 배분 + ⏳ 대기 작전 동시 여러 개
 //  ① 정기 회의 간격을 시장 활동에 맞춤 (⚡스캘핑 · ⚙ meetPace): 1분 전체 시세로 5분 변동(코인 중앙값)·5분 거래대금을 재고
 //     지난 7일 기록 안 백분위(둘의 평균 p)로 → 바쁨: 짧게(최소 5분) · 조용함: 길게(최대 30분)
-//     하루 회의 수(=AI 예산)는 그대로: 오늘 지금까지 회의가 기본 간격 기준보다 10% 넘게 많으면 짧게 안 함 · 기록 50개 전엔 기본 그대로
+//     하루 회의 수(=AI 예산)는 그대로: 오늘 회의가 열릴 수 있던 시간(매매 시간·앱이 돈 시간) ÷ 기본 간격보다 많으면 짧게 안 함 · 기록 50개 전엔 기본 그대로
 //  ② 대기 작전 상한: 남은 현금 ÷ 작전 하나 몫(한 코인 최대 금액) → 3~6개 (현금을 모르면 예전 3개)
 import { WAIT_MAX } from './engine-rules.js';
 import { isScalp } from './sim.js';
 import * as S from './store.js';
 
-export const PACE = Object.freeze({ minMin: 5, maxMin: 30, everyMs: 5 * 60e3, keepN: 2016, minHist: 50, winMs: 5 * 60e3, minCoins: 10, overK: 1.1, key: 'meetPace' });
+export const PACE = Object.freeze({ minMin: 5, maxMin: 30, everyMs: 5 * 60e3, keepN: 2016, minHist: 50, winMs: 5 * 60e3, minCoins: 10, overK: 1.0, key: 'meetPace' });
 export const WAITCAP = Object.freeze({ max: 6, cashMs: 5 * 60e3 });
 export const paceOn = cfg => !!cfg && cfg.meetPace !== 'off' && isScalp(cfg);
 const fin = Number.isFinite;
@@ -64,7 +64,11 @@ export const methods = {
     try {
       const g = this.paceG();
       // 오늘 정기·앞당긴 회의 수 (lastCycle 이 바뀐 수)
-      if (g.day !== kstDay(now)) { g.day = kstDay(now); g.n = 0; g.t0 = now; }
+      if (g.day !== kstDay(now)) { g.day = kstDay(now); g.n = 0; g.t0 = now; g.act = 0; }
+      // 🔧 v204 검사: 회의가 열릴 수 있던 시간만 셈 (매매 시간 · 새 매수 안 멈춤 · 앱이 돈 시간: 틈은 1분까지만)
+      const dt = Math.min(Math.max(0, now - (this.paceTl || now)), 60e3); this.paceTl = now;
+      let ok = false; try { ok = this.ph?.().phase === 'trade' && !this.st?.kill; } catch { ok = false; }
+      if (ok) g.act = (g.act || 0) + dt / 60e3;
       const lc = this.st?.lastCycle || 0; if (lc > (g.lc || 0)) { if (g.lc) g.n++; g.lc = lc; }
       if (now - (this.paceAt || 0) >= PACE.everyMs) {
         this.paceAt = now;
@@ -82,7 +86,7 @@ export const methods = {
   // engine.everyMin 이 부름 (기본 간격 → 지금 간격)
   paceMin(base, now = Date.now()) {
     if (!paceOn(this.cfg) || !fin(this.paceP)) return base;
-    const g = this.paceG(), elapsed = Math.max(0, now - (g.t0 || now)) / 60e3, want = elapsed / base;
+    const g = this.paceG(), elapsed = g.act || 0, want = elapsed / base; // 🔧 v204 검사: 벽시계 대신 회의가 열릴 수 있던 시간
     const over = g.day === kstDay(now) && g.n > want * PACE.overK + 1;
     this.paceOver = over;
     return paceMin(base, this.paceP, over);

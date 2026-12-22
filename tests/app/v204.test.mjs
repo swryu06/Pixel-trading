@@ -157,7 +157,7 @@ test('📢 엔진: 안 삼 — 10분 넘은 공지 · 호가 0.4% 넘음 · 이�
   const x = eng({ api: { warnings: async () => [], orderbook: async () => book(100, 99.9), candles: async () => c1(15, 99) } });
   const r = await x.e.ulNotices(NOTE(6, '[거래] 원화 마켓 디지털 자산 추가 (ABC)'), T0);
   assert.equal(x.bought.length, 0); assert.match(r[0].r, /성적 쉼/);
-  assert.match(read('app/js/engine-watch.js'), /await this\.ulNotices\?\.\(j, now\)/);
+  assert.match(read('app/js/engine-watch.js'), /this\.ulKick\?\.\(j, now\);/);
 });
 
 // ── 📦 박스 매매 ────────────────────────────────────────────────────
@@ -303,7 +303,7 @@ test('⏱ 엔진: everyMin 이 활동 맞춤 · ⚙ 끔이면 기본 · 오늘 �
   const e = new Engine(new Proxy({}, { get: () => () => {} }));
   Object.assign(e.cfg, { style: 'scalp', analysisEveryMin: 15, meetPace: 'on' });
   assert.equal(e.everyMin(), 15, '기록 모자람');
-  e.paceP = 0.99; const g = e.paceG(); g.day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); g.t0 = Date.now() - 60 * 60e3; g.n = 2;
+  e.paceP = 0.99; const g = e.paceG(); g.day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); g.t0 = Date.now() - 60 * 60e3; g.act = 60; g.n = 2;
   assert.ok(e.everyMin() < 15);
   g.n = 10; assert.equal(e.everyMin(), 15, '1시간에 10번이면 많음');
   e.paceP = 0.05; assert.ok(e.everyMin() > 15);
@@ -326,7 +326,7 @@ test('🧪 비교: 방향 일치 80%↑ (영민은 분위기도) · 결과 채�
   const c = CS.csCompare(a, { items: [{ market: 'KRW-A', score: -1 }, { market: 'KRW-B', score: -1 }] }, 'NOVA');
   assert.deepEqual([c.ok, c.r, c.n], [false, 0.5, 2]);
   assert.deepEqual(CS.csOutcome({ mk: c.mk, px: { 'KRW-A': 100, 'KRW-B': 100 } }, m => (m === 'KRW-A' ? 99 : 101)), { e: 0, c: 1 });
-  const rows = n => Array.from({ length: n }, (_, i) => ({ at: T0 + i, ok: i % 20 !== 0, out: { e: 0, c: 0 } }));
+  const rows = n => Array.from({ length: n }, (_, i) => ({ at: T0 + i, ok: i % 20 !== 0, out: { e: 0, c: i < 5 ? 1 : 0 } }));
   const st = { rows: rows(39) }; assert.equal(CS.csDecide(st, T0), null);
   st.rows = rows(40); assert.equal(CS.csDecide(st, T0 + 99), 'on'); assert.equal(st.sw.on, true);
   st.rows.push(...Array.from({ length: 20 }, (_, i) => ({ at: T0 + 200 + i, ok: i % 4 !== 0, sw: 1 })));
@@ -380,4 +380,100 @@ test('📦 v204 연결: 진짜 엔진에 붙음 · tick 한 줄 · 📋 현황�
   const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v198';$/m);
   for (const f of ['tp3', 'codebuy', 'uplist', 'grid', 'btcalt', 'flow', 'pace', 'cheapsh', 'v204']) assert.match(sw, new RegExp(`'js/${f}\\.js'`), f);
   const md = read('app/README.md'); assert.match(md, /## 📦 v204/); for (const k of ['📢 업비트 상장 공지 매매', '📦 박스권 그리드', '🚀 BTC 급등 → 알트 묶음', '🌊 실시간 체결 강도', '⏱ 바쁜 시간 회의 배분', '🧪 분석 직원 싼 모델 그림자', '📈 분할 익절 3단계', '⏳ 대기 작전 동시 여러 개']) assert.ok(md.includes(k), k);
+});
+
+// ── 🔧 v204 검사 뒤 손봄 ──────────────────────────────────────────────
+test('🔧 📢 공지 해석: 마켓 이름 기호(BTC·ETH 등) 안 삼 · 피싱·사칭 경고 아님 · 처음 올린 시각 먼저', () => {
+  assert.deepEqual(UL.ulSyms('[거래] 비트코인(BTC) 마켓 디지털 자산 추가 (ABC)'), ['ABC']);
+  assert.deepEqual(UL.ulSyms('[거래] 아이오엑스(IOTX) KRW, USDT 마켓 디지털 자산 추가'), ['IOTX']);
+  assert.deepEqual(UL.ulSyms('[거래] 원화 마켓 디지털 자산 추가 (ETH, ABC)'), ['ABC']);
+  for (const t of ['[안내] 신규 거래지원 사칭 피싱 주의 (XYZ)', '[안내] 신규 거래지원 관련 사기 경고 (XYZ)', '[거래] 디지털 자산 추가 (XYZ) 입금 안내']) assert.equal(UL.ulKind(t), null, t);
+  const j = { data: { notices: [{ id: 7, title: '[거래] 원화 마켓 디지털 자산 추가 (ABC)', listed_at: new Date(T0 - 60e3).toISOString(), first_listed_at: new Date(T0 - 3 * 86400e3).toISOString() }] } };
+  assert.equal(UL.ulParse(j)[0].at, T0 - 3 * 86400e3, '고친 공지는 처음 시각');
+});
+
+test('🔧 📢 공지 직전 가격 기준 · 공지 뒤 이미 터지고 되돌아옴 → 안 삼 · 빈 봉 · tick 안 막음', async () => {
+  const at = T0 - 5 * 60e3; // 11:55 KST
+  const bar = (mm, c, h = c) => ({ t: `2026-12-22T11:${String(mm).padStart(2, '0')}:00`, close: c, high: h });
+  // 공지 전 11:40 봉(빈 봉 뒤) → 기준 100
+  const xs = [bar(30, 100), bar(40, 100), bar(55, 120, 130), bar(58, 107)];
+  assert.deepEqual(UL.ulMove(xs, 107, at), { up: 7, peak: 30 });
+  assert.equal(UL.ulMove([bar(56, 100)], 100, at), null, '공지 전 봉 없음');
+  mem.clear();
+  const raw = [30, 40, 55, 58].map((mm, i) => ({ candle_date_time_kst: `2026-12-22T11:${mm}:00`, opening_price: 100, high_price: [100, 100, 130, 107][i], low_price: 100, trade_price: [100, 100, 120, 107][i], candle_acc_trade_price: 1, candle_acc_trade_volume: 1 }));
+  const x = eng({ api: { warnings: async () => [], orderbook: async () => book(107, 106.9), candles: async () => raw } });
+  const r = await x.e.ulNotices(NOTE(9, '[거래] 원화 마켓 디지털 자산 추가 (ABC)', -5), T0);
+  assert.equal(x.bought.length, 0); assert.match(r[0].r, /\+30% 까지 갔다 내려옴/);
+  // tick 안 막음: 도는 중이면 다음에
+  mem.clear();
+  let rel; const y = eng({ api: { warnings: () => new Promise(res => { rel = res; }), orderbook: async () => book(100, 99.9), candles: async () => c1(15, 99) } });
+  const p1 = y.e.ulKick(NOTE(10, '[거래] 원화 마켓 디지털 자산 추가 (ABC)'), T0);
+  assert.ok(p1); assert.equal(y.e.ulKick(NOTE(10, '[거래] 원화 마켓 디지털 자산 추가 (ABC)'), T0), null, '도는 중');
+  await new Promise(r2 => setTimeout(r2, 0)); rel([]); await p1;
+  assert.equal(y.bought.length, 1); assert.equal(y.e.ulP, null);
+});
+
+test('🔧 📦 닫힌 봉으로만 상자 · 지지선 깨지는 봉에서 안 삼 · 시간 손실 뒤에도 6시간 금지', async () => {
+  const bx = box15().map((b, i) => ({ ...b, t: `2026-12-22T0${Math.floor(i / 4)}:${String((i % 4) * 15).padStart(2, '0')}:00` }));
+  const now = Date.parse('2026-12-22T06:05:00+09:00');
+  const live = [...bx, { t: '2026-12-22T06:00:00', open: 100.2, high: 100.2, low: 99.7, close: 99.76 }];
+  assert.equal(GR.gridClosed(live, now).length, 24, '만들어지는 봉 뺌');
+  assert.equal(GR.gridClosed(live.map(b => ({ ...b, t: undefined })), now).length, 24, '시각 모르면 마지막 뺌');
+  const b = GR.gridBox(GR.gridClosed(live, now), 0.2);
+  assert.equal(b.lo, 100); assert.match(GR.gridPlan(b, 99.76, 0.2, 3).no, /상자 아래/);
+  mem.clear();
+  const { e } = eng();
+  J.logTrade({ at: new Date(T0 - 60e3).toISOString(), pid: 'q1', market: 'KRW-Q', name: '큐', pnl: -50, pct: -0.4, why: 'time', via: 'grid', mode: 'dry' });
+  e.gridBans(T0); assert.ok(e.gridG().ban['KRW-Q'] > T0, '시간 손실도 금지');
+  assert.match(read('app/js/grid.js'), /gridBox\(gridClosed\(normCandles/);
+});
+
+test('🔧 🤖 코드 매수 중이면 결재·선발대·✂ 가 기다림 · 🧨 진짜 하락 안 삼', async () => {
+  const { e } = eng();
+  e.codeIn = 'KRW-A'; setTimeout(() => { e.codeIn = null; }, 30);
+  assert.equal(await e.codeDone(), true);
+  e.codeIn = 'KRW-A'; assert.equal(await e.codeDone(40), false); e.codeIn = null;
+  const src = read('app/js/engine.js');
+  assert.equal((src.match(/if \(this\.codeIn && !\(await this\.codeDone\(\)\)\)/g) || []).length, 3);
+  const SU = await import('../../app/js/setups.js');
+  const x = eng({ fastRd: async () => T0 + 60e3 });
+  x.e.cfg.chartScalp = 'on';
+  assert.ok(SU.suOn(x.e.cfg)); { const r = await x.e.codeBuy({ m: 'KRW-A', px: 100, stopPct: 1, targetPct: 2, via: 'grid', tag: '📦' }, T0); assert.match(r.no, /진짜 하락/); assert.equal(x.bought.length, 0); }
+});
+
+test('🔧 🧪 되돌린 뒤 예전 줄로 바로 다시 안 바꿈 · 둘 다 0 은 안 셈 · 결과 표본 최소', () => {
+  const rows = n => Array.from({ length: n }, (_, i) => ({ at: T0 + i, ok: true, n: 2, out: { e: 0, c: i < 5 ? 1 : 0 } }));
+  const st = { rows: rows(40) };
+  assert.equal(CS.csDecide(st, T0 + 100), 'on');
+  st.rows.push(...Array.from({ length: 20 }, (_, i) => ({ at: T0 + 200 + i, ok: false, n: 2, sw: 1 })));
+  assert.equal(CS.csDecide(st, T0 + 300), 'off');
+  assert.equal(CS.csDecide(st, T0 + 400), null, '예전 줄로 다시 안 바꿈');
+  st.rows.push(...rows(40).map(r => ({ ...r, at: r.at + 500 })));
+  assert.equal(CS.csDecide(st, T0 + 600), 'on', '되돌린 뒤 새 줄 40개');
+  const z = CS.csCompare({ items: [{ market: 'KRW-A', score: 0 }, { market: 'KRW-B', score: 0.1 }] }, { items: [{ market: 'KRW-A', score: 0 }, { market: 'KRW-B', score: -0.2 }] }, 'NOVA');
+  assert.deepEqual([z.ok, z.n, z.r], [false, 0, null], '0 대 0 은 일치 아님');
+  const few = { rows: Array.from({ length: 40 }, (_, i) => ({ at: T0 + i, ok: true, n: 2, out: { e: 0, c: 0 } })) };
+  assert.equal(CS.csDecide(few, T0 + 99), null, '결과 표본 모자람');
+  const zero = { rows: [...Array.from({ length: 40 }, (_, i) => ({ at: T0 + i, ok: false, n: 0, out: { e: 0, c: 0 } })), ...rows(40)] };
+  assert.equal(CS.csDecide(zero, T0 + 99), 'on', 'n=0 줄은 안 셈');
+});
+
+test('🔧 ⏱ 회의 배분: 회의가 열릴 수 있던 시간만 셈 (앱 꺼짐·매매 시간 밖 안 셈)', () => {
+  mem.clear();
+  let phase = 'trade';
+  const e = { ...PA.methods, cfg: { ...CFG(), analysisEveryMin: 15, meetPace: 'on' }, st: { kill: false, lastCycle: 0 }, polls: [], ph: () => ({ phase }) };
+  e.paceTick(T0); e.paceTick(T0 + 30e3); assert.ok(Math.abs(e.paceG().act - 0.5) < 1e-9);
+  e.paceTick(T0 + 3 * 3600e3); assert.ok(Math.abs(e.paceG().act - 1.5) < 1e-9, '앱 꺼진 3시간은 1분만');
+  phase = 'off'; e.paceTick(T0 + 3 * 3600e3 + 30e3); assert.ok(Math.abs(e.paceG().act - 1.5) < 1e-9, '매매 시간 밖');
+  e.paceP = 0.99; const g = e.paceG(); g.n = 3; g.act = 15;
+  assert.equal(e.paceMin(15, T0 + 4 * 3600e3), 15, '15분 동안 3번이면 많음');
+  g.act = 120; assert.ok(e.paceMin(15, T0 + 4 * 3600e3) < 15);
+});
+
+test('🔧 🌊 같은 체결을 다시 받으면 한 번만 · 🚀 채점은 산 뒤 봉만', () => {
+  const e = { ...I.methods, cfg: { ...CFG(), instantMeet: 'on' } };
+  const t = { market: 'KRW-Z', price: 100, vol: 1, ab: 'BID', ts: T0 - 1000 };
+  e.imFlowPush(t, T0); e.imFlowPush(t, T0 + 500); e.imFlowPush({ ...t, ts: T0 }, T0 + 600);
+  assert.equal(e.imFl['KRW-Z'].length, 2);
+  assert.match(read('app/js/btcalt.js'), /Date\.parse\(b\.t \+ '\+09:00'\) >= at\);/);
 });
