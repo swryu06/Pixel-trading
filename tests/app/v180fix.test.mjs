@@ -238,7 +238,7 @@ test('🔧 🤝 합의 한 줄: 🤝 합의 투표가 토너먼트에서 증명�
   assert.equal(on({}), false, '다른 선수 우승');
   S.save(T.STATE_KEY, { g: { open: true, mode: 'auto', w: 'cons', full: true, blk: 1 } });
   assert.equal(on({}), false, '🎯 관문에 막힘');
-  assert.match(read('app/js/agents.js'), /cn0 && !cn0\.raw && .*ctx\.cnPrompt\?\.\(\)/);
+  assert.match(read('app/js/agents.js'), /const cnP = !cnL \? '' : cn0\.raw \? `\$\{cnL\} \(임시 · 배운 무게 없음 · 참고만\)` : .*ctx\.cnPrompt\?\.\(\).* \? cnL : `\$\{cnL\} \(참고용 · 아직 증명 전 — 토론·데이터가 우선\)`/); // 🤝 합의 항상: 증명 전·임시는 꼬리표
   lsData.clear();
 });
 
@@ -265,5 +265,11 @@ test('🔧 🏆 순위는 회의 줄 전부로 (결과가 아직 없는 줄도) 
 test('🔧 README · 서비스 워커', () => {
   const rd = read('app/README.md');
   assert.match(rd, /v180 검사/);
-  assert.match(read('app/sw.js'), /^const V = 'pt-v198';$/m);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v198.1';$/m);
+});
+
+test('🤝 합의 항상 승우에게: README 한 단락 · 꼬리표 두 개', () => {
+  const md = read('app/README.md');
+  assert.match(md, /## 🤝 합의 항상 승우에게/); assert.ok(md.indexOf('## 🤝 합의 항상 승우에게') < md.indexOf('## ⚡ v197'));
+  assert.match(md, /참고용 · 아직 증명 전 — 토론·데이터가 우선/); assert.match(md, /임시 · 배운 무게 없음 · 참고만/);
 });
