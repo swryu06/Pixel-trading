@@ -29,6 +29,7 @@ import { cfAdj, cfRec } from './chartfeat.js'; // 📊 v190 차트 특징 (그�
 import { zoOn, zoSure, capRead, capTake, capOk, timingPlanOf, logTiming, auditPush, auditNote, auditMark } from './zenoff.js'; // 🧑‍⚖️ v191 도현 빼기 (다인이 거르고 승우가 결재)
 import { openOn, openRank, reuseOf, rememberDebate, refLine, OPEN, odFloor, floorNote } from './opendebate.js'; // 🗣 v188 토론 항상 열기
 import { suOn, suFloor, suFloorNote, suLine, suWorth, newsClamp, hardVeto, SU, SU_KO } from './setups.js'; // 📐 v195 차트 단타 자리
+import { bsKnobs } from './buystr.js'; // 💪 v196 매수 강도 (기대 문턱 · 합의)
 // 확신도: AI가 0~1로 답해도 0~100으로 (0.66 → 66)
 export const pct100 = x => clamp(x > 0 && x <= 1 ? x * 100 : x, 0, 100);
 const VERDICT_KO = { BUY: '매수', HOLD: '관망', AVOID: '회피' };
@@ -560,7 +561,7 @@ export async function runResearch(llm, ctx, io) {
   //  뉴스(기찬)·커뮤니티(영민)는 감점은 ×0.3 (대표님 결정 · 큰 악재는 hardVeto 로 막음) · 끄면 예전 그대로
   //  스캔이 자리 성적을 믿을 수 있을 때(snap.su · 코인 5개↑)만 · 🔧 v195 검사: 가점·×1.5·뉴스 못 깎음은 살 자리(기대 ≥ 문턱)가 있는 후보만 (ov)
   //  자리 없는·계산 못 한 후보는 예전 점수 그대로 + 토론 바닥(합의 5/6↑만) · 고른 코인·박스 돌파 등으로 부른 코인(focus·fav)은 바닥 없이 예전처럼
-  const suO = sc && suOn(ctx.cfg) && ctx.snap?.su === true, ov = p => suO && suWorth(p?.su);
+  const suO = sc && suOn(ctx.cfg) && ctx.snap?.su === true, bsk = (() => { try { return bsKnobs(ctx.cfg); } catch { return { ev: SU.margin, cons: SU.consK }; } })(), ov = p => suO && suWorth(p?.su, bsk.ev); // 💪 v196 매수 강도
   const tXo = p => (ov(p) ? SU.taroX : 1), qXo = p => (ov(p) ? SU.simX : 1);
   const SUW = suO ? (Number.isFinite(+ctx.weights?.SETUP?.w) && ctx.weights?.SETUP?.w !== null ? +ctx.weights.SETUP.w : 1) : 0;
   const suPart = p => (ov(p) && Number.isFinite(p?.su?.part) ? p.su.part : 0);
@@ -797,7 +798,7 @@ export async function runResearch(llm, ctx, io) {
   //  🏆 v180: 토너먼트 우승 방식(pkA)도 같은 길 (둘 중 하나만 붙음: 🎯 관문이 열리면 pickGate 안 부름)
   // 📐 v195 차트 단타 바닥 (⚙ chartScalp): 살 자리 기대 수익(비용 뺌) ≥ +0.15% 또는 분석 직원 5/6↑ 합의만 회의·토론 · 큰 악재 후보는 안 함 (끄면 늘 통과)
   //  🔧 v195 검사: 자리 계산을 못 한 후보(b.su 없음 · 새 상장·봉 빠짐)도 '자리 없음' → 합의 5/6↑만 · 고른 코인·박스 돌파·🐘·뉴스로 부른 코인(suK)은 바닥 없음 (큰 악재는 막음)
-  const suF = b => !suO || (!b?.hv && (!!b?.suK || suFloor(b)));
+  const suF = b => !suO || (!b?.hv && (!!b?.suK || suFloor(b, bsk.ev, bsk.cons)));
   const evIn0 = b => !b?.ai0 && (b?.evA === 'in' || b?.pkA === 'in') && Number.isFinite(b.total) && b.total < need;
   const evIn = b => evIn0(b) && suF(b), evHold = b => !b?.ai0 && (b?.evA === 'hold' || b?.pkA === 'hold');
   const inMeet = b => !b.ai0 && !evHold(b) && suF(b) && (b.total >= need || (gOpen && inGrayB(b)) || evIn(b));
@@ -817,11 +818,11 @@ export async function runResearch(llm, ctx, io) {
   const cnShow = tag => { if (!cnTop) return; try { io.consensus?.({ market: cnTop.market, name: cnTop.name || ctx.snap.picks.find(p => p.market === cnTop.market)?.name || '', ...cns.get(cnTop.market), ...(tag ? { tag } : {}) }); } catch { /* 그림만 */ } };
   const odF = b => odFloor(b) && suF(b); // 📐 v195 차트 단타면 자리 바닥도
   const odNo = b => od && !b.ai0 && !odF(b); // 🗣 v190 토론 바닥 밑 (점수 ≤ 0 · 합의 4/6 미만)
-  const fNote = b => (b.hv ? `🚫 ${b.hv} · 사지 않음` : suO && odFloor(b) ? suFloorNote(b) : floorNote(b)); // 📐 왜 토론 안 했나
+  const fNote = b => (b.hv ? `🚫 ${b.hv} · 사지 않음` : suO && odFloor(b) ? suFloorNote(b, bsk.ev) : floorNote(b)); // 📐 왜 토론 안 했나
   const suNo = b => suO && !b.ai0 && !suF(b) && (od ? odFloor(b) : b.total >= need || (gOpen && inGrayB(b)) || evIn0(b));
   if (!top || (!od && !board.some(b => inMeet(b) || lrOk(b))) || (od && !board.some(b => !b.ai0 && odF(b)))) { // 🗣 v188 토론 항상 열기면 ai0 아닌 후보가 있는 한 토론 // 🎯 v179: 1등만 보던 것 → 아무 후보나 (관문이 아래 순위를 들일 수 있음 · 관문 없을 땐 예전과 같음: 점수 순이라 1등이 못 넘으면 아무도 못 넘음)
     base.notes = Object.fromEntries(board.map(b => [b.market, odNo(b) ? fNote(b) : suNo(b) ? fNote(b) : below(b)]));
-    if (top && board.some(suNo)) io.say('ZEN', `📐 토론 안 함: ${board.filter(suNo).map(b => `${b.name} ${b.hv ? '큰 악재' : b.su?.id ? `${SU_KO[b.su.id]} 기대 ${Number.isFinite(b.su.ev) ? `${b.su.ev > 0 ? '+' : ''}${b.su.ev}%` : '성적 없음'}` : '차트 자리 없음'}`).join(', ')} → 기대 수익 < 비용 문턱 +${SU.margin}% (AI 0원).`);
+    if (top && board.some(suNo)) io.say('ZEN', `📐 토론 안 함: ${board.filter(suNo).map(b => `${b.name} ${b.hv ? '큰 악재' : b.su?.id ? `${SU_KO[b.su.id]} 기대 ${Number.isFinite(b.su.ev) ? `${b.su.ev > 0 ? '+' : ''}${b.su.ev}%` : '성적 없음'}` : '차트 자리 없음'}`).join(', ')} → 기대 수익 < 비용 문턱 +${bsk.ev}% (AI 0원 · 💪 매수 강도).`);
     else if (od && top) io.say('ZEN', `🗣 토론 바닥: 모든 후보가 점수 0점 이하이고 분석 직원 ${OPEN.floorK}명 이상이 산다고 한 후보도 없어 토론 없이 관망합니다.`);
     else if (board.some(evHold) && !board.some(b => !b.ai0 && b.total >= need && !evHold(b))) io.say('ZEN', `기준을 넘은 후보가 모두 ${pg ? '토너먼트 우승 방식' : '기대 수익 관문'}에서 보류돼 토론 없이 관망합니다.`);
     else io.say('ZEN', `점수가 가장 높은 ${top ? top.name : '후보'}도 ${top ? top.total : 0}점이라 기준(${need}점${bTxt})에 못 미칩니다. 토론 없이 관망합니다.`);

@@ -68,8 +68,9 @@ export const FIELDS = {
   openDebate: ['crew', '🗣 토론 항상 열기', '점수 관문은 참고만 · 합의·점수 앞 3개 토론'],
   chartScalp: ['crew', '📐 차트 단타', '차트 자리 1년 성적으로 후보·점수·토론 · 뉴스는 큰 악재만 막음'],
   fakeDropStop: ['safe', '🪤 종가 확인 손절', '📐 자리 보유: 꼬리만 빠지면 안 팖 · 비상 손절선은 바로'],
-  maxLossPct: ['safe', '🛑 한 번 손실 한도 %', '구조 손절이 더 멀면 안 삼 · 넓히지 않음'],
-  confGate: ['safe', '🎚 확신도 관문', '자동 매수: 확신도 < 문턱(처음 60)이면 안 삼'],
+  maxLossPct: ['safe', '🛑 한 번 손실 한도 %', '구조 손절이 더 멀면 안 삼 · 비우거나 0 = 매수 강도 따라'],
+  buyStrength: ['safe', '💪 매수 강도', '신중·보통·공격 · 3시간 못 사면 한 단계 자동 완화'],
+  confGate: ['safe', '🎚 확신도 관문', '자동 매수: 확신도 < 문턱(매수 강도 60/50/45)이면 안 삼'],
   candidates: ['crew', '후보 코인 수', 'AI 직원은 그중 최대 5개만 봐요'],
   analysisEveryMin: ['crew', '분석 간격 (분)', '정기 회의 간격'],
   reuseMin: ['crew', '파생·심리 분석 재사용 (분)', '같은 후보면 다시 안 부름 · 0=끔'],
@@ -189,6 +190,7 @@ export function formDefault(name, D = DEFAULT_SETTINGS) {
     case 'favorites': return (D.favorites || []).join(', ');
     case 'macroList': return typeof D.macroList === 'string' && D.macroList.trim() ? D.macroList : MACRO_2027;
     case 'wideMinEok': return D.wideMinKRW == null ? null : String(D.wideMinKRW / 1e8);
+    case 'maxLossPct': return D.maxLossPct == null ? '' : String(D.maxLossPct); // 💪 v196 비움 = 매수 강도 따라감
   }
   if (SCHED.includes(name)) return sch[name] == null ? null : String(sch[name]);
   if (!(name in D)) return null;

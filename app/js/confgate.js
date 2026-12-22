@@ -57,7 +57,8 @@ export const confLine = c => (c?.parts?.length ? c.parts.map(p => `${CG_KO[p.k]}
 
 // ── 문턱 ────────────────────────────────────────────────────────────────
 export const cgState = () => { try { const s = load(CG.key, null); return s && typeof s === 'object' && fin(s.thr) ? s : { thr: CG.thr0, n: 0 }; } catch { return { thr: CG.thr0, n: 0 }; } };
-export const cgThr = (st = cgState()) => clamp(fin(st?.thr) ? st.thr : CG.thr0, CG.min, CG.max);
+// 🔧 v196 💪 매수 강도: 배운 문턱(n > 0)이 없으면 매수 강도 기본값(base) · 배운 값도 [lo, hi] 안에서만
+export const cgThr = (st = cgState(), base = CG.thr0, lo = CG.min, hi = CG.max) => clamp(fin(st?.thr) && st.n > 0 ? st.thr : base, Math.min(lo, base), Math.max(hi, base));
 const kstDay = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
 // 채점된 줄: 산 거래(cfv · pct 실제) + 👻 막힌 것(cfv · pct 샀다면) → [{ at, cf, pct }]
 //  🔧 v196 검사: mode 를 주면 그 모드(dry/live) 줄만 (기록 없는 것은 dry 로 봄)
@@ -70,33 +71,40 @@ export function cgRows(trades = [], ghosts = [], mode = null) {
 // 문턱마다 날짜 평균 → 가장 좋은 것 (남는 줄 30%↑ · 날짜 5일↑) · 표 { T: { keep, n, days, avg, se } }
 //  🔧 v196 검사: 지금 문턱보다 날짜 평균이 표준오차(se) 1배 넘게 나을 때만 옮김 (운으로 50↔80 뛰지 않게)
 //   (막힌 줄은 '샀다면' 채점이고 산 줄은 실제라 재는 방식이 달라 · 그래서 넉넉한 차이만 믿음)
-export function cgTune(rows = [], cur = CG.thr0) {
-  const table = {}; let best = null; cur = clamp(cur, CG.min, CG.max);
-  for (let T = CG.min; T <= CG.max; T += CG.step) {
-    const kept = rows.filter(r => r.cf >= T), days = {};
+//  💪 v196 매수 강도: 같은 방법을 📐 기대 문턱에도 씀 (tuneBy · 후보 값 목록 · 값 꺼내는 함수만 다름)
+export function tuneBy(rows = [], cands = [], cur = cands[0], val = r => r.cf, o = CG) {
+  const table = {}; let best = null;
+  if (!cands.includes(cur)) cur = cands.reduce((a, b) => (Math.abs(b - cur) < Math.abs(a - cur) ? b : a), cands[0]);
+  for (const T of cands) {
+    const kept = rows.filter(r => val(r) >= T - 1e-9), days = {};
     for (const r of kept) (days[kstDay(r.at)] ||= []).push(r.pct);
     const ds = Object.values(days).map(xs => xs.reduce((s, x) => s + x, 0) / xs.length);
     const avg = ds.length ? ds.reduce((s, x) => s + x, 0) / ds.length : null, keep = rows.length ? kept.length / rows.length : 0;
     const se = ds.length >= 2 ? Math.sqrt(ds.reduce((s, x) => s + (x - avg) ** 2, 0) / (ds.length - 1) / ds.length) : null;
     table[T] = { n: kept.length, days: ds.length, keep: +keep.toFixed(3), avg: avg == null ? null : +avg.toFixed(3), se: se == null ? null : +se.toFixed(3) };
-    if (avg == null || keep < CG.keepMin || ds.length < CG.minDays) continue;
+    if (avg == null || keep < o.keepMin || ds.length < o.minDays) continue;
     const better = !best || avg > best.avg + 1e-9 || (Math.abs(avg - best.avg) <= 1e-9 && (T === cur || (best.T !== cur && T < best.T)));
     if (better) best = { T, avg, se };
   }
   let thr = cur;
   if (best && best.T !== cur) {
-    const c = table[cur], cAvg = c && c.keep >= CG.keepMin && c.days >= CG.minDays ? c.avg : null;
-    if (fin(best.se) && (cAvg == null ? best.avg > CG.seK * best.se : best.avg - cAvg > CG.seK * best.se)) thr = best.T;
+    const c = table[cur], cAvg = c && c.keep >= o.keepMin && c.days >= o.minDays ? c.avg : null;
+    if (fin(best.se) && (cAvg == null ? best.avg > o.seK * best.se : best.avg - cAvg > o.seK * best.se)) thr = best.T;
   }
   return { thr, best: best ? best.T : null, table, n: rows.length };
 }
+export function cgTune(rows = [], cur = CG.thr0, lo = CG.min, hi = CG.max) {
+  const cands = []; for (let T = lo; T <= hi; T += CG.step) cands.push(T);
+  return tuneBy(rows, cands, clamp(cur, lo, hi), r => r.cf, CG);
+}
 // 20줄 늘 때마다 다시 고름 (모두 40줄↑) → 바뀌면 { from, to, n } (아니면 null) · mode: 지금 모드 줄만
-export function cgMaybe(trades, ghosts, now = Date.now(), mode = null) {
+//  💪 v196 매수 강도: base = 매수 강도 확신도 문턱 · lo~hi = 그 ±5 (45 밑 안 감)
+export function cgMaybe(trades, ghosts, now = Date.now(), mode = null, base = CG.thr0, lo = CG.min, hi = CG.max) {
   if (mode === 'hand') return null;
   const st = cgState(), rows = cgRows(trades, ghosts, mode);
   const n0 = rows.length < (st.n || 0) || (mode && st.mode && st.mode !== mode) ? 0 : (st.n || 0); // 🔧 v196 검사: 기록이 줄었거나 모드가 바뀌면 다시 셈
   if (rows.length < CG.minRows || rows.length - n0 < CG.every) return null;
-  const t = cgTune(rows, cgThr(st)), from = cgThr(st);
-  save(CG.key, { ...st, thr: t.thr, n: rows.length, at: now, table: t.table, ...(mode ? { mode } : {}) });
+  const from = cgThr(n0 ? st : {}, base, lo, hi), t = cgTune(rows, from, lo, hi);
+  save(CG.key, { ...st, thr: t.thr, n: rows.length, at: now, table: t.table, base, ...(mode ? { mode } : {}) });
   return { from, to: t.thr, n: rows.length, changed: t.thr !== from };
 }

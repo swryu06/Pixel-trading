@@ -1,7 +1,7 @@
 // 📐 v196 기록 탭 '📐 차트 자리 성적' 카드 아래 자리마다 펼치는 작은 카드 (코드 · AI 0원)
 //  규칙표(살 때 · 팔 때 · 손절) · 작은 차트(🟢 산 곳 · 🟡 이긴 거래 · 🔴 진 거래) · 칸(최대 손실 % · 이긴 거래 % · 거래 n번) · 합격 표시 · '계산 0.2초'
 //  펼칠 때만 그림 (차트는 받아 둔 5분봉 90일 중 그 자리 거래가 가장 많은 코인(없으면 BTC) 하나로 시험을 다시 돌림 · 읽기만 · 한 번 센 것은 기억)
-import { SETUPS, SU, suState, statOf, allArr, coinArr, backtest, capOf, suExitOk } from './setups.js';
+import { SETUPS, SU, suState, statOf, allArr, coinArr, backtest, capOf, suExitOk, evFloor } from './setups.js';
 import { SX_RULES } from './setupsx.js';
 
 const fin = Number.isFinite;
@@ -21,11 +21,11 @@ export const SU_STOPS = Object.freeze({
 });
 const stopNote = cap => `최소 max(0.5 ATR, 왕복 비용 × 2) · 손실 한도 ${cap}%보다 멀면 안 삼 · 슈퍼트렌드 선이 더 가까우면 그 선 · 올리기만 · 🪤 5분봉 마감이 아래일 때만 (비상 손절선은 바로)`;
 
-// 자리 하나 성적 (5분 90일 · 전체 코인) → 합격: 믿을 만함(코인 5개·100번↑) & 기준선 뺀 기대 ≥ +0.15%
-export function subStat(id, st = suState()) {
+// 자리 하나 성적 (5분 90일 · 전체 코인) → 합격: 믿을 만함(코인 5개·100번↑) & 기준선 뺀 기대 ≥ 기대 문턱 (💪 매수 강도 · 보통 +0.08%)
+export function subStat(id, st = suState(), m = evFloor()) {
   const a = allArr(st, id), b = allArr(st, '_b'), s = statOf(a), bm = b[0] ? b[2] / b[0] : 0;
   const trusted = !st?.leak && a.coins >= SU.minCoins && a[0] >= SU.minAll, ev = s.n ? +(s.m - Math.max(0, bm)).toFixed(3) : null;
-  return { ...s, ev, trusted, pass: trusted && fin(ev) && ev >= SU.margin };
+  return { ...s, ev, trusted, pass: trusted && fin(ev) && ev >= m - 1e-9, m };
 }
 // 펼친 카드 아래 비어 있는 몸통 (펼칠 때 채움)
 export function suSubs(st = suState(), esc = s => String(s ?? '')) {
@@ -44,7 +44,7 @@ export function suSubBody(id, { st = suState(), cfg = {}, trades = [], esc = s =
   return `<div class="su-rules"><div class="su-box buy"><b>살 때</b>${esc(r[0])}<br>${esc(r[1])}</div><div class="su-box sell"><b>팔 때</b>${esc(SELL)}</div><div class="su-box stop"><b>손절</b>${esc(SU_STOPS[id] || '무효선 아래')}<br><small>${esc(stopNote(cap))}</small></div></div>`
     + `<canvas class="su-chart" width="320" height="110" aria-label="자리 차트"></canvas><p class="su-leg"><span class="g">●</span> 산 곳 <span class="y">●</span> 이긴 거래 <span class="r">●</span> 진 거래${coin ? ` · ${esc(coin.replace(/^KRW-/, ''))} 5분봉 90일` : ''}</p>`
     + `<div class="su-tiles">${tile('최대 손실 %', fin(x.ml) ? `${x.ml}%` : '—')}${tile('이긴 거래 %', fin(x.w) ? `${x.w}%` : '—')}${tile('거래 n번', `${x.n || 0}번`)}</div>`
-    + `<p class="su-foot"><span class="su-badge ${x.pass ? 'ok' : 'no'}">${x.pass ? '합격' : '아직 합격선 아래'}</span> 기대 ${fin(x.ev) ? `${x.ev > 0 ? '+' : ''}${x.ev}%` : '—'} (합격선 +${SU.margin}% · 코인 ${SU.minCoins}개·${SU.minAll}번↑) ${fin(ms) ? `<span class="chip su-ms">계산 ${(ms / 1000).toFixed(1)}초</span>` : ''}</p>`
+    + `<p class="su-foot"><span class="su-badge ${x.pass ? 'ok' : 'no'}">${x.pass ? '합격' : '아직 합격선 아래'}</span> 기대 ${fin(x.ev) ? `${x.ev > 0 ? '+' : ''}${x.ev}%` : '—'} (합격선 +${x.m}% · 코인 ${SU.minCoins}개·${SU.minAll}번↑) ${fin(ms) ? `<span class="chip su-ms">계산 ${(ms / 1000).toFixed(1)}초</span>` : ''}</p>`
     + (fd.n ? `<p class="note">🪤 실제 ${fd.n}번: 마감 손절 ${fd.close} · 비상 손절 ${fd.hard} · 바로 손절 ${fd.stop} · 꼬리 무시 ${fd.wk}번</p>` : '')
     + `<p class="note">🪤 새 매도 시험: ${ex.ci != null ? `예전 ${ex.ci}% → 새 ${ex.cc}% (${ex.n}번 · ${ex.ok ? '씀' : '예전으로'})` : `${ex.why || ''} (${ex.n || 0}번)`}</p>`;
 }

@@ -72,6 +72,7 @@ import { evCard, evCalc, EV_MODES } from './evgate.js';
 import { wrongCard } from './wrongnote.js'; // 📕 v189 틀린 수정 오답노트
 import { yrCard } from './yeartest.js'; // 📈 v189 1년 시험
 import { suCard } from './setups.js'; // 📐 v195 차트 자리 성적
+import { BS_LEVELS, bsKnobs, bsLine, tuneLine } from './buystr.js'; // 💪 v196 매수 강도
 import { suSubs, suSubBody, suSubData, suChartPts, drawSuChart } from './sucardx.js'; // 📐 v196 자리마다 작은 카드 (펼칠 때만)
 import { bigCard, BIG_MODES } from './biglane.js'; // 🐘 v186 큰 코인 4시간 길 (카드 · ⚙)
 import { dcaCard, DCA_MODES } from './bigdca.js'; // 🐘 v187 큰 코인 나눠 사기 (카드 · ⚙)
@@ -1286,6 +1287,9 @@ function fillForm() {
   if (f.elements.zenOff) f.elements.zenOff.value = String(c.zenOff !== false); // 🧑‍⚖️ v191 도현 빼기
   if (f.elements.chartScalp) f.elements.chartScalp.value = c.chartScalp === 'off' ? 'off' : 'on'; // 📐 v195
   for (const k of ['fakeDropStop', 'confGate']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'on'; // 🪤🎚 v196
+  if (f.elements.buyStrength) f.elements.buyStrength.value = BS_LEVELS.includes(c.buyStrength) ? c.buyStrength : 'normal'; // 💪 v196 매수 강도
+  if (f.elements.maxLossPct && !(+c.maxLossPct > 0)) f.elements.maxLossPct.value = ''; // 💪 비우면 매수 강도 따라감
+  { const n = document.getElementById('bs-note'); if (n) try { const k = bsKnobs(c), tl = tuneLine(k); n.textContent = `지금: ${bsLine(k)}${tl ? ` · 📐 ${tl}` : ''} · 🌵 오토에서 후보가 있는데 3시간 못 사면 한 단계 낮춤 (산 뒤·연속 손실 2번·날짜 바뀜에 되돌림) · 큰 악재·하루 손실 브레이크·진짜 하락·손절은 안 낮춤`; } catch { /* 글만 */ } } // 💪 v196 지금 숫자 · 자동 맞춤
   for (const k of ['zenXr', 'gateNet', 'autT', 're60']) f.elements[k].value = String(c[k] !== false);
   if (f.elements.yearTest) f.elements.yearTest.value = String(c.yearTest !== false); // 📈 v189 1년 시험 // 🎯 ✋·🚪 규칙대로 팔았으면 · 🧪 부검 정직한 시험 · 🔁 60분 재매수
   f.elements.teamCheck.value = String(c.teamCheck !== false); f.elements.nearFill.value = String(!!c.nearFill);
@@ -1362,6 +1366,7 @@ $('#settings').onsubmit = ev => {
   if (f.elements.zenOff) c.zenOff = f.elements.zenOff.value !== 'false'; // 🧑‍⚖️ v191 도현 빼기
   if (f.elements.chartScalp) c.chartScalp = f.elements.chartScalp.value === 'off' ? 'off' : 'on'; // 📐 v195
   for (const k of ['fakeDropStop', 'confGate']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'on'; // 🪤🎚 v196
+  if (f.elements.buyStrength) c.buyStrength = BS_LEVELS.includes(f.elements.buyStrength.value) ? f.elements.buyStrength.value : 'normal'; // 💪 v196 매수 강도
   for (const k of ['zenXr', 'gateNet', 'autT', 're60']) c[k] = f.elements[k].value !== 'false';
   if (f.elements.yearTest) c.yearTest = f.elements.yearTest.value !== 'false'; // 📈 v189 1년 시험 // 🎯 · 🧪 · 🔁
   c.teamCheck = f.elements.teamCheck.value !== 'false'; c.nearFill = f.elements.nearFill.value === 'true';
@@ -1371,6 +1376,7 @@ $('#settings').onsubmit = ev => {
   if (f.elements.office3d) c.office3d = f.elements.office3d.value !== 'false'; // 🏢 v193 3D 사무실
   if (f.elements.autoSleepMin) c.autoSleepMin = [5, 10, 30].includes(+f.elements.autoSleepMin.value) ? +f.elements.autoSleepMin.value : 0; // 🌙 v193 자동 절전
   for (const k of NUMS) { const v = Number(f.elements[k].value); if (!Number.isFinite(v)) continue; if (k in c.schedule) c.schedule[k] = v; else c[k] = v; }
+  if (f.elements.maxLossPct) c.maxLossPct = String(f.elements.maxLossPct.value).trim() !== '' && +f.elements.maxLossPct.value > 0 ? +f.elements.maxLossPct.value : null; // 💪 v196 비우면 매수 강도 따라감
   c.schedule.always = f.elements.always.value === 'true';
   c.schedule.weekday = [f.elements.wdS.value || '18:00', f.elements.wdE.value || '21:00'];
   c.schedule.weekend = [f.elements.weS.value || '08:30', f.elements.weE.value || '21:00'];

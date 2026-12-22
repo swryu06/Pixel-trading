@@ -11,6 +11,7 @@ import { simPick } from './simup.js'; // 🎲 v172 시완 추천 후보 (그림�
 import { bigSeen, bigWarnSeen } from './biglane.js'; // 🐘 v186 큰 코인 봉 (받은 봉만 · 요청 0)
 import { cfOf } from './chartfeat.js'; // 📊 v190 차트 특징 (받은 봉만 · 요청 0 · 닫힌 봉만)
 import { liveSetup, suOn, suPick, suLine, suState, suReady, capOf } from './setups.js'; // 📐 v195 차트 단타 자리 (받은 봉만 · 요청 0)
+import { bsKnobs } from './buystr.js'; // 💪 v196 매수 강도
 import { stage1, wideOn, wideMin, countApi, wideNote as wideNote0 } from './widescan.js'; // 🔭 v175 전체 코인 1단계 훑기 (받은 시세만 · 2단계 봉은 상위 30개만)
 
 // 일봉 → TradingAgents riskOf/relativeOf 입력 (코인은 1년 365일)
@@ -225,7 +226,7 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
   if (scalp && suOn(cfg) && !suGo) for (const s of scored) delete s.su;
   if (suGo) {
     try {
-      const old = picks; picks = suPick(scored, old, cfg.candidates);
+      const old = picks; picks = suPick(scored, old, cfg.candidates, bsKnobs(cfg).ev); // 💪 v196 매수 강도 기대 문턱
       if (!ghost) {
         for (const p of picks) log(`📐 후보 ${p.name}: ${p.suWhy === 'keep' ? (p.fav ? '고른 코인' : '박스 돌파로 부른 코인') : p.suWhy === 'setup' ? '살 자리' : '빈자리 채움'}${p.su?.id ? ` · ${suLine(p.su)}` : ' · 자리 없음 (시완 장면 기대 +)'}`);
         const cut = old.filter(p => !picks.includes(p));

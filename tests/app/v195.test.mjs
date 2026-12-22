@@ -6,6 +6,7 @@ const mem = new Map();
 globalThis.localStorage = { getItem: k => mem.has(k) ? mem.get(k) : null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k), clear: () => mem.clear(), get length() { return mem.size; }, key: i => [...mem.keys()][i] ?? null };
 const S = await import('../../app/js/store.js');
 const U = await import('../../app/js/setups.js');
+const BSm = await import('../../app/js/buystr.js'); BSm.bsSet({ buyStrength: 'safe' }); // 💪 v196: 이 파일은 v195 문턱 그대로 (🛡 신중 = 기대 0.15 · 합의 5/6)
 const { blitzPlan } = await import('../../app/js/codecrew.js');
 const { runResearch, aiPicksOf } = await import('../../app/js/agents.js');
 const SL = await import('../../app/js/scorelearn.js');
@@ -219,7 +220,7 @@ function fakeLLM(sc, picks, news = [], zv = 'HOLD') {
   } };
 }
 const W1 = Object.fromEntries(['TARO', 'DIANA', 'NOVA', 'LEVI', 'VIBE', 'TAPE'].map(a => [a, { n: 20, w: 1 }]));
-const cfg0 = o => ({ ...S.DEFAULT_SETTINGS, codeCrew: false, riskTeam: false, style: 'scalp', relayUrl: '', strongFast: false, maxReview: 2, zenCheck: false, openDebate: false, zenOff: false, preCheck: false, ...o });
+const cfg0 = o => ({ ...S.DEFAULT_SETTINGS, buyStrength: 'safe', codeCrew: false, riskTeam: false, style: 'scalp', relayUrl: '', strongFast: false, maxReview: 2, zenCheck: false, openDebate: false, zenOff: false, preCheck: false, ...o });
 const ctx = (picks, extra = {}, cfg = {}, su = true) => ({
   cfg: cfg0(cfg), snap: { picks: picks.map(p => ({ ...p, ticker: { ...p.ticker } })), market: {}, ...(su ? { su: true } : {}) }, day: { trades: 0, realized: 0 }, openCount: 0,
   window: '21:00', minutesLeft: 150, today: '2026-12-22', weights: { ...W1, Q: { n: 8, w: 0.5 }, KNN: { n: 8, w: 0 }, SETUP: { n: 8, w: 1 } }, agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
@@ -401,7 +402,7 @@ test('📦 v195: SW pt-v196 + setups.js · ⚙ chartScalp (켬 기본 · 👥 �
   const main = read('app/js/main.js'); assert.match(main, /c\.chartScalp = f\.elements\.chartScalp\.value === 'off' \? 'off' : 'on'/); assert.match(main, /suCard\(engine\.cfg, J\.trades\(\), J\.preds\(\)/);
   assert.match(read('app/js/settingsui.js'), /chartScalp: \['crew', '📐 차트 단타'/);
   const mk = read('app/js/market.js');
-  assert.match(mk, /liveSetup\(bars, \{ cf, rt: rtOf\(spc, m\), st: suSt\(\), market: m, cap: capOf\(cfg\) \}\)/); assert.match(mk, /picks = suPick\(scored, old, cfg\.candidates\)/);
+  assert.match(mk, /liveSetup\(bars, \{ cf, rt: rtOf\(spc, m\), st: suSt\(\), market: m, cap: capOf\(cfg\) \}\)/); assert.match(mk, /picks = suPick\(scored, old, cfg\.candidates, bsKnobs\(cfg\)\.ev\)/);
   assert.match(mk, /📐 후보 \$\{p\.name\}/);
   assert.match(mk, /const suGo = scalp && suOn\(cfg\) && \(\(\) => \{ try \{ return suReady\(suSt\(\)\); \}/, '🔧 콜드 스타트엔 예전 후보'); assert.match(mk, /\.\.\.\(suGo \? \{ su: true \} : \{\}\)/);
   const rd = read('app/README.md'); assert.match(rd, /## 📐 v195 차트 단타/); assert.match(rd, /### 🔧 v195 검사 뒤 손봄/); assert.match(rd, /서비스 워커 `pt-v196`/);

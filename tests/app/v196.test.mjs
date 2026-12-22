@@ -155,8 +155,10 @@ test('🪤 C 시험 매도 · 증명: 꼬리는 버팀 · 마감·비상선 · �
 });
 
 test('🛑 D 손절 조이기: 최소 max(0.5 ATR, 비용×2) · 손실 한도 1.5% 보다 멀면 안 삼(far) · 슈퍼트렌드 선 · 올리기만 · 본전 앞당김', () => {
-  assert.equal(U.SU.maxLoss, 1.5); assert.equal(U.capOf({}), 1.5); assert.equal(U.capOf({ maxLossPct: 9 }), 5); assert.equal(U.capOf({ maxLossPct: 0.1 }), 0.5);
-  assert.equal(S.DEFAULT_SETTINGS.maxLossPct, 1.5);
+  mem.clear();
+  assert.equal(U.SU.maxLoss, 1.5); assert.equal(U.capOf({ buyStrength: 'safe' }), 1.5); assert.equal(U.capOf({ maxLossPct: 9 }), 5); assert.equal(U.capOf({ maxLossPct: 0.1 }), 0.5);
+  assert.equal(U.capOf({}), 2, '💪 v196 매수 강도 ⚖ 보통 (기본) → 2.0'); assert.equal(U.capOf({ buyStrength: 'aggr' }), 2.5);
+  assert.equal(S.DEFAULT_SETTINGS.maxLossPct, null, '💪 비움 = 매수 강도 따라감'); assert.equal(S.DEFAULT_SETTINGS.buyStrength, 'normal');
   assert.equal(U.planOf(100, { stop: 99.7 }, 103, 0.2, 0.3).stopPct, 0.6, '비용 0.3 × 2');
   assert.equal(U.planOf(100, { stop: 99.7 }, 103, 1.6, 0.18).stopPct, 0.8, '0.5 ATR');
   let p = U.planOf(100, { stop: 98 }, 103, 0.2, 0.18); assert.equal(p.far, true, '2% > 1.5%');
@@ -189,7 +191,7 @@ test('🎚 E 확신도: 칸 무게 · 있는 칸만 · 0~100 · 칸 3개↑일 �
 
 test('🎚 E 관문 (엔진 v196Pre): 자동 매수만 · < 문턱이면 lowconf (👻 기록) · 직접 결재는 보여만 · 🔍 구조 매수 안 봄 · 🧨 rdrop · 🛑 sufar', () => {
   mem.clear(); U.RD.clear();
-  const said = [], mk = (o = {}) => ({ cfg: { style: 'scalp', chartScalp: 'on', mode: 'dry', maxLossPct: 1.5, ...o }, scalpAuto: true, autoOn: false, ui: { say: (a, t) => said.push(t) }, ghostOf: () => ({ market: 'KRW-A', price: 100, stopPct: 1, targetPct: 2 }), ...V6.methods });
+  const said = [], mk = (o = {}) => ({ cfg: { style: 'scalp', chartScalp: 'on', mode: 'dry', maxLossPct: 1.5, buyStrength: 'safe', ...o }, scalpAuto: true, autoOn: false, ui: { say: (a, t) => said.push(t) }, ghostOf: () => ({ market: 'KRW-A', price: 100, stopPct: 1, targetPct: 2 }), ...V6.methods });
   const res = (o = {}) => ({ market: 'KRW-A', name: '에이', pick: { market: 'KRW-A' }, plan: {}, board: [{ market: 'KRW-A', cnK: 2, mtf: -1 }], ip: { P: 0, C: 1 }, ace: { confidence: 60 }, ...o });
   const e = mk(); let r = res();
   assert.equal(e.v196Pre(r, 100), 'lowconf'); assert.ok(r.cfd.v < 60 && r.cfd.thr === 60);
@@ -242,7 +244,7 @@ test('🎚 E 문턱 학습: 처음 60 · 40줄↑ · 20줄마다 50~80 · 날짜
 
 test('🎚 E 대기 작전도 관문 (🔧 v196 검사): 작전을 세운 회의 칸(cf0) + 도착 때 칸 · 점검이 깨지면 자동 매수는 안 삼', () => {
   mem.clear(); U.RD.clear();
-  const said = [], mk = (o = {}) => ({ cfg: { style: 'scalp', chartScalp: 'on', mode: 'dry', maxLossPct: 1.5, ...o }, scalpAuto: true, autoOn: false, ui: { say: (a, t) => said.push(t) }, ghostOf: () => null, ...V6.methods });
+  const said = [], mk = (o = {}) => ({ cfg: { style: 'scalp', chartScalp: 'on', mode: 'dry', maxLossPct: 1.5, buyStrength: 'safe', ...o }, scalpAuto: true, autoOn: false, ui: { say: (a, t) => said.push(t) }, ghostOf: () => null, ...V6.methods });
   // 회의 결과(out) → waitBase 가 남길 칸: 점수판 합의·차트 방향·다인·승우
   const meet = { market: 'KRW-W', board: [{ market: 'KRW-W', cnK: 1, mtf: -2 }], ip: { P: 0, C: 2 }, ace: { confidence: 62 }, pick: { market: 'KRW-W' } };
   const cf0 = CG.confSlim(CG.confOf(CG.confInput(meet))); assert.ok(cf0.v < 45 && cf0.parts.length === 4, JSON.stringify(cf0));

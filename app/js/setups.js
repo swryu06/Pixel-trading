@@ -14,6 +14,7 @@ import { fdHard } from './risk.js'; // 🪤 v196 비상 손절선
 import { NEWS_FREED, NEWS_NOTBAD } from './newswatch.js';
 import { SX, SX_SETUPS, SX_IDS, SX_RULES, prepX, detectX, realDropAt } from './setupsx.js'; // 📐 v196 자리 8가지 더 · 🧨 진짜 하락
 import { patternsAt, patWeights, qAdd, qSum, CP, CP_KO } from './candlepat.js'; // 🕯 v196 캔들 패턴 (technicalindicators · MIT)
+import { bsKnobs, bsNow, bsLine, tuneLine } from './buystr.js'; // 💪 v196 매수 강도 (기대 문턱 · 손실 한도 · 합의)
 
 const fin = Number.isFinite;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -30,7 +31,8 @@ export const SU = Object.freeze({
   maxLoss: 1.5, rtK: 2, hardK: 0.5, beR: 0.6, beCostK: 2.5, ccWorse: 0.02, ccMinN: 100, ver: 196,
 });
 export const SU_MODES = ['on', 'off'];
-export const capOf = cfg => (fin(+cfg?.maxLossPct) && +cfg.maxLossPct > 0 ? clamp(+cfg.maxLossPct, 0.5, 5) : SU.maxLoss); // 🛑 v196 손실 한도 % (⚙ maxLossPct · 0.5~5 · 기본 1.5)
+// 🛑 v196 손실 한도 % (⚙ maxLossPct 직접 적으면 0.5~5 · 비우면 💪 매수 강도 1.5/2.0/2.5 · 🌵 가뭄 완화 포함 · relax false = 고른 강도 그대로)
+export const capOf = (cfg, relax = true) => { try { return bsKnobs(cfg || {}, { relax }).loss; } catch { return SU.maxLoss; } };
 export const suOn = cfg => cfg?.chartScalp !== 'off' && cfg?.style === 'scalp';
 export const SETUPS = Object.freeze([
   { id: 'pb', ko: '📈 눌림 반등' }, { id: 'bo', ko: '💥 거래량 돌파 + 되돌림' }, { id: 'sr', ko: '🧱 지지 반등' }, { id: 'os', ko: '🔻 과매도 반등' },
@@ -389,10 +391,13 @@ export function partOf(best, pen = 0) {
 }
 // 성안 계획에 이 자리를 써도 되나: 본 지 10분 안 · 그때 가격 ±0.3% 안 · 무효선이 지금 가격 아래
 export const suFresh = (su, price, now = Date.now()) => !!su?.id && fin(su.stopPx) && su.stopPx > 0 && fin(price) && su.stopPx < price && fin(su.at) && now - su.at <= SU.planMin * 60e3 && fin(su.price) && su.price > 0 && Math.abs(price / su.price - 1) * 100 <= SU.planPx;
-export const suWorth = su => !!su && su.id != null && fin(su.ev) && su.ev >= SU.margin;
+// 💪 v196 매수 강도: 기대 문턱 m (기본 = 지금 매수 강도 · 신중 0.15 · 보통 0.08 · 공격 0.03 · 자동 맞춤 · 🌵 가뭄 완화)
+export const evFloor = () => { try { return bsNow().ev; } catch { return SU.margin; } };
+export const consFloor = () => { try { return bsNow().cons; } catch { return SU.consK; } };
+export const suWorth = (su, m = evFloor()) => !!su && su.id != null && fin(su.ev) && su.ev >= m - 1e-9;
 // 토론 바닥 (⚙ chartScalp): 살 자리 EV ≥ 문턱 또는 분석 직원 5/6↑ 합의
-export const suFloor = b => suWorth(b?.su) || (fin(b?.cnK) && b.cnK >= SU.consK);
-export const suFloorNote = b => (b?.su?.id ? `토론 안 함: 📐 ${SU_KO[b.su.id]} 기대 수익 ${fin(b.su.ev) ? `${b.su.ev > 0 ? '+' : ''}${b.su.ev}%` : '성적 없음'} < 비용 문턱 +${SU.margin}% (AI 0원)` : '토론 안 함: 📐 차트 자리 없음 (AI 0원)');
+export const suFloor = (b, m = evFloor(), k = consFloor()) => suWorth(b?.su, m) || (fin(b?.cnK) && b.cnK >= k);
+export const suFloorNote = (b, m = evFloor()) => (b?.su?.id ? `토론 안 함: 📐 ${SU_KO[b.su.id]} 기대 수익 ${fin(b.su.ev) ? `${b.su.ev > 0 ? '+' : ''}${b.su.ev}%` : '성적 없음'} < 비용 문턱 +${m}% (AI 0원)` : '토론 안 함: 📐 차트 자리 없음 (AI 0원)');
 // 한 줄: "📐 눌림 반등 · 5분 90일 58% · 평균 +0.42% (n번) · 1년(15분) 55%" (기대 수익은 5분봉 성적으로)
 export function suLine(su) {
   if (!su?.id) return '';
@@ -404,13 +409,13 @@ export function suLine(su) {
 //  scored: 시완이 본 코인 (s.su · s.fav · s.focus · s.sim.knn) · old: 예전 방식 후보 (순서대로) · want: 후보 수
 //  → 고른 코인 · 남길 코인(고른 코인·박스 돌파로 부른 코인) → 살 자리 EV 높은 순 → 남은 자리는 예전 후보 중 자리가 있거나 시완 장면 기대 + 인 코인만
 const knnEv = s => { const k = s?.sim?.knn; return k?.n ? (k.calN ? k.evCal : k.ev) : null; };
-export function suPick(scored = [], old = [], want = 5) {
-  const keep = scored.filter(s => s.fav || s.focus), good = scored.filter(s => suWorth(s.su) && !keep.includes(s)).sort((a, b) => b.su.ev - a.su.ev);
+export function suPick(scored = [], old = [], want = 5, m = evFloor()) {
+  const keep = scored.filter(s => s.fav || s.focus), good = scored.filter(s => suWorth(s.su, m) && !keep.includes(s)).sort((a, b) => b.su.ev - a.su.ev);
   const ok = s => (s.su?.id != null && !(NEW_IDS.includes(s.su.id) && !fin(s.su.ev))) || (fin(knnEv(s)) && knnEv(s) > 0); // 🔧 v196 검사: 성적 믿기 전 새 자리만으로는 후보를 안 채움 (AI 아낌)
   const out = [...keep];
   for (const s of good) if (out.length < Math.max(want, keep.length) && !out.includes(s)) out.push(s);
   for (const s of old) if (out.length < Math.max(want, keep.length) && !out.includes(s) && ok(s)) out.push(s);
-  return out.map(s => { s.suWhy = s.fav || s.focus ? 'keep' : suWorth(s.su) ? 'setup' : 'fill'; return s; });
+  return out.map(s => { s.suWhy = s.fav || s.focus ? 'keep' : suWorth(s.su, m) ? 'setup' : 'fill'; return s; });
 }
 
 // ── 뉴스·커뮤니티 감점은 30%만 (더하는 점수는 그대로 · 큰 악재는 막음) ──────────
@@ -440,13 +445,16 @@ export function suCard(cfg = {}, trades = [], list = [], st = suState(), esc = s
     return { ko, tn: tr.length, tw: tr.length ? Math.round(tr.filter(t => net(t) > 0).length / tr.length * 100) : null, tm: avg(tr.map(net)), sn: sc.length, sm: avg(sc.map(p => p.xr)), a, y };
   });
   const coins = Object.keys(st.coins || {}).length, ready = suReady(st), b = statOf(allArr(st, '_b'));
+  let bk = null; try { bk = bsKnobs(cfg); } catch { bk = null; } // 💪 v196 매수 강도
+  const tl = bk ? tuneLine(bk) : '';
   const cell = x => (x.n ? `${x.n}번 · ${x.w}%<br><b class="${cls(x.m)}">${fmt(x.m)}</b> · 이익비 ${x.pf}` : '—');
   return (off ? '<p class="note">⚙에서 꺼짐 · 예전 방식으로 후보를 골라요 (성적은 그대로 남음)</p>' : '')
     + (!off && cfg.yearTest === false ? '<p class="note">⚠ 📈 1년 시험이 꺼져 있어 차트를 안 받아요 → 자리 성적을 못 쌓아 예전 방식으로 후보를 골라요 (⚙ 1년 시험 켜기).</p>' : '')
     + (!off && !ready ? `<p class="note">⏳ 아직 자리 성적이 있는 코인이 ${SU.minCoins}개 미만 (${coins}개) · 그동안은 예전 방식으로 후보·점수·토론을 해요.</p>` : '')
     + (st.leak ? '<p class="note">🔭 미래 엿보기 검사에 걸려 자리 성적을 안 써요 (예전 방식).</p>' : '')
+    + (bk ? `<p class="note su-bs">💪 ${esc(bsLine(bk))}${tl ? `<br>📐 ${esc(tl)}` : ''}</p>` : '')
     + `<table class="sb"><tr><th>자리</th><th>실제 매매</th><th>회의 후보 1시간<br><small>시완 계획 채점</small></th><th>5분 90일<br><small>살 때 기준</small></th><th>15분 1년</th></tr>${rows.map(r => `<tr><td>${esc(r.ko)}</td><td>${r.tn ? `${r.tn}번 · ${r.tw}%<br><b class="${cls(r.tm)}">${fmt(r.tm)}</b>` : '—'}</td><td>${r.sn ? `${r.sn}번<br><b class="${cls(r.sm)}">${fmt(r.sm)}</b>` : '—'}</td><td>${cell(r.a)}</td><td>${cell(r.y)}</td></tr>`).join('')}<tr><td>기준선 (아무 봉)</td><td>—</td><td>—</td><td>${cell(b)}</td><td>—</td></tr></table>`
-    + `<p class="note">시험: 받아 둔 차트 코인 ${coins}개 (15분봉 1년 · 5분봉 90일) · 다음 봉 시가에 사서 그 자리 손절·목표 + 20분 점검 · 60분 정리 · 왕복 비용 뺌 · 코인마다 ${SU.everyH}시간에 한 번. 기대 수익은 살 때와 같은 5분봉 성적으로 · 이 코인은 빼고 다른 코인 평균 쪽으로 줄여 보고(${SU.minCoins}개·${SU.minAll}번↑부터 믿음) · 기준선(아무 봉에서나 샀다면)보다 나은 만큼만 · 호가 차이가 크면 그만큼 더 뺌. 후보·토론은 비용 뺀 기대 +${SU.margin}%↑ 자리만 (AI 아낌). 회의 후보 1시간 칸은 시완 계획 손절·목표로 채점해서 시험 칸과 바로 비교하진 않아요.</p>`;
+    + `<p class="note">시험: 받아 둔 차트 코인 ${coins}개 (15분봉 1년 · 5분봉 90일) · 다음 봉 시가에 사서 그 자리 손절·목표 + 20분 점검 · 60분 정리 · 왕복 비용 뺌 · 코인마다 ${SU.everyH}시간에 한 번. 기대 수익은 살 때와 같은 5분봉 성적으로 · 이 코인은 빼고 다른 코인 평균 쪽으로 줄여 보고(${SU.minCoins}개·${SU.minAll}번↑부터 믿음) · 기준선(아무 봉에서나 샀다면)보다 나은 만큼만 · 호가 차이가 크면 그만큼 더 뺌. 후보·토론은 비용 뺀 기대 +${bk ? bk.ev : SU.margin}%↑ 자리만 (AI 아낌 · 💪 매수 강도 따라). 회의 후보 1시간 칸은 시완 계획 손절·목표로 채점해서 시험 칸과 바로 비교하진 않아요.</p>`;
 }
 
 // ── 엔진 메서드 (Object.assign(Engine.prototype, …)) · 어떤 오류도 매매로 안 던짐 · 기다리지 않음 ──
@@ -484,7 +492,7 @@ export const methods = {
       const m = coins.filter(c => old(c) || now - (st.coins[c]?.at || 0) >= SU.everyH * 3600e3 || grew(c)).sort((a, b) => (old(b) - old(a)) || (st.coins[a]?.at || 0) - (st.coins[b]?.at || 0))[0];
       if (!m) return null;
       const t0 = Date.now(), pause = async () => { await new Promise(r => setTimeout(r, 0)); while (this.busy && Date.now() - t0 < SU.busyMaxMin * 60e3) await new Promise(r => setTimeout(r, 2000)); };
-      const rt = (this.cfg.feePct + this.cfg.slippagePct) * 2, rec = { at: now, rt: r3(rt), v: SU.ver }, cap = capOf(this.cfg), ccOn = this.cfg.fakeDropStop !== 'off', beR = (() => { try { return this.suBeR?.() ?? 1; } catch { return 1; } })();
+      const rt = (this.cfg.feePct + this.cfg.slippagePct) * 2, rec = { at: now, rt: r3(rt), v: SU.ver }, cap = capOf(this.cfg, false) /* 💪 1년 시험은 🌵 가뭄 완화 없이 */, ccOn = this.cfg.fakeDropStop !== 'off', beR = (() => { try { return this.suBeR?.() ?? 1; } catch { return 1; } })();
       let look = null;
       for (const u of [5, 15]) {
         const S = await cc.load(m, u, now, false).catch(() => null); if (!S?.n) continue;
