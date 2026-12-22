@@ -180,7 +180,7 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
         const sim = { ...simScalpRef(bars, rtOf(spc, m), f.price, noiseFactor().x), price: f.price, atr: f.atrPct, spread: spc, hot: !!sp?.hot.includes(m), top: !!sp?.top.includes(m) };
         const fo = focus.find(x => x.market === m);
         if (fo?.breakout && !sim.breakout) sim.breakout = fo.breakout; // 박스 돌파로 불렀으면 그때 본 돌파
-        let su = null; if (suOn(cfg)) { try { su = liveSetup(bars, { cf, rt: rtOf(spc, m), st: suSt(), market: m, cap: stopCapOf(cfg), buyCap: capOf(cfg) /* 🔧 v196 💪 손절 고르기는 고정 한도 · 사도 되나만 매수 강도 */ }); } catch { su = null; } } // 📐 v195 지금 자리 (닫힌 5분봉 · 1년 성적)
+        let su = null; if (suOn(cfg)) { try { su = liveSetup(bars, { cf, rt: rtOf(spc, m), st: suSt(), market: m, cap: stopCapOf(cfg), buyCap: capOf(cfg) /* 🔧 v196 💪 손절 고르기는 고정 한도 · 사도 되나만 매수 강도 */ }); if (su && f.price > 0) su.price = f.price; /* 🔧 v199 스캔 때 지금 가격 */ } catch { su = null; } } // 📐 v195 지금 자리 (닫힌 5분봉 · 1년 성적)
         scored.push({ market: m, name: names[m] || m, f, c5, q: quickScore(f), fav: fav.includes(m), focus: !!fo, sim, ...(cf ? { cf } : {}), ...(su ? { su } : {}) });
         return;
       }

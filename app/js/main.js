@@ -41,7 +41,7 @@ import { duelStats } from './duel.js';
 import { knobTable, tuneState, TUNE, WHO_KO, exitTable, resetTune } from './tune.js';
 import { lastBacktest, saveBacktest, btTrades, runGrid, openedOf, kstTo as btTo } from './backtest.js';
 import { makeBackup, restoreBackup, restoreMsg } from './backup.js';
-import { roundTripPct } from './risk.js';
+import { roundTripPct, fitNote } from './risk.js'; // 🔧 v199 fitNote
 import { normCandles } from './ta.js';
 import { ChartView, chartCoins, UNITS, IND, IND_DEF } from './chart.js';
 import { simViewOf, drawSimChart, simViewLines } from './simview.js';
@@ -1297,7 +1297,7 @@ function fillForm() {
   for (const k of ['fakeDropStop', 'confGate']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'on'; // 🪤🎚 v196
   if (f.elements.buyStrength) f.elements.buyStrength.value = BS_LEVELS.includes(c.buyStrength) ? c.buyStrength : 'normal'; // 💪 v196 매수 강도
   if (f.elements.maxLossPct && !(+c.maxLossPct > 0)) f.elements.maxLossPct.value = ''; // 💪 비우면 매수 강도 따라감
-  { const n = document.getElementById('bs-note'); if (n) try { const k = bsKnobs(c), tl = tuneLine(k); n.textContent = `지금: ${bsLine(k)}${tl ? ` · 📐 ${tl}` : ''} · 🌵 오토에서 후보가 있는데 3시간 못 사면 한 단계 낮춤 (산 뒤·연속 손실 2번·날짜 바뀜에 되돌림) · 큰 악재·하루 손실 브레이크·진짜 하락·손절은 안 낮춤`; } catch { /* 글만 */ } } // 💪 v196 지금 숫자 · 자동 맞춤
+  { const n = document.getElementById('bs-note'); if (n) try { const k = bsKnobs(c), tl = tuneLine(k); let fn = ''; try { fn = fitNote(c, engine.equity?.() || c.capitalKRW); } catch { fn = ''; } n.textContent = `지금: ${bsLine(k)}${tl ? ` · 📐 ${tl}` : ''} · 🌵 오토에서 후보가 있는데 3시간 못 사면 한 단계 낮춤 (산 뒤·연속 손실 2번·날짜 바뀜에 되돌림) · 큰 악재·하루 손실 브레이크·진짜 하락·손절은 안 낮춤${fn ? ` · 📦 ${fn}` : ''}`; } catch { /* 글만 */ } } // 💪 v196 지금 숫자 · 자동 맞춤
   for (const k of ['zenXr', 'gateNet', 'autT', 're60']) f.elements[k].value = String(c[k] !== false);
   if (f.elements.yearTest) f.elements.yearTest.value = String(c.yearTest !== false); // 📈 v189 1년 시험 // 🎯 ✋·🚪 규칙대로 팔았으면 · 🧪 부검 정직한 시험 · 🔁 60분 재매수
   f.elements.teamCheck.value = String(c.teamCheck !== false); f.elements.nearFill.value = String(!!c.nearFill);

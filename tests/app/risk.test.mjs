@@ -33,7 +33,7 @@ test('진입 차단 규칙', () => {
   const s2 = st(); s2.kill = true; assert.match(entryBlock({ ph: T, st: s2, cfg, equity: 1e6 }), /새 매수 멈춤/); // v170 이름 바꿈 (예전: 긴급정지)
   const s3 = st(); s3.day.trades = 4; assert.match(entryBlock({ ph: T, st: s3, cfg, equity: 1e6 }), /4회/);
   const s4 = st(); s4.positions = [{ market: 'KRW-BTC' }]; assert.match(entryBlock({ ph: T, st: s4, cfg, equity: 1e6, market: 'KRW-BTC' }), /이미 보유/);
-  const s5 = st(); s5.day.aiKRW = 10000; assert.match(entryBlock({ ph: T, st: s5, cfg, equity: 1e6 }), /AI 비용/);
+  const s5 = st(); s5.day.aiKRW = 10000; assert.equal(entryBlock({ ph: T, st: s5, cfg, equity: 1e6 }), '', '🔧 v199 AI 예산은 코드 매수를 안 막음 (AI 회의만 · aiMeetOut)');
 });
 test('청산: 손절·익절·반납 정리·본전 이동', () => {
   const pos = () => ({ entry: 100, stop: 98, initStop: 98, target: 104, openedAt: Date.now() });

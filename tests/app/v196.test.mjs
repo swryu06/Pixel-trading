@@ -179,7 +179,7 @@ test('🛑 D 손절 조이기: 최소 max(0.5 ATR, 비용×2) · 손실 한도 1
 });
 
 test('🎚 E 확신도: 칸 무게 · 있는 칸만 · 0~100 · 칸 3개↑일 때만 관문', () => {
-  assert.deepEqual({ ...CG.CG.w }, { ev: 25, win: 10, str: 10, cons: 15, dain: 10, ace: 20, mtf: 10 });
+  assert.deepEqual({ ...CG.CG.w }, { ev: 25, win: 10, str: 10, cons: 15, dain: 10, ace: 20, mtf: 10, ac2: 20 }); // 🔧 v199 ac2: 새 식 승우 칸
   const all = CG.confOf({ su: { id: 'pb', ev: 0.3, st: { w: 65 }, y: { w: 65 }, strength: 1 }, cnK: 6, ip: { P: 2, C: 0 }, ace: 90, mtf: 3 });
   assert.equal(all.v, 100); assert.equal(all.parts.length, 7);
   const mid = CG.confOf({ su: { id: 'pb', ev: 0, st: { w: 50 }, strength: 0.5 }, cnK: 3, ip: { P: 1, C: 1 }, ace: 70, mtf: 0 });

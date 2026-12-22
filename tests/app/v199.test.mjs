@@ -1,4 +1,5 @@
 // 🔧 v199 분석 결과 1차 (계산 고침): 1 호가 차이 · 2 손실 한도 1.5 · 7 기대 수익 · 8 나쁜 자리 감점 잼 · 10 빈자리 · 11 회의 문턱 · 14 실제 계획으로 채점
+//  2차: 3 AI 예산 · 5 안 사진 주문 횟수 · 15 자리 계획 신선도 · 13 동시 보유 수에 맞춘 크기 · 9 확신도 새 식 그림자
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -13,6 +14,12 @@ const B = await import('../../app/js/buystr.js');
 const A = await import('../../app/js/autopsy.js');
 const { exitWhy, xoOpt } = await import('../../app/js/analog.js');
 const { blitzPlan } = await import('../../app/js/codecrew.js');
+const RK = await import('../../app/js/risk.js');
+const CG = await import('../../app/js/confgate.js');
+const V6 = await import('../../app/js/v196.js');
+const { Broker, noFill } = await import('../../app/js/broker.js');
+const C = await import('../../app/js/chief.js');
+const TK = await import('../../app/js/talk.js');
 const read = f => fs.readFileSync(new URL('../../' + f, import.meta.url), 'utf8');
 const T0 = Date.parse('2026-12-01T00:00:00+09:00');
 const kst = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19);
@@ -113,7 +120,7 @@ test('14 채점 계획: 성안과 같은 자리 계획 · 종가 확인 손절(�
   const cfg = { ...S.DEFAULT_SETTINGS, style: 'scalp', chartScalp: 'on', mode: 'dry' };
   const g = U.suGrade(su, 100, 0.2, cfg, 1, now);
   assert.deepEqual(g, { sp: 1, tp: 2, xo: { h: 1.5, be: 0.6 } }, '비상선 min(1.5R, 한도) · 본전 min(R, max(0.6R, 비용×2.5))');
-  assert.equal(U.suGrade(su, 100, 0.2, { ...cfg, chartScalp: 'off' }, 1, now), null); assert.equal(U.suGrade({ ...su, at: now - 20 * 60e3 }, 100, 0.2, cfg, 1, now), null, '신선하지 않으면 예전');
+  assert.equal(U.suGrade(su, 100, 0.2, { ...cfg, chartScalp: 'off' }, 1, now), null); assert.equal(U.suGrade({ ...su, at: now - 21 * 60e3 }, 100, 0.2, cfg, 1, now), null, '신선하지 않으면 예전');
   assert.deepEqual(U.suGrade(su, 100, 0.2, { ...cfg, fakeDropStop: 'off' }, 0.8, now).xo, { be: 0.8 }, '⚙ 종가 확인 손절 끔 → 본전만');
   // 5분봉: 첫 봉 꼬리가 손절선 아래(98.9)지만 99.5 마감 → 오른 뒤 목표 102
   const t0 = Math.floor((now - 2 * 3600e3) / 60e3) * 60e3, cl = [99.5, 100.2, 100.8, 101.4, 102.1, 102.3, 102.2, 102, 101.9, 101.8, 101.7, 101.6, 101.6];
@@ -148,5 +155,120 @@ test('14 채점 계획: 성안과 같은 자리 계획 · 종가 확인 손절(�
 });
 
 test('📦 v199 README', () => {
-  assert.match(read('app/README.md'), /## 🔧 v199 \(분석 결과 전부 고침\)/); assert.match(read('app/README.md'), /### 1차: 계산 고침/);
+  assert.match(read('app/README.md'), /## 🔧 v199 \(분석 결과 전부 고침\)/); assert.match(read('app/README.md'), /### 1차: 계산 고침/); assert.match(read('app/README.md'), /### 2차: 막히던 매수 풀기 \(3 · 5 · 15 · 13 · 9\)/);
+});
+
+// ── 2차 ──────────────────────────────────────────────────────────────────
+test('3 AI 예산: 다 써도 코드 매수(entryBlock)는 안 막음 · AI 회의만 쉼 · 복기·잡담·보고·교훈은 예산의 25% 몫 · 브레이커는 예산 × 2', () => {
+  const cfg = { ...S.DEFAULT_SETTINGS, aiDailyBudgetKRW: 10000, maxTradesPerDay: 9, maxOpen: 9, dailyLossPct: 2 };
+  const st = { kill: false, positions: [], day: { trades: 0, realized: 0, aiKRW: 12000, startEquity: 1e6, blocked: '' } };
+  assert.equal(RK.entryBlock({ ph: { phase: 'trade' }, st, cfg, equity: 1e6 }), '', '⚡ 빠른 돌파·🚩 선발대·손절은 계속');
+  assert.match(RK.aiMeetOut(st.day, cfg), /AI 회의만 쉼/);
+  assert.equal(RK.aiMeetOut({ aiKRW: 9999 }, cfg), '');
+  assert.equal(RK.aiSideOut({ aiKRW: 3000, aiSide: 2400 }, cfg), '');
+  assert.match(RK.aiSideOut({ aiKRW: 3000, aiSide: 2500 }, cfg), /복기·보고 몫\(하루 예산의 25% · 2,500원\)/);
+  assert.match(RK.aiSideOut({ aiKRW: 10000, aiSide: 0 }, cfg), /예산 다 씀/);
+  const base = { cfg: { aiDailyBudgetKRW: 10000, claudeKey: 'k' }, ready: true, phase: 'trade', today: '2026-12-22', log: [], tries: {} };
+  assert.match(C.chiefSkip({ ...base, st: { day: { aiKRW: 3000, aiSide: 2600 } } }), /복기·보고 몫/, '🧑‍💼 보고도 곁 일 몫');
+  assert.equal(C.chiefSkip({ ...base, st: { day: { aiKRW: 3000, aiSide: 100 } } }), '');
+  const room = TK.talkRoom({ day: '2026-12-22', n: 0, krw: 0 }, { reviewTalkCap: 300, aiDailyBudgetKRW: 10000 }, '2026-12-22', 3000, { aiKRW: 3000, aiSide: 2500 });
+  assert.equal(room.ok, false); assert.match(room.why, /복기·보고 몫/);
+  const eng = read('app/js/engine.js'), sh = read('app/js/engine-shadow.js');
+  assert.match(eng, /\|\| aiMeetOut\(this\.st\.day, this\.cfg\); \/\/ 🔧 v199 AI 예산은 AI 회의만 막음/, '정기·앞당긴 회의(cycle)');
+  assert.match(eng, /costCapUsd: this\.cfg\.aiDailyBudgetKRW \* AI_SIDE\.brake/);
+  assert.match(eng, /if \(u\?\.side\) this\.st\.day\.aiSide =/);
+  assert.match(eng, /sellMeetOn\(\) \{ return [^}]*!aiMeetOut\(/, '매도 회의 대신 코드 매도 규칙');
+  assert.match(eng, /AI 재확인을 못 해 접습니다/); assert.match(eng, /AI 결재를 못 받아 접습니다/);
+  assert.match(sh, /aiSideOut\(this\.st\.day, this\.cfg\)\) return null/, '📝 복기 회의');
+  for (const [f, re] of [['app/js/review.js', /who: 'ACE', side: true/], ['app/js/chief.js', /who: 'CHIEF', side: true/], ['app/js/talk.js', /talkReq\(c, crew, table\), side: true/], ['app/js/agents.js', /who: 'ZEN', side: true/], ['app/js/llm.js', /const tok = side \? \{ side: 1 \} : \{\}/]]) assert.match(read(f), re, f);
+  { const ag = read('app/js/agents.js'), i = ag.indexOf('export const reflectReq'); assert.doesNotMatch(ag.slice(i, ag.indexOf('\n});', i)), /side/, 'Batch 요청 본문엔 side 를 안 넣음'); }
+});
+
+test('5 안 사진 주문: 보내기 전 거절·0개 체결·확인해 보니 안 사짐 → nofill → 오늘 매수 횟수 돌려줌 · 결과 모름은 그대로 셈', async () => {
+  const cfg = { ...S.DEFAULT_SETTINGS, mode: 'live', limitBuy: false };
+  const st = { positions: [], orderIntents: [] };
+  const b1 = new Broker({ accounts: async () => { throw new Error('잔고 못 읽음'); } }, cfg, { state: () => st, save: () => {} });
+  await assert.rejects(b1.buy(st, 'KRW-A', 10000, 100), e => e.nofill === true);
+  const st2 = { positions: [], orderIntents: [{ market: 'KRW-A' }] };
+  await assert.rejects(new Broker({}, cfg, { state: () => st2, save: () => {} }).buy(st2, 'KRW-A', 10000, 100), e => e.nofill === true && /확인 중/.test(e.message));
+  const b3 = new Broker({ accounts: async () => [], buyMarket: async () => { throw Object.assign(new Error('잘못된 요청'), { status: 400 }); } }, cfg, { state: () => st, save: () => {} });
+  await assert.rejects(b3.buy(st, 'KRW-B', 10000, 100), e => e.nofill === true, '거래소가 거절 (결과를 앎)');
+  assert.equal(noFill(new Error('x')).nofill, true);
+  const eng = read('app/js/engine.js'), fast = read('app/js/engine-fast.js');
+  assert.match(eng, /if \(e\?\.nofill && !wasScout\) this\.tradeBack\(\);/);
+  assert.match(eng, /catch \(e\) \{ if \(e\?\.nofill\) this\.tradeBack\(\); this\.ui\.say\('GUARD', `🚩 선발대 매수 실패/);
+  assert.match(fast, /if \(err\?\.nofill\) \{ this\.st\.day\.fast = [^}]*this\.tradeBack\?\.\(\); \}/);
+  const e = { st: { day: { trades: 2 } }, save() {} }; (await import('../../app/js/engine.js')).Engine.prototype.tradeBack.call(e); assert.equal(e.st.day.trades, 1);
+  e.st.day.trades = 0; (await import('../../app/js/engine.js')).Engine.prototype.tradeBack.call(e); assert.equal(e.st.day.trades, 0, '0 밑으로 안 감');
+});
+
+test('15 자리 계획: 회의가 10분 넘거나 가격이 0.3% 움직여도 자리 무효선 그대로 (20분 안) · 멀어진 만큼은 🛑 손절이 너무 멂이 막음 · 스캔 가격을 남김', () => {
+  const now = Date.now(), su = { id: 'pb', ko: '눌림', stopPx: 990, targetPx: 1030, at: now - 14 * 60e3, price: 1000, st: { n: 30, w: 58, m: 0.42 } };
+  assert.equal(U.suFresh(su, 1004, now), true, '14분 · +0.4%');
+  assert.equal(U.suFresh({ ...su, at: now - 21 * 60e3 }, 1004, now), false, '20분 넘음');
+  assert.equal(U.suFresh(su, 989, now), false, '무효선 아래');
+  const base = { market: 'KRW-A', name: '에이', ticker: { price: 1030 }, sim: { stopPct: 0.8, targetPct: 1.4 }, f: { atrPct: 1 } };
+  const p = blitzPlan({ ...base, su: { ...su, at: now } }, true, { stopX: 1, tgtX: 2 });
+  assert.equal(p.su, 'pb', '+3% 올라도 자리 계획'); assert.ok(p.suRaw > 2.8, String(p.suRaw));
+  const said = [], e = { cfg: { style: 'scalp', chartScalp: 'on', mode: 'dry', maxLossPct: 2 }, scalpAuto: true, ui: { say: (a, t) => said.push(t) }, ...V6.methods };
+  assert.equal(e.v196Pre({ market: 'KRW-A', name: '에이', pick: { market: 'KRW-A' }, plan: p }, 1030), 'sufar', '예전엔 시완 손절로 샀음 → 이제 손절이 너무 멂');
+  assert.equal(U.suGrade({ ...su, at: now }, 1030, 0.2, { style: 'scalp', chartScalp: 'on', maxLossPct: 2 }, 1, now), null, '안 살 자리는 예전 채점');
+  assert.match(read('app/js/market.js'), /if \(su && f\.price > 0\) su\.price = f\.price;/);
+  assert.equal(U.SU.planMin, 20);
+});
+
+test('13 동시 보유 수에 맞춘 크기: 바닥 = min(평소 × minSizePct, max(2만, 자본 ÷ 동시 보유)) · 5천 원 최소 · 화면 글', () => {
+  const cfg = { ...S.DEFAULT_SETTINGS, riskPerTradePct: 1, maxPositionPct: 30, minSizePct: 50, maxOpen: 30, maxTradesPerDay: 20, feePct: 0.04, slippagePct: 0.05 };
+  const f0 = RK.floorKRW({ cfg: { ...cfg, maxOpen: 3 }, equity: 1e6, stopPct: 2 });
+  assert.equal(Math.round(f0), 150000, '동시 보유 3개면 예전 그대로 (자본 ÷ 3 이 더 큼)');
+  assert.equal(Math.round(RK.floorKRW({ cfg, equity: 1e6, stopPct: 2 })), 33333, '1,000,000 ÷ 30');
+  assert.equal(RK.floorKRW({ cfg: { ...cfg, maxOpen: 200 }, equity: 1e6, stopPct: 2 }), RK.POS_MIN_KRW, '2만 원 밑으로 안 내림');
+  const plan = { stop_price: 98, target_price: 104, size_pct: 100 };
+  const a = RK.sizePlan({ price: 100, plan, atrPct: 1, cfg, equity: 1e6, cash: 40000 });
+  assert.equal(a.reject, undefined, '현금 4만 원이면 작게 삼 (예전: 15만 원 못 채워 안 삼)'); assert.equal(a.krw, Math.floor(40000 * 0.995));
+  const b = RK.sizePlan({ price: 100, plan, atrPct: 1, cfg, equity: 1e6, cash: 30000 });
+  assert.match(b.reject, /최소 크기 33,334원/);
+  assert.match(RK.fitNote(cfg, 1e6), /현금이 모자라면 33,333원까지 줄여 삼 \(동시 보유 30개 · 최소 20,000원\)/);
+  assert.match(RK.fitNote({ ...cfg, maxTradesPerDay: 4 }, 1e6), /⚠ 하루 매수 4회 < 동시 보유 30개/);
+  assert.equal(RK.cashNeed({ cfg, equity: 1e6, scalp: true }), RK.floorKRW({ cfg, equity: 1e6, stopPct: 1.2 }));
+  assert.match(read('app/js/main.js'), /fitNote\(c, engine\.equity\?\.\(\) \|\| c\.capitalKRW\)/);
+});
+
+test('9 확신도 새 식: 겹친 📐 칸 빼고 승우 (확신 − 40)/40 · 그림자로 둘 다 남김 · 예전 식으로 판단 · 👻 비교 30줄↑ 못하지 않으면 자동으로 바꿈 (모드 따로)', () => {
+  mem.clear(); U.RD.clear();
+  const inp = { su: { id: 'pb', ev: -0.2, st: { w: 40 }, strength: 0.3 }, cnK: 5, ip: { P: 2, C: 1 }, ace: 65, mtf: 1 };
+  const o = CG.confOf(inp), n = CG.confOf2(inp);
+  assert.equal(n.parts.map(p => p.k).join(), 'cons,dain,ac2,mtf'); assert.ok(n.v > o.v, `${n.v} > ${o.v}`);
+  assert.equal(n.v, Math.round((15 * 5 / 6 + 10 * 0.75 + 20 * 0.625 + 10 * 4 / 6) / 55 * 100));
+  assert.deepEqual(CG.confMerge2({ parts: [{ k: 'ev', s: 1 }, { k: 'cons', s: 0.5 }, { k: 'ace', s: 1 }] }, { parts: [{ k: 'ac2', s: 0.5, w: 20 }] }).parts.map(p => p.k).sort(), ['ac2', 'cons']);
+  // 엔진: 예전 식으로 막고 둘 다 남김
+  const said = [], e = { cfg: { style: 'scalp', chartScalp: 'on', mode: 'dry', maxLossPct: 1.5, buyStrength: 'normal' }, scalpAuto: true, ui: { say: (a, t) => said.push(t) }, ghostOf: () => ({ market: 'KRW-A', price: 100, stopPct: 1, targetPct: 2 }), ...V6.methods };
+  const res = () => ({ market: 'KRW-A', name: '에이', pick: { market: 'KRW-A', su: inp.su }, plan: {}, board: [{ market: 'KRW-A', cnK: 5, mtf: 1 }], ip: { P: 2, C: 1 }, ace: { confidence: 65 } });
+  const r = res(); assert.equal(e.v196Pre(r, 100), 'lowconf', '예전 식 ' + r.cfd.v);
+  assert.deepEqual(r.cfd.vv, [o.v, n.v, 50]); assert.equal(r.cfd.nf, 0);
+  const g = JSON.parse(localStorage.getItem('pt.cfGhost') || '[]'); assert.deepEqual(g[0].cfw, [o.v, n.v, 50]);
+  // 비교
+  const day = i => T0 + i * 86400e3;
+  const gh = (k, pct, md = 'dry') => Array.from({ length: k }, (_, i) => ({ at: day(i % 9), md, cfw: [40, 60, 50], sim: pct + (i % 2 ? 0.05 : -0.05) }));
+  const tr = (k, pct, v2 = 70) => Array.from({ length: k }, (_, i) => ({ mode: 'dry', pct, cfw: [60, v2, 50], opened: new Date(day(i)).toISOString() }));
+  assert.match(CG.cg2Judge([], gh(29, 0.2), 'dry').why, /29\/30줄/);
+  assert.equal(CG.cg2Judge([], gh(30, -0.1), 'dry').ok, false, '평균 마이너스');
+  assert.equal(CG.cg2Judge(tr(10, 0.6), gh(30, 0.1), 'dry').ok, false, '산 거래보다 못함');
+  assert.equal(CG.cg2Judge(tr(10, 0.6, 40), gh(30, 0.55), 'dry').ok, false, '새 식이 막을 거래가 더 좋음');
+  assert.equal(CG.cg2Judge(tr(10, 0.15), gh(30, 0.2), 'dry').ok, true);
+  assert.equal(CG.cg2Judge(tr(10, 0.15), gh(30, 0.2, 'live'), 'dry').a.n, 0, '모드 따로');
+  assert.equal(CG.cg2Maybe(tr(10, 0.15), gh(29, 0.2), 'dry').changed, false); assert.equal(CG.cg2On('dry'), false);
+  assert.match(CG.cg2Line('dry'), /그림자 비교 중 \(지금은 예전 식으로 판단 · 새 식만 통과시킨 그림자 29\/30줄\)/);
+  assert.equal(CG.cg2Maybe(tr(10, 0.15), gh(30, 0.2), 'dry').changed, true); assert.equal(CG.cg2On('dry'), true); assert.equal(CG.cg2On('live'), false);
+  assert.match(CG.cg2Line('dry'), /새 식 사용 중/);
+  const r2 = res(); assert.equal(e.v196Pre(r2, 100), '', '바꾼 뒤엔 새 식으로 판단'); assert.equal(r2.cfd.v, n.v); assert.equal(r2.cfd.nf, 1);
+  // 문턱 학습: 새 식 값으로 · 예전 식으로 배운 문턱은 안 씀
+  assert.deepEqual(CG.cgRows([{ cfv: 55, pct: 1, cfw: [55, 61, 50], opened: '2026-12-01T00:00:00Z' }, { cfv: 55, pct: 1, opened: '2026-12-01T00:00:00Z' }], [], 'dry', true).map(r => r.cf), [61]);
+  localStorage.setItem('pt.confGate', JSON.stringify({ thr: 55, n: 50, base: 50, mode: 'dry', f: 1 }));
+  assert.equal(B.confTuned('normal', 'dry'), null, '예전 식 문턱');
+  localStorage.setItem('pt.confGate', JSON.stringify({ thr: 55, n: 50, base: 50, mode: 'dry', f: 2 }));
+  assert.equal(B.confTuned('normal', 'dry'), 55);
+  assert.match(read('app/js/engine.js'), /cfv: p\.cfd\.v, \.\.\.\(p\.cfd\.vv \? \{ cfw: p\.cfd\.vv \} : \{\}\)/);
+  assert.match(read('app/js/engine.js'), /cfv: pos\.cfv, \.\.\.\(pos\.cfw \? \{ cfw: pos\.cfw \} : \{\}\)/);
+  assert.match(U.suCard({ mode: 'dry', style: 'scalp' }, [], []), /확신도 새 식 사용 중/, '📐 카드에 상태');
 });

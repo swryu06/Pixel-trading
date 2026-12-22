@@ -241,7 +241,7 @@ export async function runReview(llm, { today, now = Date.now() } = {}) {
     save('review', { last: fresh.at(-1).at, day: today, count: st.day === today ? st.count : 0, log });
     return { summary: SKIP_SUMMARY, applied: [], dropped: [], n: fresh.length, skipped: true };
   }
-  const out = (await llm.ask({ ...reviewReq(fresh, rows, list), who: 'ACE' })).json;
+  const out = (await llm.ask({ ...reviewReq(fresh, rows, list), who: 'ACE', side: true })).json;
   const ap = applyReview(out, list, rows);
   list = ap.list;
   save('rules', list);

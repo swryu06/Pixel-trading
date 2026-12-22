@@ -13,6 +13,8 @@ export const makerTries = T => 3 + Math.ceil(Math.max(0, T - 2.1) / 1.5);
 export const RECON = { dustKRW: 1000, krwTol: 0.03, alertKRW: 5000, alertMin: 60, tradedH: 24, checkMs: 60e3, oldMs: 5 * 60e3 };
 export const unknownErr = e => !(e?.kind === 'nokey' || e?.kind === 'relay' || (e?.status >= 400 && e?.status < 500));
 const unk = e => Object.assign(e instanceof Error ? e : new Error(String(e)), { unknown: true });
+// 🔧 v199 확실히 하나도 안 사짐 (보내기 전 거절 · 0개 체결 · 확인해 보니 안 사짐) → 엔진이 오늘 매수 횟수를 돌려줌 · 결과를 모르는 오류엔 안 붙음
+export const noFill = e => { try { return Object.assign(e instanceof Error ? e : new Error(String(e)), { nofill: true }); } catch { return e; } };
 const bal = (acc, cur) => +((acc || []).find(a => a.currency === cur)?.balance || 0);
 const FLIGHT = new Set(); // 지금 보내는 중인 주문 기록 (앱이 다시 켜지면 비어 있음 → 남은 기록은 결과를 모르는 주문)
 let SEQ = 0; // 주문 기록 번호 (잔고 비교 중 주문이 오갔는지 확인)
@@ -111,8 +113,8 @@ export class Broker {
       return { qty, avg: fill, cost: krw, fee: krw * this.cfg.feePct / 100 };
     }
     // 같은 코인에 결과를 모르는(또는 보내는 중인) 주문이 있으면 사지 않음 (잔고로 맞출 때 섞이지 않게)
-    if ((this._st(st).orderIntents || []).some(x => x.market === market)) throw new Error(`${market.slice(4)} 지난 주문 결과를 아직 확인 중이라 사지 않습니다`);
-    const acc = await this.api.accounts(); // 주문 전 잔고 (못 읽으면 사지 않음)
+    if ((this._st(st).orderIntents || []).some(x => x.market === market)) throw noFill(new Error(`${market.slice(4)} 지난 주문 결과를 아직 확인 중이라 사지 않습니다`));
+    let acc; try { acc = await this.api.accounts(); } catch (e) { throw noFill(e); } // 주문 전 잔고 (못 읽으면 사지 않음)
     const it = this._intent(st, { side: 'bid', market, krw, price, posId: plan.posId || null, stopPct: plan.stopPct, targetPct: plan.targetPct, scalp: !!plan.scalp, name: plan.name || '', coinBefore: bal(acc, market.slice(4)), krwBefore: bal(acc, 'KRW') });
     try {
       let r = null;
@@ -124,7 +126,7 @@ export class Broker {
       this._done(st, it);
       return r;
     } catch (e) {
-      if (!e.unknown) { this._done(st, it); throw e; }
+      if (!e.unknown) { this._done(st, it); throw noFill(e); } // 🔧 v199 결과를 아는 실패 = 안 사짐
       let f;
       try { f = await this.reconcileBuy(it, price); }
       catch { FLIGHT.delete(it.id); throw new Error(`주문 결과를 아직 몰라요 (${e.message}). 잔고를 다시 확인해 맞추겠습니다`); } // 기록은 남김 → 나중에 다시 확인
@@ -132,7 +134,7 @@ export class Broker {
       if (!f && e.timeout) { FLIGHT.delete(it.id); throw new Error(`주문 결과를 아직 몰라요 (${e.message}). 1분 뒤 잔고를 다시 확인해 맞추겠습니다`); }
       this._done(st, it);
       if (f) return f;
-      throw new Error(`주문 결과를 확인해 보니 사지지 않았습니다 (${e.message})`);
+      throw noFill(new Error(`주문 결과를 확인해 보니 사지지 않았습니다 (${e.message})`));
     }
   }
   // 결과를 모르는 매수: 아직 걸린 주문은 취소하고, 코인 잔고가 늘어난 만큼을 체결로 봄. 안 늘었으면 null

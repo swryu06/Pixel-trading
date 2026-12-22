@@ -14,6 +14,7 @@ import { fdHard } from './risk.js'; // 🪤 v196 비상 손절선
 import { NEWS_FREED, NEWS_NOTBAD } from './newswatch.js';
 import { SX, SX_SETUPS, SX_IDS, SX_RULES, prepX, detectX, realDropAt } from './setupsx.js'; // 📐 v196 자리 8가지 더 · 🧨 진짜 하락
 import { patternsAt, patWeights, qAdd, qSum, CP, CP_KO } from './candlepat.js'; // 🕯 v196 캔들 패턴 (technicalindicators · MIT)
+import { cg2Line } from './confgate.js'; // 🔧 v199 확신도 새 식 그림자 상태
 import { bsKnobs, bsNow, bsLine, tuneLine, lossOwn } from './buystr.js'; // 💪 v196 매수 강도 (기대 문턱 · 손실 한도 · 합의)
 
 const fin = Number.isFinite;
@@ -23,7 +24,7 @@ const r2 = x => +(+x).toFixed(2), r3 = x => +(+x).toFixed(3);
 export const SU = Object.freeze({
   warm: 120, minN: 20, kCoin: 20, kAll: 40, prior: -0.05, margin: 0.15, partK: 4, partMin: -1.5, partMax: 3, untrusted: 0.3, coinCap: 1.5,
   taroX: 1.5, simX: 1.5, consK: 5, everyH: 6, tickSec: 60, chunk: 1000, key: 'setupStats', keepCoins: 60,
-  minCoins: 5, minAll: 100, rt0: 0.18, grow: 1.3, planMin: 10, planPx: 0.3, seenN: 3, busyMaxMin: 10, lookH: 24, // 🔧 v195 검사: 전체 코인 5개·100번↑부터 믿음 · 비용 차이 · 계획 신선도 · 회의 중 쉼
+  minCoins: 5, minAll: 100, rt0: 0.18, grow: 1.3, planMin: 20, planPx: 0.3, seenN: 3, busyMaxMin: 10, lookH: 24, // 🔧 v195 검사: 전체 코인 5개·100번↑부터 믿음 · 비용 차이 · 계획 신선도 · 회의 중 쉼
   chaseAtr: 3, chaseRun: 2.5, nearR: 0.5, pivK: 3, look: 150,
   pen: Object.freeze({ chase: 0.3, wick: 0.15, nearR: 0.15, down: 0.25, rd: SX.rd.pen, bearR: CP.bearPen }), // 나쁜 자리 감점 (기대 수익 %p) · 🧨 진짜 하락 1.0 · 🕯 저항 근처 내림 캔들 0.1
   // 🛑 v196 손절 강화: 구조 손절(무효선·슈퍼트렌드) 최소 거리 max(0.5 ATR, 왕복 비용×2) · 손실 한도(⚙ maxLossPct · 비우면 💪 매수 강도 1.5/2.0/2.5%)보다 멀면 안 삼 · 넓히지 않음 · 손절 위치·비상선은 고정 한도(stopCapOf)
@@ -415,8 +416,10 @@ export function partOf(best, pen = 0) {
   if (best.ev == null) return r2(clamp((NEW_IDS.includes(best.id) ? 0 : SU.untrusted * (fin(best.s0) ? best.s0 : best.strength)) - pp, SU.partMin, SU.untrusted)); // 📐 v196 새 자리는 성적 믿기 전엔 가점 0
   return r2(clamp(best.ev * SU.partK, SU.partMin, best.coinOk ? SU.partMax : SU.coinCap));
 }
-// 성안 계획에 이 자리를 써도 되나: 본 지 10분 안 · 그때 가격 ±0.3% 안 · 무효선이 지금 가격 아래
-export const suFresh = (su, price, now = Date.now()) => !!su?.id && fin(su.stopPx) && su.stopPx > 0 && fin(price) && su.stopPx < price && fin(su.at) && now - su.at <= SU.planMin * 60e3 && fin(su.price) && su.price > 0 && Math.abs(price / su.price - 1) * 100 <= SU.planPx;
+// 성안 계획에 이 자리를 써도 되나: 본 지 20분 안(회의 15분 + 여유) · 무효선이 지금 가격 아래
+//  🔧 v199: 예전엔 회의가 10분 넘거나 가격이 ±0.3% 움직이면 자리를 버리고 시완 손절로 샀음 (검증된 손절도 '손절이 너무 멂' 확인도 사라짐)
+//   → 가격이 움직여도 자리 무효선을 그대로 쓰고, 멀어진 만큼은 매수 직전 🛑 손절이 너무 멂(suRaw > 손실 한도)이 막음
+export const suFresh = (su, price, now = Date.now()) => !!su?.id && fin(su.stopPx) && su.stopPx > 0 && fin(price) && price > 0 && su.stopPx < price && fin(su.at) && now - su.at <= SU.planMin * 60e3;
 // 📐 성안이 쓰는 자리 계획 (codecrew 와 같은 식): 무효선 → 손절 % (stopLo~1.2%) · 자리 목표 → 목표 % (손절 × 1.7 ~ max(2.5%, 손절 × 1.7))
 export function suPlan(su, price) {
   if (!su?.id || !fin(su.stopPx) || !(price > 0)) return null;
@@ -430,6 +433,7 @@ export function suGrade(su, price, rt, cfg = {}, beR = 1, now = Date.now()) {
   try {
     if (!suOn(cfg) || !suFresh(su, price, now)) return null;
     const p = suPlan(su, price); if (!p) return null;
+    if (p.raw > capOf(cfg) + 1e-9) return null; // 🔧 v199 손절이 너무 멀어 안 살 자리 → 예전 채점
     return { sp: r3(p.sp), tp: r3(p.tp), xo: suXo(p.sp, rt, cfg, beR) };
   } catch { return null; }
 }
@@ -502,7 +506,7 @@ export function suCard(cfg = {}, trades = [], list = [], st = suState(), esc = s
     + (!off && cfg.yearTest === false ? '<p class="note">⚠ 📈 1년 시험이 꺼져 있어 차트를 안 받아요 → 자리 성적을 못 쌓아 예전 방식으로 후보를 골라요 (⚙ 1년 시험 켜기).</p>' : '')
     + (!off && !ready ? `<p class="note">⏳ 아직 자리 성적이 있는 코인이 ${SU.minCoins}개 미만 (${coins}개) · 그동안은 예전 방식으로 후보·점수·토론을 해요.</p>` : '')
     + (st.leak ? '<p class="note">🔭 미래 엿보기 검사에 걸려 자리 성적을 안 써요 (예전 방식).</p>' : '')
-    + (bk ? `<p class="note su-bs">💪 ${esc(bsLine(bk))}${tl ? `<br>📐 ${esc(tl)}` : ''}</p>` : '')
+    + (bk ? `<p class="note su-bs">💪 ${esc(bsLine(bk))}${tl ? `<br>📐 ${esc(tl)}` : ''}${(() => { try { return cfg.mode === 'hand' ? '' : `<br>${esc(cg2Line(cfg.mode || 'dry'))}`; } catch { return ''; } })()}</p>` : '')
     + `<table class="sb"><tr><th>자리</th><th>실제 매매</th><th>회의 후보 1시간<br><small>시완 계획 채점</small></th><th>5분 90일<br><small>살 때 기준</small></th><th>15분 1년</th></tr>${rows.map(r => `<tr><td>${esc(r.ko)}</td><td>${r.tn ? `${r.tn}번 · ${r.tw}%<br><b class="${cls(r.tm)}">${fmt(r.tm)}</b>` : '—'}</td><td>${r.sn ? `${r.sn}번<br><b class="${cls(r.sm)}">${fmt(r.sm)}</b>` : '—'}</td><td>${cell(r.a)}</td><td>${cell(r.y)}</td></tr>`).join('')}<tr><td>기준선 (아무 봉)</td><td>—</td><td>—</td><td>${cell(b)}</td><td>—</td></tr></table>`
     + `<p class="note">시험: 받아 둔 차트 코인 ${coins}개 (15분봉 1년 · 5분봉 90일) · 다음 봉 시가에 사서 그 자리 손절·목표 + 20분 점검 · 60분 정리 · 왕복 비용 뺌 · 코인마다 ${SU.everyH}시간에 한 번. 기대 수익은 살 때와 같은 5분봉 성적으로 · 이 코인은 빼고 다른 코인 평균 쪽으로 줄여 보고(${SU.minCoins}개·${SU.minAll}번↑부터 믿음) · 기준선(아무 봉에서나 샀다면)보다 나은 만큼만 · 호가 차이가 크면 그만큼 더 뺌. 후보·토론은 비용 뺀 기대 +${bk ? bk.ev : SU.margin}%↑ 자리만 (AI 아낌 · 💪 매수 강도 따라). 회의 후보 1시간 칸은 v199부터 자리로 살 때 실제 계획(자리 손절·목표 · 종가 확인 손절 · 본전 앞당김)으로 채점해요 (그 전 줄은 시완 계획).</p>`;
 }

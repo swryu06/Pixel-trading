@@ -15,15 +15,37 @@ export function entryBlock({ ph, st, cfg, equity, unrealized = 0, market }) {
   const base = st.day.startEquity || equity;
   if (st.day.blocked) return st.day.blocked;
   if ((st.day.realized + unrealized) <= -base * cfg.dailyLossPct / 100) return `오늘 손실 한도 -${cfg.dailyLossPct}% 도달`;
-  if (st.day.aiKRW >= cfg.aiDailyBudgetKRW) return `오늘 AI 비용 한도 ${cfg.aiDailyBudgetKRW.toLocaleString()}원 도달`;
-  return '';
+  return ''; // 🔧 v199 AI 예산은 여기서 안 봄 (⚡ 빠른 돌파·🚩 선발대 같은 코드 매수는 AI 0원) → AI 회의를 열 때만 aiMeetOut
+}
+// 🔧 v199 AI 예산: 다 쓰면 AI 회의(매수 회의·재확인)만 안 엶 · 코드 매수·손절·매도는 그대로 (매도 회의는 코드 규칙으로)
+//  복기·잡담·보고·교훈(곁 일)은 하루 예산의 AI_SIDE.k 까지만 (회의 몫을 지킴) · 서킷 브레이커 비용 한도는 예산 × AI_SIDE.brake (넘으면 고장으로 봄)
+export const AI_SIDE = Object.freeze({ k: 0.25, brake: 2 });
+export function aiMeetOut(day = {}, cfg = {}) {
+  const b = +cfg.aiDailyBudgetKRW || 0;
+  return (+day.aiKRW || 0) >= b ? `오늘 AI 비용 한도 ${b.toLocaleString()}원 도달 (AI 회의만 쉼 · 코드 매수·손절·매도는 그대로)` : '';
+}
+export function aiSideOut(day = {}, cfg = {}) {
+  const b = +cfg.aiDailyBudgetKRW || 0, cap = Math.round(b * AI_SIDE.k);
+  if ((+day.aiKRW || 0) >= b) return '오늘 AI 예산 다 씀';
+  return (+day.aiSide || 0) >= cap ? `복기·보고 몫(하루 예산의 ${Math.round(AI_SIDE.k * 100)}% · ${cap.toLocaleString()}원) 다 씀` : '';
 }
 
 // 🚫 찔끔 매수 바닥(원): 평소 크기(손실 한도로 정한 크기·한 종목 한도 중 작은 쪽) × minSizePct
+//  🔧 v199 동시 보유 수에 맞춤: 바닥은 max(POS_MIN_KRW, 자본 ÷ 동시 보유 수) 보다 높지 않음 → 현금이 줄어도 ⚙ maxOpen 개까지 작게 삼
+//   POS_MIN_KRW 2만 원: 빗썸 최소 주문 5천 원 × 2 (절반 익절 뒤 남은 절반도 손실 뒤 5천 원↑) · 매도 점검 AI 비용(몇 원~십몇 원)이 0.1%를 안 넘는 크기
+//   수수료·미끄러짐은 % 라 크기와 상관없음 · 이보다 작게는 안 삼
+export const POS_MIN_KRW = 20000;
+export const fitKRW = (cfg, equity) => Math.max(POS_MIN_KRW, (+equity || 0) / Math.max(1, Math.floor(+cfg?.maxOpen || 1)));
 export function floorKRW({ cfg, equity, stopPct, dayLossLeftKRW = Infinity }) {
   const riskKRW = Math.min(equity * cfg.riskPerTradePct / 100, dayLossLeftKRW);
   const normal = Math.min(riskKRW / ((stopPct + roundTripPct(cfg)) / 100), equity * cfg.maxPositionPct / 100);
-  return Math.max(0, normal) * clamp((cfg.minSizePct ?? 50) / 100, 0, 1);
+  return Math.min(Math.max(0, normal) * clamp((cfg.minSizePct ?? 50) / 100, 0, 1), fitKRW(cfg, equity));
+}
+// ⚙ 화면 글: 한 번에 사는 크기 · 동시 보유 수에 맞춘 바닥 · 하루 매수 횟수가 동시 보유 수보다 적으면 알림
+export function fitNote(cfg = {}, equity = 0) {
+  const eq = +equity || +cfg.capitalKRW || 0; if (!(eq > 0)) return '';
+  const cap = Math.round(eq * (+cfg.maxPositionPct || 0) / 100), fit = Math.round(fitKRW(cfg, eq)), w = n => n.toLocaleString();
+  return `한 번에 최대 ${w(cap)}원 · 현금이 모자라면 ${w(fit)}원까지 줄여 삼 (동시 보유 ${cfg.maxOpen}개 · 최소 ${w(POS_MIN_KRW)}원)` + (+cfg.maxTradesPerDay < +cfg.maxOpen ? ` · ⚠ 하루 매수 ${cfg.maxTradesPerDay}회 < 동시 보유 ${cfg.maxOpen}개` : '');
 }
 // 💸 회의 전 현금 점검용: 어떤 계획이든 사려면 필요한 최소 현금(원, ×0.995 전). 손절을 가장 넓게 잡을 때 평소 크기가 가장 작음
 //  held: 이미 들고 있는 코인(🚩 선발대 채우기·➕ 추가 매수)이면 들고 있는 금액만큼 바닥에서 뺌

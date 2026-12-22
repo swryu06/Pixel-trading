@@ -1502,7 +1502,7 @@ export const reflectReq = trade => ({
 });
 export async function reflect(llm, trade) {
   const q = reflectReq(trade);
-  const r = await llm.ask({ ...q, who: 'ZEN' });
+  const r = await llm.ask({ ...q, who: 'ZEN', side: true }); // 🔧 v199 곁 일 몫
   return r.json;
 }
 

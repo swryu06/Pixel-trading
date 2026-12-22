@@ -351,11 +351,11 @@ test('📐 성안 계획: 자리 무효선·목표 가격 → 지금 가격 기�
   assert.equal(pc(lo).s, 0.7, 'ATR·비용 바닥 (stopLo)');
   // 🔧 v195 검사: 10분 지난 자리 · 0.3% 넘게 움직인 가격 · 무효선 위 가격 → 예전 계획 (📐 표시·su 기록 없음)
   const kOld = blitzPlan(base, true, K);
-  for (const [why, pk] of [['10분 지남', { ...base, su: { ...su(), at: Date.now() - 11 * 60e3 } }], ['가격 +0.5%', { ...base, ticker: { price: 1005 }, su: su() }], ['무효선 아래', { ...base, ticker: { price: 1000 }, su: { ...su(), stopPx: 1001 } }]]) {
+  for (const [why, pk] of [['20분 지남', { ...base, su: { ...su(), at: Date.now() - 21 * 60e3 } }], ['무효선 아래', { ...base, ticker: { price: 1000 }, su: { ...su(), stopPx: 1001 } }]]) {
     const x = blitzPlan(pk, true, K); assert.equal(x.su, undefined, why); assert.doesNotMatch(x.summary, /📐/, why); assert.ok(x.kn, why);
-    if (why !== '가격 +0.5%') assert.equal(x.stop_price, kOld.stop_price, why);
+    assert.equal(x.stop_price, kOld.stop_price, why);
   }
-  assert.equal(U.suFresh(su(), 1000), true); assert.equal(U.suFresh({ ...su(), at: Date.now() - 11 * 60e3 }, 1000), false);
+  assert.equal(U.suFresh(su(), 1000), true); assert.equal(U.suFresh({ ...su(), at: Date.now() - 21 * 60e3 }, 1000), false); assert.equal(U.suFresh({ ...su(), at: Date.now() - 15 * 60e3 }, 1005), true, '🔧 v199 회의 15분 · 가격 +0.5%여도 자리 무효선 그대로');
   assert.equal(old.su, undefined); assert.equal(blitzPlan({ ...base, su: SUB }, true).su, undefined, '자리 없음 → 예전');
   assert.equal(blitzPlan({ ...base, su: su() }, false).su, undefined, '스윙은 예전');
 });

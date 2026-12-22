@@ -11,7 +11,7 @@ import { runResearch, reflect, reflectReq, scoreNeed, recheckWait, runSellMeetin
 import { SELL, CHOICES, DECISION_LABEL, kindOf, softSignal, normalize, ACT_SELLS, sellTooEarly, weakSoft } from './sellmeet.js';
 import { bookImbalance } from './ta.js';
 import { phase, toHM, addExtra, endExtra } from './schedule.js';
-import { entryBlock, sizePlan, checkExit, roundTripPct, protectBlock, coinProtect } from './risk.js';
+import { entryBlock, sizePlan, checkExit, roundTripPct, protectBlock, coinProtect, aiSideOut } from './risk.js';
 import { Broker } from './broker.js';
 import { SCALP, isScalp, breakoutNow, HOT_MULT } from './sim.js';
 import { normCandles } from './ta.js';
@@ -222,7 +222,7 @@ export const methods = {
     return ch;
   },
   async reviewMaybe(now = Date.now()) {
-    if (this.cfg.review === false || this.reviewing || !this.llm.ready || this.st.credit || this.st.day.aiKRW >= this.cfg.aiDailyBudgetKRW) return null;
+    if (this.cfg.review === false || this.reviewing || !this.llm.ready || this.st.credit || aiSideOut(this.st.day, this.cfg)) return null; // 🔧 v199 곁 일 몫
     this.reviewing = true;
     try {
       const r = await runReview(this.llm, { today: this.ph().kst.date, now });

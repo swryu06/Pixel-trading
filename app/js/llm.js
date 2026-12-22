@@ -115,7 +115,7 @@ export class LLM {
   }
   // schema 가 있으면 JSON 으로 받습니다. tools 가 있으면(웹 검색) 텍스트로 받습니다.
   // who: 직원 이름. ⚙에서 직원별로 고른 모델이 있으면 그걸 씁니다 (자료 수집 직원만)
-  async ask({ system, user, schema, effort = 'medium', tools, maxTokens = 16000, tier, who, model: force, noThink = false, shared = '' }) {
+  async ask({ system, user, schema, effort = 'medium', tools, maxTokens = 16000, tier, who, model: force, noThink = false, shared = '', side = false }) { // 🔧 v199 side: 복기·잡담·보고·교훈 (하루 예산의 곁 일 몫으로 셈)
     let model = this.modelFor(who, tier, force);
     if (!this.client) throw new Error('Claude API 키가 없습니다');
     const effort0 = effort;
@@ -123,7 +123,7 @@ export class LLM {
     const built = this.build(system, user, Date.now(), shared), messages = built.messages; system = built.system;
     let output_config = { effort };
     if (schema) output_config.format = { type: 'json_schema', schema };
-    let res, usd = 0, outUSD = 0; const tok = {}; const sources = []; const searchErrors = [];
+    let res, usd = 0, outUSD = 0; const tok = side ? { side: 1 } : {}; const sources = []; const searchErrors = [];
     try { // 🔧 v178: 이어 받기(웹 검색 pause_turn) 중 뒤 요청이 실패해도 앞에서 이미 쓴 돈은 비용·하루 한도에 셈
     for (let i = 0; i < 5; i++) {
       const req = () => this.client.beta.messages.create({

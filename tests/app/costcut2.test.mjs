@@ -262,7 +262,7 @@ test('💸 회의 전 현금 점검: 최소 크기를 못 채우면 새 코인�
   e.broker.cashKRW = async () => 20000; e.equity = () => 1e6;
   e.st.positions = [{ id: 'h', market: 'KRW-H', name: 'H', mode: 'dry', qty: 140, entry: 1000, cost: 140000, stop: 990 }];
   const r = await e.cashCut([vPick('KRW-A', 80), vPick('KRW-H', 80)]);
-  assert.equal(r.cash, 20000); assert.equal(Math.round(r.need), 150000);
+  assert.equal(r.cash, 20000); assert.equal(Math.round(r.need), 33333); // 🔧 v199 바닥 = min(평소 150,000, max(2만, 자본 ÷ 동시 보유 30))
   assert.deepEqual(r.cut.map(p => p.market), ['KRW-A']);
   e.broker.cashKRW = async () => 200000;
   assert.equal((await e.cashCut([vPick('KRW-A', 80)])).cut.length, 0);
