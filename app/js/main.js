@@ -139,7 +139,7 @@ function renderLog() {
       : `<div class="msg" style="--c:${a ? (isDark(a.shirt) ? a.acc : a.shirt) : '#888'}"><span class="who" data-who="${esc(w)}">${esc(nameOf(w))}</span><span class="role">${esc(ROSTER[w] || (w === 'GUARD' ? '코드 안전장치' : ''))} · <span class="t">${time}</span></span><div class="txt">${txtHtml(koNames(l.text))}</div></div>`;
   }).join('') || '<p class="empty">아직 대화가 없습니다. 근무 시작을 눌러 주세요.</p>';
   if (atBottom) box.scrollTop = box.scrollHeight;
-  box.querySelectorAll('.who[data-who]').forEach(el => { el.onclick = () => { if (NOTE_OK(el.dataset.who)) openSheet(el.dataset.who); }; }); // 🔧 v192 이름을 누르면 그 직원 노트 (다인: 판정 이유)
+  box.onclick ||= e => { const el = e.target?.closest?.('.who[data-who]'); if (el && NOTE_OK(el.dataset.who)) openSheet(el.dataset.who); }; // 🔧 v192 이름을 누르면 그 직원 노트 (다인: 판정 이유 · 한 번만 걸음)
 }
 // 🔧 v192 화면 이름 한 곳 (names.js dispWho) · 엔진 전엔 그대로
 function dw(k) { try { return dispWho(k, engine?.cfg); } catch { return k; } }
@@ -193,7 +193,8 @@ window.__openNote = k => openSheet(k); // 테스트용
 function openSheet(k) {
   k = dw(k); // 🔧 v192 도현 빼기면 도현 노트 자리는 다인
   // 🔧 v192 다인: 최근 감사 판정 이유 (최근 10개 · 새것 먼저 · 저장 'inspLog') · 아직 없으면 예전 노트
-  const n = k === 'INSP' && auditLog().length ? { ...auditNote(), at: auditLog()[0].at } : koDeep(notes[k]), a = AGENTS[k], card = $('#sheet-card');
+  const al = k === 'INSP' ? auditLog() : [];
+  const n = al.length ? { ...auditNote(al), at: al[0].at } : koDeep(notes[k]), a = AGENTS[k], card = $('#sheet-card');
   const c = a ? (isDark(a.shirt) ? a.acc : a.shirt) : '#ffd23f';
   card.style.setProperty('--c', c);
   const t = n ? new Date(n.at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Seoul' }) : '';

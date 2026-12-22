@@ -812,10 +812,17 @@ export async function runResearch(llm, ctx, io) {
     const refP = od ? refLine(top, need, { brake: bAdd }) : '';
     const yrP = (() => { try { return String(ctx.yrLine?.(top.market) || ''); } catch { return ''; } })(); // 📈 v189 1년 비슷한 장면 한 줄 (도현 user 에만 · n ≥ 20 · 참고만) // 🗣 v188 점수 관문 참고 한 줄 (도현·승우 user 에만 · 강혁·동헌엔 안 보여 줌)
     const odOut = od && !top.og; // 🗣 v188 옛 관문이면 토론 안 갔을 후보 (🎯·🏆 보류 포함): ⭐ 지름길(🚩 선발대·⭐ 빠른 길·⭐ 완화·⏱ 맛보기·🔁 재회의) 없이 토론 → 도현 → 승우
-    const strong = !!ctx.strongOn && !odOut && top.total >= need + STRONG.margin; // ⭐ 압도적 점수: 반대하려면 구체적 위험이 필요
+    // 🧑‍⚖️ v191 도현 빼기: 다인이 볼 수 있는 후보는 다인이 토론 전에 거름 (zoc)
+    //  🔧 v192: 다인이 못 보면(⚙ 다인 그림자·끔 · 🧮 규칙 전 · 검사 실패) 다인 단계만 건너뛰고 토론 → 리스크 팀 → 승우 (도현은 절대 안 부름 · zenOff 가 다인 설정보다 우선 · '확실' 아님 → 승우 한도에 셈)
+    //   검사 뒤: 다인도 도현도 안 본 후보라 ⭐ 지름길(🚩 선발대·⭐ 빠른 길·⭐ 완화·⏱ 맛보기) 없이 꼭 토론 (zn)
+    const zx = zo; // 도현 AI 안 부름 (이 회의 모든 후보)
+    const zw = zo && ctx.cfg?.inspectPanel !== 'shadow';
+    const audit = o => { try { return ctx.insp ? ctx.insp(top, o) || null : null; } catch { return null; } };
+    const a0 = audit({ px: pick.ticker.price, stage: 'pre', ...(zw ? { zo: 1 } : {}) });
+    const zoc = zw && !!a0, zn = zx && !zoc;
+    const strong = !!ctx.strongOn && !odOut && !zn && top.total >= need + STRONG.margin; // ⭐ 압도적 점수: 반대하려면 구체적 위험이 필요
     const strongRule = strong ? dyn(STRONG_RULE(top.total, need)) : '';
     // 🔍 감사관 다인 (코드 · AI 0원): 같은 회의·같은 코인이면 몇 번 불러도 같은 판정 객체 (엔진 inspPre 메모 → 기록·매수 거부권까지 그 객체)
-    const audit = o => { try { return ctx.insp ? ctx.insp(top, o) || null : null; } catch { return null; } };
     // 🔧 v192 말한 감사는 다인 판정 이유 노트에 쌓임 (최근 10개 · 다인을 누르면 보임)
     const sayAudit = x => { if (!x?.line) return; io.busy('INSP', true); let n = x.note; if (x.rec) { try { auditPush(x.rec); n = auditNote(); } catch { n = x.note; } } if (n) note('INSP', n); io.busy('INSP', false); io.say('INSP', x.line); };
     const markAudit = (x, patch) => { if (x?.rec?.k) { try { if (auditMark(x.rec.k, patch)) note('INSP', auditNote()); } catch { /* 노트만 */ } } };
@@ -827,18 +834,13 @@ export async function runResearch(llm, ctx, io) {
     //    🎲 표본 감사(거른 후보 4개 중 1개 · 같은 FNV 표본): 회의를 끝까지 하되 기록만 (절대 안 삼 · 대기 작전·맛보기·재회의 없음 · cf)
     //  '사기'·'🪝 대기' → 보통 회의 (도현 뒤·승우 결재 전에 다시 말하지 않음 · 같은 판정 객체)
     //  🔀 v172 합침: 🎲 시완 추천 후보(sim.ri · market.js simPick 이 snap.picks 에 넣음) · 🎲 lr · 🌫 회색 후보도 같은 judge → 같은 토론 전 감사 (따로 빠지는 길 없음)
-    // 🧑‍⚖️ v191 도현 빼기: 다인이 볼 수 있는 후보는 다인이 토론 전에 거름 (zoc)
-    //  🔧 v192: 다인이 못 보면(⚙ 다인 그림자·끔 · 🧮 규칙 전 · 검사 실패) 다인 단계만 건너뛰고 토론 → 리스크 팀 → 승우 (도현은 절대 안 부름 · zenOff 가 다인 설정보다 우선 · '확실' 아님 → 승우 한도에 셈)
-    const zx = zo; // 도현 AI 안 부름 (이 회의 모든 후보)
-    const zw = zo && ctx.cfg?.inspectPanel !== 'shadow';
-    const a0 = audit({ px: pick.ticker.price, stage: 'pre', ...(zw ? { zo: 1 } : {}) });
-    const zoc = zw && !!a0;
     if (strong) io.say(zx ? 'ACE' : 'ZEN', `${pick.name} 점수 ${top.total}점이 기준(${need}점)보다 ${STRONG.margin}점 넘게 높습니다. ⭐ 가산점: 이번엔 매수가 기본이고, 반대하려면 데이터로 확인된 구체적인 위험이 있어야 합니다.`);
     const pre = a0?.live ? a0 : null;
     //  도현 빼기: 다인이 '사기'가 아니면 (증명 전이라도) 토론 전에 거름 · 🎲 4개 중 1개는 회의를 끝까지 하되 기록만 (승우 판단 → 다인 증명 자료 · 안 삼)
     const cf = zoc ? a0.act !== 'B' && !!a0.audit : !!pre && pre.act === 'N' && !!pre.audit;
     if (zx && !zoSaid) { zoSaid = true; io.say('INSP', '🧑‍⚖️ 도현 빼기: 다인이 거르고 승우가 결재해요 (도현은 이번 심사에서 쉬어요)'); }
-    if (zx && !zoc) io.say('INSP', `🔍 ${pick.name}: 다인이 이번엔 못 봐요 (${!zw ? '⚙ 다인 그림자' : ctx.cfg?.inspectPanel === 'off' ? '⚙ 다인 끔' : '규칙 준비 전'}) → 다인 단계만 건너뛰고 토론 → 리스크 팀 → 승우로 가요 (도현 없음)`);
+    const zWhy = !zw ? '⚙ 다인 그림자' : ctx.cfg?.inspectPanel === 'off' ? '⚙ 다인 끔' : '규칙 준비 전·검사 실패';
+    if (zx && !zoc) io.say('INSP', `🔍 ${pick.name}: 다인이 이번엔 못 봐요 (${zWhy}) → 다인 단계만 건너뛰고 토론 → 리스크 팀 → 승우로 가요 (도현 없음)`);
     if (zoc) {
       sayAudit(a0);
       if (a0.act !== 'B' && !cf) return { ...base, market: pick.market, name: pick.name, pick, debate: [], strong, decision: 'HOLD', reason: 'insp', ipre: 1, wait: null, ...inspOf(a0), ...gz, zo: { ia: a0.act } };
@@ -859,7 +861,7 @@ export async function runResearch(llm, ctx, io) {
     // 🚩 선발대: 점수가 압도적이고 체결도 사는 쪽이면 토론 전에 엔진이 1/4을 먼저 삼 (조건 판단·주문은 엔진 코드, AI 0원)
     //  ⭐ 가산점이 꺼져 있으면(ctx.strongOn === false) 선발대도 쉼
     //  🔍 증명된 다인이 '안 사기'·'🪝 대기'인 코인은 선발대도 안 보냄 (선발대는 다인 감사보다 먼저 사서 거부권을 비켜 갔음 · 그림자면 예전 그대로)
-    if (sc && ctx.scout && ctx.strongOn !== false && !odOut && top.total >= need + STRONG.margin) {
+    if (sc && ctx.scout && ctx.strongOn !== false && !odOut && !zn && top.total >= need + STRONG.margin) {
       if ((a0?.live || zoc) && a0.act !== 'B') io.say('INSP', `🔍 ${pick.name}: ${a0.live ? '증명된 감사' : '🧑‍⚖️ 다인 감사'}가 '${a0.act === 'W' ? '🪝 대기' : '안 사기'}'라 🚩 선발대(먼저 1/4 매수)는 안 보냅니다.${cf ? ' 🎲 표본 감사라 회의는 기록만 해요.' : ' 회의는 그대로 해요.'}`);
       else await ctx.scout(pick, top.total, need).catch(e => io.say('BLITZ', `선발대 매수 중 문제: ${e.message}`));
     }
@@ -1078,7 +1080,7 @@ export async function runResearch(llm, ctx, io) {
     if (veto && !au.audit) return { ...out, plan, decision: 'HOLD', reason: 'insp', wait: null, ...inspOut, ...(preNo ? { preNo } : {}) };
     io.busy('ACE', true);
     const aScn = skip ? [] : sceneNotes('ACE', ctx, [pick]);
-    const zoU = zx ? `\n\n🧑‍⚖️ 도현 빼기: 도현 판정 없이 위 토론을 직접 보고 정하세요.${!veto ? (zoAz ? `\n🔍 감사관 다인: 통과 (사기 ${zoAz.ip?.P ?? 0} vs 안 사기 ${zoAz.ip?.C ?? 0}${zoSure1 ? ' · 확실' : ''}) — 막을 이유가 없다는 뜻이지 사는 근거는 아님` : `\n🔍 감사관 다인: 이번엔 못 봄 (${!zw ? '그림자' : '규칙 전'})`) : ''}${accOnce() ? `\n${accOnce()}` : ''}${yrP ? `\n${yrP}` : ''}` : ''; // 도현에게 가던 참고 줄 (🗣 적중률 · 📈 1년) · 📊 참고 점수는 아래 refP
+    const zoU = zx ? `\n\n🧑‍⚖️ 도현 빼기: 도현 판정 없이 위 토론을 직접 보고 정하세요.${!veto ? (zoAz ? `\n🔍 감사관 다인: 통과 (사기 ${zoAz.ip?.P ?? 0} vs 안 사기 ${zoAz.ip?.C ?? 0}${zoSure1 ? ' · 확실' : ''}) — 막을 이유가 없다는 뜻이지 사는 근거는 아님` : `\n🔍 감사관 다인: 이번엔 못 봄 (${zWhy})`) : ''}${accOnce() ? `\n${accOnce()}` : ''}${yrP ? `\n${yrP}` : ''}` : ''; // 도현에게 가던 참고 줄 (🗣 적중률 · 📈 1년) · 📊 참고 점수는 아래 refP
     const a = skip ? { ...code } : (await llm.ask({
       system: withGuide(preamble('ACE', ctx)) + '\n회사의 최종 판정을 내립니다. 모든 보고와 리스크 팀(태오·서진·민호) 세 의견을 듣고 BUY 또는 HOLD, 그리고 크기(size_multiplier 0.25~1)를 정합니다. 크기는 세 의견의 평균을 기계적으로 내지 말고, 데이터가 받쳐 주는 의견을 따르세요. 위험이 보이면 HOLD 보다 크기를 줄이는 것을 먼저 쓰세요. premortem 에 "이 거래가 실패했다면 이유는?"을 한 문장으로 적습니다. confidence 는 0~100 이며, 이 숫자는 나중에 실제 결과로 채점됩니다. 과신도 과소평가도 하지 마세요. ' + FAIR_RULE.replace('bull_best·bear_best 에 각 쪽의 가장 강한(데이터로 확인되는) 근거를 하나씩 적고 그 둘을 비교해 결론을 냅니다', '각 쪽의 가장 강한 근거를 비교해 결론을 냅니다').replace(/AVOID/g, 'HOLD') + RISK_RULE.replace('HOLD·AVOID', 'HOLD') + ' 당신은 매수 여부·확신·크기만 정합니다. 눌림·돌파 가격은 트레이더 성안이 정합니다.' + (numOn ? NUM_JUDGE : '') + strongRule.replace('AVOID·HOLD', 'HOLD') + spec('risk', 'riskAssessment', 'scenarioAnalysis') + sceneDyn(aScn),
       user: `${riskData}\n\n토론:\n${debate}${teamText}${!veto && au?.aceLine ? `\n\n${au.aceLine}` : ''}${cnP ? `\n\n${cnP}` : ''}${refP ? `\n\n${refP}` : ''}${zoU}`, // 🔍 증명된 다인의 한 줄 (그림자·표본 감사엔 없음 · 늘 바뀌는 user 쪽이라 캐시 그대로)

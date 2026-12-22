@@ -151,7 +151,27 @@ test('🔍 회의에서 다인이 말하면 노트에 쌓임 (note INSP = 최근
   assert.equal(last.sections.length, 2); assert.match(JSON.stringify(last), /👑 승우 관망/); assert.match(JSON.stringify(last), /토론 전에 거름/);
   // 화면: 다인을 누르면 (사무실·콘솔 이름) 이 노트
   const m = read('app/js/main.js');
-  assert.match(m, /k === 'INSP' && auditLog\(\)\.length \? \{ \.\.\.auditNote\(\)/); assert.match(m, /\.who\[data-who\]/);
+  assert.match(m, /const al = k === 'INSP' \? auditLog\(\) : \[\];\n  const n = al\.length \? \{ \.\.\.auditNote\(al\)/); assert.match(m, /box\.onclick \|\|= e =>/); assert.match(m, /\.who\[data-who\]/);
+});
+
+test('💸 다인 못 봄(도현도 없음) → ⭐ 지름길 없음 (🚩 선발대·⭐ 빠른 길·⭐ 완화 · 꼭 토론) · 다인 사기면 예전 그대로', async () => {
+  const scouts = [];
+  const scout = async p => { scouts.push(p.market); };
+  for (const [nm, insp, cfg, want] of [
+    ['규칙 전', null, {}, false], ['⚙ 다인 그림자', inspFake({ 'KRW-AAA': { act: 'B', P: 2, C: 0 }, 'KRW-BBB': { act: 'B', P: 2, C: 0 } }), { inspectPanel: 'shadow' }, false],
+    ['다인 사기', inspFake({ 'KRW-AAA': { act: 'B', P: 2, C: 0 }, 'KRW-BBB': { act: 'B', P: 2, C: 0 } }), {}, true],
+  ]) {
+    mem.clear(); scouts.length = 0;
+    const llm = fakeLLM({ BLITZ: [PLAN, PLAN], ACE: [{ ...BUY }, { ...BUY }] }, PICKS), o = io();
+    const r = await runResearch(llm, ctx(insp, { strongOn: true, scout, scoreNeed: 0.1 }, { ...cfg, strongFast: true, style: 'scalp', scalpMode: true }), o);
+    assert.ok(!llm.calls.includes('ZEN'), nm);
+    const xs = [r, ...(r.others || [])].filter(x => x?.zo);
+    assert.ok(xs.length, nm);
+    if (want) { assert.ok(xs.some(x => x.strong), `${nm}: ⭐ 그대로 (시험이 ⭐ 를 실제로 켬)`); assert.ok(scouts.length, `${nm}: 선발대도 실제로 감`); continue; }
+    for (const x of xs) assert.ok(!x.strong, `${nm}: ⭐ 없음 ${x.market} ${x.reason} ${JSON.stringify(x.zo)}`);
+    assert.deepEqual(scouts, [], `${nm}: 선발대 없음`);
+    assert.ok(llm.calls.includes('BULL'), `${nm}: 꼭 토론`);
+  }
 });
 
 test('📦 v192: 서비스 워커 pt-v192 · README v192', () => {
