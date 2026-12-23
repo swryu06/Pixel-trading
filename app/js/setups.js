@@ -17,6 +17,7 @@ import { SX, SX_SETUPS, SX_IDS, SX_RULES, prepX, detectX, realDropAt } from './s
 import { patternsAt, patWeights, qAdd, qSum, CP, CP_KO } from './candlepat.js'; // 🕯 v196 캔들 패턴 (technicalindicators · MIT)
 import { cg2Line } from './confgate.js'; // 🔧 v199 확신도 새 식 그림자 상태
 import { bsKnobs, bsNow, bsLine, tuneLine, lossOwn } from './buystr.js'; // 💪 v196 매수 강도 (기대 문턱 · 손실 한도 · 합의)
+import { RB, binAdd, rbBlocked, rbChip } from './robust.js'; // 🧪 v207 운 거르기
 
 const fin = Number.isFinite;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -285,8 +286,10 @@ export function judgeAt(S, I, i, rt, htf = null, { cap = SU.maxLoss, buyCap = ca
 //   q:<캔들> / _s0: 자리 거래 중 그 봉에 오름 캔들이 있던 것 / 없던 것 [n, 합, 제곱 합] (봉마다 첫 거래만) → 🕯 무게 증명 (candlepat patWeights)
 //   o.trades = { id } → 그 자리 거래 목록 [{ t(분), net, why }] (화면 차트 점)
 //  🔧 v196 검사: 본전 올리는 곳은 살 때(risk.beTrig)와 같게 min(R × beR, max(0.6R, 비용×2.5)) · beR = 기록으로 정한 값 (엔진 suBeR · 없으면 1)
+const rbPut = (rb, k, S, i, net) => { rb.b[k] = binAdd(rb.b[k], S.t[i + 1], S.t[S.n - 1], rb.span, net); }; // 🧪 v207 (분 단위 시각)
 export const exitOpt = (stopPct, rt, cap = SU.maxLoss, cc = true, beR = 1) => (cc ? { beAt: Math.min(stopPct * (fin(beR) && beR > 0 ? beR : 1), Math.max(SU.beR * stopPct, SU.beCostK * rt)), cc: { hard: Math.min(stopPct * (1 + SU.hardK), cap) } } : { beR: fin(beR) && beR > 0 ? beR : 1 });
-export async function backtest(S, rt, { yieldEvery = SU.chunk, pause = () => new Promise(r => setTimeout(r, 0)), I = null, cap = SU.maxLoss, buyCap = cap, cc = true, pats = true, trades = null, beR = 1, anti = true } = {}) {
+//  🧪 v207 rb: { b:{}, nb:{}|null, span(분) } → 자리마다 시간 칸 성적(b · 앞학습·뒤시험) · 손절 ×0.8/0.9/1.1/1.2 로 다시 채점(nb · 이웃값 [n, 합]×4)
+export async function backtest(S, rt, { yieldEvery = SU.chunk, pause = () => new Promise(r => setTimeout(r, 0)), I = null, cap = SU.maxLoss, buyCap = cap, cc = true, pats = true, trades = null, beR = 1, anti = true, rb = null } = {}) {
   const u = S.u || 5, mb = Math.max(1, Math.round(SCALP.maxMin / u)), out = {};
   if (!S?.n || S.n < SU.warm + mb + 10) return out;
   I ||= prep(S);
@@ -317,6 +320,7 @@ export async function backtest(S, rt, { yieldEvery = SU.chunk, pause = () => new
       const w = walk(ent, bars, p);
       if (!fin(w.net)) continue;
       put(x.id, w.net);
+      if (rb) { rbPut(rb, x.id, S, i, w.net); if (rb.nb) { const z = (rb.nb[x.id] ||= [0, 0, 0, 0, 0, 0, 0, 0]); RB.nbF.forEach((f, k) => { const v = walk(ent, bars, { ...p, stopPct: p.stopPct * f }).net; if (fin(v)) { z[2 * k]++; z[2 * k + 1] = r3(z[2 * k + 1] + v); } }); } }
       if (anti) { fl ||= antiAt(S, I, i, null, false).filter(a => a.id !== 'rd').map(a => a.id); for (const f of fl) put(`${x.id}|${f}`, w.net); }
       if (pats && pq == null) { pq = patternsAt(S, i).bull; if (pq.length) for (const n of pq) out['q:' + n] = qAdd(out['q:' + n], w.net); else out._s0 = qAdd(out._s0, w.net); }
       if (trades && trades.id === x.id) (trades.list ||= []).push({ t: S.t[i + 1], net: r3(w.net), why: w.why });
@@ -328,7 +332,7 @@ export async function backtest(S, rt, { yieldEvery = SU.chunk, pause = () => new
       const p = planOf(ent, x, R, atrPct, rt, cap, buyCap);
       if (p.far || ent <= (p.stopUse ?? x.stop)) continue;
       const w = walk(ent, bars, p); if (!fin(w.net)) continue;
-      put(k, w.net); nextI[k] = i + mb;
+      put(k, w.net); nextI[k] = i + mb; if (rb) rbPut(rb, k, S, i, w.net);
     }
   }
   for (const [k, a] of Object.entries(out)) { if (a.length === 3) { a[1] = +a[1].toFixed(4); a[2] = +a[2].toFixed(4); continue; } a[2] = r3(a[2]); a[3] = r3(a[3]); a[4] = r3(a[4]); a[5] = r3(a[5]); } // 🕯 q:/_s0 는 [n, 합, 제곱 합]
@@ -365,8 +369,10 @@ export function shrink(cN, cSum, gN, gSum, K = SU) {
 export function evStat(st, m, id) {
   const ca = coinArr(st, m, id), ga = allArr(st, id, EV_U, m), cb = coinArr(st, m, '_b'), gb = allArr(st, '_b', EV_U, m);
   const raw = shrink(ca[0], ca[2], ga[0], ga[2]), base = shrink(cb[0], cb[2], gb[0], gb[2]);
-  const trusted = !st?.leak && ga.coins + (ca[0] ? 1 : 0) >= SU.minCoins && ga[0] + ca[0] >= SU.minAll;
-  return { coin: statOf(ca), all: statOf(ga), y: statOf(coinArr(st, m, id, ['u15'])), raw: r3(raw), base: r3(base), m: r3(raw > base ? raw - Math.max(0, base - SU.baseFree) / 2 : Math.min(raw, raw - base)), trusted, coinOk: trusted && ca[0] >= SU.minN };
+  const mm = r3(raw > base ? raw - Math.max(0, base - SU.baseFree) / 2 : Math.min(raw, raw - base));
+  // 🧪 v207 운 거르기: + 기대를 믿는 것만 앞학습·뒤시험·이웃값에 걸면 그림자로 (− 기대 '안 삼'은 그대로)
+  const trusted = !st?.leak && ga.coins + (ca[0] ? 1 : 0) >= SU.minCoins && ga[0] + ca[0] >= SU.minAll && !(mm > 0 && rbBlocked(`su:${id}`));
+  return { coin: statOf(ca), all: statOf(ga), y: statOf(coinArr(st, m, id, ['u15'])), raw: r3(raw), base: r3(base), m: mm, trusted, coinOk: trusted && ca[0] >= SU.minN };
 }
 
 // 🔧 v199 확신도 승률 칸: 이 코인 거래가 적으면(20번 미만) 승률을 전체 코인 승률 쪽으로 줄여 봄 (1~3번짜리 100%·0% 를 그대로 쓰지 않게)
@@ -549,6 +555,7 @@ export function suCard(cfg = {}, trades = [], list = [], st = suState(), esc = s
     + (!off && cfg.yearTest === false ? '<p class="note">⚠ 📈 1년 시험이 꺼져 있어 차트를 안 받아요 → 자리 성적을 못 쌓아 예전 방식으로 후보를 골라요 (⚙ 1년 시험 켜기).</p>' : '')
     + (!off && !ready ? `<p class="note">⏳ 아직 자리 성적이 있는 코인이 ${SU.minCoins}개 미만 (${coins}개) · 그동안은 예전 방식으로 후보·점수·토론을 해요.</p>` : '')
     + (st.leak ? '<p class="note">🔭 미래 엿보기 검사에 걸려 자리 성적을 안 써요 (예전 방식).</p>' : '')
+    + (() => { try { const t = rbChip('su:'); return t ? `<p class="note">${esc(t)} (자리 성적 · 그림자로 간 자리는 기대 수익을 안 믿고 새로 안 삼)</p>` : ''; } catch { return ''; } })() // 🧪 v207
     + (bk ? `<p class="note su-bs">💪 ${esc(bsLine(bk))}${tl ? `<br>📐 ${esc(tl)}` : ''}${(() => { try { return cfg.mode === 'hand' ? '' : `<br>${esc(cg2Line(cfg.mode || 'dry'))}`; } catch { return ''; } })()}</p>` : '')
     + `<table class="sb"><tr><th>자리</th><th>실제 매매</th><th>회의 후보 1시간<br><small>시완 계획 채점</small></th><th>5분 90일<br><small>살 때 기준</small></th><th>15분 1년</th></tr>${rows.map(r => `<tr><td>${esc(r.ko)}</td><td>${r.tn ? `${r.tn}번 · ${r.tw}%<br><b class="${cls(r.tm)}">${fmt(r.tm)}</b>` : '—'}</td><td>${r.sn ? `${r.sn}번<br><b class="${cls(r.sm)}">${fmt(r.sm)}</b>` : '—'}</td><td>${cell(r.a)}</td><td>${cell(r.y)}</td></tr>`).join('')}<tr><td>기준선 (아무 봉)</td><td>—</td><td>—</td><td>${cell(b)}</td><td>—</td></tr></table>`
     + `<p class="note">시험: 받아 둔 차트 코인 ${coins}개 (15분봉 1년 · 5분봉 90일) · 다음 봉 시가에 사서 그 자리 손절·목표 + 20분 점검 · 60분 정리 · 왕복 비용 뺌 · 코인마다 ${SU.everyH}시간에 한 번. 기대 수익은 살 때와 같은 5분봉 성적으로 · 이 코인은 빼고 다른 코인 평균 쪽으로 줄여 보고(${SU.minCoins}개·${SU.minAll}번↑부터 믿음) · 기준선(아무 봉에서나 샀다면)보다 나은 만큼만 · 호가 차이가 크면 그만큼 더 뺌. 후보·토론은 비용 뺀 기대 +${bk ? bk.ev : SU.margin}%↑ 자리만 (AI 아낌 · 💪 매수 강도 따라). 회의 후보 1시간 칸은 v199부터 자리로 살 때 실제 계획(자리 손절·목표 · 종가 확인 손절 · 본전 앞당김)으로 채점해요 (그 전 줄은 시완 계획).</p>`;
@@ -597,7 +604,9 @@ export const methods = {
       let look = null;
       for (const u of [5, 15]) {
         const S = await cc.load(m, u, now, false).catch(() => null); if (!S?.n) continue;
-        rec[`n${u}`] = S.n; rec[`u${u}`] = await backtest({ ...S, u }, rt, { pause, cap, buyCap, cc: ccOn, pats: u === 5, beR });
+        const rb = { b: {}, nb: u === 5 ? {} : null, span: (u === 5 ? 90 : 365) * 1440 }; // 🧪 v207 시간 칸 · 이웃값 (5분봉만)
+        rec[`n${u}`] = S.n; rec[`u${u}`] = await backtest({ ...S, u }, rt, { pause, cap, buyCap, cc: ccOn, pats: u === 5, beR, rb });
+        rec[`r${u}`] = { b: rb.b, ...(rb.nb ? { nb: rb.nb } : {}) };
         if (u === 5 && now - (st.lookAt || 0) >= SU.lookH * 3600e3 && S.n > SU.warm + 50) { await pause(); const idx = Array.from({ length: 8 }, () => SU.warm + Math.floor(Math.random() * (S.n - SU.warm))); look = suLook({ ...S, u }, idx, rt); }
       }
       const st2 = suState(); st2.coins[m] = rec; // 계산하는 동안 바뀐 것 다시 읽고 이 코인만

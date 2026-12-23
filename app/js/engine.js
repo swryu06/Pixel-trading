@@ -85,6 +85,7 @@ import { methods as clMethods } from './codelane.js'; // 📐 v202 코드 전용
 import { methods as stlMethods } from './stale.js'; // 😴 v202 제자리 정리
 import { methods as mjMethods } from './multibuy.js'; // 🧾 v202 여러 코인 결재
 import { methods as v204Methods } from './v204.js'; // 📢📦🚀⏱🧪📈⏳ v204
+import { methods as rbMethods } from './rbcheck.js'; // 🧪 v207 운 거르기
 import { noteFill, costOf } from './slippage.js'; // 🔬 v200 실제 슬리피지 (체결 기록 · 비용 한 곳)
 import { methods as bookMethods } from './book.js'; // 📖 v200 실시간 호가 · 매수 관문
 import { methods as gapMethods, gapCloseBelow, gapTrail, gapLine, gapBars, gapOwn } from './catchup.js'; // 📵 v200 앱 꺼짐 보호
@@ -741,6 +742,7 @@ export class Engine {
     if (!this.bigBusy) { try { this.bigTick?.()?.catch?.(() => {}); } catch { /* 예전대로 */ } }
     if (!this.yrBusy) { try { this.yrTick?.()?.catch?.(() => {}); } catch { /* 📈 v189 1년 차트 받기 (기다리지 않음 · 읽기만 창·오프라인·⚙ 끔이면 안 함) */ } }
     try { this.cgTick?.(); } catch { /* 🎚 v196 확신도 문턱 학습 (10분마다 · 40줄↑ · 20줄 늘 때마다) */ }
+    if (!this.busy) { try { this.rbTick?.()?.catch?.(() => {}); } catch { /* 🧪 v207 운 거르기 검사 (6시간·하루 한 번 · 기다리지 않음) */ } }
     if (!this.suBusy && !this.busy) { try { this.suTick?.()?.catch?.(() => {}); } catch { /* 📐 v195 자리 1년 성적 (1분에 한 코인 · 6시간에 한 번 · 회의 중엔 쉼 · 기다리지 않음) */ } } // 🔧 v186 검사: ⚙ 끔이어도 부름 (끔 → 열림·증명 지움 · 기록·채점은 안 함)
     try { this.snTick?.(); if (!this.busy) this.rsTick?.()?.catch?.(() => {}); } catch { /* 🛡🔬 v201 안전망 (1분마다 · 매수 강도만 🛡 신중) · 수빈 밤 연구 (하루 한 번 · 기다리지 않음) */ }
     // 📢 업비트 공지 (1분마다) · 📈 업비트 선행 (⚡스캘핑, 15초마다). 공개 자료, AI 0원
@@ -2249,6 +2251,7 @@ Object.assign(Engine.prototype, v196Methods); // 🎚 v196
 Object.assign(Engine.prototype, imMethods); // 🎯 v198 즉시 회의
 Object.assign(Engine.prototype, fnMethods, clMethods, stlMethods, mjMethods); fnInstall(Engine.prototype); // 📉📐😴🧾 v202
 Object.assign(Engine.prototype, v204Methods); // 📢📦🚀⏱🧪📈⏳ v204
+Object.assign(Engine.prototype, rbMethods); // 🧪 v207 운 거르기
 Object.assign(Engine.prototype, csMethods); // ⚡ v205 차트 신호
 Object.assign(Engine.prototype, bsMethods); // 💪 v196 매수 강도
 Object.assign(Engine.prototype, rsMethods, snMethods); // 🔬🛡 v201

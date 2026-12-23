@@ -23,6 +23,7 @@ import { bsKnobs } from './buystr.js';
 import { costByAgent } from './journal.js';
 import { costOf } from './slippage.js'; // 🔬 v200 비용 한 곳
 import { aiSideOut } from './risk.js'; // 🔧 v199 곁 일 몫 (연구는 곁 일)
+import { rbBlocked, rbChip } from './robust.js'; // 🧪 v207 운 거르기
 
 const fin = Number.isFinite;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -307,6 +308,7 @@ export function rsLive(m, bars, su, { rt = SU.rt0, cap = SU.maxLoss, buyCap = ca
         continue;
       }
       if (out.rd || !(I.atr[i] > 0)) continue;
+      if (rbBlocked(r.id)) continue; // 🧪 v207 운 거르기에 걸린 살 규칙은 그림자로 (피할 규칙은 그대로 씀)
       const bs = S.c[i] - 1.5 * I.atr[i], p = planOf(S.c[i], { stop: bs, target: null }, resistAt(S, I, i), I.atr[i] / S.c[i] * 100, rt, cap, buyCap);
       if (p.far || !(bs > 0)) continue;
       // 🔧 검사: 기대 = min(시험 기대, 그림자 판정 때 기준선보다 나은 만큼) · 승률은 시험·그림자 중 낮은 것
@@ -451,7 +453,9 @@ export function rsCard(cfg = {}, esc = x => String(x ?? ''), s = rsState()) {
   const pct = v => (fin(v) ? `${v > 0 ? '+' : ''}${v}%` : '—');
   const line = r => { const t = shStat(r); return `<div class="row"><span>${esc(SU_KO[r.id] || r.id)} ${esc(r.ko)}<br><small class="muted">시험 ${r.bt?.n ?? 0}번·${r.bt?.coins ?? 0}코인 · 기대 ${pct(r.bt?.ev)} · 기준선보다 ${pct(r.bt?.edge)} (차이 SE ${r.bt?.seD ?? r.bt?.se ?? '—'} · 문턱 ${r.bt?.z ?? '—'}배) · 그림자 ${t.n}줄 ${pct(t.m)} · 같은 때 기준선보다 ${pct(t.xm)} (${t.xn}줄)${fin(r.vx) ? ` · 판정 ${pct(r.vx)} (SE ${r.vse})` : ''}${t.drop ? ` · 채점 못 함 ${t.drop}줄` : ''}${r.whyOff ? ` · ${esc(r.whyOff)}` : ''}${r.why ? ` · 왜: ${esc(r.why)}` : ''}</small></span><b>${{ shadow: '👻 그림자', proven: '✅ 채택', fail: '✗ 탈락', retired: '↩ 은퇴' }[r.stage] || esc(r.stage)}</b></div>`; };
   const old = a.filter(r => r.stage === 'fail' || r.stage === 'retired').slice(0, 6);
+  const rbt = (() => { try { return rbChip('rs:'); } catch { return ''; } })(); // 🧪 v207
   return (cfg.research === 'off' ? '<p class="note">⚙에서 꺼짐 (채택된 규칙도 안 씀)</p>' : '')
+    + (rbt ? `<p class="note">${esc(rbt)} (채택된 살 규칙 · 그림자 줄로)</p>` : '')
     + `<div class="grid3"><div><span>오늘 후보</span><b>${L?.cand ?? 0}</b><span>${esc(L?.date || '—')}${L?.skip ? ` · ${esc(L.skip)}` : ''}</span></div><div><span>시험 합격</span><b>${L?.pass ?? 0}</b><span>90일 5분봉</span></div><div><span>그림자 → 채택</span><b>${sh.length} → ${pv.length}</b><span>최대 ${RS.maxActive}개</span></div></div>`
     + [...pv, ...sh].map(line).join('') + (old.length ? `<details class="more"><summary>탈락·은퇴 ${old.length}개</summary>${old.map(line).join('')}</details>` : '')
     + `<p class="note">수빈이 밤(01시쯤) 하루 한 번 최근 24시간 놓친 급등·손절·잘된 거래를 보고 규칙 후보(최대 ${RS.maxCand}개 · 정해진 특징·비교만)를 내면, 코드가 수빈이 본 최근 48시간을 뺀 90일 5분봉으로 📐 자리와 같은 방법(다음 봉 시가 · 같은 손절·매도 · 비용 · 기준선)으로 시험해요 (기준선보다 표준오차 2배↑ · 후보가 많으면 더 엄하게). 합격하면 그림자로 같은 때 기준선보다 나은 만큼을 ${RS.shadowN}줄 모아 한 번만 판정해 확실할 때만 📐 자리(🔬)로 쓰고, 최근 ${RS.lastN}줄이 반대로 가면 은퇴해요. 연구 AI 하루 ${RS.capKRW}원 한도.</p>`;

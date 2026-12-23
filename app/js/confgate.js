@@ -15,6 +15,7 @@
 //   하루 평균(그날 남는 줄 평균 %를 날짜마다 같은 무게로) 이 가장 큰 값 · 남는 줄 30%↑ · 날짜 5일↑ 일 때만 ·
 //   지금 문턱보다 표준오차 1배 넘게 나을 때만 옮김 · 같으면 지금 문턱 → 낮은 쪽 · 45 밑으로 안 감 · 매수 강도를 바꾸면 처음부터 다시 셈
 import { load, save } from './store.js';
+import { verdict, tuneCheck, rbBlocked } from './robust.js'; // 🧪 v207 운 거르기
 
 const fin = Number.isFinite;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -69,13 +70,14 @@ export function cg2Judge(trades = [], ghosts = [], mode = null, since = 0) {
   const A = (ghosts || []).filter(g => okM(g.md) && cfwOk(g.cfw) && onlyNew(g.cfw) && !(g.at <= since)).map(g => (fin(g.pct) ? g.pct : g.sim)).filter(fin);
   const tB = (trades || []).filter(t => okM(t.mode) && t.mode !== 'hand' && !t.gone && fin(t.pct) && cfwOk(t.cfw) && t.cfw[0] >= t.cfw[2] && !(since && tAt(t) <= since));
   const a = ms(A), b = ms(tB.map(t => t.pct)), c = ms(tB.filter(t => t.cfw[1] < t.cfw[2]).map(t => t.pct)), seA = a.se ?? 0, tA = seA > 0 ? a.m / seA : a.m > 0 ? Infinity : 0;
-  let ok = false, why = '';
+  let ok = false, why = '', rb = null;
   if (a.n < CG2.minA) why = `새 식만 통과시킨 그림자 ${a.n}/${CG2.minA}줄`;
   else if (!(a.m > 0)) why = `새 식만 통과시킨 그림자 평균 ${a.m}% ≤ 0`;
   else if (tA < CG2.tMin) why = `새 식만 통과 평균 +${a.m}%가 아직 운일 수 있음 (t ${tA.toFixed(1)} < ${CG2.tMin})`;
   else if (b.n >= CG2.minB && a.m < b.m - seA) why = `새 식만 통과 평균 ${a.m}%가 산 거래 ${b.m}%보다 못함`;
   else if (c.n >= CG2.minB && c.m > a.m + seA) why = `새 식이 막을 거래 평균 ${c.m}%가 더 좋음`;
-  else { ok = true; why = `새 식만 통과 ${a.n}줄 평균 +${a.m}% (t ${Number.isFinite(tA) ? tA.toFixed(1) : '∞'})${b.n ? ` · 산 거래 ${b.n}건 ${b.m}%` : ''}`; }
+  else if ((rb = verdict((ghosts || []).filter(g => okM(g.md) && cfwOk(g.cfw) && onlyNew(g.cfw) && !(g.at <= since)).map(g => ({ t: g.at, net: fin(g.pct) ? g.pct : g.sim })))).st === 'fail') why = `🧪 운일 수 있음 (${rb.why})`; // 🧪 v207 앞학습·뒤시험
+  else { ok = true; why = `${rb?.st === 'ok' ? '🧪 ✓ · ' : ''}새 식만 통과 ${a.n}줄 평균 +${a.m}% (t ${Number.isFinite(tA) ? tA.toFixed(1) : '∞'})${b.n ? ` · 산 거래 ${b.n}건 ${b.m}%` : ''}`; }
   return { ok, why, a, b, c };
 }
 // 바꾼 뒤 실제 성적: 새 식만 통과시켜 산 거래 (바꾼 때 이후)
@@ -85,7 +87,7 @@ export function cg2Back(trades = [], mode = null, since = 0) {
   return { r, back: r.n >= CG2.backN && r.m + (r.se ?? 0) < 0 };
 }
 export const cg2All = () => { try { const s = load(CG2.key, null); return s && typeof s === 'object' ? s : {}; } catch { return {}; } };
-export const cg2On = (mode = 'dry') => !!cg2All()[mode || 'dry']?.on;
+export const cg2On = (mode = 'dry') => !!cg2All()[mode || 'dry']?.on && !rbBlocked(`cg2:${mode || 'dry'}`); // 🧪 v207 매일 다시 검사에 걸리면 예전 식
 // 10분마다 (cgTick): 아직 예전 식이면 비교해 보고 증명되면 바꿈 · 바꾼 뒤엔 실제 성적이 나쁘면 되돌림 → { changed, on, why }
 export function cg2Maybe(trades, ghosts, mode = 'dry', now = Date.now()) {
   if (mode === 'hand') return null;
@@ -159,7 +161,9 @@ export function tuneBy(rows = [], cands = [], cur = cands[0], val = r => r.cf, o
     const c = table[cur], cAvg = c && c.keep >= o.keepMin && c.days >= o.minDays ? c.avg : null;
     if (fin(best.se) && (cAvg == null ? best.avg > o.seK * best.se : best.avg - cAvg > o.seK * best.se)) thr = best.T;
   }
-  return { thr, best: best ? best.T : null, table, n: rows.length };
+  // 🧪 v207 옮길 문턱이 앞학습·뒤시험 · 이웃 칸(±1·2칸)에 걸리면 안 옮김 (표본 부족이면 예전 그대로)
+  let rb = null; if (thr !== cur) { try { rb = tuneCheck(rows, cands, thr, table, val); if (rb.st === 'fail') thr = cur; } catch { rb = null; } }
+  return { thr, best: best ? best.T : null, table, n: rows.length, ...(rb ? { rb: { st: rb.st, why: rb.why, T: best?.T } } : {}) };
 }
 export function cgTune(rows = [], cur = CG.thr0, lo = CG.min, hi = CG.max) {
   const cands = []; for (let T = lo; T <= hi; T += CG.step) cands.push(T);
@@ -173,6 +177,6 @@ export function cgMaybe(trades, ghosts, now = Date.now(), mode = null, base = CG
   const n0 = rows.length < (st.n || 0) || (mode && st.mode && st.mode !== mode) || (fin(st.base) ? st.base : CG.thr0) !== base || (st.f || 1) !== (nf ? 2 : 1) ? 0 : (st.n || 0); // 🔧 v199 식이 바뀌면 다시 셈 // 🔧 v196 검사: 기록이 줄었거나 모드가 바뀌면 다시 셈 · 💪 매수 강도(base)가 바뀌어도
   if (rows.length < CG.minRows || rows.length - n0 < CG.every) return null;
   const from = cgThr(n0 ? st : {}, base, lo, hi), t = cgTune(rows, from, lo, hi);
-  save(CG.key, { ...st, thr: t.thr, n: rows.length, at: now, table: t.table, base, f: nf ? 2 : 1, ...(mode ? { mode } : {}) });
+  save(CG.key, { ...st, thr: t.thr, n: rows.length, at: now, table: t.table, base, rb: t.rb || null, f: nf ? 2 : 1, ...(mode ? { mode } : {}) });
   return { from, to: t.thr, n: rows.length, changed: t.thr !== from };
 }

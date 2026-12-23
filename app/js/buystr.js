@@ -110,7 +110,7 @@ export function evRows(preds = [], gs = [], mode = null) {
 }
 export function evTune(rows = [], cur = BS.P[BS.def].ev, cands = BS.evs) {
   const t = tuneBy(rows, cands, cur, r => r.ev, { keepMin: BS.keepMin, minDays: BS.minDays, seK: BS.seK });
-  return { ev: t.thr, best: t.best, table: t.table, n: rows.length };
+  return { ev: t.thr, best: t.best, table: t.table, n: rows.length, ...(t.rb ? { rb: t.rb } : {}) }; // 🧪 v207 운 거르기 (tuneBy 안에서)
 }
 // 20줄 늘 때마다 (40줄↑) · 모드 따로 · 고른 매수 강도 이웃 안에서만 → 바뀌면 { from, to, n, changed }
 export function evMaybe(preds, gs, { now = Date.now(), mode = 'dry', pre = BS.def } = {}) {
@@ -119,7 +119,7 @@ export function evMaybe(preds, gs, { now = Date.now(), mode = 'dry', pre = BS.de
   const n0 = rows.length < (st.n || 0) || (st.pre && st.pre !== pre) ? 0 : (st.n || 0); // 기록이 줄었거나 매수 강도를 바꿨으면 다시 셈
   if (rows.length < BS.minRows || rows.length - n0 < BS.every) return null;
   const from = evTuned(pre, mode, all) ?? BS.P[pre].ev, t = evTune(rows, from, evNb(pre));
-  save(BS.evKey, { ...all, [mode]: { ev: t.ev, n: rows.length, at: now, pre, table: t.table } }); memo = null;
+  save(BS.evKey, { ...all, [mode]: { ev: t.ev, n: rows.length, at: now, pre, table: t.table, rb: t.rb || null } }); memo = null;
   return { from, to: t.ev, n: rows.length, changed: t.ev !== from };
 }
 

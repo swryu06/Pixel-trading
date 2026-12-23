@@ -10,6 +10,7 @@ import { SCALP, scalpPlan, scalpTrail, isScalp } from './sim.js';
 import { isStable } from './market.js';
 import { kstTo } from './entry.js';
 import * as S from './store.js';
+import { verdict } from './robust.js'; // 🧪 v207 운 거르기
 
 export const BA = Object.freeze({ halfDays: 15, barMs: 5 * 60e3, btcPct: 0.8, winMs: 5 * 60e3, coolMs: 30 * 60e3, minBeta: 1, minGap: 0.3, top: 2, minBars: 100, size: 0.5,
   updMs: 120e3, updN: 2, gradeMin: 65, perGrade: 3, minN: 30, keepRows: 300, key: 'btcAlt' });
@@ -80,6 +81,13 @@ export function baProof(rows, P = BA) {
   const m = xs.reduce((s, x) => s + x, 0) / n, sd = n > 1 ? Math.sqrt(xs.reduce((s, x) => s + (x - m) ** 2, 0) / (n - 1)) : 0, se = n > 1 ? sd / Math.sqrt(n) : null;
   return { n, mean: r3(m), se: se == null ? null : r3(se), ok: n >= P.minN && m > 0 && se != null && m > se };
 }
+// 🧪 v207 운 거르기: 앞학습·뒤시험 + 이웃값(덜 따라온 폭 0.3% → 0.33·0.36% · 베타 1 → 1.1·1.2 로 같은 줄을 다시 골라 봄)
+export function baRobust(rows, P = BA) {
+  const g = (rows || []).filter(r => fin(r?.net) && fin(r?.at)), mean = xs => (xs.length ? xs.reduce((s, r) => s + r.net, 0) / xs.length : null);
+  const sub = f => { const xs = g.filter(f); return { m: mean(xs), n: xs.length }; };
+  const nb = [sub(r => r.gap >= P.minGap * 1.1), sub(r => r.gap >= P.minGap * 1.2), sub(r => r.beta >= P.minBeta * 1.1), sub(r => r.beta >= P.minBeta * 1.2)].filter(x => x.n >= 5);
+  return verdict(g.map(r => ({ t: r.at, net: r.net })), { nb: nb.length >= 4 ? nb : null, center: mean(g), embargoMs: 65 * 60e3 });
+}
 export function baLoad() {
   let g; try { g = S.load(BA.key, null); } catch { g = null; }
   if (!g || typeof g !== 'object' || Array.isArray(g)) g = { stats: {}, rows: [], said: 0 };
@@ -88,8 +96,8 @@ export function baLoad() {
 }
 export function baBoardText(g, cfg = {}) {
   if (!baOn(cfg)) return '🚀 BTC 급등 → 알트 묶음 (그림자): 꺼짐';
-  const pf = baProof(g?.rows), wait = (g?.rows || []).filter(r => r.net == null && !r.x).length;
-  return `🚀 BTC 급등 → 알트 묶음 (그림자만 · 실전 안 삼): 기록 ${(g?.rows || []).length}줄 (채점 ${pf.n} · 대기 ${wait}) · 베타 잰 코인 ${Object.keys(g?.stats || {}).length}개${pf.n ? ` · 평균 ${pf.mean > 0 ? '+' : ''}${pf.mean}% (±${pf.se ?? '—'})` : ''}${pf.ok ? ' · ✅ 증명됨 → 실전 켜기 제안 (대표님이 정함)' : ` · 증명 전 (${BA.minN}줄↑ · 평균 > 1 SE)`}`;
+  const pf = baProof(g?.rows), rv = (() => { try { return baRobust(g?.rows); } catch { return null; } })(), wait = (g?.rows || []).filter(r => r.net == null && !r.x).length;
+  return `🚀 BTC 급등 → 알트 묶음 (그림자만 · 실전 안 삼): 기록 ${(g?.rows || []).length}줄 (채점 ${pf.n} · 대기 ${wait}) · 베타 잰 코인 ${Object.keys(g?.stats || {}).length}개${pf.n ? ` · 평균 ${pf.mean > 0 ? '+' : ''}${pf.mean}% (±${pf.se ?? '—'})` : ''}${rv?.badge ? ` · ${rv.badge}` : ''}${pf.ok && rv?.st !== 'fail' ? ' · ✅ 증명됨 → 실전 켜기 제안 (대표님이 정함)' : ` · 증명 전 (${BA.minN}줄↑ · 평균 > 1 SE)`}`;
 }
 
 export const methods = {
@@ -129,8 +137,8 @@ export const methods = {
     for (const r of g.rows.filter(r => r.net == null && !r.x && now - r.at >= BA.gradeMin * 60e3).slice(0, BA.perGrade)) {
       try { const v = baGrade(normCandles(await this.api.candles(r.m, 1, 200, kstTo(Math.min(now, r.at + 130 * 60e3)))).sort((a, b) => (a.t < b.t ? -1 : a.t > b.t ? 1 : 0)), r.px, r.atr, rt, r.at); if (v == null) r.x = (r.x || 0) + 1; else r.net = v; } catch { r.x = (r.x || 0) + 1; }
     }
-    const pf = baProof(g.rows);
-    if (pf.ok && !g.said) { g.said = now; this.ui?.say?.('SIM', `🚀 BTC 급등 → 알트 묶음 그림자 ${pf.n}줄이 비용 빼고 평균 +${pf.mean}% (1 SE ${pf.se}%) 로 증명됐어요. 실전으로 켤지는 대표님이 정해 주세요 (자동으로 안 켬).`); }
+    const pf = baProof(g.rows); // 🧪 v207 아래 제안은 운 거르기(baRobust)에 걸리면 안 함
+    if (pf.ok && !g.said && baRobust(g.rows).st !== 'fail') { g.said = now; this.ui?.say?.('SIM', `🚀 BTC 급등 → 알트 묶음 그림자 ${pf.n}줄이 비용 빼고 평균 +${pf.mean}% (1 SE ${pf.se}%) 로 증명됐어요. 실전으로 켤지는 대표님이 정해 주세요 (자동으로 안 켬).`); }
     this.baSave();
     return pf;
   },

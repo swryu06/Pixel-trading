@@ -10,6 +10,7 @@ import { exitWhy } from './analog.js';
 import { SCALP } from './sim.js';
 import { BS, BS_LEVELS, BS_KO, bsKnobs, lossOwn } from './buystr.js';
 import { MIN_ORDER_KRW, sizePlan } from './risk.js';
+import { verdict, plateauTest } from './robust.js'; // 🧪 v207 운 거르기 (추천 검사)
 import { rsCard } from './research.js';
 import { costOf } from './slippage.js'; // 🔬 v200 비용 한 곳
 import { snCard, snCancel } from './safetynet.js';
@@ -54,13 +55,13 @@ export async function ftCoin(S, { m = S?.m || '', rt = SU.rt0, cap = SU.maxLoss,
 //  🔧 검사: 최대 낙폭은 보수적으로 — 산 순간 그 거래 손실을 바로 반영 (들고 있는 동안 내려간 것도 셈)
 export function ftSim(sigs, { pre = 'normal', maxOpen = 15, start = FT.start, kn = null, cfg = null } = {}) {
   const P = kn || BS.P[pre] || BS.P.normal, xs = (sigs || []).slice().sort((a, b) => a.t - b.t || b.ev - a.ev || (a.m < b.m ? -1 : a.m > b.m ? 1 : 0));
-  let cash = start, peak = start, mdd = 0; const open = [], by = {}, curve = [], done = [];
+  let cash = start, peak = start, mdd = 0; const open = [], by = {}, curve = [], done = [], dt = [];
   const eq = () => cash + open.reduce((s, p) => s + p.size, 0);
   const mark = () => { const e = cash + open.reduce((s, p) => s + p.size * (1 + Math.min(0, p.net) / 100), 0); peak = Math.max(peak, e); mdd = Math.max(mdd, (peak - e) / peak * 100); };
   const closeTo = t => {
     open.sort((a, b) => a.out - b.out);
     while (open.length && open[0].out <= t) {
-      const p = open.shift(); cash += p.size * (1 + p.net / 100); done.push(p.net);
+      const p = open.shift(); cash += p.size * (1 + p.net / 100); done.push(p.net); dt.push({ t: p.out * 60e3, net: p.net });
       const b = (by[p.id] ||= [0, 0, 0]); b[0]++; if (p.net > 0) b[1]++; b[2] += p.net;
       const e = eq(); mark();
       const d = new Date((p.out + 540) * 60e3).toISOString().slice(0, 10); if (curve.at(-1)?.[0] === d) curve.at(-1)[1] = Math.round(e); else curve.push([d, Math.round(e)]);
@@ -80,7 +81,8 @@ export function ftSim(sigs, { pre = 'normal', maxOpen = 15, start = FT.start, kn
   }
   closeTo(Infinity);
   const n = done.length, end = eq();
-  return { pre, maxOpen, n, win: n ? Math.round(done.filter(x => x > 0).length / n * 100) : null, avg: n ? r3(done.reduce((a, x) => a + x, 0) / n) : null, ret: r2((end / start - 1) * 100), mdd: r2(mdd), end: Math.round(end),
+  let rb = null; try { const v = verdict(dt); rb = { st: v.st, why: v.why }; } catch { rb = null; } // 🧪 v207 앞 70% · 뒤 30% (거래가 끝난 시각 순)
+  return { rb, pre, maxOpen, n, win: n ? Math.round(done.filter(x => x > 0).length / n * 100) : null, avg: n ? r3(done.reduce((a, x) => a + x, 0) / n) : null, ret: r2((end / start - 1) * 100), mdd: r2(mdd), end: Math.round(end),
     by: Object.fromEntries(Object.entries(by).map(([k, b]) => [k, { n: b[0], win: Math.round(b[1] / b[0] * 100), avg: r3(b[2] / b[0]) }])), curve: curve.slice(-FT.keepCurve) };
 }
 //  cfg 가 있으면 강도마다 실제 숫자 (bsKnobs: 맞춘 기대·확신도 문턱 · ⚙ maxLossPct 직접 적은 값 · 🌵 완화·🛡 안전망은 뺌)
@@ -125,9 +127,21 @@ export function ftCard(r = ftLast(), esc = x => String(x ?? ''), run = null) {
   if (!r) return head + btn + '<p class="empty">아직 시험 결과가 없어요.</p>';
   const best = r.rows.slice().sort((a, b) => b.ret - a.ret)[0], nm = r.rows.find(x => x.pre === 'normal' && x.maxOpen === 15) || r.rows[0];
   const by = Object.entries(nm?.by || {}).sort((a, b) => b[1].n - a[1].n).slice(0, 10);
+  const rbt = (() => { try { return ftRobust(r.rows, best); } catch { return ''; } })(); // 🧪 v207
   return head + btn + `<p class="note">${esc(new Date(r.at + 9 * 3600e3).toISOString().slice(5, 16).replace('T', ' '))} · 코인 ${r.coins}개 · ${r.days}일 · 신호 ${r.sigs}개</p>`
+    + (rbt ? `<p class="note">${esc(rbt)}</p>` : '')
     + `<table class="sb"><tr><th>매수 강도 · 동시 보유</th><th>거래</th><th>승률</th><th>평균</th><th>수익</th><th>최대 낙폭</th></tr>${r.rows.map(x => `<tr${x === best ? ' style="font-weight:bold"' : ''}><td>${esc(BS_KO[x.pre] || x.pre)} · ${x.maxOpen}</td><td>${x.n}</td><td>${x.win ?? '—'}${x.win != null ? '%' : ''}</td><td class="${cl(x.avg)}">${pc(x.avg)}</td><td class="${cl(x.ret)}">${pc(x.ret)}</td><td class="dn">${x.mdd ? `−${x.mdd}%` : '—'}</td></tr>`).join('')}</table>`
     + (by.length ? `<h3>자리별 (⚖ 보통 · 15)</h3><table class="sb"><tr><th>자리</th><th>거래</th><th>승률</th><th>평균</th></tr>${by.map(([k, b]) => `<tr><td>${esc(k)}</td><td>${b.n}</td><td>${b.win}%</td><td class="${cl(b.avg)}">${pc(b.avg)}</td></tr>`).join('')}</table>` : '');
+}
+
+// 🧪 v207 굵게 표시한(가장 좋은) 줄 검사: 앞학습·뒤시험(그 줄 거래 시간 순) + 이웃값(같은 강도 다른 동시 보유 · 같은 동시 보유 옆 강도의 거래 평균)
+export function ftRobust(rows = [], best = null) {
+  if (!best) return '';
+  const i = BS_LEVELS.indexOf(best.pre), nb = rows.filter(x => x !== best && ((x.pre === best.pre) || (x.maxOpen === best.maxOpen && Math.abs(BS_LEVELS.indexOf(x.pre) - i) === 1))).map(x => ({ m: x.avg, n: x.n }));
+  const p = plateauTest(best.avg, nb, { nbPass: 1 }), wf = best.rb?.st;
+  const a = wf === 'ok' ? '✓' : wf === 'fail' ? '✗' : '표본 부족', b = p.st === 'few' ? '' : ` · 이웃값 ${p.ok ? '✓' : '✗'}`;
+  const bad = wf === 'fail' || p.st === 'fail';
+  return `🧪 굵은 줄 검사: 앞학습·뒤시험 ${a}${b}${bad ? ' → 운일 수 있어 추천 안 함 (참고만)' : wf === 'ok' ? ' → 참고로 믿을 만함' : ''}${best.rb?.why ? ` · ${best.rb.why}` : ''}`;
 }
 
 // ── 기록 탭 v201 카드 세 개 붙이기 (main.js renderRecord 에서 부름) ───────────────

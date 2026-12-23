@@ -222,7 +222,7 @@ test('🎚 E 문턱 학습: 처음 60 · 40줄↑ · 20줄마다 50~80 · 날짜
   const rows = []; for (let d = 1; d <= 10; d++) for (let k = 0; k < 10; k++) { const cf = 40 + k * 5; rows.push({ at: day(d) + k, cf, pct: (cf - 62) / 20 + (d % 2 ? 0.01 : -0.01) }); }
   const t = CG.cgTune(rows, 60); assert.equal(t.thr, 75, JSON.stringify(t.table)); assert.ok(t.table[75].keep >= 0.3); assert.ok(t.table[80].keep < 0.3);
   // 낮은 확신도가 더 좋으면 → 50 (밑으로는 안 감)
-  assert.equal(CG.cgTune(rows.map(r => ({ ...r, pct: -r.pct })), 60).thr, 50);
+  assert.equal(CG.cgTune(rows.map(r => ({ ...r, pct: 1 - r.pct })), 60).thr, 50); // 🧪 v207: 남는 줄이 + 여야 옮김 (손해 줄로는 안 옮김 · v207 시험)
   // 차이가 날마다 흔들리는 것보다 작으면 그대로 (운으로 안 뜀)
   const noisy = rows.map(r => ({ ...r, pct: (r.cf - 62) / 2000 + (Math.floor((r.at - day(1)) / 864e5) % 2 ? 1 : -1) }));
   const tn = CG.cgTune(noisy, 60); assert.equal(tn.thr, 60, JSON.stringify(tn)); assert.ok(tn.best !== 60);

@@ -11,6 +11,7 @@ import { ChartCache, planReq, skey } from './chartcache.js';
 import { normCandles } from './ta.js';
 import { SU, SU_KO, colsOf, prep, judgeAt, backtest, coinArr, allArr, shrink, statOf, partOf, suState, suLook, capOf, stopCapOf, penOf, stWin } from './setups.js'; // 🔧 v199 잰 감점 · 승률 줄여 보기
 import { SCALP } from './sim.js';
+import { rbBlocked } from './robust.js'; // 🧪 v207 운 거르기
 
 const fin = Number.isFinite;
 const r2 = x => +(+x).toFixed(2), r3 = x => +(+x).toFixed(3);
@@ -30,8 +31,9 @@ const tfStateRaw = () => { try { const s = load(TF.key, null); return s && typeo
 export function evStatU(st, m, id, us) {
   const ca = coinArr(st, m, id, us), ga = allArr(st, id, us, m), cb = coinArr(st, m, '_b', us), gb = allArr(st, '_b', us, m);
   const raw = shrink(ca[0], ca[2], ga[0], ga[2]), base = shrink(cb[0], cb[2], gb[0], gb[2]);
-  const trusted = !st?.leak && ga.coins + (ca[0] ? 1 : 0) >= SU.minCoins && ga[0] + ca[0] >= SU.minAll;
-  return { coin: statOf(ca), all: statOf(ga), raw: r3(raw), base: r3(base), m: r3(raw > base ? raw - Math.max(0, base - SU.baseFree) / 2 : Math.min(raw, raw - base)), trusted, coinOk: trusted && ca[0] >= SU.minN };
+  const mm = r3(raw > base ? raw - Math.max(0, base - SU.baseFree) / 2 : Math.min(raw, raw - base));
+  const trusted = !st?.leak && ga.coins + (ca[0] ? 1 : 0) >= SU.minCoins && ga[0] + ca[0] >= SU.minAll && !(mm > 0 && rbBlocked(`su:${id}@${String(us?.[0] || 'u5').slice(1)}m`)); // 🧪 v207
+  return { coin: statOf(ca), all: statOf(ga), raw: r3(raw), base: r3(base), m: mm, trusted, coinOk: trusted && ca[0] >= SU.minN };
 }
 
 // 지금 자리 (u 분봉) · 믿을 만한 성적이 있는 자리만 · 돌려줌: liveSetup 과 같은 모양 (id = pb@15m) | null
@@ -150,9 +152,10 @@ export const methods = {
       const rt = (this.cfg.feePct + this.cfg.slippagePct) * 2;
       const cap = stopCapOf(this.cfg), buyCap = capOf(this.cfg, false); // 📐 1년 시험과 같은 한도 (손절은 고정 · 🌵 완화 없음)
       const beR = (() => { try { return this.suBeR?.() ?? 1; } catch { return 1; } })();
-      const u1 = await backtest({ ...S, u: 1 }, rt, { pause, cap, buyCap, cc: this.cfg.fakeDropStop !== 'off', pats: false, beR });
+      const rb = { b: {}, nb: null, span: TF.days1 * 1440 }; // 🧪 v207 시간 칸
+      const u1 = await backtest({ ...S, u: 1 }, rt, { pause, cap, buyCap, cc: this.cfg.fakeDropStop !== 'off', pats: false, beR, rb });
       let look = null; if (now - (tfStateRaw().lookAt || 0) >= TF.lookH * 3600e3 && S.n > SU.warm + 50) { await pause(); const idx = Array.from({ length: 8 }, () => SU.warm + Math.floor(Math.random() * (S.n - SU.warm))); look = suLook({ ...S, u: 1 }, idx, rt); } // 🔭 1분봉 미래 엿보기 검사
-      const st2 = tfStateRaw(); st2.coins[m] = { at: now, v: TF.ver, rt: r3(rt), n1: S.n, u1 };
+      const st2 = tfStateRaw(); st2.coins[m] = { at: now, v: TF.ver, rt: r3(rt), n1: S.n, u1, r1: { b: rb.b } };
       if (look) { st2.lookAt = now; if (!look.ok) { st2.leak = { at: now, m, bad: look.bad.slice(0, 4) }; this.log?.(`🔭 📐 1분봉 자리 미래 엿보기 검사에 걸림 (${m}) → 1분봉 성적을 안 써요.`); } else if (st2.leak) delete st2.leak; }
       const ks = Object.keys(st2.coins).sort((a, b) => (st2.coins[b].at || 0) - (st2.coins[a].at || 0));
       for (const k of ks.slice(TF.keepCoins)) delete st2.coins[k];

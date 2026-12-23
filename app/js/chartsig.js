@@ -21,6 +21,7 @@ import { sizePlan } from './risk.js';
 import { bePlusPos } from './entry.js';
 import { uid } from './engine-rules.js';
 import { bsKnobs } from './buystr.js';
+import { binAdd, rbBlocked, rbChip } from './robust.js'; // 🧪 v207 운 거르기
 
 const fin = Number.isFinite;
 const r2 = x => Math.round(x * 100) / 100, r3 = x => Math.round(x * 1000) / 1000;
@@ -265,7 +266,9 @@ export function csCard(cfg = {}, trades = [], log = csLog(), st = csState(), esc
   const tr = (trades || []).filter(t => t?.via === 'chartSig' && (t.mode || 'dry') === md && fin(t.pct));
   const avg = tr.length ? r2(tr.reduce((s, t) => s + t.pct, 0) / tr.length) : null;
   const day = (log || []).filter(e => now - e.at < 86400e3), cnt = a => day.filter(e => e.act === a).length;
+  const rbt = (() => { try { return rbChip('cs:'); } catch { return ''; } })(); // 🧪 v207
   return (cfg.chartSig === 'off' ? '<p class="note">⚙에서 꺼짐</p>' : '')
+    + (rbt ? `<p class="note">${esc(rbt)} (그림자로 간 신호는 코드 매수 대신 즉시 회의)</p>` : '')
     + (warn.length ? `<p class="note">⚠ ${warn.join(' · ')}: 꼭대기 거르기로 걸러진 신호 성적이 더 좋아요 (거르기가 손해일 수 있음 · ${CS.minAll}번↑ 기준)</p>` : '')
     + `<table class="sb"><tr><th>신호</th><th>시험 (거르기 통과)</th><th>걸러진 신호</th><th>기준선 (아무 봉)</th><th>기대 (기준선 뺌)</th></tr>${rows.join('')}</table>`
     + `<p class="note">실제 코드 매수 ${tr.length}번${tr.length ? ` · 평균 <b class="${cls(avg)}">${fmt(avg)}</b> (수수료 포함)` : ''}${tr.length < CS.firstN ? ` · 처음 ${CS.firstN}번은 크기 ×${CS.firstX}` : ''} · 오늘 신호 ${day.length}번 (코드 매수 ${cnt('code')} · 즉시 회의 ${cnt('meet')}${cnt('q') ? ` (줄 섰다 안 열림 ${cnt('q')})` : ''} · 안 삼 ${cnt('skip')})</p>`
@@ -360,7 +363,8 @@ export const methods = {
       if (!m) return null;
       const S = await cc.load(m, 5, now, false).catch(() => null); if (!S?.n) return null;
       const { evs } = sigBacktest(colsToBars(S), 5, this.csRt(m), { cap: this.csCap() });
-      const st2 = csState(); st2.u5[m] = { a: aggOf(evs), at: now, n: S.n, v: 2 };
+      const end = evs.reduce((x, e) => Math.max(x, e.t || 0), 0), w = {}; for (const e of evs) if (e.k !== '_b' && e.p) w[e.k] = binAdd(w[e.k], e.t, end, 90 * 86400e3, e.net); // 🧪 v207 시간 칸 (거르기 통과 신호)
+      const st2 = csState(); st2.u5[m] = { a: aggOf(evs), at: now, n: S.n, v: 2, w };
       const ks = Object.keys(st2.u5).sort((a, b) => (st2.u5[b].at || 0) - (st2.u5[a].at || 0));
       for (const k of ks.slice(CS.keepCoins)) delete st2.u5[k];
       save(CS.key, st2);
@@ -382,7 +386,8 @@ export const methods = {
     if (plan.far) return fin1({ act: 'skip', why: plan.why });
     const x = evOf(csState(), s.tf, s.m, s.k);
     let floor = 0.15; try { floor = bsKnobs(this.cfg).ev; } catch { /* 기본 */ }
-    const route = csRoute(x, floor);
+    let route = csRoute(x, floor);
+    if (route === 'code' && rbBlocked(`cs:${s.tf}:${s.k}`)) route = 'meet'; // 🧪 v207 운 거르기에 걸린 신호는 코드 매수 대신 즉시 회의 (그림자로)
     if (route === 'skip') return fin1({ act: 'skip', why: `시험 기대 ${pc(x.ev)} (${x.N}번) → 안 삼` }); // 🔧 검사: 손해로 확인된 신호에 AI·매수 안 씀
     if (route === 'code') {
       const b = await this.csBuy(s, r, plan, x, now);

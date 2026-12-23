@@ -7,6 +7,7 @@ import { methods as gridM, gridBoardText } from './grid.js';
 import { methods as baM, baBoardText } from './btcalt.js';
 import { methods as paceM, paceBoardText } from './pace.js';
 import { csTick, csSetPx, csNote } from './cheapsh.js';
+import { rbBoardText } from './robust.js'; // 🧪 v207 운 거르기 현황판 줄
 
 export const methods = {
   ...tp3M, ...cbM, ...ulM, ...gridM, ...baM, ...paceM,
@@ -26,6 +27,7 @@ export const methods = {
     t(() => gridBoardText(this.gridG(), this.cfg, this.gridInfo(now)));
     t(() => baBoardText(this.baG(), this.cfg));
     t(() => paceBoardText(this.paceInfo(now), this.cfg));
+    t(() => rbBoardText(undefined, now));
     t(() => csNote(undefined, Object.fromEntries(['NOVA', 'VIBE'].map(w => [w, this.llm?.models?.(w)]))));
     return out;
   },
