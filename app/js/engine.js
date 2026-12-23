@@ -89,6 +89,7 @@ import { methods as rbMethods } from './rbcheck.js'; // 🧪 v207 운 거르기
 import { noteFill, costOf } from './slippage.js'; // 🔬 v200 실제 슬리피지 (체결 기록 · 비용 한 곳)
 import { methods as bookMethods } from './book.js'; // 📖 v200 실시간 호가 · 매수 관문
 import { methods as wallMethods } from './wall.js'; // 🧱 v210 호가 벽 매매
+import { methods as v211Methods } from './v211.js'; // 🟢🎓⚡📏 v211 매수 쪽
 import { methods as gapMethods, gapCloseBelow, gapTrail, gapLine, gapBars, gapOwn } from './catchup.js'; // 📵 v200 앱 꺼짐 보호
 import { methods as bsMethods, bsSet } from './buystr.js'; // 💪🌵📐 v196 매수 강도 · 가뭄 자동 완화 · 자동 맞춤
 import { methods as v203Re } from './reentry.js'; import { methods as v203Wf } from './waitfresh.js'; import { methods as v203Tf } from './setupstf.js'; import { methods as v203Lst } from './listing.js'; // 📐🔁⏳🆕 v203
@@ -2301,4 +2302,5 @@ Object.assign(Engine.prototype, rsMethods, snMethods); // 🔬🛡 v201
 Object.assign(Engine.prototype, bookMethods, gapMethods); // 📖📵 v200
 Object.assign(Engine.prototype, yrMethods); // 📈 v189 // 🚦📰 v183
 Object.assign(Engine.prototype, v203Re, v203Wf, v203Tf, v203Lst); // 📐🔁⏳🆕 v203
+Object.assign(Engine.prototype, v211Methods); // 🟢🎓⚡📏 v211
 export { roundTripPct };
