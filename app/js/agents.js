@@ -32,6 +32,7 @@ import { openOn, openRank, reuseOf, rememberDebate, refLine, OPEN, odFloor, floo
 import { suOn, suFloor, suFloorNote, suLine, suWorth, newsClamp, hardVeto, SU, SU_KO, knnEv } from './setups.js'; // 📐 v195 차트 단타 자리
 import { bsKnobs } from './buystr.js'; // 💪 v196 매수 강도 (기대 문턱 · 합의)
 import { mjMax, mjStop } from './multibuy.js'; // 🧾 v202 회의 한 번에 여러 코인 결재
+import { NG_RULE, groundRep, ngCutNote } from './numground.js'; // 📏 v206 수치 근거만 (지시문 한 줄 · 숫자 없는 + 점수 절반)
 // 확신도: AI가 0~1로 답해도 0~100으로 (0.66 → 66)
 export const pct100 = x => clamp(x > 0 && x <= 1 ? x * 100 : x, 0, 100);
 const VERDICT_KO = { BUY: '매수', HOLD: '관망', AVOID: '회피' };
@@ -110,6 +111,7 @@ export function preamble(name, ctx, opt = {}) {
     `왕복 수수료는 약 ${((c.feePct + c.slippagePct) * 2).toFixed(2)}% 입니다. 이보다 작게 움직일 거래는 의미가 없습니다.`
       + (slipPct(c) > c.slippagePct ? dyn(`실제 체결로 배운 왕복 비용(수수료+체결 밀림)은 지금 약 ${(c.feePct * 2 + slipPct(c) * 2).toFixed(2)}% 입니다. 이보다 작게 움직일 거래는 의미가 없습니다.`) : ''),
     `주어진 데이터에 없는 숫자는 지어내지 마세요. 근거를 말할 때는 [T1], [N2] 같은 근거 ID를 붙이세요. 데이터가 부족하면 부족하다고 말하세요.`,
+    NG_RULE, // 📏 v206 고정 지시문 (1시간 캐시 그대로)
     `한국어 존댓말로, 사무실 동료에게 말하듯 짧고 쉽게 씁니다. 대표님 화면에 뜨는 summary(말풍선)는 결론만 한 문장, 40자 안팎으로 쓰세요. 근거 ID·숫자 나열은 summary 말고 다른 칸(evidence·view 등)에 넣습니다.`,
     BRIEF_ALL + (BRIEF[name] ? ' ' + BRIEF[name] : ''),
   ].join('\n');
@@ -697,6 +699,18 @@ export async function runResearch(llm, ctx, io) {
       ...(cm.errors.length ? [{ t: '못 받은 것', sub: cm.errors.join(' / ') }] : []),
     ] : [{ t: '커뮤니티 자료를 받지 못했습니다 (모름 → 0점)' }] }] });
   if (!pr) { io.busy('VIBE', false); io.say('VIBE', v.summary); }
+  // 📏 v206 수치 근거만: AI 애널리스트 코인 점수 중 의견·근거에 숫자가 없는 + 점수는 0 쪽으로 절반 (마이너스·큰 악재 거부권은 그대로 · 재회의 자료는 이미 함)
+  try {
+    const ngL = [];
+    const ngApply = (who, r, keep = null) => { if (!r?.items?.length) return; const g = groundRep(r, keep); r.items = g.rep.items; ngCutNote(who, g.cut.length, g.kept.length);
+      for (const x of g.cut) ngL.push(`${nameOf(who)} ${coinName(ctx, x.market)} ${x.from}→${x.to} (${x.why})`);
+      for (const x of g.kept) ngL.push(`${nameOf(who)} ${coinName(ctx, x.market)}: ${x.why}지만 큰 악재라 거부권 그대로`); };
+    if (!tu) ngApply('TARO', t);
+    ngApply('NOVA', n, i => !!hardVeto(i.market, { items: [i] }));
+    ngApply('VIBE', v);
+    if (!cc) { ngApply('DIANA', d); ngApply('LEVI', l); }
+    if (ngL.length && !pr) io.say('ZEN', `📏 숫자 근거 없는 점수: ${ngL.slice(0, 4).join(' · ')}`);
+  } catch { /* 표시·조정 실패해도 회의는 그대로 (점수는 원래대로) */ }
   if (tu && taroR) tagEvidence('T', taroR, []); // 📈 비교용 AI 점수도 −2~+2 로 자름 (근거는 토론에 안 넣음: 토론 차트 근거 = 점수판에 쓴 코드)
   tagEvidence('T', tu ? tc || TARO_NONE : t, ev); tagEvidence('D', d, ev); tagEvidence('N', n, ev); tagEvidence('L', l, ev); tagEvidence('C', v, ev); if (k) tagEvidence('K', k, ev);
   (v.evidence || []).forEach(e => ev.push({ id: `V${ev.length + 1}`, market: '*', text: e }));

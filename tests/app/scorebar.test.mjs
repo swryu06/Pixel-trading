@@ -362,7 +362,7 @@ function fakeLLM(score, regime = 'risk_off') {
   const calls = [];
   return { calls, async ask({ who }) {
     calls.push(who);
-    const items = ['KRW-AAA', 'KRW-BBB'].map((m, i) => ({ market: m, score: i ? 0 : score, view: '좋음', evidence: ['근거'] }));
+    const items = ['KRW-AAA', 'KRW-BBB'].map((m, i) => ({ market: m, score: i ? 0 : score, view: '좋음', evidence: ['근거 1'] }));
     let j;
     if (who === 'VIBE') j = { regime, summary: '조심', evidence: [], items: [] };
     else if (['TARO', 'DIANA', 'LEVI', 'NOVA'].includes(who)) j = { summary: who, mood: '', news: [], items: who === 'NOVA' ? [] : who === 'TARO' ? items : [] };

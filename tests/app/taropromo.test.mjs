@@ -270,7 +270,7 @@ function fakeLLM(ai = { 'KRW-AAA': -2, 'KRW-BBB': 2 }) {
   const calls = [];
   return { calls, async ask({ who }) {
     calls.push(who);
-    const items = Object.entries(ai).map(([market, score]) => ({ market, score, view: 'AI 차트', evidence: ['AI 근거'] }));
+    const items = Object.entries(ai).map(([market, score]) => ({ market, score, view: 'AI 차트', evidence: ['AI 근거 1'] }));
     if (who === 'VIBE') return { json: { regime: 'risk_off', summary: '조심', evidence: [], items: [] } };
     if (who === 'NOVA') { const j = { summary: '', mood: '', news: [], items: [] }; return { json: j, text: '```json\n' + JSON.stringify(j) + '\n```' }; }
     if (who === 'TARO') return { json: { summary: 'AI 민재', items } };

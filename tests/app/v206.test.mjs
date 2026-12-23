@@ -213,3 +213,96 @@ test('📦 ⑨ 서비스 워커 목록 · README', () => {
   for (const f of ['confcal', 'confwhy', 'nearmiss', 'v206']) assert.ok(sw.includes(`'js/${f}.js'`), f);
   assert.match(read('README.md') + read('app/README.md'), /v206/);
 });
+
+// ── 📏 v206 ④ 수치 근거만 ──
+const NGm = await import('../../app/js/numground.js');
+const AG = await import('../../app/js/agents.js');
+const LL = await import('../../app/js/llm.js');
+
+test('📏 ⑩ 숫자 판정: 근거 ID·지표 이름·봉 단위 숫자는 안 침 · 자료 없음 · 느낌 말', () => {
+  assert.equal(NGm.gradeText('RSI14 71로 과열'), 'ok');
+  assert.equal(NGm.gradeText('5분 거래대금 3.2배 [T1]'), 'ok');
+  assert.equal(NGm.gradeText('자리 pb 최근 30번 +0.4%'), 'ok');
+  assert.equal(NGm.gradeText('[T1] [N2] 근거로 상승'), 'bare');
+  assert.equal(NGm.gradeText('RSI14 과열이고 EMA20 위'), 'bare');
+  assert.equal(NGm.gradeText('5분봉 흐름이 좋아 보임'), 'vague');
+  assert.equal(NGm.gradeText('분위기상 오를 듯'), 'vague');
+  assert.equal(NGm.gradeText('파생 자료 없음'), 'none');
+  assert.equal(NGm.itemGrade({ view: '좋아 보임', evidence: ['거래대금 2.1배'] }), 'ok');
+  assert.equal(NGm.itemGrade({ view: '', evidence: [] }), 'bare');
+});
+
+test('📏 ⑪ 숫자 없는 + 점수만 0 쪽으로 절반 · 마이너스는 그대로 · 두 번 안 깎음 · 0점은 주장 아님', () => {
+  const rep = { items: [
+    { market: 'KRW-A', score: 2, view: '느낌이 좋음', evidence: ['좋아 보임'] },
+    { market: 'KRW-B', score: 1.5, view: 'RSI14 62', evidence: ['5분 거래대금 2.4배'] },
+    { market: 'KRW-C', score: -1, view: '분위기상 약함', evidence: [] },
+    { market: 'KRW-D', score: 0, view: '자료 없음', evidence: [] },
+  ] };
+  const g = NGm.groundRep(rep);
+  const by = m => g.rep.items.find(i => i.market === m);
+  assert.equal(by('KRW-A').score, 1); assert.equal(by('KRW-A').score0, 2); assert.equal(by('KRW-A').ng, 'vague');
+  assert.equal(by('KRW-B').score, 1.5); assert.equal(by('KRW-B').ng, 0);
+  assert.equal(by('KRW-C').score, -1); assert.equal(by('KRW-C').ng, 'vague');
+  assert.equal(by('KRW-D').ng, undefined);
+  assert.equal(g.cut.length, 1);
+  const g2 = NGm.groundRep(g.rep); // 재회의·재사용: 그대로
+  assert.equal(g2.rep.items.find(i => i.market === 'KRW-A').score, 1); assert.equal(g2.cut.length, 0);
+  assert.equal(rep.items[0].score, 2, '원래 답은 안 바꿈');
+});
+
+test('📏 ⑫ 큰 악재 거부권: 숫자 없어도 그대로 (기록만)', () => {
+  const nova = { news: [], items: [{ market: 'KRW-X', score: -2, view: '상장 폐지 공지', evidence: ['거래 지원 종료 공지'] }] };
+  const hv0 = U.hardVeto('KRW-X', nova);
+  assert.ok(hv0, '원래 거부권');
+  const g = NGm.groundRep(nova, i => !!U.hardVeto(i.market, { items: [i] }));
+  assert.equal(g.kept.length, 1); assert.equal(g.rep.items[0].score, -2); assert.equal(g.rep.items[0].ngKeep, 1);
+  assert.ok(U.hardVeto('KRW-X', g.rep), '거부권 그대로');
+});
+
+test('📏 ⑬ 고정 지시문에 규칙 (캐시되는 쪽) · 짧게 · 직원별 비율 기록 · 현황판', () => {
+  const ctx = { cfg: { mode: 'dry', schedule: { always: true, flattenMin: 10 }, feePct: 0.04, slippagePct: 0.05 }, window: '', minutesLeft: 60 };
+  const sys = AG.preamble('ACE', ctx);
+  assert.ok(sys.includes(NGm.NG_RULE));
+  const { stat } = LL.splitSystem(sys);
+  assert.ok(stat.includes(NGm.NG_RULE), '바뀌는 부분(dyn)이 아님');
+  assert.ok(NGm.NG_RULE.length <= 90, NGm.NG_RULE.length);
+  for (const f of ['app/js/chief.js', 'app/js/review.js', 'app/js/research.js']) assert.match(read(f), /NG_RULE/);
+  S.save('numGround', null);
+  const now = T0;
+  NGm.ngTrack('TARO', { summary: '오를 듯', items: [{ market: 'KRW-A', score: 1, view: 'RSI14 71', evidence: ['흐름이 좋아 보임', '거래대금 3배'] }] }, '', now);
+  NGm.ngTrack('TARO', { items: [{ market: 'KRW-B', score: 1, view: '느낌상 상승', evidence: ['5분 거래대금 2배'] }] }, '', now);
+  NGm.ngTrack('BULL', null, '결론 한 줄. 5분 거래대금 3배 [T1]. 분위기상 더 갈 듯.', now);
+  const t = NGm.ngToday(now);
+  assert.deepEqual([t.TARO.n, t.TARO.ok, t.TARO.vague], [5, 3, 2]); // summary 는 안 셈
+  assert.deepEqual([t.BULL.n, t.BULL.ok, t.BULL.vague], [2, 1, 1]);
+  NGm.ngCutNote('TARO', 1, 0, now);
+  assert.equal(NGm.ngToday(now).TARO.cut, 1);
+  assert.match(NGm.ngBoard(x => x, now), /TARO 60%.*\+ 점수 절반 1번/);
+  assert.equal(NGm.ngPct('BULL', now), null, '5줄 전엔 안 보임');
+  assert.ok(read('app/sw.js').includes("'js/numground.js'"));
+});
+
+test('📏 ⑭ 회의: AI 민재가 숫자 없이 준 + 점수는 절반으로 점수판에 · 숫자 있으면 그대로 · ZEN 한 줄 · 실패해도 회의 그대로', async () => {
+  const { DEFAULT_SETTINGS } = S;
+  const pick = (m, name, price) => ({ market: m, name, ticker: { price, chg24h: 1, value24hKRW: 1e10 }, f: { atrPct: 1, trend1h: 'up', price }, q: 0, sim: null, book: null });
+  const PICKS = [pick('KRW-AAA', '에이', 1000), pick('KRW-BBB', '비비', 2000)];
+  const llm = { async ask({ who }) {
+    let j;
+    if (who === 'TARO') j = { summary: 'TARO', items: [{ market: 'KRW-AAA', score: 2, view: '느낌이 좋음', evidence: ['분위기상 상승'] }, { market: 'KRW-BBB', score: 2, view: 'RSI14 62', evidence: ['5분 거래대금 2.4배'] }] };
+    else if (who === 'DIANA' || who === 'LEVI') j = { summary: who, items: PICKS.map(p => ({ market: p.market, score: 0, view: '', evidence: [] })) };
+    else if (who === 'NOVA') j = { summary: '', mood: '', news: [], items: [] };
+    else if (who === 'VIBE') j = { regime: 'risk_off', summary: '', evidence: [] };
+    else if (who === 'BULL' || who === 'BEAR') return { text: `${who} 의견`, json: null };
+    else j = { verdict: 'HOLD', conviction: 50, thesis: '', key_evidence: [], invalidation: '', summary: '', risk_codes: ['sell_pressure'], risk_evidence: '' };
+    return { json: j, text: JSON.stringify(j) };
+  } };
+  const said = [];
+  const ctx = { cfg: { ...DEFAULT_SETTINGS, codeCrew: false, style: 'swing', relayUrl: '' }, snap: { picks: PICKS, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
+    window: '21:00', minutesLeft: 150, today: '2026-12-17', weights: {}, agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }), needConf: 65 };
+  const r = await AG.runResearch(llm, ctx, { say: (a, t) => said.push([a, t]), busy() {}, note() {}, recall: () => [] });
+  const b = m => r.board.find(x => x.market === m);
+  assert.equal(b('KRW-AAA').parts.TARO, 1, '숫자 없는 +2 → +1');
+  assert.equal(b('KRW-BBB').parts.TARO, 2, '숫자 있으면 그대로');
+  assert.ok(said.some(([w, t]) => w === 'ZEN' && /📏 숫자 근거 없는 점수: .*에이 2→1/.test(t)));
+});

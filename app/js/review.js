@@ -10,6 +10,7 @@
 import { load, save } from './store.js';
 import { trades, preds } from './journal.js';
 import { nameOf } from './names.js';
+import { NG_RULE } from './numground.js'; // 📏 v206 수치 근거만 (고정 지시문 한 줄)
 import { addWrong, coolUntil } from './wrongnote.js'; // 📕 v189 틀린 수정 오답노트 · 30일 쉼
 
 export const REVIEW = { every: 3, maxPerDay: 6, idleMin: 120, perAgent: 3, minN: 10, minGap: 0.25, predMinN: 20, predHitGap: 10, keepWatch: 20, tMin: 2.5, zMin: 2.5 };
@@ -175,7 +176,8 @@ export function reviewReq(fresh, rows, current) {
 - 코드가 근거 줄을 전체 기록으로 다시 확인해서, 표본(거래 ${REVIEW.minN}건·예측 ${REVIEW.predMinN}건)·차이가 충분하고 우연이 아닐 때(거래 줄 |t|≥${REVIEW.tMin} + 시간 순 앞·뒤 절반 모두 같은 방향, 예측 줄 |z|≥${REVIEW.zMin})만 적용하고, 아니면 '관찰 중'으로 둡니다. 끝에 ✓ 붙은 줄이 지금 이 기준을 넘은 줄입니다.
 - '결과로 정해지는 줄'(어떻게 팔았나·10분 안에 끝남)은 결과 그 자체라 참고만 하고 근거로 고르지 마세요. 매도 회의 정리·절반 줄만 WATCH 수칙의 근거로 쓸 수 있습니다.
 - 수칙 문장은 그 직원에게 직접 말하듯 한 문장(50자 안팎). summary 는 대표님 화면에 뜨는 복기 결론 한두 문장.
-직원 키: TARO 민재(차트) · NOVA 기찬(뉴스) · DIANA 재윤(수급) · VIBE 영민(심리·시장 분위기) · LEVI 헌재(파생) · TAPE 하준(체결·호가) · BULL 강혁(매수 주장) · BEAR 동헌(반대 주장) · ZEN 도현(판정) · BLITZ 성안(트레이더·가격) · AGGR 태오 · NEUT 서진 · CONS 민호(리스크팀) · WATCH 지훈(매도 회의) · ACE 승우(최종 결정).`,
+직원 키: TARO 민재(차트) · NOVA 기찬(뉴스) · DIANA 재윤(수급) · VIBE 영민(심리·시장 분위기) · LEVI 헌재(파생) · TAPE 하준(체결·호가) · BULL 강혁(매수 주장) · BEAR 동헌(반대 주장) · ZEN 도현(판정) · BLITZ 성안(트레이더·가격) · AGGR 태오 · NEUT 서진 · CONS 민호(리스크팀) · WATCH 지훈(매도 회의) · ACE 승우(최종 결정).
+${NG_RULE}`,
     user: `[이번에 복기할 새 거래 ${fresh.length}건]\n${fresh.map(tradeText).join('\n')}\n\n[누적 통계: 전체 기록, 코드 계산]\n${shown || '(아직 표본 부족)'}\n\n[지금 직원 수칙]\n${cur}`,
     schema: { type: 'object', additionalProperties: false, required: ['summary', 'changes'], properties: {
       summary: { type: 'string' },

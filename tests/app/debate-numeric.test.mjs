@@ -49,7 +49,10 @@ const octx = o => ({
 });
 const oio = () => ({ say() {}, busy() {}, note() {}, recall: () => [{ date: '2026-12-02', market: 'KRW-AAA', outcome: '이익', text: '지난 교훈' }] });
 const H = s => createHash('sha256').update(String(s ?? '')).digest('hex').slice(0, 16);
-const promptHashes = calls => calls.filter(c => ['BULL', 'BEAR', 'ZEN', 'ACE'].includes(c.who)).map(c => [c.who, H(c.system), H(c.shared), H(c.user)].join(':'));
+// 📏 v206: 모든 직원 고정 지시문에 수치 근거 한 줄(NG_RULE)이 더해짐 → 그 줄만 빼고 예전과 글자 하나까지 같은지
+const { NG_RULE } = await import('../../app/js/numground.js');
+const noNg = s => String(s ?? '').split('\n' + NG_RULE).join('');
+const promptHashes = calls => calls.filter(c => ['BULL', 'BEAR', 'ZEN', 'ACE'].includes(c.who)).map(c => [c.who, H(noNg(c.system)), H(c.shared), H(c.user)].join(':'));
 
 test('⚙ 숫자 토론 끔 = 예전 토론: 강혁·동헌·도현·승우 지시문이 글자 하나까지 그대로 (라운드 2번 · 교훈 · 상대 발언 · dc 없음)', async () => {
   mem.clear();
@@ -74,7 +77,7 @@ function numLLM({ bull, bear, zen } = {}) {
   const none = { metric: 'none', op: '>=', thr: 0 };
   return { calls, async ask(a) {
     calls.push(a);
-    const it = (view, ev) => [{ market: 'KRW-AAA', score: 1.5, view, evidence: [ev] }];
+    const it = (view, ev) => [{ market: 'KRW-AAA', score: 1.5, view, evidence: [`${ev} 1`] }];
     let j;
     if (a.who === 'VIBE') j = { regime: 'risk_on', summary: 'VIBE-SUM', evidence: ['VIBE-MKT-EV'], items: it('VIBE-VIEW', 'VIBE-EV') };
     else if (a.who === 'TARO') j = { summary: 'TARO', items: it('TARO-VIEW', 'TARO-EV') };

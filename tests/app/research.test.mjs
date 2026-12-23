@@ -14,7 +14,7 @@ function fakeLLM(script) {
     calls,
     async ask({ who, schema }) {
       calls.push(who);
-      const items = PICKS.map((p, i) => ({ market: p.market, score: (SC || [2, 1.75, 1.5])[i] ?? 0, view: '좋음', evidence: ['근거'] }));
+      const items = PICKS.map((p, i) => ({ market: p.market, score: (SC || [2, 1.75, 1.5])[i] ?? 0, view: '좋음', evidence: ['근거 1'] }));
       let j;
       if (who === 'VIBE') j = { regime: 'risk_on', summary: '좋음', evidence: [] };
       else if (['TARO', 'DIANA', 'LEVI', 'NOVA'].includes(who)) j = { summary: who, mood: '', news: [], items: who === 'NOVA' ? [] : items };

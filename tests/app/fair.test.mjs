@@ -13,7 +13,7 @@ function fakeLLM(script) {
     async ask(a) {
       calls.push(a);
       const { who } = a;
-      const items = PICKS.map(p => ({ market: p.market, score: 2, view: '좋음', evidence: ['근거'] }));
+      const items = PICKS.map(p => ({ market: p.market, score: 2, view: '좋음', evidence: ['근거 1'] }));
       let j;
       if (who === 'VIBE') j = { regime: 'risk_on', summary: '좋음', evidence: [] };
       else if (['TARO', 'DIANA', 'LEVI', 'NOVA'].includes(who)) j = { summary: who, mood: '', news: [], items: who === 'NOVA' ? [] : items };

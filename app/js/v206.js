@@ -14,6 +14,8 @@ import { clBad } from './codelane.js';
 import { NM, nmNear, nmArm, nmBar, nmCheck, nmOn, nmAll, nmSizeK, nmNote, nmLine, barStartOf } from './nearmiss.js';
 import { calLine } from './confcal.js';
 import { whyBoard } from './confwhy.js';
+import { ngBoard } from './numground.js'; // 📏 수치 근거 비율
+import { nameOf } from './names.js';
 
 const fin = Number.isFinite;
 try { Object.assign(J.ENTRY_LABEL, { [NM.via]: '⏳ 아깝게 떨어진 코인' }); } catch { /* 이름표 */ }
@@ -88,10 +90,11 @@ export const methods = {
   v206Lines(now = Date.now()) {
     const out = [], md = this.cfg?.mode || 'dry';
     const t = f => { try { const x = f(); if (x) out.push(x); } catch { /* 그 줄만 */ } };
-    if (md === 'hand') return out;
+    if (md === 'hand') { t(() => ngBoard(nameOf, now)); return out; }
     t(() => calLine(md));
     t(() => (nmUse(this.cfg) ? nmLine(md, now, undefined, this.nmW || []) : ''));
     t(() => whyBoard(now));
+    t(() => ngBoard(nameOf, now));
     return out;
   },
 };
