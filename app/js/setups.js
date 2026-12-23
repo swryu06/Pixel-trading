@@ -14,6 +14,7 @@ import { fdHard } from './risk.js';
 import { costOf } from './slippage.js'; // 🔬 v200 비용 한 곳 // 🪤 v196 비상 손절선
 import { NEWS_FREED, NEWS_NOTBAD } from './newswatch.js';
 import { SX, SX_SETUPS, SX_IDS, SX_RULES, prepX, detectX, realDropAt } from './setupsx.js'; // 📐 v196 자리 8가지 더 · 🧨 진짜 하락
+import { S2_SETUPS, S2_IDS, S2_DOWN_FREE, prepY, detectY } from './setups2.js'; // 📚 v208 매매법 공부 (자리 9가지 더 · 처음엔 그림자)
 import { patternsAt, patWeights, qAdd, qSum, CP, CP_KO } from './candlepat.js'; // 🕯 v196 캔들 패턴 (technicalindicators · MIT)
 import { cg2Line } from './confgate.js'; import { calLine } from './confcal.js'; // 🎯 v206 확신도 눈금 // 🔧 v199 확신도 새 식 그림자 상태
 import { bsKnobs, bsNow, bsLine, tuneLine, lossOwn } from './buystr.js'; // 💪 v196 매수 강도 (기대 문턱 · 손실 한도 · 합의)
@@ -46,13 +47,14 @@ export const suOn = cfg => cfg?.chartScalp !== 'off' && cfg?.style === 'scalp';
 export const SETUPS = Object.freeze([
   { id: 'pb', ko: '📈 눌림 반등' }, { id: 'bo', ko: '💥 거래량 돌파 + 되돌림' }, { id: 'sr', ko: '🧱 지지 반등' }, { id: 'os', ko: '🔻 과매도 반등' },
   { id: 'sq', ko: '🌀 볼린저 스퀴즈 돌파' }, { id: 'fl', ko: '⛰ 깃발·삼각 수렴 돌파' }, { id: 'vw', ko: '🌅 VWAP 회복' }, { id: 'gc', ko: '🔁 이평 골든크로스' },
-  { id: 'vs', ko: '⚡ 거래량 급증 초기' }, ...SX_SETUPS,
+  { id: 'vs', ko: '⚡ 거래량 급증 초기' }, ...SX_SETUPS, ...S2_SETUPS,
 ]);
-export const NEW_IDS = Object.freeze(SX_IDS); // 📐 v196 새 자리 (성적 믿기 전엔 가점 0)
+export const NEW_IDS = Object.freeze([...SX_IDS, ...S2_IDS]); // 📐 v196 새 자리 (성적 믿기 전엔 가점 0) · 📚 v208 공부 자리도
+export const STUDY_IDS = S2_IDS; const STUDY_SET = new Set(S2_IDS); // 📚 v208 공부 자리: 성적을 믿기 전(기대 수익 없음)엔 살 자리로 안 고름 (보이기·시험만)
 export const SU_IDS = SETUPS.map(s => s.id);
 export const SU_KO = Object.fromEntries([...SETUPS.map(s => [s.id, s.ko]), ['cd', '🕯 캔들 패턴'], ...SETUPS.flatMap(s => [[`${s.id}@1m`, `${s.ko} (1분봉)`], [`${s.id}@15m`, `${s.ko} (15분봉)`]])]); // 🔬 v201 얼리지 않음: 수빈 연구 자리 'rs:<n>' 이름을 더함 · 📐 v203 1분봉·15분봉 자리 (setupstf.js)
 // 🔧 v199 반등형 자리(과매도·볼린저 하단·스토캐스틱·스프링)는 하락 추세 역행이 자리 모양 그 자체 → 잰 값이 없을 때 손으로 정한 하락 감점 안 씀
-export const DOWN_FREE = Object.freeze(['os', 'mr', 'sx', 'sp']);
+export const DOWN_FREE = Object.freeze(['os', 'mr', 'sx', 'sp', ...S2_DOWN_FREE]);
 export const ANTI_KO = Object.freeze({ chase: '추격', wick: '윗꼬리 매물', nearR: '저항 바로 밑', down: '하락 추세 역행', rd: '🧨 진짜 하락', bearR: '🕯 저항 근처 내림 캔들' });
 // 🔧 v195 검사: newswatch 악재 낱말 중 큰 것 다 (상폐·거래 중단·상장/거래지원 철회·연기·취소·보류·유출·도난·거래 유의/경고) · '해제'·'자금 유출'은 뺌 (newswatch 와 같은 규칙)
 const NEWS_BAD = /상장\s*폐지|상폐|(상장|거래\s*지원)\s*(일시\s*)?(종료|철회|연기|무산|취소|보류|중단|중지|정지)|거래\s*(일시\s*)?(중단|중지|정지)|(투자|거래)\s*(유의|경고|주의)|유의\s*종목|경고\s*종목|(입출금|입금|출금)\s*(일시\s*)?(중단|중지|정지)|해킹|보안\s*사고|탈취|유출|도난|러그풀|파산|delist|\bhack(ed|s|ing)?\b|exploit/i;
@@ -116,6 +118,7 @@ export function prep(S) {
   }
   const I = { e9, e20, e21, e50, atr, rsi, mid, up, bw, va, vw, h1: htfDir(S, 60), h4: htfDir(S, 240), piv: pivFlags(S, SU.pivK) };
   I.x = prepX(S, I); // 📐 v196 MACD · 슈퍼트렌드 · 일목 · 스토캐스틱 RSI · 리본 · 볼린저 아래 밴드
+  I.y = prepY(S, I, SU.pivK); // 📚 v208 세션 VWAP·σ · 시작 30분 범위 · 저점 꼭지
   return I;
 }
 
@@ -201,6 +204,7 @@ export function detectAt(S, I, i, htf = null) {
     if (!prior && (c[i] - base) < 2 * A) add('vs', 0.45 + clamp((vx - 3) * 0.05, 0, 0.25) + (h1 > 0 ? 0.15 : 0), Math.min(o[i], l[i] + (h[i] - l[i]) * 0.3) - 0.1 * A, null, `거래대금 ${r2(vx)}배 첫 양봉 · 바닥에서 ${r2((c[i] - base) / A)} ATR`);
   }
   detectX(S, I, i, h1, add, cd); // 📐 v196 자리 8가지 더 (같은 모양 · 같은 시험)
+  detectY(S, I, i, h1, add, cd); // 📚 v208 매매법 공부 9가지 (같은 모양 · 같은 시험)
   return out;
 }
 // 다음 저항 (확인된 고점 꼭지 · 없으면 48봉 고점) · 없으면 null
@@ -321,13 +325,16 @@ export async function backtest(S, rt, { yieldEvery = SU.chunk, pause = () => new
       if (!fin(w.net)) continue;
       put(x.id, w.net);
       if (rb) { rbPut(rb, x.id, S, i, w.net); if (rb.nb) { const z = (rb.nb[x.id] ||= [0, 0, 0, 0, 0, 0, 0, 0]); RB.nbF.forEach((f, k) => { const v = walk(ent, bars, { ...p, stopPct: p.stopPct * f }).net; if (fin(v)) { z[2 * k]++; z[2 * k + 1] = r3(z[2 * k + 1] + v); } }); } }
-      if (anti) { fl ||= antiAt(S, I, i, null, false).filter(a => a.id !== 'rd').map(a => a.id); for (const f of fl) put(`${x.id}|${f}`, w.net); }
-      if (pats && pq == null) { pq = patternsAt(S, i).bull; if (pq.length) for (const n of pq) out['q:' + n] = qAdd(out['q:' + n], w.net); else out._s0 = qAdd(out._s0, w.net); }
+      const lite = u !== 5 && STUDY_SET.has(x.id); // 📚 v208 저장 한도: 공부 자리는 15분·1분봉에선 자리 성적만 (감점 표시·늦게 본 자리는 5분봉만 씀)
+      if (anti && !lite) { fl ||= antiAt(S, I, i, null, false).filter(a => a.id !== 'rd').map(a => a.id); for (const f of fl) put(`${x.id}|${f}`, w.net); }
+      const sh = STUDY_SET.has(x.id); // 🔧 v208 검사: 공부(그림자) 자리 거래는 공용 성적(캔들 가점 q:·_s0 · 🪤 종가 확인 _ci·_cc)에 안 섞음 → 실제 매매 방식을 안 바꿈
+      if (pats && pq == null && !sh) { pq = patternsAt(S, i).bull; if (pq.length) for (const n of pq) out['q:' + n] = qAdd(out['q:' + n], w.net); else out._s0 = qAdd(out._s0, w.net); }
       if (trades && trades.id === x.id) (trades.list ||= []).push({ t: S.t[i + 1], net: r3(w.net), why: w.why });
-      const o = walk(ent, bars, p, false); if (fin(o.net)) { put('_ci', o.net); put('_cc', cc ? w.net : o.net); }
+      if (!sh) { const o = walk(ent, bars, p, false); if (fin(o.net)) { put('_ci', o.net); put('_cc', cc ? w.net : o.net); } }
       nextI[x.id] = i + mb;
     }
     for (const { x, L } of lag) {
+      if (u !== 5 && STUDY_SET.has(x.id)) continue; // 📚 v208 저장 한도
       const k = `${x.id}@${L}`; if ((nextI[k] ?? 0) > i) continue;
       const p = planOf(ent, x, R, atrPct, rt, cap, buyCap);
       if (p.far || ent <= (p.stopUse ?? x.stop)) continue;
@@ -449,13 +456,14 @@ export function liveSetup(bars5, { at = Date.now(), cf = null, rt = 0.18, st = s
     }
   }
   const newU = x => (x.ev == null && (NEW_IDS.includes(x.id) || x.rb) ? 1 : 0); // 🔧 v196 검사: 성적 없는 새 자리는 성적 없는 예전 자리 뒤로
-  const best = hits.slice().sort((a, b) => (b.ev ?? -9) - (a.ev ?? -9) || newU(a) - newU(b) || b.strength - a.strength)[0] || null;
+  const best = hits.filter(x => !(x.ev == null && STUDY_IDS.includes(x.id))).sort((a, b) => (b.ev ?? -9) - (a.ev ?? -9) || newU(a) - newU(b) || b.strength - a.strength)[0] || null; // 📚 v208 공부 자리는 믿을 만한 성적(기대 수익)이 생겨야 고름
   const pen = best ? best.pen : pen0, part = partOf(best, pen), lagB = best?.lag || 0;
   const slim = x => ({ id: x.id, s: x.strength, ev: x.ev });
+  const far = (j.far || []).filter(x => !STUDY_SET.has(x.id) || evStat(st, market, x.id).trusted); // 🔧 v208 검사: 아직 못 믿는 공부 자리의 '손절 멂'은 실제 매수를 막지 않음 (보이기만 안 함)
   const px = S.c[i], tPx = best && fin(best.targetPct) ? px * (1 + best.targetPct / 100) : null, stopLo = r2(Math.max(SCALP.stopMin, 0.5 * (j.atrPct || 0), SU.rtK * (fin(rt) ? rt : SU.rt0)));
   return { at, ...(best ? { id: best.id, ko: best.ko, strength: best.strength, ev: best.ev, trusted: best.trusted, ...(best.rb ? { rb: 1 } : {}), stopPct: best.stopPct, targetPct: best.targetPct, stopPx: best.stopUse ?? best.stop, stopRaw: best.rawPct, ...(best.stopSrc ? { stopSrc: best.stopSrc } : {}), stopLo, ...(tPx ? { targetPx: tPx } : {}), rr: best.rr, why: best.why, st: best.st, ...(best.y?.n ? { y: best.y } : {}), bar: S.t[i - lagB], ...(lagB ? { lag: lagB } : {}) } : { id: null, ev: null }),
     ...(extra > 0.005 ? { extra: r3(extra) } : {}), part, pen, anti: j.anti.map(a => ({ id: a.id, ko: a.ko, why: a.why })), hits: hits.map(slim), candle: j.candle?.ko || null, price: S.c[i],
-    ...(j.rd ? { rd: j.rd } : {}), ...(j.far?.length ? { far: j.far } : {}), ...(j.pats ? { pats: j.pats } : {}) };
+    ...(j.rd ? { rd: j.rd } : {}), ...(far.length ? { far } : {}), ...(j.pats ? { pats: j.pats } : {}) };
 }
 // 📐 차트 자리 점수 칸: 믿을 만한 성적 → EV × 4 (−1.5~+3 · 코인 자체 표본 20 미만이면 최대 +1.5) · 아직 성적 없음 → +0.3 × 세기 − 감점 · 자리 없음 → 감점만
 export function partOf(best, pen = 0) {

@@ -33,6 +33,7 @@ import { suOn, suFloor, suFloorNote, suLine, suWorth, newsClamp, hardVeto, SU, S
 import { bsKnobs } from './buystr.js'; // 💪 v196 매수 강도 (기대 문턱 · 합의)
 import { mjMax, mjStop } from './multibuy.js'; // 🧾 v202 회의 한 번에 여러 코인 결재
 import { NG_PRE, NG_SELL, groundRep, ngCutNote, ngScore, aceGround, zenGround } from './numground.js'; // 📏 v206 수치 근거만 (지시문 한 줄 · 숫자 없는 + 점수 절반 · 승우·도현 확신 50 쪽으로)
+import { suPlaybook } from './sucardx.js'; // 📚 v208 직원 수첩 (증명된 매매법만 · 고정 지시문)
 // 확신도: AI가 0~1로 답해도 0~100으로 (0.66 → 66)
 export const pct100 = x => clamp(x > 0 && x <= 1 ? x * 100 : x, 0, 100);
 const VERDICT_KO = { BUY: '매수', HOLD: '관망', AVOID: '회피' };
@@ -84,6 +85,8 @@ const BRIEF = {
   CONS: 'view 는 한두 문장, key_risk·risk_evidence·premortem 은 각 한 문장.', ACE: 'premortem·risk_evidence 는 각 한 문장.', WATCH: '세 의견과 결정 이유는 각 한 문장.',
 };
 // opt.blind: 🗣 숫자 토론 (강혁·동헌) — 지난 거래 교훈·개인 수칙을 안 붙임 (지금 숫자와 직원 분석만 보고 주장)
+// 📚 v208 수첩 받는 직원: 민재(차트) · 강혁·동헌(토론) · 도현(판정 · 도현 빼기면 다인 자리) · 승우(결재)
+export const PB_WHO = Object.freeze(['TARO', 'BULL', 'BEAR', 'ZEN', 'ACE']);
 export function preamble(name, ctx, opt = {}) {
   const c = ctx.cfg;
   const mine = opt.blind ? '' : (ctx.agentLessons?.(name) || []).map(lessonLine).join('\n');
@@ -113,6 +116,7 @@ export function preamble(name, ctx, opt = {}) {
     name === 'WATCH' ? NG_SELL : NG_PRE, // 📏 v206 '숫자 지어내지 마세요' 줄과 합친 고정 지시문 (1시간 캐시 그대로 · 매도 회의는 자료 없으면 계획된 매도 규칙대로)
     `한국어 존댓말로, 사무실 동료에게 말하듯 짧고 쉽게 씁니다. 대표님 화면에 뜨는 summary(말풍선)는 결론만 한 문장, 40자 안팎으로 쓰세요. 근거 ID·숫자 나열은 summary 말고 다른 칸(evidence·view 등)에 넣습니다.`,
     BRIEF_ALL + (BRIEF[name] ? ' ' + BRIEF[name] : ''),
+    ...(PB_WHO.includes(name) && suOn(c) ? [suPlaybook()].filter(Boolean) : []), // 📚 v208 증명된 매매법 수첩 (6시간마다만 바뀜 · 고정 지시문 → 캐시 그대로 · 없으면 예전 그대로)
   ].join('\n');
 }
 // 🔁 비슷한 장면 오답노트 (⚡스캘핑 · AI 직원만 · 코드 계산 AI 0원): 후보마다 "지금과 비슷한 지난 장면에서 당신 판단 결과" 한 줄
