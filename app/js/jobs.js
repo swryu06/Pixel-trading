@@ -19,6 +19,8 @@ import { scoreNeed } from './agents.js';
 import { REG_KO } from './scorebar.js'; // 📏 실제 기준 = 기본 + 🛑 브레이크
 import { newNumsDev } from './newnums.js'; // 📊 새 숫자 (기록만)
 import { linkOf } from './links.js'; // 🔌 v170: 자료를 못 받는 장치는 '데이터 못 받음'으로
+import { studyLine } from './sucardx.js'; // 📚 v208 매매법 공부
+import { suOn } from './setups.js';
 
 // 장치: kit 줄이 있으면 그 상태 그대로, 없으면 여기서 계산 → [상태, 숫자]
 const DEV = {
@@ -32,6 +34,7 @@ const DEV = {
   fast: { label: '⚡ 빠른 돌파', kit: 'fast' },
   surge: { label: '🎯 놓친 급등', kit: 'surge' },
   taroPromote: { label: '📈 민재 코드 승격', kit: 'taroPromote' },
+  study: { label: '📚 매매법 공부', f: c => [suOn(c) ? '✓ 켬' : '⚙ 끔', studyLine()] }, // 📚 v208 1년 시험으로 자리 성적 · 증명된 것만 직원 수첩·살 때
   taroLearn: { label: '🔧 민재 코드 학습', kit: 'taroLearn' },
   numdebate: { label: '🗣 숫자 토론', kit: 'numdebate' }, // 강혁·동헌 숫자 근거 · 코드 검산 ✅ 비율
   numcheck: { label: '🧮 숫자 재검사', kit: 'numcheck' }, // 점수판 기록으로 어느 숫자·직원 점수가 결과를 갈랐나 (읽기만)
@@ -103,7 +106,7 @@ const tuneDev = who => ({ label: '🔧 코드 자동 조정', f: c => {
 export const JOBS = {
   SIM: { job: '회의 전 신호 거르기 · 시뮬 · 급등 진단 · 숫자 재검사 · 🎲 손절 위험 낮은 후보 · 새 장면 찾기 · 추천 후보', devices: ['upgate', 'wide', 'fast', 'surge', 'meetgate', 'numcheck', 'simlow', 'scene2', 'simpick', 'widescan', 'big'] },
   NOVA: { job: '뉴스·공지 찾기 · 뉴스 신호 채점', devices: ['news'] },
-  TARO: { job: '차트 분석 · 코드 점수 (AI보다 잘 고르면 승격) · 매물대·MFI·OBV 기록', devices: ['taroPromote', 'taroLearn', 'tune:TARO_CODE', 'vpflow'] },
+  TARO: { job: '차트 분석 · 코드 점수 (AI보다 잘 고르면 승격) · 매물대·MFI·OBV 기록', devices: ['taroPromote', 'taroLearn', 'tune:TARO_CODE', 'vpflow', 'study'] },
   DIANA: { job: '호가·거래대금·김프 (코드 계산) · 🔁 같은 몰림 한 번만 · 🌏 김프 신호', devices: ['tune:DIANA', 'burst', 'kimp'] },
   VIBE: { job: '시장 분위기 → 매수 기준 점수 · 📏 기준 점수 검사 · 🛑 통과 구간 브레이크 · 🌫 회색 구간 · 시총·유통량 기록 · 테마 동반 상승', devices: ['need', 'barcheck', 'passbrake', 'grayzone', 'mcap', 'theme'] },
   LEVI: { job: '펀딩비·미결제약정 (코드 계산) · 5분 선물 숫자 기록', devices: ['tune:LEVI', 'fut5'] },

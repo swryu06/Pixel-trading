@@ -14,6 +14,7 @@ import { beTuneFor, bePlusPos } from './entry.js';
 import * as J from './journal.js';
 import { noteFill } from './slippage.js'; // 🔬 v200 체결 기록 · 📖 bookSkip
 import { RE, CODE_VIA } from './reentry.js'; // 🔁🆕 v203 코드 매수 길 하루 횟수 · 동시 보유 상한 (부를 때만 읽음)
+import { s2Gate, isS2 } from './s2live.js'; // 🟢 v208 새 매매법: 자리별 3일 쉼 · 첫 20번 ×0.5
 import { NM } from './nearmiss.js'; // ⏳ v206 한 봉 더 보기: 하루 횟수 따로 (🔁·🆕 몫을 안 뺏음)
 
 const fin = Number.isFinite;
@@ -84,6 +85,8 @@ export const methods = {
     if (this.codeIn || this.csIn || this.fastIn || this.clIn || this.buyN > 0) return { no: '그새 다른 길이 사기 시작함' };
     const off = J.entryOff(this.cfg, o.via, now, () => ({ market: o.m, price: o.px, stopPct: o.stopPct, targetPct: o.targetPct, mode: this.cfg.mode }));
     if (off) { this.log?.(`🧭 ${tg} ${name}: ${J.ENTRY_LABEL[o.via] || o.via} 성적이 나빠 쉬는 중 (${off.why})`); return { no: `성적 쉼 (${off.why})` }; }
+    let s2 = null; try { s2 = isS2(o.su) ? s2Gate(o.su, J.trades(), this.cfg.mode, now) : null; } catch { s2 = { half: true, m: 0.5 }; }
+    if (s2?.rest) { this.log?.(`😴 ${tg} ${name}: 새 매매법 ${o.su} 쉬는 중 (${s2.rest.why})`); return { no: `새 매매법 쉼 (${s2.rest.why})` }; }
     this.codeIn = o.m;
     const lock = fn => (typeof this.buyLock === 'function' ? this.buyLock(fn) : fn()); // ⚡ 매수 잠금: 도는 동안 빠른 돌파는 안 삼
     let counted = false, undo = null;
@@ -92,7 +95,7 @@ export const methods = {
       const base = this.st.day.startEquity || this.equity();
       const lossLeft = base * this.cfg.dailyLossPct / 100 + this.st.day.realized + (this.dayUnreal ? this.dayUnreal() : this.unrealized()); // 🔧 v199 오늘 손실용 평가 손익
       const px = o.px, scalp = o.scalp ?? strict;
-      const sz = codeSize(sizePlan({ price: px, plan: { stop_price: px * (1 - o.stopPct / 100), target_price: px * (1 + o.targetPct / 100), size_pct: 100 }, atrPct: 0.4, cfg: this.cfg, equity: Math.min(this.equity(), this.cfg.capitalKRW * 2), cash, guardMult: 1, dayLossLeftKRW: lossLeft, scalp }), o.sizeK ?? o.size ?? 0.5);
+      const sz = codeSize(sizePlan({ price: px, plan: { stop_price: px * (1 - o.stopPct / 100), target_price: px * (1 + o.targetPct / 100), size_pct: 100 }, atrPct: 0.4, cfg: this.cfg, equity: Math.min(this.equity(), this.cfg.capitalKRW * 2), cash, guardMult: 1, dayLossLeftKRW: lossLeft, scalp }), (o.sizeK ?? o.size ?? 0.5) * (s2?.half ? s2.m : 1)); // 🟢 v208 새 매매법 첫 20번 ×0.5
       if (sz.reject) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (${sz.reject})`); return { no: sz.reject }; }
       if (sz.stopPct > cap + 1e-9) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (🛑 손절 −${sz.stopPct}% > 한도 ${cap}%)`); return { no: '손실 한도' }; }
       if (o.maxKRW > 0 && sz.krw > o.maxKRW) sz.krw = Math.floor(o.maxKRW);

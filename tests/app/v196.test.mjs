@@ -60,13 +60,13 @@ test('🕯 A1 캔들 무게 (🔧 v196 검사: 엄하게): 자리 거래 중 패
   assert.deepEqual(CPm.qAdd(CPm.qAdd(null, 1), -2), [2, -1, 5]); assert.deepEqual(CPm.qSum([1, 2, 3], [1, 1, 1]), [2, 3, 4]);
   // 시험이 캔들 성적을 쌓음: 자리 거래가 난 봉의 오름 캔들 (봉마다 첫 거래만) · 기대 수익·점수 칸은 패턴 빼고(s0)
   const src = read('app/js/setups.js');
-  assert.match(src, /if \(pats && pq == null\) \{ pq = patternsAt\(S, i\)\.bull; if \(pq\.length\) for \(const n of pq\) out\['q:' \+ n\] = qAdd\(out\['q:' \+ n\], w\.net\); else out\._s0 = qAdd\(out\._s0, w\.net\); \}/);
+  assert.match(src, /if \(pats && pq == null(?: && !sh)?\) \{ pq = patternsAt\(S, i\)\.bull; if \(pq\.length\) for \(const n of pq\) out\['q:' \+ n\] = qAdd\(out\['q:' \+ n\], w\.net\); else out\._s0 = qAdd\(out\._s0, w\.net\); \}/);
   assert.match(src, /base = e\.trusted \? e\.m : null/); // 🔧 v199: 기대 수익은 세기를 안 곱함 (캔들 가점도 안 섞임)
   assert.doesNotMatch(src, /'p:'/, '예전 지지 근처 기준선 성적(p:)은 안 씀');
 });
 
 test('📐 B 새 자리 8가지: 같은 길(detectAt) · 무효선 < 값 · 세기 0~1 · 🔭 미래 엿보기 없음 (자른 봉 = 전체 봉)', () => {
-  assert.deepEqual(U.SU_IDS.slice(9), ['md', 'ic', 'fb', 'st', 'mr', 'rb', 'sx', 'sp']);
+  assert.deepEqual(U.SU_IDS.slice(9, 17), ['md', 'ic', 'fb', 'st', 'mr', 'rb', 'sx', 'sp']); // 📚 v208 뒤에 공부 자리 9가지 더
   assert.deepEqual(X.SX.st, { n: 10, k: 3, swing: 2 }); assert.deepEqual(X.SX.ich, { conv: 9, base: 26, spanB: 52, shift: 26 });
   for (const id of X.SX_IDS) {
     const hs = hitsOf(id); assert.ok(hs.length >= 5, `${id}: ${hs.length}번`);
@@ -301,7 +301,7 @@ test('📐 F 기록 카드: 자리마다 접힌 작은 카드 · 펼칠 때만 �
   const st = { coins: Object.fromEntries(['a', 'b', 'c', 'd', 'e'].map(m => [m, { u5: { pb: [30, 20, 9, 15, 6, -0.9], _b: [30, 15, 0, 5, 5, -1] } }])) };
   const sub = SX.subStat('pb', st); assert.equal(sub.n, 150); assert.equal(sub.ml, -0.9); assert.equal(sub.w, 67); assert.equal(sub.trusted, true); assert.equal(sub.pass, true, '기대 +0.3 ≥ 0.15');
   assert.equal(SX.subStat('md', st).pass, false);
-  const html = SX.suSubs(st); assert.equal((html.match(/<details class="su-sub"/g) || []).length, 17); assert.match(html, /합격/); assert.match(html, /아직 합격선 아래/);
+  const html = SX.suSubs(st); assert.equal((html.match(/<details class="su-sub"/g) || []).length, U.SETUPS.length); assert.match(html, /합격/); assert.match(html, /아직 합격선 아래/); // 📚 v208 17 → 26
   assert.ok(!/<canvas/.test(html), '접힌 상태에선 차트 없음');
   const body = SX.suSubBody('pb', { st, ms: 200, trades: [{ su: 'pb', fd: { p: 'close', wk: 2 } }] });
   for (const w of ['살 때', '팔 때', '손절', '최대 손실 %', '이긴 거래 %', '거래 n번', '-0.9%', '67%', '150번', '계산 0.2초', '<canvas', '꼬리 무시 2번']) assert.ok(body.includes(w), w);
@@ -332,7 +332,7 @@ test('🧪 A2·A3: 기준 값 만드는 도구·파일 · Freqtrade 식 생각�
 });
 
 test('📦 G v196: SW pt-v198 + 새 파일 · ⚙ fakeDropStop·maxLossPct·confGate (🛡 묶음 · 화면 칸) · README', () => {
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v209.1';$/m);
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v210';$/m);
   for (const f of ['js/setupsx.js', 'js/candlepat.js', 'js/confgate.js', 'js/v196.js', 'js/sucardx.js', 'vendor/candles.mjs', 'vendor/technicalindicators-LICENSE']) assert.ok(sw.includes(`'${f}'`), f);
   for (const f of fs.readdirSync(new URL('../../app/vendor/', import.meta.url))) assert.ok(sw.includes(`'vendor/${f}'`), f);
   assert.equal(S.DEFAULT_SETTINGS.fakeDropStop, 'on'); assert.equal(S.DEFAULT_SETTINGS.confGate, 'on');
