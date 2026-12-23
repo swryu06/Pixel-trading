@@ -453,6 +453,17 @@ export const methods = {
       };
     } catch { return none; }
   },
+  // 🎯 v212 전담 데스크 매수 감사 (코드 · AI 0원): 회의와 같은 검사(meetBuild → inspRow · 같은 판정 객체)를 데스크 코인 후보 하나에
+  //  회의 묶음(this.inspM)은 안 건드림 · 정식 🧮 규칙만 (임시 규칙 없음) · 못 보면 null → { v: 'B'|'N'|'W', P, C, pv, f }
+  inspDesk(pick, now = Date.now()) {
+    try {
+      if (this.cfg?.inspectPanel === 'off' || !pick?.market) return null;
+      const m = meetBuild(this, { at: now, picks: [pick], market: {} }, now, null, false, {});
+      const x = m?.of({ market: pick.market, name: pick.name });
+      const ip = x?.ip; if (!ip || ip.tmp || !['B', 'N', 'W'].includes(ip.v)) return null;
+      return { v: ip.v, P: ip.P ?? 0, C: ip.C ?? 0, pv: ip.pv ?? null, f: Array.isArray(ip.f) ? ip.f.slice(0, 3) : [] };
+    } catch { return null; }
+  },
   // 실전 거부권 (propose 가 회의실 매수 결정 뒤 부름): null = 예전 그대로 · 'N' = 안 삼 · 'W' = 🪝 눌림 대기 (canWait 아니면 'N')
   inspVeto(res, canWait = false) {
     try {

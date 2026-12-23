@@ -4,6 +4,7 @@
 //  줄을 누르면 분석 직원 6명 표 · AI 직원이 안 본 후보는 맨 아래 'AI 안 봄 n개' (이름만 · 접힘)
 //  사무실 1등 표지판·한 줄(office.consensus)은 그대로 (이 카드는 따로)
 import { nameOf } from './names.js';
+import { c67Chip } from './consensus.js'; // 🤝 v212 7명 · 6명 비교 칩
 
 export const CN_KEY_ALL = 'cnAll';
 export const CN_ORDER = ['SIM', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'TAPE']; // consensus.js votesOf 순서 (시완 · 기찬 · 민재 · 재윤 · 영민 · 헌재)
@@ -69,7 +70,8 @@ const num = v => (!fin(v) ? '—' : `${+v > 0 ? '+' : +v < 0 ? '−' : '±'}${Ma
 export function cnCardHtml(data, { now = Date.now(), open = new Set(), noneOpen = false, clean = false } = {}) {
   const d = clean ? data : cnClean(data);
   const t = d?.at ? `<span class="lbl">${esc(ago(d.at, now))}</span>` : '';
-  const head = `<div class="cn-h"><b>🤝 합의 (후보 ${d ? d.rows.length : 0}개)</b>${t}</div>`;
+  let chip = ''; try { chip = c67Chip(); } catch { chip = ''; }
+  const head = `<div class="cn-h"><b>🤝 합의 (후보 ${d ? d.rows.length : 0}개)</b>${t}${chip ? ` <span class="cn-67 lbl">${esc(chip)}</span>` : ''}</div>`;
   if (!d || (!d.rows.length && !d.none.length)) return `${head}<div class="cn-empty lbl">아직 합의 기록이 없어요 · 다음 회의 뒤에 나와요</div>`;
   const rows = d.rows.map(r => {
     const on = open.has(r.m), dots = CN_ORDER.map((_, i) => { const x = dirOf(r, i); return `<i class="${x > 0 ? 'y' : x < 0 ? 'n' : 'z'}"></i>`; }).join('');

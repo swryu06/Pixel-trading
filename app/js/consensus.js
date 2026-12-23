@@ -13,7 +13,7 @@
 //     증명(📏 브레이크처럼 자기 기준): 기준 넘은 후보 중 갈림 높은 묶음 − 나머지 묶음 날짜 차이 평균 < 0 · t ≤ −barCrit · 8일↑ · 높은 묶음 20개↑ · 2번 연속
 //     + 갈림 높은 묶음 평균 < 0 · 실제로 줄이는 것도 증명한 무리(기준 넘은 보통 회의 매수)만
 //     켜진 뒤 증명이 풀리면 끄고 그 뒤 날짜로만 다시 (tourney.js 하루 요약 sp 칸을 씀)
-import { load } from './store.js';
+import { load, save } from './store.js';
 import { dayT, barCrit, BAR } from './scorebar.js';
 
 const fin = Number.isFinite;
@@ -49,12 +49,12 @@ const dir = x => (x > 0 ? 1 : x < 0 ? -1 : 0);
 const bk = x => (x > 0 ? 2 : x < 0 ? 0 : 1); // 칸: 0 −, 1 의견 없음, 2 +
 
 // 배우기 (순수): rows [{ t, y, v }] (y = xr · 그날 전 줄만 넘길 것) · hits { 직원: [맞음, 채점] } → 모델 | null
-export function csTrain(rows, hits = null) {
-  const R = (rows || []).filter(r => r && fin(r.y) && Array.isArray(r.v)), n = R.length;
+export function csTrain(rows, hits = null, ns = NS) { // 🤝 v212 ns: 직원 수 (6 = 하준 뺀 비교 모델 · 표 앞 6칸)
+  const R = (rows || []).filter(r => r && fin(r.y) && Array.isArray(r.v) && r.v.length >= ns), n = R.length;
   if (n < CS.minTrain) return null;
   let s0 = 0; for (const r of R) s0 += clamp(r.y, CS.lo, CS.hi);
   const m0 = s0 / n, e = [], w = [], nb = [];
-  for (let a = 0; a < NS; a++) {
+  for (let a = 0; a < ns; a++) {
     const c = [0, 0, 0], s = [0, 0, 0];
     for (const r of R) { const b = bk(r.v[a]); c[b]++; s[b] += clamp(r.y, CS.lo, CS.hi); }
     const ea = c.map((cn, b) => (s[b] + CS.k * m0) / (cn + CS.k));
@@ -64,7 +64,7 @@ export function csTrain(rows, hits = null) {
     if (Array.isArray(h) && h[1] > 0) wa *= clamp(0.5 + (h[0] + CS.hitK * 0.5) / (h[1] + CS.hitK), 0.75, 1.25); // 성적표 적중률 (적으면 0.5 쪽으로)
     e.push(ea.map(x => rnd(x, 4))); w.push(wa); nb.push(c);
   }
-  const wm = w.reduce((x, y) => x + y, 0) / NS;
+  const wm = w.reduce((x, y) => x + y, 0) / ns;
   return { v: 1, n, m0: rnd(m0, 4), e, w: w.map(x => rnd(x / wm, 3)), nb };
 }
 // 직원 줄 적중률 (순수): 그 시각 전에 채점이 끝났을 줄만 (horizonH 뒤에 채점 → 엿보기 없음)
@@ -82,14 +82,15 @@ export function hitsOf(list, cutoff = Infinity) {
 //  합의 기대 = 전체 평균 + Σ 무게 × (그 직원 칸 평균 − 전체 평균)  (직원마다 따로 본 몫을 더함 · 칸 평균은 줄이 적으면 0 쪽으로 당겨 둠)
 //  배울 줄이 모자라면: Σ 0.1%/점 (시완은 장면 차이 그대로) − 왕복 비용
 export function csVote(m, v, cost = 0.18) {
-  if (!Array.isArray(v) || v.length !== NS) return null;
+  if (!Array.isArray(v) || !(v.length === NS || v.length === NS6)) return null; // 🤝 v212 6명(하준 뺌) 비교 모델도
+  const ns = v.length;
   const dirs = v.map(dir), k = dirs.filter(x => x > 0).length;
   let w, g, ev;
-  if (m && Array.isArray(m.e) && m.e.length === NS && Array.isArray(m.w) && fin(m.m0)) {
+  if (m && Array.isArray(m.e) && m.e.length === ns && Array.isArray(m.w) && fin(m.m0)) {
     w = m.w.map(x => (fin(x) && x > 0 ? x : 1)); g = v.map((x, a) => w[a] * (m.e[a][bk(x)] - m.m0)); ev = m.m0 + g.reduce((s, x) => s + x, 0);
-  } else { w = new Array(NS).fill(1); g = v.map((x, a) => (a === 0 ? clamp(x, -1, 1) : CS.rawStep * clamp(x, -2, 2))); ev = g.reduce((s, x) => s + x, 0) - cost; }
+  } else { w = new Array(ns).fill(1); g = v.map((x, a) => (a === 0 ? clamp(x, -1, 1) : CS.rawStep * clamp(x, -2, 2))); ev = g.reduce((s, x) => s + x, 0) - cost; }
   const W = w.reduce((s, x) => s + x, 0), dm = dirs.reduce((s, x, a) => s + w[a] * x, 0) / W, d = Math.sqrt(dirs.reduce((s, x, a) => s + w[a] * (x - dm) ** 2, 0) / W);
-  return { k, n: NS, ev: rnd(clamp(ev, CS.lo, CS.hi), 3), d: rnd(d, 2), g: g.map(x => rnd(x, 2)), dirs, raw: !m };
+  return { k, n: ns, ev: rnd(clamp(ev, CS.lo, CS.hi), 3), d: rnd(d, 2), g: g.map(x => rnd(x, 2)), dirs, raw: !m };
 }
 export const splitKo = d => (!fin(d) ? '—' : d < CS.lowD ? '낮음' : d < CS.highD ? '보통' : '높음');
 const pc = v => (v == null || !fin(+v) ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(rnd(v, 2))}%`);
@@ -100,10 +101,64 @@ export const csCard = c => (c && fin(c.ev) ? `🤝 합의: ${c.k}/${c.n} 산다 
 
 // ── 저장 · 회의 연결 ──────────────────────────────────────────────────────
 export const cnModel = () => { try { const m = load(CN_KEY, null); return m && Array.isArray(m.e) && m.e.length === NS ? m : null; } catch { return null; } };
+export const cnModel6 = () => { try { const m = load(CN_KEY, null)?.m6; return m && Array.isArray(m.e) && m.e.length === NS6 ? m : null; } catch { return null; } };
+
+// ── 🤝 v212 7명 · 6명 비교 (하준 넣은 합의가 확실히 나쁘면 6명으로 되돌림 · 저장 'cn67') ──
+//  점수판 줄마다 그날 전 30일로 배운 7명 모델·6명 모델(하준 뺌 · 같은 줄·같은 방법)이 낸 합의 기대 % → 실제 결과(xr)와의 오차²
+//  짝 차이 s = (6명 오차)² − (7명 오차)² (+ 면 7명이 나음) · 40줄↑ · 한국 날짜 3일↑ · 평균 < 0 · t ≤ −2 → 6명으로 (저장 · 다시 켜도 유지)
+//  6명인 동안도 계속 비교 → 바꾼 뒤 줄로 40줄↑ · 3일↑ · 평균 ≥ 0 이면 다시 7명 · 바꿀 때마다 그 뒤 줄로만 다시 셈
+export const NS6 = NS - 1;
+export const C67 = Object.freeze({ key: 'cn67', minN: 40, minDays: 3, t: -2, days: 14 });
+export function c67State() { try { const s = load(C67.key, null); return s && typeof s === 'object' && !Array.isArray(s) ? s : { use: NS }; } catch { return { use: NS }; } }
+export const c67Use = (s = c67State()) => (s?.use === NS6 ? NS6 : NS);
+// 짝 줄 (순수): rows [{ t, d, y, v }] (tnRows) · days: 볼 날짜들 → [{ t, d, s, e7, e6, y }]
+export function c67Pairs(rows, days, { list = null, cost = 0.18 } = {}) {
+  const out = [], R = (rows || []).filter(r => r && Array.isArray(r.v) && r.v.length === NS);
+  for (const d of days || []) {
+    const day = R.filter(r => r.d === d && fin(r.y)); if (!day.length) continue;
+    const d0 = Date.parse(`${d}T00:00:00+09:00`), cut = d0 - CS.gapH * 3600e3, from = d0 - CS.trainDays * 86400e3;
+    const prior = R.filter(r => r.t < cut && r.t >= from && fin(r.y)), hits = list ? hitsOf(list, cut) : null;
+    const m7 = csTrain(prior, hits), m6 = csTrain(prior, hits, NS6); if (!m7 || !m6) continue;
+    for (const r of day) {
+      const a = csVote(m7, r.v, cost), b = csVote(m6, r.v.slice(0, NS6), cost); if (!a || !b) continue;
+      const y = clamp(r.y, CS.lo, CS.hi);
+      out.push({ t: r.t, d, s: rnd((b.ev - y) ** 2 - (a.ev - y) ** 2, 5), e7: a.ev, e6: b.ev, y: rnd(y, 3) });
+    }
+  }
+  return out;
+}
+// 짝 통계 (순수): 날짜 수 · 평균 · t
+export function c67Stat(pairs) {
+  const xs = (pairs || []).filter(p => fin(p?.s)).map(p => p.s), n = xs.length, D = new Set((pairs || []).filter(p => fin(p?.s)).map(p => p.d)).size;
+  if (!n) return { n: 0, days: 0, m: null, t: null };
+  const m = xs.reduce((a, b) => a + b, 0) / n, sd = n > 1 ? Math.sqrt(xs.reduce((a, x) => a + (x - m) ** 2, 0) / (n - 1)) : 0;
+  return { n, days: D, m: rnd(m, 5), t: n > 1 && sd > 0 ? rnd(m / (sd / Math.sqrt(n)), 2) : null };
+}
+// 하루 한 번 (순수): s { use, cut(이 날 뒤 줄만), at, look } → { s, change }
+export function c67Step(s0, pairs, now = Date.now()) {
+  const s = { use: NS, ...(s0 && typeof s0 === 'object' ? s0 : {}) }; if (s.use !== NS6) s.use = NS;
+  const P = c67Stat((pairs || []).filter(p => !s.cut || p.d > s.cut)), last = (pairs || []).reduce((a, p) => (p.d > a ? p.d : a), '');
+  s.look = { n: P.n, days: P.days, m: P.m, t: P.t, day: new Date(now + 9 * 3600e3).toISOString().slice(0, 10) };
+  let change = null;
+  if (s.use === NS && P.n >= C67.minN && P.days >= C67.minDays && P.m != null && P.m < 0 && P.t != null && P.t <= C67.t) change = { kind: 'six', ...P };
+  else if (s.use === NS6 && P.n >= C67.minN && P.days >= C67.minDays && P.m != null && P.m >= 0) change = { kind: 'seven', ...P };
+  if (change) Object.assign(s, { use: change.kind === 'six' ? NS6 : NS, at: now, cut: last || s.cut || null, look: { n: 0, days: 0, m: null, t: null, day: s.look.day } });
+  return { s, change };
+}
+export const c67Save = s => { try { save(C67.key, s); } catch { /* 기록만 */ } return s; };
+// 합의 카드 칩 (대표님: '7명 · 6명 비교 n/40')
+export function c67Chip(s = c67State()) {
+  const n = Math.min(C67.minN, s?.look?.n || 0);
+  return c67Use(s) === NS6 ? `6명으로 되돌림 (7명이 더 나빴음) · 다시 비교 ${n}/${C67.minN}` : `${NS}명 · ${NS6}명 비교 ${n}/${C67.minN}`;
+}
+export const c67Text = c => (c.kind === 'six'
+  ? `🤝 합의를 ${NS6}명으로 되돌림: 하준 넣은 ${NS}명 합의가 ${c.days}일 ${c.n}줄에서 더 틀림 (짝 차이 평균 ${c.m} · t ${c.t} ≤ ${C67.t})`
+  : `🤝 합의 다시 ${NS}명: 되돌린 뒤 ${c.days}일 ${c.n}줄에서 ${NS}명이 덜 틀리거나 같음 (짝 차이 평균 ${c.m})`);
 // 회의 점수판 → Map(코인 → 합의) · AI 직원이 안 본 후보(ai0) · 미리 본 줄(pre)은 뺌
-export function csBoard(board, { m = cnModel(), cfg = {} } = {}) {
-  const out = new Map(), cost = costOf(cfg);
-  for (const b of board || []) { if (!b || b.ai0 || b.pre) continue; const c = csVote(m, votesOf(b), cost); if (c) out.set(b.market, c); }
+export function csBoard(board, { m = null, cfg = {}, use = c67Use() } = {}) {
+  const out = new Map(), cost = costOf(cfg), six = use === NS6; // 🤝 v212 7명이 확실히 나빴으면 6명(하준 뺌)으로 되돌림
+  const M = m || (six ? cnModel6() : cnModel());
+  for (const b of board || []) { if (!b || b.ai0 || b.pre) continue; const v = votesOf(b), c = csVote(M, six ? v.slice(0, NS6) : v, cost); if (c) out.set(b.market, c); }
   return out;
 }
 

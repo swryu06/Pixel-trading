@@ -1,6 +1,8 @@
 // 🎯 v212 전담 데스크 화면 (유진 직원 카드 · 📋 전담 일지) · 그리기만 (요청 0 · AI 0원)
 import { DK, dsLoad, dkLoad, coinProof, coinRest, deskModeOf, deskMaxOf } from './desk.js';
 import { SU_KO } from './setups.js';
+import { DT_BY, DT_SHADOW } from './desktech.js';
+import { DX, techPool, techEv, bestTech, flowProof, dnChip } from './desktechx.js'; // 🎯 v212 유진 기술 · 🔍 다인 감사 그림자
 
 const kstDay = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
 const nm = m => String(m || '').replace(/^KRW-/, '');
@@ -22,13 +24,16 @@ export function deskCardHtml({ cfg = {}, ds = dsLoad(), v = dkLoad(), trades = [
   const today = tr.filter(t => kstDay(Date.parse(t.at)) === day), d = ds.days?.[day] || {};
   const head = `<p class="note">${md === 'off' ? '⚙ 꺼짐 (전담 데스크 쉼)' : md === 'shadow' ? '⚙ 그림자만 (실제로 안 삼)' : `✓ 켬 · 동시 보유 ${deskMaxOf(cfg)}개까지 · 실전 첫 ${DK.halfN}번은 크기 ×${DK.half}`} · 코드 · AI 0원</p>`
     + `<p class="note">오늘: 신호 ${d.sig || 0} · 그림자 ${d.sh || 0} · 실전 ${today.length}번${today.length ? ` · 승 ${today.filter(t => t.pnl > 0).length} · ${pc(today.reduce((a, t) => a + (t.pct || 0), 0))} · ${Math.round(today.reduce((a, t) => a + (t.pnl || 0), 0)).toLocaleString()}원` : ''}</p>`;
-  if (!ds.coins.length) return head + '<p class="none">아직 고른 코인이 없어요. 근무를 시작하면 거래대금 상위 30개 중 10개를 고릅니다.</p>';
+  const pool = techPool(ds.tech || {}), trows = v.trows || [];
+  const fl = DT_SHADOW.map(id => { const p = flowProof(trows, id); return `${DT_BY[id]?.emoji || ''} ${p.live ? '🟢' : `${Math.min(p.n, DX.ftMin)}/${DX.ftMin}`}`; }).join(' · ');
+  const head2 = `<p class="note">${esc(dnChip(ds.dn || {}))}</p><p class="note">🌒 체결·호가 기술 (증명 전엔 그림자만): ${esc(fl)}</p>`;
+  if (!ds.coins.length) return head + head2 + '<p class="none">아직 고른 코인이 없어요. 근무를 시작하면 거래대금 상위 30개 중 10개를 고릅니다.</p>';
   const rows = ds.coins.map(m => {
-    const s = coinStateOf(m, { cfg, v, trades, now }), pf = ds.prof?.[m] || {}, b = (pf.best || [])[0], t = today.filter(x => x.market === m);
+    const s = coinStateOf(m, { cfg, v, trades, now }), pf = ds.prof?.[m] || {}, b = (pf.best || [])[0], t = today.filter(x => x.market === m), bt = bestTech(techEv(ds.tech || {}, m, pool), 2);
     const sh = v.rows.filter(r => r.m === m && Number.isFinite(r.net)), shM = sh.length ? sh.reduce((a, r) => a + r.net, 0) / sh.length : null;
-    return `<tr><td>${pins.has(m) ? '📌 ' : ''}${esc(names[m] || nm(m))}</td><td>${esc(s.t)}</td><td>${t.length ? `${t.length}번 ${pc(t.reduce((a, x) => a + (x.pct || 0), 0))}` : '—'}</td><td>${sh.length ? `${sh.length}줄 ${pc(shM)}` : '—'}</td><td>${b ? esc(`${SU_KO[b.id] || b.id} ${pc(b.ev)}`) : '—'}</td><td>${Number.isFinite(pf.atrPct) ? `ATR ${pf.atrPct}% · 손절×${pf.sK} 목표×${pf.tK}${pf.rb === 'ok' ? ' 🧪✓' : ''}` : '성격 계산 전'}</td><td><button type="button" data-dkpin="${esc(m)}" data-on="${pins.has(m) ? 0 : 1}">${pins.has(m) ? '📌 풀기' : '📌 고정'}</button></td></tr>`;
+    return `<tr><td>${pins.has(m) ? '📌 ' : ''}${esc(names[m] || nm(m))}</td><td>${esc(s.t)}</td><td>${t.length ? `${t.length}번 ${pc(t.reduce((a, x) => a + (x.pct || 0), 0))}` : '—'}</td><td>${sh.length ? `${sh.length}줄 ${pc(shM)}` : '—'}</td><td>${b ? esc(`${SU_KO[b.id] || b.id} ${pc(b.ev)}`) : '—'}</td><td>${bt.length ? esc(bt.map(x => `${x.emoji} ${x.ko} ${pc(x.s)}`).join(' · ')) : ds.tech?.[m] ? '기대 + 없음' : '시험 전'}</td><td>${Number.isFinite(pf.atrPct) ? `ATR ${pf.atrPct}% · 손절×${pf.sK} 목표×${pf.tK}${pf.rb === 'ok' ? ' 🧪✓' : ''}` : '성격 계산 전'}</td><td><button type="button" data-dkpin="${esc(m)}" data-on="${pins.has(m) ? 0 : 1}">${pins.has(m) ? '📌 풀기' : '📌 고정'}</button></td></tr>`;
   }).join('');
-  return head + `<table class="sb"><tr><th>코인</th><th>상태</th><th>오늘</th><th>그림자</th><th>잘 맞는 자리</th><th>성격</th><th></th></tr>${rows}</table>`
+  return head + head2 + `<table class="sb"><tr><th>코인</th><th>상태</th><th>오늘</th><th>그림자</th><th>잘 맞는 자리</th><th>잘 맞는 기술</th><th>성격</th><th></th></tr>${rows}</table>`
     + `<p class="note">고르기: 거래대금 상위 ${DK.pool} · 호가 차이 ≤ ${DK.spMax}% · 우리 성적을 풀 평균 쪽으로 줄여 순위 (k=${DK.k}) · 지키던 코인은 도전 코인이 표준오차 1배 넘게 나을 때만 바뀜 · 한국 09시·6시간마다${ds.selAt ? ` · 마지막 ${new Date(ds.selAt + 9 * 3600e3).toISOString().slice(5, 16).replace('T', ' ')}` : ''}</p>`;
 }
 // 📋 전담 일지 (기록 탭 · 최근 7일)

@@ -15,7 +15,7 @@ import { preds } from './journal.js';
 import { tCrit, clusterRows } from './numbers.js';
 import { dayT, kstDay, dayAdd, barCrit } from './scorebar.js';
 import { teamRow, featOf, trainBefore, evPredict, gateIn, EV, evMode, evState } from './evgate.js'; // 🎯 v179 모델·예측 (따로 만들지 않음)
-import { CS_STAFF, votesOf, csTrain, csVote, csBoard, hitsOf, costOf, CS, CN_KEY, SPLIT, splitMode, splitStep, splitText } from './consensus.js';
+import { CS_STAFF, NS6, c67Pairs, c67Step, c67State, c67Save, c67Text, votesOf, csTrain, csVote, csBoard, hitsOf, costOf, CS, CN_KEY, SPLIT, splitMode, splitStep, splitText } from './consensus.js';
 import { riskCrit, heldCrit, famK, probFail, FAM } from './famcrit.js';
 
 const fin = Number.isFinite;
@@ -221,12 +221,22 @@ export function tnTick(cfg, now = Date.now(), { list = null } = {}) {
   const m0 = load(CN_KEY, null);
   if (!m0 || !fin(m0.at) || now - m0.at >= TN.retrainH * 3600e3 || now < m0.at || (Array.isArray(m0.e) && m0.e.length !== CS_STAFF.length)) { // 🔧 v210.2 직원 수 바뀌면 바로 다시 배움
     const R = RW().filter(r => fin(r.y) && r.t <= now && r.t >= now - CS.trainDays * 86400e3);
-    const m = csTrain(R, hitsOf(L(), now));
-    save(CN_KEY, m ? { ...m, at: now } : { at: now, none: true, n: R.length });
+    const H = hitsOf(L(), now), m = csTrain(R, H), m6 = csTrain(R, H, NS6); // 🤝 v212 6명(하준 뺌) 모델도 같이 (7명이 확실히 나쁘면 이걸 씀)
+    save(CN_KEY, m ? { ...m, at: now, ...(m6 ? { m6 } : {}) } : { at: now, none: true, n: R.length });
     st.hw = hedgeW(R); changed = true; trained = true;
   }
+  // 🤝 v212 7명 · 6명 비교: 하루 한 번 (⚙ 와 상관없이 · AI 0원) · 최근 닫힌 14일 줄로 짝 차이 → 7명이 확실히 나쁘면 6명 (저장)
+  let c67 = null;
+  try {
+    const cs = c67State();
+    if (cs.chk !== today) {
+      const days = []; for (let i = C67D; i >= 1; i--) days.push(dayAdd(today, -i));
+      const { s, change } = c67Step(cs, c67Pairs(RW(), days, { list: L(), cost }), now);
+      s.chk = today; c67Save(s); if (change) c67 = { ...change, text: c67Text(change) };
+    }
+  } catch { /* 비교 실패: 그대로 */ }
   const keepCut = x => (x?.cut ? { cut: x.cut } : {}); // 🔧 v183: 끔에도 cut 유지 (닫은 뒤 옛 날짜 증명으로 바로 다시 열리는 고리 방지 · 🤝 합의 가점과 같게)
-  if (mode === 'off' && sm === 'off') { if (st.g?.open || st.g?.up || st.sp?.on) { st.g = keepCut(st.g); st.sp = keepCut(st.sp); changed = true; } if (changed) save(STATE_KEY, st); return { trained, added: [], changes: [] }; }
+  if (mode === 'off' && sm === 'off') { if (st.g?.open || st.g?.up || st.sp?.on) { st.g = keepCut(st.g); st.sp = keepCut(st.sp); changed = true; } if (changed) save(STATE_KEY, st); return { trained, added: [], changes: [], ...(c67 ? { c67 } : {}) }; }
   if (mode === 'off' && (st.g?.open || st.g?.up)) { st.g = keepCut(st.g); changed = true; } // ⚙ 끔 → 열림·증명 지움 (다시 켜면 새로 2번 · cut 은 남김)
   if (sm === 'off' && (st.sp?.on || st.sp?.up)) { st.sp = keepCut(st.sp); changed = true; }
   if (st.g?.open && tnSync(st.g, mode, st.last || null)) changed = true;
@@ -244,8 +254,9 @@ export function tnTick(cfg, now = Date.now(), { list = null } = {}) {
     st.chk = today;
   }
   if (changed) save(STATE_KEY, st);
-  return { trained, added: R?.added || [], changes };
+  return { trained, added: R?.added || [], changes, ...(c67 ? { c67 } : {}) };
 }
+const C67D = 14;
 
 // ── 회의 연결 (엔진 → agents ctx.pickGate · evGate 와 같은 모양) ──────────
 // board 줄에 ev(🎯 · 그림자여도 있음) · cn·cnK(🤝) 가 붙은 뒤 → { map: 코인 → { act: 'in'|'hold'|null, pick }, w, ko, open, mode, size } | null
@@ -314,6 +325,7 @@ export const methods = {
     let r = null;
     try { r = tnTick(this.cfg, now); } catch { return null; }
     for (const c of r?.changes || []) { const t = tnText(c); if (c.mode === 'auto') this.ui.say(c.split ? 'CONS' : 'ZEN', t); else this.log(t, c.split ? 'CONS' : 'ZEN'); }
+    if (r?.c67?.text) { try { this.ui.say('CONS', r.c67.text); } catch { /* 말만 */ } } // 🤝 v212 7명 · 6명 되돌림
     return r;
   },
   // 회의 ctx.consensus: board → Map(코인 → 합의) (실패 → null: 예전 그대로)
