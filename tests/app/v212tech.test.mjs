@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DT, DT_IDS, DT_BAR, DT_SHADOW, DT_SKIPPED, DK, DK_COST, deskPrep, deskScan, detect, btTrade, btDeskTech, statsOf, deskCols, finish } from '../../app/js/desktech.js';
+import { DT, DT_IDS, DT_BAR, DT_SHADOW, DT_SKIPPED, DT_VOTE, DK, DK_COST, deskPrep, deskScan, deskVotes, detect, btTrade, btDeskTech, statsOf, deskCols, finish } from '../../app/js/desktech.js';
 import { SETUPS } from '../../app/js/setups.js';
 
 // ── 봉 만들기 ─────────────────────────────────────────────────────────────
@@ -23,9 +23,9 @@ const firstHit = (id, P, from) => { const d = DT.find(x => x.id === id), S = d.t
 // ── 기술마다 맞는 그림(pos) · 아닌 그림(neg) ───────────────────────────────
 const NOW = Date.UTC(2026, 11, 2, 3, 0);
 const FIX = {
-  c2: { from: 258, pos: () => ({ m5: gen([{ n: 260, d: 0.06, z: 0.1 }, { n: 3, d: -0.35, z: 0 }]) }), neg: () => ({ m5: gen([{ n: 260, d: -0.06, z: 0.1 }, { n: 3, d: -0.35, z: 0 }]) }) }, // 아래 추세면 안 삼
-  ib: { from: 258, pos: () => ({ m5: ibs(0.1) }), neg: () => ({ m5: ibs(0.5) }) },
-  d4: { from: 258, pos: () => ({ m5: d4(4) }), neg: () => ({ m5: d4(3) }) },
+  c2: { from: 458, pos: () => ({ m5: gen([{ n: 460, d: 0.06, z: 0.1 }, { n: 3, d: -0.35, z: 0 }]) }), neg: () => ({ m5: gen([{ n: 460, d: -0.06, z: 0.1 }, { n: 3, d: -0.35, z: 0 }]) }) }, // 아래 추세면 안 삼
+  ib: { from: 458, pos: () => ({ m5: ibs(0.1) }), neg: () => ({ m5: ibs(0.5) }) },
+  d4: { from: 458, pos: () => ({ m5: d4(4) }), neg: () => ({ m5: d4(3) }) },
   zv: { from: 185, pos: () => ({ m1: zv(6e6) }), neg: () => ({ m1: zv(1e6) }) }, // 거래 폭발 없으면 안 삼
   s1: { from: 300, pos: () => ({ m5: s1(false) }), neg: () => ({ m5: s1(true) }) }, // 오늘 이미 닿았으면 안 삼
   tt: { from: 140, pos: () => ({ m5: tt(0.5) }), neg: () => ({ m5: tt(-0.5) }) },
@@ -36,11 +36,10 @@ const FIX = {
   pv: { from: 100, pos: () => ({ m5: pv(3e6) }), neg: () => ({ m5: pv(0.8e6) }) },
   e9: { from: 150, pos: () => e9(0.08), neg: () => e9(-0.08) }, // 5분 내림이면 안 삼
   o1: { from: 95, pos: () => ({ m1: o1(3e6) }), neg: () => ({ m1: o1(1e6) }) },
-  bf: { from: 100, pos: () => ({ m1: bf(0.5e6) }), neg: () => ({ m1: bf(4e6) }) }, // 쉼 구간 거래가 크면 안 삼
   hl: { from: 100, pos: () => ({ m1: hl(true) }), neg: () => ({ m1: hl(false) }) }, // 저점이 낮아지면 안 삼
 };
-function ibs(f) { const b = gen([{ n: 260, d: 0.06, z: 0.1 }]); const o = b.at(-1).close, h = o * 1.003, l = o * 0.997; return bar(b, o, h, l, l + f * (h - l)); }
-function d4(k) { const b = gen([{ n: 260, d: 0.06, z: 0.1 }]); for (let j = 0; j < 4; j++) up(b, j < k ? -0.15 : 0.15); return b; }
+function ibs(f) { const b = gen([{ n: 460, d: 0.06, z: 0.1 }]); const o = b.at(-1).close, h = o * 1.003, l = o * 0.997; return bar(b, o, h, l, l + f * (h - l)); }
+function d4(k) { const b = gen([{ n: 460, d: 0.06, z: 0.1 }]); for (let j = 0; j < 4; j++) up(b, j < k ? -0.15 : 0.15); return b; }
 function zv(v) { const b = gen([{ n: 150, d: 0, z: 0.1 }, { n: 40, d: -0.05, z: 0.1 }], { u: 1 }); const o = b.at(-1).close; return bar(b, o, o * 1.0005, o * 0.99, o * 0.997, v, 1); }
 function s1(early) {
   const b = gen([{ n: 288, d: 0, z: 0.05 }]); b[100].high = 1010; b[200].low = 995; b.at(-1).close = 1000; // 전날 고 1010 · 저 995 · 종 1000 → P 1001.67 · S1 993.33
@@ -65,7 +64,6 @@ function o1(v) { // KST 7:30 부터 1분봉 · 9:00~9:15 범위 1000~1003
   for (let j = 0; j < 5; j++) { const o = b.at(-1).close, c = j % 2 ? 1002.6 : 1001.5; bar(b, o, Math.max(o, c) + 0.1, Math.min(o, c) - 0.1, c, 1e6, 1); }
   const o = b.at(-1).close; return bar(b, o, 1003.8, o - 0.1, 1003.6, v, 1);
 }
-function bf(v) { const b = gen([{ n: 100, d: 0, z: 0.05 }], { u: 1 }); up(b, 0.8, 6e6, 0.05, 1); up(b, 0.3, 2e6, 0.05, 1); up(b, 0.25, 2e6, 0.05, 1); for (let j = 0; j < 4; j++) up(b, -0.12, v, 0.03, 1); return up(b, 0.65, 1.5e6, 0.03, 1); }
 function hl(higher) {
   const b = gen([{ n: 100, d: 0, z: 0, r: 0.06 }], { u: 1 });
   for (const s of [-0.2, -0.2, -0.15, 0.2, 0.25, 0.2, -0.1, -0.12, higher ? -0.05 : -0.5, 0.06, 0.05, 0.04, -0.03, 0.03, 0.3]) up(b, s, s === 0.3 ? 2.5e6 : 1e6, 0.02, 1);
@@ -111,11 +109,13 @@ const okHit = (r, id) => {
   assert.ok(r.target > r.entry, `${id} target`); assert.ok(r.strength >= 0 && r.strength <= 1); assert.match(r.why, /\d/); assert.ok('ABCDE'.includes(r.family)); assert.ok(r.emoji && r.ko);
 };
 
-test('목록: 20가지 · 이름 겹침 없음 · 예전 자리 34개와 다른 id · 메타', () => {
-  assert.equal(DT.length, 20); assert.equal(new Set(DT_IDS).size, DT.length);
+test('목록: 19가지 · 이름 겹침 없음 · 예전 자리 34개와 다른 id · 메타 · 합의 표', () => {
+  assert.equal(DT.length, 19); assert.equal(new Set(DT_IDS).size, DT.length);
   const old = new Set([...SETUPS.map(s => s.id), 'cd']); assert.equal(old.size, 35);
   for (const d of DT) { assert.ok(!old.has(d.id), d.id); assert.ok('ABCDE'.includes(d.family)); assert.ok(d.needs.length && d.needs.every(x => ['bars1m', 'bars5m', 'trades', 'book'].includes(x))); assert.ok(d.rule && d.src && d.emoji && d.ko); assert.equal(d.bt, !d.shadow); }
-  assert.equal(DT_BAR.length, 15); assert.deepEqual([...DT_SHADOW].sort(), ['ab', 'bi', 'cv', 'of', 'wp']);
+  assert.equal(DT_BAR.length, 14); assert.ok(!DT_IDS.includes('bf')); assert.ok(DT_SKIPPED.some(s => s.dup === 'fl'));
+  assert.equal(DT_VOTE.c2, 'e5dip'); assert.equal(DT_VOTE.ib, 'e5dip'); assert.equal(DT_VOTE.d4, 'e5dip'); assert.equal(DT_VOTE.zv, 'vb'); assert.equal(DT_VOTE.e9, 'rb'); assert.equal(DT_VOTE.tt, 'tt');
+  for (const d of DT) if (d.dup) assert.ok(old.has(d.dup), d.dup); assert.deepEqual([...DT_SHADOW].sort(), ['ab', 'bi', 'cv', 'of', 'wp']);
   for (const s of DT_SKIPPED) assert.ok(old.has(s.dup), s.dup);
   assert.equal(DK_COST, 0.18);
 });
@@ -184,16 +184,18 @@ test('deskScan: 세기 순 · 봉+체결 같이 · 없는 자료는 조용히 �
   assert.deepEqual(deskScan({}), []); assert.equal(detect('zz', {}), null);
 });
 
-test('finish: 손절 0.25% 보다 가까우면 벌림 · 1.2% 넘으면 null · 목표 1R 미만이면 1.5R · 3% 상한', () => {
-  const d = DT[0];
+test('finish: 손절 0.5%(앱 SCALP.stopMin) 보다 가까우면 벌림 · 손절 ≥ 산 값이면 null · 1.2% 넘으면 null · 목표 1R 미만이면 1.5R · 3% 상한', async () => {
+  const d = DT[0], { SCALP } = await import('../../app/js/sim.js');
+  assert.equal(DK.stopMin, SCALP.stopMin);
   assert.equal(finish(d, 100, 98.7, 103, 0.5, 'x 1'), null);
-  const a = finish(d, 100, 99.9, null, 2, 'x 1'); assert.equal(a.stop, 99.75); assert.equal(a.stopPct, 0.25); assert.equal(a.target, 100.375); assert.equal(a.strength, 1);
+  const a = finish(d, 100, 99.9, null, 2, 'x 1'); assert.equal(a.stop, 99.5); assert.equal(a.stopPct, 0.5); assert.equal(a.target, 100.75); assert.equal(a.strength, 1);
   const b = finish(d, 100, 99, 100.5, 0.5, 'x 1'); assert.equal(b.target, 101.5); assert.equal(b.rr, 1.5);
   assert.equal(finish(d, 100, 99, 110, 0.5, 'x 1').target, 103);
-  assert.equal(finish(d, 100, 100.2, null, 0.5, 'x').stop, 99.75); // 손절이 위면 0.25% 아래로
+  assert.equal(finish(d, 100, 100.2, null, 0.5, 'x'), null); // 손절이 산 값 위 = 구조 틀림 → 버림
+  assert.equal(finish(d, 100, 100, null, 0.5, 'x'), null);
 });
 
-test('시험 거래: 다음 봉 시가 · 손절/목표/같은 봉이면 손절 · 갭 · 30분 끝 · 비용 0.18%', () => {
+test('시험 거래: 다음 봉 시가 · 손절/목표/같은 봉이면 손절 · 갭 · 30분 끝 · 비용 0.18% · 손절엔 미끄러짐 0.05% 더', () => {
   const mk = rows => deskCols(rows.map((r, k) => ({ t: T0 + k * 300e3, open: r[0], high: r[1], low: r[2], close: r[3], value: 1 })), 5);
   const flat = [100, 100.1, 99.9, 100];
   // 목표
@@ -201,22 +203,29 @@ test('시험 거래: 다음 봉 시가 · 손절/목표/같은 봉이면 손절 
   let x = btTrade(S, 0, { stop: 99.5, target: 101 }); assert.equal(x.why, 'target'); assert.ok(Math.abs(x.r - (1 - 0.18)) < 1e-9); assert.equal(x.exit, 2);
   // 손절
   S = mk([flat, [100, 100.2, 99.4, 99.6], ...Array(6).fill(flat)]);
-  x = btTrade(S, 0, { stop: 99.5, target: 101 }); assert.equal(x.why, 'stop'); assert.ok(Math.abs(x.r - (-0.5 - 0.18)) < 1e-9);
+  x = btTrade(S, 0, { stop: 99.5, target: 101 }); assert.equal(x.why, 'stop'); assert.ok(Math.abs(x.r - (-0.5 - 0.18 - 0.05)) < 1e-9);
   // 같은 봉에 둘 다 → 손절
   S = mk([flat, [100, 101.5, 99.4, 101], ...Array(6).fill(flat)]);
   assert.equal(btTrade(S, 0, { stop: 99.5, target: 101 }).why, 'stop');
   // 갭: 다음 봉 시가가 손절 아래
   S = mk([flat, flat, [99, 99.2, 98.8, 99], ...Array(5).fill(flat)]);
-  x = btTrade(S, 0, { stop: 99.5, target: 101 }); assert.equal(x.why, 'gap'); assert.ok(Math.abs(x.r - (-1 - 0.18)) < 1e-9);
+  x = btTrade(S, 0, { stop: 99.5, target: 101 }); assert.equal(x.why, 'gap'); assert.ok(Math.abs(x.r - (-1 - 0.18 - 0.05)) < 1e-9);
   // 30분(5분봉 6개) 끝 종가
   S = mk([flat, flat, flat, flat, flat, flat, [100, 100.4, 99.9, 100.3], flat, flat]);
   x = btTrade(S, 0, { stop: 99.5, target: 101 }); assert.equal(x.why, 'time'); assert.equal(x.exit, 6); assert.ok(Math.abs(x.r - (0.3 - 0.18)) < 1e-9);
   // 손절 1.2% 로 자름
   S = mk([flat, [100, 100, 98.7, 99], ...Array(6).fill(flat)]);
-  x = btTrade(S, 0, { stop: 97, target: 101 }); assert.equal(x.why, 'stop'); assert.ok(Math.abs(x.r - (-1.2 - 0.18)) < 1e-9);
-  // 30분을 다 못 보면 안 셈 · 시가가 손절 아래/목표 위면 안 셈
+  x = btTrade(S, 0, { stop: 97, target: 101 }); assert.equal(x.why, 'stop'); assert.ok(Math.abs(x.r - (-1.2 - 0.18 - 0.05)) < 1e-9);
+  // 30분을 다 못 보면 안 셈
   assert.equal(btTrade(mk([flat, flat, flat]), 0, { stop: 99.5, target: 101 }), null);
-  assert.equal(btTrade(mk([flat, [99.4, 99.5, 99.3, 99.4], ...Array(6).fill(flat)]), 0, { stop: 99.5, target: 101 }), null);
+  // 시가가 이미 손절 아래 → 빼지 않고 시가에 바로 손절 (비용 + 미끄러짐만큼 잃음)
+  x = btTrade(mk([flat, [99.4, 99.5, 99.3, 99.4], ...Array(6).fill(flat)]), 0, { stop: 99.5, target: 101 });
+  assert.equal(x.why, 'gap0'); assert.equal(x.exit, 1); assert.ok(Math.abs(x.r - (-0.18 - 0.05)) < 1e-9);
+  // 시가가 이미 목표 위 → 시가에 사서 바로 팖 (비용만 잃음)
+  x = btTrade(mk([flat, [101.2, 101.5, 101, 101.3], ...Array(6).fill(flat)]), 0, { stop: 99.5, target: 101 });
+  assert.equal(x.why, 'gapup'); assert.ok(Math.abs(x.r - (-0.18)) < 1e-9);
+  // 코인별 비용
+  x = btTrade(mk([flat, [100, 100.2, 99.4, 99.6], ...Array(6).fill(flat)]), 0, { stop: 99.5, target: 101 }, { cost: 0.4, stopSlip: 0.1 }); assert.ok(Math.abs(x.r - (-0.5 - 0.4 - 0.1)) < 1e-9);
 });
 
 test('statsOf: 평균 · 표준 오차 · 승률', () => {
@@ -227,7 +236,7 @@ test('statsOf: 평균 · 표준 오차 · 승률', () => {
 
 test('btDeskTech: 코인별 봉 → 기술별 비용 뺀 성적 · 그림자 기술은 빠짐 · 같은 기술 겹치지 않게', () => {
   const b = FIX.c2.pos().m5; for (let k = 0; k < 10; k++) up(b, 0.1);
-  const P = deskPrep({ m5: b }), hit = firstHit('c2', P, 258), one = btTrade(P.S5, hit.i, hit);
+  const P = deskPrep({ m5: b }), hit = firstHit('c2', P, 458), one = btTrade(P.S5, hit.i, hit);
   const out = btDeskTech({ 'KRW-A': b, 'KRW-B': { m5: b } }, { ids: ['c2'] });
   assert.equal(out.cost, 0.18); assert.equal(out.holdMin, 30); assert.deepEqual(Object.keys(out.ids), ['c2']);
   assert.ok(out.ids.c2.n >= 2 && out.ids.c2.coins === 2);
@@ -237,4 +246,46 @@ test('btDeskTech: 코인별 봉 → 기술별 비용 뺀 성적 · 그림자 기
   // 한 코인 한 번이면 그 거래 그대로
   const solo = btDeskTech({ X: b.slice(0, hit.i + 8) }, { ids: ['c2'] });
   assert.equal(solo.ids.c2.n, 1); assert.ok(Math.abs(solo.ids.c2.mean - +one.r.toFixed(4)) < 1e-9);
+  // 코인별 비용 (costOf 같은 함수) → 그 코인만 더 뺌
+  const two = btDeskTech({ 'KRW-A': b.slice(0, hit.i + 8), 'KRW-B': b.slice(0, hit.i + 8) }, { ids: ['c2'], costFor: m => (m === 'KRW-B' ? 0.5 : NaN) });
+  assert.ok(Math.abs(two.ids.c2.mean - +(one.r - (0.5 - 0.18) / 2).toFixed(4)) < 1e-4);
+});
+
+test('안 닫힌 봉: now 를 주면 만들어지는 중인 마지막 봉은 버림 (빗썸 candles 끝 봉) · 정렬·같은 시각 하나만', () => {
+  const m5 = FIX.c2.pos().m5, P0 = deskPrep({ m5 }), r = detect('c2', { P: P0 });
+  assert.ok(r, 'c2 마지막 봉');
+  const lastT = m5.at(-1).t, live = { t: lastT + 5 * 60e3, open: m5.at(-1).close, high: m5.at(-1).close * 1.02, low: m5.at(-1).close * 0.9, close: m5.at(-1).close * 0.95, value: 9e9 };
+  const now = lastT + 7 * 60e3; // 새 봉은 2분째 만들어지는 중
+  const P = deskPrep({ m5: [...m5, live], now });
+  assert.equal(P.S5.n, P0.S5.n); assert.deepEqual(detect('c2', { P }), r);
+  assert.equal(deskPrep({ m5: [...m5, live], now: lastT + 10 * 60e3 }).S5.n, P0.S5.n + 1); // 다 닫히면 씀
+  // 열을 넘겨도 같은 규칙
+  assert.equal(deskPrep({ m5: deskCols([...m5, live], 5), now }).S5.n, P0.S5.n);
+  // 섞인 순서·같은 시각 → 정렬·뒤의 것
+  const xs = m5.slice(-5), dup = { ...xs[2], close: xs[2].close * 1.001 }, S = deskCols([xs[3], xs[0], dup, xs[4], xs[1], xs[2]], 5);
+  assert.equal(S.n, 5); for (let k = 1; k < S.n; k++) assert.ok(S.t[k] > S.t[k - 1]); assert.equal(S.c[2], xs[2].close);
+  // 1분봉도
+  const m1 = FIX.o1.pos().m1, P1 = deskPrep({ m1 }), o = detect('o1', { P: P1 }); assert.ok(o);
+  const m1L = [...m1, { ...m1.at(-1), t: m1.at(-1).t + 60e3, close: m1.at(-1).close * 0.9 }];
+  assert.deepEqual(detect('o1', { P: deskPrep({ m1: m1L, now: m1.at(-1).t + 90e3 }) }), o);
+});
+
+test('🌇 9시 첫 15분 범위: 범위 안 1분봉이 80% 안 되면 안 삼 (얇은 코인)', () => {
+  const m1 = FIX.o1.pos().m1; assert.ok(firstHit('o1', deskPrep({ m1 }), 95));
+  const anc = Date.UTC(2026, 11, 3, 0, 0), thin = m1.filter(b => !(b.t > anc && b.t < anc + 15 * 60e3 && (b.t / 60e3) % 3)); // 9:00 은 남기고 3분 중 2분 비움
+  assert.ok(thin.length < m1.length - 5);
+  assert.equal(firstHit('o1', deskPrep({ m1: thin }), 80), null);
+});
+
+test('합의 표: 🪃🔋⏬ 은 한 표 (센 것) · 다른 표는 그대로', () => {
+  const hs = [{ id: 'c2', strength: 0.6 }, { id: 'ib', strength: 0.7 }, { id: 'd4', strength: 0.5 }, { id: 'tt', strength: 0.55 }, null];
+  const v = deskVotes(hs); assert.deepEqual(v.map(x => x.id), ['ib', 'tt']); assert.deepEqual(deskVotes([]), []);
+});
+
+test('🌊 OFI: 기준 호가가 창 시작보다 10초 넘게 낡으면 안 씀 · 🧮 CVD: 체결이 10분 못 덮어도 5분↑ 이면 봄', () => {
+  const b = FLOWFIX.of.pos().book, t0 = NOW - 30e3, keep = b.filter(x => x.at > t0 || x.at < t0 - 20e3);
+  assert.ok(detect('of', { book: b, now: NOW })); assert.equal(detect('of', { book: keep, now: NOW }), null);
+  const tr7 = FLOWFIX.cv.pos().trades.filter(x => x.at > NOW - 7 * 60e3), tr4 = FLOWFIX.cv.pos().trades.filter(x => x.at > NOW - 4 * 60e3);
+  const r7 = detect('cv', { trades: tr7, now: NOW }); assert.ok(r7, 'cv 7분'); okHit(r7, 'cv');
+  assert.equal(detect('cv', { trades: tr4, now: NOW }), null);
 });

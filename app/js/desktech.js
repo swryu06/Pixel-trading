@@ -1,12 +1,14 @@
 // 🎯 v212 전담 데스크(유진) 차트 기술 모음 (코드 · AI 0원 · 사기만(롱) · 1분·5분봉 · 보유 30분 안 · 순수 함수)
 //  잘 알려지고 근거가 많은 단타 진입만 · 📐 setups.js·setupsx.js·setups2.js 의 자리 34개와 겹치는 건 뺌
-//  봉 기술 15가지 (1년 시험 가능) + 체결·호가 기술 5가지 (desktech2.js · 🌒 그림자 전용)
-//   E 눌림 되돌림: 🪃 코너스 RSI(2) · 🔋 IBS 바닥 마감 · ⏬ 4봉 연속 하락 · 💧 1분 투매 z-점수 · 📍 일 피벗 S1 반등
-//   D 추세: 🗜 TTM 스퀴즈 발사 · 🧭 ADX +DI 교차 · 🚦 엘더 임펄스 초록 · 🎚 RSI 강세 범위 눌림 · 📦 OBV 선행 신고가 · 〽 1분 EMA9·21 눌림(5분 오름)
-//   A 차트 자리: 🎒 포켓 피벗 · 🌇 9시 첫 15분 돌파(1분) · 🚩 거래량 폭발 뒤 첫 눌림(1분 깃발) · 🪜 저점 높임 + 작은 박스 돌파(1분)
+//  봉 기술 14가지 (1년 시험 가능) + 체결·호가 기술 5가지 (desktech2.js · 🌒 그림자 전용)
+//   E 눌림 되돌림: 🪃 코너스 RSI(2)(변형) · 🔋 IBS 바닥 마감 · ⏬ 4봉 연속 하락 (셋은 같은 5분 눌림에서 같이 켜짐 → 합의 한 표 'e5dip') · 💧 1분 투매 z-점수 (📏 vb 와 한 표) · 📍 일 피벗 S1 반등
+//   D 추세: 🗜 TTM 스퀴즈 발사 · 🧭 ADX +DI 교차 · 🚦 엘더 임펄스 초록 · 🎚 RSI 강세 범위 눌림 · 📦 OBV 선행 신고가 · 〽 1분 EMA9·21 눌림(5분 오름 · 🎀 rb 와 한 표)
+//   A 차트 자리: 🎒 포켓 피벗 · 🌇 9시 첫 15분 돌파(1분) · 🪜 저점 높임 + 작은 박스 돌파(1분)
 //   B 체결 · C 호가: desktech2.js
-//  뺀 것 (겹침): 볼린저 %b<0 반전(🎯 mr) · 유동성 스윕(🪤 sp) · 일목(☁ ic) · 홀리 그레일 ADX 눌림(📈 pb+필터) · 파라볼릭 SAR(🟢 st) · 30분 시작 돌파(🌄 or 5분)
+//  뺀 것 (겹침): 볼린저 %b<0 반전(🎯 mr) · 유동성 스윕(🪤 sp) · 일목(☁ ic) · 홀리 그레일 ADX 눌림(📈 pb+필터) · 파라볼릭 SAR(🟢 st) · 30분 시작 돌파(🌄 or 5분) · 거래량 폭발 뒤 깃발(⛰ fl)
 //  규칙: 봉 i = 닫힌 마지막 봉 · i 까지만 봄 (지표는 0..i 로만 · 잘라도 같은 값 → 시험 있음) · 1분 기술의 5분 방향은 그 1분봉 끝까지 닫힌 5분봉만
+//   빗썸 candles 는 만들어지는 중인 봉을 끝에 붙여 줌 → deskPrep({ m5, m1, now }) 로 now 까지 닫힌 봉만 남김 (now 꼭 넘길 것)
+//   5분봉은 600개↑ 받기 (빗썸 한 번 200개 → to 로 3번) · 위 추세 필터(SMA200·EMA50)는 400봉↑ 부터만 켬
 //   결과 { id, emoji, ko, family, tf, entry(=봉 i 종가), stop(구조 · < entry · 1.2% 넘으면 안 삼), target, strength 0~1, why(숫자 포함) }
 //  지표는 deskPrep 에서 한 번만 (5분봉 600 + 1분봉 600 → 모든 봉 기술 5ms 안)
 import { DK, DK_COST, finish, clamp, r2, r3, FLOW_TECH, detectFlow } from './desktech2.js';
@@ -17,15 +19,27 @@ const fin = Number.isFinite;
 // ── 봉 → 열 ───────────────────────────────────────────────────────────────
 // 봉 시각: 'YYYY-MM-DDTHH:mm:ss' (KST · 앱 봉) 또는 숫자(ms) → UTC 분
 const minOf = t => (typeof t === 'number' ? (t > 1e11 ? Math.round(t / 60e3) : t) : Math.round(Date.parse(String(t).slice(0, 19) + '+09:00') / 60e3));
-export function deskCols(bars, u) {
-  if (bars && bars.c instanceof Float64Array && fin(bars.n)) return bars.u ? bars : { ...bars, u };
-  const xs = (bars || []).filter(b => b && b.open > 0 && b.high > 0 && b.low > 0 && b.close > 0 && fin(minOf(b.t)));
+// at(ms): 이 시각까지 닫힌 봉만 ((시작 분 + u) × 60초 ≤ at) · 시간 순 정렬 · 같은 시각 봉은 뒤의 것 하나만
+export function deskCols(bars, u, at = null) {
+  const closed = t => at == null || !fin(+at) || (t + u) * 60e3 <= +at;
+  if (bars && bars.c instanceof Float64Array && fin(bars.n)) {
+    const S = bars.u ? bars : { ...bars, u }; let n = S.n;
+    for (let k = 1; k < n; k++) if (!(S.t[k] > S.t[k - 1])) throw new Error('deskCols: 열 봉 시각이 오름차순이 아님');
+    while (n > 0 && !closed(S.t[n - 1])) n--;
+    if (n === S.n) return S;
+    const cut = a => a.subarray(0, n);
+    return { ...S, n, t: cut(S.t), o: cut(S.o), h: cut(S.h), l: cut(S.l), c: cut(S.c), v: cut(S.v) };
+  }
+  const by = new Map();
+  for (const b of bars || []) { if (!(b && b.open > 0 && b.high > 0 && b.low > 0 && b.close > 0)) continue; const m = minOf(b.t); if (fin(m) && closed(m)) by.set(m, b); }
+  const xs = [...by.entries()].sort((a, b) => a[0] - b[0]).map(e => e[1]);
   const n = xs.length, t = new Float64Array(n), o = new Float64Array(n), h = new Float64Array(n), l = new Float64Array(n), c = new Float64Array(n), v = new Float64Array(n);
   xs.forEach((b, i) => { t[i] = minOf(b.t); o[i] = b.open; h[i] = b.high; l[i] = b.low; c[i] = b.close; v[i] = fin(+b.value) ? +b.value : (+b.volume || 0) * b.close; });
   return { n, t, o, h, l, c, v, u };
 }
 
 // ── 지표 (봉 i 값은 0..i 봉만) ─────────────────────────────────────────────
+function sma(xs, n, N) { const out = new Float64Array(n).fill(NaN); let s = 0; for (let i = 0; i < n; i++) { s += xs[i]; if (i >= N) s -= xs[i - N]; if (i >= N - 1) out[i] = s / N; } return out; }
 function ema(xs, n, N) { const out = new Float64Array(n), k = 2 / (N + 1); let e = xs[0]; for (let i = 0; i < n; i++) { e = i ? xs[i] * k + e * (1 - k) : xs[0]; out[i] = e; } return out; }
 // 와일더 평균: from 부터 N 개 단순 평균 → (값 − 앞)/N
 function wilder(xs, n, N, from = 0) {
@@ -43,7 +57,7 @@ function rsiW(c, n, N) {
 const maxH = (S, a, b) => { let m = -Infinity; for (let k = Math.max(0, a); k <= b; k++) if (S.h[k] > m) m = S.h[k]; return m; };
 const minL = (S, a, b) => { let m = Infinity; for (let k = Math.max(0, a); k <= b; k++) if (S.l[k] < m) m = S.l[k]; return m; };
 
-export const DTP = Object.freeze({ warm: 60, warm200: 200, bb: 20, kcK: 1.5, piv: 2, vwN: 60, orMin: 15, tolU: 2 });
+export const DTP = Object.freeze({ warm: 60, warm200: 400, orFill: 0.8, bb: 20, kcK: 1.5, piv: 2, vwN: 60, orMin: 15, tolU: 2 });
 
 export function prepTf(S, { vw = false, day = false, or15 = false } = {}) {
   const { n, t, o, h, l, c, v } = S, u = S.u || 5;
@@ -53,6 +67,7 @@ export function prepTf(S, { vw = false, day = false, or15 = false } = {}) {
     tr[i] = i ? Math.max(h[i] - l[i], Math.abs(h[i] - c[i - 1]), Math.abs(l[i] - c[i - 1])) : h[i] - l[i];
     if (i) { const up = h[i] - h[i - 1], dn = l[i - 1] - l[i]; pdm[i] = up > dn && up > 0 ? up : 0; mdm[i] = dn > up && dn > 0 ? dn : 0; }
   }
+  const sma5 = sma(c, n, 5), sma200 = sma(c, n, 200), atrKc = sma(tr, n, DTP.bb); // 켈트너는 Carter·TradingView 처럼 TR 20봉 단순 평균
   const atr = wilder(tr, n, 14), rsi2 = rsiW(c, n, 2), rsi14 = rsiW(c, n, 14);
   // DMI·ADX (와일더 14)
   const sp = wilder(pdm, n, 14, 1), sm = wilder(mdm, n, 14, 1), st = wilder(tr, n, 14, 1), pdi = new Float64Array(n).fill(NaN), mdi = new Float64Array(n).fill(NaN), dx = new Float64Array(n).fill(NaN);
@@ -71,7 +86,7 @@ export function prepTf(S, { vw = false, day = false, or15 = false } = {}) {
     const m = s1 / N, sd = Math.sqrt(Math.max(0, s2 / N - m * m));
     mid[i] = ref + m; bbU[i] = mid[i] + 2 * sd; bbL[i] = mid[i] - 2 * sd; hh[i] = H; ll[i] = L;
     dev[i] = c[i] - ((H + L) / 2 + mid[i]) / 2;
-    if (fin(atr[i])) sqOn[i] = bbU[i] < mid[i] + DTP.kcK * atr[i] && bbL[i] > mid[i] - DTP.kcK * atr[i] ? 1 : 0;
+    if (fin(atrKc[i])) sqOn[i] = bbU[i] < mid[i] + DTP.kcK * atrKc[i] && bbL[i] > mid[i] - DTP.kcK * atrKc[i] ? 1 : 0;
     if (i >= 2 * N - 2) { let sy = 0, sxy = 0; for (let k = 0; k < N; k++) { const y = dev[i - N + 1 + k]; sy += y; sxy += (k - (N - 1) / 2) * y; } const sxx = N * (N * N - 1) / 12; mom[i] = sy / N + sxy / sxx * ((N - 1) / 2); }
   }
   // OBV(거래대금) · 앞 20봉 평균 거래대금 · IBS · 확인된 저점 꼭지 (양옆 2봉)
@@ -86,7 +101,7 @@ export function prepTf(S, { vw = false, day = false, or15 = false } = {}) {
     if (p >= K) { let ok = true; for (let j = p - K; j <= p + K && ok; j++) { if (j === p) continue; if (j < p ? !(l[j] > l[p]) : !(l[j] >= l[p])) ok = false; } if (ok) { a2 = a1; a1 = p; } }
     pl1[i] = a1; pl2[i] = a2;
   }
-  const I = { e9, e13, e20, e21, e50, e200, atr, rsi2, rsi14, pdi, mdi, adx, hist, mid, bbU, bbL, hh, ll, sqOn, mom, obv, va, ibs, pl1, pl2 };
+  const I = { e9, e13, e20, e21, e50, e200, sma5, sma200, atr, rsi2, rsi14, pdi, mdi, adx, hist, mid, bbU, bbL, hh, ll, sqOn, mom, obv, va, ibs, pl1, pl2 };
   // 60봉 굴러가는 VWAP·σ (1분 · 거래대금 가중)
   if (vw) {
     const W = DTP.vwN, vwA = new Float64Array(n).fill(NaN), vsd = new Float64Array(n).fill(NaN);
@@ -102,20 +117,21 @@ export function prepTf(S, { vw = false, day = false, or15 = false } = {}) {
     const tol = DTP.tolU * u, pvP = new Float64Array(n).fill(NaN), pvS1 = new Float64Array(n).fill(NaN), dMinL = new Float64Array(n).fill(NaN), dStart = new Int32Array(n);
     const orH = new Float64Array(n).fill(NaN), orL = new Float64Array(n).fill(NaN), orUp = new Uint16Array(n), orMin = new Float64Array(n).fill(NaN);
     let dk0 = null, dOk = false, dH = -Infinity, dL = Infinity, dC = NaN, P = NaN, S1 = NaN, mL = Infinity, ds = 0;
-    let oOk = false, oh = -Infinity, ol = Infinity, up = 0;
+    let oOk = false, oh = -Infinity, ol = Infinity, up = 0, oc = 0; const oNeed = Math.ceil(DTP.orMin / u * DTP.orFill);
     for (let i = 0; i < n; i++) {
       const dk = Math.floor((t[i] + 540) / 1440), d0 = dk * 1440 - 540; // 그 KST 날 0시 (UTC 분)
       if (dk !== dk0) {
         if (dk0 != null && dk === dk0 + 1 && dOk && fin(dC)) { P = (dH + dL + dC) / 3; S1 = 2 * P - dH; } else { P = NaN; S1 = NaN; }
         dk0 = dk; dOk = t[i] - d0 < tol; dH = -Infinity; dL = Infinity; mL = Infinity; ds = i;
-        oOk = false; oh = -Infinity; ol = Infinity; up = 0;
+        oOk = false; oh = -Infinity; ol = Infinity; up = 0; oc = 0;
       }
       if (h[i] > dH) dH = h[i]; if (l[i] < dL) dL = l[i]; dC = c[i]; if (l[i] < mL) mL = l[i];
       pvP[i] = P; pvS1[i] = S1; dMinL[i] = mL; dStart[i] = ds;
       if (or15) {
         const anc = dk * 1440; // KST 9시 = UTC 0시
-        if (t[i] >= anc && t[i] < anc + DTP.orMin) { if (t[i] - anc < tol && oh === -Infinity) oOk = true; if (oOk) { if (h[i] > oh) oh = h[i]; if (l[i] < ol) ol = l[i]; } }
-        else if (t[i] >= anc + DTP.orMin && oOk && oh > -Infinity) { orH[i] = oh; orL[i] = ol; if (c[i] > oh) up++; orUp[i] = Math.min(up, 65535); orMin[i] = t[i] + u - anc; }
+        if (t[i] >= anc && t[i] < anc + DTP.orMin) { if (t[i] - anc < tol && oh === -Infinity) oOk = true; if (oOk) { oc++; if (h[i] > oh) oh = h[i]; if (l[i] < ol) ol = l[i]; } }
+        else if (t[i] >= anc + DTP.orMin && oOk && oh > -Infinity && oc >= oNeed) { // 범위 안 봉 80%↑ 있어야
+          orH[i] = oh; orL[i] = ol; if (c[i] > oh) up++; orUp[i] = Math.min(up, 65535); orMin[i] = t[i] + u - anc; }
       }
     }
     Object.assign(I, { pvP, pvS1, dMinL, dStart, ...(or15 ? { orH, orL, orUp, orMin } : {}) });
@@ -123,9 +139,9 @@ export function prepTf(S, { vw = false, day = false, or15 = false } = {}) {
   return I;
 }
 
-// 한 코인 준비: { m5: 5분봉, m1: 1분봉 } (봉 객체 배열 또는 deskCols 열) → 지표 한 번만
-export function deskPrep({ m5 = null, m1 = null } = {}) {
-  const S5 = m5 ? deskCols(m5, 5) : null, S1 = m1 ? deskCols(m1, 1) : null;
+// 한 코인 준비: { m5: 5분봉, m1: 1분봉, now(ms) } (봉 객체 배열 또는 deskCols 열) → now 까지 닫힌 봉만 · 지표 한 번만
+export function deskPrep({ m5 = null, m1 = null, now = null } = {}) {
+  const S5 = m5 ? deskCols(m5, 5, now) : null, S1 = m1 ? deskCols(m1, 1, now) : null;
   const I5 = S5?.n ? prepTf(S5, { day: true }) : null, I1 = S1?.n ? prepTf(S1, { vw: true, or15: true }) : null;
   let k5 = null;
   if (S5?.n && S1?.n) { k5 = new Int32Array(S1.n).fill(-1); let j = -1; for (let i = 0; i < S1.n; i++) { while (j + 1 < S5.n && S5.t[j + 1] + 5 <= S1.t[i] + 1) j++; k5[i] = j; } } // 1분봉 끝까지 닫힌 5분봉
@@ -143,34 +159,35 @@ export const DTB = Object.freeze({
   c2: { rsi: 10, deep: 5, stopK: 0.3, rise: 12 }, ib: { ibs: 0.2, deep: 0.1, rng: 0.5 }, d4: { k: 4, minA: 1, maxA: 4, rise: 12 },
   zv: { z: -2, volX: 3, close: 0.5, sdMin: 0.2, rng: 1 }, s1: { touch: 0.1, deep: 0.6 },
   tt: { len: 6, long: 12 }, ax: { adx: 20, within: 3 }, el: { off: 2 }, cw: { look: 30, floor: 40, top: 70, dip: 50 }, ob: { n: 20, near: 1.5 },
-  e9: { touch: 0.1, deep: 0.6 }, o1: { volX: 1.5, hours: 2 }, bf: { volX: 3, pole: 3, look: 15, flagMax: 8, peakIn: 5, depth: 0.5, minDepth: 0.15 }, hl: { rise: 0.2, minAgo: 3, maxAgo: 15, box: 3, volX: 1.2 },
+  e9: { touch: 0.1, deep: 0.6 }, o1: { volX: 1.5, hours: 2 }, hl: { rise: 0.2, minAgo: 3, maxAgo: 15, box: 3, volX: 1.2 },
   pv: { look: 10, near: 0.6, ext: 1.5 },
 });
 
-// 🪃 코너스 RSI(2) (Connors·Alvarez 2009 · 단기 눌림): EMA200 위·오름 · RSI(2) 가 처음 10 밑 → 그 봉 종가에 삼 · 목표 EMA20 · 손절 5봉 저점 − 0.3 ATR
+// 🪃 코너스 RSI(2) (Connors·Alvarez 2009 · 단기 눌림 · 변형): 원래 규칙대로 종가 > SMA200 · RSI(2) 가 처음 10 밑 → 그 봉 종가에 삼
+//  변형: 원래 청산은 '종가 > SMA5 마감' → 여기선 신호 봉 SMA5 값을 목표 지정가로 · 손절 5봉 저점 − 0.3 ATR · 보유 30분
 function tC2(d, S, I, i) {
   const P = DTB.c2, A = I.atr[i], { c } = S;
-  if (i < DTP.warm200 || !(c[i] > I.e200[i] && I.e200[i] > I.e200[i - P.rise]) || !(I.rsi2[i] < P.rsi && I.rsi2[i - 1] >= P.rsi)) return null;
-  return finish(d, c[i], minL(S, i - 4, i) - P.stopK * A, I.e20[i], 0.45 + (I.rsi2[i] < P.deep ? 0.15 : 0) + (c[i] > I.e50[i] ? 0.1 : 0) + (I.e50[i] > I.e200[i] ? 0.1 : 0),
-    `RSI(2) ${r2(I.rsi2[i - 1])}→${r2(I.rsi2[i])} (10 밑) · EMA200 위 ${r2((c[i] / I.e200[i] - 1) * 100)}%`);
+  if (i < DTP.warm200 || !(c[i] > I.sma200[i]) || !(I.rsi2[i] < P.rsi && I.rsi2[i - 1] >= P.rsi)) return null;
+  return finish(d, c[i], minL(S, i - 4, i) - P.stopK * A, I.sma5[i], 0.45 + (I.rsi2[i] < P.deep ? 0.15 : 0) + (c[i] > I.e50[i] ? 0.1 : 0) + (I.sma200[i] > I.sma200[i - P.rise] ? 0.1 : 0),
+    `RSI(2) ${r2(I.rsi2[i - 1])}→${r2(I.rsi2[i])} (10 밑) · SMA200 위 ${r2((c[i] / I.sma200[i] - 1) * 100)}% · 목표 SMA5`);
 }
-// 🔋 IBS 바닥 마감 (내부 봉 강도 (종가−저가)/(고가−저가) < 0.2 · 평균 회귀 연구 다수): EMA50>EMA200 · 종가>EMA200 · EMA50 오름 · 봉 폭 0.5 ATR↑ · 목표 그 봉 고점
+// 🔋 IBS 바닥 마감 (내부 봉 강도 (종가−저가)/(고가−저가) < 0.2 · 평균 회귀 연구 다수): EMA50>SMA200 · 종가>SMA200 · EMA50 오름 · 봉 폭 0.5 ATR↑ · 목표 그 봉 고점
 function tIB(d, S, I, i) {
   const P = DTB.ib, A = I.atr[i], { h, l, c } = S;
-  if (i < DTP.warm200 || !(I.ibs[i] < P.ibs) || !(h[i] - l[i] >= P.rng * A) || !(c[i] > I.e200[i] && I.e50[i] > I.e200[i] && I.e50[i] > I.e50[i - 6])) return null;
+  if (i < DTP.warm200 || !(I.ibs[i] < P.ibs) || !(h[i] - l[i] >= P.rng * A) || !(c[i] > I.sma200[i] && I.e50[i] > I.sma200[i] && I.e50[i] > I.e50[i - 6])) return null;
   return finish(d, c[i], Math.min(l[i], l[i - 1]) - 0.2 * A, h[i], 0.45 + (I.ibs[i] < P.deep ? 0.1 : 0) + (I.rsi14[i] < 40 ? 0.1 : 0),
-    `IBS ${r2(I.ibs[i])} (봉 폭 ${r2((h[i] - l[i]) / A)} ATR) · EMA50>EMA200 위 추세 · RSI14 ${r2(I.rsi14[i])}`);
+    `IBS ${r2(I.ibs[i])} (봉 폭 ${r2((h[i] - l[i]) / A)} ATR) · EMA50>SMA200 위 추세 · RSI14 ${r2(I.rsi14[i])}`);
 }
-// ⏬ 4봉 연속 하락 마감 (연속 하락 뒤 되돌림 · Connors): 종가 4번 연속 낮아짐(처음 4번째) · 합 1~4 ATR · 위 추세(EMA50>EMA200 · 종가>EMA200 · EMA50 오름) · 목표 EMA20
+// ⏬ 4봉 연속 하락 마감 (연속 하락 뒤 되돌림 · Connors): 종가 4번 연속 낮아짐(처음 4번째) · 합 1~4 ATR · 위 추세(EMA50>SMA200 · 종가>SMA200 · EMA50 오름) · 목표 EMA20
 function tD4(d, S, I, i) {
   const P = DTB.d4, A = I.atr[i], { c } = S;
   if (i < DTP.warm200) return null;
   for (let k = 0; k < P.k; k++) if (!(c[i - k] < c[i - k - 1])) return null;
   if (!(c[i - P.k] >= c[i - P.k - 1])) return null; // 처음 4번째만
   const drop = c[i - P.k] - c[i];
-  if (!(drop >= P.minA * A && drop <= P.maxA * A) || !(c[i] > I.e200[i] && I.e50[i] > I.e200[i] && I.e50[i] > I.e50[i - P.rise])) return null;
+  if (!(drop >= P.minA * A && drop <= P.maxA * A) || !(c[i] > I.sma200[i] && I.e50[i] > I.sma200[i] && I.e50[i] > I.e50[i - P.rise])) return null;
   return finish(d, c[i], minL(S, i - 3, i) - 0.3 * A, I.e20[i], 0.45 + (drop >= 2 * A ? 0.1 : 0) + (I.rsi14[i] < 35 ? 0.1 : 0),
-    `종가 4봉 연속 하락 −${r2(drop / c[i - P.k] * 100)}% (${r2(drop / A)} ATR) · EMA200 위 ${r2((c[i] / I.e200[i] - 1) * 100)}%`);
+    `종가 4봉 연속 하락 −${r2(drop / c[i - P.k] * 100)}% (${r2(drop / A)} ATR) · SMA200 위 ${r2((c[i] / I.sma200[i] - 1) * 100)}%`);
 }
 // 💧 1분 투매 z-점수 (VWAP 에서 −2σ 밖 + 거래 폭발 = 항복): 60봉 VWAP·σ (σ 0.2%↑) · 저가 z ≤ −2 · 거래대금 3배↑ · 봉 폭 1 ATR↑ · 위 절반 마감(받아 냄) · 목표 VWAP
 function tZV(d, S, I, i) {
@@ -187,7 +204,7 @@ function tS1(d, S, I, i) {
   if (!fin(s1) || I.dStart[i] > i - 2 || !strongOf(S, i)) return null;
   const lo2 = Math.min(l[i], l[i - 1]);
   if (!(lo2 <= s1 + P.touch * A && lo2 >= s1 - P.deep * A && c[i] > s1 + 0.1 * A) || !(I.dMinL[i - 2] > s1 + P.touch * A)) return null;
-  return finish(d, c[i], Math.min(lo2, s1 - 0.3 * A) - 0.1 * A, I.pvP[i], 0.5 + (c[i] > c[i - 1] ? 0.1 : 0) + (I.e50[i] > I.e200[i] ? 0.1 : 0),
+  return finish(d, c[i], Math.min(lo2, s1 - 0.3 * A) - 0.1 * A, I.pvP[i], 0.5 + (c[i] > c[i - 1] ? 0.1 : 0) + (I.e50[i] > I.sma200[i] ? 0.1 : 0),
     `전날 피벗 S1 ${+s1.toPrecision(6)} 오늘 첫 닿음 (${r2((lo2 - s1) / A)} ATR) → 양봉 · P 까지 ${r2((I.pvP[i] / c[i] - 1) * 100)}%`);
 }
 // 🗜 TTM 스퀴즈 발사 (Carter · 볼린저가 켈트너 안 6봉↑ → 밖으로): 이번 봉 풀림 · 모멘텀(선형 회귀) > 0 · 오름 · 종가 > 가운데 · 양봉
@@ -224,7 +241,7 @@ function tPV(d, S, I, i) {
   if (i < DTP.warm || !bullOf(S, i) || !(c[i] > c[i - 1]) || !(I.e20[i] > I.e50[i] && c[i] > I.e20[i] && l[i] <= I.e20[i] + P.near * A && c[i] - I.e20[i] <= P.ext * A)) return null;
   let mx = 0, dn = 0; for (let k = i - P.look; k <= i - 1; k++) if (c[k] < c[k - 1]) { dn++; if (v[k] > mx) mx = v[k]; }
   if (!dn || !(v[i] > mx)) return null;
-  return finish(d, c[i], Math.min(minL(S, i - 2, i), I.e20[i] - 0.3 * A) - 0.1 * A, null, 0.5 + (v[i] >= 1.5 * mx ? 0.1 : 0) + (I.e50[i] > I.e200[i] ? 0.1 : 0),
+  return finish(d, c[i], Math.min(minL(S, i - 2, i), I.e20[i] - 0.3 * A) - 0.1 * A, null, 0.5 + (v[i] >= 1.5 * mx ? 0.1 : 0) + (I.e50[i] > I.sma200[i] ? 0.1 : 0),
     `거래대금 ${r2(v[i] / mx)}배 > 10봉 하락봉 최대 (${dn}개) · EMA20 근처 들림 (${r2((c[i] - I.e20[i]) / A)} ATR 위)`);
 }
 // 🎚 RSI 강세 범위 눌림 (Cardwell·Brown 범위 규칙): 30봉 RSI14 가 40 밑으로 안 감 · 70↑ 닿은 적 있음 · 최근 3봉 50↓ 눌림 → RSI 오르며 양봉 · 종가 > EMA50 · 목표 30봉 고점
@@ -266,23 +283,6 @@ function tO1(d, S, I, i, Pp) {
   return finish(d, c[i], (H + L) / 2 - 0.1 * A, H + w, 0.5 + (u5 === 1 ? 0.15 : 0) + (vx >= 2.5 ? 0.1 : 0),
     `KST 9시 첫 15분 고점 첫 돌파 · 폭 ${r2(w / c[i] * 100)}% · 거래대금 ${r2(vx)}배${u5 === 1 ? ' · 5분 오름' : ''}`);
 }
-// 🚩 거래량 폭발 뒤 첫 눌림 (1분 깃발 · 첫 눌림 매수): 15봉 안 거래대금 3배↑ 양봉(폭발) → 5봉 안 꼭대기 (막대 3 ATR↑) → 2~8봉 쉬며 절반 안 눌림(15%↑ · 거래 줄어듦) → 쉼 구간 고점 첫 돌파
-function tBF(d, S, I, i) {
-  const P = DTB.bf, A = I.atr[i], { o, h, c, v } = S;
-  if (i < DTP.warm || !bullOf(S, i)) return null;
-  let p = -1; for (let k = i - 3; k >= i - P.look; k--) if (I.va[k] > 0 && v[k] >= P.volX * I.va[k] && c[k] > o[k]) { p = k; break; }
-  if (p < 0) return null;
-  let q = p; for (let k = p; k <= i - 1; k++) if (h[k] > h[q]) q = k;
-  const base = minL(S, p - 5, p), pole = h[q] - base;
-  if (!(pole >= P.pole * A) || q - p > P.peakIn || i - q < 2 || i - q > P.flagMax) return null;
-  const fl = minL(S, q + 1, i - 1), fh = maxH(S, q + 1, i - 1), dep = h[q] - fl;
-  if (!(dep <= P.depth * pole && dep >= P.minDepth * pole)) return null;
-  let fv = 0; for (let k = q + 1; k <= i - 1; k++) { fv += v[k]; if (I.va[k] > 0 && v[k] >= P.volX * I.va[k]) return null; }
-  fv /= i - 1 - q;
-  if (!(fv < 0.5 * v[p]) || !(c[i] > fh) || (q + 1 <= i - 2 && c[i - 1] > maxH(S, q + 1, i - 2))) return null;
-  return finish(d, c[i], fl - 0.1 * A, fh + 0.5 * pole, 0.5 + (dep <= 0.382 * pole ? 0.1 : 0) + (vxOf(S, I, i) >= 1.5 ? 0.1 : 0),
-    `${i - p}봉 전 거래대금 ${r2(v[p] / I.va[p])}배 폭발 · 막대 ${r2(pole / A)} ATR → ${i - 1 - q}봉 ${Math.round(dep / pole * 100)}% 눌림 (거래 ${r2(fv / v[p])}배) → 돌파`);
-}
 // 🪜 저점 높임 + 작은 박스 돌파 (1분): 확인된 저점 꼭지 둘 · 뒤가 0.2 ATR↑ 높음 · 3~15봉 전 · 그 뒤 박스(3 ATR↓) 고점 첫 마감 돌파 · 거래대금 1.2배↑ · 5분 내림 아님
 function tHL(d, S, I, i, Pp) {
   const P = DTB.hl, A = I.atr[i], { l, c } = S, p1 = I.pl1[i], p2 = I.pl2[i];
@@ -296,23 +296,22 @@ function tHL(d, S, I, i, Pp) {
 // ── 목록 (화면·기록용 메타 · needs: bars5m/bars1m/trades/book · bt: 1년 시험 가능 · shadow: 그림자 전용) ──
 const B5 = ['bars5m'], B1 = ['bars1m'], B15 = ['bars1m', 'bars5m'];
 const BAR_TECH = [
-  { id: 'c2', emoji: '🪃', ko: '코너스 RSI(2) 눌림', family: 'E', tf: '5m', needs: B5, rule: 'EMA200 위·오름 · RSI(2) 처음 10 밑 → 종가 매수 · 목표 EMA20', src: 'Connors·Alvarez (2009) Short Term Trading Strategies That Work', fn: tC2 },
-  { id: 'ib', emoji: '🔋', ko: 'IBS 바닥 마감', family: 'E', tf: '5m', needs: B5, rule: '(종가−저가)/(고가−저가) < 0.2 · EMA50>EMA200 위 추세 · 목표 그 봉 고점', src: '내부 봉 강도 평균 회귀 (Pagonidis 2014 등)', fn: tIB },
-  { id: 'd4', emoji: '⏬', ko: '4봉 연속 하락 마감', family: 'E', tf: '5m', needs: B5, rule: '종가 4번 연속 낮아짐(1~4 ATR) · 위 추세 · 목표 EMA20', src: 'Connors 연속 하락 되돌림', fn: tD4 },
-  { id: 'zv', emoji: '💧', ko: '1분 투매 z-점수', family: 'E', tf: '1m', needs: B1, rule: '60봉 VWAP 저가 z ≤ −2 · 거래대금 3배↑ · 위 절반 마감 · 목표 VWAP', src: 'VWAP 밴드 + 거래 폭발(항복) 되돌림', fn: tZV },
+  { id: 'c2', emoji: '🪃', ko: '코너스 RSI(2) 눌림', family: 'E', tf: '5m', needs: B5, rule: '종가 > SMA200 · RSI(2) 처음 10 밑 → 종가 매수 · 목표 SMA5 지정가', src: 'Connors·Alvarez (2009) Short Term Trading Strategies That Work 의 변형 (원래 청산: 종가 > SMA5 마감)', vote: 'e5dip', fn: tC2 },
+  { id: 'ib', emoji: '🔋', ko: 'IBS 바닥 마감', family: 'E', tf: '5m', needs: B5, rule: '(종가−저가)/(고가−저가) < 0.2 · EMA50>SMA200 위 추세 · 목표 그 봉 고점', src: '내부 봉 강도 평균 회귀 (Pagonidis 2014 등)', vote: 'e5dip', fn: tIB },
+  { id: 'd4', emoji: '⏬', ko: '4봉 연속 하락 마감', family: 'E', tf: '5m', needs: B5, rule: '종가 4번 연속 낮아짐(1~4 ATR) · 위 추세 · 목표 EMA20', src: 'Connors 연속 하락 되돌림', vote: 'e5dip', fn: tD4 },
+  { id: 'zv', emoji: '💧', ko: '1분 투매 z-점수', family: 'E', tf: '1m', needs: B1, rule: '60봉 VWAP 저가 z ≤ −2 · 거래대금 3배↑ · 위 절반 마감 · 목표 VWAP', src: 'VWAP 밴드 + 거래 폭발(항복) 되돌림', dup: 'vb', vote: 'vb', fn: tZV },
   { id: 's1', emoji: '📍', ko: '일 피벗 S1 반등', family: 'E', tf: '5m', needs: B5, rule: '전날 피벗 S1 오늘 첫 닿음 → 강한 양봉 · 목표 P', src: '플로어 트레이더 피벗 포인트', fn: tS1 },
   { id: 'tt', emoji: '🗜', ko: 'TTM 스퀴즈 발사', family: 'D', tf: '5m', needs: B5, rule: '볼린저가 켈트너(1.5 ATR) 안 6봉↑ → 풀림 · 모멘텀 +·오름 · 양봉', src: 'John Carter, Mastering the Trade (TTM Squeeze)', fn: tTT },
   { id: 'ax', emoji: '🧭', ko: 'ADX +DI 교차', family: 'D', tf: '5m', needs: B5, rule: '3봉 안 +DI > −DI 교차 · ADX 20↑ 오름 · EMA20 위 양봉', src: 'Wilder (1978) DMI/ADX', fn: tAX },
   { id: 'el', emoji: '🚦', ko: '엘더 임펄스 초록', family: 'D', tf: '5m', needs: B5, rule: 'EMA13·MACD 히스토그램 둘 다 오름(초록) 처음 · EMA50 오름·위', src: 'Alexander Elder, Come Into My Trading Room (Impulse System)', fn: tEL },
   { id: 'cw', emoji: '🎚', ko: 'RSI 강세 범위 눌림', family: 'D', tf: '5m', needs: B5, rule: '30봉 RSI 40↑ 지킴·70↑ 닿음 → 50↓ 눌림 뒤 오름 · 목표 30봉 고점', src: 'Cardwell·Constance Brown RSI 범위 규칙', fn: tCW },
   { id: 'ob', emoji: '📦', ko: 'OBV 선행 신고가', family: 'D', tf: '5m', needs: B5, rule: 'OBV 20봉 신고가 · 값은 고점 1.5 ATR 아래 · EMA20>EMA50 양봉', src: 'Granville (1963) OBV', fn: tOB },
-  { id: 'e9', emoji: '〽', ko: '1분 EMA9·21 눌림', family: 'D', tf: '1m', needs: B15, rule: '5분 오름 · 1분 EMA9>EMA21 · EMA21 까지 눌림 → 강한 양봉', src: '다중 시간 추세 눌림 (Elder 삼중 스크린 방식)', fn: tE9 },
+  { id: 'e9', emoji: '〽', ko: '1분 EMA9·21 눌림', family: 'D', tf: '1m', needs: B15, rule: '5분 오름 · 1분 EMA9>EMA21 · EMA21 까지 눌림 → 강한 양봉', src: '다중 시간 추세 눌림 (Elder 삼중 스크린 방식)', dup: 'rb', vote: 'rb', fn: tE9 },
   { id: 'pv', emoji: '🎒', ko: '포켓 피벗', family: 'A', tf: '5m', needs: B5, rule: '양봉 거래대금 > 10봉 하락봉 최대 · EMA20 근처 들림 · 1.5 ATR 안', src: 'Morales·Kacher, Trade Like an O\'Neil Disciple', fn: tPV },
   { id: 'o1', emoji: '🌇', ko: '9시 첫 15분 돌파', family: 'A', tf: '1m', needs: B1, rule: 'KST 9:00~9:15 고점 2시간 안 첫 돌파 · 거래대금 1.5배↑ · 목표 폭만큼', src: 'Toby Crabel 시작 범위 돌파 (ORB)', fn: tO1 },
-  { id: 'bf', emoji: '🚩', ko: '거래량 폭발 뒤 첫 눌림', family: 'A', tf: '1m', needs: B1, rule: '3배↑ 폭발·3 ATR↑ 막대 → 2~8봉 절반 안 눌림(거래 줄어듦) → 첫 돌파', src: '깃발 / 첫 눌림 (Bulkowski 깃발 통계)', fn: tBF },
   { id: 'hl', emoji: '🪜', ko: '저점 높임 + 작은 박스 돌파', family: 'A', tf: '1m', needs: B1, rule: '저점 꼭지 둘 높임 · 3 ATR↓ 박스 고점 첫 돌파 · 거래대금 1.2배↑ · 5분 내림 아님', src: '다우 이론 추세 구조 (높은 저점) + 박스 돌파', fn: tHL },
 ];
-for (const d of BAR_TECH) { d.bt = true; d.shadow = false; Object.freeze(d); }
+for (const d of BAR_TECH) { d.bt = true; d.shadow = false; d.vote ||= d.id; Object.freeze(d); }
 export const DT = Object.freeze([...BAR_TECH, ...FLOW_TECH]);
 export const DT_IDS = Object.freeze(DT.map(d => d.id));
 export const DT_BY = Object.freeze(Object.fromEntries(DT.map(d => [d.id, d])));
@@ -329,7 +328,15 @@ export const DT_SKIPPED = Object.freeze([
   { what: '5분 시작 30분 돌파', dup: 'or', why: '🌄 시작 30분 돌파 (1분 15분판 🌇 만 새로)' },
   { what: 'NR4·인사이드 봉', dup: 'nr', why: '🤏 NR7·인사이드 봉 돌파' },
   { what: '볼린저 밴드폭 스퀴즈 돌파', dup: 'sq', why: '🌀 (켈트너·모멘텀 쓰는 🗜 TTM 만 새로)' },
+  { what: '거래량 폭발 뒤 첫 눌림 (1분 깃발)', dup: 'fl', why: '⛰ 깃발·삼각 수렴 돌파 (setupstf 가 fl@1m 으로도 돌림)' },
 ]);
+// 합의 표: 같은 표(vote) 기술은 한 표로 (센 것 하나만) · e5dip = 🪃🔋⏬ · zv 는 📏 vb 와, e9 는 🎀 rb 와 같은 표 → 데스크가 기존 자리와 같이 셀 때 두 번 안 셈
+export const DT_VOTE = Object.freeze(Object.fromEntries(DT.map(d => [d.id, d.vote || d.id])));
+export function deskVotes(hits = []) {
+  const by = new Map();
+  for (const r of hits || []) { if (!r) continue; const k = DT_VOTE[r.id] || r.id, o = by.get(k); if (!o || r.strength > o.strength) by.set(k, r); }
+  return [...by.values()].sort((a, b) => b.strength - a.strength);
+}
 
 // 기술 하나 보기: ctx = { P: deskPrep 결과, i?(그 기술 봉 번호 · 없으면 마지막 닫힌 봉), i5?, i1?, trades?, book?, now? }
 export function detect(id, ctx = {}) {
@@ -352,19 +359,23 @@ export function deskScan(ctx = {}, ids = DT_IDS) {
 
 // ── 1년 시험 (봉 기술만) ───────────────────────────────────────────────────
 //  신호 봉 다음 봉 시가에 삼 · 손절(그 시가 기준 1.2% 로 자름)·목표 · 최대 30분 (같은 봉에 둘 다 닿으면 손절 먼저 · 시가가 손절 아래면 시가)
-//  비용 왕복 0.18% (수수료 0.04%×2 + 미끄러짐 0.05%×2) 뺌 · 같은 기술은 앞 거래가 끝난 뒤에만 다시
-export function btTrade(S, i, hit, { holdMin = DK.holdMin, cost = DK_COST } = {}) {
+//  시가가 이미 손절 아래(갭)면 빼지 않고 시가에 바로 손절로 셈 ('gap0') · 시가가 이미 목표 위면 시가에 사서 바로 팖으로 셈 ('gapup' · 비용만 잃음)
+//  비용 왕복 0.18% (수수료 0.04%×2 + 미끄러짐 0.05%×2 · cost 로 바꿈) 뺌 · 손절·갭 청산엔 미끄러짐 stopSlip 0.05% 더 · 같은 기술은 앞 거래가 끝난 뒤에만 다시
+export function btTrade(S, i, hit, { holdMin = DK.holdMin, cost = DK_COST, stopSlip = DK.stopSlip } = {}) {
   const u = S.u || 5, H = Math.max(1, Math.round(holdMin / u)), last = i + H;
   if (!hit || last > S.n - 1) return null;
   const e = S.o[i + 1], tg = hit.target, stop = Math.max(hit.stop, e * (1 - DK.stopMax / 100));
-  if (!(e > stop) || !(e < tg)) return null;
+  if (!(e > 0)) return null;
   let x = S.c[last], j = last, why = 'time';
-  for (let k = i + 1; k <= last; k++) {
+  if (!(e > stop)) { x = e; j = i + 1; why = 'gap0'; }
+  else if (!(e < tg)) { x = e; j = i + 1; why = 'gapup'; }
+  else for (let k = i + 1; k <= last; k++) {
     if (k > i + 1 && S.o[k] <= stop) { x = S.o[k]; j = k; why = 'gap'; break; }
     if (S.l[k] <= stop) { x = stop; j = k; why = 'stop'; break; }
     if (S.h[k] >= tg) { x = tg; j = k; why = 'target'; break; }
   }
-  return { r: (x / e - 1) * 100 - cost, gross: (x / e - 1) * 100, exit: j, why, entry: e, px: x };
+  const extra = why === 'stop' || why === 'gap' || why === 'gap0' ? stopSlip : 0;
+  return { r: (x / e - 1) * 100 - cost - extra, gross: (x / e - 1) * 100, exit: j, why, entry: e, px: x };
 }
 export function statsOf(rs) {
   const n = rs.length; if (!n) return { n: 0, mean: null, se: null, win: null, t: null, sum: 0 };
@@ -372,17 +383,19 @@ export function statsOf(rs) {
   return { n, mean: +m.toFixed(4), se: se == null ? null : +se.toFixed(4), win: Math.round(rs.filter(x => x > 0).length / n * 100), t: se > 0 ? r2(m / se) : null, sum: +rs.reduce((s, x) => s + x, 0).toFixed(3) };
 }
 // candlesByCoin: { 'KRW-XXX': { m5: 봉[], m1: 봉[] } } 또는 { 'KRW-XXX': 5분봉[] } → { cost, holdMin, ids: { id: { n, mean, se, win, t, sum, coins } }, shadow: [...] }
-export function btDeskTech(candlesByCoin = {}, { ids = DT_BAR, holdMin = DK.holdMin, cost = DK_COST } = {}) {
+//  costFor(market) → 그 코인 왕복 비용 % (예: m => costOf(m, cfg, { book: false }) · 스프레드·배운 미끄러짐 포함) · 없으면 cost
+export function btDeskTech(candlesByCoin = {}, { ids = DT_BAR, holdMin = DK.holdMin, cost = DK_COST, costFor = null, stopSlip = DK.stopSlip } = {}) {
   const acc = Object.fromEntries(ids.filter(id => DT_BY[id]?.bt).map(id => [id, { rs: [], coins: 0 }]));
-  for (const x of Object.values(candlesByCoin || {})) {
+  for (const [mk, x] of Object.entries(candlesByCoin || {})) {
     const P = deskPrep(Array.isArray(x) ? { m5: x } : { m5: x?.m5 || null, m1: x?.m1 || null });
+    const cc = typeof costFor === 'function' ? +costFor(mk) : NaN, cst = fin(cc) && cc >= 0 ? cc : cost;
     for (const id of Object.keys(acc)) {
       const d = DT_BY[id], S = d.tf === '1m' ? P.S1 : P.S5; if (!S?.n) continue;
       let next = DTP.warm, got = 0;
       for (let i = DTP.warm; i < S.n - 1; i++) {
         if (i < next) continue;
         const hit = detect(id, { P, i }); if (!hit) continue;
-        const tr = btTrade(S, i, hit, { holdMin, cost }); if (!tr) continue;
+        const tr = btTrade(S, i, hit, { holdMin, cost: cst, stopSlip }); if (!tr) continue;
         acc[id].rs.push(tr.r); got++; next = tr.exit;
       }
       if (got) acc[id].coins++;

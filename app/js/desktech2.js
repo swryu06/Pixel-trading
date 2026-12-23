@@ -7,14 +7,14 @@ const fin = Number.isFinite;
 export const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 export const r2 = x => +(+x).toFixed(2), r3 = x => +(+x).toFixed(3), r4 = x => +(+x).toFixed(4);
 
-// 공통 규칙: 손절은 구조 (산 값보다 아래 · 0.25% 보다 가까우면 0.25% 로 벌림 · 1.2% 보다 멀면 안 삼) · 목표 0.8R 미만이면 1.5R · 3% 위로는 안 잡음
-//  비용: 수수료 0.04%/한쪽 + 미끄러짐 0.05%/한쪽 → 왕복 0.18% · 보유 최대 30분
-export const DK = Object.freeze({ stopMax: 1.2, stopMin: 0.25, tgtMinR: 1, tgtR: 1.5, tgtMax: 3, fee: 0.04, slip: 0.05, holdMin: 30 });
+// 공통 규칙: 손절은 구조 (산 값보다 아래여야 함 · 손절 ≥ 산 값이면 null · 0.5% 보다 가까우면 0.5% 로 벌림(= 앱 단타 SCALP.stopMin) · 1.2% 보다 멀면 안 삼) · 목표 1R 미만이면 1.5R · 3% 위로는 안 잡음
+//  비용: 수수료 0.04%/한쪽 + 미끄러짐 0.05%/한쪽 → 왕복 0.18% (기본 · 1년 시험엔 코인별 costOf 를 넘길 수 있음) · 손절 청산엔 미끄러짐 0.05% 더 · 보유 최대 30분
+export const DK = Object.freeze({ stopMax: 1.2, stopMin: 0.5, tgtMinR: 1, tgtR: 1.5, tgtMax: 3, fee: 0.04, slip: 0.05, stopSlip: 0.05, holdMin: 30 });
 export const DK_COST = r3(2 * (DK.fee + DK.slip));
 
 // 기술 결과 하나 만들기 (안 되면 null)
 export function finish(def, entry, stop, target, strength, why, extra = null) {
-  if (!def || !(entry > 0) || !fin(stop)) return null;
+  if (!def || !(entry > 0) || !fin(stop) || !(stop < entry)) return null; // 구조가 틀린 신호(손절 ≥ 산 값)는 숨기지 않고 버림
   const floor = entry * (1 - DK.stopMin / 100);
   if (stop > floor) stop = floor;
   if (!(stop > 0 && stop < entry)) return null;
@@ -64,7 +64,7 @@ export function normBook(snaps, now = Infinity) {
 const lastAt = xs => (xs?.length ? Math.max(...xs.map(x => +(Array.isArray(x) ? x[0] : (x?.at ?? x?.ts ?? x?.timestamp))).filter(fin)) : NaN);
 
 export const DT2 = Object.freeze({
-  cv: { winMin: 10, recentMin: 3, lowGap: 0.05, bounce: 0.1, minN: 30, stopBuf: 0.1 }, // 🧮 CVD
+  cv: { winMin: 10, minSpanMin: 5, recentMin: 3, lowGap: 0.05, bounce: 0.1, minN: 30, stopBuf: 0.1 }, // 🧮 CVD
   ab: { winMs: 60e3, baseMs: 5 * 60e3, sellX: 3, share: 0.65, minKRW: 5e6, hold: 0.05, stopBuf: 0.15 }, // 🧽 흡수
   wp: { lookMs: 120e3, medMs: 10 * 60e3, x: 10, minKRW: 2e7, afterMs: 15e3, share: 0.6, dip: 0.15, stopBuf: 0.2 }, // 🐋 고래
   of: { winMs: 10e3, wins: 3, minSnaps: 6, norm: 0.5, spMax: 0.3, lowMs: 60e3, stopBuf: 0.1 }, // 🌊 OFI
@@ -72,10 +72,13 @@ export const DT2 = Object.freeze({
 });
 
 // 🧮 CVD 상승 다이버전스: 최근 10분 체결 · 앞 7분 최저가보다 최근 3분 최저가가 0.05%↑ 낮은데 그 순간 누적 체결 차(CVD)는 더 높음 → 바닥에서 0.1%↑ 튐 · 최근 60초 매수 우위
+//  flow.js 링은 3000건만 남아 거래 많은 코인은 10분을 못 덮음 → 덮은 만큼(5분↑)을 창으로 쓰고 '최근' 은 그 창의 30%
 export function detCV(def, T, now) {
-  const P = DT2.cv, w0 = now - P.winMin * 60e3, rc = now - P.recentMin * 60e3;
+  const P = DT2.cv, first = T.length ? T[0].at : NaN, span = Math.min(P.winMin * 60e3, now - first + 60e3);
+  if (!(span >= P.minSpanMin * 60e3)) return null;
+  const w0 = now - span, rc = now - span * P.recentMin / P.winMin;
   const xs = T.filter(x => x.at > w0);
-  if (xs.length < P.minN || xs[0].at > w0 + 60e3) return null; // 10분을 다 덮어야
+  if (xs.length < P.minN) return null;
   let cvd = 0, eLo = Infinity, eC = 0, rLo = Infinity, rC = 0, rAt = 0, d60 = 0;
   for (const x of xs) {
     cvd += x.buy ? x.krw : -x.krw;
@@ -127,7 +130,7 @@ export function ofiOf(B) {
 }
 export function detOF(def, B, now) {
   const P = DT2.of, t0 = now - P.wins * P.winMs, k0 = B.findIndex(x => x.at > t0);
-  if (k0 < 1 || B.length - k0 < P.minSnaps) return null;
+  if (k0 < 1 || B.length - k0 < P.minSnaps || t0 - B[k0 - 1].at > P.winMs) return null; // 기준 호가가 창 시작보다 너무 낡으면 안 씀
   const e = ofiOf(B), sums = new Float64Array(P.wins); let dep = 0, dn = 0;
   for (let k = k0; k < B.length; k++) { const w = Math.min(P.wins - 1, Math.floor((B[k].at - t0 - 1) / P.winMs)); sums[w] += e[k]; dep += (B[k].bq + B[k].aq) / 2; dn++; }
   const tot = sums.reduce((s, x) => s + x, 0), nrm = dep > 0 ? tot / (dep / dn) : 0, L = B.at(-1), F = B[k0 - 1], mid = (L.bid + L.ask) / 2, sp = (L.ask - L.bid) / mid * 100;
