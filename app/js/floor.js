@@ -1,6 +1,7 @@
 // 🎨 v194 사무실 탭 위쪽 (승인 시안): 코인 알약 · 시세 카드 · 작은 차트 · 진행 상태 · 6단계 · 실시간 발언.
 //  매매·AI 는 그대로 (보여 주기만). 시세는 빗썸 공개 API (사무실 탭이 보일 때만 · 절전·숨김이면 안 받음).
 import { AGENTS, nameOf, AWAY } from './office.js';
+import { ENTRY_LABEL } from './journal.js';
 
 export const STEPS6 = [['애널리스트', '분석'], ['토론', '강혁·동헌'], ['다인', '감사'], ['리스크', '점검'], ['승우', '결재'], ['성안', '실행']];
 export const BIG6 = ['분석 중', '토론 중', '다인 감사', '리스크 점검', '승우 결재', '성안 실행'];
@@ -140,17 +141,22 @@ export function setupFloor({ engine, office, $, logs, getLast, openConsole, onBe
     const run = m.step >= 0, pend = st.pending && !st.pending.dip && !st.pending.confirm;
     // 결재 대기: 회의는 끝났지만 6단계 중 '승우 결재' 에 머묾 (지난 회의에서 지나온 단계는 완료로)
     const pAt = st.pending?.createdAt || now, fresh = m.lastAt && pAt - m.lastAt < 15 * 60e3 && pAt >= m.lastAt; // 방금 끝난 회의가 올린 결재인지 (대기 작전 도착 결재는 회의 없이)
-    const exe = !run && !pend && m.boughtAt && now - m.boughtAt < 90e3, fresh2 = exe && m.lastAt && m.boughtAt - m.lastAt < 30 * 60e3;
+    const exe = !run && !pend && m.boughtAt && now - m.boughtAt < 90e3;
+    // 🔧 방금 산 보유 (회의 아닌 코드 매수일 수 있음 → 지난 회의 코인·단계로 보여 주지 않음)
+    const nb = exe ? (st.positions || []).filter(p => p && (p.openedAt || 0) >= m.boughtAt - 120e3).sort((a, b) => (b.openedAt || 0) - (a.openedAt || 0))[0] : null;
+    const fromMeet = !!(nb && last && last.market === nb.market && m.lastAt && m.boughtAt - m.lastAt < 30 * 60e3);
+    const fresh2 = exe && fromMeet;
+    const nbLane = nb ? (ENTRY_LABEL[nb.via] || (nb.scout ? '🚩 선발대' : '')) : '';
     const v = run ? m : exe ? { step: 5, seen: (fresh2 ? (m.lastSeen || 1) & 0b11111 : 0) | 0b110000, stepAt: m.boughtAt, at: fresh2 ? m.lastAt : m.boughtAt } : pend ? { step: 4, seen: (fresh ? (m.lastSeen || 1) & 0b1111 : 0) | 0b10000, stepAt: pAt, at: fresh ? m.lastAt : pAt } : null;
     const nBusy = Object.entries(office.people).filter(([k, p]) => ANALYST.has(k) && p.busy).length;
     const stName = $('#stage-name')?.textContent || '';
     const big = run ? BIG6[m.step] : exe ? BIG6[5] : pend ? '승우 결재' : /다시 보기/.test(stName) ? '다시 보기' : '대기 중';
-    const sub = run && m.step === 0 && nBusy ? `애널리스트 ${nBusy}명 동시 분석 중` : run ? stName : exe ? '매수 주문을 넣었어요' : pend ? `${st.pending.name || ''} 매수 · 대표님 결재를 기다려요` : /다시 보기/.test(stName) ? stName : ($('#bar-msg')?.textContent || '');
+    const sub = run && m.step === 0 && nBusy ? `애널리스트 ${nBusy}명 동시 분석 중` : run ? stName : exe ? `${nb ? `${nb.name} ` : ''}매수 주문을 넣었어요${nbLane && !fromMeet ? ` (${nbLane})` : ''}` : pend ? `${st.pending.name || ''} 매수 · 대표님 결재를 기다려요` : /다시 보기/.test(stName) ? stName : ($('#bar-msg')?.textContent || '');
     const el = v ? mmss(now - v.at) : '';
     const set = (id, v) => { const x = $(id); if (x && x.textContent !== v) x.textContent = v; };
     set('#oh-stage', run ? (m.step === 0 && nBusy ? `애널리스트 ${nBusy}명 동시 분석 중` : `${BIG6[m.step]} · ${stName}`) : exe ? '성안 실행 · 매수 주문' : pend ? `승우 결재 대기 · ${st.pending.name || ''}` : big);
     set('#oh-el', v ? `경과 ${el}` : e?.timer ? '근무 중' : '대기');
-    set('#st-coin', pend && !run ? st.pending.name || '—' : run ? m.coin || (last && last.at >= m.at && last.name) || '전체 코인' : last?.name || '전체 코인');
+    set('#st-coin', exe && nb ? nb.name : pend && !run ? st.pending.name || '—' : run ? m.coin || (last && last.at >= m.at && last.name) || '전체 코인' : last?.name || '전체 코인');
     const scalp = cfg.style !== 'swing', every = (() => { try { return e.everyMin(); } catch { return cfg.analysisEveryMin || 15; } })();
     set('#st-mode', `${scalp ? '스캘핑' : '스윙'} · ${every}분 주기${st.auto?.on ? ' · ⚡ 오토' : ''}`);
     set('#st-big', big); set('#st-sub', sub || '—'); set('#st-el', v ? el : '0:00');
