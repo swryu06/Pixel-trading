@@ -18,7 +18,7 @@ import { tickOf } from './wall.js';
 export const XX = Object.freeze({
   key: 'exitxLog', keep: 300, pendMax: 40, slip0: 0.1, minRows: 30, tMin: 1.5, liveN: 20, liveMin: 5, liveDays: 14, proofMs: 10 * 60e3,
   gradeLagMs: 2 * 60e3, gradeMaxMs: 16 * 3600e3, everyMs: 60e3, wickMinMin: 10, wickMaxMin: 120,
-  lsWaitMs: 5000, lsStepMs: 1000, lsMinRows: 50, lsDays: 8, lsT: 2, lsStopPad: 0.2, lsLateMs: 60e3, minKRW: 5000,
+  lsWaitMs: 5000, lsStepMs: 1000, lsMinRows: 50, lsDays: 8, lsT: 2, lsStopPad: 0.2, lsLateMs: 60e3, minKRW: 5000, lsCancelN: 3,
 });
 export const LS_WHY = new Set(['target', 'scalptime', 'partial']); // 💸 급하지 않은 매도 (📦 박스 목표·📈 단계 익절도 target·partial 로 옴)
 const KO = { h: '⏱ 60분 정리 예외', w: '🪤 올린 손절 5분봉 확인', l: '💸 지정가 먼저 매도' };
@@ -47,7 +47,7 @@ export function xxSave(v) {
 //  닿음 판정은 봉 저가 먼저(보수적) → 그 뒤 고가로 최고가·추적선 올림 · 끝(until)이면 마지막 봉 종가 · 모든 매도에 미끄러짐 slip
 //  → { px, why: 'stop'|'hard'|'close'|'end', t } | null
 export function simHold(bars, o = {}) {
-  const xs = (bars || []).filter(b => b && fin(b.t) && b.c > 0 && b.t + 60e3 > o.from && b.t < o.until).sort((a, b) => a.t - b.t);
+  const xs = (bars || []).filter(b => b && fin(b.t) && b.c > 0 && b.t >= o.from - 1 && b.t < o.until).sort((a, b) => a.t - b.t); // 🔧 v211 검사: 판 순간이 든 1분봉은 안 씀 (판 다음 분부터 · 그 분의 앞선 고가·저가가 섞이지 않게)
   if (!xs.length || !(o.stop > 0)) return null;
   const sl = 1 - (fin(o.slip) ? o.slip : XX.slip0) / 100, out = (px, why, t) => ({ px: px * sl, why, t });
   let stop = o.stop, peak = o.peak > 0 ? o.peak : 0;
@@ -224,17 +224,20 @@ export const methods = {
 // ── 💸 실전 길 (broker.sell · XL.limit 이 켜졌을 때만 · 시험은 가짜 api 로) ─────────────────────
 //  1) 지정가(매도 1호가 −1호가 단위)로 걸기 · 못 걸면 null (→ 평소 시장가)
 //  2) 5초 동안 1초마다 주문 확인 · 다 팔리면 끝 · 값(pxNow)이 손절선 +0.2% 안으로 내려오면 바로 취소
-//  3) 취소 → 주문 다시 읽기(못 읽으면 결과 모름 → 잔고로 맞춤) · 남은 양이 5천 원↑ 이면 시장가 · 아래면 찌꺼기로 둠
+//  3) 취소 → 주문 다시 읽기 · done·cancel 이 확인될 때까지 3번 · 끝내 못 하면 throw (e.lsOpen = uuid: 주문이 아직 걸려 있을 수 있음 → broker 가 판 것으로 보지 않고 기록을 남김)
+//     남은 양이 5천 원↑ 이면 시장가 · 아래면 찌꺼기 (dust: 남은 양 → broker 가 원래 이유로 전량 판 것으로 기록)
+//  지금 값(pxNow)을 모르면 바로 취소·시장가 (손절선 근처 취소가 꺼지지 않게)
 //  → { vol, funds, fee, lim:{ L, vol }, mk:{ vol } , uuid } · 결과 모름은 throw (e.unknown)
 export async function limitSellFlow(api, { market, qty, ask, bid, stop = 0, fmtVol = String }, o = {}) {
   const sleep = o.sleep || (ms => new Promise(r => setTimeout(r, ms))), pxNow = o.pxNow || (() => 0), now = o.now || Date.now;
   const fillOf = o.fillOf || (x => { const vol = +x?.executed_volume || 0, funds = (x?.trades || []).reduce((a, t) => a + (+t.funds || +t.price * +t.volume || 0), 0) || vol * (+x?.price || 0); return { vol, funds, fee: +x?.paid_fee || 0 }; });
   const unk = e => Object.assign(e instanceof Error ? e : new Error(String(e)), { unknown: true });
+  const lsOpenErr = (e, u) => Object.assign(unk(e), { lsOpen: u || '?' });
   if (!(ask > 0) || !(bid > 0) || !(qty > 0) || !api?.sellLimit) return null;
   const L = limitPx(ask, bid);
   if (!(L * qty >= XX.minKRW)) return null;
   let od;
-  try { od = await api.sellLimit(market, L, fmtVol(qty)); } catch (e) { if (o.unknownErr?.(e)) throw unk(e); return null; }
+  try { od = await api.sellLimit(market, L, fmtVol(qty)); } catch (e) { if (o.unknownErr?.(e)) throw lsOpenErr(e, '?'); return null; } // 결과 모름: 지정가가 걸렸을 수 있음 (uuid 모름 → 다음에 빗썸 대기 주문에서 찾아 취소)
   if (!od?.uuid) return null;
   const t0 = now();
   let x = null, cut = '';
@@ -243,17 +246,25 @@ export async function limitSellFlow(api, { market, qty, ask, bid, stop = 0, fmtV
     try { x = await api.order(od.uuid); } catch { x = null; }
     if (x?.state === 'done') break;
     const p = +pxNow();
-    if (stop > 0 && p > 0 && p <= stop * (1 + XX.lsStopPad / 100)) { cut = 'stop'; break; }
+    if (!(p > 0)) { cut = 'nopx'; break; } // 🔧 v211 검사: 지금 값을 모르면 손절선 근처 취소를 못 함 → 바로 취소·시장가
+    if (stop > 0 && p <= stop * (1 + XX.lsStopPad / 100)) { cut = 'stop'; break; }
   }
   if (x?.state !== 'done') {
-    try { await api.cancel(od.uuid); } catch { /* 이미 끝났을 수 있음 */ }
-    try { x = await api.order(od.uuid); } catch (e) { throw unk(e); } // 체결 여부 모름 → 잔고로
-    if (x?.state === 'wait') throw unk(new Error('지정가 매도 취소가 확인되지 않음'));
+    // 🔧 v211 검사: 취소가 확인(done·cancel)될 때까지 다시 취소·다시 읽기 · 끝내 확인 못 하면 '주문이 아직 걸려 있을 수 있음'(lsOpen) → 잔고로 판 것으로 보지 않음
+    let ok = false;
+    for (let i = 0; i < XX.lsCancelN && !ok; i++) {
+      if (i) await sleep(XX.lsStepMs);
+      try { await api.cancel(od.uuid); } catch { /* 이미 끝났을 수 있음 */ }
+      try { x = await api.order(od.uuid); } catch { x = null; }
+      ok = x?.state === 'done' || x?.state === 'cancel';
+    }
+    if (!ok) throw lsOpenErr(new Error('지정가 매도 취소가 확인되지 않음'), od.uuid);
   }
   const a = fillOf(x);
-  const rest = Math.max(0, qty - a.vol);
+  const rest = Math.max(0, qty - a.vol), pr = +pxNow() || bid;
   let b = { vol: 0, funds: 0, fee: 0, uuid: null };
-  if (rest * (+pxNow() || bid) >= XX.minKRW) {
+  if (rest * pr < XX.minKRW && rest > 0 && a.vol > 0) return { vol: a.vol, funds: a.funds, fee: a.fee, uuid: od.uuid, lim: { L, vol: a.vol, cut }, mk: { vol: 0 }, dust: rest, dustPx: pr }; // 🔧 v211 검사: 남은 양이 최소 주문 밑 → 찌꺼기로 (broker 가 원래 이유로 전량 기록)
+  if (rest * pr >= XX.minKRW) {
     let mo;
     try { mo = await api.sellMarket(market, fmtVol(rest)); } catch (e) { if (o.unknownErr?.(e)) throw unk(e); if (!a.vol) throw e; mo = null; }
     if (mo?.uuid) { const f = o.waitFill ? await o.waitFill(mo.uuid) : fillOf(await api.order(mo.uuid)); b = { vol: f.vol, funds: f.funds, fee: f.fee, uuid: mo.uuid }; }

@@ -279,18 +279,25 @@ export class Broker {
   }
 
   // 시장가 매도 (가진 만큼만). 포지션을 산 모드(가상/실전) 기준으로 팝니다. why: 파는 이유 (결과를 모를 때 기록용)
-  async sell(st, pos, price, why = '') {
+  //  opt.whole: false 면 보유 일부(절반 익절)만 파는 중 (💸 찌꺼기를 판 것으로 안 셈 · 남은 보유와 같이 감)
+  //  opt.pxNow(m): 💸 호가가 신선하지 않을 때 쓸 지금 값 (엔진의 실시간 체결가·시세) · 둘 다 없으면 지정가를 안 걸고 바로 시장가
+  async sell(st, pos, price, why = '', opt = {}) {
     if ((pos.mode || this.cfg.mode) !== 'live') {
       const fill = price * (1 - this.cfg.slippagePct / 100);
       const gross = pos.qty * fill; const fee = gross * this.cfg.feePct / 100;
       st.cash = (st.cash ?? this.cfg.capitalKRW) + gross - fee;
       return { proceeds: gross - fee, avg: fill, fee, qty: pos.qty };
     }
-    const acc = await this.api.accounts();
-    const have = bal(acc, pos.market.slice(4));
+    let acc = await this.api.accounts();
+    let have = bal(acc, pos.market.slice(4));
     // 지난 매도의 결과를 몰랐으면: 그때보다 코인이 줄었으면 팔린 것으로 기록 (다시 팔지 않음)
     const old = pos.id && this.leftover(st).find(x => x.side === 'ask' && x.posId === pos.id);
     if (old) {
+      // 🔧 v211 검사: 💸 지정가가 아직 걸려 있을 수 있는 기록 → 먼저 취소를 확인 (걸린 코인은 잔고에서 빠져 '판 것'으로 보이므로) · 못 하면 기록을 남기고 다음에 다시
+      if (old.ls) {
+        if (!(await this._lsClear(pos.market, old))) throw new Error('💸 지난 지정가 매도 주문이 빗썸에 아직 걸려 있을 수 있어 취소를 확인하는 중 (곧 다시)');
+        acc = await this.api.accounts(); have = bal(acc, pos.market.slice(4));
+      }
       this._done(st, old);
       // 오래된 기록(앱이 다시 켜짐·5분 넘음)은 잔고 차이를 믿지 않고 빗썸 주문 목록으로 확인. 못 찾거나 못 읽으면 예전처럼 가진 만큼 팖
       const f = isOldIntent(old) ? await this._ownSold(old, Math.min(pos.qty, old.qty), price) : this._soldFrom(old, have, bal(acc, 'KRW'), Math.min(pos.qty, old.qty), price);
@@ -304,12 +311,17 @@ export class Broker {
     try {
       let o;
       // 💸 v211B 지정가 먼저 매도: 증명된 뒤(XL.limit)만 · 급하지 않은 매도만 (목표가·20분 점검·절반 익절 · 손절·60분·반납·유의 아님) · 못 걸면 예전 시장가
-      if (XL.limit && this.cfg.limitSell !== 'off' && LS_WHY.has(why) && this.api.sellLimit && ob0?.ask > 0 && ob0?.bid > 0) {
-        const r = await limitSellFlow(this.api, { market: pos.market, qty, ask: ob0.ask, bid: ob0.bid, stop: +pos.stop || 0, fmtVol }, { unknownErr, waitFill: async u => { const w = await this._waitFill(u); return { vol: w.vol, funds: w.funds, fee: w.fee }; }, pxNow: () => bookNow(pos.market)?.bid || 0 });
+      // 🔧 v211 검사: 지금 값은 신선한 1호가 → 없으면 엔진의 실시간 체결가·시세 (손절선 근처 취소가 꺼지지 않게) · 그것도 없으면 지정가 안 검
+      const pxNow = () => bookNow(pos.market)?.bid || +opt?.pxNow?.(pos.market) || 0;
+      if (XL.limit && this.cfg.limitSell !== 'off' && LS_WHY.has(why) && this.api.sellLimit && ob0?.ask > 0 && ob0?.bid > 0 && pxNow() > 0) {
+        const r = await limitSellFlow(this.api, { market: pos.market, qty, ask: ob0.ask, bid: ob0.bid, stop: +pos.stop || 0, fmtVol }, { unknownErr, waitFill: async u => { const w = await this._waitFill(u); return { vol: w.vol, funds: w.funds, fee: w.fee }; }, pxNow });
         if (r && r.vol > 0) {
           this._done(st, it);
-          const avg = r.funds / r.vol;
-          return this._shift(st, pos.market, { proceeds: r.funds - r.fee, avg, fee: r.fee, qty: r.vol, uuid: r.uuid, ob: { bid: ob0.bid, ask: ob0.ask }, ls: { fill: r.lim.vol > 0 ? 1 : 0, imp: +((avg / ob0.bid - 1) * 100).toFixed(3), L: r.lim.L, cut: r.lim.cut } });
+          const avg = r.funds / r.vol, ls = { fill: r.lim.vol > 0 ? 1 : 0, imp: +((avg / ob0.bid - 1) * 100).toFixed(3), L: r.lim.L, cut: r.lim.cut };
+          const f = this._shift(st, pos.market, { proceeds: r.funds - r.fee, avg, fee: r.fee, qty: r.vol, uuid: r.uuid, ob: { bid: ob0.bid, ask: ob0.ask }, ls });
+          // 🔧 v211 검사: 일부만 팔리고 남은 양이 최소 주문 밑(찌꺼기)이면 전량 판 것으로 (찌꺼기는 지금 값으로 셈 · 예전 '수동 정리' 와 같은 값) → 원래 이유(목표가·익절)로 기록
+          if (r.dust > 0 && opt?.whole !== false && qty >= pos.qty * 0.999) { const fe = this.cfg.feePct / 100, dv = r.dust * (r.dustPx || ob0.bid); return { ...f, proceeds: f.proceeds + dv * (1 - fe), fee: f.fee + dv * fe, qty: pos.qty, dust: 0, dustQty: r.dust }; }
+          return f;
         }
       }
       try { o = await this.api.sellMarket(pos.market, fmtVol(qty)); } catch (e) { throw unknownErr(e) ? unk(e) : e; }
@@ -318,6 +330,8 @@ export class Broker {
       return this._shift(st, pos.market, { proceeds: f.funds - f.fee, avg: f.vol ? f.funds / f.vol : price, fee: f.fee, qty: f.vol, uuid: o.uuid, ...(ob0 ? { ob: { bid: ob0.bid, ask: ob0.ask } } : {}) });
     } catch (e) {
       if (!e.unknown) { this._done(st, it); throw e; }
+      // 🔧 v211 검사: 💸 지정가가 아직 걸려 있을 수 있음 → 잔고(걸린 코인은 빠짐)로 '판 것'으로 보지 않음 · 기록을 남겨 다음 매도 때 취소부터 확인
+      if (e.lsOpen) { it.ls = e.lsOpen; FLIGHT.delete(it.id); this._save(); throw e; }
       let a;
       try { a = await this.api.accounts(); } catch { FLIGHT.delete(it.id); throw e; } // 기록은 남김 → 다음 매도 때 먼저 확인
       const f = this._soldFrom(it, bal(a, pos.market.slice(4)), bal(a, 'KRW'), qty, price);
@@ -326,6 +340,25 @@ export class Broker {
       if (f) return this._shift(st, pos.market, f);
       throw e; // 안 팔렸음 → 예전처럼 다시 시도
     }
+  }
+  // 💸 결과를 모르는 지정가 매도: 그 주문(모르면 빗썸 대기 주문 중 같은 양 · 기록 뒤 낸 것)을 취소하고 done·cancel 확인 → true · 못 하면 false
+  async _lsClear(market, it) {
+    let us = typeof it.ls === 'string' && it.ls !== '?' ? [it.ls] : null;
+    if (!us) {
+      let w; try { w = await this.api.orders({ market, state: 'wait', limit: 100 }); } catch { return false; }
+      us = (w || []).filter(o => o?.side === 'ask' && Date.parse(o.created_at) >= it.at - 5e3 && Math.abs(+o.volume - it.qty) <= 1e-8 + it.qty * 1e-6).map(o => o.uuid);
+    }
+    for (const u of us) {
+      let ok = false;
+      for (let i = 0; i < 3 && !ok; i++) {
+        if (i) await sleep(300);
+        try { await this.api.cancel(u); } catch { /* 이미 끝났을 수 있음 */ }
+        let x = null; try { x = await this.api.order(u); } catch { x = null; }
+        ok = x?.state === 'done' || x?.state === 'cancel';
+      }
+      if (!ok) return false;
+    }
+    return true;
   }
   // 앱이 판 만큼 같은 코인의 결과 모르는 매수 기록 기준을 옮김 (나중에 잔고로 맞출 때 판 코인을 '안 산 것'으로 보지 않게)
   _shift(st, market, f) {

@@ -16,6 +16,8 @@ import { kstTo } from './entry.js';
 import { statA, aggSum, verdict } from './robust.js';
 import { depthOf } from './thincoin.js';
 import * as J from './journal.js';
+import * as S from './store.js';
+import { clBad } from './codelane.js'; // 🔧 v211 검사: 큰 악재 (s2cTry·📢 과 같게)
 
 const fin = Number.isFinite;
 const r2 = x => Math.round(x * 100) / 100, r3 = x => Math.round(x * 1e3) / 1e3;
@@ -120,6 +122,10 @@ export const methods = {
     if (this.fastIn === e.m || this.fastChk?.[e.m] > now - 2 * 60e3) return null; // ⚡ 빠른 돌파가 이 코인을 보는 중
     if ((this.st.day?.lead || 0) >= LD.maxDay) { this.log?.(`⚡ ${name}: 선행 신호 매수 안 함 (오늘 ${LD.maxDay}번 다 씀)`); return null; }
     if ((this.st.positions || []).filter(p => p.via === LD.via).length >= LD.maxOpen) return null;
+    // 🔧 v211 검사: 빗썸 유의 종목 · 큰 악재 (급등 코인을 잡는 길이라 유의에 걸리기 쉬움) · 유의 목록을 못 읽으면 안 삼
+    let bad = ''; try { bad = clBad(e.m, name, S.load('newsCache', null), S.load('newsLog', null) || [], now); } catch { bad = ''; }
+    if (!bad && this.api?.warnings) { let ws = null; try { ws = await this.api.warnings(); } catch { ws = null; } if (!Array.isArray(ws)) bad = '빗썸 유의 목록을 못 읽음'; else if (ws.some(w => w?.market === e.m)) bad = '빗썸 유의 종목'; }
+    if (bad) { this.log?.(`⚡ ${name}: 선행 신호 매수 안 함 (🚫 ${bad})`); return null; }
     const r = await this.codeBuy({ m: e.m, name, px: e.px, last: e.px, depth: e.dp, stopPct: e.stopPct, targetPct: e.targetPct, sizeK: LD.sizeK, via: LD.via, tag: '⚡', who: 'BLITZ', spread: e.sp, scalp: true,
       text: `⚡ 선행 신호: ${name} ${e.src === 'u' ? '업비트' : '바이낸스'}가 3분 새 +${e.mv}% · 빗썸 ${e.bt > 0 ? '+' : ''}${e.bt}% → 그림자 증명을 통과한 길이라 작게 바로 삽니다`,
       thesis: `⚡ 선행 신호: ${e.src === 'u' ? '업비트' : '바이낸스'} +${e.mv}% · 빗썸 ${e.bt}% · 남은 차이 ${e.gap}%` }, now,

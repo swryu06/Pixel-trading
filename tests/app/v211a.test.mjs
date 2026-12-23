@@ -98,7 +98,8 @@ test('📏 30줄↑ · 평균 < 0 · t ≤ −2 일 때만 실전 → 깎기 켜
   NG.ngSetLive(false); assert.equal(NP.ngpInit(), true, '저장된 실전 상태 복원');
   const a = NG.aceGround({ decision: 'BUY', confidence: 80, summary: '좋아 보임' });
   assert.ok(a.cut, '실전이면 실제로 깎음');
-  const s2 = NP.ngpLoad(); s2.rows = s2.rows.map(r => ({ ...r, net: 0.3 })); assert.equal(NP.ngEval(s2), 'off'); assert.equal(s2.live, false);
+  const s2 = NP.ngpLoad(); s2.rows = s2.rows.map(r => ({ ...r, net: 0.3 })); assert.equal(NP.ngEval(s2), '', '🔧 켜기 전 그림자 줄로는 안 되돌림');
+  s2.rows.push(...Array.from({ length: 20 }, (_, i) => ({ at: s2.at + i, m: 'KRW-A', net: 0.2, src: 's' }))); assert.equal(NP.ngEval(s2), 'off'); assert.equal(s2.live, false);
   const noisy = NP.ngpLoad(); noisy.live = false; noisy.rows = Array.from({ length: 40 }, (_, i) => ({ at: i, net: i % 2 ? 1 : -1.1 }));
   assert.equal(NP.ngEval(noisy), '', '평균 − 이어도 t 가 −2 안 되면 그대로 그림자');
   NG.ngSetLive(false); mem.clear();
@@ -171,7 +172,7 @@ test('🟢 s2cTry: 막힘을 다 거친 뒤 codeBuy(엄한 길 · ×1 × 첫 20�
     api: { warnings: async () => [], orderbook: async () => [{ orderbook_units: units }] }, codeBuy: async (o, now, onBuy) => { got = o; onBuy?.(); return { pos: {}, id: 'x', krw: 9000 }; }, ph: () => ({}) };
   const c = { m: 'KRW-ZZ', px: 100.05, s: { id, s2: 1, stopPct: 0.8, targetPct: 1.4, ev: null } };
   const r = await S2C.methods.s2cTry.call(e, c, {}, Date.now());
-  assert.ok(r, '삼'); assert.equal(got.via, 's2code'); assert.equal(got.su, id); assert.equal(got.sizeK, 1); assert.ok(got.depth > 0, '1~3호가 깊이 넘김'); assert.equal(got.scalp, true);
+  assert.ok(r, '삼'); assert.equal(got.via, 's2code'); assert.equal(got.su, id); assert.equal(got.sizeK, 0.5, '🔧 이 길 첫 20번 ×0.5'); assert.ok(got.depth > 0, '1~3호가 깊이 넘김'); assert.equal(got.scalp, true);
   assert.ok(notes.some(n => n.buy && n.s2c), '1시간 6번 셈에 들어감');
   got = null; e.clNo = () => '서킷 브레이커';
   assert.equal(await S2C.methods.s2cTry.call(e, c, {}, Date.now()), null); assert.equal(got, null);

@@ -21,7 +21,7 @@ export const methods = {
   },
   // 📏 증명 (5분마다): 그림자 줄 ↔ 실제 거래 · 실전 줄은 1분봉으로 다시 셈 · 켜기/끄기
   async ngProofTick(now = Date.now()) {
-    const s = ngpLoad(), p0 = s.pend.length;
+    const s = ngpLoad(), p0 = s.pend.length, key = e => `${e.at}|${e.m}|${e.k}`, seen = new Set(s.pend.map(key));
     let n = ngLink(s, J.trades(), now);
     const due = s.pend.filter(e => e.k === 'cut' && now - e.at >= NGP.scoreMin * 60e3).slice(0, NGP.perScore);
     for (const e of due) {
@@ -30,6 +30,7 @@ export const methods = {
       s.pend = s.pend.filter(x => x !== e);
       if (r && Number.isFinite(r.net)) { s.rows.push({ at: e.at, m: e.m, net: r.net, src: 's' }); n++; }
     }
+    { const cur = ngpLoad(), add = cur.pend.filter(e => !seen.has(key(e))); if (add.length) { s.pend.push(...add); n++; } } // 🔧 v211 검사: 1분봉을 받는 사이 회의가 적은 줄(ngFlipNote)을 덮지 않게 다시 읽어 합침
     const ch = ngEval(s, now);
     if (ch) { ngSetLive(s.live); try { this.ui?.say?.('SIM', ch === 'on' ? `📏 수치 규칙 깎기를 실전으로 켭니다: 깎았다면 HOLD 였을 회의에서 실제로 산 거래가 ${s.why} 로 확실히 나빴어요.` : `📏 수치 규칙 깎기를 다시 그림자로: ${s.why}.`); } catch { /* 말만 */ } }
     if (n || ch || s.pend.length !== p0) ngpSave(s);

@@ -2185,7 +2185,7 @@ export class Engine {
       let lsId = null; try { lsId = this.lsStart?.(pos, why, px) ?? null; } catch { /* 💸 v211B 그림자 지정가 (1호가 기록만) */ }
       let f = pos.mode === 'hand'
         ? { proceeds: want * px * (1 - this.cfg.feePct / 100), avg: px, fee: want * px * this.cfg.feePct / 100, qty: want }
-        : await this.broker.sell(this.st, { ...pos, qty: want }, px, why);
+        : await this.broker.sell(this.st, { ...pos, qty: want }, px, why, { whole: fraction >= 1, pxNow: m => { const pa = this.pxAt?.[m]; return (pa && Date.now() - pa.at <= 30e3 && this.prices?.[m] > 0 ? this.prices[m] : 0) || this.fastPx?.(m) || this.prices?.[m] || 0; } }); // 🔧 v211 검사: 💸 호가가 신선하지 않을 때 지금 값 (실시간 체결 → 시세)
       try { this.lsAfter?.(lsId, f); } catch { /* 💸 v211B 그림자 */ }
       if (!f.gone && !(f.qty > 0)) throw new Error('매도가 체결되지 않았습니다');
       if (!f.gone && !(f.proceeds > 0) && px > 0) { this.log(`⚠ ${pos.name} 매도 체결 금액을 못 읽어 지금 시세로 적어요 (−100%로 적지 않게)`); f = { ...f, proceeds: f.qty * px * (1 - this.cfg.feePct / 100), avg: px, est: 1 }; } // 🔧 v199 안전망

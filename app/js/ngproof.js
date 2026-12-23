@@ -10,7 +10,7 @@ import { statA, aggSum } from './robust.js';
 
 const fin = Number.isFinite;
 const r3 = x => Math.round(x * 1e3) / 1e3;
-export const NGP = Object.freeze({ key: 'ngProof', keep: 200, pendKeep: 60, minN: 30, tMax: -2, linkMin: 30, pendH: 24, scoreMin: 65, scoreMaxH: 16, perScore: 2 });
+export const NGP = Object.freeze({ key: 'ngProof', keep: 200, pendKeep: 60, minN: 30, tMax: -2, linkMin: 30, pendH: 24, scoreMin: 65, scoreMaxH: 16, perScore: 2, offN: 20 });
 const openedOf = t => (t?.opened ? Date.parse(t.opened) : Date.parse(t?.at) - (t?.holdMin || 0) * 60e3);
 export function ngpLoad() {
   let s; try { s = load(NGP.key, null); } catch { s = null; }
@@ -48,15 +48,18 @@ export function ngLink(s, trades = [], now = Date.now()) {
   return n;
 }
 export function ngStat(rows) { return statA(aggSum((rows || []).filter(r => fin(r?.net)).map(r => [1, r.net, r.net * r.net]))); }
+export const liveRows = s => (s?.rows || []).filter(r => r?.src === 's' && (r.at || 0) >= (s.at || 0));
 // 켜기·끄기 (순수 · s 를 바꿈) → 'on' | 'off' | ''
 export function ngEval(s, now = Date.now()) {
   const st = ngStat(s.rows);
   if (!s.live && st.n >= NGP.minN && st.m < 0 && st.t <= NGP.tMax) { s.live = true; s.at = now; s.why = `${st.n}줄 평균 ${st.m}% · t ${st.t}`; return 'on'; }
-  if (s.live && st.n >= NGP.minN && st.m >= 0) { s.live = false; s.at = now; s.why = `${st.n}줄 평균 ${st.m}% ≥ 0 → 그림자`; return 'off'; }
+  // 🔧 v211 검사: 되돌림은 실전으로 켠 뒤(s.at 뒤) 다시 센 줄('s')만으로 (켜기 전 음수 그림자 줄이 섞이면 잘 안 걸림)
+  const so = ngStat(liveRows(s));
+  if (s.live && so.n >= NGP.offN && so.m >= 0) { s.live = false; s.at = now; s.why = `실전 뒤 ${so.n}줄 평균 ${so.m}% ≥ 0 → 그림자`; return 'off'; }
   return '';
 }
 // 📋 현황판 한 줄
 export function ngProofLine(s = ngpLoad()) {
   const st = ngStat(s.rows), w = s.pend.filter(e => e.k === 'pend').length;
-  return `📏 수치 규칙 깎기 증명 (결정이 BUY→HOLD 로 바뀌었을 회의의 실제 결과): ${s.live ? '실전 (깎기 켜짐)' : `그림자 ${Math.min(st.n, NGP.minN)}/${NGP.minN}`}${st.n ? ` · 평균 ${st.m > 0 ? '+' : ''}${st.m}% · t ${st.t}` : ''}${w ? ` · 거래 기다림 ${w}` : ''} · 켜기: 30줄↑ 평균 < 0 · t ≤ −2`;
+  return `📏 수치 규칙 깎기 증명 (결정이 BUY→HOLD 로 바뀌었을 회의의 실제 결과): ${s.live ? `실전 (깎기 켜짐 · 되돌림 확인 ${Math.min(ngStat(liveRows(s)).n, NGP.offN)}/${NGP.offN})` : `그림자 ${Math.min(st.n, NGP.minN)}/${NGP.minN}`}${st.n ? ` · 평균 ${st.m > 0 ? '+' : ''}${st.m}% · t ${st.t}` : ''}${w ? ` · 거래 기다림 ${w}` : ''} · 켜기: 30줄↑ 평균 < 0 · t ≤ −2`;
 }
