@@ -263,7 +263,7 @@ export const methods = {
     try { if (this.imUp && this.cfg.upbit !== false) out.push(...upSigs(this.imUp, ok(this.up), Object.keys(this.imUp.h.at(-1)?.px || {}), now)); } catch { /* 다음에 */ }
     try { if (this.imBn && this.cfg.binance !== false) out.push(...bnSigs(this.imBn, ok(this.bn), Object.keys(this.imBn.h.at(-1)?.px || {}), now)); } catch { /* 다음에 */ }
     try { out.push(...rtSigs(this.imRt || {}, this.imWatchMs(), held, now)); } catch { /* 다음에 */ }
-    try { out.push(...flowSigs(this.imFl || {}, this.imWatchMs(), now)); } catch { /* 🌊 v204 다음에 */ }
+    try { out.push(...flowSigs(this.imFl || {}, this.imWatchMs(), now, undefined, this.rt?.subSince || {})); } catch { /* 🌊 v204 다음에 */ }
     for (const c of this.imCand || []) if (now - c.at <= IM.candMs) out.push(c);
     for (const c of this.csCand || []) if (now - c.at <= IM.candMs) out.push(c); // ⚡ v205 차트 신호 (코드 매수 조건이 아닌 것)
     return out.map(s => ({ ...s, px: fin(s.px) ? s.px : this.prices?.[s.m] ?? null }));
@@ -327,6 +327,7 @@ export const methods = {
       let pass = true; try { if (this.upbitGate) pass = await this.upbitGate({ kind: sig.src, focus: [{ market: sig.m, name, lead: sig.lead || null }] }, now); } catch { pass = true; }
       if (!pass) { imSeen(g, [sig.m], () => sig.px, now); this.imSave(); return null; }
     }
+    if (this.busy || this.waitIn || this.st.pending || this.buyN > 0) { if (imQueue(g, sig, now)) this.imSave(); return null; } // 🔧 v209 다시 고침: 그사이 회의·대기 확인·결재·매수가 시작됐으면 신호를 안 쓰고 줄에 (회의 끝나면 바로)
     imRecord(g, sig, now); g.q = null; this.imSave();
     if (sig.src === 'chart') this.csMet?.(sig, now); // ⚡ v205 차트 표시 ✅ (실제로 열림)
     const lc0 = this.st.lastCycle || 0;

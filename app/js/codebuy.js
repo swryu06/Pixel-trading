@@ -30,6 +30,13 @@ export function codeSize(sz, k = 0.5) {
 export const codeStrict = via => !via || CODE_VIA.includes(via) || via === NM.via; // ⏳ v206 한 봉 더 보기도 엄한 쪽 (회의 중·결재 대기·손절 폭 상한 1.2% · 하루 횟수는 따로 st.day.nm)
 const dayKey = via => (via === NM.via ? 'nm' : 'code');
 
+// 🔧 v209 주문 직전 마지막 확인: 기다린 사이(5분봉·현금 조회) 다른 길이 샀거나 브레이커·하루 손실·보유 수·새 매수 멈춤·오토 모드 한도가 걸렸나
+//  key: 자기 잠금(fastIn·codeIn)은 잠깐 빼고 봄 (자기 자신 때문에 막히지 않게 · 동기라 그사이 다른 길이 못 끼어듦) · '' 이면 됨
+export function lastNoOf(eng, m, key) {
+  const v = eng[key]; eng[key] = null;
+  try { return (eng.st?.kill ? '새 매수 멈춤' : '') || eng.block(eng.ph(), m) || eng.autoWhy?.(0, m) || ''; } catch (e) { return `확인 실패: ${e?.message || e}`; } finally { eng[key] = v; }
+}
+
 export const methods = {
   // 🔧 v204 검사: 회의 결재·선발대·✂ 나머지가 코드 매수 주문이 끝나길 기다림 (그 매수가 보유 수·하루 횟수에 들어간 뒤 block 이 봄)
   async codeDone(ms = 60e3) { for (const t0 = Date.now(); this.codeIn && Date.now() - t0 < ms;) await new Promise(r => setTimeout(r, 50)); return !this.codeIn; },
@@ -65,7 +72,7 @@ export const methods = {
     try { return this.block(this.ph(), m) || ''; } catch (e) { return `확인 실패: ${e.message}`; }
   },
   // o: { m, name, px(매도호가), last, stopPct, targetPct, sizeK|size, via, tag, thesis, who, text, extra(보유에 붙일 것), maxKRW, depth, spread, su, scalp }
-  //  onBuy: 산다고 정한 뒤 한 번 (🔁·🆕 코인별 횟수) · 돌려줌: { pos, id, krw } | { no }
+  //  onBuy: 산다고 정한 뒤 한 번 (🔁·🆕 코인별 횟수 · 되돌리는 함수를 돌려주면 nofill 때 부름) · 돌려줌: { pos, id, krw } | { no }
   async codeBuy(o, now = Date.now(), onBuy = null) {
     const name = o.name || this.names?.[o.m] || o.m.slice(4), strict = codeStrict(o.via), tg = o.tag === 'listing' ? '🆕' : o.tag === 'reentry' ? '🔁' : o.tag || '🤖';
     const no = this.codeNo(o.m, now, o.via);
@@ -79,7 +86,7 @@ export const methods = {
     if (off) { this.log?.(`🧭 ${tg} ${name}: ${J.ENTRY_LABEL[o.via] || o.via} 성적이 나빠 쉬는 중 (${off.why})`); return { no: `성적 쉼 (${off.why})` }; }
     this.codeIn = o.m;
     const lock = fn => (typeof this.buyLock === 'function' ? this.buyLock(fn) : fn()); // ⚡ 매수 잠금: 도는 동안 빠른 돌파는 안 삼
-    let counted = false;
+    let counted = false, undo = null;
     try { return await lock(async () => {
       const cash = await this.broker.cashKRW(this.st);
       const base = this.st.day.startEquity || this.equity();
@@ -92,10 +99,11 @@ export const methods = {
       if (sz.krw < 5000) return { no: '최소 주문' };
       if (fin(o.depth) && !(o.depth >= RE.depthK * sz.krw)) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (1~3호가 깊이 ${Math.round(o.depth).toLocaleString()}원 < 살 금액 × ${RE.depthK})`); return { no: '호가 깊이' }; } // 🔧 v203 검사: 사기 직전 깊이
       if (this.st.positions.some(p => p.market === o.m) || this.st.pending?.market === o.m || (strict && this.st.pending) || this.buyN > 1 || this.fastIn || this.clIn) return { no: '그새 다른 길이 삼' };
+      { const ln = lastNoOf(this, o.m, 'codeIn'); if (ln) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (주문 직전: ${ln})`); return { no: ln }; } } // 🔧 v209
       this.st.day.trades += 1; if (strict) { const dk = dayKey(o.via); this.st.day[dk] = (this.st.day[dk] || 0) + 1; }
       if (this.autoOn) this.st.auto.bought += 1;
       counted = true;
-      onBuy?.();
+      undo = onBuy?.(); // 🔧 v209 돌려받는 함수면 안 사졌을 때(nofill) 코인별 횟수를 되돌림
       this.save();
       this.breaker?.recordToolUse?.('FIRM', 'order', { market: o.m, side: 'bid' });
       const head = o.tag === 'listing' ? '🆕 신규 상장' : o.tag === 'reentry' ? '🔁 익절 뒤 재진입' : '';
@@ -118,7 +126,7 @@ export const methods = {
       this.ui?.popup?.({ kind: 'buy', tag: o.via, name, krw: f.cost, stopPct: +((1 - stop / f.avg) * 100).toFixed(2), targetPct: +((target / f.avg - 1) * 100).toFixed(2) });
       return { pos, id, krw: f.cost };
     }); } catch (err) {
-      if (err?.nofill && counted) { if (strict) { const dk = dayKey(o.via); this.st.day[dk] = Math.max(0, (this.st.day[dk] || 0) - 1); } if (this.autoOn && this.st.auto.bought > 0) this.st.auto.bought -= 1; this.tradeBack?.(); } // 🔧 v199 안 사졌으면 횟수 돌려줌
+      if (err?.nofill && counted) { if (strict) { const dk = dayKey(o.via); this.st.day[dk] = Math.max(0, (this.st.day[dk] || 0) - 1); } if (this.autoOn && this.st.auto.bought > 0) this.st.auto.bought -= 1; if (typeof undo === 'function') { try { undo(); } catch { /* 횟수만 */ } } this.tradeBack?.(); } // 🔧 v199·v209 안 사졌으면 횟수 돌려줌
       if (err?.bookSkip) { this.save?.(); this.log?.(`${tg} ${name}: ${err.message}`); return { no: err.message }; } // 📖 v200 넓은 호가로 안 삼 (실패 아님 · 횟수는 위 nofill 이 돌려줌)
       this.ui?.say?.('GUARD', `${tg} ${name} 코드 매수 실패: ${this.fail ? this.fail(err).message : err.message}`); return { no: err.message };
     }

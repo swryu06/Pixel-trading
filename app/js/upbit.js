@@ -109,20 +109,31 @@ export function noticeKind(title) {
   if (/디지털\s*자산\s*추가|신규\s*거래\s*지원|마켓\s*추가/.test(t)) return 'listing';
   return null;
 }
+// 🔧 v209 검사: 공지 기호 읽기는 여기 하나 (📢 상장 공지 매매 uplist.js 도 이것을 씀)
+//  마켓 이름 괄호는 코인 아님 — "(KRW, BTC 마켓)" · "비트코인(BTC) 마켓" 처럼 뒤에 '마켓'이 오는 괄호 · BTC·ETH·USDT·USDC·KRW 기준 통화 뺌
+const BASE = new Set(['BTC', 'ETH', 'USDT', 'USDC', 'KRW']);
 export function noticeSyms(title) {
-  const out = new Set();
-  for (const g of String(title || '').matchAll(/\(([^)]*)\)/g)) {
-    if (/마켓/.test(g[1])) continue; // "(KRW, BTC 마켓)" 같은 마켓 이름 괄호는 빼고
-    for (const s of g[1].split(/[,\s/]+/)) if (/^[A-Z0-9]{2,12}$/.test(s)) out.add(s);
+  const t = String(title || ''), out = new Set();
+  for (const g of t.matchAll(/\(([^)]*)\)/g)) {
+    if (/마켓/.test(g[1]) || /^\s*마켓/.test(t.slice(g.index + g[0].length))) continue;
+    for (const s of g[1].split(/[,\s/]+/)) if (/^[A-Z0-9]{2,12}$/.test(s) && !BASE.has(s)) out.add(s);
   }
+  return [...out];
+}
+// 🔧 v209 검사: 제목이 말하는 마켓 (KRW·BTC·USDT) · 마켓을 말하지 않으면 [] (코인 전체)
+const MK = { 원화: 'KRW', KRW: 'KRW', BTC: 'BTC', 비트코인: 'BTC', USDT: 'USDT', 테더: 'USDT' };
+export function noticeMkts(title) {
+  const out = new Set();
+  for (const g of String(title || '').matchAll(/((?:(?:원화|KRW|BTC|USDT|비트코인|테더)\s*(?:\(\s*(?:BTC|USDT)\s*\))?\s*(?:,|·|\/|및|와|과)?\s*)+)마켓/g))
+    for (const w of g[1].match(/원화|KRW|BTC|USDT|비트코인|테더/g) || []) out.add(MK[w]);
   return [...out];
 }
 const listOf = j => [j?.data?.notices, j?.data?.list, j?.data?.items, j?.notices, j?.list, j?.data].find(Array.isArray) || [];
 export function parseNotices(j) {
   return listOf(j).map(n => {
-    const title = n.title || n.subject || '', atS = n.listed_at || n.first_listed_at || n.created_at || n.start_date || n.date;
-    const kind = noticeKind(title);
-    return kind ? { id: String(n.id ?? title), title, at: Date.parse(atS) || null, kind, syms: noticeSyms(title), krw: /KRW/.test(title) } : null;
+    const title = n.title || n.subject || '', atS = n.first_listed_at || n.listed_at || n.created_at || n.start_date || n.date; // 🔧 v209 검사: 처음 올린 시각 먼저 (고친 공지는 listed_at 만 새로 바뀜 · uplist 와 같게)
+    const kind = noticeKind(title), mk = noticeMkts(title);
+    return kind ? { id: String(n.id ?? title), title, at: Date.parse(atS) || null, kind, syms: noticeSyms(title), mk, krw: !mk.length || mk.includes('KRW') } : null; // krw: 원화 마켓을 말하거나 마켓을 말하지 않음(코인 전체)
   }).filter(x => x && x.syms.length);
 }
 // 📋 공지 대신 공식 마켓 목록: 공지 주소가 막혀도(HTTP 403) 공식 API로 유의 종목 지정과 새 원화 마켓(거래 시작)을 알아냄

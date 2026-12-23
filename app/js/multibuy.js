@@ -22,6 +22,7 @@ export const methods = {
     const held = new Set(this.st.positions.map(p => p.market)), add = wins.filter(m => !held.has(m)).length;
     if (this.st.positions.length + add + 1 > this.cfg.maxOpen) return `동시 보유 한도(${this.cfg.maxOpen}개)`;
     if (this.st.day.trades + wins.length + 1 > this.cfg.maxTradesPerDay) return `오늘 매수 한도(${this.cfg.maxTradesPerDay}회)`;
+    { const sc = new Set(this.st.positions.filter(p => p.scout).map(p => p.market)), aw = this.autoWhy?.(wins.filter(m => !sc.has(m)).length); if (aw) return aw; } // 🤖 v209 오토 모드 매수 횟수 (🚩 선발대 코인은 이미 셈)
     const eq = this.equity(), base = this.st.day.startEquity || eq;
     const lossLeft = base * this.cfg.dailyLossPct / 100 + this.st.day.realized + this.unrealized();
     if (lossLeft < eq * this.cfg.riskPerTradePct / 100 * (wins.length + 1)) return '오늘 손실 여유 부족';

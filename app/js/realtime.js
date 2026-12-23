@@ -106,7 +106,7 @@ export class LiveBars {
 export class Realtime {
   constructor({ onTick = () => {}, onBar = () => {}, onError = () => {}, onBook = null, WS = globalThis.WebSocket, now = () => Date.now(), rand = Math.random, timers = true } = {}) {
     Object.assign(this, { onTick, onBar, onError, onBook, WS, now, rand });
-    this.on = false; this.codes = []; this.subd = []; this.pend = null; this.ws = null; this.open = false;
+    this.on = false; this.codes = []; this.subd = []; this.subSince = {}; this.pend = null; this.ws = null; this.open = false;
     this.tries = 0; this.retryAt = 0; this.offUntil = 0; this.fails = []; this.epoch = 0;
     this.lastMsg = 0; this.lastPing = 0; this.openAt = 0; this.upAt = 0; this.last = {}; this.bars = new LiveBars();
     this.stats = { upMs: 0, drops: 0, lat: 0, latN: 0, ticks: 0, errs: 0, offs: 0, since: 0 };
@@ -115,7 +115,7 @@ export class Realtime {
   get ok() { return typeof this.WS === 'function'; }
   // 켜기 · 끄기
   start() { if (this.on) return; this.on = true; this.stats.since ||= this.now(); if (this.useTimers && !this.iv) this.iv = setInterval(() => this.check(), RT.checkMs); }
-  stop(why = '') { if (this.open) this.stats.upMs += Math.max(0, this.now() - this.upAt); this.on = false; this.why = why; this.drop(); this.codes = []; this.subd = []; this.pend = null; this.retryAt = 0; if (this.iv) { clearInterval(this.iv); this.iv = null; } }
+  stop(why = '') { if (this.open) this.stats.upMs += Math.max(0, this.now() - this.upAt); this.on = false; this.why = why; this.drop(); this.codes = []; this.subd = []; this.subSince = {}; this.pend = null; this.retryAt = 0; if (this.iv) { clearInterval(this.iv); this.iv = null; } }
   disabled(now = this.now()) { return this.offUntil > now; }
   // 구독 목록: 처음엔 바로 연결 · 그 뒤 바뀌면 2초 모아서
   want(codes, now = this.now()) {
@@ -144,6 +144,7 @@ export class Realtime {
       if (this.ws !== ws) return;
       const t = this.now(); this.open = true; this.got = false; this.upAt = t; this.lastMsg = t; this.lastPing = t;
       this.send(subMsg(this.codes, { book: !!this.onBook })); this.subd = this.codes.slice();
+      this.subSince = Object.fromEntries(this.codes.map(m => [m, t])); // 🔧 v209 다시 연결 → 코인마다 받기 시작한 시각 새로 (🌊 체결 강도는 이 뒤 기록만)
     });
     ws.onmessage = ev => {
       if (this.ws !== ws) return;
@@ -229,7 +230,7 @@ export class Realtime {
         this.codes = this.pend.codes; this.pend = null;
         for (const m of Object.keys(this.last)) if (!this.codes.includes(m)) { delete this.last[m]; this.bars.drop(m); }
         if (!this.codes.length) { if (this.open) { this.stats.upMs += Math.max(0, now - this.upAt); } this.drop(); this.retryAt = 0; }
-        else if (this.open) { this.send(subMsg(this.codes, { book: !!this.onBook })); this.subd = this.codes.slice(); }
+        else if (this.open) { const was = new Set(this.subd); this.send(subMsg(this.codes, { book: !!this.onBook })); this.subd = this.codes.slice(); const ss = (this.subSince ||= {}); for (const m of Object.keys(ss)) if (!this.codes.includes(m)) delete ss[m]; for (const m of this.codes) if (!was.has(m) || !(ss[m] > 0)) ss[m] = now; } // 🔧 v209 새로 받는 코인은 지금부터
         else if (!this.ws && !this.retryAt) this.connect(now); // 🔧 v197 검사: 다시 연결 기다림 중이면 그 시각을 지킴
       }
       if (!this.ws && this.retryAt && now >= this.retryAt) this.connect(now);

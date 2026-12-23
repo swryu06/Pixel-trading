@@ -14,6 +14,7 @@ import { uid, styleFields } from './engine-rules.js';
 import * as J from './journal.js';
 import { rdBlocked, rdNow, capOf, suOn } from './setups.js'; // 🧨 v196 진짜 하락 30분 · 🛑 손실 한도
 import { noteFill } from './slippage.js'; // 🔬 v200 체결 기록
+import { lastNoOf } from './codebuy.js'; // 🔧 v209 주문 직전 마지막 확인
 
 const modeOf = cfg => (cfg.mode === 'live' ? 'live' : cfg.mode === 'hand' ? 'hand' : 'dry');
 // 크기: 평소 계획(sizePlan, ×1)의 1/4 그대로 (🚫 최소 매수 크기 바닥은 안 씀 — 검증 전 빠른 길이라 작게) · 빗썸 최소 5,000원
@@ -135,6 +136,7 @@ export const methods = {
       if (sz.reject) { this.log(`⚡ ${name}: 빠른 매수 안 함 (${sz.reject})`); return null; }
       if (sz.stopPct > capOf(this.cfg) + 1e-9) { this.log(`⚡ ${name}: 빠른 매수 안 함 (🛑 손절 −${sz.stopPct}% > 손실 한도 ${capOf(this.cfg)}%)`); return null; } // 🔧 v196 검사
       if (this.st.positions.some(p => p.market === c.m) || this.st.pending?.market === c.m || (this.apM?.m === c.m && Date.now() - this.apM.at < AP_HOLD_MS) || this.buyN > 0) return null; // 기다린 사이 다른 길이 샀거나 사기 시작함
+      { const ln = lastNoOf(this, c.m, 'fastIn'); if (ln) { this.log(`⚡ ${name}: 빠른 매수 안 함 (주문 직전: ${ln})`); return null; } } // 🔧 v209 5분봉·현금을 기다린 사이 보유 수·브레이커·하루 손실이 바뀌었을 수 있음
       this.st.day.trades += 1; this.st.day.fast = (this.st.day.fast || 0) + 1;
       if (this.autoOn) this.st.auto.bought += 1; // 🤖 오토 모드 매수 횟수에 셈 (회의 매수와 같음)
       this.save();

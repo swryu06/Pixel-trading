@@ -50,6 +50,7 @@ export const methods = {
   // ⚡ 1분 시세 기록: 누적 거래대금(acc_trade_price)의 1분 차이를 모아 최근 1시간 거래대금을 계산. 하루 기준 시각에 0으로 돌아가면 새 값을 그대로 더함
   // 정기 분석 전에 특정 코인부터 회의 (박스 돌파 · 업비트 선행 · 업비트 상장 공지)
   async earlyMeet({ focus, who, text, kind, w }) {
+    if (this.busy || this.waitIn || this.st.pending || this.buyN > 0) return false; // 🔧 v209 다시 고침: 회의·대기 확인·결재·매수가 도는 중이면 cycle 이 안 열리니 신호(imMark·lastEarly)도 안 씀 (같은 코인 20분 쿨다운을 헛되이 안 씀)
     const off = J.entryOff(this.cfg, kind);
     if (off) { // 🧭 이 유형 매수는 성적이 나빠 꺼져 있음 → 회의(AI 비용)도 안 엶
       this.st.lastEarly = Date.now();
@@ -161,6 +162,7 @@ export const methods = {
           (this.upListings ||= []).push({ market: m, name: name(m), title: n.title, at: n.at });
           continue;
         }
+        if (!n.krw) { this.log?.(`📢 업비트 ${KIND_WORD[n.kind]} 공지 "${n.title}": ${n.mk.join('·')} 마켓만이라 빗썸 ${name(m)}은 그대로 (안 막고 안 팖)`); continue; } // 🔧 v209 검사: 원화 마켓(또는 코인 전체) 공지만
         (this.st.upBlock ||= {})[m] = now + UPBIT.blockH * 3600e3;
         this.ui.say('NOVA', `🚨 업비트 ${KIND_WORD[n.kind]} 공지: "${n.title}". 빗썸 ${name(m)}도 크게 흔들릴 수 있어 24시간 새로 사지 않습니다.`);
         for (const pos of this.st.positions.filter(p => p.market === m)) {

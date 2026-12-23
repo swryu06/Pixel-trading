@@ -21,6 +21,7 @@ const STABLE_L = new Set(['USDT', 'USDC', 'DAI', 'TUSD', 'BUSD', 'USDE', 'USDS',
 const kday = now => new Date(now + 9 * 3600e3).toISOString().slice(0, 10);
 export const lstCount = (st, m, now = Date.now()) => (st?.lstDay?.d === kday(now) ? st.lstDay.n?.[m] || 0 : 0);
 export function lstBump(st, m, now = Date.now()) { const d = kday(now); if (st.lstDay?.d !== d) st.lstDay = { d, n: {} }; st.lstDay.n[m] = (st.lstDay.n[m] || 0) + 1; }
+export function lstUnbump(st, m, now = Date.now()) { const d = st?.lstDay; if (d?.d === kday(now) && d.n?.[m] > 0) d.n[m] -= 1; } // 🔧 v209
 export const lstState = () => { try { const s = load(LST.key, null); return s && typeof s === 'object' && Array.isArray(s.known) ? s : { known: [], watch: {} }; } catch { return { known: [], watch: {} }; } };
 
 // 원화 마켓 목록 → 새 마켓 기록 (돌려줌: 새로 찾은 마켓들) · warned: 경고·주의 마켓 Set
@@ -111,7 +112,7 @@ export const methods = {
       const px = +u?.ask_price > 0 ? +u.ask_price : su.price, p = listingPlan(su, rt);
       if (p.stopPct > su.stopPct + 1e-9) return null; // 넓어지면 시험 성적과 달라짐 → 안 삼
       const r = await this.codeBuy({ m, name, px, last: +b1.at(-1)?.close, depth: depthOf(ob?.[0]), stopPct: p.stopPct, targetPct: p.targetPct, size: LST.size, via: 'newlist', tag: 'listing', su: su.id, spread: sp,
-        thesis: `🆕 신규 상장 ${Math.round((now - st.watch[m].at) / 3600e3)}시간째 · 📐 ${SU_KO[su.id] || su.id} 기대 ${su.ev > 0 ? '+' : ''}${su.ev}% · 손절 좁게 −${p.stopPct}%` }, now, () => lstBump(this.st, m, now));
+        thesis: `🆕 신규 상장 ${Math.round((now - st.watch[m].at) / 3600e3)}시간째 · 📐 ${SU_KO[su.id] || su.id} 기대 ${su.ev > 0 ? '+' : ''}${su.ev}% · 손절 좁게 −${p.stopPct}%` }, now, () => { lstBump(this.st, m, now); return () => lstUnbump(this.st, m, now); }); // 🔧 v209 안 사졌으면(nofill) 코인별 횟수 되돌림
       return r?.pos ? r : null; // 🔀 v204 codeBuy 는 { pos } | { no }
     } catch (e) { this.log?.(`🆕 신규 상장 확인 실패: ${e.message}`); return null; } finally { this.lstRun = false; }
   },

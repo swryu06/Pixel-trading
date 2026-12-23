@@ -45,6 +45,7 @@ export function reCond(bars, { price, exitPx, now = Date.now() } = {}) {
 // 오늘 이 코인 재진입 수
 export const reCount = (st, m, now = Date.now()) => (st?.reDay?.d === kday(now) ? st.reDay.n?.[m] || 0 : 0);
 export function reBump(st, m, now = Date.now()) { const d = kday(now); if (st.reDay?.d !== d) st.reDay = { d, n: {} }; st.reDay.n[m] = (st.reDay.n[m] || 0) + 1; }
+export function reUnbump(st, m, now = Date.now()) { const d = st?.reDay; if (d?.d === kday(now) && d.n?.[m] > 0) d.n[m] -= 1; } // 🔧 v209
 // 크기: 평소 계획 × k (찔끔 바닥 안 씀) · 빗썸 최소 5,000원 · 🔀 v204 합침: codebuy.js 하나만 씀
 export { codeSize } from './codebuy.js';
 // 회의 매수 크기 배수 (propose 에서): 🪙 거래대금 하위 코인 ×0.5 · 🆕 신규 상장 ×0.5
@@ -91,7 +92,7 @@ export const methods = {
       if (!su || su.rd || !suWorth(su, evFloor())) return null; // 📐 🔧 v203 검사: 믿을 만한 자리 + 기대 수익 ≥ 문턱일 때만 (자리 없음·성적 없음이면 안 삼)
       const p = { stopPct: su.stopPct, targetPct: su.targetPct };
       const r = await this.codeBuy({ m: x.m, name: x.name, px, last: +bars.at(-1)?.close, depth: depthOf(ob?.[0]), stopPct: r2(p.stopPct), targetPct: r2(p.targetPct), size: RE.size, via: 'reentry', tag: 'reentry', spread: sp, su: su.id,
-        thesis: `🔁 익절 뒤 재진입: ${Math.round((now - x.at) / 60e3)}분 전 +${x.pct}% 로 팜 · 판 값 ${Math.round(x.px).toLocaleString()}원 근처 유지 · 5분 EMA 오름 · 거래대금 괜찮음` }, now, () => reBump(this.st, x.m, now));
+        thesis: `🔁 익절 뒤 재진입: ${Math.round((now - x.at) / 60e3)}분 전 +${x.pct}% 로 팜 · 판 값 ${Math.round(x.px).toLocaleString()}원 근처 유지 · 5분 EMA 오름 · 거래대금 괜찮음` }, now, () => { reBump(this.st, x.m, now); return () => reUnbump(this.st, x.m, now); }); // 🔧 v209 안 사졌으면(nofill) 코인별 횟수 되돌림
       return r?.pos ? r : null; // 🔀 v204 codeBuy 는 { pos } | { no }
     } catch (e) { this.log?.(`🔁 재진입 확인 실패: ${e.message}`); return null; } finally { this.reRun = false; }
   },

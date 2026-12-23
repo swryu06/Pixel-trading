@@ -78,7 +78,43 @@ export function gapOwn(pos, seen, px, rt) {
 
 export const gapLine = (min, rows) => `📵 앱 꺼짐 ${min}분 → 다시 점검: ${rows.length ? rows.join(' · ') : '보유 없음'}`;
 
+// 🔧 v209 꺼진 동안 손절선 확인에 쓸 최저가: 꺼진 뒤(그리고 산 뒤)에 시작한 봉만 + 걸친 봉(꺼지기 직전에 시작)은 그 뒤 부분만
+//  (꺼지기 전·사기 전·손절선을 올리기 전 꼬리로 지금 손절선을 판정하지 않게) · 걸친 부분: 1분봉이면 1분 안이라 지금 값에 맡김,
+//  긴 봉이면 1분봉을 다시 받아 그 부분만 · 못 받거나 다 못 덮으면 예전처럼 걸친 봉 최저가 (손절은 약하게 안 함) · Infinity = 볼 봉 없음
+export function stopBars(seen, fromMs, openedAt, unit) {
+  const after = Math.max(fromMs, +openedAt || 0), U = unit * 60e3;
+  const full = gapBars(seen, fromMs, openedAt), strad = (seen || []).filter(k => { const t = tOf(k); return t < after && t + U > after; });
+  return { after, full, strad, end: strad.length ? Math.max(...strad.map(k => tOf(k) + U)) : 0 };
+}
+const lowOf = ks => ks.length ? Math.min(...ks.map(k => +k.low_price).filter(v => v > 0)) : Infinity;
 export const methods = {
+  async gapStopLo(pos, seen, fromMs, unit) {
+    const { after, full, strad, end } = stopBars(seen, fromMs, pos.openedAt, unit);
+    let lo = lowOf(full);
+    if (!strad.length) return lo;
+    if (unit <= 1) { // 🔧 v209 다시 고침: 걸친 1분봉은 5초 점검이 그 분에 본 최저가(pos.seenLo)보다 더 낮을 때만 (꺼진 뒤 생긴 꼬리 → 손절 약하게 안 함)
+      const sl = pos.seenLo;
+      for (const k of strad) {
+        const t = tOf(k), l = +k.low_price; if (!(l > 0)) continue;
+        if (+pos.openedAt > t) continue; // 이 분 안에 산 보유: 사기 전 꼬리와 못 가름 → 지금 값에 맡김
+        if (!(sl && sl.b === t && sl.lo > 0) || l < sl.lo) lo = Math.min(lo, l); // 본 것보다 낮음 = 안 본 사이(꺼진 뒤) 생김 · 본 기록이 없으면 예전처럼
+      }
+      return lo;
+    }
+    let l1 = null;
+    try { // 1분봉으로 [after, end) (최대 2번 받음)
+      let to = end, got = []; const kt = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19);
+      for (let i = 0; i < 2 && to > after + 60e3; i++) {
+        const cs = await this.api.candles(pos.market, 1, 200, kt(to));
+        const ts = (cs || []).map(tOf).filter(Number.isFinite);
+        if (!ts.length) break;
+        got = got.concat((cs || []).filter(k => { const t = tOf(k); return t >= after && t < end; }));
+        const t0 = Math.min(...ts); if (!(t0 < to)) break; to = t0;
+      }
+      if (to <= after + 60e3) l1 = lowOf(got); // 다 덮었을 때만 (1분 안 걸친 봉은 지금 값에 맡김)
+    } catch { l1 = null; }
+    return Math.min(lo, l1 ?? lowOf(strad));
+  },
   // 화면 다시 봄 · pageshow · focus (main.js): 실시간 다시 연결 + 바로 점검 (틱이 꺼진 동안을 먼저 봄)
   //  🔧 v200 검사: 화면 보임·pageshow·focus 가 한꺼번에 와도 2초 안엔 한 번만 · focus·pageshow 는 밀린 게 없으면(1분 안) 5초 점검에 맡김
   resume(src = '', now = Date.now()) {
