@@ -164,7 +164,9 @@ export class Engine {
     this.broker.preBuy = (m, krw, px, plan) => this.preBuyGate?.(m, krw, px, plan); // 🧱 v210 벽 관문도 (계획 손절·목표) // 📖 v200 매수 관문 (매도는 안 거침 · 가진 코인 더 사기는 안 기다림)
     for (const p of this.st.positions || []) delete p.adding; // 더 사는 중에 앱이 꺼졌으면 표시가 남지 않게
   }
-  save() { S.saveState(this.st); this.ui.render(this); }
+  save() { this.wallAttachAll(); S.saveState(this.st); this.ui.render(this); }
+  // 🧱 v210 검사: 포지션을 만들고 저장할 때 바로 벽 대기값을 붙임 (크기를 키웠으면 손절도 그 자리에서 벽 아래로)
+  wallAttachAll() { try { const P = this.st?.wlPend; if (!P || !this.wallAttach) return; for (const p of this.st.positions || []) if (!p.wl && P[p.market]) this.wallAttach(p, this.prices?.[p.market] || p.entry); } catch { /* 빠른 감시가 다시 붙임 */ } }
   ph() { return phase(this.cfg.schedule); }
   // 임시 근무: 정규 시간이 아니어도 폰을 쓸 수 있을 때
   startExtra(untilHM) {
@@ -410,6 +412,7 @@ export class Engine {
     this.prices[m] = px; (this.pxAt ||= {})[m] = { src: 'ws', at: t.at || now };
     this.imRtPush?.(m, px, now); // 🎯 v198 실시간 급변 (기록만 · 판단은 5초 점검)
     this.imFlowPush?.(t, now); // 🌊 v204 체결 강도 (기록만)
+    try { this.wallLow?.(m, px); } catch { /* 🧱 v210 검사: 벽 손절 닿음 판정 (모든 체결 · 계산만) */ }
     for (const p of this.st.positions) if (p.market === m && p.fd) p.fd.rt = now; // 🪤 실시간 5분봉 마감을 기다릴 수 있음 (risk.stopHit)
     if (this.cfg.fastStop === false || this.roTick()) return true; // 🔧 v183 🪟 보기만 창은 주문 안 함 · 이어받았으면 보유를 먼저 다시 읽음
     if (!this.st.positions.some(p => p.market === m && p.mode !== 'hand')) return true;
@@ -457,6 +460,7 @@ export class Engine {
   onRtBar(b) {
     try {
       if (!b?.m || !(b.c > 0) || this.roTick()) return 0;
+      try { this.wallLow?.(b.m, b.l); } catch { /* 🧱 v210 검사: 봉 저가도 */ }
       const k = Math.floor(b.t0 / FD.barMs), px = this.prices[b.m];
       let n = 0, sell = 0;
       for (const pos of this.st.positions) {
@@ -2078,7 +2082,8 @@ export class Engine {
       if (scoutPos) {
         scoutPos = this.liveOf(scoutPos); // 🚩 선발대와 합쳐 한 포지션으로 (평균 단가·새 계획의 손절·목표, 20분 점검은 지금부터)
         const qty = scoutPos.qty + f.qty, entry = (scoutPos.entry * scoutPos.qty + f.avg * f.qty) / qty;
-        const st2 = Math.max(entry * (1 - p.stopPct / 100), wasScout ? 0 : Math.min(scoutPos.stop, entry * 0.999), wasScout ? 0 : Math.min(ratchet(scoutPos) || 0, entry * 0.999)); // ➕ 추가 매수면 올려 둔 손절선은 지킴 (평균 단가 위로는 안 감) · 🛑 v196 손절선은 안 내림 (지금 값 바로 아래까지) · 🔧 v196 검사: 🚩 선발대 채우기는 v195 그대로 (선발대 본전선을 큰 포지션에 물려주지 않음 · 이 뒤로는 stopHi 로 올리기만)
+        let st2 = Math.max(entry * (1 - p.stopPct / 100), wasScout ? 0 : Math.min(scoutPos.stop, entry * 0.999), wasScout ? 0 : Math.min(ratchet(scoutPos) || 0, entry * 0.999)); // ➕ 추가 매수면 올려 둔 손절선은 지킴 (평균 단가 위로는 안 감) · 🛑 v196 손절선은 안 내림 (지금 값 바로 아래까지) · 🔧 v196 검사: 🚩 선발대 채우기는 v195 그대로 (선발대 본전선을 큰 포지션에 물려주지 않음 · 이 뒤로는 stopHi 로 올리기만)
+        if (scoutPos.wl?.live && scoutPos.wl.s > 0 && st2 < scoutPos.wl.s) st2 = scoutPos.wl.s; // 🧱 v210 검사: 벽 손절로 좁힌 보유는 채워도 벽 손절 아래로 안 넓힘
         if (p.via === 'instant' && scoutPos.via !== 'instant') this.imAddBuy?.(p.market); // 🔧 v198 검사: 즉시 회의가 가진 코인에 ➕ 더 산 것도 셈
         if (scoutPos.via === 'fast') { scoutPos.via = p.via || 'meet'; scoutPos.fl = 1; } // ⚡ 빠른 돌파 포지션에 회의가 ➕ 더 삼: 크기 대부분이 회의 몫 → 회의 유형으로 셈 (🧭 '빠른 돌파'·⚡ 카드 실제 성적엔 안 섞임 · fl 로 표시만)
         if (scoutPos.big4 && !p.big4) { delete scoutPos.big4; delete scoutPos.maxMin; delete scoutPos.dca; Object.assign(scoutPos, styleFields(scoutPos.exitStyle)); } // 🔧 v186 검사: 🐘 보유에 보통 회의가 ➕ 더 샀으면 4시간 계획을 지우고 보통 스캘핑 규칙으로

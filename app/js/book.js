@@ -102,7 +102,7 @@ export const methods = {
     let w = '';
     try { w = this.wallGate ? await this.wallGate(market, krw, out?.px || px || this.prices?.[market] || 0, held ? { stopPct: plan?.stopPct, targetPct: plan?.targetPct, held: 1 } : plan || {}) : ''; } catch { w = ''; } // 벽 판단이 실패하면 예전대로
     if (typeof w === 'string' && w) return w;
-    if (w?.krw > krw && !held) return { ...(out || {}), krw: w.krw };
+    if (w?.krw > krw && !held) return { ...(out || {}), krw: w.krw, ...(w.stopPx > 0 ? { stopPx: w.stopPx } : {}) };
     return out || g;
   },
 };

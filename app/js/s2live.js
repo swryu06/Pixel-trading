@@ -34,12 +34,15 @@ export function s2Bad(st, id) {
 }
 
 // 실제 거래 (지금 모드 · 수동 정리 뺌) 중 이 자리
-const mine = (trades, id, mode) => (trades || []).filter(t => t && t.su === id && !t.gone && (!mode || t.mode === mode));
+//  🔧 v210 검사: 시간봉 변형(id@1m · id@15m)도 같은 매매법으로 셈 (×0.5 횟수·쉼 모두)
+const baseOf = id => String(id ?? '').split('@')[0];
+const mine = (trades, id, mode) => { const b = baseOf(id); return (trades || []).filter(t => t && t.su != null && baseOf(t.su) === b && !t.gone && (!mode || t.mode === mode)); };
 export const s2Count = (trades, id, mode) => mine(trades, id, mode).length;
 
 // ③ 자리별 쉼 (저장: { [id]: { until, at, why } | { reset } })
 export function s2Rest(trades, id, mode, now = Date.now(), st = null) {
   if (!isS2(id)) return null;
+  id = baseOf(id);
   const s = st || load(S2L.key, {}), x = s[id];
   if (x?.until > now) return x;
   if (x?.until && x.until <= now) { s[id] = { reset: x.until }; if (!st) save(S2L.key, s); }
@@ -51,6 +54,14 @@ export function s2Rest(trades, id, mode, now = Date.now(), st = null) {
   if (!st) save(S2L.key, s);
   return s[id];
 }
+
+// 🔧 v210 검사: 쉬는 중인지 읽기만 (회의 길·후보 채우기에서 빼서 AI 비용 아낌 · 쉼을 새로 정하는 건 살 때 s2Rest)
+let RM = { at: 0, v: {} };
+export function s2Resting(id, now = Date.now()) {
+  if (!isS2(id)) return false;
+  try { if (!(now - RM.at < 2000 && now >= RM.at)) RM = { at: now, v: load(S2L.key, {}) || {} }; return RM.v[baseOf(id)]?.until > now; } catch { return false; }
+}
+export const s2RestMemoClear = () => { RM = { at: 0, v: {} }; };
 
 // 살 때 한 번에: { rest, n, half, m(크기 배수), why } | null (공부 자리 아님)
 export function s2Gate(id, trades, mode, now = Date.now(), st = null) {
@@ -64,7 +75,7 @@ export function s2Badge(id, st, trades = [], mode = '', now = Date.now()) {
   if (!isS2(id)) return '';
   const b = s2Bad(st, id);
   if (b.bad) return '⛔ 1년 시험 손해라 뺌';
-  let r = null; try { const x = load(S2L.key, {})[id]; r = x?.until > now ? x : null; } catch { r = null; }
+  let r = null; try { const x = load(S2L.key, {})[baseOf(id)]; r = x?.until > now ? x : null; } catch { r = null; }
   if (r) return `😴 3일 쉼 (${r.why})`;
   const n = s2Count(trades, id, mode);
   return n < S2L.firstN ? `🟢 실전 (첫 ${S2L.firstN}번 절반 · ${n}/${S2L.firstN})` : '🟢 실전';

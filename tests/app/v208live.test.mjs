@@ -11,7 +11,7 @@ const U = await import('../../app/js/setups.js');
 const Y = await import('../../app/js/setups2.js');
 const V6 = await import('../../app/js/v196.js');
 const read = f => fs.readFileSync(new URL('../../' + f, import.meta.url), 'utf8');
-const reset = () => { mem.clear(); R.rbReset(); };
+const reset = () => { mem.clear(); R.rbReset(); L.s2RestMemoClear?.(); };
 const COINS = ['KRW-A', 'KRW-B', 'KRW-C', 'KRW-D', 'KRW-E'];
 // 시간 칸 [n, 합, 제곱합] × 3 · 코인마다 같은 값
 const binSt = (id, n, m, sd = 0.3, rk = 'r5') => ({ at: 1, coins: Object.fromEntries(COINS.map(c => [c, { v: 199, at: 1, u5: {}, [rk]: { b: { [id]: [n, n * m, n * (m * m + sd * sd), 0, 0, 0, 0, 0, 0] } } }])) });
@@ -61,7 +61,7 @@ test('④ 자리별 쉼: 최근 15번 합계 < 0 → 3일 · 끝나면 그 뒤 �
   assert.equal(L.s2Rest(bad, 'pb', 'live', now), null, '예전 자리는 매수 유형 쉼(🧭)이 맡음');
 });
 
-test('⑤ 운 거르기: 공부 자리는 표본 부족·처음 본 뒤 기다림으로 안 내림 · 확실히 실패면 기대를 안 믿음(그래도 ×0.5 실전)', () => {
+test('⑤ 운 거르기: 공부 자리는 표본 부족으로 안 내림 · 처음 본 뒤 기다림은 회의 길만 · 확실히 실패면 기대를 안 믿음(그래도 ×0.5 실전)', () => {
   reset();
   const now = Date.now(), H = 3600e3;
   const proven = id => ({ coins: Object.fromEntries(COINS.map(c => [c, { v: 199, at: 1, u5: { [id]: [40, 26, 20, 30, 10, -1], _b: [100, 50, 0, 50, 50, -1] } }])) });
@@ -69,8 +69,9 @@ test('⑤ 운 거르기: 공부 자리는 표본 부족·처음 본 뒤 기다�
   assert.equal(U.evStat(proven('vp'), 'KRW-A', 'vp').trusted, true, '표본 부족 → 그대로');
   S.save('robust', { at: now - H, src: { su: now - H }, strict: { su: 1 }, items: {} }); R.rbReset();
   assert.equal(R.rbBlocked('su:or', now), true, '예전 자리는 처음 본 뒤 기다림');
-  assert.equal(U.evStat(proven('or'), 'KRW-A', 'or').trusted, true, '공부 자리는 안 기다림');
-  assert.equal(U.evStat(proven('kc'), 'KRW-A', 'kc').rb, undefined);
+  // 🔧 v210 검사: 공부 자리도 기대(evStat)는 운 거르기 그대로 (회의 없는 코드 매수 suWorth 가 안 풀리게) · 회의 길은 s2 표시로 통과
+  assert.equal(U.evStat(proven('or'), 'KRW-A', 'or').trusted, false, '처음 본 뒤 기다림 → 기대 안 믿음');
+  assert.ok(U.suLive({ id: 'or', ev: null, s2: 1 }, 0.08) && !U.suWorth({ id: 'or', ev: null, s2: 1 }, 0.08), '회의 길만 통과');
   S.save('robust', { at: now, src: { su: now }, strict: { su: 1 }, items: { 'su:vp': { st: 'fail' } } }); R.rbReset();
   const e = U.evStat(proven('vp'), 'KRW-A', 'vp'); assert.equal(e.trusted, false); assert.equal(e.rb, 1, '확실히 실패면 기대를 안 믿음');
   reset();
@@ -133,4 +134,19 @@ test('⑨ 1년 시험 빠르기: s2Bad 는 성적 시각마다 한 번 (코인 6
   for (let c = 0; c < 60; c++) st.coins[`KRW-${c}`] = { r5: { b: Object.fromEntries(Y.S2_IDS.map(id => [id, [3, 0.1, 0.2, 3, -0.1, 0.2, 4, 0.3, 0.4]])) } };
   const t0 = performance.now(); for (let k = 0; k < 50; k++) for (const id of Y.S2_IDS) L.s2Bad(st, id); const ms = performance.now() - t0;
   assert.ok(ms < 30, `${ms.toFixed(1)}ms`);
+});
+
+test('🔧 v210 검사: ×0.5 횟수·3일 쉼은 시간봉 변형(id@1m·id@15m)도 같은 매매법으로 · 쉬는 자리는 회의 길·후보에서 뺌', () => {
+  reset();
+  const now = Date.now();
+  const tr = [...Array(8).fill('vp'), ...Array(7).fill('vp@1m')].map((su, i) => ({ su, pct: -0.1, mode: 'live', at: new Date(now - (20 - i) * 60e3).toISOString() }));
+  assert.equal(L.s2Count(tr, 'vp@15m', 'live'), 15, '변형까지 합쳐 셈');
+  const r = L.s2Rest(tr, 'vp@15m', 'live', now); assert.ok(r?.until > now, '합쳐서 15번 합계 − → 쉼');
+  assert.ok(S.load('s2Rest', {}).vp?.until > now, '쉼은 기본 id 로 저장');
+  assert.ok(L.s2Gate('vp@1m', tr, 'live', now).rest, '1분봉 변형도 쉼');
+  L.s2RestMemoClear();
+  assert.equal(L.s2Resting('vp@1m', now), true);
+  assert.equal(U.suLive({ id: 'vp@1m', ev: null, s2: 1 }, 0.08), false, '쉬는 자리는 회의 길에서 뺌');
+  assert.deepEqual(U.suPick([], [{ market: 'A', su: { id: 'vp', ev: null, s2: 1 } }], 5, 0.15), [], '후보 채우기에서도 뺌');
+  reset();
 });

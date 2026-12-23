@@ -18,8 +18,8 @@ import { S2_SETUPS, S2_IDS, S2_DOWN_FREE, prepY, detectY } from './setups2.js'; 
 import { patternsAt, patWeights, qAdd, qSum, CP, CP_KO } from './candlepat.js'; // 🕯 v196 캔들 패턴 (technicalindicators · MIT)
 import { cg2Line } from './confgate.js'; import { calLine } from './confcal.js'; // 🎯 v206 확신도 눈금 // 🔧 v199 확신도 새 식 그림자 상태
 import { bsKnobs, bsNow, bsLine, tuneLine, lossOwn } from './buystr.js'; // 💪 v196 매수 강도 (기대 문턱 · 손실 한도 · 합의)
-import { RB, binAdd, rbBlocked, rbChip, rbStatus } from './robust.js'; // 🧪 v207 운 거르기
-import { s2Bad, isS2 } from './s2live.js'; // 🟢 v208 매매법 17개 바로 실전 (1년 시험 확실히 손해면 뺌)
+import { RB, binAdd, rbBlocked, rbChip } from './robust.js'; // 🧪 v207 운 거르기
+import { s2Bad, s2Resting } from './s2live.js'; // 🟢 v208 매매법 17개 바로 실전 (1년 시험 확실히 손해면 뺌)
 
 const fin = Number.isFinite;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -380,7 +380,7 @@ export function evStat(st, m, id) {
   const mm = r3(raw > base ? raw - Math.max(0, base - SU.baseFree) / 2 : Math.min(raw, raw - base));
   // 🧪 v207 운 거르기: + 기대를 믿는 것만 앞학습·뒤시험·이웃값에 걸면 그림자로 (− 기대 '안 삼'은 그대로)
   //  🔧 v207 검토: 그림자로 간 자리는 rb:1 → liveSetup 이 '성적 없는 예전 자리'(가점·후보 채움)로 보지 않게 새 자리처럼 다룸
-  const t0 = !st?.leak && ga.coins + (ca[0] ? 1 : 0) >= SU.minCoins && ga[0] + ca[0] >= SU.minAll, rb = t0 && mm > 0 && (isS2(id) ? rbStatus(`su:${id}`) === 'fail' : rbBlocked(`su:${id}`)), trusted = t0 && !rb; // 🟢 v208 공부 자리: 표본 부족·처음 본 뒤 기다림으로는 안 내림 (앞학습·뒤시험이 확실히 실패일 때만)
+  const t0 = !st?.leak && ga.coins + (ca[0] ? 1 : 0) >= SU.minCoins && ga[0] + ca[0] >= SU.minAll, rb = t0 && mm > 0 && rbBlocked(`su:${id}`), trusted = t0 && !rb; // 🔧 v210 검사: 공부 자리도 운 거르기 그대로 (코드 매수 suWorth 가 풀리지 않게 · 공부 자리 완화는 회의 길 suLive 의 s2 만)
   return { coin: statOf(ca), all: statOf(ga), y: statOf(coinArr(st, m, id, ['u15'])), raw: r3(raw), base: r3(base), m: mm, trusted, coinOk: trusted && ca[0] >= SU.minN, ...(rb ? { rb: 1 } : {}) };
 }
 
@@ -505,7 +505,7 @@ export const evFloor = () => { try { return bsNow().ev; } catch { return SU.marg
 export const consFloor = () => { try { return bsNow().cons; } catch { return SU.consK; } };
 export const suWorth = (su, m = evFloor()) => !!su && su.id != null && fin(su.ev) && su.ev >= m - 1e-9;
 // 🟢 v208 회의 길(토론 바닥·후보·즉시 회의)에서만: 실전 공부 자리(1년 시험 확실히 손해 아님)도 통과 · 회의 없는 코드 매수(🔁·🆕·📐)는 suWorth 그대로
-export const suLive = (su, m = evFloor()) => suWorth(su, m) || (!!su && su.id != null && su.s2 === 1);
+export const suLive = (su, m = evFloor()) => !(su?.id != null && s2Resting(su.id)) && (suWorth(su, m) || (!!su && su.id != null && su.s2 === 1)); // 🔧 v210 검사: 쉬는 공부 자리는 회의·후보에서 뺌 (AI 비용)
 // 토론 바닥 (⚙ chartScalp): 살 자리 EV ≥ 문턱 또는 분석 직원 합의 (💪 매수 강도 5/6 · 공격 4/6)↑
 export const suFloor = (b, m = evFloor(), k = consFloor()) => suLive(b?.su, m) || (fin(b?.cnK) && b.cnK >= k);
 export const suFloorNote = (b, m = evFloor()) => (b?.su?.id ? `토론 안 함: 📐 ${SU_KO[b.su.id]} 기대 수익 ${fin(b.su.ev) ? `${b.su.ev > 0 ? '+' : ''}${b.su.ev}%` : '성적 없음'} < 비용 문턱 +${m}% (AI 0원)` : '토론 안 함: 📐 차트 자리 없음 (AI 0원)');
@@ -526,7 +526,7 @@ export function suPick(scored = [], old = [], want = 5, m = evFloor()) {
   // 🔧 v199: 기대 수익을 잰 자리가 문턱 아래면 빈자리를 안 채움 · 단 0 이상이고 시완 장면 기대 + 면 남김 · 빈자리는 비워 둠
   const ri = old.filter(s => s?.sim?.ri && s.su?.id == null && !keep.includes(s)); // 🎲 자리 없는 시완 추천 (v198.1)
   const low = s => fin(s.su?.ev) && s.su.ev < m - 1e-9 && !(s.su.ev >= 0 && fin(knnEv(s)) && knnEv(s) > 0);
-  const ok = s => !low(s) && ((s.su?.id != null && (s.su.s2 === 1 || !((NEW_IDS.includes(s.su.id) || s.su.rb) && !fin(s.su.ev)))) || (fin(knnEv(s)) && knnEv(s) > 0)); // 🔧 v196 검사: 성적 믿기 전 새 자리만으로는 후보를 안 채움 (AI 아낌)
+  const ok = s => !low(s) && ((s.su?.id != null && ((s.su.s2 === 1 && !s2Resting(s.su.id)) || !((NEW_IDS.includes(s.su.id) || s.su.rb) && !fin(s.su.ev)))) || (fin(knnEv(s)) && knnEv(s) > 0)); // 🔧 v196 검사: 성적 믿기 전 새 자리만으로는 후보를 안 채움 (AI 아낌)
   const out = [...keep, ...ri], cap = Math.max(want, out.length);
   for (const s of good) if (out.length < cap && !out.includes(s)) out.push(s);
   for (const s of old) if (out.length < cap && !out.includes(s) && ok(s)) out.push(s);
