@@ -37,9 +37,9 @@ export function studyCount(st = suState(), m = evFloor()) {
   return { n: SETUPS.length - ok, m: ok, all: SETUPS.length };
 }
 export const studyLine = (st = suState()) => { const k = studyCount(st); return `📚 매매법 ${k.n}개 공부 중 · ${k.m}개 증명`; };
-// 📚 직원 수첩 (AI 고정 지시문 · 캐시): 지금 증명된(합격) 자리만 이름 + 한 줄 규칙 · 기대 높은 순 4개 · 160자 안
+// 📚 직원 수첩 (AI 고정 지시문 · 캐시): 지금 증명된(합격) 자리만 이름 + 한 줄 규칙 · 기대 높은 순 4개 · 140자 안
 //  6시간에 한 번만 다시 만듦 (그 사이엔 같은 글 → 1시간 캐시 안 깸) · 증명된 자리가 없으면 '' (지시문 예전 그대로)
-export const PB = Object.freeze({ max: 4, chars: 160, everyH: 6 });
+export const PB = Object.freeze({ max: 4, chars: 140, everyH: 6 }); // 📚 2단계: 140자 (토큰 약 120 안)
 const PB_SHORT = Object.freeze({
   pb: 'EMA20 눌림 뒤 반등 양봉', bo: '거래대금 돌파 뒤 되돌림 지킴', sr: '두 번 지킨 지지에서 아래꼬리', os: 'RSI30↓에서 오름', sq: '좁은 볼린저 위로 돌파',
   fl: '급등 뒤 좁은 수렴 돌파', vw: 'VWAP 아래→위 거래대금', gc: 'EMA9>21 교차', vs: '거래대금 3배 첫 양봉', md: 'MACD 0 아래 반전', ic: '일목 구름 위·전환>기준',
