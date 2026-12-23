@@ -15,7 +15,7 @@ import { costOf } from './slippage.js'; // 🔬 v200 비용 한 곳 // 🪤 v196
 import { NEWS_FREED, NEWS_NOTBAD } from './newswatch.js';
 import { SX, SX_SETUPS, SX_IDS, SX_RULES, prepX, detectX, realDropAt } from './setupsx.js'; // 📐 v196 자리 8가지 더 · 🧨 진짜 하락
 import { patternsAt, patWeights, qAdd, qSum, CP, CP_KO } from './candlepat.js'; // 🕯 v196 캔들 패턴 (technicalindicators · MIT)
-import { cg2Line } from './confgate.js'; // 🔧 v199 확신도 새 식 그림자 상태
+import { cg2Line } from './confgate.js'; import { calLine } from './confcal.js'; // 🎯 v206 확신도 눈금 // 🔧 v199 확신도 새 식 그림자 상태
 import { bsKnobs, bsNow, bsLine, tuneLine, lossOwn } from './buystr.js'; // 💪 v196 매수 강도 (기대 문턱 · 손실 한도 · 합의)
 
 const fin = Number.isFinite;
@@ -549,7 +549,7 @@ export function suCard(cfg = {}, trades = [], list = [], st = suState(), esc = s
     + (!off && cfg.yearTest === false ? '<p class="note">⚠ 📈 1년 시험이 꺼져 있어 차트를 안 받아요 → 자리 성적을 못 쌓아 예전 방식으로 후보를 골라요 (⚙ 1년 시험 켜기).</p>' : '')
     + (!off && !ready ? `<p class="note">⏳ 아직 자리 성적이 있는 코인이 ${SU.minCoins}개 미만 (${coins}개) · 그동안은 예전 방식으로 후보·점수·토론을 해요.</p>` : '')
     + (st.leak ? '<p class="note">🔭 미래 엿보기 검사에 걸려 자리 성적을 안 써요 (예전 방식).</p>' : '')
-    + (bk ? `<p class="note su-bs">💪 ${esc(bsLine(bk))}${tl ? `<br>📐 ${esc(tl)}` : ''}${(() => { try { return cfg.mode === 'hand' ? '' : `<br>${esc(cg2Line(cfg.mode || 'dry'))}`; } catch { return ''; } })()}</p>` : '')
+    + (bk ? `<p class="note su-bs">💪 ${esc(bsLine(bk))}${tl ? `<br>📐 ${esc(tl)}` : ''}${(() => { try { return cfg.mode === 'hand' ? '' : `<br>${esc(cg2Line(cfg.mode || 'dry'))}<br>${esc(calLine(cfg.mode || 'dry'))}`; } catch { return ''; } })()}</p>` : '')
     + `<table class="sb"><tr><th>자리</th><th>실제 매매</th><th>회의 후보 1시간<br><small>시완 계획 채점</small></th><th>5분 90일<br><small>살 때 기준</small></th><th>15분 1년</th></tr>${rows.map(r => `<tr><td>${esc(r.ko)}</td><td>${r.tn ? `${r.tn}번 · ${r.tw}%<br><b class="${cls(r.tm)}">${fmt(r.tm)}</b>` : '—'}</td><td>${r.sn ? `${r.sn}번<br><b class="${cls(r.sm)}">${fmt(r.sm)}</b>` : '—'}</td><td>${cell(r.a)}</td><td>${cell(r.y)}</td></tr>`).join('')}<tr><td>기준선 (아무 봉)</td><td>—</td><td>—</td><td>${cell(b)}</td><td>—</td></tr></table>`
     + `<p class="note">시험: 받아 둔 차트 코인 ${coins}개 (15분봉 1년 · 5분봉 90일) · 다음 봉 시가에 사서 그 자리 손절·목표 + 20분 점검 · 60분 정리 · 왕복 비용 뺌 · 코인마다 ${SU.everyH}시간에 한 번. 기대 수익은 살 때와 같은 5분봉 성적으로 · 이 코인은 빼고 다른 코인 평균 쪽으로 줄여 보고(${SU.minCoins}개·${SU.minAll}번↑부터 믿음) · 기준선(아무 봉에서나 샀다면)보다 나은 만큼만 · 호가 차이가 크면 그만큼 더 뺌. 후보·토론은 비용 뺀 기대 +${bk ? bk.ev : SU.margin}%↑ 자리만 (AI 아낌 · 💪 매수 강도 따라). 회의 후보 1시간 칸은 v199부터 자리로 살 때 실제 계획(자리 손절·목표 · 종가 확인 손절 · 본전 앞당김)으로 채점해요 (그 전 줄은 시완 계획).</p>`;
 }

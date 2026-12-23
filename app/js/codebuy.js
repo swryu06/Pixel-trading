@@ -26,7 +26,7 @@ export function codeSize(sz, k = 0.5) {
 }
 
 // 🔁🆕 v203 길인가 (via 를 모르면 엄한 쪽)
-export const codeStrict = via => !via || CODE_VIA.includes(via);
+export const codeStrict = via => !via || CODE_VIA.includes(via) || via === 'nearMiss'; // ⏳ v206 한 봉 더 보기도 엄한 쪽 (회의 중·결재 대기·하루 코드 횟수·손절 폭 상한 1.2%)
 
 export const methods = {
   // 🔧 v204 검사: 회의 결재·선발대·✂ 나머지가 코드 매수 주문이 끝나길 기다림 (그 매수가 보유 수·하루 횟수에 들어간 뒤 block 이 봄)

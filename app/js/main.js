@@ -687,7 +687,7 @@ function renderApproval(p, cfg) {
       <div><span>손절</span><b class="dn">-${p.stopPct}%</b></div>
       <div><span>목표</span><b class="up">+${p.targetPct}%</b></div>
     </div>
-    ${Number.isFinite(p.cfd?.v) ? `<p class="cfd">🎚 확신도 <b class="${p.cfd.v >= p.cfd.thr ? 'up' : 'dn'}">${p.cfd.v}</b> <small>(문턱 ${p.cfd.thr}${p.cfd.v < p.cfd.thr ? ' 아래 · 자동이면 안 샀을 후보' : ''})</small>${p.cfd.line ? `<br><small class="muted">${esc(p.cfd.line)}</small>` : ''}</p>` : ''}
+    ${Number.isFinite(p.cfd?.v) ? `<p class="cfd">🎚 확신도 <b class="${(p.cfd.g ?? p.cfd.v) >= p.cfd.thr ? 'up' : 'dn'}">${p.cfd.g ?? p.cfd.v}</b> <small>(문턱 ${p.cfd.thr}${(p.cfd.g ?? p.cfd.v) < p.cfd.thr ? ' 아래 · 자동이면 안 샀을 후보' : ''})</small>${p.cfd.why ? `<br><small>${esc(p.cfd.why)}</small>` : ''}${p.cfd.cal ? `<br><small class="muted">🎯 눈금 ${p.cfd.cal.on ? '사용 중' : '그림자'}: 맞춘 값 ${p.cfd.cal.v}${Number.isFinite(p.cfd.cal.ev) ? ` · 이 점수대 실제 ${p.cfd.cal.ev > 0 ? '+' : ''}${p.cfd.cal.ev}% · 이긴 비율 ${p.cfd.cal.w}%` : ''}</small>` : ''}${p.cfd.line ? `<br><small class="muted">${esc(p.cfd.line)}</small>` : ''}</p>` : ''}
     <p class="muted">손절 시 최대 손실 약 ${won(p.maxLossKRW)}원 · 최종 확신 ${p.conf} · ${cfg.mode === 'live' ? '<b class="up">실제 주문</b>' : cfg.mode === 'hand' ? '<b class="up">빗썸 앱에서 직접 주문</b>' : '가상 주문'}</p>
     <details><summary>토론 요약 · 무효화 조건 · 사전 부검</summary>
       <p><b class="up">강혁(강세)</b> ${esc(koNames(p.reasons.bull))}</p><p><b class="dn">동헌(약세)</b> ${esc(koNames(p.reasons.bear))}</p>
@@ -988,7 +988,7 @@ function slipBoardHtml() { try { return `<p class="note" id="slipline">${esc(sli
 function rtBoardHtml() { try { return `<p class="note" id="rtline">${esc(rtBoardText(engine.rtInfo?.(), engine.cfg, S.load('rtStats', {}) || {}))}</p>`; } catch { return ''; } } // ⚡ v197
 function imBoardHtml() { try { return `<p class="note" id="imline">${esc(imBoardText(engine.imG?.() || null, engine.cfg, engine.imInfo?.() || {}))}</p>`; } catch { return ''; } } // 🎯 v198
 function v202Lines() { try { return [fnBoardText(engine.fnS?.()), clText(engine.cfg), staleText(engine.cfg)].map(t => `<p class="note">${esc(t)}</p>`).join(''); } catch { return ''; } } // 📉📐😴 v202
-function v204Html() { try { return (engine.v204Lines?.() || []).map(t => `<p class="note">${esc(t)}</p>`).join(''); } catch { return ''; } } // 📢📦🚀⏱🧪 v204
+function v204Html() { try { return [...(engine.v204Lines?.() || []), ...(engine.v206Lines?.() || [])].map(t => `<p class="note">${esc(t)}</p>`).join(''); } catch { return ''; } } // 📢📦🚀⏱🧪 v204
 function renderLevers() { const el = $('#leverscard'); if (!el) return; try { el.innerHTML = leverCard(engine.cfg, Date.now()) + rtBoardHtml() + imBoardHtml() + v204Html() + v202Lines() + slipBoardHtml(); } catch (e) { el.innerHTML = `<p class="empty">장치 현황판을 못 그렸어요: ${esc(e.message)}</p>`; } } // 📋 v176
 function renderV175() { const el = $('#v175card'); if (!el) return; try { el.innerHTML = v175Card(engine.cfg, J.preds(), J.trades(), Date.now()); } catch (e) { el.innerHTML = `<p class="empty">v175 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } // 🌏 v175
 function renderBar() { const el = $('#barcard'); if (!el) return; try { el.innerHTML = barCard(J.preds(), engine.cfg, Date.now()); } catch (e) { el.innerHTML = `<p class="empty">기준 점수 검사 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
