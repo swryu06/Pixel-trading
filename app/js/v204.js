@@ -8,6 +8,7 @@ import { methods as baM, baBoardText } from './btcalt.js';
 import { methods as paceM, paceBoardText } from './pace.js';
 import { csTick, csSetPx, csNote } from './cheapsh.js';
 import { rbBoardText } from './robust.js'; // 🧪 v207 운 거르기 현황판 줄
+import { xxBoardText } from './exitx.js'; // ⏱🪤💸 v211B 매도 쪽
 import { wallBoardText } from './wall.js'; // 🧱 v210 호가 벽
 
 export const methods = {
@@ -32,6 +33,7 @@ export const methods = {
     t(() => rbBoardText(undefined, now));
     t(() => wallBoardText(undefined, now));
     try { out.push(...(this.v211Lines?.(now) || [])); } catch { /* 🟢🎓⚡📏 v211 */ }
+    t(() => xxBoardText(this.cfg || {}, undefined, now));
     t(() => csNote(undefined, Object.fromEntries(['NOVA', 'VIBE'].map(w => [w, this.llm?.models?.(w)]))));
     return out;
   },

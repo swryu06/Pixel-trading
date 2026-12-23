@@ -1,6 +1,8 @@
 // 주문 실행: dry(가상) / live(빗썸 실제 주문)
 import { fmtVol } from './bithumb.js';
 import { bookNow } from './book.js'; // 📖🔬 v200 보낼 때 1호가
+import { XL } from './risk.js'; // 💸 v211B 실전 스위치
+import { limitSellFlow, LS_WHY } from './exitx.js'; // 💸 v211B 지정가 먼저 매도
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 // 💱 지정가 먼저: 최우선 매도호가에 지정가로 걸고, 약 5초 안에 다 안 사지면 취소 → 남은 돈은 시장가 (실전만)
@@ -301,6 +303,15 @@ export class Broker {
     const ob0 = bookNow(pos.market); // 🔬 v200 보낼 때 1호가 (기다리지 않음 · 있으면 기록만)
     try {
       let o;
+      // 💸 v211B 지정가 먼저 매도: 증명된 뒤(XL.limit)만 · 급하지 않은 매도만 (목표가·20분 점검·절반 익절 · 손절·60분·반납·유의 아님) · 못 걸면 예전 시장가
+      if (XL.limit && this.cfg.limitSell !== 'off' && LS_WHY.has(why) && this.api.sellLimit && ob0?.ask > 0 && ob0?.bid > 0) {
+        const r = await limitSellFlow(this.api, { market: pos.market, qty, ask: ob0.ask, bid: ob0.bid, stop: +pos.stop || 0, fmtVol }, { unknownErr, waitFill: async u => { const w = await this._waitFill(u); return { vol: w.vol, funds: w.funds, fee: w.fee }; }, pxNow: () => bookNow(pos.market)?.bid || 0 });
+        if (r && r.vol > 0) {
+          this._done(st, it);
+          const avg = r.funds / r.vol;
+          return this._shift(st, pos.market, { proceeds: r.funds - r.fee, avg, fee: r.fee, qty: r.vol, uuid: r.uuid, ob: { bid: ob0.bid, ask: ob0.ask }, ls: { fill: r.lim.vol > 0 ? 1 : 0, imp: +((avg / ob0.bid - 1) * 100).toFixed(3), L: r.lim.L, cut: r.lim.cut } });
+        }
+      }
       try { o = await this.api.sellMarket(pos.market, fmtVol(qty)); } catch (e) { throw unknownErr(e) ? unk(e) : e; }
       const f = await this._waitFill(o.uuid);
       this._done(st, it);
