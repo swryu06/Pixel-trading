@@ -30,7 +30,7 @@ test('🎯 기술 기대: 코인 기록을 전체 코인 평균 쪽으로 줄임
 test('🎯 봉 기술 → 가족: 이 코인 기대 > 0 · 막 닫힌 봉 · 값 0.3% 안 · 같은 표(🪃🔋⏬)는 하나', () => {
   const now = Date.UTC(2026, 11, 2, 3, 0), m5 = Math.floor(now / 60e3) - 5, m1 = Math.floor(now / 60e3) - 1;
   const h = (id, at, strength = 0.5, entry = 100) => ({ id, family: DT_BY[id].family, emoji: DT_BY[id].emoji, ko: DT_BY[id].ko, at, strength, entry });
-  const ev = { c2: { s: 0.1 }, ib: { s: 0.2 }, tt: { s: -0.1 }, pv: { s: 0.05 }, zv: { s: 0.3 } };
+  const ev = { c2: { s: 0.1, v: 'ok' }, ib: { s: 0.2, v: 'ok' }, tt: { s: -0.1, v: 'ok' }, pv: { s: 0.05, v: 'ok' }, zv: { s: 0.3, v: 'ok' } };
   const F = X.barFams([h('c2', m5, 0.6), h('ib', m5, 0.4), h('tt', m5), h('pv', m5 - 30), h('zv', m1)], ev, now, 100.1);
   assert.deepEqual(F.E.map(x => x.id).sort(), ['c2', 'zv'], 'e5dip 는 센 것 하나 · zv 는 따로');
   assert.equal(F.D.length, 0, '기대 − 인 기술은 안 셈'); assert.equal(F.A.length, 0, '오래된 봉 신호는 안 셈');
@@ -120,7 +120,7 @@ test('🎯 1초 판단: 증명 안 된 체결 기술은 가족에 안 셈 · 기
   mem.clear(); BK.bookPut('KRW-A', [{ bid_price: 1000, ask_price: 1001, bid_size: 300, ask_size: 100 }], Date.now());
   const { e } = engine(), now = Date.now(), calls = [];
   const m5 = Math.floor(now / 60e3) - 5;
-  e.dkS = { coins: ['KRW-A'], pins: [], prof: { 'KRW-A': { atrPct: 0.5, sK: 1, tK: 2, p: 0.9, pn: 400, bad: [] } }, tech: { 'KRW-A': { at: now, ids: { tt: { n: 200, mean: 0.3 } } } }, days: {}, cand: [], hist: [], selAt: now };
+  e.dkS = { coins: ['KRW-A'], pins: [], prof: { 'KRW-A': { atrPct: 0.5, sK: 1, tK: 2, p: 0.9, pn: 400, bad: [] } }, tech: { 'KRW-A': { at: now, ids: { tt: { n: 200, mean: 0.3, se: 0.05, v: 'ok' } } } }, days: {}, cand: [], hist: [], selAt: now };
   e.prices = { 'KRW-A': 1000.5 };
   // A(📐) 없음 · D 없음 → 봉 기술 🗜 TTM(D) + E 없음 → (A 또는 E) 가 없어 안 삼
   e.dkC = { 'KRW-A': { T: { at: now, hits: [{ id: 'tt', family: 'D', emoji: '🗜', ko: 'TTM', at: m5, strength: 0.7, entry: 1001 }] }, swing: 996 } };

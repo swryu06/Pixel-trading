@@ -384,8 +384,8 @@ export function statsOf(rs) {
 }
 // candlesByCoin: { 'KRW-XXX': { m5: 봉[], m1: 봉[] } } 또는 { 'KRW-XXX': 5분봉[] } → { cost, holdMin, ids: { id: { n, mean, se, win, t, sum, coins } }, shadow: [...] }
 //  costFor(market) → 그 코인 왕복 비용 % (예: m => costOf(m, cfg, { book: false }) · 스프레드·배운 미끄러짐 포함) · 없으면 cost
-export function btDeskTech(candlesByCoin = {}, { ids = DT_BAR, holdMin = DK.holdMin, cost = DK_COST, costFor = null, stopSlip = DK.stopSlip } = {}) {
-  const acc = Object.fromEntries(ids.filter(id => DT_BY[id]?.bt).map(id => [id, { rs: [], coins: 0 }]));
+export function btDeskTech(candlesByCoin = {}, { ids = DT_BAR, holdMin = DK.holdMin, cost = DK_COST, costFor = null, stopSlip = DK.stopSlip, rows = false } = {}) {
+  const acc = Object.fromEntries(ids.filter(id => DT_BY[id]?.bt).map(id => [id, { rs: [], ts: [], coins: 0 }]));
   for (const [mk, x] of Object.entries(candlesByCoin || {})) {
     const P = deskPrep(Array.isArray(x) ? { m5: x } : { m5: x?.m5 || null, m1: x?.m1 || null });
     const cc = typeof costFor === 'function' ? +costFor(mk) : NaN, cst = fin(cc) && cc >= 0 ? cc : cost;
@@ -396,13 +396,13 @@ export function btDeskTech(candlesByCoin = {}, { ids = DT_BAR, holdMin = DK.hold
         if (i < next) continue;
         const hit = detect(id, { P, i }); if (!hit) continue;
         const tr = btTrade(S, i, hit, { holdMin, cost: cst, stopSlip }); if (!tr) continue;
-        acc[id].rs.push(tr.r); got++; next = tr.exit;
+        acc[id].rs.push(tr.r); if (rows) acc[id].ts.push(S.t[i] * 60e3); got++; next = tr.exit;
       }
       if (got) acc[id].coins++;
     }
   }
   const out = {};
-  for (const [id, a] of Object.entries(acc)) out[id] = { ...statsOf(a.rs), coins: a.coins };
+  for (const [id, a] of Object.entries(acc)) out[id] = { ...statsOf(a.rs), coins: a.coins, ...(rows ? { rows: a.rs.map((r, k) => ({ t: a.ts[k], net: r })) } : {}) }; // 🔧 v212 검사: rows → 기술별 🧪 운 거르기용
   return { cost, holdMin, ids: out, shadow: DT_SHADOW.slice() };
 }
 

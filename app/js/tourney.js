@@ -233,6 +233,7 @@ export function tnTick(cfg, now = Date.now(), { list = null } = {}) {
       const days = []; for (let i = C67D; i >= 1; i--) days.push(dayAdd(today, -i));
       const { s, change } = c67Step(cs, c67Pairs(RW(), days, { list: L(), cost }), now);
       s.chk = today; c67Save(s); if (change) c67 = { ...change, text: c67Text(change) };
+      if (change) { try { const cb = load('cnbState', null); if (cb && typeof cb === 'object' && !Array.isArray(cb)) { cb.g = { cut: dayAdd(today, -1) }; save('cnbState', cb); } } catch { /* 다음 날 다시 */ } } // 🔧 v212 검사: 합의 모양이 바뀌면 🤝 합의 가점 증명을 처음부터 (그 뒤 날짜로만)
     }
   } catch { /* 비교 실패: 그대로 */ }
   const keepCut = x => (x?.cut ? { cut: x.cut } : {}); // 🔧 v183: 끔에도 cut 유지 (닫은 뒤 옛 날짜 증명으로 바로 다시 열리는 고리 방지 · 🤝 합의 가점과 같게)

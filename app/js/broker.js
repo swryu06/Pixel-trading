@@ -115,6 +115,7 @@ export class Broker {
     let ref = 0; // 📖 v200 호가가 넓으면 30초까지 기다림 · 안 좁혀지면 안 삼 (실패 아님: bookSkip) · 기다렸으면 그때 값이 결정 가격 (매도는 안 기다림)
     if (this.preBuy) { const g = await this.preBuy(market, krw, price, plan); if (typeof g === 'string' && g) throw noFill(Object.assign(new Error(g), { bookSkip: true })); /* 🔧 v200·v199 합침: 안 산 것 = nofill 도 (모든 매수 길이 하루 횟수를 돌려줌) */ if (g?.px > 0) price = ref = g.px; if (g?.krw > krw) krw = Math.floor(g.krw); /* 🧱 v210 증명된 벽 손절: 같은 손실 한도로 크기 ↑ (한 코인 한도·현금 안 · 손절은 사자마자 벽 아래로) */ }
     if (!this.live) {
+      if (plan.maker?.skip && typeof plan.maker.paperFill === 'function') { let ok = false; try { ok = !!(await plan.maker.paperFill()); } catch { ok = false; } if (!ok) throw noFill(Object.assign(new Error(`매수호가 ${plan.maker.T}초 대기에 안 사져서 사지 않았어요`), { makerMiss: true })); } // 🔧 v212 검사: 모의 지정가도 매수호가 아래 체결이 찍혀야 사짐
       const fill = price * (1 + this.cfg.slippagePct / 100);
       const qty = krw * (1 - this.cfg.feePct / 100) / fill;
       st.cash = (st.cash ?? this.cfg.capitalKRW) - krw;

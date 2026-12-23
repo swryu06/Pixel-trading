@@ -214,7 +214,7 @@ test('📖 웹소켓 호가: 구독에 orderbook (엔진이 onBook 을 줄 때�
   const { e } = await engine();
   e.onRtBook({ market: 'KRW-XRP', units: ob.orderbook_units, at: Date.now() });
   const b = BK.bookNow('KRW-XRP'); assert.equal(b.bid, 1000); assert.equal(b.depth, 50050); assert.equal(+b.sp.toFixed(3), 0.1);
-  assert.match(read('app/js/engine.js'), /onBook: b => this\.onRtBook\?\.\(b\)/);
+  assert.match(read('app/js/engine.js'), /onBook: b => \{ try \{ this\.onRtBook\?\.\(b\)/); // 🔧 v212 검사: 데스크 호가는 따로 차례로
   BK.bookClear();
 });
 

@@ -106,9 +106,10 @@ export const cnModel6 = () => { try { const m = load(CN_KEY, null)?.m6; return m
 // ── 🤝 v212 7명 · 6명 비교 (하준 넣은 합의가 확실히 나쁘면 6명으로 되돌림 · 저장 'cn67') ──
 //  점수판 줄마다 그날 전 30일로 배운 7명 모델·6명 모델(하준 뺌 · 같은 줄·같은 방법)이 낸 합의 기대 % → 실제 결과(xr)와의 오차²
 //  짝 차이 s = (6명 오차)² − (7명 오차)² (+ 면 7명이 나음) · 40줄↑ · 한국 날짜 3일↑ · 평균 < 0 · t ≤ −2 → 6명으로 (저장 · 다시 켜도 유지)
-//  6명인 동안도 계속 비교 → 바꾼 뒤 줄로 40줄↑ · 3일↑ · 평균 ≥ 0 이면 다시 7명 · 바꿀 때마다 그 뒤 줄로만 다시 셈
+//  6명인 동안도 계속 비교 → 바꾼 뒤 줄로 40줄↑ · 3일↑ · 평균 ≥ 0 · t ≥ 1 이면 다시 7명 · 바꿀 때마다 그 뒤 줄로만 다시 셈
+//  t 는 날짜마다 평균을 낸 뒤 셈 (같은 날 줄은 엮여 있음) · 바뀌면 🤝 합의 가점 증명도 처음부터 (cnbState.g → cut · tourney.js)
 export const NS6 = NS - 1;
-export const C67 = Object.freeze({ key: 'cn67', minN: 40, minDays: 3, t: -2, days: 14 });
+export const C67 = Object.freeze({ key: 'cn67', minN: 40, minDays: 3, t: -2, tBack: 1, days: 14 }); // 🔧 v212 검사: tBack 다시 7명도 t ≥ 1 (왔다 갔다 막기)
 export function c67State() { try { const s = load(C67.key, null); return s && typeof s === 'object' && !Array.isArray(s) ? s : { use: NS }; } catch { return { use: NS }; } }
 export const c67Use = (s = c67State()) => (s?.use === NS6 ? NS6 : NS);
 // 짝 줄 (순수): rows [{ t, d, y, v }] (tnRows) · days: 볼 날짜들 → [{ t, d, s, e7, e6, y }]
@@ -127,12 +128,13 @@ export function c67Pairs(rows, days, { list = null, cost = 0.18 } = {}) {
   }
   return out;
 }
-// 짝 통계 (순수): 날짜 수 · 평균 · t
+// 짝 통계 (순수): 날짜 수 · 평균 · t (🔧 v212 검사: 같은 날 회의 줄끼리 엮여 있어 t 는 날짜 평균으로 셈)
 export function c67Stat(pairs) {
-  const xs = (pairs || []).filter(p => fin(p?.s)).map(p => p.s), n = xs.length, D = new Set((pairs || []).filter(p => fin(p?.s)).map(p => p.d)).size;
+  const P = (pairs || []).filter(p => fin(p?.s)), n = P.length, by = new Map();
   if (!n) return { n: 0, days: 0, m: null, t: null };
-  const m = xs.reduce((a, b) => a + b, 0) / n, sd = n > 1 ? Math.sqrt(xs.reduce((a, x) => a + (x - m) ** 2, 0) / (n - 1)) : 0;
-  return { n, days: D, m: rnd(m, 5), t: n > 1 && sd > 0 ? rnd(m / (sd / Math.sqrt(n)), 2) : null };
+  for (const p of P) { const a = by.get(p.d) || [0, 0]; a[0] += p.s; a[1]++; by.set(p.d, a); }
+  const T = dayT([...by.values()].map(a => a[0] / a[1])), m = P.reduce((a, p) => a + p.s, 0) / n;
+  return { n, days: by.size, m: rnd(m, 5), t: T.t == null ? null : rnd(T.t, 2) };
 }
 // 하루 한 번 (순수): s { use, cut(이 날 뒤 줄만), at, look } → { s, change }
 export function c67Step(s0, pairs, now = Date.now()) {
@@ -141,7 +143,7 @@ export function c67Step(s0, pairs, now = Date.now()) {
   s.look = { n: P.n, days: P.days, m: P.m, t: P.t, day: new Date(now + 9 * 3600e3).toISOString().slice(0, 10) };
   let change = null;
   if (s.use === NS && P.n >= C67.minN && P.days >= C67.minDays && P.m != null && P.m < 0 && P.t != null && P.t <= C67.t) change = { kind: 'six', ...P };
-  else if (s.use === NS6 && P.n >= C67.minN && P.days >= C67.minDays && P.m != null && P.m >= 0) change = { kind: 'seven', ...P };
+  else if (s.use === NS6 && P.n >= C67.minN && P.days >= C67.minDays && P.m != null && P.m >= 0 && P.t != null && P.t >= C67.tBack) change = { kind: 'seven', ...P };
   if (change) Object.assign(s, { use: change.kind === 'six' ? NS6 : NS, at: now, cut: last || s.cut || null, look: { n: 0, days: 0, m: null, t: null, day: s.look.day } });
   return { s, change };
 }

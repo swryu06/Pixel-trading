@@ -10,10 +10,10 @@ const pc = v => (Number.isFinite(v) ? `${v > 0 ? '+' : ''}${(+v).toFixed(2)}%` :
 const id0 = s => String(s ?? '');
 
 // 코인 한 줄 상태: 😴 쉼 · 🟢 실전 · 그림자 n/30
-export function coinStateOf(m, { cfg = {}, v = dkLoad(), trades = [], now = Date.now() } = {}) {
+export function coinStateOf(m, { cfg = {}, v = dkLoad(), trades = [], now = Date.now(), ds = null } = {}) {
   const r = coinRest(trades, m, now, cfg.mode);
   if (r) return { k: 'rest', t: `😴 쉼 (${r.why})` };
-  const p = coinProof(v.rows, m);
+  const p = coinProof(v.rows, m, null, (ds || dsLoad()).since?.[m] || 0); // 🔧 v212 검사: 들어온 뒤 줄로만
   if (p.live && deskModeOf(cfg) === 'auto') return { k: 'live', t: '🟢 실전' };
   if (p.live) return { k: 'proven', t: '🟢 증명됨 (⚙ 그림자만)' };
   return { k: 'shadow', t: `그림자 ${Math.min(p.n, DK.minRows)}/${DK.minRows}${p.n >= DK.minRows ? ` · ${p.why}` : ''}` };
@@ -29,7 +29,7 @@ export function deskCardHtml({ cfg = {}, ds = dsLoad(), v = dkLoad(), trades = [
   const head2 = `<p class="note">${esc(dnChip(ds.dn || {}))}</p><p class="note">🌒 체결·호가 기술 (증명 전엔 그림자만): ${esc(fl)}</p>`;
   if (!ds.coins.length) return head + head2 + '<p class="none">아직 고른 코인이 없어요. 근무를 시작하면 거래대금 상위 30개 중 10개를 고릅니다.</p>';
   const rows = ds.coins.map(m => {
-    const s = coinStateOf(m, { cfg, v, trades, now }), pf = ds.prof?.[m] || {}, b = (pf.best || [])[0], t = today.filter(x => x.market === m), bt = bestTech(techEv(ds.tech || {}, m, pool), 2);
+    const s = coinStateOf(m, { cfg, v, trades, now, ds }), pf = ds.prof?.[m] || {}, b = (pf.best || [])[0], t = today.filter(x => x.market === m), bt = bestTech(techEv(ds.tech || {}, m, pool), 2);
     const sh = v.rows.filter(r => r.m === m && Number.isFinite(r.net)), shM = sh.length ? sh.reduce((a, r) => a + r.net, 0) / sh.length : null;
     return `<tr><td>${pins.has(m) ? '📌 ' : ''}${esc(names[m] || nm(m))}</td><td>${esc(s.t)}</td><td>${t.length ? `${t.length}번 ${pc(t.reduce((a, x) => a + (x.pct || 0), 0))}` : '—'}</td><td>${sh.length ? `${sh.length}줄 ${pc(shM)}` : '—'}</td><td>${b ? esc(`${SU_KO[b.id] || b.id} ${pc(b.ev)}`) : '—'}</td><td>${bt.length ? esc(bt.map(x => `${x.emoji} ${x.ko} ${pc(x.s)}`).join(' · ')) : ds.tech?.[m] ? '기대 + 없음' : '시험 전'}</td><td>${Number.isFinite(pf.atrPct) ? `ATR ${pf.atrPct}% · 손절×${pf.sK} 목표×${pf.tK}${pf.rb === 'ok' ? ' 🧪✓' : ''}` : '성격 계산 전'}</td><td><button type="button" data-dkpin="${esc(m)}" data-on="${pins.has(m) ? 0 : 1}">${pins.has(m) ? '📌 풀기' : '📌 고정'}</button></td></tr>`;
   }).join('');

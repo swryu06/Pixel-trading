@@ -501,10 +501,10 @@ export class Engine {
   liveSync() {
     try {
       if (!rtWanted(this.cfg) || !this.timer || S.roWatch()) { this.rt?.stop(); return; }
-      this.rt ||= new Realtime({ onTick: t => this.onRtTick(t), onBar: b => this.onRtBar(b), onBook: b => this.onRtBook?.(b) ?? this.deskBook?.(b), onError: msg => { try { errAdd('error', msg, 'realtime.js'); } catch { /* 기록만 */ } } });
+      this.rt ||= new Realtime({ onTick: t => this.onRtTick(t), onBar: b => this.onRtBar(b), onBook: b => { try { this.onRtBook?.(b); } catch { /* 다음 */ } try { this.deskBook?.(b); } catch { /* 다음 */ } }, onError: msg => { try { errAdd('error', msg, 'realtime.js'); } catch { /* 기록만 */ } } });
       this.rt.start();
       const st = this.st;
-      this.rt.want(rtCodes({ held: st.positions.map(p => p.market), pending: [...(this.deskCodes?.() || []), st.pending?.market, ...(st.waits || []).map(w => w.market)].filter(Boolean), cands: (st.watch?.coins || []).map(c => c.m) }));
+      this.rt.want(rtCodes({ held: st.positions.map(p => p.market), pending: [st.pending?.market, ...(st.waits || []).map(w => w.market), ...(this.deskCodes?.() || [])].filter(Boolean), cands: (st.watch?.coins || []).map(c => c.m) }));
     } catch (e) { this.rtErr(e); }
   }
 

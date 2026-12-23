@@ -121,7 +121,7 @@ test('🎯 ⑦ 그림자 지정가: 매수호가 아래로 체결이 찍혀야 �
   // 0.6R 뒤 본전
   let b = D.shStep(mk(), { px: 99.9, lo: 99.9, now: t0 + 1e3 });
   b = D.shStep(b, { px: 100.35, lo: 100.2, hi: 100.35, now: t0 + 60e3, rt: 0.2 }); assert.equal(b.be, 1);
-  b = D.shStep(b, { px: 100.1, lo: 100.1, hi: 100.2, now: t0 + 120e3, rt: 0.2 }); assert.equal(b.why, 'be'); assert.ok(Math.abs(b.net) < 0.01);
+  b = D.shStep(b, { px: 100.1, lo: 100.1, hi: 100.2, now: t0 + 120e3, rt: 0.2 }); assert.equal(b.why, 'be'); assert.ok(Math.abs(b.net + 0.1) < 0.01, `본전도 시장가 미끄러짐 0.1% · ${b.net}`);
   // 목표 · 30분
   let c = D.shStep(mk(), { px: 99.9, lo: 99.9, now: t0 + 1e3 }); c = D.shStep(c, { px: 101, lo: 100.5, hi: 101.2, now: t0 + 60e3, rt: 0.2 }); assert.equal(c.why, 'target'); assert.equal(c.win, 1); assert.equal(c.net, 0.8);
   let d = D.shStep(mk(), { px: 99.9, lo: 99.9, now: t0 + 1e3 }); d = D.shStep(d, { px: 100.2, lo: 100.1, hi: 100.25, now: t0 + 31 * 60e3, rt: 0.2 }); assert.equal(d.why, 'time');
@@ -206,7 +206,8 @@ test('🎯 ⑤ 실전 매수: 증명 전엔 안 삼 · 증명되면 공통 길 (
   ({ e, buys } = engine());
   const r = await e.deskTry('KRW-A', X);
   assert.ok(r.pos, JSON.stringify(r)); assert.equal(buys.length, 1);
-  assert.deepEqual(buys[0].plan.maker, { T: 20, skip: true }, '매수호가 20초 · 안 사지면 안 삼');
+  assert.equal(buys[0].plan.maker.T, 20); assert.equal(buys[0].plan.maker.skip, true, '매수호가 20초 · 안 사지면 안 삼');
+  assert.equal(typeof buys[0].plan.maker.paperFill, 'function', '모의 모드: 그림자처럼 매수호가 아래 체결이 찍혀야 사짐');
   assert.equal(r.pos.via, 'desk'); assert.equal(r.pos.maxMin, 30); assert.equal(r.pos.beR, 0.6); assert.equal(r.pos.scalp, true);
   assert.equal(e.st.day.desk, 1, '하루 횟수 따로');
   // 바로 사기 (A·B·C + 1호가) → maker 없음
@@ -248,7 +249,7 @@ test('🎯 ④ 1초 판단: 가족이 겹치면 그림자 기록 · 증명된 �
   const { e } = engine(), now = Date.now(), calls = [];
   e.dkS = { coins: ['KRW-A'], pins: [], prof: { 'KRW-A': { atrPct: 0.5, sK: 1, tK: 2, p: 0.9, pn: 400, bad: [] } }, days: {}, cand: [], hist: [], selAt: now };
   e.prices = { 'KRW-A': 1000.5 };
-  e.dkC = { 'KRW-A': { A: { id: 'bo', ev: 0.3, at: now, px: 1001 }, D: { ok: true }, swing: 996 } };
+  e.dkC = { 'KRW-A': { A: { id: 'bo', ev: 0.3, at: now, px: 1001 }, D: { ok: true }, DAt: now, swing: 996 } };
   e.dkFl = { 'KRW-A': [{ t: now - 5e3, v: 5e6, b: 1 }] };
   e.dkBk = { 'KRW-A': { units: [{ bid_price: 1000, ask_price: 1001, bid_size: 300, ask_size: 100 }], at: now } };
   e.dkBtc = [{ t: now - 5 * 60e3, p: 1e8 }]; e.prices['KRW-BTC'] = 1.001e8;
