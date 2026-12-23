@@ -240,7 +240,7 @@ test('🔁 변화 없음 비교는 빼기 전 목록 (🔁·🚪·💸로 뺀 �
 
 // ── 버전 · README ────────────────────────────────────────────────────────
 test('📄 서비스 워커 pt-v198 · README v178 버그 고침', () => {
-  assert.match(read('app/sw.js'), /pt-v(19[89]|20[0-5])/);
+  assert.match(read('app/sw.js'), /pt-v(19[89]|20[0-6])/);
   const md = read('app/README.md');
   assert.match(md, /## 🔧 v178 버그 고침/);
   assert.match(md, /회색 구간[^\n]*보통 통과 매수의 절반/);

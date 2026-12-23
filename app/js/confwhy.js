@@ -18,9 +18,12 @@ export function confWhy(c, thr) {
     .filter(x => Math.round(x.d) !== 0).sort((a, b) => Math.abs(b.d) - Math.abs(a.d));
 }
 const sg = d => (d > 0 ? `+${Math.round(d)}` : `−${Math.abs(Math.round(d))}`);
+// c.cal: 🎯 눈금으로 옮긴 몫 (관문 값 − 원래 값) → '🎯 눈금 ±d' 칸 (칸 몫 합 = 머리 숫자 − 문턱)
 export function whyLine(c, thr, top = CW.top) {
   if (!fin(c?.v) || !fin(thr)) return '';
-  const xs = confWhy(c, thr).slice(0, top).sort((a, b) => a.d - b.d);
+  const xs = confWhy(c, thr).slice(0, top);
+  if (fin(c.cal) && Math.round(c.cal) !== 0) xs.push({ k: 'cal', ko: '🎯 눈금', d: c.cal });
+  xs.sort((a, b) => a.d - b.d);
   return `🎚 ${c.v} (문턱 ${thr})${xs.length ? `: ${xs.map(x => `${x.ko} ${sg(x.d)}`).join(' · ')}` : ''}`;
 }
 // 오늘 기록: 가장 크게 깎은 칸 하나 (깎은 칸이 없으면 안 셈)

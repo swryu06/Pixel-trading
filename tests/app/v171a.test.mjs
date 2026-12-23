@@ -38,7 +38,7 @@ const ZEN = v => ({ verdict: v, conviction: 60, thesis: '논리', key_evidence: 
 const ZENT = () => ({ ...ZEN('HOLD'), risk_codes: ['chasing_top'] });
 const PLAN = { stop_price: 980, target_price: 1030, size_pct: 50, rationale: '', summary: '계획' };
 const WAITP = { wait_price: 990, stop_price: 975, target_price: 1020, rationale: '', summary: '대기' };
-const BUY = { decision: 'BUY', confidence: 80, summary: '산다' }, HOLD = { decision: 'HOLD', confidence: 40, summary: '관망', risk_codes: ['chasing_top'] };
+const BUY = { decision: 'BUY', confidence: 80, summary: '산다', premortem: '5분 거래대금 1배 아래면 실패' } /* 📏 v206 승우 이유에 숫자 */, HOLD = { decision: 'HOLD', confidence: 40, summary: '관망', risk_codes: ['chasing_top'] };
 function inspFake(spec) {
   const ips = {}, seen = [];
   const f = (b, o) => {
@@ -385,6 +385,6 @@ test('📦 v171: ⚙ 회색 구간·같은 몰림 · 📸 줄 · 📋 장치 · 
   for (const id of ['grayzone', 'burst', 'scenegate']) { const x = rows.find(r => r.at(-1) === id); assert.ok(x && x[1] && !/undefined|NaN|못 읽음/.test(x.join(' ')), id); }
   const { JOBS } = await import('../../app/js/jobs.js');
   assert.ok(JOBS.VIBE.devices.includes('grayzone')); assert.ok(JOBS.NEUT.devices.includes('scenegate')); assert.ok(JOBS.DIANA.devices.includes('burst'));
-  assert.match(read('sw.js'), /^const V = 'pt-v205';$/m);
+  assert.match(read('sw.js'), /^const V = 'pt-v206';$/m);
   assert.match(read('README.md'), /^## 🧭 v171 /m);
 });

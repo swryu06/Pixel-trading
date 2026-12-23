@@ -35,9 +35,9 @@ export const methods = {
       //  🔧 v199 검토: 새 식 칸이 3개 미만(다인·차트 방향 없음)이면 관문을 끄지 않고 예전 식으로 판단 · 그림자 기록(vv[1])도 실제로 쓸 값으로 (증명이 부풀지 않게)
       const cN = cgReady(c2) ? c2 : c1, nf = cg2On(this.cfg.mode || 'dry'), c = nf ? cN : c1, thr = bsKnobs(this.cfg, { now }).conf;
       // 🎯 v206 눈금: 맞춘 값(cv)을 원래 값 옆에 적음 · 증명(calMaybe)되기 전엔 원래 값으로 판단 · 지금 쓰는 식의 값에 씀 (모드 따로)
-      const cal = fin(c.v) ? calOf(c.v, this.cfg.mode || 'dry', nf ? 2 : 1) : null, gv = cal?.on ? cal.cv : c.v;
-      let why = ''; try { why = whyLine({ v: gv, parts: c.parts }, thr); } catch { why = ''; } // 🔍 v206 깎인 이유 (보여 주기만)
-      res.cfd = { v: c.v, thr, line: confLine(c), ...(fin(c1.v) && fin(cN.v) ? { vv: [c1.v, cN.v, thr], nf: nf ? 1 : 0 } : {}), ...(cal ? { cal: { v: cal.cv, d: cal.d, on: cal.on ? 1 : 0, ...(fin(cal.ev) ? { ev: cal.ev, w: cal.w } : {}) }, cc: [c.v, cal.cv, thr] } : {}), ...(why ? { why } : {}), ...(gv !== c.v ? { g: gv } : {}) }; // 💪 매수 강도 문턱
+      const cal = fin(c.v) ? calOf(c.v, this.cfg.mode || 'dry', nf ? 2 : 1, thr) : null, gv = cal?.on ? cal.cv : c.v; // 🔧 v206 검토: 켠 때의 문턱과 같을 때만 (🌵 완화 중엔 안 씀)
+      let why = ''; try { why = whyLine({ v: gv, parts: c.parts, cal: gv - c.v }, thr); } catch { why = ''; } // 🔍 v206 깎인 이유 (보여 주기만)
+      res.cfd = { v: c.v, thr, line: confLine(c), ...(fin(c1.v) && fin(cN.v) ? { vv: [c1.v, cN.v, thr], nf: nf ? 1 : 0 } : {}), ...(cal ? { cal: { v: cal.cv, d: cal.d, on: cal.on ? 1 : 0, ...(cal.held ? { held: 1 } : {}), ...(fin(cal.ev) ? { ev: cal.ev, w: cal.w } : {}) }, cc: [c.v, cal.cv, thr, cal.on && cgReady(c) && auto && cgOn(this.cfg) && res.via !== 'rescue' ? 1 : 0] } : {}), ...(why ? { why } : {}), ...(gv !== c.v ? { g: gv } : {}) }; // 💪 매수 강도 문턱
       if (cgReady(c)) whyNote({ v: gv, parts: c.parts }, thr, now); // 📋 오늘 가장 많이 깎은 칸
       if (!cgReady(c) || !cgOn(this.cfg) || !auto || res.via === 'rescue') return ''; // 직접 결재는 보여만 줌 · 🔍 구조 매수는 승우 확신이 만든 값이라 안 봄 (따로 증명된 길)
       if (gv < res.cfd.thr) {
@@ -60,7 +60,7 @@ export const methods = {
     this.cgAt = now;
     try { this.bsTune?.(J.preds(), ghosts(CG.ghost), now); } catch { /* 📐 자동 맞춤: 기대 문턱 */ }
     try { const r2 = cg2Maybe(J.trades(), ghosts(CG.ghost), this.cfg.mode || 'dry', now); if (r2?.changed && !r2.on) this.ui.say('ACE', `🎚 확신도 새 식을 예전 식으로 되돌립니다 (${r2.why}). 문턱 학습도 예전 식 값으로 다시 셉니다.`); else if (r2?.changed) this.ui.say('ACE', `🎚 확신도 새 식으로 바꿉니다: 앞 관문에서 본 📐 기대·승률·세기를 다시 세지 않고 승우 확신 40을 0으로 (${r2.why}). 문턱 학습은 새 식 값으로 다시 셉니다.`); } catch { /* 🔧 v199 그림자 비교 */ }
-    try { const md = this.cfg.mode || 'dry', r6 = calMaybe(J.trades(), ghosts(CG.ghost), md, bsKnobs(this.cfg, { now }).conf, cg2On(md), now); if (r6?.changed) this.ui.say('ACE', r6.on ? `🎯 확신도 눈금을 씁니다: 지난 줄로 맞춘 값으로 관문을 봅니다 (${r6.why}).` : `🎯 확신도 눈금을 끄고 원래 값으로 돌아갑니다 (${r6.why}).`); } catch { /* 🎯 v206 그림자 */ }
+    try { const md = this.cfg.mode || 'dry', r6 = calMaybe(J.trades(), ghosts(CG.ghost), md, bsKnobs(this.cfg, { now, relax: false }).conf, cg2On(md), now); /* 🔧 v206 검토: 🌵 완화·🛡 안전망 뺀 기본 문턱 */ if (r6?.changed) this.ui.say('ACE', r6.on ? `🎯 확신도 눈금을 씁니다: 지난 줄로 맞춘 값으로 관문을 봅니다 (${r6.why}).` : `🎯 확신도 눈금을 끄고 원래 값으로 돌아갑니다 (${r6.why}).`); } catch { /* 🎯 v206 그림자 */ }
     try { const md = this.cfg.mode || 'dry', r7 = nmMaybe(ghosts(NM.ghost), J.trades(), md, now); if (r7?.changed) this.ui.say('ACE', r7.on ? `⏳ 아깝게 떨어진 코인 한 봉 더 보기를 실제 매수로 켭니다 (${r7.why} · 첫 ${NM.warmN}건 ×0.5).` : `⏳ 아깝게 떨어진 코인 실제 매수를 멈추고 그림자로 돌아갑니다 (${r7.why}).`); } catch { /* ⏳ v206 그림자 */ }
     try { const pre = bsLevel(this.cfg), nb = confNb(pre), r = cgMaybe(J.trades(), ghosts(CG.ghost), now, this.cfg.mode, BS.P[pre].conf, nb[0], nb[1], cg2On(this.cfg.mode || 'dry')); if (r?.changed) this.ui.say('ACE', `🎚 확신도 문턱 ${r.from} → ${r.to} (자동 맞춤 · 채점된 ${r.n}줄 · 날짜마다 평균이 가장 좋은 문턱 · 후보 30%↑ 남김 · 💪 매수 강도 ±5 안 · 지금보다 확실히 나을 때만)`); return r; } catch { return null; }
   },
