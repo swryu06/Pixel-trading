@@ -318,6 +318,7 @@ test('📏 ⑩ 숫자 판정: 근거 ID·지표 이름·봉 단위 숫자는 안
 });
 
 test('📏 ⑪ 숫자 없는 + 점수만 0 쪽으로 절반 · 마이너스는 그대로 · 두 번 안 깎음 · 0점은 주장 아님', () => {
+  NGm.ngSetLive(true); // v210.1: 깎기는 그림자 기본 → 켠 경우를 시험
   const rep = { items: [
     { market: 'KRW-A', score: 2, view: '느낌이 좋음', evidence: ['좋아 보임'] },
     { market: 'KRW-B', score: 1.5, view: 'RSI14 62', evidence: ['5분 거래대금 2.4배'] },
@@ -374,6 +375,7 @@ test('📏 ⑬ 고정 지시문에 규칙 (캐시되는 쪽) · 짧게 · 직원
 });
 
 test('📏 ⑭ 회의: AI 민재가 숫자 없이 준 + 점수는 절반으로 점수판에 · 숫자 있으면 그대로 · ZEN 한 줄 · 실패해도 회의 그대로', async () => {
+  NGm.ngSetLive(true);
   const { DEFAULT_SETTINGS } = S;
   const pick = (m, name, price) => ({ market: m, name, ticker: { price, chg24h: 1, value24hKRW: 1e10 }, f: { atrPct: 1, trend1h: 'up', price }, q: 0, sim: null, book: null });
   const PICKS = [pick('KRW-AAA', '에이', 1000), pick('KRW-BBB', '비비', 2000)];
@@ -399,6 +401,7 @@ test('📏 ⑭ 회의: AI 민재가 숫자 없이 준 + 점수는 절반으로 �
 });
 
 test('📏 ⑮ 검토: 승우 확신도·도현 토론 확신도도 숫자 근거 없으면 50 쪽으로 (낮추기만) · 회의에 붙음', () => {
+  NGm.ngSetLive(true); // v210.1: 깎기는 그림자 기본 → 켠 경우를 시험
   // 승우: 이유 글에 숫자 하나도 없음 → 80 → 65
   let g = NGm.aceGround({ decision: 'BUY', confidence: 80, summary: '좋아 보여 삽니다', premortem: '흐름이 꺾이면 실패', risk_evidence: '' });
   assert.equal(g.a.confidence, 65); assert.equal(g.a.conf0, 80); assert.equal(g.cut.to, 65);
@@ -416,4 +419,12 @@ test('📏 ⑮ 검토: 승우 확신도·도현 토론 확신도도 숫자 근�
   assert.match(ag, /const gA = aceGround\(a\)/); assert.match(ag, /const gZ = zenGround\(z, hist\.filter\(h => h\.who === 'BULL'\)/);
   assert.ok(ag.indexOf('logAce(aceRow(') < ag.indexOf('const gA = aceGround(a)'), '승우 그림자 기록은 원래 답으로');
   assert.match(ag, /fin\(ngScore\(\(r\?\.items \|\| \[\]\)\.find\(i => i\.market === m\)\)/, '합계만 깎은 값');
+});
+
+test('📏 v210.1 기본은 그림자: 숫자 없어도 점수·확신도 안 깎음 (ngShadow 기록만)', () => {
+  NGm.ngSetLive(false);
+  const g = NGm.groundRep({ items: [{ market: 'KRW-A', score: 2, view: '느낌이 좋음', evidence: ['좋아 보임'] }] });
+  assert.equal(g.cut.length, 0); assert.equal(NGm.ngScore(g.rep.items[0]), 2); assert.equal(g.rep.items[0].ngShadow, 1);
+  const a = NGm.aceGround({ decision: 'BUY', confidence: 80, summary: '좋아 보여 삽니다', premortem: '', risk_evidence: '' });
+  assert.equal(a.cut, null); assert.equal(a.a.confidence, 80); assert.equal(a.a.ngShadow, 65);
 });

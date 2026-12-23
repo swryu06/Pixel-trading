@@ -11,6 +11,9 @@
 //  지표 값을 붙여 쓴 것(RSI71)·한글 숫자(세 배 · 삼 연속)는 숫자로 침
 import { load, save } from './store.js';
 
+// 🔧 v210.1 깎기는 그림자 (live false): 숫자 없는 의견을 표시·기록만 · 점수·확신도는 안 깎음 (증명 전)
+let ngLive = false; // 증명되면 켬 (시험은 ngSetLive)
+export const ngSetLive = b => { ngLive = !!b; return ngLive; };
 export const NG = Object.freeze({ key: 'numGround', k: 0.5, days: 7, minLen: 6, minN: 5 });
 export const NG_RULE = "📏 근거마다 자료 칸 이름+숫자(예: RSI14 71). '느낌·좋아 보임·분위기상'처럼 숫자 없는 말 금지. 자료가 없으면 '자료 없음'·점수 중립.";
 const NG_BASE = "주어진 데이터에 없는 숫자는 지어내지 마세요. 근거마다 [T1] 같은 근거 ID와 자료 칸 이름+숫자(예: RSI14 71)를 붙이고, '느낌·좋아 보임·분위기상'처럼 숫자 없는 말은 쓰지 마세요.";
@@ -71,6 +74,7 @@ export function groundRep(rep, keep = null) {
     if (hk) { kept.push({ market: i.market, why: NG_KO[g] }); return { ...i, ng: g, ngKeep: 1 }; }
     if (s < 0) return { ...i, ng: g }; // 마이너스(조심)는 덜 사는 쪽이라 그대로 · 표시만
     const to = Math.round(s * (1 - NG.k) * 100) / 100;
+    if (!ngLive) return { ...i, ng: g, ngShadow: to }; // 🔧 v210.1 그림자: 깎았다면 값만 기록
     cut.push({ market: i.market, from: s, to, why: NG_KO[g] });
     return { ...i, ng: g, ngS: to, view: `${i.view || ''} (📏 ${NG_KO[g]} → 합계엔 ${s}→${to})`.trim() }; // 🔧 v206 검토: score 는 원래 값 (학습·비교 기록) · 합계만 ngS
   });
@@ -87,6 +91,7 @@ export function aceGround(a) {
   const gs = xs.map(gradeText), g = gs.includes('ok') ? 'ok' : gs.includes('none') ? 'none' : gs.includes('vague') ? 'vague' : 'bare';
   if (g === 'ok' || a.decision !== 'BUY' || !Number.isFinite(c) || c <= 50) return { a: { ...a, ng: g === 'ok' ? 0 : g }, cut: null };
   const to = Math.round(50 + (c - 50) * (1 - NG.k));
+  if (!ngLive) return { a: { ...a, ng: g, ngShadow: to }, cut: null }; // 🔧 v210.1 그림자
   return { a: { ...a, ng: g, conf0: c, confidence: to }, cut: { from: c, to, why: NG_KO[g] } };
 }
 // 🧑‍⚖️ 도현 판정 z { verdict, conviction, thesis, key_evidence, bull_best }: 강혁 토론 문장 + 도현 근거 중 숫자 없는 비율 r → 매수 확신을 50 쪽으로 r × 절반 (낮추기만)
@@ -98,7 +103,7 @@ export function zenGround(z, bullTexts = []) {
   const bare = ss.filter(x => gradeText(x) !== 'ok').length / ss.length;
   if (!(bare > 0)) return { z: { ...z, ng: 0 }, cut: null };
   const to = Math.round(50 + (c - 50) * (1 - NG.k * bare));
-  if (to >= c) return { z: { ...z, ng: +bare.toFixed(2) }, cut: null };
+  if (to >= c || !ngLive) return { z: { ...z, ng: +bare.toFixed(2), ...(to < c ? { ngShadow: to } : {}) }, cut: null }; // 🔧 v210.1 그림자
   return { z: { ...z, ng: +bare.toFixed(2), conv0: c, conviction: to }, cut: { from: c, to, bare: Math.round(bare * 100) } };
 }
 
