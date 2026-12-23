@@ -161,6 +161,7 @@ export const methods = {
           (this.upListings ||= []).push({ market: m, name: name(m), title: n.title, at: n.at });
           continue;
         }
+        if (!n.krw) { this.log?.(`📢 업비트 ${KIND_WORD[n.kind]} 공지 "${n.title}": ${n.mk.join('·')} 마켓만이라 빗썸 ${name(m)}은 그대로 (안 막고 안 팖)`); continue; } // 🔧 v209 검사: 원화 마켓(또는 코인 전체) 공지만
         (this.st.upBlock ||= {})[m] = now + UPBIT.blockH * 3600e3;
         this.ui.say('NOVA', `🚨 업비트 ${KIND_WORD[n.kind]} 공지: "${n.title}". 빗썸 ${name(m)}도 크게 흔들릴 수 있어 24시간 새로 사지 않습니다.`);
         for (const pos of this.st.positions.filter(p => p.market === m)) {

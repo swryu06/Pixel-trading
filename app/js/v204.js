@@ -13,7 +13,7 @@ export const methods = {
   // tick 에서 (기다리지 않음): ⏱ 회의 배분 · 📦 박스 매매 · 🚀 그림자 · 🧪 채점
   v204Tick(now = Date.now()) {
     try { this.paceTick?.(now); } catch { /* 기본 간격 */ }
-    try { csSetPx(m => this.prices?.[m] ?? this.polls?.at?.(-1)?.px?.[m] ?? null); if (now - (this.csAt || 0) >= 5 * 60e3) { this.csAt = now; csTick(now, t => this.ui?.say?.('SIM', t)); } } catch { /* 그림자만 */ }
+    try { csSetPx(m => this.prices?.[m] ?? this.polls?.at?.(-1)?.px?.[m] ?? null); if (now - (this.cheapAt || 0) >= 5 * 60e3) { this.cheapAt = now; csTick(now, t => this.ui?.say?.('SIM', t)); } } catch { /* 그림자만 · 🔧 v209 검사: 시계는 cheapAt (⚡ 차트 신호 csAt 과 따로) */ }
     if (this.roOn) return;
     try { this.gridTick?.(now); } catch { /* 다음에 */ }
     try { this.baTick?.(now); } catch { /* 다음에 */ }

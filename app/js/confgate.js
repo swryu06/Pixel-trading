@@ -59,20 +59,29 @@ export const confMerge2 = (stored, live) => confMerge({ parts: (stored?.parts ||
 //  바꿈: A 30줄↑ · A 평균 > 0 이고 t(평균 ÷ 표준오차) ≥ 1.5 · B 10건↑이면 A 평균 ≥ B 평균 − A 표준오차 · C 10건↑이고 C 평균이 A 평균 + 표준오차보다 크면 안 바꿈 (좋은 거래를 막게 되므로)
 //  🔧 v199 검토: 10분마다 다시 봐도 A 가 10줄 늘었을 때만 다시 판정 (한 번 운 좋게 0 넘은 걸로 안 바꿈)
 //   바꾼 뒤: 새 식만 통과시켜 실제로 산 거래 20건↑ · 평균 + 표준오차 < 0 이면 예전 식으로 되돌림 (그 뒤 줄로만 다시 셈)
-export const CG2 = Object.freeze({ key: 'confGate2', minA: 30, minB: 10, tMin: 1.5, every: 10, backN: 20 });
+export const CG2 = Object.freeze({ key: 'confGate2', minA: 30, minB: 10, tMin: 1.5, every: 10, backN: 20, alpha: 0.05 });
+// 🔧 v209 검사: 여러 번 다시 보는 판정(10줄마다)은 볼 때마다 문턱을 올림 (알파 나눠 쓰기: k번째에 α/(k(k+1)) · 다 합쳐도 잘못 바꿀 확률 ≤ 5%)
+//  1번째 t ≥ 1.96 · 2번째 2.39 · 3번째 2.64 · 5번째 2.94 · 10번째 3.32 (되돌린 뒤엔 새 줄로 1번째부터)
+const nCdf = z => { const x = Math.abs(z) / Math.SQRT2, t = 1 / (1 + 0.3275911 * x), e = 1 - t * (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429)))) * Math.exp(-x * x); return z >= 0 ? (1 + e) / 2 : (1 - e) / 2; };
+export function cg2TNeed(look = 1, P = CG2) {
+  const k = Math.max(1, Math.floor(look) || 1), a = P.alpha / (k * (k + 1));
+  let lo = 0, hi = 10; for (let i = 0; i < 60; i++) { const mid = (lo + hi) / 2; if (1 - nCdf(mid) > a) lo = mid; else hi = mid; }
+  return Math.max(P.tMin, +hi.toFixed(2));
+}
 const ms = xs => { const n = xs.length; if (!n) return { n: 0, m: null, se: null }; const m = xs.reduce((s, x) => s + x, 0) / n, se = n >= 2 ? Math.sqrt(xs.reduce((s, x) => s + (x - m) ** 2, 0) / (n - 1) / n) : null; return { n, m: +m.toFixed(3), se: se == null ? null : +se.toFixed(3) }; };
 const cfwOk = w => Array.isArray(w) && fin(w[0]) && fin(w[1]) && fin(w[2]);
 const onlyNew = w => w[0] < w[2] && w[1] >= w[2];
 const tAt = t => Date.parse(t.opened || t.at) || 0;
-export function cg2Judge(trades = [], ghosts = [], mode = null, since = 0) {
+export function cg2Judge(trades = [], ghosts = [], mode = null, since = 0, look = 1) {
   const okM = m => !mode || (m || 'dry') === mode;
   const A = (ghosts || []).filter(g => okM(g.md) && cfwOk(g.cfw) && onlyNew(g.cfw) && !(g.at <= since)).map(g => (fin(g.pct) ? g.pct : g.sim)).filter(fin);
   const tB = (trades || []).filter(t => okM(t.mode) && t.mode !== 'hand' && !t.gone && fin(t.pct) && cfwOk(t.cfw) && t.cfw[0] >= t.cfw[2] && !(since && tAt(t) <= since));
   const a = ms(A), b = ms(tB.map(t => t.pct)), c = ms(tB.filter(t => t.cfw[1] < t.cfw[2]).map(t => t.pct)), seA = a.se ?? 0, tA = seA > 0 ? a.m / seA : a.m > 0 ? Infinity : 0;
   let ok = false, why = '';
+  const tNeed = cg2TNeed(look);
   if (a.n < CG2.minA) why = `새 식만 통과시킨 그림자 ${a.n}/${CG2.minA}줄`;
   else if (!(a.m > 0)) why = `새 식만 통과시킨 그림자 평균 ${a.m}% ≤ 0`;
-  else if (tA < CG2.tMin) why = `새 식만 통과 평균 +${a.m}%가 아직 운일 수 있음 (t ${tA.toFixed(1)} < ${CG2.tMin})`;
+  else if (tA < tNeed) why = `새 식만 통과 평균 +${a.m}%가 아직 운일 수 있음 (t ${tA.toFixed(1)} < ${tNeed} · ${look}번째 판정)`;
   else if (b.n >= CG2.minB && a.m < b.m - seA) why = `새 식만 통과 평균 ${a.m}%가 산 거래 ${b.m}%보다 못함`;
   else if (c.n >= CG2.minB && c.m > a.m + seA) why = `새 식이 막을 거래 평균 ${c.m}%가 더 좋음`;
   else { ok = true; why = `새 식만 통과 ${a.n}줄 평균 +${a.m}% (t ${Number.isFinite(tA) ? tA.toFixed(1) : '∞'})${b.n ? ` · 산 거래 ${b.n}건 ${b.m}%` : ''}`; }
@@ -99,8 +108,9 @@ export function cg2Maybe(trades, ghosts, mode = 'dry', now = Date.now()) {
   }
   const since = cur.since || 0, n = cg2Judge(trades, ghosts, mode, since).a.n;
   if (cur.a?.n >= CG2.minA && n < cur.a.n + CG2.every) return { changed: false, on: false, why: cur.why || '' }; // 10줄 늘 때만 다시 판정
-  const j = cg2Judge(trades, ghosts, mode, since);
-  save(CG2.key, { ...all, [mode]: { on: j.ok, at: now, why: j.why, a: j.a, b: j.b, c: j.c, ...(since ? { since } : {}) } });
+  const looks = (cur.looks || 0) + (n >= CG2.minA ? 1 : 0); // 🔧 v209 검사: 진짜 판정한 횟수 (볼 때마다 문턱 올림)
+  const j = cg2Judge(trades, ghosts, mode, since, Math.max(1, looks));
+  save(CG2.key, { ...all, [mode]: { on: j.ok, at: now, why: j.why, a: j.a, b: j.b, c: j.c, ...(since ? { since } : {}), ...(looks ? { looks } : {}) } });
   return { changed: j.ok, on: j.ok, why: j.why };
 }
 export function cg2Line(mode = 'dry') {
