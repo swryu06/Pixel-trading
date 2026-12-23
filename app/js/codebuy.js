@@ -28,8 +28,9 @@ export function codeSize(sz, k = 0.5) {
 }
 
 // 🔁🆕 v203 길인가 (via 를 모르면 엄한 쪽)
-export const codeStrict = via => !via || CODE_VIA.includes(via) || via === NM.via || via === 'desk'; // 🎯 v212 전담 데스크도 엄한 쪽 (손절 폭 상한 1.2% · 회의 중·결재 대기 안 삼) // ⏳ v206 한 봉 더 보기도 엄한 쪽 (회의 중·결재 대기·손절 폭 상한 1.2% · 하루 횟수는 따로 st.day.nm)
-const dayKey = via => (via === NM.via ? 'nm' : via === 'desk' ? 'desk' : 'code'); // 🎯 v212 데스크 하루 횟수 따로
+export const codeStrict = via => !via || CODE_VIA.includes(via) || via === NM.via || via === S2_VIA || via === 'desk'; // 🟢 v211 매매법 코드 매수 · 🎯 v212 전담 데스크도 엄한 쪽 (손절 폭 상한 1.2% · 회의 중·결재 대기 안 삼) // ⏳ v206 한 봉 더 보기도 엄한 쪽
+export const S2_VIA = 's2code', S2_DAY = 6, S2_OPEN = 2; // 하루 횟수는 따로 st.day.nm / s2 / desk
+const dayKey = via => (via === NM.via ? 'nm' : via === S2_VIA ? 's2' : via === 'desk' ? 'desk' : 'code'); // 🎯 v212 데스크 하루 횟수 따로
 
 // 🔧 v209 주문 직전 마지막 확인: 기다린 사이(5분봉·현금 조회) 다른 길이 샀거나 브레이커·하루 손실·보유 수·새 매수 멈춤·오토 모드 한도가 걸렸나
 //  key: 자기 잠금(fastIn·codeIn)은 잠깐 빼고 봄 (자기 자신 때문에 막히지 않게 · 동기라 그사이 다른 길이 못 끼어듦) · '' 이면 됨
@@ -66,6 +67,9 @@ export const methods = {
       else if (via === NM.via) { // ⏳ v206 검토: 하루 횟수·보유 수 따로 (🔁 재진입·🆕 신규 상장 몫을 안 뺏음)
         if ((this.st.day?.nm || 0) >= NM.day) return `오늘 ⏳ 아깝게 떨어진 코인 매수 ${NM.day}번을 다 씀`;
         if ((this.st.positions || []).filter(p => p.via === NM.via).length >= NM.maxOpen) return `⏳ 아깝게 떨어진 코인 보유는 ${NM.maxOpen}개까지`;
+      } else if (via === S2_VIA) { // 🟢 v211 매매법 코드 매수: 하루 횟수·보유 수 따로
+        if ((this.st.day?.s2 || 0) >= S2_DAY) return `오늘 🟢 매매법 코드 매수 ${S2_DAY}번을 다 씀`;
+        if ((this.st.positions || []).filter(p => p.via === S2_VIA).length >= S2_OPEN) return `🟢 매매법 코드 매수 보유는 ${S2_OPEN}개까지`;
       } else {
         if ((this.st.day?.code || 0) >= RE.codeDay) return `오늘 코드 매수(🔁·🆕) ${RE.codeDay}번을 다 씀`;
         if ((this.st.positions || []).filter(p => CODE_VIA.includes(p.via)).length >= RE.codeOpen) return `코드 매수(🔁·🆕) 보유는 ${RE.codeOpen}개까지`;

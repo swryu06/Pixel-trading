@@ -46,28 +46,28 @@ function replay(list) {
 
 // ── 🤝 합의 계산 ─────────────────────────────────────────────────────────
 test('🤝 합의: 표 6개 · k/6 · 갈림 (모두 같음 0 · 3 대 3 은 1) · 배울 줄이 모자라면 점수 → 방향 (0.1%/점 − 왕복 비용)', () => {
-  assert.deepEqual(C.CS_STAFF, ['SIM', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI']);
+  assert.deepEqual(C.CS_STAFF, ['SIM', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'TAPE']); // v210.2 하준 7번째
   const v = C.votesOf({ knn: 0.3, parts: { NOVA: 1, TARO: 2, TB: -1, DIANA: 1, VIBE: 0, LEVI: -2, TAPE: 2 } });
-  assert.deepEqual(v, [0.3, 1, -1, 1, 0, -2], '민재는 점수판에 실제로 쓴 값(TB) · 하준(TAPE)은 6명 밖');
+  assert.deepEqual(v, [0.3, 1, -1, 1, 0, -2, 2], '민재는 점수판에 실제로 쓴 값(TB) · 하준(TAPE) 7번째');
   assert.equal(C.votesOf({ knn: 0.01, parts: {} })[0], 0, '시완 장면 차이 0.02 미만 = 의견 없음');
   const cost = C.costOf({ feePct: 0.04, slippagePct: 0.05 });
   assert.ok(Math.abs(cost - 0.18) < 1e-9, '수수료 0.04 + 미끄러짐 0.05 · 사고팔 때 각각');
-  const all = C.csVote(null, [0.2, 1, 1, 2, 1, 1], cost);
-  assert.equal(all.k, 6); assert.equal(all.d, 0); assert.equal(all.raw, true);
-  assert.equal(all.ev, +(0.2 + 0.1 + 0.1 + 0.2 + 0.1 + 0.1 - 0.18).toFixed(3));
-  const half = C.csVote(null, [0.3, 1, 1, -1, -1, -1], cost);
-  assert.equal(half.k, 3); assert.equal(half.d, 1);
-  const five = C.csVote(null, [0.3, 1, 1, 1, 1, -1], cost);
-  assert.ok(five.d > 0.6 && five.d < 0.8, `5 대 1 → 보통 (${five.d})`); assert.equal(C.splitKo(five.d), '보통'); assert.equal(C.splitKo(0.2), '낮음'); assert.equal(C.splitKo(0.9), '높음');
-  assert.match(C.csLine(all), /^🤝 합의실 \(분석 직원 6명이 서로 안 보고 낸 점수\): 6\/6 산다 · 기대 \+0\.62% \(비용 뺌\) · 의견 갈림 낮음$/);
-  assert.equal(C.csCard(five), `🤝 합의: 5/6 산다 · 기대 ${five.ev > 0 ? '+' : '−'}${Math.abs(five.ev)}% · 갈림 보통`);
+  const all = C.csVote(null, [0.2, 1, 1, 2, 1, 1, 1], cost);
+  assert.equal(all.k, 7); assert.equal(all.d, 0); assert.equal(all.raw, true);
+  assert.equal(all.ev, +(0.2 + 0.1 + 0.1 + 0.2 + 0.1 + 0.1 + 0.1 - 0.18).toFixed(3));
+  const half = C.csVote(null, [0.3, 1, 1, -1, -1, -1, 0], cost);
+  assert.equal(half.k, 3); assert.ok(half.d > 0.9, `3 대 3 + 의견 없음 1 → 높음 (${half.d})`);
+  const five = C.csVote(null, [0.3, 1, 1, 1, 1, -1, 0], cost);
+  assert.ok(five.d > 0.6 && five.d < 0.8, `5 대 1 (+ 의견 없음) → 보통 (${five.d})`); assert.equal(C.splitKo(five.d), '보통'); assert.equal(C.splitKo(0.2), '낮음'); assert.equal(C.splitKo(0.9), '높음');
+  assert.match(C.csLine(all), /^🤝 합의실 \(분석 직원 7명이 서로 안 보고 낸 점수\): 7\/7 산다 · 기대 \+0\.72% \(비용 뺌\) · 의견 갈림 낮음$/);
+  assert.equal(C.csCard(five), `🤝 합의: 5/7 산다 · 기대 ${five.ev > 0 ? '+' : '−'}${Math.abs(five.ev)}% · 갈림 보통`);
 });
 test('🤝 무게: 잘 맞힌 직원(+ 칸이 나머지보다 나음)은 크게 · 줄이 적으면 1 쪽 · 적중률(채점 끝난 직원 줄)도 조금 · 평균 1', () => {
   const R = rng(3), rows = [];
-  for (let i = 0; i < 600; i++) { const v = [0, 0, 0, 0, 0, 0].map(() => Math.round(gauss(R))); rows.push({ t: i, v, y: -0.1 + 0.5 * (v[2] > 0 ? 1 : 0) + 0.5 * gauss(R) }); } // 민재(2번)만 맞힘
+  for (let i = 0; i < 600; i++) { const v = [0, 0, 0, 0, 0, 0, 0].map(() => Math.round(gauss(R))); rows.push({ t: i, v, y: -0.1 + 0.5 * (v[2] > 0 ? 1 : 0) + 0.5 * gauss(R) }); } // 민재(2번)만 맞힘
   const m = C.csTrain(rows);
   assert.ok(m.w[2] > 1.5, `민재 무게 ${m.w[2]}`); assert.ok(m.w.filter((x, a) => a !== 2).every(x => x < 1.1), m.w.join());
-  assert.ok(Math.abs(m.w.reduce((s, x) => s + x, 0) / 6 - 1) < 0.01, '평균 1');
+  assert.ok(Math.abs(m.w.reduce((s, x) => s + x, 0) / 7 - 1) < 0.01, '평균 1');
   assert.ok(m.e[2][2] > m.e[2][0] + 0.3, '민재 + 칸 평균 > − 칸');
   const few = C.csTrain(rows.slice(0, 80)); assert.ok(few.w[2] < m.w[2], '줄이 적으면 덜 믿음');
   assert.equal(C.csTrain(rows.slice(0, 30)), null, '60줄 미만 → 모델 없음 (점수 → 방향)');
@@ -76,7 +76,7 @@ test('🤝 무게: 잘 맞힌 직원(+ 칸이 나머지보다 나음)은 크게 
   assert.deepEqual(C.hitsOf(L0, 5e9), { TARO: [50, 50] }, '채점 전 줄 · TEAM 줄은 안 셈');
   const mh = C.csTrain(rows, C.hitsOf(L0, 5e9)); assert.ok(mh.w[2] > m.w[2], '적중률 높으면 조금 더');
   // 모델 → 합의 기대: 민재 + 면 높음
-  const up = C.csVote(m, [0, 0, 1, 0, 0, 0]), dn = C.csVote(m, [0, 0, -1, 0, 0, 0]);
+  const up = C.csVote(m, [0, 0, 1, 0, 0, 0, 0]), dn = C.csVote(m, [0, 0, -1, 0, 0, 0, 0]);
   assert.ok(up.ev > dn.ev + 0.3, `${up.ev} vs ${dn.ev}`); assert.equal(up.raw, false);
   // 회의 점수판: AI 직원이 안 본 후보(ai0)·미리 본 줄은 뺌
   const mp = C.csBoard([{ market: 'A', parts: { TARO: 1 } }, { market: 'B', ai0: 1, parts: {} }, { market: 'C', pre: 1 }], { m: null, cfg: {} });
@@ -113,11 +113,11 @@ const txt = q => [q.system, q.shared, q.user].filter(Boolean).join('\n');
 test('🤝 지시문: 합의 한 줄은 도현(ZEN)·승우(ACE)에만 · 강혁·동헌(눈 가린 토론)·분석 직원 6명엔 없음 · 점수판 cn·cnK·cnD · 사무실 표지판', async () => {
   mem.clear();
   const llm = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], ACE: [{ ...BUY }] }, PICKS), o = io();
-  const M = { v: 1, n: 100, m0: 0, e: Array.from({ length: 6 }, () => [-0.1, 0, 0.2]), w: new Array(6).fill(1) }; // 배운 무게 (🔧 임시 값 raw 는 AI 에 안 줌)
+  const M = { v: 1, n: 100, m0: 0, e: Array.from({ length: 7 }, () => [-0.1, 0, 0.2]), w: new Array(7).fill(1) }; // 배운 무게 (🔧 임시 값 raw 는 AI 에 안 줌)
   const r = await runResearch(llm, ctx({ consensus: board => C.csBoard(board, { m: M, cfg: {} }), cnPrompt: () => true }), o);
   assert.equal(r.decision, 'BUY');
   const by = w => llm.reqs.filter(q => q.who === w);
-  for (const w of ['ZEN', 'ACE']) { assert.ok(by(w).length, w); assert.ok(by(w).every(q => /🤝 합의실 \(분석 직원 6명이 서로 안 보고 낸 점수\): \d\/6 산다/.test(q.user)), w); }
+  for (const w of ['ZEN', 'ACE']) { assert.ok(by(w).length, w); assert.ok(by(w).every(q => /🤝 합의실 \(분석 직원 7명이 서로 안 보고 낸 점수\): \d\/7 산다/.test(q.user)), w); }
   for (const w of ['BULL', 'BEAR', 'TARO', 'DIANA', 'NOVA', 'LEVI', 'VIBE', 'BLITZ']) for (const q of by(w)) assert.doesNotMatch(txt(q), /합의/, w);
   assert.ok(by('BULL').length && by('BEAR').length, '토론은 열림');
   // 한 줄은 짧게 (AI 비용)
@@ -125,7 +125,7 @@ test('🤝 지시문: 합의 한 줄은 도현(ZEN)·승우(ACE)에만 · 강혁
   assert.ok(line.length < 90, line);
   const b = r.board.find(x => x.market === r.market);
   assert.ok(Number.isFinite(b.cn) && Number.isFinite(b.cnK) && Number.isFinite(b.cnD));
-  assert.equal(o.cons.length >= 1, true); assert.equal(o.cons[0].market, r.market); assert.ok(Array.isArray(o.cons[0].g) && o.cons[0].g.length === 6);
+  assert.equal(o.cons.length >= 1, true); assert.equal(o.cons[0].market, r.market); assert.ok(Array.isArray(o.cons[0].g) && o.cons[0].g.length === 7);
   assert.ok(by('ACE').every(q => !/참고용|임시 ·/.test(q.user)), '증명된 실전이면 꼬리표 없음');
   // 🤝 합의 항상: 증명 전(cnPrompt false)이면 '참고용' · 배운 무게가 없는 임시 값(raw)이면 '임시' 꼬리표로 도현·승우에게 (토론·분석 직원엔 여전히 없음 · 사무실 표지판 그대로)
   for (const [m, on, tag] of [[M, false, /\(참고용 · 아직 증명 전 — 토론·데이터가 우선\)$/], [null, true, /\(임시 · 배운 무게 없음 · 참고만\)$/], [null, false, /\(임시 · 배운 무게 없음 · 참고만\)$/]]) {
@@ -169,7 +169,7 @@ test('🏆 앞으로 걷기: 날짜 d 는 d 시작 1.5시간 전까지 채점된
   assert.equal(R2.wf, 0); assert.ok(R2.lv > 0);
   assert.deepEqual(R2.p.cons, R2.p.ev, '모두 산다 → 같은 묶음');
   // ⚖ Hedge: 앞선 줄만 · 맞힌 직원 무게 ↑
-  const R = rng(9), hs = []; for (let i = 0; i < 400; i++) { const v = [0, 0, 0, 0, 0, 0].map(() => Math.round(gauss(R))); hs.push({ v, y: (v[3] > 0 ? 0.6 : -0.3) + 0.3 * gauss(R) }); }
+  const R = rng(9), hs = []; for (let i = 0; i < 400; i++) { const v = [0, 0, 0, 0, 0, 0, 0].map(() => Math.round(gauss(R))); hs.push({ v, y: (v[3] > 0 ? 0.6 : -0.3) + 0.3 * gauss(R) }); }
   const w = T.hedgeW(hs); assert.ok(w[3] > 0.4, w.join()); assert.ok(Math.abs(w.reduce((s, x) => s + x, 0) - 1) < 0.01);
 });
 test('🏆 묶음: 같은 코인 60분 안은 한 번 · ai0 줄은 빠짐 · 🥇 회의마다 기대 > 0 인 상위 2개', () => {
@@ -357,13 +357,13 @@ test('📋 장치 줄: 🏆 토너먼트 (더 삼 · 📋 · 칸 4) · 🤝 의�
   assert.match(read('app/index.html'), /<h2>🏆 알고리즘 토너먼트<\/h2>.*<div id="tncard"><\/div>/);
   assert.ok(read('app/index.html').indexOf('id="evcard"') < read('app/index.html').indexOf('id="tncard"'));
   assert.match(read('app/js/main.js'), /tnCard\(engine\.cfg, Date\.now\(\)\)/);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v210.1';$/m); for (const f of ['js/consensus.js', 'js/tourney.js']) assert.ok(sw.includes(`'${f}'`), f);
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v212';$/m); for (const f of ['js/consensus.js', 'js/tourney.js']) assert.ok(sw.includes(`'${f}'`), f);
   const md = read('app/README.md'); assert.match(md, /## 🏆🤝 v180 토너먼트 · 합의실/); assert.match(md, /pt-v198/); assert.match(md, /10일/);
   assert.match(read('app/js/engine.js'), /this\.tnTick\?\.\(\)/);
 });
 
 test('🤝 합의 항상 승우에게: cnPrompt 없음·터짐 → 참고용 꼬리표 · 지시문(system·shared)은 실전·증명 전 같음 (캐시 그대로)', async () => {
-  const M = { v: 1, n: 100, m0: 0, e: Array.from({ length: 6 }, () => [-0.1, 0, 0.2]), w: new Array(6).fill(1) };
+  const M = { v: 1, n: 100, m0: 0, e: Array.from({ length: 7 }, () => [-0.1, 0, 0.2]), w: new Array(7).fill(1) };
   const run = async cp => { mem.clear(); const l = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], ACE: [{ ...BUY }] }, PICKS); await runResearch(l, ctx({ consensus: board => C.csBoard(board, { m: M, cfg: {} }), ...(cp ? { cnPrompt: cp } : {}) }), io()); return l.reqs; };
   const live = await run(() => true);
   for (const cp of [null, () => { throw new Error('x'); }]) {

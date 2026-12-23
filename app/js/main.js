@@ -1324,9 +1324,9 @@ function fillForm() {
   if (f.elements.realtimeWs) f.elements.realtimeWs.value = c.realtimeWs === 'off' ? 'off' : 'on'; // ⚡ v197
   if (f.elements.instantMeet) f.elements.instantMeet.value = c.instantMeet === 'off' ? 'off' : 'on'; // 🎯 v198
   if (f.elements.multiJudge) f.elements.multiJudge.value = String(mjMax(c)); // 🧾 v202
-  for (const k of ['codeLane', 'staleExit']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'on'; // 📐😴 v202
   if (f.elements.deskMode) f.elements.deskMode.value = ['auto', 'shadow', 'off'].includes(c.deskMode) ? c.deskMode : 'auto'; // 🎯 v212
   if (f.elements.deskMaxOpen) f.elements.deskMaxOpen.value = String([1, 2, 3, 4, 5].includes(+c.deskMaxOpen) ? +c.deskMaxOpen : 3); // 🎯 v212
+  for (const k of ['codeLane', 'staleExit', 'exitHold', 'wickConfirm', 'limitSell', 'leadLane']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'on'; // 📐😴 v202
   if (f.elements.staleMin) f.elements.staleMin.value = [30, 45, 60].includes(+c.staleMin) ? String(+c.staleMin) : 'auto'; // 😴 v202
   for (const k of ['fakeDropStop', 'confGate']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'on'; // 🪤🎚 v196
   if (f.elements.buyStrength) f.elements.buyStrength.value = BS_LEVELS.includes(c.buyStrength) ? c.buyStrength : 'normal'; // 💪 v196 매수 강도
@@ -1411,9 +1411,9 @@ $('#settings').onsubmit = ev => {
   if (f.elements.realtimeWs) c.realtimeWs = f.elements.realtimeWs.value === 'off' ? 'off' : 'on'; // ⚡ v197
   if (f.elements.instantMeet) c.instantMeet = f.elements.instantMeet.value === 'off' ? 'off' : 'on'; // 🎯 v198
   if (f.elements.multiJudge) c.multiJudge = mjMax({ multiJudge: f.elements.multiJudge.value }); // 🧾 v202
-  for (const k of ['codeLane', 'staleExit']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'on'; // 📐😴 v202
   if (f.elements.deskMode) c.deskMode = ['auto', 'shadow', 'off'].includes(f.elements.deskMode.value) ? f.elements.deskMode.value : 'auto'; // 🎯 v212
   if (f.elements.deskMaxOpen) c.deskMaxOpen = [1, 2, 3, 4, 5].includes(+f.elements.deskMaxOpen.value) ? +f.elements.deskMaxOpen.value : 3; // 🎯 v212
+  for (const k of ['codeLane', 'staleExit', 'exitHold', 'wickConfirm', 'limitSell', 'leadLane']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'on'; // 📐😴 v202
   if (f.elements.staleMin) c.staleMin = [30, 45, 60].includes(+f.elements.staleMin.value) ? +f.elements.staleMin.value : 'auto'; // 😴 v202
   for (const k of ['fakeDropStop', 'confGate']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'on'; // 🪤🎚 v196
   if (f.elements.buyStrength) c.buyStrength = BS_LEVELS.includes(f.elements.buyStrength.value) ? f.elements.buyStrength.value : 'normal'; // 💪 v196 매수 강도

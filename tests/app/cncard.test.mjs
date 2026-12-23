@@ -47,7 +47,7 @@ test('🤝 관망 회의: 합의 있는 후보 전부 · k 큰 순 → 기대 �
   assert.deepEqual(d.rows.map(x => x.m), ['KRW-BBB', 'KRW-CCC', 'KRW-AAA']);
   assert.deepEqual(d.rows.map(x => x.nm), ['비비', '씨씨', '에이']);
   assert.equal(d.rows[0].raw, 1); assert.ok(!d.rows[1].raw);
-  assert.deepEqual(d.rows[0].g, CNS['KRW-BBB'].g); assert.deepEqual(d.rows[2].dirs, CNS['KRW-AAA'].dirs);
+  assert.deepEqual(d.rows[0].g, [...CNS['KRW-BBB'].g, null]); assert.deepEqual(d.rows[2].dirs, [...CNS['KRW-AAA'].dirs, null]); // v210.2 7칸 (옛 6명 값은 하준 칸 빈칸)
   assert.ok(d.rows.every(x => !x.deb)); assert.deepEqual(d.none, []);
   // 사무실 1등 표지판 그대로 (점수판 1등 · 관망)
   assert.equal(o.cons.length, 1); assert.equal(o.cons[0].market, 'KRW-AAA'); assert.equal(o.cons[0].tag, '관망');
@@ -99,8 +99,8 @@ test('🤝 카드 그림: 줄 · 6칸 점 · 임시 · 펼침(6명 이름) · AI
   assert.match(h, /AI 안 봄 2개/); assert.ok(!h.includes('씨씨'), '접힘');
   assert.ok(!h.includes('cn-staff'));
   const h2 = K.cnCardHtml(d, { now, open: new Set(['KRW-B']), noneOpen: true });
-  assert.equal((h2.match(/class="cn-s /g) || []).length, 6);
-  for (const n of ['시완', '기찬', '민재', '재윤', '영민', '헌재']) assert.ok(h2.includes(n), n);
+  assert.equal((h2.match(/class="cn-s /g) || []).length, 7);
+  for (const n of ['시완', '기찬', '민재', '재윤', '영민', '헌재', '하준']) assert.ok(h2.includes(n), n);
   assert.match(h2, /안 사요/); assert.match(h2, /씨씨 · 디디/); assert.match(h2, /임시 값/);
   assert.match(K.cnCardHtml(null), /🤝 합의 \(후보 0개\).*아직 합의 기록이 없어요/s);
   assert.match(K.cnCardHtml({ at: 1, rows: [], none: ['가'] }), /합의를 낸 후보가 없어요.*AI 안 봄 1개/s);

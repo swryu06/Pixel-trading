@@ -37,16 +37,19 @@ export function clKnobs(cfg = {}) {
   return { floor, need: r3(Math.max(CL.evK * floor, CL.evMin)), conf };
 }
 // 자리 하나 판정 (돈 안 씀 · 순수 함수) → { ok, why, cf }
-export function clCheck(s, { need, conf, cap, mtf = null, needMtf = false, noCf = false, spread = null, spMax = null, bad = '' } = {}) {
+// 🟢 v211 s2: 매매법 17개(바로 실전 · 1년 시험 확실히 손해 아님 su.s2 === 1)는 '성적 믿음 · 기대 ≥ 문턱 · 🎚 확신도' 세 가지만 풀고 나머지 그대로
+export function clCheck(s, { need, conf, cap, mtf = null, needMtf = false, noCf = false, spread = null, spMax = null, bad = '', s2 = false } = {}) {
   if (!s?.id) return { ok: false, why: '📐 자리 없음' };
-  if (s.trusted !== true) return { ok: false, why: '📐 성적 아직 못 믿음' };
-  if (!fin(s.ev) || s.ev < need - 1e-9) return { ok: false, why: `기대 ${fin(s.ev) ? pc(s.ev) : '없음'} < ${pc(need)}` };
+  const s2ok = !!s2 && s.s2 === 1;
+  if (s2 && !s2ok) return { ok: false, why: '🟢 매매법 바로 실전 자리 아님' };
+  if (s.trusted !== true && !s2ok) return { ok: false, why: '📐 성적 아직 못 믿음' };
+  if (!s2ok && (!fin(s.ev) || s.ev < need - 1e-9)) return { ok: false, why: `기대 ${fin(s.ev) ? pc(s.ev) : '없음'} < ${pc(need)}` };
   if (s.rd) return { ok: false, why: '🧨 진짜 하락' };
   if (s.far?.length) return { ok: false, why: '🛑 손절이 너무 멂' };
   if (!(s.stopPct > 0) || !(s.targetPct > 0)) return { ok: false, why: '계획 없음' };
   if (fin(cap) && s.stopPct > cap + 1e-9) return { ok: false, why: `🛑 손절 −${s.stopPct}% > 한도 ${cap}%` };
   let cf = null;
-  if (!noCf) { // noCf: 봉 받기 전 먼저 거르기 (확신도는 📊 차트 방향을 받은 뒤)
+  if (!noCf && !s2ok) { // noCf: 봉 받기 전 먼저 거르기 (확신도는 📊 차트 방향을 받은 뒤)
     if (needMtf && !fin(mtf)) return { ok: false, why: '📊 차트 방향 모름' };
     cf = confOf({ su: s, mtf });
     if (!cgReady(cf)) return { ok: false, why: '🎚 확신도 칸 모자람', cf };
@@ -96,11 +99,11 @@ export const methods = {
       for (const { market: m, bars } of series) {
         if (!m || isStable(m)) continue;
         let s = null; try { s = liveSetup(bars, { rt: rtOf(m), st, market: m, cap, buyCap }); } catch { s = null; }
-        if (!s?.id || s.trusted !== true || !fin(s.ev)) continue;
+        if (!s?.id || ((s.trusted !== true || !fin(s.ev)) && s.s2 !== 1)) continue; // 🟢 v211 매매법 17개도 (s2code)
         const i = q.findIndex(x => x.m === m); if (i >= 0) q.splice(i, 1);
         q.push({ m, s, at: now, px: s.price });
       }
-      this.clQ = q.filter(x => now - x.at <= CL.freshMs).sort((a, b) => b.s.ev - a.s.ev).slice(0, 12);
+      this.clQ = q.filter(x => now - x.at <= CL.freshMs).sort((a, b) => (b.s.ev ?? -9) - (a.s.ev ?? -9)).slice(0, 12);
       return this.clQ.length;
     } catch { return 0; }
   },
@@ -192,6 +195,7 @@ export const methods = {
     if (sig) { try { this.fnLaneHit?.('code', 'sig'); } catch { /* 기록만 */ } }
     const note = (why, extra = {}) => { this.clNote({ at: now, m, id: s.id, ev: s.ev, why, ...extra }); if (sig) { try { this.fnLaneHit?.('code', null, why); } catch { /* 기록만 */ } } return null; };
     const pre = clCheck(s, { need: k.need, conf: k.conf, cap: suCapOf(this.cfg), noCf: true });
+    if (!pre.ok && s.s2 === 1 && typeof this.s2cTry === 'function') { const p2 = clCheck(s, { cap: suCapOf(this.cfg), noCf: true, s2: true }); if (p2.ok) return this.s2cTry(c, ph, now, note); } // 🟢 v211 매매법 17개: 📐 코드 매수 길로도 바로 (엄한 codeBuy 길)
     if (!pre.ok) return note(pre.why);
     const no = this.clNo(m, now, ph); if (no) return note(no);
     // 지금 가격이 자리를 본 가격 ±0.3% 안 (늦었으면 안 삼) · 먼저 새 시세(30초 안)로 · 아래에서 실제로 살 매도호가로 다시

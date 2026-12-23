@@ -12,7 +12,7 @@ import { SPECS } from '../vendor/tradingagents-specs.mjs';
 import { isScalp, SCALP, squeezeBonus } from './sim.js';
 import { community, hasCommunity } from './community.js';
 import { nameOf, rosterKo } from './names.js';
-import { slipPct, STRONG, sitTags, aiCeil, roundTrip, preds, addOutcome, sceneRank } from './journal.js';
+import { trades as jTrades, slipPct, STRONG, sitTags, aiCeil, roundTrip, preds, addOutcome, sceneRank } from './journal.js';
 import { aceCode, aceSkip, aceRow, logAce } from './acecode.js';
 import { chaseAdj, fxCenter, calOf, LV } from './scorelearn.js';
 import { dianaCode, leviCode, taroCode, blitzPlan, blitzWait, riskTeamCode, riskInp, riskContra, burstParts, burstCut } from './codecrew.js';
@@ -33,6 +33,8 @@ import { suOn, suFloor, suFloorNote, suLine, suWorth, newsClamp, hardVeto, SU, S
 import { bsKnobs } from './buystr.js'; // 💪 v196 매수 강도 (기대 문턱 · 합의)
 import { mjMax, mjStop } from './multibuy.js'; // 🧾 v202 회의 한 번에 여러 코인 결재
 import { NG_PRE, NG_SELL, groundRep, ngCutNote, ngScore, aceGround, zenGround } from './numground.js'; // 📏 v206 수치 근거만 (지시문 한 줄 · 숫자 없는 + 점수 절반 · 승우·도현 확신 50 쪽으로)
+import { ngFlips, ngFlipNote } from './ngproof.js'; // 📏 v211 깎기 증명 (결정이 바뀌었을 회의만)
+import { s2MeetBonus } from './s2live.js'; // 🟢 v211 매매법 자기 실전 성적 10번↑ · 합계 ≥ 0 이면 작은 가점
 import { suPlaybook } from './sucardx.js'; // 📚 v208 직원 수첩 (증명된 매매법만 · 고정 지시문)
 // 확신도: AI가 0~1로 답해도 0~100으로 (0.66 → 66)
 export const pct100 = x => clamp(x > 0 && x <= 1 ? x * 100 : x, 0, 100);
@@ -755,10 +757,12 @@ export async function runResearch(llm, ctx, io) {
   // 🔧 v195 검사: suD = 📐 차트 단타로 더해진 몫 (자리 칸 + 민재·시완 ×1.5 + 뉴스 못 깎음) → ⭐ 점수대·🚩 선발대·🔁 재회의·🎯 관문·기록 total 은 suD 뺀 예전 합계로
   // 🔧 v199 채점 계획: 📐 자리로 살 후보는 실제로 쓰는 계획(자리 손절·목표 · 종가 확인 손절 · 본전 앞당김)으로 채점 (pg · 시완 계획은 sps/tps → xr0) · 아니면 예전 그대로
   const planRow = p => { const sim = { sp: p.sim.stopPct, tp: p.sim.targetPct, rt: p.sim.rtPct }; let g = null; try { g = suO && p.su?.id && ctx.suGrade ? ctx.suGrade(p.su, p.ticker.price, p.sim.rtPct) : null; } catch { g = null; } return g ? { ...sim, sp: g.sp, tp: g.tp, xo: g.xo, sps: sim.sp, tps: sim.tp, pg: 1 } : sim; };
-  const board = ctx.snap.picks.map(p => { const ca = cfA(p), o = ov(p), q0 = fin(p.q ?? 0, 0, '후보 품질 점수');
-    const tB = +(score(p.market) + q0 * QW + knT(knnEdge(p), p) + sqB(p) + chB(p) + ca).toFixed(2), t0 = fin(o ? +(score(p.market, true) + q0 * QW * SU.simX + knT(knnEdge(p), p) + sqB(p) * SU.simX + chB(p) + ca + SUW * fin(suPart(p), 0, '📐 차트 자리')).toFixed(2) : tB, 0, '합계'), bc = burstOf(p), suD = o ? +(t0 - tB).toFixed(2) : 0;
+  // 🟢 v211 매매법 자리 가점: 그 매매법 자기 실전 기록 10번↑ · 합계 ≥ 0 일 때만 +0.3 (아니면 0) · ⭐·선발대 등은 suD 를 뺀 예전 합계로 (이 가점은 합계·결정에만)
+  const s2T = (() => { try { return suO ? jTrades() : []; } catch { return []; } })(), s2B = p => (suO ? s2MeetBonus(p?.su, s2T, ctx.cfg.mode) : 0);
+  const board = ctx.snap.picks.map(p => { const ca = cfA(p), o = ov(p), q0 = fin(p.q ?? 0, 0, '후보 품질 점수'), sb = s2B(p);
+    const tB = +(score(p.market) + q0 * QW + knT(knnEdge(p), p) + sqB(p) + chB(p) + ca).toFixed(2), t0 = +(fin(o ? +(score(p.market, true) + q0 * QW * SU.simX + knT(knnEdge(p), p) + sqB(p) * SU.simX + chB(p) + ca + SUW * fin(suPart(p), 0, '📐 차트 자리')).toFixed(2) : tB, 0, '합계') + sb).toFixed(2), bc = burstOf(p), suD = o || sb ? +(t0 - tB).toFixed(2) : 0;
     return { market: p.market, name: p.name, total: bc ? +(t0 - bc.dup).toFixed(2) : t0, ...(bc ? { t0, bc } : {}), ...(suD ? { suD } : {}), ...(suO && (p.focus || p.fav || suMust(p)) ? { suK: 1 } : {}), ...(cfo && p.cf ? cfRec(p.cf) : {}), ...(ca ? { cfA: ca } : {}), ...(burstOn ? { sv: 171 } : {}), price: p.ticker.price,
-    ...(suO && p.su ? { su: { id: p.su.id ?? null, ev: p.su.ev ?? null, part: suPart(p), ...(p.su.s2 === 1 ? { s2: 1 } : {}), ...(p.su.st ? { st: p.su.st } : {}), ...(p.su.anti?.length ? { anti: p.su.anti } : {}) } } : {}),
+    ...(suO && p.su ? { su: { id: p.su.id ?? null, ev: p.su.ev ?? null, part: suPart(p), ...(p.su.s2 === 1 ? { s2: 1 } : {}), ...(sb ? { s2b: sb } : {}), ...(p.su.st ? { st: p.su.st } : {}), ...(p.su.anti?.length ? { anti: p.su.anti } : {}) } } : {}),
     parts: { ...parts(p.market), Q: p.q, ...(sqB(p) ? { SQ: sqB(p) } : {}), ...(chB(p) ? { CH: chB(p) } : {}), ...(o ? { SETUP: suPart(p) } : {}) }, knn: knnEdge(p), ...(sc ? { rk: rkOf(p) } : {}), plan: p.sim?.scalp && p.sim.stopPct ? planRow(p) : null }; });
   board.sort((a, b) => b.total - a.total);
   const sT = b => (Number.isFinite(b?.suD) ? +(b.total - b.suD).toFixed(2) : b?.total); // 🔧 v195 검사: ⭐ 점수대·관문은 📐 몫(suD) 뺀 예전 합계로
@@ -1164,7 +1168,10 @@ export async function runResearch(llm, ctx, io) {
     // 🤖 그림자 기록은 규칙 보정·크기 범위까지 거친 실제 답으로 + 이 후보의 확신 기준(엔진처럼 ⭐면 완화)·맛보기 폭 → 실제로 살 것이 같았는지로 채점
     logAce(aceRow({ market: pick.market, code, a, skip, need: (ctx.needConf ?? ctx.cfg.minConfidence) - (strong ? STRONG.confRelief : 0), probeBand: ctx.cfg.probeBand || 0, via }));
     // 📏 v206 승우 이유 글에 숫자가 하나도 없으면 매수 확신도를 50 쪽으로 절반 (낮추기만 · 맛보기·🎚 문턱 판정 포함 · 그림자 기록은 위에서 원래 답으로)
-    if (!skip) { try { const gA = aceGround(a); if (gA.cut) { Object.assign(a, gA.a); ngCutNote('ACE', 1, 0); io.say('ACE', `📏 제 이유에 숫자 근거가 없어 확신도를 ${gA.cut.from} → ${gA.cut.to}로 낮춰 봅니다 (${gA.cut.why}).`); } else if (gA.a?.ng !== undefined) a.ng = gA.a.ng; } catch { /* 확신 그대로 */ } }
+    if (!skip) { try { const gA = aceGround(a); if (gA.cut) { Object.assign(a, gA.a); ngCutNote('ACE', 1, 0); io.say('ACE', `📏 제 이유에 숫자 근거가 없어 확신도를 ${gA.cut.from} → ${gA.cut.to}로 낮춰 봅니다 (${gA.cut.why}).`); } else if (gA.a?.ng !== undefined) a.ng = gA.a.ng;
+      // 📏 v211 증명: 깎기가 결정을 바꿨을(BUY → HOLD) 회의만 적음 (그림자: 실제로 산 결과 · 실전: 계획으로 다시 셈)
+      try { const fl = ngFlips(gA.cut ? a : gA.a, (ctx.needConf ?? ctx.cfg.minConfidence) - (strong ? STRONG.confRelief : 0)); const px = +pick.ticker?.price; if (fl && !veto) ngFlipNote({ m: pick.market, ...fl, px, sp: plan?.stop_price > 0 && px > plan.stop_price ? (px - plan.stop_price) / px * 100 : null, tp: plan?.target_price > px ? (plan.target_price / px - 1) * 100 : null }); } catch { /* 기록만 */ }
+    } catch { /* 확신 그대로 */ } }
     // 엔진이 쓰는 크기·사전 부검 자리 (예전 리스크 매니저 결과와 같은 모양)
     const g = { approve: a.decision === 'BUY', size_multiplier: a.size_multiplier, premortem: a.premortem || views?.CONS?.premortem || '', summary: a.summary, ...(views ? { team: views } : {}) };
     note('ACE', { summary: a.summary, sections: [{ h: `${skip ? '🤖 코드 판정 · ' : ''}최종: ${VERDICT_KO[a.decision] || a.decision} · 확신 ${Math.round(pct100(a.confidence))}% · 크기 ×${a.size_multiplier}`, items: [{ t: pick.name, body: a.summary }, ...(views ? [{ t: '리스크 팀', body: [['AGGR', '태오'], ['NEUT', '서진'], ['CONS', '민호']].map(([w, n]) => views[w] ? `${n} ${views[w].approve === false ? '반대' : '찬성'} ×${views[w].size_multiplier}` : `${n} 없음`).join(' · ') }] : []), { t: '실패한다면 이유는', body: g.premortem }, ...(cnP ? [{ t: '🤝 합의실 (참고)', body: cnP }] : [])] }, ...scnSection(aScn)] });

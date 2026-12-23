@@ -132,7 +132,7 @@ export const methods = {
       const base = this.st.day.startEquity || this.equity();
       const lossLeft = base * this.cfg.dailyLossPct / 100 + this.st.day.realized + this.dayUnreal();
       const px = e.px;
-      const sz = fastSize(sizePlan({ price: px, plan: { stop_price: px * (1 - e.stopPct / 100), target_price: px * (1 + e.targetPct / 100), size_pct: 100 }, atrPct: 0.4, cfg: this.cfg, equity: Math.min(this.equity(), this.cfg.capitalKRW * 2), cash, guardMult: 1, dayLossLeftKRW: lossLeft, scalp: true }));
+      const sz = fastSize(sizePlan({ price: px, plan: { stop_price: px * (1 - e.stopPct / 100), target_price: px * (1 + e.targetPct / 100), size_pct: 100 }, atrPct: 0.4, cfg: this.cfg, equity: Math.min(this.equity(), this.cfg.capitalKRW * 2), cash, guardMult: 1, dayLossLeftKRW: lossLeft, scalp: true }), { ...FAST, size: this.laneK?.('fast', FAST.size) ?? FAST.size }); // 🎓 v211 졸업 (×0.25 → ×0.5 한 칸만)
       if (sz.reject) { this.log(`⚡ ${name}: 빠른 매수 안 함 (${sz.reject})`); return null; }
       if (sz.stopPct > capOf(this.cfg) + 1e-9) { this.log(`⚡ ${name}: 빠른 매수 안 함 (🛑 손절 −${sz.stopPct}% > 손실 한도 ${capOf(this.cfg)}%)`); return null; } // 🔧 v196 검사
       if (this.st.positions.some(p => p.market === c.m) || this.st.pending?.market === c.m || (this.apM?.m === c.m && Date.now() - this.apM.at < AP_HOLD_MS) || this.buyN > 0) return null; // 기다린 사이 다른 길이 샀거나 사기 시작함

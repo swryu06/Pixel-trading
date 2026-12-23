@@ -110,13 +110,33 @@ export const fdHard = (entry, stop, capPct) => Math.max(stop - FD.hardK * (entry
 // ✂ 나눠 사기로 평균 단가가 오르면: 비상 손절선을 새 평균 기준 손실 한도 위로만 올림 (내리지 않음)
 export const splitHard = (pos, capPct) => Math.max(pos?.fd?.hard || 0, (pos?.entry || 0) * (1 - capPct / 100));
 export const fdActive = (pos, cfg) => cfg?.fakeDropStop !== 'off' && !!pos?.fd && pos.fd.hard > 0 && !pos.fd.off && pos.stop <= pos.fd.s0 + 1e-9 && !pos.checked && !pos.partialDone && !pos.locked && !pos.beDone && !pos.ran;
+// ⏱🪤💸 v211B 매도 쪽 실전 스위치 (exitx.js 가 증명을 보고 켬 · 기본 꺼짐 = 예전 그대로)
+//  hold: ⏱ 60분 정리 예외 · wick: 🪤 본전·추적 손절 5분봉 마감 확인 · limit: 💸 지정가 먼저 매도
+export const XL = { hold: false, wick: false, limit: false };
+export const XH = Object.freeze({ maxMin: 120, pad: 0.15 });
+// ⏱ 60분 정리 예외 대상: ⚡스캘핑 · 직접 주문·잠금·🐘·📦 아님 · 손절선이 본전선(산 값 × (1 + 왕복 비용)) 이상
+export const xhOk = (pos, cfg) => !!pos?.scalp && pos.mode !== 'hand' && !pos.locked && !pos.big4 && !pos.grid && cfg?.exitHold !== 'off' && pos.entry > 0 && pos.stop >= pos.entry * (1 + roundTripPct(cfg) / 100) - 1e-9;
+// 🪤 v211B 본전·추적 손절선(처음 손절선보다 올린 선)도 5분봉 마감 확인 · 비상선 = 손절선 −0.15% (처음 손절선 밑으로는 안 내려감) 에 닿으면 바로
+//  직접 주문·잠금·🐘·📦 보유는 안 함 · 처음 손절선이면 예전 🪤(fdActive) 그대로
+export const wcActive = (pos, cfg) => XL.wick && cfg?.wickConfirm !== 'off' && !!pos && pos.mode !== 'hand' && !pos.locked && !pos.big4 && !pos.grid && pos.initStop > 0 && pos.stop > pos.initStop * (1 + 1e-9) && !fdActive(pos, cfg);
+export const wcHard = pos => Math.max(pos.stop * (1 - XH.pad / 100), pos.initStop || 0);
 // 돌려줌: '' (그대로) · 'stop' (예전 손절) · 'hard' (비상 손절) · 'close' (5분봉 마감 확인)
 export function stopHit(pos, price, cfg, now = Date.now()) {
   ratchet(pos);
   if (!(pos?.stop > 0) || !(price > 0)) return '';
-  if (!fdActive(pos, cfg)) return price <= pos.stop ? 'stop' : '';
-  const fd = pos.fd, b = Math.floor(now / FD.barMs);
-  if (price <= fd.hard) { fd.p = 'hard'; return 'hard'; }
+  if (fdActive(pos, cfg)) return barStep(pos, pos.fd, price, now, pos.fd.hard);
+  if (wcActive(pos, cfg)) {
+    const w = (pos.wc ||= {}); w.hard = wcHard(pos);
+    const r = barStep(pos, w, price, now, w.hard);
+    if (!w.d0 && (w.dip || r)) { w.d0 = pos.stop; w.t0 = now; } // 처음 닿은 선 (실전 채점: 닿자마자 팔았다면)
+    return r;
+  }
+  return price <= pos.stop ? 'stop' : '';
+}
+// 5분봉 마감 확인 한 걸음 (fd: 🪤 처음 손절 · wc: 🪤 v211B 올린 손절)
+function barStep(pos, fd, price, now, hard) {
+  const b = Math.floor(now / FD.barMs);
+  if (price <= hard) { fd.p = 'hard'; return 'hard'; }
   if (fd.cc) return 'close';
   if (fd.b != null && b > fd.b) { // 지난 5분봉이 닫힘
     // ⚡ v197 검사: 실시간 체결을 받는 중이면 폰 시계로 바로 닫지 않고 실시간 5분봉(거래소 시각 · 그 봉의 진짜 마지막 체결)을 기다림 (fdBarClose)
@@ -131,8 +151,8 @@ export function stopHit(pos, price, cfg, now = Date.now()) {
 }
 // ⚡ v197 실시간 5분봉 k(종가 c · 최저 l)로 🪤 마감 판단 → 'close' | '' · 그 앞 봉이 아직 판단 전이면 먼저 예전 방식으로
 //  판단한 뒤 다음 봉(k+1)으로 넘기고 지금 가격 px 로 시작 (폰 시계가 느려 stopHit 이 늦게 경계를 넘어도 이 봉을 다시 판단하지 않음)
-export function fdBarClose(pos, k, c, l, px) {
-  const fd = pos?.fd;
+//  fd: 판단 상태 (기본 pos.fd · 🪤 v211B 올린 손절은 pos.wc)
+export function fdBarClose(pos, k, c, l, px, fd = pos?.fd) {
   if (!fd || !(c > 0)) return '';
   if (fd.cc) return 'close';
   if (fd.b != null && fd.b > k) return '';
@@ -253,7 +273,12 @@ export function beTrig(pos, cfg) {
 export function scalpExit(pos, price, cfg, now = Date.now()) {
   if (price >= pos.target && !pos.ran) return 'target';
   const age = now - pos.openedAt, { be, plus } = beLine(pos, cfg), arm = plus ? be * BE_ARM : be;
-  if (age >= (pos.maxMin || SCALP.maxMin) * 60e3) return 'scalpmax'; // ⭐ 고득점 매수는 방식에 따라 90분 (pos.maxMin)
+  if (age >= (pos.maxMin || SCALP.maxMin) * 60e3) { // ⭐ 고득점 매수는 방식에 따라 90분 (pos.maxMin)
+    // ⏱ v211B 60분 정리 예외 (증명된 뒤만 · XL.hold): 손절선이 본전선 이상이면 추적 손절로 120분까지 · 아니면 예전처럼 정리
+    if (!(XL.hold && age < XH.maxMin * 60e3 && xhOk(pos, cfg))) return 'scalpmax';
+    if (!pos.xh) pos.xh = { at: now, px: price };
+    if (!pos.checked) { pos.checked = true; pos.peak = price; pos.trailPct = pos.trailPct || scalpTrail((pos.entry - pos.initStop) / pos.entry * 100); }
+  }
   if (pos.checked) {
     pos.peak = Math.max(pos.peak || price, price);
     const ts = pos.peak * (1 - (pos.trailPct || scalpTrail((pos.entry - pos.initStop) / pos.entry * 100)) / 100);

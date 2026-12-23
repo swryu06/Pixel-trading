@@ -120,7 +120,7 @@ export const methods = {
     if (up > UL.upMax) { g.done[m] = now; return `공지 뒤 이미 +${up}% (추격 안 함)`; }
     if (mv.peak > UL.upMax) { g.done[m] = now; return `공지 뒤 이미 +${mv.peak}% 까지 갔다 내려옴 (안 삼)`; }
     const rt = roundTripPct(this.cfg), stopPct = Math.min(UL.stopPct, capOf(this.cfg)), name = this.names?.[m] || m.slice(4);
-    const r = await this.codeBuy({ m, name, px: ask, stopPct, targetPct: UL.t2, sizeK: UL.sizeK, via: 'upListing', tag: '📢', who: 'NOVA',
+    const r = await this.codeBuy({ m, name, px: ask, stopPct, targetPct: UL.t2, sizeK: this.laneK?.('upListing', UL.sizeK) ?? UL.sizeK, via: 'upListing', tag: '📢', who: 'NOVA',
       text: `📢 업비트 상장 공지 "${n.title}" → 빗썸 ${name} 코드로 바로 삽니다 (공지 뒤 ${up > 0 ? '+' : ''}${up}% · 호가 ${sp}% · 익절 +${UL.t1}%/+${UL.t2}% · 최대 2시간)`,
       thesis: `📢 업비트 상장 공지: ${n.title}`,
       extra: f => ({ tp3: tp3Plan({ cost: f.cost, t1Pct: UL.t1, t2Pct: UL.t2, rt, stopPct, own: true, maxMin: UL.maxMin }), ul: { id: n.id } }) }, now,
