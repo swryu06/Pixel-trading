@@ -22,6 +22,7 @@ export const RT = Object.freeze({
   slowX: 3,                   // 실시간이 신선하면 조회 간격 ×3
   barMs: 300e3, kstMs: 9 * 3600e3, barGraceMs: 1500, // 한국 시각 5분봉 · 경계 1.5초 뒤까지 늦은 체결 기다림
   checkMs: 1000,              // 감시 시계
+  bookMax: 10,                // 🧱 v210 호가는 앞 10개만 (보유 → BTC → 결재·대기 → 회의 후보 순 · 메시지 줄임)
   jumpPct: 15,                // 마지막 가격보다 15% 넘게 튄 체결은 다음 체결·조회가 확인할 때까지 안 씀 (엔진 rtSane)
   skewK: 0.2,                 // 폰 시계 − 거래소 시각 평균 (봉 마감 시각을 거래소 시각으로 맞춤)
 });
@@ -78,7 +79,7 @@ export function rtCodes({ held = [], pending = [], cands = [], btc = true } = {}
 }
 export function subMsg(codes, { format = RT.format, trade = RT.trade, ticket, book = false } = {}) {
   const t = ticket || (globalThis.crypto?.randomUUID?.() ?? `pt-${Math.random().toString(36).slice(2, 12)}`);
-  return JSON.stringify([{ ticket: t }, { type: 'ticker', codes }, ...(trade ? [{ type: 'trade', codes }] : []), ...(book ? [{ type: 'orderbook', codes }] : []), { format }]); // 📖 v200 호가도 (엔진이 onBook 을 줄 때)
+  return JSON.stringify([{ ticket: t }, { type: 'ticker', codes }, ...(trade ? [{ type: 'trade', codes }] : []), ...(book ? [{ type: 'orderbook', codes: codes.slice(0, RT.bookMax) }] : []), { format }]); // 📖 v200 호가도 (엔진이 onBook 을 줄 때)
 }
 
 // 실시간 5분봉 (한국 시각 5분 단위): push 가 경계를 넘으면 닫힌 봉 · flush(now) 는 경계 + 1.5초 지나면 닫힌 봉

@@ -63,7 +63,7 @@ const pc = v => `${(+v).toFixed(2)}%`;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 export const methods = {
   // ⚡ 실시간 호가 한 건 (realtime.js onBook)
-  onRtBook(b) { try { bookPut(b.market, b.units, b.at || Date.now(), 'ws'); } catch { /* 호가는 보조 · 실패해도 매매 그대로 */ } },
+  onRtBook(b) { try { bookPut(b.market, b.units, b.at || Date.now(), 'ws'); } catch { /* 호가는 보조 · 실패해도 매매 그대로 */ } try { this.wallSee?.(b); } catch { /* 🧱 v210 벽 기록 (1초에 한 번) */ } },
   // 웹소켓 호가가 낡았으면 조회 한 번 (실패하면 null)
   async bookRest(market) {
     try {
@@ -93,8 +93,16 @@ export const methods = {
     return `📖 ${name} 호가 차이 ${pc(b.sp)}가 ${BK.waitMs / 1e3}초 기다려도 선(${pc(lim)}) 아래로 안 좁혀져 사지 않습니다 (체결이 크게 밀릴 수 있음${krw > 0 && b?.depth > 0 && krw > b.depth ? ` · 1호가 ${b.depth.toLocaleString()}원 < 주문 ${Math.round(krw).toLocaleString()}원` : ''})`;
   },
   // 브로커 매수 앞 (engine: broker.preBuy) · 가진 코인이면 안 기다림 · 기다렸는데 호가를 다시 못 읽었으면 지금 시세를 결정 가격으로
-  async preBuyGate(market, krw = 0) {
-    const g = await this.bookGate(market, krw, { held: (this.st?.positions || []).some(p => p.market === market) });
-    return g && typeof g === 'object' ? { px: g.px > 0 ? g.px : this.prices?.[market] > 0 ? this.prices[market] : 0 } : g;
+  //  🧱 v210 호가 관문 다음 벽 관문: 위 매도벽이면 안 삼 · (증명된 뒤) 바로 아래 매수벽이면 손절을 벽 아래로 · 크기 ↑ { krw } (가진 코인 더 사기는 막기만)
+  async preBuyGate(market, krw = 0, px = 0, plan = {}) {
+    const held = (this.st?.positions || []).some(p => p.market === market);
+    const g = await this.bookGate(market, krw, { held });
+    if (typeof g === 'string' && g) return g;
+    const out = g && typeof g === 'object' ? { px: g.px > 0 ? g.px : this.prices?.[market] > 0 ? this.prices[market] : 0 } : null;
+    let w = '';
+    try { w = this.wallGate ? await this.wallGate(market, krw, out?.px || px || this.prices?.[market] || 0, held ? { stopPct: plan?.stopPct, targetPct: plan?.targetPct, held: 1 } : plan || {}) : ''; } catch { w = ''; } // 벽 판단이 실패하면 예전대로
+    if (typeof w === 'string' && w) return w;
+    if (w?.krw > krw && !held) return { ...(out || {}), krw: w.krw };
+    return out || g;
   },
 };

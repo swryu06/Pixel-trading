@@ -250,7 +250,7 @@ test('📖 매수 관문: 넓으면 30초까지 다시 봄 → 좁혀지면 삼 
   await assert.rejects(br.buy({ cash: 1e6 }, 'KRW-A', 10000, 1000), /📖 넓음/);
   const s = await br.sell({ cash: 0 }, { market: 'KRW-A', qty: 10, mode: 'dry' }, 1000, 'stop');
   assert.equal(asked, 1); assert.ok(s.proceeds > 0);
-  assert.match(read('app/js/engine.js'), /this\.broker\.preBuy = \(m, krw\) => this\.preBuyGate\?\.\(m, krw\);/);
+  assert.match(read('app/js/engine.js'), /this\.broker\.preBuy = \(m, krw, px, plan\) => this\.preBuyGate\?\.\(m, krw, px, plan\);/);
   BK.bookClear();
 });
 
