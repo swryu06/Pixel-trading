@@ -60,7 +60,7 @@ test('🕯 A1 캔들 무게 (🔧 v196 검사: 엄하게): 자리 거래 중 패
   assert.deepEqual(CPm.qAdd(CPm.qAdd(null, 1), -2), [2, -1, 5]); assert.deepEqual(CPm.qSum([1, 2, 3], [1, 1, 1]), [2, 3, 4]);
   // 시험이 캔들 성적을 쌓음: 자리 거래가 난 봉의 오름 캔들 (봉마다 첫 거래만) · 기대 수익·점수 칸은 패턴 빼고(s0)
   const src = read('app/js/setups.js');
-  assert.match(src, /if \(pats && pq == null\) \{ pq = patternsAt\(S, i\)\.bull; if \(pq\.length\) for \(const n of pq\) out\['q:' \+ n\] = qAdd\(out\['q:' \+ n\], w\.net\); else out\._s0 = qAdd\(out\._s0, w\.net\); \}/);
+  assert.match(src, /if \(pats && pq == null(?: && !sh)?\) \{ pq = patternsAt\(S, i\)\.bull; if \(pq\.length\) for \(const n of pq\) out\['q:' \+ n\] = qAdd\(out\['q:' \+ n\], w\.net\); else out\._s0 = qAdd\(out\._s0, w\.net\); \}/);
   assert.match(src, /base = e\.trusted \? e\.m : null/); // 🔧 v199: 기대 수익은 세기를 안 곱함 (캔들 가점도 안 섞임)
   assert.doesNotMatch(src, /'p:'/, '예전 지지 근처 기준선 성적(p:)은 안 씀');
 });

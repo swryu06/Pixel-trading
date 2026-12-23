@@ -323,9 +323,10 @@ export async function backtest(S, rt, { yieldEvery = SU.chunk, pause = () => new
       put(x.id, w.net);
       const lite = u !== 5 && STUDY_SET.has(x.id); // 📚 v208 저장 한도: 공부 자리는 15분·1분봉에선 자리 성적만 (감점 표시·늦게 본 자리는 5분봉만 씀)
       if (anti && !lite) { fl ||= antiAt(S, I, i, null, false).filter(a => a.id !== 'rd').map(a => a.id); for (const f of fl) put(`${x.id}|${f}`, w.net); }
-      if (pats && pq == null) { pq = patternsAt(S, i).bull; if (pq.length) for (const n of pq) out['q:' + n] = qAdd(out['q:' + n], w.net); else out._s0 = qAdd(out._s0, w.net); }
+      const sh = STUDY_SET.has(x.id); // 🔧 v208 검사: 공부(그림자) 자리 거래는 공용 성적(캔들 가점 q:·_s0 · 🪤 종가 확인 _ci·_cc)에 안 섞음 → 실제 매매 방식을 안 바꿈
+      if (pats && pq == null && !sh) { pq = patternsAt(S, i).bull; if (pq.length) for (const n of pq) out['q:' + n] = qAdd(out['q:' + n], w.net); else out._s0 = qAdd(out._s0, w.net); }
       if (trades && trades.id === x.id) (trades.list ||= []).push({ t: S.t[i + 1], net: r3(w.net), why: w.why });
-      const o = walk(ent, bars, p, false); if (fin(o.net)) { put('_ci', o.net); put('_cc', cc ? w.net : o.net); }
+      if (!sh) { const o = walk(ent, bars, p, false); if (fin(o.net)) { put('_ci', o.net); put('_cc', cc ? w.net : o.net); } }
       nextI[x.id] = i + mb;
     }
     for (const { x, L } of lag) {
@@ -451,10 +452,11 @@ export function liveSetup(bars5, { at = Date.now(), cf = null, rt = 0.18, st = s
   const best = hits.filter(x => !(x.ev == null && STUDY_IDS.includes(x.id))).sort((a, b) => (b.ev ?? -9) - (a.ev ?? -9) || newU(a) - newU(b) || b.strength - a.strength)[0] || null; // 📚 v208 공부 자리는 믿을 만한 성적(기대 수익)이 생겨야 고름
   const pen = best ? best.pen : pen0, part = partOf(best, pen), lagB = best?.lag || 0;
   const slim = x => ({ id: x.id, s: x.strength, ev: x.ev });
+  const far = (j.far || []).filter(x => !STUDY_SET.has(x.id) || evStat(st, market, x.id).trusted); // 🔧 v208 검사: 아직 못 믿는 공부 자리의 '손절 멂'은 실제 매수를 막지 않음 (보이기만 안 함)
   const px = S.c[i], tPx = best && fin(best.targetPct) ? px * (1 + best.targetPct / 100) : null, stopLo = r2(Math.max(SCALP.stopMin, 0.5 * (j.atrPct || 0), SU.rtK * (fin(rt) ? rt : SU.rt0)));
   return { at, ...(best ? { id: best.id, ko: best.ko, strength: best.strength, ev: best.ev, trusted: best.trusted, stopPct: best.stopPct, targetPct: best.targetPct, stopPx: best.stopUse ?? best.stop, stopRaw: best.rawPct, ...(best.stopSrc ? { stopSrc: best.stopSrc } : {}), stopLo, ...(tPx ? { targetPx: tPx } : {}), rr: best.rr, why: best.why, st: best.st, ...(best.y?.n ? { y: best.y } : {}), bar: S.t[i - lagB], ...(lagB ? { lag: lagB } : {}) } : { id: null, ev: null }),
     ...(extra > 0.005 ? { extra: r3(extra) } : {}), part, pen, anti: j.anti.map(a => ({ id: a.id, ko: a.ko, why: a.why })), hits: hits.map(slim), candle: j.candle?.ko || null, price: S.c[i],
-    ...(j.rd ? { rd: j.rd } : {}), ...(j.far?.length ? { far: j.far } : {}), ...(j.pats ? { pats: j.pats } : {}) };
+    ...(j.rd ? { rd: j.rd } : {}), ...(far.length ? { far } : {}), ...(j.pats ? { pats: j.pats } : {}) };
 }
 // 📐 차트 자리 점수 칸: 믿을 만한 성적 → EV × 4 (−1.5~+3 · 코인 자체 표본 20 미만이면 최대 +1.5) · 아직 성적 없음 → +0.3 × 세기 − 감점 · 자리 없음 → 감점만
 export function partOf(best, pen = 0) {

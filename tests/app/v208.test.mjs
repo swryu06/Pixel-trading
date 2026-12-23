@@ -40,7 +40,7 @@ test('📚 A 자리 9가지: 새 이름 (예전 자리와 겹침 없음) · 목�
     assert.ok(SX.SU_RULES[id] && SX.SU_STOPS[id], `카드 규칙 ${id}`);
   }
   assert.equal(U.SU_KO.vp, '📉 VWAP 눌림 반등');
-  for (const id of ['vb', 'db', 'dv']) assert.ok(U.DOWN_FREE.includes(id));
+  for (const id of ['vb', 'db', 'dv']) assert.ok(!U.DOWN_FREE.includes(id), `${id} 증명 전엔 기본 감점 그대로`);
   assert.equal(U.partOf({ id: 'vp', ev: null, strength: 0.9, s0: 0.9 }, 0), 0, '성적 믿기 전엔 점수 칸 0');
 });
 
@@ -131,8 +131,8 @@ test('📚 H 카드: 공부 중 n번 · 평균 x% · 합격하면 합격 · 📋
   assert.match(html, /data-su="pb"><summary>📈 눌림 반등 <span class="su-badge no">아직 합격선 아래/);
   const p = proven(['vp', 'pb']);
   assert.match(SX.suSubs(p), /data-su="vp"><summary>📉 VWAP 눌림 반등 <span class="su-badge ok">합격/);
-  assert.deepEqual(SX.studyCount(p, 0.08), { n: U.SETUPS.length - 2, m: 2, all: U.SETUPS.length });
-  assert.equal(SX.studyLine(p), `📚 매매법 ${U.SETUPS.length - 2}개 공부 중 · 2개 증명`);
+  assert.deepEqual(SX.studyCount(p, 0.08), { n: Y.S2_IDS.length - 1, m: 2, all: U.SETUPS.length }, '공부 중 = 공부 자리(S2) 중 증명 전만');
+  assert.equal(SX.studyLine(p), `📚 매매법 ${Y.S2_IDS.length - 1}개 공부 중 · 2개 증명`);
   const body = SX.suSubBody('vp', { st: p });
   assert.match(body, /세션\(KST 0시\) VWAP 위/); assert.match(body, /VWAP − 0\.3 ATR/);
 });
@@ -141,7 +141,7 @@ test('📚 I 직원 수첩: 증명된 자리만 이름+한 줄 · 4개·140자 �
   assert.equal(SX.pbText({ coins: {} }, 0.08), '');
   const p = proven(['vp', 'or', 'nr', 'pb', 'mz', 'db']); for (const c of Object.values(p.coins)) c.u5.vp = [40, 26, 36, 30, 10, -1]; // 📉 기대 가장 높음 → 맨 앞
   const t = SX.pbText(p, 0.08);
-  assert.match(t, /^📚 증명된 매매법\(1년 시험 합격\): /); assert.ok(t.length <= SX.PB.chars, `${t.length}`);
+  assert.match(t, /^📚 증명된 매매법\(1년 시험 합격\): /); assert.ok(t.length <= SX.PB.chars && SX.tokEst(t) <= SX.PB.toks, `${t.length} ${SX.tokEst(t)}`);
   assert.ok((t.match(/=/g) || []).length <= SX.PB.max);
   assert.match(t, /VWAP 눌림 반등=VWAP 위 추세서 VWAP까지 거래 줄며 눌림→양봉/);
   // 6시간 기억
@@ -213,4 +213,67 @@ test('📚 L 2단계 빠르기: 17가지 찾기도 전체의 20% 미만 · 틱 1
   }
   assert.ok(y < 0.2 * (all - y), `공부 자리 ${y.toFixed(2)}ms · 나머지 ${(all - y).toFixed(2)}ms`);
   assert.ok(all < 200, `${all.toFixed(1)}ms`);
+});
+
+// ── 🔧 v208 검사 고침 ──
+const cutH = (S, a, b) => { const o = { n: b - a, u: S.u }; for (const k of ['t', 'o', 'h', 'l', 'c', 'v']) o[k] = S[k].subarray(a, b); return o; };
+const SESS = ['vp', 'vb', 'or', 'pd'];
+test('📚 M 앞을 자른 봉: 세션·시작 30분·전날 첫 봉이 없으면 모름(NaN) · 봉 1100개 길 = 1년 시험 · 봉 200개 길은 시험에 없는 자리를 안 냄', () => {
+  const y = SI.y;
+  // 세션 중간부터 받은 봉 → 그 세션 VWAP·시작 30분·전날 고점 모름
+  const a = 5000 + 37, T = cutH(SER, a, a + 900), Iy = U.prep(T).y, kd0 = Math.floor((T.t[0] + 540) / 1440);
+  let sameDay = 0;
+  for (let i = 0; i < T.n; i++) {
+    const kd = Math.floor((T.t[i] + 540) / 1440);
+    if (kd === kd0) { sameDay++; assert.ok(Number.isNaN(Iy.sv[i]) && Number.isNaN(Iy.sd[i]) && Number.isNaN(Iy.pdH[i]), `잘린 세션 ${i}`); }
+    if (kd === kd0 + 1) assert.ok(Number.isNaN(Iy.pdH[i]), '전날이 잘림 → 전날 고점 모름');
+    if (kd >= kd0 + 1) { for (const k of ['sv', 'sd', 'sHi', 'orH', 'orL']) assert.ok(Object.is(Iy[k][i], y[k][a + i]), `${k} ${i}`); }
+    if (kd >= kd0 + 2) assert.ok(Object.is(Iy.pdH[i], y.pdH[a + i]), `pdH ${i}`);
+  }
+  assert.ok(sameDay > 10);
+  // 세션 VWAP 은 세션 시작이 190봉 안일 때만
+  for (let i = 0; i < SER.n; i++) if (Number.isFinite(y.sv[i])) assert.ok(y.sMin[i] - SER.u <= Y.S2.win * SER.u, `${i}`);
+  // 봉 1100개(market HIST) 길: 마지막 봉 판정 = 전체 봉 판정 · 봉 200개 길: 세션 자리를 전체에 없이 내지 않음
+  let n1100 = 0, n200 = 0;
+  for (let i = 4000; i < 9000; i += 3) {
+    const full = U.detectAt(SER, SI, i).map(x => x.id).filter(id => SESS.includes(id));
+    const T1 = cutH(SER, i - 1099, i + 1), p1 = U.detectAt(T1, U.prep(T1), 1099).map(x => x.id).filter(id => SESS.includes(id));
+    assert.deepEqual(p1, full, `1100봉 ${i}`); n1100 += full.length;
+    const T2 = cutH(SER, i - 199, i + 1), p2 = U.detectAt(T2, U.prep(T2), 199).map(x => x.id).filter(id => ['vb', 'or', 'pd'].includes(id));
+    for (const id of p2) assert.ok(full.includes(id), `200봉에만 ${id} ${i}`); n200 += p2.length;
+    assert.ok(!p2.includes('pd'), '전날 전체가 없으면 전날 고점 자리 없음');
+  }
+  assert.ok(n1100 > 0, `${n1100} ${n200}`);
+});
+
+test('📚 N 공부 자리 거래는 공용 성적(🪤 _ci·_cc · 🕯 q:·_s0)에 안 섞음 · 못 믿는 공부 자리의 손절 멂은 실제 매수를 안 막음', async () => {
+  const S5 = series(6000, 13, 5), o = await U.backtest(S5, 0.18, { yieldEvery: 0 });
+  const old = Object.keys(o).filter(k => !/^_|^q:|[|@]/.test(k) && !Y.S2_IDS.includes(k)).reduce((t, k) => t + o[k][0], 0);
+  const stu = Object.keys(o).filter(k => Y.S2_IDS.includes(k)).reduce((t, k) => t + o[k][0], 0);
+  assert.ok(stu > 0, '공부 자리 거래 있음');
+  assert.ok(o._ci[0] <= old && o._cc[0] <= old, `${o._ci[0]} ≤ ${old}`);
+  assert.ok(o._s0[0] <= old && Object.keys(o).filter(k => k.startsWith('q:')).every(k => o[k][0] + o._s0[0] <= old));
+  assert.match(read('app/js/setups.js'), /if \(pats && pq == null && !sh\)/);
+  // 손절이 먼 공부 자리 (손실 한도 0.3% 로 일부러 멀게)
+  let bar = -1, farIds = null;
+  for (let i = 3000; i < SER.n - 1 && bar < 0; i++) { const j = U.judgeAt(SER, SI, i, 0.18, null, { cap: 0.3 }); if (!j.rd && j.far?.some(f => Y.S2_IDS.includes(f.id))) { bar = i; farIds = j.far.map(f => f.id); } }
+  assert.ok(bar > 0);
+  const bars = barsOf(SER, bar + 1), at = (SER.t[bar] + 5) * 60e3 + 1000, sid = farIds.find(id => Y.S2_IDS.includes(id));
+  const a = U.liveSetup(bars, { at, st: { coins: {} }, market: 'KRW-Z', cap: 0.3 });
+  assert.ok(!(a.far || []).some(f => Y.S2_IDS.includes(f.id)), JSON.stringify(a.far));
+  const b = U.liveSetup(bars, { at, st: proven([sid]), market: 'KRW-Z', cap: 0.3 });
+  assert.ok(b.far.some(f => f.id === sid), '믿을 성적이 생기면 막음');
+  // 예전 자리의 손절 멂은 그대로 막음
+  const oldFar = farIds.filter(id => !Y.S2_IDS.includes(id)); for (const id of oldFar) assert.ok(a.far.some(f => f.id === id));
+});
+
+test('📚 O 추세선 돌파: 그 뒤 더 낮은 저점 없음 · 손절 < 값 · 수첩 토큰 어림 120 안 · 📋 줄 1분 메모', () => {
+  for (const { i, x } of HITS.tb) { const p1 = SI.y.pl1[i]; for (let k = p1 + 1; k <= i; k++) assert.ok(SER.l[k] > SER.l[p1]); assert.ok(x.stop < SER.c[i]); }
+  assert.ok(SX.tokEst('가나') === 3 && SX.tokEst('ab') === 1 && SX.tokEst('📚') === 3);
+  const all = SX.pbText(proven(U.SU_IDS), 0.08); assert.ok(all.length <= SX.PB.chars && SX.tokEst(all) <= SX.PB.toks, `${all.length} ${SX.tokEst(all)}`);
+  SX._slReset(); ST.save(U.SU.key, { coins: {} });
+  const l0 = SX.studyLine(null, 1e12); assert.equal(l0, `📚 매매법 ${Y.S2_IDS.length}개 공부 중 · 0개 증명`);
+  ST.save(U.SU.key, proven(['vp'])); assert.equal(SX.studyLine(null, 1e12 + 30e3), l0, '1분 안엔 메모');
+  assert.match(SX.studyLine(null, 1e12 + 61e3), /1개 증명/);
+  SX._slReset(); ST.save(U.SU.key, { coins: {} });
 });

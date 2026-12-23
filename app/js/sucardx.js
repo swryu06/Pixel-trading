@@ -31,15 +31,26 @@ export function subStat(id, st = suState(), m = evFloor()) {
 }
 // 📚 v208 공부 중 표시: '📚 공부 중 n번 · 평균 x%' (1년 시험 5분봉 · 전체 코인 · 비용 뺀 평균)
 export const studyTag = x => `📚 공부 중 ${x?.n || 0}번${fin(x?.avg) && x?.n ? ` · 평균 ${x.avg > 0 ? '+' : ''}${x.avg}%` : ''}`;
-// 📚 매매법 수: 전체 자리 중 증명(합격) m개 · 나머지 n개는 공부 중
+// 📚 매매법 수: 🔧 v208 검사: n = 📚 공부 자리(S2) 중 아직 증명 전 · m = 전체 자리 중 증명(합격)
 export function studyCount(st = suState(), m = evFloor()) {
-  let ok = 0; for (const { id } of SETUPS) if (subStat(id, st, m).pass) ok++;
-  return { n: SETUPS.length - ok, m: ok, all: SETUPS.length };
+  let ok = 0, sn = 0; const s2 = new Set(S2_IDS);
+  for (const { id } of SETUPS) { const p = subStat(id, st, m).pass; if (p) ok++; else if (s2.has(id)) sn++; }
+  return { n: sn, m: ok, all: SETUPS.length };
 }
-export const studyLine = (st = suState()) => { const k = studyCount(st); return `📚 매매법 ${k.n}개 공부 중 · ${k.m}개 증명`; };
+// 직무표는 자주 그려짐 → 1분 메모 (큰 성적 JSON 을 매번 다시 읽지 않게) · st 를 주면 메모 안 씀
+let SL_MEMO = { at: -Infinity, txt: '' };
+export const _slReset = () => { SL_MEMO = { at: -Infinity, txt: '' }; };
+export function studyLine(st = null, now = Date.now()) {
+  if (!st && now - SL_MEMO.at < 60e3) return SL_MEMO.txt;
+  const k = studyCount(st || suState()), txt = `📚 매매법 ${k.n}개 공부 중 · ${k.m}개 증명`;
+  if (!st) SL_MEMO = { at: now, txt };
+  return txt;
+}
 // 📚 직원 수첩 (AI 고정 지시문 · 캐시): 지금 증명된(합격) 자리만 이름 + 한 줄 규칙 · 기대 높은 순 4개 · 140자 안
 //  6시간에 한 번만 다시 만듦 (그 사이엔 같은 글 → 1시간 캐시 안 깸) · 증명된 자리가 없으면 '' (지시문 예전 그대로)
-export const PB = Object.freeze({ max: 4, chars: 140, everyH: 6 }); // 📚 2단계: 140자 (토큰 약 120 안)
+export const PB = Object.freeze({ max: 4, chars: 100, toks: 120, everyH: 6 }); // 🔧 v208 검사: 100자 + 넉넉히 센 토큰 120 안
+// 넉넉한 토큰 어림 (실제보다 크게): 한글 한 글자 1.5 · 이모지 등 BMP 밖 3 · 그 밖 비ASCII 1.5 · ASCII 0.5 (영문·숫자·기호·띄어쓰기)
+export function tokEst(s) { let k = 0; for (const ch of String(s ?? '')) { const cp = ch.codePointAt(0); k += cp > 0xffff ? 3 : cp >= 0x80 ? 1.5 : 0.5; } return Math.ceil(k); }
 const PB_SHORT = Object.freeze({
   pb: 'EMA20 눌림 뒤 반등 양봉', bo: '거래대금 돌파 뒤 되돌림 지킴', sr: '두 번 지킨 지지에서 아래꼬리', os: 'RSI30↓에서 오름', sq: '좁은 볼린저 위로 돌파',
   fl: '급등 뒤 좁은 수렴 돌파', vw: 'VWAP 아래→위 거래대금', gc: 'EMA9>21 교차', vs: '거래대금 3배 첫 양봉', md: 'MACD 0 아래 반전', ic: '일목 구름 위·전환>기준',
@@ -52,7 +63,7 @@ export function pbText(st = suState(), m = evFloor()) {
   const xs = SETUPS.map(({ id, ko }) => ({ id, ko, x: subStat(id, st, m) })).filter(r => r.x.pass).sort((a, b) => b.x.ev - a.x.ev || (a.id < b.id ? -1 : 1)).slice(0, PB.max);
   if (!xs.length) return '';
   let out = '📚 증명된 매매법(1년 시험 합격):';
-  for (const r of xs) { const k = ` ${r.ko.replace(/^\S+\s/, '')}=${PB_SHORT[r.id] || ''};`; if ((out + k).length > PB.chars) break; out += k; }
+  for (const r of xs) { const k = ` ${r.ko.replace(/^\S+\s/, '')}=${PB_SHORT[r.id] || ''};`; if ((out + k).length > PB.chars || tokEst(out + k) > PB.toks) break; out += k; }
   return out.replace(/;$/, '');
 }
 export function suPlaybook(now = Date.now(), st = null) {

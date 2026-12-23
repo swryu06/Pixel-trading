@@ -26,7 +26,8 @@ export const S2 = Object.freeze({
   pc: { look: 96, bins: 24, minW: 3, below: 2, volX: 1.2, ext: 1 }, // 🧲 매물대 POC 되찾기
   rn: { below: 2, volX: 1.3, ext: 0.8 }, // 💯 큰 수 되찾기
   tb: { gap: 5, span: 80, volX: 1.2, ext: 1 }, // 📐 하락 추세선 돌파 + 저점 높임
-  pd: { volX: 1.2, ext: 1, sessMin: 30 }, // 📅 전날 고점 돌파
+  pd: { volX: 1.2, ext: 1, sessMin: 30 }, // 📅 전날 고점 돌파 (전날 전체가 필요 → 5분봉 600개↑ 받는 길에서만 나옴)
+  win: 190, // 🔧 v208 검사: 세션 VWAP 은 세션 시작이 190봉 안일 때만 (실제 길 대부분이 봉 200개 → 1년 시험과 같은 자리만 셈)
 });
 export const S2_SETUPS = Object.freeze([
   { id: 'vp', ko: '📉 VWAP 눌림 반등' }, { id: 'vb', ko: '📏 VWAP −2σ 되돌림' }, { id: 'av', ko: '⚓ 바닥 기준 VWAP 되찾기' },
@@ -36,8 +37,8 @@ export const S2_SETUPS = Object.freeze([
   { id: 'pc', ko: '🧲 매물대 POC 되찾기' }, { id: 'rn', ko: '💯 큰 수 되찾기' }, { id: 'tb', ko: '📐 하락 추세선 돌파' }, { id: 'pd', ko: '📅 전날 고점 돌파' },
 ]);
 export const S2_IDS = Object.freeze(S2_SETUPS.map(s => s.id));
-// 반등형(하락 역행이 자리 모양) → 손으로 정한 하락 감점 안 씀 (setups DOWN_FREE)
-export const S2_DOWN_FREE = Object.freeze(['vb', 'db', 'dv']);
+// 반등형(하락 역행이 자리 모양)이지만 🔧 v208 검사: 증명 전엔 기본 감점 그대로 (setups DOWN_FREE 에 안 넣음 · 잰 값이 쌓이면 그쪽)
+export const S2_DOWN_FREE = Object.freeze([]);
 // 화면 규칙표 (살 때 두 줄) · 손절 · 직원 수첩용 한 줄
 export const S2_RULES = Object.freeze({
   vp: ['세션(KST 0시) VWAP 위 12봉 중 9봉↑ · VWAP 오름 · 저점 높임', 'VWAP ±0.15 ATR 까지 거래 줄며 눌림 → 강한 양봉으로 위 마감'],
@@ -89,28 +90,29 @@ export function prepY(S, I, pk = 3) {
   const sv = new Float64Array(n).fill(NaN), sd = new Float64Array(n).fill(NaN), sMin = new Float64Array(n), sHi = new Float64Array(n);
   const orH = new Float64Array(n).fill(NaN), orL = new Float64Array(n).fill(NaN), orUp = new Uint16Array(n), orMin = new Float64Array(n), orA = new Uint8Array(n);
   const pl1 = new Int32Array(n).fill(-1), pl2 = new Int32Array(n).fill(-1);
-  let day = null, ref = 0, sw = 0, sx = 0, sx2 = 0, hi = -Infinity, d0 = 0;
-  let anc = null, oh = -Infinity, ol = Infinity, ok = false, brk = 0, a1 = -1, a2 = -1;
+  let day = null, ref = 0, sw = 0, sx = 0, sx2 = 0, hi = -Infinity, d0 = 0, sOk = false, dOk = false;
+  let anc = null, oh = -Infinity, ol = Infinity, ok = false, brk = 0, a1 = -1, a2 = -1, aOk = false;
+  const tol = 2 * u; // 🔧 v208 검사: 세션·시작 30분·전날의 첫 봉이 받은 봉 안에 있어야 (빠진 봉 1개까지 봐줌) → 없으면 '모름'(NaN) · 짧은 봉 묶음(실제 5분봉 200개)과 1년 시험이 같은 값
   const lo = I?.piv?.lo;
   for (let i = 0; i < n; i++) {
     const km = t[i] + 540, dk = Math.floor(km / 1440);
-    if (dk !== day) { day = dk; ref = (h[i] + l[i] + c[i]) / 3; sw = 0; sx = 0; sx2 = 0; hi = -Infinity; d0 = dk * 1440 - 540; }
+    if (dk !== day) { day = dk; ref = (h[i] + l[i] + c[i]) / 3; sw = 0; sx = 0; sx2 = 0; hi = -Infinity; d0 = dk * 1440 - 540; sOk = t[i] - d0 < tol; }
     const tp = (h[i] + l[i] + c[i]) / 3 - ref, w = v[i] > 0 ? v[i] : 0;
     sw += w; sx += w * tp; sx2 += w * tp * tp; if (h[i] > hi) hi = h[i];
-    if (sw > 0) { const m = sx / sw; sv[i] = ref + m; sd[i] = Math.sqrt(Math.max(0, sx2 / sw - m * m)); } else { sv[i] = c[i]; sd[i] = 0; }
-    sMin[i] = t[i] + u - d0; sHi[i] = hi;
+    if (!sOk || t[i] - d0 > S2.win * u) { /* 세션 앞이 잘렸거나 190봉보다 앞 → sv·sd NaN */ } else if (sw > 0) { const m = sx / sw; sv[i] = ref + m; sd[i] = Math.sqrt(Math.max(0, sx2 / sw - m * m)); } else { sv[i] = c[i]; sd[i] = 0; }
+    sMin[i] = t[i] + u - d0; sHi[i] = fin(sv[i]) ? hi : NaN;
     const mod = km - dk * 1440, ak = dk * 1440 + (mod >= 540 ? 540 : 0) - 540;
-    if (ak !== anc) { anc = ak; oh = -Infinity; ol = Infinity; ok = false; brk = 0; }
-    if (t[i] < anc + P.min) { if (h[i] > oh) oh = h[i]; if (l[i] < ol) ol = l[i]; if (t[i] + u >= anc + P.min) ok = true; }
+    if (ak !== anc) { anc = ak; oh = -Infinity; ol = Infinity; ok = false; brk = 0; aOk = t[i] - anc < tol; }
+    if (!aOk) { /* 시작 30분 앞이 잘림 → orH NaN */ } else if (t[i] < anc + P.min) { if (h[i] > oh) oh = h[i]; if (l[i] < ol) ol = l[i]; if (t[i] + u >= anc + P.min) ok = true; }
     else if (oh > -Infinity) ok = true;
     orMin[i] = t[i] + u - anc; orA[i] = (anc + 540) % 1440 === 540 ? 9 : 0;
-    if (ok) { orH[i] = oh; orL[i] = ol; if (t[i] >= anc + P.min && c[i] > oh) brk++; orUp[i] = Math.min(brk, 65535); }
+    if (ok && aOk) { orH[i] = oh; orL[i] = ol; if (t[i] >= anc + P.min && c[i] > oh) brk++; orUp[i] = Math.min(brk, 65535); }
     const p = i - pk; if (lo && p >= 0 && lo[p]) { a2 = a1; a1 = p; }
     pl1[i] = a1; pl2[i] = a2;
     if (hiF && p >= 0 && hiF[p]) { b2 = b1; b1 = p; }
     ph1[i] = b1; ph2[i] = b2;
     haC[i] = (o[i] + h[i] + l[i] + c[i]) / 4; haO[i] = i ? (haO[i - 1] + haC[i - 1]) / 2 : (o[i] + c[i]) / 2;
-    if (dk !== dd) { if (dd != null) pHi = dk === dd + 1 ? dHi : NaN; dd = dk; dHi = -Infinity; up = 0; } // 새 KST 날 첫 봉 (하루 건너뛰면 없음)
+    if (dk !== dd) { if (dd != null) pHi = dk === dd + 1 && dOk ? dHi : NaN; dd = dk; dHi = -Infinity; up = 0; dOk = sOk; } // 새 KST 날 첫 봉 (하루 건너뛰거나 전날 앞이 잘렸으면 없음)
     if (h[i] > dHi) dHi = h[i];
     if (fin(pHi)) { pdH[i] = pHi; if (c[i] > pHi) up++; pdUp[i] = Math.min(up, 65535); }
   }
@@ -261,11 +263,12 @@ export function detectY(S, I, i, h1, add, cd) {
   }
   // 📐 하락 추세선 돌파 + 저점 높임: 확인된 고점 꼭지 둘(5~80봉 · 내려옴)로 그은 선 · 그 뒤 첫 마감 돌파 (1 ATR 안) · 마지막 저점 꼭지가 그 앞보다 높음 · 거래대금 1.2배↑ · 목표 앞 고점
   { const P = S2.tb, q1 = Y.ph1[i], q2 = Y.ph2[i], p1 = Y.pl1[i], p2 = Y.pl2[i];
-    if (bull && vx >= P.volX && q2 >= 0 && q1 - q2 >= P.gap && i - q2 <= P.span && h[q1] < h[q2] && p1 > q2 && p2 >= 0 && l[p1] > l[p2] + 0.1 * A) {
+    if (bull && vx >= P.volX && q2 >= 0 && q1 - q2 >= P.gap && i - q2 <= P.span && h[q1] < h[q2] && p1 > q2 && p2 >= 0 && l[p1] > l[p2] + 0.1 * A && minL(S, p1 + 1, i) > l[p1]) { // 🔧 v208 검사: 그 뒤 더 낮은 저점(아직 꼭지 확인 전)이 없어야
       const sl = (h[q1] - h[q2]) / (q1 - q2), ln = k => h[q1] + sl * (k - q1), Li = ln(i);
       let first = true; for (let k = q1 + 1; k <= i - 1; k++) if (c[k] > ln(k)) { first = false; break; }
-      if (first && c[i] > Li + 0.05 * A && c[i] - Li <= P.ext * A)
-        add('tb', 0.45 + (h1 >= 0 ? 0.15 : 0) + (vx >= 2 ? 0.1 : 0), Math.max(l[p1], minL(S, i - 3, i)) - 0.1 * A, h[q2], `고점 꼭지 둘(${q1 - q2}봉 사이) 추세선 첫 돌파 · 저점 ${r2((l[p1] - l[p2]) / A)} ATR 높임 · 거래대금 ${r2(vx)}배`);
+      const stp = Math.max(l[p1], minL(S, i - 3, i)) - 0.1 * A;
+      if (first && c[i] > Li + 0.05 * A && c[i] - Li <= P.ext * A && stp < c[i])
+        add('tb', 0.45 + (h1 >= 0 ? 0.15 : 0) + (vx >= 2 ? 0.1 : 0), stp, h[q2], `고점 꼭지 둘(${q1 - q2}봉 사이) 추세선 첫 돌파 · 저점 ${r2((l[p1] - l[p2]) / A)} ATR 높임 · 거래대금 ${r2(vx)}배`);
     }
   }
   // 📅 전날 고점 돌파: KST 전날 고점 · 오늘 처음 위 마감 (세션 30분↑) · 1 ATR 안 · 거래대금 1.2배↑ · 1시간 내림 아님 (🌄 or 은 시작 30분 고점이라 다른 자리)
