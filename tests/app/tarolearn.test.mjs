@@ -392,7 +392,7 @@ function fakeLLM() {
   return { async ask({ who }) {
     if (who === 'VIBE') return { json: { regime: 'risk_off', summary: '조심', evidence: [], items: [] } };
     if (who === 'NOVA') { const j = { summary: '', mood: '', news: [], items: [] }; return { json: j, text: '```json\n' + JSON.stringify(j) + '\n```' }; }
-    if (who === 'TARO') return { json: { summary: 'AI 민재', items: [{ market: 'KRW-AAA', score: 1, view: 'AI', evidence: ['AI 근거'] }, { market: 'KRW-BBB', score: 1, view: 'AI', evidence: ['AI 근거'] }] } };
+    if (who === 'TARO') return { json: { summary: 'AI 민재', items: [{ market: 'KRW-AAA', score: 1, view: 'AI', evidence: ['AI 근거 1'] }, { market: 'KRW-BBB', score: 1, view: 'AI', evidence: ['AI 근거 1'] }] } };
     if (who === 'DIANA' || who === 'LEVI') return { json: { summary: who, items: [] } };
     throw new Error('토론까지 가면 안 됨: ' + who);
   } };

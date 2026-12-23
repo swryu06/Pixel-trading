@@ -119,7 +119,7 @@ function fakeLLM(script, picks) {
   const calls = [];
   return { calls, async ask(q) {
     const { who } = q; calls.push(who);
-    const items = picks.map((p, i) => ({ market: p.market, score: [2, 1][i] ?? 0, view: '좋음', evidence: ['근거'] }));
+    const items = picks.map((p, i) => ({ market: p.market, score: [2, 1][i] ?? 0, view: '좋음', evidence: ['근거 1'] }));
     let j;
     if (who === 'VIBE') j = { regime: 'risk_on', summary: '좋음', evidence: [] };
     else if (['TARO', 'DIANA', 'LEVI', 'NOVA'].includes(who)) j = { summary: who, mood: '', news: [], items: who === 'NOVA' ? [] : items };
@@ -277,7 +277,7 @@ test('🎯 연결: 엔진 ctx.evGate · 점수판 줄 ev·evW·evA · 10분 틱 
   assert.match(read('app/js/jobs.js'), /evgate: \{ label: '🎯 기대 수익 관문', kit: 'evgate' \}/);
   assert.match(read('app/index.html'), /<select name="evGate"><option value="auto">/); assert.match(read('app/index.html'), /<div id="evcard"><\/div>/);
   assert.equal(S.DEFAULT_SETTINGS.evGate, 'auto');
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v207';$/m); assert.match(sw, /'js\/evgate\.js'/);
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v207.1';$/m); assert.match(sw, /'js\/evgate\.js'/);
   const rd = read('app/README.md'); assert.match(rd, /## 🎯 기대 수익 관문 \(v179\)/); assert.match(rd, /evGate/);
 });
 

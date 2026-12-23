@@ -110,7 +110,7 @@ function fakeLLM(script) {
       calls.push(who);
       if (who === 'VIBE') return { json: { regime: 'risk_on', summary: '좋음', evidence: [] } };
       if (who === 'NOVA') { const j = { summary: '', mood: '', news: [], items: [] }; return { json: j, text: '```json\n' + JSON.stringify(j) + '\n```' }; }
-      if (['TARO', 'DIANA', 'LEVI'].includes(who)) return { json: { summary: who, items: [{ market: 'KRW-AAA', score: 2, view: '좋음', evidence: ['근거'] }] } };
+      if (['TARO', 'DIANA', 'LEVI'].includes(who)) return { json: { summary: who, items: [{ market: 'KRW-AAA', score: 2, view: '좋음', evidence: ['근거 1'] }] } };
       if (who === 'BULL' || who === 'BEAR') return { text: `${who} 의견`, json: null };
       const j = script[who].shift();
       if (schema && j) for (const k of Object.keys(schema.properties)) assert.ok(k in j, `${who} 스키마의 ${k}`);

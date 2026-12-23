@@ -32,6 +32,7 @@ import { openOn, openRank, reuseOf, rememberDebate, refLine, OPEN, odFloor, floo
 import { suOn, suFloor, suFloorNote, suLine, suWorth, newsClamp, hardVeto, SU, SU_KO, knnEv } from './setups.js'; // 📐 v195 차트 단타 자리
 import { bsKnobs } from './buystr.js'; // 💪 v196 매수 강도 (기대 문턱 · 합의)
 import { mjMax, mjStop } from './multibuy.js'; // 🧾 v202 회의 한 번에 여러 코인 결재
+import { NG_PRE, NG_SELL, groundRep, ngCutNote, ngScore, aceGround, zenGround } from './numground.js'; // 📏 v206 수치 근거만 (지시문 한 줄 · 숫자 없는 + 점수 절반 · 승우·도현 확신 50 쪽으로)
 // 확신도: AI가 0~1로 답해도 0~100으로 (0.66 → 66)
 export const pct100 = x => clamp(x > 0 && x <= 1 ? x * 100 : x, 0, 100);
 const VERDICT_KO = { BUY: '매수', HOLD: '관망', AVOID: '회피' };
@@ -109,7 +110,7 @@ export function preamble(name, ctx, opt = {}) {
     // 💾 고정 지시문엔 설정값만 (배운 미끄러짐은 체결마다 바뀌어 1시간 캐시를 깸 → 바뀌는 부분(dyn)으로)
     `왕복 수수료는 약 ${((c.feePct + c.slippagePct) * 2).toFixed(2)}% 입니다. 이보다 작게 움직일 거래는 의미가 없습니다.`
       + (slipPct(c) > c.slippagePct ? dyn(`실제 체결로 배운 왕복 비용(수수료+체결 밀림)은 지금 약 ${(c.feePct * 2 + slipPct(c) * 2).toFixed(2)}% 입니다. 이보다 작게 움직일 거래는 의미가 없습니다.`) : ''),
-    `주어진 데이터에 없는 숫자는 지어내지 마세요. 근거를 말할 때는 [T1], [N2] 같은 근거 ID를 붙이세요. 데이터가 부족하면 부족하다고 말하세요.`,
+    name === 'WATCH' ? NG_SELL : NG_PRE, // 📏 v206 '숫자 지어내지 마세요' 줄과 합친 고정 지시문 (1시간 캐시 그대로 · 매도 회의는 자료 없으면 계획된 매도 규칙대로)
     `한국어 존댓말로, 사무실 동료에게 말하듯 짧고 쉽게 씁니다. 대표님 화면에 뜨는 summary(말풍선)는 결론만 한 문장, 40자 안팎으로 쓰세요. 근거 ID·숫자 나열은 summary 말고 다른 칸(evidence·view 등)에 넣습니다.`,
     BRIEF_ALL + (BRIEF[name] ? ' ' + BRIEF[name] : ''),
   ].join('\n');
@@ -697,6 +698,18 @@ export async function runResearch(llm, ctx, io) {
       ...(cm.errors.length ? [{ t: '못 받은 것', sub: cm.errors.join(' / ') }] : []),
     ] : [{ t: '커뮤니티 자료를 받지 못했습니다 (모름 → 0점)' }] }] });
   if (!pr) { io.busy('VIBE', false); io.say('VIBE', v.summary); }
+  // 📏 v206 수치 근거만: AI 애널리스트 코인 점수 중 의견·근거에 숫자가 없는 + 점수는 0 쪽으로 절반 (마이너스·큰 악재 거부권은 그대로 · 재회의 자료는 이미 함)
+  try {
+    const ngL = [];
+    const ngApply = (who, r, keep = null) => { if (!r?.items?.length) return; const g = groundRep(r, keep); r.items = g.rep.items; ngCutNote(who, g.cut.length, g.kept.length);
+      for (const x of g.cut) ngL.push(`${nameOf(who)} ${coinName(ctx, x.market)} ${x.from}→${x.to} (${x.why})`);
+      for (const x of g.kept) ngL.push(`${nameOf(who)} ${coinName(ctx, x.market)}: ${x.why}지만 큰 악재라 거부권 그대로`); };
+    if (!tu) ngApply('TARO', t);
+    ngApply('NOVA', n, i => !!hardVeto(i.market, { items: [i] }));
+    ngApply('VIBE', v);
+    if (!cc) { ngApply('DIANA', d); ngApply('LEVI', l); }
+    if (ngL.length && !pr) io.say('ZEN', `📏 숫자 근거 없는 점수: ${ngL.slice(0, 4).join(' · ')}`);
+  } catch { /* 표시·조정 실패해도 회의는 그대로 (점수는 원래대로) */ }
   if (tu && taroR) tagEvidence('T', taroR, []); // 📈 비교용 AI 점수도 −2~+2 로 자름 (근거는 토론에 안 넣음: 토론 차트 근거 = 점수판에 쓴 코드)
   tagEvidence('T', tu ? tc || TARO_NONE : t, ev); tagEvidence('D', d, ev); tagEvidence('N', n, ev); tagEvidence('L', l, ev); tagEvidence('C', v, ev); if (k) tagEvidence('K', k, ev);
   (v.evidence || []).forEach(e => ev.push({ id: `V${ev.length + 1}`, market: '*', text: e }));
@@ -710,7 +723,7 @@ export async function runResearch(llm, ctx, io) {
   // 📈 승격 중 차트 칸 = 민재 코드 (AI 민재 점수 크기로 맞춘 값): 무게는 승격 무게 TARO_CODE (민재(코드) 성적표 · 🎓 관문 없는 보통 직원 · taroWeights)
   //  📏 환산표는 코드용이 없어 맞춘 값 그대로 · AI 민재의 🎓 관문·📐 학습·📏 환산은 안 씀
   if (tu) { delete reps.TARO; reps.TARO_CODE = tc ? { ...tc, items: tc.items.map(i => ({ ...i, score: tb(i.score) })) } : TARO_NONE; }
-  const score = (m, o = false) => Object.entries(reps).reduce((s, [a, r]) => s + newsClamp(a, (o && (a === 'TARO' || a === 'TARO_CODE') ? SU.taroX : 1) * W(a) * cal(a, fin((r?.items || []).find(i => i.market === m)?.score, 0, `${nameOf(a)} 점수`)), o), 0); // 📏 환산 (parts 는 원래 점수) · 📐 o(살 자리 후보): 민재 ×1.5 · 기찬·영민은 0 아래 없음
+  const score = (m, o = false) => Object.entries(reps).reduce((s, [a, r]) => s + newsClamp(a, (o && (a === 'TARO' || a === 'TARO_CODE') ? SU.taroX : 1) * W(a) * cal(a, fin(ngScore((r?.items || []).find(i => i.market === m)), 0, `${nameOf(a)} 점수`)), o), 0); // 📏 v206 숫자 근거 없는 + 점수는 합계에만 절반 (ngS) // 📏 환산 (parts 는 원래 점수) · 📐 o(살 자리 후보): 민재 ×1.5 · 기찬·영민은 0 아래 없음
   // 📐 원래 점수(parts)·시완 장면 차이(knn)·매도 계획도 같이 남겨서 1시간 뒤 "규칙대로 팔았으면"으로 채점 → 점수 공식 학습
   const parts = m => Object.fromEntries(Object.entries(reps).map(([a, r]) => [a, (r.items || []).find(i => i.market === m)?.score || 0]));
   const knnEdge = p => { const k = p.sim?.knn; if (!k?.n) return null; const e = +((k.calN ? k.evCal : k.ev) - k.baseEv).toFixed(3); if (!Number.isFinite(e)) { bad.add('시완 장면 점수'); return 0; } return e; };
@@ -728,7 +741,7 @@ export async function runResearch(llm, ctx, io) {
   const burstOn = ctx.cfg?.burstOnce !== false;
   const bReps = { DIANA: d, LEVI: l, ...(k ? { TAPE: k } : {}), ...(tu && tc ? { TARO_CODE: tc } : {}) };
   const burstOf = p => { if (!burstOn) return null; try {
-    const raw = a => fin((bReps[a]?.items || []).find(i => i.market === p.market)?.score, 0, `${nameOf(a)} 점수`);
+    const raw = a => fin(ngScore((bReps[a]?.items || []).find(i => i.market === p.market)), 0, `${nameOf(a)} 점수`);
     return burstCut(burstParts(p, bReps), raw, (a, x) => (a === 'TARO_CODE' ? tXo(p) : 1) * W(a) * cal(a, a === 'TARO_CODE' ? tb(x) : x));
   } catch { return null; } };
   // 📊 v190 차트 특징 (엔진 ctx.chartFeat · ⚙ 끔 → null): 점수판 줄에 mtf · sr 기록 (그림자) · 증명된 칸만 합계 조정 cfA (오름 맞음 +0.3 · 저항 근처 −0.3 · 지지 근처 +0.2)
@@ -1016,6 +1029,8 @@ export async function runResearch(llm, ctx, io) {
         if (cut.length) { z.zb = cut; z.risk_codes = cleanRisks(z.risk_codes).filter(k => !cut.includes(k)); io.say('ZEN', `✋ 관망 이유 '${riskKo(cut)}'는 기록상 자주 틀려서(${ctx.cfg?.zenXr === false ? '관망 뒤 비용보다 오른 경우가 많음' : '관망한 코인을 규칙대로 샀으면 대부분 남았음'}) 이번엔 근거로 쓰지 않습니다.`); }
       }
       enforceRisk(z, 'verdict', io, 'ZEN');
+      // 📏 v206 강혁 토론 문장·도현 근거 중 숫자 없는 비율만큼 도현 매수 확신을 50 쪽으로 (최대 절반 · 낮추기만 · 관망·회피·큰 악재 거부권은 그대로)
+      try { const gZ = zenGround(z, hist.filter(h => h.who === 'BULL').map(h => h.text)); if (gZ.cut) { Object.assign(z, gZ.z); ngCutNote('ZEN', 1, 0); io.say('ZEN', `📏 사자는 쪽 근거 ${gZ.cut.bare}%에 숫자가 없어 확신을 ${gZ.cut.from} → ${gZ.cut.to}로 낮춰 봅니다.`); } else if (gZ.z?.ng !== undefined) z.ng = gZ.z.ng; } catch { /* 확신 그대로 */ }
       note('ZEN', { summary: z.summary, sections: [{ h: `${pick.name} 판정: ${VERDICT_KO[z.verdict] || z.verdict} · 확신 ${Math.round(pct100(z.conviction))}%`, items: [{ t: '강세 쪽 가장 강한 근거', body: z.bull_best || '' }, { t: '약세 쪽 가장 강한 근거', body: z.bear_best || '' }, ...(z.risk_codes?.length ? [{ t: `반대 이유: ${riskKo(z.risk_codes)}`, body: z.risk_evidence || '' }] : []), { t: '논리', body: z.thesis }, { t: '핵심 근거', body: (z.key_evidence || []).join(' / ') }, { t: '이렇게 되면 틀린 것', body: z.invalidation }, ...(cnP ? [{ t: '🤝 합의실 (참고)', body: cnP }] : [])] }, ...scnSection(zScn)] });
       io.busy('ZEN', false); io.say('ZEN', `${z.summary} (판정 ${VERDICT_KO[z.verdict] || z.verdict}${z.risk_codes?.length ? ` · 이유: ${riskKo(z.risk_codes)}` : ''}${z.forced ? ' · ⚖ 근거 없는 반대라 매수로' : ''}, 확신 ${Math.round(pct100(z.conviction))}%)`);
       }
@@ -1143,6 +1158,8 @@ export async function runResearch(llm, ctx, io) {
     a.size_multiplier = clamp(Number.isFinite(a.size_multiplier) && a.size_multiplier > 0 ? a.size_multiplier : (teamMid ?? 1), 0.25, upMax);
     // 🤖 그림자 기록은 규칙 보정·크기 범위까지 거친 실제 답으로 + 이 후보의 확신 기준(엔진처럼 ⭐면 완화)·맛보기 폭 → 실제로 살 것이 같았는지로 채점
     logAce(aceRow({ market: pick.market, code, a, skip, need: (ctx.needConf ?? ctx.cfg.minConfidence) - (strong ? STRONG.confRelief : 0), probeBand: ctx.cfg.probeBand || 0, via }));
+    // 📏 v206 승우 이유 글에 숫자가 하나도 없으면 매수 확신도를 50 쪽으로 절반 (낮추기만 · 맛보기·🎚 문턱 판정 포함 · 그림자 기록은 위에서 원래 답으로)
+    if (!skip) { try { const gA = aceGround(a); if (gA.cut) { Object.assign(a, gA.a); ngCutNote('ACE', 1, 0); io.say('ACE', `📏 제 이유에 숫자 근거가 없어 확신도를 ${gA.cut.from} → ${gA.cut.to}로 낮춰 봅니다 (${gA.cut.why}).`); } else if (gA.a?.ng !== undefined) a.ng = gA.a.ng; } catch { /* 확신 그대로 */ } }
     // 엔진이 쓰는 크기·사전 부검 자리 (예전 리스크 매니저 결과와 같은 모양)
     const g = { approve: a.decision === 'BUY', size_multiplier: a.size_multiplier, premortem: a.premortem || views?.CONS?.premortem || '', summary: a.summary, ...(views ? { team: views } : {}) };
     note('ACE', { summary: a.summary, sections: [{ h: `${skip ? '🤖 코드 판정 · ' : ''}최종: ${VERDICT_KO[a.decision] || a.decision} · 확신 ${Math.round(pct100(a.confidence))}% · 크기 ×${a.size_multiplier}`, items: [{ t: pick.name, body: a.summary }, ...(views ? [{ t: '리스크 팀', body: [['AGGR', '태오'], ['NEUT', '서진'], ['CONS', '민호']].map(([w, n]) => views[w] ? `${n} ${views[w].approve === false ? '반대' : '찬성'} ×${views[w].size_multiplier}` : `${n} 없음`).join(' · ') }] : []), { t: '실패한다면 이유는', body: g.premortem }, ...(cnP ? [{ t: '🤝 합의실 (참고)', body: cnP }] : [])] }, ...scnSection(aScn)] });

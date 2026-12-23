@@ -362,7 +362,7 @@ function fakeLLM(score, regime = 'risk_off') {
   const calls = [];
   return { calls, async ask({ who }) {
     calls.push(who);
-    const items = ['KRW-AAA', 'KRW-BBB'].map((m, i) => ({ market: m, score: i ? 0 : score, view: '좋음', evidence: ['근거'] }));
+    const items = ['KRW-AAA', 'KRW-BBB'].map((m, i) => ({ market: m, score: i ? 0 : score, view: '좋음', evidence: ['근거 1'] }));
     let j;
     if (who === 'VIBE') j = { regime, summary: '조심', evidence: [], items: [] };
     else if (['TARO', 'DIANA', 'LEVI', 'NOVA'].includes(who)) j = { summary: who, mood: '', news: [], items: who === 'NOVA' ? [] : who === 'TARO' ? items : [] };
@@ -512,7 +512,7 @@ test('엔진 연결 (소스): 실제 기준 needOf · 점수판 줄에 need·nee
   assert.match(M, /\$\('#board'\)\?\.addEventListener\('click', calcToggle\)/);
   assert.match(H, /<div id="barcard"><\/div>/); assert.match(H, /<select name="passBrake"><option value="auto">/);
   assert.equal(S.DEFAULT_SETTINGS.passBrake, 'auto'); assert.equal(S.SHRINK_FLOOR.scoreDaily, 60);
-  assert.match(read('sw.js'), /'js\/scorebar\.js'/); assert.match(read('sw.js'), /^const V = 'pt-v207';$/m);
+  assert.match(read('sw.js'), /'js\/scorebar\.js'/); assert.match(read('sw.js'), /^const V = 'pt-v207.1';$/m);
 });
 
 test('💾 백업: 하루 요약·브레이크 상태는 들어가고 키·비밀번호는 안 들어감 · 저장 공간이 꽉 차면 하루 요약은 오래된 날부터 (60일 바닥)', () => {

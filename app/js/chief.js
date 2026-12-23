@@ -9,6 +9,7 @@ import { nameOf, NAMES } from './names.js';
 import { onePageData, modeOf } from './kit.js';
 import { jobRows, JOB_KEYS, kstDay } from './jobs.js';
 import { errCounts } from './errlog.js'; // 🧯 v170 숨은 오류 개수만
+import { NG_RULE } from './numground.js'; // 📏 v206 수치 근거만 (고정 지시문 한 줄)
 import { REVIEW_MODEL } from './review.js';
 import { isCreditErr } from './llm.js';
 import { redact } from './redact.js';
@@ -85,7 +86,8 @@ export function chiefReq(data) {
 - proposals: 개선 제안서 최대 3개. 대표님이 읽고 판단할 글일 뿐, 어떤 설정도 바꾸지 않습니다. evidence 에 자료의 숫자를 그대로 적으세요.
 - appErrors 는 앱이 못 잡고 지나간 오류의 날짜별 개수입니다. 갑자기 늘었으면 alerts 에 개수만 쓰세요.
 - 짧게. 마크다운·HTML 쓰지 마세요.
-직원 키: ${keys}`,
+직원 키: ${keys}
+${NG_RULE}`,
     user: `[오늘 자료 · 코드 계산]\n${JSON.stringify(data)}`,
     schema: { type: 'object', additionalProperties: false, required: ['lines', 'good', 'weak', 'changed', 'alerts', 'proposals'], properties: {
       lines: { type: 'array', items: { type: 'string' } },

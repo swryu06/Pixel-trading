@@ -113,7 +113,7 @@ const spick = (m, name, sf) => ({ market: m, name, ticker: { price: 1000, chg24h
 function fakeLLM(picks) {
   const calls = [];
   const script = {
-    ZEN: [{ verdict: 'BUY', conviction: 75, bull_best: '', bear_best: '', risk_codes: [], risk_evidence: '', thesis: '', key_evidence: [], invalidation: '', summary: '판정' }],
+    ZEN: [{ verdict: 'BUY', conviction: 75, bull_best: '', bear_best: '', risk_codes: [], risk_evidence: '', thesis: '', key_evidence: [], invalidation: '', summary: '판정', ng: 0 }], // 📏 v206 ng: 숫자 근거 판정 끝 (이 시험과 상관없게)
     BLITZ: [{ stop_price: 990, target_price: 1030, size_pct: 50, rationale: '', summary: '' }],
     ACE: [{ decision: 'BUY', confidence: 80, size_multiplier: 1, premortem: '', risk_codes: [], risk_evidence: '', summary: '산다' }],
   };
@@ -121,11 +121,12 @@ function fakeLLM(picks) {
     calls,
     async ask(a) {
       calls.push(a);
-      const items = picks.map(p => ({ market: p.market, score: 2, view: '좋음', evidence: ['근거'] }));
+      const items = picks.map(p => ({ market: p.market, score: 2, view: '좋음', evidence: ['근거 1'] }));
       let j;
       if (a.who === 'VIBE') j = { regime: 'risk_on', summary: '좋음', evidence: [], items };
       else if (['TARO', 'DIANA', 'LEVI', 'NOVA'].includes(a.who)) j = { summary: a.who, mood: '', news: [], items: a.who === 'NOVA' ? [] : items };
       else if (a.who === 'BULL' || a.who === 'BEAR') return { text: `${a.who} 의견`, json: null };
+      // 📏 v206: 숫자 근거 없는 토론이면 도현 확신을 50 쪽으로 → 이 시험은 그와 상관없게 도현 근거에 숫자
       else j = script[a.who].shift();
       return { json: j, text: '```json\n' + JSON.stringify(j) + '\n```' };
     },

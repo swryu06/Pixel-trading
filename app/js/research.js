@@ -18,6 +18,7 @@ import { colsOf, prep, planOf, exitOpt, resistAt, partOf, SU, SU_KO, stopCapOf, 
 import { exitWhy } from './analog.js';
 import { SCALP } from './sim.js';
 import { REVIEW_MODEL } from './review.js';
+import { NG_RULE } from './numground.js'; // 📏 v206 수치 근거만 (고정 지시문 한 줄)
 import { isCreditErr } from './llm.js';
 import { bsKnobs } from './buystr.js';
 import { costByAgent } from './journal.js';
@@ -373,6 +374,7 @@ export function rsReq(facts, active = []) {
 - side: "buy" (놓친 급등·잘된 거래에서 보인 살 자리) | "avoid" (손절된 거래에서 보인 피할 자리)
 - why: 근거 한 줄 (자료의 숫자로 · 40자 안팎)
 - 자료가 적으면 후보를 줄이세요. 이미 쓰는 규칙과 비슷한 것은 내지 마세요. 코드가 90일 차트로 시험해 붙은 것만 씁니다.
+${NG_RULE}
 특징:
 ${featDoc()}`,
     user: `[최근 24시간 · 코드 계산 · 봉 = 진입/급등 직전 닫힌 5분봉]\n${JSON.stringify(facts)}\n[이미 쓰는 규칙]\n${JSON.stringify(active.map(r => r.ko))}`,

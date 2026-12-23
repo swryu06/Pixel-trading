@@ -1,6 +1,7 @@
 // Claude 호출 (공식 SDK를 폰 브라우저에서 직접 사용). 키는 폰에만 있습니다.
 import { Anthropic } from '../vendor/anthropic.mjs';
 import { linkOk, linkSeen } from './links.js'; // 🔌 v170 불빛 기록만 (키는 안 남김)
+import { ngTrack } from './numground.js'; // 📏 v206 직원별 수치 근거 비율 (기록만)
 
 // $/백만 토큰 (입력, 출력). 웹 검색은 1,000회당 약 $10 (추정).
 export const PRICES = {
@@ -169,7 +170,9 @@ export class LLM {
     const paid = e => Object.assign(e, { usd }); // 🔧 v178: 돈은 이미 씀 (부른 쪽 한도 셈용)
     if (res.stop_reason === 'refusal') throw paid(new Error('AI가 이 요청을 거절했습니다'));
     const text = res.content.filter(b => b.type === 'text').map(b => b.text).join('').trim();
-    if (!schema) return { text, usd, sources, searchErrors };
+    if (!schema) { if (!tools && who) ngTrack(who, null, text); return { text, usd, sources, searchErrors }; }
+    let json; try { json = JSON.parse(text); } catch { json = undefined; }
+    if (json !== undefined) { if (who) ngTrack(who, json); return { json, text, usd }; }
     try { return { json: JSON.parse(text), text, usd }; }
     catch { throw paid(new Error('AI 응답을 읽지 못했습니다' + (res.stop_reason === 'max_tokens' ? ' (응답이 잘림)' : ''))); }
   }

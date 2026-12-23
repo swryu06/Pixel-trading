@@ -21,7 +21,7 @@ function fakeLLM(script, picks) {
     calls, reqs,
     async ask(q) {
       const { who } = q; calls.push(who); reqs.push(q);
-      const items = picks.map((p, i) => ({ market: p.market, score: [2, 1.75, 1.5][i] ?? 0, view: '좋음', evidence: ['근거'] }));
+      const items = picks.map((p, i) => ({ market: p.market, score: [2, 1.75, 1.5][i] ?? 0, view: '좋음', evidence: ['근거 1'] }));
       let j;
       if (who === 'VIBE') j = { regime: 'risk_on', summary: '좋음', evidence: [] };
       else if (['TARO', 'DIANA', 'LEVI', 'NOVA'].includes(who)) j = { summary: who, mood: '', news: [], items: who === 'NOVA' ? [] : items };
@@ -53,7 +53,7 @@ test('⚙ 기본 켬 · 엔진만 켬 (ctx.zenOff) · 설정·화면·버전', (
   assert.match(read('app/js/engine.js'), /zenOff: this\.cfg\.zenOff !== false/);
   assert.match(read('app/index.html'), /name="zenOff"/); assert.match(read('app/index.html'), /id="zocard"/);
   assert.match(read('app/js/settingsui.js'), /zenOff: \['crew', '🧑‍⚖️ 도현 빼기 \(다인이 거름\)'/);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v207';$/m); assert.ok(sw.includes("'js/zenoff.js'"));
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v207.1';$/m); assert.ok(sw.includes("'js/zenoff.js'"));
   assert.match(read('app/README.md'), /## 🧑‍⚖️ v191 도현 빼기/);
 });
 

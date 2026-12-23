@@ -353,7 +353,7 @@ function fakeLLM(picks) {
   const calls = [], users = {};
   return { calls, users, async ask({ who, user }) {
     calls.push(who); users[who] = (users[who] || '') + String(user || '');
-    const items = picks.map(p => ({ market: p.market, score: 1, view: '좋음', evidence: ['근거'] }));
+    const items = picks.map(p => ({ market: p.market, score: 1, view: '좋음', evidence: ['근거 1'] }));
     let j;
     if (who === 'VIBE') j = { regime: 'risk_on', summary: '좋음', evidence: [] };
     else if (['TARO', 'DIANA', 'LEVI', 'NOVA'].includes(who)) j = { summary: who, mood: '', news: [], items: who === 'NOVA' ? [] : items };
@@ -508,7 +508,7 @@ test('🧾 카드 · 📸 줄 · 📋 장치 · ⚙ 칸 · 백업(키 없음) ·
   assert.doesNotMatch(JSON.stringify(b), /sk-secret|"sec"/);
   // 서비스 워커
   const sw = read('app/sw.js');
-  assert.match(sw, /const V = 'pt-v207'/);
+  assert.match(sw, /const V = 'pt-v207.1'/);
   for (const f2 of ['proof175', 'kimp', 'macro', 'feelearn', 'combo', 'widescan', 'v175']) assert.ok(sw.includes(`'js/${f2}.js'`), f2);
   // 새 바깥 주소 없음: 바이낸스는 이미 쓰던 api.binance.com 만
   for (const f2 of ['kimp', 'macro', 'feelearn', 'combo', 'widescan', 'v175', 'proof175']) assert.doesNotMatch(read(`app/js/${f2}.js`), /https?:\/\//, f2);

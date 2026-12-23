@@ -105,7 +105,7 @@ function fakeLLM(script, sc = [3, 3, 3]) {
   const calls = [];
   return { calls, async ask({ who }) {
     calls.push(who);
-    const items = PICKS.map((p, i) => ({ market: p.market, score: sc[i] ?? 0, view: '좋음', evidence: ['근거'] }));
+    const items = PICKS.map((p, i) => ({ market: p.market, score: sc[i] ?? 0, view: '좋음', evidence: ['근거 1'] }));
     let j;
     if (who === 'VIBE') j = { regime: 'risk_on', summary: '좋음', evidence: [] };
     else if (['TARO', 'DIANA', 'LEVI', 'NOVA'].includes(who)) j = { summary: who, mood: '', news: [], items: who === 'NOVA' ? [] : items };
@@ -325,7 +325,7 @@ test('⚙ v202 설정 기본값 · 화면 칸 · 서비스 워커 목록 (버전
   const html = read('app/index.html');
   for (const n of ['multiJudge', 'codeLane', 'staleExit', 'staleMin']) assert.match(html, new RegExp(`<select name="${n}">`));
   const sw = read('app/sw.js');
-  assert.match(sw, /^const V = 'pt-v207';$/m);
+  assert.match(sw, /^const V = 'pt-v207.1';$/m);
   for (const f of ['funnel.js', 'codelane.js', 'stale.js', 'multibuy.js']) assert.ok(sw.includes(`'js/${f}'`), f);
   assert.match(read('app/README.md'), /## v202/);
 });

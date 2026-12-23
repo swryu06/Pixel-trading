@@ -229,7 +229,7 @@ function fakeLLM(script, picks) {
   const calls = [];
   return { calls, async ask(q) {
     const { who } = q; calls.push(who);
-    const items = picks.map((p, i) => ({ market: p.market, score: [2, 1][i] ?? 0, view: '좋음', evidence: ['근거'] }));
+    const items = picks.map((p, i) => ({ market: p.market, score: [2, 1][i] ?? 0, view: '좋음', evidence: ['근거 1'] }));
     let j;
     if (who === 'VIBE') j = { regime: 'risk_on', summary: '좋음', evidence: [] };
     else if (['TARO', 'DIANA', 'LEVI', 'NOVA'].includes(who)) j = { summary: who, mood: '', news: [], items: who === 'NOVA' ? [] : items };
@@ -297,6 +297,6 @@ test('🤝 엔진 연결 (소스): ctx.cnBonus · 10분 틱 · 점수판 줄 cbn
   assert.match(eng, /const tt = cfBase\(b\); recTeam\(\{ at, market: b\.market, name: b\.name, price: b\.price, verdict: tt >= need && !b\.ai0 \? 'BUY' : tt <= -needBase \? 'AVOID' : 'HOLD', conf: null, total: tt, need, needBase, \.\.\.\(b\.market === topM \? \{ fb: fbOf\(tt\) \} : \{\}\)/);
   assert.match(eng, /SB\.inGray\(tt, need\) \? \{ gz: 1 \}/);
   assert.match(eng, /Object\.assign\(Engine\.prototype, cnbMethods\)/);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v207';$/m); assert.ok(sw.includes("'js/cnbonus.js'"));
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v207.1';$/m); assert.ok(sw.includes("'js/cnbonus.js'"));
   const md = read('app/README.md'); assert.match(md, /## 🤝 v182 합의 가점/); assert.match(md, /그림자/); assert.match(md, /10일/);
 });

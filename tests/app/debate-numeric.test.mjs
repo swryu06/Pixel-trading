@@ -49,7 +49,12 @@ const octx = o => ({
 });
 const oio = () => ({ say() {}, busy() {}, note() {}, recall: () => [{ date: '2026-12-02', market: 'KRW-AAA', outcome: '이익', text: '지난 교훈' }] });
 const H = s => createHash('sha256').update(String(s ?? '')).digest('hex').slice(0, 16);
-const promptHashes = calls => calls.filter(c => ['BULL', 'BEAR', 'ZEN', 'ACE'].includes(c.who)).map(c => [c.who, H(c.system), H(c.shared), H(c.user)].join(':'));
+// 📏 v206: 모든 직원 고정 지시문의 숫자 줄이 수치 근거 줄(NG_PRE)로 바뀜 → 그 줄만 빼고 예전과 글자 하나까지 같은지
+//  🔧 v206 검토: 예전 '숫자 지어내지 마세요' 줄과 합침 → 합친 줄을 예전 줄로 되돌려 비교
+const { NG_PRE } = await import('../../app/js/numground.js');
+const OLD_NG = '주어진 데이터에 없는 숫자는 지어내지 마세요. 근거를 말할 때는 [T1], [N2] 같은 근거 ID를 붙이세요. 데이터가 부족하면 부족하다고 말하세요.';
+const noNg = s => String(s ?? '').split(NG_PRE).join(OLD_NG);
+const promptHashes = calls => calls.filter(c => ['BULL', 'BEAR', 'ZEN', 'ACE'].includes(c.who)).map(c => [c.who, H(noNg(c.system)), H(c.shared), H(c.user)].join(':'));
 
 test('⚙ 숫자 토론 끔 = 예전 토론: 강혁·동헌·도현·승우 지시문이 글자 하나까지 그대로 (라운드 2번 · 교훈 · 상대 발언 · dc 없음)', async () => {
   mem.clear();
@@ -74,7 +79,7 @@ function numLLM({ bull, bear, zen } = {}) {
   const none = { metric: 'none', op: '>=', thr: 0 };
   return { calls, async ask(a) {
     calls.push(a);
-    const it = (view, ev) => [{ market: 'KRW-AAA', score: 1.5, view, evidence: [ev] }];
+    const it = (view, ev) => [{ market: 'KRW-AAA', score: 1.5, view, evidence: [`${ev} 1`] }];
     let j;
     if (a.who === 'VIBE') j = { regime: 'risk_on', summary: 'VIBE-SUM', evidence: ['VIBE-MKT-EV'], items: it('VIBE-VIEW', 'VIBE-EV') };
     else if (a.who === 'TARO') j = { summary: 'TARO', items: it('TARO-VIEW', 'TARO-EV') };
@@ -358,7 +363,7 @@ test('🗣 저장 · 카드 · 📸 한 장 요약 · 📋 직무표 · ⚙ · �
   assert.match(main, /f\.elements\.debateNumeric\.value = String\(c\.debateNumeric !== false\)/);
   assert.match(main, /c\.debateNumeric = f\.elements\.debateNumeric\.value !== 'false'/);
   assert.match(main, /renderDebate\(\); \/\/ 🗣/);
-  assert.match(sw, /'js\/debatestats\.js'/); assert.match(sw, /const V = 'pt-v207'/);
+  assert.match(sw, /'js\/debatestats\.js'/); assert.match(sw, /const V = 'pt-v207.1'/);
 });
 
 test('🗣 숫자 토론 도우미: 직원 결과 줄 · 검산 표시 · dc 크기 제한', () => {

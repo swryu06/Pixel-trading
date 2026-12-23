@@ -26,7 +26,7 @@ function fakeLLM(script, picks) {
     async ask(q) {
       const { who } = q;
       calls.push(who); reqs.push(q);
-      const items = picks.map((p, i) => ({ market: p.market, score: [2, 1.75, 1.5][i] ?? 0, view: '좋음', evidence: ['근거'] }));
+      const items = picks.map((p, i) => ({ market: p.market, score: [2, 1.75, 1.5][i] ?? 0, view: '좋음', evidence: ['근거 1'] }));
       let j;
       if (who === 'VIBE') j = { regime: 'risk_on', summary: '좋음', evidence: [] };
       else if (['TARO', 'DIANA', 'LEVI', 'NOVA'].includes(who)) j = { summary: who, mood: '', news: [], items: who === 'NOVA' ? [] : items };
@@ -38,7 +38,7 @@ function fakeLLM(script, picks) {
 }
 const ZEN = v => ({ verdict: v, conviction: 60, thesis: '논리', key_evidence: [], invalidation: '무효', summary: '판정', risk_codes: v === 'BUY' ? [] : ['sell_pressure'] });
 const PLAN = { stop_price: 980, target_price: 1030, size_pct: 50, rationale: '', summary: '계획' };
-const BUY = { decision: 'BUY', confidence: 80, summary: '산다' }, HOLD = { decision: 'HOLD', confidence: 40, summary: '관망', risk_codes: ['sell_pressure'] };
+const BUY = { decision: 'BUY', confidence: 80, summary: '산다', premortem: '5분 거래대금 1배 아래면 실패' } /* 📏 v206 승우 이유에 숫자 */, HOLD = { decision: 'HOLD', confidence: 40, summary: '관망', risk_codes: ['sell_pressure'] };
 // 다인 흉내: 코인마다 { live, act, audit } · ip 는 코인마다 하나 (같은 객체인지 봄)
 function inspFake(spec) {
   const ips = {}, seen = [];
@@ -278,7 +278,7 @@ test('🧾 다인은 AI 직원이 아님: 동료 명단·AI 호출·성적표·�
   assert.match(main, /k === 'INSP' \? '코드 · AI 0원'/);
   assert.match(office, /INSP: \{ kind: 'visor'/); assert.match(office, /INSP: \[214, 74\]/, '회의 자리');
   assert.match(idx, /<h2>🔍 감사관 다인 \(코드 · 0원\)<\/h2>/);
-  assert.match(read('sw.js'), /^const V = 'pt-v207';$/m);
+  assert.match(read('sw.js'), /^const V = 'pt-v207.1';$/m);
   // 점수판·직원 성적표 기록에 다인(INSP) 줄이 생기지 않음 (엔진 기록 단계는 TEAM 줄의 ip 로만)
   mem.clear(); S.save(N.CAL_KEY, CAL); liveState();
   const { e } = await engine();

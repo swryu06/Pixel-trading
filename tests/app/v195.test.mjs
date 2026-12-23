@@ -213,12 +213,12 @@ function fakeLLM(sc, picks, news = [], zv = 'HOLD') {
   const calls = [], reqs = [];
   return { calls, reqs, async ask(q) {
     const { who } = q; calls.push(who); reqs.push(q);
-    const items = picks.map((p, i) => ({ market: p.market, score: (sc[who] || [])[i] ?? 0, view: '보통', evidence: ['근거'] }));
+    const items = picks.map((p, i) => ({ market: p.market, score: (sc[who] || [])[i] ?? 0, view: '보통', evidence: ['근거 1'] }));
     let j;
     if (who === 'VIBE') j = { regime: 'risk_on', summary: '좋음', evidence: [], items };
     else if (['TARO', 'DIANA', 'LEVI', 'NOVA'].includes(who)) j = { summary: who, mood: '', news: who === 'NOVA' ? news : [], items };
     else if (who === 'BULL' || who === 'BEAR') return { text: `${who} 의견`, json: null };
-    else j = who === 'ZEN' ? (zv === 'BUY' ? { verdict: 'BUY', conviction: 80, thesis: '논리', key_evidence: ['근거'], invalidation: '무효', summary: '판정', risk_codes: [], risk_evidence: '' } : { verdict: 'HOLD', conviction: 60, thesis: '논리', key_evidence: [], invalidation: '무효', summary: '판정', risk_codes: ['downtrend'], risk_evidence: 'x' }) : who === 'ACE' ? { decision: 'HOLD', confidence: 40, summary: '관망' } : { stop_price: 980, target_price: 1030, size_pct: 50, rationale: '', summary: '계획' };
+    else j = who === 'ZEN' ? (zv === 'BUY' ? { verdict: 'BUY', conviction: 80, thesis: '논리', key_evidence: ['근거 1'], invalidation: '무효', summary: '판정', risk_codes: [], risk_evidence: '' } : { verdict: 'HOLD', conviction: 60, thesis: '논리', key_evidence: [], invalidation: '무효', summary: '판정', risk_codes: ['downtrend'], risk_evidence: 'x' }) : who === 'ACE' ? { decision: 'HOLD', confidence: 40, summary: '관망' } : { stop_price: 980, target_price: 1030, size_pct: 50, rationale: '', summary: '계획' };
     return { json: j, text: '```json\n' + JSON.stringify(j) + '\n```' };
   } };
 }
@@ -398,7 +398,7 @@ test('📐 학습·기록·엔진: parts.SETUP 를 학습이 봄 (쌓이기 전�
 
 test('📦 v195: SW pt-v198 + setups.js · ⚙ chartScalp (켬 기본 · 👥 묶음 · 화면 칸) · 기록 카드 · 스캔 연결 · README', () => {
   const sw = read('app/sw.js');
-  assert.match(sw, /^const V = 'pt-v207';$/m); assert.match(sw, /'js\/setups\.js'/);
+  assert.match(sw, /^const V = 'pt-v207.1';$/m); assert.match(sw, /'js\/setups\.js'/);
   for (const f of fs.readdirSync(new URL('../../app/js/', import.meta.url))) if (f.endsWith('.js')) assert.ok(sw.includes(`'js/${f}'`), f);
   assert.equal(S.DEFAULT_SETTINGS.chartScalp, 'on'); assert.deepEqual(U.SU_MODES, ['on', 'off']);
   assert.equal(U.suOn({ style: 'scalp' }), true); assert.equal(U.suOn({ style: 'scalp', chartScalp: 'off' }), false); assert.equal(U.suOn({ style: 'swing' }), false);

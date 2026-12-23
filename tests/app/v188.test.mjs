@@ -18,7 +18,7 @@ function fakeLLM(script = {}, picks = PICKS, sc = [2, 1.5, 1, 0.5, 0.2]) {
   const calls = [], reqs = [];
   return { calls, reqs, async ask(q) {
     const { who } = q; calls.push(who); reqs.push(q);
-    const items = picks.map((p, i) => ({ market: p.market, score: sc[i] ?? 0, view: '좋음', evidence: ['근거'] }));
+    const items = picks.map((p, i) => ({ market: p.market, score: sc[i] ?? 0, view: '좋음', evidence: ['근거 1'] }));
     let j;
     if (who === 'VIBE') j = { regime: 'risk_on', summary: '좋음', evidence: [] };
     else if (['TARO', 'DIANA', 'LEVI', 'NOVA'].includes(who)) j = { summary: who, mood: '', news: [], items: who === 'NOVA' ? [] : items };
@@ -288,7 +288,7 @@ test('🧩 화면·설정·버전: ⚙ openDebate (👥 묶음) · 🚪 카드 �
   const main = read('app/js/main.js');
   assert.match(main, /c\.openDebate = f\.elements\.openDebate\.value !== 'false'/);
   assert.match(main, /ogCard\(J\.preds\(\), J\.trades\(\), engine\.cfg\)/);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v207';$/m); assert.ok(sw.includes("'js/opendebate.js'"));
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v207.1';$/m); assert.ok(sw.includes("'js/opendebate.js'"));
   const md = read('app/README.md'); assert.match(md, /## 🗣 v188 토론 항상 열기/); assert.match(md, /서비스 워커 `pt-v198`/);
 });
 

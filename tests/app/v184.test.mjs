@@ -14,7 +14,7 @@ function fakeLLM(script, picks) {
   const calls = [], reqs = [];
   return { calls, reqs, async ask(q) {
     const { who } = q; calls.push(who); reqs.push(q);
-    const items = picks.map((p, i) => ({ market: p.market, score: [2, 1][i] ?? 0, view: '좋음', evidence: ['근거'] }));
+    const items = picks.map((p, i) => ({ market: p.market, score: [2, 1][i] ?? 0, view: '좋음', evidence: ['근거 1'] }));
     let j;
     if (who === 'VIBE') j = { regime: 'risk_on', summary: '좋음', evidence: [] };
     else if (['TARO', 'DIANA', 'LEVI', 'NOVA'].includes(who)) j = { summary: who, mood: '', news: [], items: who === 'NOVA' ? [] : items };
@@ -100,6 +100,6 @@ test('🤝 사무실 한 줄 끝에 "· 관망" · 태그 없으면 안 붙음 (
   assert.match(of, /if \(this\.cn\) this\.cn\.until = Math\.min\(this\.cn\.until, this\.t \+ 8000\)/, '회의 끝 → 8초 뒤 내림 그대로');
 });
 test('📦 서비스 워커 pt-v198 · README v184', () => {
-  assert.match(read('app/sw.js'), /^const V = 'pt-v207';$/m);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v207.1';$/m);
   const md = read('app/README.md'); assert.match(md, /## 🤝 v184 합의 장면 매 회의/); assert.ok(md.indexOf('## 🤝 v184') < md.indexOf('## 🔧 v183'));
 });
