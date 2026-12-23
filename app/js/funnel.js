@@ -74,7 +74,7 @@ export function fnRows(sum) {
 // ── 회의 결과 → 후보마다 빠진 곳 ────────────────────────────────────────
 //  notes: 회의가 후보마다 남긴 '왜 심사 안 했나' · results: 심사한 후보 · props: 매수 시도 결과 { market: 'buy'|'lowconf'|... } · held: 지금 보유 코인
 const CONF_OUT = new Set(['conf', 'lowconf', 'rdrop', 'sufar']);
-const OUT_KO = { conf: '승우 확신 < 기준', lowconf: '🎚 확신도 < 문턱', rdrop: '🧨 진짜 하락', sufar: '🛑 손절이 너무 멂', size: '💰 크기·현금 모자람', fee: '💸 목표가 비용 못 넘음', spr: '📏 호가÷손절', autopsy: '🔬 손실 부검 규칙', block: '🛡 매수 막힘', late: '⏱ 늦은 신호', latewait: '⏱ 회의 가격 대기', entryoff: '🧭 매수 유형 쉼', busy: '다른 주문 대기 중', insp: '🔍 다인 직전 거부', inspno: '🔍 다인 직전 거부', timing: '⏱ 타이밍 맛보기' };
+const OUT_KO = { conf: '승우 확신 < 기준', lowconf: '🎚 확신도 < 문턱', rdrop: '🧨 진짜 하락', sufar: '🛑 손절이 너무 멂', size: '💰 크기·현금 모자람', fee: '💸 목표가 비용 못 넘음', spr: '📏 호가÷손절', autopsy: '🔬 손실 부검 규칙', block: '🛡 매수 막힘', late: '⏱ 늦은 신호', latewait: '⏱ 회의 가격 대기', entryoff: '🧭 매수 유형 쉼', s2rest: '😴 새 매매법 쉼', busy: '다른 주문 대기 중', insp: '🔍 다인 직전 거부', inspno: '🔍 다인 직전 거부', timing: '⏱ 타이밍 맛보기' };
 export function noteWhy(t = '') {
   t = String(t || '');
   if (/큰 악재|🚫/.test(t)) return ['setup', '🚫 큰 악재'];

@@ -11,6 +11,7 @@ import { liveSetup, suOn, suState, suReady, SU_KO, capOf, stopCapOf, suCapOf, rd
 import { confOf, cgReady } from './confgate.js';
 import { bsKnobs } from './buystr.js';
 import { sizePlan, roundTripPct } from './risk.js';
+import { s2Gate, isS2 } from './s2live.js'; // 🟢 v208 새 매매법: 자리별 3일 쉼 · 첫 20번 ×0.5
 import { noteFill, costOf } from './slippage.js'; // 🔬 v200 체결 기록 · 비용 한 곳
 import { bookImbalance, normCandles } from './ta.js';
 import { spreadMaxOf } from './upgate.js';
@@ -203,6 +204,7 @@ export const methods = {
     if (g.on && rr > SPR.min && rr > g.cut) return note('📏 호가÷손절');
     const off = J.entryOff(this.cfg, 'codeLane', now, () => ({ market: m, price: ask, stopPct: s.stopPct, targetPct: s.targetPct, mode: this.cfg.mode }));
     if (off) { if (now - (this.clOffSaid || 0) > 3600e3) { this.clOffSaid = now; this.ui.say('SIM', `📐 코드 매수: ${name} 조건은 맞지만 이 매수 유형이 ${off.why}라 쉬는 중이에요.`); } return note('🧭 유형 쉼'); }
+    { let g = null; try { g = isS2(s.id) ? s2Gate(s.id, J.trades(), this.cfg.mode, now) : null; } catch { g = null; } if (g?.rest) return note('😴 새 매매법 쉼'); } // 🟢 v208
     try { this.fnLaneHit?.('code', 'pass'); } catch { /* 기록만 */ }
     return this.clBuy({ m, s, name, px: ask, sp, cf: chk.cf, k }, now);
   },
@@ -222,7 +224,8 @@ export const methods = {
       const sz0 = sizePlan({ price: px, plan: { stop_price: px * (1 - s.stopPct / 100), target_price: px * (1 + s.targetPct / 100), size_pct: 100 }, atrPct: 0.4, cfg: this.cfg, equity: Math.min(this.equity(), this.cfg.capitalKRW * 2), cash, guardMult: 1, dayLossLeftKRW: lossLeft, scalp: true });
       const miss = why => { this.clNote({ at: now, m, id: s.id, ev: s.ev, why }); try { this.fnLaneHit?.('code', null, why); } catch { /* 기록만 */ } return null; }; // 📉 깔때기에도
       if (sz0.reject) return miss('💰 크기·현금');
-      const sk = clSizeK(J.trades(), this.cfg.mode), krw = Math.floor(sz0.krw * sk);
+      let s2h = 1; try { const g = isS2(s.id) ? s2Gate(s.id, J.trades(), this.cfg.mode, now) : null; if (g?.half) s2h = g.m; } catch { s2h = 0.5; } // 🟢 v208 새 매매법 첫 20번 ×0.5
+      const sk = clSizeK(J.trades(), this.cfg.mode) * s2h, krw = Math.floor(sz0.krw * sk);
       if (krw < 5000) return miss('💰 최소 주문 미만');
       if (sz0.stopPct > capOf(this.cfg) + 1e-9 || sz0.stopPct > suCapOf(this.cfg) + 1e-9) return miss('🛑 손절 한도'); // 🔧 v199 손절 폭 상한 1.2%도
       if (this.st.positions.some(p => p.market === m) || this.st.pending || this.buyN > 1 || this.fastIn || this.busy || (this.codeIn && this.codeIn !== m)) return null;

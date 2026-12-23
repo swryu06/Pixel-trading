@@ -12,7 +12,7 @@
 import { isScalp, simScalpRef } from './sim.js';
 import { normCandles } from './ta.js';
 import { roundTripPct } from './risk.js';
-import { liveSetup, suOn, suState, suReady, suWorth, SU, SU_KO, capOf, stopCapOf } from './setups.js';
+import { liveSetup, suOn, suState, suReady, suWorth, suLive, SU, SU_KO, capOf, stopCapOf } from './setups.js';
 import { bsKnobs } from './buystr.js';
 import { buildScenes, analogOf } from './analog.js';
 import * as J from './journal.js';
@@ -175,7 +175,7 @@ export function scanRows(series, { minN = IM.sceneMinN, rt = 0.18, floor = SU.ma
       if (!(px > 0)) continue;
       if (su) {
         const s = setupOf(bars, { rt, st, market: m, cap, buyCap });
-        if (suWorth(s, floor)) { out.push({ src: 'setup', kind: 'su', m, px, ev: s.ev, id: s.id, score: s.ev }); continue; }
+        if (suLive(s, floor)) { out.push({ src: 'setup', kind: 'su', m, px, ev: s.ev, id: s.id, score: Number.isFinite(s.ev) ? s.ev : 0 }); continue; } // 🟢 v208 실전 공부 자리도 즉시 회의 (회의·관문은 그대로)
       }
       if (scenes) {
         const k = cal(sceneOf(scenes, m, bars, px));
@@ -199,7 +199,7 @@ export function imText(sig, name, floor = null) {
   if (sig.src === 'flow') return flowText(sig, nm);
   if (sig.src === 'chart') return sig.text || `⚡ 차트 신호: ${nm} → 즉시 회의`; // ⚡ v205
   if (sig.src === 'rt') return `🎯 실시간 급변: ${nm} 1분 저점 대비 ${pc(sig.p1)} (${sig.held ? '보유' : '후보'}) → 즉시 회의`;
-  if (sig.kind === 'su') return `🎯 시완 자리: ${nm} 📐 ${SU_KO[sig.id] || sig.id} 기대 ${pc(sig.ev)}${fin(floor) ? ` (문턱 +${floor}%)` : ''} → 즉시 회의`;
+  if (sig.kind === 'su') return `🎯 시완 자리: ${nm} 📐 ${SU_KO[sig.id] || sig.id} ${fin(sig.ev) ? `기대 ${pc(sig.ev)}` : '🟢 새 매매법 실전 (성적 쌓는 중)'}${fin(floor) ? ` (문턱 +${floor}%)` : ''} → 즉시 회의`;
   return `🎯 시완 장면: ${nm} 비슷한 장면 ${sig.n}번 기대 ${pc(sig.ev)}${fin(floor) ? ` (문턱 +${floor}%)` : ''} → 즉시 회의`;
 }
 // 📋 현황판 한 줄

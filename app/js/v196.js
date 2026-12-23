@@ -11,6 +11,7 @@ import { bsKnobs, bsLevel, confNb, BS } from './buystr.js'; // 💪 v196 매수 
 import { calOf, calMaybe } from './confcal.js'; // 🎯 v206 확신도 눈금 (그림자 → 증명되면 관문 값)
 import { whyLine, whyNote } from './confwhy.js'; // 🔍 v206 깎인 이유 (보여 주기만)
 import { nmMaybe, NM } from './nearmiss.js'; // ⏳ v206 아깝게 떨어진 코인
+import { s2Gate, isS2 } from './s2live.js'; // 🟢 v208 매매법 17개 바로 실전 (자리별 3일 쉼 · 첫 20번 ×0.5)
 
 const fin = Number.isFinite;
 export { confInput };
@@ -25,6 +26,7 @@ export const methods = {
         if (u > now) { this.ui.say('GUARD', `🧨 ${res.name}: 지지 아래로 진짜 무너진 봉(거래대금 1.5배↑ · 아래쪽 마감)이 나와 ${Math.ceil((u - now) / 60e3)}분 동안 안 삽니다.`); return 'rdrop'; }
         const cap = suCapOf(this.cfg), raw = res.plan?.su ? res.plan.suRaw : null; // 🔧 v199 손절 폭 상한(1.2%)도 (잘라서 지지 위에 걸지 않음)
         if (fin(raw) && raw > cap + 1e-9) { this.ui.say('GUARD', `🛑 ${res.name}: 손절이 너무 멀어 안 삼 (📐 ${SU_KO[res.plan.su] || res.plan.su} 무효선까지 −${raw.toFixed(2)}% > ${cap < capOf(this.cfg) ? '손절 폭 상한' : '손실 한도'} ${cap}%).`); return 'sufar'; }
+        if (isS2(res.plan?.su)) { const g = s2Gate(res.plan.su, J.trades(), this.cfg.mode, now); if (g?.rest) { this.ui.say('GUARD', `😴 ${res.name}: 📐 ${SU_KO[res.plan.su] || res.plan.su} 은 성적이 나빠 쉬는 중 (${g.rest.why} · ${new Date(g.rest.until).toLocaleDateString('ko-KR')}까지) → 안 삽니다.`); return 's2rest'; } } // 🟢 v208 자리별 쉼 (최근 15번 합계 − → 3일)
       }
       // ⏳ 대기 작전: 지금 칸이 모자라면(작전 도착 때는 점수판·다인·📐 가 없음) 작전을 세운 회의의 칸(cf0)에 새 칸(승우 재확인)을 바꿔 끼움
       const inp = confInput(res);
@@ -53,6 +55,10 @@ export const methods = {
       try { this.ui.say('GUARD', `🛡 ${res?.name || ''}: 매수 직전 점검(v196)에 문제가 생겨 이번엔 안 삽니다 (${String(e?.message || e).slice(0, 60)}).`); } catch { /* 말만 */ }
       return 'block';
     }
+  },
+  // 🟢 v208 새 매매법(공부 자리 17개) 첫 20번 실제 거래 ×0.5 → { m, why } | null (덜 사게만)
+  s2SizeX(res) {
+    try { const id = res?.plan?.su; if (!isS2(id)) return null; const g = s2Gate(id, J.trades(), this.cfg.mode); return g?.half ? { m: g.m, why: g.why } : null; } catch { return { m: 0.5, why: '🟢 새 매매법 (기록을 못 읽어 ×0.5)' }; }
   },
   // 🎚 문턱 학습 (10분마다 · 채점된 줄 40개↑ · 20개 늘 때마다 · 지금 모드 줄만)
   cgTick(now = Date.now()) {

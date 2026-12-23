@@ -757,7 +757,7 @@ export async function runResearch(llm, ctx, io) {
   const board = ctx.snap.picks.map(p => { const ca = cfA(p), o = ov(p), q0 = fin(p.q ?? 0, 0, '후보 품질 점수');
     const tB = +(score(p.market) + q0 * QW + knT(knnEdge(p), p) + sqB(p) + chB(p) + ca).toFixed(2), t0 = fin(o ? +(score(p.market, true) + q0 * QW * SU.simX + knT(knnEdge(p), p) + sqB(p) * SU.simX + chB(p) + ca + SUW * fin(suPart(p), 0, '📐 차트 자리')).toFixed(2) : tB, 0, '합계'), bc = burstOf(p), suD = o ? +(t0 - tB).toFixed(2) : 0;
     return { market: p.market, name: p.name, total: bc ? +(t0 - bc.dup).toFixed(2) : t0, ...(bc ? { t0, bc } : {}), ...(suD ? { suD } : {}), ...(suO && (p.focus || p.fav || suMust(p)) ? { suK: 1 } : {}), ...(cfo && p.cf ? cfRec(p.cf) : {}), ...(ca ? { cfA: ca } : {}), ...(burstOn ? { sv: 171 } : {}), price: p.ticker.price,
-    ...(suO && p.su ? { su: { id: p.su.id ?? null, ev: p.su.ev ?? null, part: suPart(p), ...(p.su.st ? { st: p.su.st } : {}), ...(p.su.anti?.length ? { anti: p.su.anti } : {}) } } : {}),
+    ...(suO && p.su ? { su: { id: p.su.id ?? null, ev: p.su.ev ?? null, part: suPart(p), ...(p.su.s2 === 1 ? { s2: 1 } : {}), ...(p.su.st ? { st: p.su.st } : {}), ...(p.su.anti?.length ? { anti: p.su.anti } : {}) } } : {}),
     parts: { ...parts(p.market), Q: p.q, ...(sqB(p) ? { SQ: sqB(p) } : {}), ...(chB(p) ? { CH: chB(p) } : {}), ...(o ? { SETUP: suPart(p) } : {}) }, knn: knnEdge(p), ...(sc ? { rk: rkOf(p) } : {}), plan: p.sim?.scalp && p.sim.stopPct ? planRow(p) : null }; });
   board.sort((a, b) => b.total - a.total);
   const sT = b => (Number.isFinite(b?.suD) ? +(b.total - b.suD).toFixed(2) : b?.total); // 🔧 v195 검사: ⭐ 점수대·관문은 📐 몫(suD) 뺀 예전 합계로

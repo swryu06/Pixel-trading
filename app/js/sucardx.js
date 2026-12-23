@@ -4,6 +4,7 @@
 import { SETUPS, SU, suState, statOf, allArr, coinArr, backtest, capOf, stopCapOf, suExitOk, evFloor } from './setups.js';
 import { SX_RULES } from './setupsx.js';
 import { S2_IDS, S2_RULES, S2_STOPS, S2_SHORT } from './setups2.js'; // 📚 v208 매매법 공부
+import { s2Badge, s2Bad } from './s2live.js'; // 🟢 v208 바로 실전 표시
 
 const fin = Number.isFinite;
 const SELL = '목표: 다음 저항 (손절 폭 × 1.5↑) · 20분 점검 · 60분이면 정리 · +min(기록으로 정한 R, max(0.6R, 비용 × 2.5)) 가면 손절선을 산 값 + 비용으로';
@@ -33,16 +34,16 @@ export function subStat(id, st = suState(), m = evFloor()) {
 export const studyTag = x => `📚 공부 중 ${x?.n || 0}번${fin(x?.avg) && x?.n ? ` · 평균 ${x.avg > 0 ? '+' : ''}${x.avg}%` : ''}`;
 // 📚 매매법 수: 🔧 v208 검사: n = 📚 공부 자리(S2) 중 아직 증명 전 · m = 전체 자리 중 증명(합격)
 export function studyCount(st = suState(), m = evFloor()) {
-  let ok = 0, sn = 0; const s2 = new Set(S2_IDS);
-  for (const { id } of SETUPS) { const p = subStat(id, st, m).pass; if (p) ok++; else if (s2.has(id)) sn++; }
-  return { n: sn, m: ok, all: SETUPS.length };
+  let ok = 0, sn = 0, bad = 0; const s2 = new Set(S2_IDS);
+  for (const { id } of SETUPS) { const p = subStat(id, st, m).pass; if (p) ok++; else if (s2.has(id)) sn++; if (s2.has(id) && s2Bad(st, id).bad) bad++; }
+  return { n: sn, m: ok, all: SETUPS.length, live: S2_IDS.length - bad, bad }; // 🟢 v208 live: 실전 중인 새 매매법 · bad: 1년 시험 손해라 뺀 것
 }
 // 직무표는 자주 그려짐 → 1분 메모 (큰 성적 JSON 을 매번 다시 읽지 않게) · st 를 주면 메모 안 씀
 let SL_MEMO = { at: -Infinity, txt: '' };
 export const _slReset = () => { SL_MEMO = { at: -Infinity, txt: '' }; };
 export function studyLine(st = null, now = Date.now()) {
   if (!st && now - SL_MEMO.at < 60e3) return SL_MEMO.txt;
-  const k = studyCount(st || suState()), txt = `📚 매매법 ${k.n}개 공부 중 · ${k.m}개 증명`;
+  const k = studyCount(st || suState()), txt = `🟢 새 매매법 ${k.live}개 실전${k.bad ? ` · ${k.bad}개 뺌` : ''} · ${k.m}개 증명`;
   if (!st) SL_MEMO = { at: now, txt };
   return txt;
 }
@@ -74,8 +75,9 @@ export function suPlaybook(now = Date.now(), st = null) {
   } catch { return ''; }
 }
 // 펼친 카드 아래 비어 있는 몸통 (펼칠 때 채움)
-export function suSubs(st = suState(), esc = s => String(s ?? '')) {
-  return `<div class="su-subs">${SETUPS.map(({ id, ko }) => { const x = subStat(id, st); return `<details class="su-sub" data-su="${id}"><summary>${esc(ko)} <span class="su-badge ${x.pass ? 'ok' : 'no'}">${x.pass ? '합격' : S2_IDS.includes(id) ? esc(studyTag(x)) : '아직 합격선 아래'}</span></summary><div class="su-body"></div></details>`; }).join('')}</div>`;
+// 🟢 v208 공부 자리 17개: '🟢 실전 (첫 20번 절반 · n/20)' · '⛔ 1년 시험 손해라 뺌' (+ 공부 성적 n번·평균)
+export function suSubs(st = suState(), esc = s => String(s ?? ''), trades = [], mode = '') {
+  return `<div class="su-subs">${SETUPS.map(({ id, ko }) => { const x = subStat(id, st), s2 = S2_IDS.includes(id) ? s2Badge(id, st, trades, mode) : ''; return `<details class="su-sub" data-su="${id}"><summary>${esc(ko)} <span class="su-badge ${s2 ? (s2.startsWith('🟢') ? 'ok' : 'no') : x.pass ? 'ok' : 'no'}">${s2 ? esc(s2) : x.pass ? '합격' : '아직 합격선 아래'}</span>${s2 ? ` <small class="su-s2">${esc(studyTag(x).replace('📚 공부 중', '시험'))}</small>` : ''}</summary><div class="su-body"></div></details>`; }).join('')}</div>`;
 }
 // 🪤 종가 확인 손절이 한 일 (실제 매매 기록 · 어느 길로 팔았는지 · 꼬리 무시 횟수)
 export function fdSummary(trades = []) {

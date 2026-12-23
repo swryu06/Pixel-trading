@@ -18,7 +18,8 @@ import { S2_SETUPS, S2_IDS, S2_DOWN_FREE, prepY, detectY } from './setups2.js'; 
 import { patternsAt, patWeights, qAdd, qSum, CP, CP_KO } from './candlepat.js'; // 🕯 v196 캔들 패턴 (technicalindicators · MIT)
 import { cg2Line } from './confgate.js'; import { calLine } from './confcal.js'; // 🎯 v206 확신도 눈금 // 🔧 v199 확신도 새 식 그림자 상태
 import { bsKnobs, bsNow, bsLine, tuneLine, lossOwn } from './buystr.js'; // 💪 v196 매수 강도 (기대 문턱 · 손실 한도 · 합의)
-import { RB, binAdd, rbBlocked, rbChip } from './robust.js'; // 🧪 v207 운 거르기
+import { RB, binAdd, rbBlocked, rbChip, rbStatus } from './robust.js'; // 🧪 v207 운 거르기
+import { s2Bad, isS2 } from './s2live.js'; // 🟢 v208 매매법 17개 바로 실전 (1년 시험 확실히 손해면 뺌)
 
 const fin = Number.isFinite;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -50,7 +51,7 @@ export const SETUPS = Object.freeze([
   { id: 'vs', ko: '⚡ 거래량 급증 초기' }, ...SX_SETUPS, ...S2_SETUPS,
 ]);
 export const NEW_IDS = Object.freeze([...SX_IDS, ...S2_IDS]); // 📐 v196 새 자리 (성적 믿기 전엔 가점 0) · 📚 v208 공부 자리도
-export const STUDY_IDS = S2_IDS; const STUDY_SET = new Set(S2_IDS); // 📚 v208 공부 자리: 성적을 믿기 전(기대 수익 없음)엔 살 자리로 안 고름 (보이기·시험만)
+export const STUDY_IDS = S2_IDS; const STUDY_SET = new Set(S2_IDS); // 📚 v208 공부 자리 · 🟢 v208 바로 실전: 1년 시험이 확실히 손해(s2Bad)일 때만 살 자리로 안 고름
 export const SU_IDS = SETUPS.map(s => s.id);
 export const SU_KO = Object.fromEntries([...SETUPS.map(s => [s.id, s.ko]), ['cd', '🕯 캔들 패턴'], ...SETUPS.flatMap(s => [[`${s.id}@1m`, `${s.ko} (1분봉)`], [`${s.id}@15m`, `${s.ko} (15분봉)`]])]); // 🔬 v201 얼리지 않음: 수빈 연구 자리 'rs:<n>' 이름을 더함 · 📐 v203 1분봉·15분봉 자리 (setupstf.js)
 // 🔧 v199 반등형 자리(과매도·볼린저 하단·스토캐스틱·스프링)는 하락 추세 역행이 자리 모양 그 자체 → 잰 값이 없을 때 손으로 정한 하락 감점 안 씀
@@ -379,7 +380,7 @@ export function evStat(st, m, id) {
   const mm = r3(raw > base ? raw - Math.max(0, base - SU.baseFree) / 2 : Math.min(raw, raw - base));
   // 🧪 v207 운 거르기: + 기대를 믿는 것만 앞학습·뒤시험·이웃값에 걸면 그림자로 (− 기대 '안 삼'은 그대로)
   //  🔧 v207 검토: 그림자로 간 자리는 rb:1 → liveSetup 이 '성적 없는 예전 자리'(가점·후보 채움)로 보지 않게 새 자리처럼 다룸
-  const t0 = !st?.leak && ga.coins + (ca[0] ? 1 : 0) >= SU.minCoins && ga[0] + ca[0] >= SU.minAll, rb = t0 && mm > 0 && rbBlocked(`su:${id}`), trusted = t0 && !rb;
+  const t0 = !st?.leak && ga.coins + (ca[0] ? 1 : 0) >= SU.minCoins && ga[0] + ca[0] >= SU.minAll, rb = t0 && mm > 0 && (isS2(id) ? rbStatus(`su:${id}`) === 'fail' : rbBlocked(`su:${id}`)), trusted = t0 && !rb; // 🟢 v208 공부 자리: 표본 부족·처음 본 뒤 기다림으로는 안 내림 (앞학습·뒤시험이 확실히 실패일 때만)
   return { coin: statOf(ca), all: statOf(ga), y: statOf(coinArr(st, m, id, ['u15'])), raw: r3(raw), base: r3(base), m: mm, trusted, coinOk: trusted && ca[0] >= SU.minN, ...(rb ? { rb: 1 } : {}) };
 }
 
@@ -438,7 +439,7 @@ export function liveSetup(bars5, { at = Date.now(), cf = null, rt = 0.18, st = s
   // 🔧 v195 검사: 1년 시험은 기본 비용(rt0)으로 셈 → 이 코인 실제 비용(호가 차이·배운 미끄러짐 · rt)이 더 크면 그만큼 더 뺌
   const rtB = fin(st?.coins?.[market]?.rt) ? st.coins[market].rt : SU.rt0, extra = Math.max(0, (fin(rt) ? rt : SU.rt0) - rtB);
   //  🔧 v199: 기대 수익 = 줄인 평균 − 이 자리 감점(잰 값) − 비용 차이 (세기는 순서만 · 좋은 쪽만 깎던 '× 세기' 뺌)
-  const hits = j.hits.map(x => { const e = evStat(st, market, x.id), pe = penOf(st, x.id, j.antiAll || j.anti), base = e.trusted ? e.m : null; return { ...x, pen: pe, ev: base == null ? null : r3(base - pe - extra), trusted: e.trusted, coinOk: e.coinOk, st: stWin(e), y: e.y, ...(e.rb ? { rb: 1 } : {}) }; });
+  const hits = j.hits.map(x => { const e = evStat(st, market, x.id), pe = penOf(st, x.id, j.antiAll || j.anti), base = e.trusted ? e.m : null; const s2 = STUDY_SET.has(x.id) ? (s2Bad(st, x.id).bad ? 'bad' : 'live') : null; return { ...x, pen: pe, ev: base == null ? null : r3(base - pe - extra), trusted: e.trusted, coinOk: e.coinOk, st: stWin(e), y: e.y, ...(e.rb ? { rb: 1 } : {}), ...(s2 ? { s2 } : {}) }; });
   // 🔧 v199 늦게 본 자리: 15분마다 보니 앞 봉(1~2개 전)에 나온 자리를 놓쳤음 → 이번 봉에 같은 자리가 없고 가격이 그때 종가 ±0.3% 안이면 '늦게 산 경우' 성적(id@L)으로 따로 봄 (그 성적을 믿을 만할 때만)
   if (!j.rd) {
     const seen = new Set([...j.hits.map(x => x.id), ...(j.far || []).map(x => x.id)]), px0 = S.c[i], bc = fin(buyCap) && buyCap > 0 ? buyCap : c0;
@@ -456,12 +457,12 @@ export function liveSetup(bars5, { at = Date.now(), cf = null, rt = 0.18, st = s
     }
   }
   const newU = x => (x.ev == null && (NEW_IDS.includes(x.id) || x.rb) ? 1 : 0); // 🔧 v196 검사: 성적 없는 새 자리는 성적 없는 예전 자리 뒤로
-  const best = hits.filter(x => !(x.ev == null && STUDY_IDS.includes(x.id))).sort((a, b) => (b.ev ?? -9) - (a.ev ?? -9) || newU(a) - newU(b) || b.strength - a.strength)[0] || null; // 📚 v208 공부 자리는 믿을 만한 성적(기대 수익)이 생겨야 고름
+  const best = hits.filter(x => x.s2 !== 'bad').sort((a, b) => (b.ev ?? -9) - (a.ev ?? -9) || newU(a) - newU(b) || b.strength - a.strength)[0] || null; // 🟢 v208 공부 자리는 바로 실전 (1년 시험 확실히 손해면 뺌 · 성적 없으면 성적 있는 자리 뒤로)
   const pen = best ? best.pen : pen0, part = partOf(best, pen), lagB = best?.lag || 0;
   const slim = x => ({ id: x.id, s: x.strength, ev: x.ev });
-  const far = (j.far || []).filter(x => !STUDY_SET.has(x.id) || evStat(st, market, x.id).trusted); // 🔧 v208 검사: 아직 못 믿는 공부 자리의 '손절 멂'은 실제 매수를 막지 않음 (보이기만 안 함)
+  const far = (j.far || []).filter(x => !STUDY_SET.has(x.id) || !s2Bad(st, x.id).bad); // 🟢 v208 실전 공부 자리의 '손절 멂'도 예전 자리처럼 막음 (뺀 자리만 안 셈)
   const px = S.c[i], tPx = best && fin(best.targetPct) ? px * (1 + best.targetPct / 100) : null, stopLo = r2(Math.max(SCALP.stopMin, 0.5 * (j.atrPct || 0), SU.rtK * (fin(rt) ? rt : SU.rt0)));
-  return { at, ...(best ? { id: best.id, ko: best.ko, strength: best.strength, ev: best.ev, trusted: best.trusted, ...(best.rb ? { rb: 1 } : {}), stopPct: best.stopPct, targetPct: best.targetPct, stopPx: best.stopUse ?? best.stop, stopRaw: best.rawPct, ...(best.stopSrc ? { stopSrc: best.stopSrc } : {}), stopLo, ...(tPx ? { targetPx: tPx } : {}), rr: best.rr, why: best.why, st: best.st, ...(best.y?.n ? { y: best.y } : {}), bar: S.t[i - lagB], ...(lagB ? { lag: lagB } : {}) } : { id: null, ev: null }),
+  return { at, ...(best ? { id: best.id, ko: best.ko, strength: best.strength, ev: best.ev, trusted: best.trusted, ...(best.rb ? { rb: 1 } : {}), ...(best.s2 === 'live' ? { s2: 1 } : {}), stopPct: best.stopPct, targetPct: best.targetPct, stopPx: best.stopUse ?? best.stop, stopRaw: best.rawPct, ...(best.stopSrc ? { stopSrc: best.stopSrc } : {}), stopLo, ...(tPx ? { targetPx: tPx } : {}), rr: best.rr, why: best.why, st: best.st, ...(best.y?.n ? { y: best.y } : {}), bar: S.t[i - lagB], ...(lagB ? { lag: lagB } : {}) } : { id: null, ev: null }),
     ...(extra > 0.005 ? { extra: r3(extra) } : {}), part, pen, anti: j.anti.map(a => ({ id: a.id, ko: a.ko, why: a.why })), hits: hits.map(slim), candle: j.candle?.ko || null, price: S.c[i],
     ...(j.rd ? { rd: j.rd } : {}), ...(far.length ? { far } : {}), ...(j.pats ? { pats: j.pats } : {}) };
 }
@@ -503,8 +504,10 @@ export { xoOpt }; // exitWhy 에 넘길 매도 옵션 (analog.js)
 export const evFloor = () => { try { return bsNow().ev; } catch { return SU.margin; } };
 export const consFloor = () => { try { return bsNow().cons; } catch { return SU.consK; } };
 export const suWorth = (su, m = evFloor()) => !!su && su.id != null && fin(su.ev) && su.ev >= m - 1e-9;
+// 🟢 v208 회의 길(토론 바닥·후보·즉시 회의)에서만: 실전 공부 자리(1년 시험 확실히 손해 아님)도 통과 · 회의 없는 코드 매수(🔁·🆕·📐)는 suWorth 그대로
+export const suLive = (su, m = evFloor()) => suWorth(su, m) || (!!su && su.id != null && su.s2 === 1);
 // 토론 바닥 (⚙ chartScalp): 살 자리 EV ≥ 문턱 또는 분석 직원 합의 (💪 매수 강도 5/6 · 공격 4/6)↑
-export const suFloor = (b, m = evFloor(), k = consFloor()) => suWorth(b?.su, m) || (fin(b?.cnK) && b.cnK >= k);
+export const suFloor = (b, m = evFloor(), k = consFloor()) => suLive(b?.su, m) || (fin(b?.cnK) && b.cnK >= k);
 export const suFloorNote = (b, m = evFloor()) => (b?.su?.id ? `토론 안 함: 📐 ${SU_KO[b.su.id]} 기대 수익 ${fin(b.su.ev) ? `${b.su.ev > 0 ? '+' : ''}${b.su.ev}%` : '성적 없음'} < 비용 문턱 +${m}% (AI 0원)` : '토론 안 함: 📐 차트 자리 없음 (AI 0원)');
 // 한 줄: "📐 눌림 반등 · 5분 90일 58% · 평균 +0.42% (n번) · 1년(15분) 55%" (기대 수익은 5분봉 성적으로)
 export function suLine(su) {
@@ -519,15 +522,15 @@ export function suLine(su) {
 export const knnEv = s => { const k = s?.sim?.knn; return k?.n ? (k.calN ? k.evCal : k.ev) : null; };
 // 🎲 v199 자리 없어도 시완이 넣은 코인: 🎲 시완 추천(sim.ri · simPick) 은 늘 남김 (고른 코인 다음) · 시완 장면 기대 + 로 채운 코인도 suSim → 회의(agents.js)가 AI 직원 5개 안에 넣고 합의 5/6 바닥 없이 심사
 export function suPick(scored = [], old = [], want = 5, m = evFloor()) {
-  const keep = scored.filter(s => s.fav || s.focus), good = scored.filter(s => suWorth(s.su, m) && !keep.includes(s)).sort((a, b) => b.su.ev - a.su.ev);
+  const keep = scored.filter(s => s.fav || s.focus), good = scored.filter(s => suLive(s.su, m) && !keep.includes(s)).sort((a, b) => (b.su.ev ?? -9) - (a.su.ev ?? -9));
   // 🔧 v199: 기대 수익을 잰 자리가 문턱 아래면 빈자리를 안 채움 · 단 0 이상이고 시완 장면 기대 + 면 남김 · 빈자리는 비워 둠
   const ri = old.filter(s => s?.sim?.ri && s.su?.id == null && !keep.includes(s)); // 🎲 자리 없는 시완 추천 (v198.1)
   const low = s => fin(s.su?.ev) && s.su.ev < m - 1e-9 && !(s.su.ev >= 0 && fin(knnEv(s)) && knnEv(s) > 0);
-  const ok = s => !low(s) && ((s.su?.id != null && !((NEW_IDS.includes(s.su.id) || s.su.rb) && !fin(s.su.ev))) || (fin(knnEv(s)) && knnEv(s) > 0)); // 🔧 v196 검사: 성적 믿기 전 새 자리만으로는 후보를 안 채움 (AI 아낌)
+  const ok = s => !low(s) && ((s.su?.id != null && (s.su.s2 === 1 || !((NEW_IDS.includes(s.su.id) || s.su.rb) && !fin(s.su.ev)))) || (fin(knnEv(s)) && knnEv(s) > 0)); // 🔧 v196 검사: 성적 믿기 전 새 자리만으로는 후보를 안 채움 (AI 아낌)
   const out = [...keep, ...ri], cap = Math.max(want, out.length);
   for (const s of good) if (out.length < cap && !out.includes(s)) out.push(s);
   for (const s of old) if (out.length < cap && !out.includes(s) && ok(s)) out.push(s);
-  return out.map(s => { s.suWhy = s.fav || s.focus ? 'keep' : ri.includes(s) ? 'sim' : suWorth(s.su, m) ? 'setup' : 'fill'; delete s.suSim; if (s.su?.id == null && (s.suWhy === 'sim' || s.suWhy === 'fill')) s.suSim = 1; return s; });
+  return out.map(s => { s.suWhy = s.fav || s.focus ? 'keep' : ri.includes(s) ? 'sim' : suLive(s.su, m) ? 'setup' : 'fill'; delete s.suSim; if (s.su?.id == null && (s.suWhy === 'sim' || s.suWhy === 'fill')) s.suSim = 1; return s; });
 }
 
 // ── 뉴스·커뮤니티 감점은 30%만 (더하는 점수는 그대로 · 큰 악재는 막음) ──────────

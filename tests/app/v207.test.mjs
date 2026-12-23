@@ -276,7 +276,7 @@ test('⑫ 검토 2: 그림자로 간 📐 자리는 새 자리처럼 (가점 0 �
   const a = { market: 'A', su: { id: 'pb', ev: null, rb: 1 } }, b = { market: 'B', su: { id: 'pb', ev: null } }, c = { market: 'C', su: { id: 'pb', ev: null, rb: 1 }, sim: { knn: { n: 9, ev: 0.2 } } };
   assert.deepEqual(U.suPick([], [a, b, c], 5, 0.15).map(x => x.market), ['B', 'C']);
   const src = read('app/js/setups.js');
-  assert.match(src, /y: e\.y, \.\.\.\(e\.rb \? \{ rb: 1 \} : \{\}\) \}; \}\);/); assert.match(src, /const newU = x => \(x\.ev == null && \(NEW_IDS\.includes\(x\.id\) \|\| x\.rb\) \? 1 : 0\);/);
+  assert.match(src, /y: e\.y, \.\.\.\(e\.rb \? \{ rb: 1 \} : \{\}\)/); assert.match(src, /const newU = x => \(x\.ev == null && \(NEW_IDS\.includes\(x\.id\) \|\| x\.rb\) \? 1 : 0\);/);
   reset();
 });
 
