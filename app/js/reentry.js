@@ -91,7 +91,7 @@ export const methods = {
       let su = null; try { su = suOn(this.cfg) ? liveSetup(bars, { at: now, rt, st: suState(), market: x.m, cap: stopCapOf(this.cfg), buyCap: capOf(this.cfg) }) : null; } catch { su = null; }
       if (!su || su.rd || !suWorth(su, evFloor())) return null; // 📐 🔧 v203 검사: 믿을 만한 자리 + 기대 수익 ≥ 문턱일 때만 (자리 없음·성적 없음이면 안 삼)
       const p = { stopPct: su.stopPct, targetPct: su.targetPct };
-      const r = await this.codeBuy({ m: x.m, name: x.name, px, last: +bars.at(-1)?.close, depth: depthOf(ob?.[0]), stopPct: r2(p.stopPct), targetPct: r2(p.targetPct), size: RE.size, via: 'reentry', tag: 'reentry', spread: sp, su: su.id,
+      const r = await this.codeBuy({ m: x.m, name: x.name, px, last: +bars.at(-1)?.close, depth: depthOf(ob?.[0]), stopPct: r2(p.stopPct), targetPct: r2(p.targetPct), size: this.laneK?.('reentry', RE.size) ?? RE.size, via: 'reentry', tag: 'reentry', spread: sp, su: su.id,
         thesis: `🔁 익절 뒤 재진입: ${Math.round((now - x.at) / 60e3)}분 전 +${x.pct}% 로 팜 · 판 값 ${Math.round(x.px).toLocaleString()}원 근처 유지 · 5분 EMA 오름 · 거래대금 괜찮음` }, now, () => { reBump(this.st, x.m, now); return () => reUnbump(this.st, x.m, now); }); // 🔧 v209 안 사졌으면(nofill) 코인별 횟수 되돌림
       return r?.pos ? r : null; // 🔀 v204 codeBuy 는 { pos } | { no }
     } catch (e) { this.log?.(`🔁 재진입 확인 실패: ${e.message}`); return null; } finally { this.reRun = false; }

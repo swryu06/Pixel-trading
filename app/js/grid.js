@@ -151,7 +151,7 @@ export const methods = {
       const ask = +u.ask_price, pl = gridPlan(b, ask, rt, cap);
       if (pl.no) continue;
       const name = this.names?.[m] || m.slice(4);
-      const r = await this.codeBuy({ m, name, px: ask, stopPct: pl.stopPct, targetPct: pl.tgtPct, sizeK: GRID.sizeK, via: 'grid', tag: '📦', who: 'SIM',
+      const r = await this.codeBuy({ m, name, px: ask, stopPct: pl.stopPct, targetPct: pl.tgtPct, sizeK: this.laneK?.('grid', GRID.sizeK) ?? GRID.sizeK, via: 'grid', tag: '📦', who: 'SIM',
         text: `📦 박스 매매: ${name} 6시간 상자 ${Math.round(b.lo).toLocaleString()}~${Math.round(b.hi).toLocaleString()}원 (폭 ${b.w}%) 아래쪽이라 작게 삽니다 → 위쪽 ${Math.round(pl.sell).toLocaleString()}원에서 팖`,
         thesis: `📦 박스 매매: 상자 ${b.lo}~${b.hi} (폭 ${b.w}% · 닿음 위 ${b.top} 아래 ${b.bot})`,
         extra: () => ({ grid: { lo: b.lo, hi: b.hi, sell: pl.sell, maxMin: GRID.maxMin } }) }, now);

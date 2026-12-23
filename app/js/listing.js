@@ -111,7 +111,7 @@ export const methods = {
       if (!su) return null;
       const px = +u?.ask_price > 0 ? +u.ask_price : su.price, p = listingPlan(su, rt);
       if (p.stopPct > su.stopPct + 1e-9) return null; // 넓어지면 시험 성적과 달라짐 → 안 삼
-      const r = await this.codeBuy({ m, name, px, last: +b1.at(-1)?.close, depth: depthOf(ob?.[0]), stopPct: p.stopPct, targetPct: p.targetPct, size: LST.size, via: 'newlist', tag: 'listing', su: su.id, spread: sp,
+      const r = await this.codeBuy({ m, name, px, last: +b1.at(-1)?.close, depth: depthOf(ob?.[0]), stopPct: p.stopPct, targetPct: p.targetPct, size: this.laneK?.('newlist', LST.size) ?? LST.size, via: 'newlist', tag: 'listing', su: su.id, spread: sp,
         thesis: `🆕 신규 상장 ${Math.round((now - st.watch[m].at) / 3600e3)}시간째 · 📐 ${SU_KO[su.id] || su.id} 기대 ${su.ev > 0 ? '+' : ''}${su.ev}% · 손절 좁게 −${p.stopPct}%` }, now, () => { lstBump(this.st, m, now); return () => lstUnbump(this.st, m, now); }); // 🔧 v209 안 사졌으면(nofill) 코인별 횟수 되돌림
       return r?.pos ? r : null; // 🔀 v204 codeBuy 는 { pos } | { no }
     } catch (e) { this.log?.(`🆕 신규 상장 확인 실패: ${e.message}`); return null; } finally { this.lstRun = false; }

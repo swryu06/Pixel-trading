@@ -80,3 +80,20 @@ export function s2Badge(id, st, trades = [], mode = '', now = Date.now()) {
   const n = s2Count(trades, id, mode);
   return n < S2L.firstN ? `🟢 실전 (첫 ${S2L.firstN}번 절반 · ${n}/${S2L.firstN})` : '🟢 실전';
 }
+
+// 🟢 v211 회의 점수 가점 (s2code.js 에서도 씀 · 회의 길이 가볍게 부르게 여기 둠)
+export const S2B = Object.freeze({ bonus: 0.3, n: 10 });
+const mdOf = m => (m === 'live' ? 'live' : m === 'hand' ? 'hand' : 'dry');
+// 그 매매법 자기 실전 기록 (지금 모드 · 모든 길 · 시간봉 변형 포함)
+export function s2Own(id, trades = [], mode = 'dry') {
+  const b = baseOf(id), xs = (trades || []).filter(t => t && t.su != null && baseOf(t.su) === b && !t.gone && fin(t.pct) && (!mode || mdOf(t.mode) === mdOf(mode)));
+  return { n: xs.length, sum: r3(xs.reduce((s, t) => s + t.pct, 0)) };
+}
+// 회의 점수 가점 (순수): 매매법 바로 실전 자리 · 자기 기록 10번↑ · 합계 ≥ 0 → +0.3 · 아니면 0
+export function s2MeetBonus(su, trades = [], mode = 'dry') {
+  try {
+    if (!su?.id || su.s2 !== 1 || !isS2(su.id)) return 0;
+    const o = s2Own(su.id, trades, mode);
+    return o.n >= S2B.n && o.sum >= 0 ? S2B.bonus : 0;
+  } catch { return 0; }
+}

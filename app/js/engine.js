@@ -40,7 +40,7 @@ import { beTuneFor, bePlusPos } from './entry.js'; // 🛟 BE+ 정직한 본전�
 import { sprGate, driftFill } from './entry.js'; // 📏 호가÷손절 막기 · ⏱ 회의 중 오른 코인 기다리기
 import { CHASE, chaseSet, chaseRk } from './entry.js'; // 🪝 추격 매수 → 눌림 대기
 import { waitNew, waitEnd, waitBuy, waitTag } from './waitscore.js'; // ⏳ 대기 작전 채점 + 깊이 자동 조정
-import { beLine, BE_ARM, stopHit, fdActive, fdHard, ratchet, splitHard, fdBarClose } from './risk.js'; // 🪤🛑 v196 종가 확인 손절 · 손절선 올리기만
+import { beLine, BE_ARM, stopHit, fdActive, wcActive, fdHard, ratchet, splitHard, fdBarClose } from './risk.js'; // 🪤🛑 v196 종가 확인 손절 · 손절선 올리기만
 import { upGateCheck, logUpGate, dueUpGate, scoreUpGateOne, reasonTag } from './upgate.js';
 import { scalpFeatures } from './ta.js';
 import { duelOf, logDuel, duelDue, scoreDuel, saveDuel, teamCostDiff } from './duel.js';
@@ -88,7 +88,9 @@ import { methods as v204Methods } from './v204.js'; // 📢📦🚀⏱🧪📈�
 import { methods as rbMethods } from './rbcheck.js'; // 🧪 v207 운 거르기
 import { noteFill, costOf } from './slippage.js'; // 🔬 v200 실제 슬리피지 (체결 기록 · 비용 한 곳)
 import { methods as bookMethods } from './book.js'; // 📖 v200 실시간 호가 · 매수 관문
+import { methods as xxMethods } from './exitx.js'; // ⏱🪤💸 v211B 매도 쪽 (그림자 → 증명)
 import { methods as wallMethods } from './wall.js'; // 🧱 v210 호가 벽 매매
+import { methods as v211Methods } from './v211.js'; // 🟢🎓⚡📏 v211 매수 쪽
 import { methods as gapMethods, gapCloseBelow, gapTrail, gapLine, gapBars, gapOwn } from './catchup.js'; // 📵 v200 앱 꺼짐 보호
 import { methods as bsMethods, bsSet } from './buystr.js'; // 💪🌵📐 v196 매수 강도 · 가뭄 자동 완화 · 자동 맞춤
 import { methods as v203Re } from './reentry.js'; import { methods as v203Wf } from './waitfresh.js'; import { methods as v203Tf } from './setupstf.js'; import { methods as v203Lst } from './listing.js'; // 📐🔁⏳🆕 v203
@@ -360,10 +362,11 @@ export class Engine {
     try { this.wallHold?.(pos, px); } catch { /* 🧱 v210 벽 (올리기만 · 실패해도 손절 그대로) */ }
     if (!(pos.wsPeak >= px)) pos.wsPeak = px; // 📏 측정만: 실시간 시세·1.5초 조회로 본 최고가 (손절선·추적은 안 움직임, 저장은 다음 점검 때)
     const sh = stopHit(pos, px, this.cfg); // 🪤 v196 📐 자리 보유: 5분봉 마감 확인 · 비상 손절선은 바로 · 그 밖엔 예전 그대로
+    if (!sh && pos.wc?.dip && !pos.wc.said && wcActive(pos, this.cfg)) { pos.wc.said = 1; this.ui.say('WATCH', `🪤 ${pos.name}: 올린 손절선(${Math.round(pos.stop).toLocaleString()}원) 아래로 빠졌지만 5분봉 마감을 보고 정해요 (비상선 ${Math.round(pos.wc.hard).toLocaleString()}원은 바로).`); } // 🪤 v211B
     if (!sh && pos.fd?.dip && !pos.fd.said) { pos.fd.said = 1; this.ui.say('WATCH', `🪤 ${pos.name}: 손절선(${Math.round(pos.stop).toLocaleString()}원) 아래로 빠졌지만 5분봉 마감을 보고 정해요 (가짜 하락일 수 있음 · 비상 손절선 ${Math.round(pos.fd.hard).toLocaleString()}원은 바로).`); }
     if (sh) {
       const trail = pos.checked || pos.partialDone || pos.locked;
-      this.ui.say('WATCH', `🎯 ${pos.name} ${sh === 'hard' ? '🪤 비상 손절선' : sh === 'close' ? '🪤 손절선 아래 5분봉 마감' : trail ? '추적 손절선' : '손절선'}(${Math.round(sh === 'hard' ? pos.fd.hard : pos.stop).toLocaleString()}원)${sh === 'close' ? ' 확인' : '에 닿았어요'} (빠른 감시). 바로 팝니다.`);
+      this.ui.say('WATCH', `🎯 ${pos.name} ${sh === 'hard' ? '🪤 비상 손절선' : sh === 'close' ? '🪤 손절선 아래 5분봉 마감' : trail ? '추적 손절선' : '손절선'}(${Math.round(sh === 'hard' ? (pos.wc?.p === 'hard' ? pos.wc.hard : pos.fd?.hard || pos.stop) : pos.stop).toLocaleString()}원)${sh === 'close' ? ' 확인' : '에 닿았어요'} (빠른 감시). 바로 팝니다.`);
       await this.close(pos, trail ? 'trailstop' : 'stop', px);
       return trail ? 'trailstop' : 'stop'; // ⚡ v197: 팔려고 했음 (실시간 점검이 둘째 단계로 또 팔지 않게)
     }
@@ -413,6 +416,8 @@ export class Engine {
     this.imRtPush?.(m, px, now); // 🎯 v198 실시간 급변 (기록만 · 판단은 5초 점검)
     this.imFlowPush?.(t, now); // 🌊 v204 체결 강도 (기록만)
     try { this.wallLow?.(m, px); } catch { /* 🧱 v210 검사: 벽 손절 닿음 판정 (모든 체결 · 계산만) */ }
+    try { this.lsSee?.(m, px, t.ab, now); } catch { /* 💸 v211B 그림자 지정가 (계산만) */ }
+    for (const p of this.st.positions) if (p.market === m && p.wc) p.wc.rt = now; // 🪤 v211B 올린 손절 5분봉 확인
     for (const p of this.st.positions) if (p.market === m && p.fd) p.fd.rt = now; // 🪤 실시간 5분봉 마감을 기다릴 수 있음 (risk.stopHit)
     if (this.cfg.fastStop === false || this.roTick()) return true; // 🔧 v183 🪟 보기만 창은 주문 안 함 · 이어받았으면 보유를 먼저 다시 읽음
     if (!this.st.positions.some(p => p.market === m && p.mode !== 'hand')) return true;
@@ -464,9 +469,11 @@ export class Engine {
       const k = Math.floor(b.t0 / FD.barMs), px = this.prices[b.m];
       let n = 0, sell = 0;
       for (const pos of this.st.positions) {
-        if (pos.market !== b.m || pos.mode === 'hand' || !pos.fd || pos.fd.cc || !fdActive(pos, this.cfg)) continue;
-        if (pos.fd.b != null && pos.fd.b > k) continue; // 이미 다음 봉으로 넘어감 (조회가 먼저 봄)
-        if (fdBarClose(pos, k, b.c, b.l, px)) sell++;
+        if (pos.market !== b.m || pos.mode === 'hand') continue;
+        const fs = pos.fd && fdActive(pos, this.cfg) ? pos.fd : pos.wc && wcActive(pos, this.cfg) ? pos.wc : null; // 🪤 v211B 올린 손절도 (pos.wc)
+        if (!fs || fs.cc) continue;
+        if (fs.b != null && fs.b > k) continue; // 이미 다음 봉으로 넘어감 (조회가 먼저 봄)
+        if (fdBarClose(pos, k, b.c, b.l, px, fs)) sell++;
         n++;
       }
       if (sell && this.cfg.fastStop !== false) this.wsExit(b.m, px || b.c).catch(e => this.rtErr(e));
@@ -641,6 +648,7 @@ export class Engine {
     this.v175Tick?.(); // 🌏💸✖ v175 증명 검사 (10분마다 · 실패해도 매매와 무관)
     this.exitWatch?.(); // 🚨 안 팔리는 손절류 매도 알림 (60초마다 다시)
     const ph = this.ph();
+    try { this.xxTick?.(); } catch { /* ⏱🪤💸 v211B 실전 스위치·그림자 채점 (1분마다 · 기다리지 않음) */ }
     try { this.v204Tick?.(); } catch { /* 📢📦🚀⏱🧪 v204 (기다리지 않음 · 실패해도 매매 그대로) */ }
     // 화면이 꺼졌다 켜지면(아이폰은 꺼진 동안 앱이 멈춤) 그 사이를 되짚어 봄
     const prevTick = S.load('lastTick', 0), nowMs = Date.now();
@@ -2174,9 +2182,11 @@ export class Engine {
       // 절반 익절인데 남는 양이 최소 주문보다 작으면 그냥 전량 익절
       if (fraction < 1 && (pos.qty * (1 - fraction) * px < 6000 || pos.qty * fraction * px < 6000)) { fraction = 1; why = why === 'meethalf' ? 'meetsell' : 'target'; }
       const want = fraction < 1 ? pos.qty * fraction : pos.qty;
+      let lsId = null; try { lsId = this.lsStart?.(pos, why, px) ?? null; } catch { /* 💸 v211B 그림자 지정가 (1호가 기록만) */ }
       let f = pos.mode === 'hand'
         ? { proceeds: want * px * (1 - this.cfg.feePct / 100), avg: px, fee: want * px * this.cfg.feePct / 100, qty: want }
-        : await this.broker.sell(this.st, { ...pos, qty: want }, px, why);
+        : await this.broker.sell(this.st, { ...pos, qty: want }, px, why, { whole: fraction >= 1, pxNow: m => { const pa = this.pxAt?.[m]; return (pa && Date.now() - pa.at <= 30e3 && this.prices?.[m] > 0 ? this.prices[m] : 0) || this.fastPx?.(m) || this.prices?.[m] || 0; } }); // 🔧 v211 검사: 💸 호가가 신선하지 않을 때 지금 값 (실시간 체결 → 시세)
+      try { this.lsAfter?.(lsId, f); } catch { /* 💸 v211B 그림자 */ }
       if (!f.gone && !(f.qty > 0)) throw new Error('매도가 체결되지 않았습니다');
       if (!f.gone && !(f.proceeds > 0) && px > 0) { this.log(`⚠ ${pos.name} 매도 체결 금액을 못 읽어 지금 시세로 적어요 (−100%로 적지 않게)`); f = { ...f, proceeds: f.qty * px * (1 - this.cfg.feePct / 100), avg: px, est: 1 }; } // 🔧 v199 안전망
       if (f.recon && f.why) why = f.why; // 💾 결과를 모르던 매도를 잔고로 확인: 원래 이유로 기록
@@ -2231,6 +2241,7 @@ export class Engine {
         ...(pos.px0 ? { px0: pos.px0, t0: pos.t0, ...(pos.dipD ? { dipD: pos.dipD } : {}), ...(pos.ch ? { ch: 1 } : {}) } : {}), ...(pos.sp0 ? { sp0: pos.sp0, tp0: pos.tp0 } : {}), ...(pos.nml ? { nml: pos.nml } : {}), ...(pos.kn ? { kn: pos.kn, planSrc: pos.planSrc } : {}), ...(pos.su ? { su: pos.su } : {}), ...(pos.xc ? { xc: pos.xc } : {}), ...(pos.fd ? { fd: { ...(pos.fd.p ? { p: pos.fd.p } : {}), ...(pos.fd.wk ? { wk: pos.fd.wk } : {}) } } : {}), ...(pos.beSoon ? { bs: 1 } : {}), ...(Number.isFinite(pos.cfv) ? { cfv: pos.cfv, ...(pos.cfw ? { cfw: pos.cfw } : {}), ...(pos.cfc ? { cfc: pos.cfc } : {}) } : {}), ...(pos.nmv ? { nmv: pos.nmv } : {}), ...(pos.outs ? { outs: [...pos.outs, [Date.now(), +f.avg, +f.qty]] } : {}),
         ...(pos.meas || {}), ...(pos.wsPeak > 0 && pos.entry > 0 ? { wsPk: +((pos.wsPeak / pos.entry - 1) * 100).toFixed(2) } : {}), ...(pos.ran ? { ran: true } : {}), ...(pos.ride && pos.target > 0 && pos.entry > 0 ? { ride: 1, tgtPct: +((pos.target / pos.entry - 1) * 100).toFixed(3) } : {}), ...(pos.zb ? { zb: pos.zb } : {}), ...(pos.od ? { od: 1, og: pos.og ? 1 : 0 } : {}), ...(this.beFields?.(pos, tw) || {}) }; // 🔬 부검 기준 (눌림 전 값 · 넓히기 전 손절 · 회의가 팔려던 값) · 📏 측정 (체결 순간 호가 차이 · 회의→체결 차이 · 빠른 감시 최고가)
       if (!f.gone) Object.assign(trade, this.exitMeas?.(pos, why, f.avg) || {}); // 📏 손절류 매도: 신호→체결 초 · 손절선보다 아래서 팔린 %
+      if (!f.gone) { try { this.xxClose?.(pos, trade, why, f); } catch { /* ⏱🪤 v211B 그림자·실전 줄 */ } }
       if (!f.gone) { try { this.wallClose?.(pos, trade); } catch { /* 🧱 v210 그림자 채점 */ } this.addCum(trade); J.logTrade(trade); J.scoreLessons(pos.lessonIds, trade.pct); try { this.reArm?.(pos, trade); } catch { /* 🔁 v203 익절 뒤 재진입 감시 */ } }
       else { const g = this.goneTrade(trade, f); this.addCum(g); J.logTrade(g); } // 🧹 '수동 정리': 오늘 손익·손실 한도·누적·일지는 맞게, 학습(부검·복기·유형 성적)엔 안 씀
       if (!f.gone && this.cfg.mode !== 'hand') { try { this.bsClose?.(trade.pct); } catch { /* 🌵 v196 연속 손실 2번이면 완화 한 단계 되돌림 */ } }
@@ -2279,6 +2290,7 @@ export class Engine {
 Object.assign(Engine.prototype, watchMethods, shadowMethods, sellMethods, fastMethods, surgeMethods, newsMethods, chiefMethods, inspMethods, rescueMethods, themeMethods, ubtMethods, talkMethods, simUpMethods, v175Methods);
 Object.assign(Engine.prototype, makerMethods, hourMethods); // 💱 v173 매수호가 대기 · 🕒 시간대 쉼
 Object.assign(Engine.prototype, leverMethods); // 📋 v176
+Object.assign(Engine.prototype, xxMethods); // ⏱🪤💸 v211B
 Object.assign(Engine.prototype, wallMethods); // 🧱 v210 호가 벽
 Object.assign(Engine.prototype, evMethods); // 🎯 v179 기대 수익 관문
 Object.assign(Engine.prototype, tnMethods); // 🏆🤝 v180 토너먼트 · 합의실
@@ -2301,4 +2313,5 @@ Object.assign(Engine.prototype, rsMethods, snMethods); // 🔬🛡 v201
 Object.assign(Engine.prototype, bookMethods, gapMethods); // 📖📵 v200
 Object.assign(Engine.prototype, yrMethods); // 📈 v189 // 🚦📰 v183
 Object.assign(Engine.prototype, v203Re, v203Wf, v203Tf, v203Lst); // 📐🔁⏳🆕 v203
+Object.assign(Engine.prototype, v211Methods); // 🟢🎓⚡📏 v211
 export { roundTripPct };
