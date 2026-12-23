@@ -21,6 +21,7 @@ import { newNumsDev } from './newnums.js'; // 📊 새 숫자 (기록만)
 import { linkOf } from './links.js'; // 🔌 v170: 자료를 못 받는 장치는 '데이터 못 받음'으로
 import { studyLine } from './sucardx.js'; // 📚 v208 매매법 공부
 import { suOn } from './setups.js';
+import { DK, dsLoad, dkLoad, coinProof, deskModeOf } from './desk.js'; // 🎯 v212 전담 데스크 (유진)
 
 // 장치: kit 줄이 있으면 그 상태 그대로, 없으면 여기서 계산 → [상태, 숫자]
 const DEV = {
@@ -37,6 +38,7 @@ const DEV = {
   study: { label: '📚 매매법 공부', f: c => [suOn(c) ? '✓ 켬' : '⚙ 끔', studyLine()] }, // 📚 v208 1년 시험으로 자리 성적 · 증명된 것만 직원 수첩·살 때
   taroLearn: { label: '🔧 민재 코드 학습', kit: 'taroLearn' },
   numdebate: { label: '🗣 숫자 토론', kit: 'numdebate' }, // 강혁·동헌 숫자 근거 · 코드 검산 ✅ 비율
+  desk: { label: '🎯 전담 코인 데스크', f: c => { const md = deskModeOf(c), ds = dsLoad(), v = dkLoad(), live = ds.coins.filter(m => coinProof(v.rows, m).live).length; return [md === 'off' ? '⚙ 끔' : md === 'shadow' ? '그림자만' : '✓ 켬', `코인 ${ds.coins.length} · 🟢 실전 ${live} · 그림자 ${v.rows.filter(r => Number.isFinite(r.net)).length}줄`]; } }, // 🎯 v212
   numcheck: { label: '🧮 숫자 재검사', kit: 'numcheck' }, // 점수판 기록으로 어느 숫자·직원 점수가 결과를 갈랐나 (읽기만)
   insp: { label: '🔍 감사관 다인', kit: 'insp' }, // 다인: 코드 검사원 4명 판정 · 거부권 증명 · 증명되면 승우 결재 전에 감사
   rescue: { label: '🔍 구조 매수', kit: 'rescue' }, // 도현: 문턱 아래 후보 '살 만함' 판정 · 증명되면 삼
@@ -115,6 +117,7 @@ export const JOBS = {
   BEAR: { job: '사면 안 될 이유 (숫자 근거, 코드가 검산) · 손실 부검 · 보호 · 🩳 그림자 숏 (기록만)', devices: ['numdebate', 'autopsy', 'protect', 'short'] },
   ZEN: { job: '🧑‍⚖️ 도현 빼기(v191 · 기본)면 매수 심사에선 쉼 (끄면 토론 판정) · 🔍 구조 매수 판정 · 🎯 기대 수익 관문 (누가 회의에 오를지)', devices: ['rescue', 'evgate'] },
   BLITZ: { job: '손절·목표·진입 계획 · 매수 주문 · ⏱ 타이밍 그림자 (승우 매수 뒤 · 기록만) · 대기 작전 · 💱 매수호가 대기 · 💸 비용 문턱 학습', devices: ['wait', 'chase', 'drift', 'beplus', 'tune:BLITZ', 'makerbuy', 'feelearn'] },
+  DESK: { job: `전담 코인 ${DK.n}개만 쉬지 않고 봄 · 자리·체결·호가·추세·눌림·BTC 신호가 겹치면 그림자 먼저 → 증명된 코인만 공통 코드 매수 길로 (AI 0원)`, devices: ['desk'] }, // 🎯 v212 코드 직원
   AGGR: { job: '크게 갈 이유 (리스크팀)', devices: ['spr', 'tune:RISK'] },
   NEUT: { job: '기회와 위험 저울질 (리스크팀) · 🧭 장면 근거는 순위 증명 뒤에만', devices: ['spr', 'scenegate', 'tune:RISK'] },
   CONS: { job: '실패할 경로 찾기 (리스크팀) · 🕒 나쁜 시간대 쉼 · 📅 큰 경제 일정 쉬기', devices: ['spr', 'tune:RISK', 'hourgate', 'macro'] },
@@ -194,6 +197,7 @@ function todayLines(k, day, x) {
   }
   if (k === 'ZEN') { const rs = todayOf(J.preds(), day).filter(q => q.src === 'TEAM' && q.rs); add(rs.length, `🔍 구조 판정 ${rs.length}건 (살 만함 ${rs.filter(q => q.rs.v === 1).length})`); }
   if (k === 'BEAR') { const sx = todayOf(J.preds(), day).filter(q => q.src === 'TEAM' && q.sx && Number.isFinite(q.sx.r)); add(sx.length, `🩳 그림자 숏 ${sx.length}건 채점 (기록만)`); }
+  if (k === 'DESK') { const d = dsLoad().days?.[day] || {}; add(d.sig || 0, `🎯 신호 ${d.sig} · 그림자 ${d.sh || 0} · 실전 매수 ${d.buy || 0}`); }
   if (k === 'CHIEF') { const r = lastChief(); L.push(r?.date === day ? '🧑‍💼 오늘 보고 올림' : '🧑‍💼 오늘 보고 아직'); }
   add(meets, cut ? `회의 ${meets}번+ 참석 (최근 ${ms.length}번만 기록)` : `회의 ${meets}번 참석`);
   return L.length ? L : ['오늘 기록 없음'];
@@ -211,6 +215,7 @@ function gradeOf(k, x) {
   if (k === 'BLITZ' || k === 'ACE') { const s = J.stats(x.md); const base = s.n ? `거래 ${s.n} · 승률 ${s.winRate ?? '—'}% · PF ${s.pf === Infinity ? '∞' : s.pf ?? '—'}` : '거래 0건 (표본 부족)'; return k === 'ACE' && lv?.n ? `${base} · 적중 ${lv.hit ?? '—'}% (${lv.n}건)` : base; }
   if (k === 'WATCH') { const s = J.sellMeetStats(); return s.scored ? `매도 회의 잘한 결정 ${s.all.good ?? '—'}% (${s.scored}건 채점)` : '매도 회의 채점 전 (표본 부족)'; }
   if (k === 'BEAR') { const st = x.aut; return `부검 규칙 적용 ${(st.active || []).length}개`; }
+  if (k === 'DESK') { const t = J.trades().filter(q => q.via === 'desk' && q.mode === x.md && !q.gone); return t.length ? `실전 ${t.length}번 · 승률 ${Math.round(t.filter(q => q.pnl > 0).length / t.length * 100)}% · 합계 ${(t.reduce((a, q) => a + (q.pct || 0), 0)).toFixed(2)}%` : '실전 0번 (그림자 증명 중)'; }
   if (k === 'CHIEF') { const n = arr(S.load('chiefLog', [])).length; return n ? `보고 ${n}일치 보관` : '아직 보고 없음'; }
   if (k === 'INSP') { const r = x.kitMap?.insp; return r ? `${r[1]}${r[2] ? ` · ${r[2]}` : ''}` : '채점 기록 없음'; } // 🔍 성적 = 거부권 증명 상태 (📸 줄과 같음)
   if (lv && lv.n) return `${lv.title} · 적중 ${lv.hit ?? '—'}% (${lv.n}건)${lv.n < 8 ? ' · 표본 부족' : ''}`;

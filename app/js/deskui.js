@@ -1,0 +1,46 @@
+// 🎯 v212 전담 데스크 화면 (유진 직원 카드 · 📋 전담 일지) · 그리기만 (요청 0 · AI 0원)
+import { DK, dsLoad, dkLoad, coinProof, coinRest, deskModeOf, deskMaxOf } from './desk.js';
+import { SU_KO } from './setups.js';
+
+const kstDay = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
+const nm = m => String(m || '').replace(/^KRW-/, '');
+const pc = v => (Number.isFinite(v) ? `${v > 0 ? '+' : ''}${(+v).toFixed(2)}%` : '—');
+const id0 = s => String(s ?? '');
+
+// 코인 한 줄 상태: 😴 쉼 · 🟢 실전 · 그림자 n/30
+export function coinStateOf(m, { cfg = {}, v = dkLoad(), trades = [], now = Date.now() } = {}) {
+  const r = coinRest(trades, m, now, cfg.mode);
+  if (r) return { k: 'rest', t: `😴 쉼 (${r.why})` };
+  const p = coinProof(v.rows, m);
+  if (p.live && deskModeOf(cfg) === 'auto') return { k: 'live', t: '🟢 실전' };
+  if (p.live) return { k: 'proven', t: '🟢 증명됨 (⚙ 그림자만)' };
+  return { k: 'shadow', t: `그림자 ${Math.min(p.n, DK.minRows)}/${DK.minRows}${p.n >= DK.minRows ? ` · ${p.why}` : ''}` };
+}
+// 유진 직원 카드
+export function deskCardHtml({ cfg = {}, ds = dsLoad(), v = dkLoad(), trades = [], names = {}, esc = id0, now = Date.now() } = {}) {
+  const md = deskModeOf(cfg), day = kstDay(now), pins = new Set(ds.pins || []), tr = trades.filter(t => t.via === 'desk' && t.mode === cfg.mode && !t.gone);
+  const today = tr.filter(t => kstDay(Date.parse(t.at)) === day), d = ds.days?.[day] || {};
+  const head = `<p class="note">${md === 'off' ? '⚙ 꺼짐 (전담 데스크 쉼)' : md === 'shadow' ? '⚙ 그림자만 (실제로 안 삼)' : `✓ 켬 · 동시 보유 ${deskMaxOf(cfg)}개까지 · 실전 첫 ${DK.halfN}번은 크기 ×${DK.half}`} · 코드 · AI 0원</p>`
+    + `<p class="note">오늘: 신호 ${d.sig || 0} · 그림자 ${d.sh || 0} · 실전 ${today.length}번${today.length ? ` · 승 ${today.filter(t => t.pnl > 0).length} · ${pc(today.reduce((a, t) => a + (t.pct || 0), 0))} · ${Math.round(today.reduce((a, t) => a + (t.pnl || 0), 0)).toLocaleString()}원` : ''}</p>`;
+  if (!ds.coins.length) return head + '<p class="none">아직 고른 코인이 없어요. 근무를 시작하면 거래대금 상위 30개 중 10개를 고릅니다.</p>';
+  const rows = ds.coins.map(m => {
+    const s = coinStateOf(m, { cfg, v, trades, now }), pf = ds.prof?.[m] || {}, b = (pf.best || [])[0], t = today.filter(x => x.market === m);
+    const sh = v.rows.filter(r => r.m === m && Number.isFinite(r.net)), shM = sh.length ? sh.reduce((a, r) => a + r.net, 0) / sh.length : null;
+    return `<tr><td>${pins.has(m) ? '📌 ' : ''}${esc(names[m] || nm(m))}</td><td>${esc(s.t)}</td><td>${t.length ? `${t.length}번 ${pc(t.reduce((a, x) => a + (x.pct || 0), 0))}` : '—'}</td><td>${sh.length ? `${sh.length}줄 ${pc(shM)}` : '—'}</td><td>${b ? esc(`${SU_KO[b.id] || b.id} ${pc(b.ev)}`) : '—'}</td><td>${Number.isFinite(pf.atrPct) ? `ATR ${pf.atrPct}% · 손절×${pf.sK} 목표×${pf.tK}${pf.rb === 'ok' ? ' 🧪✓' : ''}` : '성격 계산 전'}</td><td><button type="button" data-dkpin="${esc(m)}" data-on="${pins.has(m) ? 0 : 1}">${pins.has(m) ? '📌 풀기' : '📌 고정'}</button></td></tr>`;
+  }).join('');
+  return head + `<table class="sb"><tr><th>코인</th><th>상태</th><th>오늘</th><th>그림자</th><th>잘 맞는 자리</th><th>성격</th><th></th></tr>${rows}</table>`
+    + `<p class="note">고르기: 거래대금 상위 ${DK.pool} · 호가 차이 ≤ ${DK.spMax}% · 우리 성적을 풀 평균 쪽으로 줄여 순위 (k=${DK.k}) · 지키던 코인은 도전 코인이 표준오차 1배 넘게 나을 때만 바뀜 · 한국 09시·6시간마다${ds.selAt ? ` · 마지막 ${new Date(ds.selAt + 9 * 3600e3).toISOString().slice(5, 16).replace('T', ' ')}` : ''}</p>`;
+}
+// 📋 전담 일지 (기록 탭 · 최근 7일)
+export function deskLogHtml({ cfg = {}, ds = dsLoad(), v = dkLoad(), trades = [], esc = id0, now = Date.now() } = {}) {
+  const tr = trades.filter(t => t.via === 'desk' && t.mode === cfg.mode && !t.gone), out = [];
+  for (let i = 0; i < 7; i++) {
+    const day = kstDay(now - i * 86400e3), d = ds.days?.[day] || {}, t = tr.filter(x => kstDay(Date.parse(x.at)) === day), sh = v.rows.filter(r => kstDay(r.t) === day && Number.isFinite(r.net));
+    if (!d.sig && !t.length && !sh.length) continue;
+    const best = Object.entries(t.reduce((a, x) => { a[x.market] = (a[x.market] || 0) + (x.pct || 0); return a; }, {})).sort((a, b) => b[1] - a[1])[0];
+    out.push(`<tr><td>${day.slice(5)}</td><td>${d.sig || 0}</td><td>${sh.length ? `${sh.length}줄 ${pc(sh.reduce((a, r) => a + r.net, 0) / sh.length)}` : '—'}</td><td>${t.length ? `${t.length}번 · 승 ${t.filter(x => x.pnl > 0).length} · ${pc(t.reduce((a, x) => a + (x.pct || 0), 0))}` : '—'}</td><td>${t.length ? `${Math.round(t.reduce((a, x) => a + (x.pnl || 0), 0)).toLocaleString()}원` : '—'}</td><td>${best ? esc(`${nm(best[0])} ${pc(best[1])}`) : '—'}</td></tr>`);
+  }
+  const ch = (ds.hist || []).slice(-3).reverse().map(h => `${new Date(h.at + 9 * 3600e3).toISOString().slice(5, 16).replace('T', ' ')} ${h.in?.length ? `+${h.in.map(nm).join('·')}` : ''}${h.out?.length ? ` −${h.out.map(nm).join('·')}` : ''}`).join(' / ');
+  return (out.length ? `<table class="sb"><tr><th>날짜</th><th>신호</th><th>그림자</th><th>실전</th><th>손익</th><th>잘한 코인</th></tr>${out.join('')}</table>` : '<p class="empty">아직 전담 일지가 없어요. 신호가 나면 날마다 적어요.</p>')
+    + `<p class="note">지금 코인: ${esc(ds.coins.map(nm).join('·') || '—')}${ch ? ` · 바뀐 기록: ${esc(ch)}` : ''}</p>`;
+}

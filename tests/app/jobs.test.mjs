@@ -15,7 +15,7 @@ const bad = /못 읽음|undefined|NaN/;
 test('📋 새로 깐 앱(기록 0)에서도 18명 · 깨진 값 없음 · 감사관 다인은 승우 바로 앞', () => {
   mem.clear();
   const rows = jobRows(cfg(), { today: DAY }, NOW);
-  assert.equal(rows.length, 18);
+  assert.equal(rows.length, 19); // 🎯 v212 유진
   assert.equal(JOB_KEYS[JOB_KEYS.indexOf('ACE') - 1], 'INSP', '검사원 다음 승우');
   assert.equal(rows.find(r => r.key === 'INSP').name, '다인');
   assert.deepEqual(rows.map(r => r.key), JOB_KEYS);
@@ -103,7 +103,7 @@ test('📋 망가진 기록이 있어도 그 줄만 \'—\' · 나머지 직원�
   mem.clear();
   S.save('upGate', 'not-an-array'); S.save('newsLog', { x: 1 }); S.save('meetings', [null, 5, { at: 'x' }]); S.save('tune', null); S.save('chiefLog', 'x');
   const rows = jobRows(cfg(), { today: DAY }, NOW);
-  assert.equal(rows.length, 18);
+  assert.equal(rows.length, 19);
   for (const r of rows) assert.doesNotMatch(JSON.stringify(r), /undefined|NaN/, r.key);
   assert.ok(rows.find(r => r.key === 'BULL').today.length >= 1);
 });

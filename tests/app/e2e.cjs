@@ -139,7 +139,7 @@ const goTab = async (page, n) => { if (await page.isVisible(`nav.tabs [data-tab=
   await page.goto('http://localhost:8123/');
   await page.waitForTimeout(1500);
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/01-start.png' });
-  const crewOk = await page.evaluate(() => document.querySelectorAll('#crew .ac').length === 18 && document.querySelector('#crew .ac b').textContent === '시완');
+  const crewOk = await page.evaluate(() => document.querySelectorAll('#crew .ac').length === 19 && document.querySelector('#crew .ac b').textContent === '시완');
   if (process.env.SCALP) {
     // ⚡ 스캘핑: 직원 전원 회의 → 결재 없이 바로 매수 → 20분 점검 표시
     await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('pt.settings')); s.style = 'scalp'; s.codeCrew = true; s.zenOff = true; s.chartScalp = 'on'; s.favorites = [...new Set([...(s.favorites || []), 'BTC'])]; /* 🔧 v195 검사: ⚙ 기본(📐 켬) 흐름 · 자리 성적 코인 5개 넣어 둠 → 스캔이 자리 후보로 고름(suPick) · 비트코인은 고른 코인이라 바닥 없이 회의 → 매수 */ localStorage.setItem('pt.settings', JSON.stringify(s)); localStorage.setItem('pt.setupStats', JSON.stringify({ coins: Object.fromEntries(['KRW-AAA', 'KRW-BBB', 'KRW-CCC', 'KRW-DDD', 'KRW-EEE'].map(m => [m, { at: Date.now(), rt: 0.18, u5: { pb: [40, 24, 8, 16, 8], _b: [100, 45, -10, 40, 50] } }])) })); const nc = JSON.parse(localStorage.getItem('pt.numCal')); nc.rules = nc.rules.map(r => r.side === 'con' ? { ...r, thr: r.op === '>=' ? 99 : -99 } : r); localStorage.setItem('pt.numCal', JSON.stringify(nc)); window.__engine.reload(); });
@@ -290,13 +290,13 @@ const goTab = async (page, n) => { if (await page.isVisible(`nav.tabs [data-tab=
   if (!oneOk) console.log('onepage:', one.slice(0, 1500));
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/05e-onepage.png' });
   await page.evaluate(() => document.querySelector('#sheet [data-x]')?.click()); await page.waitForTimeout(200);
-  // 📋 직무표: 18명 줄 · 깨진 값 없음 · 🧑‍💼 지금 보고 받기 → 보고 카드 (태그 지움 · 모르는 직원 뺌)
+  // 📋 직무표: 19명 (🎯 v212 유진) 줄 · 깨진 값 없음 · 🧑‍💼 지금 보고 받기 → 보고 카드 (태그 지움 · 모르는 직원 뺌)
   await openRecord(); await page.waitForTimeout(300);
   // 🔍 감사관 다인 · 🗣 숫자 토론 · 📊 새 숫자 · 🔍 구조 매수 · 🩳 그림자 숏 · 🧩 테마 동반 상승 카드 · 🚧 카드의 🧾 체결 쏠림 칸: 그려지고 깨진 값 없음 · 도현은 코드 검산 표시(✅ + 한국어 조건 · [키 >= 값] 겹쳐 쓰기 없음)를 받음
   const newCards = await page.evaluate(() => ['#inspcard', '#debatecard', '#nums2card', '#rescuecard', '#shortcard', '#themecard', '#barcard'].map(s => document.querySelector(s)?.innerText || ''));
   const newCardsOk = newCards.every(t => t.trim() && !/못 그렸어요|undefined|NaN/.test(t)) && /테마/.test(newCards[5]) && /하루 요약/.test(newCards[6]) && /위험 회피 때 기준을 2점으로 올린 게 돈이 됐나/.test(newCards[6]) && /통과 구간 브레이크/.test(newCards[6]) && await page.evaluate(() => /🧾 업비트 체결 쏠림/.test(document.querySelector('#upgatecard').innerText)) && /✅ 민재 점수 1점 이상 \(실제 /.test(prompts.ZEN || '') && !/\[sc_TARO >= 1\]/.test(prompts.ZEN || '') && /숫자표/.test(prompts.BULL || '') && /숫자표/.test(prompts.BEAR || '');
   if (!newCardsOk) console.log('insp/debate/new cards:', newCards.map(t => t.slice(0, 600)), (prompts.ZEN || '').match(/숫자 토론[^"]{0,300}/g));
-  const jobsOk = await page.evaluate(() => { const el = document.querySelector('#jobscard'); return el.querySelectorAll('tr[data-job]').length === 18 && !/못 읽음|undefined|NaN/.test(el.innerText) && /실장/.test(el.innerText); });
+  const jobsOk = await page.evaluate(() => { const el = document.querySelector('#jobscard'); return el.querySelectorAll('tr[data-job]').length === 19 && !/못 읽음|undefined|NaN/.test(el.innerText) && /실장/.test(el.innerText); });
   if (!jobsOk) console.log('jobs:', await page.evaluate(() => document.querySelector('#jobscard').innerText.slice(0, 1500)));
   await page.evaluate(() => { localStorage.removeItem('pt.chiefAsk'); window.__S.remove('chiefLog'); });
   await page.click('#chief-run');

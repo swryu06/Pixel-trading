@@ -121,7 +121,7 @@ test('🧑‍💼 보고는 14일치만 · 자료는 숫자 (빈 설치에서도
   const { e } = fakeEngine();
   const d = C.chiefData(e);
   assert.equal(d.date, DAY);
-  assert.equal(d.staff.length, 18); // 🔍 v168 감사관 다인
+  assert.equal(d.staff.length, 19); // 🔍 v168 감사관 다인 · 🎯 v212 유진
   assert.ok(d.staff.some(x => x.key === 'INSP' && x.name === '다인'), '수빈 보고 자료에 다인'); assert.match(C.chiefReq(d).system, /INSP 다인/);
   assert.ok(Array.isArray(d.kit) && d.kit.length >= 10);
   assert.doesNotMatch(JSON.stringify(d), /undefined|NaN|못 읽음/);

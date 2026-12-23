@@ -248,6 +248,7 @@ export const methods = {
   yrWant(now = Date.now()) {
     const out = ['KRW-BTC'], add = m => { if (m && /^KRW-/.test(m) && !out.includes(m)) out.push(m); };
     for (const p of this.st?.positions || []) add(p.market);
+    try { for (const m of this.deskWant?.() || []) add(m); } catch { /* 🎯 v212 전담 데스크 코인 (보유 다음) */ }
     for (const p of this.yrPicks || []) add(p.market);
     try { for (const t of (this.yrTrades?.() || []).slice().reverse()) if (now - Date.parse(t.at) < 14 * 86400e3) add(t.market); } catch { /* 그대로 */ }
     for (const m of this.suWant || []) add(m); // 📐 v195 차트 자리가 연속으로 보인 코인 (자리 성적용 · 🔧 검사: 최근 거래 코인 뒤에)

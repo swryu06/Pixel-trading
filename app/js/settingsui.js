@@ -155,6 +155,8 @@ export const FIELDS = {
   multiJudge: ['rules', '🧾 여러 코인 결재', '1등이 통과해도 다음 후보를 같은 관문으로'],
   codeLane: ['rules', '📐 코드 전용 매수', '믿을 만한 자리 · 기대 2배면 AI 없이 작게'],
   staleExit: ['rules', '😴 제자리 정리', '오래 안 움직이는 보유를 빨리 정리'],
+  deskMode: ['proof', '🎯 전담 코인 데스크', '유진이 코인 10개만 계속 봄 · 증명된 코인만 실전'],
+  deskMaxOpen: ['rules', '🎯 데스크 동시 보유', '전체 동시 보유·하루 손실 한도는 같이 씀'],
   staleMin: ['rules', '😴 제자리 분', '자동이면 성적으로 30~60분'],
   realtimeWs: ['rules', '⚡ 실시간 시세', '웹소켓 체결마다 손절·익절 점검 · 끊기면 조회'],
   scoreSize: ['rules', '점수별 크기', '⭐ 미만 점수면 절반'],

@@ -73,6 +73,7 @@ import { rtBoardText } from './realtime.js'; // ⚡ v197 실시간 시세 현황
 import { imBoardText } from './instant.js'; // 🎯 v198 즉시 회의 현황 한 줄
 import { fnCard, fnBoardText } from './funnel.js'; // 📉 v202 매수 깔때기
 import { clText } from './codelane.js'; // 📐 v202 코드 매수 한 줄
+import { deskCardHtml, deskLogHtml } from './deskui.js'; // 🎯 v212 전담 데스크 (유진 카드 · 📋 전담 일지)
 import { staleText } from './stale.js'; // 😴 v202 제자리 정리 한 줄
 import { mjMax } from './multibuy.js'; // 🧾 v202
 import { leverCard, dnChip } from './levers.js'; // 📋 v176 장치 현황판 · 📋 v183 D-n 칩
@@ -134,7 +135,7 @@ function beep(notes, vol = 0.06) {
   } catch { /* 소리 없이 진행 */ }
 }
 // 직원마다 목소리 높이가 다른 '삐삐삐' 말소리
-const VOICE = { SIM: 1047, LEVI: 698, NOVA: 880, TARO: 660, DIANA: 990, VIBE: 740, BULL: 392, BEAR: 330, ZEN: 523, BLITZ: 784, GUARD: 440, ACE: 494, CHIEF: 932, INSP: 587 };
+const VOICE = { SIM: 1047, LEVI: 698, NOVA: 880, TARO: 660, DIANA: 990, VIBE: 740, BULL: 392, BEAR: 330, ZEN: 523, BLITZ: 784, GUARD: 440, ACE: 494, CHIEF: 932, INSP: 587, DESK: 622 };
 const talkSfx = who => { const f = VOICE[who] || 600; beep([[f, .04], [f * 1.12, .04], [f, .05]], 0.025); };
 const SFX = { paper: [[1568, .02], [1319, .02], [1047, .03]], work: [[523, .05], [784, .05]], open: [[988, .04], [1319, .06]], close: [[1319, .04], [988, .05]], tap: [[1175, .03]], alert: [[880, .1], [660, .1], [880, .1], [660, .1]], buy: [[523, .08], [659, .08], [784, .12]], win: [[523, .08], [659, .08], [784, .08], [1047, .2]], lose: [[392, .15], [330, .15], [262, .3]] };
 
@@ -179,7 +180,7 @@ const WORK = {
   VIBE: '🗣 시장 분위기·커뮤니티 심리 보는 중', LEVI: '📊 펀딩비·미결제약정 보는 중', BULL: '🐂 살 이유 정리하는 중', BEAR: '🐻 사면 안 될 이유 찾는 중', ZEN: '⚖ 토론 심판 보는 중',
   BLITZ: '⚡ 손절·목표가 계산 중', GUARD: '🛡 위험 검토 중', ACE: '👑 최종 판단 중', WATCH: '📡 팔지 말지 정하는 중',
   TAPE: '🧾 체결·호가창 보는 중', AGGR: '🔥 크게 들어갈 이유 찾는 중', NEUT: '⚖ 기회와 위험 저울질 중', CONS: '🧊 실패할 경로 찾는 중',
-  CHIEF: '🧑‍💼 일일 보고 쓰는 중', INSP: '🔍 검사원 4명 표 모으는 중',
+  CHIEF: '🧑‍💼 일일 보고 쓰는 중', INSP: '🔍 검사원 4명 표 모으는 중', DESK: '🎯 전담 코인 10개 보는 중',
 };
 // 직원별 조사 노트 (말풍선을 누르면 보임)
 const notes = S.load('notes', {});
@@ -244,13 +245,14 @@ function openSheet(k) {
   const t = n ? new Date(n.at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Seoul' }) : '';
   const safeUrl = u => /^https:\/\//.test(u || '') ? u : '';
   card.innerHTML = `<header><b id="sheet-name">${esc(nameOf(k))}</b><span>${esc(ROSTER[k] || '')}${t ? ' · ' + t + ' 조사' : ''}</span><button id="sheet-x" aria-label="닫기">✕</button></header>`
-    + jobSheetHtml(k) + (k === 'CHIEF' ? `<h4>🧑‍💼 최근 보고</h4>${chiefHtml(false)}` : '')
-    + (k === 'CHIEF' ? '' : !n ? `<p class="none">아직 조사한 자료가 없어요. 근무를 시작하면 여기에 정리됩니다.</p>`
+    + jobSheetHtml(k) + (k === 'CHIEF' ? `<h4>🧑‍💼 최근 보고</h4>${chiefHtml(false)}` : '') + (k === 'DESK' ? `<h4>🎯 전담 코인</h4>${deskHtml()}` : '')
+    + (k === 'CHIEF' || k === 'DESK' ? '' : !n ? `<p class="none">아직 조사한 자료가 없어요. 근무를 시작하면 여기에 정리됩니다.</p>`
       : `<p class="sum">${esc(n.summary || '')}</p>` + (n.sections || []).map(sec => `<h4>${esc(sec.h)}</h4>` + (sec.items?.length
         ? `<ul>${sec.items.map(i => `<li>${esc(i.t || '')}${i.sub ? `<small>${esc(i.sub)}</small>` : ''}${i.body ? `<p>${esc(i.body)}</p>` : ''}${safeUrl(i.url) ? `<a href="${esc(i.url)}" target="_blank" rel="noopener">원문 보기 ↗</a>` : ''}</li>`).join('')}</ul>`
         : '<p class="none">없음</p>')).join(''));
   $('#sheet').classList.remove('hide');
   $('#sheet-x').onclick = closeSheet;
+  if (k === 'DESK') deskPinWire(card);
   beep(SFX.open, 0.03);
 }
 // 🎮 매수·매도 확정 결과를 사무실 화면에 픽셀 게임처럼 (여러 개면 차례로)
@@ -444,6 +446,9 @@ function chiefHtml(withBtn = true) {
     + (r.proposals?.length ? `<h3>📝 개선 제안서 (글로만 · 설정은 안 바뀜)</h3>${r.proposals.map(p => `<div class="row"><span><b>${esc(nameOf(dw(p.who)))}</b>: ${esc(p.what)}<br><small class="muted">왜: ${esc(p.why)} · 근거: ${esc(p.evidence)}</small></span></div>`).join('')}` : '')
     + btn;
 }
+// 🎯 v212 유진 카드 (📌 고정 단추 → engine.deskPin)
+function deskHtml() { try { return deskCardHtml({ cfg: engine.cfg, trades: J.trades(), names: engine.names || {}, esc }); } catch (e) { return `<p class="empty">전담 데스크 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
+function deskPinWire(box) { box?.querySelectorAll?.('[data-dkpin]').forEach(b => { b.onclick = () => { try { engine.deskPin?.(b.dataset.dkpin, b.dataset.on === '1'); } catch { /* 화면만 */ } openSheet('DESK'); }; }); }
 function renderChief() { const el = $('#chiefcard'); if (el) el.innerHTML = chiefHtml(); }
 function openOnePage() {
   const d = onePageData(engine.cfg, jobCtx()), { mode, s, nets, es, ex, ag, ugs, cs, bt, bd, rl, cw } = d;
@@ -530,6 +535,7 @@ const ui = {
   alert: () => { office.alert(); beep(SFX.alert); if (navigator.vibrate) navigator.vibrate([200, 100, 200]); showTab('office'); },
   fx: kind => { office.burst(kind); beep(SFX[kind] || SFX.buy); if (kind === 'buy') try { floor?.bought(); } catch { /* 화면만 */ } },
   popup: o => pxPop(o),
+  deskSig: () => { office.deskSig = Date.now(); }, // 🎯 v212 유진 모니터 벽 깜빡
   toss: (from, to) => office.toss(from, to),
   gather: (froms, to) => office.gather(froms, to),
   render: e => render(e),
@@ -606,7 +612,7 @@ function render(e = engine) {
 }
 
 // ── 직원 카드 (사무실 아래, 옆으로 넘김). 누르면 그 직원의 최근 판단
-const CREW = ['SIM', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'TAPE', 'BULL', 'BEAR', 'ZEN', 'BLITZ', 'AGGR', 'NEUT', 'CONS', 'WATCH', 'INSP', 'ACE', 'CHIEF']; // 🔍 다인(감사관) 다음 승우
+const CREW = ['SIM', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'TAPE', 'BULL', 'BEAR', 'ZEN', 'BLITZ', 'DESK', 'AGGR', 'NEUT', 'CONS', 'WATCH', 'INSP', 'ACE', 'CHIEF']; // 🎯 v212 유진(전담 데스크)은 BLITZ 다음 // 🔍 다인(감사관) 다음 승우
 // 🧑‍⚖️ v191 도현 빼기(⚙ zenOff 켬)면 사무실·직원 카드·직무표에서 도현을 뺌 (도현 말은 다인 말풍선으로 · 기록은 그대로)
 function zoUi() { return engine?.cfg?.zenOff !== false; }
 const crewList = () => (zoUi() ? CREW.filter(k => k !== 'ZEN') : CREW);
@@ -632,7 +638,7 @@ function renderCrew() {
     const st = b.querySelector('.st'); if (st.textContent !== label) { st.textContent = label; st.className = 'st s-' + cls; }
     const what = s === 'work' ? (WORK[k] || '').replace(/^\S+\s/, '') : p?.away ? office.awayText(k) : s === 'walk' ? (p?.atMeet ? '회의실로 가는 중' : '자리로 돌아가는 중') : p?.atMeet ? '회의실' : '자리에서 대기';
     b.querySelector('.what').textContent = what;
-    b.querySelector('.cost').textContent = k === 'INSP' ? '코드 · AI 0원' : `오늘 AI ${won(Math.round(crewCost[k] || 0))}원${crewNg[k]?.n >= NG.minN ? ` · 📏 수치 ${crewNg[k].pct}%` : ''}`; // 🔍 다인은 코드 직원
+    b.querySelector('.cost').textContent = k === 'DESK' ? '코드 · AI 0원 · 🎯 전담' : k === 'INSP' ? '코드 · AI 0원' : `오늘 AI ${won(Math.round(crewCost[k] || 0))}원${crewNg[k]?.n >= NG.minN ? ` · 📏 수치 ${crewNg[k].pct}%` : ''}`; // 🔍 다인은 코드 직원
     const lv = crewLv[k]; b.querySelector('.lvl').textContent = lv ? `${lv.title}${'★'.repeat(Math.max(0, lv.lv - 1))} · 적중 ${lv.hit ?? '—'}%` : '';
   }
 }
@@ -1071,6 +1077,7 @@ function renderRecord0() {
   { const el = $('#cscard'); if (el) { try { el.innerHTML = csCard(engine.cfg, J.trades(), csLog(), undefined, esc); } catch (e) { el.innerHTML = `<p class="empty">차트 신호 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } } // ⚡ v205
   { const el = $('#yrcard'); if (el) { try { el.innerHTML = yrCard(engine.cfg, Date.now(), engine.yrCache?.idx ? engine.yrCache.usage() : null, undefined, esc); } catch (e) { el.innerHTML = `<p class="empty">1년 시험 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 📈 v189
   renderJobs(); renderChief(); // 📋 · 🧑‍💼
+  { const el = $('#desklog'); if (el) { try { el.innerHTML = deskLogHtml({ cfg: engine.cfg, trades: J.trades(), esc }); } catch (e) { el.innerHTML = `<p class="empty">전담 일지를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🎯 v212
   try { mountV201(engine, esc, $); } catch { /* 🔬📊🛡 v201 */ }
   renderNews(); // 📰
   renderTheme(); // 🧩
@@ -1318,6 +1325,8 @@ function fillForm() {
   if (f.elements.instantMeet) f.elements.instantMeet.value = c.instantMeet === 'off' ? 'off' : 'on'; // 🎯 v198
   if (f.elements.multiJudge) f.elements.multiJudge.value = String(mjMax(c)); // 🧾 v202
   for (const k of ['codeLane', 'staleExit']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'on'; // 📐😴 v202
+  if (f.elements.deskMode) f.elements.deskMode.value = ['auto', 'shadow', 'off'].includes(c.deskMode) ? c.deskMode : 'auto'; // 🎯 v212
+  if (f.elements.deskMaxOpen) f.elements.deskMaxOpen.value = String([1, 2, 3, 4, 5].includes(+c.deskMaxOpen) ? +c.deskMaxOpen : 3); // 🎯 v212
   if (f.elements.staleMin) f.elements.staleMin.value = [30, 45, 60].includes(+c.staleMin) ? String(+c.staleMin) : 'auto'; // 😴 v202
   for (const k of ['fakeDropStop', 'confGate']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'on'; // 🪤🎚 v196
   if (f.elements.buyStrength) f.elements.buyStrength.value = BS_LEVELS.includes(c.buyStrength) ? c.buyStrength : 'normal'; // 💪 v196 매수 강도
@@ -1403,6 +1412,8 @@ $('#settings').onsubmit = ev => {
   if (f.elements.instantMeet) c.instantMeet = f.elements.instantMeet.value === 'off' ? 'off' : 'on'; // 🎯 v198
   if (f.elements.multiJudge) c.multiJudge = mjMax({ multiJudge: f.elements.multiJudge.value }); // 🧾 v202
   for (const k of ['codeLane', 'staleExit']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'on'; // 📐😴 v202
+  if (f.elements.deskMode) c.deskMode = ['auto', 'shadow', 'off'].includes(f.elements.deskMode.value) ? f.elements.deskMode.value : 'auto'; // 🎯 v212
+  if (f.elements.deskMaxOpen) c.deskMaxOpen = [1, 2, 3, 4, 5].includes(+f.elements.deskMaxOpen.value) ? +f.elements.deskMaxOpen.value : 3; // 🎯 v212
   if (f.elements.staleMin) c.staleMin = [30, 45, 60].includes(+f.elements.staleMin.value) ? +f.elements.staleMin.value : 'auto'; // 😴 v202
   for (const k of ['fakeDropStop', 'confGate']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'on'; // 🪤🎚 v196
   if (f.elements.buyStrength) c.buyStrength = BS_LEVELS.includes(f.elements.buyStrength.value) ? f.elements.buyStrength.value : 'normal'; // 💪 v196 매수 강도

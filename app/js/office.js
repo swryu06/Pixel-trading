@@ -45,6 +45,8 @@ function variant(kind) {
     case 'bald': put(r, 0, '............'); put(r, 1, '....ssss....'); put(r, 2, '..hssssssh..'); break;
     case 'bun': put(r, 0, '....hhhh....'); r.unshift; put(r, 1, '...hhhhhh...'); put(r, 2, '..hhhhhhhh..'); put(r, 3, '.hhssssssh..'); break;
     // 🔍 감사관: 단발머리 + 초록 눈가리개 챙(o) + 목에 건 흰 출입증(w)
+    // 🎯 유진: 옆으로 묶은 머리(h) + 한쪽 귀 헤드셋·마이크(a)
+    case 'headset': put(r, 1, '...hhhhhhh..'); put(r, 2, '..hhhhhhhhhh'); put(r, 3, '.ahssssssh.h'); put(r, 4, '.asseesses.h'); put(r, 5, '.assssssss..'); put(r, 6, '..assmmss...'); break;
     case 'visor': put(r, 0, '...hhhhhh...'); put(r, 1, '..hhhhhhhh..'); put(r, 2, '.oooooooooo.'); put(r, 3, '.hssssssssh.'); put(r, 4, '.hsseessesh.'); put(r, 5, '.hssssssssh.'); put(r, 6, '.h.ssmmss.h.'); put(r, 9, '.cccaacwccc.'); break;
   }
   return r;
@@ -71,6 +73,8 @@ export const AGENTS = {
   // 🧑‍💼 실장 수빈: 하루 한 번 숫자로 일일 보고 (회의·투표엔 안 들어감). 올림머리 · 짙은 회색 정장 · 민트 포인트 (오리지널)
   CHIEF: { kind: 'bun', hair: '#2c1e1a', skin: '#f3cda6', shirt: '#4a4e5a', acc: '#7fe0c0', pants: '#262832', label: 'CHIEF', role: '실장 · 일일 보고' },
   // 🔍 감사관 다인: 검사원 4명을 합친 코드 직원. 짙은 자주 단발 · 초록 눈가리개 챙 · 갈색 조끼 · 금색 넥타이 · 흰 출입증 (오리지널)
+  // 🎯 전담 데스크 유진: 코드 직원 (AI 0원). 밤색 옆 묶음 머리 · 연두 헤드셋 · 남색 후드 (오리지널)
+  DESK: { kind: 'headset', hair: '#5a3424', skin: '#f2cba6', shirt: '#2e3e6e', acc: '#9be05a', pants: '#232a3a', label: 'DESK', role: '전담 데스크' },
   INSP: { kind: 'visor', hair: '#3a2448', skin: '#f0c8a4', shirt: '#8e5a3c', acc: '#ffd84a', pants: '#2a2430', horn: '#2fae6e', label: 'INSP', role: '감사관' },
 };
 
@@ -104,10 +108,10 @@ const SEATS = {
   NOVA: [46, 204], TARO: [116, 204], DIANA: [186, 204],
   VIBE: [46, 278], LEVI: [116, 278], TAPE: [186, 278],
   BULL: [282, 204], BEAR: [336, 204], ZEN: [310, 278], INSP: [344, 278],
-  BLITZ: [56, 360], WATCH: [142, 360],
+  BLITZ: [56, 360], WATCH: [142, 360], DESK: [100, 360], // 🎯 v212 유진: 트레이딩팀 가운데 (작은 모니터 벽)
   AGGR: [210, 360], NEUT: [270, 360], CONS: [330, 360],
 };
-const DESK = { SIM: { mons: 3, wide: 52, paper: false }, BLITZ: { mons: 3, wide: 52 }, ACE: { wide: 44, plate: true }, ZEN: { wide: 36 }, CHIEF: { wide: 26 }, INSP: { wide: 24, paper: false } };
+const DESK = { SIM: { mons: 3, wide: 52, paper: false }, BLITZ: { mons: 3, wide: 52 }, ACE: { wide: 44, plate: true }, ZEN: { wide: 36 }, CHIEF: { wide: 26 }, INSP: { wide: 24, paper: false }, DESK: { wide: 26, paper: false, wall: true } };
 // 회의 때 앉는 자리: 강세·약세는 테이블 양 끝, 판정은 가운데, 감사관은 판정 오른쪽
 const MEET = { BULL: [122, 96], BEAR: [240, 96], ZEN: [180, 74], INSP: [214, 74] };
 // 이름표 왼쪽 x: 사람 가운데 · 바깥 벽(양쪽 2px) 안쪽으로 (테두리 1px 포함) → 벽 옆 자리(다인)의 이름표가 벽에 붙거나 잘리지 않게
@@ -191,7 +195,7 @@ const PX_EXIT = {
   SIM: [[[84, 114], [84, 132], [50, 132]], '2:50'], ACE: [[[344, 96], [344, 128], [298, 128]], '2:298'], CHIEF: [[[298, 117]], '2:298'],
   NOVA: [[], '2:46'], TARO: [[], '2:116'], DIANA: [[], '2:186'], VIBE: [[], 'm:46'], LEVI: [[], 'm:116'], TAPE: [[], 'm:186'],
   BULL: [[], '2:282'], BEAR: [[], '2:336'], ZEN: [[], '2:310'],
-  BLITZ: [[], '3:56'], WATCH: [[], '3:142'], AGGR: [[], '3:210'], NEUT: [[], '3:270'], CONS: [[], '3:330'],
+  BLITZ: [[], '3:56'], WATCH: [[], '3:142'], DESK: [[], '3:100'], AGGR: [[], '3:210'], NEUT: [[], '3:270'], CONS: [[], '3:330'],
 };
 const pxExit = (k, L) => (k === 'INSP' ? [L.routeUp.INSP.slice(0, -1).map(p => p.slice()), '2:309'] : PX_EXIT[k] ? [PX_EXIT[k][0].map(p => p.slice()), PX_EXIT[k][1]] : null);
 // 산책 장소: 통로 점 → 거쳐 가는 점 → 설 자리 (마지막) · 정수기·커피는 휴게 공간 · 화장실 문·창문은 왼쪽 벽
@@ -242,8 +246,9 @@ function lamp(c, a, b) { R(c, OL, a - 1, b - 16, 3, 16); R(c, '#fff3a8', a - 5, 
 function sign(c, s, a, b) { c.font = `8px ${FONT}`; c.textBaseline = 'middle'; const w = Math.ceil(c.measureText(s).width) + 8; R(c, OL, a - 1, b - 1, w + 2, 12); R(c, '#2e3448', a, b, w, 10); c.fillStyle = '#ffd84a'; c.fillText(s, a + 4, b + 5.5); }
 
 // 책상 (위에서 비스듬히): 상판·앞판·모니터·키보드·머그·서류·의자
-function desk(c, a, b, { busy = false, mons = 1, wide = 40, paper = true, plate = false } = {}, t = 0) {
+function desk(c, a, b, { busy = false, mons = 1, wide = 40, paper = true, plate = false, wall = false, sig = false } = {}, t = 0) {
   const top = b - 12, l = a - wide / 2;
+  if (wall) { for (let i = 0; i < 10; i++) { const x = a - 12 + (i % 5) * 5, y = top - 20 + (i >= 5 ? 5 : 0); R(c, '#2a2d38', x, y, 5, 5); R(c, sig ? (((t / 120 + i) | 0) % 2 ? '#9be05a' : '#e8f86a') : busy ? '#5ab8e4' : '#4a5868', x + 1, y + 1, 3, 3); } } // 🎯 v212 유진 모니터 벽 10대 (신호 때 깜빡)
   box(c, '#e7c793', l, top, wide, 9); R(c, '#f4dcae', l, top, wide, 2);
   box(c, '#c99d62', l, top + 9, wide, 6); R(c, '#ad8148', l + 3, top + 15, 3, 5); R(c, '#ad8148', l + wide - 6, top + 15, 3, 5);
   const xs = mons === 3 ? [-13, 0, 13] : [0];
@@ -889,7 +894,7 @@ export class Office {
     const items = [{ y: 100, draw: () => meetTable(c) }];
     for (const [k, p] of Object.entries(this.people)) {
       const [sx, sy] = this.L.seats[k], home = !p.atMeet && !p.atSell && !p.walking && p.x === sx && p.y === sy;
-      items.push({ y: sy + 4.5, draw: () => desk(c, sx, sy + 4, { ...(this.L.desk[k] || {}), busy: p.busy && home }, t) });
+      items.push({ y: sy + 4.5, draw: () => desk(c, sx, sy + 4, { ...(this.L.desk[k] || {}), busy: p.busy && home, sig: k === 'DESK' && Date.now() - (this.deskSig || 0) < 4000 }, t) });
       if (!p.hidden) items.push({ y: p.y, draw: () => { // 🚶 화장실 안이면 안 보임 (이름표는 문 앞에)
         const blink = ((t + p.blinkAt) % 4200) < 140;
         const frame = { blink, talk: p.talkUntil > t && ((t / 160) | 0) % 2, walk: p.walking ? 1 + (((t / 130) | 0) % 2) : 0, type: p.busy && home ? 1 + (((t / 110) | 0) % 2) : 0, bob: !p.walking && ((t / 900 + p.blinkAt) | 0) % 2 };

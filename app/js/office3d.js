@@ -93,6 +93,7 @@ export const LOOK = {
   WATCH: { hair: '#3d2d22', shirt: '#4e9c5a', phones: '#e8e3da' },
   ACE: { hair: '#1e1c1b', shirt: '#2c2f38', suit: true, pants: '#25272e' },
   CHIEF: { hair: '#4b3426', shirt: '#9a9b9f', bun: true },
+  DESK: { hair: '#5a3424', shirt: '#2e3e6e', phones: '#9be05a' }, // 🎯 v212 유진 (헤드셋)
 };
 // 책상 모양 (모니터 수 · 폭은 논리 wide 에서)
 const MONS = { SIM: 3, BLITZ: 3, WATCH: 2, TAPE: 2 };
@@ -451,6 +452,7 @@ export const SEAT3 = {
   BLITZ: [0.6, 3.0, '+z', { mons: 3, w: 1.9 }], WATCH: [2.9, 3.0, '+z', { mons: 2, w: 1.7 }],
   AGGR: [7.1, -0.5, '+z'], NEUT: [9.4, -0.5, '+z'], CONS: [8.3, 2.0, '+z', { mons: 2 }],
   ACE: [8.9, -6.4, '+z', { wood: true, w: 2.0, d: 0.95 }], CHIEF: [7.2, -3.95, '+x', { w: 1.3 }],
+  DESK: [-9.7, -6.7, '-x', { w: 1.5, wall10: true }], // 🎯 v212 유진: 왼쪽 뒤 창가 · 모니터 벽 10대
 };
 // 토론방 (토론 때 강혁·동헌이 작은 탁자를 마주 봄)
 const DEB_T = [-3.1, -6.1], SELL_T = [6.4, 2.6];
@@ -480,6 +482,7 @@ const EXIT3 = {
   SIM: [[[-9.78, -3.9]], 'A'], TARO: [[[-9.78, -1.0]], 'A1'], VIBE: [[[-9.78, 5.3]], 'B'], NOVA: [[], 'N'], DIANA: [[[-6.38, -1.0]], 'A1'], LEVI: [[], 'J'], TAPE: [[[-8.08, 5.3]], 'B'],
   INSP: [[[-0.25, -6.18]], 'K'], ZEN: [[[2.0, -6.18]], 'E'], BULL: [[], 'Lb'], BEAR: [[], 'K'], BLITZ: [[], 'BL'], WATCH: [[], 'WA'],
   AGGR: [[[5.9, -1.28], [5.9, -0.75]], 'G0'], NEUT: [[[8.25, -1.28], [8.25, 0.75], [5.9, 0.75], [5.9, -0.75]], 'G0'], CONS: [[[5.9, 1.22], [5.9, -0.75]], 'G0'],
+  DESK: [[[-8.92, -4.6], [-7.6, -4.6]], 'A'], // 🎯 v212 창가 자리 → 왼쪽 통로
   CHIEF: [[[5.6, -3.95]], 'F'], ACE: [[[7.3, -7.18], [7.3, -4.85], [6.5, -4.85], [6.5, -4.33], [5.6, -4.33]], 'F'], // 문 앞 수빈 의자 뒤로 비켜 감
 };
 // 산책 장소: 통로 점 · 거쳐 가는 점 · 설 자리 · 바라볼 곳 (정수기·커피는 앞 안내 데스크 옆 · 창가·화장실 문은 왼쪽 뒤)
@@ -716,6 +719,7 @@ function buildDesks(L) {
     const s = SEAT3[k]; if (!s) continue;
     const u = new T.Group(), o = s[3] || {};
     const { g: dg, screens: sc } = desk3({ ...o, seed: seed++ }); u.add(dg);
+    if (o.wall10) { const w = (o.w || 1.6) - 0.1, sw = w / 5 - 0.04; for (let i = 0; i < 10; i++) { const sm = screenMat(i % 3 ? 'chart' : 'code', seed + i), s = mesh(new T.PlaneGeometry(sw, 0.26), sm, false, false); at(s, -w / 2 + sw / 2 + 0.02 + (i % 5) * (sw + 0.04), i < 5 ? 1.5 : 1.8, -(o.d || 0.85) / 2 + 0.06); s.userData.dyn = true; dg.add(s); sc.push(sm); } dg.add(at(rbox(w + 0.08, 0.66, 0.04, 0.01, C.mon), 0, 1.65, -(o.d || 0.85) / 2 + 0.03)); } // 🎯 v212 유진 모니터 벽 10대
     u.add(at(chair3(k === 'ACE' ? '#5a3a2c' : C.chair), 0, 0, 0.78));
     u.position.set(s[0], 0, s[1]); u.rotation.y = ROT[s[2]]; g.add(u);
     screens[k] = sc;
@@ -894,7 +898,7 @@ function makeRenderer(office, host, wrap, renderer) {
         c.gl.material.opacity = 0.28 + 0.2 * pulse; c.rg.material.opacity = 0.75 + 0.2 * pulse;
       }
       const sc = desks.screens[k];
-      if (sc) { const want2 = p.busy && home ? 1.05 + Math.sin(t * 0.01 + c.seed) * 0.08 : 0.3; for (const m of sc) m.emissiveIntensity += (want2 - m.emissiveIntensity) * k2; }
+      if (sc) { const want2 = k === 'DESK' && Date.now() - (o.deskSig || 0) < 4000 ? 1.4 + Math.sin(t * 0.03) * 0.5 : p.busy && home ? 1.05 + Math.sin(t * 0.01 + c.seed) * 0.08 : k === 'DESK' ? 0.6 : 0.3; for (const m of sc) m.emissiveIntensity += (want2 - m.emissiveIntensity) * k2; }
     }
     // 고양이 (앞 안내 데스크 옆을 오감)
     const cg = kitty.g, cp = catPos(); cg.position.set(cp.x, 0, cp.z); cg.rotation.y = lerpAng(cg.rotation.y, o.cat.dir > 0 ? Math.PI / 2 : -Math.PI / 2, k1);

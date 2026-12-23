@@ -30,6 +30,7 @@ export const methods = {
     t(() => paceBoardText(this.paceInfo(now), this.cfg));
     t(() => rbBoardText(undefined, now));
     t(() => wallBoardText(undefined, now));
+    t(() => this.deskBoard?.(now)); // 🎯 v212 전담 데스크
     t(() => csNote(undefined, Object.fromEntries(['NOVA', 'VIBE'].map(w => [w, this.llm?.models?.(w)]))));
     return out;
   },

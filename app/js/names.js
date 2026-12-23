@@ -4,7 +4,8 @@ export const NAMES = {
   BULL: ['강혁', '강세'], BEAR: ['동헌', '약세'], ZEN: ['도현', '판정'], BLITZ: ['성안', '매매'], GUARD: ['리스크팀', '안전장치'], WATCH: ['지훈', '보유 감시'], TAPE: ['하준', '체결·호가'],
   TARO_CODE: ['민재(코드)', '차트 코드 그림자'], AGGR: ['태오', '공격형'], NEUT: ['서진', '중립형'], CONS: ['민호', '보수형'], ACE: ['승우', '대표 · 최종 결정'],
   CHIEF: ['수빈', '실장'], // 🧑‍💼 일일 보고 (회의·투표·채점엔 안 들어감)
-  INSP: ['다인', '감사관'], // 🔍 코드 검사원 4명을 합친 직원 (AI 0원 · 투표·채점·AI 비용표엔 안 들어감)
+  INSP: ['다인', '감사관'],
+  DESK: ['유진', '전담 코인 데스크'], // 🎯 v212 코드 직원 (AI 0원 · 회의·투표·채점엔 안 들어감) // 🔍 코드 검사원 4명을 합친 직원 (AI 0원 · 투표·채점·AI 비용표엔 안 들어감)
 };
 export const nameOf = k => NAMES[k]?.[0] || k;
 export const roleOf = k => NAMES[k]?.[1] || '';
@@ -18,7 +19,7 @@ const KEY_RE = new RegExp(`(?<![A-Za-z0-9_])(${Object.keys(NAMES).sort((a, b) =>
 export const koNames = s => typeof s === 'string' ? s.replace(/\*\*([^*\n]+?)\*\*/g, '$1').replace(KEY_RE, k => NAMES[k][0]) : s;
 // AI에게 알려 줄 동료 명단: "강혁(BULL, 강세)" …
 //  다인(INSP)은 뺌: 증명 전엔 AI 지시문이 예전 그대로여야 함 (증명 뒤 승우에게 가는 한 줄은 '감사관 다인'이라고 스스로 밝힘)
-export const rosterKo = () => Object.entries(NAMES).filter(([k]) => k !== 'GUARD' && k !== 'TARO_CODE' && k !== 'CHIEF' && k !== 'INSP').map(([k, [n, r]]) => `${n}(${k}, ${r})`).join(', ');
+export const rosterKo = () => Object.entries(NAMES).filter(([k]) => k !== 'GUARD' && k !== 'TARO_CODE' && k !== 'CHIEF' && k !== 'INSP' && k !== 'DESK').map(([k, [n, r]]) => `${n}(${k}, ${r})`).join(', ');
 
 // 💬 콘솔은 짧게: 첫 문장만 (근거 ID [T1] 같은 건 빼고). 길면 눌러서 전체 보기
 const SHORT_MAX = 70;
