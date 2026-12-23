@@ -29,18 +29,14 @@ const rowsOf = (m, n, f, t0 = 1e12, gap = 3600e3) => Array.from({ length: n }, (
 const prove = (m, t0 = Date.now() - 40 * 3600e3) => S.save(D.DK.key, { rows: rowsOf(m, 30, i => (i % 2 ? 0.6 : 0.1), t0), open: [] });
 const X0 = { name: '에이', why: 'VWAP 눌림', entry: 1000, ask: 1001, last: 1000, sp: 0.1, stopPct: 0.6, tg: 1.2, mkt: true, su: null, f: { A: 1, B: 1, C: 1, D: 1, F: 1 }, en: 0.4 };
 
-test('② 코인 증명: 들어온 뒤(since) 줄만 · 30분 안 겹치는 줄은 한 묶음 · t ≥ 2 · 그 코인 🧪 통과', () => {
-  const good = rowsOf('A', 30, i => (i % 2 ? 0.6 : 0.1));
-  assert.equal(D.coinProof(good, 'A').live, true);
-  assert.equal(D.coinProof(good, 'A', null, good[5].t).live, false, '고르기 전 줄은 증명에 안 씀');
-  assert.match(D.coinProof(good, 'A', null, good[5].t).why, /24\/30/);
+test('② 코인 성적: 들어온 뒤(since) 줄만 · 30분 안 겹치는 줄은 한 묶음 · 확실히 손해(30묶음↑ · t ≤ −1)일 때만 뺌', () => {
+  const bad = rowsOf('A', 40, i => (i % 2 ? 0.2 : -0.5));
+  assert.equal(D.coinProof(bad, 'A').live, false);
+  assert.equal(D.coinProof(bad, 'A', { st: 'ok' }, bad[15].t).live, true, '고르기 전 줄은 안 씀 → 24묶음 · 아직 성적 쌓기');
   // 5분마다 신호 · 보유 30분 → 겹치는 줄 6개가 한 묶음
-  const dense = rowsOf('A', 60, i => (i % 2 ? 0.6 : 0.1), 1e12, 5 * 60e3);
-  assert.equal(D.deskClusters(dense).length, 10); assert.equal(D.coinProof(dense, 'A').live, false, '줄 60개지만 묶음 10개');
-  assert.equal(D.DK.tMin, 2);
-  // 앞은 벌고 뒤는 잃음 → 평균·t 가 넘어도 🧪 안 됨
-  const late = rowsOf('A', 40, i => (i < 30 ? 0.8 : -0.3));
-  const p = D.coinProof(late, 'A'); assert.equal(p.live, false); assert.match(p.why, /이 코인 🧪/);
+  const dense = rowsOf('A', 60, i => (i % 2 ? 0.2 : -0.5), 1e12, 5 * 60e3);
+  assert.equal(D.deskClusters(dense).length, 10); assert.equal(D.coinProof(dense, 'A', { st: 'ok' }).live, true, '줄 60개지만 묶음 10개 → 계속');
+  assert.equal(D.coinProof([], 'A').live, true, '기록 없어도 바로 실전');
 });
 
 test('① 낡은 봉: 1분봉(2분)·추세(6분) 넘으면 안 셈 · 봉을 못 받으면 버림', async () => {

@@ -1,5 +1,5 @@
 // 🎯 v212 전담 데스크 화면 (유진 직원 카드 · 📋 전담 일지) · 그리기만 (요청 0 · AI 0원)
-import { DK, dsLoad, dkLoad, coinProof, coinRest, deskModeOf, deskMaxOf } from './desk.js';
+import { DK, dsLoad, dkLoad, coinProof, coinRest, deskModeOf, deskMaxOf, liveCount, deskSizeK } from './desk.js';
 import { SU_KO } from './setups.js';
 import { DT_BY, DT_SHADOW } from './desktech.js';
 import { DX, techPool, techEv, bestTech, flowProof, dnChip } from './desktechx.js'; // 🎯 v212 유진 기술 · 🔍 다인 감사 그림자
@@ -14,9 +14,10 @@ export function coinStateOf(m, { cfg = {}, v = dkLoad(), trades = [], now = Date
   const r = coinRest(trades, m, now, cfg.mode);
   if (r) return { k: 'rest', t: `😴 쉼 (${r.why})` };
   const p = coinProof(v.rows, m, null, (ds || dsLoad()).since?.[m] || 0); // 🔧 v212 검사: 들어온 뒤 줄로만
-  if (p.live && deskModeOf(cfg) === 'auto') return { k: 'live', t: '🟢 실전' };
-  if (p.live) return { k: 'proven', t: '🟢 증명됨 (⚙ 그림자만)' };
-  return { k: 'shadow', t: `그림자 ${Math.min(p.n, DK.minRows)}/${DK.minRows}${p.n >= DK.minRows ? ` · ${p.why}` : ''}` };
+  // 🔧 v212 대표님: 바로 실전 · 첫 20번 절반 → 성적 좋으면 ×1 · 확실히 손해면 뺌
+  if (p.live && deskModeOf(cfg) === 'auto') { const n = liveCount(trades, m, cfg.mode), k = deskSizeK(trades, m, cfg.mode); return { k: 'live', t: n < DK.halfN ? `🟢 실전 · 절반 ${n}/${DK.halfN}` : `🟢 실전 · ×${k}` }; }
+  if (p.live) return { k: 'proven', t: '🟢 (⚙ 그림자만)' };
+  return { k: 'shadow', t: `⛔ 뺌 · ${p.why}` };
 }
 // 유진 직원 카드
 export function deskCardHtml({ cfg = {}, ds = dsLoad(), v = dkLoad(), trades = [], names = {}, esc = id0, now = Date.now() } = {}) {

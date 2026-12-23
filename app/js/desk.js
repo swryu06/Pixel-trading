@@ -310,17 +310,15 @@ export function deskClusters(R = [], gap = DK.clusterMs) {
   for (const r of [...R].sort((a, b) => a.t - b.t)) { if (!c || r.t - c.t >= gap) { c = { t: r.t, sum: 0, k: 0 }; out.push(c); } c.sum += r.net; c.k++; }
   return out.map(x => ({ t: x.t, net: x.sum / x.k, k: x.k }));
 }
-// 코인 상태: 그림자 → 🟢 실전 (그 코인이 들어온 since 뒤 줄 · 30분 묶음 30개↑ · 평균 > 0 · t ≥ 2 · 그 코인 🧪 통과 · 데스크 전체 🧪 '안 됨' 아님)
+// 코인 상태 (🔧 v212 대표님: "유진이 사게해 · 절반으로 성적 쌓자"): 바로 🟢 실전 (첫 20번 ×0.5)
+//  빼는 건 확실히 손해일 때만: 그 코인이 들어온 뒤 30분 묶음 30개↑ · 평균 + 표준오차 < 0 (t ≤ −1) · 또는 데스크 전체 🧪 ✗
+//  (예전 증명 길 '그림자 30 · t ≥ 2 · 🧪 통과'는 대표님 결정으로 씀 안 함 · 손절·한도·잠금·관문·쉼은 그대로)
 export function coinProof(rows = [], m, pooled = null, since = 0) {
   const R = rows.filter(r => r.m === m && fin(r.net) && fin(r.t) && !(r.t <= (since || 0))), C = deskClusters(R), st = statA(aggSum(C.map(r => [1, r.net, r.net * r.net])));
-  if (st.n < DK.minRows) return { live: false, n: st.n, why: `그림자 ${st.n}/${DK.minRows}` };
-  if (!(st.m > 0)) return { live: false, n: st.n, m: st.m, why: `그림자 평균 ${st.m}% ≤ 0` };
-  if (!(st.t >= DK.tMin)) return { live: false, n: st.n, m: st.m, t: st.t, why: `t ${st.t} < ${DK.tMin}` };
-  const cv = verdict(C.map(r => ({ t: r.t, net: r.net })), DK.cvt);
-  if (cv.st !== 'ok') return { live: false, n: st.n, m: st.m, t: st.t, why: `이 코인 🧪 ${cv.why}` };
+  if (st.n >= DK.minRows && fin(st.t) && st.t <= -1) return { live: false, n: st.n, m: st.m, t: st.t, why: `⛔ 기록 ${st.n}묶음 평균 ${st.m}% (확실히 손해)` };
   const v = pooled || verdict(rows.filter(r => fin(r.net)).map(r => ({ t: r.t, net: r.net })));
-  if (v.st === 'fail') return { live: false, n: st.n, m: st.m, t: st.t, why: `데스크 전체 🧪 ${v.why}` };
-  return { live: true, n: st.n, m: st.m, t: st.t, why: `평균 +${st.m}% · t ${st.t}` };
+  if (v.st === 'fail') return { live: false, n: st.n, m: st.m, t: st.t, why: `⛔ 데스크 전체 🧪 ${v.why}` };
+  return { live: true, n: st.n, m: st.m, t: st.t, why: st.n ? `🟢 실전 · 기록 ${st.n}묶음 평균 ${st.m}%` : '🟢 실전 (기록 쌓는 중)' };
 }
 // 쉼: 진 뒤 15분 · 오늘 연속 2번 짐 → 오늘 끝까지 · 최근 실전 15번(5번↑) 합계 < 0 → 3일 · 없으면 null
 export function coinRest(trades = [], m, now = Date.now(), mode = null) {
@@ -333,6 +331,12 @@ export function coinRest(trades = [], m, now = Date.now(), mode = null) {
   if (D.length >= DK.stopsDay && D.slice(-DK.stopsDay).every(t => t.pct < 0)) return { until: Date.parse(kstDay(now) + 'T00:00:00+09:00') + 86400e3, why: `오늘 연속 ${DK.stopsDay}번 손절 → 오늘 쉼`, kind: 'day' };
   if (last.pct < 0 && now - la < DK.coolMs) return { until: la + DK.coolMs, why: '손절 뒤 15분 쉼', kind: 'cool' };
   return null;
+}
+// 🔧 v212 크기: 첫 20번 ×0.5 → 그 뒤 최근 20번(비용 뺀 %) 합계 ≥ 0 이면 ×1 · 아니면 ×0.5 그대로
+export function deskSizeK(trades = [], m, mode = null) {
+  const T = trades.filter(t => t?.via === 'desk' && t.market === m && !t.gone && fin(t.pct) && (!mode || t.mode === mode));
+  if (T.length < DK.halfN) return DK.half;
+  return T.slice(-DK.halfN).reduce((a, t) => a + t.pct, 0) >= 0 ? 1 : DK.half;
 }
 // 이 코인 실전 몇 번째 (크기 ×0.5)
 export const liveCount = (trades = [], m, mode = null) => trades.filter(t => t?.via === 'desk' && t.market === m && !t.gone && (!mode || t.mode === mode)).length;
@@ -436,7 +440,7 @@ export const methods = {
     if ((this.st.day?.desk || 0) >= DK.maxDay) return `오늘 전담 데스크 매수 ${DK.maxDay}번을 다 씀`;
     let tr = []; try { tr = J.trades(); } catch { tr = []; }
     const r = coinRest(tr, m, now, this.cfg.mode); if (r) return `😴 ${r.why}`;
-    const p = coinProof(this.deskL().rows, m, null, this.deskS().since?.[m] || 0); if (!p.live) return `그림자 중 (${p.why})`;
+    const p = coinProof(this.deskL().rows, m, null, this.deskS().since?.[m] || 0); if (!p.live) return `이 코인 뺌 (${p.why})`;
     const wn = this.deskWarnNo(m, now); if (wn) return wn; // 🔧 v212 검사: 새로 유의 지정된 코인 · 목록을 못 읽으면 안 삼
     return '';
   },
@@ -729,7 +733,7 @@ export const methods = {
         if (waited && !(a > 0)) return { no: '감사 뒤 호가 모름' };
         if (a > 0 && ref > 0 && Math.abs(a / ref - 1) * 100 > DK.pxDrift) { const why = `값이 움직임 (${r2((a / ref - 1) * 100)}%)`; try { this.fnLaneHit?.('desk', null, why); } catch { /* 기록만 */ } return { no: why }; } }
       let tr = []; try { tr = J.trades(); } catch { tr = []; }
-      const n = liveCount(tr, m, this.cfg.mode), sizeK = n < DK.halfN ? DK.half : 1;
+      const n = liveCount(tr, m, this.cfg.mode), sizeK = deskSizeK(tr, m, this.cfg.mode); // 🔧 v212 첫 20번 ×0.5 · 그 뒤 최근 20번 합계 ≥ 0 이면 ×1
       const depth = (() => { try { const u = this.dkBk?.[m]?.units || []; return u.slice(0, 3).reduce((a, q) => a + (+q.ask_price || 0) * (+q.ask_size || 0), 0) || undefined; } catch { return undefined; } })();
       const r = await this.codeBuy({ m, name: x.name, px: x.entry, last: x.last, stopPct: x.stopPct, targetPct: x.tg, via: 'desk', tag: '🎯', who: 'DESK', text: `🎯 ${nm(m)}: ${x.why} → 매수${sizeK < 1 ? ` (×${sizeK} · 실전 ${n + 1}/${DK.halfN})` : ''}`,
         sizeK, su: x.su || undefined, spread: x.sp, depth, ...(x.mkt ? {} : { maker: { T: DK.makerMs / 1e3, skip: true, ...(this.broker?.live ? {} : { paperFill: () => this.deskPaperFill(m, x.entry) }) } }), thesis: `🎯 전담 데스크: ${x.why} · 기대 ${x.en}%`,

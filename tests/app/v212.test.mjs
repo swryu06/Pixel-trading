@@ -129,13 +129,14 @@ test('🎯 ⑦ 그림자 지정가: 매수호가 아래로 체결이 찍혀야 �
 
 const rowsOf = (m, n, f) => Array.from({ length: n }, (_, i) => ({ m, t: 1e12 + i * 3600e3, net: f(i), fill: 1 }));
 test('🎯 ⑦ 그림자 → 🟢 실전: 30줄 · 평균 > 0 · t ≥ 1.5 · 데스크 전체 🧪 안 됨이면 안 됨', () => {
-  assert.equal(D.coinProof(rowsOf('A', 29, i => (i % 2 ? 0.6 : 0.1)), 'A').live, false);
+  // 🔧 v212 대표님: 바로 실전 (첫 20번 ×0.5) · 확실히 손해일 때만 뺌
+  assert.equal(D.coinProof([], 'A').live, true, '기록 없어도 바로 실전');
   const good = rowsOf('A', 30, i => (i % 2 ? 0.6 : 0.1));
   assert.equal(D.coinProof(good, 'A').live, true);
-  assert.equal(D.coinProof(rowsOf('A', 40, i => (i % 2 ? 0.3 : -0.4)), 'A').live, false, '평균 ≤ 0');
-  assert.equal(D.coinProof(rowsOf('A', 40, i => (i % 2 ? 1.5 : -1.4)), 'A').live, false, 't 작음');
+  assert.equal(D.coinProof(rowsOf('A', 40, i => (i % 2 ? 0.2 : -0.5)), 'A').live, false, '확실히 손해 → 뺌');
+  assert.equal(D.coinProof(rowsOf('A', 20, i => (i % 2 ? 0.2 : -0.5)), 'A').live, true, '30묶음 전엔 손해라도 계속 (성적 쌓기)');
+  assert.equal(D.coinProof(rowsOf('A', 40, i => (i % 2 ? 1.5 : -1.6)), 'A').live, true, '조금 손해(t 작음)는 계속');
   assert.equal(D.coinProof(good, 'A', { st: 'fail', why: '뒤 −' }).live, false, '전체 🧪 안 됨');
-  assert.equal(D.coinProof(good, 'B').live, false, '코인마다 따로');
 });
 
 test('🎯 ⑥ 쉼 · 재진입: 이긴 뒤 바로 · 진 뒤 15분 · 오늘 연속 2번 짐 → 오늘 · 최근 15번 합계 < 0 → 3일', () => {
@@ -201,7 +202,8 @@ const prove = m => S.save(D.DK.key, { rows: rowsOf(m, 30, i => (i % 2 ? 0.6 : 0.
 test('🎯 ⑤ 실전 매수: 증명 전엔 안 삼 · 증명되면 공통 길 (via desk · 지정가 20초 · 첫 20번 ×0.5 · 보유에 30분·0.6R)', async () => {
   mem.clear();
   let { e, buys } = engine();
-  assert.match((await e.deskTry('KRW-A', X)).no, /그림자 중/); assert.equal(buys.length, 0);
+  S.save(D.DK.key, { rows: rowsOf('KRW-A', 40, i => (i % 2 ? 0.2 : -0.5)), open: [] }); // 확실히 손해 → 안 삼
+  assert.match((await e.deskTry('KRW-A', X)).no, /이 코인 뺌/); assert.equal(buys.length, 0);
   prove('KRW-A');
   ({ e, buys } = engine());
   const r = await e.deskTry('KRW-A', X);
@@ -246,7 +248,7 @@ test('🎯 ⑤ 관문은 하나도 안 풂: block · 새 매수 멈춤 · 그림
 
 test('🎯 ④ 1초 판단: 가족이 겹치면 그림자 기록 · 증명된 코인만 deskTry · 같은 코인 5분에 한 번', () => {
   mem.clear(); BK.bookPut('KRW-A', [{ bid_price: 1000, ask_price: 1001, bid_size: 300, ask_size: 100 }], Date.now());
-  const { e } = engine(), now = Date.now(), calls = [];
+  const { e } = engine(), now = Date.now(), calls = []; e.cfg.deskMode = 'shadow'; // ⚙ 그림자만 → 기록만
   e.dkS = { coins: ['KRW-A'], pins: [], prof: { 'KRW-A': { atrPct: 0.5, sK: 1, tK: 2, p: 0.9, pn: 400, bad: [] } }, days: {}, cand: [], hist: [], selAt: now };
   e.prices = { 'KRW-A': 1000.5 };
   e.dkC = { 'KRW-A': { A: { id: 'bo', ev: 0.3, at: now, px: 1001 }, D: { ok: true }, DAt: now, swing: 996 } };
@@ -255,11 +257,11 @@ test('🎯 ④ 1초 판단: 가족이 겹치면 그림자 기록 · 증명된 �
   e.dkBtc = [{ t: now - 5 * 60e3, p: 1e8 }]; e.prices['KRW-BTC'] = 1.001e8;
   e.deskTry = async (m, x) => { calls.push([m, x]); return {}; };
   const r = e.deskEval('KRW-A', now);
-  assert.ok(r, '신호'); assert.equal(r.live, false, '증명 전');
+  assert.ok(r, '신호'); assert.equal(r.live, false, '⚙ 그림자만');
   const v = D.dkLoad(); assert.equal(v.open.length, 1); assert.equal(v.open[0].mk, 1, 'A·B·C + 1호가 → 바로 사기 그림자'); assert.equal(calls.length, 0);
   assert.equal(e.deskEval('KRW-A', now + 2e3), null, '5분 안 같은 코인 신호는 다시 안 셈');
   // 증명되면 실전으로
-  e.dkL = null; prove('KRW-A'); e.dkC['KRW-A'].sigAt = 0; e.dkC['KRW-A'].A.at = now + 4e3; e.dkFl['KRW-A'].push({ t: now + 3e3, v: 1e6, b: 1 });
+  e.cfg.deskMode = 'auto'; e.dkL = null; prove('KRW-A'); e.dkC['KRW-A'].sigAt = 0; e.dkC['KRW-A'].A.at = now + 4e3; e.dkFl['KRW-A'].push({ t: now + 3e3, v: 1e6, b: 1 });
   const r2 = e.deskEval('KRW-A', now + 4e3); assert.equal(r2.live, true); assert.equal(calls.length, 1); assert.equal(calls[0][1].stopPct >= 0.3, true);
   // BTC 약하면 아무것도 안 함
   e.dkC['KRW-A'].sigAt = 0; e.prices['KRW-BTC'] = 0.99e8; e.dkBtc = [{ t: now + 8e3 - 5 * 60e3, p: 1e8 }];
@@ -284,7 +286,7 @@ test('🎯 ⑧ 화면·연결: 엔진 고리 · 직원 유진 · 기록 라벨 �
   S.save(D.DK.stKey, { coins: ['KRW-A', 'KRW-B'], pins: ['KRW-B'], prof: {}, days: { [new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)]: { sig: 3, sh: 2 } }, hist: [], cand: [], selAt: Date.now() });
   prove('KRW-A');
   const html = DU.deskCardHtml({ cfg: { deskMode: 'auto', mode: 'live' } });
-  assert.match(html, /🟢 실전/); assert.match(html, /그림자 0\/30/); assert.match(html, /📌 풀기/);
+  assert.match(html, /🟢 실전 · 절반 0\/20/); assert.match(html, /📌 풀기/);
   assert.match(DU.deskLogHtml({ cfg: { mode: 'live' } }), /<table/);
-  assert.match(D.deskBoardText({ deskMode: 'auto' }, D.dsLoad(), D.dkLoad(), []), /코인 2개 \(🟢 실전 1\) · 오늘 신호 3/);
+  assert.match(D.deskBoardText({ deskMode: 'auto' }, D.dsLoad(), D.dkLoad(), []), /코인 2개 \(🟢 실전 2\) · 오늘 신호 3/);
 });
