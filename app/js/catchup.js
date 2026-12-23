@@ -91,7 +91,16 @@ export const methods = {
   async gapStopLo(pos, seen, fromMs, unit) {
     const { after, full, strad, end } = stopBars(seen, fromMs, pos.openedAt, unit);
     let lo = lowOf(full);
-    if (!strad.length || unit <= 1) return lo;
+    if (!strad.length) return lo;
+    if (unit <= 1) { // 🔧 v209 다시 고침: 걸친 1분봉은 5초 점검이 그 분에 본 최저가(pos.seenLo)보다 더 낮을 때만 (꺼진 뒤 생긴 꼬리 → 손절 약하게 안 함)
+      const sl = pos.seenLo;
+      for (const k of strad) {
+        const t = tOf(k), l = +k.low_price; if (!(l > 0)) continue;
+        if (+pos.openedAt > t) continue; // 이 분 안에 산 보유: 사기 전 꼬리와 못 가름 → 지금 값에 맡김
+        if (!(sl && sl.b === t && sl.lo > 0) || l < sl.lo) lo = Math.min(lo, l); // 본 것보다 낮음 = 안 본 사이(꺼진 뒤) 생김 · 본 기록이 없으면 예전처럼
+      }
+      return lo;
+    }
     let l1 = null;
     try { // 1분봉으로 [after, end) (최대 2번 받음)
       let to = end, got = []; const kt = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19);

@@ -474,7 +474,7 @@ export const methods = {
         this.save();
         this.breaker.recordToolUse('FIRM', 'order', { market: m, side: 'bid' });
         this.ui.say('BLITZ', `${K_ICON[s.k]} ${name}: ${TF_KO[s.tf]} ${K_KO[s.k]} — 시험 기대 ${pc(x.ev)}로 회의 없이 바로 삽니다 (${krw.toLocaleString()}원${sx < 1 ? ` · 처음 ${CS.firstN}번 ×${sx}` : ''}, 손절 −${r2(plan.stopPct)}% · 목표 +${r2(plan.targetPct)}%).`);
-        const ref0 = this.prices?.[m] > 0 ? this.prices[m] : px;
+        const pa0 = this.pxAt?.[m], ref0 = this.prices?.[m] > 0 && pa0?.at > 0 && Date.now() - pa0.at <= 15e3 ? this.prices[m] : px; // 🔧 v209 다시 고침: 15초 넘게 안 바뀐 가격은 안 씀 (신호 가격)
         const f = await this.broker.buy(this.st, m, krw, px, { stopPct: plan.stopPct, targetPct: plan.targetPct, scalp: true, name });
         try { noteFill(m, 'buy', ref0, f); } catch { /* 측정만 */ } // 🔀 v200 체결 기록 (예전 📏 포함) · 🔧 v209 검사: 기준은 주문 직전 마지막 체결가 (신호 봉 종가 아님 · 다른 매수 길과 같게)
         const stop = f.avg * (1 - plan.stopPct / 100), target = f.avg * (1 + plan.targetPct / 100), id = uid(), opened = Date.now();

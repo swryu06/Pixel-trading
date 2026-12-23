@@ -160,7 +160,7 @@ test('learning-4 ⚡ 차트 신호 코드 매수 슬리피지 기준 = 주문 �
     ...C.methods,
     cfg: { style: 'scalp', mode: 'dry', feePct: 0.04, slippagePct: 0.01, dailyLossPct: 3, capitalKRW: 1e6, riskPerTradePct: 1, maxPositionPct: 30, minSizePct: 50, instantMeet: 'on' },
     st: { kill: false, positions: [], day: { trades: 0, realized: 0, startEquity: 1e6 }, watch: { coins: [] }, pending: null, upBlock: {}, auto: { on: false } },
-    prices: { 'KRW-BTC': 100.52 }, names: { 'KRW-BTC': '비트코인' }, autoOn: false, scalpAuto: true, buyN: 0,
+    prices: { 'KRW-BTC': 100.52 }, pxAt: { 'KRW-BTC': { src: 'ws', at: Date.now() } }, names: { 'KRW-BTC': '비트코인' }, autoOn: false, scalpAuto: true, buyN: 0,
     block: () => '', ph: () => ({ phase: 'trade' }), log() {}, save() {}, equity: () => 1e6, unrealized: () => 0,
     async buyLock(fn) { this.buyN++; try { return await fn(); } finally { this.buyN--; } },
     api: { warnings: async () => [], orderbook: async () => [{ market: 'KRW-BTC', orderbook_units: [{ ask_price: 100.52, bid_price: 100.5, ask_size: 9, bid_size: 9 }] }] },
@@ -208,10 +208,71 @@ test('data-io-5 🌊 체결 강도: 구독에서 빠졌다 돌아온 코인(빈 
   for (let s = 0; s < 120; s += 5) FL.flowPush(ring, { price: 100, vol: 1700, ab: s % 10 ? 'BID' : 'ASK', at: T0 + s * 1e3 }, T0 + s * 1e3); // 0~2분 분당 약 200만 원
   for (let s = 540; s < 600; s += 5) FL.flowPush(ring, { price: 100, vol: 1700, ab: 'BID', at: T0 + s * 1e3 }, T0 + s * 1e3); // 9분에 다시 구독
   for (let s = 600; s < 660; s += 5) FL.flowPush(ring, { price: 100 + s / 1e4, vol: 2e4 / 1.5, ab: 'BID', at: T0 + s * 1e3 }, T0 + s * 1e3);
-  assert.equal(FL.flowNow(ring, T0 + 659e3), null, '이어진 기록이 6분 안 됨 → 평소 모름');
-  assert.deepEqual(FL.flowSigs({ 'KRW-X': ring }, ['KRW-X'], T0 + 659e3), []);
+  assert.equal(FL.flowNow(ring, T0 + 659e3, FL.FLOW, T0 + 540e3), null, '다시 구독한 뒤 기록이 6분 안 됨 → 평소 모름');
+  assert.deepEqual(FL.flowSigs({ 'KRW-X': ring }, ['KRW-X'], T0 + 659e3, FL.FLOW, { 'KRW-X': T0 + 540e3 }), []);
   // 끊김 없이 이어진 기록은 그대로
   const r2 = []; for (let s = 0; s < 360; s += 10) FL.flowPush(r2, { price: 100, vol: 1000, ab: s % 20 ? 'BID' : 'ASK', at: T0 + s * 1e3 }, T0 + s * 1e3);
   for (let s = 0; s < 60; s += 5) FL.flowPush(r2, { price: 100 + s / 100, vol: 20000, ab: 'BID', at: T0 + 360e3 + s * 1e3 }, T0 + 360e3 + s * 1e3);
   assert.equal(FL.flowSigs({ 'KRW-A': r2 }, ['KRW-A'], T0 + 419e3).length, 1);
+});
+
+// ── v209 다시 고침 (검토 뒤) ─────────────────────────────────
+test('data-io-5 🌊 조용하던 코인(100초마다 30만 원)에 60초 동안 2천만 원 매수가 몰리면 신호 (체결 간격으로 끊김을 짐작하지 않음)', () => {
+  const ring = [];
+  for (let s = 0; s < 600; s += 100) FL.flowPush(ring, { price: 100, vol: 3000, ab: s % 200 ? 'BID' : 'ASK', at: T0 + s * 1e3 }, T0 + s * 1e3);
+  for (let s = 0; s < 60; s += 5) FL.flowPush(ring, { price: 100 + s / 100, vol: 2e7 / 12 / 100, ab: 'BID', at: T0 + 600e3 + s * 1e3 }, T0 + 600e3 + s * 1e3);
+  const x = FL.flowNow(ring, T0 + 659e3);
+  assert.ok(x && x.volX >= 3, JSON.stringify(x));
+  assert.equal(FL.flowSigs({ 'KRW-Q': ring }, ['KRW-Q'], T0 + 659e3).length, 1);
+  // 구독을 9분에 다시 시작했으면(since) 그 앞 기록은 안 씀 → 평소 모름
+  assert.equal(FL.flowNow(ring, T0 + 659e3, FL.FLOW, T0 + 540e3), null);
+  assert.deepEqual(FL.flowSigs({ 'KRW-Q': ring }, ['KRW-Q'], T0 + 659e3, FL.FLOW, { 'KRW-Q': T0 + 540e3 }), []);
+});
+
+test('data-io-5 ⚡ 실시간: 코인마다 받기 시작한 시각(subSince) · 다시 연결하면 새로 · 새로 넣은 코인만 지금부터 · 뺀 코인은 지움', async () => {
+  const { Realtime } = await import('../../app/js/realtime.js');
+  let t = T0; const socks = [];
+  class WS { constructor() { socks.push(this); } send() {} close() {} }
+  const rt = new Realtime({ WS, now: () => t, timers: false });
+  rt.start(); rt.want(['KRW-A', 'KRW-B'], t); socks[0].onopen();
+  assert.deepEqual(rt.subSince, { 'KRW-A': T0, 'KRW-B': T0 });
+  t = T0 + 60e3; rt.want(['KRW-A', 'KRW-C'], t); t += 3e3; rt.lastMsg = t; rt.check(t);
+  assert.deepEqual(rt.subSince, { 'KRW-A': T0, 'KRW-C': T0 + 63e3 });
+  t += 10e3; rt.lost('끊김', t); t = rt.retryAt + 1; rt.check(t); socks.at(-1).onopen();
+  assert.deepEqual(rt.subSince, { 'KRW-A': t, 'KRW-C': t }, '다시 연결 → 새로');
+});
+
+test('buy-lanes-5 📢 다시 해도 소용없는 거절(이미 +8%↑ · 빗썸 유의 종목)은 코인을 끝냄 (60초마다 10분 동안 다시 안 함)', async () => {
+  const at = T0 + 20e3;
+  const raw = [{ candle_date_time_kst: '2026-12-22T11:59:00', opening_price: 100, high_price: 100, low_price: 100, trade_price: 100, candle_acc_trade_price: 1, candle_acc_trade_volume: 1 }, { candle_date_time_kst: '2026-12-22T12:00:00', opening_price: 100, high_price: 115, low_price: 100, trade_price: 112, candle_acc_trade_price: 1, candle_acc_trade_volume: 1 }];
+  const N = { data: { notices: [{ id: 7, title: '[거래] 원화 마켓 디지털 자산 추가 (ABC)', listed_at: new Date(at).toISOString() }] } };
+  mem.clear();
+  const a = eng({ api: { ...eng().e.api, orderbook: async () => [{ orderbook_units: [{ ask_price: 104, bid_price: 103.95, ask_size: 10, bid_size: 10 }] }], candles: async () => raw } });
+  const r = await a.e.ulNotices(N, T0 + 40e3);
+  assert.match(r[0].r, /까지 갔다 내려옴/); assert.ok(UL.ulLoad().done['KRW-ABC'] > 0);
+  assert.equal((await a.e.ulNotices(N, T0 + 100e3)).length, 0, '다시 안 해 봄');
+  mem.clear();
+  const b = eng({ api: { ...eng().e.api, warnings: async () => [{ market: 'KRW-ABC' }] } });
+  await b.e.ulNotices(N, T0 + 40e3);
+  assert.ok(UL.ulLoad().done['KRW-ABC'] > 0); assert.equal((await b.e.ulNotices(N, T0 + 100e3)).length, 0);
+});
+
+test('learning-4 ⚡ 슬리피지 기준: 15초 넘게 안 바뀐 마지막 가격은 안 씀 (주문 가격으로)', async () => {
+  mem.clear(); S.save(C.CS.key, stOf(5, 1)); S.save('fills', []);
+  const s = BO(), now = C.barMs(s[80]) + 65e3;
+  const e = {
+    ...C.methods,
+    cfg: { style: 'scalp', mode: 'dry', feePct: 0.04, slippagePct: 0.01, dailyLossPct: 3, capitalKRW: 1e6, riskPerTradePct: 1, maxPositionPct: 30, minSizePct: 50, instantMeet: 'on' },
+    st: { kill: false, positions: [], day: { trades: 0, realized: 0, startEquity: 1e6 }, watch: { coins: [] }, pending: null, upBlock: {}, auto: { on: false } },
+    prices: { 'KRW-BTC': 100.62 }, pxAt: { 'KRW-BTC': { src: 'rest', at: Date.now() - 600e3 } }, names: { 'KRW-BTC': '비트코인' }, autoOn: false, scalpAuto: true, buyN: 0,
+    block: () => '', ph: () => ({ phase: 'trade' }), log() {}, save() {}, equity: () => 1e6, unrealized: () => 0,
+    async buyLock(fn) { this.buyN++; try { return await fn(); } finally { this.buyN--; } },
+    api: { warnings: async () => [], orderbook: async () => [{ market: 'KRW-BTC', orderbook_units: [{ ask_price: 100.52, bid_price: 100.5, ask_size: 9, bid_size: 9 }] }] },
+    broker: { cashKRW: async () => 1e6, buy: async (st, m, krw, px) => ({ uuid: 'u', avg: px, qty: krw / px, cost: krw }) },
+    breaker: { recordToolUse() {} }, ui: { say() {}, fx() {}, popup() {} },
+  };
+  const r = await e.csAct({ m: 'KRW-BTC', tf: 1, k: 'bo', t: C.barMs(s[80]) }, { done: s.slice(0, 81), i: 80 }, now);
+  assert.equal(r.act, 'code');
+  const f = SL.fills().at(-1);
+  assert.equal(f.ref, 100.52, `기준 ${f.ref} (10분 묵은 100.62 아님 → 주문 가격)`);
 });

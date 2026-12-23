@@ -50,6 +50,7 @@ export const methods = {
   // ⚡ 1분 시세 기록: 누적 거래대금(acc_trade_price)의 1분 차이를 모아 최근 1시간 거래대금을 계산. 하루 기준 시각에 0으로 돌아가면 새 값을 그대로 더함
   // 정기 분석 전에 특정 코인부터 회의 (박스 돌파 · 업비트 선행 · 업비트 상장 공지)
   async earlyMeet({ focus, who, text, kind, w }) {
+    if (this.busy || this.waitIn || this.st.pending || this.buyN > 0) return false; // 🔧 v209 다시 고침: 회의·대기 확인·결재·매수가 도는 중이면 cycle 이 안 열리니 신호(imMark·lastEarly)도 안 씀 (같은 코인 20분 쿨다운을 헛되이 안 씀)
     const off = J.entryOff(this.cfg, kind);
     if (off) { // 🧭 이 유형 매수는 성적이 나빠 꺼져 있음 → 회의(AI 비용)도 안 엶
       this.st.lastEarly = Date.now();

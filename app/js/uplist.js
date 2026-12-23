@@ -109,7 +109,7 @@ export const methods = {
     if (this.st.upBlock?.[m] > now) return '업비트 유의·종료 공지 (안 삼)';
     const warned = ((await this.api.warnings?.().catch(() => null)) || null);
     if (!warned) return '빗썸 유의 종목 목록을 못 받음 (안 삼)';
-    if (warned.some(w => w.market === m)) return '빗썸 유의 종목 (안 삼)';
+    if (warned.some(w => w.market === m)) { g.done[m] = now; return '빗썸 유의 종목 (안 삼)'; } // 🔧 v209 다시 해도 소용없는 거절은 끝냄
     const ob = (await this.api.orderbook([m]).catch(() => null))?.[0], u = ob?.orderbook_units?.[0], sp = bookImbalance(ob)?.spreadPct;
     if (!Number.isFinite(sp) || !(+u?.ask_price > 0)) return '호가를 못 받음 (안 삼)';
     if (sp > UL.spMax) return `호가 차이 ${sp}% > ${UL.spMax}% (안 삼)`;
@@ -117,8 +117,8 @@ export const methods = {
     const mv = ulMove(normCandles(await this.api.candles(m, 1, 20).catch(() => [])), ask, n.at); // 🔧 v204 검사: 공지 직전 가격 기준 + 공지 뒤 최고가
     if (mv == null) return '공지 전 가격을 모름 (안 삼)';
     const up = mv.up;
-    if (up > UL.upMax) return `공지 뒤 이미 +${up}% (추격 안 함)`;
-    if (mv.peak > UL.upMax) return `공지 뒤 이미 +${mv.peak}% 까지 갔다 내려옴 (안 삼)`;
+    if (up > UL.upMax) { g.done[m] = now; return `공지 뒤 이미 +${up}% (추격 안 함)`; }
+    if (mv.peak > UL.upMax) { g.done[m] = now; return `공지 뒤 이미 +${mv.peak}% 까지 갔다 내려옴 (안 삼)`; }
     const rt = roundTripPct(this.cfg), stopPct = Math.min(UL.stopPct, capOf(this.cfg)), name = this.names?.[m] || m.slice(4);
     const r = await this.codeBuy({ m, name, px: ask, stopPct, targetPct: UL.t2, sizeK: UL.sizeK, via: 'upListing', tag: '📢', who: 'NOVA',
       text: `📢 업비트 상장 공지 "${n.title}" → 빗썸 ${name} 코드로 바로 삽니다 (공지 뒤 ${up > 0 ? '+' : ''}${up}% · 호가 ${sp}% · 익절 +${UL.t1}%/+${UL.t2}% · 최대 2시간)`,

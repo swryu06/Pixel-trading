@@ -170,3 +170,42 @@ test('📵 오래 꺼짐(15분봉): 걸친 봉은 1분봉으로 꺼진 뒤 부�
   await c.e.catchUp(from, min * 60e3, [{ market: 'KRW-XRP', trade_price: '1000' }]);
   assert.deepEqual(c.sold, ['stop']);
 });
+
+// ── v209 다시 고침 (검토 뒤) ─────────────────────────────────
+test('📵 걸친 1분봉: 마지막 점검 뒤(꺼진 뒤) 손절선 아래로 빠진 꼬리는 팖 (5초 점검이 그 분에 본 최저가보다 낮음) · 본 최저가 안이면 안 팖', async () => {
+  const from = Math.floor(Date.now() / 60e3) * 60e3 - 10 * 60e3 + 20e3, b0 = Math.floor(from / 60e3) * 60e3; // 마지막 점검 그 분 20초
+  const mk = seenLo => {
+    const r = engine();
+    const p = posOf({ entry: 1000, stop: 1021.76, initStop: 990, openedAt: from - 3600e3, checked: true, peak: 1030, maxPx: 1030, trailPct: 0.8, target: 1100, seenLo: { b: b0, lo: seenLo } });
+    r.e.st.positions = [p];
+    r.e.api.candles = async () => [{ candle_date_time_kst: kst(b0), low_price: 1015, high_price: 1031, trade_price: 1029 },
+      ...Array.from({ length: 9 }, (_, i) => ({ candle_date_time_kst: kst(b0 + (i + 1) * 60e3), low_price: 1028, high_price: 1033, trade_price: 1032 }))];
+    return r;
+  };
+  const a = mk(1029); // 그 분에 본 최저 1029 → 1015 꼬리는 꺼진 뒤 → 팖
+  await a.e.catchUp(from, 10 * 60e3, [{ market: 'KRW-XRP', trade_price: '1034' }]);
+  assert.deepEqual(a.sold, ['trailstop'], a.said.join('\n'));
+  const b = mk(1015); // 이미 본 꼬리(그때 5초 점검이 판정함) → 다시 안 팖
+  await b.e.catchUp(from, 10 * 60e3, [{ market: 'KRW-XRP', trade_price: '1034' }]);
+  assert.deepEqual(b.sold, []);
+});
+
+test('🎯 회의·매수가 도는 중엔 앞당긴 회의를 안 열고 신호(lastEarly·같은 코인 쿨다운)도 안 씀 · 즉시 회의 신호는 줄에', async () => {
+  const { e } = engine();
+  e.st.lastEarly = 0; e.buyN = 1; let cyc = 0; e.cycle = async () => { cyc++; };
+  await e.earlyMeet({ kind: 'instant', focus: [{ market: 'KRW-XRP', name: 'x' }], who: 'SIM', text: '🎯 시험' });
+  assert.equal(e.st.lastEarly, 0, '신호 안 씀'); assert.equal(cyc, 0);
+  e.buyN = 0; e.waitIn = true;
+  await e.earlyMeet({ kind: 'instant', focus: [{ market: 'KRW-XRP', name: 'x' }], who: 'SIM', text: '🎯 시험' });
+  assert.equal(e.st.lastEarly, 0); e.waitIn = false;
+  if (e.imRun) {
+    const now = Date.now(), g = e.imG(now); g.q = null;
+    const n0 = JSON.stringify(g.meet || {});
+    e.buyN = 1;
+    const r = await e.imRun({ src: 'flow', m: 'KRW-XRP', px: 1000, share: 80, volX: 5, v60: 2e7 }, now);
+    assert.equal(r, null); assert.equal(g.q?.sig?.m, 'KRW-XRP', '줄에 섬'); assert.equal(JSON.stringify(g.meet || {}), n0, '회의로 안 셈');
+    e.buyN = 0;
+  }
+  await e.earlyMeet({ kind: 'instant', focus: [{ market: 'KRW-XRP', name: 'x' }], who: 'SIM', text: '🎯 시험' });
+  assert.ok(e.st.lastEarly > 0); assert.equal(cyc, 1, '한가하면 그대로 엶');
+});

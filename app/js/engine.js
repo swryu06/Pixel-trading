@@ -675,6 +675,7 @@ export class Engine {
       for (const pos of [...this.st.positions]) {
         const px = this.prices[pos.market]; if (!px) continue;
         if (!(pos.maxPx >= px)) pos.maxPx = px;
+        { const b1 = Math.floor(nowMs / 60e3) * 60e3; if (pos.seenLo?.b !== b1) pos.seenLo = { b: b1, lo: px }; else if (px < pos.seenLo.lo) pos.seenLo.lo = px; } // 🔧 v209 이 분에 본 최저가 (📵 꺼진 동안 걸친 1분봉 판정)
         const wasPartial = pos.partialDone, wasChecked = pos.checked, wasBe = pos.beDone;
         // 🔁 팔기로 했는데 실패·일부만 팔린 포지션: 10초 뒤 같은 이유로 다시 (자동 매도만)
         if (pos.sellAgain && pos.mode !== 'hand' && !this.closing?.has(pos.id) && nowMs - pos.sellAgain.at >= 10e3) { const sa = pos.sellAgain; delete pos.sellAgain; await this.close(pos, sa.why, px, sa.frac || 1); continue; } // frac: 결과를 모르던 절반 매도는 절반만
