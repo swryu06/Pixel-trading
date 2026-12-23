@@ -15,7 +15,7 @@ import { preds } from './journal.js';
 import { tCrit, clusterRows } from './numbers.js';
 import { dayT, kstDay, dayAdd, barCrit } from './scorebar.js';
 import { teamRow, featOf, trainBefore, evPredict, gateIn, EV, evMode, evState } from './evgate.js'; // 🎯 v179 모델·예측 (따로 만들지 않음)
-import { votesOf, csTrain, csVote, csBoard, hitsOf, costOf, CS, CN_KEY, SPLIT, splitMode, splitStep, splitText } from './consensus.js';
+import { CS_STAFF, votesOf, csTrain, csVote, csBoard, hitsOf, costOf, CS, CN_KEY, SPLIT, splitMode, splitStep, splitText } from './consensus.js';
 import { riskCrit, heldCrit, famK, probFail, FAM } from './famcrit.js';
 
 const fin = Number.isFinite;
@@ -219,7 +219,7 @@ export function tnTick(cfg, now = Date.now(), { list = null } = {}) {
   const cost = costOf(cfg);
   // 🤝 합의 모델 (회의 한 줄 · 사무실 표지판 · 점수판 cn) · ⚖ 실전 무게: 6시간에 한 번 (⚙ 와 상관없이 · AI 0원)
   const m0 = load(CN_KEY, null);
-  if (!m0 || !fin(m0.at) || now - m0.at >= TN.retrainH * 3600e3 || now < m0.at) {
+  if (!m0 || !fin(m0.at) || now - m0.at >= TN.retrainH * 3600e3 || now < m0.at || (Array.isArray(m0.e) && m0.e.length !== CS_STAFF.length)) { // 🔧 v210.2 직원 수 바뀌면 바로 다시 배움
     const R = RW().filter(r => fin(r.y) && r.t <= now && r.t >= now - CS.trainDays * 86400e3);
     const m = csTrain(R, hitsOf(L(), now));
     save(CN_KEY, m ? { ...m, at: now } : { at: now, none: true, n: R.length });

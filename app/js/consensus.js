@@ -21,7 +21,8 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const rnd = (v, d) => (+(+v).toFixed(d)) || 0;
 const num = v => (v != null && v !== '' && fin(+v) ? +v : null);
 
-export const CS_STAFF = ['SIM', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI'];
+// 🔧 v210.2 하준(TAPE · 실시간 체결·호가) 7번째 (대표님) · 체결이 적어 0 이면 '의견 없음' 칸
+export const CS_STAFF = ['SIM', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'TAPE'];
 const NS = CS_STAFF.length;
 // k: 칸 평균을 전체 평균 쪽으로 당기는 세기 · wN·wScale: 무게 당김·크기 · hitK: 적중률 당김 · simEps: 시완 장면 차이 '의견 없음' 폭
 export const CS = { trainDays: 30, minTrain: 60, k: 20, wN: 30, wScale: 0.2, wLo: 0.25, wHi: 3, hitK: 20, hitLast: 200, simEps: 0.02, lo: BAR.lo, hi: BAR.hi, gapH: 1.5, rawStep: 0.1, retrainH: 6, lowD: 0.45, highD: 0.8 };
@@ -41,6 +42,7 @@ export function votesOf(p) {
   v[3] = clamp(num(pa.DIANA) ?? 0, -3, 3);
   v[4] = clamp(num(pa.VIBE) ?? 0, -3, 3);
   v[5] = clamp(num(pa.LEVI) ?? 0, -3, 3);
+  v[6] = clamp(num(pa.TAPE) ?? 0, -3, 3); // 🔧 v210.2 하준
   return v;
 }
 const dir = x => (x > 0 ? 1 : x < 0 ? -1 : 0);

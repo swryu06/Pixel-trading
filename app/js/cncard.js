@@ -6,7 +6,7 @@
 import { nameOf } from './names.js';
 
 export const CN_KEY_ALL = 'cnAll';
-export const CN_ORDER = ['SIM', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI']; // consensus.js votesOf 순서 (시완 · 기찬 · 민재 · 재윤 · 영민 · 헌재)
+export const CN_ORDER = ['SIM', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'TAPE']; // consensus.js votesOf 순서 (시완 · 기찬 · 민재 · 재윤 · 영민 · 헌재)
 const MAX = 20;
 const fin = x => x != null && x !== '' && Number.isFinite(+x);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -77,7 +77,7 @@ export function cnCardHtml(data, { now = Date.now(), open = new Set(), noneOpen 
     const btn = `<button type="button" class="cn-row${on ? ' on' : ''}" data-m="${esc(r.m)}" aria-expanded="${on}"><span class="cn-nm">${esc(r.nm)}</span><span class="cn-k">${r.k}/${r.n || 6}</span><span class="cn-dots" aria-hidden="true">${dots}</span><span class="cn-ev ${r.ev > 0 ? 'up' : r.ev < 0 ? 'dn' : ''}">${pct(r.ev)}</span>${tags}</button>`;
     if (!on) return btn;
     const staff = CN_ORDER.map((k, i) => { const x = dirOf(r, i); return `<div class="cn-s ${x > 0 ? 'y' : x < 0 ? 'n' : 'z'}"><span>${esc(nameOf(k))}</span><span>${say(x)}</span><b>${num(r.g?.[i])}</b></div>`; }).join('');
-    const foot = r.raw ? '성적 기록이 적어 점수로만 낸 임시 값' : '분석 직원 6명이 토론 전에 서로 안 보고 낸 몫 (%)';
+    const foot = r.raw ? '성적 기록이 적어 점수로만 낸 임시 값' : `분석 직원 ${CN_ORDER.length}명이 토론 전에 서로 안 보고 낸 몫 (%)`;
     return `${btn}<div class="cn-staff">${staff}<div class="cn-f lbl">${foot}</div></div>`;
   }).join('');
   const nr = d.rows.length ? '' : '<div class="cn-empty lbl">합의를 낸 후보가 없어요</div>';
