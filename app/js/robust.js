@@ -108,12 +108,32 @@ export function rbBadge(v) {
   return `🧪 앞학습·뒤시험 ${v.wfOk ? '✓' : '✗'}${p}`;
 }
 
-// ── 문턱 맞춤용 (🎚 확신도 문턱 · 💪 기대 문턱): 옮길 문턱 T 가 앞학습·뒤시험 + 이웃 칸(±1·2칸)을 통과할 때만 ─
-//  rows: [{ at, pct, ... }] · val: 줄 → 값 · table: tuneBy 표 { T: { avg, keep, days } }
+// ── 문턱 맞춤용 (🎚 확신도 문턱 · 💪 기대 문턱): 문턱을 내리는(느슨하게 하는) 이동만 검사 ─────────────
+//  rows: [{ at, pct, ... }] · val: 줄 → 값 · table: tuneBy 표 { T: { avg, keep, days } } · o.pick: 줄 → 그 줄로 고른 문턱 (tuneBy 의 best)
+//  🔧 v207 검토: 고르는 데 쓴 자료로 시험하지 않음 → 시간 순 앞 70% 로만 문턱 T_is 를 고르고 뒤 30% 에서 T_is 로 남는 줄 평균 > 0 (t ≥ 1)
+//   · 전체로 고른 T 가 T_is ±1칸 안일 때만 통과 · 이웃 칸(±1·2칸) 평균도 봄 · 앞 구간에서 고를 수 없으면 표본 부족(예전 그대로)
 export function tuneCheck(rows, cands, T, table, val, o = {}) {
-  const kept = (rows || []).filter(r => val(r) >= T - 1e-9).map(r => ({ t: r.at, net: r.pct }));
-  const i = cands.indexOf(T), nb = [-2, -1, 1, 2].map(d => cands[i + d]).filter(x => x != null).map(x => table?.[x]?.avg).filter(fin);
-  return verdict(kept, { ...o, nb: nb.length >= 2 ? nb : null, center: table?.[T]?.avg, nbPass: 1 });
+  const K = { ...RB, ...o }, R = (rows || []).filter(r => r && fin(r.at) && fin(r.pct) && fin(val(r))).sort((a, b) => a.at - b.at);
+  const few = why => ({ st: 'few', ok: false, wfOk: false, wf: { is: null, oos: null, n: R.length }, plateau: null, why: `표본 부족 (${why})`, badge: '🧪 표본 부족' });
+  if (R.length < K.minN) return few(`표본 ${R.length}/${K.minN}`);
+  const s = Math.max(1, Math.min(R.length - 1, Math.round(R.length * (1 - K.oosFrac)))), t0 = R[s].at;
+  const isR = R.slice(0, s).filter(r => !(fin(K.embargoMs) && r.at > t0 - K.embargoMs)), ooR = R.slice(s);
+  let Tis = null; try { Tis = typeof o.pick === 'function' ? o.pick(isR) : null; } catch { Tis = null; }
+  if (Tis == null || !cands.includes(Tis)) return few('앞 구간에서 고를 문턱 없음');
+  const st = xs => statA(aggSum(xs.map(r => [1, r.pct, r.pct * r.pct])));
+  const is = st(isR.filter(r => val(r) >= Tis - 1e-9)), oos = st(ooR.filter(r => val(r) >= Tis - 1e-9));
+  if (oos.n < K.minOos) return { ...few(`뒤 ${oos.n}/${K.minOos}`), wf: { is, oos, n: R.length } };
+  const i = cands.indexOf(T), j = cands.indexOf(Tis), near = i >= 0 && Math.abs(i - j) <= 1;
+  let wfOk = false, why;
+  if (!(oos.m > 0)) why = `앞에서 고른 ${Tis} → 뒤 ${pc(oos.m)} ≤ 0`;
+  else if (!(oos.t >= K.tMin)) why = `앞에서 고른 ${Tis} → 뒤 t ${oos.t} < ${K.tMin} (운일 수 있음)`;
+  else if (!near) why = `앞 구간만으로 고르면 ${Tis} (옮길 ${T} 와 1칸 넘게 다름)`;
+  else { wfOk = true; why = `앞에서 고른 ${Tis} → 뒤 ${pc(oos.m)} (t ${oos.t})`; }
+  const nb = [-2, -1, 1, 2].map(d => cands[i + d]).filter(x => x != null).map(x => table?.[x]?.avg).filter(fin);
+  const p = nb.length >= 2 ? plateauTest(table?.[T]?.avg, nb, { ...o, nbPass: 1 }) : null;
+  const stt = !wfOk ? 'fail' : p && p.st === 'fail' ? 'fail' : 'ok';
+  const v = { st: stt, ok: stt === 'ok', wfOk, wf: { is, oos, n: R.length, Tis }, plateau: p ? { st: p.st, vals: p.vals, med: p.med } : null, why: [why, p && p.st !== 'few' ? p.why : ''].filter(Boolean).join(' · ') };
+  return { ...v, badge: rbBadge(v) };
 }
 
 // ── 저장 (상태판) ───────────────────────────────────────────────────────────
@@ -129,16 +149,21 @@ export function rbSave(s) { memo = s; memoAt = Date.now(); try { save(RB.key, s)
 export const rbReset = () => { memo = null; memoAt = 0; };
 export const rbItem = key => rbState().items?.[key] || null;
 export const rbStatus = key => rbItem(key)?.st || null;
-// 막힘: 판정이 '안 됨'(fail) 이면 막음 · 새로 켜지려는 것(최근 검사 때 없던 것)은 그 장치 검사가 최근에 돌았으면 다음 검사 때까지 막음
+// 막힘: 판정이 '안 됨'(fail) 이면 막음 · 새로 켜지려는 것(판정 목록에 없음)은 그 장치 검사가 최근에 돌았으면 처음 본 뒤 한 번의 검사까지만 막음
+//  🔧 v207 검토: 처음 본 시각(seen)을 적고, 그 뒤 검사가 한 번 돌았는데도 목록에 없으면(판정 자료가 모자람) 더는 안 막음 (영구 막기 방지)
 //  표본 부족·검사 전(앱 처음 · 시험)은 예전 그대로
 export function rbBlocked(key, now = Date.now()) {
   try {
     const s = rbState(), x = s.items?.[key];
     if (x) return x.st === 'fail';
     const src = String(key).split(':')[0], at = s.src?.[src];
-    return fin(at) && now - at < RB.freshH * 3600e3 && !!s.strict?.[src];
+    if (!(fin(at) && now - at < RB.freshH * 3600e3 && !!s.strict?.[src])) return false;
+    s.seen ||= {}; let f = s.seen[key];
+    if (!fin(f)) { f = s.seen[key] = now; rbSave(s); }
+    return !(at > f) && now - f < RB.freshH * 3600e3;
   } catch { return false; }
 }
+// 개수: 막는 판정만 (on:false 인 보여 주기용 판정은 뺌)
 export function rbCounts(s = rbState(), pre = '') {
   const c = { ok: 0, fail: 0, few: 0 };
   for (const [k, x] of Object.entries(s.items || {})) if ((!pre || k.startsWith(pre)) && x?.on !== false && c[x?.st] != null) c[x.st]++;

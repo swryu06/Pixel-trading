@@ -187,10 +187,10 @@ test('⑧ ⚡ 차트 신호 · 🔬 수빈 규칙 · 🎚 새 식 · 🚀 제안
   S.save('confGate2', { dry: { on: true, at: 1 } }); assert.equal(CG.cg2On('dry'), true);
   S.save('robust', { at: Date.now(), items: { 'cg2:dry': { st: 'fail' } }, src: {} }); R.rbReset(); assert.equal(CG.cg2On('dry'), false);
   reset();
-  // 🎚 문턱 맞춤: 고른 문턱의 남는 줄이 뒤 30% 에서 − → 안 옮김
+  // 🎚 문턱 맞춤: 올리는(조이는) 이동은 운 거르기 없이 그대로 (🔧 v207 검토 1 → ⑪ 에서 자세히)
   const day = d => T0 + d * 864e5;
   const tr = []; for (let d = 0; d < 12; d++) for (let k = 0; k < 20; k++) { const cf = 40 + (k % 10) * 5; tr.push({ at: day(d) + k, cf, pct: d < 8 ? (cf - 62) / 20 : -0.3 - (cf - 62) / 200 }); }
-  const t = CG.cgTune(tr, 60); assert.equal(t.thr, 60, JSON.stringify(t.rb)); assert.equal(t.rb.st, 'fail');
+  const t = CG.cgTune(tr, 60); assert.ok(t.thr > 60, JSON.stringify(t)); assert.equal(t.rb, undefined);
   // 🚀 제안: 같은 줄을 덜 따라온 폭·베타를 바꿔 골라도 + 여야
   const ba = []; for (let i = 0; i < 80; i++) ba.push({ at: T0 + i * 2 * H, net: 0.2 + (i % 4) * 0.05, gap: 0.3 + (i % 5) * 0.05, beta: 1 + (i % 5) * 0.1 });
   const bv = BA.baRobust(ba); assert.equal(bv.st, 'ok', bv.why); assert.equal(bv.badge, '🧪 앞학습·뒤시험 ✓ · 이웃값 ✓');
@@ -236,4 +236,102 @@ test('⑩ 연결: 엔진 틱 · 서비스 워커 · 백업 빼기 · 안전 장�
   // 운 거르기는 + 를 믿는 길만 끔 (손절·한도·브레이크·거부권·매수 잠금 코드는 이 기능이 안 읽음)
   for (const f of ['app/js/robust.js', 'app/js/rbcheck.js']) { const s = read(f); for (const w of ['stopPct =', 'breaker', 'hardVeto', 'kill =', 'positions.splice', 'sell(']) assert.ok(!s.includes(w), `${f}: ${w}`); }
   const rd = read('app/README.md'); assert.match(rd, /## 🧪 v207 운 거르기/); assert.match(rd, /앞학습·뒤시험/); assert.match(rd, /이웃값/);
+});
+
+// ── 🔧 v207 검토 (2b0f76b) 고친 것 ──────────────────────────────────────────
+const TD = d => T0 + d * 864e5, CANDS = [40, 45, 50, 55, 60, 65, 70, 75, 80, 85];
+const cfRows = f => { const tr = []; for (let d = 0; d < 12; d++) for (let k = 0; k < 20; k++) { const cf = 40 + (k % 10) * 5; tr.push({ at: TD(d) + k * 60e3, cf, pct: f(d, cf, k) }); } return tr; };
+
+test('⑪ 검토 1·6: 문턱 맞춤 — 올리는 이동은 그대로 · 내리는 이동만 앞 70% 로 고른 문턱을 뒤 30% 에서 시험', () => {
+  // 1. 모든 문턱이 손해인 장 → 60 → 75 로 그대로 올림 (매수 잠금 약하게 안 함)
+  const loss = cfRows((d, cf, k) => (cf - 62) / 50 - 0.6 + (k % 3) * 0.02 + (d % 2) * 0.01);
+  const t = CG.cgTune(loss, 60); assert.ok(t.table[60].avg < 0 && t.table[75].avg < 0); assert.equal(t.thr, 75); assert.equal(t.rb, undefined);
+  // 💪 기대 문턱도 같은 tuneBy (올림은 그대로)
+  assert.match(read('app/js/confgate.js'), /if \(thr < cur && !o\.noRb\)/);
+  // 내리는 이동 · 꾸준한 자료 → 앞에서 고른 문턱도 같음 → 통과 → 옮김
+  const steady = cfRows((d, cf, k) => 0.6 - (cf - 40) / 100 + (k % 3) * 0.05 + (d % 2) * 0.03);
+  const s = CG.cgTune(steady, 75); assert.equal(s.thr, 50); assert.equal(s.rb.st, 'ok', s.rb.why); assert.match(s.rb.why, /^앞에서 고른 50 → 뒤 \+/);
+  // 6. 고른 자료로 시험 안 함: 앞 70% 로 고른 40 이 뒤 30% 에서 − → 실패 (전체로 고른 값은 시험에 안 씀)
+  const luck = cfRows((d, cf, k) => (d < 8 ? 0.8 - (cf - 40) / 100 : (cf >= 75 ? 0.3 : -0.4)) + (k % 3) * 0.05);
+  const pick = xs => CG.tuneBy(xs, CANDS, 75, r => r.cf, { ...CG.CG, noRb: 1 }).best, tab = CG.tuneBy(luck, CANDS, 75, r => r.cf, { ...CG.CG, noRb: 1 }).table;
+  const v = R.tuneCheck(luck, CANDS, 50, tab, r => r.cf, { pick }); assert.equal(v.st, 'fail'); assert.equal(v.wf.Tis, 40); assert.match(v.why, /^앞에서 고른 40 → 뒤 -0\.\d+% ≤ 0/);
+  let seen = 0; R.tuneCheck(luck, CANDS, 50, tab, r => r.cf, { pick: xs => { seen = Math.max(...xs.map(r => r.at)); return 40; } });
+  assert.ok(seen < TD(8.5), '고를 때는 앞 70% 줄만 봄');
+  // 앞에서 고른 문턱과 1칸 넘게 다르면 실패 · 앞에서 못 고르거나 줄이 적으면 표본 부족(예전 그대로)
+  assert.match(R.tuneCheck(steady, CANDS, 60, tab, r => r.cf, { pick: () => 40 }).why, /1칸 넘게 다름/);
+  assert.equal(R.tuneCheck(steady.slice(0, 20), CANDS, 50, tab, r => r.cf, { pick }).st, 'few');
+  assert.equal(R.tuneCheck(steady, CANDS, 50, tab, r => r.cf, { pick: () => null }).st, 'few');
+});
+
+test('⑫ 검토 2: 그림자로 간 📐 자리는 새 자리처럼 (가점 0 · 빈자리 안 채움 · 뒤로)', () => {
+  reset();
+  const st = stOf('pb', 30, 9);
+  S.save('robust', { at: Date.now(), src: { su: Date.now() }, strict: { su: 1 }, items: { 'su:pb': { st: 'fail' } } }); R.rbReset();
+  const e = U.evStat(st, 'KRW-C0', 'pb'); assert.equal(e.trusted, false); assert.equal(e.rb, 1);
+  S.save('robust', { at: Date.now(), src: { su: Date.now() }, strict: { su: 1 }, items: { 'su:pb': { st: 'ok' } } }); R.rbReset();
+  assert.equal(U.evStat(st, 'KRW-C0', 'pb').rb, undefined);
+  // 점수 칸: 성적 없는 예전 자리는 +0.3×세기 · 그림자로 간 자리는 0
+  assert.ok(U.partOf({ id: 'pb', ev: null, strength: 1 }) > 0); assert.equal(U.partOf({ id: 'pb', ev: null, strength: 1, rb: 1 }), 0);
+  // 후보: 빈자리를 안 채움 (시완 장면 기대 + 면 예전처럼)
+  const a = { market: 'A', su: { id: 'pb', ev: null, rb: 1 } }, b = { market: 'B', su: { id: 'pb', ev: null } }, c = { market: 'C', su: { id: 'pb', ev: null, rb: 1 }, sim: { knn: { n: 9, ev: 0.2 } } };
+  assert.deepEqual(U.suPick([], [a, b, c], 5, 0.15).map(x => x.market), ['B', 'C']);
+  const src = read('app/js/setups.js');
+  assert.match(src, /y: e\.y, \.\.\.\(e\.rb \? \{ rb: 1 \} : \{\}\) \}; \}\);/); assert.match(src, /const newU = x => \(x\.ev == null && \(NEW_IDS\.includes\(x\.id\) \|\| x\.rb\) \? 1 : 0\);/);
+  reset();
+});
+
+test('⑬ 검토 3: 엄격 막기는 처음 본 뒤 한 번의 검사까지만 · evStat 기준으로 믿는데 칸이 없으면 표본 부족 판정', () => {
+  reset();
+  const now = Date.now();
+  S.save('robust', { at: now - H, src: { su: now - H }, strict: { su: 1 }, items: {} }); R.rbReset();
+  assert.equal(R.rbBlocked('su:pb', now), true, '처음 봄 → 다음 검사까지 막음');
+  assert.ok(Number.isFinite(R.rbState().seen['su:pb']));
+  assert.equal(R.rbBlocked('su:pb', now + 60e3), true);
+  RC.rbApply({ su: [] }, now + 2 * H, R.rbState(), { su: 1 }); // 다음 검사가 돌았는데도 목록에 없음
+  assert.equal(R.rbBlocked('su:pb', now + 2 * H + 60e3), false, '영구 막기 아님');
+  // 판정이 생기면 seen 지움
+  R.rbState().seen = { 'su:x': now }; RC.rbApply({ su: [{ key: 'su:x', ko: 'x', on: true, v: { st: 'ok' } }] }, now + 3 * H, R.rbState(), { su: 1 }); assert.equal(R.rbState().seen['su:x'], undefined);
+  // 칸 없는 코인뿐이어도 u5 로 코인 5개·100번↑ → 'few' 판정 (막지 않음)
+  const st = stOf('pb', 30, 9); const it = RC.suItems(st, { coins: {} }); assert.deepEqual(it.map(x => [x.key, x.v.st]), [['su:pb', 'few']]);
+  RC.rbApply({ su: it }, now + 4 * H, R.rbState(), { su: 1 }); assert.equal(R.rbBlocked('su:pb', now + 4 * H), false);
+  // ⚡ 5분봉도: 칸(w) 없는데 evOf 성적(a)이 믿을 만하면 few
+  const u5 = Object.fromEntries(Array.from({ length: 6 }, (_, c) => [`KRW-C${c}`, { a: { bo: [30, 15, 3, 5, 2, 0] } }]));
+  assert.deepEqual(RC.csItems({ u1: {}, u5 }).map(x => [x.key, x.v.st]), [['cs:5:bo', 'few']]);
+  reset();
+});
+
+test('⑭ 검토 4·5·7: 🎚 새 식 켠 뒤 실제 거래도 다시 검사 · 🔬 30줄부터 판정 · ⚡ 같은 분 신호는 한 줄', () => {
+  // 4. 그림자 30줄(좋음, 앞) + 켠 뒤 실제 거래 40건(손해, 뒤) → 실패
+  const gs = Array.from({ length: 30 }, (_, i) => ({ at: T0 + i * H, md: 'dry', cfw: [40, 60, 50], pct: 0.4 + (i % 3) * 0.05 }));
+  const trs = Array.from({ length: 40 }, (_, i) => ({ opened: new Date(T0 + (40 + i) * H).toISOString(), mode: 'dry', cfw: [40, 60, 50], pct: -0.3 + (i % 3) * 0.05 }));
+  const ok = RC.cg2Items({ dry: { on: true } }, gs, []); assert.equal(ok[0].v.st, 'few', '그림자만 30줄 → 표본 부족');
+  const bad = RC.cg2Items({ dry: { on: true } }, gs, trs); assert.equal(bad[0].v.st, 'fail'); assert.equal(bad[0].v.wf.n, 70);
+  // 예전 식으로도 통과한 거래·손 거래·다른 모드는 안 넣음
+  const other = trs.map(t => ({ ...t, cfw: [55, 60, 50] })).concat(trs.map(t => ({ ...t, mode: 'live' })));
+  assert.equal(RC.cg2Items({ dry: { on: true } }, gs, other)[0].v.wf.n, 30);
+  // 5. 🔬 채택(30줄) 순간에도 판정이 나옴
+  const sh = Array.from({ length: 30 }, (_, i) => ({ t: (T0 + i * 2 * H) / 60e3, net: 0.3 + (i % 3) * 0.05 }));
+  assert.equal(RC.rsItems({ list: [{ id: 'rs:9', stage: 'proven', side: 'buy', sh }] })[0].v.st, 'ok');
+  const shBad = sh.map((z, i) => ({ ...z, net: i < 21 ? 0.5 : -0.2 }));
+  assert.equal(RC.rsItems({ list: [{ id: 'rs:9', stage: 'proven', side: 'buy', sh: shBad }] })[0].v.st, 'fail');
+  // 7. 같은 분 6코인 신호 → 한 줄 (n = 서로 다른 분 수)
+  const e = []; for (let i = 0; i < 30; i++) e.push([29000000 + i * 30, 0, 300 + (i % 4) * 20, 1]);
+  const st = { u1: Object.fromEntries(Array.from({ length: 6 }, (_, c) => [`KRW-C${c}`, { e }])), u5: {} };
+  const cs = RC.csItems(st); assert.equal(cs[0].key, 'cs:1:bo'); assert.equal(cs[0].v.st, 'few'); assert.equal(cs[0].v.wf.n, 30, '180줄이 아니라 30분');
+});
+
+test('⑮ 검토 8·9: 15분봉 늦게 본 자리 칸 안 저장 · 처음부터 실패는 "다시 그림자로" 아님 · 보여 주기 판정은 개수에서 뺌', async () => {
+  assert.match(read('app/js/setups.js'), /if \(rb && !rb\.noLag\) rbPut\(rb, k, S, i, w\.net\);/);
+  assert.match(read('app/js/setups.js'), /\.\.\.\(u === 15 \? \{ noLag: 1 \} : \{\}\)/);
+  reset();
+  const now = Date.now(), f = { key: 'su:pb', ko: 'pb', on: true, v: { st: 'fail', why: 'x' } };
+  assert.equal(RC.rbApply({ su: [f] }, now).down.length, 0, '켜진 적 없음');
+  RC.rbApply({ su: [{ ...f, v: { st: 'ok' } }] }, now + H); assert.equal(RC.rbApply({ su: [f] }, now + 2 * H).down.length, 1);
+  RC.rbApply({ su: [{ ...f, v: { st: 'few' } }] }, now + 3 * H); assert.equal(RC.rbApply({ su: [f] }, now + 4 * H).down.length, 1, '표본 부족(켜져 쓰이던 것) → 실패');
+  // 보여 주기 판정 (문턱 맞춤 · 제안 · 추천) → on:false · 개수에 안 셈
+  S.save('confGate', { thr: 60, n: 40, rb: { st: 'fail', why: 'x' } });
+  const mi = RC.miscItems(); assert.ok(mi.length >= 1 && mi.every(x => x.on === false));
+  const r = RC.rbApply({ tune: mi.filter(x => x.key.startsWith('tune:')) }, now + 5 * H); assert.equal(r.down.length, 0);
+  assert.equal(R.rbCounts(R.rbState(), 'tune:').fail, 0);
+  reset();
 });

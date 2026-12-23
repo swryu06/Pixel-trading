@@ -161,8 +161,9 @@ export function tuneBy(rows = [], cands = [], cur = cands[0], val = r => r.cf, o
     const c = table[cur], cAvg = c && c.keep >= o.keepMin && c.days >= o.minDays ? c.avg : null;
     if (fin(best.se) && (cAvg == null ? best.avg > o.seK * best.se : best.avg - cAvg > o.seK * best.se)) thr = best.T;
   }
-  // 🧪 v207 옮길 문턱이 앞학습·뒤시험 · 이웃 칸(±1·2칸)에 걸리면 안 옮김 (표본 부족이면 예전 그대로)
-  let rb = null; if (thr !== cur) { try { rb = tuneCheck(rows, cands, thr, table, val); if (rb.st === 'fail') thr = cur; } catch { rb = null; } }
+  // 🧪 v207 문턱을 내리는(느슨하게 하는) 이동만 앞학습·뒤시험 · 이웃 칸(±1·2칸)에 걸리면 안 옮김 (표본 부족이면 예전 그대로)
+  //  🔧 v207 검토: 올리는(조이는) 이동은 그대로 (지는 장 보호) · 시험은 앞 70% 로만 고른 문턱으로 뒤 30% 를 봄 (고른 자료로 시험 안 함)
+  let rb = null; if (thr < cur && !o.noRb) { try { rb = tuneCheck(rows, cands, thr, table, val, { pick: xs => tuneBy(xs, cands, cur, val, { ...o, noRb: 1 }).best }); if (rb.st === 'fail') thr = cur; } catch { rb = null; } }
   return { thr, best: best ? best.T : null, table, n: rows.length, ...(rb ? { rb: { st: rb.st, why: rb.why, T: best?.T } } : {}) };
 }
 export function cgTune(rows = [], cur = CG.thr0, lo = CG.min, hi = CG.max) {

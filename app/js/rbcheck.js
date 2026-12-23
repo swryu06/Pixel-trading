@@ -13,6 +13,7 @@ import { evTuneState } from './buystr.js';
 import { ghosts } from './autopsy.js';
 import { baLoad, baRobust, baProof } from './btcalt.js';
 import { ftLast, ftRobust } from './fulltest.js';
+import * as J from './journal.js';
 
 const fin = Number.isFinite;
 const kstDay = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
@@ -28,18 +29,23 @@ export function rbStrictNow(su = suState(), tf = tfState(), cs = csState()) {
 export function suItems(st = suState(), tf = tfState(), K = SU) {
   const out = [];
   const pool = (coins, rk, suffix) => {
-    const B = {}, C = {}, NB = {};
+    const B = {}, C = {}, NB = {}, UC = {}, UN = {}, uk = `u${rk.slice(1)}`;
     for (const rec of Object.values(coins || {})) {
+      // 🔧 v207 검토: 📐 evStat 이 믿는 기준(모든 코인의 성적 · 코인 5개·100번↑)도 따로 셈 → 칸이 모자라면 '표본 부족' 판정으로 넣음 (막힘 없이 예전 그대로)
+      for (const [id, a] of Object.entries(rec?.[uk] || {})) { if (!(a?.[0] > 0) || id.includes('|') || id.startsWith('q:') || id.startsWith('_') || (suffix && id.includes('@'))) continue; UC[id] = (UC[id] || 0) + 1; UN[id] = (UN[id] || 0) + a[0]; }
       const r = rec?.[rk]; if (!r?.b) continue;
       for (const [id, arr] of Object.entries(r.b)) { if (suffix && id.includes('@')) continue; B[id] = binMerge(B[id], arr); C[id] = (C[id] || 0) + 1; }
       for (const [id, z] of Object.entries(r.nb || {})) { const a = (NB[id] ||= [0, 0, 0, 0, 0, 0, 0, 0]); z.forEach((v, k) => { a[k] += v || 0; }); }
     }
-    for (const [id, arr] of Object.entries(B)) {
-      const aggs = binAggs(arr), tot = statA(aggSum(aggs.map(x => x.a)));
-      if (!(tot.n >= K.minAll && C[id] >= K.minCoins)) continue; // 믿을 만한 표본(코인 5개·100번↑)이 된 자리만
+    for (const id of new Set([...Object.keys(B), ...Object.keys(UC)])) {
+      const ko = `📐 ${SU_KO[id.split('@')[0]] || id}${suffix ? ` (${suffix.slice(1)})` : /@\d+$/.test(id) ? ` (${id.split('@')[1] * 5}분 늦게 봄)` : ''}`, key = `su:${id}${suffix || ''}`;
+      const aggs = B[id] ? binAggs(B[id]) : [], tot = statA(aggSum(aggs.map(x => x.a)));
+      if (!(tot.n >= K.minAll && C[id] >= K.minCoins)) { // 칸으로는 아직 못 셈
+        if (UC[id] >= K.minCoins && UN[id] >= K.minAll) out.push({ key, ko, on: true, v: { st: 'few', why: `표본 부족 (시간 칸 쌓는 중 · 코인 ${C[id] || 0}/${K.minCoins} · ${tot.n}/${K.minAll}번)` } });
+        continue; // 믿을 만한 표본(코인 5개·100번↑)이 된 자리만
+      }
       const z = NB[id], nb = z ? RB.nbF.map((_, k) => ({ n: z[2 * k], m: z[2 * k] ? z[2 * k + 1] / z[2 * k] : null })).filter(x => x.n >= 20) : null;
-      const key = `su:${id}${suffix || ''}`, v = verdict(aggs, { nb: nb && nb.length >= 4 ? nb : null, center: tot.m });
-      out.push({ key, ko: `📐 ${SU_KO[id.split('@')[0]] || id}${suffix ? ` (${suffix.slice(1)})` : /@\d+$/.test(id) ? ` (${id.split('@')[1] * 5}분 늦게 봄)` : ''}`, on: tot.m > 0, v });
+      out.push({ key, ko, on: tot.m > 0, v: verdict(aggs, { nb: nb && nb.length >= 4 ? nb : null, center: tot.m }) });
     }
   };
   pool(st?.coins, 'r5', '');
@@ -51,33 +57,42 @@ export function suItems(st = suState(), tf = tfState(), K = SU) {
 export function csItems(st = csState(), K = CS) {
   const out = [];
   for (const k of ['bo', 'sq']) {
-    const rows = [], cs1 = new Set();
-    for (const [m, u] of Object.entries(st?.u1 || {})) for (const x of u?.e || []) if (['bo', 'sq', '_b'][x[1]] === k && x[3]) { rows.push({ t: x[0] * 60e3, net: x[2] / 1000 }); cs1.add(m); }
-    if (rows.length >= K.minAll && cs1.size >= K.minCoins) { const v = verdict(rows, { embargoMs: K.hold[1] * 60e3 }), m = rows.reduce((s, r) => s + r.net, 0) / rows.length; out.push({ key: `cs:1:${k}`, ko: `⚡ ${TF_KO[1]}봉 ${K_KO[k]}`, on: m > 0, v }); }
-    let B = null, c5 = 0; for (const u of Object.values(st?.u5 || {})) if (u?.w?.[k]) { B = binMerge(B, u.w[k]); c5++; }
-    if (B) { const aggs = binAggs(B), tot = statA(aggSum(aggs.map(x => x.a))); if (tot.n >= K.minAll && c5 >= K.minCoins) out.push({ key: `cs:5:${k}`, ko: `⚡ ${TF_KO[5]}봉 ${K_KO[k]}`, on: tot.m > 0, v: verdict(aggs) }); }
+    const rows = [], cs1 = new Set(), byMin = new Map();
+    for (const [m, u] of Object.entries(st?.u1 || {})) for (const x of u?.e || []) if (['bo', 'sq', '_b'][x[1]] === k && x[3]) { rows.push({ t: x[0] * 60e3, net: x[2] / 1000 }); cs1.add(m); const g = byMin.get(x[0]) || [0, 0]; g[0]++; g[1] += x[2] / 1000; byMin.set(x[0], g); }
+    // 🔧 v207 검토: 같은 분에 여러 코인이 낸 신호(BTC 하나가 움직인 것)는 평균 한 줄로 (t 부풀림 방지 · evOf nEff 와 같은 생각)
+    const rowsM = [...byMin.entries()].map(([t, g]) => ({ t: t * 60e3, net: g[1] / g[0] }));
+    if (rows.length >= K.minAll && cs1.size >= K.minCoins) { const v = verdict(rowsM, { embargoMs: K.hold[1] * 60e3 }), m = rows.reduce((s, r) => s + r.net, 0) / rows.length; out.push({ key: `cs:1:${k}`, ko: `⚡ ${TF_KO[1]}봉 ${K_KO[k]}`, on: m > 0, v }); }
+    let B = null, c5 = 0, a5 = 0, n5 = 0; for (const u of Object.values(st?.u5 || {})) { if (u?.w?.[k]) { B = binMerge(B, u.w[k]); c5++; } if (u?.a?.[k]?.[0] > 0) { a5++; n5 += u.a[k][0]; } }
+    const aggs = B ? binAggs(B) : [], tot = statA(aggSum(aggs.map(x => x.a)));
+    if (tot.n >= K.minAll && c5 >= K.minCoins) out.push({ key: `cs:5:${k}`, ko: `⚡ ${TF_KO[5]}봉 ${K_KO[k]}`, on: tot.m > 0, v: verdict(aggs) });
+    else if (a5 >= K.minCoins && n5 >= K.minAll) out.push({ key: `cs:5:${k}`, ko: `⚡ ${TF_KO[5]}봉 ${K_KO[k]}`, on: true, v: { st: 'few', why: `표본 부족 (시간 칸 쌓는 중 · 코인 ${c5}/${K.minCoins})` } }); // 🔧 v207 검토: evOf 가 믿는데 칸이 없으면 막지 않음
   }
   return out;
 }
 // 🔬 수빈 살 규칙 (채택된 것) · 그림자 줄(규칙이 생긴 뒤 · 수빈이 본 48시간은 이미 시험에서 뺌)
-export const rsItems = (s = rsState()) => (s.list || []).filter(r => r.stage === 'proven' && r.side === 'buy').map(r => ({ key: r.id, ko: `🔬 ${r.ko || r.id}`, on: true, v: verdict((r.sh || []).filter(z => fin(z.net)).map(z => ({ t: z.t * 60e3, net: z.net }))) }));
-// 🎚 확신도 새 식 (모드마다): 예전 식은 막고 새 식만 통과시킨 👻 줄
-export function cg2Items(all = cg2All(), gs = ghosts(CG.ghost)) {
-  const out = [];
+//  🔧 v207 검토: 채택이 그림자 30줄(RS.shadowN)에서 되므로 판정도 30줄부터 (앞 15 · 뒤 9) → 채택 순간에도 '표본 부족'이 아니라 판정이 나옴
+export const RB_RS = Object.freeze({ minN: 30, minIs: 15, minOos: 9 });
+export const rsItems = (s = rsState()) => (s.list || []).filter(r => r.stage === 'proven' && r.side === 'buy').map(r => ({ key: r.id, ko: `🔬 ${r.ko || r.id}`, on: true, v: verdict((r.sh || []).filter(z => fin(z.net)).map(z => ({ t: z.t * 60e3, net: z.net })), RB_RS) }));
+// 🎚 확신도 새 식 (모드마다): 예전 식은 막고 새 식만 통과시킨 👻 줄 + 🔧 v207 검토: 켠 뒤 그런 줄은 실제로 산 거래가 됨 → 그 거래(pct · 산 시각)도 합침 (cg2Back 재료와 같은 줄)
+const trAt = t => Date.parse(t?.opened || t?.at) || NaN;
+const trades0 = () => { try { return J.trades() || []; } catch { return []; } };
+export function cg2Items(all = cg2All(), gs = ghosts(CG.ghost), trs = trades0()) {
+  const out = [], onlyNew = w => Array.isArray(w) && fin(w[0]) && fin(w[1]) && fin(w[2]) && w[0] < w[2] && w[1] >= w[2];
   for (const md of ['dry', 'live']) {
     const cur = all?.[md]; if (!cur?.on) continue;
-    const rows = (gs || []).filter(g => (g.md || 'dry') === md && Array.isArray(g.cfw) && g.cfw[0] < g.cfw[2] && g.cfw[1] >= g.cfw[2]).map(g => ({ t: g.at, net: fin(g.pct) ? g.pct : g.sim }));
+    const rows = (gs || []).filter(g => (g.md || 'dry') === md && onlyNew(g.cfw)).map(g => ({ t: g.at, net: fin(g.pct) ? g.pct : g.sim }))
+      .concat((trs || []).filter(t => (t?.mode || 'dry') === md && !t.gone && fin(t.pct) && onlyNew(t.cfw)).map(t => ({ t: trAt(t), net: t.pct })));
     out.push({ key: `cg2:${md}`, ko: `🎚 확신도 새 식 (${md === 'live' ? '실전' : '연습'})`, on: true, v: verdict(rows) });
   }
   return out;
 }
-// 문턱 맞춤 · 제안 · 추천 (보여 주기)
+// 문턱 맞춤 · 제안 · 추천 (보여 주기 · 🔧 v207 검토: on:false → '그림자로' 개수·말풍선에 안 셈)
 export function miscItems() {
-  const out = [], put = (key, ko, rb, on = true) => { if (rb?.st) out.push({ key, ko, on, v: { st: rb.st, why: rb.why || '' } }); };
+  const out = [], put = (key, ko, rb, on = false) => { if (rb?.st) out.push({ key, ko, on, v: { st: rb.st, why: rb.why || '' } }); };
   try { put('tune:cf', '🎚 확신도 문턱 맞춤', cgState().rb); } catch { /* 없음 */ }
   try { const t = evTuneState(); for (const md of ['dry', 'live']) put(`tune:ev:${md}`, `💪 기대 문턱 맞춤 (${md === 'live' ? '실전' : '연습'})`, t?.[md]?.rb); } catch { /* 없음 */ }
-  try { const g = baLoad(); if (baProof(g.rows).ok) { const v = baRobust(g.rows); out.push({ key: 'ba', ko: '🚀 BTC→알트 제안', on: true, v }); } } catch { /* 없음 */ }
-  try { const r = ftLast(); if (r?.rows?.length) { const best = r.rows.slice().sort((a, b) => b.ret - a.ret)[0], t = ftRobust(r.rows, best); out.push({ key: 'ft', ko: '📊 전체 시험 추천', on: true, v: { st: /✗/.test(t) ? 'fail' : best.rb?.st || 'few', why: t } }); } } catch { /* 없음 */ }
+  try { const g = baLoad(); if (baProof(g.rows).ok) { const v = baRobust(g.rows); out.push({ key: 'ba', ko: '🚀 BTC→알트 제안', on: false, v }); } } catch { /* 없음 */ }
+  try { const r = ftLast(); if (r?.rows?.length) { const best = r.rows.slice().sort((a, b) => b.ret - a.ret)[0], t = ftRobust(r.rows, best); out.push({ key: 'ft', ko: '📊 전체 시험 추천', on: false, v: { st: /✗/.test(t) ? 'fail' : best.rb?.st || 'few', why: t } }); } } catch { /* 없음 */ }
   return out;
 }
 
@@ -89,13 +104,14 @@ export function rbApply(lists, now = Date.now(), s = rbState(), strict = RB_STRI
     for (const it of list) {
       const prev = old[it.key]?.st, st = it.v?.st || 'few';
       items[it.key] = { st, ko: it.ko, why: String(it.v?.why || '').slice(0, 160), on: it.on !== false, at: now, ...(it.v?.wf ? { wf: { is: it.v.wf.is?.m ?? null, oos: it.v.wf.oos?.m ?? null, n: it.v.wf.n } } : {}), ...(it.v?.plateau?.vals?.length ? { pl: it.v.plateau.vals } : {}) };
-      if (it.on !== false && st === 'fail' && prev !== 'fail') down.push(it);
+      if (it.on !== false && st === 'fail' && (prev === 'ok' || prev === 'few')) down.push(it); // 🔧 v207 검토: 켜져 쓰이던 것만 '다시 그림자로'
       if (st === 'ok' && prev === 'fail') up.push(it);
     }
     s.src[src] = now;
   }
   for (const [k, x] of Object.entries(old)) if (!(k.split(':')[0] in lists) || lists[k.split(':')[0]] == null) items[k] ||= x; // 검사 못 한 장치는 그대로
-  s.items = items; s.at = now; s.day = kstDay(now); s.strict = { ...strict };
+  const seen = {}; for (const [k, f] of Object.entries(s.seen || {})) if (!items[k] && fin(f) && now - f < 3 * 86400e3) seen[k] = f; // 처음 본 시각 (판정이 생기면 지움)
+  s.items = items; s.seen = seen; s.at = now; s.day = kstDay(now); s.strict = { ...strict };
   rbSave(s);
   return { down, up, s };
 }

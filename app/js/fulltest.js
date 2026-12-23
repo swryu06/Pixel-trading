@@ -81,7 +81,7 @@ export function ftSim(sigs, { pre = 'normal', maxOpen = 15, start = FT.start, kn
   }
   closeTo(Infinity);
   const n = done.length, end = eq();
-  let rb = null; try { const v = verdict(dt); rb = { st: v.st, why: v.why }; } catch { rb = null; } // 🧪 v207 앞 70% · 뒤 30% (거래가 끝난 시각 순)
+  let rb = null; try { const v = verdict(dt); rb = { st: v.st, why: v.why, is: v.wf.is?.m ?? null, oos: v.wf.oos?.m ?? null }; } catch { rb = null; } // 🧪 v207 앞 70% · 뒤 30% (거래가 끝난 시각 순)
   return { rb, pre, maxOpen, n, win: n ? Math.round(done.filter(x => x > 0).length / n * 100) : null, avg: n ? r3(done.reduce((a, x) => a + x, 0) / n) : null, ret: r2((end / start - 1) * 100), mdd: r2(mdd), end: Math.round(end),
     by: Object.fromEntries(Object.entries(by).map(([k, b]) => [k, { n: b[0], win: Math.round(b[1] / b[0] * 100), avg: r3(b[2] / b[0]) }])), curve: curve.slice(-FT.keepCurve) };
 }
@@ -138,10 +138,13 @@ export function ftCard(r = ftLast(), esc = x => String(x ?? ''), run = null) {
 export function ftRobust(rows = [], best = null) {
   if (!best) return '';
   const i = BS_LEVELS.indexOf(best.pre), nb = rows.filter(x => x !== best && ((x.pre === best.pre) || (x.maxOpen === best.maxOpen && Math.abs(BS_LEVELS.indexOf(x.pre) - i) === 1))).map(x => ({ m: x.avg, n: x.n }));
-  const p = plateauTest(best.avg, nb, { nbPass: 1 }), wf = best.rb?.st;
+  const p = plateauTest(best.avg, nb, { nbPass: 1 });
+  // 🔧 v207 검토: 전체 기간으로 고른 줄을 그대로 나눠 시험하지 않음 → 앞 70% 평균으로 다시 고른 줄이 뒤 30% 에서도 + 여야 (예전 결과엔 값이 없어 건너뜀)
+  const cs = rows.filter(x => Number.isFinite(x.rb?.is)), bi = cs.length ? cs.slice().sort((x, y) => y.rb.is - x.rb.is)[0] : null;
+  const selBad = !!bi && !(Number.isFinite(bi.rb.oos) && bi.rb.oos > 0), wf = best.rb?.st === 'ok' && selBad ? 'fail' : best.rb?.st;
   const a = wf === 'ok' ? '✓' : wf === 'fail' ? '✗' : '표본 부족', b = p.st === 'few' ? '' : ` · 이웃값 ${p.ok ? '✓' : '✗'}`;
-  const bad = wf === 'fail' || p.st === 'fail';
-  return `🧪 굵은 줄 검사: 앞학습·뒤시험 ${a}${b}${bad ? ' → 운일 수 있어 추천 안 함 (참고만)' : wf === 'ok' ? ' → 참고로 믿을 만함' : ''}${best.rb?.why ? ` · ${best.rb.why}` : ''}`;
+  const bad = wf === 'fail' || p.st === 'fail', sel = selBad ? ` · 앞 기간으로 고른 줄(${BS_KO[bi.pre] || bi.pre} · ${bi.maxOpen})이 뒤에서 ${bi.rb.oos ?? '—'}%` : '';
+  return `🧪 굵은 줄 검사: 앞학습·뒤시험 ${a}${b}${bad ? ' → 운일 수 있어 추천 안 함 (참고만)' : wf === 'ok' ? ' → 참고로 믿을 만함' : ''}${best.rb?.why ? ` · ${best.rb.why}` : ''}${sel}`;
 }
 
 // ── 기록 탭 v201 카드 세 개 붙이기 (main.js renderRecord 에서 부름) ───────────────
