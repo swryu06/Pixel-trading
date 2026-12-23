@@ -1,7 +1,7 @@
 // 🌊 v204 실시간 체결 강도: 빗썸 실시간 체결(⚡ v197 웹소켓)의 시장가 매수 쏠림 → 🎯 즉시 회의 새 출처 'flow'
 //  최근 60초 시장가 매수 비중 ≥ 70% · 60초 체결 금액 ≥ 평소(그 앞 5~10분 1분 평균)의 3배 · 60초 1천만 원↑ · 체결 5번↑ · 60초 전보다 안 내림
 //  지킴은 즉시 회의 그대로 (같은 코인 20분 · 3분 간격 · 1시간 8번 · 막힘) · 판단은 5초 점검 (체결 받을 땐 기록만 · AI 0원 · 요청 0)
-export const FLOW = Object.freeze({ winMs: 60e3, keepMs: 11 * 60e3, baseMinMs: 5 * 60e3, buyShare: 0.7, volX: 3, minKRW: 1e7, minN: 5, maxN: 3000 });
+export const FLOW = Object.freeze({ winMs: 60e3, keepMs: 11 * 60e3, baseMinMs: 5 * 60e3, buyShare: 0.7, volX: 3, minKRW: 1e7, minN: 5, maxN: 3000, gapMs: 90e3 });
 const r2 = x => Math.round(x * 100) / 100;
 
 // 체결 한 건 기록 (t: { price, vol, ab: 'BID'|'ASK', at })
@@ -14,7 +14,9 @@ export function flowPush(ring, t, now = Date.now(), P = FLOW) {
 }
 // 지금 체결 강도 → { share(%), volX, v60, n } | null (기록 모자람)
 export function flowNow(ring, now = Date.now(), P = FLOW) {
-  const xs = (ring || []).filter(([t]) => t <= now && now - t <= P.keepMs);
+  let xs = (ring || []).filter(([t]) => t <= now && now - t <= P.keepMs);
+  // 🔧 v209 검사: 끊긴 데(구독에서 빠짐 · 연결 끊김 등 체결이 90초↑ 없음) 뒤 이어진 기록만 평소로 씀 (빈 시간을 평소 분 수로 세면 평소가 작아져 배수가 부풂)
+  for (let i = xs.length - 1; i > 0; i--) if (xs[i][0] - xs[i - 1][0] > P.gapMs) { xs = xs.slice(i); break; }
   if (!xs.length || now - xs[0][0] < P.winMs + P.baseMinMs) return null; // 평소를 알려면 앞쪽 5분↑
   const w = xs.filter(([t]) => now - t <= P.winMs), b = xs.filter(([t]) => now - t > P.winMs);
   if (!w.length) return null;

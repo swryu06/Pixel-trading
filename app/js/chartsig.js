@@ -134,32 +134,35 @@ export function liveSigs(bars, tf, now = Date.now(), K = CS) {
 // ── ④ 시험 ───────────────────────────────────────────────────────────
 //  신호 봉 i 마감 → 다음 봉 시가에 삼 → 계획대로 hold 봉 · 비용 뺌. 같은 신호는 앞 거래가 끝난 뒤에만 (거르기 통과한 것만 자리 차지)
 //  from(ms): 이 시각 이하 신호 봉은 건너뜀 (1분봉 쌓기) · 돌려줌 { evs: [{ t, k, net, p, c }], lastT: 끝까지 걸어 본 마지막 신호 봉 시각 }
-export function sigBacktest(done, tf, rt, { cap = 1.5, K = CS, from = -Infinity, to = Infinity, base = true } = {}) {
-  const hold = K.hold[tf], n = (done || []).length, evs = [];
+//  🔧 v209 검사: nx(ms) = 종류마다 다음 신호를 셀 수 있는 시각 (앞 거래가 끝나는 봉) · 1분봉 쌓기에서 부를 때마다 이어 받음 (겹친 거래를 따로 세지 않음)
+//   기준선(_b)은 봉 번호가 아니라 시각으로 뽑음 (창이 미끄러져도 hold 봉마다 한 번)
+export function sigBacktest(done, tf, rt, { cap = 1.5, K = CS, from = -Infinity, to = Infinity, base = true, nx = null } = {}) {
+  const hold = K.hold[tf], n = (done || []).length, evs = [], bar = tf * 60e3;
+  const next = { bo: fin(nx?.bo) ? nx.bo : -Infinity, sq: fin(nx?.sq) ? nx.sq : -Infinity, _b: fin(nx?._b) ? nx._b : -Infinity };
   let lastT = null;
-  if (n < K.warm + hold + 2) return { evs, lastT };
-  const ss = squeezeSeries(done), bo = done.map((_, i) => boFired(done, i)), next = { bo: 0, sq: 0, _b: 0 };
+  if (n < K.warm + hold + 2) return { evs, lastT, nx: next };
+  const ss = squeezeSeries(done), bo = done.map((_, i) => boFired(done, i));
   for (let i = K.warm; i + hold < n; i++) {
     const t = barMs(done[i]); lastT = t;
     if (t > to) break; // 🔧 검사: 볼 코인에서 빠진 뒤 신호는 안 셈 (그 전 신호만 끝까지 채점)
     if (!(t > from)) continue;
     if (barMs(done[i + hold]) - t > hold * tf * 60e3) continue; // 봉이 이어지지 않음 (거래 없던 분)
     const ent = done[i + 1].open, path = done.slice(i + 1, i + 1 + hold);
-    if (base && (i - K.warm) % hold === 0 && i >= next._b) {
+    if (base && Math.floor(t / bar) % hold === 0 && t >= next._b) {
       const p = planAt(done, i, ent, rt, cap, tf, K);
-      if (p && !p.far) { evs.push({ t, k: '_b', net: r3(walkPlan(ent, path, p, rt).r - rt), p: 1 }); next._b = i + hold; }
+      if (p && !p.far) { evs.push({ t, k: '_b', net: r3(walkPlan(ent, path, p, rt).r - rt), p: 1 }); next._b = barMs(done[i + hold]); }
     }
     const kinds = []; if (bo[i]) kinds.push('bo'); if (sqzFired(ss, i)) kinds.push('sq');
     for (const k of kinds) {
-      if (i < next[k]) continue;
+      if (t < next[k]) continue;
       const p = planAt(done, i, ent, rt, cap, tf, K);
       if (!p || p.far) continue; // 실제로도 안 삼
       const top = topCheck(done, i, tf, K, { bo }), net = r3(walkPlan(ent, path, p, rt).r - rt);
       evs.push({ t, k, net, p: top.ok ? 1 : 0, ...(top.ok ? {} : { c: top.code }) });
-      if (top.ok) next[k] = i + hold;
+      if (top.ok) next[k] = barMs(done[i + hold]);
     }
   }
-  return { evs, lastT };
+  return { evs, lastT, nx: next };
 }
 // 묶기: { bo, box(걸러진 ⚡), sq, sqx, _b } → [n, 이긴 수, 합, 제곱합, 뒤 절반 n, 뒤 절반 합] (🔧 검사: t값·앞뒤 절반 확인용 · 절반 = 이 기록 처음~끝 시각의 가운데)
 const Z = () => [0, 0, 0, 0, 0, 0];
@@ -343,8 +346,9 @@ export const methods = {
   // 1분봉 시험 쌓기 (지켜본 코인 · 새로 걸어 본 신호만) · from: 볼 코인이 된 때 · to: 볼 코인에서 빠진 때 · st 를 주면 저장은 부른 쪽이 한 번에
   csLearn(m, bars, now = Date.now(), { from = -Infinity, to = Infinity, st = null } = {}) {
     const s0 = st || csState(), done = closedBars(bars, 1, now), rt = this.csRt(m), cap = this.csCap();
-    const { evs, lastT } = sigBacktest(done, 1, rt, { cap, from: Math.max(s0.u1[m]?.last || -Infinity, from), to });
+    const { evs, lastT, nx } = sigBacktest(done, 1, rt, { cap, from: Math.max(s0.u1[m]?.last || -Infinity, from), to, nx: s0.u1[m]?.nx });
     learn1(s0, m, evs, lastT, now);
+    if (s0.u1[m]) s0.u1[m].nx = Object.fromEntries(Object.entries(nx || {}).filter(([, v]) => fin(v))); // 🔧 v209 검사: 다음 부를 때 이어 받음
     if (!st) save(CS.key, s0);
     return evs.length;
   },
@@ -470,8 +474,9 @@ export const methods = {
         this.save();
         this.breaker.recordToolUse('FIRM', 'order', { market: m, side: 'bid' });
         this.ui.say('BLITZ', `${K_ICON[s.k]} ${name}: ${TF_KO[s.tf]} ${K_KO[s.k]} — 시험 기대 ${pc(x.ev)}로 회의 없이 바로 삽니다 (${krw.toLocaleString()}원${sx < 1 ? ` · 처음 ${CS.firstN}번 ×${sx}` : ''}, 손절 −${r2(plan.stopPct)}% · 목표 +${r2(plan.targetPct)}%).`);
+        const ref0 = this.prices?.[m] > 0 ? this.prices[m] : px;
         const f = await this.broker.buy(this.st, m, krw, px, { stopPct: plan.stopPct, targetPct: plan.targetPct, scalp: true, name });
-        try { noteFill(m, 'buy', r.done[r.i].close, f); } catch { /* 측정만 */ } // 🔀 v200 체결 기록 (예전 📏 포함)
+        try { noteFill(m, 'buy', ref0, f); } catch { /* 측정만 */ } // 🔀 v200 체결 기록 (예전 📏 포함) · 🔧 v209 검사: 기준은 주문 직전 마지막 체결가 (신호 봉 종가 아님 · 다른 매수 길과 같게)
         const stop = f.avg * (1 - plan.stopPct / 100), target = f.avg * (1 + plan.targetPct / 100), id = uid(), opened = Date.now();
         this.st.positions.push({ id, auto: true, scalp: true, market: m, name, qty: f.qty, entry: f.avg, cost: f.cost, stop, initStop: stop, target, openedAt: opened, mode: this.cfg.mode, conf: null, probe: false, via: 'chartSig',
           ...bePlusPos(this.cfg, J.trades()), beR: r3(plan.beAt / plan.stopPct), maxMin: plan.maxMin, ...(s.tf === 5 ? { extendUntil: opened + plan.maxMin * 60e3 } : {}),
