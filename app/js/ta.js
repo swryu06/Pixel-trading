@@ -78,9 +78,12 @@ export function bookImbalance(ob) {
 }
 
 // 김치 프리미엄 = (빗썸 원화가 ÷ USDT 원화가) ÷ 해외 달러가 - 1
+// 🔧 v226.16 ±30%를 넘으면 바이낸스 같은 기호가 다른 코인(또는 단위가 다름)이라 버림 (김프 5072% 같은 값이 점수·학습에 들어가던 것)
+export const KIMCHI_MAX = 30;
 export function kimchi(krwPrice, usdtKrw, usdPrice) {
   if (!krwPrice || !usdtKrw || !usdPrice) return null;
-  return r((krwPrice / usdtKrw / usdPrice - 1) * 100);
+  const k = r((krwPrice / usdtKrw / usdPrice - 1) * 100);
+  return Math.abs(k) > KIMCHI_MAX ? null : k;
 }
 
 // 후보 고르기 점수 (AI 전에 코드가 걸러서 비용을 아낌)

@@ -1410,6 +1410,7 @@ function fillForm() {
   if (f.elements.deskMode) f.elements.deskMode.value = ['auto', 'shadow', 'off'].includes(c.deskMode) ? c.deskMode : 'auto'; // 🎯 v212
   if (f.elements.huntMode) f.elements.huntMode.value = ['auto', 'shadow', 'off'].includes(c.huntMode) ? c.huntMode : 'auto'; // 🔥 v219
   if (f.elements.debateReasonW) f.elements.debateReasonW.value = DVW_MODES.includes(c.debateReasonW) ? c.debateReasonW : 'auto'; // 🗣📏 v225.7
+  if (f.elements.huntBase) f.elements.huntBase.value = ['shadow', 'auto', 'off'].includes(c.huntBase) ? c.huntBase : 'shadow'; // 🔧 v226.16
   if (f.elements.huntTaro) f.elements.huntTaro.value = ['auto', 'shadow', 'off'].includes(c.huntTaro) ? c.huntTaro : 'auto'; // 📈 v225.2
   if (f.elements.deskEntry) f.elements.deskEntry.value = c.deskEntry === 'maker' ? 'maker' : 'step'; // 🎯 v225
   if (f.elements.deskMaxOpen) f.elements.deskMaxOpen.value = String([1, 2, 3, 4, 5].includes(+c.deskMaxOpen) ? +c.deskMaxOpen : 3); // 🎯 v212
@@ -1504,6 +1505,7 @@ $('#settings').onsubmit = ev => {
   if (f.elements.deskMode) c.deskMode = ['auto', 'shadow', 'off'].includes(f.elements.deskMode.value) ? f.elements.deskMode.value : 'auto'; // 🎯 v212
   if (f.elements.huntMode) c.huntMode = ['auto', 'shadow', 'off'].includes(f.elements.huntMode.value) ? f.elements.huntMode.value : 'auto'; // 🔥 v219
   if (f.elements.debateReasonW) { const v = f.elements.debateReasonW.value; c.debateReasonW = DVW_MODES.includes(v) ? v : 'auto'; } // 🗣📏 v225.7
+  if (f.elements.huntBase) c.huntBase = ['shadow', 'auto', 'off'].includes(f.elements.huntBase.value) ? f.elements.huntBase.value : 'shadow'; // 🔧 v226.16
   if (f.elements.huntTaro) c.huntTaro = ['auto', 'shadow', 'off'].includes(f.elements.huntTaro.value) ? f.elements.huntTaro.value : 'auto'; // 📈 v225.2
   if (f.elements.deskEntry) c.deskEntry = f.elements.deskEntry.value === 'maker' ? 'maker' : 'step'; // 🎯 v225
   if (f.elements.deskMaxOpen) c.deskMaxOpen = [1, 2, 3, 4, 5].includes(+f.elements.deskMaxOpen.value) ? +f.elements.deskMaxOpen.value : 3; // 🎯 v212

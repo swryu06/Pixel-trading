@@ -207,16 +207,20 @@ function codeSummary(items, ctx, what) {
 //  그 외: 손절 15분봉 ATR × 1.5 (0.6~5%) · 목표 손절 × 2
 //  🔧 kn: 이 계획을 세운 배수와 재료(시완 손절 sb · 시완 목표 tb · 박스 손절 bs) → 끝난 뒤 다른 배수였다면 어땠을지 같은 식으로 다시 돌림
 const r4 = x => +x.toFixed(4);
+// 🔧 v226.16 성안 목표 바닥 (성안 계획 · 서진 반대 기준이 같은 함수): max(손절 × 1.7, 왕복 비용 × 3) · 비용을 모르면 손절 × 1.7만
+export const blitzFloor = (stopPct, rt) => Math.max(stopPct * SCALP.targetMult, fin(rt) && rt > 0 ? 3 * rt : 0);
 export function blitzPct(kn, K = kn) {
-  const stopPct = kn.bs || clamp(kn.sb * K.stopX, SCALP.stopMin, SCALP.stopMax), floor = stopPct * SCALP.targetMult;
+  const stopPct = kn.bs || clamp(kn.sb * K.stopX, SCALP.stopMin, SCALP.stopMax), floor = blitzFloor(stopPct, kn.rt);
   return { stopPct, targetPct: Math.min(Math.max((kn.tb || 0) * K.tgtX, floor), Math.max(SCALP.targetMax, floor)) };
 }
-export function blitzPlan(pick, sc, K = knobs('BLITZ')) {
+//  rt: 왕복 비용 % (목표 바닥 비용×3) · 없으면 스캔 때 비용(시완 sim.rtPct) · 🔧 v226.16 서진이 회의 비용이 더 크면 이 값으로 다시 세움
+export function blitzPlan(pick, sc, K = knobs('BLITZ'), rt = null) {
   const p = pick.ticker.price, calc = [], rp = x => +(+x).toPrecision(6);
   let stopPct, targetPct, why, kn = null, suUse = false, suRaw = null;
+  const rtU = fin(rt) ? rt : fin(pick.sim?.rtPct) ? pick.sim.rtPct : null;
   if (sc) {
     const base = pick.sim?.stopPct || 1.5 * (pick.sf?.m5?.atrPct || pick.sim?.atr5 || 0.4), simT = pick.sim?.targetPct || 0;
-    kn = { stopX: K.stopX, tgtX: K.tgtX, sb: base, tb: simT };
+    kn = { stopX: K.stopX, tgtX: K.tgtX, sb: base, tb: simT, ...(rtU != null ? { rt: rtU } : {}) };
     calc.push(`시완 추천 손절 ${+base.toFixed(2)}% × 손절 배수 ${K.stopX} = ${+(base * K.stopX).toFixed(2)}% → ${SCALP.stopMin}~${SCALP.stopMax}% 안으로 ${+clamp(base * K.stopX, SCALP.stopMin, SCALP.stopMax).toFixed(2)}%`);
     why = `시완 추천 손절 ${+base.toFixed(2)}%${K.stopX !== 1 ? ` × ${K.stopX}` : ''} (20분 흔들림 손절 확률 기준)`;
     const box = pick.sim?.breakout?.boxHi;
@@ -237,8 +241,9 @@ export function blitzPlan(pick, sc, K = knobs('BLITZ')) {
       why = `${suLine(su)} · 자리 무효선 아래 손절`; kn = null; suUse = true; suRaw = +raw.toFixed(3); // 🛑 v196 구조 손절 거리 (손실 한도보다 멀면 매수 직전에 안 삼)
     } else {
       ({ stopPct, targetPct } = blitzPct(kn));
-      calc.push(`목표: 시완 목표 ${simT}% × 목표 배수 ${K.tgtX}와 손절 × ${SCALP.targetMult}(${(stopPct * SCALP.targetMult).toFixed(2)}%) 중 큰 값, 최대 ${Math.max(SCALP.targetMax, +(stopPct * SCALP.targetMult).toFixed(2))}% → ${targetPct.toFixed(2)}%`);
-      kn = { stopX: K.stopX, tgtX: K.tgtX, sb: r4(base), tb: r4(simT), ...(kn.bs ? { bs: r4(kn.bs) } : {}) };
+      const fl = blitzFloor(stopPct, rtU);
+      calc.push(`목표: 시완 목표 ${simT}% × 목표 배수 ${K.tgtX}와 바닥 max(손절 × ${SCALP.targetMult}, 비용 ${rtU ?? '?'}% × 3)(${fl.toFixed(2)}%) 중 큰 값, 최대 ${Math.max(SCALP.targetMax, +fl.toFixed(2))}% → ${targetPct.toFixed(2)}%`);
+      kn = { stopX: K.stopX, tgtX: K.tgtX, sb: r4(base), tb: r4(simT), ...(kn.bs ? { bs: r4(kn.bs) } : {}), ...(rtU != null ? { rt: r4(rtU) } : {}) };
     }
   } else {
     stopPct = clamp(1.5 * (pick.f?.atrPct || 1), 0.6, 5); targetPct = stopPct * 2;
@@ -249,7 +254,7 @@ export function blitzPlan(pick, sc, K = knobs('BLITZ')) {
   const stop_price = r(p * (1 - stopPct / 100)), target_price = r(p * (1 + targetPct / 100));
   calc.push(`현재가 ${p}원 → 손절 ${stop_price}원 · 목표 ${target_price}원`);
   return { stop_price, target_price, size_pct: 100, code: true, calc, rationale: `${why} · 목표는 손절 폭의 ${+(targetPct / stopPct).toFixed(2)}배. 크기는 코드가 변동성·손실 한도로 정함.`,
-    summary: `${pick.name} 계획: 손절 ${stop_price.toLocaleString()}원(-${stopPct.toFixed(2)}%) · 목표 ${target_price.toLocaleString()}원(+${targetPct.toFixed(2)}%)${suUse ? ` · ${suLine(pick.su)}` : ''} (코드 계산, AI 0원)`, ...(kn ? { kn, planSrc: 'BLITZ' } : {}), ...(suUse ? { su: pick.su.id, suRaw } : {}) };
+    summary: `${pick.name} 계획: 손절 ${stop_price.toLocaleString()}원(-${stopPct.toFixed(2)}%) · 목표 ${target_price.toLocaleString()}원(+${targetPct.toFixed(2)}%)${suUse ? ` · ${suLine(pick.su)}` : ''} (코드 계산, AI 0원)`, ...(kn ? { kn, planSrc: 'BLITZ', rt: kn.rt ?? null } : {}), ...(suUse ? { su: pick.su.id, suRaw } : {}) };
 }
 // 관망 이유가 타이밍일 때 대기 작전 가격: 바로 위 저항이면 1시간 고점 위 돌파, 꼭대기 추격이면 평균 가격(VWAP) 또는 ATR만큼 아래 눌림
 export function blitzWait(pick, codes, sc) {
@@ -386,8 +391,16 @@ export function riskTeamCode(pick, sc, strong = false, env = {}) {
   //  왕복 비용은 매수 직전 수수료 관문과 같은 값(호가 차이·배운 미끄러짐 포함)을 회의가 넘겨 줌
   //  반대는 성안이 같은 비용으로 세울 계획(바닥 비율 rrFloor)보다 나쁠 때만 (반올림 여유 0.02) · 1 미만은 비슷한 장면이 마이너스·0이면 반대, 없으면 ×0.5로 찬성
   const rt = env.rt ?? 0.2, R = rrOf(pick, env.plan, rt), rr = R?.rr, hard = RISK_K.rrHard;
-  const rrFloor = R ? +((Math.max(R.stopPct * SCALP.targetMult, 3 * rt) - rt) / (R.stopPct + rt)).toFixed(2) : null, rrCut = R ? +Math.min(hard, rrFloor - 0.02).toFixed(2) : hard;
+  const rrFloor = R ? +((blitzFloor(R.stopPct, rt) - rt) / (R.stopPct + rt)).toFixed(2) : null, rrCut = R ? +Math.min(hard, rrFloor - 0.02).toFixed(2) : hard;
   const thinNet = !!R && R.tgtPct - rt < RISK_K.rrMinNet, hardNo = rr != null && (thinNet || rr < rrCut);
+  // 🔧 v226.16 성안 코드 계획이 회의 때보다 싼 비용(스캔 때 호가 차이)으로 세워졌으면 반대 대신 새 비용으로 성안이 다시 계획 → 한 번만 다시 봄
+  const pl = env.plan;
+  if (hardNo && !env.re && sc && pl?.planSrc === 'BLITZ' && rt > (fin(pl.rt) ? pl.rt : 0) + 1e-9) {
+    const p2 = blitzPlan(pick, sc, pl.kn?.stopX > 0 && pl.kn?.tgtX > 0 ? { stopX: pl.kn.stopX, tgtX: pl.kn.tgtX } : undefined, rt), v2 = riskTeamCode(pick, sc, strong, { ...env, plan: p2, re: 1 });
+    v2.NEUT.replan = p2; v2.NEUT.view = `호가 차이가 스캔 때보다 넓어져(비용 ${fin(pl.rt) ? `${pl.rt}%` : '모름'} → ${rt}%) 성안이 새 비용으로 다시 계획했어요. ${v2.NEUT.view}`;
+    v2.NEUT.calc = [`🔁 성안 다시 계획: 비용 ${fin(pl.rt) ? `${pl.rt}%` : '모름'} → ${rt}% · 목표 ${pl.target_price} → ${p2.target_price}원`, ...v2.NEUT.calc];
+    return v2;
+  }
   //  🧭 v171: 비슷한 장면 평균이 플러스일 때 찬성 근거로 쓰는 건 장면 순위 증명(journal sceneRank · env.scene)이 있을 때만 → 없으면 '근거 없음 → ×0.5 찬성'
   //   (장면 예측이 높은 칸이 실제로 더 높지 않으면 평균도 낙관적) · 플러스가 아닌 평균은 증명 전에도 v170처럼 반대 (증명 안 된 변경이 반대를 풀지 않게)
   const sceneOk = env.scene?.ok === true, sceneWhy = env.scene?.why || '장면 순위 증명 전';
@@ -398,7 +411,7 @@ export function riskTeamCode(pick, sc, strong = false, env = {}) {
   const base = rr == null ? 0.8 : rr >= 2 ? 1 : rr >= 1.5 ? 0.85 : rr >= 1.2 ? 0.7 : 0.5;
   const nSize = base - 0.2 * n - 0.1 * nearN;
   const neut = mk(n < 2 && !badRR, nSize,
-    badRR ? (soft ? `손익 비율 ${rr} : 1로 1이 안 되고, ${evWho} 평균도 ${sgn(E.ev)}%예요. 손익 비율이 안 맞아요.` : thinNet ? `수수료 빼면 목표(${R.tgtPct}%)에서 ${r2(R.tgtPct - rt)}%밖에 안 남아요. 손익 비율이 안 맞아요.` : `손익 비율 ${rr} : 1로 성안이 이 손절로 세우는 계획(${rrFloor} : 1)보다 나빠요. 손익 비율이 안 맞아요.`)
+    badRR ? (soft ? `손익 비율 ${rr} : 1로 1이 안 되고, ${evWho} 평균도 ${sgn(E.ev)}%예요. 손익 비율이 안 맞아요.` : thinNet ? `수수료 빼면 목표(${R.tgtPct}%)에서 ${r2(R.tgtPct - rt)}%밖에 안 남아요. 손익 비율이 안 맞아요.` : `이 계획의 손익 비율은 ${rr} : 1인데, 이 손절·비용이면 성안 바닥은 ${rrFloor} : 1이에요. 손익 비율이 안 맞아요.`)
       : rr == null ? (n || nearN ? `손익 비율을 못 재서, 위험만큼 줄여요.` : '손익 비율을 못 재서 조금 작게 가요.')
       : soft ? (E.src ? `손익 비율 ${rr} : 1로 1이 조금 안 되지만, ${evWho} 평균이 비용 빼고 ${sgn(E.ev)}%예요 (🧭 장면 ${sceneWhy}). ×${r2(clamp(nSize, 0.25, 1))}로 작게 가요.` : `손익 비율 ${rr} : 1로 1이 조금 안 되지만 성안 바닥 아래는 아니고, 비슷한 장면 근거가 없어 막을 이유도 없어요${E.gated ? ` (🧭 장면 근거 안 씀: ${sceneWhy})` : ''}. ×${r2(clamp(nSize, 0.25, 1))}로 작게 가요.`)
       : `손익 비율 ${rr} : 1${n || nearN ? `, 위험 ${n + nearN}개만큼 줄여요` : ''}. ×${r2(clamp(nSize, 0.25, 1))}이 균형이에요.`,
@@ -408,7 +421,7 @@ export function riskTeamCode(pick, sc, strong = false, env = {}) {
     `중립형: 걸림 2개 이상, 성안 바닥보다 나쁜 비율, 또는 비율 1 미만인데 비슷한 장면 평균이 플러스가 아니면 반대 · 크기 ${base} − 0.2×${n} − 0.1×${nearN}(아슬) = ×${r2(clamp(nSize, 0.25, 1))}`,
   );
   if (badRR) neut.rrNo = hardNo ? 'hard' : 'scene'; // 🛡 작전 사전 검토가 '계획 자체' 반대인지 봄
-  if (badRR) { neut.risk_codes = codes; neut.risk_evidence = [evid, `손익 비율 ${rr}:1 (${soft ? `비슷한 장면 기대 수익 ${sgn(E.ev)}%` : thinNet ? `수수료 빼면 ${r2(R.tgtPct - rt)}%` : `성안 바닥 ${rrFloor}:1보다 나쁨`})`].filter(Boolean).join(' · '); }
+  if (badRR) { neut.risk_codes = codes; neut.risk_evidence = [evid, `손익 비율 ${rr}:1 (${soft ? `비슷한 장면 기대 수익 ${sgn(E.ev)}%` : thinNet ? `수수료 빼면 ${r2(R.tgtPct - rt)}%` : `성안 바닥 ${rrFloor}:1보다 나쁨 (실제 계획 ${rr}:1)`})`].filter(Boolean).join(' · '); }
 
   // 민호: 손실
   const atr = pick.sf?.m5?.atrPct ?? pick.sim?.atr5 ?? null, mine = [], lossCut = [];

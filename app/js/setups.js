@@ -531,15 +531,49 @@ export function suPick(scored = [], old = [], want = 5, m = evFloor()) {
 export const NEWS_NEG = 0.3;
 export const newsClamp = (who, x, on) => (on && (who === 'NOVA' || who === 'VIBE') && x < 0 ? Math.round(x * NEWS_NEG * 1e4) / 1e4 : x);
 // 큰 악재: 상장폐지·거래지원 종료·투자 유의/경고·유의 종목·입출금 중단·해킹/보안 사고 → 사지 않음 ('해제'는 빼고)
-export function hardVeto(market, nova, name = '') {
-  const sym = String(market || '').replace(/^KRW-/, ''), bad = t0 => { const t = String(t0).replace(new RegExp(NEWS_FREED, 'g'), ' ').replace(NEWS_NOTBAD, ' '); return NEWS_BAD.test(t); }; // '유의 종목 해제'·'자금 유출'은 뺌 (newswatch 와 같은 규칙)
+// 🔧 v226.16 정확히 그 코인만: '비트코인캐시' 뉴스가 비트코인을, '이더리움클래식'이 이더리움을 막던 것
+//  기호는 영문·숫자 경계 · 한글 이름은 뒤에 조사만 붙거나 끝 · 더 긴 다른 코인 이름(names: 시세 목록 이름표)의 일부면 아님 (긴 이름 우선)
+//  뉴스에 다른 코인 표시가 있고 그 코인 기호도 글에 있으면 그 코인 뉴스 (같은 글에 이름만 나온 것)
+let VETO_NAMES = {};
+export const setVetoNames = n => { if (n && typeof n === 'object') VETO_NAMES = n; };
+const JOSA = /^(으로|에서|에게|까지|부터|은|는|이|가|을|를|의|에|와|과|도|로|만)(?![가-힣])/;
+const reEsc = x => String(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export function coinIn(t0, market, name = '', names = VETO_NAMES) {
+  const t = String(t0 || ''), sym = String(market || '').replace(/^KRW-/, '');
+  if (sym && new RegExp(`(^|[^A-Za-z0-9])${reEsc(sym)}(?![A-Za-z0-9])`).test(t)) return true;
+  if (!name) return false;
+  const longer = Object.entries(names || {}).filter(([m, n]) => m !== market && typeof n === 'string' && n.length > name.length && n.includes(name)).map(([, n]) => n);
+  for (let i = t.indexOf(name); i >= 0; i = t.indexOf(name, i + 1)) {
+    if (i > 0 && /[가-힣A-Za-z0-9]/.test(t[i - 1])) continue;
+    const rest = t.slice(i + name.length);
+    if (/^[가-힣]/.test(rest) && !JOSA.test(rest)) continue;
+    if (longer.some(n => { const k = n.indexOf(name); return k >= 0 && t.slice(i - k, i - k + n.length) === n; })) continue;
+    return true;
+  }
+  return false;
+}
+// 🔧 v226.16 정기 점검·네트워크 업그레이드로 입출금만 잠깐 멈춤 = 알림만 (큰 악재 아님) · 상장폐지·유의·해킹 같은 다른 악재가 같이 있으면 그대로 큰 악재
+const MAINT = /정기\s*점검|(시스템|지갑|서버|네트워크)\s*(정기\s*)?점검|(네트워크|메인넷)\s*(업그레이드|업데이트|전환)|하드\s*포크|업그레이드|점검/;
+const WALLET = /(입출금|입금|출금)\s*(일시\s*)?(중단|중지|정지)/;
+const URGENT = /긴급|비정상|이상\s*(거래|징후|출금)|보안|공격|취약|사고|오류|장애|도난|exploit|hack/i; // 정기가 아닌 멈춤은 그대로 큰 악재
+const routine = t => MAINT.test(t) && !URGENT.test(t) && WALLET.test(t) && !NEWS_BAD.test(t.replace(new RegExp(WALLET, 'g'), ' '));
+// 큰 악재: 상장폐지·거래지원 종료·투자 유의/경고·유의 종목·입출금 중단·해킹/보안 사고 → 사지 않음 ('해제'는 빼고)
+//  alert: 정기 점검 입출금 중단 같은 '알림만' 줄을 담을 배열 (선택)
+export function hardVeto(market, nova, name = '', names = VETO_NAMES, alert = null) {
+  const clean = t0 => String(t0).replace(new RegExp(NEWS_FREED, 'g'), ' ').replace(NEWS_NOTBAD, ' '); // '유의 종목 해제'·'자금 유출'은 뺌 (newswatch 와 같은 규칙)
+  const bad = t0 => { const t = clean(t0); return !NEWS_BAD.test(t) ? false : routine(t) ? 'note' : true; };
   for (const x of nova?.news || []) {
     const t = `${x.title || ''} ${x.summary || ''}`;
-    const mine = x.market === market || (sym && new RegExp(`\\b${sym}\\b`).test(t)) || (name && t.includes(name));
-    if (mine && bad(t) && x.sentiment !== '호재') return `큰 악재 뉴스: ${String(x.title || '').slice(0, 40)}`;
+    const other = x.market && x.market !== market && coinIn(t, x.market, '', {});
+    const mine = x.market === market || (!other && coinIn(t, market, name, names));
+    const b = mine && x.sentiment !== '호재' ? bad(t) : false;
+    if (b === 'note') { alert?.push?.(`정기 점검 입출금 중단 (알림만): ${String(x.title || '').slice(0, 40)}`); continue; }
+    if (b) return `큰 악재 뉴스: ${String(x.title || '').slice(0, 40)}`;
   }
   const it = (nova?.items || []).find(i => i.market === market);
-  if (it && +it.score <= -1.5 && bad(`${it.view || ''} ${(it.evidence || []).join(' ')}`)) return `기찬 큰 악재: ${String(it.view || '').slice(0, 40)}`;
+  const b = it && +it.score <= -1.5 ? bad(`${it.view || ''} ${(it.evidence || []).join(' ')}`) : false;
+  if (b === 'note') alert?.push?.(`정기 점검 입출금 중단 (알림만): ${String(it.view || '').slice(0, 40)}`);
+  else if (b) return `기찬 큰 악재: ${String(it.view || '').slice(0, 40)}`;
   return '';
 }
 

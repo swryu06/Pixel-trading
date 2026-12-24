@@ -160,13 +160,45 @@ export async function binancePrices(symbols, fetchImpl = globalThis.fetch.bind(g
   return out;
 }
 
+// 🔧 v226.16 바이낸스 선물 기호 표: 빗썸 PEPE → 선물 1000PEPEUSDT (가격 ×1000) · 펀딩 주기(1·4·8시간)
+//  같은 선물 주소(fapi)의 전체 시세 목록(premiumIndex 기호 없이)과 펀딩 주기 목록(fundingInfo)을 하루 한 번 받음
+//  못 받으면 아래 고정 표(1000배 밈코인) → 그래도 없으면 예전처럼 `${s}USDT` · 주기를 모르면 8시간
+export const FUT_STATIC = Object.freeze({ PEPE: '1000PEPE', SHIB: '1000SHIB', BONK: '1000BONK', FLOKI: '1000FLOKI', LUNC: '1000LUNC', XEC: '1000XEC', SATS: '1000SATS', RATS: '1000RATS', CAT: '1000CAT', CHEEMS: '1000CHEEMS', MOG: '1000000MOG', BABYDOGE: '1MBABYDOGE' });
+export const FUT_TAB = Object.freeze({ ttlMs: 24 * 3600e3, failMs: 30 * 60e3 });
+const futTab = { at: 0, fail: 0, syms: null, iv: {}, busy: null };
+export const futMult = f => { const m = /^(1000000|1000|1M)(?=[A-Z])/.exec(String(f || '')); return m ? (m[1] === '1M' ? 1e6 : +m[1]) : 1; };
+// 빗썸 기호 → 선물 기호 (USDT 붙은 것)
+export function futSym(s, tab = futTab) {
+  if (tab.syms) for (const c of [s, `1000${s}`, `1000000${s}`, `1M${s}`]) if (tab.syms.has(`${c}USDT`)) return `${c}USDT`;
+  return `${FUT_STATIC[s] || s}USDT`;
+}
+export const futHours = (fsym, tab = futTab) => { const h = +tab.iv[fsym]; return h > 0 && h <= 24 ? h : 8; };
+export async function loadFutTab(fetchImpl = globalThis.fetch.bind(globalThis), now = Date.now()) {
+  if (futTab.syms && now - futTab.at < FUT_TAB.ttlMs) return futTab;
+  if (futTab.fail && now - futTab.fail < FUT_TAB.failMs) return futTab;
+  if (futTab.busy) return futTab.busy;
+  const F = 'https://fapi.binance.com/fapi/v1';
+  const get = async u => { const r = await fetchImpl(u); if (!r.ok) throw new Error(r.status); return r.json(); };
+  futTab.busy = (async () => {
+    const [pi, fi] = await Promise.allSettled([get(`${F}/premiumIndex`), get(`${F}/fundingInfo`)]);
+    const list = pi.status === 'fulfilled' && Array.isArray(pi.value) ? pi.value.map(x => x?.symbol).filter(x => typeof x === 'string') : [];
+    if (list.length >= 20) { futTab.syms = new Set(list); futTab.at = now; futTab.fail = 0; } else futTab.fail = now; // 표가 이상하면 안 씀 (예전 방식)
+    if (fi.status === 'fulfilled' && Array.isArray(fi.value)) { const iv = {}; for (const x of fi.value) if (typeof x?.symbol === 'string' && +x.fundingIntervalHours > 0) iv[x.symbol] = +x.fundingIntervalHours; futTab.iv = iv; }
+    return futTab;
+  })().catch(() => { futTab.fail = now; return futTab; }).finally(() => { futTab.busy = null; });
+  return futTab.busy;
+}
+export function _resetFutTab() { Object.assign(futTab, { at: 0, fail: 0, syms: null, iv: {}, busy: null }); }
+
 // 파생상품 공개 데이터 (바이낸스 선물, 키 없음): 펀딩비·미결제약정 변화·롱숏 비율. 없는 코인은 null.
+//  🔧 v226.16 fundingPct = 8시간 기준으로 맞춘 값 (4시간 주기면 ×2) · fundRawPct = 받은 값 · fundH = 주기 · markPrice 는 1000배 기호면 나눔
 export async function binanceDerivs(symbols, fetchImpl = globalThis.fetch.bind(globalThis)) {
   const get = async u => { const r = await fetchImpl(u); if (!r.ok) throw new Error(r.status); return r.json(); };
   const F = 'https://fapi.binance.com';
   const out = {};
+  try { await loadFutTab(fetchImpl); } catch { /* 예전 방식 */ }
   await Promise.allSettled([...new Set(symbols)].map(async s => {
-    const sym = `${s}USDT`;
+    const sym = futSym(s), mult = futMult(sym), fh = futHours(sym);
     const [pi, oi, ls, tk] = await Promise.allSettled([
       get(`${F}/fapi/v1/premiumIndex?symbol=${sym}`),
       get(`${F}/futures/data/openInterestHist?symbol=${sym}&period=1h&limit=25`),
@@ -174,7 +206,8 @@ export async function binanceDerivs(symbols, fetchImpl = globalThis.fetch.bind(g
       get(`${F}/futures/data/takerlongshortRatio?symbol=${sym}&period=1h&limit=4`),
     ]);
     if (pi.status !== 'fulfilled') return;
-    const d = { fundingPct: +(+pi.value.lastFundingRate * 100).toFixed(4), markPrice: +pi.value.markPrice };
+    const raw = +pi.value.lastFundingRate * 100;
+    const d = { fundingPct: +(raw * 8 / fh).toFixed(4), markPrice: +pi.value.markPrice / mult, ...(fh !== 8 ? { fundH: fh, fundRawPct: +raw.toFixed(4) } : {}), ...(sym !== `${s}USDT` ? { fsym: sym } : {}) };
     if (oi.status === 'fulfilled' && oi.value.length > 1) {
       const a = oi.value, first = +a[0].sumOpenInterestValue, lastV = +a.at(-1).sumOpenInterestValue, h4 = +a.at(-5)?.sumOpenInterestValue || first;
       d.oiChg24hPct = +((lastV / first - 1) * 100).toFixed(2); d.oiChg4hPct = +((lastV / h4 - 1) * 100).toFixed(2); d.oiUSD = Math.round(lastV);
@@ -230,7 +263,7 @@ export async function binanceDerivs5(symbols, fetchImpl = globalThis.fetch.bind(
     if (c && (c.busy || now - c.at < (c.bad ? D5.badMs : D5.ttlMs))) return;
     d5c.set(s, { ...(c || { at: 0, v: null }), busy: true });
     try {
-      const sym = `${s}USDT`;
+      const sym = futSym(s); // 🔧 v226.16 1000배 기호
       const rs = await Promise.allSettled([get(`${F}/openInterestHist?symbol=${sym}&period=5m&limit=7`), get(`${F}/takerlongshortRatio?symbol=${sym}&period=5m&limit=1`), get(`${F}/globalLongShortAccountRatio?symbol=${sym}&period=5m&limit=1`)]);
       const st = rs.map(x => (x.status === 'rejected' ? x.reason?.status : 200));
       if (st.some(x => x === 429 || x === 418)) d5Info.until = now + D5.coolMs; // 요청 한도: 5분 전부 쉼

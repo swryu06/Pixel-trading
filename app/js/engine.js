@@ -80,7 +80,7 @@ import { methods as dvMethods } from './debval.js'; // 🗣📏 v225.7 토론 �
 import { methods as cfMethods, cfBase, preCnb } from './chartfeat.js'; // 📊 v190 차트 특징
 import { methods as bigMethods, BIG_NOTE, bigSize } from './biglane.js';
 import { methods as zoMethods } from './zenoff.js'; // 🧑‍⚖️ v191 도현 빼기
-import { methods as suMethods, SU_KO, capOf, stopCapOf, rdBlocked, suWorth } from './setups.js'; // 📐 v195 차트 단타 자리 (1년 성적 · 자리 코인)
+import { methods as suMethods, SU_KO, capOf, stopCapOf, rdBlocked, suWorth, setVetoNames } from './setups.js'; // 📐 v195 차트 단타 자리 (1년 성적 · 자리 코인)
 import { methods as v196Methods } from './v196.js'; // 🧨🛑🎚 v196 매수 직전 점검 (진짜 하락 · 손절 너무 멂 · 확신도 관문)
 import { methods as imMethods, imFront } from './instant.js'; // 🎯 v198 즉시 회의
 import { methods as fnMethods, fnInstall } from './funnel.js'; // 📉 v202 매수 깔때기
@@ -1053,7 +1053,7 @@ export class Engine {
       const scanCfg = this.autoOn && this.st.auto.coins.length ? { ...this.cfg, favorites: this.st.auto.coins, coinMode: 'only' } : this.cfg;
       const scalpNow = isScalp(this.cfg);
       const snap = await snapshot(this.api, scanCfg, m => this.log(m), { minutesLeft: ph.minutesLeft, ...(scalpNow ? { hourValue: this.hourValues(), focus: this.focus || [], wide: this.v175Wide?.() || null } : {}) });
-      this.names = snap.names;
+      this.names = snap.names; try { setVetoNames(snap.names); } catch { /* 🔧 v226.16 큰 악재 긴 이름 우선 */ }
       this.fnScan?.(snap); // 📉 v202 깔때기: 훑기 후보 수
       try { this.yrSeen?.(snap.picks); } catch { /* 📈 v189 1년 비슷한 장면 계산할 후보 (기다리지 않음) */ }
       try { this.suSeen?.(snap.suList); } catch { /* 📐 v195 자리 보인 코인 → 1년 차트 받기 */ }
@@ -1434,7 +1434,7 @@ export class Engine {
     const px = pick.ticker.price;
     // 작전에 손절·목표가 없으면(🔢 코드 성안의 대기 작전은 늘 0) 회의와 같은 코드 성안 계획 (🔧 손절·목표 배수 · 박스 돌파 · kn 기록까지)
     //  (예전엔 시완 손절·목표를 그대로 써서 배수가 빠졌고, 손절 0.5%·목표 0.85%면 서진이 늘 반대했음)
-    const plan = waitPlan(w, px) || blitzPlan(pick, true);
+    let plan = waitPlan(w, px) || blitzPlan(pick, true);
     // 확신이 기준보다 낮아 기준으로 채운 값이면 코드가 만든 숫자 → 확신 보정·채점에서 뺌 (noCal)
     const need0 = this.needConf(), low = !(Number(w.conf) >= need0);
     let guard = { size_multiplier: w.guardMult ?? 0.5, premortem: '' }, ace = { decision: 'BUY', confidence: Math.max(w.conf ?? 0, need0), ...(low ? { noCal: true } : {}) };
@@ -1457,6 +1457,7 @@ export class Engine {
       finally { S.append('meetings', { at: Date.now(), name: `${w.name} 대기 작전 결재`, decision: r?.decision || 'HOLD', lines }); }
       J.recordPrediction({ at: new Date().toISOString(), market: w.market, name: w.name, price: px, verdict: r.decision, conf: r.confidence, src: 'ACE', horizonH: this.horizonH() });
       if (r.decision !== 'BUY') { this.ui.say('BLITZ', `⚡ ${w.name}: 승우(AI 대표) 결재가 안 나서 작전을 접습니다.`); J.addOutcome('waitno'); return 'waitno'; }
+      if (r.views?.NEUT?.replan) plan = r.views.NEUT.replan; // 🔧 v226.16 서진: 지금 비용으로 성안이 다시 세운 계획
       // 결재 받는 동안 가격이 또 움직였을 수 있음 → 추격 한도를 지금 가격으로 다시 확인 (돌파 +0.5%, 눌림 반등 한도)
       const [t2] = await this.api.ticker(w.market).catch(() => []);
       const p2 = +t2?.trade_price, lim = w.kind === 'breakout' ? w.entry * (1 + SCALP.chasePct / 100) : w.entry * (1 + BOUNCE.maxAbovePct / 100);
