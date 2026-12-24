@@ -22,6 +22,7 @@ const SW_URL = new URL('sw.js', APP_URL).href;
 const LIB = path.dirname(PROFILE); // /var/lib/pt-srv (lease.json · fence.jsonl · mirror)
 const FENCE_DIR = process.env.PT_FENCE_DIR || '/var/lib/pt-fence'; // 표시 파일 (Caddy 가 runner 꺼졌을 때 봄)
 const FLAG = path.join(process.env.PT_FLAG_DIR || '/etc/pt-relay', 'fence-on'); // 있으면 펜스 켜짐 (srv-install 이 만듦)
+const FB_LOG = process.env.PT_FB_LOG || '/var/lib/pt-relay/fence-log/fallback.log'; // Caddy 예비 기록 (runner 가 꺼졌을 때 통과한 주문 · 읽기만)
 const T0 = Date.now();
 
 let ctx = null, page = null;
@@ -98,7 +99,7 @@ const appAd = {
   takeover: a => bridge.takeover(a),
 };
 const ctl = new LeaseCtl({
-  dir: LIB, markerDir: FENCE_DIR, journalFile: path.join(LIB, 'fence.jsonl'), flagFile: FLAG,
+  dir: LIB, markerDir: FENCE_DIR, journalFile: path.join(LIB, 'fence.jsonl'), flagFile: FLAG, fbLog: FB_LOG,
   mirror, app: appAd, log, alert: t => alert(t), hasKeys: () => hasKeys,
 });
 
@@ -303,17 +304,29 @@ async function main() {
   setTimeout(loopNew, 60e3);
   await launch();
   // 끌 때: 크롬을 차분히 닫아야 앱 저장소(주문 기록)가 디스크에 써짐
-  //  주문·회의 중이면 새 매수를 막고 20초까지 기다림 (systemd 는 30초 기다려 줌) · 임대는 그대로 (다시 켜지면 T7)
+  //  주문·회의 중이면 새 매수를 막고 12초까지 기다림 (systemd 는 40초 기다려 줌) · 임대는 그대로 (다시 켜지면 T7)
+  //  🔁 서버가 가진 쪽이면: 주문 끝 → 마지막 기록을 거울에 → 알림 (꺼져 있는 동안은 손절이 안 나감)
+  //  펜스(/fence)는 크롬을 닫을 때까지 계속 답함 (주문이 펜스 기록에 남게 · 넘겨주기 요청은 거절)
   const stop = async () => {
     if (stopping) return; stopping = true;
-    log('끄는 중'); srv.close();
+    log('끄는 중');
     const wait = (ms) => new Promise(r => setTimeout(r, ms));
-    if (pageAlive()) await Promise.race([bridge.drain(15e3), wait(16e3)]).catch(() => {});
+    if (ctl.fenceOn() && ctl.lease.holder === 'server') {
+      const pos = await Promise.race([bridge.status().then(st => (st?.positions || []).length, () => 0), wait(2e3).then(() => 0)]);
+      const warn = `서버가 매매를 가진 채 꺼져요${pos ? ` (보유 ${pos}개)` : ''}. 다시 켜질 때까지 손절이 안 나가요. 오래 끌 거면 켠 뒤 폰에서 넘겨받고 끄세요.`;
+      const a = alert(warn).catch(() => {});
+      await Promise.race([ctl.shutdown({ waitMs: 12e3 }), wait(18e3)]).catch(() => {});
+      await Promise.race([a, wait(1e3)]);
+    } else {
+      ctl.stopping = true;
+      if (pageAlive()) await Promise.race([bridge.drain(12e3), wait(13e3)]).catch(() => {});
+    }
     await Promise.race([chain, wait(3e3)]); // 다시 여는 중이면 잠깐 기다림
     if (ctx) {
       ctx.off('close', onClose); // 이 처리만 뺌 (모두 지우면 Playwright 자신의 닫힘 대기까지 지워져 close() 가 멈춤)
       await Promise.race([ctx.close().catch(() => {}), wait(8e3)]);
     }
+    srv.close();
     process.exit(0);
   };
   process.on('SIGTERM', stop); process.on('SIGINT', stop);

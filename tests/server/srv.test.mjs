@@ -284,7 +284,9 @@ test('runner: 페이지 열고 닫기는 한 번에 하나 · 남은 페이지 �
   assert.match(r, /function loopWatch\(\) \{ if \(!stopping\) watch\(\)\.finally\(\(\) => setTimeout\(loopWatch/);
   // openPage 는 exclusive 안에서만
   for (const m of r.matchAll(/openPage\(/g)) { const before = r.slice(Math.max(0, m.index - 40), m.index); if (/async function $/.test(before)) continue; assert.match(before, /exclusive\(\(\) => (\(d\.why === 'crash' \? )?$|drainAndOpen[\s\S]*$|await $/, before); }
-  assert.match(r, /bridge\.drain\(15e3\)/, '끌 때 주문 끝나길 기다림');
+  assert.match(r, /bridge\.drain\(12e3\)/, '끌 때 주문 끝나길 기다림');
+  assert.match(r, /ctl\.shutdown\(\{ waitMs: 12e3 \}\)/, '서버가 가진 채 끌 때: 주문 끝 → 마지막 기록');
+  assert.ok(r.indexOf('srv.close()') > r.indexOf('ctx.close()'), '크롬을 닫을 때까지 펜스가 답함');
   assert.match(r, /handleSIGTERM: false/, 'Playwright 가 먼저 크롬을 닫지 않게');
   assert.doesNotMatch(r, /removeAllListeners/, 'Playwright 닫힘 대기를 지우지 않게');
   assert.match(r, /readSecrets\(\); \/\/ 처음 켤 때/, '처음부터 로그 가림');

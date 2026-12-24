@@ -57,7 +57,7 @@ test('T19 진짜 Caddy 펜스', { skip: !CADDY || !existsSync(CADDY) ? 'PT_CADDY
   };
   let runner = http.createServer(runnerHandler).listen(R, '127.0.0.1');
   const home = mkdtempSync(path.join(tmpdir(), 'ptcad-'));
-  const env = { ...process.env, HOME: home, XDG_DATA_HOME: home, XDG_CONFIG_HOME: home, SITE: `http://127.0.0.1:${P}`, RELAY_KEY: KEY, APP_ORIGIN: ORIGIN, UPSTREAM: `http://127.0.0.1:${U}`, PT_FLAG_DIR: w.flagDir, PT_FENCE_DIR: w.markers, PT_RUNNER: `127.0.0.1:${R}`, PT_FB_PORT: String(F), PT_TOKEN_FILE: tokFile };
+  const env = { ...process.env, HOME: home, XDG_DATA_HOME: home, XDG_CONFIG_HOME: home, SITE: `http://127.0.0.1:${P}`, RELAY_KEY: KEY, APP_ORIGIN: ORIGIN, UPSTREAM: `http://127.0.0.1:${U}`, PT_FLAG_DIR: w.flagDir, PT_FENCE_DIR: w.markers, PT_RUNNER: `127.0.0.1:${R}`, PT_FB_PORT: String(F), PT_TOKEN_FILE: tokFile, PT_FB_LOG: path.join(home, 'fence-log', 'fallback.log') };
   const cad = spawn(CADDY, ['run', '--config', CFG, '--adapter', 'caddyfile'], { env, stdio: ['ignore', 'ignore', 'pipe'] });
   let errLog = ''; cad.stderr.on('data', d => { errLog += d; });
   try {

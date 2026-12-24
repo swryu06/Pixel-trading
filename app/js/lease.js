@@ -40,9 +40,10 @@ export function devId(ls) {
 const b64url = s => { const u = new TextEncoder().encode(s); let bin = ''; for (const c of u) bin += String.fromCharCode(c); return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 export const fenced = (msg = LMSG.FENCED) => Object.assign(new BithumbError(409, msg, 'fenced'), { fence: 'local' });
 // 주문 모양 (머리말 X-PT-Ord · 600바이트 아래) · 키·서명은 없음
+//  s 를 맨 앞에: runner 가 꺼진 동안 Caddy 예비가 넘겨주는 중에 매도({"s":"ask")만 통과시킴
 export function ordOf(body, method, params, { test = false, now = Date.now() } = {}) {
   const num = v => (v == null || v === '' || !Number.isFinite(+v) ? null : +v);
-  const o = method === 'POST' ? { m: String(body?.market || '').slice(0, 20), s: body?.side === 'ask' ? 'ask' : 'bid', t: String(body?.ord_type || '').slice(0, 8), p: num(body?.price), v: num(body?.volume), ct: now }
+  const o = method === 'POST' ? { s: body?.side === 'ask' ? 'ask' : 'bid', m: String(body?.market || '').slice(0, 20), t: String(body?.ord_type || '').slice(0, 8), p: num(body?.price), v: num(body?.volume), ct: now }
     : { u: String(params?.uuid || '').slice(0, 64), ct: now };
   if (test) o.x = 1;
   return b64url(JSON.stringify(o));

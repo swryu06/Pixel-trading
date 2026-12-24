@@ -78,6 +78,11 @@ chown root:pt-srv /etc/pt-srv && chmod 750 /etc/pt-srv
 # 🔁 펜스 표시 파일 폴더: runner(pt-srv)가 쓰고 전달 서버(Caddy, pt-relay)는 있는지만 봄
 mkdir -p /var/lib/pt-fence
 chown pt-srv:pt-relay /var/lib/pt-fence && chmod 750 /var/lib/pt-fence
+# 🔁 Caddy 예비 기록 폴더: 전달 서버(Caddy, pt-relay)가 쓰고 runner(pt-srv)는 읽기만 (새 파일도 pt-srv 무리 · 2750)
+mkdir -p /var/lib/pt-relay/fence-log
+chmod a+x /var/lib/pt-relay
+chown -R pt-relay:pt-srv /var/lib/pt-relay/fence-log && chmod 2750 /var/lib/pt-relay/fence-log
+find /var/lib/pt-relay/fence-log -type f -exec chmod 640 {} + 2>/dev/null || true
 [ -f /etc/pt-srv/secrets.json ] && chown pt-srv:pt-srv /etc/pt-srv/secrets.json && chmod 600 /etc/pt-srv/secrets.json
 
 # 4) 프로그램 받기 (한 묶음으로: 세 파일의 버전이 다르면 Pages 가 아직 바뀌는 중 → 멈춤)
@@ -151,9 +156,9 @@ RestartSec=3
 MemoryHigh=750M
 MemoryMax=1100M
 OOMPolicy=continue
-# 끌 때: node 에 먼저 알림 → 크롬을 차분히 닫아 앱 저장소를 디스크에 씀 → 그래도 안 꺼지면 30초 뒤 강제
+# 끌 때: node 에 먼저 알림 → 주문이 끝나길 기다림 → 마지막 기록 → 크롬을 차분히 닫아 앱 저장소를 디스크에 씀 → 그래도 안 꺼지면 40초 뒤 강제
 KillMode=mixed
-TimeoutStopSec=30
+TimeoutStopSec=40
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
@@ -175,7 +180,7 @@ curl -fsSL --retry 5 "$SRC/relay/Caddyfile?v=$(date +%s)" -o /opt/pt-relay/Caddy
 CK=$(mktemp -d)
 RIP=$(cat /var/lib/pt-relay/ip 2>/dev/null || echo 127.0.0.1)
 if ! grep -q "respond \"$VER\"" /opt/pt-relay/Caddyfile.new || ! env HOME="$CK" XDG_DATA_HOME="$CK" XDG_CONFIG_HOME="$CK" SITE="$(echo "$RIP" | tr . -).sslip.io" RELAY_KEY="$(cat /etc/pt-relay/key)" APP_ORIGIN=https://swryu06.github.io UPSTREAM=https://api.bithumb.com \
-    PT_FLAG_DIR=/etc/pt-relay PT_FENCE_DIR=/var/lib/pt-fence PT_RUNNER=127.0.0.1:8790 PT_FB_PORT=8791 PT_TOKEN_FILE=/etc/pt-relay/srv-token \
+    PT_FLAG_DIR=/etc/pt-relay PT_FENCE_DIR=/var/lib/pt-fence PT_RUNNER=127.0.0.1:8790 PT_FB_PORT=8791 PT_TOKEN_FILE=/etc/pt-relay/srv-token PT_FB_LOG="$CK/fallback.log" \
     /opt/pt-relay/caddy validate --config /opt/pt-relay/Caddyfile.new --adapter caddyfile >/dev/null 2>&1; then
   rm -rf "$CK" /opt/pt-relay/Caddyfile.new
   echo "❌ 새 전달 서버 설정이 맞지 않아 예전 설정을 그대로 둡니다 (10분 뒤 다시 돌려 주세요)"; exit 1
@@ -233,4 +238,5 @@ cat <<EOF
 
 상태 보기: sudo pt-srv-status
 끄기:     sudo systemctl stop pt-srv
+⚠ 서버가 매매 중(☁️)일 때 끄면 다시 켤 때까지 손절이 안 나가요. 오래 끌 거면 먼저 폰에서 넘겨받으세요.
 EOF

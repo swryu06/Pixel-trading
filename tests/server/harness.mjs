@@ -123,7 +123,7 @@ export class FakeApp {
   async order(market, side, { type = side === 'bid' ? 'price' : 'market', price = null, volume = null } = {}) {
     if (side === 'bid' && this.drainHold) return { nofill: true, why: 'drain' };
     const body = JSON.stringify({ market, side, ord_type: type, price, volume });
-    const ord = { m: market, s: side, t: type, p: price, v: volume, ct: this.w.clk.now() };
+    const ord = { s: side, m: market, t: type, p: price, v: volume, ct: this.w.clk.now() }; // 앱(ordOf)처럼 s 가 맨 앞
     this.counters.trades++;
     let r;
     try { r = await this.w.relay(this.name, { method: 'POST', path: '/v1/orders', headers: this.headers(ord), body }); } catch (e) {
