@@ -1241,7 +1241,7 @@ export async function runResearch(llm, ctx, io) {
     }
     { const nb = noBuy(c); if (nb) { skipIt(c, nb, i === cands.length - 1); prev = { name: c.name, reason: 'pskip' }; continue; } } // 🚦 v183
     if (od && !c.og) io.say('ZEN', `📊 ${c.name} ${c.total}점 (기준 ${need}점 · ${c.total < need ? '참고만' : `${c.pkA ? '🏆' : '🎯'} 보류는 참고만`}) · 🗣 토론 항상 열기라 토론합니다.`); // 🗣 v188 옛 관문이면 토론 안 갔을 후보
-    io.gather?.(['NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', ...(k ? ['TAPE'] : [])], zo ? ['BULL', 'BEAR'] : ['BULL', 'BEAR', 'ZEN']); // 🧑‍⚖️ v191 도현 빼기면 도현은 자리에서 쉼 // 📄 자료 정리 끝 → 토론 팀에게 서류
+    io.gather?.(['NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', ...(k ? ['TAPE'] : [])], zo ? ['BULL', 'BEAR'] : ['BULL', 'BEAR', 'ZEN'], calc?.[c.market] || null); // 📄 v226.18 계산표 한 줄 → 영향 큰 직원이 보고서 들고 감 (그림만) // 🧑‍⚖️ v191 도현 빼기면 도현은 자리에서 쉼 // 📄 자료 정리 끝 → 토론 팀에게 서류
     const lr = c.total < need && lrOk(c), ei = evIn(c) && !(gOpen && inGrayB(c)); // 🌫 열린 회색 구간이면 회색 길 (×0.5 한 번)
     if (ei && c.pkA) io.say('ZEN', `🏆 ${c.name} ${c.total}점은 기준(${need}점) 아래지만 토너먼트 우승 방식(${pg?.ko} · 증명됨)이 골라 회의에 올려요 (토론·다인·승우·리스크 팀은 그대로${pg?.size < 1 ? ` · 시험 기간이라 사면 크기 ×${pg.size}` : ''}).`);
     else if (ei) io.say('ZEN', `🎯 ${c.name} ${c.total}점은 기준(${need}점) 아래지만 비용 뺀 기대 수익 ${c.ev}% ≥ 문턱 ${evg?.th}% (관문 증명됨)라 회의에 올려요 (토론·다인·승우·리스크 팀은 그대로${evg?.size < 1 ? ` · 시험 기간이라 사면 크기 ×${evg.size}` : ''}).`);

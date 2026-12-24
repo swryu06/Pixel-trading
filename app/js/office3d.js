@@ -3,6 +3,7 @@
 //  절전·숨은 탭·다른 탭이면 그리기를 멈춤 (절전은 rAF 자체가 멈춤 · office.js).
 //  그림·모델은 모두 이 파일의 코드로 만든 오리지널입니다.
 import { W, H, AGENTS, CN_STAFF, cnTagText, layout, nameOf, AWAY, mkNet, netPath } from './office.js';
+import { carryTag, carryPaperOn } from './carry.js'; // 📄 v226.18 보고서 들고 가기
 
 let T = null; // three (create3d 에서 불러옴)
 
@@ -588,6 +589,7 @@ export function reviewSpot(k, rv) {
 }
 // 사람이 있어야 할 곳 (자리 · 회의 · 매도 회의 · 🚶 산책 장소) — 상태만 보고 정함 (같은 입력이면 같은 답)
 export function spotOf(k, p) {
+  if (p?.carry && p.carry.ph !== 'back' && !p.atMeet && !p.atSell && !p.atReview && !p.away) { const v = carrySpot3(k, p.carry); if (v) return v; } // 📄 v226.18
   if (p?.atReview && !p.atMeet && !p.atSell) { let v = revMemo.get(p.atReview); if (v === undefined) { v = reviewSpot(k, p.atReview); revMemo.set(p.atReview, v); } if (v) return v; }
   if (p?.away && p.away.phase !== 'back' && !p.atMeet && !p.atSell) {
     let v = awayMemo.get(p.away); if (v === undefined) { v = awaySpot(k, p.away); awayMemo.set(p.away, v); }
@@ -599,6 +601,32 @@ export function spotOf(k, p) {
   if (s) return { key: 'seat', ...s };
   const x = ((p?.x ?? 180) / W - 0.5) * (FX3 * 2 - 2), z = (((p?.y ?? 242) - 24) / (H - 24) - 0.5) * (FZ3 * 2 - 2); // 모르는 직원: 바닥 안쪽 비율로
   return { key: 'seat', x, z, yaw: 0, desk: false };
+}
+// 📄 v226.18 보고서 들고 가기: 토론방 탁자 문 쪽 두 자리 [x, z, 거쳐 갈 점들] · 종이 놓는 탁자 위 점
+export const CARRY3 = [[-3.1, -8.95, [[-1.5, -6.2], [-1.5, -8.95]]], [-4.8, -8.95, [[-6.2, -6.2], [-6.2, -8.95]]]], CARRY3_PAPER = [[-3.55, -7.95], [-4.35, -7.95]]; // 탁자 뒤쪽에 서서 앞쪽에 놓음 (종이가 사람에 안 가림)
+const carryMemo = new WeakMap(), NONE = [];
+export function carrySpot3(k, c) {
+  let v = carryMemo.get(c); if (v !== undefined) return v;
+  const r = CARRY3[c?.slot], ex = EXIT3[k]; v = null;
+  if (r && ex) { const P = ([x, z]) => ({ x, z }); v = { key: 'away:carry', x: r[0], z: r[1], yaw: face(r[0], r[1], DEB_T), desk: false, way: [...ex[0].map(P), ...netPath(NET3, ex[1], 'D').map(P), P(RV_DOOR), ...r[2].map(P)] }; }
+  carryMemo.set(c, v); return v;
+}
+// 📄 종이 두 장 (든 것 · 탁자 위) × 2자리 · 한 번만 만들고 매 프레임 자리만 옮김
+function carryMeshes(scene) {
+  const tex = canvasTex(64, 80, g => { g.fillStyle = '#fffbe8'; g.fillRect(0, 0, 64, 80); g.fillStyle = '#2fbf71'; g.fillRect(8, 8, 48, 7); g.fillStyle = '#8a94b8'; for (let y = 24; y < 72; y += 10) g.fillRect(8, y, y % 20 ? 40 : 48, 4); g.strokeStyle = '#1a1420'; g.lineWidth = 3; g.strokeRect(1.5, 1.5, 61, 77); });
+  const mat = new T.MeshBasicMaterial({ map: tex, side: T.DoubleSide, toneMapped: false });
+  const held = [0, 1].map(() => { const m = new T.Mesh(new T.PlaneGeometry(0.5, 0.64), mat); m.rotation.y = Math.PI / 4; m.visible = false; scene.add(m); return m; }); // 카메라 쪽을 봄
+  const flat = [0, 1].map(() => { const m = new T.Mesh(new T.PlaneGeometry(0.3, 0.38), mat); m.rotation.x = -Math.PI / 2; m.visible = false; scene.add(m); return m; });
+  return (o, chars, t) => {
+    let on = false;
+    held[0].visible = held[1].visible = false;
+    for (const k of o._carry || NONE) {
+      const c = o.people[k]?.carry, ch = chars[k], m = c && held[c.slot]; if (!m || !ch || c.ph !== 'go') continue;
+      const sy = Math.sin(ch.yaw), cy = Math.cos(ch.yaw); m.position.set(ch.pos.x + sy * 0.15 - cy * 0.6, 1.72 + Math.abs(Math.sin(ch.ph)) * 0.05, ch.pos.z + cy * 0.15 + sy * 0.6); m.visible = on = true; // 오른손으로 머리 옆에 들어 올림
+    }
+    for (let i = 0; i < 2; i++) { const v = carryPaperOn(o, i); flat[i].visible = v; if (v) { flat[i].position.set(CARRY3_PAPER[i][0], 0.79, CARRY3_PAPER[i][1]); flat[i].rotation.z = i ? 0.35 : -0.2; on = true; } }
+    return on;
+  };
 }
 // 걷는 길: 회의 길(있으면) · 🚶 산책 길(가는 길 · 돌아올 땐 거꾸로 · 산책 중 회의면 거꾸로 나와서 회의 길) · 아니면 ㄱ자 두 토막
 export function route3(k, from, fromKey, to, fromWay = null) {
@@ -872,6 +900,7 @@ function makeRenderer(office, host, wrap, renderer) {
   ptsGeo.setAttribute('position', new T.BufferAttribute(new Float32Array(PMAX * 3), 3)); ptsGeo.setAttribute('color', new T.BufferAttribute(new Float32Array(PMAX * 3), 3));
   const pts = new T.Points(ptsGeo, new T.PointsMaterial({ size: 4 * Math.min(2, globalThis.devicePixelRatio || 1), sizeAttenuation: false, vertexColors: true, toneMapped: false, transparent: true }));
   pts.frustumCulled = false; scene.add(pts);
+  const carry3 = carryMeshes(scene); // 📄 v226.18
   // 카메라: 정사영 아이소메트릭 · 판 전체를 카드 폭에 맞춤 (시안과 같은 계산) · 🔍 확대
   const cam = new T.OrthographicCamera(-1, 1, 1, -1, -100, 200);
   cam.position.copy(new T.Vector3(1, ELEV, 1).normalize().multiplyScalar(60)); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(true);
@@ -997,6 +1026,7 @@ function makeRenderer(office, host, wrap, renderer) {
       m.position.set(A.x + (B.x - A.x) * k, hgt, A.z + (B.z - A.z) * k); m.rotation.set(pp.t * 0.012 * pp.spin, pp.t * 0.008, pp.t * 0.01);
     });
     if (live.length) moving = true;
+    if (carry3(o, chars, t)) moving = true; // 📄 v226.18 든 종이 · 탁자 위 종이
     // 반짝이 (점)
     const fx = o.fx.list, pa = ptsGeo.attributes.position.array, ca = ptsGeo.attributes.color.array;
     const n = Math.min(PMAX, fx.length);
@@ -1038,7 +1068,7 @@ function makeRenderer(office, host, wrap, renderer) {
       const P = c.root.position, q = proj(P.x, 2.35 + c.body.position.y - (1 - c.sit) * -0.15, P.z); // 머리 위
       const pl = pills[k] || (pills[k] = mkPill(k));
       const st = c.path.length ? 'walk' : o.status(k), col = DOT_COL[!c.path.length && (p.atMeet || p.atSell) ? (p.busy ? 'work' : 'meet') : st] || DOT_COL.idle;
-      const tm0 = p.busy && p.busyAt ? fmtElapsed(now - p.busyAt) : p.away ? AWAY[p.away.spot]?.[0] || '' : ''; // 🚶 어디 갔는지
+      const tm0 = p.carry && p.carry.ph === 'go' ? carryTag(k) : p.busy && p.busyAt ? fmtElapsed(now - p.busyAt) : p.away ? AWAY[p.away.spot]?.[0] || '' : ''; // 🚶 어디 갔는지
       const tm = k === 'DESK' && DK_DOT[o.deskLight] ? `${DK_DOT[o.deskLight]}${tm0 ? ' ' + tm0 : ''}` : tm0; // 🟢 v224 유진 작동 불빛 (이름 옆)
       const txt = nameOf(k) + '|' + tm;
       if (pl.txt !== txt) { pl.txt = txt; pl.nm.textContent = nameOf(k); pl.tm.textContent = tm; pl.w = pl.e.offsetWidth; pl.h = pl.e.offsetHeight; }

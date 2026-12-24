@@ -10,6 +10,7 @@ const FONT = 'Galmuri11, monospace';
 try { globalThis.document?.fonts?.load?.(`8px ${FONT}`)?.catch?.(() => {}); globalThis.document?.fonts?.load?.(`bold 8px ${FONT}`)?.catch?.(() => {}); } catch { /* 글꼴 못 불러도 그림은 그림 */ }
 
 import { NAMES, nameOf, roleOf } from './names.js';
+import { carryMeet, carryStep, carryDraw, carryTag } from './carry.js'; // 📄 v226.18 보고서 들고 가기
 export { NAMES, nameOf, roleOf };
 
 // 캐릭터 틀 (12x16). h 머리 s 피부 e 눈 m 입 c 옷 a 포인트 p 바지 k 신발 g 안경 o 뿔/귀 w 흰색
@@ -166,7 +167,7 @@ export function mkRng(seed = 1) { // mulberry32
 }
 const span = (r, [a, b]) => a + r() * (b - a);
 // 산책 가도 되는 사람: 일·회의·매도 회의·걷는 중·말하는 중이 아님
-export const canWander = (p, t) => !!p && !p.busy && !p.atMeet && !p.atSell && !p.atReview && !p.away && !p.path.length && !(p.talkUntil > t);
+export const canWander = (p, t) => !!p && !p.busy && !p.carry && !p.atMeet && !p.atSell && !p.atReview && !p.away && !p.path.length && !(p.talkUntil > t);
 // 길 그물 (점 이름 → 좌표 · 이웃) → 가장 짧은 길 (점 좌표들, 양 끝 포함)
 export function mkNet(nodes, edges) {
   const adj = {}; for (const k of Object.keys(nodes)) adj[k] = [];
@@ -886,12 +887,14 @@ export class Office {
     if (i) { a.talkUntil = this.t + 1200; this.onToss?.(i); }
   }
   // 분석가들이 토론팀에게 서류를 모음 → 토론팀은 회의실로 출발
+  // 📄 v226.18 영향 큰 분석 직원 1~2명이 보고서를 들고 회의실로 (inf: 회의 계산표 한 줄 · 그림만)
+  carry(inf, o = {}) { return carryMeet(this, inf, { route: reviewRoute, ...o }); }
   gather(froms, to, perEach = 1) {
     for (const k of new Set([].concat(to).map(x => this.who(x)))) this.toMeeting(k);
     froms.forEach((f, n) => setTimeout(() => this.toss(f, to, perEach), n * 220));
   }
   step(dt) {
-    this.wanderTick(dt);
+    this.wanderTick(dt); carryStep(this);
     for (const [k, p] of Object.entries(this.people)) {
       if (p.atMeet && !p.busy && !p.path.length && this.t > p.meetUntil) this.fromMeeting(k);
       let move = dt * 0.06;
@@ -952,7 +955,7 @@ export class Office {
     this.tags(c, t);
     if (this.cn && this.cn.until > t) drawConsensus(c, this.cn, Object.fromEntries(CN_STAFF.map(k => [k, SEATS[k]]))); // 🤝 v180 (v185: 발밑 작은 점 · 🪧 v190: 책상 옆 숫자 팻말 · 분석 직원은 자리에 있음)
     this.cnSync();
-    this.papers.draw(c);
+    this.papers.draw(c); carryDraw(this, c);
     this.fx.draw(c);
     if (sky(hour)[2]) { c.fillStyle = 'rgba(20,20,60,.12)'; c.fillRect(0, 24, W, H - 24); }
   }
@@ -960,7 +963,7 @@ export class Office {
   tags(c, t) {
     c.textBaseline = 'middle';
     for (const [k, p] of Object.entries(this.people)) {
-      const name = nameOf(k), role = roleOf(k), lv = this.lv[k] || 0, stars = Math.max(0, lv - 1);
+      const name = nameOf(k), role = p.carry?.ph === 'go' ? carryTag(k) : roleOf(k), lv = this.lv[k] || 0, stars = Math.max(0, lv - 1);
       c.font = `8px ${FONT}`; const nw = c.measureText(name).width;
       c.font = `6px ${FONT}`; const rw = c.measureText(role).width, stw = stars ? c.measureText('★'.repeat(stars)).width + 2 : 0;
       const w = Math.ceil(Math.max(nw + 11 + stw, rw + 6)), bx = tagX(p.x, w), by = Math.round(p.y - (p.hidden ? 28 : 52)); // 🚶 화장실 안이면 이름표만 문 옆에

@@ -1166,7 +1166,7 @@ export class Engine {
         say: (a, t) => { lines.push({ who: a, text: t }); this.ui.say(a, t); this.ui.stage(a, ++step); },
         busy: (a, on) => this.stageBusy(a, on),
         note: (a, n) => this.ui.note?.(a, n),
-        gather: (froms, to) => this.ui.gather?.(froms, to),
+        gather: (froms, to, inf) => this.ui.gather?.(froms, to, inf), // 📄 v226.18 inf: 회의 계산표 한 줄 (보고서 들고 가기 · 그림만)
         consensus: c => this.ui.consensus?.(c), // 🤝 v180 사무실: 분석 직원 6명 표지판 + 합의 카드
         consensusAll: d => this.ui.consensusAll?.(d), // 🤝 v197 합의 카드: 후보 전부
         recall: (m, tags) => seen(J.recall(m, tags)),
