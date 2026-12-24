@@ -14,6 +14,12 @@ const fin = x => x != null && x !== '' && Number.isFinite(+x);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const r3 = x => Math.round(+x * 1000) / 1000;
 export const pct = v => (!fin(v) ? '—' : `${+v > 0 ? '+' : +v < 0 ? '−' : ''}${Math.abs(+v).toFixed(2)}%`);
+// 📊 v226.4 점수 (그림만): t = 회의 점수판 합계 (최근 분석 후보 '+2.35점'과 같은 값) · sc = 직원 7명 원래 점수 (합의가 본 값 · 없으면 null)
+const r2 = x => Math.round(+x * 100) / 100;
+const bnd = (x, m) => (fin(x) ? r2(Math.max(-m, Math.min(m, +x))) : null);
+const scOf = b => { const pa = b?.parts || {}, P = a => (fin(pa[a]) ? +pa[a] : null);
+  return [fin(b?.knn) ? +b.knn : null, P('NOVA'), P('TB') ?? P('TARO') ?? P('TC'), P('DIANA'), P('VIBE'), P('LEVI'), P('TAPE')].map(x => bnd(x, 10)); }; // consensus.js votesOf 와 같은 칸 (자르기 전)
+export const ptx = v => (!fin(v) ? '—' : `${+v > 0 ? '+' : ''}${+v}점`); // 점수판과 같은 모양
 const dirOf = (row, i) => { const d = row.dirs?.[i]; if (fin(d)) return Math.sign(+d); const g = row.g?.[i]; return fin(g) ? Math.sign(+g) : 0; };
 
 // 회의 점수판 + 합의 Map → { at, rows, none } (순수)
@@ -33,6 +39,7 @@ export function cnRows(board, cns, { picks = [], res = null, at = Date.now(), no
     const n = fin(c.n) ? +c.n : 6;
     rows.push({
       m: b.market, nm: nm(b), k: fin(c.k) ? +c.k : 0, n, ev: r3(c.ev), ...(fin(c.d) ? { d: +c.d } : {}), ...(c.raw ? { raw: 1 } : {}),
+      ...(fin(b.total) ? { t: bnd(b.total, 50) } : {}), sc: scOf(b),
       g: CN_ORDER.map((_, i) => (fin(c.g?.[i]) ? +c.g[i] : null)), dirs: CN_ORDER.map((_, i) => (fin(c.dirs?.[i]) ? Math.sign(+c.dirs[i]) : null)),
       ...(out.has(b.market) ? { deb: 1, o: out.get(b.market) || 'H' } : {}),
       ...(done ? wy(b.market) : {}),
@@ -50,6 +57,7 @@ function cleanRow(r) {
   return {
     m: r.m.slice(0, 40), nm: String(r.nm ?? r.m.replace('KRW-', '')).slice(0, 20), k: fin(r.k) ? Math.max(0, Math.min(n, Math.round(+r.k))) : 0, n, ev: r3(r.ev),
     ...(fin(r.d) ? { d: +r.d } : {}), ...(r.raw ? { raw: 1 } : {}), g: arr6(r.g, x => x), dirs: arr6(r.dirs, Math.sign),
+    ...(fin(r.t) ? { t: bnd(r.t, 50) } : {}), ...(Array.isArray(r.sc) ? { sc: arr6(r.sc, x => bnd(x, 10)) } : {}), // 📊 v226.4 옛 기록엔 없음
     ...(r.deb ? { deb: 1, o: OK_O.has(r.o) ? r.o : 'H' } : {}),
     ...(fin(r.st) && +r.st >= -1 && +r.st <= 5 && r.w != null ? { st: Math.round(+r.st), w: String(r.w).slice(0, 160) } : {}),
   };
@@ -73,7 +81,7 @@ export function ago(at, now = Date.now()) {
 const OUT = { B: '✅ 통과', A: '✋ 피함', H: '관망' }; // 토론 뒤 결과 (통과 · 피함 · 관망)
 const debTx = r => (r.deb ? `🗣 토론함 · ${OUT[r.o] || OUT.H}` : '');
 // 한 줄 글 (테스트·화면 같은 셈)
-export const cnRowText = r => `${r.nm} ${r.k}/${r.n || 6} · ${pct(r.ev)}${r.deb ? ` · ${debTx(r)}` : ''}${r.raw ? ' (임시)' : ''}`;
+export const cnRowText = r => `${r.nm}${fin(r.t) ? ` ${ptx(r.t)}` : ''} ${r.k}/${r.n || 6} · ${pct(r.ev)}${r.deb ? ` · ${debTx(r)}` : ''}${r.raw ? ' (임시)' : ''}`;
 const say = d => (d > 0 ? '사요' : d < 0 ? '안 사요' : '몰라요');
 const num = v => (!fin(v) ? '—' : `${+v > 0 ? '+' : +v < 0 ? '−' : '±'}${Math.abs(+v).toFixed(2)}`);
 
@@ -89,10 +97,10 @@ export function cnCardHtml(data, { now = Date.now(), open = new Set(), noneOpen 
     const wl = wOn ? `<span class="cn-why${whyOf(r, oo, d.at).buy ? ' ok' : ''}">${esc(whyText(r, oo, d.at))}</span>` : '';
     const on = open.has(r.m), dots = CN_ORDER.map((_, i) => { const x = dirOf(r, i); return `<i class="${x > 0 ? 'y' : x < 0 ? 'n' : 'z'}"></i>`; }).join('');
     const tags = `${r.deb ? `<span class="cn-tg">${debTx(r)}</span>` : ''}${r.raw ? '<span class="cn-raw">(임시)</span>' : ''}`;
-    const btn = `<button type="button" class="cn-row${on ? ' on' : ''}" data-m="${esc(r.m)}" aria-expanded="${on}"><span class="cn-nm">${esc(r.nm)}</span><span class="cn-k">${r.k}/${r.n || 6}</span><span class="cn-dots" aria-hidden="true">${dots}</span><span class="cn-ev ${r.ev > 0 ? 'up' : r.ev < 0 ? 'dn' : ''}">${pct(r.ev)}</span>${tags}${wl}</button>`;
+    const btn = `<button type="button" class="cn-row${on ? ' on' : ''}" data-m="${esc(r.m)}" aria-expanded="${on}"><span class="cn-nm">${esc(r.nm)}</span>${fin(r.t) ? `<span class="cn-t">${esc(ptx(r.t))}</span>` : ''}<span class="cn-k">${r.k}/${r.n || 6}</span><span class="cn-dots" aria-hidden="true">${dots}</span><span class="cn-ev ${r.ev > 0 ? 'up' : r.ev < 0 ? 'dn' : ''}">${pct(r.ev)}</span>${tags}${wl}</button>`;
     if (!on) return btn;
-    const staff = CN_ORDER.map((k, i) => { const x = dirOf(r, i); return `<div class="cn-s ${x > 0 ? 'y' : x < 0 ? 'n' : 'z'}"><span>${esc(nameOf(k))}</span><span>${say(x)}</span><b>${num(r.g?.[i])}</b></div>`; }).join('');
-    const foot = r.raw ? '성적 기록이 적어 점수로만 낸 임시 값' : `분석 직원 ${CN_ORDER.length}명이 토론 전에 서로 안 보고 낸 몫 (%)`;
+    const staff = CN_ORDER.map((k, i) => { const x = dirOf(r, i); return `<div class="cn-s ${x > 0 ? 'y' : x < 0 ? 'n' : 'z'}"><span>${esc(nameOf(k))}</span><span>${say(x)}</span>${r.sc ? `<span class="cn-sc">${esc(ptx(r.sc[i]))}</span>` : ''}<b>${num(r.g?.[i])}</b></div>`; }).join('');
+    const foot = `${r.raw ? '성적 기록이 적어 점수로만 낸 임시 값' : `분석 직원 ${CN_ORDER.length}명이 토론 전에 서로 안 보고 낸 몫 (%)`}${r.sc ? ' · 점 = 그 회의 원래 점수' : ''}`;
     const mt = cnMath(r), pipe = wOn ? whyPipe(r, oo, d.at) : '';
     const wx = wOn ? `<div class="cn-wx"><b>🔍 왜 안 샀나</b> ${esc(whyOf(r, oo, d.at).w)}${pipe ? `<br><span class="lbl">${esc(pipe)}</span>` : ''}</div>` : '';
     const mx = mt ? `<div class="cn-f lbl">🧮 합의 ${esc(mt)}${r.raw ? '' : ' (바탕 = 최근 30일 평균 결과 · 비용 뺀 값)'}</div>` : '';
