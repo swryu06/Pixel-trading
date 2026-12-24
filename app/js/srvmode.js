@@ -19,7 +19,8 @@ export const SM_MSG = Object.freeze({
 export function loadOn(ls = globalThis.localStorage) { try { const o = JSON.parse(ls?.getItem(ON_KEY) || 'null'); return o && typeof o === 'object' ? o : { on: false }; } catch { return { on: false }; } }
 export function saveOn(o, ls = globalThis.localStorage) { try { ls?.setItem(ON_KEY, JSON.stringify(o)); return true; } catch { return false; } }
 export function newSid(rand = () => crypto.getRandomValues(new Uint8Array(8))) { return [...rand()].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 16); }
-// 서버 mode.mjs manifestHash 와 같은 계산: 키 이름 순 'k:h' 줄 (run 뺌 · 얼리면 근무 표시가 바뀜)
+// 매니페스트 지문 = 서버 server/mode.mjs manifestHash 와 같은 식 ('k:h' 줄 · 이름 순 · run 뺌)
+//  🔧 v228b 검사: 끄기 확정(OFF-5)엔 안 보냄 · 서버는 얼린 뒤에도 학습 기록(preds·scene2…)이 바뀌어 늘 'changed' 가 됨 → 보유(stateH)만 맞춤 (계약 §4.2 OFF-5: 서버는 stateH 를 다시 계산)
 export function manifestH(m) { return fnv2(Object.keys(m || {}).filter(k => k !== 'run').sort().map(k => `${k}:${typeof m[k] === 'object' ? m[k]?.h : m[k]}`).join('\n')); }
 
 // Caddy 만 보는 펜스 (서버 프로그램이 죽어도 답함) → 'on' | 'off' | null (모름)
@@ -72,6 +73,7 @@ export async function switchOn(d) {
   const unhold = () => { try { d.hold(false); } catch { /* 그대로 */ } };
   const t0 = now();
   while (!(d.idle() && !eng.st?.orderIntents?.length)) {
+    if (d.sellTried()) { unhold(); await cleanup('exit'); return { ok: false, msg: SM_MSG.exitFired }; } // 🔧 v228b 검사: 손절이 뜨면 기다리지 않고 바로 (손절 공백 ≈ 왕복 한 번)
     if (now() - t0 > SM.freezeMs) { unhold(); await cleanup('busy'); return { ok: false, msg: SM_MSG.busy }; }
     await wait(SM.idlePollMs);
   }
@@ -81,8 +83,12 @@ export async function switchOn(d) {
   catch (e) { unhold(); await cleanup('snap'); return { ok: false, msg: e.message, code: e.code }; }
   const manifest = manifestOf(snap2), stateH = manifest.state || '';
   for (let tries = 0; tries < 2; tries++) {
-    try { await upload({ link, sid, snap: snap2, onProgress: (a, b) => prog(SM_MSG.moving, a, b), wait }); }
-    catch (e) { unhold(); await cleanup('upload'); return { ok: false, msg: e.message || MIG_MSG.fail, code: e.code }; }
+    try { await upload({ link, sid, snap: snap2, onProgress: (a, b) => prog(SM_MSG.moving, a, b), wait, stop: () => d.sellTried() || now() - t0 > SM.freezeMs }); }
+    catch (e) {
+      unhold();
+      if (e.code === 'stop') { await cleanup('exit'); return { ok: false, msg: d.sellTried() ? SM_MSG.exitFired : SM_MSG.busy }; }
+      await cleanup('upload'); return { ok: false, msg: e.message || MIG_MSG.fail, code: e.code };
+    }
     if (d.sellTried() || now() - t0 > SM.freezeMs) { unhold(); await cleanup('exit'); return { ok: false, msg: d.sellTried() ? SM_MSG.exitFired : SM_MSG.busy }; }
     // ON-4: 확정
     let r = null;
@@ -160,7 +166,7 @@ export async function switchOff(d) {
     // OFF-5: 확정 (답을 잃거나 앱이 꺼져도 다시 켤 때 넣을 수 있게 목록을 먼저 남김)
     try { await stage.putMany({ commit: { sid, manifest: want } }); } catch { /* 메모리 */ }
     let r = null;
-    try { r = await link.post('mode/off', { sid, stateH, manifestH: manifestH(manifest) }, SM.commitMs); } catch { r = null; }
+    try { r = await link.post('mode/off', { sid, stateH }, SM.commitMs); } catch { r = null; }
     if (r?.j?.ok) return finishOff(d, sid, want);
     if (r?.j && r.j.ok === false) {
       if (r.j.why === 'changed') continue; // 그사이 서버가 팔았음 → 다시 받기
