@@ -160,6 +160,10 @@ export async function tgTest(cfg) {
 
 // ── 매수: 엔진 저장(save) 때 한 곳에서 (새 보유 · 더 산 양). 체결된 보유만 positions 에 들어가므로 안 사진 주문은 알림 없음
 let mem = new Map(); // id → 산 금액 합계 (origCost)
+// 🔁 v227 넘겨받은 뒤: 지금 보유를 '이미 알린 것'으로 (보내지 않음) → 받은 보유를 새 매수로 다시 알리지 않음
+export function tgPrime(eng) {
+  try { for (const p of eng?.st?.positions || []) if (p?.id) mem.set(p.id, Math.max(+(p.origCost || p.cost) || 0, mem.get(p.id) || 0)); } catch { /* 알림만 */ }
+}
 export function tgWatch(eng) {
   try {
     const cfg = eng?.cfg || {};

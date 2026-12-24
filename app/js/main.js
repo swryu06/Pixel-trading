@@ -22,14 +22,14 @@ import { setupOwner, killHtml, downMsg, maxPromptCell, onePageOwnerHtml } from '
 import { setupDash } from './dash.js'; // 📱 v174 화면: 보유 코인 카드 · 자산 곡선 · 손익 달력 · 이때 샀다면 (보여 주기만)
 import { installErrLog } from './errlog.js'; // 🧯 v170 숨은 오류 기록 (키는 지우고 · 최근 50개)
 installErrLog();
-import { bithumbFor, relayBase } from './bithumb.js';
+import { bithumbFor, relayBase, setOrderGate } from './bithumb.js';
 import { runReboundTest } from './rebound.js';
 import { orderTest } from './broker.js';
 import { sellTooEarly, keptTooLong } from './sellmeet.js';
 import { bithumbCheck } from './bcheck.js';
 import { gatherNews } from './news.js';
 import { INSTALL_SH } from './relay-script.js';
-import { tgFormFill, tgFormSave, tgSetup, tgDeps, tgMute } from './notify.js'; // ✈️ v216 텔레그램 알림
+import { tgFormFill, tgFormSave, tgSetup, tgDeps, tgMute, tgPrime } from './notify.js'; // ✈️ v216 텔레그램 알림
 import { reviewState, rules as allRules, newTrades, REVIEW } from './review.js';
 import { tutorTips, tutorState, tutorRows, tutorCard, TUTOR } from './tutor.js';
 import { scoreDiagCard } from './scorediag.js'; // 📉 v214 점수 진단 카드
@@ -109,8 +109,11 @@ import { setupFloor } from './floor.js'; // 🎨 v194 사무실 탭 위쪽 (승�
 import { chiefLog } from './chief.js';
 import { mountV201 } from './fulltest.js'; // 🔬📊🛡 v201 수빈 연구 · 90일 전체 시험 · 안전망 카드 // 🧑‍💼 실장 일일 보고
 import { dueDay, grState, dailyTick, manualReview, makePlayer, grCard, scriptHead } from './groupreview.js'; // 🗣 v220 단체 복기 회의 + 🎬 다시 보기 (코드만 · AI 0원)
-import { isSrvHost, makeSrvHost, restoreRun } from './srvhost.js'; // ☁️ v226 서버 쪽 고리 (서버에서 24시간)
-import { viewOn, srvUrl, localStartGate, mountSrvView, phoneGuardStep, FORCE_ASK } from './srvview.js'; // ☁️ v226 폰 서버 보기 · 두 군데 매매 막기
+import { isSrvHost, makeSrvHost, restoreRun, srvIdle, runOf } from './srvhost.js'; // ☁️ v226 서버 쪽 고리 (서버에서 24시간)
+import { makeLease, policyOf, LMSG } from './lease.js'; // 🔁 v227 폰 ⇄ 서버 이어 매매 (매매 주인 · 주문 막기)
+import { makeSync } from './sync.js'; // 🔁 v227 바뀐 기록만 맞추기
+import { openKV } from './idb.js';
+import { viewOn, srvUrl, localStartGate, mountSrvView, phoneGuardStep, FORCE_ASK, srvCmd, pushBody } from './srvview.js'; // ☁️ v226 폰 서버 보기 · 두 군데 매매 막기
 import { setupSettingsUI } from './settingsui.js'; // ⚙ v177 설정 화면 정리 (묶음·접기·찾기·바뀐 것만 보기 · 칸 이름·값은 그대로)
 // 💽 v180 큰 저장소(IndexedDB)의 기록을 메모리로 다 읽은 뒤에 시작 (엔진·회의보다 먼저 · 못 열면 4초 안에 예전대로 폰 저장소)
 await S.ready();
@@ -512,6 +515,7 @@ async function saveBackup() {
   bkDone(); bkMsg(`✓ ${name} 저장 (기록 ${Object.keys(b.data).length}종). '파일' 앱이나 iCloud에 보관하세요.`);
 }
 async function loadBackup(file) {
+  if (!SRV_HOST && lease.on === true && !lease.holding) { bkMsg('서버가 매매 중엔 불러오기 안 돼요'); return; } // 🔁 v227 매매 주인만 기록을 바꿈
   if (S.bigRO()) { bkMsg('💽 다른 창에서 이 앱이 켜져 있어 이 창에선 불러올 수 없어요 · 다른 창을 닫으면 이 창이 이어받아요 (잠시 뒤 다시)'); return; } // 🔧 v180 재검사: 읽기만 하는 창은 큰 기록을 못 써 불러온 기록이 사라짐
   let obj; try { obj = JSON.parse(await file.text()); } catch { $('#bk-msg').textContent = '✗ 파일을 읽지 못했습니다.'; return; }
   if (obj?.app && !confirm(`${String(obj.at || '').slice(0, 10)} 백업으로 기록을 덮어씁니다. 지금 보유 코인과 키는 그대로 둡니다. 계속할까요?`)) return;
@@ -565,6 +569,43 @@ const ui = {
   consensus: c => office.consensus?.(c) ?? floorCoin(c), // 🤝 v180 합의실: 분석 직원 6명 숫자 표지판 + 합의 카드 (회의실) // 📡 매도 회의: 지훈이 리스크팀 원탁으로 (태오·서진·민호와)
 };
 const engine = new Engine(ui);
+// 🔁 v227 이어 매매: 매매 주인이 아니면 보기만 (주문 막음) · 엔진이 켜지기 전에 · 화면이 다시 보이면 확인부터 (아래 다른 'visible' 처리보다 먼저)
+const leaseSync = (() => { try { return makeSync({ S, side: SRV_HOST ? 'server' : 'phone', getRun: () => runOf(engine), kv: (() => { try { const p = openKV(globalThis.indexedDB, 'pt-sync'); p.catch(() => {}); return p; } catch { return null; } })() }); } catch (e) { console.error(e); return null; } })();
+const lease = makeLease({
+  side: SRV_HOST ? 'server' : 'phone', S, cfg: () => engine.cfg, sync: leaseSync,
+  idle: () => srvIdle(engine), busy: () => !!engine.broker?.busy?.(), run: () => runOf(engine), hidden: () => document.hidden,
+  hasWork: () => !!(engine.st.positions?.length || engine.st.orderIntents?.length),
+  onChange: v => leaseUi(v), say: t => { try { ui.say('GUARD', t); } catch { /* 화면만 */ } }, confirm: q => confirm(q),
+  drain: on => { engine.drainHold = !!on; },
+  onImported: () => {
+    try { if (engine.roOn) engine.roTick(); else engine.reload(); } catch { /* 다음 점검에서 */ } // 받은 기록으로 다시 읽음 (보기만 끝 · 근무가 꺼져 있었어도)
+    try { tgPrime(engine); } catch { /* 알림만 */ }
+    if (!engine.timer && (engine.st.positions?.length || (engine.cfg.mode === 'live' && engine.st.orderIntents?.length))) { engine.start(); ui.say('GUARD', '보유 코인이 있어 감시를 바로 시작합니다.'); }
+    render();
+  },
+  legacy: () => { try { restoreRun(engine, null, { log: t => pushLog('SYS', t) }); } catch (e) { console.error(e); } }, // 서버 앱 · 서버가 꺼져 있음 (v226 그대로)
+});
+setOrderGate(lease.gate);
+function leaseMute() { const v = lease.view(); tgMute(v.on !== false ? !v.canOrder : (!SRV_HOST && viewOn(engine.cfg))); }
+function leaseUi(v) {
+  leaseMute();
+  try {
+    const b = $('#srv-badge'); if (b) { b.textContent = v.badge; b.classList.toggle('hide', !v.badge || SRV_HOST); }
+    const h = $('#srv-hand'), show = !SRV_HOST && v.on === true && (v.wanting || (!v.canOrder && !!v.msg && v.msg !== LMSG.HOLD));
+    if (h) { h.classList.toggle('hide', !show); if (show) { $('#srv-hand-t').textContent = v.msg || LMSG.WAIT; $('#srv-hand-s').textContent = v.wanting && v.waitS ? `${v.waitS}초` : ''; } }
+  } catch { /* 화면만 */ }
+}
+if (!SRV_HOST) {
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') lease.wake().catch(() => {}); else lease.sleep(); });
+  window.addEventListener('pagehide', () => lease.sleep());
+  window.addEventListener('pageshow', e => { if (e?.persisted) lease.wake().catch(() => {}); });
+  window.addEventListener('online', () => lease.wake().catch(() => {}));
+  S.onWrite((k, quiet) => {
+    if (!quiet && (k === 'state' || k === 'journal')) lease.pushSoon(); // 주문·보유가 바뀌면 곧 서버로
+    if (quiet && k === 'state' && !engine.timer && S.roWatch()) { try { engine.st = S.state(); } catch { /* 화면만 */ } } // 근무가 꺼진 폰도 서버 보유를 보여 줌
+  });
+}
+lease.start();
 try { if (engine.cfg?.lossNullSay) { ui.say('GUARD', '🛑 손실 한도 칸에 남아 있던 1.5%(예전 기본값)를 비워 💪 매수 강도를 따라가게 했어요. 직접 1.5%로 정하신 거면 ⚙ 손실 한도에 다시 적어 주세요.'); const c = S.settings(); delete c.lossNullSay; S.saveSettings(c); engine.cfg = { ...engine.cfg }; delete engine.cfg.lossNullSay; } } catch { /* 🔧 v199 알림만 */ }
 owner = setupOwner({ engine, $, showTab: n => showTab(n), showCard: h => showCard(h), openRecap: () => openRecap() }); // 👔 v170
 try { dash = setupDash({ engine }); } catch { dash = null; } // 📱 v174 (실패해도 앱은 그대로)
@@ -1427,7 +1468,8 @@ function fillForm() {
   f.elements.coinMode.value = c.coinMode || 'auto';
   f.elements.sound.value = c.sound || 'on';
   if (f.elements.office3d) f.elements.office3d.value = String(c.office3d !== false); // 🏢 v193
-  if (f.elements.srvMode) f.elements.srvMode.value = c.srvMode === 'view' ? 'view' : 'off'; // ☁️ v226 서버 보기
+  if (f.elements.srvMode) f.elements.srvMode.value = policyOf(c); // ☁️ v226 서버 보기 · 🔁 v227 이어 매매
+  if (f.elements.srvScope) f.elements.srvScope.value = c.srvScope === 'exit' ? 'exit' : 'full'; // 🔁 v227 서버가 넘겨받으면
   if (f.elements.groupReview) f.elements.groupReview.value = String(c.groupReview !== false); // 🗣 v220
   if (f.elements.autoSleepMin) f.elements.autoSleepMin.value = String([5, 10, 30].includes(+c.autoSleepMin) ? +c.autoSleepMin : 0); // 🌙 v193
   tgFormFill(f, c); // ✈️ v216
@@ -1512,7 +1554,8 @@ $('#settings').onsubmit = ev => {
   c.coinMode = f.elements.coinMode.value === 'only' ? 'only' : 'auto';
   c.sound = f.elements.sound.value;
   if (f.elements.office3d) c.office3d = f.elements.office3d.value !== 'false'; // 🏢 v193 3D 사무실
-  if (f.elements.srvMode) c.srvMode = f.elements.srvMode.value === 'view' ? 'view' : 'off'; // ☁️ v226 서버 보기
+  if (f.elements.srvMode) c.srvMode = policyOf({ srvMode: f.elements.srvMode.value }); // ☁️ v226 서버 보기 · 🔁 v227 이어 매매
+  if (f.elements.srvScope) c.srvScope = f.elements.srvScope.value === 'exit' ? 'exit' : 'full'; // 🔁 v227
   if (f.elements.groupReview) c.groupReview = f.elements.groupReview.value !== 'false'; // 🗣 v220 단체 복기
   if (f.elements.autoSleepMin) c.autoSleepMin = [5, 10, 30].includes(+f.elements.autoSleepMin.value) ? +f.elements.autoSleepMin.value : 0; // 🌙 v193 자동 절전
   tgFormSave(f, c); // ✈️ v216 텔레그램 알림 (토큰·채팅 ID 는 이 폰 설정에만)
@@ -1536,12 +1579,15 @@ $('#settings').onsubmit = ev => {
   const running = !!engine.timer; engine.stop(); engine.reload();
   const viewNow = !SRV_HOST && viewOn(engine.cfg); // ☁️ v226 서버 보기로 바꾸면 이 폰 근무는 끔
   if (running && !viewNow) engine.start(); else if (running) { letSleep(); ui.say('GUARD', '☁️ 서버 보기로 바꿔서 이 폰 근무를 껐어요. 서버에서 매매합니다.'); }
-  tgMute(viewNow); try { srvView?.sync(); } catch { /* 화면만 */ }
+  leaseMute(); try { srvView?.sync(); } catch { /* 화면만 */ }
+  // 🔁 v227 서버가 매매 주인이면 서버에도 설정을 보냄 (서버가 저장한 값이 다시 이 폰으로 옴)
+  let srvSent = '';
+  if (!SRV_HOST) { lease.checkFence().catch(() => {}); if (lease.on === true && !lease.holding && lease.L.holder === 'server') { srvSent = ' ☁️ 서버에 설정을 보내는 중…'; srvCmd(engine.cfg, 'settings', { settings: pushBody(engine.cfg, null, () => false) }).then(r => { $('#t-out').textContent = r.ok ? '☁️ 서버에 설정을 보냈어요' : `☁️ 서버에 못 보냄: ${r.msg}`; }).catch(() => {}); } }
   if (office.setZenOff(zoUi())) renderJobs(); // 🧑‍⚖️ v191 도현 자리 다시 배치 (직원 카드는 render 에서)
   o3dFailed = false; sync3d(); // 🏢 v193 3D 사무실 켬/끔
   faceDead = false; faceTry = 0; // 🧑 v221 직원 얼굴도 다시 (켬/끔 따라감)
   fillForm(); // ⚙ v177 저장한 값(고쳐진 값 · 범위 맞춘 값)을 화면에 다시 채움 (fillForm 끝에서 바뀜 점·저장 안 한 변경 수도 새로)
-  $('#t-out').textContent = '저장했습니다.' + (c.mode === 'live' && !wasLive ? ' ⚠ 이제부터 승인하면 실제 주문이 나갑니다.' : '');
+  $('#t-out').textContent = '저장했습니다.' + (c.mode === 'live' && !wasLive ? ' ⚠ 이제부터 승인하면 실제 주문이 나갑니다.' : '') + srvSent;
   try { tgUi?.line(); } catch { /* ✈️ */ }
   render();
 };
@@ -1652,6 +1698,7 @@ $('#t-order').onclick = async e => {
   const lines = [];
   try {
     const api = bithumbFor(formCfg(), formApi());
+    api.ptTest = true; // 🔁 v227 주문 시험 표시 (서버가 넘겨받을 때 결과 모르는 주문으로 안 셈 · 매매 주인일 때만 됨)
     const r = await orderTest(api, { log: t => { lines.push(t); out.textContent = lines.join('\n'); } });
     lines.push(`④ 매도 체결: ${r.sell.qty} 개, 평균 ${Math.round(r.sell.avg).toLocaleString()}원`, `✓ 매수·매도 모두 됩니다! ${r.pnl >= 0 ? `테스트 손익 +${won(r.pnl)}원` : `테스트 비용 ${won(-r.pnl)}원`} (수수료 ${won(Math.round(r.buy.fee + r.sell.fee))}원 포함)`);
     out.textContent = lines.join('\n');
@@ -1718,6 +1765,14 @@ setInterval(() => { if (engine.timer) keepAwake(); }, 20e3); // 근무 중엔 20
 // ☁️ v226 이 폰에서 근무를 켜도 되나: 서버 보기 중이면 막음 · 실전이면 서버가 실전 매매 중인지 2초 안에 확인 (답이 애매하면 대표님께 묻고 켬)
 const needGate = () => !SRV_HOST && (viewOn(engine.cfg) || (engine.cfg.mode === 'live' && !!srvUrl(engine.cfg, 'status')));
 async function startGate(out) {
+  // 🔁 v227 서버가 켜져 있으면(주인 확인) 매매 주인이 되어야 켬 (서버가 매매 중이면 묻고 넘겨받기)
+  if (!SRV_HOST && lease.on !== false) {
+    if (await lease.acquire({ ask: true })) return true;
+    const m = lease.view().msg || LMSG.HOLD;
+    if (out) out.textContent = m;
+    ui.say('GUARD', m); render();
+    return false;
+  }
   if (!needGate()) return true;
   const g = await localStartGate({ cfg: engine.cfg, srvHost: SRV_HOST });
   if (g.ok) return true;
@@ -1728,7 +1783,12 @@ async function startGate(out) {
 }
 $('#b-start').onclick = async () => {
   beep([[660, .05], [880, .08]]);
-  if (engine.timer) { engine.stop(); letSleep(); ui.say('ACE', '오늘 근무를 멈춥니다. 보유 코인 감시도 멈추니 주의해 주세요.'); render(); return; }
+  if (engine.timer) {
+    engine.stop(); letSleep(); ui.say('ACE', '오늘 근무를 멈춥니다. 보유 코인 감시도 멈추니 주의해 주세요.'); render();
+    // 🔁 v227 '끔' 정책: 보유·남은 주문이 없으면 매매 주인을 놓음 (마지막 기록을 보낸 뒤)
+    if (!SRV_HOST && lease.holding && policyOf(engine.cfg) === 'off' && !engine.st.positions.length && !engine.st.orderIntents?.length) lease.release().catch(() => {});
+    return;
+  }
   const ka = keepAwake(); // 누른 순간 (아이폰 화면 켜둠)
   if (!(await startGate())) { letSleep(); return; }
   if (engine.timer) return; // 확인하는 사이 이미 켜짐
@@ -1882,13 +1942,18 @@ renderLog(); render();
 if (engine.st.positions.length || (engine.cfg.mode === 'live' && engine.st.orderIntents?.length)) {
   const go = hold => { if (engine.timer) return; if (hold && !engine.st.kill) engine.toggleKill(); engine.start(); ui.say('GUARD', engine.st.positions.length ? '보유 코인이 있어 감시를 바로 시작합니다.' : '주문 도중에 앱이 꺼졌어요. 잔고를 확인하고 감시를 시작합니다.'); if (hold) ui.say('GUARD', '☁️ 서버 보기 중이거나 서버 확인이 안 돼서, 새 매수는 멈추고 보유 감시만 합니다.'); };
   // ☁️ v226 보유 감시는 늘 함 (손절을 아무도 안 보면 안 됨) · 서버 보기 중·서버 실전 매매 중·확인 안 됨이면 새 매수만 멈춤
-  if (!needGate()) go(false); else localStartGate({ cfg: engine.cfg, srvHost: SRV_HOST }).then(g => go(!g.ok), () => go(true));
+  // 🔁 v227 서버가 켜져 있으면(주인 확인) 감시는 켜되 주인이 아니면 보기만 (새 매수 멈춤을 저장하지 않음 · 서버 상태가 이 폰으로 옴)
+  if (SRV_HOST) go(false);
+  else lease.checkFence().then(on => {
+    if (on !== false) { if (!engine.timer) engine.start(); if (policyOf(engine.cfg) === 'off' && on === true) lease.acquire({ ask: true }).catch(() => {}); return; }
+    if (!needGate()) go(false); else localStartGate({ cfg: engine.cfg, srvHost: SRV_HOST }).then(g => go(!g.ok), () => go(true));
+  }, () => go(false));
 }
 // ☁️ v226 서버 쪽 고리 (globalThis.ptSrv · ptBeat) · 서버면 지난 근무·오토·새 매수 멈춤 되살림 · 폰이면 ☁️ 서버 카드
-const srvHost = (() => { try { return makeSrvHost({ engine, S, ver: () => $('#ver')?.textContent || '', logs: () => logs, trades: () => J.trades(), desk: srvDesk, render: () => render(), log: t => pushLog('SYS', t) }); } catch (e) { console.error(e); return null; } })();
+const srvHost = (() => { try { return makeSrvHost({ engine, S, lease, sync: leaseSync, ver: () => $('#ver')?.textContent || '', logs: () => logs, trades: () => J.trades(), desk: srvDesk, render: () => render(), log: t => pushLog('SYS', t) }); } catch (e) { console.error(e); return null; } })();
 if (SRV_HOST && srvHost) {
   globalThis.ptSrv = srvHost.api; globalThis.ptBeat ||= Date.now();
-  try { restoreRun(engine, null, { log: t => pushLog('SYS', t) }); } catch (e) { console.error(e); }
+  // 🔁 v227 지난 근무 상태는 서버 프로그램이 매매 주인을 알려 준 뒤에만 (takeover) · 서버가 꺼져 있으면(fence off) 20초 뒤 v226 그대로 (lease legacy)
   setInterval(() => srvHost.save(), 5000);
 }
 let srvView = null;
@@ -1898,10 +1963,11 @@ if (!SRV_HOST) {
   const gm = { leased: false }; let gBusy = false;
   setInterval(async () => {
     if (gBusy) return; gBusy = true;
+    if (lease.on !== false) { gBusy = false; return; } // 🔁 v227 서버가 켜져 있으면 매매 주인이 대신 지킴
     try { await phoneGuardStep({ cfg: engine.cfg, running: !!engine.timer, killed: !!engine.st.kill, pause: () => { if (!engine.st.kill) engine.toggleKill(); render(); }, say: t => ui.say('GUARD', t), mem: gm }); } catch { /* 다음에 */ } finally { gBusy = false; }
   }, 15e3);
 }
-tgMute(!SRV_HOST && viewOn(engine.cfg)); // ✈️ 서버 보기 중엔 이 폰 텔레그램 쉼 (서버가 보냄)
+leaseMute(); // ✈️ 서버 보기 중엔 이 폰 텔레그램 쉼 (서버가 보냄) · 🔁 v227 서버가 켜져 있으면 매매 주인만 보냄
 function srvDesk() {
   const cfg = engine.cfg, md = cfg.deskMode || 'auto';
   if (md === 'off') return { light: '⚪', text: '전담 데스크 꺼짐' };

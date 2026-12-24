@@ -839,3 +839,10 @@ body.kbd .sui-bar{bottom:0!important}
 .srvcard .srv-pos,.srvcard .srv-logs ul{list-style:none;padding:0;margin:6px 0;display:grid;gap:4px}
 .srvcard .srv-btns{flex-wrap:wrap}.srvcard .srv-btns button{min-height:36px}
 .srvcard .srv-btns button.on{outline:2px solid #ffd24a}
+
+/* 🔁 v227 이어 매매: 누가 매매 중 · 넘겨받는 중 */
+.ver.srvb { background: #2a231e; color: #fff7ee; }
+.srvhand { position: fixed; left: 0; right: 0; top: 0; z-index: 90; display: flex; justify-content: center; pointer-events: none; padding-top: calc(env(safe-area-inset-top) + 6px); }
+.srvhand.hide { display: none; }
+.srvhand-box { background: #2a231e; color: #fff7ee; border-radius: 10px; padding: 8px 14px; display: flex; flex-direction: column; align-items: center; gap: 2px; box-shadow: 0 2px 8px rgba(0,0,0,.25); font-size: 14px; }
+.srvhand-box small { opacity: .8; font-size: 12px; }
