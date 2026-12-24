@@ -22,7 +22,7 @@
 //  GET /sync/pull 의 rows 는 자기 그 키 rev === item.base 일 때만 적용 (아니면 ?full=k 로 다시) · 조각(part/parts)은 다 모은 뒤
 //  push 답의 smax: 같은 번호에서 순번이 뒤로 갔으면 그보다 큰 순번으로 다시
 //  폰이 받은 임대(request 답 · GET /lease)에는 fenceIntents 가 올 수 있음 → 넘겨받기와 똑같이 주문 의도로 맞춤
-import { openSync, writeSync, fsyncSync, fdatasyncSync, closeSync, readFileSync, renameSync, copyFileSync, mkdirSync, readdirSync, unlinkSync, statSync, existsSync, writeFileSync } from 'node:fs';
+import { openSync, writeSync, fsyncSync, fdatasyncSync, closeSync, readFileSync, renameSync, copyFileSync, mkdirSync, readdirSync, unlinkSync, statSync, existsSync, writeFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { AUTH_KEYS } from './synccore.mjs';
@@ -269,6 +269,7 @@ export function readJournal(file) {
   return out;
 }
 
+const OFF_MSG = '📱 펜스가 꺼진 동안 폰이 매매한 기록을 서버가 아직 못 받아 넘겨받지 않아요 · 폰에서 앱을 열어 두세요 (📱 폰 배지가 보일 때까지)';
 // ── 넘겨받기 판단 (순수 함수)
 // s = { lease, now, beatAt, sleepAt, sleepBusy, sleepPending, visibleAt, phoneOrderAt, lastHbAt, bootAt, fenceOn }
 // → '' | 'dead' | 'sleep' | 'nobody'
@@ -351,7 +352,46 @@ export class LeaseCtl {
     // 다시 켜짐: 가진 폰이 받아 넣은 적이 있으면(ready 파일의 번호가 같음) 그대로 봄 ('끔' 에서 잠든 주인 폰을 빼앗지 않게)
     //  🔁 v227 반복 검사 4: 받아 넣은 적이 없는 폰은 아님 → 죽거나 못 받아 넣으면 '끔' 에서도 다시 넘겨받음 (다시 켜기가 손절 공백을 영원히 만들지 않게)
     if (this.lease.holder === 'phone') { const r = this.readReady(); this.readyEp = r === this.lease.epoch ? r : -1; }
+    this.offDirty = this.readOff();
     return this;
+  }
+  // 🔁 v227 반복 검사 11: 펜스가 꺼진 동안 주인 폰이 매매했는데 마지막 보유 기록을 서버가 받았는지 { epoch, dirty } (다시 켜도 남게 파일로)
+  //  dirty 이면 그 번호의 폰에게서 넘겨받지 않음 (옛 거울로 넘겨받으면 폰이 산 코인을 아무도 모르고 · 폰이 돌아와 받을 때 그 보유를 지움)
+  readOff() { try { const o = JSON.parse(readFileSync(path.join(this.d.dir, 'offsync.json'), 'utf8')); return Number.isInteger(o?.epoch) ? { epoch: o.epoch, dirty: o.dirty !== false } : null; } catch { return null; } }
+  setOff(v) {
+    const same = (this.offDirty?.epoch ?? null) === (v?.epoch ?? null) && !!this.offDirty?.dirty === !!v?.dirty;
+    this.offDirty = v;
+    if (same) return;
+    const f = path.join(this.d.dir, 'offsync.json');
+    try { if (v) { writeFileSync(f + '.tmp', JSON.stringify(v), { mode: 0o600 }); renameSync(f + '.tmp', f); } else rmSync(f, { force: true }); } catch (e) { this.log('offsync 파일을 못 씀: ' + (e?.code || e?.message || e)); }
+  }
+  offBlocks() { const o = this.offDirty, l = this.lease; return !!(o && o.dirty && l.holder === 'phone' && o.epoch === l.epoch); }
+  // 주인 폰의 보유 기록이 거울과 같다고 폰이 알림 (sd false · 같은 번호·지문)
+  stateSynced(b) { const st = this.mirror.info('state'); return b?.sd === false && !!st && !st.del && +b.sr === st.rev && typeof b.sh === 'string' && b.sh === st.h; }
+  // 🔁 v227 반복 검사 11: 거울 세대가 같은데 폰이 이 거울에 없는 기록을 받았다고 함 = 서버를 예전 스냅샷으로 되살림 (번호가 같아도)
+  forkOf(b) {
+    if (typeof b?.mg !== 'string' || !b.mg || b.mg !== this.mirror.gen) return '';
+    const head = this.mirror.head;
+    if (Number.isSafeInteger(+b.rev) && +b.rev > head) return 'rev';
+    const R = Math.floor(+b.sr);
+    if (!(R > 0) || typeof b.sh !== 'string' || !b.sh) return '';
+    if (R > head) return 'state';
+    const st = this.mirror.info('state');
+    if (!st) return '';
+    if (R > st.rev) return 'state';
+    const h = this.mirror.hashAt('state', R);
+    return h !== undefined && h !== b.sh ? 'state' : '';
+  }
+  forkCheck(b) {
+    const why = this.forkOf(b);
+    if (!why) return false;
+    try { this.mirror.regen(); } catch (e) { this.log('거울 세대를 못 바꿈: ' + (e?.code || e?.message || e)); return false; }
+    this.log(`⚠️ 폰이 받은 기록(${why})이 서버 거울보다 앞서요 → 서버를 예전 스냅샷으로 되살린 듯 · 거울 세대를 바꿔 모두 다시 맞춤`);
+    this.alertOnce('⚠️ 서버 기록이 폰보다 옛것이에요 (스냅샷 되살림?) · 기록을 다시 맞추고 매매 주인을 다시 정해요', 'restore');
+    const l = this.lease;
+    // 서버가 옛 기록으로 매매 중 → 내려놓고 다시 정함 (폰이 두 쪽 보유를 합쳐 받음)
+    if (l.holder === 'server' && this.fenceOn()) { const e = Math.floor(+b.epoch); this.reclaim(Math.max(l.epoch, Number.isSafeInteger(e) ? e : 0) + 1, '거울 갈라짐'); }
+    return true;
   }
   readReady() { try { const o = JSON.parse(readFileSync(path.join(this.d.dir, 'ready.json'), 'utf8')); return Number.isInteger(o?.epoch) ? o.epoch : -1; } catch { return -1; } }
   markReady(ep) {
@@ -496,21 +536,29 @@ export class LeaseCtl {
   restoreBump(b) {
     const l = this.lease, e = Math.floor(+b?.epoch);
     if (typeof b?.lid !== 'string' || b.lid !== l.lid || !Number.isSafeInteger(e) || e <= l.epoch || e > l.epoch + 1e6 || !this.fenceOn()) return;
-    const next = { ...grantTo({ ...l, epoch: e }, 'none', '', this.now(), 'restore'), lid: l.lid };
-    try { this.persist(next); } catch { return; }
-    this.readyEp = -1; this.grantFI = null; this.notReadyAt = null; this.sleepAt = 0; this.sleepPending = false; this.pendingReq = null; this.takeFail = null;
-    this.log(`⚠️ 폰의 임대 번호(${e})가 서버(${l.epoch})보다 큼 → 서버를 예전 스냅샷으로 되살린 듯 · 번호 ${next.epoch} 로 올리고 다시 받게 함`);
+    if (!this.reclaim(e, `폰의 임대 번호(${e})가 서버(${l.epoch})보다 큼`)) return;
     this.alertOnce('서버 임대 번호가 폰보다 작아 (스냅샷 되살림?) 번호를 올렸어요 · 곧 다시 매매를 이어받아요', 'restore');
+  }
+  reclaim(e, why) {
+    const l = this.lease;
+    const next = { ...grantTo({ ...l, epoch: e }, 'none', '', this.now(), 'restore'), lid: l.lid };
+    try { this.persist(next); } catch { return false; }
+    this.readyEp = -1; this.grantFI = null; this.notReadyAt = null; this.sleepAt = 0; this.sleepPending = false; this.pendingReq = null; this.takeFail = null;
+    this.log(`⚠️ ${why} → 서버를 예전 스냅샷으로 되살린 듯 · 번호 ${next.epoch} 로 올리고 다시 받게 함`);
     const L = this.lease;
     this.serial(() => this.app.lease({ on: this.fenceOn(), holder: L.holder, epoch: L.epoch, me: false, phase: L.phase })).catch(() => {});
+    return true;
   }
 
   // ── POST /lease/hb
   hb(b) {
     if (!plain(b) || !PHONE_DEV.test(b.dev)) return { code: 400, json: { ok: false, msg: 'dev 틀림' } };
+    this.forkCheck(b);
     this.restoreBump(b);
     const now = this.now(), l = this.lease;
     this.lastHbAt = now;
+    // 🔁 v227 반복 검사 11: 펜스가 켜진 뒤 주인 폰이 '보유 기록이 거울과 같음'을 알림 → 펜스 꺼진 동안의 기록 걱정 끝
+    if (this.me(b.dev) && this.fenceOn() && this.offBlocks() && this.stateSynced(b)) { this.setOff(null); this.log('📱 펜스 꺼진 동안의 보유 기록을 폰이 다 보냄 → 다시 넘겨받을 수 있음'); }
     // 펜스를 켜도 되는지 (설치) · 주인 없을 때 폰이 곧 받을지 (claim = 근무 켜짐 또는 보유·남은 주문)
     this.lastPhone = { at: now, proto: +b.proto || 0, policy: POLICIES.includes(b.policy) ? b.policy : '', claim: !!(b.run || b.work), work: !!b.work, visible: b.visible !== false };
     if (b.visible && this.sleepDrain?.dev === b.dev) this.sleepDrain = null;
@@ -547,6 +595,11 @@ export class LeaseCtl {
   sleep(b) {
     if (!plain(b) || !PHONE_DEV.test(b.dev)) return { code: 200, json: { ...this.base(b?.dev), counted: false } };
     const now = this.now(), l = this.lease;
+    // 🔁 v227 반복 검사 11: 펜스 꺼짐 · 주인 폰이 마지막 기록을 보내고 잠듦 → 거울이 그 폰 보유와 같으면 펜스를 다시 켤 때 이 기록으로 넘겨받아도 됨
+    if (!this.fenceOn()) {
+      if (this.me(b.dev) && b.off && this.stateSynced(b)) this.setOff({ epoch: l.epoch, dirty: false });
+      return { code: 200, json: { ...this.base(b.dev), counted: false } };
+    }
     // 🔁 v227 반복 검사 8: 서버가 바빠 받아 두기만 한 부탁을 한 폰이 잠듦 → 부탁을 버림 (잠든 폰에게 넘겨 손절이 비지 않게)
     if (b.pending && this.pendingReq?.dev === b.dev) { this.pendingReq = null; if (!(l.drainFor?.who === 'phone' && l.drainFor.dev === b.dev) && !this.me(b.dev)) return { code: 200, json: { ...this.base(b.dev), counted: true } }; }
     if (b.pending && l.holder === 'server' && l.drainFor?.who === 'phone' && l.drainFor.dev === b.dev) {
@@ -584,6 +637,7 @@ export class LeaseCtl {
   async request(b) {
     if (!plain(b) || !PHONE_DEV.test(b.dev)) return { code: 400, json: { ok: false, msg: 'dev 틀림' } };
     if (!this.fenceOn()) return { code: 200, json: { ...this.base(b.dev), on: false, state: 'off', msg: '펜스 꺼짐' } };
+    this.forkCheck(b);
     this.restoreBump(b);
     const D = b.dev, now = this.now(), l = this.lease;
     this.lastHbAt = now;
@@ -600,6 +654,8 @@ export class LeaseCtl {
     }
     if (l.holder === 'phone') { // T4: 다른 폰
       if (l.phase === 'frozen') return { code: 200, json: { ...this.base(D), state: 'draining', msg: '📱 다른 폰이 넘겨주는 중' } };
+      // 🔁 v227 반복 검사 11: 펜스 꺼진 동안 매매한 주인 폰의 보유 기록을 아직 못 받음 → 옛 거울로 넘기지 않음 (그 폰 보유가 사라지지 않게)
+      if (now - this.beatAt > this.cfg.deadMs && this.offBlocks()) { this.alertOnce(OFF_MSG, 'offsync'); return { code: 200, json: { ...this.base(D), state: 'denied', retryS: 60, msg: '📱 펜스가 꺼진 동안 다른 폰이 매매한 기록이 서버에 없어요 · 그 폰에서 앱을 열어 주세요' } }; }
       if (now - this.beatAt > this.cfg.deadMs) { this.grantPhone(D, 'T4-dead'); return { code: 200, json: { ...this.base(D), state: 'granted', ...this.fiFor(D) } }; }
       if (!(l.phase === 'draining' && l.drainFor?.dev === D)) { this.persist({ ...l, phase: 'draining', drainFor: { who: 'phone', dev: D } }); this.drainAt = now; this.log('📱 다른 폰이 달라고 함 → 지금 폰에 넘겨주기 부탁'); }
       return { code: 200, json: { ...this.base(D), state: 'draining', msg: '📱 다른 폰이 매매 중이에요 · 넘겨받는 중' } };
@@ -682,8 +738,13 @@ export class LeaseCtl {
     if (Array.isArray(b.items) && b.items.some(it => !plain(it) || it.e !== l.epoch)) return { code: 409, json: { error: 'stale', epoch: l.epoch, holder: l.holder, msg: 'e 가 지금 번호가 아님' } };
     const r = this.mirror.push(b, { owner: 'phone', epoch: l.epoch, dev: d });
     if (!r.ok) return { code: r.code || 400, json: { ok: false, msg: r.msg } };
-    if (r.done) this.lastAck.set(d, r.rev);
-    return { code: 200, json: { ok: true, done: r.done, acked: r.acked, rev: r.rev, need: r.need, smax: r.smax || 0, epoch: l.epoch, holder: l.holder, gen: this.mirror.gen || '', ...(Number.isFinite(r.from) ? { from: r.from } : {}) } };
+    if (r.done) {
+      this.lastAck.set(d, r.rev);
+      // 🔁 v227 반복 검사 11: 펜스 꺼짐 중에 보낸 기록 → 뒤에 또 매매할 수 있음 (잠들 때 '다 보냄'을 알려야 믿음) · 펜스 켜짐 중 기록은 보통대로
+      if (!this.fenceOn() && Object.keys(r.acked || {}).length) this.setOff({ epoch: l.epoch, dirty: true });
+      else if (this.fenceOn() && this.offBlocks() && r.acked && 'state' in r.acked) { this.setOff(null); this.log('📱 펜스 꺼진 동안의 보유 기록을 폰이 보냄 → 다시 넘겨받을 수 있음'); }
+    }
+    return { code: 200, json: { ok: true, done: r.done, acked: r.acked, rev: r.rev, need: r.need, smax: r.smax || 0, epoch: l.epoch, holder: l.holder, gen: this.mirror.gen || '', ...(Number.isFinite(r.from) ? { from: r.from } : {}), ...(r.hs ? { hs: r.hs } : {}) } };
   }
 
   // ── GET /sync/pull
@@ -851,7 +912,8 @@ export class LeaseCtl {
     const legacy = this.legacyMe; this.legacyMe = false;
     if (this.lease.holder === 'server') { // T8 로 받은 임대 + 폰만 매매(off) 정책이면 다시 켜져도 손절·매도만
       const g = this.lease.grants?.at(-1);
-      await this.takeover('T7', this.lease.policy === 'off' && /^T8/.test(g?.why || '') ? { scope: 'exit' } : {}); return 'take';
+      // 🔁 v227 반복 검사 11: 그사이(앱 확인을 기다리는 동안) 폰이 받았으면 빼앗지 않음
+      await this.takeover('T7', { expect: { holder: 'server', epoch: this.lease.epoch }, ...(this.lease.policy === 'off' && /^T8/.test(g?.why || '') ? { scope: 'exit' } : {}) }); return 'take';
     }
     // 🧰 T8: 아무도 안 가졌는데 서버 앱에 보유·주문(또는 v226 처럼 하던 근무)이 있으면 서버가 받음 → 손절 주인이 비지 않게
     if (this.lease.holder === 'none' && (await this.orphanCheck(legacy ? 'T8-upgrade' : 'T8-open', { legacy }))) return 'take';
@@ -946,6 +1008,10 @@ export class LeaseCtl {
   }
   async tickInner() {
     const on = this.fenceOn();
+    // 🔁 v227 반복 검사 11: 펜스가 꺼짐 · 폰이 임대 주인 → 그 폰이 v226 처럼 매매할 수 있음 → 잠들 때 '다 보냄'을 알릴 때까지 거울을 믿지 않음
+    if (this.offLast === true && !on) this.setOff(null);
+    this.offLast = on;
+    if (!on && this.lease.holder === 'phone' && this.offDirty?.epoch !== this.lease.epoch) this.setOff({ epoch: this.lease.epoch, dirty: true });
     // 펜스를 켜거나 끔 → 앱에 다시 알림 (처음 점검인데 v226 처럼 매매하던 서버 앱이 펜스 켜짐을 만나도)
     if ((this.lastOn !== undefined ? on !== this.lastOn : on && this.legacyMe) && this.srvReady && !this.stopping) {
       this.lastOn = on;
@@ -968,7 +1034,8 @@ export class LeaseCtl {
     if (l.phase !== 'held') return;
     if (l.holder === 'none' && this.srvReady && now - this.orphanAt >= this.cfg.orphanMs && now - (this.bootAt || 0) >= 5e3) { if (await this.orphanCheck('T8')) return; }
     const due = takeoverDue({ lease: l, now, beatAt: this.beatAt, sleepAt: this.sleepAt, sleepBusy: this.sleepBusy, sleepPending: this.sleepPending, visibleAt: this.visibleAt, phoneOrderAt: this.phoneOrderAt, lastHbAt: this.lastHbAt, bootAt: this.bootAt, notReadyAt: this.notReadyAt, readySeen: this.readyEp === l.epoch, fenceOn: true }, this.cfg);
-    if (due && now - (this.guardAt || 0) >= 5e3) {
+    if (due && this.offBlocks()) { if (now - (this.guardAt || 0) >= 5e3) { this.guardAt = now; this.alertOnce(OFF_MSG, 'offsync'); } }
+    else if (due && now - (this.guardAt || 0) >= 5e3) {
       this.guardAt = now;
       const g = (await this.appReady()) ? await this.srvGuard() : { ok: false, why: '앱이 준비 안 됨' };
       if (g.ok) { await this.takeover('T2-' + due); return; }

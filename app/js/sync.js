@@ -15,10 +15,26 @@ export const MERGE_KEYS = Object.freeze(['journal', 'deskLog']);
 // 🔁 v227 검사: 키 값이 기록에 섞여 있으면 보내지 않음 (서버 가리기에만 기대지 않게) · 짧은 숫자(텔레그램 방 번호 등)는 빼고
 const SECRET_FIELDS = ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey', 'tgToken'];
 
+// 🔁 v227 반복 검사 11: 갈라진 거울의 보유 합치기 · 서버 값이 이김 · 이 기계에만 있는 보유·주문 기록은 붙임 · 일지에 끝난(pid) 보유는 뺌
+export function mergeState(srvRaw, localRaw, journalRaw = null) {
+  const a = parse(srvRaw), b = parse(localRaw);
+  if (!isObj(a) || !isObj(b)) return srvRaw;
+  const closed = new Set(); const j = parse(journalRaw);
+  if (Array.isArray(j)) for (const t of j) if (t && typeof t.pid === 'string') closed.add(t.pid);
+  const out = { ...a }; let ch = false;
+  for (const f of ['positions', 'orderIntents']) {
+    const A = Array.isArray(a[f]) ? a[f] : [], B = Array.isArray(b[f]) ? b[f] : [];
+    const ids = new Set(A.map(x => x?.id).filter(Boolean)), gone = x => f === 'positions' && !!x?.id && closed.has(x.id);
+    const keepA = A.filter(x => !gone(x)), add = B.filter(x => isObj(x) && x.id && !ids.has(x.id) && !gone(x));
+    if (add.length || keepA.length !== A.length) { out[f] = [...keepA, ...add]; ch = true; }
+  }
+  return ch ? JSON.stringify(out) : srvRaw;
+}
+
 // S: store 모듈 (rawOf · importRaw · IDB_KEYS · onWrite · mergeRaw · keyVer) · side: 'phone' | 'server' · getRun: 폰의 근무 상태 { run, auto, kill }
 export function makeSync({ S, ls = globalThis.localStorage, side = 'phone', getRun = () => null, kv = null, now = () => Date.now() } = {}) {
   const IDB = new Set(S.IDB_KEYS || []);
-  const loadMeta = () => { try { const o = JSON.parse(ls?.getItem(META_KEY) || 'null'); if (isObj(o)) return { s: +o.s || 0, pulledRev: +o.pulledRev || 0, have: isObj(o.have) ? o.have : {}, mgen: typeof o.mgen === 'string' ? o.mgen : '' }; } catch { /* 처음부터 */ } return { s: 0, pulledRev: 0, have: {}, mgen: '' }; };
+  const loadMeta = () => { try { const o = JSON.parse(ls?.getItem(META_KEY) || 'null'); if (isObj(o)) return { s: +o.s || 0, pulledRev: +o.pulledRev || 0, have: isObj(o.have) ? o.have : {}, mgen: typeof o.mgen === 'string' ? o.mgen : '', ...(o.fork ? { fork: true } : {}) }; } catch { /* 처음부터 */ } return { s: 0, pulledRev: 0, have: {}, mgen: '' }; };
   const meta = loadMeta();
   const saveMeta = () => { try { ls?.setItem(META_KEY, JSON.stringify(meta)); } catch { /* 다음에 */ } };
   const rows = new Map(); // k → [[rowId, 지문]...] 서버에 있는 값의 줄 목록 (바뀐 줄만 보내는 기준)
@@ -119,13 +135,15 @@ export function makeSync({ S, ls = globalThis.localStorage, side = 'phone', getR
     return { items, more };
   }
   // 보낸 것 확정: acked { k: rev } · need [k]: 통째로 다시
-  function ack(acked = {}, need = []) {
+  //  hs: 서버 거울이 가려서(키 값) 바꿔 적은 기록의 지문 { k: h } (🔁 v227 반복 검사 11: 거울과 같은 기록인지 서버가 맞춰 볼 때 씀)
+  function ack(acked = {}, need = [], hs = null) {
     const keep = {};
     for (const [k, rev] of Object.entries(acked || {})) {
       const p = pend.get(k); if (!p) continue;
       pend.delete(k); full.delete(k); shadow.delete(k);
       if (p.h == null) { delete meta.have[k]; rows.delete(k); removed.delete(k); continue; }
-      meta.have[k] = { rev: +rev, h: p.h };
+      meta.have[k] = { rev: +rev, h: p.h, ...(isObj(hs) && typeof hs[k] === 'string' && hs[k] !== p.h ? { mh: hs[k] } : {}) };
+      if (k === 'state' && meta.fork) delete meta.fork; // 합친 보유를 주인으로 보냄 → 끝
       if (p.map) { rows.set(k, p.map); keep['r:' + k] = JSON.stringify([...p.map]); }
       if (hashOf(k) === p.h) dirty.delete(k); // 그사이 또 바뀌었으면 다음에 또
     }
@@ -142,6 +160,7 @@ export function makeSync({ S, ls = globalThis.localStorage, side = 'phone', getR
     const t = now();
     for (const [key, st] of stage) if (t - st.at > SYNC.stagingTtlMs) stage.delete(key);
     const list = (Array.isArray(items) ? items : []).filter(x => x && typeof x.k === 'string').sort((a, b) => (+a.rev || 0) - (+b.rev || 0));
+    if (meta.fork) list.sort((a, b) => (a.k === 'journal' ? 0 : 1) - (b.k === 'journal' ? 0 : 1)); // 🔁 v227 반복 검사 11: 일지 먼저 (판 보유를 합칠 때 빼려고)
     let rev = meta.pulledRev, applied = 0, needFull = false, cap = Infinity;
     const keep = {};
     for (let x of list) {
@@ -177,6 +196,8 @@ export function makeSync({ S, ls = globalThis.localStorage, side = 'phone', getR
         const a = parse(srvRaw), b = parse(local);
         if (Array.isArray(a) && Array.isArray(b)) put = S.mergeRaw(k, srvRaw, local, true); // 주인 줄이 이김 · 이 기계에만 있는 줄은 붙임
       }
+      // 🔁 v227 반복 검사 11: 거울이 갈라짐(스냅샷 되살림 등으로 세대가 바뀜) → 보유·남은 주문은 이 기계에만 있는 것도 남김 (어느 쪽이 산 코인도 손절 주인을 잃지 않게 · 일지에 판 기록이 있으면 뺌)
+      if (k === 'state' && meta.fork && srvRaw != null && local != null) { put = mergeState(srvRaw, local, S.rawOf('journal')); if (put === srvRaw) delete meta.fork; }
       if (k === 'settings' && put != null) {
         const inc = parse(put), cur = parse(S.rawOf('settings')) || {};
         if (!isObj(inc)) { rev = Math.max(rev, +x.rev || 0); continue; }
@@ -213,9 +234,16 @@ export function makeSync({ S, ls = globalThis.localStorage, side = 'phone', getR
       if (!meta.mgen) { meta.mgen = gen; saveMeta(); return false; }
       if (meta.mgen === gen) return false;
       meta.mgen = gen; meta.pulledRev = 0; meta.have = {}; rows.clear(); shadow.clear(); full.clear(); pend.clear(); stage.clear();
+      // 🔁 v227 반복 검사 11: 폰에 보유·남은 주문이 있으면 다음에 받는 보유와 합침 (주인으로 보낼 때까지)
+      if (side === 'phone') { const st = parse(S.rawOf('state')); if (isObj(st) && ((Array.isArray(st.positions) && st.positions.length) || (Array.isArray(st.orderIntents) && st.orderIntents.length))) meta.fork = true; else delete meta.fork; }
       for (const k of allKeys()) dirty.add(k);
       saveMeta();
       return true;
+    },
+    // 🔁 v227 반복 검사 11: hb 에 붙임 · 거울 세대 · 받은 보유 기록의 번호·지문 · 이 폰 보유가 거울과 다른가 (서버가 스냅샷 되살림·펜스 꺼진 동안의 기록을 알게)
+    hbInfo() {
+      const h = meta.have.state, lh = hashOf('state');
+      return { mg: meta.mgen || '', ...(h ? { sr: +h.rev || 0, sh: h.mh || h.h || '' } : {}), sd: lh != null && lh !== (h?.h ?? null) };
     },
     // 서버가 '같은 번호에서 순번이 뒤로 갔다'(smax)고 하면 그보다 크게 (다음 보내기부터)
     seqAtLeast(n) { if (Number.isFinite(+n) && +n > meta.s) { meta.s = Math.floor(+n); saveMeta(); } },
@@ -285,7 +313,7 @@ export async function pushNet(sync, send, { epoch, all = false, force = false, m
       }
       if (!last?.done) throw new Error('묶음이 끝나지 않음');
       acked = { ...acked, ...(last.acked || {}) }; need = [...need, ...(last.need || [])];
-      sync.ack(last.acked || {}, last.need || []);
+      sync.ack(last.acked || {}, last.need || [], last.hs);
       // 🔁 v227 검사: 주인이 보낸 것만 거울에 쌓이므로, 이미 다 받은 상태였으면 받은 rev 도 올림 (자기 큰 기록을 다시 받지 않게)
       if (Number.isFinite(+last.from) && Number.isFinite(+last.rev) && sync.pulledRev >= +last.from && +last.rev > sync.pulledRev) sync.pulledRev = +last.rev;
     } catch (e) { err ||= String(e?.message || e).slice(0, 120); if (bi === 0) { sync.unsent(); return { ok: false, err }; } } // 🔁 v227 검사: 보유 묶음이 아니면 다음 묶음은 계속

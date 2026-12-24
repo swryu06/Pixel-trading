@@ -76,7 +76,7 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
   onChange = () => {}, onImported = () => {}, onLost = () => {}, setPolicy = null, say = () => {}, confirm = () => false, drain = () => {}, legacy = () => {} } = {}) {
   const l = lsOf(ls);
   const dev = side === 'server' ? 'srv' : devId(l);
-  const L = { side, on: null, holder: 'none', epoch: 0, me: false, phase: 'held', dev, imported: false, wanting: false, net: 'ok', msg: '', drainFor: null, policy: 'off', lastOk: 0, ackRev: 0, coop: false, retryAt: 0, askedAt: 0, waitS: 0, gen: 0, offHold: false, frozen: false, cutSaid: 0, fi: null, fiEp: 0, fiDone: 0 };
+  const L = { side, on: null, holder: 'none', epoch: 0, me: false, phase: 'held', dev, imported: false, wanting: false, net: 'ok', msg: '', drainFor: null, policy: 'off', lastOk: 0, ackRev: 0, coop: false, retryAt: 0, askedAt: 0, waitS: 0, gen: 0, offHold: false, frozen: false, cutSaid: 0, fi: null, fiEp: 0, fiDone: 0, offEp: 0 };
   // 🔁 v227 검사: 주인 세대 (주인을 잃거나 다시 얻을 때 +1) · 그 전에 시작한 주문 흐름은 새 번호로 주문 못 함 (두 번 사지 않게)
   const bump = () => { L.gen++; };
   // 🔁 v227 반복 검사 9: 다른 임대(lid · 서버를 새로 깜)에서 받은 번호는 이 서버의 번호가 아님
@@ -184,15 +184,26 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
     return L.on;
   }
   function setOn(v, { mine = null } = {}) {
-    if (L.on === v) { if (v === false && mine === true && L.offMaybe && L.offHold) { L.offHold = false; L.offMaybe = false; L.msg = ''; apply(); } else if (v === false && mine === false) L.offMaybe = false; return; }
+    if (L.on === v) {
+      if (v === false && mine === true && L.offMaybe && L.offHold) { L.offHold = false; L.offMaybe = false; L.msg = ''; L.offEp = L.epoch > 0 ? L.epoch : persistedMe(); if (L.offEp > 0) L.epoch = Math.max(L.epoch, L.offEp); apply(); }
+      else if (v === false && mine === false) { L.offMaybe = false; L.offEp = 0; } // 🔁 v227 반복 검사 11: 서버가 이 폰이 주인이 아니라고 함 → 기록 보내기도 그만
+      return;
+    }
     const was = L.on, held = mine ?? (L.me && L.imported), memOn = fenceMem(), memMe = persistedMe() > 0;
     // 🔁 v227 반복 검사 3: 깨어나는 중(wake · unconf)에 서버 답 없이 펜스 꺼짐을 봄 → 일단 보기만 · 서버 임대를 물어 이 폰이면 풀음 (hello)
-    const maybe = mine == null && side === 'phone' && !held && (L.wake || L.unconf) && L.me && L.epoch > 0 && persistedMe() === L.epoch;
+    //  🔁 v227 반복 검사 11: 켤 때(was null) 저장된 주인 번호(ME_KEY)도 믿지 않음 (아이폰이 앱을 꺼서 lost() 를 못 해 남은 옛 번호일 수 있음 · 그사이 다른 폰이 받았으면 두 폰이 같이 삼)
+    //   → 일단 보기만 · 서버 답(hello)이 '이 폰 · 같은 번호'일 때만 풂 · 답이 없으면 근무를 다시 켤 때까지 보기만
+    const cold = mine == null && side === 'phone' && was === null && memOn && memMe;
+    const maybe = (mine == null && side === 'phone' && !held && (L.wake || L.unconf) && L.me && L.epoch > 0 && persistedMe() === L.epoch) || cold;
     L.on = v;
     try { l?.setItem('pt.leaseOn', v ? '1' : '0'); } catch { /* 그대로 */ }
     // 🔁 v227 검사: 펜스가 켜져 있다가 꺼짐 (급할 때 끔): 매매 주인이 아니던 쪽은 보기만 (근무를 다시 켤 때까지) → 두 곳이 같이 사지 않게
-    if (v === false) { L.offHold = side === 'phone' && ((was === true && !held) || (was === null && memOn && (mine == null ? !memMe : !held))); L.offMaybe = L.offHold && maybe; if (L.offHold) bump(); L.me = false; L.imported = false; L.msg = L.offHold ? LMSG.OFF_HOLD : ''; }
-    else { L.offHold = false; L.offMaybe = false; }
+    if (v === false) {
+      const ep = L.epoch > 0 ? L.epoch : persistedMe();
+      L.offHold = side === 'phone' && ((was === true && !held) || (was === null && memOn && (mine == null ? true : !held))); L.offMaybe = L.offHold && maybe; if (L.offHold) bump(); L.me = false; L.imported = false; L.msg = L.offHold ? LMSG.OFF_HOLD : '';
+      // 🔁 v227 반복 검사 11: 펜스가 꺼져도 매매 주인이던 폰은 그 번호로 기록을 계속 보냄 (펜스를 다시 켤 때 서버가 옛 거울로 넘겨받지 않게)
+      L.offEp = side === 'phone' && !L.offHold && held && ep > 0 ? ep : 0;
+    } else { L.offHold = false; L.offMaybe = false; L.offEp = 0; }
     apply();
     if (v === true && side === 'phone') beat().catch(() => {});
     if (v === false && side === 'server') armLegacy();
@@ -204,7 +215,7 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
     if (side !== 'phone' || stopped || (!force && now() - helloAt < LEASE.fenceMs - 5e3)) return;
     helloAt = now();
     // 🔁 v227 반복 검사 3: 깨어나는 중 펜스 꺼짐을 봐서 일단 보기만이면 답(임대)으로 이 폰이 주인이었는지 확인
-    try { call('lease/hb', { method: 'POST', body: hbBody(), timeoutMs: LEASE.fenceTimeoutMs }).then(r => { if (L.offMaybe && r?.status === 200 && r.j?.on === false) takeInfo(r.j); }).catch(() => {}); } catch { /* 그대로 */ }
+    try { call('lease/hb', { method: 'POST', body: hbBody(), timeoutMs: LEASE.fenceTimeoutMs }).then(r => { if ((L.offMaybe || L.offEp > 0) && r?.status === 200 && r.j?.on === false) takeInfo(r.j); }).catch(() => {}); } catch { /* 그대로 */ }
   }
   // 서버 앱: 서버가 꺼져 있고(fence off) 서버 프로그램이 lease 를 안 부르면 v226 그대로
   function armLegacy() {
@@ -221,13 +232,15 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
     L.imported = true; L.unconf = false; L.msg = LMSG.SRV_DOWN; apply();
   }
   // ── 살아 있음 (폰 · 10초마다)
+  const syncInfo = () => { try { return sync?.hbInfo?.() || {}; } catch { return {}; } };
   const hbBody = () => {
     const r = run() || {}, c = cfg() || {};
-    return { dev, epoch: L.epoch, visible: !hidden(), run: !!r.run, auto: !!r.auto, kill: !!r.kill, idle: !!idle(), busy: !!busy(), ready: !!(L.me && L.imported), mode: c.mode || 'dry', policy: policyOf(c), scope: scopeOf(c), polAt: polAtOf(c), rev: sync?.pulledRev || 0, ver: 1, proto: 1, work: (() => { try { return !!hasWork(); } catch { return false; } })(), ct: now(), ...(L.lid ? { lid: L.lid } : {}) }; // 🔁 v227 반복 검사 10: lid (스냅샷 되살림 → 서버가 번호를 폰보다 크게)
+    return { dev, epoch: L.epoch, visible: !hidden(), run: !!r.run, auto: !!r.auto, kill: !!r.kill, idle: !!idle(), busy: !!busy(), ready: !!(L.me && L.imported) || (L.on === false && L.offEp > 0), mode: c.mode || 'dry', policy: policyOf(c), scope: scopeOf(c), polAt: polAtOf(c), rev: sync?.pulledRev || 0, ver: 1, proto: 1, work: (() => { try { return !!hasWork(); } catch { return false; } })(), ct: now(), ...(L.lid ? { lid: L.lid } : {}), ...syncInfo() }; // 🔁 v227 반복 검사 11: 거울 세대·받은 보유 기록 번호 (스냅샷 되살림을 서버가 알게) // 🔁 v227 반복 검사 10: lid (스냅샷 되살림 → 서버가 번호를 폰보다 크게)
   };
   function takeInfo(j) {
     if (!j || typeof j !== 'object') return;
     L.known = true;
+    const heldPre = L.me && L.imported;
     // 🔁 v227 반복 검사 9: 서버 임대가 새로 시작됨 (서버를 새로 깔거나 기록을 지움 · 번호가 0부터) → 옛 큰 번호·펜스 기록 표시를 버리고 주인을 내려놓음
     //  (아니면 폰이 옛 번호로 남아 모든 주문·기록이 막히고 · 서버는 폰이 살아 있어 넘겨받지도 않음 → 손절 공백)
     if (side === 'phone' && typeof j.lid === 'string' && j.lid) {
@@ -239,7 +252,10 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
       L.lid = j.lid;
     }
     // 🔁 v227 검사: 서버가 펜스 꺼짐이라고 알려 줌 · 🔁 반복 3: 서버 임대가 이 폰(같은 번호)이면 이 폰이 매매 주인이었음 (깨어나는 중 imported 를 잠깐 내려도 · 서버 앱은 이때 보기만)
-    if (side === 'phone' && j.on === false) { setOn(false, { mine: j.me === true && j.holder === 'phone' && L.epoch > 0 && +j.epoch === L.epoch && (L.me || !!L.offMaybe) }); return; }
+    //  🔁 v227 반복 검사 11: 새로 깐 서버(임대 이름이 바뀜 · 아직 아무도 안 가짐)에서 펜스 꺼짐 = 다른 기기가 가지던 펜스를 끈 게 아님 → 주인이던 이 폰은 v226 처럼 계속 (손절 매도가 막히지 않게)
+    if (side === 'phone' && j.on === false && L.lidReset && heldPre && j.holder !== 'phone') { setOn(false, { mine: true }); return; }
+    //  🔁 v227 반복 검사 11: 켤 때(번호를 아직 모름)는 저장된 주인 번호로 확인
+    if (side === 'phone' && j.on === false) { const ep = L.epoch > 0 ? L.epoch : persistedMe(); setOn(false, { mine: j.me === true && j.holder === 'phone' && ep > 0 && +j.epoch === ep && (L.me || !!L.offMaybe || L.offEp > 0) }); return; }
     // 🔁 v227 반복 검사 3: 서버에 텔레그램이 없음 → 이어 매매·끔 정책에서도 한 번 알림 (서버가 매매하는 동안 매매·손절 알림이 안 감)
     // 🔁 v227 반복 검사 8: 서버에 빗썸 키가 없음 → '이어 매매' 실전이어도 화면을 끄면 서버가 못 맡음 → 한 번 알리고 표시에도 남김
     if (side === 'phone' && typeof j.keys === 'boolean') { L.keys = j.keys; if (j.keys) L.keysSaid = false; else if (!L.keysSaid && j.on !== false && noKeysRisk()) { L.keysSaid = true; try { say?.(LMSG.NO_KEYS); } catch { /* 화면만 */ } } }
@@ -339,7 +355,7 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
     const t0 = now();
     try {
       try { await pullAll({ keys: SMALL }); } catch { L.wanting = false; L.retryAt = now() + LEASE.pullBackoffMs; netBad(); return false; } // 🔁 v227 검사: 못 받으면 30초 쉼 (매번 MB 를 다시 받지 않게)
-      const ask = () => call('lease/request', { method: 'POST', body: { dev, rev: sync?.pulledRev || 0, epoch: L.epoch, ...(L.lid ? { lid: L.lid } : {}) } });
+      const ask = () => call('lease/request', { method: 'POST', body: { dev, rev: sync?.pulledRev || 0, epoch: L.epoch, ...(L.lid ? { lid: L.lid } : {}), ...syncInfo() } });
       let r;
       try { r = await ask(); } catch { L.wanting = false; netBad(); return false; }
       netOk(); takeInfo(r.j);
@@ -446,13 +462,24 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
   }
 
   // ── 기록 보내기 (주인) · 받기 (아닐 때)
-  const sendPush = async body => {
-    const r = await call('sync/push', { method: 'POST', body: { ...body, owner: 'phone', epoch: L.epoch, dev }, headers: { 'x-pt-owner': 'phone', 'x-pt-epoch': String(L.epoch), 'x-pt-dev': dev }, timeoutMs: 20e3 });
+  const sendAt = ep => async body => {
+    const r = await call('sync/push', { method: 'POST', body: { ...body, owner: 'phone', epoch: ep, dev }, headers: { 'x-pt-owner': 'phone', 'x-pt-epoch': String(ep), 'x-pt-dev': dev }, timeoutMs: 20e3 });
     if (r.status === 409) return { stale: true, epoch: r.j?.epoch, holder: r.j?.holder };
     if (r.status !== 200) return { ok: false, msg: `보내기 ${r.status}` };
     if (r.j?.done && Number.isFinite(+r.j?.rev)) { L.ackRev = Math.max(L.ackRev, +r.j.rev); saveMe(); }
     return r.j;
   };
+  const sendPush = body => sendAt(L.epoch)(body);
+  // 🔁 v227 반복 검사 11: 펜스 꺼짐인데 이 폰이 서버 임대의 주인 → 그 번호로 기록을 계속 보냄 (펜스를 다시 켜면 서버가 이 기록으로 이어받음)
+  async function pushOff() {
+    const ep = L.offEp; let r = { ok: true }, n = 0;
+    do {
+      r = await pushNet(sync, sendAt(ep), { epoch: ep });
+      if (r.stale) { L.offEp = 0; return r; }
+      if (!r.ok) return r;
+    } while (r.more && ++n < 3);
+    return r;
+  }
   async function pushAll(force = false) {
     if (!sync || !(L.me && L.imported)) return { ok: false };
     let r = { ok: true }, n = 0;
@@ -465,6 +492,7 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
     return r;
   }
   async function syncStep() {
+    if (side === 'phone' && sync && !syncBusy && !reqBusy && L.on === false && L.offEp > 0 && !L.offHold) { syncBusy = true; try { await pushOff(); } catch { /* 다음에 */ } finally { syncBusy = false; } return; }
     if (side !== 'phone' || !sync || syncBusy || L.on !== true || reqBusy) return;
     syncBusy = true;
     if (bgP) { try { await bgP; } catch { /* 그대로 */ } } // 🔁 v227 반복 검사 4: 기다려도 hb 는 막지 않음 (10초 고리가 hb 와 기록 맞추기를 따로 돌림)
@@ -495,6 +523,8 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
   }
   // ── 화면이 꺼짐: '나 잠든다' (주인일 때 · 이어 매매 정책만) + 작은 기록 한 번 (믿지는 않음)
   function sleep() {
+    // 🔁 v227 반복 검사 11: 펜스 꺼짐 · 이 폰이 임대 주인 → 마지막 기록을 보낸 뒤 '잠든다'(보유 기록이 다 갔음)를 알림 → 펜스를 다시 켜도 서버가 이 기록을 믿고 이어받음
+    if (side === 'phone' && L.on === false && L.offEp > 0 && !L.offHold) { if (sync && !syncBusy) beacon(L.offEp, true); return; }
     if (side !== 'phone' || L.on !== true) return;
     // 🔁 v227 반복 검사: 넘겨받는 중(부탁했거나 받았지만 아직 못 받아 넣음)에 화면이 꺼짐 → 서버가 기다리지 않고 계속 보게 알림
     //  🔁 반복 검사 2: '끔' 정책에서도 (넘겨받을까요 → 받는 중에 잠금 · 아무도 손절을 안 보지 않게)
@@ -504,23 +534,29 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
     }
     if (policyOf(cfg()) !== 'handoff') return;
     try { call('lease/sleep', { method: 'POST', body: { dev, epoch: L.epoch, idle: !!idle(), busy: !!busy() }, keepalive: true }).catch(() => {}); } catch { /* 그대로 */ }
-    if (sync && !syncBusy) (async () => {
+    if (sync && !syncBusy) beacon(L.epoch, false);
+  }
+  function beacon(ep, off) {
+    (async () => {
       syncBusy = true;
       try {
-        let { items } = await sync.take({ epoch: L.epoch, only: ['state', 'journal', 'run', 'tgSent'] });
+        let { items } = await sync.take({ epoch: ep, only: ['state', 'journal', 'run', 'tgSent'] });
         if (!items.length) return;
-        let body = { batch: `z${now().toString(36)}`, i: 0, n: 1, items, owner: 'phone', epoch: L.epoch, dev };
+        let body = { batch: `z${now().toString(36)}`, i: 0, n: 1, items, owner: 'phone', epoch: ep, dev };
         if (bytesOf(JSON.stringify(body)) > LEASE.beaconBytes) { // 🔁 v227 검사: 글자 수가 아니라 바이트 (한글)
           // 🔁 v227 반복 검사 5: 일지가 커서 못 보내면 보유(state)·근무(run)만이라도 (서버가 손절을 볼 수 있게 · 일지는 다음에 · 받을 때 이 폰 줄은 붙음)
           sync.unsent();
-          ({ items } = await sync.take({ epoch: L.epoch, only: ['state', 'run'] }));
+          ({ items } = await sync.take({ epoch: ep, only: ['state', 'run'] }));
           if (!items.length) return;
           body = { ...body, items };
           if (bytesOf(JSON.stringify(body)) > LEASE.beaconBytes) { sync.unsent(); return; }
         }
-        const r = await call('sync/push', { method: 'POST', body, keepalive: true, headers: { 'x-pt-owner': 'phone', 'x-pt-epoch': String(L.epoch), 'x-pt-dev': dev } });
-        if (r.status === 200 && r.j?.done) sync.ack(r.j.acked || {}, r.j.need || []); else sync.unsent();
-      } catch { try { sync.unsent(); } catch { /* 그대로 */ } } finally { syncBusy = false; }
+        const r = await call('sync/push', { method: 'POST', body, keepalive: true, headers: { 'x-pt-owner': 'phone', 'x-pt-epoch': String(ep), 'x-pt-dev': dev } });
+        if (r.status === 200 && r.j?.done) sync.ack(r.j.acked || {}, r.j.need || [], r.j.hs); else { sync.unsent(); if (r.status === 409 && off) L.offEp = 0; }
+      } catch { try { sync.unsent(); } catch { /* 그대로 */ } } finally {
+        syncBusy = false;
+        if (off && L.offEp === ep) { try { call('lease/sleep', { method: 'POST', body: { dev, epoch: ep, idle: !!idle(), busy: !!busy(), off: true, ...syncInfo() }, keepalive: true }).catch(() => {}); } catch { /* 그대로 */ } }
+      }
     })();
   }
 

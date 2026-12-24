@@ -39,6 +39,18 @@ export class Mirror {
   // 🔁 v227 검사: 거울 세대 (meta 를 못 읽어 새로 시작하면 바뀜 → 폰·앱이 받은 rev 를 버리고 처음부터)
   get gen() { return this.meta.gen || ''; }
   p(...a) { return path.join(this.dir, ...a); }
+  newGen() { return Math.random().toString(36).slice(2, 10) + this.now().toString(36); }
+  // 🔁 v227 반복 검사 11: 폰이 이 거울보다 앞선 기록을 가짐 (스냅샷 되살림) → 세대를 바꿔 모두 처음부터 맞춤 (같은 번호 다른 값을 '이미 받음'으로 건너뛰지 않게)
+  regen() { this.meta.gen = this.newGen(); this.saveMeta(); return this.meta.gen; }
+  // 그 번호(rev)에 확정한 기록의 지문 · 모르면(oplog 에서 지워짐) undefined
+  hashAt(k, rev) {
+    const v = this.meta.keys[k];
+    if (v && v.rev === rev) return v.h ?? null;
+    const x = (this.idx.get(k) || []).find(e => e.rev === rev);
+    if (!x) return undefined;
+    const o = this.readOps([x]);
+    return o ? (o[0].h ?? null) : undefined;
+  }
 
   load() {
     for (const d of [this.dir, this.p('v'), this.p('staging')]) mkdirSync(d, { recursive: true, mode: 0o700 });
@@ -46,7 +58,7 @@ export class Mirror {
       const m = JSON.parse(readFileSync(this.p('meta.json'), 'utf8'));
       if (m && Number.isInteger(m.head) && m.keys && typeof m.keys === 'object') this.meta = { head: m.head, keys: m.keys, recent: Array.isArray(m.recent) ? m.recent : [], gen: typeof m.gen === 'string' && /^[a-z0-9]{6,32}$/.test(m.gen) ? m.gen : '' };
     } catch (e) { if (e.code !== 'ENOENT') this.log('거울 meta 를 못 읽어 새로 시작 (' + (e.code || 'JSON') + ')'); }
-    if (!this.meta.gen) { this.meta.gen = Math.random().toString(36).slice(2, 10) + this.now().toString(36); try { this.saveMeta(); } catch { /* 다음 확정 때 */ } }
+    if (!this.meta.gen) { this.meta.gen = this.newGen(); try { this.saveMeta(); } catch { /* 다음 확정 때 */ } }
     // 값 파일이 없거나 깨졌으면 그 키는 버림 (다음 push 가 full 로 채움)
     for (const [k, v] of Object.entries(this.meta.keys)) {
       if (v.del) continue;
@@ -68,7 +80,7 @@ export class Mirror {
   // writer = { owner: 'phone'|'server', epoch } → { acked: {k: rev}, need: [k], deny: [k], smax, rev }
   // opts.at: 묶음의 첫 조각이 온 시각 (폰이 사진 찍은 때에 가까움) → state.at 이 '이때보다 늦지 않게 찍음' 이 되게
   commit(items, writer, opts = {}) {
-    const now = this.now(), keys = this.meta.keys, acked = {}, need = [], deny = [];
+    const now = this.now(), keys = this.meta.keys, acked = {}, need = [], deny = [], hs = {};
     const staged = []; // { k, e, s, kind, base, ops, h, raw|null, del }
     const cur = new Map(); // 같은 묶음 안에서 같은 키가 두 번이면 앞의 결과 위에
     let smax = 0;
@@ -105,11 +117,12 @@ export class Mirror {
       const rev = ++this.meta.head;
       const ent = { k, e: it.e, s: it.s, kind, base: kind === 'rows' ? it.base : null, ops, h: raw == null ? null : h, raw, rev, del: it.kind === 'del' };
       staged.push(ent);
+      if (ent.h !== it.h && ent.h) hs[k] = ent.h; else delete hs[k]; // 가려서 바뀐 지문 (폰이 거울 지문으로 맞춰 보게)
       cur.set(k, { e: it.e, s: it.s, rev, h: ent.h, raw, del: ent.del });
       acked[k] = rev;
     }
     const from = this.meta.head - staged.length; // 이 묶음 앞의 rev (받는 쪽이 자기 것만 쌓였는지 봄)
-    if (!staged.length) return { acked, need, deny, smax, rev: this.meta.head };
+    if (!staged.length) return { acked, need, deny, smax, rev: this.meta.head, hs };
     // 1) 새 값 파일
     const nextKeys = { ...keys };
     const at = Number.isFinite(opts.at) && opts.at > 0 ? Math.min(opts.at, now) : now; // 🔁 v227 반복 검사: 여러 조각 묶음은 첫 조각 시각
@@ -129,7 +142,7 @@ export class Mirror {
     this.appendOps(staged, now);
     // 4) 옛 값 파일 지우기
     for (const k of last.keys()) { const o = old[k]; if (o?.file && o.file !== nextKeys[k]?.file) { try { unlinkSync(this.p('v', o.file)); } catch { /* 그대로 */ } } }
-    return { acked, need, deny, smax, rev: this.meta.head, from };
+    return { acked, need, deny, smax, rev: this.meta.head, from, hs };
   }
 
   saveMeta() {
@@ -197,7 +210,7 @@ export class Mirror {
       this.saveMeta();
       rmSync(this.p('staging', id), { recursive: true, force: true });
     }
-    return { ok: true, done: true, acked: r.acked, need: r.need, deny: r.deny, rev: this.meta.head, smax: r.smax, ...(Number.isFinite(r.from) ? { from: r.from } : {}) };
+    return { ok: true, done: true, acked: r.acked, need: r.need, deny: r.deny, rev: this.meta.head, smax: r.smax, ...(Number.isFinite(r.from) ? { from: r.from } : {}), ...(r.hs && Object.keys(r.hs).length ? { hs: r.hs } : {}) };
   }
 
   // 덜 모인 묶음은 처음 조각이 온 뒤 stagingTtlMs 가 지나면 지움 (시각은 묶음 폴더의 at 파일)
