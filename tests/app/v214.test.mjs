@@ -74,9 +74,11 @@ test('📉 화면·기록: 📋 기록 탭 카드 · 승우 기록에 위험 이
   assert.ok(read('app/sw.js').includes("'js/scorediag.js'"));
 });
 
-test('🎯 승우 확신 뜻: 모든 승우 지시문에 "지금 사면 비용 빼고 이익일 확률 · HOLD 여도 같은 뜻"', () => {
+test('🎯 승우 확신 뜻: 모든 승우 지시문에 "HOLD 확신 = 그래도 산다면 맞을 확신" · BUY 뜻은 그대로', () => {
   const a = read('app/js/agents.js');
-  assert.match(a, /export const ACE_CONF = ' 🎯 confidence\(확신\) 뜻: "지금 사면 비용\(수수료·미끄러짐\) 빼고 이익일 확률\(0~100\)" 입니다\. HOLD 여도 같은 뜻\(매수 확률\)/);
+  assert.match(a, /export const ACE_CONF = ' 🎯 HOLD 일 때 confidence 는 관망을 얼마나 확신하는지가 아니라 "그래도 지금 산다면 맞을 확신\(0~100\)" 입니다\. 관망이면 보통 낮은 숫자를 씁니다\.';/);
+  const def = a.match(/export const ACE_CONF = '([^']*)'/)[1];
+  assert.ok(!/BUY|비용|이익일 확률/.test(def), '🔧 v214 검사: BUY 확신 뜻(→ 기준·문턱 학습·눈금이 맞춰진 분포)은 건드리지 않음');
   assert.equal((a.match(/ACE_CONF/g) || []).length, 4, '정의 1 + 최종 판정·눌림 재확인·대기 작전 결재 3');
   for (const s of ['과신도 과소평가도 하지 마세요.\' + ACE_CONF', '과신하지 마세요.\' + ACE_CONF', '답은 짧게.\' + ACE_CONF']) assert.ok(a.includes(s), s);
 });
@@ -111,4 +113,22 @@ test('🏢 넓은 사무실: 바닥 28×20 · 모든 자리 안 · 책상끼리 
   assert.ok(min >= 2.2, `가장 가까운 책상 ${min}`);
   const [dx, dz] = O3.SEAT3.DESK; assert.ok(Math.abs(dx) < 4 && dz > 3, '유진: 가운데 앞'); const [bx, bz] = O3.SEAT3.BLITZ; assert.ok(Math.hypot(dx - bx, dz - bz) < 4, '성안 옆');
   assert.equal(O3.WC3[1], -O3.FZ3); assert.equal(O3.SPOT3.window[3][0], -O3.FX3);
+});
+
+test('🔧 v214 검사: 진단 카드는 기록 수에 비례 (10일 · 하루 300회의 · 27,000줄도 빠름) · 같은 회의 이유는 한 번만', () => {
+  const P = [];
+  for (let i = 0; i < 10; i++) for (let j = 0; j < 300; j++) {
+    const at = new Date(NOW - i * DAY - j * 60e3).toISOString(), m = 'KRW-B' + (j % 7);
+    P.push({ src: 'TEAM', at, market: m, total: 1, need: 1.5, parts: { TARO: 0.5 } });
+    for (let k = 0; k < 5; k++) P.push({ src: 'TARO', at, market: m, score: 0.5 });
+    P.push({ src: 'ACE', at, market: m, verdict: 'HOLD', conf: 20, codes: ['downtrend'] });
+    P.push({ src: 'ZEN', at, market: m, verdict: 'HOLD', codes: ['downtrend', 'resistance'] });
+    P.push({ src: 'ZEN', at, market: m, verdict: 'HOLD', code: true, codes: ['notice'] });
+  }
+  assert.ok(P.length >= 27000);
+  const t0 = performance.now(); const D = SD.scoreDiag(P, { now: NOW, ng: {}, sd: {} }); SD.scoreDiagCard(P, { now: NOW, ng: {}, sd: {} });
+  const ms = performance.now() - t0;
+  assert.ok(ms < 400, `${Math.round(ms)}ms`);
+  assert.equal(D.r.nMeet, 900); assert.equal(D.r.codes.downtrend, 900, '승우·도현 두 줄이어도 회의 하나에 한 번'); assert.equal(D.r.codes.resistance, 900);
+  assert.equal(D.r.codes.notice, undefined, '코드 줄은 안 셈');
 });

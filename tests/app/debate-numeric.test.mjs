@@ -20,7 +20,7 @@ const read = f => readFileSync(new URL('../../app/' + f, import.meta.url), 'utf8
 
 // ── 예전 토론 지시문 지문 (⚙ 숫자 토론 끔 = 이 커밋 전 코드가 만든 지시문과 글자 하나까지 같아야 함) ──
 //  아래 OPK·oldLLM·octx·oio 로 숫자 토론을 넣기 전 코드에서 뽑은 sha256 앞 16자 (강혁·동헌 2라운드 · 도현 · 승우)
-const OLD_HASHES = ['BULL:9de29516c571c8b1:26c8bc0051c1df1e:5b081d5898767cf1', 'BEAR:d925b39c4d97c396:26c8bc0051c1df1e:5b081d5898767cf1', 'BULL:9de29516c571c8b1:26c8bc0051c1df1e:13e4c1ea0dcff7f3', 'BEAR:d925b39c4d97c396:26c8bc0051c1df1e:13e4c1ea0dcff7f3', 'ZEN:526ec348c92ec07d:e3b0c44298fc1c14:b591959467bc1df8', 'ACE:bb629b00e506de16:e3b0c44298fc1c14:ef7a201b58fe393d']; // 🎯 v214 승우 지시문에 확신 뜻(ACE_CONF) 한 줄 (ACE_CONF 를 빈칸으로 두면 예전 dc37fead0cd266ba 그대로)
+const OLD_HASHES = ['BULL:9de29516c571c8b1:26c8bc0051c1df1e:5b081d5898767cf1', 'BEAR:d925b39c4d97c396:26c8bc0051c1df1e:5b081d5898767cf1', 'BULL:9de29516c571c8b1:26c8bc0051c1df1e:13e4c1ea0dcff7f3', 'BEAR:d925b39c4d97c396:26c8bc0051c1df1e:13e4c1ea0dcff7f3', 'ZEN:526ec348c92ec07d:e3b0c44298fc1c14:b591959467bc1df8', 'ACE:77c89c0d56af9559:e3b0c44298fc1c14:ef7a201b58fe393d']; // 🎯 v214 승우 지시문에 HOLD 확신 뜻(ACE_CONF) 한 줄 (ACE_CONF 를 빈칸으로 두면 예전 dc37fead0cd266ba 그대로)
 const OPK = () => ({ market: 'KRW-AAA', name: '에이', ticker: { price: 1000, chg24h: 1, value24hKRW: 1e10 }, f: { atrPct: 1, trend1h: 'up', price: 1000 }, q: 0.5, sim: null, book: { spreadPct: 0.05 },
   sf: { price: 1000, ret5m: 0.4, ret15m: 1.1, ret30m: 1.4, ret60m: 2, posIn60mRangePct: 70, vsVwap60mPct: 0.6, value5mVsAvg: 2.2, upBars10m: 6, m5: { rsi14: 61, atrPct: 0.5, aboveEma20: true } }, tape: { buyPct: 64, paceX: 1.3, depthRatio: 1.2 }, kimchi: 1.1 });
 function oldLLM() {

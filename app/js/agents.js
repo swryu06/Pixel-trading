@@ -426,8 +426,9 @@ const RISK_KEYS = Object.keys(RISKS);
 const RISK_LIST = ' risk_codes 목록 (데이터로 확인될 때만): sell_pressure=최근 체결이 매도 쪽(시장가 매수 40% 이하 등 tape 근거) · chasing_top=몇 분 새 급등한 꼭대기를 쫓음(회의가 본 가격·박스 위로 1% 넘게 지나침, 단기 과열) · no_volume=거래대금이 꺼지는데 가격만 오름 · notice=유의·거래지원 종료·입출금 중단 공지 · thin_book=호가가 얇거나 호가 차이가 커 체결 밀림이 큼 · btc_drop=BTC가 짧은 시간 크게 빠지는 중 · data_conflict=핵심 숫자끼리 서로 안 맞음(어느 숫자인지 적기) · resistance=현재가 0.5% 안 바로 위 두꺼운 매도벽·저항 · downtrend=15분봉과 1시간봉 추세가 모두 하락으로 확인.';
 const RISK_RULE = ' ⚖ 반대 규칙: HOLD·AVOID 를 내려면 risk_codes 에서 데이터로 확인된 위험을 하나 이상 고르고 risk_evidence 에 근거 ID와 숫자를 적으세요. 하나도 못 고르면 판정은 BUY 입니다 (크기와 최종 확신은 뒤에서 리스크 팀·승우가 줄입니다). 근거는 좋은데 "지금 꼭대기라 비싸다"면 chasing_top, "바로 위 저항에 막혀 있다"면 resistance 를 고르세요 (그때 눌림·돌파 가격은 트레이더 성안이 따로 정하니 가격은 적지 마세요). BUY 면 risk_codes 는 비워 둡니다.' + RISK_LIST;
 const FAIR_RULE = ' ⚖ 공정 판정 원칙 (꼭 지키세요): (1) 강세와 약세에 같은 잣대를 씁니다. 같은 종류·같은 세기의 근거면 같은 무게입니다. (2) 조심하는 쪽이 기본값이 아닙니다. 사지 않는 것도 기회를 놓치는 판단이라 사는 것과 똑같이 근거가 있어야 합니다. (3) 발언 순서·말투·자신감·문장 길이가 아니라 근거 ID로 확인되는 데이터만 셉니다. (4) bull_best·bear_best 에 각 쪽의 가장 강한(데이터로 확인되는) 근거를 하나씩 적고 그 둘을 비교해 결론을 냅니다. (5) 수수료·시완 기준선·지난 교훈처럼 모든 거래에 공통인 조건은 어느 한쪽 근거로 세지 않습니다. (6) 확인되지 않은 추측("과열 같다", "표본이 적다", "이미 다들 안다")은 양쪽 모두 근거가 아닙니다.';
-// 🎯 v214 승우 확신도 뜻 고정: BUY·HOLD 모두 '지금 사면 비용 빼고 이익일 확률' (HOLD 면 보통 낮은 숫자 · 관망 확신이 아님)
-export const ACE_CONF = ' 🎯 confidence(확신) 뜻: "지금 사면 비용(수수료·미끄러짐) 빼고 이익일 확률(0~100)" 입니다. HOLD 여도 같은 뜻(매수 확률)이라, 관망이면 보통 낮은 숫자를 씁니다 (관망을 얼마나 확신하는지가 아님).';
+// 🎯 v214 승우 확신도 뜻 고정: HOLD 확신 = '그래도 지금 산다면 맞을 확신' (관망 확신이 아님 · 보통 낮은 숫자)
+//  🔧 v214 검사: BUY 쪽 뜻은 건드리지 않음 → BUY 확신 분포(needConf·맛보기 폭·🎚 문턱 학습·🎯 눈금·적중 구간이 맞춰진 값)가 그대로
+export const ACE_CONF = ' 🎯 HOLD 일 때 confidence 는 관망을 얼마나 확신하는지가 아니라 "그래도 지금 산다면 맞을 확신(0~100)" 입니다. 관망이면 보통 낮은 숫자를 씁니다.';
 const cleanRisks = rs => [...new Set((rs || []).filter(k => RISK_KEYS.includes(k)))];
 export const riskKo = rs => cleanRisks(rs).map(k => RISKS[k]).join('·');
 // 판정이 반대인데 위험을 하나도 못 골랐으면 매수(확신 55 이하)로 바꿈
@@ -438,6 +439,7 @@ export function enforceRisk(j, key, io, who) {
   const was = j[key];
   j[key] = 'BUY'; j.forced = was;
   if (key === 'verdict') j.conviction = Math.min(j.conviction ?? 55, 55);
+  else j.confidence = Math.min(j.confidence ?? 55, 55); // 🔧 v214 검사: 승우도 상한 55 (습관처럼 쓴 'HOLD 80' 이 BUY 80 으로 기준을 넘지 않게)
   j.wait_price = 0; if ('breakout_price' in j) j.breakout_price = 0;
   io?.say?.(who, `⚖ 규칙: ${VERDICT_KO[was] || was} 판정에 데이터로 확인된 위험을 하나도 대지 못했습니다. 근거 없는 반대는 인정하지 않아 낮은 확신의 매수로 넘깁니다 (크기·최종 확신은 뒤 단계가 정함).`);
   return j;

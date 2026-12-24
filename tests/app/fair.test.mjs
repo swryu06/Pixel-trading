@@ -44,7 +44,9 @@ test('enforceRisk: 위험 코드 없는 HOLD/AVOID 는 낮은 확신의 BUY 로,
   const c = enforceRisk({ verdict: 'AVOID', conviction: 40, risk_codes: ['made_up'] }, 'verdict', io(), 'ZEN');
   assert.equal(c.verdict, 'BUY'); assert.equal(c.conviction, 40);            // 원래 낮은 확신은 올리지 않음
   const d = enforceRisk({ decision: 'HOLD', confidence: 70, risk_codes: [] }, 'decision', io(), 'ACE');
-  assert.equal(d.decision, 'BUY'); assert.equal(d.confidence, 70);         // ACE 확신은 그대로 (최종 통과는 확신 기준이 정함)
+  assert.equal(d.decision, 'BUY'); assert.equal(d.confidence, 55);         // 🔧 v214 검사: 승우도 상한 55 (HOLD 80 → BUY 80 으로 기준을 넘지 않게)
+  assert.equal(enforceRisk({ decision: 'HOLD', confidence: 30, risk_codes: [] }, 'decision', io(), 'ACE').confidence, 30); // 낮은 확신은 올리지 않음
+  assert.equal(enforceRisk({ decision: 'HOLD', risk_codes: [] }, 'decision', io(), 'ACE').confidence, 55);
   assert.equal(enforceRisk({ verdict: 'BUY', risk_codes: ['downtrend'] }, 'verdict', io(), 'ZEN').risk_codes.length, 0);
   assert.equal(riskKo(['btc_drop', 'x']), RISKS.btc_drop);
 });

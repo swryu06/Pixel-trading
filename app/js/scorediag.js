@@ -61,9 +61,10 @@ export function scoreDiag(preds = [], o = {}) {
     const buy = ace.filter(p => p.verdict === 'BUY' && fin(+p.conf));
     const cut = ace.filter(p => fin(+p.c0)).length, shadow = ace.filter(p => fin(+p.ngS)).length;
     const meet = rows.filter(p => (p.src === 'ACE' || p.src === 'ZEN') && !p.code);
-    const keys = new Set(meet.map(p => `${p.at}|${p.market}`));
-    const codes = {};
-    for (const k of keys) { const cs = new Set(meet.filter(p => `${p.at}|${p.market}` === k).flatMap(p => (Array.isArray(p.codes) ? p.codes : []))); for (const c of cs) codes[c] = (codes[c] || 0) + 1; }
+    const byKey = new Map(); // 🔧 v214 검사: 한 번 훑어 회의별 이유 모음 (예전 key 마다 filter → 기록 수 제곱으로 느림)
+    for (const p of meet) { const k = `${p.at}|${p.market}`; let cs = byKey.get(k); if (!cs) byKey.set(k, cs = new Set()); if (Array.isArray(p.codes)) for (const c of p.codes) cs.add(c); }
+    const keys = byKey, codes = {};
+    for (const cs of byKey.values()) for (const c of cs) codes[c] = (codes[c] || 0) + 1;
     const posRows = team.filter(p => fin(+p.rk?.pos)), hi = posRows.filter(p => +p.rk.pos >= 85).length;
     const btc15 = team.filter(p => fin(+p.rk?.btc)).map(p => +p.rk.btc);
     return {
