@@ -165,7 +165,7 @@ export class Engine {
     // 🧹 한 번만: 오늘 AI 사용액을 0으로 (사용자 요청, 버튼 없이). 표시는 pt.aiDayZero 로 남겨 다시 안 함
     if (!S.load('aiDayZero', null)) { this.st.day.aiKRW = 0; S.save('aiDayZero', { at: Date.now() }); S.saveState(this.st); }
     this.api = bithumbFor(this.cfg);
-    this.llm = new AI({ claudeKey: this.cfg.claudeKey, model: this.cfg.model, agentModels: { ...S.DEFAULT_SETTINGS.agentModels, ...this.cfg.agentModels }, seenStore: { load: () => S.load('cacheSeen', {}), save: m => S.save('cacheSeen', m) }, gapStore: { load: () => S.load('cacheGaps', {}), save: m => S.save('cacheGaps', m) }, onCost: (usd, u, who) => {
+    this.llm = new AI({ claudeKey: this.cfg.claudeKey, model: this.cfg.model, agentModels: { ...S.DEFAULT_SETTINGS.agentModels, ...this.cfg.agentModels }, seenStore: { load: () => S.load('cacheSeen', {}), save: m => S.save('cacheSeen', m) }, gapStore: { load: () => S.load('cacheGaps', {}), save: m => S.save('cacheGaps', m) }, onWarn: (say, why) => { try { errAdd('error', `🧠 ${why}`, 'llm.js'); } catch { /* 기록만 */ } try { this.ui.say('ACE', say); } catch { /* 알림만 */ } }, onCost: (usd, u, who) => {
       this.creditBack(); // AI 호출이 됐으면 충전된 것
       this.st.day.aiKRW += usd * this.cfg.usdKrw;
       if (u?.side) this.st.day.aiSide = (this.st.day.aiSide || 0) + usd * this.cfg.usdKrw; // 🔧 v199 곁 일 몫

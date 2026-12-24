@@ -7,7 +7,9 @@
 //   그래서 기록마다 확신 기준(need) · 맛보기 여부(probe) · 크기를 남김. 이 칸이 없는 예전 기록은 판단 못 해 셈에서 뺌 (예전 기록으로는 안 켜짐)
 //  ⚡ 대기 작전 결재(via 'wait')는 회의와 따로 세고, 코드가 대신하지 않음 (확신이 아까 회의 값이라 지금 장면의 확신이 아님)
 //  ⭐ 빠른 길(via 'fast')도 따로 세고 늘 진짜 승우: 도현 판정을 건너뛰어 코드가 쓸 확신이 없음 (기준값으로 채우면 근거 없는 확신이 됨)
-import { load, save } from './store.js';
+//  🧠 v226.17 승우는 AI 로만 결재: 코드 판정은 기본 끔 (⚙ aceCode 를 직접 true 로 켜야만 대신함) · 끔이어도 코드 판정은 계속 계산해 그림자 비교 기록만
+//   · 기록마다 승우 모델(model)을 남김 · 승우 모델이 바뀐 뒤(aceEra)에는 그 뒤 줄로만 비교를 셈 (Fable·Opus 줄을 섞지 않음 · 보수적으로 처음부터)
+import { load, save, aceEraAt } from './store.js';
 
 export const ACE_CODE = { minN: 50, agree: 90, audit: 5, keep: 300, sizeTol: 0.25 };
 const clamp = (x, a, b) => Math.min(b, Math.max(a, Number(x) || 0));
@@ -34,12 +36,13 @@ export function aceCode(z, views, needConf, upMax = 1) {
 
 // 그림자 기록 한 줄. a = 실제로 쓸 승우 답 (규칙 보정 · 확신 0~100 · 크기 범위까지 거친 뒤, 코드가 대신했으면 코드 답)
 //  need = 이 후보의 확신 기준 (엔진 매수 직전과 같은 값: ⭐면 완화 포함), probeBand = 맛보기 폭
-export function aceRow({ market, code, a, skip = false, need, probeBand = 0, via = 'meet' }) {
+export function aceRow({ market, code, a, skip = false, need, probeBand = 0, via = 'meet', model = null }) {
   const conf = Math.round(Number(a?.confidence) || 0), nd = fin(need) ? need : null;
   return {
     market, code: code?.decision || null, ace: skip ? null : a?.decision ?? null, ...(skip ? { skip: true } : {}), conf, codeConf: code?.confidence ?? null,
     ...(nd != null ? { need: nd, probe: !skip && a?.decision === 'BUY' && conf < nd && probeBand > 0 && conf >= nd - probeBand } : {}),
     size: fin(a?.size_multiplier) ? a.size_multiplier : null, codeSize: code?.size_multiplier ?? null, via,
+    ...(!skip && model ? { model } : {}), // 🧠 v226.17 실제로 답한 승우 모델
   };
 }
 
@@ -54,22 +57,22 @@ export function aceAgree(r) {
 const pathOf = via => r => (r?.via || 'meet') === via; // 회의(meet · via 없는 예전 기록) · ⭐ 빠른 길(fast) · 대기 작전 결재(wait)
 
 // via: 'meet'(회의, 기본) · 'fast' · 'wait'. 판정 종류마다 따로 셈
-export function aceStats(log = load('aceShadow', []), via = 'meet') {
-  const xs = log.filter(pathOf(via));
+export function aceStats(log = load('aceShadow', []), via = 'meet', era = aceEraAt()) {
+  const xs = log.filter(pathOf(via)).filter(r => !(era > 0) || r.at > era); // 🧠 v226.17 승우 모델 바뀐 뒤 줄만
   const one = k => { const a = xs.filter(r => r.code === k).map(aceAgree).filter(v => v != null), ok = a.filter(Boolean).length; return { n: a.length, ok, agree: a.length ? Math.round(ok / a.length * 100) : null }; };
   const buy = one('BUY'), hold = one('HOLD'), n = buy.n + hold.n;
-  return { n, agree: n ? Math.round((buy.ok + hold.ok) / n * 100) : null, buy, hold, skipped: xs.filter(r => r.skip).length, old: xs.filter(r => r.code && r.ace && aceAgree(r) == null).length };
+  return { n, agree: n ? Math.round((buy.ok + hold.ok) / n * 100) : null, buy, hold, skipped: xs.filter(r => r.skip).length, old: xs.filter(r => r.code && r.ace && aceAgree(r) == null).length, ...(era > 0 ? { era } : {}) };
 }
 
 // 코드 판정을 그대로 써도 되나: 켜짐 + 회의 + 같은 종류(매수·보류) 기록 50번 이상 · 일치 90% 이상 + 5번 중 1번은 검산
 //  대기 작전 결재 · ⭐ 빠른 길은 늘 진짜 승우 (기록은 따로 남겨 비교만)
-export function aceSkip(cfg, code, log = load('aceShadow', []), via = 'meet') {
-  if (!code || cfg?.aceCode === false || via !== 'meet') return false;
+export function aceSkip(cfg, code, log = load('aceShadow', []), via = 'meet', era = aceEraAt()) {
+  if (!code || cfg?.aceCode !== true || via !== 'meet') return false; // 🧠 v226.17 직접 켠 경우만 (기본·없음 = 끔 → 늘 진짜 승우)
   const k = code.decision === 'BUY' ? 'buy' : code.decision === 'HOLD' ? 'hold' : null;
   if (!k) return false;
-  const s = aceStats(log, via)[k];
+  const s = aceStats(log, via, era)[k];
   if (s.n < ACE_CODE.minN || s.agree < ACE_CODE.agree) return false;
-  const runs = log.filter(pathOf(via)).filter(r => r.code === code.decision).length;
+  const runs = log.filter(pathOf(via)).filter(r => !(era > 0) || r.at > era).filter(r => r.code === code.decision).length;
   return (runs + 1) % ACE_CODE.audit !== 0;
 }
 

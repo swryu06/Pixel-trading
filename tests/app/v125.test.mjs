@@ -26,13 +26,13 @@ test('🤖 50건 · 일치 90% 넘어야 대신하고, 5번 중 1번은 진짜 �
   // v154: 확신 기준(need)·크기가 남은 기록만 셈 (예전 기록은 따로 시험)
   const row = ace => ({ code: 'BUY', ace, conf: 70, need: 60, probe: false, size: 0.6, codeSize: 0.6 });
   const mk = (n, ok) => Array.from({ length: n }, (_, i) => row(i < ok ? 'BUY' : 'HOLD'));
-  assert.equal(aceSkip({}, code, mk(49, 49)), false);
-  assert.equal(aceSkip({}, code, mk(50, 44)), false); // 88%
+  assert.equal(aceSkip({ aceCode: true }, code, mk(49, 49)), false);
+  assert.equal(aceSkip({ aceCode: true }, code, mk(50, 44)), false); // 88%
   assert.equal(aceSkip({ aceCode: false }, code, mk(50, 50)), false);
-  assert.equal(aceSkip({}, null, mk(50, 50)), false);
+  assert.equal(aceSkip({ aceCode: true }, null, mk(50, 50)), false);
   const log = mk(50, 50);
   let skips = 0;
-  for (let i = 0; i < ACE_CODE.audit * 4; i++) { const s = aceSkip({}, code, log); if (s) skips++; log.push(s ? { code: 'BUY', ace: null, skip: true } : row('BUY')); }
+  for (let i = 0; i < ACE_CODE.audit * 4; i++) { const s = aceSkip({ aceCode: true }, code, log); if (s) skips++; log.push(s ? { code: 'BUY', ace: null, skip: true } : row('BUY')); }
   assert.equal(skips, ACE_CODE.audit * 4 - 4);
   assert.equal(aceStats(log).skipped, skips);
 });
@@ -441,30 +441,30 @@ test('🤖 v154 일치 = 실제로 살 것이 같음 · 매수·보류 따로 ·
   // 라벨만 보면 100% 일치지만 다 맛보기였던 매수 60건 → 일치 0%, 안 켜짐
   const probes = n(60, () => B({ conf: 60, probe: true }));
   assert.equal(aceStats(probes).buy.agree, 0);
-  assert.equal(aceSkip({}, { decision: 'BUY' }, probes), false);
+  assert.equal(aceSkip({ aceCode: true }, { decision: 'BUY' }, probes), false);
   // 쉬운 보류 200건이 매수 일치(80%)를 부풀리지 않음 (전체로는 96%)
   const mixed = [...n(200, () => H()), ...n(50, i => B(i < 40 ? {} : { conf: 50 }))];
   const s = aceStats(mixed);
   assert.equal(s.buy.agree, 80); assert.equal(s.hold.agree, 100); assert.equal(s.agree, 96);
-  assert.equal(aceSkip({}, { decision: 'BUY' }, mixed), false);
-  assert.equal(aceSkip({}, { decision: 'HOLD' }, mixed), true); // 보류는 보류 기록으로 따로 (201번째 → 검산 차례 아님)
-  assert.equal(aceSkip({}, { decision: 'BUY' }, [...mixed.slice(0, 200), ...n(49, () => B())]), false); // 매수 기록 49건
+  assert.equal(aceSkip({ aceCode: true }, { decision: 'BUY' }, mixed), false);
+  assert.equal(aceSkip({ aceCode: true }, { decision: 'HOLD' }, mixed), true); // 보류는 보류 기록으로 따로 (201번째 → 검산 차례 아님)
+  assert.equal(aceSkip({ aceCode: true }, { decision: 'BUY' }, [...mixed.slice(0, 200), ...n(49, () => B())]), false); // 매수 기록 49건
   // 예전 기록(기준·크기 없음) 300건 → 안 켜짐
   const old = n(300, () => ({ code: 'BUY', ace: 'BUY', conf: 80 }));
-  assert.equal(aceSkip({}, { decision: 'BUY' }, old), false);
+  assert.equal(aceSkip({ aceCode: true }, { decision: 'BUY' }, old), false);
   assert.deepEqual([aceStats(old).n, aceStats(old).old], [0, 300]);
   // 대기 작전 기록은 회의 셈에 안 들어가고, 대기 작전은 기록이 좋아도 코드가 대신하지 않음
   const waits = n(60, () => B({ via: 'wait' }));
   assert.equal(aceStats(waits).n, 0); assert.equal(aceStats(waits, 'wait').buy.n, 60);
-  assert.equal(aceSkip({}, { decision: 'BUY' }, waits), false);
+  assert.equal(aceSkip({ aceCode: true }, { decision: 'BUY' }, waits), false);
   const good = n(60, () => B());
-  assert.equal(aceSkip({}, { decision: 'BUY' }, good), true);
-  assert.equal(aceSkip({}, { decision: 'BUY' }, [...good, ...waits], 'wait'), false);
-  assert.equal(aceSkip({}, { decision: 'HOLD' }, n(60, () => H({ via: 'wait' })), 'wait'), false);
+  assert.equal(aceSkip({ aceCode: true }, { decision: 'BUY' }, good), true);
+  assert.equal(aceSkip({ aceCode: true }, { decision: 'BUY' }, [...good, ...waits], 'wait'), false);
+  assert.equal(aceSkip({ aceCode: true }, { decision: 'HOLD' }, n(60, () => H({ via: 'wait' })), 'wait'), false);
   // ⭐ 빠른 길: 도현 확신이 없어 코드가 대신하지 않음 (따로 세고 비교만)
-  assert.equal(aceSkip({}, { decision: 'HOLD' }, n(60, () => H())), true);
-  assert.equal(aceSkip({}, { decision: 'BUY' }, good, 'fast'), false);
-  assert.equal(aceSkip({}, { decision: 'HOLD' }, n(60, () => H()), 'fast'), false);
+  assert.equal(aceSkip({ aceCode: true }, { decision: 'HOLD' }, n(60, () => H())), true);
+  assert.equal(aceSkip({ aceCode: true }, { decision: 'BUY' }, good, 'fast'), false);
+  assert.equal(aceSkip({ aceCode: true }, { decision: 'HOLD' }, n(60, () => H()), 'fast'), false);
   const fast = n(60, () => B({ via: 'fast' }));
   assert.equal(aceStats(fast).n, 0); assert.equal(aceStats(fast, 'fast').buy.n, 60);
   // 기록 한 줄: 규칙 보정 뒤 답 + 이 후보의 기준 + 맛보기 여부 + 크기

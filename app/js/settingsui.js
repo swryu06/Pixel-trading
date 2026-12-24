@@ -107,7 +107,7 @@ export const FIELDS = {
   themeLane: ['proof', '테마 동반 상승', '증명되면 덜 오른 같은 테마 코인 회의'],
   scoreLearn: ['proof', '점수 공식 자동 학습', '시험 통과할 때만 직원 점수 비중 조정'],
   rankGate: ['proof', '직원 순위 실력 관문', '못 맞히는 직원은 점수 발언권 축소'],
-  aceCode: ['proof', '승우 코드 판정', '시험 통과하면 분명한 경우는 코드가 (AI ↓)'],
+  aceCode: ['proof', '승우 코드 판정', '기본 끔 (승우 AI 로만) · 켜면 시험 통과 시 분명한 경우는 코드가'],
   taroPromote: ['proof', '민재 코드 승격', '코드가 확실히 나을 때만 차트 점수를 코드로'],
   fastLane: ['proof', '빠른 돌파 매수', '그림자로 확인되면 작게 바로 삼'],
   newsWatch: ['proof', '뉴스 신호', '호재 기사가 증명되면 바로 회의'],

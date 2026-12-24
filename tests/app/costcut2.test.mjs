@@ -44,9 +44,9 @@ test('📉 민재 자료: 지표 정의 문장은 코인마다 반복하지 않�
 });
 
 test('📦 교훈 쓰기: Sonnet + Batch 요청 · 결과 받기', async () => {
-  assert.equal(REFLECT_MODEL, 'claude-sonnet-5-5');
+  assert.equal(REFLECT_MODEL, 'claude-sonnet-5-6');
   const q = reflectReq({ market: 'KRW-A', pct: -0.5, sit: ['surge'] });
-  assert.equal(q.model, 'claude-sonnet-5-5'); assert.ok(q.schema.properties.lesson);
+  assert.equal(q.model, 'claude-sonnet-5-6'); assert.ok(q.schema.properties.lesson);
   const sent = [];
   const llm = new LLM({ model: 'claude-opus-5-5' });
   llm.client = { messages: { batches: {
@@ -56,7 +56,7 @@ test('📦 교훈 쓰기: Sonnet + Batch 요청 · 결과 받기', async () => {
   } } };
   assert.equal(await batchSubmit(llm, [{ id: 'r1', ...q }]), 'mb1');
   const p = sent[0].requests[0];
-  assert.equal(p.custom_id, 'r1'); assert.equal(p.params.model, 'claude-sonnet-5-5'); assert.equal(p.params.output_config.effort, 'low');
+  assert.equal(p.custom_id, 'r1'); assert.equal(p.params.model, 'claude-sonnet-5-6'); assert.equal(p.params.output_config.effort, 'low');
   assert.ok(p.params.output_config.format.schema.properties.lesson);
   const res = await batchFetch(llm, 'mb1');
   assert.deepEqual(res.map(r => [r.id, r.json, r.usd]), [['r1', { lesson: '교훈' }, 1], ['r2', null, 0]]);
@@ -157,7 +157,7 @@ test('💾 캐시 기억 유지: 앱이 다시 켜져도 두 번째 호출부터
 test('💸 태오·서진 기본 Haiku: 예전 기본값(Sonnet)이면 한 번만 바꾸고, 직접 고른 Opus 는 둠', async () => {
   const { riskHaiku, DEFAULT_SETTINGS } = await import('../../app/js/store.js');
   assert.equal(DEFAULT_SETTINGS.agentModels.AGGR, 'claude-haiku-5-5');
-  assert.equal(DEFAULT_SETTINGS.agentModels.CONS, 'claude-sonnet-5-5', '민호(보수)는 그대로');
+  assert.equal(DEFAULT_SETTINGS.agentModels.CONS, 'claude-sonnet-5-6', '민호(보수)는 그대로');
   if (!globalThis.localStorage) return;
   localStorage.setItem('pt.settings', JSON.stringify({ agentModels: { AGGR: 'claude-sonnet-5-5', NEUT: 'claude-opus-5-5', CONS: 'claude-sonnet-5-5' } }));
   riskHaiku();

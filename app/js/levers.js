@@ -142,9 +142,9 @@ export const LEVERS = [
     read: cfg => { const s = load(PROMO_KEY, null) || {}; return { mode: cfg?.taroPromote === false ? 'off' : 'auto', on: s.on === true, was: !s.on && s.since != null, ev: ev({ B: s.blocks, n: s.n, m: s.mean, t: s.t, crit: PROMO.t }, PROMO.minM, PROMO.minN, 1, '2시간 칸'), at: s.on ? s.since : null, look: '' }; } },
   { key: 'taroLearn', ko: '🔧 민재 코드 학습 공식', who: 'TARO', kind: 'info', fam: false, eff: '배운 무게로 코드 점수 (새 회의로 한 번 더 확인한 뒤)',
     read: () => { const s = load(TL_KEY, null) || {}; return { mode: 'auto', on: s.on === true, was: false, ev: { ...ev({}, 0, 0), txt: s.cand ? '고정한 공식을 새 회의로 확인 중' : s.on ? '쓰는 중' : '시험 전' }, at: s.on ? s.at : null, look: '' }; } },
-  { key: 'aceCode', ko: '🤖 승우 코드 판정', who: 'ACE', kind: 'info', fam: false, eff: '분명한 경우만 코드가 승우 대신 (일치 90%↑ · 5번 중 1번 검산)',
-    read: cfg => { const s = aceStats(), ok = k => s[k].n >= ACE_CODE.minN && s[k].agree >= ACE_CODE.agree, on = ok('buy') || ok('hold');
-      return { mode: cfg?.aceCode === false ? 'off' : 'auto', on, was: false, ev: { ...ev({ B: s.n, n: s.n }, ACE_CODE.minN, ACE_CODE.minN, 1, '판정'), txt: `매수 ${s.buy.n}번 일치 ${s.buy.agree ?? '—'}% · 보류 ${s.hold.n}번 일치 ${s.hold.agree ?? '—'}% (기준 ${ACE_CODE.minN}번 · ${ACE_CODE.agree}%)` }, at: null, look: '' }; } },
+  { key: 'aceCode', ko: '🤖 승우 코드 판정', who: 'ACE', kind: 'info', fam: false, eff: '기본 끔: 승우는 AI 로만 결재 (⚙에서 켜면 분명한 경우만 코드가 대신 · 일치 90%↑ · 5번 중 1번 검산)',
+    read: cfg => { const s = aceStats(), ok = k => s[k].n >= ACE_CODE.minN && s[k].agree >= ACE_CODE.agree, on = cfg?.aceCode === true && (ok('buy') || ok('hold')); // 🧠 v226.17 직접 켠 경우만
+      return { mode: cfg?.aceCode === true ? 'auto' : 'off', on, was: false, ev: { ...ev({ B: s.n, n: s.n }, ACE_CODE.minN, ACE_CODE.minN, 1, '판정'), txt: `매수 ${s.buy.n}번 일치 ${s.buy.agree ?? '—'}% · 보류 ${s.hold.n}번 일치 ${s.hold.agree ?? '—'}% (기준 ${ACE_CODE.minN}번 · ${ACE_CODE.agree}%)` }, at: null, look: '' }; } },
   { key: 'exitPick', ko: '📐 매도 방식 자동 선택', who: 'BLITZ', kind: 'info', fam: false, eff: '같은 후보 짝 시험을 통과한 매도 방식만',
     read: cfg => { const s = load('exitPick', null) || {}, on = !!s.pick && s.pick !== 'base'; return { mode: cfg?.exitPick === false ? 'off' : 'auto', on, was: false, ev: { ...ev({}, 0, 0), txt: on ? `방식 '${s.pick}'` : '기본 방식' }, at: on ? s.at : null, look: '' }; } },
   { key: 'scoreLearn', ko: '📐 점수 공식 학습 · 환산', who: 'ACE', kind: 'info', fam: false, eff: '시험 통과한 학습 공식·직원별 환산표로 합계',
