@@ -83,3 +83,11 @@ test('↩ 연결: market.js 콘솔 · agents.js suMust 없음 · README', () => 
   assert.doesNotMatch(su, /'sim' : /);
   const rd = read('app/README.md'); assert.match(rd, /v226\.6: 자리 없는 코인 회의 넣기 원복/); assert.doesNotMatch(rd, /🎲 시완 추천·고른 코인은 자리 없어도 회의에/);
 });
+
+test('↩ 회의: 고른 코인(v195 suK)도 큰 악재(상장 폐지)면 토론 안 함', async () => {
+  mem.clear();
+  const P = [pick('KRW-FFF', '에프', 2000, { id: null }, { fav: true })], l = fakeLLM({ TARO: [2], DIANA: [2] }, P), a0 = l.ask;
+  l.ask = async q => { const r = await a0(q); if (q.who === 'NOVA' && r.json) { r.json.news = [{ title: '에프 상장 폐지 예정', market: 'KRW-FFF', sentiment: '악재' }]; r.text = '```json\n' + JSON.stringify(r.json) + '\n```'; } return r; };
+  const r = await A.runResearch(l, ctx(P), io());
+  assert.ok(r.board[0].hv); assert.match(r.notes['KRW-FFF'], /🚫/); assert.ok(!l.calls.includes('BULL'));
+});

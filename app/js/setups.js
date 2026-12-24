@@ -519,7 +519,7 @@ export function suLine(su) {
 // ── 후보 고르기 (market.js) ────────────────────────────────────────────────
 //  scored: 시완이 본 코인 (s.su · s.fav · s.focus · s.sim.knn) · old: 예전 방식 후보 (순서대로) · want: 후보 수
 //  → 고른 코인 · 남길 코인(고른 코인·박스 돌파로 부른 코인) → 살 자리 EV 높은 순 → 남은 자리는 예전 후보 중 자리가 있거나 시완 장면 기대 + 인 코인만
-export const knnEv = s => { const k = s?.sim?.knn; return k?.n ? (k.calN ? k.evCal : k.ev) : null; };
+const knnEv = s => { const k = s?.sim?.knn; return k?.n ? (k.calN ? k.evCal : k.ev) : null; };
 // 🎲 v226.6 원복: 자리 없는 🎲 시완 추천을 늘 남기던 것(suWhy 'sim' · suSim)은 뺌 → 자리 없는 코인은 예전처럼 빈자리 채움(시완 장면 기대 +)만
 export function suPick(scored = [], old = [], want = 5, m = evFloor()) {
   const keep = scored.filter(s => s.fav || s.focus), good = scored.filter(s => suLive(s.su, m) && !keep.includes(s)).sort((a, b) => (b.su.ev ?? -9) - (a.su.ev ?? -9));
