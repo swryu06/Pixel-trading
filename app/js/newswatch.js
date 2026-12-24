@@ -10,6 +10,7 @@ import { simTrade, kstTo } from './backtest.js';
 import { scalpPlan, atrPctOf, isScalp } from './sim.js';
 import * as J from './journal.js';
 import * as S from './store.js';
+import { warnRead } from './market.js'; // 🚨 v226.15 빗썸 유의 목록 (못 읽으면 닫힘)
 import { riskCrit, probFail, probWin } from './famcrit.js'; // 📋 v176 더 사게 하는 장치끼리 나눈 기준 · 켜진 뒤 시험 기간
 import { linkOk, linkSeen } from './links.js'; // 🔌 v170 불빛 · 📋 직무표 '데이터 못 받음'
 
@@ -213,7 +214,7 @@ export const methods = {
       const name = this.names?.[v.m] || posName(v.m) || v.m.slice(4);
       if (h && s === '악재') { this.ui.say('NOVA', `🚨 보유 중인 ${name} 악재 기사: "${v.t}". 자동으로 팔지는 않아요. 직접 확인해 주세요.`); this.ui.alert?.(); continue; }
       if (on && s === '호재' && !h && isScalp(this.cfg) && !buyOff) { // 새 매수 쉬는 동안(buyOff)은 기록만
-        warn ||= new Set(((await this.api.warnings().catch(() => null)) || []).map(w => w.market)); // 빗썸 유의 종목은 회의 안 함
+        if (!warn) { const wr = await warnRead(this.api); warn = wr.ok ? wr.set : { has: () => true, size: 0, bad: wr.why }; } // 빗썸 유의 종목은 회의 안 함 · 🚨 v226.15 목록을 못 읽으면 다 안 함 (닫힘)
         this.newsWarn = warn;
         if (!warn.has(v.m)) { (this.newsQ ||= []).push({ m: v.m, t: v.t, k, pub: v.pub, src: v.src }); this.log(`📰 ${name} 새 호재 기사 "${v.t.slice(0, 30)}" → 회의 줄에 올림`, 'NOVA'); continue; }
       }

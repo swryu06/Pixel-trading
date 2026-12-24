@@ -41,7 +41,9 @@ export function indicatorBrief(ind) {
 const r6 = x => Number.isFinite(x) ? +(+x).toPrecision(6) : null;
 
 // 15분봉 + 1시간봉 → 차트 수치 묶음
-export function features(c15, c60) {
+// 🩹 v226.15 아직 안 닫힌 마지막 15분봉(시작 + 15분 > 지금)은 거래량 비교(volZ)에서 뺌 (몇 분에 보느냐에 따라 −6 ~ +10 으로 흔들렸음)
+export const closedBars = (bars, min = 15, now = Date.now()) => { const k = bars?.at?.(-1), t = k?.t ? Date.parse(String(k.t).slice(0, 19) + '+09:00') : NaN; return Number.isFinite(t) && t + min * 60e3 > now ? bars.slice(0, -1) : bars; };
+export function features(c15, c60, now = Date.now()) {
   const cl = c15.map(k => k.close), price = last(cl);
   const ind = upstreamIndicators(c15);
   const col = ind.columns;
@@ -63,7 +65,7 @@ export function features(c15, c60) {
     adx14: r(lastVal(col.adx_14)), plusDI: r(lastVal(col.plus_di_14)), minusDI: r(lastVal(col.minus_di_14)),
     stochK: r(lastVal(col.stoch_k_14_3)), roc16: r(lastVal(col.roc_16)),
     atr: r(a, 6), atrPct: r(a / price * 100), vwap: r(vwap, 4), vsVwapPct: r(pct(price, vwap)),
-    volZ: r(zscore(c15.map(k => k.value))), hi24, lo24, posIn24hRange: r((price - lo24) / ((hi24 - lo24) || 1)),
+    volZ: r(zscore(closedBars(c15, 15, now).map(k => k.value))), hi24, lo24, posIn24hRange: r((price - lo24) / ((hi24 - lo24) || 1)),
     indicators: indicatorBrief(ind),
   };
 }
@@ -97,13 +99,14 @@ export function quickScore(f) {
 }
 
 // ⚡ 스캘핑용 짧은 수치: 1분봉(최근 1~2시간) + 5분봉. 앞으로 20~60분을 보는 직원에게 줌
-export function scalpFeatures(c1, c5) {
+// 🩹 v226.15 now(실시간 호출만): '최근 n분'을 마지막 체결 봉이 아니라 지금 기준으로 (40분째 거래 없는 코인이 '방금 돈 몰림'으로 보이지 않게) · 지난 봉 재생은 now 없이 예전 그대로
+export function scalpFeatures(c1, c5, now = null) {
   if (!c1?.length || c1.length < 30) return null;
   const cl = c1.map(k => k.close), price = last(cl);
   const val = c1.map(k => k.value || k.close * k.volume);
   // ⏱ 'n분 전'은 캔들 개수가 아니라 시각으로 셈 (거래 없는 분은 빗썸이 캔들을 안 줘서, 개수로 세면 한산한 코인은 훨씬 옛날과 비교하게 됨)
   const ts = c1.map(k => k.t ? Date.parse(String(k.t).slice(0, 19) + '+09:00') : NaN);
-  const timed = ts.every(Number.isFinite), ref = last(ts);
+  const timed = ts.every(Number.isFinite), ref = timed && Number.isFinite(now) ? Math.max(last(ts), Math.floor(now / 60e3) * 60e3) : last(ts);
   const back = n => {
     if (!timed) return cl[Math.max(0, cl.length - 1 - n)];
     for (let i = cl.length - 1; i >= 0; i--) if (ts[i] <= ref - n * 60e3) return cl[i];
@@ -122,6 +125,7 @@ export function scalpFeatures(c1, c5) {
     hi60m: hi, lo60m: lo, posIn60mRangePct: hi > lo ? r((price - lo) / (hi - lo) * 100, 0) : null,
     vsVwap60mPct: r(pct(price, vw)),
     upBars10m: inWin(10, 0).filter(i => c1[i].close > c1[i].open).length, // 최근 10분 1분봉 중 양봉 수 (가격이 안 움직인 봉은 양봉 아님)
+    ...(timed && Number.isFinite(now) ? { lastTradeAgoMin: Math.max(0, Math.round((ref - last(ts)) / 60e3)) } : {}), // 마지막 체결 봉이 몇 분 전 (실시간만)
   };
   if (c5?.length >= 30) {
     const col = upstreamIndicators(c5).columns;

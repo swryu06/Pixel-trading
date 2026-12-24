@@ -145,7 +145,7 @@ test('🔧 코드 성안 끔이면 성안 계획 지시문에도 도현 판정 �
 
 test('⏳ 승우 한도: 답을 받은 결재만 · 대기 작전 결재·눌림 재확인도 셈 · zocap 은 표에 이름 · 다인 기록 x', async () => {
   mem.clear();
-  await assert.rejects(() => runResearch({ calls: [], reqs: [], async ask(q) { if (q.who === 'ACE') throw new Error('통신'); return fakeLLM({ BLITZ: [PLAN] }, PICKS).ask(q); } }, ctx(inspFake({ 'KRW-AAA': { act: 'B' } }), { snap: { picks: [PICKS[0]], market: {} } }, { maxReview: 1 }), io()));
+  { const r0 = await runResearch({ calls: [], reqs: [], async ask(q) { if (q.who === 'ACE') throw new Error('통신'); return fakeLLM({ BLITZ: [PLAN] }, PICKS).ask(q); } }, ctx(inspFake({ 'KRW-AAA': { act: 'B' } }), { snap: { picks: [PICKS[0]], market: {} } }, { maxReview: 1 }), io()); assert.equal(r0.reason, 'error', '🩹 v226.15 승우 통신 오류는 관망으로 (회의는 안 멈춤)'); }
   assert.equal(Z.capRead().n, 0, '실패한 결재는 안 셈');
   const R = { decision: 'BUY', confidence: 80, stop_price: 990, target_price: 1020, size_multiplier: 1, premortem: '', summary: 'ok' };
   const w = { setAt: Date.now() - 60e3, ref: 1000, entry: 990, zen: { thesis: 't' }, bull: 'b', bear: 'r', market: 'KRW-AAA', name: '에이' };

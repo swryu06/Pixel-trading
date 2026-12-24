@@ -73,7 +73,7 @@ export function groundRep(rep, keep = null) {
     let hk = false; try { hk = !!keep?.(i); } catch { hk = false; }
     if (hk) { kept.push({ market: i.market, why: NG_KO[g] }); return { ...i, ng: g, ngKeep: 1 }; }
     if (s < 0) return { ...i, ng: g }; // 마이너스(조심)는 덜 사는 쪽이라 그대로 · 표시만
-    const to = Math.round(s * (1 - NG.k) * 100) / 100;
+    const to = Math.round(Math.min(2, s) * (1 - NG.k) * 100) / 100; // 🩹 v226.15 점수는 −2~+2 (근거 있는 점수도 +2 로 잘림) → 깎은 값도 +2 기준으로 (근거 없는 6점이 근거 있는 점수보다 크지 않게)
     if (!ngLive) return { ...i, ng: g, ngShadow: to }; // 🔧 v210.1 그림자: 깎았다면 값만 기록
     cut.push({ market: i.market, from: s, to, why: NG_KO[g] });
     return { ...i, ng: g, ngS: to, view: `${i.view || ''} (📏 ${NG_KO[g]} → 합계엔 ${s}→${to})`.trim() }; // 🔧 v206 검토: score 는 원래 값 (학습·비교 기록) · 합계만 ngS

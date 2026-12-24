@@ -9,6 +9,7 @@ import { kstTo } from '../../app/js/backtest.js';
 import * as S from '../../app/js/store.js';
 import * as J from '../../app/js/journal.js';
 import { nova } from '../../app/js/agents.js';
+import { warnReset } from '../../app/js/market.js';
 
 const T0 = Math.floor(Date.now() / 60e3) * 60e3; // 분 단위 (RSS 시각은 초까지)
 // 빗썸 이름 그대로 (XRP 는 빗썸에서 '엑스알피' · 뉴스는 '리플'): 띄어 쓴 이름(이더리움 클래식)과 붙여 쓴 이름(비트코인캐시) 둘 다
@@ -221,6 +222,7 @@ test('🎯 회의 고르기: 30분 지난 기사 버림 · 60초 간격 · 1시�
 // ── 엔진
 const RSS = items => `<rss><channel>${items.map(([t, ms]) => `<item><title>${t}</title><link>https://x/${encodeURIComponent(t)}</link><pubDate>${new Date(ms).toUTCString()}</pubDate></item>`).join('')}</channel></rss>`;
 async function engine({ gate = false, held = [], warn = [], keep = false } = {}) {
+  warnReset(); // 🚨 v226.15 빗썸 유의 목록 기억은 모듈 하나 (시험끼리 안 섞이게)
   const { Engine } = await import('../../app/js/engine.js');
   const said = [], logs = [];
   const e = new Engine(new Proxy({}, { get: (_, k) => k === 'say' ? (a, t) => said.push([a, t]) : k === 'log' ? (a, t) => logs.push([a, t]) : () => {} }));

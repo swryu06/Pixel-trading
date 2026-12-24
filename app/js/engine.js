@@ -3,7 +3,7 @@ import { nameOf } from './names.js';
 import { bithumbFor } from './bithumb.js';
 import { AI } from './ai.js';
 import { isCreditErr } from './llm.js';
-import { snapshot, coinPick, isStable } from './market.js';
+import { snapshot, coinPick, isStable, warnRead, warnBlock } from './market.js';
 import { simReport, scalpReport } from './simtalk.js';
 import { runReview, activeRules } from './review.js';
 import { runResearch, reflect, reflectReq, scoreNeed, needOf, recheckWait, waitReview, runSellMeeting, waitBase, pct100, riskKo, EXTRA } from './agents.js';
@@ -733,7 +733,7 @@ export class Engine {
       // 보유 코인이 빗썸 유의 종목으로 지정되면 바로 정리 (1분마다, AI 비용 없음)
       if (Date.now() - (this.lastWarnCheck || 0) > 60e3) {
         this.lastWarnCheck = Date.now();
-        const warned = new Set(((await this.api.warnings().catch(() => [])) || []).map(w => w.market));
+        const warned = (await warnRead(this.api)).set; // 🚨 v226.15 못 받으면 30분 안 기억 (유의·투자유의)
         for (const pos of [...this.st.positions]) if (warned.has(pos.market)) {
           this.ui.say('WATCH', `🚨 ${pos.name}이 빗썸 유의 종목으로 지정됐습니다. 바로 팝니다.`);
           if (pos.mode === 'hand') this.askSell(pos, 'warning', this.prices[pos.market] || pos.entry);
@@ -961,6 +961,7 @@ export class Engine {
     if (market && this.csIn === market) return '⚡ 차트 신호로 사는 중인 코인'; // 🔧 v205 검사
     if (market && this.st.reMeet?.market === market) return '🔁 재회의 기다리는 중 (재회의 결론 전엔 이 코인 안 삼)';
     if (market && this.st.upBlock?.[market] > Date.now()) return '업비트 유의·거래지원 종료 공지 (24시간 새로 안 삼)';
+    if (market) { const wb = warnBlock(market); if (wb) return wb; } // 🚨 v226.15 빗썸 유의·투자유의 (모든 매수 길) · 목록을 못 읽은 지 오래면 새로 안 삼
     if (market && !noHour) { const hp = this.hourPaused?.(); if (hp) return hp; } // 🕒 v173 증명된 나쁜 시간대: 새 매수만 쉼 (코인이 정해진 매수 길만 · 회의는 열려 기록이 쌓임)
     const br = isScalp(this.cfg) && this.cfg.breadth !== false ? breadthBlock(breadthOf(this.brHist)) : '';
     if (br) return br;
@@ -1175,6 +1176,7 @@ export class Engine {
       this.fnPre?.(snap.picks.length); // 📉 v202 회의 전 점검을 지난 후보 수
       const res = await runResearch(this.llm, ctx, io);
       this.fnMeet?.(res);
+      try { const er = [res, ...(res.others || []), ...(res.extras || [])].find(r => r?.reason === 'error'); if (er || res.anErr?.length) this.fail(new Error(er?.err || `${res.anErr.join('·')} AI 오류`)); } catch { /* 🩹 v226.15 회의는 끝까지 갔지만 AI 오류는 예전처럼 브레이커에 셈 */ }
       if (res.reason === 'veto') { // 🔬💸 후보가 다 코드 점검에 걸림: AI 회의 없이 끝. 'VETO'는 '변화 없음'으로 안 셈 (다음 정기 분석이 다시 0원으로 점검)
         this.st.lastMeet = { at: Date.now(), decision: 'VETO', top: null, topM: null, need: scoreNeed('risk_on'), picks: met };
         J.addOutcome(res.veto?.[0]?.kind || 'autopsy');
