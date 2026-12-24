@@ -91,7 +91,8 @@ import { methods as bookMethods } from './book.js'; // 📖 v200 실시간 호�
 import { methods as xxMethods } from './exitx.js'; // ⏱🪤💸 v211B 매도 쪽 (그림자 → 증명)
 import { methods as wallMethods } from './wall.js'; // 🧱 v210 호가 벽 매매
 import { methods as deskMethods } from './desk.js'; // 🎯 v212 전담 코인 데스크 (유진)
-import { methods as deskPlusMethods } from './deskplus.js'; // 🔥🌒⚡ v213 유진 강화 (급등 자리 · 후보 그림자 · 선행 가족)
+import { methods as deskPlusMethods } from './deskplus.js'; // 🌒⚡ v213 유진 강화 (후보 그림자 · 선행 가족)
+import { methods as huntMethods } from './hunt.js'; // 🔥 v219 하준 급등 사냥
 import { methods as v211Methods } from './v211.js'; // 🟢🎓⚡📏 v211 매수 쪽
 import { methods as gapMethods, gapCloseBelow, gapTrail, gapLine, gapBars, gapOwn } from './catchup.js'; // 📵 v200 앱 꺼짐 보호
 import { methods as bsMethods, bsSet } from './buystr.js'; // 💪🌵📐 v196 매수 강도 · 가뭄 자동 완화 · 자동 맞춤
@@ -418,6 +419,7 @@ export class Engine {
     this.imRtPush?.(m, px, now); // 🎯 v198 실시간 급변 (기록만 · 판단은 5초 점검)
     this.imFlowPush?.(t, now); // 🌊 v204 체결 강도 (기록만)
     this.deskSee?.(t, now); // 🎯 v212 전담 데스크 체결 (넣기만)
+    this.huntSee?.(t, now); // 🔥 v219 급등 사냥 체결 (넣기만)
     try { this.wallLow?.(m, px); } catch { /* 🧱 v210 검사: 벽 손절 닿음 판정 (모든 체결 · 계산만) */ }
     try { this.lsSee?.(m, px, t.ab, now); } catch { /* 💸 v211B 그림자 지정가 (계산만) */ }
     for (const p of this.st.positions) if (p.market === m && p.wc) p.wc.rt = now; // 🪤 v211B 올린 손절 5분봉 확인
@@ -502,10 +504,10 @@ export class Engine {
   liveSync() {
     try {
       if (!rtWanted(this.cfg) || !this.timer || S.roWatch()) { this.rt?.stop(); this.dkFx = new Set(); return; } // 🔧 v213 검사: 실시간 끄면 후보 호가 조회도 멈춤
-      this.rt ||= new Realtime({ onTick: t => this.onRtTick(t), onBar: b => this.onRtBar(b), onBook: b => { try { this.onRtBook?.(b); } catch { /* 다음 */ } try { this.deskBook?.(b); } catch { /* 다음 */ } }, onError: msg => { try { errAdd('error', msg, 'realtime.js'); } catch { /* 기록만 */ } } });
+      this.rt ||= new Realtime({ onTick: t => this.onRtTick(t), onBar: b => this.onRtBar(b), onBook: b => { try { this.onRtBook?.(b); } catch { /* 다음 */ } try { this.deskBook?.(b); } catch { /* 다음 */ } try { this.huntBook?.(b); } catch { /* 다음 */ } }, onError: msg => { try { errAdd('error', msg, 'realtime.js'); } catch { /* 기록만 */ } } });
       this.rt.start();
       const st = this.st;
-      const base = { held: st.positions.map(p => p.market), pending: [st.pending?.market, ...(st.waits || []).map(w => w.market), ...(this.deskCodes?.() || [])].filter(Boolean), cands: (st.watch?.coins || []).map(c => c.m) }, c0 = rtCodes(base);
+      const base = { held: st.positions.map(p => p.market), pending: [st.pending?.market, ...(st.waits || []).map(w => w.market), ...(this.huntCodes?.() || []), ...(this.deskCodes?.() || [])].filter(Boolean), cands: (st.watch?.coins || []).map(c => c.m) }, c0 = rtCodes(base);
       // 🌒 v213 유진 후보 그림자: 위 순서(보유 → BTC → 결재·대기 → 데스크 → 회의 후보) 다음 남은 자리에만 (30개 상한 · 넘으면 15분마다 돌려 가며)
       let ex = []; try { ex = this.deskFlowCodes?.(RT.maxCodes - c0.length) || []; } catch { ex = []; }
       this.rt.want(ex.length ? rtCodes({ ...base, cands: [...base.cands, ...ex] }) : c0);
@@ -790,6 +792,7 @@ export class Engine {
     if (scalp && this.cfg.fastLane !== false) await this.fastTick().catch(() => {});
     if (scalp) { try { await this.clTick?.(ph); } catch { /* 📐 v202 코드 매수 (기다림 짧음 · 실패해도 매매 그대로) */ } }
     try { this.deskTick?.()?.catch?.(() => {}); } catch { /* 🎯 v212 전담 데스크 (기다리지 않음 · ⚙ deskMode) */ }
+    try { this.huntTick?.()?.catch?.(() => {}); } catch { /* 🔥 v219 하준 급등 사냥 (기다리지 않음 · ⚙ huntMode) */ }
     try { this.fnTick?.(); this.staleScore?.()?.catch?.(() => {}); } catch { /* 📉😴 v202 기록·채점만 */ }
     if (scalp) await this.v203Tick?.()?.catch?.(() => {}); // 📐🔁🆕 v203 1분봉 차트 · 익절 뒤 재진입 · 신규 상장 (AI 0원)
     if (scalp) { try { this.v206Tick?.()?.catch?.(() => {}); } catch { /* ⏳ v206 한 봉 더 보기 (기다리지 않음 · 지켜보는 코인이 있을 때만) */ } }
@@ -2247,7 +2250,7 @@ export class Engine {
         opened: new Date(pos.openedAt).toISOString(), stopPct0: pos.initStop ? +((1 - pos.initStop / pos.entry) * 100).toFixed(2) : null, targetPct0: pos.target ? +((pos.target / pos.entry - 1) * 100).toFixed(2) : null, ...(pos.exitStyle ? { exitStyle: pos.exitStyle } : {}), ...(pos.xp ? { xp: 1 } : {}), ...(pos.cb ? { cb: pos.cb, ...(pos.cbx ? { cbx: pos.cbx } : pos.cbe ? { cbe: pos.cbe } : {}) } : {}), ...(pos.orphan ? { orphan: 1 } : {}), ...(pos.splitDone ? { split: true } : {}), ...(pos.cbA ? { cbA: 1 } : {}), ...(pos.big4 ? { big: 1 } : {}), ...(pos.dca ? { dca: pos.dca.filled || 1 } : {}),
         ...(pos.px0 ? { px0: pos.px0, t0: pos.t0, ...(pos.dipD ? { dipD: pos.dipD } : {}), ...(pos.ch ? { ch: 1 } : {}) } : {}), ...(pos.sp0 ? { sp0: pos.sp0, tp0: pos.tp0 } : {}), ...(pos.nml ? { nml: pos.nml } : {}), ...(pos.kn ? { kn: pos.kn, planSrc: pos.planSrc } : {}), ...(pos.su ? { su: pos.su } : {}), ...(pos.xc ? { xc: pos.xc } : {}), ...(pos.fd ? { fd: { ...(pos.fd.p ? { p: pos.fd.p } : {}), ...(pos.fd.wk ? { wk: pos.fd.wk } : {}) } } : {}), ...(pos.beSoon ? { bs: 1 } : {}), ...(Number.isFinite(pos.cfv) ? { cfv: pos.cfv, ...(pos.cfw ? { cfw: pos.cfw } : {}), ...(pos.cfc ? { cfc: pos.cfc } : {}) } : {}), ...(pos.nmv ? { nmv: pos.nmv } : {}), ...(pos.outs ? { outs: [...pos.outs, [Date.now(), +f.avg, +f.qty]] } : {}),
         ...(pos.meas || {}), ...(pos.wsPeak > 0 && pos.entry > 0 ? { wsPk: +((pos.wsPeak / pos.entry - 1) * 100).toFixed(2) } : {}), ...(pos.ran ? { ran: true } : {}), ...(pos.ride && pos.target > 0 && pos.entry > 0 ? { ride: 1, tgtPct: +((pos.target / pos.entry - 1) * 100).toFixed(3) } : {}), ...(pos.zb ? { zb: pos.zb } : {}), ...(pos.od ? { od: 1, og: pos.og ? 1 : 0 } : {}), ...(this.beFields?.(pos, tw) || {}) }; // 🔬 부검 기준 (눌림 전 값 · 넓히기 전 손절 · 회의가 팔려던 값) · 📏 측정 (체결 순간 호가 차이 · 회의→체결 차이 · 빠른 감시 최고가)
-      if (pos.dk?.hot) trade.hot = 1; // 🔧 v213 검사: 🔥 급등 자리 실전 (급등 전체 성적 관문)
+      if (pos.dk?.hot) trade.hot = 1; // 🔧 v213 검사: 🔥 급등 자리 실전 (v219: 하준 급등 사냥 성적·쉼·관문에 셈 · 데스크 쉼엔 안 셈)
       if (!f.gone) Object.assign(trade, this.exitMeas?.(pos, why, f.avg) || {}); // 📏 손절류 매도: 신호→체결 초 · 손절선보다 아래서 팔린 %
       if (!f.gone) { try { this.xxClose?.(pos, trade, why, f); } catch { /* ⏱🪤 v211B 그림자·실전 줄 */ } }
       if (!f.gone) { try { this.wallClose?.(pos, trade); } catch { /* 🧱 v210 그림자 채점 */ } this.addCum(trade); J.logTrade(trade); J.scoreLessons(pos.lessonIds, trade.pct); try { this.reArm?.(pos, trade); } catch { /* 🔁 v203 익절 뒤 재진입 감시 */ } }
@@ -2301,7 +2304,8 @@ Object.assign(Engine.prototype, leverMethods); // 📋 v176
 Object.assign(Engine.prototype, xxMethods); // ⏱🪤💸 v211B
 Object.assign(Engine.prototype, wallMethods); // 🧱 v210 호가 벽
 Object.assign(Engine.prototype, deskMethods); // 🎯 v212 전담 데스크
-Object.assign(Engine.prototype, deskPlusMethods); // 🔥🌒⚡ v213 유진 강화
+Object.assign(Engine.prototype, deskPlusMethods); // 🌒⚡ v213 유진 강화
+Object.assign(Engine.prototype, huntMethods); // 🔥 v219 하준 급등 사냥
 Object.assign(Engine.prototype, evMethods); // 🎯 v179 기대 수익 관문
 Object.assign(Engine.prototype, tnMethods); // 🏆🤝 v180 토너먼트 · 합의실
 Object.assign(Engine.prototype, cnbMethods); // 🤝 v182 합의 가점

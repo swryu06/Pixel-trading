@@ -8,6 +8,7 @@ const S = await import('../../app/js/store.js');
 const D = await import('../../app/js/desk.js');
 const P = await import('../../app/js/deskplus.js');
 const DU = await import('../../app/js/deskui.js');
+const HN = await import('../../app/js/hunt.js'); // 🔥 v219 급등 자리는 하준 급등 사냥으로 옮김
 const BK = await import('../../app/js/book.js');
 const L = await import('../../app/js/leadlane.js');
 const { RT } = await import('../../app/js/realtime.js');
@@ -154,7 +155,7 @@ test('🔥 급등 자리 빼기: 30분 동안 1.5배 아래 · 3시간 · 유의
   assert.equal(P.hotLeft(h, now), 179);
 });
 
-test('🔥 엔진: 1분마다 넣기(호가 차이 확인) → 식으면 빼기 → 2시간 쉼 · 최대 2개 · 저장 · 실시간 구독에 들어감', async () => {
+test('🔥 (v219 하준) 엔진: 1분마다 넣기(호가 차이 확인) → 식으면 빼기 → 2시간 쉼 · 최대 2개 · 저장 · 실시간 구독에 들어감', async () => {
   mem.clear();
   const { e, said } = engine(); let now = 1.8e12;
   e.dkS = ds0(); e.dkWarn = { at: now, set: new Set() };
@@ -162,49 +163,38 @@ test('🔥 엔진: 1분마다 넣기(호가 차이 확인) → 식으면 빼기 
   e.api.orderbook = async ms => ms.map(m => ({ market: m, orderbook_units: [{ ask_price: 1000 * (1 + sp[m] / 100), bid_price: 1000, ask_size: 1, bid_size: 1 }] }));
   e.polls = polls(now, { 'KRW-H': burst(2e7, 6, 1), 'KRW-H2': burst(2e7, 5, 1), 'KRW-H3': burst(2e7, 4, 1), 'KRW-WIDE': burst(2e7, 9, 1) });
   // 유의 목록을 못 읽으면 안 넣음 (닫힘)
-  e.dkWarn = null; await e.deskHotTick(now); assert.equal((e.dkS.hot || []).length, 0);
+  e.dkWarn = null; await e.huntScan(now); assert.equal((e.huntS().hot || []).length, 0);
   e.dkWarn = { at: now, set: new Set() }; now += 60e3; e.polls = polls(now, { 'KRW-H': burst(2e7, 6, 1), 'KRW-H2': burst(2e7, 5, 1), 'KRW-H3': burst(2e7, 4, 1), 'KRW-WIDE': burst(2e7, 9, 1) }); e.dkWarn.at = now;
-  const r = await e.deskHotTick(now);
+  const r = await e.huntScan(now);
   assert.deepEqual(r.ins, ['KRW-H', 'KRW-H2'], '호가 차이 넓은 코인 뺌 · 최대 2개');
-  assert.deepEqual(e.deskAll().slice(-2), ['KRW-H', 'KRW-H2']); assert.ok(e.deskIsHot('KRW-H'));
-  assert.equal(D.dsLoad().hot.length, 2, '저장'); assert.equal(e.dkS.since['KRW-H'], now, '증명은 들어온 뒤 줄로만');
-  assert.ok(said.some(s => /🔥 .*급등 자리에 넣음/.test(s)));
-  assert.ok(e.deskCodes().includes('KRW-H'), '데스크 구독 목록에');
-  assert.equal(await e.deskHotTick(now + 10e3), null, '1분에 한 번');
+  assert.deepEqual(e.huntHot(now).map(h => h.m), ['KRW-H', 'KRW-H2']); assert.ok(!e.deskAll().includes('KRW-H'), '데스크는 급등 코인을 안 봄');
+  assert.equal(HN.huLoad().hot.length, 2, '저장'); assert.equal(e.dkS.since['KRW-H'], undefined, '데스크 증명과 따로');
+  assert.ok(said.some(s => /^WATCH: 🔥 .*급등 찾음.*하준/.test(s)));
+  assert.ok(e.huntCodes().includes('KRW-H'), '실시간 구독 목록에'); assert.ok(!e.deskCodes().includes('KRW-H'));
+  assert.equal(await e.huntScan(now + 10e3), null, '1분에 한 번');
   // 식음: 보통 거래대금 31분 → 빼고 2시간 쉼
   const calm = { 'KRW-H': () => [2e7, 1010], 'KRW-H2': burst(2e7, 5, 1) };
-  now += 60e3; e.polls = polls(now, calm); e.dkWarn.at = now; await e.deskHotTick(now);
-  assert.ok(e.dkS.hot.find(h => h.m === 'KRW-H').lowAt > 0);
-  now += 31 * 60e3; e.polls = polls(now, calm); e.dkWarn.at = now; const r2 = await e.deskHotTick(now);
-  assert.ok(r2.out.includes('KRW-H')); assert.ok(e.dkS.hotCool['KRW-H'] > now + 119 * 60e3); assert.equal(e.dkS.since['KRW-H'], undefined);
+  now += 60e3; e.polls = polls(now, calm); e.dkWarn.at = now; await e.huntScan(now);
+  assert.ok(e.huntS().hot.find(h => h.m === 'KRW-H').lowAt > 0);
+  now += 31 * 60e3; e.polls = polls(now, calm); e.dkWarn.at = now; const r2 = await e.huntScan(now);
+  assert.ok(r2.out.includes('KRW-H')); assert.ok(e.huntS().cool['KRW-H'] > now + 119 * 60e3);
   // 다시 터져도 2시간 안엔 안 넣음
-  now += 60e3; e.polls = polls(now, { 'KRW-H': burst(2e7, 8, 1) }); e.dkWarn.at = now; const r3 = await e.deskHotTick(now);
+  now += 60e3; e.polls = polls(now, { 'KRW-H': burst(2e7, 8, 1) }); e.dkWarn.at = now; const r3 = await e.huntScan(now);
   assert.ok(!r3.ins.includes('KRW-H'), '쉬는 중');
-  now += 2 * 3600e3; e.polls = polls(now, { 'KRW-H': burst(2e7, 8, 1) }); e.dkWarn.at = now; const r4 = await e.deskHotTick(now);
+  now += 2 * 3600e3; e.polls = polls(now, { 'KRW-H': burst(2e7, 8, 1) }); e.dkWarn.at = now; const r4 = await e.huntScan(now);
   assert.ok(r4.ins.includes('KRW-H'), '2시간 뒤 다시');
 });
 
-test('🔥 급등 자리 매수: 같은 관문 · 늘 ×0.5 (졸업 없음) · 데스크 동시 보유 3개에 같이 셈 · 정규 코인은 성적 좋으면 ×1', async () => {
+test('🔥 (v219) 데스크는 급등 코인을 안 삼 (하준 몫) · 정규 코인은 성적 좋으면 ×1', async () => {
   mem.clear();
   const X = { name: '에이치', why: 'VWAP 눌림 + 매수벽', entry: 1000, ask: 1001, last: 1000, sp: 0.1, stopPct: 0.6, tg: 1.2, mkt: true, su: null, f: { A: 1, B: 1, C: 1, D: 1, F: 1 }, en: 0.4 };
   const good = m => Array.from({ length: 20 }, (_, i) => ({ via: 'desk', market: m, pct: 0.5, pnl: 100, mode: 'live', at: new Date(Date.now() - (30 - i) * 3600e3).toISOString() }));
-  S.save('journal', [...good('KRW-H'), ...good(K(0))]);
-  const hotDs = () => ds0({ hot: [{ m: 'KRW-H', at: Date.now() - 60e3, base: 1e7, x: 5, lowAt: 0, px0: 990 }] });
-  const px = e => { e.prices = { 'KRW-H': 1000 }; e.pxAt = { 'KRW-H': { at: Date.now() } }; };
-  let { e, buys } = engine(); e.dkS = hotDs(); px(e);
-  const r = await e.deskTry('KRW-H', X); assert.ok(r.pos, JSON.stringify(r)); const hk = buys[0].krw;
-  assert.match(r.pos.thesis || '', /전담 데스크/);
-  ({ e, buys } = engine()); e.dkS = hotDs();
-  await e.deskTry(K(0), X); assert.ok(buys[0].krw > hk * 1.5, `정규 ×1 ${buys[0].krw} vs 🔥 ${hk}`);
-  // 동시 보유 3개에 같이 셈
-  ({ e, buys } = engine()); e.dkS = hotDs(); px(e); e.st.positions = [0, 1, 2].map(i => ({ market: K(i), via: 'desk', qty: 1, entry: 1, stop: 0.9 }));
-  assert.match(String((await e.deskTry('KRW-H', X)).no), /보유는 3개까지/); assert.equal(buys.length, 0);
-  // 쉼·관문 그대로
-  ({ e, buys } = engine()); e.dkS = hotDs(); px(e); e.block = () => '하루 손실 한도'; assert.match(String((await e.deskTry('KRW-H', X)).no), /하루 손실 한도/);
-  S.save('journal', [{ via: 'desk', market: 'KRW-H', pct: -0.6, pnl: -300, mode: 'live', at: new Date(Date.now() - 60e3).toISOString() }]);
-  ({ e, buys } = engine()); e.dkS = hotDs(); px(e); assert.match(String((await e.deskTry('KRW-H', X)).no), /15분/);
-  S.save('journal', []);
-  ({ e, buys } = engine()); e.dkS = hotDs(); px(e); e.dkWarn = null; e.api.warnings = async () => null; assert.match(String((await e.deskTry('KRW-H', X)).no), /유의 목록/);
+  S.save('journal', good(K(0)));
+  let { e, buys } = engine(); e.dkS = ds0({ hot: [{ m: 'KRW-H', at: Date.now() - 60e3, base: 1e7, x: 5, lowAt: 0, px0: 990 }] });
+  assert.match(String((await e.deskTry('KRW-H', X)).no), /전담 코인 아님/); assert.equal(buys.length, 0);
+  ({ e, buys } = engine()); e.dkS = ds0();
+  const r = await e.deskTry(K(0), X); assert.ok(r.pos, JSON.stringify(r)); assert.equal(buys[0].plan.noUp, undefined);
+  ({ e, buys } = engine()); e.dkS = ds0(); e.block = () => '하루 손실 한도'; assert.match(String((await e.deskTry(K(0), X)).no), /하루 손실 한도/);
 });
 
 // ── ③ ⚡ 선행 신호 가족 G ─────────────────────────────────────────────────
@@ -261,10 +251,10 @@ test('🎯 v213 화면·연결: 카드 🔥 줄·남은 시간 · 후보 칩 · 
   S.save(D.DK.stKey, ds0({ pool: Array.from({ length: 30 }, (_, i) => K(i)), hot: [{ m: 'KRW-H', at: now - 30 * 60e3, base: 1e7, x: 4.2, xNow: 3.1, lowAt: 0 }] }));
   S.save(D.DK.key, { rows: [], open: [], trows: [{ t: 1, id: 'cv', net: 0.1, dk: 0 }, { t: 2, id: 'cv', net: 0.3, dk: 1 }] });
   const html = DU.deskCardHtml({ cfg: { deskMode: 'auto', mode: 'live', style: 'scalp' }, now });
-  assert.match(html, /🔥 H/); assert.match(html, /남은 150분/); assert.match(html, /평소 4\.2배 → 지금 3\.1배/);
+  assert.ok(!/🔥 H/.test(html), '데스크 카드에 🔥 줄 없음'); assert.match(html, /v219부터 하준 담당/);
   assert.match(html, /🧮 2\/40 \(데스크 1 · 데스크만 \+0\.3%\)/); assert.match(html, /후보 30개까지/);
-  assert.match(html, /⚡ 선행 신호 증명 전 0\/40/); assert.match(html, /🔥 급등 자리 1\/2/);
-  assert.match(D.deskBoardText({ deskMode: 'auto' }, D.dsLoad(), D.dkLoad(), []), /🔥 1/);
+  assert.match(html, /⚡ 선행 신호 증명 전 0\/40/);
+  assert.ok(!/🔥/.test(D.deskBoardText({ deskMode: 'auto' }, D.dsLoad(), D.dkLoad(), [])));
   const eng = read('app/js/engine.js'); assert.match(eng, /Object\.assign\(Engine\.prototype, deskPlusMethods\)/); assert.match(eng, /deskFlowCodes\?\.\(RT\.maxCodes - c0\.length\)/);
   const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v213';$/m); assert.ok(sw.includes("'js/deskplus.js'"));
   assert.match(read('app/README.md'), /v213/);

@@ -4,7 +4,8 @@
 //     · 메시지마다는 넣기만 · 판단은 1초 시계에서 한 번에 4코인씩(코인마다 5초에 한 번) · 호가는 웹소켓 앞 10개 밖이라 3초마다 5코인씩 한 번에 조회(2분마다 돌림)
 //     · 빠진 후보는 기록(체결·호가·봉)을 지움 · 그림자 줄에 데스크 코인인가(dk 1/0) · 후보 코인은 절대 안 삼 (기록만)
 //     · 증명은 예전처럼 모두 합쳐서 (flowProof: 40줄↑ · 평균 > 0 · t ≥ 2 · 🧪) · 증명 전엔 가족 표 없음 (그대로)
-//  ② 🔥 급등 자리 2개: 정규 10개는 그대로 · 1분마다 전체 원화 시세(pollAll 이 받는 것 · 요청 0)에서
+//  ② 🔥 급등 자리 → 🔥 v219 하준 '급등 사냥'(hunt.js)으로 옮김: 아래 찾기(hotStats·hotPick·hotPrune·hotChase)는 hunt.js 가 씀 · 데스크는 이제 급등 코인을 안 봄·안 삼
+//     (아래는 v213 때 설명) 정규 10개는 그대로 · 1분마다 전체 원화 시세(pollAll 이 받는 것 · 요청 0)에서
 //     최근 10분 거래대금이 제 평소(앞 1시간 1분 중간값)의 3배↑ · 1시간 거래대금 상위 50 · 값 오름(10분 0~+3% · 30분 +5% 안 = 늦은 추격 거르기)
 //     · 스테이블·BTC 아님 · 빗썸 유의 아님(목록을 못 읽으면 안 넣음) · 호가 차이 ≤ 0.15% → 🔥 자리 (최대 2개)
 //     · 빼기: 30분 동안 1.5배 아래 · 또는 3시간 · 유의 지정 → 같은 코인은 2시간 쉼
@@ -19,11 +20,9 @@ import { DT_SHADOW, DT_BY } from './desktech.js';
 import { bookNow, bookPut } from './book.js';
 import { wallFeed } from './wall.js';
 import { leadProof, leadLog, leadOn, LD } from './leadlane.js';
-import * as J from './journal.js';
 
 const fin = Number.isFinite;
 const r2 = x => +(+x).toFixed(2), r3 = x => +(+x).toFixed(3);
-const nm = m => String(m || '').replace(/^KRW-/, '');
 const med = xs => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b), i = (s.length - 1) / 2; return (s[Math.floor(i)] + s[Math.ceil(i)]) / 2; };
 
 export const DP = Object.freeze({
@@ -126,13 +125,7 @@ export function hotChase(h, s, px, P = DP) {
   if (!(px > 0)) return '🔥 지금 값 모름';
   const up = (px / h.px0 - 1) * 100; return up > P.upMax ? `🔥 늦은 추격 (넣은 뒤 +${r2(up)}%)` : '';
 }
-// 🔧 v213 검사: 🔥 급등 자리 전체 성적 → '' | 이유 (실전 최근 6번 중 3번↑ 합계 < 0 · 그림자 10줄↑ 평균 ≤ 0)
-export function hotGate(trades = [], rows = [], mode = null, P = DP) {
-  const T = (trades || []).filter(t => t?.via === 'desk' && t.hot && !t.gone && fin(t.pct) && (!mode || t.mode === mode)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).slice(-P.liveN);
-  const ts = T.reduce((a, t) => a + t.pct, 0); if (T.length >= P.liveMin && ts < 0) return `🔥 급등 실전 최근 ${T.length}번 합계 ${r2(ts)}%`;
-  const R = (rows || []).filter(r => r?.hot && fin(r.net)); if (R.length >= P.shMin) { const mm = R.reduce((a, r) => a + r.net, 0) / R.length; if (!(mm > 0)) return `🔥 급등 그림자 ${R.length}줄 평균 ${r3(mm)}%`; }
-  return '';
-}
+// 🔥 v219: 급등 전체 성적 관문은 hunt.js huntGate (하준 몫 · 데스크와 따로)
 export const hotLeft = (h, now = Date.now()) => Math.max(0, Math.round((h.at + DP.maxMs - now) / 60e3));
 
 // ── ③ ⚡ 선행 가족 칩 ──────────────────────────────────────────────────────
@@ -144,20 +137,9 @@ export function leadChip(p = null, on = true) {
 
 // ── 엔진 메서드 ────────────────────────────────────────────────────────────
 export const methods = {
-  // 데스크 코인 = 정규 10 + 🔥 (정규에 없는 것)
-  deskHot(now = Date.now()) { try { const ds = this.deskS(); return (ds.hot || []).filter(h => h?.m && !ds.coins.includes(h.m) && now - (h.at || 0) < DP.maxMs); } catch { return []; } }, // 🔧 v213 검사: 3시간 지난 자리는 바로 거름
-  deskAll() { try { const ds = this.deskS(); return [...ds.coins, ...this.deskHot().map(h => h.m)]; } catch { return []; } },
-  deskIsHot(m) { return this.deskHot().some(h => h.m === m); },
+  // 데스크 코인 = 정규 10 (🔥 v219 급등은 하준 hunt.js · 데스크는 안 봄)
+  deskAll() { try { return [...this.deskS().coins]; } catch { return []; } },
   deskKeep(m, now = Date.now()) { return this.deskAll().includes(m) || !!this.dkFx?.has(m) || now - (this.dkFxGone?.[m] || -Infinity) < DP.gcMs; }, // 🔧 v213 검사: 빠진 후보 기록 10분 유예
-  // 🔧 v213 검사: 🔥 살 때 다시 보기 (늦은 추격 · 급등 전체 성적) → '' | 이유
-  deskHotNo(m, now = Date.now(), trades = null) {
-    const h = this.deskHot(now).find(x => x.m === m); if (!h) return '';
-    let tr = trades; if (!tr) { try { tr = J.trades(); } catch { tr = []; } }
-    const g = hotGate(tr, this.deskL().rows || [], this.cfg?.mode); if (g) return g;
-    const C = (this.dkHotSt && now - this.dkHotSt.at < 30e3 && now >= this.dkHotSt.at) ? this.dkHotSt : (this.dkHotSt = { at: now, s: hotStats(this.polls || [], now) });
-    const pa = this.pxAt?.[m], px = pa && now - pa.at <= DP.staleMs && this.prices?.[m] > 0 ? this.prices[m] : C.s?.[m]?.px || 0;
-    return hotChase(h, C.s?.[m] || null, px);
-  },
   // ① 구독에 넣을 후보 (남은 자리 room 안) · 빠진 후보 기록 지움
   deskFlowCodes(room = 0, now = Date.now()) {
     try {
@@ -201,40 +183,6 @@ export const methods = {
       try { if (this.cfg?.wallTrade !== 'off') wallFeed(o.market, o.orderbook_units, now); } catch { /* 보조 */ }
     }
     return got;
-  },
-  // ② 🔥 1분마다: 다듬기 → 넣기 (호가 차이는 넣을 때 한 번 조회)
-  async deskHotTick(now = Date.now()) {
-    if (now - (this.dkHotAt || 0) < DP.scanMs || this.dkHotBusy) return null;
-    this.dkHotAt = now; this.dkHotBusy = true;
-    try {
-      const ds = this.deskS(), stats = hotStats(this.polls || [], now);
-      const warned = m => !!this.dkWarn?.set?.has(m);
-      const pr = hotPrune(ds.hot || [], stats, now, { coins: ds.coins, warned });
-      ds.hotCool ||= {}; for (const k of Object.keys(ds.hotCool)) if (!(ds.hotCool[k] > now)) delete ds.hotCool[k];
-      for (const d of pr.drop) if (d.cool) ds.hotCool[d.m] = now + DP.coolMs;
-      let hot = pr.keep; const ins = [];
-      let gate = ''; try { gate = hotGate(J.trades(), this.deskL().rows || [], this.cfg?.mode); } catch { gate = ''; }
-      if (stats && hot.length < DP.hotN && !gate) { // 🔧 v213 검사: 급등 전체 성적이 나쁘면 새로 안 넣음
-        const cs = hotPick(stats, { hot, cool: ds.hotCool, coins: ds.coins, now, warnNo: m => this.deskWarnNo(m, now) }).slice(0, 4);
-        if (cs.length) {
-          const sp = {};
-          try { for (const o of (await this.api.orderbook(cs.map(c => c.m))) || []) { const u = o?.orderbook_units?.[0], a = +u?.ask_price, b = +u?.bid_price; if (a > 0 && b > 0 && a >= b) sp[o.market] = (a - b) / ((a + b) / 2) * 100; } } catch { /* 모르면 안 넣음 */ }
-          for (const c of cs) { if (hot.length >= DP.hotN) break; if (!(fin(sp[c.m]) && sp[c.m] <= DP.spMax + 1e-9)) continue; const h = { m: c.m, at: now, base: c.base, x: c.x, r10: c.r10, sp: r3(sp[c.m]), lowAt: 0, ...(c.px > 0 ? { px0: c.px } : {}) }; hot = [...hot, h]; ins.push(h); }
-        }
-      }
-      const changed = pr.drop.length || ins.length || JSON.stringify(hot.map(h => [h.m, h.lowAt])) !== JSON.stringify((ds.hot || []).map(h => [h.m, h.lowAt]));
-      ds.hot = hot;
-      if (pr.drop.length || ins.length) {
-        this.deskSince(ds, ins.map(h => h.m), pr.drop.filter(d => !ds.coins.includes(d.m)).map(d => d.m), now);
-        (ds.hotHist ||= []).push(...ins.map(h => ({ at: now, m: h.m, in: 1, x: h.x })), ...pr.drop.map(d => ({ at: now, m: d.m, in: 0, why: d.why }))); ds.hotHist = ds.hotHist.slice(-20);
-        this.dkSet = new Set(this.deskAll()); this.dkTE = null;
-        try { this.liveSync?.(); } catch { /* 다음 */ }
-        for (const h of ins) this.ui?.say?.('DESK', `🔥 ${this.names?.[h.m] || nm(h.m)} 급등 자리에 넣음: 최근 10분 거래대금 평소 ${h.x}배 · 10분 ${h.r10 > 0 ? '+' : ''}${h.r10}% · 크기 늘 ×${DP.half} · 최대 3시간`);
-        for (const d of pr.drop) this.ui?.say?.('DESK', `🔥 ${this.names?.[d.m] || nm(d.m)} 급등 자리에서 뺌 (${d.why})`);
-      }
-      if (changed) this.deskSaveS(ds);
-      return { ins: ins.map(h => h.m), out: pr.drop.map(d => d.m) };
-    } finally { this.dkHotBusy = false; }
   },
   // ③ ⚡ 이 코인 선행 가족: { fresh, ok(증명 · 선행 길 켜짐), n }
   //  🔧 v213 검사: 증명된 줄과 같은 신호만 = leadScan 거르기(매도호가 남은 차이 ≥ 비용×2 · 깊이 ≥ 금액×5 · BTC 15분 · 30분 쉼)를

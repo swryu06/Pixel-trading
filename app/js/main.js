@@ -73,6 +73,7 @@ import { rtBoardText } from './realtime.js'; // ⚡ v197 실시간 시세 현황
 import { imBoardText } from './instant.js'; // 🎯 v198 즉시 회의 현황 한 줄
 import { fnCard, fnBoardText } from './funnel.js'; // 📉 v202 매수 깔때기
 import { clText } from './codelane.js'; // 📐 v202 코드 매수 한 줄
+import { huntCardHtml } from './hunt.js'; // 🔥 v219 하준 급등 사냥 카드
 import { deskCardHtml, deskLogHtml } from './deskui.js'; // 🎯 v212 전담 데스크 (유진 카드 · 📋 전담 일지)
 import { staleText } from './stale.js'; // 😴 v202 제자리 정리 한 줄
 import { mjMax } from './multibuy.js'; // 🧾 v202
@@ -245,7 +246,7 @@ function openSheet(k) {
   const t = n ? new Date(n.at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Seoul' }) : '';
   const safeUrl = u => /^https:\/\//.test(u || '') ? u : '';
   card.innerHTML = `<header><b id="sheet-name">${esc(nameOf(k))}</b><span>${esc(ROSTER[k] || '')}${t ? ' · ' + t + ' 조사' : ''}</span><button id="sheet-x" aria-label="닫기">✕</button></header>`
-    + jobSheetHtml(k) + (k === 'CHIEF' ? `<h4>🧑‍💼 최근 보고</h4>${chiefHtml(false)}` : '') + (k === 'DESK' ? `<h4>🎯 전담 코인</h4>${deskHtml()}` : '')
+    + jobSheetHtml(k) + (k === 'CHIEF' ? `<h4>🧑‍💼 최근 보고</h4>${chiefHtml(false)}` : '') + (k === 'DESK' ? `<h4>🎯 전담 코인</h4>${deskHtml()}` : '') + (k === 'TAPE' ? `<h4>🔥 급등 사냥</h4>${huntHtml()}` : '')
     + (k === 'CHIEF' || k === 'DESK' ? '' : !n ? `<p class="none">아직 조사한 자료가 없어요. 근무를 시작하면 여기에 정리됩니다.</p>`
       : `<p class="sum">${esc(n.summary || '')}</p>` + (n.sections || []).map(sec => `<h4>${esc(sec.h)}</h4>` + (sec.items?.length
         ? `<ul>${sec.items.map(i => `<li>${esc(i.t || '')}${i.sub ? `<small>${esc(i.sub)}</small>` : ''}${i.body ? `<p>${esc(i.body)}</p>` : ''}${safeUrl(i.url) ? `<a href="${esc(i.url)}" target="_blank" rel="noopener">원문 보기 ↗</a>` : ''}</li>`).join('')}</ul>`
@@ -448,6 +449,7 @@ function chiefHtml(withBtn = true) {
 }
 // 🎯 v212 유진 카드 (📌 고정 단추 → engine.deskPin)
 function deskHtml() { try { return deskCardHtml({ cfg: engine.cfg, trades: J.trades(), names: engine.names || {}, esc }); } catch (e) { return `<p class="empty">전담 데스크 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
+function huntHtml() { try { return huntCardHtml({ cfg: engine.cfg, hs: engine.huntS?.(), trades: J.trades(), names: engine.names || {}, esc }); } catch (e) { return `<p class="empty">급등 사냥 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } // 🔥 v219
 function deskPinWire(box) { box?.querySelectorAll?.('[data-dkpin]').forEach(b => { b.onclick = () => { try { engine.deskPin?.(b.dataset.dkpin, b.dataset.on === '1'); } catch { /* 화면만 */ } openSheet('DESK'); }; }); }
 function renderChief() { const el = $('#chiefcard'); if (el) el.innerHTML = chiefHtml(); }
 function openOnePage() {
@@ -1325,6 +1327,7 @@ function fillForm() {
   if (f.elements.instantMeet) f.elements.instantMeet.value = c.instantMeet === 'off' ? 'off' : 'on'; // 🎯 v198
   if (f.elements.multiJudge) f.elements.multiJudge.value = String(mjMax(c)); // 🧾 v202
   if (f.elements.deskMode) f.elements.deskMode.value = ['auto', 'shadow', 'off'].includes(c.deskMode) ? c.deskMode : 'auto'; // 🎯 v212
+  if (f.elements.huntMode) f.elements.huntMode.value = ['auto', 'shadow', 'off'].includes(c.huntMode) ? c.huntMode : 'auto'; // 🔥 v219
   if (f.elements.deskMaxOpen) f.elements.deskMaxOpen.value = String([1, 2, 3, 4, 5].includes(+c.deskMaxOpen) ? +c.deskMaxOpen : 3); // 🎯 v212
   for (const k of ['codeLane', 'staleExit', 'exitHold', 'wickConfirm', 'limitSell', 'leadLane']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'on'; // 📐😴 v202
   if (f.elements.staleMin) f.elements.staleMin.value = [30, 45, 60].includes(+c.staleMin) ? String(+c.staleMin) : 'auto'; // 😴 v202
@@ -1412,6 +1415,7 @@ $('#settings').onsubmit = ev => {
   if (f.elements.instantMeet) c.instantMeet = f.elements.instantMeet.value === 'off' ? 'off' : 'on'; // 🎯 v198
   if (f.elements.multiJudge) c.multiJudge = mjMax({ multiJudge: f.elements.multiJudge.value }); // 🧾 v202
   if (f.elements.deskMode) c.deskMode = ['auto', 'shadow', 'off'].includes(f.elements.deskMode.value) ? f.elements.deskMode.value : 'auto'; // 🎯 v212
+  if (f.elements.huntMode) c.huntMode = ['auto', 'shadow', 'off'].includes(f.elements.huntMode.value) ? f.elements.huntMode.value : 'auto'; // 🔥 v219
   if (f.elements.deskMaxOpen) c.deskMaxOpen = [1, 2, 3, 4, 5].includes(+f.elements.deskMaxOpen.value) ? +f.elements.deskMaxOpen.value : 3; // 🎯 v212
   for (const k of ['codeLane', 'staleExit', 'exitHold', 'wickConfirm', 'limitSell', 'leadLane']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'on'; // 📐😴 v202
   if (f.elements.staleMin) c.staleMin = [30, 45, 60].includes(+f.elements.staleMin.value) ? +f.elements.staleMin.value : 'auto'; // 😴 v202

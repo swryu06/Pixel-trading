@@ -9,7 +9,7 @@ import * as S from './store.js';
 export const FN = Object.freeze({ key: 'funnel', keepDays: 14, whyMax: 12, ws: 7 });
 export const FN_ST = Object.freeze(['scan', 'pre', 'ai', 'setup', 'gate', 'insp', 'debate', 'risk', 'ace', 'conf', 'size', 'fill']);
 export const FN_KO = Object.freeze({ scan: '🔭 훑기 후보', pre: '🚪 회의 전 점검', ai: '🔟 AI 직원', setup: '📐 자리·기대 바닥', gate: '🗣 합의·토론 관문', insp: '🔍 다인', debate: '🗣 토론', risk: '🛡 리스크 팀', ace: '🧑‍💼 승우', conf: '🎚 확신도·직전 점검', size: '💰 크기·현금·주문', fill: '✅ 체결' });
-export const FN_LANE = Object.freeze({ instant: '🎯 즉시 회의', fast: '⚡ 빠른 돌파', code: '📐 코드 매수', multi: '🧾 여러 코인 결재', near: '⏳ 아깝게 떨어진 코인', desk: '🎯 전담 데스크' });
+export const FN_LANE = Object.freeze({ instant: '🎯 즉시 회의', fast: '⚡ 빠른 돌파', code: '📐 코드 매수', multi: '🧾 여러 코인 결재', near: '⏳ 아깝게 떨어진 코인', desk: '🎯 전담 데스크', hunt: '🔥 급등 사냥' });
 export const kstDay = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
 
 // ── 저장 ─────────────────────────────────────────────────────────────

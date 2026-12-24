@@ -35,7 +35,7 @@ test('📋 장치 주인: 시완 문턱·빠른 돌파·급등·회의 문턱·�
   assert.ok(own('TARO').includes('tune:TARO_CODE') && own('TARO').includes('vpflow')); // 📊 매물대·MFI·OBV
   assert.deepEqual(own('DIANA'), ['tune:DIANA', 'burst', 'kimp']); // 🔁 v171 같은 몰림 한 번만 · 🌏 v175 김프
   assert.deepEqual(own('LEVI'), ['tune:LEVI', 'fut5']); // 📊 선물 5분
-  assert.deepEqual(own('TAPE'), ['tune:TAPE', 'upticks', 'burst']); // 🧾 업비트 체결 쏠림
+  assert.deepEqual(own('TAPE'), ['hunt', 'tune:TAPE', 'upticks', 'burst']); // 🔥 v219 급등 사냥 · 🧾 업비트 체결 쏠림
   assert.deepEqual(own('VIBE'), ['need', 'barcheck', 'passbrake', 'grayzone', 'mcap', 'theme']); // 🌫 v171 회색 구간 // 📏 기준 점수 검사 · 🛑 통과 구간 브레이크 · 📊 시총·유통량 · 🧩 테마 동반 상승
   assert.deepEqual(own('BLITZ').slice(0, 4), ['wait', 'chase', 'drift', 'beplus']);
   assert.deepEqual(own('WATCH'), ['sellmeet', 'check20']);
