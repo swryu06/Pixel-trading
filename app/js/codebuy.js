@@ -77,7 +77,7 @@ export const methods = {
     }
     try { return this.block(this.ph(), m) || ''; } catch (e) { return `확인 실패: ${e.message}`; }
   },
-  // o: { m, name, px(매도호가), last, stopPct, targetPct, sizeK|size, via, tag, thesis, who, text, extra(보유에 붙일 것), maxKRW, depth, spread, su, scalp }
+  // o: { m, name, px(매도호가), last, stopPct, targetPct, sizeK|size, via, tag, thesis, who, text, extra(보유에 붙일 것), maxKRW, depth, spread, su, scalp, noUp(🧱 벽으로 크기 안 키움) }
   //  onBuy: 산다고 정한 뒤 한 번 (🔁·🆕 코인별 횟수 · 되돌리는 함수를 돌려주면 nofill 때 부름) · 돌려줌: { pos, id, krw } | { no }
   async codeBuy(o, now = Date.now(), onBuy = null) {
     const name = o.name || this.names?.[o.m] || o.m.slice(4), strict = codeStrict(o.via), tg = o.tag === 'listing' ? '🆕' : o.tag === 'reentry' ? '🔁' : o.tag || '🤖';
@@ -117,7 +117,7 @@ export const methods = {
       const head = o.tag === 'listing' ? '🆕 신규 상장' : o.tag === 'reentry' ? '🔁 익절 뒤 재진입' : '';
       if (o.text) this.ui?.say?.(o.who || 'BLITZ', `${o.text} (${sz.krw.toLocaleString()}원 · 손절 −${sz.stopPct}%)`);
       else if (head) this.ui?.say?.('BLITZ', `${head} ${name}: 회의 없이 코드 확인 → 작게 삽니다 (${sz.krw.toLocaleString()}원 · ×${o.sizeK ?? o.size ?? 0.5} · 손절 −${sz.stopPct}% · 목표 +${sz.targetPct}%).`);
-      const f = await this.broker.buy(this.st, o.m, sz.krw, px, { stopPct: sz.stopPct, targetPct: sz.targetPct, scalp: true, name, ...(o.maker ? { maker: o.maker } : {}) }); // 🎯 v212 매수호가 20초 대기 (데스크)
+      const f = await this.broker.buy(this.st, o.m, sz.krw, px, { stopPct: sz.stopPct, targetPct: sz.targetPct, scalp: true, name, ...(o.maker ? { maker: o.maker } : {}), ...(o.noUp ? { noUp: 1 } : {}) }); // 🎯 v212 매수호가 20초 대기 (데스크)
       noteFill(o.m, 'buy', o.last > 0 ? o.last : px, f); // 🔬 v200 체결 기록 (예전 📏 포함) · ⚡ 빠른 돌파와 같은 기준 (직전 체결가)
       const stop = f.avg * (1 - sz.stopPct / 100), target = f.avg * (1 + sz.targetPct / 100), id = uid();
       const ex = typeof o.extra === 'function' ? o.extra(f, stop) : o.extra || {};
