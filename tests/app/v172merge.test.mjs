@@ -121,7 +121,7 @@ test('🎲 시완 추천 후보(sim.ri)도 v171 토론 전 감사를 그대로 �
 });
 
 test('🔀 버전 · README', () => {
-  assert.match(read('sw.js'), /^const V = 'pt-v226.6';$/m);
+  assert.match(read('sw.js'), /^const V = 'pt-v226.7';$/m);
   for (const f of ['scene2', 'simup', 'talk', 'scorebar']) assert.match(read('sw.js'), new RegExp(`'js/${f}\\.js'`));
   const R = read('README.md');
   assert.match(R, /장면 문.*지금 쓰는 예측/);
