@@ -1,5 +1,7 @@
 import { Office, AGENTS, nameOf, roleOf, avatar } from './office.js';
 import { autoSleepDue } from './office3d.js';
+import { frameMode } from './office3d.js'; // 🏆 v226.13 결과 연출 줄 (절전·숨김이면 멈춤)
+import { FxQueue, fxOf, reactPlan, fxRoute } from './fx3d.js'; // 🏆 v226.13 3D 결과 연출
 import { faceVer, faceShots, glInfo } from './office3d.js'; // 🧑 v221 직원 카드 얼굴
 import { loadFaces, saveFaces, wantFaces, missingFaces, paintFace } from './faces.js';
 import { koNames, shortLine, dispWho } from './names.js';
@@ -330,6 +332,26 @@ function popNext() {
   setTimeout(() => { el.remove(); popQ.shift(); popNext(); }, 3900);
 }
 window.__pxPop = pxPop; // 테스트용
+// 🏆 v226.13 결과 연출 길잡이: 3D 사무실 + ⚙ '3D 결과 연출' 켬이면 3D (🪧 나무 간판·반응·조명) · 아니면 예전 픽셀 팝업
+//  pxPop 과 같은 내용을 받음 (서버 모드가 보내는 결과도 이걸 부르면 됨) · 한 번에 하나 · 절전·숨김이면 마지막 하나만 기다림
+const fxSet = () => { try { return S.settings().fx3d !== false; } catch { return true; } };
+const fxCalm = () => { try { return !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
+const fxq = new FxQueue({
+  mode: () => frameMode({ paused: office.paused, hidden: typeof document !== 'undefined' && document.hidden }),
+  play: o => {
+    const r3 = office.r3; if (fxRoute({ r3, on: fxSet() }) !== '3d') { pxPop(o); return 0; } // 그새 3D 가 꺼짐 → 픽셀 팝업 줄로
+    const calm = fxCalm(), zen = nameOf(dw('ZEN')), info = fxOf(o, { zen });
+    r3.fx(o, { reduced: calm, zen }); // 🪧 PASS 알약에 도현(빼기면 다인) 이름
+    if (!calm) office.react(reactPlan(info.fx, { zen: dw('ZEN'), meet: Object.entries(office.people).filter(([, p]) => p.atMeet || p.atSell).map(([k]) => k), has: k => !!office.people[k] }));
+    const sr = $('#fx-sr'); if (sr) sr.textContent = info.sr; // 화면 읽기용 한 줄
+    return undefined;
+  },
+});
+// 🧭 3D 가 꺼지면(오류·GPU 뺏김·⚙ 끔) 줄에 남은 것을 먼저 픽셀 팝업으로 → 순서 그대로 · 3D 간판·알약도 바로 치움
+function fxFlush() { fxq.flush(pxPop); try { office.r3?.fxClear?.(); } catch { /* 그림만 */ } }
+function fxPop(o) { if (fxRoute({ r3: office.r3, on: fxSet() }) === '3d') { fxq.push(o); return; } if (fxq.length || fxq.busy) fxFlush(); pxPop(o); }
+document.addEventListener?.('visibilitychange', () => fxq.kick());
+window.__fxPop = fxPop; window.__fxq = fxq; // 테스트용
 
 // 📸 한 장 요약: 캡처 한 장으로 핵심 숫자 전부
 // 🧪 출구 규칙 백테스트: 지난 스캘핑 매수 시점들에 손절·목표·본전 보호·20분 점검 조합을 1분봉으로 다시 돌림 (AI 0원)
@@ -600,7 +622,7 @@ const ui = {
     if (!busy) showTab(tab);
   },
   fx: kind => { office.burst(kind === 'surge' ? 'buy' : kind); beep(SFX[kind] || SFX.buy); if (kind === 'buy') try { floor?.bought(); } catch { /* 화면만 */ } }, // 🔧 v212.1 'surge' = 급등 알림 (매수 아님)
-  popup: o => pxPop(o),
+  popup: o => fxPop(o), // 🏆 v226.13 3D 사무실이면 3D 연출 · 아니면 예전 픽셀 팝업
   deskSig: () => { office.deskSig = Date.now(); }, // 🎯 v212 유진 모니터 벽 깜빡
   toss: (from, to) => office.toss(from, to),
   gather: (froms, to) => office.gather(froms, to),
@@ -1507,6 +1529,7 @@ function fillForm() {
   if (f.elements.office3d) f.elements.office3d.value = String(c.office3d !== false); // 🏢 v193
   if (f.elements.srvMode) f.elements.srvMode.value = c.srvMode === 'view' ? 'view' : 'off'; // ☁️ v226 서버 보기
   if (f.elements.groupReview) f.elements.groupReview.value = String(c.groupReview !== false); // 🗣 v220
+  if (f.elements.fx3d) f.elements.fx3d.value = String(c.fx3d !== false); // 🏆 v226.13
   if (f.elements.autoSleepMin) f.elements.autoSleepMin.value = String([5, 10, 30].includes(+c.autoSleepMin) ? +c.autoSleepMin : 0); // 🌙 v193
   tgFormFill(f, c); // ✈️ v216
   drawCoins();
@@ -1598,6 +1621,7 @@ $('#settings').onsubmit = ev => {
   if (f.elements.office3d) c.office3d = f.elements.office3d.value !== 'false'; // 🏢 v193 3D 사무실
   if (f.elements.srvMode) c.srvMode = f.elements.srvMode.value === 'view' ? 'view' : 'off'; // ☁️ v226 서버 보기
   if (f.elements.groupReview) c.groupReview = f.elements.groupReview.value !== 'false'; // 🗣 v220 단체 복기
+  if (f.elements.fx3d) { c.fx3d = f.elements.fx3d.value !== 'false'; if (!c.fx3d) fxFlush(); } // 🏆 v226.13 3D 결과 연출 (끄면 바로 치움)
   if (f.elements.autoSleepMin) c.autoSleepMin = [5, 10, 30].includes(+f.elements.autoSleepMin.value) ? +f.elements.autoSleepMin.value : 0; // 🌙 v193 자동 절전
   tgFormSave(f, c); // ✈️ v216 텔레그램 알림 (토큰·채팅 ID 는 이 폰 설정에만)
   const numKept = numsSave(c, k => f.elements[k]?.value ?? null, NUMS); // 🐞 v226.14 빈 칸·0 이하는 예전 값 그대로 · 범위는 끝값으로
@@ -1835,7 +1859,7 @@ function enterSleep(by = 'manual') {
 }
 function exitSleep() {
   if ($('#sleep').classList.contains('hide')) return;
-  $('#sleep').classList.add('hide'); office.paused = false; clearInterval(sleepT); sleepT = null; lastTouch = Date.now(); render(); // 🌙 깨면(알람·오토 끝 포함) 자동 절전 시간 처음부터
+  $('#sleep').classList.add('hide'); office.paused = false; fxq.kick(); clearInterval(sleepT); sleepT = null; lastTouch = Date.now(); render(); // 🌙 깨면(알람·오토 끝 포함) 자동 절전 시간 처음부터
 }
 function drawSleep() {
   const st = engine.st, au = st.auto?.on ? st.auto : null, box = $('#sleep-box');

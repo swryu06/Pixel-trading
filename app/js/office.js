@@ -524,7 +524,7 @@ export class Office {
     this.cat = new Cat(); this.fx = new Particles(); this.papers = new Papers();
     this.ticker = ''; this.alertUntil = 0; this.t = 0; this.prev = performance.now();
     this.bubbles = {}; this.lv = {};
-    this._paused = false; this.visible = true; this.r3 = null; // 🏢 v193 3D 사무실 (office3d.js) · 사무실 탭 보임
+    this._paused = false; this.visible = true; this.r3 = null; this.reacts = null; // 🏢 v193 3D 사무실 (office3d.js) · 사무실 탭 보임
     this.rng = mkRng((Math.random() * 2 ** 31) | 0); this.wanderOff = false; // 🚶 쉬는 시간 산책 (시험은 o.rng = mkRng(씨앗))
     canvas.addEventListener('click', e => this.tap(e));
     // 🌙 절전이면 rAF 자체를 멈춤 (paused = false 로 다시 돎) · 🏢 3D 는 초당 30번 (다른 탭이면 걷기 계산만 15번)
@@ -564,6 +564,9 @@ export class Office {
     this.bgHour = -1;
     for (const k of Object.keys(this.bubbles)) this.place(k);
   }
+  // 🙌 v226.13 결과 반응 (3D 사무실이 읽어 자세에 더함 · 자리·회의·걷기 상태는 안 건드림) — plan { 키: 'cheer'|'clap'|'slump'|'nod'|'stamp' }
+  react(plan, ms = 2600) { const p = {}; for (const [k, v] of Object.entries(plan || {})) if (this.people[k] && typeof v === 'string') p[k] = v; this.reacts = Object.keys(p).length ? { plan: p, t0: this.t, until: this.t + Math.max(0, +ms || 0) } : null; return this.reacts; }
+  reaction(k, t = this.t) { const r = this.reacts; if (!r) return null; if (t >= r.until) { this.reacts = null; return null; } const kind = r.plan[k]; return kind ? { kind, age: t - r.t0 } : null; }
   // 📈 화이트보드 화면 위치 (시험·3D 공통)
   boardPoint() {
     if (this.r3) return this.r3.boardPoint();

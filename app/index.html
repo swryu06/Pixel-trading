@@ -47,6 +47,7 @@
       <div class="elapsed" id="oh-el">대기</div>
       <canvas id="office"></canvas>
       <div id="overlay"></div>
+      <div id="fx-sr" class="srline" role="status" aria-live="polite"></div>
     </div>
     <div class="card stcard" id="stcard"><div class="st-l"><div class="st-h"><b id="st-coin">전체 코인</b><span id="st-mode" class="lbl">스캘핑</span></div><div id="st-big" class="st-big">대기 중</div><div id="st-sub" class="lbl st-sub">—</div></div><div class="st-r"><div class="kv"><span>경과</span><b id="st-el" class="big">0:00</b></div><div class="kv"><span>완료</span><b id="st-done">0/6</b></div><div class="prog"><i id="st-prog"></i></div></div></div>
     <div class="card stepcard"><div id="steps" class="steps"></div></div>
@@ -325,6 +326,7 @@
       </fieldset>
       <label>효과음<select name="sound"><option value="on">켜기 (무음 스위치 따름)</option><option value="always">무음 모드에서도 켜기</option><option value="off">끄기</option></select></label>
       <div class="two"><label>🏢 3D 사무실 (v193)<select name="office3d"><option value="true">켬: 움직이는 3D 사무실 (안 되는 폰은 픽셀 사무실)</option><option value="false">끔: 예전 픽셀 사무실</option></select></label><label>🌙 자동 절전 (v193)<select name="autoSleepMin"><option value="0">끔</option><option value="5">5분 안 만지면 절전 화면</option><option value="10">10분 안 만지면 절전 화면</option><option value="30">30분 안 만지면 절전 화면</option></select></label></div>
+      <label>🏆 3D 결과 연출 (v226.13)<select name="fx3d"><option value="true">켬: 3D 사무실에서 🪧 나무 간판·반응·조명</option><option value="false">끔: 예전 픽셀 팝업</option></select></label>
       <label>🗣 단체 복기 (v220)<select name="groupReview"><option value="true">켬: 밤 10시 넘어 하루 복기 회의</option><option value="false">끔</option></select></label>
       <!-- ✈️ v216 텔레그램 알림 (api.telegram.org 로만 · 토큰·채팅 ID 는 이 폰에만) -->
       <label>✈️ 텔레그램 알림<select name="tgOn"><option value="true">켬</option><option value="false">끔</option></select></label>
