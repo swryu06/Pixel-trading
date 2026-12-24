@@ -44,7 +44,7 @@
 	# 서버 설정 버전 (앱이 업데이트됐는지 확인용, 비밀번호 없이)
 	handle /version {
 		header Access-Control-Allow-Origin "{$APP_ORIGIN}"
-		respond "upbit-1" 200
+		respond "srv-1" 200
 	}
 
 	# 앱 비밀번호가 틀리면 거절
@@ -68,6 +68,22 @@
 			header_up -X-Forwarded-For
 			header_up -X-Forwarded-Host
 			header_up -X-Forwarded-Proto
+			header_down -Access-Control-Allow-Origin
+		}
+	}
+
+	# ☁️ 24시간 매매 서버 (같은 서버 안의 runner, 127.0.0.1만). 비밀번호 검사 뒤에만 열림
+	handle /srv/* {
+		request_body {
+			max_size 64KB
+		}
+		uri strip_prefix /srv
+		header >Access-Control-Allow-Origin "{$APP_ORIGIN}"
+		header >Vary "Origin"
+		header >Cache-Control "no-store"
+		reverse_proxy 127.0.0.1:8790 {
+			header_up -X-Relay-Key
+			header_up -Cookie
 			header_down -Access-Control-Allow-Origin
 		}
 	}

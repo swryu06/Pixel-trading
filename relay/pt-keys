@@ -1,0 +1,55 @@
+#!/bin/sh
+# 🔑 24시간 매매 서버에 키 넣기:  sudo pt-keys
+# 입력한 글자는 화면에 안 보입니다. 비워 두고 Enter 를 누르면 예전 값을 그대로 둡니다.
+# 키는 /etc/pt-srv/secrets.json (pt-srv 만 읽기, 600) 에만 저장됩니다. 화면·로그에 절대 안 나옵니다.
+set -eu
+F=/etc/pt-srv/secrets.json
+[ "$(id -u)" = 0 ] || { echo "sudo pt-keys 로 돌려 주세요"; exit 1; }
+id pt-srv >/dev/null 2>&1 || { echo "먼저 서버 설치 스크립트(srv-install.sh)를 돌려 주세요"; exit 1; }
+command -v node >/dev/null 2>&1 || { echo "node 가 없습니다. 설치 스크립트를 다시 돌려 주세요"; exit 1; }
+
+trap 'stty echo </dev/tty 2>/dev/null || true' EXIT INT TERM
+ANS=''
+ask() {
+  printf '%s: ' "$1" >/dev/tty
+  stty -echo </dev/tty
+  IFS= read -r ANS </dev/tty || ANS=''
+  stty echo </dev/tty
+  printf '\n' >/dev/tty
+}
+
+echo "빗썸 키 넣기 (글자가 안 보여도 입력되고 있어요)"
+ask "1/5 빗썸 Access Key";  PT_K_bithumbKey=$ANS
+ask "2/5 빗썸 Secret Key";  PT_K_bithumbSecret=$ANS
+ask "3/5 Claude API 키 (없으면 Enter)"; PT_K_claudeKey=$ANS
+ask "4/5 텔레그램 봇 토큰 (없으면 Enter)"; PT_K_tgToken=$ANS
+ask "5/5 텔레그램 채팅 ID (없으면 Enter)"; PT_K_tgChat=$ANS
+PT_K_relayKey=$(cat /etc/pt-relay/key 2>/dev/null || true)
+export PT_K_bithumbKey PT_K_bithumbSecret PT_K_claudeKey PT_K_tgToken PT_K_tgChat PT_K_relayKey
+ANS=''
+
+umask 077
+TMP="$F.tmp.$$"
+# 값은 환경 변수로만 넘김 (명령줄 ps 에 안 보이게)
+PT_F="$F" PT_TMP="$TMP" node -e '
+const fs = require("fs");
+const F = process.env.PT_F, TMP = process.env.PT_TMP;
+let old = {};
+try { old = JSON.parse(fs.readFileSync(F, "utf8")) || {}; } catch {}
+const out = {};
+for (const k of ["bithumbKey", "bithumbSecret", "claudeKey", "tgToken", "tgChat", "relayKey"]) {
+  const v = String(process.env["PT_K_" + k] || "").trim();
+  if (v) out[k] = v; else if (typeof old[k] === "string" && old[k]) out[k] = old[k];
+}
+if (!out.bithumbKey || !out.bithumbSecret) { console.error("빗썸 Access Key 와 Secret Key 는 꼭 필요합니다. 다시 돌려 주세요."); process.exit(2); }
+fs.writeFileSync(TMP, JSON.stringify(out), { mode: 0o600 });
+const has = k => out[k] ? "있음" : "없음";
+console.log(`저장: 빗썸 키 있음 · Claude ${has("claudeKey")} · 텔레그램 ${out.tgToken && out.tgChat ? "있음" : "없음"}`);
+' || { rm -f "$TMP"; exit 1; }
+chown pt-srv:pt-srv "$TMP"
+chmod 600 "$TMP"
+mv -f "$TMP" "$F"
+unset PT_K_bithumbKey PT_K_bithumbSecret PT_K_claudeKey PT_K_tgToken PT_K_tgChat PT_K_relayKey
+
+systemctl restart pt-srv
+echo "✅ 키 저장 · 서버 다시 켬. 1분 뒤 'sudo pt-srv-status' 로 확인하세요."

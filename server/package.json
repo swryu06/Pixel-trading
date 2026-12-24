@@ -1,0 +1,11 @@
+{
+  "name": "pt-srv",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Pixel Trading 24h server runner (headless app)",
+  "type": "module",
+  "main": "runner.mjs",
+  "engines": { "node": ">=20" },
+  "scripts": { "start": "node runner.mjs" },
+  "dependencies": { "playwright": "^1.49.0" }
+}
