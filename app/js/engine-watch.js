@@ -4,7 +4,7 @@ import { nameOf } from './names.js';
 import { bithumbFor } from './bithumb.js';
 import { AI } from './ai.js';
 import { isCreditErr } from './llm.js';
-import { snapshot, coinPick, isStable } from './market.js';
+import { snapshot, coinPick, isStable, warnRead } from './market.js';
 import { simReport, scalpReport } from './simtalk.js';
 import { runReview, activeRules } from './review.js';
 import { runResearch, reflect, reflectReq, scoreNeed, recheckWait, runSellMeeting, waitBase, pct100, riskKo, EXTRA } from './agents.js';
@@ -69,7 +69,7 @@ export const methods = {
       const krw = ms.filter(m => m.market.startsWith('KRW-'));
       this.names = { ...Object.fromEntries(krw.map(m => [m.market, m.korean_name])), ...(this.names || {}) };
       this.enNames = Object.fromEntries(krw.map(m => [m.market, m.english_name || ''])); // 📰 뉴스 신호 코인 찾기 (영어 이름)
-      this.allM = { at: now, list: krw.map(m => m.market).filter(m => !isStable(m)) };
+      this.allM = { at: now, list: krw.map(m => m.market).filter(m => !isStable(m)), usdt: krw.some(m => m.market === 'KRW-USDT') }; // 🌏 v226.15 테더는 매매 목록엔 안 넣고 김프 계산용 시세만
     }
     return this.allM.list;
   },
@@ -134,7 +134,8 @@ export const methods = {
     const hv = this.hourValues(now);
     if (!hv) return null;
     const ub = this.st.upBlock || {}, inBase = new Set([...this.st.positions.map(p => p.market), ...(this.st.watch?.coins || []).map(c => c.m)]);
-    const warned = new Set(((await this.api.warnings?.().catch(() => [])) || []).map(w => w.market));
+    const wr = await warnRead(this.api); if (!wr.ok) return null; // 🚨 v226.15 유의 목록을 못 읽으면 이번 훑기는 안 함 (닫힘)
+    const warned = wr.set;
     const done = this.cfg.protect !== false ? protectTrades(J.trades(), this.cfg) : null;
     const pick = surveyPick(hv, m => isStable(m) || inBase.has(m) || ub[m] > now || warned.has(m) || (done ? coinHits(done, m, now).length > 0 : false));
     const sp = pick.length ? await surveySpreads(this.api, pick.map(([m]) => m)) : {};
@@ -279,11 +280,12 @@ export const methods = {
   async pollAll(now = Date.now()) {
     await this.krwMarkets(now);
     const ts = [];
-    for (let i = 0; i < this.allM.list.length; i += 100) ts.push(...await this.api.ticker(this.allM.list.slice(i, i + 100)));
-    const acc = {}, px = {};
-    for (const t of ts) { acc[t.market] = +t.acc_trade_price || 0; px[t.market] = +t.trade_price; }
+    const L = this.allM.usdt ? [...this.allM.list, 'KRW-USDT'] : this.allM.list; // 🌏 v226.15 KRW-USDT 도 같이 받음 (예전엔 빠져서 김프가 한 번도 계산 안 됨)
+    for (let i = 0; i < L.length; i += 100) ts.push(...await this.api.ticker(L.slice(i, i + 100)));
+    const acc = {}, px = {}; let usdt = null;
+    for (const t of ts) { if (t.market === 'KRW-USDT') { usdt = +t.trade_price || null; continue; } acc[t.market] = +t.acc_trade_price || 0; px[t.market] = +t.trade_price; } // 테더는 px 에 안 넣음 (매매·급등 감시 목록 그대로)
     const h = (this.polls ||= []);
-    h.push({ at: now, acc, px });
+    h.push({ at: now, acc, px, ...(usdt > 0 ? { usdt } : {}) });
     while (h.length && now - h[0].at > HOT.keepMin * 60e3) h.shift();
     if (this.cfg.btcGuard !== false) this.btcWatch(now);
     return ts.length;

@@ -86,7 +86,7 @@ test('⚡ 낡음: 구독 중 20초 동안 메시지 없으면 끊고 다시 · P
   const x = rt(); const { r, made } = x;
   r.start(); r.want(['KRW-A']); made[0].onopen();
   x.step(RT.pingMs); r.check(); assert.equal(made[0].sent.at(-1), 'PING');
-  r.handle('{"status":"UP"}', x.now()); assert.equal(r.healthy(), true);
+  r.handle('{"status":"UP"}', x.now()); assert.equal(r.healthy(), false, '🩹 v226.15 PING 답만으로는 건강 아님 (시세가 와야)');
   x.step(RT.staleMs); r.check(); assert.equal(r.ws, made[0], '딱 20초는 아직');
   x.step(1); assert.equal(r.check(), 'stale'); assert.equal(made[0].closed, true); assert.equal(r.ws, null);
   x.step(1000); r.check(); assert.equal(made.length, 2);
@@ -156,9 +156,9 @@ test('⚡ 실시간 5분봉: 한국 시각 5분 경계 · 경계 넘는 체결 �
   assert.deepEqual(lb.flush(b0 + 600e3 + RT.barGraceMs - 1), []);
   const f = lb.flush(b0 + 600e3 + RT.barGraceMs); assert.equal(f.length, 1); assert.equal(f[0].c, 102);
   // Realtime: 같은 연결로 끝까지 받았을 때만 봉을 알림
-  const x = rt({ t0: b0 + 10e3 }); const { r, made, bars } = x;
+  const x = rt({ t0: b0 + 2e3 }); const { r, made, bars } = x; // 🩹 v226.15 봉 시작 5초 안에 연결·첫 체결 (그보다 늦으면 일부만 본 봉이라 안 알림)
   r.start(); r.want(['KRW-A']); made[0].onopen();
-  r.handle(JSON.stringify({ code: 'KRW-A', trade_price: 99, trade_timestamp: b0 + 10e3 }), x.now());
+  r.handle(JSON.stringify({ code: 'KRW-A', trade_price: 99, trade_timestamp: b0 + 2e3 }), x.now());
   x.at(b0 + 299e3); r.handle(JSON.stringify({ code: 'KRW-A', trade_price: 97, trade_timestamp: b0 + 299e3 }), x.now());
   x.at(b0 + 300e3 + 500); r.handle('{"status":"UP"}', x.now()); r.check(); assert.equal(bars.length, 0, '1.5초 기다림');
   x.at(b0 + 300e3 + RT.barGraceMs); r.check(); assert.equal(bars.length, 1); assert.deepEqual([bars[0].m, bars[0].c, bars[0].l, bars[0].src], ['KRW-A', 97, 97, 'ws']);
@@ -381,9 +381,9 @@ const FD_WAIT = K => K.FD.rtWaitMs;
 
 test('🔧 폰 시계가 거래소보다 빠르면 봉 마감도 거래소 시각으로 · 다시 연결 기다림 중엔 바뀐 목록으로 바로 연결 안 함 · 실시간만으로 본 5초 점검은 출처 그대로', async () => {
   const b0 = Date.UTC(2026, 11, 22, 1, 5), fast = 3000; // 폰이 3초 빠름
-  const x = rt({ t0: b0 + 10e3 + fast }); const { r, made, bars } = x;
+  const x = rt({ t0: b0 + 2e3 + fast }); const { r, made, bars } = x; // 🩹 v226.15 봉 시작 5초 안에 연결
   r.start(); r.want(['KRW-A']); made[0].onopen();
-  r.handle(JSON.stringify({ code: 'KRW-A', trade_price: 99, trade_timestamp: b0 + 10e3 }), x.now());
+  r.handle(JSON.stringify({ code: 'KRW-A', trade_price: 99, trade_timestamp: b0 + 2e3 }), x.now());
   x.at(b0 + 299e3 + fast); r.handle(JSON.stringify({ code: 'KRW-A', trade_price: 97, trade_timestamp: b0 + 299e3 }), x.now());
   x.at(b0 + 300e3 + RT.barGraceMs + 100); r.handle('{"status":"UP"}', x.now()); r.check(); assert.equal(bars.length, 0, '폰 시계로는 지났지만 거래소 시각으로는 아직');
   r.handle(JSON.stringify({ code: 'KRW-A', trade_price: 96, trade_timestamp: b0 + 299_800 }), x.now()); // 같은 봉의 늦은 체결

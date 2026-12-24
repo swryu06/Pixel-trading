@@ -20,7 +20,7 @@
 //  ⚙ themeLane: auto(기본: 증명되면 ⚡스캘핑에서 덜 오른 코인을 바로 회의 — 📰 뉴스 신호처럼 · 사는 건 회의가 정함 · 회의·매수 길의 모든 막기 그대로)
 //   · shadow(기록·채점·증명만 · 회의 안 엶) · off(아무것도 안 함: 받기·기록·채점 모두 쉼)
 import { load, save, room } from './store.js';
-import { isStable } from './market.js';
+import { isStable, warnRead } from './market.js';
 import { cgJSON, cgFree } from './community.js';
 import { scoreFast } from './fastlane.js';
 import { scalpPlan, atrPctOf, isScalp } from './sim.js';
@@ -349,7 +349,8 @@ export const methods = {
     const held = new Set(this.st.positions.map(p => p.market)), ub = this.st.upBlock || {};
     let sigs = themeScan(this.polls, map, hv, now, m => isStable(m) || held.has(m) || ub[m] > now);
     if (!sigs.length) return 0;
-    const warn = new Set(((await this.api.warnings().catch(() => null)) || []).map(w => w.market)); // 빗썸 유의 종목은 뺌
+    const wr = await warnRead(this.api); if (!wr.ok) { this.log?.(`🧩 테마 신호: ${wr.why} → 이번엔 안 봐요`, 'SIM'); return 0; } // 🚨 v226.15 못 읽으면 닫힘
+    const warn = wr.set; // 빗썸 유의 종목은 뺌
     this.themeWarn = warn;
     sigs = sigs.map(s => ({ ...s, lags: s.lags.filter(g => !warn.has(g.m)) })).filter(s => s.lags.length);
     const log = themeLog(), picks = themePick(sigs, log, now);
