@@ -26,6 +26,7 @@ import { autCheck } from './autopsy.js';
 import * as S from './store.js';
 import { CircuitBreaker, openQuestion, waitsOnHuman } from '../vendor/upstream.mjs';
 import { registerSecrets } from './redact.js';
+import { tgRisk } from './notify.js'; // ✈️ v216
 import { gateState, applyGate } from './meetgate.js';
 import { needConfirm, confirmStep, logConfirm, confirmOff, confirmDue, scoreConfirm, saveConfirmScore, CONFIRM, beTune, beSims, beSimFor, saveBeSim, BE, kstTo } from './entry.js';
 import { upGateCheck, logUpGate, dueUpGate, scoreUpGateOne, reasonTag } from './upgate.js';
@@ -264,6 +265,7 @@ export const methods = {
       x.alarmAt = now; this.save();
       this.ui.say('WATCH', this.exitFailLine(pos, now));
       this.ui.alert?.(); this.ui.wake?.();
+      try { tgRisk(this.exitFailLine(pos, now), `x:${pos.id}:${Math.floor(now / 600e3)}`, this.cfg); } catch { /* ✈️ v216 큰 오류: 손절 매도가 안 됨 (10분에 한 번) */ }
     }
   },
   exitFailLine(pos, now = Date.now()) {

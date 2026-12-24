@@ -266,6 +266,6 @@ test('🎯 v213 화면·연결: 카드 🔥 줄·남은 시간 · 후보 칩 · 
   assert.match(html, /⚡ 선행 신호 증명 전 0\/40/); assert.match(html, /🔥 급등 자리 1\/2/);
   assert.match(D.deskBoardText({ deskMode: 'auto' }, D.dsLoad(), D.dkLoad(), []), /🔥 1/);
   const eng = read('app/js/engine.js'); assert.match(eng, /Object\.assign\(Engine\.prototype, deskPlusMethods\)/); assert.match(eng, /deskFlowCodes\?\.\(RT\.maxCodes - c0\.length\)/);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v213';$/m); assert.ok(sw.includes("'js/deskplus.js'"));
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v216';$/m); assert.ok(sw.includes("'js/deskplus.js'"));
   assert.match(read('app/README.md'), /v213/);
 });

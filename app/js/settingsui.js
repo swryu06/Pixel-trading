@@ -11,6 +11,7 @@ export const GROUPS = [
   { id: 'crew', t: '👥 직원·AI' },
   { id: 'proof', t: '🧪 자동 증명 장치', note: '증명되기 전엔 아무것도 안 바뀌어요. 기록(그림자)으로 먼저 채점하고, 여러 날 확실할 때만 켜져요.' },
   { id: 'rules', t: '🔧 세부 매매 규칙' },
+  { id: 'tg', t: '✈️ 텔레그램 알림', note: '매수·매도·위험을 텔레그램으로. 봇 토큰·채팅 ID 는 이 폰에만 저장 (백업에 안 넣음).' },
   { id: 'backup', t: '💾 백업' },
 ];
 const AMS = { ACE: '승우 · 최종 결정', ZEN: '도현 · 판정', NOVA: '기찬 · 뉴스', TARO: '민재 · 차트', DIANA: '재윤 · 수급', VIBE: '영민 · 심리', LEVI: '헌재 · 파생', BULL: '강혁 · 매수론', BEAR: '동헌 · 반대론', BLITZ: '성안 · 계획', AGGR: '태오 · 리스크', NEUT: '서진 · 리스크', CONS: '민호 · 리스크' };
@@ -179,9 +180,17 @@ export const FIELDS = {
   timingProbe: ['rules', '타이밍 맛보기', '압도적 점수면 일부 지금'],
   wideScan: ['rules', '전체 코인 1단계 훑기', '시세로 훑고 상위 30개만 깊게'],
   wideMinEok: ['rules', '1단계 거래대금 문턱 (억 원)', '하루 거래대금 기준'],
+  // ✈️ v216 텔레그램 알림
+  tgOn: ['tg', '✈️ 텔레그램 알림', '토큰·채팅 ID 를 넣어야 켜져요'],
+  tgToken: ['tg', '봇 토큰', 'BotFather 에서 받은 토큰 · 이 폰에만'],
+  tgChat: ['tg', '채팅 ID', "봇에게 말 건 뒤 '채팅 찾기'"],
+  tgBuy: ['tg', '🟢 매수 알림', '모든 매수 (✋ 직접 포함)'],
+  tgSell: ['tg', '🔴 매도 알림', '절반 매도 포함'],
+  tgRisk: ['tg', '⚠ 위험 알림', '하루 손실 한도 · 브레이크 · 새 매수 멈춤 · 손절 안 됨'],
+  tgDaily: ['tg', '📊 하루 요약', '자정 지나 어제 것 · 지금 모드만'],
 };
 // '바뀜' 표시 안 함 (키·주소는 원래 비어 있는 값)
-const NODIFF = new Set(['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayIP', 'relayKey']);
+const NODIFF = new Set(['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayIP', 'relayKey', 'tgToken', 'tgChat']);
 // 거래 방식 · 맡길 돈은 사람마다 원래 다른 값 → '바뀜' 수에 안 셈 · '기본값으로' 버튼 없음 (한 번 잘못 눌러 실전 금액·방식이 바뀌지 않게)
 export const NORESET = new Set(['mode', 'capitalKRW']);
 // 돈·크기 칸은 '기본값으로' 누를 때 한 번 더 물어봄
@@ -314,8 +323,8 @@ export function setupSettingsUI({ form, status } = {}) {
   // 🧪 전부 기본값(자동)으로
   const proofBtn = mk('div', 'btnrow sfol', '<button type="button" id="sui-proof-reset">🧪 전부 기본값(자동)으로</button>');
   G.proof.body.insertBefore(proofBtn, G.proof.body.children[1] || null);
-  // 붙이기: 묶음 1~6 은 form 안 (저장 그대로), 💾 백업은 form 뒤 카드를 그대로 옮겨 담음
-  for (const g of GROUPS.slice(0, 6)) f.appendChild(G[g.id].d);
+  // 붙이기: 💾 백업 말고는 form 안 (저장 그대로), 💾 백업은 form 뒤 카드를 그대로 옮겨 담음
+  for (const g of GROUPS) if (g.id !== 'backup') f.appendChild(G[g.id].d); // ✈️ v216 묶음이 늘어도 💾 백업만 form 밖
   const bk = doc.querySelector('#bk-save')?.closest('.card');
   if (bk && bk.parentNode) {
     bk.parentNode.insertBefore(G.backup.d, bk);

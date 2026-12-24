@@ -315,6 +315,14 @@
       </fieldset>
       <label>효과음<select name="sound"><option value="on">켜기 (무음 스위치 따름)</option><option value="always">무음 모드에서도 켜기</option><option value="off">끄기</option></select></label>
       <div class="two"><label>🏢 3D 사무실 (v193)<select name="office3d"><option value="true">켬: 움직이는 3D 사무실 (안 되는 폰은 픽셀 사무실)</option><option value="false">끔: 예전 픽셀 사무실</option></select></label><label>🌙 자동 절전 (v193)<select name="autoSleepMin"><option value="0">끔</option><option value="5">5분 안 만지면 절전 화면</option><option value="10">10분 안 만지면 절전 화면</option><option value="30">30분 안 만지면 절전 화면</option></select></label></div>
+      <!-- ✈️ v216 텔레그램 알림 (api.telegram.org 로만 · 토큰·채팅 ID 는 이 폰에만) -->
+      <label>✈️ 텔레그램 알림<select name="tgOn"><option value="true">켬</option><option value="false">끔</option></select></label>
+      <label>봇 토큰<input name="tgToken" type="password" autocomplete="off" spellcheck="false" placeholder="123456789:AA..."></label>
+      <label>채팅 ID<input name="tgChat" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="'채팅 찾기'로 채움"></label>
+      <div class="btnrow"><button type="button" id="tg-find">채팅 찾기</button><button type="button" id="tg-test">시험 보내기</button></div>
+      <pre id="tg-out" class="out"></pre>
+      <div class="two"><label>🟢 매수 알림<select name="tgBuy"><option value="true">켬</option><option value="false">끔</option></select></label><label>🔴 매도 알림<select name="tgSell"><option value="true">켬</option><option value="false">끔</option></select></label></div>
+      <div class="two"><label>⚠ 위험 알림<select name="tgRisk"><option value="true">켬</option><option value="false">끔</option></select></label><label>📊 하루 요약<select name="tgDaily"><option value="false">끔</option><option value="true">켬 (자정 지나)</option></select></label></div>
       <div class="btnrow"><button type="submit" class="primary">저장</button><button type="button" id="reset-dry">가상 매매 초기화</button></div>
       <p class="note">이 프로그램은 수익을 보장하지 않습니다. 기록 탭의 성적이 충분히 쌓이기 전에는 가상 매매로만 쓰세요.</p>
     </form>
