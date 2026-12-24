@@ -6,7 +6,9 @@
 import { SECRET_KEYS } from './backup.js';
 import { redact } from './redact.js';
 
-export const SRV_HOST_KEY = 'pt.srvHost', SRV_RUN_KEY = 'pt.srvRun';
+export const SRV_HOST_KEY = 'pt.srvHost', SRV_RUN_KEY = 'pt.srvRun', SRV_LEASE_KEY = 'pt.srvLease';
+// 서버 프로그램이 넣는 '폰이 최근 10분 안에 실전 매매 중이었음' 시각 → 켤 때 새로 사지 않음
+export const LEASE_HOLD_MS = 10 * 60e3;
 // 다른 곳에서 보내 온 설정에서 늘 빼는 칸 (키 · 서버 주소 · 서버 보기 모드)
 export const PUSH_DROP = [...SECRET_KEYS, 'relayIP', 'srvMode'];
 const lsOf = ls => { try { return ls || globalThis.localStorage || null; } catch { return null; } };
@@ -55,16 +57,22 @@ export function srvStatus(engine, { ver = '', logs = [], trades = [], desk = nul
 
 // ── 주문·회의가 도는 중이 아니면 true (서버 새로고침 전에 확인)
 export function srvIdle(engine) {
-  try { return !engine.busy && !engine.closing?.size && !engine.sellBusy?.size && !engine.broker?.busy?.() && !engine.gapBusy; } catch { return false; }
+  try { return !engine.busy && !engine.closing?.size && !engine.sellBusy?.size && !engine.broker?.busy?.() && !engine.gapBusy && !(engine.buyN > 0) && !engine.waitIn && !engine.fastBusy; } catch { return false; }
 }
 
 // ── 지난 근무 상태 저장·되살리기
 export function runOf(engine) { return { run: !!engine.timer, auto: !!engine.st?.auto?.on, kill: !!engine.st?.kill, at: Date.now() }; }
 export function saveRun(engine, ls) { try { const l = lsOf(ls); if (!l) return; const r = runOf(engine), o = loadRun(l); if (o && o.run === r.run && o.auto === r.auto && o.kill === r.kill) return; l.setItem(SRV_RUN_KEY, JSON.stringify(r)); } catch { /* 그대로 */ } }
 export function loadRun(ls) { try { const o = JSON.parse(lsOf(ls)?.getItem(SRV_RUN_KEY) || 'null'); return o && typeof o === 'object' ? { run: !!o.run, auto: !!o.auto, kill: !!o.kill } : null; } catch { return null; } }
+export function leaseHeld(ls, now = Date.now()) { try { const t = +lsOf(ls)?.getItem(SRV_LEASE_KEY); return t > 0 && now - t < LEASE_HOLD_MS; } catch { return false; } }
 // 켤 때: 새 매수 멈춤 → 오토 → 근무 순서로 맞춤
-export function restoreRun(engine, ls, { start = () => engine.start(), log = () => {} } = {}) {
-  const r = loadRun(ls); if (!r) return null;
+//  폰이 최근에 실전 매매 중이었으면(pt.srvLease) 새 매수 멈춤으로 켜고 오토는 안 켬 (두 곳에서 사지 않게 · 보유 감시는 함)
+export function restoreRun(engine, ls, { start = () => engine.start(), log = () => {}, now = Date.now() } = {}) {
+  let r = loadRun(ls); if (!r) return null;
+  if (leaseHeld(ls, now) && engine.cfg?.mode === 'live') {
+    r = { ...r, kill: true, auto: false };
+    log('☁️ 폰이 실전 매매 중이라 서버는 새 매수 멈춤으로 켭니다');
+  }
   try { if (!!engine.st.kill !== r.kill) engine.toggleKill(); } catch { /* 그대로 */ }
   if (r.auto && !engine.st.auto?.on && !r.kill) { try { autoOn(engine); } catch (e) { log(`☁️ 오토를 못 되살림: ${e.message}`); } }
   if (r.run && !engine.timer) start();
@@ -75,7 +83,8 @@ function autoOn(engine) { engine.startAuto({ coins: [], maxBuys: null, untilMs: 
 // ── 서버 페이지 안 고리 (main.js 가 엔진과 함께 만듦)
 export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], trades = () => [], desk = () => null, start = () => engine.start(), stop = () => engine.stop(), render = () => {}, reload = () => globalThis.location?.reload?.(), log = () => {} } = {}) {
   const host = isSrvHost(ls);
-  const save = () => { if (host) saveRun(engine, ls); };
+  let drained = null; // 다시 열기 전 잠깐 새 매수 멈춤 (그 상태는 저장하지 않음)
+  const save = () => { if (host && !drained) saveRun(engine, ls); };
   // 엔진이 한 번 돌 때마다 ptBeat
   if (engine && !engine.__beat) {
     const t0 = engine.tick.bind(engine);
@@ -98,8 +107,17 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
             else if (!want && st.auto?.on) engine.stopAuto('대표님이 멈춤 (☁️ 서버)');
             break;
           }
-          case 'pause': if (!st.kill) engine.toggleKill(); break;
-          case 'resume': if (st.kill) engine.toggleKill(); break;
+          case 'pause': if (drained) { drained.kill = true; drained.auto = false; } else if (!st.kill) engine.toggleKill(); break;
+          case 'resume': if (drained) { drained.kill = false; break; } if (st.kill) engine.toggleKill(); break;
+          // 서버 프로그램만 씀: 다시 열기 전에 새 매수·회의 막기 (저장 안 함 → 다시 열면 원래대로)
+          case 'drain': if (!drained) { drained = { kill: !!st.kill, auto: !!st.auto?.on }; if (!st.kill) engine.toggleKill(); } return { ok: true, msg: '새 매수 막음' };
+          case 'undrain': {
+            if (!drained) return { ok: true, msg: '그대로' };
+            const d = drained; drained = null;
+            if (!d.kill && st.kill) engine.toggleKill();
+            if (d.auto && !d.kill && !st.auto?.on) { try { autoOn(engine); } catch (e) { log(`☁️ 오토를 못 되살림: ${e.message}`); } }
+            return { ok: true, msg: '원래대로' };
+          }
           case 'reload': setTimeout(function wait(n = 0) { if (api.idle() || n > 60) reload(); else setTimeout(() => wait(n + 1), 1000); }, 300); save(); return { ok: true, msg: '새로고침할게요' };
           case 'settings': {
             const inc = stripPush(arg);

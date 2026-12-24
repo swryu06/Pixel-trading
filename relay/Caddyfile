@@ -2,6 +2,14 @@
 # 빗썸 키는 여기 없습니다. 폰이 서명한 요청을 그대로 전달만 합니다.
 {
 	admin off
+	# 로그에 비밀번호(X-Relay-Key)가 남지 않게 (서버 프로그램이 꺼져 502 일 때 Caddy 가 요청 헤더를 통째로 적음)
+	log default {
+		format filter {
+			wrap console
+			request>headers>X-Relay-Key delete
+			request>headers>X-Pt-Srv delete
+		}
+	}
 }
 
 # 뉴스 RSS 전달: 정해진 언론사 주소로만 보냄 (아무 주소나 열어 주는 프록시가 아님)
@@ -44,7 +52,7 @@
 	# 서버 설정 버전 (앱이 업데이트됐는지 확인용, 비밀번호 없이)
 	handle /version {
 		header Access-Control-Allow-Origin "{$APP_ORIGIN}"
-		respond "srv-1" 200
+		respond "srv-2" 200
 	}
 
 	# 앱 비밀번호가 틀리면 거절
@@ -84,6 +92,8 @@
 		reverse_proxy 127.0.0.1:8790 {
 			header_up -X-Relay-Key
 			header_up -Cookie
+			# 서버 프로그램은 이 토큰이 맞을 때만 답함 (같은 서버의 다른 프로그램이 함부로 못 부르게)
+			header_up X-PT-Srv "{file./etc/pt-relay/srv-token}"
 			header_down -Access-Control-Allow-Origin
 		}
 	}
@@ -148,5 +158,15 @@
 	handle {
 		header Access-Control-Allow-Origin "{$APP_ORIGIN}"
 		respond "not found" 404
+	}
+
+	# 서버 프로그램이 꺼져 있을 때 (/srv 만): 짧은 글로 답함 · 폰이 읽을 수 있게
+	handle_errors {
+		@srv expression `{http.request.orig_uri.path}.startsWith("/srv/")`
+		handle @srv {
+			header Access-Control-Allow-Origin "{$APP_ORIGIN}"
+			header Cache-Control "no-store"
+			respond "srv down" {err.status_code}
+		}
 	}
 }

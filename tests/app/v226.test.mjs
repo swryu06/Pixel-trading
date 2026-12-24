@@ -103,7 +103,7 @@ test('☁️ 보기 모드면 이 폰 근무(가상·실전 모두) 막음 · �
   assert.match(main, /\$\('#b-now'\)\.onclick = async \(\) => \{ if \(!engine\.timer\) \{ if \(!\(await startGate\(\)\)\) return;/, '지금 분석');
   assert.match(main, /\$\('#ex-go'\)\.onclick = async \(\) => \{\n\s+if \(!engine\.timer && !\(await startGate/, '임시 근무');
   assert.match(main, /if \(!engine\.timer && !\(await startGate\(err\)\)\) return;/, '오토');
-  assert.match(main, /if \(!needGate\(\)\) go\(\); else startGate\(\)/, '켤 때 보유 감시');
+  assert.match(main, /if \(!needGate\(\)\) go\(false\); else localStartGate\(\{ cfg: engine\.cfg, srvHost: SRV_HOST \}\)\.then\(g => go\(!g\.ok\), \(\) => go\(true\)\)/, '켤 때 보유 감시는 늘 · 막히면 새 매수만 멈춤');
   assert.match(main, /if \(running && !viewNow\) engine\.start\(\)/, '보기로 바꾸면 이 폰 근무 끔');
   // 텔레그램: 보기 모드면 이 폰은 안 보냄
   N.tgReset(); N.tgDeps({ cfg: () => ({ tgOn: true, tgToken: SEC.tgToken, tgChat: '987654321' }), fetch: async () => ({ ok: true, json: async () => ({ ok: true }) }), later: () => {} });
@@ -112,7 +112,7 @@ test('☁️ 보기 모드면 이 폰 근무(가상·실전 모두) 막음 · �
   assert.match(main, /tgMute\(!SRV_HOST && viewOn\(engine\.cfg\)\)/);
 });
 
-test('☁️ 두 군데 매매 막기: 서버가 실전 매매 중이면 이 폰 실전 근무 거절 · 서버 없음·404·끊김이면 켬', async () => {
+test('☁️ 두 군데 매매 막기: 서버가 실전 매매 중이면 이 폰 실전 근무 거절 · 404(서버 프로그램 없음)면 켬 · 끊김·403·502·준비 중이면 애매(묻기)', async () => {
   const cfg = { srvMode: 'off', mode: 'live', relayIP: '3.38.120.15', relayKey: SEC.relayKey };
   const seen = [];
   const mk = (resp, delay = 0) => async (url, o) => { seen.push({ url, o }); if (delay) await new Promise(r => setTimeout(r, delay)); if (resp instanceof Error) throw resp; return resp; };
@@ -122,7 +122,11 @@ test('☁️ 두 군데 매매 막기: 서버가 실전 매매 중이면 이 폰
   assert.equal(seen[0].o.headers['x-relay-key'], SEC.relayKey); assert.ok(seen[0].o.signal, '2초 제한');
   assert.equal(V.GUARD_MSG, '☁️ 서버가 매매 중이에요 · ⚙ 서버 보기로 바꾸세요');
   assert.deepEqual(await V.localStartGate({ cfg, fetchImpl: mk({ ok: false, status: 404, json: async () => ({}) }) }), { ok: true }, '서버 프로그램 없음');
-  assert.deepEqual(await V.localStartGate({ cfg, fetchImpl: mk(new Error('timeout')) }), { ok: true }, '끊김');
+  for (const bad of [new Error('timeout'), { ok: false, status: 403, json: async () => ({}) }, { ok: false, status: 502, json: async () => ({}) }, { ok: true, status: 200, json: async () => ({ ok: false, err: '앱 준비 중' }) }]) {
+    const g = await V.localStartGate({ cfg, fetchImpl: mk(bad) });
+    assert.equal(g.ok, false); assert.equal(g.unsure, true); assert.ok(g.msg.startsWith(V.UNSURE_MSG));
+  }
+  assert.deepEqual(await V.localStartGate({ cfg, fetchImpl: mk({ ok: true, status: 200, json: async () => ({ ok: true, running: true, mode: 'live', paused: true }) }) }), { ok: true }, '서버가 새 매수 멈춤이면 켬');
   assert.deepEqual(await V.localStartGate({ cfg, fetchImpl: mk({ ok: true, status: 200, json: async () => ({ ok: true, running: false, mode: 'live' }) }) }), { ok: true }, '서버 근무 꺼짐');
   assert.deepEqual(await V.localStartGate({ cfg, fetchImpl: mk({ ok: true, status: 200, json: async () => ({ ok: true, running: true, mode: 'paper' }) }) }), { ok: true }, '서버는 가상');
   const n = seen.length;
@@ -131,7 +135,9 @@ test('☁️ 두 군데 매매 막기: 서버가 실전 매매 중이면 이 폰
   assert.equal(seen.length, n);
   const keep = setTimeout(() => {}, 3000); // AbortSignal.timeout 타이머는 node 를 붙잡지 않음
   const t0 = Date.now(); const r = await V.localStartGate({ cfg, fetchImpl: (u, o) => new Promise((_, rej) => o.signal.addEventListener('abort', () => rej(new Error('abort')))), timeoutMs: 50 });
-  assert.deepEqual(r, { ok: true }); assert.ok(Date.now() - t0 < 1000, '답 없으면 기다리지 않고 켬'); clearTimeout(keep);
+  assert.equal(r.unsure, true); assert.ok(Date.now() - t0 < 1000, '답 없으면 오래 기다리지 않음'); clearTimeout(keep);
+  const main = read('app/js/main.js');
+  assert.match(main, /if \(g\.unsure && confirm\(FORCE_ASK\)\)/, '애매하면 대표님께 묻고 켬');
 });
 
 test('☁️ 📤 설정 보내기: 키·서버 주소·서버 보기 모드는 빼고 보냄 · 서버도 받을 때 다시 뺌', async () => {
@@ -217,14 +223,89 @@ test('☁️ 합치기: 폰 오토 버튼 {cmd:auto,on} → 서버 프로그램�
   const { api } = H.makeSrvHost({ engine: e, S, ls: mkLS() });
   const page = { evaluate: (fn, a) => fn(a) }; globalThis.ptSrv = api;
   const b = L.makeBridge(() => page);
-  for (let i = 0; i < 2; i++) { const r = await L.handle({ method: 'POST', path: '/cmd', body: '{"cmd":"auto","on":true}' }, { bridge: b, up: () => 1, reload: async () => '' }); assert.equal(r.json.ok, true); }
+  const J = { 'content-type': 'application/json' };
+  for (let i = 0; i < 2; i++) { const r = await L.handle({ method: 'POST', path: '/cmd', body: '{"cmd":"auto","on":true}', headers: J }, { bridge: b, up: () => 1, reload: async () => '' }); assert.equal(r.json.ok, true); }
   assert.equal(e.st.auto.on, true, '두 번 켜도 켜짐');
-  await L.handle({ method: 'POST', path: '/cmd', body: '{"cmd":"auto","on":false}' }, { bridge: b, up: () => 1, reload: async () => '' });
+  await L.handle({ method: 'POST', path: '/cmd', body: '{"cmd":"auto","on":false}', headers: J }, { bridge: b, up: () => 1, reload: async () => '' });
   assert.equal(e.st.auto.on, false);
   delete globalThis.ptSrv;
   // 같은 경로·같은 명령 이름
-  assert.deepEqual([...L.CMDS].sort(), ['auto', 'pause', 'reload', 'resume', 'settings', 'start', 'stop'].sort());
+  assert.deepEqual([...L.CMDS].sort(), ['auto', 'lease', 'pause', 'reload', 'resume', 'settings', 'start', 'stop', 'update'].sort());
   assert.match(read('relay/Caddyfile'), /handle \/srv\/\* \{[\s\S]*?uri strip_prefix \/srv[\s\S]*?reverse_proxy 127\.0\.0\.1:8790/);
   assert.match(read('app/js/srvview.js'), /\/srv\/\$\{path\}/);
-  assert.equal((await import('../../app/js/social.js')).RELAY_VERSION, 'srv-1');
+  assert.equal((await import('../../app/js/social.js')).RELAY_VERSION, 'srv-2');
+});
+
+test('☁️ 검사 고침: 다시 열기 전 새 매수 막기(drain)는 저장 안 함 · 되돌리면 원래대로 (오토도) · idle 은 매수·대기·빠른 손절도 봄', async () => {
+  const ls = mkLS(); ls.setItem('pt.srvHost', '1');
+  const S = fakeS(), e = fakeEngine(S); e.start(); e.toggleKill = function () { this.st.kill = !this.st.kill; if (this.st.kill) this.stopAuto(); };
+  const h = H.makeSrvHost({ engine: e, S, ls });
+  await h.api.cmd('auto', { on: true }); h.save();
+  assert.deepEqual(H.loadRun(ls), { run: true, auto: true, kill: false });
+  assert.equal((await h.api.cmd('drain')).ok, true);
+  assert.equal(e.st.kill, true); h.save();
+  assert.deepEqual(H.loadRun(ls), { run: true, auto: true, kill: false }, 'drain 상태는 저장 안 함 (다시 열면 원래대로)');
+  await h.api.cmd('undrain');
+  assert.equal(e.st.kill, false); assert.equal(e.st.auto.on, true, '오토도 되살림');
+  // drain 중 대표님 멈춤은 그대로 남음
+  await h.api.cmd('drain'); await h.api.cmd('pause'); await h.api.cmd('undrain');
+  assert.equal(e.st.kill, true);
+  for (const k of ['buyN', 'waitIn', 'fastBusy']) { const x = fakeEngine(fakeS()); x[k] = k === 'buyN' ? 1 : true; assert.equal(H.srvIdle(x), false, k); }
+  assert.equal(H.srvIdle(fakeEngine(fakeS())), true);
+});
+
+test('☁️ 검사 고침: 서버가 켤 때 폰이 최근(10분) 실전 매매 중이었으면 새 매수 멈춤으로 · 오토 안 켬 · 보유 감시는 함', () => {
+  const ls = mkLS(); ls.setItem('pt.srvHost', '1');
+  ls.setItem('pt.srvRun', JSON.stringify({ run: true, auto: true, kill: false }));
+  ls.setItem('pt.srvLease', String(Date.now() - 60e3));
+  const e = fakeEngine(fakeS()); let said = '';
+  H.restoreRun(e, ls, { log: t => { said = t; } });
+  assert.ok(e.timer, '보유 감시'); assert.equal(e.st.kill, true); assert.equal(e.st.auto, null); assert.match(said, /폰이 실전 매매 중/);
+  ls.setItem('pt.srvLease', String(Date.now() - 11 * 60e3));
+  const e2 = fakeEngine(fakeS()); H.restoreRun(e2, ls);
+  assert.equal(e2.st.kill, false); assert.equal(e2.st.auto.on, true, '오래됐으면 그대로');
+  const e3 = fakeEngine(fakeS({ mode: 'dry' })); ls.setItem('pt.srvLease', String(Date.now())); H.restoreRun(e3, ls);
+  assert.equal(e3.st.kill, false, '서버가 가상이면 그대로');
+});
+
+test('☁️ 검사 고침: 폰 실전 근무 중 15초마다 · 서버가 실전으로 사면 이 폰 새 매수 멈춤 · 아니면 lease · 끄면 lease 풀기', async () => {
+  const cfg = { srvMode: 'off', mode: 'live', relayIP: '3.38.120.15', relayKey: SEC.relayKey };
+  const calls = []; let st = { ok: true, running: true, mode: 'live', paused: false }, status = 200;
+  const f = async (u, o) => { calls.push([u.split('/srv/')[1], o.body ? JSON.parse(o.body) : null]); if (u.endsWith('/status')) return { ok: status === 200, status, json: async () => st }; return { ok: true, status: 200, json: async () => ({ ok: true, msg: 'ok' }) }; };
+  const mem = {}; let paused = 0, said = '';
+  assert.equal(await V.phoneGuardStep({ cfg, running: true, killed: false, pause: () => paused++, say: t => { said = t; }, fetchImpl: f, mem }), 'pause');
+  assert.equal(paused, 1); assert.equal(said, V.PHONE_PAUSE_MSG); assert.equal(mem.leased, undefined);
+  st = { ...st, paused: true };
+  assert.equal(await V.phoneGuardStep({ cfg, running: true, killed: false, fetchImpl: f, mem }), 'lease');
+  assert.deepEqual(calls.at(-1), ['cmd', { cmd: 'lease', on: true }]); assert.equal(mem.leased, true);
+  status = 502; assert.equal(await V.phoneGuardStep({ cfg, running: true, killed: false, fetchImpl: f, mem }), 'lease', '애매해도 알림은 보냄');
+  status = 404; assert.equal(await V.phoneGuardStep({ cfg, running: true, killed: false, fetchImpl: f, mem }), 'skip', '서버 프로그램 없음');
+  assert.equal(await V.phoneGuardStep({ cfg, running: false, killed: false, fetchImpl: f, mem }), 'release');
+  assert.deepEqual(calls.at(-1), ['cmd', { cmd: 'lease', on: false }]); assert.equal(mem.leased, false);
+  const n = calls.length;
+  assert.equal(await V.phoneGuardStep({ cfg, running: false, fetchImpl: f, mem }), 'none');
+  assert.equal(await V.phoneGuardStep({ cfg: { ...cfg, mode: 'dry' }, running: true, fetchImpl: f, mem: {} }), 'none', '가상');
+  assert.equal(await V.phoneGuardStep({ cfg: { ...cfg, srvMode: 'view' }, running: true, fetchImpl: f, mem: {} }), 'none', '보기 모드');
+  assert.equal(calls.length, n);
+  const main = read('app/js/main.js');
+  assert.match(main, /phoneGuardStep\(\{ cfg: engine\.cfg, running: !!engine\.timer, killed: !!engine\.st\.kill/);
+});
+
+test('☁️ 검사 고침: 보유·주문 중이면 서버 보기로 못 바꿈 · 설정 보내기는 가상↔실전을 따로 물음 · 새 앱 받기 버튼', () => {
+  const main = read('app/js/main.js');
+  assert.match(main, /viewOn\(c\) && !viewOn\(engine\.cfg\) && \(engine\.st\.positions\.length \|\| engine\.st\.orderIntents\?\.length\)\) \{ \$\('#t-out'\)\.textContent = '보유 중인 코인을 모두 판 뒤에 ☁️ 서버 보기로/);
+  const cfg = { mode: 'dry', capitalKRW: 5, ...SEC };
+  let asked = '';
+  assert.equal('mode' in V.pushBody(cfg, 'live', q => { asked = q; return false; }), false, '아니오면 모드 안 보냄');
+  assert.match(asked, /서버 💰 실전 → 🧪 가상/);
+  assert.equal(V.pushBody(cfg, 'live', () => true).mode, 'dry', '예면 보냄');
+  assert.equal('mode' in V.pushBody(cfg, 'paper', () => { throw new Error('묻지 않음'); }), false, '같으면 안 물음 · 안 보냄');
+  assert.equal('mode' in V.pushBody(cfg, undefined, () => true), false, '서버 모드 모르면 안 보냄');
+  const now = 1_800_000_000_000, j = { ok: true, running: true, mode: 'live', beatAt: now, newVer: 'pt-v230<x>', phone: true, positions: [{ m: 'KRW-A', holdMin: '<b>' }] };
+  const h = V.srvCardHtml(j, { lastOk: now, now, esc: x => String(x).replace(/</g, '&lt;') });
+  assert.ok(h.includes('data-srv="update"') && h.includes('pt-v230x'), '새 앱 받기 (글자 걸러서)');
+  assert.ok(h.includes('📱 폰 실전 중'));
+  assert.ok(!h.includes('<b>분'), 'holdMin 도 esc');
+  assert.ok(!V.srvCardHtml({ ...j, newVer: '' }, { lastOk: now, now }).includes('data-srv="update"'));
+  assert.ok(V.ASK_SRV.update);
 });

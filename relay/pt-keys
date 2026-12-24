@@ -30,7 +30,7 @@ ANS=''
 
 umask 077
 TMP="$F.tmp.$$"
-# 값은 환경 변수로만 넘김 (명령줄 ps 에 안 보이게)
+# 값은 환경 변수로만 넘김 (명령줄 ps 에 안 보이게) · 예전과 같으면 종료 코드 3 (서버를 건드리지 않음)
 PT_F="$F" PT_TMP="$TMP" node -e '
 const fs = require("fs");
 const F = process.env.PT_F, TMP = process.env.PT_TMP;
@@ -42,14 +42,24 @@ for (const k of ["bithumbKey", "bithumbSecret", "claudeKey", "tgToken", "tgChat"
   if (v) out[k] = v; else if (typeof old[k] === "string" && old[k]) out[k] = old[k];
 }
 if (!out.bithumbKey || !out.bithumbSecret) { console.error("빗썸 Access Key 와 Secret Key 는 꼭 필요합니다. 다시 돌려 주세요."); process.exit(2); }
+const same = JSON.stringify(out) === JSON.stringify(old);
 fs.writeFileSync(TMP, JSON.stringify(out), { mode: 0o600 });
 const has = k => out[k] ? "있음" : "없음";
-console.log(`저장: 빗썸 키 있음 · Claude ${has("claudeKey")} · 텔레그램 ${out.tgToken && out.tgChat ? "있음" : "없음"}`);
-' || { rm -f "$TMP"; exit 1; }
+console.log(`저장: 빗썸 키 있음 · Claude ${has("claudeKey")} · 텔레그램 ${out.tgToken && out.tgChat ? "있음" : "없음"}${same ? " (예전과 같음)" : ""}`);
+if (same) process.exit(3);
+' && SAME=0 || SAME=$?
+case "$SAME" in 0|3) ;; *) rm -f "$TMP"; exit 1 ;; esac
 chown pt-srv:pt-srv "$TMP"
 chmod 600 "$TMP"
 mv -f "$TMP" "$F"
 unset PT_K_bithumbKey PT_K_bithumbSecret PT_K_claudeKey PT_K_tgToken PT_K_tgChat PT_K_relayKey
 
-systemctl restart pt-srv
-echo "✅ 키 저장 · 서버 다시 켬. 1분 뒤 'sudo pt-srv-status' 로 확인하세요."
+if [ "$SAME" = 3 ]; then echo "✅ 키 그대로 · 서버는 건드리지 않음"; exit 0; fi
+# 서버가 켜져 있으면 끄지 않고 키만 다시 읽힘 (주문 중에 끊기지 않게) · 안 되면 다시 켬
+TOK=$(cat /etc/pt-srv/srv-token 2>/dev/null || true)
+if systemctl is-active --quiet pt-srv && curl -fsS --max-time 40 -X POST -H 'content-type: application/json' -H "X-PT-Srv: $TOK" -d '{"cmd":"keys"}' http://127.0.0.1:8790/cmd 2>/dev/null | grep -q '키 다시 읽음'; then
+  echo "✅ 키 저장 · 서버가 새 키를 읽음. 'sudo pt-srv-status' 로 확인하세요."
+else
+  systemctl restart pt-srv
+  echo "✅ 키 저장 · 서버 다시 켬. 1분 뒤 'sudo pt-srv-status' 로 확인하세요."
+fi

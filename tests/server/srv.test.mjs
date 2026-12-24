@@ -30,7 +30,12 @@ test('Caddyfile: /srv 는 비밀번호 검사(@nokey) 뒤에만 · 127.0.0.1:879
   assert.match(block, /header >Access-Control-Allow-Origin "\{\$APP_ORIGIN\}"/);
   assert.match(block, /header_up -X-Relay-Key/);
   assert.match(block, /max_size 64KB/);
-  assert.match(c, /handle \/version \{\n[^\n]*\n\t\trespond "srv-1" 200/);
+  assert.match(c, /handle \/version \{\n[^\n]*\n\t\trespond "srv-2" 200/);
+  // 로그에 비밀번호가 안 남게 · 서버 프로그램 토큰 · /srv 가 꺼져 있을 때 짧은 답
+  assert.match(c, /log default \{\n\t\tformat filter \{[\s\S]*?request>headers>X-Relay-Key delete/);
+  assert.match(c, /request>headers>X-Pt-Srv delete/);
+  assert.match(block, /header_up X-PT-Srv "\{file\.\/etc\/pt-relay\/srv-token\}"/);
+  assert.match(c, /handle_errors \{[\s\S]*?orig_uri\.path\}\.startsWith\("\/srv\/"\)[\s\S]*?respond "srv down"/);
   // 나머지는 그대로
   assert.match(c, /handle \/v1\/\* \{/);
   assert.match(c, /@nokey not header X-Relay-Key "\{\$RELAY_KEY\}"/);
@@ -50,7 +55,7 @@ test('설치 스크립트 문법 (sh · dash · bash) · bash 전용 문법 없�
     assert.ok(statSync(p).mode & 0o111, `${f} 실행 권한`);
   }
   const ins = read('relay/srv-install.sh');
-  for (const m of [/MemoryMax=9\d\dM/, /Restart=always/, /After=network-online\.target pt-relay\.service/, /playwright install --with-deps chromium/, /\/var\/lib\/pt-srv/, /\/etc\/pt-srv/, /useradd --system[^\n]*pt-srv/, /swapon/, /systemctl restart pt-relay/, /\$SRC\/relay\/Caddyfile/, /\$SRC\/server\/\$f/, /sudo pt-keys/])
+  for (const m of [/MemoryMax=1100M/, /MemoryHigh=750M/, /OOMPolicy=continue/, /KillMode=mixed/, /ProtectSystem=strict/, /ReadWritePaths=\/var\/lib\/pt-srv/, /RestrictAddressFamilies=/, /caddy validate --config \/opt\/pt-relay\/Caddyfile\.new/, /cmp -s \/opt\/pt-relay\/Caddyfile\.new/, /Caddyfile\.old \/opt\/pt-relay\/Caddyfile && systemctl restart pt-relay/, /npm ci --omit=dev/, /크롬 켜지는지 시험/, /runuser -u pt-srv/, /Amazon Linux 2 에서는/, /-lt 700/, /grep -q "\$VER"/, /srv-token/, /Restart=always/, /After=network-online\.target pt-relay\.service/, /playwright install --with-deps chromium/, /\/var\/lib\/pt-srv/, /\/etc\/pt-srv/, /useradd --system[^\n]*pt-srv/, /swapon/, /systemctl restart pt-relay/, /\$SRC\/relay\/Caddyfile/, /\$SRC\/server\/\$f/, /sudo pt-keys/])
     assert.match(ins, m);
   assert.match(ins, /SRC="\$\{PT_SRC:-https:\/\/swryu06\.github\.io\/Pixel-trading\}"/);
 });
@@ -64,7 +69,9 @@ test('pt-keys: 숨김 입력 · 값은 환경 변수로만 · 600 · 원자적 �
   assert.doesNotMatch(s, /echo "?\$PT_K_|printf[^\n]*\$PT_K_|\$ANS"? *>&?\s*\/dev\/tty/);
   assert.doesNotMatch(s, /node -e[^\n]*\$PT_K/, '명령줄에 값 없음');
   // node 부분만 떼서 진짜로 돌려 봄
-  const js = s.slice(s.indexOf("node -e '") + 9, s.indexOf("' || {"));
+  const js = s.slice(s.indexOf("node -e '") + 9, s.indexOf("' && SAME=0"));
+  assert.match(s, /"cmd":"keys"/, '켜져 있으면 끄지 않고 키만 다시 읽힘');
+  assert.match(s, /X-PT-Srv: \$TOK/);
   const dir = mkdtempSync(path.join(tmpdir(), 'ptk-'));
   const F = path.join(dir, 'secrets.json'), TMP = F + '.tmp';
   writeFileSync(F, JSON.stringify({ bithumbKey: 'OLDKEY', bithumbSecret: 'OLDSEC', claudeKey: 'OLDCLAUDE' }));
@@ -76,6 +83,10 @@ test('pt-keys: 숨김 입력 · 값은 환경 변수로만 · 600 · 원자적 �
   const r = spawnSync(process.execPath, ['-e', js], { env: { PT_F: path.join(dir, 'none.json'), PT_TMP: path.join(dir, 'x.tmp') } });
   assert.equal(r.status, 2, '빗썸 키 없으면 실패');
   assert.ok(!existsSync(path.join(dir, 'x.tmp')));
+  // 예전과 같으면 종료 코드 3 (서버를 건드리지 않음)
+  writeFileSync(F, readFileSync(TMP));
+  const same = spawnSync(process.execPath, ['-e', js], { env: { PT_F: F, PT_TMP: TMP } });
+  assert.equal(same.status, 3);
 });
 
 test('설정 명령: 키·서버 주소는 버림 (깊은 곳도)', () => {
@@ -94,6 +105,7 @@ test('설정 명령: 키·서버 주소는 버림 (깊은 곳도)', () => {
 });
 
 // 가짜 페이지: page.evaluate(fn, arg) → 이 프로세스의 globalThis.ptSrv 로 fn 실행
+const J = { 'content-type': 'application/json' };
 function fakePage(srv) {
   globalThis.ptSrv = srv;
   return { evaluate: async (fn, arg) => fn(arg) };
@@ -121,25 +133,25 @@ test('제어 API: 상태에 키 이름·값 없음 · up 붙임 · 명령 전달
   assert.equal(r.json.positions[0].m, 'KRW-XRP');
   assert.match(r.json.logs[0].text, /키 \*\*\* 실수로/);
 
-  const c = await L.handle({ method: 'POST', path: '/cmd', body: JSON.stringify({ cmd: 'settings', settings: { bithumbKey: 'NEW', relayIP: '9.9.9.9', maxPos: 2 } }) }, ctx);
+  const c = await L.handle({ method: 'POST', path: '/cmd', body: JSON.stringify({ cmd: 'settings', settings: { bithumbKey: 'NEW', relayIP: '9.9.9.9', maxPos: 2 } }), headers: J }, ctx);
   assert.deepEqual(c.json, { ok: true, msg: 'ok settings' });
   assert.deepEqual(sent.at(-1), ['settings', { maxPos: 2 }]);
-  await L.handle({ method: 'POST', path: '/cmd', body: '{"cmd":"pause"}' }, ctx);
+  await L.handle({ method: 'POST', path: '/cmd', body: '{"cmd":"pause"}', headers: J }, ctx);
   assert.deepEqual(sent.at(-1), ['pause', null]);
-  const rl = await L.handle({ method: 'POST', path: '/cmd', body: '{"cmd":"reload"}' }, ctx);
+  const rl = await L.handle({ method: 'POST', path: '/cmd', body: '{"cmd":"reload"}', headers: J }, ctx);
   assert.equal(reloads, 1); assert.equal(rl.json.msg, '다시 켬');
-  assert.equal((await L.handle({ method: 'POST', path: '/cmd', body: '{"cmd":"x"}' }, ctx)).code, 400);
+  assert.equal((await L.handle({ method: 'POST', path: '/cmd', body: '{"cmd":"x"}', headers: J }, ctx)).code, 400);
   for (const [method, p] of [['GET', '/'], ['GET', '/cmd'], ['POST', '/status'], ['DELETE', '/cmd'], ['GET', '/v1/accounts'], ['GET', '/status/../secrets']])
-    assert.equal((await L.handle({ method, path: p, body: '' }, ctx)).code, 404, `${method} ${p}`);
+    assert.equal((await L.handle({ method, path: p, body: '', headers: J }, ctx)).code, 404, `${method} ${p}`);
 
   // 명령 오류 문구에 키 값이 섞여도 지움
   globalThis.ptSrv.cmd = async () => { throw new Error('bad ' + KEYS.bithumbKey); };
-  const e = await L.handle({ method: 'POST', path: '/cmd', body: '{"cmd":"start"}' }, ctx);
+  const e = await L.handle({ method: 'POST', path: '/cmd', body: '{"cmd":"start"}', headers: J }, ctx);
   assert.equal(e.json.ok, false); assert.ok(!e.json.msg.includes(KEYS.bithumbKey));
   // 앱 준비 전
   delete globalThis.ptSrv;
   const n = await L.handle({ method: 'GET', path: '/status' }, ctx);
-  assert.deepEqual(n.json, { ok: false, up: 42, err: '앱 준비 중' });
+  assert.deepEqual(n.json, { ok: false, up: 42, phone: false, newVer: '', err: '앱 준비 중' });
   assert.equal(await bridge.idle(), false); assert.equal(await bridge.ready(), false);
 });
 
@@ -182,18 +194,100 @@ test('감시 판단: 죽음 → 바로 · 틱 3분 멈춤 → 한가할 때만 �
   assert.equal(L.decideWatch({ ...base, beatAt: now - 30 * M, running: false }).reload, false, '근무 꺼짐');
   assert.equal(L.decideWatch({ ...base, beatAt: 0, loadedAt: now - 60e3 }).reload, false, '방금 다시 켬');
   assert.deepEqual(L.decideWatch({ ...base, ready: false, loadedAt: now - 60e3 }), { reload: false, why: 'loading' });
-  assert.deepEqual(L.decideWatch({ ...base, ready: false, loadedAt: now - 4 * M }), { reload: true, why: 'noapp' });
+  assert.deepEqual(L.decideWatch({ ...base, ready: false, loadedAt: now - 4 * M }), { reload: false, why: 'loading' }, '한두 번 답이 늦은 건 넘김');
+  assert.deepEqual(L.decideWatch({ ...base, ready: false, loadedAt: now - 4 * M, fails: 3 }), { reload: true, why: 'noapp' }, '세 번 연속이면 다시');
+  assert.equal(L.decideWatch({ ...base, ready: false, loadedAt: now - 4 * M, fails: 3, noapps: 1 }).reload, false, '되풀이되면 점점 늦게 (6분)');
+  assert.equal(L.decideWatch({ ...base, ready: false, loadedAt: now - 7 * M, fails: 3, noapps: 1 }).reload, true);
+  assert.equal(L.decideWatch({ ...base, ready: false, loadedAt: now - 29 * M, fails: 9, noapps: 9 }).reload, false, '최대 30분');
+  assert.equal(L.decideWatch({ ...base, ready: false, loadedAt: now - 31 * M, fails: 9, noapps: 9 }).reload, true);
 });
 
-test('업데이트 판단: 새 버전 · 한가함 · 5분 안에 다시 연 적 없음', () => {
-  const now = 10_000_000, M = 60e3;
-  const b = { now, curV: 'pt-v226', newV: 'pt-v227', idle: true, lastReloadAt: now - 30 * M };
-  assert.deepEqual(L.decideUpdate(b), { reload: true, why: 'update' });
-  assert.equal(L.decideUpdate({ ...b, newV: 'pt-v226' }).reload, false);
-  assert.equal(L.decideUpdate({ ...b, newV: '' }).reload, false, 'sw.js 못 읽음');
-  assert.equal(L.decideUpdate({ ...b, curV: '' }).reload, false);
-  assert.deepEqual(L.decideUpdate({ ...b, idle: false }), { reload: false, why: 'busy' });
-  assert.deepEqual(L.decideUpdate({ ...b, lastReloadAt: now - 4 * M }), { reload: false, why: 'recent' });
+test('업데이트 판단: 알아서 안 바꿈 · 대표님이 누를 때 새 버전이면', () => {
+  assert.deepEqual(L.decideUpdate({ curV: 'pt-v226', newV: 'pt-v227' }), { reload: true, why: 'update' });
+  assert.equal(L.decideUpdate({ curV: 'pt-v226', newV: 'pt-v226' }).reload, false);
+  assert.equal(L.decideUpdate({ curV: 'pt-v226', newV: '' }).reload, false, 'sw.js 못 읽음');
+  assert.equal(L.decideUpdate({ curV: '', newV: 'pt-v227' }).reload, false);
+  const r = read('server/runner.mjs');
+  assert.doesNotMatch(r, /setInterval\(update/, '10분마다 알아서 바꾸지 않음');
+  assert.match(r, /function loopNew\(\)/);
+});
+
+test('폰 실전 알림(lease): 살아 있으면 서버가 근무·오토·새 매수 풀기를 거절 · 끄기·멈춤은 됨 · 서버가 실전으로 사면 멈춤', async () => {
+  const sent = [];
+  const st = { ok: true, running: false, mode: 'live', paused: false };
+  const page = fakePage({ status: () => st, idle: () => true, cmd: async (n, a) => { sent.push([n, a]); return { ok: true, msg: 'ok' }; }, secrets: () => {} });
+  const bridge = L.makeBridge(() => page);
+  let leaseAt = Date.now() - 10e3;
+  const ctx = { bridge, up: () => 1, reload: async () => '', leaseAt: () => leaseAt, lease: async on => { leaseAt = on ? Date.now() : 0; return { ok: true, msg: on ? '알겠어요' : '폰 실전 끝' }; } };
+  for (const body of ['{"cmd":"start"}', '{"cmd":"auto","on":true}', '{"cmd":"resume"}']) {
+    const r = await L.handle({ method: 'POST', path: '/cmd', body, headers: J }, ctx);
+    assert.equal(r.json.ok, false, body); assert.match(r.json.msg, /폰이 실전 매매 중/);
+  }
+  assert.equal(sent.length, 0, '앱까지 안 감');
+  for (const body of ['{"cmd":"stop"}', '{"cmd":"pause"}', '{"cmd":"auto","on":false}']) assert.equal((await L.handle({ method: 'POST', path: '/cmd', body, headers: J }, ctx)).json.ok, true, body);
+  st.mode = 'paper';
+  assert.equal((await L.handle({ method: 'POST', path: '/cmd', body: '{"cmd":"start"}', headers: J }, ctx)).json.ok, true, '서버가 가상이면 됨');
+  st.mode = 'live'; leaseAt = Date.now() - 100e3;
+  assert.equal((await L.handle({ method: 'POST', path: '/cmd', body: '{"cmd":"start"}', headers: J }, ctx)).json.ok, true, '90초 지나면 풀림');
+  const l = await L.handle({ method: 'POST', path: '/cmd', body: '{"cmd":"lease","on":true}', headers: J }, ctx);
+  assert.equal(l.json.ok, true); assert.ok(L.leaseFresh(leaseAt));
+  const s2 = await L.handle({ method: 'GET', path: '/status' }, ctx); assert.equal(s2.json.phone, true);
+  await L.handle({ method: 'POST', path: '/cmd', body: '{"cmd":"lease","on":false}', headers: J }, ctx); assert.equal(leaseAt, 0);
+  assert.equal(L.leaseHold(Date.now() - 9 * 60e3), true); assert.equal(L.leaseHold(Date.now() - 11 * 60e3), false); assert.equal(L.leaseHold(0), false);
+  assert.equal(L.tradingLive({ running: true, mode: 'live', paused: false }), true);
+  assert.equal(L.tradingLive({ running: true, mode: 'live', paused: true }), false);
+  assert.equal(L.tradingLive({ running: true, mode: 'paper' }), false);
+  // runner: lease 가 오면 서버가 실전으로 사는 중일 때 새 매수 멈춤 · 시각은 파일에 남김 (다시 켜져도)
+  const r = read('server/runner.mjs');
+  assert.match(r, /if \(tradingLive\(st\)\) \{\n\s+await bridge\.cmd\('pause'\)/);
+  assert.match(r, /saveState\(\{ leaseAt \}\)/);
+  assert.match(r, /localStorage\.setItem\('pt\.srvLease'/);
+  delete globalThis.ptSrv;
+});
+
+test('제어 API 지키기: 토큰 · JSON 만 · keys 는 서버 안에서만 (Caddy 거친 요청은 거절)', async () => {
+  const page = fakePage({ status: () => ({ ok: true }), idle: () => true, cmd: async () => ({ ok: true }), secrets: () => {} });
+  let keys = 0;
+  const ctx = { bridge: L.makeBridge(() => page), up: () => 1, reload: async () => '', keys: async () => { keys++; return '키 다시 읽음'; }, token: 'T'.repeat(32) };
+  assert.equal((await L.handle({ method: 'GET', path: '/status', headers: {} }, ctx)).code, 403, '토큰 없음');
+  assert.equal((await L.handle({ method: 'GET', path: '/status', headers: { 'x-pt-srv': 'x' } }, ctx)).code, 403, '토큰 틀림');
+  const ok = { 'x-pt-srv': 'T'.repeat(32) };
+  assert.equal((await L.handle({ method: 'GET', path: '/status', headers: ok }, ctx)).code, 200);
+  assert.equal((await L.handle({ method: 'POST', path: '/cmd', body: '{"cmd":"stop"}', headers: { ...ok, 'content-type': 'text/plain' } }, ctx)).code, 415, 'JSON 아니면 거절');
+  assert.equal((await L.handle({ method: 'POST', path: '/cmd', body: '{"cmd":"stop"}', headers: { ...ok, ...J } }, ctx)).code, 200);
+  const viaCaddy = await L.handle({ method: 'POST', path: '/cmd', body: '{"cmd":"keys"}', headers: { ...ok, ...J, 'x-forwarded-for': '1.2.3.4', via: '1.1 Caddy' } }, ctx);
+  assert.equal(viaCaddy.code, 403); assert.equal(keys, 0);
+  const local = await L.handle({ method: 'POST', path: '/cmd', body: '{"cmd":"keys"}', headers: { ...ok, ...J } }, ctx);
+  assert.equal(local.json.msg, '키 다시 읽음'); assert.equal(keys, 1);
+  assert.ok(!L.CMDS.has('keys') && L.LOCAL_CMDS.has('keys'));
+  delete globalThis.ptSrv;
+});
+
+test('다시 열기 전에 새 매수 막기(drain): 한가해질 때까지 · 안 되면 false', async () => {
+  const sent = []; let idle = false;
+  const page = fakePage({ status: () => ({}), idle: () => idle, cmd: async n => { sent.push(n); return { ok: true }; }, secrets: () => {} });
+  const b = L.makeBridge(() => page);
+  const sleep = async () => { idle = true; };
+  assert.equal(await b.drain(10, 5, sleep), true); assert.deepEqual(sent, ['drain']);
+  idle = false;
+  assert.equal(await b.drain(10, 5, async () => {}), false);
+  await b.undrain(); assert.equal(sent.at(-1), 'undrain');
+  delete globalThis.ptSrv;
+});
+
+test('runner: 페이지 열고 닫기는 한 번에 하나 · 남은 페이지 다 닫음 · 감시는 겹치지 않음 · 끌 때 기다림', () => {
+  const r = read('server/runner.mjs');
+  assert.match(r, /function exclusive\(fn\)/);
+  assert.match(r, /for \(const p of ctx\.pages\(\)\) await p\.close\(\)/);
+  assert.doesNotMatch(r, /setInterval/, 'setInterval 없음 (겹침)');
+  assert.match(r, /function loopWatch\(\) \{ if \(!stopping\) watch\(\)\.finally\(\(\) => setTimeout\(loopWatch/);
+  // openPage 는 exclusive 안에서만
+  for (const m of r.matchAll(/openPage\(/g)) { const before = r.slice(Math.max(0, m.index - 40), m.index); if (/async function $/.test(before)) continue; assert.match(before, /exclusive\(\(\) => (\(d\.why === 'crash' \? )?$|drainAndOpen[\s\S]*$|await $/, before); }
+  assert.match(r, /bridge\.drain\(15e3\)/, '끌 때 주문 끝나길 기다림');
+  assert.match(r, /handleSIGTERM: false/, 'Playwright 가 먼저 크롬을 닫지 않게');
+  assert.doesNotMatch(r, /removeAllListeners/, 'Playwright 닫힘 대기를 지우지 않게');
+  assert.match(r, /readSecrets\(\); \/\/ 처음 켤 때/, '처음부터 로그 가림');
+  assert.match(r, /bridge\.secrets\(\{ relayIP: ip \}\)/, 'IP 바뀌면 앱에도');
 });
 
 test('runner: 127.0.0.1 만 · 키 파일 600 경로 · 가벼운 크롬 옵션 · 서버 표시 · 로그에 키 안 씀 · 모델 이름 없음', () => {
@@ -202,17 +296,24 @@ test('runner: 127.0.0.1 만 · 키 파일 600 경로 · 가벼운 크롬 옵션 
   assert.equal(L.PORT, 8790);
   assert.match(r, /\/etc\/pt-srv\/secrets\.json/);
   assert.match(r, /\/var\/lib\/pt-srv\/profile/);
-  for (const a of ['--disable-gpu', '--disable-dev-shm-usage', '--js-flags=--max-old-space-size=384']) assert.ok(r.includes(a), a);
+  for (const a of ['--disable-gpu', '--disable-dev-shm-usage', '--disable-crash-reporter', '--disable-breakpad']) assert.ok(r.includes(a), a);
+  assert.ok(!r.includes('max-old-space-size'), '재 보지 않은 메모리 제한 없음');
   assert.match(r, /localStorage\.setItem\('pt\.srvHost', '1'\)/);
   assert.match(r, /localStorage\.setItem\('pt\.o3d', 'off'\)/);
-  assert.match(r, /setInterval\(watch, 30e3\)/);
-  assert.match(r, /setInterval\(update, 10 \* 60e3\)/);
   assert.doesNotMatch(r, /console\.(log|error)\([^)]*(secret|readSecrets|JSON\.stringify\(s\))/i);
   assert.match(r, /const log = s => console\.log\(redactValues\(s, values\)/);
   for (const f of ['server/runner.mjs', 'server/lib.mjs', 'relay/srv-install.sh', 'relay/pt-keys', 'server/README.md'])
     assert.doesNotMatch(read(f), /claude-(opus|sonnet|haiku)|gpt-\d/i, f);
   const pkg = JSON.parse(read('server/package.json'));
   assert.deepEqual(Object.keys(pkg.dependencies), ['playwright']);
+  assert.match(pkg.dependencies.playwright, /^\d+\.\d+\.\d+$/, '정확한 버전');
+  const lock = JSON.parse(read('server/package-lock.json'));
+  assert.equal(lock.packages['node_modules/playwright'].version, pkg.dependencies.playwright);
+  // 세 파일 버전 표시가 같아야 설치됨
+  assert.equal(pkg.ptSrvVer, L.SRV_VER);
+  for (const f of ['server/runner.mjs', 'server/lib.mjs']) assert.ok(read(f).includes('pt-srv-ver: ' + L.SRV_VER), f);
+  assert.match(read('relay/srv-install.sh'), new RegExp('VER=' + L.SRV_VER));
+  assert.match(read('relay/Caddyfile'), new RegExp('respond "' + L.SRV_VER + '"'));
 });
 
 test('GitHub Pages: 워크플로 없이 저장소 전체를 올림 (.nojekyll) → server/ · relay/ 도 받을 수 있음', () => {
