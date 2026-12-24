@@ -42,6 +42,7 @@ export const FIELDS = {
   favorites: ['base', '고른 코인', '쉼표로 · 예: PEPE, ONDO'],
   sound: ['base', '효과음', '켜기 · 무음에서도 켜기 · 끄기'],
   office3d: ['base', '🏢 3D 사무실', '움직이는 3D 사무실 · 끄면 예전 픽셀 사무실'],
+  groupReview: ['base', '🗣 단체 복기', '밤 10시 넘어 오늘 매매 복기 (AI 0원 · 그림만)'],
   autoSleepMin: ['base', '🌙 자동 절전', '몇 분 안 만지면 절전 화면 (매매는 그대로) · 결재 창이 뜨면 안 함'],
   // 🛡 안전장치
   riskPerTradePct: ['safe', '손절 때 잃는 돈 %', '한 번 손절에 자본의 몇 %'],

@@ -125,6 +125,7 @@
     <div class="px card"><h2>🧮 숫자 재검사</h2><p class="note">점수판에 오른 후보마다 남긴 숫자(15분 등락 · RSI · 거래대금 · 체결 · 호가 · 직원 점수 …)를 "규칙대로 팔았으면"(비용 뺌) 결과와 맞대 봐요. 어느 숫자 구간에서 실제로 벌었고 잃었는지, 점수가 높을수록 정말 더 벌었는지 확인해요. 문턱 위 후보가 200건 모이면 확실히 갈린 구간만 규칙으로 한 번 맞추고 고정해요 (매매는 안 바뀜 · AI 0원).</p><div id="numcard"></div></div>
     <div class="px card"><h2>📊 새 숫자 (매물대·MFI·OBV · 선물 5분 · 시총)</h2><p class="note">회의 후보마다 숫자를 더 남겨요: 위쪽 매물대(지금가~+2%에 쌓인 거래량) · 위 매물 덩어리까지 거리 · 자금흐름 MFI · OBV 기울기 (민재, 받은 5분봉) · 선물 미결제약정 5·30분 변화 · 시장가 매수÷매도 · 롱숏 (헌재) · 시가총액 · 유통 비율 · 완전 희석 배수 (영민). 기록만 해요 (매매는 안 바뀜 · AI 0원).</p><div id="nums2card"></div></div>
     <div class="px card"><h2>🗣 복기 대화</h2><p class="note">손실 거래나 놓친 급등이 생기면, 그때 틀린 직원과 맞은 직원 1명이 짧게 말해요. 코드 직원(재윤·헌재·하준·민재 코드)은 자기 숫자로만 말해요. AI는 가장 싼 모델로 1번만 써서 교훈 1개를 숫자 조건으로 만들어요. 교훈은 처음엔 그림자(아무 데도 안 씀)이고, 회의 기록으로 증명되면 도현·승우에게만 한 줄로 알려요. 증명이 깨지면 만료돼요.</p><div id="talkcard"></div></div>
+    <div class="px card"><h2>🗣 단체 복기 회의</h2><div id="grcard"></div></div>
     <div class="px card"><h2>🔍 감사관 다인 (코드 · 0원)</h2><p class="note">다인 = 검사원 4명(🚀 이어가는 힘 · 💰 남는 몫 · 🏔 꼭대기 · 🎭 가짜 신호)을 합친 직원이에요. 검사원은 각자 자기 숫자만 보고 🧮 고정 규칙이 맞을 때만 주장하고, 다인(코드)이 사기 · 안 사기 · 🪝 대기로 판정해요. 회의에선 리스크 팀 다음에 말해요. 처음엔 그림자(기록만 · 아무 AI에도 안 알림)이고, 회의실이 사기로 한 것 중 거부한 거래가 통과시킨 거래보다 나빴다고 증명될 때(거부 20건 · 비교한 날 8일 · t 기준 · 2번 연속)만 실전이 돼요. 실전에선 승우 결재 전에 감사해요: '안 사기'면 승우를 안 부르고, '사기'·'🪝 대기'는 승우에게 한 줄로 알려요. 거른 후보 4개 중 1개는 🎲 표본 감사로 승우 판단만 기록해서(안 삼) 계속 정직하게 채점해요. 나빠지면 그림자로 되돌려요 (AI 0원).</p><div id="inspcard"></div></div>
     <div class="px card"><h2>🔍 구조 매수</h2><p class="note">점수판 문턱 아래 후보는 회의에 안 올라가요. 그런데 그 후보들도 "규칙대로 팔았으면"(비용 뺌) 평균이 플러스일 때가 있어요. 문턱 아래 후보끼리 따로 맞춘 고정 규칙으로 '살 만함'만 골라 기록하고, 기록이 +로 증명될 때만(30묶음 · 8일 · t 기준 · 나머지 문턱 아래보다 나음 · 2번 연속) 평소 매수 절차로 삽니다. 나빠지면 그림자로 되돌려요 (AI 0원).</p><div id="rescuecard"></div></div>
     <div class="px card"><h2>🩳 그림자 숏 (기록만)</h2><p class="note">이 앱은 숏(코인 빌려서 팔기)을 하지 않아요. 감사관 다인이 '안 사기'로 본 후보나 점수가 아주 낮은 후보를 "그때 빌려서 팔았다면" 얼마였을지만 채점해요 (비용·이자 뺌 · AI 0원).</p><div id="shortcard"></div></div>
@@ -316,6 +317,7 @@
       </fieldset>
       <label>효과음<select name="sound"><option value="on">켜기 (무음 스위치 따름)</option><option value="always">무음 모드에서도 켜기</option><option value="off">끄기</option></select></label>
       <div class="two"><label>🏢 3D 사무실 (v193)<select name="office3d"><option value="true">켬: 움직이는 3D 사무실 (안 되는 폰은 픽셀 사무실)</option><option value="false">끔: 예전 픽셀 사무실</option></select></label><label>🌙 자동 절전 (v193)<select name="autoSleepMin"><option value="0">끔</option><option value="5">5분 안 만지면 절전 화면</option><option value="10">10분 안 만지면 절전 화면</option><option value="30">30분 안 만지면 절전 화면</option></select></label></div>
+      <label>🗣 단체 복기 (v220)<select name="groupReview"><option value="true">켬: 밤 10시 넘어 하루 복기 회의</option><option value="false">끔</option></select></label>
       <!-- ✈️ v216 텔레그램 알림 (api.telegram.org 로만 · 토큰·채팅 ID 는 이 폰에만) -->
       <label>✈️ 텔레그램 알림<select name="tgOn"><option value="true">켬</option><option value="false">끔</option></select></label>
       <label>봇 토큰<input name="tgToken" type="password" autocomplete="off" spellcheck="false" placeholder="123456789:AA..."></label>
