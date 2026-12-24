@@ -289,7 +289,7 @@ test('🛑 돈 지키기 (🔧 v196 검사): 🚩 선발대 채우기는 v195 �
 test('📐 후보·자리 (🔧 v196 검사): 성적 없는 새 자리만으로는 후보 안 채움 · 예전 자리가 앞 · 슈퍼트렌드 손절은 가까운 구조 · 🕯 기대 수익은 패턴 빼고 · 손절이 멀면 말함', () => {
   const s = (id, ev = null, o = {}) => ({ market: 'KRW-' + id + (o.k || ''), su: { id, ev }, ...o });
   const old = [s('md'), s('pb', null, { k: 2 }), s('ic', 0.2)];
-  const out = U.suPick([], old, 5).map(x => x.market); assert.deepEqual(out, ['KRW-pb2', 'KRW-ic'], JSON.stringify(out));
+  const out = U.suPick([], old, 5).map(x => x.market); assert.deepEqual(out, ['KRW-md', 'KRW-pb2', 'KRW-ic'], JSON.stringify(out)); // 🔧 v226.8 자리로 안 거름 (점수 순 그대로)
   // 슈퍼트렌드: 무효선 = 뒤집힌 봉·앞 봉 저점과 선 중 가까운 쪽 − 0.1 ATR
   let n = 0; for (let i = 130; i < SER.n; i++) for (const x of U.detectAt(SER, SI, i)) if (x.id === 'st') { n++; const want = Math.max(Math.min(SER.l[i], SER.l[i - 1]), SI.x.stLine[i]) - 0.1 * SI.atr[i]; assert.ok(Math.abs(x.stop - want) < 1e-9, `st ${i}`); }
   assert.ok(n > 0);

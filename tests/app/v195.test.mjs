@@ -163,16 +163,16 @@ test('📐 살 때 판단 (liveSetup): 닫힌 5분봉만 · 1년 성적으로 �
   assert.equal(U.liveSetup(bars(flat(50)), { at: Date.now() }), null, '봉 모자람');
 });
 
-test('📐 후보 고르기: 고른 코인·박스 돌파 그대로 → 살 자리 기대 높은 순 → 빈자리는 자리 있거나 시완 장면 + 인 예전 후보만', () => {
+test('📐 후보 고르기 (🔧 v226.8): 점수 순 후보 그대로 · 자리 기대로 안 바꾸고 안 거름 · 자리는 붙여 둠', () => {
   const s = (m, o = {}) => ({ market: m, name: m, sim: {}, ...o });
   const A = s('A', { su: { id: 'pb', ev: 0.3 } }), Bk = s('B', { su: { id: 'bo', ev: 0.6 } }), Cc = s('C', { su: { id: 'sq', ev: 0.1 } }), D = s('D', { su: { id: null, ev: null } }), E = s('E', { sim: { knn: { n: 30, ev: 0.2 } } }), F = s('F', { fav: true }), G = s('G', { su: { id: null } }), H = s('H', { focus: true });
   const scored = [D, E, G, Cc, A, Bk, F, H];
-  const got = U.suPick(scored, [D, E, G, Cc], 5);
-  assert.deepEqual(got.map(x => x.market), ['F', 'H', 'B', 'A', 'E'], '고른·부른 코인 → 기대 0.6·0.3 (0.1 < 문턱 0.15 빠짐) → 빈자리: 자리 없는 D·G 빼고 시완 + E');
-  assert.deepEqual(got.map(x => x.suWhy), ['keep', 'keep', 'setup', 'setup', 'fill']);
-  assert.deepEqual(U.suPick([D, G], [D, G], 3), [], '자리 없고 시완 기대도 없으면 후보 없음 → 회의 안 함');
-  assert.deepEqual(U.suPick([Cc], [Cc], 3).map(x => x.market), [], '🔧 v199 기대를 잰 자리가 문턱 아래면 빈자리를 안 채움');
-  assert.deepEqual(U.suPick([{ ...Cc, sim: { knn: { n: 30, ev: 0.1 } } }], [{ ...Cc, sim: { knn: { n: 30, ev: 0.1 } } }], 3).length, 1, '🔧 v199 0 이상 + 시완 장면 + 면 합의 길로 남김');
+  const got = U.suPick(scored, [D, E, G, Cc, Bk], 5);
+  assert.deepEqual(got.map(x => x.market), ['D', 'E', 'G', 'C', 'B'], '점수 순 그대로 (자리 없음·기대 낮음도 남김 · 안 부른 고른 코인 안 끼움)');
+  assert.deepEqual(got.map(x => x.suWhy), ['score', 'score', 'score', 'score', 'setup']);
+  assert.equal(got[3].su.ev, 0.1, '자리는 붙여 둠 (점수용)');
+  assert.deepEqual(U.suPick([F, H], [F, H], 3).map(x => x.suWhy), ['keep', 'keep']);
+  assert.deepEqual(U.suPick([D, G], [D, G], 3).map(x => x.market), ['D', 'G'], '자리 없어도 후보 그대로');
   assert.equal(U.SU.margin, 0.15);
   // AI 직원이 볼 후보: ↩ v226.7 자리 기대 순 뺌 → 코드 점검 없으면 예전 순서 그대로 (5번째 인자 무시)
   const ps = [{ market: 'a', su: { ev: 0.1 } }, { market: 'b', su: { ev: 0.5 } }, { market: 'c' }];
@@ -407,7 +407,7 @@ test('📦 v195: SW pt-v198 + setups.js · ⚙ chartScalp (켬 기본 · 👥 �
   assert.match(read('app/js/settingsui.js'), /chartScalp: \['crew', '📐 차트 단타'/);
   const mk = read('app/js/market.js');
   assert.match(mk, /liveSetup\(bars, \{ cf, rt: rtOf\(spc, m\), st: suSt\(\), market: m, cap: stopCapOf\(cfg\), buyCap: capOf\(cfg\)/); assert.match(mk, /picks = suPick\(scored, old, cfg\.candidates, bsKnobs\(cfg\)\.ev\)/);
-  assert.match(mk, /📐 후보 \$\{p\.name\}/);
+  assert.match(mk, /📐 후보 \$\{i \+ 1\}\. \$\{p\.name\}/); assert.doesNotMatch(mk, /차트 자리가 없거나 기대 수익이 비용보다 작아 후보에서 뺌/); // 🔧 v226.8
   assert.match(mk, /const suGo = scalp && suOn\(cfg\) && \(\(\) => \{ try \{ return suReady\(suSt\(\)\); \}/, '🔧 콜드 스타트엔 예전 후보'); assert.match(mk, /\.\.\.\(suGo \? \{ su: true \} : \{\}\)/);
   const rd = read('app/README.md'); assert.match(rd, /## 📐 v195 차트 단타/); assert.match(rd, /### 🔧 v195 검사 뒤 손봄/); assert.match(rd, /서비스 워커 `pt-v198`/);
 });
