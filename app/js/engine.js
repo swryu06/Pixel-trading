@@ -31,6 +31,7 @@ import { registerSecrets } from './redact.js';
 import { tgWatch, tgSell } from './notify.js'; // ✈️ v216 텔레그램 알림 (보내기만 · 매매엔 영향 없음)
 import { waitWord } from './links.js'; // 🔌 연결 상태 · 빠른 복구 (v170)
 import { gateState, applyGate, GATE } from './meetgate.js';
+import { diagNoteW } from './scorediag.js'; // 📉 v214 점수 진단 (하루 무게 기록)
 import { teamWeights, scoreCalib, strongExit, agreeOf, agreeBad, AGREE } from './scorelearn.js';
 import { tutorCtx } from './tutor.js';
 import { taroCtx } from './taropromo.js'; // 📈 민재 코드 승격
@@ -1167,7 +1168,7 @@ export class Engine {
       for (const r of [res, ...(res.others || []), ...(res.extras || [])]) {
         if (r.zo) J.recordPrediction({ at, market: r.market, name: r.name, price: r.pick?.ticker?.price ?? r.board?.find(b => b.market === r.market)?.price ?? null, verdict: 'DEB', conf: null, zo: 1, ia: r.zo.ia ?? null, ...(r.zo.s ? { s: 1 } : {}), ...(r.zo.cap ? { cap: 1 } : {}), ...(r.zo.b ? { b: 1 } : {}), ...(Array.isArray(r.dc) ? { dc: r.dc.slice(0, 6) } : {}), src: 'DEB', horizonH: this.horizonH() }); // 🧑‍⚖️ v191 도현 빼기: 다인 판정·확실·한도·매수 + 🗣 숫자 주장 검산 (도현 줄 대신 · 🗣 숫자 토론 성적이 같이 읽음)
         if (r.zen && !r.zen.skipped && !r.zen.zo) J.recordPrediction({ at, market: r.market, name: r.name, price: r.pick.ticker.price, verdict: r.zen.verdict, conf: r.zen.conviction, ...(r.zen.forced ? { forced: r.zen.forced } : {}), ...(r.zen.risk_codes?.length ? { codes: r.zen.risk_codes } : {}), ...(r.zen.zb ? { zb: r.zen.zb } : {}), ...(r.zen.zc ? { zc: r.zen.zc } : {}), ...(Array.isArray(r.dc) ? { dc: r.dc.slice(0, 6) } : {}), src: 'ZEN', horizonH: this.horizonH() }); // 🗣 dc: 숫자 토론 주장 검산 (강혁 B · 동헌 R · ✅1 ❌0 ⚪-1)
-        if (r.ace) J.recordPrediction({ at, market: r.market, name: r.name, price: r.pick.ticker.price, verdict: r.ace.decision, conf: r.ace.confidence, ...(r.ace.forced ? { forced: r.ace.forced } : {}), ...(r.ace.noCal ? { noCal: true } : {}), ...(r.ace.code ? { code: true } : {}), src: 'ACE', horizonH: this.horizonH() }); // 🤖 code: 승우 대신 코드가 정한 판정 (🔁 오답노트에서 뺌)
+        if (r.ace) J.recordPrediction({ at, market: r.market, name: r.name, price: r.pick.ticker.price, verdict: r.ace.decision, conf: r.ace.confidence, ...(r.ace.forced ? { forced: r.ace.forced } : {}), ...(r.ace.noCal ? { noCal: true } : {}), ...(r.ace.code ? { code: true } : {}), ...(r.ace.risk_codes?.length ? { codes: r.ace.risk_codes.slice(0, 6) } : {}), ...(Number.isFinite(r.ace.conf0) ? { c0: r.ace.conf0 } : {}), ...(Number.isFinite(r.ace.ngS) ? { ngS: r.ace.ngS } : {}), src: 'ACE', horizonH: this.horizonH() }); // 🤖 code: 승우 대신 코드가 정한 판정 (🔁 오답노트에서 뺌)
       }
       });
       // (대기 작전은 재회의 여부를 정한 뒤에 검): 재회의할 코인은 재회의 결론 전까지 작전도 안 걸음
@@ -1203,7 +1204,8 @@ export class Engine {
 
   // 🏢 회의(runResearch)에 넘기는 자료·도구. strongOn 은 늘 진짜 true/false (⭐ 가산점 스위치 하나로 ⭐ 전용 기능을 같이 켜고 끔)
   //  seen: 직원들에게 보여 준 교훈을 모으는 함수 (회의 뒤 교훈 채점용)
-  meetCtx(snap, ph, seen = ls => ls) {
+  meetCtx(snap, ph, seen = ls => ls) { const o = this.meetCtx0(snap, ph, seen); try { diagNoteW(o.weights, snap?.market?.btcChg24h ?? null); } catch { /* 📉 v214 점수 진단 기록만 */ } return o; }
+  meetCtx0(snap, ph, seen = ls => ls) {
     const tu = taroCtx(this.cfg, this.st, t => this.log(t, 'TARO')); // 📈 민재 코드 승격: 같은 회의 짝 비교로 증명 + ⚙ 켬 + ⚡스캘핑일 때만 (아니면 null → 예전처럼 AI) · AI 비교 회의 순번은 st.taroN
     return {
       ...(this.via === 'remeet' && this.reMeetPrior && snap.picks.length === 1 && snap.picks[0].market === this.reMeetPrior.market ? { prior: this.reMeetPrior.an } : {}),
@@ -1352,7 +1354,7 @@ export class Engine {
       const ctx = { cfg: this.cfg, window: toHM(ph.end), minutesLeft: ph.minutesLeft, weights: teamWeights(this.cfg), agentLessons: a => J.agentLessons(a), agentRules: a => activeRules(a), talkLines: this.talkLines() };
       { const ao = aiMeetOut(this.st.day, this.cfg); if (ao) { this.ui.say('GUARD', `⏳ ${w.name}: ${ao}이라 AI 재확인을 못 해 접습니다.`); J.addOutcome('block'); return 'block'; } } // 🔧 v199
       const a = await recheckWait(this.llm, ctx, w, pick);
-      this.ui.say('ACE', `${a.summary} (재확인: ${({ BUY: '매수', HOLD: '관망', AVOID: '회피' })[a.decision] || a.decision}, 확신 ${Math.round(pct100(a.confidence))}%)`);
+      this.ui.say('ACE', `${a.summary} (재확인: ${({ BUY: '매수', HOLD: '관망', AVOID: '회피' })[a.decision] || a.decision}, 매수 확신 ${Math.round(pct100(a.confidence))}%)`);
       J.recordPrediction({ at: new Date().toISOString(), market: w.market, name: w.name, price: pick.ticker.price, verdict: a.decision, conf: a.confidence, src: 'ACE', horizonH: this.horizonH() });
       if (a.decision !== 'BUY') { J.addOutcome('waitno'); return 'waitno'; }
       const it = x => x ? { items: [x] } : { items: [] };
@@ -1559,7 +1561,7 @@ export class Engine {
     if (r.od && r.og === 0) return; // 🗣 v188 옛 관문 밖 후보는 ⭐ 재회의 없음 (⭐ 지름길 안 씀)
     if (this.inspHeld(r)) return; // 🔍 다인이 승우 결재 전에 거른 코인 · 증명된 '안 사기'·'🪝 대기' 코인은 재회의 안 함 (예전: 승우 매수 → 거부권이라 재회의 없음 · 관망 → 재회의 → 둘 중 적은 쪽)
     const zen = r.zen?.verdict, ace = r.ace;
-    const why = out === 'conf' ? `확신 ${ace?.confidence}이 기준에 조금 못 미침`
+    const why = out === 'conf' ? `매수 확신 ${ace?.confidence}%가 기준에 조금 못 미침`
       : zen === 'HOLD' ? '도현 판정이 관망' : ace?.decision === 'HOLD' ? '승우 최종이 관망' : '';
     if (!why || zen === 'AVOID' || ace?.decision === 'AVOID') return;
     // 리스크 팀 둘 이상이 데이터로 반대한 보류는 애매한 게 아님 → 다시 회의 안 함 (AI 비용 아낌)
@@ -1771,8 +1773,8 @@ export class Engine {
     // 맛보기 매수: ACE가 사자는데 확신이 기준보다 조금(probeBand 이내) 낮으면 평소의 1/4 금액 (🚫 찔끔 방지 최소 크기가 있으면 그만큼)
     const probe = !!res.forceProbe || (res.ace.confidence < need && this.cfg.probeBand > 0 && res.ace.confidence >= need - this.cfg.probeBand);
     const probeOff = probe && !res.forceProbe && J.entryOff(this.cfg, 'probe', Date.now(), () => this.ghostOf(res.pick, res.plan));
-    if (probeOff) { this.ui.say('GUARD', `확신 ${res.ace.confidence}이 기준 ${need}에 조금 못 미쳐요. 🧪 맛보기 매수는 ${probeOff.why}라 쉬는 중이라 사지 않습니다.`); return 'conf'; }
-    if (res.ace.confidence < need && !probe) { this.ui.say('GUARD', `최종 확신 ${res.ace.confidence}이 기준 ${need}${res.strong ? '(⭐ 가산점 −5 반영)' : ''}보다 낮아 ${this.autoOn ? '사지 않습니다' : '제안하지 않습니다'}.`); return 'conf'; }
+    if (probeOff) { this.ui.say('GUARD', `매수 확신 ${res.ace.confidence}%가 기준 ${need}에 조금 못 미쳐요. 🧪 맛보기 매수는 ${probeOff.why}라 쉬는 중이라 사지 않습니다.`); return 'conf'; }
+    if (res.ace.confidence < need && !probe) { this.ui.say('GUARD', `승우 매수 확신 ${res.ace.confidence}%가 기준 ${need}${res.strong ? '(⭐ 가산점 −5 반영)' : ''}보다 낮아 ${this.autoOn ? '사지 않습니다' : '제안하지 않습니다'}.`); return 'conf'; }
     // 🚩 선발대 채우기 · ➕ 가진 코인 추가 매수 (직접 주문 모드로 산 건 제외)
     const scoutPos = this.heldOf(res.market);
     if (scoutPos && !scoutPos.scout && price < scoutPos.entry * (1 - ADD.maxDipPct / 100)) { this.ui.say('GUARD', `➕ ${res.name}: 이미 들고 있는데 지금 손실 중(${((price / scoutPos.entry - 1) * 100).toFixed(2)}%)이라 물타기는 하지 않습니다.`); return 'block'; }
@@ -1912,7 +1914,7 @@ export class Engine {
     };
     this.save();
     const tag = probe ? 'probe' : 'buy';
-    if (probe && !res.forceProbe) this.ui.say('GUARD', `확신 ${res.ace.confidence}은 기준 ${need}에 조금 못 미쳐서 🧪 맛보기로 평소의 ${Math.round(sz.sizeK * 100)}% 금액만 제안합니다.`);
+    if (probe && !res.forceProbe) this.ui.say('GUARD', `매수 확신 ${res.ace.confidence}%는 기준 ${need}에 조금 못 미쳐서 🧪 맛보기로 평소의 ${Math.round(sz.sizeK * 100)}% 금액만 제안합니다.`);
     // 🪝 추격 매수 → 눌림 대기 (⚙ chaseWait): 급등·VWAP 위·과열이면 바로 안 사고 조금 아래에서 5분 (관문이 열렸을 때만 · 🔬 부검 눌림과 겹치면 깊은 값 하나)
     if ((this.autoOn || this.scalpAuto) && scalp && !scoutPos && !res.bigIn && this.cfg.mode !== 'hand' && this.chaseStart(res, price, sz, autDip)) { if (iv === 'W') this.log('🔍 감사관 다인 🪝 대기: 🪝 추격 대기와 같은 값 하나로'); return tag; }
     if (iv === 'W') { if (!res.bigIn && this.inspChase(res, price, sz, autDip)) return tag; this.st.pending = null; this.save(); return this.inspNo(res); } // 🔍 🪝 대기 (못 걸면 안 삼)

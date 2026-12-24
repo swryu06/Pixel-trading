@@ -30,6 +30,8 @@ import { INSTALL_SH } from './relay-script.js';
 import { tgFormFill, tgFormSave, tgSetup, tgDeps } from './notify.js'; // ✈️ v216 텔레그램 알림
 import { reviewState, rules as allRules, newTrades, REVIEW } from './review.js';
 import { tutorTips, tutorState, tutorRows, tutorCard, TUTOR } from './tutor.js';
+import { scoreDiagCard } from './scorediag.js'; // 📉 v214 점수 진단 카드
+import { ngpLoad } from './ngproof.js'; // 📉 v214 📏 깎기 실전 여부
 import { ngToday, NG } from './numground.js'; // 📏 v206 직원 카드 수치 근거 비율
 import { upGateStats, TAG_KO, spreadMaxOf, gateLimits, UPGATE } from './upgate.js';
 import { wideOff, wideOffWhy, WIDE } from './upgate.js'; // 📡 넓힌 선행 감시
@@ -698,7 +700,7 @@ function renderApproval(p, cfg) {
       <div><span>목표</span><b class="up">+${p.targetPct}%</b></div>
     </div>
     ${Number.isFinite(p.cfd?.v) ? `<p class="cfd">🎚 확신도 <b class="${(p.cfd.g ?? p.cfd.v) >= p.cfd.thr ? 'up' : 'dn'}">${p.cfd.g ?? p.cfd.v}</b> <small>(문턱 ${p.cfd.thr}${(p.cfd.g ?? p.cfd.v) < p.cfd.thr ? ' 아래 · 자동이면 안 샀을 후보' : ''})</small>${p.cfd.why ? `<br><small>${esc(p.cfd.why)}</small>` : ''}${p.cfd.cal ? `<br><small class="muted">🎯 눈금 ${p.cfd.cal.on ? '사용 중' : '그림자'}: 맞춘 값 ${p.cfd.cal.v}${Number.isFinite(p.cfd.cal.ev) ? ` · 이 점수대 실제 ${p.cfd.cal.ev > 0 ? '+' : ''}${p.cfd.cal.ev}% · 이긴 비율 ${p.cfd.cal.w}%` : ''}</small>` : ''}${p.cfd.line ? `<br><small class="muted">${esc(p.cfd.line)}</small>` : ''}</p>` : ''}
-    <p class="muted">손절 시 최대 손실 약 ${won(p.maxLossKRW)}원 · 최종 확신 ${p.conf} · ${cfg.mode === 'live' ? '<b class="up">실제 주문</b>' : cfg.mode === 'hand' ? '<b class="up">빗썸 앱에서 직접 주문</b>' : '가상 주문'}</p>
+    <p class="muted">손절 시 최대 손실 약 ${won(p.maxLossKRW)}원 · 승우 매수 확신 ${p.conf}% · ${cfg.mode === 'live' ? '<b class="up">실제 주문</b>' : cfg.mode === 'hand' ? '<b class="up">빗썸 앱에서 직접 주문</b>' : '가상 주문'}</p>
     <details><summary>토론 요약 · 무효화 조건 · 사전 부검</summary>
       <p><b class="up">강혁(강세)</b> ${esc(koNames(p.reasons.bull))}</p><p><b class="dn">동헌(약세)</b> ${esc(koNames(p.reasons.bear))}</p>
       <p><b>무효화</b> ${esc(p.invalidation)}</p><p><b>실패한다면</b> ${esc(p.premortem)}</p>
@@ -1092,6 +1094,7 @@ function renderRecord0() {
   renderV173(); // 💱 · 🕒
   renderV175(); // 🌏📅💸🔭✖ v175
   renderLevers(); // 📋 v176
+  { const el = $('#diagcard'); if (el) { try { el.innerHTML = scoreDiagCard(J.preds(), { esc, nameOf, ngLive: (() => { try { return ngpLoad().live; } catch { return false; } })() }); } catch (e) { el.innerHTML = `<p class="empty">점수 진단을 못 그렸어요: ${esc(e.message)}</p>`; } } } // 📉 v214
   { const el = $('#evcard'); if (el) { try { el.innerHTML = evCard(engine.cfg, Date.now()); } catch (e) { el.innerHTML = `<p class="empty">기대 수익 관문 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🎯 v179
   { const el = $('#bigcard'); if (el) { try { el.innerHTML = bigCard({ cfg: engine.cfg, names: engine.names || {}, req: engine.bigReqN?.() || 0 }) + dcaCard({ cfg: engine.cfg }); } catch (e) { el.innerHTML = `<p class="empty">큰 코인 4시간 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🐘 v186
   { const el = $('#tncard'); if (el) { try { el.innerHTML = tnCard(engine.cfg, Date.now()); } catch (e) { el.innerHTML = `<p class="empty">알고리즘 토너먼트 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🏆 v180

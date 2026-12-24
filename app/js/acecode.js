@@ -14,6 +14,7 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, Number(x) || 0));
 const median = xs => { const a = xs.slice().sort((x, y) => x - y); return a.length ? (a.length % 2 ? a[(a.length - 1) / 2] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2) : null; };
 const fin = Number.isFinite;
 
+// 🎯 v214 HOLD 확신 = 매수 확률 (도현이 관망·회피면 도현 확신을 뒤집어 씀 · 50 위로 안 감)
 // z: 도현(ZEN) 판정, views: {AGGR, NEUT, CONS}, needConf: 확신 기준, upMax: 크기 위 한도
 export function aceCode(z, views, needConf, upMax = 1) {
   const vs = views ? ['AGGR', 'NEUT', 'CONS'].map(k => views[k]).filter(Boolean) : [];
@@ -22,7 +23,7 @@ export function aceCode(z, views, needConf, upMax = 1) {
   const conv = Math.round(Number(z?.conviction) || 0);
   if (no.length >= 2) {
     const codes = [...new Set(no.flatMap(v => v.risk_codes || []))];
-    return { decision: 'HOLD', confidence: Math.min(conv, 50), size_multiplier: 0.25, premortem: views.CONS?.premortem || '', risk_codes: codes, risk_evidence: no.map(v => v.risk_evidence).filter(Boolean).join(' / '), summary: `리스크 팀 ${no.length}명이 반대해 보류합니다 (코드 판정).`, code: true };
+    return { decision: 'HOLD', confidence: Math.min(z?.verdict === 'BUY' || !(conv > 0) ? conv : 100 - conv, 50), size_multiplier: 0.25, premortem: views.CONS?.premortem || '', risk_codes: codes, risk_evidence: no.map(v => v.risk_evidence).filter(Boolean).join(' / '), summary: `리스크 팀 ${no.length}명이 반대해 보류합니다 (코드 판정).`, code: true };
   }
   if (z?.verdict === 'BUY' && conv >= (needConf ?? 101) && !no.length) {
     const size = +clamp(median(vs.map(v => v.size_multiplier || 0.5)), 0.25, upMax).toFixed(2);

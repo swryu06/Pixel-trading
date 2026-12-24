@@ -242,7 +242,7 @@ export function chartEvents({ trades = [], preds = [], held = [], market, unit =
     const p = c.all.find(q => q.verdict === 'BUY') || c.all[0], t = ms(p.at); // 매수 판정이 있으면 그 회의 이유를 보여 줌
     const z = mine.find(q => q.src === 'ZEN' && q.at === p.at), a = mine.find(q => q.src === 'ACE' && q.at === p.at);
     const go = p.verdict === 'BUY';
-    const why = `● ${kstHM(t)} 회의 · 점수 ${sg(p.total, 1)} (기준 ${p.need ?? '—'}) → ${VERD[p.verdict] || p.verdict || '—'}${z ? ` · 도현 ${VERD[z.verdict] || z.verdict}${z.conf ? ' ' + z.conf : ''}` : ''}${a ? ` · 승우 ${VERD[a.verdict] || a.verdict}${a.conf ? ' ' + a.conf : ''}` : ''}${Number.isFinite(p.xr) ? ` · 규칙대로 팔았다면 ${sg(p.xr)}%` : ''}${c.all.length > 1 ? ` · 60분 안 회의 ${c.all.length}번` : ''}`;
+    const why = `● ${kstHM(t)} 회의 · 점수 ${sg(p.total, 1)} (기준 ${p.need ?? '—'}) → ${VERD[p.verdict] || p.verdict || '—'}${z ? ` · 도현 ${VERD[z.verdict] || z.verdict}${z.conf ? ' ' + z.conf : ''}` : ''}${a ? ` · 승우 ${VERD[a.verdict] || a.verdict}${a.conf ? ` · 매수 확신 ${a.conf}%` : ''}` : ''}${Number.isFinite(p.xr) ? ` · 규칙대로 팔았다면 ${sg(p.xr)}%` : ''}${c.all.length > 1 ? ` · 60분 안 회의 ${c.all.length}번` : ''}`;
     out.push({ m: { time: s, position: 'belowBar', color: go ? C.meetBuy : C.meet, shape: 'circle', size: 0.5, text: '' }, why, kind: 'meet' });
   }
   for (const p of held || []) {

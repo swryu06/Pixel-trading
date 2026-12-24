@@ -148,7 +148,7 @@ test('📵 꺼진 동안: 사기 전·꺼지기 전 꼬리(걸친 1분봉)로 �
 });
 
 test('📵 오래 꺼짐(15분봉): 걸친 봉은 1분봉으로 꺼진 뒤 부분만 · 못 받으면 예전처럼 걸친 봉 최저가 (손절은 약하게 안 함)', async () => {
-  const min = 300, from = Date.now() - min * 60e3, s0 = Math.floor(from / 900e3) * 900e3; // 걸친 15분봉 시작
+  const min = 300, PH = 320e3, s0 = Math.floor((Date.now() - min * 60e3) / 900e3) * 900e3, from = s0 + PH; // 걸친 15분봉 시작 · 🔧 v214 시각 고정: 꺼진 순간을 15분봉 안 5분 20초로 (예전엔 봉 끝 3분 안이면 1분봉 꼬리가 걸친 부분 밖이라 시간 따라 실패)
   const mk = (oneLow, fail = false) => {
     const r = engine();
     r.e.st.positions = [posOf({ entry: 1000, stop: 990, openedAt: from - 3600e3, target: 1100 })];

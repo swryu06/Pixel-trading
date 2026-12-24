@@ -168,7 +168,7 @@ test('📍 차트 표시: 회의 ●(60분 안 한 번 · 도현·승우 판정)
   assert.deepEqual(evs.map(e => e.kind), ['meet', 'buy', 'sell', 'meet', 'buy']);
   const times = evs.map(e => e.m.time); assert.deepEqual(times, [...times].sort((a, b) => a - b));
   const [m1, b1, s1, m2, b2] = evs;
-  assert.equal(m1.m.shape, 'circle'); assert.match(m1.why, /10:00 회의 · 점수 \+2\.1 \(기준 1\.5\) → 매수 · 도현 매수 72 · 승우 매수 74 · 규칙대로 팔았다면 \+0\.62%/);
+  assert.equal(m1.m.shape, 'circle'); assert.match(m1.why, /10:00 회의 · 점수 \+2\.1 \(기준 1\.5\) → 매수 · 도현 매수 72 · 승우 매수 · 매수 확신 74% · 규칙대로 팔았다면 \+0\.62%/);
   assert.notEqual(m1.m.color, m2.m.color); assert.match(m2.why, /관망/);
   assert.equal(b1.m.shape, 'arrowUp'); assert.equal(b1.m.text, '140,000,000'); assert.match(b1.why, /매수 140,000,000원 · 정기 회의 · 추세 위/);
   assert.equal(s1.m.shape, 'arrowDown'); assert.equal(s1.m.text, '+0.52%'); assert.match(s1.why, /익절 \+0\.52% \(\+520원 · 비용 뺌\) · 141,000,000원 · 22분 보유/);
@@ -219,7 +219,7 @@ test('📈 자산 그림 · 화면 붙이기 (index.html 안 건드림) · 매�
 });
 test('📦 서비스 워커 pt-v198 · dash.js 포함 · README', () => {
   const sw = read('sw.js');
-  assert.match(sw, /^const V = 'pt-v216';$/m); assert.match(sw, /'js\/dash\.js'/);
+  assert.match(sw, /^const V = 'pt-v216.1';$/m); assert.match(sw, /'js\/dash\.js'/);
   const md = read('README.md');
   assert.match(md, /## 📱 화면 업그레이드 \(v174\)/); for (const w of ['이때 샀다면', '자산 곡선', '손익 달력', '보유 코인 카드', '차트']) assert.ok(md.includes(w), w);
 });

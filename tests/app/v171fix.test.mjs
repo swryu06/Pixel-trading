@@ -143,7 +143,7 @@ test('🗣 ⚙ 한도 0 = 끔: 다시 증명도 안 하고 경우도 안 씀 (�
 
 test('🗣 말·카드: 조사 없이 "제 점수: +1" · 카드 머리에 방향별 t · 상태는 교훈 앞 · 📸 줄 · 접기 칩 · 수빈 장치 · 비용표 이름', () => {
   assert.equal(T.codeLine({ k: 'TAPE', s: 1 }, false, {}), '제 점수: +1. 이번엔 틀렸어요.');
-  assert.equal(T.codeLine({ k: 'ACE', v: 'HOLD', conf: 60 }, true, {}), '제 결정: 관망(확신 60). 이번엔 맞았어요.');
+  assert.equal(T.codeLine({ k: 'ACE', v: 'HOLD', conf: 60 }, true, {}), '제 결정: 관망(매수 확신 60%). 이번엔 맞았어요.');
   assert.doesNotMatch(T.codeLine({ k: 'TC', s: 3 }, false, {}), /였어요/);
   const st = { lessons: [{ id: 'a', at: T0, st: 'shadow', rule: RSI, src: 'loss', name: '에이', pf: { n: 30, nOut: 40, days: 9, diff: -0.3, t: -1.1, crit: 2.9, nA: 5, up: 1, why: '우연일 수 있음' } }], log: [] };
   const html = T.talkCard({}, st, T0);
