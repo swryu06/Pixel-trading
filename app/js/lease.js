@@ -8,7 +8,7 @@
 import { BithumbError, relayBase, FENCE_MSG } from './bithumb.js';
 import { pushNet, pullNet, bytesOf } from './sync.js';
 
-export const LEASE = Object.freeze({ beatMs: 10e3, deadMs: 60e3, sleepMs: 15e3, bootGraceMs: 60e3, drainMaxMs: 180e3, drainPollMs: 1e3, grantPollMs: 1e3, srvPullMs: 5e3, appImportMs: 30e3, retryDeniedMs: 60e3, fenceMs: 60e3, fenceRetryMs: 5e3, fenceTimeoutMs: 3e3, wakeTimeoutMs: 2e3, callMs: 8e3, reqMaxMs: 240e3, legacyMs: 20e3, pushSoonMs: 1500, pullMs: 30e3, reqRepostMs: 10e3, pullBackoffMs: 30e3, grantIdleMs: 45e3, srvCutMs: 180e3, beaconBytes: 48 * 1024 });
+export const LEASE = Object.freeze({ beatMs: 10e3, deadMs: 60e3, sleepMs: 15e3, bootGraceMs: 60e3, drainMaxMs: 180e3, drainPollMs: 1e3, grantPollMs: 1e3, srvPullMs: 5e3, appImportMs: 30e3, retryDeniedMs: 60e3, fenceMs: 60e3, fenceRetryMs: 5e3, fenceTimeoutMs: 3e3, wakeTimeoutMs: 2e3, callMs: 8e3, reqMaxMs: 240e3, legacyMs: 20e3, pushSoonMs: 1500, pullMs: 30e3, reqRepostMs: 10e3, pullBackoffMs: 30e3, grantIdleMs: 45e3, srvCutMs: 180e3, beaconBytes: 48 * 1024, reqFreshMs: 30e3 });
 export const LMSG = Object.freeze({
   WAIT: '☁️ 서버에서 넘겨받는 중',
   SLOW: '☁️ 서버 주문이 끝나길 기다려요',
@@ -29,6 +29,7 @@ export const LMSG = Object.freeze({
   SRV_CUT: '☁️ 서버와 3분째 연결이 안 돼요 · 손절 감시가 멈췄을 수 있어요',
   SRV_DOWN: '☁️ 서버 프로그램 꺼짐 · 매도·손절만 (새 매수 막힘)',
   POL_SYNC: p => `☁️ 다른 기기에서 서버 정책을 '${{ off: '끔', view: '보기만', handoff: '이어 매매' }[p] || p}'(으)로 바꿔 이 폰도 맞췄어요${p === 'handoff' ? '' : ' · 화면을 꺼도 서버가 이어서 매매하지 않아요'}`, // 🔁 v227 반복 검사 5
+  NO_KEYS: '⚠ 서버에 빗썸 키가 없어 화면을 끄면 아무도 손절을 못 봐요 · 앱을 열어 두거나 서버에서 sudo pt-keys', // 🔁 v227 반복 검사 8
   NO_TG: '⚠ 서버에 텔레그램이 없어요 → 서버가 매매하는 동안(폰이 꺼진 동안) 매매·손절 알림이 안 가요 (서버에서 sudo pt-keys)',
 });
 export const DEV_KEY = 'pt.devId', ME_KEY = 'pt.leaseMe';
@@ -101,12 +102,14 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
   let lastSig = '';
   function apply() {
     try { S.setLeaseHold(holdWhy()); if (S.storeIssue) S.storeIssue.leaseWho = L.holder === 'phone' ? 'phone' : 'server'; } catch { /* 그대로 */ } // 🔁 v227 반복 검사 7: 누가 매매 중인지 (다른 폰이면 '서버가 매매 중' 이라 하지 않게)
-    const sig = [L.on, L.holder, L.epoch, L.me, L.imported, L.phase, L.msg, L.net, L.wanting, L.waitS].join('|');
+    const sig = [L.on, L.holder, L.epoch, L.me, L.imported, L.phase, L.msg, L.net, L.wanting, L.waitS, L.keys].join('|');
     if (sig !== lastSig) { lastSig = sig; try { onChange(view()); } catch { /* 화면만 */ } }
   }
   const view = () => ({ tg: L.tg ?? null, on: L.on, holder: L.holder, epoch: L.epoch, me: L.me, phase: L.phase, imported: L.imported, wanting: L.wanting, net: L.net, msg: L.msg, waitS: L.waitS, canOrder: canOrder(), badge: badge() });
+  const noKeysRisk = () => { try { return L.keys === false && policyOf(cfg()) === 'handoff' && cfg()?.mode === 'live'; } catch { return false; } };
   function badge() {
     if (L.on !== true) return '';
+    if (side === 'phone' && L.me && L.holder === 'phone' && noKeysRisk()) return '📱 폰 · ⚠☁️키 없음'; // 🔁 v227 반복 검사 8: 화면을 끄면 아무도 손절을 못 봄
     if (L.me && L.holder === (side === 'server' ? 'server' : 'phone')) return side === 'server' ? '☁️ 서버' : L.msg === LMSG.SRV_DOWN ? '📱 폰 · ☁️꺼짐' : '📱 폰'; // 🔁 반복 6: 서버 프로그램 꺼짐 (새 매수 막힘)
     if (L.holder === 'server') return '☁️ 서버';
     if (L.holder === 'phone') return side === 'server' ? '📱 폰' : '📱 다른 폰';
@@ -227,6 +230,8 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
     // 🔁 v227 검사: 서버가 펜스 꺼짐이라고 알려 줌 · 🔁 반복 3: 서버 임대가 이 폰(같은 번호)이면 이 폰이 매매 주인이었음 (깨어나는 중 imported 를 잠깐 내려도 · 서버 앱은 이때 보기만)
     if (side === 'phone' && j.on === false) { setOn(false, { mine: j.me === true && j.holder === 'phone' && L.epoch > 0 && +j.epoch === L.epoch && (L.me || !!L.offMaybe) }); return; }
     // 🔁 v227 반복 검사 3: 서버에 텔레그램이 없음 → 이어 매매·끔 정책에서도 한 번 알림 (서버가 매매하는 동안 매매·손절 알림이 안 감)
+    // 🔁 v227 반복 검사 8: 서버에 빗썸 키가 없음 → '이어 매매' 실전이어도 화면을 끄면 서버가 못 맡음 → 한 번 알리고 표시에도 남김
+    if (side === 'phone' && typeof j.keys === 'boolean') { L.keys = j.keys; if (j.keys) L.keysSaid = false; else if (!L.keysSaid && j.on !== false && noKeysRisk()) { L.keysSaid = true; try { say?.(LMSG.NO_KEYS); } catch { /* 화면만 */ } } }
     if (side === 'phone' && typeof j.tg === 'boolean') { L.tg = j.tg; if (!j.tg && !L.tgSaid && j.on !== false) { L.tgSaid = true; try { say?.(LMSG.NO_TG); } catch { /* 화면만 */ } } }
     // 🔁 v227 반복 검사 5: 다른 기기가 ⚙ 에서 더 나중에 바꾼 서버 정책 → 이 폰 ⚙ 도 맞춤 (이 폰은 '이어 매매'인 줄 알고 잠드는데 서버는 '끔'이라 아무도 손절을 안 보는 일이 없게)
     if (side === 'phone' && typeof setPolicy === 'function' && POLICIES.includes(j.policy) && +j.polAt > polAtOf(cfg()) && +j.polAt !== L.polSeen) {
@@ -352,7 +357,7 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
       L.me = true;
       await finishGrant();
       return true;
-    } catch { L.wanting = false; apply(); return false; } finally { reqBusy = false; L.wanting = false; apply(); }
+    } catch { L.wanting = false; apply(); return false; } finally { reqBusy = false; L.wanting = false; L.reqEnd = now(); apply(); } // 🔁 v227 반복 검사 8: 방금 부탁을 그만둔 때 (30초 안에 잠들면 서버에 알려 받아 둔 부탁을 버리게)
   }
   // 🔁 v227 검사: 아무도 매매 주인이 아닌데 보유·남은 주문·근무가 있음 → 정책과 상관없이 (보기만도: 서버가 못 맡으면 서버가 폰에게 줌)
   //  🔁 v227 반복 검사 4: 서버가 가졌지만 못 함(srvDown)도 주인 없음과 같음 → 보기만 정책이어도 폰이 받음 (서버가 다시 되면 보기만이 돌려줌)
@@ -482,7 +487,7 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
     // 🔁 v227 반복 검사: 넘겨받는 중(부탁했거나 받았지만 아직 못 받아 넣음)에 화면이 꺼짐 → 서버가 기다리지 않고 계속 보게 알림
     //  🔁 반복 검사 2: '끔' 정책에서도 (넘겨받을까요 → 받는 중에 잠금 · 아무도 손절을 안 보지 않게)
     if (!(L.me && L.imported)) {
-      if (reqBusy || L.wanting || L.me) { try { call('lease/sleep', { method: 'POST', body: { dev, epoch: L.epoch, idle: true, busy: false, pending: true }, keepalive: true }).catch(() => {}); } catch { /* 그대로 */ } }
+      if (reqBusy || L.wanting || L.me || now() - (L.reqEnd || 0) < LEASE.reqFreshMs) { try { call('lease/sleep', { method: 'POST', body: { dev, epoch: L.epoch, idle: true, busy: false, pending: true }, keepalive: true }).catch(() => {}); } catch { /* 그대로 */ } }
       return;
     }
     if (policyOf(cfg()) !== 'handoff') return;

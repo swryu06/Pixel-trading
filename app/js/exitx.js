@@ -239,6 +239,7 @@ export async function limitSellFlow(api, { market, qty, ask, bid, stop = 0, fmtV
   let od;
   try { od = await api.sellLimit(market, L, fmtVol(qty)); } catch (e) { if (o.unknownErr?.(e)) throw lsOpenErr(e, '?'); return null; } // 결과 모름: 지정가가 걸렸을 수 있음 (uuid 모름 → 다음에 빗썸 대기 주문에서 찾아 취소)
   if (!od?.uuid) return null;
+  try { o.onOrder?.(od.uuid, 'limit'); } catch { /* 기록만 */ } // 🔁 v227 반복 검사 8: 걸어 둔 지정가를 기다리기 전에 주문 기록에 남김 (그사이 주인이 바뀌어도 새 주인이 취소부터)
   const t0 = now();
   let x = null, cut = '';
   while (now() - t0 < XX.lsWaitMs) {
@@ -267,7 +268,7 @@ export async function limitSellFlow(api, { market, qty, ask, bid, stop = 0, fmtV
   if (rest * pr >= XX.minKRW) {
     let mo;
     try { mo = await api.sellMarket(market, fmtVol(rest)); } catch (e) { if (o.unknownErr?.(e)) throw unk(e); if (!a.vol) throw e; mo = null; }
-    if (mo?.uuid) { const f = o.waitFill ? await o.waitFill(mo.uuid) : fillOf(await api.order(mo.uuid)); b = { vol: f.vol, funds: f.funds, fee: f.fee, uuid: mo.uuid }; }
+    if (mo?.uuid) { try { o.onOrder?.(mo.uuid, 'market'); } catch { /* 기록만 */ } const f = o.waitFill ? await o.waitFill(mo.uuid) : fillOf(await api.order(mo.uuid)); b = { vol: f.vol, funds: f.funds, fee: f.fee, uuid: mo.uuid }; }
   }
   return { vol: a.vol + b.vol, funds: a.funds + b.funds, fee: a.fee + b.fee, uuid: a.vol ? od.uuid : b.uuid || od.uuid, lim: { L, vol: a.vol, cut }, mk: { vol: b.vol } };
 }

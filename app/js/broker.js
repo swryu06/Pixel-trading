@@ -71,7 +71,18 @@ export function fenceIntents(journal, st, now = Date.now(), fee = 0.0004) {
     // 🔁 v227 검사: 시각은 서버(펜스)가 본 때 (폰 시계가 빨라도 빗썸 주문 목록과 맞음) · 예전 기록만 폰 시각
     const m = String(ord.m || ''), side = ord.s, t = ord.t, p = +ord.p, v = +ord.v, ct = +j.at || +ord.ct || 0, oid = typeof ord.i === 'string' ? ord.i : '';
     const src = oid ? 'i:' + oid : 'j:' + [ct, +j.e || 0, j.o || '', m, side, t, p, v].join(':');
-    if (!/^KRW-[A-Z0-9]+$/.test(m) || !['bid', 'ask'].includes(side) || !(ct > 0) || out.some(x => x.src === src) || cover(m, side, +ord.ct || ct, oid, src)) continue;
+    if (!/^KRW-[A-Z0-9]+$/.test(m) || !['bid', 'ask'].includes(side) || !(ct > 0)) continue;
+    // 🔁 v227 반복 검사 8: 같은 주문 기록(i:)의 다음 주문들 (💸 남은 양 시장가 · 단계별 매수의 다시 건 지정가) → 버리지 않고 한 기록에 합침
+    const prev = out.find(x => x.src === src);
+    if (prev) {
+      if (prev.side === 'ask' && side === 'ask' && v > 0) { prev.ovs = [...(prev.ovs || []), v]; if (t === 'limit') prev.ls = '?'; }
+      else if (prev.side === 'bid' && side === 'bid') {
+        if (t === 'price' && p > 0) prev.krw += p;
+        else if (t === 'limit' && p > 0 && v > 0) { prev.krw += p * v * (1 + fee); addLim(prev, { price: p, vol: v }); }
+      }
+      continue;
+    }
+    if (cover(m, side, +ord.ct || ct, oid, src)) continue;
     let id = 'f' + ct.toString(36) + (n++).toString(36);
     if ([...live, ...log].some(x => x && x.id === id && !x.src)) continue; // 출처를 안 남긴 예전 기록: 예전처럼 같은 id 면 이미 있음
     while ([...live, ...log, ...out].some(x => x && x.id === id)) id = 'f' + ct.toString(36) + (n++).toString(36);
@@ -84,7 +95,7 @@ export function fenceIntents(journal, st, now = Date.now(), fee = 0.0004) {
       if (!(v > 0)) continue;
       // 🔁 v227 검사: 같은 코인 보유가 여럿이면 양이 맞는 것 (못 고르면 하나뿐일 때만)
       const pick = mine.length === 1 ? mine[0] : mine.find(x => Math.abs(+x.qty - v) <= Math.max(1e-8, v * 1e-6)) || null;
-      const it = { ...base, qty: v, price: p > 0 ? p : 0, posId: pick ? pick.id : null, reason: 'stop' };
+      const it = { ...base, qty: v, price: p > 0 ? p : 0, posId: pick ? pick.id : null, reason: 'stop', ovs: [v] };
       if (t === 'limit') it.ls = '?';
       out.push(it);
     }
@@ -163,12 +174,19 @@ export class Broker {
     const os = [];
     for (const state of ['done', 'cancel']) os.push(...((await this.api.orders({ market: it.market, state, limit: 100 })) || []));
     const s = { vol: 0, funds: 0, fee: 0 }, seen = new Set();
+    const near = (a, b) => Math.abs(+a - +b) <= 1e-8 + Math.abs(+b) * 1e-6;
+    const inWin = o => { const t = Date.parse(o.created_at); return t >= it.at - 5e3 && t <= it.at + 120e3 + (it.maker ? (+it.mkT || 60) * 1e3 + 60e3 : 0); };
+    // 🔁 v227 반복 검사 8: 한 매도 기록의 주문 전부 (💸 지정가 + 남은 양 시장가) · 번호를 남겼으면 번호로 · 펜스 기록은 보낸 양들로 · 예전 기록은 '지정가(전량) + 남은 양' 도
+    const os2 = Array.isArray(it.os) && it.os.length ? it.os : null, ovs = Array.isArray(it.ovs) ? [...it.ovs] : null;
+    const rest = it.side === 'ask' && !ovs ? os.filter(o => o.side === 'ask' && o.ord_type === 'limit' && inWin(o) && near(o.volume, it.qty) && +o.executed_volume > 0 && +o.executed_volume < it.qty - 1e-8).map(o => ({ v: it.qty - +o.executed_volume, t: Date.parse(o.created_at) })) : [];
     for (const o of os) {
-      const t = Date.parse(o.created_at);
-      if (seen.has(o.uuid) || o.side !== it.side || !(t >= it.at - 5e3 && t <= it.at + 120e3 + (it.maker ? (+it.mkT || 60) * 1e3 + 60e3 : 0)) || !(+o.executed_volume > 0 || o.trades?.length)) continue;
-      const mine = it.side === 'ask' ? Math.abs(+o.volume - it.qty) <= 1e-8 + it.qty * 1e-6
-        : limsOf(it).length && o.ord_type === 'limit' ? limsOf(it).some(l => limHit(o, l))
-        : o.ord_type === 'price' && +o.price <= it.krw + 1;
+      if (seen.has(o.uuid) || o.side !== it.side || !inWin(o) || !(+o.executed_volume > 0 || o.trades?.length)) continue;
+      let mine;
+      if (it.side === 'ask') {
+        if (ovs) { const k = ovs.findIndex(v => near(o.volume, v)); mine = k >= 0; if (mine) ovs.splice(k, 1); }
+        else if (os2 ? os2.includes(o.uuid) : near(o.volume, it.qty)) mine = true;
+        else { const k = o.ord_type === 'market' ? rest.findIndex(r => near(o.volume, r.v) && Date.parse(o.created_at) >= r.t) : -1; mine = k >= 0; if (mine) rest.splice(k, 1); }
+      } else mine = limsOf(it).length && o.ord_type === 'limit' ? limsOf(it).some(l => limHit(o, l)) : o.ord_type === 'price' && +o.price <= it.krw + 1;
       if (!mine) continue;
       seen.add(o.uuid);
       const f = fillOf(await this.api.order(o.uuid).catch(() => o), ref || it.price);
@@ -502,8 +520,10 @@ export class Broker {
     if (old) {
       // 🔧 v211 검사: 💸 지정가가 아직 걸려 있을 수 있는 기록 → 먼저 취소를 확인 (걸린 코인은 잔고에서 빠져 '판 것'으로 보이므로) · 못 하면 기록을 남기고 다음에 다시
       let held = false;
-      if (old.ls) {
-        if (!(await this._lsClear(pos.market, old))) {
+      // 🔁 v227 반복 검사 8: 지정가를 걸려던 오래된 기록(다른 기기·앱이 다시 켜짐)은 번호를 못 남겼어도 걸려 있을 수 있음 → 빗썸 대기 주문에서 찾아 취소부터
+      const lsv = old.ls || (old.lsTry && isOldIntent(old) ? '?' : '');
+      if (lsv) {
+        if (!(await this._lsClear(pos.market, { ...old, ls: lsv }))) {
           // 🔧 v222 손절처럼 급한 매도: 걸린 쪽은 기록을 남기고, 지금 풀려 있는 앱 코인만 바로 시장가로 (남은 양은 엔진이 다시 팖)
           if (LS_WHY.has(why) || !(pos.qty - (+old.qty || 0) > 0)) throw new Error('💸 지난 지정가 매도 주문이 빗썸에 아직 걸려 있을 수 있어 취소를 확인하는 중 (곧 다시)');
           held = true; lockQ = +old.qty || 0;
@@ -520,15 +540,18 @@ export class Broker {
     if (lockQ > 0 && !(qty * price >= 5000)) throw new Error('💸 지난 지정가 매도 주문이 빗썸에 아직 걸려 있을 수 있어 취소를 확인하는 중 (곧 다시)'); // 🔧 v222 풀린 양이 최소 주문 밑
     if (!(qty > 0)) return { proceeds: 0, avg: price, fee: 0, qty: 0, gone: true }; // 앱 밖에서 이미 판 경우
     if (qty * price < 5000) return { proceeds: 0, avg: price, fee: 0, qty: 0, gone: true, dust: true }; // 빗썸 최소 주문 미만 찌꺼기
-    const it = this._mark(this._intent(st, { side: 'ask', market: pos.market, qty, price, posId: pos.id || null, reason: why, coinBefore: have, krwBefore: bal(acc, 'KRW') }));
     const ob0 = bookNow(pos.market); // 🔬 v200 보낼 때 1호가 (기다리지 않음 · 있으면 기록만)
+    // 💸 v211B 지정가 먼저 매도: 증명된 뒤(XL.limit)만 · 급하지 않은 매도만 (목표가·20분 점검·절반 익절 · 손절·60분·반납·유의 아님) · 못 걸면 예전 시장가
+    // 🔧 v211 검사: 지금 값은 신선한 1호가 → 없으면 엔진의 실시간 체결가·시세 (손절선 근처 취소가 꺼지지 않게) · 그것도 없으면 지정가 안 검
+    const pxNow = () => bookNow(pos.market)?.bid || +opt?.pxNow?.(pos.market) || 0;
+    const useLs = !lockQ && XL.limit && this.cfg.limitSell !== 'off' && LS_WHY.has(why) && !!this.api.sellLimit && ob0?.ask > 0 && ob0?.bid > 0 && pxNow() > 0;
+    // 🔁 v227 반복 검사 8: 지정가를 걸 수 있는 매도는 기록에 표시 (lsTry) · 건 주문 번호도 바로 (ls · os) → 걸어 둔 채 주인이 바뀌어도 새 주인이 먼저 취소·체결을 확인
+    const it = this._mark(this._intent(st, { side: 'ask', market: pos.market, qty, price, posId: pos.id || null, reason: why, coinBefore: have, krwBefore: bal(acc, 'KRW'), ...(useLs ? { lsTry: true } : {}) }));
     try {
       let o;
-      // 💸 v211B 지정가 먼저 매도: 증명된 뒤(XL.limit)만 · 급하지 않은 매도만 (목표가·20분 점검·절반 익절 · 손절·60분·반납·유의 아님) · 못 걸면 예전 시장가
-      // 🔧 v211 검사: 지금 값은 신선한 1호가 → 없으면 엔진의 실시간 체결가·시세 (손절선 근처 취소가 꺼지지 않게) · 그것도 없으면 지정가 안 검
-      const pxNow = () => bookNow(pos.market)?.bid || +opt?.pxNow?.(pos.market) || 0;
-      if (!lockQ && XL.limit && this.cfg.limitSell !== 'off' && LS_WHY.has(why) && this.api.sellLimit && ob0?.ask > 0 && ob0?.bid > 0 && pxNow() > 0) {
-        const r = await limitSellFlow(this.api, { market: pos.market, qty, ask: ob0.ask, bid: ob0.bid, stop: +pos.stop || 0, fmtVol }, { unknownErr, waitFill: async u => { const w = await this._waitFill(u); return { vol: w.vol, funds: w.funds, fee: w.fee }; }, pxNow });
+      if (useLs) {
+        const onOrder = (u, k) => { if (typeof u !== 'string' || !u) return; it.os = [...(Array.isArray(it.os) ? it.os : []), u]; if (k === 'limit') it.ls = u; this._save(); };
+        const r = await limitSellFlow(this.api, { market: pos.market, qty, ask: ob0.ask, bid: ob0.bid, stop: +pos.stop || 0, fmtVol }, { unknownErr, waitFill: async u => { const w = await this._waitFill(u); return { vol: w.vol, funds: w.funds, fee: w.fee }; }, pxNow, onOrder });
         if (r && r.vol > 0) {
           this._done(st, it);
           const avg = r.funds / r.vol, ls = { fill: r.lim.vol > 0 ? 1 : 0, imp: +((avg / ob0.bid - 1) * 100).toFixed(3), L: r.lim.L, cut: r.lim.cut };

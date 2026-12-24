@@ -124,7 +124,7 @@ test('🔁 반복6 #11: 주인 폰인데 서버 프로그램(runner)이 꺼짐(5
     if (url.includes('/srv/lease')) return resp(200, ok);
     return resp(200, { ok: true, items: [], rev: 0 });
   };
-  const Lz = makeLease({ side: 'phone', S, ls: S.ls, cfg: () => ({ relayIP: '13.124.119.8', relayKey: 'k', srvMode: 'handoff' }), fetchImpl, hidden: () => false, setT: () => 0, clrT: () => {} });
+  const Lz = makeLease({ side: 'phone', S, ls: S.ls, cfg: () => ({ relayIP: '203.0.113.8', relayKey: 'k', srvMode: 'handoff' }), fetchImpl, hidden: () => false, setT: () => 0, clrT: () => {} });
   try {
     await Lz.checkFence();
     S.ls.setItem('pt.leaseMe', JSON.stringify({ epoch: 5, dev: Lz.dev, ackRev: 0 }));

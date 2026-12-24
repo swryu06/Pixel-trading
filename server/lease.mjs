@@ -406,6 +406,14 @@ export class LeaseCtl {
 
   me(dev) { return this.lease.holder === 'phone' && typeof dev === 'string' && dev === this.lease.dev; }
   summary() { const l = this.lease; return { holder: l.holder, epoch: l.epoch, phase: l.phase }; }
+  // 🔁 v227 반복 검사 8: 설치·pt-keys 용 폰 소식 (잠들었다고 알린 폰 · 켜진 지 얼마 안 된 서버는 '모름'(null) → 지금 다시 켜면 손절이 빌 수 있다고 봄)
+  phoneBeat() {
+    const l = this.lease, now = this.now();
+    if (l.holder !== 'phone') return { beatAgoS: null, sleepAgoS: null };
+    const sleepAgoS = this.sleepAt ? Math.round((now - this.sleepAt) / 1e3) : null;
+    const fresh = now - (this.bootAt || 0) < this.cfg.beatMs * 2;
+    return { beatAgoS: sleepAgoS != null || fresh ? null : Math.round((now - this.beatAt) / 1e3), sleepAgoS };
+  }
   base(dev) { const l = this.lease; return { ok: true, epoch: l.epoch, holder: l.holder, phase: l.phase, me: this.me(dev), policy: l.policy, scope: l.scope, polAt: +l.polAt || 0, ...(this.srvDown() ? { srvDown: true } : {}) }; } // 🔁 v227 반복 검사 5: 정책·바꾼 시각도 (폰이 더 나중에 바뀐 서버 정책을 따름)
   // 🔁 v227 반복 검사 4: 서버가 가졌지만 매매를 못 함 (넘겨받기 실패 · 서버 앱이 60초 넘게 답 없음) → 폰이 정책과 상관없이 바로 받게 (T3-fail · T3-dead)
   srvDown() {
@@ -444,18 +452,22 @@ export class LeaseCtl {
   // ── GET /lease
   getLease(dev) {
     const l = this.lease, now = this.now();
-    const df = l.phase === 'draining' && l.drainFor ? (l.drainFor.who === 'phone' && l.drainFor.dev === dev ? 'me' : 'other') : null;
+    // 🔁 v227 반복 검사 8: 서버가 바빠(일 줄 · 넘겨받는 중) 부탁만 받아 둔 폰에게도 '기다리는 중' (폰이 '서버가 계속'으로 그만두고 잠들었는데 서버가 그 폰에게 넘기는 일이 없게)
+    const pend = !!dev && l.holder !== 'phone' && l.phase !== 'draining' && this.pendingReq?.dev === dev && now - this.pendingReq.at < this.cfg.reqFreshMs;
+    const df = l.phase === 'draining' && l.drainFor ? (l.drainFor.who === 'phone' && l.drainFor.dev === dev ? 'me' : 'other') : pend ? 'me' : null;
     const den = this.denied.get(dev);
     return {
       ...this.base(dev), on: this.fenceOn(), drainFor: df, policy: l.policy, scope: l.scope, rev: this.mirror.head,
       srvReady: !!this.srvReady, beatAgoS: l.holder === 'phone' ? Math.round((now - this.beatAt) / 1e3) : null,
-      denied: den && den > now ? Math.ceil((den - now) / 1e3) : 0, msg: this.msgFor(dev), ...this.tgOf(),
+      denied: den && den > now ? Math.ceil((den - now) / 1e3) : 0, msg: this.msgFor(dev), ...this.tgOf(), ...this.keysOf(),
       // 받은 폰에게: 마지막 기록 뒤 펜스를 지난 주문 (앱이 주문 의도로 맞춤)
       ...this.fiFor(dev),
     };
   }
   // 🔁 v227 반복 검사 3: 서버에 텔레그램이 있나 (참/거짓만 · 값은 절대 안 넣음) → 폰이 정책과 상관없이 알림
   tgOf() { try { return typeof this.d.tg === 'function' ? { tg: !!this.d.tg() } : {}; } catch { return {}; } }
+  // 🔁 v227 반복 검사 8: 서버에 빗썸 키가 있나 (참/거짓만 · 값은 절대 안 넣음) → '이어 매매' 폰이 화면을 끄기 전에 서버가 못 맡는다는 걸 알림
+  keysOf() { try { return typeof this.d.hasKeys === 'function' ? { keys: !!this.d.hasKeys() } : {}; } catch { return {}; } }
   fiFor(dev) {
     const g = this.grantFI;
     return this.me(dev) && g && g.epoch === this.lease.epoch && g.dev === dev ? { fenceIntents: g.fenceIntents } : {};
@@ -499,7 +511,7 @@ export class LeaseCtl {
     const drain = this.me(b.dev) && L.phase === 'draining' && L.drainFor?.who === 'phone';
     // 🔁 v227 합치기: 받았지만 아직 받아 넣지 못한 주인 폰(ready false)에게는 펜스 기록도 (hb 가 GET /lease 보다 먼저 와도 잃지 않게 · 앱은 번호마다 한 번만 맞춤)
     const fi = this.me(b.dev) && b.ready === false ? this.fiFor(b.dev) : {};
-    return { code: 200, json: { ...this.base(b.dev), on: this.fenceOn(), drain, rev: this.mirror.head, policy: L.policy, scope: L.scope, ...this.tgOf(), ...fi } };
+    return { code: 200, json: { ...this.base(b.dev), on: this.fenceOn(), drain, rev: this.mirror.head, policy: L.policy, scope: L.scope, ...this.tgOf(), ...this.keysOf(), ...fi } };
   }
 
   // ── POST /lease/sleep ('나 잠든다' · 가능하면 일찍 넘겨받기)
@@ -509,6 +521,8 @@ export class LeaseCtl {
   sleep(b) {
     if (!plain(b) || !PHONE_DEV.test(b.dev)) return { code: 200, json: { ...this.base(b?.dev), counted: false } };
     const now = this.now(), l = this.lease;
+    // 🔁 v227 반복 검사 8: 서버가 바빠 받아 두기만 한 부탁을 한 폰이 잠듦 → 부탁을 버림 (잠든 폰에게 넘겨 손절이 비지 않게)
+    if (b.pending && this.pendingReq?.dev === b.dev) { this.pendingReq = null; if (!(l.drainFor?.who === 'phone' && l.drainFor.dev === b.dev) && !this.me(b.dev)) return { code: 200, json: { ...this.base(b.dev), counted: true } }; }
     if (b.pending && l.holder === 'server' && l.drainFor?.who === 'phone' && l.drainFor.dev === b.dev) {
       this.sleepDrain = { dev: b.dev, at: now }; // 이미 얼리는 중이면 넘겨준 뒤 바로 다시 받게
       if (l.phase === 'draining') this.undrainSlept(b.dev).catch(() => {});

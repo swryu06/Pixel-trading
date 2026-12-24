@@ -204,7 +204,7 @@ test('🔁 반복3 #7: 서버에 텔레그램이 없으면 GET /lease · hb 답�
     const { makeLease } = await import('../../app/js/lease.js');
     const ph = W.mkPhone();
     ph.lease.stop();
-    ph.lease = makeLease({ side: 'phone', S: ph.S, ls: ph.S.ls, cfg: () => ({ relayIP: '13.124.119.8', relayKey: 'rk', srvMode: 'handoff', srvScope: 'full', mode: 'live' }), sync: ph.sync, fetchImpl: (u, i) => W.fetch(u, i), now: W.now, setT: W.setT, hidden: () => false, idle: () => true, busy: () => false, run: () => ph.run, say: t => said.push(t), confirm: () => true });
+    ph.lease = makeLease({ side: 'phone', S: ph.S, ls: ph.S.ls, cfg: () => ({ relayIP: '203.0.113.8', relayKey: 'rk', srvMode: 'handoff', srvScope: 'full', mode: 'live' }), sync: ph.sync, fetchImpl: (u, i) => W.fetch(u, i), now: W.now, setT: W.setT, hidden: () => false, idle: () => true, busy: () => false, run: () => ph.run, say: t => said.push(t), confirm: () => true });
     await ph.lease.checkFence(); await ph.lease.beat(); await ph.lease.beat();
     assert.equal(ph.lease.view().tg, false);
     assert.equal(said.filter(t => /텔레그램이 없어요/.test(t)).length, 1, '한 번만');

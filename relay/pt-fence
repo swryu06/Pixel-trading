@@ -63,6 +63,7 @@ case "${1:-}" in
     umask 022
     : > "$FLAG.tmp"; chmod 644 "$FLAG.tmp"; mv -f "$FLAG.tmp" "$FLAG"
     echo "✅ 펜스 켜짐 (v227 폰 확인됨) · 끄기: sudo pt-fence off"
+    [ -s /etc/pt-srv/secrets.json ] || echo "⚠ 서버에 빗썸 키가 아직 없어요 → '이어 매매'여도 화면을 끄면 서버가 못 맡아 아무도 손절을 못 봐요 (sudo pt-keys)"  # 🔁 v227 반복 검사 8
     ;;
   off)
     if [ ! -f "$FLAG" ]; then echo "펜스 이미 꺼짐"; exit 0; fi

@@ -10,7 +10,7 @@ const { Bithumb } = await import('../../app/js/bithumb.js');
 const { Broker, fenceIntents } = await import('../../app/js/broker.js');
 const { fnv2 } = await import('../../app/js/synccore.js');
 
-const RELAY = 'https://13-124-119-8.sslip.io';
+const RELAY = 'https://203-0-113-8.sslip.io';
 const res = (status, j, text) => ({ ok: status < 400, status, json: async () => j, text: async () => (text ?? (j == null ? '' : JSON.stringify(j))) });
 function mkLS() { const m = new Map(); return { m, getItem: k => m.has(k) ? m.get(k) : null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k), get length() { return m.size; }, key: i => [...m.keys()][i] ?? null }; }
 function fakeStore(idb = []) {
@@ -32,7 +32,7 @@ const ordHdr = h => JSON.parse(Buffer.from(h['x-pt-ord'], 'base64url').toString(
 
 test('주문 흐름 세대: 주인을 잃었다 다시 얻어도 그 전에 시작한 흐름은 주문 못 함 · 새 흐름은 됨 · 주문 기록 id 와 방향 머리말', async () => {
   const S = fakeStore(), sent = [];
-  const lz = makeLease({ side: 'server', S, ls: S.ls, cfg: () => ({ relayIP: '13.124.119.8' }), fetchImpl: async () => res(404, null), setT: () => 0 });
+  const lz = makeLease({ side: 'server', S, ls: S.ls, cfg: () => ({ relayIP: '203.0.113.8' }), fetchImpl: async () => res(404, null), setT: () => 0 });
   lz.serverLease({ on: true, holder: 'server', epoch: 2, me: true });
   const api = new Bithumb({ key: 'k', secret: 's', base: RELAY, relayKey: 'rk' }, async (u, init) => { sent.push(init); return res(201, { uuid: 'u' + sent.length, state: 'done' }); });
   api.gate = lz.gate;
@@ -55,7 +55,7 @@ test('주문 흐름 세대: 주인을 잃었다 다시 얻어도 그 전에 시�
 
 test('펜스가 켜져 있다 꺼짐: 매매 주인이 아니던 폰·서버는 보기만 (근무를 다시 켜면 풀림) · 주인이던 쪽은 그대로', async () => {
   let fence = 'on';
-  const mk = () => { const S = fakeStore(); return { S, l: makeLease({ side: 'phone', S, ls: S.ls, cfg: () => ({ relayIP: '13.124.119.8', relayKey: 'rk', srvMode: 'handoff' }), fetchImpl: async u => (String(u).includes('/pt/fence') ? res(200, null, fence) : String(u).includes('/lease/hb') ? res(200, { ok: true, on: true, epoch: 5, holder: 'server', phase: 'held', me: false }) : res(200, { ok: true, state: 'view', epoch: 5, holder: 'server' })), setT: () => 0, hidden: () => true, run: () => ({ run: false }) }) }; };
+  const mk = () => { const S = fakeStore(); return { S, l: makeLease({ side: 'phone', S, ls: S.ls, cfg: () => ({ relayIP: '203.0.113.8', relayKey: 'rk', srvMode: 'handoff' }), fetchImpl: async u => (String(u).includes('/pt/fence') ? res(200, null, fence) : String(u).includes('/lease/hb') ? res(200, { ok: true, on: true, epoch: 5, holder: 'server', phase: 'held', me: false }) : res(200, { ok: true, state: 'view', epoch: 5, holder: 'server' })), setT: () => 0, hidden: () => true, run: () => ({ run: false }) }) }; };
   const { S, l } = mk();
   await l.checkFence(); assert.equal(l.on, true);
   fence = 'off'; await l.checkFence();
@@ -75,7 +75,7 @@ test('펜스가 켜져 있다 꺼짐: 매매 주인이 아니던 폰·서버는 
 
 test('화면 다시 보임: 2초 안에 답이 없으면 주인이라고 믿지 않음 (보기만 · 확인 중) → 확인되면 받아 넣지 않고 이어서', async () => {
   const S = fakeStore(); let down = true;
-  const l = makeLease({ side: 'phone', S, ls: S.ls, cfg: () => ({ relayIP: '13.124.119.8', relayKey: 'rk', srvMode: 'handoff' }), fetchImpl: async u => { if (String(u).includes('/pt/fence')) return res(200, null, 'on'); if (down) throw new TypeError('Load failed'); return res(200, { ok: true, on: true, epoch: 7, holder: 'phone', phase: 'held', me: true }); }, setT: () => 0, hidden: () => false, run: () => ({ run: true }) });
+  const l = makeLease({ side: 'phone', S, ls: S.ls, cfg: () => ({ relayIP: '203.0.113.8', relayKey: 'rk', srvMode: 'handoff' }), fetchImpl: async u => { if (String(u).includes('/pt/fence')) return res(200, null, 'on'); if (down) throw new TypeError('Load failed'); return res(200, { ok: true, on: true, epoch: 7, holder: 'phone', phase: 'held', me: true }); }, setT: () => 0, hidden: () => false, run: () => ({ run: true }) });
   await l.checkFence();
   Object.assign(l.L, { me: true, imported: true, epoch: 7, holder: 'phone', known: true }); S.ls.setItem('pt.leaseMe', '7');
   await l.wake();

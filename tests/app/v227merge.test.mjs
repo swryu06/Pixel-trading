@@ -15,7 +15,7 @@ const FI = [{ at: 1, e: 2, o: 'phone', mth: 'POST', uri: '/v1/orders', ord: { s:
 test('받은 임대의 펜스 기록은 그 번호에 한 번만 (GET /lease 로 다시 와도 · 나중 임대에 예전 목록을 안 씀)', async () => {
   let lease = { ok: true, on: true, epoch: 3, holder: 'phone', phase: 'held', me: true, fenceIntents: FI };
   const got = [];
-  const l = makeLease({ side: 'phone', S: fakeHold(), ls: mkLS(), cfg: () => ({ relayIP: '13.124.119.8', relayKey: 'rk', srvMode: 'handoff' }), setT: () => 0, hidden: () => false,
+  const l = makeLease({ side: 'phone', S: fakeHold(), ls: mkLS(), cfg: () => ({ relayIP: '203.0.113.8', relayKey: 'rk', srvMode: 'handoff' }), setT: () => 0, hidden: () => false,
     fetchImpl: async u => (String(u).includes('/pt/fence') ? res(200, null, 'on') : String(u).includes('/srv/lease?') ? res(200, lease) : res(200, lease)), // hb 도 같은 답 (받아 넣기 전 서버는 hb 에도 목록을 줌)
     onImported: a => got.push(a.fenceIntents) });
   assert.equal(await l.checkFence(), true);

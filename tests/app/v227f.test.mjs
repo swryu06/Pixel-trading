@@ -11,7 +11,7 @@ const { Bithumb } = await import('../../app/js/bithumb.js');
 const { Broker, fenceIntents } = await import('../../app/js/broker.js');
 const { fnv2, applyOps, cmpES, classify, stripSettings } = await import('../../app/js/synccore.js');
 
-const RELAY = 'https://13-124-119-8.sslip.io';
+const RELAY = 'https://203-0-113-8.sslip.io';
 function mkLS() { const m = new Map(); return { m, getItem: k => m.has(k) ? m.get(k) : null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k), get length() { return m.size; }, key: i => [...m.keys()][i] ?? null }; }
 function fakeStore(idb = ['preds', 'chiefLog']) {
   const ls = mkLS(), mem = new Map(), cbs = []; let hold = '';
@@ -212,7 +212,7 @@ function world({ saved = null } = {}) {
     const ph = { S, run: { run: true, auto: true, kill: false }, idle: true, busy: false, imported: 0, lost: 0, drains: [], asked: [], confirmAns: true };
     ph.sync = makeSync({ S, ls: S.ls, side: 'phone', getRun: () => ph.run, now });
     ph.cut = false; const pf = (u, i) => (ph.cut ? Promise.reject(new TypeError('Load failed')) : R.fetch(u, i));
-    ph.lease = makeLease({ side: 'phone', S, ls: S.ls, cfg: () => ({ relayIP: '13.124.119.8', relayKey: 'rk', srvMode: 'handoff', srvScope: 'full', mode: 'live' }), sync: ph.sync, fetchImpl: pf, now, setT, hidden: () => hidden, idle: () => ph.idle, busy: () => ph.busy, run: () => ph.run, onImported: () => { ph.imported++; }, onLost: () => { ph.lost++; }, drain: on => ph.drains.push(on), confirm: q => { ph.asked.push(q); return ph.confirmAns; } });
+    ph.lease = makeLease({ side: 'phone', S, ls: S.ls, cfg: () => ({ relayIP: '203.0.113.8', relayKey: 'rk', srvMode: 'handoff', srvScope: 'full', mode: 'live' }), sync: ph.sync, fetchImpl: pf, now, setT, hidden: () => hidden, idle: () => ph.idle, busy: () => ph.busy, run: () => ph.run, onImported: () => { ph.imported++; }, onLost: () => { ph.lost++; }, drain: on => ph.drains.push(on), confirm: q => { ph.asked.push(q); return ph.confirmAns; } });
     ph.api = new Bithumb({ key: 'k', secret: 's', base: RELAY, relayKey: 'rk' }, pf); ph.api.gate = ph.lease.gate;
     ph.broker = new Broker(ph.api, { mode: 'live', feePct: 0.04, limitBuy: false }, { state: () => ph.st, save: () => S.save('state', ph.st) });
     ph.st = { positions: [], orderIntents: [], day: { trades: 0 } };
@@ -223,7 +223,7 @@ function world({ saved = null } = {}) {
   const S2 = fakeStore();
   const srv = { S: S2, took: [], idle: true, drainHold: false, cmds: [] };
   srv.sync = makeSync({ S: S2, ls: S2.ls, side: 'server', now });
-  srv.lease = makeLease({ side: 'server', S: S2, ls: S2.ls, cfg: () => ({ relayIP: '13.124.119.8' }), sync: srv.sync, fetchImpl: R.fetch, now, setT, idle: () => srv.idle });
+  srv.lease = makeLease({ side: 'server', S: S2, ls: S2.ls, cfg: () => ({ relayIP: '203.0.113.8' }), sync: srv.sync, fetchImpl: R.fetch, now, setT, idle: () => srv.idle });
   srv.api = {
     idle: () => srv.idle && !srv.drainHold === false ? srv.idle : srv.idle,
     lease: a => srv.lease.serverLease(a),
@@ -515,7 +515,7 @@ test('🔁 T10 새 폰: 옛 폰이 살아 있으면 hb 답 drain → 주문 끝 
 test('🔁 T12 비밀: 키가 든 설정을 보내도 거울·받기·머리말에 없음 · 받는 폰은 자기 키 그대로', async () => {
   const W = world(), ph = W.mkPhone();
   const SEC = { bithumbKey: 'BK_live_access_9f8e7d6c5b', bithumbSecret: 'BS_secret_value_1234567890', claudeKey: 'sk-ant-zzzzzzzzzz', relayKey: 'abcdef0123456789abcdef01', tgToken: '123:AAHfake', tgChat: '987654321' };
-  ph.S.save('settings', { ...SEC, relayIP: '13.124.119.8', srvMode: 'handoff', srvScope: 'exit', capitalKRW: 777 });
+  ph.S.save('settings', { ...SEC, relayIP: '203.0.113.8', srvMode: 'handoff', srvScope: 'exit', capitalKRW: 777 });
   ph.S.save('state', state()); await holdPhone(W, ph); await ph.lease.pushAll(true);
   const all = JSON.stringify(W.R.mirror) + JSON.stringify(W.R.pull(0)) + JSON.stringify(W.R.journal);
   for (const v of Object.values(SEC)) assert.equal(all.includes(v), false, v);
@@ -557,7 +557,7 @@ test('🔁 받기만: 정책 view 는 넘겨받지 않음 · off 는 묻고', as
   const r = await (await W.R.fetch(RELAY + '/srv/lease/request', { method: 'POST', body: JSON.stringify({ dev: ph.lease.dev }) })).json();
   assert.equal(r.state, 'view');
   ph.confirmAns = false;
-  const l2 = makeLease({ side: 'phone', S: ph.S, ls: ph.S.ls, cfg: () => ({ relayIP: '13.124.119.8', relayKey: 'rk', srvMode: 'off' }), sync: ph.sync, fetchImpl: W.R.fetch, now: W.now, confirm: q => { ph.asked.push(q); return false; } });
+  const l2 = makeLease({ side: 'phone', S: ph.S, ls: ph.S.ls, cfg: () => ({ relayIP: '203.0.113.8', relayKey: 'rk', srvMode: 'off' }), sync: ph.sync, fetchImpl: W.R.fetch, now: W.now, confirm: q => { ph.asked.push(q); return false; } });
   await l2.checkFence(); W.R.policy = 'off';
   assert.equal(await l2.acquire({ ask: true }), false);
   assert.deepEqual(ph.asked, [LMSG.ASK_TAKE]);

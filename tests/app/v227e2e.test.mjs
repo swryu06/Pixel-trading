@@ -18,7 +18,7 @@ const L = await import('../../server/lib.mjs');
 const { LeaseCtl } = await import('../../server/lease.mjs');
 const { Mirror } = await import('../../server/mirror.mjs');
 
-const RELAY = 'https://13-124-119-8.sslip.io', TOKEN = 'T'.repeat(40);
+const RELAY = 'https://203-0-113-8.sslip.io', TOKEN = 'T'.repeat(40);
 function mkLS() { const m = new Map(); return { m, getItem: k => m.has(k) ? m.get(k) : null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k), get length() { return m.size; }, key: i => [...m.keys()][i] ?? null }; }
 function fakeStore(idb = ['preds', 'chiefLog']) {
   const ls = mkLS(), mem = new Map(), cbs = []; let hold = '';
@@ -70,7 +70,7 @@ function world() {
     takeover(arg) { this.reload(); this.took.push(arg); const add = fenceIntents(arg.fenceIntents || [], this.st, now(), 0.0004); if (add.length) { this.st.orderIntents.push(...add); S2.save('state', this.st); } this.srvNoBuy = arg.scope === 'exit'; this.drainHold = false; this.timer = 1; return { ok: true, intents: add.length }; },
   };
   const srvSync = makeSync({ S: S2, ls: S2.ls, side: 'server', now });
-  const srvLease = makeLease({ side: 'server', S: S2, ls: S2.ls, cfg: () => ({ relayIP: '13.124.119.8' }), sync: srvSync, fetchImpl: (u, i) => W.fetch(u, i), now, idle: () => !eng.busy, legacy: () => restoreRun(eng, S2.ls, { start: () => eng.start() }) });
+  const srvLease = makeLease({ side: 'server', S: S2, ls: S2.ls, cfg: () => ({ relayIP: '203.0.113.8' }), sync: srvSync, fetchImpl: (u, i) => W.fetch(u, i), now, idle: () => !eng.busy, legacy: () => restoreRun(eng, S2.ls, { start: () => eng.start() }) });
   const host = makeSrvHost({ engine: eng, S: S2, ls: S2.ls, lease: srvLease, sync: srvSync });
   W.srv = { S: S2, eng, sync: srvSync, lease: srvLease, api: host.api };
   W.srv.bith = new Bithumb({ key: 'k', secret: 's', base: RELAY, relayKey: 'rk' }, (u, i) => W.fetch(u, i)); W.srv.bith.gate = srvLease.gate;
@@ -112,7 +112,7 @@ function world() {
   W.mkPhone = () => {
     const S = fakeStore(); const ph = { S, run: { run: true, auto: false, kill: false }, idle: true, hidden: false, imported: [] };
     ph.sync = makeSync({ S, ls: S.ls, side: 'phone', getRun: () => ph.run, now });
-    ph.lease = makeLease({ side: 'phone', S, ls: S.ls, cfg: () => ({ relayIP: '13.124.119.8', relayKey: 'rk', srvMode: 'handoff', srvScope: 'full', mode: 'live' }), sync: ph.sync, fetchImpl: (u, i) => W.fetch(u, i), now, setT: W.setT, hidden: () => ph.hidden, idle: () => ph.idle, busy: () => false, run: () => ph.run, onImported: a => ph.imported.push(a), confirm: () => true });
+    ph.lease = makeLease({ side: 'phone', S, ls: S.ls, cfg: () => ({ relayIP: '203.0.113.8', relayKey: 'rk', srvMode: 'handoff', srvScope: 'full', mode: 'live' }), sync: ph.sync, fetchImpl: (u, i) => W.fetch(u, i), now, setT: W.setT, hidden: () => ph.hidden, idle: () => ph.idle, busy: () => false, run: () => ph.run, onImported: a => ph.imported.push(a), confirm: () => true });
     ph.api = new Bithumb({ key: 'k', secret: 's', base: RELAY, relayKey: 'rk' }, (u, i) => W.fetch(u, i)); ph.api.gate = ph.lease.gate;
     return ph;
   };
