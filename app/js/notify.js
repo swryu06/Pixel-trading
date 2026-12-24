@@ -5,7 +5,7 @@
 //  · 매수는 엔진 저장(save) 때 새 보유(또는 더 산 양)를 보고 한 곳에서 · 매도는 engine.close 한 곳에서 → 모든 길(회의·📐·🎯·⚡·🐘·✋)이 정확히 한 번
 import * as S from './store.js';
 
-export const TG = Object.freeze({ api: 'https://api.telegram.org', timeoutMs: 8000, gapMs: 1100, batchMax: 8, maxQueue: 40, maxLen: 3800, newMin: 10, addMinKRW: 1000, sentTtlMs: 36 * 3600e3, sentMax: 400, sumMin: 23 * 60 + 55 });
+export const TG = Object.freeze({ api: 'https://api.telegram.org', timeoutMs: 8000, gapMs: 1100, batchMax: 8, maxQueue: 40, maxLen: 3800, newMin: 10, addMinKRW: 1000, sentTtlMs: 36 * 3600e3, sentMax: 400, retryMs: 5000 });
 const SENT_KEY = 'pt.tgSent', STAT_KEY = 'pt.tgStat'; // (백업에서 뺌 · backup.js SKIP)
 export const TG_SECRET = ['tgToken', 'tgChat'];
 
@@ -18,7 +18,6 @@ const sgn = x => (x >= 0 ? '+' : '−');
 const pctS = (x, d = 2) => `${sgn(x)}${Math.abs(+x || 0).toFixed(d)}`;
 const nm = p => String(p?.name || p?.market?.slice(4) || '?').slice(0, 24);
 export const kstDate = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
-const kstMin = ms => { const d = new Date(ms + 9 * 3600e3); return d.getUTCHours() * 60 + d.getUTCMinutes(); };
 
 // ── 글 모양 (짧은 한국어 · 그냥 글)
 export function buyText(pos, cfg = {}, add = 0) {
@@ -77,7 +76,8 @@ export function tgSend(text, key = '', cfg = null) {
     if (key && (wasSent(key) || Q.some(x => x.key === key))) return false;
     if (key) markSent(key); // 넣는 순간 표시 (다른 창·겹친 저장이 또 넣지 않게)
     Q.push({ text: String(text).slice(0, TG.maxLen), key });
-    if (Q.length > TG.maxQueue) Q.splice(0, Q.length - TG.maxQueue);
+    const drop = Q.length - TG.maxQueue;
+    if (drop > 0) { Q.splice(0, drop); statSet({ fail: tgStat().fail + drop, err: `줄이 넘쳐 ${drop}개 버림`, errAt: D.now() }); } // 버린 것도 ⚙ 에 흔적
     pump();
     return true;
   } catch { return false; }
@@ -98,7 +98,9 @@ function pump() {
     .then(r => { statSet({ ok: tgStat().ok + 1, okAt: D.now() }); return r; })
     .catch(e => {
       statSet({ fail: tgStat().fail + 1, err: errWord(e), errAt: D.now() });
-      if (e?.retry > 0 && !take[0].again) { for (const x of take.reverse()) Q.unshift({ ...x, again: 1 }); lastSend = D.now() + Math.min(60, e.retry) * 1e3 - TG.gapMs; } // 429: 한 번만 다시
+      // 한 번만 다시: 429(retry_after 뒤) · 네트워크 끊김·5xx(5초 뒤). 8초 초과는 이미 갔을 수 있어 안 다시 보냄(중복 막기)
+      const wait = e?.retry > 0 ? Math.min(60, e.retry) * 1e3 : e?.net ? TG.retryMs : 0;
+      if (wait > 0 && !take[0].again) { for (const x of take.reverse()) Q.unshift({ ...x, again: 1 }); lastSend = D.now() + wait - TG.gapMs; }
     })
     .finally(() => { sending = false; if (Q.length) pump(); });
 }
@@ -114,15 +116,17 @@ async function post(method, body, cfg = D.cfg()) {
   const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
   let t = null;
   try {
-    const run = D.fetch(`${TG.api}/bot${tok}/${method}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(method === 'sendMessage' ? { chat_id: String(cfg.tgChat).trim(), ...body } : body), ...(ctl ? { signal: ctl.signal } : {}), cache: 'no-store', referrerPolicy: 'no-referrer' });
+    const run = Promise.resolve().then(() => D.fetch(`${TG.api}/bot${tok}/${method}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(method === 'sendMessage' ? { chat_id: String(cfg.tgChat).trim(), ...body } : body), ...(ctl ? { signal: ctl.signal } : {}), cache: 'no-store', referrerPolicy: 'no-referrer' }))
+      .catch(e => { throw ctl?.signal?.aborted ? e : Object.assign(new Error(`연결 안 됨 · ${String(e?.message || e).slice(0, 60)}`), { net: 1 }); }); // 네트워크 끊김 → 한 번 다시
     run.catch(() => {}); // 8초가 먼저면 늦은 오류는 버림
     const late = new Promise((_, no) => { t = setTimeout(() => { try { ctl?.abort(); } catch { /* 그대로 */ } no(Object.assign(new Error('timeout'), { word: '8초 안에 답 없음' })); }, TG.timeoutMs); });
+    late.catch(() => {}); // 끝난 뒤 늦게 와도 처리 안 된 오류로 안 남김
     const r = await Promise.race([run, late]);
-    let j = null; try { j = await r.json(); } catch { /* 글 아님 */ }
+    const j = await Promise.race([Promise.resolve().then(() => r.json()).catch(() => null), late]); // 본문 읽기도 같은 8초 안에
     if (!r.ok || !j?.ok) {
       const code = r.status || j?.error_code || 0;
       const word = code === 401 ? '토큰이 틀려요 (401)' : code === 400 ? '채팅 ID 가 틀리거나 봇에게 먼저 말을 안 걸었어요 (400)' : code === 403 ? '봇이 막혀 있어요 (403)' : code === 429 ? '너무 자주 보냄 (429)' : `텔레그램 오류 ${code}`;
-      throw Object.assign(new Error(word), { word, retry: code === 429 ? +(j?.parameters?.retry_after || 5) : 0 });
+      throw Object.assign(new Error(word), { word, retry: code === 429 ? +(j?.parameters?.retry_after || 5) : 0, net: code >= 500 ? 1 : 0 });
     }
     return j.result;
   } finally { if (t) clearTimeout(t); }
@@ -181,29 +185,32 @@ export function tgSell(pos, x, cfg) {
 let risk = null;
 function riskWatch(eng, cfg, now) {
   const st = eng.st || {}, day = st.day || {}, d = day.date || kstDate(now);
-  const base = +day.startEquity || 0, lim = base > 0 && +cfg.dailyLossPct > 0 && (+day.realized || 0) <= -base * cfg.dailyLossPct / 100;
+  // 엔진과 같은 기준 (engine.js lossLeft · risk.js entryBlock): 실현 + 오늘 평가 손익 · 시작 자산 없으면 지금 자산 · day.blocked 도 멈춤
+  let base = +day.startEquity || 0, un = 0;
+  if (!(base > 0)) { try { base = +eng.equity() || 0; } catch { base = 0; } }
+  try { un = +eng.dayUnreal?.() || 0; } catch { un = 0; }
+  const loss = (+day.realized || 0) + (Number.isFinite(un) ? un : 0);
+  const lim = !!day.blocked || (base > 0 && +cfg.dailyLossPct > 0 && loss <= -base * cfg.dailyLossPct / 100);
   let lv = 'healthy'; try { lv = eng.brakeLevel || 'healthy'; } catch { /* 그대로 */ }
   const cur = { kill: !!st.kill, lim, lv };
   const was = risk; risk = cur;
   if (!was || !wants(cfg, 'tgRisk')) return;
   const h = Math.floor(now / 3600e3);
   if (cur.kill && !was.kill) tgSend('⚠ 새 매수 멈춤 · 보유 손절·정리는 계속', `k:${h}`, cfg);
-  if (cur.lim && !was.lim) tgSend(`⚠ 하루 손실 한도 −${cfg.dailyLossPct}% 도달 · 오늘 새 매수 멈춤 (${sgn(day.realized)}${won(Math.abs(day.realized))}원)`, `L:${d}`, cfg);
+  if (cur.lim && !was.lim) tgSend(day.blocked ? `⚠ 오늘 새 매수 멈춤 · ${String(day.blocked).slice(0, 60)}` : `⚠ 하루 손실 한도 −${cfg.dailyLossPct}% 도달 · 오늘 새 매수 멈춤 (${sgn(loss)}${won(Math.abs(loss))}원 · 평가 포함)`, `L:${d}`, cfg);
   if ((cur.lv === 'constrained' || cur.lv === 'stopped') && cur.lv !== was.lv) tgSend(`⚠ 브레이크 ${cur.lv === 'stopped' ? '정지' : '매수 중단'} · 오류·거절이 이어짐`, `B:${cur.lv}:${h}`, cfg);
 }
 export function tgRisk(text, key, cfg) { try { if (wants(cfg, 'tgRisk')) tgSend(`🚨 ${text}`, key, cfg); } catch { /* 그대로 */ } }
 
-// ── 하루 요약: 한국 시간 23:55 (또는 그 뒤 처음 켤 때 어제 것)
+// ── 하루 요약: 한국 시간 자정이 지나 처음 볼 때 어제 것 (23:55~24:00 매도도 들어감) · 지금 모드 거래만 (모드를 바꾼 날 섞이지 않게)
 export function tgDaily(cfg, trades = [], now = D.now()) {
   try {
     if (!wants(cfg, 'tgDaily') || cfg.tgDaily !== true) return null;
-    const today = kstDate(now), y = kstDate(now - 86400e3), last = tgStat().sum;
-    let d = null;
-    if (kstMin(now) >= TG.sumMin && last < today) d = today;
-    else if (last && last < y) d = y; // 어제 23:55 에 꺼져 있었음 → 처음 켤 때
-    else if (!last) { statSet({ sum: y }); return null; } // 처음 켬: 지난날은 안 보냄
-    if (!d) return null;
-    const ts = trades.filter(t => t?.at && kstDate(Date.parse(t.at)) === d && !t.gone);
+    const y = kstDate(now - 86400e3), last = tgStat().sum;
+    if (!last) { statSet({ sum: y }); return null; } // 처음 켬: 지난날은 안 보냄
+    if (last >= y) return null;
+    const d = y, md = cfg.mode || 'dry';
+    const ts = trades.filter(t => t?.at && kstDate(Date.parse(t.at)) === d && !t.gone && (!t.mode || t.mode === md));
     const pnl = ts.reduce((s, t) => s + (+t.pnl || 0), 0), w = ts.filter(t => t.pnl > 0).length;
     const txt = ts.length ? `📊 하루 요약 ${d.slice(5)} · 매도 ${ts.length}번 (이익 ${w} · 손실 ${ts.length - w}) · ${sgn(pnl)}${won(Math.abs(pnl))}원 · ${modeKo(cfg.mode)}` : `📊 하루 요약 ${d.slice(5)} · 거래 없음 · ${modeKo(cfg.mode)}`;
     statSet({ sum: d });

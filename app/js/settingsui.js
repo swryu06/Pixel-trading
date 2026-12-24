@@ -187,7 +187,7 @@ export const FIELDS = {
   tgBuy: ['tg', '🟢 매수 알림', '모든 매수 (✋ 직접 포함)'],
   tgSell: ['tg', '🔴 매도 알림', '절반 매도 포함'],
   tgRisk: ['tg', '⚠ 위험 알림', '하루 손실 한도 · 브레이크 · 새 매수 멈춤 · 손절 안 됨'],
-  tgDaily: ['tg', '📊 하루 요약', '한국 시간 23:55 (꺼져 있었으면 다음에 켤 때)'],
+  tgDaily: ['tg', '📊 하루 요약', '자정 지나 어제 것 · 지금 모드만'],
 };
 // '바뀜' 표시 안 함 (키·주소는 원래 비어 있는 값)
 const NODIFF = new Set(['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayIP', 'relayKey', 'tgToken', 'tgChat']);

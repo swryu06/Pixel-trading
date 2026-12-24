@@ -65,6 +65,8 @@ const goTab = async (page, n) => { if (await page.isVisible(`nav.tabs [data-tab=
       else if (n === 'holidays') e.value = '2027-01-01, 2027-02-17';
       else if (n === 'favorites') e.value = 'BTC, PEPE, ONDO';
       else if (n === 'macroList') e.value = '2027-03-18 03:00 FOMC\n2027-04-13 21:30 CPI';
+      else if (n === 'tgToken') e.value = '123456789:' + 'A'.repeat(35); // ✈️ v216 봇 토큰·채팅 ID 도 왕복 (tgOn 은 위 select 로 '끔' → 실제로 안 보냄)
+      else if (n === 'tgChat') e.value = '987654321';
       else continue;
       want[n] = e.value;
     }
@@ -74,8 +76,9 @@ const goTab = async (page, n) => { if (await page.isVisible(`nav.tabs [data-tab=
   });
   const b = await page.evaluate(() => ({ changed: document.querySelector('#sui-changed').textContent, dirty: document.querySelector('#sui-dirty').textContent }));
   const nSet = Object.keys(setAll).length;
-  // 맡길 돈(capitalKRW)은 원래 사람마다 다른 값이라 '기본값과 다른 설정' 수에 안 셈
-  if (!new RegExp(`다른 설정 ${nSet - 1}개`).test(b.changed)) bad.push(`changed after set ${b.changed} want ${nSet - 1}`);
+  // 맡길 돈(capitalKRW)은 원래 사람마다 다른 값 · ✈️ 봇 토큰·채팅 ID 는 '바뀜' 표시 안 하는 칸(NODIFF) → '기본값과 다른 설정' 수에 안 셈
+  if (!(setAll.tgToken && setAll.tgChat && setAll.tgOn === 'false')) bad.push('tg fields not set ' + JSON.stringify([setAll.tgToken, setAll.tgChat, setAll.tgOn]));
+  if (!new RegExp(`다른 설정 ${nSet - 3}개`).test(b.changed)) bad.push(`changed after set ${b.changed} want ${nSet - 3}`);
   if (!new RegExp(`저장 안 한 변경 ${nSet}개`).test(b.dirty)) bad.push(`dirty after set ${b.dirty} want ${nSet}`);
   await page.click('.sui-bar button[type=submit]'); await page.waitForTimeout(300);
   const saved1 = await page.evaluate(() => ({ s: localStorage.getItem('pt.settings'), msg: document.querySelector('#sui-msg').textContent, dirty: document.querySelector('#sui-dirty').textContent }));
@@ -88,6 +91,13 @@ const goTab = async (page, n) => { if (await page.isVisible(`nav.tabs [data-tab=
     return Object.entries(want).filter(([n, v]) => String(f.elements[n].value).trim() !== String(v).trim()).map(([n, v]) => `${n}:${f.elements[n].value}≠${v}`);
   }, setAll);
   if (back.length) bad.push('reload values ' + back.join(', '));
+  // ✈️ 저장된 설정엔 봇 토큰·채팅 ID 가 있고 · 💾 백업 파일엔 없음
+  const tgb = await page.evaluate(async () => {
+    const st = JSON.parse(localStorage.getItem('pt.settings')), B = await import(new URL('js/backup.js', location.href).href);
+    const txt = JSON.stringify(B.makeBackup(localStorage));
+    return { tok: st.tgToken, chat: st.tgChat, on: st.tgOn, inBk: txt.includes('AAAAAAAAAA') || txt.includes('987654321') };
+  });
+  if (!(tgb.tok === '123456789:' + 'A'.repeat(35) && tgb.chat === '987654321' && tgb.on === false && !tgb.inBk)) bad.push('tg round trip/backup ' + JSON.stringify({ ...tgb, tok: !!tgb.tok }));
   await page.click('.sui-bar button[type=submit]'); await page.waitForTimeout(300);
   const saved2 = await page.evaluate(() => localStorage.getItem('pt.settings'));
   const norm = s => { const o = JSON.parse(s); return JSON.stringify(o, Object.keys(o).sort()); };
@@ -137,7 +147,8 @@ const goTab = async (page, n) => { if (await page.isVisible(`nav.tabs [data-tab=
     const vis = [...document.querySelectorAll('.srow')].filter(r => r.offsetParent);
     return { vis: vis.length, allChg: vis.every(r => r.classList.contains('chg')), dots: vis.filter(r => !r.querySelector('.sdot').classList.contains('hide')).length };
   });
-  if (!(c.vis >= nSet - 3 && c.allChg && c.dots === c.vis)) bad.push('changed-only ' + JSON.stringify(c));
+  // (✈️ 봇 토큰·채팅 ID 두 칸은 바뀜 표시가 없어 2 더 뺌)
+  if (!(c.vis >= nSet - 5 && c.allChg && c.dots === c.vis)) bad.push('changed-only ' + JSON.stringify(c));
   await page.click('.srow[data-name=maxOpen] .sdef'); await page.waitForTimeout(100);
   const d = await page.evaluate(() => ({ v: document.querySelector('#settings').elements.maxOpen.value, dirty: document.querySelector('#sui-dirty').textContent }));
   if (!(d.v === '2' && d.dirty === '저장 안 한 변경 1개')) bad.push('default btn ' + JSON.stringify(d));

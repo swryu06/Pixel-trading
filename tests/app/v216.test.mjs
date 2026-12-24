@@ -220,19 +220,95 @@ test('✈️ 위험: 새 매수 멈춤 · 하루 손실 한도 · 브레이크 (
   assert.equal(r.texts().length, 4, '위험 알림 끄면 안 보냄');
 });
 
-test('✈️ 하루 요약: 23:55 에 한 번 · 꺼져 있었으면 다음에 켤 때 어제 것 · 기본 끔', async () => {
+test('✈️ 하루 요약: 자정 지나 처음 볼 때 어제 것 한 번 (23:55~24:00 매도 포함) · 꺼져 있었으면 다음에 켤 때 · 지금 모드만 · 기본 끔', async () => {
   const r = rig();
   const cfg = { ...CFG, tgDaily: true };
-  const tr = [{ at: '2026-12-24T05:00:00Z', pnl: 500 }, { at: '2026-12-24T06:00:00Z', pnl: -200 }, { at: '2026-12-23T06:00:00Z', pnl: 9 }];
+  const tr = [{ at: '2026-12-24T05:00:00Z', pnl: 500, mode: 'live' }, { at: '2026-12-24T06:00:00Z', pnl: -200, mode: 'live' }, { at: '2026-12-24T14:58:00Z', pnl: 50, mode: 'live' },
+    { at: '2026-12-24T07:00:00Z', pnl: 9999, mode: 'dry' }, { at: '2026-12-23T06:00:00Z', pnl: 9, mode: 'live' }];
   assert.equal(N.tgDaily({ ...CFG }, tr, Date.parse('2026-12-24T14:56:00Z')), null, '기본 끔');
   assert.equal(N.tgDaily(cfg, tr, Date.parse('2026-12-24T03:00:00Z')), null, '처음 켬: 지난날은 안 보냄');
-  assert.equal(N.tgDaily(cfg, tr, Date.parse('2026-12-24T14:54:00Z')), null, '23:54');
-  assert.equal(N.tgDaily(cfg, tr, Date.parse('2026-12-24T14:55:00Z')), '📊 하루 요약 12-24 · 매도 2번 (이익 1 · 손실 1) · +300원 · 실전');
-  assert.equal(N.tgDaily(cfg, tr, Date.parse('2026-12-24T14:58:00Z')), null, '한 번만');
+  assert.equal(N.tgDaily(cfg, tr, Date.parse('2026-12-24T14:59:00Z')), null, '23:59 아직');
+  assert.equal(N.tgDaily(cfg, tr, Date.parse('2026-12-24T15:00:00Z')), '📊 하루 요약 12-24 · 매도 3번 (이익 2 · 손실 1) · +350원 · 실전', '모의 거래는 빠짐 · 23:58 매도 포함');
+  assert.equal(N.tgDaily(cfg, tr, Date.parse('2026-12-24T15:03:00Z')), null, '한 번만');
   // 25·26일 꺼짐 → 27일 아침 처음 켬: 어제(26일) 것
   assert.match(N.tgDaily(cfg, tr, Date.parse('2026-12-27T00:30:00Z')), /^📊 하루 요약 12-26 · 거래 없음/);
   await r.tick(3000);
   assert.equal(r.texts().join('\n\n').split('\n\n').length, 2);
+  // 모의 모드면 모의 거래만
+  rig(); N.tgDaily({ ...cfg, mode: 'dry' }, tr, Date.parse('2026-12-24T03:00:00Z'));
+  assert.match(N.tgDaily({ ...cfg, mode: 'dry' }, tr, Date.parse('2026-12-24T15:01:00Z')), /매도 1번 \(이익 1 · 손실 0\) · \+9,999원 · 모의$/);
+  await flush();
+});
+
+test('✈️ v216 검사 고침: 네트워크 끊김·5xx 는 5초 뒤 한 번 다시 · 8초 초과는 다시 안 보냄 · 줄 넘침도 실패로 셈 · 늦은 시간 초과는 처리 안 된 오류 없음', async () => {
+  let n = 0;
+  const r = rig({ fail: () => { if (++n === 1) throw new TypeError('Failed to fetch'); return { ok: true, status: 200, json: async () => ({ ok: true }) }; } });
+  N.tgSend('net', 'n1'); await flush();
+  assert.equal(r.sent.length, 1); assert.match(N.tgStat().err, /연결 안 됨/);
+  await r.tick(3000); assert.equal(r.sent.length, 1, '5초 전');
+  await r.tick(2500); assert.equal(r.sent.length, 2); assert.equal(r.sent[1].body.text, 'net');
+  assert.deepEqual([N.tgStat().ok, N.tgStat().fail], [1, 1]);
+  // 5xx 도 한 번만 다시 (두 번째도 실패면 그만)
+  const r2 = rig({ fail: async () => ({ ok: false, status: 502, json: async () => ({ ok: false }) }) });
+  N.tgSend('five', 'n2'); await flush(); await r2.tick(6000); await r2.tick(6000); await r2.tick(6000);
+  assert.equal(r2.sent.length, 2); assert.equal(N.tgStat().fail, 2);
+  // 400 같은 설정 오류는 다시 안 보냄
+  const r3 = rig({ fail: async () => ({ ok: false, status: 400, json: async () => ({ ok: false }) }) });
+  N.tgSend('bad', 'n3'); await flush(); await r3.tick(6000); await r3.tick(6000);
+  assert.equal(r3.sent.length, 1);
+  // 줄 넘침: 버린 수를 실패·오류에
+  const r4 = rig({ fail: () => new Promise(() => {}) });
+  for (let i = 0; i < 45; i++) N.tgSend('q' + i, 'Q' + i);
+  await flush();
+  assert.equal(r4.sent.length, 1);
+  const s = N.tgStat(); assert.equal(s.fail, 4); assert.match(s.err, /줄이 넘쳐 1개 버림/);
+  assert.equal(N.tgQueue().length, 40);
+  // 응답은 왔는데 본문 읽기가 8초 넘음 → 실패 한 번 · 처리 안 된 promise 오류 없음 · 다시 안 보냄
+  const unh = []; const on = e => unh.push(e); process.on('unhandledRejection', on);
+  const realST = globalThis.setTimeout;
+  try {
+    const r5 = rig({ fail: async () => ({ ok: true, status: 200, json: () => new Promise(() => {}) }) });
+    globalThis.setTimeout = (fn, ms) => realST(fn, ms === 8000 ? 1 : ms);
+    N.tgSend('body', 'n5'); await new Promise(res => realST(res, 20)); await flush();
+    globalThis.setTimeout = realST;
+    // 본문을 다 읽은 뒤에도 타이머가 남아 reject 하지 않음
+    const r6 = rig(); globalThis.setTimeout = (fn, ms) => realST(fn, ms === 8000 ? 5 : ms);
+    N.tgSend('ok', 'n6'); await new Promise(res => realST(res, 30)); await flush();
+    globalThis.setTimeout = realST;
+    assert.equal(r5.sent.length, 1); assert.equal(r6.sent.length, 1); assert.equal(N.tgStat().fail, 0);
+  } finally { globalThis.setTimeout = realST; await new Promise(res => realST(res, 10)); process.off('unhandledRejection', on); }
+  assert.deepEqual(unh, []);
+});
+
+test('✈️ v216 검사 고침: 하루 손실 알림은 엔진처럼 평가 손익 포함 · 시작 자산 없으면 지금 자산 · day.blocked', async () => {
+  const r = rig();
+  const e = await engine();
+  N.tgDeps({ cfg: () => e.cfg });
+  e.st.day.startEquity = 1e6; e.st.day.realized = -10000; e.save(); await r.tick(2000);
+  assert.equal(r.texts().length, 0);
+  e.dayUnreal = () => -25000; e.save(); await r.tick(2000); // 실현 −1만 + 평가 −2.5만 = −3.5만 ≤ −3만
+  assert.match(r.texts().at(-1), /^⚠ 하루 손실 한도 −3% 도달 · 오늘 새 매수 멈춤 \(−35,000원 · 평가 포함\)$/);
+  const { entryBlock } = await import('../../app/js/risk.js');
+  assert.match(entryBlock({ ph: { phase: 'trade' }, st: { ...e.st, positions: [] }, cfg: { ...e.cfg, maxTradesPerDay: 99, maxOpen: 9 }, equity: 1e6, unrealized: e.dayUnreal() }), /손실 한도/, '엔진도 이때 멈춤');
+  // 시작 자산 0 → 지금 자산 · day.blocked
+  const r2 = rig(); const e2 = await engine(); N.tgDeps({ cfg: () => e2.cfg });
+  e2.st.day.startEquity = 0; e2.equity = () => 1e6; e2.dayUnreal = () => 0; e2.st.day.realized = 0; e2.save(); await r2.tick(2000);
+  e2.st.day.realized = -30000; e2.save(); await r2.tick(2000);
+  assert.equal(r2.texts().length, 1);
+  const r3 = rig(); const e3 = await engine(); N.tgDeps({ cfg: () => e3.cfg });
+  e3.st.day.startEquity = 1e6; e3.save(); e3.st.day.blocked = '오늘 그만'; e3.save(); await r3.tick(2000);
+  assert.deepEqual(r3.texts(), ['⚠ 오늘 새 매수 멈춤 · 오늘 그만']);
+});
+
+test('✈️ v216 검사 고침: ⚙ 저장(engine.reload) 때 새 봇 토큰도 화면 기록 지우기에 등록', async () => {
+  const S = await import('../../app/js/store.js');
+  const { redact } = await import('../../app/js/redact.js');
+  const e = await engine();
+  const NEW = '555666777:BBBnewNewNewNewNewNewNewNew_z';
+  S.saveSettings({ ...S.settings(), tgToken: NEW });
+  e.reload();
+  assert.ok(!redact(`x ${NEW} y`).includes(NEW));
+  S.saveSettings({ ...S.settings(), tgToken: '' });
 });
 
 test('✈️ 토큰·채팅 ID 는 백업·기록에 없음 · 불러와도 지금 폰 값 그대로 · 화면 기록에서도 지움', async () => {
