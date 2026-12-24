@@ -78,7 +78,7 @@ test('🔁 반복6 #2·#5: runner 가 크롬을 다시 여느라 100초 점검�
   assert.ok(a <= 70, `${a}`);
   assert.ok(b <= 120, `바쁨 100초 뒤 ${b}초`);
   // 진짜 멈춤(점검도 skipTick 도 없음)은 예전처럼 미룸
-  assert.match(readFileSync(new URL('../../server/runner.mjs', import.meta.url), 'utf8'), /busy \? Promise\.resolve\(ctl\.skipTick\(\)\) : ctl\.tick\(\)/);
+  assert.match(readFileSync(new URL('../../server/runner.mjs', import.meta.url), 'utf8'), /busy \? Promise\.resolve\(ctl\.skipTick\(\{ down: [^\n]*?\}\)\) : ctl\.tick\(\)/);
 });
 
 test('🔁 반복6 #3: 시계가 1시간 빠른 기기(아이패드)가 이어 매매로 바꿈 → 서버는 서버 시각으로 적고 아이패드도 맞춤 → 대표님 아이폰이 끔으로 바꾸면 서버·아이패드 모두 끔', async () => {

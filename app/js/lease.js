@@ -16,6 +16,7 @@ export const LMSG = Object.freeze({
   NET_CUT: '☁️ 서버 연결이 안 돼요 · 이 폰은 주문 못 해요',
   FENCED: FENCE_MSG.fenced,
   OTHER_PHONE: '📱 다른 폰이 매매 중이에요',
+  OTHER_PHONE_ORD: '📱 다른 폰이 매매 중이라 이 폰 주문은 막혔어요',
   OLD_APP: FENCE_MSG.old,
   HOLD: '☁️ 서버가 매매 중 · 이 폰은 보기만 해요',
   CHECK: '☁️ 확인 중',
@@ -99,7 +100,7 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
   };
   let lastSig = '';
   function apply() {
-    try { S.setLeaseHold(holdWhy()); } catch { /* 그대로 */ }
+    try { S.setLeaseHold(holdWhy()); if (S.storeIssue) S.storeIssue.leaseWho = L.holder === 'phone' ? 'phone' : 'server'; } catch { /* 그대로 */ } // 🔁 v227 반복 검사 7: 누가 매매 중인지 (다른 폰이면 '서버가 매매 중' 이라 하지 않게)
     const sig = [L.on, L.holder, L.epoch, L.me, L.imported, L.phase, L.msg, L.net, L.wanting, L.waitS].join('|');
     if (sig !== lastSig) { lastSig = sig; try { onChange(view()); } catch { /* 화면만 */ } }
   }
@@ -123,7 +124,7 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
       if (!canOrder()) {
         // 🧰 아무도 안 가짐: '서버가 매매 중' 이 아님 · 바로 받으러 감 (off 정책도 근무·보유가 있으면)
         if (side === 'phone' && L.holder === 'none' && !L.me) { setT(() => { try { maybeRequest(); } catch { /* 그대로 */ } }, 0); throw fenced(!L.known ? LMSG.CHECK : policyOf(cfg()) === 'view' ? LMSG.VIEW : LMSG.NOBODY); }
-        throw fenced(L.holder === 'none' ? LMSG.NOBODY : LMSG.FENCED);
+        throw fenced(L.holder === 'none' ? LMSG.NOBODY : L.holder === 'phone' && !L.me ? LMSG.OTHER_PHONE_ORD : LMSG.FENCED); // 🔁 v227 반복 검사 7: 다른 폰이 주인이면 그대로 말함
       }
       const sideH = method === 'POST' ? (body?.side === 'ask' ? 'ask' : 'bid') : 'del'; // 🔁 v227 검사: 예비 확인(runner 꺼짐)은 매도·취소만 통과
       return { 'x-pt-owner': side === 'server' ? 'server' : 'phone', 'x-pt-epoch': String(L.epoch), 'x-pt-dev': dev, 'x-pt-side': sideH, 'x-pt-ord': ordOf(body, method, params, { test, now: now(), it }) };

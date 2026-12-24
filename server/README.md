@@ -22,7 +22,7 @@
    curl -fsSL https://swryu06.github.io/Pixel-trading/relay/srv-install.sh | sudo bash
    ```
    끝에 "폰이 보이면 펜스를 켭니다" 가 나오면 폰 앱을 열어 5초 보고 바로 이 SSH 화면으로 돌아오세요 (오래 두면 SSH 가 끊길 수 있음).
-   SSH 가 끊겼으면 다시 접속해서 `sudo pt-fence on` → `sudo pt-keys` → `sudo pt-srv-status`.
+   SSH 가 끊겼으면 다시 접속해서 먼저 결과 보기: `sudo tail -n 40 /var/log/pt-srv-install.log` → ✅ 가 보이면 `sudo pt-fence on` → `sudo pt-keys` → `sudo pt-srv-status` (❌ 면 그 글대로).
    ☁️ 서버가 매매 중이거나 주인 폰이 잠들어 있을 때 다시 돌리면 멈춥니다 (다시 켜는 동안 손절이 안 나가므로). 아이폰 하나뿐이면 아래처럼 돌리고 **바로 폰 앱으로 가서 연 채로** 두세요 (폰이 넘겨받으면 진행 · 3분까지 기다림):
    ```
    curl -fsSL https://swryu06.github.io/Pixel-trading/relay/srv-install.sh | sudo PT_WAIT=180 bash

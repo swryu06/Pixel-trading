@@ -622,9 +622,9 @@ export class Engine {
       const lz = S.storeIssue.leaseHold, soft = !!lz && (lz === 'wake' || lz === 'check');
       if (!this.roOn) {
         this.roOn = true; this.roLease = !!lz; this.roSoft = soft;
-        if (lz === 'lease') this.ui.say('GUARD', '☁️ 서버가 매매 중 · 이 폰은 보기만 해요');
+        if (lz === 'lease') this.ui.say('GUARD', S.storeIssue.leaseWho === 'phone' ? '📱 다른 폰이 매매 중 · 이 폰은 보기만 해요' : '☁️ 서버가 매매 중 · 이 폰은 보기만 해요'); // 🔁 v227 반복 검사 7
         else if (!lz) { this.ui.say('GUARD', '🪟 다른 창이 매매 중 · 이 창은 보기만 해요 (새 매수 · 주문 · 보유 저장 안 함). 다른 창을 닫으면 이 창이 이어받아요.'); this.ui.alert?.(); }
-      } else if (!soft && this.roSoft) { this.roSoft = false; this.roLease = !!lz; if (lz === 'lease') this.ui.say('GUARD', '☁️ 서버가 매매 중 · 이 폰은 보기만 해요'); }
+      } else if (!soft && this.roSoft) { this.roSoft = false; this.roLease = !!lz; if (lz === 'lease') this.ui.say('GUARD', S.storeIssue.leaseWho === 'phone' ? '📱 다른 폰이 매매 중 · 이 폰은 보기만 해요' : '☁️ 서버가 매매 중 · 이 폰은 보기만 해요'); }
       if (!this.roSoft) { try { this.st = S.state(); const c = S.settings(); if (JSON.stringify(c) !== JSON.stringify(this.cfg)) this.cfg = c; } catch { /* 보기만 */ } } // 🔧 v183 검사: 화면도 주인 창 ⚙ 설정으로 (바뀐 때만 · 주문 키·api 는 이어받을 때 reload)
       return true;
     }
@@ -963,7 +963,7 @@ export class Engine {
     if (['constrained', 'stopped'].includes(this.brakeLevel)) return `서킷 브레이커 ${BREAKER_WORD[this.brakeLevel]} 단계`;
     if (this.down) return `빗썸 응답 이상 (${this.down.why})`;
     if (S.storeIssue.stateFail) return '💾 폰 저장 공간이 꽉 차 보유 기록을 저장 못 함 (새로 안 삼)';
-    if (S.roWatch()) return S.storeIssue.leaseHold ? '☁️ 서버가 매매 중 (이 폰은 보기만)' : '🪟 다른 창에서 매매 중 (이 창은 보기만)'; // 🔧 v183 · 🔁 v227
+    if (S.roWatch()) return S.storeIssue.leaseHold ? (S.storeIssue.leaseWho === 'phone' ? '📱 다른 폰이 매매 중 (이 폰은 보기만)' : '☁️ 서버가 매매 중 (이 폰은 보기만)') : '🪟 다른 창에서 매매 중 (이 창은 보기만)'; // 🔧 v183 · 🔁 v227
     if (this.drainHold) return '☁️ 넘기는 중 (새 매수 안 함)'; // 🔁 v227 넘기기 전 (저장 안 함)
     if (this.srvNoBuy) return '☁️ 서버는 손절·매도만'; // 🔁 v227 ⚙ 넘겨받기 범위 · 근무가 꺼져 있던 폰
     { const bad = S.badKeys(); if (bad.length) return `💾 폰에 저장된 기록이 깨져 읽히지 않음: ${bad.map(k => S.GUARD_LABEL[k] || k).join('·')} (새로 안 삼 · ${S.badEffect(bad)})`; } // 🛡 v170 저장 보호 (보유·설정이 깨지면 손절도 못 할 수 있어 그대로 알림)

@@ -135,7 +135,7 @@ export const NEWEST_FIRST = new Set(['chiefLog']); // 최신이 맨 앞인 기�
 export const SHRINK_FLOOR = { preds: 800, simcal: 1000, newsLog: 150, themeLog: 150, scoreDaily: 60, scene2: 1500, makerLog: 200, eqsnap: 400 }; // 📰 뉴스 신호 · 🧩 테마 동반 상승 기록도 150건 밑으로는 안 줄임 · 📏 하루 요약은 60일 밑으로는 안 줄임 (오래된 날부터) · 🎲 장면 기록(scene2)은 1500줄 밑으로는 안 줄임 (오래된 장면부터) · 💱 매수호가 대기 기록은 200건 밑으로는 안 줄임 · 📈 v174 자산 곡선(eqsnap)은 400개 밑으로는 안 줄임 (dash.js EQ.floor 와 같은 값)
 export const SHRINK_CUT = 0.2, SHRINK_TRIES = 16;
 export const CACHE_FIRST = ['scene2']; // 🎲 v172: 다시 쌓을 수 있는 기록 → 꽉 차면 가장 먼저 줄이고, 자기를 저장하다 꽉 차면 자기만 줄임 (다른 기록을 안 깎음)
-export const storeIssue = { quota: 0, stateFail: 0, bad: {}, memOnly: {}, bigHold: '', leaseHold: '' }; // 🔁 v227 leaseHold: 서버가 매매 주인 (이 폰은 보기만 · 이유 글) // bad: 🛡 깨져 읽힌 기록 { key: { at, why, kept } } · memOnly: 🚨 v178 폰에 못 쓰고 메모리에만 있는 중요 기록 { key: at }
+export const storeIssue = { quota: 0, stateFail: 0, bad: {}, memOnly: {}, bigHold: '', leaseHold: '', leaseWho: '' }; // 🔁 v227 leaseHold: 서버가 매매 주인 (이 폰은 보기만 · 이유 글) // bad: 🛡 깨져 읽힌 기록 { key: { at, why, kept } } · memOnly: 🚨 v178 폰에 못 쓰고 메모리에만 있는 중요 기록 { key: at }
 // 🛡 v178: 예측 채점(preds)도 옛 값을 지우지 않음 (예전엔 바닥까지 줄여도 안 들어가면 폰에서 통째로 지워 앱을 다시 켜면 예측 기록이 0건이었음)
 const KEEP_OLD = new Set(['state', 'settings', 'journal', 'preds']);
 export const memOnlyKeys = () => Object.keys(storeIssue.memOnly);

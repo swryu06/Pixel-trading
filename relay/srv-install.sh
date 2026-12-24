@@ -46,6 +46,9 @@ if [ -z "${PT_INST_BG:-}" ]; then
   exec >>"$INSTLOG" 2>&1  # 표준 입력은 그대로 (curl | bash 는 스크립트를 입력으로 읽음)
 fi
 echo "ℹ SSH 가 끊겨도 설치는 계속돼요 · 다시 접속해 결과 보기: sudo tail -n 40 $INSTLOG"
+# 🔁 v227 반복 검사 7: node 는 켜질 때 무시된 끊김 신호(HUP)를 다시 받게 되돌림 → npm·크롬 받기·크롬 시험·매매 주인 보기 같은 node 단계는
+#  새 세션(setsid -w)에서 돌려 SSH 가 끊겨도 안 죽게 (setsid 가 없거나 -w 를 모르면 그대로)
+if command -v setsid >/dev/null 2>&1 && setsid --help 2>&1 | grep -q -- '--wait'; then nh() { setsid -w "$@"; }; else nh() { "$@"; }; fi
 VER=srv-4  # runner.mjs · lib.mjs · lease.mjs · mirror.mjs · synccore.mjs · package.json 의 pt-srv-ver 와 같아야 함
 
 # 🔁 v227 반복 검사: ☁️ 서버가 매매 주인이면 멈춤 (다시 깔면 서버 프로그램을 다시 켜서 그동안 손절이 안 나감)
@@ -55,15 +58,16 @@ VER=srv-4  # runner.mjs · lib.mjs · lease.mjs · mirror.mjs · synccore.mjs ·
 #  🔁 반복 검사 3: 주인 폰이 잠들어 있어도 멈춤 (다시 켜면 켜진 뒤 60초는 넘겨받지 않아 손절 공백이 15초 → 1분 넘게) · 앱을 연 채로 두면 진행
 #   펜스가 없는 예전(v226) 서버가 실전 매매 중(근무·보유)이어도 멈춤 (v226 '서버 보기'는 서버만 매매 → 다시 켜는 동안 손절이 안 나감)
 srv_busy() {  # 0 = 지금 다시 켜면 손절이 빔 (BUSY = server · phone · v226)
-  BUSY=''
+  BUSY=''; NH=''; command -v nh >/dev/null 2>&1 && NH=nh  # 🔁 v227 반복 검사 7: SSH 가 끊겨도 node 가 안 죽게 (위 nh)
   [ "${PT_FORCE:-}" != 1 ] && command -v node >/dev/null 2>&1 || return 1
   if [ -f /etc/pt-relay/fence-on ]; then FON=1; else FON=0; fi
   TOK0=$(cat /etc/pt-srv/srv-token 2>/dev/null || true)
   RC0=0; J0=$(curl -fsS --max-time 10 -H "X-PT-Srv: $TOK0" http://127.0.0.1:8790/status 2>/dev/null) || RC0=$?
   # 🔁 v227 반복 검사 4: 답이 늦음(28 = 시간 넘김)은 꺼짐이 아님 → 임대 파일로 판단 (서버·잠든 주인 폰이면 멈춤)
-  if [ -z "$J0" ] && [ "$RC0" = 28 ] && [ "$FON" = 1 ]; then J0=$(node -e 'try { const l = JSON.parse(require("fs").readFileSync("/var/lib/pt-srv/lease.json", "utf8")); process.stdout.write(JSON.stringify({ ok: false, slow: true, lease: { holder: l.holder, epoch: l.epoch, on: true, policy: l.policy, beatAgoS: null } })); } catch {}' 2>/dev/null || true); fi
+  if [ -z "$J0" ] && [ "$RC0" = 28 ] && [ "$FON" = 1 ]; then J0=$($NH node -e 'try { const l = JSON.parse(require("fs").readFileSync("/var/lib/pt-srv/lease.json", "utf8")); process.stdout.write(JSON.stringify({ ok: false, slow: true, lease: { holder: l.holder, epoch: l.epoch, on: true, policy: l.policy, beatAgoS: null } })); } catch {}' 2>/dev/null || true); fi
   [ -n "$J0" ] || return 1
-  BUSY=$(printf '%s' "$J0" | PT_FON="$FON" node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { try { const j = JSON.parse(s), l = j.lease, fon = process.env.PT_FON === "1"; const pos = Array.isArray(j.positions) && j.positions.length > 0; const idle = j.ok === true && !j.running && Array.isArray(j.positions) && !pos; let o = ""; if (fon) { if (l && l.holder === "server" && !idle) o = "server"; else if (l && l.holder === "phone" && l.on !== false && l.policy !== "off" && !idle && (l.beatAgoS == null || l.beatAgoS > 15)) o = "phone"; } else if (j.ok === true && j.running && j.mode === "live" && pos && !(l && l.holder === "phone")) o = "v226"; process.stdout.write(o); } catch {} });' 2>/dev/null || true)
+  #  🔁 v227 반복 검사 7: 판단하는 node 가 죽으면(끊김 등) '모름' = 바쁨으로 (다시 켜서 손절이 비지 않게 · 5초 뒤 다시 봄)
+  BUSY=$(printf '%s' "$J0" | PT_FON="$FON" $NH node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { try { const j = JSON.parse(s), l = j.lease, fon = process.env.PT_FON === "1"; const pos = Array.isArray(j.positions) && j.positions.length > 0; const idle = j.ok === true && !j.running && Array.isArray(j.positions) && !pos; let o = ""; if (fon) { if (l && l.holder === "server" && !idle) o = "server"; else if (l && l.holder === "phone" && l.on !== false && l.policy !== "off" && !idle && (l.beatAgoS == null || l.beatAgoS > 15)) o = "phone"; } else if (j.ok === true && j.running && j.mode === "live" && pos && !(l && l.holder === "phone")) o = "v226"; process.stdout.write(o); } catch {} });' 2>/dev/null) || BUSY=unknown
   [ -n "$BUSY" ]
 }
 srv_guard() {  # $1 = 기다릴 초
@@ -73,6 +77,9 @@ srv_guard() {  # $1 = 기다릴 초
       if [ "$BUSY" = v226 ]; then
         echo "❌ 예전(v226) 서버가 실전 매매 중이에요 (근무·보유 있음) → 지금 다시 깔면 서버가 다시 켜지는 1~2분 동안 아무도 손절을 안 내요."
         echo "   서버 카드에서 보유를 팔고 서버 근무를 끈 뒤 다시 돌려 주세요."
+      elif [ "$BUSY" = unknown ]; then
+        echo "❌ 매매 주인을 확인하지 못했어요 → 손절이 빌 수 있어 서버 프로그램을 다시 켜지 않았어요 (새 파일은 그대로 · 다시 돌리면 이어서)."
+        echo "   다시: curl -fsSL $SRC/relay/srv-install.sh | sudo PT_WAIT=180 bash  · 결과는: sudo tail -n 40 /var/log/pt-srv-install.log"
       elif [ "$BUSY" = phone ]; then
         echo "❌ 📱 매매 주인 폰이 잠들어 있어요 → 지금 다시 깔면 서버가 다시 켜진 뒤 1분 넘게 아무도 손절을 안 내요."
         echo "   이렇게 다시 돌리고 바로 폰 앱으로 가서 연 채로 두세요 (폰이 깨면 진행 · SSH 가 끊겨도 설치는 계속):"
@@ -244,7 +251,7 @@ TOK=$(cat /etc/pt-srv/srv-token)
 
 say "크롬 설치 (몇 분 걸림)"
 cd "$NEXT"
-npm ci --omit=dev --no-audit --no-fund || stage_fail "프로그램 묶음(npm ci)을 못 받았어요"
+nh npm ci --omit=dev --no-audit --no-fund || stage_fail "프로그램 묶음(npm ci)을 못 받았어요"
 if [ "$PKG" = apt ]; then
   # 🔁 v227 반복 검사 6: 우분투 needrestart 가 라이브러리 업데이트(이 설치의 --with-deps · 매일 자동 업데이트) 뒤 pt-srv 를 몰래 다시 켜지 않게
   #  (서버가 매매 주인일 때 다시 켜지면 그동안 손절이 안 나감 · 다시 켜기는 대표님이 폰으로 넘겨받은 뒤 직접)
@@ -252,20 +259,20 @@ if [ "$PKG" = apt ]; then
     mkdir -p /etc/needrestart/conf.d
     printf '%s\n' '# 픽셀 트레이딩: 서버가 매매 주인일 때 손절이 비지 않게 자동으로 다시 켜지 않음' '$nrconf{override_rc}{qr(^pt-srv\.service$)} = 0;' '$nrconf{override_rc}{qr(^pt-relay\.service$)} = 0;' > /etc/needrestart/conf.d/pt.conf
   fi
-  NEEDRESTART_MODE=l npx playwright install --with-deps chromium || stage_fail "크롬을 못 받았어요"
+  nh env NEEDRESTART_MODE=l npx playwright install --with-deps chromium || stage_fail "크롬을 못 받았어요"
 else
   # Amazon Linux 2023 등: 필요한 라이브러리를 하나씩 (이름 하나가 없어도 나머지는 깔리게)
   for p in nss atk at-spi2-atk cups-libs libdrm libxkbcommon libXcomposite libXdamage libXrandr libXfixes mesa-libgbm pango alsa-lib libXScrnSaver gtk3; do
     $PKG install -y "$p" >/dev/null 2>&1 || echo "  (못 깔음: $p)"
   done
-  npx playwright install chromium || stage_fail "크롬을 못 받았어요"
+  nh npx playwright install chromium || stage_fail "크롬을 못 받았어요"
 fi
 
 chmod -R a+rX "$DIR" "$NEXT"
 
 # 크롬이 진짜 켜지는지 한 번 시험 (pt-srv 사용자로)
 say "크롬 켜지는지 시험"
-if ! runuser -u pt-srv -- env HOME=/var/lib/pt-srv PLAYWRIGHT_BROWSERS_PATH="$DIR/browsers" "$NODE" -e '
+if ! nh runuser -u pt-srv -- env HOME=/var/lib/pt-srv PLAYWRIGHT_BROWSERS_PATH="$DIR/browsers" "$NODE" -e '
 import("playwright").then(async ({ chromium }) => { const b = await chromium.launch({ args: ["--disable-gpu", "--disable-dev-shm-usage"] }); await b.close(); console.log("크롬 OK"); }).catch(e => { console.error(String(e.message || e).split("\n").slice(0, 6).join("\n")); process.exit(1); });' ; then
   rm -rf "$NEXT"
   echo "❌ 크롬이 안 켜져요. 위 글을 캡처해서 보여 주세요. (Ubuntu 22.04 이상 · 1GB 이상 요금제 권장) · 지금 서버 프로그램은 그대로예요"; exit 1
@@ -398,7 +405,7 @@ FENCE=''
 if [ -f /etc/pt-relay/fence-on ]; then FENCE=1; echo "펜스 이미 켜짐"
 else
   echo "📱 폰 앱을 새로 고침(v227 이상)해 5초 보고 바로 이 SSH 화면으로 돌아오세요. 폰이 보이면 펜스를 켭니다 (최대 5분)."
-  echo "   (SSH 가 끊기면 다시 접속해서: sudo pt-fence on → sudo pt-keys → sudo pt-srv-status)"
+  echo "   (SSH 가 끊기면 다시 접속해서 먼저 결과 보기: sudo tail -n 40 /var/log/pt-srv-install.log → ✅ 가 보이면 sudo pt-fence on → sudo pt-keys → sudo pt-srv-status · ❌ 면 그 글대로)"
   if /usr/local/bin/pt-fence on --wait 300; then FENCE=1; fi
 fi
 [ -n "$FENCE" ] && echo "급할 때 펜스 끄기: 먼저 폰으로 넘겨받고(📱 폰 표시) 폰·서버 근무를 끈 뒤 → sudo pt-fence off → 매매할 한 곳만 근무 켜기"

@@ -94,6 +94,13 @@ fi
 #  🔁 v227 반복 검사: 앱이 다시 열리는 중이면 열릴 때 새 키를 읽음 (다시 켜지 않음) · 서버 프로그램이 답이 없을 때만 다시 켬
 #   ☁️ 서버가 매매 주인이면 다시 켜지 않음 (다시 켜는 동안 손절이 안 나감)
 TOK=$(cat /etc/pt-srv/srv-token 2>/dev/null || true)
+# 🔁 v227 반복 검사 7: 서버 프로그램이 아직 안 깔렸으면(첫 설치가 중간에 끊김) 영어 오류 대신 알려 줌 (키는 저장됨)
+rs() {
+  if systemctl cat pt-srv.service >/dev/null 2>&1; then systemctl restart pt-srv; return 0; fi
+  echo "✅ 키 저장 · ⚠ 서버 프로그램(pt-srv)이 아직 안 깔렸어요 (설치가 중간에 끊겼을 수 있음)."
+  echo "   설치 결과 보기: sudo tail -n 40 /var/log/pt-srv-install.log → 설치를 다시 돌린 뒤 sudo pt-srv-status"
+  exit 1
+}
 R=''; RC=0
 if systemctl is-active --quiet pt-srv; then R=$(curl -fsS --max-time 40 -X POST -H 'content-type: application/json' -H "X-PT-Srv: $TOK" -d '{"cmd":"keys"}' http://127.0.0.1:8790/cmd 2>/dev/null) || RC=$?; fi
 # 🔁 v227 반복 검사 4: 답이 늦음(28 = 시간 넘김)은 꺼짐이 아님 → 다시 켜기 전에 매매 주인을 봄 (아래 *)
@@ -101,7 +108,7 @@ if systemctl is-active --quiet pt-srv; then R=$(curl -fsS --max-time 40 -X POST 
 case "$R" in
   *'키 다시 읽음'*) echo "✅ 키 저장 · 서버가 새 키를 읽음. 'sudo pt-srv-status' 로 확인하세요." ;;
   *'앱이 켜지면 넣어요'*) echo "✅ 키 저장 · 서버 앱이 다시 열리는 중이라 열릴 때 새 키를 읽어요. 1분 뒤 'sudo pt-srv-status' 로 확인하세요." ;;
-  '') systemctl restart pt-srv
+  '') rs
       echo "✅ 키 저장 · 서버 프로그램이 답이 없어 다시 켬. 1분 뒤 'sudo pt-srv-status' 로 확인하세요." ;;
   *)
     JRC=0; J=$(curl -fsS --max-time 10 -H "X-PT-Srv: $TOK" http://127.0.0.1:8790/status 2>/dev/null) || JRC=$?
@@ -109,12 +116,12 @@ case "$R" in
     if [ -z "$J" ] && [ "$JRC" = 28 ]; then J=$(node -e 'try { const l = JSON.parse(require("fs").readFileSync("/var/lib/pt-srv/lease.json", "utf8")); process.stdout.write(JSON.stringify({ ok: false, lease: { holder: l.holder, on: true, policy: l.policy, beatAgoS: null } })); } catch {}' 2>/dev/null || true); fi
     # 🔁 반복 검사 3: 주인 폰이 잠들어 있어도(서버가 곧 넘겨받아야 함) · 펜스 없이 서버가 실전 매매 중이어도 다시 켜지 않음 (켜진 뒤 1분 넘게 손절 공백)
     if [ -f /etc/pt-relay/fence-on ]; then FON=1; else FON=0; fi
-    H=$(printf '%s' "$J" | PT_FON="$FON" node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { try { const j = JSON.parse(s), l = j.lease, fon = process.env.PT_FON === "1"; const pos = Array.isArray(j.positions) && j.positions.length > 0; let o = String((l && l.holder) || ""); if (fon && l && l.holder === "phone" && l.on !== false && l.policy !== "off" && (l.beatAgoS == null || l.beatAgoS > 15)) o = "server"; if (!fon && j.ok === true && j.running && j.mode === "live" && pos && !(l && l.holder === "phone")) o = "server"; process.stdout.write(o); } catch {} });' 2>/dev/null || true)
+    H=$(printf '%s' "$J" | PT_FON="$FON" node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { try { const j = JSON.parse(s), l = j.lease, fon = process.env.PT_FON === "1"; const pos = Array.isArray(j.positions) && j.positions.length > 0; let o = String((l && l.holder) || ""); if (fon && l && l.holder === "phone" && l.on !== false && l.policy !== "off" && (l.beatAgoS == null || l.beatAgoS > 15)) o = "server"; if (!fon && j.ok === true && j.running && j.mode === "live" && pos && !(l && l.holder === "phone")) o = "server"; process.stdout.write(o); } catch {} });' 2>/dev/null) || H=server  # 🔁 v227 반복 검사 7: 판단을 못 하면(node 가 죽음) 다시 켜지 않음
     if [ "$H" = server ]; then
       echo "✅ 키 저장 · ⚠ 서버 앱이 새 키를 아직 못 읽었어요. 지금 다시 켜면 손절이 비어서(☁️ 서버가 매매 중이거나 📱 주인 폰이 잠듦) 다시 켜지 않았어요."
       echo "   폰에서 앱을 열어 넘겨받은 뒤(📱 폰 표시) 앱을 연 채로 다시: sudo pt-keys  (바뀐 게 없으면 Enter 만)"
     else
-      systemctl restart pt-srv
+      rs
       echo "✅ 키 저장 · 서버 다시 켬. 1분 뒤 'sudo pt-srv-status' 로 확인하세요."
     fi ;;
 esac

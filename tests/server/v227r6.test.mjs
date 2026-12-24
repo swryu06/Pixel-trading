@@ -56,7 +56,7 @@ test('🔁 반복6 #7: srv-install srv_swap — 새 프로그램이 덜 준비�
 
 test('🔁 반복6 #8: srv-install — 우분투 needrestart 가 pt-srv·pt-relay 를 몰래 다시 켜지 않게 (설정 파일 · 이번 설치의 --with-deps 도 목록만)', () => {
   const si = read('relay/srv-install.sh');
-  const blk = si.slice(si.indexOf('if [ -d /etc/needrestart ]'), si.indexOf('NEEDRESTART_MODE=l npx playwright install --with-deps'));
+  const blk = si.slice(si.indexOf('if [ -d /etc/needrestart ]'), si.indexOf('nh env NEEDRESTART_MODE=l npx playwright install --with-deps')); // 🔁 반복 7: setsid -w (nh) 안에서
   assert.ok(blk.length > 0 && si.indexOf('if [ -d /etc/needrestart ]') < si.indexOf('NEEDRESTART_MODE=l npx playwright install --with-deps chromium'));
   assert.doesNotMatch(si, /\n\s*npx playwright install --with-deps/, '모든 --with-deps 에 NEEDRESTART_MODE=l');
   const d = mkdtempSync(path.join(os.tmpdir(), 'ptr6n-'));

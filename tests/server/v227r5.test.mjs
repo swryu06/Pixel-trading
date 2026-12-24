@@ -84,7 +84,7 @@ test('🔁 반복5 #5: srv-install — 준비 폴더에서 크롬을 받을 때 
 test('🔁 반복5 #7: srv-install — 처음 검사에서 멈출 때 아이폰 하나뿐인 대표님이 실제로 할 수 있는 방법(PT_WAIT=180 로 돌리고 앱으로)을 알려 줌', () => {
   const si = read('relay/srv-install.sh');
   const g = si.slice(si.indexOf('srv_guard() {'), si.indexOf('srv_guard "${PT_WAIT:-0}"'));
-  assert.equal((g.match(/sudo PT_WAIT=180 bash/g) || []).length, 2, '폰 · 서버 두 경우 모두');
+  assert.equal((g.match(/sudo PT_WAIT=180 bash/g) || []).length, 3, '폰 · 서버 · 모름(반복 7) 모두');
   assert.doesNotMatch(g, /폰에서 앱을 연 채로 두면\(넘겨받은 뒤 설치가 끝날 때까지 1~2분\) 진행해요/);
   const rd = read('server/README.md');
   assert.match(rd, /PT_WAIT=180/); assert.doesNotMatch(rd, /폰을 열어 넘겨받은 뒤\(📱 폰\) 다시 돌리세요/);

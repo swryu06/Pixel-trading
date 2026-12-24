@@ -28,6 +28,7 @@ const T0 = Date.now();
 let ctx = null, page = null;
 let loadedAt = 0, loadedV = '', newV = '', crashed = false, busy = false;
 let fails = 0, noapps = 0, relayIP = '', stopping = false;
+let opening = false; // 🔁 v227 반복 검사 7: 앱 화면을 여는 중 (그동안 서버 앱은 죽은 것으로 셈)
 let values = []; // 키 값 (로그에서 지우는 데만 씀)
 let masks = []; // 🔁 v227 반복 검사: 거울·상태에서 가릴 진짜 키만 (채팅 번호·서버 주소 빼고)
 let tg = null; // 텔레그램 (서버 알림용, 키 파일에서)
@@ -121,6 +122,7 @@ function exclusive(fn) {
 // exclusive 안에서만 부름
 async function openPage(why) {
   if (stopping || !ctx) return;
+  opening = true;
   try {
     // 남은 페이지는 모두 닫음 (앱은 늘 하나)
     for (const p of ctx.pages()) await p.close().catch(() => {});
@@ -149,7 +151,7 @@ async function openPage(why) {
     if (how === 'old') log('앱이 이어 매매를 몰라요 (앱 업데이트 기다림 · 펜스가 켜져 있으면 서버 주문은 막힘)');
   } catch (e) {
     log('앱 열기 실패: ' + short(e));
-  }
+  } finally { opening = false; }
 }
 
 // 다시 열기: 먼저 새 매수·회의를 막고 주문이 끝나길 기다림 (force 면 기다려도 안 끝나면 그냥)
@@ -262,7 +264,7 @@ function serve(token) {
 // 🔁 임대 점검 (1초마다 · 겹치지 않게) · 크롬을 다시 여는 중에는 건너뜀
 function loopLease() {
   if (stopping) return;
-  (busy ? Promise.resolve(ctl.skipTick()) : ctl.tick()).catch(e => log('임대 점검 오류: ' + short(e))).finally(() => setTimeout(loopLease, 1e3));
+  (busy ? Promise.resolve(ctl.skipTick({ down: opening || crashed || !page || page.isClosed() })) : ctl.tick()).catch(e => log('임대 점검 오류: ' + short(e))).finally(() => setTimeout(loopLease, 1e3));
 }
 
 // 크롬 켜기 · 꺼지면 이 프로그램 안에서 다시 켬 (점점 늦게 10초 → 최대 10분 · 3번째부터 텔레그램) · 제어 API·펜스는 그동안에도 답함

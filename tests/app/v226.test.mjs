@@ -104,7 +104,7 @@ test('☁️ 보기 모드면 이 폰 근무(가상·실전 모두) 막음 · �
   assert.match(main, /\$\('#ex-go'\)\.onclick = async \(\) => \{\n\s+if \(!engine\.timer && !\(await startGate/, '임시 근무');
   assert.match(main, /if \(!engine\.timer && !\(await startGate\(err\)\)\) return;/, '오토');
   assert.match(main, /if \(!needGate\(\)\) go\(false\); else localStartGate\(\{ cfg: engine\.cfg, srvHost: SRV_HOST \}\)\.then\(g => go\(!g\.ok\), \(\) => go\(true\)\)/, '켤 때 보유 감시는 늘 · 막히면 새 매수만 멈춤');
-  assert.match(main, /if \(running && !viewNow\) engine\.start\(\)/, '보기로 바꾸면 이 폰 근무 끔');
+  assert.match(main, /if \(running && \(!viewNow \|\| leaseOn\)\) \{ engine\.start\(\);[^\n]*\n\s*else if \(running\) \{ letSleep\(\);/, '보기로 바꾸면 이 폰 근무 끔 (🔁 v227 반복 7: 펜스 켜짐이면 근무 그대로 서버에 넘김)');
   // 텔레그램: 보기 모드면 이 폰은 안 보냄
   N.tgReset(); N.tgDeps({ cfg: () => ({ tgOn: true, tgToken: SEC.tgToken, tgChat: '987654321' }), fetch: async () => ({ ok: true, json: async () => ({ ok: true }) }), later: () => {} });
   N.tgMute(true); assert.equal(N.tgSend('x', 'k1'), false); assert.equal(N.tgQueue().length, 0);

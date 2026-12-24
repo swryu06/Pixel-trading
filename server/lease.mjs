@@ -582,6 +582,8 @@ export class LeaseCtl {
     }
     if (l.phase === 'taking' || this.qBusy) { this.pendingReq = { dev: D, at: now }; return { code: 200, json: { ...this.base(D), state: 'draining', waitS: 0, msg: '☁️ 서버에서 넘겨받는 중' } }; }
     const ok = await this.startDrain(D);
+    //  🔁 v227 반복 검사 7: 서버 앱이 준비 안 됨(다시 켜는 중) → 죽은 시각을 세고 10초 뒤 다시 (60초 막지 않음 · 60초 넘게 못 켜지면 T3-dead)
+    if (!ok && !(await this.appReady())) { this.appDownSince ??= now; return { code: 200, json: { ...this.base(D), state: 'denied', retryS: 10, msg: '☁️ 서버 앱을 다시 켜는 중이에요 · 잠시 뒤 다시' } }; }
     if (!ok) { this.denied.set(D, now + this.cfg.retryDeniedMs); return { code: 200, json: { ...this.base(D), state: 'denied', retryS: Math.round(this.cfg.retryDeniedMs / 1e3), msg: '☁️ 서버가 계속 매매해요 · 잠시 뒤 다시' } }; }
     return { code: 200, json: { ...this.base(D), state: 'draining', waitS: 0, msg: '☁️ 서버 주문이 끝나길 기다려요' } };
   }
@@ -896,7 +898,11 @@ export class LeaseCtl {
     try { return await this.tickInner(); } finally { this.lastTickAt = this.now(); }
   }
   // 🔁 v227 반복 검사 6: runner 가 크롬을 다시 여느라(busy) 점검을 건너뜀 · 프로그램은 살아 hb 를 받고 있음 → 멈춤으로 보지 않음 (폰 소식 시간을 미루지 않게)
-  skipTick() { this.lastTickAt = this.now(); }
+  //  🔁 v227 반복 검사 7: 크롬을 다시 여는 중(down)이면 서버 앱은 죽은 것 → 죽은 시각을 셈 (오래 걸려도 60초 뒤 보이는 폰이 T3-dead 로 받게 · 손절이 오래 비지 않게)
+  skipTick({ down = false } = {}) {
+    this.lastTickAt = this.now();
+    if (down && this.lease.holder === 'server' && this.fenceOn()) this.appDownSince ??= this.now();
+  }
   async tickInner() {
     const on = this.fenceOn();
     // 펜스를 켜거나 끔 → 앱에 다시 알림 (처음 점검인데 v226 처럼 매매하던 서버 앱이 펜스 켜짐을 만나도)

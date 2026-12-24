@@ -52,7 +52,7 @@ export const INTENT_LOG = { max: 200, keepMs: 24 * 3600e3, slackMs: 5e3 };
 export function logIntent(s, it, now = Date.now()) {
   if (!s || !it?.id || !it.market) return;
   const a = (Array.isArray(s.intentLog) ? s.intentLog : []).filter(x => x && now - (+x.end || 0) <= INTENT_LOG.keepMs && x.id !== it.id);
-  a.push({ id: it.id, at: +it.at || now, end: now, side: it.side, market: it.market });
+  a.push({ id: it.id, at: +it.at || now, end: now, side: it.side, market: it.market, ...(typeof it.src === 'string' && it.src ? { src: it.src } : {}) }); // 🔁 v227 반복 검사 7: 펜스 기록 출처도 남김 (다음 넘겨받기 때 같은 주문을 다시 넣지 않게)
   s.intentLog = a.slice(-INTENT_LOG.max);
 }
 const b64dec = s => { try { const t = String(s).replace(/-/g, '+').replace(/_/g, '/'); const pad = t + '='.repeat((4 - t.length % 4) % 4); const bin = atob(pad); return JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)))); } catch { return null; } };
@@ -61,17 +61,21 @@ const b64dec = s => { try { const t = String(s).replace(/-/g, '+').replace(/_/g,
 export function fenceIntents(journal, st, now = Date.now(), fee = 0.0004) {
   const out = [], live = st?.orderIntents || [], log = st?.intentLog || [], ps = st?.positions || [];
   // 🔁 v227 검사: 주문 기록 id 가 있으면 id 로만 맞춤 (같은 코인을 바로 이어 사고팔아도 빠뜨리지 않게) · 없으면(예전 앱) 시각 ±5초
-  const cover = (m, side, ct, id) => (id ? [...live, ...log].some(x => x && x.id === id) : [...live.map(x => ({ ...x, end: now })), ...log].some(x => x && x.market === m && x.side === side && +x.at - INTENT_LOG.slackMs <= ct && ct <= (+x.end || now) + INTENT_LOG.slackMs));
+  //  🔁 v227 반복 검사 7: 이미 맞춘 펜스 기록(출처 src)도 남은 기록·끝난 기록 모두에서 봄 (같은 펜스 기록이 다음 넘겨받기에 다시 와도 한 번만)
+  const seenSrc = src => [...live, ...log].some(x => x && x.src === src);
+  const cover = (m, side, ct, id, src) => seenSrc(src) || (id ? [...live, ...log].some(x => x && x.id === id) : [...live.map(x => ({ ...x, end: now })), ...log].some(x => x && x.market === m && x.side === side && +x.at - INTENT_LOG.slackMs <= ct && ct <= (+x.end || now) + INTENT_LOG.slackMs));
   let n = 0;
   for (const j of Array.isArray(journal) ? journal : []) {
     const ord = typeof j?.ord === 'string' ? b64dec(j.ord) : j?.ord;
     if (!ord || typeof ord !== 'object' || ord.x || !(String(j.mth || 'POST').toUpperCase() === 'POST')) continue;
     // 🔁 v227 검사: 시각은 서버(펜스)가 본 때 (폰 시계가 빨라도 빗썸 주문 목록과 맞음) · 예전 기록만 폰 시각
     const m = String(ord.m || ''), side = ord.s, t = ord.t, p = +ord.p, v = +ord.v, ct = +j.at || +ord.ct || 0, oid = typeof ord.i === 'string' ? ord.i : '';
-    if (!/^KRW-[A-Z0-9]+$/.test(m) || !['bid', 'ask'].includes(side) || !(ct > 0) || cover(m, side, +ord.ct || ct, oid)) continue;
-    const id = 'f' + ct.toString(36) + (n++).toString(36);
-    if (live.some(x => x.id === id) || out.some(x => x.id === id)) continue;
-    const base = { id, at: ct, sess: 'fence', side, market: m, coinBefore: NaN, krwBefore: NaN, name: m.slice(4), fence: { e: +j.e || 0, o: j.o || '' } };
+    const src = oid ? 'i:' + oid : 'j:' + [ct, +j.e || 0, j.o || '', m, side, t, p, v].join(':');
+    if (!/^KRW-[A-Z0-9]+$/.test(m) || !['bid', 'ask'].includes(side) || !(ct > 0) || out.some(x => x.src === src) || cover(m, side, +ord.ct || ct, oid, src)) continue;
+    let id = 'f' + ct.toString(36) + (n++).toString(36);
+    if ([...live, ...log].some(x => x && x.id === id && !x.src)) continue; // 출처를 안 남긴 예전 기록: 예전처럼 같은 id 면 이미 있음
+    while ([...live, ...log, ...out].some(x => x && x.id === id)) id = 'f' + ct.toString(36) + (n++).toString(36);
+    const base = { id, src, at: ct, sess: 'fence', side, market: m, coinBefore: NaN, krwBefore: NaN, name: m.slice(4), fence: { e: +j.e || 0, o: j.o || '' } };
     if (side === 'bid') {
       if (t === 'price' && p > 0) out.push({ ...base, krw: p, price: 0 });
       else if (t === 'limit' && p > 0 && v > 0) out.push({ ...base, krw: p * v * (1 + fee), price: p, lims: [{ price: p, vol: v }], limit: { price: p, vol: v } });

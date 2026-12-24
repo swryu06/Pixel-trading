@@ -580,7 +580,8 @@ const lease = makeLease({
   onChange: v => leaseUi(v), say: t => { try { ui.say('GUARD', t); } catch { /* 화면만 */ } }, confirm: q => confirm(q),
   drain: on => { engine.drainHold = !!on; },
   setPolicy: p => { const c = S.settings(); Object.assign(c, p); S.saveSettings(c); engine.cfg = { ...engine.cfg, ...p };
-    try { const f = $('#settings'); if (f?.dataset.pol0 && p.srvMode) { if (f.elements.srvMode && f.elements.srvMode.value === f.dataset.pol0) f.elements.srvMode.value = p.srvMode; if (f.elements.srvScope && f.elements.srvScope.value === f.dataset.scope0) f.elements.srvScope.value = p.srvScope; f.dataset.pol0 = p.srvMode; f.dataset.scope0 = p.srvScope; } } catch { /* 화면만 */ } }, // 🔁 반복 6: 열린 ⚙ 폼도 (대표님이 안 건드린 칸만) // 🔁 v227 반복 검사 5: 다른 기기가 더 나중에 바꾼 서버 정책
+    try { const f = $('#settings'); if (f?.dataset.pol0 && p.srvMode) { if (f.elements.srvMode && f.elements.srvMode.value === f.dataset.pol0) f.elements.srvMode.value = p.srvMode; if (f.elements.srvScope && f.elements.srvScope.value === f.dataset.scope0) f.elements.srvScope.value = p.srvScope; f.dataset.pol0 = p.srvMode; f.dataset.scope0 = p.srvScope; } } catch { /* 화면만 */ }
+    try { srvView?.sync(); } catch { /* 화면만 */ } try { leaseMute(); } catch { /* 알림만 */ } }, // 🔁 v227 반복 검사 7: 보기만으로 바뀌면 서버 카드 받아 오기도 켬 ('연결 끊김'으로 멈추지 않게) // 🔁 반복 6: 열린 ⚙ 폼도 (대표님이 안 건드린 칸만) // 🔁 v227 반복 검사 5: 다른 기기가 더 나중에 바꾼 서버 정책
   onImported: ({ fenceIntents: fj = [] } = {}) => {
     try { if (engine.roOn) { engine.roSoft = false; engine.roTick(); } else engine.reload(); } catch { /* 다음 점검에서 */ } // 🔁 반복 6: 부드러운 보기만이었어도 받은 기록으로 · 받은 기록으로 다시 읽음 (보기만 끝 · 근무가 꺼져 있었어도)
     // 서버 앱이 죽어 있어 바로 받은 임대: 그 뒤 펜스를 지난 주문을 '결과 모름'으로 → 빗썸 주문 목록으로 맞춤 (두 번 사지 않게)
@@ -1583,11 +1584,14 @@ $('#settings').onsubmit = ev => {
   if (c.mode !== engine.cfg.mode && engine.st.auto?.on) { $('#t-out').textContent = '오토 모드를 멈춘 뒤에 가상↔실전을 바꿀 수 있습니다.'; return; }
   if (c.mode === 'live' && !wasLive && !c.bithumbKey) { $('#t-out').textContent = '자동 주문은 빗썸 키가 필요합니다.'; return; }
   if (c.mode === 'live' && !wasLive && !c.relayIP) { $('#t-out').textContent = '자동 주문은 AWS 전달 서버(고정 IP)가 필요합니다. 아래 "AWS 전달 서버"를 먼저 설정하세요.'; return; }
-  if (!SRV_HOST && viewOn(c) && !viewOn(engine.cfg) && (engine.st.positions.length || engine.st.orderIntents?.length)) { $('#t-out').textContent = '보유 중인 코인을 모두 판 뒤에 ☁️ 서버 보기로 바꿀 수 있습니다 (서버는 이 폰 코인을 모름).'; return; } // ☁️ v226
+  const leaseOn = !SRV_HOST && lease.on === true; // 🔁 v227 반복 검사 7: 펜스 켜짐이면 v226 규칙(팔고 바꾸기 · 근무 끄기) 대신 매매 주인 넘기기 (서버가 거울로 보유를 받음)
+  if (!SRV_HOST && !leaseOn && viewOn(c) && !viewOn(engine.cfg) && (engine.st.positions.length || engine.st.orderIntents?.length)) { $('#t-out').textContent = '보유 중인 코인을 모두 판 뒤에 ☁️ 서버 보기로 바꿀 수 있습니다 (서버는 이 폰 코인을 모름).'; return; } // ☁️ v226
   S.saveSettings(c);
   const running = !!engine.timer; engine.stop(); engine.reload();
   const viewNow = !SRV_HOST && viewOn(engine.cfg); // ☁️ v226 서버 보기로 바꾸면 이 폰 근무는 끔
-  if (running && !viewNow) engine.start(); else if (running) { letSleep(); ui.say('GUARD', '☁️ 서버 보기로 바꿔서 이 폰 근무를 껐어요. 서버에서 매매합니다.'); }
+  //  🔁 v227 반복 검사 7: 펜스 켜짐이면 근무를 끄지 않음 → 매매 주인 폰은 근무·오토 그대로 서버에 넘김 (끄면 서버가 '근무 꺼짐'으로 보고 아무도 매매 안 함)
+  if (running && (!viewNow || leaseOn)) { engine.start(); if (viewNow && leaseOn) ui.say('GUARD', lease.holding ? '☁️ 보기만으로 바꿨어요 · 서버로 넘기는 중' : '☁️ 보기만으로 바꿨어요'); }
+  else if (running) { letSleep(); ui.say('GUARD', '☁️ 서버 보기로 바꿔서 이 폰 근무를 껐어요. 서버에서 매매합니다.'); }
   leaseMute(); try { srvView?.sync(); } catch { /* 화면만 */ }
   // 🔁 v227 서버가 매매 주인이면 서버에도 설정을 보냄 (서버가 저장한 값이 다시 이 폰으로 옴)
   let srvSent = '';
