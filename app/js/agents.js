@@ -5,7 +5,7 @@
 // 더한 것: 근거마다 ID(T1, N2 …)를 붙여 인용하게 함 · 수치는 코드가 계산 · 신호가 약하면 토론 전에 멈춰 비용 절약 ·
 //          지난 거래 교훈(반성 메모리) 회상 · 판정 확신도 채점 · 코드 안전장치가 AI보다 우선
 import { confOf, confInput, confSlim } from './confgate.js'; // 🎚 v196 대기 작전 확신도
-import { tailJSON, dyn, SHARED_STAGGER_MS } from './llm.js';
+import { tailJSON, dyn, dynS, late, SHARED_STAGGER_MS } from './llm.js';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 import { gatherNews, rssReuse, kst, SENT_ICON, withFocus } from './news.js';
 import { SPECS } from '../vendor/tradingagents-specs.mjs';
@@ -102,15 +102,15 @@ export function preambleParts(name, ctx, opt = {}) {
   const rules = opt.blind ? [] : ctx.agentRules?.(name) || [];
   const w = ctx.weights?.[name];
   const head = [
-    ...(rules.length ? [dyn(`📚 당신의 개인 수칙 (대표 승우가 복기 회의에서 전체 거래 기록으로 확인한 것. 꼭 지키되, 지금 데이터가 수칙과 분명히 다르면 그 이유를 근거로 말하세요):\n${rules.map((r, i) => `${i + 1}. ${r.text} (근거: ${r.label} · ${r.check || ''})`).join('\n')}`)] : []),
-    ...(mine ? [dyn(`당신이 지난 거래에서 배운 점 (같은 실수를 반복하지 마세요. ${LESSON_RULE}):\n${mine}`)] : []),
+    ...(rules.length ? [dynS(`📚 당신의 개인 수칙 (대표 승우가 복기 회의에서 전체 거래 기록으로 확인한 것. 꼭 지키되, 지금 데이터가 수칙과 분명히 다르면 그 이유를 근거로 말하세요):\n${rules.map((r, i) => `${i + 1}. ${r.text} (근거: ${r.label} · ${r.check || ''})`).join('\n')}`, 1)] : []),
+    ...(mine ? [dynS(`당신이 지난 거래에서 배운 점 (같은 실수를 반복하지 마세요. ${LESSON_RULE}):\n${mine}`, 2)] : []),
     // 가중치·직급은 알려 주지 않습니다 (점수를 부풀리거나 몸을 사리는 쏠림 방지). 대신 어느 쪽 판단이 자주 틀렸는지만 객관적으로 알려 줍니다.
-    ...(w && w.n >= 8 ? [dyn(habit(w))] : []),
-    ...(rankLine(w?.rank) ? [dyn(rankLine(w.rank))] : []),
+    ...(w && w.n >= 8 ? [dynS(habit(w), 3)] : []),
+    ...(rankLine(w?.rank) ? [dynS(rankLine(w.rank), 3)] : []),
     // 🎯 맞춤 과외 (코드가 기록으로 찾은 이 직원의 약점·잘 맞는 상황, 최대 2줄 · 바뀌는 쪽이라 1시간 캐시 그대로)
-    ...(ctx.tutor?.by?.[name]?.lines?.length ? [dyn(ctx.tutor.by[name].lines.join('\n'))] : []),
+    ...(ctx.tutor?.by?.[name]?.lines?.length ? [dynS(ctx.tutor.by[name].lines.join('\n'), 2)] : []),
     // 🗣 v171 공유 기억: 증명된 복기 교훈만 · 도현·승우만 (최대 3줄) · 강혁·동헌(blind)·나머지 직원은 안 봄 · 증명 전(그림자)은 아무 지시문에도 없음
-    ...(!opt.blind && (name === 'ZEN' || name === 'ACE') && ctx.talkLines?.length ? [dyn(ctx.talkLines.slice(0, 3).join('\n'))] : []),
+    ...(!opt.blind && (name === 'ZEN' || name === 'ACE') && ctx.talkLines?.length ? [dynS(ctx.talkLines.slice(0, 3).join('\n'), 1)] : []),
     `당신은 '픽셀 트레이딩 펌'의 ${name}(${ROSTER[name]})입니다.`,
     `당신의 한국 이름은 ${nameOf(name)}입니다. 동료: ${rosterKo()}. 대표님이 보는 글이니 동료를 부를 때는 영어 키(BULL·ZEN 등)가 아니라 한국 이름(강혁·도현 등)으로 쓰세요. 확신도·conviction·confidence 는 0~100 숫자입니다.`,
   ].join('\n');
@@ -1176,10 +1176,10 @@ export async function runResearch(llm, ctx, io) {
     const aScn = skip ? [] : sceneNotes('ACE', ctx, [pick]);
     const zoU = zx ? `\n\n🧑‍⚖️ 도현 빼기: 도현 판정 없이 위 토론을 직접 보고 정하세요.${!veto ? (zoAz ? `\n🔍 감사관 다인: 통과 (사기 ${zoAz.ip?.P ?? 0} vs 안 사기 ${zoAz.ip?.C ?? 0}${zoSure1 ? ' · 확실' : ''}) — 막을 이유가 없다는 뜻이지 사는 근거는 아님` : `\n🔍 감사관 다인: 이번엔 못 봄 (${zWhy})`) : ''}${accOnce() ? `\n${accOnce()}` : ''}${yrP ? `\n${yrP}` : ''}` : ''; // 도현에게 가던 참고 줄 (🗣 적중률 · 📈 1년) · 📊 참고 점수는 아래 refP
     const a = skip ? { ...code } : (await llm.ask({
-      system: withGuide(preamble('ACE', ctx)) + '\n회사의 최종 판정을 내립니다. 모든 보고와 리스크 팀(태오·서진·민호) 세 의견을 듣고 BUY 또는 HOLD, 그리고 크기(size_multiplier 0.25~1)를 정합니다. 크기는 세 의견의 평균을 기계적으로 내지 말고, 데이터가 받쳐 주는 의견을 따르세요. 위험이 보이면 HOLD 보다 크기를 줄이는 것을 먼저 쓰세요. premortem 에 "이 거래가 실패했다면 이유는?"을 한 문장으로 적습니다. confidence 는 0~100 이며, 이 숫자는 나중에 실제 결과로 채점됩니다. 과신도 과소평가도 하지 마세요.' + ACE_CONF + FAIR_RULE.replace('bull_best·bear_best 에 각 쪽의 가장 강한(데이터로 확인되는) 근거를 하나씩 적고 그 둘을 비교해 결론을 냅니다', '각 쪽의 가장 강한 근거를 비교해 결론을 냅니다').replace(/AVOID/g, 'HOLD') + RISK_RULE.replace('HOLD·AVOID', 'HOLD') + ' 당신은 매수 여부·확신·크기만 정합니다. 눌림·돌파 가격은 트레이더 성안이 정합니다.' + (numOn ? NUM_JUDGE : '') + strongRule.replace('AVOID·HOLD', 'HOLD') + spec('risk', 'riskAssessment', 'scenarioAnalysis') + sceneDyn(aScn),
+      system: withGuide(preamble('ACE', ctx)) + '\n회사의 최종 판정을 내립니다. 모든 보고와 리스크 팀(태오·서진·민호) 세 의견을 듣고 BUY 또는 HOLD, 그리고 크기(size_multiplier 0.25~1)를 정합니다. 크기는 세 의견의 평균을 기계적으로 내지 말고, 데이터가 받쳐 주는 의견을 따르세요. 위험이 보이면 HOLD 보다 크기를 줄이는 것을 먼저 쓰세요. premortem 에 "이 거래가 실패했다면 이유는?"을 한 문장으로 적습니다. confidence 는 0~100 이며, 이 숫자는 나중에 실제 결과로 채점됩니다. 과신도 과소평가도 하지 마세요.' + ACE_CONF + FAIR_RULE.replace('bull_best·bear_best 에 각 쪽의 가장 강한(데이터로 확인되는) 근거를 하나씩 적고 그 둘을 비교해 결론을 냅니다', '각 쪽의 가장 강한 근거를 비교해 결론을 냅니다').replace(/AVOID/g, 'HOLD') + RISK_RULE.replace('HOLD·AVOID', 'HOLD') + ' 당신은 매수 여부·확신·크기만 정합니다. 눌림·돌파 가격은 트레이더 성안이 정합니다.' + (numOn ? late(NUM_JUDGE) : '') + strongRule.replace('AVOID·HOLD', 'HOLD') + spec('risk', 'riskAssessment', 'scenarioAnalysis') + sceneDyn(aScn), // 💾 v225.5 숫자 토론 설명은 회의마다 켜졌다 꺼짐 → 승우 캐시에선 캐시 표시 뒤(매번 바뀌는 줄·회의 자료 앞)
       user: `${riskData}\n\n토론:\n${debate}${teamText}${!veto && au?.aceLine ? `\n\n${au.aceLine}` : ''}${cnP ? `\n\n${cnP}` : ''}${refP ? `\n\n${refP}` : ''}${zoU}${suP ? `\n\n${suP}` : ''}`, // 🔍 증명된 다인의 한 줄 (그림자·표본 감사엔 없음 · 늘 바뀌는 user 쪽이라 캐시 그대로)
       schema: obj({ decision: { type: 'string', enum: ['BUY', 'HOLD'] }, confidence: num, size_multiplier: num, premortem: str, risk_codes: arr({ type: 'string', enum: RISK_KEYS }), risk_evidence: str, summary: str }),
-      effort: 'high', who: 'ACE',
+      effort: 'high', who: 'ACE', aceCache: true,
     })).json;
     if (zx && !skip) { try { capTake(); } catch { /* 세기 실패해도 회의는 그대로 */ } } // 🧑‍⚖️ v191 승우 하루 한도 (답을 받은 결재만 · 🎲 표본 감사 포함)
     a.confidence = pct100(a.confidence);
@@ -1491,7 +1491,7 @@ export async function recheckWait(llm, ctx, w, pick) {
     system: withGuide(preamble('ACE', ctx)) + '\n아까 회의에서 "근거는 괜찮지만 가격이 비싸다"며 더 낮은 가격을 기다리기로 한 코인이 그 가격에 왔습니다. 새 수치로 다시 확인합니다. 내려온 이유가 근거를 깨는 것(무효화 조건에 닿음, 거래대금 없이 계속 밀림, 시장 전체 급락)이면 HOLD. 원래 논리가 살아 있고 단지 가격만 좋아진 것이면 BUY. 손절가와 목표가는 새 수치(최근 저점·VWAP·ATR)로 정하고, 목표는 손절 폭의 1.5배 이상. size_multiplier 는 0.25~1 (위험이 보이면 줄임). confidence 는 나중에 실제 결과로 채점되니 과신하지 마세요.' + ACE_CONF,
     user: `대상: ${pick.name} (${pick.market})\n아까 회의 (${Math.round((Date.now() - w.setAt) / 60e3)}분 전, 그때 가격 ${w.ref}원, 기다린 가격 ${w.entry}원):\n판정 논리: ${w.zen?.thesis || ''}\n이렇게 되면 틀린 것: ${w.zen?.invalidation || ''}\n강세: ${w.bull}\n약세: ${w.bear}\n\n지금 수치: ${cj(fmtPick(pick))}`,
     schema: obj({ decision: { type: 'string', enum: ['BUY', 'HOLD'] }, confidence: num, stop_price: num, target_price: num, size_multiplier: num, premortem: str, summary: str }),
-    effort: 'high', who: 'ACE',
+    effort: 'high', who: 'ACE', aceCache: true,
   })).json;
   if (ctx.cfg?.zenOff !== false) { try { capTake(); } catch { /* 세기만 */ } } // 🧑‍⚖️ v191 승우 하루 한도에 셈 (막지는 않음 · 회의 결재가 그만큼 줄어듦)
   r.confidence = pct100(r.confidence);
@@ -1566,7 +1566,7 @@ export async function waitReview(llm, ctx, w, pick, plan, io) {
       system: withGuide(preamble('ACE', ctx)) + '\n회사의 최종 결재를 합니다. 아까 회의에서 근거는 괜찮지만 타이밍 때문에 관망하고 트레이더 성안이 대기 작전(눌림·돌파 가격)을 걸었는데, 지금 그 가격에 왔습니다. 새 수치와 리스크 팀(태오·서진·민호) 세 의견을 듣고 BUY 또는 HOLD, 그리고 크기(size_multiplier 0.25~1)를 정합니다. 그 가격까지 온 과정이 원래 근거를 깨면(무효화 조건에 닿음, 거래대금 없이 계속 밀림, 체결이 매도 쪽으로 쏠림, 시장 전체 급락) HOLD. 원래 논리가 살아 있고 가격만 좋아졌거나 거래량과 함께 저항을 넘었으면 BUY. 크기는 세 의견의 평균을 기계적으로 내지 말고 데이터가 받쳐 주는 의견을 따르고, 위험이 보이면 HOLD 보다 크기를 줄이는 것을 먼저 쓰세요. premortem 에 "이 거래가 실패했다면 이유는?"을 한 문장으로. confidence 는 0~100 이며 나중에 실제 결과로 채점됩니다. 과신도 과소평가도 하지 마세요. 스캘핑이라 빨리 정해야 하니 답은 짧게.' + ACE_CONF + RISK_RULE.replace('HOLD·AVOID', 'HOLD') + sceneDyn(aScn),
       user: `${dataText}\n\n${riskMore}${teamTextOf(views, upMax)}`,
       schema: obj({ decision: { type: 'string', enum: ['BUY', 'HOLD'] }, confidence: num, size_multiplier: num, premortem: str, risk_codes: arr({ type: 'string', enum: RISK_KEYS }), risk_evidence: str, summary: str }),
-      effort: 'medium', who: 'ACE',
+      effort: 'medium', who: 'ACE', aceCache: true,
     })).json;
     if (!skip && ctx.cfg?.zenOff !== false) { try { capTake(); } catch { /* 세기만 */ } } // 🧑‍⚖️ v191 승우 하루 한도에 셈 (막지는 않음)
     a.confidence = pct100(a.confidence);
