@@ -113,7 +113,8 @@ test('📈 v225.6 예전 줄 옮기기: 학습 안 쓰는 중 → 기본 · 쓰�
   assert.equal(a.tgs.B.st, 'proven'); assert.equal(a.tgs.B.thr, 0.5); assert.ok(!('j' in a.tgs.B), '다음 판정에서 바로 다시'); assert.equal(a.tgs.use, 'B', '다시 판정 전까지 예전 관문 그대로 (안 풂)');
   assert.equal(T.tcRows(a.rows, 0, 'B').length, 1); assert.equal(T.tcRows(a.rows, 0, 'L').length, 0);
   const b = old(); T.huntTaroMig(b, true);
-  assert.equal(b.tgOld, 'skip'); assert.ok(b.rows.every(r => !('tcB' in r) && 'tc' in r)); assert.deepEqual(b.tgn, { B: 0, L: 0 }); assert.equal(b.tgs.B.st, 'shadow'); assert.equal(b.tgs.use, '');
+  assert.equal(b.tgOld, 'skip'); assert.ok(b.rows.every(r => !('tcB' in r) && 'tc' in r)); assert.deepEqual(b.tgn, { B: 0, L: 0 }); assert.equal(b.tgs.B.st, 'shadow');
+  assert.equal(b.tgs.L.st, 'proven'); assert.equal(b.tgs.L.legacy, 1); assert.equal(b.tgs.use, 'L', '학습 쓰는 중 예전 관문 → 배운 무게 관문 (끄지 않음)');
   assert.equal(T.tcRows(b.rows, 0, 'B').length, 0, '섞였을 수 있는 예전 점수는 안 셈');
   // 옮긴 뒤 끝나는 예전 그림자도 같은 규칙
   assert.deepEqual(T.tcRowOf({ tc: 1, tw: 'x' }, { tgOld: 'B' }), { tc: 1, tcB: 1, tw: 'x' }); assert.deepEqual(T.tcRowOf({ tc: 1 }, { tgOld: 'skip' }), { tc: 1 });
@@ -152,4 +153,71 @@ test('📈 v225.6 엔진: 배운 무게로 관문 → 그 점수로 막고 거�
   const { JOBS } = await import('../../app/js/jobs.js'); assert.ok(JOBS.TARO.devices.includes('huntTaro'));
   assert.match(read('app/README.md'), /v225\.6 급등 코드 민재 점수 두 개/);
   assert.ok(!/claude-|opus|sonnet|haiku|https?:/i.test(read('app/js/huntaro.js')), '모델·주소 없음');
+});
+
+test('🔧 v225.6 검사: 예전 관문 안 풂 (학습 쓰는 중 → L legacy) · 0.25 단위 예전 점수는 뺌 · 판정 기본은 조심 쪽', () => {
+  // (a) 학습 쓰는 중 + 예전 증명된 관문 → L legacy · 30묶음 전엔 그대로 · 막음
+  const hs = { rows: [{ t: 1, m: 'a', ok: 1, tc: 0.75, net: 0.2 }], open: [], tg: { st: 'proven', thr: 0.5, j: 30, on: 9 } };
+  T.huntTaroMig(hs, true);
+  assert.equal(hs.tgs.use, 'L'); assert.equal(T.huntTaroGateOn({}, hs), 'L');
+  assert.equal(T.huntTaroBlock({}, hs, { B: 0, L: 0.25 }), '📈 민재 차트 낮음');
+  assert.equal(T.huntTaroBlock({}, hs, { B: 0, L: null }), '📈 민재 차트 낮음', '배운 무게 점수 없으면 기본 점수를 예전 기준에');
+  assert.deepEqual(T.huntTaroPick({}, hs, { B: 1, L: null }), { k: 'L', v: 1, thr: 0.5, by: 'B' });
+  assert.equal(T.huntTaroBlock({}, hs, { B: null, L: null }), '');
+  hs.tgn.L = 29; assert.equal(T.huntTaroJudge(hs, [], 'live', 1e12), null); assert.equal(hs.tgs.L.st, 'proven', '30묶음 전엔 그대로');
+  // (b) 0.25 단위 예전 tc → 학습 안 쓰는 중이어도 skip (기본으로 안 붙임)
+  const q = { rows: [{ t: 1, m: 'a', ok: 1, tc: 0.75, net: 0.2 }, { t: 2, m: 'a', ok: 1, tc: 1, net: 0.2 }], open: [], tg: { st: 'proven', thr: 0.5 } };
+  T.huntTaroMig(q, false); assert.equal(q.tgOld, 'skip'); assert.ok(q.rows.every(r => !('tcB' in r))); assert.equal(q.tgs.use, 'L');
+  assert.deepEqual(T.tcRowOf({ tc: 0.25 }, { tgOld: 'B' }), { tc: 0.25 }, '0.25 단위는 기본으로 안 붙임');
+  // 판정이 옮기지 않은 상태로 불리면 조심 쪽
+  const u = { rows: [{ t: 1, m: 'a', ok: 1, tc: 1, net: 0.2 }], open: [] }; T.huntTaroJudge(u, [], 'live', 1e12); assert.equal(u.tgOld, 'skip');
+  // 기본으로 옮긴 예전 관문: 옮길 때 한 번 t ≥ 2 판정 → wm (줄 충분하면)
+  const R1 = rows2(40, a => a, () => null, (a, b, i) => good(a, i)).map(({ tcB, tcL, ...r }) => ({ ...r, tc: tcB }));
+  const w = { rows: R1, open: [], tg: { st: 'proven', thr: 0.5 } }; T.huntTaroMig(w, false);
+  assert.equal(w.tgs.B.st, 'proven'); assert.ok(Number.isFinite(w.tgs.B.wm)); assert.equal(w.tgs.B.j, 40);
+});
+
+test('🔧 v225.6 검사: 관문 점수 없으면 다른 증명 점수로 · 되돌리기 실전 tg:1 은 기본만 · 점수는 그때 값 그대로', () => {
+  // (c) use L · tcL null · B 증명 → B 로 막음
+  const g = { tgs: G({ st: 'proven', thr: 0.5, wm: 0.1 }, { st: 'proven', thr: 0, wm: 0.4 }) };
+  assert.equal(g.tgs.use, 'L');
+  assert.equal(T.huntTaroBlock({}, g, { B: 0, L: null }), '📈 민재 차트 낮음');
+  assert.deepEqual(T.huntTaroPick({}, g, { B: 1, L: null }), { k: 'B', v: 1, thr: 0.5, by: 'B' });
+  assert.equal(T.huntTaroBlock({ huntTaro: 'shadow' }, g, { B: 0, L: null }), '');
+  // (e) 예전 tg:1 은 B 실전에만 · L 거래는 B 에 안 섞임
+  const tr = (pct, tg, i) => ({ via: 'hunt', mode: 'live', at: new Date(2e12 + i * 60e3).toISOString(), pct, hu: { tg } });
+  const Ts = [...Array.from({ length: 20 }, (_, i) => tr(-0.2, 1, i)), ...Array.from({ length: 20 }, (_, i) => tr(0.5, 'L', 30 + i))];
+  assert.equal(T.gatedTrades(Ts, 'live', 0, 'B').length, 20); assert.equal(T.gatedTrades(Ts, 'live', 0, 'L').length, 20);
+  assert.ok(T.gatedTrades(Ts, 'live', 0, 'L').every(t => t.hu.tg === 'L'));
+  const h = { rows: [], tgs: G({ st: 'proven', thr: 0.5, wm: 0.1, on: 1, j: 0 }, { st: 'proven', thr: 0, wm: 0.4, on: 1, j: 0 }), tgn: { B: 0, L: 0 }, tgOld: 'B' };
+  const c = T.huntTaroJudge(h, Ts, 'live', 3e12);
+  assert.equal(h.tgs.B.st, 'shadow', '예전 tg:1 실전 합계 < 0 → B 되돌림'); assert.equal(h.tgs.L.st, 'proven'); assert.equal(c.use, 'L');
+  // (d) 무게가 바뀌어도 이미 적은 줄 점수·증명은 그대로 (다시 계산 안 함)
+  const R = rows2(40, a => a, (a, b) => b, (a, b, i) => good(b, i)).map(r => ({ ...r, tlv: 'v1' }));
+  const before = JSON.stringify(T.huntTaroProof(R, T.HT, 0, 'L'));
+  TL._resetTaroLearn(); mem.clear(); S.save('taroLearn', { on: true, w: W.w, mu: W.mu, mix: 0.9 });
+  assert.equal(JSON.stringify(T.huntTaroProof(R, T.HT, 0, 'L')), before); assert.equal(T.huntTaroProof(R, T.HT, 0, 'L').nv, 1);
+  assert.deepEqual(T.tcRowOf({ tcB: 1, tcL: 0.75, tlv: 'v1' }, {}), { tcB: 1, tcL: 0.75, tlv: 'v1' });
+  assert.deepEqual(T.tcRowOf({ tcB: 1, tcL: null, tlv: 'v1' }, {}), { tcB: 1, tcL: null });
+  // 점수 두 개 한 번에 = 따로 계산
+  const bars = Array.from({ length: 60 }, (_, i) => ({ at: 1.8e12 - (60 - i) * 60e3, o: 1000 + i, h: 1001 + i, l: 999 + i, c: 1000 + i, v: 100, val: 1e5 }));
+  const two = T.huntTaroScore2(bars, { W });
+  assert.deepEqual(two.B, T.huntTaroScore(bars)); assert.deepEqual(two.L, T.huntTaroScore(bars, { L: W }));
+  assert.equal(T.huntTaroScore2(bars).L, null); assert.ok(T.tlvOf(W) && T.tlvOf(W) === T.tlvOf({ ...W })); assert.notEqual(T.tlvOf(W), T.tlvOf({ ...W, mix: 0.5 }));
+  // (f) 화면: 둘 다 증명 · ⚙ 그림자만
+  const hs2 = { rows: [], tgs: G({ st: 'proven', thr: 0.5, wm: 0.1 }, { st: 'proven', thr: 1, wm: 0.4 }) };
+  assert.equal(T.huntTaroText({ huntTaro: 'shadow' }, hs2), '📈 민재 차트 (기본) 증명됨 (기준 +0.5점) · (배운 무게) 증명됨 (기준 +1점) · 관문: 배운 무게 (기준 +1점) · ⚙ 그림자만 · 안 막음');
+});
+
+test('🔧 v225.6 검사: 엔진 · 배운 무게 관문인데 배운 무게 점수 없으면 증명된 기본으로 막고 tg B · 그림자 줄에 무게 판', async () => {
+  mem.clear(); S.save('journal', []);
+  const now = Date.now();
+  const x = hunter(now, { hs: { tgs: G({ st: 'proven', thr: 2, wm: 0.1, j: 40, on: now - 1e3 }, { st: 'proven', thr: -2, wm: 0.3, j: 40, on: now - 1e3 }), tgn: { B: 40, L: 40 } } });
+  x.e.huTL = { at: now, K: null, W: null };
+  const r = await x.e.huntEval('KRW-H', now); assert.equal(x.buys.length, 0, JSON.stringify(r?.no || r)); assert.equal(r.why, '📈 민재 차트 낮음');
+  const y = hunter(now, { hs: { tgs: G({ st: 'proven', thr: -2, wm: 0.1, j: 40, on: now - 1e3 }, { st: 'proven', thr: 2, wm: 0.3, j: 40, on: now - 1e3 }), tgn: { B: 40, L: 40 } } });
+  y.e.huTL = { at: now, K: null, W: null };
+  const r2 = await y.e.huntEval('KRW-H', now); assert.equal(y.buys.length, 1, JSON.stringify(r2?.no || r2)); assert.equal(r2.pos.hu.tg, 'B'); assert.ok(!r2.pos.hu.tn);
+  const z = hunter(now); z.e.huTL = { at: now, K: null, W };
+  await z.e.huntEval('KRW-H', now); assert.equal(z.e.huntS().open[0].tlv, T.tlvOf(W));
 });

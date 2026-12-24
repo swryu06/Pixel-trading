@@ -24,7 +24,7 @@ import { costOf } from './slippage.js';
 import { capOf, suCapOf } from './setups.js';
 import { normCandles } from './ta.js';
 import * as J from './journal.js';
-import { taroMethods, huntTaroModeOf, huntTaroBlock, huntTaroGateOn, huntTaroText, tcText, tcText2, tcRowOf, TK_KO } from './huntaro.js'; // 📈 v225.2 급등 매수에 코드 민재
+import { taroMethods, huntTaroModeOf, huntTaroBlock, huntTaroGateOn, huntTaroPick, huntTaroText, tcText, tcText2, tcRowOf, TK_KO } from './huntaro.js'; // 📈 v225.2 급등 매수에 코드 민재
 
 const fin = Number.isFinite;
 const r2 = x => +(+x).toFixed(2), r3 = x => +(+x).toFixed(3);
@@ -341,7 +341,7 @@ export const methods = {
     const pa = this.pxAt?.[m], px = pa && now - pa.at <= HU.pxNow && this.prices?.[m] > 0 ? this.prices[m] : (top.ask + top.bid) / 2; // 🔧 v219 검사: 10초 넘은 시세면 새 호가 중간값
     const ch = hotChase(h, this.huntStats(now)?.[m] || null, px); if (ch) return { no: ch, chase: 1 }; // 늦은 추격은 신호 아님
     const all = await this.huntBars(m, now), bars = all.slice(-60), vwap = huntVwap(bars, h.at); // 🔧 검사: 하준 판단은 60개 그대로 (매매 안 바뀜)
-    const tcOn = huntTaroModeOf(this.cfg) !== 'off', tcR = tcOn ? this.huntTaroOf(m, all, top.sp, now) : null, tB = tcR?.B ? tcR.B.s : null, tL = tcR?.L ? tcR.L.s : null; // 📈 v225.6 코드 민재 점수 두 개 (이미 받은 1분봉 · 못 내면 null · 안 막음)
+    const tcOn = huntTaroModeOf(this.cfg) !== 'off', tcR = tcOn ? this.huntTaroOf(m, all, top.sp, now) : null, tB = tcR?.B ? tcR.B.s : null, tL = tcR?.L ? tcR.L.s : null, tlv = fin(tL) && tcR?.v ? tcR.v : null; // 📈 v225.6 코드 민재 점수 두 개 (이미 받은 1분봉 · 못 내면 null · 안 막음)
     if (tcOn) { h.tcB = tB; h.tcL = tL; delete h.tc; }
     const tcs = { B: tB, L: tL }, tw = tcR?.B?.why || '';
     const tape = huntTape({ buf: this.huFl?.[m] || [], units, W: wallsNow(m, now), px, vwap, now });
@@ -352,7 +352,7 @@ export const methods = {
     const name = this.names?.[m] || nm(m), k = ok ? 'okAt' : 'noAt';
     if (now - (C[k] || 0) >= HU.sigMs) { // 그림자 '샀다면' (코인마다 5분에 한 번)
       C[k] = now; const s = plan.stopPct || HU.s0;
-      (hs.open ||= []).push({ at: now, m, bid: top.bid, ask: top.ask, mk: 1, s, tg: plan.tg || r3(HU.tR * s), rt, st: 'wait', ok: ok ? 1 : 0, ...(ok ? {} : { no: String(why).slice(0, 40) }), ...(fin(tape.x) ? { x: tape.x } : {}), ...(fin(tape.br) ? { br: tape.br } : {}), ...(tcOn ? { tcB: tB, tcL: tL, ...(tw ? { tw } : {}) } : {}) });
+      (hs.open ||= []).push({ at: now, m, bid: top.bid, ask: top.ask, mk: 1, s, tg: plan.tg || r3(HU.tR * s), rt, st: 'wait', ok: ok ? 1 : 0, ...(ok ? {} : { no: String(why).slice(0, 40) }), ...(fin(tape.x) ? { x: tape.x } : {}), ...(fin(tape.br) ? { br: tape.br } : {}), ...(tcOn ? { tcB: tB, tcL: tL, ...(tlv ? { tlv } : {}), ...(tw ? { tw } : {}) } : {}) });
       if (hs.open.length > HU.openMax) hs.open.splice(0, hs.open.length - HU.openMax);
       this.huSet?.add?.(m); this.huntDay(ok ? 'ok' : 'rej', now);
       try { this.fnLaneHit?.('hunt', 'sig'); if (ok) this.fnLaneHit?.('hunt', 'pass'); else this.fnLaneHit?.('hunt', null, why); } catch { /* 기록만 */ }
@@ -361,7 +361,7 @@ export const methods = {
     if (ok && huntModeOf(this.cfg) === 'auto' && !(now - (C.tryAt || 0) < 15e3)) {
       C.tryAt = now;
       const gb = huntTaroBlock(this.cfg, hs, tcs); // 📈 v225.6 증명된 점수(기본 | 배운 무게)만: 그 점수가 기준 아래면 안 삼 (그림자는 위에서 이미 적음)
-      if (gb) { const k = hs.tgs.use; try { this.fnLaneHit?.('hunt', null, gb); } catch { /* 기록만 */ } if (now - (C.tgSay || 0) >= HU.sayMs) { C.tgSay = now; this.ui?.say?.('TAPE', `🔥 ${name}: 체결 ✓ · ${tcText(tcs[k])} (${TK_KO[k]}) < 기준 ${hs.tgs[k].thr}점 → 안 삼`); } return { ok, why: gb, tape, plan, tcs, gated: 1 }; }
+      if (gb) { const gp = huntTaroPick(this.cfg, hs, tcs), k = gp.k; try { this.fnLaneHit?.('hunt', null, gb); } catch { /* 기록만 */ } if (now - (C.tgSay || 0) >= HU.sayMs) { C.tgSay = now; this.ui?.say?.('TAPE', `🔥 ${name}: 체결 ✓ · ${tcText(gp.v)} (${TK_KO[gp.by]}${gp.by !== k ? ` · ${TK_KO[k]} 관문 예전 기준` : ''}) < 기준 ${gp.thr}점 → 안 삼`); } return { ok, why: gb, tape, plan, tcs, gated: 1 }; }
       return this.huntTry(m, { name, why: tapeText(tape), ask: top.ask, last: px, sp: top.sp, stopPct: plan.stopPct, tg: plan.tg, en: plan.en, tape, h, units, ...(tcOn ? { tcB: tB, tcL: tL, tw } : {}) }, now);
     }
     return { ok, why, tape, plan, tcs };
@@ -369,7 +369,7 @@ export const methods = {
   // 성안이 삼 (공통 코드 매수 길 · 늘 ×0.5 · 한 번에 하나)
   async huntTry(m, x, now = Date.now()) {
     if (this.huBuying) return { no: '다른 급등 매수 중' };
-    const hs = this.huntTg(), tcs = { B: x.tcB, L: x.tcL }, gk = huntTaroGateOn(this.cfg, hs);
+    const hs = this.huntTg(), tcs = { B: x.tcB, L: x.tcL }, gk = huntTaroGateOn(this.cfg, hs), gp = huntTaroPick(this.cfg, hs, tcs); // 🔧 검사: 실제 쓴 점수로 tg
     const no = huntTaroBlock(this.cfg, hs, tcs) || (this.codeNo?.(m, now, 'hunt') ?? '코드 매수 길 없음'); // 📈 v225.2 관문은 더 막기만
     if (no) { try { this.fnLaneHit?.('hunt', null, no); } catch { /* 기록만 */ } return { no }; }
     this.huBuying = true;
@@ -377,7 +377,7 @@ export const methods = {
       const depth = (() => { try { return (x.units || []).slice(0, 3).reduce((a, q) => a + (+q.ask_price || 0) * (+q.ask_size || 0), 0) || undefined; } catch { return undefined; } })();
       const r = await this.codeBuy({ noUp: 1, m, name: x.name, px: x.ask, last: x.last, stopPct: x.stopPct, targetPct: x.tg, via: 'hunt', tag: '🔥', who: 'TAPE', sizeK: HU.half, spread: x.sp, depth,
         text: `🔥 ${x.name}: ${x.why} → 성안이 삽니다 (급등 사냥 · 늘 ×${HU.half})`, thesis: `🔥 급등 사냥 (하준): ${x.why} · 기대 ${x.en}%`,
-        extra: { maxMin: HU.maxMin, beR: HU.beR, hu: { x: x.h?.x ?? null, br: x.tape?.br ?? null, at: x.h?.at || now, ...('tcB' in x ? { tcB: fin(x.tcB) ? x.tcB : null, tcL: fin(x.tcL) ? x.tcL : null, ...(x.tw ? { tw: x.tw } : {}) } : {}), ...(gk ? (fin(tcs[gk]) ? { tg: gk } : { tn: 1 }) : {}) } } }, now);
+        extra: { maxMin: HU.maxMin, beR: HU.beR, hu: { x: x.h?.x ?? null, br: x.tape?.br ?? null, at: x.h?.at || now, ...('tcB' in x ? { tcB: fin(x.tcB) ? x.tcB : null, tcL: fin(x.tcL) ? x.tcL : null, ...(x.tw ? { tw: x.tw } : {}) } : {}), ...(gp ? { tg: gp.k, ...(gp.by !== gp.k ? { tgv: gp.by } : {}) } : gk ? { tn: 1 } : {}) } } }, now);
       if (r?.pos) { this.huntDay('buy', now); this.huntSave(true, now); try { this.fnLaneHit?.('hunt', 'buy'); } catch { /* 기록만 */ } if ('tcB' in x) this.ui?.say?.('TAPE', `🔥 하준 체결 ✓ · ${tcText2(x.tcB, x.tcL)} → 매수`); }
       return r;
     } finally { this.huBuying = false; }
