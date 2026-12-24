@@ -17,7 +17,7 @@ export const OFF_MSG = '☁️ 서버 모드가 꺼져 있어요';
 export const UI_FWD = Object.freeze(['say', 'busy', 'stage', 'fx', 'alert', 'toss', 'gather', 'levels', 'sellMeet', 'meetEnd', 'consensus', 'consensusAll', 'note', 'popup', 'wake', 'autoStopped', 'autoDone', 'deskSig', 'result']);
 export const EMIT = Object.freeze({ argMax: 8192, cnAllMax: 4096, stMs: 250, cntMs: 24 * 3600e3, cntMax: 300 });
 
-export const SRV_HOST_KEY = 'pt.srvHost', SRV_RUN_KEY = 'pt.srvRun', SRV_LEASE_KEY = 'pt.srvLease';
+export const SRV_HOST_KEY = 'pt.srvHost', SRV_RUN_KEY = 'pt.srvRun', SRV_LEASE_KEY = 'pt.srvLease', SRV_CNT_KEY = 'pt.srvCnt';
 // 서버 프로그램이 넣는 '폰이 최근 10분 안에 실전 매매 중이었음' 시각 → 켤 때 새로 사지 않음
 export const LEASE_HOLD_MS = 10 * 60e3;
 // 다른 곳에서 보내 온 설정에서 늘 빼는 칸 (키 · 서버 주소 · 서버 보기 모드)
@@ -111,7 +111,7 @@ export function makeEmit({ send = s => globalThis.__ptEmit?.(s), secrets = () =>
 // result: 계산·점수판은 빼고 (크기)
 const resultLite = r => (r && typeof r === 'object' ? { decision: r.decision, market: r.market, name: r.name, need: r.need, regime: r.regime } : null);
 // ui 를 감싸서 원래 일을 한 뒤 폰으로도 보냄 · office: 지금 사무실 상태 (snap 용) · cnt: 24시간 회의·매수·매도·알림 [[at,k]]
-export function wrapUi(ui, emit, { now = () => Date.now(), office = { meet: null, stage: { n: '', s: -1 }, busy: new Set() }, cnt = [] } = {}) {
+export function wrapUi(ui, emit, { now = () => Date.now(), office = { meet: null, stage: { n: '', s: -1 }, busy: new Set(), sell: false }, cnt = [] } = {}) {
   for (const f of UI_FWD) {
     const orig = ui[f];
     if (typeof orig !== 'function' || orig.__fwd) continue;
@@ -120,6 +120,7 @@ export function wrapUi(ui, emit, { now = () => Date.now(), office = { meet: null
       try {
         if (f === 'stage') { office.stage = { n: String(a[0] || ''), s: +a[1] }; office.meet = +a[1] >= 0 ? { on: true, m: office.meet?.m || '', id: office.meet?.id || now() } : null; }
         else if (f === 'busy') { if (a[1]) office.busy.add(String(a[0])); else office.busy.delete(String(a[0])); }
+        else if (f === 'sellMeet') office.sell = !!a[0];
         else if (f === 'meetEnd') { cnt.push([now(), 'M']); }
         else if (f === 'alert') { cnt.push([now(), 'A']); }
         if (cnt.length > EMIT.cntMax) cnt.splice(0, cnt.length - EMIT.cntMax);
@@ -176,7 +177,11 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
   let frozen = false, pendRun = null, wasRun = false; // wasRun: 얼리기 전 근무 중이었나 (되돌릴 때 다시 켬)
   const mism = {}; // 감사: 서버 보유와 빗썸 잔고가 다른 코인 (확인 전엔 새로 안 삼)
   const save = () => { if (host && !drained && !frozen) saveRun(engine, ls); };
-  const tap = emit ? wrapUi(ui || engine?.ui || {}, emit, { now }) : { office: { meet: null, stage: { n: '', s: -1 }, busy: new Set() }, cnt: [] };
+  // 끊긴 동안 요약용 셈 (회의·매수·매도·알림) · 크롬을 다시 열어도 남게 이 페이지 저장소에 (24시간)
+  const cnt0 = (() => { try { const a = JSON.parse(lsOf(ls)?.getItem(SRV_CNT_KEY) || '[]'); const cut = now() - EMIT.cntMs; return Array.isArray(a) ? a.filter(x => Array.isArray(x) && +x[0] > cut && typeof x[1] === 'string').slice(-EMIT.cntMax) : []; } catch { return []; } })();
+  const tap = emit ? wrapUi(ui || engine?.ui || {}, emit, { now, cnt: cnt0 }) : { office: { meet: null, stage: { n: '', s: -1 }, busy: new Set(), sell: false }, cnt: [] };
+  let cntSaved = JSON.stringify(cnt0), cntAt = 0;
+  const saveCnt = () => { const t = now(); if (!host || t - cntAt < 5e3) return; const j = JSON.stringify(tap.cnt.slice(-EMIT.cntMax)); if (j === cntSaved) return; cntAt = t; cntSaved = j; try { lsOf(ls)?.setItem(SRV_CNT_KEY, j); } catch { /* 그대로 */ } };
   // 엔진이 한 번 돌 때마다 ptBeat
   if (engine && !engine.__beat) {
     const t0 = engine.tick.bind(engine);
@@ -191,7 +196,8 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
   }
   const restart = () => { const on = !!engine.timer; stop(); engine.reload(); if (on) start(); };
   const secretVals = () => SECRET_KEYS.map(k => engine?.cfg?.[k]).filter(Boolean);
-  const runNow = () => (drained ? { run: !!engine.timer, auto: drained.auto, kill: drained.kill } : { run: !!engine.timer, auto: !!engine.st?.auto?.on, kill: !!engine.st?.kill });
+  // 지금 근무 뜻 (잠깐 멈춤·얼림 동안엔 그 전 값 · 사본에 저장돼 다시 열 때 씀)
+  const runNow = () => { const on = !!engine.timer || (frozen && wasRun); return drained ? { run: on, auto: drained.auto, kill: drained.kill } : { run: on, auto: !!engine.st?.auto?.on, kill: !!engine.st?.kill }; };
   const undrain = () => {
     if (!drained) return false;
     const d = drained; drained = null;
@@ -313,6 +319,8 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
           case 'adopt': {
             const list = Array.isArray(arg?.positions) ? arg.positions.slice(0, 20) : [];
             if (!list.length) return { ok: false, msg: '받은 보유가 없어요' };
+            // 가상 모드 서버는 진짜 코인을 못 맡음 (가상으로 '팔고' 진짜 코인은 손절 없이 남음)
+            if (!['live', 'hand'].includes(engine.cfg?.mode) && list.some(x => x?.mode !== 'dry' && x?.mode !== 'paper')) return { ok: false, msg: '서버가 가상 모드라 못 맡아요' };
             const acc = engine.cfg?.mode === 'live' ? await engine.api.accounts() : null;
             let n = 0;
             for (const x of list) {
@@ -380,12 +388,9 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
     snap() {
       const t = now(), sl = stSlice(engine, { trades: trades(), now: t, exitOnly: !!drained });
       const cut = t - EMIT.cntMs;
-      const ds = (() => { try { return desk(); } catch { return null; } })();
       return {
         ...sl,
-        office: { meet: tap.office.meet, stage: tap.office.stage, busy: [...tap.office.busy] },
-        desk: ds && typeof ds === 'object' ? { light: String(ds.light || ''), text: String(ds.text || '') } : { light: '', text: '' },
-        logs: (logs() || []).slice(-30).map(l => ({ w: String(l?.who || ''), x: redact(String(l?.text || '')).slice(0, 300), at: +l?.t || 0 })),
+        office: { meet: tap.office.meet, stage: tap.office.stage, busy: [...tap.office.busy], sell: !!tap.office.sell }, // 폰이 안 쓰는 대화·데스크 글은 뺌 (LTE)
         cnt: tap.cnt.filter(x => x[0] > cut).slice(-EMIT.cntMax),
         mism: Object.keys(mism),
       };
@@ -411,6 +416,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
       }
       lastPos = new Map([...pm].map(([id, p]) => [id, { market: p.market, name: p.name, qty: +p.qty || 0 }]));
       if (Object.keys(d).length) emit({ t: 'st', d });
+      saveCnt();
     } catch { /* 다음에 */ }
   };
   if (emit && host) setI(loop, EMIT.stMs);

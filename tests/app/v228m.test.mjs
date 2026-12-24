@@ -62,7 +62,7 @@ test('서버 앱: 얼린 뒤 되돌림(unfreeze) → 주문 막기 풀고 근무
 });
 
 test('끊긴 뒤: 밀린 장면을 보여 주는 동안 새로 온 st 가 이김 (예전 st 가 덮지 않음)', async () => {
-  const F = makeFakeSrv(); F.pos = [{ m: 'KRW-XRP', n: '리플', q: 10, e: 1000, s: 980, tg: 1050, via: 'meet', o: 1 }];
+  const F = makeFakeSrv(); F.fence = 'on'; F.mode = { mode: 'on', sid: 's1', phase: 'idle' }; F.pos = [{ m: 'KRW-XRP', n: '리플', q: 10, e: 1000, s: 980, tg: 1050, via: 'meet', o: 1 }];
   const said = [];
   const ui = { say: (w, t) => said.push(t), busy: () => {}, stage: () => {}, fx: () => {}, alert: () => {} };
   const engine = { cfg: { ...CFG, mode: 'live' }, st: { positions: [], day: {}, kill: false, auto: null }, prices: {}, timer: null, stop() { this.timer = null; }, start() { this.timer = 1; }, api: null };

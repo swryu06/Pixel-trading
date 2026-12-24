@@ -152,22 +152,40 @@ export function decideUpdate(s) {
 
 // ☁️ v228 크롬 메모리 정리: 보유·주문 없고 한가할 때 (55% 넘음 또는 하루 지나고 새벽 3~6시) · 아주 많으면(80%) 보유가 있어도 손절까지 2% 넘게 남았을 때만
 // s = { rssMB, totalMB, upMs, sinceRecycleMs, kstHour, flat, idle, meeting, minStopDistPct (보유 없으면 null) }
-export const RECYCLE = { softPct: 55, hardPct: 80, ageMs: 24 * 3600e3, minDistPct: 2, nightFrom: 3, nightTo: 6 };
+//  limitMB: 서비스 메모리 한도 (systemd MemoryHigh · 없으면 MemoryMax) 가 있으면 그것에 대한 % (85% · 97%) → 한도(느려짐·끊김)에 닿기 전에 정리
+export const RECYCLE = { softPct: 55, hardPct: 80, limSoftPct: 85, limHardPct: 97, ageMs: 24 * 3600e3, minDistPct: 2, nightFrom: 3, nightTo: 6 };
+export function recycleBase(s) {
+  const lim = +s.limitMB > 0 && (!(s.totalMB > 0) || +s.limitMB < s.totalMB);
+  return lim ? { base: +s.limitMB, soft: RECYCLE.limSoftPct, hard: RECYCLE.limHardPct } : { base: +s.totalMB || 0, soft: RECYCLE.softPct, hard: RECYCLE.hardPct };
+}
+// cgroup memory.high · memory.max 글 → 한도 MB (없음 'max' → null) · 둘 다 있으면 작은 것
+export function cgLimitMB(highTxt, maxTxt) {
+  const mb = t => { const n = Number(String(t ?? '').trim()); return Number.isFinite(n) && n > 0 ? Math.round(n / 1048576) : null; };
+  const a = [mb(highTxt), mb(maxTxt)].filter(x => x != null);
+  return a.length ? Math.min(...a) : null;
+}
 export function decideRecycle(s) {
-  const pct = s.totalMB > 0 ? (s.rssMB / s.totalMB) * 100 : 0;
+  const B = recycleBase(s);
+  const pct = B.base > 0 ? (s.rssMB / B.base) * 100 : 0;
   if (!s.idle || s.meeting) return { go: false, why: 'busy', pct };
   const night = s.kstHour >= RECYCLE.nightFrom && s.kstHour < RECYCLE.nightTo;
   const old = (s.sinceRecycleMs ?? s.upMs ?? 0) > RECYCLE.ageMs;
   if (s.flat) {
-    if (pct > RECYCLE.softPct) return { go: true, why: 'mem', pct };
+    if (pct > B.soft) return { go: true, why: 'mem', pct };
     if (old && night) return { go: true, why: 'age', pct };
     return { go: false, why: 'ok', pct };
   }
-  if (pct > RECYCLE.hardPct) {
+  if (pct > B.hard) {
     if (s.minStopDistPct != null && s.minStopDistPct >= RECYCLE.minDistPct) return { go: true, why: 'critical', pct, held: true };
     return { go: false, why: 'wait-stop', pct, warn: true };
   }
   return { go: false, why: 'held', pct };
+}
+
+// ☁️ v228 페이지를 (다시) 연 뒤 근무 상태: 서버 사본(거울) 'run' 이 먼저 (예전 페이지가 닫히기 전에 저장 · 잠깐 멈춤(drain) 값이 아닌 원래 값)
+//  새 페이지가 지금 읽어 주는 run 은 쓰지 않음 (엔진이 아직 안 돌아 run:false · 잠깐 멈춤으로 저장된 kill 이 들어 있음) · 없으면 null (앱이 지난 근무로)
+export function runAfterOpen(mirrorRun) {
+  return plain(mirrorRun) && 'run' in mirrorRun ? { run: !!mirrorRun.run, auto: !!mirrorRun.auto, kill: !!mirrorRun.kill } : null;
 }
 
 // ☁️ v228 잔고 대조 (5분): 서버 보유 수량 vs 빗썸 (balance+locked) · 5,000원 아래 먼지 · 주문 중인 코인은 뺌

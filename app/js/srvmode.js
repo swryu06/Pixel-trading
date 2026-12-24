@@ -101,7 +101,7 @@ export async function switchOn(d) {
 }
 async function lostOn(d) {
   const { link, sid, now, wait } = d;
-  const t0 = now(); let offN = 0;
+  const t0 = now(); let offN = 0, onSid = '';
   d.onProgress?.(SM_MSG.lost, 0, 0);
   while (now() - t0 < SM.lostMs) {
     const f = await d.fence();
@@ -112,12 +112,18 @@ async function lostOn(d) {
     }
     if (f === 'off') {
       let a = null; try { a = (await link.post('mode/abort', { sid, why: 'lost' })).j; } catch { a = null; }
-      if (a?.ok) { d.unhold(); saveOn({ on: false }, d.ls); return { ok: false, msg: '서버가 켜지 않았어요 · 이 폰이 계속 매매해요' }; }
-      if (a && a.why === 'mode') continue; // 이미 켜짐 → 다음 펜스 확인
+      // 취소가 켜기 확정 뒤에 처리되면 서버는 mode:'on' 으로 답함 → 서버가 주인 (이 폰은 보기만)
+      if (a && (a.mode === 'on' || a.why === 'mode')) { onSid = a.sid || sid; await wait(Math.min(SM.pollMs, 250)); continue; }
+      if (a?.ok) {
+        const f2 = await d.fence(); // 취소가 끝난 뒤 한 번 더 (켜졌으면 보기만)
+        if (f2 === 'on') continue;
+        d.unhold(); saveOn({ on: false }, d.ls); return { ok: false, msg: '서버가 켜지 않았어요 · 이 폰이 계속 매매해요' };
+      }
       if (++offN >= 3) { d.unhold(); saveOn({ on: false }, d.ls); return { ok: false, msg: '서버 확인이 안 돼요 · 이 폰이 계속 매매해요 (서버가 켜면 이 폰 매수는 막혀요)' }; }
     }
     await wait(SM.pollMs);
   }
+  if (onSid) { d.enterView(onSid); return { ok: true, sid: onSid, msg: SM_MSG.onDone }; } // 서버가 '켜짐' 이라고 했음
   // 1분 동안 전달 서버도 모름: 펜스가 켜졌을 수 있음 → 이 폰은 매수하지 않음 (Caddy 가 막아 줌) · 손절은 다시 시도
   d.unhold(); saveOn({ on: false }, d.ls);
   return { ok: false, msg: '전달 서버 답이 없어요 · 이 폰이 계속 매매해요' };

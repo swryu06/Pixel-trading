@@ -118,7 +118,8 @@ export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.
       const d = f.d || {};
       L.head = +d.head || 0; L.replay = !!d.replay; c.backlog = [];
       c.prevAt = L.at; // 끊기기 전 마지막 프레임 시각 (snap.cnt 요약용)
-      if (typeof d.boot === 'string' && d.boot !== L.boot) { L.boot = d.boot; L.q = 0; }
+      c.newBoot = false;
+      if (typeof d.boot === 'string' && d.boot !== L.boot) { c.newBoot = !!L.boot; L.boot = d.boot; L.q = 0; }
       c.inReplay = L.head > (c.since || 0) && !!d.replay;
       try { onHi(d, { gapMs: c.prevAt ? now() - c.prevAt : 0, prevAt: c.prevAt }); } catch { /* 화면만 */ }
       return;
@@ -135,7 +136,7 @@ export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.
     if (f.t === 'snap') {
       // 이어 받기가 안 됨 → snap 이 지금 상태 · 끊긴 동안 일은 snap.cnt 로 요약
       c.inReplay = false; c.backlog = [];
-      try { onFrame(f, { snap: true, prevAt: c.prevAt, gapMs: c.prevAt ? now() - c.prevAt : 0 }); } catch (e) { console.error(e); }
+      try { onFrame(f, { snap: true, prevAt: c.prevAt, gapMs: c.prevAt ? now() - c.prevAt : 0, newBoot: !!c.newBoot }); } catch (e) { console.error(e); }
       return;
     }
     if (c.inReplay) { c.backlog.push(f); if (f.q >= L.head) flushBacklog(c); return; }
@@ -243,6 +244,8 @@ export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.
     // 화면이 안 보임 → 번호 저장 · 끊음 (아이폰은 어차피 멈춤)
     sleep() { saveSeq(true); drop('hidden'); if (L.timer) { clrT(L.timer); L.timer = null; } },
     vis() { if (hidden()) api.sleep(); else api.kick(); },
+    // 새로 켠 서버 모드: 예전 번호로 이어 받지 않고 지금 상태(snap)부터 (끄기·켜기 전 프레임이 다시 오지 않게)
+    reset() { L.boot = ''; L.q = 0; L.at = 0; saveSeq(true); },
     cmd, ping, post, get,
     status() {
       const t = now();

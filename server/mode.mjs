@@ -107,6 +107,8 @@ export function legacyDecide({ status = null, lease = null } = {}) {
   if (lease && typeof lease.holder === 'string') return lease.holder === 'server' ? 'on' : 'off';
   const st = plain(status) ? status : null;
   if (!st) return 'wait'; // 앱 상태를 아직 모름 → 정하지 않음 (아무도 안 바뀜)
+  // 가상(paper) 매매였으면 진짜 돈이 아님 → 꺼짐 (폰이 실전으로 계속 · 가상 보유를 진짜로 맡기지 않게) · 모드를 모르면 진짜로 봄
+  if (st.mode === 'paper' || st.mode === 'dry') return 'off';
   const pos = Array.isArray(st.positions) ? st.positions.length : 0;
   const intents = Number.isFinite(+st.intents) ? +st.intents : 0;
   if (pos > 0 || intents > 0 || (st.running && st.mode === 'live')) return 'on';
@@ -507,8 +509,10 @@ export class ModeCtl {
         return { ok: true, mode: 'off' };
       }
       if (this.m.phase === 'handing' && this.m.sid2 === sid) { await this.undoHanding('abort'); return { ok: true, mode: 'on' }; }
+      // 비트가 켜져 있으면 '취소됐다' 가 아님 (켜기 확정이 먼저 끝났을 수 있음 · 폰은 이걸 보고 보기만으로)
+      if (this.flagOn()) { if (this.m.sid !== sid) this.aborted.add(sid); return no('mode', { mode: 'on', sid: this.m.sid || '' }); }
       this.aborted.add(sid);
-      return { ok: true, mode: this.flagOn() ? 'on' : 'off' };
+      return { ok: true, mode: 'off' };
     });
   }
 

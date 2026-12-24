@@ -2,6 +2,9 @@
 # 빗썸 키는 여기 없습니다. 폰이 서명한 요청을 그대로 전달만 합니다.
 {
 	admin off
+	# 끌 때 열린 연결(폰 실시간 스트림)을 3초만 기다림 (안 그러면 끝없이 기다려 그동안 모든 주문이 막힘)
+	grace_period 3s
+	shutdown_delay 0s
 	# 로그에 비밀번호(X-Relay-Key)가 남지 않게 (서버 프로그램이 꺼져 502 일 때 Caddy 가 요청 헤더를 통째로 적음)
 	log default {
 		format filter {

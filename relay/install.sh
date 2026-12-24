@@ -50,6 +50,7 @@ AmbientCapabilities=CAP_NET_BIND_SERVICE
 ExecStart=/opt/pt-relay/start.sh
 Restart=always
 RestartSec=10
+TimeoutStopSec=10
 [Install]
 WantedBy=multi-user.target
 UNIT

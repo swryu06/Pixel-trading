@@ -75,9 +75,14 @@ export function readKeys(fn) {
   const prev = readLog, got = new Set(); readLog = got;
   try { return [fn(), got]; } finally { readLog = prev; if (prev) for (const k of got) prev.add(k); }
 }
+// ☁️ v228 보기만 폰: 서버에서 받은 기록(거래 일지 등)을 화면용으로만 (메모리 · 폰 저장소에 안 씀 · 서버 모드에서만 읽힘)
+const viewOv = new Map();
+const ovRaw = key => (storeIssue.leaseHold === 'srv' && viewOv.has(key) ? viewOv.get(key) : null);
+export function setViewData(key, raw) { if (raw == null) viewOv.delete(key); else viewOv.set(key, String(raw)); bump(key); }
+export function clearViewData() { for (const k of [...viewOv.keys()]) { viewOv.delete(k); bump(k); } }
 export function load(key, fallback) {
   if (readLog) readLog.add(key);
-  if (scope && SHARED_KEYS.has(key)) {
+  if (scope && SHARED_KEYS.has(key) && ovRaw(key) == null) {
     let raw = null; try { raw = mem.has(key) ? mem.get(key) : ls ? ls.getItem('pt.' + key) : null; } catch { raw = null; }
     const c = scope.get(key);
     if (c && c.raw === raw) return c.v;
@@ -89,7 +94,7 @@ export function load(key, fallback) {
 }
 function load0(key, fallback) {
   try {
-    const fromMem = mem.has(key), raw = fromMem ? mem.get(key) : ls ? ls.getItem('pt.' + key) : null; // 폰 저장소가 꽉 차 메모리에 둔 최신 값이 먼저
+    const ov = ovRaw(key), fromMem = ov != null || mem.has(key), raw = ov != null ? ov : mem.has(key) ? mem.get(key) : ls ? ls.getItem('pt.' + key) : null; // 폰 저장소가 꽉 차 메모리에 둔 최신 값이 먼저
     if (raw == null) return structuredClone(fallback);
     let v;
     if (GUARDED[key] && !fromMem) {

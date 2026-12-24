@@ -192,7 +192,7 @@ function viewerRig(F, { ls = memLS(), cfg = { ...SEC, ...CFG, mode: 'live' } } =
 }
 
 test('보기만 화면: 들어가면 엔진 멈춤 · 텔레그램 쉼 · 보유는 서버 P 로 · 버튼은 먼저 바뀌고 서버가 거절하면 되돌림', async () => {
-  const F = makeFakeSrv(); F.pos = [{ m: 'KRW-XRP', n: '리플', q: 10, e: 1000, s: 980, tg: 1050, via: 'meet', o: 1 }];
+  const F = makeFakeSrv(); F.fence = 'on'; F.mode = { mode: 'on', sid: 's1', phase: 'idle' }; F.pos = [{ m: 'KRW-XRP', n: '리플', q: 10, e: 1000, s: 980, tg: 1050, via: 'meet', o: 1 }];
   const { v, engine, toasts, muted, ls } = viewerRig(F);
   try {
     v.enter('s1');
@@ -228,7 +228,10 @@ test('보기만: 서버 모드가 다른 곳에서 꺼짐(mode 프레임) → st
     assert.ok(await until(() => Array.isArray(v.V.orphan)));
     assert.deepEqual(v.V.orphan.map(p => p.market), ['KRW-DOGE']);
     assert.equal(VW.VMSG.orphan(2), '📱 이 폰 보유 2개는 서버가 몰라요');
-    F.push('mode', { on: false, sid: '', phase: 'idle' });
+    F.push('mode', { on: false, sid: 'OTHER', phase: 'idle', step: '' }); // 펜스는 아직 켜짐 → 믿지 않음 (예전 프레임일 수 있음)
+    await tick(100); assert.equal(v.on, true, '펜스로 확인되기 전엔 그대로');
+    F.fence = 'off'; F.mode = { mode: 'off', sid: 'OTHER', phase: 'idle', forced: true };
+    F.push('mode', { on: false, sid: 'OTHER', phase: 'idle', step: '' });
     assert.ok(await until(() => !v.on));
     assert.ok(v.V.stale); assert.equal(SM.loadOn(ls).stale, true); assert.equal(engine.timer, null, '자동으로 안 켬');
   } finally { v.leave(); S.setLeaseHold(''); mem.delete('pt.state'); }
@@ -292,7 +295,9 @@ test('서버 앱 proto 2: ui 를 폰으로 (허용된 것만 · 키 가림 · re
   assert.equal((await h.api.cmd('start')).msg, '☁️ 서버 모드가 꺼져 있어요'); assert.equal(h.api.start({ run: true }).ok, false);
   h.api.mode(true); assert.equal((await h.api.cmd('pause')).ok, true); assert.equal(e.st.kill, true);
   h.api.mode(false); assert.equal(e.timer, null, '꺼지면 쉼');
-  const snap = h.api.snap(); for (const k of ['pos', 'run', 'day', 'eq', 'cash', 'intents', 'down', 'office', 'desk', 'logs', 'cnt']) assert.ok(k in snap, k);
+  const snap = h.api.snap(); for (const k of ['pos', 'run', 'day', 'eq', 'cash', 'intents', 'down', 'office', 'cnt']) assert.ok(k in snap, k);
+  for (const k of ['desk', 'logs']) assert.ok(!(k in snap), k + ' 은 snap 에서 뺌 (폰이 안 씀)');
+  assert.equal(snap.office.sell, false);
 });
 
 test('서버 앱: adopt 로 받은 기록의 지문 = 폰이 보낸 지문 (설정은 서버 키 그대로) · fenceTok 는 모양만 · 감사 비교', async () => {

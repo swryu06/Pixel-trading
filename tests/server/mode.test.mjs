@@ -244,6 +244,9 @@ test('예전 설치: legacyDecide 표 · v227 임대 · 서버 앱 보유/주문
   assert.equal(T({ positions: [], intents: 2 }), 'on');
   assert.equal(T({ positions: [], running: true, mode: 'live' }), 'on');
   assert.equal(T({ positions: [], running: true, mode: 'paper' }), 'off');
+  assert.equal(T({ ok: true, positions: [{ market: 'KRW-XRP', mode: 'paper' }], running: false, mode: 'paper' }), 'off', '가상 보유만 남음 → 꺼짐 (v228 검사 1회차)');
+  assert.equal(T({ positions: [{ m: 1 }], intents: 1, mode: 'paper' }), 'off');
+  assert.equal(T({ positions: [{ m: 1 }], mode: 'hand' }), 'on');
   assert.equal(T({ positions: [] }), 'off');
   const w = makeWorld();
   assert.equal(w.ctl.needLegacy, true);

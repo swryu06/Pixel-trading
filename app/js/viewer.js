@@ -36,9 +36,9 @@ const FWD = new Set(UI_FWD);
 
 export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => String(s ?? ''), render = () => {}, pushLog = () => {}, toast = () => {}, tgMute = () => {}, du = null, ls = globalThis.localStorage, dev = 'phone',
   confirm = q => globalThis.confirm(q), now = () => Date.now(), fetchImpl = (...a) => globalThis.fetch(...a), setI = setInterval, setT = setTimeout, LP = LivePrices, onLeave = () => {}, keepAwake = () => {}, openStageImpl = null } = {}) {
-  const V = { on: false, sid: '', M: { pos: [], run: {}, day: {}, mode: {} }, pend: null, sos: 'off', net: { phone: true, relay: true }, alert: null, orphan: null, stale: null, busy: '', lastHealthAt: 0, playing: false, prices: null, flushing: false, lastRender: 0 };
+  const V = { on: false, sid: '', M: { pos: [], run: {}, day: {}, mode: {} }, pend: null, sos: 'off', net: { phone: true, relay: true }, alert: null, orphan: null, stale: null, busy: '', lastHealthAt: 0, playing: false, prices: null, flushing: false, lastRender: 0, visAt: 0, lastWatchAt: 0, fenceAt: 0, busyW: new Set(), sellOn: false, jSince: 0, jLocal: null };
   const cfg = () => engine.cfg || {};
-  const link = makeLink({ cfg, dev, fetchImpl, now, ls, du, onFrame: (f, m) => frame(f, m), onBacklog: p => backlog(p), onHi: d => { V.M.mode = d.mode || V.M.mode; }, onStatus: () => {} });
+  const link = makeLink({ cfg, dev, fetchImpl, now, ls, du, onFrame: (f, m) => frame(f, m), onBacklog: p => backlog(p), onHi: d => { V.M.mode = d.mode || V.M.mode; if (d.mode && d.mode.on === false) checkStale(); pullJournalSoon(1500); }, onStatus: () => {} });
   const slog = sosLog(ls);
   let orphanSell = false;
   const gate = makeViewGate({ armed: () => V.sos === 'arm' || orphanSell, dev, now });
@@ -60,14 +60,18 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
   const callUi = (f, a, { quiet = false } = {}) => {
     if (!FWD.has(f) || typeof ui[f] !== 'function') return;
     if (quiet && (f === 'fx' || f === 'alert')) return; // 소리·진동은 마지막 것만
-    try { ui[f](...(Array.isArray(a) ? a : [])); } catch (e) { console.error(e); }
+    const aa = Array.isArray(a) ? a : [];
+    if (f === 'busy') { if (aa[1]) V.busyW.add(String(aa[0])); else V.busyW.delete(String(aa[0])); }
+    else if (f === 'sellMeet') V.sellOn = !!aa[0];
+    try { ui[f](...aa); } catch (e) { console.error(e); }
   };
   function applyState(f) {
     const d = f.d || {};
     if (f.t === 'st') { Object.assign(V.M, d); if (d.run && V.pend && V.pend.done) V.pend = null; syncEngine(); }
     else if (f.t === 'mode') {
       V.M.mode = d;
-      if (d.on === false && !d.abort && V.on && !(loadOn(ls).handing)) goStale();
+      // 꺼짐 프레임은 늘 Caddy 펜스로 다시 확인 (이어 받기로 온 예전 프레임 · 켜는 중(arming) 프레임에 속지 않게)
+      if (d.on === false && !d.abort && V.on && d.phase !== 'arming') checkStale();
     } else if (f.t === 'alert') { V.alert = { k: d.k, x: String(d.x || ''), m: d.m || null, at: f.at || now() }; pushLog('SYS', `☁️ ${String(d.x || '')}`); }
     else if (f.t === 'sos') pushLog('SYS', `🆘 폰 매도 기록됨: ${String(d.m || '')}`);
     else if (f.t === 'ack') { if (d.run) { V.M.run = { ...V.M.run, ...d.run }; syncEngine(); } }
@@ -83,14 +87,21 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
       const o = f.d?.office;
       if (o) {
         if (o.meet?.on && o.stage) callUi('stage', [o.stage.n, o.stage.s]); else callUi('stage', ['', -1]);
-        for (const w of o.busy || []) callUi('busy', [w, true]);
+        const now1 = new Set((o.busy || []).map(String));
+        for (const w of [...V.busyW]) if (!now1.has(w)) callUi('busy', [w, false]); // 끊긴 동안 일이 끝난 직원
+        for (const w of now1) callUi('busy', [w, true]);
+        if (!!o.sell !== V.sellOn) callUi('sellMeet', [!!o.sell]);
       }
-      if (meta.prevAt) { const t = summaryText(countCnt(f.d?.cnt, meta.prevAt), meta.gapMs || 0); if (t) { pushLog('SYS', t); toast(t); } }
+      if (meta.prevAt) {
+        const c = countCnt(f.d?.cnt, meta.prevAt), t = summaryText(c, meta.newBoot ? 0 : meta.gapMs || 0); // 서버가 다시 켜졌으면 '별일 없었어요' 라고 하지 않음 (모름)
+        if (t) { pushLog('SYS', t); toast(t); }
+      }
+      if (f.d?.mode && f.d.mode.on === false) checkStale();
       checkOrphans();
       renderSoon(); return;
     }
     if (f.t === 'ui') { if (uiHold) uiHold.push(f); else callUi(f.d?.f, f.d?.a); return; }
-    if (f.t === 'trade') return; // 말풍선·소리는 ui 프레임이 함 · 보유는 st 가 바꿈
+    if (f.t === 'trade') { if (f.d?.s === 'S') pullJournalSoon(2500); return; } // 말풍선·소리는 ui 프레임이 함 · 보유는 st 가 바꿈 · 판 것은 기록 탭용으로 받아 둠
     applyState(f); renderSoon();
   }
   // 밀린 장면을 보여 주는 동안 새로 온 그림(ui)은 잠깐 모았다가 끝나면 바로 (상태는 늘 바로 · 차례대로 → 예전 st 가 새 st 를 덮지 않음)
@@ -119,16 +130,17 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
   // ── 버튼 → 서버 명령 (먼저 화면 · 서버 답으로 확정/되돌림)
   async function press(cmd, arg = {}) {
     if (V.pend && !V.pend.done) { toast('앞 명령을 보내는 중이에요'); return { ok: false, msg: 'busy' }; }
-    const before = { ...(V.M.run || {}) };
-    V.pend = { cmd, run: optimistic(before, cmd, arg), at: now() };
+    const before = { ...(V.M.run || {}) }, want = optimistic(before, cmd, arg);
+    const changed = Object.fromEntries(Object.entries(want).filter(([k, v]) => before[k] !== v)); // 이 명령이 바꾸는 칸만
+    V.pend = { cmd, run: want, at: now() };
     syncEngine(); paint(); renderSoon();
     const r = await link.cmd(cmd, arg);
     if (r?.ok) {
       if (r.run && typeof r.run === 'object') V.M.run = { ...V.M.run, ...r.run };
-      else V.M.run = { ...V.M.run, ...V.pend.run };
+      else V.M.run = { ...V.M.run, ...changed }; // 서버가 run 을 안 줌: 이 명령이 바꾼 칸만 (기다리는 동안 st 로 온 새 값은 그대로)
       V.pend = null;
     } else {
-      V.pend = null; V.M.run = before; // 되돌림 (서버가 마지막으로 확인해 준 상태)
+      V.pend = null; // 되돌림 = 낙관적 화면만 버림 (V.M.run 은 그동안 서버 프레임이 맞춰 둔 마지막 값)
       toast(r?.msg || MSG.lost); pushLog('SYS', `☁️ ${r?.msg || MSG.lost}`);
     }
     syncEngine(); paint(); try { render(); } catch { /* 화면만 */ }
@@ -150,14 +162,28 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     try { const r = await fetchImpl(`${b}/health`, { cache: 'no-store', signal: AbortSignal.timeout(4e3) }); du?.req('o', 0, 20); return r.ok; } catch { return false; }
   }
   async function bithumbUp() { try { const r = await fetchImpl('https://api.bithumb.com/v1/ticker?markets=KRW-BTC', { cache: 'no-store', signal: AbortSignal.timeout(4e3) }); const t = await r.text(); du?.req('p', 0, t.length); return r.ok; } catch { return false; } }
+  // 화면이 다시 보인 때부터 잼 (화면이 꺼진 동안 조용한 건 서버 탓이 아님 · 🆘 는 화면이 켜진 뒤 새로 1분)
+  function sosSt(t = now()) {
+    const st = link.status(), v = V.visAt || 0;
+    return { ...st, silentMs: Math.min(+st.silentMs || 0, t - v), connectAt: Math.max(+st.connectAt || 0, v) };
+  }
+  function woke(t = now()) { V.visAt = t; V.sos = 'off'; V.net = { phone: true, relay: true }; V.lastHealthAt = 0; }
   async function watch() {
     if (!V.on) return;
-    const st = link.status(), t = now();
-    if (st.silentMs > SL.silentMs && t - V.lastHealthAt > 10e3 && !doc?.hidden) {
-      V.lastHealthAt = t;
+    const t0 = now();
+    const gap = V.lastWatchAt ? t0 - V.lastWatchAt : 0; V.lastWatchAt = t0;
+    if (doc?.hidden) { if (V.sos !== 'off') { V.sos = 'off'; paint(); } return; } // 화면이 꺼짐: 🆘 판단 안 함
+    if (gap > 5e3) woke(t0); // 아이폰이 앱을 멈췄다 깨움 (visibilitychange 보다 먼저 올 수 있음)
+    // 서버 모드가 다른 곳에서 꺼진 것 확인 (60초)
+    if (!switching && t0 - V.fenceAt > 60e3) { V.fenceAt = t0; checkStale(); }
+    let st = sosSt(t0);
+    if (st.silentMs > SL.silentMs && t0 - V.lastHealthAt > 10e3) {
+      V.lastHealthAt = t0;
       const [h, bx] = await Promise.all([health(), bithumbUp()]);
       V.net = { phone: (globalThis.navigator?.onLine !== false) && (h || bx), relay: h };
     } else if (st.silentMs <= SL.silentMs) V.net = { phone: true, relay: true };
+    if (!V.on || doc?.hidden) return;
+    const t = now(); st = sosSt(t); // 기다린 뒤 다시 (그사이 화면이 켜졌을 수 있음)
     const was = V.sos;
     V.sos = sosState(st, V.net, t, V.sos);
     if (was !== 'off' && V.sos === 'off' && slog.unsent().length && !V.flushing) { V.flushing = true; flushExtsell({ log: slog, cmd: link.cmd }).finally(() => { V.flushing = false; }); }
@@ -232,24 +258,59 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     V.orphan = o;
   }
   function goStale() { leave(); V.stale = { at: now() }; saveOn({ on: false, stale: true }, ls); pushLog('GUARD', SM_MSG.stale); paint(); }
+  // 꺼짐 신호(프레임 · hi · snap · 60초마다)가 오면: Caddy 펜스(서버 프로그램 없이도 답함)로 확인한 뒤에만 '꺼졌어요'
+  let staleChk = null, switching = false;
+  function checkStale() {
+    if (!V.on || staleChk || switching) return staleChk;
+    if (loadOn(ls).handing) return null; // 이 폰이 끄는 중 (끄기 흐름이 정함)
+    staleChk = (async () => {
+      const f = await fenceNow(cfg(), { fetchImpl, du });
+      if (f !== 'off' || !V.on || switching || loadOn(ls).handing) return false;
+      let m = null; try { m = (await link.get('mode')).j; } catch { m = null; }
+      if (m && m.mode === 'on') return false; // 펜스와 서버가 다름 → 다음에 다시
+      if (!V.on || switching) return false;
+      goStale(); return true;
+    })().catch(() => false).finally(() => { staleChk = null; V.fenceAt = now(); });
+    return staleChk;
+  }
+  // ── 기록 탭: 서버 거래 일지 (화면용 · 저장 안 함)
+  let jT = null, jBusy = false;
+  const jAt = x => (x && typeof x === 'object' ? Date.parse(x.at) || +x.at || +x.t || 0 : 0);
+  function pullJournalSoon(ms = 0) { if (!V.on || jT) return; jT = setT(() => { jT = null; pullJournal().catch(() => {}); }, ms); }
+  async function pullJournal() {
+    if (!V.on || jBusy || doc?.hidden) return false;
+    jBusy = true;
+    try {
+      if (!V.jLocal) { try { const a = JSON.parse(S.rawOf?.('journal') || '[]'); V.jLocal = Array.isArray(a) ? a : []; } catch { V.jLocal = []; } V.jSince = V.jLocal.reduce((m, x) => Math.max(m, jAt(x)), 0); V.jSrv = []; }
+      const r = await link.get(`journal?since=${V.jSince}`);
+      const list = Array.isArray(r?.j?.list) ? r.j.list.filter(x => jAt(x) > V.jSince) : null;
+      if (!list || !V.on) return false;
+      if (list.length) { V.jSrv = [...(V.jSrv || []), ...list]; V.jSince = Math.max(V.jSince, ...list.map(jAt)); }
+      S.setViewData?.('journal', JSON.stringify([...V.jLocal, ...(V.jSrv || [])]));
+      renderSoon(); return true;
+    } finally { jBusy = false; }
+  }
 
   // ── 들어가기 · 나오기
-  function enter(sid = '?') {
+  function enter(sid = '?', { fresh = false } = {}) {
     if (V.on) return;
+    if (fresh) { try { link.reset(); } catch { /* 그대로 */ } }
     const o = loadOn(ls);
     if (!o.on || (sid && sid !== '?' && o.sid !== sid)) saveOn({ on: true, sid: sid || o.sid || '?' }, ls); // pt.srvOn 이 먼저
-    V.on = true; V.sid = sid; V.stale = null; V.orphan = null;
+    V.on = true; V.sid = sid; V.stale = null; V.orphan = null; woke(now()); V.fenceAt = now(); V.jLocal = null; V.busyW.clear(); V.sellOn = false;
     S.setLeaseHold('srv'); try { S.storeIssue.switchHold = 0; } catch { /* 그대로 */ }
     try { engine.stop(); } catch { /* 그대로 */ }
     try { engine.stopRt?.(); } catch { /* 그대로 */ }
     setOrderGate(gate); tgMute(true);
     try { if (!V.prices && LP) V.prices = new LP({ onPrice: (m, px) => { engine.prices[m] = px; du?.add('p', 180); } }); } catch { V.prices = null; }
     link.start(); paint();
+    pullJournalSoon(1500);
     try { onEnterHook(); } catch (e) { console.error(e); }
   }
   function leave() {
     if (!V.on) return;
-    V.on = false; link.stop(); setOrderGate(null); S.setLeaseHold(''); tgMute(false);
+    V.on = false; link.stop(); setOrderGate(null); try { S.clearViewData?.(); } catch { /* 그대로 */ } S.setLeaseHold(''); tgMute(false);
+    if (jT) { try { clearTimeout(jT); } catch { /* 시험 */ } jT = null; } V.jLocal = null;
     try { V.prices?.set([]); } catch { /* 시세만 */ }
     V.pend = null; V.sos = 'off'; paint();
   }
@@ -259,9 +320,9 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     else if (name === 'pt_srvoff') { try { console.error('pt_srvoff on phone'); } catch { /* 기록만 */ } }
   });
   let onEnterHook = () => {};
-  if (doc) { doc.addEventListener?.('visibilitychange', () => { if (V.on) { link.vis(); if (doc.hidden) V.prices?.set([]); else syncEngine(); } }); }
+  if (doc) { doc.addEventListener?.('visibilitychange', () => { if (V.on) { link.vis(); if (doc.hidden) { V.prices?.set([]); V.sos = 'off'; } else { woke(now()); syncEngine(); checkStale(); pullJournalSoon(1500); } paint(); } }); }
   globalThis.addEventListener?.('online', () => { if (V.on) link.kick(); });
-  globalThis.addEventListener?.('pageshow', () => { if (V.on) link.kick(); });
+  globalThis.addEventListener?.('pageshow', () => { if (V.on) { woke(now()); link.kick(); } });
   try { el('srv-banner')?.addEventListener('click', onBanner); } catch { /* 화면 없음 */ }
   try { setI(() => { watch().catch(() => {}); }, 1000); } catch { /* 시험 */ }
 
@@ -274,7 +335,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
       if (on) { S.storeIssue.switchHold = 1; setOrderGate({ headers(body, method) { if (method === 'DELETE' || body?.side === 'ask') sellTried = true; throw fenced('☁️ 서버로 넘기는 중 (잠깐)', 'switch'); } }); }
       else { S.storeIssue.switchHold = 0; setOrderGate(null); }
     };
-    const r = await switchOn({ link, engine, S, ls, dev, full, cfg, idle: () => srvIdle(engine), hold, sellTried: () => sellTried, runOf: () => ({ run: !!engine.timer, auto: !!engine.st.auto?.on, kill: !!engine.st.kill }), onProgress, fence: () => fenceNow(cfg(), { fetchImpl, du }), enterView: sid => { saveOn({ on: true, sid }, ls); S.storeIssue.switchHold = 0; enter(sid); } });
+    const r = await switchOn({ link, engine, S, ls, dev, full, cfg, idle: () => srvIdle(engine), hold, sellTried: () => sellTried, runOf: () => ({ run: !!engine.timer, auto: !!engine.st.auto?.on, kill: !!engine.st.kill }), onProgress, fence: () => fenceNow(cfg(), { fetchImpl, du }), enterView: sid => { saveOn({ on: true, sid }, ls); S.storeIssue.switchHold = 0; enter(sid, { fresh: true }); } });
     if (!r.ok) { try { S.storeIssue.switchHold = 0; if (!V.on) setOrderGate(null); } catch { /* 그대로 */ } }
     return r;
   }
@@ -291,8 +352,11 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
   }
   async function turnOff({ full = true, onProgress = () => {} } = {}) {
     if (!V.on) return { ok: false, msg: '서버 모드가 아니에요' };
+    if (switching) return { ok: false, msg: '바꾸는 중이에요' };
     const stage = await stageP();
-    return switchOff({ link, S, ls, dev, full, stage, onProgress, fence: () => fenceNow(cfg(), { fetchImpl, du }), leaveView, now });
+    switching = true;
+    try { return await switchOff({ link, S, ls, dev, full, stage, onProgress, fence: () => fenceNow(cfg(), { fetchImpl, du }), leaveView, now }); }
+    finally { switching = false; V.fenceAt = now(); }
   }
   // 켤 때: 펜스·서버 상태로 이 폰 역할 정하기
   async function boot({ ver }) {

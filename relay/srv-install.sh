@@ -338,6 +338,8 @@ UNIT
 # 🔁 전달 서버(Caddy)는 메모리가 모자라도 마지막까지 (꺼지면 폰 주문도 막힘)
 mkdir -p /etc/systemd/system/pt-relay.service.d
 printf '[Service]\nOOMScoreAdjust=-900\n' > /etc/systemd/system/pt-relay.service.d/oom.conf
+# 끌 때 오래 기다리지 않음 (Caddy grace_period 3s · 예전 Caddyfile 이어도 10초에 끝냄 → 그동안 주문이 막히는 시간을 짧게)
+printf '[Service]\nTimeoutStopSec=10\n' > /etc/systemd/system/pt-relay.service.d/stop.conf
 # ☁️ v228 감시: 1분마다 /ping · 3번 연속 답이 없으면 다시 켬 (멈춘 프로그램) · 꺼 둔 서비스(pt-srv-stop)는 안 건드림
 cat > /etc/systemd/system/pt-srv-watch.service <<UNIT
 [Unit]

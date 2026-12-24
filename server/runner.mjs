@@ -9,7 +9,7 @@ import http from 'node:http';
 import os from 'node:os';
 import { readFileSync, writeFileSync, renameSync, existsSync, unlinkSync, readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
-import { makeBridge, handle, readBody, decideWatch, decideUpdate, decideRecycle, parseSwVersion, secretValues, maskValues, redactValues, stripSecrets, auditCompare, AuditCtl, auditText, CidCache, AUDIT, WATCH, PORT } from './lib.mjs';
+import { makeBridge, handle, readBody, decideWatch, decideUpdate, decideRecycle, cgLimitMB, runAfterOpen, parseSwVersion, secretValues, maskValues, redactValues, stripSecrets, auditCompare, AuditCtl, auditText, CidCache, AUDIT, WATCH, PORT } from './lib.mjs';
 import { ModeCtl } from './mode.mjs';
 import { Hub } from './stream.mjs';
 import { Mirror } from './mirror.mjs';
@@ -196,9 +196,7 @@ async function afterOpen() {
   if (ctl.shouldTrade()) {
     await bridge.mode(true);
     await restoreIfOlder();
-    let run = null;
-    try { run = JSON.parse((await bridge.read('run')) || 'null'); } catch { run = null; }
-    if (!run || typeof run !== 'object') run = mirror.getJSON('run') || { run: true };
+    const run = runAfterOpen(mirror.getJSON('run')); // 새 페이지의 run(엔진이 아직 안 돎 · 잠깐 멈춤 값)은 안 씀
     const r = await bridge.start(run).catch(e => ({ ok: false, msg: short(e) }));
     if (r && r.ok === false) { log('서버 근무를 못 켬: ' + (r.msg || '')); alert('서버 근무를 켜지 못했어요 · sudo pt-srv-status', 'start-fail'); }
     else log('☁️ 서버 모드 · 근무 이어서');
@@ -331,7 +329,11 @@ function memInfo() {
   const total = Math.round(os.totalmem() / 1048576);
   try {
     const cg = readFileSync('/proc/self/cgroup', 'utf8').split('\n').find(l => l.startsWith('0::'));
-    if (cg) { const n = +readFileSync(path.join('/sys/fs/cgroup', cg.slice(3).trim(), 'memory.current'), 'utf8'); if (n > 0) return { rss: Math.round(n / 1048576), total }; }
+    if (cg) {
+      const dir = path.join('/sys/fs/cgroup', cg.slice(3).trim()), rd = f => { try { return readFileSync(path.join(dir, f), 'utf8'); } catch { return ''; } };
+      const n = +rd('memory.current');
+      if (n > 0) return { rss: Math.round(n / 1048576), total, limit: cgLimitMB(rd('memory.high'), rd('memory.max')) }; // 한도(MemoryHigh)에 대해 잼
+    }
   } catch { /* cgroup v1 등 */ }
   return { rss: Math.round((os.totalmem() - os.freemem()) / 1048576), total };
 }
@@ -346,7 +348,7 @@ async function recycleOnce() {
   const idle = await bridge.idle();
   const dist = pos.length ? Math.min(...pos.map(p => (+p.px > 0 && +p.stop > 0 ? ((+p.px - +p.stop) / +p.px) * 100 : 0))) : null;
   const last = +loadState().recycleAt || T0;
-  const d = decideRecycle({ rssMB: mem.rss, totalMB: mem.total, upMs: Date.now() - T0, sinceRecycleMs: Date.now() - last, kstHour: kstHour(), flat, idle, meeting: false, minStopDistPct: dist });
+  const d = decideRecycle({ rssMB: mem.rss, totalMB: mem.total, limitMB: mem.limit || null, upMs: Date.now() - T0, sinceRecycleMs: Date.now() - last, kstHour: kstHour(), flat, idle, meeting: false, minStopDistPct: dist });
   if (d.warn) { alert(`크롬 메모리가 많아요 (${Math.round(d.pct)}%) · 손절이 가까운 보유가 있어 정리를 미뤄요`, 'mem', 60 * 60e3); hub.push('alert', { k: 'mem', x: '크롬 메모리 많음 · 정리 미룸' }); }
   if (!d.go) return;
   log(`크롬 메모리 정리 (${d.why} · ${Math.round(d.pct)}%)`);
