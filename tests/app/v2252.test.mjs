@@ -176,3 +176,80 @@ test('📈 ⚙ huntTaro off: 점수 안 냄 · 기록 안 함 · 안 막음 · �
   // 모델 이름 없음
   assert.ok(!/claude-|opus|sonnet|haiku/i.test(read('app/js/huntaro.js')));
 });
+
+// ── 🔧 검사 고침 ────────────────────────────────────────────────────────────
+// 같은 코인·같은 30분 묶음에 줄 여러 개 (cl 묶음 × per 줄)
+const clRows = (cl, per, f, t0 = Math.floor(1.7e12 / 1.8e6) * 1.8e6 + 60e3) => { const out = []; for (let c = 0; c < cl; c++) for (let j = 0; j < per; j++) { const tc = [1, -1, 0.5, -0.5, 1.5][c % 5]; out.push({ t: t0 + c * 31 * 60e3 + j * 10e3, m: `KRW-${c % 3}`, ok: 1, tc, net: f(tc, c), win: 0 }); } return out; };
+
+test('🔧 검사: 하준 VWAP·체결 판단은 1분봉 60개 그대로 (200개 받아도 매매 안 바뀜 · 점수만 200개)', async () => {
+  const now = Date.now();
+  // 2시간 반 된 급등 · 앞 140개는 비싼 값(1100) → 200개로 VWAP 내면 '값이 급등 VWAP 아래'가 됨
+  const raw = (n) => { const out = []; for (let k = 200; k >= 1; k--) { const at = now - k * 60e3, c = k > 60 ? 1100 : 990 + (60 - k) * 0.25; out.push({ candle_date_time_kst: new Date(at + 9 * 3600e3).toISOString().slice(0, 19), opening_price: c - 0.5, high_price: c + 1, low_price: k <= 6 ? 995 : c - 5, trade_price: c, candle_acc_trade_volume: 1000, candle_acc_trade_price: 1000 * c }); } return out.slice(-n); };
+  const run = async n => {
+    const { e, buys } = hunter(now, { hs: { hot: [hotOf(now, { at: now - 150 * 60e3 })] } });
+    e.huFl = { 'KRW-H': tape(now) }; e.api.orderbook = async () => [{ market: 'KRW-H', orderbook_units: units() }]; e.api.candles = async () => raw(n);
+    const r = await e.huntEval('KRW-H', now); return { r, buys, sh: e.huntS().open[0] };
+  };
+  const a = await run(200), b = await run(60);
+  assert.equal(a.sh.ok, b.sh.ok, '체결 판단 같음'); assert.equal(a.sh.no, b.sh.no);
+  assert.equal(a.buys.length, b.buys.length, '산 것 같음');
+  assert.equal(a.sh.ok, 1, JSON.stringify(a.sh));
+  assert.ok(Number.isFinite(a.sh.tc) && Number.isFinite(b.sh.tc));
+});
+
+test('🔧 검사: 개수는 묶음 수 (한 묶음에 줄 많아도 증명 안 됨) · 묶음 단위로 앞/뒤 나눔', () => {
+  // 리뷰 재현: 35줄 7묶음 (묶음마다 5줄) → 묶음 7/30
+  const p = T.huntTaroProof(clRows(7, 5, good)); assert.equal(p.st, 'few'); assert.equal(p.nc, 7); assert.equal(p.n, 35);
+  assert.equal(T.huntTaroText({}, { rows: clRows(7, 5, good) }), '📈 민재 차트 관문: 그림자 7/30');
+  // 30묶음↑ 이어도 기준 넘는 묶음이 적으면 (앞 8 · 뒤 4 미만) 실패
+  const rare = Array.from({ length: 40 }, (_, c) => Array.from({ length: 4 }, (__, j) => ({ t: 1.7e12 + c * 31 * 60e3 + j * 60e3, m: `KRW-${c % 3}`, ok: 1, tc: c % 6 === 0 ? 1.5 : -1, net: c % 6 === 0 ? 0.8 : -0.3 }))).flat();
+  const pr = T.huntTaroProof(rare); assert.equal(pr.ok, false, pr.why);
+  // 묶음 여러 줄이어도 묶음 충분하고 좋으면 통과 · 뒤 시험 묶음 수 ≤ 뒤 묶음 수
+  const ok = T.huntTaroProof(clRows(40, 3, good)); assert.equal(ok.st, 'ok', ok.why); assert.equal(ok.nc, 40); assert.ok(ok.wf.n <= 16 && ok.wf.n >= T.HT.minKeepTest); assert.ok(ok.kc >= T.HT.minKeep);
+  // 묶음은 첫 시각 순 · 한 묶음은 통째로
+  const C = T.clusters(clRows(5, 3, good)); assert.equal(C.length, 5); assert.ok(C.every(c => c.length === 3 && new Set(c.map(r => r.m)).size === 1)); assert.ok(C.every((c, i) => !i || c[0].t > C[i - 1][0].t));
+});
+
+test('🔧 검사: 되돌린 뒤 +10줄 → 예전 줄로 바로 다시 증명 안 됨 · 새 30묶음이면 다시 판정', () => {
+  const on = 1.75e12, at = k => new Date(on + k * 60e3).toISOString();
+  const hs = { rows: rowsOf(40, good, on - 40 * 31 * 60e3), tgN: 40, tg: { st: 'proven', thr: 0.5, j: 40, on } };
+  const L = Array.from({ length: 20 }, (_, k) => ({ via: 'hunt', pid: `p${k}`, pct: -0.2, mode: 'live', at: at(k + 1), hu: { tc: 1, tg: 1 } }));
+  const rvAt = on + 30 * 60e3; assert.equal(T.huntTaroJudge(hs, L, 'live', rvAt).to, 'shadow'); assert.equal(hs.tg.rv, rvAt);
+  hs.tgN = 50; assert.equal(T.huntTaroJudge(hs, L, 'live', rvAt + 1e3), null, '예전 줄만 → 그대로 그림자'); assert.equal(hs.tg.st, 'shadow'); assert.equal(hs.tg.pf.st, 'few');
+  assert.match(T.huntTaroText({}, hs), /그림자 0\/30 · 되돌린 뒤 새로/);
+  hs.rows.push(...rowsOf(40, good, rvAt + 60e3)); hs.tgN = 90;
+  const c = T.huntTaroJudge(hs, L, 'live', rvAt + 2e3); assert.equal(c?.to, 'proven', JSON.stringify(hs.tg)); assert.equal(hs.tg.on, rvAt + 2e3);
+  // 같은 보유(pid) 거래는 한 번만
+  assert.equal(T.gatedTrades([...L, { ...L[0], at: at(50) }], 'live', 0).length, 20);
+});
+
+test('🔧 검사: 저장 → 다시 읽어도 관문 상태 그대로 · +10 지점에서 다시 판정', () => {
+  mem.clear();
+  const hs = { ...H.huLoad(), rows: rowsOf(40, good), tgN: 30 };
+  assert.equal(T.huntTaroJudge(hs, [], 'live', 1e12).to, 'proven');
+  H.huSave(hs); const h2 = H.huLoad();
+  assert.equal(h2.tg.st, 'proven'); assert.equal(h2.tg.j, 30); assert.equal(h2.tgN, 30); assert.equal(h2.tg.thr, hs.tg.thr);
+  h2.tgN = 39; assert.equal(T.huntTaroJudge(h2, [], 'live', 2e12), null); assert.equal(h2.tg.j, 30);
+  h2.tgN = 40; T.huntTaroJudge(h2, [], 'live', 2e12); assert.equal(h2.tg.j, 40);
+});
+
+test('🔧 검사: 30초 막힘 (거래 기록은 막힘 뒤에만 읽음) · 바뀌면 저장 표시 · ⚙ 그림자만이면 안 막는다고 말함', () => {
+  const now = 1.9e12;
+  const { e, said } = hunter(now, { cfg: { huntTaro: 'shadow' }, hs: { rows: rowsOf(40, good), tgN: 30 } });
+  let reads = 0; const get = () => { reads++; return []; };
+  const c = e.huntTaroTick(get, now); assert.equal(c?.to, 'proven'); assert.equal(reads, 1); assert.equal(e.huDirty, true);
+  assert.ok(said.some(s => /증명됨 → ⚙ 그림자만 · 안 막음/.test(s)), said.join('\n'));
+  assert.equal(e.huntTaroTick(get, now + 10e3), null); assert.equal(reads, 1, '30초 안엔 안 읽음');
+  e.huntTaroTick(get, now + 31e3); assert.equal(reads, 2);
+});
+
+test('🔧 검사: 관문 켜졌어도 점수 모르는 매수는 tg 아님 (tn · 되돌림 실전에 안 셈)', async () => {
+  const now = Date.now();
+  const { e } = hunter(now, { hs: { tg: { st: 'proven', thr: -2, j: 40, on: now - 1e3 } } });
+  e.huFl = { 'KRW-H': tape(now) }; e.api.orderbook = async () => [{ market: 'KRW-H', orderbook_units: units() }]; e.api.candles = async () => candles(now, 60);
+  e.huntTaroOf = () => null;
+  const r = await e.huntEval('KRW-H', now);
+  assert.ok(r?.pos, JSON.stringify(r?.no || r)); assert.equal(r.pos.hu.tc, null); assert.ok(!r.pos.hu.tg); assert.equal(r.pos.hu.tn, 1);
+  // 버린 코인은 점수 캐시도 지움
+  assert.match(read('app/js/hunt.js'), /'huBars', 'huTc'\]/);
+});
