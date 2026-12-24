@@ -521,7 +521,7 @@ export function importRaw(key, raw) {
   if (raw == null) { remove(key); return true; }
   raw = String(raw);
   if (IDB_SET.has(key) && bigOn()) { mem.set(key, raw); bump(key); dirty.add(key); gone.delete(key); later(); return true; }
-  if (IDB_SET.has(key)) { mem.set(key, raw); bump(key); return true; } // 큰 저장소가 아직 안 열림 → 메모리 (열리면 합쳐 씀)
+  // 🔧 v228b 검사: 큰 저장소가 아직 안 열림(wait) · 못 씀(ls) → 폰 저장소에 씀 (열리면 거기서 옮겨 감 · 열기에 실패해도 남음)
   if (ls) { try { ls.setItem('pt.' + key, raw); mem.delete(key); bump(key); delete storeIssue.memOnly[key]; if (key === 'state') storeIssue.stateFail = 0; return true; } catch { storeIssue.quota++; } }
   mem.set(key, raw); bump(key); if (KEEP_OLD.has(key)) storeIssue.memOnly[key] ||= Date.now();
   return false;

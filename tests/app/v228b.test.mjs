@@ -193,6 +193,7 @@ function viewerRig(F, { ls = memLS(), cfg = { ...SEC, ...CFG, mode: 'live' } } =
 
 test('보기만 화면: 들어가면 엔진 멈춤 · 텔레그램 쉼 · 보유는 서버 P 로 · 버튼은 먼저 바뀌고 서버가 거절하면 되돌림', async () => {
   const F = makeFakeSrv(); F.pos = [{ m: 'KRW-XRP', n: '리플', q: 10, e: 1000, s: 980, tg: 1050, via: 'meet', o: 1 }];
+  F.fence = 'on'; F.mode = { mode: 'on', sid: 's1', phase: 'idle' }; // 🔧 v228b: 펜스가 꺼져 있으면 보기만은 스스로 그만둠 (v228c 시험)
   const { v, engine, toasts, muted, ls } = viewerRig(F);
   try {
     v.enter('s1');
@@ -228,6 +229,7 @@ test('보기만: 서버 모드가 다른 곳에서 꺼짐(mode 프레임) → st
     assert.ok(await until(() => Array.isArray(v.V.orphan)));
     assert.deepEqual(v.V.orphan.map(p => p.market), ['KRW-DOGE']);
     assert.equal(VW.VMSG.orphan(2), '📱 이 폰 보유 2개는 서버가 몰라요');
+    F.fence = 'off'; F.mode = { mode: 'off', sid: '', phase: 'idle', forced: true }; // 🔧 v228b: mode 프레임만으로는 안 믿고 펜스로 확인
     F.push('mode', { on: false, sid: '', phase: 'idle' });
     assert.ok(await until(() => !v.on));
     assert.ok(v.V.stale); assert.equal(SM.loadOn(ls).stale, true); assert.equal(engine.timer, null, '자동으로 안 켬');
@@ -236,7 +238,7 @@ test('보기만: 서버 모드가 다른 곳에서 꺼짐(mode 프레임) → st
 });
 
 test('이 폰이 매매 중인데 Caddy 가 409 pt_srvmode → 바로 보기만 (pt.srvOn 저장)', async () => {
-  const F = makeFakeSrv();
+  const F = makeFakeSrv(); F.fence = 'on';
   const { v, ls } = viewerRig(F);
   try {
     const api = new BX.Bithumb({ key: 'K'.repeat(20), secret: 'S'.repeat(32), base: 'https://3-38-120-15.sslip.io', relayKey: 'rk' }, async () => ({ ok: false, status: 409, text: async () => '{"error":{"name":"pt_srvmode","message":"x"}}' }));

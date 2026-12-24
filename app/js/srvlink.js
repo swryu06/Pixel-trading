@@ -21,7 +21,7 @@ export const STATE_T = new Set(['snap', 'st', 'run', 'trade', 'mode', 'ack', 'al
 export const OFFICE_F = new Set(['stage', 'busy', 'levels', 'sellMeet']);
 
 // ── 줄 나누기: 조각이 줄 가운데·한글 가운데서 잘려도 됨 (TextDecoder stream)
-export function lineSplitter(onLine, { maxBuf = SL.maxBuf } = {}) {
+export function lineSplitter(onLine, { maxBuf = SL.maxBuf, onOverflow = () => {} } = {}) {
   const dec = new TextDecoder();
   let buf = '';
   return {
@@ -29,7 +29,7 @@ export function lineSplitter(onLine, { maxBuf = SL.maxBuf } = {}) {
       buf += dec.decode(u8, { stream: true });
       let i;
       while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); if (l.trim()) onLine(l); }
-      if (buf.length > maxBuf) buf = ''; // 줄 끝이 안 오는 이상한 글 → 버림 (다음 줄부터)
+      if (buf.length > maxBuf) { buf = ''; onOverflow(); } // 줄 끝이 안 오는 이상한 글 → 버림 · 🔧 v228b 검사: 프레임을 잃었으니 다시 연결해 snap
     },
     end() { dec.decode(); buf = ''; }, // 끝에 줄바꿈 없이 남은 반쪽 줄은 잘린 것 → 버림
   };
@@ -91,7 +91,8 @@ export function planBacklog(frames, { now = Date.now(), connectAt = now, gapMs =
 //  cfg(): {relayIP, relayKey} · onFrame(f, {replay}) · onBacklog(plan) · onHi(d) · onStatus() · du: datause
 export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.fetch(...a), now = () => Date.now(), setT = setTimeout, clrT = clearTimeout, setI = setInterval, ls = globalThis.localStorage, rand = Math.random, hidden = () => !!globalThis.document?.hidden, du = null,
   onFrame = () => {}, onBacklog = () => {}, onHi = () => {}, onStatus = () => {} } = {}) {
-  const L = { on: false, conn: null, lastByteAt: 0, connectAt: 0, fails: 0, timer: null, rtt: NaN, pingOkAt: 0, pingFailAt: 0, streamOkSince: 0, boot: '', q: 0, at: 0, head: 0, replay: null, savedAt: 0, prevAt: 0, byeDup: false, lastErr: '' };
+  // visAt: 화면이 보이기 시작한(또는 연결을 시작한) 시각 · 🔧 v228b 검사: '조용함'·🆘 는 이때부터 잼 (숨어 있던 동안은 셈하지 않음)
+  const L = { on: false, conn: null, lastByteAt: 0, connectAt: 0, fails: 0, timer: null, rtt: NaN, pingOkAt: 0, pingFailAt: 0, pingTryAt: 0, streamOkSince: 0, boot: '', q: 0, at: 0, head: 0, replay: null, savedAt: 0, prevAt: 0, byeDup: false, byeStop: false, forceSnap: false, gaps: 0, lastErr: '', visAt: 0 };
   try { const o = JSON.parse(ls?.getItem(SEQ_KEY) || 'null'); if (o && typeof o.boot === 'string') { L.boot = o.boot; L.q = +o.q || 0; L.at = +o.at || 0; } } catch { /* 처음 */ }
   const base = () => relayBase(cfg()?.relayIP);
   const hdr = () => ({ 'x-relay-key': String(cfg()?.relayKey || '') });
@@ -104,7 +105,7 @@ export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.
   function sched() {
     if (!L.on || L.conn || L.timer || hidden()) return;
     const b = SL.backoff[Math.min(SL.backoff.length - 1, L.fails)], ms = L.fails ? Math.round(b * (0.8 + rand() * 0.4)) : 0;
-    L.timer = setT(() => { L.timer = null; connect(); }, L.byeDup ? SL.backoff.at(-1) : ms);
+    L.timer = setT(() => { L.timer = null; connect(); }, L.byeDup ? SL.backoff.at(-1) : L.byeStop ? Math.max(ms, SL.backoff[2]) : ms); // 🔧 v228b 서버가 꺼지는 중(bye stop) → 바로 다시 두드리지 않음
   }
   function drop(why) {
     const c = L.conn; if (!c) return;
@@ -123,11 +124,18 @@ export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.
       try { onHi(d, { gapMs: c.prevAt ? now() - c.prevAt : 0, prevAt: c.prevAt }); } catch { /* 화면만 */ }
       return;
     }
-    if (f.t === 'hb') { if (c.inReplay) flushBacklog(c); return; }
-    if (f.t === 'bye') { L.byeDup = f.d === 'dup'; drop('bye:' + f.d); return; }
+    if (f.t === 'hb') {
+      if (c.inReplay) flushBacklog(c);
+      if (+f.at > 0) { L.at = +f.at; saveSeq(); } // 🔧 v228b 조용했던 시간은 끊김이 아님 ('별일 없었어요' 는 진짜 끊긴 시간으로)
+      const hq = Number.isInteger(f.d?.q) ? f.d.q : Number.isInteger(f.q) ? f.q : null;
+      if (hq != null && L.q > 0 && hq > L.q) gap(c, 'hb'); // 🔧 v228b 검사: 서버는 더 보냈는데 못 받음
+      return;
+    }
+    if (f.t === 'bye') { L.byeDup = f.d === 'dup'; L.byeStop = f.d === 'stop'; drop('bye:' + f.d); return; }
     if (f.t === 'ack' && f.d?.cid && pend.has(f.d.cid)) { const r = pend.get(f.d.cid); pend.delete(f.d.cid); r({ ok: !!f.d.ok, msg: String(f.d.msg || ''), run: f.d.run, via: 'ack' }); }
     if (Number.isInteger(f.q)) {
       if (f.q <= L.q && f.t !== 'snap') return; // 이미 받은 것 (다시 보낸 것)
+      if (f.t !== 'snap' && L.q > 0 && f.q > L.q + 1) { gap(c, 'seq'); return; } // 🔧 v228b 검사: 번호가 빠짐 → 이 프레임은 버리고 snap 으로 다시
       L.q = f.q;
     }
     if (+f.at > 0) L.at = +f.at;
@@ -141,6 +149,12 @@ export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.
     if (c.inReplay) { c.backlog.push(f); if (f.q >= L.head) flushBacklog(c); return; }
     try { onFrame(f, {}); } catch (e) { console.error(e); }
   }
+  // 번호가 빠짐 (또는 줄이 깨짐): 끊고 since 없이 다시 → 서버가 snap (지금 상태 전체)
+  function gap(c, why) {
+    if (L.conn !== c) return;
+    L.gaps++; L.forceSnap = true; c.inReplay = false; c.backlog = [];
+    drop('gap:' + why); sched();
+  }
   function flushBacklog(c) {
     c.inReplay = false;
     const fr = c.backlog; c.backlog = [];
@@ -153,18 +167,19 @@ export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.
     const b = base(); if (!b) { L.lastErr = 'noip'; st(); return; }
     const ctrl = new AbortController(), c = { ctrl, at: now(), since: L.q, backlog: [], inReplay: false, prevAt: L.at };
     L.conn = c; L.connectAt = c.at; L.byeDup = false; st();
-    const qs = new URLSearchParams({ v: '1', dev, boot: L.boot || '', since: L.boot ? String(L.q) : '', at: String(L.at || '') });
+    const snapNow = L.forceSnap; L.forceSnap = false;
+    const qs = new URLSearchParams({ v: '1', dev, boot: L.boot || '', since: L.boot && !snapNow ? String(L.q) : '', at: String(L.at || '') });
     let ok = false;
     try {
       const r = await fetchImpl(`${b}/srv/stream?${qs}`, { headers: hdr(), cache: 'no-store', signal: ctrl.signal });
       if (!r.ok || !r.body) { L.lastErr = `http ${r.status}`; throw new Error(L.lastErr); }
-      const rd = r.body.getReader(), sp = lineSplitter(l => { const f = parseLine(l); if (f && L.conn === c) frame(f, c); });
+      const rd = r.body.getReader(), sp = lineSplitter(l => { const f = parseLine(l); if (f && L.conn === c) frame(f, c); }, { onOverflow: () => gap(c, 'big') });
       for (;;) {
         const { value, done } = await rd.read();
         if (done || L.conn !== c) break;
         if (value?.byteLength) {
           L.lastByteAt = now(); du?.add('s', value.byteLength);
-          if (!ok) { ok = true; L.fails = 0; L.streamOkSince = L.lastByteAt; }
+          if (!ok) { ok = true; L.fails = 0; L.byeStop = false; L.streamOkSince = L.lastByteAt; }
           sp.push(value);
         }
       }
@@ -180,11 +195,15 @@ export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.
   function watch() {
     const t = now();
     if (L.conn && t - Math.max(L.lastByteAt, L.connectAt) > SL.silentMs) { drop('silent'); L.fails++; sched(); }
+    // 🔧 v228b 검사: 조용하면 서버 핑을 10초마다 (🆘 는 '보이는 동안 실제로 핑이 실패' 해야 켜짐)
+    if (!hidden() && silent(t) > SL.silentMs && t - L.pingTryAt > 10e3) ping();
     st();
   }
+  // 마지막 바이트(또는 화면이 보이기 시작한 때)부터 지난 시간 · 다시 연결 시도로는 줄지 않음
+  const silent = t => t - Math.max(L.lastByteAt, L.visAt);
   async function ping() {
     const b = base(); if (!b || hidden()) return null;
-    const t0 = now();
+    const t0 = now(); L.pingTryAt = t0;
     try {
       const r = await fetchImpl(`${b}/srv/ping`, { headers: hdr(), cache: 'no-store', signal: AbortSignal.timeout(SL.cmdMs) });
       const tx = await r.text(); du?.req('c', 0, u8len(tx));
@@ -197,7 +216,7 @@ export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.
     const s = JSON.stringify(body), t0 = now();
     const r = await fetchImpl(`${b}/srv/${path}`, { method: 'POST', headers: { ...hdr(), 'content-type': 'application/json' }, body: s, cache: 'no-store', signal: AbortSignal.timeout(ms) });
     const tx = await r.text(); du?.req('c', u8len(s), u8len(tx));
-    ewma(now() - t0);
+    if (path === 'cmd') ewma(now() - t0); // 🔧 v228b 검사: 기록 옮기기·켜기·끄기처럼 오래 걸리는 요청은 속도(칩)에 안 넣음
     let j = null; try { j = JSON.parse(tx); } catch { j = null; }
     return { status: r.status, j };
   }
@@ -232,21 +251,22 @@ export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.
   let pingT = null, wdT = null;
   const api = {
     start() {
-      if (L.on) return; L.on = true; L.fails = 0;
+      if (L.on) return; L.on = true; L.fails = 0; L.visAt = now();
       wdT = setI(watch, 1000);
       pingT = setI(() => { if (!hidden()) ping(); }, SL.pingMs);
       connect(); ping();
     },
     stop() { L.on = false; drop('stop'); if (L.timer) clrT(L.timer); L.timer = null; try { clearInterval(wdT); clearInterval(pingT); } catch { /* 시험 */ } wdT = pingT = null; },
     // 화면이 다시 보이거나 인터넷이 돌아옴 → 바로 다시
-    kick() { if (!L.on || hidden()) return; if (L.timer) { clrT(L.timer); L.timer = null; } L.fails = 0; L.byeDup = false; if (!L.conn) connect(); ping(); },
+    kick() { if (!L.on || hidden()) return; if (L.timer) { clrT(L.timer); L.timer = null; } if (!L.conn) L.visAt = now(); L.fails = 0; L.byeDup = false; if (!L.conn) connect(); ping(); },
     // 화면이 안 보임 → 번호 저장 · 끊음 (아이폰은 어차피 멈춤)
     sleep() { saveSeq(true); drop('hidden'); if (L.timer) { clrT(L.timer); L.timer = null; } },
     vis() { if (hidden()) api.sleep(); else api.kick(); },
     cmd, ping, post, get,
     status() {
       const t = now();
-      return { on: L.on, conn: !!L.conn, lastByteAt: L.lastByteAt, connectAt: L.connectAt, silentMs: L.conn ? t - Math.max(L.lastByteAt, L.connectAt) : (L.lastByteAt ? t - L.lastByteAt : Infinity), rtt: L.rtt, pingOkAt: L.pingOkAt, pingFailAt: L.pingFailAt, streamOkSince: L.streamOkSince, err: L.lastErr, boot: L.boot, q: L.q, at: L.at, fails: L.fails };
+      // 🔧 v228b 검사: silentMs = 마지막 바이트부터 (다시 연결 시도마다 0 으로 돌아가 빨간 줄이 깜빡이던 것 고침) · 숨어 있던 시간은 빼고(visAt)
+      return { on: L.on, conn: !!L.conn, hidden: hidden(), visAt: L.visAt, lastByteAt: L.lastByteAt, connectAt: L.connectAt, silentMs: L.on ? silent(t) : Infinity, rtt: L.rtt, pingOkAt: L.pingOkAt, pingFailAt: L.pingFailAt, streamOkSince: L.streamOkSince, err: L.lastErr, boot: L.boot, q: L.q, at: L.at, fails: L.fails, gaps: L.gaps };
     },
     chip() { return chipState({ lastByteAt: L.lastByteAt, rtt: L.rtt, now: now() }); },
     get L() { return L; },

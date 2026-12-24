@@ -110,7 +110,7 @@ import { setupFloor } from './floor.js'; // 🎨 v194 사무실 탭 위쪽 (승�
 import { chiefLog } from './chief.js';
 import { mountV201 } from './fulltest.js'; // 🔬📊🛡 v201 수빈 연구 · 90일 전체 시험 · 안전망 카드 // 🧑‍💼 실장 일일 보고
 import { dueDay, grState, dailyTick, manualReview, makePlayer, grCard, scriptHead } from './groupreview.js'; // 🗣 v220 단체 복기 회의 + 🎬 다시 보기 (코드만 · AI 0원)
-import { isSrvHost, makeSrvHost, restoreRun, makeEmit } from './srvhost.js'; // ☁️ v226 서버 쪽 고리 (서버에서 24시간) · ☁️ v228 proto 2 (사건 보내기)
+import { isSrvHost, makeSrvHost, restoreRun, makeEmit, autoResume } from './srvhost.js'; // ☁️ v226 서버 쪽 고리 (서버에서 24시간) · ☁️ v228 proto 2 (사건 보내기)
 import { makeViewer, VMSG } from './viewer.js'; // ☁️ v228 서버 모드: 보기만 폰 (실시간 · 버튼은 서버로)
 import { makeDataUse, dataLine } from './datause.js'; // 📶 v228 데이터 사용량
 import { loadOn, SM_MSG, fenceNow } from './srvmode.js'; // ☁️ v228 서버 모드 켜기·끄기
@@ -130,6 +130,28 @@ let owner = null; // 👔 v170: setupOwner 가 채움 (render 가 매초 tick)
 let dash = null; // 📱 v174: setupDash 가 채움 (render 가 매초 tick)
 let floor = null; // 🎨 v194
 const SRV_HOST = isSrvHost(); // ☁️ v226 이 페이지가 서버에서 도는 앱 (소리·3D 끔 · 근무 상태 되살림)
+// 📶 v228 전달 서버·빗썸 공개 시세 요청 바이트 (스트림·명령은 srvlink 가 셈)
+//  🔧 v228b 검사: 엔진·빗썸 연결이 fetch 를 묶기 전에 감쌈 (전엔 맨 끝이라 다시 켤 때까지 엔진 요청을 못 셈) · 크기를 모르면(조각 전송) 사본으로 잼
+const meter = { du: null, base: () => '' };
+if (!SRV_HOST && typeof globalThis.fetch === 'function') {
+  const f0 = globalThis.fetch.bind(globalThis);
+  globalThis.fetch = (u, init) => {
+    const p = f0(u, init);
+    try {
+      const du = meter.du; if (!du) return p;
+      const url = typeof u === 'string' ? u : u?.url || '', rb = meter.base();
+      const kind = rb && url.startsWith(rb) && !url.startsWith(rb + '/srv/') && !url.startsWith(rb + '/pt/') ? 'o' : /^https:\/\/api\.bithumb\.com\//.test(url) ? 'p' : '';
+      if (kind) {
+        p.then(r => {
+          const req = typeof init?.body === 'string' ? init.body.length : 0, cl = +r.headers.get('content-length') || 0;
+          if (cl > 0) { du.req(kind, req, cl); return; }
+          try { r.clone().arrayBuffer().then(b => du.req(kind, req, b.byteLength), () => du.req(kind, req, 0)); } catch { du.req(kind, req, 0); }
+        }, () => {});
+      }
+    } catch { /* 세기만 */ }
+    return p;
+  };
+}
 let cncard = null; // 🤝 v197
 const floorCoin = c => { try { floor?.coin?.(c?.name); } catch { /* 🎨 v194 화면만: 이번 회의 코인 */ } };
 
@@ -1742,6 +1764,7 @@ async function startGate(out) {
 $('#b-start').onclick = async () => {
   beep([[660, .05], [880, .08]]);
   if (viewer?.on) { viewer.B.start(); return; } // ☁️ v228 서버로
+  if (!engine.timer && viewer && !viewer.localOk()) return; // 🔧 v228b 검사: 서버 모드가 다른 곳에서 꺼짐 · 받은 기록 저장 실패 → 대표님 확인 뒤에만
   if (engine.timer) { engine.stop(); letSleep(); ui.say('ACE', '오늘 근무를 멈춥니다. 보유 코인 감시도 멈추니 주의해 주세요.'); render(); return; }
   const ka = keepAwake(); // 누른 순간 (아이폰 화면 켜둠)
   if (!(await startGate())) { letSleep(); return; }
@@ -1752,7 +1775,7 @@ $('#b-start').onclick = async () => {
   render();
 };
 try { setupHealth({ engine, rerender: () => renderLevers() }); setupPrune({ engine, settings: () => S.settings(), saveSettings: c => S.saveSettings(c), rerender: () => renderLevers() }); } catch { /* 🩺🗂 v217 화면만 */ }
-$('#b-now').onclick = async () => { if (viewer?.on) { viewer.B.now(); return; } if (!engine.timer) { if (!(await startGate())) return; if (!engine.timer) { engine.start(); keepAwake(); } } engine.cycle(true); };
+$('#b-now').onclick = async () => { if (viewer?.on) { viewer.B.now(); return; } if (!engine.timer && viewer && !viewer.localOk()) return; if (!engine.timer) { if (!(await startGate())) return; if (!engine.timer) { engine.start(); keepAwake(); } } engine.cycle(true); };
 $('#b-kill').onclick = () => { if (viewer?.on) { viewer.B.kill(); return; } engine.toggleKill(); };
 
 // ── 🌙 절전 화면: 검은 화면 + 사무실 그리기 멈춤 (매매·감시·분석은 그대로). 두 번 탭하면 돌아옴
@@ -1856,6 +1879,7 @@ function drawAuto() {
       if (cfg.mode === 'hand') { err.textContent = '직접 주문 모드에서는 오토 모드를 쓸 수 없습니다 (주문을 대표님이 하셔야 해서요).'; return; }
       if (cfg.mode === 'live' && !autoPick.agree) { err.textContent = '실전 모드는 동의 체크가 필요합니다.'; return; }
       if (viewer?.on) { autoPick.agree = false; closeAuto(); viewer.B.auto({ coins: autoPick.coins, maxBuys: autoPick.maxBuys, untilMs: untilFromPick(), minConf: autoPick.minConf, sellAtEnd: autoPick.sellEnd }); return; } // ☁️ v228 서버 오토
+      if (!engine.timer && viewer && !viewer.localOk()) return; // 🔧 v228b 검사
       if (!engine.timer && !(await startGate(err))) return; // ☁️ v226 서버 보기 · 서버가 실전 매매 중
       try { engine.startAuto({ coins: autoPick.coins, maxBuys: autoPick.maxBuys, untilMs: untilFromPick(), minConf: autoPick.minConf, sellAtEnd: autoPick.sellEnd }); }
       catch (e) { err.textContent = e.message; return; }
@@ -1895,7 +1919,8 @@ if (!engine.cfg.claudeKey && !SRV_HOST) { // ☁️ v226 서버는 키 안내 �
 renderLog(); render();
 // 코인을 가진 채로(또는 주문 도중에) 앱이 닫혔다면, 열자마자 감시를 시작합니다 (반납 시간이면 바로 정리 · 결과를 모르는 주문은 잔고로 맞춤)
 const srvOn0 = SRV_HOST ? { on: false } : loadOn(); // ☁️ v228 지난번에 서버 모드였나 (그러면 펜스를 먼저 확인하고 정함)
-const srvWait = !SRV_HOST && !!engine.cfg.relayIP && !!(srvOn0.on || srvOn0.handing || srvOn0.applyFail || srvOn0.stale);
+// 🔧 v228b 검사: 전달 서버를 쓰는 폰은 늘 펜스를 먼저 봄 (서버 모드인데 이 폰이 먼저 엔진·회의·AI 를 켜지 않게 · 확인은 몇 초 안에 끝남 · 전달 서버가 죽었으면 어차피 주문 못 함)
+const srvWait = !SRV_HOST && !!engine.cfg.relayIP;
 function bootLocal() { // v226.8 그대로: 보유·주문이 남았으면 바로 감시
 if (engine.st.positions.length || (engine.cfg.mode === 'live' && engine.st.orderIntents?.length)) {
   const go = hold => { if (engine.timer) return; if (hold && !engine.st.kill) engine.toggleKill(); engine.start(); ui.say('GUARD', engine.st.positions.length ? '보유 코인이 있어 감시를 바로 시작합니다.' : '주문 도중에 앱이 꺼졌어요. 잔고를 확인하고 감시를 시작합니다.'); if (hold) ui.say('GUARD', '☁️ 서버 보기 중이거나 서버 확인이 안 돼서, 새 매수는 멈추고 보유 감시만 합니다.'); };
@@ -1935,7 +1960,7 @@ const viewer = SRV_HOST ? null : (() => { try {
     onLeave: ({ run = null, applied = false, resume = false } = {}) => {
       // 서버 모드 끝 → 이 폰이 매매 (v226.8 그대로): 받은 기록으로 다시 읽고 근무·오토·보유 감시
       try { engine.reload(); } catch (e) { console.error(e); }
-      if (applied && run?.auto && !engine.st.kill && !engine.st.auto?.on) { try { engine.startAuto({ coins: [], maxBuys: null, untilMs: null, minConf: engine.cfg.minConfidence, sellAtEnd: false }); } catch { /* 오토는 대표님이 */ } }
+      if (applied && run?.auto && !engine.st.kill && !engine.st.auto?.on) { try { autoResume(engine); } catch { /* 오토는 대표님이 */ } } // 🔧 v228b 검사: 대표님이 정한 코인·횟수·끝 시각 그대로 (받은 st.auto)
       if ((applied && (run?.run || engine.st.positions.length)) || resume || engine.st.positions.length) { if (!engine.timer) { engine.start(); keepAwake(); } }
       if (applied) ui.say('GUARD', SM_MSG.offDone);
       render(); srvModeBox();
@@ -1943,16 +1968,18 @@ const viewer = SRV_HOST ? null : (() => { try {
 } catch (e) { console.error(e); return null; } })();
 // ⚙ 탭을 열면: 서버 모드 상자 · 서버 모드면 서버 설정으로 (showTab 은 v226.8 그대로 두고 감쌈)
 { const st0 = showTab; showTab = name => { st0(name); if (name === 'settings') { try { srvModeBox(); if (viewer?.on && !sui?.dirty?.()) srvFillForm(); } catch (e) { console.error(e); } } }; }
+try { const ch = $('#srv-chip'); if (ch && viewer) ch.onclick = () => { showTab('settings'); setTimeout(() => { try { $('#srv-mode-box')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch { /* 화면만 */ } }, 50); }; } catch { /* 화면만 */ } // 🔧 v228b 칩을 누르면 서버 카드
 if (viewer) viewer.onEnter = () => { try { engine.stop(); } catch { /* 그대로 */ } letSleep(); ui.say('GUARD', VMSG.enter); render(); srvModeBox(); };
 // 켤 때: 전달 서버 버전 → 펜스 → 이 폰 역할 (서버 모드였던 폰은 정해질 때까지 근무를 켜지 않음 · 보유 감시는 서버가)
 async function srvBoot() {
-  if (!viewer) return;
+  if (!viewer) { if (srvWait) bootLocal(); return; }
   let ver = 'old';
   try { ver = engine.cfg.relayIP ? ((await relayVersion(engine.cfg)) === 'new' ? 'srv-5' : 'old') : 'none'; } catch { ver = 'old'; }
   srv5 = ver === 'srv-5';
   if (srv5 && engine.cfg.srvMode === 'view') { try { const c = S.settings(); c.srvMode = 'off'; S.saveSettings(c); engine.cfg = { ...engine.cfg, srvMode: 'off' }; } catch { /* 그대로 */ } } // v226 '서버 보기'는 v228 서버 모드로 바뀜
   let r = 'normal';
-  try { r = await viewer.boot({ ver: srvWait && ver !== 'srv-5' ? 'srv-5' : ver }); } catch (e) { console.error(e); }
+  const srvFlag = !!(srvOn0.on || srvOn0.handing || srvOn0.applyFail || srvOn0.stale); // 지난번에 서버 모드였던 폰: 전달 서버가 안 보여도 펜스부터
+  try { r = await viewer.boot({ ver: srvFlag && ver !== 'srv-5' ? 'srv-5' : ver }); } catch (e) { console.error(e); }
   if (r === 'normal' && srvWait) bootLocal();
   if (r === 'viewer' && engine.timer) engine.stop();
   srvModeBox(); render();
@@ -1963,19 +1990,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 async function fenceNowCheck() {
   try { if ((await fenceNow(engine.cfg, { du })) === 'on' && !viewer.on && !S.storeIssue.switchHold) { viewer.enter('?'); render(); } } catch { /* 다음에 */ }
 }
-// 📶 전달 서버·빗썸 공개 시세 요청 바이트 (스트림·명령은 srvlink 가 셈) · 응답 크기는 content-length 로 어림
-if (du && typeof globalThis.fetch === 'function') {
-  const f0 = globalThis.fetch.bind(globalThis);
-  globalThis.fetch = (u, init) => {
-    const p = f0(u, init);
-    try {
-      const url = typeof u === 'string' ? u : u?.url || '', rb = relayBase(engine.cfg.relayIP);
-      const kind = rb && url.startsWith(rb) && !url.startsWith(rb + '/srv/') && !url.startsWith(rb + '/pt/') ? 'o' : /^https:\/\/api\.bithumb\.com\//.test(url) ? 'p' : '';
-      if (kind) p.then(r => { du.req(kind, typeof init?.body === 'string' ? init.body.length : 0, +r.headers.get('content-length') || 0); }, () => {});
-    } catch { /* 세기만 */ }
-    return p;
-  };
-}
+meter.du = du; meter.base = () => relayBase(engine.cfg.relayIP) || ''; // 📶 위에서 감싼 fetch 가 이제 셈
 // ⚙ 서버 모드 상자: 켜기 · 끄기 · 학습 기록 같이 · 진행 · 📶
 function srvModeBox() {
   const box = $('#srv-mode-box'); if (!box || !viewer) return;
@@ -2017,7 +2032,8 @@ async function srvFillForm() {
   catch { $('#t-out').textContent = '서버 설정을 못 읽었어요 (이 폰 설정을 보여 줘요)'; }
 }
 async function srvSaveSettings(c) {
-  const base = srvCfg || {}, patch = {};
+  if (!srvCfg) { $('#t-out').textContent = '서버 설정을 아직 못 읽었어요 · 다시 읽는 중 (이 폰 설정을 통째로 보내지 않아요)'; srvFillForm(); return; } // 🔧 v228b 검사
+  const base = srvCfg, patch = {};
   for (const [k, v] of Object.entries(c)) { if ([...SECRET_KEYS, 'relayIP', 'relayKey', 'srvMode'].includes(k)) continue; if (JSON.stringify(v) !== JSON.stringify(base[k])) patch[k] = v; }
   if (!Object.keys(patch).length) { $('#t-out').textContent = '바뀐 칸이 없어요.'; return; }
   $('#t-out').textContent = `☁️ 서버로 ${Object.keys(patch).length}칸 보내는 중…`;

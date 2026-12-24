@@ -19,11 +19,15 @@ export const BITHUMB_APP = 'bithumb://', BITHUMB_WEB = 'https://m.bithumb.com';
 
 // 지금 🆘 를 켤까 · st = link.status() · net: {phone:bool(폰 인터넷), relay:bool(전달 서버 /health)}
 //  → 'off' | 'arm' (팔기 가능) | 'relay' (전달 서버도 죽음 → 빗썸 앱만)
+//  🔧 v228b 검사: 화면이 보이는 동안 (visAt 뒤) 실제로 핑이 실패했어야 함 · 숨어 있으면 새로 켜지 않음 (안드로이드는 숨어도 타이머가 돎)
+//   (전엔 잠깐 백그라운드에 있다 오면 옛 pingOkAt 때문에 서버가 멀쩡해도 켜졌음)
 export function sosState(st, net = {}, now = Date.now(), was = 'off') {
   if (!st?.on) return 'off';
   if (st.conn && st.streamOkSince && now - st.streamOkSince >= SOS.healthyMs) return 'off';
-  const quiet = (+st.silentMs || 0) > SOS.armMs || (!st.lastByteAt && st.connectAt && now - st.connectAt > SOS.armMs);
-  const pingBad = !(st.pingOkAt > 0) || now - st.pingOkAt > SOS.armMs || st.pingFailAt > st.pingOkAt;
+  if (st.hidden) return was;
+  const quiet = (+st.silentMs || 0) > SOS.armMs;
+  const failAt = +st.pingFailAt || 0;
+  const pingBad = failAt > Math.max(+st.pingOkAt || 0, +st.visAt || 0);
   if (!quiet || !pingBad) return was; // 켜졌으면 10초 건강할 때까지 그대로
   if (net.phone === false) return 'off'; // 폰 인터넷이 끊김: 어차피 못 팖 (빨간 줄만)
   return net.relay === false ? 'relay' : 'arm';

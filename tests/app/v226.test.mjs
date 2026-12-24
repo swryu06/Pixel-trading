@@ -100,7 +100,7 @@ test('☁️ 보기 모드면 이 폰 근무(가상·실전 모두) 막음 · �
   assert.deepEqual(await V.localStartGate({ cfg: { srvMode: 'view', mode: 'live' }, srvHost: true }), { ok: true }, '서버 자신은 안 막음');
   const main = read('app/js/main.js');
   assert.match(main, /\$\('#b-start'\)\.onclick = async[\s\S]{0,500}startGate\(\)/, '근무 시작');
-  assert.match(main, /\$\('#b-now'\)\.onclick = async \(\) => \{ (if \(viewer\?\.on\) \{ viewer\.B\.now\(\); return; \} )?if \(!engine\.timer\) \{ if \(!\(await startGate\(\)\)\) return;/, '지금 분석'); // ☁️ v228 서버 모드면 서버로
+  assert.match(main, /\$\('#b-now'\)\.onclick = async \(\) => \{ (if \(viewer\?\.on\) \{ viewer\.B\.now\(\); return; \} )?(if \(!engine\.timer && viewer && !viewer\.localOk\(\)\) return; )?if \(!engine\.timer\) \{ if \(!\(await startGate\(\)\)\) return;/, '지금 분석'); // ☁️ v228 서버 모드면 서버로
   assert.match(main, /\$\('#ex-go'\)\.onclick = async \(\) => \{\n(\s+if \(viewer\?\.on\)[^\n]*\n)?\s+if \(!engine\.timer && !\(await startGate/, '임시 근무');
   assert.match(main, /if \(!engine\.timer && !\(await startGate\(err\)\)\) return;/, '오토');
   assert.match(main, /if \(!needGate\(\)\) go\(false\); else localStartGate\(\{ cfg: engine\.cfg, srvHost: SRV_HOST \}\)\.then\(g => go\(!g\.ok\), \(\) => go\(true\)\)/, '켤 때 보유 감시는 늘 · 막히면 새 매수만 멈춤');

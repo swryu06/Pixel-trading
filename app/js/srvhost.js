@@ -85,11 +85,25 @@ export function restoreRun(engine, ls, { start = () => engine.start(), log = () 
     log('☁️ 폰이 실전 매매 중이라 서버는 새 매수 멈춤으로 켭니다');
   }
   try { if (!!engine.st.kill !== r.kill) engine.toggleKill(); } catch { /* 그대로 */ }
-  if (r.auto && !engine.st.auto?.on && !r.kill) { try { autoOn(engine); } catch (e) { log(`☁️ 오토를 못 되살림: ${e.message}`); } }
+  if (r.auto && !engine.st.auto?.on && !r.kill) { try { autoResume(engine); } catch (e) { log(`☁️ 오토를 못 되살림: ${e.message}`); } }
   if (r.run && !engine.timer) start();
   return r;
 }
 function autoOn(engine) { engine.startAuto({ coins: [], maxBuys: null, untilMs: null, minConf: engine.cfg.minConfidence, sellAtEnd: false }); }
+// 🔧 v228b 검사: 잠깐 멈췄던 오토를 다시 켤 때 대표님이 정한 대로 (코인 · 매수 횟수와 산 횟수 · 끝 시각 · 끝에 팔기)
+//  a: 멈추기 전 st.auto 사본 · 끝 시각이 지났거나 횟수를 다 채웠으면 안 켬 · 정한 것을 모르면(옛 기록) 예전처럼
+export function autoResume(engine, a = engine?.st?.auto, { now = Date.now() } = {}) {
+  if (engine.st.auto?.on) return false;
+  const p = a && typeof a === 'object' ? a : null;
+  if (!p || !Array.isArray(p.coins)) { autoOn(engine); return true; }
+  if (p.untilMs && +p.untilMs <= now) return false;
+  if (p.maxBuys && (+p.bought || 0) >= +p.maxBuys) return false;
+  engine.startAuto({ coins: p.coins.filter(c => typeof c === 'string'), maxBuys: p.maxBuys ?? null, untilMs: p.untilMs || null, minConf: Number.isFinite(+p.minConf) ? +p.minConf : engine.cfg.minConfidence, sellAtEnd: !!p.sellAtEnd });
+  const au = engine.st.auto;
+  if (au?.on) { au.bought = +p.bought || 0; if (p.startedAt) au.startedAt = p.startedAt; try { engine.save?.(); } catch { /* 다음 저장에 */ } }
+  return true;
+}
+const autoCopy = a => (a && typeof a === 'object' ? JSON.parse(JSON.stringify(a)) : null);
 
 // ── 사건 보내기 (서버 → 폰 스트림) · 절대 엔진에 오류를 던지지 않음
 export function cleanArg(v, max = EMIT.argMax) {
@@ -165,6 +179,48 @@ export function auditCompare(positions, acc, { prices = {}, intents = [], dust =
   return { ok: !diffs.length, diffs };
 }
 
+// 🆘 폰이 판 주문 → 장부만 닫기 (주문 안 함)
+//  uuid 가 있으면 빗썸 주문 조회(서명 GET /v1/order)로 실제 체결 양·값 · 없거나 못 읽으면 잔고(서명 GET /v1/accounts)로 빠진 양만
+//  engine.close 를 쓰되 그 한 번만 broker.sell 대신 '이미 체결된 것'을 돌려줌 (close 는 broker.sell 을 부를 때까지 기다리는 곳이 없음 → 다른 매도와 안 섞임)
+export function fillOf(o, feePct = 0.04) {
+  const tr = Array.isArray(o?.trades) ? o.trades : [];
+  let qty = +o?.executed_volume || 0, funds = tr.reduce((a, t) => a + (+t?.funds || (+t?.price || 0) * (+t?.volume || 0)), 0);
+  if (!(qty > 0)) qty = tr.reduce((a, t) => a + (+t?.volume || 0), 0);
+  if (!(qty > 0)) return null;
+  const fee = Number.isFinite(+o?.paid_fee) && o?.paid_fee != null ? +o.paid_fee : funds * feePct / 100;
+  const avg = funds > 0 ? funds / qty : 0;
+  return { qty, avg, fee, proceeds: funds > 0 ? funds - fee : 0 };
+}
+export async function extsellBook(engine, p, { uuid = '', log = () => {} } = {}) {
+  const seen = Array.isArray(engine.st.sosDone) ? engine.st.sosDone : (engine.st.sosDone = []); // 같은 uuid 는 한 번만 (명령 번호가 달라도)
+  if (uuid && seen.includes(uuid)) return { ok: true, msg: '이미 맞췄어요', dup: true };
+  if (engine.closing?.has?.(p.id) || p.adding) return { ok: false, msg: '서버가 이 코인을 처리 중 · 잠시 뒤 다시' }; // 서버 매도와 겹치면 다음에
+  const px = +engine.prices?.[p.market] || +p.entry || 0, fee = +engine.cfg?.feePct || 0.04, live = engine.cfg?.mode === 'live';
+  let f = null;
+  if (live && uuid && typeof engine.api?.order === 'function') { try { f = fillOf(await engine.api.order(uuid), fee); } catch (e) { log(`🆘 주문 조회 실패: ${redact(String(e?.message || e)).slice(0, 80)}`); } }
+  if (!f && live && typeof engine.api?.accounts === 'function') {
+    let acc = null; try { acc = await engine.api.accounts(); } catch { acc = null; }
+    if (!acc) return { ok: false, msg: '빗썸 잔고를 못 읽었어요 · 다음에 다시' };
+    const have = coinBal(acc, p.market.slice(4)), q = +p.qty || 0;
+    if (have * px >= 5000 && have >= q * 0.999) return { ok: true, msg: '빗썸에 아직 있어요 · 서버가 계속 관리' };
+    const sold = have * px < 5000 ? q : q - have;
+    f = { qty: sold, avg: px, fee: sold * px * fee / 100, proceeds: sold * px * (1 - fee / 100), est: 1 };
+  }
+  if (!f) { const q = +p.qty || 0; f = { qty: q, avg: px, fee: q * px * fee / 100, proceeds: q * px * (1 - fee / 100), est: 1 }; } // 가상: 지금 값으로
+  if (!(f.proceeds > 0)) f = { ...f, proceeds: f.qty * (f.avg || px) * (1 - fee / 100), avg: f.avg || px, est: 1 };
+  if (f.qty > (+p.qty || 0)) f = { ...f, proceeds: f.proceeds * (+p.qty / f.qty), qty: +p.qty }; // 서버 장부보다 많이 판 것(대표님 코인)은 장부 밖
+  const b = engine.broker, own = b && Object.prototype.hasOwnProperty.call(b, 'sell'), s0 = b?.sell;
+  let done;
+  if (b) b.sell = async () => ({ ...f });
+  try { done = engine.close(p, 'sos', f.avg || px); } finally { if (b) { if (own) b.sell = s0; else delete b.sell; } }
+  await done;
+  if (uuid) { seen.push(uuid); if (seen.length > 50) seen.splice(0, seen.length - 50); }
+  const still = posBy0(engine, p.market);
+  try { if (still) delete still.sellAgain; engine.save?.(); } catch { /* 다음 저장에 */ } // 일부만 팔림: 남은 양은 서버가 규칙대로 (바로 다시 팔지 않음)
+  return { ok: true, msg: still ? `일부 ${+f.qty.toFixed(8)} 맞췄어요 · 남은 양은 서버가 관리` : '맞췄어요' };
+}
+const posBy0 = (engine, m) => (engine.st?.positions || []).find(x => x.market === m);
+
 // ── 서버 페이지 안 고리 (main.js 가 엔진과 함께 만듦)
 //  emit: 사건 보내기 (없으면 v226 처럼) · legacy: 예전 서버 프로그램(__ptEmit 없음) → 켤 때 근무 되살림 · 모드 검사 없음
 export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], trades = () => [], desk = () => null, start = () => engine.start(), stop = () => engine.stop(), render = () => {}, reload = () => globalThis.location?.reload?.(), log = () => {},
@@ -197,12 +253,12 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
     const d = drained; drained = null;
     try { S.storeIssue && (S.storeIssue.switchHold = 0); } catch { /* 그대로 */ }
     if (!d.kill && engine.st.kill) engine.toggleKill();
-    if (d.auto && !d.kill && !engine.st.auto?.on) { try { autoOn(engine); } catch (e) { log(`☁️ 오토를 못 되살림: ${e.message}`); } }
+    if (d.auto && !d.kill && !engine.st.auto?.on) { try { autoResume(engine, d.autoCfg); } catch (e) { log(`☁️ 오토를 못 되살림: ${e.message}`); } }
     return true;
   };
   const drain = () => {
     if (drained) return;
-    drained = { kill: !!engine.st.kill, auto: !!engine.st.auto?.on };
+    drained = { kill: !!engine.st.kill, auto: !!engine.st.auto?.on, autoCfg: autoCopy(engine.st.auto) };
     try { if (S.storeIssue) S.storeIssue.switchHold = 1; } catch { /* 그대로 */ } // 새 회의 안 엶 (AI 안 부름)
     if (engine.st.auto?.on) { try { engine.stopAuto('☁️ 잠깐 새 매수 멈춤'); } catch { /* 그대로 */ } }
     if (!engine.st.kill) engine.toggleKill();
@@ -262,7 +318,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
       const x = r && typeof r === 'object' && 'run' in r ? r : r?.run && typeof r.run === 'object' ? r.run : pendRun || loadRun(ls) || { run: false, auto: false, kill: false };
       pendRun = null;
       try { if (!!engine.st.kill !== !!x.kill) engine.toggleKill(); } catch { /* 그대로 */ }
-      if (x.auto && !x.kill && !engine.st.auto?.on) { try { autoOn(engine); } catch (e) { log(`☁️ 오토를 못 켬: ${e.message}`); } }
+      if (x.auto && !x.kill && !engine.st.auto?.on) { try { autoResume(engine); } catch (e) { log(`☁️ 오토를 못 켬: ${e.message}`); } }
       if ((x.run || engine.st.positions?.length || engine.st.orderIntents?.length) && !engine.timer) start(); // 보유가 있으면 감시는 늘
       save(); render();
       return { ok: true, run: runNow() };
@@ -302,12 +358,12 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
             return { ok: true, msg: `${p.name} 파는 중`, run: runNow() };
           }
           // 🆘 폰이 직접 판 것 (서버가 꺼져 있던 사이) → 잔고로 맞춤 (빗썸에 코인이 없으면 '수동 정리'로 기록 · 다시 팔지 않음)
+          //  🔧 v228b 검사: 절대 다시 팔지 않음 (engine.close → broker.sell 은 쓸 수 있는 잔고를 또 팖 = 대표님 코인) · 장부만 닫음 (via 'sos')
           case 'extsell': {
             const p = posBy(String(arg?.m || '')); if (!p) return { ok: true, msg: '이미 정리됨' };
-            const px = +engine.prices?.[p.market] || +p.entry;
             log(`🆘 폰이 직접 판 ${p.name} 기록을 맞춰요`);
-            await engine.close(p, 'manual', px);
-            return { ok: true, msg: '맞췄어요', run: runNow() };
+            const r = await extsellBook(engine, p, { uuid: typeof arg?.uuid === 'string' ? arg.uuid.slice(0, 80) : '', log });
+            return { ...r, run: runNow() };
           }
           // 📱 폰에만 있던 보유를 서버가 맡음 (빗썸 잔고 확인 뒤 · 없는 양은 안 받음)
           case 'adopt': {

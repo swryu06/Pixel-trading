@@ -90,7 +90,8 @@ export const manifestOf = snap => Object.fromEntries([...snap.items].map(([k, x]
 
 // ── 켜기: 폰 → 서버 (link: srvlink makeLink 의 post/get)
 //  have: 서버가 다 받은 {k:h} · only: 이 키만 · onProgress(sentBytes, totalBytes, k)
-export async function upload({ link, sid, snap, keys = null, onProgress = () => {}, gz, partBytes, wait = ms => new Promise(r => setTimeout(r, ms)) }) {
+//  stop(): true 면 조각 사이에서 바로 그만 (켜기 멈춤 중 손절이 뜸 · 🔧 v228b 검사)
+export async function upload({ link, sid, snap, keys = null, onProgress = () => {}, gz, partBytes, wait = ms => new Promise(r => setTimeout(r, ms)), stop = () => false }) {
   let have = {};
   try { const r = await link.get(`migr/have?sid=${encodeURIComponent(sid)}`); if (r.j?.ok && r.j.have && typeof r.j.have === 'object') have = r.j.have; } catch { /* 처음부터 */ }
   const list = [...snap.items].filter(([k, x]) => (!keys || keys.includes(k)) && have[k] !== x.h);
@@ -100,6 +101,7 @@ export async function upload({ link, sid, snap, keys = null, onProgress = () => 
   for (const [k, x] of list) {
     const parts = await partsOf(sid, k, x.raw, { gz, partBytes });
     for (const p of parts) {
+      if (stop()) throw Object.assign(new Error('stop'), { code: 'stop' });
       let ok = false, last = null;
       for (let t = 0; t < MIG.tries && !ok; t++) {
         try {
@@ -161,8 +163,11 @@ export async function applyStage({ stage, S, manifest, phoneCfg }) {
   if (missing.length) return { ok: false, bad: missing };
   const got = await stage.getMany(keys.map(k => 'k:' + k));
   const order = [...keys.filter(k => !LAST_KEYS.includes(k)), ...LAST_KEYS.filter(k => keys.includes(k))];
-  const bad = []; let run = null;
-  const put = (k, raw) => { S.importRaw(k, raw); if (S.rawOf(k) !== raw) { S.importRaw(k, raw); if (S.rawOf(k) !== raw) bad.push(k); } };
+  const bad = [], soft = []; let run = null;
+  // 🔧 v228b 검사: importRaw 가 폰 저장소에 못 쓰면(용량) 메모리에만 남아 rawOf 는 맞게 읽힘 → 쓴 결과(true/false)도 봄
+  //  보유·설정·근무(LAST_KEYS) 를 못 쓰면 실패 (엔진 안 켬 · 다시 시도) · 학습 기록은 한 번 더 써 보고 안 되면 soft (메모리 값으로 매매는 가능 · 오류 기록)
+  const wrote = (k, raw) => { let w = false; try { w = S.importRaw(k, raw) !== false; } catch { w = false; } return w && S.rawOf(k) === raw; };
+  const put = (k, raw) => { if (wrote(k, raw) || wrote(k, raw)) return; (LAST_KEYS.includes(k) ? bad : soft).push(k); };
   for (const k of order) {
     let raw = got['k:' + k];
     if (typeof raw !== 'string' || fnv2(raw) !== manifest[k].h) { bad.push(k); continue; }
@@ -177,7 +182,8 @@ export async function applyStage({ stage, S, manifest, phoneCfg }) {
     if (k === 'state' && bad.length) { bad.push(k); continue; } // 다른 게 깨졌으면 보유는 넣지 않음 (다시 시도)
     put(k, raw);
   }
-  return { ok: !bad.length, bad, run };
+  if (soft.length) { try { console.error(`☁️ 받은 기록 ${soft.join(',')} 을(를) 폰에 못 씀 (메모리에만)`); } catch { /* 기록만 */ } }
+  return { ok: !bad.length, bad, soft, run };
 }
 // 메모리 임시 저장소 (시험 · IndexedDB 가 없을 때)
 export function memStage() {
