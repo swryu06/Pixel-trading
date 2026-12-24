@@ -96,6 +96,9 @@ import { methods as deskMethods } from './desk.js'; // 🎯 v212 전담 코인 �
 import { methods as deskPlusMethods } from './deskplus.js'; // 🌒⚡ v213 유진 강화 (후보 그림자 · 선행 가족)
 import { methods as deskStudyMethods } from './deskstudy2.js'; // 🎓 v215 유진 공부 순환 (시험대 · 엿보기 없는 시험 · 오답노트)
 import { methods as huntMethods, isHuntPos, HU } from './hunt.js'; // 🔥 v219 하준 급등 사냥
+import { methods as deskDeepMethods } from './deskdeep.js'; // 🔬 v218 유진 깊은 감시
+import { methods as deskNoteMethods } from './desknote.js'; // 📓 v218 코인 노트
+import { methods as deskPlanMethods } from './deskplan.js'; // 🗺 v218 아침 작전 (그림자 지정가만)
 import { methods as v211Methods } from './v211.js'; // 🟢🎓⚡📏 v211 매수 쪽
 import { methods as gapMethods, gapCloseBelow, gapTrail, gapLine, gapBars, gapOwn } from './catchup.js'; // 📵 v200 앱 꺼짐 보호
 import { methods as bsMethods, bsSet } from './buystr.js'; // 💪🌵📐 v196 매수 강도 · 가뭄 자동 완화 · 자동 맞춤
@@ -2314,6 +2317,7 @@ Object.assign(Engine.prototype, deskMethods); // 🎯 v212 전담 데스크
 Object.assign(Engine.prototype, deskPlusMethods); // 🌒⚡ v213 유진 강화
 Object.assign(Engine.prototype, deskStudyMethods); // 🎓 v215 유진 공부 순환
 Object.assign(Engine.prototype, huntMethods); // 🔥 v219 하준 급등 사냥
+Object.assign(Engine.prototype, deskDeepMethods, deskNoteMethods, deskPlanMethods); // 🔬📓🗺 v218 유진 개인 트레이더
 Object.assign(Engine.prototype, evMethods); // 🎯 v179 기대 수익 관문
 Object.assign(Engine.prototype, tnMethods); // 🏆🤝 v180 토너먼트 · 합의실
 Object.assign(Engine.prototype, cnbMethods); // 🤝 v182 합의 가점

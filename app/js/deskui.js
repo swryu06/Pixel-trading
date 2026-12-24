@@ -5,6 +5,7 @@ import { techPool, techEv, bestTech, dnChip } from './desktechx.js'; // 🎯 v21
 import { flowChip, leadChip } from './deskplus.js'; // 🌒⚡ v213 유진 강화 (🔥 급등은 v219부터 하준 hunt.js)
 import { leadOn } from './leadlane.js';
 import { studyCardHtml } from './deskstudy2.js'; // 🎓 v215 유진 공부 성적표
+import { deepCardHtml } from './deskdeep.js'; // 🔬📓🗺 v218 유진 개인 트레이더
 
 const kstDay = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
 const nm = m => String(m || '').replace(/^KRW-/, '');
@@ -39,8 +40,9 @@ export function deskCardHtml({ cfg = {}, ds = dsLoad(), v = dkLoad(), trades = [
     const sh = v.rows.filter(r => r.m === m && Number.isFinite(r.net)), shM = sh.length ? sh.reduce((a, r) => a + r.net, 0) / sh.length : null;
     return `<tr><td>${pins.has(m) ? '📌 ' : ''}${esc(names[m] || nm(m))}</td><td>${esc(s.t)}</td><td>${t.length ? `${t.length}번 ${pc(t.reduce((a, x) => a + (x.pct || 0), 0))}` : '—'}</td><td>${sh.length ? `${sh.length}줄 ${pc(shM)}` : '—'}</td><td>${b ? esc(`${SU_KO[b.id] || b.id} ${pc(b.ev)}`) : '—'}</td><td>${bt.length ? esc(bt.map(x => `${x.emoji} ${x.ko} ${pc(x.s)}`).join(' · ')) : ds.tech?.[m] ? '기대 + 없음' : '시험 전'}</td><td>${Number.isFinite(pf.atrPct) ? `ATR ${pf.atrPct}% · 손절×${pf.sK} 목표×${pf.tK}${pf.rb === 'ok' ? ' 🧪✓' : ''}` : '성격 계산 전'}</td><td><button type="button" data-dkpin="${esc(m)}" data-on="${pins.has(m) ? 0 : 1}">${pins.has(m) ? '📌 풀기' : '📌 고정'}</button></td></tr>`;
   }).join('');
-  return head + head2 + `<table class="sb"><tr><th>코인</th><th>상태</th><th>오늘</th><th>그림자</th><th>잘 맞는 자리</th><th>잘 맞는 기술</th><th>성격</th><th></th></tr>${rows}${hotRows}</table>` + hotNote
-    + stu + `<p class="note">고르기: 거래대금 상위 ${DK.pool} · 호가 차이 ≤ ${DK.spMax}% · 우리 성적을 풀 평균 쪽으로 줄여 순위 (k=${DK.k}) · 지키던 코인은 도전 코인이 표준오차 1배 넘게 나을 때만 바뀜 · 한국 09시·6시간마다${ds.selAt ? ` · 마지막 ${new Date(ds.selAt + 9 * 3600e3).toISOString().slice(5, 16).replace('T', ' ')}` : ''}</p>`;
+  let deep = ''; try { deep = deepCardHtml({ ds, names, esc, now, rows: v.rows }); } catch { deep = ''; } // 🔬📓🗺 v218
+  return head + head2 + `<table class="sb"><tr><th>코인</th><th>상태</th><th>오늘</th><th>그림자</th><th>잘 맞는 자리</th><th>잘 맞는 기술</th><th>성격</th><th></th></tr>${rows}</table>` + hotNote
+    + stu + `<p class="note">고르기: 거래대금 상위 ${DK.pool} · 호가 차이 ≤ ${DK.spMax}% · 우리 성적을 풀 평균 쪽으로 줄여 순위 (k=${DK.k}) · 지키던 코인은 도전 코인이 표준오차 1배 넘게 나을 때만 바뀜 · 한국 09시·6시간마다${ds.selAt ? ` · 마지막 ${new Date(ds.selAt + 9 * 3600e3).toISOString().slice(5, 16).replace('T', ' ')}` : ''}</p>` + deep;
 }
 // 📋 전담 일지 (기록 탭 · 최근 7일)
 export function deskLogHtml({ cfg = {}, ds = dsLoad(), v = dkLoad(), trades = [], esc = id0, now = Date.now() } = {}) {
