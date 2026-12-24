@@ -196,7 +196,7 @@ test('🔁 승우 대신 코드가 정한 판정(code)은 승우 본인 판단�
     const pk = { ...spick('KRW-AAA', '에이', { ret15m: 1.2, posIn60mRangePct: 85, value5mVsAvg: 2.1, ret5m: 0.1, ret60m: 0.5 }), book: { imbalance: 0.1, spreadPct: 0.02 }, tape: { buyPct: 60 } };
     pk.sf.m5 = { atrPct: 0.4, aboveEma20: true, rsi14: 55 };
     const llm = fakeLLM([pk]), o = io();
-    const r = await runResearch(llm, mctx([pk], { codeCrew: true, riskTeam: true }), o);
+    const r = await runResearch(llm, mctx([pk], { codeCrew: true, riskTeam: true, aceCode: true }), o);
     assert.ok(!llm.calls.some(c => c.who === 'ACE'), '승우 AI 안 부름');
     assert.equal(r.ace.code, true);
     assert.ok(!o.notes.some(([a, n]) => a === 'ACE' && n.sections.some(s => /오답노트/.test(s.h))));

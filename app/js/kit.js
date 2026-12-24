@@ -1,7 +1,7 @@
 // 📸 한 장 요약 숫자 (화면 · 🧑‍💼 실장 보고가 같이 씀). AI 0원, 읽기만 함
 //  kitRows: 🆕 새 장치 한 줄씩 [장치, 상태, 숫자, id] · 하나가 망가져도 나머지는 그대로 (줄마다 try)
 //  onePageData: 📸 한 장 요약 표들의 숫자 (main.js openOnePage 가 그대로 그림)
-//  ctx: { wideNow (엔진의 넓힌 감시 상태), fableBad (승우 Fable 대신 Opus 중), today (한국 날짜) }
+//  ctx: { wideNow (엔진의 넓힌 감시 상태), fableBad (승우 Fable 대신 Opus 중), down56 (5.6 못 써서 5.5 로 쓰는 모델 목록 · v226.17), today (한국 날짜) }
 import * as S from './store.js';
 import * as J from './journal.js';
 import { roundTripPct } from './risk.js';
@@ -138,7 +138,8 @@ function kitRows0(c, ctx) {
   add('combo', '✖ 잘 맞는 조합 ×1.5', () => v175Kit(c, 'combo')); // 승우 · v175: 엄격한 증명 뒤 크기 ×1.5 (하루 3번 · 한도 안)
   add('levers', '📋 장치 현황판', () => leverKit(c)); // 수빈 · v176: 켜짐 · 대기 · 꺼짐 수 · 더 사게 하는 장치 묶음 K
   add('numdebate', '🗣 숫자 토론', () => { const d = debateSummary(); return [c.debateNumeric === false ? '⚙ 끔' : '✓ 켬', d.all ? `판정 ${d.all}번 · 숫자 주장 ${d.claims}개${d.okPct != null ? ` · ✅ ${d.okPct}%` : ''}` : '아직 기록 없음']; }); // 강혁·동헌 숫자 근거 · 코드 검산
-  add('acemodel', '🤖 승우 모델', () => { const m = { ...S.DEFAULT_SETTINGS.agentModels, ...c.agentModels }.ACE || ''; return [/fable/.test(m) ? (ctx.fableBad ? '⚠ Opus로 대신' : 'Fable') : /opus/.test(m) ? 'Opus' : /sonnet/.test(m) ? 'Sonnet' : '—', '']; });
+  add('acemodel', '🤖 승우 모델', () => { const m = { ...S.DEFAULT_SETTINGS.agentModels, ...c.agentModels }.ACE || '', v = (m.match(/-(\d)-(\d)$/) || []).slice(1).join('.'), ai = c.aceCode === true ? '' : ' · AI로만', d56 = v === '5.6' && (Array.isArray(ctx.down56) ? ctx.down56.includes(m) : !!ctx.down56); // 🧠 v226.17 버전 · AI 로만 결재 표시 · ⚠ 는 승우 모델을 못 쓸 때만 (다른 직원 5.6 은 상관없음)
+    return [(/fable/.test(m) ? (ctx.fableBad ? '⚠ Opus로 대신' : `Fable ${v}`) : /opus/.test(m) ? (d56 ? '⚠ Opus 5.5로 대신' : `Opus ${v}`) : /sonnet/.test(m) ? (d56 ? '⚠ Sonnet 5.5로 대신' : `Sonnet ${v}`) : '—') + ai, '']; });
   add('chief', '🧑‍💼 실장 보고', () => {
     if (c.chiefReport === false) return ['⚙ 끔', ''];
     const r = lastChief(), today = ctx.today || kstDate();

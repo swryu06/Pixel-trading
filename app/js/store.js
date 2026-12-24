@@ -555,10 +555,10 @@ export const DEFAULT_SETTINGS = {
   relayIP: '', relayKey: '',      // AWS 전달 서버 고정 IP와 비밀번호 (빗썸 키는 고정 IP가 필요)
   srvMode: 'off',                 // ☁️ v226 서버 보기: off(이 폰이 매매) · view(서버가 매매 · 이 폰은 보기·조종만)
   mode: 'dry',                    // dry: 가상 주문 · live: 실제 주문
-  model: 'claude-opus-5-5',
+  model: 'claude-opus-5-6',        // 🧠 v226.17 Opus 5.6 (5.5 와 같은 값)
   favorites: ['BTC', 'ETH', 'XRP', 'SOL'],
   // 자료 수집 직원별 모델: 판단이 필요한 뉴스·차트는 Sonnet, 숫자를 읽는 수급·심리·파생은 Haiku (토론·결정은 model)
-  agentModels: { ACE: 'claude-fable-5-2', ZEN: 'claude-sonnet-5-5', NOVA: 'claude-haiku-5-5', TARO: 'claude-sonnet-5-5', DIANA: 'claude-haiku-5-5', VIBE: 'claude-haiku-5-5', LEVI: 'claude-haiku-5-5', BULL: 'claude-sonnet-5-5', BEAR: 'claude-sonnet-5-5', BLITZ: 'claude-sonnet-5-5', AGGR: 'claude-haiku-5-5', NEUT: 'claude-haiku-5-5', CONS: 'claude-sonnet-5-5' }, // 💸 도현(판정)은 Sonnet(생각 medium), 승우(최종)은 위 model(Opus)
+  agentModels: { ACE: 'claude-opus-5-6', ZEN: 'claude-sonnet-5-6', NOVA: 'claude-haiku-5-5', TARO: 'claude-sonnet-5-6', DIANA: 'claude-haiku-5-5', VIBE: 'claude-haiku-5-5', LEVI: 'claude-haiku-5-5', BULL: 'claude-sonnet-5-6', BEAR: 'claude-sonnet-5-6', BLITZ: 'claude-sonnet-5-6', AGGR: 'claude-haiku-5-5', NEUT: 'claude-haiku-5-5', CONS: 'claude-sonnet-5-6' }, // 💸 도현(판정)은 Sonnet(생각 medium) · 🧠 v226.17 승우 Opus 5.6 · Sonnet 직원 5.6
   timeStopMin: 150,               // 시간 손절: 이 시간(분) 지나도 0.5R 못 가면 정리 (0=끔)
   partialTakePct: 50,             // 목표가에서 이만큼(%) 먼저 팔고 나머지는 추적 손절 (0=끔, 전량 익절)
   coinMode: 'auto',               // auto: 거래대금 상위 + 고른 코인 / only: 고른 코인만
@@ -632,7 +632,8 @@ export const DEFAULT_SETTINGS = {
   driftWait: true,                // ⏱ 회의 중 손절 폭의 30% 넘게 오른 코인은 쫓아 사지 않고 회의 가격으로 돌아오면 삼 (📏 카드가 나쁘다고 할 때만 · 짝 채점이 손해면 3일 쉼)
   chaseWait: true,                // 🪝 급등·VWAP 위·과열 코인은 바로 안 사고 손절 폭의 0.25~0.75배 아래에서 5분 (후보 기록·짝 채점이 근거일 때만 · 기다려도 손해면 3일 쉼 · 끄면 예전대로)
   waitTune: true,                 // ⏳ 회의가 세운 눌림 작전 가격을 기록으로 조정: 절반 깊이가 끝까지보다 확실히 나을 때만 (묶음 15개·t ≥ 2·앞뒤 절반 모두) · 끄면 예전대로 끝까지
-  aceCode: true,                  // 🤖 승우 분명한 경우 코드 판정 (그림자 시험 50번·일치 90% 넘은 뒤)
+  model56V: 1,                    // 🧠 v226.17 새로 설치한 폰은 모델 옮기기(model56) 필요 없음 (처음 저장 뒤 코드 판정을 끄거나 알림을 다시 띄우지 않게)
+  aceCode: false,                 // 🤖 승우 분명한 경우 코드 판정 · 🧠 v226.17 기본 끔 (승우는 AI 로만 결재 · 코드 판정은 그림자 비교 기록만 · ⚙에서 켜야 켜짐)
   fastStop: true,                 // 🎯 손절선 근처면 1.5초마다 따로 감시
   bePlus: true,                   // 🛟 정직한 본전선(BE+): 손절 매도가 실제로 밀리는 만큼 본전선을 올림 (그림자 짝 15건·앞뒤 모두 승률↑·수익 같거나↑일 때만, 아니면 예전 선)
   limitBuy: true,                 // 💱 실전 매수는 최우선 매도호가 지정가 먼저 (5초 안 안 사지면 시장가)
@@ -840,8 +841,39 @@ export function lossNull(ls = LS) {
   } catch { /* 그대로 둠 */ }
 }
 lossNull();
+// 🧠 v226.17 직원 모델 바꿈 (대표님 결정 · 한 번만): 예전 기본값 그대로인 칸만 새 모델로 (직접 고른 다른 값은 둠)
+//  승우 Fable 5.2 → Opus 5.6 · Sonnet 5.5 기본 직원(도현·민재·강혁·동헌·성안·민호) → Sonnet 5.6 · AI 모델 Opus 5.5 → 5.6
+//  + 승우 AI 로만 결재: 코드 판정(aceCode)을 한 번 끔 (⚙에서 다시 켤 수 있음 · 코드 판정은 그림자 비교 기록만 계속)
+//  + 승우 모델이 실제로 바뀌면 aceEra(바뀐 시각·모델)를 남김 → 승우 확신도 눈금·관문 문턱·코드 판정 비교는 그 뒤 줄로만 다시 셈 (Fable 줄과 안 섞음)
+export const MODEL56 = Object.freeze({
+  old: { ACE: 'claude-fable-5-2', ZEN: 'claude-sonnet-5-5', TARO: 'claude-sonnet-5-5', BULL: 'claude-sonnet-5-5', BEAR: 'claude-sonnet-5-5', BLITZ: 'claude-sonnet-5-5', CONS: 'claude-sonnet-5-5' },
+  oldModel: 'claude-opus-5-5', newModel: 'claude-opus-5-6', say: '🧠 직원 모델 바꿈: 승우 Opus 5.6 · Sonnet 직원 5.6',
+});
+export function model56(ls = LS, now = Date.now()) {
+  if (!ls) return;
+  try {
+    const raw = ls.getItem('pt.settings'); if (!raw) return;
+    const v = JSON.parse(raw); if (v.model56V >= 1) return;
+    const am = v.agentModels && typeof v.agentModels === 'object' ? v.agentModels : null;
+    const aceWas = am?.ACE || MODEL56.old.ACE; // 저장 안 된 칸 = 예전 기본값 (엔진이 기본값을 합쳐 씀)
+    if (am) for (const [k, old] of Object.entries(MODEL56.old)) if (am[k] === old) am[k] = DEFAULT_SETTINGS.agentModels[k];
+    if (v.model == null || v.model === MODEL56.oldModel) v.model = MODEL56.newModel;
+    const aceNow = am?.ACE || DEFAULT_SETTINGS.agentModels.ACE;
+    if (aceNow !== aceWas) ls.setItem('pt.aceEra', JSON.stringify({ at: now, from: aceWas, to: aceNow }));
+    v.aceCode = false; v.model56Say = 1; v.model56V = 1;
+    ls.setItem('pt.settings', JSON.stringify(v));
+  } catch { /* 그대로 둠 */ }
+}
+model56();
+// 승우 모델이 바뀐 시각 (없으면 0): 이 시각 이전 줄은 승우 확신도 학습에서 뺌
+export const aceEraAt = () => { const e = load('aceEra', null); return e && Number.isFinite(e.at) ? e.at : 0; };
 export const settings = () => load('settings', DEFAULT_SETTINGS);
-export const saveSettings = s => save('settings', s);
+// 🔧 v226.17 검사: ⚙에서 승우 모델을 바꿔도(예: Opus 5.6 → Fable) aceEra 를 남김 → 확신도 눈금·관문 문턱·코드 판정 비교가 두 모델 줄을 안 섞음
+const aceOf = s => (s?.agentModels && s.agentModels.ACE) || DEFAULT_SETTINGS.agentModels.ACE;
+export const saveSettings = s => {
+  try { const was = aceOf(load('settings', null)), now = aceOf(s); if (was !== now) save('aceEra', { at: Date.now(), from: was, to: now }); } catch { /* 설정 저장은 그대로 */ }
+  return save('settings', s);
+};
 export const state = () => load('state', DEFAULT_STATE);
 export const saveState = s => save('state', s);
 

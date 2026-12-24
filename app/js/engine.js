@@ -170,7 +170,7 @@ export class Engine {
     // 🧹 한 번만: 오늘 AI 사용액을 0으로 (사용자 요청, 버튼 없이). 표시는 pt.aiDayZero 로 남겨 다시 안 함
     if (!S.load('aiDayZero', null)) { this.st.day.aiKRW = 0; S.save('aiDayZero', { at: Date.now() }); S.saveState(this.st); }
     this.api = bithumbFor(this.cfg);
-    this.llm = new AI({ claudeKey: this.cfg.claudeKey, model: this.cfg.model, agentModels: { ...S.DEFAULT_SETTINGS.agentModels, ...this.cfg.agentModels }, seenStore: { load: () => S.load('cacheSeen', {}), save: m => S.save('cacheSeen', m) }, gapStore: { load: () => S.load('cacheGaps', {}), save: m => S.save('cacheGaps', m) }, onCost: (usd, u, who) => {
+    this.llm = new AI({ claudeKey: this.cfg.claudeKey, model: this.cfg.model, agentModels: { ...S.DEFAULT_SETTINGS.agentModels, ...this.cfg.agentModels }, seenStore: { load: () => S.load('cacheSeen', {}), save: m => S.save('cacheSeen', m) }, gapStore: { load: () => S.load('cacheGaps', {}), save: m => S.save('cacheGaps', m) }, onWarn: (say, why) => { try { errAdd('error', `🧠 ${why}`, 'llm.js'); } catch { /* 기록만 */ } try { this.ui.say('ACE', say); } catch { /* 알림만 */ } }, onCost: (usd, u, who) => {
       this.creditBack(); // AI 호출이 됐으면 충전된 것
       this.rollDay(); // 🕛 v226.10 자정 넘어 끝난 회의: 어제 칸에 더했다가 다음 틱에 지워져 오늘 AI 예산에서 빠지던 것
       this.st.day.aiKRW += usd * this.cfg.usdKrw;
@@ -588,7 +588,7 @@ export class Engine {
     if (this.cfg.reflectBatch !== false && this.llm.batchSubmit) {
       try {
         const batchId = await this.llm.batchSubmit([{ id: 'r' + Date.now().toString(36), ...reflectReq(trade) }]);
-        S.append('reflectQ', { batchId, at: Date.now(), info });
+        S.append('reflectQ', { batchId, at: Date.now(), info, trade }); // trade: Batch 가 실패하면 바로 호출로 다시 쓰기용
         return 'batch';
       } catch { /* 바로 호출로 */ }
     }
@@ -615,6 +615,9 @@ export class Engine {
       for (const x of res) {
         if (x.usd) this.llm.onCost(x.usd, { ...(x.usage || {}), side: 1 }, 'ZEN');
         if (x.json) this.applyReflect(x.json, it.info);
+        else if (x.err && it.trade) { // 🔧 v226.17 검사: Batch 실패(예: 5.6 을 못 씀) → 바로 호출로 (5.6 못 쓰면 거기서 5.5 · 알림)
+          try { this.applyReflect(await reflect(this.llm, it.trade), it.info); } catch { /* 교훈 하나는 건너뜀 */ }
+        }
       }
     }
     S.save('reflectQ', keep);

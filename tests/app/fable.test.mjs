@@ -24,10 +24,10 @@ test('Fable 5.2 값: 입력 $8 · 출력 $40 · 캐시 읽기 $0.20', () => {
   assert.deepEqual(thinkOff('claude-fable-5-2'), {}, 'Fable 은 생각을 끄는 설정을 절대 안 보냄 (400)');
 });
 
-test('기본 설정: 승우만 Fable, 나머지 일(지훈·시완·리스크 점검)은 기본 모델 그대로', () => {
-  assert.equal(DEFAULT_SETTINGS.agentModels.ACE, 'claude-fable-5-2');
-  assert.equal(DEFAULT_SETTINGS.model, 'claude-opus-5-5');
-  assert.equal(DEFAULT_SETTINGS.agentModels.ZEN, 'claude-sonnet-5-5');
+test('기본 설정: 🧠 v226.17 승우 Opus 5.6 (Fable 은 ⚙에서 고를 수 있음), 나머지 일은 기본 모델 그대로', () => {
+  assert.equal(DEFAULT_SETTINGS.agentModels.ACE, 'claude-opus-5-6');
+  assert.equal(DEFAULT_SETTINGS.model, 'claude-opus-5-6');
+  assert.equal(DEFAULT_SETTINGS.agentModels.ZEN, 'claude-sonnet-5-6');
 });
 
 test('승우 요청은 Fable 로, 생각 깊이 한 단계 낮춤 (high→medium) · 대체 모델 설정 유지', async () => {
@@ -58,10 +58,10 @@ test('이 키로 Fable 을 못 쓰면(400 데이터 보관 등) 같은 요청을
   });
   const r = await l.ask({ system: 's', user: 'u', effort: 'high', who: 'ACE', schema: { type: 'object' } });
   assert.deepEqual(r.json, { a: 1 });
-  assert.deepEqual(seen, [{ model: 'claude-fable-5-2', effort: 'medium' }, { model: 'claude-opus-5-5', effort: 'high' }], 'Opus 로는 원래 깊이');
+  assert.deepEqual(seen, [{ model: 'claude-fable-5-2', effort: 'medium' }, { model: 'claude-opus-5-6', effort: 'high' }], 'Opus(🧠 v226.17 5.6)로는 원래 깊이');
   assert.ok(l.fableBad, '표시용 기록');
   await l.ask({ system: 's', user: 'u', effort: 'high', who: 'ACE' });
-  assert.deepEqual(seen[2], { model: 'claude-opus-5-5', effort: 'high' }, '다음부터는 바로 Opus');
+  assert.deepEqual(seen[2], { model: 'claude-opus-5-6', effort: 'high' }, '다음부터는 바로 Opus');
 });
 
 test('Fable 과 상관없는 400(충전금 부족 등)은 Opus 로 돌리지 않고 그대로 실패', async () => {
@@ -81,7 +81,7 @@ test('⚙ 화면: 승우 선택칸(Fable·Opus·Sonnet)과 저장 목록에 ACE'
   const html = fs.readFileSync(new URL('../../app/index.html', import.meta.url), 'utf8');
   const m = html.match(/<select name="am-ACE">([\s\S]*?)<\/select>/);
   assert.ok(m, '승우 선택칸');
-  assert.deepEqual([...m[1].matchAll(/value="([^"]+)"/g)].map(x => x[1]), ['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5']);
+  assert.deepEqual([...m[1].matchAll(/value="([^"]+)"/g)].map(x => x[1]), ['claude-opus-5-6', 'claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-6', 'claude-sonnet-5-5']); // 🧠 v226.17 Opus 5.6 기본 · Fable 남김
   const main = fs.readFileSync(new URL('../../app/js/main.js', import.meta.url), 'utf8');
   assert.match(main, /const AM = \['ACE', 'ZEN',/);
   assert.match(main, /fableBad/, '못 쓰면 💸 카드에 알림');

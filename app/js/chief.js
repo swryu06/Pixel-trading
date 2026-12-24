@@ -48,7 +48,7 @@ export function cleanChief(j) {
 
 // 보고 자료 (숫자만, 짧게). e: 엔진 (cfg · wideNow · llm · ph · st)
 export function chiefData(e, now = Date.now()) {
-  const c = e.cfg, today = e.ph?.().kst?.date || kstDay(now), ctx = { wideNow: e.wideNow, fableBad: e.llm?.claude?.fableBad, today };
+  const c = e.cfg, today = e.ph?.().kst?.date || kstDay(now), ctx = { wideNow: e.wideNow, fableBad: e.llm?.claude?.fableBad, down56: [...(e.llm?.claude?.bad56 || [])], today };
   const d = onePageData(c, ctx), s = d.s || {};
   const r2 = v => Number.isFinite(v) ? +(+v).toFixed(2) : null;
   const week = new Date(Date.parse(today + 'T00:00:00Z') - 6 * 86400e3).toISOString().slice(0, 10);
