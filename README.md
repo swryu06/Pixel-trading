@@ -5,5 +5,6 @@
 - 앱 주소: https://swryu06.github.io/Pixel-trading/
 - 설명서: [app/README.md](app/README.md)
 - 빗썸 키는 고정 IP가 필요합니다. 자동 주문은 AWS 전달 서버([relay/](relay/))를 거치고, 서버 없이 쓸 때는 **직접 주문 모드**(앱이 알려 주고 주문은 빗썸 앱에서)를 씁니다.
+- ☁️ 폰을 꺼도 24시간 매매하려면 같은 라이트세일 서버에 앱을 켜 두는 [server/](server/README.md) 를 씁니다 (폰은 보기·명령만).
 
 예전 서버용 토스증권 엔진은 지웠습니다. 필요하면 git 기록에 남아 있습니다.

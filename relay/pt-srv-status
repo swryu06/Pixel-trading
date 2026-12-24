@@ -1,0 +1,24 @@
+#!/bin/sh
+# 📋 24시간 매매 서버 상태:  sudo pt-srv-status   (키는 절대 안 보여 줌)
+echo "서비스: $(systemctl is-active pt-srv 2>/dev/null || echo 없음) · 전달 서버: $(systemctl is-active pt-relay 2>/dev/null || echo 없음)"
+MEM=$(systemctl show pt-srv -p MemoryCurrent --value 2>/dev/null || echo '')
+case "$MEM" in ''|*[!0-9]*) ;; *) echo "앱 메모리: $((MEM / 1048576))MB" ;; esac
+free -m | awk '/^Mem:/{print "서버 메모리: " $3 "/" $2 "MB 사용"} /^Swap:/{print "스왑: " $3 "/" $2 "MB"}'
+[ -s /etc/pt-srv/secrets.json ] && echo "키 파일: 있음" || echo "키 파일: 없음 (sudo pt-keys)"
+TOK=$(cat /etc/pt-srv/srv-token 2>/dev/null || true)
+J=$(curl -fsS --max-time 10 -H "X-PT-Srv: $TOK" http://127.0.0.1:8790/status 2>/dev/null || true)
+if [ -z "$J" ]; then echo "앱: 응답 없음 (켜지는 중이거나 꺼짐)"; else
+  printf '%s' "$J" | node -e '
+let s = ""; process.stdin.on("data", d => s += d).on("end", () => {
+  let o; try { o = JSON.parse(s); } catch { return console.log("앱: 응답을 못 읽음"); }
+  if (!o.ok) return console.log("앱: " + (o.err || "준비 중") + " · 켜진 지 " + Math.round((o.up || 0) / 60) + "분");
+  const age = o.beatAt ? Math.round((Date.now() - o.beatAt) / 1000) + "초 전" : "없음";
+  console.log(`앱 ${o.ver || ""} · 켜진 지 ${Math.round((o.up || 0) / 60)}분 · 마지막 틱 ${age}`);
+  console.log(`근무 ${o.running ? "켜짐" : "꺼짐"} · 오토 ${o.auto ? "켜짐" : "꺼짐"} · 새 매수 ${o.paused ? "멈춤" : "가능"} · 모드 ${o.mode || "?"}`);
+  console.log(`자산 ${Math.round(o.equity || 0).toLocaleString()}원 · 오늘 ${Math.round(o.dayPnl || 0).toLocaleString()}원 · 보유 ${(o.positions || []).length}개`);
+  if (o.phone) console.log("📱 폰이 실전 매매 중 (서버는 새로 안 삼)");
+  if (o.newVer) console.log("🆕 새 앱 있음: " + o.newVer + " (폰 서버 카드에서 받기)");
+});'
+fi
+echo "--- 최근 기록 ---"
+journalctl -u pt-srv -n 8 --no-pager -o cat 2>/dev/null || true

@@ -160,7 +160,7 @@ export async function social(picks, cfg = {}, { fetchImpl = globalThis.fetch.bin
 // 코인에 글이 하나라도 잡혔나
 export const hasSocial = c => !!c && ['stocktwits', 'bluesky', 'mastodon'].some(k => c[k]?.n > 0) || !!c?.biz?.threads;
 // 전달 서버 설정이 커뮤니티 경로를 아는 버전인가 ('new' | 'old' | 'down' | 'none')
-export const RELAY_VERSION = 'upbit-1';
+export const RELAY_VERSION = 'srv-2';
 export async function relayVersion(cfg, fetchImpl = globalThis.fetch.bind(globalThis)) {
   const base = relayBase(cfg?.relayIP);
   if (!base) return 'none';
