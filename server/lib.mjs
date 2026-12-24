@@ -1,5 +1,5 @@
 // ☁️ 24시간 매매 서버: runner 가 쓰는 순수 함수 (테스트 가능, 네트워크·브라우저 없음)
-// pt-srv-ver: srv-2  (runner.mjs · lib.mjs · package.json 이 같아야 설치됨)
+// pt-srv-ver: srv-3  (runner.mjs · lib.mjs · package.json 이 같아야 설치됨)
 // 키·비밀번호는 절대 밖으로 내보내지 않음: 상태 응답·설정 명령·로그 모두 여기서 걸러짐
 
 // app/js/backup.js SECRET_KEYS 와 같아야 함 (테스트가 확인)
@@ -9,12 +9,12 @@ export const STRIP_KEYS = new Set([...SECRET_KEYS, 'relayIP']);
 // 상태 응답에서 이름만 봐도 비밀인 칸은 통째로 뺌
 const SECRET_NAME = /secret|token|apikey|api_key|password|passwd|relaykey|privatekey/i;
 
-export const SRV_VER = 'srv-2';
-// 폰에서 오는 명령. lease = 폰이 실전 매매 중이라는 알림 (30초마다) · update = 대표님이 누를 때만 새 앱으로
+export const SRV_VER = 'srv-3';
+// 폰에서 오는 명령. lease = (펜스 꺼짐일 때만) 폰이 실전 매매 중이라는 알림 · 펜스 켜짐이면 아무것도 안 함 · update = 대표님이 누를 때만 새 앱으로
 export const CMDS = new Set(['start', 'stop', 'auto', 'pause', 'resume', 'reload', 'settings', 'lease', 'update']);
 // 같은 서버 안(pt-keys)에서만: 키 파일 다시 읽기 (Caddy 를 거친 요청은 거절)
 export const LOCAL_CMDS = new Set(['keys']);
-// 폰이 실전 매매 중이면 서버가 새로 사기 시작하는 명령은 거절
+// 서버가 새로 사기 시작하는 명령: 펜스 켜짐이면 임대(T6)로 · 꺼짐이면 v226 처럼 폰 실전 알림으로 거절
 export const BUY_CMDS = new Set(['start', 'auto', 'resume']);
 export const LEASE = { freshMs: 90e3, bootHoldMs: 10 * 60e3 };
 export const BODY_MAX = 64 * 1024;
@@ -132,6 +132,18 @@ export function makeBridge(page, { timeoutMs = 20e3 } = {}) {
       return false;
     },
     async undrain() { try { await this.cmd('undrain'); } catch { /* 그대로 */ } },
+    // 🔁 이어 매매 (proto 1) · 앱에 없으면 0
+    async proto() { try { return +(await ev(() => (globalThis.ptSrv && +globalThis.ptSrv.proto) || 0)) || 0; } catch { return 0; } },
+    async call(name, arg) {
+      const r = await ev(([n, a]) => { const f = globalThis.ptSrv?.[n]; if (typeof f !== 'function') throw new Error('앱에 ' + n + ' 없음'); return Promise.resolve(f.call(globalThis.ptSrv, a)).then(x => JSON.stringify(x ?? null)); }, [name, arg ?? null]);
+      try { return JSON.parse(r); } catch { return null; }
+    },
+    lease(a) { return this.call('lease', a); },
+    syncTake(a) { return this.call('syncTake', a); },
+    async syncAck(acked, need) { return ev(([a, n]) => Promise.resolve(globalThis.ptSrv.syncAck(a, n)).then(() => true), [acked || {}, need || []]); },
+    syncImport(a) { return this.call('syncImport', a); },
+    takeover(a) { return this.call('takeover', a); },
+    async freeze() { return !!(await this.call('freeze')); },
     // 값은 돌려받지 않음 (로그·응답에 남지 않게)
     async secrets(obj) { await ev(o => Promise.resolve(globalThis.ptSrv.secrets(o)).then(() => true), obj); return true; },
   };
@@ -139,16 +151,27 @@ export function makeBridge(page, { timeoutMs = 20e3 } = {}) {
 
 // 제어 API: {method, path, body, headers} → {code, json}
 // ctx = { bridge, up(): 초, reload(force): Promise<msg>, update(): Promise<msg>, keys(): Promise<msg>,
-//         lease(on): {ok,msg,live?}, leaseAt(): ms, newVer(): 글자, values: 키 값 목록, token: Caddy 가 붙이는 X-PT-Srv 값 }
+//         lease(on): {ok,msg,live?}, leaseAt(): ms, newVer(): 글자, values: 키 값 목록, token: Caddy 가 붙이는 X-PT-Srv 값,
+//         ctl: LeaseCtl (lease.mjs · 임대·펜스·동기화) }
 export async function handle(req, ctx) {
-  const path = String(req.path || '').split('?')[0];
+  const full = String(req.path || '');
+  const path = full.split('?')[0];
   const h = req.headers || {};
   const vals = ctx.values || [];
   const safe = s => redactValues(String(s?.message || s || ''), vals).slice(0, 200);
   // 같은 서버의 다른 프로그램·크롬 속 웹 페이지가 함부로 못 부르게: 비밀 토큰(Caddy·pt-keys 만 앎)
   if (ctx.token && h['x-pt-srv'] !== ctx.token) return { code: 403, json: { ok: false, msg: 'forbidden' } };
+  const ctl = ctx.ctl || null;
+  // 🔁 펜스: Caddy forward_auth 만 (X-PT-Gate: fa · /srv 로는 못 옴) · 동기 · 오류도 409 (5xx 는 '모름' 이 되므로 절대 안 냄)
+  if (path === '/fence') {
+    if (h['x-pt-gate'] !== 'fa') return { code: 403, json: { ok: false, msg: 'forbidden' } };
+    if (!ctl) return { code: 409, json: { error: { name: 'pt_fence_err', message: 'no lease', epoch: 0, holder: 'none' } } };
+    return ctl.fence(h);
+  }
+  if (ctl && (path.startsWith('/lease') || path.startsWith('/sync/'))) return leaseRoutes(req.method, path, full, req.body, h, ctl);
   if (req.method === 'GET' && path === '/status') {
     const extra = { up: ctx.up(), phone: leaseFresh(ctx.leaseAt?.()), newVer: ctx.newVer?.() || '' };
+    if (ctl) extra.lease = { ...ctl.summary(), on: ctl.fenceOn(), policy: ctl.lease.policy, scope: ctl.lease.scope, beatAgoS: ctl.lease.holder === 'phone' ? Math.round((Date.now() - ctl.beatAt) / 1e3) : null };
     try {
       const st = await ctx.bridge.status();
       if (!st) return { code: 200, json: { ok: false, ...extra, err: '앱 준비 중' } };
@@ -165,12 +188,15 @@ export async function handle(req, ctx) {
         if (h['x-forwarded-for'] || h.via) return { code: 403, json: { ok: false, msg: '서버 안에서만' } };
         return { code: 200, json: { ok: true, msg: safe(await ctx.keys()) } };
       }
-      if (c.cmd === 'lease') return { code: 200, json: await ctx.lease(c.arg?.on !== false) };
+      if (c.cmd === 'lease') return { code: 200, json: ctl?.fenceOn() ? { ok: true, msg: '알겠어요' } : await ctx.lease(c.arg?.on !== false) };
       if (c.cmd === 'reload') return { code: 200, json: { ok: true, msg: safe(await ctx.reload(false)) } };
       if (c.cmd === 'update') return { code: 200, json: { ok: true, msg: safe(await ctx.update()) } };
       // 폰이 실전 매매 중이면 서버가 새로 사기 시작하지 않음 (두 곳에서 같은 계좌로 사지 않게)
       const buys = BUY_CMDS.has(c.cmd) && !(c.cmd === 'auto' && c.arg?.on === false);
-      if (buys && leaseFresh(ctx.leaseAt?.())) {
+      if (buys && ctl?.fenceOn()) {
+        const g = await ctl.startCmd(c.cmd);
+        if (!g.ok) return { code: 200, json: { ok: false, msg: safe(g.msg) } };
+      } else if (buys && leaseFresh(ctx.leaseAt?.())) {
         const st = await ctx.bridge.status().catch(() => null);
         if (!st || st.mode === 'live') return { code: 200, json: { ok: false, msg: '📱 폰이 실전 매매 중이에요 · 폰 근무를 먼저 끄세요' } };
       }
@@ -178,6 +204,27 @@ export async function handle(req, ctx) {
       return { code: 200, json: { ok: r?.ok !== false, msg: safe(r?.msg || '') } };
     } catch (e) { return { code: 200, json: { ok: false, msg: safe(e) } }; }
   }
+  return { code: 404, json: { ok: false, msg: 'not found' } };
+}
+
+// 🔁 임대·동기화 길 (§4) · 본문은 JSON 만
+async function leaseRoutes(method, path, full, body, h, ctl) {
+  const q = Object.fromEntries(new URLSearchParams(full.includes('?') ? full.slice(full.indexOf('?') + 1) : ''));
+  let b = null;
+  if (method === 'POST') {
+    if (!/^application\/json\b/i.test(String(h['content-type'] || ''))) return { code: 415, json: { ok: false, msg: 'JSON 만' } };
+    try { b = JSON.parse(body || '{}'); } catch { return { code: 400, json: { ok: false, msg: 'JSON 아님' } }; }
+    if (!plain(b)) return { code: 400, json: { ok: false, msg: 'JSON 아님' } };
+  }
+  try {
+    if (method === 'GET' && path === '/lease') return { code: 200, json: ctl.getLease(String(q.dev || '')) };
+    if (method === 'POST' && path === '/lease/hb') return ctl.hb(b);
+    if (method === 'POST' && path === '/lease/sleep') return ctl.sleep(b);
+    if (method === 'POST' && path === '/lease/request') return await ctl.request(b);
+    if (method === 'POST' && path === '/lease/release') return ctl.release(b);
+    if (method === 'GET' && path === '/sync/pull') return ctl.pull(q);
+    if (method === 'POST' && path === '/sync/push') return ctl.push(h, b);
+  } catch (e) { return { code: 500, json: { ok: false, msg: String(e?.code || e?.message || 'error').slice(0, 80) } }; }
   return { code: 404, json: { ok: false, msg: 'not found' } };
 }
 

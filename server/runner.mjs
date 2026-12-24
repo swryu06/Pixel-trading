@@ -1,13 +1,16 @@
 #!/usr/bin/env node
 // ☁️ 픽셀 트레이딩 24시간 매매 서버
-// pt-srv-ver: srv-2  (runner.mjs · lib.mjs · package.json 이 같아야 설치됨)
+// pt-srv-ver: srv-3  (runner.mjs · lib.mjs · lease.mjs · mirror.mjs · synccore.mjs · package.json 이 같아야 설치됨)
 //  라이트세일 서버에서 앱(GitHub Pages)을 화면 없는 크롬으로 켜 두고 24시간 근무시킴.
 //  폰은 /srv 로 상태를 보고 명령만 보냄. 키는 /etc/pt-srv/secrets.json (600) 에서만 읽고 절대 출력하지 않음.
+//  🔁 v227 이어 매매: 임대(lease.json) · 펜스(/fence + 표시 파일) · 동기화 거울(mirror) 은 크롬과 상관없이 늘 켜져 있음 (serve 먼저)
 import { chromium } from 'playwright';
 import http from 'node:http';
 import { readFileSync, writeFileSync, renameSync } from 'node:fs';
 import path from 'node:path';
-import { makeBridge, handle, readBody, decideWatch, decideUpdate, parseSwVersion, secretValues, redactValues, leaseFresh, leaseHold, tradingLive, WATCH, PORT } from './lib.mjs';
+import { makeBridge, handle, readBody, decideWatch, decideUpdate, parseSwVersion, secretValues, redactValues, leaseFresh, leaseHold, tradingLive, stripSecrets, WATCH, PORT } from './lib.mjs';
+import { LeaseCtl } from './lease.mjs';
+import { Mirror } from './mirror.mjs';
 
 const APP_URL = process.env.APP_URL || 'https://swryu06.github.io/Pixel-trading/app/';
 const PROFILE = process.env.PT_PROFILE || '/var/lib/pt-srv/profile';
@@ -16,6 +19,9 @@ const TOKEN_FILE = process.env.PT_TOKEN || '/etc/pt-srv/srv-token';
 const STATE = path.join(path.dirname(PROFILE), 'runner.json'); // 폰 실전 알림 시각 · 크롬 실패 횟수 (키 없음)
 const RELAY_IP_FILE = '/var/lib/pt-relay/ip';
 const SW_URL = new URL('sw.js', APP_URL).href;
+const LIB = path.dirname(PROFILE); // /var/lib/pt-srv (lease.json · fence.jsonl · mirror)
+const FENCE_DIR = process.env.PT_FENCE_DIR || '/var/lib/pt-fence'; // 표시 파일 (Caddy 가 runner 꺼졌을 때 봄)
+const FLAG = path.join(process.env.PT_FLAG_DIR || '/etc/pt-relay', 'fence-on'); // 있으면 펜스 켜짐 (srv-install 이 만듦)
 const T0 = Date.now();
 
 let ctx = null, page = null;
@@ -23,6 +29,7 @@ let loadedAt = 0, loadedV = '', newV = '', crashed = false, busy = false;
 let fails = 0, noapps = 0, relayIP = '', stopping = false;
 let values = []; // 키 값 (로그에서 지우는 데만 씀)
 let tg = null; // 텔레그램 (서버 알림용, 키 파일에서)
+let hasKeys = false; // 빗썸 키가 있나 (값은 안 남김)
 
 const log = s => console.log(redactValues(s, values).slice(0, 300));
 const short = e => String(e?.message || e).split('\n')[0];
@@ -41,6 +48,7 @@ function readSecrets() {
     if (!o || typeof o !== 'object') return {};
     const ip = readIP(); if (ip) o.relayIP = ip;
     values = secretValues(o);
+    hasKeys = !!(o.bithumbKey && o.bithumbSecret);
     tg = o.tgToken && o.tgChat ? { token: o.tgToken, chat: o.tgChat } : null;
     return o;
   } catch (e) {
@@ -68,6 +76,31 @@ async function swVersion() {
 }
 
 const bridge = makeBridge(() => page);
+const pageAlive = () => !!(page && !page.isClosed() && !crashed);
+
+// 🔁 거울 · 임대 (크롬 없이도 돎)
+const mirror = new Mirror(path.join(LIB, 'mirror'), {
+  log: s => log('거울: ' + s),
+  strip: o => stripSecrets(o),
+  redact: s => redactValues(s, values.flatMap(v => [v, JSON.stringify(v).slice(1, -1)])),
+});
+// 앱(ptSrv) 다리 · 페이지가 없으면 모두 실패 → 임대는 그대로 (가진 쪽이 계속 가짐)
+const appAd = {
+  ready: async () => pageAlive() && (await bridge.ready()),
+  proto: () => (pageAlive() ? bridge.proto() : Promise.resolve(0)),
+  idle: () => bridge.idle(),
+  cmd: (n, a) => bridge.cmd(n, a),
+  lease: a => bridge.lease(a),
+  freeze: () => bridge.freeze(),
+  syncTake: a => bridge.syncTake(a),
+  syncAck: (a, n) => bridge.syncAck(a, n),
+  syncImport: a => bridge.syncImport(a),
+  takeover: a => bridge.takeover(a),
+};
+const ctl = new LeaseCtl({
+  dir: LIB, markerDir: FENCE_DIR, journalFile: path.join(LIB, 'fence.jsonl'), flagFile: FLAG,
+  mirror, app: appAd, log, alert: t => alert(t), hasKeys: () => hasKeys,
+});
 
 // ── 페이지를 열고 닫는 일은 한 번에 하나만 (겹치면 앱이 두 개 떠서 두 번 살 수 있음)
 let chain = Promise.resolve();
@@ -79,7 +112,7 @@ function exclusive(fn) {
 
 // exclusive 안에서만 부름
 async function openPage(why) {
-  if (stopping) return;
+  if (stopping || !ctx) return;
   try {
     // 남은 페이지는 모두 닫음 (앱은 늘 하나)
     for (const p of ctx.pages()) await p.close().catch(() => {});
@@ -87,8 +120,9 @@ async function openPage(why) {
     const p = await ctx.newPage();
     page = p;
     crashed = false; fails = 0;
-    // 최근 10분 안에 폰이 실전 매매 중이었으면 앱이 새 매수 멈춤으로 켜지게
-    await p.addInitScript(([hold, at]) => { try { if (hold) localStorage.setItem('pt.srvLease', String(at)); else localStorage.removeItem('pt.srvLease'); } catch {} }, [leaseHold(leaseAt), leaseAt]);
+    // 펜스 꺼짐(v226 처럼)일 때만: 최근 10분 안에 폰이 실전 매매 중이었으면 앱이 새 매수 멈춤으로 켜지게 · 켜짐이면 임대가 대신함
+    const fenceOn = ctl.fenceOn();
+    await p.addInitScript(([hold, at]) => { try { if (hold) localStorage.setItem('pt.srvLease', String(at)); else localStorage.removeItem('pt.srvLease'); } catch {} }, [!fenceOn && leaseHold(leaseAt), leaseAt]);
     p.on('crash', () => { if (page === p) { crashed = true; log('앱 화면이 죽음 → 곧 다시 켬'); } });
     p.on('pageerror', e => log('앱 오류: ' + short(e)));
     loadedV = (await swVersion()) || loadedV;
@@ -102,6 +136,9 @@ async function openPage(why) {
     relayIP = s.relayIP || '';
     if (Object.keys(s).length) { await bridge.secrets(s); log('키 넣음'); }
     log('앱 켜짐');
+    // 🔁 임대 알려 주기 (서버가 가진 쪽이면 번호를 올려 예전 페이지를 막고 넘겨받음 · 아니면 보기만)
+    const how = await ctl.pageOpened();
+    if (how === 'old') log('앱이 이어 매매를 몰라요 (앱 업데이트 기다림 · 펜스가 켜져 있으면 서버 주문은 막힘)');
   } catch (e) {
     log('앱 열기 실패: ' + short(e));
   }
@@ -120,12 +157,14 @@ async function drainAndOpen(why, force) {
 
 async function reload(force) {
   if (busy) return '이미 다시 여는 중';
+  if (ctl.lease.phase !== 'held') return '폰으로 넘겨주는 중이라 나중에';
   const ok = await exclusive(() => drainAndOpen(force ? '강제' : '명령', force));
   return ok ? '다시 켬' : '주문·회의 중이라 나중에';
 }
 
 async function update() {
   if (busy) return '이미 다시 여는 중';
+  if (ctl.lease.phase !== 'held') return '폰으로 넘겨주는 중이라 나중에';
   const v = await swVersion();
   if (v) newV = v;
   if (!decideUpdate({ curV: loadedV, newV }).reload) return '이미 새 앱이에요';
@@ -159,7 +198,9 @@ async function lease(on) {
 // ── 30초마다 (겹치지 않게: 끝난 뒤에 다음 번 예약)
 async function watch() {
   try {
-    if (busy || stopping) return;
+    if (busy || stopping || !ctx) return;
+    // 넘겨주는 중에는 다시 열지 않음 (주문을 기다리는 중)
+    if (ctl.lease.phase !== 'held' || ctl.qBusy) return;
     // 서버 IP 가 바뀌면 앱에도 새 주소
     const ip = readIP();
     if (ip && relayIP && ip !== relayIP && page && !page.isClosed()) {
@@ -199,7 +240,7 @@ function serve(token) {
       return res.end(JSON.stringify({ ok: false, msg: e.code === 413 ? '너무 큼' : '읽기 실패' }));
     }
     const r = await handle({ method: req.method, path: req.url, body, headers: req.headers }, {
-      bridge, up: () => Math.round((Date.now() - T0) / 1e3), reload, update, keys, lease, leaseAt: () => leaseAt,
+      bridge, up: () => Math.round((Date.now() - T0) / 1e3), reload, update, keys, lease, leaseAt: () => leaseAt, ctl,
       newVer: () => (newV && loadedV && newV !== loadedV ? newV : ''), values, token,
     });
     res.writeHead(r.code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
@@ -210,10 +251,15 @@ function serve(token) {
   return srv;
 }
 
-async function main() {
-  readSecrets(); // 처음 켤 때 나오는 앱 오류 글에도 키가 안 섞이게 먼저 읽음
-  const token = readToken();
-  if (!token) log('토큰 파일 없음: 설치 스크립트를 다시 돌려 주세요');
+// 🔁 임대 점검 (1초마다 · 겹치지 않게) · 크롬을 다시 여는 중에는 건너뜀
+function loopLease() {
+  if (stopping) return;
+  (busy ? Promise.resolve() : ctl.tick()).catch(e => log('임대 점검 오류: ' + short(e))).finally(() => setTimeout(loopLease, 1e3));
+}
+
+// 크롬 켜기 · 꺼지면 이 프로그램 안에서 다시 켬 (점점 늦게 10초 → 최대 10분 · 3번째부터 텔레그램) · 제어 API·펜스는 그동안에도 답함
+async function launch() {
+  if (stopping || ctx) return;
   try {
     ctx = await chromium.launchPersistentContext(PROFILE, {
       headless: true,
@@ -223,31 +269,51 @@ async function main() {
       args: ['--disable-gpu', '--disable-dev-shm-usage', '--disable-extensions', '--mute-audio', '--disable-crash-reporter', '--disable-breakpad', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'],
     });
   } catch (e) {
-    // 크롬이 안 켜짐 (라이브러리 없음·메모리): 점점 늦게 다시 (10초 → 최대 10분) · 3번째부터 텔레그램
     const n = (+loadState().launchFails || 0) + 1; saveState({ launchFails: n });
     log('크롬 시작 실패: ' + short(e));
     if (n >= 3) await alert(`크롬이 안 켜져요 (${n}번째). 설치 스크립트를 다시 돌려 주세요.`);
-    await new Promise(r => setTimeout(r, Math.min(600e3, 10e3 * 2 ** Math.min(6, n - 1))));
-    process.exit(1);
+    setTimeout(launch, Math.min(600e3, 10e3 * 2 ** Math.min(6, n - 1)));
+    return;
   }
   saveState({ launchFails: 0 });
-  await ctx.addInitScript(() => { try { localStorage.setItem('pt.srvHost', '1'); localStorage.setItem('pt.o3d', 'off'); } catch {} });
-  const onClose = () => { log('브라우저 꺼짐 → 서비스 다시 시작'); process.exit(1); };
-  ctx.on('close', onClose);
-  const srv = serve(token);
+  const c = ctx;
+  await c.addInitScript(() => { try { localStorage.setItem('pt.srvHost', '1'); localStorage.setItem('pt.o3d', 'off'); } catch {} });
+  c.on('close', onClose);
   await exclusive(() => openPage('시작'));
+}
+function onClose() {
+  if (stopping) return;
+  log('브라우저 꺼짐 → 다시 켬 (임대·펜스는 그대로)');
+  ctx = null; page = null;
+  const n = (+loadState().launchFails || 0) + 1; saveState({ launchFails: n });
+  setTimeout(launch, Math.min(600e3, 3e3 * 2 ** Math.min(7, n - 1)));
+}
+
+async function main() {
+  readSecrets(); // 처음 켤 때 나오는 앱 오류 글에도 키가 안 섞이게 먼저 읽음
+  const token = readToken();
+  if (!token) log('토큰 파일 없음: 설치 스크립트를 다시 돌려 주세요');
+  // 🔁 거울·임대를 먼저 (크롬보다) · 표시 파일을 다시 쓴 뒤에야 듣기 시작
+  mirror.load();
+  ctl.boot();
+  log(`임대: ${ctl.lease.holder} · 번호 ${ctl.lease.epoch} · 펜스 ${ctl.fenceOn() ? '켜짐' : '꺼짐'} · 거울 rev ${mirror.head}`);
+  const srv = serve(token);
+  setTimeout(loopLease, 1e3);
   setTimeout(loopWatch, WATCH.everyMs);
   setTimeout(loopNew, 60e3);
+  await launch();
   // 끌 때: 크롬을 차분히 닫아야 앱 저장소(주문 기록)가 디스크에 써짐
-  //  주문·회의 중이면 새 매수를 막고 20초까지 기다림 (systemd 는 30초 기다려 줌)
+  //  주문·회의 중이면 새 매수를 막고 20초까지 기다림 (systemd 는 30초 기다려 줌) · 임대는 그대로 (다시 켜지면 T7)
   const stop = async () => {
     if (stopping) return; stopping = true;
     log('끄는 중'); srv.close();
     const wait = (ms) => new Promise(r => setTimeout(r, ms));
-    if (page && !page.isClosed() && !crashed) await Promise.race([bridge.drain(15e3), wait(16e3)]).catch(() => {});
+    if (pageAlive()) await Promise.race([bridge.drain(15e3), wait(16e3)]).catch(() => {});
     await Promise.race([chain, wait(3e3)]); // 다시 여는 중이면 잠깐 기다림
-    ctx.off('close', onClose); // 이 처리만 뺌 (모두 지우면 Playwright 자신의 닫힘 대기까지 지워져 close() 가 멈춤)
-    await Promise.race([ctx.close().catch(() => {}), wait(8e3)]);
+    if (ctx) {
+      ctx.off('close', onClose); // 이 처리만 뺌 (모두 지우면 Playwright 자신의 닫힘 대기까지 지워져 close() 가 멈춤)
+      await Promise.race([ctx.close().catch(() => {}), wait(8e3)]);
+    }
     process.exit(0);
   };
   process.on('SIGTERM', stop); process.on('SIGINT', stop);

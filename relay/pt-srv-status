@@ -7,6 +7,7 @@ free -m | awk '/^Mem:/{print "서버 메모리: " $3 "/" $2 "MB 사용"} /^Swap:
 [ -s /etc/pt-srv/secrets.json ] && echo "키 파일: 있음" || echo "키 파일: 없음 (sudo pt-keys)"
 TOK=$(cat /etc/pt-srv/srv-token 2>/dev/null || true)
 J=$(curl -fsS --max-time 10 -H "X-PT-Srv: $TOK" http://127.0.0.1:8790/status 2>/dev/null || true)
+[ -f /etc/pt-relay/fence-on ] && echo "펜스: 켜짐" || echo "펜스: 꺼짐 (폰 혼자 매매 · v226 처럼)"
 if [ -z "$J" ]; then echo "앱: 응답 없음 (켜지는 중이거나 꺼짐)"; else
   printf '%s' "$J" | node -e '
 let s = ""; process.stdin.on("data", d => s += d).on("end", () => {
@@ -16,7 +17,9 @@ let s = ""; process.stdin.on("data", d => s += d).on("end", () => {
   console.log(`앱 ${o.ver || ""} · 켜진 지 ${Math.round((o.up || 0) / 60)}분 · 마지막 틱 ${age}`);
   console.log(`근무 ${o.running ? "켜짐" : "꺼짐"} · 오토 ${o.auto ? "켜짐" : "꺼짐"} · 새 매수 ${o.paused ? "멈춤" : "가능"} · 모드 ${o.mode || "?"}`);
   console.log(`자산 ${Math.round(o.equity || 0).toLocaleString()}원 · 오늘 ${Math.round(o.dayPnl || 0).toLocaleString()}원 · 보유 ${(o.positions || []).length}개`);
-  if (o.phone) console.log("📱 폰이 실전 매매 중 (서버는 새로 안 삼)");
+  const l = o.lease;
+  if (l) console.log(`매매하는 쪽: ${l.holder === "server" ? "☁️ 서버" : l.holder === "phone" ? "📱 폰" : "없음"} · 번호 ${l.epoch} · ${l.phase === "held" ? "그대로" : l.phase === "draining" ? "넘겨주는 중" : l.phase === "frozen" ? "얼림" : "넘겨받는 중"} · 펜스 ${l.on ? "켜짐" : "꺼짐"} · 정책 ${l.policy || "?"} · 범위 ${l.scope || "?"}${l.beatAgoS != null ? " · 폰 소식 " + l.beatAgoS + "초 전" : ""}`);
+  if (o.phone && !(l && l.on)) console.log("📱 폰이 실전 매매 중 (서버는 새로 안 삼)");
   if (o.newVer) console.log("🆕 새 앱 있음: " + o.newVer + " (폰 서버 카드에서 받기)");
 });'
 fi

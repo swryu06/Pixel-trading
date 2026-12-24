@@ -11,7 +11,7 @@ export PLAYWRIGHT_BROWSERS_PATH="$DIR/browsers"
 say() { printf '\n== %s\n' "$1"; }
 [ "$(id -u)" = 0 ] || { echo "sudo 로 돌려 주세요: curl -fsSL $SRC/relay/srv-install.sh | sudo bash"; exit 1; }
 [ -d /opt/pt-relay ] || { echo "전달 서버(pt-relay)가 없습니다. 먼저 앱 ⚙ 의 전달 서버 설치 스크립트로 서버를 만드세요."; exit 1; }
-VER=srv-2  # runner.mjs · lib.mjs · package.json 의 pt-srv-ver 와 같아야 함
+VER=srv-3  # runner.mjs · lib.mjs · lease.mjs · mirror.mjs · synccore.mjs · package.json 의 pt-srv-ver 와 같아야 함
 
 echo "⚠ 폰에서 실전 근무 중이면 먼저 끄세요 (설치 중 전달 서버가 잠깐 다시 켜질 수 있음). 10초 기다립니다…"
 sleep 10
@@ -75,18 +75,21 @@ id pt-srv >/dev/null 2>&1 || useradd --system --home-dir /var/lib/pt-srv --shell
 mkdir -p "$DIR" /var/lib/pt-srv /etc/pt-srv
 chown pt-srv:pt-srv /var/lib/pt-srv && chmod 700 /var/lib/pt-srv
 chown root:pt-srv /etc/pt-srv && chmod 750 /etc/pt-srv
+# 🔁 펜스 표시 파일 폴더: runner(pt-srv)가 쓰고 전달 서버(Caddy, pt-relay)는 있는지만 봄
+mkdir -p /var/lib/pt-fence
+chown pt-srv:pt-relay /var/lib/pt-fence && chmod 750 /var/lib/pt-fence
 [ -f /etc/pt-srv/secrets.json ] && chown pt-srv:pt-srv /etc/pt-srv/secrets.json && chmod 600 /etc/pt-srv/secrets.json
 
 # 4) 프로그램 받기 (한 묶음으로: 세 파일의 버전이 다르면 Pages 가 아직 바뀌는 중 → 멈춤)
 say "프로그램 받기"
 TMPD=$(mktemp -d)
-for f in runner.mjs lib.mjs package.json package-lock.json; do
+for f in runner.mjs lib.mjs lease.mjs mirror.mjs synccore.mjs package.json package-lock.json; do
   curl -fsSL --retry 5 "$SRC/server/$f?v=$(date +%s)" -o "$TMPD/$f"
 done
-for f in runner.mjs lib.mjs package.json; do
+for f in runner.mjs lib.mjs lease.mjs mirror.mjs synccore.mjs package.json; do
   grep -q "$VER" "$TMPD/$f" || { echo "❌ $f 버전이 $VER 가 아니에요 (방금 올라온 앱이면 10분 뒤 다시 돌려 주세요)"; rm -rf "$TMPD"; exit 1; }
 done
-for f in runner.mjs lib.mjs package.json package-lock.json; do mv "$TMPD/$f" "$DIR/$f"; done
+for f in runner.mjs lib.mjs lease.mjs mirror.mjs synccore.mjs package.json package-lock.json; do mv "$TMPD/$f" "$DIR/$f"; done
 for f in pt-keys pt-srv-status; do
   curl -fsSL --retry 5 "$SRC/relay/$f?v=$(date +%s)" -o "/usr/local/bin/$f.new" && mv "/usr/local/bin/$f.new" "/usr/local/bin/$f"
   chmod 755 "/usr/local/bin/$f"
@@ -142,7 +145,8 @@ Environment=PLAYWRIGHT_BROWSERS_PATH=$DIR/browsers
 Environment=NODE_ENV=production
 ExecStart=$NODE $DIR/runner.mjs
 Restart=always
-RestartSec=15
+# 임대·펜스를 맡으므로 빨리 다시 켬 (꺼진 동안은 Caddy 가 표시 파일로 판단)
+RestartSec=3
 # 메모리: 750MB 부터 느리게 · 1100MB 에서 끊김 (스왑 포함) · 크롬 화면 하나가 죽어도 서비스 전체는 안 끔 (앱이 다시 켬)
 MemoryHigh=750M
 MemoryMax=1100M
@@ -153,7 +157,7 @@ TimeoutStopSec=30
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
-ReadWritePaths=/var/lib/pt-srv
+ReadWritePaths=/var/lib/pt-srv /var/lib/pt-fence
 ProtectHome=true
 ProtectKernelTunables=true
 ProtectKernelModules=true
@@ -171,6 +175,7 @@ curl -fsSL --retry 5 "$SRC/relay/Caddyfile?v=$(date +%s)" -o /opt/pt-relay/Caddy
 CK=$(mktemp -d)
 RIP=$(cat /var/lib/pt-relay/ip 2>/dev/null || echo 127.0.0.1)
 if ! grep -q "respond \"$VER\"" /opt/pt-relay/Caddyfile.new || ! env HOME="$CK" XDG_DATA_HOME="$CK" XDG_CONFIG_HOME="$CK" SITE="$(echo "$RIP" | tr . -).sslip.io" RELAY_KEY="$(cat /etc/pt-relay/key)" APP_ORIGIN=https://swryu06.github.io UPSTREAM=https://api.bithumb.com \
+    PT_FLAG_DIR=/etc/pt-relay PT_FENCE_DIR=/var/lib/pt-fence PT_RUNNER=127.0.0.1:8790 PT_FB_PORT=8791 PT_TOKEN_FILE=/etc/pt-relay/srv-token \
     /opt/pt-relay/caddy validate --config /opt/pt-relay/Caddyfile.new --adapter caddyfile >/dev/null 2>&1; then
   rm -rf "$CK" /opt/pt-relay/Caddyfile.new
   echo "❌ 새 전달 서버 설정이 맞지 않아 예전 설정을 그대로 둡니다 (10분 뒤 다시 돌려 주세요)"; exit 1
@@ -202,6 +207,16 @@ if [ -z "$OK" ]; then
 fi
 if [ -s /etc/pt-srv/secrets.json ]; then START='켜짐'; else START='켜짐 · 키를 넣어야 실전 가능'; fi
 
+# 8) 🔁 펜스 켜기 (서버 프로그램이 답한 뒤에만) · 켜지면 예전 앱(v226 까지)은 주문이 막힘
+say "펜스 켜기 (두 곳에서 같은 계좌로 사지 않게)"
+if [ ! -f /etc/pt-relay/fence-on ]; then
+  echo "⚠ 폰 앱을 먼저 새로 고침(v227)하세요 — 예전 앱은 주문이 막혀요. 10초 기다립니다…"
+  sleep 10
+  : > /etc/pt-relay/fence-on
+  chmod 644 /etc/pt-relay/fence-on
+fi
+echo "펜스 켜짐 (급할 때 끄기: sudo rm /etc/pt-relay/fence-on · 먼저 폰 ⚙ 서버 모드를 끄세요)"
+
 IP=$(cat /var/lib/pt-relay/ip 2>/dev/null || echo '서버 IP')
 cat <<EOF
 
@@ -211,8 +226,8 @@ cat <<EOF
  1. sudo pt-keys            ← 빗썸 키 넣기 (화면에 안 보임)
  2. 라이트세일 고정 IP 꼭 붙이기 (IP 가 바뀌면 빗썸 주문이 막힘)
  3. 빗썸 → API 관리 → 허용 IP 에 $IP 등록 (출금 권한은 끄기)
- 4. 폰: 보유 코인을 다 판 뒤 근무 끄기 → ⚙ ☁️ 서버 보기 켜기
- 5. 서버 카드에서 근무 켜기
+ 4. 폰 앱 새로 고침 (v227 이상) → ⚙ ☁️ 서버 모드 '🔁 이어 매매 (추천)'
+ 5. 폰 화면이 켜져 있으면 폰이, 꺼지면 1분 뒤 서버가 이어서 매매해요
 
 ⚠ 라이트세일 스냅샷에는 키가 들어 있어요. 남에게 주지 마세요.
 

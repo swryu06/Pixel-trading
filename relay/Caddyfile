@@ -8,6 +8,8 @@
 			wrap console
 			request>headers>X-Relay-Key delete
 			request>headers>X-Pt-Srv delete
+			request>headers>Authorization delete
+			request>headers>X-Pt-Ord delete
 		}
 	}
 }
@@ -36,7 +38,7 @@
 	@preflight method OPTIONS
 	handle @preflight {
 		header Access-Control-Allow-Origin "{$APP_ORIGIN}"
-		header Access-Control-Allow-Headers "authorization, content-type, accept, x-relay-key"
+		header Access-Control-Allow-Headers "authorization, content-type, accept, x-relay-key, x-pt-owner, x-pt-epoch, x-pt-dev, x-pt-ord"
 		header Access-Control-Allow-Methods "GET, POST, DELETE, OPTIONS"
 		header Access-Control-Max-Age "86400"
 		header Vary "Origin"
@@ -52,7 +54,7 @@
 	# 서버 설정 버전 (앱이 업데이트됐는지 확인용, 비밀번호 없이)
 	handle /version {
 		header Access-Control-Allow-Origin "{$APP_ORIGIN}"
-		respond "srv-2" 200
+		respond "srv-3" 200
 	}
 
 	# 앱 비밀번호가 틀리면 거절
@@ -62,39 +64,92 @@
 		respond "relay key mismatch" 403
 	}
 
+	# 🔁 펜스가 켜져 있나 (앱이 1분마다 봄) · fence-on 파일은 서버 설치(srv-install)가 만듦
+	handle /pt/fence {
+		header Access-Control-Allow-Origin "{$APP_ORIGIN}"
+		header Cache-Control "no-store"
+		@on file {
+			root {$PT_FLAG_DIR:/etc/pt-relay}
+			try_files /fence-on
+		}
+		respond @on "on" 200
+		respond "off" 200
+	}
+
 	# 빗썸 API 경로만 전달
+	#  🔁 펜스 켜짐이면 주문·취소(GET·HEAD 가 아닌 것)는 먼저 runner 에게 물어봄 (임대를 가진 쪽 + 지금 번호만 통과 · 아니면 409)
+	#  runner 가 꺼져 있으면 8791(아래) 이 표시 파일만 보고 판단 (지금 가진 쪽만 통과)
 	handle /v1/* {
 		header >Access-Control-Allow-Origin "{$APP_ORIGIN}"
 		# v170: 앱이 Retry-After(몇 초 뒤 다시)를 읽게 (헤더만, 새 경로 아님)
 		header >Access-Control-Expose-Headers "Retry-After"
 		header >Vary "Origin"
-		reverse_proxy {$UPSTREAM} {
-			header_up Host {http.reverse_proxy.upstream.host}
-			header_up -X-Relay-Key
-			header_up -Origin
-			header_up -Referer
-			header_up -X-Forwarded-For
-			header_up -X-Forwarded-Host
-			header_up -X-Forwarded-Proto
-			header_down -Access-Control-Allow-Origin
+		@fence {
+			not method GET HEAD
+			file {
+				root {$PT_FLAG_DIR:/etc/pt-relay}
+				try_files /fence-on
+			}
+		}
+		route {
+			forward_auth @fence {$PT_RUNNER:127.0.0.1:8790} 127.0.0.1:{$PT_FB_PORT:8791} {
+				uri /fence
+				lb_policy first
+				lb_retries 1
+				fail_duration 10s
+				max_fails 1
+				transport http {
+					dial_timeout 1s
+					response_header_timeout 3s
+				}
+				header_up -Authorization
+				header_up -X-Relay-Key
+				header_up -Cookie
+				header_up X-PT-Srv "{file.{$PT_TOKEN_FILE:/etc/pt-relay/srv-token}}"
+				header_up X-PT-Gate fa
+			}
+			reverse_proxy {$UPSTREAM} {
+				header_up Host {http.reverse_proxy.upstream.host}
+				header_up -X-Relay-Key
+				header_up -Origin
+				header_up -Referer
+				header_up -X-Forwarded-For
+				header_up -X-Forwarded-Host
+				header_up -X-Forwarded-Proto
+				header_up -X-PT-Owner
+				header_up -X-PT-Epoch
+				header_up -X-PT-Dev
+				header_up -X-PT-Ord
+				header_up -X-PT-Gate
+				header_up -X-PT-Srv
+				header_down -Access-Control-Allow-Origin
+			}
 		}
 	}
 
 	# ☁️ 24시간 매매 서버 (같은 서버 안의 runner, 127.0.0.1만). 비밀번호 검사 뒤에만 열림
 	handle /srv/* {
-		request_body {
-			max_size 64KB
+		# 펜스는 Caddy 만 물어봄 (폰이 /srv 로 부를 수 없음)
+		@sf path /srv/fence /srv/fence/*
+		handle @sf {
+			respond 404
 		}
-		uri strip_prefix /srv
-		header >Access-Control-Allow-Origin "{$APP_ORIGIN}"
-		header >Vary "Origin"
-		header >Cache-Control "no-store"
-		reverse_proxy 127.0.0.1:8790 {
-			header_up -X-Relay-Key
-			header_up -Cookie
-			# 서버 프로그램은 이 토큰이 맞을 때만 답함 (같은 서버의 다른 프로그램이 함부로 못 부르게)
-			header_up X-PT-Srv "{file./etc/pt-relay/srv-token}"
-			header_down -Access-Control-Allow-Origin
+		handle {
+			request_body {
+				max_size 64KB
+			}
+			uri strip_prefix /srv
+			header >Access-Control-Allow-Origin "{$APP_ORIGIN}"
+			header >Vary "Origin"
+			header >Cache-Control "no-store"
+			reverse_proxy {$PT_RUNNER:127.0.0.1:8790} {
+				header_up -X-Relay-Key
+				header_up -Cookie
+				header_up -X-PT-Gate
+				# 서버 프로그램은 이 토큰이 맞을 때만 답함 (같은 서버의 다른 프로그램이 함부로 못 부르게)
+				header_up X-PT-Srv "{file.{$PT_TOKEN_FILE:/etc/pt-relay/srv-token}}"
+				header_down -Access-Control-Allow-Origin
+			}
 		}
 	}
 
@@ -169,4 +224,22 @@
 			respond "srv down" {err.status_code}
 		}
 	}
+}
+
+# 🔁 펜스 예비 (runner 가 꺼졌거나 답이 없을 때 Caddy 가 여기로 물어봄 · 이 서버 안에서만)
+#  표시 파일 /var/lib/pt-fence/<owner>-<epoch>-<dev> 가 있으면 통과 (지금 임대를 가진 쪽) · 아니면 409 (닫힌 쪽으로)
+http://127.0.0.1:{$PT_FB_PORT:8791} {
+	bind 127.0.0.1
+	@holder {
+		header_regexp o X-PT-Owner ^(phone|server)$
+		header_regexp e X-PT-Epoch ^[0-9]{1,12}$
+		header_regexp d X-PT-Dev ^[a-z0-9]{3,40}$
+		file {
+			root {$PT_FENCE_DIR:/var/lib/pt-fence}
+			try_files /{http.request.header.X-PT-Owner}-{http.request.header.X-PT-Epoch}-{http.request.header.X-PT-Dev}
+		}
+	}
+	respond @holder 200
+	header Content-Type application/json
+	respond `{"error":{"name":"pt_fenced","message":"runner down"}}` 409
 }

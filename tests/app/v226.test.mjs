@@ -231,7 +231,7 @@ test('☁️ 합치기: 폰 오토 버튼 {cmd:auto,on} → 서버 프로그램�
   delete globalThis.ptSrv;
   // 같은 경로·같은 명령 이름
   assert.deepEqual([...L.CMDS].sort(), ['auto', 'lease', 'pause', 'reload', 'resume', 'settings', 'start', 'stop', 'update'].sort());
-  assert.match(read('relay/Caddyfile'), /handle \/srv\/\* \{[\s\S]*?uri strip_prefix \/srv[\s\S]*?reverse_proxy 127\.0\.0\.1:8790/);
+  assert.match(read('relay/Caddyfile'), /handle \/srv\/\* \{[\s\S]*?uri strip_prefix \/srv[\s\S]*?reverse_proxy (\{\$PT_RUNNER:)?127\.0\.0\.1:8790/);
   assert.match(read('app/js/srvview.js'), /\/srv\/\$\{path\}/);
   assert.equal((await import('../../app/js/social.js')).RELAY_VERSION, 'srv-2');
 });

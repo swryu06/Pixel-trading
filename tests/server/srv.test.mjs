@@ -22,19 +22,20 @@ test('Caddyfile: /srv 는 비밀번호 검사(@nokey) 뒤에만 · 127.0.0.1:879
   const nokey = c.indexOf('handle @nokey'), srv = c.indexOf('handle /srv/*');
   assert.ok(nokey > 0 && srv > 0);
   assert.ok(srv > nokey, '/srv 가 비밀번호 검사 뒤');
-  assert.equal(c.indexOf('/srv'), srv + 'handle '.length, '검사 전에 /srv 이야기 없음');
+  assert.equal(c.indexOf(' /srv'), srv + 'handle'.length, '검사 전에 /srv 이야기 없음');
   assert.equal((c.match(/handle \/srv/g) || []).length, 1);
   const block = c.slice(srv, c.indexOf('\n\t}\n', srv));
   assert.match(block, /uri strip_prefix \/srv/);
-  assert.match(block, /reverse_proxy 127\.0\.0\.1:8790/);
+  assert.match(block, /reverse_proxy \{\$PT_RUNNER:127\.0\.0\.1:8790\}/);
   assert.match(block, /header >Access-Control-Allow-Origin "\{\$APP_ORIGIN\}"/);
   assert.match(block, /header_up -X-Relay-Key/);
   assert.match(block, /max_size 64KB/);
-  assert.match(c, /handle \/version \{\n[^\n]*\n\t\trespond "srv-2" 200/);
+  assert.match(c, /handle \/version \{\n[^\n]*\n\t\trespond "srv-3" 200/);
   // 로그에 비밀번호가 안 남게 · 서버 프로그램 토큰 · /srv 가 꺼져 있을 때 짧은 답
   assert.match(c, /log default \{\n\t\tformat filter \{[\s\S]*?request>headers>X-Relay-Key delete/);
   assert.match(c, /request>headers>X-Pt-Srv delete/);
-  assert.match(block, /header_up X-PT-Srv "\{file\.\/etc\/pt-relay\/srv-token\}"/);
+  assert.match(block, /header_up X-PT-Srv "\{file\.\{\$PT_TOKEN_FILE:\/etc\/pt-relay\/srv-token\}\}"/);
+  assert.match(c, /request>headers>Authorization delete/); assert.match(c, /request>headers>X-Pt-Ord delete/);
   assert.match(c, /handle_errors \{[\s\S]*?orig_uri\.path\}\.startsWith\("\/srv\/"\)[\s\S]*?respond "srv down"/);
   // 나머지는 그대로
   assert.match(c, /handle \/v1\/\* \{/);
@@ -55,7 +56,7 @@ test('설치 스크립트 문법 (sh · dash · bash) · bash 전용 문법 없�
     assert.ok(statSync(p).mode & 0o111, `${f} 실행 권한`);
   }
   const ins = read('relay/srv-install.sh');
-  for (const m of [/MemoryMax=1100M/, /MemoryHigh=750M/, /OOMPolicy=continue/, /KillMode=mixed/, /ProtectSystem=strict/, /ReadWritePaths=\/var\/lib\/pt-srv/, /RestrictAddressFamilies=/, /caddy validate --config \/opt\/pt-relay\/Caddyfile\.new/, /cmp -s \/opt\/pt-relay\/Caddyfile\.new/, /Caddyfile\.old \/opt\/pt-relay\/Caddyfile && systemctl restart pt-relay/, /npm ci --omit=dev/, /크롬 켜지는지 시험/, /runuser -u pt-srv/, /Amazon Linux 2 에서는/, /-lt 700/, /grep -q "\$VER"/, /srv-token/, /Restart=always/, /After=network-online\.target pt-relay\.service/, /playwright install --with-deps chromium/, /\/var\/lib\/pt-srv/, /\/etc\/pt-srv/, /useradd --system[^\n]*pt-srv/, /swapon/, /systemctl restart pt-relay/, /\$SRC\/relay\/Caddyfile/, /\$SRC\/server\/\$f/, /sudo pt-keys/])
+  for (const m of [/MemoryMax=1100M/, /MemoryHigh=750M/, /OOMPolicy=continue/, /KillMode=mixed/, /ProtectSystem=strict/, /ReadWritePaths=\/var\/lib\/pt-srv \/var\/lib\/pt-fence\n/, /RestartSec=3\n/, /chown pt-srv:pt-relay \/var\/lib\/pt-fence && chmod 750/, /for f in runner\.mjs lib\.mjs lease\.mjs mirror\.mjs synccore\.mjs package\.json;/, /RestrictAddressFamilies=/, /caddy validate --config \/opt\/pt-relay\/Caddyfile\.new/, /cmp -s \/opt\/pt-relay\/Caddyfile\.new/, /Caddyfile\.old \/opt\/pt-relay\/Caddyfile && systemctl restart pt-relay/, /npm ci --omit=dev/, /크롬 켜지는지 시험/, /runuser -u pt-srv/, /Amazon Linux 2 에서는/, /-lt 700/, /grep -q "\$VER"/, /srv-token/, /Restart=always/, /After=network-online\.target pt-relay\.service/, /playwright install --with-deps chromium/, /\/var\/lib\/pt-srv/, /\/etc\/pt-srv/, /useradd --system[^\n]*pt-srv/, /swapon/, /systemctl restart pt-relay/, /\$SRC\/relay\/Caddyfile/, /\$SRC\/server\/\$f/, /sudo pt-keys/])
     assert.match(ins, m);
   assert.match(ins, /SRC="\$\{PT_SRC:-https:\/\/swryu06\.github\.io\/Pixel-trading\}"/);
 });
@@ -302,7 +303,7 @@ test('runner: 127.0.0.1 만 · 키 파일 600 경로 · 가벼운 크롬 옵션 
   assert.match(r, /localStorage\.setItem\('pt\.o3d', 'off'\)/);
   assert.doesNotMatch(r, /console\.(log|error)\([^)]*(secret|readSecrets|JSON\.stringify\(s\))/i);
   assert.match(r, /const log = s => console\.log\(redactValues\(s, values\)/);
-  for (const f of ['server/runner.mjs', 'server/lib.mjs', 'relay/srv-install.sh', 'relay/pt-keys', 'server/README.md'])
+  for (const f of ['server/runner.mjs', 'server/lib.mjs', 'server/lease.mjs', 'server/mirror.mjs', 'server/synccore.mjs', 'relay/srv-install.sh', 'relay/pt-keys', 'relay/Caddyfile', 'server/README.md'])
     assert.doesNotMatch(read(f), /claude-(opus|sonnet|haiku)|gpt-\d/i, f);
   const pkg = JSON.parse(read('server/package.json'));
   assert.deepEqual(Object.keys(pkg.dependencies), ['playwright']);
@@ -311,7 +312,7 @@ test('runner: 127.0.0.1 만 · 키 파일 600 경로 · 가벼운 크롬 옵션 
   assert.equal(lock.packages['node_modules/playwright'].version, pkg.dependencies.playwright);
   // 세 파일 버전 표시가 같아야 설치됨
   assert.equal(pkg.ptSrvVer, L.SRV_VER);
-  for (const f of ['server/runner.mjs', 'server/lib.mjs']) assert.ok(read(f).includes('pt-srv-ver: ' + L.SRV_VER), f);
+  for (const f of ['server/runner.mjs', 'server/lib.mjs', 'server/lease.mjs', 'server/mirror.mjs', 'server/synccore.mjs']) assert.ok(read(f).includes('pt-srv-ver: ' + L.SRV_VER), f);
   assert.match(read('relay/srv-install.sh'), new RegExp('VER=' + L.SRV_VER));
   assert.match(read('relay/Caddyfile'), new RegExp('respond "' + L.SRV_VER + '"'));
 });
@@ -319,4 +320,26 @@ test('runner: 127.0.0.1 만 · 키 파일 600 경로 · 가벼운 크롬 옵션 
 test('GitHub Pages: 워크플로 없이 저장소 전체를 올림 (.nojekyll) → server/ · relay/ 도 받을 수 있음', () => {
   assert.ok(existsSync(path.join(ROOT, '.nojekyll')));
   assert.ok(!existsSync(path.join(ROOT, '.github/workflows')), '배포 워크플로가 생기면 server/ relay/ 포함 확인');
+});
+
+test('🔁 v227 runner: 임대·거울을 먼저 · 제어 API(펜스)를 크롬보다 먼저 · 크롬이 꺼져도 프로그램은 안 끔 · 페이지를 열 때 임대 알림', () => {
+  const r = read('server/runner.mjs');
+  const main = r.slice(r.indexOf('async function main()'));
+  const iBoot = main.indexOf('ctl.boot()'), iLoad = main.indexOf('mirror.load()'), iServe = main.indexOf('serve(token)'), iLaunch = main.indexOf('await launch()');
+  assert.ok(iLoad > 0 && iLoad < iBoot && iBoot < iServe && iServe < iLaunch, '거울 → 임대 → 듣기 → 크롬');
+  const onClose = r.slice(r.indexOf('function onClose()'), r.indexOf('async function main()'));
+  assert.doesNotMatch(onClose, /process\.exit/); assert.match(onClose, /setTimeout\(launch/);
+  const launch = r.slice(r.indexOf('async function launch()'), r.indexOf('function onClose()'));
+  assert.doesNotMatch(launch, /process\.exit/, '크롬이 안 켜져도 펜스는 계속');
+  assert.match(r, /const how = await ctl\.pageOpened\(\)/);
+  assert.match(r, /\[!fenceOn && leaseHold\(leaseAt\), leaseAt\]/, 'pt.srvLease 는 펜스 꺼짐일 때만');
+  assert.match(r, /if \(ctl\.lease\.phase !== 'held' \|\| ctl\.qBusy\) return;/, '넘겨주는 중엔 감시가 다시 열지 않음');
+  assert.match(r, /function loopLease\(\) \{\n\s+if \(stopping\) return;/);
+  // 설치: runner 가 답한 뒤에만 펜스 켜기 · 그 전에 경고
+  const ins = read('relay/srv-install.sh');
+  const iOk = ins.indexOf('http://127.0.0.1:8790/status'), iWarn = ins.indexOf('⚠ 폰 앱을 먼저 새로 고침(v227)하세요'), iOn = ins.indexOf(': > /etc/pt-relay/fence-on');
+  assert.ok(iOk > 0 && iOk < iWarn && iWarn < iOn, '답한 뒤 경고 뒤 켜기');
+  assert.match(ins, /chmod 644 \/etc\/pt-relay\/fence-on/);
+  assert.match(read('relay/pt-srv-status'), /매매하는 쪽/);
+  assert.match(read('server/README.md'), /sudo rm \/etc\/pt-relay\/fence-on/);
 });
