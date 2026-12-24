@@ -28,7 +28,7 @@ import { AUTH_KEYS } from './synccore.mjs';
 // 얼려서 넘길 때 보내는 기록 (보유·설정·근무·일지·데스크 …) · 큰 배울 기록은 그 전에 (startDrain)
 export const FREEZE_KEYS = AUTH_KEYS.filter(k => k !== 'run');
 
-export const LEASE = { beatMs: 10e3, deadMs: 60e3, sleepMs: 15e3, bootGraceMs: 60e3, drainMaxMs: 180e3, drainPollMs: 1e3, grantPollMs: 1e3, srvPullMs: 5e3, appImportMs: 30e3, retryDeniedMs: 60e3, takeRetryMs: 10e3, alertMs: 30 * 60e3, journalMax: 4 << 20, denyLogMs: 1e3, reqFreshMs: 30e3, readyMs: 90e3, takeAlertMs: 5 * 60e3, fbSettleMs: 300, stopWaitMs: 12e3, orphanMs: 15e3, phoneSeenMs: 150e3, reconMs: 15e3 };
+export const LEASE = { beatMs: 10e3, deadMs: 60e3, sleepMs: 15e3, bootGraceMs: 60e3, drainMaxMs: 180e3, drainPollMs: 1e3, grantPollMs: 1e3, srvPullMs: 5e3, appImportMs: 30e3, retryDeniedMs: 60e3, takeRetryMs: 10e3, alertMs: 30 * 60e3, journalMax: 4 << 20, denyLogMs: 1e3, reqFreshMs: 30e3, readyMs: 90e3, takeAlertMs: 5 * 60e3, fbSettleMs: 300, stopWaitMs: 12e3, orphanMs: 15e3, phoneSeenMs: 150e3, reconMs: 15e3, takeFailHoldMs: 600e3, yieldMaxMs: 60e3 };
 export const HOLDERS = ['none', 'phone', 'server'];
 export const PHASES = ['held', 'draining', 'frozen', 'taking'];
 export const POLICIES = ['off', 'view', 'handoff'];
@@ -328,6 +328,7 @@ export class LeaseCtl {
     this.grantFI = null; this.fbSeen = new Map(); this.fbKeys = null; this.stopping = false;
     // 🧰 v227 설치: 마지막으로 본 폰 (펜스 꺼짐에도 v227 폰은 1분마다 인사) · 서버 앱이 v226 처럼 매매하던 중인가 · 주인 없음 점검 시각
     this.lastPhone = null; this.legacyMe = false; this.orphanAt = 0; this.takeOpts = null;
+    this.takeFailAt = 0; this.yieldAt = 0; // 🔁 v227 반복 검사 4: 마지막 넘겨받기 실패 시각 · 주인 없음에서 폰에게 양보하기 시작한 시각
   }
 
   fenceOn() { try { return existsSync(this.d.flagFile); } catch { return false; } }
@@ -342,8 +343,16 @@ export class LeaseCtl {
     catch (e) { this.alertOnce('펜스 표시 파일을 못 정리해요: ' + (e?.code || e?.message), 'marker'); saveLeaseFile(this.d.dir, l); this.lease = l; try { writeMarkers(this.d.markerDir, l); } catch { /* 위에서 알림 */ } }
     const now = this.now();
     this.bootAt = now; this.beatAt = now; this.lastHbAt = now; // 켜진 뒤 60초는 넘겨받지 않음 (폰에게 시간)
-    if (this.lease.holder === 'phone') this.readyEp = this.lease.epoch; // 다시 켜짐: 가진 폰은 받아 넣었다고 봄 (예전처럼 · '끔' 에서 잠든 주인 폰을 빼앗지 않게)
+    // 다시 켜짐: 가진 폰이 받아 넣은 적이 있으면(ready 파일의 번호가 같음) 그대로 봄 ('끔' 에서 잠든 주인 폰을 빼앗지 않게)
+    //  🔁 v227 반복 검사 4: 받아 넣은 적이 없는 폰은 아님 → 죽거나 못 받아 넣으면 '끔' 에서도 다시 넘겨받음 (다시 켜기가 손절 공백을 영원히 만들지 않게)
+    if (this.lease.holder === 'phone') { const r = this.readReady(); this.readyEp = r === this.lease.epoch ? r : -1; }
     return this;
+  }
+  readReady() { try { const o = JSON.parse(readFileSync(path.join(this.d.dir, 'ready.json'), 'utf8')); return Number.isInteger(o?.epoch) ? o.epoch : -1; } catch { return -1; } }
+  markReady(ep) {
+    if (this.readyEp === ep) return;
+    this.readyEp = ep;
+    try { const f = path.join(this.d.dir, 'ready.json'); writeFileSync(f + '.tmp', JSON.stringify({ epoch: ep }), { mode: 0o600 }); renameSync(f + '.tmp', f); } catch (e) { this.log('ready 파일을 못 씀: ' + (e?.code || e?.message || e)); }
   }
 
   // 예전 표시 지움(fsync · 못 지우면 throw: 임대는 그대로) → 디스크에 → 새 표시 → 그다음에야 남에게 알림 (commitLease)
@@ -397,7 +406,13 @@ export class LeaseCtl {
 
   me(dev) { return this.lease.holder === 'phone' && typeof dev === 'string' && dev === this.lease.dev; }
   summary() { const l = this.lease; return { holder: l.holder, epoch: l.epoch, phase: l.phase }; }
-  base(dev) { const l = this.lease; return { ok: true, epoch: l.epoch, holder: l.holder, phase: l.phase, me: this.me(dev) }; }
+  base(dev) { const l = this.lease; return { ok: true, epoch: l.epoch, holder: l.holder, phase: l.phase, me: this.me(dev), ...(this.srvDown() ? { srvDown: true } : {}) }; }
+  // 🔁 v227 반복 검사 4: 서버가 가졌지만 매매를 못 함 (넘겨받기 실패 · 서버 앱이 60초 넘게 답 없음) → 폰이 정책과 상관없이 바로 받게 (T3-fail · T3-dead)
+  srvDown() {
+    const l = this.lease;
+    if (l.holder !== 'server') return false;
+    return !!this.takeFail || (this.appDownSince != null && this.now() - this.appDownSince >= this.cfg.deadMs && !this.qBusy);
+  }
 
   // ── /fence (동기 · 크롬을 기다리지 않음)
   fence(h) {
@@ -459,13 +474,13 @@ export class LeaseCtl {
     const now = this.now(), l = this.lease;
     this.lastHbAt = now;
     // 펜스를 켜도 되는지 (설치) · 주인 없을 때 폰이 곧 받을지 (claim = 근무 켜짐 또는 보유·남은 주문)
-    this.lastPhone = { at: now, proto: +b.proto || 0, policy: POLICIES.includes(b.policy) ? b.policy : '', claim: !!(b.run || b.work) };
+    this.lastPhone = { at: now, proto: +b.proto || 0, policy: POLICIES.includes(b.policy) ? b.policy : '', claim: !!(b.run || b.work), visible: b.visible !== false };
     if (b.visible && this.sleepDrain?.dev === b.dev) this.sleepDrain = null;
     if (this.me(b.dev)) {
       this.beatAt = now;
       this.beat = { visible: !!b.visible, run: !!b.run, auto: !!b.auto, kill: !!b.kill, idle: !!b.idle, busy: !!b.busy, ready: b.ready !== false, mode: String(b.mode || '').slice(0, 8), proto: +b.proto || 0, at: now };
       if (b.visible || b.busy) { this.visibleAt = now; this.sleepAt = 0; this.sleepPending = false; }
-      if (b.ready === false) this.notReadyAt ??= now; else { this.notReadyAt = null; this.sleepPending = false; this.readyEp = l.epoch; } // 🔁 v227 검사: 주인인데 아직 못 받아 넣음
+      if (b.ready === false) this.notReadyAt ??= now; else { this.notReadyAt = null; this.sleepPending = false; this.markReady(l.epoch); } // 🔁 v227 검사: 주인인데 아직 못 받아 넣음
       // 🔁 v227 반복 검사: 받자마자 화면이 꺼진 채 아직 못 받아 넣은 주인 → 잠든 것과 같음 (바로 다시 넘겨받음)
       if (!b.visible && !b.busy && b.ready === false && !this.sleepAt) { this.sleepAt = now; this.sleepBusy = false; this.sleepPending = true; }
     }
@@ -532,7 +547,8 @@ export class LeaseCtl {
     if (this.sleepDrain?.dev === D) this.sleepDrain = null; // 다시 부탁함 = 깨어 있음
     if (this.stopping) return { code: 200, json: { ...this.base(D), state: 'denied', retryS: 30, msg: '☁️ 서버를 끄거나 다시 켜는 중이에요 · 잠시 뒤 다시' } };
     // 🔁 v227 반복 검사 3: 보기만이어도 아무도 안 가졌는데 서버가 못 맡으면(키 없음 · 앱 안 켜짐) 폰에게 (손절을 아무도 안 보지 않게)
-    if (l.policy === 'view' && !(l.holder === 'none' && (await this.cantTake()))) return { code: 200, json: { ...this.base(D), state: 'view', msg: '☁️ 서버 보기 모드예요' } };
+    //  🔁 v227 반복 검사 4: 서버가 가졌지만 매매를 못 하면(srvDown) 보기만이어도 아래 T3-fail · T3-dead 로 폰에게
+    if (l.policy === 'view' && !this.srvDown() && !(l.holder === 'none' && (await this.cantTake()))) return { code: 200, json: { ...this.base(D), state: 'view', msg: '☁️ 서버 보기 모드예요' } };
     if (this.me(D)) return { code: 200, json: { ...this.base(D), state: 'granted', ...this.fiFor(D) } };
     // 🔁 v227 검사: 받는 임대(T1 · T4-dead · T3-fail · T3-dead · T3)는 모두 펜스 기록을 함께 줌 (그 뒤에 지난 주문을 빗썸 목록으로 맞춤)
     if (l.holder === 'none') {
@@ -642,6 +658,8 @@ export class LeaseCtl {
   // 🔁 v227 반복 검사 3: 서버가 지금 넘겨받을 수 없는 까닭 ('' = 맡을 수 있음) · 보기만에서 폰이 놓기 전에 봄
   async cantTake() {
     if (!this.srvReady || !(await this.appReady())) return '☁️ 서버 앱이 준비 안 돼 폰이 계속 매매해요';
+    // 🔁 v227 반복 검사 4: 방금(10분 안) 넘겨받기에 실패했으면 다시 넘겨도 또 실패 → 폰이 계속 (놓고 받기를 되풀이하지 않게)
+    if (this.takeFailAt && this.now() - this.takeFailAt < this.cfg.takeFailHoldMs) return '☁️ 서버가 넘겨받지 못해 폰이 계속 매매해요';
     if (this.d.hasKeys?.()) return '';
     let mode = this.mirror.getJSON('settings')?.mode || ''; // orphanCheck 처럼: 거울 → 서버 앱 순
     if (!mode && typeof this.app.status === 'function') { try { mode = (await this.app.status())?.mode || ''; } catch { mode = ''; } }
@@ -752,13 +770,13 @@ export class LeaseCtl {
       if (r && r.ok === false) throw new Error(r.msg || '앱이 거절');
       if (this.lease.epoch !== L.epoch || this.lease.holder !== 'server') return false;
       this.persist({ ...this.lease, phase: 'held' });
-      this.takeFail = null; this.lastPull = this.now();
+      this.takeFail = null; this.takeFailAt = 0; this.lastPull = this.now();
       this.log(`☁️ 서버 매매 시작 (번호 ${L.epoch} · 범위 ${scope}${fenceIntents.length ? ` · 펜스 기록 ${fenceIntents.length}건 맞춰 봄` : ''})`);
       return true;
     } catch (e) {
       if (this.lease.epoch !== L.epoch || this.lease.holder !== 'server') return false; // 그사이 폰에게 넘어감
       // 🔁 v227 검사: 단계는 held 로 (폰이 부탁하면 바로 받게 · 표시 파일은 그대로) · 10초마다 다시
-      this.takeFail = { at: this.now(), since: this.takeFail?.since ?? this.now(), why };
+      this.takeFail = { at: this.now(), since: this.takeFail?.since ?? this.now(), why }; this.takeFailAt = this.now();
       if (this.lease.phase !== 'held') { try { this.persist({ ...this.lease, phase: 'held' }); } catch { /* 그대로 */ } }
       this.alertOnce('서버가 넘겨받지 못했어요 (보유 감시가 멈췄을 수 있어요): ' + String(e?.message || e).slice(0, 80), 'take');
       return false;
@@ -813,7 +831,11 @@ export class LeaseCtl {
     //  🔁 v227 합치기: 업그레이드(legacy)에도 · 펜스가 꺼져 있던 동안 폰은 1분마다만 인사하므로 phoneSeenMs (2분 반) 안에 봤으면
     //  폰이 안 받으면 15초마다 다시 봄 → 폰 소식이 끊기면 서버가 받음 (손절이 오래 비지 않게)
     const ppol = P?.policy || pol;
-    if (pol !== 'view' && ppol !== 'view' && P && P.claim && P.proto >= 1 && now - P.at <= (legacy ? this.cfg.phoneSeenMs : this.cfg.deadMs)) {
+    //  🔁 v227 반복 검사 4: 보이는 폰에게만 (숨은 폰은 넘겨받기를 부탁하지 않음) · 양보는 yieldMaxMs(60초)까지만 → 그래도 아무도 안 받으면 서버가 받음 (끔: 손절·매도만)
+    const wants = pol !== 'view' && ppol !== 'view' && P && P.claim && P.proto >= 1 && (legacy || P.visible !== false) && now - P.at <= (legacy ? this.cfg.phoneSeenMs : this.cfg.deadMs);
+    if (!wants || this.yieldEp !== l.epoch) { this.yieldEp = l.epoch; this.yieldAt = 0; } // 계속 양보한 시간만 셈 (이 번호 · 주인 없음)
+    if (wants && !this.yieldAt) this.yieldAt = now;
+    if (wants && now - this.yieldAt < (legacy ? this.cfg.phoneSeenMs : this.cfg.yieldMaxMs)) {
       if (legacy) this.log(`☁️ 업그레이드: 매매 중인 v227 폰을 봤어요 (${Math.round((now - P.at) / 1e3)}초 전) → 폰이 받게 기다림`);
       return false;
     }

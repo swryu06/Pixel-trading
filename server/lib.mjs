@@ -190,7 +190,11 @@ export async function handle(req, ctx) {
         seenAgoS: P ? Math.round(((ctl.now ? ctl.now() : Date.now()) - P.at) / 1e3) : null, seenProto: P ? P.proto : 0, seenPolicy: P ? P.policy : '' };
     }
     try {
-      const st = await ctx.bridge.status();
+      // 🔁 v227 반복 검사 4: 앱이 느려도(최대 20초) 몇 초 안에 답함 · 임대(lease)는 앱 없이 알므로 늘 넣음 → pt-keys·설치가 '답 없음'으로 보고 다시 켜지 않게
+      let tm = null;
+      const slow = new Promise(ok => { tm = setTimeout(() => ok('slow'), ctx.statusMs ?? 5e3); tm.unref?.(); });
+      const st = await Promise.race([ctx.bridge.status(), slow]).finally(() => clearTimeout(tm));
+      if (st === 'slow') return { code: 200, json: { ok: false, ...extra, err: '앱 느림 (답이 늦어요)' } };
       if (!st) return { code: 200, json: { ok: false, ...extra, err: '앱 준비 중' } };
       const out = sanitizeStatus(st, vals);
       return { code: 200, json: { ...out, ok: out.ok !== false, ...extra } };

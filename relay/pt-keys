@@ -78,20 +78,35 @@ chmod 600 "$TMP"
 mv -f "$TMP" "$F"
 unset PT_K_bithumbKey PT_K_bithumbSecret PT_K_claudeKey PT_K_tgToken PT_K_tgChat PT_K_relayKey
 
-if [ "$SAME" = 3 ]; then echo "✅ 키 그대로 · 서버는 건드리지 않음"; exit 0; fi
+if [ "$SAME" = 3 ]; then
+  # 🔁 v227 반복 검사 4: 키는 그대로여도 서버 앱에 한 번 더 읽힘 (지난번에 앱이 답이 없어 못 읽었을 수 있음) · 서버 프로그램은 다시 켜지 않음
+  KT=$(cat /etc/pt-srv/srv-token 2>/dev/null || true); R=''
+  if systemctl is-active --quiet pt-srv; then R=$(curl -fsS --max-time 40 -X POST -H 'content-type: application/json' -H "X-PT-Srv: $KT" -d '{"cmd":"keys"}' http://127.0.0.1:8790/cmd 2>/dev/null || true); fi
+  case "$R" in
+    *'키 다시 읽음'*) echo "✅ 키 그대로 · 서버 앱이 키를 다시 읽음 (서버는 다시 켜지 않음)" ;;
+    *'앱이 켜지면 넣어요'*) echo "✅ 키 그대로 · 서버 앱이 다시 열리는 중이라 열릴 때 키를 읽어요 (1분 뒤 sudo pt-srv-status)" ;;
+    *) echo "✅ 키 그대로 · ⚠ 서버 앱이 답이 없어 키를 아직 못 읽혔어요 (서버는 건드리지 않음)"
+       echo "   폰에서 앱을 열어 넘겨받은 뒤(📱 폰 표시) 'sudo systemctl restart pt-srv' 로 다시 켜거나, 1~2분 뒤 다시: sudo pt-keys" ;;
+  esac
+  exit 0
+fi
 # 서버가 켜져 있으면 끄지 않고 키만 다시 읽힘 (주문 중에 끊기지 않게)
 #  🔁 v227 반복 검사: 앱이 다시 열리는 중이면 열릴 때 새 키를 읽음 (다시 켜지 않음) · 서버 프로그램이 답이 없을 때만 다시 켬
 #   ☁️ 서버가 매매 주인이면 다시 켜지 않음 (다시 켜는 동안 손절이 안 나감)
 TOK=$(cat /etc/pt-srv/srv-token 2>/dev/null || true)
-R=''
-if systemctl is-active --quiet pt-srv; then R=$(curl -fsS --max-time 40 -X POST -H 'content-type: application/json' -H "X-PT-Srv: $TOK" -d '{"cmd":"keys"}' http://127.0.0.1:8790/cmd 2>/dev/null || true); fi
+R=''; RC=0
+if systemctl is-active --quiet pt-srv; then R=$(curl -fsS --max-time 40 -X POST -H 'content-type: application/json' -H "X-PT-Srv: $TOK" -d '{"cmd":"keys"}' http://127.0.0.1:8790/cmd 2>/dev/null) || RC=$?; fi
+# 🔁 v227 반복 검사 4: 답이 늦음(28 = 시간 넘김)은 꺼짐이 아님 → 다시 켜기 전에 매매 주인을 봄 (아래 *)
+[ -z "$R" ] && [ "$RC" = 28 ] && R='앱이 답 없음 (시간 넘김)'
 case "$R" in
   *'키 다시 읽음'*) echo "✅ 키 저장 · 서버가 새 키를 읽음. 'sudo pt-srv-status' 로 확인하세요." ;;
   *'앱이 켜지면 넣어요'*) echo "✅ 키 저장 · 서버 앱이 다시 열리는 중이라 열릴 때 새 키를 읽어요. 1분 뒤 'sudo pt-srv-status' 로 확인하세요." ;;
   '') systemctl restart pt-srv
       echo "✅ 키 저장 · 서버 프로그램이 답이 없어 다시 켬. 1분 뒤 'sudo pt-srv-status' 로 확인하세요." ;;
   *)
-    J=$(curl -fsS --max-time 10 -H "X-PT-Srv: $TOK" http://127.0.0.1:8790/status 2>/dev/null || true)
+    JRC=0; J=$(curl -fsS --max-time 10 -H "X-PT-Srv: $TOK" http://127.0.0.1:8790/status 2>/dev/null) || JRC=$?
+    # 🔁 반복 검사 4: 상태도 늦으면 임대 파일로 (서버·잠든 주인 폰이면 다시 켜지 않음)
+    if [ -z "$J" ] && [ "$JRC" = 28 ]; then J=$(node -e 'try { const l = JSON.parse(require("fs").readFileSync("/var/lib/pt-srv/lease.json", "utf8")); process.stdout.write(JSON.stringify({ ok: false, lease: { holder: l.holder, on: true, policy: l.policy, beatAgoS: null } })); } catch {}' 2>/dev/null || true); fi
     # 🔁 반복 검사 3: 주인 폰이 잠들어 있어도(서버가 곧 넘겨받아야 함) · 펜스 없이 서버가 실전 매매 중이어도 다시 켜지 않음 (켜진 뒤 1분 넘게 손절 공백)
     if [ -f /etc/pt-relay/fence-on ]; then FON=1; else FON=0; fi
     H=$(printf '%s' "$J" | PT_FON="$FON" node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { try { const j = JSON.parse(s), l = j.lease, fon = process.env.PT_FON === "1"; const pos = Array.isArray(j.positions) && j.positions.length > 0; let o = String((l && l.holder) || ""); if (fon && l && l.holder === "phone" && l.on !== false && l.policy !== "off" && (l.beatAgoS == null || l.beatAgoS > 15)) o = "server"; if (!fon && j.ok === true && j.running && j.mode === "live" && pos && !(l && l.holder === "phone")) o = "server"; process.stdout.write(o); } catch {} });' 2>/dev/null || true)

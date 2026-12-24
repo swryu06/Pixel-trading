@@ -6,7 +6,7 @@ globalThis.localStorage = { getItem: k => mem.has(k) ? mem.get(k) : null, setIte
 const LE = await import('../../app/js/lease.js');
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
-function phone({ policy = 'off', run = false, work = false, fence = 'off', fenceStatus = 200 } = {}) {
+function phone({ policy = 'off', run = false, work = false, fence = 'off', fenceStatus = 200, viewSrv = false } = {}) {
   const w = { fence, fenceStatus, sent: [], holds: [], holder: 'none', epoch: 0 };
   const store = new Map(); const ls = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) };
   const fetchImpl = async (url, init = {}) => {
@@ -16,6 +16,7 @@ function phone({ policy = 'off', run = false, work = false, fence = 'off', fence
     const me = w.holder === 'phone';
     if (p === '/srv/lease/hb') return { status: 200, json: async () => ({ ok: true, epoch: w.epoch, holder: w.holder, phase: 'held', me, drain: false, rev: 0 }) };
     if (p === '/srv/lease') return { status: 200, json: async () => ({ ok: true, epoch: w.epoch, holder: w.holder, phase: 'held', me, on: true }) };
+    if (p === '/srv/lease/request' && viewSrv) return { status: 200, json: async () => ({ ok: true, epoch: w.epoch, holder: w.holder, phase: 'held', me: false, state: 'view' }) }; // 서버가 맡을 수 있음 → 보기만
     if (p === '/srv/lease/request') { w.holder = 'phone'; w.epoch++; return { status: 200, json: async () => ({ ok: true, epoch: w.epoch, holder: 'phone', phase: 'held', me: true, state: 'granted' }) }; }
     return { status: 200, json: async () => ({ ok: true, items: [], rev: 0, more: false }) };
   };
@@ -46,10 +47,10 @@ test('🧰 F2 근무는 꺼졌지만 보유·남은 주문(hasWork)이 있어도
   assert.equal(w2.L.view().canOrder, false);
   // 주인 없음: '서버가 매매 중' 이 아니라 '주인을 정하는 중'
   assert.throws(() => w2.L.gate.headers(...SELL), e => e.kind === 'fenced' && e.message === LE.LMSG.NOBODY && !/서버가 매매 중/.test(e.message));
-  // view 정책은 받지 않음 · 서버 보기 글
-  const w3 = phone({ policy: 'view', run: true });
+  // view 정책: 주인 없음 + 할 일 → 서버에게 물음 (🔁 반복 검사 3: 서버가 못 맡으면 폰에게) · 서버가 맡을 수 있으면 'view' → 받지 않음 · 서버 보기 글
+  const w3 = phone({ policy: 'view', run: true, viewSrv: true });
   await w3.L.checkFence(); w3.fence = 'on'; await w3.L.checkFence(); await wait(50);
-  assert.equal(w3.reqs(), 0);
+  assert.equal(w3.reqs(), 1); assert.equal(w3.L.view().me, false);
   assert.throws(() => w3.L.gate.headers(...SELL), e => e.message === LE.LMSG.VIEW);
 });
 

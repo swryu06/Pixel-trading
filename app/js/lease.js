@@ -26,6 +26,7 @@ export const LMSG = Object.freeze({
   NOBODY: '☁️ 매매 주인을 정하는 중 · 잠시 뒤 다시', // 🧰 아무도 안 가짐 (펜스가 막 켜짐 등)
   OFF_HOLD: '☁️ 서버 확인이 꺼졌어요 · 근무를 다시 켜 주세요',
   SRV_CUT: '☁️ 서버와 3분째 연결이 안 돼요 · 손절 감시가 멈췄을 수 있어요',
+  SRV_DOWN: '☁️ 서버 프로그램 꺼짐 · 매도·손절만 (새 매수 막힘)',
   NO_TG: '⚠ 서버에 텔레그램이 없어요 → 서버가 매매하는 동안(폰이 꺼진 동안) 매매·손절 알림이 안 가요 (서버에서 sudo pt-keys)',
 });
 export const DEV_KEY = 'pt.devId', ME_KEY = 'pt.leaseMe';
@@ -195,6 +196,14 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
     legacyT = setT(() => { legacyT = null; if (!L.leased && L.on === false) { try { legacy(); } catch { /* 그대로 */ } } }, LEASE.legacyMs);
   }
 
+  // 🔁 v227 반복 검사 4: Caddy 는 닿는데 서버 프로그램(runner)만 꺼짐 (/srv/* → 502 'srv down', JSON 아님)
+  //  이 폰이 주인이었으면(같은 번호를 받아 넣음) 주인 그대로 → 매도·손절·취소는 Caddy 예비가 표시 파일로 판단 (새 매수는 예비가 막음 pt_nobuy)
+  //  그사이 서버가 넘겨받았으면 이 폰 표시 파일이 없어 예비가 막음 (pt_fenced · 번호 없음) → 두 번 팔지 않음
+  const srvDown = r => !!r && r.status >= 502 && r.status <= 504 && (!r.j || typeof r.j !== 'object');
+  function keepOnSrvDown() {
+    if (side !== 'phone' || L.on !== true || L.imported || !L.me || !(L.epoch > 0) || persistedMe() !== L.epoch) return;
+    L.imported = true; L.unconf = false; L.msg = LMSG.SRV_DOWN; apply();
+  }
   // ── 살아 있음 (폰 · 10초마다)
   const hbBody = () => {
     const r = run() || {}, c = cfg() || {};
@@ -208,7 +217,7 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
     // 🔁 v227 반복 검사 3: 서버에 텔레그램이 없음 → 이어 매매·끔 정책에서도 한 번 알림 (서버가 매매하는 동안 매매·손절 알림이 안 감)
     if (side === 'phone' && typeof j.tg === 'boolean') { L.tg = j.tg; if (!j.tg && !L.tgSaid && j.on !== false) { L.tgSaid = true; try { say?.(LMSG.NO_TG); } catch { /* 화면만 */ } } }
     if (Number.isFinite(+j.epoch)) L.epoch = Math.max(L.epoch, +j.epoch);
-    if (typeof j.holder === 'string') L.holder = j.holder;
+    if (typeof j.holder === 'string') { L.holder = j.holder; L.srvDown = j.srvDown === true; } // 🔁 v227 반복 검사 4: 서버가 가졌지만 매매를 못 함 (앱 꺼짐 · 넘겨받기 실패)
     if (typeof j.phase === 'string') L.phase = j.phase;
     L.drainFor = j.drainFor ?? null;
     // 받은 임대의 펜스 기록 (그 번호에 한 번만 · 🔁 v227 합치기: 이미 받아 넣은 번호면 버림 → GET /lease 로 다시 와도 두 번 맞추지 않음)
@@ -230,7 +239,7 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
     if (L.on !== true) return;
     let r;
     try { r = await call('lease/hb', { method: 'POST', body: hbBody() }); } catch { netBad(); return; }
-    if (r.status !== 200 || !r.j || typeof r.j !== 'object') { netBad(); return; } // 서버 프로그램이 잠깐 꺼짐 (502 등): 주인 그대로
+    if (r.status !== 200 || !r.j || typeof r.j !== 'object') { if (srvDown(r)) keepOnSrvDown(); netBad(); return; } // 서버 프로그램이 잠깐 꺼짐 (502 등): 주인 그대로
     netOk();
     const j = r.j || {};
     const mine = L.epoch, was = L.me && L.imported;
@@ -323,7 +332,8 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
     } catch { L.wanting = false; apply(); return false; } finally { reqBusy = false; L.wanting = false; apply(); }
   }
   // 🔁 v227 검사: 아무도 매매 주인이 아닌데 보유·남은 주문·근무가 있음 → 정책과 상관없이 (보기만도: 서버가 못 맡으면 서버가 폰에게 줌)
-  const orphan = () => { try { return L.holder === 'none' && (!!hasWork() || !!run()?.run); } catch { return false; } };
+  //  🔁 v227 반복 검사 4: 서버가 가졌지만 못 함(srvDown)도 주인 없음과 같음 → 보기만 정책이어도 폰이 받음 (서버가 다시 되면 보기만이 돌려줌)
+  const orphan = () => { try { return (L.holder === 'none' || (L.holder === 'server' && !!L.srvDown)) && (!!hasWork() || !!run()?.run); } catch { return false; } };
   // 정책대로 넘겨받기를 시작 (보일 때만)
   function maybeRequest({ ask = false } = {}) {
     if (side !== 'phone' || L.on !== true || L.me || reqBusy || hidden()) return;
@@ -417,7 +427,7 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
   async function syncStep() {
     if (side !== 'phone' || !sync || syncBusy || L.on !== true || reqBusy) return;
     syncBusy = true;
-    if (bgP) { try { await bgP; } catch { /* 그대로 */ } }
+    if (bgP) { try { await bgP; } catch { /* 그대로 */ } } // 🔁 v227 반복 검사 4: 기다려도 hb 는 막지 않음 (10초 고리가 hb 와 기록 맞추기를 따로 돌림)
     try {
       if (L.me && L.imported && !L.coop) await pushAll(false);
       else { try { await pullAll(); netOk(); } catch { netBad(); } }
@@ -436,7 +446,7 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
     try { r = await call(`lease?dev=${dev}`, { timeoutMs: LEASE.wakeTimeoutMs }); } catch { r = null; }
     L.wake = false;
     // 🔁 v227 검사: 답이 없으면 주인이라고 믿지 않음 (보기만 · 텔레그램도 쉼) → 3초 뒤 hb 가 확인하면 그대로 이어서 (같은 번호면 받아 넣지 않음)
-    if (!r || r.status !== 200 || !r.j) { if (was) { L.me = true; L.unconf = true; } netBad(); setT(() => beat().catch(() => {}), 3e3); return; }
+    if (!r || r.status !== 200 || !r.j) { if (was) { L.me = true; L.unconf = true; } if (srvDown(r)) keepOnSrvDown(); netBad(); setT(() => beat().catch(() => {}), 3e3); return; }
     netOk(); takeInfo(r.j);
     if (r.j.me && +r.j.epoch === mine && was) { L.imported = true; L.me = true; L.unconf = false; L.msg = ''; apply(); return; }
     if (r.j.me) { L.me = true; await adopt(); return; }
@@ -504,7 +514,11 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
     apply();
     if (side === 'phone') {
       checkFence().then(() => { if (L.on === true) beat().catch(() => {}); }).catch(() => {});
-      timers.push(setInterval(async () => { if (loopBusy) return; loopBusy = true; try { await beat(); await syncStep(); } catch { /* 다음에 */ } finally { loopBusy = false; } }, LEASE.beatMs));
+      // 🔁 v227 반복 검사 4: 살아 있음(hb)과 기록 맞추기를 떼어 놓음 → 느린 받기·보내기(최대 수십 초)가 hb 를 막아 서버가 살아 있는 폰을 '죽음'으로 보지 않게
+      timers.push(setInterval(async () => {
+        if (!loopBusy) { loopBusy = true; try { await beat(); } catch { /* 다음에 */ } finally { loopBusy = false; } }
+        syncStep().catch(() => {});
+      }, LEASE.beatMs));
       timers.push(setInterval(() => { checkFence().catch(() => {}); }, LEASE.fenceMs)); // 🔁 v227 검사: 켜져 있어도 1분마다 (급할 때 끈 것을 알게)
       fenceT = setInterval(() => { if (L.on === null) checkFence().catch(() => {}); }, LEASE.fenceRetryMs);
       timers.push(fenceT);

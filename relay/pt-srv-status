@@ -8,9 +8,12 @@ case "$MEM" in ''|*[!0-9]*) ;; *) echo "앱 메모리: $((MEM / 1048576))MB" ;; 
 free -m | awk '/^Mem:/{print "서버 메모리: " $3 "/" $2 "MB 사용"} /^Swap:/{print "스왑: " $3 "/" $2 "MB"}'
 [ -s /etc/pt-srv/secrets.json ] && echo "키 파일: 있음" || echo "키 파일: 없음 (sudo pt-keys)"
 TOK=$(cat /etc/pt-srv/srv-token 2>/dev/null || true)
-J=$(curl -fsS --max-time 10 -H "X-PT-Srv: $TOK" http://127.0.0.1:8790/status 2>/dev/null || true)
+JRC=0; J=$(curl -fsS --max-time 10 -H "X-PT-Srv: $TOK" http://127.0.0.1:8790/status 2>/dev/null) || JRC=$?
 [ -f /etc/pt-relay/fence-on ] && echo "펜스: 켜짐" || echo "펜스: 꺼짐 (폰 혼자 매매 · v226 처럼)"
-if [ -z "$J" ]; then echo "앱: 응답 없음 (켜지는 중이거나 꺼짐)"
+if [ -z "$J" ] && [ "$JRC" = 28 ]; then echo "앱: 서버 프로그램이 10초 넘게 답이 없어요 (켜져 있지만 느림 · 메모리 부족일 수 있어요 · 잠시 뒤 다시)"
+  # 🔁 v227 반복 검사 4: 느림은 꺼짐이 아님 → '켜세요' 안내 없이 매매하는 쪽만
+  [ -r /var/lib/pt-srv/lease.json ] && node -e 'try { const l = JSON.parse(require("fs").readFileSync("/var/lib/pt-srv/lease.json", "utf8")); console.log("매매하는 쪽: " + (l.holder === "server" ? "☁️ 서버" : l.holder === "phone" ? "📱 폰" : "없음") + " · 번호 " + l.epoch); } catch {}' 2>/dev/null || true
+elif [ -z "$J" ]; then echo "앱: 응답 없음 (켜지는 중이거나 꺼짐)"
   # 🔁 서버 프로그램이 꺼져 있는데 임대가 서버에 있으면: 아무도 손절을 못 냄
   if [ -f /etc/pt-relay/fence-on ] && [ -r /var/lib/pt-srv/lease.json ]; then
     H=$(node -e 'try { const l = JSON.parse(require("fs").readFileSync("/var/lib/pt-srv/lease.json", "utf8")); process.stdout.write(String(l.holder || "")); } catch {}' 2>/dev/null || true)
@@ -25,11 +28,14 @@ else
   printf '%s' "$J" | node -e '
 let s = ""; process.stdin.on("data", d => s += d).on("end", () => {
   let o; try { o = JSON.parse(s); } catch { return console.log("앱: 응답을 못 읽음"); }
-  if (!o.ok) return console.log("앱: " + (o.err || "준비 중") + " · 켜진 지 " + Math.round((o.up || 0) / 60) + "분");
-  const age = o.beatAt ? Math.round((Date.now() - o.beatAt) / 1000) + "초 전" : "없음";
-  console.log(`앱 ${o.ver || ""} · 켜진 지 ${Math.round((o.up || 0) / 60)}분 · 마지막 틱 ${age}`);
-  console.log(`근무 ${o.running ? "켜짐" : "꺼짐"} · 오토 ${o.auto ? "켜짐" : "꺼짐"} · 새 매수 ${o.paused ? "멈춤" : "가능"} · 모드 ${o.mode || "?"}`);
-  console.log(`자산 ${Math.round(o.equity || 0).toLocaleString()}원 · 오늘 ${Math.round(o.dayPnl || 0).toLocaleString()}원 · 보유 ${(o.positions || []).length}개`);
+  // 🔁 v227 반복 검사 4: 앱이 준비 안 됐거나 느려도 매매하는 쪽(임대)은 보여 줌
+  if (!o.ok) console.log("앱: " + (o.err || "준비 중") + " · 켜진 지 " + Math.round((o.up || 0) / 60) + "분");
+  else {
+    const age = o.beatAt ? Math.round((Date.now() - o.beatAt) / 1000) + "초 전" : "없음";
+    console.log(`앱 ${o.ver || ""} · 켜진 지 ${Math.round((o.up || 0) / 60)}분 · 마지막 틱 ${age}`);
+    console.log(`근무 ${o.running ? "켜짐" : "꺼짐"} · 오토 ${o.auto ? "켜짐" : "꺼짐"} · 새 매수 ${o.paused ? "멈춤" : "가능"} · 모드 ${o.mode || "?"}`);
+    console.log(`자산 ${Math.round(o.equity || 0).toLocaleString()}원 · 오늘 ${Math.round(o.dayPnl || 0).toLocaleString()}원 · 보유 ${(o.positions || []).length}개`);
+  }
   const l = o.lease;
   if (l) console.log(`매매하는 쪽: ${l.holder === "server" ? "☁️ 서버" : l.holder === "phone" ? "📱 폰" : "없음"} · 번호 ${l.epoch} · ${l.phase === "held" ? "그대로" : l.phase === "draining" ? "넘겨주는 중" : l.phase === "frozen" ? "얼림" : "넘겨받는 중"} · 펜스 ${l.on ? "켜짐" : "꺼짐"} · 정책 ${l.policy || "?"} · 범위 ${l.scope || "?"}${l.beatAgoS != null ? " · 폰 소식 " + l.beatAgoS + "초 전" : ""}`);
   if (l && l.on && l.holder === "server") console.log("⚠ 지금 끄면(systemctl stop) 다시 켤 때까지 손절이 안 나가요 · 오래 끌 거면 먼저 폰에서 넘겨받기");

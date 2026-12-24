@@ -69,7 +69,8 @@ test('🔁 반복2: takeoverDue 표 — 끔·보기는 받아 넣은 적 없는 
   assert.equal(takeoverDue({ ...base, beatAt: 1e9, notReadyAt: 1e9 - LEASE.readyMs - 1, lease: l, readySeen: false }), 'notready');
   assert.equal(takeoverDue({ ...base, beatAt: 1e9, sleepAt: 1e9 - 1, sleepPending: true, lease: l, readySeen: false }), 'sleep');
   const w = makeWorld({ policy: 'off' });
-  try { w.ctl.persist({ ...w.ctl.lease, holder: 'phone', dev: D, epoch: 5 }); w.ctl.boot(); assert.equal(w.ctl.readyEp, 5); } finally { w.done(); }
+  // 🔁 반복4: 받아 넣은 적이 있는 번호(ready.json)만 그대로 봄 · 한 번도 ready 를 못 들은 폰은 아님
+  try { w.ctl.persist({ ...w.ctl.lease, holder: 'phone', dev: D, epoch: 5 }); w.ctl.markReady(5); w.ctl.boot(); assert.equal(w.ctl.readyEp, 5); w.ctl.persist({ ...w.ctl.lease, epoch: 6 }); w.ctl.boot(); assert.equal(w.ctl.readyEp, -1); } finally { w.done(); }
 });
 
 test('🔁 반복2: 서버가 가진 쪽인데 서버 앱이 주인을 놓음 → runner 가 15초 안에 다시 알림 · 알림 한 번', async () => {

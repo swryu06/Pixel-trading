@@ -24,10 +24,12 @@ export function stripPush(o) {
   return c;
 }
 // 글 안에 키 값이 그대로 있으면 가림 (마지막 안전망)
-function scrub(obj, secrets) {
-  let s = JSON.stringify(obj);
-  for (const v of secrets) if (typeof v === 'string' && v.length >= 6) s = s.split(v).join('***');
-  return JSON.parse(s);
+//  🔁 v227 반복 검사 4: 글자 칸 안에서만 (숫자·구조는 그대로 → 늘 올바른 JSON) · 진짜 키만 (8자 넘고 숫자만이 아닌 값 · 채팅 번호는 숫자 속을 깨뜨림)
+export const STATUS_CRED = ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey', 'tgToken'];
+const leaves = (v, fn) => typeof v === 'string' ? fn(v) : Array.isArray(v) ? v.map(x => leaves(x, fn)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [fn(k), leaves(x, fn)])) : v;
+export function scrub(obj, secrets) {
+  const vals = secrets.filter(v => typeof v === 'string' && v.trim().length >= 8 && !/^[\d.]+$/.test(v.trim())).map(v => v.trim());
+  try { return leaves(obj, s => { for (const v of vals) s = s.split(v).join('***'); return s; }); } catch { return { ok: false, err: '상태를 못 만듦' }; }
 }
 
 // ── 상태 (키 없음)
@@ -52,7 +54,7 @@ export function srvStatus(engine, { ver = '', logs = [], trades = [], desk = nul
     logs: (logs || []).slice(-30).map(l => ({ who: String(l?.who || ''), text: redact(String(l?.text || '')).slice(0, 400), t: +l?.t || 0 })),
   };
   if (engine?.down) out.err = String(engine.down?.why || engine.down?.msg || '빗썸 연결 문제').slice(0, 200);
-  return scrub(out, SECRET_KEYS.map(k => cfg[k]));
+  return scrub(out, STATUS_CRED.map(k => cfg[k]));
 }
 
 // ── 주문·회의가 도는 중이 아니면 true (서버 새로고침 전에 확인)

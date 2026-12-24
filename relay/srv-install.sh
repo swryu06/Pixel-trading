@@ -24,7 +24,9 @@ srv_busy() {  # 0 = 지금 다시 켜면 손절이 빔 (BUSY = server · phone �
   [ "${PT_FORCE:-}" != 1 ] && command -v node >/dev/null 2>&1 || return 1
   if [ -f /etc/pt-relay/fence-on ]; then FON=1; else FON=0; fi
   TOK0=$(cat /etc/pt-srv/srv-token 2>/dev/null || true)
-  J0=$(curl -fsS --max-time 10 -H "X-PT-Srv: $TOK0" http://127.0.0.1:8790/status 2>/dev/null || true)
+  RC0=0; J0=$(curl -fsS --max-time 10 -H "X-PT-Srv: $TOK0" http://127.0.0.1:8790/status 2>/dev/null) || RC0=$?
+  # 🔁 v227 반복 검사 4: 답이 늦음(28 = 시간 넘김)은 꺼짐이 아님 → 임대 파일로 판단 (서버·잠든 주인 폰이면 멈춤)
+  if [ -z "$J0" ] && [ "$RC0" = 28 ] && [ "$FON" = 1 ]; then J0=$(node -e 'try { const l = JSON.parse(require("fs").readFileSync("/var/lib/pt-srv/lease.json", "utf8")); process.stdout.write(JSON.stringify({ ok: false, slow: true, lease: { holder: l.holder, epoch: l.epoch, on: true, policy: l.policy, beatAgoS: null } })); } catch {}' 2>/dev/null || true); fi
   [ -n "$J0" ] || return 1
   BUSY=$(printf '%s' "$J0" | PT_FON="$FON" node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { try { const j = JSON.parse(s), l = j.lease, fon = process.env.PT_FON === "1"; const pos = Array.isArray(j.positions) && j.positions.length > 0; const idle = j.ok === true && !j.running && Array.isArray(j.positions) && !pos; let o = ""; if (fon) { if (l && l.holder === "server" && !idle) o = "server"; else if (l && l.holder === "phone" && l.on !== false && l.policy !== "off" && !idle && (l.beatAgoS == null || l.beatAgoS > 15)) o = "phone"; } else if (j.ok === true && j.running && j.mode === "live" && pos && !(l && l.holder === "phone")) o = "v226"; process.stdout.write(o); } catch {} });' 2>/dev/null || true)
   [ -n "$BUSY" ]
@@ -153,7 +155,22 @@ done
 for f in runner.mjs lib.mjs lease.mjs mirror.mjs synccore.mjs package.json; do
   grep -q "$VER" "$TMPD/$f" || { echo "❌ $f 버전이 $VER 가 아니에요 (방금 올라온 앱이면 10분 뒤 다시 돌려 주세요)"; rm -rf "$TMPD"; exit 1; }
 done
-for f in runner.mjs lib.mjs lease.mjs mirror.mjs synccore.mjs package.json package-lock.json; do mv "$TMPD/$f" "$DIR/$f"; done
+# 🔁 v227 반복 검사 4: 새 프로그램은 옆 폴더($DIR.next)에서 먼저 준비 (npm ci · 크롬 시험) → 다 되면 서버 프로그램을 다시 켜기 바로 앞에서 바꿈
+#  중간에 실패하면 지금 프로그램(과 node_modules)은 그대로 · 다음 다시 켜기(재부팅·멈춤)에도 예전 것으로 켜짐
+NEXT="$DIR.next"
+PT_FILES="runner.mjs lib.mjs lease.mjs mirror.mjs synccore.mjs package.json package-lock.json"
+rm -rf "$NEXT"; mkdir -p "$NEXT"
+for f in $PT_FILES; do mv "$TMPD/$f" "$NEXT/$f"; done
+stage_fail() { rm -rf "$NEXT"; echo "❌ $1 → 새 프로그램으로 바꾸지 않았어요 (지금 서버 프로그램은 그대로 · 인터넷 확인 뒤 다시 돌려 주세요)"; exit 1; }
+srv_swap() {  # 준비된 새 프로그램으로 바꿈 · 예전 것은 $DIR/.prev 에 (켜지지 않으면 되돌림)
+  [ -d "$NEXT" ] || return 0
+  rm -rf "$DIR/.prev"; mkdir -p "$DIR/.prev"
+  for f in $PT_FILES node_modules; do
+    if [ -e "$DIR/$f" ]; then mv "$DIR/$f" "$DIR/.prev/$f"; fi
+    mv "$NEXT/$f" "$DIR/$f"
+  done
+  rm -rf "$NEXT"
+}
 for f in pt-keys pt-srv-status pt-fence; do
   # 못 받으면 멈춤 (예전 것을 몰래 쓰지 않게)
   if ! curl -fsSL --retry 5 "$SRC/relay/$f?v=$(date +%s)" -o "/usr/local/bin/$f.new" || ! head -n 1 "/usr/local/bin/$f.new" | grep -q '^#!/bin/sh'; then
@@ -178,26 +195,29 @@ cmp -s /etc/pt-srv/srv-token /etc/pt-relay/srv-token || { echo "❌ 서버 토�
 TOK=$(cat /etc/pt-srv/srv-token)
 
 say "크롬 설치 (몇 분 걸림)"
-cd "$DIR"
-npm ci --omit=dev --no-audit --no-fund
+cd "$NEXT"
+npm ci --omit=dev --no-audit --no-fund || stage_fail "프로그램 묶음(npm ci)을 못 받았어요"
 if [ "$PKG" = apt ]; then
-  npx playwright install --with-deps chromium
+  npx playwright install --with-deps chromium || stage_fail "크롬을 못 받았어요"
 else
   # Amazon Linux 2023 등: 필요한 라이브러리를 하나씩 (이름 하나가 없어도 나머지는 깔리게)
   for p in nss atk at-spi2-atk cups-libs libdrm libxkbcommon libXcomposite libXdamage libXrandr libXfixes mesa-libgbm pango alsa-lib libXScrnSaver gtk3; do
     $PKG install -y "$p" >/dev/null 2>&1 || echo "  (못 깔음: $p)"
   done
-  npx playwright install chromium
+  npx playwright install chromium || stage_fail "크롬을 못 받았어요"
 fi
 
-chmod -R a+rX "$DIR"
+chmod -R a+rX "$DIR" "$NEXT"
 
 # 크롬이 진짜 켜지는지 한 번 시험 (pt-srv 사용자로)
 say "크롬 켜지는지 시험"
 if ! runuser -u pt-srv -- env HOME=/var/lib/pt-srv PLAYWRIGHT_BROWSERS_PATH="$DIR/browsers" "$NODE" -e '
 import("playwright").then(async ({ chromium }) => { const b = await chromium.launch({ args: ["--disable-gpu", "--disable-dev-shm-usage"] }); await b.close(); console.log("크롬 OK"); }).catch(e => { console.error(String(e.message || e).split("\n").slice(0, 6).join("\n")); process.exit(1); });' ; then
-  echo "❌ 크롬이 안 켜져요. 위 글을 캡처해서 보여 주세요. (Ubuntu 22.04 이상 · 1GB 이상 요금제 권장)"; exit 1
+  rm -rf "$NEXT"
+  echo "❌ 크롬이 안 켜져요. 위 글을 캡처해서 보여 주세요. (Ubuntu 22.04 이상 · 1GB 이상 요금제 권장) · 지금 서버 프로그램은 그대로예요"; exit 1
 fi
+
+cd /  # 준비 폴더는 다시 켜기 앞에서 옮겨짐
 
 # 5) 서비스
 say "서비스 등록"
@@ -290,6 +310,7 @@ fi
 # 7) 서버 프로그램 켜기 + 제어 API 가 답하는지 확인 (키가 없어도 켜짐 · 키 없으면 가상으로만 돎)
 say "서버 프로그램 켜기 (1~2분)"
 srv_guard 180  # 🔁 반복 검사 2: 다시 켜기 바로 앞에서 다시 봄 (npm·크롬 받는 사이 서버가 넘겨받았을 수 있음)
+srv_swap
 systemctl restart pt-srv
 OK=''
 for i in $(seq 1 40); do
@@ -297,8 +318,16 @@ for i in $(seq 1 40); do
   if curl -fsS --max-time 5 -H "X-PT-Srv: $TOK" http://127.0.0.1:8790/status >/dev/null 2>&1; then OK=1; break; fi
 done
 if [ -z "$OK" ]; then
-  echo "❌ 서버 프로그램이 안 켜져요. 최근 기록:"; journalctl -u pt-srv -n 15 --no-pager -o cat 2>/dev/null || true; exit 1
+  echo "❌ 서버 프로그램이 안 켜져요. 최근 기록:"; journalctl -u pt-srv -n 15 --no-pager -o cat 2>/dev/null || true
+  # 🔁 v227 반복 검사 4: 예전 프로그램이 있으면 되돌려 켬 (손절이 오래 비지 않게)
+  if [ -d "$DIR/.prev" ] && [ -f "$DIR/.prev/runner.mjs" ]; then
+    for f in $PT_FILES node_modules; do if [ -e "$DIR/.prev/$f" ]; then rm -rf "$DIR/$f"; mv "$DIR/.prev/$f" "$DIR/$f"; fi; done
+    systemctl restart pt-srv
+    echo "예전 서버 프로그램으로 되돌려 다시 켰어요 · 'sudo pt-srv-status' 로 확인하세요"
+  fi
+  exit 1
 fi
+rm -rf "$DIR/.prev"
 if [ -s /etc/pt-srv/secrets.json ]; then START='켜짐'; else START='켜짐 · 키를 넣어야 실전 가능'; fi
 
 # 8) 🔁 펜스 켜기 (서버 프로그램이 답한 뒤 · v227 폰이 보일 때만) · 켜지면 예전 앱(v226 까지)은 주문이 막힘
