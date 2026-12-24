@@ -17,7 +17,7 @@ test('s2 runner 가 4초 멈춤 (SIGSTOP) → 예비로 지난 폰 매도도 기
     assert.ok(Date.now() - t >= 2500);
     const nb = w.bit.log.length;
     const sb = await w.req('POST', '/v1/orders', { headers: { ...ph.headers({ s: 'bid', m: 'KRW-DOT', t: 'price', p: 5000, v: null, ct: Date.now() }), 'content-type': 'application/json' }, body: '{"side":"bid","market":"KRW-DOT","pt_tag":"stall-bid"}' });
-    assert.equal(sb.status, 409, '멈춘 동안 새 매수는 예비에서 막힘'); assert.equal(w.bit.log.length, nb);
+    assert.equal(sb.status, 409, '멈춘 동안 새 매수는 예비에서 막힘'); assert.equal(sb.json.error.name, 'pt_nobuy', '가진 쪽 → pt_nobuy (주인은 그대로)'); assert.equal(w.bit.log.length, nb);
     w.contRunner(); await sleep(3500); // Caddy 는 실패 뒤 3초 동안 예비로 (예비는 매수를 막음)
     t = Date.now();
     assert.equal((await ph.buy('KRW-SOL', 'I-after')).ok, true);
@@ -46,9 +46,9 @@ test('s4 A runner 가 꺼진 동안 폰이 표시 파일로 매도 (매수는 40
     assert.equal((await w.req('GET', '/srv/lease?dev=' + ph.dev)).status, 502);
     assert.equal((await ph.sell('KRW-ADA', 'I-down')).ok, true, '가진 폰은 runner 없이도 매도');
     const db = await w.req('POST', '/v1/orders', { headers: { ...ph.headers({ s: 'bid', m: 'KRW-DOT', t: 'price', p: 5000, v: null, ct: Date.now() }), 'content-type': 'application/json' }, body: '{"side":"bid","market":"KRW-DOT","pt_tag":"down-bid"}' });
-    assert.equal(db.status, 409, 'runner 가 꺼진 동안 새 매수는 막힘');
+    assert.equal(db.status, 409, 'runner 가 꺼진 동안 새 매수는 막힘'); assert.equal(db.json.error.name, 'pt_nobuy');
     const forged = await w.req('POST', '/v1/orders', { headers: { 'x-pt-owner': 'server', 'x-pt-epoch': '1', 'x-pt-dev': 'srv', 'x-pt-ord': ordHdr({ s: 'bid', m: 'KRW-ADA' }), 'content-type': 'application/json' }, body: '{"side":"bid","market":"KRW-ADA","pt_tag":"forged-server"}' });
-    assert.equal(forged.status, 409, '가진 쪽이 아니면 막힘');
+    assert.equal(forged.status, 409, '가진 쪽이 아니면 막힘'); assert.equal(forged.json.error.name, 'pt_fenced');
     const noOrd = await w.req('POST', '/v1/orders', { headers: { 'x-pt-owner': 'phone', 'x-pt-epoch': '1', 'x-pt-dev': ph.dev, 'content-type': 'application/json' }, body: '{"side":"bid","market":"KRW-ADA","pt_tag":"no-ord"}' });
     assert.equal(noOrd.status, 409, 'X-PT-Ord 가 없으면 예비도 막음 (기록에 남길 수 없음)');
     await w.startRunner();
@@ -107,4 +107,35 @@ test('넘겨주는 중(draining) runner 꺼짐 → 예비는 매수 409 · 매�
     assert.equal((await w.req('DELETE', '/v1/order?uuid=u1&pt_tag=old-server-cancel', { headers: { ...S, 'x-pt-ord': ordHdr({ u: 'u1' }) } })).status, 409);
     assert.equal(w.bit.log.filter(x => /old-server/.test(x.tag)).length, 0);
   } finally { await w.stop(); }
+});
+
+// 🔁 반복 검사 2: 서버가 가진 쪽 · runner 가 4초 멈춤 (SIGSTOP) → 서버 앱의 매수는 예비에서 pt_nobuy (주인 그대로 · 매도는 통과)
+//  → runner 가 돌아오면 서버 앱이 그대로 매매 (매수·손절) · 가진 쪽이 아닌 폰은 예비에서도 pt_fenced
+test('반복2 서버가 가진 채 runner 멈춤 → 서버 매수는 pt_nobuy · 매도 통과 · 다시 켜지면 서버가 그대로 매매', { skip: SKIP, timeout: 120e3 }, async () => {
+  const w = await new World().start();
+  try {
+    await sleep(w.cfg.bootGraceMs + 500);
+    const ph = w.phone(); await ph.hb(); await ph.request();
+    ph.write('run', { run: true }); ph.write('state', { positions: [{ m: 'KRW-BTC', stop: 100, intent: 'P1' }], orderIntents: [] }); await ph.pushAll();
+    const info = await w.waitServerHeld();
+    assert.ok(info); const E = info.lease.epoch;
+    // 크롬 안의 서버 앱은 runner 와 다른 프로세스 → runner 가 멈춰도 주문을 냄 (같은 머리말)
+    const H = (ord, extra = {}) => ({ 'x-pt-owner': 'server', 'x-pt-epoch': String(E), 'x-pt-dev': 'srv', 'x-pt-side': ord.s || 'del', 'x-pt-ord': ordHdr(ord), 'content-type': 'application/json', ...extra });
+    w.stopRunner();
+    const n0 = w.bit.log.length;
+    const b = await w.req('POST', '/v1/orders', { headers: H({ s: 'bid', m: 'KRW-XRP', t: 'price', p: 5000, v: null, ct: 1 }), body: '{"side":"bid","market":"KRW-XRP","pt_tag":"stall-srv-bid"}' });
+    assert.equal(b.status, 409); assert.equal(b.json.error.name, 'pt_nobuy', '가진 쪽 매수 → pt_nobuy (lease.js: 주인 그대로)');
+    const a = await w.req('POST', '/v1/orders', { headers: H({ s: 'ask', m: 'KRW-BTC', t: 'market', p: null, v: 1, ct: 2 }), body: `{"side":"ask","market":"KRW-BTC","pt_tag":"server:${E}:stall-ask"}` });
+    assert.equal(a.status, 201, '손절 매도는 예비로 통과');
+    const pb = await w.req('POST', '/v1/orders', { headers: { ...H({ s: 'ask', m: 'KRW-BTC', ct: 3 }), 'x-pt-owner': 'phone', 'x-pt-dev': ph.dev }, body: '{"side":"ask","market":"KRW-BTC","pt_tag":"stall-phone"}' });
+    assert.equal(pb.status, 409); assert.equal(pb.json.error.name, 'pt_fenced', '가진 쪽이 아님 → pt_fenced');
+    assert.deepEqual(w.bit.log.slice(n0).map(x => x.tag), [`server:${E}:stall-ask`]);
+    w.contRunner(); await sleep(3500);
+    const i2 = await w.info();
+    assert.equal(i2.lease.holder, 'server'); assert.equal(i2.lease.epoch, E); assert.equal(i2.srvL.me, true, '서버 앱은 주인 그대로');
+    assert.equal((await w.srvBuy('KRW-SOL', 'after-stall')).status, 201, '다시 매수');
+    await w.price({ 'KRW-BTC': 90 });
+    assert.ok(await w.waitFor(() => w.bit.log.some(x => x.side === 'ask' && /^server:\d+:stop:/.test(x.tag)), 5e3), '손절 감시 계속');
+    assert.deepEqual(await w.unjournaled(), []);
+  } finally { w.contRunner(); await w.stop(); }
 });

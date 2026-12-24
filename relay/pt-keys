@@ -25,7 +25,7 @@ echo "빗썸 키 넣기 (글자가 안 보여도 입력되고 있어요)"
 ask "1/5 빗썸 Access Key";  PT_K_bithumbKey=$ANS
 ask "2/5 빗썸 Secret Key";  PT_K_bithumbSecret=$ANS
 ask "3/5 Claude API 키 (없으면 Enter)"; PT_K_claudeKey=$ANS
-ask "4/5 텔레그램 봇 토큰 (없으면 Enter)"; PT_K_tgToken=$ANS
+ask "4/5 텔레그램 봇 토큰 (없으면 Enter · 🔁 서버가 매매하는 동안 매매·손절 알림을 받으려면 꼭)"; PT_K_tgToken=$ANS
 ask "5/5 텔레그램 채팅 ID (없으면 Enter)"; PT_K_tgChat=$ANS
 PT_K_relayKey=$(cat /etc/pt-relay/key 2>/dev/null || true)
 export PT_K_bithumbKey PT_K_bithumbSecret PT_K_claudeKey PT_K_tgToken PT_K_tgChat PT_K_relayKey
@@ -68,6 +68,7 @@ console.log(chk);
 fs.writeFileSync(TMP, JSON.stringify(out), { mode: 0o600 });
 const has = k => out[k] ? "있음" : "없음";
 console.log(`저장: 빗썸 키 있음 · Claude ${has("claudeKey")} · 텔레그램 ${out.tgToken && out.tgChat ? "있음" : "없음"}${same ? " (예전과 같음)" : ""}`);
+if (!(out.tgToken && out.tgChat)) console.log("⚠ 텔레그램이 없어 서버가 매매하는 동안(폰이 꺼진 동안) 매매·손절 알림이 안 가요");
 process.exit(same ? 3 : 0);
 })();
 ' && SAME=0 || SAME=$?

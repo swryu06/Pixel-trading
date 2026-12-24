@@ -58,7 +58,7 @@ export const bithumbFor = (cfg, keys = { key: cfg.bithumbKey, secret: cfg.bithum
 let GATE = null;
 export const setOrderGate = g => { GATE = g && typeof g.headers === 'function' ? g : null; };
 export const orderGate = () => GATE;
-export const FENCE_MSG = { old: '앱을 새로 고침해 주세요', fenced: '☁️ 서버가 매매 중이라 이 폰 주문은 막혔어요' };
+export const FENCE_MSG = { old: '앱을 새로 고침해 주세요', fenced: '☁️ 서버가 매매 중이라 이 폰 주문은 막혔어요', nobuy: '☁️ 서버 프로그램이 잠깐 멈춰 새 매수만 막혔어요 (매도·손절은 돼요)' };
 
 export class Bithumb {
   constructor({ key = '', secret = '', base = '', relayKey = '' } = {}, fetchImpl = globalThis.fetch.bind(globalThis)) {
@@ -119,7 +119,7 @@ export class Bithumb {
       if (res.status === 409 && typeof data?.error?.name === 'string' && data.error.name.startsWith('pt_')) {
         const nm = data.error.name;
         try { (this.gate || GATE)?.onFenced?.(nm, { epoch: data.error.epoch, holder: data.error.holder }); } catch { /* 알림만 */ }
-        throw Object.assign(new BithumbError(409, nm === 'pt_old' ? FENCE_MSG.old : nm === 'pt_draining' ? '☁️ 넘기는 중이라 새 매수는 막혔어요' : FENCE_MSG.fenced, 'fenced'), { fence: nm });
+        throw Object.assign(new BithumbError(409, nm === 'pt_old' ? FENCE_MSG.old : nm === 'pt_draining' ? '☁️ 넘기는 중이라 새 매수는 막혔어요' : nm === 'pt_nobuy' ? FENCE_MSG.nobuy : FENCE_MSG.fenced, 'fenced'), { fence: nm });
       }
       throw new BithumbError(res.status, `빗썸 오류 ${res.status}: ${err}`, 'api');
     }

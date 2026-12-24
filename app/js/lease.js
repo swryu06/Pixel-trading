@@ -113,10 +113,15 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
       const sideH = method === 'POST' ? (body?.side === 'ask' ? 'ask' : 'bid') : 'del'; // 🔁 v227 검사: 예비 확인(runner 꺼짐)은 매도·취소만 통과
       return { 'x-pt-owner': side === 'server' ? 'server' : 'phone', 'x-pt-epoch': String(L.epoch), 'x-pt-dev': dev, 'x-pt-side': sideH, 'x-pt-ord': ordOf(body, method, params, { test, now: now(), it }) };
     },
-    onFenced(name) {
+    onFenced(name, info = null) {
+      // 🔁 v227 반복 검사 2: runner 가 멈춘 동안 Caddy 예비가 가진 쪽의 매수를 막음 (pt_nobuy) → 그 주문만 안 됨 · 주인은 그대로 (매도·손절은 예비로 계속)
+      if (name === 'pt_nobuy') { apply(); return; }
       if (name === 'pt_old') { L.msg = LMSG.OLD_APP; L.on = true; }
       if (name === 'pt_fenced' || name === 'pt_frozen' || name === 'pt_old' || name === 'pt_fence_err') {
-        if (name !== 'pt_fence_err') { bump(); if (L.me || L.imported) lost(LMSG.FENCED); else { L.msg ||= LMSG.FENCED; apply(); } } // 🔁 v227 검사: 주인 표시·onLost 도 정리
+        // 🔁 v227 반복 검사 2: 번호가 없는 pt_fenced 는 Caddy 예비의 답 (runner 가 아님 · 그 주문만 안 됨) → 주인을 놓지 않음
+        //  주인은 runner 가 번호와 함께 아니라고 할 때만 놓음 (runner 409 · hb · lease()) → runner 는 가진 줄 아는데 아무도 손절을 안 보는 일이 없게
+        const fb = name === 'pt_fenced' && !Number.isFinite(+(info?.epoch ?? NaN));
+        if (name !== 'pt_fence_err' && !fb) { bump(); if (L.me || L.imported) lost(LMSG.FENCED); else { L.msg ||= LMSG.FENCED; apply(); } } // 🔁 v227 검사: 주인 표시·onLost 도 정리
         else apply();
         if (side === 'phone') { checkFence().catch(() => {}); beat().catch(() => {}); }
       }
@@ -425,12 +430,14 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
   }
   // ── 화면이 꺼짐: '나 잠든다' (주인일 때 · 이어 매매 정책만) + 작은 기록 한 번 (믿지는 않음)
   function sleep() {
-    if (side !== 'phone' || L.on !== true || policyOf(cfg()) !== 'handoff') return;
+    if (side !== 'phone' || L.on !== true) return;
     // 🔁 v227 반복 검사: 넘겨받는 중(부탁했거나 받았지만 아직 못 받아 넣음)에 화면이 꺼짐 → 서버가 기다리지 않고 계속 보게 알림
+    //  🔁 반복 검사 2: '끔' 정책에서도 (넘겨받을까요 → 받는 중에 잠금 · 아무도 손절을 안 보지 않게)
     if (!(L.me && L.imported)) {
       if (reqBusy || L.wanting || L.me) { try { call('lease/sleep', { method: 'POST', body: { dev, epoch: L.epoch, idle: true, busy: false, pending: true }, keepalive: true }).catch(() => {}); } catch { /* 그대로 */ } }
       return;
     }
+    if (policyOf(cfg()) !== 'handoff') return;
     try { call('lease/sleep', { method: 'POST', body: { dev, epoch: L.epoch, idle: !!idle(), busy: !!busy() }, keepalive: true }).catch(() => {}); } catch { /* 그대로 */ }
     if (sync && !syncBusy) (async () => {
       syncBusy = true;

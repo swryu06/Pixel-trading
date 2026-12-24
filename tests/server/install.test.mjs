@@ -96,7 +96,8 @@ test('🧰 F1 살아 있는 폰이 근무·보유로 곧 받으면 (off·handoff
   assert.equal(w.takes().length, 0);
   const r = await w.ctl.request({ dev: PH });
   assert.equal(r.json.state, 'granted'); assert.equal(w.ctl.lease.holder, 'phone');
-  // 폰이 조용해져도 주인은 폰 (T8 는 주인 없음만)
+  // 받아 넣은(ready) 폰은 조용해져도 주인은 폰 ('끔' · T8 는 주인 없음만)
+  w.ctl.hb({ dev: PH, epoch: 1, policy: 'off', proto: 1, visible: true, ready: true });
   await w.tick(90);
   assert.equal(w.takes().length, 0);
   // 경합: 서버가 앱을 기다리는 사이 폰이 받음 → 서버는 번호를 올리지 않음

@@ -132,7 +132,7 @@ test('T19 진짜 Caddy 펜스', { skip: !CADDY || !existsSync(CADDY) ? 'PT_CADDY
     // 🔁 v227 검사: runner 꺼짐 → 새 매수는 막힘 (가진 쪽도) · 매도·취소만
     const nb = up.hits.length;
     r = await req(P, 'POST', '/v1/orders', { headers: { ...K, ...ph.headers(ord), 'content-type': 'application/json' }, body });
-    assert.equal(r.status, 409, '예비 확인은 매수를 막음'); assert.equal(up.hits.length, nb);
+    assert.equal(r.status, 409, '예비 확인은 매수를 막음'); assert.equal(JSON.parse(r.text).error.name, 'pt_nobuy', '가진 쪽 → pt_nobuy (주인은 그대로)'); assert.equal(up.hits.length, nb);
     r = await req(P, 'POST', '/v1/orders', { headers: { ...K, ...ph.headers(ask), 'content-type': 'application/json' }, body: askBody });
     assert.equal(r.status, 201);
     r = await req(P, 'DELETE', '/v1/order?uuid=abc-2', { headers: { ...K, ...ph.headers({ u: 'abc-2', ct: 4 }) } });

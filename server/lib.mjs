@@ -183,6 +183,7 @@ export async function handle(req, ctx) {
   if (ctl && (path.startsWith('/lease') || path.startsWith('/sync/'))) return leaseRoutes(req.method, path, full, req.body, h, ctl);
   if (req.method === 'GET' && path === '/status') {
     const extra = { up: ctx.up(), phone: leaseFresh(ctx.leaseAt?.()), newVer: ctx.newVer?.() || '' };
+    if (typeof ctx.tg === 'function') extra.tg = !!ctx.tg(); // 🔁 v227 반복 검사 2: 서버에 텔레그램이 있나 (값은 절대 안 넣음 · 참/거짓만)
     if (ctl) {
       const P = ctl.lastPhone; // 🧰 마지막으로 본 v227 폰 (펜스 켜기 전 확인용)
       extra.lease = { ...ctl.summary(), on: ctl.fenceOn(), policy: ctl.lease.policy, scope: ctl.lease.scope, beatAgoS: ctl.lease.holder === 'phone' ? Math.round((Date.now() - ctl.beatAt) / 1e3) : null,

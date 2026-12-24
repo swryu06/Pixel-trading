@@ -15,17 +15,30 @@ VER=srv-4  # runner.mjs · lib.mjs · lease.mjs · mirror.mjs · synccore.mjs ·
 
 # 🔁 v227 반복 검사: ☁️ 서버가 매매 주인이면 멈춤 (다시 깔면 서버 프로그램을 다시 켜서 그동안 손절이 안 나감)
 #  서버 프로그램이 답할 때만 봄 (답이 없으면 어차피 아무도 안 보므로 다시 까는 게 나음) · 꼭 필요하면 PT_FORCE=1
-if [ -f /etc/pt-relay/fence-on ] && [ "${PT_FORCE:-}" != 1 ] && command -v node >/dev/null 2>&1; then
+#  🔁 반복 검사 2: 서버가 주인이어도 보유가 없고 근무가 꺼져 있으면 진행 (지킬 손절이 없음) · 다시 켜기 바로 앞에서도 다시 봄 (npm·크롬 받는 몇 분 사이에 서버가 넘겨받을 수 있음)
+#   PT_WAIT 초만큼 5초마다 다시 봄 (처음엔 0 · 다시 켜기 앞에서는 180) → 그래도 서버면 멈춤 (새 파일은 그대로 · 다시 돌리면 이어서)
+srv_busy() {  # 0 = 서버가 주인이고 보유·근무가 있음
+  [ -f /etc/pt-relay/fence-on ] && [ "${PT_FORCE:-}" != 1 ] && command -v node >/dev/null 2>&1 || return 1
   TOK0=$(cat /etc/pt-srv/srv-token 2>/dev/null || true)
   J0=$(curl -fsS --max-time 10 -H "X-PT-Srv: $TOK0" http://127.0.0.1:8790/status 2>/dev/null || true)
-  H0=$(printf '%s' "$J0" | node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { try { const l = JSON.parse(s).lease; process.stdout.write(String((l && l.holder) || "")); } catch {} });' 2>/dev/null || true)
-  if [ "$H0" = server ]; then
-    echo "❌ ☁️ 서버가 매매 주인이에요 → 폰을 열어 근무를 켜서 넘겨받은 뒤(📱 폰) 다시 돌려 주세요."
-    echo "   (지금 다시 깔면 서버 프로그램이 다시 켜지는 1~2분 동안 손절이 안 나가요)"
-    echo "   정말 지금 해야 하면: curl -fsSL $SRC/relay/srv-install.sh | sudo PT_FORCE=1 bash"
-    exit 1
-  fi
-fi
+  H0=$(printf '%s' "$J0" | node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { try { const j = JSON.parse(s), l = j.lease; const idle = j.ok === true && !j.running && Array.isArray(j.positions) && !j.positions.length; process.stdout.write(String((l && l.holder) || "") + (idle ? "-idle" : "")); } catch {} });' 2>/dev/null || true)
+  [ "$H0" = server ]
+}
+srv_guard() {  # $1 = 기다릴 초
+  W0=${1:-0}; T0=0
+  while srv_busy; do
+    if [ "$T0" -ge "$W0" ]; then
+      echo "❌ ☁️ 서버가 매매 주인이에요 (보유·근무 있음) → 지금 다시 깔면 서버 프로그램이 다시 켜지는 1~2분 동안 손절이 안 나가요."
+      echo "   폰이 하나 더 있으면: 그 폰에서 근무를 켜서 넘겨받은 뒤(📱 폰) 다시 돌려 주세요."
+      echo "   아이폰 하나뿐이면: SSH 로 오면 앱이 잠들어 서버가 곧 다시 넘겨받아요 → 보유를 다 팔고 근무를 끈 뒤 돌리거나,"
+      echo "   조용한 시간에 1~2분 손절 공백을 감수하고: curl -fsSL $SRC/relay/srv-install.sh | sudo PT_FORCE=1 bash"
+      exit 1
+    fi
+    [ "$T0" = 0 ] && echo "⏳ ☁️ 서버가 매매 주인이에요 · 폰이 넘겨받길 ${W0}초까지 기다려요 (앱을 열어 근무 켜기)"
+    sleep 5; T0=$((T0 + 5))
+  done
+}
+srv_guard "${PT_WAIT:-0}"
 
 # 🧰 기다리기(sleep)로 막지 않음: 펜스는 v227 폰이 보일 때만 켜짐 (8번) · 전달 서버를 다시 켜는 몇 초는 폰이 다시 시도
 echo "ℹ 설치 중 전달 서버가 몇 초 다시 켜질 수 있어요 (폰 주문은 다시 시도됨)."
@@ -233,6 +246,7 @@ rm -rf "$CK"
 if cmp -s /opt/pt-relay/Caddyfile.new /opt/pt-relay/Caddyfile; then
   rm -f /opt/pt-relay/Caddyfile.new; echo "설정 그대로"
 else
+  srv_guard 180  # 🔁 반복 검사 2: 다시 켜기 바로 앞에서 다시 봄
   cp /opt/pt-relay/Caddyfile /opt/pt-relay/Caddyfile.old  # 예전 설정은 .old 로 남김 (못 남기면 여기서 멈춤)
   mv /opt/pt-relay/Caddyfile.new /opt/pt-relay/Caddyfile
   # 진짜 켜졌는지: 40초 안에 펜스 예비(127.0.0.1:8791, 새 설정에만 있음)가 409 로 답하고 · 저절로 다시 켜진 횟수가 늘지 않아야 함
@@ -261,6 +275,7 @@ fi
 
 # 7) 서버 프로그램 켜기 + 제어 API 가 답하는지 확인 (키가 없어도 켜짐 · 키 없으면 가상으로만 돎)
 say "서버 프로그램 켜기 (1~2분)"
+srv_guard 180  # 🔁 반복 검사 2: 다시 켜기 바로 앞에서 다시 봄 (npm·크롬 받는 사이 서버가 넘겨받았을 수 있음)
 systemctl restart pt-srv
 OK=''
 for i in $(seq 1 40); do

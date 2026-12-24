@@ -230,7 +230,7 @@
 
 # 🔁 펜스 예비 (runner 가 꺼졌거나 답이 없을 때 Caddy 가 여기로 물어봄 · 이 서버 안에서만)
 #  표시 파일 /var/lib/pt-fence/<owner>-<epoch>-<dev> 가 있으면 통과 (지금 임대를 가진 쪽) · 아니면 409 (닫힌 쪽으로)
-#  🔁 v227 검사: 그대로(held)는 매도·취소만 (X-PT-Side ask·del) · 새 매수는 runner 가 돌아올 때까지 막음
+#  🔁 v227 검사: 그대로(held)는 매도·취소만 (X-PT-Side ask·del) · 새 매수는 runner 가 돌아올 때까지 막음 (409 pt_nobuy · 주인은 그대로)
 #  넘겨주는 중이면 표시 파일이 <...>.drain → 취소(DELETE)·매도(X-PT-Ord 가 {"s":"ask" 로 시작)만 통과 · 매수는 409
 #  여기로 온 요청은 모두 예비 기록에 남김 → runner 가 다시 켜지면 펜스 기록(fence.jsonl)에 합침 (넘겨받을 때 그 주문까지 맞춤)
 #  예비 기록에는 토큰(X-PT-Srv)을 지우고 씀 · Authorization·X-Relay-Key·Cookie 는 forward_auth 가 이미 뺌
@@ -288,5 +288,17 @@ http://127.0.0.1:{$PT_FB_PORT:8791} {
 	}
 	respond @drain_ask 200
 	header Content-Type application/json
+	# 🔁 v227 반복 검사 2: 지금 가진 쪽(표시 파일 있음)의 매수 등 → pt_nobuy (주문만 안 됨 · 임대는 그대로 → 앱이 주인을 놓지 않고 매도·손절은 계속)
+	#  표시 파일이 없으면(가진 쪽이 아님) → pt_fenced
+	@holder_nobuy {
+		header_regexp o X-PT-Owner ^(phone|server)$
+		header_regexp e X-PT-Epoch ^[0-9]{1,12}$
+		header_regexp d X-PT-Dev ^[a-z0-9]{3,40}$
+		file {
+			root {$PT_FENCE_DIR:/var/lib/pt-fence}
+			try_files /{http.request.header.X-PT-Owner}-{http.request.header.X-PT-Epoch}-{http.request.header.X-PT-Dev} /{http.request.header.X-PT-Owner}-{http.request.header.X-PT-Epoch}-{http.request.header.X-PT-Dev}.drain
+		}
+	}
+	respond @holder_nobuy `{"error":{"name":"pt_nobuy","message":"runner down: no new buys"}}` 409
 	respond `{"error":{"name":"pt_fenced","message":"runner down"}}` 409
 }

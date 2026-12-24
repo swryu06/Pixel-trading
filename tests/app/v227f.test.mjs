@@ -162,9 +162,10 @@ function makeRunner({ clock, bithumb, saved = null }) {
     if (p.startsWith('/v1/')) {
       if (R.fenceOn && method !== 'GET') {
         let ok;
-        if (!R.up) { const L = R.lease; ok = ['held', 'draining', 'taking'].includes(L.phase) && h['x-pt-owner'] === L.holder && +h['x-pt-epoch'] === L.epoch && h['x-pt-dev'] === (L.holder === 'server' ? 'srv' : L.dev) ? { ok: true } : { name: 'pt_fenced' }; }
+        // runner 꺼짐 = Caddy 예비 (표시 파일): 가진 쪽은 매도·취소만 · 매수는 pt_nobuy · 아니면 pt_fenced (둘 다 번호 없음)
+        if (!R.up) { const L = R.lease; const mine = ['held', 'draining', 'taking'].includes(L.phase) && h['x-pt-owner'] === L.holder && +h['x-pt-epoch'] === L.epoch && h['x-pt-dev'] === (L.holder === 'server' ? 'srv' : L.dev); ok = mine ? (['ask', 'del'].includes(h['x-pt-side']) ? { ok: true } : { name: 'pt_nobuy', fb: 1 }) : { name: 'pt_fenced', fb: 1 }; }
         else ok = fenceCheck(R.lease, h);
-        if (!ok.ok) return res(409, { error: { name: ok.name, message: 'fenced', epoch: R.lease.epoch, holder: R.lease.holder } });
+        if (!ok.ok) return res(409, { error: ok.fb ? { name: ok.name, message: 'runner down' } : { name: ok.name, message: 'fenced', epoch: R.lease.epoch, holder: R.lease.holder } });
         if (R.up) R.journal.push({ at: clock.t, e: +h['x-pt-epoch'], o: h['x-pt-owner'], d: h['x-pt-dev'], mth: method, uri: p, ord: h['x-pt-ord'] });
       }
       return bithumb.handle(method, p, u.searchParams, body);

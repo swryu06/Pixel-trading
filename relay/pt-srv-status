@@ -35,6 +35,7 @@ let s = ""; process.stdin.on("data", d => s += d).on("end", () => {
   if (l && l.on && l.holder === "server") console.log("⚠ 지금 끄면(systemctl stop) 다시 켤 때까지 손절이 안 나가요 · 오래 끌 거면 먼저 폰에서 넘겨받기");
   if (l && l.seenAgoS != null) console.log(`📱 v227 폰 마지막 소식: ${l.seenAgoS}초 전 · 폰 서버 모드 ${l.seenPolicy || "?"}`);
   if (o.phone && !(l && l.on)) console.log("📱 폰이 실전 매매 중 (서버는 새로 안 삼)");
+  if (o.tg === false) console.log("⚠ 텔레그램: 없음 → 서버가 매매하는 동안 매매·손절 알림이 안 가요 (sudo pt-keys 에 넣기)"); else if (o.tg === true) console.log("텔레그램: 있음");
   if (o.newVer) console.log("🆕 새 앱 있음: " + o.newVer + " (폰 서버 카드에서 받기)");
 });'
 fi

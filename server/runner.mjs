@@ -249,7 +249,7 @@ function serve(token) {
     }
     const r = await handle({ method: req.method, path: req.url, body, headers: req.headers }, {
       bridge, up: () => Math.round((Date.now() - T0) / 1e3), reload, update, keys, lease, leaseAt: () => leaseAt, ctl,
-      newVer: () => (newV && loadedV && newV !== loadedV ? newV : ''), values: masks, token,
+      newVer: () => (newV && loadedV && newV !== loadedV ? newV : ''), values: masks, token, tg: () => !!tg,
     });
     res.writeHead(r.code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
     res.end(JSON.stringify(r.json));

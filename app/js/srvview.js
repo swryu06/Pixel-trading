@@ -120,7 +120,7 @@ export function srvCardHtml(j, { lastOk = 0, err = '', now = Date.now(), esc = i
     + `<p class="note">${esc(j.desk?.light || '')} 유진 ${esc(j.desk?.text || '')}</p>`
     + `<ul class="srv-pos">${ps || '<li class="muted">보유 없음</li>'}</ul>`
     + `<details class="srv-logs"><summary>최근 기록 ${Math.min(10, (j.logs || []).length)}개</summary><ul>${lg || '<li class="muted">없음</li>'}</ul></details>`
-    + btns(j) + `<p class="note">✈️ 텔레그램은 서버가 보내요 (이 폰은 쉼)</p>` + (msg ? `<p class="note srv-msg">${esc(msg)}</p>` : '');
+    + btns(j) + (j.tg === false ? `<p class="note warn">⚠ 서버에 텔레그램이 없어 서버가 매매하는 동안 알림이 안 가요 · 서버에서 sudo pt-keys 에 텔레그램을 넣으세요</p>` : `<p class="note">✈️ 텔레그램은 서버가 보내요 (이 폰은 쉼)</p>`) + (msg ? `<p class="note srv-msg">${esc(msg)}</p>` : '');
 }
 function btns(j) {
   const run = !!j?.running;
