@@ -1,12 +1,12 @@
 // 🔬 v218 더 자세히 보기 (유진 개인 트레이더 · 코드 · AI 0원 · 새 주소 0: 빗썸 공개 호가·봉 + 이미 받는 업비트·바이낸스 감시)
 //  ① 깊은 호가: 데스크 정규 코인을 6개씩 묶어 돌려 가며 빗썸 호가(REST · 30호가까지) 한 번에 조회 → 코인마다 2.5초에 한 번
 //     · 요청 예산: 10초에 8번까지 (데스크 코인 12개면 초당 0.8번 · 앱 나머지와 합쳐도 빗썸 한도 15~20/초보다 한참 아래) · 429 면 30초 쉼
-//     · 웹소켓 앞 호가는 그대로 실시간 · 웹소켓 호가가 없는 코인만 이 조회로 채움 (그러면 예전 3초 조회는 안 나감)
+//     · 웹소켓 앞 호가는 그대로 실시간 · 웹소켓 호가가 없는 코인은 늘 이 조회로 채움 (그러면 예전 3초 조회는 안 나감 · 🔧 v218 검사)
 //     · ±0.5%·±1% 누적 깊이 · 매수/매도 깊이 기울기 · 벽 생김/빠짐 · 깜빡 벽(10초 안 생겼다 빠짐 = 속임수 같음)
 //  ② 체결: 데스크가 이미 모으는 체결 기록(dkFl)을 그대로 씀 (따로 안 모음) → 큰 체결(5분 중간값 5배↑) · 매수/매도 연속 · 흡수
 //  ③ 여러 봉: 1분·5분·15분은 데스크 봉 그대로 · 1시간봉은 코인마다 한 시간에 한 번 · 4시간은 1시간봉 4개로 만듦 (닫힌 봉만)
 //  ④ 다른 거래소: 업비트·바이낸스 감시가 이미 받는 값만 (5분 등락 · 업비트와 값 차이)
-//  ⑤ 근거로 쓰기 = 그림자 → 증명 뒤만 (기능마다 따로 · 40줄↑ · 비용 뺀 평균 개선 > 0 · t ≥ 2 · 앞뒤 반 나눠도 개선)
+//  ⑤ 근거로 쓰기 = 그림자 → 증명 뒤만 (기능마다 따로 · 코인별 30분 묶음 40개↑ · 비용 뺀 평균 개선 > 0 · t ≥ 2 · 앞뒤 반 · 🧪 운 거르기 · 1시간 연속 통과)
 //     · 가족 더하기(C 깊은 호가 · B 큰 체결·연속 · D 1시간·4시간 위 · A 🗺 계획 가격 도착): 그 가족만 모자라 못 산 신호를 그림자로 사 봄 → 증명되면 그 가족 표
 //     · 거르기(📓 나쁜 시간 · 📓 지지 근처 · 🔬 큰 봉 둘 다 아래 · 📓 BTC 약할 때 ½): 데스크 그림자 줄에 표시 → 표시대로 걸렀을 때가 더 나으면 실전에서 거름(또는 ½)
 //     · 목표 낮추기(🗺 저항 아래): 같은 신호를 낮춘 목표로 한 번 더 그림자 → 짝 비교로 나으면 실전 목표를 낮춤
@@ -19,7 +19,7 @@ import { colsOf, capOf, suCapOf } from './setups.js';
 import { statA, aggSum, verdict } from './robust.js';
 import { load, save } from './store.js';
 import { costOf } from './slippage.js';
-import { deskConf, deskStop, shStep, hitEst, expNet, DK, dsLoad, dkLoad } from './desk.js';
+import { deskConf, deskStop, shStep, hitEst, expNet, deskClusters, DK, dsLoad, dkLoad } from './desk.js';
 import { noteBadHour, noteNearSup, noteText, noteLoad } from './desknote.js';
 import { plLoad, planDay, planStats, PL_KO } from './deskplan.js';
 
@@ -34,7 +34,8 @@ export const DD = Object.freeze({
   bookGap: 2500, bookN: 6, maxPer10: 8, pauseMs: 30e3, wallK: 5, wallMin: 5e6, evKeep: 60, flickMs: 10e3, gapMs: 15e3,
   trWin: 5 * 60e3, trRec: 2 * 60e3, lgK: 5, trMin: 20, trMs: 5e3, absK: 10,
   h1Gap: 5e3, h1N: 200,
-  minN: 40, tMin: 2, g1Min: 20, g0Min: 10, addEvery: 5 * 60e3, key: 'deskDeep', keep: 1200, openMax: 60, saveMs: 30e3, proofMs: 60e3,
+  minN: 40, tMin: 2, g1Min: 20, g0Min: 10, addEvery: 5 * 60e3, key: 'deskDeep', keep: 1200, keepId: 300, openMax: 60, saveMs: 30e3, proofMs: 60e3,
+  holdMs: 60 * 60e3, holdGap: 5 * 60e3, // 🔧 v218 검사: 1시간 연속 통과해야 🟢 (확인 사이 5분↑ 비면 처음부터)
   imbC: 0.15, flickC: 3, lgB: 2, runB: 4, betaHi: 1.2, btcWeak: -0.3,
 });
 // 기능 목록 · k: a 가족 더하기 · f 거르기 · c 목표 낮추기
@@ -176,39 +177,50 @@ export function deepFams(x = {}) {
 }
 // ── ⑤ 증명 (순수) ────────────────────────────────────────────────────────
 const st0 = xs => statA(aggSum(xs.map(x => [1, x, x * x])));
-// 가족 더하기: 그 기능 그림자 줄(그 가족만 모자라 못 산 신호) 평균 > 0 · t ≥ 2 · 40줄↑ · 🧪 운 거르기
+// 🔧 v218 검사: 겹치는 줄 묶기 (코인별 · 30분 안에 시작한 줄은 한 묶음 · 묶음 평균) → [{ t, net, k, m }] 시간 순
+export function coinClus(R = [], val = r => r.net) {
+  const by = new Map(); for (const r of R || []) { const v = val(r); if (!fin(v) || !fin(r?.t)) continue; const k = r.m || ''; if (!by.has(k)) by.set(k, []); by.get(k).push({ t: r.t, net: v }); }
+  const out = []; for (const [m, xs] of by) for (const c of deskClusters(xs)) out.push({ ...c, m });
+  return out.sort((a, b) => a.t - b.t);
+}
+// 가족 더하기: 그 기능 그림자 줄(그 가족만 모자라 못 산 신호) → 코인별 30분 묶음 평균 > 0 · t ≥ 2 · 40묶음↑ · 🧪 운 거르기
 export function addProof(rows = [], id) {
-  const R = (rows || []).filter(r => r?.id === id && fin(r.net)), s = st0(R.map(r => r.net)), base = { live: false, n: s.n, m: s.m, t: s.t };
+  const C = coinClus((rows || []).filter(r => r?.id === id)), s = st0(C.map(r => r.net)), base = { live: false, n: s.n, m: s.m, t: s.t };
   if (s.n < DD.minN) return { ...base, why: `${s.n}/${DD.minN}` };
   if (!(s.m > 0)) return { ...base, why: `평균 ${s.m}% ≤ 0` };
   if (!(s.t >= DD.tMin)) return { ...base, why: `t ${s.t} < ${DD.tMin}` };
-  const v = verdict(R.map(r => ({ t: r.t, net: r.net }))); if (v.st !== 'ok') return { ...base, why: `🧪 ${v.why}` };
+  const v = verdict(C.map(r => ({ t: r.t, net: r.net }))); if (v.st !== 'ok') return { ...base, why: `🧪 ${v.why}` };
   return { ...base, live: true, why: `더한 신호 평균 +${s.m}% · t ${s.t}` };
 }
-// 거르기: 데스크 그림자 줄 중 표시(dp[id] 1 좋음 · 0 나쁨) 있는 줄 → 좋은 줄만 평균 − 모두 평균 > 0 · 좋음 vs 나쁨 t ≥ 2 · 앞뒤 반 모두 개선
+// 거르기: 데스크 그림자 줄 중 표시(dp[id] 1 좋음 · 0 나쁨) 있는 줄 → (좋음·나쁨·모두 따로 코인별 30분 묶음) 좋은 쪽 평균 − 모두 평균 > 0
+//  · 좋음 vs 나쁨 t ≥ 2 · 앞뒤 반 모두 개선 · 🧪 운 거르기 (좋음 − 나쁨 차이 열: 좋음 묶음 +net/좋음 비율 · 나쁨 묶음 −net/나쁨 비율)
 export function filtProof(rows = [], id) {
-  const R = (rows || []).filter(r => fin(r?.net) && (r.dp?.[id] === 0 || r.dp?.[id] === 1)).sort((a, b) => a.t - b.t);
-  const g = R2 => { const a = R2.filter(r => r.dp[id] === 1).map(r => r.net), b = R2.filter(r => r.dp[id] === 0).map(r => r.net), all = R2.map(r => r.net); return { a: st0(a), b: st0(b), all: st0(all) }; };
-  const G = g(R), base = { live: false, n: R.length, n1: G.a.n, n0: G.b.n, imp: G.a.n && G.all.n ? r3(G.a.m - G.all.m) : null, t: null };
-  if (R.length < DD.minN || G.a.n < DD.g1Min || G.b.n < DD.g0Min) return { ...base, why: `${R.length}/${DD.minN} (좋음 ${G.a.n} · 나쁨 ${G.b.n})` };
+  const R = (rows || []).filter(r => fin(r?.net) && fin(r?.t) && (r.dp?.[id] === 0 || r.dp?.[id] === 1)).sort((a, b) => a.t - b.t);
+  const g = R2 => { const A = coinClus(R2.filter(r => r.dp[id] === 1)), B = coinClus(R2.filter(r => r.dp[id] === 0)), all = coinClus(R2); return { A, B, a: st0(A.map(r => r.net)), b: st0(B.map(r => r.net)), all: st0(all.map(r => r.net)) }; };
+  const G = g(R), base = { live: false, n: G.all.n, n1: G.a.n, n0: G.b.n, imp: G.a.n && G.all.n ? r3(G.a.m - G.all.m) : null, t: null };
+  if (G.all.n < DD.minN || G.a.n < DD.g1Min || G.b.n < DD.g0Min) return { ...base, why: `${G.all.n}/${DD.minN} (좋음 ${G.a.n} · 나쁨 ${G.b.n})` };
   const se = Math.sqrt((G.a.se || 0) ** 2 + (G.b.se || 0) ** 2), t = se > 0 ? r2((G.a.m - G.b.m) / se) : 0; base.t = t;
   if (!(base.imp > 0)) return { ...base, why: `거른 쪽 개선 ${base.imp}% ≤ 0` };
   if (!(t >= DD.tMin)) return { ...base, why: `t ${t} < ${DD.tMin}` };
   const h = Math.floor(R.length / 2); for (const part of [R.slice(0, h), R.slice(h)]) { const q = g(part); if (!(q.a.n >= 3 && q.b.n >= 3 && q.a.m - q.all.m > 0)) return { ...base, why: '앞뒤 반 중 하나에서 개선 없음' }; }
+  const N = G.A.length + G.B.length, pa = G.A.length / N, pb = G.B.length / N;
+  const v = verdict([...G.A.map(r => ({ t: r.t, net: r.net / pa })), ...G.B.map(r => ({ t: r.t, net: -r.net / pb }))].sort((a, b) => a.t - b.t));
+  if (v.st !== 'ok') return { ...base, why: `🧪 ${v.why}` };
   return { ...base, live: true, why: `거르면 평균 +${base.imp}%p · t ${t}` };
 }
-// 목표 낮추기: 짝 [{t, d = 낮춘 목표 결과 − 원래 결과}] → 평균 > 0 · t ≥ 2 · 40짝↑ · 앞뒤 반 모두 > 0
+// 목표 낮추기: 짝 [{t, m, d = 낮춘 목표 결과 − 원래 결과}] → 코인별 30분 묶음 평균 > 0 · t ≥ 2 · 40묶음↑ · 앞뒤 반 모두 > 0 · 🧪 운 거르기
 export function capProof(pairs = []) {
-  const P = (pairs || []).filter(p => fin(p?.d)).sort((a, b) => a.t - b.t), s = st0(P.map(p => p.d)), base = { live: false, n: s.n, m: s.m, t: s.t };
+  const C = coinClus((pairs || []).filter(p => fin(p?.d)), p => p.d), s = st0(C.map(p => p.net)), base = { live: false, n: s.n, m: s.m, t: s.t };
   if (s.n < DD.minN) return { ...base, why: `${s.n}/${DD.minN}` };
   if (!(s.m > 0)) return { ...base, why: `차이 ${s.m}% ≤ 0` };
   if (!(s.t >= DD.tMin)) return { ...base, why: `t ${s.t} < ${DD.tMin}` };
-  const h = Math.floor(P.length / 2); for (const part of [P.slice(0, h), P.slice(h)]) if (!(st0(part.map(p => p.d)).m > 0)) return { ...base, why: '앞뒤 반 중 하나에서 개선 없음' };
+  const h = Math.floor(C.length / 2); for (const part of [C.slice(0, h), C.slice(h)]) if (!(st0(part.map(p => p.net)).m > 0)) return { ...base, why: '앞뒤 반 중 하나에서 개선 없음' };
+  const v = verdict(C.map(p => ({ t: p.t, net: p.net }))); if (v.st !== 'ok') return { ...base, why: `🧪 ${v.why}` };
   return { ...base, live: true, why: `낮춘 목표가 +${s.m}%p · t ${s.t}` };
 }
 export function capPairs(drows = [], deskRows = []) {
   const by = new Map(); for (const r of deskRows || []) if (fin(r?.net)) by.set(`${r.m}|${r.t}`, r.net);
-  const out = []; for (const x of drows || []) if (x?.id === 'rC' && fin(x.net)) { const b = by.get(`${x.m}|${x.t0}`); if (fin(b)) out.push({ t: x.t, d: r3(x.net - b) }); }
+  const out = []; for (const x of drows || []) if (x?.id === 'rC' && fin(x.net)) { const b = by.get(`${x.m}|${x.t0}`); if (fin(b)) out.push({ t: x.t, m: x.m, d: r3(x.net - b) }); }
   return out;
 }
 export function deepProofs(drows = [], deskRows = []) {
@@ -217,11 +229,25 @@ export function deepProofs(drows = [], deskRows = []) {
   return o;
 }
 export function ddLoad() { try { const v = load(DD.key, null); return v && Array.isArray(v.rows) ? v : { rows: [], open: [] }; } catch { return { rows: [], open: [] }; } }
-export function ddSave(v) { try { v.rows = v.rows.slice(-DD.keep); v.open = (v.open || []).slice(-DD.openMax); save(DD.key, v); } catch { /* 기록만 */ } return v; }
+// 🔧 v218 검사: 기능마다 최근 300줄 (다른 기능 줄에 밀려 증명이 갑자기 꺼지지 않게)
+export function ddTrim(rows = []) { const c = {}, out = []; for (let i = rows.length - 1; i >= 0; i--) { const k = rows[i]?.id || ''; if ((c[k] = (c[k] || 0) + 1) <= DD.keepId) out.push(rows[i]); } return out.reverse(); }
+export function ddSave(v) { try { v.rows = ddTrim(v.rows); v.open = (v.open || []).slice(-DD.openMax); save(DD.key, v); } catch { /* 기록만 */ } return v; }
 
 // 화면이 읽을 짧은 요약 (모듈 메모리 · 요청 0)
-let SNAP = {};
+let SNAP = {}, PRF = null;
 export const deepSnap = () => SNAP;
+export const deepPrf = () => PRF; // 🔧 v218 검사: 엔진이 계산한 증명 (화면은 다시 계산 안 함)
+
+// 🔧 v218 검사: 연속 통과 (순수) · S { id: { s 처음 통과, at 마지막 확인 } } · S 없으면(화면만) 🟢 대신 '연속 확인 전'
+export function deepHold(P = {}, S = null, now = Date.now()) {
+  const o = {};
+  for (const [id, p] of Object.entries(P || {})) {
+    if (!p?.live) { if (S) delete S[id]; o[id] = p; continue; }
+    let w = 0; if (S) { const x = S[id]; if (!x || now - x.at > DD.holdGap || now < x.at) S[id] = { s: now, at: now }; else x.at = now; w = now - S[id].s; }
+    o[id] = w >= DD.holdMs ? p : { ...p, live: false, pass: 1, why: `🟡 ${p.why} · 연속 통과 ${Math.floor(w / 60e3)}/${DD.holdMs / 60e3}분` };
+  }
+  return o;
+}
 
 // ── 엔진 메서드 ────────────────────────────────────────────────────────────
 export const methods = {
@@ -252,8 +278,10 @@ export const methods = {
       const x = (S[m] ||= {}), top = { bid: +u[0].bid_price, ask: +u[0].ask_price, mid: f.mid };
       const d = wallDiff(x.wl || null, wallsOf(u, f.mid), now, top);
       x.wl = { at: now, w: d.w }; x.ev = [...(x.ev || []), ...d.ev].slice(-DD.evKeep); x.bk = { at: now, ...f };
-      // 웹소켓 호가가 없는 코인만 데스크 호가·벽 기록을 이 조회로 채움 (예전 3초 조회와 같은 넣기)
-      if (!bookNow(m, now)) {
+      // 웹소켓 호가가 없는 코인은 늘 데스크 호가·벽 기록을 이 조회로 채움 (예전 3초 조회와 같은 넣기)
+      //  🔧 v218 검사: 지난 조회가 넣은 'rest' 호가는 신선해도 다시 채움 (안 그러면 7.5초에 한 번만 채워 예전 3초 조회가 또 나감)
+      const bn = bookNow(m, now);
+      if (!bn || bn.src !== 'ws') {
         (this.dkBk ||= {})[m] = { units: u, at: now }; try { this.deskBkH?.(m, u, now); } catch { /* 기록만 */ }
         bookPut(m, u, now, 'rest');
         try { if (this.cfg?.wallTrade !== 'off') wallFeed(m, u, now); } catch { /* 보조 */ }
@@ -299,7 +327,8 @@ export const methods = {
   deepLive(now = Date.now()) {
     const C = this.dpPr; if (C && now - C.at < DD.proofMs && now >= C.at) return C.p;
     let p = {}; try { p = deepProofs(this.deepD().rows, this.deskL().rows || []); } catch { p = {}; }
-    this.dpPr = { at: now, p }; return p;
+    p = deepHold(p, (this.dpOk ||= {}), now);
+    this.dpPr = { at: now, p }; PRF = { at: now, p }; return p;
   },
   // deskEval 에서 가족 합의 전: 증명된 가족 더하기만 표로 · 증명 전이면 '그 가족만 모자라 못 산' 신호를 그림자로 사 봄
   deepAdd(m, now, f, fv, ctx = {}) {
@@ -309,18 +338,21 @@ export const methods = {
     const D = this.deepCtx(m, now), fam = deepFams(D);
     let sp0 = null; try { sp0 = this.planSpotOf?.(m, ctx.ask, now) || null; } catch { sp0 = null; }
     fam.pA = !!sp0;
-    const P = this.deepLive(now), used = [];
-    for (const d of DF) if (d.k === 'a' && fam[d.id] && P[d.id]?.live) { f[d.fam] = true; (fv[d.fam] ||= []).push(d.id); used.push(d.id); }
-    const base = deskConf(f, fv); if (base.ok) return { used };
-    const c = ((this.dkC ||= {})[m] ||= {}), ca = (c.dpA ||= {});
-    for (const d of DF) {
-      if (d.k !== 'a' || !fam[d.id] || P[d.id]?.live || now - (ca[d.id] || 0) < DD.addEvery) continue;
-      const f2 = { ...f, [d.fam]: true }, fv2 = { ...fv, [d.fam]: [...(fv[d.fam] || []), d.id] };
-      if (!deskConf(f2, fv2).ok) continue;
-      const pl = this.deepPlan(m, now, ctx); if (!pl) continue;
+    // 🔧 v218 검사: 데스크 자체 가족(f0) 기준으로 '그 가족만 모자란' 신호는 증명된 뒤에도 그림자를 계속 남김 (실전에 쓰는 동안도 다시 증명)
+    const f0 = { ...f }, fv0 = Object.fromEntries(Object.entries(fv).map(([k, v]) => [k, [...(v || [])]])), ok0 = deskConf(f0, fv0).ok;
+    const P = this.deepLive(now), used = [], c = ((this.dkC ||= {})[m] ||= {}), ca = (c.dpA ||= {}), V = this.deepD();
+    const rec = d => {
+      if (ok0 || f0[d.fam] || now - (ca[d.id] || 0) < DD.addEvery || (V.open || []).length >= DD.openMax) return; // 🔧 v218 검사: 60개 차면 새로 안 엶 (기록 없이 버리지 않게)
+      if (!deskConf({ ...f0, [d.fam]: true }, { ...fv0, [d.fam]: [...(fv0[d.fam] || []), d.id] }).ok) return;
+      const pl = this.deepPlan(m, now, ctx); if (!pl) return;
       ca[d.id] = now;
-      this.deepD().open.push({ at: now, m, id: d.id, bid: pl.bid, ask: pl.ask, mk: 0, s: pl.s, tg: pl.tg, rt: pl.rt, st: 'wait', k: 'a' });
+      (V.open ||= []).push({ at: now, m, id: d.id, bid: pl.bid, ask: pl.ask, mk: 0, s: pl.s, tg: pl.tg, rt: pl.rt, st: 'wait', k: 'a', nw: 1 });
       this.dpDirty = true;
+    };
+    for (const d of DF) {
+      if (d.k !== 'a' || !fam[d.id]) continue;
+      rec(d);
+      if (P[d.id]?.live) { f[d.fam] = true; (fv[d.fam] ||= []).push(d.id); used.push(d.id); }
     }
     return { used };
   },
@@ -344,7 +376,7 @@ export const methods = {
     if (fin(n?.beta)) { const b1 = (() => { const S = this.dpS?.['KRW-BTC']?.h1?.S || this.dkBars?.['KRW-BTC']?.[5]?.S; return S?.u === 60 ? tfRet(S, 1) : tfRet(S, 12); })(); if (fin(b1)) dp.nB = n.beta >= DD.betaHi && b1 <= DD.btcWeak ? 0 : 1; }
     if (Object.keys(dp).length) sh.dp = dp;
     let cp = null; try { cp = this.planCapOf?.(m, sh.mk ? sh.ask : sh.bid, sh.tg, sh.s, sh.rt, now) || null; } catch { cp = null; }
-    if (cp) { this.deepD().open.push({ at: now, t0: sh.at, m, id: 'rC', bid: sh.bid, ask: sh.ask, mk: sh.mk, s: sh.s, tg: cp.tg, rt: sh.rt, st: 'wait', k: 'c' }); this.dpDirty = true; }
+    if (cp && (this.deepD().open ||= []).length < DD.openMax) { this.deepD().open.push({ at: now, t0: sh.at, m, id: 'rC', bid: sh.bid, ask: sh.ask, mk: sh.mk, s: sh.s, tg: cp.tg, rt: sh.rt, st: 'wait', k: 'c', nw: 1 }); this.dpDirty = true; } // 🔧 v218 검사: 60개 차면 새로 안 엶
     const P = this.deepLive(now), out = {};
     for (const d of DF) if (d.k === 'f' && dp[d.id] === 0 && P[d.id]?.live) { if (d.act === 'skip') out.no ||= `${d.ko} (증명됨)`; else out.half = true; }
     if (cp && P.rC?.live) out.tg = cp.tg;
@@ -354,10 +386,9 @@ export const methods = {
   deepStep(now = Date.now()) {
     const V = this.deepD(); if (!V.open?.length && !this.dpDirty) return;
     const Pq = this.dkPx || {}; let ch = !!this.dpDirty; this.dpDirty = false;
-    for (const sh of V.open) { const q = Pq[sh.m], px = this.prices?.[sh.m]; if (!(px > 0)) { if (now - sh.at > (DK.maxMin + 10) * 60e3) { sh.st = 'done'; sh.net = null; ch = true; } continue; } const was = sh.st; shStep(sh, { px, lo: q?.lo ?? px, hi: q?.hi ?? px, now, rt: sh.rt }); if (sh.st !== was) ch = true; }
+    for (const sh of V.open) { if (sh.nw) { delete sh.nw; ch = true; continue; } /* 🔧 v218 검사: 만든 그 초는 안 걸음 (신호 앞 체결로 사지지 않게 · 데스크 그림자와 같은 초부터) */ const q = Pq[sh.m], px = this.prices?.[sh.m]; if (!(px > 0)) { if (now - sh.at > (DK.maxMin + 10) * 60e3) { sh.st = 'done'; sh.net = null; ch = true; } continue; } const was = sh.st; shStep(sh, { px, lo: q?.lo ?? px, hi: q?.hi ?? px, now, rt: sh.rt }); if (sh.st !== was) ch = true; }
     const done = V.open.filter(s => s.st === 'done');
     if (done.length) { V.open = V.open.filter(s => s.st !== 'done'); for (const s of done) if (fin(s.net)) V.rows.push({ t: s.at, m: s.m, id: s.id, net: s.net, win: s.win || 0, ...(s.t0 ? { t0: s.t0 } : {}) }); this.dpPr = null; }
-    if (V.open.length > DD.openMax) V.open = V.open.slice(-DD.openMax);
     if (ch) this.dpSaveDirty = true;
     if (this.dpSaveDirty && !this.deskRO?.() && now - (this.dpSavedAt || 0) >= DD.saveMs) { this.dpSavedAt = now; this.dpSaveDirty = false; ddSave(V); }
   },
@@ -398,7 +429,7 @@ export function deepCardHtml({ ds = dsLoad(), names = {}, esc = id0, now = Date.
   const coins = ds?.coins || [];
   const head = '<p class="note">🎯 유진 개인 트레이더: 🔬 깊은 감시 (30호가 · 큰 체결 · 1분~4시간 봉 · 업비트·바이낸스) · 📓 코인 노트 · 🗺 아침 작전 · 증명 전엔 기록만 (실전 그대로) · 🪤 미리 깔아 두는 지정가는 그림자만</p>';
   if (!coins.length) return head + '<p class="none">아직 데스크 코인이 없어요. 근무를 시작하면 코인마다 깊게 봅니다.</p>';
-  let P = {}; try { P = deepProofs(drows || ddLoad().rows, rows || dkLoad().rows || []); } catch { P = {}; }
+  let P = {}; try { P = !drows && PRF && now - PRF.at <= 5 * 60e3 && now >= PRF.at ? PRF.p : deepHold(deepProofs(drows || ddLoad().rows, rows || dkLoad().rows || []), null, now); } catch { P = {}; } // 🔧 v218 검사: 엔진 증명 캐시
   const d0 = planDay(now), pst = planStats(plan.rows), cnt = Object.values(plan.cnt || {}).reduce((a, c) => ({ put: a.put + (c.put || 0), fill: a.fill + (c.fill || 0) }), { put: 0, fill: 0 });
   const tr = coins.map(m => {
     const p = plan.p?.[m]?.d0 === d0 ? plan.p[m] : null, ps = planStats((plan.rows || []).filter(r => r.m === m));

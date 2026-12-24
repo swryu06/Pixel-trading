@@ -179,7 +179,8 @@ test('🗺 그림자 지정가: 계획 가격 아래로 체결이 찍혀야 사�
   e.dpP = { p: {}, rest: [{ m, k: 'S1', p: 100, at: now, d0, s: 0.5, tg: 1, st: 'rest' }], rows: [], cnt: {} };
   e.prices = { [m]: 100.3 }; e.dkPx = { [m]: { lo: 100.1, hi: 100.4 } };
   e.planTick(now); assert.equal(e.dpP.rest[0].st, 'rest', '안 닿으면 그대로');
-  e.dkPx = { [m]: { lo: 100, hi: 100.2 } }; e.prices[m] = 100.1; e.planTick(now + 1000); assert.equal(e.dpP.rest[0].st, 'open');
+  e.dkPx = { [m]: { lo: 100, hi: 100.2 } }; e.prices[m] = 100.1; e.planTick(now + 500); assert.equal(e.dpP.rest[0].st, 'rest', '닿기만 하면 안 사짐 (데스크처럼 아래로 찍혀야)');
+  e.dkPx = { [m]: { lo: 99.99, hi: 100.2 } }; e.planTick(now + 1000); assert.equal(e.dpP.rest[0].st, 'open');
   e.dkPx = { [m]: { lo: 100.5, hi: 101.2 } }; e.prices[m] = 101.1; e.planTick(now + 2000);
   assert.equal(e.dpP.rest.length, 0); assert.equal(e.dpP.rows.length, 1); assert.equal(e.dpP.rows[0].win, 1); assert.ok(e.dpP.rows[0].net > 0.5);
   assert.equal(buys.length, 0, '실제 주문 없음');
@@ -204,6 +205,9 @@ test('🔬 증명 전: 깊은 근거는 표 안 됨 (그림자만 · 실전 f �
   // 증명되면 표
   e.dpD.rows = Array.from({ length: 60 }, (_, i) => ({ t: now - 30 * 86400e3 + i * 12 * 3600e3, m, id: 'dC', net: 0.3 + (i % 3) * 0.1 }));
   e.dpPr = null;
+  const p0 = e.deepLive(now - 3700e3); assert.equal(p0.dC.live, false, '처음 통과는 🟡 (1시간 연속 통과 전)'); assert.match(p0.dC.why, /연속 통과 0\/60분/);
+  for (let k = 1; k <= 61; k++) { e.dpPr = null; e.deepLive(now - 3700e3 + k * 60e3); }
+  e.dpPr = null;
   const p = e.deepLive(now + 2000); assert.equal(p.dC.live, true, p.dC.why);
   const f2 = { ...f }, fv2 = { A: ['A'], D: ['D'] }; e.deepAdd(m, now + 2000, f2, fv2, { bid: 100, ask: 100.05 });
   assert.equal(f2.C, true); assert.ok(fv2.C.includes('dC')); assert.equal(D.deskConf(f2, fv2).ok, true);
@@ -215,6 +219,7 @@ test('🔬 증명 전: 깊은 근거는 표 안 됨 (그림자만 · 실전 f �
   assert.equal(sh.dp.nH, 0, '나쁜 시간 표시'); assert.equal(sh.dp.nS, 0);
   // 거르기 증명 (좋음 줄 평균 > 나쁨 · t ≥ 2 · 앞뒤 반)
   e.dkL.rows = Array.from({ length: 80 }, (_, i) => ({ t: now - 80e6 + i * 1e6, m, net: i % 2 ? 0.4 + (i % 5) * 0.02 : -0.4 - (i % 7) * 0.02, dp: { nH: i % 2 } }));
+  for (let k = 0; k <= 62; k++) { e.dpPr = null; e.deepLive(now - 3720e3 + k * 60e3); }
   e.dpPr = null;
   assert.equal(e.deepLive(now).nH.live, true, e.deepLive(now).nH.why);
   const sh2 = { ...sh, at: now + 1 }; const dx = e.deepTag(m, sh2, now, { entry: 100 });
@@ -227,10 +232,26 @@ test('🔬 증명 기준: 40줄 · 평균 > 0 · t ≥ 2 · 짝 비교 · 앞뒤
   const rows = n => Array.from({ length: n }, (_, i) => ({ t: now - n * 3600e3 + i * 3600e3, id: 'dB', net: 0.2 + (i % 4) * 0.05 }));
   assert.equal(DD.addProof(rows(39), 'dB').live, false); assert.equal(DD.addProof(rows(60), 'dB').live, true);
   assert.equal(DD.addProof(rows(60).map(r => ({ ...r, net: -r.net })), 'dB').live, false);
-  const pairs = n => Array.from({ length: n }, (_, i) => ({ t: i, d: 0.1 + (i % 3) * 0.05 }));
-  assert.equal(DD.capProof(pairs(39)).live, false); assert.equal(DD.capProof(pairs(50)).live, true);
-  assert.equal(DD.capProof([...pairs(25).map(p => ({ ...p, d: -0.3 })), ...pairs(25).map(p => ({ ...p, t: p.t + 100, d: 0.6 }))]).live, false, '앞 반이 나쁘면 안 됨');
-  const cp = DD.capPairs([{ id: 'rC', m: 'X', t: 5, t0: 5, net: 0.4 }], [{ m: 'X', t: 5, net: 0.1 }]); assert.deepEqual(cp, [{ t: 5, d: 0.3 }]);
+  const pairs = n => Array.from({ length: n }, (_, i) => ({ t: now - n * 3600e3 + i * 3600e3, m: 'X', d: 0.1 + (i % 3) * 0.05 }));
+  assert.equal(DD.capProof(pairs(39)).live, false); assert.equal(DD.capProof(pairs(50)).live, true, DD.capProof(pairs(50)).why);
+  assert.equal(DD.capProof([...pairs(25).map(p => ({ ...p, d: -0.3 })), ...pairs(25).map(p => ({ ...p, t: p.t + 100 * 3600e3, d: 0.6 }))]).live, false, '앞 반이 나쁘면 안 됨');
+  const cp = DD.capPairs([{ id: 'rC', m: 'X', t: 5, t0: 5, net: 0.4 }], [{ m: 'X', t: 5, net: 0.1 }]); assert.deepEqual(cp, [{ t: 5, m: 'X', d: 0.3 }]);
+  // 🔧 v218 검사: 같은 코인 5분마다 생긴 줄은 30분 묶음 하나 (t 부풀림 없음) · 짝도 같음
+  const dense = Array.from({ length: 120 }, (_, i) => ({ t: now - 1e7 + i * 5 * 60e3, m: 'X', id: 'dB', net: 0.2 + (i % 4) * 0.05 }));
+  const ap = DD.addProof(dense, 'dB'); assert.equal(ap.live, false); assert.ok(ap.n <= 21, `묶음 ${ap.n}`);
+  assert.equal(DD.capProof(dense.map(r => ({ t: r.t, m: r.m, d: r.net }))).live, false, '짝도 묶음으로 셈');
+  assert.equal(DD.addProof(rows(60).map((r, i) => ({ ...r, m: `KRW-C${i % 3}` })), 'dB').live, true, '다른 코인은 따로 묶음');
+  // 거르기도 묶음 · 🧪 운 거르기
+  const fr = Array.from({ length: 240 }, (_, i) => ({ t: now - 1e7 + i * 60e3, m: 'X', net: i % 2 ? 0.4 : -0.4, dp: { nH: i % 2 } }));
+  const fp = DD.filtProof(fr, 'nH'); assert.equal(fp.live, false); assert.ok(fp.n < 20, `묶음 ${fp.n}`);
+  const fr2 = Array.from({ length: 80 }, (_, i) => ({ t: now - 80 * 7200e3 + i * 7200e3, m: 'X', net: i < 40 ? (i % 2 ? 0.4 : -0.4) : (i % 2 ? -0.05 : 0.05), dp: { nH: i % 2 } }));
+  assert.equal(DD.filtProof(fr2, 'nH').live, false, '뒤에서 개선이 사라지면 안 됨');
+  // 연속 통과 (순수)
+  const S = {}, L = { x: { live: true, why: 'ok' } };
+  assert.equal(DD.deepHold(L, S, 0).x.live, false); assert.equal(DD.deepHold(L, S, 30 * 60e3).x.live, false, '확인 사이 5분↑ 비면 처음부터');
+  for (let k = 31; k <= 91; k++) DD.deepHold(L, S, k * 60e3);
+  assert.equal(DD.deepHold(L, S, 91 * 60e3).x.live, true); assert.equal(DD.deepHold({ x: { live: false } }, S, 92 * 60e3).x.live, false); assert.equal(S.x, undefined);
+  assert.equal(DD.deepHold(L, null, 0).x.live, false, '화면만: 연속 확인 전');
   const P = DD.deepProofs([], []); assert.deepEqual(Object.keys(P), DD.DF.map(d => d.id)); assert.ok(Object.values(P).every(p => !p.live));
 });
 
@@ -255,4 +276,66 @@ test('🖥 카드: 빈 자료에도 그려짐 · 코인 없으면 안내 · 데�
   assert.match(h2, /±0.5% 매수 2억/); assert.match(h2, /깜빡 1/); assert.match(h2, /매수 5연속/); assert.match(h2, /1시간↑ 4시간↓/); assert.match(h2, /업비트 5분 \+0.5%/);
   const card = DU.deskCardHtml({ cfg: { mode: 'live' }, ds: { coins: [K(0)], pins: [], prof: {}, days: {}, hist: [] }, v: { rows: [], open: [] }, trades: [] });
   assert.match(card, /🔬 지금/);
+});
+
+// ── 🔧 v218 검사 고침 ────────────────────────────────────────────────────
+test('🔧 웹소켓 호가 없는 코인: 깊은 조회가 늘 채움 → 데스크 3초 조회 0번', async () => {
+  mem.clear(); const BK = await import('../../app/js/book.js'); BK.bookClear();
+  const { e } = engine(); let deskCalls = 0, inDesk = false;
+  e.api.orderbook = async ms => { if (inDesk) deskCalls++; return ms.map(m => ({ market: m, orderbook_units: units(100, 100.1) })); };
+  const T0 = Date.now() + 1e6;
+  for (let s = 0; s < 260; s++) {
+    const T = T0 + s * 250; e.deepTick(T); await tick(); await tick();
+    if (s >= 40) { inDesk = true; await e.deskBookPoll(T); inDesk = false; }
+  }
+  assert.equal(deskCalls, 0, '예전 3초 조회가 안 나감');
+  for (const m of e.dkS.coins) assert.ok(T0 + 259 * 250 - e.dkBk[m].at <= 3000, `${m} 데스크 호가 신선`);
+});
+
+test('🔧 새 그림자는 만든 그 초에 안 걸음 (신호 앞 체결로 안 사짐) · 그림자 지정가도', () => {
+  mem.clear(); const { e } = engine(); const m = K(0), now = Date.now();
+  e.prices = { [m]: 100 }; e.dpD = { rows: [], open: [{ at: now, m, id: 'dC', bid: 100, ask: 100.05, mk: 0, s: 0.5, tg: 1, rt: 0.2, st: 'wait', k: 'a', nw: 1 }] };
+  e.dkPx = { [m]: { lo: 99.5, hi: 100 } }; e.deepStep(now); assert.equal(e.dpD.open[0].st, 'wait', '이번 초 lo(신호 앞)는 안 봄');
+  e.dkPx = { [m]: { lo: 100, hi: 100.1 } }; e.deepStep(now + 1000); assert.equal(e.dpD.open[0].st, 'wait');
+  e.dkPx = { [m]: { lo: 99.9, hi: 100 } }; e.deepStep(now + 2000); assert.equal(e.dpD.open[0].st, 'open', '다음 초부터');
+  const d0 = PLN.planDay(now);
+  e.dpP = { p: {}, rest: [{ m, k: 'S1', p: 100, at: now, d0, s: 0.5, tg: 1, st: 'rest', nw: 1 }], rows: [], cnt: {} };
+  e.dkPx = { [m]: { lo: 99, hi: 100 } }; e.planTick(now); assert.equal(e.dpP.rest[0].st, 'rest', '깐 그 초는 안 봄');
+  e.planTick(now + 1000); assert.equal(e.dpP.rest[0].st, 'open');
+  const src = read('app/js/deskdeep.js'); assert.match(src, /'a', nw: 1 \}/); assert.match(src, /k: 'c', nw: 1 \}/);
+  assert.match(read('app/js/deskplan.js'), /st: 'rest', nw: 1 \}/);
+});
+
+test('🔧 증명된 가족도 그림자 계속 (다시 증명) · 기능마다 300줄 · 60개 차면 새로 안 엶', () => {
+  mem.clear(); const { e } = engine(); const m = K(0), now = Date.now();
+  e.dpS = { [m]: { bk: { at: now, imb05: 0.5, sr: 1, b05: 1e8, a05: 1e7 }, ev: [], tr: {} } };
+  e.dkS.prof[m] = { atrPct: 0.5, sK: 1, tK: 3, p: 0.7, pn: 300 };
+  e.dpD = { rows: [], open: [] }; e.dpPr = { at: now, p: { dC: { live: true } } };
+  const f = { A: true, B: false, C: false, D: true, E: false, F: true }, fv = { A: ['A'], D: ['D'] };
+  const r = e.deepAdd(m, now, f, fv, { bid: 100, ask: 100.05, px: 100.05, sp: 0.05 });
+  assert.deepEqual(r.used, ['dC']); assert.equal(f.C, true, '증명돼서 표');
+  assert.equal(e.dpD.open.length, 1, '쓰는 동안도 그림자'); assert.equal(e.dpD.open[0].id, 'dC');
+  // 이미 C 가 있는 신호는 '그 가족만 모자란' 신호가 아님 → 그림자 안 함
+  e.dkC[m].dpA = {}; e.dpD.open = [];
+  e.deepAdd(m, now + 1, { ...f, C: true }, { ...fv, C: ['C'] }, { bid: 100, ask: 100.05 }); assert.equal(e.dpD.open.length, 0);
+  // 60개 차면 새로 안 엶
+  e.dkC[m].dpA = {}; e.dpD.open = Array.from({ length: DD.DD.openMax }, (_, i) => ({ at: now, m: K(1), id: 'dB', st: 'wait', i }));
+  e.deepAdd(m, now + 2, { ...f, C: false }, { A: ['A'], D: ['D'] }, { bid: 100, ask: 100.05 }); assert.equal(e.dpD.open.length, DD.DD.openMax);
+  assert.ok(!/open = V\.open\.slice/.test(read('app/js/deskdeep.js')), '열린 그림자를 기록 없이 버리지 않음');
+  // 기능마다 300줄: 다른 기능 줄이 많아도 안 밀려남
+  const rows = [...Array.from({ length: 50 }, (_, i) => ({ id: 'dC', t: i })), ...Array.from({ length: 2000 }, (_, i) => ({ id: 'dB', t: 100 + i }))];
+  const T = DD.ddTrim(rows); assert.equal(T.filter(x => x.id === 'dC').length, 50); assert.equal(T.filter(x => x.id === 'dB').length, DD.DD.keepId); assert.equal(T.at(-1).t, 2099);
+});
+
+test('🔧 아침 작전: 어제 마지막 봉(08:55)이 없으면 안 만듦 · 카드는 엔진 증명 캐시', () => {
+  const now = Date.parse('2026-12-20T09:01:00+09:00'), d0 = PLN.planDay(now), t0 = (d0 - 86400e3) / 60e3;
+  const xs = Array.from({ length: 288 }, (_, i) => ({ o: 100, h: 100.5, l: 99.5, c: 100 }));
+  assert.ok(PLN.planOf(cols5(t0, xs), now), '다 있으면 만듦');
+  assert.equal(PLN.planOf(cols5(t0, xs.slice(0, 287)), now), null, '08:55 봉 없음 → 안 만듦');
+  // 카드: 엔진이 계산한 증명을 그대로 (다시 계산 안 함)
+  mem.clear(); const { e } = engine(); e.dpD = { rows: [], open: [] }; const T = Date.now(); e.dpPr = null; e.deepLive(T);
+  assert.equal(DD.deepPrf().at, T);
+  const h = DD.deepCardHtml({ ds: { coins: [K(0)] }, snap: {}, notes: {}, plan: { p: {}, rest: [], rows: [] }, rows: [], now: T });
+  assert.match(h, /0\/40/);
+  assert.match(read('app/js/deskdeep.js'), /!drows && PRF && now - PRF\.at/);
 });

@@ -32,6 +32,7 @@ export function planOf(S5, now = Date.now(), zones = null) {
   if (!S5?.n) return null;
   const idx = []; for (let i = 0; i < S5.n; i++) if (S5.t[i] >= a && S5.t[i] + (S5.u || 5) <= b && S5.h[i] > 0 && S5.l[i] > 0) idx.push(i);
   if (idx.length < PL.minBars) return null;
+  if (S5.t[idx.at(-1)] + (S5.u || 5) !== b) return null; // 🔧 v218 검사: 어제 마지막 봉(08:55)이 아직 없으면 안 만듦 (5분 뒤 다시)
   let H = -Infinity, L = Infinity, pv = 0, qq = 0; const O = S5.o[idx[0]], C = S5.c[idx.at(-1)];
   for (const i of idx) { H = Math.max(H, S5.h[i]); L = Math.min(L, S5.l[i]); const tp = (S5.h[i] + S5.l[i] + S5.c[i]) / 3, q = tp > 0 ? (S5.v[i] || 0) / tp : 0; pv += tp * q; qq += q; }
   const P = (H + L + C) / 3, out = { day: dayKey(d0), d0, at: now, O, H, L, C, P, S1: 2 * P - H, R1: 2 * P - L, S2: P - (H - L), R2: P + (H - L), VW: qq > 0 ? pv / qq : null, POC: null, VAL: null, VAH: null };
@@ -86,7 +87,8 @@ export function restLevels(plan, px, P = PL) {
 export function restStep(r, { px, lo = px, hi = px, now = Date.now(), rt = 0.2 } = {}) {
   if (!r || r.st === 'done') return r;
   if (r.st === 'rest') {
-    if (fin(lo) && lo <= r.p) { r.st = 'open'; r.e = r.p; r.oAt = now; r.fill = 1; r.sp = r.e * (1 - r.s / 100); r.tp = r.e * (1 + r.tg / 100); r.arm = r.e * (1 + DK.beR * r.s / 100); }
+    // 🔧 v218 검사: 데스크처럼 계획 가격 '아래로' 체결이 찍혀야 사짐 (닿기만 하면 안 셈)
+    if (fin(lo) && lo < r.p) { r.st = 'open'; r.e = r.p; r.oAt = now; r.fill = 1; r.sp = r.e * (1 - r.s / 100); r.tp = r.e * (1 + r.tg / 100); r.arm = r.e * (1 + DK.beR * r.s / 100); }
     return r; // 사진 그 초에는 손절·목표를 안 봄
   }
   return shStep(r, { px, lo, hi, now, rt });
@@ -122,8 +124,9 @@ export const methods = {
         const px = this.prices?.[m], pf = this.deskS().prof?.[m] || {}, atr = pf.atrPct > 0 ? pf.atrPct : 0.5;
         const s = r3(clamp((pf.sK || 1) * atr, PL.sMin, PL.sMax));
         if (px > 0) for (const x of restLevels(p, px)) {
+          if ((V.rest || []).length >= 60) break; // 🔧 v218 검사: 60개 차면 더 안 깖 (기록 없이 버리지 않게)
           let tg = r3((pf.tK || 2) * atr); const cp = planCap(p, x.p, tg, s, costOf(m, this.cfg, { book: false })); if (cp) tg = cp.tg;
-          V.rest.push({ m, k: x.k, p: x.p, at: now, d0, s, tg, st: 'rest' }); const c = ((V.cnt ||= {})[p.day] ||= { put: 0, fill: 0 }); c.put++;
+          V.rest.push({ m, k: x.k, p: x.p, at: now, d0, s, tg, st: 'rest', nw: 1 }); const c = ((V.cnt ||= {})[p.day] ||= { put: 0, fill: 0 }); c.put++;
         }
       }
     }
@@ -136,6 +139,7 @@ export const methods = {
     const V = this.planAll(); if (!V.rest?.length) return 0;
     let ch = false;
     for (const r of V.rest) {
+      if (r.nw) { delete r.nw; continue; } // 🔧 v218 검사: 깐 그 초는 안 봄 (깔기 전 체결로 사지지 않게)
       const px = this.prices?.[r.m]; if (!(px > 0)) continue;
       const q = this.dkPx?.[r.m], was = r.st;
       restStep(r, { px, lo: q?.lo ?? px, hi: q?.hi ?? px, now, rt: costOf(r.m, this.cfg, { book: false }) });
