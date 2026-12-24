@@ -508,8 +508,18 @@ function awaySpot(k, a) {
   const [x, z] = sp[2];
   return { x, z, yaw: face(x, z, sp[3]), way: [...head, ...netPath(NET3, ex[1], sp[0]).map(P), ...sp[1].map(P)] };
 }
+// 🗣 v220 단체 복기: 토론방 탁자 둘레 6자리 [x, z, 거쳐 갈 점들] (문 안쪽에서 탁자를 돌아감)
+const RV_DOOR = [-2.1, -5.94];
+export const REVIEW3 = [[-5.3, -8.8, [[-6.2, -6.2], [-6.2, -8.8]]], [-3.95, -9.2, [[-1.5, -6.2], [-1.5, -9.2]]], [-2.6, -8.8, [[-1.5, -6.2], [-1.5, -8.8]]], [-5.5, -7.0, [[-5.5, -6.0]]], [-2.4, -7.3, []], [-3.95, -6.25, []]];
+const revMemo = new WeakMap();
+export function reviewSpot(k, rv) {
+  const r = REVIEW3[rv?.i], ex = EXIT3[k]; if (!r || !ex) return null;
+  const P = ([x, z]) => ({ x, z });
+  return { key: 'away:review', x: r[0], z: r[1], yaw: face(r[0], r[1], DEB_T), desk: false, way: [...ex[0].map(P), ...netPath(NET3, ex[1], 'D').map(P), P(RV_DOOR), ...r[2].map(P)] };
+}
 // 사람이 있어야 할 곳 (자리 · 회의 · 매도 회의 · 🚶 산책 장소) — 상태만 보고 정함 (같은 입력이면 같은 답)
 export function spotOf(k, p) {
+  if (p?.atReview && !p.atMeet && !p.atSell) { let v = revMemo.get(p.atReview); if (v === undefined) { v = reviewSpot(k, p.atReview); revMemo.set(p.atReview, v); } if (v) return v; }
   if (p?.away && p.away.phase !== 'back' && !p.atMeet && !p.atSell) {
     let v = awayMemo.get(p.away); if (v === undefined) { v = awaySpot(k, p.away); awayMemo.set(p.away, v); }
     if (v) return { key: 'away:' + p.away.spot, desk: false, ...v };

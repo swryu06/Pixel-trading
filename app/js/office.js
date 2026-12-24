@@ -147,6 +147,14 @@ function routeTo(k, target, L = layout(false)) {
 }
 const MEET_HOLD = 90000; // 마지막 발언 뒤 이 시간이 지나면 자리로 돌아감
 const sellPath = k => SELL_PATH[k].map(p => p.slice());
+// 🗣 v220 단체 복기: 회의실 탁자 둘레 6자리 (그림만 · 진짜 회의가 열리면 바로 비켜 줌)
+export const REVIEW_SLOTS = [[146, 72], [180, 70], [214, 72], [122, 96], [240, 96], [180, 116]];
+//  가는 길: 자리 → 통로 그물 → 회의실 문 → 자리 (대표실·서버실 사람도 벽을 뚫지 않게)
+export function reviewRoute(k, target, L = layout(false)) {
+  const ex = PX_EXIT[k];
+  if (!ex || L.seats[k] !== SEATS[k]) return routeTo(k, target, L);
+  return [...ex[0], ...netPath(PX_NET, ex[1], '2:158'), DOOR, target].map(q => q.slice());
+}
 
 // 🚶 쉬는 시간 (그림만 · 매매와 무관): 일·회의가 없는 직원이 가끔 정수기 · 화장실 · 커피 · 창가 · 옆자리 수다를 다녀옴
 //  한 번에 최대 2명 · 한 사람당 3~10분에 한 번 · 회의·일이 생기면 바로 그쪽으로 · 같은 씨앗이면 같은 움직임 (시험용)
@@ -158,7 +166,7 @@ export function mkRng(seed = 1) { // mulberry32
 }
 const span = (r, [a, b]) => a + r() * (b - a);
 // 산책 가도 되는 사람: 일·회의·매도 회의·걷는 중·말하는 중이 아님
-export const canWander = (p, t) => !!p && !p.busy && !p.atMeet && !p.atSell && !p.away && !p.path.length && !(p.talkUntil > t);
+export const canWander = (p, t) => !!p && !p.busy && !p.atMeet && !p.atSell && !p.atReview && !p.away && !p.path.length && !(p.talkUntil > t);
 // 길 그물 (점 이름 → 좌표 · 이웃) → 가장 짧은 길 (점 좌표들, 양 끝 포함)
 export function mkNet(nodes, edges) {
   const adj = {}; for (const k of Object.keys(nodes)) adj[k] = [];
@@ -570,7 +578,7 @@ export class Office {
     if (on) delete this.people.ZEN; else this.addPerson('ZEN');
     for (const [k, p] of Object.entries(this.people)) {
       if (p.busySrc.delete('ZEN')) p.busy = p.busySrc.size > 0; // 도현 몫 일은 내려놓음
-      if (!p.atMeet && !p.atSell) { [p.x, p.y] = this.L.seats[k]; p.path = []; p.away = null; p.hidden = false; continue; } // 🚶 산책 중이던 사람도 새 자리로
+      if (!p.atMeet && !p.atSell) { [p.x, p.y] = this.L.seats[k]; p.path = []; p.away = null; p.hidden = false; p.atReview = null; continue; } // 🚶 산책 중이던 사람도 새 자리로
       if (p.atMeet && this.L.meet[k]) { p.path = [this.L.meet[k].slice()]; continue; }
       if (p.atMeet) { p.atMeet = false; p.path = [this.L.seats[k].slice()]; }
     }
@@ -592,7 +600,33 @@ export class Office {
     return out;
   }
   // 토론팀(강세·약세·판정)과 감사관은 회의가 열리면 회의실로 걸어가고, 조용해지면 자리로 돌아감
+  // 🗣 v220 단체 복기 (그림만): 회의실로 모임 → 끝나면 자리로. 진짜 회의·매도 회의가 열리면 바로 끝냄
+  reviewBusy() { return Object.values(this.people).some(p => p.atMeet || p.atSell); }
+  reviewOn() { return Object.values(this.people).some(p => p.atReview); }
+  reviewStart(keys) {
+    this.reviewEnd();
+    if (this.reviewBusy()) return false;
+    let i = 0;
+    for (const k of keys) {
+      const p = this.people[k]; if (!p || !this.L.seats[k] || p.busy || i >= REVIEW_SLOTS.length) continue;
+      const back = this.recall(k), e = back.at(-1), seat = this.L.seats[k];
+      p.atReview = { i, spot: REVIEW_SLOTS[i].slice() }; i++;
+      p.path = [...back, ...(e && (e[0] !== seat[0] || e[1] !== seat[1]) ? [seat.slice()] : []), ...reviewRoute(k, p.atReview.spot, this.L)];
+    }
+    return i > 0;
+  }
+  reviewArrived() { return Object.entries(this.people).every(([k, p]) => !p.atReview || (!p.path.length && !this.r3?.walking?.(k))); }
+  reviewEnd() {
+    for (const [k, p] of Object.entries(this.people)) {
+      if (!p.atReview) continue;
+      const pts = reviewRoute(k, p.atReview.spot, this.L);
+      let near = 0, best = Infinity;
+      pts.forEach(([x, y], j) => { const d = Math.hypot(x - p.x, y - p.y); if (d < best) { best = d; near = j; } });
+      p.atReview = null; p.path = [...pts.slice(0, near + 1).reverse(), this.L.seats[k].slice()];
+    }
+  }
   toMeeting(k) {
+    if (this.reviewOn()) this.reviewEnd(); // 🗣 v220 진짜 회의가 먼저
     k = this.who(k);
     const p = this.people[k]; if (!this.L.meet[k] || !p) return;
     p.meetUntil = this.t + MEET_HOLD;
@@ -667,6 +701,7 @@ export class Office {
   }
   // 📡 매도 회의: 넷이 회의실로 (on) / 자리로 (off). 매수 회의(토론팀)와 같이 열려도 자리가 겹치지 않음
   sellMeeting(on) {
+    if (on && this.reviewOn()) this.reviewEnd(); // 🗣 v220 진짜 회의가 먼저
     for (const k of Object.keys(SELL_MEET)) {
       const p = this.people[k]; if (!p) continue;
       const pts = sellPath(k);
@@ -730,6 +765,7 @@ export class Office {
     const p = this.people[k]; if (!p) return;
     if (on) p.busySrc.add(src); else p.busySrc.delete(src);
     if (!on && p.busySrc.size) return; // 다인이 도현 몫까지 일하는 중이면 하나 끝나도 계속
+    if (on && p.atReview) this.reviewEnd(); // 🗣 v220 일이 오면 복기는 비켜 줌
     if (on && !p.busy) p.busyAt = Date.now(); // 🏢 v193 이름표에 일한 시간
     p.busy = on;
     if (on && p.away && !this.L.meet[k]) p.path = [...this.recall(k), this.L.seats[k].slice()]; // 🚶 산책 중에 일이 오면 바로 자리로
@@ -823,7 +859,7 @@ export class Office {
     const p = this.people[this.who(k)]; if (!p) return 'idle';
     if (p.path.length) return 'walk';
     if (p.busy) return 'work';
-    if (p.atMeet || p.atSell || p.talkUntil > this.t) return 'talk';
+    if (p.atMeet || p.atSell || p.atReview || p.talkUntil > this.t) return 'talk';
     return 'idle';
   }
   burst(kind) {
@@ -893,7 +929,7 @@ export class Office {
     // 깊이 순서대로 그림: 사람 → 앞에 놓인 책상·테이블이 아랫몸을 가림
     const items = [{ y: 100, draw: () => meetTable(c) }];
     for (const [k, p] of Object.entries(this.people)) {
-      const [sx, sy] = this.L.seats[k], home = !p.atMeet && !p.atSell && !p.walking && p.x === sx && p.y === sy;
+      const [sx, sy] = this.L.seats[k], home = !p.atMeet && !p.atSell && !p.atReview && !p.walking && p.x === sx && p.y === sy;
       items.push({ y: sy + 4.5, draw: () => desk(c, sx, sy + 4, { ...(this.L.desk[k] || {}), busy: p.busy && home, sig: k === 'DESK' && Date.now() - (this.deskSig || 0) < 4000 }, t) });
       if (!p.hidden) items.push({ y: p.y, draw: () => { // 🚶 화장실 안이면 안 보임 (이름표는 문 앞에)
         const blink = ((t + p.blinkAt) % 4200) < 140;

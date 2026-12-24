@@ -102,6 +102,7 @@ import { setupCnCard } from './cncard.js'; // 🤝 v197 합의 카드 (마지막
 import { setupFloor } from './floor.js'; // 🎨 v194 사무실 탭 위쪽 (승인 시안: 코인 알약 · 시세 · 작은 차트 · 진행 · 6단계 · 발언)
 import { chiefLog } from './chief.js';
 import { mountV201 } from './fulltest.js'; // 🔬📊🛡 v201 수빈 연구 · 90일 전체 시험 · 안전망 카드 // 🧑‍💼 실장 일일 보고
+import { dueDay, grState, dailyTick, manualReview, makePlayer, grCard, scriptHead } from './groupreview.js'; // 🗣 v220 단체 복기 회의 + 🎬 다시 보기 (코드만 · AI 0원)
 import { setupSettingsUI } from './settingsui.js'; // ⚙ v177 설정 화면 정리 (묶음·접기·찾기·바뀐 것만 보기 · 칸 이름·값은 그대로)
 // 💽 v180 큰 저장소(IndexedDB)의 기록을 메모리로 다 읽은 뒤에 시작 (엔진·회의보다 먼저 · 못 열면 4초 안에 예전대로 폰 저장소)
 await S.ready();
@@ -158,12 +159,13 @@ function renderLog() {
   box.innerHTML = show.map(l => {
     const w = dw(l.who), a = AGENTS[w]; // 🔧 v192 도현 빼기면 도현 몫 말은 다인 이름·직책·색으로 (기록 키는 그대로)
     const time = new Date(l.t).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Seoul' });
+    if (l.gr) return `<div class="msg grv" style="--c:${a ? (isDark(a.shirt) ? a.acc : a.shirt) : '#888'}"><span class="who" data-who="${esc(w)}">${esc(nameOf(w))}</span><span class="role">단체 복기 · <span class="t">${time}</span></span><div class="txt"><details class="more"><summary>${esc(l.gr)} <small class="muted">＋</small></summary><div class="grtx">${esc(l.text).replace(/\n/g, '<br>')}</div>${l.grAt ? `<button type="button" class="grplay" data-grat="${+l.grAt}">🎬 다시 보기</button>` : ''}</details></div></div>`; // 🗣 v220 접힌 카드
     return l.who === 'SYS'
       ? `<div class="msg sys"><span class="who">SYS</span><span class="t">${time}</span><div class="txt muted">${esc(l.text)}</div></div>`
       : `<div class="msg" style="--c:${a ? (isDark(a.shirt) ? a.acc : a.shirt) : '#888'}"><span class="who" data-who="${esc(w)}">${esc(nameOf(w))}</span><span class="role">${esc(ROSTER[w] || (w === 'GUARD' ? '코드 안전장치' : ''))} · <span class="t">${time}</span></span><div class="txt">${txtHtml(koNames(l.text))}</div></div>`;
   }).join('') || '<p class="empty">아직 대화가 없습니다. 근무 시작을 눌러 주세요.</p>';
   if (atBottom) box.scrollTop = box.scrollHeight;
-  box.onclick ||= e => { const el = e.target?.closest?.('.who[data-who]'); if (el && NOTE_OK(el.dataset.who)) openSheet(el.dataset.who); }; // 🔧 v192 이름을 누르면 그 직원 노트 (다인: 판정 이유 · 한 번만 걸음)
+  box.onclick ||= e => { const g = e.target?.closest?.('.grplay[data-grat]'); if (g) { grReplay(+g.dataset.grat); return; } const el = e.target?.closest?.('.who[data-who]'); if (el && NOTE_OK(el.dataset.who)) openSheet(el.dataset.who); }; // 🔧 v192 이름을 누르면 그 직원 노트 (다인: 판정 이유 · 한 번만 걸음)
 }
 // 🔧 v192 화면 이름 한 곳 (names.js dispWho) · 엔진 전엔 그대로
 function dw(k) { try { return dispWho(k, engine?.cfg); } catch { return k; } }
@@ -983,6 +985,18 @@ function renderNum() { const el = $('#numcard'); if (!el) return; try { el.inner
 // 🔍 감사관 다인 카드 (기록 탭): 실패해도 다른 카드는 그대로
 let inspMsg = '';
 // 🗣 v171 복기 대화 카드 (기록 탭 · 읽기만): 실패해도 다른 카드는 그대로
+// 🗣 v220 단체 복기 카드 (기록 탭) · 버튼은 한 번만 걸음
+function renderGr() {
+  const el = $('#grcard'); if (!el) return;
+  try { el.innerHTML = grCard(engine.cfg); } catch (e) { el.innerHTML = `<p class="empty">단체 복기 카드를 못 그렸어요: ${esc(e.message)}</p>`; }
+  if (el.dataset.on) return; el.dataset.on = '1';
+  el.addEventListener('click', ev => {
+    const b = ev.target?.closest?.('button'); if (!b) return;
+    if (b.id === 'gr-stop') { grPlayer?.stop(); return; }
+    if (b.id === 'gr-now') { grNow(); return; }
+    if (b.dataset.gr != null) { const s = grState().list[+b.dataset.gr]; if (s) { showTab('office'); grPlayer?.play(s); } }
+  });
+}
 function renderTalk() { const el = $('#talkcard'); if (!el) return; try { el.innerHTML = talkCard(engine.cfg); } catch (e) { el.innerHTML = `<p class="empty">복기 대화 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
 function renderInsp() { const el = $('#inspcard'); if (!el) return; try { el.innerHTML = inspCard(J.preds(), engine.cfg, Date.now(), inspMsg); } catch (e) { el.innerHTML = `<p class="empty">감사관 다인 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
 // 📊 새 숫자 카드 (기록 탭 · 읽기만): 실패해도 다른 카드는 그대로
@@ -1088,6 +1102,7 @@ function renderRecord0() {
   renderNum(); // 🧮
   renderInsp(); // 🔍
   renderTalk(); // 🗣 v171
+  renderGr(); // 🗣 v220
   renderNums2(); // 📊
   renderRescue(); renderShort(); // 🔍 구조 매수 · 🩳 그림자 숏
   renderBar(); // 📏 기준 점수 검사 · 🛑 통과 구간 브레이크
@@ -1349,6 +1364,7 @@ function fillForm() {
   f.elements.coinMode.value = c.coinMode || 'auto';
   f.elements.sound.value = c.sound || 'on';
   if (f.elements.office3d) f.elements.office3d.value = String(c.office3d !== false); // 🏢 v193
+  if (f.elements.groupReview) f.elements.groupReview.value = String(c.groupReview !== false); // 🗣 v220
   if (f.elements.autoSleepMin) f.elements.autoSleepMin.value = String([5, 10, 30].includes(+c.autoSleepMin) ? +c.autoSleepMin : 0); // 🌙 v193
   tgFormFill(f, c); // ✈️ v216
   drawCoins();
@@ -1429,6 +1445,7 @@ $('#settings').onsubmit = ev => {
   c.coinMode = f.elements.coinMode.value === 'only' ? 'only' : 'auto';
   c.sound = f.elements.sound.value;
   if (f.elements.office3d) c.office3d = f.elements.office3d.value !== 'false'; // 🏢 v193 3D 사무실
+  if (f.elements.groupReview) c.groupReview = f.elements.groupReview.value !== 'false'; // 🗣 v220 단체 복기
   if (f.elements.autoSleepMin) c.autoSleepMin = [5, 10, 30].includes(+f.elements.autoSleepMin.value) ? +f.elements.autoSleepMin.value : 0; // 🌙 v193 자동 절전
   tgFormSave(f, c); // ✈️ v216 텔레그램 알림 (토큰·채팅 ID 는 이 폰 설정에만)
   for (const k of NUMS) { const v = Number(f.elements[k].value); if (!Number.isFinite(v)) continue; if (k in c.schedule) c.schedule[k] = v; else c[k] = v; }
@@ -1790,6 +1807,31 @@ if (engine.st.positions.length || (engine.cfg.mode === 'live' && engine.st.order
   document.addEventListener('focusout', () => setTimeout(() => { fit(); window.scrollTo(window.scrollX, window.scrollY); }, 60)); // iOS: 글자판 닫힌 뒤 고정 줄 자리 다시 잡기
   fit();
 })();
+// 🗣 v220 단체 복기 회의: 1분마다 '오늘(밤 10시 뒤)·놓친 어제' 확인 → 대본(코드만) → 접힌 카드 + 회의실 장면 (그림만 · 매매 안 건드림)
+const grPlayer = makePlayer(office, { hold: () => !!engine.busy });
+function grPost(s) {
+  const kept = S.append('console', { who: 'CHIEF', text: redact((s.lines || []).map(x => `${nameOf(x.k)}: ${x.t}`).join('\n')), t: Date.now(), gr: scriptHead(s), grAt: s.at });
+  logs.splice(0, logs.length, ...kept); renderLog();
+}
+function grReplay(at) { const s = grState().list.find(x => x.at === at); if (!s) { pushLog('SYS', '🎬 그 복기는 지워졌어요 (최근 14개만 남김).'); return; } showTab('office'); grPlayer.play(s); }
+function grNow() {
+  try {
+    const r = manualReview({ trades: J.trades(), preds: J.preds(), aut: autLog(), cfg: engine.cfg });
+    if (r.wait) { pushLog('SYS', `🗣 지금 복기는 10분에 한 번이에요 (${r.wait}분 뒤).`); renderGr(); return; }
+    grPost(r.s); renderGr(); showTab('office'); if (r.s.n) grPlayer.play(r.s);
+  } catch (e) { pushLog('SYS', `🗣 복기 오류: ${e.message}`); }
+}
+function grTick() {
+  try {
+    if (engine.cfg.groupReview === false || !dueDay(grState(), Date.now())) return;
+    const s = dailyTick({ trades: J.trades(), preds: J.preds(), aut: autLog(), cfg: engine.cfg });
+    if (!s) return;
+    grPost(s); renderGr();
+    if (s.n) grPlayer.play(s); // 매매 없는 날은 한 줄만
+  } catch (e) { console.error(e); }
+}
+window.__ptGr = { player: grPlayer, tick: grTick, now: grNow }; // 시험·화면 사진용
+setTimeout(grTick, 15e3); setInterval(grTick, 60e3);
 window.__ptUp = true; document.getElementById('pt-boot')?.remove(); // 🛟 index.html 시작 감시에 "다 켜졌음" 알림 (늦게 켜졌으면 빨간 안내 닫기)
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   // updateViaCache 'none': sw.js 자체도 캐시 없이 확인. 앱으로 돌아올 때마다 새 버전이 있는지 봄
