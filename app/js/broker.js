@@ -16,7 +16,7 @@ export const makerTries = T => 3 + Math.ceil(Math.max(0, T - 2.1) / 1.5);
 //  4xx 거절(잔고 부족 등)·키 없음·전달 서버 비밀번호 거절은 확실히 안 된 것 (예전처럼)
 //  oldMs: 이보다 오래됐거나 앱이 다시 켜진 뒤 찾은 기록은 잔고 차이를 믿지 않음 (그사이 대표님이 거래했을 수 있음) → 빗썸 주문 목록으로 앱 주문 확인
 export const RECON = { dustKRW: 1000, krwTol: 0.03, alertKRW: 5000, alertMin: 60, tradedH: 24, checkMs: 60e3, oldMs: 5 * 60e3 };
-export const unknownErr = e => !(e?.kind === 'nokey' || e?.kind === 'relay' || (e?.status >= 400 && e?.status < 500));
+export const unknownErr = e => !(e?.kind === 'nokey' || e?.kind === 'relay' || e?.kind === 'fenced' || (e?.status >= 400 && e?.status < 500)); // 🔁 v227 fenced: 주인 확인이 막음 = 확실히 안 됨
 const unk = e => Object.assign(e instanceof Error ? e : new Error(String(e)), { unknown: true });
 // 🔧 v199 확실히 하나도 안 사짐 (보내기 전 거절 · 0개 체결 · 확인해 보니 안 사짐) → 엔진이 오늘 매수 횟수를 돌려줌 · 결과를 모르는 오류엔 안 붙음
 export const noFill = e => { try { return Object.assign(e instanceof Error ? e : new Error(String(e)), { nofill: true }); } catch { return e; } };
@@ -47,6 +47,43 @@ export function intentX(plan = {}) {
   return o;
 }
 
+// 🔁 v227 끝난 주문 기록 (state.intentLog · 최근 200개 · 24시간): 주인 확인 기록(fence.jsonl)에 있는 주문이 이미 맞춘 것인지 봄
+export const INTENT_LOG = { max: 200, keepMs: 24 * 3600e3, slackMs: 5e3 };
+export function logIntent(s, it, now = Date.now()) {
+  if (!s || !it?.id || !it.market) return;
+  const a = (Array.isArray(s.intentLog) ? s.intentLog : []).filter(x => x && now - (+x.end || 0) <= INTENT_LOG.keepMs && x.id !== it.id);
+  a.push({ id: it.id, at: +it.at || now, end: now, side: it.side, market: it.market });
+  s.intentLog = a.slice(-INTENT_LOG.max);
+}
+const b64dec = s => { try { const t = String(s).replace(/-/g, '+').replace(/_/g, '/'); const pad = t + '='.repeat((4 - t.length % 4) % 4); const bin = atob(pad); return JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)))); } catch { return null; } };
+// 🔁 v227 주인 확인 기록 → 결과를 모르는 옛 주문 기록 (앱이 상태를 보내기 전에 꺼졌을 때도 빗썸 주문 목록으로 맞춤)
+//  journal: [{ at, e, o, d, mth, uri, ord }] (ord: 객체 또는 base64url 글) · 이미 아는 주문(남은 기록 · 끝난 기록 ±5초)·시험 주문(x)·취소는 뺌
+export function fenceIntents(journal, st, now = Date.now(), fee = 0.0004) {
+  const out = [], live = st?.orderIntents || [], log = st?.intentLog || [], ps = st?.positions || [];
+  const cover = (m, side, ct) => [...live.map(x => ({ ...x, end: now })), ...log].some(x => x && x.market === m && x.side === side && +x.at - INTENT_LOG.slackMs <= ct && ct <= (+x.end || now) + INTENT_LOG.slackMs);
+  let n = 0;
+  for (const j of Array.isArray(journal) ? journal : []) {
+    const ord = typeof j?.ord === 'string' ? b64dec(j.ord) : j?.ord;
+    if (!ord || typeof ord !== 'object' || ord.x || !(String(j.mth || 'POST').toUpperCase() === 'POST')) continue;
+    const m = String(ord.m || ''), side = ord.s, t = ord.t, p = +ord.p, v = +ord.v, ct = +ord.ct || +j.at || 0;
+    if (!/^KRW-[A-Z0-9]+$/.test(m) || !['bid', 'ask'].includes(side) || !(ct > 0) || cover(m, side, ct)) continue;
+    const id = 'f' + ct.toString(36) + (n++).toString(36);
+    if (live.some(x => x.id === id) || out.some(x => x.id === id)) continue;
+    const base = { id, at: ct, sess: 'fence', side, market: m, coinBefore: NaN, krwBefore: NaN, name: m.slice(4), fence: { e: +j.e || 0, o: j.o || '' } };
+    if (side === 'bid') {
+      if (t === 'price' && p > 0) out.push({ ...base, krw: p, price: 0 });
+      else if (t === 'limit' && p > 0 && v > 0) out.push({ ...base, krw: p * v * (1 + fee), price: p, lims: [{ price: p, vol: v }], limit: { price: p, vol: v } });
+    } else {
+      const mine = ps.filter(x => x.market === m && (x.mode || 'live') === 'live');
+      if (!(v > 0)) continue;
+      const it = { ...base, qty: v, price: p > 0 ? p : 0, posId: mine.length === 1 ? mine[0].id : null, reason: 'stop' };
+      if (t === 'limit') it.ls = '?';
+      out.push(it);
+    }
+  }
+  return out;
+}
+
 export class Broker {
   // book: { state: () => st, save: () => {} } 엔진의 현재 상태에 주문 기록을 남김 (설정 저장으로 상태가 바뀌어도)
   constructor(api, cfg, book = null) { this.api = api; this.cfg = cfg; this.book = book; }
@@ -68,6 +105,7 @@ export class Broker {
   _done(st, it) {
     FLIGHT.delete(it.id);
     for (const s of new Set([this._st(st), st])) if (s?.orderIntents) s.orderIntents = s.orderIntents.filter(x => x.id !== it.id);
+    logIntent(this._st(st), it); // 🔁 v227 끝난 주문 기록 (서버가 이어받을 때 주인 확인 기록과 맞춰 봄)
     this._save();
   }
   // 결과 확인 못 하고 남은 주문 기록 (보내는 중인 것은 빼고)

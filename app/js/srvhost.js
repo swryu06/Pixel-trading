@@ -10,7 +10,7 @@ export const SRV_HOST_KEY = 'pt.srvHost', SRV_RUN_KEY = 'pt.srvRun', SRV_LEASE_K
 // 서버 프로그램이 넣는 '폰이 최근 10분 안에 실전 매매 중이었음' 시각 → 켤 때 새로 사지 않음
 export const LEASE_HOLD_MS = 10 * 60e3;
 // 다른 곳에서 보내 온 설정에서 늘 빼는 칸 (키 · 서버 주소 · 서버 보기 모드)
-export const PUSH_DROP = [...SECRET_KEYS, 'relayIP', 'srvMode'];
+export const PUSH_DROP = [...SECRET_KEYS, 'relayIP', 'srvMode', 'srvScope']; // 🔁 v227 넘겨받기 범위도 폰 것
 const lsOf = ls => { try { return ls || globalThis.localStorage || null; } catch { return null; } };
 export const isSrvHost = ls => { try { return lsOf(ls)?.getItem(SRV_HOST_KEY) === '1'; } catch { return false; } };
 const kstDay = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
@@ -81,10 +81,11 @@ export function restoreRun(engine, ls, { start = () => engine.start(), log = () 
 function autoOn(engine) { engine.startAuto({ coins: [], maxBuys: null, untilMs: null, minConf: engine.cfg.minConfidence, sellAtEnd: false }); }
 
 // ── 서버 페이지 안 고리 (main.js 가 엔진과 함께 만듦)
-export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], trades = () => [], desk = () => null, start = () => engine.start(), stop = () => engine.stop(), render = () => {}, reload = () => globalThis.location?.reload?.(), log = () => {} } = {}) {
+export function makeSrvHost({ engine, S, ls, lease = null, sync = null, ver = () => '', logs = () => [], trades = () => [], desk = () => null, start = () => engine.start(), stop = () => engine.stop(), render = () => {}, reload = () => globalThis.location?.reload?.(), log = () => {} } = {}) {
   const host = isSrvHost(ls);
-  let drained = null; // 다시 열기 전 잠깐 새 매수 멈춤 (그 상태는 저장하지 않음)
-  const save = () => { if (host && !drained) saveRun(engine, ls); };
+  // 🔁 v227 넘기기 전 새 매수 멈춤은 엔진 표시(drainHold)로만 (저장 안 함 → st.kill 이 폰으로 가지 않음)
+  const save = () => { if (host && !engine.drainHold) saveRun(engine, ls); };
+  let tookOver = false, legacyT = null;
   // 엔진이 한 번 돌 때마다 ptBeat
   if (engine && !engine.__beat) {
     const t0 = engine.tick.bind(engine);
@@ -93,8 +94,43 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
   }
   const restart = () => { const on = !!engine.timer; stop(); engine.reload(); if (on) start(); };
   const api = {
-    status: () => srvStatus(engine, { ver: ver(), logs: logs(), trades: trades(), desk: (() => { try { return desk(); } catch { return null; } })() }),
+    proto: 1, // 🔁 v227 서버 프로그램이 이어 매매 고리가 있는지 봄
+    status: () => { const j = srvStatus(engine, { ver: ver(), logs: logs(), trades: trades(), desk: (() => { try { return desk(); } catch { return null; } })() }); if (lease) { const v = lease.view(); j.lease = { holder: v.holder, epoch: v.epoch, phase: v.phase, me: !!v.me, canOrder: !!v.canOrder }; } return j; },
     idle: () => srvIdle(engine),
+    // 🔁 v227 서버 프로그램 → 앱: 지금 매매 주인 (주인이 아니면 보기만 · 주문 안 함)
+    lease(arg = {}) {
+      if (!lease) return { ok: false, msg: '이어 매매 고리 없음' };
+      const r = lease.serverLease(arg);
+      // 예전 서버 프로그램 대비: 주인이 됐는데 takeover 가 안 오면 지난 근무 상태로 (5초 뒤)
+      if (r.me && !tookOver && !legacyT) legacyT = setTimeout(() => { legacyT = null; if (!tookOver && lease.holding) { try { restoreRun(engine, ls, { start, log }); } catch { /* 그대로 */ } } }, 5000);
+      if (!r.me) { engine.drainHold = false; tookOver = false; }
+      render();
+      return r;
+    },
+    // 보낼 기록 (주인일 때만) · syncAck 로 확정
+    async syncTake({ max, all = false } = {}) {
+      if (!sync || !lease?.holding) return { ok: false, items: [], more: false, msg: '주인 아님' };
+      const r = await sync.take({ epoch: lease.L.epoch, all, force: all, ...(max > 0 ? { max } : {}) });
+      return { ok: true, items: r.items, more: r.more, epoch: lease.L.epoch };
+    },
+    syncAck(acked = {}, need = []) { if (!sync) return { ok: false }; sync.ack(acked || {}, Array.isArray(need) ? need : []); return { ok: true }; },
+    syncUnsent() { sync?.unsent?.(); return { ok: true }; },
+    // 받은 기록 넣기 (주인이 아닐 때 · 넘겨받기 직전) → 넣은 rev
+    syncImport(items = [], opt = {}) {
+      if (!sync) return { ok: false, rev: 0 };
+      if (lease?.holding) return { ok: false, rev: sync.pulledRev, msg: '주인은 받지 않음' };
+      const r = sync.importItems(items, opt || {});
+      if (r.needFull) sync.resetPull();
+      return { ok: true, rev: r.rev, needFull: !!r.needFull, applied: r.applied };
+    },
+    get importedRev() { return sync?.pulledRev || 0; },
+    takeover(arg = {}) {
+      if (!lease?.holding) return { ok: false, msg: '주인이 아님' };
+      tookOver = true; if (legacyT) { clearTimeout(legacyT); legacyT = null; }
+      try { const r = engine.takeover(arg || {}); render(); return r; } catch (e) { return { ok: false, msg: redact(String(e?.message || e)).slice(0, 200) }; }
+    },
+    // 넘기기 직전: 주문 멈춤 (보기만) → 지금 주문·회의가 없으면 true
+    freeze() { if (!lease) return srvIdle(engine); const idle = lease.freeze(); render(); return idle; },
     async cmd(name, arg) {
       try {
         const st = engine.st;
@@ -107,17 +143,12 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
             else if (!want && st.auto?.on) engine.stopAuto('대표님이 멈춤 (☁️ 서버)');
             break;
           }
-          case 'pause': if (drained) { drained.kill = true; drained.auto = false; } else if (!st.kill) engine.toggleKill(); break;
-          case 'resume': if (drained) { drained.kill = false; break; } if (st.kill) engine.toggleKill(); break;
-          // 서버 프로그램만 씀: 다시 열기 전에 새 매수·회의 막기 (저장 안 함 → 다시 열면 원래대로)
-          case 'drain': if (!drained) { drained = { kill: !!st.kill, auto: !!st.auto?.on }; if (!st.kill) engine.toggleKill(); } return { ok: true, msg: '새 매수 막음' };
-          case 'undrain': {
-            if (!drained) return { ok: true, msg: '그대로' };
-            const d = drained; drained = null;
-            if (!d.kill && st.kill) engine.toggleKill();
-            if (d.auto && !d.kill && !st.auto?.on) { try { autoOn(engine); } catch (e) { log(`☁️ 오토를 못 되살림: ${e.message}`); } }
-            return { ok: true, msg: '원래대로' };
-          }
+          case 'pause': if (!st.kill) engine.toggleKill(); break;
+          case 'resume': if (st.kill) engine.toggleKill(); break;
+          // 서버 프로그램만 씀: 넘기기·다시 열기 전에 새 매수 막기 (🔁 v227 엔진 표시만 · 저장 안 함 → st.kill 그대로)
+          case 'drain': engine.drainHold = true; return { ok: true, msg: '새 매수 막음' };
+          case 'undrain': if (!engine.drainHold) return { ok: true, msg: '그대로' }; engine.drainHold = false; return { ok: true, msg: '원래대로' };
+          case 'scope': engine.srvNoBuy = !(arg === 'full' || arg?.scope === 'full'); return { ok: true, msg: engine.srvNoBuy ? '손절·매도만' : '전부' };
           case 'reload': setTimeout(function wait(n = 0) { if (api.idle() || n > 60) reload(); else setTimeout(() => wait(n + 1), 1000); }, 300); save(); return { ok: true, msg: '새로고침할게요' };
           case 'settings': {
             const inc = stripPush(arg);

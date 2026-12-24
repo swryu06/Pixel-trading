@@ -53,6 +53,13 @@ export const relayBase = ip => {
 export const bithumbFor = (cfg, keys = { key: cfg.bithumbKey, secret: cfg.bithumbSecret }) =>
   new Bithumb({ ...keys, base: relayBase(cfg.relayIP), relayKey: relayBase(cfg.relayIP) ? cfg.relayKey : '' });
 
+// 🔁 v227 주문 문지기 (lease.js): 주문·취소(GET 아닌 요청)마다 서명 전에 headers() → 머리말 (주인 표시) · 주인이 아니면 그 자리에서 409 'fenced' (보내지 않음)
+//  전달 서버가 409 pt_* 로 막으면 'fenced' (확실히 주문 안 됨) + onFenced
+let GATE = null;
+export const setOrderGate = g => { GATE = g && typeof g.headers === 'function' ? g : null; };
+export const orderGate = () => GATE;
+export const FENCE_MSG = { old: '앱을 새로 고침해 주세요', fenced: '☁️ 서버가 매매 중이라 이 폰 주문은 막혔어요' };
+
 export class Bithumb {
   constructor({ key = '', secret = '', base = '', relayKey = '' } = {}, fetchImpl = globalThis.fetch.bind(globalThis)) {
     this.key = key; this.secret = secret; this.relayKey = relayKey;
@@ -72,6 +79,8 @@ export class Bithumb {
     const url = `${this.base}${path}${qs ? '?' + qs : ''}`;
     const headers = { accept: 'application/json' };
     if (this.relayKey) headers['x-relay-key'] = this.relayKey;
+    const gate = this.gate || GATE; // (시험: 기계마다 문지기)
+    if (method !== 'GET' && method !== 'HEAD' && gate) Object.assign(headers, gate.headers(body || null, method, path, { params: params || null, test: !!this.ptTest }) || {}); // 🔁 v227 막히면 여기서 throw (보내지 않음)
     if (auth) {
       if (!this.key || !this.secret) throw new BithumbError(0, '빗썸 API 키가 없습니다', 'nokey');
       headers.authorization = await authHeader(this.key, this.secret, body ? queryString(body) : qs);
@@ -106,6 +115,12 @@ export class Bithumb {
     if (!res.ok) {
       const err = data && data.error ? `${data.error.name || ''} ${data.error.message || ''}`.trim() : String(text).slice(0, 200);
       if (res.status === 403 && /relay key/.test(text)) throw new BithumbError(403, '전달 서버 비밀번호가 다릅니다. ⚙의 서버 비밀번호와 설치 스크립트의 비밀번호가 같아야 합니다.', 'relay');
+      // 🔁 v227 전달 서버의 주인 확인이 막음 → 확실히 주문 안 됨 (다시 보내지 않음)
+      if (res.status === 409 && typeof data?.error?.name === 'string' && data.error.name.startsWith('pt_')) {
+        const nm = data.error.name;
+        try { (this.gate || GATE)?.onFenced?.(nm, { epoch: data.error.epoch, holder: data.error.holder }); } catch { /* 알림만 */ }
+        throw Object.assign(new BithumbError(409, nm === 'pt_old' ? FENCE_MSG.old : nm === 'pt_draining' ? '☁️ 넘기는 중이라 새 매수는 막혔어요' : FENCE_MSG.fenced, 'fenced'), { fence: nm });
+      }
       throw new BithumbError(res.status, `빗썸 오류 ${res.status}: ${err}`, 'api');
     }
     return data;

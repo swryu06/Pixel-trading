@@ -135,7 +135,7 @@ export const NEWEST_FIRST = new Set(['chiefLog']); // 최신이 맨 앞인 기�
 export const SHRINK_FLOOR = { preds: 800, simcal: 1000, newsLog: 150, themeLog: 150, scoreDaily: 60, scene2: 1500, makerLog: 200, eqsnap: 400 }; // 📰 뉴스 신호 · 🧩 테마 동반 상승 기록도 150건 밑으로는 안 줄임 · 📏 하루 요약은 60일 밑으로는 안 줄임 (오래된 날부터) · 🎲 장면 기록(scene2)은 1500줄 밑으로는 안 줄임 (오래된 장면부터) · 💱 매수호가 대기 기록은 200건 밑으로는 안 줄임 · 📈 v174 자산 곡선(eqsnap)은 400개 밑으로는 안 줄임 (dash.js EQ.floor 와 같은 값)
 export const SHRINK_CUT = 0.2, SHRINK_TRIES = 16;
 export const CACHE_FIRST = ['scene2']; // 🎲 v172: 다시 쌓을 수 있는 기록 → 꽉 차면 가장 먼저 줄이고, 자기를 저장하다 꽉 차면 자기만 줄임 (다른 기록을 안 깎음)
-export const storeIssue = { quota: 0, stateFail: 0, bad: {}, memOnly: {}, bigHold: '' }; // bad: 🛡 깨져 읽힌 기록 { key: { at, why, kept } } · memOnly: 🚨 v178 폰에 못 쓰고 메모리에만 있는 중요 기록 { key: at }
+export const storeIssue = { quota: 0, stateFail: 0, bad: {}, memOnly: {}, bigHold: '', leaseHold: '' }; // 🔁 v227 leaseHold: 서버가 매매 주인 (이 폰은 보기만 · 이유 글) // bad: 🛡 깨져 읽힌 기록 { key: { at, why, kept } } · memOnly: 🚨 v178 폰에 못 쓰고 메모리에만 있는 중요 기록 { key: at }
 // 🛡 v178: 예측 채점(preds)도 옛 값을 지우지 않음 (예전엔 바닥까지 줄여도 안 들어가면 폰에서 통째로 지워 앱을 다시 켜면 예측 기록이 0건이었음)
 const KEEP_OLD = new Set(['state', 'settings', 'journal', 'preds']);
 export const memOnlyKeys = () => Object.keys(storeIssue.memOnly);
@@ -143,7 +143,11 @@ export const memOnlyKeys = () => Object.keys(storeIssue.memOnly);
 const ver = {}; let seq = 0;
 export const keyVer = k => ver[k] || 0;
 export const writeSeq = () => seq;
-const bump = k => { ver[k] = (ver[k] || 0) + 1; seq++; };
+// 🔁 v227 기록이 바뀔 때마다 알림 (sync.js: 서버에 보낼 기록 표시) · quiet: 서버에서 받아 넣은 값 (다시 보내지 않음)
+const writeCbs = [];
+let quietW = false;
+export const onWrite = cb => { if (typeof cb === 'function') writeCbs.push(cb); return () => { const i = writeCbs.indexOf(cb); if (i >= 0) writeCbs.splice(i, 1); }; };
+const bump = k => { ver[k] = (ver[k] || 0) + 1; seq++; if (writeCbs.length) for (const f of writeCbs) { try { f(k, quietW); } catch { /* 알림만 */ } } };
 // 📏 줄인 횟수는 폰에 남김 (앱을 다시 켜도 카드에서 보임): cut 화면용 기록 · learn 학습 기록
 const QLOG = 'pt.quotaLog';
 export function quotaLog() { try { return { cut: 0, learn: 0, ...JSON.parse(ls?.getItem(QLOG) || '{}') }; } catch { return { cut: 0, learn: 0 }; } }
@@ -509,10 +513,25 @@ function estimate(nav = globalThis.navigator, now = false) {
 // 시험용: 처음 상태로
 export function _resetBig() { if (timer) clearTimeout(timer); timer = null; if (bootTimer) clearTimeout(bootTimer); bootTimer = null; try { waitLock?.abort?.(); } catch { /* 없음 */ } waitLock = null; flushQ = Promise.resolve(); kv = null; kvFactory = null; reopening = null; rescueAt = 0; try { unlock?.(); } catch { /* 없음 */ } unlock = null; readyP = null; dirty.clear(); gone.clear(); bootBad.clear(); rescued.clear(); storeIssue.bigHold = ''; Object.assign(big, { mode: 'wait', why: '', moved: [], merged: [], est: null, persisted: null, fails: 0, lastOk: 0, lastFail: 0, ro: false, lost: '', reopened: 0, rescued: [], retries: 0 }); applyRetention(false); }
 // 🔧 v183 🪟 다른 창이 큰 저장소 주인(ro): 이 창은 보기만 → 보유(state) · 거래 일지(journal)를 폰에 쓰지 않음 (주인 창이 쓴 보유를 옛 메모리 값으로 덮어 손절 감시가 빠지지 않게)
-export const RO_SKIP = Object.freeze(new Set(['state', 'journal', 'deskLog', 'deskSt'])); // 🔧 v212 검사: 데스크 기록도 주인 창만
-export const roWatch = () => storeIssue.bigHold === 'ro';
+export const RO_SKIP = Object.freeze(new Set(['state', 'journal', 'deskLog', 'deskSt', 'huntSt', 'lastTick', 'tgSent'])); // 🔧 v212 검사: 데스크 기록도 주인 창만 · 🔁 v227 사냥·마지막 점검·텔레그램 보낸 표시도
+// 🔁 v227 보기만: 다른 창이 주인(ro) 이거나 서버가 매매 주인(leaseHold)
+export const roWatch = () => storeIssue.bigHold === 'ro' || !!storeIssue.leaseHold;
+export const setLeaseHold = why => { storeIssue.leaseHold = why ? String(why) : ''; };
+// 🔁 v227 서버에서 받은 값 넣기 (보기만일 때도 · 보낼 기록으로 표시 안 함 · 큰 기록은 큰 저장소에도 씀) · raw === null 이면 지움
+export function importRaw(key, raw) {
+  quietW = true;
+  try {
+    delete storeIssue.bad[key]; bootBad.delete(key);
+    if (raw == null) { remove(key); return true; }
+    raw = String(raw);
+    if (IDB_SET.has(key) && bigOn()) { mem.set(key, raw); bump(key); dirty.add(key); gone.delete(key); later(); return true; }
+    if (ls) { try { ls.setItem('pt.' + key, raw); mem.delete(key); bump(key); delete storeIssue.memOnly[key]; if (key === 'state') storeIssue.stateFail = 0; return true; } catch { storeIssue.quota++; } }
+    mem.set(key, raw); bump(key); if (KEEP_OLD.has(key)) storeIssue.memOnly[key] ||= Date.now();
+    return false;
+  } finally { quietW = false; }
+}
 export function save(key, value) {
-  if (RO_SKIP.has(key) && storeIssue.bigHold === 'ro') return null; // 폰엔 안 씀 (메모리에도 안 둠: 읽으면 주인 창이 쓴 값)
+  if (RO_SKIP.has(key) && roWatch()) return null; // 폰엔 안 씀 (메모리에도 안 둠: 읽으면 주인 창이 쓴 값)
   let raw = JSON.stringify(value);
   if (storeIssue.bad[key]) { mem.set(key, raw); bump(key); return; } // 🛡 깨진 기록은 고칠 때까지 폰에 덮어쓰지 않음 (메모리에만)
   if (isBigKey(key)) { mem.set(key, raw); bump(key); dirty.add(key); gone.delete(key); later(); return value; } // 💽 v180 큰 저장소: 메모리가 원본 · 1.5초 모아서 씀
@@ -553,7 +572,8 @@ export const DEFAULT_SETTINGS = {
   simGate: true, simPaths: 10000, simMinWin: 50, teamCheck: true, teamMin: 0.5, nearFill: false, // SIM 관문: 시뮬에서 승산 있을 때만 AI 회의
   tgOn: true, tgToken: '', tgChat: '', tgBuy: true, tgSell: true, tgRisk: true, tgDaily: false, // ✈️ v216 텔레그램 알림 (토큰·채팅 ID 를 넣어야 켜짐 · 이 폰에만 · 백업에 안 넣음)
   relayIP: '', relayKey: '',      // AWS 전달 서버 고정 IP와 비밀번호 (빗썸 키는 고정 IP가 필요)
-  srvMode: 'off',                 // ☁️ v226 서버 보기: off(이 폰이 매매) · view(서버가 매매 · 이 폰은 보기·조종만)
+  srvMode: 'off',                 // ☁️ v226 서버 보기: off(이 폰이 매매) · view(서버가 매매 · 이 폰은 보기·조종만) · 🔁 v227 handoff(이어 매매: 폰이 보이면 폰 · 아니면 서버)
+  srvScope: 'full',               // 🔁 v227 서버가 넘겨받으면: full(손절·매도·새 매수) · exit(손절·매도만)
   mode: 'dry',                    // dry: 가상 주문 · live: 실제 주문
   model: 'claude-opus-5-5',
   favorites: ['BTC', 'ETH', 'XRP', 'SOL'],

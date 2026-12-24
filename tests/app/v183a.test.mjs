@@ -54,7 +54,7 @@ test('🪟 ro 창: 새 매수 막음 · 매도·빠른 감시 안 함 · 보유�
     S.saveState({ ...e.st, positions: [] }); S.save('journal', [{ x: 1 }]);
     assert.equal(localStorage.getItem('pt.state'), before);
     assert.deepEqual(J.trades(), []);
-    S.save('lastTick', 5); assert.equal(S.load('lastTick', 0), 5, '다른 작은 값은 그대로 씀');
+    S.save('levels', { a: 5 }); assert.deepEqual(S.load('levels', {}), { a: 5 }, '다른 작은 값은 그대로 씀'); // 🔁 v227 lastTick 은 주인 창만 (RO_SKIP)
     // 틱: 보기만 (보유를 주인 창 값으로 다시 읽음 · 회의·주문 없음)
     e.st.positions = [];
     await e.tick();
