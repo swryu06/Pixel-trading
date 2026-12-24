@@ -8,7 +8,8 @@ F=/etc/pt-srv/secrets.json
 id pt-srv >/dev/null 2>&1 || { echo "먼저 서버 설치 스크립트(srv-install.sh)를 돌려 주세요"; exit 1; }
 command -v node >/dev/null 2>&1 || { echo "node 가 없습니다. 설치 스크립트를 다시 돌려 주세요"; exit 1; }
 
-trap 'stty echo </dev/tty 2>/dev/null || true' EXIT INT TERM
+trap 'stty echo </dev/tty 2>/dev/null || true' EXIT
+trap 'stty echo </dev/tty 2>/dev/null || true; echo; rm -f "${TMP:-/nonexistent}" 2>/dev/null; echo "멈췄어요"; exit 130' INT TERM
 ANS=''
 ask() {
   printf '%s: ' "$1" >/dev/tty

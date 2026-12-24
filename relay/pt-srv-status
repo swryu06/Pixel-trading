@@ -8,7 +8,10 @@ free -m | awk '/^Mem:/{print "서버 메모리: " $3 "/" $2 "MB 사용"} /^Swap:
 TOK=$(cat /etc/pt-srv/srv-token 2>/dev/null || true)
 J=$(curl -fsS --max-time 10 -H "X-PT-Srv: $TOK" http://127.0.0.1:8790/status 2>/dev/null || true)
 [ -f /etc/pt-relay/fence-on ] && echo "펜스: 켜짐" || echo "펜스: 꺼짐 (폰 혼자 매매 · v226 처럼)"
-if [ -z "$J" ]; then echo "앱: 응답 없음 (켜지는 중이거나 꺼짐)"; else
+if [ -z "$J" ]; then echo "앱: 응답 없음 (켜지는 중이거나 꺼짐)"
+  # 🔁 서버가 매매 주인인데 꺼져 있으면 아무도 손절을 안 봄
+  node -e 'try { const l = JSON.parse(require("fs").readFileSync("/var/lib/pt-srv/lease.json", "utf8")); if (l.holder === "server") console.log("⚠ 서버가 매매 주인인데 꺼져 있어요 → 손절 감시 멈춤 · sudo systemctl start pt-srv"); else console.log("매매하는 쪽: " + (l.holder === "phone" ? "📱 폰" : "없음") + " · 번호 " + l.epoch); } catch {}' 2>/dev/null || true
+else
   printf '%s' "$J" | node -e '
 let s = ""; process.stdin.on("data", d => s += d).on("end", () => {
   let o; try { o = JSON.parse(s); } catch { return console.log("앱: 응답을 못 읽음"); }

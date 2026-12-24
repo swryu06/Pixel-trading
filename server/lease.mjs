@@ -632,6 +632,8 @@ export class LeaseCtl {
       return { ok: true };
     }
     if (l.holder === 'phone' && now - this.beatAt <= this.cfg.deadMs) return { ok: false, msg: '📱 폰이 실전 매매 중이에요 · 폰 근무를 먼저 끄세요' };
+    // 🔁 v227 최종: 실전인데 서버에 빗썸 키가 없으면 넘겨받지 않음 (서버는 주문을 못 하고 폰만 막힘)
+    if ((this.mirror.getJSON('settings')?.mode || '') === 'live' && !this.d.hasKeys?.()) return { ok: false, msg: '서버에 빗썸 키가 없어요 (sudo pt-keys)' };
     const ok = await this.takeover('T6-' + cmd);
     return ok ? { ok: true } : { ok: false, msg: '☁️ 서버가 넘겨받지 못했어요' };
   }

@@ -173,3 +173,19 @@ test('runner 가 꺼졌을 때 예비 확인: 매도·취소만 · 통과한 것
 test('FREEZE_KEYS: 넘겨줄 때 꼭 보낼 기록 = 대표님 기록 (run 빼고)', () => {
   assert.ok(Le.FREEZE_KEYS.includes('state')); assert.ok(Le.FREEZE_KEYS.includes('settings')); assert.ok(!Le.FREEZE_KEYS.includes('run'));
 });
+
+test('최종: 실전인데 서버에 빗썸 키가 없으면 서버 근무 켜기(T6)로 임대를 가져가지 않음 (폰만 막히지 않게)', async () => {
+  const w = makeWorld({ policy: 'off' });
+  try {
+    const ph = w.phone(); await grant(w, ph);
+    ph.write('settings', { mode: 'live', srvMode: 'off' }); await pushState(ph);
+    await w.run(61e3);
+    w.ctl.d.hasKeys = () => false;
+    const r = await w.ctl.startCmd('start');
+    assert.equal(r.ok, false); assert.match(r.msg, /키가 없어요/);
+    assert.equal(w.ctl.lease.holder, 'phone'); assert.equal(w.ctl.lease.epoch, 1);
+    w.ctl.d.hasKeys = () => true;
+    assert.equal((await w.ctl.startCmd('start')).ok, true);
+    assert.equal(w.ctl.lease.holder, 'server');
+  } finally { w.done(); }
+});

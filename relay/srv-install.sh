@@ -194,8 +194,13 @@ else
   cp /opt/pt-relay/Caddyfile /opt/pt-relay/Caddyfile.old 2>/dev/null || true  # 예전 설정은 .old 로 남김
   mv /opt/pt-relay/Caddyfile.new /opt/pt-relay/Caddyfile
   systemctl restart pt-relay
-  sleep 3
-  if ! systemctl is-active --quiet pt-relay; then
+  # 🔁 v227 최종: 켜졌다고만 보지 않고 Caddy 가 진짜 답하는지 (예비 확인 8791 이 409) 45초까지 봄
+  RUP=''
+  for i in $(seq 1 15); do
+    sleep 3
+    if [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 2 http://127.0.0.1:8791/ 2>/dev/null || true)" = 409 ]; then RUP=1; break; fi
+  done
+  if [ -z "$RUP" ]; then
     echo "❌ 새 설정으로 전달 서버가 안 켜져서 예전 설정으로 되돌립니다"
     cp /opt/pt-relay/Caddyfile.old /opt/pt-relay/Caddyfile && systemctl restart pt-relay; exit 1
   fi
@@ -232,7 +237,7 @@ cat <<EOF
 
 다음 할 일:
  1. sudo pt-keys            ← 빗썸 키 넣기 (화면에 안 보임)
- 2. 라이트세일 고정 IP 꼭 붙이기 (IP 가 바뀌면 빗썸 주문이 막힘)
+ 2. 라이트세일 고정 IP 가 붙어 있는지 확인 (지금 IP: $IP · 바뀌면 폰 ⚙ 서버 IP 와 빗썸 허용 IP 도 바꾸기)
  3. 빗썸 → API 관리 → 허용 IP 에 $IP 등록 (출금 권한은 끄기)
  4. 폰 앱 새로 고침 (v227 이상) → ⚙ ☁️ 서버 모드 '🔁 이어 매매 (추천)'
  5. 폰 화면이 켜져 있으면 폰이, 꺼지면 1분 뒤 서버가 이어서 매매해요
