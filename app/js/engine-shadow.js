@@ -61,7 +61,7 @@ export const methods = {
     const id = uid(), cw = this.chaseDrift(res, px, g, id, now), w0 = cw && cw.px < p.ticker.price ? cw.px : p.ticker.price; // 🪝 추격 대기와 겹치면 대기 하나 (더 낮은 값)
     logDrift({ at: now, id, m: res.market, px, px0: p.ticker.price, stopPct: g.stopPct, targetPct: g.targetPct, rt: J.roundTrip(this.cfg, res.market, res.spNow ?? p.book?.spreadPct), ...(w0 < p.ticker.price ? { ch: 1 } : {}) }); // ch: 🪝 값이 더 낮아 그 값에서 기다림 → ⏱ 판단에선 뺌 (🪝 짝이 잼)
     this.ui.say('GUARD', `⏱ ${res.name}: 회의하는 사이 +${d.move.toFixed(2)}% 올랐어요 (${d.why}). 쫓아 사지 않고 ${w0 < p.ticker.price ? `${(+w0.toPrecision(6)).toLocaleString()}원(🪝 이미 많이 오른 뒤라 ${cw.d}% 아래)에 오면 삽니다.` : `회의 가격으로 돌아오면 삽니다.${cw ? ` 🪝 추격 대기(${cw.d}% 아래)보다 낮아 이 값 하나로.` : ''}`}`);
-    this.addWaits([{ ...waitBase({ ...res, guardMult: res.guard.size_multiplier }, w0, px, 'GUARD', now, true), dropPct: w0 < p.ticker.price ? +((px / w0 - 1) * 100).toFixed(2) : +d.move.toFixed(2), expiresAt: now + LATE.waitMin * 60e3, approved: true, dw: id }]);
+    this.addWaits([{ ...waitBase({ ...res, guardMult: res.guard.size_multiplier }, w0, px, 'GUARD', now, true), dropPct: w0 < p.ticker.price ? +((px / w0 - 1) * 100).toFixed(2) : +d.move.toFixed(2), expiresAt: now + LATE.waitMin * 60e3, approved: true, dw: id, ...(res.rp ? { rp: res.rp } : {}) }]); // 📝🛡 v226.9 검사: 결재받은 계획서도 작전에
     return 'driftwait';
   },
   // 🪝 추격 매수 → 눌림 대기 (⚙ chaseWait): 이번 매수(pending)에 급등·VWAP 위·과열 태그가 있으면 바로 안 사고 손절 폭의 f배 아래에서 5분 (관문이 열렸을 때만)

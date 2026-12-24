@@ -69,6 +69,7 @@ import { ubCard } from './upticks.js'; // 🧾 업비트 체결 쏠림 (🚧 카
 import { zoCard, auditNote, auditLog } from './zenoff.js'; // 🧑‍⚖️ v191 다인 성적표 (도현 비교 · 읽기만)
 import { debateCard } from './debatestats.js'; // 🗣 숫자 토론 성적 카드 (읽기만)
 import { dvCard, DVW_MODES } from './debval.js'; // 🗣📏 v225.7 토론 가치 · 근거별 무게
+import { rpBoardText, RP_MODES } from './rplan.js'; // 📝🛡 v226.9 리스크 팀 계획서
 import { ogCard } from './opendebate.js'; // 🚪 v188 옛 점수 관문 그림자 비교 (읽기만)
 import { rescueCard, rescueRecal, RESCUE_MODES } from './rescue.js'; // 🔍 구조 매수 카드
 import { calcLines, boardHead, barCard, starGate, BAR_MODES, GRAY_MODES } from './scorebar.js'; // 📏 v169 계산 보기 · 기준 점수 검사 · 🛑 통과 구간 브레이크
@@ -1074,13 +1075,14 @@ function renderShort() { const el = $('#shortcard'); if (!el) return; try { el.i
 function renderV173() { // 💱 · 🕒 v173 카드 (하나가 망가져도 나머지 그대로)
   for (const [id, f, nm] of [['#makercard', () => makerCard(engine.cfg, Date.now()), '매수호가 대기'], ['#hourcard', () => hourCard(engine.cfg, Date.now()), '시간대 성적']]) { const el = $(id); if (!el) continue; try { el.innerHTML = f(); } catch (e) { el.innerHTML = `<p class="empty">${nm} 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
 }
+function rpBoardHtml() { try { return `<p class="note" id="rpline">${esc(rpBoardText(engine.cfg))}</p>`; } catch { return ''; } } // 📝🛡 v226.9
 function slipBoardHtml() { try { return `<p class="note" id="slipline">${esc(slipBoardText(engine.cfg, undefined, S.load('bookStats', {}) || {}))}</p>`; } catch { return ''; } } // 🔬📖 v200
 function rtBoardHtml() { try { return `<p class="note" id="rtline">${esc(rtBoardText(engine.rtInfo?.(), engine.cfg, S.load('rtStats', {}) || {}))}</p>`; } catch { return ''; } } // ⚡ v197
 function imBoardHtml() { try { return `<p class="note" id="imline">${esc(imBoardText(engine.imG?.() || null, engine.cfg, engine.imInfo?.() || {}))}</p>`; } catch { return ''; } } // 🎯 v198
 function v202Lines() { try { return [fnBoardText(engine.fnS?.()), clText(engine.cfg), staleText(engine.cfg)].map(t => `<p class="note">${esc(t)}</p>`).join(''); } catch { return ''; } } // 📉📐😴 v202
 function v204Html() { try { return [...(engine.v204Lines?.() || []), ...(engine.v206Lines?.() || [])].map(t => `<p class="note">${esc(t)}</p>`).join(''); } catch { return ''; } } // 📢📦🚀⏱🧪 v204
 function v217Html() { let h = ''; try { h += healthHtml(); } catch { /* 화면 */ } try { h += pruneHtml(engine.cfg, Date.now()); } catch { /* 화면 */ } return h; } // 🩺🗂 v217
-function renderLevers() { const el = $('#leverscard'); if (!el) return; try { el.innerHTML = v217Html() + leverCard(engine.cfg, Date.now()) + rtBoardHtml() + imBoardHtml() + v204Html() + v202Lines() + slipBoardHtml(); } catch (e) { el.innerHTML = `<p class="empty">장치 현황판을 못 그렸어요: ${esc(e.message)}</p>`; } } // 📋 v176
+function renderLevers() { const el = $('#leverscard'); if (!el) return; try { el.innerHTML = v217Html() + leverCard(engine.cfg, Date.now()) + rtBoardHtml() + imBoardHtml() + v204Html() + v202Lines() + slipBoardHtml() + rpBoardHtml(); } catch (e) { el.innerHTML = `<p class="empty">장치 현황판을 못 그렸어요: ${esc(e.message)}</p>`; } } // 📋 v176
 function renderV175() { const el = $('#v175card'); if (!el) return; try { el.innerHTML = v175Card(engine.cfg, J.preds(), J.trades(), Date.now()); } catch (e) { el.innerHTML = `<p class="empty">v175 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } // 🌏 v175
 function renderBar() { const el = $('#barcard'); if (!el) return; try { el.innerHTML = barCard(J.preds(), engine.cfg, Date.now()); } catch (e) { el.innerHTML = `<p class="empty">기준 점수 검사 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
 function renderDebate() { const el = $('#debatecard'); if (el) { try { const ps = J.preds(); let dv = ''; try { dv = dvCard(ps, engine.cfg); } catch (e) { dv = `<p class="empty">📏 토론 가치를 못 그렸어요: ${esc(e.message)}</p>`; } el.innerHTML = debateCard(ps, engine.cfg) + dv; } catch (e) { el.innerHTML = `<p class="empty">숫자 토론 성적을 못 그렸어요: ${esc(e.message)}</p>`; } }
@@ -1412,6 +1414,7 @@ function fillForm() {
   if (f.elements.deskMode) f.elements.deskMode.value = ['auto', 'shadow', 'off'].includes(c.deskMode) ? c.deskMode : 'auto'; // 🎯 v212
   if (f.elements.huntMode) f.elements.huntMode.value = ['auto', 'shadow', 'off'].includes(c.huntMode) ? c.huntMode : 'auto'; // 🔥 v219
   if (f.elements.debateReasonW) f.elements.debateReasonW.value = DVW_MODES.includes(c.debateReasonW) ? c.debateReasonW : 'auto'; // 🗣📏 v225.7
+  if (f.elements.riskPlan) f.elements.riskPlan.value = RP_MODES.includes(c.riskPlan) ? c.riskPlan : 'shadow'; // 📝🛡 v226.9
   if (f.elements.huntTaro) f.elements.huntTaro.value = ['auto', 'shadow', 'off'].includes(c.huntTaro) ? c.huntTaro : 'auto'; // 📈 v225.2
   if (f.elements.deskEntry) f.elements.deskEntry.value = c.deskEntry === 'maker' ? 'maker' : 'step'; // 🎯 v225
   if (f.elements.deskMaxOpen) f.elements.deskMaxOpen.value = String([1, 2, 3, 4, 5].includes(+c.deskMaxOpen) ? +c.deskMaxOpen : 3); // 🎯 v212
@@ -1506,6 +1509,7 @@ $('#settings').onsubmit = ev => {
   if (f.elements.deskMode) c.deskMode = ['auto', 'shadow', 'off'].includes(f.elements.deskMode.value) ? f.elements.deskMode.value : 'auto'; // 🎯 v212
   if (f.elements.huntMode) c.huntMode = ['auto', 'shadow', 'off'].includes(f.elements.huntMode.value) ? f.elements.huntMode.value : 'auto'; // 🔥 v219
   if (f.elements.debateReasonW) { const v = f.elements.debateReasonW.value; c.debateReasonW = DVW_MODES.includes(v) ? v : 'auto'; } // 🗣📏 v225.7
+  if (f.elements.riskPlan) { const v = f.elements.riskPlan.value; c.riskPlan = RP_MODES.includes(v) ? v : 'shadow'; } // 📝🛡 v226.9
   if (f.elements.huntTaro) c.huntTaro = ['auto', 'shadow', 'off'].includes(f.elements.huntTaro.value) ? f.elements.huntTaro.value : 'auto'; // 📈 v225.2
   if (f.elements.deskEntry) c.deskEntry = f.elements.deskEntry.value === 'maker' ? 'maker' : 'step'; // 🎯 v225
   if (f.elements.deskMaxOpen) c.deskMaxOpen = [1, 2, 3, 4, 5].includes(+f.elements.deskMaxOpen.value) ? +f.elements.deskMaxOpen.value : 3; // 🎯 v212
