@@ -1,6 +1,6 @@
 // 🔥 v219 급등 사냥 = 하준(TAPE · 체결·호가 · 코드 직원 · AI 0원 · 새 주소 0 · 이미 받는 빗썸 시세·체결·호가·1분봉만)
 //  유진(데스크)의 🔥 급등 자리(v213)를 하준에게 옮김: 성적·쉼·한도를 데스크와 따로 (via 'hunt')
-//  ① 지훈(WATCH)이 찾음 (v213 찾기 그대로 · 1분마다 · 요청 0): 최근 10분 거래대금 제 평소 3배↑ · 1시간 거래대금 상위 50
+//  ① 하준(TAPE)이 찾음 (v225.1: 지훈 → 하준 · v213 찾기 그대로 · 1분마다 · 요청 0): 최근 10분 거래대금 제 평소 3배↑ · 1시간 거래대금 상위 50
 //     · 늦은 추격 아님(10분 0~+3% · 30분 +5% 안) · 스테이블·BTC 아님 · 빗썸 유의 아님(목록 못 읽으면 안 넣음) · 호가 차이 ≤ 0.15%
 //     · 빼기: 30분 동안 1.5배 아래 · 3시간 · 유의 → 같은 코인 2시간 쉼 · 최대 2개 · 데스크 정규 코인은 안 넣음
 //  ② 하준이 정함 (5초마다 · 코인마다): 체결 확인 (60초 매수 체결 ≥ 60% · 60초 거래대금이 제 1분 중간값의 1.3배↑
@@ -185,8 +185,8 @@ export function huntCardHtml({ cfg = {}, hs = huLoad(), trades = [], names = {},
   return `<p class="note">${esc(huntBoardText(cfg, hs, trades, now))} · 코드 · AI 0원</p>`
     + `<p class="note">${md === 'off' ? '⚙ 꺼짐' : md === 'shadow' ? '⚙ 그림자만 (실제로 안 삼)' : `✓ 켬 · 늘 ×${HU.half} · 동시 ${HU.maxOpen}개 · 하루 ${HU.maxDay}번`}${rest ? ` · 😴 ${esc(rest.why)}` : ''}${gate ? ` · ⛔ ${esc(gate)}` : ''}</p>`
     + `<p class="note">오늘: 찾음 ${d.found || 0} · 하준 확인 ${d.ok || 0} · 안 삼 ${d.rej || 0} · 산 것 ${d.buy || 0} · 그림자: 확인 ${ok.length}줄 ${pc(avg(ok))} · 안 산 것 ${no.length}줄 ${pc(avg(no))}</p>`
-    + (rows ? `<table class="sb"><tr><th>코인</th><th>거래대금</th><th>남은 시간</th></tr>${rows}</table>` : '<p class="none">지금 급등 코인 없음 (지훈이 1분마다 찾음)</p>')
-    + `<p class="note">지훈 찾기: 10분 거래대금 평소 ${DP.burstX}배↑ · 상위 ${DP.topN} · 늦은 추격 아님 · 유의·스테이블 아님 · 호가 차이 ≤ ${DP.spMax}% → 하준 확인: 60초 매수 체결 ≥ ${Math.round(HU.brMin * 100)}% · 몰림 ${HU.burstK}배↑ · 한 건 ≤ ${Math.round(HU.oneMax * 100)}% · 매도벽 없음·매수 받침 · VWAP 위 · 손절 ≤ 1.2% · 기대 ≥ 비용×${HU.netK}</p>`;
+    + (rows ? `<table class="sb"><tr><th>코인</th><th>거래대금</th><th>남은 시간</th></tr>${rows}</table>` : '<p class="none">지금 급등 코인 없음 (하준이 1분마다 찾음)</p>')
+    + `<p class="note">하준 찾기: 10분 거래대금 평소 ${DP.burstX}배↑ · 상위 ${DP.topN} · 늦은 추격 아님 · 유의·스테이블 아님 · 호가 차이 ≤ ${DP.spMax}% → 하준 확인: 60초 매수 체결 ≥ ${Math.round(HU.brMin * 100)}% · 몰림 ${HU.burstK}배↑ · 한 건 ≤ ${Math.round(HU.oneMax * 100)}% · 매도벽 없음·매수 받침 · VWAP 위 · 손절 ≤ 1.2% · 기대 ≥ 비용×${HU.netK}</p>`;
 }
 
 // ── 엔진 메서드 ────────────────────────────────────────────────────────────
@@ -255,7 +255,7 @@ export const methods = {
       return hot.length;
     } finally { this.huBusy = false; }
   },
-  // ① 지훈: 1분마다 다듬기 → 찾기 (호가 차이는 넣을 때 한 번 조회)
+  // ① 하준: 1분마다 다듬기 → 찾기 (호가 차이는 넣을 때 한 번 조회)
   async huntScan(now = Date.now()) {
     if (now - (this.huScanAt || 0) < DP.scanMs || this.huScanBusy) return null;
     this.huScanAt = now; this.huScanBusy = true;
@@ -285,8 +285,8 @@ export const methods = {
         if (ins.length) this.huntDay('found', now, ins.length);
         this.huSet = new Set([...hot.map(h => h.m), ...(hs.open || []).map(s => s.m)]);
         try { this.liveSync?.(); } catch { /* 다음 */ }
-        for (const h of ins) this.ui?.say?.('WATCH', `🔥 ${this.names?.[h.m] || nm(h.m)} 급등 찾음: 최근 10분 거래대금 평소 ${h.x}배 · 10분 ${h.r10 > 0 ? '+' : ''}${h.r10}% → 하준에게 넘김 (최대 3시간)`);
-        for (const d of pr.drop) this.ui?.say?.('WATCH', `🔥 ${this.names?.[d.m] || nm(d.m)} 급등 목록에서 뺌 (${d.why})`);
+        for (const h of ins) this.ui?.say?.('TAPE', `🔥 ${this.names?.[h.m] || nm(h.m)} 급등 찾음: 최근 10분 거래대금 평소 ${h.x}배 · 10분 ${h.r10 > 0 ? '+' : ''}${h.r10}% → 체결·호가 확인 시작 (최대 3시간)`);
+        for (const d of pr.drop) this.ui?.say?.('TAPE', `🔥 ${this.names?.[d.m] || nm(d.m)} 급등 목록에서 뺌 (${d.why})`);
       }
       if (changed) this.huntSave(true, now);
       return { ins: ins.map(h => h.m), out: pr.drop.map(d => d.m), gate };

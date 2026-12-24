@@ -169,7 +169,7 @@ test('🔥 (v219 하준) 엔진: 1분마다 넣기(호가 차이 확인) → 식
   assert.deepEqual(r.ins, ['KRW-H', 'KRW-H2'], '호가 차이 넓은 코인 뺌 · 최대 2개');
   assert.deepEqual(e.huntHot(now).map(h => h.m), ['KRW-H', 'KRW-H2']); assert.ok(!e.deskAll().includes('KRW-H'), '데스크는 급등 코인을 안 봄');
   assert.equal(HN.huLoad().hot.length, 2, '저장'); assert.equal(e.dkS.since['KRW-H'], undefined, '데스크 증명과 따로');
-  assert.ok(said.some(s => /^WATCH: 🔥 .*급등 찾음.*하준/.test(s)));
+  assert.ok(said.some(s => /^TAPE: 🔥 .*급등 찾음/.test(s)));
   assert.ok(e.huntCodes().includes('KRW-H'), '실시간 구독 목록에'); assert.ok(!e.deskCodes().includes('KRW-H'));
   assert.equal(await e.huntScan(now + 10e3), null, '1분에 한 번');
   // 식음: 보통 거래대금 31분 → 빼고 2시간 쉼
