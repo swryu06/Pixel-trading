@@ -822,3 +822,7 @@ body.kbd .sui-bar{bottom:0!important}
 .grtx{font-size:12px;line-height:1.5;margin:4px 0}
 .grlist{list-style:none;padding:0;margin:6px 0 0;display:flex;flex-direction:column;gap:4px}
 .grlist button,.grplay{min-height:32px}
+/* 🟢 v224 유진 작동 불빛 */
+.dklight{margin:4px 0;padding:4px 8px;border-radius:6px;font-size:13px}
+.dklight.dk-g{background:#e6f7e6;color:#1f6b2a}.dklight.dk-y{background:#fff6d6;color:#7a5a00}.dklight.dk-r{background:#fde8e6;color:#a3261b}
+.crew .ac .what.dk-g{color:#1f8a34}.crew .ac .what.dk-y{color:#9a7000}.crew .ac .what.dk-r{color:#c0392b}

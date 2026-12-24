@@ -457,7 +457,8 @@ function chiefHtml(withBtn = true) {
     + btn;
 }
 // 🎯 v212 유진 카드 (📌 고정 단추 → engine.deskPin)
-function deskHtml() { try { return deskCardHtml({ cfg: engine.cfg, trades: J.trades(), names: engine.names || {}, esc }); } catch (e) { return `<p class="empty">전담 데스크 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
+function deskLt() { try { const l = engine.deskLightNow?.() || null; office.deskLight = l?.k || ''; return l; } catch { return null; } } // 🟢 v224 유진 작동 불빛
+function deskHtml() { try { return deskCardHtml({ cfg: engine.cfg, ...(engine.deskS ? { ds: engine.deskS() } : {}), trades: J.trades(), names: engine.names || {}, esc, light: deskLt() }); } catch (e) { return `<p class="empty">전담 데스크 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
 function huntHtml() { try { return huntCardHtml({ cfg: engine.cfg, hs: engine.huntS?.(), trades: J.trades(), names: engine.names || {}, esc }); } catch (e) { return `<p class="empty">급등 사냥 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } // 🔥 v219
 function deskPinWire(box) { box?.querySelectorAll?.('[data-dkpin]').forEach(b => { b.onclick = () => { try { engine.deskPin?.(b.dataset.dkpin, b.dataset.on === '1'); } catch { /* 화면만 */ } openSheet('DESK'); }; }); }
 function renderChief() { const el = $('#chiefcard'); if (el) el.innerHTML = chiefHtml(); }
@@ -688,8 +689,9 @@ function renderCrew() {
     const k = b.dataset.k, s = office.status(k), p = office.people[k], [label, cls] = CREW_ST[s];
     paintFace(b, faceOf(k, o3)); // 🧑 v221 없으면 픽셀 얼굴
     const st = b.querySelector('.st'); if (st.textContent !== label) { st.textContent = label; st.className = 'st s-' + cls; }
-    const what = s === 'work' ? (WORK[k] || '').replace(/^\S+\s/, '') : p?.away ? office.awayText(k) : s === 'walk' ? (p?.atMeet ? '회의실로 가는 중' : '자리로 돌아가는 중') : p?.atMeet ? '회의실' : '자리에서 대기';
-    b.querySelector('.what').textContent = what;
+    const lt = k === 'DESK' ? deskLt() : null; // 🟢 v224 유진 작동 불빛 (진짜 엔진 심장 박동)
+    const what = lt?.t ? lt.t : s === 'work' ? (WORK[k] || '').replace(/^\S+\s/, '') : p?.away ? office.awayText(k) : s === 'walk' ? (p?.atMeet ? '회의실로 가는 중' : '자리로 돌아가는 중') : p?.atMeet ? '회의실' : '자리에서 대기';
+    { const w = b.querySelector('.what'); if (w.textContent !== what) w.textContent = what; if (lt) w.className = `what dk-${lt.k}`; }
     b.querySelector('.cost').textContent = k === 'DESK' ? '코드 · AI 0원 · 🎯 전담' : k === 'INSP' ? '코드 · AI 0원' : `오늘 AI ${won(Math.round(crewCost[k] || 0))}원${crewNg[k]?.n >= NG.minN ? ` · 📏 수치 ${crewNg[k].pct}%` : ''}`; // 🔍 다인은 코드 직원
     const lv = crewLv[k]; b.querySelector('.lvl').textContent = lv ? `${lv.title}${'★'.repeat(Math.max(0, lv.lv - 1))} · 적중 ${lv.hit ?? '—'}%` : '';
   }

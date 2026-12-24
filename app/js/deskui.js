@@ -1,5 +1,5 @@
 // 🎯 v212 전담 데스크 화면 (유진 직원 카드 · 📋 전담 일지) · 그리기만 (요청 0 · AI 0원)
-import { DK, dsLoad, dkLoad, coinProof, coinRest, deskModeOf, deskMaxOf, liveCount, deskSizeK } from './desk.js';
+import { DK, dsLoad, dkLoad, coinProof, coinRest, deskModeOf, deskMaxOf, liveCount, deskSizeK, deskWhy, FU_ST, FU_KO } from './desk.js';
 import { SU_KO } from './setups.js';
 import { techPool, techEv, bestTech, dnChip } from './desktechx.js'; // 🎯 v212 유진 기술 · 🔍 다인 감사 그림자
 import { flowChip, leadChip } from './deskplus.js'; // 🌒⚡ v213 유진 강화 (🔥 급등은 v219부터 하준 hunt.js)
@@ -22,11 +22,28 @@ export function coinStateOf(m, { cfg = {}, v = dkLoad(), trades = [], now = Date
   if (p.live) return { k: 'proven', t: '🟢 (⚙ 그림자만)' };
   return { k: 'shadow', t: `⛔ 뺌 · ${p.why}` };
 }
+// 🟢 v224 작동 불빛 줄 (light = engine.deskLightNow())
+export function deskLightHtml(light, esc = id0) {
+  if (!light?.t) return '';
+  return `<p class="dklight dk-${esc(light.k)}"><b>${esc(light.t)}</b></p>`;
+}
+// 🟢 v224 왜 아직 안 샀나 (오늘 · 셈만 · 매매 그대로)
+export function deskWhyHtml({ ds = dsLoad(), names = {}, esc = id0, now = Date.now(), light = null } = {}) {
+  const w = deskWhy(ds, now), n = w.n, coins = (ds.coins || []).length;
+  const line = [`감시 코인 ${coins}`, ...FU_ST.map(k => `${FU_KO[k]} ${n[k]}`)].join(' · ');
+  const top = w.top.length ? w.top.map(([k, c], i) => `${i + 1}. ${esc(k)} ${c}번`).join(' · ') : '아직 없음';
+  const last = w.last ? `${esc(names[w.last.m] || nm(w.last.m) || '—')} · ${esc(w.last.why)} · ${esc(w.last.ago)}` : '아직 없음';
+  const plain = light && light.k !== 'g' ? `<p class="note">⚠ 지금은 실전으로 못 삼: ${esc(String(light.t).replace(/^\S+\s/, ''))}</p>` : '';
+  const none = !n.sig ? `<p class="note">오늘 아직 신호가 없어요 (자리·눌림 + 체결·호가 + 추세 + BTC 괜찮음이 같이 켜져야 신호)</p>` : '';
+  return `<h4>🤔 왜 아직 안 샀나 (오늘)</h4><p class="note">${esc(line)}</p>${plain}${none}`
+    + `<p class="note">막힌 이유 위 3개: ${top}</p><p class="note">마지막 신호: ${w.sigAt ? esc(w.sigAgo) : '아직 없음'} · 마지막 거절: ${last}</p>`
+    + '<p class="note">(코인마다 5분에 한 번 셈 · 기록만)</p>';
+}
 // 유진 직원 카드
-export function deskCardHtml({ cfg = {}, ds = dsLoad(), v = dkLoad(), trades = [], names = {}, esc = id0, now = Date.now() } = {}) {
+export function deskCardHtml({ cfg = {}, ds = dsLoad(), v = dkLoad(), trades = [], names = {}, esc = id0, now = Date.now(), light = null } = {}) {
   const md = deskModeOf(cfg), day = kstDay(now), pins = new Set(ds.pins || []), tr = trades.filter(t => t.via === 'desk' && !t.hot && t.mode === cfg.mode && !t.gone);
   const today = tr.filter(t => kstDay(Date.parse(t.at)) === day), d = ds.days?.[day] || {};
-  const head = `<p class="note">${md === 'off' ? '⚙ 꺼짐 (전담 데스크 쉼)' : md === 'shadow' ? '⚙ 그림자만 (실제로 안 삼)' : `✓ 켬 · 동시 보유 ${deskMaxOf(cfg)}개까지 · 실전 첫 ${DK.halfN}번은 크기 ×${DK.half}`} · 코드 · AI 0원</p>`
+  const head = deskLightHtml(light, esc) + deskWhyHtml({ ds, names, esc, now, light }) + `<p class="note">${md === 'off' ? '⚙ 꺼짐 (전담 데스크 쉼)' : md === 'shadow' ? '⚙ 그림자만 (실제로 안 삼)' : `✓ 켬 · 동시 보유 ${deskMaxOf(cfg)}개까지 · 실전 첫 ${DK.halfN}번은 크기 ×${DK.half}`} · 코드 · AI 0원</p>`
     + `<p class="note">오늘: 신호 ${d.sig || 0} · 그림자 ${d.sh || 0} · 실전 ${today.length}번${today.length ? ` · 승 ${today.filter(t => t.pnl > 0).length} · ${pc(today.reduce((a, t) => a + (t.pct || 0), 0))} · ${Math.round(today.reduce((a, t) => a + (t.pnl || 0), 0)).toLocaleString()}원` : ''}</p>`;
   const pool = techPool(ds.tech || {}), trows = v.trows || [];
   const fl = flowChip(trows); // 🌒 v213 후보 30개까지 같이 모음 · 데스크 코인 줄 수 · 데스크만 평균

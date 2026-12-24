@@ -35,6 +35,7 @@ export function ringKind(p, t) {
   return null;
 }
 export const RING_COL = { work: '#2fbf71', wait: '#f0a830', meet: '#3b82f6' };
+const DK_DOT = { g: '🟢', y: '🟡', r: '🔴' }; // 🟢 v224
 export const DOT_COL = { work: '#2fbf71', talk: '#f0a830', walk: '#3b82f6', meet: '#3b82f6', idle: '#b9b0a6' };
 
 // ── 이름표 겹침 풀기: items [{ k, x, y, w, h }] (x 가운데 · y 아래) → [{ k, left, top, w, h }] · 틀(bw×bh) 안 · 서로 안 겹침
@@ -1037,7 +1038,8 @@ function makeRenderer(office, host, wrap, renderer) {
       const P = c.root.position, q = proj(P.x, 2.35 + c.body.position.y - (1 - c.sit) * -0.15, P.z); // 머리 위
       const pl = pills[k] || (pills[k] = mkPill(k));
       const st = c.path.length ? 'walk' : o.status(k), col = DOT_COL[!c.path.length && (p.atMeet || p.atSell) ? (p.busy ? 'work' : 'meet') : st] || DOT_COL.idle;
-      const tm = p.busy && p.busyAt ? fmtElapsed(now - p.busyAt) : p.away ? AWAY[p.away.spot]?.[0] || '' : ''; // 🚶 어디 갔는지
+      const tm0 = p.busy && p.busyAt ? fmtElapsed(now - p.busyAt) : p.away ? AWAY[p.away.spot]?.[0] || '' : ''; // 🚶 어디 갔는지
+      const tm = k === 'DESK' && DK_DOT[o.deskLight] ? `${DK_DOT[o.deskLight]}${tm0 ? ' ' + tm0 : ''}` : tm0; // 🟢 v224 유진 작동 불빛 (이름 옆)
       const txt = nameOf(k) + '|' + tm;
       if (pl.txt !== txt) { pl.txt = txt; pl.nm.textContent = nameOf(k); pl.tm.textContent = tm; pl.w = pl.e.offsetWidth; pl.h = pl.e.offsetHeight; }
       if (pl.col !== col) { pl.col = col; pl.dot.style.background = col; pl.e.classList.toggle('dim', st === 'idle' && !p.atMeet && !p.atSell); }
