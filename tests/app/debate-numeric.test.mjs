@@ -53,7 +53,7 @@ const H = s => createHash('sha256').update(String(s ?? '')).digest('hex').slice(
 //  🔧 v206 검토: 예전 '숫자 지어내지 마세요' 줄과 합침 → 합친 줄을 예전 줄로 되돌려 비교
 const { NG_PRE } = await import('../../app/js/numground.js');
 const OLD_NG = '주어진 데이터에 없는 숫자는 지어내지 마세요. 근거를 말할 때는 [T1], [N2] 같은 근거 ID를 붙이세요. 데이터가 부족하면 부족하다고 말하세요.';
-const noNg = s => String(s ?? '').split(NG_PRE).join(OLD_NG);
+const noNg = s => String(s ?? '').split(NG_PRE).join(OLD_NG).replace(/\u2063S\d\u2063/g, '\u2063D\u2063'); // 💾 v225.5 dynS(가끔 바뀌는 줄) = dyn + 얼마나 드문지 표시 (보내는 글은 같음)
 const promptHashes = calls => calls.filter(c => ['BULL', 'BEAR', 'ZEN', 'ACE'].includes(c.who)).map(c => [c.who, H(noNg(c.system)), H(c.shared), H(c.user)].join(':'));
 
 test('⚙ 숫자 토론 끔 = 예전 토론: 강혁·동헌·도현·승우 지시문이 글자 하나까지 그대로 (라운드 2번 · 교훈 · 상대 발언 · dc 없음)', async () => {
