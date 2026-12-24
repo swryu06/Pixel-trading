@@ -79,8 +79,12 @@ test('📄 걸어가서 종이 놓고 자리로 · 말풍선 · 이름표 · 픽
 test('📄 한 번에 최대 2명 · 새 회의가 걷는 중에 열리면 지금 사람은 자리로', () => {
   const o = mk(); o.showBubble = () => {};
   assert.deepEqual(o.carry(row({ TAPE: 2, TARO: 1.8, NOVA: 1.7 })), ['TAPE', 'TARO'], '셋이 비슷해도 2명');
-  assert.deepEqual(o.carry(row({ NOVA: 2, DIANA: 1.9 })), [], '자리가 다 찼으면 새 사람은 안 감');
-  assert.equal(o.people.TAPE.carry.ph, 'back'); assert.equal(o.people.TARO.carry.ph, 'back', '전 회의 사람은 돌아감');
+  const tp = o.people.TAPE;
+  assert.deepEqual(o.carry(row({ NOVA: 2, DIANA: 1.9 })), ['NOVA', 'DIANA'], '새 회의 사람이 감 (돌아가는 사람이 자리를 막지 않음)');
+  assert.equal(tp.carry, null); assert.ok(tp.path.length > 0, '전 회의 사람은 그냥 걸어서 자리로');
+  run(o, 60000); assert.deepEqual([tp.x, tp.y], o.L.seats.TAPE);
+  for (const k of ['NOVA', 'DIANA']) { assert.equal(o.people[k].carry, null); assert.deepEqual([o.people[k].x, o.people[k].y], o.L.seats[k]); }
+  assert.deepEqual(o.carry(row({ TAPE: 2, TARO: 1.8 })), ['TAPE', 'TARO']);
   assert.ok(o._carry.length <= C.CARRY.max);
   for (let i = 0; i < 400; i++) { o.t += 200; o.step(200); if (i % 20 === 0) o.carry(row({ [['NOVA', 'DIANA', 'VIBE', 'LEVI', 'SIM'][i % 5]]: 2, TAPE: 1.9, TARO: 1.8 })); assert.ok(o._carry.length <= 2, '언제나 2명 이하'); }
   const slots = o._carry.map(k => o.people[k].carry.slot); assert.equal(new Set(slots).size, slots.length, '같은 자리에 둘이 안 섬');
@@ -117,4 +121,44 @@ test('📄 연결: 회의 계산표를 gather 로 · 설정 기본 켬 · 서비
   const sw = readFileSync(new URL('../../app/sw.js', import.meta.url), 'utf8'); assert.match(sw, /'js\/carry\.js'/);
   const rd = readFileSync(new URL('../../app/README.md', import.meta.url), 'utf8'); assert.match(rd, /v226\.18 📄 보고서 들고 가기/);
   assert.deepEqual(Object.values(C.CARRY_ROLE), ['장면', '차트', '체결', '뉴스', '수급', '분위기', '선물']);
+});
+
+test('📄 검사 고침: 걷는 중 새 회의 (분석 1번에 후보 여러 개) → 새 1~2명이 감 · 자리 안 겹침', () => {
+  const o = mk(); o.showBubble = () => {};
+  assert.deepEqual(o.carry(row({ TAPE: 3, DIANA: 2.8 })), ['TAPE', 'DIANA']); run(o, 3000);
+  assert.deepEqual(o.carry({ ...row({ NOVA: 5 }), kn: [4, 1] }), ['NOVA', 'SIM'], '검사 재현: 전엔 아무도 안 감');
+  assert.deepEqual(o._carry, ['NOVA', 'SIM']);
+  assert.equal(o.people.TAPE.carry, null); assert.equal(o.people.DIANA.carry, null);
+  assert.deepEqual(o._carry.map(k => o.people[k].carry.slot).sort(), [0, 1]);
+  // 하나만 남고 하나가 새로: 남은 사람 자리는 그대로, 새 사람은 다른 자리
+  run(o, 500); const s0 = o.people.SIM.carry.slot;
+  assert.deepEqual(o.carry(row({ SIM: 3, LEVI: 2.5 })), ['LEVI']);
+  assert.equal(o.people.SIM.carry.slot, s0); assert.equal(o.people.LEVI.carry.slot, 1 - s0);
+  run(o, 120000); assert.equal(o._carry.length, 0);
+  for (const k of Object.keys(C.CARRY_ROLE)) assert.deepEqual([o.people[k].x, o.people[k].y], o.L.seats[k], `${k} 자리로`);
+});
+
+test('📄 검사 고침: 돌아가던 중 또 뽑힘 → 지금 위치에서 다시 회의실로 (책상 뚫고 안 감)', () => {
+  const o = mk(); o.showBubble = () => {};
+  const p = o.people.TAPE;
+  o.carry(row({ TAPE: 2 })); let n = 0; while (p.carry?.ph !== 'back' && n++ < 400) run(o, 200);
+  run(o, 1500); assert.equal(p.carry.ph, 'back'); const at = [p.x, p.y];
+  assert.deepEqual(o.carry(row({ TAPE: 2 })), [], '이미 걷는 중이라 새로 보낸 건 아님');
+  assert.equal(p.carry.ph, 'go'); assert.equal(o._carry.length, 1);
+  const first = p.path[0]; assert.ok(Math.hypot(first[0] - at[0], first[1] - at[1]) <= 40, `가까운 점부터 (${at} → ${first})`);
+  assert.deepEqual(p.path.at(-1), C.CARRY_SPOT2[p.carry.slot]);
+  // 걷는 자취가 한 발에 25px 넘게 안 뜀 · 자리로 다시 돌아옴
+  let last = at.slice(), jump = 0; for (let i = 0; i < 400; i++) { o.t += 100; o.step(100); jump = Math.max(jump, Math.hypot(p.x - last[0], p.y - last[1])); last = [p.x, p.y]; }
+  assert.ok(jump < 25); assert.equal(p.carry, null); assert.deepEqual([p.x, p.y], o.L.seats.TAPE);
+});
+
+test('📄 검사 고침: 3D 그리기가 멈춘 탭이면 3D 걸음을 안 기다림 (90초 멈춤 없음)', () => {
+  const o = mk(); o.showBubble = () => {};
+  o.r3 = { walking: () => true }; // 3D 사람이 계속 '걷는 중' (그리기 멈춤)
+  o.carry(row({ LEVI: 2 })); o.visible = false;
+  run(o, 30000); assert.equal(o.people.LEVI.carry, null, '안 보이는 탭 → 2D 길만 보고 끝냄');
+  assert.equal(o._carry.length, 0);
+  o.visible = true; o.carry(row({ LEVI: 2 })); run(o, 30000);
+  assert.equal(o.people.LEVI.carry?.ph, 'go', '보이는 탭이면 3D 걸음을 기다림 (그대로)');
+  o.r3 = null;
 });

@@ -3,7 +3,7 @@
 //  종이를 들고 회의실(토론방)로 걸어가 탁자에 내려놓고 자리로 돌아옴
 //  누구: 시완·민재·하준·기찬·재윤·영민·헌재 중 |가중 점수 몫|이 가장 큰 사람 · 2등은 1등의 70% 이상일 때만 · 자리에 없는 직원은 뺌
 //  자료: 회의 계산표 한 줄 (agents calc[후보] = { s: [[직원, 원래, 가중치, 환산, 몫], …], kn: [장면 차이, 무게], kz, sq }) → 서버가 같은 모양을 보내도 그대로
-//  한 번에 최대 2명 · 새 회의가 걷는 중에 열리면 지금 사람은 자리로 · 탭이 안 보이면 안 함 · ⚙ reportCarry 끔 → 안 함
+//  한 번에 최대 2명 · 새 회의가 걷는 중에 열리면 지금 사람은 자리로 (자리를 비워 새 회의 사람이 감) · 탭이 안 보이면 안 함 · ⚙ reportCarry 끔 → 안 함
 export const CARRY_ROLE = { SIM: '장면', TARO: '차트', TAPE: '체결', NOVA: '뉴스', DIANA: '수급', VIBE: '분위기', LEVI: '선물' };
 const ORDER = Object.keys(CARRY_ROLE);
 export const CARRY = { max: 2, ratio: 0.7, drop: 1800, show: 6000, stuck: 90000, bubble: 9000 };
@@ -50,11 +50,11 @@ export function carryMeet(o, inf, { route, force = false } = {}) {
   if (!force && !seen(o)) return [];
   const list = o._carry || (o._carry = []);
   const pick = carryPick(inf, k => !!o.people?.[k] && !!o.L?.seats?.[k] && !o.people[k].hidden && !o.people[k].away && !o.people[k].atReview);
-  for (const k of list) if (!pick.includes(k)) carryBack(o, k); // 새 회의 → 지금 걷는 사람은 자리로 (종이는 안 놓음)
+  for (const k of list.slice()) if (!pick.includes(k)) { carryBack(o, k); carryEnd(o, k); } // 새 회의 → 지금 걷는 사람은 자리로 (종이는 안 놓음 · 그냥 걸어서 돌아감 · 자리를 비워 새 사람이 감)
   const sent = [];
   for (const k of pick) {
     const p = o.people[k];
-    if (p.carry) { if (p.carry.ph !== 'back') continue; carryEnd(o, k); }
+    if (p.carry) { if (p.carry.ph === 'back') carryAgain(o, k); continue; } // 돌아가던 중 또 뽑힘 → 지금 자리에서 다시 회의실로 (책상 쪽에서 새로 출발 안 함)
     if (list.length >= CARRY.max) break;
     const used = list.map(j => o.people[j]?.carry?.slot); const slot = used.includes(0) ? 1 : 0;
     if (used.includes(slot)) break;
@@ -75,6 +75,13 @@ export function carryBack(o, k) {
   c.ph = 'back'; c.at = o.t;
   p.path = [...c.pts.slice(0, n + 1).reverse().map(q => q.slice()), seat.slice()];
 }
+// 돌아가던 사람을 지금 위치에서 가장 가까운 점부터 다시 회의실로
+function carryAgain(o, k) {
+  const p = o.people[k], c = p.carry, n = near(c.pts, p.x, p.y);
+  c.ph = 'go'; c.at = o.t;
+  p.path = c.pts.slice(n).map(q => q.slice());
+  try { o.showBubble?.(k, carryText(k), CARRY.bubble); } catch { /* 그림만 */ }
+}
 export function carryEnd(o, k) {
   const p = o.people?.[k]; if (p) p.carry = null;
   const l = o._carry; if (l) { const i = l.indexOf(k); if (i >= 0) l.splice(i, 1); }
@@ -86,7 +93,7 @@ export function carryStep(o) {
     const k = l[i], p = o.people[k], c = p?.carry, seat = o.L.seats[k];
     if (!c || !seat) { carryEnd(o, k); continue; }
     if (p.atMeet || p.atSell || p.atReview || p.away) { carryEnd(o, k); continue; } // 다른 일이 데려감
-    const w3 = !!o.r3?.walking?.(k), still = !p.path.length && !w3;
+    const w3 = !!o.r3?.walking?.(k) && seen(o), still = !p.path.length && !w3; // 3D 그리기가 멈춘 탭이면 3D 걸음은 안 기다림 (멈춘 채 자리 차지 안 함)
     if (o.t - c.at > CARRY.stuck) { carryEnd(o, k); if (c.ph !== 'back') { p.path = []; [p.x, p.y] = seat; } continue; } // 🛟 오래 멈춤 (탭을 오래 떠남 등) → 자리로
     if (still && p.x === seat[0] && p.y === seat[1] && c.ph !== 'drop') { carryEnd(o, k); continue; } // 자리에 다시 앉음 (도현 빼기로 자리 다시 잡기 등)
     if (c.ph === 'go') {

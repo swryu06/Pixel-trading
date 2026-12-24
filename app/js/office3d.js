@@ -603,7 +603,7 @@ export function spotOf(k, p) {
   return { key: 'seat', x, z, yaw: 0, desk: false };
 }
 // 📄 v226.18 보고서 들고 가기: 토론방 탁자 문 쪽 두 자리 [x, z, 거쳐 갈 점들] · 종이 놓는 탁자 위 점
-export const CARRY3 = [[-3.1, -8.95, [[-1.5, -6.2], [-1.5, -8.95]]], [-4.8, -8.95, [[-6.2, -6.2], [-6.2, -8.95]]]], CARRY3_PAPER = [[-3.55, -7.95], [-4.35, -7.95]]; // 탁자 뒤쪽에 서서 앞쪽에 놓음 (종이가 사람에 안 가림)
+export const CARRY3 = [[-3.1, -8.95, [[-1.5, -6.2], [-1.5, -8.95]]], [-4.8, -8.95, [[-6.2, -6.2], [-6.2, -8.95]]]], CARRY3_PAPER = [[-3.6, -7.95], [-4.3, -7.95]]; // 탁자 뒤쪽에 서서 앞쪽에 놓음 (종이가 사람에 안 가림)
 const carryMemo = new WeakMap(), NONE = [];
 export function carrySpot3(k, c) {
   let v = carryMemo.get(c); if (v !== undefined) return v;
@@ -616,7 +616,7 @@ function carryMeshes(scene) {
   const tex = canvasTex(64, 80, g => { g.fillStyle = '#fffbe8'; g.fillRect(0, 0, 64, 80); g.fillStyle = '#2fbf71'; g.fillRect(8, 8, 48, 7); g.fillStyle = '#8a94b8'; for (let y = 24; y < 72; y += 10) g.fillRect(8, y, y % 20 ? 40 : 48, 4); g.strokeStyle = '#1a1420'; g.lineWidth = 3; g.strokeRect(1.5, 1.5, 61, 77); });
   const mat = new T.MeshBasicMaterial({ map: tex, side: T.DoubleSide, toneMapped: false });
   const held = [0, 1].map(() => { const m = new T.Mesh(new T.PlaneGeometry(0.5, 0.64), mat); m.rotation.y = Math.PI / 4; m.visible = false; scene.add(m); return m; }); // 카메라 쪽을 봄
-  const flat = [0, 1].map(() => { const m = new T.Mesh(new T.PlaneGeometry(0.3, 0.38), mat); m.rotation.x = -Math.PI / 2; m.visible = false; scene.add(m); return m; });
+  const flat = [0, 1].map(() => { const m = new T.Mesh(new T.PlaneGeometry(0.42, 0.54), mat); m.rotation.x = -Math.PI / 2; m.renderOrder = 2; m.visible = false; scene.add(m); return m; });
   return (o, chars, t) => {
     let on = false;
     held[0].visible = held[1].visible = false;
@@ -624,7 +624,7 @@ function carryMeshes(scene) {
       const c = o.people[k]?.carry, ch = chars[k], m = c && held[c.slot]; if (!m || !ch || c.ph !== 'go') continue;
       const sy = Math.sin(ch.yaw), cy = Math.cos(ch.yaw); m.position.set(ch.pos.x + sy * 0.15 - cy * 0.6, 1.72 + Math.abs(Math.sin(ch.ph)) * 0.05, ch.pos.z + cy * 0.15 + sy * 0.6); m.visible = on = true; // 오른손으로 머리 옆에 들어 올림
     }
-    for (let i = 0; i < 2; i++) { const v = carryPaperOn(o, i); flat[i].visible = v; if (v) { flat[i].position.set(CARRY3_PAPER[i][0], 0.79, CARRY3_PAPER[i][1]); flat[i].rotation.z = i ? 0.35 : -0.2; on = true; } }
+    for (let i = 0; i < 2; i++) { const v = carryPaperOn(o, i); flat[i].visible = v; if (v) { flat[i].position.set(CARRY3_PAPER[i][0], 0.8, CARRY3_PAPER[i][1]); flat[i].rotation.z = i ? 0.35 : -0.2; on = true; } }
     return on;
   };
 }
