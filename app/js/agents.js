@@ -1305,7 +1305,7 @@ export async function runResearch(llm, ctx, io) {
   // 🔍 다인이 거른 후보가 있으면 그 결과가 회의 결론 (결과 'insp' · 엔진이 이 회의엔 ⏱ 타이밍 맛보기를 안 함 · 재회의 예약도 그 코인은 안 함)
   const main = win || results.find(r => r.reason === 'insp') || results[0];
   const ps = { ...(pskip.length ? { pskip } : {}), ...(odSkip.length ? { odSkip } : {}) }; // 🚦 v183 토론 전에 거른 후보 (엔진: 재회의 예약 안 함) · 🗣 v188 ♻ 재사용
-  const whyR = r => { try { const ok = passes(r, ctx); let cl = ''; try { cl = r.reason === 'insp' ? inspClaim(r.ipd) : ''; } catch { cl = ''; } return whyRes(r, { ok, need: (ctx.needConf ?? ctx.cfg.minConfidence) - (r.strong ? STRONG.confRelief : 0), claim: cl, rk: riskKo }); } catch { return {}; } }; // 🔍 v223 그림만
+  const whyR = r => { try { const ok = passes(r, ctx); let cl = ''; try { cl = r.reason === 'insp' ? inspClaim(r.ipd) : ''; } catch { cl = ''; } return whyRes(r, { ok, need: (ctx.needConf ?? ctx.cfg.minConfidence) - (r.strong ? STRONG.confRelief : 0), band: ctx.cfg.probeBand || 0, claim: cl, rk: riskKo }); } catch { return {}; } }; // 🔍 v223 그림만
   cnAll(() => results.filter(Boolean).map(r => ({ m: r.market, o: passes(r, ctx) ? 'B' : r.decision === 'AVOID' ? 'A' : 'H', ...whyR(r) })), { notes, main: main?.market || null }); // 🤝 v197 심사(토론)한 후보 표시 · 🔍 v223 왜 안 샀나
   if (!main) { if (!results.length) cnShow('관망'); return { ...base, decision: 'HOLD', reason: pskip.length ? 'pskip' : 'weak', notes, ...ps }; } // 🤝 v184 다 걸렀어도 장면은 '· 관망' // 🩹 심사한 후보가 없으면 관망으로 끝냄 (빈 결과로 회의가 멈추지 않게) · 🚦 다 걸렀으면 'pskip'
   return { ...main, others: results.filter(r => r !== main && !extras.some(x => x.market === r.market)), extras, waits: results.map(r => r.wait).filter(Boolean), notes, ...ps };

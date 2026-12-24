@@ -1204,7 +1204,7 @@ export class Engine {
     } finally {
       if (bsSnap) { try { this.bsTick?.(bsSnap, ph, Date.now(), bsC); } catch { /* 🌵 v196 가뭄 자동 완화 (후보 있는 회의가 3시간 이어졌는데 새 매수 없음 → 한 단계) */ } }
       try { this.fnEnd?.(J.lastOutcome()); } catch { /* 📉 v202 깔때기 기록만 */ }
-      try { this.ui.meetEnd?.(J.lastOutcome()); } catch { /* 🔍 v223 합의 카드 '왜 안 샀나' (그림만) */ }
+      try { const mo = this.meetOut; this.meetOut = null; this.ui.meetEnd?.(mo || J.lastOutcome()); } catch { /* 🔍 v223 합의 카드 '왜 안 샀나' (그림만 · 이번 회의 buyStep 이 산다고 해 본 코인과 결과 · 없으면 마지막 결과만) */ }
       if (this.st.positions.some(p => p.scout)) { this.scoutId = null; this.keepScout(); } // 회의가 중간에 실패해도 선발대는 보통 포지션으로
       this.busy = false; this.ui.busy('SIM', false); this.ui.stage('', -1); this.save();
     }
@@ -1483,8 +1483,10 @@ export class Engine {
     const pw = this.st.pending;
     if ((out === 'buy' || out === 'probe') && pw?.market === main.market && (pw.dip || pw.confirm)) { pw.meet = meet; this.save(); }
     else J.addOutcome(out, meet);
-    if (out === 'buy') for (const x of extras) await this.proposeExtra(x, meet);
+    const xs = [];
+    if (out === 'buy') for (const x of extras) { const xo = await this.proposeExtra(x, meet); if (xo) xs.push({ m: x.market, r: xo }); }
     if (res.decision === 'BUY') this.planReMeet(res, out0);
+    try { this.meetOut = { at: Date.now(), m: main.market, r: out, ...(main !== res ? { m0: res.market, r0: out0 } : {}), ...(xs.length ? { x: xs } : {}), ...(tp && res.decision !== 'BUY' ? { t: 1, m: tp.market } : {}) }; } catch { /* 🔍 v223 그림만 */ }
     return out;
   }
   // ⭐ 1등이 눌림·확인 대기 주문을 걸어 뒀으면 추가 매수가 그 주문을 덮어쓰지 않게 건너뜀 (매수로 안 셈)
@@ -1497,10 +1499,11 @@ export class Engine {
   async proposeExtra(x, meet) {
     if (this.extraBusy(x)) return;
     const why = x.mj ? this.mjWhy([]) : this.extraWhy(null, false); // 🧾 v202 여러 코인 결재: ⭐ 추가 매수 설정과 따로 (자리·하루 한도·손실 여유는 같이 셈)
-    if (why) { this.ui.say('GUARD', `${x.mj ? '🧾' : '⭐'} ${x.name} 추가 매수는 ${why} 때문에 건너뜁니다.`); return; }
+    if (why) { this.ui.say('GUARD', `${x.mj ? '🧾' : '⭐'} ${x.name} 추가 매수는 ${why} 때문에 건너뜁니다.`); return 'block'; }
     this.ui.say('GUARD', x.mj ? `🧾 ${x.name}도 같은 회의 결재를 통과했습니다. 평소 크기로 삽니다.` : `⭐ ${x.name}도 심사를 통과했습니다. 추가 매수라 평소의 ${Math.round(EXTRA.size * 100)}% 크기로 삽니다.`);
     const out = await this.propose({ ...x, via: x.via || this.viaFor(x.market) });
     if (out !== 'busy') J.addOutcome(out || 'buy', meet);
+    return out || 'buy'; // 🔍 v223 합의 카드에만 (그림)
   }
 
   // ⭐ 가산점 스위치 (하나뿐인 기준): ⚙ 가산점 켬 + ⭐ 점수대 성적이 플러스이고 기준 근처보다 나음(scoreBands, ⭐ 15건 전엔 켜 둠).

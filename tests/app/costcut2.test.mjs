@@ -277,11 +277,12 @@ test('↪ 1등이 매수 결론인데 코드 점검(부검)에만 걸리면, 심
   assert.deepEqual(e.st.positions.map(p => p.market), ['KRW-B']);
   assert.ok(e.st.positions[0].cost > 250000, `⭐ 추가(×0.7)가 아니라 평소 크기: ${e.st.positions[0].cost}`);
   assert.deepEqual(S.load('outcomes', []).map(o => o.reason), ['autopsy', 'buy']);
+  assert.deepEqual({ ...e.meetOut, at: 0 }, { at: 0, m: 'KRW-B', r: 'buy', m0: 'KRW-A', r0: 'autopsy' }, '🔍 v223 합의 카드: 산 코인 · 막힌 1등 따로');
   assert.equal(e.st.recentNo['KRW-A'], undefined);
   assert.ok(said.some(t => /A은 코드 점검에 걸려서.*B을 대신 삽니다/.test(t)));
   // ⭐ 후보가 없으면 예전처럼 1등 결과만
   const { e: e2 } = await vetoEngine();
-  assert.equal(await e2.buyStep(r('KRW-A', 40), meet), 'autopsy');
+  assert.equal(await e2.buyStep(r('KRW-A', 40), meet), 'autopsy'); assert.deepEqual({ ...e2.meetOut, at: 0 }, { at: 0, m: 'KRW-A', r: 'autopsy' });
   assert.equal(e2.st.positions.length, 0); assert.deepEqual(S.load('outcomes', []).map(o => o.reason), ['autopsy']);
   // AI가 관망이면 대신 사지 않음 (코드 점검이 아닌 결론)
   const { e: e3 } = await vetoEngine();

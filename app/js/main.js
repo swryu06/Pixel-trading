@@ -555,7 +555,7 @@ const ui = {
   levels: l => office.setLevels(l),
   sellMeet: on => office.sellMeeting(on),
   consensusAll: d => { try { cncard?.set(d); } catch { /* 🤝 v197 그림만 */ } },
-  meetEnd: o => { try { cncard?.out(o ? { at: o.at, r: o.reason, ko: J.OUTCOME_LABEL?.[o.reason]?.[0] || o.reason } : null); } catch { /* 🔍 v223 그림만 */ } },
+  meetEnd: o => { try { const ko = r => J.OUTCOME_LABEL?.[r]?.[0] || ''; cncard?.out(o ? { ...o, r: o.r ?? o.reason, ko: ko(o.r ?? o.reason), ...(o.m0 ? { ko0: ko(o.r0) } : {}), ...(Array.isArray(o.x) ? { x: o.x.map(y => ({ ...y, ko: ko(y.r) })) } : {}) } : null); } catch { /* 🔍 v223 그림만 · 이름 없는 결과 코드는 카드가 '이유 기록 없음 (코드)' */ } },
   consensus: c => office.consensus?.(c) ?? floorCoin(c), // 🤝 v180 합의실: 분석 직원 6명 숫자 표지판 + 합의 카드 (회의실) // 📡 매도 회의: 지훈이 리스크팀 원탁으로 (태오·서진·민호와)
 };
 const engine = new Engine(ui);

@@ -3,22 +3,29 @@
 //  단계: 분석 → 토론 → 다인 → 리스크 → 승우 → 성안 (주문)
 //  재료는 이미 있는 것만: 회의 결과 객체(도현·다인·리스크 팀·승우) · 회의 notes (심사 안 한 이유) · 회의 뒤 엔진 결과(addOutcome)
 //  모르는 단계는 지어내지 않고 '이유 기록 없음'
+import { CS } from './consensus.js';
 export const STEPS = ['분석', '토론', '다인', '리스크', '승우', '성안'];
 export const NO_WHY = Object.freeze({ st: -1, w: '이유 기록 없음' });
 const fin = x => x != null && x !== '' && Number.isFinite(+x);
 const cut = (s, n = 160) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
 const sg = v => (!fin(v) ? '—' : `${+v > 0 ? '+' : +v < 0 ? '−' : '±'}${Math.abs(+v).toFixed(2)}`);
-export const BUY_OUT = new Set(['buy', 'probe', 'wait', 'waitbuy', 'waitprobe']);
+export const BUY_OUT = new Set(['buy', 'probe', 'wait', 'waitbuy', 'waitprobe', 'timing']);
+const boughtW = r => (r === 'timing' ? '⏱ 타이밍 맛보기로 산 것 ✅' : /probe/.test(r) ? '🧪 맛보기로 산 것 ✅' : '산 것 ✅');
 
 // 심사(토론)한 후보 → { st, w } (순수) · ok: 회의 통과(passes) · need: 승우 확신 기준 · claim: 다인 '안 사기' 주장 글 · rk: 위험 코드 → 글
-export function whyRes(r, { ok = false, need = null, claim = '', rk = null } = {}) {
+//  band: 🧪 맛보기 폭 (passes 는 need − band 에서 자름) · r.wait: 대기 작전 (가격 오면 엔진이 다시 봄)
+export function whyRes(r, { ok = false, need = null, band = 0, claim = '', rk = null } = {}) {
   if (!r || typeof r !== 'object') return { ...NO_WHY };
+  const y = whyRes0(r, { ok, need, band, claim, rk });
+  return r.wait && y.st >= 0 && y.st < 5 ? { st: y.st, w: cut(`${y.w} · ⏳ 대기 작전 냄 (가격 오면 다시 봄)`) } : y;
+}
+function whyRes0(r, { ok, need, band, claim, rk }) {
   const risk = cs => { try { return rk && Array.isArray(cs) && cs.length ? rk(cs) : ''; } catch { return ''; } };
   if (ok) return { st: 5, w: '회의 통과 ✅ · 주문 단계로' };
   if (r.reason === 'zocap') return { st: 4, w: '승우 오늘 결재 한도 다 씀' };
   if (r.reason === 'insp') {
-    const ip = r.ip || {};
-    return { st: 2, w: cut(`🔍 다인 감사: 안 사기 (사기 ${ip.P ?? 0} vs 안 사기 ${ip.C ?? 0})${claim ? ` · ${claim}` : ''}${r.cf || r.insp?.audit ? ' · 🎲 표본 감사 (기록만)' : ''}`) };
+    const ip = r.ip || {}, act = r.insp?.act === 'W' ? '🪝 대기' : '안 사기';
+    return { st: 2, w: cut(`🔍 다인 감사: ${act} (사기 ${ip.P ?? 0} vs 안 사기 ${ip.C ?? 0})${r.ipre ? ' · 토론 전에 거름' : ''}${claim ? ` · ${claim}` : ''}${r.cf || r.insp?.audit ? ' · 🎲 표본 감사 (기록만)' : ''}`) };
   }
   if (r.reason === 'zen') { const z = r.zen || {}, k = risk(z.risk_codes); return { st: 1, w: cut(`도현 ${z.verdict === 'AVOID' ? '피함' : '관망'}${fin(z.conviction) ? ` (확신 ${Math.round(+z.conviction)})` : ''}${k ? ` · ${k}` : ''}`) }; }
   if (r.reason === 'ace' && r.ace) {
@@ -26,8 +33,9 @@ export function whyRes(r, { ok = false, need = null, claim = '', rk = null } = {
     const team = r.guard?.team && typeof r.guard.team === 'object' ? Object.values(r.guard.team) : [];
     const no = team.filter(v => v && v.approve === false).length;
     const dw = r.insp?.live && r.insp.act === 'W' ? ' · 🔍 다인 🪝 대기 말함' : '';
-    if (a.decision === 'BUY') return { st: 4, w: cut(`승우 사자 · 확신 ${c ?? '—'} < 기준 ${fin(need) ? Math.round(+need) : '—'}${dw}`) };
-    if (no >= 2) return { st: 3, w: cut(`리스크팀 ${no}명 반대 → 승우 관망 (확신 ${c ?? '—'})${k ? ` · ${k}` : ''}${dw}`) };
+    const nd = fin(need) ? Math.round(+need) : null, bd = fin(band) && +band > 0 && nd != null ? Math.round(+need - +band) : null;
+    if (a.decision === 'BUY') return { st: 4, w: cut(`승우 사자 · 확신 ${c ?? '—'} < ${bd != null ? `맛보기 기준 ${bd} (매수 ${nd})` : `기준 ${nd ?? '—'}`}${dw}`) };
+    if (no >= 2) return { st: 4, w: cut(`승우 관망 · 리스크팀 ${no}명 반대 (확신 ${c ?? '—'})${k ? ` · ${k}` : ''}${dw}`) };
     return { st: 4, w: cut(`승우 관망 (확신 ${c ?? '—'})${k ? ` · ${k}` : ''}${dw}`) };
   }
   return { ...NO_WHY };
@@ -50,15 +58,22 @@ export function cnMath(row) {
   if (!row || !fin(row.ev)) return '';
   const gs = (Array.isArray(row.g) ? row.g : []).filter(fin).map(Number); if (!gs.length) return '';
   const s = gs.reduce((a, b) => a + b, 0), base = +row.ev - s;
+  if (+row.ev <= CS.lo + 1e-9 || +row.ev >= CS.hi - 1e-9) return `몫 합 ${sg(s)} → ${sg(row.ev)} (한도에서 자름)`;
   return row.raw ? `몫 합 ${sg(s)} − 비용 ${Math.abs(base).toFixed(2)} = ${sg(row.ev)}` : `몫 합 ${sg(s)} + 바탕 ${sg(base)} = ${sg(row.ev)}`;
 }
 
-// 줄에 쓸 최종 이유 (순수): 회의 통과(B) 후보는 회의 뒤 엔진 결과(out)로 (산 것 ✅ · 관문: …)
+// 줄에 쓸 최종 이유 (순수): 회의 뒤 엔진 결과(out)를 코인으로 맞춰 붙임 (산 것 ✅ · 관문: …)
+//  out: { at, m, r, ko (엔진이 산다고 해 본 코인과 결과) · m0, r0, ko0 (↪ 1등이 막혀 대신 샀을 때 1등) · x: [{ m, r, ko }] (⭐ 추가 매수) · t: ⏱ 타이밍 맛보기 }
+//  코인(m) 없는 결과(옛 기록·회의 중 오류)는 아무 줄에도 안 붙임
+const gate = (ko, r) => cut(`관문: ${ko || (r ? `이유 기록 없음 (${r})` : '이유 기록 없음')}`);
 export function whyOf(row, out = null, at = 0) {
   if (!row) return { ...NO_WHY };
-  if (row.o === 'B' && out && fin(out.at) && +out.at >= (+at || 0)) {
-    if (BUY_OUT.has(out.r)) return { st: 5, w: /probe/.test(out.r) ? '🧪 맛보기로 산 것 ✅' : '산 것 ✅', buy: 1 };
-    return { st: 5, w: cut(`관문: ${out.ko || out.r || '이유 기록 없음'}`) };
+  if (out && fin(out.at) && +out.at >= (+at || 0) && out.m) {
+    const hit = row.m === out.m ? { r: out.r, ko: out.ko } : out.m0 && row.m === out.m0 ? { r: out.r0, ko: out.ko0 } : (Array.isArray(out.x) ? out.x : []).find(x => x && x.m === row.m) || null;
+    if (hit && BUY_OUT.has(hit.r)) return { st: 5, w: boughtW(hit.r), buy: 1 };
+    if (hit && out.t && row.m === out.m && row.o !== 'B') return { st: fin(row.st) ? +row.st : 4, w: cut(`${row.w || '이유 기록 없음'} · ⏱ 맛보기 못 함: ${hit.ko || hit.r || '이유 기록 없음'}`) };
+    if (hit && row.o === 'B') return { st: 5, w: gate(hit.ko, hit.r) };
+    if (row.o === 'B') return { st: 5, w: '회의 통과 · 주문 결과 기록 없음', nr: 1 };
   }
   if (fin(row.st) && +row.st >= -1 && +row.st <= 5 && row.w) return { st: +row.st, w: String(row.w) };
   return { ...NO_WHY };
@@ -75,5 +90,5 @@ export function whyText(row, out = null, at = 0) {
 // 단계 줄: '분석 ✓ → 토론 ✓ → 다인 ✗ → 리스크 · → 승우 · → 성안 ·'
 export function whyPipe(row, out = null, at = 0) {
   const y = whyOf(row, out, at); if (y.st < 0) return '';
-  return STEPS.map((s, i) => `${s} ${i < y.st ? '✓' : i === y.st ? (y.buy ? '✅' : y.st === 5 && row.o === 'B' && !out ? '…' : '✗') : '·'}`).join(' → ');
+  return STEPS.map((s, i) => `${s} ${i < y.st ? '✓' : i === y.st ? (y.buy ? '✅' : y.st === 5 && row.o === 'B' && (!out || y.nr || !out.m) ? '…' : '✗') : '·'}`).join(' → ');
 }

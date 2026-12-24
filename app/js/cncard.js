@@ -24,7 +24,7 @@ export function cnRows(board, cns, { picks = [], res = null, at = Date.now(), no
   const nm = b => String(b?.name || picks.find(p => p.market === b?.market)?.name || String(b?.market || '').replace('KRW-', '')).slice(0, 20);
   const R = (Array.isArray(res) ? res : []).filter(x => x?.m), out = new Map(R.map(x => [x.m, x.o])), why = new Map(R.filter(x => x.w).map(x => [x.m, { st: x.st, w: x.w }]));
   const done = !!notes && typeof notes === 'object';
-  const wy = m => { try { return why.get(m) || (done && notes[m] ? whyNote(notes[m]) : { ...NO_WHY }); } catch { return { ...NO_WHY }; } };
+  const wy = m => { try { return why.get(m) || (out.has(m) ? { ...NO_WHY } : done && notes[m] ? whyNote(notes[m]) : { ...NO_WHY }); } catch { return { ...NO_WHY }; } }; // 심사한 후보는 이유 셈이 실패해도 notes(승우 판정 글)로 안 돌림
   const rows = [], none = [], seen = new Set();
   for (const b of Array.isArray(board) ? board : []) {
     if (!b?.market || seen.has(b.market)) continue; seen.add(b.market);
@@ -57,7 +57,10 @@ function cleanRow(r) {
 export function cnClean(x) {
   if (!x || typeof x !== 'object' || !Array.isArray(x.rows)) return null;
   const rows = x.rows.filter(r => r && typeof r.m === 'string' && r.m && fin(r.ev)).slice(0, MAX).map(cleanRow).sort((a, b) => b.k - a.k || b.ev - a.ev);
-  const o = x.out && typeof x.out === 'object' && fin(x.out.at) ? { at: +x.out.at, r: String(x.out.r ?? '').slice(0, 20), ko: String(x.out.ko ?? '').slice(0, 40) } : null;
+  const s = (v, n) => String(v ?? '').slice(0, n), xo = x.out;
+  const o = xo && typeof xo === 'object' && fin(xo.at) ? { at: +xo.at, r: s(xo.r, 20), ko: s(xo.ko, 40),
+    ...(typeof xo.m === 'string' && xo.m ? { m: xo.m.slice(0, 40) } : {}), ...(typeof xo.m0 === 'string' && xo.m0 ? { m0: xo.m0.slice(0, 40), r0: s(xo.r0, 20), ko0: s(xo.ko0, 40) } : {}),
+    ...(xo.t ? { t: 1 } : {}), ...(Array.isArray(xo.x) ? { x: xo.x.filter(y => y && typeof y.m === 'string' && y.m).slice(0, 6).map(y => ({ m: y.m.slice(0, 40), r: s(y.r, 20), ko: s(y.ko, 40) })) } : {}) } : null;
   return { at: fin(x.at) ? +x.at : 0, rows, none: Array.isArray(x.none) ? x.none.slice(0, MAX).map(v => String(v ?? '').slice(0, 20)) : [],
     ...(x.wv ? { wv: 1 } : {}), ...(typeof x.main === 'string' && x.main ? { main: x.main.slice(0, 40) } : {}), ...(o ? { out: o } : {}) };
 }
@@ -75,7 +78,7 @@ const say = d => (d > 0 ? '사요' : d < 0 ? '안 사요' : '몰라요');
 const num = v => (!fin(v) ? '—' : `${+v > 0 ? '+' : +v < 0 ? '−' : '±'}${Math.abs(+v).toFixed(2)}`);
 
 // 카드 HTML (순수) · open: 펼친 코인 Set · noneOpen: 'AI 안 봄' 펼침
-export function cnCardHtml(data, { now = Date.now(), open = new Set(), noneOpen = false, clean = false } = {}) {
+export function cnCardHtml(data, { now = Date.now(), open = new Set(), noneOpen = false, lastOpen = false, clean = false } = {}) {
   const d = clean ? data : cnClean(data);
   const t = d?.at ? `<span class="lbl">${esc(ago(d.at, now))}</span>` : '';
   let chip = ''; try { chip = c67Chip(); } catch { chip = ''; }
@@ -97,25 +100,29 @@ export function cnCardHtml(data, { now = Date.now(), open = new Set(), noneOpen 
   }).join('');
   const nr = d.rows.length ? '' : '<div class="cn-empty lbl">합의를 낸 후보가 없어요</div>';
   const none = d.none.length ? `<button type="button" class="cn-none" data-none="1" aria-expanded="${noneOpen}">AI 안 봄 ${d.none.length}개 ${noneOpen ? '▴' : '▾'}</button>${noneOpen ? `<div class="cn-nl lbl">${d.none.map(esc).join(' · ')}</div>` : ''}` : '';
-  const mr = wOn && oo ? (() => { const r = d.rows.find(x => x.m === d.main) || null; return `<div class="cn-last lbl">🔍 마지막 회의: ${esc(oo.ko || oo.r || '이유 기록 없음')}${r ? ` · ${esc(r.nm)}: ${esc(whyOf(r, oo, d.at).w)}` : ''}</div>`; })() : '';
+  const mr = wOn && oo ? (() => { // 🔍 마지막 회의 한 줄 (누르면 펼침) · 결론 코인 + 엔진이 산다고 해 본 코인(다르면)
+    const ms = [...new Set([d.main, oo.m].filter(Boolean))], rs = ms.map(m => d.rows.find(x => x.m === m)).filter(Boolean);
+    const lab = oo.ko || (oo.r ? `이유 기록 없음 (${oo.r})` : '이유 기록 없음');
+    return `<button type="button" class="cn-last lbl${lastOpen ? ' on' : ''}" data-last="1" aria-expanded="${lastOpen}">🔍 마지막 회의: ${esc(lab)}${rs.map(r => ` · ${esc(r.nm)}: ${esc(whyOf(r, oo, d.at).w)}`).join('')}</button>`;
+  })() : '';
   return `${head}${mr}<div class="cn-rows">${rows}</div>${nr}${none}`;
 }
 
 // 화면 연결: 메모리 + 가벼운 저장 (다시 켜도 마지막 회의)
 export function setupCnCard({ $, S, now = () => Date.now() }) {
   let data = null; try { data = cnClean(S?.load?.(CN_KEY_ALL, null)); } catch { data = null; }
-  const open = new Set(); let noneOpen = false, last = '', ver = 0, key = '';
+  const open = new Set(); let noneOpen = false, lastOpen = false, last = '', ver = 0, key = '';
   const box = () => $('#cncard');
   // 매초 render 에서 불려도: 상태가 같고 'n분 전' 글이 같으면 HTML 을 다시 만들지 않음
   function render() {
     const el = box(); if (!el) return;
     const t = now(), k = `${ver}|${data?.at ? ago(data.at, t) : ''}`; if (k === key) return; key = k;
-    const h = cnCardHtml(data, { now: t, open, noneOpen, clean: true });
+    const h = cnCardHtml(data, { now: t, open, noneOpen, lastOpen, clean: true });
     if (h !== last) { el.innerHTML = h; last = h; }
   }
   box()?.addEventListener('click', ev => {
-    const b = ev.target.closest?.('[data-m],[data-none]'); if (!b) return;
-    if (b.dataset.none) noneOpen = !noneOpen; else if (open.has(b.dataset.m)) open.delete(b.dataset.m); else open.add(b.dataset.m);
+    const b = ev.target.closest?.('[data-m],[data-none],[data-last]'); if (!b) return;
+    if (b.dataset.last) lastOpen = !lastOpen; else if (b.dataset.none) noneOpen = !noneOpen; else if (open.has(b.dataset.m)) open.delete(b.dataset.m); else open.add(b.dataset.m);
     ver++; render();
   });
   let fresh = false; // 🔍 v223 이번 바퀴에 회의 합의가 새로 왔을 때만 엔진 결과를 붙임
