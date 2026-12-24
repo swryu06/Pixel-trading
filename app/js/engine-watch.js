@@ -59,7 +59,7 @@ export const methods = {
     }
     try { this.imMark?.((focus || []).map(f => f?.market)); } catch { /* 🔧 v198 검사: 앞당긴 회의 코인도 즉시 회의 같은 코인 지킴에 */ }
     this.st.lastEarly = Date.now(); this.focus = focus; this.meetKind = kind; this.meetW = w ? 1 : 0; this.meetWhy = text.replace(/정기 분석 전이지만.*$/, '').replace(/^⚡\s*/, '').trim();
-    this.ui.say(who, text); this.ui.fx?.('buy'); this.surging = true;
+    this.ui.say(who, text); this.ui.fx?.('surge'); this.surging = true; // 🔧 v212.1 알림 소리만 (매수 아님 → '성안 실행' 안 띄움)
     try { await this.cycle(); } finally { this.surging = false; this.focus = []; }
   },
   // 빗썸 원화 코인 목록 (1시간마다)
