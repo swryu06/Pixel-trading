@@ -5,11 +5,12 @@
 import { load, save } from './store.js';
 import * as J from './journal.js';
 import { costOf } from './slippage.js';
-import { barFams } from './desktechx.js';
-import { DT_BY, DT_BAR } from './desktech.js';
+import { barFams, techOk } from './desktechx.js';
+import { DT_BY, DT_BAR, DTP } from './desktech.js';
+import { CC, unpack } from './chartcache.js';
 import {
   SB, SB_ITEMS, SB_BY, SB_FILTERS, SB_VARS, SB_TECH5, VAR_HIT, ST_KO, CAUSE,
-  sbNorm, sbDay, benchGen, runSliced, learnSet, filterExam, varExam, applyExam, liveStep, examDue,
+  sbNorm, sbDay, benchGen, runSliced, learnSet, filterExam, varExam, applyExam, liveStep, examDue, staleStep, capPasses,
   studyGate, snapCauses, autopsyOf, dwStep, topCause, ctxBuilder, mergeCols, lowVolAt, decoupledOf, kstDay, weightOf,
 } from './deskstudy.js';
 
@@ -18,6 +19,17 @@ const r3 = x => +(+x).toFixed(3);
 const nm = m => String(m || '').replace(/^KRW-/, '');
 const pc = v => (fin(v) ? `${v > 0 ? '+' : ''}${(+v).toFixed(2)}%` : '—');
 const id0 = s => String(s ?? '');
+
+// 받아 둔 봉 중 fromMin(분) 뒤가 든 조각만 읽음 (1년치 통째로 안 읽음) · 조각 정보가 없으면 예전처럼 통째로
+export async function loadSince(cc, m, u, fromMin, now = Date.now()) {
+  const x = cc?.meta?.(m, u);
+  if (x?.n && Array.isArray(x.ch) && cc.kv?.getMany) {
+    const chs = x.ch.filter(c => (c + 1) * u * CC.chunk > fromMin); if (!chs.length) return null;
+    const ks = chs.map(c => `${m}|${u}|${c}`), got = await cc.kv.getMany(ks), S = unpack(ks.map(k => got[k]).filter(Boolean));
+    return S.n ? Object.assign(S, { m, u }) : null;
+  }
+  return cc?.load ? cc.load(m, u, now, false) : null;
+}
 
 export const sbLoad = () => { try { return sbNorm(load(SB.key, null)); } catch { return sbNorm(null); } };
 
@@ -47,7 +59,7 @@ export const methods = {
     const s = this.deskSB();
     for (const w of s.watch || []) { const px = this.prices?.[w.m]; if (px > 0 && now <= w.until) w.hi = Math.max(w.hi || 0, px); }
     if (now - (this.dsbAutAt || 0) >= 60e3) { this.dsbAutAt = now; try { this.deskAutopsyTick(now); } catch { /* 다음 분 */ } }
-    if (now - (this.dsbCtxAt || 0) >= 30e3 && !this.dsbCtxBusy) { this.dsbCtxAt = now; this.dsbCtxBusy = true; Promise.resolve(this.deskCtxStep(now)).catch(() => null).finally(() => { this.dsbCtxBusy = false; }); }
+    if (now - (this.dsbCtxAt || 0) >= 30e3 && !this.dsbCtxBusy && this.deskStudyIdle()) { this.dsbCtxAt = now; this.dsbCtxBusy = true; Promise.resolve(this.deskCtxStep(now)).catch(() => null).finally(() => { this.dsbCtxBusy = false; }); }
     if (!this.dsbRun && now - (s.runAt || 0) >= SB.runMs && now - (this.dsbTry || 0) >= 30 * 60e3 && this.deskStudyIdle()) {
       this.dsbTry = now; this.dsbRun = true;
       Promise.resolve(this.deskStudyRun(now)).catch(e => { this.log?.(`🎓 유진 공부 실패: ${e?.message || e}`); return null; }).finally(() => { this.dsbRun = false; });
@@ -60,7 +72,7 @@ export const methods = {
     const all = this.deskAll ? this.deskAll() : (this.deskS?.().coins || []), X = (this.dsbCtx ||= {});
     for (const k of Object.keys(X)) if (!all.includes(k)) delete X[k];
     const m = all.find(c => !(now - (X[c]?.at || 0) < 10 * 60e3)); if (!m) return null;
-    let A = null; try { A = this.yrCache?.load ? await this.yrCache.load(m, 15, now, false) : null; } catch { A = null; }
+    let A = null; try { A = await loadSince(this.yrCache, m, 15, Math.floor(now / 60e3) - 2000 * 15, now); } catch { A = null; } // 끝 2000봉이 든 조각만
     const B = this.dkBars?.[m]?.[15]?.S || null, S = mergeCols(A?.n ? { ...A, u: 15 } : null, B?.n ? B : null, 2000);
     if (!(S.n >= 200)) { X[m] = { at: now, tr1: null, tr4: null, tr: null, rg: null }; return m; }
     const E = Math.floor(now / 60e3);
@@ -70,19 +82,25 @@ export const methods = {
   // 📚📝 시험대 돌리기 (하루 한 번)
   async deskStudyRun(now = Date.now(), o = {}) {
     const s = this.deskSB(), cc = this.yrCache, all = o.coins || (this.deskAll ? this.deskAll() : (this.deskS?.().coins || []));
-    const coins = {};
-    for (const m of all.slice(0, 14)) {
-      let S5 = null, S15 = null;
-      try { S5 = o.bars?.[m]?.S5 || (cc?.load ? await cc.load(m, 5, now, false) : null); } catch { S5 = null; }
-      if (!S5?.n) continue;
-      try { S15 = o.bars?.[m]?.S15 || (cc?.load ? await cc.load(m, 15, now, false) : null); } catch { S15 = null; }
-      let cost = null; try { cost = costOf(m, this.cfg, { book: false }); } catch { cost = null; }
-      coins[m] = { S5: { ...S5, u: 5 }, ...(S15?.n ? { S15: { ...S15, u: 15 } } : {}), cost };
-    }
+    // 🔧 v215 검사: 코인 하나씩 (필요한 조각만 읽음 → 계산 → 놓음) · 메모리를 한꺼번에 많이 안 씀
     const idle = o.idle || (() => this.deskStudyIdle()), stop = () => !this.deskOn?.() || !!this.deskRO?.();
-    const res = await runSliced(benchGen(coins, { now }), { idle, stop, ...(o.sched ? { sched: o.sched } : {}), ...(o.clock ? { clock: o.clock } : {}) });
-    if (!res) return null;
-    return this.deskStudyApply(res, now);
+    const lnFrom = now - (SB.examDays + SB.learnDays) * 86400e3, f5 = Math.floor(lnFrom / 60e3) - (DTP.warm200 + 20) * 5, f15 = Math.floor(lnFrom / 60e3) - 16 * 1440;
+    const trades = []; let res = null;
+    for (const m of all.slice(0, 14)) {
+      if (stop()) return null;
+      let S5 = null, S15 = null;
+      try { S5 = o.bars?.[m]?.S5 || await loadSince(cc, m, 5, f5, now); } catch { S5 = null; }
+      if (!S5?.n) continue;
+      try { S15 = o.bars?.[m]?.S15 || await loadSince(cc, m, 15, f15, now); } catch { S15 = null; }
+      let cost = null; try { cost = costOf(m, this.cfg, { book: false }); } catch { cost = null; }
+      const one = { [m]: { S5: { ...S5, u: 5 }, ...(S15?.n ? { S15: { ...S15, u: 15 } } : {}), cost } };
+      S5 = S15 = null;
+      const r = await runSliced(benchGen(one, { now }), { idle, stop, ...(o.sched ? { sched: o.sched } : {}), ...(o.clock ? { clock: o.clock } : {}) });
+      if (!r) return null;
+      res = r; for (const x of r.trades) trades.push(x);
+    }
+    if (!res) { const r = benchGen({}, { now }).next(); res = r.value; }
+    return this.deskStudyApply({ ...res, trades }, now);
   },
   // 시험 결과 → 승급 · 벤치 (순수 계산은 deskstudy.js)
   deskStudyApply(res, now = Date.now()) {
@@ -91,10 +109,17 @@ export const methods = {
     for (const id of SB_TECH5) { const e = varExam(T, id); s.tech[id] = { n: e.exam.n, m: e.exam.m, t: e.exam.t, ln: e.learn.n, lm: e.learn.m }; }
     // 🎈 펌핑 필터: 데스크 그림자 줄 (신호 때 적은 sx.dc) · 시험 = 최근 7일
     let shadow = []; try { shadow = (this.deskL?.().rows || []).filter(r => fin(r.net) && r.sx && (r.sx.dc === 0 || r.sx.dc === 1)).map(r => ({ m: r.m, id: 'desk', t: r.t, r: r.net, ex: r.t >= res.exFrom ? 1 : 0, dc: r.sx.dc })); } catch { shadow = []; }
+    // 시험 먼저 다 보고 → 🔧 v215 검사: 한 번 공부에 새 합격은 최대 SB.passMax 개 (t 큰 순) · 반무게 이상 변형은 최대 SB.varLiveMax 개
+    const exs = [];
     for (const x of SB_ITEMS) {
       const it0 = s.items[x.id]; if (!examDue(it0, now)) continue;
-      const ex = x.kind === 'filter' ? (x.id === 'f_dc' ? filterExam(shadow, 'f_dc', null) : filterExam(T, x.id, set)) : varExam(T, x.id);
-      const { it, change } = applyExam(it0, ex, now); s.items[x.id] = it; done.n++;
+      exs.push({ x, it0, ex: x.kind === 'filter' ? (x.id === 'f_dc' ? filterExam(shadow, 'f_dc', null) : filterExam(T, x.id, set)) : varExam(T, x.id) });
+    }
+    capPasses(exs, s.items);
+    for (const { x, it0, ex } of exs) {
+      let { it, change } = applyExam(it0, ex, now);
+      if (x.id === 'f_dc') { const r = staleStep(it, ex, now); it = r.it; change ||= r.change; } // 🎈 온무게면 걸린 신호가 그림자에 안 남음 → 1주 판정 못 하면 반무게로
+      s.items[x.id] = it; done.n++;
       if (change === 'pass') done.pass.push(x.id); else if (change === 'bench') done.bench.push(x.id);
       if (change) s.hist.push({ at: now, id: x.id, k: change, why: ex.why });
     }
@@ -117,10 +142,13 @@ export const methods = {
   deskStudyVars(m, now, hits = [], ask = 0, ctx = {}) {
     const s = this.deskSB(), out = { A: [], D: [], E: [] };
     const live = SB_VARS.filter(v => weightOf(s.items[v.id]) > 0); if (!live.length || !hits.length) return out;
+    // 🔧 v215 검사: 원래 기술이 이 코인에서 검증 통과 · 잠금 안일 때만 (검증에 떨어진 기술을 뒷문으로 넣지 않음) · 이 코인 시험 줄이 있어야 함
+    let ev = {}, lock = null; try { ev = this.deskTechEv?.(m, now) || {}; lock = this.deskTechLock ? this.deskTechLock(m, now) : null; } catch { return out; }
     for (const v of live) {
-      const ex = s.items[v.id].ex || {}, cs = ex.coins || {}, sc = fin(cs[m]) ? cs[m] : ex.m; if (!(sc > 0)) continue;
+      const cs = s.items[v.id].ex?.coins || {}; if (!(fin(cs[m]) && cs[m] > 0)) continue;
+      if (!techOk(ev[v.tech]) || (lock && !lock.has(v.tech))) continue;
       const hs = hits.filter(h => h?.id === v.tech && VAR_HIT[v.vk]({ st: h.strength || 0, tr1: ctx.tr1 })); if (!hs.length) continue;
-      let F = { A: [], D: [], E: [] }; try { F = barFams(hs, { [v.tech]: { s: sc, v: 'ok' } }, now, ask, null); } catch { continue; }
+      let F = { A: [], D: [], E: [] }; try { F = barFams(hs, { [v.tech]: ev[v.tech] }, now, ask, lock); } catch { continue; }
       for (const k of ['A', 'D', 'E']) for (const h of F[k]) out[k].push({ ...h, sx: v.id });
     }
     return out;
@@ -157,7 +185,7 @@ export const methods = {
       let w = (s.watch ||= []).find(x => x.pid === t.pid);
       if (stop && now - at < SB.wickMs) { if (!w) s.watch.push({ pid: t.pid, m: t.market, until: at + SB.wickMs, hi: 0 }); continue; } // 꼬리 손절인지 20분 봄
       let hi = w?.hi || 0;
-      const S1 = this.dkBars?.[t.market]?.[1]?.S; if (S1?.n) for (let i = 0; i < S1.n; i++) { const tm = S1.t[i] * 60e3; if (tm >= at - 60e3 && tm < at + SB.wickMs) hi = Math.max(hi, S1.h[i]); }
+      const S1 = this.dkBars?.[t.market]?.[1]?.S; if (S1?.n) for (let i = 0; i < S1.n; i++) { const tm = S1.t[i] * 60e3; if (tm >= at && tm < at + SB.wickMs) hi = Math.max(hi, S1.h[i]); }
       const a = autopsyOf(t, sn, { hi });
       s.aut.push({ pid: t.pid, t: at, m: t.market, pct: +t.pct, win: a.win, causes: a.causes, main: a.main, tk: sn.tk || [], sx: sn.sx || [] });
       delete s.snaps[t.pid]; s.watch = s.watch.filter(x => x.pid !== t.pid); n++;
@@ -167,7 +195,7 @@ export const methods = {
     if (!n) return 0;
     const { dw, changes } = dwStep(s.dw, s.aut, now); s.dw = dw;
     for (const c of changes) { const [id, k] = c.key.split('|'); s.hist.push({ at: now, id, k: c.kind === 'down' ? 'dw' : 'up', why: `${CAUSE[k] || k} ${c.n}번 합계 ${c.sum}%` }); this.ui?.say?.('DESK', `🔁 유진 오답노트: ${DT_BY[id]?.emoji || ''} ${DT_BY[id]?.ko || id} — ${CAUSE[k] || k} 자리에서 ${c.n}번 합계 ${pc(c.sum)} → ${c.kind === 'down' ? '그 자리에선 표 ×0.5' : '다시 괜찮아서 되돌림'}`); }
-    for (const x of SB_ITEMS) { const { it, change } = liveStep(s.items[x.id], s.aut, now); s.items[x.id] = it; if (change) { s.hist.push({ at: now, id: x.id, k: change, why: it.why }); if (change === 'bench') sbDay(s, now, 'bench'); this.ui?.say?.('DESK', `🎓 ${x.emoji} ${x.ko}: ${it.why}`); } }
+    for (const x of SB_VARS) { const { it, change } = liveStep(s.items[x.id], s.aut, now); s.items[x.id] = it; if (change) { s.hist.push({ at: now, id: x.id, k: change, why: it.why }); if (change === 'bench') sbDay(s, now, 'bench'); this.ui?.say?.('DESK', `🎓 ${x.emoji} ${x.ko}: ${it.why}`); } }
     this.deskSBSave(now, true);
     return n;
   },
@@ -195,5 +223,5 @@ export function studyCardHtml({ s = null, esc = id0, now = Date.now(), top = 8 }
   return head
     + `<table class="sb"><tr><th>#</th><th>기술</th><th>상태</th><th>실전</th><th>시험(최근 7일)</th></tr>${rows}</table>`
     + `<p class="note">필터: ${esc(fl)}</p>`
-    + `<p class="note">변형 ${SB_VARS.length}개: 🟢 ${vc.full || 0} · 🌗 ${vc.half || 0} · 🪑 ${vc.bench || 0} · 🧪 ${vc.test || 0}${dwN ? ` · 🔁 오답노트로 줄인 자리 ${dwN}개` : ''} · 시험 = 최근 7일(배우기엔 안 씀) · 합격하면 반무게부터 · 실전 20번 합계 ≥ 0 이면 온무게</p>`;
+    + `<p class="note">변형 ${SB_VARS.length}개: 🟢 ${vc.full || 0} · 🌗 ${vc.half || 0} · 🪑 ${vc.bench || 0} · 🧪 ${vc.test || 0}${dwN ? ` · 🔁 오답노트로 줄인 자리 ${dwN}개` : ''} · 시험 = 최근 7일(배우기엔 안 씀) · 합격하면 반무게부터 · 실전 20번 성적이 확실히 좋으면 온무게</p>`;
 }

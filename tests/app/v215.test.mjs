@@ -91,7 +91,7 @@ test('🔊 필터 시험: 뺀 신호가 확실히 나쁘면 합격 · 아무거�
   assert.equal(D.FILTER_HIT.f_tr({ tr: 'dd' }), true); assert.equal(D.FILTER_HIT.f_tr({ tr: 'du' }), false);
   assert.equal(D.FILTER_HIT.f_rg({ rg: '횡보장', fam: 'A' }), true); assert.equal(D.FILTER_HIT.f_rg({ rg: '급락장', fam: 'E' }), true); assert.equal(D.FILTER_HIT.f_rg({ rg: '추세장', fam: 'A' }), false);
 });
-test('📝 변형 시험: 배우기 평균 > 0 이어야 후보 · 시험 t ≥ 2 · 코인마다 줄인 값', () => {
+test('📝 변형 시험: 배우기 평균 > 0 이어야 후보 · 시험 t ≥ 3 · 코인마다 줄인 값', () => {
   const rows = []; const t0 = NOW - 30 * 86400e3;
   for (let i = 0; i < 40; i++) rows.push({ m: i % 2 ? 'KRW-A' : 'KRW-B', id: 'tt', st: 0.6, t: t0 + i * 3600e3, r: 0.3 + (i % 5 - 2) * 0.05, ex: 0 });
   for (let i = 0; i < 40; i++) rows.push({ m: i % 2 ? 'KRW-A' : 'KRW-B', id: 'tt', st: 0.6, t: NOW - 6 * 86400e3 + i * 3600e3, r: 0.25 + (i % 5 - 2) * 0.05, ex: 1 });
@@ -101,17 +101,29 @@ test('📝 변형 시험: 배우기 평균 > 0 이어야 후보 · 시험 t ≥ 
 });
 
 // ── 승급 · 벤치 · 되돌림 ──────────────────────────────────────────────────
-test('🌗 승급: 합격 → 반무게 → 실전 20번 합계 ≥ 0 온무게 · < 0 벤치 · 다시 시험 떨어지면 벤치 · 벤치도 합격하면 반무게', () => {
-  let { it, change } = D.applyExam({ id: 'f_tr', st: 'test' }, { pass: true, judged: true, why: 'ok' }, 1000);
+test('🌗 승급: 합격 → 반무게 → 실전 20번 t ≥ 1 온무게 · < 0 벤치 · 다시 시험 떨어지면 벤치 · 벤치는 2번 연속 합격해야 반무게', () => {
+  let { it, change } = D.applyExam({ id: 'v_tt_s5', st: 'test' }, { pass: true, judged: true, why: 'ok' }, 1000);
   assert.equal(it.st, 'half'); assert.equal(change, 'pass'); assert.equal(D.weightOf(it), 0.5);
-  const rows = Array.from({ length: 20 }, (_, i) => ({ t: 2000 + i, pct: i % 2 ? 0.3 : -0.2, sx: ['f_tr'] }));
+  const rows = Array.from({ length: 20 }, (_, i) => ({ t: 2000 + i, pct: i % 2 ? 0.4 : -0.1, sx: ['v_tt_s5'] }));
   let r = D.liveStep(it, rows.slice(0, 19), 3000); assert.equal(r.it.st, 'half', '19번이면 그대로');
   r = D.liveStep(it, rows, 3000); assert.equal(r.it.st, 'full'); assert.equal(D.weightOf(r.it), 1);
+  const coin = D.liveStep(it, rows.map((x, i) => ({ ...x, pct: i % 2 ? 0.3 : -0.28 })), 3000); assert.equal(coin.it.st, 'half', '합계 ≥ 0 이어도 t < 1 이면 그대로 (운으로 온무게 안 됨)');
   const lose = D.liveStep(it, rows.map(x => ({ ...x, pct: -0.1 })), 3000); assert.equal(lose.it.st, 'bench'); assert.equal(D.weightOf(lose.it), 0);
   const deg = D.applyExam(r.it, { pass: false, judged: true, why: '시험 평균 ≤ 0' }, 9000); assert.equal(deg.it.st, 'bench'); assert.equal(deg.change, 'bench');
   const keep = D.applyExam(r.it, { pass: false, judged: false, why: '시험 줄 3/12' }, 9000); assert.equal(keep.it.st, 'full', '줄 부족은 그대로');
   assert.equal(D.examDue(keep.it, 9001), true, '판정 못 했으면 다음 공부 때 다시');
-  const back = D.applyExam(deg.it, { pass: true, judged: true }, 10000); assert.equal(back.it.st, 'half');
+  const b1 = D.applyExam(deg.it, { pass: true, judged: true }, 10000); assert.equal(b1.it.st, 'bench', '벤치는 한 번 합격으론 안 돌아옴'); assert.equal(b1.change, null);
+  const b2 = D.applyExam(b1.it, { pass: true, judged: true }, 20000); assert.equal(b2.it.st, 'half'); assert.equal(b2.change, 'pass');
+  const bx = D.applyExam(D.applyExam(b1.it, { pass: false, judged: true }, 20000).it, { pass: true, judged: true }, 30000); assert.equal(bx.it.st, 'bench', '중간에 떨어지면 처음부터');
+  // 필터: 실전 성적으로 안 잼 (데스크 전체 성적이 섞임) → 시험 2번 연속 합격이면 온무게
+  const fh = D.applyExam({ id: 'f_tr', st: 'test' }, { pass: true, judged: true }, 1000).it;
+  const fl = D.liveStep(fh, rows.map(x => ({ ...x, pct: -0.5, sx: ['f_tr'] })), 3000); assert.equal(fl.it.st, 'half', '필터는 데스크가 져도 벤치로 안 감'); assert.equal(fl.change, null);
+  const ff = D.applyExam(fh, { pass: true, judged: true }, 9000); assert.equal(ff.it.st, 'full'); assert.equal(ff.change, 'full');
+  // 🎈 온무게: 1주 넘게 판정 못 하면 반무게로
+  const W7 = 7 * 86400e3; let dc = { id: 'f_dc', st: 'full' };
+  let st = D.staleStep(dc, { judged: false }, 1000); assert.equal(st.it.st, 'full'); dc = st.it;
+  st = D.staleStep(dc, { judged: false }, 1000 + W7); assert.equal(st.it.st, 'half'); assert.equal(st.change, 'half');
+  assert.equal(D.applyExam({ ...dc, nj: 5 }, { pass: false, judged: true }, 9).it.nj, undefined, '판정하면 처음부터');
   assert.equal(D.examDue({ examAt: 0 + 1, ex: { j: true } }, 1 + 7 * 86400e3), true, '매주 다시 시험');
   assert.equal(D.examDue({ examAt: 1, ex: { j: true } }, 86400e3), false);
 });
@@ -134,7 +146,8 @@ test('🔁 부검 분류: 꼬리 손절 · 펌핑 · 늦은 진입 · 추세 역
   assert.equal(D.autopsyOf(T, { rg: '횡보장', f: 'BCE' }, {}).main, 'etc', '횡보장이라도 A 없으면 장세 탓 아님');
   assert.equal(D.autopsyOf(T, { lv: 1 }, {}).main, 'vol');
   assert.equal(D.autopsyOf(T, { sp: 0.3 }, {}).main, 'slip');
-  assert.equal(D.autopsyOf(T, { ask: 99.5 }, {}).main, 'slip', '산 값이 호가보다 0.1%↑ 비쌈');
+  const sf = D.autopsyOf(T, { ask: 99.5 }, {}); assert.equal(sf.main, 'slipf', '산 값이 호가보다 0.1%↑ 비쌈 → 체결 미끄러짐 (표시만)');
+  assert.deepEqual(D.autStats([{ t: 1, pct: -1, tk: ['tt'], causes: ['slipf', 'vol'] }]), { 'tt|vol': { n: 1, sum: -1 } }, '판 뒤에야 아는 원인은 표 줄이기에 안 씀');
   const w = D.autopsyOf({ ...T, pct: 0.5 }, { lv: 1 }, {}); assert.equal(w.win, true); assert.equal(w.main, ''); assert.deepEqual(w.causes, ['vol']);
   assert.equal(D.topCause([{ t: NOW, win: false, main: 'late' }, { t: NOW, win: false, main: 'late' }, { t: NOW, win: false, main: 'vol' }], NOW).k, 'late');
 });
@@ -148,8 +161,13 @@ test('🚦 관문: 승급 없으면 가족 그대로 · 반무게 변형은 혼�
   const half = { ...items, v_pv_s5: { st: 'half' }, v_pv_s7: { st: 'half' } };
   const h1 = { id: 'pv', vote: 'pv', sx: 'v_pv_s5' }, h2 = { id: 'pv', vote: 'pv2', sx: 'v_pv_s7' };
   g = D.studyGate({ f, fv, extra: { A: [h1] }, items: half }); assert.equal(g.f.A, false, '반무게 하나는 0.5 → 못 켬');
-  g = D.studyGate({ f, fv, extra: { A: [h1, h2] }, items: half }); assert.equal(g.f.A, true, '반무게 둘 = 1'); assert.ok(g.used.includes('v_pv_s5'));
-  g = D.studyGate({ f, fv, extra: { A: [h1] }, items: { ...half, v_pv_s5: { st: 'full' } } }); assert.equal(g.f.A, true);
+  g = D.studyGate({ f, fv, extra: { A: [h1, h2] }, items: half }); assert.equal(g.f.A, false, '변형 표 합은 가족마다 0.5 까지 → 변형만으론 못 켬'); assert.deepEqual(g.used, [], '안 켠 가족 변형은 기록 안 함');
+  g = D.studyGate({ f, fv, extra: { A: [h1] }, items: { ...half, v_pv_s5: { st: 'full' } } }); assert.equal(g.f.A, false, '온무게 변형도 혼자선 0.5');
+  const h3 = { id: 'pv', vote: 'bo2', sx: 'v_pv_s5' };
+  g = D.studyGate({ f, fv: { ...fv, A: [] }, extra: { A: [h1, h3] }, items: { ...half, v_pv_s5: { st: 'full' } } }); assert.equal(g.f.A, false);
+  g = D.studyGate({ f, fv: { ...fv, A: ['x'] }, extra: { A: [{ ...h1 }, { ...h2 }] }, items: { ...half, v_pv_s5: { st: 'full' } } });
+  assert.deepEqual(g.fv.A.sort(), ['pv', 'x'], '다른 표 1 + 변형 0.5'); assert.deepEqual(g.used, ['v_pv_s5'], '켠 가족에 남은 변형 표만 기록');
+  g = D.studyGate({ f, fv, ctx: { tr: 'uu' }, items: { ...items, f_tr: { st: 'full' } } }); assert.deepEqual(g.used, [], '안 걸린 필터는 기록 안 함');
   g = D.studyGate({ f, fv, ctx: { tr: 'dd' }, items: { ...items, f_tr: { st: 'full' } } }); assert.match(g.no, /둘 다 내림/);
   g = D.studyGate({ f, fv, ctx: { tr: 'dd' }, items: { ...items, f_tr: { st: 'half' } } }); assert.equal(g.no, ''); assert.equal(g.strict, 1);
   g = D.studyGate({ f, fv, ctx: { dc: 1 }, items: { ...items, f_dc: { st: 'full' } } }); assert.match(g.no, /따로/);
@@ -228,6 +246,63 @@ test('🔌 엔진: 공부 메서드 · 데스크 연결 (관문 뒤 · 산 때 �
   const done = await p; assert.ok(done && done.n === D.SB_ITEMS.length, '처음엔 모두 시험');
   assert.ok(e.dsb.runAt === NOW && e.dsb.lastRun.trades > 0);
   assert.ok(Object.values(e.dsb.items).every(it => ['test', 'half', 'bench'].includes(it.st)));
+});
+// ── 🔧 v215 검사 고침 ─────────────────────────────────────────────────────
+test('🔧 운 합격 막기: t 는 1시간 묶음 · 문턱 3 · 한 번에 합격 2개 · 반무게 이상 변형 3개', () => {
+  assert.equal(D.SB.tMin, 3);
+  const one = Array.from({ length: 30 }, (_, i) => ({ t: i * 3600e3, r: 0.2 + (i % 5 - 2) * 0.1 }));
+  const dup = one.flatMap(x => Array.from({ length: 10 }, () => ({ ...x }))); // 같은 시간 14코인처럼 겹친 줄
+  assert.equal(D.stHr(dup).t, D.stHr(one).t, '겹친 줄은 한 시간 평균 하나'); assert.ok(D.stHr(dup).t < 0.5 * Math.sqrt(10) * D.stHr(one).t * 2);
+  const rows = []; for (let i = 0; i < 60; i++) for (const m of ['KRW-A', 'KRW-B', 'KRW-C']) { rows.push({ m, id: 'tt', st: 0.6, t: NOW - 25 * 86400e3 + i * 3600e3, r: 0.3, ex: 0 }); rows.push({ m, id: 'tt', st: 0.6, t: NOW - 6 * 86400e3 + Math.floor(i / 4) * 3600e3, r: 0.1 + (((Math.floor(i / 4) * 7) % 11) - 5) * 0.12, ex: 1 }); } // 같은 시간엔 모든 코인이 같이 움직임
+  const e = D.varExam(rows, 'v_tt_s5'); assert.equal(e.exam.n, 180); assert.ok(e.exam.hr <= 15, '1시간 묶음 수'); assert.equal(e.pass, false, e.why); assert.ok(D.stHr(rows.filter(x => x.ex === 1).map((x, i) => ({ ...x, t: i * 3600e3 }))).t >= 3, '줄마다 따로 세면 t 가 부풀어 합격했을 것');
+  const ex = (id, kind, t, st = 'test') => ({ x: { id, kind }, it0: { id, st }, ex: { pass: true, judged: true, exam: { t } } });
+  const L = [ex('v_a', 'var', 3.1), ex('v_b', 'var', 5), ex('f_tr', 'filter', 4), ex('v_c', 'var', 3.5, 'half')];
+  D.capPasses(L, {}); assert.deepEqual(L.map(e => e.ex.pass), [false, true, true, true], '새 합격은 t 큰 순 2개 (이미 반무게는 셈 안 함)');
+  assert.equal(L[0].ex.judged, false); assert.match(L[0].ex.why, /합격 상한/);
+  const items = { v_tt_s5: { st: 'half' }, v_tt_s7: { st: 'full' }, v_tt_tu: { st: 'half' } };
+  const L2 = [ex('v_x', 'var', 9), ex('f_rg', 'filter', 3.2)]; D.capPasses(L2, items);
+  assert.deepEqual(L2.map(e => e.ex.pass), [false, true], '반무게 이상 변형 3개면 변형은 더 못 올라감 · 필터는 됨');
+});
+test('🔧 변형 표 뒷문 없음: 원래 기술이 이 코인에서 검증 통과·잠금 안 · 이 코인 시험 줄 있어야', () => {
+  mem.clear();
+  const e = new Engine(new Proxy({}, { get: () => () => {} }));
+  const v = D.SB_VARS[0], s = e.deskSB(); s.items[v.id] = { id: v.id, st: 'full', ex: { m: 0.3, coins: { 'KRW-A': 0.2 } } };
+  const at = Math.floor(NOW / 60e3) - 5, hit = { id: v.tech, at, strength: 0.9, entry: 100 };
+  const ok = { s: 0.2, v: 'ok' };
+  e.deskTechEv = () => ({}); e.deskTechLock = () => new Set([v.tech]);
+  assert.equal(e.deskStudyVars('KRW-A', NOW, [hit], 100, { tr1: 'u' })[v.family].length, 0, '이 코인 검증에서 떨어진 기술은 변형으로도 안 넣음');
+  e.deskTechEv = () => ({ [v.tech]: ok }); e.deskTechLock = () => new Set();
+  assert.equal(e.deskStudyVars('KRW-A', NOW, [hit], 100, { tr1: 'u' })[v.family].length, 0, '잠금 밖이면 안 넣음');
+  e.deskTechLock = () => new Set([v.tech]);
+  assert.equal(e.deskStudyVars('KRW-Z', NOW, [{ ...hit }], 100, { tr1: 'u' })[v.family].length, 0, '이 코인 시험 줄이 없으면 (급등 자리 등) 안 넣음');
+  const got = e.deskStudyVars('KRW-A', NOW, [hit], 100, { tr1: 'u' })[v.family];
+  assert.equal(got.length, 1); assert.equal(got[0].sx, v.id); assert.equal(got[0].ev, 0.2, '코인별 검증 값 그대로');
+  assert.ok(!read('app/js/deskstudy2.js').includes("v: 'ok' } }, now, ask, null)"), '검증을 ok 로 강제하지 않음');
+});
+test('🔧 문맥·공부: 쉴 때만 · 필요한 조각만 읽음 · 꼬리 손절은 판 뒤 봉만', async () => {
+  mem.clear();
+  const got = []; const S = series(3, 30, NOW, 15);
+  const pk = (a, b) => { const n = b - a, t = new Uint32Array(n), f = new Float32Array(n * 5); for (let i = 0; i < n; i++) { t[i] = S.t[a + i]; f.set([S.o[a + i], S.h[a + i], S.l[a + i], S.c[a + i], S.v[a + i]], i * 5); } return { n, t, f }; };
+  const C = 15 * 2048, chs = [...new Set(Array.from(S.t, t => Math.floor(t / C)))], store = {};
+  for (const c of chs) { const ix = []; for (let i = 0; i < S.n; i++) if (Math.floor(S.t[i] / C) === c) ix.push(i); store[`KRW-A|15|${c}`] = pk(ix[0], ix.at(-1) + 1); }
+  const cc = { meta: () => ({ n: S.n, ch: [0, 1, 2, ...chs] }), kv: { getMany: async ks => { got.push(...ks); return Object.fromEntries(ks.filter(k => store[k]).map(k => [k, store[k]])); } }, load: async () => { throw new Error('통째로 읽으면 안 됨'); } };
+  const T = await D2.loadSince(cc, 'KRW-A', 15, Math.floor(NOW / 60e3) - 2000 * 15, NOW);
+  assert.ok(T.n > 0 && !got.includes('KRW-A|15|0'), `옛 조각은 안 읽음 (${got.join(',')})`);
+  const e = new Engine(new Proxy({}, { get: () => () => {} }));
+  e.ph = () => ({ phase: 'trade' }); e.deskSB(); let n = 0; e.deskCtxStep = async () => { n++; return null; }; e.dsbRun = true;
+  e.busy = true; e.deskStudyTick(NOW); assert.equal(n, 0, '회의 중엔 문맥 갱신 안 함');
+  e.busy = false; e.dsbCtxAt = 0; e.deskStudyTick(NOW); assert.equal(n, 1);
+  // 꼬리 손절: 판 시각 앞 1분 봉 고가는 안 봄
+  const at = NOW - 30 * 60e3, m1 = Math.floor(at / 60e3);
+  e.dkBars = { 'KRW-Q': { 1: { S: { n: 2, t: Float64Array.from([m1 - 1, m1 + 2]), h: Float64Array.from([100.5, 98]) } } } };
+  e.deskStudyBuy({ id: 'q1' }, { at: at - 600e3, m: 'KRW-Q', tk: ['tt'], sx: [] });
+  const J = await import('../../app/js/journal.js');
+  J.logTrade({ via: 'desk', pid: 'q1', at: new Date(at).toISOString(), market: 'KRW-Q', pct: -1.1, pnl: -1100, why: '손절', entry: 100, mode: 'paper' });
+  assert.equal(e.deskAutopsyTick(NOW), 1); assert.notEqual(e.dsb.aut.at(-1).main, 'wick', '판 뒤 계속 떨어진 손절은 꼬리 아님');
+  // 시험대 한 걸음: 문맥 계산도 걸음으로 나눔
+  const gen = D.benchGen({ 'KRW-A': { S5: series(5), S15: series(6, 60, NOW, 15), cost: 0.2 } }, { now: NOW }); let mx = 0, r;
+  do { const t0 = performance.now(); r = gen.next(); mx = Math.max(mx, performance.now() - t0); } while (!r.done);
+  assert.ok(mx < 120, `한 걸음 ${mx}ms`);
 });
 test('📦 서비스 워커 목록 · README', () => {
   const sw = read('app/sw.js'); assert.ok(sw.includes("'js/deskstudy.js'") && sw.includes("'js/deskstudy2.js'"));
