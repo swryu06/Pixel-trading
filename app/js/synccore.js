@@ -20,7 +20,7 @@ export const NEWEST_FIRST = ['chiefLog'];
 // 대표님 쪽이 정답인 키 (가진 쪽이 바뀌면 받은 값으로 통째로 바꿈)
 export const AUTH_KEYS = ['state', 'settings', 'journal', 'run', 'lastTick', 'tgSent', 'deskSt', 'deskLog', 'huntSt'];
 // 절대 안 보내는 키 (장치마다 다른 것 · 키 · 화면 상태 · 다시 만들 수 있는 캐시)
-export const DENY_KEYS = ['srvHost', 'srvRun', 'srvLease', 'devId', 'leaseMe', 'syncMeta', 'leaseOn',
+export const DENY_KEYS = ['srvHost', 'srvRun', 'srvLease', 'devId', 'leaseMe', 'syncMeta', 'leaseOn', 'leaseOff',
   'tgStat', 'idbAsk', 'idbGone', 'idbUsed', '__room', 'quotaLog', 'errlog', 'errdays', 'fold', 'chartSel', 'sui', 'o3d', 'dashUi',
   'cacheSeen', 'cacheGaps', 'newsCache', 'mcap', 'aicache', 'bkDay'];
 const AUTH = new Set(AUTH_KEYS), DENY = new Set(DENY_KEYS);

@@ -69,7 +69,7 @@ srv_busy() {  # 0 = 지금 다시 켜면 손절이 빔 (BUSY = server · phone �
   if [ -z "$J0" ] && [ "$FON" = 0 ] && { [ "$RC0" = 28 ] || [ "$RC0" = 52 ] || [ "$RC0" = 56 ]; }; then BUSY=unknown; return 0; fi
   [ -n "$J0" ] || return 1
   #  🔁 v227 반복 검사 7: 판단하는 node 가 죽으면(끊김 등) '모름' = 바쁨으로 (다시 켜서 손절이 비지 않게 · 5초 뒤 다시 봄)
-  BUSY=$(printf '%s' "$J0" | PT_FON="$FON" $NH node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { try { const j = JSON.parse(s), l = j.lease, fon = process.env.PT_FON === "1"; const pos = Array.isArray(j.positions) && j.positions.length > 0; const idle = j.ok === true && !j.running && Array.isArray(j.positions) && !pos; let o = ""; if (fon) { if (l && l.holder === "server" && !idle) o = "server"; else if (l && l.holder === "phone" && l.on !== false && l.policy !== "off" && !idle && (l.beatAgoS == null || l.beatAgoS > 15)) o = "phone"; } else if (j.ok !== true) { if (!(l && l.holder === "phone")) o = "unknown"; } else if (j.running && j.mode === "live" && pos && !(l && l.holder === "phone")) o = "v226"; process.stdout.write(o); } catch {} });' 2>/dev/null) || BUSY=unknown
+  BUSY=$(printf '%s' "$J0" | PT_FON="$FON" $NH node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { try { const j = JSON.parse(s), l = j.lease, fon = process.env.PT_FON === "1"; const pos = Array.isArray(j.positions) && j.positions.length > 0; const idle = j.ok === true && !j.running && Array.isArray(j.positions) && !pos; let o = ""; if (fon) { if (l && l.holder === "server" && !idle) o = l.policy === "view" ? "server-view" : "server"; else if (l && l.holder === "phone" && l.on !== false && l.policy !== "off" && !idle && (l.beatAgoS == null || l.beatAgoS > 15)) o = "phone"; } else if (j.ok !== true) { if (!(l && l.holder === "phone")) o = "unknown"; } else if (j.running && j.mode === "live" && pos && !(l && l.holder === "phone")) o = "v226"; process.stdout.write(o); } catch {} });' 2>/dev/null) || BUSY=unknown
   [ -n "$BUSY" ]
 }
 srv_guard() {  # $1 = 기다릴 초
@@ -87,6 +87,12 @@ srv_guard() {  # $1 = 기다릴 초
         echo "   이렇게 다시 돌리고 바로 폰 앱으로 가서 설치가 끝날 때까지(새로 준비하느라 몇 분) 연 채로 두세요 (폰이 깨면 진행 · SSH 가 끊겨도 설치는 계속):"
         echo "     curl -fsSL $SRC/relay/srv-install.sh | sudo PT_WAIT=180 bash"
         echo "   결과는 다시 접속해서: sudo tail -n 40 /var/log/pt-srv-install.log"
+      elif [ "$BUSY" = server-view ]; then
+        # 🔁 v227 반복 검사 12: '보기만' 정책이면 폰은 넘겨받지 않음 → 먼저 정책을 바꾸라고
+        echo "❌ ☁️ 서버가 매매 주인이에요 (보유·근무 있음 · 폰 ⚙ ☁️ 서버 모드가 '보기만') → 지금 다시 깔면 서버 프로그램이 다시 켜지는 1~2분 동안 손절이 안 나가요."
+        echo "   '보기만'이면 폰이 넘겨받지 않아요 → 폰 ⚙ ☁️ 서버 모드를 🔁 이어 매매(또는 off)로 바꾸고 저장한 뒤 앱을 연 채로 두세요 (폰이 넘겨받으면 진행 · SSH 가 끊겨도 설치는 계속):"
+        echo "     curl -fsSL $SRC/relay/srv-install.sh | sudo PT_WAIT=180 bash"
+        echo "   결과는 다시 접속해서: sudo tail -n 40 /var/log/pt-srv-install.log · 다 끝나면 ⚙ 를 다시 '보기만'으로 · 아니면 보유를 다 팔고 근무를 끈 뒤 돌리세요."
       else
         echo "❌ ☁️ 서버가 매매 주인이에요 (보유·근무 있음) → 지금 다시 깔면 서버 프로그램이 다시 켜지는 1~2분 동안 손절이 안 나가요."
         echo "   폰이 하나 더 있으면: 그 폰에서 근무를 켜서 넘겨받은 뒤(📱 폰) 다시 돌려 주세요."
@@ -97,6 +103,7 @@ srv_guard() {  # $1 = 기다릴 초
       echo "   조용한 시간에 1~2분 손절 공백을 감수하고: curl -fsSL $SRC/relay/srv-install.sh | sudo PT_FORCE=1 bash"
       exit 1
     fi
+    [ "$T0" = 0 ] && [ "$BUSY" = server-view ] && echo "⏳ 폰 ⚙ ☁️ 서버 모드가 '보기만'이면 폰이 넘겨받지 않아요 → 🔁 이어 매매(또는 off)로 바꾸고 저장하세요"
     [ "$T0" = 0 ] && [ "$BUSY" != v226 ] && echo "⏳ 매매 주인이 손절을 보고 있어요 · 폰에서 앱을 연 채로 두세요 (설치가 끝날 때까지 몇 분 · 매매 주인 확인은 ${W0}초까지 기다려요)"
     [ "$BUSY" = v226 ] && T0=$W0 && continue
     sleep 5; T0=$((T0 + 5))
@@ -250,6 +257,21 @@ chown root:pt-srv /etc/pt-srv/srv-token && chmod 640 /etc/pt-srv/srv-token
 chown root:pt-relay /etc/pt-relay/srv-token && chmod 640 /etc/pt-relay/srv-token
 cmp -s /etc/pt-srv/srv-token /etc/pt-relay/srv-token || { echo "❌ 서버 토큰 두 벌이 달라요. 설치 스크립트를 다시 돌려 주세요."; exit 1; }
 TOK=$(cat /etc/pt-srv/srv-token)
+# 🔁 v227 반복 검사 12: 전달 서버 비밀번호(/etc/pt-relay/key)를 바꿨으면 서버 앱의 사본(secrets.json relayKey)도 맞춤
+#  (안 맞으면 서버가 매매 주인이 된 뒤 모든 주문·손절이 전달 서버에서 403 · 값은 환경 변수로만 넘기고 출력하지 않음)
+if [ -s /etc/pt-relay/key ] && [ -s /etc/pt-srv/secrets.json ]; then
+  RKC=0; PT_RK="$(cat /etc/pt-relay/key)" PT_SF=/etc/pt-srv/secrets.json "$NODE" -e '
+const fs = require("fs"), F = process.env.PT_SF, k = String(process.env.PT_RK || "").trim();
+let o; try { o = JSON.parse(fs.readFileSync(F, "utf8")); } catch { process.exit(0); }
+if (!o || typeof o !== "object" || !k || o.relayKey === k) process.exit(0);
+o.relayKey = k; const T = F + ".rk." + process.pid;
+fs.writeFileSync(T, JSON.stringify(o, null, 2), { mode: 0o600 }); fs.renameSync(T, F); process.exit(3);' || RKC=$?
+  chown pt-srv:pt-srv /etc/pt-srv/secrets.json && chmod 600 /etc/pt-srv/secrets.json
+  if [ "$RKC" = 3 ]; then
+    echo "🔑 전달 서버 비밀번호가 바뀌어 서버 앱 사본도 맞췄어요"
+    if systemctl is-active --quiet pt-srv 2>/dev/null; then curl -fsS --max-time 40 -X POST -H 'content-type: application/json' -H "X-PT-Srv: $TOK" -d '{"cmd":"keys"}' http://127.0.0.1:8790/cmd >/dev/null 2>&1 || true; fi
+  elif [ "$RKC" != 0 ]; then echo "⚠ 서버 앱의 전달 서버 비밀번호 사본을 못 맞췄어요 → sudo pt-keys (Enter 만)"; fi
+fi
 
 say "크롬 설치 (몇 분 걸림)"
 cd "$NEXT"

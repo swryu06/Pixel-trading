@@ -269,6 +269,7 @@ export function readJournal(file) {
   return out;
 }
 
+const OFF_DENY = '📱 펜스가 꺼진 동안 폰이 매매한 기록이 서버에 없어요 · 그 폰에서 앱을 열어 주세요';
 const OFF_MSG = '📱 펜스가 꺼진 동안 폰이 매매한 기록을 서버가 아직 못 받아 넘겨받지 않아요 · 폰에서 앱을 열어 두세요 (📱 폰 배지가 보일 때까지)';
 // ── 넘겨받기 판단 (순수 함수)
 // s = { lease, now, beatAt, sleepAt, sleepBusy, sleepPending, visibleAt, phoneOrderAt, lastHbAt, bootAt, fenceOn }
@@ -852,6 +853,8 @@ export class LeaseCtl {
       if (bump) {
         if (!(await this.appReady())) { this.alertOnce('서버가 넘겨받지 못했어요 (앱이 준비 안 됨)', 'take'); return false; }
         if (expect && (this.lease.holder !== expect.holder || this.lease.epoch !== expect.epoch || this.lease.phase !== 'held')) { this.log(`☁️ 넘겨받기 그만 (${why}) · 그사이 ${this.lease.holder} 가 받음`); return false; }
+        // 🔁 v227 반복 검사 12: 펜스가 꺼진 동안 폰이 매매한 기록을 아직 못 받음 → 어느 길(T2 · T6 · T7 …)로도 옛 거울로 넘겨받지 않음 (폰이 산 코인을 잃지 않게)
+        if (this.offBlocks()) { this.alertOnce(OFF_MSG, 'offsync'); this.log(`☁️ 넘겨받기 그만 (${why}) · 펜스 꺼진 동안의 폰 기록을 아직 못 받음`); return false; }
         this.takeOpts = run !== undefined || scope ? { run, scope } : null;
         const prevPhone = this.lease.holder === 'phone';
         this.persist({ ...grantTo(this.lease, 'server', SRV_DEV, this.now(), why), phase: 'taking' });
@@ -983,6 +986,8 @@ export class LeaseCtl {
       return { ok: true };
     }
     if (l.holder === 'phone' && now - this.beatAt <= this.cfg.deadMs) return { ok: false, msg: '📱 폰이 실전 매매 중이에요 · 폰 근무를 먼저 끄세요' };
+    // 🔁 v227 반복 검사 12: 다른 기기에서 ☁️ 시작을 눌러도 펜스 꺼진 동안의 폰 기록이 없으면 넘겨받지 않음
+    if (this.offBlocks()) { this.alertOnce(OFF_MSG, 'offsync'); return { ok: false, msg: OFF_DENY }; }
     // 🔁 v227 최종: 실전인데 서버에 빗썸 키가 없으면 넘겨받지 않음 (서버는 주문을 못 하고 폰만 막힘)
     if ((this.mirror.getJSON('settings')?.mode || '') === 'live' && !this.d.hasKeys?.()) return { ok: false, msg: '서버에 빗썸 키가 없어요 (sudo pt-keys)' };
     const ok = await this.takeover('T6-' + cmd);
@@ -1080,7 +1085,13 @@ export class LeaseCtl {
   async tickDrain(now) {
     const l = this.lease;
     if (l.holder === 'phone') { // T4: 지금 폰이 답이 없으면 바로 새 폰에게 · 너무 오래 안 넘겨주면 그대로
-      if (now - this.beatAt > this.cfg.deadMs && l.drainFor?.who === 'phone') this.grantPhone(l.drainFor.dev, 'T4-dead', { intents: true });
+      // 🔁 v227 반복 검사 12: 지금 폰이 펜스 꺼진 동안 매매한 기록을 다 안 보내고 멈춤 → 새 폰에게 옛 거울을 주지 않음 (그대로 · 알림)
+      if (now - this.beatAt > this.cfg.deadMs && l.drainFor?.who === 'phone' && this.offBlocks()) {
+        const B = l.drainFor?.dev;
+        this.persist({ ...l, phase: 'held', drainFor: null });
+        if (B) this.denied.set(B, now + this.cfg.retryDeniedMs);
+        this.alertOnce(OFF_MSG, 'offsync');
+      } else if (now - this.beatAt > this.cfg.deadMs && l.drainFor?.who === 'phone') this.grantPhone(l.drainFor.dev, 'T4-dead', { intents: true });
       else if (now - this.drainAt > this.cfg.drainMaxMs) {
         const B = l.drainFor?.dev;
         this.persist({ ...l, phase: 'held', drainFor: null });
