@@ -4,6 +4,7 @@ import { SU_KO } from './setups.js';
 import { techPool, techEv, bestTech, dnChip } from './desktechx.js'; // 🎯 v212 유진 기술 · 🔍 다인 감사 그림자
 import { DP, flowChip, leadChip, hotLeft } from './deskplus.js'; // 🔥🌒⚡ v213 유진 강화
 import { leadOn } from './leadlane.js';
+import { studyCardHtml } from './deskstudy2.js'; // 🎓 v215 유진 공부 성적표
 
 const kstDay = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
 const nm = m => String(m || '').replace(/^KRW-/, '');
@@ -34,14 +35,15 @@ export function deskCardHtml({ cfg = {}, ds = dsLoad(), v = dkLoad(), trades = [
   const hotRows = hot.map(h => { const s = coinStateOf(h.m, { cfg, v, trades, now, ds }), t = today.filter(x => x.market === h.m), sh = v.rows.filter(r => r.m === h.m && Number.isFinite(r.net) && r.t >= h.at);
     return `<tr><td>🔥 ${esc(names[h.m] || nm(h.m))}</td><td>${esc(s.k === 'live' ? `🟢 실전 · 늘 ×${DP.half}` : s.t)}</td><td>${t.length ? `${t.length}번 ${pc(t.reduce((a, x) => a + (x.pct || 0), 0))}` : '—'}</td><td>${sh.length ? `${sh.length}줄 ${pc(sh.reduce((a, r) => a + r.net, 0) / sh.length)}` : '—'}</td><td colspan="4">${esc(`거래대금 평소 ${h.x}배${Number.isFinite(h.xNow) ? ` → 지금 ${h.xNow}배` : ''} · 남은 ${hotLeft(h, now)}분${h.lowAt ? ` · 식는 중 ${Math.round((now - h.lowAt) / 60e3)}/${DP.fadeMs / 60e3}분` : ''}`)}</td></tr>`; }).join('');
   const hotNote = `<p class="note">🔥 급등 자리 ${hot.length}/${DP.hotN}: 최근 10분 거래대금 평소 ${DP.burstX}배↑ · 상위 ${DP.topN} · 값 오름(늦은 추격 거름) · 유의·스테이블 아님 → 넣음 · 30분 ${DP.fadeX}배 아래거나 3시간이면 뺌 (2시간 쉼) · 크기 늘 ×${DP.half}</p>`;
-  if (!ds.coins.length) return head + head2 + hotNote + '<p class="none">아직 고른 코인이 없어요. 근무를 시작하면 거래대금 상위 30개 중 10개를 고릅니다.</p>';
+  let stu = ''; try { stu = studyCardHtml({ esc, now }); } catch { stu = ''; } // 🎓 v215
+  if (!ds.coins.length) return head + head2 + hotNote + stu + '<p class="none">아직 고른 코인이 없어요. 근무를 시작하면 거래대금 상위 30개 중 10개를 고릅니다.</p>';
   const rows = ds.coins.map(m => {
     const s = coinStateOf(m, { cfg, v, trades, now, ds }), pf = ds.prof?.[m] || {}, b = (pf.best || [])[0], t = today.filter(x => x.market === m), bt = bestTech(techEv(ds.tech || {}, m, pool), 2);
     const sh = v.rows.filter(r => r.m === m && Number.isFinite(r.net)), shM = sh.length ? sh.reduce((a, r) => a + r.net, 0) / sh.length : null;
     return `<tr><td>${pins.has(m) ? '📌 ' : ''}${esc(names[m] || nm(m))}</td><td>${esc(s.t)}</td><td>${t.length ? `${t.length}번 ${pc(t.reduce((a, x) => a + (x.pct || 0), 0))}` : '—'}</td><td>${sh.length ? `${sh.length}줄 ${pc(shM)}` : '—'}</td><td>${b ? esc(`${SU_KO[b.id] || b.id} ${pc(b.ev)}`) : '—'}</td><td>${bt.length ? esc(bt.map(x => `${x.emoji} ${x.ko} ${pc(x.s)}`).join(' · ')) : ds.tech?.[m] ? '기대 + 없음' : '시험 전'}</td><td>${Number.isFinite(pf.atrPct) ? `ATR ${pf.atrPct}% · 손절×${pf.sK} 목표×${pf.tK}${pf.rb === 'ok' ? ' 🧪✓' : ''}` : '성격 계산 전'}</td><td><button type="button" data-dkpin="${esc(m)}" data-on="${pins.has(m) ? 0 : 1}">${pins.has(m) ? '📌 풀기' : '📌 고정'}</button></td></tr>`;
   }).join('');
   return head + head2 + `<table class="sb"><tr><th>코인</th><th>상태</th><th>오늘</th><th>그림자</th><th>잘 맞는 자리</th><th>잘 맞는 기술</th><th>성격</th><th></th></tr>${rows}${hotRows}</table>` + hotNote
-    + `<p class="note">고르기: 거래대금 상위 ${DK.pool} · 호가 차이 ≤ ${DK.spMax}% · 우리 성적을 풀 평균 쪽으로 줄여 순위 (k=${DK.k}) · 지키던 코인은 도전 코인이 표준오차 1배 넘게 나을 때만 바뀜 · 한국 09시·6시간마다${ds.selAt ? ` · 마지막 ${new Date(ds.selAt + 9 * 3600e3).toISOString().slice(5, 16).replace('T', ' ')}` : ''}</p>`;
+    + stu + `<p class="note">고르기: 거래대금 상위 ${DK.pool} · 호가 차이 ≤ ${DK.spMax}% · 우리 성적을 풀 평균 쪽으로 줄여 순위 (k=${DK.k}) · 지키던 코인은 도전 코인이 표준오차 1배 넘게 나을 때만 바뀜 · 한국 09시·6시간마다${ds.selAt ? ` · 마지막 ${new Date(ds.selAt + 9 * 3600e3).toISOString().slice(5, 16).replace('T', ' ')}` : ''}</p>`;
 }
 // 📋 전담 일지 (기록 탭 · 최근 7일)
 export function deskLogHtml({ cfg = {}, ds = dsLoad(), v = dkLoad(), trades = [], esc = id0, now = Date.now() } = {}) {
