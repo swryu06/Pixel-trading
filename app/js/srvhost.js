@@ -39,7 +39,7 @@ export function srvStatus(engine, { ver = '', logs = [], trades = [], desk = nul
   const base = +day.startEquity || +equity || 0;
   const positions = (st.positions || []).map(p => {
     const px = +engine.prices?.[p.market] || +p.entry || 0;
-    return { m: p.market, name: p.name || String(p.market || '').replace(/^KRW-/, ''), qty: num(p.qty, 8), entry: num(p.entry, 8), px: num(px, 8), pct: p.entry > 0 ? num((px / p.entry - 1) * 100) : null, via: p.via || 'meet', stop: num(p.stop, 8), target: num(p.target, 8), holdMin: p.openedAt ? Math.max(0, Math.round((now - (Date.parse(p.openedAt) || +p.openedAt || now)) / 60e3)) : null };
+    return { m: p.market, name: p.name || String(p.market || '').replace(/^KRW-/, ''), ...(p.no ? { no: p.no } : {}), qty: num(p.qty, 8), entry: num(p.entry, 8), px: num(px, 8), pct: p.entry > 0 ? num((px / p.entry - 1) * 100) : null, via: p.via || 'meet', stop: num(p.stop, 8), target: num(p.target, 8), holdMin: p.openedAt ? Math.max(0, Math.round((now - (Date.parse(p.openedAt) || +p.openedAt || now)) / 60e3)) : null };
   });
   const d = kstDay(now), td = trades.filter(t => t && t.mode === cfg.mode && Number.isFinite(t.pnl) && kstDay(Date.parse(t.at) || 0) === d);
   const out = {

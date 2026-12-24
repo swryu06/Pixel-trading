@@ -8,6 +8,7 @@ import { EXIT_LABEL } from './engine-rules.js';
 import { roundTripPct, beLine } from './risk.js';
 import { SCALP } from './sim.js';
 import { SKIP } from './backup.js';
+import { tTag } from './shortid.js'; // 🧾 v226.11 검사: 번호 글자 한 곳 (서버는 ☁T-12)
 // 🐘 v187 나눠 사기 보유 한 줄 (bigdca.js dcaHoldKo 와 같은 글 · 가벼운 화면 모듈이라 여기 둠)
 const dcaHoldKo = p => (p?.dca ? ` · 🐘 나눠 사기 ${p.dca.filled || 1}/3 · 평균 ${Math.round(p.entry).toLocaleString()}원${p.dca.stop && p.dca.stop !== 'done' ? ' (더 안 삼)' : ''}` : '');
 
@@ -150,7 +151,7 @@ export const shiftMonth = (ym, k) => { const [y, m] = ym.split('-').map(Number),
 export function dayTrades(trades, mode, d) {
   const md = modeOf(mode);
   return trades.filter(t => modeOf(t.mode) === md && Number.isFinite(ms(t.at)) && kstDay(ms(t.at)) === d).sort((a, b) => ms(a.at) - ms(b.at))
-    .map(t => ({ hm: kstHM(ms(t.at)), name: t.name || String(t.market || '').replace('KRW-', ''), pct: t.pct, pnl: t.pnl, why: EXIT_LABEL[t.why] || t.why || '', via: J.ENTRY_LABEL[t.via] || '', hold: t.holdMin }));
+    .map(t => ({ hm: kstHM(ms(t.at)), name: t.name || String(t.market || '').replace('KRW-', ''), no: t.no, pct: t.pct, pnl: t.pnl, why: EXIT_LABEL[t.why] || t.why || '', via: J.ENTRY_LABEL[t.via] || '', hold: t.holdMin }));
 }
 
 // ── 🔮 이때 샀다면 ─────────────────────────────────────────────
@@ -421,7 +422,7 @@ export function setupDash({ engine, doc = globalThis.document, now0 = Date.now }
     if (st.day && st.day.slice(0, 7) === st.ym) {
       const ts = dayTrades(trades, md, st.day), dc = c.days.find(x => x.d === st.day);
       list = `<div class="calday"><p><b>${st.day.slice(5).replace('-', '/')}</b> · ${ts.length}건 · <b class="${cls(dc?.pnl)}">${sgWon(dc?.pnl || 0)}원</b>${dc?.ai ? ` · AI ${won(dc.ai)}원 · 순 <b class="${cls(dc.pnl - dc.ai)}">${sgWon(dc.pnl - dc.ai)}원</b>` : ''}</p>`
-        + (ts.map(t => `<div class="row"><span>${t.hm} ${esc(t.name)} <small class="muted">${esc(t.why)}${t.via ? ' · ' + esc(t.via) : ''}${t.hold != null ? ` · ${t.hold}분` : ''}</small></span><b class="${cls(t.pct)}">${sg(t.pct)}%</b></div>`).join('') || '<p class="empty">이날 거래 없음</p>') + '</div>';
+        + (ts.map(t => `<div class="row"><span>${t.hm} ${esc(t.name)}${t.no ? ` <small class="sid">${tTag(t.no)}</small>` : ''} <small class="muted">${esc(t.why)}${t.via ? ' · ' + esc(t.via) : ''}${t.hold != null ? ` · ${t.hold}분` : ''}</small></span><b class="${cls(t.pct)}">${sg(t.pct)}%</b></div>`).join('') || '<p class="empty">이날 거래 없음</p>') + '</div>';
     }
     setHtml(box, `<div class="calnav"><button type="button" data-mv="-1" aria-label="지난달">◀</button><b>${st.ym.replace('-', '년 ')}월</b><button type="button" data-mv="1" aria-label="다음 달">▶</button></div>`
       + `<p class="calsum">${c.n}건 · <b class="${cls(c.total)}">${sgWon(c.total)}원</b> · 번 날 ${c.up} · 잃은 날 ${c.dn}${c.ai ? ` · AI ${won(c.ai)}원` : ''}</p>`
@@ -454,7 +455,7 @@ export function setupDash({ engine, doc = globalThis.document, now0 = Date.now }
     const html = ps.map(p => {
       const v = holdView(p, priceOf(p.market), engine.cfg, now, left);
       const pc = x => (x * 100).toFixed(1) + '%';
-      return `<div class="px hold"><div class="hh"><b>${esc(v.name)}</b><span class="hp ${cls(v.net)}">${sg(v.net)}%</span></div>`
+      return `<div class="px hold"><div class="hh"><b>${esc(v.name)}${p.no ? ` <small class="sid">${tTag(p.no)}</small>` : ''}</b><span class="hp ${cls(v.net)}">${sg(v.net)}%</span></div>`
         + `<div class="hs"><span>${fmtP(v.cur)}원 · <b class="${cls(v.krw)}">${sgWon(v.krw)}원</b></span><span class="muted">수수료 전 ${sg(v.pct)}%</span></div>`
         + `<div class="hbar" role="img" aria-label="손절과 목표 사이 지금 가격"><i class="fill ${v.cur >= v.entry ? 'u' : 'd'}" style="left:${pc(Math.min(v.entryAt, v.at))};width:${pc(Math.abs(v.at - v.entryAt))}"></i><i class="mk en" style="left:${pc(v.entryAt)}"></i><i class="mk now" style="left:${pc(v.at)}"></i></div>`
         + `<div class="hl"><span class="dn">손절 ${fmtP(v.stop)} <small>(${sg(-v.toStop)}%)</small></span><span class="up">목표 ${v.target ? fmtP(v.target) : '—'} <small>${v.toTarget != null ? `(${sg(v.toTarget)}%)` : ''}</small></span></div>`

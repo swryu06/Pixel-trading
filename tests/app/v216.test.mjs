@@ -137,13 +137,13 @@ test('✈️ 엔진 매수: 길(회의·📐 코드·🎯 데스크·⚡·📐 �
   const all = r.texts().join('\n\n').split('\n\n');
   assert.equal(all.length, 6, all.join(' | '));
   for (const w of ['· 회의 ·', '📐 코드', '🎯 전담 데스크', '⚡ 빠른 돌파', '📐 차트 신호', '✋ 직접']) assert.ok(all.some(t => t.includes(w)), w);
-  assert.ok(all.every(t => t.startsWith('🟢 매수 리플 10,000원')));
+  assert.ok(all.every(t => /^🟢 매수 리플 (T-\d+ )?10,000원/.test(t))); // 🧾 v226.11 번호
   // ➕ 더 삼 (✂ 나머지·🚩 채우기·🐘 나눠 사기: origCost 가 늘어남) → 추가 매수 한 번
   const p = e.st.positions[1];
   Object.assign(p, { cost: 15000, origCost: 15000 }); e.save(); e.save();
   await r.tick(2000);
   assert.equal(r.texts().filter(t => t.includes('추가 매수')).length, 1);
-  assert.match(r.texts().at(-1), /🟢 추가 매수 리플 5,000원 \(합계 15,000원\)/);
+  assert.match(r.texts().at(-1), /🟢 추가 매수 리플 (T-\d+ )?5,000원 \(합계 15,000원\)/);
   // 설정 저장으로 상태를 다시 읽어도(같은 id, 새 객체) 다시 안 보냄
   e.st.positions = e.st.positions.map(x => ({ ...x })); e.save();
   await r.tick(2000);
@@ -163,13 +163,13 @@ test('✈️ 엔진 매도: close 한 곳에서 한 번 (절반은 절반 표시
   await r.tick(2000);
   const sells = () => r.texts().join('\n\n').split('\n\n').filter(t => t.startsWith('🔴'));
   assert.equal(sells().length, 1);
-  assert.match(sells()[0], /^🔴 매도 리플 \+1\.\d\d% \(\+1\d\d원\) · 익절 · 보유 12분 · 실전$/);
+  assert.match(sells()[0], /^🔴 매도 리플 (T-\d+ )?\+1\.\d\d% \(\+1\d\d원\) · 익절 · 보유 12분 · 실전$/);
   await e.close(a, 'target', 1012); await r.tick(2000);
   assert.equal(sells().length, 1, '이미 정리된 보유를 또 닫아도 한 번');
   // 절반 → 나머지
   const h = posOf({ qty: 100, cost: 100000 }); e.st.positions = [h]; e.save(); await r.tick(2000);
   await e.close(h, 'partial', 1015, 0.5); await r.tick(2000);
-  assert.match(sells().at(-1), /^🔴 매도 절반 리플 \+1\.\d\d% .* · 절반 익절 · /);
+  assert.match(sells().at(-1), /^🔴 매도 절반 리플 (T-\d+ )?\+1\.\d\d% .* · 절반 익절 · /);
   await e.close(h, 'trailstop', 1010); await r.tick(2000);
   assert.equal(sells().length, 3); assert.match(sells().at(-1), /^🔴 매도 리플 .* · 추적 익절 ·/);
   // 안 팔림 (0개 체결)

@@ -114,10 +114,20 @@ import { mountV201 } from './fulltest.js'; // 🔬📊🛡 v201 수빈 연구 ·
 import { dueDay, grState, dailyTick, manualReview, makePlayer, grCard, scriptHead } from './groupreview.js'; // 🗣 v220 단체 복기 회의 + 🎬 다시 보기 (코드만 · AI 0원)
 import { isSrvHost, makeSrvHost, restoreRun } from './srvhost.js'; // ☁️ v226 서버 쪽 고리 (서버에서 24시간)
 import { viewOn, srvUrl, localStartGate, mountSrvView, phoneGuardStep, FORCE_ASK } from './srvview.js'; // ☁️ v226 폰 서버 보기 · 두 군데 매매 막기
+import { sidInit, sidFind, tTag, mTag, sidHtml, sidPfx } from './shortid.js'; // 🧾 v226.11 매매·회의 번호
+import { APP_V, UPD, makeUpdater, bannerHtml, verOf, verCmp, updBusy, reqTake, doneText, resumeWant } from './update.js'; // 🆕 v226.11 새 버전 알림 띠
 import { setupSettingsUI } from './settingsui.js'; // ⚙ v177 설정 화면 정리 (묶음·접기·찾기·바뀐 것만 보기 · 칸 이름·값은 그대로)
 // 💽 v180 큰 저장소(IndexedDB)의 기록을 메모리로 다 읽은 뒤에 시작 (엔진·회의보다 먼저 · 못 열면 4초 안에 예전대로 폰 저장소)
 await S.ready();
 window.__S = S; // 시험용 (기록 읽기 · 쓰기 바로 하기)
+// 🧾 v226.11 매매·회의 번호: 기록 속 가장 큰 번호를 바닥으로 · 번호 없는 예전 기록에 한 번만 번호 (다른 칸은 그대로) · 🪟 보기만 창은 안 씀
+try {
+  const tr = J.trades(), st0 = S.state(), ms0 = S.load('meetings', []);
+  const bad = S.storeIssue.bad;
+  const got = sidInit({ trades: bad.journal ? [] : tr, positions: bad.state ? [] : st0.positions || [], meetings: Array.isArray(ms0) ? ms0 : [] });
+  if (got.t) { if (!bad.journal && tr.some(t => t?.no)) S.save('journal', tr); if (!bad.state && (st0.positions || []).some(p => p?.no)) S.saveState(st0); }
+  if (got.m) S.save('meetings', ms0);
+} catch (e) { console.error(e); }
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -129,6 +139,7 @@ let owner = null; // 👔 v170: setupOwner 가 채움 (render 가 매초 tick)
 let dash = null; // 📱 v174: setupDash 가 채움 (render 가 매초 tick)
 let floor = null; // 🎨 v194
 const SRV_HOST = isSrvHost(); // ☁️ v226 이 페이지가 서버에서 도는 앱 (소리·3D 끔 · 근무 상태 되살림)
+if (SRV_HOST) sidPfx(true); // 🧾 v226.11 검사: 서버 앱의 매매·회의 번호는 '☁T-12' (폰 번호와 따로 셈)
 let cncard = null; // 🤝 v197
 const floorCoin = c => { try { floor?.coin?.(c?.name); } catch { /* 🎨 v194 화면만: 이번 회의 코인 */ } };
 
@@ -265,7 +276,7 @@ function openSheet(k) {
   card.innerHTML = `<header><b id="sheet-name">${esc(nameOf(k))}</b><span>${esc(ROSTER[k] || '')}${t ? ' · ' + t + ' 조사' : ''}</span><button id="sheet-x" aria-label="닫기">✕</button></header>`
     + jobSheetHtml(k) + (k === 'CHIEF' ? `<h4>🧑‍💼 최근 보고</h4>${chiefHtml(false)}` : '') + (k === 'DESK' ? `<h4>🎯 전담 코인</h4>${deskHtml()}` : '') + (k === 'TAPE' ? `<h4>🔥 급등 사냥</h4>${huntHtml()}` : '')
     + (k === 'CHIEF' || k === 'DESK' ? '' : !n ? `<p class="none">아직 조사한 자료가 없어요. 근무를 시작하면 여기에 정리됩니다.</p>`
-      : `<p class="sum">${esc(n.summary || '')}</p>` + (n.sections || []).map(sec => `<h4>${esc(sec.h)}</h4>` + (sec.items?.length
+      : `${n.sid ? `<p class="sid">🧾 ${esc(n.sid)}</p>` : ''}<p class="sum">${esc(n.summary || '')}</p>` + (n.sections || []).map(sec => `<h4>${esc(sec.h)}</h4>` + (sec.items?.length
         ? `<ul>${sec.items.map(i => `<li>${esc(i.t || '')}${i.sub ? `<small>${esc(i.sub)}</small>` : ''}${i.body ? `<p>${esc(i.body)}</p>` : ''}${safeUrl(i.url) ? `<a href="${esc(i.url)}" target="_blank" rel="noopener">원문 보기 ↗</a>` : ''}</li>`).join('')}</ul>`
         : '<p class="none">없음</p>')).join(''));
   $('#sheet').classList.remove('hide');
@@ -591,7 +602,9 @@ function closeMenu() { menu.classList.add('hide'); }
 $('#b-menu').onclick = () => { menu.classList.remove('hide'); beep(SFX.open, 0.03); };
 menu.onclick = e => { if (e.target === menu || e.target.closest('[data-x]')) return closeMenu(); const g = e.target.closest('[data-go]'); if (g) { closeMenu(); showTab(g.dataset.go); } if (e.target.closest('.chip')) setTimeout(closeMenu, 0); };
 // 버전 알약: 받아 둔 앱 버전 (서비스 워커 캐시 이름)
-(async () => { try { const ks = (await caches.keys()).filter(k => /^pt-v\d+/.test(k)).sort(); let v = ks.pop(); if (!v) { const t = await (await fetch('sw.js', { cache: 'no-store' })).text(); v = (t.match(/const V = '(pt-v[\d.]+)'/) || [])[1]; } if (v) $('#ver').textContent = v.replace(/^pt-/, ''); } catch { /* 그대로 */ } })();
+// 🆕 v226.11 지금 도는 코드의 버전 (🔧 검사: 캐시 이름이 아니라 코드에 박은 APP_V · 새 코드가 예전 워커 아래서 돌 때도 맞음)
+const curVer = APP_V;
+{ const el = $('#ver'); if (el) el.textContent = APP_V; }
 office.setZenOff(zoUi()); // 🧑‍⚖️ v191 도현 자리 없앰 (⚙ zenOff 켬)
 window.__engine = engine; window.__office = office; window.__owner = owner; // 테스트용
 
@@ -830,7 +843,7 @@ function renderTrade(e) {
     const px = e.prices[p.market] || p.entry, pct = (px / p.entry - 1) * 100;
     const age = Math.floor((Date.now() - p.openedAt) / 60e3);
     const sc = p.scalp ? ` <span class="muted">${p.exitStyle ? `${p.exitStyle === 'ride' ? '📐' : '⭐'}${STYLE_KO[p.exitStyle]} ` : ''}${p.split ? '✂ ' : ''}⚡ ${p.checked ? `점검 통과 · ${(p.maxMin || 60) - age}분 안에 정리` : `${Math.max(0, 20 - age)}분 뒤 점검`}</span>` : '';
-    const info = `<b>${esc(p.name)}</b> <span class="muted">${ML(p.mode)}</span>${sc}<br><span class="${signCls(pct)}">${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%</span> · 진입 ${price(p.entry)} · 손절 ${price(p.stop)} · 목표 ${price(p.target)}`;
+    const info = `<b>${esc(p.name)}</b>${sidHtml(tTag(p.no), esc)} <span class="muted">${ML(p.mode)}</span>${sc}<br><span class="${signCls(pct)}">${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%</span> · 진입 ${price(p.entry)} · 손절 ${price(p.stop)} · 목표 ${price(p.target)}`;
     if (p.mode !== 'hand') return `<div class="row"><div>${info}${p.exitFail?.alarmAt ? `<p class="sellnow">${esc(e.exitFailLine(p))}</p>` : ''}</div><button data-sell="${esc(p.id)}">지금 매도</button></div>`; // 🚨 손절류 매도가 안 됨: 빨간 줄
     const ask = p.sellAsk ? `<p class="sellnow">🚨 지금 빗썸 앱에서 전량 파세요 (${esc(EXIT_LABEL[p.sellAsk.why] || p.sellAsk.why)})</p>` : '';
     return `<div class="row hand"><div>${info}${ask}</div><div class="sold"><input data-soldpx="${esc(p.id)}" type="number" inputmode="decimal" step="any" placeholder="판 가격" aria-label="판 가격"><button data-sold="${esc(p.id)}">팔았어요</button></div></div>`;
@@ -848,7 +861,7 @@ function renderTrade(e) {
   // 📏 줄을 누르면 점수 계산 펼침 (표시만) · 코드 점검만 한 회의는 '코드 점수만 · 분위기 판정 전'
   $('#board').innerHTML = r && r.board ? `<p class="note">${new Date(r.at).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} · ${esc(boardHead(r))}${r.board.length ? ' · <small class="muted">줄을 누르면 점수 계산</small>' : ''}</p>` + r.board.map(b => `<div class="row calcrow" data-calc="${esc(b.market)}" role="button" tabindex="0" aria-expanded="${calcOpen.has(b.market)}"><span>${calcOpen.has(b.market) ? '▾' : '▸'} ${esc(b.name)} <span class="muted">${esc(b.market)}</span>${r.notes?.[b.market] ? `<br><small class="muted">${esc(r.notes[b.market])}</small>` : ''}</span><b class="${signCls(b.total)}">${b.total > 0 ? '+' : ''}${b.total}점</b></div>${calcOpen.has(b.market) ? `<div class="calc note">${[...calcLines(r, b.market).map(esc), ...kpCalc(r, b.market).map(esc), ...evCalc(r, b.market).map(esc), ...cnbCalc(r, b.market).map(esc)].join('<br>')}</div>` : ''}`).join('') : '<p class="empty">아직 분석 전</p>';
   const ts = J.trades().slice(-10).reverse();
-  $('#recent').innerHTML = ts.map(t => `<div class="row"><span>${esc(t.name)} · ${esc(EXIT_LABEL[t.why] || t.why)} <span class="muted">${ML(t.mode)} ${t.holdMin}분</span></span><b class="${signCls(t.pnl)}">${t.pct > 0 ? '+' : ''}${t.pct}% (${won(t.pnl)})</b></div>`).join('') || '<p class="empty">아직 거래 없음</p>';
+  $('#recent').innerHTML = ts.map(t => `<div class="row"><span>${esc(t.name)}${sidHtml(tTag(t.no), esc)} · ${esc(EXIT_LABEL[t.why] || t.why)} <span class="muted">${ML(t.mode)} ${t.holdMin}분</span></span><b class="${signCls(t.pnl)}">${t.pct > 0 ? '+' : ''}${t.pct}% (${won(t.pnl)})</b></div>`).join('') || '<p class="empty">아직 거래 없음</p>';
 }
 
 // 오늘 결산 카드
@@ -861,7 +874,7 @@ function openRecap(date = engine.ph().kst.date) {
     <div class="mvp">🏆 오늘의 MVP: ${esc(mvp)}</div>
     ${S.load('bkDay', '') !== date ? `<p class="note">💾 오늘 기록을 아직 백업 안 했어요 (키·비밀번호는 안 들어감). <button type="button" class="mini" id="bk-today">지금 백업</button> <span id="bk-day"></span></p>` : ''}
     ${r.best ? `<p>최고 거래: ${esc(r.best.name)} ${r.best.pct > 0 ? '+' : ''}${r.best.pct}% (${EXIT_LABEL[r.best.why] || ''})</p>` : ''}
-    <ul>${r.trades.map(t => `<li>${esc(t.name)} · ${esc(EXIT_LABEL[t.why] || t.why)}<small>${t.pct > 0 ? '+' : ''}${t.pct}% · ${won(t.pnl)}원 · ${t.holdMin}분</small></li>`).join('') || '<li>오늘 거래 없음<small>관망도 실력입니다</small></li>'}</ul></div>`);
+    <ul>${r.trades.map(t => `<li>${esc(t.name)}${sidHtml(tTag(t.no), esc)} · ${esc(EXIT_LABEL[t.why] || t.why)}<small>${t.pct > 0 ? '+' : ''}${t.pct}% · ${won(t.pnl)}원 · ${t.holdMin}분</small></li>`).join('') || '<li>오늘 거래 없음<small>관망도 실력입니다</small></li>'}</ul></div>`);
   const bt = $('#bk-today'); if (bt) bt.onclick = () => saveBackup();
 }
 // 회의 다시 보기: 지난 회의를 말풍선으로 재생
@@ -875,7 +888,7 @@ function replay(m) {
     if (i >= m.lines.length || engine.busy) { clearInterval(replayT); ui.stage('', -1); return; }
     const l = m.lines[i++];
     office.say(dw(l.who), koNames(l.text)); talkSfx(dw(l.who));
-    $('#stage-name').textContent = `▶ 회의 다시 보기 ${i}/${m.lines.length}`;
+    $('#stage-name').textContent = `▶ 회의 다시 보기${m.no ? ' ' + mTag(m.no) : ''} ${i}/${m.lines.length}`;
     $('#stage-fill').style.width = `${Math.round(i / m.lines.length * 100)}%`;
   };
   next(); replayT = setInterval(next, 3200);
@@ -1114,7 +1127,7 @@ function renderRecord0() {
   const ct = J.costByAgent(today), cw = J.costByAgent(wk), tw = cw.reduce((s, x) => s + x[1], 0), cache = J.cacheByAgent(wk);
   $('#aicost-card').innerHTML = cw.length ? `<table class="sb"><tr><th>직원</th><th>오늘</th><th>최근 7일</th><th>비중</th><th>💾 캐시</th><th>📤 출력</th><th>📏 최대</th></tr>${cw.map(([w, k]) => `<tr><td>${esc(costName(w))}</td><td>${won(Math.round((ct.find(x => x[0] === w) || [, 0])[1]))}원</td><td>${won(Math.round(k))}원</td><td>${Math.round(k / tw * 100)}%</td><td>${cacheLow(cache[w]) ? '⚠ ' : cacheSparse(cache[w]) && cache[w].pct != null && cache[w].pct < CACHE_LOW.pct ? '📅 ' : ''}${cache[w]?.pct ?? '—'}${cache[w]?.pct != null ? '%' : ''}${cache[w]?.wrPct ? ` <small class="muted">저장 ${cache[w].wrPct}%</small>` : ''}</td><td>${cache[w]?.outPct ?? '—'}${cache[w]?.outPct != null ? '%' : ''}</td><td>${maxPromptCell(cache[w])}</td></tr>`).join('')}</table><p class="note">${engine.llm?.claude?.fableBad ? '<b>⚠ 이 API 키로 Fable 5.2 를 못 써서 승우는 Opus 5.5 로 대신하는 중이에요 (앱을 다시 열면 다시 시도).</b> ' : ''}최근 7일 합계 ${won(Math.round(tw))}원. ${esc((() => { try { return csNote(undefined, { NOVA: engine.llm?.models?.('NOVA'), VIBE: engine.llm?.models?.('VIBE') }); } catch { return ''; } })())} <b>${esc((() => { try { return saveLine(); } catch { return ''; } })())}</b> 기찬(뉴스)에는 뉴스 검색 비용이 들어 있어요. 💾 캐시: 읽은 자료 중 캐시로 싸게(5~10% 값) 읽은 비율. 높을수록 아낌. 📅 는 하루 ${CACHE_LOW.perDay}번 안 되게 부르는 직원(수빈 일일 보고 등): 부르는 간격이 캐시 수명(최대 1시간)보다 길어 0%가 정상이에요. 📤 출력: 그 직원 비용 중 답·생각(출력) 값의 비율. 높으면 생각을 길게 하는 중. 📏 최대: 7일 동안 한 번에 보낸 가장 긴 입력(토큰). Haiku 는 10만(100K)을 넘으면 그 요청 값이 5배라 ⚠.${(l => l.length ? `<br>⚠ 캐시가 거의 안 먹는 직원: <b>${esc(l.join(', '))}</b> (호출 ${CACHE_LOW.minN}번 넘게 ${CACHE_LOW.pct}% 미만 · 매번 다른 자료가 앞쪽에 있어 캐시가 깨지는 중일 수 있음 → 이 화면 캡처 주시면 고칠게요)` : '')(Object.entries(cache).filter(([, c]) => cacheLow(c)).map(([w]) => costName(w)))}</p>` : '<p class="empty">아직 AI 비용 기록이 없습니다.</p>';
   const ms = S.load('meetings', []).slice(-10).reverse();
-  $('#meetings').innerHTML = ms.map((m, i) => `<button type="button" class="mt" data-m="${i}"><b>▶ ${esc(m.name || '회의')} · ${esc({ BUY: '매수', HOLD: '관망', AVOID: '회피' }[m.decision] || m.decision || '')}</b><span>${new Date(m.at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} · ${m.lines.length}마디</span></button>`).join('') || '<p class="empty">아직 회의 기록이 없습니다.</p>';
+  $('#meetings').innerHTML = ms.map((m, i) => `<button type="button" class="mt" data-m="${i}"><b>▶ ${esc(m.name || '회의')}${sidHtml(mTag(m.no), esc)} · ${esc({ BUY: '매수', HOLD: '관망', AVOID: '회피' }[m.decision] || m.decision || '')}</b><span>${new Date(m.at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} · ${m.lines.length}마디</span></button>`).join('') || '<p class="empty">아직 회의 기록이 없습니다.</p>';
   $('#meetings').querySelectorAll('[data-m]').forEach(b => b.onclick = () => replay(ms[+b.dataset.m]));
   const mode = engine.cfg.mode, s = J.stats(mode);
   const pf = s.pf === Infinity ? '∞' : s.pf ?? '—';
@@ -1729,10 +1742,11 @@ async function keepAwake() {
 setInterval(() => { if (engine.timer) keepAwake(); }, 20e3); // 근무 중엔 20초마다 확인해서 풀렸으면 다시 걺
 // ☁️ v226 이 폰에서 근무를 켜도 되나: 서버 보기 중이면 막음 · 실전이면 서버가 실전 매매 중인지 2초 안에 확인 (답이 애매하면 대표님께 묻고 켬)
 const needGate = () => !SRV_HOST && (viewOn(engine.cfg) || (engine.cfg.mode === 'live' && !!srvUrl(engine.cfg, 'status')));
-async function startGate(out) {
+async function startGate(out, ask = true) { // ask false: 묻는 창 없이 (새 버전 적용 뒤 이어 켜기 · 애매하면 안 켬)
   if (!needGate()) return true;
   const g = await localStartGate({ cfg: engine.cfg, srvHost: SRV_HOST });
   if (g.ok) return true;
+  if (g.unsure && !ask) { ui.say('GUARD', '☁️ 서버 확인이 애매해서 근무를 다시 켜지 않았어요 · ▶ 근무 시작을 눌러 주세요'); render(); return false; }
   if (g.unsure && confirm(FORCE_ASK)) { ui.say('GUARD', '☁️ 서버 확인 없이 이 폰에서 켭니다 (대표님 확인)'); return true; } // 서버 답이 애매할 때만 묻고 켬
   if (out) out.textContent = g.msg;
   ui.say('GUARD', g.msg); render();
@@ -1979,17 +1993,88 @@ function grTick() {
 window.__ptGr = { player: grPlayer, tick: grTick, now: grNow }; // 시험·화면 사진용
 setTimeout(grTick, 15e3); setInterval(grTick, 60e3);
 window.__ptUp = true; document.getElementById('pt-boot')?.remove(); // 🛟 index.html 시작 감시에 "다 켜졌음" 알림 (늦게 켜졌으면 빨간 안내 닫기)
+// 🧾 v226.11 번호 찾기 (기록 탭): T-12 → 거래(보유 중이면 보유) · M-5 → 회의 (누르면 다시 보기)
+function sidSearch() {
+  const q = $('#sid-q')?.value || '', out = $('#sid-out'); if (!out) return;
+  if (!q.trim()) { out.innerHTML = ''; return; }
+  const ms = S.load('meetings', []), hits = sidFind(q, { trades: J.trades(), positions: engine.st.positions || [], meetings: ms });
+  if (!hits) { out.innerHTML = '<p class="empty">T-12 · M-5 처럼 넣어 주세요</p>'; return; }
+  const when = at => new Date(typeof at === 'number' ? at : Date.parse(at) || 0).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  out.innerHTML = hits.map(h => {
+    const x = h.x;
+    if (h.kind === 'm') return `<button type="button" class="mt" data-sidm="${ms.indexOf(x)}"><b>▶ ${esc(mTag(x.no))} ${esc(x.name || '회의')} · ${esc({ BUY: '매수', HOLD: '관망', AVOID: '회피' }[x.decision] || x.decision || '')}</b><span>${when(x.at)} · ${(x.lines || []).length}마디</span></button>`;
+    if (h.open) return `<div class="row"><span>${esc(tTag(x.no))} ${esc(x.name || x.market)} <small class="muted">보유 중 · ${ML(x.mode)}</small></span><b>${price(x.entry)}</b></div>`;
+    return `<div class="row"><span>${esc(tTag(x.no))} ${esc(x.name || x.market)} · ${esc(EXIT_LABEL[x.why] || x.why || '')}${x.mno ? ` <small class="sid">${esc(mTag(x.mno))}</small>` : ''} <small class="muted">${when(x.at)} · ${x.holdMin ?? '—'}분</small></span><b class="${signCls(x.pnl)}">${x.pct > 0 ? '+' : ''}${x.pct}%</b></div>`;
+  }).join('') || '<p class="empty">그 번호는 없어요 (오래된 기록은 정리됐을 수 있어요)</p>';
+  out.querySelectorAll('[data-sidm]').forEach(b => b.onclick = () => { const m = ms[+b.dataset.sidm]; if (m) replay(m); });
+}
+$('#sid-q')?.addEventListener('input', sidSearch);
+// 🆕 v226.11 새 버전 알림 띠: 새 서비스 워커가 자리 잡으면 위에 '🆕 vX 준비됨 · 지금 적용' (눌러야만 · 주문·회의 중이면 끝난 뒤)
+const updBox = $('#upd');
+const upd = makeUpdater({
+  engine, ls: (() => { try { return localStorage; } catch { return null; } })(),
+  cur: () => curVer,
+  info: () => ({ run: !!engine.timer, sleep: !$('#sleep')?.classList.contains('hide') }),
+  flush: async () => { try { if (!S.roWatch() && !engine.roOn) S.saveState(engine.st); } catch { /* 그대로 */ } try { await S.flush(true); } catch { /* 그대로 */ } },
+  // 🔧 검사: 새로고침 바로 앞에서 근무 멈춤 (새 화면이 오는 몇 초 사이 주문·회의가 시작돼 끊기지 않게) · 상태 한 번 더 저장
+  halt: () => { try { engine.haltForReload?.() || engine.stop(); } catch { /* 그대로 */ } try { if (!S.roWatch() && !engine.roOn) S.saveState(engine.st); } catch { /* 그대로 */ } },
+  reload: () => location.reload(),
+  onChange: st => { if (!updBox) return; const h = bannerHtml(st, esc); updBox.innerHTML = h; updBox.classList.toggle('hide', !h); updBox.classList.toggle('mini', !!(h && st.mini && st.state === 'wait')); },
+});
+window.__ptUpd = { upd, verOf, updBusy }; // 시험용
+updBox?.addEventListener('click', ev => {
+  const b = ev.target.closest?.('[data-upd]'); if (!b) return;
+  const k = b.dataset.upd;
+  if (k === 'go') { const r = upd.apply(); if (r === 'wait') pushLog('SYS', '🆕 주문·회의가 끝나면 새 버전을 적용할게요'); }
+  else if (k === 'cancel') upd.cancel();
+  else if (k === 'min') upd.mini(true);
+  else if (k === 'open') upd.mini(false);
+  else upd.hide();
+});
+// 서버에 있는 sw.js 버전 (캐시 없이)
+async function swVer() { try { return verOf(await (await fetch('sw.js', { cache: 'no-store' })).text()); } catch { return ''; } }
+async function updCheck(reg) {
+  try {
+    await reg?.update?.();
+    const w = reg?.installing || reg?.waiting;
+    if (w && w.state !== 'activated') { w.addEventListener('statechange', () => { if (w.state === 'activated') swVer().then(v => v && upd.found(v)); }); return; }
+    if (navigator.serviceWorker.controller) { const v = await swVer(); if (v && verCmp(v, curVer) > 0 && reg?.active && !reg.installing && !reg.waiting) upd.found(v); } // 이미 새 워커가 자리 잡음 (예전 화면만 남음)
+  } catch { /* 다음에 */ }
+}
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
-  // updateViaCache 'none': sw.js 자체도 캐시 없이 확인. 앱으로 돌아올 때마다 새 버전이 있는지 봄
+  // updateViaCache 'none': sw.js 자체도 캐시 없이 확인. 화면을 다시 볼 때 + 보이는 동안 10분마다
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') updCheck(reg); });
+    setInterval(() => { if (document.visibilityState === 'visible') updCheck(reg); }, UPD.checkMs);
+    reg.addEventListener('updatefound', () => { const w = reg.installing; w?.addEventListener('statechange', () => { if (w.state === 'activated') swVer().then(v => v && upd.found(v)); }); });
   }).catch(() => {});
-  // 새 버전이 설치되면 알려 줌 (근무 중 자동 새로고침은 하지 않음: 화면 켜짐 유지가 풀릴 수 있어서)
+  // 새 버전이 설치되면 띠로 알려 줌 (근무 중 자동 새로고침은 하지 않음: 대표님이 눌러야 적용)
   let hadCtrl = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (hadCtrl) pushLog('SYS', '🆕 새 버전을 받았어요. 회의가 끝난 뒤 앱을 완전히 껐다 켜면 적용됩니다.');
+    if (hadCtrl) swVer().then(v => { if (v && verCmp(v, curVer) > 0 && upd.found(v)) pushLog('SYS', `🆕 새 버전${v ? ' ' + v : ''}을 받았어요. 위 띠의 '지금 적용'을 누르면 바로 바뀌어요 (주문·회의 중이면 끝난 뒤).`); });
     hadCtrl = true;
   });
+}
+// 🆕 다시 켜진 뒤: '✓ vX 적용됨' · 근무 중이었으면 그대로 이어서 (보유가 있으면 위에서 이미 감시 시작 · 화면 켜짐 다시 걺)
+{
+  const req = (() => { try { return reqTake(localStorage); } catch { return null; } })();
+  if (req) {
+    const say = () => { const t = doneText(req, curVer); upd.done(t); pushLog('SYS', `🆕 ${t}`); setTimeout(() => { if (upd.get().state === 'done') upd.hide(); }, UPD.doneShowMs); };
+    setTimeout(say, 1500); // 버전 글자(#ver)를 다시 읽은 뒤
+    const back = async () => {
+      if (resumeWant(req, !!engine.timer)) { // 🔧 검사: 🪟 보기만 창도 켜져 있었으면 그대로 (켤 때 버튼과 같음 · 주문은 엔진이 안 함)
+        if (await startGate(null, false)) { if (!engine.timer) { engine.start(); ui.say('ACE', '🆕 새 버전으로 근무를 이어서 합니다.'); } }
+      }
+      if (engine.timer) {
+        keepAwake();
+        const once = () => { keepAwake(); document.removeEventListener('touchend', once, true); document.removeEventListener('click', once, true); }; // 아이폰: 첫 손길에 화면 켜짐 다시 (영상 재생 허용)
+        document.addEventListener('touchend', once, true); document.addEventListener('click', once, true);
+      }
+      if (req.sleep) enterSleep('manual');
+      render();
+    };
+    back().catch(e => console.error(e));
+  }
 }
 // 📐 v196 자리 작은 카드: 펼칠 때만 규칙표·칸을 쓰고 받아 둔 차트로 시험을 다시 돌려 점을 그림 (읽기만 · AI 0원)
 async function suSubOpen(d) {

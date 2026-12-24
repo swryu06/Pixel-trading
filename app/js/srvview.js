@@ -111,7 +111,7 @@ export function srvCardHtml(j, { lastOk = 0, err = '', now = Date.now(), esc = i
   const head = `<div class="srv-h"><b>☁️ 서버</b> <span class="srv-l srv-${L.k}">${esc(L.t)}</span></div>`
     + `<p class="note">엔진 ${esc(age(j?.beatAt, now))} · 마지막 연결 ${lastOk ? esc(hm(lastOk)) : '—'}${L.why ? ` · ${esc(L.why)}` : ''}${j?.ver ? ` · ${esc(j.ver)}` : ''}</p>`;
   if (!j) return head + `<p class="note">${esc(err || '서버에 연결하는 중…')}</p>` + btns(null) + (msg ? `<p class="note srv-msg">${esc(msg)}</p>` : '');
-  const ps = (j.positions || []).map(p => `<li>${esc(p.name || p.m)} <b class="${p.pct > 0 ? 'up' : p.pct < 0 ? 'dn' : ''}">${esc(sg(p.pct))}</b> <small class="muted">${esc(won(p.px))}원 · ${esc(p.holdMin ?? '—')}분</small></li>`).join('');
+  const ps = (j.positions || []).map(p => `<li>${esc(p.name || p.m)}${Number.isInteger(+p.no) && +p.no > 0 ? ` <small class="sid">☁T-${+p.no}</small>` : ''} <b class="${p.pct > 0 ? 'up' : p.pct < 0 ? 'dn' : ''}">${esc(sg(p.pct))}</b> <small class="muted">${esc(won(p.px))}원 · ${esc(p.holdMin ?? '—')}분</small></li>`).join('');
   const lg = (j.logs || []).slice(-10).reverse().map(l => `<li><small class="muted">${esc(hm(l.t).slice(0, 5))} ${esc(l.who)}</small> ${esc(String(l.text || '').slice(0, 160))}</li>`).join('');
   const md = { live: '💰 실전', hand: '✋ 직접' }[j.mode] || '🧪 가상';
   return head

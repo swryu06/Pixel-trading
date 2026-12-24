@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body data-tab="office">
+<div id="upd" class="upd hide" role="status" aria-live="polite"></div><!-- 🆕 v226.11 새 버전 알림 띠 -->
 <header class="top">
   <div class="brandrow">
     <div class="brand"><span class="logo" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 18 18"><rect x="2" y="10" width="3.6" height="5" rx="1" fill="#fff7ee"/><rect x="7.2" y="6.5" width="3.6" height="8.5" rx="1" fill="#fff7ee"/><rect x="12.4" y="2.5" width="3.6" height="12.5" rx="1" fill="#fff7ee"/></svg></span><div class="bname"><b>픽셀 트레이딩</b><small>PIXEL TRADING</small></div><span id="ver" class="ver">v194</span><span id="ver-live" class="ver live hide"></span></div>
@@ -105,6 +106,7 @@
   <!-- 기록 -->
   <section id="tab-record" class="tab">
     <div class="btnrow"><button type="button" id="onepage-btn" class="primary">📸 한 장 요약 (캡처용)</button></div>
+    <div class="px card"><h2>🧾 번호 찾기</h2><p class="note">매매는 T-번호, 회의는 M-번호예요 (텔레그램 알림·기록에 같이 나와요).</p><input id="sid-q" type="search" inputmode="text" autocomplete="off" spellcheck="false" placeholder="T-12 · M-5" aria-label="번호 찾기"><div id="sid-out"></div></div>
     <div class="px card"><h2>📋 장치 현황판</h2><p class="note">"그림자 → 증명 → 켬" 장치를 한 줄씩 봐요. 더 사게 하는 장치(📋)는 하나라도 운으로 켜지지 않게 기준을 같이 나눠요.</p><div id="leverscard"></div></div>
     <div class="px card"><h2>📉 점수 진단</h2><p class="note">요즘 직원 점수·승우 매수 확신이 낮아졌는지, 왜 그런지 최근 3일과 그 전 7일을 비교해요 (코드 · AI 0원).</p><div id="diagcard"></div></div>
     <div class="px card"><h2>📏 합의 몫 눈금 점검</h2><p class="note">합의 직원 몫을 더한 값이 비용을 넘는 회의가 얼마나 되는지, 무엇이 몫을 줄이는지 최근 3일과 그 전 7일을 비교해요 (코드 · AI 0원 · 보기만).</p><div id="cngcard"></div></div>

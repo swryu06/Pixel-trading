@@ -113,7 +113,7 @@ test('🚨 손절 매도가 3번 실패하면 크게 알림 (소리·절전 화�
   await e.close(pos, 'stop', 988);
   assert.equal(hits.alert, 1); assert.equal(hits.wake, 1);
   const line = said.at(-1);
-  assert.match(line, /🚨 리플 손절 매도가 \d+초째 안 돼요 \(3번 실패: 빗썸 오류 401/);
+  assert.match(line, /🚨 리플(?: T-\d+)? 손절 매도가 \d+초째 안 돼요 \(3번 실패: 빗썸 오류 401/);
   assert.match(line, /빗썸 앱에서 직접 파세요: XRP 100개 시장가/);
   assert.equal(e.exitFailLine(pos), line.replace(/^WATCH: /, ''));
   const t0 = pos.exitFail.alarmAt;
