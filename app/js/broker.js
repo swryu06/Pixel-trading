@@ -64,7 +64,7 @@ export function fenceIntents(journal, st, now = Date.now(), fee = 0.0004) {
   //  🔁 v227 반복 검사 7: 이미 맞춘 펜스 기록(출처 src)도 남은 기록·끝난 기록 모두에서 봄 (같은 펜스 기록이 다음 넘겨받기에 다시 와도 한 번만)
   const seenSrc = src => [...live, ...log].some(x => x && x.src === src);
   const cover = (m, side, ct, id, src) => seenSrc(src) || (id ? [...live, ...log].some(x => x && x.id === id) : [...live.map(x => ({ ...x, end: now })), ...log].some(x => x && x.market === m && x.side === side && +x.at - INTENT_LOG.slackMs <= ct && ct <= (+x.end || now) + INTENT_LOG.slackMs));
-  let n = 0;
+  let n = 0, merged = 0;
   for (const j of Array.isArray(journal) ? journal : []) {
     const ord = typeof j?.ord === 'string' ? b64dec(j.ord) : j?.ord;
     if (!ord || typeof ord !== 'object' || ord.x || !(String(j.mth || 'POST').toUpperCase() === 'POST')) continue;
@@ -81,6 +81,15 @@ export function fenceIntents(journal, st, now = Date.now(), fee = 0.0004) {
         else if (t === 'limit' && p > 0 && v > 0) { prev.krw += p * v * (1 + fee); addLim(prev, { price: p, vol: v }); }
       }
       continue;
+    }
+    // 🔁 v227 반복 검사 9: 남은 기록(앱이 아직 결과를 모름)과 같은 주문 기록 id → 펜스가 본 사실을 그 기록에 붙임 (버리지 않음)
+    //  서버 시각(srvAt · 폰 시계가 빠르거나 느려도 빗썸 주문 시각과 맞음) · 지정가 다리(lims · 기록을 지정가 걸기 전에 보냈어도 체결을 앱 것으로 봄)
+    if (oid && !seenSrc(src)) {
+      const x = live.find(y => y && y.id === oid && y.market === m && y.side === side);
+      if (x) {
+        if (+j.at > 0 && !(+x.srvAt > 0 && +x.srvAt <= +j.at)) { x.srvAt = +j.at; merged++; }
+        if (side === 'bid' && t === 'limit' && p > 0 && v > 0 && !limsOf(x).some(l => +l.price === p && +l.vol === v)) { addLim(x, { price: p, vol: v }); merged++; }
+      }
     }
     if (cover(m, side, +ord.ct || ct, oid, src)) continue;
     let id = 'f' + ct.toString(36) + (n++).toString(36);
@@ -100,8 +109,12 @@ export function fenceIntents(journal, st, now = Date.now(), fee = 0.0004) {
       out.push(it);
     }
   }
+  Object.defineProperty(out, 'merged', { value: merged }); // 남은 기록에 붙인 사실 수 (부른 쪽이 저장)
   return out;
 }
+// 🔁 v227 반복 검사 9: 주문 기록의 시각 창 (앱 시각과 펜스가 본 서버 시각 중 넓게)
+const atLo = it => Math.min(+it.at || Infinity, +it.srvAt > 0 ? +it.srvAt : Infinity);
+const atHi = it => Math.max(+it.at || 0, +it.srvAt > 0 ? +it.srvAt : 0);
 
 export class Broker {
   // book: { state: () => st, save: () => {} } 엔진의 현재 상태에 주문 기록을 남김 (설정 저장으로 상태가 바뀌어도)
@@ -175,7 +188,7 @@ export class Broker {
     for (const state of ['done', 'cancel']) os.push(...((await this.api.orders({ market: it.market, state, limit: 100 })) || []));
     const s = { vol: 0, funds: 0, fee: 0 }, seen = new Set();
     const near = (a, b) => Math.abs(+a - +b) <= 1e-8 + Math.abs(+b) * 1e-6;
-    const inWin = o => { const t = Date.parse(o.created_at); return t >= it.at - 5e3 && t <= it.at + 120e3 + (it.maker ? (+it.mkT || 60) * 1e3 + 60e3 : 0); };
+    const inWin = o => { const t = Date.parse(o.created_at); return t >= atLo(it) - 5e3 && t <= atHi(it) + 120e3 + (it.maker ? (+it.mkT || 60) * 1e3 + 60e3 : 0); };
     // 🔁 v227 반복 검사 8: 한 매도 기록의 주문 전부 (💸 지정가 + 남은 양 시장가) · 번호를 남겼으면 번호로 · 펜스 기록은 보낸 양들로 · 예전 기록은 '지정가(전량) + 남은 양' 도
     const os2 = Array.isArray(it.os) && it.os.length ? it.os : null, ovs = Array.isArray(it.ovs) ? [...it.ovs] : null;
     const rest = it.side === 'ask' && !ovs ? os.filter(o => o.side === 'ask' && o.ord_type === 'limit' && inWin(o) && near(o.volume, it.qty) && +o.executed_volume > 0 && +o.executed_volume < it.qty - 1e-8).map(o => ({ v: it.qty - +o.executed_volume, t: Date.parse(o.created_at) })) : [];
@@ -265,7 +278,7 @@ export class Broker {
       let n = 0;
       try {
         for (const o of (await this.api.orders({ market: it.market, state: 'wait', limit: 20 })) || []) {
-          if (o.side !== 'bid' || !(Date.parse(o.created_at) >= it.at - 60e3)) continue;
+          if (o.side !== 'bid' || !(Date.parse(o.created_at) >= atLo(it) - 60e3)) continue;
           if (limsOf(it).length ? !limsOf(it).some(l => limHit(o, l)) : o.ord_type !== 'price') continue; // 앱이 낸 주문만 (💱 매수호가 대기 주문 포함)
           try { await this.api.cancel(o.uuid); n++; } catch { /* 이미 끝났을 수 있음 */ }
         }
@@ -583,7 +596,7 @@ export class Broker {
     let us = typeof it.ls === 'string' && it.ls !== '?' ? [it.ls] : null;
     if (!us) {
       let w; try { w = await this.api.orders({ market, state: 'wait', limit: 100 }); } catch { return false; }
-      us = (w || []).filter(o => o?.side === 'ask' && Date.parse(o.created_at) >= it.at - 5e3 && Math.abs(+o.volume - it.qty) <= 1e-8 + it.qty * 1e-6).map(o => o.uuid);
+      us = (w || []).filter(o => o?.side === 'ask' && Date.parse(o.created_at) >= atLo(it) - 5e3 && Math.abs(+o.volume - it.qty) <= 1e-8 + it.qty * 1e-6).map(o => o.uuid);
     }
     for (const u of us) {
       let ok = false;

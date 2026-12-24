@@ -586,7 +586,7 @@ const lease = makeLease({
   onImported: ({ fenceIntents: fj = [] } = {}) => {
     try { if (engine.roOn) { engine.roSoft = false; engine.roTick(); } else engine.reload(); } catch { /* 다음 점검에서 */ } // 🔁 반복 6: 부드러운 보기만이었어도 받은 기록으로 · 받은 기록으로 다시 읽음 (보기만 끝 · 근무가 꺼져 있었어도)
     // 서버 앱이 죽어 있어 바로 받은 임대: 그 뒤 펜스를 지난 주문을 '결과 모름'으로 → 빗썸 주문 목록으로 맞춤 (두 번 사지 않게)
-    try { const add = fj.length ? fenceIntents(fj, engine.st, Date.now(), (engine.cfg.feePct || 0) / 100) : []; if (add.length) { (engine.st.orderIntents ||= []).push(...add); S.saveState(engine.st); ui.say('GUARD', `☁️ 서버가 낸 주문 ${add.length}건을 빗썸 주문 목록으로 확인할게요`); } } catch (e) { console.error(e); }
+    try { const add = fj.length ? fenceIntents(fj, engine.st, Date.now(), (engine.cfg.feePct || 0) / 100) : []; if (add.length) { (engine.st.orderIntents ||= []).push(...add); S.saveState(engine.st); ui.say('GUARD', `☁️ 서버가 낸 주문 ${add.length}건을 빗썸 주문 목록으로 확인할게요`); } else if (add.merged) S.saveState(engine.st); } catch (e) { console.error(e); }
     try { tgPrime(engine); } catch { /* 알림만 */ }
     if (!engine.timer && (engine.st.positions?.length || (engine.cfg.mode === 'live' && engine.st.orderIntents?.length))) { engine.start(); ui.say('GUARD', '보유 코인이 있어 감시를 바로 시작합니다.'); }
     render();

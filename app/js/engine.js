@@ -2382,6 +2382,7 @@ export class Engine {
     this.roOn = false; this.roLease = false;
     const add = fenceIntents(Array.isArray(fj) ? fj : [], this.st, Date.now(), (this.cfg.feePct || 0) / 100);
     if (add.length) { (this.st.orderIntents ||= []).push(...add); S.saveState(this.st); this.log(`☁️ 폰이 낸 주문 ${add.length}건을 빗썸 주문 목록으로 확인할게요`); }
+    else if (add.merged) S.saveState(this.st); // 🔁 v227 반복 검사 9: 폰 기록에 펜스 사실(서버 시각·지정가)만 붙음
     const r = run && typeof run === 'object' ? run : {};
     this.srvNoRun = !r.run; // 대표님 근무가 꺼져 있었으면 범위를 바꿔도 새 매수 안 함
     this.srvNoBuy = scope === 'exit' || !r.run;

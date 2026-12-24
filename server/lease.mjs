@@ -24,6 +24,7 @@
 //  폰이 받은 임대(request 답 · GET /lease)에는 fenceIntents 가 올 수 있음 → 넘겨받기와 똑같이 주문 의도로 맞춤
 import { openSync, writeSync, fsyncSync, fdatasyncSync, closeSync, readFileSync, renameSync, copyFileSync, mkdirSync, readdirSync, unlinkSync, statSync, existsSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { randomBytes } from 'node:crypto';
 import { AUTH_KEYS } from './synccore.mjs';
 // 얼려서 넘길 때 보내는 기록 (보유·설정·근무·일지·데스크 …) · 큰 배울 기록은 그 전에 (startDrain)
 export const FREEZE_KEYS = AUTH_KEYS.filter(k => k !== 'run');
@@ -41,8 +42,11 @@ const MSG = { pt_fenced: 'not lease holder', pt_old: 'app too old (no lease head
 const isInt = v => Number.isInteger(v) && v >= 0;
 const plain = o => o !== null && typeof o === 'object' && !Array.isArray(o);
 
+// 🔁 v227 반복 검사 9: 임대 이름 (lid) · 서버를 새로 깔거나 /var/lib/pt-srv 를 지우면 새 이름 → 폰이 옛 큰 번호를 버림 (번호가 0부터 다시 시작해도 폰이 영원히 막히지 않게)
+const LID_RE = /^[0-9a-f]{8,32}$/;
+export const newLid = () => randomBytes(8).toString('hex');
 export function emptyLease(epoch = 0) {
-  return { v: 1, epoch, holder: 'none', dev: '', phase: 'held', drainFor: null, since: 0, policy: 'off', scope: 'full', polAt: 0, grants: [] };
+  return { v: 1, epoch, holder: 'none', dev: '', phase: 'held', drainFor: null, since: 0, policy: 'off', scope: 'full', polAt: 0, grants: [], lid: newLid() };
 }
 // 읽은 값 검사 (틀리면 null)
 export function normLease(o) {
@@ -56,6 +60,7 @@ export function normLease(o) {
     v: 1, epoch: o.epoch, holder: o.holder, dev, phase: o.phase, drainFor, since: +o.since || 0,
     policy: POLICIES.includes(o.policy) ? o.policy : 'off', scope: SCOPES.includes(o.scope) ? o.scope : 'full', polAt: Number.isFinite(+o.polAt) && +o.polAt > 0 ? +o.polAt : 0,
     grants: Array.isArray(o.grants) ? o.grants.filter(plain).slice(-20) : [],
+    lid: typeof o.lid === 'string' && LID_RE.test(o.lid) ? o.lid : newLid(), // 예전 파일(이름 없음) → 새 이름 (boot 가 바로 저장)
   };
 }
 // 켤 때: 넘겨주던 중이었으면 가진 쪽이 그대로 가짐 (taking 은 페이지가 열릴 때 T7 로 다시)
@@ -156,7 +161,7 @@ export function loadLeaseFile(dir, { journalFile, markerDir } = {}) {
   const had = existsSync(f) || !!bak;
   const max = Math.max(bak?.epoch || 0, journalFile ? journalMaxEpoch(journalFile) : 0, markerDir ? markerMaxEpoch(markerDir) : 0);
   if (!had && !max) return { lease: emptyLease(0), recovered: '' }; // 처음
-  const l = { ...emptyLease(max + 1), policy: bak?.policy || 'off', scope: bak?.scope || 'full', polAt: bak?.polAt || 0, grants: bak?.grants || [] };
+  const l = { ...emptyLease(max + 1), policy: bak?.policy || 'off', scope: bak?.scope || 'full', polAt: bak?.polAt || 0, grants: bak?.grants || [], ...(bak?.lid ? { lid: bak.lid } : {}) };
   return { lease: l, recovered: bak ? 'bak' : 'rebuilt' };
 }
 
@@ -414,7 +419,7 @@ export class LeaseCtl {
     const fresh = now - (this.bootAt || 0) < this.cfg.beatMs * 2;
     return { beatAgoS: sleepAgoS != null || fresh ? null : Math.round((now - this.beatAt) / 1e3), sleepAgoS };
   }
-  base(dev) { const l = this.lease; return { ok: true, epoch: l.epoch, holder: l.holder, phase: l.phase, me: this.me(dev), policy: l.policy, scope: l.scope, polAt: +l.polAt || 0, ...(this.srvDown() ? { srvDown: true } : {}) }; } // 🔁 v227 반복 검사 5: 정책·바꾼 시각도 (폰이 더 나중에 바뀐 서버 정책을 따름)
+  base(dev) { const l = this.lease; return { ok: true, epoch: l.epoch, holder: l.holder, phase: l.phase, me: this.me(dev), policy: l.policy, scope: l.scope, polAt: +l.polAt || 0, lid: l.lid, ...(this.srvDown() ? { srvDown: true } : {}) }; } // 🔁 v227 반복 검사 5: 정책·바꾼 시각도 (폰이 더 나중에 바뀐 서버 정책을 따름)
   // 🔁 v227 반복 검사 4: 서버가 가졌지만 매매를 못 함 (넘겨받기 실패 · 서버 앱이 60초 넘게 답 없음) → 폰이 정책과 상관없이 바로 받게 (T3-fail · T3-dead)
   srvDown() {
     const l = this.lease;
