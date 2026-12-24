@@ -136,7 +136,7 @@ test('🗣 회의실 자리: 2D 길·끝나면 자리로 · 진짜 회의가 오
   const L = O.layout(false), P = O.Office.prototype;
   const mk = () => { const people = {}; for (const k of Object.keys(L.seats)) people[k] = { x: L.seats[k][0], y: L.seats[k][1], path: [], busy: false, busySrc: new Set(), atMeet: false }; return people; };
   const o = { people: mk(), L, r3: null, recall: () => [], who: k => k, t: 0 };
-  for (const f of ['reviewStart', 'reviewEnd', 'reviewOn', 'reviewBusy', 'reviewArrived', 'toMeeting', 'sellMeeting', 'setBusy', 'showBubble']) o[f] = P[f];
+  for (const f of ['reviewStart', 'reviewEnd', 'reviewLeave', 'homeward', 'reviewOn', 'reviewBusy', 'reviewArrived', 'toMeeting', 'sellMeeting', 'setBusy', 'showBubble']) o[f] = P[f];
   o.showBubble = () => {};
   assert.equal(o.reviewStart(['CHIEF', 'WATCH', 'DESK', 'TAPE', 'ACE', 'BLITZ', 'SIM']), true);
   const on = Object.entries(o.people).filter(([, p]) => p.atReview).map(([k]) => k);
@@ -154,7 +154,80 @@ test('🗣 회의실 자리: 2D 길·끝나면 자리로 · 진짜 회의가 오
   assert.equal(o.reviewStart(['CHIEF']), false);
   o.sellMeeting(false);
   o.reviewStart(['CHIEF', 'DESK']); o.setBusy('DESK', true);
-  assert.equal(o.reviewOn(), false, '일이 오면 비켜 줌');
+  assert.equal(o.people.DESK.atReview, null, '일이 오면 그 사람만 빠짐');
+  assert.ok(o.people.CHIEF.atReview && o.reviewOn(), '나머지는 계속');
+  assert.deepEqual(o.people.DESK.path.at(-1), L.seats.DESK);
+});
+
+// 길이 벽을 뚫지 않는지: 이어진 두 점은 같은 길(복기 길·매도 길·자리) 위의 점이어야 함
+test('🗣 검사: 복기 중 매도 회의 → 지훈은 온 길로 나간 뒤 매도 길 · 걷는 중 다시 시작해도 온 길 따라', () => {
+  const L = O.layout(false), P = O.Office.prototype;
+  const mk = () => { const people = {}; for (const k of Object.keys(L.seats)) people[k] = { x: L.seats[k][0], y: L.seats[k][1], path: [], busy: false, busySrc: new Set(), atMeet: false }; return people; };
+  const o = { people: mk(), L, r3: null, recall: () => [], who: k => k, t: 0, showBubble: () => {} };
+  for (const f of ['reviewStart', 'reviewEnd', 'reviewLeave', 'homeward', 'reviewOn', 'reviewBusy', 'reviewArrived', 'toMeeting', 'sellMeeting', 'setBusy']) o[f] = P[f];
+  const keys = ['CHIEF', 'WATCH', 'ACE', 'SIM'];
+  o.reviewStart(keys);
+  for (const k of keys) { const p = o.people[k]; [p.x, p.y] = p.path.at(-1); p.path = []; }
+  const W = o.people.WATCH, rv = O.reviewRoute('WATCH', W.atReview.spot, L);
+  o.sellMeeting(true);
+  const key = q => q.join(',');
+  const rset = new Set(rv.map(key));
+  // 먼저 복기 길을 거꾸로 (회의실 → 자리) 걸은 뒤에야 매도 길
+  const firstOff = W.path.findIndex(q => !rset.has(key(q)));
+  assert.ok(firstOff > 1, '복기 길로 먼저 나감');
+  assert.deepEqual(W.path[firstOff], L.seats.WATCH, '자리를 거쳐서');
+  assert.ok(W.atSell);
+  o.sellMeeting(false);
+  // 복기 도중 🎬 다시 시작: 회의실에 있던 승우는 온 길로 돌아 나간 뒤 다시 들어옴 (대표실로 벽을 뚫고 바로 가지 않음)
+  const o2 = { people: mk(), L, r3: null, recall: () => [], who: k => k, t: 0, showBubble: () => {} };
+  for (const f of ['reviewStart', 'reviewEnd', 'reviewLeave', 'homeward', 'reviewOn', 'reviewBusy', 'reviewArrived']) o2[f] = P[f];
+  o2.reviewStart(keys);
+  for (const k of keys) { const p = o2.people[k]; [p.x, p.y] = p.path.at(-1); p.path = []; }
+  o2.reviewStart(keys);
+  for (const k of keys) {
+    const p = o2.people[k], r2 = new Set(O.reviewRoute(k, [0, 0], L).slice(0, -1).map(key));
+    const si = p.path.findIndex(q => key(q) === key(L.seats[k]));
+    assert.ok(si > 0, `${k}: 자리까지 먼저 돌아감`);
+    for (const q of p.path.slice(0, si)) assert.ok(r2.has(key(q)) || O.REVIEW_SLOTS.some(s => key(s) === key(q)), `${k}: 돌아가는 길은 복기 길 위 ${q}`);
+    assert.ok(p.atReview);
+  }
+});
+
+test('🗣 검사: 장면은 진짜 회의만 비켜 줌 (기본 hold = office.reviewBusy)', async () => {
+  let on = false, meet = false;
+  const office = { people: { CHIEF: {} }, reviewStart: () => (on = true), reviewEnd: () => { on = false; }, reviewOn: () => on, reviewArrived: () => true, reviewBusy: () => meet, say: () => {} };
+  const s = { lines: [{ k: 'CHIEF', t: 'a' }] };
+  assert.equal(await G.makePlayer(office, { wait: async () => {} }).play(s), true);
+  meet = true;
+  assert.equal(await G.makePlayer(office, { wait: async () => {} }).play(s), false);
+  const m = read('app/js/main.js');
+  assert.match(m, /makePlayer\(office, \{ hold: \(\) => office\.reviewBusy\(\) \}\)/, '그냥 훑기(engine.busy)는 안 막음');
+  const tick = m.slice(m.indexOf('function grTick'), m.indexOf('window.__ptGr'));
+  assert.match(tick, /S\.roWatch\(\) \|\| engine\.roOn \|\| document\.hidden\) return/, '보기만 창·안 보이는 창은 안 함');
+  assert.match(tick, /grPend = \{ s, until:/, '못 보여 주면 다시 해 봄');
+  assert.match(m, /data-grat|dataset\.grat/);
+});
+
+test('🗣 검사: 이름표 · 수동 정리 알림 · 절반 매도 나머지 이유 · 저장 크기', () => {
+  assert.equal(G.laneOf({ via: 'manual' }).ko, '수동 회의');
+  assert.equal(G.laneOf({ via: 'zzz_raw' }).ko, '기타');
+  assert.equal(G.causeOf({ why: 'scoutavoid', pct: 1 }), '선발대 회수');
+  assert.equal(G.causeOf({ why: 'weird_id', pct: 1 }), '기타');
+  const ts = [1, 2, 3].map(i => T(24, 10 + i, { name: 'H' + i, pct: -1, pnl: -100, why: 'meethalf', restWhy: 'scalptime', via: 'desk' }));
+  assert.ok(G.fixLines(ts).some(x => /시간 정리가 3건/.test(x.t)), 'restWhy 도 셈');
+  const st = [1, 2].map(i => T(24, 10 + i, { name: 'B' + i, pct: -0.1, pnl: -10, why: 'meethalf', restWhy: 'stop', be: 1 }));
+  assert.ok(G.fixLines(st).some(x => /본전 손절 2건/.test(x.t)));
+  reset();
+  const s = G.dailyTick({ trades: DAY24, cfg: { mode: 'dry' }, now: KST(24, 22, 5) });
+  assert.match(s.lines[0].t, /수동 정리 1건 뺌/);
+  // 진짜 길이 대본 14개 → 글자 합 상한 안 (방금 것은 늘 남김)
+  const full = d => ({ v: 1, day: `2026-11-${String(d).padStart(2, '0')}`, at: d, n: 9, win: 4, sum: 1000, lines: [...Array(14)].map(() => ({ k: 'CHIEF', t: '가'.repeat(110) })) });
+  let list = [];
+  for (let d = 1; d <= 20; d++) list = G.keepScript(list, full(d));
+  assert.ok(JSON.stringify(list).length <= G.GR.maxChars + 50, '작게');
+  assert.ok(list.length >= 8 && list.at(-1).day === '2026-11-20');
+  const html = G.grCard({}, { day: '', manualAt: 0, list }, 0);
+  assert.match(html, /data-grat="20"/); assert.doesNotMatch(html, /data-gr="/);
 });
 
 test('🗣 3D: 복기 자리는 토론방 · 회의가 먼저 · 길은 통로로', () => {

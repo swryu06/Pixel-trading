@@ -609,29 +609,36 @@ export class Office {
     let i = 0;
     for (const k of keys) {
       const p = this.people[k]; if (!p || !this.L.seats[k] || p.busy || i >= REVIEW_SLOTS.length) continue;
-      const back = this.recall(k), e = back.at(-1), seat = this.L.seats[k];
+      const back = this.homeward(k), e = back.at(-1), seat = this.L.seats[k];
       p.atReview = { i, spot: REVIEW_SLOTS[i].slice() }; i++;
       p.path = [...back, ...(e && (e[0] !== seat[0] || e[1] !== seat[1]) ? [seat.slice()] : []), ...reviewRoute(k, p.atReview.spot, this.L)];
     }
     return i > 0;
   }
   reviewArrived() { return Object.entries(this.people).every(([k, p]) => !p.atReview || (!p.path.length && !this.r3?.walking?.(k))); }
-  reviewEnd() {
-    for (const [k, p] of Object.entries(this.people)) {
-      if (!p.atReview) continue;
-      const pts = reviewRoute(k, p.atReview.spot, this.L);
-      let near = 0, best = Infinity;
-      pts.forEach(([x, y], j) => { const d = Math.hypot(x - p.x, y - p.y); if (d < best) { best = d; near = j; } });
-      p.atReview = null; p.path = [...pts.slice(0, near + 1).reverse(), this.L.seats[k].slice()];
-    }
+  reviewEnd() { for (const k of Object.keys(this.people)) this.reviewLeave(k); }
+  // 한 사람만 복기에서 빠짐 (온 길을 거꾸로 자리로 · 나머지는 계속)
+  reviewLeave(k) {
+    const p = this.people[k]; if (!p?.atReview) return;
+    const pts = reviewRoute(k, p.atReview.spot, this.L);
+    let near = 0, best = Infinity;
+    pts.forEach(([x, y], j) => { const d = Math.hypot(x - p.x, y - p.y); if (d < best) { best = d; near = j; } });
+    p.atReview = null; p.path = [...pts.slice(0, near + 1).reverse(), this.L.seats[k].slice()];
+  }
+  // 새 길을 붙이기 전, 지금 걷는 길: 산책 중이면 되돌아오는 길 · 자리로 돌아오는 중이면 그 길 그대로 (벽을 뚫지 않게) · 아니면 없음
+  homeward(k) {
+    const p = this.people[k]; if (!p) return [];
+    if (p.away) return this.recall(k);
+    const e = p.path?.at(-1), seat = this.L.seats[k];
+    return e && seat && e[0] === seat[0] && e[1] === seat[1] ? p.path.map(q => q.slice()) : [];
   }
   toMeeting(k) {
-    if (this.reviewOn()) this.reviewEnd(); // 🗣 v220 진짜 회의가 먼저
     k = this.who(k);
     const p = this.people[k]; if (!this.L.meet[k] || !p) return;
+    if (this.reviewOn()) this.reviewEnd(); // 🗣 v220 진짜 회의가 먼저 (회의 자리가 있는 사람만 · 그냥 일은 그 사람만 빠짐)
     p.meetUntil = this.t + MEET_HOLD;
     if (p.atMeet) return;
-    const back = this.recall(k); // 🚶 산책 중이면 지금 자리에서 바로 회의실로
+    const back = this.homeward(k); // 🚶 산책 중이면 지금 자리에서 바로 회의실로 · 자리로 돌아오는 중이면 그 길 따라
     p.atMeet = true; p.path = [...back, ...routeTo(k, this.L.meet[k], this.L)];
   }
   // 🚶 산책 중인 사람 부르기: 지금 위치에서 왔던 길을 거꾸로 (자리 앞 통로까지) → 그 뒤 길은 부른 쪽이 붙임
@@ -705,7 +712,7 @@ export class Office {
     for (const k of Object.keys(SELL_MEET)) {
       const p = this.people[k]; if (!p) continue;
       const pts = sellPath(k);
-      if (on && !p.atSell) { const back = this.recall(k); p.atSell = true; const e = back.at(-1); p.path = [...back, ...(e && (e[0] !== pts[0][0] || e[1] !== pts[0][1]) ? [this.L.seats[k].slice()] : []), ...pts]; } // 🚶 산책 중이면 (길이 안 이어지면 자리 거쳐서)
+      if (on && !p.atSell) { const back = this.homeward(k); p.atSell = true; const e = back.at(-1); p.path = [...back, ...(e && (e[0] !== pts[0][0] || e[1] !== pts[0][1]) ? [this.L.seats[k].slice()] : []), ...pts]; } // 🚶 산책 중이면 (길이 안 이어지면 자리 거쳐서)
       else if (!on && p.atSell) {
         let near = 0, best = Infinity;
         pts.forEach(([x, y], i) => { const d = Math.hypot(x - p.x, y - p.y); if (d < best) { best = d; near = i; } });
@@ -765,7 +772,7 @@ export class Office {
     const p = this.people[k]; if (!p) return;
     if (on) p.busySrc.add(src); else p.busySrc.delete(src);
     if (!on && p.busySrc.size) return; // 다인이 도현 몫까지 일하는 중이면 하나 끝나도 계속
-    if (on && p.atReview) this.reviewEnd(); // 🗣 v220 일이 오면 복기는 비켜 줌
+    if (on && p.atReview) this.reviewLeave(k); // 🗣 v220 일이 오면 그 사람만 복기에서 빠짐
     if (on && !p.busy) p.busyAt = Date.now(); // 🏢 v193 이름표에 일한 시간
     p.busy = on;
     if (on && p.away && !this.L.meet[k]) p.path = [...this.recall(k), this.L.seats[k].slice()]; // 🚶 산책 중에 일이 오면 바로 자리로

@@ -992,9 +992,9 @@ function renderGr() {
   if (el.dataset.on) return; el.dataset.on = '1';
   el.addEventListener('click', ev => {
     const b = ev.target?.closest?.('button'); if (!b) return;
-    if (b.id === 'gr-stop') { grPlayer?.stop(); return; }
+    if (b.id === 'gr-stop') { grPend = null; grPlayer?.stop(); return; }
     if (b.id === 'gr-now') { grNow(); return; }
-    if (b.dataset.gr != null) { const s = grState().list[+b.dataset.gr]; if (s) { showTab('office'); grPlayer?.play(s); } }
+    if (b.dataset.grat != null) grReplay(+b.dataset.grat); // 날짜 대신 만든 때(at)로 찾음 (목록이 바뀌어도 맞는 날)
   });
 }
 function renderTalk() { const el = $('#talkcard'); if (!el) return; try { el.innerHTML = talkCard(engine.cfg); } catch (e) { el.innerHTML = `<p class="empty">복기 대화 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
@@ -1808,26 +1808,39 @@ if (engine.st.positions.length || (engine.cfg.mode === 'live' && engine.st.order
   fit();
 })();
 // 🗣 v220 단체 복기 회의: 1분마다 '오늘(밤 10시 뒤)·놓친 어제' 확인 → 대본(코드만) → 접힌 카드 + 회의실 장면 (그림만 · 매매 안 건드림)
-const grPlayer = makePlayer(office, { hold: () => !!engine.busy });
+//  · 장면은 진짜 회의(토론·매도 회의)만 비켜 줌 (그냥 훑기 engine.busy 는 안 막음) · 못 보여 줬으면 30분 동안 1분마다 다시 해 봄
+//  · 보기만 창(다른 창이 매매 중)·안 보이는 창은 안 함 (그날 몫을 안 씀)
+const grPlayer = makePlayer(office, { hold: () => office.reviewBusy() });
+let grPend = null; // 아직 끝까지 못 보여 준 밤 복기 { s, until }
 function grPost(s) {
   const kept = S.append('console', { who: 'CHIEF', text: redact((s.lines || []).map(x => `${nameOf(x.k)}: ${x.t}`).join('\n')), t: Date.now(), gr: scriptHead(s), grAt: s.at });
   logs.splice(0, logs.length, ...kept); renderLog();
 }
-function grReplay(at) { const s = grState().list.find(x => x.at === at); if (!s) { pushLog('SYS', '🎬 그 복기는 지워졌어요 (최근 14개만 남김).'); return; } showTab('office'); grPlayer.play(s); }
+function grReplay(at) { const s = grState().list.find(x => x.at === at); if (!s) { pushLog('SYS', '🎬 그 복기는 없어요 (새 복기로 바뀌었거나 오래돼서 지워짐).'); return; } grPend = null; showTab('office'); grPlayer.play(s); }
 function grNow() {
   try {
+    if (S.roWatch() || engine.roOn) { pushLog('SYS', '🪟 이 창은 보기만 해요. 지금 복기는 매매하는 창에서 해 주세요.'); return; }
     const r = manualReview({ trades: J.trades(), preds: J.preds(), aut: autLog(), cfg: engine.cfg });
     if (r.wait) { pushLog('SYS', `🗣 지금 복기는 10분에 한 번이에요 (${r.wait}분 뒤).`); renderGr(); return; }
-    grPost(r.s); renderGr(); showTab('office'); if (r.s.n) grPlayer.play(r.s);
+    grPost(r.s); renderGr(); showTab('office'); if (r.s.n) { grPend = null; grPlayer.play(r.s); }
   } catch (e) { pushLog('SYS', `🗣 복기 오류: ${e.message}`); }
+}
+function grTry() {
+  const p = grPend; if (!p) return;
+  if (Date.now() > p.until) { grPend = null; return; } // 30분 지나면 포기 (기록 카드는 남음)
+  if (grPlayer.playing) return; // 다른 장면(다시 보기 등)이 도는 중
+  grPlayer.play(p.s).then(ok => { if (ok && grPend === p) grPend = null; }, () => {});
 }
 function grTick() {
   try {
+    if (S.roWatch() || engine.roOn || document.hidden) return; // 🪟 보기만 창 · 안 보이는 창은 안 함
+    if ($('#gr-now')?.disabled) renderGr(); // '(N분 뒤)' 버튼 다시 켜기
+    grTry();
     if (engine.cfg.groupReview === false || !dueDay(grState(), Date.now())) return;
     const s = dailyTick({ trades: J.trades(), preds: J.preds(), aut: autLog(), cfg: engine.cfg });
     if (!s) return;
     grPost(s); renderGr();
-    if (s.n) grPlayer.play(s); // 매매 없는 날은 한 줄만
+    if (s.n) { grPend = { s, until: Date.now() + 30 * 60e3 }; grTry(); } // 매매 없는 날은 한 줄만
   } catch (e) { console.error(e); }
 }
 window.__ptGr = { player: grPlayer, tick: grTick, now: grNow }; // 시험·화면 사진용
