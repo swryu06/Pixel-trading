@@ -1387,6 +1387,7 @@ function fillForm() {
   if (f.elements.multiJudge) f.elements.multiJudge.value = String(mjMax(c)); // 🧾 v202
   if (f.elements.deskMode) f.elements.deskMode.value = ['auto', 'shadow', 'off'].includes(c.deskMode) ? c.deskMode : 'auto'; // 🎯 v212
   if (f.elements.huntMode) f.elements.huntMode.value = ['auto', 'shadow', 'off'].includes(c.huntMode) ? c.huntMode : 'auto'; // 🔥 v219
+  if (f.elements.deskEntry) f.elements.deskEntry.value = c.deskEntry === 'maker' ? 'maker' : 'step'; // 🎯 v225
   if (f.elements.deskMaxOpen) f.elements.deskMaxOpen.value = String([1, 2, 3, 4, 5].includes(+c.deskMaxOpen) ? +c.deskMaxOpen : 3); // 🎯 v212
   for (const k of ['codeLane', 'staleExit', 'exitHold', 'wickConfirm', 'limitSell', 'leadLane']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'on'; // 📐😴 v202
   if (f.elements.staleMin) f.elements.staleMin.value = [30, 45, 60].includes(+c.staleMin) ? String(+c.staleMin) : 'auto'; // 😴 v202
@@ -1477,6 +1478,7 @@ $('#settings').onsubmit = ev => {
   if (f.elements.multiJudge) c.multiJudge = mjMax({ multiJudge: f.elements.multiJudge.value }); // 🧾 v202
   if (f.elements.deskMode) c.deskMode = ['auto', 'shadow', 'off'].includes(f.elements.deskMode.value) ? f.elements.deskMode.value : 'auto'; // 🎯 v212
   if (f.elements.huntMode) c.huntMode = ['auto', 'shadow', 'off'].includes(f.elements.huntMode.value) ? f.elements.huntMode.value : 'auto'; // 🔥 v219
+  if (f.elements.deskEntry) c.deskEntry = f.elements.deskEntry.value === 'maker' ? 'maker' : 'step'; // 🎯 v225
   if (f.elements.deskMaxOpen) c.deskMaxOpen = [1, 2, 3, 4, 5].includes(+f.elements.deskMaxOpen.value) ? +f.elements.deskMaxOpen.value : 3; // 🎯 v212
   for (const k of ['codeLane', 'staleExit', 'exitHold', 'wickConfirm', 'limitSell', 'leadLane']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'on'; // 📐😴 v202
   if (f.elements.staleMin) c.staleMin = [30, 45, 60].includes(+f.elements.staleMin.value) ? +f.elements.staleMin.value : 'auto'; // 😴 v202

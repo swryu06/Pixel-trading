@@ -605,6 +605,7 @@ export const DEFAULT_SETTINGS = {
   livePrice: true,                // ⚡ 보유 코인 실시간 시세 (빗썸 웹소켓) · 끄면 v197 실시간도 꺼짐
   multiJudge: 3,                  // 🧾 v202 회의 한 번에 여러 코인 결재: 1등이 통과해도 다음 후보를 같은 관문으로 (회의당 최대 1~3개 · 1 = 예전)
   deskMode: 'auto',               // 🎯 v212 전담 코인 데스크(유진): 'auto' 코인마다 그림자 증명 뒤 실전 · 'shadow' 기록만 · 'off'
+  deskEntry: 'step',              // 🎯 v225 유진 매수 방식: 'step' 지정가 20초 → 새 매수호가 다시 2번 → 조건 맞으면 남은 돈 시장가 · 'maker' 예전 (지정가 20초만)
   deskMaxOpen: 3,                 // 🎯 v212 데스크 동시 보유 (전체 maxOpen·하루 손실은 같이 씀)
   huntMode: 'auto',               // 🔥 v219 하준 급등 사냥: 'auto' 체결 확인되면 늘 ×0.5 실전 · 'shadow' 기록만 · 'off'
   codeLane: 'on',                 // 📐 v202 코드 전용 매수: 믿을 만한 📐 자리 · 기대 ≥ 문턱 2배 · 확신도 코드 칸 통과면 AI 회의 없이 작게 (1시간 6번) / 'off'

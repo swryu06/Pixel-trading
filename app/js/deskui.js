@@ -1,5 +1,5 @@
 // 🎯 v212 전담 데스크 화면 (유진 직원 카드 · 📋 전담 일지) · 그리기만 (요청 0 · AI 0원)
-import { DK, dsLoad, dkLoad, coinProof, coinRest, deskModeOf, deskMaxOf, liveCount, deskSizeK } from './desk.js';
+import { DK, dsLoad, dkLoad, coinProof, coinRest, deskModeOf, deskMaxOf, liveCount, deskSizeK, deskEntryOf, entStats } from './desk.js';
 import { SU_KO } from './setups.js';
 import { techPool, techEv, bestTech, dnChip } from './desktechx.js'; // 🎯 v212 유진 기술 · 🔍 다인 감사 그림자
 import { flowChip, leadChip } from './deskplus.js'; // 🌒⚡ v213 유진 강화 (🔥 급등은 v219부터 하준 hunt.js)
@@ -32,7 +32,9 @@ export function deskCardHtml({ cfg = {}, ds = dsLoad(), v = dkLoad(), trades = [
   const fl = flowChip(trows); // 🌒 v213 후보 30개까지 같이 모음 · 데스크 코인 줄 수 · 데스크만 평균
   let lc = ''; try { lc = leadChip(null, leadOn(cfg)); } catch { lc = ''; }
   const head2 = `<p class="note">${esc(dnChip(ds.dn || {}))}</p><p class="note">🌒 체결·호가 기술 (후보 ${(ds.pool || []).length || '—'}개까지 같이 · 증명 전엔 그림자만 · 후보는 안 삼): ${esc(fl)}</p>${lc ? `<p class="note">${esc(lc)}${d.lead ? ` · 오늘 데스크 코인 선행 ${d.lead}번` : ''}</p>` : ''}`;
-  const hotNote = '<p class="note">🔥 급등 코인은 v219부터 하준 담당 (🔥 급등 사냥 · 데스크는 정규 코인만)</p>';
+  const es = entStats(trades, cfg.mode), miss = d.miss || 0; // 🎯 v225 산 방식별 성적
+  const ent = `<p class="note">🎯 매수 방식: ${deskEntryOf(cfg) === 'maker' ? '예전 (지정가 20초만)' : '단계별 (지정가 → 재호가 → 조건 맞으면 시장가)'}${miss ? ` · 오늘 안 사진 신호 ${miss}번` : ''}</p><table class="sb dk-ent"><tr><th>산 방식</th><th>횟수</th><th>승률</th><th>합계</th></tr>${es.map(e => `<tr><td>${esc(e.ko)}</td><td>${e.n}</td><td>${e.win == null ? '—' : `${Math.round(e.win * 100)}%`}</td><td>${e.n ? pc(e.sum) : '—'}</td></tr>`).join('')}</table>`;
+  const hotNote = ent + '<p class="note">🔥 급등 코인은 v219부터 하준 담당 (🔥 급등 사냥 · 데스크는 정규 코인만)</p>';
   let stu = ''; try { stu = studyCardHtml({ esc, now }); } catch { stu = ''; } // 🎓 v215
   if (!ds.coins.length) return head + head2 + hotNote + stu + '<p class="none">아직 고른 코인이 없어요. 근무를 시작하면 거래대금 상위 30개 중 10개를 고릅니다.</p>';
   const rows = ds.coins.map(m => {
