@@ -152,12 +152,14 @@ export class Engine {
     this.breaker = new CircuitBreaker(() => ({
       enabled: true, hardStop: !!this.cfg.breakerHardStop,
       errorStormLimit: 3, repeatedToolLimit: 3, tokenVelocityPerMin: 400_000,
-      costCapUsd: this.cfg.aiDailyBudgetKRW * AI_SIDE.brake / this.cfg.usdKrw, // 🔧 v199 예산을 다 써도 코드 매수는 계속 → 브레이커는 예산 × 1.5 (새는 고장)만
+      costCapUsd: this.capKRW() * AI_SIDE.brake / this.cfg.usdKrw, // 🔧 v199 예산을 다 써도 코드 매수는 계속 → 브레이커는 예산 × 1.5 (새는 고장)만 · 🐞 v226.14 그날 가장 큰 예산으로 (하루 중간에 낮춰도 이미 쓴 돈을 '새는 고장'으로 안 봄)
     }));
     this.reload();
     S.onTakeOver?.(() => { try { this.roTick(); this.ui.render?.(this); } catch { /* 다음 점검에서 */ } }); // 🔧 v183 검사: 이어받으면 바로 다시 읽음
   }
   get brakeLevel() { return this.breaker.levelFor('FIRM'); }
+  // 🐞 v226.14 브레이커 비용 한도의 기준 예산: 오늘(st.day) 본 가장 큰 ⚙ AI 하루 예산 (날짜가 바뀌면 그때 예산부터)
+  capKRW() { const b = +this.cfg?.aiDailyBudgetKRW || 0, d = this.st?.day; if (!d) return b; if (!(d.capKRW >= b)) d.capKRW = b; return d.capKRW; }
   fail(e) { if (!e?.bookSkip) this.breaker.recordError('FIRM'); return e; } // 📖 v200 넓은 호가로 안 산 건 오류로 안 셈
   reload() {
     this.cfg = S.settings();
@@ -215,11 +217,26 @@ export class Engine {
   stopAuto(why = '대표님이 멈춤') {
     if (!this.st.auto?.on) return;
     const sell = why === '종료 시각' && this.st.auto.sellAtEnd;
-    this.st.auto.on = false; this.st.auto.endedAt = Date.now(); this.st.auto.why = why; this.save();
-    this.ui.say('ACE', sell ? `오토 모드를 끝냅니다 (${why}). 약속대로 보유 코인을 모두 팝니다.` : `오토 모드를 끝냅니다 (${why}). 보유 코인은 손절·익절·정리 규칙대로 계속 관리합니다.`);
+    // 🐞 v226.14 새 매수 멈춤(브레이커 정지 포함)으로 끝나도 '종료 시각에 전부 팔기' 약속은 지킴 (flatAt · tick 이 그때 팖)
+    const flat = why === '새 매수 멈춤' && this.st.auto.sellAtEnd && this.st.auto.untilMs > Date.now() ? this.st.auto.untilMs : 0;
+    this.st.auto.on = false; this.st.auto.endedAt = Date.now(); this.st.auto.why = why; if (flat) this.st.auto.flatAt = flat; this.save();
+    const hm = flat ? new Date(flat).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : '';
+    this.ui.say('ACE', sell ? `오토 모드를 끝냅니다 (${why}). 약속대로 보유 코인을 모두 팝니다.` : flat ? `오토 모드를 끝냅니다 (${why}). 보유 코인은 규칙대로 관리하고, 약속대로 ${hm}에 모두 팝니다.` : `오토 모드를 끝냅니다 (${why}). 보유 코인은 손절·익절·정리 규칙대로 계속 관리합니다.`);
     this.ui.autoStopped?.(why, sell);
     this.ui.render(this);
     return sell;
+  }
+  // 오토 모드 종료 조건 (tick 마다) · 🐞 v226.14 새 매수 멈춤으로 먼저 끝났어도 약속한 종료 시각(flatAt)에 전부 팖
+  async autoTick(now = Date.now()) {
+    const au = this.st.auto;
+    if (au?.on) {
+      if (au.untilMs && now >= au.untilMs) { if (this.stopAuto('종료 시각')) await this.sellAll('autoend'); }
+      else if (this.st.kill) this.stopAuto('새 매수 멈춤');
+      else if (au.maxBuys && au.bought >= au.maxBuys && !this.st.positions.length) this.stopAuto(`매수 ${au.maxBuys}번 완료`);
+    } else if (au?.flatAt && now >= au.flatAt) {
+      delete au.flatAt; this.save();
+      if (this.st.positions.length) { this.ui.say('ACE', '⏰ 오토 종료 시각이에요. 약속대로 보유 코인을 모두 팝니다.'); await this.sellAll('autoend'); }
+    }
   }
   // 보유 코인 전부 시장가로 팔기 (오토 종료 정리). 결재 대기 카드도 닫음. 다 팔았으면 true
   async sellAll(why = 'autoend') {
@@ -536,6 +553,7 @@ export class Engine {
     const [d] = this.breaker.tick([{ agentId: 'FIRM', sample, progressing: true }], Date.now());
     if (d.changed) {
       const why = d.state.cause ? CAUSE_WORD[d.state.cause] : '신호가 가라앉음';
+      this.brakeWhy = d.state.cause ? why : ''; // 🐞 v226.14 텔레그램 알림도 같은 이유로
       // 💬 v170: 실제로 할 일이 바뀔 때(action)와 '정지'만 대화에 (10분 안 오르내림·풀림 단계는 위 칩에만 · 대화창이 시끄럽지 않게)
       if (d.action !== 'none' || d.state.level === 'stopped') this.ui.say('GUARD', `서킷 브레이커 ${BREAKER_WORD[d.state.level]} 단계 (${why})`);
       if (d.state.level === 'stopped' && !this.st.kill) { this.st.kill = true; this.save(); }
@@ -710,7 +728,12 @@ export class Engine {
       if (rt && !this.rtForce && gapMs <= 60e3 && want.every(m => rt.fresh(m) && this.prices[m] > 0) && nowMs - (this.heldRestAt || 0) < 5000 * RT.slowX) { ts = want.map(m => ({ market: m, trade_price: this.prices[m] })); wsOnly = true; }
       else {
         try { ts = await this.api.ticker(want); this.apiFails = 0; this.heldRestAt = nowMs; this.rtForce = false; }
-        catch (e) { this.apiBad(e.message); throw e; }
+        catch (e) {
+          this.apiBad(e.message);
+          // 🐞 v226.14 조회가 막혀도 신선한 실시간 값(10초 안)이 있으면 '다시 팔기'는 계속 (시간·목표·유의 등 손절이 아닌 이유도)
+          for (const pos of [...this.st.positions]) { const px = this.pxFresh(pos.market); if (px > 0) await this.sellAgainGo(pos, px, nowMs).catch(() => {}); }
+          throw e;
+        }
       }
       if (gapMs > 60e3) { await this.catchUp(prevTick, gapMs, ts); if (gapFail) S.save('lastTick', nowMs); }
       if (!wsOnly) for (const t of ts) this.pxRest(t.market, +t.trade_price, t0);
@@ -722,7 +745,7 @@ export class Engine {
         try { this.wallHold?.(pos, px, nowMs); } catch { /* 🧱 v210 벽 (올리기만) */ }
         const wasPartial = pos.partialDone, wasChecked = pos.checked, wasBe = pos.beDone;
         // 🔁 팔기로 했는데 실패·일부만 팔린 포지션: 10초 뒤 같은 이유로 다시 (자동 매도만)
-        if (pos.sellAgain && pos.mode !== 'hand' && !this.closing?.has(pos.id) && nowMs - pos.sellAgain.at >= 10e3) { const sa = pos.sellAgain; delete pos.sellAgain; let saWhy = sa.why, saFr = sa.frac || 1; if (saFr < 1) { const sh = stopHit(pos, px, this.cfg); if (sh) { saWhy = pos.checked || pos.partialDone || pos.locked ? 'trailstop' : 'stop'; saFr = 1; } } /* 🔧 v222 검사: 일부 매도를 다시 팔 때 손절선에 닿았으면 손절로 전부 */ await this.close(pos, saWhy, px, saFr); continue; } // frac: 결과를 모르던 절반 매도는 절반만
+        if (await this.sellAgainGo(pos, px, nowMs)) continue;
         if (pos.split && nowMs >= pos.split.at && !this.closing?.has(pos.id)) await this.splitFill(pos, px);
         const why = checkExit(pos, px, ph, this.cfg);
         if (!why && pos.dca) await this.dcaWatch?.(pos, px, nowMs); // 🐘 v187 나눠 사기 2·3차 (파는 중·손절이면 안 삼)
@@ -745,12 +768,7 @@ export class Engine {
     if (this.cfg.mode === 'live' && Date.now() - (this.lastBalCheck || 0) > RECON.checkMs) { this.lastBalCheck = Date.now(); await this.balanceCheck().catch(() => {}); }
     if (this.cfg.mode === 'live' && Date.now() - (this.lastAcct || 0) > ACCT.ms) { this.lastAcct = Date.now(); await this.acctSnap().catch(() => {}); } // 💰 화면의 빗썸 자산
     // 오토 모드 종료 조건
-    const au = this.st.auto;
-    if (au?.on) {
-      if (au.untilMs && Date.now() >= au.untilMs) { if (this.stopAuto('종료 시각')) await this.sellAll('autoend'); }
-      else if (this.st.kill) this.stopAuto('새 매수 멈춤');
-      else if (au.maxBuys && au.bought >= au.maxBuys && !this.st.positions.length) this.stopAuto(`매수 ${au.maxBuys}번 완료`);
-    }
+    await this.autoTick();
     // 2) 승인 대기 만료 (Munder Difflin humanAsk: 답도 취소도 없으면 열린 질문)
     const pd = this.st.pending;
     if (pd && openQuestion(pd) && (Date.now() > pd.expiresAt || ph.phase !== 'trade')) {
@@ -912,8 +930,10 @@ export class Engine {
         this.gapRow?.(pos, pos.beDone ? 'be' : '그대로');
       } else if (hi >= pos.target && !pos.partialDone) {
         const { be } = beLine(pos, this.cfg); // 🛟 BE+ 포지션이면 그 선
-        const raise = px > be * 1.002 && pos.stop < be;
-        if (raise) { pos.stop = be; if (pos.scalp && !pos.checked) pos.beDone = true; this.save(); }
+        const up = px > be * 1.002 && pos.stop < be;
+        if (up) { pos.stop = be; if (pos.scalp && !pos.checked) pos.beDone = true; }
+        const raise = up || gt?.kind === 'be'; // 🐞 v226.14 되짚기(gapTrail)가 이미 본전으로 올렸어도 올렸다고 말하고 저장
+        if (up || gt?.kind) this.save();
         this.ui.say('WATCH', `꺼진 동안 ${pos.name}이 목표가(${fmt(pos.target)}원)를 찍고 내려왔습니다 (최고 ${fmt(hi)}원, 지금 ${fmt(px)}원).${raise ? ' 번 돈을 지키려고 손절선을 본전으로 올렸습니다.' : ''}`);
         if (!pos.scalp && !pos.big4 && this.st.positions.includes(pos) && !this.closing?.has(pos.id)) { const w = this.cfg.partialTakePct > 0 && this.cfg.partialTakePct < 100 ? 'partial' : 'target'; this.gapRow?.(pos, w); await this.exitAct(pos, w, px, { p: pos.partialDone, c: pos.checked, b: pos.beDone }); } // 📵 v200 스윙 보유: 꺼진 동안 목표가를 먼저 찍었으면 계획대로 지금 (익절·절반 익절)
         else this.gapRow?.(pos, raise ? 'be' : '목표가 찍고 내려옴');
@@ -2232,6 +2252,15 @@ export class Engine {
   }
   // 🔧 v199 주문이 하나도 안 사짐(보내기 전 거절 · 0개 체결) → 오늘 매수 횟수 1 돌려줌 (결과를 모르는 주문은 그대로 셈)
   // 🔧 v222 💸 지정가 먼저 매도의 지금 값: 10초 안에 받은 값만 (낡으면 0 → 지정가를 바로 거두고 시장가)
+  // 🔁 팔기로 했는데 실패·일부만 팔린 포지션: 10초 뒤 같은 이유로 다시 (자동 매도만) · 했으면 true · frac: 결과를 모르던 절반 매도는 절반만
+  async sellAgainGo(pos, px, nowMs = Date.now()) {
+    if (!pos.sellAgain || pos.mode === 'hand' || this.closing?.has(pos.id) || !(nowMs - pos.sellAgain.at >= 10e3) || !(px > 0)) return false;
+    const sa = pos.sellAgain; delete pos.sellAgain;
+    let saWhy = sa.why, saFr = sa.frac || 1;
+    if (saFr < 1) { const sh = stopHit(pos, px, this.cfg); if (sh) { saWhy = pos.checked || pos.partialDone || pos.locked ? 'trailstop' : 'stop'; saFr = 1; } } // 🔧 v222 검사: 일부 매도를 다시 팔 때 손절선에 닿았으면 손절로 전부
+    await this.close(pos, saWhy, px, saFr);
+    return true;
+  }
   pxFresh(m, ms = 10e3, now = Date.now()) { const pa = this.pxAt?.[m]; return pa && now - pa.at <= ms && this.prices?.[m] > 0 ? this.prices[m] : 0; }
   tradeBack() { if (this.st.day.trades > 0) { this.st.day.trades -= 1; this.save(); } }
   reject() { if (!this.st.pending || !waitsOnHuman(this.st.pending)) return; const p = this.closeAsk('반려'); this.ui.say('ACE', `알겠습니다. ${p.name}은 넘어가겠습니다.`); }
@@ -2276,7 +2305,8 @@ export class Engine {
         this.dayCarry(pos, part); // 🔧 v199 판 몫의 어젯밤 평가 손익
         pos.qty -= f.qty; pos.cost -= partCost; pos.partPnl = (pos.partPnl || 0) + partPnl; this.st.day.realized += partPnl;
         (pos.outs ||= []).push([Date.now(), +f.avg, +f.qty]); // 📏 나눠 판 기록 (매도 회의 실제 경로 채점: 들고 간 뒤 판 값 평균)
-        if (why === 'partial') {
+        if (why === 'partial' && pos.tp3) this.ui.fx('win'); // 🐞 v226.14 📈 분할 익절 단계: 말·선·추적은 tp3Act 가 (틀린 '최고가에서 X% 빠지면' 말 안 함)
+        else if (why === 'partial') {
           pos.partialDone = true; pos.peak = px;
           pos.trailPct = Math.min(3, Math.max(0.8, (pos.entry - pos.initStop) / pos.entry * 100));
           pos.stop = Math.max(pos.stop, pos.entry * (1 + roundTripPct(this.cfg) / 100));

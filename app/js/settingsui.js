@@ -471,3 +471,23 @@ export function setupSettingsUI({ form, status } = {}) {
   };
   return api;
 }
+
+// 🐞 v226.14 ⚙ 숫자 칸 저장: 빈 칸은 예전 값 그대로 (예전엔 Number('') = 0 으로 저장 → 하루 손실 0% 면 매수 전부 막힘 등)
+//  0 이하가 말이 안 되는 칸도 예전 값 · 범위 밖은 끝값으로 · get(k) → 칸 글 (없으면 null) · 돌려줌: 예전 값으로 둔 칸 수
+export const NUM_POS = new Set(['dailyLossPct', 'capitalKRW', 'maxPositionPct', 'riskPerTradePct', 'maxTradesPerDay', 'analysisEveryMin', 'approvalTimeoutMin', 'debateRounds', 'candidates']);
+export const NUM_MIN = { maxOpen: 1, feePct: 0.01, aiDailyBudgetKRW: 0, timeStopMin: 0, partialTakePct: 0, reuseMin: 0, minConfidence: 0, minSizePct: 0, probeBand: 0, reviewTalkCap: 0, noEntryMin: 0, flattenMin: 0 };
+export function numsSave(c, get, keys) {
+  let kept = 0;
+  for (const k of keys) {
+    const raw = get(k);
+    if (raw == null) continue;
+    if (String(raw).trim() === '') { if (k !== 'maxLossPct') kept++; continue; } // 빈 칸: 예전 값 그대로 (maxLossPct 는 비우면 '매수 강도 따라감' · 따로 처리)
+    let v = Number(raw);
+    if (!Number.isFinite(v)) continue;
+    if (NUM_POS.has(k) && !(v > 0)) { kept++; continue; }
+    if (k in NUM_MIN && v < NUM_MIN[k]) v = NUM_MIN[k];
+    if (k === 'maxOpen') v = Math.round(v);
+    if (c.schedule && k in c.schedule) c.schedule[k] = v; else c[k] = v;
+  }
+  return kept;
+}

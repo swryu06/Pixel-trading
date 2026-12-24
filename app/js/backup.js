@@ -5,6 +5,10 @@
 import { predShrink } from './store.js';
 export const BACKUP_APP = 'pixel-trading-backup';
 export const SECRET_KEYS = ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey', 'tgToken', 'tgChat']; // ✈️ v216 텔레그램 봇 토큰·채팅 ID 도 안 넣음
+// 🐞 v226.14 이 폰 값 그대로 두는 설정 (불러와도 안 바뀜): 가상/실전 모드 · 전달 서버 주소 · 서버 보기 · 자본 · AI 하루 예산 · 오늘 임시 근무(schedule.extra)
+//  SAFE_DEF: 이 폰에 값이 없으면 백업 값도 안 씀 (기본값으로 · 가상·서버 안 봄) · 나머지는 이 폰에 없을 때만 백업 값
+export const KEEP_LOCAL = ['mode', 'relayIP', 'srvMode', 'capitalKRW', 'aiDailyBudgetKRW'];
+const SAFE_DEF = new Set(['mode', 'relayIP', 'srvMode']);
 // 지금 상태 · 금방 다시 생기는 캐시 · 이 폰 저장소 기록(quotaLog: 꽉 차서 줄인 횟수)은 뺌
 export const SKIP = new Set(['tgSent', 'tgStat', 'state', 'lastTick', 'console', 'cacheSeen', 'cacheGaps', 'newsCache', 'reuse', 'chartSel', 'lastResult', 'bkDay', 'quotaLog', 'mcap', 'errlog', 'errdays', 'fold', 'idbAsk', 'setupStats', 'buyStr', 'setupStatsTF', 'srvHost', 'srvRun', 'robust']); // ☁️ v226 서버 표시·근무 상태는 그 기계 것 (폰에 옮기면 안 됨) // 🌵 v196 buyStr: 오늘 가뭄 완화 상태 (날짜가 바뀌면 처음으로) // 📐 v195 setupStats: 차트 자리 성적 (받아 둔 차트로 다시 셈) // 💽 v180 idbAsk: 이 폰에 '오래 보관' 물어봤는지 // 📊 mcap: 시총 캐시 (다시 받으면 됨) · 🧯 errlog·errdays · 📂 fold: 이 폰 화면용
 // 🛡 v170: 깨진 원본 사본('<key>.bad')은 백업에 안 넣음 (설정 사본엔 키가 들어 있을 수 있음)
@@ -70,6 +74,8 @@ export function restoreBackup(obj, ls = globalThis.localStorage, { quota = RESTO
       try {
         const o = JSON.parse(v), cur = JSON.parse(ls.getItem(PREFIX + 'settings') || '{}');
         for (const s of SECRET_KEYS) { delete o[s]; if (cur[s]) o[s] = cur[s]; }
+        for (const k of KEEP_LOCAL) { if (Object.prototype.hasOwnProperty.call(cur, k)) o[k] = cur[k]; else if (SAFE_DEF.has(k)) delete o[k]; }
+        if (o.schedule && typeof o.schedule === 'object') { o.schedule = { ...o.schedule, extra: Array.isArray(cur.schedule?.extra) ? cur.schedule.extra : [] }; } // 옛 임시 근무는 안 살림
         val = JSON.stringify(o);
       } catch { continue; }
     }
@@ -124,7 +130,7 @@ export function restoreBackup(obj, ls = globalThis.localStorage, { quota = RESTO
 export function restoreMsg(r) {
   if (!r?.ok) return `✗ ${r?.why || '불러오지 못했습니다'}`;
   const ko = k => RESTORE_KO[k] || k;
-  const parts = [`✓ 기록 ${r.n}종을 불러왔습니다.`];
+  const parts = [`✓ 기록 ${r.n}종을 불러왔습니다. 가상/실전 모드·전달 서버·자본·AI 예산은 이 폰 값 그대로예요.`];
   const cut = Object.entries(r.cut || {});
   if (cut.length) parts.push(`⚠ 폰 저장 공간이 모자라 최근 것만 불러온 기록: ${cut.map(([k, [a, b]]) => `${ko(k)} ${a}→${b}건`).join(' · ')}.`);
   if (r.reset?.length) parts.push(`예전 백업이라 증명 장치 ${r.reset.length}개는 처음부터 다시 증명해요.`);

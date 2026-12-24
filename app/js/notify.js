@@ -204,7 +204,7 @@ function riskWatch(eng, cfg, now) {
   const h = Math.floor(now / 3600e3);
   if (cur.kill && !was.kill) tgSend('⚠ 새 매수 멈춤 · 보유 손절·정리는 계속', `k:${h}`, cfg);
   if (cur.lim && !was.lim) tgSend(day.blocked ? `⚠ 오늘 새 매수 멈춤 · ${String(day.blocked).slice(0, 60)}` : `⚠ 하루 손실 한도 −${cfg.dailyLossPct}% 도달 · 오늘 새 매수 멈춤 (${sgn(loss)}${won(Math.abs(loss))}원 · 평가 포함)`, `L:${d}`, cfg);
-  if ((cur.lv === 'constrained' || cur.lv === 'stopped') && cur.lv !== was.lv) tgSend(`⚠ 브레이크 ${cur.lv === 'stopped' ? '정지' : '매수 중단'} · 오류·거절이 이어짐`, `B:${cur.lv}:${h}`, cfg);
+  if ((cur.lv === 'constrained' || cur.lv === 'stopped') && cur.lv !== was.lv) tgSend(`⚠ 브레이크 ${cur.lv === 'stopped' ? '정지' : '매수 중단'} · ${eng.brakeWhy || '오류·거절이 이어짐'}`, `B:${cur.lv}:${h}`, cfg);
 }
 export function tgRisk(text, key, cfg) { try { if (wants(cfg, 'tgRisk')) tgSend(`🚨 ${text}`, key, cfg); } catch { /* 그대로 */ } }
 

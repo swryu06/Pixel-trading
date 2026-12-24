@@ -239,7 +239,7 @@ test('⑥ 백업 불러오기: 설정·거래 일지부터 · 큰 학습 기록�
   assert.equal(ph2.getItem('pt.journal'), '[]');
   // 다 들어가면 그대로
   const ph3 = capLS({}, 1e9), r3 = B.restoreBackup({ app: B.BACKUP_APP, data: { journal: '[1]', preds: '[2]' } }, ph3);
-  assert.equal(r3.partial, false); assert.equal(B.restoreMsg(r3), '✓ 기록 2종을 불러왔습니다.');
+  assert.equal(r3.partial, false); assert.ok(B.restoreMsg(r3).startsWith('✓ 기록 2종을 불러왔습니다.'));
   assert.match(B.restoreMsg({ ok: false, why: '픽셀 트레이딩 백업 파일이 아닙니다' }), /^✗/);
   // 화면: 오류를 잡고 · 일부면 알림 창 → 다시 시작
   const m = read('js/main.js');
@@ -263,7 +263,7 @@ test('⑦ 5분봉 메모리: 저장하는 봉은 maxBars 까지 · 2시간 넘�
 
 test('⑧ 서비스 워커 pt-v198 · 아이콘 180·512 미리 받음 · 모든 js 포함 · README', () => {
   const sw = read('sw.js');
-  assert.match(sw, /^const V = 'pt-v226.8';$/m);
+  assert.match(sw, /^const V = 'pt-v226.14';$/m);
   for (const f of ['icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png']) assert.ok(sw.includes(`'${f}'`), f);
   const js = readFileSync(new URL('../../app/js/', import.meta.url).pathname + '../index.html', 'utf8');
   assert.match(js, /icon-180\.png/);

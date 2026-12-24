@@ -152,7 +152,10 @@ export const methods = {
     for (const n of ns) {
       if (seen.has(n.id)) continue;
       seen.add(n.id);
-      if (!n.at || now - n.at > UPBIT.freshMin * 60e3 || now < n.at - 5 * 60e3) continue; // 오래된 공지(앱을 처음 켰을 때 등)는 지나감
+      if (!n.at || now < n.at - 5 * 60e3) continue;
+      // 오래된 공지(앱을 처음 켰을 때 등)는 지나감 · 🐞 v226.14 단 유의·종료는 24시간 안이면 남은 시간만큼 막고, 들고 있는 코인은 팖 (화면이 꺼져 늦게 봐도)
+      const old = now - n.at > UPBIT.freshMin * 60e3;
+      if (old && (n.kind === 'listing' || now - n.at > UPBIT.blockH * 3600e3)) continue;
       for (const sym of n.syms) {
         const m = `KRW-${sym}`;
         if (!bm.has(m)) continue;
@@ -163,12 +166,17 @@ export const methods = {
           continue;
         }
         if (!n.krw) { this.log?.(`📢 업비트 ${KIND_WORD[n.kind]} 공지 "${n.title}": ${n.mk.join('·')} 마켓만이라 빗썸 ${name(m)}은 그대로 (안 막고 안 팖)`); continue; } // 🔧 v209 검사: 원화 마켓(또는 코인 전체) 공지만
-        (this.st.upBlock ||= {})[m] = now + UPBIT.blockH * 3600e3;
-        this.ui.say('NOVA', `🚨 업비트 ${KIND_WORD[n.kind]} 공지: "${n.title}". 빗썸 ${name(m)}도 크게 흔들릴 수 있어 24시간 새로 사지 않습니다.`);
-        for (const pos of this.st.positions.filter(p => p.market === m)) {
+        const held = this.st.positions.filter(p => p.market === m);
+        const ub = this.st.upBlock ||= {};
+        ub[m] = Math.max(ub[m] || 0, (old ? n.at : now) + UPBIT.blockH * 3600e3);
+        if (old && !held.length) continue; // 늦게 본 공지 · 안 든 코인: 조용히 남은 시간만 막음
+        this.ui.say('NOVA', `🚨 업비트 ${KIND_WORD[n.kind]} 공지: "${n.title}". 빗썸 ${name(m)}도 크게 흔들릴 수 있어 ${old ? '공지 뒤 ' : ''}24시간 새로 사지 않습니다.`);
+        for (const pos of held) {
           const px = this.prices[m] || pos.entry;
           this.ui.say('WATCH', `🚨 ${pos.name} 업비트 ${KIND_WORD[n.kind]} 공지라 바로 팝니다.`);
-          if (pos.mode === 'hand') this.askSell(pos, 'upwarning', px); else await this.close(pos, 'upwarning', px);
+          if (pos.mode === 'hand') this.askSell(pos, 'upwarning', px);
+          else if (this.closing?.has(pos.id) || pos.adding) { pos.sellAgain ||= { why: 'upwarning', at: 0 }; this.save(); } // 🐞 v226.14 다른 매도·더 사기 중: 끝나면 다시 팖 (공지는 한 번만 보므로)
+          else await this.close(pos, 'upwarning', px);
         }
       }
     }

@@ -176,7 +176,7 @@ test('3 AI 예산: 다 써도 코드 매수(entryBlock)는 안 막음 · AI 회�
   assert.equal(room.ok, false); assert.match(room.why, /복기·보고 몫/);
   const eng = read('app/js/engine.js'), sh = read('app/js/engine-shadow.js');
   assert.match(eng, /\|\| aiMeetOut\(this\.st\.day, this\.cfg\); \/\/ 🔧 v199 AI 예산은 AI 회의만 막음/, '정기·앞당긴 회의(cycle)');
-  assert.match(eng, /costCapUsd: this\.cfg\.aiDailyBudgetKRW \* AI_SIDE\.brake/);
+  assert.match(eng, /costCapUsd: this\.capKRW\(\) \* AI_SIDE\.brake/); // 🐞 v226.14 그날 가장 큰 예산
   assert.match(eng, /if \(u\?\.side\) this\.st\.day\.aiSide =/);
   assert.match(eng, /sellMeetOn\(\) \{ return [^}]*!aiMeetOut\(/, '매도 회의 대신 코드 매도 규칙');
   assert.match(eng, /AI 재확인을 못 해 접습니다/); assert.match(eng, /AI 결재를 못 받아 접습니다/);
