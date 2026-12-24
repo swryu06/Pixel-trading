@@ -288,7 +288,7 @@ test('⚡ 엔진 연결: 근무 중·⚙ 켬일 때만 · 구독 목록 = 보유
 });
 
 test('📦 v197: SW pt-v198 + realtime.js · ⚙ realtimeWs (켬 기본 · 화면 칸) · 🔌 칩 · 📋 현황판 줄 · 화면 다시 보면 깨움 · README', () => {
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v226.1';$/m); assert.match(sw, /'js\/realtime\.js'/);
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v226.2';$/m); assert.match(sw, /'js\/realtime\.js'/);
   assert.equal(S.DEFAULT_SETTINGS.realtimeWs, 'on');
   assert.match(read('app/index.html'), /<select name="realtimeWs"><option value="on">/);
   const main = read('app/js/main.js'); assert.match(main, /c\.realtimeWs = f\.elements\.realtimeWs\.value === 'off' \? 'off' : 'on'/); assert.match(main, /engine\.rtWake\?\.\(\)/); assert.match(main, /leverCard\(engine\.cfg, Date\.now\(\)\) \+ rtBoardHtml\(\)/);
