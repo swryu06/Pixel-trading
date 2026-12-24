@@ -137,13 +137,20 @@ export function liveSigs(bars, tf, now = Date.now(), K = CS) {
 //  from(ms): 이 시각 이하 신호 봉은 건너뜀 (1분봉 쌓기) · 돌려줌 { evs: [{ t, k, net, p, c }], lastT: 끝까지 걸어 본 마지막 신호 봉 시각 }
 //  🔧 v209 검사: nx(ms) = 종류마다 다음 신호를 셀 수 있는 시각 (앞 거래가 끝나는 봉) · 1분봉 쌓기에서 부를 때마다 이어 받음 (겹친 거래를 따로 세지 않음)
 //   기준선(_b)은 봉 번호가 아니라 시각으로 뽑음 (창이 미끄러져도 hold 봉마다 한 번)
-export function sigBacktest(done, tf, rt, { cap = 1.5, K = CS, from = -Infinity, to = Infinity, base = true, nx = null } = {}) {
+export function sigBacktest(...a) { const g = sigGen(...a); let r; while (!(r = g.next()).done); return r.value; }
+// 🔧 v226.15 같은 시험을 몇천 봉마다 쉬어 가며 (5분봉 90일 = 2만6천 봉을 한 번에 돌면 아이폰 화면이 0.5~1초 멈춤)
+export async function sigBacktestAsync(...a) { const g = sigGen(...a); let r; while (!(r = g.next()).done) await new Promise(res => setTimeout(res, 0)); return r.value; }
+const SIG_CHUNK = 2000;
+function* sigGen(done, tf, rt, { cap = 1.5, K = CS, from = -Infinity, to = Infinity, base = true, nx = null } = {}) {
   const hold = K.hold[tf], n = (done || []).length, evs = [], bar = tf * 60e3;
   const next = { bo: fin(nx?.bo) ? nx.bo : -Infinity, sq: fin(nx?.sq) ? nx.sq : -Infinity, _b: fin(nx?._b) ? nx._b : -Infinity };
   let lastT = null;
   if (n < K.warm + hold + 2) return { evs, lastT, nx: next };
-  const ss = squeezeSeries(done), bo = done.map((_, i) => boFired(done, i));
+  const ss = squeezeSeries(done), bo = new Array(n);
+  for (let i = 0; i < n; i++) { bo[i] = boFired(done, i); if ((i + 1) % SIG_CHUNK === 0) yield; }
+  yield;
   for (let i = K.warm; i + hold < n; i++) {
+    if ((i - K.warm + 1) % SIG_CHUNK === 0) yield;
     const t = barMs(done[i]); lastT = t;
     if (t > to) break; // 🔧 검사: 볼 코인에서 빠진 뒤 신호는 안 셈 (그 전 신호만 끝까지 채점)
     if (!(t > from)) continue;
@@ -368,7 +375,7 @@ export const methods = {
       const m = coins.filter(due).sort((a, b) => (st.u5[a]?.v === 2) - (st.u5[b]?.v === 2) || (st.u5[a]?.at || 0) - (st.u5[b]?.at || 0))[0];
       if (!m) return null;
       const S = await cc.load(m, 5, now, false).catch(() => null); if (!S?.n) return null;
-      const { evs } = sigBacktest(colsToBars(S), 5, this.csRt(m), { cap: this.csCap() });
+      const { evs } = await sigBacktestAsync(colsToBars(S), 5, this.csRt(m), { cap: this.csCap() }); // 🔧 v226.15 쉬어 가며
       const end = evs.reduce((x, e) => Math.max(x, e.t || 0), 0), w = {}; for (const e of evs) if (e.k !== '_b' && e.p) w[e.k] = binAdd(w[e.k], e.t, end, 90 * 86400e3, e.net); // 🧪 v207 시간 칸 (거르기 통과 신호)
       const st2 = csState(); st2.u5[m] = { a: aggOf(evs), at: now, n: S.n, v: 2, w };
       const ks = Object.keys(st2.u5).sort((a, b) => (st2.u5[b].at || 0) - (st2.u5[a].at || 0));

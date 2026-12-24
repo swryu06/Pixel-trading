@@ -156,24 +156,49 @@ const SFX = { paper: [[1568, .02], [1319, .02], [1047, .03]], work: [[523, .05],
 // ── 콘솔 기록
 const logs = S.load('console', []);
 let filter = 'all';
+// 🔧 v226.15 대화 한 줄마다 1MB 기록 전체를 읽고·재고·다시 쓰던 것 → 화면 기록(logs)에 바로 넣고 저장은 2초에 한 번 묶어서
+//  (화면을 닫거나 숨기면 바로 저장) · 화면은 새 줄만 붙임 (펼친 긴 메시지가 새 줄 때문에 접히지 않게)
+let logPend = [], logTimer = null;
+function flushLog() {
+  if (logTimer) { clearTimeout(logTimer); logTimer = null; }
+  if (!logPend.length) return;
+  const items = logPend; logPend = [];
+  try { const kept = S.appendMany('console', items); logs.splice(0, logs.length, ...kept); } catch { /* 저장 실패: 화면 기록은 그대로 */ }
+}
+window.__ptFlushLog = flushLog; // 시험용: 묶어 둔 대화를 바로 저장
+try { addEventListener('pagehide', flushLog); document.addEventListener('visibilitychange', () => { if (document.hidden) flushLog(); }); } catch { /* 저장은 2초 묶음으로 */ }
 function pushLog(who, text) {
-  const kept = S.append('console', { who, text: redact(text), t: Date.now() });
-  logs.splice(0, logs.length, ...kept);
-  renderLog();
+  const item = { who, text: redact(text), t: Date.now() };
+  logs.push(item); logPend.push(item); if (logs.length > 5000) logs.splice(0, logs.length - 5000); // 저장이 계속 실패해도 화면 기록은 한도 안
+  logTimer ||= setTimeout(flushLog, 2000);
+  renderLog(item);
 }
 const txtHtml = text => { const sh = shortLine(text); return sh ? `<details class="more"><summary>${esc(sh)} <small class="muted">＋</small></summary>${esc(text)}</details>` : esc(text); };
-function renderLog() {
-  const box = $('#log');
-  const show = logs.filter(l => filter === 'all' || (filter === 'debate' ? DEBATE.has(l.who) : l.who !== 'SYS' && !DEBATE.has(l.who))).slice(-120);
+const LOG_ROWS = 120;
+const logPass = l => filter === 'all' || (filter === 'debate' ? DEBATE.has(l.who) : l.who !== 'SYS' && !DEBATE.has(l.who));
+const logKey = l => esc(`${l.t}|${l.who}`);
+function logRow(l) {
+  const w = dw(l.who), a = AGENTS[w]; // 🔧 v192 도현 빼기면 도현 몫 말은 다인 이름·직책·색으로 (기록 키는 그대로)
+  const time = new Date(l.t).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Seoul' });
+  if (l.gr) return `<div class="msg grv" data-k="${logKey(l)}" style="--c:${a ? (isDark(a.shirt) ? a.acc : a.shirt) : '#888'}"><span class="who" data-who="${esc(w)}">${esc(nameOf(w))}</span><span class="role">단체 복기 · <span class="t">${time}</span></span><div class="txt"><details class="more"><summary>${esc(l.gr)} <small class="muted">＋</small></summary><div class="grtx">${esc(l.text).replace(/\n/g, '<br>')}</div>${l.grAt ? `<button type="button" class="grplay" data-grat="${+l.grAt}">🎬 다시 보기</button>` : ''}</details></div></div>`; // 🗣 v220 접힌 카드
+  return l.who === 'SYS'
+    ? `<div class="msg sys" data-k="${logKey(l)}"><span class="who">SYS</span><span class="t">${time}</span><div class="txt muted">${esc(l.text)}</div></div>`
+    : `<div class="msg" data-k="${logKey(l)}" style="--c:${a ? (isDark(a.shirt) ? a.acc : a.shirt) : '#888'}"><span class="who" data-who="${esc(w)}">${esc(nameOf(w))}</span><span class="role">${esc(ROSTER[w] || (w === 'GUARD' ? '코드 안전장치' : ''))} · <span class="t">${time}</span></span><div class="txt">${txtHtml(koNames(l.text))}</div></div>`;
+}
+// add: 방금 들어온 한 줄 (같은 거르기로 그려져 있으면 그 줄만 붙임) · 없으면 전체 (펼쳐 둔 줄은 다시 펼침)
+function renderLog(add = null) {
+  const box = $('#log'); if (!box) return;
   const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
-  box.innerHTML = show.map(l => {
-    const w = dw(l.who), a = AGENTS[w]; // 🔧 v192 도현 빼기면 도현 몫 말은 다인 이름·직책·색으로 (기록 키는 그대로)
-    const time = new Date(l.t).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Seoul' });
-    if (l.gr) return `<div class="msg grv" style="--c:${a ? (isDark(a.shirt) ? a.acc : a.shirt) : '#888'}"><span class="who" data-who="${esc(w)}">${esc(nameOf(w))}</span><span class="role">단체 복기 · <span class="t">${time}</span></span><div class="txt"><details class="more"><summary>${esc(l.gr)} <small class="muted">＋</small></summary><div class="grtx">${esc(l.text).replace(/\n/g, '<br>')}</div>${l.grAt ? `<button type="button" class="grplay" data-grat="${+l.grAt}">🎬 다시 보기</button>` : ''}</details></div></div>`; // 🗣 v220 접힌 카드
-    return l.who === 'SYS'
-      ? `<div class="msg sys"><span class="who">SYS</span><span class="t">${time}</span><div class="txt muted">${esc(l.text)}</div></div>`
-      : `<div class="msg" style="--c:${a ? (isDark(a.shirt) ? a.acc : a.shirt) : '#888'}"><span class="who" data-who="${esc(w)}">${esc(nameOf(w))}</span><span class="role">${esc(ROSTER[w] || (w === 'GUARD' ? '코드 안전장치' : ''))} · <span class="t">${time}</span></span><div class="txt">${txtHtml(koNames(l.text))}</div></div>`;
-  }).join('') || '<p class="empty">아직 대화가 없습니다. 근무 시작을 눌러 주세요.</p>';
+  if (add && box.dataset.f === filter && box.querySelector(':scope > .msg')) {
+    if (!logPass(add)) return;
+    box.insertAdjacentHTML('beforeend', logRow(add));
+    const ms = box.querySelectorAll(':scope > .msg'); for (let i = 0; i < ms.length - LOG_ROWS; i++) ms[i].remove();
+  } else {
+    const open = new Set([...box.querySelectorAll('.msg[data-k] details[open]')].map(d => d.closest('.msg')?.dataset.k));
+    box.innerHTML = logs.filter(logPass).slice(-LOG_ROWS).map(logRow).join('') || '<p class="empty">아직 대화가 없습니다. 근무 시작을 눌러 주세요.</p>';
+    if (open.size) for (const el of box.querySelectorAll('.msg[data-k]')) if (open.has(el.dataset.k)) el.querySelector('details')?.setAttribute('open', '');
+    box.dataset.f = filter;
+  }
   if (atBottom) box.scrollTop = box.scrollHeight;
   box.onclick ||= e => { const g = e.target?.closest?.('.grplay[data-grat]'); if (g) { grReplay(+g.dataset.grat); return; } const el = e.target?.closest?.('.who[data-who]'); if (el && NOTE_OK(el.dataset.who)) openSheet(el.dataset.who); }; // 🔧 v192 이름을 누르면 그 직원 노트 (다인: 판정 이유 · 한 번만 걸음)
 }
@@ -551,7 +576,14 @@ const ui = {
   },
   // 📏 계산 보기용: calc(직원별 계산) · need(실제 기준) · needBase(기본 기준) · bar(🛑 브레이크) · vr(영민 판단 재사용) · pre(코드 점수만 · 분위기 판정 전)
   result: res => { calcOpen.clear(); lastResult = { at: Date.now(), decision: res.decision, market: res.market, name: res.name, board: res.board, regime: res.regime, notes: res.notes || null, ...(res.calc ? { calc: res.calc } : {}), ...(Number.isFinite(res.need) ? { need: res.need } : {}), ...(Number.isFinite(res.needBase) ? { needBase: res.needBase } : {}), ...(res.bar ? { bar: res.bar } : {}), ...(res.vr ? { vr: res.vr } : {}), ...(res.kp ? { kp: res.kp } : {}), ...(res.evg ? { evg: res.evg } : {}), ...(res.pre || res.reason === 'precheck' ? { pre: res.pre || {} } : {}) }; S.save('lastResult', lastResult); renderVerdict(); },
-  alert: () => { office.alert(); beep(SFX.alert); if (navigator.vibrate) navigator.vibrate([200, 100, 200]); showTab('office'); },
+  // 🔧 v226.15 알림: 🌙 절전 화면을 닫고(결재·매도 지시·악재가 검은 화면 뒤에 숨지 않게) · 판 가격 입력 중이거나 '지금 매도' 중이면 탭을 안 바꿈 (🔔 칩으로)
+  //  tab: 볼 곳 (결재·매수 추천 = 사무실 · ✋ 직접 매도 지시 = 트레이딩)
+  alert: (tab = 'office') => {
+    try { exitSleep(); } catch { /* 절전 화면 없음 */ }
+    office.alert(); beep(SFX.alert); if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+    const busy = document.activeElement?.matches?.('#positions input') || selling.size > 0;
+    if (!busy) showTab(tab);
+  },
   fx: kind => { office.burst(kind === 'surge' ? 'buy' : kind); beep(SFX[kind] || SFX.buy); if (kind === 'buy') try { floor?.bought(); } catch { /* 화면만 */ } }, // 🔧 v212.1 'surge' = 급등 알림 (매수 아님)
   popup: o => pxPop(o),
   deskSig: () => { office.deskSig = Date.now(); }, // 🎯 v212 유진 모니터 벽 깜빡
@@ -798,6 +830,7 @@ function renderVerdict() {
 }
 
 const soldDraft = {};
+const selling = new Set(); // 🔧 v226.15 '지금 매도'를 누른 보유 (끝나거나 실패할 때까지 버튼 '매도 중…')
 // 💰 자산 칸: 실전은 빗썸 실제 계좌(원화 + 가진 코인 전부를 지금 가격으로, 1분마다), 못 읽으면 앱 몫(맡긴 돈 + 누적 손익 + 평가 손익)
 function assetCells(e) {
   if (e.cfg.mode === 'dry') return [['자산(가상)', `<b>${won(e.equity())}</b>`], ['가상 현금', `<b>${won(e.st.cash ?? e.cfg.capitalKRW)}</b>`]];
@@ -823,22 +856,35 @@ function renderTrade(e) {
     ...cumCells(e),
   ].map(([k, v]) => `<div><span>${k}</span>${fitB(v)}</div>`).join('');
   const typing = document.activeElement?.matches?.('#positions input'); // 판 가격 입력 중이면 다시 그리지 않음
-  if (!typing) $('#positions').innerHTML = st.positions.map(p => {
+  // 🔧 v226.15 보유 칸: 줄 모양(코인·버튼·매도 중·빨간 줄)이 같으면 % 글자만 고침 (예전엔 1초마다 버튼까지 새로 그려 누른 게 자주 무시됨)
+  const rows = st.positions.map(p => {
     const px = e.prices[p.market] || p.entry, pct = (px / p.entry - 1) * 100;
     const age = Math.floor((Date.now() - p.openedAt) / 60e3);
     const sc = p.scalp ? ` <span class="muted">${p.exitStyle ? `${p.exitStyle === 'ride' ? '📐' : '⭐'}${STYLE_KO[p.exitStyle]} ` : ''}${p.split ? '✂ ' : ''}⚡ ${p.checked ? `점검 통과 · ${(p.maxMin || 60) - age}분 안에 정리` : `${Math.max(0, 20 - age)}분 뒤 점검`}</span>` : '';
     const info = `<b>${esc(p.name)}</b> <span class="muted">${ML(p.mode)}</span>${sc}<br><span class="${signCls(pct)}">${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%</span> · 진입 ${price(p.entry)} · 손절 ${price(p.stop)} · 목표 ${price(p.target)}`;
-    if (p.mode !== 'hand') return `<div class="row"><div>${info}${p.exitFail?.alarmAt ? `<p class="sellnow">${esc(e.exitFailLine(p))}</p>` : ''}</div><button data-sell="${esc(p.id)}">지금 매도</button></div>`; // 🚨 손절류 매도가 안 됨: 빨간 줄
+    const id = esc(p.id);
+    if (p.mode !== 'hand') { const sl = selling.has(p.id), fl = p.exitFail?.alarmAt ? `<p class="sellnow">${esc(e.exitFailLine(p))}</p>` : ''; return { id, rid: p.id, k: `s|${p.id}|${sl}|${!!fl}`, info: info + fl, html: `<div class="row"><div data-pi="${id}">${info}${fl}</div><button data-sell="${id}"${sl ? ' disabled' : ''}>${sl ? '매도 중…' : '지금 매도'}</button></div>` }; } // 🚨 손절류 매도가 안 됨: 빨간 줄
     const ask = p.sellAsk ? `<p class="sellnow">🚨 지금 빗썸 앱에서 전량 파세요 (${esc(EXIT_LABEL[p.sellAsk.why] || p.sellAsk.why)})</p>` : '';
-    return `<div class="row hand"><div>${info}${ask}</div><div class="sold"><input data-soldpx="${esc(p.id)}" type="number" inputmode="decimal" step="any" placeholder="판 가격" aria-label="판 가격"><button data-sold="${esc(p.id)}">팔았어요</button></div></div>`;
-  }).join('') || '<p class="empty">보유 코인 없음</p>';
-  document.querySelectorAll('[data-sell]').forEach(b => b.onclick = () => { b.disabled = true; engine.sellNow(b.dataset.sell); });
-  if (!typing) document.querySelectorAll('[data-soldpx]').forEach(i => { const p = st.positions.find(x => x.id === i.dataset.soldpx); i.value = soldDraft[p.id] ?? (e.prices[p.market] || p.entry); i.oninput = () => { soldDraft[p.id] = i.value; }; });
-  document.querySelectorAll('[data-sold]').forEach(b => b.onclick = () => {
-    const px = +document.querySelector(`[data-soldpx="${b.dataset.sold}"]`).value;
+    return { id, rid: p.id, k: `h|${p.id}|${!!ask}`, info: info + ask, html: `<div class="row hand"><div data-pi="${id}">${info}${ask}</div><div class="sold"><input data-soldpx="${id}" type="number" inputmode="decimal" step="any" placeholder="판 가격" aria-label="판 가격"><button data-sold="${id}">팔았어요</button></div></div>` };
+  });
+  const posEl = $('#positions'), pk = rows.map(x => x.k).join('\n');
+  if (posEl.__k === pk && rows.length) { for (const x of rows) { const d = posEl.querySelector(`[data-pi="${CSS.escape(x.rid)}"]`); if (d && d.__h !== x.info) { d.innerHTML = x.info; d.__h = x.info; } } }
+  else if (!typing) {
+    posEl.innerHTML = rows.map(x => x.html).join('') || '<p class="empty">보유 코인 없음</p>'; posEl.__k = pk;
+    document.querySelectorAll('[data-soldpx]').forEach(i => { const p = st.positions.find(x => x.id === i.dataset.soldpx); i.value = soldDraft[p.id] ?? (e.prices[p.market] || p.entry); i.oninput = () => { soldDraft[p.id] = i.value; }; });
+  }
+  posEl.onclick ||= ev => { // 한 번만 (줄을 새로 그려도 그대로)
+    const b = ev.target?.closest?.('button[data-sell],button[data-sold]'); if (!b || b.disabled) return;
+    if (b.dataset.sell) {
+      const id = b.dataset.sell; if (selling.has(id)) return;
+      selling.add(id); b.disabled = true; b.textContent = '매도 중…';
+      Promise.resolve().then(() => engine.sellNow(id)).catch(err => ui.say('GUARD', `지금 매도 실패: ${err?.message || err} · 다시 누르거나 빗썸 앱에서 직접 파세요`)).finally(() => { selling.delete(id); posEl.__k = null; try { render(); } catch { /* 다음 초에 */ } }); // 🔧 v226.15 실패하면 말함 (예전엔 조용히 실패)
+      return;
+    }
+    const px = +document.querySelector(`[data-soldpx="${CSS.escape(b.dataset.sold)}"]`)?.value;
     b.disabled = true; delete soldDraft[b.dataset.sold];
     engine.confirmSold(b.dataset.sold, px).catch(err => { b.disabled = false; ui.say('GUARD', err.message); });
-  });
+  };
   const r = lastResult;
   const ws = st.waits || [];
   $('#waits').innerHTML = ws.length ? ws.map(w => `<div class="row"><span>${w.kind === 'breakout' ? '⚡ 돌파' : w.scalp ? '⚡ 눌림' : '⏳'} ${esc(w.name)} <span class="muted">${esc(nameOf(dw(w.by)))} 판단 · ${new Date(w.expiresAt).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}까지</span></span><b>${w.entry.toLocaleString()}원 <small class="muted">(${w.kind === 'breakout' ? '+' + w.upPct : '-' + w.dropPct}%)</small></b></div>`).join('') : '<p class="empty">기다리는 코인 없음. "좋은데 지금은 비싸다"는 판정이 나오면 여기서 더 낮은 가격을 기다립니다.</p>';
@@ -863,13 +909,16 @@ function openRecap(date = engine.ph().kst.date) {
 }
 // 회의 다시 보기: 지난 회의를 말풍선으로 재생
 let replayT = null;
+// 🔧 v226.15 다시 보기와 🗣 단체 복기 장면이 겹치지 않게: 다시 보기를 틀면 복기 장면을 멈추고, 복기 장면은 다시 보기가 끝난 뒤에
+function stopReplay() { if (replayT) { clearInterval(replayT); replayT = null; ui.stage('', -1); } }
 function replay(m) {
-  clearInterval(replayT); showTab('office');
+  clearInterval(replayT); replayT = null; showTab('office');
+  try { grPlayer?.stop(); } catch { /* 복기 장면 없음 */ }
   if (engine.busy) { office.say(dw('ZEN'), '지금은 회의 중이라 다시 보기는 회의가 끝난 뒤에 할게요.'); return; }
   office.clearBubbles();
   let i = 0;
   const next = () => {
-    if (i >= m.lines.length || engine.busy) { clearInterval(replayT); ui.stage('', -1); return; }
+    if (i >= m.lines.length || engine.busy) { clearInterval(replayT); replayT = null; ui.stage('', -1); return; }
     const l = m.lines[i++];
     office.say(dw(l.who), koNames(l.text)); talkSfx(dw(l.who));
     $('#stage-name').textContent = `▶ 회의 다시 보기 ${i}/${m.lines.length}`;
@@ -1766,6 +1815,8 @@ function drawSleep() {
     + `<div>${au ? `⚡ 오토 ${au.bought}/${au.maxBuys || '∞'}${left != null ? ` · ${Math.floor(left / 3600e3)}:${String(Math.floor(left / 60e3) % 60).padStart(2, '0')} 뒤 종료${au.sellAtEnd ? '·전량 매도' : ''}` : ''}` : engine.timer ? '● 근무 중' : '근무 멈춤'}</div>`
     + `<div>오늘 ${won(st.day.realized)} · 보유 ${st.positions.length}개</div>${pos}`
     + st.positions.filter(p => p.exitFail?.alarmAt).map(p => `<div class="xf">${esc(engine.exitFailLine(p))}</div>`).join('') // 🚨 안 팔리는 손절류 매도
+    + st.positions.filter(p => p.sellAsk).map(p => `<div class="xf">🚨 지금 빗썸 앱에서 ${esc(p.name)} 전량 매도</div>`).join('') // 🔧 v226.15 ✋ 직접 매도 지시
+    + (st.pending ? `<div class="xf">📝 결재 대기: ${esc(st.pending.name || st.pending.market || '')}</div>` : '') // 🔧 v226.15 결재 요청
     + `<div class="hint">두 번 탭하면 돌아갑니다</div>`;
   // 화면에 잔상이 남지 않게 1분마다 자리를 조금씩 옮김
   const m = Math.floor(Date.now() / 60e3);
@@ -1939,22 +1990,23 @@ function srvDesk() {
 const grPlayer = makePlayer(office, { hold: () => office.reviewBusy() });
 let grPend = null; // 아직 끝까지 못 보여 준 밤 복기 { s, until }
 function grPost(s) {
+  flushLog(); // 🔧 v226.15 묶어 둔 대화 먼저 저장 (순서 그대로)
   const kept = S.append('console', { who: 'CHIEF', text: redact((s.lines || []).map(x => `${nameOf(x.k)}: ${x.t}`).join('\n')), t: Date.now(), gr: scriptHead(s), grAt: s.at });
   logs.splice(0, logs.length, ...kept); renderLog();
 }
-function grReplay(at) { const s = grState().list.find(x => x.at === at); if (!s) { pushLog('SYS', '🎬 그 복기는 없어요 (새 복기로 바뀌었거나 오래돼서 지워짐).'); return; } grPend = null; showTab('office'); grPlayer.play(s); }
+function grReplay(at) { const s = grState().list.find(x => x.at === at); if (!s) { pushLog('SYS', '🎬 그 복기는 없어요 (새 복기로 바뀌었거나 오래돼서 지워짐).'); return; } grPend = null; showTab('office'); stopReplay(); grPlayer.play(s); }
 function grNow() {
   try {
     if (S.roWatch() || engine.roOn) { pushLog('SYS', '🪟 이 창은 보기만 해요. 지금 복기는 매매하는 창에서 해 주세요.'); return; }
     const r = manualReview({ trades: J.trades(), preds: J.preds(), aut: autLog(), cfg: engine.cfg });
     if (r.wait) { pushLog('SYS', `🗣 지금 복기는 10분에 한 번이에요 (${r.wait}분 뒤).`); renderGr(); return; }
-    grPost(r.s); renderGr(); showTab('office'); if (r.s.n) { grPend = null; grPlayer.play(r.s); }
+    grPost(r.s); renderGr(); showTab('office'); if (r.s.n) { grPend = null; stopReplay(); grPlayer.play(r.s); }
   } catch (e) { pushLog('SYS', `🗣 복기 오류: ${e.message}`); }
 }
 function grTry() {
   const p = grPend; if (!p) return;
   if (Date.now() > p.until) { grPend = null; return; } // 30분 지나면 포기 (기록 카드는 남음)
-  if (grPlayer.playing) return; // 다른 장면(다시 보기 등)이 도는 중
+  if (grPlayer.playing || replayT) return; // 다른 장면(다시 보기 등)이 도는 중
   grPlayer.play(p.s).then(ok => { if (ok && grPend === p) grPend = null; }, () => {});
 }
 function grTick() {

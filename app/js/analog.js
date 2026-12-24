@@ -124,24 +124,54 @@ export function buildScenes(series, btcBars) {
   return { rows, now };
 }
 const dist = (x, y) => { let s = 0; for (let k = 0; k < x.length; k++) { const d = x[k] - y[k]; s += W[k] * d * d; } return s; };
+// 기준선(장면 전체 평균)은 R 단위(손절 1 = 1)로 손절·목표·비용 비율마다 한 번만 걸음 (🔧 v226.15: 예전엔 코인마다 처음부터 다시 걸어 스캔마다 화면이 1~5초 멈춤)
+//  비율은 2% 칸으로 묶음 (같은 칸이면 같은 기준선) · 장면 모음이 바뀌면 새로
+const BASE_MEMO = new WeakMap(), qz = x => Math.round(Math.log(Math.max(1e-6, x)) * 50);
+function baseR(scenes, sR, tR, rR) {
+  let m = BASE_MEMO.get(scenes); if (!m) { m = new Map(); BASE_MEMO.set(scenes, m); }
+  const key = `${qz(sR)}|${qz(tR)}|${Math.round(rR * 200)}`;
+  if (m.has(key)) return m.get(key);
+  const s0 = Math.exp(qz(sR) / 50), t0 = Math.exp(qz(tR) / 50), r0 = Math.round(rR * 200) / 200, nb = SCALP.maxMin / SCALP.barMin, out = [];
+  for (let j = 0; j < scenes.rows.length; j += ANALOG.baseEvery) {
+    const r = scenes.rows[j]; if (!(r.atr > 0 && Number.isFinite(r.atr))) continue;
+    const sh = s0 * r.atr, v = exitWalk(r.b[r.i].close, r.b.slice(r.i + 1, r.i + 1 + nb), sh, t0 * r.atr, { rt: r0 * sh }) / sh;
+    if (Number.isFinite(v)) out.push(v);
+  }
+  const v = out.length ? out.reduce((t, x) => t + x, 0) / out.length : null;
+  m.set(key, v);
+  return v;
+}
+// 가장 가까운 장면부터 차례로 (전체 정렬 대신 가까운 몇 배만 골라 정렬 · 모자라면 전체)
+function* nearest(rows, q, need) {
+  const n = rows.length, d = new Float64Array(n);
+  for (let i = 0; i < n; i++) { const r = rows[i]; d[i] = r.atr > 0 && Number.isFinite(r.atr) ? dist(q, r.f) : Infinity; }
+  const idx = (_, i) => i, all = () => Array.from({ length: n }, idx).filter(i => Number.isFinite(d[i])).sort((a, b) => d[a] - d[b]);
+  let first = null;
+  if (n > need * 4) {
+    const s = Float64Array.from(d).sort(), th = s[Math.min(n - 1, need * 4)];
+    if (Number.isFinite(th)) first = Array.from({ length: n }, idx).filter(i => d[i] < th).sort((a, b) => d[a] - d[b]);
+  }
+  const seen = new Set();
+  if (first) for (const i of first) { seen.add(i); yield [d[i], rows[i]]; }
+  for (const i of all()) if (!seen.has(i)) yield [d[i], rows[i]];
+}
 // 한 코인의 지금 장면과 가장 비슷한 과거 장면 k개 → 지금 손절·목표·비용으로 승률·기대 수익
+//  🔧 v226.15 본전선에 비용을 넣음 (엔진·새 장면 찾기와 같은 매도 규칙: +1R 뒤 손절선 = 산 값 + 왕복 비용)
 export function analogOf(scenes, market, { stopPct, targetPct, rtPct }) {
   const q = scenes?.now?.[market];
   if (!q || !(stopPct > 0) || !(q.atr > 0)) return null;
-  const sR = stopPct / q.atr, tR = targetPct / q.atr;
-  // 🩹 변동(ATR)이 0인 장면(거래가 거의 없던 순간)은 0으로 나눠 무한대가 돼 평균을 망쳤음 → 뺌
-  const okRow = r => r.atr > 0 && Number.isFinite(r.atr);
-  const net = r => { const sh = sR * r.atr, th = tR * r.atr; return exitWalk(r.b[r.i].close, r.b.slice(r.i + 1, r.i + 1 + SCALP.maxMin / SCALP.barMin), sh, th) / sh * stopPct - rtPct; };
-  const ds = scenes.rows.filter(okRow).map(r => [dist(q.f, r.f), r]).filter(([d]) => Number.isFinite(d)).sort((a, b) => a[0] - b[0]);
+  const sR = stopPct / q.atr, tR = targetPct / q.atr, rR = (rtPct || 0) / stopPct;
+  // 🩹 변동(ATR)이 0인 장면(거래가 거의 없던 순간)은 0으로 나눠 무한대가 돼 평균을 망쳤음 → 뺌 (nearest 가 Infinity 로 뺌)
+  const net = r => { const sh = sR * r.atr, th = tR * r.atr; return exitWalk(r.b[r.i].close, r.b.slice(r.i + 1, r.i + 1 + SCALP.maxMin / SCALP.barMin), sh, th, { rt: rR * sh }) / sh * stopPct - rtPct; };
   const got = [];
-  for (const [d, r] of ds) {
+  for (const [d, r] of nearest(scenes.rows, q.f, ANALOG.k)) {
     if (got.length >= ANALOG.k) break;
     if (got.some(g => g.r.market === r.market && Math.abs(g.r.i - r.i) < ANALOG.spread)) continue; // 같은 순간 겹쳐 세지 않기
     const v = net(r); if (!Number.isFinite(v)) continue;
     got.push({ d, r, v });
   }
   if (got.length < ANALOG.minN) return null;
-  const base = []; for (let j = 0; j < scenes.rows.length; j += ANALOG.baseEvery) { const r = scenes.rows[j]; if (!okRow(r)) continue; const v = net(r); if (Number.isFinite(v)) base.push(v); }
+  const bR = baseR(scenes, sR, tR, rR), base = bR == null ? [] : [bR * stopPct - rtPct];
   const avg = a => a.reduce((s, x) => s + x, 0) / (a.length || 1);
   const ev = avg(got.map(g => g.v)), baseEv = avg(base);
   return {

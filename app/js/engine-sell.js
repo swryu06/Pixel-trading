@@ -234,7 +234,7 @@ export const methods = {
     pos.sellAsk = { why, px, at: Date.now() }; this.save();
     const label = EXIT_LABEL[why] || why;
     this.ui.say('WATCH', `🚨 ${pos.name} ${label} 시점입니다! 빗썸 앱에서 지금 시장가로 전량 팔아 주시고 '팔았어요'를 눌러 주세요. (현재 ${Math.round(px).toLocaleString()}원)`);
-    this.ui.alert();
+    this.ui.alert('trade'); // 🔧 v226.15 '팔았어요' 칸이 있는 트레이딩 탭으로
   },
   // 직접 주문 모드: 대표님이 빗썸 앱에서 판 가격으로 기록
   async confirmSold(id, px) {
@@ -244,8 +244,11 @@ export const methods = {
   },
   async sellNow(id) {
     const pos = this.st.positions.find(p => p.id === id); if (!pos) return;
-    const [t] = await this.api.ticker(pos.market);
-    await this.close(pos, 'manual', +t.trade_price);
+    // 🔧 v226.15 시세 요청이 실패해도 마지막 시세로 팖 (시장가 매도라 값은 기록용) · 그것도 없으면 이유를 알림
+    let px = 0; try { const [t] = await this.api.ticker(pos.market); px = +t?.trade_price || 0; } catch (e) { px = this.prices?.[pos.market] > 0 ? this.prices[pos.market] : 0; if (!(px > 0)) throw new Error(`시세를 못 받음 (${String(e?.message || e).slice(0, 40)})`); }
+    if (!(px > 0)) px = this.prices?.[pos.market] > 0 ? this.prices[pos.market] : 0;
+    if (!(px > 0)) throw new Error('시세를 못 받음');
+    await this.close(pos, 'manual', px);
   },
   // 🚨 손절류 매도 시작 기록 (실전만): 처음 팔기로 한 시각 → 안 팔리면 exitWatch 가 크게 알림
   exitTrack(pos, why, now = Date.now()) {

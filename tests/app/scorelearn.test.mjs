@@ -181,7 +181,8 @@ test('📐 v154 리뷰: 자료를 안 넘기면 10분 기억 (자료가 충분�
 import { LEARN, LEARN_KEY, _resetLearn } from '../../app/js/scorelearn.js';
 test('🔁 학습 시험 기준: 그때 돈 점수(total)가 아니라 기본 공식 · total 은 카드 참고(rLive)만', () => {
   const base = fake(150), ran = base.map(p => ({ ...p, total: 2 * p.parts.TAPE })); // 하준 위주 공식이 이미 돌던 기록
-  const A = learnWeights(base), B = learnWeights(ran);
+  const t0 = LEARN.tPass; LEARN.tPass = 0; // 이 시험은 비교 기준만 봄 (🧪 회의 묶음 t 관문은 따로 시험)
+  let A, B; try { A = learnWeights(base); B = learnWeights(ran); } finally { LEARN.tPass = t0; }
   assert.equal(B.rRef, A.rRef, '기준은 total 과 상관없음');
   assert.ok(A.apply && B.apply, B.why);
   assert.ok(B.rLive > A.rLive, JSON.stringify([A.rLive, B.rLive]));

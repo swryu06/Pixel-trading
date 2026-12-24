@@ -521,7 +521,7 @@ export class Engine {
   liveSync() {
     try {
       if (!rtWanted(this.cfg) || !this.timer || S.roWatch()) { this.rt?.stop(); this.dkFx = new Set(); return; } // 🔧 v213 검사: 실시간 끄면 후보 호가 조회도 멈춤
-      this.rt ||= new Realtime({ onTick: t => this.onRtTick(t), onBar: b => this.onRtBar(b), onBook: b => { try { this.onRtBook?.(b); } catch { /* 다음 */ } try { this.deskBook?.(b); } catch { /* 다음 */ } try { this.huntBook?.(b); } catch { /* 다음 */ } }, onError: msg => { try { errAdd('error', msg, 'realtime.js'); } catch { /* 기록만 */ } } });
+      this.rt ||= new Realtime({ onTick: t => this.onRtTick(t), onBar: b => this.onRtBar(b), onBook: b => { try { this.onRtBook?.(b); } catch { /* 다음 */ } try { this.deskBook?.(b); } catch { /* 다음 */ } try { this.huntBook?.(b); } catch { /* 다음 */ } }, onError: msg => { try { errAdd('net', msg, 'realtime.js'); } catch { /* 기록만 */ } } });
       this.rt.start();
       const st = this.st;
       const base = { held: st.positions.map(p => p.market), pending: [st.pending?.market, ...(st.waits || []).map(w => w.market), ...(this.huntCodes?.() || []), ...(this.deskCodes?.() || [])].filter(Boolean), cands: (st.watch?.coins || []).map(c => c.m) }, c0 = rtCodes(base);
@@ -2325,7 +2325,7 @@ export class Engine {
       if (pos.dk?.hot) trade.hot = 1; // 🔧 v213 검사: 🔥 급등 자리 실전 (v219: 하준 급등 사냥 성적·쉼·관문에 셈 · 데스크 쉼엔 안 셈)
       if (!f.gone) Object.assign(trade, this.exitMeas?.(pos, why, f.avg) || {}); // 📏 손절류 매도: 신호→체결 초 · 손절선보다 아래서 팔린 %
       if (!f.gone) { try { this.xxClose?.(pos, trade, why, f); } catch { /* ⏱🪤 v211B 그림자·실전 줄 */ } }
-      if (!f.gone) { try { this.wallClose?.(pos, trade); } catch { /* 🧱 v210 그림자 채점 */ } this.addCum(trade); J.logTrade(trade); J.scoreLessons(pos.lessonIds, trade.pct); try { this.reArm?.(pos, trade); } catch { /* 🔁 v203 익절 뒤 재진입 감시 */ } }
+      if (!f.gone) { try { this.wallClose?.(pos, trade); } catch { /* 🧱 v210 그림자 채점 */ } this.addCum(trade); J.logTrade(trade); J.scoreLessons(pos.lessonIds, trade.pct, trade.mode || this.cfg.mode); try { this.reArm?.(pos, trade); } catch { /* 🔁 v203 익절 뒤 재진입 감시 */ } }
       else { const g = this.goneTrade(trade, f); this.addCum(g); J.logTrade(g); } // 🧹 '수동 정리': 오늘 손익·손실 한도·누적·일지는 맞게, 학습(부검·복기·유형 성적)엔 안 씀
       if (!f.gone && this.cfg.mode !== 'hand') { try { this.bsClose?.(trade.pct); } catch { /* 🌵 v196 연속 손실 2번이면 완화 한 단계 되돌림 */ } }
       if (!f.gone) this.reviewMaybe().catch(e => this.log(`복기 회의 오류: ${e.message}`));

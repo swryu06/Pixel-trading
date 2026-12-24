@@ -33,7 +33,7 @@ export const TN_MODES = ['auto', 'shadow', 'off'];
 export const tnMode = cfg => (TN_MODES.includes(cfg?.tourney) ? cfg.tourney : 'auto');
 export const DAILY_KEY = 'tnDaily', STATE_KEY = 'tnState';
 // 자기 기준: 📏 브레이크(barCrit)보다 느슨하지 않게 + 선수 4명 중 고르니 p ÷ 4 · 📋 전체 기준은 riskCrit(날짜, 자기 기준, 4)
-const CS_N = 6; // 직원 6명
+const CS_N = () => CS_STAFF.length; // 🔧 v226.15 직원 수 그대로 (v210.2 하준 TAPE 7번째 · 예전엔 6 으로 박혀 Hedge 가 하준 표를 못 봄)
 export const tnOwn = B => Math.max(barCrit(B), (B >= 2 ? tCrit(TN.p / RIVALS.length, B - 1) : null) ?? 99);
 export const tnCrit = (B, held = undefined) => (held === undefined ? riskCrit(B, tnOwn, RIVALS.length) : heldCrit(B, tnOwn, RIVALS.length, held));
 
@@ -50,7 +50,7 @@ export function tnRows(list = [], lo = -Infinity) {
 }
 // ⚖ Hedge (순수): 시각 순 줄 [{ y, v }] → 직원 6명 무게 (합 1) · 표(+/−) × (결과 − 그때까지 평균) 만큼 곱셈 · 조금씩 고르게 되돌림 (바뀌는 실력 따라감)
 export function hedgeW(rows) {
-  const n = CS_N, w = new Array(n).fill(1 / n); let mu = 0, k = 0;
+  const n = CS_N(), w = new Array(n).fill(1 / n); let mu = 0, k = 0;
   for (const r of rows || []) {
     if (!fin(r?.y) || !Array.isArray(r.v)) continue;
     const y = clamp(r.y, TN.lo, TN.hi), g = y - mu;
@@ -224,6 +224,10 @@ export function tnTick(cfg, now = Date.now(), { list = null } = {}) {
     const H = hitsOf(L(), now), m = csTrain(R, H), m6 = csTrain(R, H, NS6); // 🤝 v212 6명(하준 뺌) 모델도 같이 (7명이 확실히 나쁘면 이걸 씀)
     save(CN_KEY, m ? { ...m, at: now, ...(m6 ? { m6 } : {}) } : { at: now, none: true, n: R.length });
     st.hw = hedgeW(R); changed = true; trained = true;
+  }
+  if (Array.isArray(st.hw) && st.hw.length !== CS_STAFF.length) { // 🔧 v226.15 예전 6명 무게 → 바로 다시 배움 · ⚖ Hedge 가 열림·증명 중이었으면 6명 기록이라 처음부터 (그 뒤 날짜로만)
+    st.hw = hedgeW(RW().filter(r => fin(r.y) && r.t <= now && r.t >= now - CS.trainDays * 86400e3)); changed = true;
+    if (st.g?.w === 'hedge') st.g = { cut: dayAdd(today, -1) };
   }
   // 🤝 v212 7명 · 6명 비교: 하루 한 번 (⚙ 와 상관없이 · AI 0원) · 최근 닫힌 14일 줄로 짝 차이 → 7명이 확실히 나쁘면 6명 (저장)
   let c67 = null;

@@ -314,7 +314,7 @@ test('🏆 틱: 5000줄 < 200ms · 합의 모델·⚖ 무게는 6시간에 한 �
   let t = performance.now(); const r1 = T.tnTick({}, N0, { list }); const ms = performance.now() - t;
   console.log(`  5000줄 틱 ${ms.toFixed(0)}ms (날짜 ${r1.added.length}개)`);
   assert.ok(ms < 200, `${ms}ms`); assert.equal(r1.trained, true); assert.equal(r1.added.length, T.TN.dayCap);
-  assert.ok(C.cnModel(), '합의 모델 저장'); assert.equal(T.tnState().hw.length, 6);
+  assert.ok(C.cnModel(), '합의 모델 저장'); assert.equal(T.tnState().hw.length, 7); // 🔧 v226.15 하준 포함 7명
   let r2 = T.tnTick({}, N0 + 60e3, { list }); assert.equal(r2.trained, false); assert.equal(r2.added.length, T.TN.dayCap, '밀린 날은 다음 틱에 이어서 3일');
   for (let i = 2; i < 12 && r2.added.length; i++) r2 = T.tnTick({}, N0 + i * 60e3, { list });
   assert.equal(r2.added.length, 0); assert.equal(T.tnTick({}, N0 + 30 * 60e3, { list }).added.length, 0, '다 채운 뒤 같은 날은 다시 안 읽음');

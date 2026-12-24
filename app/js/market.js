@@ -101,7 +101,8 @@ export async function mapLimit(items, n, fn) {
 }
 export const MIN_PICKS = 3;
 // 🔎 비슷한 장면 점수는 순서를 살짝만 바꿈 (기준선보다 0.3%p 나으면 +0.5, 나쁘면 -0.5까지). 막지는 않음
-export const knnTie = k => { const e = k?.n ? ((k.evCal ?? k.ev) - k.baseEv) : NaN; return Number.isFinite(e) ? Math.max(-0.5, Math.min(0.5, e / 0.3 * 0.5)) : 0; };
+//  🔧 v226.15 차이는 보정 전 ev − 기준선 (보정 evCal 은 모든 코인에 같은 값을 더해 기준선에는 안 더해져서, 거의 다 −0.5 바닥에 붙었음)
+export const knnTie = k => { const e = k?.n ? (k.ev - k.baseEv) : NaN; return Number.isFinite(e) ? Math.max(-0.5, Math.min(0.5, e / 0.3 * 0.5)) : 0; };
 // 팀 눈높이 사전 검사 (AI 0원): SIM은 통과해도 팀이 늘 거절하는 모양(1시간 하락 추세, 과열, 롱 과열, 비트코인 급락장)은
 // 회의 전에 걸러서 "열린 회의는 대부분 매수로" 이어지게 합니다.
 export function teamCheck(f, deriv, btcChg24h, cfg = {}) {
@@ -207,7 +208,7 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
       let btcBars = series.find(x => x.market === 'KRW-BTC')?.bars;
       if (!btcBars) btcBars = await history5(api, 'KRW-BTC', normCandles(await api.candles('KRW-BTC', 5, 200))).catch(() => null);
       const scenes = buildScenes(series, btcBars);
-      for (const s of scored) if (s.sim?.scalp) s.sim.knn = anCalibrate(analogOf(scenes, s.market, s.sim));
+      for (const s of scored) if (s.sim?.scalp) { s.sim.knn = anCalibrate(analogOf(scenes, s.market, s.sim)); await new Promise(r => setTimeout(r, 0)); } // 🔧 v226.15 코인 사이에 쉼 (화면·1초 시계가 안 멈추게)
       if (!ghost) try { sceneStep(series, btcBars, scored, cfg); } catch (e) { log(`시완 새 장면 찾기 실패 (예전 것 그대로): ${e.message}`); } // 🎲 v172 (받은 봉만 · 요청 0)
     } catch (e) { log(`시완 비슷한 장면 계산 실패: ${e.message}`); }
   }
