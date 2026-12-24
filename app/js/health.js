@@ -7,6 +7,7 @@ import * as J from './journal.js';
 import { SCALP } from './sim.js';
 import { RETENTION, IDB_KEYS } from './store.js';
 import { SKIP } from './backup.js';
+import { XH } from './risk.js';
 
 export const HC = { firstMs: 20e3, everyMs: 6 * 3600e3, exMinMs: 5 * 60e3, exForceMs: 60e3, dustKRW: 5000, orderOldMin: 30, pendMin: 30, holdGraceMin: 30, longHoldMin: 24 * 60, lsWarn: 85, lsBad: 95, bigWarn: 0.9, capX: 1.2, bigRows: 30000, realTol: 5000, realFrac: 0.2, jLook: 300, saidKeep: 3 };
 export const LV_KO = { ok: '✓', warn: '⚠', bad: '⛔' };
@@ -25,7 +26,7 @@ const R = (key, ko, lv = 'ok', why = '', fix = '') => ({ key, ko, lv, why, fix }
 const worst = xs => xs.reduce((a, x) => (RANK[x] > RANK[a] ? x : a), 'ok');
 
 // ① 손절선 없는 보유 (없음·숫자 아님 → ⛔ · 매수가 이상인데 본전 이동·추적 기록이 없음 → ⚠)
-const raised = p => !!(p.beDone || p.ride || p.ran || p.partialDone || p.checked || p.trailOn || (fin(+p.peak) && +p.peak > +p.entry));
+const raised = p => !!(p.beDone || p.ride || p.ran || p.partialDone || p.halfDone || p.locked || p.checked || p.trailOn || (fin(+p.peak) && +p.peak > +p.entry));
 export function checkStops(positions = []) {
   const bad = [], warn = [];
   for (const p of positions || []) {
@@ -59,7 +60,7 @@ export function checkOld(positions = [], now = Date.now()) {
   const xs = [];
   for (const p of positions || []) {
     if (!p || p.mode === 'hand' || !fin(+p.openedAt)) continue;
-    const max = +p.maxMin > 0 ? +p.maxMin : p.scalp ? SCALP.maxMin : HC.longHoldMin, age = (now - p.openedAt) / 60e3;
+    const max0 = +p.maxMin > 0 ? +p.maxMin : p.scalp ? SCALP.maxMin : HC.longHoldMin, max = p.xh ? Math.max(max0, XH.maxMin) : max0, age = (now - p.openedAt) / 60e3; // ⏱ v211B 120분 보유(xh)는 정상
     if (age > max + HC.holdGraceMin) xs.push(`${nm(p)} ${Math.round(age)}분${fin(+p.target) && +p.target > 0 ? '' : ' (목표가 없음)'}`);
   }
   return xs.length ? R('old', '오래 보유', 'warn', `최대 보유 시간을 넘김: ${xs.join(', ')}`, '근무가 멈춰 있었는지 확인하고, 필요하면 보유 카드에서 파세요.') : R('old', '오래 보유');
@@ -70,7 +71,7 @@ export function checkDay(st = {}, trades = [], cfg = {}, now = Date.now()) {
   const day = st.day || {}, d = day.date || kday(now), mode = cfg.mode === 'live' ? 'live' : cfg.mode === 'hand' ? 'hand' : 'dry', why = [];
   const tm = t => (t.mode || 'dry') === mode;
   const opened = new Map(); // pid → via (오늘 산 것: 판 것 + 들고 있는 것)
-  for (const t of trades || []) if (t && tm(t) && t.opened && kday(ms(t.opened)) === d) opened.set(t.pid || `${t.market}|${t.opened}`, t.via || '');
+  for (const t of trades || []) if (t && tm(t) && t.opened && fin(ms(t.opened)) && kday(ms(t.opened)) === d) opened.set(t.pid || `${t.market}|${t.opened}`, t.via || '');
   for (const p of st.positions || []) if (p && (p.mode || 'dry') === mode && fin(+p.openedAt) && kday(p.openedAt) === d) opened.set(p.id || `${p.market}|${p.openedAt}`, p.via || '');
   if (!fin(+day.trades)) why.push('오늘 매수 수가 숫자가 아님');
   else if (+day.trades < opened.size) why.push(`오늘 매수 수 ${day.trades}번 < 실제 산 것 ${opened.size}번 (하루 한도가 늦게 걸릴 수 있음)`);
@@ -79,10 +80,14 @@ export function checkDay(st = {}, trades = [], cfg = {}, now = Date.now()) {
     if (n && fin(+day[k]) && +day[k] < n) why.push(`${k} 길 ${day[k]}번 < 실제 ${n}번`);
   }
   if (fin(+day.realized)) {
-    const sum = (trades || []).filter(t => t && tm(t) && kday(ms(t.at)) === d && fin(+t.pnl)).reduce((a, t) => a + +t.pnl, 0)
-      + (st.positions || []).filter(p => p && (p.mode || 'dry') === mode && fin(+p.partPnl)).reduce((a, p) => a + +p.partPnl, 0);
-    const diff = +day.realized - sum;
-    if (Math.abs(diff) > HC.realTol && Math.abs(diff) > Math.abs(sum) * HC.realFrac) why.push(`오늘 실현 손익 ${won(day.realized)}원 ↔ 일지 ${won(sum)}원 (차이 ${won(diff)}원 · 참고)`);
+    const todayT = (trades || []).filter(t => t && tm(t) && fin(ms(t.at)) && kday(ms(t.at)) === d && fin(+t.pnl));
+    const todayP = (st.positions || []).filter(p => p && (p.mode || 'dry') === mode && fin(+p.partPnl));
+    // 날짜를 넘긴 보유는 전날 절반 익절(partPnl)이 섞여 오늘 몫을 알 수 없음 → 그날은 비교 안 함
+    const cross = todayT.some(t => !t.opened || !fin(ms(t.opened)) || kday(ms(t.opened)) !== d) || todayP.some(p => !fin(+p.openedAt) || kday(+p.openedAt) !== d);
+    if (!cross) {
+      const sum = todayT.reduce((a, t) => a + +t.pnl, 0) + todayP.reduce((a, p) => a + +p.partPnl, 0), diff = +day.realized - sum;
+      if (Math.abs(diff) > HC.realTol && Math.abs(diff) > Math.abs(sum) * HC.realFrac) why.push(`오늘 실현 손익 ${won(day.realized)}원 ↔ 일지 ${won(sum)}원 (차이 ${won(diff)}원 · 참고)`);
+    }
   } else why.push('오늘 실현 손익이 숫자가 아님');
   const au = st.auto;
   if (au && au.bought != null && (!fin(+au.bought) || (+au.maxBuys > 0 && +au.bought > +au.maxBuys))) why.push(`오토 매수 수 ${au.bought}/${au.maxBuys}`);
@@ -133,9 +138,9 @@ export function balanceItem(positions = [], acc = [], { prices = {}, skip = new 
   for (const [m, w] of Object.entries(want)) {
     if (skip.has(m)) continue;
     const have = amt((acc || []).find(a => a.currency === m.slice(4))), px = +prices[m] > 0 ? +prices[m] : w.px, short = (w.q - have) * px;
-    if (short > HC.dustKRW) xs.push(`${w.n} 앱 ${+w.q.toFixed(8)}개 · 빗썸 ${+have.toFixed(8)}개 (약 ${won(short)}원 모자람)`);
+    if (short > HC.dustKRW) xs.push({ m, t: `${w.n} 앱 ${+w.q.toFixed(8)}개 · 빗썸 ${+have.toFixed(8)}개 (약 ${won(short)}원 모자람)` });
   }
-  return xs.length ? R('bal', '빗썸 잔고', 'bad', xs.join(' · '), '빗썸 앱에서 잔고·체결 내역을 확인해 주세요. 앱은 자동으로 사고팔지 않아요.') : R('bal', '빗썸 잔고');
+  return xs.length ? { ...R('bal', '빗썸 잔고', 'bad', xs.map(x => x.t).join(' · '), '빗썸 앱에서 잔고·체결 내역을 확인해 주세요. 앱은 자동으로 사고팔지 않아요.'), coins: xs.map(x => x.m).sort() } : R('bal', '빗썸 잔고');
 }
 // ⑩ 오래 걸린 미체결 주문 (N분 넘음 · 취소 안 함)
 export function ordersItem(orders = [], now = Date.now(), minMin = HC.orderOldMin) {
@@ -144,15 +149,17 @@ export function ordersItem(orders = [], now = Date.now(), minMin = HC.orderOldMi
 }
 let exMemo = { at: 0, items: null };
 export function _resetHealth() { exMemo = { at: 0, items: null }; }
-export async function checkExchange({ cfg = {}, st = {}, api = null, prices = {}, closing = null, busy = () => false, now = Date.now(), force = false } = {}) {
+export async function checkExchange({ cfg = {}, st = {}, api = null, prices = {}, closing = null, busy = () => false, seq = () => 0, now = Date.now(), force = false } = {}) {
   if (cfg.mode !== 'live') return [R('bal', '빗썸 잔고', 'ok', '가상·직접 주문 모드라 건너뜀'), R('ord', '미체결 주문', 'ok', '가상·직접 주문 모드라 건너뜀')];
   if (!cfg.bithumbKey || !api || typeof api.accounts !== 'function') return [R('bal', '빗썸 잔고', 'ok', '빗썸 키가 없어 건너뜀'), R('ord', '미체결 주문', 'ok', '빗썸 키가 없어 건너뜀')];
   if (exMemo.items && now - exMemo.at < (force ? HC.exForceMs : HC.exMinMs)) return exMemo.items; // 요청 한도: 5분에 한 번 (🩺 다시 점검 버튼은 1분)
   if (busy()) return exMemo.items || [R('bal', '빗썸 잔고', 'ok', '주문 중이라 다음에'), R('ord', '미체결 주문', 'ok', '주문 중이라 다음에')];
   const out = [];
+  // 잔고 읽는 사이 체결되면 (읽은 잔고는 체결 전 · 앱 보유는 체결 후) 가짜 ⛔ → 읽기 전 실전 보유·주문 번호를 적어 두고 달라졌으면 다음에
+  const snap = () => `${seq()}|${(st.positions || []).filter(p => p && p.mode === 'live').map(p => `${p.id}:${p.qty}`).sort().join(',')}`;
   try {
-    const acc = await api.accounts();
-    if (busy()) out.push(R('bal', '빗썸 잔고', 'ok', '그사이 주문이 오가 다음에'));
+    const s0 = snap(), acc = await api.accounts();
+    if (busy() || snap() !== s0) out.push(R('bal', '빗썸 잔고', 'ok', '그사이 주문이 오가 다음에'));
     else {
       const skip = new Set([...(st.orderIntents || []).map(x => x?.market), ...(st.positions || []).filter(p => closing?.has?.(p.id) || p.selling || p.sellAgain?.at > 0).map(p => p.market)].filter(Boolean));
       out.push(Array.isArray(acc) ? balanceItem(st.positions, acc, { prices, skip }) : R('bal', '빗썸 잔고', 'ok', '잔고를 못 읽어 건너뜀'));
@@ -182,7 +189,7 @@ export async function runHealth(engine, { now = Date.now(), exchange = true, for
     safe(() => checkCaps(loadFn), 'caps', '기록 상한'),
   ];
   if (exchange) {
-    try { items.push(...await checkExchange({ cfg, st, api: engine?.api, prices: engine?.prices || {}, closing: engine?.closing, busy: () => !!(engine?.closing?.size || engine?.broker?.busy?.()), now, force })); }
+    try { items.push(...await checkExchange({ cfg, st, api: engine?.api, prices: engine?.prices || {}, closing: engine?.closing, busy: () => !!(engine?.closing?.size || engine?.broker?.busy?.()), seq: () => engine?.broker?.seq?.() ?? 0, now, force })); }
     catch (e) { items.push(R('bal', '빗썸 잔고', 'ok', `건너뜀 (${String(e?.message || e).slice(0, 40)})`)); }
   }
   const n = items.filter(x => x.lv !== 'ok').length, bad = items.filter(x => x.lv === 'bad').length;
@@ -199,25 +206,20 @@ export function healthHtml(res = lastHealth()) {
   return `<details class="hc" id="hcline"><summary><b>${esc(healthLine(res))}</b> <small class="muted">${esc(t)} · 보고만 (자동으로 안 고침)</small></summary><div class="lvlist">${rows}</div><p><button type="button" class="btn" data-hc-run="1">🩺 다시 점검</button></p></details>`;
 }
 
-// 알림 훅 (v216 notify.js 가 있으면 · 없으면 조용히 넘어감)
-async function notifyHook() {
-  if (typeof globalThis.ptNotify === 'function') return globalThis.ptNotify;
-  try {
-    // 파일이 있을 때만 (앱 저장소에 받아 둔 목록에 있으면 · 없으면 요청도 안 함 → 404 없음)
-    const url = new URL('./notify.js', import.meta.url).href;
-    if (!(await globalThis.caches?.match?.(url))) return null;
-    const m = await import('./notify.js'); const f = m?.notify || m?.send || m?.default; return typeof f === 'function' ? f : null;
-  } catch { return null; }
-}
+// 알림 훅 (v216 notify.js 가 globalThis.ptNotify 를 걸어 두면 · 없으면 조용히 넘어감)
+//  globalThis.ptNotify(text) 하나만 씀 (다른 모양의 함수를 잘못 부르지 않게)
+function notifyHook() { return typeof globalThis.ptNotify === 'function' ? globalThis.ptNotify : null; }
+// 같은 문제 키: 시세 따라 바뀌는 금액('약 N원')은 빼고 점검 + 코인 목록만
+export const dupKey = x => `${x.key}|${Array.isArray(x.coins) ? x.coins.join(',') : String(x.why || '').replace(/[\d,.]+/g, '#')}`;
 // 결과 알리기: ⛔ 는 지훈(WATCH)이 한 번씩 (같은 내용은 그날 한 번) · 한국 날짜마다 요약 한 번
 export async function announce(res, { say = () => {}, notify, now = Date.now(), load = S.load, save = S.save } = {}) {
   if (!res) return { said: 0 };
   const d = kday(now), memo = (() => { try { return load('healthSaid', {}) || {}; } catch { return {}; } })(), out = { said: 0, sent: 0, sum: false };
   for (const k of Object.keys(memo)) if (k !== '_d' && (Date.parse(memo[k] + 'T00:00:00Z') || 0) < Date.parse(d + 'T00:00:00Z') - HC.saidKeep * 86400e3) delete memo[k];
-  const f = notify === undefined ? await notifyHook() : notify;
+  const f = notify === undefined ? notifyHook() : notify;
   for (const x of res.items || []) {
     if (x.lv !== 'bad') continue;
-    const k = `${x.key}|${x.why}`; if (memo[k] === d) continue;
+    const k = dupKey(x); if (memo[k] === d) continue;
     memo[k] = d; const text = `🩺 점검 ⛔ ${x.ko}: ${x.why}. ${x.fix}`;
     try { say('WATCH', text); out.said++; } catch { /* 화면 */ }
     if (f) { try { await Promise.resolve(f(text)); out.sent++; } catch { /* 알림 실패는 무시 */ } }
@@ -231,7 +233,7 @@ export async function announce(res, { say = () => {}, notify, now = Date.now(), 
 export function setupHealth({ engine, rerender = () => {}, doc = globalThis.document, timers = globalThis } = {}) {
   let running = false;
   const go = async (force = false) => {
-    if (running) return null; running = true;
+    if (running) { try { rerender(); } catch { /* 화면 */ } return null; } running = true;
     try {
       const res = await runHealth(engine, { force });
       try { S.save('health', res); } catch { /* 화면용 */ }

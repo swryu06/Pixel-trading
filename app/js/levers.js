@@ -166,8 +166,10 @@ const RANK = { open: 0, blk: 1, wait: 1, shadow: 1, closed: 1, base: 2, off: 3 }
 export const leverSort = rows => [...rows].sort((a, b) => RANK[a.state] - RANK[b.state] || b.near - a.near || (a.ko < b.ko ? -1 : 1));
 // K (Holm 방식): 전체 기준 장치 중 ⚙ 끔이 아닌 것 − 켜진 뒤 시험 기간 20일을 실제로 통과한 것 (이미 증명돼 빠짐) · 최소 1
 //  🔧 v176 검사: 날짜가 지났다고 빼지 않음 (시험을 한 번도 안 봤을 수 있음) · 칸이 여럿인 장치(회색·조합·💱·🛡)는 다른 칸이 아직 증명 중이라 안 뺌
+//  🗂 v217 정리 목록에서 끈 장치(pruneReg.off)는 K 에 그대로 셈 (끌수록 남은 장치 증명이 쉬워지지 않게)
+const prunedOff = () => { try { const g = load('pruneReg', {}) || {}; return new Set(Object.keys(g).filter(k => g[k]?.off)); } catch { return new Set(); } };
 export function famCount(rows, now = Date.now()) {
-  const act = rows.filter(r => r.fam && r.mode !== 'off'), done = act.filter(r => r.state === 'open' && r.m === 1 && r.pOk === true);
+  const po = prunedOff(), act = rows.filter(r => r.fam && (r.mode !== 'off' || po.has(r.key))), done = act.filter(r => r.state === 'open' && r.m === 1 && r.pOk === true);
   return { K: Math.max(1, act.length - done.length), act: act.length, done: done.length };
 }
 // 엔진·화면: K 를 정함 (10분마다 · 실패하면 가장 엄격한 값 그대로)

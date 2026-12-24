@@ -2,6 +2,8 @@
 //  처음 본 날 · 모인 묶음 · 증명 상태 · 마지막으로 묶음이 늘어난 때 → '정리 후보' 표시
 //  정리 후보: 처음 본 지 14일↑ · 켜짐(실전) 아님 · ⚙ 끔 아님 · (묶음 < 필요한 수의 10% 또는 7일 동안 묶음이 안 늚)
 //  끄기 버튼은 그 장치의 ⚙ 끄는 칸이 있을 때만 (누르면 확인 뒤 그 칸만 끔) · 자동으로는 아무것도 안 끔
+//  📰 뉴스 감시는 끄지 않음: 피드가 멈추면 '큰 악재' 거부권·보유 코인 악재 알림이 같이 꺼짐 (v170 절대 안 꺼짐)
+//  정리로 끈 장치는 증명 기준 K(Holm)에 그대로 남김 (levers.js famCount · pruneReg.off) → 남은 장치 증명이 쉬워지지 않음
 //  덜 사게 하는 장치(🛑·🕒·🔍 등 안전 쪽)는 여기서 끄지 않음 · 여러 장치가 같이 쓰는 칸(김프·복기 교훈)도 버튼 없음
 import { load, save, DEFAULT_SETTINGS } from './store.js';
 import { leverSync } from './levers.js';
@@ -10,7 +12,7 @@ export const PR = { key: 'pruneReg', minDays: 14, quietDays: 7, frac: 0.1 };
 // 장치 → ⚙ 끄는 칸 [설정 이름, 끈 값]
 export const OFF = {
   gray: ['grayZone', 'off'], simLow: ['simLow', 'off'], simPick: ['simPick', 'off'], scene: ['scene2', 'off'], combo: ['combo15', 'off'],
-  maker: ['makerBuy', 'off'], rescue: ['rescueBuy', 'off'], theme: ['themeLane', 'off'], news: ['newsWatch', false], fast: ['fastLane', false],
+  maker: ['makerBuy', 'off'], rescue: ['rescueBuy', 'off'], theme: ['themeLane', 'off'], fast: ['fastLane', false],
   evGate: ['evGate', 'off'], tourney: ['tourney', 'off'], cnBonus: ['cnBonus', 'off'], bigLane: ['bigLane', 'off'], bigDca: ['bigDca', 'off'], chartFeat: ['chartFeat', 'off'],
 };
 const DAY = 86400e3, fin = Number.isFinite;
@@ -46,7 +48,15 @@ export function pruneRows(cfg = {}, now = Date.now(), { rows = null, persist = t
   let reg0 = {}; try { reg0 = load(PR.key, {}) || {}; } catch { reg0 = {}; }
   const reg = pruneTrack(rs, reg0, now);
   if (persist && JSON.stringify(reg) !== JSON.stringify(reg0)) { try { save(PR.key, reg); } catch { /* 화면용 */ } }
-  return rs.map(r => pruneItem(r, reg[r.key], now));
+  // 끈 직후 (현황판 10분 캐시): ⚙ 칸이 실제로 꺼져 있으면 '꺼짐'으로 덮어씀
+  return rs.map(r => pruneItem(reg[r.key]?.off && OFF[r.key] && cfg?.[OFF[r.key][0]] === OFF[r.key][1] ? { ...r, mode: 'off', state: 'off' } : r, reg[r.key], now));
+}
+// 정리로 끈 표시 (K 계산에 남기기 · 화면 '꺼짐')
+export function pruneMark(key, now = Date.now()) {
+  let reg = {}; try { reg = load(PR.key, {}) || {}; } catch { reg = {}; }
+  reg[key] = { ...(reg[key] || { t0: now, n: 0, nAt: now }), off: now };
+  try { save(PR.key, reg); } catch { /* 표시 실패 → K 는 다음 동기화 때 */ }
+  return reg;
 }
 // 끄기: 정리 후보 + 끄는 칸이 있는 것만 · 설정을 돌려줌 (저장은 부르는 쪽)
 export function pruneOff(key, cfg = {}, items = null) {
@@ -69,9 +79,10 @@ export function setupPrune({ engine, saveSettings, settings, rerender = () => {}
     e.preventDefault();
     try {
       const key = b.getAttribute('data-prune-off'), items = pruneRows(engine.cfg, Date.now()), it = items.find(x => x.key === key);
-      if (!it?.sw || !ask(`${it.ko} 를 ⚙ 에서 끌까요? (나중에 ⚙ 에서 다시 켤 수 있어요)`)) return;
+      if (!it?.sw || !ask(`${it.ko} 를 ⚙ 에서 끌까요? (나중에 ⚙ 에서 다시 켤 수 있어요 · 끈 장치도 증명 기준 수에는 그대로 남아요)`)) return;
       const c = pruneOff(key, settings(), items); if (!c) return;
-      saveSettings(c); engine.cfg[it.sw.k] = it.sw.v;
+      saveSettings(c); engine.cfg[it.sw.k] = it.sw.v; pruneMark(key);
+      try { leverSync(engine.cfg, Date.now(), true); } catch { /* 다음 10분 동기화 */ }
       engine.ui?.say?.('CHIEF', `🗂 ${it.ko} 를 ⚙ 에서 껐어요 (${it.why}).`);
       rerender();
     } catch { /* 화면 */ }

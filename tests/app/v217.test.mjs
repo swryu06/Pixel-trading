@@ -196,7 +196,8 @@ test('🗂 setupPrune: 확인 뒤에만 그 칸 하나 끔 · 취소하면 그�
   h(ev); assert.equal(saved.length, 0, '취소');
   yes = true; h(ev);
   const it = P.pruneRows(e.cfg, Date.now(), { persist: false }).find(x => x.key === 'gray');
-  assert.equal(it?.cand, true, '빈 기록 · 20일 · 묶음 0 → 후보');
+  assert.equal(it?.cand, false, '끈 직후엔 정리 후보에서 빠짐 (10분 캐시여도)'); assert.equal(it?.mode, 'off');
+  assert.ok(S.load(P.PR.key, {}).gray.off > 0, '정리로 끈 표시');
   assert.equal(saved.length, 1); assert.equal(saved[0].grayZone, 'off'); assert.equal(e.cfg.grayZone, 'off');
   assert.equal(Object.keys(saved[0]).filter(k => saved[0][k] !== S.DEFAULT_SETTINGS[k]).join(), 'grayZone', '그 칸 하나만');
 });
@@ -211,4 +212,69 @@ test('🩺🗂 sw 목록 · 화면 연결', () => {
   const sw = read('app/sw.js'), main = read('app/js/main.js');
   assert.match(sw, /'js\/health\.js'/); assert.match(sw, /'js\/prune\.js'/); assert.match(sw, /const V = 'pt-v213'/);
   assert.match(main, /setupHealth\(/); assert.match(main, /setupPrune\(/); assert.match(main, /v217Html\(\) \+ leverCard/);
+});
+
+// ── v217 검사 고침 ─────────────────────────────────────────────────────────
+test('🗂 고침: 📰 뉴스 감시는 OFF 목록에 없음 (악재 거부권·보유 코인 악재 알림 유지)', () => {
+  assert.ok(!Object.values(P.OFF).some(([k]) => k === 'newsWatch')); assert.equal(P.OFF.news, undefined);
+});
+test('🗂 고침: 정리로 끈 장치는 K(Holm) 에 그대로 셈', async () => {
+  mem.clear();
+  const L = await import('../../app/js/levers.js');
+  const rows = [{ key: 'gray', fam: true, mode: 'off', state: 'off', m: 1 }, { key: 'scene', fam: true, mode: 'auto', state: 'wait', m: 1 }];
+  assert.equal(L.famCount(rows).K, 1, '그냥 ⚙ 끔은 예전처럼 뺌');
+  P.pruneMark('gray');
+  assert.equal(L.famCount(rows).K, 2, '정리로 끈 건 남김');
+});
+test('🩺 고침: 잔고 읽는 사이 체결되면 가짜 ⛔ 대신 다음에', async () => {
+  H._resetHealth();
+  const st = { positions: [] }, cfg = { mode: 'live', bithumbKey: 'k' };
+  const api = fakeApi({ acc: [] }); const acc0 = api.accounts;
+  api.accounts = async () => { const a = await acc0(); st.positions.push(pos()); return a; }; // GET 도중 체결 (FLIGHT 이미 비어 있음)
+  const r = await H.checkExchange({ cfg, st, api, now: T0 });
+  const b = r.find(x => x.key === 'bal'); assert.equal(b.lv, 'ok'); assert.match(b.why, /다음에/);
+  H._resetHealth(); let n = 0;
+  const api2 = fakeApi({ acc: [] }); const a2 = api2.accounts; api2.accounts = async () => { const a = await a2(); n++; return a; };
+  const r2 = await H.checkExchange({ cfg, st: { positions: [] }, api: api2, seq: () => n, now: T0 });
+  assert.match(r2.find(x => x.key === 'bal').why, /다음에/, '주문 번호가 바뀌어도 다음에');
+  H._resetHealth();
+  const r3 = await H.checkExchange({ cfg, st: { positions: [pos()] }, api: fakeApi({ acc: [] }), seq: () => 7, now: T0 });
+  assert.equal(r3.find(x => x.key === 'bal').lv, 'bad', '그대로면 ⛔');
+});
+test('🩺 고침: 120분 보유(xh) · 절반 판 뒤·목표가 잠금 · 깨진 날짜 · 전날 절반 익절', () => {
+  assert.equal(H.checkOld([pos({ openedAt: T0 - 110 * 60e3, xh: { at: T0 - 50 * 60e3 } })], T0).lv, 'ok', 'xh 120분');
+  assert.equal(H.checkOld([pos({ openedAt: T0 - 160 * 60e3, xh: { at: T0 } })], T0).lv, 'warn', '120 + 30 넘음');
+  assert.equal(H.checkStops([pos({ stop: 1001, halfDone: true })]).lv, 'ok');
+  assert.equal(H.checkStops([pos({ stop: 1001, locked: true })]).lv, 'ok');
+  const d = H.kday(T0), cfg = { mode: 'live' };
+  const bad = [{ mode: 'live', opened: 'garbage', at: 'nope', pnl: 1, pct: 1 }];
+  const r = H.checkDay({ day: { date: d, trades: 0, realized: 0 }, positions: [] }, bad, cfg, T0); assert.doesNotMatch(r.why, /실패/);
+  const tr = [{ pid: 'y', mode: 'live', opened: new Date(T0 - 86400e3).toISOString(), at: new Date(T0 - 60e3).toISOString(), pnl: 60000, pct: 3 }];
+  assert.doesNotMatch(H.checkDay({ day: { date: d, trades: 0, realized: 20000 }, positions: [] }, tr, cfg, T0).why, /실현 손익/, '날짜 넘긴 보유는 비교 안 함');
+  const tr2 = [{ ...tr[0], opened: new Date(T0 - 60 * 60e3).toISOString() }];
+  assert.match(H.checkDay({ day: { date: d, trades: 1, realized: 20000 }, positions: [] }, tr2, cfg, T0).why, /실현 손익/, '같은 날이면 비교');
+});
+test('🩺 고침: 잔고 ⛔ 는 금액이 바뀌어도 그날 한 번 · 알림은 ptNotify 만', async () => {
+  const a = H.balanceItem([pos()], [], { prices: { 'KRW-XRP': 1000 } }), b = H.balanceItem([pos()], [], { prices: { 'KRW-XRP': 1300 } });
+  assert.notEqual(a.why, b.why); assert.equal(H.dupKey(a), H.dupKey(b));
+  mem.clear(); const sent = [];
+  const res = s => ({ items: [s], n: 1, bad: 1 });
+  await H.announce(res(a), { notify: t => sent.push(t), now: T0 });
+  await H.announce(res(b), { notify: t => sent.push(t), now: T0 + 6 * 3600e3 });
+  assert.equal(sent.length, 1);
+  mem.clear(); const got = []; globalThis.ptNotify = t => got.push(t);
+  try { await H.announce(res(a), { now: T0 }); } finally { delete globalThis.ptNotify; }
+  assert.equal(got.length, 1);
+  assert.doesNotMatch(read('app/js/health.js'), /import\('\.\/notify\.js'\)/);
+});
+test('🩺 고침: 점검 도는 중에 누른 🩺 버튼도 다시 그림', async () => {
+  let rr = 0, h = null;
+  const e = { st: { day: { date: H.kday(Date.now()), trades: 0, realized: 0 }, positions: [] }, cfg: { mode: 'dry' }, ui: { say() {} } };
+  const doc = { addEventListener: (_, f) => { h = f; } };
+  const x = H.setupHealth({ engine: e, doc, timers: {}, rerender: () => { rr++; } });
+  const p1 = x.run(); // 도는 중
+  const btn = { disabled: false, textContent: '' };
+  h({ target: { closest: () => btn }, preventDefault() {} });
+  await new Promise(r => setTimeout(r, 0));
+  await p1; assert.ok(rr >= 2, `rerender ${rr}`);
 });
