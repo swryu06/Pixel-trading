@@ -1,0 +1,64 @@
+#!/bin/sh
+# 🔁 펜스 (두 곳에서 같은 계좌로 주문하지 않게) 켜기·끄기
+#   sudo pt-fence            지금 상태
+#   sudo pt-fence on         v227 폰이 보일 때만 켬 (예전 앱 폰은 켜지면 주문이 막히므로)
+#   sudo pt-fence on --wait 300   폰이 보일 때까지 최대 300초 기다림 (설치 스크립트가 씀)
+#   sudo pt-fence off        급할 때 끔 (먼저 폰 ⚙ 서버 모드 off · 서버 근무 끄기)
+set -eu
+FLAG=/etc/pt-relay/fence-on
+[ "$(id -u)" = 0 ] || { echo "sudo pt-fence 로 돌려 주세요"; exit 1; }
+command -v node >/dev/null 2>&1 || { echo "node 가 없어요. 서버 설치 스크립트를 다시 돌려 주세요"; exit 1; }
+TOK=$(cat /etc/pt-srv/srv-token 2>/dev/null || true)
+
+# 폰 확인: 0 = 2분 안에 v227 폰을 봄 또는 이미 누가 매매 주인 · 1 = 아직 · 2 = 서버 프로그램이 답 없음
+seen() {
+  J=$(curl -fsS --max-time 10 -H "X-PT-Srv: $TOK" http://127.0.0.1:8790/status 2>/dev/null || true)
+  [ -n "$J" ] || return 2
+  printf '%s' "$J" | node -e '
+let s = ""; process.stdin.on("data", d => s += d).on("end", () => {
+  let o; try { o = JSON.parse(s); } catch { process.exit(2); }
+  const l = o && o.lease;
+  if (!l) process.exit(2);
+  if (l.holder === "phone" || l.holder === "server") process.exit(0);
+  if (+l.seenProto >= 1 && l.seenAgoS != null && +l.seenAgoS <= 120) process.exit(0);
+  process.exit(1);
+});' && return 0 || return $?
+}
+
+case "${1:-}" in
+  ''|status)
+    if [ -f "$FLAG" ]; then echo "펜스: 켜짐"; else echo "펜스: 꺼짐 (폰 혼자 매매 · v226 처럼)"; fi
+    R=0; seen || R=$?
+    case "$R" in 0) echo "v227 폰: 보임" ;; 1) echo "v227 폰: 2분 안에 소식 없음" ;; *) echo "서버 프로그램: 답 없음" ;; esac
+    ;;
+  on)
+    if [ -f "$FLAG" ]; then echo "펜스 이미 켜짐"; exit 0; fi
+    WAIT=0
+    [ "${2:-}" = "--wait" ] && WAIT=${3:-0}
+    case "$WAIT" in ''|*[!0-9]*) WAIT=0 ;; esac
+    T=0
+    while :; do
+      R=0; seen || R=$?
+      [ "$R" = 0 ] && break
+      if [ "$T" -ge "$WAIT" ]; then
+        if [ "$R" = 2 ]; then echo "❌ 서버 프로그램이 답이 없어 펜스를 안 켰어요 (sudo pt-srv-status 로 보세요)"
+        else echo "❌ v227 폰이 안 보여서 펜스를 안 켰어요 (예전 앱 폰은 켜지면 주문이 막혀요)."
+             echo "   폰 앱을 새로 고침(v227 이상) → 앱을 켠 채로 1분 기다린 뒤 → sudo pt-fence on"
+        fi
+        exit 1
+      fi
+      [ $((T % 30)) = 0 ] && echo "📱 폰 앱을 새로 고침(v227 이상)하고 화면을 켜 두세요… (${T}/${WAIT}초)"
+      sleep 5; T=$((T + 5))
+    done
+    umask 022
+    : > "$FLAG.tmp"; chmod 644 "$FLAG.tmp"; mv -f "$FLAG.tmp" "$FLAG"
+    echo "✅ 펜스 켜짐 (v227 폰 확인됨) · 끄기: sudo pt-fence off"
+    ;;
+  off)
+    if [ ! -f "$FLAG" ]; then echo "펜스 이미 꺼짐"; exit 0; fi
+    echo "⚠ 먼저 폰 ⚙ ☁️ 서버 모드를 off 로, 서버 카드에서 서버 근무를 끄세요 (안 그러면 두 곳에서 살 수 있음)."
+    rm -f "$FLAG"
+    echo "펜스 꺼짐 → 폰이 v226 처럼 혼자 매매 · 다시 켜기: sudo pt-fence on"
+    ;;
+  *) echo "쓰는 법: sudo pt-fence [on|off]"; exit 2 ;;
+esac

@@ -43,9 +43,11 @@ function readIP() { try { const ip = readFileSync(RELAY_IP_FILE, 'utf8').trim();
 function readToken() { try { const t = readFileSync(TOKEN_FILE, 'utf8').trim(); return t.length >= 16 ? t : ''; } catch { return ''; } }
 
 function readSecrets() {
+  // 🧰 키 파일이 없어도 서버 주소(relayIP)는 앱에 줌 · 키 표시는 지움 (파일을 지웠으면 키 없음)
+  const noKeys = () => { values = []; hasKeys = false; tg = null; const ip = readIP(); return ip ? { relayIP: ip } : {}; };
   try {
     const o = JSON.parse(readFileSync(SECRETS, 'utf8'));
-    if (!o || typeof o !== 'object') return {};
+    if (!o || typeof o !== 'object') return noKeys();
     const ip = readIP(); if (ip) o.relayIP = ip;
     values = secretValues(o);
     hasKeys = !!(o.bithumbKey && o.bithumbSecret);
@@ -53,7 +55,7 @@ function readSecrets() {
     return o;
   } catch (e) {
     log(e.code === 'ENOENT' ? '키 파일 없음: sudo pt-keys 로 넣으세요' : '키 파일을 못 읽음 (sudo pt-keys 다시)');
-    return {};
+    return noKeys();
   }
 }
 
@@ -87,6 +89,7 @@ const mirror = new Mirror(path.join(LIB, 'mirror'), {
 // 앱(ptSrv) 다리 · 페이지가 없으면 모두 실패 → 임대는 그대로 (가진 쪽이 계속 가짐)
 const appAd = {
   ready: async () => pageAlive() && (await bridge.ready()),
+  status: () => (pageAlive() ? bridge.status() : Promise.resolve(null)), // 🧰 T8 (주인 없을 때 보유가 있나) · T6 (실전인데 키 없음)
   proto: () => (pageAlive() ? bridge.proto() : Promise.resolve(0)),
   idle: () => bridge.idle(),
   cmd: (n, a) => bridge.cmd(n, a),
@@ -134,7 +137,7 @@ async function openPage(why) {
     } catch { log('앱에 서버 기능이 없음 (앱 업데이트 기다림)'); return; }
     const s = readSecrets();
     relayIP = s.relayIP || '';
-    if (Object.keys(s).length) { await bridge.secrets(s); log('키 넣음'); }
+    if (Object.keys(s).length) { await bridge.secrets(s); log(hasKeys ? '키 넣음' : '서버 주소만 넣음 (키 없음 · sudo pt-keys)'); }
     log('앱 켜짐');
     // 🔁 임대 알려 주기 (서버가 가진 쪽이면 번호를 올려 예전 페이지를 막고 넘겨받음 · 아니면 보기만)
     const how = await ctl.pageOpened();
@@ -175,7 +178,7 @@ async function update() {
 // 키 파일 다시 읽기 (pt-keys 가 부름) · 바뀐 게 없으면 앱이 엔진을 건드리지 않음
 async function keys() {
   const s = readSecrets();
-  if (!Object.keys(s).length) return '키 파일 없음';
+  if (!hasKeys) return '키 파일 없음';
   if (busy || !page || page.isClosed() || !(await bridge.ready())) return '앱이 켜지면 넣어요';
   return (await bridge.secrets(s).then(() => true, () => false)) ? '키 다시 읽음' : '앱이 답 없음';
 }

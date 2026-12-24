@@ -171,7 +171,11 @@ export async function handle(req, ctx) {
   if (ctl && (path.startsWith('/lease') || path.startsWith('/sync/'))) return leaseRoutes(req.method, path, full, req.body, h, ctl);
   if (req.method === 'GET' && path === '/status') {
     const extra = { up: ctx.up(), phone: leaseFresh(ctx.leaseAt?.()), newVer: ctx.newVer?.() || '' };
-    if (ctl) extra.lease = { ...ctl.summary(), on: ctl.fenceOn(), policy: ctl.lease.policy, scope: ctl.lease.scope, beatAgoS: ctl.lease.holder === 'phone' ? Math.round((Date.now() - ctl.beatAt) / 1e3) : null };
+    if (ctl) {
+      const P = ctl.lastPhone; // 🧰 마지막으로 본 v227 폰 (펜스 켜기 전 확인용)
+      extra.lease = { ...ctl.summary(), on: ctl.fenceOn(), policy: ctl.lease.policy, scope: ctl.lease.scope, beatAgoS: ctl.lease.holder === 'phone' ? Math.round((Date.now() - ctl.beatAt) / 1e3) : null,
+        seenAgoS: P ? Math.round(((ctl.now ? ctl.now() : Date.now()) - P.at) / 1e3) : null, seenProto: P ? P.proto : 0, seenPolicy: P ? P.policy : '' };
+    }
     try {
       const st = await ctx.bridge.status();
       if (!st) return { code: 200, json: { ok: false, ...extra, err: '앱 준비 중' } };

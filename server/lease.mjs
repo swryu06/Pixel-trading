@@ -22,7 +22,7 @@
 import { openSync, writeSync, fsyncSync, fdatasyncSync, closeSync, readFileSync, renameSync, copyFileSync, mkdirSync, readdirSync, unlinkSync, statSync, existsSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-export const LEASE = { beatMs: 10e3, deadMs: 60e3, sleepMs: 15e3, bootGraceMs: 60e3, drainMaxMs: 180e3, drainPollMs: 1e3, grantPollMs: 1e3, srvPullMs: 5e3, appImportMs: 30e3, retryDeniedMs: 60e3, takeRetryMs: 10e3, alertMs: 30 * 60e3, journalMax: 4 << 20, denyLogMs: 1e3, reqFreshMs: 30e3 };
+export const LEASE = { beatMs: 10e3, deadMs: 60e3, sleepMs: 15e3, bootGraceMs: 60e3, drainMaxMs: 180e3, drainPollMs: 1e3, grantPollMs: 1e3, srvPullMs: 5e3, appImportMs: 30e3, retryDeniedMs: 60e3, takeRetryMs: 10e3, alertMs: 30 * 60e3, journalMax: 4 << 20, denyLogMs: 1e3, reqFreshMs: 30e3, orphanMs: 15e3 };
 export const HOLDERS = ['none', 'phone', 'server'];
 export const PHASES = ['held', 'draining', 'frozen', 'taking'];
 export const POLICIES = ['off', 'view', 'handoff'];
@@ -219,6 +219,8 @@ export class LeaseCtl {
     this.bootAt = 0; this.drainAt = 0; this.denied = new Map(); this.lastAck = new Map(); this.pendingReq = null;
     this.appRev = null; this.lastPull = 0; this.lastImport = 0; this.takeFail = null; this.alertAt = 0; this.denyLogAt = 0;
     this.q = Promise.resolve(); this.qBusy = 0;
+    // 🧰 v227 설치: 마지막으로 본 폰 (펜스 꺼짐에도 v227 폰은 1분마다 인사) · 서버 앱이 v226 처럼 매매하던 중인가 · 주인 없음 점검 시각
+    this.lastPhone = null; this.legacyMe = false; this.orphanAt = 0; this.takeOpts = null;
   }
 
   fenceOn() { try { return existsSync(this.d.flagFile); } catch { return false; } }
@@ -298,6 +300,8 @@ export class LeaseCtl {
     if (!plain(b) || !PHONE_DEV.test(b.dev)) return { code: 400, json: { ok: false, msg: 'dev 틀림' } };
     const now = this.now(), l = this.lease;
     this.lastHbAt = now;
+    // 펜스를 켜도 되는지 (설치) · 주인 없을 때 폰이 곧 받을지 (claim = 근무 켜짐 또는 보유·남은 주문)
+    this.lastPhone = { at: now, proto: +b.proto || 0, policy: POLICIES.includes(b.policy) ? b.policy : '', claim: !!(b.run || b.work) };
     if (this.me(b.dev)) {
       this.beatAt = now;
       this.beat = { visible: !!b.visible, run: !!b.run, auto: !!b.auto, kill: !!b.kill, idle: !!b.idle, busy: !!b.busy, mode: String(b.mode || '').slice(0, 8), proto: +b.proto || 0, at: now };
@@ -489,10 +493,13 @@ export class LeaseCtl {
 
   // ── 서버가 넘겨받기 (T2 · T2b · T6 · T7)
   //  번호 +1 · 표시 파일 → 앱에 거울 넣기 → lease(me) → takeover → held
-  async takeover(why, { bump = true } = {}) {
+  //  expect = { holder, epoch }: 그사이 임대가 바뀌었으면 (폰이 먼저 받음) 하지 않음 · run·scope 는 거울 대신 (T8)
+  async takeover(why, { bump = true, expect = null, run, scope } = {}) {
     return this.serial(async () => {
       if (bump) {
         if (!(await this.appReady())) { this.alertOnce('서버가 넘겨받지 못했어요 (앱이 준비 안 됨)'); return false; }
+        if (expect && (this.lease.holder !== expect.holder || this.lease.epoch !== expect.epoch || this.lease.phase !== 'held')) { this.log(`☁️ 넘겨받기 그만 (${why}) · 그사이 ${this.lease.holder} 가 받음`); return false; }
+        this.takeOpts = run !== undefined || scope ? { run, scope } : null;
         const prevPhone = this.lease.holder === 'phone';
         this.persist({ ...grantTo(this.lease, 'server', SRV_DEV, this.now(), why), phase: 'taking' });
         this.log(`☁️ 서버가 넘겨받음 (번호 ${this.lease.epoch} · ${why}${prevPhone ? ' · 폰은 이제 막힘' : ''})`);
@@ -507,12 +514,14 @@ export class LeaseCtl {
       if (!(await this.importToApp(true))) throw new Error('거울을 다 못 넣음');
       await this.app.lease({ on: true, holder: 'server', epoch: L.epoch, me: true, phase: 'taking' });
       const fenceIntents = this.journalIntents(L.epoch);
-      const r = await this.app.takeover({ epoch: L.epoch, scope: L.scope, run: this.mirror.getJSON('run'), fenceIntents, why });
+      const o = this.takeOpts || {};
+      const scope = o.scope || L.scope, run = this.mirror.getJSON('run') ?? o.run ?? null;
+      const r = await this.app.takeover({ epoch: L.epoch, scope, run, fenceIntents, why });
       if (r && r.ok === false) throw new Error(r.msg || '앱이 거절');
       if (this.lease.epoch !== L.epoch || this.lease.holder !== 'server') return false;
       this.persist({ ...this.lease, phase: 'held' });
       this.takeFail = null; this.lastPull = this.now();
-      this.log(`☁️ 서버 매매 시작 (번호 ${L.epoch} · 범위 ${L.scope}${fenceIntents.length ? ` · 펜스 기록 ${fenceIntents.length}건 맞춰 봄` : ''})`);
+      this.log(`☁️ 서버 매매 시작 (번호 ${L.epoch} · 범위 ${scope}${fenceIntents.length ? ` · 펜스 기록 ${fenceIntents.length}건 맞춰 봄` : ''})`);
       return true;
     } catch (e) {
       this.takeFail = { at: this.now(), since: this.takeFail?.since ?? this.now(), why };
@@ -534,10 +543,17 @@ export class LeaseCtl {
     if (!(p >= 1)) { this.srvReady = false; return 'old'; }
     this.srvReady = true;
     if (!this.fenceOn()) { // v226 처럼 (폰이 가진 쪽이었으면 서버는 보기만)
-      await this.serial(() => this.app.lease({ on: false, holder: this.lease.holder, epoch: this.lease.epoch, me: this.lease.holder !== 'phone', phase: 'held' }));
+      this.legacyMe = this.lease.holder !== 'phone';
+      await this.serial(() => this.app.lease({ on: false, holder: this.lease.holder, epoch: this.lease.epoch, me: this.legacyMe, phase: 'held' }));
       return 'off';
     }
-    if (this.lease.holder === 'server') { await this.takeover('T7'); return 'take'; }
+    const legacy = this.legacyMe; this.legacyMe = false;
+    if (this.lease.holder === 'server') { // T8 로 받은 임대 + 폰만 매매(off) 정책이면 다시 켜져도 손절·매도만
+      const g = this.lease.grants?.at(-1);
+      await this.takeover('T7', this.lease.policy === 'off' && /^T8/.test(g?.why || '') ? { scope: 'exit' } : {}); return 'take';
+    }
+    // 🧰 T8: 아무도 안 가졌는데 서버 앱에 보유·주문(또는 v226 처럼 하던 근무)이 있으면 서버가 받음 → 손절 주인이 비지 않게
+    if (this.lease.holder === 'none' && (await this.orphanCheck(legacy ? 'T8-upgrade' : 'T8-open', { legacy }))) return 'take';
     await this.serial(async () => {
       const L = this.lease;
       await this.app.lease({ on: true, holder: L.holder, epoch: L.epoch, me: false, phase: L.phase });
@@ -546,11 +562,43 @@ export class LeaseCtl {
     return 'hold';
   }
 
+  // 🧰 T8: 펜스 켜짐 · 주인 없음 · 할 일 있음 → 서버가 받음 (손절을 아무도 안 보는 때가 없게)
+  //  · 살아 있는 폰(10초 소식)이 근무 켜짐·보유로 곧 받을 거면 (off·handoff) 기다림 · view 는 서버가 매매
+  //  · 할 일: 거울의 보유·주문(+ off 가 아니면 근무) · 서버 앱의 보유·주문 (+ v226 처럼 매매하던 중이면 근무)
+  //  · 실전인데 서버에 키가 없으면 받지 않고 알림
+  async orphanCheck(why = 'T8', { legacy = false } = {}) {
+    const l = this.lease, now = this.now();
+    this.orphanAt = now;
+    if (!this.fenceOn() || l.holder !== 'none' || l.phase !== 'held') return false;
+    const pol = l.policy, P = this.lastPhone;
+    if (!legacy && pol !== 'view' && P && P.claim && P.proto >= 1 && now - P.at <= this.cfg.deadMs) return false; // 폰이 곧 받음 (T1)
+    let st = null;
+    try { if (await this.appReady() && typeof this.app.status === 'function') st = await this.app.status(); } catch { st = null; }
+    const n = a => (Array.isArray(a) ? a.length : +a || 0);
+    const ms = this.mirror.info('state') ? this.mirror.getJSON('state') : null, mrun = this.mirror.getJSON('run');
+    const appWork = !!st && (n(st.positions) > 0 || n(st.intents) > 0 || (legacy && !!st.running));
+    const mirWork = !!ms && (n(ms.positions) > 0 || n(ms.orderIntents) > 0 || (pol !== 'off' && !!mrun?.run));
+    // 거울에 기록이 있으면 거울이 맞음 (서버 앱 것은 늦게 들어온 사본) · v226 처럼 매매하던 서버 앱이면 그 보유도
+    if (!(ms ? mirWork || (legacy && appWork) : appWork)) return false;
+    const mode = this.mirror.getJSON('settings')?.mode || st?.mode || '';
+    if (mode === 'live' && !this.d.hasKeys?.()) { this.alertOnce('아무도 매매 안 하는데 보유가 있어요 · 서버에 빗썸 키가 없어 못 맡아요 (sudo pt-keys)'); return false; }
+    const run = mrun ?? (st ? { run: !!st.running, auto: !!st.auto, kill: !!st.paused } : null);
+    const scope = pol === 'off' ? 'exit' : l.scope; // 폰만 매매(off)면 서버는 손절·매도만
+    this.log(`☁️ 아무도 매매 안 하는데 할 일이 있어요 → 서버가 받음 (${why} · 범위 ${scope})`);
+    return this.takeover(why, { expect: { holder: 'none', epoch: l.epoch }, run, scope });
+  }
+
   // T6: 폰에서 서버 근무 켜기 · 오토 켜기 · 새 매수 풀기
   //  → { ok } 또는 { ok:false, msg }
   async startCmd(cmd) {
     if (!this.fenceOn()) return { ok: true, legacy: true };
     const l = this.lease, now = this.now();
+    // 🧰 실전인데 서버에 빗썸 키가 없으면 임대를 옮기지 않음 (옮기면 아무도 주문 못 함)
+    if (!this.d.hasKeys?.() && this.d.hasKeys) {
+      let mode = this.mirror.getJSON('settings')?.mode || '';
+      if (!mode && typeof this.app.status === 'function') { try { mode = (await this.app.status())?.mode || ''; } catch { mode = ''; } }
+      if (mode === 'live') return { ok: false, msg: '서버에 빗썸 키가 없어요 (sudo pt-keys)' };
+    }
     if (l.holder === 'server') {
       if (l.phase === 'draining' || l.phase === 'frozen') return { ok: false, msg: '📱 폰으로 넘겨주는 중이에요' };
       if (this.takeFail) { const ok = await this.serial(() => this.finishTake('T6-retry')); return ok ? { ok: true } : { ok: false, msg: '☁️ 서버가 아직 못 넘겨받았어요' }; }
@@ -564,7 +612,8 @@ export class LeaseCtl {
   // ── 1초마다 (runner 가 끝난 뒤 다음을 예약)
   async tick() {
     const on = this.fenceOn();
-    if (this.lastOn !== undefined && on !== this.lastOn && this.srvReady) { // 펜스를 켜거나 끔 → 앱에 다시 알림
+    // 펜스를 켜거나 끔 → 앱에 다시 알림 (처음 점검인데 v226 처럼 매매하던 서버 앱이 펜스 켜짐을 만나도)
+    if ((this.lastOn !== undefined ? on !== this.lastOn : on && this.legacyMe) && this.srvReady) {
       this.lastOn = on;
       this.log(`펜스 ${on ? '켜짐' : '꺼짐'} → 앱에 다시 알림`);
       await this.pageOpened();
@@ -582,6 +631,7 @@ export class LeaseCtl {
     }
     if (l.phase === 'draining') return this.tickDrain(now);
     if (l.phase !== 'held') return;
+    if (l.holder === 'none' && this.srvReady && now - this.orphanAt >= this.cfg.orphanMs && now - (this.bootAt || 0) >= 5e3) { if (await this.orphanCheck('T8')) return; }
     const due = takeoverDue({ lease: l, now, beatAt: this.beatAt, sleepAt: this.sleepAt, sleepBusy: this.sleepBusy, visibleAt: this.visibleAt, phoneOrderAt: this.phoneOrderAt, lastHbAt: this.lastHbAt, bootAt: this.bootAt, fenceOn: true }, this.cfg);
     if (due && now - (this.guardAt || 0) >= 5e3) {
       this.guardAt = now;

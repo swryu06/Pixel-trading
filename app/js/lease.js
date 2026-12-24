@@ -23,6 +23,7 @@ export const LMSG = Object.freeze({
   ASK_OTHER: '📱 다른 폰이 매매 중이에요 · 넘겨받을까요?',
   GIVE: '📱 다른 폰이 넘겨받아요 · 주문이 끝나면 넘겨요',
   VIEW: '☁️ 서버 보기 중이에요 · 서버에서 매매합니다',
+  NOBODY: '☁️ 매매 주인을 정하는 중 · 잠시 뒤 다시', // 🧰 아무도 안 가짐 (펜스가 막 켜짐 등)
 });
 export const DEV_KEY = 'pt.devId', ME_KEY = 'pt.leaseMe';
 export const POLICIES = ['off', 'view', 'handoff'];
@@ -93,7 +94,11 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
     headers(body, method, path, { params = null, test = false } = {}) {
       if (L.on === false) return {};
       if (L.on === null) throw fenced(LMSG.CHECK);
-      if (!canOrder()) throw fenced(LMSG.FENCED);
+      if (!canOrder()) {
+        // 🧰 아무도 안 가짐: '서버가 매매 중' 이 아님 · 바로 받으러 감 (off 정책도 근무·보유가 있으면)
+        if (side === 'phone' && L.holder === 'none' && !L.me) { setT(() => { try { maybeRequest(); } catch { /* 그대로 */ } }, 0); throw fenced(!L.known ? LMSG.CHECK : policyOf(cfg()) === 'view' ? LMSG.VIEW : LMSG.NOBODY); }
+        throw fenced(LMSG.FENCED);
+      }
       return { 'x-pt-owner': side === 'server' ? 'server' : 'phone', 'x-pt-epoch': String(L.epoch), 'x-pt-dev': dev, 'x-pt-ord': ordOf(body, method, params, { test, now: now() }) };
     },
     onFenced(name) {
@@ -132,7 +137,7 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
       const r = await fetchImpl(`${b}/pt/fence`, opt);
       const t = String(await r.text().catch(() => '')).trim();
       if (r.status === 200 && t === 'on') setOn(true);
-      else if ((r.status === 200 && t === 'off') || r.status === 404 || r.status === 403) setOn(false);
+      else if ((r.status === 200 && t === 'off') || r.status === 404 || r.status === 403) { setOn(false); if (r.status === 200) hello(); }
     } catch { /* 지난 값 그대로 */ }
     return L.on;
   }
@@ -145,6 +150,13 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
     if (v === true && side === 'phone') beat().catch(() => {});
     if (v === false && side === 'server') armLegacy();
   }
+  // 🧰 펜스 꺼짐인 v227 서버: 1분에 한 번 '나 v227 폰이에요' (서버 설치가 이걸 본 뒤에만 펜스를 켬) · 답은 안 봄
+  let helloAt = 0;
+  function hello() {
+    if (side !== 'phone' || stopped || now() - helloAt < LEASE.fenceMs - 5e3) return;
+    helloAt = now();
+    try { call('lease/hb', { method: 'POST', body: hbBody(), timeoutMs: LEASE.fenceTimeoutMs }).catch(() => {}); } catch { /* 그대로 */ }
+  }
   // 서버 앱: 서버가 꺼져 있고(fence off) 서버 프로그램이 lease 를 안 부르면 v226 그대로
   function armLegacy() {
     if (legacyT || L.leased) return;
@@ -154,7 +166,7 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
   // ── 살아 있음 (폰 · 10초마다)
   const hbBody = () => {
     const r = run() || {}, c = cfg() || {};
-    return { dev, epoch: L.epoch, visible: !hidden(), run: !!r.run, auto: !!r.auto, kill: !!r.kill, idle: !!idle(), busy: !!busy(), mode: c.mode || 'dry', policy: policyOf(c), scope: scopeOf(c), rev: sync?.pulledRev || 0, ver: 1, proto: 1, ct: now() };
+    return { dev, epoch: L.epoch, visible: !hidden(), run: !!r.run, auto: !!r.auto, kill: !!r.kill, idle: !!idle(), busy: !!busy(), mode: c.mode || 'dry', policy: policyOf(c), scope: scopeOf(c), rev: sync?.pulledRev || 0, ver: 1, proto: 1, work: (() => { try { return !!hasWork(); } catch { return false; } })(), ct: now() };
   };
   function takeInfo(j) {
     if (!j || typeof j !== 'object') return;
@@ -253,6 +265,12 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
         L.askedAt = now(); if (!confirm(LMSG.ASK_OTHER)) return;
       }
       request().catch(() => {});
+      return;
+    }
+    // 🧰 off: 주인이 없는데 근무 중이거나 보유·남은 주문이 있으면 바로 받음 (손절이 막히지 않게 · 묻지 않음)
+    if (pol === 'off' && L.holder === 'none') {
+      let want = false; try { want = !!run()?.run || !!hasWork(); } catch { want = false; }
+      if (want) request().catch(() => {});
       return;
     }
     // off: 주인 없으면 근무를 켤 때 · 서버가 매매 중이면 물어보고
