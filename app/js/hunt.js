@@ -174,7 +174,7 @@ export function huntPreBase(bars = [], since = 0, P = HB) {
 const avgNet = a => (a.length ? r3(a.reduce((x, r) => x + r.net, 0) / a.length) : null);
 export function huntBaseProof(hs = huLoad(), P = HB) {
   const R = (hs?.nrows || []).filter(r => fin(r?.net) && fin(r?.t)), days = new Set(R.map(r => kstDay(r.t))).size;
-  const t0 = R.length ? Math.min(...R.map(r => r.t)) : Infinity, C = (hs?.rows || []).filter(r => r?.ok && fin(r.net) && fin(r.t) && r.t >= t0);
+  const t0 = R.length ? Math.min(...R.map(r => r.t)) : Infinity, C = (hs?.rows || []).filter(r => r?.ok && !r.bu && fin(r.net) && fin(r.t) && r.t >= t0); // 🔧 검사: 새 기준으로 판단한 줄(bu)은 '예전 판단'에서 뺌 (증명 뒤 켜졌다 꺼졌다 하던 것)
   const mN = avgNet(R), mC = avgNet(C), base = { n: R.length, days, mN, mC, cN: C.length };
   if (R.length < P.minRows || days < P.minDays) return { ...base, st: 'few', ok: false, why: `표본 ${R.length}/${P.minRows}줄 · ${days}/${P.minDays}일` };
   if (!(mN > 0)) return { ...base, st: 'fail', ok: false, why: `평균 ${mN}% ≤ 0` };
@@ -350,7 +350,7 @@ export const methods = {
     for (const m of Object.keys(P)) { const px = this.prices?.[m]; if (px > 0) P[m] = { lo: px, hi: px }; }
     { const nd = (hs.nopen || []).filter(s => s.st === 'done'); if (nd.length) { hs.nopen = hs.nopen.filter(s => s.st !== 'done'); for (const s of nd) if (fin(s.net)) (hs.nrows ||= []).push({ t: s.at, m: s.m, net: s.net, win: s.win || 0, cur: s.cur ? 1 : 0, ...(fin(s.xn) ? { xn: s.xn } : {}), ...(fin(s.x0) ? { x0: s.x0 } : {}) }); ch = true; } } // 🔧 v226.16
     const done = (hs.open || []).filter(s => s.st === 'done');
-    if (done.length) { hs.open = hs.open.filter(s => s.st !== 'done'); for (const s of done) if (fin(s.net)) { hs.rows.push({ t: s.at, m: s.m, net: s.net, win: s.win || 0, ok: s.ok ? 1 : 0, ...(s.no ? { no: s.no } : {}), ...(fin(s.x) ? { x: s.x } : {}), ...(fin(s.br) ? { br: s.br } : {}), ...tcRowOf(s, hs) }); const R = hs.rows.at(-1), n = (hs.tgn ||= { B: 0, L: 0 }); if (s.ok && fin(R.tcB)) n.B = (n.B || 0) + 1; if (s.ok && fin(R.tcL)) n.L = (n.L || 0) + 1; } } // 📈 v225.6 민재 점수 두 개 (tgn: 점수마다 증명용 줄 누적)
+    if (done.length) { hs.open = hs.open.filter(s => s.st !== 'done'); for (const s of done) if (fin(s.net)) { hs.rows.push({ t: s.at, m: s.m, net: s.net, win: s.win || 0, ok: s.ok ? 1 : 0, ...(s.bu ? { bu: 1 } : {}), ...(s.no ? { no: s.no } : {}), ...(fin(s.x) ? { x: s.x } : {}), ...(fin(s.br) ? { br: s.br } : {}), ...tcRowOf(s, hs) }); const R = hs.rows.at(-1), n = (hs.tgn ||= { B: 0, L: 0 }); if (s.ok && fin(R.tcB)) n.B = (n.B || 0) + 1; if (s.ok && fin(R.tcL)) n.L = (n.L || 0) + 1; } } // 📈 v225.6 민재 점수 두 개 (tgn: 점수마다 증명용 줄 누적)
     if (ch) this.huDirty = true;
     return done.length;
   },
@@ -404,7 +404,7 @@ export const methods = {
     const name = this.names?.[m] || nm(m), k = ok ? 'okAt' : 'noAt';
     if (now - (C[k] || 0) >= HU.sigMs) { // 그림자 '샀다면' (코인마다 5분에 한 번)
       C[k] = now; const s = plan.stopPct || HU.s0;
-      (hs.open ||= []).push({ at: now, m, bid: top.bid, ask: top.ask, mk: 1, s, tg: plan.tg || r3(HU.tR * s), rt, st: 'wait', ok: ok ? 1 : 0, ...(ok ? {} : { no: String(why).slice(0, 40) }), ...(fin(tape.x) ? { x: tape.x } : {}), ...(fin(tape.br) ? { br: tape.br } : {}), ...(tcOn ? { tcB: tB, tcL: tL, ...(tlv ? { tlv } : {}), ...(tw ? { tw } : {}) } : {}) });
+      (hs.open ||= []).push({ at: now, m, bid: top.bid, ask: top.ask, mk: 1, s, tg: plan.tg || r3(HU.tR * s), rt, st: 'wait', ok: ok ? 1 : 0, ...(bUse ? { bu: 1 } : {}), ...(ok ? {} : { no: String(why).slice(0, 40) }), ...(fin(tape.x) ? { x: tape.x } : {}), ...(fin(tape.br) ? { br: tape.br } : {}), ...(tcOn ? { tcB: tB, tcL: tL, ...(tlv ? { tlv } : {}), ...(tw ? { tw } : {}) } : {}) });
       if (hs.open.length > HU.openMax) hs.open.splice(0, hs.open.length - HU.openMax);
       this.huSet?.add?.(m); this.huntDay(ok ? 'ok' : 'rej', now);
       try { this.fnLaneHit?.('hunt', 'sig'); if (ok) this.fnLaneHit?.('hunt', 'pass'); else this.fnLaneHit?.('hunt', null, why); } catch { /* 기록만 */ }

@@ -14,7 +14,7 @@ import { PHASE_LABEL, toHM } from './schedule.js';
 import * as S from './store.js';
 import * as J from './journal.js';
 import * as XB from './scorelearn.js';
-import { aceStats, ACE_CODE } from './acecode.js';
+import { aceStats, aceGate, ACE_CODE } from './acecode.js';
 import { STYLE_KO } from './analog.js';
 import { redact } from './redact.js';
 import { linkWake } from './links.js'; // 🔌 v170 연결 상태 · 빠른 복구
@@ -993,8 +993,9 @@ function aceLine() {
   if (engine.cfg.aceCode === false) return '🤖 승우 코드 판정: ⚙에서 꺼짐';
   const old = a.old ? ` · 예전 기록 ${a.old}건은 기준을 몰라 뺌` : '';
   if (!a.n) return `🤖 승우 코드 판정: 아직 분명한 경우가 없어 비교 전${old}`;
-  const g = (s, ko) => `${ko} ${s.n}건 일치 ${s.agree ?? '—'}%${s.n >= ACE_CODE.minN && s.agree >= ACE_CODE.agree ? ' <b>사용 중</b>' : ''}`;
-  return `🤖 승우 코드 판정 (실제로 살 것이 같은지 비교): ${g(a.buy, '매수')} · ${g(a.hold, '보류')} → 종류마다 ${ACE_CODE.minN}건·일치 ${ACE_CODE.agree}% 넘으면 그 종류만 사용 (5번 중 1번은 승우가 검산 · 코드로 대신 ${a.skipped}번)${old}${side ? ` · 비교만 하고 늘 승우: ${side}` : ''}`;
+  const gOn = k => { try { return aceGate(S.load('aceShadow', []), k).on; } catch { return false; } }; // 🔧 v226.16 검사: 실제 켜짐(유지 35번 · 빨리 끄기)과 같게
+  const g = (s, ko, k) => `${ko} ${s.n}건 일치 ${s.agree ?? '—'}%${gOn(k) ? ' <b>사용 중</b>' : ''}`;
+  return `🤖 승우 코드 판정 (실제로 살 것이 같은지 비교): ${g(a.buy, '매수', 'BUY')} · ${g(a.hold, '보류', 'HOLD')} → 종류마다 ${ACE_CODE.minN}건·일치 ${ACE_CODE.agree}% 넘으면 그 종류만 사용 (5번 중 1번은 승우가 검산 · 코드로 대신 ${a.skipped}번)${old}${side ? ` · 비교만 하고 늘 승우: ${side}` : ''}`;
 }
 // 🚪 회의 문턱 한 줄: 켜졌나 · 무엇으로 판단 · 쫓는 후보 vs 나머지 (규칙대로 팔았으면, 문턱 전에 기록)
 function meetGateHtml(c = engine.cfg) {

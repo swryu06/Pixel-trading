@@ -536,18 +536,21 @@ export const newsClamp = (who, x, on) => (on && (who === 'NOVA' || who === 'VIBE
 //  뉴스에 다른 코인 표시가 있고 그 코인 기호도 글에 있으면 그 코인 뉴스 (같은 글에 이름만 나온 것)
 let VETO_NAMES = {};
 export const setVetoNames = n => { if (n && typeof n === 'object') VETO_NAMES = n; };
-const JOSA = /^(으로|에서|에게|까지|부터|은|는|이|가|을|를|의|에|와|과|도|로|만)(?![가-힣])/;
+//  🔧 v226.16 검사: 조사 여러 개('에도'·'에서는'·'과의')도 됨 · '네트워크'·'재단' 같은 말도 됨 · 이름표가 있으면 더 긴 코인 이름만 아니면 됨 ('수이네트워크')
+const JOSA = /^(?:으로|에서|에게|까지|부터|처럼|보다|마저|조차|라도|이나|이랑|에선|은|는|이|가|을|를|의|에|와|과|도|로|만|엔|랑|나)+(?![가-힣])/;
+const COIN_SFX = /^(?:네트워크|재단|체인|메인넷|프로토콜|코인|토큰|지갑|생태계|측|팀)/;
 const reEsc = x => String(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export function coinIn(t0, market, name = '', names = VETO_NAMES) {
   const t = String(t0 || ''), sym = String(market || '').replace(/^KRW-/, '');
   if (sym && new RegExp(`(^|[^A-Za-z0-9])${reEsc(sym)}(?![A-Za-z0-9])`).test(t)) return true;
   if (!name) return false;
-  const longer = Object.entries(names || {}).filter(([m, n]) => m !== market && typeof n === 'string' && n.length > name.length && n.includes(name)).map(([, n]) => n);
+  const table = Object.keys(names || {}).length > 0;
+  const longer = Object.entries(names || {}).filter(([m, n]) => m !== market && typeof n === 'string' && n.length > name.length && n.includes(name)).flatMap(([, n]) => [n, n.replace(/\s+/g, '')]);
   for (let i = t.indexOf(name); i >= 0; i = t.indexOf(name, i + 1)) {
     if (i > 0 && /[가-힣A-Za-z0-9]/.test(t[i - 1])) continue;
     const rest = t.slice(i + name.length);
-    if (/^[가-힣]/.test(rest) && !JOSA.test(rest)) continue;
-    if (longer.some(n => { const k = n.indexOf(name); return k >= 0 && t.slice(i - k, i - k + n.length) === n; })) continue;
+    if (longer.some(n => { const k = n.indexOf(name); return k >= 0 && i - k >= 0 && t.slice(i - k, i - k + n.length) === n; })) continue;
+    if (/^[가-힣]/.test(rest) && !JOSA.test(rest) && !COIN_SFX.test(rest) && !table) continue; // 이름표 없으면 조사·뒷말만
     return true;
   }
   return false;
@@ -555,8 +558,10 @@ export function coinIn(t0, market, name = '', names = VETO_NAMES) {
 // 🔧 v226.16 정기 점검·네트워크 업그레이드로 입출금만 잠깐 멈춤 = 알림만 (큰 악재 아님) · 상장폐지·유의·해킹 같은 다른 악재가 같이 있으면 그대로 큰 악재
 const MAINT = /정기\s*점검|(시스템|지갑|서버|네트워크)\s*(정기\s*)?점검|(네트워크|메인넷)\s*(업그레이드|업데이트|전환)|하드\s*포크|업그레이드|점검/;
 const WALLET = /(입출금|입금|출금)\s*(일시\s*)?(중단|중지|정지)/;
-const URGENT = /긴급|비정상|이상\s*(거래|징후|출금)|보안|공격|취약|사고|오류|장애|도난|exploit|hack/i; // 정기가 아닌 멈춤은 그대로 큰 악재
-const routine = t => MAINT.test(t) && !URGENT.test(t) && WALLET.test(t) && !NEWS_BAD.test(t.replace(new RegExp(WALLET, 'g'), ' '));
+const URGENT = /긴급|비정상|이상\s*(거래|징후|출금)|보안|공격|취약|사고|오류|장애|도난|실패|정지|중단|중지|장기화|지연|무기한|미정|exploit|hack/i; // 정기가 아닌 멈춤은 그대로 큰 악재
+// 🔧 v226.16 검사: '예정된' 점검만 알림 (정기·예정·날짜/시간 표시가 있어야) · 실패·체인 정지·장기화·지연·무기한·미정은 큰 악재 (입출금 중단 말 자체는 빼고 봄)
+const SCHED = /정기|예정|\d{1,2}\s*월\s*\d{1,2}\s*일|\d{1,2}\s*[/.]\s*\d{1,2}|\d{1,2}\s*:\s*\d{2}|\d{1,2}\s*시/;
+const routine = t => { const r = t.replace(new RegExp(WALLET, 'g'), ' '); return MAINT.test(t) && SCHED.test(t) && !URGENT.test(r) && WALLET.test(t) && !NEWS_BAD.test(r); };
 // 큰 악재: 상장폐지·거래지원 종료·투자 유의/경고·유의 종목·입출금 중단·해킹/보안 사고 → 사지 않음 ('해제'는 빼고)
 //  alert: 정기 점검 입출금 중단 같은 '알림만' 줄을 담을 배열 (선택)
 export function hardVeto(market, nova, name = '', names = VETO_NAMES, alert = null) {

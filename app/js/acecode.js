@@ -11,7 +11,9 @@ import { load, save } from './store.js';
 
 // 🔧 v226.16: win = 종류마다 일치 셈에 쓰는 진짜 승우 기록 수 (코드가 대신한 줄·다른 길 줄에 밀려나지 않게 따로 남김)
 //  offN = 이미 켜져 있으면 이 수까지는 유지 (켜기 minN 50 · 끄기 35 · 일치 90%는 켜기·유지 같음)
-export const ACE_CODE = { minN: 50, offN: 35, agree: 90, audit: 5, keep: 300, win: 200, sizeTol: 0.25 };
+//  🔧 v226.16 검사: 빨리 끄기 = 최근 진짜 승우 5번 중 2번 이상 다름 · 또는 최근 20번 일치 90% 아래 → 꺼짐 (켜기도 이 조건 통과해야)
+//   켜진 뒤엔 진짜 승우가 5번에 1번만 나와 200번 창은 늦게 떨어짐 (어긋난 뒤 매수 135번을 코드가 대신하던 것)
+export const ACE_CODE = { minN: 50, offN: 35, agree: 90, audit: 5, keep: 300, win: 200, sizeTol: 0.25, recent: 20, recentBad: 5 };
 const clamp = (x, a, b) => Math.min(b, Math.max(a, Number(x) || 0));
 const median = xs => { const a = xs.slice().sort((x, y) => x - y); return a.length ? (a.length % 2 ? a[(a.length - 1) / 2] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2) : null; };
 const fin = Number.isFinite;
@@ -79,7 +81,9 @@ export function aceGate(log, kind, via = 'meet') {
   const xs = log.filter(pathOf(via)).filter(r => r.code === kind), last = xs.at(-1);
   const s = aceStats(log, via)[kind === 'BUY' ? 'buy' : 'hold'];
   const wasOn = !!(last && (last.skip || last.aud));
-  const on = s.agree != null && s.agree >= ACE_CODE.agree && s.n >= (wasOn ? ACE_CODE.offN : ACE_CODE.minN);
+  const rec = xs.map(aceAgree).filter(v => v != null).slice(-ACE_CODE.recent), rOk = rec.filter(Boolean).length;
+  const fresh = rec.slice(-ACE_CODE.recentBad).filter(v => !v).length < 2 && (!rec.length || rOk / rec.length * 100 >= ACE_CODE.agree);
+  const on = fresh && s.agree != null && s.agree >= ACE_CODE.agree && s.n >= (wasOn ? ACE_CODE.offN : ACE_CODE.minN);
   let run = 0; for (let i = xs.length - 1; i >= 0 && xs[i].skip; i--) run++;
   return { on, wasOn, run, audit: on && run >= ACE_CODE.audit - 1, skip: on && run < ACE_CODE.audit - 1, s };
 }

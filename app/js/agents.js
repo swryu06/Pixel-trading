@@ -1092,7 +1092,7 @@ export async function runResearch(llm, ctx, io) {
               io.say(who, `🛡 작전 사전 검토 (${w.entry.toLocaleString()}원에 산다면): ${v === 't' ? `${riskKo(pr.codes[who])}는 작전이 기다리는 이유라 도착 때 다시 봐요` : v === 'n' ? `반대 · ${riskKo(pr.codes[who]) || '손익 비율'}` : '찬성'} (코드 계산)`);
             }
             if (!pr.ok) { io.say('BLITZ', `${pick.name}: 리스크 팀 사전 검토에서 막혀 작전을 세우지 않습니다 (${pr.why}).`); addOutcome('waitpre'); preNo = pr.why; w = null; }
-            else { w.pre = pr.tally; if (pr.plan && !w.plan) w.plan = { stop_price: pr.plan.stop_price, target_price: pr.plan.target_price }; }
+            else { w.pre = pr.tally; if (pr.plan && !w.plan) w.plan = { stop_price: pr.plan.stop_price, target_price: pr.plan.target_price, ...(pr.plan.kn ? { kn: pr.plan.kn, planSrc: pr.plan.planSrc, rt: pr.plan.rt ?? null } : {}) }; } // 🔧 kn·planSrc·rt 도 (배수 학습 · 도착 때 다시 계획)
           }
         } else io.say('BLITZ', t.summary ? `${t.summary} (대기 작전 없음)` : `${pick.name}: 기다릴 만한 가격이 없어 대기 작전은 안 세웁니다.`);
         note('BLITZ', { summary: t.summary || '', sections: [{ h: `${pick.name} 대기 작전`, items: [{ t: w ? `${w.kind === 'breakout' ? '돌파 ↑' : '눌림 ↓'} ${w.entry}원 · 손절 ${t.stop_price || '-'} · 목표 ${t.target_price || '-'}` : '대기 작전 없음', body: t.rationale || '' }] }, ...(t.calc ? [{ h: '📏 계산표', items: t.calc.map(x => ({ t: x })) }] : [])] });
