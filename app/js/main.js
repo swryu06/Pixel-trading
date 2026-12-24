@@ -431,7 +431,7 @@ async function runBacktest() {
   } finally { btBusy = false; }
 }
 // 🆕 한 장 요약에 새 장치 한 줄씩: [장치, 상태, 핵심 숫자] (계산은 kit.js · 줄마다 try)
-const jobCtx = () => ({ wideNow: engine.wideNow, fableBad: engine.llm?.claude?.fableBad, down56: engine.llm?.claude?.bad56?.size > 0, today: engine.ph().kst.date });
+const jobCtx = () => ({ wideNow: engine.wideNow, fableBad: engine.llm?.claude?.fableBad, down56: [...(engine.llm?.claude?.bad56 || [])], today: engine.ph().kst.date });
 const newKitRows = (c = engine.cfg) => kitRows(c, jobCtx()).map(r => r.slice(0, 3));
 // 📋 직무표: 직원마다 직무 · 장치 상태 · 오늘 한 일 · 성적 (AI 0원). 직원 하나가 망가져도 나머지는 그대로
 function jobList() { try { return jobRows(engine.cfg, jobCtx()).filter(r => !(zoUi() && r.key === 'ZEN')); } catch { return []; } } // 🧑‍⚖️ v191 도현 빼기면 직무표에서 뺌

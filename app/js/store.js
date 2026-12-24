@@ -630,6 +630,7 @@ export const DEFAULT_SETTINGS = {
   driftWait: true,                // ⏱ 회의 중 손절 폭의 30% 넘게 오른 코인은 쫓아 사지 않고 회의 가격으로 돌아오면 삼 (📏 카드가 나쁘다고 할 때만 · 짝 채점이 손해면 3일 쉼)
   chaseWait: true,                // 🪝 급등·VWAP 위·과열 코인은 바로 안 사고 손절 폭의 0.25~0.75배 아래에서 5분 (후보 기록·짝 채점이 근거일 때만 · 기다려도 손해면 3일 쉼 · 끄면 예전대로)
   waitTune: true,                 // ⏳ 회의가 세운 눌림 작전 가격을 기록으로 조정: 절반 깊이가 끝까지보다 확실히 나을 때만 (묶음 15개·t ≥ 2·앞뒤 절반 모두) · 끄면 예전대로 끝까지
+  model56V: 1,                    // 🧠 v226.17 새로 설치한 폰은 모델 옮기기(model56) 필요 없음 (처음 저장 뒤 코드 판정을 끄거나 알림을 다시 띄우지 않게)
   aceCode: false,                 // 🤖 승우 분명한 경우 코드 판정 · 🧠 v226.17 기본 끔 (승우는 AI 로만 결재 · 코드 판정은 그림자 비교 기록만 · ⚙에서 켜야 켜짐)
   fastStop: true,                 // 🎯 손절선 근처면 1.5초마다 따로 감시
   bePlus: true,                   // 🛟 정직한 본전선(BE+): 손절 매도가 실제로 밀리는 만큼 본전선을 올림 (그림자 짝 15건·앞뒤 모두 승률↑·수익 같거나↑일 때만, 아니면 예전 선)
@@ -863,7 +864,12 @@ model56();
 // 승우 모델이 바뀐 시각 (없으면 0): 이 시각 이전 줄은 승우 확신도 학습에서 뺌
 export const aceEraAt = () => { const e = load('aceEra', null); return e && Number.isFinite(e.at) ? e.at : 0; };
 export const settings = () => load('settings', DEFAULT_SETTINGS);
-export const saveSettings = s => save('settings', s);
+// 🔧 v226.17 검사: ⚙에서 승우 모델을 바꿔도(예: Opus 5.6 → Fable) aceEra 를 남김 → 확신도 눈금·관문 문턱·코드 판정 비교가 두 모델 줄을 안 섞음
+const aceOf = s => (s?.agentModels && s.agentModels.ACE) || DEFAULT_SETTINGS.agentModels.ACE;
+export const saveSettings = s => {
+  try { const was = aceOf(load('settings', null)), now = aceOf(s); if (was !== now) save('aceEra', { at: Date.now(), from: was, to: now }); } catch { /* 설정 저장은 그대로 */ }
+  return save('settings', s);
+};
 export const state = () => load('state', DEFAULT_STATE);
 export const saveState = s => save('state', s);
 

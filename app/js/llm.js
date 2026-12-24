@@ -103,9 +103,10 @@ export function fingerprint(t) {
 export const SHARED_STAGGER_MS = 2500;
 
 // ⚡ 빨리 답해야 할 때 생각 끄기: Sonnet 5.5 는 between_tools (effort high 이하), Haiku 5.5 는 disabled (high 이하)
-//  🧠 v226.17 Opus·Sonnet 5.6 은 생각을 끌 수 없음(문서: disabled·between_tools 둘 다 400) → 아무것도 안 보내고 부른 쪽의 낮은 effort(low)로만 짧게
-//   (그래도 어떤 모델이 생각 설정을 400 으로 거절하면 아래 paramRejected 가 한 번 빼고 다시 보내고, 그 모델엔 이번 실행 동안 안 보냄)
-export const thinkOff = model => model === 'claude-sonnet-5-5' ? { thinking: { type: 'between_tools' } } : model === 'claude-haiku-5-5' ? { thinking: { type: 'disabled' } } : {};
+//  🧠 v226.17 Sonnet 5.6 도 between_tools 를 보냄 (5.6 이 받는지는 아직 확인 안 됨 · 짧은 답(400~800 토큰)이 생각에 먹혀 잘리지 않게)
+//   → 5.6 이 생각 설정을 400 으로 거절하면 아래 paramRejected 가 한 번 빼고 다시 보내고, 그 모델엔 이번 실행 동안 안 보냄 (회의는 안 멈춤)
+//   Opus(5.5·5.6)·Fable 은 예전처럼 안 보냄
+export const thinkOff = model => model === 'claude-sonnet-5-5' || model === 'claude-sonnet-5-6' ? { thinking: { type: 'between_tools' } } : model === 'claude-haiku-5-5' ? { thinking: { type: 'disabled' } } : {};
 // 🧠 v226.17 5.6 모델을 이 키로 못 쓰면(없음·권한·404) 그 요청은 5.5 로 · 한 번만 알림 · 이번 실행 동안 5.5 로 (앱을 다시 열면 다시 시도)
 export const DOWN56 = Object.freeze({ 'claude-opus-5-6': 'claude-opus-5-5', 'claude-sonnet-5-6': 'claude-sonnet-5-5' });
 export const is56 = model => Object.hasOwn(DOWN56, model || '');
@@ -113,15 +114,18 @@ export const WARN56 = '⚠ 5.6 모델을 못 써서 5.5로 했어요';
 const emsg = e => String(e?.message || e?.error?.error?.message || e || '');
 export const modelUnavailable = e => !isCreditErr(e) && (e?.status === 404 || (e?.status === 403 && /model|permission|access/i.test(emsg(e))) || (e?.status === 400 && /model/i.test(emsg(e)) && /not.found|not.available|does not exist|unknown|invalid model|not supported|no access|permission/i.test(emsg(e)) && !/thinking|fallback|beta/i.test(emsg(e))));
 // 400 요청 오류가 어떤 선택 칸 때문인지: 'thinking' · 'fallbacks'(서버 대체 모델 · beta) · null
-export const paramRejected = e => {
-  if (e?.status !== 400 || isCreditErr(e)) return null;
-  const m = emsg(e);
-  if (/thinking/i.test(m)) return 'thinking';
-  if (/fallback|beta|anthropic-beta/i.test(m)) return 'fallbacks';
-  return null;
+//  🔧 v226.17 검사: 오류 글에 둘 다 나오면(예: "fallbacks are not supported when thinking is enabled") 후보 둘 다 → 실제로 보낸 칸 중 뺄 수 있는 것부터 뺌
+export const paramsRejected = e => {
+  if (e?.status !== 400 || isCreditErr(e)) return [];
+  const m = emsg(e), out = [];
+  if (/thinking/i.test(m)) out.push('thinking');
+  if (/fallback|beta|anthropic-beta/i.test(m)) out.push('fallbacks');
+  return out;
 };
-// 서버 대체 모델(fallbacks: 'default')을 붙이나: Haiku 는 없음 · 생각 끈 Sonnet 5.5(between_tools)는 대체 모델이 못 받을 수 있어 안 붙임
-export const fbOn = (model, noThink = false) => !String(model || '').startsWith('claude-haiku') && !(noThink && model === 'claude-sonnet-5-5');
+export const paramRejected = e => paramsRejected(e)[0] || null;
+// 서버 대체 모델(fallbacks: 'default')을 붙이나: Haiku 는 없음 · 생각 끈 Sonnet(between_tools)은 대체 모델이 못 받을 수 있어 안 붙임
+//  (noThink: 실제로 생각 끄기 칸을 보낼 때만 true · 그 칸을 뺀 모델이면 대체 모델 붙임)
+export const fbOn = (model, noThink = false) => !String(model || '').startsWith('claude-haiku') && !(noThink && thinkOff(model).thinking?.type === 'between_tools');
 // 혼잡(529 overloaded): SDK 재시도가 다 실패하면 5.6 → 5.5 로 그 요청만 한 번 더
 export const isOverloaded = e => e?.status === 529 || /overloaded/i.test(emsg(e));
 // 📶 연결 끊김(폰 통신 흔들림·잠깐 잠듦): SDK 재시도(짧게 2번)가 다 실패해도 10초·20초 쉬고 두 번 더 시도
@@ -232,12 +236,15 @@ export class LLM {
     let res, usd = 0, outUSD = 0, swapped = false; const tok = side ? { side: 1 } : {}; const sources = []; const searchErrors = [];
     try { // 🔧 v178: 이어 받기(웹 검색 pause_turn) 중 뒤 요청이 실패해도 앞에서 이미 쓴 돈은 비용·하루 한도에 셈
     for (let i = 0; i < 5; i++) {
-      const req = () => { const d = this.dropped(model); return this.client.beta.messages.create({
+      let sent = {}; // 🔧 v226.17 검사: 이번에 실제로 보낸 선택 칸 (400 이 어느 칸 때문인지 고를 때)
+      const req = () => { const d = this.dropped(model), th = noThink && !d.has('thinking') ? thinkOff(model) : {};
+        sent = { thinking: !!th.thinking, fallbacks: fbOn(model, !!th.thinking) && !d.has('fallbacks') };
+        return this.client.beta.messages.create({
         model, max_tokens: maxTokens, system, messages, output_config,
         ...(tools ? { tools: dropBlocked(tools) } : {}),
-        ...(noThink && !d.has('thinking') ? thinkOff(model) : {}),
+        ...th,
         // 생각을 끈 요청(between_tools)은 대체 모델이 못 받을 수 있어 대체 모델 없이 보냄 (실패하면 코드 규칙으로)
-        ...(fbOn(model, noThink) && !d.has('fallbacks') ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {}),
+        ...(sent.fallbacks ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {}),
       }); };
       // 🧠 v226.17 실패하면 고칠 수 있는 것만 고쳐 다시 (최대 4번): 거절된 선택 칸 빼기 · 5.6 못 씀 → 5.5 · Fable 못 씀 → Opus · 혼잡 → 5.5 · 막힌 사이트 빼기
       for (let k = 0; ; k++) {
@@ -245,8 +252,8 @@ export class LLM {
         catch (e) {
           if (!(e?.status >= 400 && e?.status < 500) || [401, 403, 429].includes(e?.status)) linkSeen('claude', false, { status: e?.status || 0, err: e?.status ? `HTTP ${e.status}` : '연결 못 함' }); // 🔌 (400 요청 문제·충전금은 불빛 대신 따로 보임)
           if (k >= 4) throw e;
-          const p = paramRejected(e);
-          if (p && !this.dropped(model).has(p) && (p === 'thinking' ? noThink && Object.keys(thinkOff(model)).length > 0 : fbOn(model, noThink))) { this.dropParam(model, p); continue; } // 이 모델엔 이번 실행 동안 그 칸을 안 보냄
+          const p = paramsRejected(e).find(x => sent[x]); // 실제로 보낸 칸 중 첫째 (thinking 을 못 빼면 fallbacks)
+          if (p) { this.dropParam(model, p); continue; } // 이 모델엔 이번 실행 동안 그 칸을 안 보냄
           if (is56(model) && modelUnavailable(e)) { this.down56(model, e); model = DOWN56[model]; continue; }
           if (isFable(model) && fableUnavailable(e) && !blockedFrom(e.message).length) { // 🧠 Fable 을 못 씀 → 이번 실행 동안 Opus 로 (같은 요청 한 번 더)
             this.fableBad = String(e.message || e).slice(0, 120); model = this.modelFor('', '', FABLE_BACKUP); output_config = { ...output_config, effort: effort0 };
@@ -297,7 +304,8 @@ export async function batchSubmit(llm, reqs) {
   if (!llm.client) throw new Error('Claude API 키가 없습니다');
   const requests = reqs.map(({ id, system, user, schema, effort = 'low', maxTokens = 3000, model }) => {
     const b = llm.build(system, user);
-    return { custom_id: id, params: { model: model || llm.model, max_tokens: maxTokens, ...(b.system ? { system: b.system } : {}), messages: b.messages, output_config: { effort, ...(schema ? { format: { type: 'json_schema', schema } } : {}) } } };
+    const m = llm.modelFor ? llm.modelFor('', '', model || llm.model) : model || llm.model; // 🔧 v226.17 검사: 5.6 못 쓰는 게 알려졌으면 5.5 로
+    return { custom_id: id, params: { model: m, max_tokens: maxTokens, ...(b.system ? { system: b.system } : {}), messages: b.messages, output_config: { effort, ...(schema ? { format: { type: 'json_schema', schema } } : {}) } } };
   });
   const r = await llm.client.messages.batches.create({ requests });
   return r.id;
@@ -308,13 +316,13 @@ export async function batchFetch(llm, batchId) {
   if (b.processing_status !== 'ended') return null;
   const out = [];
   for await (const r of await llm.client.messages.batches.results(batchId)) {
-    const m = r.result?.type === 'succeeded' ? r.result.message : null;
+    const m = r.result?.type === 'succeeded' ? r.result.message : null, err = !m ? String(r.result?.error?.error?.type || r.result?.error?.type || r.result?.type || 'errored') : '';
     let json = null, usd = 0;
     if (m) {
       usd = costUSD(m.model, m.usage, true);
       try { json = JSON.parse(m.content.filter(c => c.type === 'text').map(c => c.text).join('')); } catch { json = null; }
     }
-    out.push({ id: r.custom_id, json, usd, usage: m?.usage || null });
+    out.push({ id: r.custom_id, json, usd, usage: m?.usage || null, ...(err ? { err } : {}) }); // err: 실패(모델 못 씀 등) → 부른 쪽이 바로 호출로
   }
   return out;
 }

@@ -45,7 +45,7 @@ export function chipSig(cfg, ctx = {}, now = Date.now(), keys = null) {
   if (cfg !== cfgRef) { cfgRef = cfg; cfgN++; }
   let w = ''; try { w = JSON.stringify(ctx.wideNow ?? null); } catch { w = '?'; }
   const kv = keys ? [...keys].sort().map(k => `${k}:${S.keyVer(k)}`).join(',') : `*${S.writeSeq()}`; // 이름을 모르면 예전처럼 전체 저장 횟수
-  return `${kv}|${Math.floor(now / 60e3)}|${cfgN}|${ctx.today || ''}|${ctx.fableBad ? 1 : 0}${ctx.down56 ? 1 : 0}|${w}`;
+  return `${kv}|${Math.floor(now / 60e3)}|${cfgN}|${ctx.today || ''}|${ctx.fableBad ? 1 : 0}${[].concat(ctx.down56 || []).join(',')}|${w}`;
 }
 // 🔔 대표님만 할 수 있는 일 (한 곳에서만 정함 → 칩 숫자 · 누르면 첫 번째로)
 //  ctx: { st, cfg, autoOn, phase, today, bkDay, storeBad, stateFail }
@@ -157,7 +157,7 @@ export function setupOwner({ engine, $ = s => document.querySelector(s), showTab
   let kitAt = 0, kitSig = '', kitLast = {}, kitKeys = null;
   const refreshChips = (force = true) => {
     // ⚡ v178: 5초마다 다시 계산하던 것 → 저장된 기록·설정·분이 그대로면 지난 결과를 씀 (접기·펼치기 때는 늘 다시)
-    const kctx = { wideNow: engine.wideNow, fableBad: engine.llm?.claude?.fableBad, down56: engine.llm?.claude?.bad56?.size > 0, today: engine.ph().kst.date }, sig = chipSig(engine.cfg, kctx, Date.now(), kitKeys);
+    const kctx = { wideNow: engine.wideNow, fableBad: engine.llm?.claude?.fableBad, down56: [...(engine.llm?.claude?.bad56 || [])], today: engine.ph().kst.date }, sig = chipSig(engine.cfg, kctx, Date.now(), kitKeys);
     let kit = kitLast;
     if (force || sig !== kitSig) {
       try { const [rows, keys] = S.readKeys(() => kitRows(engine.cfg, kctx)); kit = Object.fromEntries(rows.map(r => [r[3], r[1]])); kitKeys = keys; } catch { kit = {}; kitKeys = null; }

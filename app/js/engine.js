@@ -548,7 +548,7 @@ export class Engine {
     if (this.cfg.reflectBatch !== false && this.llm.batchSubmit) {
       try {
         const batchId = await this.llm.batchSubmit([{ id: 'r' + Date.now().toString(36), ...reflectReq(trade) }]);
-        S.append('reflectQ', { batchId, at: Date.now(), info });
+        S.append('reflectQ', { batchId, at: Date.now(), info, trade }); // trade: Batch 가 실패하면 바로 호출로 다시 쓰기용
         return 'batch';
       } catch { /* 바로 호출로 */ }
     }
@@ -575,6 +575,9 @@ export class Engine {
       for (const x of res) {
         if (x.usd) this.llm.onCost(x.usd, { ...(x.usage || {}), side: 1 }, 'ZEN');
         if (x.json) this.applyReflect(x.json, it.info);
+        else if (x.err && it.trade) { // 🔧 v226.17 검사: Batch 실패(예: 5.6 을 못 씀) → 바로 호출로 (5.6 못 쓰면 거기서 5.5 · 알림)
+          try { this.applyReflect(await reflect(this.llm, it.trade), it.info); } catch { /* 교훈 하나는 건너뜀 */ }
+        }
       }
     }
     S.save('reflectQ', keep);

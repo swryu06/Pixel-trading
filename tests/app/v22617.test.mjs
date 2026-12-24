@@ -27,7 +27,7 @@ test('값: Opus 5.6 $4/$20 · Sonnet 5.6 $2/$10 · 캐시 읽기 5%', () => {
   assert.equal(cacheReadX('claude-haiku-5-5'), 0.1);
   const usd = costUSD('claude-opus-5-6', { input_tokens: 1e6, output_tokens: 1e6, cache_read_input_tokens: 1e6 });
   assert.ok(Math.abs(usd - (4 + 20 + 0.2)) < 1e-9, String(usd));
-  assert.deepEqual(thinkOff('claude-sonnet-5-6'), {}, '5.6 은 생각을 끌 수 없어 아무것도 안 보냄');
+  assert.deepEqual(thinkOff('claude-sonnet-5-6'), { thinking: { type: 'between_tools' } }, 'Sonnet 5.6 도 생각 끄기 시도 (거절되면 빼고 다시)');
   assert.deepEqual(thinkOff('claude-opus-5-6'), {});
   assert.deepEqual(DOWN56, { 'claude-opus-5-6': 'claude-opus-5-5', 'claude-sonnet-5-6': 'claude-sonnet-5-5' });
 });
