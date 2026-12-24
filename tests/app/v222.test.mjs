@@ -180,8 +180,9 @@ test('5 📐·🟢·⏳ 유의 목록을 못 읽으면 안 삼 (예전엔 유의
   for (const f of ['codelane', 's2code', 'v206']) {
     const s = read(`app/js/${f}.js`);
     assert.doesNotMatch(s, /warnings\?\.\(\)\.catch\(\(\) => null\)/, f);
-    assert.match(s, /if \(!Array\.isArray\(ws\)\) bad = '빗썸 유의 목록을 못 읽음'/, f);
+    assert.match(s, /bad = await laneWarn\(this\.api, /, f); // 🩹 v226.15 한 곳(market.laneWarn)에서: 못 읽으면 '빗썸 유의 목록을 못 읽음'
   }
+  assert.match(read('app/js/market.js'), /if \(!Array\.isArray\(ws\)\) return '빗썸 유의 목록을 못 읽음';/);
   assert.match(read('app/js/chartsig.js'), /return \{ no: '빗썸 유의 목록을 못 읽음' \}/);
 });
 

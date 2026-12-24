@@ -111,7 +111,7 @@ export class Bithumb {
     return data;
   }
   // ── 공개 시세
-  markets() { return this._do('GET', '/v1/market/all', { params: { isDetails: false } }); }
+  markets() { return this._do('GET', '/v1/market/all', { params: { isDetails: true } }); } // 🚨 v226.15 isDetails: 투자유의(market_warning CAUTION)까지 받음
   ticker(markets) { return this._do('GET', '/v1/ticker', { params: { markets: [].concat(markets).join(',') } }); }
   orderbook(markets) { return this._do('GET', '/v1/orderbook', { params: { markets: [].concat(markets).join(',') } }); }
   // to: 이 시각 전 봉까지 (예: '2026-12-18T10:05:00+09:00'). 없으면 최신
@@ -122,11 +122,11 @@ export class Bithumb {
     //  되는 형식을 순서대로 시험하고, 된 형식을 기억해 다음부터 그것부터 씀
     const kst = String(to).replace(/([+-]\d\d:\d\d|Z)$/, '').replace('T', ' ').slice(0, 19);
     const ways = [kst, kst.replace(' ', 'T'), kst.replace(' ', 'T') + '+09:00'];
-    const order = Bithumb.toWay ? [Bithumb.toWay, ...ways.map((_, i) => i).filter(i => i !== Bithumb.toWay)] : ways.map((_, i) => i);
+    const order = Number.isInteger(Bithumb.toWay) ? [Bithumb.toWay, ...ways.map((_, i) => i).filter(i => i !== Bithumb.toWay)] : ways.map((_, i) => i);
     let last;
     for (const i of order) {
-      try { const bars = asBars(await this._do('GET', path, { params: { market, count, to: ways[i] } })); Bithumb.toWay = i; return bars; }
-      catch (e) { last = e; if (e.kind === 'network' || e.kind === 'relay') throw e; }
+      try { const bars = asBars(await this._do('GET', path, { params: { market, count, to: ways[i] } })); if (bars.length) Bithumb.toWay = i; return bars; } // 🩹 v226.15 빈 배열로는 형식을 굳히지 않음
+      catch (e) { last = e; if (e.kind === 'network' || e.kind === 'relay' || !(e.status === 400 || e.status === 200)) throw e; } // 🩹 v226.15 다음 형식은 형식 오류(400·배열 아닌 답)일 때만 · 429·5xx 는 바로 던짐 (요청 9배 · 엉뚱한 형식 굳음 방지)
     }
     throw last;
   }

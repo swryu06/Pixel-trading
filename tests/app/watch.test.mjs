@@ -170,7 +170,7 @@ test('팀 눈높이 검사: 과열·하락 추세·롱 과열·비트코인 급�
   assert.equal(down.ok, false); assert.match(down.why, /1시간 하락 추세/);
   assert.equal(teamCheck(up, { fundingPct: 0.1 }, 0).ok, true); // 점수 2 → 1, 아직 통과
   const both = teamCheck(up, { fundingPct: 0.1 }, -4); // 기준 1.5, 점수 1
-  assert.equal(both.ok, false); assert.match(both.why, /비트코인 24시간 -4%/); assert.match(both.why, /롱 과열/);
+  assert.equal(both.ok, false); assert.match(both.why, /비트코인 하루 등락 -4%/); assert.match(both.why, /롱 과열/);
 });
 
 test('회의 → 매수 전환율', async () => {

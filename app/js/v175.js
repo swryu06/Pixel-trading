@@ -35,7 +35,7 @@ export const methods = {
       if (K.kpMode(this.cfg) === 'off') return;
       const last = this.polls?.at(-1), prev = this.polls?.at(-2), px = last?.px; if (!px || !(now - last.at >= 0 && now - last.at <= K.KP.pxAgeMs)) return;
       const quiet = prev?.acc && last.acc ? Object.fromEntries(Object.keys(px).filter(m => prev.acc[m] != null && last.acc[m] === prev.acc[m]).map(m => [m, 1])) : null;
-      K.kimpPoll(px, o => bnAll(o), now, last.at, quiet).catch(() => {});
+      K.kimpPoll(last.usdt > 0 ? { ...px, 'KRW-USDT': last.usdt } : px, o => bnAll(o), now, last.at, quiet).catch(() => {}); // 🌏 v226.15 테더 시세는 따로 받음
     } catch { /* 김프는 매매와 무관 */ }
   },
   // 10분마다: 🌏 김프 증명 · 💸 비용 문턱 · ✖ 조합 → 바뀌면 한 줄 (⚙ 그림자면 기록 줄만)
