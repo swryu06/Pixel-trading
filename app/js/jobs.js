@@ -169,7 +169,7 @@ function todayLines(k, day, x) {
   }
   if (k === 'NOVA') { const n = todayOf(S.load('newsLog', []), day); add(n.length, `📰 기사 ${n.length}건 기록 (호재 ${n.filter(e => e.s === '호재').length})`); }
   if (k === 'VIBE') { const t = todayOf(S.load('themeLog', []), day).length; add(t, `🧩 테마 동반 상승 ${t}건 기록`); }
-  if (k === 'TAPE') { const u = todayOf(upGateLog(), day).filter(e => e.ub).length; add(u, `🧾 업비트 체결 쏠림 ${u}건 적음`); const h = huLoad().days?.[day] || {}; add((h.ok || 0) + (h.rej || 0) + (h.buy || 0), `🔥 급등 확인 ${h.ok || 0} · 안 삼 ${h.rej || 0} · 산 것 ${h.buy || 0}`); }
+  if (k === 'TAPE') { const u = todayOf(upGateLog(), day).filter(e => e.ub).length; add(u, `🧾 업비트 체결 쏠림 ${u}건 적음`); const h = huLoad().days?.[day] || {}; add(h.found || 0, `🔥 급등 ${h.found || 0}개 찾음`); add((h.ok || 0) + (h.rej || 0) + (h.buy || 0), `🔥 급등 확인 ${h.ok || 0} · 안 삼 ${h.rej || 0} · 산 것 ${h.buy || 0}`); }
   if (['TARO', 'DIANA', 'LEVI', 'TAPE', 'VIBE'].includes(k)) { const p = todayOf(J.preds(), day).filter(q => q.src === k).length; add(p, `예측 ${p}건 남김`); }
   const tk = { TARO: 'TARO_CODE', AGGR: 'RISK', NEUT: 'RISK', CONS: 'RISK' }[k] || k;
   const tl = todayOf(tuneState().log, day).filter(l => l.who === tk).length; add(tl, `🔧 기준 ${tl}번 바꿈`);
@@ -180,7 +180,6 @@ function todayLines(k, day, x) {
     const t = todayOf(J.trades(), day).filter(q => q.mode === x.md).length; add(t, `매매 ${t}건 마감`);
   }
   if (k === 'WATCH') {
-    { const f = huLoad().days?.[day]?.found || 0; add(f, `🔥 급등 ${f}개 찾아 하준에게`); } // 🔥 v219
     const sm = todayOf(J.sellMeets(), day).length; add(sm, `📡 매도 회의 ${sm}번`);
     const c = todayOf(J.trades(), day).filter(q => q.why === 'scalptime').length; add(c, `⏲ 20분 점검 정리 ${c}건`);
   }

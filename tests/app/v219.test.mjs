@@ -1,4 +1,4 @@
-// 🔥 v219 급등 사냥을 하준에게: 지훈이 찾고 → 하준이 체결·호가로 확인 → 성안이 codeBuy (via 'hunt') · 유진(데스크)과 성적·쉼·한도 따로
+// 🔥 v219 급등 사냥을 하준에게: 하준이 찾고(v225.1부터) 체결·호가로 확인 → 성안이 codeBuy (via 'hunt') · 유진(데스크)과 성적·쉼·한도 따로
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -223,7 +223,7 @@ test('⚙ huntMode: auto(기본) · shadow(기록만 · 안 삼) · off(안 찾�
   assert.match(read('app/js/settingsui.js'), /huntMode: \['proof', '🔥 급등 사냥/);
 });
 
-test('📋 화면·연결: 하준 카드·현황판 줄 · 지훈이 찾음 · 엔진 연결 · 깔때기 · 서비스 워커 · README', () => {
+test('📋 화면·연결: 하준 카드·현황판 줄 · 하준이 찾음 · 엔진 연결 · 깔때기 · 서비스 워커 · README', () => {
   mem.clear();
   const now = Date.now(), hs = { ...H.huLoad(), hot: [hotOf(now, { xNow: 3.1 })], days: { [new Date(now + 9 * 3600e3).toISOString().slice(0, 10)]: { found: 2, ok: 1, rej: 3, buy: 1 } } };
   const T = [tr(0.5, { at: iso(now - 60e3) }), tr(-0.2, { at: iso(now - 120e3) })];

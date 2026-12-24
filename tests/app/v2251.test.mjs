@@ -34,3 +34,12 @@ test('🔧 숫자·시간 그대로 · 다른 곳 글', () => {
   assert.match(rd, /v225\.1 급등 찾기 → 하준/); assert.match(rd, /\*\*하준\*\*이 1분마다 급등을 찾음/);
   assert.match(read('app/sw.js'), /^const V = 'pt-v225\.1';$/m);
 });
+
+test('📋 오늘 한 일: 급등 찾은 수는 하준 칸 · 지훈 칸에 없음', () => {
+  const j = read('app/js/jobs.js');
+  assert.ok(!/찾아 하준에게/.test(j));
+  const tape = j.split('\n').find(l => l.includes("if (k === 'TAPE')"));
+  assert.match(tape, /🔥 급등 \$\{h\.found \|\| 0\}개 찾음/);
+  const w = j.slice(j.indexOf("if (k === 'WATCH') {"), j.indexOf("if (k === 'BEAR')"));
+  assert.ok(!/급등/.test(w), '지훈 칸에 급등 없음');
+});
