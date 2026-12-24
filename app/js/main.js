@@ -869,10 +869,8 @@ function renderTrade(e) {
   });
   const posEl = $('#positions'), pk = rows.map(x => x.k).join('\n');
   if (posEl.__k === pk && rows.length) { for (const x of rows) { const d = posEl.querySelector(`[data-pi="${CSS.escape(x.rid)}"]`); if (d && d.__h !== x.info) { d.innerHTML = x.info; d.__h = x.info; } } }
-  else if (!typing) {
-    posEl.innerHTML = rows.map(x => x.html).join('') || '<p class="empty">보유 코인 없음</p>'; posEl.__k = pk;
-    document.querySelectorAll('[data-soldpx]').forEach(i => { const p = st.positions.find(x => x.id === i.dataset.soldpx); i.value = soldDraft[p.id] ?? (e.prices[p.market] || p.entry); i.oninput = () => { soldDraft[p.id] = i.value; }; });
-  }
+  else if (!typing) { posEl.innerHTML = rows.map(x => x.html).join('') || '<p class="empty">보유 코인 없음</p>'; posEl.__k = pk; }
+  if (!typing) posEl.querySelectorAll('[data-soldpx]').forEach(i => { const p = st.positions.find(x => x.id === i.dataset.soldpx); if (!p) return; i.value = soldDraft[p.id] ?? (e.prices[p.market] || p.entry); i.oninput ||= () => { soldDraft[p.id] = i.value; }; }); // 판 가격 칸: 매초 지금 가격 (줄을 다시 안 그려도)
   posEl.onclick ||= ev => { // 한 번만 (줄을 새로 그려도 그대로)
     const b = ev.target?.closest?.('button[data-sell],button[data-sold]'); if (!b || b.disabled) return;
     if (b.dataset.sell) {

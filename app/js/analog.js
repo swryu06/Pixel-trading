@@ -162,7 +162,7 @@ export function analogOf(scenes, market, { stopPct, targetPct, rtPct }) {
   if (!q || !(stopPct > 0) || !(q.atr > 0)) return null;
   const sR = stopPct / q.atr, tR = targetPct / q.atr, rR = (rtPct || 0) / stopPct;
   // 🩹 변동(ATR)이 0인 장면(거래가 거의 없던 순간)은 0으로 나눠 무한대가 돼 평균을 망쳤음 → 뺌 (nearest 가 Infinity 로 뺌)
-  const net = r => { const sh = sR * r.atr, th = tR * r.atr; return exitWalk(r.b[r.i].close, r.b.slice(r.i + 1, r.i + 1 + SCALP.maxMin / SCALP.barMin), sh, th, { rt: rR * sh }) / sh * stopPct - rtPct; };
+  const net0 = r => { const sh = sR * r.atr, th = tR * r.atr; return exitWalk(r.b[r.i].close, r.b.slice(r.i + 1, r.i + 1 + SCALP.maxMin / SCALP.barMin), sh, th, { rt: rR * sh }) / sh * stopPct - rtPct; }, net = r => Math.round(net0(r) * 1e9) / 1e9; // 본전 매도(±1e-16 반올림 잡음)를 0 으로 → 승률에 운으로 안 섞임
   const got = [];
   for (const [d, r] of nearest(scenes.rows, q.f, ANALOG.k)) {
     if (got.length >= ANALOG.k) break;

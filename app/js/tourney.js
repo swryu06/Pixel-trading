@@ -219,14 +219,16 @@ export function tnTick(cfg, now = Date.now(), { list = null } = {}) {
   const cost = costOf(cfg);
   // 🤝 합의 모델 (회의 한 줄 · 사무실 표지판 · 점수판 cn) · ⚖ 실전 무게: 6시간에 한 번 (⚙ 와 상관없이 · AI 0원)
   const m0 = load(CN_KEY, null);
+  const old6 = Array.isArray(st.hw) && st.hw.length !== CS_STAFF.length; // 🔧 v226.15b 6시간 다시 배움이 먼저 7명으로 바꿔도 아래 관문 초기화는 꼭 함
   if (!m0 || !fin(m0.at) || now - m0.at >= TN.retrainH * 3600e3 || now < m0.at || (Array.isArray(m0.e) && m0.e.length !== CS_STAFF.length)) { // 🔧 v210.2 직원 수 바뀌면 바로 다시 배움
     const R = RW().filter(r => fin(r.y) && r.t <= now && r.t >= now - CS.trainDays * 86400e3);
     const H = hitsOf(L(), now), m = csTrain(R, H), m6 = csTrain(R, H, NS6); // 🤝 v212 6명(하준 뺌) 모델도 같이 (7명이 확실히 나쁘면 이걸 씀)
     save(CN_KEY, m ? { ...m, at: now, ...(m6 ? { m6 } : {}) } : { at: now, none: true, n: R.length });
     st.hw = hedgeW(R); changed = true; trained = true;
   }
-  if (Array.isArray(st.hw) && st.hw.length !== CS_STAFF.length) { // 🔧 v226.15 예전 6명 무게 → 바로 다시 배움 · ⚖ Hedge 가 열림·증명 중이었으면 6명 기록이라 처음부터 (그 뒤 날짜로만)
-    st.hw = hedgeW(RW().filter(r => fin(r.y) && r.t <= now && r.t >= now - CS.trainDays * 86400e3)); changed = true;
+  if (old6 || (Array.isArray(st.hw) && st.hw.length !== CS_STAFF.length)) { // 🔧 v226.15 예전 6명 무게 → 바로 다시 배움 · ⚖ Hedge 가 열림·증명 중이었으면 6명 기록이라 처음부터 (그 뒤 날짜로만)
+    if (!Array.isArray(st.hw) || st.hw.length !== CS_STAFF.length) st.hw = hedgeW(RW().filter(r => fin(r.y) && r.t <= now && r.t >= now - CS.trainDays * 86400e3));
+    changed = true;
     if (st.g?.w === 'hedge') st.g = { cut: dayAdd(today, -1) };
   }
   // 🤝 v212 7명 · 6명 비교: 하루 한 번 (⚙ 와 상관없이 · AI 0원) · 최근 닫힌 14일 줄로 짝 차이 → 7명이 확실히 나쁘면 6명 (저장)

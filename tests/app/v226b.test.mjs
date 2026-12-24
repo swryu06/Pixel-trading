@@ -5,7 +5,8 @@ import fs from 'node:fs';
 const mem = new Map();
 globalThis.localStorage = { getItem: k => mem.has(k) ? mem.get(k) : null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k), clear: () => mem.clear(), get length() { return mem.size; }, key: i => [...mem.keys()][i] ?? null };
 const SL = await import('../../app/js/scorelearn.js');
-const { hedgeW, hedgeScore } = await import('../../app/js/tourney.js');
+const { hedgeW, hedgeScore, tnTick, tnState } = await import('../../app/js/tourney.js');
+const ST = await import('../../app/js/store.js');
 const { CS_STAFF } = await import('../../app/js/consensus.js');
 const { knnTie } = await import('../../app/js/market.js');
 const { analogOf, exitWalk } = await import('../../app/js/analog.js');
@@ -145,4 +146,38 @@ test('💸 지금 매도: 시세 요청이 실패해도 마지막 시세로 팖 
   assert.deepEqual(got, [['manual', 123]]);
   o.prices = {};
   await assert.rejects(sellNow.call(o, 'P'), /시세를 못 받음 \(ticker 502\)/);
+});
+
+test('🔎 예전 장면 찾기: 본전 매도(±1e-16 반올림 잡음)는 이긴 것도 진 것도 아님 → 승률이 운으로 안 오름', () => {
+  const bar = (o, h, l, c) => ({ open: o, high: h, low: l, close: c });
+  // 변동(ATR)이 조금씩 다른 60개 장면: 모두 +1R 찍고 본전선에서 팖 → 비용 빼고 정확히 0
+  const rows = Array.from({ length: 60 }, (_, i) => { const a = 0.6 + i * 0.013; return { market: 'KRW-A' + i, i: 0, f: [i / 1000, 0], atr: a, b: [bar(100, 100, 100, 100), bar(100, 100 + 1.1 * a, 100 - 0.1 * a, 100 + a), bar(100 + a, 100 + a, 100 + 0.1 * a, 100 + 0.15 * a), ...Array.from({ length: 12 }, () => bar(100, 100, 100, 100))] }; });
+  const raw = rows.map(r => exitWalk(100, r.b.slice(1), r.atr, 3 * r.atr, { rt: 0.2 * r.atr }) / r.atr - 0.2);
+  assert.ok(raw.some(v => v > 0) && raw.every(v => Math.abs(v) < 1e-9), '잡음 재현: 반올림 안 하면 일부가 +');
+  const an = analogOf({ rows, now: { 'KRW-X': { f: [0, 0], atr: 1 } } }, 'KRW-X', { stopPct: 1, targetPct: 3, rtPct: 0.2 });
+  assert.equal(an.n, 60); assert.equal(an.pWin, 0, `본전은 승 아님 (예전 약 50%): ${an.pWin}`);
+});
+
+test('🏆 Hedge 6명 무게로 열린 관문: 6시간 넘게 꺼졌다 켜져(다시 배움이 먼저 7명으로 바꿔도) 관문은 처음부터', () => {
+  const now = Date.parse('2026-12-20T03:00:00Z');
+  ST.save('tnState', { hw: [1, 1, 1, 1, 1, 1].map(x => x / 6), g: { open: true, w: 'hedge', k: 3, cut: '2026-12-01' }, last: '2026-12-19' });
+  ST.save('cnModel', { at: now - 7 * 3600e3, none: true, n: 0 });
+  tnTick({}, now, { list: [] });
+  const st = tnState();
+  assert.equal(st.hw.length, CS_STAFF.length);
+  assert.ok(!(st.g?.open && st.g?.w === 'hedge'), `6명 기록으로 열린 관문은 닫고 처음부터: ${JSON.stringify(st.g)}`);
+});
+
+test('🧯 숨은 오류: 다시 연결이 몰려도 진짜 오류를 50칸 밖으로 밀어내지 않음 (다시 연결·경고는 따로 10개까지)', () => {
+  E.errClear();
+  const now = Date.parse('2026-12-21T03:00:00Z');
+  for (let i = 0; i < 5; i++) E.errAdd('error', 'real ' + i, '', now + i);
+  for (let i = 0; i < 200; i++) E.errAdd('net', '⚡ 다시 연결 ' + i, 'realtime.js', now + 10 + i * 61e3);
+  const L = E.errLog();
+  assert.equal(L.filter(E.errHard).length, 5, '진짜 오류 5개 그대로');
+  assert.equal(L.filter(x => !E.errHard(x)).length, E.ERRLOG.softMax);
+  assert.equal(L.at(-1).m, '⚡ 다시 연결 199');
+  for (let i = 0; i < 80; i++) E.errAdd('error', 'e' + i, '', now + 2e7 + i * 61e3);
+  assert.equal(E.errLog().length, E.ERRLOG.max);
+  E.errClear();
 });

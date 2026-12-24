@@ -6,7 +6,7 @@
 import * as S from './store.js';
 import { redact, scrubKeys } from './redact.js';
 
-export const ERRLOG = Object.freeze({ max: 50, sameMs: 60e3, len: 160, days: 14, saveGapMs: 5e3 });
+export const ERRLOG = Object.freeze({ max: 50, softMax: 10, sameMs: 60e3, len: 160, days: 14, saveGapMs: 5e3 });
 const kstDay = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
 const clean = (t, n = ERRLOG.len) => scrubKeys(redact(String(t ?? ''))).replace(/\s+/g, ' ').trim().slice(0, n);
 // 파일 위치는 앱 안 경로만 (주소의 서버 이름·쿼리는 뺌)
@@ -27,6 +27,8 @@ export function errAdd(kind, msg, where = '', now = Date.now()) {
   if (same) { last.n = (last.n || 1) + 1; last.at = now; } else list.push({ at: now, k, m, w, n: 1 });
   if (same && now - lastSave < ERRLOG.saveGapMs) return list.at(-1); // 같은 오류가 몰리면 5초에 한 번만 저장
   lastSave = now;
+  let soft = list.filter(x => !errHard(x)).length; // 🔧 v226.15b 다시 연결·경고는 따로 10개까지만 (오래된 것부터 지움) → 진짜 오류 칸을 밀어내지 않음
+  for (let i = 0; i < list.length && soft > ERRLOG.softMax;) if (!errHard(list[i])) { list.splice(i, 1); soft--; } else i++;
   if (list.length > ERRLOG.max) list.splice(0, list.length - ERRLOG.max);
   S.save('errlog', list); S.save('errdays', days);
   return list.at(-1);
