@@ -2,7 +2,7 @@
 import { DK, dsLoad, dkLoad, coinProof, coinRest, deskModeOf, deskMaxOf, liveCount, deskSizeK } from './desk.js';
 import { SU_KO } from './setups.js';
 import { techPool, techEv, bestTech, dnChip } from './desktechx.js'; // 🎯 v212 유진 기술 · 🔍 다인 감사 그림자
-import { DP, flowChip, leadChip, hotLeft } from './deskplus.js'; // 🔥🌒⚡ v213 유진 강화
+import { flowChip, leadChip } from './deskplus.js'; // 🌒⚡ v213 유진 강화 (🔥 급등은 v219부터 하준 hunt.js)
 import { leadOn } from './leadlane.js';
 import { studyCardHtml } from './deskstudy2.js'; // 🎓 v215 유진 공부 성적표
 
@@ -23,7 +23,7 @@ export function coinStateOf(m, { cfg = {}, v = dkLoad(), trades = [], now = Date
 }
 // 유진 직원 카드
 export function deskCardHtml({ cfg = {}, ds = dsLoad(), v = dkLoad(), trades = [], names = {}, esc = id0, now = Date.now() } = {}) {
-  const md = deskModeOf(cfg), day = kstDay(now), pins = new Set(ds.pins || []), tr = trades.filter(t => t.via === 'desk' && t.mode === cfg.mode && !t.gone);
+  const md = deskModeOf(cfg), day = kstDay(now), pins = new Set(ds.pins || []), tr = trades.filter(t => t.via === 'desk' && !t.hot && t.mode === cfg.mode && !t.gone);
   const today = tr.filter(t => kstDay(Date.parse(t.at)) === day), d = ds.days?.[day] || {};
   const head = `<p class="note">${md === 'off' ? '⚙ 꺼짐 (전담 데스크 쉼)' : md === 'shadow' ? '⚙ 그림자만 (실제로 안 삼)' : `✓ 켬 · 동시 보유 ${deskMaxOf(cfg)}개까지 · 실전 첫 ${DK.halfN}번은 크기 ×${DK.half}`} · 코드 · AI 0원</p>`
     + `<p class="note">오늘: 신호 ${d.sig || 0} · 그림자 ${d.sh || 0} · 실전 ${today.length}번${today.length ? ` · 승 ${today.filter(t => t.pnl > 0).length} · ${pc(today.reduce((a, t) => a + (t.pct || 0), 0))} · ${Math.round(today.reduce((a, t) => a + (t.pnl || 0), 0)).toLocaleString()}원` : ''}</p>`;
@@ -31,10 +31,7 @@ export function deskCardHtml({ cfg = {}, ds = dsLoad(), v = dkLoad(), trades = [
   const fl = flowChip(trows); // 🌒 v213 후보 30개까지 같이 모음 · 데스크 코인 줄 수 · 데스크만 평균
   let lc = ''; try { lc = leadChip(null, leadOn(cfg)); } catch { lc = ''; }
   const head2 = `<p class="note">${esc(dnChip(ds.dn || {}))}</p><p class="note">🌒 체결·호가 기술 (후보 ${(ds.pool || []).length || '—'}개까지 같이 · 증명 전엔 그림자만 · 후보는 안 삼): ${esc(fl)}</p>${lc ? `<p class="note">${esc(lc)}${d.lead ? ` · 오늘 데스크 코인 선행 ${d.lead}번` : ''}</p>` : ''}`;
-  const hot = (ds.hot || []).filter(h => h?.m && !ds.coins.includes(h.m));
-  const hotRows = hot.map(h => { const s = coinStateOf(h.m, { cfg, v, trades, now, ds }), t = today.filter(x => x.market === h.m), sh = v.rows.filter(r => r.m === h.m && Number.isFinite(r.net) && r.t >= h.at);
-    return `<tr><td>🔥 ${esc(names[h.m] || nm(h.m))}</td><td>${esc(s.k === 'live' ? `🟢 실전 · 늘 ×${DP.half}` : s.t)}</td><td>${t.length ? `${t.length}번 ${pc(t.reduce((a, x) => a + (x.pct || 0), 0))}` : '—'}</td><td>${sh.length ? `${sh.length}줄 ${pc(sh.reduce((a, r) => a + r.net, 0) / sh.length)}` : '—'}</td><td colspan="4">${esc(`거래대금 평소 ${h.x}배${Number.isFinite(h.xNow) ? ` → 지금 ${h.xNow}배` : ''} · 남은 ${hotLeft(h, now)}분${h.lowAt ? ` · 식는 중 ${Math.round((now - h.lowAt) / 60e3)}/${DP.fadeMs / 60e3}분` : ''}`)}</td></tr>`; }).join('');
-  const hotNote = `<p class="note">🔥 급등 자리 ${hot.length}/${DP.hotN}: 최근 10분 거래대금 평소 ${DP.burstX}배↑ · 상위 ${DP.topN} · 값 오름(늦은 추격 거름) · 유의·스테이블 아님 → 넣음 · 30분 ${DP.fadeX}배 아래거나 3시간이면 뺌 (2시간 쉼) · 크기 늘 ×${DP.half}</p>`;
+  const hotNote = '<p class="note">🔥 급등 코인은 v219부터 하준 담당 (🔥 급등 사냥 · 데스크는 정규 코인만)</p>';
   let stu = ''; try { stu = studyCardHtml({ esc, now }); } catch { stu = ''; } // 🎓 v215
   if (!ds.coins.length) return head + head2 + hotNote + stu + '<p class="none">아직 고른 코인이 없어요. 근무를 시작하면 거래대금 상위 30개 중 10개를 고릅니다.</p>';
   const rows = ds.coins.map(m => {

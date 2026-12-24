@@ -11,6 +11,7 @@ const P = await import('../../app/js/deskplus.js');
 const BK = await import('../../app/js/book.js');
 const L = await import('../../app/js/leadlane.js');
 const { DX } = await import('../../app/js/desktechx.js');
+const HN = await import('../../app/js/hunt.js'); // 🔥 v219 급등은 하준
 const { Engine } = await import('../../app/js/engine.js');
 const read = f => fs.readFileSync(new URL('../../' + f, import.meta.url), 'utf8');
 const K = i => `KRW-C${String(i).padStart(2, '0')}`;
@@ -46,13 +47,13 @@ test('1 🔥 늦은 추격: 살 때마다 다시 (10분 +3% · 30분 +5% · 넣�
   assert.match(P.hotChase(h, null, 0), /지금 값 모름/);
   mem.clear(); S.save('journal', []);
   const now = Date.now(), { e, buys } = engine();
-  e.dkS = ds0({ hot: [{ m: 'KRW-H', at: now - 30 * 60e3, base: 1e7, x: 5, lowAt: 0, px0: 1000 }] });
+  e.dkS = ds0(); e.huS = { ...HN.huLoad(), mig: 1, hot: [{ m: 'KRW-H', at: now - 30 * 60e3, base: 1e7, x: 5, lowAt: 0, px0: 1000 }] }; e.dkWarn = { at: now, set: new Set() };
   e.polls = polls(now, k => [2e7, k < 10 ? 1000 * (1 + 0.06 * (10 - k) / 10) : 1000]); // 10분 +6%
   e.prices = { 'KRW-H': 1060 }; e.pxAt = { 'KRW-H': { at: now } };
-  const r = await e.deskTry('KRW-H', X, now); assert.match(String(r.no), /늦은 추격/); assert.equal(buys.length, 0);
-  // 정규 코인은 이 관문 없음
-  assert.equal(e.deskHotNo(K(0), now), '');
-  assert.match(read('app/js/desk.js'), /deskHotNo\?\.\(m, now, tr\)/);
+  assert.match(e.huntNo('KRW-H', now), /늦은 추격/); // 🔥 v219 하준이 살 때마다 다시
+  const r = await e.huntTry('KRW-H', { name: 'H', why: 'x', ask: 1060, last: 1060, sp: 0.05, stopPct: 0.6, tg: 1.5, en: 0.5 }, now); assert.match(String(r.no), /늦은 추격/); assert.equal(buys.length, 0);
+  assert.match(String((await e.deskTry('KRW-H', X, now)).no), /전담 코인 아님/, '데스크는 급등 코인을 안 삼');
+  assert.match(read('app/js/hunt.js'), /const ch = hotChase\(h, s, px\); if \(ch\) return ch;/);
   assert.ok(P.hotStats(e.polls, now)['KRW-H'].px > 1050, '시세에 값도');
 });
 
@@ -92,25 +93,25 @@ test('3 🌒 후보 줄은 신선한 매도호가로만 · 실전 B·C 는 합�
   assert.match(read('app/js/desk.js'), /flowLiveDk\(v\.trows/);
 });
 
-test('4 🔥 급등 전체 성적 관문: 실전 최근 6번(3번↑) 합계 < 0 · 그림자 10줄↑ 평균 ≤ 0 → 안 넣음·안 삼', async () => {
-  const tr = pct => ({ via: 'desk', hot: 1, market: 'KRW-Q', pct, mode: 'live', at: new Date(Date.now() - 3600e3).toISOString() });
-  assert.equal(P.hotGate([tr(-1), tr(0.5)], [], 'live'), '', '2번은 아직');
-  assert.match(P.hotGate([tr(-1), tr(0.5), tr(0.2)], [], 'live'), /합계 -0\.3%/);
-  assert.equal(P.hotGate([tr(-1), tr(0.5), tr(0.2), { ...tr(-5), hot: 0 }], [], 'live').length > 0, true, '정규 데스크 거래는 안 셈');
-  assert.equal(P.hotGate([tr(-1), tr(0.5), tr(0.2)], [], 'paper'), '', '모드 따로');
-  const sh = n => Array.from({ length: 10 }, () => ({ hot: 1, net: n }));
-  assert.match(P.hotGate([], sh(-0.01)), /그림자 10줄/); assert.equal(P.hotGate([], sh(0.1)), '');
-  // 엔진: 새로 안 넣음 · 있던 자리도 안 삼
+test('4 🔥 급등 전체 성적 관문 (v219 하준): 실전 최근 6번(3번↑) 합계 < 0 · 산 그림자 10줄↑ 평균 ≤ 0 → 안 삼 (찾기는 계속)', async () => {
+  const tr = (pct, via = 'hunt') => ({ via, ...(via === 'desk' ? { hot: 1 } : {}), market: 'KRW-Q', pct, mode: 'live', at: new Date(Date.now() - 3600e3).toISOString() });
+  assert.equal(HN.huntGate([tr(-1), tr(0.5)], [], 'live'), '', '2번은 아직');
+  assert.match(HN.huntGate([tr(-1), tr(0.5), tr(0.2)], [], 'live'), /합계 -0\.3%/);
+  assert.match(HN.huntGate([tr(-1, 'desk'), tr(0.5), tr(0.2)], [], 'live'), /합계 -0\.3%/, '예전 데스크 🔥 거래도 셈');
+  assert.equal(HN.huntGate([tr(-1), tr(0.5), tr(0.2), { ...tr(-5), via: 'desk' }], [], 'live').length > 0, true, '정규 데스크 거래는 안 셈');
+  assert.equal(HN.huntGate([tr(-1), tr(0.5), tr(0.2)], [], 'paper'), '', '모드 따로');
+  const sh = n => Array.from({ length: 10 }, () => ({ ok: 1, net: n }));
+  assert.match(HN.huntGate([], sh(-0.01)), /그림자 10줄/); assert.equal(HN.huntGate([], sh(0.1)), '');
+  assert.equal(HN.huntGate([], sh(-0.5).map(r => ({ ...r, ok: 0 }))), '', '안 산 그림자는 관문에 안 씀 (기준 고르기용)');
   mem.clear(); S.save('journal', [tr(-1), tr(-1), tr(0.5)]);
   const { e, buys } = engine(), now = 1.8e12;
   e.dkS = ds0(); e.dkWarn = { at: now, set: new Set() };
   e.api.orderbook = async ms => ms.map(m => ({ market: m, orderbook_units: [{ ask_price: 1000.5, bid_price: 1000, ask_size: 1, bid_size: 1 }] }));
   e.polls = polls(now, k => (k < 10 ? [1e8, 1000 * (1 + 0.01 * (10 - k) / 10)] : [2e7, 1000]));
-  const r = await e.deskHotTick(now); assert.deepEqual(r.ins, [], '급등 성적 나쁨 → 안 넣음');
-  S.save('journal', []); e.dkHotAt = 0; const r2 = await e.deskHotTick(now + 1); assert.deepEqual(r2.ins, ['KRW-H']); assert.equal(e.dkS.hot[0].px0, 1010, '넣을 때 값');
+  const r = await e.huntScan(now); assert.deepEqual(r.ins, ['KRW-H'], '🔧 v219 검사: 관문이 닫혀도 찾음 (그림자가 쌓여야 풀림 · 사는 건 huntNo 가 막음)'); assert.equal(e.huntS().hot[0].px0, 1010, '넣을 때 값');
   S.save('journal', [tr(-1), tr(-1), tr(0.5)]);
-  const n = Date.now(); e.dkS.hot[0].at = n - 60e3; e.prices = { 'KRW-H': 1010 }; e.pxAt = { 'KRW-H': { at: n } };
-  assert.match(String((await e.deskTry('KRW-H', X, n)).no), /급등 실전/); assert.equal(buys.length, 0);
+  const n = Date.now(); e.huntS().hot[0].at = n - 60e3; e.prices = { 'KRW-H': 1010 }; e.pxAt = { 'KRW-H': { at: n } }; e.dkWarn.at = n;
+  assert.match(e.huntNo('KRW-H', n), /급등 실전|쉼/); assert.equal(buys.length, 0);
   assert.match(read('app/js/engine.js'), /if \(pos\.dk\?\.hot\) trade\.hot = 1;/);
 });
 
@@ -138,20 +139,20 @@ test('6 열린 기술 그림자 줄 상한: 데스크 80 · 후보 40 따로 (�
 test('7·9·10 만료 🔥 자리 거름 · v212 상태(pool 없음)면 고른 후보로 · 실시간 끄면 후보 조회 멈춤', () => {
   mem.clear();
   const { e } = engine(), now = Date.now();
-  e.dkS = ds0({ hot: [{ m: 'KRW-OLD', at: now - 3 * 3600e3 - 1, base: 1, x: 5 }, { m: 'KRW-NEW', at: now - 60e3, base: 1, x: 5 }] });
-  assert.deepEqual(e.deskHot(now).map(h => h.m), ['KRW-NEW'], '3시간 지난 자리는 바로 거름');
-  assert.ok(!e.deskAll().includes('KRW-OLD'));
+  e.dkS = ds0(); e.huS = { ...HN.huLoad(), mig: 1, hot: [{ m: 'KRW-OLD', at: now - 3 * 3600e3 - 1, base: 1, x: 5 }, { m: 'KRW-NEW', at: now - 60e3, base: 1, x: 5 }] };
+  assert.deepEqual(e.huntHot(now).map(h => h.m), ['KRW-NEW'], '3시간 지난 자리는 바로 거름 (🔥 v219 하준)');
+  assert.ok(!e.deskAll().includes('KRW-NEW'), '데스크는 급등 코인 안 봄');
   e.dkS = ds0({ cand: Array.from({ length: 15 }, (_, i) => ({ m: K(i), s: 1 })) }); delete e.dkS.pool;
   const b = e.deskFlowCodes(4, now); assert.equal(b.length, 4); assert.ok(b.every(m => !e.dkS.coins.includes(m)), '고른 후보(데스크 밖)로 채움');
   e.timer = 1; e.cfg.realtimeWs = 'off'; let stopped = 0; e.rt = { stop() { stopped++; }, start() {}, want() {} }; e.dkFx = new Set(['KRW-C11']);
   e.liveSync(); assert.equal(e.dkFx.size, 0); assert.ok(stopped >= 1);
 });
 
-test('8 🧱 급등 자리 매수는 벽으로 크기 안 키움 (noUp) · 정규 코인은 그대로', async () => {
+test('8 🧱 급등 매수(🔥 v219 하준)는 벽으로 크기 안 키움 (noUp) · 늘 ×0.5 · 정규 데스크 코인은 그대로', async () => {
   mem.clear(); S.save('journal', []);
   const now = Date.now(), hot = { m: 'KRW-H', at: now - 60e3, base: 1e7, x: 5, lowAt: 0, px0: 1000 };
-  let { e, buys } = engine(); e.dkS = ds0({ hot: [hot] }); e.prices = { 'KRW-H': 1000 }; e.pxAt = { 'KRW-H': { at: now } };
-  await e.deskTry('KRW-H', X, now); assert.equal(buys[0].plan.noUp, 1);
+  let { e, buys } = engine(); e.dkS = ds0(); e.huS = { ...HN.huLoad(), mig: 1, hot: [hot] }; e.prices = { 'KRW-H': 1000 }; e.pxAt = { 'KRW-H': { at: now } }; e.dkWarn = { at: now, set: new Set() };
+  const r = await e.huntTry('KRW-H', { name: 'H', why: 'x', ask: 1000, last: 1000, sp: 0.05, stopPct: 0.6, tg: 1.5, en: 0.5 }, now); assert.ok(r.pos, JSON.stringify(r)); assert.equal(buys[0].plan.noUp, 1); assert.equal(r.pos.via, 'hunt');
   ({ e, buys } = engine()); e.dkS = ds0(); await e.deskTry(K(0), X, now); assert.equal(buys[0].plan.noUp, undefined);
   assert.match(read('app/js/wall.js'), /if \(!d\.tight \|\| !live \|\| plan\?\.noUp\) return '';/);
   assert.match(read('app/js/book.js'), /wallGate\(market, krw, [^)]*plan \|\| \{\}\)/);

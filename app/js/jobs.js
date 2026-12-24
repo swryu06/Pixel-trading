@@ -22,6 +22,7 @@ import { linkOf } from './links.js'; // 🔌 v170: 자료를 못 받는 장치�
 import { studyLine } from './sucardx.js'; // 📚 v208 매매법 공부
 import { suOn } from './setups.js';
 import { DK, dsLoad, dkLoad, coinProof, deskModeOf } from './desk.js'; // 🎯 v212 전담 데스크 (유진)
+import { huntModeOf, huLoad, huntBoardText } from './hunt.js'; // 🔥 v219 하준 급등 사냥
 
 // 장치: kit 줄이 있으면 그 상태 그대로, 없으면 여기서 계산 → [상태, 숫자]
 const DEV = {
@@ -50,6 +51,7 @@ const DEV = {
   news: { label: '📰 뉴스 신호', kit: 'news' },
   big: { label: '🐘 큰 코인 4시간', kit: 'big' }, // 시완: 큰 코인 4시간 길 (그림자 → 증명되면 회의)
   theme: { label: '🧩 테마 동반 상승', kit: 'theme' }, // 영민: 테마 동반 상승 (그림자 → 증명되면 회의)
+  hunt: { label: '🔥 급등 사냥', f: c => { const md = huntModeOf(c); return [md === 'off' ? '⚙ 끔' : md === 'shadow' ? '그림자만' : '✓ 켬', huntBoardText(c, huLoad(), J.trades()).replace(/^🔥 급등 사냥(\(하준\))?: /, '')]; } }, // 🔥 v219
   upticks: { label: '🧾 업비트 체결 쏠림', kit: 'upticks' }, // 하준: 업비트 선행 체결 (기록·그림자)
   need: { label: '🌡 시장 분위기 → 기준 점수', f: () => {
     const lr = S.load('lastResult', null), rg = lr?.regime;
@@ -112,7 +114,7 @@ export const JOBS = {
   DIANA: { job: '호가·거래대금·김프 (코드 계산) · 🔁 같은 몰림 한 번만 · 🌏 김프 신호', devices: ['tune:DIANA', 'burst', 'kimp'] },
   VIBE: { job: '시장 분위기 → 매수 기준 점수 · 📏 기준 점수 검사 · 🛑 통과 구간 브레이크 · 🌫 회색 구간 · 시총·유통량 기록 · 테마 동반 상승', devices: ['need', 'barcheck', 'passbrake', 'grayzone', 'mcap', 'theme'] },
   LEVI: { job: '펀딩비·미결제약정 (코드 계산) · 5분 선물 숫자 기록', devices: ['tune:LEVI', 'fut5'] },
-  TAPE: { job: '체결·호가창 읽기 · 업비트 체결 쏠림 · 🔁 같은 몰림 한 번만', devices: ['tune:TAPE', 'upticks', 'burst'] },
+  TAPE: { job: '체결·호가창 읽기 · 🔥 급등 사냥 (지훈이 찾은 급등을 체결·호가로 확인 → 성안이 늘 ×0.5) · 업비트 체결 쏠림 · 🔁 같은 몰림 한 번만', devices: ['hunt', 'tune:TAPE', 'upticks', 'burst'] },
   BULL: { job: '살 이유 정리 (강세 토론 · 숫자 근거, 코드가 검산)', devices: ['numdebate'] },
   BEAR: { job: '사면 안 될 이유 (숫자 근거, 코드가 검산) · 손실 부검 · 보호 · 🩳 그림자 숏 (기록만)', devices: ['numdebate', 'autopsy', 'protect', 'short'] },
   ZEN: { job: '🧑‍⚖️ 도현 빼기(v191 · 기본)면 매수 심사에선 쉼 (끄면 토론 판정) · 🔍 구조 매수 판정 · 🎯 기대 수익 관문 (누가 회의에 오를지)', devices: ['rescue', 'evgate'] },
@@ -121,7 +123,7 @@ export const JOBS = {
   AGGR: { job: '크게 갈 이유 (리스크팀)', devices: ['spr', 'tune:RISK'] },
   NEUT: { job: '기회와 위험 저울질 (리스크팀) · 🧭 장면 근거는 순위 증명 뒤에만', devices: ['spr', 'scenegate', 'tune:RISK'] },
   CONS: { job: '실패할 경로 찾기 (리스크팀) · 🕒 나쁜 시간대 쉼 · 📅 큰 경제 일정 쉬기', devices: ['spr', 'tune:RISK', 'hourgate', 'macro'] },
-  WATCH: { job: '보유 코인 감시 · 매도 회의 · 20분 점검', devices: ['sellmeet', 'check20'] },
+  WATCH: { job: '보유 코인 감시 · 매도 회의 · 20분 점검 · 🔥 급등 찾기 (1분마다 → 하준에게)', devices: ['sellmeet', 'check20'] },
   INSP: { job: '감사관 · 🔍 검사원 4명 (🚀💰🏔🎭) · 증명되면 토론 전에 거름 (🎲 4개 중 1개는 회의 끝까지 기록만) · 🧑‍⚖️ 도현 빼기면 토론 뒤 증명 없이 거름 (사기가 아니면 멈춤)', devices: ['insp'] }, // 🔍 코드 직원 (AI 0원) · 검사원 다음 승우
   ACE: { job: '최종 결정 (🧑‍⚖️ 도현 빼기면 토론을 직접 봄 · 하루 40번 · 넘으면 다인 확실만) · 수칙 결재 · ✖ 잘 맞는 조합 ×1.5', devices: ['review', 'acemodel', 'combo'] },
   CHIEF: { job: '하루 한 번 숫자로 일일 보고 · 🗣 복기 대화 진행', devices: ['chief', 'talk'] },
@@ -167,7 +169,7 @@ function todayLines(k, day, x) {
   }
   if (k === 'NOVA') { const n = todayOf(S.load('newsLog', []), day); add(n.length, `📰 기사 ${n.length}건 기록 (호재 ${n.filter(e => e.s === '호재').length})`); }
   if (k === 'VIBE') { const t = todayOf(S.load('themeLog', []), day).length; add(t, `🧩 테마 동반 상승 ${t}건 기록`); }
-  if (k === 'TAPE') { const u = todayOf(upGateLog(), day).filter(e => e.ub).length; add(u, `🧾 업비트 체결 쏠림 ${u}건 적음`); }
+  if (k === 'TAPE') { const u = todayOf(upGateLog(), day).filter(e => e.ub).length; add(u, `🧾 업비트 체결 쏠림 ${u}건 적음`); const h = huLoad().days?.[day] || {}; add((h.ok || 0) + (h.rej || 0) + (h.buy || 0), `🔥 급등 확인 ${h.ok || 0} · 안 삼 ${h.rej || 0} · 산 것 ${h.buy || 0}`); }
   if (['TARO', 'DIANA', 'LEVI', 'TAPE', 'VIBE'].includes(k)) { const p = todayOf(J.preds(), day).filter(q => q.src === k).length; add(p, `예측 ${p}건 남김`); }
   const tk = { TARO: 'TARO_CODE', AGGR: 'RISK', NEUT: 'RISK', CONS: 'RISK' }[k] || k;
   const tl = todayOf(tuneState().log, day).filter(l => l.who === tk).length; add(tl, `🔧 기준 ${tl}번 바꿈`);
@@ -178,6 +180,7 @@ function todayLines(k, day, x) {
     const t = todayOf(J.trades(), day).filter(q => q.mode === x.md).length; add(t, `매매 ${t}건 마감`);
   }
   if (k === 'WATCH') {
+    { const f = huLoad().days?.[day]?.found || 0; add(f, `🔥 급등 ${f}개 찾아 하준에게`); } // 🔥 v219
     const sm = todayOf(J.sellMeets(), day).length; add(sm, `📡 매도 회의 ${sm}번`);
     const c = todayOf(J.trades(), day).filter(q => q.why === 'scalptime').length; add(c, `⏲ 20분 점검 정리 ${c}건`);
   }

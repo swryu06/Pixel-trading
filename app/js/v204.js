@@ -33,6 +33,7 @@ export const methods = {
     t(() => rbBoardText(undefined, now));
     t(() => wallBoardText(undefined, now));
     t(() => this.deskBoard?.(now)); // 🎯 v212 전담 데스크
+    t(() => this.huntBoard?.(now)); // 🔥 v219 하준 급등 사냥
     try { out.push(...(this.v211Lines?.(now) || [])); } catch { /* 🟢🎓⚡📏 v211 */ }
     t(() => xxBoardText(this.cfg || {}, undefined, now));
     t(() => csNote(undefined, Object.fromEntries(['NOVA', 'VIBE'].map(w => [w, this.llm?.models?.(w)]))));

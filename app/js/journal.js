@@ -876,13 +876,13 @@ export function tOf(xs) {
   const m = xs.reduce((s, x) => s + x, 0) / n, sd = n > 1 ? Math.sqrt(xs.reduce((s, x) => s + (x - m) ** 2, 0) / (n - 1)) : 0;
   return sd > 0 ? m / (sd / Math.sqrt(n)) : m < 0 ? -Infinity : m > 0 ? Infinity : 0;
 }
-export const ENTRY_LABEL = { meet: '정기 회의', manual: '지금 분석', breakout: '박스 돌파 회의', upbit: '업비트 선행', binance: '바이낸스 선행', listing: '업비트 상장', news: '📰 뉴스 신호', theme: '🧩 테마 동반 상승', big: '🐘 큰 코인 4시간', remeet: '🔁 고득점 재회의', instant: '🎯 즉시 회의', surge: '급등 회의', wait: '눌림 대기 작전', wbreak: '돌파 대기 작전', probe: '🧪 맛보기', timing: '⏱ 타이밍 맛보기', scout: '🚩 선발대', fast: '⚡ 빠른 돌파', chartSig: '⚡ 차트 신호', codeLane: '📐 코드 매수', desk: '🎯 전담 데스크', rescue: '🔍 구조 매수', old: '예전 기록' };
+export const ENTRY_LABEL = { meet: '정기 회의', manual: '지금 분석', breakout: '박스 돌파 회의', upbit: '업비트 선행', binance: '바이낸스 선행', listing: '업비트 상장', news: '📰 뉴스 신호', theme: '🧩 테마 동반 상승', big: '🐘 큰 코인 4시간', remeet: '🔁 고득점 재회의', instant: '🎯 즉시 회의', surge: '급등 회의', wait: '눌림 대기 작전', wbreak: '돌파 대기 작전', probe: '🧪 맛보기', timing: '⏱ 타이밍 맛보기', scout: '🚩 선발대', fast: '⚡ 빠른 돌파', chartSig: '⚡ 차트 신호', codeLane: '📐 코드 매수', desk: '🎯 전담 데스크', hunt: '🔥 급등 사냥', rescue: '🔍 구조 매수', old: '예전 기록' };
 const KEEP_ON = new Set(['meet', 'manual', 'old']);
-const isType = (t, k) => k === 'probe' ? !!t.probe : k === 'scout' ? !!t.scout : (t.via || 'old') === k;
+const isType = (t, k) => k === 'probe' ? !!t.probe : k === 'scout' ? !!t.scout : k === 'desk' ? t.via === 'desk' && !t.hot : k === 'hunt' ? t.via === 'hunt' || (t.via === 'desk' && !!t.hot) : (t.via || 'old') === k; // 🔥 v219 예전 데스크 급등(hot) 거래는 하준 몫 (데스크 쉼과 따로)
 const sinceOf = (k, st) => st[k]?.reset || 0;
 export function entryStats(mode, now = Date.now()) {
   const st = load('entryOff', {}), ts = trades().filter(t => t.mode === mode && !t.gone);
-  const keys = [...new Set([...ts.map(t => t.via || 'old'), ...(ts.some(t => t.probe) ? ['probe'] : []), ...(ts.some(t => t.scout) ? ['scout'] : [])])];
+  const keys = [...new Set([...ts.map(t => t.via || 'old'), ...(ts.some(t => t.probe) ? ['probe'] : []), ...(ts.some(t => t.scout) ? ['scout'] : []), ...(ts.some(t => t.via === 'desk' && t.hot) ? ['hunt'] : [])])];
   return keys.map(k => {
     const all = ts.filter(t => isType(t, k)), a = all.filter(t => Date.parse(t.at) > sinceOf(k, st)).slice(-ENTRY.recent), gh = st[k]?.until ? offGhosts(k, mode, st[k]) : [];
     const row = { k, label: ENTRY_LABEL[k] || k, n: all.length, win: all.length ? Math.round(all.filter(t => t.pnl > 0).length / all.length * 100) : 0,
@@ -897,6 +897,11 @@ export function entryStats(mode, now = Date.now()) {
 export function entryOn(k, now = Date.now()) { const st = load('entryOff', {}); st[k] = { reset: now, manual: true }; save('entryOff', st); }
 // 쉬는 동안 이 유형으로 막힌 매수의 '샀다면' 결과 (%, 채점된 것만, 최근 ENTRY.recent건)
 const offGhosts = (k, mode, s) => ghosts().filter(g => g.kind === 'entry' && g.type === k && g.mode === mode && g.at >= (s?.at || 0) && Number.isFinite(g.pct)).slice(-ENTRY.recent).map(g => g.pct);
+// 🔧 v219 검사: 매수 유형을 나눈 뒤 한 번 다시 채점 (예전 데스크 🔥 손실로 켜진 데스크 쉼을 풀고 남은 데스크 거래로 다시 봄 · 여전히 나쁘면 entryOff 가 또 쉼)
+export function entryRecheck(k, now = Date.now()) {
+  const st = load('entryOff', {}); if (!st[k]?.until || st[k].manual) return false;
+  st[k] = { reset: 0, re: now }; save('entryOff', st); return true;
+}
 // 지금 이 유형으로 사도 되나? 꺼져 있으면 { until, why } (없으면 null). 판단할 때 상태를 저장함
 //  ghost: 꺼져 있을 때 '샀다면'을 채점할 매수 정보 { market, price, stopPct, targetPct, mode } (또는 그걸 돌려주는 함수)
 export function entryOff(cfg, k, now = Date.now(), ghost = null) {

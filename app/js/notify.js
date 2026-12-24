@@ -31,7 +31,8 @@ export function sellText(x, cfg = {}) {
 }
 
 // ── 설정
-const tokOk = t => typeof t === 'string' && /^\d{5,}:[\w-]{20,}$/.test(t.trim());
+export const tgTok = t => (String(t ?? '').match(/\d{5,}:[A-Za-z0-9_-]{30,}/) || [''])[0]; // ✈️ v219 붙여 넣을 때 딸려 온 글(BotFather 안내문 등)은 빼고 토큰만
+const tokOk = t => !!tgTok(t);
 const chatOk = c => /^-?\d{3,}$/.test(String(c ?? '').trim());
 export const tgReady = (cfg = {}) => cfg.tgOn !== false && tokOk(cfg.tgToken) && chatOk(cfg.tgChat);
 const wants = (cfg, k) => tgReady(cfg) && cfg[k] !== false;
@@ -111,7 +112,7 @@ function errWord(e) {
 }
 // api.telegram.org 로만 (토큰은 주소에만, 기록·오류 글엔 안 남김)
 async function post(method, body, cfg = D.cfg()) {
-  const tok = String(cfg.tgToken || '').trim();
+  const tok = tgTok(cfg.tgToken);
   if (!tokOk(tok)) throw Object.assign(new Error('토큰 모양이 아니에요'), { word: '토큰 모양이 아니에요' });
   const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
   let t = null;
@@ -237,7 +238,7 @@ export function tgFormFill(f, c) {
 export function tgFormSave(f, c) {
   const E = f?.elements; if (!E?.tgOn) return;
   c.tgOn = E.tgOn.value !== 'false';
-  c.tgToken = E.tgToken.value.trim(); c.tgChat = E.tgChat.value.trim();
+  c.tgToken = tgTok(E.tgToken.value) || E.tgToken.value.trim(); c.tgChat = E.tgChat.value.trim();
   for (const k of ['tgBuy', 'tgSell', 'tgRisk']) if (E[k]) c[k] = E[k].value !== 'false';
   if (E.tgDaily) c.tgDaily = E.tgDaily.value === 'true';
 }
