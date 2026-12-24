@@ -14,7 +14,7 @@ import { NG_RULE } from './numground.js'; // 📏 v206 수치 근거만 (고정 
 import { addWrong, coolUntil } from './wrongnote.js'; // 📕 v189 틀린 수정 오답노트 · 30일 쉼
 
 export const REVIEW = { every: 3, maxPerDay: 6, idleMin: 120, perAgent: 3, minN: 10, minGap: 0.25, predMinN: 20, predHitGap: 10, keepWatch: 20, tMin: 2.5, zMin: 2.5 };
-export const REVIEW_MODEL = 'claude-sonnet-5-5';
+export const REVIEW_MODEL = 'claude-sonnet-5-6'; // 🧠 v226.17 Sonnet 5.6 (수빈 CHIEF 도 같은 모델)
 export const RULE_AGENTS = ['TARO', 'NOVA', 'DIANA', 'VIBE', 'LEVI', 'TAPE', 'BULL', 'BEAR', 'ZEN', 'BLITZ', 'AGGR', 'NEUT', 'CONS', 'WATCH', 'ACE'];
 const ANALYST = ['TARO', 'NOVA', 'DIANA', 'LEVI', 'TAPE'];
 const SIT_KO = { surge: '30분 새 1% 넘게 급등한 뒤', far_vwap: 'VWAP보다 0.8% 넘게 위', overheat: '5분봉 RSI 68 이상(과열)', breakout: '박스 돌파', late_breakout: '늦은 박스 돌파', trend_down_1h: '1시간 추세 하락' };
