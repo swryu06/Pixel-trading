@@ -24,6 +24,10 @@ import { suOn } from './setups.js';
 import { DK, dsLoad, dkLoad, coinProof, deskModeOf } from './desk.js'; // 🎯 v212 전담 데스크 (유진)
 import { huntModeOf, huLoad, huntBoardText } from './hunt.js'; // 🔥 v219 하준 급등 사냥
 import { huntTaroModeOf, huntTaroText } from './huntaro.js'; // 📈 v225.2 급등 매수 코드 민재
+import { swapModeOf, swapText, swLoad } from './deskswap.js'; // 🎯 v226.19 유진 1시간 교체
+import { ydMode, grayState, GRAY } from './inspplus.js'; // 🔍 v226.19 다인 규칙 채점 · 회색 ×0.5
+import { ruleLines } from './inspect.js';
+const mdKo = md => (md === 'off' ? '⚙ 끔' : md === 'shadow' ? '그림자만' : '✓ 자동');
 
 // 장치: kit 줄이 있으면 그 상태 그대로, 없으면 여기서 계산 → [상태, 숫자]
 const DEV = {
@@ -42,7 +46,10 @@ const DEV = {
   numdebate: { label: '🗣 숫자 토론', kit: 'numdebate' }, // 강혁·동헌 숫자 근거 · 코드 검산 ✅ 비율
   desk: { label: '🎯 전담 코인 데스크', f: c => { const md = deskModeOf(c), ds = dsLoad(), v = dkLoad(), live = ds.coins.filter(m => coinProof(v.rows, m).live).length; return [md === 'off' ? '⚙ 끔' : md === 'shadow' ? '그림자만' : '✓ 켬', `코인 ${ds.coins.length} · 🟢 실전 ${live} · 그림자 ${v.rows.filter(r => Number.isFinite(r.net)).length}줄`]; } }, // 🎯 v212
   numcheck: { label: '🧮 숫자 재검사', kit: 'numcheck' }, // 점수판 기록으로 어느 숫자·직원 점수가 결과를 갈랐나 (읽기만)
-  insp: { label: '🔍 감사관 다인', kit: 'insp' }, // 다인: 코드 검사원 4명 판정 · 거부권 증명 · 증명되면 승우 결재 전에 감사
+  insp: { label: '🔍 감사관 다인', kit: 'insp' },
+  deskSwap: { label: '🎯 유진 1시간 교체', f: c => [mdKo(swapModeOf(c)), swapText(c, swLoad()).replace(/^🎯 유진 1시간 교체: /, '')] }, // 🎯 v226.19
+  inspRule: { label: '📏 다인 규칙 하나씩', f: c => { const L = ruleLines(c); return [mdKo(ydMode(c, 'inspRule')), L.map(x => `${x.ko} ${x.n}건 ${x.mean == null ? '—' : `${x.mean > 0 ? '+' : ''}${x.mean}%`}${x.off ? ' 꺼짐' : x.would ? ' 끌 후보' : ''}`).join(' · ')]; } }, // 📏 v226.19 규칙마다 막은 후보 '샀다면'
+  inspGray: { label: '🌫 다인 회색 ×0.5', f: c => { const g = grayState(), k = g.chk || {}; return [mdKo(ydMode(c, 'inspGray')), `${g.on ? '증명됨 · ' : ''}${k.n ?? 0}/${GRAY.minN}건 · ${k.B ?? 0}/${GRAY.minDays}일 · 평균 ${k.mean ?? '—'}%p · t ${k.t ?? '—'}/${k.crit ?? '—'}`]; } }, // 🌫 v226.19 // 다인: 코드 검사원 4명 판정 · 거부권 증명 · 증명되면 승우 결재 전에 감사
   rescue: { label: '🔍 구조 매수', kit: 'rescue' }, // 도현: 문턱 아래 후보 '살 만함' 판정 · 증명되면 삼
   short: { label: '🩳 그림자 숏', kit: 'short' }, // 동헌: 빌려 팔았다면 (기록만 · 숏 안 침)
   meetgate: { label: '🚪 회의 문턱', kit: 'meetgate' },
@@ -121,12 +128,12 @@ export const JOBS = {
   BEAR: { job: '사면 안 될 이유 (숫자 근거, 코드가 검산) · 손실 부검 · 보호 · 🩳 그림자 숏 (기록만)', devices: ['numdebate', 'autopsy', 'protect', 'short'] },
   ZEN: { job: '🧑‍⚖️ 도현 빼기(v191 · 기본)면 매수 심사에선 쉼 (끄면 토론 판정) · 🔍 구조 매수 판정 · 🎯 기대 수익 관문 (누가 회의에 오를지)', devices: ['rescue', 'evgate'] },
   BLITZ: { job: '손절·목표·진입 계획 · 매수 주문 · ⏱ 타이밍 그림자 (승우 매수 뒤 · 기록만) · 대기 작전 · 💱 매수호가 대기 · 💸 비용 문턱 학습', devices: ['wait', 'chase', 'drift', 'beplus', 'tune:BLITZ', 'makerbuy', 'feelearn'] },
-  DESK: { job: `전담 코인 ${DK.n}개만 쉬지 않고 봄 · 자리·체결·호가·추세·눌림·BTC 신호가 겹치면 그림자 먼저 → 증명된 코인만 공통 코드 매수 길로 (AI 0원)`, devices: ['desk'] }, // 🎯 v212 코드 직원
+  DESK: { job: `전담 코인 ${DK.n}개만 쉬지 않고 봄 · 자리·체결·호가·추세·눌림·BTC 신호가 겹치면 그림자 먼저 → 증명된 코인만 공통 코드 매수 길로 (AI 0원)`, devices: ['desk', 'deskSwap'] }, // 🎯 v212 코드 직원
   AGGR: { job: '크게 갈 이유 (리스크팀)', devices: ['spr', 'tune:RISK'] },
   NEUT: { job: '기회와 위험 저울질 (리스크팀) · 🧭 장면 근거는 순위 증명 뒤에만', devices: ['spr', 'scenegate', 'tune:RISK'] },
   CONS: { job: '실패할 경로 찾기 (리스크팀) · 🕒 나쁜 시간대 쉼 · 📅 큰 경제 일정 쉬기', devices: ['spr', 'tune:RISK', 'hourgate', 'macro'] },
   WATCH: { job: '모든 보유 코인 감시 · 매도 · 매도 회의 · 20분 점검', devices: ['sellmeet', 'check20'] },
-  INSP: { job: '감사관 · 🔍 검사원 4명 (🚀💰🏔🎭) · 증명되면 토론 전에 거름 (🎲 4개 중 1개는 회의 끝까지 기록만) · 🧑‍⚖️ 도현 빼기면 토론 뒤 증명 없이 거름 (사기가 아니면 멈춤)', devices: ['insp'] }, // 🔍 코드 직원 (AI 0원) · 검사원 다음 승우
+  INSP: { job: '감사관 · 🔍 검사원 4명 (🚀💰🏔🎭) · 증명되면 토론 전에 거름 (🎲 4개 중 1개는 회의 끝까지 기록만) · 🧑‍⚖️ 도현 빼기면 토론 뒤 증명 없이 거름 (사기가 아니면 멈춤)', devices: ['insp', 'inspRule', 'inspGray'] }, // 🔍 코드 직원 (AI 0원) · 검사원 다음 승우
   ACE: { job: '최종 결정 (🧑‍⚖️ 도현 빼기면 토론을 직접 봄 · 하루 40번 · 넘으면 다인 확실만) · 수칙 결재 · ✖ 잘 맞는 조합 ×1.5', devices: ['review', 'acemodel', 'combo'] },
   CHIEF: { job: '하루 한 번 숫자로 일일 보고 · 🗣 복기 대화 진행', devices: ['chief', 'talk'] },
 };

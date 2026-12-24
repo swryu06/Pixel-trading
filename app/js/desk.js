@@ -599,6 +599,7 @@ export const methods = {
       await this.deskWarnLoad(now).catch(() => null);
       if (!this.dkIv && typeof setInterval === 'function') { this.dkIv = setInterval(() => { try { if (!this.timer || !this.deskOn()) { clearInterval(this.dkIv); this.dkIv = null; return; } this.deskFast(); } catch { /* 다음 초 */ } }, DK.evalMs); this.dkIv?.unref?.(); }
       if (selDue(ds.selAt, now) && now - (this.dkSelTry || 0) > 10 * 60e3) { this.dkSelTry = now; await this.deskSelect(now).catch(() => null); }
+      try { this.deskSwapTick?.(now); } catch { /* 🎯 v226.19 1시간 교체 (⚙ deskSwap · 기본 그림자) */ }
       await this.deskBars(now).catch(() => null);
       await this.deskBookPoll(now).catch(() => null);
       if (now - (this.dkProfAt || 0) > 60e3) { this.dkProfAt = now; this.deskProfTick(now).catch(() => null); }

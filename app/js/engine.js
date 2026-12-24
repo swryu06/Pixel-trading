@@ -94,6 +94,7 @@ import { methods as bookMethods } from './book.js'; // 📖 v200 실시간 호�
 import { methods as xxMethods } from './exitx.js'; // ⏱🪤💸 v211B 매도 쪽 (그림자 → 증명)
 import { methods as wallMethods } from './wall.js'; // 🧱 v210 호가 벽 매매
 import { methods as deskMethods } from './desk.js'; // 🎯 v212 전담 코인 데스크 (유진)
+import { methods as deskSwapMethods } from './deskswap.js'; // 🎯 v226.19 유진 1시간 교체
 import { methods as deskPlusMethods } from './deskplus.js'; // 🌒⚡ v213 유진 강화 (후보 그림자 · 선행 가족)
 import { methods as deskStudyMethods } from './deskstudy2.js'; // 🎓 v215 유진 공부 순환 (시험대 · 엿보기 없는 시험 · 오답노트)
 import { methods as huntMethods, isHuntPos, HU } from './hunt.js'; // 🔥 v219 하준 급등 사냥
@@ -1870,6 +1871,7 @@ export class Engine {
     let s2X = 1; { const x = this.s2SizeX?.(res); if (x?.m > 0 && x.m < 1) { s2X = x.m; mult *= x.m; multWhy.push(x.why); } } // 🟢 v208 새 매매법 첫 20번 ×0.5 (찔끔 바닥도 같은 비율: 아래 szIn)
     const m0 = mult; // 🎲 v172: 점수별 크기(또는 🌫 회색 구간)로 이미 줄었으면 손절 위험 낮은 후보는 더 안 줄임 (×0.5 한 번) · 합침: 회색 구간과 lr 은 회의에서 한쪽만 붙음 (agents lrOk)
     if (res.gray) { mult *= SB.GRAY.size; multWhy.push(`🌫 회색 구간 후보 (기준 바로 아래 · 증명된 분위기) ×${SB.GRAY.size}`); }
+    const ihX = res.insp?.half && !res.gray ? 0.5 : 1; if (ihX < 1) { mult *= ihX; multWhy.push(`🔍 다인 회색 구간 (문턱 근처 · 증명됨) ×${ihX}`); } // 🌫 v226.19
     // 📊 점수별 크기: ⭐(기준 +1.5 이상)만 평소 크기, ⭐ 미만은 절반 (기록상 ⭐가 더 올랐을 때 만든 규칙)
     //  ⭐ 가산점이 꺼져 있으면(⭐ 점수대가 마이너스이거나 기준 근처보다 못함 · ⚙ 끔) ⭐도 절반 → 크기 차이 없음 (지금보다 커지는 일은 없음)
     //  대기 작전(⏱ 회의 중 올라 버려 기다린 재진입 · 눌림·돌파 작전)으로 살 때도 그 작전을 만든 회의 점수(meetTotal)로 똑같이
@@ -1920,7 +1922,8 @@ export class Engine {
     if (res.bigIn && res.big4) { res.plan = { ...res.plan, stop_price: price * (1 - res.big4.sl / 100), target_price: price * (1 + res.big4.tp / 100) }; plan0 = null; } // 🐘 v186 4시간 계획 손절·목표 (🔬 넓히기 대신)
     const szIn = { price, plan: res.plan, atrPct: scalp ? (res.pick.sf?.m5?.atrPct || res.pick.sim?.atr5 || 0.4) : res.pick.f.atrPct, cfg: this.cfg, equity: Math.min(this.equity(), this.cfg.capitalKRW * 2), cash, guardMult: res.guard.size_multiplier * (probe ? PROBE_MULT : 1) * mult, dayLossLeftKRW: lossLeft, scalp, held: scoutPos?.cost || 0, ...(res.gray ? { floorMult: SB.GRAY.size } : evX < 1 ? { floorMult: evX } : {}), ...(cnX < 1 ? { floorMult: cnX * (res.gray ? SB.GRAY.size : evX < 1 ? evX : 1) } : {}) };
     if (v3?.m > 0 && v3.m < 1) szIn.floorMult = (szIn.floorMult ?? 1) * v3.m; // 🔧 v203 검사: 바닥이 ×0.5 를 지우지 않게
-    if (s2X < 1) szIn.floorMult = (szIn.floorMult ?? 1) * s2X; // 🟢 v208 바닥이 새 매매법 ×0.5 를 지우지 않게
+    if (s2X < 1) szIn.floorMult = (szIn.floorMult ?? 1) * s2X;
+    if (ihX < 1) szIn.floorMult = (szIn.floorMult ?? 1) * ihX; // 🌫 v226.19 바닥이 다인 회색 ×0.5 를 지우지 않게 // 🟢 v208 바닥이 새 매매법 ×0.5 를 지우지 않게
     const sz = sizePlan(szIn), sz0 = plan0 && !sz.reject ? sizePlan({ ...szIn, plan: plan0 }) : null; // 🔬 넓히기 전 손절·목표 (부검이 두 번 넓히지 않게)
     if (res.bigIn && res.big4 && !sz.reject) { Object.assign(sz, bigSize(sz, res.big4, roundTripPct(this.cfg), price)); if (sz.krw < 5000) sz.reject = `🐘 4시간 계획 손절(−${res.big4.sl}%)에 맞춘 금액 ${sz.krw.toLocaleString()}원이 빗썸 최소 주문(5,000원)보다 작음`; } // 🐘 v186 넓은 손절이면 같은 손실 한도가 되게 금액을 줄임
     const dca = res.bigIn && res.big4 && !sz.reject && !scoutPos && (this.autoOn || this.scalpAuto) && this.cfg.mode !== 'hand' ? this.dcaPlanBuy?.(sz.krw, res.big4) || null : null; // 🔧 v188 검사: 바로 사는 때만 (결재 카드는 한 번에 금액 그대로 · 승인 안 받은 2·3차 없음) // 🐘 v187 나눠 사기 (증명 + ⚙ 자동 + 🐘 실전): 1차 = 한 번에 금액(S)의 50%
@@ -2377,6 +2380,7 @@ Object.assign(Engine.prototype, xxMethods); // ⏱🪤💸 v211B
 Object.assign(Engine.prototype, wallMethods); // 🧱 v210 호가 벽
 Object.assign(Engine.prototype, deskMethods); // 🎯 v212 전담 데스크
 Object.assign(Engine.prototype, deskPlusMethods); // 🌒⚡ v213 유진 강화
+Object.assign(Engine.prototype, deskSwapMethods); // 🎯 v226.19 유진 1시간 교체
 Object.assign(Engine.prototype, deskStudyMethods); // 🎓 v215 유진 공부 순환
 Object.assign(Engine.prototype, huntMethods); // 🔥 v219 하준 급등 사냥
 Object.assign(Engine.prototype, deskDeepMethods, deskNoteMethods, deskPlanMethods); // 🔬📓🗺 v218 유진 개인 트레이더

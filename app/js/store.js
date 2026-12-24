@@ -610,6 +610,9 @@ export const DEFAULT_SETTINGS = {
   deskMaxOpen: 3,                 // 🎯 v212 데스크 동시 보유 (전체 maxOpen·하루 손실은 같이 씀)
   debateReasonW: 'auto',          // 🗣📏 v225.7 근거별 무게: 'auto' 증명된 근거만 토론 넣은 합의(📏 재기용)에 ×0·×1.25 · 'shadow' 계산만 · 'off' 모두 ×1 (실제 매수는 안 바뀜)
   huntTaro: 'auto',               // 📈 v225.2 급등 매수 코드 민재: 'auto' 그림자 → 증명되면 차트 점수 낮으면 안 삼 · 'shadow' 기록만 · 'off' 점수 안 냄
+  deskSwap: 'shadow',             // 🎯 v226.19 유진 1시간 교체: 'shadow' 교체할 뻔만 기록·채점 (기본) · 'auto' 증명되면 근무 중 1시간마다 확실히 나은 후보로 교체 · 'off'
+  inspRule: 'shadow',             // 📏 v226.19 다인 임시 규칙 하나씩 채점: 'shadow' 성적만 (기본) · 'auto' 이긴 후보를 확실히 막는 규칙만 끔 (되돌림 있음) · 'off'
+  inspGray: 'shadow',             // 🌫 v226.19 다인 회색 구간 ×0.5: 'shadow' 샀다면만 기록 (기본) · 'auto' 증명되면 문턱 근처 후보 ×0.5 · 'off'
   huntMode: 'auto',               // 🔥 v219 하준 급등 사냥: 'auto' 체결 확인되면 늘 ×0.5 실전 · 'shadow' 기록만 · 'off'
   codeLane: 'on',                 // 📐 v202 코드 전용 매수: 믿을 만한 📐 자리 · 기대 ≥ 문턱 2배 · 확신도 코드 칸 통과면 AI 회의 없이 작게 (1시간 6번) / 'off'
   staleExit: 'on',                // 😴 v202 제자리 정리: 스캘핑 보유가 N분 ±max(0.3%, 비용) 안이면 시장가로 정리 (🐘·직접 주문 안 함) / 'off'

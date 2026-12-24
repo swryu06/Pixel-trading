@@ -385,7 +385,7 @@ test('🔍 카드 · 📸 한 줄: ⚙ 끔 · 기록 모으는 중 · 그림자(
   assert.match(I.inspCard(list, { inspectPanel: 'auto', style: 'scalp' }, now), /증명 전이지만 도현 빼기라 거부권 씀/);
   assert.equal(I.inspKit({ inspectPanel: 'shadow', style: 'scalp' }, list, now)[0], '👻 그림자', '⚙ 다인 그림자면 예전 길'); assert.match(kit[1], /^v1 · 거부 12\/20건 · 비교한 날 12\/8일 · t /);
   const html = I.inspCard(list, { inspectPanel: 'auto', style: 'scalp', zenOff: false }, now, '✓ 메시지');
-  for (const s of ['👻 그림자', '검사원 4명', '감사관 다인 = 검사원 4명을 합친 직원', '발언율', '다음 무게', '거부권 증명', '12/20', '👥 직원 분석과 같이 보기', '주장에 씀', '🔍 다시 맞추기', 'id="insp-recal"', '✓ 메시지', '🪝 대기는 어느 쪽에도 안 셈',
+  for (const s of ['👻 그림자', '검사원 4명', '감사관 다인 = 검사원 4명을 합친 직원', '발언율', '다음 무게', '거부권 증명', '12/20', '👥 직원 분석과 같이 보기', '주장에 씀', '🔍 다시 맞추기', 'id="insp-recal"', '✓ 메시지', '🪝 대기는 실제로 막았으면(도현 빼기) 거부로 셈',
     '실력 (말했을 때 − 안 했을 때)', '거부 − 통과 (실력)', '거부해서 아낀 몫', '비교한 날 12/8일', '1%p ≈ 459원', '회의실이 살 24건 중 다인 안 사기 12건 · 🪝 대기 0건',
     '실력 = 거부한 거래가 통과시킨 거래보다 얼마나 나빴나', '아낀 몫만으로는 실력이 증명되지 않아요']) assert.ok(html.includes(s), s);
   assert.doesNotMatch(html, bad); assert.doesNotMatch(html, /m̃|± se/, '어려운 기호 없음');

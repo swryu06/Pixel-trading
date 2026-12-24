@@ -35,6 +35,8 @@ import { bigState, bigMode, BIG, BIG_COINS } from './biglane.js'; // 🐘 v186
 import { dcaState, dcaMode, BIGDCA } from './bigdca.js'; // 🐘 v187
 import { splitMode, SPLIT } from './consensus.js'; // 🤝 v180
 import { cfState, cfMode, CF, CF_KEYS, CF_KO } from './chartfeat.js'; // 📊 v190
+import { swLoad, swapModeOf, SW } from './deskswap.js'; // 🎯 v226.19
+import { ruleState, grayState, ydMode, RULE, GRAY } from './inspplus.js'; // 🔍 v226.19
 
 const fin = Number.isFinite;
 const rnd = (v, d) => (+(+v).toFixed(d)) || 0;
@@ -117,6 +119,14 @@ export const LEVERS = [
     read: cfg => { const st = cfState(), on = CF_KEYS.find(k => st[k]?.on === true), k = on || CF_KEYS.slice().sort((a, b) => near(ev(st[b]?.look, CF.minDays, CF.minN, b === 'nR' ? -1 : 1)) - near(ev(st[a]?.look, CF.minDays, CF.minN, a === 'nR' ? -1 : 1)))[0], g = st[k] || {}, l = g.look || {};
       return { mode: cfMode(cfg), on: !!on, was: CF_KEYS.some(x => st[x]?.cut && !st[x]?.on), pOk: !!on && probPassed(l.pB, l.pM), ev: ev({ B: l.B, n: l.n, m: l.m, t: l.t, crit: l.crit }, CF.minDays, CF.minN, k === 'nR' ? -1 : 1), at: on ? g.at : null, look: l.day, sub: `${CF_KO[k]}${!on && g.up ? ` ${g.up}/${CF.looks}번 연속` : ''}` }; } },
   // ── 덜 사게 하는 장치 (기준 그대로) ──
+  // 🎯🔍 v226.19 유진 1시간 교체 · 다인 규칙 끄기 · 다인 회색 ×0.5 (모두 ⚙ 기본 그림자 · 📋 묶음)
+  { key: 'deskSwap', ko: '🎯 유진 1시간 교체', who: 'DESK', kind: 'buy-more', fam: true, eff: '근무 중 1시간마다 확실히 나은 후보 코인으로 바꿈 (보유·⛔ 코인 제외 · 1시간 2번)',
+    read: cfg => { const s = swLoad(); const md = swapModeOf(cfg); return { mode: md, on: md === 'auto' && s.on === true, was: !!s.was, ev: ev(s.chk, SW.minDays, SW.minProof), at: s.on ? s.at : null, look: s.day }; } },
+  { key: 'inspRule', ko: '📏 다인 규칙 끄기', who: 'INSP', kind: 'buy-more', fam: true, m: 7, eff: '이긴 후보를 확실히 막는 임시 규칙만 끔 (되돌림 있음)',
+    read: cfg => { const st = ruleState(), md = ydMode(cfg, 'inspRule'), sc = st.sc || {}, ids = Object.keys(sc), off = Object.keys(st.off || {}); const b = ids.sort((x, y) => near(ev(sc[y], RULE.minDays, RULE.minN)) - near(ev(sc[x], RULE.minDays, RULE.minN)))[0];
+      return { mode: md, on: md === 'auto' && off.length > 0, was: false, ev: ev(b ? sc[b] : {}, RULE.minDays, RULE.minN), at: off.length ? Math.min(...off.map(k => +st.off[k]?.at || Infinity)) : null, look: st.day, sub: off.length ? `${off.length}개 꺼짐` : b || '' }; } },
+  { key: 'inspGray', ko: '🌫 다인 회색 구간 ×0.5', who: 'INSP', kind: 'buy-more', fam: true, eff: '다인 문턱 근처 후보를 막지도 다 사지도 않고 ×0.5',
+    read: cfg => { const st = grayState(), md = ydMode(cfg, 'inspGray'); return { mode: md, on: md === 'auto' && st.on === true, was: false, ev: ev(st.chk, GRAY.minDays, GRAY.minN), at: st.on ? st.at : null, look: st.day }; } },
   { key: 'brake', ko: '🛑 통과 구간 브레이크', who: 'VIBE', kind: 'buy-less', fam: false, eff: '손해난 분위기의 기준 점수를 올림',
     read: cfg => { const br = barState().br || {}, on = REGS.find(g => br[g]?.b > 0), g = on || REGS.slice().sort((a, b) => near(ev(br[b]?.chk, BAR.minDays, BAR.minN, -1)) - near(ev(br[a]?.chk, BAR.minDays, BAR.minN, -1)))[0], s = br[g] || {};
       return { mode: mode3(barMode(cfg)), on: !!on, was: false, ev: ev(s.chk, BAR.minDays, BAR.minN, -1), at: on ? s.at : null, look: s.chk?.day, sub: on ? `${REG_KO[g]} +${s.b}` : REG_KO[g] }; } },

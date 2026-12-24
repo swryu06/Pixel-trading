@@ -321,7 +321,7 @@ test('📦 v190: SW pt-v198 + chartfeat.js · ⚙ chartFeat (증명 묶음 · �
   assert.ok(read('app/index.html').includes('<select name="chartFeat">'));
   assert.match(read('app/js/main.js'), /c\.chartFeat = CF_MODES\.includes\(v\) \? v : 'auto'/);
   assert.ok(B.LEVER_KEYS.includes('cfState'));
-  assert.equal(F.FAM.all, 19); assert.ok(L.FAM_KEYS.includes('chartFeat')); assert.equal(L.FAM_KEYS.length, F.FAM.all);
+  assert.equal(F.FAM.all, 22); assert.ok(L.FAM_KEYS.includes('chartFeat')); assert.equal(L.FAM_KEYS.length, F.FAM.all);
   const md = read('app/README.md');
   assert.match(md, /## 🗣🐘📊🪧 v190/); assert.match(md, /서비스 워커 `pt-v198`/);
   assert.ok(md.indexOf('## 🗣🐘📊🪧 v190') < md.indexOf('## 📈📕🧪🔭 v189'));

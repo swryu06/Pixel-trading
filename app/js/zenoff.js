@@ -82,7 +82,7 @@ export function auditNote(list = auditLog()) {
       ...(x.cap ? [{ t: '⏳ 승우 한도로 멈춤 (오늘 승우 결재 다 씀 · 다인 확실 아님)' }] : []),
       ...(x.ace ? [{ t: `👑 승우 ${ACE_KO[x.ace] || x.ace}${x.audit ? ' (🎲 표본 감사: 기록만 · 안 삼)' : ''}` }] : []),
     ];
-    return { h: `${kt(x.at)} ${x.name || x.m} · ${vk(x)}${x.v === 'B' && sure ? ' ✅' : ''}${x.audit ? ' · 🎲' : ''}${x.tmp ? ' · 🧮 임시' : ''}${x.live ? ' · 실전' : x.zo ? '' : ' · 👻'}`, items };
+    return { h: `${kt(x.at)} ${x.name || x.m} · ${vk(x)}${x.v === 'B' && sure ? ' ✅' : ''}${x.audit && !x.cap ? ' · 🎲' : ''}${x.tmp ? ' · 🧮 임시' : ''}${x.live ? ' · 실전' : x.zo ? '' : ' · 👻'}`, items };
   });
   const x0 = list[0];
   return { summary: `최근 감사 ${list.length}개 (새것 먼저) · 마지막: ${x0.name || x0.m} ${vk(x0)}${x0.fate ? ` · ${x0.fate}` : ''}`, sections };
