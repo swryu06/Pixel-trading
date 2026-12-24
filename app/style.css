@@ -822,3 +822,10 @@ body.kbd .sui-bar{bottom:0!important}
 .grtx{font-size:12px;line-height:1.5;margin:4px 0}
 .grlist{list-style:none;padding:0;margin:6px 0 0;display:flex;flex-direction:column;gap:4px}
 .grlist button,.grplay{min-height:32px}
+/* ☁️ v226 서버 보기 카드 */
+.srvcard .srv-h{display:flex;gap:8px;align-items:center;font-size:15px}
+.srvcard .srv-l{padding:2px 8px;border-radius:10px;background:#222}
+.srvcard .srv-green{color:#5be37a}.srvcard .srv-yellow{color:#ffd24a}.srvcard .srv-red{color:#ff6b6b}
+.srvcard .srv-pos,.srvcard .srv-logs ul{list-style:none;padding:0;margin:6px 0;display:grid;gap:4px}
+.srvcard .srv-btns{flex-wrap:wrap}.srvcard .srv-btns button{min-height:36px}
+.srvcard .srv-btns button.on{outline:2px solid #ffd24a}

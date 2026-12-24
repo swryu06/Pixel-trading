@@ -91,6 +91,9 @@ const goTab = async (page, n) => { if (await page.isVisible(`nav.tabs [data-tab=
     return Object.entries(want).filter(([n, v]) => String(f.elements[n].value).trim() !== String(v).trim()).map(([n, v]) => `${n}:${f.elements[n].value}≠${v}`);
   }, setAll);
   if (back.length) bad.push('reload values ' + back.join(', '));
+  // ☁️ v226 서버 보기(srvMode): 저장 → 다시 켜도 'view' · 서버 카드가 사무실·트레이딩 탭 맨 위에 보임
+  const sv = await page.evaluate(() => ({ want: document.querySelector('#settings').elements.srvMode.value, st: JSON.parse(localStorage.getItem('pt.settings')).srvMode, cards: ['#srv-card-office', '#srv-card-trade'].map(s => { const e = document.querySelector(s); return !!e && !e.classList.contains('hide') && e.parentElement.firstElementChild === e; }) }));
+  if (!(sv.want === 'view' && sv.st === 'view' && sv.cards.every(Boolean))) bad.push('srvMode round trip ' + JSON.stringify(sv));
   // ✈️ 저장된 설정엔 봇 토큰·채팅 ID 가 있고 · 💾 백업 파일엔 없음
   const tgb = await page.evaluate(async () => {
     const st = JSON.parse(localStorage.getItem('pt.settings')), B = await import(new URL('js/backup.js', location.href).href);

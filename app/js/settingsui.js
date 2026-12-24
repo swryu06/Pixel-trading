@@ -23,6 +23,7 @@ export const FIELDS = {
   bithumbSecret: ['conn', '빗썸 Secret Key', '출금 권한은 꼭 끄세요'],
   relayKey: ['conn', '서버 비밀번호', '자동 생성 · 설치 스크립트에 들어 있어요'],
   relayIP: ['conn', '서버 고정 IP', 'AWS 전달 서버 주소 (예: 3.38.120.15)'],
+  srvMode: ['conn', '☁️ 서버 보기', '서버가 매매 · 이 폰은 보기·조종만 (근무·텔레그램 쉼)'],
   // 💰 기본
   mode: ['base', '거래 방식', '가상 · 직접 주문(알림) · 자동 주문(실전)'],
   style: ['base', '보유 스타일', '20분 스캘핑 또는 몇 시간 단타'],
