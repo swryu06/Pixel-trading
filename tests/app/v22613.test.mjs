@@ -1,4 +1,4 @@
-// 🏆 v226.13 3D 결과 연출: 차례 줄(한 번에 하나·같은 순서·절전 처리) · 3D/픽셀 길 · 결과 → 연출 종류 · ⚙ 켬/끔 · 동작 줄이기 · 정리(새는 것 없음)
+// 🏆 v226.13 3D 결과 연출 (🪧 나무 간판): 차례 줄(한 번에 하나·같은 순서·절전 처리) · 3D/픽셀 길 · 결과 → 연출 종류·알약 · ⚙ 켬/끔 · 동작 줄이기 · 정리(새는 것 없음) · 글꼴
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -44,7 +44,7 @@ const P = {
   nope: { kind: 'nope', name: '솔라나', verdict: '관망', conf: 40, why: '과열' },
 };
 
-test('🎯 결과 내용 → 연출 종류 · 큰 글자 · 색 (pxPop 과 같은 기준) · 결과판 두 줄', () => {
+test('🎯 결과 내용 → 연출 종류 · 큰 글자 · 색 (pxPop 과 같은 기준) · 두 줄 · 🪧 알약', () => {
   const k = o => FX.fxOf(o);
   assert.deepEqual([k(P.buy).fx, k(P.buy).big, k(P.buy).color], ['buy', 'BUY!', '#5ad1ff']);
   assert.equal(k(P.scout).big, 'GO!'); assert.equal(k(P.fast).big, 'GO!'); assert.equal(k(P.add).big, 'MORE!');
@@ -60,6 +60,16 @@ test('🎯 결과 내용 → 연출 종류 · 큰 글자 · 색 (pxPop 과 같�
   assert.deepEqual(k(P.nope).card, ['PASS 솔라나', '관망 · 확신 40']);
   assert.match(k(P.win).sr, /^WIN! BTC \+1\.2% · \+3,400원 · 목표가$/, '화면 읽기 한 줄');
   assert.doesNotThrow(() => FX.fxOf({})); assert.doesNotThrow(() => FX.fxOf());
+  // 🪧 알약: 이름 · 금액 · 색 (오르면 빨강 up · 내리면 파랑 dn) · 매수 목표 · 거절 이유·점수 (도현/다인 이름)
+  assert.deepEqual(k(P.win).pill, { name: 'BTC', main: '+1.2% · +3,400원', extra: '', sub: '', tone: 'up' });
+  assert.deepEqual(k(P.lose).pill, { name: '이더리움', main: '-0.8% · -2,100원', extra: '', sub: '', tone: 'dn' });
+  assert.equal(k(P.even).pill.tone, '', '본전은 색 없음'); assert.equal(k(P.part).pill.tone, 'up');
+  assert.deepEqual(k(P.buy).pill, { name: '비트코인', main: '50,000원 · 손절 −1.5%', extra: '목표 +3%', sub: '', tone: 'buy' });
+  for (const o of [P.scout, P.fast, P.add]) { assert.equal(k(o).pill.tone, 'buy'); assert.equal(k(o).pill.extra, '목표 +2%'); }
+  const ps = FX.fxOf({ ...P.nope, score: '거절 맞음 62% (14건)' }, { zen: '다인' }).pill;
+  assert.deepEqual(ps, { name: '솔라나', main: '다인 관망 · 확신 40', extra: '', sub: '과열 · 거절 맞음 62% (14건)', tone: 'pass' });
+  assert.equal(k({ kind: 'sell', pct: 2 }).pill.tone, 'up', 'pnl 없으면 % 로 색');
+  assert.equal(FX.fxOf({ kind: 'sell', name: '가'.repeat(40), pnl: 1 }).pill.name.length, 24, '너무 긴 이름은 24자 (화면에서는 …)');
 });
 
 test('🧭 3D/픽셀 길: 3D 사무실(연출 함수) + ⚙ 켬이면 3d · 아니면 예전 픽셀 팝업', () => {
@@ -135,64 +145,125 @@ test('💡 조명: WIN 금빛 · LOSE 파랑 · 0.25초에 최대 → 1.5초에 
   let prev = 1; for (let a = 600; a <= 1500; a += 100) { const v = FX.tintAt('win', a); assert.ok(v <= prev + 1e-9); prev = v; }
 });
 
-// three 연출 엔진 (진짜 three · 가짜 캔버스)
+// 🪧 나무 간판 엔진 (진짜 three · 가짜 캔버스 · 가짜 HTML 칸)
 const anyCtx = () => new Proxy({}, { get: (o, k) => (k in o ? o[k] : k === 'measureText' ? s => ({ width: String(s).length * 50 }) : () => {}), set: (o, k, v) => { o[k] = v; return true; } });
 const mkCanvas = (w, h) => ({ width: w, height: h, getContext: () => anyCtx() });
-function rig() {
+function fakeOv() {
+  const kids = [];
+  const mk = () => { const cls = new Set(); const e = { style: {}, innerHTML: '', offsetWidth: 210, attrs: {}, setAttribute(k, v) { e.attrs[k] = v; }, querySelector: () => null, remove() { const i = kids.indexOf(e); if (i >= 0) kids.splice(i, 1); }, classList: { add: c => cls.add(c), remove: c => cls.delete(c), contains: c => cls.has(c) } }; Object.defineProperty(e, 'className', { get: () => [...cls].join(' '), set: v => { cls.clear(); String(v).split(/\s+/).filter(Boolean).forEach(c => cls.add(c)); } }); return e; };
+  return { kids, ownerDocument: { createElement: mk }, appendChild: e => { kids.push(e); return e; } };
+}
+function fakeBox() { const cls = new Set(); return { cls, classList: { add: c => cls.add(c), remove: c => cls.delete(c) } }; }
+// office3d 와 같은 카메라 (정사영 아이소 · 카드 358×300)
+function isoCam(zoom = 1) {
+  const cam = new T.OrthographicCamera(-1, 1, 1, -1, -100, 200);
+  cam.position.copy(new T.Vector3(1, 1, 1).normalize().multiplyScalar(60)); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(true);
+  const w = 30 / zoom, h = w * 300 / 358, cy = zoom > 1 ? 2.2 : 1;
+  Object.assign(cam, { left: -w / 2, right: w / 2, top: cy + h / 2, bottom: cy - h / 2 }); cam.updateProjectionMatrix(); return cam;
+}
+function rig({ cam = new T.OrthographicCamera(), view = null, ov = null, box = null } = {}) {
   let now = 0;
-  const scene = new T.Scene(), hemi = new T.HemisphereLight('#fff7ec', '#b9a58c', 1), key = new T.DirectionalLight('#fff0dc', 1), cam = new T.OrthographicCamera();
-  const fx = FX.makeFx(T, { scene, cam, lights: [hemi, key], table: [-3.95, -7.62], board: { x: 6.2, y: 6.4, z: -10.2, w: 8, floor: 3.1 }, mkCanvas, now: () => now });
-  return { scene, hemi, key, fx, at: t => { now = t; fx.update(t); }, get now() { return now; } };
+  const scene = new T.Scene(), hemi = new T.HemisphereLight('#fff7ec', '#b9a58c', 1), key = new T.DirectionalLight('#fff0dc', 1);
+  const fx = FX.makeFx(T, { scene, cam, lights: [hemi, key], table: [-3.95, -7.62], mkCanvas, ov, box, view, fonts: null, now: () => now });
+  return { scene, hemi, key, cam, fx, at: t => { now = t; fx.update(t); }, get now() { return now; } };
 }
 const count = scene => { let n = 0; scene.traverse(() => n++); return n; };
+const P2 = { ...P, bonus: P.part, pass: P.nope };
 
-test('🧹 연출 정리: 연출마다 만든 것(글자 그림·재료·인스턴스)은 끝나면 전부 dispose · 도형은 한 번만 (풀) · 장면 그대로', () => {
-  const r = rig(), base0 = count(r.scene);
-  const kinds = ['win', 'lose', 'part', 'nope', 'buy', 'scout'];
+test('🧹 연출 정리: 간판 그림(연출마다 하나)은 끝나면 dispose · 간판·꽃종이·구름은 풀 (한 번만) · 장면 그대로', () => {
+  const r = rig(), base = count(r.scene);
+  const kinds = ['win', 'lose', 'part', 'nope', 'buy', 'scout', 'add'];
   r.fx.start(P.win); const pool0 = r.fx.stats().pool; assert.ok(pool0 > 0);
-  r.at(3700); const base = count(r.scene); // 결과판은 처음 한 번 생김 (계속 씀)
-  for (let i = 0; i < 30; i++) {
+  r.at(3700); assert.equal(count(r.scene), base, '끝나면 장면에서 빠짐');
+  for (let i = 0; i < 35; i++) {
     const o = P[kinds[i % kinds.length]], t0 = r.now + 10;
     r.at(t0); r.fx.start(o);
-    assert.ok(r.fx.active); assert.ok(r.fx.stats().live > 0, '연출 중엔 만든 것이 있음');
+    assert.ok(r.fx.active); assert.equal(r.fx.stats().live, 1, '연출 중엔 간판 그림 하나');
+    assert.ok(count(r.scene) > base, '간판이 장면에');
     for (let t = 0; t <= 3700; t += 33) r.at(t0 + t);
     assert.equal(r.fx.active, false, '3.6초 뒤 끝');
     assert.equal(r.fx.stats().live, 0, `새는 것 없음 (${kinds[i % kinds.length]})`);
     assert.equal(count(r.scene), base, '장면에 남는 것 없음');
-    assert.equal(r.fx.stats().pool, pool0, '풀 도형은 그대로');
+    assert.equal(r.fx.stats().pool, pool0, '풀은 그대로');
   }
-  const st = r.fx.stats(); assert.equal(st.made, st.freed); assert.equal(st.runs, 31);
-  assert.ok(base >= base0);
+  const st = r.fx.stats(); assert.equal(st.made, st.freed); assert.equal(st.runs, 36);
   // 연출 도중 새 결과 → 앞 것 바로 정리
   r.fx.start(P.win); r.at(r.now + 100); r.fx.start(P.lose); r.at(r.now + 100);
-  const s2 = r.fx.stats(); assert.equal(s2.own, s2.live); assert.ok(s2.live <= 8, '하나만 살아 있음');
-  r.fx.clear(); assert.equal(r.fx.stats().live, 0);
-  r.fx.dispose(); assert.equal(count(r.scene), base0, 'dispose 하면 결과판도 빠짐'); assert.equal(r.fx.stats().pool, 0);
+  const s2 = r.fx.stats(); assert.equal(s2.own, s2.live); assert.equal(s2.live, 1, '하나만 살아 있음');
+  r.fx.clear(); assert.equal(r.fx.stats().live, 0); assert.equal(count(r.scene), base);
+  r.fx.dispose(); assert.equal(count(r.scene), base); assert.equal(r.fx.stats().pool, 0);
 });
 
-test('🪙 조각 수 적게 (아이폰 배터리): 동전 ≤10 · 별 ≤8 · 빗방울 ≤10 · 반짝이 ≤12 · 인스턴스 한 덩어리씩', () => {
-  assert.ok(FX.FXC.coins <= 10 && FX.FXC.stars <= 8 && FX.FXC.drops <= 10 && FX.FXC.sparks <= 12);
+test('🪧 간판 모양: WIN/BONUS 금색 + 꽃종이 46 · BUY/GO/MORE 민트 + 꽃종이 적게 26 · LOSE 기운 간판 + 구름·비 · PASS 흐린 회색 · 인스턴스 한 덩어리씩', () => {
+  assert.equal(FX.SIGNLOOK.win.top, '#f6b73c'); assert.equal(FX.SIGNLOOK.bonus.top, FX.SIGNLOOK.win.top);
+  assert.equal(FX.SIGNLOOK.buy.top, '#4fb892'); assert.equal(FX.SIGNLOOK.lose.top, '#8796ab'); assert.equal(FX.SIGNLOOK.pass.top, '#a7a29c');
+  assert.ok(FX.FXC.confetti <= 46 && FX.FXC.confettiBuy < FX.FXC.confetti && FX.FXC.drops <= 10, '조각 적게 (아이폰 배터리)');
+  assert.deepEqual(FX.CONFETTI, ['#fff3dc', '#8fd6b8', '#f39a82', '#f2c14e', '#fffdf9', '#b9e3d3'], '사무실 색');
   const r = rig();
-  for (const [o, want] of [[P.win, 2], [P.lose, 1], [P.part, 1], [P.nope, 0], [P.buy, 0]]) {
-    r.fx.start(o); r.at(r.now + 500);
-    let n = 0; r.scene.traverse(x => { if (x.isInstancedMesh) n++; });
-    assert.equal(n, want, o.kind);
+  for (const [o, n, cf, rain] of [[P.win, 1, 46, false], [P.part, 1, 46, false], [P.buy, 1, 26, false], [P.scout, 1, 26, false], [P.add, 1, 26, false], [P.lose, 1, 0, true], [P.nope, 0, 0, false]]) {
+    const t0 = r.now + 10; r.at(t0); r.fx.start(o); r.at(t0 + 1300);
+    const ims = []; let cloud = 0; r.scene.traverse(x => { if (x.isInstancedMesh) ims.push(x); if (x.isMesh && x.geometry?.parameters?.radius === 0.85) cloud++; });
+    const conf = ims.find(x => x.count === cf && x.instanceColor), drops = ims.find(x => !x.instanceColor);
+    assert.equal(ims.length, (cf ? 1 : 0) + (rain ? 1 : 0), o.kind + (o.tag || ''));
+    if (cf) assert.ok(conf, `꽃종이 ${cf}`);
+    assert.equal(!!drops, rain, '비'); assert.equal(cloud, rain ? 4 : 0, '구름');
+    let sign = null; r.scene.traverse(x => { if (x.isGroup && x.children[0]?.isGroup && x.children[0].children.length >= 8) sign = x; });
+    assert.ok(sign, '간판'); const sway = sign.children[0];
+    if (o === P.lose) assert.ok(sway.rotation.z < -0.07, 'LOSE 기울어짐'); else assert.ok(Math.abs(sway.rotation.z) < 0.06);
+    void n;
   }
+  // 쏙: 처음엔 작다가 넘쳤다가 1
+  const q = rig(); q.fx.start(P.win); let sign = null; q.scene.traverse(x => { if (x.isGroup && x.children[0]?.isGroup) sign = x; });
+  q.at(60); const s0 = sign.scale.x; q.at(300); const s1 = sign.scale.y; q.at(1500); const s2 = sign.scale.x;
+  assert.ok(s0 < 0.5 * FX.SIGN.k, '작게 시작'); assert.ok(s1 > FX.SIGN.k, '늘었다'); assert.ok(Math.abs(s2 - FX.SIGN.k) < 0.02, '제 크기');
+  q.at(3500); assert.ok(sign.scale.x < FX.SIGN.k * 0.6, '들어감');
+  // 유리벽·책상에 안 가림: 간판은 투명 칸에서 깊이 검사 없이 · 기둥은 가림
+  const mats = new Set(); sign.traverse(x => { if (x.isMesh) mats.add(x.material); });
+  const top = [...mats].filter(m => m.depthTest === false); assert.ok(top.length >= 3 && top.every(m => m.transparent && m.depthWrite), '맨 위');
 });
 
-test('💡 조명 색이 잠깐 바뀌고 원래대로 · 📊 결과판 20초 보였다가 들어감 · 동작 줄이기면 결과판만', () => {
+test('💡 조명 색이 잠깐 바뀌고 원래대로 · 동작 줄이기면 간판·알약만 가만히 (쏙·꽃종이·비·조명 없음)', () => {
   const r = rig(), c0 = r.hemi.color.getHex(), k0 = r.key.color.getHex();
   r.fx.start(P.win); r.at(400); assert.notEqual(r.hemi.color.getHex(), c0, '금빛'); assert.ok(r.hemi.color.b < new T.Color('#fff7ec').b, '노랗게');
   r.at(1600); assert.equal(r.hemi.color.getHex(), c0, '원래대로'); assert.equal(r.key.color.getHex(), k0);
-  r.at(3000); assert.equal(r.fx.boardOn, true, '결과판 보임');
-  r.at(20500); assert.equal(r.fx.boardOn, false, '20초 뒤 들어감');
+  r.at(3700);
   r.fx.start(P.lose); r.at(r.now + 400); assert.ok(r.hemi.color.r < new T.Color('#fff7ec').r - 0.05 && r.hemi.color.b > r.hemi.color.g - 0.2, '파랑 쪽');
   r.at(r.now + 4000);
-  const q = rig(), c1 = q.hemi.color.getHex();
-  q.fx.start(P.win, { reduced: true }); q.at(300);
-  assert.equal(q.fx.active, false, '동작 줄이기: 글자·조각 없음'); assert.equal(q.fx.stats().live, 0); assert.equal(q.hemi.color.getHex(), c1, '조명 그대로'); assert.equal(q.fx.boardOn, true, '결과판만');
+  for (const o of [P.win, P.lose, P.buy]) {
+    const q = rig({ ov: fakeOv(), view: () => ({ w: 358, h: 300 }), cam: isoCam() }), c1 = q.hemi.color.getHex();
+    q.fx.start(o, { reduced: true }); q.at(30);
+    let sign = null, ims = 0; q.scene.traverse(x => { if (x.isGroup && x.children[0]?.isGroup) sign = x; if (x.isInstancedMesh) ims++; });
+    assert.ok(q.fx.active, '간판은 보임'); assert.equal(ims, 0, '꽃종이·비 없음'); assert.equal(q.hemi.color.getHex(), c1, '조명 그대로');
+    assert.ok(Math.abs(sign.scale.x - q.fx.pill.s) < 1e-6 && Math.abs(sign.scale.y - q.fx.pill.s) < 1e-6, '처음부터 제 크기 (쏙 없음)');
+    const a = sign.children[0].rotation.z; q.at(900); assert.equal(sign.children[0].rotation.z, a, '흔들림 없음');
+    assert.match(q.fx.pill.el.className, /\bcalm\b/, '알약도 움직임 없음');
+    q.at(3700); assert.equal(q.fx.active, false, '시간 되면 들어감'); assert.equal(q.fx.stats().live, 0);
+  }
 });
 
+test('🪧 알약 (HTML): 이름·금액·색 · 둘째 줄(매수 목표 · 거절 이유·점수) · 이름표 흐리게(.fxon) → 끝나면 되돌림 · 치우면 바로', () => {
+  const ov = fakeOv(), box = fakeBox(), r = rig({ ov, box, view: () => ({ w: 358, h: 300 }), cam: isoCam() });
+  r.fx.start(P.win);
+  assert.equal(ov.kids.length, 1); const e = ov.kids[0];
+  assert.match(e.className, /\bfxpill\b/); assert.match(e.className, /\bwin\b/); assert.match(e.className, /\bt-up\b/);
+  assert.match(e.innerHTML, /<b class="nm">BTC<\/b><span class="am">\+1\.2% · \+3,400원<\/span>/); assert.doesNotMatch(e.innerHTML, /r2/);
+  assert.equal(e.attrs['aria-hidden'], 'true', '화면 읽기는 #fx-sr 한 줄');
+  assert.ok(box.cls.has('fxon'), '이름표 흐리게 · 말풍선 숨김');
+  const L = parseFloat(e.style.left), Tp = parseFloat(e.style.top); assert.ok(L > 100 && L < 258 && Tp > 40 && Tp < 200, `자리 ${L},${Tp}`);
+  r.at(3400); assert.ok(e.classList.contains('out'), '끝나기 전 사라짐');
+  r.at(3700); assert.equal(ov.kids.length, 0, '알약 빠짐'); assert.equal(box.cls.has('fxon'), false, '이름표 되돌림');
+  r.fx.start(P.buy); assert.match(ov.kids[0].innerHTML, /50,000원 · 손절 −1\.5%<\/span><\/div><div class="r2">목표 \+3%<\/div>/); assert.match(ov.kids[0].className, /t-buy/);
+  r.fx.start({ ...P.nope, score: '거절 맞음 62% (14건)' }, { zen: '도현' });
+  assert.equal(ov.kids.length, 1, '앞 알약은 바로 치움'); const pe = ov.kids[0];
+  assert.match(pe.innerHTML, /<b class="nm">솔라나<\/b><span class="am">도현 관망 · 확신 40<\/span><\/div><div class="r2">과열 · 거절 맞음 62% \(14건\)<\/div>/);
+  assert.match(pe.className, /\bpass\b/);
+  r.fx.start({ kind: 'sell', name: '<img src=x>', pnl: -1 }); assert.doesNotMatch(ov.kids[0].innerHTML, /<img/, '이름은 글자로만');
+  r.fx.start(P.lose); assert.match(ov.kids[0].className, /\blose\b.*\bt-dn\b/);
+  r.fx.clear(); assert.equal(ov.kids.length, 0); assert.equal(box.cls.has('fxon'), false, '⚙ 끄면 바로 치움');
+  r.fx.start(P.win); r.fx.dispose(); assert.equal(ov.kids.length, 0); assert.equal(box.cls.has('fxon'), false);
+  // HTML 칸 없으면(시험·옛 3D) 알약 없이 간판만
+  const q = rig(); q.fx.start(P.win); assert.equal(q.fx.pill.el, null); assert.equal(q.fx.pill.main, '+1.2% · +3,400원');
+});
 test('🔌 연결: main 은 popup → fxPop (3D면 줄 · 아니면 pxPop) · pxPop 그대로 · ⚙ fx3d · 동작 줄이기 · 반응 · 화면 읽기 줄', async () => {
   const m = read('app/js/main.js');
   assert.match(m, /popup: o => fxPop\(o\),/);
@@ -201,7 +272,7 @@ test('🔌 연결: main 은 popup → fxPop (3D면 줄 · 아니면 pxPop) · px
   assert.match(m, /setTimeout\(\(\) => \{ el\.remove\(\); popQ\.shift\(\); popNext\(\); \}, 3900\);/);
   assert.match(m, /mode: \(\) => frameMode\(\{ paused: office\.paused, hidden: /);
   assert.match(m, /prefers-reduced-motion: reduce/);
-  assert.match(m, /r3\.fx\(o, \{ reduced: calm \}\)/);
+  assert.match(m, /r3\.fx\(o, \{ reduced: calm, zen \}\)/); assert.match(m, /zen = nameOf\(dw\('ZEN'\)\), info = fxOf\(o, \{ zen \}\)/);
   assert.match(m, /if \(!calm\) office\.react\(reactPlan\(info\.fx, \{ zen: dw\('ZEN'\)/);
   assert.match(m, /\$\('#fx-sr'\)/);
   assert.match(m, /visibilitychange', \(\) => fxq\.kick\(\)/);
@@ -213,6 +284,8 @@ test('🔌 연결: main 은 popup → fxPop (3D면 줄 · 아니면 pxPop) · px
   assert.match(o3, /const rx = seated \? o\.reaction\?\.\(k, ot\) : null;/, '걷는 중이면 반응 안 함');
   assert.match(o3, /fx: \(o, opts\) => \{ rfx\.start\(o, opts\); dirty = true; return true; \}/);
   assert.match(o3, /rfx\.dispose\(\); ro\?\.disconnect\(\);/);
+  assert.match(o3, /makeFx\(T, \{ scene, cam, lights: \[hemi, key\], table: DEB_T, ov: office\.ov, box: host, view: \(\) => \(\{ w: BW, h: BH \}\) \}\)/, '🪧 알약 칸 · 이름표 카드 · 카드 크기');
+  assert.doesNotMatch(o3, /FXBOARD|boardSpot|fxBoard/, '📊 결과판은 간판으로 바뀜');
   // 매매 코드는 fx3d 를 모름
   for (const f of ['engine.js', 'engine-fast.js', 'broker.js', 'codelane.js', 'chartsig.js']) assert.doesNotMatch(read('app/js/' + f), /fx3d|fxPop/, f);
   // 새 주소 없음 · 오리지널
@@ -229,10 +302,11 @@ test('📦 v226.13: SW pt-v226.13 + js/fx3d.js · ⚙ fx3d 기본 켬 · README'
   assert.equal(S.DEFAULT_SETTINGS.fx3d, true); assert.equal(U.FIELDS.fx3d[0], 'base'); assert.equal(U.formDefault('fx3d'), 'true');
   const rd = read('app/README.md');
   assert.match(rd, /### 🏆 v226\.13: 3D 결과 연출/); assert.match(rd, /`js\/fx3d\.js`/); assert.match(rd, /⚙ \*\*🏆 3D 결과 연출\*\* \(기본 켬\)/);
+  assert.match(rd, /v226\.13 결과 연출: 🪧 나무 간판/);
 });
 
 // ── v226.13 검사 고침 (회귀 시험) ──
-test('🔁 고침4: pnl 없는 결과도 pxPop 과 같은 WIN/LOSE (o.pnl >= 0) · 결과판 금액 칸은 비움', () => {
+test('🔁 고침4: pnl 없는 결과도 pxPop 과 같은 WIN/LOSE (o.pnl >= 0) · 금액 칸은 비움', () => {
   const px = o => o.kind !== 'buy' && o.kind !== 'nope' && o.pnl >= 0; // main.js popNext 와 같은 식
   for (const o of [{ kind: 'sell', name: 'BTC', pct: 1 }, { kind: 'sell', pnl: 'x' }, { kind: 'sell', pnl: null }, { kind: 'sell', pnl: '3400' }, { kind: 'sell', pnl: -1 }, { kind: 'sell', pnl: 0 }]) {
     assert.equal(FX.fxOf(o).fx === 'win', px(o), JSON.stringify(o));
@@ -241,43 +315,82 @@ test('🔁 고침4: pnl 없는 결과도 pxPop 과 같은 WIN/LOSE (o.pnl >= 0) 
   assert.doesNotThrow(() => FX.fxOf(null));
 });
 
-test('🔁 고침2: 결과판 글씨는 찌그러뜨리지 않음 (줄이다가 … ) · 큰 금액은 만 단위 · 화면 읽기 줄은 원 단위 + 목표·도현 이름', () => {
-  const meas = (t, z) => [...t].length * z * 0.6;
-  const a = FX.fitText(meas, '-12.34% · -123.5만원', 66, 44, 476); assert.ok(meas(a.text, a.size) <= 476); assert.ok(a.size >= 44);
-  const b = FX.fitText(meas, 'LOSE… 비트코인캐시에이비씨디가나다라', 70, 44, 476); assert.equal(b.size, 44); assert.match(b.text, /…$/); assert.ok(meas(b.text, b.size) <= 476);
-  const c = FX.fitText(meas, 'WIN! BTC', 70, 44, 476); assert.deepEqual(c, { size: 70, text: 'WIN! BTC' });
+test('🔁 고침2: 글씨는 찌그러뜨리지 않음 (간판 글자는 같은 비율로 · 긴 이름은 …) · 큰 금액은 만 단위 · 화면 읽기 줄은 원 단위 + 목표·도현 이름', () => {
   assert.equal(FX.wonS(-1234567), '-123.5만'); assert.equal(FX.wonS(3400), '3,400'); assert.equal(FX.wonS(99999), '99,999');
   const L = FX.fxOf({ kind: 'sell', name: '비트코인캐시에이비씨디', pct: -12.34, pnl: -1234567 });
-  assert.equal(L.card[1], '-12.34% · -123.5만원'); assert.match(L.sr, /-1,234,567원/);
+  assert.equal(L.card[1], '-12.34% · -123.5만원'); assert.equal(L.pill.main, '-12.34% · -123.5만원'); assert.match(L.sr, /-1,234,567원/);
   assert.match(FX.fxOf(P.buy).sr, /목표 \+3%/); assert.equal(FX.fxOf(P.buy).card[1], '50,000원 · 손절 −1.5%');
   const n = FX.fxOf({ ...P.nope, score: '62점' }, { zen: '도현' }); assert.match(n.sr, /^PASS 솔라나 도현 관망 · 확신 40 · 과열 · 62점$/);
-  // 결과판에 실제로 그린 줄: 폭 476 안 · 최소 44px
-  const r = rig(); r.fx.start({ kind: 'sell', name: '비트코인캐시에이비씨디', pct: -12.34, pnl: -1234567 });
-  const ls = r.fx.boardLines; assert.equal(ls.length, 2); for (const l of ls) assert.ok(l.size >= 44 && [...l.text].length * 5 <= 476);
-  assert.doesNotMatch(read('app/js/fx3d.js'), /fillText\([^)]*, 4[0-9]{2}\)/, 'maxWidth 로 찌그러뜨리지 않음');
+  const fx = read('app/js/fx3d.js'), css = read('app/style.css');
+  assert.doesNotMatch(fx, /fillText\([^)]*,[^,)]*,[^,)]*,[^)]+\)/, 'maxWidth 로 찌그러뜨리지 않음');
+  assert.match(fx, /if \(w > maxW\) \{ size = size \* maxW \/ w;/, '간판 글자: 길면 같은 비율로 작게');
+  assert.match(css, /\.fxpill \.nm\{[^}]*overflow:hidden;text-overflow:ellipsis/, '긴 이름은 …');
+  assert.match(css, /\.fxpill \.am\{flex:none;/, '금액은 안 줄임');
+  assert.match(css, /\.fxpill\{[^}]*font:800 13px\/1\.2 'PTSignRound'/, '알약 글씨 13px');
+  assert.match(css, /\.fxpill \.r2\{[^}]*font-size:12px/, '둘째 줄 12px');
+  assert.match(css, /\.fxpill\{[^}]*max-width:calc\(100% - 12px\)/);
 });
 
-test('🔁 고침1: 🔍 확대면 결과판을 화면 안(오른쪽 위)으로 옮기고 맨 위에 · 전체 보기면 벽 자리로', () => {
-  const r = rig(); r.fx.start(P.win); r.at(500);
-  let g = null; r.scene.traverse(x => { if (x.isGroup && x.children.some(m => m.material?.map?.isCanvasTexture) && x.position.x === 6.2) g = x; });
-  assert.ok(g, '결과판'); const legs = () => g.children.filter(m => m.geometry?.parameters?.height > 0 && m.geometry.parameters.width < 0.2);
-  r.fx.place({ x: 1, y: 2, z: 3, pin: true });
-  assert.deepEqual(g.position.toArray(), [1, 2, 3]); assert.ok(legs().every(m => !m.visible), '다리 숨김');
-  assert.ok(g.children.filter(m => m.visible).every(m => m.material.depthTest === false && m.renderOrder >= 30), '맨 위');
-  r.fx.place(null); assert.deepEqual(g.position.toArray(), [6.2, 6.4, -10.2]); assert.ok(legs().every(m => m.visible)); assert.ok(g.children.every(m => m.material.depthTest !== false));
+test('🔁 고침1: 🔍 확대·작은 폰이면 간판을 같은 비율로 줄이고 화면 안으로 (HUD·🔍 단추 피함)', () => {
+  assert.deepEqual(FX.signFit({ x0: 100, x1: 260, y0: 50, y1: 130, ax: 180, ay: 160 }, { w: 358, h: 300 }), { s: 1, dx: 0, dy: 0 }, '넉넉하면 그대로');
+  const a = FX.signFit({ x0: -40, x1: 300, y0: 60, y1: 140, ax: 130, ay: 170 }, { w: 358, h: 300 });
+  assert.equal(a.s, 1); assert.equal(a.dx, 48, '왼쪽으로 삐져나가면 오른쪽으로'); assert.equal(a.dy, 0);
+  const b = FX.signFit({ x0: -100, x1: 500, y0: 10, y1: 200, ax: 200, ay: 220 }, { w: 358, h: 300 });
+  assert.ok(b.s < 1 && Math.abs(b.s - 342 / 600) < 1e-9, '너무 크면 같은 비율로 줄임');
+  const fitX0 = 200 + (-100 - 200) * b.s + b.dx, fitX1 = 200 + (500 - 200) * b.s + b.dx, fitY0 = 220 + (10 - 220) * b.s + b.dy;
+  assert.ok(fitX0 >= 8 - 1e-9 && fitX1 <= 350 + 1e-9 && fitY0 >= 40 - 1e-9, '화면 안 · 위 HUD 아래');
+  const c = FX.signFit({ x0: 100, x1: 200, y0: 200, y1: 290, ax: 150, ay: 300 }, { w: 358, h: 300 }); assert.equal(c.dy, -34, '아래 🔍 단추 피함');
+  assert.deepEqual(FX.signFit(null, { w: 1, h: 1 }), { s: 1, dx: 0, dy: 0 });
+  // 진짜 카메라: 전체·확대(1.6배)·많이 확대(3배) 모두 간판 네 귀퉁이가 화면 안
+  for (const z of [1, 1.6, 3]) {
+    const cam = isoCam(z), ov = fakeOv(), r = rig({ cam, ov, view: () => ({ w: 358, h: 300 }) });
+    r.fx.start(P.lose); r.at(1600);
+    let sign = null; r.scene.traverse(x => { if (x.isGroup && x.children[0]?.isGroup) sign = x; });
+    sign.updateMatrixWorld(true);
+    const frame = sign.children[0].children.find(m => m.geometry?.type === 'ExtrudeGeometry'); frame.geometry.computeBoundingBox();
+    const bb = frame.geometry.boundingBox;
+    for (const x of [bb.min.x, bb.max.x]) for (const y of [bb.min.y, bb.max.y]) {
+      const v = new T.Vector3(x, y, 0).applyMatrix4(frame.matrixWorld).project(cam), px = (v.x + 1) / 2 * 358, py = (1 - v.y) / 2 * 300;
+      assert.ok(px >= 0 && px <= 358 && py >= 30 && py <= 300, `확대 ${z}: (${px.toFixed(0)}, ${py.toFixed(0)})`);
+    }
+    const p = r.fx.pill; assert.ok(p.anchor.x > 0 && p.anchor.x < 358 && p.anchor.y > 40 && p.anchor.y < 262, `알약 자리 ${z}`);
+    if (z === 3) assert.ok(p.s < FX.SIGN.k, '많이 확대면 줄임'); else assert.equal(p.s, FX.SIGN.k);
+    const L = parseFloat(ov.kids[0].style.left); assert.ok(L >= 6 + 105 && L <= 358 - 6 - 105, '알약도 화면 안');
+    r.fx.relayout(); assert.equal(r.fx.pill.anchor.x, p.anchor.x, '다시 맞춰도 같음');
+  }
   const o3 = read('app/js/office3d.js');
-  assert.match(o3, /rfx\.place\(boardSpot\(\)\)/); assert.match(o3, /if \(!\(zoom > 1\) \|\| !BW \|\| !BH\) return null;/);
+  assert.match(o3, /rfx\.relayout\(\); \/\/ 🪧 🔍 확대·크기 바뀌면/);
 });
 
-test('🔁 고침3: 첫 결과 셰이더를 쉬는 때 미리 (renderer.compile 한 번) · 장면·세는 것 그대로', () => {
+test('🔁 고침3: 첫 결과 셰이더를 쉬는 때 미리 (renderer.compile 한 번) · 간판·꽃종이·구름·비 재료 다 · 장면 그대로', () => {
   const r = rig(), n0 = count(r.scene); let calls = 0, inits = 0;
-  const fake = { compile: (sc, cm) => { calls++; let im = 0, vis = 0; sc.traverseVisible(x => { if (x.isInstancedMesh) im++; if (x.material?.map?.isCanvasTexture) vis++; }); assert.ok(im >= 4, '인스턴스 재료도'); assert.ok(vis >= 2, '글자·결과판'); }, initTexture: () => inits++ };
+  const fake = { compile: (sc) => { calls++; let im = 0, col = 0, face = 0; sc.traverseVisible(x => { if (x.isInstancedMesh) { im++; if (x.instanceColor) col++; } if (x.material?.map?.isCanvasTexture) face++; }); assert.equal(im, 2, '꽃종이·비'); assert.equal(col, 1, '꽃종이 색 (instanceColor)'); assert.ok(face >= 2, '간판 면·그림자'); }, initTexture: () => inits++ };
   assert.equal(r.fx.warm(fake), true); assert.equal(calls, 1); assert.ok(inits >= 2); assert.equal(r.fx.warmed, true);
   assert.equal(r.fx.warm(fake), false, '한 번만'); assert.equal(calls, 1);
-  const st = r.fx.stats(); assert.equal(st.live, 0); assert.equal(st.board, false, '결과판은 숨긴 채'); assert.ok(count(r.scene) > n0 - 1);
-  let tmpLeft = 0; r.scene.traverse(x => { if (x.isInstancedMesh) tmpLeft++; }); assert.equal(tmpLeft, 0, '임시 조각은 뺌');
+  const st = r.fx.stats(); assert.equal(st.live, 0); assert.equal(count(r.scene), n0, '임시로 넣은 것은 뺌');
   assert.equal(FX.makeFx(T, { scene: new T.Scene(), cam: new T.OrthographicCamera(), mkCanvas }).warm(null), false);
   assert.match(read('app/js/office3d.js'), /rfx\.warm\(renderer\)/);
+  // 데운 뒤 첫 연출도 같은 재료 (새 셰이더 없음)
+  const mats = new Set(); r.fx.start(P.win); r.scene.traverse(x => { if (x.material) mats.add(x.material); });
+  assert.ok(mats.size >= 5);
+});
+
+test('🔤 글꼴: 나눔스퀘어라운드 Bold 일부(woff2 · 40KB 아래 · LTE) · OFL 글 · 예약 이름 대신 PTSignRound · SW · @font-face · 캔버스·알약 둘 다', () => {
+  const f = fs.readFileSync(new URL('../../app/fonts/PTSignRound-Bold.woff2', import.meta.url));
+  assert.equal(f.subarray(0, 4).toString('latin1'), 'wOF2'); assert.ok(f.length < 40e3, `${f.length} bytes`);
+  const lic = read('app/fonts/OFL-NanumSquareRound.md');
+  assert.match(lic, /NAVER Corporation/); assert.match(lic, /SIL Open Font License, Version 1\.1/); assert.match(lic, /Reserved Font Name/); assert.match(lic, /PTSignRound/);
+  assert.match(read('NOTICE'), /NanumSquareRound Bold .*SIL Open Font License 1\.1/);
+  assert.match(read('scripts/fxfont.py'), /NanumSquareRoundB\.ttf/);
+  const sw = read('app/sw.js'); assert.ok(sw.includes("'fonts/PTSignRound-Bold.woff2'"));
+  for (const m of sw.matchAll(/'(fonts\/[^']+)'/g)) assert.ok(fs.existsSync(new URL('../../app/' + m[1], import.meta.url)), m[1]);
+  assert.match(read('app/style.css'), /@font-face\{font-family:PTSignRound;font-weight:700 900;src:url\(fonts\/PTSignRound-Bold\.woff2\) format\('woff2'\);font-display:swap\}/);
+  assert.equal(FX.FXFONT, 'PTSignRound');
+  const fx = read('app/js/fx3d.js'); assert.match(fx, /fonts\.load\(FSPEC\)\.then\(\(\) => \{ if \(cur === c\) \{ drawFace/, '글꼴 받으면 간판 다시 그림');
+  // 받은 글꼴이 없어도(시험·옛 폰) 그대로 그림
+  const r = rig(); assert.doesNotThrow(() => r.fx.start(P.win));
+  let asked = 0; const fonts = { load: () => { asked++; return Promise.resolve(); }, check: () => false };
+  const q = FX.makeFx(T, { scene: new T.Scene(), cam: new T.OrthographicCamera(), mkCanvas, fonts }); q.start(P.win); assert.equal(asked, 2, '처음 + 아직이면');
 });
 
 test('🔁 고침5: 길이 바뀌면 줄에 남은 것 먼저 (순서 그대로) · ⚙ 끄면 바로 치움 · 절전에서 깨면 바로', () => {
@@ -291,5 +404,5 @@ test('🔁 고침5: 길이 바뀌면 줄에 남은 것 먼저 (순서 그대로)
   assert.match(m, /function fxFlush\(\) \{ fxq\.flush\(pxPop\); try \{ office\.r3\?\.fxClear\?\.\(\); \}/);
   assert.match(m, /c\.fx3d = f\.elements\.fx3d\.value !== 'false'; if \(!c\.fx3d\) fxFlush\(\);/);
   assert.match(m, /office\.paused = false; fxq\.kick\(\);/);
-  assert.match(m, /fxOf\(o, \{ zen: nameOf\(dw\('ZEN'\)\) \}\)/);
+  assert.match(m, /zen = nameOf\(dw\('ZEN'\)\), info = fxOf\(o, \{ zen \}\)/);
 });

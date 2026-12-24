@@ -1,18 +1,21 @@
 // 🏆 v226.13 3D 결과 연출: 3D 사무실이 켜져 있을 때만 (픽셀 사무실은 예전 pxPop 그대로)
-//  1) 회의 탁자 위로 3D 글자 (BUY!/WIN!/LOSE…/BONUS!/PASS/GO!/MORE!) 가 떠올라 돌고 사라짐 + 작은 효과
-//     WIN 동전·별 · LOSE 파란 비구름 · BONUS 금빛 반짝이 · PASS 회색 손바닥
-//  2) 직원 반응 (Office.react · 걷기·회의 자리는 그대로) 3) 조명 잠깐 금빛/파랑 4) 📊 결과판 (가운데 큰 팝업 대신)
+//  🪧 나무 간판 (주인 고른 시안 A): 회의 탁자 위로 크림색 간판 + 갈색 나무 테 + 말랑한 두꺼운 글자가 쏙 (늘었다 줄었다)
+//     아래 흰 알약에 코인 이름 + '+1.2% · +3,400원' (오르면 빨강 · 내리면 파랑) · 사무실 색 꽃종이
+//     WIN!/BONUS! 금색 · BUY!/GO!/MORE! 민트 (꽃종이 적게) · LOSE… 기운 간판 + 회색 비구름 · PASS 흐린 회색 (도현/다인 이름·점수)
+//     보이는 동안 이름표는 흐리게 · 말풍선 숨김 → 끝나면 그대로
+//  2) 직원 반응 (Office.react · 걷기·회의 자리는 그대로) 3) 조명 잠깐 금빛/파랑
 //  pxPop 과 같은 내용(payload)을 받음 → 서버 모드가 보내는 결과도 그대로 부를 수 있음. 매매 코드와는 상관없음 (그림만).
 //  그림·모델은 모두 이 파일의 코드로 만든 오리지널입니다. three(T) 는 office3d 가 넘겨줌.
-
-export const FXC = { dur: 3900, life: 3600, maxAge: 5 * 60e3, retry: 1500, react: 2600, tint: 1500, boardMs: 20e3, coins: 10, stars: 8, drops: 10, sparks: 12 };
+//  글꼴: 나눔스퀘어라운드 Bold (SIL OFL) 를 작게 자른 fonts/PTSignRound-Bold.woff2 (영문·숫자·기호·고정 한글 몇 자) · 코인 한글 이름은 폰 글꼴
+export const FXC = { dur: 3900, life: 3600, out: 3300, maxAge: 5 * 60e3, retry: 1500, react: 2600, tint: 1500, confetti: 46, confettiBuy: 26, drops: 10 };
+export const FXFONT = 'PTSignRound'; // 🔤 간판 글꼴 (style.css @font-face)
 
 const sign = v => (v > 0 ? '+' : '') + v;
 const won = v => Math.round(+v || 0).toLocaleString('ko-KR');
-// 📊 결과판용 짧은 금액: 10만 원부터는 '만' (−1,234,567 → -123.5만) · 화면 읽기 줄은 원 단위 그대로
+// 🪧 알약용 짧은 금액: 10만 원부터는 '만' (−1,234,567 → -123.5만) · 화면 읽기 줄은 원 단위 그대로
 export const wonS = v => { const n = Math.round(+v || 0), a = Math.abs(n); return a >= 1e5 ? (n < 0 ? '-' : '') + (Math.round(a / 1e3) / 10).toLocaleString('ko-KR') + '만' : n.toLocaleString('ko-KR'); };
 const hasN = v => v != null && v !== '' && Number.isFinite(+v);
-// 결과 내용(pxPop 과 같은 payload) → 연출 종류 · 큰 글자 · 색 · 결과판 두 줄 · 화면 읽기 한 줄
+// 결과 내용(pxPop 과 같은 payload) → 연출 종류 · 큰 글자 · 색 · 두 줄(card) · 🪧 알약(pill) · 화면 읽기 한 줄
 //  WIN/LOSE 기준은 pxPop 과 똑같이 o.pnl >= 0 (pnl 이 없으면 LOSE…) · zen: 화면 읽기 줄에 넣을 도현(빼기면 다인) 이름
 export function fxOf(o = {}, { zen = '' } = {}) {
   o = o || {};
@@ -28,18 +31,16 @@ export function fxOf(o = {}, { zen = '' } = {}) {
   const s2 = fx === 'buy' ? `${won(o.krw)}원 · 손절 −${o.stopPct ?? '—'}%${o.targetPct != null ? ` · 목표 +${o.targetPct}%` : ''}`
     : fx === 'pass' ? `${zen ? zen + ' ' : ''}${pass}` : [pct, amt(won)].filter(Boolean).join(' · ');
   const card = [`${big} ${name}`.trim(), l2];
+  // 🪧 알약: 이름 · 금액(main) · 둘째 줄에 매수 목표(extra) · 거절 이유·점수(sub) · 색(tone: up 빨강 · dn 파랑 · buy 민트 · pass 회색)
+  const v = hasN(o.pnl) ? +o.pnl : hasN(o.pct) ? +o.pct : 0;
+  const tone = fx === 'buy' ? 'buy' : fx === 'pass' ? 'pass' : v > 0 ? 'up' : v < 0 ? 'dn' : '';
+  const pill = {
+    name: String(o.name || '').slice(0, 24), main: fx === 'pass' ? `${zen ? zen + ' ' : ''}${pass}` : l2,
+    extra: fx === 'buy' && o.targetPct != null ? `목표 +${o.targetPct}%` : '',
+    sub: fx === 'pass' ? [o.why, o.score].filter(Boolean).join(' · ') : '', tone,
+  };
   const sr = `${big.replace('…', '')} ${name} ${s2}${o.why ? ` · ${o.why}` : ''}${fx === 'pass' && o.score ? ` · ${o.score}` : ''}`.replace(/\s+/g, ' ').trim();
-  return { fx, big, color, card, sr };
-}
-// ✂️ 결과판 한 줄 맞추기: 옆으로 찌그러뜨리지 않음 → 글씨를 min 까지 줄이고, 그래도 길면 끝을 '…' 로
-//  measure(글, 크기) → 폭(px)
-export function fitText(measure, txt, size, min, maxW) {
-  let s = size; txt = String(txt);
-  while (s > min && measure(txt, s) > maxW) s -= 2;
-  if (measure(txt, s) <= maxW) return { size: s, text: txt };
-  const ch = [...txt];
-  while (ch.length > 1 && measure(ch.join('') + '…', s) > maxW) ch.pop();
-  return { size: s, text: ch.join('') + '…' };
+  return { fx, big, color, card, pill, sr };
 }
 // 🧭 어디로: 3D 사무실(연출 함수 있음) + ⚙ 켬 → '3d' · 아니면 'px' (예전 픽셀 팝업)
 export function fxRoute({ r3 = null, on = true } = {}) { return r3 && typeof r3.fx === 'function' && on !== false ? '3d' : 'px'; }
@@ -91,54 +92,127 @@ export class FxQueue {
   flush(fn) { const q = this.q.map(x => x.o); this.clear(); for (const o of q) { try { fn(o); } catch { /* 그림만 */ } } return q.length; }
 }
 
-// ── three 연출 엔진 (office3d 가 만듦) ──────────────────────────────
-//  T: three · scene · cam · lights: [hemi, key, ...] · table: [x, z] 회의 탁자 · board: { x, y, z } 결과판 자리 · mkCanvas(w, h)
-//  공유(풀) 도형·재료는 한 번만 만들고, 연출마다 새로 만든 것(글자 그림·재료·인스턴스)은 끝나면 바로 dispose (stats 로 셈)
-export function makeFx(T, { scene, cam, lights = [], table = [0, 0], board = null, mkCanvas, now = () => performance.now() } = {}) {
+// ── 🪧 나무 간판 (three 연출 엔진 · office3d 가 만듦) ──────────────────
+//  간판 크기 (월드 단위 · 탁자 위로 lift 만큼 기둥) · 글자 색은 연출 종류마다
+export const SIGN = { w: 14, h: 5.8, lift: 1.7, y0: 0.78, k: 1.2, tex: [1024, 424] }; // k: 전체 크기 (아이폰에서 글자 크게)
+export const SIGNLOOK = {
+  win: { top: '#f6b73c', top2: '#ffd978', side: '#b9741a', wood: '#a8693f', dot: '#f2b83b' },
+  bonus: { top: '#f6b73c', top2: '#ffd978', side: '#b9741a', wood: '#a8693f', dot: '#f2b83b' },
+  buy: { top: '#4fb892', top2: '#8fe0c0', side: '#2f7f62', wood: '#a8693f', dot: '#4fb892' },
+  lose: { top: '#8796ab', top2: '#b4c0cf', side: '#5c6a7d', wood: '#9a7a62', dot: '#9aa8bb' },
+  pass: { top: '#a7a29c', top2: '#cfcac3', side: '#7c766f', wood: '#9b8b7c', dot: '#b5aea6' },
+};
+export const CONFETTI = ['#fff3dc', '#8fd6b8', '#f39a82', '#f2c14e', '#fffdf9', '#b9e3d3']; // 사무실 색
+const SFONT = `'${FXFONT}','Apple SD Gothic Neo','Noto Sans KR',sans-serif`;
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const easeOut = x => 1 - (1 - x) ** 3;
+const easeBack = x => { const c = 1.9; return 1 + (c + 1) * (x - 1) ** 3 + c * (x - 1) ** 2; }; // 쏙 (조금 넘었다 돌아옴)
+// 🔍 화면 안에 맞추기 (확대·작은 폰): r = 간판이 차지할 화면 칸(px · y 아래로) + 기준점(ax, ay) · view = 카드 크기
+//  → s(≤1, 기준점 중심으로 줄임) · dx, dy(px 옮김) · 위는 HUD(40px) · 아래는 🔍 단추(44px) 피함 · 글자를 찌그러뜨리지 않음 (같은 비율로만)
+export function signFit(r, { w, h, top = 40, side = 8, bottom = 44 } = {}) {
+  if (!r || !(w > 0) || !(h > 0)) return { s: 1, dx: 0, dy: 0 };
+  const aw = w - side * 2, ah = h - top - bottom, rw = r.x1 - r.x0, rh = r.y1 - r.y0;
+  const s = Math.min(1, rw > 0 ? aw / rw : 1, rh > 0 ? ah / rh : 1);
+  const ax = r.ax ?? (r.x0 + r.x1) / 2, ay = r.ay ?? r.y1;
+  const x0 = ax + (r.x0 - ax) * s, x1 = ax + (r.x1 - ax) * s, y0 = ay + (r.y0 - ay) * s, y1 = ay + (r.y1 - ay) * s;
+  let dx = 0, dy = 0;
+  if (x0 < side) dx = side - x0; else if (x1 > w - side) dx = w - side - x1;
+  if (y1 > h - bottom) dy = h - bottom - y1;
+  if (y0 + dy < top) dy = top - y0; // 위(제목)가 먼저
+  return { s, dx, dy };
+}
+const rr = (g, x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+// 말랑한 두꺼운 글자: 옆면 여러 겹(아래로) + 위 그라데이션 + 하이라이트 · 길면 같은 비율로 작게 (찌그러뜨리지 않음)
+function chunky(canvas, g, txt, cx, cy, size, { top, top2, side, depth = 20, maxW = 900, stroke = 0.09, ls = 18 }) {
+  g.font = `900 ${size}px ${SFONT}`; try { g.letterSpacing = ls + 'px'; } catch { /* 옛 사파리 */ }
+  let w = g.measureText?.(txt)?.width || size * txt.length * 0.6;
+  if (w > maxW) { size = size * maxW / w; ls = ls * maxW / w; g.font = `900 ${size}px ${SFONT}`; try { g.letterSpacing = ls + 'px'; } catch { /* */ } w = maxW; }
+  const pad = size * 0.4, W = Math.ceil(w + pad * 2), H = Math.ceil(size * 1.6 + depth + pad);
+  const set = o => { o.font = g.font; try { o.letterSpacing = ls + 'px'; } catch { /* */ } o.textAlign = 'center'; o.textBaseline = 'middle'; o.lineJoin = 'round'; o.lineWidth = size * stroke; };
+  const oc = canvas(W, H), o = oc.getContext('2d'), tc = canvas(W, H), t = tc.getContext('2d');
+  const ox = W / 2, oy = size * 0.75 + pad / 2;
+  if (!o || !t) return;
+  set(o); o.fillStyle = side; o.strokeStyle = side;
+  for (let d = depth; d >= 1; d--) { o.strokeText(txt, ox, oy + d); o.fillText(txt, ox, oy + d); }
+  set(t); t.fillStyle = '#000'; t.strokeStyle = '#000'; t.strokeText(txt, ox, oy); t.fillText(txt, ox, oy);
+  t.globalCompositeOperation = 'source-in';
+  const gr = t.createLinearGradient?.(0, oy - size * 0.55, 0, oy + size * 0.55);
+  if (gr) { gr.addColorStop(0, top2); gr.addColorStop(1, top); t.fillStyle = gr; } else t.fillStyle = top;
+  t.fillRect(0, 0, W, H);
+  t.globalCompositeOperation = 'source-atop'; t.fillStyle = 'rgba(255,255,255,0.32)';
+  t.beginPath(); t.ellipse?.(ox, oy - size * 0.42, w * 0.55, size * 0.16, 0, 0, Math.PI * 2); t.fill();
+  o.drawImage(tc, 0, 0);
+  g.drawImage(oc, cx - ox, cy - oy);
+}
+// 간판 면 그림 (크림 + 나뭇결 살짝 + 가장자리 그늘 + 큰 글자)
+function drawFace(canvas, c, big, look) {
+  const [W, H] = SIGN.tex, g = c.getContext('2d'); if (!g) return;
+  g.clearRect(0, 0, W, H);
+  g.fillStyle = '#fff6e6'; rr(g, 0, 0, W, H, 70); g.fill();
+  g.fillStyle = 'rgba(160,105,63,0.07)'; for (let i = 0; i < 9; i++) g.fillRect(0, 30 + i * 46, W, 6);
+  const gi = g.createRadialGradient?.(512, 200, 80, 512, 212, 560);
+  if (gi) { gi.addColorStop(0, 'rgba(255,255,255,0)'); gi.addColorStop(1, 'rgba(160,105,63,0.16)'); g.fillStyle = gi; rr(g, 0, 0, W, H, 70); g.fill(); }
+  g.save?.(); chunky(canvas, g, big, 512, 206, 290, look); g.restore?.();
+}
+function shadowTex(T, canvas) {
+  const c = canvas(128, 128), g = c.getContext('2d');
+  const gr = g?.createRadialGradient?.(64, 64, 4, 64, 64, 62);
+  if (gr) { gr.addColorStop(0, 'rgba(70,45,25,0.42)'); gr.addColorStop(1, 'rgba(70,45,25,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); }
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t;
+}
+function roundShape(T, w, h, r) { const s = new T.Shape(), x = -w / 2, y = -h / 2; s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r); s.lineTo(x + w, y + h - r); s.quadraticCurveTo(x + w, y + h, x + w - r, y + h); s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r); s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y); return s; }
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+//  T: three · scene · cam · lights: [hemi, key, ...] · table: [x, z] 회의 탁자 · mkCanvas(w, h)
+//  ov: 겹쳐 그리는 HTML 칸 (🪧 알약을 넣음) · box: 이름표 흐리게 할 카드 (.fxon) · view(): { w, h } 카드 크기 (🔍 화면 안에 맞추기)
+//  풀(간판·꽃종이·구름 도형·재료)은 처음 한 번만 · 연출마다 새로 만드는 것은 간판 글자 그림 하나 (끝나면 바로 dispose · stats 로 셈)
+export function makeFx(T, { scene, cam, lights = [], table = [0, 0], mkCanvas, ov = null, box = null, view = null, fonts = globalThis.document?.fonts, now = () => performance.now() } = {}) {
   const st = { made: 0, freed: 0, runs: 0, pool: 0 };
   const own = []; // 연출마다 만든 것 (dispose 대상)
   const mk = o => { st.made++; own.push(o); return o; };
   const free = o => { if (!o) return; const i = own.indexOf(o); if (i >= 0) own.splice(i, 1); try { o.dispose?.(); } catch { /* 이미 */ } st.freed++; };
   const canvas = mkCanvas || ((w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; });
-  let P = null; // 풀: 도형·재료 (처음 쓸 때 한 번)
+  const [tx, tz] = table, { w: SW, h: SH, lift, y0, k: K } = SIGN;
+  const FSPEC = `700 100px ${FXFONT}`;
+  try { fonts?.load?.(FSPEC)?.catch?.(() => {}); } catch { /* 글꼴 없으면 폰 글꼴 */ }
+  let P = null; // 풀
   const pool = () => {
     if (P) return P;
-    const hand = new T.Group();
+    const ex = new T.ExtrudeGeometry(roundShape(T, SW, SH, 1.1), { depth: 0.35, bevelEnabled: true, bevelThickness: 0.28, bevelSize: 0.28, bevelSegments: 3, curveSegments: 8 }); ex.translate(0, 0, -0.175);
+    // 간판은 카메라를 보고 서 있음 → 유리벽(투명)까지 다 그린 뒤 깊이 검사 없이 순서대로 그림 (책상·유리벽에 안 가림 · 🔍 확대로 옮겨도 그대로)
+    //  깊이는 써서 뒤에 있는 꽃종이·빗방울은 숨음
     P = {
-      plane: new T.PlaneGeometry(1, 1),
-      coin: new T.CylinderGeometry(0.42, 0.42, 0.1, 14),
-      star: new T.OctahedronGeometry(0.4, 0),
-      puff: new T.SphereGeometry(0.62, 10, 8),
-      drop: new T.BoxGeometry(0.12, 0.5, 0.12),
-      box: new T.BoxGeometry(1, 1, 1),
-      gold: new T.MeshStandardMaterial({ color: '#f2c230', metalness: 0.6, roughness: 0.3, emissive: '#5a4200', emissiveIntensity: 0.6 }),
-      starM: new T.MeshBasicMaterial({ color: '#fff3a0', toneMapped: false }),
-      sparkM: new T.MeshBasicMaterial({ color: '#ffd84a', toneMapped: false }),
-      cloudM: new T.MeshStandardMaterial({ color: '#8fa3c8', roughness: 0.9 }),
-      dropM: new T.MeshBasicMaterial({ color: '#4f7dff', toneMapped: false }),
-      handM: new T.MeshStandardMaterial({ color: '#a7adb6', roughness: 0.6 }),
-      hand,
+      frame: ex, faceG: new T.PlaneGeometry(SW - 0.9, (SW - 0.9) * SIGN.tex[1] / SIGN.tex[0]), nailG: new T.SphereGeometry(0.17, 10, 8),
+      poleG: new T.CylinderGeometry(0.22, 0.26, lift + 0.6, 10), shG: new T.PlaneGeometry(SW * 1.1, SW * 0.5),
+      cfG: new T.BoxGeometry(0.42, 0.07, 0.26), puffG: new T.SphereGeometry(0.85, 14, 10), dropG: new T.CapsuleGeometry(0.1, 0.3, 3, 6),
+      wood: new T.MeshStandardMaterial({ color: SIGNLOOK.win.wood, roughness: 0.88 }), poleM: new T.MeshStandardMaterial({ color: SIGNLOOK.win.wood, roughness: 0.88 }), // 기둥은 가려져도 됨 (깊이 검사)
+      faceM: new T.MeshStandardMaterial({ color: '#ffffff', emissive: '#ffffff', emissiveIntensity: 0.55, roughness: 0.95 }),
+      nailM: new T.MeshStandardMaterial({ color: '#7d4a2b', roughness: 0.7 }),
+      shTex: shadowTex(T, canvas), cfM: new T.MeshStandardMaterial({ roughness: 0.85 }),
+      cloudM: new T.MeshStandardMaterial({ color: '#c3cbd6', roughness: 0.95 }), dropM: new T.MeshStandardMaterial({ color: '#8fb3e8', roughness: 0.6 }),
     };
-    // ✋ 손바닥 (상자 6개 · 오리지널): 손바닥 · 손가락 4 · 엄지
-    const B = (w, h, d, x, y) => { const m = new T.Mesh(P.box, P.handM); m.scale.set(w, h, d); m.position.set(x, y, 0); hand.add(m); };
-    B(0.5, 0.5, 0.14, 0, 0); for (let i = 0; i < 4; i++) B(0.1, 0.34 - Math.abs(i - 1.5) * 0.05, 0.12, -0.18 + i * 0.12, 0.38 - Math.abs(i - 1.5) * 0.025);
-    { const m = new T.Mesh(P.box, P.handM); m.scale.set(0.1, 0.28, 0.12); m.position.set(0.3, 0.02, 0); m.rotation.z = -0.7; hand.add(m); }
-    st.pool = 7;
+    P.shM = new T.MeshBasicMaterial({ map: P.shTex, transparent: true, depthWrite: false });
+    const root = new T.Group(), sway = new T.Group(); root.add(sway);
+    const add = (geo, mat, ro, x = 0, y = 0, z = 0) => { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); m.renderOrder = ro; m.castShadow = false; m.receiveShadow = false; m.frustumCulled = false; sway.add(m); return m; };
+    for (const m of [P.wood, P.faceM, P.nailM, P.cloudM]) { m.transparent = true; m.opacity = 1; m.depthTest = false; m.depthWrite = true; }
+    for (const m of [P.cfM, P.dropM]) m.transparent = true; // 간판 다음에 (깊이 검사)
+    const poles = [-1, 1].map(s => add(P.poleG, P.poleM, 40, s * SW * 0.3, -SH / 2 - (lift + 0.6) / 2 + 0.3, -0.2));
+    const frame = add(P.frame, P.wood, 41), face = add(P.faceG, P.faceM, 42, 0, 0, 0.48);
+    const nails = [[-1, 1], [1, 1], [-1, -1], [1, -1]].map(([x, y]) => { const m = add(P.nailG, P.nailM, 43, x * (SW / 2 - 0.42), y * (SH / 2 - 0.42), 0.5); m.scale.z = 0.5; return m; });
+    sway.position.y = lift + SH / 2;
+    const sh = new T.Mesh(P.shG, P.shM); sh.rotation.x = -Math.PI / 2;
+    const cf = new T.InstancedMesh(P.cfG, P.cfM, FXC.confetti); cf.frustumCulled = false; cf.renderOrder = 44;
+    for (let i = 0; i < FXC.confetti; i++) cf.setColorAt(i, new T.Color(CONFETTI[i % CONFETTI.length]));
+    cf.instanceColor.needsUpdate = true;
+    const cloud = new T.Group();
+    for (const [x, y, s] of [[-1.1, 0, 1], [0, 0.45, 1.35], [1.1, 0, 1.05], [0, -0.15, 1.1]]) { const m = new T.Mesh(P.puffG, P.cloudM); m.position.set(x, y, 0); m.scale.setScalar(s); m.renderOrder = 39; m.frustumCulled = false; cloud.add(m); }
+    const drops = new T.InstancedMesh(P.dropG, P.dropM, FXC.drops); drops.frustumCulled = false; drops.renderOrder = 46;
+    Object.assign(P, { root, sway, frame, face, nails, poles, sh, cf, cloud, drops });
+    st.pool = 8;
     return P;
   };
-  // 글자 그림 (512×160 · 굵은 글씨 · 검은 테)
-  const textTex = (txt, color) => {
-    const c = canvas(512, 160), g = c.getContext('2d');
-    if (g) {
-      g.clearRect(0, 0, 512, 160); g.font = 'bold 104px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      const w = g.measureText?.(txt)?.width || 0; if (w > 0) g.font = `bold ${Math.round(Math.min(150, 104 * 460 / w))}px sans-serif`; // 짧은 글자(WIN!)도 판을 채움
-      g.lineJoin = 'round'; g.lineWidth = 16; g.strokeStyle = '#1a1420'; g.strokeText(txt, 256, 84); g.fillStyle = color; g.fillText(txt, 256, 84);
-      g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillText(txt, 252, 78);
-    }
-    const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t;
-  };
-  const inst = (geo, mat, n) => { const m = mk(new T.InstancedMesh(geo, mat, n)); m.frustumCulled = false; m.castShadow = false; return m; };
-  const dummy = new T.Object3D();
+  const dummy = new T.Object3D(), v3 = new T.Vector3(), up = new T.Vector3(0, 1, 0);
+  const yaw = () => { const d = new T.Vector3(); cam?.getWorldDirection?.(d); return Math.atan2(-d.x, -d.z) || 0; };
   // 💡 조명 원래 색
   const base = lights.map(l => l.color.clone()), tcol = new T.Color();
   let tint = null;
@@ -147,174 +221,157 @@ export function makeFx(T, { scene, cam, lights = [], table = [0, 0], board = nul
     if (tint) { k = tintAt(tint.fx, t - tint.t0); c = TINT[tint.fx]; if (!(t - tint.t0 < FXC.tint)) tint = null; }
     lights.forEach((l, i) => { l.color.copy(base[i]); if (k > 0 && c) l.color.lerp(tcol.set(c), k * 0.7); });
   };
-  // 📊 결과판 (한 장 · 그림은 결과마다 다시 그림 · 새 재료 안 만듦)
-  let B = null;
-  const buildBoard = () => {
-    if (B || !board) return B;
-    const g = new T.Group(), c = canvas(512, 200), tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace;
-    const bw = board.w || 8, bh = bw * 200 / 512 + 0.25, leg = Math.max(0.3, board.y - bh / 2 - (board.floor ?? 3.1));
-    const frame = new T.Mesh(new T.BoxGeometry(bw + 0.3, bh + 0.3, 0.14), new T.MeshStandardMaterial({ color: '#2b2622', roughness: 0.6 }));
-    const face = new T.Mesh(new T.PlaneGeometry(bw, bh), new T.MeshBasicMaterial({ map: tex, toneMapped: false }));
-    face.position.z = 0.075; g.add(frame, face);
-    for (const s of [-1, 1]) { const pole = new T.Mesh(new T.BoxGeometry(0.14, leg, 0.14), frame.material); pole.position.set(s * bw * 0.36, -bh / 2 - leg / 2, -0.02); g.add(pole); }
-    g.position.set(board.x, board.y, board.z); g.rotation.y = board.yaw ?? Math.PI / 4; g.visible = false; g.scale.setScalar(0.001);
-    scene.add(g);
-    B = { g, c, tex, frame, face, until: 0, t0: 0, lines: null };
-    applySpot();
-    return B;
+  // 🔍 화면 안에 맞추기: 간판(+LOSE 구름 · 아래 알약) 칸을 화면에 비춰 보고 줄임·옮김 → off(월드) · s
+  const TILT = -0.09; // LOSE 기울기 (라디안 · 시계 방향)
+  const layout = c => {
+    c.off = new T.Vector3(); c.s = K; c.anchor = null;
+    const vw = view?.(); if (!vw || !(vw.w > 0) || !cam?.isCamera) return;
+    cam.updateMatrixWorld?.(true);
+    const y = c.yaw, cs = Math.cos(y), sn = Math.sin(y), hw = SW / 2 + 0.3, topY = y0 + lift + SH + 0.3 + (c.info.fx === 'lose' ? 3.3 : 0);
+    const px = (X, Y, Z) => { v3.set(X, Y, Z).project(cam); return [(v3.x + 1) / 2 * vw.w, (1 - v3.y) / 2 * vw.h]; };
+    let x0 = 1e9, x1 = -1e9, ya = 1e9, yb = -1e9;
+    for (const a of [-1, 1]) for (const Y of [y0 + (lift - 0.3) * K, y0 + (topY - y0) * K]) { const [X, Yp] = px(tx + a * hw * K * cs, Y, tz - a * hw * K * sn); x0 = Math.min(x0, X); x1 = Math.max(x1, X); ya = Math.min(ya, Yp); yb = Math.max(yb, Yp); }
+    const [ax, ay] = px(tx, y0, tz);
+    const f = signFit({ x0, x1, y0: ya, y1: yb + (c.info.pill.extra || c.info.pill.sub ? 44 : 26), ax, ay }, vw); // 알약이 아래로 나옴 (둘째 줄이면 더)
+    const wx = (cam.right - cam.left) / (cam.zoom || 1) / vw.w, wy = (cam.top - cam.bottom) / (cam.zoom || 1) / vw.h;
+    const R = new T.Vector3().setFromMatrixColumn(cam.matrixWorld, 0), U = new T.Vector3().setFromMatrixColumn(cam.matrixWorld, 1);
+    // 줄이면 기준점(탁자)이 그대로 → 줄인 만큼은 그대로 두고 옮김만 더함
+    c.off.addScaledVector(R, f.dx * wx).addScaledVector(U, -f.dy * wy); c.s = f.s * K;
+    // 🪧 알약 자리: 간판 아래 가운데 (LOSE 는 기운 만큼)
+    const th = c.info.fx === 'lose' ? TILT : 0, h2 = SH / 2;
+    const lx = h2 * Math.sin(th) * c.s, ly = (lift + h2 - h2 * Math.cos(th)) * c.s;
+    const bp = new T.Vector3(tx + lx * cs, y0 + ly, tz - lx * sn).add(c.off);
+    const [bx, by] = px(bp.x, bp.y, bp.z); c.anchor = { x: bx, y: by, w: vw.w, h: vw.h };
   };
-  const FONT = 'sans-serif'; // 작게 줄여 보이는 판이라 픽셀 글꼴(Galmuri)보다 또렷함
-  const drawBoard = info => {
-    const b = buildBoard(); if (!b) return;
-    const g = b.c.getContext('2d');
-    if (g) {
-      g.fillStyle = '#14202a'; g.fillRect(0, 0, 512, 200);
-      g.strokeStyle = info.color; g.lineWidth = 8; g.strokeRect(6, 6, 500, 188);
-      g.textAlign = 'center'; g.textBaseline = 'middle';
-      const meas = (t, z) => { g.font = `bold ${z}px ${FONT}`; return g.measureText?.(t)?.width || 0; };
-      const line = (t, y, z, min, col) => { const f = fitText(meas, t, z, min, 476); g.font = `bold ${f.size}px ${FONT}`; g.fillStyle = col; g.fillText(f.text, 256, y); return f; };
-      b.lines = [line(info.card[0], 60, 70, 44, info.color), line(info.card[1], 142, 66, 44, '#f4efe6')];
-    }
-    b.tex.needsUpdate = true;
+  // 🪧 알약 (HTML · 글씨 13px · 둘째 줄 12px · 긴 이름은 … · 금액은 안 자름 · 매수 목표·거절 이유는 둘째 줄)
+  const mkPill = c => {
+    if (!ov || !c.anchor) return null;
+    const d = ov.ownerDocument || globalThis.document; if (!d?.createElement) return null;
+    const p = c.info.pill, e = d.createElement('div');
+    e.className = `fxpill ${c.info.fx} ${p.tone ? 't-' + p.tone : ''}${c.reduced ? ' calm' : ''}`;
+    e.setAttribute?.('aria-hidden', 'true');
+    e.innerHTML = `<div class="r1"><i style="background:${SIGNLOOK[c.info.fx].dot}"></i>${p.name ? `<b class="nm">${esc(p.name)}</b>` : ''}<span class="am">${esc(p.main)}</span></div>${p.extra || p.sub ? `<div class="r2">${esc([p.extra, p.sub].filter(Boolean).join(' · '))}</div>` : ''}`;
+    ov.appendChild(e);
+    placePill(e, c);
+    return e;
   };
-  // 📍 결과판 자리 (🔍 확대면 화면 안 오른쪽 위로 옮김 · 다리 숨김 · 맨 위에 그림)
-  let spot = board ? { x: board.x, y: board.y, z: board.z, pin: false, s: 1, tdx: 0 } : null;
-  const applySpot = () => {
-    if (!B || !spot) return;
-    B.g.position.set(spot.x, spot.y, spot.z);
-    for (const m of B.g.children) { if (m !== B.frame && m !== B.face) m.visible = !spot.pin; }
-    // 확대: 떠 있는 글자(투명 · 20)보다 위에 그리도록 투명 칸으로 · 31/32
-    [B.frame, B.face].forEach((m, i) => { m.material.depthTest = !spot.pin; m.material.transparent = spot.pin; m.renderOrder = spot.pin ? 31 + i : 0; });
+  const placePill = (e, c) => {
+    if (!e?.style || !c.anchor) return;
+    const { x, y, w } = c.anchor, pw = Math.min(e.offsetWidth || 0, w - 12);
+    const left = pw ? clamp(x, 6 + pw / 2, w - 6 - pw / 2) : x;
+    e.style.left = left.toFixed(1) + 'px'; e.style.top = y.toFixed(1) + 'px';
   };
-  //  p: { x, y, z, pin, s: 크기 배율, tdx: 떠 있는 글자를 화면 옆으로 옮길 거리(카메라 오른쪽 · 결과판과 안 겹치게) } · null 이면 벽 자리
-  const place = p => { if (!board) return; spot = p ? { x: p.x, y: p.y, z: p.z, pin: !!p.pin, s: p.s > 0 ? p.s : 1, tdx: +p.tdx || 0 } : { x: board.x, y: board.y, z: board.z, pin: false, s: 1, tdx: 0 }; applySpot(); };
-  let cur = null; // 지금 연출 { info, t0, parts: [...], text, ... }
+  const dim = on => { try { box?.classList?.[on ? 'add' : 'remove']('fxon'); } catch { /* 그림만 */ } };
+  let cur = null; // 지금 연출
   const end = () => {
     if (!cur) return;
-    for (const o of cur.objs) { o.parent?.remove(o); }
+    const p = P;
+    for (const o of [p.root, p.sh, p.cf, p.cloud, p.drops]) o.parent?.remove(o);
     for (const o of cur.own) free(o);
+    p.faceM.map = null; p.faceM.emissiveMap = null;
+    try { cur.pill?.remove?.(); } catch { /* */ }
+    dim(false);
     cur = null;
   };
-  function start(o, { reduced = false } = {}) {
-    const info = fxOf(o), t0 = now();
+  function start(o, { reduced = false, zen = '' } = {}) {
+    const info = fxOf(o, { zen }), t0 = now();
     end();
-    drawBoard(info); if (B) { B.until = t0 + FXC.boardMs; B.t0 = t0; B.g.visible = true; }
     st.runs++;
-    if (reduced) return info; // 움직임 줄이기: 결과판만
-    tint = TINT[info.fx] ? { fx: info.fx, t0 } : null;
-    const p = pool(), c = { info, t0, objs: [], own: [] };
-    const add = (obj, ...owned) => { scene.add(obj); c.objs.push(obj); c.own.push(...owned); return obj; };
-    // 3D 글자: 같은 그림을 4겹(뒤로 갈수록 어둡게) → 돌 때 두께가 보임
-    const tex = mk(textTex(info.big, info.color)), grp = new T.Group(), layers = [];
-    for (let i = 0; i < 4; i++) {
-      const m = mk(new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false, side: T.DoubleSide, toneMapped: false, color: i ? new T.Color(1, 1, 1).multiplyScalar(0.45 - i * 0.07) : 0xffffff }));
-      const ms = new T.Mesh(p.plane, m); ms.scale.set(7.2, 2.25, 1); ms.position.z = -i * 0.09; ms.renderOrder = 20 - i; grp.add(ms); layers.push(m);
-    }
-    const spin = new T.Group(); spin.add(grp);
-    add(spin, tex, ...layers); c.text = { spin, grp, layers };
-    const [tx, tz] = table;
-    spin.position.set(tx, 2.0, tz);
-    // 작은 효과
-    if (info.fx === 'win') {
-      c.coins = add(inst(p.coin, p.gold, FXC.coins)); c.stars = add(inst(p.star, p.starM, FXC.stars));
-      c.own.push(c.coins, c.stars);
-      c.seed = Array.from({ length: FXC.coins + FXC.stars }, (_, i) => ({ a: i * 2.399, v: 3.2 + (i % 5) * 0.45, r: 1.6 + (i % 3) * 0.7 }));
-    } else if (info.fx === 'bonus') {
-      c.sparks = add(inst(p.star, p.sparkM, FXC.sparks)); c.own.push(c.sparks);
-    } else if (info.fx === 'lose') {
-      const cloud = new T.Group();
-      for (const [x, y, s] of [[-0.8, 0, 1], [0.15, 0.3, 1.3], [1.05, 0, 0.95], [0.15, -0.2, 1.1]]) { const m = new T.Mesh(p.puff, p.cloudM); m.position.set(x, y, 0); m.scale.setScalar(s); cloud.add(m); }
-      cloud.position.set(tx, 5.6, tz); c.cloud = add(cloud);
-      c.drops = add(inst(p.drop, p.dropM, FXC.drops)); c.own.push(c.drops);
-    } else if (info.fx === 'pass') {
-      const h = p.hand; h.position.set(tx, 4.4, tz); h.scale.setScalar(2.6); c.hand = add(h);
-    }
+    tint = !reduced && TINT[info.fx] ? { fx: info.fx, t0 } : null;
+    const p = pool(), look = SIGNLOOK[info.fx];
+    const c = { info, t0, own: [], reduced, yaw: yaw() };
+    // 간판 면 (연출마다 새 그림 하나)
+    const fc = canvas(SIGN.tex[0], SIGN.tex[1]); drawFace(canvas, fc, info.big, look);
+    const ft = mk(new T.CanvasTexture(fc)); ft.colorSpace = T.SRGBColorSpace; ft.anisotropy = 4; c.own.push(ft); c.tex = ft; c.fc = fc;
+    p.faceM.map = ft; p.faceM.emissiveMap = ft; p.wood.color.set(look.wood); p.poleM.color.set(look.wood);
+    // 🔤 글꼴이 아직이면 받는 대로 다시 그림
+    try { if (fonts?.check && !fonts.check(FSPEC)) fonts.load(FSPEC).then(() => { if (cur === c) { drawFace(canvas, fc, info.big, look); ft.needsUpdate = true; } }, () => {}); } catch { /* */ }
+    p.root.rotation.set(0, c.yaw, 0); p.sway.rotation.set(0, 0, 0);
+    scene.add(p.root, p.sh);
+    p.sh.rotation.z = c.yaw;
+    c.cf = !reduced && (info.fx === 'win' || info.fx === 'bonus' || info.fx === 'buy') ? (info.fx === 'buy' ? FXC.confettiBuy : FXC.confetti) : 0;
+    if (c.cf) { p.cf.count = c.cf; scene.add(p.cf); c.seed = Array.from({ length: c.cf }, (_, i) => ({ a: i * 2.399, v: 5 + (i % 7) * 0.8, r: 3 + (i % 5) * 1.3, sp: 2 + (i % 4) })); }
+    c.rain = info.fx === 'lose';
+    if (c.rain) { scene.add(p.cloud); if (!reduced) scene.add(p.drops); }
+    layout(c);
     cur = c;
+    pose(c, 0);
+    c.pill = mkPill(c); dim(true);
     return info;
   }
-  const easeOut = x => 1 - (1 - x) ** 3;
+  // 한 장면: 쏙(늘었다 줄었다) · 흔들 · LOSE 기울어짐 · PASS 고개 젓기 · 꽃종이 · 비
+  function pose(c, age) {
+    const p = P, s = age / 1000, fx = c.info.fx, calm = c.reduced;
+    const g = calm ? 1 : easeBack(clamp(age / 420)), w = calm ? 0 : Math.exp(-age / 260) * Math.sin(age * 0.022) * 0.28;
+    const out = !calm && age > FXC.out ? clamp((age - FXC.out) / (FXC.life - FXC.out)) : 0; // 동작 줄이기: 줄어들지 않고 그냥 들어감
+    const k = Math.max(0.001, g * (1 - easeOut(out))), S = k * c.s;
+    p.root.position.set(tx, y0, tz).add(c.off);
+    p.root.scale.set(S * (1 - w * 0.6), S * (1 + w), S * (1 - w * 0.6));
+    p.sway.rotation.z = calm ? (fx === 'lose' ? TILT : 0)
+      : fx === 'lose' ? TILT * easeOut(clamp((age - 500) / 700)) + Math.sin(s * 1.6) * 0.015
+        : fx === 'pass' ? Math.sin(age * 0.014) * 0.07 * Math.max(0, 1 - age / 1600)
+          : Math.sin(s * 2.2) * 0.025;
+    p.sh.position.set(tx, 0.06, tz).add(c.off); p.sh.scale.setScalar(c.s); p.shM.opacity = k;
+    if (c.cf) {
+      const cx = tx + c.off.x, cz = tz + c.off.z, cy = 6 + c.off.y;
+      c.seed.forEach((q, i) => {
+        const r = q.r * easeOut(clamp(s * 1.3)), y = cy + q.v * s - 4.2 * s * s;
+        dummy.position.set(cx + Math.cos(q.a) * r + Math.sin(s * q.sp + i) * 0.3, Math.max(0.1, y), cz + Math.sin(q.a) * r);
+        dummy.rotation.set(s * q.sp * 2 + i, s * 3 + i, s * q.sp); dummy.scale.setScalar(1 - out); dummy.updateMatrix(); p.cf.setMatrixAt(i, dummy.matrix);
+      });
+      p.cf.instanceMatrix.needsUpdate = true;
+    }
+    if (c.rain) {
+      const cy = (lift + SH + 2.2) * c.s;
+      p.cloud.position.set(tx + (calm ? 0 : Math.sin(s * 1.2) * 0.2), y0 + cy * k, tz).add(c.off); p.cloud.rotation.y = c.yaw; p.cloud.scale.setScalar(k * c.s);
+      if (!calm) {
+        for (let i = 0; i < FXC.drops; i++) {
+          const f = (s * 1.3 + i * 0.37) % 1;
+          v3.set((i % 5 - 2) * 0.55, -0.6 - f * 2.4, (i % 2 - 0.5) * 0.6).multiplyScalar(c.s).applyAxisAngle(up, c.yaw);
+          dummy.position.copy(p.cloud.position).add(v3); dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(k * c.s * (f < 0.85 ? 1 : 0) + 0.001); dummy.updateMatrix(); p.drops.setMatrixAt(i, dummy.matrix);
+        }
+        p.drops.instanceMatrix.needsUpdate = true;
+      }
+    }
+    if (c.pill?.classList && out > 0 && !c.pillOut) { c.pillOut = true; c.pill.classList.add('out'); }
+  }
   function update(t = now()) {
     applyTint(t);
-    if (B?.g.visible) { // 📊 결과판: 쏙 나왔다가 20초 뒤 들어감
-      const a = t - B.t0, left = B.until - t;
-      const s = left <= 0 ? 0 : Math.min(1, a / 300, left / 300);
-      B.g.scale.setScalar(Math.max(0.001, easeOut(Math.max(0, s)) * (spot?.s || 1)));
-      if (left <= 0) B.g.visible = false;
-    }
     if (!cur) return false;
-    const age = t - cur.t0, x = Math.min(1, age / FXC.life);
+    const age = t - cur.t0;
     if (age >= FXC.life) { end(); return true; }
-    const qc = cam?.quaternion, [tx, tz] = table;
-    const { spin, grp, layers } = cur.text;
-    if (qc) spin.quaternion.copy(qc); // 카메라를 봄
-    spin.position.y = 2.0 + easeOut(Math.min(1, age / 1400)) * 1.3;
-    { const d = spot?.tdx || 0; if (d && cam?.matrixWorld) { const e = cam.matrixWorld.elements; spin.position.x = tx + e[0] * d; spin.position.z = tz + e[2] * d; } else { spin.position.x = tx; spin.position.z = tz; } }
-    grp.rotation.y = age < 1400 ? (1 - easeOut(age / 1400)) * Math.PI * 2 : Math.sin((age - 1400) * 0.004) * 0.15;
-    const sc = age < 250 ? 0.4 + 0.6 * (age / 250) : 1; grp.scale.setScalar(sc);
-    const op = x > 0.78 ? Math.max(0, 1 - (x - 0.78) / 0.22) : 1; for (const m of layers) m.opacity = op;
-    const s = age / 1000;
-    if (cur.coins) { // 🪙 동전·별: 위로 튀었다가 떨어짐
-      cur.seed.forEach((q, i) => {
-        const im = i < FXC.coins ? cur.coins : cur.stars, j = i < FXC.coins ? i : i - FXC.coins;
-        const r = q.r * Math.min(1, s * 1.6), y = 2.6 + q.v * s - 3.2 * s * s;
-        dummy.position.set(tx + Math.cos(q.a) * r, Math.max(0.8, y), tz + Math.sin(q.a) * r);
-        dummy.rotation.set(s * 6 + i, s * 4, 0); dummy.scale.setScalar(op); dummy.updateMatrix(); im.setMatrixAt(j, dummy.matrix);
-      });
-      cur.coins.instanceMatrix.needsUpdate = true; cur.stars.instanceMatrix.needsUpdate = true;
-    }
-    if (cur.sparks) { // ✨ 금빛 반짝이: 둥글게 돌며 올라감
-      for (let i = 0; i < FXC.sparks; i++) {
-        const a = i / FXC.sparks * Math.PI * 2 + s * 1.5, r = 2.6 + Math.sin(s * 3 + i) * 0.4;
-        dummy.position.set(tx + Math.cos(a) * r, 2.0 + ((s * 1.2 + i * 0.21) % 2.6), tz + Math.sin(a) * r);
-        dummy.rotation.set(0, s * 5, 0); dummy.scale.setScalar(op * (0.6 + 0.4 * Math.abs(Math.sin(s * 8 + i)))); dummy.updateMatrix(); cur.sparks.setMatrixAt(i, dummy.matrix);
-      }
-      cur.sparks.instanceMatrix.needsUpdate = true;
-    }
-    if (cur.drops) { // 🌧 비: 구름 아래로 계속 떨어짐
-      cur.cloud.position.x = tx + Math.sin(s * 1.2) * 0.15; cur.cloud.scale.setScalar(op);
-      for (let i = 0; i < FXC.drops; i++) {
-        const f = (s * 1.4 + i * 0.37) % 1;
-        dummy.position.set(cur.cloud.position.x - 1.0 + (i % 5) * 0.5, 5.1 - f * 2.6, tz - 0.3 + (i % 2) * 0.6);
-        dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(op * (f < 0.9 ? 1 : 0)); dummy.updateMatrix(); cur.drops.setMatrixAt(i, dummy.matrix);
-      }
-      cur.drops.instanceMatrix.needsUpdate = true;
-    }
-    if (cur.hand) { // ✋ 회색 손바닥: 올라와서 좌우로 '안 돼'
-      if (qc) cur.hand.quaternion.copy(qc);
-      cur.hand.rotateZ(Math.sin(age * 0.012) * 0.25 * Math.max(0, 1 - s / 2.5));
-      cur.hand.position.y = 4.0 + easeOut(Math.min(1, age / 600)) * 1.0;
-      cur.hand.scale.setScalar(2.6 * op);
-    }
+    pose(cur, age);
     return true;
   }
+  // 🔍 카드 크기·확대가 바뀌면 간판·알약 자리 다시
+  function relayout() { if (!cur) return; layout(cur); placePill(cur.pill, cur); }
   // 🔥 미리 데우기: 처음 결과 때 셰이더 만들기·그림 올리기로 한 장이 길어지지 않게, 쉬는 때 한 번 (renderer.compile)
   let warmed = false;
   function warm(r) {
-    if (warmed || !r || typeof r.compile !== 'function') return false;
-    const p = pool(), b = buildBoard(), tmp = new T.Group(), tex = textTex('WIN!', '#ffffff');
-    const tm = new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false, side: T.DoubleSide, toneMapped: false });
-    const ims = [new T.InstancedMesh(p.coin, p.gold, 1), new T.InstancedMesh(p.star, p.starM, 1), new T.InstancedMesh(p.star, p.sparkM, 1), new T.InstancedMesh(p.drop, p.dropM, 1)];
-    tmp.add(new T.Mesh(p.plane, tm), new T.Mesh(p.puff, p.cloudM), new T.Mesh(p.box, p.handM), ...ims);
-    const vis = b ? b.g.visible : false;
-    scene.add(tmp); if (b) { if (!vis) drawBoard(fxOf({ kind: 'sell', pnl: 0 })); b.g.visible = true; }
-    try { r.compile(scene, cam); r.initTexture?.(tex); if (b) r.initTexture?.(b.tex); warmed = true; }
-    finally { scene.remove(tmp); tex.dispose(); for (const m of ims) m.dispose(); if (b) b.g.visible = vis; }
-    P.warmM = tm; // 재료를 버리면 three 가 셰이더도 버림 → 글자 재료 하나는 남겨 둠 (그림은 버림 · 그리지 않음)
+    if (warmed || !r || typeof r.compile !== 'function' || cur) return false;
+    const p = pool(), fc = canvas(SIGN.tex[0], SIGN.tex[1]); drawFace(canvas, fc, 'WIN!', SIGNLOOK.win);
+    const tex = new T.CanvasTexture(fc); tex.colorSpace = T.SRGBColorSpace;
+    p.faceM.map = tex; p.faceM.emissiveMap = tex;
+    const objs = [p.root, p.sh, p.cf, p.cloud, p.drops];
+    scene.add(...objs);
+    try { r.compile(scene, cam); r.initTexture?.(tex); r.initTexture?.(p.shTex); warmed = true; }
+    finally { scene.remove(...objs); p.faceM.map = null; p.faceM.emissiveMap = null; tex.dispose(); }
     return true;
   }
   return {
-    start, update, place, warm,
+    start, update, relayout, warm,
     get warmed() { return warmed; },
-    get boardLines() { return B?.lines || null; },
     get active() { return !!cur; },
-    get boardOn() { return !!B?.g.visible; },
-    stats: () => ({ ...st, live: st.made - st.freed, own: own.length, active: !!cur, tint: !!tint, board: !!B?.g.visible }),
-    clear() { end(); tint = null; applyTint(now()); if (B) B.g.visible = false; },
+    get pill() { return cur ? { ...cur.info.pill, el: cur.pill || null, anchor: cur.anchor, s: cur.s } : null; },
+    stats: () => ({ ...st, live: st.made - st.freed, own: own.length, active: !!cur, tint: !!tint }),
+    clear() { end(); tint = null; applyTint(now()); },
     dispose() {
       end(); tint = null; lights.forEach((l, i) => l.color.copy(base[i]));
       warmed = false;
-      if (B) { scene.remove(B.g); B.tex.dispose(); B.frame.geometry.dispose(); B.frame.material.dispose(); B.face.geometry.dispose(); B.face.material.dispose(); B.g.children.forEach(m => { if (m !== B.frame && m !== B.face) m.geometry.dispose(); }); B = null; }
-      if (P) { for (const v of Object.values(P)) if (v && v.dispose && !v.isGroup) v.dispose(); P = null; st.pool = 0; }
+      if (P) {
+        for (const v of Object.values(P)) if (v && typeof v.dispose === 'function' && !v.isGroup && !v.isMesh) v.dispose();
+        P.cf.dispose?.(); P.drops.dispose?.(); P = null; st.pool = 0;
+      }
     },
   };
 }

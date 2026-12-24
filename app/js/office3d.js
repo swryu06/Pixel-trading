@@ -814,8 +814,6 @@ function buildRoom() {
   return { scene, stat, dyn, win, leds: [], hands, tick, board };
 }
 const BOARD3 = [-3.95, -FZ3 + 0.45];
-// 📊 v226.13 결과판 자리: 뒤 벽 위 (오른쪽 · 비어 있는 곳) · 카메라 쪽으로 돌림
-export const FXBOARD = { x: 6.2, y: 6.4, z: -FZ3 - 0.2, yaw: Math.PI / 4, w: 9.5, floor: WH3 }; // 📊 v226.13 결과판 (글씨 크게 · 폭 9.5)
 
 // 자리 책상 (도현 빼기 켬/끔마다 다시 만듦) · 강혁·동헌은 토론방 의자라 책상 없음
 function buildDesks(L) {
@@ -903,8 +901,8 @@ function makeRenderer(office, host, wrap, renderer) {
     for (const x of [-FX3 - 0.6, FX3 + 0.4]) for (const z of [-FZ3 - 0.6, FZ3 + 0.4]) for (const y of [-0.9, WH3 + 0.1]) { const q = new T.Vector3(x, y, z).applyMatrix4(inv); a = Math.min(a, q.x); b = Math.max(b, q.x); c = Math.min(c, q.y); d = Math.max(d, q.y); }
     return { cx: (a + b) / 2, cy: (c + d) / 2, w: b - a, h: d - c };
   })();
-  // 🏆 v226.13 3D 결과 연출 (회의 탁자 위 글자 · 📊 결과판 · 💡 조명) — fx3d.js
-  const rfx = makeFx(T, { scene, cam, lights: [hemi, key], table: DEB_T, board: FXBOARD });
+  // 🏆 v226.13 3D 결과 연출 (회의 탁자 위 🪧 나무 간판 + 알약 · 💡 조명) — fx3d.js · 🔍 확대·작은 폰이면 화면 안으로 줄이고 옮김
+  const rfx = makeFx(T, { scene, cam, lights: [hemi, key], table: DEB_T, ov: office.ov, box: host, view: () => ({ w: BW, h: BH }) });
   let zoom = 1, BW = 0, BH = 0, lastPillAt = 0;
   const fit = () => {
     BW = Math.max(100, host.clientWidth || wrap.clientWidth || 358);
@@ -917,19 +915,7 @@ function makeRenderer(office, host, wrap, renderer) {
     const cx = ext.cx + CAM.panX, cy = ext.cy + CAM.panY + (zoom > 1 ? 1.2 : 0);
     Object.assign(cam, { left: cx - w / 2, right: cx + w / 2, top: cy + h / 2, bottom: cy - h / 2 });
     cam.updateProjectionMatrix(); dirty = true; lastPillAt = 0;
-    rfx.place(boardSpot()); // 📊 🔍 확대면 결과판을 화면 안으로
-  };
-  // 📊 결과판 자리: 전체 보기는 벽 그대로 · 🔍 확대면 같은 깊이에서 옆으로만 옮겨 화면 오른쪽 위(대기 단추 아래)에 붙임
-  const boardSpot = () => {
-    if (!(zoom > 1) || !BW || !BH) return null;
-    cam.updateMatrixWorld(true);
-    const F = FXBOARD, S = 0.8, hw = (F.w + 0.3) / 2 * S, hh = (F.w * 200 / 512 + 0.55) / 2 * S, cs = Math.cos(F.yaw), sn = Math.sin(F.yaw);
-    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
-    for (const a of [-1, 1]) for (const b of [-1, 1]) { const q = new T.Vector3(F.x + a * hw * cs, F.y + b * hh, F.z - a * hw * sn).project(cam); x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
-    const dx = (1 - 16 / BW) - x1, dy = (1 - 88 / BH) - y1; // 오른쪽 8px · 위 44px 띄움
-    const R = new T.Vector3().setFromMatrixColumn(cam.matrixWorld, 0), U = new T.Vector3().setFromMatrixColumn(cam.matrixWorld, 1);
-    const p = new T.Vector3(F.x, F.y, F.z).addScaledVector(R, dx * (cam.right - cam.left) / 2).addScaledVector(U, dy * (cam.top - cam.bottom) / 2);
-    return { x: p.x, y: p.y, z: p.z, pin: true, s: S, tdx: -3 }; // 확대는 1.6배라 0.8 이어도 전체 보기보다 큼 · 떠 있는 글자는 왼쪽으로
+    rfx.relayout(); // 🪧 🔍 확대·크기 바뀌면 간판·알약 자리 다시 (화면 안)
   };
   let dirty = true;
   fit();
@@ -1055,7 +1041,7 @@ function makeRenderer(office, host, wrap, renderer) {
     room.hands[0].rotation.z = -((hh % 12) + mm / 60) / 12 * Math.PI * 2; room.hands[1].rotation.z = -mm / 60 * Math.PI * 2;
     if (hh !== hourAt) { hourAt = hh; for (const wm of room.win) { wm.emissive.set(sky(hh)); wm.color.set(sky(hh)); } }
     // 그림자: 누가 움직일 때만 매 프레임 (아니면 가끔)
-    rfx.update(performance.now()); // 🏆 결과 연출 · 📊 결과판 · 💡 조명 (그림자 안 만듦)
+    rfx.update(performance.now()); // 🏆 결과 연출 🪧 간판 · 💡 조명 (그림자 안 만듦)
     if (moving || dirty || frameN % (catMoving ? 3 : 8) === 0) renderer.shadowMap.needsUpdate = true;
     dirty = false;
     renderer.render(scene, cam);
@@ -1118,7 +1104,7 @@ function makeRenderer(office, host, wrap, renderer) {
     fxInfo: () => rfx.stats(),
     fxClear: () => rfx.clear(),
     fxWarm: () => rfx.warm(renderer),
-    fxBoard: () => rfx.boardLines,
+    fxPill: () => rfx.pill,
     info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geo: renderer.info.memory.geometries, tex: renderer.info.memory.textures, prog: renderer.info.programs?.length ?? 0 }),
     destroy() {
       if (warmT) clearTimeout(warmT); rfx.dispose(); ro?.disconnect(); renderer.domElement.removeEventListener('click', onTap); renderer.domElement.removeEventListener('webglcontextlost', onLost);

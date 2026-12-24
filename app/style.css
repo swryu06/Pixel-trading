@@ -1,5 +1,6 @@
 @font-face{font-family:Galmuri11;src:url(fonts/Galmuri11.woff2) format('woff2');font-display:swap}
 @font-face{font-family:Galmuri11;font-weight:700;src:url(fonts/Galmuri11-Bold.woff2) format('woff2');font-display:swap}
+@font-face{font-family:PTSignRound;font-weight:700 900;src:url(fonts/PTSignRound-Bold.woff2) format('woff2');font-display:swap} /* 🪧 v226.13 결과 간판 (나눔스퀘어라운드 Bold 일부 · OFL) */
 :root{--bg:#f3ece3;--panel:#fffdf9;--panel2:#f5efe7;--well:#f7f2eb;--ink:#2a231e;--ink2:#5d544c;--mute:#6f6359;--line:#e9e0d3;--line2:#ddd1c2;--acc:#a0522d;--acc2:#8a4526;--accs:#f4e6db;--up:#d9363e;--dn:#2f6fdf;--cup:#e5484d;--cdn:#3b82f6;--ok:#1a7f45;--gold:#9a5f0c;--dark:#2b2420;--r:18px;--rs:12px;--sh:0 1px 0 rgba(255,255,255,.8) inset,0 6px 18px -10px rgba(90,60,30,.28);--font:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Pretendard','Noto Sans KR','Malgun Gothic',sans-serif}
 *{box-sizing:border-box;min-width:0}
 html{-webkit-text-size-adjust:100%}
@@ -842,3 +843,21 @@ body.kbd .sui-bar{bottom:0!important}
 .srvcard .srv-pos,.srvcard .srv-logs ul{list-style:none;padding:0;margin:6px 0;display:grid;gap:4px}
 .srvcard .srv-btns{flex-wrap:wrap}.srvcard .srv-btns button{min-height:36px}
 .srvcard .srv-btns button.on{outline:2px solid #ffd24a}
+/* 🪧 v226.13 결과 연출 나무 간판: 보이는 동안 이름표 흐리게 · 말풍선 숨김 · 아래 흰 알약 (글씨 13px · 긴 이름은 … · 금액은 안 자름) */
+.officebox #overlay .o3layer{transition:opacity .25s}
+.officebox.fxon #overlay .o3layer{opacity:.12}
+.officebox.fxon #overlay .bubble{opacity:0!important;pointer-events:none!important}
+.fxpill{position:absolute;left:50%;top:50%;z-index:4;pointer-events:none;box-sizing:border-box;max-width:calc(100% - 12px);padding:5px 14px 6px;border-radius:999px;background:#fffdf9;border:1.5px solid #ede3d6;box-shadow:0 5px 0 -1px rgba(90,60,30,.16),0 8px 16px -8px rgba(90,60,30,.4);color:#3a2e26;font:800 13px/1.2 'PTSignRound','Apple SD Gothic Neo','Noto Sans KR',sans-serif;-webkit-font-smoothing:antialiased;transform:translate(-50%,-11px) rotate(var(--rot,0deg)) scale(1);animation:fxpIn .5s cubic-bezier(.2,1.5,.4,1) .22s both;text-align:center}
+.fxpill.lose{--rot:5deg}
+.fxpill .r1{display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;min-width:0}
+.fxpill i{flex:none;width:8px;height:8px;border-radius:50%;background:#f2b83b}
+.fxpill .nm{flex:0 1 auto;min-width:2.5em;overflow:hidden;text-overflow:ellipsis;font-weight:800;color:#3a2e26}
+.fxpill .am{flex:none;font-weight:800;letter-spacing:.1px}
+.fxpill.t-up .am{color:#d9363e}.fxpill.t-dn .am{color:#2f6fdf}.fxpill.t-buy .am,.fxpill.t-buy .r2{color:#2f7f62}.fxpill.t-pass .am{color:#6c7a8e}
+.fxpill .r2{margin-top:2px;font-size:12px;font-weight:700;color:#8a7f75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fxpill.pass{background:#f7f4f0}
+.fxpill.out{animation:fxpOut .3s ease both}
+.fxpill.calm,.fxpill.calm.out{animation:none}
+@keyframes fxpIn{0%{opacity:0;transform:translate(-50%,-11px) rotate(var(--rot,0deg)) scale(.55)}100%{opacity:1;transform:translate(-50%,-11px) rotate(var(--rot,0deg)) scale(1)}}
+@keyframes fxpOut{to{opacity:0;transform:translate(-50%,-11px) rotate(var(--rot,0deg)) scale(.7)}}
+@media(prefers-reduced-motion:reduce){.fxpill,.fxpill.out{animation:none}.officebox #overlay .o3layer{transition:none}}

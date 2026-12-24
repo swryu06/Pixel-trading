@@ -292,7 +292,7 @@ function popNext() {
   setTimeout(() => { el.remove(); popQ.shift(); popNext(); }, 3900);
 }
 window.__pxPop = pxPop; // 테스트용
-// 🏆 v226.13 결과 연출 길잡이: 3D 사무실 + ⚙ '3D 결과 연출' 켬이면 3D (글자·반응·조명·📊 결과판) · 아니면 예전 픽셀 팝업
+// 🏆 v226.13 결과 연출 길잡이: 3D 사무실 + ⚙ '3D 결과 연출' 켬이면 3D (🪧 나무 간판·반응·조명) · 아니면 예전 픽셀 팝업
 //  pxPop 과 같은 내용을 받음 (서버 모드가 보내는 결과도 이걸 부르면 됨) · 한 번에 하나 · 절전·숨김이면 마지막 하나만 기다림
 const fxSet = () => { try { return S.settings().fx3d !== false; } catch { return true; } };
 const fxCalm = () => { try { return !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
@@ -300,14 +300,14 @@ const fxq = new FxQueue({
   mode: () => frameMode({ paused: office.paused, hidden: typeof document !== 'undefined' && document.hidden }),
   play: o => {
     const r3 = office.r3; if (fxRoute({ r3, on: fxSet() }) !== '3d') { pxPop(o); return 0; } // 그새 3D 가 꺼짐 → 픽셀 팝업 줄로
-    const calm = fxCalm(), info = fxOf(o, { zen: nameOf(dw('ZEN')) });
-    r3.fx(o, { reduced: calm });
+    const calm = fxCalm(), zen = nameOf(dw('ZEN')), info = fxOf(o, { zen });
+    r3.fx(o, { reduced: calm, zen }); // 🪧 PASS 알약에 도현(빼기면 다인) 이름
     if (!calm) office.react(reactPlan(info.fx, { zen: dw('ZEN'), meet: Object.entries(office.people).filter(([, p]) => p.atMeet || p.atSell).map(([k]) => k), has: k => !!office.people[k] }));
     const sr = $('#fx-sr'); if (sr) sr.textContent = info.sr; // 화면 읽기용 한 줄
     return undefined;
   },
 });
-// 🧭 3D 가 꺼지면(오류·GPU 뺏김·⚙ 끔) 줄에 남은 것을 먼저 픽셀 팝업으로 → 순서 그대로 · 3D 연출·결과판도 바로 치움
+// 🧭 3D 가 꺼지면(오류·GPU 뺏김·⚙ 끔) 줄에 남은 것을 먼저 픽셀 팝업으로 → 순서 그대로 · 3D 간판·알약도 바로 치움
 function fxFlush() { fxq.flush(pxPop); try { office.r3?.fxClear?.(); } catch { /* 그림만 */ } }
 function fxPop(o) { if (fxRoute({ r3: office.r3, on: fxSet() }) === '3d') { fxq.push(o); return; } if (fxq.length || fxq.busy) fxFlush(); pxPop(o); }
 document.addEventListener?.('visibilitychange', () => fxq.kick());
