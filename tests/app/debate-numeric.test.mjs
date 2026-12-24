@@ -108,7 +108,7 @@ const nctx = (o = {}, x = {}) => {
   };
 };
 const nio = () => { const said = [], notes = []; return { said, notes, say: (a, t) => said.push([a, t]), busy() {}, note: (a, n) => notes.push([a, n]), recall: () => [{ date: '2026-12-02', market: 'KRW-AAA', outcome: '이익', text: SENT.recall }] }; };
-const all = c => `${c.system}\n${c.shared || ''}\n${c.user}`;
+const all = c => `${c.lead || ''}\n${c.system}\n${c.shared || ''}\n${c.user}`;
 
 test('🗣 눈가림: 강혁·동헌은 점수판 합계·문턱·⭐·지난 교훈·수칙·상대 발언을 못 봄 · 분석 직원 결과와 숫자표는 봄 · 라운드 2·경계선이어도 한 번씩', async () => {
   mem.clear();
