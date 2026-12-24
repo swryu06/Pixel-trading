@@ -96,7 +96,7 @@ test('👑 코드 대신 판정: 정확히 5번에 1번 검산 · 다른 길 줄
     const u = rnd();
     if (u < 0.55) A.logAce(A.aceRow({ market: 'X', code: null, a: { decision: 'HOLD', confidence: 50, size_multiplier: 0.5 }, need: 65 }));
     else if (u < 0.85) {
-      const s = A.aceSkip({}, HOLD); tot++; if (s) { skip++; run++; maxRun = Math.max(maxRun, run); } else run = 0;
+      const s = A.aceSkip({ aceCode: true }, HOLD); tot++; if (s) { skip++; run++; maxRun = Math.max(maxRun, run); } else run = 0;
       if (i >= 1200) { late++; if (s) lateSkip++; }
       A.logAce(A.aceRow({ market: 'X', code: HOLD, a: s ? HOLD : { decision: 'HOLD', confidence: 30, size_multiplier: 0.25 }, skip: s, need: 65 }));
     } else if (u < 0.95) A.logAce(A.aceRow({ market: 'X', code: null, a: HOLD, need: 65, via: 'fast' }));
@@ -119,7 +119,7 @@ test('👑 켜고 끄기 기준을 벌림: 켜기 50번 · 켜진 뒤엔 35번�
   const bad = [...Array.from({ length: 36 }, (_, i) => row(i < 4 ? { ace: 'HOLD' } : {})), row({ ace: null, skip: true })]; // 89%
   assert.equal(A.aceGate(bad, 'BUY').on, false);
   // 대기 작전 결재·빠른 길은 그대로 늘 진짜 승우
-  assert.equal(A.aceSkip({}, { decision: 'BUY' }, Array.from({ length: 80 }, () => row()), 'wait'), false);
+  assert.equal(A.aceSkip({ aceCode: true }, { decision: 'BUY' }, Array.from({ length: 80 }, () => row()), 'wait'), false);
 });
 
 // ── 5. 📉헌재 선물 기호 ─────────────────────────────────────────────────────

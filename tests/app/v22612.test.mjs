@@ -135,10 +135,10 @@ test('NaN·합의 없음 → 아무것도 안 함 · 카드 · 장치 줄 · ⚙
   assert.equal(V.vsText(null), ''); assert.equal(V.vsText(V.vsMult({ k: 5, nv: 6 })), '🗳 5/6 찬성 → 크기 ×1.15 (그림자)');
   assert.equal(V.vsText(V.vsMult({ k: 1, nv: 6 }), true), '🗳 1/6 찬성 → 크기 ×0.7 (적용)');
   const html = V.vsCardHtml({}, Date.now(), { trades: [], escs: [] });
-  assert.match(html, /🗳 다수결 크기<\/b> · 그림자/); assert.match(html, /⚖ 갈리면 AI로<\/b> · 그림자/); assert.match(html, /약 0원\/일/);
+  assert.match(html, /🗳 다수결 크기<\/b> · 그림자/); assert.match(html, /⚖ 갈리면 AI로<\/b> · 안 씀 \(승우 AI로만이라/); assert.match(V.vsCardHtml({ aceCode: true }, Date.now(), { trades: [], escs: [] }), /⚖ 갈리면 AI로<\/b> · 그림자/); // 🧠 v226.17 묶음: 승우 AI로만(기본)이면 안 씀 assert.match(html, /약 0원\/일/);
   assert.equal(V.methods.vsTick.call({ cfg: { voteSize: 'off', voteEsc: 'off' } }), null);
   const rows = L.leverRows({}); const vs = rows.find(r => r.key === 'voteSize'), ve = rows.find(r => r.key === 'voteEsc');
-  assert.equal(vs.state, 'shadow'); assert.equal(vs.kind, 'size'); assert.equal(vs.fam, true, '📋 묶음'); assert.equal(ve.state, 'shadow'); assert.ok(!vs.err && !ve.err);
+  assert.equal(vs.state, 'shadow'); assert.equal(vs.kind, 'size'); assert.equal(vs.fam, true, '📋 묶음'); assert.equal(ve.state, 'off', '🧠 v226.17 묶음: 승우 AI로만(기본)이면 ⚖ 안 씀'); assert.equal(L.leverRows({ aceCode: true }).find(r => r.key === 'voteEsc').state, 'shadow'); assert.ok(!vs.err && !ve.err);
   assert.equal(L.leverRows({ voteSize: 'auto' }).find(r => r.key === 'voteSize').state, 'wait');
   assert.match(read('app/index.html'), /<select name="voteSize"><option value="shadow">/); assert.match(read('app/index.html'), /<select name="voteEsc"><option value="shadow">/);
   assert.match(read('app/js/main.js'), /c\.voteSize = VS_MODES\.includes\(v\) \? v : 'shadow'/); assert.match(read('app/js/main.js'), /vsCardHtml\(engine\.cfg, Date\.now\(\)\)/);

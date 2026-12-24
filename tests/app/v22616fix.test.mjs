@@ -18,7 +18,7 @@ test('👑 켜진 뒤 진짜 승우와 어긋나면 빨리 꺼짐 (최근 5번 �
     S.save('aceShadow', []);
     let seed = sd; const R = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     const step = p => {
-      const code = { decision: 'BUY', confidence: 70, size_multiplier: 0.5 }, skip = A.aceSkip({}, code);
+      const code = { decision: 'BUY', confidence: 70, size_multiplier: 0.5 }, skip = A.aceSkip({ aceCode: true }, code);
       const a = skip ? code : { decision: R() < p ? 'BUY' : 'HOLD', confidence: 70, size_multiplier: 0.5 };
       A.logAce(A.aceRow({ market: 'KRW-X', code, a, skip, need: 60 })); return skip;
     };

@@ -162,7 +162,7 @@ export function vsCardHtml(cfg = {}, now = Date.now(), { trades = null, escs = n
     const U = T.filter(t => good(t) && inMode(t, md) && t.vsE === 2), mU = U.length ? rnd(U.reduce((a, t) => a + t.pct, 0) / U.length, 3) : null; // AI 가 다시 보고 산 갈림 매수
     const ma = vsMode(cfg), mb = escMode(cfg), la = sizeLive(cfg, s), lb = escLive(cfg, s);
     const sa = ma === 'off' ? '끔' : la ? '켜짐 (실전)' : s.a?.on ? '증명됨 (⚙ 그림자)' : '그림자';
-    const sb = mb === 'off' ? '끔' : lb ? '켜짐 (실전)' : s.b?.on ? '증명됨 (⚙ 그림자)' : '그림자';
+    const sb = cfg?.aceCode !== true ? '안 씀 (승우 AI로만이라 · 🤖 코드 판정을 켰을 때만)' /* 🧠 v226.17 묶음: aceCode 기본 끔이면 갈릴 코드 판정이 없음 */ : mb === 'off' ? '끔' : lb ? '켜짐 (실전)' : s.b?.on ? '증명됨 (⚙ 그림자)' : '그림자';
     return `<div class="lvsub vscard"><p><b>🗳 다수결 크기</b> · ${sa}</p>`
       + `<p class="note">거래 ${A.n}/${VS.minN} · 날짜 ${A.B}/${VS.minDays} · t ${A.t ?? '—'} / ${A.crit} · 실제 ${won(A.base)} → 조절했다면 ${won(A.nudge)} (차이 ${won(A.krw)} · 비용 뺌)${A.n && !A.robust ? ' · 한 코인·하루 몰림' : ''}</p>`
       + `<p><b>⚖ 갈리면 AI로</b> · ${sb}</p>`
