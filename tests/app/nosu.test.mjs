@@ -39,8 +39,8 @@ test('↩ 후보 고르기: 자리 없는 🎲 시완 추천은 따로 안 남�
   const good = Array.from({ length: 6 }, (_, i) => s(`G${i}`, { su: { id: 'pb', ev: 0.5 + i / 10 } }));
   const R = s('R', { su: { id: null }, sim: { ri: 1 }, suSim: 1 }), E = s('E', { sim: { knn: { n: 30, ev: 0.2 } } }), D = s('D', { su: { id: null } }), F = s('F', { fav: true, su: { id: null } });
   const got = U.suPick([...good, R, E, D, F], [D, E, R], 5);
-  assert.deepEqual(got.map(x => x.market), ['D', 'E', 'R'], 'v226.8: 점수 순 후보 그대로 (자리 기대 순으로 안 바꾸고 안 뺌 · 안 끼움)');
-  assert.deepEqual(got.map(x => x.suWhy), ['score', 'score', 'score']);
+  assert.deepEqual(got.map(x => x.market), ['D', 'E', 'R', 'F'], 'v226.8: 점수 순 후보 그대로 (자리 기대 순으로 안 바꾸고 안 뺌) · 고른 코인은 뒤에 붙임');
+  assert.deepEqual(got.map(x => x.suWhy), ['score', 'score', 'score', 'keep']);
   assert.ok(got.every(x => !x.suSim));
   assert.deepEqual(U.suPick([F, good[0]], [F, good[0]], 5).map(x => x.suWhy), ['keep', 'setup'], '고른 코인은 keep 그대로');
 });

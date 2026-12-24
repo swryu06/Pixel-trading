@@ -93,7 +93,7 @@ test('10 빈자리: 기대를 잰 자리가 문턱 아래면 안 채움 (AI 아�
   const s = (m, o = {}) => ({ market: m, name: m, sim: {}, ...o });
   const neg = s('N', { su: { id: 'pb', ev: -0.4 }, sim: { knn: { n: 30, ev: 0.3 } } }), low = s('L', { su: { id: 'bo', ev: 0.02 }, sim: { knn: { n: 30, ev: 0.1 } } }), lo2 = s('Q', { su: { id: 'bo', ev: 0.02 } }), kn = s('K', { su: { id: null, ev: null }, sim: { knn: { n: 30, ev: 0.2 } } }), fav = s('F', { fav: true, su: { id: 'pb', ev: -1 } });
   const got = U.suPick([neg, low, lo2, kn, fav], [neg, low, lo2, kn], 5, 0.08);
-  assert.deepEqual(got.map(x => x.market), ['N', 'L', 'Q', 'K'], '🔧 v226.8 자리 기대로 안 거름 (점수 순 그대로 · 안 부른 고른 코인 안 끼움)');
+  assert.deepEqual(got.map(x => x.market), ['N', 'L', 'Q', 'K', 'F'], '🔧 v226.8 자리 기대로 안 거름 (점수 순 그대로 · 고른 코인은 늘 붙임)');
   assert.deepEqual(U.suPick([neg], [neg], 5, 0.08).map(x => x.suWhy), ['score']);
 });
 

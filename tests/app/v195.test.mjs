@@ -168,8 +168,8 @@ test('📐 후보 고르기 (🔧 v226.8): 점수 순 후보 그대로 · 자리
   const A = s('A', { su: { id: 'pb', ev: 0.3 } }), Bk = s('B', { su: { id: 'bo', ev: 0.6 } }), Cc = s('C', { su: { id: 'sq', ev: 0.1 } }), D = s('D', { su: { id: null, ev: null } }), E = s('E', { sim: { knn: { n: 30, ev: 0.2 } } }), F = s('F', { fav: true }), G = s('G', { su: { id: null } }), H = s('H', { focus: true });
   const scored = [D, E, G, Cc, A, Bk, F, H];
   const got = U.suPick(scored, [D, E, G, Cc, Bk], 5);
-  assert.deepEqual(got.map(x => x.market), ['D', 'E', 'G', 'C', 'B'], '점수 순 그대로 (자리 없음·기대 낮음도 남김 · 안 부른 고른 코인 안 끼움)');
-  assert.deepEqual(got.map(x => x.suWhy), ['score', 'score', 'score', 'score', 'setup']);
+  assert.deepEqual(got.map(x => x.market), ['D', 'E', 'G', 'C', 'B', 'F', 'H'], '점수 순 그대로 (자리 없음·기대 낮음도 남김) · 빠진 고른 코인·박스 돌파 코인은 뒤에 붙임');
+  assert.deepEqual(got.map(x => x.suWhy), ['score', 'score', 'score', 'score', 'setup', 'keep', 'keep']);
   assert.equal(got[3].su.ev, 0.1, '자리는 붙여 둠 (점수용)');
   assert.deepEqual(U.suPick([F, H], [F, H], 3).map(x => x.suWhy), ['keep', 'keep']);
   assert.deepEqual(U.suPick([D, G], [D, G], 3).map(x => x.market), ['D', 'G'], '자리 없어도 후보 그대로');

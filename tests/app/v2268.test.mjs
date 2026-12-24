@@ -10,8 +10,8 @@ test('높은 점수 코인은 자리 없음·기대 낮음이어도 후보 · �
   const hi = s('HI', { id: null, ev: null }), low = s('LOW', { id: 'pb', ev: -0.3, stopPx: 9 }), none = s('NONE'), good = s('GOOD', { id: 'bo', ev: 0.9 }), fav = s('FAV', { id: null }, { fav: true });
   const old = [hi, low, none, good];
   const got = U.suPick([good, fav, ...old], old, 3, 0.15);
-  assert.deepEqual(got.map(x => x.market), ['HI', 'LOW', 'NONE', 'GOOD'], '점수 순 그대로 · 기대 높은 자리라고 앞으로 안 감 · 안 부른 고른 코인 안 끼움');
-  assert.deepEqual(got.map(x => x.suWhy), ['score', 'score', 'score', 'setup']);
+  assert.deepEqual(got.map(x => x.market), ['HI', 'LOW', 'NONE', 'GOOD', 'FAV'], '점수 순 그대로 · 기대 높은 자리라고 앞으로 안 감 · 고른 코인은 뒤에 붙임 (늘 회의)');
+  assert.deepEqual(got.map(x => x.suWhy), ['score', 'score', 'score', 'setup', 'keep']);
   assert.equal(got[1].su.ev, -0.3); assert.equal(got[1].su.stopPx, 9, '자리 그대로 붙음 (점수 suPart·토론 바닥용)');
   assert.equal(got[0], hi, '같은 객체');
   assert.deepEqual(U.suPick([], [], 5), []);
