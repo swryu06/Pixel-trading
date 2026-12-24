@@ -11,10 +11,10 @@ const ls = (o = {}) => { const m = new Map(Object.entries(o)); return { getItem:
 
 // ── 🆕 새 버전 알림 ─────────────────────────────
 test('버전 읽기 · 숫자 순서 (v226.11 > v226.8)', () => {
-  assert.equal(U.verOf("const V = 'pt-v226.17';"), 'v226.11');
+  assert.equal(U.verOf("const V = 'pt-v226.11';"), 'v226.11');
   assert.equal(U.verOf('없음'), '');
-  assert.ok(U.verCmp('pt-v226.17', 'pt-v226.17') > 0);
-  assert.deepEqual(['pt-v226.17', 'pt-v226.17', 'pt-v226.17'].sort(U.verCmp).pop(), 'pt-v226.17');
+  assert.ok(U.verCmp('pt-v226.11', 'pt-v226.8') > 0);
+  assert.deepEqual(['pt-v226.11', 'pt-v226.8', 'pt-v226.9'].sort(U.verCmp).pop(), 'pt-v226.11');
 });
 
 test('바쁜가: 주문 · 주문 확인 · 회의 · 한가함', () => {
