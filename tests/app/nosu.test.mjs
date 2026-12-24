@@ -39,14 +39,10 @@ test('↩ 후보 고르기: 자리 없는 🎲 시완 추천은 따로 안 남�
   const good = Array.from({ length: 6 }, (_, i) => s(`G${i}`, { su: { id: 'pb', ev: 0.5 + i / 10 } }));
   const R = s('R', { su: { id: null }, sim: { ri: 1 }, suSim: 1 }), E = s('E', { sim: { knn: { n: 30, ev: 0.2 } } }), D = s('D', { su: { id: null } }), F = s('F', { fav: true, su: { id: null } });
   const got = U.suPick([...good, R, E, D, F], [D, E, R], 5);
-  assert.deepEqual(got.map(x => x.market), ['F', 'G5', 'G4', 'G3', 'G2'], '고른 코인 → 살 자리 (자리 없는 시완 추천은 안 남김)');
-  assert.deepEqual(got.map(x => x.suWhy), ['keep', 'setup', 'setup', 'setup', 'setup']);
+  assert.deepEqual(got.map(x => x.market), ['D', 'E', 'R', 'F'], 'v226.8: 점수 순 후보 그대로 (자리 기대 순으로 안 바꾸고 안 뺌) · 고른 코인은 뒤에 붙임');
+  assert.deepEqual(got.map(x => x.suWhy), ['score', 'score', 'score', 'keep']);
   assert.ok(got.every(x => !x.suSim));
-  const g2 = U.suPick([R, E, D], [D, E, R], 5);
-  assert.deepEqual(g2.map(x => x.market), ['E'], '자리 없는 시완 추천(장면 기대 없음)·자리 없는 코인은 뺌 · 장면 기대 + 만 빈자리');
-  assert.equal(E.suWhy, 'fill'); assert.ok(!E.suSim);
-  const R2 = s('R2', { su: { id: null }, sim: { ri: 1, knn: { n: 30, ev: 0.2 } } });
-  assert.deepEqual(U.suPick([R2], [R2], 5).map(x => [x.market, x.suWhy]), [['R2', 'fill']], '시완 추천이라도 장면 기대 + 면 예전처럼 빈자리 채움');
+  assert.deepEqual(U.suPick([F, good[0]], [F, good[0]], 5).map(x => x.suWhy), ['keep', 'setup'], '고른 코인은 keep 그대로');
 });
 
 test('↩ AI 직원 5개: 자리 없는 고른 코인·시완 추천에 억지 자리 없음 (must 인자 무시 · v226.7 코드 점수 순)', () => {
@@ -78,7 +74,7 @@ test('↩ 회의 (후보 7개): 자리 없는 시완 추천은 AI 밖 · 살 자
 
 test('↩ 연결: market.js 콘솔 · agents.js suMust 없음 · README', () => {
   const mk = read('app/js/market.js'), ag = read('app/js/agents.js'), su = read('app/js/setups.js');
-  assert.doesNotMatch(mk, /🎲 시완 추천 → 회의에 넣음|회의에 넣음 \(AI 직원이 봄\)/); assert.match(mk, / · 자리 없음 \(시완 장면 기대 \+\)/);
+  assert.doesNotMatch(mk, /🎲 시완 추천 → 회의에 넣음|회의에 넣음 \(AI 직원이 봄\)/); assert.match(mk, / · 자리 없음'/); assert.doesNotMatch(mk, /시완 장면 기대 \+\)/);
   assert.doesNotMatch(ag, /suMust|nMu/); assert.match(ag, /aiPicksOf\(all, kPreRows, kPreMin, AI_PICKS\);/); // v226.7 자리 기대 순 뺌
   assert.match(ag, /suO && \(p\.focus \|\| p\.fav\) \? \{ suK: 1 \}/);
   assert.doesNotMatch(su, /'sim' : /);

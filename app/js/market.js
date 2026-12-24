@@ -238,8 +238,7 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
   near.forEach(s => { s.sim.near = true; });
   let picks = gate ? [...passed.slice(0, cfg.candidates), ...near] : scored.slice(0, cfg.candidates);
   if (scalp && !ghost) { try { picks = simPick(scored, picks, cfg); } catch (e) { log(`시완 추천 후보 계산 실패 (예전 후보 그대로): ${e.message}`); } } // 🎲 v172
-  // 📐 v195 차트 단타 (⚙ chartScalp): 고른 코인·박스 돌파 코인은 그대로 → 살 자리 기대 수익(1년 성적 · 비용 뺌) 높은 순 → 남은 자리만 예전 후보 중 자리가 있거나 시완 장면 기대 + 인 코인
-  //  자리 없는 낮은 점수 코인은 후보에 안 올림 (회의·AI 비용 아낌) · 실패하면 예전 후보 그대로
+  // 📐 v195 차트 단타 (⚙ chartScalp): 🔧 v226.8 후보는 점수 순 그대로 (자리 기대 순 정렬·자리 없음 거르기 없앰 · 1년 시험에서 모든 자리가 비용 뺀 뒤 −) · 자리(su)는 붙여 두고 점수(suPart)·토론 바닥에만 씀
   // 🔧 v195 검사: 자리 성적이 있는 코인이 5개 미만(콜드 스타트 · 1년 시험 꺼짐)이거나 🔭 엿보기 걸림이면 예전 방식 그대로 (자리는 차트 받을 목록에만 씀)
   const suList = scalp && suOn(cfg) ? scored.filter(s => s.su?.id).map(s => ({ market: s.market, ev: s.su.ev })) : []; // 📐 자리 있는 코인 → 1년 차트 받을 목록
   const suGo = scalp && suOn(cfg) && (() => { try { return suReady(suSt()); } catch { return false; } })();
@@ -248,9 +247,7 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
     try {
       const old = picks; picks = suPick(scored, old, cfg.candidates, bsKnobs(cfg).ev); // 💪 v196 매수 강도 기대 문턱
       if (!ghost) {
-        for (const p of picks) log(`📐 후보 ${p.name}: ${p.suWhy === 'keep' ? (p.fav ? '고른 코인' : '박스 돌파로 부른 코인') : p.suWhy === 'setup' ? '살 자리' : '빈자리 채움'}${p.su?.id ? ` · ${suLine(p.su)}` : ' · 자리 없음 (시완 장면 기대 +)'}`);
-        const cut = old.filter(p => !picks.includes(p));
-        if (cut.length) log(`📐 차트 자리가 없거나 기대 수익이 비용보다 작아 후보에서 뺌: ${cut.slice(0, 6).map(p => p.name).join(', ')}${cut.length > 6 ? ` 외 ${cut.length - 6}개` : ''} (AI 0원)`);
+        picks.forEach((p, i) => log(`📐 후보 ${i + 1}. ${p.name}: ${p.suWhy === 'keep' ? (p.fav ? '고른 코인' : '박스 돌파로 부른 코인') : '점수 순'}${p.su?.id ? ` · ${suLine(p.su)}` : ' · 자리 없음'}`)); // 🔧 v226.8 자리 기대로 안 거름 (점수 순 그대로)
         const far = scored.filter(s => s.su && !s.su.id && s.su.far?.length); // 🛑 v196 검사: 자리는 있는데 손절이 너무 멀어 안 쓴 코인
         if (far.length) log(`🛑 손절이 너무 멀어 안 삼: ${far.slice(0, 6).map(s => `${s.name}(${s.su.far.map(f => `${f.ko} −${f.rawPct}%`).slice(0, 2).join('·')})`).join(', ')}${far.length > 6 ? ` 외 ${far.length - 6}개` : ''} (손실 한도 ${capOf(cfg)}%)`);
       }
