@@ -43,7 +43,7 @@ const goTab = async (page, n) => { if (await page.isVisible(`nav.tabs [data-tab=
   });
   if (a.n < 130) bad.push('fields ' + a.n);
   if (a.orphan.length) bad.push('not in exactly one group: ' + a.orphan.join(','));
-  if (a.groups !== 'sg-conn:0 sg-base:0 sg-safe:0 sg-crew:0 sg-proof:0 sg-rules:0 sg-backup:0') bad.push('open ' + a.groups);
+  if (a.groups !== 'sg-conn:0 sg-base:0 sg-safe:0 sg-crew:0 sg-proof:0 sg-rules:0 sg-tg:0 sg-backup:0') bad.push('open ' + a.groups);
   if (!/🔑 키 필요/.test(a.keyHint)) bad.push('key hint ' + a.keyHint);
   if (!/기본값과 다른 설정 0개/.test(a.changed)) bad.push('defaults not 0: ' + a.changed);
   if (a.dirty !== '바뀐 것 없음') bad.push('dirty ' + a.dirty);

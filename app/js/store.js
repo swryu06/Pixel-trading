@@ -547,6 +547,7 @@ export const DEFAULT_SETTINGS = {
   bithumbKey: '', bithumbSecret: '', claudeKey: '',
   style: 'scalp',                 // ⚡ 보유 스타일: scalp(20분 점검·최대 60분, 결재 없이 바로 매수) · swing(몇 시간 단타)
   simGate: true, simPaths: 10000, simMinWin: 50, teamCheck: true, teamMin: 0.5, nearFill: false, // SIM 관문: 시뮬에서 승산 있을 때만 AI 회의
+  tgOn: true, tgToken: '', tgChat: '', tgBuy: true, tgSell: true, tgRisk: true, tgDaily: false, // ✈️ v216 텔레그램 알림 (토큰·채팅 ID 를 넣어야 켜짐 · 이 폰에만 · 백업에 안 넣음)
   relayIP: '', relayKey: '',      // AWS 전달 서버 고정 IP와 비밀번호 (빗썸 키는 고정 IP가 필요)
   mode: 'dry',                    // dry: 가상 주문 · live: 실제 주문
   model: 'claude-opus-5-5',

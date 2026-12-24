@@ -28,6 +28,7 @@ import { riskInp as rkInp, blitzPlan } from './codecrew.js';
 import * as S from './store.js';
 import { CircuitBreaker, openQuestion, waitsOnHuman } from '../vendor/upstream.mjs';
 import { registerSecrets } from './redact.js';
+import { tgWatch, tgSell } from './notify.js'; // ✈️ v216 텔레그램 알림 (보내기만 · 매매엔 영향 없음)
 import { waitWord } from './links.js'; // 🔌 연결 상태 · 빠른 복구 (v170)
 import { gateState, applyGate, GATE } from './meetgate.js';
 import { teamWeights, scoreCalib, strongExit, agreeOf, agreeBad, AGREE } from './scorelearn.js';
@@ -161,13 +162,13 @@ export class Engine {
       for (const [k, f] of [['input', 'input_tokens'], ['output', 'output_tokens'], ['cacheRead', 'cache_read_input_tokens'], ['cacheCreation', 'cache_creation_input_tokens']]) this.usage[k] += u?.[f] || 0;
       this.save();
     } });
-    registerSecrets([this.cfg.bithumbKey, this.cfg.bithumbSecret, this.cfg.claudeKey, this.cfg.relayKey]);
+    registerSecrets([this.cfg.bithumbKey, this.cfg.bithumbSecret, this.cfg.claudeKey, this.cfg.relayKey, this.cfg.tgToken]); // ✈️ v216 봇 토큰도 화면·기록에서 지움
     // 💾 실전 주문 기록은 엔진의 지금 상태에 남김 (설정 저장으로 상태가 바뀌어도)
     this.broker = new Broker(this.api, this.cfg, { state: () => this.st, save: () => S.saveState(this.st) });
     this.broker.preBuy = (m, krw, px, plan) => this.preBuyGate?.(m, krw, px, plan); // 🧱 v210 벽 관문도 (계획 손절·목표) // 📖 v200 매수 관문 (매도는 안 거침 · 가진 코인 더 사기는 안 기다림)
     for (const p of this.st.positions || []) delete p.adding; // 더 사는 중에 앱이 꺼졌으면 표시가 남지 않게
   }
-  save() { this.wallAttachAll(); S.saveState(this.st); this.ui.render(this); }
+  save() { this.wallAttachAll(); S.saveState(this.st); this.ui.render(this); try { tgWatch(this); } catch { /* ✈️ v216 새 보유·더 산 양 → 매수 알림 (줄에만 넣음) */ } }
   // 🧱 v210 검사: 포지션을 만들고 저장할 때 바로 벽 대기값을 붙임 (크기를 키웠으면 손절도 그 자리에서 벽 아래로)
   wallAttachAll() { try { const P = this.st?.wlPend; if (!P || !this.wallAttach) return; for (const p of this.st.positions || []) if (!p.wl && P[p.market]) this.wallAttach(p, this.prices?.[p.market] || p.entry); } catch { /* 빠른 감시가 다시 붙임 */ } }
   ph() { return phase(this.cfg.schedule); }
@@ -2220,6 +2221,7 @@ export class Engine {
           else if (k) pos.sellAgain = { why, at: 0 }; // 잠글 손절선이 현재가 위 · 이미 한 번 더 봄 · '더 들고 가기' 채점 나쁨 → 나머지도 다음 점검에 팖
           this.ui.say('WATCH', `${pos.name} 절반 팔았습니다 (${f2(partPnl)}원). 나머지는 ${k?.act === 'run' ? `더 들고 갑니다: 손절선 ${f2(pos.stop)}원으로 번 돈을 잠갔고, 최고가에서 ${SELL.runTrailPct}% 빠지면 팝니다` : k?.act === 'more' ? `${SELL.moreMin}분만 더 봅니다: 손절선 ${f2(pos.stop)}원. 그때도 +${SCALP.keepPct}% 못 가면 팝니다` : k ? '바로 팝니다' : `손절선 ${f2(pos.stop)}원으로 지켜봅니다`}.`);
         } else { pos.sellAgain = { why, at: Date.now() }; this.ui.say('WATCH', `${pos.name} 일부(${(part * 100).toFixed(0)}%)만 팔렸습니다. 남은 양은 바로 다시 팝니다.`); }
+        try { tgSell(pos, { half: true, pct: partCost > 0 ? partPnl / partCost * 100 : 0, pnl: partPnl, why: EXIT_LABEL[why] || why, holdMin: (Date.now() - (pos.openedAt || Date.now())) / 60e3 }, this.cfg); } catch { /* ✈️ v216 절반·일부 매도 알림 */ }
         this.save();
         return;
       }
@@ -2236,6 +2238,7 @@ export class Engine {
       this.ui.say('BLITZ', f.gone ? `🧹 ${pos.name} ${f.dust ? '찌꺼기 정리' : '이미 계좌에 없음 (빗썸 앱에서 직접 판 것으로 봄)'}: 지금 시세 ${Math.round(f.avg || px).toLocaleString()}원으로 '${label}' ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}% (${Math.round(pnl).toLocaleString()}원) 기록했습니다.` : `${label}: ${pos.name} ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}% (${Math.round(pnl).toLocaleString()}원, 수수료 포함)`);
       this.ui.fx(pnl >= 0 ? 'win' : 'lose');
       if (!f.gone) this.ui.popup?.({ kind: 'sell', name: pos.name, pct: +pct.toFixed(2), pnl: Math.round(pnl), why: label });
+      if (!f.gone) { try { tgSell(pos, { pct, pnl, why: label, holdMin: (Date.now() - pos.openedAt) / 60e3 }, this.cfg); } catch { /* ✈️ v216 매도 알림 (줄에만 넣음) */ } }
       // 매도 회의로 절반 판 거래는 나머지가 규칙(손절·추적·시간)으로 끝나도 '매도 회의 절반'으로 기록 (부검이 회의 거래로 셈, 실제 마지막 이유는 restWhy)
       const tw = pos.halfDone && ['stop', 'trailstop', 'target', 'partial', 'scalptime', 'scalpmax', 'time'].includes(why) ? 'meethalf' : why;
       const trade = { at: new Date().toISOString(), pid: pos.id, market: pos.market, name: pos.name, entry: pos.entry, exit: f.avg, pnl: Math.round(pnl), pct: +pct.toFixed(2), why: tw, ...(tw !== why ? { restWhy: why } : {}), holdMin: Math.round((Date.now() - pos.openedAt) / 60e3), conf: pos.conf, ...(pos.noCal ? { noCal: true } : {}), probe: !!pos.probe, thesis: pos.thesis, invalidation: pos.invalidation, regime: pos.regime, mode: pos.mode, auto: !!pos.auto, views: pos.views, ...(pos.via ? { via: pos.via } : {}), ...(pos.w ? { w: 1 } : {}), ...(pos.scoutBuy ? { scout: true } : {}), ...(Number.isFinite(pos.gap) ? { gap: pos.gap } : {}), ...(pos.fast ? { fast: true } : {}),

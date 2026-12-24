@@ -13,6 +13,7 @@ export function redact(text) {
 export function scrubKeys(text) {
   return String(text ?? '')
     .replace(/\beyJ[\w-]+\.[\w-]+\.[\w-]+/g, '[키 지움]')
+    .replace(/(?:bot)?\d{6,}:[\w-]{30,}/g, '[키 지움]') // ✈️ v216 텔레그램 봇 토큰
     .replace(/\bsk-[\w-]{8,}/gi, '[키 지움]')
     .replace(/((?:[a-z]*[_-]?key|secret|password|passwd|token|authorization)["']?\s*[:=]\s*["']?)[^\s"'&,;)]+/gi, '$1[지움]')
     .replace(/\b(?:Bearer|Basic)\s+[\w.~+/=-]{8,}/gi, '[키 지움]')

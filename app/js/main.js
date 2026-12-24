@@ -27,6 +27,7 @@ import { sellTooEarly, keptTooLong } from './sellmeet.js';
 import { bithumbCheck } from './bcheck.js';
 import { gatherNews } from './news.js';
 import { INSTALL_SH } from './relay-script.js';
+import { tgFormFill, tgFormSave, tgSetup, tgDeps } from './notify.js'; // ✈️ v216 텔레그램 알림
 import { reviewState, rules as allRules, newTrades, REVIEW } from './review.js';
 import { tutorTips, tutorState, tutorRows, tutorCard, TUTOR } from './tutor.js';
 import { ngToday, NG } from './numground.js'; // 📏 v206 직원 카드 수치 근거 비율
@@ -1346,6 +1347,7 @@ function fillForm() {
   f.elements.sound.value = c.sound || 'on';
   if (f.elements.office3d) f.elements.office3d.value = String(c.office3d !== false); // 🏢 v193
   if (f.elements.autoSleepMin) f.elements.autoSleepMin.value = String([5, 10, 30].includes(+c.autoSleepMin) ? +c.autoSleepMin : 0); // 🌙 v193
+  tgFormFill(f, c); // ✈️ v216
   drawCoins();
   sui?.loaded(); // ⚙ v177 바뀜 점 · 저장 안 한 변경 수
 }
@@ -1425,6 +1427,7 @@ $('#settings').onsubmit = ev => {
   c.sound = f.elements.sound.value;
   if (f.elements.office3d) c.office3d = f.elements.office3d.value !== 'false'; // 🏢 v193 3D 사무실
   if (f.elements.autoSleepMin) c.autoSleepMin = [5, 10, 30].includes(+f.elements.autoSleepMin.value) ? +f.elements.autoSleepMin.value : 0; // 🌙 v193 자동 절전
+  tgFormSave(f, c); // ✈️ v216 텔레그램 알림 (토큰·채팅 ID 는 이 폰 설정에만)
   for (const k of NUMS) { const v = Number(f.elements[k].value); if (!Number.isFinite(v)) continue; if (k in c.schedule) c.schedule[k] = v; else c[k] = v; }
   if (f.elements.maxLossPct) c.maxLossPct = String(f.elements.maxLossPct.value).trim() !== '' && +f.elements.maxLossPct.value > 0 ? +f.elements.maxLossPct.value : null; // 💪 v196 비우면 매수 강도 따라감
   if (f.elements.maxLossPct) c.maxLossOwned = c.maxLossPct != null; // 🔧 v199 대표님이 직접 적은 값 표시 (예전 기본값 1.5 정리에서 안 건드림)
@@ -1446,8 +1449,12 @@ $('#settings').onsubmit = ev => {
   o3dFailed = false; sync3d(); // 🏢 v193 3D 사무실 켬/끔
   fillForm(); // ⚙ v177 저장한 값(고쳐진 값 · 범위 맞춘 값)을 화면에 다시 채움 (fillForm 끝에서 바뀜 점·저장 안 한 변경 수도 새로)
   $('#t-out').textContent = '저장했습니다.' + (c.mode === 'live' && !wasLive ? ' ⚠ 이제부터 승인하면 실제 주문이 나갑니다.' : '');
+  try { tgUi?.line(); } catch { /* ✈️ */ }
   render();
 };
+// ✈️ v216 텔레그램: 보낼 때 엔진의 지금 설정 · ⚙ 버튼(채팅 찾기·시험 보내기) · 1분마다 하루 요약 확인
+tgDeps({ cfg: () => engine.cfg });
+const tgUi = (() => { try { return tgSetup({ form: $('#settings'), out: $('#tg-out'), cfg: () => engine.cfg, trades: () => J.trades() }); } catch (e) { console.error(e); return null; } })();
 $('#reset-dry').onclick = () => {
   if (engine.cfg.mode !== 'dry') { $('#t-out').textContent = '가상 모드에서만 초기화할 수 있습니다.'; return; }
   if (engine.st.positions.length) { $('#t-out').textContent = '보유 코인이 있어 초기화하지 않았습니다.'; return; }

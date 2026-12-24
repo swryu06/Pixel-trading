@@ -17,7 +17,7 @@ const D = S.DEFAULT_SETTINGS;
 test('⚙ v177: index.html 설정 칸 전부가 묶음 하나에 정확히 (빠진 칸 · 없는 칸 · 모르는 묶음 없음)', () => {
   assert.ok(formNames.length >= 130, '칸 ' + formNames.length);
   const gids = new Set(U.GROUPS.map(g => g.id));
-  assert.deepEqual([...gids], ['conn', 'base', 'safe', 'crew', 'proof', 'rules', 'backup']);
+  assert.deepEqual([...gids], ['conn', 'base', 'safe', 'crew', 'proof', 'rules', 'tg', 'backup']); // ✈️ v216 텔레그램 알림 묶음
   const missing = formNames.filter(n => !U.FIELDS[n]);
   assert.deepEqual(missing, [], '묶음 없는 칸');
   const extra = Object.keys(U.FIELDS).filter(n => !formNames.includes(n));
@@ -42,7 +42,7 @@ test('⚙ v177: index.html 설정 칸 전부가 묶음 하나에 정확히 (빠�
 });
 
 test('⚙ v177: 기본값은 모두 store.js DEFAULT_SETTINGS 에서 (화면 값 모양 · main.js fillForm 과 같은 변환)', () => {
-  const NODIFF = ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayIP', 'relayKey'];
+  const NODIFF = ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayIP', 'relayKey', 'tgToken', 'tgChat']; // ✈️ v216
   for (const n of formNames) {
     const d = U.formDefault(n);
     if (NODIFF.includes(n)) { assert.equal(d, null, n); continue; }
