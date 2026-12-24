@@ -199,8 +199,12 @@ test('🟢 증명 + ⚙ 자동이면 최종 계획서 숫자로 주문 (손절·
 
 test('연결: agents 회의·대기 작전 · 엔진 · ⚙ · 장치 현황판 · sw · README', () => {
   const ag = read('app/js/agents.js'), en = read('app/js/engine.js'), mn = read('app/js/main.js');
-  assert.match(ag, /const rpSh = ctx\.cfg\.riskTeam !== false \? rpSheetSay\(pick, plan, ctx, sc, null, io\) : null;/);
-  assert.match(ag, /const rpSh = ctx\.cfg\.riskTeam !== false \? rpSheetSay\(pick, plan, ctx, sc, w, io\) : null;/);
+  assert.match(ag, /const rpSh0 = ctx\.cfg\.riskTeam !== false \? rpSheetSay\(pick, plan, ctx, sc, null, io\) : null;/);
+  assert.match(ag, /const rpSh0 = ctx\.cfg\.riskTeam !== false \? rpSheetSay\(pick, plan, ctx, sc, w, io\) : null;/);
+  // v226.17 묶음: 🔧 v226.16 서진 다시 계획(replan)이면 계획서 원래 숫자도 새 계획으로 (회의·대기 작전 둘 다)
+  assert.match(ag, /if \(views\?\.NEUT\?\.replan\) plan = views\.NEUT\.replan;[^\n]*\n\s*const rpSh = rpReSheet\(rpSh0, views, pick, ctx, null\);/);
+  assert.match(ag, /const rpSh = rpReSheet\(rpSh0, views, pick, ctx, w\);/);
+  assert.match(ag, /const p2 = views\?\.NEUT\?\.replan; if \(!sh \|\| !p2\) return sh; return planSheet\(pick, p2,/);
   assert.match(ag, /plan_edit: obj\(\{ stop: num, stop_why: str, target: num/, 'AI 리스크 팀: 같은 호출의 양식에 칸 추가');
   assert.match(ag, /approve: bool, risk_codes: arr/, 'approve·크기는 그대로');
   assert.equal((ag.match(/rpNote\(rp, a\.decision === 'BUY'/g) || []).length, 2, '승우 노트 둘 다');

@@ -821,7 +821,8 @@ export async function runResearch(llm, ctx, io) {
   const aiKeys = ['TARO', 'NOVA', 'VIBE', ...(cc ? [] : ['DIANA', 'LEVI'])];
   for (const b of board) if (aiOut.has(b.market)) { b.ai0 = 1; for (const a of aiKeys) delete b.parts[a]; }
   // 📐 v195 큰 악재 (상장폐지·거래지원 종료·투자 유의/경고·유의 종목·입출금 중단·해킹): 차트가 좋아도 사지 않음 (토론·매수 안 함 · 기록은 그대로)
-  if (suO) { for (const b of board) { let hv = ''; try { hv = hardVeto(b.market, n, b.name); } catch { hv = ''; } if (hv) b.hv = hv; }
+  if (suO) { const hvA = []; for (const b of board) { let hv = ''; const al = []; try { hv = hardVeto(b.market, n, b.name, undefined, al); } catch { hv = ''; } if (hv) b.hv = hv; else if (al.length) hvA.push(`${b.name} ${al[0]}`); }
+    if (hvA.length) io.say('NOVA', `🔔 ${hvA.join(', ')} · 큰 악재는 아니라 막지 않아요.`); // 🔧 v226.16 정기 점검은 알림만
     if (board.some(b => b.hv)) io.say('NOVA', `🚫 ${board.filter(b => b.hv).map(b => `${b.name} (${b.hv})`).join(', ')}: 큰 악재라 사지 않아요. 단타라 다른 뉴스는 점수를 깎지 않고 참고만 해요.`); }
   // 🔧 민재 코드 강화: 민재 코드가 본 숫자(짧은 배열 ti · ⚡스캘핑만) → 💰 돈 기준 기준 숫자 조정 · 📐 학습 공식이 1시간 뒤 결과(xr)와 짝지어 씀
   for (const b of board) { const ti = taroTi((tc?.items || []).find(i => i.market === b.market)?.inp); if (ti) b.ti = ti; }
@@ -1115,7 +1116,7 @@ export async function runResearch(llm, ctx, io) {
               io.say(who, `🛡 작전 사전 검토 (${w.entry.toLocaleString()}원에 산다면): ${v === 't' ? `${riskKo(pr.codes[who])}는 작전이 기다리는 이유라 도착 때 다시 봐요` : v === 'n' ? `반대 · ${riskKo(pr.codes[who]) || '손익 비율'}` : '찬성'} (코드 계산)`);
             }
             if (!pr.ok) { io.say('BLITZ', `${pick.name}: 리스크 팀 사전 검토에서 막혀 작전을 세우지 않습니다 (${pr.why}).`); addOutcome('waitpre'); preNo = pr.why; w = null; }
-            else w.pre = pr.tally;
+            else { w.pre = pr.tally; if (pr.plan && !w.plan) w.plan = { stop_price: pr.plan.stop_price, target_price: pr.plan.target_price, ...(pr.plan.kn ? { kn: pr.plan.kn, planSrc: pr.plan.planSrc, rt: pr.plan.rt ?? null } : {}) }; } // 🔧 kn·planSrc·rt 도 (배수 학습 · 도착 때 다시 계획)
           }
         } else io.say('BLITZ', t.summary ? `${t.summary} (대기 작전 없음)` : `${pick.name}: 기다릴 만한 가격이 없어 대기 작전은 안 세웁니다.`);
         note('BLITZ', { summary: t.summary || '', sections: [{ h: `${pick.name} 대기 작전`, items: [{ t: w ? `${w.kind === 'breakout' ? '돌파 ↑' : '눌림 ↓'} ${w.entry}원 · 손절 ${t.stop_price || '-'} · 목표 ${t.target_price || '-'}` : '대기 작전 없음', body: t.rationale || '' }] }, ...(t.calc ? [{ h: '📏 계산표', items: t.calc.map(x => ({ t: x })) }] : [])] });
@@ -1150,7 +1151,7 @@ export async function runResearch(llm, ctx, io) {
     }
     // 5) BLITZ 트레이더 계획
     io.busy('BLITZ', true);
-    const plan = cc ? blitzPlan(pick, sc) : (await llm.ask({
+    let plan = cc ? blitzPlan(pick, sc) : (await llm.ask({
       system: withGuide(preamble('BLITZ', ctx)) + (sc
         ? `\n⚡스캘핑 전문 트레이더입니다. 매매 계획을 숫자로 냅니다. 손절가는 1분봉·5분봉의 최근 저점과 5분봉 ATR(아래 [지금 상황]의 값)을 보고 현재가 아래 ${SCALP.stopMin}~${SCALP.stopMax}% 안에서 정하고, 목표가는 손절 폭의 ${SCALP.targetMult}배 이상이면서 ${SCALP.maxMin}분 안에 닿을 만한 곳(최근 1시간 고점·저항 근처)이어야 합니다. 체결 밀림을 생각해 너무 빡빡한 손절은 피하세요. simRef.stopTable 은 실제 5분봉에서 센 "20분 안에 그냥 흔들림으로 손절될 확률(noiseStopIn20m)"이니, 손절은 simRef.recommendStopPct(아래 [지금 상황]의 값)보다 좁게 잡지 마세요. 박스 돌파(simRef.breakout)로 사는 거면 손절은 박스 상단(boxTop) 조금 아래가 자연스럽습니다. 크기는 코드가 변동성 날씨·급등 후보 여부로 따로 줄이니 size_pct 에 다시 반영하지 마세요.` + dyn(`5분봉 ATR ${pick.sf?.m5?.atrPct ?? pick.sim?.atr5 ?? '?'}%, simRef.recommendStopPct ${pick.sim?.stopPct ?? '?'}%.`)
         : `\n매매 계획을 숫자로 냅니다. 손절가는 최근 저점·VWAP·ATR(15분봉, 아래 [지금 상황]의 값)을 보고 정하고, 목표가는 손절 폭의 1.5배 이상이어야 합니다. 남은 시간 안에 닿을 만한 목표여야 합니다.` + dyn(`15분봉 ATR ${pick.f.atr} (${pick.f.atrPct}%).`)),
@@ -1166,8 +1167,10 @@ export async function runResearch(llm, ctx, io) {
     const riskMore = `일봉 위험 지표(TradingAgents riskOf): ${cj(pick.risk)}\n비트코인 대비(relativeOf): ${cj(pick.vsBTC)}\n\n${zx ? '도현 판정: 없음 (🧑‍⚖️ 도현 빼기 · 토론을 직접 보세요)' : `ZEN 판정: ${cj(z)}`}\nBLITZ 계획: ${cj(plan)}\n회사 상황: 오늘 거래 ${ctx.day.trades}회, 오늘 손익 ${Math.round(ctx.day.realized)}원, 보유 ${ctx.openCount}개`;
     const riskData = `${dataText}\n${riskMore}`;
     const scRisk = sc ? SC_RISK : '';
-    const rpSh = ctx.cfg.riskTeam !== false ? rpSheetSay(pick, plan, ctx, sc, null, io) : null; // 📝 v226.9 성안 계획서 (코드 · 그림자)
-    const views = ctx.cfg.riskTeam !== false ? await riskTeamRun({ llm, ctx, io, note, pick, sc, cc, strong, plan, dataText, riskMore, scRisk, rpSh }) : null;
+    const rpSh0 = ctx.cfg.riskTeam !== false ? rpSheetSay(pick, plan, ctx, sc, null, io) : null; // 📝 v226.9 성안 계획서 (코드 · 그림자)
+    const views = ctx.cfg.riskTeam !== false ? await riskTeamRun({ llm, ctx, io, note, pick, sc, cc, strong, plan, dataText, riskMore, scRisk, rpSh: rpSh0 }) : null;
+    if (views?.NEUT?.replan) plan = views.NEUT.replan; // 🔧 v226.16 서진: 회의 비용으로 성안이 다시 세운 계획
+    const rpSh = rpReSheet(rpSh0, views, pick, ctx, null); // 📝 v226.17 묶음: 성안이 다시 계획했으면 계획서도 새 계획으로 (원래 = 실제 주문 계획)
     const rp = rpEditSay(rpSh, views, pick, io); // 🛡 리스크 팀 숫자 고치기 → 최종 계획서 (승우 결재 · 주문은 그대로)
     if (rp) out.rp = rpSlim(rp);
     const vs = views ? Object.values(views).filter(Boolean) : [];
@@ -1476,7 +1479,7 @@ export function preRisk(pick, w, ctx, sc = true) {
   const no = Object.keys(tally).filter(k => tally[k] === 'n');
   if (views.NEUT?.rrNo === 'hard') return { ok: false, views, tally, codes, why: `서진: ${w.entry.toLocaleString()}원에 사도 손익 비율이 안 맞아요 — ${views.NEUT.view}` };
   if (no.length >= 2) return { ok: false, views, tally, codes, why: `${no.map(k => nameOf(k)).join('·')} 반대: ${[...new Set(no.flatMap(k => codes[k]))].map(c => riskKo([c])).join(', ') || '손익 비율'}` };
-  return { ok: true, views, tally, codes };
+  return { ok: true, views, tally, codes, ...(views.NEUT?.replan ? { plan: views.NEUT.replan } : {}) };
 }
 // 성안(BLITZ)이 정한 가격 → 대기 작전 (눌림 또는 ⚡돌파)
 export function planOf(j, out, by, cfg, now = Date.now()) {
@@ -1561,6 +1564,10 @@ function rpSheetSay(pick, plan, ctx, sc, w, io) {
     return sh;
   } catch { return null; }
 }
+// 📝 v226.17 묶음: 서진이 회의 비용으로 성안에게 다시 계획시켰으면(v226.16 replan · 실제 주문은 새 계획) 계획서 원래 숫자도 새 계획으로 → 그림자 비교·실전 숫자가 실제 주문 계획 기준
+function rpReSheet(sh, views, pick, ctx, w) {
+  try { const p2 = views?.NEUT?.replan; if (!sh || !p2) return sh; return planSheet(pick, p2, { cfg: ctx.cfg, w, cap: capOf(ctx.cfg) }) || sh; } catch { return sh; }
+}
 function rpEditSay(sh, views, pick, io) {
   try {
     if (!sh || !views) return null;
@@ -1615,8 +1622,9 @@ export async function waitReview(llm, ctx, w, pick, plan, io) {
   const meetText = `아까 회의 (${Math.round((Date.now() - w.setAt) / 60e3)}분 전, 그때 가격 ${w.ref}원): 근거는 괜찮지만 타이밍(꼭대기 추격·바로 위 저항) 때문에 관망하고, 성안이 대기 작전(${kind})을 걸었습니다. 지금 그 조건에 왔습니다 (현재가 ${pick.ticker.price}원).\n판정 논리: ${w.zen?.thesis || ''}\n이렇게 되면 틀린 것: ${w.zen?.invalidation || ''}\n강세: ${w.bull || ''}\n약세: ${w.bear || ''}`;
   const dataText = `대상: ${pick.name} (${pick.market})\n수치: ${cj(fmtPick(pick))}\n${meetText}`;
   const riskMore = `성안 대기 작전 계획: ${cj({ kind: w.kind === 'breakout' ? 'breakout' : 'dip', entry: w.entry, stop_price: plan.stop_price, target_price: plan.target_price })}\n회사 상황: 오늘 거래 ${ctx.day?.trades ?? 0}회, 오늘 손익 ${Math.round(ctx.day?.realized ?? 0)}원, 보유 ${ctx.openCount ?? 0}개`;
-  const rpSh = ctx.cfg.riskTeam !== false ? rpSheetSay(pick, plan, ctx, sc, w, io) : null; // 📝 v226.9 대기 작전 계획서 (지정가 = 작전 값)
-  const views = ctx.cfg.riskTeam !== false ? await riskTeamRun({ llm, ctx, io, note, pick, sc, cc, strong: false, plan, dataText, riskMore, scRisk: SC_RISK, rpSh }) : null;
+  const rpSh0 = ctx.cfg.riskTeam !== false ? rpSheetSay(pick, plan, ctx, sc, w, io) : null; // 📝 v226.9 대기 작전 계획서 (지정가 = 작전 값)
+  const views = ctx.cfg.riskTeam !== false ? await riskTeamRun({ llm, ctx, io, note, pick, sc, cc, strong: false, plan, dataText, riskMore, scRisk: SC_RISK, rpSh: rpSh0 }) : null;
+  const rpSh = rpReSheet(rpSh0, views, pick, ctx, w); // 📝 v226.17 묶음: 서진 다시 계획(엔진이 그 계획으로 삼)이면 계획서도 새 계획으로
   const rp = rpEditSay(rpSh, views, pick, io);
   const vs = views ? Object.values(views).filter(Boolean) : [];
   const mid = (xs => { const a = xs.slice().sort((x, y) => x - y); return a.length ? (a.length % 2 ? a[(a.length - 1) / 2] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2) : null; })(vs.map(v => v.size_multiplier));

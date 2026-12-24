@@ -39,7 +39,7 @@ export const DK = Object.freeze({
   flowMs: 60e3, flowKeep: 6 * 60e3, sampMs: 10e3, sampKeep: 360, sampMin: 30, p80: 0.8, p75: 0.75, brDef: 0.62, imbDef: 0.2, burstK: 1.5, imbMin: 0.1, brMin: 0.55,
   evalMs: 1000, bookMs: 3000, bookTop: 5, sigMs: 5 * 60e3, sayMs: 5 * 60e3, pxDrift: 0.3, aMs: 6 * 60e3,
   netK: 1.5, badHourK: 2, makerMs: 20e3, rpN: 2, rpMs: 10e3, stepDrift: 0.15, /* 🎯 v225 단계별 매수 */ maxMin: 30, beR: 0.6, minDist: 0.3, slip0: 0.1,
-  coolMs: 15 * 60e3, stopsDay: 2, liveN: 15, liveMin: 5, restMs: 3 * 86400e3,
+  sinceKeepMs: 30 * 86400e3, /* 🔧 v226.16 빠진 코인 기록 남기는 기간 */ coolMs: 15 * 60e3, stopsDay: 2, liveN: 15, liveMin: 5, restMs: 3 * 86400e3,
   minRows: 30, tMin: 2, halfN: 20, half: 0.5, maxOpen: 3, maxDay: 40,
   clusterMs: 30 * 60e3, m1Ms: 2 * 60e3, dMs: 6 * 60e3, warnMs: 2 * 60e3, warnMax: 10 * 60e3, saveMs: 30e3, profNear: 0.25, // 🔧 v212 검사
   cvt: Object.freeze({ minN: 30, minIs: 18, minOos: 9 }),
@@ -544,10 +544,13 @@ export const methods = {
     this.deskSaveS(ds); this.dkSet = new Set(ds.coins); try { this.liveSync?.(); } catch { /* 다음 */ } return ds.pins;
   },
   // 🔧 v212 검사: 코인이 들어온 때(since · 증명은 그 뒤 줄로만) · 빠지면 지움 · 기술 목록 고정도 새로
+  //  🔧 v226.16 빠져도 들어온 때(since)는 남김 → 다시 들어와도 예전 기록(⛔ 확실히 손해)이 그대로 (호가 한 번 넓어져 빠졌다 오면 바로 🟢 실전 되던 것)
+  //   빠진 지 DK.sinceKeepMs(30일) 넘은 코인만 지움 (ds.gone = 빠진 때)
   deskSince(ds, ins = [], outs = [], now = Date.now()) {
-    ds.since ||= {}; ds.tlock ||= {};
-    for (const m of ins) { ds.since[m] = now; delete ds.tlock[m]; }
-    for (const m of outs) { delete ds.since[m]; delete ds.tlock[m]; }
+    ds.since ||= {}; ds.tlock ||= {}; ds.gone ||= {};
+    for (const m of ins) { if (!(ds.since[m] > 0)) ds.since[m] = now; delete ds.gone[m]; delete ds.tlock[m]; }
+    for (const m of outs) { if (!(ds.gone[m] > 0)) ds.gone[m] = now; delete ds.tlock[m]; }
+    for (const [m, at] of Object.entries(ds.gone)) if (now - at > DK.sinceKeepMs) { delete ds.gone[m]; if (!ds.coins?.includes(m)) delete ds.since[m]; }
     if (this.deskGc) { this.deskGc(); return; } // 🔥🌒 v213 급등 자리·후보 그림자 코인은 남김
     for (const k of ['dkFl', 'dkC', 'dkBk', 'dkBkH', 'dkPx']) { const o = this[k]; if (o && typeof o === 'object') for (const x of Object.keys(o)) if (!ds.coins.includes(x)) delete o[x]; }
   },

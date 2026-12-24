@@ -89,7 +89,7 @@ test('③ 고르기: 빠진 코인 버퍼 지움 · 들어온 때(since) 적음'
   const now = Date.now(), pk = await e.deskSelect(now);
   assert.ok(pk && pk.out.includes('KRW-OLD'));
   for (const k of ['dkFl', 'dkC', 'dkBk', 'dkBkH', 'dkPx']) assert.equal(e[k]['KRW-OLD'], undefined, k);
-  assert.equal(e.dkS.since['KRW-OLD'], undefined); assert.equal(e.dkS.since[pk.coins[0]], now);
+  assert.equal(e.dkS.since['KRW-OLD'], 1); assert.equal(e.dkS.gone['KRW-OLD'], now); assert.equal(e.dkS.since[pk.coins[0]], now); // 🔧 v226.16 빠져도 들어온 때는 남김 (⛔ 기록 유지)
 });
 
 test('④ 실시간 구독 순서: 보유 → BTC → 결재·대기 → 데스크 → 후보 · 호가 콜백은 따로 차례로', () => {

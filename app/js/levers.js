@@ -24,7 +24,7 @@ import { inspState, PROOF } from './inspect.js';
 import { macroOn } from './macro.js';
 import { PROMO_KEY, PROMO } from './taropromo.js';
 import { TL_KEY } from './tarolearn.js';
-import { aceStats, ACE_CODE } from './acecode.js';
+import { aceStats, aceGate, ACE_CODE } from './acecode.js';
 import { LEARN_KEY, CALIB_KEY } from './scorelearn.js';
 import { PROT_LABEL } from './journal.js';
 import { PROTG } from './protgate.js';
@@ -147,7 +147,7 @@ export const LEVERS = [
   { key: 'taroLearn', ko: '🔧 민재 코드 학습 공식', who: 'TARO', kind: 'info', fam: false, eff: '배운 무게로 코드 점수 (새 회의로 한 번 더 확인한 뒤)',
     read: () => { const s = load(TL_KEY, null) || {}; return { mode: 'auto', on: s.on === true, was: false, ev: { ...ev({}, 0, 0), txt: s.cand ? '고정한 공식을 새 회의로 확인 중' : s.on ? '쓰는 중' : '시험 전' }, at: s.on ? s.at : null, look: '' }; } },
   { key: 'aceCode', ko: '🤖 승우 코드 판정', who: 'ACE', kind: 'info', fam: false, eff: '분명한 경우만 코드가 승우 대신 (일치 90%↑ · 5번 중 1번 검산)',
-    read: cfg => { const s = aceStats(), ok = k => s[k].n >= ACE_CODE.minN && s[k].agree >= ACE_CODE.agree, on = ok('buy') || ok('hold');
+    read: cfg => { const s = aceStats(), ok = k => { try { return aceGate(load('aceShadow', []), k).on; } catch { return false; } }, on = ok('BUY') || ok('HOLD'); // 🔧 v226.16 검사: 실제 켜짐과 같게
       return { mode: cfg?.aceCode === false ? 'off' : 'auto', on, was: false, ev: { ...ev({ B: s.n, n: s.n }, ACE_CODE.minN, ACE_CODE.minN, 1, '판정'), txt: `매수 ${s.buy.n}번 일치 ${s.buy.agree ?? '—'}% · 보류 ${s.hold.n}번 일치 ${s.hold.agree ?? '—'}% (기준 ${ACE_CODE.minN}번 · ${ACE_CODE.agree}%)` }, at: null, look: '' }; } },
   { key: 'voteEsc', ko: '⚖ 갈리면 AI로', who: 'ACE', kind: 'info', fam: false, eff: '승우 코드 판정인데 표가 크게 갈리면 진짜 승우(AI)에게 (그림자는 AI 0원)',
     read: cfg => { const s = vsState().b || {}, l = s.look || {}; return { mode: escMode(cfg), on: s.on === true, was: !s.on && !!s.cut, ev: { ...ev({ B: l.days, n: l.nS }, VS.escMinDays, VS.escMinN, -1, '날짜'), txt: `갈린 코드 매수 ${l.nS ?? 0}/${VS.escMinN}번 평균 ${l.mS ?? '—'}% · 안 갈림 ${l.nN ?? 0}번 ${l.mN ?? '—'}% · t ${l.t ?? '—'} / −${VS.escT}` }, at: s.on ? s.at : null, look: l.day }; } },
