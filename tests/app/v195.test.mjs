@@ -174,10 +174,10 @@ test('📐 후보 고르기: 고른 코인·박스 돌파 그대로 → 살 자�
   assert.deepEqual(U.suPick([Cc], [Cc], 3).map(x => x.market), [], '🔧 v199 기대를 잰 자리가 문턱 아래면 빈자리를 안 채움');
   assert.deepEqual(U.suPick([{ ...Cc, sim: { knn: { n: 30, ev: 0.1 } } }], [{ ...Cc, sim: { knn: { n: 30, ev: 0.1 } } }], 3).length, 1, '🔧 v199 0 이상 + 시완 장면 + 면 합의 길로 남김');
   assert.equal(U.SU.margin, 0.15);
-  // AI 직원이 볼 후보: 자리 기대 높은 순 (없으면 예전 순서)
+  // AI 직원이 볼 후보: ↩ v226.7 자리 기대 순 뺌 → 코드 점검 없으면 예전 순서 그대로 (5번째 인자 무시)
   const ps = [{ market: 'a', su: { ev: 0.1 } }, { market: 'b', su: { ev: 0.5 } }, { market: 'c' }];
   assert.deepEqual(aiPicksOf(ps, null, 1, 2, p => p?.su?.ev).map(p => p.market), ['a', 'b']);
-  assert.deepEqual(aiPicksOf(ps, null, 1, 1, p => p?.su?.ev).map(p => p.market), ['b']);
+  assert.deepEqual(aiPicksOf(ps, null, 1, 1, p => p?.su?.ev).map(p => p.market), ['a'], 'v226.7: 자리 기대 높은 b 가 앞서지 않음');
   assert.deepEqual(aiPicksOf(ps, null, 1, 1).map(p => p.market), ['a'], '예전');
 });
 

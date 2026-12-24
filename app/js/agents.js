@@ -579,12 +579,13 @@ export function vetoPicks(ctx, io) {
 export const AI_PICKS = 5; // 🔟 v175 AI 직원(뉴스·차트·커뮤니티)이 한 회의에 보는 최대 후보 수 (예전 ⚙ 최대 5개)
 // 🔟 AI 직원이 볼 후보 (원래 순서 그대로 돌려줌): rows(회의 전 코드 점수)가 있으면 기준(minNeed)에 닿을 수 있는 것 중 🎲 시완 추천(sim.ri) 먼저 · 가장 나은 점수 순 cap 개
 //  rows 가 없으면 🎲 시완 추천 먼저 · 나머지는 원래 순서로 cap 개 (simPick 이 맨 뒤에 붙인 추천이 잘리지 않게)
-// 📐 v195 suEv(p): 차트 단타(⚙ chartScalp)면 살 자리 기대 수익 (높은 순 먼저 · 자리 없음은 뒤) · 없으면 예전 순서
+// 📐 v226.7 차트 단타(⚙ chartScalp)도 같은 규칙: 📐 자리 기대 수익(su.ev) 순은 뺌 (1년 성적이 비용 빼면 모든 자리 − 라 순서 근거가 못 됨 · 대표님 결정)
+//  자리 점수는 코드 점수(best) 안에 SUW × 자리 칸으로 그대로 들어감 · 예전 5번째 인자(suEv)는 무시
 // 🎲 v226.6 원복: 자리 없는 시완 추천·고른 코인을 5개 안에 억지로 넣던 must(p) 는 뺌 (대표님 결정)
-export function aiPicksOf(picks, rows, minNeed, cap = AI_PICKS, suEv = null) {
-  const ri = p => (p?.sim?.ri ? 1 : 0), se = p => { const v = suEv ? suEv(p) : null; return Number.isFinite(v) ? v : -99; }, fo = p => (p?.focus ? 1 : 0); // 🎯 v198 부른 코인(즉시 회의·박스 돌파 등)은 기준에 닿을 수 있으면 맨 앞 (🔧 검사: 못 닿으면 살 수 있는 후보 자리를 뺏지 않음)
-  const keep = rows ? rows.filter(r => r.best >= minNeed).sort((a, b) => fo(b.p) - fo(a.p) || (suEv ? se(b.p) - se(a.p) : 0) || ri(b.p) - ri(a.p) || b.best - a.best).slice(0, cap).map(r => r.p)
-    : picks.map((p, i) => [p, i]).sort((a, b) => fo(b[0]) - fo(a[0]) || (suEv ? se(b[0]) - se(a[0]) : 0) || ri(b[0]) - ri(a[0]) || a[1] - b[1]).slice(0, cap).map(x => x[0]);
+export function aiPicksOf(picks, rows, minNeed, cap = AI_PICKS) {
+  const ri = p => (p?.sim?.ri ? 1 : 0), fo = p => (p?.focus ? 1 : 0); // 🎯 v198 부른 코인(즉시 회의·박스 돌파 등)은 기준에 닿을 수 있으면 맨 앞 (🔧 검사: 못 닿으면 살 수 있는 후보 자리를 뺏지 않음)
+  const keep = rows ? rows.filter(r => r.best >= minNeed).sort((a, b) => fo(b.p) - fo(a.p) || b.best - a.best || ri(b.p) - ri(a.p)).slice(0, cap).map(r => r.p)
+    : picks.map((p, i) => [p, i]).sort((a, b) => fo(b[0]) - fo(a[0]) || ri(b[0]) - ri(a[0]) || a[1] - b[1]).slice(0, cap).map(x => x[0]);
   const s = new Set(keep);
   return picks.filter(p => s.has(p));
 }
@@ -659,7 +660,7 @@ export async function runResearch(llm, ctx, io) {
   //  AI 밖 후보: 점수판 줄 ai0 (AI 점수 없음 · parts 에서 AI 직원 칸 뺌 · 토론·매수 안 함 · 기록은 그대로)
   let aiCtx = ctx, aiOut = new Set();
   if (!pr && ctx.snap.picks.length) {
-    const all = ctx.snap.picks, sub = aiPicksOf(all, kPreRows, kPreMin, AI_PICKS, suO ? p => p?.su?.ev : null); // 📐 차트 단타: 살 자리 기대 수익 높은 후보부터
+    const all = ctx.snap.picks, sub = aiPicksOf(all, kPreRows, kPreMin, AI_PICKS); // 📐 v226.7 차트 단타도 부른 코인 → 코드 점수 순 (자리 기대 순 뺌 · 자리 점수는 코드 점수 안에)
     if (sub.length < all.length) {
       aiOut = new Set(all.filter(p => !sub.includes(p)).map(p => p.market)); aiCtx = { ...ctx, snap: { ...ctx.snap, picks: sub } }; ctx.aiCut = aiOut.size;
       const nReach = kPreRows ? kPreRows.filter(r => r.best >= kPreMin).length : null;
