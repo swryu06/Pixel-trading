@@ -612,6 +612,9 @@ export const DEFAULT_SETTINGS = {
   riskPlan: 'shadow',             // 📝🛡 v226.9 리스크 팀 계획서: 'shadow' 기본 (주문 그대로 · 결과만 비교) · 'auto' 증명되면 최종 계획서 숫자로 주문 · 'off'
   huntTaro: 'auto',               // 📈 v225.2 급등 매수 코드 민재: 'auto' 그림자 → 증명되면 차트 점수 낮으면 안 삼 · 'shadow' 기록만 · 'off' 점수 안 냄
   huntBase: 'shadow',             // 🔧 v226.16 하준 급등 전 기준: 'shadow' 기록만 · 'auto' 증명되면 실전 판단에 씀 (늘 ×0.5 · 관문 그대로) · 'off'
+  deskSwap: 'shadow',             // 🎯 v226.19 유진 1시간 교체: 'shadow' 교체할 뻔만 기록·채점 (기본) · 'auto' 증명되면 근무 중 1시간마다 확실히 나은 후보로 교체 · 'off'
+  inspRule: 'shadow',             // 📏 v226.19 다인 임시 규칙 하나씩 채점: 'shadow' 성적만 (기본) · 'auto' 이긴 후보를 확실히 막는 규칙만 끔 (되돌림 있음) · 'off'
+  inspGray: 'shadow',             // 🌫 v226.19 다인 회색 구간 ×0.5: 'shadow' 샀다면만 기록 (기본) · 'auto' 증명되면 문턱 근처 후보 ×0.5 · 'off'
   huntMode: 'auto',               // 🔥 v219 하준 급등 사냥: 'auto' 체결 확인되면 늘 ×0.5 실전 · 'shadow' 기록만 · 'off'
   codeLane: 'on',                 // 📐 v202 코드 전용 매수: 믿을 만한 📐 자리 · 기대 ≥ 문턱 2배 · 확신도 코드 칸 통과면 AI 회의 없이 작게 (1시간 6번) / 'off'
   staleExit: 'on',                // 😴 v202 제자리 정리: 스캘핑 보유가 N분 ±max(0.3%, 비용) 안이면 시장가로 정리 (🐘·직접 주문 안 함) / 'off'

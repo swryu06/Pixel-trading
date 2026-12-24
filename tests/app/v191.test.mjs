@@ -118,7 +118,7 @@ test('🎲 증명 전 다인도 표본 감사 (4개 중 1개): 회의를 끝까�
   const f = I.methods.inspPrep.call(self, r, 's');
   const o = f({ market: 'KRW-AAA' }); assert.equal(o.ip.au, 1); assert.equal(o.ip.a, 1); assert.ok(!o.ip.x);
   // inspPre: 도현 빼기면 증명 전이라도 '사기'가 아니면 표본을 뽑음 (같은 FNV)
-  assert.match(read('app/js/inspect.js'), /zoM \? act !== 'B' : live && act === 'N'/);
+  assert.match(read('app/js/inspect.js'), /zoM \? act === 'N' \|\| \(act === 'W' && !live\) : live && act === 'N'/); // 🔧 v226.19 증명된 🪝 대기는 표본 아님
 });
 
 test('🔍 다인 못 봄 (⚙ 끔 · 규칙 전) · ⚙ 다인 그림자 → 🔧 v192: 도현 안 부름 · 다인 단계만 건너뛰고 토론 → 승우 (한도에 셈)', async () => {

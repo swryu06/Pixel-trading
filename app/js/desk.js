@@ -358,6 +358,22 @@ export function coinProof(rows = [], m, pooled = null, since = 0) {
   if (v.st === 'fail') return { live: false, n: st.n, m: st.m, t: st.t, why: `⛔ 데스크 전체 🧪 ${v.why}` };
   return { live: true, n: st.n, m: st.m, t: st.t, why: st.n ? `🟢 실전 · 기록 ${st.n}묶음 평균 ${st.m}%` : '🟢 실전 (기록 쌓는 중)' };
 }
+// ⛔ 뺀 코인 (목록에서 빠졌다 다시 들어와도 남음): 저장된 ds.ban · 또는 전체 기록(since 없이)이 ⛔ → 이유 '' 이면 아님
+//  🔧 v226.19 묶음: ⛔ helper 하나 (deskswap 이 다시 내보냄) · ds.ban 도 빠진 지 DK.sinceKeepMs(30일) 지나면 since 와 같이 지움 (deskSince)
+export function deskBanOf(ds = {}, rows = [], m) {
+  const b = ds?.ban?.[m]; if (b) return b.why || '⛔';
+  try { const p = coinProof(rows, m, null, 0); if (!p.live && p.n >= DK.minRows && fin(p.t) && p.t <= -1) return p.why; } catch { /* 모름 */ }
+  return '';
+}
+// 지금 ⛔ 인 데스크 코인을 ds.ban 에 남김 (since 뒤 기록 기준 · 바뀌었으면 true)
+export function deskBanKeep(ds, rows = [], now = Date.now()) {
+  let ch = false;
+  for (const m of ds?.coins || []) {
+    if (ds.ban?.[m]) continue;
+    try { const p = coinProof(rows, m, null, ds.since?.[m] || 0); if (!p.live && p.n >= DK.minRows && fin(p.t) && p.t <= -1) { (ds.ban ||= {})[m] = { t: now, why: p.why }; ch = true; } } catch { /* 다음 */ }
+  }
+  return ch;
+}
 // 쉼 (🔥 v219 예전 급등 거래 t.hot 은 안 셈 · 하준 몫): 진 뒤 15분 · 오늘 연속 2번 짐 → 오늘 끝까지 · 최근 실전 15번(5번↑) 합계 < 0 → 3일 · 없으면 null
 export function coinRest(trades = [], m, now = Date.now(), mode = null) {
   const T = trades.filter(t => t?.via === 'desk' && !t.hot && t.market === m && !t.gone && fin(t.pct) && (!mode || t.mode === mode)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
@@ -550,7 +566,7 @@ export const methods = {
     ds.since ||= {}; ds.tlock ||= {}; ds.gone ||= {};
     for (const m of ins) { if (!(ds.since[m] > 0)) ds.since[m] = now; delete ds.gone[m]; delete ds.tlock[m]; }
     for (const m of outs) { if (!(ds.gone[m] > 0)) ds.gone[m] = now; delete ds.tlock[m]; }
-    for (const [m, at] of Object.entries(ds.gone)) if (now - at > DK.sinceKeepMs) { delete ds.gone[m]; if (!ds.coins?.includes(m)) delete ds.since[m]; }
+    for (const [m, at] of Object.entries(ds.gone)) if (now - at > DK.sinceKeepMs) { delete ds.gone[m]; if (!ds.coins?.includes(m)) { delete ds.since[m]; if (ds.ban) delete ds.ban[m]; } } // 🔧 v226.19 묶음: 저장된 ⛔(ds.ban)도 같은 수명
     if (this.deskGc) { this.deskGc(); return; } // 🔥🌒 v213 급등 자리·후보 그림자 코인은 남김
     for (const k of ['dkFl', 'dkC', 'dkBk', 'dkBkH', 'dkPx']) { const o = this[k]; if (o && typeof o === 'object') for (const x of Object.keys(o)) if (!ds.coins.includes(x)) delete o[x]; }
   },
@@ -602,6 +618,7 @@ export const methods = {
       await this.deskWarnLoad(now).catch(() => null);
       if (!this.dkIv && typeof setInterval === 'function') { this.dkIv = setInterval(() => { try { if (!this.timer || !this.deskOn()) { clearInterval(this.dkIv); this.dkIv = null; return; } this.deskFast(); } catch { /* 다음 초 */ } }, DK.evalMs); this.dkIv?.unref?.(); }
       if (selDue(ds.selAt, now) && now - (this.dkSelTry || 0) > 10 * 60e3) { this.dkSelTry = now; await this.deskSelect(now).catch(() => null); }
+      try { this.deskSwapTick?.(now); } catch { /* 🎯 v226.19 1시간 교체 (⚙ deskSwap · 기본 그림자) */ }
       await this.deskBars(now).catch(() => null);
       await this.deskBookPoll(now).catch(() => null);
       if (now - (this.dkProfAt || 0) > 60e3) { this.dkProfAt = now; this.deskProfTick(now).catch(() => null); }
@@ -624,7 +641,10 @@ export const methods = {
     const ds = this.deskS(), v = this.deskL(); let tr = []; try { tr = J.trades().filter(t => t.mode === this.cfg.mode); } catch { tr = []; }
     const st = suState(), evs = pool.map(m => coinEvidence(m, v.rows, tr, st)), pm = poolMean(evs), cands = evs.map(e => deskShrink(e, pm));
     const pins = this.deskPins().filter(m => !warn.has(m) && !isStable(m));
-    const pk = deskPick(cands, ds.coins, pins);
+    //  🔧 v226.19 검사: 🎯 1시간 교체와 서로 되돌리지 않게 — 교체로 들어온 지 6시간 안 된 코인은 지킴 · 교체로 뺀 지 24시간 안 된 코인은 안 데려옴 (deskswap SW.holdMs · SW.backMs)
+    const swIn = (ds.hist || []).filter(h => h?.sw && now - h.at < 6 * 3600e3).flatMap(h => h.in || []).filter(m => ds.coins.includes(m) && !warn.has(m) && !pins.includes(m));
+    const swBack = m => now - (ds.swOut?.[m] ?? -Infinity) < 24 * 3600e3;
+    const pk = deskPick(cands.filter(c => !swBack(c.m)), ds.coins, [...pins, ...new Set(swIn)]);
     ds.coins = pk.coins; ds.cand = cands.sort((a, b) => b.s - a.s).slice(0, 15); ds.selAt = now; ds.pm = pm;
     ds.pool = pool.slice(0, DK.pool); // 🌒 v213 후보 그림자 풀 (🔥 급등은 v219부터 하준 hunt.js)
     if (pk.in.length || pk.out.length) ds.hist.push({ at: now, in: pk.in, out: pk.out });
