@@ -91,6 +91,7 @@ import { methods as bookMethods } from './book.js'; // 📖 v200 실시간 호�
 import { methods as xxMethods } from './exitx.js'; // ⏱🪤💸 v211B 매도 쪽 (그림자 → 증명)
 import { methods as wallMethods } from './wall.js'; // 🧱 v210 호가 벽 매매
 import { methods as deskMethods } from './desk.js'; // 🎯 v212 전담 코인 데스크 (유진)
+import { methods as deskPlusMethods } from './deskplus.js'; // 🔥🌒⚡ v213 유진 강화 (급등 자리 · 후보 그림자 · 선행 가족)
 import { methods as v211Methods } from './v211.js'; // 🟢🎓⚡📏 v211 매수 쪽
 import { methods as gapMethods, gapCloseBelow, gapTrail, gapLine, gapBars, gapOwn } from './catchup.js'; // 📵 v200 앱 꺼짐 보호
 import { methods as bsMethods, bsSet } from './buystr.js'; // 💪🌵📐 v196 매수 강도 · 가뭄 자동 완화 · 자동 맞춤
@@ -504,7 +505,10 @@ export class Engine {
       this.rt ||= new Realtime({ onTick: t => this.onRtTick(t), onBar: b => this.onRtBar(b), onBook: b => { try { this.onRtBook?.(b); } catch { /* 다음 */ } try { this.deskBook?.(b); } catch { /* 다음 */ } }, onError: msg => { try { errAdd('error', msg, 'realtime.js'); } catch { /* 기록만 */ } } });
       this.rt.start();
       const st = this.st;
-      this.rt.want(rtCodes({ held: st.positions.map(p => p.market), pending: [st.pending?.market, ...(st.waits || []).map(w => w.market), ...(this.deskCodes?.() || [])].filter(Boolean), cands: (st.watch?.coins || []).map(c => c.m) }));
+      const base = { held: st.positions.map(p => p.market), pending: [st.pending?.market, ...(st.waits || []).map(w => w.market), ...(this.deskCodes?.() || [])].filter(Boolean), cands: (st.watch?.coins || []).map(c => c.m) }, c0 = rtCodes(base);
+      // 🌒 v213 유진 후보 그림자: 위 순서(보유 → BTC → 결재·대기 → 데스크 → 회의 후보) 다음 남은 자리에만 (30개 상한 · 넘으면 15분마다 돌려 가며)
+      let ex = []; try { ex = this.deskFlowCodes?.(RT.maxCodes - c0.length) || []; } catch { ex = []; }
+      this.rt.want(ex.length ? rtCodes({ ...base, cands: [...base.cands, ...ex] }) : c0);
     } catch (e) { this.rtErr(e); }
   }
 
@@ -2296,6 +2300,7 @@ Object.assign(Engine.prototype, leverMethods); // 📋 v176
 Object.assign(Engine.prototype, xxMethods); // ⏱🪤💸 v211B
 Object.assign(Engine.prototype, wallMethods); // 🧱 v210 호가 벽
 Object.assign(Engine.prototype, deskMethods); // 🎯 v212 전담 데스크
+Object.assign(Engine.prototype, deskPlusMethods); // 🔥🌒⚡ v213 유진 강화
 Object.assign(Engine.prototype, evMethods); // 🎯 v179 기대 수익 관문
 Object.assign(Engine.prototype, tnMethods); // 🏆🤝 v180 토너먼트 · 합의실
 Object.assign(Engine.prototype, cnbMethods); // 🤝 v182 합의 가점
