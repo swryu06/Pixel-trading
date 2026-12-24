@@ -292,6 +292,6 @@ export const methods = {
   // 🧹 계좌에 이미 없는 포지션(빗썸 앱에서 직접 판 것): 학습용 정보는 빼고 손익만 '수동 정리'로 기록
   goneTrade(t, f) {
     const { at, pid, market, name, entry, exit, pnl, pct, holdMin, mode, auto, opened } = t;
-    return { at, pid, market, name, entry, exit, pnl, pct, why: 'gone', holdMin, mode, auto, opened, gone: true, ...(f?.dust ? { dust: true } : {}) };
+    return { at, pid, ...(t.no ? { no: t.no } : {}), ...(t.mno ? { mno: t.mno } : {}), market, name, entry, exit, pnl, pct, why: 'gone', holdMin, mode, auto, opened, gone: true, ...(f?.dust ? { dust: true } : {}) }; // 🧾 v226.11 번호도
   },
 };

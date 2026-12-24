@@ -16,7 +16,7 @@ export const laneKo = p => { const v = VIA_TG[p?.via || 'meet'] || String(p?.via
 const won = x => Math.round(+x || 0).toLocaleString('ko-KR');
 const sgn = x => (x >= 0 ? '+' : '−');
 const pctS = (x, d = 2) => `${sgn(x)}${Math.abs(+x || 0).toFixed(d)}`;
-const nm = p => String(p?.name || p?.market?.slice(4) || '?').slice(0, 24);
+const nm = p => String(p?.name || p?.market?.slice(4) || '?').slice(0, 24) + (Number.isInteger(+p?.no) && +p.no > 0 ? ` T-${+p.no}` : ''); // 🧾 v226.11 매매 번호
 export const kstDate = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
 
 // ── 글 모양 (짧은 한국어 · 그냥 글)
@@ -183,7 +183,7 @@ export function tgSell(pos, x, cfg) {
   try {
     if (!wants(cfg, 'tgSell')) return;
     const n = (pos?.outs || []).length;
-    tgSend(sellText({ name: pos?.name, market: pos?.market, mode: pos?.mode, ...x }, cfg), `s:${pos?.id}:${x.half ? 'h' + n : 'f'}`, cfg);
+    tgSend(sellText({ name: pos?.name, market: pos?.market, mode: pos?.mode, ...(pos?.no ? { no: pos.no } : {}), ...x }, cfg), `s:${pos?.id}:${x.half ? 'h' + n : 'f'}`, cfg);
   } catch { /* 그대로 */ }
 }
 
