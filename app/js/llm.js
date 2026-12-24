@@ -57,11 +57,39 @@ export function costUSD(model, u = {}, batch = false) {
 //  (한 번만 쓰는 지시문엔 표시 안 함: 저장 값 2배만 내고 못 읽으면 손해)
 const DYN = '\u2063D\u2063', END = '\u2063E\u2063';
 export const dyn = t => t ? DYN + t + END : '';
-export function splitSystem(system) {
-  const moved = [];
-  const stat = String(system || '').replace(/\u2063D\u2063([\s\S]*?)\u2063E\u2063/g, (_, t) => { moved.push(t); return ''; }).replace(/\n{2,}/g, '\n');
-  return { stat, moved };
+// 💾 v225.5 가끔만 바뀌는 부분(개인 수칙·교훈·채점 성적·과외·공유 기억): dyn 과 똑같이 [지금 상황]으로 옮김 (다른 직원은 예전과 글자 하나 안 다름)
+//  r = 얼마나 드물게 바뀌나 (1 아주 드묾 · 2 거래마다 · 3 채점마다) → 승우 캐시에서 드문 것부터 앞에, 묶음마다 캐시 표시
+export const dynS = (t, r = 2) => t ? `\u2063S${r}\u2063` + t + END : '';
+// 💾 v225.5 회의마다 켜졌다 꺼졌다 하는 고정 문장(숫자 토론 설명): 승우 캐시에선 캐시 표시 뒤 매번 바뀌는 묶음 맨 앞 (회의 자료보다는 앞 · 그 밖엔 제자리 그대로)
+export const late = t => t ? '\u2063L\u2063' + t + END : '';
+const MARK = /\u2063(D|S\d|L)\u2063([\s\S]*?)\u2063E\u2063/g;
+// 지시문을 고정 · 뒤로 뺄 문장(late) · 옮길 줄(items: 원래 순서, kind D 매번 / S 가끔)로 나눔
+export function splitParts(system, inlineLate = false) {
+  const items = [], lates = [];
+  const stat = String(system || '').replace(MARK, (_, k, t) => {
+    if (k === 'L') { if (inlineLate) return t; lates.push(t); return ''; }
+    items.push(k === 'D' ? { t, kind: 'D', r: 9 } : { t, kind: 'S', r: +k.slice(1) }); return '';
+  }).replace(/\n{2,}/g, '\n');
+  return { stat, items, lates };
 }
+export function splitSystem(system) {
+  const { stat, items } = splitParts(system, true);
+  return { stat, moved: items.map(x => x.t) };
+}
+// 💾 v225.5 승우 캐시 시간 고르기 (순수 함수): 같은 고정 지시문을 보낸 시작~시작 간격(분)들로 한 번 부를 때 고정 부분 값의 기대치를 비교
+//  5분 캐시: 간격 < 5분이면 읽기(readX) · 아니면 다시 저장 1.25배 / 1시간 캐시: 간격 < 60분이면 읽기 · 아니면 저장 2배 / 캐시 안 씀: 1배
+//  보통 간격(가운데 값)이 4.5~55분이고 1시간 쪽이 싸면 '1h', 아니면 '5m' (5분도 늘 놓쳐 1배보다 비싸면 'none': 저장 값만 버림)
+export const ACE_TTL = Object.freeze({ minGaps: 3, keep: 12, lo: 4.5, hi: 55, life5: 5, life1h: 60, w5: 1.25, w1h: 2 });
+export function chooseTtl(gapsMin, readX = 0.1, P = ACE_TTL) {
+  const g = (gapsMin || []).filter(x => Number.isFinite(x) && x >= 0).slice(-P.keep);
+  if (g.length < P.minGaps) return { ttl: null, n: g.length, why: '간격 기록 부족' };
+  const avg = a => a.reduce((s, x) => s + x, 0) / a.length;
+  const c5 = avg(g.map(x => x < P.life5 ? readX : P.w5)), c1h = avg(g.map(x => x < P.life1h ? readX : P.w1h));
+  const so = [...g].sort((a, b) => a - b), med = so.length % 2 ? so[(so.length - 1) / 2] : (so[so.length / 2 - 1] + so[so.length / 2]) / 2;
+  const ttl = med > P.lo && med < P.hi && c1h < c5 && c1h < 1 ? '1h' : c5 < 1 ? '5m' : 'none'; // 🔧 검사: 1시간도 캐시 안 씀(1배)보다 싸야 고름
+  return { ttl, n: g.length, med, c5, c1h, why: ttl === '1h' ? `보통 ${med.toFixed(1)}분 간격 → 1시간이 쌈` : ttl === '5m' ? '5분 안에 자주 다시 부름' : '간격이 길어 캐시가 늘 식음' };
+}
+const GAP_DAY = 24 * 3600e3;
 export const CACHE_WINDOW = 55 * 60e3;
 // 지시문 지문 (FNV-1a 두 개 + 길이): 긴 지시문 전체를 폰에 저장하지 않으려고
 export function fingerprint(t) {
@@ -87,26 +115,71 @@ export async function withNetRetry(fn, waits = NET_WAITS) {
   }
 }
 export class LLM {
-  constructor({ apiKey, model, collectModel, agentModels, onCost, seenStore }) {
+  constructor({ apiKey, model, collectModel, agentModels, onCost, seenStore, gapStore }) {
     this.model = model; this.collectModel = collectModel || ''; this.agentModels = agentModels || {};
     this.onCost = onCost || (() => {}); this.netWaits = NET_WAITS;
     this.client = apiKey ? new Anthropic({ apiKey, dangerouslyAllowBrowser: true, maxRetries: 2 }) : null;
     // 고정 지시문(짧은 지문) → 마지막으로 보낸 시각. 💾 폰에 저장해서 앱이 다시 켜져도 캐시 표시를 이어감
     this.seenStore = seenStore || null;
     this.seen = new Map(Object.entries(this.seenStore?.load() || {}));
+    // 💾 v225.5 승우 고정 지시문(지문)별 최근 부른 시각들 → 실제 간격으로 캐시 시간 고르기 (폰에 저장 · 하루 넘게 안 쓴 지문은 지움)
+    this.gapStore = gapStore || null; this.gaps = null;
+  }
+  callGaps(fp, now) { // fp: 모델 + 지문 (캐시는 모델마다 따로)
+    if (!this.gaps) { let g = {}; try { g = this.gapStore?.load() || {}; } catch { g = {}; } this.gaps = new Map(Object.entries(g).filter(([, v]) => Array.isArray(v))); }
+    for (const [k, v] of this.gaps) if (!(now - (v.at(-1) || 0) < GAP_DAY)) this.gaps.delete(k);
+    const ts = this.gaps.get(fp) || [];
+    if (!(ts.at(-1) >= now)) ts.push(now);
+    const keep = ts.slice(-(ACE_TTL.keep + 1)); this.gaps.set(fp, keep);
+    try { this.gapStore?.save(Object.fromEntries(this.gaps)); } catch { /* 저장 실패해도 요청은 그대로 */ }
+    return keep.slice(1).map((t, i) => (t - keep[i]) / 60e3);
+  }
+  // 💾 v225.5 승우 요청: 내용·순서 의미는 그대로, 글자 그대로 같은 앞부분을 길게
+  //  system = [고정 지시문 ◆]
+  //  user   = [지금 상황: 아주 드문 줄(수칙·공유 기억) ◆] + [가끔 줄(과외·교훈·성적) ◆] + [숫자 토론 설명(켜진 회의만) + 매번 바뀌는 줄 + 회의 자료]   (◆ = 캐시 표시)
+  //  🔧 검사: 숫자 토론 설명이 캐시 표시 앞에 있으면 켜고 끌 때 뒤 묶음 캐시가 다 깨짐 → 표시 뒤로
+  //  이어 붙인 글은 예전 [지금 상황] 글과 같은 내용 (가끔 줄은 드문 것부터 앞에 · 매번 바뀌는 줄보다 앞에 있던 것만 옮김)
+  buildAce(system, user, now = Date.now(), readX = 0.1, model = '') {
+    const { stat, items, lates } = splitParts(system);
+    for (const [k, t] of this.seen) if (now - t > CACHE_WINDOW) this.seen.delete(k);
+    const fp = stat ? fingerprint(stat) : '';
+    const hot = !!fp && this.seen.has(fp);
+    if (fp) { this.seen.set(fp, now); this.seenStore?.save(Object.fromEntries(this.seen)); }
+    const pick = fp ? chooseTtl(this.callGaps((model ? model + ':' : '') + fp, now), readX) : { ttl: 'none' };
+    const ttl = pick.ttl || (hot ? '1h' : 'none'); // 간격 기록이 모자라면 예전 규칙 (55분 안에 본 지시문이면 1시간)
+    const cc = ttl === '1h' ? { cache_control: { type: 'ephemeral', ttl: '1h' } } : ttl === '5m' ? { cache_control: { type: 'ephemeral' } } : {};
+    const sys = stat ? [{ type: 'text', text: stat, ...cc }] : [];
+    let lead = 0; while (lead < items.length && items[lead].kind === 'S') lead++;
+    const semi = items.slice(0, lead).map((x, i) => ({ ...x, i })).sort((a, b) => a.r - b.r || a.i - b.i);
+    const marked = [semi.filter(x => x.r <= 1), semi.filter(x => x.r > 1)].filter(a => a.length);
+    const blocks = marked.map((a, k) => ({ type: 'text', text: (k ? '\n' : '[지금 상황]\n') + a.map(x => x.t).join('\n'), ...cc }));
+    const L = lates.join('').trim(), D = items.slice(lead).map(x => x.t);
+    // 매번 바뀌는 묶음: [숫자 토론 설명] → [매번 바뀌는 줄] → 회의 자료 (지시가 자료보다 앞인 것은 예전과 같음)
+    const parts = [...(L ? [L] : []), ...(D.length ? [(blocks.length ? '' : '[지금 상황]\n') + D.join('\n')] : [])];
+    const tail = parts.length ? (blocks.length ? (L ? '\n\n' : '\n') : '') + parts.join('\n\n') + `\n\n${user}` : (blocks.length ? `\n\n${user}` : user);
+    const content = blocks.length || parts.length ? [...blocks, { type: 'text', text: tail }] : user;
+    return { system: sys.length ? sys : undefined, messages: [{ role: 'user', content }], hot, ttl, pick };
   }
   // 고정 지시문과 사용자 메시지를 만들고, 1시간 안에 같은 지시문을 보냈으면 캐시 표시
   // 🤝 shared: 여러 직원이 똑같이 받는 회의 자료. 지시문 맨 앞에 두고 5분 캐시 → 같은 회의의 두 번째 직원부터 자료값 5%
   //  (자료가 앞에 오면 그 뒤 지시문의 1시간 캐시는 못 씀: 자료가 지시문보다 훨씬 커서 이쪽이 이득)
-  build(system, user, now = Date.now(), shared = '') {
+  // 💾 v225.4 lead: 회의 자료(shared)를 나눠 쓰는 직원들이 글자 하나까지 똑같이 받는 고정 지시문 (강혁·동헌 공통 규칙).
+  //  자료보다 앞에 두고 1시간 캐시 → 자료를 처음 올리는 쪽(강혁)도 지난 회의의 고정 지시문을 캐시로 읽음
+  //  (예전엔 자료가 맨 앞이라 강혁은 늘 저장만 하고 읽은 적이 거의 없었음 · 동헌은 강혁이 올린 자료+규칙을 그대로 읽음)
+  build(system, user, now = Date.now(), shared = '', lead = '') {
+    if (lead && !shared) { system = system ? lead + '\n' + system : lead; lead = ''; } // 🩹 자료 없이 lead 만 오면 지시문에 합침 (빠뜨리지 않음)
     const { stat, moved } = splitSystem(system);
+    const L = shared && lead ? splitSystem(lead) : { stat: '', moved: [] };
     for (const [k, t] of this.seen) if (now - t > CACHE_WINDOW) this.seen.delete(k);
-    const fp = stat && !shared ? fingerprint(stat) : '';
+    const fp = stat && !shared ? fingerprint(stat) : L.stat ? fingerprint(L.stat) : '';
     const hot = !!fp && this.seen.has(fp);
     if (fp) { this.seen.set(fp, now); this.seenStore?.save(Object.fromEntries(this.seen)); }
+    const h1 = hot ? { cache_control: { type: 'ephemeral', ttl: '1h' } } : {};
+    const top = L.stat ? [{ type: 'text', text: L.stat, ...h1 }] : []; // 1시간 캐시는 5분 캐시보다 앞에 와야 함
     const head = shared ? [{ type: 'text', text: `[회의 자료]\n${shared}`, cache_control: { type: 'ephemeral' } }] : [];
-    const body = stat ? [{ type: 'text', text: stat, ...(hot ? { cache_control: { type: 'ephemeral', ttl: '1h' } } : {}) }] : [];
-    const sys = head.length || body.length ? [...head, ...body] : undefined;
+    const body = stat ? [{ type: 'text', text: stat, ...(shared ? {} : h1) }] : [];
+    const sys = top.length || head.length || body.length ? [...top, ...head, ...body] : undefined;
+    moved.push(...L.moved); // 바뀌는 부분 순서는 예전 지시문 순서 그대로 (직원 머리말 → 공통 규칙)
     const content = moved.length ? `[지금 상황]\n${moved.join('\n')}\n\n${user}` : user;
     return { system: sys, messages: [{ role: 'user', content }], hot };
   }
@@ -116,12 +189,12 @@ export class LLM {
   }
   // schema 가 있으면 JSON 으로 받습니다. tools 가 있으면(웹 검색) 텍스트로 받습니다.
   // who: 직원 이름. ⚙에서 직원별로 고른 모델이 있으면 그걸 씁니다 (자료 수집 직원만)
-  async ask({ system, user, schema, effort = 'medium', tools, maxTokens = 16000, tier, who, model: force, noThink = false, shared = '', side = false }) { // 🔧 v199 side: 복기·잡담·보고·교훈 (하루 예산의 곁 일 몫으로 셈)
+  async ask({ system, user, schema, effort = 'medium', tools, maxTokens = 16000, tier, who, model: force, noThink = false, shared = '', lead = '', side = false, aceCache = false }) { // 🔧 v199 side: 복기·잡담·보고·교훈 (하루 예산의 곁 일 몫으로 셈)
     let model = this.modelFor(who, tier, force);
     if (!this.client) throw new Error('Claude API 키가 없습니다');
     const effort0 = effort;
     if (isFable(model)) effort = FABLE_STEP[effort] || effort;
-    const built = this.build(system, user, Date.now(), shared), messages = built.messages; system = built.system;
+    const built = aceCache && !shared ? this.buildAce(lead ? (system ? lead + '\n' + system : lead) : system, user, Date.now(), cacheReadX(model), model) : this.build(system, user, Date.now(), shared, lead), messages = built.messages; system = built.system; // 💾 v225.5 승우 결재: 앞부분 고정 + 실제 간격으로 캐시 시간 · v225.4 lead 는 회의 자료와 함께 (승우 결재엔 lead 없음 · 혹시 오면 지시문 앞에 합침)
     let output_config = { effort };
     if (schema) output_config.format = { type: 'json_schema', schema };
     let res, usd = 0, outUSD = 0; const tok = side ? { side: 1 } : {}; const sources = []; const searchErrors = [];

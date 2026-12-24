@@ -53,7 +53,7 @@ const H = s => createHash('sha256').update(String(s ?? '')).digest('hex').slice(
 //  🔧 v206 검토: 예전 '숫자 지어내지 마세요' 줄과 합침 → 합친 줄을 예전 줄로 되돌려 비교
 const { NG_PRE } = await import('../../app/js/numground.js');
 const OLD_NG = '주어진 데이터에 없는 숫자는 지어내지 마세요. 근거를 말할 때는 [T1], [N2] 같은 근거 ID를 붙이세요. 데이터가 부족하면 부족하다고 말하세요.';
-const noNg = s => String(s ?? '').split(NG_PRE).join(OLD_NG);
+const noNg = s => String(s ?? '').split(NG_PRE).join(OLD_NG).replace(/\u2063S\d\u2063/g, '\u2063D\u2063'); // 💾 v225.5 dynS(가끔 바뀌는 줄) = dyn + 얼마나 드문지 표시 (보내는 글은 같음)
 const promptHashes = calls => calls.filter(c => ['BULL', 'BEAR', 'ZEN', 'ACE'].includes(c.who)).map(c => [c.who, H(noNg(c.system)), H(c.shared), H(c.user)].join(':'));
 
 test('⚙ 숫자 토론 끔 = 예전 토론: 강혁·동헌·도현·승우 지시문이 글자 하나까지 그대로 (라운드 2번 · 교훈 · 상대 발언 · dc 없음)', async () => {
@@ -108,7 +108,7 @@ const nctx = (o = {}, x = {}) => {
   };
 };
 const nio = () => { const said = [], notes = []; return { said, notes, say: (a, t) => said.push([a, t]), busy() {}, note: (a, n) => notes.push([a, n]), recall: () => [{ date: '2026-12-02', market: 'KRW-AAA', outcome: '이익', text: SENT.recall }] }; };
-const all = c => `${c.system}\n${c.shared || ''}\n${c.user}`;
+const all = c => `${c.lead || ''}\n${c.system}\n${c.shared || ''}\n${c.user}`;
 
 test('🗣 눈가림: 강혁·동헌은 점수판 합계·문턱·⭐·지난 교훈·수칙·상대 발언을 못 봄 · 분석 직원 결과와 숫자표는 봄 · 라운드 2·경계선이어도 한 번씩', async () => {
   mem.clear();
@@ -363,7 +363,7 @@ test('🗣 저장 · 카드 · 📸 한 장 요약 · 📋 직무표 · ⚙ · �
   assert.match(main, /f\.elements\.debateNumeric\.value = String\(c\.debateNumeric !== false\)/);
   assert.match(main, /c\.debateNumeric = f\.elements\.debateNumeric\.value !== 'false'/);
   assert.match(main, /renderDebate\(\); \/\/ 🗣/);
-  assert.match(sw, /'js\/debatestats\.js'/); assert.match(sw, /const V = 'pt-v226'/);
+  assert.match(sw, /'js\/debatestats\.js'/); assert.match(sw, /const V = 'pt-v226.8'/);
 });
 
 test('🗣 숫자 토론 도우미: 직원 결과 줄 · 검산 표시 · dc 크기 제한', () => {

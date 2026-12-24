@@ -141,7 +141,7 @@ test('🎯 엔진: 실시간 신호 → 바로 회의 (매수 유형 instant · 
   assert.equal(r.m, 'KRW-XRP'); assert.equal(met.length, 1);
   assert.equal(met[0].kind, 'instant'); assert.deepEqual(met[0].focus.map(f => [f.market, f.name, f.im]), [['KRW-XRP', '리플', 'rt']]);
   assert.match(met[0].text, /^🎯 실시간 급변: 리플 1분 저점 대비 \+1\.52% \(후보\) → 즉시 회의$/);
-  assert.equal(met[0].who, 'WATCH');
+  assert.equal(met[0].who, 'TAPE'); // 🔥 v226.5 후보 급변은 하준
   assert.deepEqual(S.load(IM.key).meet, { rt: 1 });
   assert.equal(await e.imTick(e.ph(), true, now + 60e3), null, '3분 간격');
   // 업비트 · 바이낸스 · 시완 신호도 같은 길 (우선: 업비트 → 바이낸스 → 실시간 → 시완)
@@ -278,7 +278,7 @@ test('🎯 엔진 연결: 진짜 엔진에 붙음 · 체결 기록 · 업비트�
 });
 
 test('📦 v198: SW pt-v198 + instant.js · ⚙ instantMeet (켬 기본 · 화면 칸) · 📋 현황판 줄 · README', () => {
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v226';$/m); assert.match(sw, /'js\/instant\.js'/);
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v226.8';$/m); assert.match(sw, /'js\/instant\.js'/);
   assert.match(read('app/index.html'), /<select name="instantMeet"><option value="on">/);
   const main = read('app/js/main.js'); assert.match(main, /c\.instantMeet = f\.elements\.instantMeet\.value === 'off' \? 'off' : 'on'/); assert.match(main, /rtBoardHtml\(\) \+ imBoardHtml\(\)/);
   assert.match(read('app/js/settingsui.js'), /instantMeet: \['rules', '🎯 즉시 회의'/);

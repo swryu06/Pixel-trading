@@ -195,7 +195,7 @@ test('💾 예전(v175 전) 백업을 불러오면 그 백업에 없는 증명 �
   for (const k of r.reset) assert.equal(mem.get('pt.' + k), undefined, k);
   assert.equal(mem.get('pt.scoreBar'), '{"v":1}', '백업에 있는 건 백업 값');
   for (const k of ['combo175', 'kimp175', 'feeLearn175', 'simUp', 'hourBar', 'makerBar', 'protOff', 'newsGate']) assert.ok(B.LEVER_KEYS.includes(k), k);
-  assert.match(B.restoreMsg(r), /증명 장치 22개는 처음부터 다시 증명/); // 📊 v190 cfState // v176 protOff · newsGate · v179 evDaily · evGate · evModel · v180 tnDaily · tnState · cnModel · v182 cnbDaily · cnbState · v186 bigLog · bigState · v187 bigDca 포함 // 합친 뒤: 안내 한 줄은 backup.js restoreMsg (main.js 가 씀)
+  assert.match(B.restoreMsg(r), /증명 장치 23개는 처음부터 다시 증명/); // 🗣📏 v225.7 dvState // 📊 v190 cfState // v176 protOff · newsGate · v179 evDaily · evGate · evModel · v180 tnDaily · tnState · cnModel · v182 cnbDaily · cnbState · v186 bigLog · bigState · v187 bigDca 포함 // 합친 뒤: 안내 한 줄은 backup.js restoreMsg (main.js 가 씀)
   assert.match(read('app/js/main.js'), /restoreMsg\(r\)/);
   assert.ok(Array.isArray(r.failed) && r.partial === false, 'B 결과 모양도 그대로');
 });

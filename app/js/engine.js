@@ -76,6 +76,7 @@ import './protgate.js'; // 🛡 v176 검사: 보호 장치 자동 풀기 증명 
 import { methods as evMethods } from './evgate.js';
 import { methods as tnMethods } from './tourney.js';
 import { methods as cnbMethods } from './cnbonus.js'; // 🤝 v182 합의 가점
+import { methods as dvMethods } from './debval.js'; // 🗣📏 v225.7 토론 가치 · 근거별 무게 (그림자 → 증명 · 매매 안 바꿈)
 import { methods as cfMethods, cfBase, preCnb } from './chartfeat.js'; // 📊 v190 차트 특징
 import { methods as bigMethods, BIG_NOTE, bigSize } from './biglane.js';
 import { methods as zoMethods } from './zenoff.js'; // 🧑‍⚖️ v191 도현 빼기
@@ -164,7 +165,7 @@ export class Engine {
     // 🧹 한 번만: 오늘 AI 사용액을 0으로 (사용자 요청, 버튼 없이). 표시는 pt.aiDayZero 로 남겨 다시 안 함
     if (!S.load('aiDayZero', null)) { this.st.day.aiKRW = 0; S.save('aiDayZero', { at: Date.now() }); S.saveState(this.st); }
     this.api = bithumbFor(this.cfg);
-    this.llm = new AI({ claudeKey: this.cfg.claudeKey, model: this.cfg.model, agentModels: { ...S.DEFAULT_SETTINGS.agentModels, ...this.cfg.agentModels }, seenStore: { load: () => S.load('cacheSeen', {}), save: m => S.save('cacheSeen', m) }, onCost: (usd, u, who) => {
+    this.llm = new AI({ claudeKey: this.cfg.claudeKey, model: this.cfg.model, agentModels: { ...S.DEFAULT_SETTINGS.agentModels, ...this.cfg.agentModels }, seenStore: { load: () => S.load('cacheSeen', {}), save: m => S.save('cacheSeen', m) }, gapStore: { load: () => S.load('cacheGaps', {}), save: m => S.save('cacheGaps', m) }, onCost: (usd, u, who) => {
       this.creditBack(); // AI 호출이 됐으면 충전된 것
       this.st.day.aiKRW += usd * this.cfg.usdKrw;
       if (u?.side) this.st.day.aiSide = (this.st.day.aiSide || 0) + usd * this.cfg.usdKrw; // 🔧 v199 곁 일 몫
@@ -678,6 +679,7 @@ export class Engine {
     try { this.makerTick?.(); this.hourTick?.(); } catch { /* 💱🕒 v173 기록·확인만: 실패해도 매매 그대로 */ }
     try { this.evTick?.(); } catch { /* 🎯 v179 배우기·증명만 (10분마다 · 6시간에 한 번 배움): 실패해도 매매 그대로 */ }
     try { this.cfTick?.(); } catch { /* 📊 v190 차트 특징 증명 (하루 한 번) */ }
+    try { this.dvTick?.(); } catch { /* 🗣📏 v225.7 근거별 무게 판정만 (10분마다 · 채점 회의 +10번마다): 실패해도 매매 그대로 */ }
     try { this.cnbTick?.(); } catch { /* 🤝 v182 합의 가점 날짜 닫기·증명만 (10분마다 · 하루 한 번): 실패해도 매매 그대로 */ }
     try { this.tnTick?.(); } catch { /* 🏆🤝 v180 토너먼트·합의실 배우기·증명만 (10분마다 · 6시간에 한 번 배움 · 밀린 날 3일씩): 실패해도 매매 그대로 */ }
     this.v175Tick?.(); // 🌏💸✖ v175 증명 검사 (10분마다 · 실패해도 매매와 무관)
@@ -1226,9 +1228,10 @@ export class Engine {
       const price = m => res.board.find(b => b.market === m)?.price;
       for (const [src, rep] of [['TARO', res.analysts.t], ['DIANA', res.analysts.d], ['NOVA', res.analysts.n], ['LEVI', res.analysts.l], ['VIBE', res.analysts.v], ['TAPE', res.analysts.k], ['TARO_CODE', res.analysts.tc]])
         for (const it of rep?.reused ? [] : rep?.items || []) if ((it.score || it.inp) && price(it.market)) J.recordPrediction({ at, market: it.market, name: it.market, price: price(it.market), verdict: it.score > 0 ? 'UP' : it.score < 0 ? 'DOWN' : 'FLAT', conf: null, score: it.score, src, horizonH: SHORT_SRC.has(src) && isScalp(this.cfg) ? SHORT_H : this.horizonH(), ...(it.inp ? { inp: it.inp } : {}) }); // 🔢 코드 직원은 본 숫자(inp)도 남김 → 🔧 자동 조정이 기준만 바꿔 다시 채점 (0점도 'FLAT'으로)
+      const dvOf = r => { try { const d = Array.isArray(r.dc) ? this.dvFor?.(res.board, r.market, r.dc.slice(0, 6)) : null; return d ? { dv: d } : {}; } catch { return {}; } }; // 🗣📏 v225.7 합의 토론 없이·넣음·근거 무게 (기록만)
       for (const r of [res, ...(res.others || []), ...(res.extras || [])]) {
-        if (r.zo) J.recordPrediction({ at, market: r.market, name: r.name, price: r.pick?.ticker?.price ?? r.board?.find(b => b.market === r.market)?.price ?? null, verdict: 'DEB', conf: null, zo: 1, ia: r.zo.ia ?? null, ...(r.zo.s ? { s: 1 } : {}), ...(r.zo.cap ? { cap: 1 } : {}), ...(r.zo.b ? { b: 1 } : {}), ...(Array.isArray(r.dc) ? { dc: r.dc.slice(0, 6) } : {}), src: 'DEB', horizonH: this.horizonH() }); // 🧑‍⚖️ v191 도현 빼기: 다인 판정·확실·한도·매수 + 🗣 숫자 주장 검산 (도현 줄 대신 · 🗣 숫자 토론 성적이 같이 읽음)
-        if (r.zen && !r.zen.skipped && !r.zen.zo) J.recordPrediction({ at, market: r.market, name: r.name, price: r.pick.ticker.price, verdict: r.zen.verdict, conf: r.zen.conviction, ...(r.zen.forced ? { forced: r.zen.forced } : {}), ...(r.zen.risk_codes?.length ? { codes: r.zen.risk_codes } : {}), ...(r.zen.zb ? { zb: r.zen.zb } : {}), ...(r.zen.zc ? { zc: r.zen.zc } : {}), ...(Array.isArray(r.dc) ? { dc: r.dc.slice(0, 6) } : {}), src: 'ZEN', horizonH: this.horizonH() }); // 🗣 dc: 숫자 토론 주장 검산 (강혁 B · 동헌 R · ✅1 ❌0 ⚪-1)
+        if (r.zo) J.recordPrediction({ at, market: r.market, name: r.name, price: r.pick?.ticker?.price ?? r.board?.find(b => b.market === r.market)?.price ?? null, verdict: 'DEB', conf: null, zo: 1, ia: r.zo.ia ?? null, ...(r.zo.s ? { s: 1 } : {}), ...(r.zo.cap ? { cap: 1 } : {}), ...(r.zo.b ? { b: 1 } : {}), ...(Array.isArray(r.dc) ? { dc: r.dc.slice(0, 6) } : {}), src: 'DEB', ...dvOf(r), horizonH: this.horizonH() }); // 🧑‍⚖️ v191 도현 빼기: 다인 판정·확실·한도·매수 + 🗣 숫자 주장 검산 (도현 줄 대신 · 🗣 숫자 토론 성적이 같이 읽음)
+        if (r.zen && !r.zen.skipped && !r.zen.zo) J.recordPrediction({ at, market: r.market, name: r.name, price: r.pick.ticker.price, verdict: r.zen.verdict, conf: r.zen.conviction, ...(r.zen.forced ? { forced: r.zen.forced } : {}), ...(r.zen.risk_codes?.length ? { codes: r.zen.risk_codes } : {}), ...(r.zen.zb ? { zb: r.zen.zb } : {}), ...(r.zen.zc ? { zc: r.zen.zc } : {}), ...(Array.isArray(r.dc) ? { dc: r.dc.slice(0, 6) } : {}), src: 'ZEN', ...dvOf(r), horizonH: this.horizonH() }); // 🗣 dc: 숫자 토론 주장 검산 (강혁 B · 동헌 R · ✅1 ❌0 ⚪-1)
         if (r.ace) J.recordPrediction({ at, market: r.market, name: r.name, price: r.pick.ticker.price, verdict: r.ace.decision, conf: r.ace.confidence, ...(r.ace.forced ? { forced: r.ace.forced } : {}), ...(r.ace.noCal ? { noCal: true } : {}), ...(r.ace.code ? { code: true } : {}), ...(r.ace.risk_codes?.length ? { codes: r.ace.risk_codes.slice(0, 6) } : {}), ...(Number.isFinite(r.ace.conf0) ? { c0: r.ace.conf0 } : {}), ...(Number.isFinite(r.ace.ngS) ? { ngS: r.ace.ngS } : {}), src: 'ACE', horizonH: this.horizonH() }); // 🤖 code: 승우 대신 코드가 정한 판정 (🔁 오답노트에서 뺌)
       }
       });
@@ -2332,7 +2335,7 @@ export class Engine {
         ...(pos.px0 ? { px0: pos.px0, t0: pos.t0, ...(pos.dipD ? { dipD: pos.dipD } : {}), ...(pos.ch ? { ch: 1 } : {}) } : {}), ...(pos.sp0 ? { sp0: pos.sp0, tp0: pos.tp0 } : {}), ...(pos.nml ? { nml: pos.nml } : {}), ...(pos.kn ? { kn: pos.kn, planSrc: pos.planSrc } : {}), ...(pos.su ? { su: pos.su } : {}), ...(pos.xc ? { xc: pos.xc } : {}), ...(pos.fd ? { fd: { ...(pos.fd.p ? { p: pos.fd.p } : {}), ...(pos.fd.wk ? { wk: pos.fd.wk } : {}) } } : {}), ...(pos.beSoon ? { bs: 1 } : {}), ...(Number.isFinite(pos.cfv) ? { cfv: pos.cfv, ...(pos.cfw ? { cfw: pos.cfw } : {}), ...(pos.cfc ? { cfc: pos.cfc } : {}) } : {}), ...(pos.nmv ? { nmv: pos.nmv } : {}), ...(pos.outs ? { outs: [...pos.outs, [Date.now(), +f.avg, +f.qty]] } : {}),
         ...(pos.meas || {}), ...(pos.wsPeak > 0 && pos.entry > 0 ? { wsPk: +((pos.wsPeak / pos.entry - 1) * 100).toFixed(2) } : {}), ...(pos.ran ? { ran: true } : {}), ...(pos.ride && pos.target > 0 && pos.entry > 0 ? { ride: 1, tgtPct: +((pos.target / pos.entry - 1) * 100).toFixed(3) } : {}), ...(pos.zb ? { zb: pos.zb } : {}), ...(pos.od ? { od: 1, og: pos.og ? 1 : 0 } : {}), ...(this.beFields?.(pos, tw) || {}) }; // 🔬 부검 기준 (눌림 전 값 · 넓히기 전 손절 · 회의가 팔려던 값) · 📏 측정 (체결 순간 호가 차이 · 회의→체결 차이 · 빠른 감시 최고가)
       if (pos.dk?.ent) trade.dk = { ent: pos.dk.ent }; // 🎯 v225 유진 산 방식 (지정가 · 재호가 · 시장가 따라 사기)
-      if (pos.hu && pos.via === 'hunt') trade.hu = { ...(Number.isFinite(pos.hu.tc) ? { tc: pos.hu.tc } : {}), ...(pos.hu.tg ? { tg: 1 } : {}) }; // 📈 v225.2 급등 매수 민재 점수 · 관문 켜고 산 것
+      if (pos.hu && pos.via === 'hunt') trade.hu = { ...(Number.isFinite(pos.hu.tc) ? { tc: pos.hu.tc } : {}), ...(Number.isFinite(pos.hu.tcB) ? { tcB: pos.hu.tcB } : {}), ...(Number.isFinite(pos.hu.tcL) ? { tcL: pos.hu.tcL } : {}), ...(pos.hu.tg ? { tg: pos.hu.tg } : {}), ...(pos.hu.tgv ? { tgv: pos.hu.tgv } : {}) }; // 📈 v225.2 급등 매수 민재 점수 · 관문 켜고 산 것 (v225.6: 점수 두 개 · tg = 'B' | 'L' · 예전 1)
       if (pos.dk?.hot) trade.hot = 1; // 🔧 v213 검사: 🔥 급등 자리 실전 (v219: 하준 급등 사냥 성적·쉼·관문에 셈 · 데스크 쉼엔 안 셈)
       if (!f.gone) Object.assign(trade, this.exitMeas?.(pos, why, f.avg) || {}); // 📏 손절류 매도: 신호→체결 초 · 손절선보다 아래서 팔린 %
       if (!f.gone) { try { this.xxClose?.(pos, trade, why, f); } catch { /* ⏱🪤 v211B 그림자·실전 줄 */ } }
@@ -2414,6 +2417,7 @@ Object.assign(Engine.prototype, deskDeepMethods, deskNoteMethods, deskPlanMethod
 Object.assign(Engine.prototype, evMethods); // 🎯 v179 기대 수익 관문
 Object.assign(Engine.prototype, tnMethods); // 🏆🤝 v180 토너먼트 · 합의실
 Object.assign(Engine.prototype, cnbMethods); // 🤝 v182 합의 가점
+Object.assign(Engine.prototype, dvMethods); // 🗣📏 v225.7 토론 가치 · 근거별 무게
 Object.assign(Engine.prototype, cfMethods); // 📊 v190 차트 특징
 Object.assign(Engine.prototype, bigMethods); // 🐘 v186 큰 코인 4시간 길
 Object.assign(Engine.prototype, dcaMethods); // 🐘 v187 큰 코인 나눠 사기

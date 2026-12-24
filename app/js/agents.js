@@ -5,7 +5,7 @@
 // 더한 것: 근거마다 ID(T1, N2 …)를 붙여 인용하게 함 · 수치는 코드가 계산 · 신호가 약하면 토론 전에 멈춰 비용 절약 ·
 //          지난 거래 교훈(반성 메모리) 회상 · 판정 확신도 채점 · 코드 안전장치가 AI보다 우선
 import { confOf, confInput, confSlim } from './confgate.js'; // 🎚 v196 대기 작전 확신도
-import { tailJSON, dyn, SHARED_STAGGER_MS } from './llm.js';
+import { tailJSON, dyn, dynS, late, SHARED_STAGGER_MS } from './llm.js';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 import { gatherNews, rssReuse, kst, SENT_ICON, withFocus } from './news.js';
 import { SPECS } from '../vendor/tradingagents-specs.mjs';
@@ -30,7 +30,7 @@ import { cnbApply, CNB } from './cnbonus.js'; // 🤝 v182 합의 가점
 import { cfAdj, cfRec } from './chartfeat.js'; // 📊 v190 차트 특징 (그림자 기록 · 증명된 칸만 합계 조정)
 import { zoOn, zoSure, capRead, capTake, capOk, timingPlanOf, logTiming, auditPush, auditNote, auditMark } from './zenoff.js'; // 🧑‍⚖️ v191 도현 빼기 (다인이 거르고 승우가 결재)
 import { openOn, openRank, reuseOf, rememberDebate, refLine, OPEN, odFloor, floorNote } from './opendebate.js'; // 🗣 v188 토론 항상 열기
-import { suOn, suFloor, suFloorNote, suLine, suWorth, newsClamp, hardVeto, SU, SU_KO, knnEv } from './setups.js'; // 📐 v195 차트 단타 자리
+import { suOn, suFloor, suFloorNote, suLine, suWorth, newsClamp, hardVeto, SU, SU_KO } from './setups.js'; // 📐 v195 차트 단타 자리
 import { bsKnobs } from './buystr.js'; // 💪 v196 매수 강도 (기대 문턱 · 합의)
 import { mjMax, mjStop } from './multibuy.js'; // 🧾 v202 회의 한 번에 여러 코인 결재
 import { NG_PRE, NG_SELL, groundRep, ngCutNote, ngScore, aceGround, zenGround } from './numground.js'; // 📏 v206 수치 근거만 (지시문 한 줄 · 숫자 없는 + 점수 절반 · 승우·도현 확신 50 쪽으로)
@@ -92,22 +92,29 @@ const BRIEF = {
 // 📚 v208 수첩 받는 직원: 민재(차트) · 강혁·동헌(토론) · 도현(판정 · 도현 빼기면 다인 자리) · 승우(결재)
 export const PB_WHO = Object.freeze(['TARO', 'BULL', 'BEAR', 'ZEN', 'ACE']);
 export function preamble(name, ctx, opt = {}) {
+  const { head, body } = preambleParts(name, ctx, opt);
+  return head + '\n' + body;
+}
+// 💾 v225.4 머리말(직원마다 다름: 바뀌는 부분 · 이름) / 본문(회사 규칙 · 강혁·동헌은 글자 하나까지 같음)으로 나눔. preamble = 머리말 + '\n' + 본문 (예전과 같은 글)
+export function preambleParts(name, ctx, opt = {}) {
   const c = ctx.cfg;
   const mine = opt.blind ? '' : (ctx.agentLessons?.(name) || []).map(lessonLine).join('\n');
   const rules = opt.blind ? [] : ctx.agentRules?.(name) || [];
   const w = ctx.weights?.[name];
-  return [
-    ...(rules.length ? [dyn(`📚 당신의 개인 수칙 (대표 승우가 복기 회의에서 전체 거래 기록으로 확인한 것. 꼭 지키되, 지금 데이터가 수칙과 분명히 다르면 그 이유를 근거로 말하세요):\n${rules.map((r, i) => `${i + 1}. ${r.text} (근거: ${r.label} · ${r.check || ''})`).join('\n')}`)] : []),
-    ...(mine ? [dyn(`당신이 지난 거래에서 배운 점 (같은 실수를 반복하지 마세요. ${LESSON_RULE}):\n${mine}`)] : []),
+  const head = [
+    ...(rules.length ? [dynS(`📚 당신의 개인 수칙 (대표 승우가 복기 회의에서 전체 거래 기록으로 확인한 것. 꼭 지키되, 지금 데이터가 수칙과 분명히 다르면 그 이유를 근거로 말하세요):\n${rules.map((r, i) => `${i + 1}. ${r.text} (근거: ${r.label} · ${r.check || ''})`).join('\n')}`, 1)] : []),
+    ...(mine ? [dynS(`당신이 지난 거래에서 배운 점 (같은 실수를 반복하지 마세요. ${LESSON_RULE}):\n${mine}`, 2)] : []),
     // 가중치·직급은 알려 주지 않습니다 (점수를 부풀리거나 몸을 사리는 쏠림 방지). 대신 어느 쪽 판단이 자주 틀렸는지만 객관적으로 알려 줍니다.
-    ...(w && w.n >= 8 ? [dyn(habit(w))] : []),
-    ...(rankLine(w?.rank) ? [dyn(rankLine(w.rank))] : []),
+    ...(w && w.n >= 8 ? [dynS(habit(w), 3)] : []),
+    ...(rankLine(w?.rank) ? [dynS(rankLine(w.rank), 3)] : []),
     // 🎯 맞춤 과외 (코드가 기록으로 찾은 이 직원의 약점·잘 맞는 상황, 최대 2줄 · 바뀌는 쪽이라 1시간 캐시 그대로)
-    ...(ctx.tutor?.by?.[name]?.lines?.length ? [dyn(ctx.tutor.by[name].lines.join('\n'))] : []),
+    ...(ctx.tutor?.by?.[name]?.lines?.length ? [dynS(ctx.tutor.by[name].lines.join('\n'), 2)] : []),
     // 🗣 v171 공유 기억: 증명된 복기 교훈만 · 도현·승우만 (최대 3줄) · 강혁·동헌(blind)·나머지 직원은 안 봄 · 증명 전(그림자)은 아무 지시문에도 없음
-    ...(!opt.blind && (name === 'ZEN' || name === 'ACE') && ctx.talkLines?.length ? [dyn(ctx.talkLines.slice(0, 3).join('\n'))] : []),
+    ...(!opt.blind && (name === 'ZEN' || name === 'ACE') && ctx.talkLines?.length ? [dynS(ctx.talkLines.slice(0, 3).join('\n'), 1)] : []),
     `당신은 '픽셀 트레이딩 펌'의 ${name}(${ROSTER[name]})입니다.`,
     `당신의 한국 이름은 ${nameOf(name)}입니다. 동료: ${rosterKo()}. 대표님이 보는 글이니 동료를 부를 때는 영어 키(BULL·ZEN 등)가 아니라 한국 이름(강혁·도현 등)으로 쓰세요. 확신도·conviction·confidence 는 0~100 숫자입니다.`,
+  ].join('\n');
+  const body = [
     isScalp(c)
       ? `우리 회사는 빗썸 원화 마켓 현물만 거래하는 ⚡스캘핑 회사입니다. 사는 것(롱)만 되고 공매도는 없습니다. 산 뒤 ${SCALP.checkMin}분에 점검해서 ${SCALP.keepPct > 0 ? `수익이 +${SCALP.keepPct}% 이상이면` : '수익 중이면'} 손절선을 바짝 따라 올리며 더 들고, 아니면 정리합니다. 최대 ${SCALP.maxMin}분이면 정리합니다. 목표가에 닿으면 전량 팝니다. 그러니 "앞으로 ${SCALP.checkMin}~${SCALP.maxMin}분 안에 힘이 붙을까"만 보세요. 며칠·몇 시간짜리 이야기는 이번 매매와 상관이 적습니다. 매수는 결재 없이 바로 나갑니다.`
       : `우리 회사는 빗썸 원화 마켓 현물만 거래합니다. 사는 것(롱)만 되고 공매도는 없습니다. 보유 기간은 몇 시간입니다.`,
@@ -122,6 +129,7 @@ export function preamble(name, ctx, opt = {}) {
     BRIEF_ALL + (BRIEF[name] ? ' ' + BRIEF[name] : ''),
     ...(PB_WHO.includes(name) && suOn(c) ? [suPlaybook()].filter(Boolean) : []), // 📚 v208 증명된 매매법 수첩 (6시간마다만 바뀜 · 고정 지시문 → 캐시 그대로 · 없으면 예전 그대로)
   ].join('\n');
+  return { head, body };
 }
 // 🔁 비슷한 장면 오답노트 (⚡스캘핑 · AI 직원만 · 코드 계산 AI 0원): 후보마다 "지금과 비슷한 지난 장면에서 당신 판단 결과" 한 줄
 //  기록은 회의(ctx)마다 한 번만 읽음. 줄이 없으면 지시문에 아무것도 안 붙음 (바뀌는 부분이라 dyn → 1시간 캐시 안 깸)
@@ -474,6 +482,18 @@ const NUM_RULE = ` 상대 쪽 의견은 보지 않고 서로 따로 냅니다: �
 // 주장 키 = 토론 숫자표 키 (기록만 숫자 rec 는 뺌: v167 새 숫자는 증명 전이라 실전 판단 근거로 안 씀)
 const NUM_KEYS = [...DEBATE_KEYS], OP_S = { type: 'string', enum: ['>=', '<='] };
 export const NUM_DEBATE_SCHEMA = obj({ conclusion: str, text: str, claims: arr(obj({ metric: { type: 'string', enum: NUM_KEYS }, op: OP_S, thr: num, and: obj({ metric: { type: 'string', enum: ['none', ...NUM_KEYS] }, op: OP_S, thr: num }) })) });
+// 🗣 강혁·동헌 숫자 토론 요청 (💾 v225.4 캐시 순서: 공통 규칙(lead · 1시간 캐시) → 회의 자료(shared · 5분 캐시) → 직원 머리말 + 역할)
+//  예전: 자료 → [머리말 + 공통 규칙 + 역할] → 강혁이 늘 먼저 자료를 올리느라 캐시 읽기 ≈ 0 (동헌만 읽음). 글 내용은 그대로, 순서만 바꿈
+export function numDebateReq(side, ctx, shared) {
+  const { head, body } = preambleParts(side, ctx, { blind: true });
+  return {
+    lead: body + '\n' + NUM_RULE.trim(),
+    system: head + '\n' + NUM_ROLE[side],
+    shared,
+    user: '회의 자료(숫자표 · 분석 직원 결과)만 보고 당신 쪽 주장을 conclusion · text · claims 로 내세요. 상대 의견은 보지 않습니다.',
+    schema: NUM_DEBATE_SCHEMA, effort: 'low', maxTokens: 4000, tier: 'debate', who: side, // 💸 예전 토론과 같은 모델·생각 길이
+  };
+}
 // 도현·승우 지시문(캐시되는 쪽)에 한 번만: 토론 글마다 같은 설명을 다시 붙이지 않음
 export const NUM_JUDGE = ' 🗣 숫자 토론: 강혁·동헌은 서로 안 보고 한 번씩 말했고, 숫자 주장은 코드가 숫자표로 검산했습니다 (✅ 맞음(실제 값) · ❌ 틀림 · ⚪ 자료 없음). 숫자 근거는 ✅ 표시된 주장만 쓰고, ❌(숫자를 틀리게 댐)·⚪(자료 없음) 주장은 근거로 쓰지 마세요.';
 const REG_KO = { risk_on: '위험 선호', neutral: '중립', risk_off: '위험 회피' };
@@ -559,15 +579,13 @@ export function vetoPicks(ctx, io) {
 export const AI_PICKS = 5; // 🔟 v175 AI 직원(뉴스·차트·커뮤니티)이 한 회의에 보는 최대 후보 수 (예전 ⚙ 최대 5개)
 // 🔟 AI 직원이 볼 후보 (원래 순서 그대로 돌려줌): rows(회의 전 코드 점수)가 있으면 기준(minNeed)에 닿을 수 있는 것 중 🎲 시완 추천(sim.ri) 먼저 · 가장 나은 점수 순 cap 개
 //  rows 가 없으면 🎲 시완 추천 먼저 · 나머지는 원래 순서로 cap 개 (simPick 이 맨 뒤에 붙인 추천이 잘리지 않게)
-// 📐 v195 suEv(p): 차트 단타(⚙ chartScalp)면 살 자리 기대 수익 (높은 순 먼저 · 자리 없음은 뒤) · 없으면 예전 순서
-// 🎲 v199 must(p): 차트 단타에서 자리 없는 🎲 시완 추천·고른 코인 → 부른 코인 다음에 늘 넣음 (기준에 못 닿아도 · 시완 장면 기대 높은 순 · 같으면 고른 코인 먼저) · 그다음 자리 기대 순 · cap 개 안 넘음
-export function aiPicksOf(picks, rows, minNeed, cap = AI_PICKS, suEv = null, must = null) {
-  const ri = p => (p?.sim?.ri ? 1 : 0), se = p => { const v = suEv ? suEv(p) : null; return Number.isFinite(v) ? v : -99; }, fo = p => (p?.focus ? 1 : 0); // 🎯 v198 부른 코인(즉시 회의·박스 돌파 등)은 기준에 닿을 수 있으면 맨 앞 (🔧 검사: 못 닿으면 살 수 있는 후보 자리를 뺏지 않음)
-  const all = rows ? rows.filter(r => r.best >= minNeed).sort((a, b) => fo(b.p) - fo(a.p) || (suEv ? se(b.p) - se(a.p) : 0) || ri(b.p) - ri(a.p) || b.best - a.best).map(r => r.p)
-    : picks.map((p, i) => [p, i]).sort((a, b) => fo(b[0]) - fo(a[0]) || (suEv ? se(b[0]) - se(a[0]) : 0) || ri(b[0]) - ri(a[0]) || a[1] - b[1]).map(x => x[0]);
-  const mu = p => { try { return !!must?.(p); } catch { return false; } }, ke = p => { const v = knnEv(p); return Number.isFinite(v) ? v : -99; };
-  const ms = picks.filter(p => mu(p) && !(fo(p) && all.includes(p))).sort((a, b) => ke(b) - ke(a) || (b?.fav ? 1 : 0) - (a?.fav ? 1 : 0));
-  const keep = (must ? [...all.filter(fo), ...ms, ...all.filter(p => !fo(p) && !ms.includes(p))] : all).slice(0, cap);
+// 📐 v226.7 차트 단타(⚙ chartScalp)도 같은 규칙: 📐 자리 기대 수익(su.ev) 순은 뺌 (1년 성적이 비용 빼면 모든 자리 − 라 순서 근거가 못 됨 · 대표님 결정)
+//  자리 점수는 코드 점수(best) 안에 SUW × 자리 칸으로 그대로 들어감 · 예전 5번째 인자(suEv)는 무시
+// 🎲 v226.6 원복: 자리 없는 시완 추천·고른 코인을 5개 안에 억지로 넣던 must(p) 는 뺌 (대표님 결정)
+export function aiPicksOf(picks, rows, minNeed, cap = AI_PICKS) {
+  const ri = p => (p?.sim?.ri ? 1 : 0), fo = p => (p?.focus ? 1 : 0); // 🎯 v198 부른 코인(즉시 회의·박스 돌파 등)은 기준에 닿을 수 있으면 맨 앞 (🔧 검사: 못 닿으면 살 수 있는 후보 자리를 뺏지 않음)
+  const keep = rows ? rows.filter(r => r.best >= minNeed).sort((a, b) => fo(b.p) - fo(a.p) || b.best - a.best || ri(b.p) - ri(a.p)).slice(0, cap).map(r => r.p)
+    : picks.map((p, i) => [p, i]).sort((a, b) => fo(b[0]) - fo(a[0]) || ri(b[0]) - ri(a[0]) || a[1] - b[1]).slice(0, cap).map(x => x[0]);
   const s = new Set(keep);
   return picks.filter(p => s.has(p));
 }
@@ -581,7 +599,6 @@ export async function runResearch(llm, ctx, io) {
   //  스캔이 자리 성적을 믿을 수 있을 때(snap.su · 코인 5개↑)만 · 🔧 v195 검사: 가점·×1.5·뉴스 못 깎음은 살 자리(기대 ≥ 문턱)가 있는 후보만 (ov)
   //  자리 없는·계산 못 한 후보는 예전 점수 그대로 + 토론 바닥(합의 5/6↑만 · 💪 공격 4/6) · 고른 코인·박스 돌파 등으로 부른 코인(focus·fav)은 바닥 없이 예전처럼
   const suO = sc && suOn(ctx.cfg) && ctx.snap?.su === true, bsk = (() => { try { return bsKnobs(ctx.cfg); } catch { return { ev: SU.margin, cons: SU.consK }; } })(), ov = p => suO && suWorth(p?.su, bsk.ev); // 💪 v196 매수 강도
-  const suMust = p => suO && p?.su?.id == null && !!(p?.fav || p?.suSim); // 🎲 v199 자리 없는 고른 코인·🎲 시완 추천 → AI 직원 5개 안 · 합의 바닥 없음 (큰 악재·유의는 그대로 막음)
   const tXo = p => (ov(p) ? SU.taroX : 1), qXo = p => (ov(p) ? SU.simX : 1);
   const SUW = suO ? (Number.isFinite(+ctx.weights?.SETUP?.w) && ctx.weights?.SETUP?.w !== null ? +ctx.weights.SETUP.w : 1) : 0;
   const suPart = p => (ov(p) && Number.isFinite(p?.su?.part) ? p.su.part : 0);
@@ -643,11 +660,11 @@ export async function runResearch(llm, ctx, io) {
   //  AI 밖 후보: 점수판 줄 ai0 (AI 점수 없음 · parts 에서 AI 직원 칸 뺌 · 토론·매수 안 함 · 기록은 그대로)
   let aiCtx = ctx, aiOut = new Set();
   if (!pr && ctx.snap.picks.length) {
-    const all = ctx.snap.picks, sub = aiPicksOf(all, kPreRows, kPreMin, AI_PICKS, suO ? p => p?.su?.ev : null, suO ? suMust : null); // 📐 차트 단타: 살 자리 기대 수익 높은 후보부터
+    const all = ctx.snap.picks, sub = aiPicksOf(all, kPreRows, kPreMin, AI_PICKS); // 📐 v226.7 차트 단타도 부른 코인 → 코드 점수 순 (자리 기대 순 뺌 · 자리 점수는 코드 점수 안에)
     if (sub.length < all.length) {
       aiOut = new Set(all.filter(p => !sub.includes(p)).map(p => p.market)); aiCtx = { ...ctx, snap: { ...ctx.snap, picks: sub } }; ctx.aiCut = aiOut.size;
-      const nReach = kPreRows ? kPreRows.filter(r => r.best >= kPreMin).length : null, nMu = suO ? sub.filter(suMust).length : 0; // 🎲 v199 검사: 자리 없는 시완 추천·고른 코인 몇 개 넣었나
-      io.say('ZEN', `🔟 후보 ${all.length}개 중 ${aiOut.size}개는 AI 직원(뉴스·차트·커뮤니티)이 안 봐요: ${kPreRows ? `${all.length - nReach}개는 AI 직원이 가장 높은 점수를 줘도 기준(${kPreMin}점)에 못 닿고${nReach > sub.length ? `, 닿을 수 있는 ${nReach}개 중 코드 점수가 높은 ${sub.length}개만 봐서` : ''}` : `AI 직원은 앞 ${AI_PICKS}개만 봐서`}${nMu ? ` · 🎲 시완 추천·고른 코인 ${nMu}개는 자리 없어도 먼저 봄` : ''} (AI 아낌 · 코드 직원·점수판·기록은 ${all.length}개 전부).`);
+      const nReach = kPreRows ? kPreRows.filter(r => r.best >= kPreMin).length : null;
+      io.say('ZEN', `🔟 후보 ${all.length}개 중 ${aiOut.size}개는 AI 직원(뉴스·차트·커뮤니티)이 안 봐요: ${kPreRows ? `${all.length - nReach}개는 AI 직원이 가장 높은 점수를 줘도 기준(${kPreMin}점)에 못 닿고${nReach > sub.length ? `, 닿을 수 있는 ${nReach}개 중 코드 점수가 높은 ${sub.length}개만 봐서` : ''}` : `AI 직원은 앞 ${AI_PICKS}개만 봐서`} (AI 아낌 · 코드 직원·점수판·기록은 ${all.length}개 전부).`);
     }
   }
   // 📈 승격 중엔 AI 민재를 3번에 1번만 부름 (비교용: 기록·성적표는 AI 것 그대로, 점수판엔 안 넣음) · 재회의는 아까 자료라 AI 안 부름
@@ -766,7 +783,7 @@ export async function runResearch(llm, ctx, io) {
   const s2T = (() => { try { return suO ? jTrades() : []; } catch { return []; } })(), s2B = p => (suO ? s2MeetBonus(p?.su, s2T, ctx.cfg.mode) : 0);
   const board = ctx.snap.picks.map(p => { const ca = cfA(p), o = ov(p), q0 = fin(p.q ?? 0, 0, '후보 품질 점수'), sb = s2B(p);
     const tB = +(score(p.market) + q0 * QW + knT(knnEdge(p), p) + sqB(p) + chB(p) + ca).toFixed(2), t0 = +(fin(o ? +(score(p.market, true) + q0 * QW * SU.simX + knT(knnEdge(p), p) + sqB(p) * SU.simX + chB(p) + ca + SUW * fin(suPart(p), 0, '📐 차트 자리')).toFixed(2) : tB, 0, '합계') + sb).toFixed(2), bc = burstOf(p), suD = o || sb ? +(t0 - tB).toFixed(2) : 0;
-    return { market: p.market, name: p.name, total: bc ? +(t0 - bc.dup).toFixed(2) : t0, ...(bc ? { t0, bc } : {}), ...(suD ? { suD } : {}), ...(suO && (p.focus || p.fav || suMust(p)) ? { suK: 1 } : {}), ...(cfo && p.cf ? cfRec(p.cf) : {}), ...(ca ? { cfA: ca } : {}), ...(burstOn ? { sv: 171 } : {}), price: p.ticker.price,
+    return { market: p.market, name: p.name, total: bc ? +(t0 - bc.dup).toFixed(2) : t0, ...(bc ? { t0, bc } : {}), ...(suD ? { suD } : {}), ...(suO && (p.focus || p.fav) ? { suK: 1 } : {}), ...(cfo && p.cf ? cfRec(p.cf) : {}), ...(ca ? { cfA: ca } : {}), ...(burstOn ? { sv: 171 } : {}), price: p.ticker.price,
     ...(suO && p.su ? { su: { id: p.su.id ?? null, ev: p.su.ev ?? null, part: suPart(p), ...(p.su.s2 === 1 ? { s2: 1 } : {}), ...(sb ? { s2b: sb } : {}), ...(p.su.st ? { st: p.su.st } : {}), ...(p.su.anti?.length ? { anti: p.su.anti } : {}) } } : {}),
     parts: { ...parts(p.market), Q: p.q, ...(sqB(p) ? { SQ: sqB(p) } : {}), ...(chB(p) ? { CH: chB(p) } : {}), ...(o ? { SETUP: suPart(p) } : {}) }, knn: knnEdge(p), ...(sc ? { rk: rkOf(p) } : {}), plan: p.sim?.scalp && p.sim.stopPct ? planRow(p) : null }; });
   board.sort((a, b) => b.total - a.total);
@@ -831,7 +848,7 @@ export async function runResearch(llm, ctx, io) {
   //  한 길만: 🎯·🏆 가 들인 후보 · 🌫 열린 회색 구간 후보 · 🎯 관문이 열린 날 기대 < 0 · 🏆 토너먼트가 열린 날 안 고른 후보 (넘었으면 보류됐을 후보) 엔 가점 안 씀 (그림자 기록 cbn 도 안 함) · 없음·실패 → 예전 그대로
   const cnbg = (() => { try { return ctx.cnBonus ? ctx.cnBonus() : null; } catch { return null; } })();
   const cnbGot = (() => { try { return cnbApply(board, need, cnbg, { brake: bAdd > 0, skip: b => b.evA === 'in' || b.pkA === 'in' || (gOpen && inGrayB(b)) || (!!evg?.open && Number.isFinite(b.ev) && b.ev < 0) || (!!pg && pg.map?.get?.(b.market)?.pick === 0) }); } catch { return []; } })();
-  if (cnbGot.length) { board.sort((a, b) => b.total - a.total); io.say('ZEN', `🤝 ${cnbGot.map(b => `${b.name} ${b.cbT}점 + 합의 가점 ${CNB.bonus} = ${b.total}점 (분석 직원 ${b.cnK}/6 산다 · 합의 기대 ${b.cn > 0 ? '+' : ''}${b.cn}%)`).join(', ')} → 기준(${need}점)을 넘어 보통 회의를 해요 (증명됨${cnbg?.size < 1 ? ` · 시험 기간이라 사면 크기 ×${cnbg.size}` : ''}).`); }
+  if (cnbGot.length) { board.sort((a, b) => b.total - a.total); io.say('ZEN', `🤝 ${cnbGot.map(b => `${b.name} ${b.cbT}점 + 합의 가점 ${CNB.bonus} = ${b.total}점 (분석 직원 ${b.cnK}/6 산다 · 합의 기대 ${b.cn > 0 ? '+' : ''}${b.cn}%)`).join(', ')} → 기준(${need}점)을 넘어 보통 회의를 해요 (증명됨${cnbg?.size < 1 ? ` · 시험 기간이라 사면 크기 ×${cnbg.size}` : ''}).`); cnAll(); } // 📊 v226.4 검사: 합의 칸 점수도 가점 뒤 합계로 (그림만)
   // 🎯 v179: 열린 관문만 — 기대 ≥ 문턱이면 기준 아래도 회의 (토론·다인·승우·리스크 팀 그대로) · 기준 넘었어도 기대 < 0 이면 보류
   //  🏆 v180: 토너먼트 우승 방식(pkA)도 같은 길 (둘 중 하나만 붙음: 🎯 관문이 열리면 pickGate 안 부름)
   // 📐 v195 차트 단타 바닥 (⚙ chartScalp): 살 자리 기대 수익(비용 뺌) ≥ 💪 매수 강도 기대 문턱(+0.15/0.08/0.03%) 또는 분석 직원 합의(5/6 · 공격 4/6)↑만 회의·토론 · 큰 악재 후보는 안 함 (끄면 늘 통과)
@@ -975,12 +992,7 @@ export async function runResearch(llm, ctx, io) {
         const said = await Promise.all(['BULL', 'BEAR'].map(async (side, i) => {
           io.busy(side, true);
           if (i && llm.caches) await sleep(SHARED_STAGGER_MS); // 🤝 강혁이 회의 자료를 캐시에 올린 뒤 동헌이 읽게 (의견은 서로 안 봄)
-          const req = {
-            system: preamble(side, ctx, { blind: true }) + '\n' + NUM_ROLE[side] + NUM_RULE,
-            shared: nd.shared,
-            user: '회의 자료(숫자표 · 분석 직원 결과)만 보고 당신 쪽 주장을 conclusion · text · claims 로 내세요. 상대 의견은 보지 않습니다.',
-            schema: NUM_DEBATE_SCHEMA, effort: 'low', maxTokens: 4000, tier: 'debate', who: side, // 💸 예전 토론과 같은 모델·생각 길이
-          };
+          const req = numDebateReq(side, ctx, nd.shared);
           // 🩹 형식 있는 답을 못 읽으면(길어서 잘림 등) 회의를 멈추지 않고 형식 없이 한 번 더 → 글로 받음 (예전 토론처럼 계속) · 돈·연결·거절 오류는 그대로 위로
           let r1;
           try { r1 = await llm.ask(req); } catch (e) { if (!/응답을 읽지 못했습니다/.test(String(e?.message || ''))) throw e; r1 = await llm.ask({ ...req, schema: undefined }); }
@@ -1161,10 +1173,10 @@ export async function runResearch(llm, ctx, io) {
     const aScn = skip ? [] : sceneNotes('ACE', ctx, [pick]);
     const zoU = zx ? `\n\n🧑‍⚖️ 도현 빼기: 도현 판정 없이 위 토론을 직접 보고 정하세요.${!veto ? (zoAz ? `\n🔍 감사관 다인: 통과 (사기 ${zoAz.ip?.P ?? 0} vs 안 사기 ${zoAz.ip?.C ?? 0}${zoSure1 ? ' · 확실' : ''}) — 막을 이유가 없다는 뜻이지 사는 근거는 아님` : `\n🔍 감사관 다인: 이번엔 못 봄 (${zWhy})`) : ''}${accOnce() ? `\n${accOnce()}` : ''}${yrP ? `\n${yrP}` : ''}` : ''; // 도현에게 가던 참고 줄 (🗣 적중률 · 📈 1년) · 📊 참고 점수는 아래 refP
     const a = skip ? { ...code } : (await llm.ask({
-      system: withGuide(preamble('ACE', ctx)) + '\n회사의 최종 판정을 내립니다. 모든 보고와 리스크 팀(태오·서진·민호) 세 의견을 듣고 BUY 또는 HOLD, 그리고 크기(size_multiplier 0.25~1)를 정합니다. 크기는 세 의견의 평균을 기계적으로 내지 말고, 데이터가 받쳐 주는 의견을 따르세요. 위험이 보이면 HOLD 보다 크기를 줄이는 것을 먼저 쓰세요. premortem 에 "이 거래가 실패했다면 이유는?"을 한 문장으로 적습니다. confidence 는 0~100 이며, 이 숫자는 나중에 실제 결과로 채점됩니다. 과신도 과소평가도 하지 마세요.' + ACE_CONF + FAIR_RULE.replace('bull_best·bear_best 에 각 쪽의 가장 강한(데이터로 확인되는) 근거를 하나씩 적고 그 둘을 비교해 결론을 냅니다', '각 쪽의 가장 강한 근거를 비교해 결론을 냅니다').replace(/AVOID/g, 'HOLD') + RISK_RULE.replace('HOLD·AVOID', 'HOLD') + ' 당신은 매수 여부·확신·크기만 정합니다. 눌림·돌파 가격은 트레이더 성안이 정합니다.' + (numOn ? NUM_JUDGE : '') + strongRule.replace('AVOID·HOLD', 'HOLD') + spec('risk', 'riskAssessment', 'scenarioAnalysis') + sceneDyn(aScn),
+      system: withGuide(preamble('ACE', ctx)) + '\n회사의 최종 판정을 내립니다. 모든 보고와 리스크 팀(태오·서진·민호) 세 의견을 듣고 BUY 또는 HOLD, 그리고 크기(size_multiplier 0.25~1)를 정합니다. 크기는 세 의견의 평균을 기계적으로 내지 말고, 데이터가 받쳐 주는 의견을 따르세요. 위험이 보이면 HOLD 보다 크기를 줄이는 것을 먼저 쓰세요. premortem 에 "이 거래가 실패했다면 이유는?"을 한 문장으로 적습니다. confidence 는 0~100 이며, 이 숫자는 나중에 실제 결과로 채점됩니다. 과신도 과소평가도 하지 마세요.' + ACE_CONF + FAIR_RULE.replace('bull_best·bear_best 에 각 쪽의 가장 강한(데이터로 확인되는) 근거를 하나씩 적고 그 둘을 비교해 결론을 냅니다', '각 쪽의 가장 강한 근거를 비교해 결론을 냅니다').replace(/AVOID/g, 'HOLD') + RISK_RULE.replace('HOLD·AVOID', 'HOLD') + ' 당신은 매수 여부·확신·크기만 정합니다. 눌림·돌파 가격은 트레이더 성안이 정합니다.' + (numOn ? late(NUM_JUDGE) : '') + strongRule.replace('AVOID·HOLD', 'HOLD') + spec('risk', 'riskAssessment', 'scenarioAnalysis') + sceneDyn(aScn), // 💾 v225.5 숫자 토론 설명은 회의마다 켜졌다 꺼짐 → 승우 캐시에선 캐시 표시 뒤(매번 바뀌는 줄·회의 자료 앞)
       user: `${riskData}\n\n토론:\n${debate}${teamText}${!veto && au?.aceLine ? `\n\n${au.aceLine}` : ''}${cnP ? `\n\n${cnP}` : ''}${refP ? `\n\n${refP}` : ''}${zoU}${suP ? `\n\n${suP}` : ''}`, // 🔍 증명된 다인의 한 줄 (그림자·표본 감사엔 없음 · 늘 바뀌는 user 쪽이라 캐시 그대로)
       schema: obj({ decision: { type: 'string', enum: ['BUY', 'HOLD'] }, confidence: num, size_multiplier: num, premortem: str, risk_codes: arr({ type: 'string', enum: RISK_KEYS }), risk_evidence: str, summary: str }),
-      effort: 'high', who: 'ACE',
+      effort: 'high', who: 'ACE', aceCache: true,
     })).json;
     if (zx && !skip) { try { capTake(); } catch { /* 세기 실패해도 회의는 그대로 */ } } // 🧑‍⚖️ v191 승우 하루 한도 (답을 받은 결재만 · 🎲 표본 감사 포함)
     a.confidence = pct100(a.confidence);
@@ -1476,7 +1488,7 @@ export async function recheckWait(llm, ctx, w, pick) {
     system: withGuide(preamble('ACE', ctx)) + '\n아까 회의에서 "근거는 괜찮지만 가격이 비싸다"며 더 낮은 가격을 기다리기로 한 코인이 그 가격에 왔습니다. 새 수치로 다시 확인합니다. 내려온 이유가 근거를 깨는 것(무효화 조건에 닿음, 거래대금 없이 계속 밀림, 시장 전체 급락)이면 HOLD. 원래 논리가 살아 있고 단지 가격만 좋아진 것이면 BUY. 손절가와 목표가는 새 수치(최근 저점·VWAP·ATR)로 정하고, 목표는 손절 폭의 1.5배 이상. size_multiplier 는 0.25~1 (위험이 보이면 줄임). confidence 는 나중에 실제 결과로 채점되니 과신하지 마세요.' + ACE_CONF,
     user: `대상: ${pick.name} (${pick.market})\n아까 회의 (${Math.round((Date.now() - w.setAt) / 60e3)}분 전, 그때 가격 ${w.ref}원, 기다린 가격 ${w.entry}원):\n판정 논리: ${w.zen?.thesis || ''}\n이렇게 되면 틀린 것: ${w.zen?.invalidation || ''}\n강세: ${w.bull}\n약세: ${w.bear}\n\n지금 수치: ${cj(fmtPick(pick))}`,
     schema: obj({ decision: { type: 'string', enum: ['BUY', 'HOLD'] }, confidence: num, stop_price: num, target_price: num, size_multiplier: num, premortem: str, summary: str }),
-    effort: 'high', who: 'ACE',
+    effort: 'high', who: 'ACE', aceCache: true,
   })).json;
   if (ctx.cfg?.zenOff !== false) { try { capTake(); } catch { /* 세기만 */ } } // 🧑‍⚖️ v191 승우 하루 한도에 셈 (막지는 않음 · 회의 결재가 그만큼 줄어듦)
   r.confidence = pct100(r.confidence);
@@ -1551,7 +1563,7 @@ export async function waitReview(llm, ctx, w, pick, plan, io) {
       system: withGuide(preamble('ACE', ctx)) + '\n회사의 최종 결재를 합니다. 아까 회의에서 근거는 괜찮지만 타이밍 때문에 관망하고 트레이더 성안이 대기 작전(눌림·돌파 가격)을 걸었는데, 지금 그 가격에 왔습니다. 새 수치와 리스크 팀(태오·서진·민호) 세 의견을 듣고 BUY 또는 HOLD, 그리고 크기(size_multiplier 0.25~1)를 정합니다. 그 가격까지 온 과정이 원래 근거를 깨면(무효화 조건에 닿음, 거래대금 없이 계속 밀림, 체결이 매도 쪽으로 쏠림, 시장 전체 급락) HOLD. 원래 논리가 살아 있고 가격만 좋아졌거나 거래량과 함께 저항을 넘었으면 BUY. 크기는 세 의견의 평균을 기계적으로 내지 말고 데이터가 받쳐 주는 의견을 따르고, 위험이 보이면 HOLD 보다 크기를 줄이는 것을 먼저 쓰세요. premortem 에 "이 거래가 실패했다면 이유는?"을 한 문장으로. confidence 는 0~100 이며 나중에 실제 결과로 채점됩니다. 과신도 과소평가도 하지 마세요. 스캘핑이라 빨리 정해야 하니 답은 짧게.' + ACE_CONF + RISK_RULE.replace('HOLD·AVOID', 'HOLD') + sceneDyn(aScn),
       user: `${dataText}\n\n${riskMore}${teamTextOf(views, upMax)}`,
       schema: obj({ decision: { type: 'string', enum: ['BUY', 'HOLD'] }, confidence: num, size_multiplier: num, premortem: str, risk_codes: arr({ type: 'string', enum: RISK_KEYS }), risk_evidence: str, summary: str }),
-      effort: 'medium', who: 'ACE',
+      effort: 'medium', who: 'ACE', aceCache: true,
     })).json;
     if (!skip && ctx.cfg?.zenOff !== false) { try { capTake(); } catch { /* 세기만 */ } } // 🧑‍⚖️ v191 승우 하루 한도에 셈 (막지는 않음)
     a.confidence = pct100(a.confidence);

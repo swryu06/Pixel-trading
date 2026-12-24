@@ -286,7 +286,7 @@ test('🔁 T14 tgPrime: 받은 보유는 새 매수로 다시 알리지 않음 �
 // ── 8. 연결 (화면 · 서비스 워커)
 test('🔁 연결: sw FILES · 설정 칸 · 배지 · 넘겨받는 중 · 문지기 · 화면 다시 보임 확인이 먼저 · 텔레그램 주인만 · 백업 빼기', () => {
   const sw = read('app/sw.js'), main = read('app/js/main.js'), html = read('app/index.html');
-  assert.match(sw, /^const V = 'pt-v226';$/m);
+  assert.match(sw, /^const V = 'pt-v226.8';$/m);
   for (const f of ['lease.js', 'sync.js', 'synccore.js']) assert.ok(sw.includes(`'js/${f}'`), f);
   assert.ok(html.includes('<option value="handoff">🔁 이어 매매 (추천)')); assert.ok(html.includes('name="srvScope"')); assert.ok(html.includes('id="srv-badge"')); assert.ok(html.includes('id="srv-hand"'));
   assert.equal(S.DEFAULT_SETTINGS.srvScope, 'full'); assert.equal(LE.policyOf({ srvMode: 'handoff' }), 'handoff'); assert.equal(LE.policyOf({ srvMode: 'zz' }), 'off');

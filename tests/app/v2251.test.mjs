@@ -32,7 +32,7 @@ test('🔧 숫자·시간 그대로 · 다른 곳 글', () => {
   assert.ok(!/지훈이 급등|지훈이 찾은 급등/.test(read('app/js/settingsui.js') + read('app/js/jobs.js')));
   const rd = read('app/README.md');
   assert.match(rd, /v225\.1 급등 찾기 → 하준/); assert.match(rd, /\*\*하준\*\*이 1분마다 급등을 찾음/);
-  assert.match(read('app/sw.js'), /^const V = 'pt-v226';$/m);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v226.8';$/m);
 });
 
 test('📋 오늘 한 일: 급등 찾은 수는 하준 칸 · 지훈 칸에 없음', () => {
@@ -42,4 +42,15 @@ test('📋 오늘 한 일: 급등 찾은 수는 하준 칸 · 지훈 칸에 없�
   assert.match(tape, /🔥 급등 \$\{h\.found \|\| 0\}개 찾음/);
   const w = j.slice(j.indexOf("if (k === 'WATCH') {"), j.indexOf("if (k === 'BEAR')"));
   assert.ok(!/급등/.test(w), '지훈 칸에 급등 없음');
+});
+
+test('🔥 v226.5 즉시 회의 말하는 사람: 후보 실시간 급변·체결 강도 = 하준 · 보유 코인 급변만 지훈', async () => {
+  const I = await import('../../app/js/instant.js');
+  assert.equal(I.imWho({ src: 'rt', held: false }), 'TAPE');
+  assert.equal(I.imWho({ src: 'rt', held: true }), 'WATCH');
+  assert.equal(I.imWho({ src: 'flow' }), 'TAPE');
+  assert.equal(I.imWho({ src: 'upbit' }), 'DIANA');
+  assert.equal(I.imWho({ src: 'chart' }), 'SIM');
+  assert.equal(I.imWho({ src: '??' }), 'SIM');
+  assert.match(read('app/js/instant.js'), /who: imWho\(sig\)/);
 });

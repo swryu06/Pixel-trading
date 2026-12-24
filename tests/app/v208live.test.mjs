@@ -83,8 +83,7 @@ test('⑥ 회의 길만 풀림: suLive(토론 바닥·후보·즉시 회의) · 
   assert.equal(U.suLive({ id: 'vp', ev: null }, 0.08), false, 's2 표시 없으면 (뺀 자리) 안 됨');
   assert.equal(U.suFloor({ su }, 0.08, 5), true, '토론 바닥 통과');
   const a = { market: 'A', su: { id: 'vp', ev: null, s2: 1 } }, b = { market: 'B', su: { id: 'mr', ev: null } };
-  assert.deepEqual(U.suPick([a, b], [], 1, 0.15).map(x => [x.market, x.suWhy]), [['A', 'setup']]);
-  assert.deepEqual(U.suPick([], [a, b], 5, 0.15).map(x => x.market), ['A'], '빈자리도 채움 · 성적 없는 v196 새 자리는 그대로 안 채움');
+  assert.deepEqual(U.suPick([a, b], [a, b], 1, 0.15).map(x => [x.market, x.suWhy]), [['A', 'setup'], ['B', 'score']], '🔧 v226.8 후보는 점수 순 그대로 · 공부 자리는 setup 표시');
   for (const f of ['reentry', 'listing']) assert.match(read(`app/js/${f}.js`), /suWorth\(/, f);
   assert.doesNotMatch(read('app/js/reentry.js') + read('app/js/listing.js'), /suLive/);
   assert.match(read('app/js/codelane.js'), /s\.trusted !== true/, '📐 코드 매수는 믿을 성적만');
@@ -121,7 +120,7 @@ test('⑧ 연결: 엔진 크기 ×0.5 + 찔끔 바닥 · 🔁·🆕·⏳ 코드 
   const cl = read('app/js/codelane.js'); assert.match(cl, /note\('😴 새 매매법 쉼'\)/); assert.match(cl, /clSizeK\(J\.trades\(\), this\.cfg\.mode\) \* s2h/);
   assert.match(read('app/js/funnel.js'), /s2rest: '😴 새 매매법 쉼'/);
   assert.match(read('app/js/main.js'), /suSubs\(undefined, esc, J\.trades\(\), engine\.cfg\?\.mode\)/);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v226';$/m); assert.match(sw, /'js\/s2live\.js'/);
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v226.8';$/m); assert.match(sw, /'js\/s2live\.js'/);
   const rd = read('app/README.md'); assert.match(rd, /v208 매매법 17개 바로 실전/); assert.match(rd, /첫 20번/); assert.match(rd, /1년 시험 손해라 뺌/);
   // 안전 장치는 그대로
   const v6 = read('app/js/v196.js');
@@ -147,6 +146,6 @@ test('🔧 v210 검사: ×0.5 횟수·3일 쉼은 시간봉 변형(id@1m·id@15m
   L.s2RestMemoClear();
   assert.equal(L.s2Resting('vp@1m', now), true);
   assert.equal(U.suLive({ id: 'vp@1m', ev: null, s2: 1 }, 0.08), false, '쉬는 자리는 회의 길에서 뺌');
-  assert.deepEqual(U.suPick([], [{ market: 'A', su: { id: 'vp', ev: null, s2: 1 } }], 5, 0.15), [], '후보 채우기에서도 뺌');
+  assert.deepEqual(U.suPick([], [{ market: 'A', su: { id: 'vp', ev: null, s2: 1 } }], 5, 0.15).map(x => x.suWhy), ['score'], '쉬는 자리는 setup 아님 (🔧 v226.8 후보는 안 뺌)');
   reset();
 });

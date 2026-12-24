@@ -269,7 +269,7 @@ test('🌊 체결 강도: 60초 시장가 매수 70%↑ · 평소 3배↑ · 1�
   assert.match(I.imText(sg[0], '씨'), /^🎯 체결 강도: 씨 60초 시장가 매수 100% · 체결 금액 평소의 \d+(\.\d+)?배 → 즉시 회의$/);
   assert.equal(FL.flowNow(r3.slice(-5), T0 + 419e3), null, '평소를 모름');
   assert.equal(FL.flowPush([], { price: 1, vol: 1 }).length, 0, '쪽 모르면 안 씀');
-  assert.equal(I.IM_SRC.flow, '🌊 체결 강도'); assert.equal(I.IM_WHO.flow, 'WATCH');
+  assert.equal(I.IM_SRC.flow, '🌊 체결 강도'); assert.equal(I.IM_WHO.flow, 'TAPE');
   // 실시간 메시지에 체결 쪽
   assert.equal(RT.parseMsg(JSON.stringify({ type: 'ticker', code: 'KRW-A', trade_price: 5, trade_volume: 2, ask_bid: 'BID' })).ab, 'BID');
   assert.equal(RT.parseMsg('{"ty":"ticker","cd":"KRW-A","tp":5,"tv":2,"ab":"ASK"}').ab, 'ASK');
@@ -377,7 +377,7 @@ test('📦 v204 연결: 진짜 엔진에 붙음 · tick 한 줄 · 📋 현황�
   const ls = e.v204Lines(); assert.ok(ls.some(t => /^📢 상장 공지 매매/.test(t))); assert.ok(ls.some(t => /^📦 박스 매매/.test(t))); assert.ok(ls.some(t => /^🚀 BTC 급등/.test(t))); assert.ok(ls.some(t => /^⏱ 회의 간격/.test(t))); assert.ok(ls.some(t => /^🧪 싼 모델/.test(t)));
   assert.match(read('app/js/engine.js'), /try \{ this\.v204Tick\?\.\(\); \} catch/);
   assert.match(read('app/js/main.js'), /imBoardHtml\(\) \+ v204Html\(\)/);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v226';$/m);
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v226.8';$/m);
   for (const f of ['tp3', 'codebuy', 'uplist', 'grid', 'btcalt', 'flow', 'pace', 'cheapsh', 'v204']) assert.match(sw, new RegExp(`'js/${f}\\.js'`), f);
   const md = read('app/README.md'); assert.match(md, /## 📦 v204/); for (const k of ['📢 업비트 상장 공지 매매', '📦 박스권 그리드', '🚀 BTC 급등 → 알트 묶음', '🌊 실시간 체결 강도', '⏱ 바쁜 시간 회의 배분', '🧪 분석 직원 싼 모델 그림자', '📈 분할 익절 3단계', '⏳ 대기 작전 동시 여러 개']) assert.ok(md.includes(k), k);
 });

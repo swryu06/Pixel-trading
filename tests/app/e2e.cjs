@@ -158,8 +158,10 @@ const goTab = async (page, n) => { if (await page.isVisible(`nav.tabs [data-tab=
     await goTab(page, 'office'); await page.waitForTimeout(300);
     await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/scalp-office.png' });
     // 📈 회의실 화이트보드를 누르면 시완 예측 차트
-    const bp = await page.evaluate(() => window.__office.boardPoint()); // 🏢 v193 픽셀·3D 공통 (화이트보드 화면 위치)
-    await page.mouse.click(bp.x, bp.y);
+    // 🏢 v193 픽셀·3D 공통 (화이트보드 화면 위치)
+    // 🧪 v226.8 직원 말풍선(예: 유진 공부 결과 9초, 누르면 직원 카드)이 화이트보드를 덮을 수 있음 → 그 자리에 사무실 그림이 드러날 때 누름 (CPU 바쁠 때 가끔 실패하던 원인)
+    const bp = await page.waitForFunction(() => { const p = window.__office.boardPoint(), el = document.elementFromPoint(p.x, p.y); return el?.tagName === 'CANVAS' && p; }, null, { timeout: 20000, polling: 100 }).then(h => h.jsonValue(), async () => { console.log('scalp board covered by:', await page.evaluate(() => { const p = window.__office.boardPoint(), el = document.elementFromPoint(p.x, p.y); return el ? el.tagName + '.' + el.className + ' ' + (el.closest('.bubble')?.textContent || el.textContent || '').slice(0, 80) : 'none'; })); return null; });
+    if (bp) await page.mouse.click(bp.x, bp.y);
     const simChart = await page.waitForFunction(() => /60분 뒤 가격/.test(document.querySelector('#sv-lines')?.textContent || '') && document.querySelector('#sv-cv')?.width > 100, null, { timeout: 10000 }).then(() => true, () => false);
     await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/scalp-simchart.png' });
     await page.evaluate(() => document.querySelector('#sheet [data-x]')?.click());
@@ -167,7 +169,7 @@ const goTab = async (page, n) => { if (await page.isVisible(`nav.tabs [data-tab=
     const localStorage_console = await page.evaluate(() => window.__S.rawOf('console'));
     const dain = await dainCheck(page, false); // 🧑‍⚖️ v191 도현 빼기: 다인이 증명 전에도 거름 (그림자 표시 대신 '도현 빼기')
     const zoLine = JSON.parse(localStorage_console || '[]').some(x => x.who === 'INSP' && /🧑‍⚖️ 도현 빼기/.test(x.text));
-    const suOn = JSON.parse(localStorage_console || '[]').some(x => /📐 후보 비트코인: 고른 코인/.test(x.text)); // 🔧 v195 검사: 📐 켬 흐름으로 후보를 골랐음
+    const suOn = JSON.parse(localStorage_console || '[]').some(x => /📐 후보 \d+\. 비트코인: 고른 코인/.test(x.text)); // 🔧 v195 검사: 📐 켬 흐름으로 후보를 골랐음
     const res = { suOn, zoLine, simChart, meetWhy, calls: [...new Set(calls)], pending: st.pending, scalp: st.positions[0].scalp, via: st.positions[0].via, posText, taroHasScalp: /scalp1m5m/.test(prompts.TARO || ''), novaScalp: /스캘핑\(20~60분 매매\)/.test(prompts.NOVA || ''), vibeCommunity: /fearGreed/.test(prompts.VIBE || '') && /83.5/.test(prompts.VIBE || '') && /BTC breaking out/.test(prompts.VIBE || '') && /Bluesky 받음/.test(prompts.VIBE || ''), crewOk, codeCrew: !['DIANA', 'LEVI', ...(/타이밍 그림자/.test(prompts.BLITZ || '') ? [] : ['BLITZ']), 'AGGR', 'NEUT', 'CONS'].some(c => calls.includes(c)) && (!calls.includes('BLITZ') || calls.filter(c => c === 'BLITZ').length === 1) && JSON.parse(localStorage_console || '[]').some(x => /코드 계산/.test(x.text)), riskTeam: /태오\(공격형\)/.test(prompts.ACE || '') && !calls.includes('GUARD') && /시장가 매수 \d+%/.test(prompts.ACE || ''), zenScalp: !calls.includes('ZEN') && /공정 판정 원칙/.test(prompts.ACE || '') && /🧑‍⚖️ 도현 빼기: 도현 판정 없이/.test(prompts.ACE || '') && /도현 판정: 없음/.test(prompts.ACE || '') && /숫자 근거/.test(prompts.ACE || ''), errors };
     console.log(JSON.stringify(res, null, 1));
     const ok = simChart && res.suOn && ['NOVA', 'VIBE', 'TARO', 'BULL', 'BEAR', 'ACE'].every(c => res.calls.includes(c)) && res.zoLine && !res.pending && res.scalp && /20분 뒤 점검|19분 뒤 점검/.test(posText) && res.taroHasScalp && res.novaScalp && res.vibeCommunity && res.crewOk && res.codeCrew && res.riskTeam && res.zenScalp && res.meetWhy && calcOk && ['meet', 'manual'].includes(res.via) && !errors.length && dain.said && dain.drawn && !dain.bad.length;
