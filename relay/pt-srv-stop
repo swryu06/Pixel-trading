@@ -1,7 +1,8 @@
 #!/bin/sh
 # ☁️ v228 서버 프로그램 안전하게 끄기 (보유 코인의 손절이 비지 않게)
-#   sudo pt-srv-stop            ☁️ 서버 모드가 꺼져 있을 때만 끔 (폰이 매매 주인)
+#   sudo pt-srv-stop            ☁️ 서버 모드가 꺼져 있거나 · 켜져 있어도 보유 0 · 주문 0 이면 끔
 #   sudo pt-srv-stop --reboot   같은 확인 뒤 서버 다시 시작 ('System restart required' 일 때)
+#   (srv-5.1: 폰 서버 모드 끄기 = 보유 전부 매도 · 서버 모드를 아예 그만둘 때만 · 다시 시작·업데이트는 보유 0 일 때 이것으로)
 #   sudo pt-srv-stop --force    서버 모드가 켜져 있어도 끔 (다시 켤 때까지 손절 공백 · 폰은 🆘 매도만)
 #  서버 모드가 켜진 채 꺼져도 비트는 그대로 → 다시 켜지면 서버가 이어서 매매
 set -eu
@@ -24,12 +25,22 @@ fi
 # 보유 수 (토큰은 표준 입력으로 · 명령줄에 안 보이게)
 TOK=$(cat "${PT_TOKEN_FILE:-/etc/pt-srv/srv-token}" 2>/dev/null || true)
 J=$(printf 'X-PT-Srv: %s\n' "$TOK" | curl -fsS --max-time 10 -H @- "$SRV/status" 2>/dev/null || true)
-N=$(printf '%s' "$J" | node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { let o = null; try { o = JSON.parse(s); } catch {} process.stdout.write(String(o && o.ok === true && Array.isArray(o.positions) ? o.positions.length : "?")); });' 2>/dev/null || echo '?')
+# N = 보유 수 · I = 진행 중 주문 수 · P = 서버 모드 단계 (flatten = 전부 파는 중)
+NIP=$(printf '%s' "$J" | node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { let o = null; try { o = JSON.parse(s); } catch {} const ok = o && o.ok === true && Array.isArray(o.positions); const i = ok ? (Number.isInteger(o.intents) ? o.intents : Array.isArray(o.intents) ? o.intents.length : 0) : "?"; const p = String((o && o.mode && o.mode.phase) || "").replace(/[^a-z]/g, "") || "idle"; process.stdout.write(`${ok ? o.positions.length : "?"} ${i} ${p}`); });' 2>/dev/null || echo '? ? idle')
+N=${NIP%% *}; REST=${NIP#* }; I=${REST%% *}; PH=${REST#* }
+if [ -z "$FORCE" ] && [ "$PH" = flatten ]; then
+  echo "⏳ ☁️ 서버가 보유를 전부 팔고 끄는 중이에요. 끝난 뒤 다시: sudo pt-srv-stop${REBOOT:+ --reboot}"; exit 1
+fi
+if [ -z "$FORCE" ] && [ "$N" = 0 ] && [ "$I" = 0 ]; then
+  echo "☁️ 서버 모드 켜짐 · 보유 0 · 주문 0 → 끕니다 (손절 볼 것 없음 · 다시 켜지면 서버가 이어서 매매)"; go; exit 0
+fi
 if [ -n "$FORCE" ]; then
   echo "⚠ ☁️ 서버 모드가 켜진 채 끕니다 (보유 ${N}개) · 다시 켤 때까지 손절 공백 · 폰은 🆘 매도만 가능"
   echo "   다시 켜지면 서버가 이어서 매매해요"
   go; exit 0
 fi
-echo "❌ ☁️ 서버가 매매 주인이에요 (보유 ${N}개). 폰 ⚙ ☁️ 서버 모드 끄기를 먼저 하세요. 그대로 끄려면 --force (다시 켤 때까지 손절 공백 · 폰 🆘 매도만 가능)"
-echo "   폰에서 끈 뒤 다시: sudo pt-srv-stop${REBOOT:+ --reboot}"
+echo "❌ ☁️ 서버가 매매 주인이에요 (보유 ${N}개 · 주문 ${I}개). 지금 끄면 다시 켤 때까지 손절이 안 나가요."
+echo "   보유가 0 이 될 때까지 기다렸다가 다시: sudo pt-srv-stop${REBOOT:+ --reboot} (빨리 하려면 폰에서 '새 매수 멈춤' 을 누르고 기다림 · 서버 모드는 켜진 채 · 다시 켜지면 서버가 이어서)"
+echo "   폰 ☁️ 서버 모드 끄기 (= 보유 전부 매도) 는 서버 모드를 아예 그만둘 때만이에요"
+echo "   급하면 --force (보유를 가진 채 끔 · 다시 켤 때까지 1~2분 손절 공백 · 폰은 🆘 매도만)"
 exit 1

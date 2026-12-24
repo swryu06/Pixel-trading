@@ -57,7 +57,7 @@ export function makeFakeSrv({ now = () => Date.now(), partBytes = 64 } = {}) {
     if (F.fail.srv) throw new TypeError('network');
     if (p === '/srv/stream') return stream(u, init);
     if (p === '/srv/ping') return json({ ok: true, at: now() });
-    if (p === '/srv/status') return json({ ok: true, v: 'srv-5', proto: 2, keys: F.keys, mode: { on: F.fence === 'on', sid: F.mode.sid, phase: F.mode.phase } });
+    if (p === '/srv/status') return json({ ok: true, v: 'srv-5.1', proto: 2, keys: F.keys, mode: { on: F.fence === 'on', sid: F.mode.sid, phase: F.mode.phase } });
     if (p === '/srv/settings') return json({ ok: true, s: F.settings, h: fnv2(JSON.stringify(F.settings)) });
     if (p === '/srv/mode' && m === 'GET') return json({ ok: true, ...F.mode });
     if (p === '/srv/cmd') {
@@ -79,8 +79,7 @@ export function makeFakeSrv({ now = () => Date.now(), partBytes = 64 } = {}) {
     if (p === '/srv/mode/prep') {
       if (F.fail.prep) return json({ ok: false, why: 'busy', msg: '바빠요' });
       if (body.dir === 'on') { F.mode = { mode: 'off', sid: body.sid, phase: 'arming' }; F.have = {}; F.parts.clear(); return json({ ok: true, have: {} }); }
-      F.mode = { ...F.mode, phase: 'handing', sid2: body.sid };
-      return json({ ok: true, manifest: await F.manifest(body.sid) });
+      return json({ ok: false, why: 'old', msg: '예전 끄기 길 (srv-5.1 은 POST /mode/off 하나)' });
     }
     if (p === '/srv/migr/put') {
       if (F.fail.putOnce) { F.fail.putOnce = false; throw new TypeError('network'); }
@@ -90,12 +89,6 @@ export function makeFakeSrv({ now = () => Date.now(), partBytes = 64 } = {}) {
       return json({ ok: true });
     }
     if (p === '/srv/migr/have') return json({ ok: true, have: F.have });
-    if (p === '/srv/migr/get') {
-      const k = u.searchParams.get('k'), i = +u.searchParams.get('i'), sid = u.searchParams.get('sid');
-      const raw = F.srvItems.get(k); if (raw == null) return json({ ok: false, why: 'need', msg: '없음' });
-      const ps = await partsOf(sid, k, raw, { partBytes });
-      return json({ ok: true, ...ps[i] });
-    }
     if (p === '/srv/mode/on') {
       const need = Object.entries(body.manifest).filter(([k, h]) => F.have[k] !== h).map(([k]) => k);
       if (need.length) return json({ ok: false, why: 'need', need, msg: '모자라요' });
@@ -104,13 +97,23 @@ export function makeFakeSrv({ now = () => Date.now(), partBytes = 64 } = {}) {
       if (F.fail.onLost) throw new TypeError('network');
       return json({ ok: true, mode: 'on', sid: body.sid });
     }
-    if (p === '/srv/mode/freeze') { F.frozen = true; return json({ ok: true, stateH: fnv2(F.srvItems.get('state') || ''), manifest: await F.manifest(body.sid) }); }
+    // ☁️ 끄기 (srv-5.1): 서버가 전부 팔고 끔 · F.offPlan 'done'(바로 끝) | 'hang'(끄는 중 그대로 · F.finishOff()/F.abortOff(why) 로 끝) · F.fail.offLost 답을 잃음
     if (p === '/srv/mode/off') {
-      if (F.changedN > 0) { F.changedN--; F.srvItems.set('state', JSON.stringify({ ...JSON.parse(F.srvItems.get('state')), positions: [] })); return json({ ok: false, why: 'changed', msg: '바뀜' }); }
-      if (body.stateH !== fnv2(F.srvItems.get('state') || '')) return json({ ok: false, why: 'changed', msg: '바뀜' });
-      F.fence = 'off'; F.mode = { mode: 'off', sid: body.sid, phase: 'idle' };
+      F.offs = (F.offs || 0) + 1;
+      if (F.fence !== 'on') return json({ ok: false, why: 'mode', msg: '서버 모드가 아니에요' });
+      F.mode = { mode: 'on', sid: F.mode.sid, sid2: body.sid, phase: 'flatten', step: 'sell', offing: body.sid, progress: { sold: 0, left: F.pos.length } };
+      if ((F.offPlan || 'done') === 'done') F.finishOff();
       if (F.fail.offLost) throw new TypeError('network');
-      return json({ ok: true, mode: 'off' });
+      return json({ ok: true, sid: body.sid, phase: 'flatten' });
+    }
+    if (p === '/srv/mode/records') {
+      const k = u.searchParams.get('k'), i = +u.searchParams.get('i'), sid = u.searchParams.get('sid');
+      F.recCalls = (F.recCalls || 0) + 1;
+      if (F.fail.records) return json({ ok: false, why: 'busy', msg: '바빠요' });
+      if (F.mode.mode !== 'off' || F.mode.sid !== sid || !F.mode.parked) return json({ ok: false, why: 'mode', msg: '아니에요' });
+      if (!['journal', 'lessons', 'outcomes'].includes(k)) return json({ ok: false, why: 'need', msg: '없음' });
+      const ps = await partsOf(sid, k, JSON.stringify(F.recs?.[k] || []), { partBytes });
+      return json({ ok: true, ...ps[i], rows: (F.recs?.[k] || []).length });
     }
     if (p === '/srv/mode/abort') {
       if (F.fence === 'on' && F.mode.sid === body.sid && F.mode.mode === 'on') return json({ ok: false, why: 'mode', msg: '이미 켜짐' });
@@ -121,6 +124,8 @@ export function makeFakeSrv({ now = () => Date.now(), partBytes = 64 } = {}) {
     }
     return json({ ok: false, why: 'old', msg: 'no route ' + p }, 404);
   }
+  F.finishOff = ({ dust = [] } = {}) => { const sid = F.mode.sid2 || F.mode.offing; F.sells = F.pos.map(p => p.m); F.pos = []; F.fence = 'off'; F.mode = { mode: 'off', on: false, sid, phase: 'idle', parked: true, held: 0, intents: 0, dust, sold: F.sells.length }; F.push('mode', { on: false, sid, phase: 'idle', parked: true, held: 0, intents: 0 }); };
+  F.abortOff = (why = 'cancel', markets = []) => { const sid2 = F.mode.sid2; F.mode = { mode: 'on', on: true, sid: F.mode.sid, phase: 'idle', offFail: { why, markets, sid: sid2, msg: '빗썸 주문 취소를 확인 못 했어요 · 서버가 계속 관리해요' } }; F.push('mode', { on: true, sid: F.mode.sid, phase: 'idle', offFail: F.mode.offFail }); };
   F.manifest = async sid => {
     const out = {};
     for (const [k, raw] of F.srvItems) out[k] = { h: fnv2(raw), size: raw.length, n: (await partsOf(sid, k, raw, { partBytes })).length };

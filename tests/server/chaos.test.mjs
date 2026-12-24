@@ -25,7 +25,7 @@ function grepSecrets(dir, skip = ['app.json', 'app.json.t', 'fence-token']) { //
   return hits;
 }
 
-test('ON → 서버만 삼 (폰 매수 409) · 폰 매도·취소는 기록 · OFF → 폰만 삼 (서버 409 pt_srvoff) · 같은 신호 두 번 안 삼 · 키 어디에도 없음', { skip: SKIP, timeout: 90e3 }, async () => {
+test('ON → 서버만 삼 (폰 매수 409) · 폰 매도·취소는 기록 · OFF = 서버가 전부 팔고 끔 → 폰만 삼 (서버 409 pt_srvoff) · 같은 신호 두 번 안 삼 · 키 어디에도 없음', { skip: SKIP, timeout: 90e3 }, async () => {
   const w = await new World().start();
   try {
     assert.deepEqual(await oneTrader(w, 'KRW-A0'), { srv: false, phone: true, sent: ['KRW-A0P'] }, '처음 = 꺼짐 = 폰');
@@ -42,10 +42,15 @@ test('ON → 서버만 삼 (폰 매수 409) · 폰 매도·취소는 기록 · O
     // 스트림 보면서 끄기
     const s = w.stream('?dev=ph1abc');
     await w.waitFor(() => s.lines.length >= 2, 3e3);
+    await w.price({ 'KRW-A1S': 10000 }); // 서버가 산 것 = 1만원 (XRP 1개 = 100원은 먼지 → 장부만 닫음)
+    const nb = w.orders(o => o.side === 'bid').length;
     const off = await w.phoneOff(SID2);
     assert.equal(off.r.ok, true, JSON.stringify(off.r));
+    assert.deepEqual([off.end?.mode, off.end?.parked, off.end?.held, off.end?.intents], ['off', true, 0, 0], JSON.stringify(off.end));
     assert.equal(await fence(w), 'off');
-    assert.ok(JSON.parse(off.got.state).positions.some(p => p.market === 'KRW-A1S'), '서버가 산 것도 폰으로');
+    assert.deepEqual(w.orders(o => o.side === 'ask' && o.tag === 'srv:srvoff').map(o => o.market).sort(), ['KRW-A1S'], '서버가 산 것을 한 번 팜 (XRP 는 폰 🆘 가 이미 팜)');
+    assert.equal(w.orders(o => o.side === 'bid').length, nb, '끄는 동안 매수 없음');
+    assert.deepEqual((await w.info()).app.pos, [], '서버 보유 0');
     assert.deepEqual(await oneTrader(w, 'KRW-A2'), { srv: false, phone: true, sent: ['KRW-A2P'] });
     await w.waitFor(() => s.lines.some(l => l.t === 'mode' && l.d.on === false), 3e3);
     assert.ok(s.lines.some(l => l.t === 'mode' && l.d.on === true) || true);
@@ -149,46 +154,40 @@ test('끄는 단계마다 SIGTERM/SIGKILL → 다시 켜진 뒤 매매하는 쪽
     const again = await w.srv('POST', '/mode/prep', { dir: 'on', sid: SID });
     assert.equal(again.ok, true); assert.equal(again.mode, 'on');
   } finally { await w.stop(); }
-  // 3) 얼린 뒤 비트를 지우기 전에 SIGTERM → 다시 켜지면 켜짐 (서버가 계속) · 늦은 확정은 aborted · 폰은 받은 기록을 버림
-  w = await new World().start({ runnerEnv: { STALL_AT: 'before-unlink', STALL_MS: '5000' } });
+  // 3) 끄기(전부 팔기) 중 두 번째 매도 전에 SIGTERM · 폰은 사라짐 → 다시 켜지면 서버가 혼자 끝까지 · 코인마다 한 번만 팖 · 그 뒤 폰만 삼
+  w = await new World().start({ runnerEnv: { STALL_AT: 'mid-sell', STALL_MS: '5000' } });
   try {
-    assert.equal((await w.phoneOn(SID, items())).ok, true);
-    const off = w.phoneOff(SID2);
-    await w.waitFor(() => /STALL before-unlink/.test(w.runnerLog()), 8e3, 20);
+    assert.equal((await w.phoneOn(SID, items([POS('KRW-XRP', 100), POS('KRW-SOL', 100)]))).ok, true);
+    const r = await w.phoneOff(SID2, { wait: false });
+    assert.equal(r.r.ok, true);
+    await w.waitFor(() => /STALL mid-sell/.test(w.runnerLog()), 8e3, 20);
     await w.killRunner('SIGTERM');
-    await off;
+    assert.equal(await fence(w), 'on', '끝나기 전엔 서버가 주인');
+    assert.equal((await w.phoneOrder('bid', 'KRW-PH0')).status, 409, '그동안 폰 매수 막힘');
     await w.startRunner();
-    const i = await w.waitFor(async () => { const x = await w.info(); return x.app.running ? x : null; }, 5e3);
-    assert.ok(i); assert.equal(i.mode.on, true); assert.equal(await fence(w), 'on');
-    assert.equal((await w.srv('POST', '/mode/off', { sid2: SID2, stateH: 'x' })).why, 'aborted');
-    const t = await oneTrader(w, 'KRW-D1'); assert.deepEqual([t.srv, t.phone], [true, false]);
-    // 새 sid 로 다시 끄면 됨
-    const o2 = await w.phoneOff(SID3);
-    assert.equal(o2.r.ok, true, JSON.stringify(o2.r));
-    assert.deepEqual(JSON.parse(o2.got.state).positions.map(p => p.market).sort(), ['KRW-D1S', 'KRW-XRP'], '보유는 폰으로 한 번');
+    const end = await w.waitFor(async () => { const m = await w.srv('GET', '/mode'); return m.parked ? m : null; }, 10e3);
+    assert.ok(end, '다시 켜진 서버가 혼자 끝냄'); assert.deepEqual([end.held, end.intents], [0, 0]);
+    assert.equal(await fence(w), 'off');
+    const asks = w.orders(o => o.side === 'ask').map(o => o.market).sort();
+    assert.deepEqual(asks, ['KRW-SOL', 'KRW-XRP'], '코인마다 한 번');
+    const t = await oneTrader(w, 'KRW-D1'); assert.deepEqual([t.srv, t.phone], [false, true]);
   } finally { await w.stop(); }
 });
 
-test('끄는 중 서버 손절 (OFF-3 뒤 새 매수만 막힘 · 손절은 계속) → 확정 changed → 폰은 판 뒤 기록을 다시 받음 · 얼린 뒤 폰이 말이 없으면 되돌림', { skip: SKIP, timeout: 60e3 }, async () => {
-  const w = await new World().start();
+test('끄기 멈춤 (빗썸 취소가 안 먹음) → 비트 그대로 · 서버가 계속 손절 감시 · 폰 매수 409 · 이유는 /srv/mode', { skip: SKIP, timeout: 60e3 }, async () => {
+  const w = await new World().start({ runnerEnv: { WAITS: JSON.stringify([{ uuid: 'w9', market: 'KRW-SOL' }]), STUCK: '1' } });
   try {
     assert.equal((await w.phoneOn(SID, items([POS('KRW-XRP'), POS('KRW-SOL')]))).ok, true);
-    const off = await w.phoneOff(SID2, { beforeCommit: async () => {
-      assert.equal((await w.srvBuy('KRW-NOPE')).ok, false, '끄는 중엔 서버도 새 매수 안 함');
-      await w.price({ 'KRW-SOL': 1 }); // 손절 아래로
-      await w.waitFor(() => w.orders(o => o.market === 'KRW-SOL').length === 1, 3e3);
-    } });
-    assert.equal(off.r.ok, true, JSON.stringify(off.r));
-    assert.deepEqual(JSON.parse(off.got.state).positions.map(p => p.market), ['KRW-XRP'], '판 뒤 것');
-    assert.equal(w.orders(o => o.market === 'KRW-SOL').length, 1, '한 번만 팜');
-    // 다시 켜고 · 얼린 뒤 폰이 조용 → 6초 뒤 되돌림 → 서버가 계속
-    assert.equal((await w.phoneOn(SID3, { ...items([POS('KRW-ETH')]) })).ok, true);
-    const fr = await w.phoneOff('d0d0d0d0d0d0d0d0', { stopAt: 'commit' });
-    assert.equal(fr.r.frozen, true);
-    await sleep(7500);
-    const i = await w.info();
-    assert.equal(i.mode.phase, 'idle'); assert.equal(i.app.frozen, false); assert.equal(i.app.exitOnly, false); assert.equal(await fence(w), 'on');
-    assert.equal((await w.srv('POST', '/mode/off', { sid2: 'd0d0d0d0d0d0d0d0', stateH: fr.stateH })).why, 'aborted');
+    const off = await w.phoneOff(SID2);
+    assert.equal(off.r.ok, true);
+    assert.equal(off.end?.offFail?.why, 'cancel', JSON.stringify(off.end));
+    assert.equal(off.end?.on, true); assert.equal(await fence(w), 'on');
+    assert.deepEqual(w.orders(o => o.side === 'ask').map(o => o.market), [], '안 팖');
+    assert.equal((await w.phoneOrder('bid', 'KRW-PH1')).status, 409);
+    await w.price({ 'KRW-SOL': 1 }); // 손절 아래로 → 서버가 판다
+    await w.waitFor(() => w.orders(o => o.side === 'ask' && o.market === 'KRW-SOL').length === 1, 3e3);
+    assert.equal(w.orders(o => o.side === 'ask' && o.market === 'KRW-SOL').length, 1, '서버가 계속 손절');
+    const i = await w.info(); assert.equal(i.app.exitOnly, false, '새 매수 원래대로'); assert.equal(i.app.running, true);
   } finally { await w.stop(); }
 });
 

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { makeWorld, partsOf, ST, POS, SID, SID2, SID3, KEYS, FENCE_TOK } from './harness.mjs';
-import { legacyDecide, manifestHash, phoneLogEntry } from '../../server/mode.mjs';
+import { legacyDecide, phoneLogEntry } from '../../server/mode.mjs';
 import { fnv2 } from '../../server/synccore.mjs';
 
 const items = (pos = [POS('KRW-XRP')]) => ({ state: ST(pos), run: JSON.stringify({ run: true, auto: true, kill: false }), settings: JSON.stringify({ mode: 'live', minConfidence: 71 }), journal: JSON.stringify([{ at: 1, m: 'KRW-BTC', pnl: 10 }]), preds: JSON.stringify([{ id: 1 }]) });
@@ -47,7 +47,7 @@ test('ON-1 거절: 모양 틀림 · 예전 앱(proto) · 키 없음 · 너무 �
   assert.equal(w.ctl.m.phase, 'idle'); assert.ok(!existsSync(w.flag));
   assert.equal((await w.ctl.prep({ dir: 'on', sid: SID })).ok, true);
   assert.equal((await w.ctl.prep({ dir: 'on', sid: SID2 })).why, 'busy');
-  assert.equal((await w.ctl.prep({ dir: 'off', sid: SID2 })).why, 'mode', '꺼짐에서 끄기 준비는 거절');
+  assert.equal((await w.ctl.prep({ dir: 'off', sid: SID2 })).why, 'old', '예전 끄기 준비 길은 없음 (srv-5.1)');
   w.clk.add(31 * 60e3);
   assert.equal((await w.ctl.prep({ dir: 'on', sid: SID2 })).ok, true, '30분 지난 준비는 새 sid 가 가져감');
 });
@@ -126,94 +126,183 @@ test('ON 취소 (abort) → 조각 지움 · 늦은 put·commit 은 aborted · �
   assert.equal((await w.ctl.prep({ dir: 'on', sid: SID2 })).ok, true);
 });
 
-test('OFF: 준비 → 받기 → 얼리기 → 확정 → 비트 지움 · 앱 쉼 · 폰이 받은 state 가 서버 것과 같음 · 같은 sid 두 번 = 그대로', async () => {
+// ── ☁️ 끄기 = 전부 팔고 끄기 (srv-5.1 · 대표님 결정): 보유·주문 기록을 폰에 넘기지 않음 · 확인 못 하면 서버가 계속 주인
+const deferred = () => { let ok; const p = new Promise(r => { ok = r; }); return { p, ok }; };
+test('끄기: 보유 2개 + 먼지 1개 · 미체결 취소 → 전부 매도 → 빗썸 0 확인 → 비트 지움 · 쉼 · 보유 0 · 기록만 받음 (폰 답 없이 서버 혼자)', async () => {
   const w = makeWorld();
-  await w.phoneOn(SID, items([POS('KRW-XRP'), POS('KRW-SOL', 3)]));
-  w.app.store.set('preds', JSON.stringify(Array.from({ length: 4000 }, (_, i) => ({ id: i, v: 'x'.repeat(20) + i }))));
-  const { r, got } = await w.phoneOff(SID2);
-  assert.equal(r.ok, true, JSON.stringify(r));
-  assert.ok(!existsSync(w.flag)); assert.equal(modeJson(w).mode, 'off'); assert.equal(modeJson(w).sid, SID2);
-  assert.equal(w.app.running, false); assert.equal(w.app.modeOn, false);
-  assert.equal(got.state, w.app.store.get('state'));
-  assert.equal(got.preds, w.app.store.get('preds'));
-  assert.ok(!got.settings.includes(KEYS.bithumbKey) && !got.settings.includes(FENCE_TOK), '설정은 키 빼고');
-  assert.equal(JSON.parse(got.settings).minConfidence, 71);
-  const again = await w.ctl.commitOff({ sid2: SID2, stateH: fnv2(got.state) });
-  assert.deepEqual([again.ok, again.mode], [true, 'off']);
-  assert.ok(w.app.calls.some(c => c[0] === 'cmd' && c[1] === 'exitOnly'), 'OFF-3 은 새 매수만 막음 (손절은 계속)');
-  assert.ok(w.app.calls.some(c => c[0] === 'cmd' && c[1] === 'freeze'), 'OFF-5 에서 얼림');
+  await w.phoneOn(SID, items([POS('KRW-XRP', 100, 100), POS('KRW-SOL', 50, 200), POS('KRW-DOGE', 10, 100)]));
+  w.app.bit.waits.push({ uuid: 'w1', market: 'KRW-XRP' }, { uuid: 'own', market: 'KRW-ETH' });
+  const t0 = w.clk.now();
+  const r = await w.ctl.off({ sid: SID2, dev: 'ph1' });
+  assert.deepEqual([r.ok, r.phase], [true, 'flatten'], '바로 답함 (끝을 기다리지 않음)');
+  assert.equal(modeJson(w).phase, 'flatten'); assert.equal(modeJson(w).sid2, SID2, '꺼져도 이어 가게 디스크에');
+  await w.ctl.flatP; // 폰은 아무것도 안 부름 (답을 잃었거나 LTE 끊김)
+  assert.ok(!existsSync(w.flag), '비트 지움');
+  const m = modeJson(w);
+  assert.deepEqual([m.mode, m.sid, m.phase, m.parked, m.held, m.intents], ['off', SID2, 'idle', true, 0, 0]);
+  assert.deepEqual(m.dust, [{ m: 'KRW-DOGE', krw: 1000 }], '먼지는 장부만 닫고 알림');
+  assert.deepEqual(w.app.bit.sells.sort(), ['KRW-SOL', 'KRW-XRP'], '코인마다 한 번만 팖');
+  assert.deepEqual(w.app.bit.cancels, ['w1'], '맡은 코인 주문만 취소 (대표님 ETH 주문은 그대로)');
+  assert.equal(w.app.state().positions.length, 0);
+  assert.equal(w.app.modeOn, false); assert.equal(w.app.running, false);
+  const order = w.app.calls.map(c => c[0] === 'cmd' ? c[1] : c[0]).filter(n => ['exitOnly', 'offPos', 'offCancel', 'offSell', 'offVerify', 'mode', 'park'].includes(n));
+  assert.deepEqual(order.slice(order.indexOf('exitOnly')), ['exitOnly', 'offPos', 'offCancel', 'offSell', 'offSell', 'offSell', 'offVerify', 'mode', 'park'], 'F1 새 매수 멈춤 → F3 → F4 → F5 → F6');
+  const s = w.ctl.summary();
+  assert.deepEqual([s.on, s.parked, s.held, s.intents], [false, true, 0, 0]);
+  assert.ok(w.alerts.some(([, x]) => /전부 팔았어요/.test(x)));
+  assert.ok(w.frames.some(f => f.t === 'mode' && f.d.phase === 'flatten' && f.d.step === 'sell'), '진행을 스트림으로');
+  // 같은 sid 다시 = 끝난 결과 · 기록(일지)만 받음 · 키 없음 · 상태·설정은 못 받음
+  const again = await w.call('POST', '/mode/off', { sid: SID2 });
+  assert.deepEqual([again.ok, again.mode, again.parked], [true, 'off', true]);
+  const g = await w.call('GET', `/mode/records?sid=${SID2}&k=journal&since=${t0 - 1}&i=0`);
+  assert.equal(g.ok, true, JSON.stringify(g));
+  const rows = JSON.parse((await import('node:zlib')).gunzipSync(Buffer.from(g.b, 'base64url')).toString());
+  assert.deepEqual(rows.map(x => x.market).sort(), ['KRW-DOGE', 'KRW-SOL', 'KRW-XRP'], 'since 뒤 닫은 거래만 (예전 일지 줄은 빠짐)');
+  for (const k of ['state', 'settings', 'run', 'preds']) assert.equal((await w.call('GET', `/mode/records?sid=${SID2}&k=${k}&i=0`)).why, 'need', k + ' 는 안 줌');
+  assert.equal((await w.call('GET', `/mode/records?sid=${SID3}&k=journal&i=0`)).why, 'mode', '다른 sid 거절');
+  assert.equal((await w.call('POST', '/mode/freeze', { sid: SID2 })).why, 'old', '예전 끄기 길 없음');
+  assert.equal((await w.call('GET', `/migr/get?sid=${SID2}&k=state&i=0`)).why, 'old');
+  // 꺼진 뒤 서버는 못 삼
+  assert.equal((await w.call('POST', '/cmd', { cmd: 'start', cid: 'c1' })).why, 'mode');
 });
 
-test('OFF-5: 얼린 뒤 서버가 팔면 changed → 다시 받기 → 판 뒤 state 로 끝남 · manifestH 다르면 changed', async () => {
-  const w = makeWorld();
-  await w.phoneOn(SID, items([POS('KRW-XRP'), POS('KRW-SOL')]));
-  let sold = false;
-  const { r, got } = await w.phoneOff(SID2, { beforeCommit: async () => { const st = w.app.state(); st.positions = st.positions.filter(p => p.market !== 'KRW-SOL'); w.app.setState(st); sold = true; } });
-  assert.ok(sold);
-  assert.equal(r.ok, true, JSON.stringify(r));
-  assert.deepEqual(JSON.parse(got.state).positions.map(p => p.market), ['KRW-XRP'], '판 뒤 것');
-  const w2 = makeWorld();
-  await w2.phoneOn(SID, items());
-  const p = await w2.ctl.prep({ dir: 'off', sid: SID2 });
-  const f = await w2.ctl.freeze({ sid2: SID2 });
-  const bad = await w2.ctl.commitOff({ sid2: SID2, stateH: f.stateH, manifestH: 'nope' });
-  assert.equal(bad.why, 'changed'); assert.ok(existsSync(w2.flag));
-  assert.equal(w2.app.exitOnly, true, 'changed 뒤 다시 손절·매도는 함');
-  assert.equal(w2.app.frozen, false, 'changed 뒤 얼림 풀림 (unfreeze)'); assert.equal(w2.app.running, true, '엔진 다시 (손절 감시)');
-  const good = await w2.ctl.commitOff({ sid2: SID2, stateH: f.stateH, manifestH: manifestHash(f.manifest) });
-  assert.equal(good.ok, true, JSON.stringify(good)); assert.ok(p.ok);
-});
-
-test('OFF-3: 주문이 안 끝나면 busy + 되돌림 · 얼린 뒤 폰이 60초 말이 없으면 되돌림 → 늦은 확정 aborted · 다른 sid 는 busy', async () => {
-  const w = makeWorld();
+test('끄기 멈춤: 취소가 안 됨 → 서버가 계속 주인 (비트 그대로 · 새 매수 원래대로 · 이유) · 매도 하나 확인 못 함 → 판 것은 판 대로 · 나머지 서버가 계속', async () => {
+  let w = makeWorld();
+  await w.phoneOn(SID, items([POS('KRW-XRP', 100, 100)]));
+  w.app.bit.waits.push({ uuid: 'w1', market: 'KRW-XRP' }); w.app.bit.stuck.add('w1');
+  await w.phoneOff(SID2);
+  assert.ok(existsSync(w.flag), '비트 그대로');
+  let m = modeJson(w);
+  assert.deepEqual([m.mode, m.phase, m.offFail?.why], ['on', 'idle', 'cancel']);
+  assert.match(m.offFail.msg, /취소를 확인 못 했어요.*서버가 계속 관리/);
+  assert.equal(w.ctl.shouldTrade(), true); assert.equal(w.app.exitOnly, false, '새 매수 원래대로 (undrain)');
+  assert.equal(w.app.state().positions.length, 1, '안 팖'); assert.deepEqual(w.app.bit.sells, []);
+  assert.ok(w.frames.some(f => f.t === 'mode' && f.d.offFail?.why === 'cancel'));
+  assert.ok(w.alerts.some(([, x]) => /끄기 멈춤/.test(x)));
+  assert.equal((await w.call('GET', '/mode')).offFail.why, 'cancel', '폰이 /srv/mode 로도 봄');
+  // 다시 누르면 다시 (취소가 풀린 뒤)
+  w.app.bit.stuck.clear();
+  assert.equal((await w.phoneOff(SID3)).end.parked, true);
+  // 매도 하나 확인 못 함
+  w = makeWorld();
+  await w.phoneOn(SID, items([POS('KRW-XRP', 100, 100), POS('KRW-SOL', 100, 100)]));
+  w.app.bit.failSell.add('KRW-SOL');
+  await w.phoneOff(SID2);
+  m = modeJson(w);
+  assert.deepEqual([m.mode, m.offFail?.why, m.offFail?.markets], ['on', 'sell', ['KRW-SOL']]);
+  assert.ok(existsSync(w.flag));
+  assert.deepEqual(w.app.state().positions.map(p => p.market), ['KRW-SOL'], 'XRP 는 판 대로 · SOL 은 서버가 계속');
+  assert.equal(w.app.calls.filter(c => c[0] === 'offSell' && c[1] === 'KRW-SOL').length, 2, '한 번 더 해 봄');
+  // 빗썸에 남음 (잔고) → verify 멈춤
+  w = makeWorld();
+  await w.phoneOn(SID, items([POS('KRW-XRP', 100, 100)]));
+  const sell0 = w.app.offSell.bind(w.app);
+  w.app.offSell = async a => { const r = await sell0(a); w.app.bit.bal['KRW-XRP'] = 100; return r; };
+  await w.phoneOff(SID2);
+  assert.deepEqual([modeJson(w).offFail?.why, existsSync(w.flag)], ['verify', true]);
+  // 주문이 안 끝남 → intent
+  w = makeWorld();
   await w.phoneOn(SID, items());
-  await w.ctl.prep({ dir: 'off', sid: SID2 });
-  assert.equal((await w.ctl.prep({ dir: 'off', sid: SID3 })).why, 'busy');
-  w.app.intents = 1;
-  const f = await w.ctl.freeze({ sid2: SID2 });
-  assert.equal(f.why, 'busy'); assert.equal(w.app.exitOnly, false, '되돌림');
-  w.app.intents = 0;
-  const f2 = await w.ctl.freeze({ sid2: SID2 });
-  assert.equal(f2.ok, true);
-  w.clk.add(61e3);
-  await w.ctl.tick();
-  assert.equal(w.ctl.m.phase, 'idle'); assert.equal(w.app.exitOnly, false); assert.equal(w.app.frozen, false); assert.equal(w.app.running, true, '얼린 뒤 되돌리면 근무 다시 (손절 감시)');
-  assert.ok(w.frames.some(x => x.t === 'mode' && x.d.abort));
-  assert.equal((await w.ctl.commitOff({ sid2: SID2, stateH: f2.stateH })).why, 'aborted');
-  assert.ok(existsSync(w.flag), '서버 모드 그대로');
-  assert.equal((await w.ctl.get({ sid: SID2, k: 'state', i: 0 })).why, 'aborted');
-  assert.equal((await w.ctl.prep({ dir: 'off', sid: SID3 })).ok, true, '새 sid 로 다시');
+  w.app.busyN = 1;
+  await w.phoneOff(SID2);
+  assert.equal(modeJson(w).offFail?.why, 'intent'); assert.ok(existsSync(w.flag));
 });
 
-test('다시 켜짐: 켜기 준비 중 → 꺼짐(조각 남음 · 같은 sid 로 이어감) · 끄기 중 → 켜짐 · 비트 뒤·mode.json 전 → 켜짐 · 지운 뒤·mode.json 전 → 꺼짐(sid2)', async () => {
+test('끄기 중: 같은 sid 다시 = 진행 · 다른 sid = busy · 비트가 바깥에서 없어져도 tick 은 끼어들지 않음 · 서버 매수 명령 거절', async () => {
+  const w = makeWorld();
+  await w.phoneOn(SID, items([POS('KRW-XRP', 100, 100)]));
+  const d = deferred(); w.app.bit.hang = { m: 'KRW-XRP', p: d.p };
+  await w.ctl.off({ sid: SID2 });
+  for (let i = 0; i < 20 && w.ctl.m.step !== 'sell'; i++) await new Promise(r => setImmediate(r));
+  assert.equal(w.ctl.m.step, 'sell');
+  const same = await Promise.race([w.ctl.off({ sid: SID2 }), new Promise(r => setTimeout(() => r('blocked'), 50))]);
+  assert.equal(same, 'blocked', '같은 줄(serial)에서 끄기가 도는 동안은 기다림');
+  assert.equal((await w.call('GET', '/mode')).offing, SID2, '/srv/mode 는 바로 답함');
+  assert.equal((await w.call('POST', '/cmd', { cmd: 'auto', arg: { on: true }, cid: 'c2' })).why, 'busy', '끄는 중 매수 시작 거절');
+  (await import('node:fs')).unlinkSync(w.flag);
+  await w.ctl.tick();
+  assert.notEqual(w.ctl.m.forced, true, 'flatten 중 tick 은 바깥 일로 안 봄');
+  d.ok();
+  await w.ctl.flatP;
+  assert.equal(w.ctl.summary().parked, true);
+  const later = await w.ctl.off({ sid: SID3 });
+  assert.equal(later.why, 'mode');
+});
+
+test('끄기 중간에 서버가 꺼짐: 비트 + flatten → 다시 켜지면 서버가 이어서 끝냄 · 비트 지운 직후(mode.json 전) → 빗썸 다시 확인 뒤에만 쉼', async () => {
+  let w = makeWorld();
+  await w.phoneOn(SID, items([POS('KRW-XRP', 100, 100), POS('KRW-SOL', 100, 100)]));
+  const d = deferred(); w.app.bit.hang = { m: 'KRW-SOL', p: d.p };
+  await w.ctl.off({ sid: SID2 });
+  for (let i = 0; i < 40 && !w.app.bit.sells.includes('KRW-XRP'); i++) await new Promise(r => setImmediate(r));
+  assert.deepEqual(w.app.bit.sells, ['KRW-XRP']);
+  w.app.bit.hang = null; // 크롬·runner 가 죽음 (옛 약속은 버림)
+  w.boot();
+  assert.equal(w.ctl.resumeFlatten, SID2, '끄기를 이어야 함');
+  assert.equal(w.ctl.m.phase, 'flatten'); assert.equal(w.ctl.shouldTrade(), true, '그동안 비트는 서버 것 (손절 감시)');
+  await w.ctl.resumeOff();
+  assert.ok(!existsSync(w.flag));
+  assert.deepEqual(w.app.bit.sells, ['KRW-XRP', 'KRW-SOL'], 'XRP 는 다시 안 팖');
+  assert.equal(w.ctl.summary().parked, true);
+  d.ok();
+  // 비트를 지운 직후 꺼짐
+  w = makeWorld();
+  await w.phoneOn(SID, items([POS('KRW-XRP', 100, 100)]));
+  const mj = { ...modeJson(w), phase: 'flatten', sid2: SID2, offMk: ['KRW-XRP'] };
+  writeFileSync(path.join(w.lib, 'mode.json'), JSON.stringify(mj));
+  (await import('node:fs')).unlinkSync(w.flag);
+  w.app.store.set('state', ST([]));
+  w.app.bit.bal['KRW-XRP'] = 100; // 아직 빗썸에 있음
+  w.boot();
+  let s = w.ctl.summary();
+  assert.deepEqual([s.on, s.parked, s.held], [false, false, -1], '확인 전엔 폰이 주인 안 됨');
+  await w.ctl.reverify();
+  s = w.ctl.summary();
+  assert.equal(s.parked, false); assert.ok(s.held > 0);
+  assert.ok(w.alerts.some(([k]) => k === 'held'));
+  // 빗썸이 비었으면 쉼
+  w.boot(); w.app.bit.bal['KRW-XRP'] = 0;
+  writeFileSync(path.join(w.lib, 'mode.json'), JSON.stringify(mj));
+  w.boot();
+  await w.ctl.reverify();
+  assert.deepEqual([w.ctl.summary().parked, w.ctl.summary().held], [true, 0]);
+});
+
+test('끄기 거절: 꺼짐 · 모양 · 예전 앱 · 모르는 비트는 서버 것이 아닐 수 있는 보유를 안 팖 (보유 0 이면 쉼)', async () => {
+  const w = makeWorld();
+  assert.equal((await w.ctl.off({ sid: 'x' })).why, 'badsid');
+  assert.equal((await w.ctl.off({ sid: SID })).why, 'mode');
+  await w.phoneOn(SID, items());
+  w.app.proto = 1;
+  assert.equal((await w.ctl.off({ sid: SID2 })).why, 'old');
+  w.app.proto = 2;
+  writeFileSync(path.join(w.lib, 'mode.json'), JSON.stringify({ ...modeJson(w), unknown: true }));
+  w.boot();
+  await w.phoneOff(SID2);
+  assert.equal(modeJson(w).offFail?.why, 'unknown'); assert.ok(existsSync(w.flag)); assert.deepEqual(w.app.bit.sells, []);
+  w.app.store.set('state', ST([]));
+  assert.equal((await w.phoneOff(SID3)).end.parked, true);
+});
+
+test('다시 켜짐: 켜기 준비 중 → 꺼짐(조각 남음 · 같은 sid 로 이어감) · 비트 뒤·mode.json 전 → 켜짐', async () => {
   let w = makeWorld();
   await w.ctl.prep({ dir: 'on', sid: SID });
   await w.ctl.put(partsOf(SID, 'state', ST())[0]);
   w.boot();
   assert.equal(w.ctl.m.phase, 'idle'); assert.equal(w.ctl.m.mode, 'off');
   assert.equal((await w.ctl.prep({ dir: 'on', sid: SID })).have.state, fnv2(ST()), '조각 그대로');
-  w = makeWorld();
-  await w.phoneOn(SID, items());
-  await w.ctl.prep({ dir: 'off', sid: SID2 });
-  await w.ctl.freeze({ sid2: SID2 });
-  w.boot();
-  assert.equal(w.ctl.m.mode, 'on'); assert.equal(w.ctl.m.phase, 'idle'); assert.equal(w.ctl.shouldTrade(), true);
-  assert.equal((await w.ctl.commitOff({ sid2: SID2, stateH: 'x' })).why, 'aborted', '꺼지기 전 sid2 확정은 거절');
   // 비트를 쓴 직후 꺼짐 (mode.json 은 아직 arming)
   w = makeWorld();
   await w.ctl.prep({ dir: 'on', sid: SID });
   writeFileSync(w.flag, JSON.stringify({ sid: SID }));
   w.boot();
   assert.equal(w.ctl.m.mode, 'on'); assert.equal(w.ctl.m.sid, SID); assert.equal(w.ctl.shouldTrade(), true);
-  // 비트를 지운 직후 꺼짐 (mode.json 은 아직 handing)
+  // 같은 폰이 켜기를 다시 시작 (앱이 죽었다 켜짐) → 30분 안 기다림 (critic #12)
   w = makeWorld();
-  await w.phoneOn(SID, items());
-  await w.ctl.prep({ dir: 'off', sid: SID2 });
-  await w.ctl.freeze({ sid2: SID2 });
-  (await import('node:fs')).unlinkSync(w.flag);
-  w.boot();
-  assert.equal(w.ctl.m.mode, 'off'); assert.equal(w.ctl.m.sid, SID2, '폰이 sid2 로 확인 가능');
-  assert.deepEqual((await w.ctl.commitOff({ sid2: SID2, stateH: 'x' })).mode, 'off', '늦은 확정 = 이미 꺼짐 ok');
+  await w.ctl.prep({ dir: 'on', sid: SID, dev: 'ph1' });
+  assert.equal((await w.ctl.prep({ dir: 'on', sid: SID2, dev: 'ph2' })).why, 'busy', '다른 폰은 기다림');
+  assert.equal((await w.ctl.prep({ dir: 'on', sid: SID3, dev: 'ph1' })).ok, true, '같은 폰은 바로');
+  assert.equal((await w.ctl.put(partsOf(SID, 'state', ST())[0])).why, 'aborted', '죽은 준비는 취소');
 });
 
 test('바깥에서: pt-fence off --force (비트 지움) → 바로 쉼·알림·forced · 모르는 비트가 생김 → 매매 안 함 (unknown)', async () => {
@@ -229,9 +318,10 @@ test('바깥에서: pt-fence off --force (비트 지움) → 바로 쉼·알림�
   assert.equal(w.ctl.m.unknown, true); assert.equal(w.ctl.shouldTrade(), false);
   w.boot();
   assert.equal(w.ctl.shouldTrade(), false, '다시 켜져도 모르는 비트는 매매 안 함');
-  // 모르는 비트도 끄기 절차로 폰이 가져올 수 있음
-  const { r } = await w.phoneOff(SID3);
-  assert.equal(r.ok, true, JSON.stringify(r)); assert.ok(!existsSync(w.flag));
+  // 모르는 비트도 끄기로 정리 (서버 보유 0 이면 쉼)
+  w.app.store.set('state', ST([]));
+  const { end } = await w.phoneOff(SID3);
+  assert.equal(end.parked, true, JSON.stringify(end)); assert.ok(!existsSync(w.flag));
 });
 
 test('예전 설치: legacyDecide 표 · v227 임대 · 서버 앱 보유/주문/실전 근무 → 켜짐 · 아니면 꺼짐 · 모르면 기다림', () => {
@@ -274,4 +364,101 @@ test('🆘 폰 기록 (Caddy phone.log) → fence.jsonl · 같은 줄 한 번 ·
   const j = readFileSync(path.join(w.lib, 'fence.jsonl'), 'utf8');
   assert.equal(j.trim().split('\n').length, 2);
   assert.equal(phoneLogEntry(JSON.stringify({ ts: 1, status: 200, request: { headers: { 'X-Forwarded-Method': ['GET'] } } })), null);
+});
+
+// ── 🔧 v228 1회차 고침
+test('1회차: 끄기 중 페이지가 죽음 (F1 직후) → 90초 기다리지 않고 바로 멈춤 (why=page · 서버가 계속 주인)', async () => {
+  const w = makeWorld({ cfg: { offSettleMs: 90e3, pollMs: 500 } });
+  await w.phoneOn(SID, items([POS('KRW-XRP', 100, 100)]));
+  w.app.intents = 1; // 주문이 안 끝난 채 (예전엔 90초를 다 기다리고 'intent' 로 멈춤)
+  let dead = false;
+  const ad = w.ctl.d.app, c0 = ad.cmd;
+  ad.cmd = async (n, a) => { const r = await c0(n, a); if (n === 'exitOnly') dead = true; return r; };
+  w.ctl.d.pageOk = () => !dead; // runner: pageAlive()
+  const t0 = w.clk.now();
+  await w.ctl.off({ sid: SID2 }); await w.ctl.flatP;
+  assert.ok(w.clk.now() - t0 < 5e3, `바로 멈춤 (${w.clk.now() - t0}ms)`);
+  assert.equal(w.ctl.m.offFail.why, 'page');
+  assert.ok(existsSync(w.flag), '비트 그대로'); assert.equal(w.ctl.m.phase, 'idle');
+  assert.match(w.ctl.m.offFail.msg, /서버 앱이 답이 없어요 · 서버가 계속 관리해요/);
+});
+
+test('1회차: 끄기 중 페이지가 멈춤 (매도가 시간 넘김) → 첫 코인에서 멈춤 (코인마다 2번 × 120초를 돌지 않음) · 남은 코인 모두 알림', async () => {
+  const w = makeWorld({ cfg: { offCancelWaitMs: 2e3 } });
+  await w.phoneOn(SID, items([POS('KRW-XRP', 100, 100), POS('KRW-SOL', 50, 200), POS('KRW-ADA', 100, 100), POS('KRW-ETH', 1, 9000)]));
+  let n = 0;
+  w.ctl.d.app.offSell = async () => { n++; w.clk.add(120e3); throw new Error('앱 응답 없음'); }; // makeBridge offSell 120초
+  const t0 = w.clk.now();
+  await w.ctl.off({ sid: SID2 }); await w.ctl.flatP;
+  assert.equal(n, 1, '한 번만');
+  assert.ok(w.clk.now() - t0 < 3 * 60e3);
+  assert.equal(w.ctl.m.offFail.why, 'page');
+  assert.deepEqual(w.ctl.m.offFail.markets, ['KRW-XRP', 'KRW-SOL', 'KRW-ADA', 'KRW-ETH']);
+  assert.ok(existsSync(w.flag));
+  // 앱이 {ok:false} 로 답함 (페이지는 살아 있음) → 예전처럼 다음 코인도 팔아 봄 ('sell')
+  const w2 = makeWorld();
+  await w2.phoneOn(SID, items([POS('KRW-XRP', 100, 100), POS('KRW-SOL', 100, 100)]));
+  w2.app.bit.failSell.add('KRW-XRP');
+  await w2.ctl.off({ sid: SID2 }); await w2.ctl.flatP;
+  assert.equal(w2.ctl.m.offFail.why, 'sell'); assert.deepEqual(w2.app.bit.sells, ['KRW-SOL']);
+});
+
+test('1회차: 감시가 페이지 죽음을 알림 (stopFlat) → 기다리던 끄기가 바로 멈춤 · 이어서 하는 끄기 전에는 무시', async () => {
+  const w = makeWorld({ cfg: { offSettleMs: 90e3, pollMs: 500 } });
+  await w.phoneOn(SID, items([POS('KRW-XRP', 100, 100)]));
+  w.app.intents = 1;
+  const g = deferred(), ad = w.ctl.d.app;
+  let calls = 0; ad.idle = async () => { calls++; await g.p; return false; }; // 페이지가 멈춰 답이 늦음
+  await w.ctl.off({ sid: SID2 });
+  for (let i = 0; i < 20 && !calls; i++) await new Promise(r => setImmediate(r));
+  assert.equal(w.ctl.m.step, 'settle');
+  w.ctl.stopFlat('page'); g.ok();
+  await w.ctl.flatP;
+  assert.equal(w.ctl.m.offFail.why, 'page'); assert.equal(w.ctl.flatStop, '', '다음 끄기를 막지 않음');
+  assert.equal(w.app.exitOnly, false, '새 매수 원래대로 (undrain)');
+});
+
+test('1회차: 다시 켜진 뒤 이어서 한 끄기가 멈춤 → 끄기 전 근무(오토·새 매수)로 되돌림 · 못 되돌리면 runFix · 모르면 멈춤이라고 알림', async () => {
+  const setup = async () => {
+    const w = makeWorld();
+    await w.phoneOn(SID, items([POS('KRW-XRP', 100, 100), POS('KRW-SOL', 100, 100)]));
+    const d = deferred(); w.app.bit.hang = { m: 'KRW-XRP', p: d.p };
+    await w.ctl.off({ sid: SID2 });
+    assert.deepEqual(modeJson(w).run0, { run: true, auto: true, kill: false }, '끄기 전 근무를 적어 둠');
+    w.app.bit.hang = null; d.ok();
+    w.boot(); // runner 다시 켜짐 → afterOpen 이 새 매수 멈춤 · 오토 끔으로 엔진만 켬
+    assert.equal(w.ctl.resumeFlatten, SID2);
+    w.app.mode(true); w.app.start({ run: true, auto: false, kill: true });
+    w.app.bit.failSell.add('KRW-SOL');
+    return w;
+  };
+  let w = await setup();
+  await w.ctl.resumeOff();
+  assert.equal(w.ctl.m.offFail.why, 'sell');
+  assert.deepEqual([w.app.kill, w.app.auto, w.app.running], [false, true, true], '끄기 전 근무로');
+  assert.ok(!('run0' in w.ctl.m)); assert.ok(!w.ctl.m.runFix);
+  assert.doesNotMatch(w.ctl.m.offFail.msg, /새 매수는 멈춤/);
+  // 되돌리기가 실패 (페이지가 그새 죽음) → runFix 로 남김 (runner afterOpen 이 그걸로 근무)
+  w = await setup();
+  w.app.fail.start = 'throw';
+  await w.ctl.resumeOff();
+  assert.deepEqual(modeJson(w).runFix, { run: true, auto: true, kill: false });
+  // 끄기 전 근무를 모름 (예전 mode.json) → 알림에 '새 매수는 멈춤'
+  w = await setup();
+  const mj = modeJson(w); delete mj.run0; writeFileSync(path.join(w.lib, 'mode.json'), JSON.stringify(mj));
+  w.boot(); w.app.start({ run: true, auto: false, kill: true });
+  await w.ctl.resumeOff();
+  assert.match(w.ctl.m.offFail.msg, /서버가 계속 관리해요 · 새 매수는 멈춤 \(폰에서 재개\)/);
+  assert.equal(w.app.kill, true, '모르면 멈춤 그대로 (돈은 안전)');
+});
+
+test('1회차: 끄기 끝 → 판 코인 수(sold)를 mode.json·요약에 (폰 "N개 팔고 꺼졌어요") · 다시 켜면 지움', async () => {
+  const w = makeWorld();
+  await w.phoneOn(SID, items([POS('KRW-XRP', 100, 100), POS('KRW-SOL', 100, 100), POS('KRW-ADA', 1, 100)]));
+  const { end } = await w.phoneOff(SID2);
+  assert.equal(end.parked, true); assert.equal(end.sold, 2); assert.equal(end.dust.length, 1);
+  assert.equal(modeJson(w).sold, 2);
+  w.boot(); assert.equal(w.ctl.summary().sold, 2, '다시 켜져도');
+  await w.phoneOn(SID3, items());
+  assert.equal(w.ctl.summary().sold, undefined);
 });

@@ -1,5 +1,5 @@
 // ☁️ v228 실시간 스트림 (GET /srv/stream · NDJSON 한 줄에 하나) · 폰은 fetch ReadableStream 으로 받음 (X-Relay-Key 헤더)
-// pt-srv-ver: srv-5
+// pt-srv-ver: srv-5.1
 //  hi(1KB 채움) → 이어 받기(같은 boot · 고리에 있음) 또는 snap → 작은 변화(st·ui·trade·ack·mode·alert·sos) · 5초 조용하면 hb
 //  고리: 최근 3000줄 또는 20분 (작은 쪽) · 기기(dev)마다 하나 (새로 오면 예전 것에 bye dup) · 최대 6 · 밀린 글 256KB 넘으면 끊음
 import { randomBytes } from 'node:crypto';
@@ -194,7 +194,9 @@ export class Hub {
   // 5초 조용하면 hb (마지막 번호)
   beat() {
     const now = this.now();
-    for (const c of this.clients) if (c.ready && now - c.lastWrite >= this.cfg.hbMs) this.write(c, JSON.stringify({ t: 'hb', at: now, d: { q: this.seq } }) + '\n');
+    let x = {}; try { x = this.o.hbExtra?.() || {}; } catch { x = {}; } // 🔧 v228 검사 #19: eb = 엔진이 마지막으로 돈 지 몇 초 (살아는 있는데 멈춘 서버 → 폰 🆘)
+    const d = { q: this.seq, ...(Number.isFinite(x.eb) ? { eb: Math.max(0, Math.round(x.eb)) } : {}) };
+    for (const c of this.clients) if (c.ready && now - c.lastWrite >= this.cfg.hbMs) this.write(c, JSON.stringify({ t: 'hb', at: now, d }) + '\n');
   }
   startTimer() {
     if (this.timer || this.o.noTimer) return;

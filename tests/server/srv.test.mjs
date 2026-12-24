@@ -43,7 +43,7 @@ test('Caddyfile: /srv 는 비밀번호 검사(@nokey) 뒤에만 · 127.0.0.1:879
   assert.match(block, /header >Access-Control-Allow-Origin "\{\$APP_ORIGIN\}"/);
   assert.match(block, /header_up -X-Relay-Key/);
   assert.match(block, /max_size 64KB/);
-  assert.match(c, /handle \/version \{\n[^\n]*\n\t\trespond "srv-5" 200/);
+  assert.match(c, /handle \/version \{\n[^\n]*\n\t\trespond "srv-5.1" 200/);
   assert.match(c, /request>headers>X-Pt-Fence delete/);
   // 로그에 비밀번호가 안 남게 · 서버 프로그램 토큰 · /srv 가 꺼져 있을 때 짧은 답
   assert.match(c, /log default \{\n\t\tformat filter \{[\s\S]*?request>headers>X-Relay-Key delete/);
@@ -175,7 +175,7 @@ test('제어 API: 상태에 키 이름·값 없음 · up 붙임 · 명령 전달
   // 앱 준비 전
   delete globalThis.ptSrv;
   const n = await L.handle({ method: 'GET', path: '/status' }, ctx);
-  assert.deepEqual(n.json, { ok: false, v: 'srv-5', up: 42, newVer: '', err: '앱 준비 중' });
+  assert.deepEqual(n.json, { ok: false, v: 'srv-5.1', up: 42, newVer: '', err: '앱 준비 중' });
   assert.equal(await bridge.idle(), false); assert.equal(await bridge.ready(), false);
 });
 
@@ -248,7 +248,7 @@ test('☁️ v228 명령: 서버 모드 꺼짐이면 근무·오토·풀기·지
   await w.ctl.prep({ dir: 'on', sid: SID });
   await w.phoneOn(SID, { state: JSON.stringify({ positions: [] }), run: '{"run":true}', settings: '{}' });
   assert.equal((await w.call('POST', '/cmd', { cmd: 'start' })).ok, true);
-  await w.ctl.prep({ dir: 'off', sid: 'b0b0b0b0b0b0b0b0' });
+  w.ctl.m.phase = 'flatten'; // 끄는 중 (전부 팔기)
   const busy = await w.call('POST', '/cmd', { cmd: 'resume' });
   assert.equal(busy.why, 'busy', '끄는 중엔 사기 시작 거절');
   assert.equal((await w.call('POST', '/cmd', { cmd: 'sell', arg: { m: 'KRW-A' } })).why, undefined, '팔기는 됨');
@@ -327,7 +327,7 @@ test('runner: 127.0.0.1 만 · 키 파일 600 경로 · 가벼운 크롬 옵션 
   // 세 파일 버전 표시가 같아야 설치됨
   assert.equal(pkg.ptSrvVer, L.SRV_VER);
   for (const f of ['server/runner.mjs', 'server/lib.mjs', 'server/mode.mjs', 'server/stream.mjs', 'server/mirror.mjs', 'server/synccore.mjs']) assert.ok(read(f).includes('pt-srv-ver: ' + L.SRV_VER), f);
-  assert.equal(L.SRV_VER, 'srv-5');
+  assert.equal(L.SRV_VER, 'srv-5.1');
   assert.ok(!existsSync(path.join(ROOT, 'server/lease.mjs')), 'v227 임대 코드 없음');
   assert.match(read('relay/srv-install.sh'), new RegExp('VER=' + L.SRV_VER));
   assert.match(read('relay/Caddyfile'), new RegExp('respond "' + L.SRV_VER + '"'));
@@ -349,7 +349,9 @@ test('☁️ v228 runner: 사본·모드를 먼저 · 제어 API 를 크롬보�
   assert.doesNotMatch(launch, /process\.exit/);
   assert.ok(launch.indexOf("exposeFunction('__ptEmit'") > 0 && launch.indexOf("exposeFunction('__ptEmit'") < launch.indexOf("openPage('시작')"), '__ptEmit 은 페이지를 열기 전');
   assert.doesNotMatch(r, /takeover|handback|syncTake|fenceIntents|leaseAt|loopLease|pt\.srvLease/i, 'v227 넘겨받기 없음 (예전 lease.json 은 한 번 읽고 지움)');
-  assert.match(r, /if \(ctl\.m\.phase !== 'idle' \|\| ctl\.qBusy\) return;/, '전환 중엔 감시가 다시 열지 않음');
+  assert.match(r, /const flat = ctl\.m\.phase === 'flatten';\n\s*if \(\(ctl\.m\.phase !== 'idle' && !flat\) \|\| \(ctl\.qBusy && !flat\)\) return;/, '켜기 전환 중엔 감시가 다시 열지 않음 · 🔧 1회차: 끄기(전부 팔기) 중에는 감시를 계속');
+  assert.match(r, /if \(flatRun\) ctl\.stopFlat\('page'\);[^\n]*\n\s*await exclusive\(\(\) => \(d\.why === 'crash'/, '🔧 1회차: 끄기 중 페이지를 다시 열어야 하면 끄기부터 멈춤');
+  assert.match(r, /pageOk: \(\) => pageAlive\(\)/);
   const after = r.slice(r.indexOf('async function afterOpen()'), r.indexOf('// exclusive 안에서만 부름'));
   assert.ok(after.indexOf('ctl.shouldTrade()') > 0 && after.indexOf('restoreIfOlder()') < after.indexOf('bridge.start(run)'), '켜짐: 되살리기 → 근무');
   assert.match(after, /bridge\.park\(\)/, '꺼짐: 쉼');

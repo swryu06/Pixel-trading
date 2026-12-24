@@ -50,19 +50,22 @@ test('🧰 다시 깔기 멈춤 판단 (srv_busy 의 node 부분 그대로): 켜
   assert.equal(T(P, { lg: 1, holder: 'phone' }), '', 'v227 폰 주인 → 진행');
   assert.equal(T({ ok: true, positions: [] }, { lg: 1, holder: 'server' }), '');
   assert.equal(T({ ...P, running: true, mode: 'live' }), 'v226');
-  assert.equal(T({ ...P, running: true, tradeMode: 'live', mode: { on: false } }), 'v226', 'srv-5 상태 모양도');
+  assert.equal(T({ ...P, running: true, tradeMode: 'live', mode: { on: false } }), 'v226', 'srv-5.1 상태 모양도');
   assert.equal(T({ ...P, running: true, mode: 'paper' }), '');
   assert.equal(T(null, { rc: 28 }), 'unknown', '꺼짐인데 답이 늦음 (v226 일 수 있음)');
   assert.equal(T(null, { rc: 7 }), '');
   assert.match(s, /\[ "\$\{PT_FORCE:-\}" != 1 \]/);
-  assert.match(s, /폰에서 ☁️ 서버 모드를 끈 뒤 다시 돌리거나 PT_FORCE=1 \(약 1~2분 손절 공백\)/);
+  // 🔧 1회차: 다시 깔기는 '보유 0 까지 기다림' (폰 끄기 = 전부 매도는 아예 그만둘 때만)
+  assert.match(s, /보유가 0 이 될 때까지 기다렸다가 다시 돌리세요 \(빨리 하려면 폰에서 '새 매수 멈춤' 을 누르고 기다림/);
+  assert.match(s, /폰 ☁️ 서버 모드 끄기 = 보유 전부 매도 · 서버 모드를 아예 그만둘 때만/);
+  assert.doesNotMatch(s, /끄면 서버가 보유를 전부 팔아요 · 다시 깔기만/);
   const i0 = s.indexOf('srv_guard "${PT_WAIT:-0}"'), i1 = s.indexOf('srv_guard 180'), iSwap = s.indexOf('\nsrv_swap\n');
   assert.ok(i0 > 0 && i1 > i0 && iSwap > i1, '처음 · 다시 켜기 바로 앞에서 다시 봄');
 });
 
-test('🧰 설치: srv-5 파일 묶음 · 펜스 토큰(없을 때만 · 줄바꿈 없이 · 두 벌 같게) · 비트 폴더 · Caddy 검사 env · 8791 /j 200 · 감시 타이머 · 보안 업데이트만 · pt-fence on 없음', () => {
+test('🧰 설치: srv-5.1 파일 묶음 · 펜스 토큰(없을 때만 · 줄바꿈 없이 · 두 벌 같게) · 비트 폴더 · Caddy 검사 env · 8791 /j 200 · 감시 타이머 · 보안 업데이트만 · pt-fence on 없음', () => {
   const s = read('relay/srv-install.sh');
-  assert.match(s, /^VER=srv-5 /m);
+  assert.match(s, /^VER=srv-5.1 /m);
   assert.equal((s.match(/runner\.mjs lib\.mjs mode\.mjs stream\.mjs mirror\.mjs synccore\.mjs package\.json/g) || []).length, 3);
   assert.doesNotMatch(s, /lease\.mjs|pt-fence on|fence-on --wait|seenProto|이어 매매/);
   assert.match(s, /if ! grep -Eq '\^\[A-Za-z0-9_-\]\{32,128\}\$' \/etc\/pt-srv\/fence-token/);
@@ -113,7 +116,7 @@ test('🧰 v227 개발판 → 설치가 새 Caddy 를 켜기 전에 비트 미�
   const ctl = new ModeCtl({ dir: lib, flagFile: path.join(fd, 'mode-on'), mirror, app: {}, log: () => {}, alert: t => alerts.push(t), journalFile: path.join(lib, 'fence.jsonl') }).boot();
   assert.equal(ctl.m.mode, 'on'); assert.equal(ctl.m.legacy, true); assert.ok(!ctl.m.unknown); assert.equal(ctl.shouldTrade(), true);
   assert.equal(ctl.needLegacy, false); assert.deepEqual(alerts, []);
-  assert.match(blk, /\[ ! -f \/var\/lib\/pt-srv\/mode\.json \] && \[ ! -f "\$FDIR\/mode-on" \]/, '이미 srv-5 면 안 건드림');
+  assert.match(blk, /\[ ! -f \/var\/lib\/pt-srv\/mode\.json \] && \[ ! -f "\$FDIR\/mode-on" \]/, '이미 srv-5.1 면 안 건드림');
   assert.match(read('server/runner.mjs'), /if \(ctl\.m\.legacy && existsSync\(path\.join\(LIB, 'lease\.json'\)\)\) dropLegacy\(\);/);
 });
 
@@ -138,6 +141,10 @@ test('🧰 pt-fence: 상태 · on 없음 · off 는 --force 만 · YES 아니면
     // YES 를 안 침 (tty 없음 → 빈 답) → 그대로
     r = await runA('relay/pt-fence', ['off', '--force'], env);
     assert.equal(r.code, 1); assert.ok(existsSync(flag)); assert.match(r.out, /⚠ 서버가 보유 2개를 가진 채 끕니다 · 폰에서 ☁️ 서버 모드 끄기를 먼저 해 보세요/);
+    // 🔧 1회차: 강제로 끄면 서버 코인은 아무도 안 봄 · 폰도 안 넘겨받음 · 직접 팔기 (예전 '서버 보유를 가져오세요' 없음)
+    assert.match(r.out, /서버 코인 2개는 빗썸에 그대로 남고 아무도 손절을 안 봐요/);
+    assert.match(r.out, /폰도 그 코인을 넘겨받지 않아요 → 폰 🆘 매도나 빗썸 앱에서 직접 파세요/);
+    assert.doesNotMatch(read('relay/pt-fence'), /서버 보유를 (가져|확인하세요)/);
     r = await runA('relay/pt-fence', ['off', '--force', '--yes'], env);
     assert.equal(r.code, 0, r.out); assert.ok(!existsSync(flag));
     const m = JSON.parse(readFileSync(mj, 'utf8'));
@@ -169,13 +176,26 @@ test('🧰 pt-srv-stop: 꺼짐 → 끔 · 켜짐 → 거절 (보유 n개 · 계�
     R.body = { ok: true, positions: [{ m: 'KRW-A' }, { m: 'KRW-B' }, { m: 'KRW-C' }] };
     r = await runA('relay/pt-srv-stop', [], env);
     assert.equal(r.code, 1);
-    assert.match(r.out, /☁️ 서버가 매매 주인이에요 \(보유 3개\)\. 폰 ⚙ ☁️ 서버 모드 끄기를 먼저 하세요\. 그대로 끄려면 --force \(다시 켤 때까지 손절 공백 · 폰 🆘 매도만 가능\)/);
-    r = await runA('relay/pt-srv-stop', ['--reboot'], env); assert.equal(r.code, 1);
+    assert.match(r.out, /☁️ 서버가 매매 주인이에요 \(보유 3개 · 주문 0개\)\. 지금 끄면 다시 켤 때까지 손절이 안 나가요/);
+    assert.match(r.out, /보유가 0 이 될 때까지 기다렸다가 다시: sudo pt-srv-stop \(빨리 하려면 폰에서 '새 매수 멈춤'/);
+    assert.match(r.out, /서버 모드 끄기 \(= 보유 전부 매도\) 는 서버 모드를 아예 그만둘 때만/);
+    r = await runA('relay/pt-srv-stop', ['--reboot'], env); assert.equal(r.code, 1); assert.match(r.out, /다시: sudo pt-srv-stop --reboot /);
     assert.deepEqual(calls(), ['stop pt-srv'], '거절하면 아무것도 안 함');
     r = await runA('relay/pt-srv-stop', ['--force'], env);
     assert.equal(r.code, 0); assert.deepEqual(calls().at(-1), 'stop pt-srv'); assert.ok(existsSync(flag), '비트는 그대로 (다시 켜지면 이어서)');
     r = await runA('relay/pt-srv-stop', ['--reboot', '--force'], env); assert.equal(calls().at(-1), 'reboot');
     r = await runA('relay/pt-srv-stop', ['--x'], env); assert.equal(r.code, 2);
+    // srv-5.1 (R1-4): 서버 모드 켜짐이어도 보유 0 · 주문 0 이면 --force 없이 끄기·다시 시작 (끄기 = 전부 팔기라 다시 시작만 하려고 끄게 하지 않음)
+    R.body = { ok: true, positions: [], intents: 0, mode: { on: true, phase: 'idle' } };
+    r = await runA('relay/pt-srv-stop', ['--reboot'], env); assert.equal(r.code, 0, r.out); assert.equal(calls().at(-1), 'reboot'); assert.match(r.out, /보유 0 · 주문 0/);
+    R.body = { ok: true, positions: [], intents: 1, mode: { on: true, phase: 'idle' } };
+    r = await runA('relay/pt-srv-stop', [], env); assert.equal(r.code, 1, '주문 중이면 거절');
+    R.body = { ok: true, positions: [], intents: 0, mode: { on: true, phase: 'flatten' } };
+    const n0 = calls().length;
+    r = await runA('relay/pt-srv-stop', [], env); assert.equal(r.code, 1); assert.match(r.out, /전부 팔고 끄는 중/); assert.equal(calls().length, n0);
+    R.body = { ok: false };
+    r = await runA('relay/pt-srv-stop', [], env); assert.equal(r.code, 1, '모르면 거절');
+    assert.ok(existsSync(flag), '비트는 안 건드림');
     assert.match(read('relay/pt-srv-stop'), /trap '' HUP/);
   } finally { R.close(); }
 });
@@ -210,9 +230,9 @@ test('🧰 pt-srv-status: 서버 모드 · 번호 · 폰 연결 · 보유 맞춤
     const fd = path.join(D, 'fence'); mkdirSync(fd); writeFileSync(path.join(fd, 'mode-on'), '{}');
     const fake = path.join(D, 'systemctl'); writeFileSync(fake, '#!/bin/sh\necho active\n', { mode: 0o755 });
     const env = { PT_FLAG_DIR: fd, PT_SRV_URL: R.url, PT_TOKEN_FILE: path.join(D, 'none'), PT_SYSTEMCTL: fake };
-    R.body = { ok: true, ver: 'pt-v228', v: 'srv-5', up: 600, beatAt: Date.now(), running: true, tradeMode: 'live', positions: [{ m: 'KRW-XRP' }], mode: { on: true, sid: 'a1b2c3d4e5f60718', phase: 'idle', legacy: true }, streams: 2, audit: { at: Date.now(), ok: false, diffs: [{ m: 'KRW-XRP', srv: 120, bit: 0 }] }, reboot: true, keys: false, tg: false };
+    R.body = { ok: true, ver: 'pt-v228', v: 'srv-5.1', up: 600, beatAt: Date.now(), running: true, tradeMode: 'live', positions: [{ m: 'KRW-XRP' }], mode: { on: true, sid: 'a1b2c3d4e5f60718', phase: 'idle', legacy: true }, streams: 2, audit: { at: Date.now(), ok: false, diffs: [{ m: 'KRW-XRP', srv: 120, bit: 0 }] }, reboot: true, keys: false, tg: false };
     const r = await runA('relay/pt-srv-status', [], env);
-    for (const x of [/☁️ 서버 모드: 켜짐/, /서버 모드\(프로그램\): ☁️ 켜짐 · 그대로 · 번호 a1b2c3d4e5f60718 · 예전 설치에서 이어받음/, /폰 실시간 연결: 2개/, /서버 보유와 빗썸 잔고가 달라요: XRP 서버 120 · 빗썸 0/, /다시 시작이 필요해요/, /서버에 빗썸 키가 없어요/, /실전\/가상 live/, /프로그램 srv-5/])
+    for (const x of [/☁️ 서버 모드: 켜짐/, /서버 모드\(프로그램\): ☁️ 켜짐 · 그대로 · 번호 a1b2c3d4e5f60718 · 예전 설치에서 이어받음/, /폰 실시간 연결: 2개/, /서버 보유와 빗썸 잔고가 달라요: XRP 서버 120 · 빗썸 0/, /다시 시작이 필요해요/, /서버에 빗썸 키가 없어요/, /실전\/가상 live/, /프로그램 srv-5.1/])
       assert.match(r.out, x);
     const r2 = await runA('relay/pt-srv-status', [], { ...env, PT_SRV_URL: 'http://127.0.0.1:1' });
     assert.match(r2.out, /☁️ 서버 모드가 켜져 있는데 서버 프로그램이 답이 없어요/);
@@ -319,4 +339,20 @@ test('🧰 셸 검사: sh·dash·bash -n · shellcheck 이 있으면 오류 없�
   const r = spawnSync(sc, ['-s', 'sh', '-S', 'warning', '-e', 'SC2034,SC1091', ...files]);
   if (r.error?.code === 'ENOENT') return;
   assert.equal(r.status, 0, String(r.stdout));
+});
+
+test('🧰 1회차: 정비 안내 (보안 업데이트 재시작 · 상태 · 키 · 설치 · 펜스) 는 "보유 0 까지 기다렸다 pt-srv-stop --reboot" · 폰 끄기(= 전부 매도)는 아예 그만둘 때만 · --force 로 다시 시작하라고 안 함', () => {
+  const runner = read('server/runner.mjs'), st = read('relay/pt-srv-status'), keys = read('relay/pt-keys'), inst = read('relay/srv-install.sh'), fence = read('relay/pt-fence');
+  assert.match(runner, /서버 보안 업데이트 뒤 재시작이 필요해요 · 서버 보유가 0 일 때: sudo pt-srv-stop --reboot \(빨리 하려면 폰에서 '새 매수 멈춤'/);
+  for (const [n, s] of [['runner', runner], ['status', st], ['keys', keys], ['install', inst], ['fence', fence]]) {
+    assert.doesNotMatch(s, /--reboot[^\n]*보유가 있으면 --force|reboot --force/, n + ': 다시 시작을 --force 로 안내하지 않음');
+    assert.doesNotMatch(s, /끄면 서버가 (보유를 )?전부 팔(아요|고 꺼져요)\) · 급할|다시 시작만: sudo pt-srv-stop --reboot \(보유가 있으면/, n);
+  }
+  assert.match(st, /flatten: "끄는 중 \(서버가 보유를 전부 파는 중\)"/);
+  assert.match(st, /다시 시작·업데이트는 서버 보유가 0 일 때: sudo pt-srv-stop --reboot \(빨리 하려면 폰에서 \\x27새 매수 멈춤\\x27/);
+  assert.equal((keys.match(/서버 보유가 0 일 때 sudo pt-srv-stop --reboot/g) || []).length, 2);
+  assert.match(inst, /다시 시작·업데이트: 서버 보유가 0 일 때 sudo pt-srv-stop --reboot/);
+  assert.match(inst, /서버 모드 그만두기: 폰 ⚙ ☁️ 서버 모드 끄기 = 서버가 보유를 전부 팔고 끔/);
+  assert.match(inst, /팔지 않고 끔 · 서버 코인은 빗썸에 남고 아무도 손절을 안 봐요 · 폰도 넘겨받지 않음/);
+  assert.match(fence, /다시 시작·업데이트: 서버 보유 0 일 때 sudo pt-srv-stop --reboot/);
 });

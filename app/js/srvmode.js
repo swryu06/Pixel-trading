@@ -1,27 +1,28 @@
 // ☁️ v228 서버 모드 켜기·끄기 (폰 쪽) · 매매 주인이 바뀌는 곳은 여기 두 절차뿐 (대표님이 누를 때만)
 //  켜기 ON: prep → 기록 올리기(폰은 계속 매매) → 잠깐 멈춤(주문 막기 · 손절 감시는 계속) → 바뀐 것 + 보유 올리기 → on (서버가 펜스 파일을 씀) → 이 폰은 보기만
-//  끄기 OFF: prep → 기록 받기(임시 저장소 · 서버는 계속 매매) → freeze(서버 새 매수 멈춤) → 바뀐 것 + 보유 받기 → off (서버가 펜스 파일을 지움) → 이 폰이 매매
+//  끄기 OFF (srv-5.1): 폰이 끄기를 보냄 → 서버가 새 매수 멈춤 · 미체결 취소 · 보유 전부 팔기 · 빗썸으로 0 확인 → 펜스 파일을 지움 → 이 폰이 보유 0 으로 매매
+//   보유·주문 기록은 안 넘김 (서버의 거래 일지·교훈·결과만 덧붙임) · 하나라도 확인 못 하면 서버가 계속 주인
 //  답을 잃으면: /pt/fence (Caddy 만 · 서버 프로그램 없이) 와 /srv/mode 로 확인 · 모르면 주인을 바꾸지 않음
-//  pt.srvOn: {on:false} · {on:false, arming:sid} · {on:true, sid} · {on:true, sid, handing:sid2} · {on:false, stale:true}
-import { fnv2 } from './synccore.js';
+//  pt.srvOn: {on:false} · {on:false, arming:sid} · {on:true, sid, at, handed} · {on:true, sid, offing:sid2} · {on:false, stale:true}
 import { relayBase } from './bithumb.js';
-import { snapshot, manifestOf, upload, download, applyStage, LAST_KEYS, LITE_KEYS, MIG_MSG } from './migrate.js';
+import { snapshot, manifestOf, upload, LAST_KEYS, MIG_MSG } from './migrate.js';
 
 export const ON_KEY = 'pt.srvOn';
-export const SM = Object.freeze({ freezeMs: 20e3, idlePollMs: 250, fenceMs: 2e3, lostMs: 60e3, pollMs: 2e3, offFreezeMs: 100e3, commitMs: 30e3, changedMax: 3 });
+export const SM = Object.freeze({ freezeMs: 20e3, idlePollMs: 250, fenceMs: 2e3, lostMs: 60e3, pollMs: 2e3, commitMs: 30e3, offPostMs: 15e3, offPollMs: 5e3 });
 export const SM_MSG = Object.freeze({
-  onLabel: '켜기: 서버가 매매해요 · 폰은 보기·조종만', offLabel: '끄기: 이 폰이 다시 매매해요',
-  moving: '서버로 옮기는 중', getting: '서버에서 받는 중', busy: '주문 중이라 잠시 뒤 다시', exitFired: '손절·매도가 떠서 멈췄어요 · 이 폰이 계속 매매해요',
-  stale: '☁️ 서버 모드가 다른 곳에서 꺼졌어요 · 이 폰 기록은 예전 것', saveFail: '기록 저장 실패 · 다시 시도', lost: '서버 답이 없어요 · 확인 중…',
-  noSrv: '서버가 준비 안 됐어요', old: '서버를 srv-5 로 업데이트해 주세요', keys: '서버에 빗썸 키가 없어요 (sudo pt-keys)', onDone: '☁️ 서버 모드 켜짐 · 이제 서버가 매매해요', offDone: '☁️ 서버 모드 꺼짐 · 이 폰이 매매해요',
+  onLabel: '켜기: 서버가 매매해요 · 폰은 보기·조종만', offLabel: '끄기: 서버가 보유 코인을 전부 팔고 꺼요 · 그 뒤 이 폰이 매매해요',
+  offAsk: '서버를 끄면 보유 코인을 전부 팝니다', offAsk2: '정말 전부 팔까요? (시장가 · 되돌릴 수 없어요)', offStarted: '☁️ 서버가 전부 팔고 끄는 중이에요 (폰을 닫아도 서버가 끝까지 해요)',
+  offLost: '서버 답을 못 받았어요 · 확인 중 (서버가 받았으면 끝까지 해요)', offCheck: '☁️ 서버 확인 중 · 서버가 다 팔고 쉬는지 보고 있어요 (이 폰은 주문 안 함)', offBusy: '이미 끄는 중이에요', offNot: '서버가 끄지 않았어요 · 서버가 계속 매매해요',
+  offDoneFlat: (n, dust = []) => `☁️ 서버가 전부 팔고 꺼졌어요${n ? ` (${n}개)` : ''}${dust?.length ? ` · 먼지 ${dust.length}개는 빗썸에 남음` : ''} · 이제 이 폰이 매매해요 (오토는 꺼 둠)`,
+  staleForced: '☁️ 서버가 팔지 않고 꺼졌어요 · 빗썸 앱에서 코인을 확인해 주세요', staleHeld: '☁️ 펜스는 꺼졌는데 서버 보유가 남았어요 · 빗썸 앱에서 확인 (🆘 매도 가능)',
+  moving: '서버로 옮기는 중', busy: '주문 중이라 잠시 뒤 다시', exitFired: '손절·매도가 떠서 멈췄어요 · 이 폰이 계속 매매해요',
+  stale: '☁️ 서버 모드가 다른 곳에서 꺼졌어요 · 이 폰 기록은 예전 것', lost: '서버 답이 없어요 · 확인 중…',
+  noSrv: '서버가 준비 안 됐어요', old: '서버를 srv-5.1 로 업데이트해 주세요', keys: '서버에 빗썸 키가 없어요 (sudo pt-keys)', onDone: '☁️ 서버 모드 켜짐 · 이제 서버가 매매해요', offDone: '☁️ 서버 모드 꺼짐 · 이 폰이 매매해요',
 });
 
 export function loadOn(ls = globalThis.localStorage) { try { const o = JSON.parse(ls?.getItem(ON_KEY) || 'null'); return o && typeof o === 'object' ? o : { on: false }; } catch { return { on: false }; } }
 export function saveOn(o, ls = globalThis.localStorage) { try { ls?.setItem(ON_KEY, JSON.stringify(o)); return true; } catch { return false; } }
 export function newSid(rand = () => crypto.getRandomValues(new Uint8Array(8))) { return [...rand()].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 16); }
-// 매니페스트 지문 = 서버 server/mode.mjs manifestHash 와 같은 식 ('k:h' 줄 · 이름 순 · run 뺌)
-//  🔧 v228b 검사: 끄기 확정(OFF-5)엔 안 보냄 · 서버는 얼린 뒤에도 학습 기록(preds·scene2…)이 바뀌어 늘 'changed' 가 됨 → 보유(stateH)만 맞춤 (계약 §4.2 OFF-5: 서버는 stateH 를 다시 계산)
-export function manifestH(m) { return fnv2(Object.keys(m || {}).filter(k => k !== 'run').sort().map(k => `${k}:${typeof m[k] === 'object' ? m[k]?.h : m[k]}`).join('\n')); }
 
 // Caddy 만 보는 펜스 (서버 프로그램이 죽어도 답함) → 'on' | 'off' | null (모름)
 export async function fenceNow(cfg, { fetchImpl = (...a) => globalThis.fetch(...a), timeoutMs = SM.fenceMs, du = null } = {}) {
@@ -33,11 +34,11 @@ export async function fenceNow(cfg, { fetchImpl = (...a) => globalThis.fetch(...
   } catch { return null; }
 }
 
-// 켤 때 규칙 → 'normal' (v226.8 그대로) | 'viewer' | 'stale' | 'resumeOff' (끄기 답을 잃었음: 서버 확인 뒤 받은 기록 넣기)
+// 켤 때 규칙 → 'normal' (v226.8 그대로) | 'viewer' | 'resolveOff' (서버 모드였는데 펜스 꺼짐: /srv/mode 로 '쉼 · 보유 0' 이면 주인 · 아니면 stale)
 export function bootRule({ relayIP = '', ver = '', fence = null, srvOn = { on: false } } = {}) {
-  if (!relayIP || ver !== 'srv-5') return 'normal';
+  if (!relayIP || ver !== 'srv-5.1') return 'normal';
   if (fence === 'on') return 'viewer';
-  if (fence === 'off') { if (srvOn?.handing) return 'resumeOff'; return srvOn?.on ? 'stale' : 'normal'; }
+  if (fence === 'off') return srvOn?.on || srvOn?.offing ? 'resolveOff' : 'normal';
   return srvOn?.on ? 'viewer' : 'normal'; // 펜스를 모름: 서버가 주인이던 폰은 보기만 (어차피 주문은 전달 서버를 거침)
 }
 
@@ -51,7 +52,7 @@ export async function switchOn(d) {
   let st0; try { st0 = await link.get('status'); } catch { st0 = null; }
   const j = st0?.j;
   if (!j?.ok) return { ok: false, msg: SM_MSG.noSrv };
-  if (j.v && j.v !== 'srv-5') return { ok: false, msg: SM_MSG.old };
+  if (j.v && j.v !== 'srv-5.1') return { ok: false, msg: SM_MSG.old };
   if (j.keys === false) return { ok: false, msg: SM_MSG.keys };
   if (j.mode?.on) return { ok: false, msg: '이미 서버 모드예요' };
   const sid = newSid(d.rand);
@@ -135,68 +136,51 @@ async function lostOn(d) {
   return { ok: false, msg: '전달 서버 답이 없어요 · 이 폰이 계속 매매해요' };
 }
 
-// ── 끄기 (서버 → 폰) · 이 폰은 보기만인 상태에서
-//  d: { link, S, ls, dev, full, stage, phoneCfg(), onProgress, fence(), leaveView({run, manifest}) → {ok,bad}, now, wait }
-export async function switchOff(d) {
-  const { link, S, ls = globalThis.localStorage, stage, now = () => Date.now(), wait = ms => new Promise(r => setTimeout(r, ms)) } = d;
-  const prog = (t, a = 0, b = 0) => { try { d.onProgress?.(t, a, b); } catch { /* 화면만 */ } };
-  const on0 = loadOn(ls), sid = newSid(d.rand);
-  const lite = d.full === false ? LITE_KEYS : null;
-  let p;
-  try { p = await link.post('mode/prep', { dir: 'off', sid, dev: d.dev }); } catch (e) { return { ok: false, msg: `연결 안 됨 (${String(e?.message || e).slice(0, 60)})` }; }
-  if (!p.j?.ok) return { ok: false, msg: String(p.j?.msg || SM_MSG.noSrv), why: p.j?.why };
-  saveOn({ ...on0, on: true, handing: sid }, ls);
-  const undo = async why => { saveOn({ ...on0, on: true }, ls); try { await link.post('mode/abort', { sid, why }); } catch { /* 서버가 60초 뒤 되돌림 */ } };
-  const keys1 = Object.keys(p.j.manifest || {}).filter(k => !['state', 'run'].includes(k) && (!lite || lite.includes(k)));
-  try { await download({ link, sid, manifest: p.j.manifest, stage, keys: keys1, onProgress: (a, b) => prog(SM_MSG.getting, a, b), now }); }
-  catch (e) { await undo('download'); return { ok: false, msg: e.message || MIG_MSG.fail }; }
-  let manifest = null, stateH = '';
-  for (let n = 0; n < SM.changedMax; n++) {
-    // OFF-3: 서버 새 매수 멈춤 · 주문이 끝나길 기다림 (최대 90초)
-    prog('주문 끝나길 기다려요');
-    let fz = null;
-    try { fz = (await link.post('mode/freeze', { sid }, SM.offFreezeMs)).j; } catch { fz = null; }
-    if (!fz?.ok) { await undo('freeze'); return { ok: false, msg: String(fz?.msg || SM_MSG.busy), why: fz?.why }; }
-    manifest = fz.manifest || {}; stateH = fz.stateH || manifest.state?.h || '';
-    // OFF-4: 바뀐 것 + 보유·근무·설정
-    const keys2 = Object.keys(manifest).filter(k => LAST_KEYS.includes(k) || !lite || lite.includes(k));
-    try { await download({ link, sid, manifest, stage, keys: keys2, onProgress: (a, b) => prog(SM_MSG.getting, a, b), now }); }
-    catch (e) { await undo('download'); return { ok: false, msg: e.message || MIG_MSG.fail }; }
-    const want = Object.fromEntries(Object.entries(manifest).filter(([k]) => keys2.includes(k)));
-    // OFF-5: 확정 (답을 잃거나 앱이 꺼져도 다시 켤 때 넣을 수 있게 목록을 먼저 남김)
-    try { await stage.putMany({ commit: { sid, manifest: want } }); } catch { /* 메모리 */ }
-    let r = null;
-    try { r = await link.post('mode/off', { sid, stateH }, SM.commitMs); } catch { r = null; }
-    if (r?.j?.ok) return finishOff(d, sid, want);
-    if (r?.j && r.j.ok === false) {
-      if (r.j.why === 'changed') continue; // 그사이 서버가 팔았음 → 다시 받기
-      await undo(r.j.why || 'refused'); return { ok: false, msg: String(r.j.msg || '서버가 거절했어요'), why: r.j.why };
-    }
-    // 답을 잃음
-    const t0 = now();
-    while (now() - t0 < SM.lostMs) {
-      prog(SM_MSG.lost);
-      const f = await d.fence();
-      if (f === 'off') {
-        let m = null; try { m = (await link.get('mode')).j; } catch { m = null; }
-        if (m && m.mode === 'off' && m.sid === sid && !m.forced) return finishOff(d, sid, want);
-        if (m && (m.forced || (m.mode === 'off' && m.sid !== sid))) { saveOn({ on: false, stale: true }, ls); return { ok: false, stale: true, msg: SM_MSG.stale }; }
-      } else if (f === 'on') {
-        let m = null; try { m = (await link.get('mode')).j; } catch { m = null; }
-        if (m && m.mode === 'on' && m.phase !== 'handing') { saveOn({ ...on0, on: true }, ls); return { ok: false, msg: '서버가 끄지 않았어요 · 서버가 계속 매매해요' }; }
-      }
-      await wait(SM.pollMs);
-    }
-    return { ok: false, msg: '서버 답이 없어요 · 서버가 계속 매매해요 (다시 눌러 주세요)', lost: true };
+// ── 끄기 = 서버가 전부 팔고 끔 (대표님 결정 · 보유·주문 기록은 폰으로 안 넘김 · 폰은 보유 0 으로 주인)
+//  폰은 POST /srv/mode/off {sid} 만 보내고 바로 돌아옴 · 진행은 스트림 mode 프레임 · 끝은 펜스 off + /srv/mode '쉼 · 보유 0 · 주문 0' (resolveOff)
+//  답을 잃어도 pt.srvOn.offing 이 남아 있어 다시 켜거나 화면이 켜질 때 확인함 · 서버는 폰과 상관없이 끝까지 하거나 스스로 멈춤
+export async function switchOffFlat(d) {
+  const { link, ls = globalThis.localStorage } = d;
+  const on0 = loadOn(ls);
+  if (on0.offing) return { ok: false, msg: SM_MSG.offBusy };
+  const sid = newSid(d.rand);
+  saveOn({ ...on0, on: true, offing: sid, offAt: (d.now || Date.now)() }, ls); // 보내기 전에 (답을 잃으면 확인으로)
+  let r = null;
+  try { r = await link.post('mode/off', { sid, dev: d.dev }, SM.offPostMs); } catch { r = null; }
+  if (r?.j?.ok) return { ok: true, sid, msg: r.j.mode === 'off' ? SM_MSG.offDoneFlat(0, []) : SM_MSG.offStarted };
+  if (r?.j && r.j.ok === false) {
+    saveOn({ ...on0, on: true }, ls);
+    return { ok: false, msg: String(r.j.msg || '서버가 거절했어요'), why: r.j.why };
   }
-  await undo('changed');
-  return { ok: false, msg: '서버가 계속 바뀌어요 · 잠시 뒤 다시' };
+  return { ok: true, sid, lost: true, msg: SM_MSG.offLost };
 }
-async function finishOff(d, sid, manifest) {
-  const r = await d.leaveView({ sid, manifest });
-  if (!r?.ok) { saveOn({ on: false, applyFail: sid }, d.ls); return { ok: false, applyFail: true, msg: SM_MSG.saveFail, bad: r?.bad || [] }; }
-  saveOn({ on: false }, d.ls);
-  return { ok: true, msg: SM_MSG.offDone, run: r.run };
+// 서버가 '쉼 · 보유 0 · 주문 0' 이라고 하나 (펜스 off 와 같이 볼 때만 주인이 됨)
+export const offDone = m => !!m && m.mode === 'off' && m.on !== true && m.parked === true && m.held === 0 && m.intents === 0;
+// 펜스 + /srv/mode → 'owner' (주인이 됨) | 'wait' (서버가 끄는 중 · 보기만) | 'aborted' (서버가 안 끔 · 보기만) | 'stale' (서버가 팔지 않고 꺼짐) | 'unknown' (모름 · 보기만)
+export function resolveRule(fence, m, offing = '') {
+  if (fence === 'off') {
+    if (!m) return 'unknown';
+    if (offDone(m)) return 'owner';
+    if (m.mode === 'off' && !m.forced && m.held === -1) return 'unknown'; // 서버가 빗썸으로 다시 확인하는 중
+    return 'stale';
+  }
+  if (fence === 'on') {
+    if (!m) return 'unknown';
+    if (m.phase === 'flatten') return 'wait';
+    return offing ? 'aborted' : 'viewer';
+  }
+  return 'unknown';
 }
-// 받은 기록 넣기 (끄기 확정 뒤 · 다시 시도에도 씀)
-export async function applyOff({ stage, S, manifest, phoneCfg }) { return applyStage({ stage, S, manifest, phoneCfg }); }
+// 끄기가 멈췄을 때 보일 글
+export function abortText(m, offing) {
+  const f = m?.offFail;
+  if (f && (!offing || !f.sid || f.sid === offing)) return `☁️ 끄기 멈춤: ${f.msg || f.why || ''}`;
+  return SM_MSG.offNot;
+}
+// 끄기 진행 한 줄
+export function offProgText(m) {
+  const p = m?.progress || m?.prog || {}, st = m?.step || '';
+  const S = { stop: '새 매수 멈춤', settle: '주문 끝나길 기다림', cancel: '빗썸 주문 취소 확인', sell: '파는 중', verify: '빗썸 잔고 확인', park: '마무리' };
+  const n = Number.isFinite(+p.left) && +p.left >= 0 ? ` · 판 것 ${+p.sold || 0} · 남음 ${+p.left}` : '';
+  return `☁️ 서버가 전부 팔고 끄는 중 · ${S[st] || st || '시작'}${st === 'sell' || st === 'verify' || st === 'park' ? n : ''}`;
+}

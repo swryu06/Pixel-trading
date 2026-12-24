@@ -49,7 +49,7 @@ echo "ℹ SSH 가 끊겨도 설치는 계속돼요 · 다시 접속해 결과 �
 # 🔁 v227 반복 검사 7: node 는 켜질 때 무시된 끊김 신호(HUP)를 다시 받게 되돌림 → npm·크롬 받기·크롬 시험·매매 주인 보기 같은 node 단계는
 #  새 세션(setsid -w)에서 돌려 SSH 가 끊겨도 안 죽게 (setsid 가 없거나 -w 를 모르면 그대로)
 if command -v setsid >/dev/null 2>&1 && setsid --help 2>&1 | grep -q -- '--wait'; then nh() { setsid -w "$@"; }; else nh() { "$@"; }; fi
-VER=srv-5  # runner.mjs · lib.mjs · mode.mjs · stream.mjs · mirror.mjs · synccore.mjs · package.json 의 pt-srv-ver 와 같아야 함
+VER=srv-5.1  # runner.mjs · lib.mjs · mode.mjs · stream.mjs · mirror.mjs · synccore.mjs · package.json 의 pt-srv-ver 와 같아야 함
 FDIR=/var/lib/pt-fence
 
 # ☁️ v228: 서버 모드가 켜져 있고(비트 파일) 서버에 보유·주문이 있으면 멈춤 (다시 깔면 서버 프로그램을 다시 켜서 1~2분 손절 공백)
@@ -67,7 +67,7 @@ srv_busy() {  # 0 = 지금 다시 켜면 손절이 빔 (BUSY = on · legacy · v
   BUSY=$(printf '%s' "$J0" | PT_ON="$ON" PT_LG="$LG" PT_RC="$RC0" PT_LEASE=/var/lib/pt-srv/lease.json $NH node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { let j = null; try { j = JSON.parse(s); } catch {} let l = null; try { l = JSON.parse(require("fs").readFileSync(process.env.PT_LEASE, "utf8")); } catch {} const on = process.env.PT_ON === "1", lg = process.env.PT_LG === "1", rc = +process.env.PT_RC || 0; const ok = !!(j && j.ok === true); const pos = ok && Array.isArray(j.positions) && j.positions.length > 0; const busy = ok && (pos || (Number.isInteger(j.intents) && j.intents > 0)); const odd = (!j && rc !== 0 && rc !== 7) || (j && !ok); let o = ""; if (on) { if (busy || odd) o = "on"; } else if (lg) { if (l && l.holder === "server" && (busy || odd)) o = "legacy"; } else if (ok) { if (j.running && (j.tradeMode || j.mode) === "live" && pos) o = "v226"; } else if (odd) o = "unknown"; process.stdout.write(o); });' 2>/dev/null) || BUSY=unknown
   [ -n "$BUSY" ]
 }
-srv_guard() {  # $1 = 기다릴 초 (5초마다 다시 봄 · 그사이 폰에서 서버 모드를 끄면 진행)
+srv_guard() {  # $1 = 기다릴 초 (5초마다 다시 봄 · 그사이 보유가 0 이 되면 진행)
   W0=${1:-0}; T0=0
   while srv_busy; do
     if [ "$T0" -ge "$W0" ]; then
@@ -79,12 +79,13 @@ srv_guard() {  # $1 = 기다릴 초 (5초마다 다시 봄 · 그사이 폰에�
         echo "   잠시 뒤 다시: curl -fsSL $SRC/relay/srv-install.sh | sudo bash  · 결과는: sudo tail -n 40 /var/log/pt-srv-install.log"
       else
         echo "❌ ☁️ 서버 모드가 켜져 있고 서버가 보유를 갖고 있어요 → 지금 다시 깔면 서버 프로그램이 다시 켜지는 1~2분 동안 손절이 안 나가요."
-        echo "   폰에서 ☁️ 서버 모드를 끈 뒤 다시 돌리거나 PT_FORCE=1 (약 1~2분 손절 공백)"
+        echo "   보유가 0 이 될 때까지 기다렸다가 다시 돌리세요 (빨리 하려면 폰에서 '새 매수 멈춤' 을 누르고 기다림 · 서버 모드는 켜진 채로 깔아도 돼요)"
+        echo "   (폰 ☁️ 서버 모드 끄기 = 보유 전부 매도 · 서버 모드를 아예 그만둘 때만)"
       fi
       echo "   조용한 시간에 1~2분 손절 공백을 감수하고: curl -fsSL $SRC/relay/srv-install.sh | sudo PT_FORCE=1 bash"
       exit 1
     fi
-    [ "$T0" = 0 ] && echo "⏳ 서버가 매매 중이에요 · 폰에서 ☁️ 서버 모드를 끄면 이어서 깔아요 (${W0}초까지 기다려요)"
+    [ "$T0" = 0 ] && echo "⏳ 서버가 보유를 갖고 매매 중이에요 · 보유가 0 이 되면 이어서 깔아요 (${W0}초까지 기다려요)"
     [ "$BUSY" = v226 ] && T0=$W0 && continue
     sleep 5; T0=$((T0 + 5))
   done
@@ -376,7 +377,7 @@ fi
 
 # ☁️ v227 개발판(펜스 켜짐 · lease.json 주인 server)에서 올라오면: 새 전달 서버 설정을 켜기 전에 서버 모드 비트를 미리 켬
 #  (새 설정은 /var/lib/pt-fence/mode-on 만 봄 → 비트가 없으면 폰도 사게 됨 · 서버가 하던 매매는 서버가 이어서)
-#  주인이 폰·없음이면 비트를 안 켬 (폰이 매매) · mode.json 이 이미 있으면(이미 srv-5) 건드리지 않음
+#  주인이 폰·없음이면 비트를 안 켬 (폰이 매매) · mode.json 이 이미 있으면(이미 srv-5.1) 건드리지 않음
 if [ -f /etc/pt-relay/fence-on ] && [ ! -f /var/lib/pt-srv/mode.json ] && [ ! -f "$FDIR/mode-on" ]; then
   LH=$(PT_LEASE=/var/lib/pt-srv/lease.json "$NODE" -e 'try { const l = JSON.parse(require("fs").readFileSync(process.env.PT_LEASE, "utf8")); process.stdout.write(l && l.holder === "server" ? "server" : "other"); } catch { process.stdout.write("none"); }' 2>/dev/null || echo none)
   if [ "$LH" = server ]; then
@@ -497,7 +498,8 @@ cat <<EOT
 ⚠ 라이트세일 스냅샷에는 키가 들어 있어요. 남에게 주지 마세요.
 
 상태 보기: sudo pt-srv-status
-끄기:     폰 ⚙ ☁️ 서버 모드 끄기 → sudo pt-srv-stop  (다시 시작은 --reboot)
-급할 때:   sudo pt-fence off --force  (서버가 보유를 가진 채 서버 모드를 끔 · 폰이 다시 주인)
+다시 시작·업데이트: 서버 보유가 0 일 때 sudo pt-srv-stop --reboot · 설치 다시 (서버 모드는 켜진 채 · 빨리 하려면 폰에서 '새 매수 멈춤' 을 누르고 기다림)
+서버 모드 그만두기: 폰 ⚙ ☁️ 서버 모드 끄기 = 서버가 보유를 전부 팔고 끔 (폰이 보유 0 으로 주인) · 드물게만
+급할 때:   sudo pt-fence off --force  (팔지 않고 끔 · 서버 코인은 빗썸에 남고 아무도 손절을 안 봐요 · 폰도 넘겨받지 않음 → 폰 🆘 나 빗썸 앱에서 직접 팔기)
 ⚠ ☁️ 서버 모드가 켜진 채 끄면(sudo reboot 도) 다시 켤 때까지 손절이 안 나가요 (다시 켜지면 서버가 이어서 매매).
 EOT

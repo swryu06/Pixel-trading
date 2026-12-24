@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { atomicWrite } from './mode.mjs';
 import { fnv2 } from './synccore.mjs';
 // ☁️ 24시간 매매 서버: runner 가 쓰는 순수 함수 (테스트 가능, 네트워크·브라우저 없음)
-// pt-srv-ver: srv-5  (runner.mjs · lib.mjs · mode.mjs · stream.mjs · mirror.mjs · synccore.mjs · package.json 이 같아야 설치됨)
+// pt-srv-ver: srv-5.1  (runner.mjs · lib.mjs · mode.mjs · stream.mjs · mirror.mjs · synccore.mjs · package.json 이 같아야 설치됨)
 // 키·비밀번호는 절대 밖으로 내보내지 않음: 상태 응답·설정 명령·로그 모두 여기서 걸러짐
 
 // app/js/backup.js SECRET_KEYS 와 같아야 함 (테스트가 확인)
@@ -12,7 +12,7 @@ export const STRIP_KEYS = new Set([...SECRET_KEYS, 'relayIP']);
 // 상태 응답에서 이름만 봐도 비밀인 칸은 통째로 뺌
 const SECRET_NAME = /secret|token|apikey|api_key|password|passwd|relaykey|privatekey|fencetok/i;
 
-export const SRV_VER = 'srv-5';
+export const SRV_VER = 'srv-5.1';
 // 폰에서 오는 명령 (☁️ v228) · 버튼마다 하나 · cid 로 두 번 실행 안 함
 export const CMDS = new Set(['start', 'stop', 'pause', 'resume', 'auto', 'analyze', 'settings', 'sell', 'adopt', 'extsell', 'ackAudit', 'reload', 'update']);
 // 같은 서버 안(pt-keys)에서만: 키 파일 다시 읽기 (Caddy 를 거친 요청은 거절)
@@ -153,10 +153,11 @@ export function decideUpdate(s) {
 // ☁️ v228 크롬 메모리 정리: 보유·주문 없고 한가할 때 (55% 넘음 또는 하루 지나고 새벽 3~6시) · 아주 많으면(80%) 보유가 있어도 손절까지 2% 넘게 남았을 때만
 // s = { rssMB, totalMB, upMs, sinceRecycleMs, kstHour, flat, idle, meeting, minStopDistPct (보유 없으면 null) }
 //  limitMB: 서비스 메모리 한도 (systemd MemoryHigh · 없으면 MemoryMax) 가 있으면 그것에 대한 % (85% · 97%) → 한도(느려짐·끊김)에 닿기 전에 정리
-export const RECYCLE = { softPct: 55, hardPct: 80, limSoftPct: 85, limHardPct: 97, ageMs: 24 * 3600e3, minDistPct: 2, nightFrom: 3, nightTo: 6 };
+//  🔧 v228 검사 #22: 단타 손절은 0.5~1.5% 라 2% 로는 영영 안 됨 → 0.6% · 그래도 아주 아주 많으면(92% · 한도 99%) 손절 거리와 상관없이 (크롬이 죽는 것보다 짧은 공백이 나음)
+export const RECYCLE = { softPct: 55, hardPct: 80, extremePct: 92, limSoftPct: 85, limHardPct: 97, limExtremePct: 99, ageMs: 24 * 3600e3, minDistPct: 0.6, nightFrom: 3, nightTo: 6 };
 export function recycleBase(s) {
   const lim = +s.limitMB > 0 && (!(s.totalMB > 0) || +s.limitMB < s.totalMB);
-  return lim ? { base: +s.limitMB, soft: RECYCLE.limSoftPct, hard: RECYCLE.limHardPct } : { base: +s.totalMB || 0, soft: RECYCLE.softPct, hard: RECYCLE.hardPct };
+  return lim ? { base: +s.limitMB, soft: RECYCLE.limSoftPct, hard: RECYCLE.limHardPct, extreme: RECYCLE.limExtremePct } : { base: +s.totalMB || 0, soft: RECYCLE.softPct, hard: RECYCLE.hardPct, extreme: RECYCLE.extremePct };
 }
 // cgroup memory.high · memory.max 글 → 한도 MB (없음 'max' → null) · 둘 다 있으면 작은 것
 export function cgLimitMB(highTxt, maxTxt) {
@@ -167,6 +168,7 @@ export function cgLimitMB(highTxt, maxTxt) {
 export function decideRecycle(s) {
   const B = recycleBase(s);
   const pct = B.base > 0 ? (s.rssMB / B.base) * 100 : 0;
+  if (!s.flat && pct > B.extreme && !s.intents) return { go: true, why: 'extreme', pct, held: true }; // 주문 중만 아니면 회의 중이어도
   if (!s.idle || s.meeting) return { go: false, why: 'busy', pct };
   const night = s.kstHour >= RECYCLE.nightFrom && s.kstHour < RECYCLE.nightTo;
   const old = (s.sinceRecycleMs ?? s.upMs ?? 0) > RECYCLE.ageMs;
@@ -292,6 +294,11 @@ export function makeBridge(page, { timeoutMs = 20e3 } = {}) {
     park() { return call('park'); },
     audit() { return call('audit', null, 30e3); },
     async mode(on) { return call('mode', !!on); },
+    // ☁️ v228 끄기(전부 팔기) · 페이지 안에서 (엔진이 빗썸 서명) · 폰 명령(CMDS)에는 없음
+    offPos() { return call('offPos', null, 30e3); },
+    offCancel(ms) { return call('offCancel', { markets: ms || [] }, 60e3); },
+    offSell(a) { return call('offSell', a, 120e3); },
+    offVerify(a) { return call('offVerify', a, 60e3); },
     // 새 매수·회의 막고 (exitOnly) 주문이 끝나길 기다림 · ms 안에 한가해지면 true
     async drain(ms = 90e3, step = 2e3, sleep = t => new Promise(r => setTimeout(r, t))) {
       try { await this.cmd('exitOnly', { on: true }); } catch { /* 앱이 답 없음 */ }
@@ -362,14 +369,14 @@ export async function handle(req, ctx) {
       return { code: 200, json: { ok: true, mode: s.on ? 'on' : 'off', ...s } };
     }
     if (M && P && path.startsWith('/mode/')) {
-      const r = path === '/mode/prep' ? await M.prep(b) : path === '/mode/on' ? await M.commitOn(b) : path === '/mode/freeze' ? await M.freeze(b) : path === '/mode/off' ? await M.commitOff(b) : path === '/mode/abort' ? await M.abort(b) : null;
+      // ☁️ v228 srv-5.1: 끄기 = /mode/off 하나 (서버가 전부 팔고 끔 · 바로 답함) · /mode/freeze · /migr/list · /migr/get 없음
+      const r = path === '/mode/prep' ? await M.prep(b) : path === '/mode/on' ? await M.commitOn(b) : path === '/mode/off' ? await M.off(b) : path === '/mode/abort' ? await M.abort(b) : null;
       if (!r) return bad(404, 'old', 'not found');
       return { code: 200, json: r };
     }
     if (M && P && path === '/migr/put') return { code: 200, json: await M.put(b) };
     if (M && G && path === '/migr/have') return { code: 200, json: M.have(q) };
-    if (M && G && path === '/migr/list') return { code: 200, json: await M.list(q) };
-    if (M && G && path === '/migr/get') return { code: 200, json: await M.get(q) };
+    if (M && G && path === '/mode/records') return { code: 200, json: await M.records(q) };
     if (G && path === '/settings') {
       let raw = null;
       if (!ctx.pageUp || ctx.pageUp()) raw = await ctx.bridge.read?.('settings').catch(() => null);

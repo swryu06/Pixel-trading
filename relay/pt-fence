@@ -3,7 +3,7 @@
 #   sudo pt-fence                  지금 상태 (서버 모드 켜짐/꺼짐 · 보유 수)
 #   sudo pt-fence off --force      급할 때만: 서버가 보유를 가진 채 서버 모드를 끔 (YES 를 쳐야 함)
 #   sudo pt-fence off --force --yes   묻지 않고 끔
-#  켜기·보통 끄기는 폰 ⚙ ☁️ 서버 모드에서만 (보유·기록을 옮겨야 하므로)
+#  켜기·보통 끄기는 폰 ⚙ ☁️ 서버 모드에서만 (켜기 = 폰 기록을 서버로 · 끄기 = 서버가 보유를 전부 팔고 끔)
 #  비트 = /var/lib/pt-fence/mode-on 파일 하나 · 있으면 서버가 매매 (전달 서버가 폰의 새 매수를 막음) · 없으면 폰이 매매
 set -eu
 FDIR=${PT_FLAG_DIR:-/var/lib/pt-fence}
@@ -34,7 +34,8 @@ case "${1:-}" in
     set -f; set -- $(pos)
     if [ -f "$FLAG" ]; then
       echo "☁️ 서버 모드: 켜짐 (서버가 매매 · 폰은 보기·🆘 매도만) · 보유 ${1:-?}개 · 번호 ${3:--}"
-      echo "   끄기: 폰 ⚙ ☁️ 서버 모드 끄기 (보유·기록을 폰으로 옮김) · 급할 때만: sudo pt-fence off --force"
+      echo "   다시 시작·업데이트: 서버 보유 0 일 때 sudo pt-srv-stop --reboot (빨리 하려면 폰에서 '새 매수 멈춤' 을 누르고 기다림)"
+      echo "   서버 모드 그만두기: 폰 ⚙ ☁️ 서버 모드 끄기 (= 보유 전부 매도) · 급할 때만: sudo pt-fence off --force"
     else
       echo "📱 서버 모드: 꺼짐 (폰이 매매) · 서버 앱 보유 ${1:-?}개"
       echo "   켜기: 폰 ⚙ ☁️ 서버 모드 켜기 (폰 기록을 서버로 옮김)"
@@ -43,7 +44,8 @@ case "${1:-}" in
     echo "켜기는 폰 ⚙ ☁️ 서버 모드 켜기로만 해요 (폰의 보유·기록을 서버로 옮겨야 해요)"; exit 2 ;;
   off)
     if [ "${2:-}" != "--force" ]; then
-      echo "끄기는 폰 ⚙ ☁️ 서버 모드 끄기로 하세요 (보유·기록을 폰으로 옮겨요)."
+      echo "끄기는 폰 ⚙ ☁️ 서버 모드 끄기로 하세요 (= 서버가 보유를 전부 팔고 꺼져요 · 서버 모드를 아예 그만둘 때만)."
+      echo "다시 시작·업데이트만이면 끄지 말고: 서버 보유 0 일 때 sudo pt-srv-stop --reboot (빨리 하려면 폰에서 '새 매수 멈춤' 을 누르고 기다림)"
       echo "급할 때만 (서버가 안 돌고 폰으로 못 끌 때): sudo pt-fence off --force"
       exit 2
     fi
@@ -51,7 +53,8 @@ case "${1:-}" in
     YES=''; [ "${3:-}" = "--yes" ] && YES=1
     set -f; set -- $(pos); N=${1:-?}
     echo "⚠ 서버가 보유 ${N}개를 가진 채 끕니다 · 폰에서 ☁️ 서버 모드 끄기를 먼저 해 보세요"
-    echo "   끄면: 서버는 매매를 멈춰요 (보유는 그대로 · 손절도 안 봄) · 폰을 열면 '서버 보유를 가져오세요' 안내가 떠요"
+    echo "   끄면: 서버는 매매를 멈춰요 · 서버 코인 ${N}개는 빗썸에 그대로 남고 아무도 손절을 안 봐요"
+    echo "   폰도 그 코인을 넘겨받지 않아요 → 폰 🆘 매도나 빗썸 앱에서 직접 파세요 (폰은 '서버가 팔지 않고 꺼졌어요' 안내 뒤 보유 0 으로 이어서)"
     if [ -z "$YES" ]; then
       printf '정말 끄려면 YES 를 치세요: '
       ANS=''; IFS= read -r ANS </dev/tty || ANS=''
@@ -63,11 +66,12 @@ case "${1:-}" in
     PT_MJ="$MJ" node -e '
 const fs = require("fs"), F = process.env.PT_MJ;
 let m = {}; try { m = JSON.parse(fs.readFileSync(F, "utf8")) || {}; } catch {}
-const o = { ...m, mode: "off", phase: "idle", step: "", forced: true, at: Date.now() };
+const o = { ...m, mode: "off", phase: "idle", step: "", forced: true, parked: false, held: -1, at: Date.now() };
+for (const k of ["sid2", "dev2", "prog", "offMk"]) delete o[k];
 const T = F + ".f" + process.pid;
 try { const fd = fs.openSync(T, "w", 0o600); fs.writeSync(fd, JSON.stringify(o)); fs.fsyncSync(fd); fs.closeSync(fd); fs.renameSync(T, F); } catch (e) { try { fs.unlinkSync(T); } catch {} process.exit(1); }' 2>/dev/null || echo "(mode.json 은 못 바꿨어요 · 서버 프로그램이 비트를 보고 꺼짐으로 맞춰요)"
     chown pt-srv:pt-srv "$MJ" 2>/dev/null || true
     echo "✅ 서버 모드 껐어요 · 서버는 2초 안에 매매를 멈춰요 · 서버 표시 주문은 이제 막혀요 (409)"
-    echo "   폰 앱을 열어 서버 보유를 확인하세요 (폰이 다시 매매 주인)" ;;
+    echo "   ⚠ 서버가 갖던 코인은 아무도 관리하지 않아요 · 빗썸 앱에서 남은 코인을 확인하고 직접 파세요 (폰 🆘 매도도 가능)" ;;
   *) echo "쓰는 법: sudo pt-fence  ·  sudo pt-fence off --force [--yes]"; exit 2 ;;
 esac

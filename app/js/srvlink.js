@@ -92,7 +92,7 @@ export function planBacklog(frames, { now = Date.now(), connectAt = now, gapMs =
 export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.fetch(...a), now = () => Date.now(), setT = setTimeout, clrT = clearTimeout, setI = setInterval, ls = globalThis.localStorage, rand = Math.random, hidden = () => !!globalThis.document?.hidden, du = null,
   onFrame = () => {}, onBacklog = () => {}, onHi = () => {}, onStatus = () => {} } = {}) {
   // visAt: 화면이 보이기 시작한(또는 연결을 시작한) 시각 · 🔧 v228b 검사: '조용함'·🆘 는 이때부터 잼 (숨어 있던 동안은 셈하지 않음)
-  const L = { on: false, conn: null, lastByteAt: 0, connectAt: 0, fails: 0, timer: null, rtt: NaN, pingOkAt: 0, pingFailAt: 0, pingTryAt: 0, streamOkSince: 0, boot: '', q: 0, at: 0, head: 0, replay: null, savedAt: 0, prevAt: 0, byeDup: false, byeStop: false, forceSnap: false, gaps: 0, lastErr: '', visAt: 0 };
+  const L = { on: false, conn: null, lastByteAt: 0, connectAt: 0, fails: 0, timer: null, rtt: NaN, pingOkAt: 0, pingFailAt: 0, pingTryAt: 0, streamOkSince: 0, boot: '', q: 0, at: 0, head: 0, replay: null, savedAt: 0, prevAt: 0, byeDup: false, byeStop: false, forceSnap: false, gaps: 0, lastErr: '', visAt: 0, flat: false };
   try { const o = JSON.parse(ls?.getItem(SEQ_KEY) || 'null'); if (o && typeof o.boot === 'string') { L.boot = o.boot; L.q = +o.q || 0; L.at = +o.at || 0; } } catch { /* 처음 */ }
   const base = () => relayBase(cfg()?.relayIP);
   const hdr = () => ({ 'x-relay-key': String(cfg()?.relayKey || '') });
@@ -122,6 +122,7 @@ export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.
       c.newBoot = false;
       if (typeof d.boot === 'string' && d.boot !== L.boot) { c.newBoot = !!L.boot; L.boot = d.boot; L.q = 0; }
       c.inReplay = L.head > (c.since || 0) && !!d.replay;
+      if (d.mode && typeof d.mode === 'object') L.flat = d.mode.phase === 'flatten';
       try { onHi(d, { gapMs: c.prevAt ? now() - c.prevAt : 0, prevAt: c.prevAt }); } catch { /* 화면만 */ }
       return;
     }
@@ -130,6 +131,7 @@ export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.
       if (+f.at > 0) { L.at = +f.at; saveSeq(); } // 🔧 v228b 조용했던 시간은 끊김이 아님 ('별일 없었어요' 는 진짜 끊긴 시간으로)
       const hq = Number.isInteger(f.d?.q) ? f.d.q : Number.isInteger(f.q) ? f.q : null;
       if (hq != null && L.q > 0 && hq > L.q) gap(c, 'hb'); // 🔧 v228b 검사: 서버는 더 보냈는데 못 받음
+      L.eb = Number.isFinite(+f.d?.eb) ? +f.d.eb : 0; L.ebAt = now(); // 🔧 v228 검사 #19: 서버 엔진이 멈춘 지 몇 초 (보유가 있고 근무 중일 때만 옴)
       return;
     }
     if (f.t === 'bye') { L.byeDup = f.d === 'dup'; L.byeStop = f.d === 'stop'; drop('bye:' + f.d); return; }
@@ -141,6 +143,8 @@ export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.
     }
     if (+f.at > 0) L.at = +f.at;
     saveSeq();
+    // 🔧 v228 1회차: 서버가 전부 팔고 끄는 중 (phase flatten) 이면 '엔진 멈춤' 🆘 는 안 켬 (서버가 살아서 파는 중 · 폰이 같이 팔면 끄기가 꼬임)
+    { const md = f.t === 'mode' ? f.d : f.t === 'snap' ? f.d?.mode : null; if (md && typeof md === 'object' && 'phase' in md) L.flat = md.phase === 'flatten'; }
     if (f.t === 'snap') {
       // 이어 받기가 안 됨 → snap 이 지금 상태 · 끊긴 동안 일은 snap.cnt 로 요약
       c.inReplay = false; c.backlog = [];
@@ -269,7 +273,7 @@ export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.
     status() {
       const t = now();
       // 🔧 v228b 검사: silentMs = 마지막 바이트부터 (다시 연결 시도마다 0 으로 돌아가 빨간 줄이 깜빡이던 것 고침) · 숨어 있던 시간은 빼고(visAt)
-      return { on: L.on, conn: !!L.conn, hidden: hidden(), visAt: L.visAt, lastByteAt: L.lastByteAt, connectAt: L.connectAt, silentMs: L.on ? silent(t) : Infinity, rtt: L.rtt, pingOkAt: L.pingOkAt, pingFailAt: L.pingFailAt, streamOkSince: L.streamOkSince, err: L.lastErr, boot: L.boot, q: L.q, at: L.at, fails: L.fails, gaps: L.gaps };
+      return { on: L.on, conn: !!L.conn, hidden: hidden(), visAt: L.visAt, lastByteAt: L.lastByteAt, connectAt: L.connectAt, silentMs: L.on ? silent(t) : Infinity, rtt: L.rtt, pingOkAt: L.pingOkAt, pingFailAt: L.pingFailAt, streamOkSince: L.streamOkSince, err: L.lastErr, boot: L.boot, q: L.q, at: L.at, fails: L.fails, gaps: L.gaps, stalledS: L.conn && L.ebAt && t - L.ebAt < 20e3 && !L.flat ? +L.eb || 0 : 0, flat: !!L.flat };
     },
     chip() { return chipState({ lastByteAt: L.lastByteAt, rtt: L.rtt, now: now() }); },
     get L() { return L; },

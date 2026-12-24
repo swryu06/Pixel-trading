@@ -36,7 +36,7 @@ import { MIN_HOLD_MIN, PROBE_MULT, ADD, TIMING, REFLECT_POLL_MS, BOUNCE, bounceN
 
 // 🚨 손절류 매도가 안 될 때 (실전): 처음 신호 뒤 30초 넘거나 3번 실패하면 크게 알림, 팔릴 때까지 60초마다 다시
 export const STOPFAIL = { afterSec: 30, tries: 3, everySec: 60 };
-export const STOP_EXITS = new Set(['stop', 'trailstop', 'scalpmax', 'cutoff', 'warning', 'upwarning', 'autoend', 'time']);
+export const STOP_EXITS = new Set(['stop', 'trailstop', 'scalpmax', 'cutoff', 'warning', 'upwarning', 'autoend', 'srvoff', 'time']);
 
 export const methods = {
   // 📋 지훈 말풍선 상세: 지금 숫자 + 왜 그렇게 했는지 (사무실에서 지훈을 누르면 보임)

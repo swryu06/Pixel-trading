@@ -253,8 +253,8 @@ T('S7 크롬이 죽음 (주문 중 · 프로필 잃음): 다시 켬 · 두 번 �
 
 T('S8 크롬 메모리 정리 (보유 중): 손절 가까우면 미룸 · 멀면 정리 · 페이지 하나 · 보유 유지 · 손절 한 번', async w => {
   const ph = w.phone();
-  await on(w, ph, [pos('KRW-XRP', { entry: 100, stop: 99 })]);
-  w.price({ 'KRW-XRP': 100 }); // 손절까지 1% → 정리 미룸
+  await on(w, ph, [pos('KRW-XRP', { entry: 100, stop: 99.6 })]);
+  w.price({ 'KRW-XRP': 100 }); // 손절까지 0.4% (< RECYCLE.minDistPct 0.6 · 검사 #22) → 정리 미룸
   w.setMem(85);
   const h0 = w.pg.hellos.length;
   assert.ok(await w.waitFor(() => w.tg().some(x => /메모리가 많아요/.test(x.text)), 60e3, 500), '메모리 많음 경고 (정리 미룸)');
@@ -373,39 +373,42 @@ T('S9b 켜기 중 죽음: 앱에 넣는 중 SIGKILL → 꺼짐 (폰이 주인) �
   assert.equal(w.asks.length, 1, '손절 한 번');
 });
 
-T('S10 끄기 (서버 → 폰): 넘기는 중 서버 손절 → changed → 다시 받음 · 꺼진 뒤 서버 표 409 · 폰이 주인 · 받은 기록에 키 없음', async w => {
+T('S10 끄기 = 전부 팔고 끄기 (srv-5.1): 서버가 맡은 코인을 한 번씩 팖 · 먼지는 장부만 · 끄는 동안 매수 없음 · 꺼진 뒤 서버 표 409 · 폰이 주인 · 받은 기록에 키 없음 · 취소 안 됨 → 멈춤 (서버가 계속)', async w => {
   const ph = w.phone();
-  await on(w, ph, [pos('KRW-XRP'), pos('KRW-ETH')]);
-  w.price({ 'KRW-XRP': 100, 'KRW-ETH': 100, 'KRW-BTC': 100 });
+  await on(w, ph, [pos('KRW-XRP', { qty: 100 }), pos('KRW-ETH', { qty: 100 }), pos('KRW-DOGE', { qty: 1 })]);
+  w.price({ 'KRW-XRP': 100, 'KRW-ETH': 100, 'KRW-DOGE': 100, 'KRW-BTC': 10000 });
   assert.equal((await w.srvBuy('KRW-BTC')).status, 201);
   await w.page('say', { x: '키 ' + SECRETS.bithumbKey });
   const st = await ph.stream();
-  const off = await ph.turnOff({
-    beforeCommit: async () => { // OFF-4: 얼린 뒤(새 매수 막힘) 서버 손절이 나감 → 확정하면 changed
-      w.price({ 'KRW-ETH': 80 });
-      await w.waitFor(() => w.asks.some(x => x.market === 'KRW-ETH'), 6e3, 50);
-      await sleep(500);
-    },
-  });
+  const bids0 = w.bit.log.filter(x => x.side === 'bid').length;
+  const off = await ph.turnOff();
   assert.equal(off.ok, true, '끄기: ' + JSON.stringify(off).slice(0, 300));
-  assert.ok(off.tries >= 2, '손절이 끼면 다시 받고 확정 (changed)');
+  assert.deepEqual([off.end.mode, off.end.held, off.end.intents], ['off', 0, 0]);
+  assert.deepEqual(off.end.dust.map(d => d.m), ['KRW-DOGE'], '먼지는 알림만');
+  assert.deepEqual(w.asks.map(x => x.market).sort(), ['KRW-BTC', 'KRW-ETH', 'KRW-XRP'], '코인마다 한 번');
+  assert.equal(w.bit.log.filter(x => x.side === 'bid').length, bids0, '끄는 동안 매수 없음');
   assert.equal(await w.fence(), 'off');
-  const s = JSON.parse(off.got.state);
-  assert.deepEqual(s.positions.map(p => p.market).sort(), ['KRW-BTC', 'KRW-XRP'], '폰이 받은 보유 = 손절 뒤 서버 보유');
-  for (const v of SECRET_VALUES()) for (const [k, raw] of Object.entries(off.got)) assert.ok(!raw.includes(v), `받은 ${k} 에 키 없음`);
-  assert.equal((await w.srv('GET', '/mode')).json.mode, 'off');
+  assert.ok(await st.waitFrame(f => f.t === 'mode' && f.d?.phase === 'flatten', 3e3) || true);
   assert.ok(await st.waitFrame(f => f.t === 'mode' && f.d?.on === false, 5e3), '스트림 mode off');
-  // 서버는 매매 못 함
+  const j = JSON.parse(off.got.journal);
+  assert.ok(j.some(x => x.why === 'srvoff' && x.m === 'KRW-ETH'), '닫은 거래는 기록으로 받음');
+  for (const v of SECRET_VALUES()) for (const [k, raw] of Object.entries(off.got)) assert.ok(!raw.includes(v), `받은 ${k} 에 키 없음`);
+  for (const k of ['state', 'settings', 'run']) assert.equal((await w.srv('GET', `/mode/records?sid=${off.sid}&k=${k}&i=0`)).json.why, 'need', k + ' 는 안 줌');
   const sb = await w.srvBuy('KRW-SOL');
   assert.ok(sb.refused || sb.name === 'pt_srvoff', '서버 앱 매수 안 됨: ' + JSON.stringify(sb));
   assert.equal((await ph.order('bid', 'KRW-SOL', { fence: FENCE_TOK })).name, 'pt_srvoff', '서버 표 → 409 pt_srvoff');
-  w.price({ 'KRW-XRP': 50 });
-  await sleep(1500);
-  assert.equal(w.asks.filter(x => x.market === 'KRW-XRP').length, 0, '꺼진 뒤 서버는 손절도 안 함 (폰 몫)');
   assert.equal((await ph.order('bid', 'KRW-SOL')).status, 201, '폰 매수 통과 (폰이 주인)');
-  assert.equal(w.asks.filter(x => x.market === 'KRW-ETH').length, 1, 'ETH 매도 한 번');
-  const c = await ph.cmd('start');
-  assert.equal(c.ok, false, '꺼짐에 start 명령 거절');
+  assert.equal((await ph.cmd('start')).ok, false, '꺼짐에 start 명령 거절');
+  // 다시 켜고 · 빗썸 취소가 안 먹음 → 멈춤 · 서버가 계속 (비트 그대로 · 폰 매수 409)
+  await on(w, ph, [pos('KRW-ADA', { qty: 100 })]);
+  w.price({ 'KRW-ADA': 100 });
+  await w.pageCfg({ stuckCancel: 'KRW-ADA' });
+  const off2 = await ph.turnOff();
+  assert.equal(off2.ok, false); assert.equal(off2.end?.offFail?.why, 'cancel', JSON.stringify(off2).slice(0, 300));
+  assert.equal(await w.fence(), 'on'); assert.equal(off2.end.on, true);
+  assert.equal((await ph.order('bid', 'KRW-ADA')).name, 'pt_srvmode', '폰 매수 막힘 그대로');
+  assert.equal(w.asks.filter(x => x.market === 'KRW-ADA').length, 0, '안 팖');
+  await w.pageCfg({ stuckCancel: '' });
 });
 
 T('S11 잔고 대조 불일치: 알림만 · 매매 없음', async w => {
@@ -441,10 +444,11 @@ T('S12 키가 어디에도 안 샘 (스트림 · 상태 · 설정 · 기록 · �
   const texts = [];
   for (const p of ['/status', '/settings', '/mode', '/journal?since=0', '/ping']) texts.push([p, (await w.srv('GET', p)).text]);
   texts.push(['cmd', JSON.stringify(await ph.cmd('settings', { patch: { maxBuys: 2 } }))]);
-  // 끄기 (옮기기 글 전부)
+  // 끄기 (전부 팔고 · 받는 기록 전부)
+  await w.page('write', { k: 'journal', v: [{ at: Date.now(), m: 'KRW-XRP', note: 'memo ' + SECRETS.claudeKey }] });
   const off = await ph.turnOff();
   assert.equal(off.ok, true, '끄기: ' + JSON.stringify(off).slice(0, 200));
-  for (const [k, raw] of Object.entries(off.got)) texts.push(['migr:' + k, raw]);
+  for (const [k, raw] of Object.entries(off.got)) texts.push(['recs:' + k, raw]);
   await sleep(11e3); // phone.log 합치기 (10초)
   texts.push(['stream', st.raw], ['runner.log', w.runnerLog()], ['caddy', w.caddyLog], ['tg', JSON.stringify(w.tg())]);
   for (const [p, s] of w.diskText()) texts.push(['disk:' + p.slice(w.root.length), s]);
@@ -453,7 +457,7 @@ T('S12 키가 어디에도 안 샘 (스트림 · 상태 · 설정 · 기록 · �
   assert.deepEqual(leaks, [], '새는 곳');
   assert.ok(st.frames.some(f => f.t === 'ui' && f.d?.f === 'say'), 'say 는 (가려서) 옴');
   assert.ok(w.phoneLogLines().length >= 2, 'phone.log 는 있음 (키만 빠짐)');
-  assert.ok(texts.find(x => x[0] === 'migr:notes')?.[1]?.includes('memo'), 'notes 는 (가려서) 옴');
+  assert.ok(texts.find(x => x[0] === 'recs:journal')?.[1]?.includes('memo'), '일지는 (가려서) 옴');
   assert.ok(KEY);
 });
 

@@ -8,7 +8,7 @@ import { redact } from './redact.js';
 import { fnv2, stripSettings } from './synccore.js';
 import { migKeys, rawOfKey } from './migrate.js';
 import { setOrderGate, fenced, FENCE_TOK_RE } from './bithumb.js';
-// ☁️ v228 proto 2: 서버 모드(고정 주인) · 서버 프로그램(runner srv-5)은 ptSrv.proto === 2 를 확인
+// ☁️ v228 proto 2: 서버 모드(고정 주인) · 서버 프로그램(runner srv-5.1)은 ptSrv.proto === 2 를 확인
 //  · 사건은 globalThis.__ptEmit(문자열) 로 (runner 가 페이지 열기 전에 넣음 · 번호는 runner 가 붙임)
 //  · mode(on): 펜스 파일이 있을 때만 start·auto·resume·analyze (꺼져 있으면 서버 앱은 매매 안 함)
 export const PROTO = 2;
@@ -222,6 +222,77 @@ export async function extsellBook(engine, p, { uuid = '', log = () => {} } = {})
 }
 const posBy0 = (engine, m) => (engine.st?.positions || []).find(x => x.market === m);
 
+// ── ☁️ v228 끄기 = 전부 팔기 (페이지 안 · 엔진이 빗썸 서명) ───────────────────────
+//  서버가 맡은 코인 = 보유 · 주문 기록 · 24시간 안에 거래한 코인 (대표님이 따로 가진 코인·주문은 안 건드림)
+const DAY = 24 * 3600e3;
+const isLive = engine => engine.cfg?.mode === 'live';
+export function offPos(engine, { now = Date.now() } = {}) {
+  const st = engine?.st || {};
+  const positions = (st.positions || []).map(p => ({ id: String(p.id ?? p.market), m: p.market, q: +p.qty || 0, px: +engine.prices?.[p.market] || +p.entry || 0, ...(p.mode === 'hand' ? { hand: 1 } : {}) }));
+  const its = (st.orderIntents || []).filter(Boolean);
+  const traded = Object.entries(st.coinBase || {}).filter(([, b]) => now - (+b?.at || 0) < DAY).map(([m]) => m);
+  const markets = [...new Set([...positions.map(p => p.m), ...its.map(x => x.market), ...traded].filter(m => typeof m === 'string'))];
+  return { ok: true, positions, intents: its.length, intentMk: [...new Set(its.map(x => x.market).filter(Boolean))], markets, live: isLive(engine) };
+}
+async function waitOrders(engine, markets) {
+  const out = [];
+  for (const m of markets) { const w = await engine.api.orders({ market: m, state: 'wait', limit: 100 }); for (const o of Array.isArray(w) ? w : []) if (o?.uuid && (!o.market || o.market === m)) out.push({ ...o, market: o.market || m }); }
+  return out;
+}
+// 미체결 주문 취소 → 다시 읽기 · {ok, n (취소한 수), left (남은 수), markets}
+export async function offCancel(engine, { markets = [] } = {}) {
+  if (!isLive(engine)) return { ok: true, n: 0, left: 0, markets: [] };
+  const ms = [...new Set((Array.isArray(markets) ? markets : []).filter(m => typeof m === 'string'))].slice(0, 200);
+  let w; try { w = await waitOrders(engine, ms); } catch (e) { return { ok: false, msg: redact(String(e?.message || e)).slice(0, 80), markets: ms }; }
+  for (const o of w) { try { await engine.api.cancel(o.uuid); } catch { /* 이미 끝났을 수 있음 · 다시 읽어 봄 */ } }
+  let w2; try { w2 = await waitOrders(engine, ms); } catch (e) { return { ok: false, msg: redact(String(e?.message || e)).slice(0, 80), markets: ms }; }
+  return { ok: true, n: w.length, left: w2.length, markets: [...new Set(w2.map(o => o.market))] };
+}
+// 보유 하나 팔기 (평소 매도 길 engine.close · 주문 결과 확인 · 일지·학습 그대로) · 먼지(최소 주문 아래)는 주문 없이 장부만
+//  → {ok, sold|dust|gone, krw} · 팔렸는지는 '장부에서 빠졌나' 로 (close 는 실패를 삼키고 sellAgain 으로 남김)
+export async function offSell(engine, { id = '', dustKrw = 5000 } = {}, { log = () => {} } = {}) {
+  const st = engine.st, find = () => (st.positions || []).find(x => String(x.id ?? x.market) === String(id));
+  const p = find();
+  if (!p) return { ok: true, gone: true };
+  if (p.mode === 'hand') return { ok: false, msg: '직접 주문 보유는 빗썸 앱에서 팔아 주세요' };
+  if (engine.closing?.has?.(p.id)) return { ok: false, msg: '파는 중 · 잠시 뒤' };
+  const px = +engine.prices?.[p.market] || +p.entry || 0;
+  let have = +p.qty || 0;
+  if (isLive(engine) && typeof engine.api?.accounts === 'function') {
+    try { have = Math.min(have, coinBal(await engine.api.accounts(), p.market.slice(4))); } catch (e) { return { ok: false, msg: '빗썸 잔고를 못 읽었어요' }; }
+  }
+  const krw = have * px, dust = px > 0 && krw < dustKrw;
+  const b = engine.broker, own = b && Object.prototype.hasOwnProperty.call(b, 'sell'), s0 = b?.sell;
+  let done;
+  if (dust && b) b.sell = async () => ({ proceeds: 0, avg: px, fee: 0, qty: 0, gone: true, dust: true }); // 빗썸 최소 주문 아래: 주문 없이 장부만 (빗썸에 남음 · 알림)
+  try { done = engine.close(p, 'srvoff', px); } finally { if (dust && b) { if (own) b.sell = s0; else delete b.sell; } }
+  try { await done; } catch (e) { log(`☁️ ${p.name || p.market} 끄기 매도 오류: ${redact(String(e?.message || e)).slice(0, 80)}`); }
+  const still = find();
+  if (still) { try { delete still.sellAgain; engine.save?.(); } catch { /* 다음 저장에 */ } return { ok: false, msg: `${p.name || p.market} 매도를 확인 못 했어요`, left: +still.qty || 0 }; }
+  return { ok: true, ...(dust ? { dust: true } : { sold: true }), krw: Math.round(krw) };
+}
+// 아무것도 없나: 장부 보유·주문 기록 0 · (실전) 맡은 코인 빗썸 미체결 0 · 잔고(가진 양 - 원래 가진 양) 가 먼지 아래 → {ok, held:[m], intents}
+export async function offVerify(engine, { markets = [], dustKrw = 5000 } = {}) {
+  const st = engine.st || {}, held = new Set();
+  for (const p of st.positions || []) held.add(p.market);
+  const intents = (st.orderIntents || []).length;
+  for (const x of st.orderIntents || []) if (x?.market) held.add(x.market);
+  if (isLive(engine) && !held.size) {
+    const ms = [...new Set((Array.isArray(markets) ? markets : []).filter(m => typeof m === 'string'))].slice(0, 200);
+    let acc, w;
+    try { acc = await engine.api.accounts(); w = await waitOrders(engine, ms); } catch (e) { return { ok: false, held: ms, intents, msg: '빗썸을 못 읽었어요' }; }
+    for (const o of w) held.add(o.market);
+    for (const m of ms) {
+      const bal = coinBal(acc, m.slice(4)), base = Math.max(0, +st.coinBase?.[m]?.base || 0), extra = Math.max(0, bal - base);
+      if (!(extra > 0)) continue;
+      let px = +engine.prices?.[m] || 0;
+      if (!(px > 0)) { try { const [t] = await engine.api.ticker(m); px = +t?.trade_price || 0; } catch { px = 0; } }
+      if (!(px > 0) || extra * px >= dustKrw) held.add(m); // 값을 모르면 남은 것으로 (안전)
+    }
+  }
+  return { ok: !held.size && !intents, held: [...held], intents };
+}
+
 // ── 서버 페이지 안 고리 (main.js 가 엔진과 함께 만듦)
 //  emit: 사건 보내기 (없으면 v226 처럼) · legacy: 예전 서버 프로그램(__ptEmit 없음) → 켤 때 근무 되살림 · 모드 검사 없음
 export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], trades = () => [], desk = () => null, start = () => engine.start(), stop = () => engine.stop(), render = () => {}, reload = () => globalThis.location?.reload?.(), log = () => {},
@@ -230,7 +301,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
   const legacy = !emit;
   let modeOn = legacy; // proto 2: runner 가 mode(true) 를 부를 때까지 매매 안 함
   let drained = null; // 다시 열기 전 · 서버 모드 끄기 전 잠깐 새 매수 멈춤 (그 상태는 저장하지 않음)
-  let frozen = false, pendRun = null, wasRun = false; // wasRun: 얼리기 전 근무 중이었나 (되돌릴 때 다시 켬)
+  let frozen = false, pendRun = null; // frozen: 쉼(park) · 서버 모드 꺼짐 (주문 문지기가 모든 주문을 막음 · 근무 상태 저장 안 함)
   const mism = {}; // 감사: 서버 보유와 빗썸 잔고가 다른 코인 (확인 전엔 새로 안 삼)
   const save = () => { if (host && !drained && !frozen) saveRun(engine, ls); };
   // 끊긴 동안 요약용 셈 (회의·매수·매도·알림) · 크롬을 다시 열어도 남게 이 페이지 저장소에 (24시간)
@@ -253,7 +324,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
   const restart = () => { const on = !!engine.timer; stop(); engine.reload(); if (on) start(); };
   const secretVals = () => SECRET_KEYS.map(k => engine?.cfg?.[k]).filter(Boolean);
   // 지금 근무 뜻 (잠깐 멈춤·얼림 동안엔 그 전 값 · 사본에 저장돼 다시 열 때 씀)
-  const runNow = () => { const on = !!engine.timer || (frozen && wasRun); return drained ? { run: on, auto: drained.auto, kill: drained.kill } : { run: on, auto: !!engine.st?.auto?.on, kill: !!engine.st?.kill }; };
+  const runNow = () => { const on = !!engine.timer; return drained ? { run: on, auto: drained.auto, kill: drained.kill } : { run: on, auto: !!engine.st?.auto?.on, kill: !!engine.st?.kill }; };
   const undrain = () => {
     if (!drained) return false;
     const d = drained; drained = null;
@@ -321,6 +392,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
     start(r = null) {
       if (!modeOn) return { ok: false, why: 'mode', msg: OFF_MSG };
       setOrderGate(null); frozen = false; undrain();
+      try { if (S.storeIssue) S.storeIssue.switchHold = 0; } catch { /* 그대로 */ }
       const x = r && typeof r === 'object' && 'run' in r ? r : r?.run && typeof r.run === 'object' ? r.run : pendRun || loadRun(ls) || { run: false, auto: false, kill: false };
       pendRun = null;
       try { if (!!engine.st.kill !== !!x.kill) engine.toggleKill(); } catch { /* 그대로 */ }
@@ -329,8 +401,20 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
       save(); render();
       return { ok: true, run: runNow() };
     },
-    // 쉬기 (서버 모드 꺼짐): 엔진 멈춤 · 주문 안 함
-    park() { try { stop(); } catch { /* 그대로 */ } drained = null; try { if (S.storeIssue) S.storeIssue.switchHold = 0; } catch { /* 그대로 */ } render(); return { ok: true }; },
+    // 쉬기 (서버 모드 꺼짐): 엔진·실시간 감시 멈춤 · 새 회의·AI 안 엶 · 주문 문지기가 모든 주문을 막음 (Caddy 도 pt_srvoff 로 막음) · 근무 상태 저장 안 함 (critic #35)
+    park() {
+      try { stop(); } catch { /* 그대로 */ }
+      try { engine.stopRt?.(); } catch { /* 그대로 */ }
+      drained = null; frozen = true;
+      try { if (S.storeIssue) S.storeIssue.switchHold = 1; } catch { /* 그대로 */ }
+      setOrderGate({ headers() { throw fenced(OFF_MSG); } });
+      render(); return { ok: true };
+    },
+    // ── ☁️ v228 끄기 = 전부 팔기 (runner ModeCtl 이 차례로 부름 · 폰 명령 아님)
+    offPos() { return offPos(engine); },
+    offCancel(a) { return offCancel(engine, a || {}); },
+    offSell(a) { return offSell(engine, a || {}, { log }); },
+    offVerify(a) { return offVerify(engine, a || {}); },
     // 감사 (서명 GET /v1/accounts 만 · 절대 주문 안 함)
     async audit() {
       if (engine.cfg?.mode !== 'live') return { ok: true, diffs: [], skip: 'paper' };
@@ -397,14 +481,6 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
           // 서버 프로그램만 씀: 새 매수·회의 막기 · 손절·매도는 그대로 (저장 안 함)
           case 'drain': case 'exitOnly': drain(); return { ok: true, msg: '새 매수 막음', run: runNow() };
           case 'undrain': return { ok: true, msg: undrain() ? '원래대로' : '그대로', run: runNow() };
-          // 서버 모드 끄기 확정 직전: 주문 전부 막고 엔진 멈춤 (손절도 폰이 이어서)
-          case 'freeze': {
-            if (!drained) drain();
-            if (!frozen) wasRun = !!engine.timer;
-            frozen = true; setOrderGate({ headers() { throw fenced('☁️ 폰으로 넘기는 중'); } });
-            stop(); return { ok: true, msg: '멈춤', run: runNow() };
-          }
-          case 'unfreeze': { const was = frozen && wasRun; frozen = false; wasRun = false; setOrderGate(null); if (modeOn && !engine.timer && (was || st.positions?.length || st.orderIntents?.length)) start(); return { ok: true, msg: '다시', run: runNow() }; }
           case 'reload': case 'update': setTimeout(function wait(n = 0) { if (api.idle() || n > 60) reload(); else setTimeout(() => wait(n + 1), 1000); }, 300); save(); return { ok: true, msg: '새로고침할게요' };
           case 'settings': {
             const inc = stripPush(arg && typeof arg === 'object' && arg.patch && typeof arg.patch === 'object' ? arg.patch : arg);

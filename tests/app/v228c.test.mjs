@@ -16,30 +16,16 @@ const SC = await import('../../app/js/synccore.js');
 const read = f => fs.readFileSync(new URL('../../' + f, import.meta.url), 'utf8');
 const SEC = { bithumbKey: 'BKEY-aaaaaaaaaaaa', bithumbSecret: 'BSEC-bbbbbbbbbbbb', claudeKey: 'sk-ant-cccccccccccc', relayKey: CFG.relayKey };
 
-function rig(F, { ls = memLS(), fetchImpl = F.fetch, stage = null, confirm = () => true, engine: e0 = null } = {}) {
+function rig(F, { ls = memLS(), fetchImpl = F.fetch, confirm = () => true, engine: e0 = null } = {}) {
   const toasts = [], left = [], busy = [];
   const ui = { say: () => {}, busy: (w, on) => busy.push([w, on]), stage: () => {}, fx: () => {}, alert: () => {} };
   const engine = e0 || { cfg: { ...SEC, ...CFG, mode: 'live' }, st: { positions: [], day: {}, kill: false, auto: null }, prices: {}, timer: null, reloads: 0,
     stop() { this.timer = null; }, start() { this.timer = 1; }, api: null,
     reload() { this.reloads++; let st = null; try { st = JSON.parse(S.rawOf('state') || 'null'); } catch { st = null; } this.st = { positions: [], day: {}, kill: false, auto: null, ...(st || {}) }; } };
-  const v = VW.makeViewer({ engine, ui, doc: null, ls, dev: 'd1-x', fetchImpl, setI: () => 0, LP: null, toast: t => toasts.push(t), tgMute: () => {}, pushLog: () => {}, confirm, onLeave: o => left.push(o), openStageImpl: stage ? async () => stage : null });
+  const v = VW.makeViewer({ engine, ui, doc: null, ls, dev: 'd1-x', fetchImpl, setI: () => 0, LP: null, toast: t => toasts.push(t), tgMute: () => {}, pushLog: () => {}, confirm, onLeave: o => left.push(o) });
   return { v, engine, ls, toasts, left, busy };
 }
 const done = v => { try { v.leave(); } catch { /* 그대로 */ } S.setLeaseHold(''); };
-
-test('#1 끄기 확정엔 manifestH 를 안 보냄 (서버는 학습 기록이 계속 바뀜 → 늘 changed) · 식은 서버 manifestHash 와 같음', async () => {
-  const F = makeFakeSrv(); F.fence = 'on'; F.mode = { mode: 'on', sid: 's1', phase: 'idle' };
-  F.setItem('state', JSON.stringify({ positions: [] })); F.setItem('run', '{"run":true,"auto":false,"kill":false}'); F.setItem('settings', JSON.stringify({ mode: 'live' })); F.setItem('preds', '[1]');
-  const ls = memLS(); SM.saveOn({ on: true, sid: 's1' }, ls);
-  const stage = MG.memStage();
-  const r = await SM.switchOff({ link: L.makeLink({ cfg: () => CFG, fetchImpl: F.fetch, ls }), S: { importRaw: () => true, rawOf: () => null, settings: () => ({}) }, ls, dev: 'd', stage, fence: async () => 'off', leaveView: async () => ({ ok: true, run: null }), wait: () => tick(0) });
-  assert.equal(r.ok, true, r.msg);
-  const off = F.calls.find(c => c.p === '/srv/mode/off');
-  assert.ok(off); assert.equal('manifestH' in off.body, false, 'manifestH 안 보냄'); assert.ok(off.body.stateH);
-  // 식: 서버 server/mode.mjs manifestHash (k:h 줄 · 이름 순 · run 뺌)
-  const m = { state: { h: 'a' }, run: { h: 'b' }, preds: 'c' };
-  assert.equal(SM.manifestH(m), SC.fnv2('preds:c\nstate:a'));
-});
 
 test('#2 서버 앱 extsell: 다시 팔지 않음 (broker.sell 안 부름) · 주문 uuid 로 실제 체결 · via sos · 같은 uuid 한 번만 · 일부만 팔린 것', async () => {
   const { Engine } = await import('../../app/js/engine.js');
@@ -69,7 +55,7 @@ test('#2 서버 앱 extsell: 다시 팔지 않음 (broker.sell 안 부름) · �
   assert.doesNotMatch(read('app/js/srvhost.js'), /await engine\.close\(p, 'manual'/);
 });
 
-test('#3 오토: 잠깐 멈춤(drain·exitOnly) 뒤 되살릴 때 코인·횟수·산 횟수·끝 시각·끝에 팔기 그대로 · 끝났으면 안 켬 · 폰 끄기 뒤도', async () => {
+test('#3 오토: 잠깐 멈춤(drain·exitOnly) 뒤 되살릴 때 코인·횟수·산 횟수·끝 시각·끝에 팔기 그대로 · 끝났으면 안 켬 · 폰 끄기(전부 팔기) 뒤엔 오토 끔', async () => {
   mem.set('pt.srvHost', '1');
   try {
     const calls = [];
@@ -95,8 +81,8 @@ test('#3 오토: 잠깐 멈춤(drain·exitOnly) 뒤 되살릴 때 코인·횟수
     assert.equal(H.autoResume(mk({ on: false, coins: [], maxBuys: null, bought: 0, untilMs: Date.now() - 1 })), false);
     assert.equal(H.autoResume(mk({ on: false, coins: [], maxBuys: 2, bought: 2, untilMs: null })), false);
     assert.equal(calls.length, n);
-    // 폰 끄기 뒤(onLeave)도 같은 함수
-    assert.match(read('app/js/main.js'), /if \(applied && run\?\.auto && !engine\.st\.kill && !engine\.st\.auto\?\.on\) \{ try \{ autoResume\(engine\); \}/);
+    // 폰 끄기 뒤(onLeave)는 오토를 되살리지 않음 (srv-5.1: 서버가 전부 팔고 끔 · 이 폰은 오토 끈 채 보유 0 으로 · D1)
+    assert.doesNotMatch(read('app/js/main.js'), /autoResume\(engine\)/);
     assert.doesNotMatch(read('app/js/main.js'), /startAuto\(\{ coins: \[\], maxBuys: null, untilMs: null/);
   } finally { mem.delete('pt.srvHost'); }
 });
@@ -118,22 +104,6 @@ test('#4 보기만인데 서버 모드가 이미 꺼짐 (hi·snap mode.on=false 
     F2.push('mode', { on: false, sid: 's1', phase: 'idle' }); await tick(60);
     assert.equal(r2.v.on, true);
   } finally { done(r2.v); }
-});
-
-test('#4 끄기 답을 잃고 앱이 꺼짐 → 켤 때 펜스 모름 → 보기만 → 펜스 off 확인되면 받은 기록 넣고 이 폰이 매매', async () => {
-  const F = makeFakeSrv(); F.fence = 'off'; F.mode = { mode: 'off', sid: 'h2', phase: 'idle' };
-  const st = JSON.stringify({ positions: [{ id: 'x', market: 'KRW-XRP', qty: 3, entry: 100 }], kill: false });
-  const h = SC.fnv2(st);
-  const stage = MG.memStage();
-  await stage.putMany({ meta: { sid: 'h2', at: Date.now(), have: { state: h } }, 'k:state': st, commit: { sid: 'h2', manifest: { state: { h, size: st.length } } } });
-  const { v, ls, left } = rig(F, { stage });
-  try {
-    SM.saveOn({ on: true, sid: 's1', handing: 'h2' }, ls);
-    v.enter('s1');
-    assert.ok(await until(() => left.length === 1), '받은 기록 넣음');
-    assert.equal(left[0].applied, true); assert.equal(v.on, false); assert.deepEqual(SM.loadOn(ls), { on: false });
-    assert.equal(S.rawOf('state'), st);
-  } finally { done(v); mem.delete('pt.state'); }
 });
 
 test('#5 stale: 화면용 서버 보유(srv:…)를 버리고 이 폰 기록을 다시 읽음 · 근무·분석·오토는 대표님 확인 뒤에만', async () => {
@@ -264,34 +234,6 @@ test('#11 짧은 밀린 것을 보여 주는 동안 새 프레임은 뒤에 (옛
   } finally { done(v); }
 });
 
-test('#12 받은 기록 넣기: 폰 저장소에 못 쓰면(용량) 보유는 실패 (엔진 안 켬) · 학습 기록은 soft · 큰 기록은 큰 저장소가 안 열려도 폰 저장소에', async () => {
-  const stage = MG.memStage();
-  const st = JSON.stringify({ positions: [{ id: 'x', market: 'KRW-XRP', qty: 1 }] }), pr = JSON.stringify([{ src: 'TEAM', at: 1 }]);
-  await stage.putMany({ meta: { sid: 'h', at: Date.now(), have: { state: SC.fnv2(st), preds: SC.fnv2(pr) } }, 'k:state': st, 'k:preds': pr });
-  const man = { state: { h: SC.fnv2(st) }, preds: { h: SC.fnv2(pr) } };
-  throwKey = 'pt.state';
-  try {
-    const r = await MG.applyStage({ stage, S, manifest: man, phoneCfg: {} });
-    assert.equal(r.ok, false); assert.deepEqual(r.bad, ['state'], '메모리에만 써진 보유는 실패');
-  } finally { throwKey = null; }
-  throwKey = 'pt.preds';
-  try {
-    const r = await MG.applyStage({ stage, S, manifest: man, phoneCfg: {} });
-    assert.equal(r.ok, true); assert.deepEqual(r.soft, ['preds']); assert.equal(mem.get('pt.state'), st);
-  } finally { throwKey = null; mem.delete('pt.state'); }
-  // 큰 저장소 'wait'·'ls' 일 때 큰 기록도 폰 저장소에
-  assert.notEqual(S.bigMode(), 'idb');
-  assert.equal(S.importRaw('scene2', pr), true); assert.equal(mem.get('pt.scene2'), pr);
-  mem.delete('pt.scene2'); S.remove('scene2');
-  // 실행 중 넣기 실패 → [다시 시도] (켜기 버튼 아님) · 근무는 다시 시도로만
-  const v = rig(makeFakeSrv()).v;
-  v.V.applyFail = { sid: 'h' };
-  assert.equal(v.localOk(), false);
-  v.paint();
-  assert.match(read('app/js/viewer.js'), /data-vw="retry">다시 시도/);
-  v.V.applyFail = null;
-});
-
 test('#13 켜기 멈춤 중 손절이 뜨면 기다리지 않고 바로 그만 (주문 중 대기·올리기 중에도)', async () => {
   const F = makeFakeSrv();
   const ls = memLS(); ls.setItem('pt.settings', JSON.stringify({ ...SEC, relayIP: CFG.relayIP, mode: 'live' })); ls.setItem('pt.state', '{"positions":[]}');
@@ -321,7 +263,7 @@ test('#14 이 폰 보유를 서버로 넘긴 적 있으면(handed) 옛 기록으
     assert.deepEqual(v.V.orphan, []);
     assert.equal(SM.loadOn(ls).handed, true);
   } finally { done(v); mem.delete('pt.state'); }
-  assert.match(read('app/js/viewer.js'), /enterView: sid => \{ saveOn\(\{ on: true, sid, handed: true \}, ls\);/);
+  assert.match(read('app/js/viewer.js'), /enterView: sid => \{ saveOn\(\{ on: true, sid, handed: true, at: now\(\) \}, ls\);/);
 });
 
 test('#15·#16 데이터·속도·작은 것: fetch 는 엔진보다 먼저 감쌈 · 시세 WS 는 받은 크기 · 긴 요청은 속도에 안 넣음 · hb 가 공백 시각 · bye stop 뒤 바로 안 두드림 · 칩 → 서버 카드 · 설정 못 읽으면 통째로 안 보냄', async () => {
@@ -366,7 +308,7 @@ test('#8 전달 서버를 쓰는 폰은 펜스 확인 전에 엔진(회의·AI)�
   assert.match(main, /const srvWait = !SRV_HOST && !!engine\.cfg\.relayIP;/);
   assert.match(main, /if \(!srvWait\) bootLocal\(\);/);
   assert.match(main, /if \(!viewer\) \{ if \(srvWait\) bootLocal\(\); return; \}/);
-  assert.match(main, /if \(r === 'normal' && srvWait\) bootLocal\(\);/);
+  assert.match(main, /if \(\(r === 'normal' \|\| r === 'owner'\) && srvWait\) bootLocal\(\);/);
 });
 
 test('#18 🆘 로 판 것: 스트림이 건강해지면(켤 때·지난번 못 보낸 것도) extsell · 30초마다 다시', async () => {

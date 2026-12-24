@@ -233,7 +233,7 @@ test('☁️ 합치기: 폰 오토 버튼 {cmd:auto,on} → 서버 프로그램�
   for (const c of ['auto', 'pause', 'reload', 'resume', 'settings', 'start', 'stop', 'update']) assert.ok(L.CMDS.has ? L.CMDS.has(c) : L.CMDS.includes(c), c); // ☁️ v228 서버 쪽 명령이 늘어도 됨 (lease 는 v228 에서 빠짐)
   assert.match(read('relay/Caddyfile'), /handle \/srv\/\* \{[\s\S]*?uri strip_prefix \/srv[\s\S]*?reverse_proxy (\{\$PT_RUNNER:)?127\.0\.0\.1:8790/);
   assert.match(read('app/js/srvview.js'), /\/srv\/\$\{path\}/);
-  assert.equal((await import('../../app/js/social.js')).RELAY_VERSION, 'srv-5'); // ☁️ v228
+  assert.equal((await import('../../app/js/social.js')).RELAY_VERSION, 'srv-5.1'); // ☁️ v228
 });
 
 test('☁️ 검사 고침: 다시 열기 전 새 매수 막기(drain)는 저장 안 함 · 되돌리면 원래대로 (오토도) · idle 은 매수·대기·빠른 손절도 봄', async () => {

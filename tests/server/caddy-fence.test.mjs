@@ -1,6 +1,6 @@
 // ☁️ v228 진짜 Caddy(2.10.2) 로 비트 펜스 확인 (§3.1 F1–F7 · §12.3): PT_CADDY=/path/to/caddy 일 때만 (없으면 건너뜀)
 //  토큰 파일 없음·빈 파일·줄바꿈 · 짧은 가짜 토큰 · 매수 ord + ask 헤더 → 409 · 켜짐 DELETE 는 기록 뒤 통과 · 기록에 키 없음
-//  빗썸으로 X-PT-* 안 감 · /srv/stream 첫 바이트 < 300ms · 조용해도 hb 로 유지 · /srv/fence 404 · /version srv-5 · preflight x-pt-fence
+//  빗썸으로 X-PT-* 안 감 · /srv/stream 첫 바이트 < 300ms · 조용해도 hb 로 유지 · /srv/fence 404 · /version srv-5.1 · preflight x-pt-fence
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync, unlinkSync, readFileSync, existsSync } from 'node:fs';
@@ -17,7 +17,7 @@ test('F1–F7 매트릭스 · 409 모양 · ACAO · 빗썸에는 X-PT-* 안 감 
   try {
     const n0 = () => w.orders().length;
     // /version · preflight · /pt/fence
-    assert.equal((await w.req('GET', '/version')).text, 'srv-5');
+    assert.equal((await w.req('GET', '/version')).text, 'srv-5.1');
     const pf = await w.req('OPTIONS', '/v1/orders', { headers: { 'access-control-request-method': 'POST' } });
     assert.equal(pf.status, 204);
     for (const h of ['x-pt-fence', 'x-pt-dev', 'x-pt-ord', 'x-pt-side', 'x-pt-cid', 'x-relay-key', 'authorization']) assert.ok(pf.headers['access-control-allow-headers'].includes(h), h);
@@ -95,7 +95,7 @@ test('/srv: 비밀번호 · /srv/fence 404 · runner 토큰은 Caddy 가 붙임 
   try {
     assert.equal((await w.req('GET', '/srv/status', { headers: { 'x-relay-key': 'bad' } })).status, 403);
     const st = await w.req('GET', '/srv/status', { headers: { 'x-pt-srv': 'evil' } });
-    assert.equal(st.status, 200); assert.equal(st.json.v, 'srv-5'); assert.equal(st.headers['access-control-allow-origin'], ORIGIN);
+    assert.equal(st.status, 200); assert.equal(st.json.v, 'srv-5.1'); assert.equal(st.headers['access-control-allow-origin'], ORIGIN);
     assert.equal((await w.req('GET', '/srv/fence')).status, 404);
     assert.equal((await w.req('GET', '/srv/fence/x')).status, 404);
     const big = await w.req('POST', '/srv/migr/put', { body: JSON.stringify({ b: 'x'.repeat(70 * 1024) }) });

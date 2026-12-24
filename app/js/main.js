@@ -110,7 +110,7 @@ import { setupFloor } from './floor.js'; // 🎨 v194 사무실 탭 위쪽 (승�
 import { chiefLog } from './chief.js';
 import { mountV201 } from './fulltest.js'; // 🔬📊🛡 v201 수빈 연구 · 90일 전체 시험 · 안전망 카드 // 🧑‍💼 실장 일일 보고
 import { dueDay, grState, dailyTick, manualReview, makePlayer, grCard, scriptHead } from './groupreview.js'; // 🗣 v220 단체 복기 회의 + 🎬 다시 보기 (코드만 · AI 0원)
-import { isSrvHost, makeSrvHost, restoreRun, makeEmit, autoResume } from './srvhost.js'; // ☁️ v226 서버 쪽 고리 (서버에서 24시간) · ☁️ v228 proto 2 (사건 보내기)
+import { isSrvHost, makeSrvHost, restoreRun, makeEmit } from './srvhost.js'; // ☁️ v226 서버 쪽 고리 (서버에서 24시간) · ☁️ v228 proto 2 (사건 보내기)
 import { makeViewer, VMSG } from './viewer.js'; // ☁️ v228 서버 모드: 보기만 폰 (실시간 · 버튼은 서버로)
 import { makeDataUse, dataLine } from './datause.js'; // 📶 v228 데이터 사용량
 import { loadOn, SM_MSG, fenceNow } from './srvmode.js'; // ☁️ v228 서버 모드 켜기·끄기
@@ -1930,7 +1930,7 @@ if (engine.st.positions.length || (engine.cfg.mode === 'live' && engine.st.order
 }
 if (!srvWait) bootLocal();
 // ☁️ v226 서버 쪽 고리 (globalThis.ptSrv · ptBeat) · 서버면 지난 근무·오토·새 매수 멈춤 되살림 · 폰이면 ☁️ 서버 카드
-// ☁️ v228 서버 프로그램 srv-5 는 페이지를 열기 전에 __ptEmit 을 넣음 → proto 2 (펜스가 켜졌다고 알려 줄 때까지 매매 안 함 · 사무실 그림을 폰으로)
+// ☁️ v228 서버 프로그램 srv-5.1 는 페이지를 열기 전에 __ptEmit 을 넣음 → proto 2 (펜스가 켜졌다고 알려 줄 때까지 매매 안 함 · 사무실 그림을 폰으로)
 const srvEmit = SRV_HOST && typeof globalThis.__ptEmit === 'function' ? makeEmit({ secrets: () => SECRET_KEYS.map(k => engine.cfg?.[k]) }) : null;
 const srvHost = (() => { try { return makeSrvHost({ engine, S, ver: () => $('#ver')?.textContent || '', logs: () => logs, trades: () => J.trades(), desk: srvDesk, render: () => render(), log: t => pushLog('SYS', t), emit: srvEmit, ui, onMode: on => tgMute(!on) }); } catch (e) { console.error(e); return null; } })();
 if (SRV_HOST && srvHost) {
@@ -1954,15 +1954,14 @@ if (!SRV_HOST || srvHost?.legacy) tgMute(!SRV_HOST && viewOn(engine.cfg)); // �
 const du = SRV_HOST ? null : (() => { try { return makeDataUse(); } catch { return null; } })();
 const devTab = (() => { try { let d = localStorage.getItem('pt.devId'); if (!d || !/^[0-9a-f]{16}$/.test(d)) { d = [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('pt.devId', d); } return (d + '-' + Math.random().toString(36).slice(2, 8)).slice(0, 40); } catch { return 'phone-' + Math.random().toString(36).slice(2, 8); } })();
 function srvToast(t) { const el = $('#srv-toast'); if (!el || !t) return; el.textContent = t; el.classList.remove('hide'); clearTimeout(srvToast.t); srvToast.t = setTimeout(() => el.classList.add('hide'), 3500); }
-let srv5 = false; // 전달 서버가 srv-5 (서버 모드를 아는 버전)
+let srv5 = false; // 전달 서버가 srv-5.1 (서버 모드를 아는 버전)
 const viewer = SRV_HOST ? null : (() => { try {
   return makeViewer({ engine, ui, esc, render: () => render(), pushLog, toast: srvToast, tgMute, du, dev: devTab, keepAwake,
-    onLeave: ({ run = null, applied = false, resume = false } = {}) => {
-      // 서버 모드 끝 → 이 폰이 매매 (v226.8 그대로): 받은 기록으로 다시 읽고 근무·오토·보유 감시
+    onLeave: ({ flat = false, resume = false, msg = '' } = {}) => {
+      // 서버 모드 끝 → 이 폰이 매매 (v226.8 그대로) · 전부 팔고 끈 뒤(flat)는 보유 0 · 근무 켬 · 오토 끔 (D1) · 팔지 않고 꺼진 뒤 이어서(resume)
       try { engine.reload(); } catch (e) { console.error(e); }
-      if (applied && run?.auto && !engine.st.kill && !engine.st.auto?.on) { try { autoResume(engine); } catch { /* 오토는 대표님이 */ } } // 🔧 v228b 검사: 대표님이 정한 코인·횟수·끝 시각 그대로 (받은 st.auto)
-      if ((applied && (run?.run || engine.st.positions.length)) || resume || engine.st.positions.length) { if (!engine.timer) { engine.start(); keepAwake(); } }
-      if (applied) ui.say('GUARD', SM_MSG.offDone);
+      if (flat || resume || engine.st.positions.length) { if (!engine.timer) { engine.start(); keepAwake(); } }
+      if (flat) ui.say('GUARD', msg || SM_MSG.offDoneFlat(0, []));
       render(); srvModeBox();
     } });
 } catch (e) { console.error(e); return null; } })();
@@ -1974,14 +1973,14 @@ if (viewer) viewer.onEnter = () => { try { engine.stop(); } catch { /* 그대로
 async function srvBoot() {
   if (!viewer) { if (srvWait) bootLocal(); return; }
   let ver = 'old';
-  try { ver = engine.cfg.relayIP ? ((await relayVersion(engine.cfg)) === 'new' ? 'srv-5' : 'old') : 'none'; } catch { ver = 'old'; }
-  srv5 = ver === 'srv-5';
+  try { ver = engine.cfg.relayIP ? ((await relayVersion(engine.cfg)) === 'new' ? 'srv-5.1' : 'old') : 'none'; } catch { ver = 'old'; }
+  srv5 = ver === 'srv-5.1';
   if (srv5 && engine.cfg.srvMode === 'view') { try { const c = S.settings(); c.srvMode = 'off'; S.saveSettings(c); engine.cfg = { ...engine.cfg, srvMode: 'off' }; } catch { /* 그대로 */ } } // v226 '서버 보기'는 v228 서버 모드로 바뀜
   let r = 'normal';
-  const srvFlag = !!(srvOn0.on || srvOn0.handing || srvOn0.applyFail || srvOn0.stale); // 지난번에 서버 모드였던 폰: 전달 서버가 안 보여도 펜스부터
-  try { r = await viewer.boot({ ver: srvFlag && ver !== 'srv-5' ? 'srv-5' : ver }); } catch (e) { console.error(e); }
-  if (r === 'normal' && srvWait) bootLocal();
-  if (r === 'viewer' && engine.timer) engine.stop();
+  const srvFlag = !!(srvOn0.on || srvOn0.offing || srvOn0.stale); // 지난번에 서버 모드였던 폰: 전달 서버가 안 보여도 펜스부터
+  try { r = await viewer.boot({ ver: srvFlag && ver !== 'srv-5.1' ? 'srv-5.1' : ver }); } catch (e) { console.error(e); }
+  if ((r === 'normal' || r === 'owner') && srvWait) bootLocal();
+  if ((r === 'viewer' || r === 'checking') && engine.timer) engine.stop(); // checking: 끄기 뒤 서버 확인 중 (보기만 · 서버가 '쉼 · 보유 0' 이면 이 폰이 주인)
   srvModeBox(); render();
 }
 srvBoot();
@@ -2000,11 +1999,12 @@ function srvModeBox() {
   if (!show) return;
   const busy = !!srvModeBox.busy;
   const est = on ? 0 : viewer.estimate(true);
-  $('#srv-mode-state').textContent = on ? '☁️ 서버 모드 켜짐 · 서버가 매매해요 · 이 폰은 보기·조종만' : '☁️ 서버 모드 꺼짐 · 이 폰이 매매해요';
+  const offing = on && !!viewer.offing;
+  $('#srv-mode-state').textContent = offing ? (viewer.V.offProg || '☁️ 서버가 전부 팔고 끄는 중…') : on ? '☁️ 서버 모드 켜짐 · 서버가 매매해요 · 이 폰은 보기·조종만' : '☁️ 서버 모드 꺼짐 · 이 폰이 매매해요';
   $('#srv-on').classList.toggle('hide', on); $('#srv-off').classList.toggle('hide', !on);
-  $('#srv-on').disabled = busy; $('#srv-off').disabled = busy;
-  const lb = $('#srv-full-l'); if (lb && !on) lb.lastChild.textContent = ` 학습 기록까지 옮기기 (약 ${(est / 1048576).toFixed(1)}MB · 데이터 사용)`;
-  if (lb && on) lb.lastChild.textContent = ' 학습 기록까지 받기 (데이터 사용)';
+  $('#srv-on').disabled = busy; $('#srv-off').disabled = busy || offing;
+  const lb = $('#srv-full-l'); if (lb) { lb.classList.toggle('hide', on); if (!on) lb.lastChild.textContent = ` 학습 기록까지 옮기기 (약 ${(est / 1048576).toFixed(1)}MB · 데이터 사용)`; } // 끌 때는 서버가 전부 팔고 기록(일지)만 덧붙임
+  if (on && viewer.V.offMsg) { const o = $('#srv-mode-out'); if (o && !busy) o.textContent = viewer.V.offMsg; }
   try { $('#du-line').textContent = du ? dataLine(du.get()) : ''; } catch { /* 화면만 */ }
 }
 setInterval(() => { if (document.body?.dataset.tab === 'settings') srvModeBox(); }, 5000);
@@ -2019,9 +2019,15 @@ if ($('#srv-on')) $('#srv-on').onclick = async () => {
 };
 if ($('#srv-off')) $('#srv-off').onclick = async () => {
   if (!viewer || !viewer.on || srvModeBox.busy) return;
-  if (!confirm(`☁️ 서버 모드를 끌까요?\n${SM_MSG.offLabel}\n(서버가 새 매수를 멈추고 보유를 이 폰으로 넘겨요)`)) return;
+  if (viewer.offing) { srvProg(SM_MSG.offBusy); return; }
+  // ☁️ 끄기 = 서버가 보유를 전부 팔고 끔 (대표님 결정) · 보유가 있으면 목록·예상 금액을 보이고 한 번 더 확인
+  const pos = viewer.V.M.pos || [];
+  const est = pos.reduce((a, p) => a + (+p.q || 0) * (+engine.prices?.[p.m] || +p.e || 0), 0);
+  const list = pos.map(p => `· ${p.n || String(p.m).replace(/^KRW-/, '')} 약 ${Math.round((+p.q || 0) * (+engine.prices?.[p.m] || +p.e || 0)).toLocaleString()}원`).join('\n');
+  if (!confirm(`☁️ ${SM_MSG.offAsk}\n${pos.length ? `보유 ${pos.length}개 · 약 ${Math.round(est).toLocaleString()}원 (시장가라 조금 싸게 팔릴 수 있어요)\n${list}\n` : '보유 0개\n'}${SM_MSG.offLabel}`)) return;
+  if (pos.length && !confirm(`${SM_MSG.offAsk2}\n보유 ${pos.length}개 · 약 ${Math.round(est).toLocaleString()}원`)) return;
   srvModeBox.busy = true; srvModeBox();
-  try { const r = await viewer.turnOff({ full: $('#srv-full')?.checked !== false, onProgress: srvProg }); srvProg(`${r.ok ? '✓' : '✗'} ${r.msg || ''}`); }
+  try { const r = await viewer.turnOff(); srvProg(`${r.ok ? '…' : '✗'} ${r.msg || ''}`); }
   catch (e) { srvProg(`✗ ${redact(String(e?.message || e))}`); }
   finally { srvModeBox.busy = false; srvModeBox(); render(); }
 };

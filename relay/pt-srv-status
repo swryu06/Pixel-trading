@@ -49,15 +49,15 @@ let s = ""; process.stdin.on("data", d => s += d).on("end", () => {
   }
   const m = o.mode && typeof o.mode === "object" ? o.mode : null;
   if (m) {
-    const ph = { idle: "그대로", arming: "켜는 중 (폰이 기록을 보내는 중)", handing: "끄는 중 (폰이 기록을 받는 중)" }[m.phase] || m.phase;
+    const ph = { idle: "그대로", arming: "켜는 중 (폰이 기록을 보내는 중)", flatten: "끄는 중 (서버가 보유를 전부 파는 중)" }[m.phase] || m.phase;
     console.log(`서버 모드(프로그램): ${m.on ? "☁️ 켜짐" : "📱 꺼짐"} · ${ph} · 번호 ${m.sid || "-"}${m.legacy ? " · 예전 설치에서 이어받음" : ""}${m.forced ? " · pt-fence 로 강제로 끔" : ""}${m.unknown ? " · ⚠ 모르는 비트 (매매 안 함)" : ""}`);
-    if (m.on) console.log("⚠ 지금 끄면(systemctl stop) 다시 켤 때까지 손절이 안 나가요 · 끄기는 폰 ⚙ ☁️ 서버 모드 끄기 → sudo pt-srv-stop");
+    if (m.on) console.log("⚠ 지금 끄면(systemctl stop) 다시 켤 때까지 손절이 안 나가요 · 다시 시작·업데이트는 서버 보유가 0 일 때: sudo pt-srv-stop --reboot (빨리 하려면 폰에서 \x27새 매수 멈춤\x27 을 누르고 기다림) · 폰 서버 모드 끄기 = 보유 전부 매도 (서버 모드를 아예 그만둘 때만)");
   }
   if (Number.isFinite(o.streams)) console.log(`폰 실시간 연결: ${o.streams}개`);
   const a = o.audit;
   if (a && Array.isArray(a.diffs) && a.diffs.length) console.log("⚠ 서버 보유와 빗썸 잔고가 달라요: " + a.diffs.map(d => `${String(d.m || "").replace("KRW-", "")} 서버 ${d.srv} · 빗썸 ${d.bit}`).join(" / "));
   else if (a && a.at) console.log("보유 맞춤 검사: 같음 (" + Math.round((Date.now() - a.at) / 60000) + "분 전)");
-  if (o.reboot) console.log("⚠ 보안 업데이트 뒤 서버 다시 시작이 필요해요 · 한가할 때: 폰 ☁️ 서버 모드 끄기 → sudo pt-srv-stop --reboot");
+  if (o.reboot) console.log("⚠ 보안 업데이트 뒤 서버 다시 시작이 필요해요 · 서버 보유가 0 일 때: sudo pt-srv-stop --reboot (빨리 하려면 폰에서 \x27새 매수 멈춤\x27 을 누르고 기다림 · 서버 모드는 켜진 채 · 끌 필요 없음)");
   if (o.keys === false) console.log("⚠ 서버에 빗썸 키가 없어요 → sudo pt-keys (없으면 ☁️ 서버 모드를 켤 수 없어요)");
   if (o.tg === false) console.log("⚠ 텔레그램: 없음 → 서버가 매매하는 동안 매매·손절 알림이 안 가요 (sudo pt-keys 에 넣기)"); else if (o.tg === true) console.log("텔레그램: 있음");
   if (o.newVer) console.log("🆕 새 앱 있음: " + o.newVer + " (폰 서버 카드에서 받기)");

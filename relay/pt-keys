@@ -86,7 +86,7 @@ if [ "$SAME" = 3 ]; then
     *'키 다시 읽음'*) echo "✅ 키 그대로 · 서버 앱이 키를 다시 읽음 (서버는 다시 켜지 않음)" ;;
     *'앱이 켜지면 넣어요'*) echo "✅ 키 그대로 · 서버 앱이 다시 열리는 중이라 열릴 때 키를 읽어요 (1분 뒤 sudo pt-srv-status)" ;;
     *) echo "✅ 키 그대로 · ⚠ 서버 앱이 답이 없어 키를 아직 못 읽혔어요 (서버는 건드리지 않음)"
-       echo "   1~2분 뒤 다시: sudo pt-keys · 그래도 안 되면 폰 ⚙ ☁️ 서버 모드 끄기 → sudo pt-srv-stop --reboot" ;; # 서버 모드가 켜져 있을 때 그냥 다시 켜면 손절 공백
+       echo "   1~2분 뒤 다시: sudo pt-keys · 그래도 안 되면 서버 보유가 0 일 때 sudo pt-srv-stop --reboot (빨리 하려면 폰에서 '새 매수 멈춤' 을 누르고 기다림)" ;; # 서버 모드가 켜져 있을 때 그냥 다시 켜면 손절 공백
   esac
   exit 0
 fi
@@ -115,7 +115,7 @@ case "$R" in
     #  꺼져 있으면 폰이 매매 주인 → 서버 프로그램을 다시 켜도 됨
     if [ -f "${PT_FLAG_DIR:-/var/lib/pt-fence}/mode-on" ]; then
       echo "✅ 키 저장 · ⚠ 서버 앱이 새 키를 아직 못 읽었어요. ☁️ 서버 모드가 켜져 있어 지금 다시 켜면 손절이 비어서 다시 켜지 않았어요."
-      echo "   1~2분 뒤 다시: sudo pt-keys (Enter 만) · 그래도 안 되면 폰 ⚙ ☁️ 서버 모드 끄기 → sudo pt-keys"
+      echo "   1~2분 뒤 다시: sudo pt-keys (Enter 만) · 그래도 안 되면 서버 보유가 0 일 때 sudo pt-srv-stop --reboot (빨리 하려면 폰에서 '새 매수 멈춤' 을 누르고 기다림) 뒤 다시 sudo pt-keys"
     else
       rs
       echo "✅ 키 저장 · 서버 다시 켬 (☁️ 서버 모드 꺼짐 · 폰이 매매). 1분 뒤 'sudo pt-srv-status' 로 확인하세요."

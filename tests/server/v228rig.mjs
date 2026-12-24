@@ -169,11 +169,28 @@ globalThis.ptSrv = {
     if (n === 'stop') { mem.running = false; return { ok: true, run: { on: false } }; }
     if (n === 'exitOnly') { mem.exitOnly = !(a && a.on === false); mem.frozen = false; return { ok: true }; }
     if (n === 'undrain') { mem.exitOnly = false; mem.frozen = false; return { ok: true }; }
-    if (n === 'freeze') { mem.frozen = true; return { ok: true }; }
     if (n === 'drain') { mem.exitOnly = true; return { ok: true }; }
     if (n === 'sell') { const r = await sell(a && a.m, 'owner'); return { ok: r.status === 201, msg: 'sell ' + (r.status || '') }; }
     if (n === 'extsell') { const st = state(); const had = st.positions.some(p => p.market === (a && a.m)); st.positions = st.positions.filter(p => p.market !== (a && a.m)); if (had) { saveState(st); jadd({ s: 'S', m: a.m, via: 'sos' }); } return { ok: true }; }
     return { ok: true, msg: n };
+  },
+  // ☁️ 끄기 = 전부 팔기 (srv-5.1): 앱 srvhost 와 같은 모양 · cfg.stuckCancel 취소 안 됨 · cfg.failSell [m] 매도 확인 못 함
+  offPos() { const st = state(); return { ok: true, positions: st.positions.map(p => ({ id: p.market, m: p.market, q: p.qty, px: mem.prices[p.market] || p.entry })), intents: mem.inflight, intentMk: (st.orderIntents || []).slice(0, 20), markets: [] }; },
+  async offCancel(a) { mem.cmds.push(['offCancel']); const ms = (a && a.markets) || []; const left = mem.cfg.stuckCancel ? ms.filter(m => m === mem.cfg.stuckCancel) : []; return { ok: true, left: left.length, markets: left }; },
+  async offSell(a) {
+    mem.cmds.push(['offSell', a && a.id]);
+    const st = state(), p = st.positions.find(x => x.market === (a && a.id));
+    if (!p) return { ok: true, gone: true };
+    const px = mem.prices[p.market] || p.entry, krw = p.qty * px;
+    if (krw < ((a && a.dustKrw) || 5000)) { st.positions = st.positions.filter(x => x !== p); saveState(st); jadd({ s: 'S', m: p.market, q: p.qty, why: 'srvoff', gone: true }); return { ok: true, dust: true, krw }; }
+    if ((mem.cfg.failSell || []).includes(p.market)) return { ok: false, msg: 'fake 확인 못 함' };
+    const r = await sell(p.market, 'srvoff');
+    return r.status === 201 ? { ok: true, sold: true, krw } : { ok: false, msg: 'sell ' + (r.status || '') + ' ' + (r.name || '') };
+  },
+  async offVerify(a) {
+    const held = state().positions.map(p => p.market);
+    if (mem.cfg.stuckCancel) held.push(mem.cfg.stuckCancel);
+    return { ok: !held.length && !mem.inflight, held, intents: mem.inflight };
   },
   secrets(o) { Object.assign(mem.keys, o || {}); const s = get('settings') || { mode: 'live' }; put('settings', { ...s, ...(o || {}) }); return true; },
 };
@@ -465,44 +482,26 @@ export class Phone {
     const r = await this.commitOn(sid, items);
     return { ...r, sid, items };
   }
-  // ── ☁️ 끄기 (서버 → 폰): prep → get 모두 → freeze → (바뀐 것 다시) → off · 받은 글을 돌려줌
-  async getKey(sid, k, meta) {
-    const parts = [];
-    for (let i = 0; i < meta.n; i++) {
-      const r = (await this.w.srv('GET', `/migr/get?sid=${sid}&k=${encodeURIComponent(k)}&i=${i}&h=${encodeURIComponent(meta.h)}`)).json;
+  // ── ☁️ 끄기 (srv-5.1): POST /mode/off 하나 → 서버가 전부 팔고 끔 → 끝(/mode) 기다림 → 닫은 거래 기록(journal)만 받음
+  async getRecs(sid, k, since = 0) {
+    const parts = []; let n = 1, h = '';
+    for (let i = 0; i < n; i++) {
+      const r = (await this.w.srv('GET', `/mode/records?sid=${sid}&k=${k}&since=${since}&i=${i}`)).json;
       if (!r?.ok) return { err: r };
-      parts.push(Buffer.from(r.b, 'base64url'));
+      n = r.n; h = r.h; parts.push(Buffer.from(r.b, 'base64url'));
     }
-    const buf = Buffer.concat(parts);
-    const raw = (meta.enc === 'raw' ? buf : gunzipSync(buf)).toString('utf8');
-    return { raw, ok: fnv2(raw) === meta.h };
+    const raw = gunzipSync(Buffer.concat(parts)).toString('utf8');
+    return { raw, ok: fnv2(raw) === h };
   }
-  async pullAll(sid, manifest, got = {}) {
-    for (const [k, meta] of Object.entries(manifest || {})) {
-      if (got[k]?.h === meta.h) continue;
-      const r = await this.getKey(sid, k, meta);
-      if (r.err) return { err: r.err, k };
-      if (!r.ok) return { err: 'hash', k };
-      got[k] = { h: meta.h, raw: r.raw };
-    }
-    return { got };
-  }
-  async turnOff({ sid = this.sid(), beforeCommit = null, tries = 3 } = {}) {
-    const p = (await this.w.srv('POST', '/mode/prep', { dir: 'off', sid, dev: this.dev })).json;
-    if (!p?.ok) return { ok: false, step: 'prep', r: p, sid };
-    let got = {};
-    const a = await this.pullAll(sid, p.manifest, got); if (a.err) return { ok: false, step: 'get', r: a, sid };
-    let last = null;
-    for (let t = 0; t < tries; t++) {
-      const f = (await this.w.srv('POST', '/mode/freeze', { sid2: sid, sid }, { timeout: 120e3 })).json;
-      if (!f?.ok) return { ok: false, step: 'freeze', r: f, sid };
-      const b = await this.pullAll(sid, f.manifest, got); if (b.err) return { ok: false, step: 'get2', r: b, sid };
-      if (beforeCommit && t === 0) await beforeCommit();
-      last = (await this.w.srv('POST', '/mode/off', { sid2: sid, sid, stateH: f.stateH }, { timeout: 60e3 })).json;
-      if (last?.ok) return { ...last, sid, got: Object.fromEntries(Object.entries(got).map(([k, v]) => [k, v.raw])), tries: t + 1 };
-      if (last?.why !== 'changed') return { ok: false, step: 'off', r: last, sid };
-    }
-    return { ok: false, step: 'off', r: last, sid };
+  async turnOff({ sid = this.sid(), wait = true, ms = 30e3 } = {}) {
+    const r = (await this.w.srv('POST', '/mode/off', { sid, dev: this.dev }, { timeout: 30e3 })).json;
+    if (!r?.ok) return { ok: false, step: 'off', r, sid };
+    if (!wait) return { ...r, sid };
+    const end = await this.w.waitFor(async () => { const m = (await this.w.srv('GET', '/mode')).json; return m && m.phase === 'idle' ? m : null; }, ms, 100);
+    if (!end?.parked) return { ok: false, step: 'flatten', end, sid };
+    const got = {};
+    for (const k of ['journal', 'lessons', 'outcomes']) { const g = await this.getRecs(sid, k); if (g.err) return { ok: false, step: 'records', r: g.err, sid }; got[k] = g.raw; }
+    return { ok: true, sid, end, got };
   }
 }
 

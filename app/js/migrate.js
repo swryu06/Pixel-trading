@@ -2,12 +2,12 @@
 //  item: {sid, k, i, n, h, enc, b} · k = 'pt.' 뺀 이름 · h = fnv2(전체 글자) · enc 'gz'(CompressionStream) 또는 'raw' · b = base64url 조각 (본문 48KB 아래)
 //  · 키(빗썸·Claude·텔레그램·서버 비밀번호·fenceTok)는 stripSettings 로 빼고, 나가는 글 전체에서 이 폰의 실제 키 값을 한 번 더 찾음 → 있으면 멈춤
 //  · 끊겨도 이어서: 서버 /migr/have 가 다 받은 키와 h 를 알려 줌
-//  · 끄기(서버 → 폰): 받은 기록은 임시 저장소 'pt-mig' (IndexedDB) 에 두었다가 서버가 끄기를 확정한 뒤에만 진짜 기록으로 넣음
+//  · 끄기(서버 → 폰 · srv-5.1): 보유·기록을 넘기지 않음 (서버가 전부 팔고 끔) · 서버의 거래 일지·교훈·결과만 덧붙임 (pullRecords)
 import { fnv2, classify, stripSettings } from './synccore.js';
 import { SKIP, SECRET_KEYS, LEVER_KEYS } from './backup.js';
 import { u8len } from './datause.js';
 
-export const MIG = Object.freeze({ partBytes: 34000, maxRawKey: 32 * 1024 * 1024, maxTotal: 200 * 1024 * 1024, tries: 3, stageDb: 'pt-mig', stageTtlMs: 864e5 });
+export const MIG = Object.freeze({ partBytes: 34000, maxRawKey: 32 * 1024 * 1024, maxTotal: 200 * 1024 * 1024, tries: 3 });
 export const MIG_MSG = Object.freeze({ secret: '키가 섞여 있어 멈췄어요', big: '기록이 너무 커요', fail: '서버로 못 옮겼어요 · 다시 눌러 주세요', bad: '받은 기록이 깨졌어요 · 다시 받아요' });
 // 학습 기록 없이 옮길 때 (가벼운 옮기기)
 export const LITE_KEYS = ['state', 'run', 'settings', 'journal', 'notes', ...LEVER_KEYS];
@@ -119,79 +119,52 @@ export async function upload({ link, sid, snap, keys = null, onProgress = () => 
   return { sent: list.map(([k]) => k), bytes: total };
 }
 
-// ── 끄기: 서버 → 폰 (임시 저장소)
-//  stage: { getMany(keys), putMany(obj, del) } (IndexedDB 'pt-mig' · 시험은 메모리)
-export async function openStage(factory = globalThis.indexedDB) {
-  const { openKV } = await import('./idb.js');
-  return openKV(factory, MIG.stageDb);
+// ── 끄기 뒤: 서버가 닫은 거래 기록을 이 폰 기록에 덧붙임 (srv-5.1 · 이력·증명용 · 덧붙이기만 · 같은 줄은 한 번만)
+//  보유·주문·근무·설정·학습 무게는 안 받음 (폰은 보유 0 으로 시작) · 키 값이 섞인 줄은 버림
+export const OFF_APPEND = Object.freeze(['journal', 'lessons', 'outcomes']);
+export const rowAt = x => (x && typeof x === 'object' ? Date.parse(x.at) || +x.at || +x.t || +x.ts || 0 : 0);
+// 줄 이름 (중복 거르기) · 일지는 보유 id + 판 시각 (서버가 긴 글을 줄여도 같음) · 없으면 내용 지문
+export function rowId(k, r) {
+  if (!r || typeof r !== 'object') return '';
+  if (r.id != null && r.id !== '') return `${k}:${r.id}`;
+  if (k === 'journal' && r.pid != null && r.at) return `j:${r.pid}@${r.at}`;
+  if (k === 'journal' && r.market && r.at) return `j:${r.market}@${r.opened || ''}@${r.at}`;
+  return `${k}#${fnv2(JSON.stringify(r))}`;
 }
-export async function stageMeta(stage) { try { const o = await stage.get('meta'); return o && typeof o === 'object' ? o : null; } catch { return null; } }
-export async function clearStage(stage) {
-  const m = await stageMeta(stage);
-  const del = ['meta', 'commit', ...Object.keys(m?.have || {}).map(k => 'k:' + k)];
-  try { await stage.putMany({}, del); } catch { /* 그대로 */ }
-}
-// manifest {k: {h, size, n}} 중 임시 저장소에 없거나 다른 것만 받음
-export async function download({ link, sid, manifest, stage, keys = null, onProgress = () => {}, now = () => Date.now() }) {
-  let meta = await stageMeta(stage);
-  if (!meta || meta.sid !== sid || now() - (+meta.at || 0) > MIG.stageTtlMs) { await clearStage(stage); meta = { sid, at: now(), have: {} }; }
-  const list = Object.entries(manifest || {}).filter(([k, x]) => (!keys || keys.includes(k)) && meta.have[k] !== x?.h);
-  const total = list.reduce((a, [, x]) => a + (+x?.size || 0), 0);
-  let got = 0; onProgress(0, total, '');
-  for (const [k, x] of list) {
-    const n = Math.max(1, +x.n || 1), parts = [];
-    for (let i = 0; i < n; i++) {
-      const r = await link.get(`migr/get?sid=${encodeURIComponent(sid)}&k=${encodeURIComponent(k)}&i=${i}`, 20e3);
-      if (!r.j?.ok && !(r.j && 'b' in r.j)) throw Object.assign(new Error(String(r.j?.msg || MIG_MSG.fail)), { code: r.j?.why || 'net' });
-      parts.push({ k, i: +r.j.i, n: +r.j.n, h: r.j.h, enc: r.j.enc, b: r.j.b });
-    }
-    const raw = await joinItem(parts);
-    if (raw == null || fnv2(raw) !== x.h) throw Object.assign(new Error(MIG_MSG.bad), { code: 'mismatch', k });
-    meta.have[k] = x.h;
-    await stage.putMany({ ['k:' + k]: raw, meta: { ...meta, at: now() } });
-    got += +x.size || 0; onProgress(got, total, k);
+export function appendRecords(S, k, rows, { vals = [] } = {}) {
+  if (!OFF_APPEND.includes(k) || !Array.isArray(rows)) return { ok: false, n: 0 };
+  let cur = []; try { cur = S.load(k, []); } catch { cur = []; }
+  const have = new Set((Array.isArray(cur) ? cur : []).map(r => rowId(k, r)));
+  const add = [];
+  for (const r of rows) {
+    if (!r || typeof r !== 'object' || Array.isArray(r)) continue;
+    const id = rowId(k, r);
+    if (!id || have.has(id) || leakIn(JSON.stringify(r), vals)) continue;
+    have.add(id); add.push(r);
   }
-  return meta;
+  add.sort((a, b) => rowAt(a) - rowAt(b));
+  if (add.length) S.appendMany(k, add);
+  return { ok: true, n: add.length };
 }
-// 서버가 끄기를 확정한 뒤: 임시 저장소 → 진짜 기록 (설정은 이 폰 키·서버 주소와 합침) · state 는 맨 뒤 · 다시 읽어 지문 확인
-//  S: store.js (importRaw · rawOf · settings) · 돌려줌 {ok, bad:[k], run}
-export async function applyStage({ stage, S, manifest, phoneCfg }) {
-  const meta = await stageMeta(stage);
-  if (!meta) return { ok: false, bad: ['meta'] };
-  const keys = Object.keys(manifest || {}).filter(k => meta.have[k] === manifest[k]?.h);
-  const missing = Object.keys(manifest || {}).filter(k => meta.have[k] !== manifest[k]?.h);
-  if (missing.length) return { ok: false, bad: missing };
-  const got = await stage.getMany(keys.map(k => 'k:' + k));
-  const order = [...keys.filter(k => !LAST_KEYS.includes(k)), ...LAST_KEYS.filter(k => keys.includes(k))];
-  const bad = [], soft = []; let run = null;
-  // 🔧 v228b 검사: importRaw 가 폰 저장소에 못 쓰면(용량) 메모리에만 남아 rawOf 는 맞게 읽힘 → 쓴 결과(true/false)도 봄
-  //  보유·설정·근무(LAST_KEYS) 를 못 쓰면 실패 (엔진 안 켬 · 다시 시도) · 학습 기록은 한 번 더 써 보고 안 되면 soft (메모리 값으로 매매는 가능 · 오류 기록)
-  const wrote = (k, raw) => { let w = false; try { w = S.importRaw(k, raw) !== false; } catch { w = false; } return w && S.rawOf(k) === raw; };
-  const put = (k, raw) => { if (wrote(k, raw) || wrote(k, raw)) return; (LAST_KEYS.includes(k) ? bad : soft).push(k); };
-  for (const k of order) {
-    let raw = got['k:' + k];
-    if (typeof raw !== 'string' || fnv2(raw) !== manifest[k].h) { bad.push(k); continue; }
-    if (k === 'run') { try { run = JSON.parse(raw); } catch { run = null; } continue; }
-    if (k === 'settings') {
-      try {
-        const srv = stripSettings(JSON.parse(raw)), mine = phoneCfg || {};
-        const keep = Object.fromEntries([...SECRET_KEYS.filter(x => x !== 'fenceTok'), 'relayIP', 'srvMode'].filter(x => x in mine).map(x => [x, mine[x]]));
-        raw = JSON.stringify({ ...srv, ...keep });
-      } catch { bad.push(k); continue; }
-    }
-    if (k === 'state' && bad.length) { bad.push(k); continue; } // 다른 게 깨졌으면 보유는 넣지 않음 (다시 시도)
-    put(k, raw);
+// 서버 /srv/mode/records 에서 받아 덧붙임 → {ok, n:{k:수}, fail:[k]} (실패한 키는 다음에 다시 · 같은 줄은 두 번 안 들어감)
+export async function pullRecords({ link, sid, since = 0, S, vals = [], keys = OFF_APPEND }) {
+  const n = {}, fail = [];
+  for (const k of keys) {
+    try {
+      const parts = [];
+      let total = 1;
+      for (let i = 0; i < total; i++) {
+        const r = await link.get(`mode/records?sid=${encodeURIComponent(sid)}&k=${encodeURIComponent(k)}&since=${Math.max(0, Math.floor(+since || 0))}&i=${i}`, 20e3);
+        if (!r.j?.ok) throw new Error(String(r.j?.msg || MIG_MSG.fail));
+        total = Math.min(500, Math.max(1, +r.j.n || 1));
+        parts.push({ k, i: +r.j.i, n: +r.j.n, h: r.j.h, enc: r.j.enc, b: r.j.b });
+      }
+      const raw = await joinItem(parts);
+      if (raw == null) throw new Error(MIG_MSG.bad);
+      let rows = []; try { rows = JSON.parse(raw); } catch { rows = null; }
+      if (!Array.isArray(rows)) throw new Error(MIG_MSG.bad);
+      n[k] = appendRecords(S, k, rows, { vals }).n;
+    } catch { fail.push(k); }
   }
-  if (soft.length) { try { console.error(`☁️ 받은 기록 ${soft.join(',')} 을(를) 폰에 못 씀 (메모리에만)`); } catch { /* 기록만 */ } }
-  return { ok: !bad.length, bad, soft, run };
-}
-// 메모리 임시 저장소 (시험 · IndexedDB 가 없을 때)
-export function memStage() {
-  const m = new Map();
-  return {
-    getMany: async ks => Object.fromEntries(ks.filter(k => m.has(k)).map(k => [k, m.get(k)])),
-    get: async k => (m.has(k) ? m.get(k) : null),
-    putMany: async (o, del = []) => { for (const [k, v] of Object.entries(o)) m.set(k, v); for (const k of del) m.delete(k); return true; },
-    close() {}, _m: m,
-  };
+  return { ok: !fail.length, n, fail };
 }

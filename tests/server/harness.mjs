@@ -28,6 +28,43 @@ export class FakeApp {
     this.busyN = 0; this.intents = 0;
     this.calls = []; this.hold = []; this.price = {};
     this.fail = {}; // { adopt: 'throw'|'bad', start: 'throw', read: true }
+    // ☁️ 끄기(전부 팔기)용 가짜 빗썸: bal (없으면 보유 양) · waits 미체결 · stuck 취소 안 됨 · failSell 매도 확인 안 됨 · hang 매도가 안 끝남
+    this.bit = { bal: {}, waits: [], stuck: new Set(), failSell: new Set(), sells: [], cancels: [], hang: null };
+  }
+  balOf(m) { if (m in this.bit.bal) return this.bit.bal[m]; return (this.state().positions || []).filter(p => p.market === m).reduce((a, p) => a + (+p.qty || 0), 0); }
+  pxOf(m) { const p = (this.state().positions || []).find(x => x.market === m); return this.price[m] ?? p?.entry ?? 100; }
+  jadd(row) { const j = JSON.parse(this.store.get('journal') || '[]'); j.push(row); this.store.set('journal', JSON.stringify(j)); }
+  offPos() {
+    this.calls.push(['offPos']);
+    const ps = this.state().positions || [];
+    return { ok: true, positions: ps.map(p => ({ id: String(p.id ?? p.market), m: p.market, q: p.qty, px: this.pxOf(p.market) })), intents: this.intents, intentMk: [], markets: [...new Set(ps.map(p => p.market))] };
+  }
+  async offCancel({ markets = [] } = {}) {
+    this.calls.push(['offCancel', markets]);
+    if (this.orderFn) for (const o of this.bit.waits.filter(x => markets.includes(x.market))) { const r = await this.orderFn({ method: 'DELETE', path: '/v1/order?uuid=' + o.uuid, headers: { 'x-pt-fence': this.tok ?? FENCE_TOK, 'x-pt-dev': 'srv' }, body: null }); if (r?.status !== 200) this.bit.stuck.add(o.uuid); }
+    for (const o of [...this.bit.waits]) if (markets.includes(o.market) && !this.bit.stuck.has(o.uuid)) { this.bit.cancels.push(o.uuid); this.bit.waits = this.bit.waits.filter(x => x !== o); }
+    const left = this.bit.waits.filter(o => markets.includes(o.market));
+    return { ok: true, left: left.length, markets: [...new Set(left.map(o => o.market))] };
+  }
+  async offSell({ id, dustKrw = 5000 } = {}) {
+    this.calls.push(['offSell', id]);
+    const st = this.state(), p = (st.positions || []).find(x => String(x.id ?? x.market) === String(id));
+    if (!p) return { ok: true, gone: true };
+    if (this.bit.hang?.m === p.market) await this.bit.hang.p;
+    if (this.bit.failSell.has(p.market)) return { ok: false, msg: '확인 못 함' };
+    const px = this.pxOf(p.market), krw = this.balOf(p.market) * px, dust = krw < dustKrw;
+    if (!dust && this.orderFn) { const r = await this.sell(p.market, 'srvoff'); if (!r.ok) return { ok: false, msg: `매도 ${r.status || ''} ${r.name || ''}` }; } // 장애 시험: 진짜 Caddy 를 지나 가짜 빗썸으로
+    if (!dust) { this.bit.sells.push(p.market); this.bit.bal[p.market] = 0; }
+    const st2 = this.state(); st2.positions = (st2.positions || []).filter(x => x.market !== p.market); this.setState(st2);
+    this.jadd({ at: new Date(this.now()).toISOString(), pid: String(p.id ?? p.market), market: p.market, pnl: 1, why: 'srvoff', ...(dust ? { gone: true } : {}) });
+    return { ok: true, ...(dust ? { dust: true } : { sold: true }), krw };
+  }
+  offVerify({ markets = [], dustKrw = 5000 } = {}) {
+    this.calls.push(['offVerify', markets]);
+    const held = new Set((this.state().positions || []).map(p => p.market));
+    for (const m of markets) if (this.balOf(m) * this.pxOf(m) >= dustKrw) held.add(m);
+    for (const o of this.bit.waits) if (markets.includes(o.market)) held.add(o.market);
+    return { ok: !held.size && !this.intents, held: [...held], intents: this.intents };
   }
   emit(t, extra) { try { this.emitFn(JSON.stringify({ t, ...extra })); } catch { /* 그대로 */ } }
   state() { try { return JSON.parse(this.store.get('state') || 'null') || { positions: [] }; } catch { return { positions: [] }; } }
@@ -79,8 +116,6 @@ export class FakeApp {
       case 'auto': this.auto = arg?.on ?? !this.auto; if (this.auto) this.running = true; break;
       case 'analyze': this.emit('ui', { f: 'gather', a: ['지금 분석'] }); break;
       case 'exitOnly': this.exitOnly = arg?.on !== false; break;
-      case 'freeze': if (!this.frozen) this.wasRun = this.running; this.frozen = true; this.running = false; break;
-      case 'unfreeze': if (this.frozen) { this.frozen = false; this.running = this.running || !!this.wasRun; } break; // 앱 srvhost 처럼 얼리기 전 근무로
       case 'undrain': this.exitOnly = false; this.frozen = false; break;
       case 'drain': this.exitOnly = true; break;
       case 'sell': { const r = await this.sell(arg.m, 'cmd'); return { ok: r.ok, msg: r.ok ? '팔았어요' : r.name || '못 팔았어요' }; }
@@ -91,7 +126,7 @@ export class FakeApp {
       case 'settings': { const c = JSON.parse(this.store.get('settings') || '{}'); this.store.set('settings', JSON.stringify({ ...c, ...(arg?.patch || {}) })); break; }
       default: return { ok: false, msg: '모르는 명령' };
     }
-    if (!['exitOnly', 'freeze', 'unfreeze', 'undrain', 'drain'].includes(name)) this.saveRun(); // 잠깐 막기는 저장 안 함 (v226 drain 처럼)
+    if (!['exitOnly', 'undrain', 'drain'].includes(name)) this.saveRun(); // 잠깐 막기는 저장 안 함 (v226 drain 처럼)
     return { ok: true, msg: '됐어요', run: { on: this.running, auto: this.auto, kill: this.kill } };
   }
   // ── 주문 (서버 앱 = X-PT-Fence 를 붙임 · bithumb.js 처럼 서버 표시+표 있으면 늘)
@@ -127,7 +162,7 @@ export class FakeApp {
   // ModeCtl 이 쓰는 모양 (모두 Promise)
   adapter() {
     const a = this, w = f => (...x) => { try { return Promise.resolve(f(...x)); } catch (e) { return Promise.reject(e); } };
-    return { proto: w(() => a.proto), status: w(() => a.status()), idle: w(() => a.idle()), dump: w(() => a.dump()), read: w(k => a.read(k)), adopt: w(x => a.adopt(x)), start: w(r => a.start(r)), park: w(() => a.park()), mode: w(on => a.mode(on)), cmd: w((n, x) => a.cmd(n, x)), snap: w(() => a.snap()), audit: w(() => a.audit()) };
+    return { proto: w(() => a.proto), status: w(() => a.status()), idle: w(() => a.idle()), dump: w(() => a.dump()), read: w(k => a.read(k)), adopt: w(x => a.adopt(x)), start: w(r => a.start(r)), park: w(() => a.park()), mode: w(on => a.mode(on)), cmd: w((n, x) => a.cmd(n, x)), snap: w(() => a.snap()), audit: w(() => a.audit()), offPos: w(() => a.offPos()), offCancel: w(ms => a.offCancel({ markets: ms })), offSell: w(x => a.offSell(x)), offVerify: w(x => a.offVerify(x)) };
   }
   // makeBridge 대신 (lib.handle · chaos runner 가 부르는 것)
   bridge() {
@@ -159,7 +194,7 @@ export function makeWorld({ flag = false, cfg = {} } = {}) {
     w.hub = new Hub({ now: w.clk.now, redact: s => L.redactValues(s, MASKS), snap: async () => w.app.snap(), info: () => ({ mode: w.ctl?.frame() }), noTimer: true });
     const push = w.hub.push.bind(w.hub);
     w.hub.push = (t, d) => { w.frames.push({ t, d }); return push(t, d); };
-    w.ctl = new ModeCtl({ dir: w.lib, flagFile: w.flag, mirror: w.mirror, app: w.app.adapter(), now: w.clk.now, log: s => w.logs.push(s), alert: (s, k) => w.alerts.push([k, s]), emit: (t, d) => w.hub.push(t, d), hasKeys: () => true, secrets: () => MASKS, journalFile: path.join(w.lib, 'fence.jsonl'), cfg: { pollMs: 1, offIdleMs: 30, offCommitWaitMs: 20, ...cfg }, sleep: async ms => { w.clk.add(ms); await null; } });
+    w.ctl = new ModeCtl({ dir: w.lib, flagFile: w.flag, mirror: w.mirror, app: w.app.adapter(), now: w.clk.now, log: s => w.logs.push(s), alert: (s, k) => w.alerts.push([k, s]), emit: (t, d) => w.hub.push(t, d), hasKeys: () => true, secrets: () => MASKS, journalFile: path.join(w.lib, 'fence.jsonl'), cfg: { pollMs: 1, offSettleMs: 30, offCancelWaitMs: 5, ...cfg }, sleep: async ms => { w.clk.add(ms); await null; } });
     w.ctl.boot();
     w.cids = new L.CidCache(path.join(w.lib, 'cids.json')).load();
     return w.ctl;
@@ -178,24 +213,11 @@ export function makeWorld({ flag = false, cfg = {} } = {}) {
     if (skipCommit) return { ok: true, man };
     return w.ctl.commitOn({ sid, manifest: man, stateH: man.state });
   };
-  // 폰: 끄기 전체 (OFF-1..5) → { r, got: {k: raw} }
-  w.phoneOff = async (sid, { beforeCommit = null } = {}) => {
-    const p = await w.ctl.prep({ dir: 'off', sid, dev: 'ph1' });
-    if (!p.ok) return { r: p };
-    const got = {};
-    const pull = async man => { for (const [k, e] of Object.entries(man)) { if (got[k] && fnv2(got[k]) === e.h) continue; const parts = []; for (let i = 0; i < e.n; i++) { const g = await w.ctl.get({ sid, k, i }); if (!g.ok) return g; parts.push(g); } got[k] = joinGz(parts); } return { ok: true }; };
-    await pull(p.manifest);
-    const f = await w.ctl.freeze({ sid2: sid });
-    if (!f.ok) return { r: f, got };
-    await pull(f.manifest);
-    if (beforeCommit) await beforeCommit();
-    let r;
-    for (let n = 0; n < 3; n++) {
-      r = await w.ctl.commitOff({ sid2: sid, stateH: fnv2(got.state) });
-      if (r.ok || r.why !== 'changed') break;
-      const l = await w.ctl.list({ sid }); await pull(l.manifest);
-    }
-    return { r, got };
+  // 폰: 끄기 (srv-5.1) = POST /mode/off 하나 → 서버가 혼자 끝까지 (시험은 그 끝을 기다림)
+  w.phoneOff = async (sid, { wait = true } = {}) => {
+    const r = await w.ctl.off({ sid, dev: 'ph1' });
+    if (wait && r.ok && w.ctl.flatP) await w.ctl.flatP;
+    return { r, end: w.ctl.summary() };
   };
   return w;
 }

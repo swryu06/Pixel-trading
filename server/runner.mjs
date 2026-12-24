@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // ☁️ 픽셀 트레이딩 24시간 매매 서버
-// pt-srv-ver: srv-5  (runner.mjs · lib.mjs · mode.mjs · stream.mjs · mirror.mjs · synccore.mjs · package.json 이 같아야 설치됨)
+// pt-srv-ver: srv-5.1  (runner.mjs · lib.mjs · mode.mjs · stream.mjs · mirror.mjs · synccore.mjs · package.json 이 같아야 설치됨)
 //  라이트세일 서버에서 앱(GitHub Pages)을 화면 없는 크롬으로 켜 두고 24시간 근무시킴.
 //  ☁️ v228: 서버 모드가 켜져 있으면(/var/lib/pt-fence/mode-on) 서버 앱만 매매 · 꺼져 있으면 서버 앱은 쉼 (폰이 v226.8 처럼 매매)
 //  폰은 /srv/stream 으로 실시간으로 보고 /srv/cmd 로 버튼을 보냄. 키는 /etc/pt-srv/secrets.json (600) 에서만 읽고 절대 출력하지 않음.
@@ -33,6 +33,7 @@ const CHROME_TEST_ARGS = (() => { try { const a = JSON.parse(process.env.PT_CHRO
 let ctx = null, page = null;
 let loadedAt = 0, loadedV = '', newV = '', crashed = false, busy = false;
 let fails = 0, noapps = 0, relayIP = '', stopping = false, opening = false, proto = 0;
+let beatSeen = { at: 0, running: false, pos: 0 }; // 감시가 본 엔진 박동 (페이지가 멈춰 답이 없으면 그대로 → 나이가 늚)
 let values = []; // 키 값 (로그에서 지우는 데만 씀)
 let masks = []; // 거울·상태·스트림에서 가릴 진짜 키만
 let tg = null; // 텔레그램 (서버 알림용, 키 파일에서)
@@ -106,6 +107,11 @@ const appAd = {
   park: () => (pageAlive() ? bridge.park() : Promise.resolve({ ok: true })),
   mode: on => (pageAlive() ? bridge.mode(on) : Promise.resolve(null)),
   cmd: (n, a) => (pageAlive() ? bridge.cmd(n, a) : down()),
+  // ☁️ v228 끄기 = 전부 팔기 (페이지가 없으면 실패 → 끄기는 멈추고 서버가 계속 주인)
+  offPos: () => (pageAlive() ? bridge.offPos() : down()),
+  offCancel: ms => (pageAlive() ? bridge.offCancel(ms) : down()),
+  offSell: a => (pageAlive() ? bridge.offSell(a) : down()),
+  offVerify: a => (pageAlive() ? bridge.offVerify(a) : down()),
 };
 
 const hub = new Hub({
@@ -113,11 +119,15 @@ const hub = new Hub({
   snap: () => buildSnap(),
   info: () => ({ mode: ctl.frame(), ver: loadedV, newVer: newV && loadedV && newV !== loadedV ? newV : '' }),
   onSt: () => durableSoon(['state', 'run']),
+  // 🔧 v228 1회차: 끄기(전부 팔기)·전환 중에는 eb 를 안 보냄 (서버가 살아서 파는 중인데 폰 🆘 가 켜져 같은 코인을 같이 팔지 않게)
+  hbExtra: () => (ctl?.shouldTrade() && ctl.m.phase === 'idle' && !ctl.qBusy && beatSeen.running && beatSeen.pos > 0 && beatSeen.at > 0 ? { eb: (Date.now() - beatSeen.at) / 1e3 } : {}),
 });
 const ctl = new ModeCtl({
   dir: LIB, flagFile: FLAG, mirror, app: appAd, log, journalFile: path.join(LIB, 'fence.jsonl'), phoneLog: PHONE_LOG,
   alert: (t, k) => alert(t, 'M-' + (k || 'misc'), 0), emit: (t, d) => hub.push(t, d), hasKeys: () => hasKeys, secrets: () => masks,
   onForcedOff: () => log('펜스 파일이 없어져 서버 앱을 쉬게 함'),
+  durable: () => Promise.race([durable(), wait(10e3)]), // 끄기 확정 직전: 평평한 상태를 사본에
+  pageOk: () => pageAlive(), // 🔧 v228 1회차: 끄기 걸음마다 페이지가 살아 있나 (죽었으면 바로 멈춤)
 });
 
 // ── 스트림 snap: 페이지 snap + runner 것 (페이지가 답 없으면 마지막 것 · 그것도 없으면 사본)
@@ -193,17 +203,30 @@ async function afterOpen() {
     if (d) { log(`예전 설치 → 서버 모드 ${d === 'on' ? '켜짐 (서버가 이어서)' : '꺼짐 (폰이 매매)'}`); dropLegacy(); }
   }
   if (ctl.m.legacy && existsSync(path.join(LIB, 'lease.json'))) dropLegacy(); // 설치가 미리 켠 경우 (v227 주인 server)
-  if (ctl.shouldTrade()) {
+  if (ctl.shouldTrade() && ctl.resumeFlatten) {
+    // ☁️ 전부 팔고 끄기 중간에 꺼졌음 → 새 매수 없이(새 매수 멈춤 · 오토 끔) 엔진만 켜서 손절 감시 → 서버가 혼자 끝까지
     await bridge.mode(true);
     await restoreIfOlder();
-    const run = runAfterOpen(mirror.getJSON('run')); // 새 페이지의 run(엔진이 아직 안 돎 · 잠깐 멈춤 값)은 안 씀
+    const r = await bridge.start({ run: true, auto: false, kill: true }).catch(e => ({ ok: false, msg: short(e) }));
+    if (r && r.ok === false) log('끄기 이어서: 근무를 못 켬 (' + (r.msg || '') + ') · 그래도 이어서 팖');
+    ctl.resumeOff();
+    return;
+  }
+  if (ctl.shouldTrade()) {
+    // 🔧 v228 1회차: 끄기 중 페이지가 죽어 다시 엶 → 그 끄기가 멈출 때까지 (닫힌 페이지로 곧 멈춤) 기다린 뒤 끄기 전 근무로
+    if (ctl.m.phase === 'flatten' && ctl.flatP) await Promise.race([ctl.flatP, wait(15e3)]);
+    await bridge.mode(true);
+    await restoreIfOlder();
+    const fix = ctl.m.runFix && typeof ctl.m.runFix === 'object' ? ctl.m.runFix : null; // 멈춘 끄기가 못 되돌린 끄기 전 근무
+    const run = fix || runAfterOpen(mirror.getJSON('run')); // 새 페이지의 run(엔진이 아직 안 돎 · 잠깐 멈춤 값)은 안 씀
     const r = await bridge.start(run).catch(e => ({ ok: false, msg: short(e) }));
     if (r && r.ok === false) { log('서버 근무를 못 켬: ' + (r.msg || '')); alert('서버 근무를 켜지 못했어요 · sudo pt-srv-status', 'start-fail'); }
-    else log('☁️ 서버 모드 · 근무 이어서');
+    else { if (fix) ctl.save({ runFix: null }); log('☁️ 서버 모드 · 근무 이어서'); }
     durable().catch(() => {});
   } else {
     await bridge.mode(false);
     await bridge.park().catch(() => null);
+    if (ctl.needVerify) await ctl.reverify().catch(e => log('끄기 다시 확인 실패: ' + short(e)));
     log(ctl.m.unknown ? '모르는 펜스 파일 → 서버 앱은 쉼' : '서버 모드 꺼짐 → 서버 앱은 쉼 (폰이 매매)');
   }
 }
@@ -277,14 +300,18 @@ async function keys() {
 async function watch() {
   try {
     if (busy || stopping || !ctx) return;
-    if (ctl.m.phase !== 'idle' || ctl.qBusy) return; // 모드를 바꾸는 중에는 다시 열지 않음
+    // 모드를 바꾸는 중(켜기)에는 다시 열지 않음 · 🔧 v228 1회차: 끄기(전부 팔기) 중에는 감시를 계속 (페이지가 죽거나 멈추면 끄기를 멈추고 다시 엶 · 손절 감시가 비지 않게)
+    const flat = ctl.m.phase === 'flatten';
+    if ((ctl.m.phase !== 'idle' && !flat) || (ctl.qBusy && !flat)) return;
     const ip = readIP();
     if (ip && relayIP && ip !== relayIP && pageAlive()) {
       try { await bridge.secrets({ relayIP: ip }); relayIP = ip; log('서버 IP 바뀜 → 앱에 새 주소'); alert('서버 IP 가 바뀌었어요. 빗썸 허용 IP 도 새 IP 로 바꾸세요.'); } catch { /* 다음에 */ }
     }
-    if (!page || page.isClosed()) { await exclusive(() => openPage('닫힘')); return; }
+    const flatRun = flat && !ctl.resumeFlatten; // 끄기가 지금 도는 중
+    if (!page || page.isClosed()) { if (flatRun) ctl.stopFlat('page'); await exclusive(() => openPage('닫힘')); return; }
     const ready = crashed ? false : await bridge.ready();
     const st = ready ? await bridge.status().catch(() => null) : null;
+    if (st) beatSeen = { at: +st.beatAt || 0, running: !!st.running, pos: Array.isArray(st.positions) ? st.positions.length : 0 };
     fails = st ? 0 : fails + 1;
     if (st) noapps = 0;
     const idle = st ? await bridge.idle() : false;
@@ -292,6 +319,7 @@ async function watch() {
     if (d.reload) {
       if (d.why === 'noapp') { noapps++; if (noapps >= 3) alert(`앱이 계속 안 켜져요 (${noapps}번째). sudo pt-srv-status 로 보세요.`); }
       log(`감시: 다시 켬 (${d.why})`);
+      if (flatRun) ctl.stopFlat('page'); // 끄기는 멈춤 (서버가 계속 주인) → 다시 연 페이지가 끄기 전 근무로 손절 감시
       await exclusive(() => (d.why === 'crash' ? openPage(d.why) : drainAndOpen(d.why, d.why !== 'stale')));
     } else if (d.why === 'stale-busy') log('감시: 틱 멈춤, 주문 끝나길 기다림');
   } catch (e) { log('감시 오류: ' + short(e)); }
@@ -348,7 +376,7 @@ async function recycleOnce() {
   const idle = await bridge.idle();
   const dist = pos.length ? Math.min(...pos.map(p => (+p.px > 0 && +p.stop > 0 ? ((+p.px - +p.stop) / +p.px) * 100 : 0))) : null;
   const last = +loadState().recycleAt || T0;
-  const d = decideRecycle({ rssMB: mem.rss, totalMB: mem.total, limitMB: mem.limit || null, upMs: Date.now() - T0, sinceRecycleMs: Date.now() - last, kstHour: kstHour(), flat, idle, meeting: false, minStopDistPct: dist });
+  const d = decideRecycle({ rssMB: mem.rss, totalMB: mem.total, limitMB: mem.limit || null, upMs: Date.now() - T0, sinceRecycleMs: Date.now() - last, kstHour: kstHour(), flat, idle, meeting: false, minStopDistPct: dist, intents: +st.intents || 0 });
   if (d.warn) { alert(`크롬 메모리가 많아요 (${Math.round(d.pct)}%) · 손절이 가까운 보유가 있어 정리를 미뤄요`, 'mem', 60 * 60e3); hub.push('alert', { k: 'mem', x: '크롬 메모리 많음 · 정리 미룸' }); }
   if (!d.go) return;
   log(`크롬 메모리 정리 (${d.why} · ${Math.round(d.pct)}%)`);
@@ -363,7 +391,7 @@ function rebootOnce() {
   const r = existsSync(REBOOT_FILE);
   if (r && !reboot) hub.push('alert', { k: 'reboot', x: '서버 보안 업데이트 뒤 재시작이 필요해요' });
   reboot = r;
-  if (r) alert('서버 보안 업데이트 뒤 재시작이 필요해요 · 한가할 때: 폰 ☁️ 서버 모드 끄기 → sudo pt-srv-stop --reboot', 'reboot', 24 * 3600e3);
+  if (r) alert("서버 보안 업데이트 뒤 재시작이 필요해요 · 서버 보유가 0 일 때: sudo pt-srv-stop --reboot (빨리 하려면 폰에서 '새 매수 멈춤' 을 누르고 기다림 · 서버 모드는 켜진 채 · 폰 서버 모드 끄기는 보유를 전부 팔아요)", 'reboot', 24 * 3600e3);
 }
 function loopReboot() { if (!stopping) { try { rebootOnce(); } catch { /* 그대로 */ } setTimeout(loopReboot, 3600e3); } }
 
@@ -382,7 +410,11 @@ async function phoneLogOnce() {
 function loopPhoneLog() { if (!stopping) phoneLogOnce().catch(e => log('폰 기록 오류: ' + short(e))).finally(() => setTimeout(loopPhoneLog, 10e3)); }
 
 // ── 서버 모드 점검 (1초) · 사본 (1분)
-function loopMode() { if (!stopping) ctl.tick().catch(e => log('모드 점검 오류: ' + short(e))).finally(() => setTimeout(loopMode, 1e3)); }
+function loopMode() {
+  if (stopping) return;
+  const vf = ctl.needVerify && pageAlive() && !busy && !ctl.qBusy ? ctl.reverify().catch(e => log('끄기 다시 확인 실패: ' + short(e))) : null; // 끄기 확정 직후 꺼졌던 것: 빗썸으로 확인될 때까지
+  Promise.resolve(vf).then(() => ctl.tick()).catch(e => log('모드 점검 오류: ' + short(e))).finally(() => setTimeout(loopMode, 1e3));
+}
 function loopDurable() { if (!stopping) durable().catch(() => {}).finally(() => setTimeout(loopDurable, 60e3)); }
 
 function serve(token) {

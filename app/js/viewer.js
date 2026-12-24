@@ -6,8 +6,8 @@ import * as S from './store.js';
 import { setOrderGate, setFenceHook, relayBase, fenced } from './bithumb.js';
 import { makeLink, playQueue, countCnt, summaryText, MSG, SL } from './srvlink.js';
 import { sosState, makeViewGate, sosSell, sosLog, flushExtsell, sosCardHtml, openBithumb, SOS_MSG } from './sos.js';
-import { loadOn, saveOn, fenceNow, switchOn, switchOff, applyOff, bootRule, SM_MSG } from './srvmode.js';
-import { snapshot, openStage, memStage, stageMeta, clearStage } from './migrate.js';
+import { loadOn, saveOn, fenceNow, switchOn, switchOffFlat, bootRule, resolveRule, offDone, abortText, offProgText, SM, SM_MSG } from './srvmode.js';
+import { snapshot, pullRecords, secretVals } from './migrate.js';
 import { dataLine } from './datause.js';
 import { LivePrices } from './live.js';
 import { UI_FWD, srvIdle } from './srvhost.js';
@@ -33,11 +33,24 @@ export function optimistic(run, cmd, arg) {
   return r;
 }
 const FWD = new Set(UI_FWD);
-const RESUME_ASK = '이 폰에서 다시 매매할까요? (서버 모드는 꺼져 있어요 · 이 폰 기록은 예전 것)';
+const RESUME_ASK = '이 폰에서 다시 매매할까요? (서버 모드는 꺼져 있어요 · 서버가 팔지 않았을 수 있어요)';
+const RESUME_ASK2 = '이 폰은 보유 0 으로 시작해요 (예전 폰 보유는 되살리지 않아요 · 빗썸 앱에서 코인을 확인해 주세요). 이어서 할까요?';
+export const RECS_KEY = 'pt.srvRecs';
+// 이 폰 보유 기록을 지워도 되나: 서버에 넘겼거나(켠 폰 · 맡기기) 서버가 판 것 → 예전 보유를 되살리지 않음 · 서버가 모르는 이 폰만의 보유는 그대로
+export const resetOk = o => !!(o?.handed || o?.orphanDone || o?.sid);
+// 이 폰 기록을 보유 0 으로 (끄기 뒤 · 팔지 않고 꺼진 뒤 이어서) · 오토 끔 · 주문 기록 · 승인 카드 지움 (날짜별 손익은 그대로)
+export function resetLocal(S, { kill = null } = {}) {
+  const st = S.state();
+  st.positions = []; st.orderIntents = []; st.pending = null; if (Array.isArray(st.waits)) st.waits = [];
+  if (st.auto && typeof st.auto === 'object') st.auto = { ...st.auto, on: false };
+  if (kill != null) st.kill = !!kill;
+  S.saveState(st);
+  return st;
+}
 
 export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => String(s ?? ''), render = () => {}, pushLog = () => {}, toast = () => {}, tgMute = () => {}, du = null, ls = globalThis.localStorage, dev = 'phone',
-  confirm = q => globalThis.confirm(q), now = () => Date.now(), fetchImpl = (...a) => globalThis.fetch(...a), setI = setInterval, setT = setTimeout, LP = LivePrices, onLeave = () => {}, keepAwake = () => {}, openStageImpl = null } = {}) {
-  const V = { on: false, sid: '', M: { pos: [], run: {}, day: {}, mode: {} }, pend: null, sos: 'off', net: { phone: true, relay: true }, alert: null, orphan: null, stale: null, applyFail: null, busy: '', lastHealthAt: 0, playing: false, workers: new Set(), prices: null, flushing: false, flushAt: 0, lastRender: 0, switching: false, checking: false, fenceAt: 0, unk: 0, visAt: 0, lastWatchAt: 0, sellOn: false, jSince: 0, jLocal: null };
+  confirm = q => globalThis.confirm(q), now = () => Date.now(), fetchImpl = (...a) => globalThis.fetch(...a), setI = setInterval, setT = setTimeout, LP = LivePrices, onLeave = () => {}, keepAwake = () => {} } = {}) {
+  const V = { on: false, sid: '', M: { pos: [], run: {}, day: {}, mode: {} }, pend: null, sos: 'off', net: { phone: true, relay: true }, alert: null, orphan: null, stale: null, offMsg: '', offProg: '', finishing: false, busy: '', lastHealthAt: 0, playing: false, workers: new Set(), prices: null, flushing: false, flushAt: 0, lastRender: 0, switching: false, checking: false, fenceAt: 0, unk: 0, visAt: 0, lastWatchAt: 0, sellOn: false, jSince: 0, jLocal: null };
   const cfg = () => engine.cfg || {};
   // 🔧 v228b 검사: 서버가 '모드 꺼짐' 이라고 하면 (hi · snap · mode) 펜스로 확인 → 꺼졌으면 보기만을 그만둠 (아무도 매매 안 하는 틈 막기)
   const link = makeLink({ cfg, dev, fetchImpl, now, ls, du, onFrame: (f, m) => frame(f, m), onBacklog: p => backlog(p), onHi: d => { V.M.mode = d.mode || V.M.mode; if (d.mode && d.mode.on === false) recheck(); pullJournalSoon(1500); }, onStatus: () => {} });
@@ -73,6 +86,11 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     if (f.t === 'st') { Object.assign(V.M, d); if (d.run && V.pend && V.pend.done) V.pend = null; syncEngine(); }
     else if (f.t === 'mode') {
       V.M.mode = d;
+      const o = loadOn(ls);
+      if (d.phase === 'flatten') { V.offProg = offProgText(d); V.offMsg = ''; }
+      else V.offProg = '';
+      // 끄기가 멈춤 (서버가 계속 주인) → 이유를 보여 주고 끄는 중 표시를 지움
+      if (d.offFail && o.offing && (!d.offFail.sid || d.offFail.sid === o.offing)) { V.offMsg = abortText(d, o.offing); saveOn({ ...o, offing: undefined, offAt: undefined }, ls); toast(V.offMsg); pushLog('GUARD', V.offMsg); }
       // 꺼짐 프레임은 펜스(Caddy)로 확인 (이어 받기로 온 예전 프레임 · 켜는 중(arming) 프레임에 속지 않게)
       if (d.on === false && !d.abort && V.on && d.phase !== 'arming') recheck();
     } else if (f.t === 'alert') { V.alert = { k: d.k, x: String(d.x || ''), m: d.m || null, at: f.at || now() }; pushLog('SYS', `☁️ ${String(d.x || '')}`); }
@@ -191,7 +209,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     if (V.sos === 'off' && st.conn && st.streamOkSince && t - st.streamOkSince >= SL.healthyMs && !V.flushing && t - V.flushAt > 30e3 && slog.unsent().length) {
       V.flushing = true; V.flushAt = t; flushExtsell({ log: slog, cmd: link.cmd }).finally(() => { V.flushing = false; });
     }
-    if (!doc?.hidden && t - V.fenceAt > 60e3) recheck(); // 1분마다 펜스 (다른 폰·pt-fence off --force 로 꺼졌는지)
+    if (!doc?.hidden && t - V.fenceAt > (loadOn(ls).offing || V.checkOff ? SM.offPollMs : 60e3)) recheck(); // 1분마다 펜스 (다른 폰·pt-fence off --force 로 꺼졌는지) · 끄는 중이면 5초마다
     paint();
   }
   function bannerText() {
@@ -211,8 +229,10 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     if (bn) {
       const b = V.on ? bannerText() : null, stale = V.stale;
       let h = '';
-      if (V.applyFail) h += `<div class="srvb srv-red"><b>${esc(SM_MSG.saveFail)}</b><div class="btnrow"><button type="button" data-vw="retry">다시 시도</button></div></div>`;
-      if (stale) h += `<div class="srvb srv-yellow"><b>${esc(SM_MSG.stale)}</b><div class="btnrow"><button type="button" data-vw="resume">이 폰으로 이어서 매매</button><button type="button" data-vw="watch">보기만</button></div></div>`;
+      if (V.on && V.offProg) h += `<div class="srvb srv-yellow"><b>${esc(V.offProg)}</b></div>`;
+      else if (V.on && V.checkOff) h += `<div class="srvb srv-yellow"><b>${esc(SM_MSG.offCheck)}</b></div>`;
+      if (V.on && V.offMsg) h += `<div class="srvb srv-red"><b>${esc(V.offMsg)}</b></div>`;
+      if (stale) h += `<div class="srvb srv-yellow"><b>${esc(stale.why || SM_MSG.stale)}</b><div class="btnrow"><button type="button" data-vw="resume">이 폰으로 이어서 매매</button><button type="button" data-vw="watch">보기만</button></div></div>`;
       if (b) h += `<div class="srvb srv-${b.k}"><b>${esc(b.t)}</b>${b.audit ? ' <button type="button" data-vw="ack">확인</button>' : ''}</div>`;
       if (V.on && V.sos !== 'off') h += `<div class="srvb sos">${sosCardHtml({ state: V.sos, pos: V.M.pos, prices: engine.prices || {}, esc, msg: V.busy })}</div>`;
       if (V.on && V.orphan?.length) h += `<div class="srvb srv-yellow"><b>${esc(VMSG.orphan(V.orphan.length))}</b> <small>${esc(V.orphan.map(p => p.name || p.market).join(' · '))}</small><div class="btnrow"><button type="button" data-vw="adopt">서버에 맡기기</button><button type="button" data-vw="osell">이 폰에서 팔기</button></div></div>`;
@@ -232,8 +252,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     const b = e.target?.closest?.('[data-vw],[data-sos-sell],[data-sos-all],[data-sos-app]'); if (!b) return;
     if (b.dataset.sosApp) { e.preventDefault?.(); openBithumb(); return; }
     if (b.dataset.vw === 'ack') { const m = V.alert?.m; V.alert = null; paint(); link.cmd('ackAudit', m ? { m } : {}).catch(() => {}); return; }
-    if (b.dataset.vw === 'retry') { await retryApply(); return; }
-    if (b.dataset.vw === 'resume') { if (!confirm(RESUME_ASK)) return; V.stale = null; saveOn({ on: false }, ls); paint(); onLeave({ resume: true }); return; }
+    if (b.dataset.vw === 'resume') { if (!resumeStale()) return; paint(); onLeave({ resume: true }); return; }
     if (b.dataset.vw === 'watch') { V.stale = { watch: true }; saveOn({ ...keepH(loadOn(ls)), on: false, stale: true }, ls); toast('보기만 해요 · 이 폰은 매매 안 해요'); V.stale = null; paint(); return; }
     if (b.dataset.vw === 'adopt') { const list = V.orphan || []; const r = await link.cmd('adopt', { positions: list }); toast(r?.msg || ''); if (r?.ok) { V.orphan = null; saveOn({ ...loadOn(ls), orphanDone: V.M.mode?.sid || V.sid || '?' }, ls); } paint(); return; }
     if (b.dataset.vw === 'osell') {
@@ -267,53 +286,69 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
   }
   // 🔧 v228b 검사: 보기만을 그만두면 화면용 서버 보유(srv:…)를 버리고 이 폰 기록을 다시 읽음 (안 그러면 ⏸ 등이 서버 보유를 이 폰에 저장)
   function reloadLocal() { try { engine.reload?.(); } catch (e) { console.error(e); } }
-  function goStale() { const o = loadOn(ls); leave(); reloadLocal(); V.stale = { at: now() }; saveOn({ ...keepH(o), ...(o.handing ? { handing: o.handing } : {}), on: false, stale: true }, ls); pushLog('GUARD', SM_MSG.stale); paint(); }
-  // 펜스(Caddy 파일)로 확인: 꺼졌으면 → 끄기 답을 잃은 거면 받은 기록 넣기 · 아니면 '다른 곳에서 꺼짐'
+  // 펜스가 꺼졌는데 서버가 '쉼 · 보유 0' 이 아님 (pt-fence off --force · 서버 보유 남음) → 멈춤 화면 (이 폰은 대표님 확인 뒤에만 매매)
+  const staleWhy = m => (m?.held > 0 ? SM_MSG.staleHeld : m?.forced ? SM_MSG.staleForced : SM_MSG.stale);
+  function goStale(m = null) { const o = loadOn(ls); leave(); reloadLocal(); V.stale = { at: now(), why: staleWhy(m) }; saveOn({ ...keepH(o), ...(o.sid ? { sid: o.sid } : {}), ...(o.orphanDone ? { orphanDone: o.orphanDone } : {}), on: false, stale: true }, ls); pushLog('GUARD', V.stale.why); paint(); }
+  // 멈춤 화면 → 이 폰으로 이어서: 두 번 묻고 · 예전 보유를 되살리지 않음 (넘긴 폰은 보유 0 으로)
+  function resumeStale() {
+    if (!confirm(RESUME_ASK) || !confirm(RESUME_ASK2)) return false;
+    const o = loadOn(ls);
+    if (resetOk(o)) { try { resetLocal(S); } catch (e) { console.error(e); } reloadLocal(); }
+    V.stale = null; saveOn({ on: false }, ls);
+    return true;
+  }
+  // 펜스(Caddy) + /srv/mode 로 확인 (resolveOff): 꺼졌고 '쉼 · 보유 0 · 주문 0' 이면 이 폰이 주인 · 끄는 중이면 진행 · 멈췄으면 이유
   async function recheck() {
     if (!V.on || V.switching || V.checking) return;
     V.checking = true; V.fenceAt = now();
     try {
       const f = await fenceNow(cfg(), { fetchImpl, du });
-      if (f !== 'off' || !V.on || V.switching) { if (f === 'on') V.unk = 0; return; }
+      if (!V.on || V.switching || f == null) return;
       const o = loadOn(ls);
-      if (o.handing) {
-        let m = null; try { m = (await link.get('mode')).j; } catch { m = null; }
-        if (!V.on || V.switching) return;
-        if (!m && ++V.unk < 3) return; // 서버 프로그램이 답을 안 함: 조금 더 (1분씩) · 세 번째엔 멈춤 화면
-        leave(); reloadLocal();
-        const r = await resumeOff(o, 'off', m);
-        if (r === 'normal') { V.stale = { at: now() }; saveOn({ ...keepH(o), handing: o.handing, on: false, stale: true }, ls); paint(); }
-        return;
-      }
-      goStale();
+      if (f === 'on' && !o.offing) { V.unk = 0; V.checkOff = false; return; }
+      let m = null; try { m = (await link.get('mode')).j; } catch { m = null; }
+      if (!V.on || V.switching) return;
+      const rule = resolveRule(f, m, o.offing || '');
+      if (rule === 'owner') { await finishOff(m); return; }
+      if (rule === 'wait') { V.unk = 0; V.offProg = offProgText(m); paint(); return; }
+      if (rule === 'aborted') { V.unk = 0; V.offProg = ''; V.offMsg = abortText(m, o.offing); saveOn({ ...o, offing: undefined, offAt: undefined }, ls); toast(V.offMsg); pushLog('GUARD', V.offMsg); paint(); return; }
+      if (rule === 'stale') { goStale(m); return; }
+      if (f === 'off' && ++V.unk >= 3 && !(m && m.held === -1)) goStale(m); // 서버 프로그램이 답을 안 함: 조금 더 (1분씩) · 세 번째엔 멈춤 화면
     } catch (e) { console.error(e); } finally { V.checking = false; }
   }
-  // 받은 기록 넣기 (끄기 답을 잃었거나 · 저장 실패 뒤 다시 시도) → 'resumed' | 'applyFail' | 'stale' | 'normal'(모름)
-  async function resumeOff(o, fence, m0 = undefined) {
-    let m = m0;
-    if (m === undefined) { try { m = (await link.get('mode')).j; } catch { m = null; } }
-    const stage = await stageP(), cm = (await stage.get?.('commit').catch(() => null)) || null;
-    const sid = o.handing || o.applyFail;
-    if (m && m.mode === 'off' && m.sid === sid && !m.forced && cm?.sid === sid) {
-      const r = await applyOff({ stage, S, manifest: cm.manifest, phoneCfg: S.settings() });
-      if (r.ok) { V.applyFail = null; saveOn({ on: false }, ls); try { await clearStage(stage); } catch { /* 그대로 */ } onLeave({ run: r.run, applied: true, boot: true }); paint(); return 'resumed'; }
-      V.applyFail = { sid }; saveOn({ on: false, applyFail: sid }, ls); reloadLocal(); toast(SM_MSG.saveFail); paint(); return 'applyFail';
-    }
-    if (fence === 'off' && m) { V.applyFail = null; V.stale = { at: now() }; saveOn({ ...keepH(o), on: false, stale: true }, ls); paint(); return 'stale'; }
-    return 'normal';
+  // 끄기 끝: 서버 기록 덧붙이기 (실패해도 주인은 됨 · 다음에 다시) → 이 폰 보유 0 → pt.srvOn 지움 → 보기만 그만 → 이 폰이 매매 (오토 끔)
+  async function finishOff(m, { boot = false } = {}) {
+    if (V.finishing) return; V.finishing = true;
+    try {
+      const o = loadOn(ls), kill = !!V.M.run?.kill;
+      leave();
+      const rec = { sid: String(m?.sid || ''), since: Math.max(0, (+o.at || 0) - 60e3), done: false };
+      try { ls?.setItem(RECS_KEY, JSON.stringify(rec)); } catch { /* 그대로 */ }
+      if (resetOk(o) || o.offing) { try { resetLocal(S, { kill }); } catch (e) { console.error(e); } }
+      saveOn({ on: false }, ls);
+      V.stale = null; V.offMsg = ''; V.offProg = '';
+      await pullRecs().catch(() => false);
+      reloadLocal();
+      const msg = SM_MSG.offDoneFlat(+m?.sold || 0, m?.dust || []);
+      pushLog('GUARD', msg); toast(msg);
+      onLeave({ flat: true, boot, kill: false, msg });
+      paint();
+    } finally { V.finishing = false; }
   }
-  async function retryApply() {
-    const o = loadOn(ls);
-    if (!o.applyFail && !V.applyFail) return 'normal';
-    const r = await resumeOff({ ...o, applyFail: o.applyFail || V.applyFail?.sid }, 'off');
-    if (r === 'normal') toast('서버 확인이 안 돼요 · 잠시 뒤 다시');
-    return r;
+  // 끄기 뒤 기록 받기 (pt.srvRecs 가 남아 있으면 · 켤 때·보일 때 다시) · 같은 줄은 두 번 안 들어감
+  async function pullRecs() {
+    let r = null; try { r = JSON.parse(ls?.getItem(RECS_KEY) || 'null'); } catch { r = null; }
+    if (!r || r.done || !/^[0-9a-f]{16}$/.test(String(r.sid || ''))) return false;
+    const x = await pullRecords({ link, sid: r.sid, since: r.since, S, vals: secretVals(cfg()) });
+    if (x.ok) { try { ls?.removeItem(RECS_KEY); } catch { /* 그대로 */ } }
+    else { try { ls?.setItem(RECS_KEY, JSON.stringify({ ...r, tries: (+r.tries || 0) + 1 })); } catch { /* 그대로 */ } }
+    if (Object.values(x.n || {}).some(n => n > 0)) { try { render(); } catch { /* 화면만 */ } }
+    return x.ok;
   }
-  // 이 폰에서 근무·분석·오토를 켜도 되나 (서버 모드가 다른 곳에서 꺼짐 → 대표님 확인 · 받은 기록 저장 실패 → 다시 시도만)
+  // 이 폰에서 근무·분석·오토를 켜도 되나 (서버 모드가 다른 곳에서 꺼짐 → 대표님 두 번 확인 · 보유 0 으로)
   function localOk() {
     if (V.on) return false;
-    if (V.applyFail || loadOn(ls).applyFail) { toast(SM_MSG.saveFail); retryApply().catch(() => {}); return false; }
-    if (V.stale || loadOn(ls).stale) { if (!confirm(RESUME_ASK)) return false; V.stale = null; saveOn({ on: false }, ls); paint(); return true; }
+    if (V.stale || loadOn(ls).stale) { if (!resumeStale()) return false; paint(); return true; }
     return true;
   }
   // ── 기록 탭: 서버 거래 일지 (화면용 · 저장 안 함)
@@ -339,8 +374,8 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     if (V.on) return;
     if (fresh) { try { link.reset(); } catch { /* 그대로 */ } }
     const o = loadOn(ls);
-    if (!o.on || (sid && sid !== '?' && o.sid !== sid)) saveOn({ ...keepH(o), on: true, sid: sid || o.sid || '?' }, ls); // pt.srvOn 이 먼저
-    V.on = true; V.sid = sid; V.stale = null; V.applyFail = null; V.orphan = null; V.unk = 0; woke(now()); V.fenceAt = now(); V.jLocal = null; V.sellOn = false;
+    if (!o.on || (sid && sid !== '?' && o.sid !== sid)) saveOn({ ...keepH(o), ...(o.offing ? { offing: o.offing, offAt: o.offAt } : {}), on: true, sid: sid || o.sid || '?' }, ls); // pt.srvOn 이 먼저 (끄는 중이었으면 그대로)
+    V.on = true; V.sid = sid; V.stale = null; V.offMsg = ''; V.orphan = null; V.unk = 0; woke(now()); V.fenceAt = now(); V.jLocal = null; V.sellOn = false;
     S.setLeaseHold('srv'); try { S.storeIssue.switchHold = 0; } catch { /* 그대로 */ }
     try { engine.stop(); } catch { /* 그대로 */ }
     try { engine.stopRt?.(); } catch { /* 그대로 */ }
@@ -355,7 +390,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     V.on = false; link.stop(); setOrderGate(null); try { S.clearViewData?.(); } catch { /* 그대로 */ } S.setLeaseHold(''); tgMute(false);
     if (jT) { try { clearTimeout(jT); } catch { /* 시험 */ } jT = null; } V.jLocal = null;
     try { V.prices?.set([]); } catch { /* 시세만 */ }
-    V.pend = null; V.sos = 'off'; V.playing = false; uiHold = null; paint();
+    V.pend = null; V.sos = 'off'; V.playing = false; V.checkOff = false; uiHold = null; paint();
   }
   // 이 폰이 매매 중인데 Caddy 가 '서버 모드' 라고 막음 → 바로 보기만
   setFenceHook(name => {
@@ -370,7 +405,6 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
   try { setI(() => { watch().catch(() => {}); }, 1000); } catch { /* 시험 */ }
 
   // ── 서버 모드 켜기·끄기 (⚙)
-  const stageP = () => (openStageImpl ? openStageImpl() : openStage().catch(() => memStage()));
   async function turnOn({ full = true, onProgress = () => {} } = {}) {
     if (V.on) return { ok: false, msg: '이미 서버 모드예요' };
     let sellTried = false;
@@ -378,54 +412,45 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
       if (on) { S.storeIssue.switchHold = 1; setOrderGate({ headers(body, method) { if (method === 'DELETE' || body?.side === 'ask') sellTried = true; throw fenced('☁️ 서버로 넘기는 중 (잠깐)', 'switch'); } }); }
       else { S.storeIssue.switchHold = 0; setOrderGate(null); }
     };
-    const r = await switchOn({ link, engine, S, ls, dev, full, cfg, idle: () => srvIdle(engine), hold, sellTried: () => sellTried, runOf: () => ({ run: !!engine.timer, auto: !!engine.st.auto?.on, kill: !!engine.st.kill }), onProgress, fence: () => fenceNow(cfg(), { fetchImpl, du }), enterView: sid => { saveOn({ on: true, sid, handed: true }, ls); S.storeIssue.switchHold = 0; enter(sid, { fresh: true }); } });
+    const r = await switchOn({ link, engine, S, ls, dev, full, cfg, idle: () => srvIdle(engine), hold, sellTried: () => sellTried, runOf: () => ({ run: !!engine.timer, auto: !!engine.st.auto?.on, kill: !!engine.st.kill }), onProgress, fence: () => fenceNow(cfg(), { fetchImpl, du }), enterView: sid => { saveOn({ on: true, sid, handed: true, at: now() }, ls); S.storeIssue.switchHold = 0; enter(sid, { fresh: true }); } });
     if (!r.ok) { try { S.storeIssue.switchHold = 0; if (!V.on) setOrderGate(null); } catch { /* 그대로 */ } }
     return r;
   }
-  async function leaveView({ sid, manifest }) {
-    const stage = await stageP();
-    const phoneCfg = S.settings();
-    leave();
-    const r = await applyOff({ stage, S, manifest, phoneCfg });
-    if (!r.ok) return r;
-    try { const st = S.state(); if (r.run && !!st.kill !== !!r.run.kill) { st.kill = !!r.run.kill; S.saveState(st); } } catch { /* 그대로 */ }
-    try { await clearStage(stage); } catch { /* 그대로 */ }
-    onLeave({ run: r.run, applied: true });
-    return r;
-  }
-  async function turnOff({ full = true, onProgress = () => {} } = {}) {
+  // 끄기: 서버가 전부 팔고 끔 · 이 폰은 보내기만 (진행·끝은 스트림 · recheck)
+  async function turnOff() {
     if (!V.on) return { ok: false, msg: '서버 모드가 아니에요' };
     if (V.switching) return { ok: false, msg: '바꾸는 중이에요' };
-    const stage = await stageP();
     V.switching = true;
     let r;
-    try { r = await switchOff({ link, S, ls, dev, full, stage, onProgress, fence: () => fenceNow(cfg(), { fetchImpl, du }), leaveView, now }); }
-    finally { V.switching = false; V.fenceAt = now(); }
-    if (r?.applyFail) { V.applyFail = { sid: loadOn(ls).applyFail }; reloadLocal(); paint(); } // 🔧 v228b 검사: 화면에 [다시 시도] · 켜기 버튼 대신
-    else if (r?.stale) { reloadLocal(); V.stale = { at: now() }; paint(); }
+    try { r = await switchOffFlat({ link, ls, dev, now }); }
+    finally { V.switching = false; }
+    if (r?.ok) { V.offMsg = ''; V.offProg = r.lost ? SM_MSG.offLost : offProgText({ step: 'stop' }); V.fenceAt = now() - 60e3; }
+    paint();
+    if (r?.ok) setT(() => { recheck(); }, 1500);
     return r;
   }
   // 켤 때: 펜스·서버 상태로 이 폰 역할 정하기
   async function boot({ ver }) {
     const o = loadOn(ls);
-    const fence = cfg().relayIP && ver === 'srv-5' ? await fenceNow(cfg(), { fetchImpl, du }) : null;
-    let rule = bootRule({ relayIP: cfg().relayIP, ver, fence, srvOn: o });
-    if (rule === 'normal' && o.applyFail) rule = 'resumeOff';
-    if (rule === 'viewer') { enter(o.sid || '?'); return 'viewer'; }
-    if (rule === 'stale') { V.stale = { at: now() }; saveOn({ ...o, on: false, stale: true }, ls); paint(); return 'stale'; }
-    if (rule === 'resumeOff') {
-      const r = await resumeOff(o, fence);
-      if (r === 'normal' && fence === 'off') { V.stale = { at: now() }; saveOn({ ...keepH(o), ...(o.handing ? { handing: o.handing } : {}), on: false, stale: true }, ls); paint(); return 'stale'; } // 서버 프로그램이 답을 안 함: 다음에 켤 때 다시
-      if (r === 'normal' && o.applyFail) { V.applyFail = { sid: o.applyFail }; paint(); return 'applyFail'; }
-      return r;
+    const fence = cfg().relayIP && ver === 'srv-5.1' ? await fenceNow(cfg(), { fetchImpl, du }) : null;
+    const rule = bootRule({ relayIP: cfg().relayIP, ver, fence, srvOn: o });
+    if (rule === 'viewer') { enter(o.sid || '?'); return 'viewer'; } // 끄는 중(offing)이었으면 watch 가 5초마다 확인
+    if (rule === 'resolveOff') {
+      let m = null; try { m = (await link.get('mode')).j; } catch { m = null; }
+      if (offDone(m)) { await finishOff(m, { boot: true }); return 'owner'; }
+      // 🔧 v228 1회차: /srv/mode 를 한 번 못 받음 (LTE·서버 프로그램 다시 켜짐) 또는 서버가 빗썸으로 다시 확인하는 중 (held -1)
+      //  → 바로 '멈춤' 이 아님: 보기만(주문 안 함)으로 두고 5초마다 다시 확인 (recheck · 세 번 못 받으면 그때 멈춤) · 서버가 '쉼 · 보유 0' 이라고 할 때만 이 폰이 주인
+      if (resolveRule('off', m, o.offing || '') === 'unknown') { enter(o.sid || '?'); V.checkOff = true; V.fenceAt = now() - 60e3; paint(); return 'checking'; }
+      V.stale = { at: now(), why: staleWhy(m) }; saveOn({ ...o, offing: undefined, on: false, stale: true }, ls); paint(); return 'stale';
     }
+    pullRecs().catch(() => {}); // 지난 끄기 뒤 못 받은 기록
     if (o.stale) { V.stale = { at: now() }; paint(); return 'stale'; }
     return 'normal';
   }
   return {
-    get on() { return V.on; }, get V() { return V; }, link, enter, leave, press, B, paint, frame, backlog, boot, turnOn, turnOff, checkOrphans, gate, syncEngine, recheck, localOk, retryApply, watch,
+    get on() { return V.on; }, get V() { return V; }, link, enter, leave, press, B, paint, frame, backlog, boot, turnOn, turnOff, checkOrphans, gate, syncEngine, recheck, localOk, watch, finishOff, pullRecs, get offing() { return loadOn(ls).offing || ''; },
     set onEnter(f) { onEnterHook = typeof f === 'function' ? f : () => {}; },
-    exportNote: VMSG.exportNote, importBlock: VMSG.importBlock, stageMeta: async () => stageMeta(await stageP()),
+    exportNote: VMSG.exportNote, importBlock: VMSG.importBlock,
     estimate: full => { try { return snapshot({ ls, S, run: { run: !!engine.timer, auto: !!engine.st.auto?.on, kill: !!engine.st.kill }, full, cfg: cfg() }).total; } catch { return 0; } },
   };
 }

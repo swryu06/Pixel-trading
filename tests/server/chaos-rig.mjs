@@ -113,26 +113,12 @@ export class World {
     if (stopAt === 'commit') return { ok: true, man };
     return this.srv('POST', '/mode/on', { sid, manifest: man, stateH: man.state });
   }
-  // 끄기 전체 (OFF-1..5) → { r, got }
-  async phoneOff(sid, { beforeCommit = null, beforeFreeze = null, stopAt = '', dev = 'ph1abc' } = {}) {
-    const p = await this.srv('POST', '/mode/prep', { dir: 'off', sid, dev });
-    if (!p.ok) return { r: p };
-    const got = {};
-    const pull = async man => { for (const [k, e] of Object.entries(man || {})) { if (got[k] && fnv2(got[k]) === e.h) continue; const parts = []; for (let i = 0; i < e.n; i++) { const g = await this.srv('GET', `/migr/get?sid=${sid}&k=${encodeURIComponent(k)}&i=${i}`); if (!g.ok) return g; parts.push(g); } got[k] = joinGz(parts); } return { ok: true }; };
-    await pull(p.manifest);
-    if (beforeFreeze) await beforeFreeze();
-    const f = await this.srv('POST', '/mode/freeze', { sid2: sid });
-    if (!f.ok) return { r: f, got };
-    await pull(f.manifest);
-    if (stopAt === 'commit') return { r: { ok: true, frozen: true }, got, stateH: f.stateH };
-    if (beforeCommit) await beforeCommit();
-    let r;
-    for (let n = 0; n < 3; n++) {
-      r = await this.srv('POST', '/mode/off', { sid2: sid, stateH: fnv2(got.state) });
-      if (r.ok || r.why !== 'changed') break;
-      const l = await this.srv('GET', `/migr/list?sid=${sid}`); await pull(l.manifest);
-    }
-    return { r, got };
+  // 끄기 (srv-5.1) = POST /mode/off 하나 · 서버가 혼자 전부 팔고 끔 → { r, end (GET /mode 끝 모양) } · wait=false 면 보내기만
+  async phoneOff(sid, { dev = 'ph1abc', wait = true, ms = 20e3 } = {}) {
+    const r = await this.srv('POST', '/mode/off', { sid, dev });
+    if (!wait || !r?.ok) return { r };
+    const end = await this.waitFor(async () => { const m = await this.srv('GET', '/mode'); return m && m.phase === 'idle' ? m : null; }, ms, 100);
+    return { r, end };
   }
   // 스트림 읽기 (NDJSON) · lines 에 쌓임 · firstByteAt
   stream(q = '') {

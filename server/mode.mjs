@@ -1,7 +1,9 @@
 // ☁️ v228 서버 모드 (서버 = 고정 매매 주인) · 켜고 끄는 두 절차만 (폰이 누를 때만)
-// pt-srv-ver: srv-5
-//  한 비트: /var/lib/pt-fence/mode-on (있으면 서버만 매수 · Caddy 가 폰 매수를 409) · 바꾸는 곳은 commitOn(만듦) · commitOff(지움) 두 곳뿐
-//  /var/lib/pt-srv/mode.json = 설명 { mode:'off'|'on', sid, dev, at, phase:'idle'|'arming'|'handing', step, err, legacy?, forced?, unknown? } · 파일(비트)이 이김
+// pt-srv-ver: srv-5.1
+//  한 비트: /var/lib/pt-fence/mode-on (있으면 서버만 매수 · Caddy 가 폰 매수를 409) · 바꾸는 곳은 commitOn(만듦) · 끄기 flatten 의 마지막(지움) 두 곳뿐
+//  /var/lib/pt-srv/mode.json = 설명 { mode:'off'|'on', sid, dev, at, phase:'idle'|'arming'|'flatten', step, err, sid2, offMk, offFail, parked, held, intents, dust, legacy?, forced?, unknown? } · 파일(비트)이 이김
+//  ☁️ v228 끄기 = 전부 팔고 끄기 (대표님 결정): 서버가 새 매수 멈춤 → 주문 끝 → 빗썸 미체결 취소(다시 읽어 확인) → 보유 전부 평소 매도 길로 팔고 확인 → 빗썸 잔고로 0 확인 → 비트 지움 → 쉼
+//   폰에 보유·주문 기록을 넘기지 않음 (폰은 보유 0 으로 주인) · 하나라도 확인 못 하면 멈추고 서버가 계속 주인 · 폰이 사라져도 서버가 혼자 끝까지 (다시 켜져도 이어서)
 //  임대·번호·정책·넘겨받기·T1..T8 없음 · 저절로 바뀌는 일 없음 (runner 다시 켜짐·크롬 죽음도 바꾸지 않음)
 //  옮기기 조각은 거울 staging/mig-<sid>/ (30분 · 조각마다 시간 갱신 · runner 가 다시 켜져도 남음)
 import { openSync, writeSync, fsyncSync, fdatasyncSync, closeSync, readFileSync, renameSync, mkdirSync, readdirSync, rmSync, statSync, existsSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -10,9 +12,11 @@ import path from 'node:path';
 import { fnv2, classify, validKey } from './synccore.mjs';
 
 export const MODE = {
-  offIdleMs: 90e3, // OFF-3: 주문이 끝나길 기다림
-  offCommitWaitMs: 10e3, // OFF-5: 얼린 뒤 남은 주문
-  offSilentMs: 60e3, // OFF-3 뒤 폰이 말이 없으면 되돌림
+  offSettleMs: 90e3, // 끄기 F2: 진행 중 주문이 끝나길 기다림
+  offCancelTries: 3, // 끄기 F3: 취소 → 다시 읽기 (2초 간격)
+  offCancelWaitMs: 2e3,
+  offSellTries: 2, // 끄기 F4: 한 코인 매도 (실패하면 다시 읽고 한 번 더)
+  dustKrw: 5000, // 빗썸 최소 주문 (이 아래는 먼지 · 장부만 닫고 알림)
   stagingTtlMs: 30 * 60e3,
   pollMs: 500,
   partBytes: 33 * 1024, // gz 조각 (base64url 로 약 45KB · 본문 ≤ 48KB)
@@ -21,23 +25,28 @@ export const MODE = {
   phoneLogEveryMs: 10e3,
   journalMax: 4 << 20,
 };
-export const WHY = ['busy', 'nokeys', 'notidle', 'mismatch', 'need', 'changed', 'aborted', 'mode', 'old', 'toolarge', 'badsid'];
+export const WHY = ['busy', 'nokeys', 'notidle', 'mismatch', 'need', 'changed', 'aborted', 'mode', 'old', 'toolarge', 'badsid', 'unknown'];
+// 끄기가 멈춘 까닭 (폰에 보여 줌 · 서버가 계속 주인)
+export const OFF_WHY = { intent: '진행 중 주문이 안 끝나요', pos: '서버 보유를 못 읽었어요', cancel: '빗썸 주문 취소를 확인 못 했어요', sell: '매도를 확인 못 했어요', verify: '빗썸 잔고에 코인이 남아 있어요', unknown: '모르는 펜스 파일이라 팔지 않았어요 (sudo pt-fence off --force)', page: '서버 앱이 답이 없어요', disk: '서버 디스크에 못 써요' };
+export const offWhyText = (why, markets = []) => `${OFF_WHY[why] || why}${markets?.length ? ` (${markets.map(m => String(m).replace(/^KRW-/, '')).join('·')})` : ''} · 서버가 계속 관리해요`;
+// 끄기 뒤 폰이 받는 기록 (이력·증명용 · 덧붙이기만 · 보유·주문·설정·학습 무게는 안 줌)
+export const OFF_APPEND = Object.freeze(['journal', 'lessons', 'outcomes']);
+// 줄 시각 (없으면 0 = 늘 보냄 · 폰이 id 로 중복을 거름)
+export const rowAt = x => (plain(x) ? Date.parse(x.at) || +x.at || +x.t || +x.ts || 0 : 0);
 const MSG = {
   busy: '다른 전환이 진행 중이에요', nokeys: '서버에 빗썸 키가 없어요 (sudo pt-keys)', notidle: '주문 중이라 잠시 뒤 다시', mismatch: '옮긴 기록이 맞지 않아요 · 다시 보내요',
   need: '빠진 기록이 있어요 · 다시 보내요', changed: '그새 기록이 바뀌었어요 · 다시 받아요', aborted: '이미 취소된 전환이에요', mode: '서버 모드가 이미 그 상태예요',
-  old: '서버 앱이 예전 것이에요 (새 앱 받기)', toolarge: '기록이 너무 커요', badsid: '전환 번호가 맞지 않아요',
+  old: '서버 앱이 예전 것이에요 (새 앱 받기)', toolarge: '기록이 너무 커요', badsid: '전환 번호가 맞지 않아요', unknown: '서버가 모르는 펜스 파일이에요 (sudo pt-fence off --force)',
 };
 export const no = (why, extra = {}) => ({ ok: false, why, msg: MSG[why] || why, ...extra });
 const SID_RE = /^[0-9a-f]{16}$/;
 const DEV_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const H_RE = /^[0-9a-f]{16}:\d{1,10}$/;
-const plain = o => o !== null && typeof o === 'object' && !Array.isArray(o);
+function plain(o) { return o !== null && typeof o === 'object' && !Array.isArray(o); }
 const sleepReal = ms => new Promise(r => setTimeout(r, ms));
 // 폰이 받는 키: 서버 자신의 것(장치마다 다름)은 빼고 · state·run·settings 는 꼭
 export const MIG_ALWAYS = ['state', 'run', 'settings'];
 export const okKey = k => typeof k === 'string' && validKey(k) && (MIG_ALWAYS.includes(k) || classify(k) !== 'deny');
-// 매니페스트 지문 (OFF-5 manifestH) = 키 이름 순으로 'k:h' 줄을 이은 글자의 fnv2 · run 은 뺌 (얼리면 근무 표시가 바뀜 · 폰은 얼리기 전 run 을 씀)
-export const manifestHash = m => fnv2(Object.keys(m || {}).filter(k => k !== 'run').sort().map(k => `${k}:${typeof m[k] === 'object' ? m[k]?.h : m[k]}`).join('\n'));
 
 // ── 디스크 (v227 lease.mjs 에서 가져옴)
 export function fsyncDir(d) { try { const fd = openSync(d, 'r'); try { fsyncSync(fd); } finally { closeSync(fd); } } catch { /* 일부 파일 시스템은 안 됨 */ } }
@@ -127,11 +136,14 @@ export class ModeCtl {
     this.file = path.join(d.dir, 'mode.json');
     this.m = { mode: 'off', sid: '', dev: '', at: 0, phase: 'idle', step: '', err: '' };
     this.q = Promise.resolve(); this.qBusy = 0;
-    this.inCommit = ''; // 'on' | 'off' (그동안은 비트가 바뀌어도 바깥 일로 보지 않음)
+    this.inCommit = ''; // 'on' | 'flatten' (그동안은 비트가 바뀌어도 바깥 일로 보지 않음)
     this.aborted = new Set();
-    this.seenAt = 0; // OFF: 폰이 마지막으로 부른 때
-    this.frozenAt = 0;
-    this.cache = new Map(); // OFF: k → { ah (앱 지문), h, size, n, parts }
+    this.cache = new Map(); // 끄기 뒤 기록: 'sid|k|since' → { h, n, parts }
+    this.resumeFlatten = ''; // 끄기(전부 팔기) 중간에 꺼졌음 → 페이지가 열리면 이어서
+    this.needVerify = false; // 비트는 지웠는데 mode.json 을 못 씀 → 빗썸으로 다시 확인한 뒤에만 '쉼'
+    this.flatP = null; // 지금 도는 끄기 (시험이 기다림)
+    this.flatStop = ''; // 🔧 v228 1회차: 감시(runner watch)가 '페이지 죽음' 을 알림 → 끄기를 바로 멈춤 (서버가 계속 주인 · 페이지를 다시 엶)
+    this.flatRes = false; // 지금 끄기가 다시 켜진 뒤 이어서 하는 것 (멈추면 끄기 전 근무로 되돌림)
     this.needLegacy = false;
     this.fbSeen = new Map(); this.fbKeys = null;
     this.alertAt = new Map();
@@ -141,8 +153,19 @@ export class ModeCtl {
   on() { return this.flagOn(); }
   // 서버 앱이 매매해도 되나 (비트 있음 · 정체 모를 비트 아님)
   shouldTrade() { return this.flagOn() && this.m.mode === 'on' && !this.m.unknown; }
-  summary() { const m = this.m; return { on: this.flagOn(), sid: m.sid || '', phase: m.phase, step: m.step || '', since: m.at || 0, ...(m.legacy ? { legacy: true } : {}), ...(m.forced ? { forced: true } : {}), ...(m.unknown ? { unknown: true } : {}), ...(m.err ? { err: m.err } : {}) }; }
-  frame() { const m = this.m; return { on: this.flagOn(), sid: m.sid || '', phase: m.phase, step: m.step || '' }; }
+  summary() {
+    const m = this.m;
+    return { on: this.flagOn(), sid: m.sid || '', phase: m.phase, step: m.step || '', since: m.at || 0, ...(m.legacy ? { legacy: true } : {}), ...(m.forced ? { forced: true } : {}), ...(m.unknown ? { unknown: true } : {}), ...(m.err ? { err: m.err } : {}), ...this.offInfo() };
+  }
+  // 끄기 정보 (폰이 '주인이 돼도 되나' 를 봄: 쉼 · 보유 0 · 주문 0)
+  offInfo() {
+    const m = this.m, o = {};
+    if (m.phase === 'flatten') { o.offing = m.sid2 || ''; if (m.prog) o.progress = m.prog; }
+    if (m.mode === 'off' && !this.flagOn()) { o.parked = !!m.parked && !this.needVerify; o.held = Number.isFinite(+m.held) ? +m.held : -1; o.intents = Number.isFinite(+m.intents) ? +m.intents : -1; if (m.dust?.length) o.dust = m.dust; if (o.parked && Number.isFinite(+m.sold) && m.sold != null) o.sold = +m.sold; }
+    if (m.offFail) o.offFail = m.offFail;
+    return o;
+  }
+  frame() { const m = this.m; return { on: this.flagOn(), sid: m.sid || '', phase: m.phase, step: m.step || '', ...this.offInfo() }; }
   emit(extra = {}) { try { this.d.emit?.('mode', { ...this.frame(), ...extra }); } catch { /* 스트림 문제는 넘김 */ } }
   alertOnce(text, kind, gap = 30 * 60e3) {
     const t = this.now();
@@ -189,12 +212,17 @@ export class ModeCtl {
     if (flag) {
       if (m.mode === 'off' && m.phase === 'arming' && m.sid) { this.m = { ...this.m, mode: 'on', phase: 'idle', step: '', err: '' }; this.log('켜기 확정 뒤 꺼졌음 → 서버 모드 켜짐으로'); }
       else if (m.mode === 'off') { this.m = { ...this.m, mode: 'on', sid: 'unknown', phase: 'idle', step: '', unknown: true }; this.alertOnce('모르는 펜스 파일이 있어요 · 서버는 매매하지 않아요', 'unknown'); }
-      else if (m.phase !== 'idle') { this.log('끄기 중간에 꺼졌음 → 서버 모드 그대로 (폰은 보기만)'); this.m = { ...this.m, phase: 'idle', step: '' }; if (m.phase === 'handing' && m.sid2) this.aborted.add(m.sid2); }
+      else if (m.phase === 'flatten' && SID_RE.test(String(m.sid2 || ''))) { this.resumeFlatten = m.sid2; this.log('전부 팔고 끄기 중간에 꺼졌음 → 페이지가 열리면 서버가 이어서 끝냄'); }
+      else if (m.phase !== 'idle') { this.log('전환 중간에 꺼졌음 → 서버 모드 그대로'); this.m = { ...this.m, phase: 'idle', step: '' }; }
     } else if (m.mode === 'on') {
-      if (m.phase === 'handing' && m.sid2) { this.m = { ...this.m, mode: 'off', sid: m.sid2, phase: 'idle', step: '' }; this.log('끄기 확정 뒤 꺼졌음 → 서버 모드 꺼짐으로'); }
-      else { this.m = { ...this.m, mode: 'off', phase: 'idle', step: '', forced: true }; this.alertOnce('펜스 파일이 없어져 서버 모드가 꺼졌어요 · 서버는 매매하지 않아요', 'forced'); }
+      if (m.phase === 'flatten' && SID_RE.test(String(m.sid2 || ''))) {
+        // 비트는 지웠는데 mode.json 을 못 씀 (지우기와 쓰기 사이) → 빗썸으로 다시 확인한 뒤에만 '쉼 · 보유 0'
+        this.m = { ...this.m, mode: 'off', sid: m.sid2, phase: 'idle', step: '', parked: false, held: -1, intents: -1 };
+        this.needVerify = true;
+        this.log('끄기 확정 직후 꺼졌음 → 빗썸으로 다시 확인할 때까지 폰은 기다림');
+      } else { this.m = { ...this.m, mode: 'off', phase: 'idle', step: '', forced: true, parked: false }; this.alertOnce('펜스 파일이 없어져 서버 모드가 꺼졌어요 · 서버는 매매하지 않아요', 'forced'); }
     } else if (m.phase !== 'idle') { this.m = { ...this.m, phase: 'idle', step: '' }; this.log('켜기 준비 중에 꺼졌음 → 꺼짐 그대로 (옮긴 조각은 30분 남김)'); }
-    delete this.m.sid2;
+    if (!this.resumeFlatten) { delete this.m.sid2; delete this.m.dev2; delete this.m.prog; delete this.m.run0; }
     this.save();
     this.log(`서버 모드: ${this.flagOn() ? '켜짐' : '꺼짐'} · ${this.m.sid || '-'}`);
     return this;
@@ -235,8 +263,10 @@ export class ModeCtl {
       if (this.aborted.has(sid)) return no('aborted');
       if (b.dir === 'on') {
         if (this.flagOn()) return this.m.sid === sid && this.m.mode === 'on' ? { ok: true, mode: 'on', sid, have: {} } : no('mode');
-        if (this.m.phase === 'arming' && this.m.sid !== sid && this.now() - Math.max(this.stagingAt(this.m.sid), this.m.at || 0) < this.cfg.stagingTtlMs) return no('busy');
-        if (this.m.phase === 'handing') return no('busy');
+        // 다른 켜기 준비가 살아 있으면 기다림 · 같은 폰(dev)이 다시 시작한 거면 (앱이 죽었다 켜짐) 바로 넘겨받음 (critic #12: 죽은 준비가 30분 막지 않게)
+        if (this.m.phase === 'arming' && this.m.sid !== sid && !(dev && this.m.dev === dev) && this.now() - Math.max(this.stagingAt(this.m.sid), this.m.at || 0) < this.cfg.stagingTtlMs) return no('busy');
+        if (this.m.phase === 'arming' && this.m.sid !== sid) this.aborted.add(this.m.sid);
+        if (this.m.phase === 'flatten') return no('busy');
         if ((+(await this.app.proto().catch(() => 0)) || 0) !== 2) return no('old');
         if (this.d.hasKeys && !this.d.hasKeys()) return no('nokeys');
         if (Number.isFinite(+b.est) && +b.est > this.cfg.totalMax) return no('toolarge');
@@ -248,18 +278,7 @@ export class ModeCtl {
         this.emit();
         return { ok: true, sid, have: this.haveOf(sid) };
       }
-      if (b.dir === 'off') {
-        if (!this.flagOn()) return this.m.sid === sid && this.m.mode === 'off' ? { ok: true, mode: 'off', sid } : no('mode');
-        if (this.m.phase === 'handing' && this.m.sid2 !== sid) {
-          if (this.now() - this.seenAt < this.cfg.stagingTtlMs && !(this.frozenAt && this.now() - this.seenAt > this.cfg.offSilentMs)) return no('busy');
-          await this.undoHanding('timeout');
-        }
-        this.save({ phase: 'handing', sid2: sid, dev2: dev, step: 'prep', err: '' });
-        this.seenAt = this.now(); this.frozenAt = 0;
-        const manifest = await this.manifest();
-        this.emit();
-        return { ok: true, sid, manifest };
-      }
+      if (b.dir === 'off') return no('old', { msg: '끄기는 /mode/off 하나로 바뀌었어요 (새 앱 받기)' });
       return no('badsid', { msg: 'dir 은 on 또는 off' });
     });
   }
@@ -351,7 +370,8 @@ export class ModeCtl {
           this.emit();
           return no('busy', { msg: '서버 디스크에 못 써요 · 잠시 뒤 다시' });
         }
-        this.save({ mode: 'on', sid, phase: 'idle', step: '', err: '', legacy: false, forced: false, unknown: false });
+        this.save({ mode: 'on', sid, phase: 'idle', step: '', err: '', legacy: false, forced: false, unknown: false, parked: false, held: 0, intents: 0, dust: null, sold: null, offFail: null, offMk: null, run0: null, runFix: null });
+        this.needVerify = false;
         this.dropStaging(null);
         let warn = '';
         try {
@@ -371,132 +391,209 @@ export class ModeCtl {
     });
   }
 
-  // ── OFF: 폰에 보낼 기록 목록 (가린 뒤 지문 · gz 조각 수)
-  async manifest() {
-    const dump = (await this.app.dump().catch(() => null)) || {};
-    const keys = new Set([...Object.keys(dump), ...MIG_ALWAYS]);
-    const out = {};
-    for (const k of keys) {
-      if (!okKey(k)) continue;
-      const c = await this.entry(k, dump[k]?.h);
-      if (c) out[k] = { h: c.h, size: c.size, n: c.n };
-    }
-    return out;
-  }
-  async entry(k, ah) {
-    const c = this.cache.get(k);
-    if (c && ah && c.ah === ah) return c;
-    const raw = await this.app.read(k).catch(() => null);
-    if (typeof raw !== 'string') { this.cache.delete(k); return null; }
-    const clean = this.d.mirror.clean(k, raw);
-    const gz = gzipSync(Buffer.from(clean, 'utf8'));
-    const parts = [];
-    for (let i = 0; i < gz.length || i === 0; i += this.cfg.partBytes) parts.push(gz.subarray(i, i + this.cfg.partBytes).toString('base64url'));
-    const e = { ah: ah || fnv2(raw), h: fnv2(clean), size: clean.length, n: parts.length, parts };
-    this.cache.set(k, e);
-    return e;
-  }
-  handingOk(sid) { return this.flagOn() && this.m.phase === 'handing' && this.m.sid2 === sid; }
-  async list(q) {
-    const sid = String(q?.sid || '');
-    if (!this.handingOk(sid)) return no(this.aborted.has(sid) ? 'aborted' : 'badsid');
-    this.seenAt = this.now();
-    return { ok: true, sid, manifest: await this.manifest() };
-  }
-  async get(q) {
-    const sid = String(q?.sid || ''), k = String(q?.k || ''), i = +q?.i;
-    if (!this.handingOk(sid)) return no(this.aborted.has(sid) ? 'aborted' : 'badsid');
-    if (!okKey(k) || !Number.isInteger(i) || i < 0) return no('need', { need: [k] });
-    this.seenAt = this.now();
-    let c = this.cache.get(k);
-    if (!c || (q.h && c.h !== q.h)) {
-      const d = (await this.app.dump().catch(() => null)) || {};
-      c = await this.entry(k, d[k]?.h);
-    }
-    if (!c) return no('need', { need: [k] });
-    if (q.h && c.h !== q.h) return no('changed', { k, h: c.h, n: c.n });
-    if (i >= c.n) return no('need', { need: [k] });
-    return { ok: true, sid, k, i, n: c.n, h: c.h, enc: 'gz', b: c.parts[i] };
-  }
-  async waitIdle(ms) {
+  // 한가해질 때까지 · stop() 이 참이면 (페이지 죽음) 바로 'page'
+  async waitIdle(ms, stop = () => false) {
     for (let t = 0; ; t += this.cfg.pollMs) {
+      if (stop()) return 'page';
       if (await this.app.idle().catch(() => false)) return true;
+      if (stop()) return 'page';
       if (t >= ms) return false;
       await this.sleep(this.cfg.pollMs);
     }
   }
-  async readState() { const raw = await this.app.read('state').catch(() => null); return typeof raw === 'string' ? fnv2(this.d.mirror.clean('state', raw)) : ''; }
+  // 🔧 v228 1회차: 끄기 중 서버 앱(페이지)이 살아 있나 (runner: 크롬 페이지가 열려 있고 안 죽음 · 감시가 죽음을 알렸으면 아님)
+  pageOk() {
+    if (this.flatStop) return false;
+    try { return this.d.pageOk ? !!this.d.pageOk() : true; } catch { return false; }
+  }
+  // 감시(runner watch)가 부름: 끄기 중 페이지가 죽었거나 멈춤 → 끄기를 멈추게 (다음 걸음에서 'page' 로 멈춤)
+  stopFlat(why = 'page') { if (this.m.phase === 'flatten' && !this.resumeFlatten) { this.flatStop = why; this.log(`☁️ 끄기: 서버 앱이 답이 없어 멈춰요 (${why})`); } }
 
-  // ── OFF-3: 새 매수 막고 (손절·매도는 계속) 주문이 끝나길
-  freeze(b) {
+  // ── 끄기 = 전부 팔고 끄기 { sid, dev } · 바로 답함 ({ok, sid, phase:'flatten'}) · 나머지는 서버가 혼자 (폰 답·LTE 와 상관없음)
+  //  같은 sid 를 다시 보내면 지금 진행을 돌려줌 · 끝난 뒤 다시 보내면 { mode:'off', parked } (답을 잃은 폰이 확인)
+  off(b) {
     return this.serial(async () => {
-      const sid = String(b?.sid2 || b?.sid || '');
-      if (!this.handingOk(sid)) return no(this.aborted.has(sid) ? 'aborted' : 'badsid');
-      this.seenAt = this.now();
-      await this.app.cmd('exitOnly', { on: true }).catch(() => null);
-      this.step('wait');
-      const idle = await this.waitIdle(this.cfg.offIdleMs);
-      if (!idle) { await this.app.cmd('undrain').catch(() => null); this.step('prep'); return no('busy', { msg: '주문이 안 끝나요 · 잠시 뒤 다시' }); }
-      this.frozenAt = this.seenAt = this.now();
-      this.cache.clear();
-      const manifest = await this.manifest();
-      this.step('frozen');
-      return { ok: true, sid, stateH: manifest.state?.h || '', manifest };
+      const sid = String(b?.sid || ''), dev = String(b?.dev || '').slice(0, 40);
+      if (!SID_RE.test(sid) || (dev && !DEV_RE.test(dev))) return no('badsid');
+      if (this.m.phase === 'flatten') return this.m.sid2 === sid ? { ok: true, sid, phase: 'flatten', step: this.m.step || '', progress: this.m.prog || null } : no('busy');
+      if (!this.flagOn()) return this.m.mode === 'off' && this.m.sid === sid ? { ok: true, mode: 'off', sid, ...this.offInfo() } : no('mode', { mode: 'off', ...this.offInfo() });
+      if (this.m.phase !== 'idle') return no('busy');
+      if ((+(await this.app.proto().catch(() => 0)) || 0) !== 2) return no('old');
+      // 끄기 전 근무 (새 매수 멈춤·오토) · 끄기가 멈추면 이대로 되돌림 (다시 켜진 뒤 이어서 한 끄기도)
+      let run0 = null; try { run0 = this.d.mirror?.getJSON?.('run') ?? null; } catch { run0 = null; }
+      run0 = plain(run0) ? { run: !!run0.run, auto: !!run0.auto, kill: !!run0.kill } : null;
+      this.save({ phase: 'flatten', sid2: sid, dev2: dev, step: 'stop', err: '', offFail: null, prog: { sold: 0, left: -1, dust: [] }, run0 });
+      this.emit();
+      this.log(`☁️ 끄기 시작 (${sid}) · 서버가 전부 팔고 꺼요`);
+      this.flatP = this.serial(() => this.flatten(sid)).catch(e => this.log('끄기 오류: ' + (e?.message || e)));
+      return { ok: true, sid, phase: 'flatten', step: 'stop' };
     });
   }
-
-  // ── OFF-5: 확정 { sid2, stateH, manifestH? }
-  commitOff(b) {
-    return this.serial(async () => {
-      const sid = String(b?.sid2 || b?.sid || '');
-      if (!SID_RE.test(sid)) return no('badsid');
-      if (!this.flagOn()) return this.m.mode === 'off' && this.m.sid === sid ? { ok: true, mode: 'off', sid } : no(this.aborted.has(sid) ? 'aborted' : 'mode');
-      if (this.aborted.has(sid)) return no('aborted');
-      if (!this.handingOk(sid) || this.m.step !== 'frozen') return no('badsid');
-      this.seenAt = this.now();
-      this.inCommit = 'off';
-      try {
-        await this.app.cmd('freeze').catch(() => null); // 모든 주문 막음 · 엔진 멈춤
-        await this.waitIdle(this.cfg.offCommitWaitMs);
-        this.cache.clear();
-        const sh = await this.readState();
-        let mh = '';
-        if (b.manifestH) mh = manifestHash(await this.manifest());
-        if (!sh || sh !== b.stateH || (b.manifestH && mh !== b.manifestH)) {
-          await this.app.cmd('unfreeze').catch(() => null); // 얼림 풀기 (엔진 다시 · 손절 감시 이어서)
-          await this.app.cmd('exitOnly', { on: true }).catch(() => null); // 새 매수만 계속 막음 (다시 확정할 때 commitOff 가 또 얼림)
-          return no('changed', { stateH: sh });
+  // 다시 켜진 뒤 (runner 가 페이지를 연 다음 부름): 끄기 중이었으면 이어서
+  resumeOff() {
+    const sid = this.resumeFlatten;
+    if (!sid) return null;
+    this.resumeFlatten = '';
+    this.log(`☁️ 끄기 이어서 (${sid})`);
+    this.flatP = this.serial(() => this.flatten(sid, { resume: true })).catch(e => this.log('끄기 오류: ' + (e?.message || e)));
+    return this.flatP;
+  }
+  prog(step, patch = {}) {
+    this.m.step = step;
+    this.m.prog = { ...(this.m.prog || {}), ...patch };
+    this.save();
+    this.emit();
+  }
+  // F1..F6 (serial 안 · inCommit 'flatten' 동안 tick 은 비트 바뀜을 바깥 일로 보지 않음)
+  async flatten(sid, { resume = false } = {}) {
+    if (this.m.phase !== 'flatten' || this.m.sid2 !== sid) return no('badsid');
+    if (!this.flagOn()) return this.flatAbort(sid, 'verify', [], '펜스 파일이 이미 없어요 (pt-fence off --force?)');
+    this.inCommit = 'flatten';
+    this.flatStop = ''; this.flatRes = !!resume;
+    const dustKrw = this.cfg.dustKrw;
+    // 🔧 v228 1회차: 페이지가 죽거나 멈추면 (던진 오류 · 시간 넘김 · 감시가 알림) 다음 걸음 없이 바로 'page' 로 멈춤
+    //  (전엔 죽은 페이지로 90초 기다리고 코인마다 2번 × 120초 → 그동안 감시도 꺼져 손절을 아무도 안 봄)
+    const gone = () => !this.pageOk();
+    const pageErr = e => gone() || /앱 응답 없음|열리는 중|Target|closed|crash/i.test(String(e?.message || e));
+    const thrown = e => ({ ok: false, thrown: true, page: pageErr(e), msg: String(e?.message || e).slice(0, 80) });
+    try {
+      if (gone()) return this.flatAbort(sid, 'page');
+      // F1 새 매수·회의·AI 멈춤 (손절·매도는 계속)
+      this.prog('stop');
+      const d = await this.app.cmd('exitOnly', { on: true }).catch(() => null);
+      if (!d || gone()) return this.flatAbort(sid, 'page');
+      // F2 진행 중 주문이 끝나길 (결과 모르는 주문은 엔진 settleIntents 가 맞춤)
+      this.prog('settle');
+      const w = await this.waitIdle(this.cfg.offSettleMs, gone);
+      if (w !== true) return this.flatAbort(sid, w === 'page' || gone() ? 'page' : 'intent');
+      const p0 = await this.app.offPos().catch(thrown);
+      if (p0?.page || gone()) return this.flatAbort(sid, 'page');
+      if (!p0?.ok) return this.flatAbort(sid, 'pos');
+      if (p0.intents > 0) return this.flatAbort(sid, 'intent', p0.intentMk || []);
+      if (this.m.unknown && (p0.positions || []).length) return this.flatAbort(sid, 'unknown', (p0.positions || []).map(p => p.m)); // 모르는 비트: 서버 것이 아닐 수 있는 보유는 안 팖
+      // 서버가 맡은 코인 (보유 · 주문 기록 · 24시간 안에 거래한 코인 · 이 끄기에서 이미 본 것) · 대표님이 따로 가진 코인은 안 건드림
+      const mk = [...new Set([...(this.m.offMk || []), ...(p0.positions || []).map(p => p.m), ...(p0.markets || [])].filter(m => typeof m === 'string' && /^KRW-[A-Z0-9]{1,20}$/.test(m)))].slice(0, 200);
+      this.m.offMk = mk; this.save();
+      // F3 미체결 주문 취소 → 다시 읽어 없을 때까지 (3번 · 2초)
+      this.prog('cancel');
+      let c = null;
+      for (let t = 0; t < this.cfg.offCancelTries; t++) {
+        c = await this.app.offCancel(mk).catch(thrown);
+        if (c?.page || gone()) return this.flatAbort(sid, 'page', c?.markets || []);
+        if (c?.ok && !(c.left > 0)) break;
+        await this.sleep(this.cfg.offCancelWaitMs);
+      }
+      if (!c?.ok || c.left > 0) return this.flatAbort(sid, 'cancel', c?.markets || []);
+      // F4 보유를 하나씩 평소 매도 길로 (주문 결과로 확인 · 먼지는 장부만)
+      const list = (p0.positions || []).filter(p => p && typeof p.id === 'string');
+      const dust = [...(this.m.prog?.dust || [])];
+      let sold = +this.m.prog?.sold || 0;
+      this.prog('sell', { left: list.length, sold, dust });
+      const failed = [];
+      for (let ix = 0; ix < list.length; ix++) {
+        const p = list[ix];
+        let r = null;
+        for (let t = 0; t < this.cfg.offSellTries; t++) {
+          r = await this.app.offSell({ id: p.id, dustKrw }).catch(thrown);
+          if (r?.ok || r?.page || gone()) break;
+          await this.sleep(this.cfg.offCancelWaitMs);
         }
-        // ★ 확정 지점: 비트 지우기
-        try { this.dropFlag(); } catch (e) {
-          await this.app.cmd('unfreeze').catch(() => null);
-          await this.app.cmd('exitOnly', { on: true }).catch(() => null);
-          return no('busy', { msg: '서버 디스크 문제 · 잠시 뒤 다시' });
-        }
-        this.save({ mode: 'off', sid, phase: 'idle', step: '', err: '', legacy: false, forced: false, unknown: false, sid2: undefined, dev2: undefined });
-        delete this.m.sid2; delete this.m.dev2;
-        try { await this.app.mode(false); } catch { /* 그대로 */ }
-        await this.app.park().catch(() => null);
-        this.emit();
-        this.log(`☁️ 서버 모드 꺼짐 (${sid}) · 폰이 매매`);
-        return { ok: true, mode: 'off', sid };
-      } finally { this.inCommit = ''; }
-    });
+        // 페이지가 죽었거나 멈춤: 남은 코인을 더 팔려 하지 않고 바로 멈춤 (서버가 계속 주인 · 다시 연 페이지가 손절을 봄)
+        if (!r?.ok && (r?.page || gone())) return this.flatAbort(sid, 'page', [...failed, ...list.slice(ix).map(x => x.m)]);
+        if (!r?.ok) { failed.push(p.m); continue; }
+        if (r.dust) dust.push({ m: p.m, krw: Math.round(+r.krw || 0) }); else sold++;
+        this.prog('sell', { sold, left: list.length - sold - dust.length - failed.length, dust: dust.slice(0, 20) });
+      }
+      if (failed.length) return this.flatAbort(sid, 'sell', failed);
+      // F5 아무것도 없나: 장부 보유·주문 기록 0 · 빗썸 미체결 0 · 맡은 코인 잔고가 먼지 아래
+      this.prog('verify');
+      const v = await this.app.offVerify({ markets: mk, dustKrw }).catch(thrown);
+      if (v?.page || gone()) return this.flatAbort(sid, 'page');
+      if (!v?.ok) return this.flatAbort(sid, 'verify', v?.held || []);
+      // F6 쉼: 사본(거울)에 평평한 상태 → ★ 비트 지움 (확정) → mode.json → 앱 쉼
+      this.prog('park');
+      try { await this.d.durable?.(); } catch { /* 사본은 다음에 */ }
+      try { this.dropFlag(); } catch { return this.flatAbort(sid, 'disk'); }
+      const dl = dust.slice(0, 20);
+      this.save({ mode: 'off', sid, phase: 'idle', step: '', err: '', parked: true, held: 0, intents: 0, dust: dl, sold, offFail: null, legacy: false, forced: false, unknown: false, run0: null, runFix: null });
+      delete this.m.sid2; delete this.m.dev2; delete this.m.prog; delete this.m.offMk; this.save();
+      this.needVerify = false; this.cache.clear();
+      await this.app.mode(false).catch(() => null);
+      await this.app.park().catch(() => null);
+      this.emit();
+      this.log(`☁️ 서버 모드 꺼짐 (${sid}) · 전부 팔았음 ${sold}개 · 먼지 ${dl.length}개${resume ? ' · 다시 켜진 뒤 이어서' : ''}`);
+      this.alertOnce(`☁️ 서버 모드 꺼짐 · 전부 팔았어요 (${sold}개${dl.length ? ` · 먼지 ${dl.length}개는 빗썸에 남음` : ''}) · 이제 폰이 매매해요`, 'off-' + sid, 0);
+      return { ok: true, mode: 'off', sid };
+    } finally { this.inCommit = ''; this.flatStop = ''; this.flatRes = false; }
+  }
+  // 멈춤: 서버가 계속 주인 (이미 판 것은 판 대로 · 일지에 있음) · 새 매수는 끄기 전대로 · 다시 하려면 대표님이 끄기를 다시
+  //  🔧 v228 1회차: 다시 켜진 뒤 이어서 한 끄기는 새 매수 멈춤·오토 끔으로 켰으니 끄기 전 근무(run0)로 되돌림 (undrain 은 멈춤 그대로 둠)
+  //   페이지가 죽어 못 되돌리면 runFix 로 남김 → 다시 연 페이지가 그걸로 근무 (runner afterOpen) · 끄기 전 근무를 모르면 '새 매수 멈춤' 이라고 알림
+  async flatAbort(sid, why, markets = [], extra = '') {
+    const ms = (Array.isArray(markets) ? markets : []).map(String).slice(0, 20);
+    const resumed = this.flatRes, run0 = plain(this.m.run0) ? this.m.run0 : null;
+    let msg = extra || offWhyText(why, ms);
+    if (resumed && !run0) msg += ' · 새 매수는 멈춤 (폰에서 재개)';
+    const offFail = { why, markets: ms, msg, at: this.now(), sid };
+    this.save({ phase: 'idle', step: '', err: why, offFail });
+    delete this.m.sid2; delete this.m.dev2; delete this.m.prog; delete this.m.offMk; delete this.m.run0; this.save();
+    let back = null;
+    if (resumed && run0) back = await this.app.start(run0).catch(() => null);
+    else back = await this.app.cmd('undrain').catch(() => null);
+    if ((!back || back.ok === false) && run0) this.save({ runFix: run0 });
+    this.emit({ offFail });
+    this.log(`☁️ 끄기 멈춤 (${sid}): ${offFail.msg}`);
+    this.alertOnce(`☁️ 끄기 멈춤: ${offFail.msg}`, 'offfail-' + sid, 0);
+    return no('aborted', { offFail, msg: offFail.msg });
+  }
+  // 비트는 지웠는데 mode.json 을 못 쓴 채 꺼졌을 때: 빗썸으로 다시 확인 (페이지가 열린 뒤 runner 가 부름)
+  async reverify() {
+    if (!this.needVerify) return null;
+    if (this.now() - (this.vAt || 0) < 30e3) return null; // 앱이 답 없으면 30초마다
+    this.vAt = this.now();
+    const v = await this.app.offVerify({ markets: this.m.offMk || [], dustKrw: this.cfg.dustKrw }).catch(() => null);
+    if (!v) return null; // 앱이 답 없음 → 다음에
+    this.needVerify = false;
+    if (v.ok) { this.save({ parked: true, held: 0, intents: 0 }); this.log('끄기 다시 확인: 서버가 가진 것 없음 → 쉼'); }
+    else {
+      const n = Math.max(1, (v.held || []).length);
+      this.save({ parked: false, held: n, intents: +v.intents || 0 });
+      this.alertOnce('펜스는 꺼졌는데 서버 보유가 남았어요 · sudo pt-srv-status (폰 🆘 매도 또는 pt-fence)', 'held', 0);
+    }
+    delete this.m.offMk; this.save();
+    this.emit();
+    return v;
   }
 
-  async undoHanding(why) {
-    const sid = this.m.sid2;
-    if (sid) this.aborted.add(sid);
-    await this.app.cmd('unfreeze').catch(() => null); // 얼렸으면 풀기 (엔진 다시 · 손절 감시)
-    await this.app.cmd('undrain').catch(() => null);
-    this.save({ phase: 'idle', step: '', err: why || '' });
-    delete this.m.sid2; delete this.m.dev2; this.save();
-    this.frozenAt = 0; this.cache.clear();
-    this.emit({ abort: true });
-    this.log(`끄기 취소 (${why})`);
+  // ── 끄기 뒤 폰이 받는 기록 (거래 일지·교훈·결과 · 덧붙이기용 · 키는 가림) · GET /mode/records?sid&k&since&i
+  async records(q) {
+    const sid = String(q?.sid || ''), k = String(q?.k || ''), i = +(q?.i ?? 0), since = Math.max(0, +q?.since || 0);
+    if (!SID_RE.test(sid)) return no('badsid');
+    if (this.flagOn() || this.m.mode !== 'off' || this.m.sid !== sid || !this.m.parked) return no('mode', { mode: this.flagOn() ? 'on' : 'off' });
+    if (!OFF_APPEND.includes(k) || !Number.isInteger(i) || i < 0) return no('need', { need: [k] });
+    const ck = `${sid}|${k}|${since}`;
+    let c = this.cache.get(ck);
+    if (!c) {
+      let raw = await this.app.read(k).catch(() => null);
+      if (typeof raw !== 'string') raw = this.d.mirror?.get?.(k) ?? null;
+      let a = []; try { a = JSON.parse(raw || '[]'); } catch { a = []; }
+      if (!Array.isArray(a)) a = [];
+      const rows = a.filter(x => plain(x) && (!since || rowAt(x) === 0 || rowAt(x) > since)).slice(-2000);
+      const clean = this.d.mirror?.clean ? this.d.mirror.clean(k, JSON.stringify(rows)) : JSON.stringify(rows);
+      const sv = (this.d.secrets?.() || []).filter(v => typeof v === 'string' && v.length >= 8);
+      if (sv.some(v => clean.includes(v))) return no('mismatch', { msg: '키가 섞여 있어 멈췄어요' });
+      const gz = gzipSync(Buffer.from(clean, 'utf8'));
+      const parts = [];
+      for (let j = 0; j < gz.length || j === 0; j += this.cfg.partBytes) parts.push(gz.subarray(j, j + this.cfg.partBytes).toString('base64url'));
+      c = { h: fnv2(clean), n: parts.length, parts, rows: rows.length };
+      if (this.cache.size > 30) this.cache.clear();
+      this.cache.set(ck, c);
+    }
+    if (i >= c.n) return no('need', { need: [k] });
+    return { ok: true, sid, k, i, n: c.n, h: c.h, enc: 'gz', rows: c.rows, b: c.parts[i] };
   }
 
-  // 취소 { sid } (켜기 준비 · 끄기 준비 모두) · 같은 걸 두 번 불러도 됨
+  // 취소 { sid } (켜기 준비만 · 끄기는 서버가 끝까지 하거나 스스로 멈춤) · 같은 걸 두 번 불러도 됨
   abort(b) {
     return this.serial(async () => {
       const sid = String(b?.sid || b?.sid2 || '');
@@ -508,7 +605,6 @@ export class ModeCtl {
         this.emit({ abort: true });
         return { ok: true, mode: 'off' };
       }
-      if (this.m.phase === 'handing' && this.m.sid2 === sid) { await this.undoHanding('abort'); return { ok: true, mode: 'on' }; }
       // 비트가 켜져 있으면 '취소됐다' 가 아님 (켜기 확정이 먼저 끝났을 수 있음 · 폰은 이걸 보고 보기만으로)
       if (this.flagOn()) { if (this.m.sid !== sid) this.aborted.add(sid); return no('mode', { mode: 'on', sid: this.m.sid || '' }); }
       this.aborted.add(sid);
@@ -516,13 +612,9 @@ export class ModeCtl {
     });
   }
 
-  // 1초마다: 끄기 중 폰이 말이 없음 · 옮기기 조각 30분 · 비트가 바깥에서 바뀜
+  // 1초마다: 옮기기 조각 30분 · 비트가 바깥에서 바뀜 (끄기 flatten 중에는 안 봄: inCommit)
   async tick() {
     const now = this.now();
-    if (this.m.phase === 'handing' && !this.inCommit && this.qBusy === 0) {
-      const silent = now - this.seenAt;
-      if ((this.frozenAt && silent > this.cfg.offSilentMs) || silent > this.cfg.stagingTtlMs) await this.serial(() => this.undoHanding('timeout'));
-    }
     if (this.m.phase === 'arming' && this.qBusy === 0 && now - Math.max(this.stagingAt(this.m.sid), this.m.at || 0) > this.cfg.stagingTtlMs) {
       this.dropStaging(null); this.save({ phase: 'idle', step: '', err: 'ttl' }); this.emit({ abort: true });
     }
@@ -530,8 +622,8 @@ export class ModeCtl {
     const flag = this.flagOn();
     if (!flag && this.m.mode === 'on') {
       // pt-fence off --force (또는 누가 지움) → 서버는 바로 매매 멈춤
-      this.save({ mode: 'off', phase: 'idle', step: '', forced: true });
-      delete this.m.sid2;
+      this.save({ mode: 'off', phase: 'idle', step: '', forced: true, parked: false });
+      delete this.m.sid2; delete this.m.dev2; delete this.m.prog; delete this.m.run0; delete this.m.runFix; this.resumeFlatten = '';
       await this.app.mode(false).catch(() => null);
       await this.app.park().catch(() => null);
       this.alertOnce('펜스 파일이 없어져 서버 모드를 껐어요 · 서버는 매매하지 않아요 (폰에서 이어서)', 'forced', 0);

@@ -1,7 +1,7 @@
 // ☁️ v228 장애 시험용 runner (자식 프로세스 · SIGSTOP·SIGKILL·SIGTERM 을 받을 수 있게)
 //  진짜 ModeCtl + Hub + Mirror + CidCache + lib.handle · 크롬 대신 FakeApp (저장소는 ROOT/app.json = 크롬 프로필)
 //  서버 앱의 주문은 진짜 Caddy(/v1 · X-PT-Fence)를 지나 가짜 빗썸으로
-//  env: ROOT · RELAY(Caddy 주소) · PORT · RELAY_KEY · APP_FRESH=1 (크롬 프로필을 잃음) · MODE_CFG · STALL_AT(after-flag|before-unlink) · STALL_MS
+//  env: ROOT · RELAY(Caddy 주소) · PORT · RELAY_KEY · APP_FRESH=1 (크롬 프로필을 잃음) · MODE_CFG · STALL_AT(after-flag|mid-sell) · STALL_MS · WAITS (가짜 빗썸 미체결 [{uuid,market}]) · STUCK=1 (취소가 안 먹음)
 import http from 'node:http';
 import path from 'node:path';
 import { readFileSync, writeFileSync, appendFileSync, renameSync, existsSync } from 'node:fs';
@@ -43,11 +43,15 @@ hub = new Hub({ redact: s => L.redactValues(s, MASKS), snap: async () => app.sna
 const STALL_AT = process.env.STALL_AT || '', STALL_MS = +process.env.STALL_MS || 0;
 const ad = app.adapter();
 if (STALL_AT === 'after-flag') { const s0 = ad.start; ad.start = async r => { log('STALL after-flag'); await sleep(STALL_MS); return s0(r); }; }
-if (STALL_AT === 'before-unlink') { const c0 = ad.cmd; ad.cmd = async (n, x) => { const r = await c0(n, x); if (n === 'freeze') { log('STALL before-unlink'); await sleep(STALL_MS); } return r; }; }
+// 끄기(전부 팔기) 중 두 번째 매도 전에 멈춤 (그 사이 SIGTERM·SIGKILL → 다시 켜지면 서버가 이어서)
+if (STALL_AT === 'mid-sell') { const s0 = ad.offSell; let n = 0; ad.offSell = async x => { if (++n === 2) { log('STALL mid-sell'); await sleep(STALL_MS); } return s0(x); }; }
+if (process.env.WAITS) app.bit.waits = JSON.parse(process.env.WAITS);
+if (process.env.STUCK) for (const o of app.bit.waits) app.bit.stuck.add(o.uuid);
 ctl = new ModeCtl({
   dir: LIB, flagFile: FLAG, mirror, app: ad, log, journalFile: path.join(LIB, 'fence.jsonl'), phoneLog: path.join(ROOT, 'phone.log'),
   alert: (t, k) => log(`ALERT ${k} ${t}`), emit: (t, d) => hub.push(t, d), hasKeys: () => true, secrets: () => MASKS,
-  cfg: { offIdleMs: 5e3, offCommitWaitMs: 2e3, offSilentMs: 6e3, pollMs: 100, phoneLogEveryMs: 300, ...JSON.parse(process.env.MODE_CFG || '{}') },
+  cfg: { offSettleMs: 5e3, offCancelWaitMs: 300, pollMs: 100, phoneLogEveryMs: 300, ...JSON.parse(process.env.MODE_CFG || '{}') },
+  durable: () => durable(),
 }).boot();
 const cids = new L.CidCache(path.join(LIB, 'cids.json')).load();
 
@@ -59,6 +63,7 @@ async function durable() {
 }
 async function afterOpen() {
   if (ctl.needLegacy) ctl.legacy({ status: app.status(), lease: null });
+  if (ctl.shouldTrade() && ctl.resumeFlatten) { await app.mode(true); app.start({ run: true, auto: false, kill: true }); log('OPEN resume-off'); ctl.resumeOff(); return; }
   if (ctl.shouldTrade()) {
     await app.mode(true);
     const mRaw = mirror.get('state'), aRaw = app.read('state');
@@ -69,7 +74,7 @@ async function afterOpen() {
     let run = null; try { run = JSON.parse(app.read('run') || 'null'); } catch { run = null; }
     app.start(run || { run: true });
     log('OPEN on');
-  } else { await app.mode(false); app.park(); log('OPEN off'); }
+  } else { await app.mode(false); app.park(); if (ctl.needVerify) await ctl.reverify(); log('OPEN off'); }
 }
 await afterOpen();
 

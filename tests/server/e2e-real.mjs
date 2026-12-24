@@ -215,7 +215,7 @@ async function main() {
   await page.goto(ORIGIN + '/');
   await page.waitForFunction(() => window.__ptUp && window.__engine, null, { timeout: 30e3 });
   const box = await waitFor(() => page.evaluate(() => !document.querySelector('#srv-mode-box')?.classList.contains('hide')), 20e3);
-  check('폰: srv-5 알아봄 → ⚙ ☁️ 서버 모드 상자', box);
+  check('폰: srv-5.1 알아봄 → ⚙ ☁️ 서버 모드 상자', box);
   const offPhone = await page.evaluate(() => ({ timer: !!window.__engine.timer, gate: null }));
   const aiPhone0 = ai.byKey.phone;
 

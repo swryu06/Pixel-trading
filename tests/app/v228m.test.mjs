@@ -10,15 +10,6 @@ const H = await import('../../app/js/srvhost.js');
 const MD = await import('../../server/mode.mjs');
 const ST = await import('../../server/stream.mjs');
 
-test('끄기 확정 manifestH: 폰 계산 = 서버 manifestHash (run 뺌 · 객체·글자 지문 모두)', () => {
-  const m = { state: { h: 'aaaaaaaaaaaaaaaa:10', size: 10, n: 1 }, run: { h: 'bbbbbbbbbbbbbbbb:3', size: 3, n: 1 }, preds: { h: 'cccccccccccccccc:99', size: 99, n: 2 }, settings: { h: 'dddddddddddddddd:5', size: 5, n: 1 } };
-  assert.equal(SM.manifestH(m), MD.manifestHash(m));
-  assert.equal(SM.manifestH({ ...m, run: { h: 'eeeeeeeeeeeeeeee:4' } }), SM.manifestH(m), 'run 은 셈에서 뺌 (얼리면 바뀜)');
-  assert.notEqual(SM.manifestH({ ...m, preds: { h: 'ffffffffffffffff:99' } }), SM.manifestH(m));
-  const flat = Object.fromEntries(Object.entries(m).map(([k, v]) => [k, v.h]));
-  assert.equal(SM.manifestH(flat), MD.manifestHash(flat));
-});
-
 test('서버 앱 ui 글 {t:ui, d:{f,a}} → runner 스트림이 받아 폰으로 (예전엔 버려짐)', () => {
   const hub = new ST.Hub({ noTimer: true });
   const sent = [];
@@ -47,18 +38,6 @@ test('서버 앱: runner auditHold {ms} → 그 코인만 새 매수 쉼 · 목�
   assert.equal(e.block('buy', 'KRW-BTC'), '');
   await h.api.cmd('auditHold', { ms: [] });
   assert.deepEqual(h.api.status().mism, []);
-});
-
-test('서버 앱: 얼린 뒤 되돌림(unfreeze) → 주문 막기 풀고 근무 다시 (보유 없어도 얼리기 전에 근무 중이었으면)', async () => {
-  const e = srvEngine(); e.st.positions = [];
-  const h = H.makeSrvHost({ engine: e, S: { settings: () => ({}), rawOf: () => '{}', storeIssue: {} }, ls: memLS({ 'pt.srvHost': '1' }), emit: () => {}, ui: {}, setI: () => 0 });
-  h.api.mode(true); e.timer = 1;
-  await h.api.cmd('freeze');
-  assert.equal(e.timer, null); assert.equal(h.api.status().frozen, true);
-  await h.api.cmd('unfreeze');
-  assert.equal(e.timer, 1, '얼리기 전 근무 → 다시 켬'); assert.equal(h.api.status().frozen, false);
-  e.timer = null; await h.api.cmd('freeze'); await h.api.cmd('unfreeze');
-  assert.equal(e.timer, null, '쉬던 앱은 그대로 쉼');
 });
 
 test('끊긴 뒤: 밀린 장면을 보여 주는 동안 새로 온 st 가 이김 (예전 st 가 덮지 않음)', async () => {

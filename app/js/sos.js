@@ -6,7 +6,7 @@
 //  · 판 것은 pt.sosLog 에 남기고, 서버가 돌아오면 extsell {m, uuid} 로 알려 서버 기록을 맞춤
 import { BithumbError, ordOf, fenced } from './bithumb.js';
 
-export const SOS = Object.freeze({ armMs: 60e3, healthyMs: 10e3, minKRW: 5000, logMax: 50 });
+export const SOS = Object.freeze({ armMs: 60e3, healthyMs: 10e3, minKRW: 5000, logMax: 50, stallS: 120 });
 export const SOS_KEY = 'pt.sosLog';
 export const SOS_MSG = Object.freeze({
   head: '🆘 서버가 1분째 응답 없어요 · 팔기만 할 수 있어요',
@@ -23,6 +23,9 @@ export const BITHUMB_APP = 'bithumb://', BITHUMB_WEB = 'https://m.bithumb.com';
 //   (전엔 잠깐 백그라운드에 있다 오면 옛 pingOkAt 때문에 서버가 멀쩡해도 켜졌음)
 export function sosState(st, net = {}, now = Date.now(), was = 'off') {
   if (!st?.on) return 'off';
+  // 🔧 v228 검사 #19: 서버는 살아 있는데(스트림 건강) 엔진이 2분 넘게 안 돎 · 보유 있고 근무 중 → 🆘 (손절이 안 나가는 중일 수 있음)
+  // 🔧 v228 1회차: 서버가 전부 팔고 끄는 중(flat)이면 엔진 멈춤으로는 안 켬 (스트림이 끊기면 아래 규칙대로는 켜짐)
+  if (!st.hidden && !st.flat && +st.stalledS >= SOS.stallS) return net.phone === false ? 'off' : 'arm';
   if (st.conn && st.streamOkSince && now - st.streamOkSince >= SOS.healthyMs) return 'off';
   if (st.hidden) return was;
   const quiet = (+st.silentMs || 0) > SOS.armMs;

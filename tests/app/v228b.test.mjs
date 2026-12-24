@@ -130,59 +130,6 @@ test('켜기: 올리다 끊김 → 다시 (have 로 이어서) · on 답을 잃�
   assert.equal(r2.ok, false); assert.equal(F2.fence, 'off'); assert.equal(y.views.length, 0); assert.equal(y.held, false, '멈춤 풂');
 });
 
-test('끄기 OFF: 받기(임시) → freeze → 바뀐 것 → off → 받은 기록 넣기 (설정은 이 폰 키 그대로) · 서버가 그사이 팔면 다시 받음', async () => {
-  const F = makeFakeSrv({ partBytes: 200 }), ls = memLS(), S2 = fakeStore(ls);
-  ls.setItem('pt.settings', JSON.stringify({ ...SEC, relayIP: CFG.relayIP, mode: 'live' }));
-  SM.saveOn({ on: true, sid: 'aaaa' }, ls);
-  F.setItem('state', JSON.stringify({ positions: [{ market: 'KRW-SOL', qty: 1 }], kill: true }));
-  F.setItem('run', JSON.stringify({ run: true, auto: false, kill: false }));
-  F.setItem('settings', JSON.stringify({ capitalKRW: 3e6, mode: 'live' }));
-  F.setItem('journal', JSON.stringify([{ n: '서버에서 산 것 '.repeat(40) }]));
-  F.changedN = 1; // 처음 off 는 '바뀜' (서버가 팔았음)
-  const stage = MG.memStage(), left = [];
-  const leaveView = async ({ manifest }) => { const r = await MG.applyStage({ stage, S: S2, manifest, phoneCfg: S2.settings() }); left.push(r); return r; };
-  const link = L.makeLink({ cfg: () => CFG, dev: 'd1', fetchImpl: F.fetch, ls, setI: () => 0 });
-  const r = await SM.switchOff({ link, S: S2, ls, dev: 'd1', stage, fence: () => SM.fenceNow(CFG, { fetchImpl: F.fetch }), leaveView, wait: () => tick(1) });
-  assert.equal(r.ok, true, r.msg); assert.equal(F.fence, 'off'); assert.deepEqual(SM.loadOn(ls), { on: false });
-  assert.deepEqual(JSON.parse(ls.getItem('pt.state')).positions, [], '판 뒤의 보유');
-  const set = JSON.parse(ls.getItem('pt.settings'));
-  assert.equal(set.capitalKRW, 3e6); assert.equal(set.bithumbKey, SEC.bithumbKey, '이 폰 키 그대로'); assert.equal(set.relayIP, CFG.relayIP);
-  assert.equal(ls.getItem('pt.journal'), F.srvItems.get('journal'));
-  assert.deepEqual(r.run, { run: true, auto: false, kill: false });
-  assert.equal(F.calls.filter(c => c.p === '/srv/mode/freeze').length, 2, '바뀌어서 freeze 다시');
-});
-
-test('끄기: 확정 답을 잃음 → 펜스 off + /srv/mode sid 같음 → 받은 기록 넣음 · 넣기 실패 → applyFail (엔진 안 켬)', async () => {
-  const F = makeFakeSrv(), ls = memLS(), S2 = fakeStore(ls);
-  ls.setItem('pt.settings', JSON.stringify({ ...SEC }));
-  F.setItem('state', JSON.stringify({ positions: [] })); F.setItem('run', '{"run":false,"auto":false,"kill":false}'); F.setItem('settings', '{}');
-  F.fail.offLost = true;
-  const stage = MG.memStage();
-  const link = L.makeLink({ cfg: () => CFG, dev: 'd1', fetchImpl: F.fetch, ls, setI: () => 0 });
-  const r = await SM.switchOff({ link, S: S2, ls, dev: 'd1', stage, fence: () => SM.fenceNow(CFG, { fetchImpl: F.fetch }), leaveView: async ({ manifest }) => MG.applyStage({ stage, S: S2, manifest, phoneCfg: S2.settings() }), wait: () => tick(1) });
-  assert.equal(r.ok, true); assert.equal(ls.getItem('pt.state'), F.srvItems.get('state'));
-  assert.ok((await stage.get('commit'))?.manifest?.state, '다시 켜도 넣을 수 있게 목록을 남김');
-  // 넣다가 state 가 안 써짐
-  const F2 = makeFakeSrv(), ls2 = memLS(), S3 = fakeStore(ls2);
-  F2.setItem('state', '{"positions":[]}'); F2.setItem('run', '{}'); F2.setItem('settings', '{}');
-  S3.importRaw = (k, raw) => { if (k !== 'state') ls2.setItem('pt.' + k, raw); return true; };
-  const st2 = MG.memStage(), l2 = L.makeLink({ cfg: () => CFG, dev: 'd1', fetchImpl: F2.fetch, ls: ls2, setI: () => 0 });
-  const r2 = await SM.switchOff({ link: l2, S: S3, ls: ls2, dev: 'd1', stage: st2, fence: () => SM.fenceNow(CFG, { fetchImpl: F2.fetch }), leaveView: async ({ manifest }) => MG.applyStage({ stage: st2, S: S3, manifest, phoneCfg: {} }), wait: () => tick(1) });
-  assert.equal(r2.ok, false); assert.equal(r2.msg, '기록 저장 실패 · 다시 시도'); assert.equal(SM.loadOn(ls2).applyFail.length, 16);
-});
-
-test('켤 때 규칙: 펜스 on → 보기만 · 서버 모드였는데 off → stale (자동으로 매매 안 함) · 모름 → 서버 모드였으면 보기만 · 예전 서버 → v226.8', () => {
-  const R = SM.bootRule;
-  assert.equal(R({ relayIP: '', ver: 'srv-5', fence: 'on' }), 'normal');
-  assert.equal(R({ relayIP: '1.2.3.4', ver: 'old', fence: 'on', srvOn: { on: true } }), 'normal');
-  assert.equal(R({ relayIP: '1.2.3.4', ver: 'srv-5', fence: 'on', srvOn: { on: false } }), 'viewer', '두 번째 폰도 보기만');
-  assert.equal(R({ relayIP: '1.2.3.4', ver: 'srv-5', fence: 'off', srvOn: { on: true, sid: 'a' } }), 'stale');
-  assert.equal(R({ relayIP: '1.2.3.4', ver: 'srv-5', fence: 'off', srvOn: { on: false } }), 'normal');
-  assert.equal(R({ relayIP: '1.2.3.4', ver: 'srv-5', fence: null, srvOn: { on: true } }), 'viewer');
-  assert.equal(R({ relayIP: '1.2.3.4', ver: 'srv-5', fence: null, srvOn: { on: false } }), 'normal');
-  assert.equal(R({ relayIP: '1.2.3.4', ver: 'srv-5', fence: 'off', srvOn: { on: true, handing: 'b' } }), 'resumeOff');
-});
-
 function viewerRig(F, { ls = memLS(), cfg = { ...SEC, ...CFG, mode: 'live' } } = {}) {
   const said = [], toasts = [], muted = [];
   const ui = { say: (w, t) => said.push(t), busy: () => {}, stage: (...a) => said.push(['stage', ...a]), fx: k => said.push(['fx', k]), alert: () => said.push(['alert']) };
@@ -338,7 +285,7 @@ test('v226.8 그대로: broker·exitx·notify 는 한 글자도 안 바뀜 · �
   for (const f of fs.readdirSync(new URL('../../app/js/', import.meta.url))) if (f.endsWith('.js')) assert.ok(sw.includes(`'js/${f}'`), f);
   assert.deepEqual(B.SECRET_KEYS, ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey', 'tgToken', 'tgChat', 'fenceTok']);
   for (const k of ['srvOn', 'srvSeq', 'dataUse', 'sosLog']) assert.ok(B.SKIP.has(k), k);
-  assert.equal(read('app/js/synccore.js').includes('pt-srv-ver: srv-5'), true);
+  assert.equal(read('app/js/synccore.js').includes('pt-srv-ver: srv-5.1'), true);
 });
 
 test('서버 모드 아닌 폰에서 매수 흐름에 서버 모드 글·머리말이 끼지 않음 · 시간에 따라 돌던 일(AI·뉴스)은 엔진 안에서만', () => {
