@@ -566,6 +566,7 @@ export const DEFAULT_SETTINGS = {
   office3d: true,                 // 🏢 v193 3D 사무실 (WebGL 안 되면 픽셀 사무실)
   fx3d: true,                     // 🏆 v226.13 3D 결과 연출 (3D 사무실일 때만 · 끄면 예전 픽셀 팝업)
   groupReview: true,              // 🗣 v220 단체 복기 회의 (밤 10시 넘어 하루 한 번 · 코드만 · 그림만)
+  reportCarry: true,              // 📄 v226.18 보고서 들고 가기 (회의 때 영향 큰 직원 1~2명이 회의실로 · 그림만)
   autoSleepMin: 0,                // 🌙 v193 자동 절전: 이 분 동안 안 만지면 절전 화면 (0=끔 · 5·10·30)
   candidates: 10,                 // 한 번에 볼 후보 코인 수 (🔟 v175 3 → 10 · 코드 직원·점수판은 전부, AI 직원은 기준에 닿을 수 있는 후보 중 최대 5개)
   capitalKRW: 1000000,            // 이 앱에 맡긴 돈 (dry 시작 잔고이기도 함)

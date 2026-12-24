@@ -625,7 +625,7 @@ const ui = {
   popup: o => fxPop(o), // 🏆 v226.13 3D 사무실이면 3D 연출 · 아니면 예전 픽셀 팝업
   deskSig: () => { office.deskSig = Date.now(); }, // 🎯 v212 유진 모니터 벽 깜빡
   toss: (from, to) => office.toss(from, to),
-  gather: (froms, to) => office.gather(froms, to),
+  gather: (froms, to, inf) => { office.gather(froms, to); try { office.carry?.(inf); } catch { /* 📄 v226.18 그림만 */ } },
   render: e => render(e),
   recap: d => openRecap(d || undefined), // 🕛 v226.10 근무가 있던 날짜로
   levels: l => office.setLevels(l),
@@ -663,6 +663,7 @@ menu.onclick = e => { if (e.target === menu || e.target.closest('[data-x]')) ret
 const curVer = APP_V;
 { const el = $('#ver'); if (el) el.textContent = APP_V; }
 office.setZenOff(zoUi()); // 🧑‍⚖️ v191 도현 자리 없앰 (⚙ zenOff 켬)
+office.carryOff = engine.cfg?.reportCarry === false; // 📄 v226.18 보고서 들고 가기 (⚙ 끔)
 window.__engine = engine; window.__office = office; window.__owner = owner; // 테스트용
 
 // ── 화면 그리기
@@ -1530,6 +1531,7 @@ function fillForm() {
   if (f.elements.srvMode) f.elements.srvMode.value = c.srvMode === 'view' ? 'view' : 'off'; // ☁️ v226 서버 보기
   if (f.elements.groupReview) f.elements.groupReview.value = String(c.groupReview !== false); // 🗣 v220
   if (f.elements.fx3d) f.elements.fx3d.value = String(c.fx3d !== false); // 🏆 v226.13
+  if (f.elements.reportCarry) f.elements.reportCarry.value = String(c.reportCarry !== false); // 📄 v226.18
   if (f.elements.autoSleepMin) f.elements.autoSleepMin.value = String([5, 10, 30].includes(+c.autoSleepMin) ? +c.autoSleepMin : 0); // 🌙 v193
   tgFormFill(f, c); // ✈️ v216
   drawCoins();
@@ -1622,6 +1624,7 @@ $('#settings').onsubmit = ev => {
   if (f.elements.srvMode) c.srvMode = f.elements.srvMode.value === 'view' ? 'view' : 'off'; // ☁️ v226 서버 보기
   if (f.elements.groupReview) c.groupReview = f.elements.groupReview.value !== 'false'; // 🗣 v220 단체 복기
   if (f.elements.fx3d) { c.fx3d = f.elements.fx3d.value !== 'false'; if (!c.fx3d) fxFlush(); } // 🏆 v226.13 3D 결과 연출 (끄면 바로 치움)
+  if (f.elements.reportCarry) c.reportCarry = f.elements.reportCarry.value !== 'false'; // 📄 v226.18 보고서 들고 가기
   if (f.elements.autoSleepMin) c.autoSleepMin = [5, 10, 30].includes(+f.elements.autoSleepMin.value) ? +f.elements.autoSleepMin.value : 0; // 🌙 v193 자동 절전
   tgFormSave(f, c); // ✈️ v216 텔레그램 알림 (토큰·채팅 ID 는 이 폰 설정에만)
   const numKept = numsSave(c, k => f.elements[k]?.value ?? null, NUMS); // 🐞 v226.14 빈 칸·0 이하는 예전 값 그대로 · 범위는 끝값으로
@@ -1646,6 +1649,7 @@ $('#settings').onsubmit = ev => {
   if (running && !viewNow) engine.start(); else if (running) { letSleep(); ui.say('GUARD', '☁️ 서버 보기로 바꿔서 이 폰 근무를 껐어요. 서버에서 매매합니다.'); }
   tgMute(viewNow); try { srvView?.sync(); } catch { /* 화면만 */ }
   if (office.setZenOff(zoUi())) renderJobs(); // 🧑‍⚖️ v191 도현 자리 다시 배치 (직원 카드는 render 에서)
+  office.carryOff = engine.cfg?.reportCarry === false; // 📄 v226.18
   o3dFailed = false; sync3d(); // 🏢 v193 3D 사무실 켬/끔
   faceDead = false; faceTry = 0; // 🧑 v221 직원 얼굴도 다시 (켬/끔 따라감)
   fillForm(); // ⚙ v177 저장한 값(고쳐진 값 · 범위 맞춘 값)을 화면에 다시 채움 (fillForm 끝에서 바뀜 점·저장 안 한 변경 수도 새로)
