@@ -434,11 +434,13 @@ export class LeaseCtl {
     return {
       ...this.base(dev), on: this.fenceOn(), drainFor: df, policy: l.policy, scope: l.scope, rev: this.mirror.head,
       srvReady: !!this.srvReady, beatAgoS: l.holder === 'phone' ? Math.round((now - this.beatAt) / 1e3) : null,
-      denied: den && den > now ? Math.ceil((den - now) / 1e3) : 0, msg: this.msgFor(dev),
+      denied: den && den > now ? Math.ceil((den - now) / 1e3) : 0, msg: this.msgFor(dev), ...this.tgOf(),
       // 받은 폰에게: 마지막 기록 뒤 펜스를 지난 주문 (앱이 주문 의도로 맞춤)
       ...this.fiFor(dev),
     };
   }
+  // 🔁 v227 반복 검사 3: 서버에 텔레그램이 있나 (참/거짓만 · 값은 절대 안 넣음) → 폰이 정책과 상관없이 알림
+  tgOf() { try { return typeof this.d.tg === 'function' ? { tg: !!this.d.tg() } : {}; } catch { return {}; } }
   fiFor(dev) {
     const g = this.grantFI;
     return this.me(dev) && g && g.epoch === this.lease.epoch && g.dev === dev ? { fenceIntents: g.fenceIntents } : {};
@@ -480,7 +482,7 @@ export class LeaseCtl {
     const drain = this.me(b.dev) && L.phase === 'draining' && L.drainFor?.who === 'phone';
     // 🔁 v227 합치기: 받았지만 아직 받아 넣지 못한 주인 폰(ready false)에게는 펜스 기록도 (hb 가 GET /lease 보다 먼저 와도 잃지 않게 · 앱은 번호마다 한 번만 맞춤)
     const fi = this.me(b.dev) && b.ready === false ? this.fiFor(b.dev) : {};
-    return { code: 200, json: { ...this.base(b.dev), on: this.fenceOn(), drain, rev: this.mirror.head, policy: L.policy, scope: L.scope, ...fi } };
+    return { code: 200, json: { ...this.base(b.dev), on: this.fenceOn(), drain, rev: this.mirror.head, policy: L.policy, scope: L.scope, ...this.tgOf(), ...fi } };
   }
 
   // ── POST /lease/sleep ('나 잠든다' · 가능하면 일찍 넘겨받기)
@@ -493,6 +495,12 @@ export class LeaseCtl {
     if (b.pending && l.holder === 'server' && l.drainFor?.who === 'phone' && l.drainFor.dev === b.dev) {
       this.sleepDrain = { dev: b.dev, at: now }; // 이미 얼리는 중이면 넘겨준 뒤 바로 다시 받게
       if (l.phase === 'draining') this.undrainSlept(b.dev).catch(() => {});
+      return { code: 200, json: { ...this.base(b.dev), counted: true } };
+    }
+    // 🔁 v227 반복 검사 3: 다른 폰(A)에게 넘겨받기를 부탁한 폰(B)이 받기 전에 잠듦 → 넘겨주기 부탁을 거둠 (A 가 계속 매매 · 잠든 B 에게 넘겨 손절이 비지 않게)
+    if (b.pending && l.holder === 'phone' && l.phase === 'draining' && l.drainFor?.who === 'phone' && l.drainFor.dev === b.dev) {
+      this.persist({ ...l, phase: 'held', drainFor: null });
+      this.log('📱 넘겨받으려던 폰이 잠듦 → 지금 폰이 계속 매매');
       return { code: 200, json: { ...this.base(b.dev), counted: true } };
     }
     if (!this.me(b.dev)) return { code: 200, json: { ...this.base(b.dev), counted: false } };
@@ -523,7 +531,8 @@ export class LeaseCtl {
     this.lastHbAt = now;
     if (this.sleepDrain?.dev === D) this.sleepDrain = null; // 다시 부탁함 = 깨어 있음
     if (this.stopping) return { code: 200, json: { ...this.base(D), state: 'denied', retryS: 30, msg: '☁️ 서버를 끄거나 다시 켜는 중이에요 · 잠시 뒤 다시' } };
-    if (l.policy === 'view') return { code: 200, json: { ...this.base(D), state: 'view', msg: '☁️ 서버 보기 모드예요' } };
+    // 🔁 v227 반복 검사 3: 보기만이어도 아무도 안 가졌는데 서버가 못 맡으면(키 없음 · 앱 안 켜짐) 폰에게 (손절을 아무도 안 보지 않게)
+    if (l.policy === 'view' && !(l.holder === 'none' && (await this.cantTake()))) return { code: 200, json: { ...this.base(D), state: 'view', msg: '☁️ 서버 보기 모드예요' } };
     if (this.me(D)) return { code: 200, json: { ...this.base(D), state: 'granted', ...this.fiFor(D) } };
     // 🔁 v227 검사: 받는 임대(T1 · T4-dead · T3-fail · T3-dead · T3)는 모두 펜스 기록을 함께 줌 (그 뒤에 지난 주문을 빗썸 목록으로 맞춤)
     if (l.holder === 'none') {
@@ -582,9 +591,18 @@ export class LeaseCtl {
   }
 
   // ── POST /lease/release
-  release(b) {
-    if (!plain(b) || !this.me(b.dev) || b.epoch !== this.lease.epoch) return { code: 409, json: { error: 'stale', ...this.base(b?.dev) } };
+  async release(b) {
+    const bad = () => !plain(b) || !this.me(b.dev) || b.epoch !== this.lease.epoch;
+    if (bad()) return { code: 409, json: { error: 'stale', ...this.base(b?.dev) } };
     if (this.lease.phase === 'frozen') return { code: 409, json: { error: 'stale', ...this.base(b.dev) } };
+    // 🔁 v227 반복 검사 3: 다른 폰에게 넘겨주려고 놓는데(coop 'phone') 그사이 부탁이 거둬짐 (받을 폰이 잠듦) → 놓지 않음 (계속 매매)
+    if (b.coop === 'phone' && !(this.lease.phase === 'draining' && this.lease.drainFor?.who === 'phone' && this.lease.drainFor.dev !== b.dev)) return { code: 200, json: { ...this.base(b.dev), released: false, msg: '📱 넘겨받을 폰이 없어 이 폰이 계속 매매해요' } };
+    // 🔁 v227 반복 검사 3: 보기만으로 놓는데 서버가 지금 못 맡으면(키 없음 · 앱 안 켜짐) 놓지 않음 (아무도 손절을 안 보지 않게)
+    if (this.lease.policy === 'view' && !(this.lease.phase === 'draining' && this.lease.drainFor?.who === 'phone')) {
+      const why = await this.cantTake();
+      if (bad()) return { code: 409, json: { error: 'stale', ...this.base(b?.dev) } };
+      if (why) return { code: 200, json: { ...this.base(b.dev), released: false, keep: true, msg: why } };
+    }
     const acked = this.lastAck.get(b.dev) || 0;
     if (!(+b.rev >= acked)) return { code: 200, json: { ...this.base(b.dev), released: false, msg: '마지막 동기화를 먼저 받아 주세요', rev: acked } };
     const l = this.lease;
@@ -620,6 +638,14 @@ export class LeaseCtl {
   // ── 앱 쪽
   async appReady() {
     try { if (!(await this.app.ready())) return false; return (await this.app.proto()) >= 1; } catch { return false; }
+  }
+  // 🔁 v227 반복 검사 3: 서버가 지금 넘겨받을 수 없는 까닭 ('' = 맡을 수 있음) · 보기만에서 폰이 놓기 전에 봄
+  async cantTake() {
+    if (!this.srvReady || !(await this.appReady())) return '☁️ 서버 앱이 준비 안 돼 폰이 계속 매매해요';
+    if (this.d.hasKeys?.()) return '';
+    let mode = this.mirror.getJSON('settings')?.mode || ''; // orphanCheck 처럼: 거울 → 서버 앱 순
+    if (!mode && typeof this.app.status === 'function') { try { mode = (await this.app.status())?.mode || ''; } catch { mode = ''; } }
+    return mode === 'live' ? '☁️ 서버에 빗썸 키가 없어 폰이 계속 매매해요 (sudo pt-keys)' : '';
   }
   async srvGuard() {
     // 넘겨받아도 할 일이 있나: 근무 뜻(run) · 보유 · 주문 의도

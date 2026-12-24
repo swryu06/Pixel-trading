@@ -238,7 +238,7 @@ async function leaseRoutes(method, path, full, body, h, ctl) {
     if (method === 'POST' && path === '/lease/hb') return ctl.hb(b);
     if (method === 'POST' && path === '/lease/sleep') return ctl.sleep(b);
     if (method === 'POST' && path === '/lease/request') return await ctl.request(b);
-    if (method === 'POST' && path === '/lease/release') return ctl.release(b);
+    if (method === 'POST' && path === '/lease/release') return await ctl.release(b);
     if (method === 'GET' && path === '/sync/pull') return ctl.pull(q);
     if (method === 'POST' && path === '/sync/push') return ctl.push(h, b);
   } catch (e) { return { code: 500, json: { ok: false, msg: String(e?.code || e?.message || 'error').slice(0, 80) } }; }

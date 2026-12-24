@@ -17,24 +17,38 @@ VER=srv-4  # runner.mjs · lib.mjs · lease.mjs · mirror.mjs · synccore.mjs ·
 #  서버 프로그램이 답할 때만 봄 (답이 없으면 어차피 아무도 안 보므로 다시 까는 게 나음) · 꼭 필요하면 PT_FORCE=1
 #  🔁 반복 검사 2: 서버가 주인이어도 보유가 없고 근무가 꺼져 있으면 진행 (지킬 손절이 없음) · 다시 켜기 바로 앞에서도 다시 봄 (npm·크롬 받는 몇 분 사이에 서버가 넘겨받을 수 있음)
 #   PT_WAIT 초만큼 5초마다 다시 봄 (처음엔 0 · 다시 켜기 앞에서는 180) → 그래도 서버면 멈춤 (새 파일은 그대로 · 다시 돌리면 이어서)
-srv_busy() {  # 0 = 서버가 주인이고 보유·근무가 있음
-  [ -f /etc/pt-relay/fence-on ] && [ "${PT_FORCE:-}" != 1 ] && command -v node >/dev/null 2>&1 || return 1
+#  🔁 반복 검사 3: 주인 폰이 잠들어 있어도 멈춤 (다시 켜면 켜진 뒤 60초는 넘겨받지 않아 손절 공백이 15초 → 1분 넘게) · 앱을 연 채로 두면 진행
+#   펜스가 없는 예전(v226) 서버가 실전 매매 중(근무·보유)이어도 멈춤 (v226 '서버 보기'는 서버만 매매 → 다시 켜는 동안 손절이 안 나감)
+srv_busy() {  # 0 = 지금 다시 켜면 손절이 빔 (BUSY = server · phone · v226)
+  BUSY=''
+  [ "${PT_FORCE:-}" != 1 ] && command -v node >/dev/null 2>&1 || return 1
+  if [ -f /etc/pt-relay/fence-on ]; then FON=1; else FON=0; fi
   TOK0=$(cat /etc/pt-srv/srv-token 2>/dev/null || true)
   J0=$(curl -fsS --max-time 10 -H "X-PT-Srv: $TOK0" http://127.0.0.1:8790/status 2>/dev/null || true)
-  H0=$(printf '%s' "$J0" | node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { try { const j = JSON.parse(s), l = j.lease; const idle = j.ok === true && !j.running && Array.isArray(j.positions) && !j.positions.length; process.stdout.write(String((l && l.holder) || "") + (idle ? "-idle" : "")); } catch {} });' 2>/dev/null || true)
-  [ "$H0" = server ]
+  [ -n "$J0" ] || return 1
+  BUSY=$(printf '%s' "$J0" | PT_FON="$FON" node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { try { const j = JSON.parse(s), l = j.lease, fon = process.env.PT_FON === "1"; const pos = Array.isArray(j.positions) && j.positions.length > 0; const idle = j.ok === true && !j.running && Array.isArray(j.positions) && !pos; let o = ""; if (fon) { if (l && l.holder === "server" && !idle) o = "server"; else if (l && l.holder === "phone" && l.on !== false && l.policy !== "off" && !idle && (l.beatAgoS == null || l.beatAgoS > 15)) o = "phone"; } else if (j.ok === true && j.running && j.mode === "live" && pos && !(l && l.holder === "phone")) o = "v226"; process.stdout.write(o); } catch {} });' 2>/dev/null || true)
+  [ -n "$BUSY" ]
 }
 srv_guard() {  # $1 = 기다릴 초
   W0=${1:-0}; T0=0
   while srv_busy; do
     if [ "$T0" -ge "$W0" ]; then
-      echo "❌ ☁️ 서버가 매매 주인이에요 (보유·근무 있음) → 지금 다시 깔면 서버 프로그램이 다시 켜지는 1~2분 동안 손절이 안 나가요."
-      echo "   폰이 하나 더 있으면: 그 폰에서 근무를 켜서 넘겨받은 뒤(📱 폰) 다시 돌려 주세요."
-      echo "   아이폰 하나뿐이면: SSH 로 오면 앱이 잠들어 서버가 곧 다시 넘겨받아요 → 보유를 다 팔고 근무를 끈 뒤 돌리거나,"
+      if [ "$BUSY" = v226 ]; then
+        echo "❌ 예전(v226) 서버가 실전 매매 중이에요 (근무·보유 있음) → 지금 다시 깔면 서버가 다시 켜지는 1~2분 동안 아무도 손절을 안 내요."
+        echo "   서버 카드에서 보유를 팔고 서버 근무를 끈 뒤 다시 돌려 주세요."
+      elif [ "$BUSY" = phone ]; then
+        echo "❌ 📱 매매 주인 폰이 잠들어 있어요 → 지금 다시 깔면 서버가 다시 켜진 뒤 1분 넘게 아무도 손절을 안 내요."
+        echo "   폰에서 앱을 열어 근무를 켠 채로 두고(설치가 끝날 때까지 1~2분) 다시 돌려 주세요."
+      else
+        echo "❌ ☁️ 서버가 매매 주인이에요 (보유·근무 있음) → 지금 다시 깔면 서버 프로그램이 다시 켜지는 1~2분 동안 손절이 안 나가요."
+        echo "   폰이 하나 더 있으면: 그 폰에서 근무를 켜서 넘겨받은 뒤(📱 폰) 다시 돌려 주세요."
+        echo "   아이폰 하나뿐이면: 폰에서 앱을 연 채로 두면(넘겨받은 뒤 설치가 끝날 때까지 1~2분) 진행해요 · 아니면 보유를 다 팔고 근무를 끈 뒤 돌리세요."
+      fi
       echo "   조용한 시간에 1~2분 손절 공백을 감수하고: curl -fsSL $SRC/relay/srv-install.sh | sudo PT_FORCE=1 bash"
       exit 1
     fi
-    [ "$T0" = 0 ] && echo "⏳ ☁️ 서버가 매매 주인이에요 · 폰이 넘겨받길 ${W0}초까지 기다려요 (앱을 열어 근무 켜기)"
+    [ "$T0" = 0 ] && [ "$BUSY" != v226 ] && echo "⏳ 매매 주인이 손절을 보고 있어요 · 폰에서 앱을 연 채로 두세요 (설치가 끝날 때까지 1~2분 · ${W0}초까지 기다려요)"
+    [ "$BUSY" = v226 ] && T0=$W0 && continue
     sleep 5; T0=$((T0 + 5))
   done
 }

@@ -115,7 +115,7 @@ test('🧰 F1 거울에 기록이 있으면 거울이 맞음: 폰이 다 팔고 
   w.ctl.hb({ dev: PH, policy: 'handoff', polAt: 1, proto: 1 });
   await w.ctl.request({ dev: PH });
   phonePush(w, { state: { positions: [], orderIntents: [] }, run: { run: false }, settings: { mode: 'live' } });
-  const rel = w.ctl.release({ dev: PH, epoch: 1, rev: 99 });
+  const rel = await w.ctl.release({ dev: PH, epoch: 1, rev: 99 });
   assert.equal(rel.json.released, true); assert.equal(w.ctl.lease.holder, 'none');
   w.c.t += 120e3;
   assert.equal(await w.ctl.orphanCheck('T8'), false, '거울: 보유 없음');

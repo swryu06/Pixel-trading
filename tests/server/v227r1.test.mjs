@@ -121,7 +121,7 @@ test('🔁 반복1: srv-install stops when the server holds (fence on) · pt-key
     const r = spawnSync('sh', ['-c', script], { env: { PATH: `${bin}:${nodeDir}:/usr/bin:/bin`, ...env }, encoding: 'utf8' });
     return { code: r.status, out: r.stdout + r.stderr, calls: fsMod.existsSync(calls) ? fsMod.readFileSync(calls, 'utf8') : '' };
   };
-  const st = h => JSON.stringify({ ok: true, lease: { holder: h } });
+  const st = h => JSON.stringify({ ok: true, lease: { holder: h, ...(h === 'phone' ? { on: true, policy: 'handoff', beatAgoS: 3 } : {}) } }); // 🔁 반복3: 폰 주인은 살아 있음 (10초 소식)
   // srv-install 앞부분 (멈추기 검사)
   const si = read('relay/srv-install.sh');
   const a = si.indexOf('# 🔁 v227 반복 검사: ☁️ 서버가 매매 주인이면 멈춤'), b = si.indexOf('# 🧰 기다리기(sleep)로 막지 않음');

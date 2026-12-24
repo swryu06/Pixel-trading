@@ -131,7 +131,9 @@ export function makeSrvHost({ engine, S, ls, lease = null, sync = null, ver = ()
     takeover(arg = {}) {
       if (!lease?.holding) return { ok: false, msg: '주인이 아님' };
       tookOver = true; if (legacyT) { clearTimeout(legacyT); legacyT = null; }
-      try { const r = engine.takeover(arg || {}); render(); return r; } catch (e) { return { ok: false, msg: redact(String(e?.message || e)).slice(0, 200) }; }
+      // 🔁 v227 반복 검사 3: 'taking' 동안엔 주문 못 함 → 펜스 기록을 넣는 engine.takeover 와 같은 실행 안에서 held (그사이 끼는 주문 흐름 없음 · 저장도 막히지 않게 먼저)
+      const ph = lease.L.phase;
+      try { lease.tookOver?.(); const r = engine.takeover(arg || {}); render(); return r; } catch (e) { if (ph === 'taking') { lease.L.phase = 'taking'; lease.apply(); } return { ok: false, msg: redact(String(e?.message || e)).slice(0, 200) }; }
     },
     // 넘기기 직전: 주문 멈춤 (보기만) → 지금 주문·회의가 없으면 true
     freeze() { if (!lease) return srvIdle(engine); const idle = lease.freeze(); render(); return idle; },

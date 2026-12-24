@@ -92,10 +92,12 @@ case "$R" in
       echo "✅ 키 저장 · 서버 프로그램이 답이 없어 다시 켬. 1분 뒤 'sudo pt-srv-status' 로 확인하세요." ;;
   *)
     J=$(curl -fsS --max-time 10 -H "X-PT-Srv: $TOK" http://127.0.0.1:8790/status 2>/dev/null || true)
-    H=$(printf '%s' "$J" | node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { try { const l = JSON.parse(s).lease; process.stdout.write(String((l && l.holder) || "")); } catch {} });' 2>/dev/null || true)
+    # 🔁 반복 검사 3: 주인 폰이 잠들어 있어도(서버가 곧 넘겨받아야 함) · 펜스 없이 서버가 실전 매매 중이어도 다시 켜지 않음 (켜진 뒤 1분 넘게 손절 공백)
+    if [ -f /etc/pt-relay/fence-on ]; then FON=1; else FON=0; fi
+    H=$(printf '%s' "$J" | PT_FON="$FON" node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { try { const j = JSON.parse(s), l = j.lease, fon = process.env.PT_FON === "1"; const pos = Array.isArray(j.positions) && j.positions.length > 0; let o = String((l && l.holder) || ""); if (fon && l && l.holder === "phone" && l.on !== false && l.policy !== "off" && (l.beatAgoS == null || l.beatAgoS > 15)) o = "server"; if (!fon && j.ok === true && j.running && j.mode === "live" && pos && !(l && l.holder === "phone")) o = "server"; process.stdout.write(o); } catch {} });' 2>/dev/null || true)
     if [ "$H" = server ]; then
-      echo "✅ 키 저장 · ⚠ 서버 앱이 새 키를 아직 못 읽었어요. ☁️ 서버가 매매 중이라 다시 켜지 않았어요 (켜는 동안 손절이 안 나가요)."
-      echo "   폰을 열어 넘겨받은 뒤(📱 폰 표시) 다시: sudo pt-keys  (바뀐 게 없으면 Enter 만)"
+      echo "✅ 키 저장 · ⚠ 서버 앱이 새 키를 아직 못 읽었어요. 지금 다시 켜면 손절이 비어서(☁️ 서버가 매매 중이거나 📱 주인 폰이 잠듦) 다시 켜지 않았어요."
+      echo "   폰에서 앱을 열어 넘겨받은 뒤(📱 폰 표시) 앱을 연 채로 다시: sudo pt-keys  (바뀐 게 없으면 Enter 만)"
     else
       systemctl restart pt-srv
       echo "✅ 키 저장 · 서버 다시 켬. 1분 뒤 'sudo pt-srv-status' 로 확인하세요."

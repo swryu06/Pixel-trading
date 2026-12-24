@@ -107,7 +107,7 @@ test('🔁 반복2: srv-install 은 다시 켜기 바로 앞에서도 서버 주
     const a = si.indexOf('srv_busy() {'), b = si.indexOf('srv_guard "${PT_WAIT:-0}"');
     const fns = 'set -eu\nSRC=x\n' + si.slice(a, b).replaceAll('/etc/pt-relay/fence-on', flag);
     const run = (tail, env) => { if (existsSync(path.join(d, 'n'))) rmSync(path.join(d, 'n')); const r = spawnSync('sh', ['-c', fns + tail + '\necho PASSED'], { env: { PATH: `${bin}:${path.dirname(process.execPath)}:/usr/bin:/bin`, ...env }, encoding: 'utf8' }); return r.stdout + r.stderr; };
-    const st = (h, extra = {}) => JSON.stringify({ ok: true, running: true, positions: [{ m: 'KRW-BTC' }], lease: { holder: h }, ...extra });
+    const st = (h, extra = {}) => JSON.stringify({ ok: true, running: true, positions: [{ m: 'KRW-BTC' }], lease: { holder: h, ...(h === 'phone' ? { on: true, policy: 'handoff', beatAgoS: 3 } : {}) }, ...extra }); // 🔁 반복3: 폰 주인은 살아 있음
     assert.doesNotMatch(run('srv_guard 0', { STATUS: st('server') }), /PASSED/);
     assert.match(run('srv_guard 0', { STATUS: st('server') }), /아이폰 하나뿐이면/);
     assert.match(run('srv_guard 0', { STATUS: st('server', { running: false, positions: [] }) }), /PASSED/, '지킬 보유·근무 없음 → 진행');

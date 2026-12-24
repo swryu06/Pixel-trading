@@ -515,7 +515,9 @@ async function saveBackup() {
   bkDone(); bkMsg(`✓ ${name} 저장 (기록 ${Object.keys(b.data).length}종). '파일' 앱이나 iCloud에 보관하세요.`);
 }
 async function loadBackup(file) {
-  if (!SRV_HOST && lease.on === true && !lease.holding) { bkMsg('서버가 매매 중엔 불러오기 안 돼요'); return; } // 🔁 v227 매매 주인만 기록을 바꿈
+  if (!SRV_HOST && lease.on === null) { try { await lease.checkFence(); } catch { /* 아래에서 막음 */ } } // 🔁 v227 반복 검사 3: 서버 확인 중이면 먼저 확인
+  if (!SRV_HOST && lease.on === null) { bkMsg('☁️ 서버 확인 중이에요 · 잠시 뒤 다시'); return; }
+  if (!SRV_HOST && lease.on !== false && !lease.holding) { bkMsg('서버가 매매 중엔 불러오기 안 돼요'); return; } // 🔁 v227 매매 주인만 기록을 바꿈
   if (S.bigRO()) { bkMsg('💽 다른 창에서 이 앱이 켜져 있어 이 창에선 불러올 수 없어요 · 다른 창을 닫으면 이 창이 이어받아요 (잠시 뒤 다시)'); return; } // 🔧 v180 재검사: 읽기만 하는 창은 큰 기록을 못 써 불러온 기록이 사라짐
   let obj; try { obj = JSON.parse(await file.text()); } catch { $('#bk-msg').textContent = '✗ 파일을 읽지 못했습니다.'; return; }
   if (obj?.app && !confirm(`${String(obj.at || '').slice(0, 10)} 백업으로 기록을 덮어씁니다. 지금 보유 코인과 키는 그대로 둡니다. 계속할까요?`)) return;

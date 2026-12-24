@@ -107,7 +107,7 @@ const appAd = {
 };
 const ctl = new LeaseCtl({
   dir: LIB, markerDir: FENCE_DIR, journalFile: path.join(LIB, 'fence.jsonl'), flagFile: FLAG, fbLog: FB_LOG,
-  mirror, app: appAd, log, alert: (t, k) => alert(t, 'L-' + (k || 'misc')), hasKeys: () => hasKeys,
+  mirror, app: appAd, log, alert: (t, k) => alert(t, 'L-' + (k || 'misc')), hasKeys: () => hasKeys, tg: () => !!tg,
 });
 
 // ── 페이지를 열고 닫는 일은 한 번에 하나만 (겹치면 앱이 두 개 떠서 두 번 살 수 있음)
