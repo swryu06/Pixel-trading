@@ -24,7 +24,7 @@ import { taroScale } from './taropromo.js'; // 📈 코드 점수 → AI 민재 
 import { taroTi } from './tarolearn.js'; // 🔧 민재 코드 입력을 점수판 기록(ti)에
 import { numTable, numText, verifyClaim, CAT, ruleKo, DEBATE_KEYS, debateTable } from './numbers.js'; // 🗣 숫자 토론: 숫자표 · 코드 검산
 import { csLine } from './consensus.js'; // 🤝 v180 합의실 한 줄 (도현·승우만)
-import { voteOf, vsMult, vsText, vsMode, escMode, escOf, escLive, logEsc, ESC_KO } from './votesize.js'; // 🗳⚖ v226.12
+import { voteOf, vsMult, vsText, vsMode, escMode, escOf, escUp, logEsc, ESC_KO } from './votesize.js'; // 🗳⚖ v226.12
 import { whyRes } from './whynot.js'; import { claimKo as inspClaim } from './inspect.js'; // 🔍 v223 왜 안 샀나 한 줄 (그림만)
 import { cnRows } from './cncard.js'; // 🤝 v197 합의 카드: 마지막 회의의 합의 있는 후보 전부 (그림만)
 import { cnbApply, CNB } from './cnbonus.js'; // 🤝 v182 합의 가점
@@ -1168,10 +1168,11 @@ export async function runResearch(llm, ctx, io) {
     const skip0 = aceSkip(ctx.cfg, code, undefined, via);
     // 🗳⚖ v226.12 (votesize.js): 표 k/nv · 코드 판정인데 표가 크게 갈림 → 그림자: 기록만 (AI 안 부름) · 증명 + ⚙ 자동: 진짜 승우(AI)에게
     const vsv = (() => { try { return escMode(ctx.cfg) === 'off' && vsMode(ctx.cfg) === 'off' ? null : voteOf(cn0); } catch { return null; } })();
-    const vsE = skip0 && escMode(ctx.cfg) !== 'off' ? escOf(code, z, vsv) : null, vsUp = !!vsE && (() => { try { return escLive(ctx.cfg); } catch { return false; } })();
+    const vsE = skip0 && escMode(ctx.cfg) !== 'off' ? escOf(code, z, vsv) : null, vsUp = !!vsE && (() => { try { return escUp(vsE, ctx.cfg); } catch { return false; } })(); // 🔧 v226.12 검사: 실전은 증명한 buyLo 만 (holdHi 는 늘 기록만)
     if (skip0 && vsv && escMode(ctx.cfg) !== 'off') logEsc({ m: pick.market, c: code.decision, z: z?.verdict || null, k: vsv.k, nv: vsv.nv, e: vsE || 0, ...(vsUp ? { up: 1 } : {}) });
     const skip = skip0 && !vsUp;
     if (skip && code?.decision === 'BUY' && vsv && escMode(ctx.cfg) !== 'off') out.vsE = vsE ? 1 : 0; // 코드 매수 거래 성적 (갈림 vs 안 갈림)
+    else if (vsUp && vsE === 'buyLo') out.vsE = 2; // 🔧 v226.12 검사: AI 승우가 다시 본 갈림 (산 것만 거래에 남음 · 성적표에서 따로 봄 · 증명엔 안 섞음)
     // 🔍 증명된 다인이 '안 사기': 🎲 표본 감사(4개 중 1개)가 아니면 승우를 안 부르고 여기서 끝 (AI 0원 · 회의실 매수를 모름 → 기록 ip.x)
     //  표본 감사면 승우를 예전 지시문 그대로(다인 줄 없이) 불러 판단만 기록 → 아래에서 'insp' 로 끝 (절대 안 삼) · 증명·되돌리기가 이 줄로 회의실 판단과 비교
     //  (코드 판정 skip 은 0원이라도 표본만: 거른 후보 중 회의실 판단을 아는 줄이 고르게 뽑히게)

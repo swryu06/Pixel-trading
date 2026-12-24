@@ -53,9 +53,9 @@ export function vsFit(x, krw, planAt) {
   if (!(krw > 0) || !fin(x) || x === 1) return { krwN: krw, r: 1, sz: null };
   let a = null; try { a = planAt(x); } catch { a = null; }
   if (!a || !(a.krw > 0) || a.reject) return { krwN: krw, r: 1, sz: null }; // 최소 주문 등으로 못 맞추면 그대로
-  const cap = x > 1 ? Math.floor(krw * x) : krw, kn = Math.min(a.krw, cap);
+  const cap = x > 1 ? Math.floor(krw * x + 1e-6) : krw, kn = Math.min(a.krw, cap);
   if (x > 1 ? kn <= krw : kn >= krw) return { krwN: krw, r: 1, sz: null }; // 한도·바닥 때문에 금액이 같음
-  return { krwN: kn, r: Math.floor(kn / krw * 1000) / 1000, sz: kn === a.krw ? a : { ...a, krw: kn } };
+  return { krwN: kn, r: Math.floor(kn / krw * 1000) / 1000, sz: kn === a.krw ? a : { ...a, krw: kn, ...(fin(a.maxLossKRW) ? { maxLossKRW: Math.round(a.maxLossKRW * kn / a.krw) } : {}) } };
 }
 
 // ⚖ 갈림 (순수): code 코드 판정 · z 도현 판정 · v 표 → 'buyLo' | 'holdHi' | null
@@ -68,6 +68,9 @@ export function escOf(code, z, v) {
   return null;
 }
 export const ESC_KO = { buyLo: '코드 매수인데 찬성 적음', holdHi: '코드 보류인데 찬성 많음' };
+// 🔧 v226.12 검사: 증명(escProof)은 코드 매수(buyLo) 성적만 봄 → 실전으로 AI 에게 넘기는 건 buyLo 만 · holdHi 는 늘 기록만 (AI 0원 · 보류가 매수로 안 바뀜)
+export const ESC_LIVE = new Set(['buyLo']);
+export const escUp = (e, cfg, s) => !!e && ESC_LIVE.has(e) && escLive(cfg, s);
 
 // ── 저장 ────────────────────────────────────────────────────────────────
 export const vsState = () => { try { const s = load(VS.stKey, null); return s && typeof s === 'object' && !Array.isArray(s) ? s : {}; } catch { return {}; } };
@@ -78,6 +81,8 @@ export const escLive = (cfg, s = vsState()) => escMode(cfg) === 'auto' && s?.b?.
 
 // ── 증명 (순수) ─────────────────────────────────────────────────────────
 const good = t => t && fin(t.pnl) && fin(t.pct) && !t.orphan && !t.gone;
+// 🔧 v226.12 검사: 다른 증명처럼 지금 방식(cfg.mode: 모의·실전·수동) 거래만 (mode 없으면 전부)
+const inMode = (t, mode) => !mode || t?.mode === mode;
 const dayOf = t => kstDay(Date.parse(t.at));
 // 거래 하나: 조절했다면 더 번 몫 (기준 금액 대비 %) · 손익은 수수료·미끄러짐까지 뺀 실제 손익
 //  그림자: 실제 = 기준 금액 → 조절 = 손익 × r · 실전: 실제 = 조절 금액 → 기준 = 손익 ÷ r
@@ -86,9 +91,9 @@ export function vsDelta(t) {
   return { d: rnd(t.pct * (r - 1), 4), krw: rnd(t.vs.live ? t.pnl * (1 - 1 / r) : t.pnl * (r - 1), 2), base: rnd(t.vs.live ? t.pnl / r : t.pnl, 2), nudge: rnd(t.vs.live ? t.pnl : t.pnl * r, 2) };
 }
 const sumBy = (xs, key) => { const m = new Map(); for (const x of xs) m.set(key(x), (m.get(key(x)) || 0) + x.d); return m; };
-export function vsProof(trades, from = null) {
+export function vsProof(trades, from = null, mode = null) {
   const xs = [];
-  for (const t of trades || []) { if (!t?.vs) continue; const dd = vsDelta(t); if (!dd) continue; const day = dayOf(t); if (!day || (from && day <= from)) continue; xs.push({ day, m: t.market, ...dd }); }
+  for (const t of trades || []) { if (!t?.vs || !inMode(t, mode)) continue; const dd = vsDelta(t); if (!dd) continue; const day = dayOf(t); if (!day || (from && day <= from)) continue; xs.push({ day, m: t.market, ...dd }); }
   const byDay = sumBy(xs, x => x.day), days = [...byDay.keys()].sort(), ds = days.map(d => byDay.get(d)), T = dayT(ds);
   const tot = ds.reduce((a, b) => a + b, 0), byCoin = sumBy(xs, x => x.m);
   const topCoin = Math.max(0, ...byCoin.values()), topDay = Math.max(0, ...ds);
@@ -102,8 +107,8 @@ export function vsProof(trades, from = null) {
 const mv = a => { const n = a.length; if (!n) return { n, m: null, v: null }; const m = a.reduce((s, x) => s + x, 0) / n; return { n, m, v: n > 1 ? a.reduce((s, x) => s + (x - m) ** 2, 0) / (n - 1) : 0 }; };
 const welch = (a, b) => { const A = mv(a), B = mv(b); if (A.n < 2 || B.n < 2) return null; const se = Math.sqrt(A.v / A.n + B.v / B.n); return se > 0 ? (A.m - B.m) / se : A.m < B.m ? -99 : A.m > B.m ? 99 : 0; };
 // B: 코드가 판정한 매수 거래 (vsE 0 안 갈림 · 1 갈림)
-export function escProof(trades, from = null) {
-  const T = (trades || []).filter(t => good(t) && (t.vsE === 0 || t.vsE === 1) && (!from || dayOf(t) > from));
+export function escProof(trades, from = null, mode = null) {
+  const T = (trades || []).filter(t => good(t) && inMode(t, mode) && (t.vsE === 0 || t.vsE === 1) && (!from || dayOf(t) > from));
   const S = T.filter(t => t.vsE === 1), N = T.filter(t => t.vsE === 0), sp = S.map(t => t.pct), np = N.map(t => t.pct);
   const days = new Set(S.map(dayOf)).size, ms = mv(sp).m, mn = mv(np).m, t = welch(sp, np);
   const worst = key => { const m = new Map(); for (const x of S) m.set(key(x), (m.get(key(x)) || 0) + x.pct); let w = null; for (const [k, v] of m) if (w == null || v < m.get(w)) w = k; return w; };
@@ -116,11 +121,13 @@ export function escProof(trades, from = null) {
 export function escRate(escs, aceKrw = VS.aceKrw, now = Date.now(), days = 7) {
   const from = now - days * 86400e3, xs = (escs || []).filter(r => fin(r?.at) && r.at >= from);
   const e = xs.filter(r => r.e), d = Math.max(1, new Set(xs.map(r => kstDay(r.at))).size);
-  return { n: xs.length, e: e.length, buyLo: e.filter(r => r.e === 'buyLo').length, holdHi: e.filter(r => r.e === 'holdHi').length, perDay: rnd(e.length / d, 2), krwDay: Math.round(e.length / d * aceKrw), days: d };
+  const up = e.filter(r => ESC_LIVE.has(r.e)).length; // 켜면 AI 부를 것 = buyLo 만 (holdHi 는 기록만)
+  return { n: xs.length, e: e.length, buyLo: e.filter(r => r.e === 'buyLo').length, holdHi: e.filter(r => r.e === 'holdHi').length, perDay: rnd(up / d, 2), krwDay: Math.round(up / d * aceKrw), days: d };
 }
-// 승우 한 번 값: 최근 30일 승우 AI 비용 ÷ 부른 수 (없으면 어림 60원)
+// 승우 한 번 값 (어림): 최근 30일 승우 AI 비용(aicost · 부를 때마다 셈) ÷ 부른 수(aicache n) · 같은 날만 (없으면 어림 60원)
+//  🔧 v226.12 검사: aicache.krw 는 출력 값을 아는 호출만 더해 n 과 안 맞음 → aicost 로 (복기·조정도 승우 이름이면 같이 섬 · 어림)
 export function aceKrw() {
-  try { const c = load('aicache', {}) || {}; let krw = 0, n = 0; for (const m of Object.values(c)) { const a = m?.ACE; if (a?.n > 0 && a.krw > 0) { krw += a.krw; n += a.n; } } return n > 0 ? Math.round(krw / n) : VS.aceKrw; } catch { return VS.aceKrw; }
+  try { const c = load('aicache', {}) || {}, k = load('aicost', {}) || {}; let krw = 0, n = 0; for (const [d, m] of Object.entries(c)) { const a = m?.ACE, w = +k?.[d]?.ACE; if (a?.n > 0 && w > 0) { krw += w; n += a.n; } } return n > 0 ? Math.round(krw / n) : VS.aceKrw; } catch { return VS.aceKrw; }
 }
 // 하루 한 번 (순수): 2번 연속 → 켬 · 켜진 동안 풀리면 끔 (그 뒤 날짜로만)
 function stepOne(s0, P, ld, now) {
@@ -130,12 +137,12 @@ function stepOne(s0, P, ld, now) {
   else if (!P.ok) { change = 'off'; Object.assign(s, { on: false, up: 0, at: now, cut: ld }); }
   return { s, change };
 }
-export function vsStep(s0, trades, now = Date.now()) {
+export function vsStep(s0, trades, now = Date.now(), mode = null) {
   const s = { ...(s0 && typeof s0 === 'object' ? s0 : {}) }, today = kstDay(now), ld = kstDay(now - 86400e3);
   if (s.seen === today) return { s, changes: [] };
   s.seen = today;
   const done = (trades || []).filter(t => t?.at && dayOf(t) <= ld); // 닫힌 날만
-  const PA = vsProof(done, s.a?.cut || null), PB = escProof(done, s.b?.cut || null), changes = [];
+  const PA = vsProof(done, s.a?.cut || null, mode), PB = escProof(done, s.b?.cut || null, mode), changes = [];
   const a = stepOne(s.a, PA, ld, now), b = stepOne(s.b, PB, ld, now);
   s.a = { ...a.s, look: { day: today, ...PA } }; s.b = { ...b.s, look: { day: today, ...PB } };
   if (a.change) changes.push({ kind: a.change, dev: 'size', ...PA });
@@ -151,15 +158,16 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<':
 const won = v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(Math.round(v || 0)).toLocaleString()}원`;
 export function vsCardHtml(cfg = {}, now = Date.now(), { trades = null, escs = null, st = null } = {}) {
   try {
-    const T = trades || load('journal', []) || [], s = st || vsState(), A = vsProof(T, s.a?.cut || null), B = escProof(T, s.b?.cut || null), R = escRate(escs || escLog(), aceKrw(), now);
+    const T = trades || load('journal', []) || [], s = st || vsState(), md = cfg?.mode || null, A = vsProof(T, s.a?.cut || null, md), B = escProof(T, s.b?.cut || null, md), R = escRate(escs || escLog(), aceKrw(), now);
+    const U = T.filter(t => good(t) && inMode(t, md) && t.vsE === 2), mU = U.length ? rnd(U.reduce((a, t) => a + t.pct, 0) / U.length, 3) : null; // AI 가 다시 보고 산 갈림 매수
     const ma = vsMode(cfg), mb = escMode(cfg), la = sizeLive(cfg, s), lb = escLive(cfg, s);
     const sa = ma === 'off' ? '끔' : la ? '켜짐 (실전)' : s.a?.on ? '증명됨 (⚙ 그림자)' : '그림자';
     const sb = mb === 'off' ? '끔' : lb ? '켜짐 (실전)' : s.b?.on ? '증명됨 (⚙ 그림자)' : '그림자';
     return `<div class="lvsub vscard"><p><b>🗳 다수결 크기</b> · ${sa}</p>`
       + `<p class="note">거래 ${A.n}/${VS.minN} · 날짜 ${A.B}/${VS.minDays} · t ${A.t ?? '—'} / ${A.crit} · 실제 ${won(A.base)} → 조절했다면 ${won(A.nudge)} (차이 ${won(A.krw)} · 비용 뺌)${A.n && !A.robust ? ' · 한 코인·하루 몰림' : ''}</p>`
       + `<p><b>⚖ 갈리면 AI로</b> · ${sb}</p>`
-      + `<p class="note">코드 판정 7일 ${R.n}번 중 갈림 ${R.e}번 (매수인데 찬성 적음 ${R.buyLo} · 보류인데 찬성 많음 ${R.holdHi}) · 하루 ${R.perDay}번 · 켜면 AI 약 ${R.krwDay.toLocaleString()}원/일</p>`
-      + `<p class="note">코드 매수 성적: 갈림 ${B.nS}/${VS.escMinN}번 평균 ${B.mS ?? '—'}% · 안 갈림 ${B.nN}번 ${B.mN ?? '—'}% · t ${B.t ?? '—'} / −${VS.escT}</p></div>`;
+      + `<p class="note">코드 판정 7일 ${R.n}번 중 갈림 ${R.e}번 (매수인데 찬성 적음 ${R.buyLo} · 보류인데 찬성 많음 ${R.holdHi}) · 켜면 AI ${R.perDay}번/일 · 약 ${R.krwDay.toLocaleString()}원/일 (보류인데 찬성 많음은 기록만)</p>`
+      + `<p class="note">코드 매수 성적: 갈림 ${B.nS}/${VS.escMinN}번 평균 ${B.mS ?? '—'}% · 안 갈림 ${B.nN}번 ${B.mN ?? '—'}% · t ${B.t ?? '—'} / −${VS.escT}${U.length ? ` · AI가 다시 보고 산 것 ${U.length}번 ${mU}%` : ''}</p></div>`;
   } catch { return ''; }
 }
 
@@ -171,7 +179,9 @@ export const methods = {
       if (vsMode(this.cfg) === 'off') return null;
       const m = vsMult(voteOf(sb)); if (!m) return null;
       const f = vsFit(m.x, krw, planAt), live = sizeLive(this.cfg) && !!f.sz;
-      return { rec: { x: m.x, k: m.k, nv: m.nv, r: f.r, ...(live ? { live: 1 } : {}) }, live, sz: live ? f.sz : null, why: `🗳 분석 직원 ${m.k}/${m.nv} 찬성 ×${m.x}` };
+      // say: 실제로 맞춘 배수 (note 의 ×1.15 는 목표 · 한도·위험 줄이기 때문에 ×1 일 수 있음)
+      return { rec: { x: m.x, k: m.k, nv: m.nv, r: f.r, ...(live ? { live: 1 } : {}) }, live, sz: live ? f.sz : null, why: `🗳 분석 직원 ${m.k}/${m.nv} 찬성 ×${f.r}`,
+        say: `🗳 ${m.k}/${m.nv} 찬성 → 크기 ×${f.r}${f.r === 1 && m.x !== 1 ? ` (×${m.x} 못 씀: 한도·위험 줄이기)` : ''} (${live ? '적용' : '그림자'})` };
     } catch { return null; }
   },
   vsInfo() { try { const s = vsState(); return { size: vsMode(this.cfg), esc: escMode(this.cfg), sizeLive: sizeLive(this.cfg, s), escLive: escLive(this.cfg, s) }; } catch { return null; } },
@@ -179,7 +189,7 @@ export const methods = {
     try {
       if (vsMode(this.cfg) === 'off' && escMode(this.cfg) === 'off') return null;
       const s0 = vsState(); if (s0.seen === kstDay(now)) return null;
-      const { s, changes } = vsStep(s0, load('journal', []) || [], now); save(VS.stKey, s);
+      const { s, changes } = vsStep(s0, load('journal', []) || [], now, this.cfg?.mode || null); save(VS.stKey, s);
       for (const c of changes) this.log?.(vsChangeText(c), 'ACE');
       return changes;
     } catch { return null; }

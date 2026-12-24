@@ -68,12 +68,12 @@ test('그림자: 실제 크기·주문 그대로 (sz 없음 · live 없음) · �
   assert.equal(V.escLive({ voteEsc: 'auto' }), true);
   assert.equal(V.vsMode({}), 'shadow'); assert.equal(V.escMode({}), 'shadow'); assert.equal(S.DEFAULT_SETTINGS.voteSize, 'shadow'); assert.equal(S.DEFAULT_SETTINGS.voteEsc, 'shadow');
   const e = read('app/js/engine.js');
-  assert.match(e, /if \(vsR\?\.live && vsR\.sz\) \{ Object\.assign\(sz, vsR\.sz\); multWhy\.push\(vsR\.why\); \}/, '실제 금액은 실전일 때만 바뀜');
+  assert.match(e, /if \(vsR\?\.live && vsR\.sz\) \{ Object\.assign\(sz, vsR\.sz\); mult \*= vsR\.rec\.r; multWhy\.push\(vsR\.why\); \}/, '실제 금액은 실전일 때만 바뀜');
   assert.match(e, /!probe && !scoutPos && !res\.bigIn && !res\.extra && !res\.sizeX && res\.ace\?\.decision === 'BUY'/, '승우가 산 보통 매수만');
   assert.match(e, /\.\.\.\(vsR\?\.rec \? \{ vs: vsR\.rec \} : \{\}\)/); assert.match(e, /\.\.\.\(pos\.vs \? \{ vs: pos\.vs \} : \{\}\)/);
   const a = read('app/js/agents.js');
   assert.match(a, /const skip = skip0 && !vsUp;/, '⚖ 그림자: 코드 판정 그대로 (AI 안 부름)');
-  assert.match(a, /vsUp = !!vsE && \(\(\) => \{ try \{ return escLive\(ctx\.cfg\); \}/);
+  assert.match(a, /vsUp = !!vsE && \(\(\) => \{ try \{ return escUp\(vsE, ctx\.cfg\); \}/);
   mem.clear();
 });
 
@@ -89,7 +89,7 @@ test('⚖ 갈림 정의: 코드 매수 + 찬성 ≤ 2/6 · 코드 보류 + 도�
   assert.equal(V.escOf(null, zb, { k: 0, nv: 6 }), null); assert.equal(V.escOf(B, zb, null), null); assert.equal(V.escOf(B, zb, { k: NaN, nv: 6 }), null);
   const now = Date.parse('2026-12-20T03:00:00Z');
   const R7 = V.escRate([{ at: now - 3600e3, e: 'buyLo' }, { at: now - 7200e3, e: 0 }, { at: now - 86400e3 - 5, e: 'holdHi' }, { at: now - 30 * 86400e3, e: 'buyLo' }], 50, now);
-  assert.equal(R7.n, 3); assert.equal(R7.e, 2); assert.equal(R7.days, 2); assert.equal(R7.perDay, 1); assert.equal(R7.krwDay, 50);
+  assert.equal(R7.n, 3); assert.equal(R7.e, 2); assert.equal(R7.days, 2); assert.equal(R7.perDay, 0.5, 'AI 부를 것 = buyLo 만'); assert.equal(R7.krwDay, 25);
 });
 
 const tr = (day, market, pct, r, o = {}) => ({ at: `${day}T03:00:00.000Z`, market, pct, pnl: Math.round(pct * 1000), vs: { x: r > 1 ? 1.15 : 0.7, k: 5, nv: 6, r }, ...o });
@@ -135,14 +135,77 @@ test('NaN·합의 없음 → 아무것도 안 함 · 카드 · 장치 줄 · ⚙
   assert.equal(V.vsText(null), ''); assert.equal(V.vsText(V.vsMult({ k: 5, nv: 6 })), '🗳 5/6 찬성 → 크기 ×1.15 (그림자)');
   assert.equal(V.vsText(V.vsMult({ k: 1, nv: 6 }), true), '🗳 1/6 찬성 → 크기 ×0.7 (적용)');
   const html = V.vsCardHtml({}, Date.now(), { trades: [], escs: [] });
-  assert.match(html, /🗳 다수결 크기<\/b> · 그림자/); assert.match(html, /⚖ 갈리면 AI로<\/b> · 그림자/); assert.match(html, /AI 약 0원\/일/);
+  assert.match(html, /🗳 다수결 크기<\/b> · 그림자/); assert.match(html, /⚖ 갈리면 AI로<\/b> · 그림자/); assert.match(html, /약 0원\/일/);
   assert.equal(V.methods.vsTick.call({ cfg: { voteSize: 'off', voteEsc: 'off' } }), null);
   const rows = L.leverRows({}); const vs = rows.find(r => r.key === 'voteSize'), ve = rows.find(r => r.key === 'voteEsc');
-  assert.equal(vs.state, 'shadow'); assert.equal(vs.kind, 'size'); assert.equal(vs.fam, false); assert.equal(ve.state, 'shadow'); assert.ok(!vs.err && !ve.err);
+  assert.equal(vs.state, 'shadow'); assert.equal(vs.kind, 'size'); assert.equal(vs.fam, true, '📋 묶음'); assert.equal(ve.state, 'shadow'); assert.ok(!vs.err && !ve.err);
   assert.equal(L.leverRows({ voteSize: 'auto' }).find(r => r.key === 'voteSize').state, 'wait');
   assert.match(read('app/index.html'), /<select name="voteSize"><option value="shadow">/); assert.match(read('app/index.html'), /<select name="voteEsc"><option value="shadow">/);
   assert.match(read('app/js/main.js'), /c\.voteSize = VS_MODES\.includes\(v\) \? v : 'shadow'/); assert.match(read('app/js/main.js'), /vsCardHtml\(engine\.cfg, Date\.now\(\)\)/);
   assert.match(read('app/js/agents.js'), /\{ t: '🗳 다수결', body: vsL \}/);
   const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v226\.12';$/m); assert.match(sw, /'js\/votesize\.js'/);
   assert.match(read('app/README.md'), /v226\.12: 다수결 크기 조절/);
+});
+
+// ── 🔧 v226.12 검사 고침 ─────────────────────────────────────────────────
+test('검사 1·2: 키우기는 따로 증명된 줄이기·✖ 조합 뒤엔 안 함 · 계획 크기 몫까지만 (한도 위로 안 감) · note 아닌 실제 배수 말함', () => {
+  const e = read('app/js/engine.js');
+  assert.match(e, /const vsNoUp = riskShrink \|\| cx\?\.x > 1 \|\| !!\(res\.gray \|\| res\.lr \|\| res\.evIn \|\| res\.cbIn \|\| res\.pkIn\)/);
+  assert.match(e, /if \(k > 1 && vsNoUp\) return null;/);
+  assert.match(e, /Math\.max\(szIn\.guardMult, 1 \/ planK\)/);
+  // 같은 계산을 sizePlan 으로: 🎯 시험 ×0.5 (riskShrink) → 6/6 이어도 그대로 · 계획 size_pct 50 · 승우 ×1 → ×1.2 까지 (손실 한도 안)
+  const cfg = { riskPerTradePct: 1, maxPositionPct: 30, feePct: 0.04, slippagePct: 0.05, minSizePct: 10 };
+  const mk = (gm, sp, noUp) => { const szIn = { price: 1000, plan: { stop_price: 990, target_price: 1020, size_pct: sp }, atrPct: 0.5, cfg, equity: 1e6, cash: 1e6, guardMult: gm, scalp: true }, planK = Math.min(1, Math.max(0.25, (sp || 100) / 100));
+    const at = k => { if (k > 1 && noUp) return null; const g = Math.min(szIn.guardMult * k, Math.max(szIn.guardMult, 1 / planK)), a = R.sizePlan({ ...szIn, guardMult: g }); return a.reject ? null : a; };
+    return { base: R.sizePlan(szIn), at }; };
+  const cut = mk(0.5, 100, true); assert.equal(V.vsFit(1.2, cut.base.krw, cut.at).r, 1, '증명된 ×0.5 를 되돌리지 않음');
+  const half = mk(1, 50, false), f = V.vsFit(1.2, half.base.krw, half.at), full = mk(1, 100, false).base;
+  assert.ok(f.r > 1 && f.krwN <= full.krw, `${half.base.krw} → ${f.krwN} ≤ ${full.krw}`);
+  assert.ok(f.sz.maxLossKRW <= full.maxLossKRW, '손실 한도 안');
+  const fl = mk(1, 100, false); assert.equal(V.vsFit(1.2, fl.base.krw, fl.at).r, 1, '이미 손실·한 종목 한도 꽉 참 → ×1');
+  const d = mk(0.5, 100, true), dn = V.vsFit(0.7, d.base.krw, d.at); assert.ok(dn.r < 1, '줄이기(×0.7)는 그대로 됨');
+  // maxLossKRW 를 맞춘 금액으로
+  const capd = V.vsFit(1.15, 100000, () => ({ krw: 200000, maxLossKRW: 4000 })); assert.equal(capd.krwN, 115000); assert.equal(capd.sz.maxLossKRW, 2300);
+  // 실제 배수 말하기
+  const at = k => ({ krw: Math.floor(100000 * Math.min(k, 1)), stopPct: 1 });
+  const r = V.methods.vsFor.call({ cfg: {} }, { cnK: 6, cnV: 6 }, 100000, at);
+  assert.equal(r.rec.r, 1); assert.match(r.say, /×1 \(×1\.2 못 씀: 한도·위험 줄이기\) \(그림자\)/);
+  assert.match(e, /if \(vsR\?\.say\) this\.log\?\.\(/);
+});
+
+test('검사 3: ⚖ 실전으로 AI 에게 넘기는 건 증명한 buyLo 만 · holdHi 는 늘 기록만 · AI 가 다시 본 매수는 vsE 2 (증명엔 안 섞음)', () => {
+  mem.clear();
+  S.save(V.VS.stKey, { b: { on: true } });
+  assert.equal(V.escUp('buyLo', { voteEsc: 'auto' }), true);
+  assert.equal(V.escUp('holdHi', { voteEsc: 'auto' }), false, 'holdHi 는 증명 안 됨 → AI 안 부름');
+  assert.equal(V.escUp('buyLo', {}), false, '그림자');
+  assert.equal(V.escUp(null, { voteEsc: 'auto' }), false);
+  const a = read('app/js/agents.js');
+  assert.match(a, /else if \(vsUp && vsE === 'buyLo'\) out\.vsE = 2;/);
+  assert.equal((read('app/js/engine.js').match(/\[0, 1, 2\]\.includes\((res|p|pos)\.vsE\)/g) || []).length, 3, '계획 → 보유 → 거래로 vsE 2 도 옮김');
+  const T = [{ at: '2026-11-01T03:00:00.000Z', market: 'A', pct: 1, pnl: 10, vsE: 2 }];
+  assert.equal(V.escProof(T).nS, 0); assert.equal(V.escProof(T).nN, 0);
+  assert.match(V.vsCardHtml({}, Date.now(), { trades: T, escs: [] }), /AI가 다시 보고 산 것 1번 1%/);
+  mem.clear();
+});
+
+test('검사 4: 증명·성적표는 지금 방식(cfg.mode) 거래만', () => {
+  const D = days(12), coins = ['A', 'B', 'C', 'D'];
+  const good = D.flatMap((d, i) => [0, 1, 2].map(j => tr(d, coins[(i + j) % 4], 1 + 0.1 * ((i + j) % 3), 1.15, { mode: 'dry' })));
+  assert.equal(V.vsProof(good, null, 'dry').ok, true); assert.equal(V.vsProof(good, null, 'live').n, 0, '모의 거래는 실전 증명에 안 섞임');
+  const E = [{ at: '2026-11-01T03:00:00.000Z', market: 'A', pct: -1, pnl: -10, vsE: 1, mode: 'dry' }];
+  assert.equal(V.escProof(E, null, 'live').nS, 0); assert.equal(V.escProof(E, null, 'dry').nS, 1);
+  const r = V.vsStep({}, good, Date.parse('2026-11-14T05:00:00Z'), 'live'); assert.equal(r.s.a.look.n, 0);
+  assert.match(V.vsCardHtml({ mode: 'live' }, Date.now(), { trades: good, escs: [] }), /거래 0\/30/);
+  assert.match(read('app/js/votesize.js'), /vsStep\(s0, load\('journal', \[\]\) \|\| \[\], now, this\.cfg\?\.mode \|\| null\)/);
+});
+
+test('검사 6: 승우 한 번 값 = aicost ÷ aicache n (같은 날) · 없으면 60원', () => {
+  mem.clear();
+  assert.equal(V.aceKrw(), 60);
+  S.save('aicache', { '2026-12-01': { ACE: { n: 10, krw: 30 } }, '2026-12-02': { ACE: { n: 5 } } });
+  S.save('aicost', { '2026-12-01': { ACE: 500 }, '2026-12-02': { ACE: 400 } });
+  assert.equal(V.aceKrw(), 60, '(500 + 400) ÷ 15');
+  S.save('aicost', { '2026-12-01': { ACE: 1000 } }); assert.equal(V.aceKrw(), 100, 'aicost 없는 날은 안 셈');
+  mem.clear();
 });

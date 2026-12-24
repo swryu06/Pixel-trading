@@ -138,8 +138,8 @@ export const LEVERS = [
     read: cfg => ({ mode: macroOn(cfg) ? 'auto' : 'off', on: macroOn(cfg), was: false, ev: { ...ev({}, 0, 0), txt: '정해진 일정 규칙' }, at: null, look: '' }) },
   { key: 'cnSplit', ko: '🤝 의견 갈림 조심', who: 'CONS', kind: 'buy-less', fam: false, eff: '분석 직원 6명 의견이 크게 갈린 후보는 크기 ×0.5',
     read: cfg => { const s = tnState().sp || {}, l = s.look || {}; return { mode: splitMode(cfg), on: s.on === true, was: !s.on && !!s.cut, ev: ev({ B: l.B, n: l.n, m: l.m, t: l.t, crit: l.crit }, SPLIT.minDays, SPLIT.minN, -1), at: s.on ? s.at : null, look: l.day, sub: !s.on && s.up ? `${s.up}/${SPLIT.looks}번 연속` : '' }; } },
-  // 🗳 v226.12 크기만 바꿈 (매수 수 그대로) · 📋 묶음 수(K)엔 안 넣지만 증명 기준은 묶음 기준(riskCrit) 그대로 씀
-  { key: 'voteSize', ko: '🗳 다수결 크기', who: 'ACE', kind: 'size', fam: false, eff: `분석 직원 찬성 ≥5/6 ×${VS.hi} (6/6 ×${VS.all}) · ≤2/6 ×${VS.lo} · 승우가 산 매수만 · 한도 안`,
+  // 🗳 v226.12 크기만 바꿈 (매수 수 그대로) · ✖ 조합처럼 크기를 키울 수 있어 📋 묶음(K)에 넣음 (🔧 v226.12 검사) · 증명 기준 = 묶음 기준(riskCrit)
+  { key: 'voteSize', ko: '🗳 다수결 크기', who: 'ACE', kind: 'size', fam: true, eff: `분석 직원 찬성 ≥5/6 ×${VS.hi} (6/6 ×${VS.all}) · ≤2/6 ×${VS.lo} · 승우가 산 매수만 · 한도 안`,
     read: cfg => { const s = vsState().a || {}, l = s.look || {}; return { mode: vsMode(cfg), on: s.on === true, was: !s.on && !!s.cut, ev: ev({ B: l.B, n: l.n, m: l.m, t: l.t, crit: l.crit }, VS.minDays, VS.minN), at: s.on ? s.at : null, look: l.day, sub: !s.on && s.up ? `${s.up}/${VS.looks}번 연속` : '' }; } },
   // ── 방식 (매수 수는 그대로 지킴 · 자기 기준) ──
   { key: 'taroPromo', ko: '📈 민재 코드 승격', who: 'TARO', kind: 'info', fam: false, eff: '민재 AI 점수 대신 코드 점수 (기준 넘는 비율 5%p 안으로 지킴)',

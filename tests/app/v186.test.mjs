@@ -386,7 +386,7 @@ test('📏 채점 틱: 245분 뒤 · 3건씩 · 3번 못 하면 닫음 · 7일 �
 // ── ⑧ 화면 · 설정 · 저장 ─────────────────────────────────────────────────
 test('📋 장치 줄 (시완 · 더 삼 · 📋 · 칸 1) · FAM.all 17 · ⚙ FIELDS 증명 묶음 · 💾 LEVER_KEYS · 💽 IDB_KEYS · GUARD_LABEL · 카드 · 칩 · SW · README', () => {
   mem.clear();
-  assert.equal(F.FAM.all, 19); assert.ok(L.FAM_KEYS.includes('bigLane')); assert.equal(L.FAM_KEYS.length, F.FAM.all);
+  assert.equal(F.FAM.all, 20); assert.ok(L.FAM_KEYS.includes('bigLane')); assert.equal(L.FAM_KEYS.length, F.FAM.all);
   const row = c => L.leverRows(c).find(r => r.key === 'bigLane');
   assert.equal(row({}).ko, '🐘 큰 코인 4시간'); assert.equal(row({}).who, 'SIM'); assert.equal(row({}).whoKo, '시완'); assert.equal(row({}).kind, 'buy-more'); assert.equal(row({}).fam, true); assert.equal(row({}).m, 1);
   assert.equal(row({}).state, 'wait'); assert.equal(row({ bigLane: 'shadow' }).state, 'shadow'); assert.equal(row({ bigLane: 'off' }).state, 'off');
