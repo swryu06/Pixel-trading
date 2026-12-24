@@ -164,6 +164,11 @@ export function taroLearnUse(now = Date.now()) {
   try { const v = taroLearnNow(null, now); return v.on && v.w ? { w: v.w, mu: v.mu, mix: v.mix } : null; } catch { return null; }
 }
 
+// 📈 v225.6 급등 코드 민재 '배운 무게' 점수용: 지금 맞춘 무게 { w, mu, mix } (회의에 안 써도 · 쓰는 중이면 쓰는 그 무게) · 아직 맞춘 게 없으면 null
+export function taroLearnW(now = Date.now()) {
+  try { const v = taroLearnNow(null, now); return v.w && v.mix > 0 ? { w: v.w, mu: v.mu, mix: v.mix } : null; } catch { return null; }
+}
+
 // ── 카드 (📈 민재 AI vs 코드 카드 아래 "🔧 코드 민재 학습") ───────────────
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 // 쉬운 말 무게: 규칙은 "×무게 (기본 ×1)", 새 입력은 단위당 몇 점 (기본 0)

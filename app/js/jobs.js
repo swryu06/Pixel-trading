@@ -53,7 +53,7 @@ const DEV = {
   big: { label: '🐘 큰 코인 4시간', kit: 'big' }, // 시완: 큰 코인 4시간 길 (그림자 → 증명되면 회의)
   theme: { label: '🧩 테마 동반 상승', kit: 'theme' }, // 영민: 테마 동반 상승 (그림자 → 증명되면 회의)
   hunt: { label: '🔥 급등 사냥', f: c => { const md = huntModeOf(c); return [md === 'off' ? '⚙ 끔' : md === 'shadow' ? '그림자만' : '✓ 켬', huntBoardText(c, huLoad(), J.trades()).replace(/^🔥 급등 사냥(\(하준\))?: /, '')]; } }, // 🔥 v219
-  huntTaro: { label: '📈 급등 코드 민재', f: c => { const md = huntTaroModeOf(c); return [md === 'off' ? '⚙ 끔' : md === 'shadow' ? '그림자만' : '✓ 켬', huntTaroText(c, huLoad()).replace(/^📈 민재 차트 관문: /, '')]; } }, // 📈 v225.2 🔥 급등은 코드 민재 (그림자 → 증명 → 관문)
+  huntTaro: { label: '📈 급등 코드 민재', f: c => { const md = huntTaroModeOf(c); return [md === 'off' ? '⚙ 끔' : md === 'shadow' ? '그림자만' : '✓ 켬', huntTaroText(c, huLoad()).replace(/^📈 민재 차트 (관문: )?/, '')]; } }, // 📈 v225.2 🔥 급등은 코드 민재 (그림자 → 증명 → 관문)
   upticks: { label: '🧾 업비트 체결 쏠림', kit: 'upticks' }, // 하준: 업비트 선행 체결 (기록·그림자)
   need: { label: '🌡 시장 분위기 → 기준 점수', f: () => {
     const lr = S.load('lastResult', null), rg = lr?.regime;

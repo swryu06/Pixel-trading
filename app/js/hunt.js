@@ -13,6 +13,7 @@
 //  ④ 그림자: 하준이 안 산 신호도 '샀다면' 결과를 적음 (나중에 기준 고르기용) · 산 신호도 같이 (관문용)
 //  ⚙ huntMode 'auto'(기본) | 'shadow'(그림자만) | 'off'
 //  📈 v225.2 코드 민재 차트 점수: 판단마다 그림자에 적음 → 증명되면 기준 아래는 안 삼 (huntaro.js · ⚙ huntTaro)
+//  📈 v225.6 점수 두 개 (기본 규칙 tcB · 배운 무게 tcL) 따로 적고 따로 증명 · 관문은 증명된 것 하나 (hs.tgs.use)
 //  손절·하루 손실·브레이커·거부권·잠금·block·호가/벽 관문·늦은 추격·codeBuy·lastNoOf·전체 보유 수는 하나도 안 풂
 import { load, save, roWatch } from './store.js';
 import { DP, hotStats, hotPick, hotPrune, hotChase, hotLeft } from './deskplus.js';
@@ -23,7 +24,7 @@ import { costOf } from './slippage.js';
 import { capOf, suCapOf } from './setups.js';
 import { normCandles } from './ta.js';
 import * as J from './journal.js';
-import { taroMethods, huntTaroModeOf, huntTaroBlock, huntTaroGateOn, huntTaroText, tcText } from './huntaro.js'; // 📈 v225.2 급등 매수에 코드 민재
+import { taroMethods, huntTaroModeOf, huntTaroBlock, huntTaroGateOn, huntTaroText, tcText, tcText2, tcRowOf, TK_KO } from './huntaro.js'; // 📈 v225.2 급등 매수에 코드 민재
 
 const fin = Number.isFinite;
 const r2 = x => +(+x).toFixed(2), r3 = x => +(+x).toFixed(3);
@@ -183,7 +184,7 @@ export function huntCardHtml({ cfg = {}, hs = huLoad(), trades = [], names = {},
   const hot = (hs.hot || []).filter(h => h?.m && now - (h.at || 0) < DP.maxMs), d = hs.days?.[kstDay(now)] || {};
   const rest = huntRest(trades, null, now, cfg.mode), gate = huntGate(trades, hs.rows, cfg.mode, HU, now);
   const R = (hs.rows || []).filter(r => fin(r.net)), ok = R.filter(r => r.ok), no = R.filter(r => !r.ok), avg = a => (a.length ? a.reduce((s, r) => s + r.net, 0) / a.length : null);
-  const rows = hot.map(h => `<tr><td>🔥 ${esc(names[h.m] || nm(h.m))}</td><td>${esc(`평소 ${h.x}배${fin(h.xNow) ? ` → 지금 ${h.xNow}배` : ''}`)}</td><td>${esc(`남은 ${hotLeft(h, now)}분${h.lowAt ? ` · 식는 중 ${Math.round((now - h.lowAt) / 60e3)}/${DP.fadeMs / 60e3}분` : ''}`)}</td><td>${esc(fin(h.tc) ? tcText(h.tc) : '—')}</td></tr>`).join('');
+  const rows = hot.map(h => `<tr><td>🔥 ${esc(names[h.m] || nm(h.m))}</td><td>${esc(`평소 ${h.x}배${fin(h.xNow) ? ` → 지금 ${h.xNow}배` : ''}`)}</td><td>${esc(`남은 ${hotLeft(h, now)}분${h.lowAt ? ` · 식는 중 ${Math.round((now - h.lowAt) / 60e3)}/${DP.fadeMs / 60e3}분` : ''}`)}</td><td>${esc(fin(h.tcB) || fin(h.tcL) ? tcText2(h.tcB, h.tcL) : fin(h.tc) ? tcText(h.tc) : '—')}</td></tr>`).join('');
   return `<p class="note">${esc(huntBoardText(cfg, hs, trades, now))} · 코드 · AI 0원</p>`
     + `<p class="note">${md === 'off' ? '⚙ 꺼짐' : md === 'shadow' ? '⚙ 그림자만 (실제로 안 삼)' : `✓ 켬 · 늘 ×${HU.half} · 동시 ${HU.maxOpen}개 · 하루 ${HU.maxDay}번`}${rest ? ` · 😴 ${esc(rest.why)}` : ''}${gate ? ` · ⛔ ${esc(gate)}` : ''}</p>`
     + `<p class="note">${esc(huntTaroText(cfg, hs))}${huntTaroModeOf(cfg) === 'off' ? '' : ' (1시간 추세 없음 · 회의 민재 점수와 다름)'}</p>`
@@ -299,7 +300,7 @@ export const methods = {
   },
   // ④ 그림자 걸음 (산 것·안 산 것 모두 '샀다면')
   huntStep(now = Date.now()) {
-    const hs = this.huntS(); if (!hs.open?.length) return 0;
+    const hs = this.huntTg(); if (!hs.open?.length) return 0;
     const P = this.huPx || {}, last = (this.polls || []).at?.(-1);
     let ch = false;
     for (const sh of hs.open) {
@@ -309,7 +310,7 @@ export const methods = {
     }
     for (const m of Object.keys(P)) { const px = this.prices?.[m]; if (px > 0) P[m] = { lo: px, hi: px }; }
     const done = hs.open.filter(s => s.st === 'done');
-    if (done.length) { hs.open = hs.open.filter(s => s.st !== 'done'); for (const s of done) if (fin(s.net)) { hs.rows.push({ t: s.at, m: s.m, net: s.net, win: s.win || 0, ok: s.ok ? 1 : 0, ...(s.no ? { no: s.no } : {}), ...(fin(s.x) ? { x: s.x } : {}), ...(fin(s.br) ? { br: s.br } : {}), ...('tc' in s ? { tc: fin(s.tc) ? s.tc : null } : {}), ...(s.tw ? { tw: s.tw } : {}) }); if (s.ok && fin(s.tc)) hs.tgN = (hs.tgN || 0) + 1; } } // 📈 v225.2 민재 점수 (tgN: 증명용 줄 누적)
+    if (done.length) { hs.open = hs.open.filter(s => s.st !== 'done'); for (const s of done) if (fin(s.net)) { hs.rows.push({ t: s.at, m: s.m, net: s.net, win: s.win || 0, ok: s.ok ? 1 : 0, ...(s.no ? { no: s.no } : {}), ...(fin(s.x) ? { x: s.x } : {}), ...(fin(s.br) ? { br: s.br } : {}), ...tcRowOf(s, hs) }); const R = hs.rows.at(-1), n = (hs.tgn ||= { B: 0, L: 0 }); if (s.ok && fin(R.tcB)) n.B = (n.B || 0) + 1; if (s.ok && fin(R.tcL)) n.L = (n.L || 0) + 1; } } // 📈 v225.6 민재 점수 두 개 (tgn: 점수마다 증명용 줄 누적)
     if (ch) this.huDirty = true;
     return done.length;
   },
@@ -340,42 +341,44 @@ export const methods = {
     const pa = this.pxAt?.[m], px = pa && now - pa.at <= HU.pxNow && this.prices?.[m] > 0 ? this.prices[m] : (top.ask + top.bid) / 2; // 🔧 v219 검사: 10초 넘은 시세면 새 호가 중간값
     const ch = hotChase(h, this.huntStats(now)?.[m] || null, px); if (ch) return { no: ch, chase: 1 }; // 늦은 추격은 신호 아님
     const all = await this.huntBars(m, now), bars = all.slice(-60), vwap = huntVwap(bars, h.at); // 🔧 검사: 하준 판단은 60개 그대로 (매매 안 바뀜)
-    const tcOn = huntTaroModeOf(this.cfg) !== 'off', tcR = tcOn ? this.huntTaroOf(m, all, top.sp, now) : null, tc = tcR ? tcR.s : null; // 📈 v225.2 코드 민재 (이미 받은 1분봉 · 못 내면 null · 안 막음)
-    if (tcOn) h.tc = tc;
+    const tcOn = huntTaroModeOf(this.cfg) !== 'off', tcR = tcOn ? this.huntTaroOf(m, all, top.sp, now) : null, tB = tcR?.B ? tcR.B.s : null, tL = tcR?.L ? tcR.L.s : null; // 📈 v225.6 코드 민재 점수 두 개 (이미 받은 1분봉 · 못 내면 null · 안 막음)
+    if (tcOn) { h.tcB = tB; h.tcL = tL; delete h.tc; }
+    const tcs = { B: tB, L: tL }, tw = tcR?.B?.why || '';
     const tape = huntTape({ buf: this.huFl?.[m] || [], units, W: wallsNow(m, now), px, vwap, now });
     const rt = costOf(m, this.cfg, { spreadPct: top.sp }), cap = Math.min(capOf(this.cfg), suCapOf(this.cfg));
     let tr = []; try { tr = J.trades(); } catch { tr = []; }
-    const hs = this.huntS(), plan = huntPlan({ bars, ask: top.ask, sp: top.sp, rt, cap, wallP: tape.wallP, p: huntP(tr, hs.rows, this.cfg.mode) });
+    const hs = this.huntTg(), plan = huntPlan({ bars, ask: top.ask, sp: top.sp, rt, cap, wallP: tape.wallP, p: huntP(tr, hs.rows, this.cfg.mode) });
     const ok = !!(tape.ok && !plan.no && plan.ok), why = !tape.ok ? tape.why : plan.no ? plan.no : !plan.ok ? `기대 ${plan.en}% < ${plan.need}%` : '';
     const name = this.names?.[m] || nm(m), k = ok ? 'okAt' : 'noAt';
     if (now - (C[k] || 0) >= HU.sigMs) { // 그림자 '샀다면' (코인마다 5분에 한 번)
       C[k] = now; const s = plan.stopPct || HU.s0;
-      (hs.open ||= []).push({ at: now, m, bid: top.bid, ask: top.ask, mk: 1, s, tg: plan.tg || r3(HU.tR * s), rt, st: 'wait', ok: ok ? 1 : 0, ...(ok ? {} : { no: String(why).slice(0, 40) }), ...(fin(tape.x) ? { x: tape.x } : {}), ...(fin(tape.br) ? { br: tape.br } : {}), ...(tcOn ? { tc, ...(tcR?.why ? { tw: tcR.why } : {}) } : {}) });
+      (hs.open ||= []).push({ at: now, m, bid: top.bid, ask: top.ask, mk: 1, s, tg: plan.tg || r3(HU.tR * s), rt, st: 'wait', ok: ok ? 1 : 0, ...(ok ? {} : { no: String(why).slice(0, 40) }), ...(fin(tape.x) ? { x: tape.x } : {}), ...(fin(tape.br) ? { br: tape.br } : {}), ...(tcOn ? { tcB: tB, tcL: tL, ...(tw ? { tw } : {}) } : {}) });
       if (hs.open.length > HU.openMax) hs.open.splice(0, hs.open.length - HU.openMax);
       this.huSet?.add?.(m); this.huntDay(ok ? 'ok' : 'rej', now);
       try { this.fnLaneHit?.('hunt', 'sig'); if (ok) this.fnLaneHit?.('hunt', 'pass'); else this.fnLaneHit?.('hunt', null, why); } catch { /* 기록만 */ }
-      if (now - (this.huSayAt || 0) >= HU.sayMs && !(ok && huntModeOf(this.cfg) === 'auto')) { this.huSayAt = now; const tt = tcOn ? ` · ${tcText(tc)}` : ''; this.ui?.say?.('TAPE', ok ? `🔥 ${name}: ${tapeText(tape)}${tt} → 확인 ✓ (그림자만 · 기록)` : `🔥 ${name}: 아직 안 삼 (${why})${tt}`); }
+      if (now - (this.huSayAt || 0) >= HU.sayMs && !(ok && huntModeOf(this.cfg) === 'auto')) { this.huSayAt = now; const tt = tcOn ? ` · ${tcText2(tB, tL)}` : ''; this.ui?.say?.('TAPE', ok ? `🔥 ${name}: ${tapeText(tape)}${tt} → 확인 ✓ (그림자만 · 기록)` : `🔥 ${name}: 아직 안 삼 (${why})${tt}`); }
     }
     if (ok && huntModeOf(this.cfg) === 'auto' && !(now - (C.tryAt || 0) < 15e3)) {
       C.tryAt = now;
-      const gb = huntTaroBlock(this.cfg, hs, tc); // 📈 v225.2 증명된 뒤만: 민재 점수가 기준 아래면 안 삼 (그림자는 위에서 이미 적음)
-      if (gb) { try { this.fnLaneHit?.('hunt', null, gb); } catch { /* 기록만 */ } if (now - (C.tgSay || 0) >= HU.sayMs) { C.tgSay = now; this.ui?.say?.('TAPE', `🔥 ${name}: 체결 ✓ · ${tcText(tc)} < 기준 ${hs.tg.thr}점 → 안 삼`); } return { ok, why: gb, tape, plan, tc, gated: 1 }; }
-      return this.huntTry(m, { name, why: tapeText(tape), ask: top.ask, last: px, sp: top.sp, stopPct: plan.stopPct, tg: plan.tg, en: plan.en, tape, h, units, ...(tcOn ? { tc, tw: tcR?.why || '' } : {}) }, now);
+      const gb = huntTaroBlock(this.cfg, hs, tcs); // 📈 v225.6 증명된 점수(기본 | 배운 무게)만: 그 점수가 기준 아래면 안 삼 (그림자는 위에서 이미 적음)
+      if (gb) { const k = hs.tgs.use; try { this.fnLaneHit?.('hunt', null, gb); } catch { /* 기록만 */ } if (now - (C.tgSay || 0) >= HU.sayMs) { C.tgSay = now; this.ui?.say?.('TAPE', `🔥 ${name}: 체결 ✓ · ${tcText(tcs[k])} (${TK_KO[k]}) < 기준 ${hs.tgs[k].thr}점 → 안 삼`); } return { ok, why: gb, tape, plan, tcs, gated: 1 }; }
+      return this.huntTry(m, { name, why: tapeText(tape), ask: top.ask, last: px, sp: top.sp, stopPct: plan.stopPct, tg: plan.tg, en: plan.en, tape, h, units, ...(tcOn ? { tcB: tB, tcL: tL, tw } : {}) }, now);
     }
-    return { ok, why, tape, plan, tc };
+    return { ok, why, tape, plan, tcs };
   },
   // 성안이 삼 (공통 코드 매수 길 · 늘 ×0.5 · 한 번에 하나)
   async huntTry(m, x, now = Date.now()) {
     if (this.huBuying) return { no: '다른 급등 매수 중' };
-    const no = huntTaroBlock(this.cfg, this.huntS(), x.tc) || (this.codeNo?.(m, now, 'hunt') ?? '코드 매수 길 없음'); // 📈 v225.2 관문은 더 막기만
+    const hs = this.huntTg(), tcs = { B: x.tcB, L: x.tcL }, gk = huntTaroGateOn(this.cfg, hs);
+    const no = huntTaroBlock(this.cfg, hs, tcs) || (this.codeNo?.(m, now, 'hunt') ?? '코드 매수 길 없음'); // 📈 v225.2 관문은 더 막기만
     if (no) { try { this.fnLaneHit?.('hunt', null, no); } catch { /* 기록만 */ } return { no }; }
     this.huBuying = true;
     try {
       const depth = (() => { try { return (x.units || []).slice(0, 3).reduce((a, q) => a + (+q.ask_price || 0) * (+q.ask_size || 0), 0) || undefined; } catch { return undefined; } })();
       const r = await this.codeBuy({ noUp: 1, m, name: x.name, px: x.ask, last: x.last, stopPct: x.stopPct, targetPct: x.tg, via: 'hunt', tag: '🔥', who: 'TAPE', sizeK: HU.half, spread: x.sp, depth,
         text: `🔥 ${x.name}: ${x.why} → 성안이 삽니다 (급등 사냥 · 늘 ×${HU.half})`, thesis: `🔥 급등 사냥 (하준): ${x.why} · 기대 ${x.en}%`,
-        extra: { maxMin: HU.maxMin, beR: HU.beR, hu: { x: x.h?.x ?? null, br: x.tape?.br ?? null, at: x.h?.at || now, ...('tc' in x ? { tc: fin(x.tc) ? x.tc : null, ...(x.tw ? { tw: x.tw } : {}) } : {}), ...(huntTaroGateOn(this.cfg, this.huntS()) ? (fin(x.tc) ? { tg: 1 } : { tn: 1 }) : {}) } } }, now);
-      if (r?.pos) { this.huntDay('buy', now); this.huntSave(true, now); try { this.fnLaneHit?.('hunt', 'buy'); } catch { /* 기록만 */ } if ('tc' in x) this.ui?.say?.('TAPE', `🔥 하준 체결 ✓ · ${tcText(x.tc)} → 매수`); }
+        extra: { maxMin: HU.maxMin, beR: HU.beR, hu: { x: x.h?.x ?? null, br: x.tape?.br ?? null, at: x.h?.at || now, ...('tcB' in x ? { tcB: fin(x.tcB) ? x.tcB : null, tcL: fin(x.tcL) ? x.tcL : null, ...(x.tw ? { tw: x.tw } : {}) } : {}), ...(gk ? (fin(tcs[gk]) ? { tg: gk } : { tn: 1 }) : {}) } } }, now);
+      if (r?.pos) { this.huntDay('buy', now); this.huntSave(true, now); try { this.fnLaneHit?.('hunt', 'buy'); } catch { /* 기록만 */ } if ('tcB' in x) this.ui?.say?.('TAPE', `🔥 하준 체결 ✓ · ${tcText2(x.tcB, x.tcL)} → 매수`); }
       return r;
     } finally { this.huBuying = false; }
   },
