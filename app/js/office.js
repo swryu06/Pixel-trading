@@ -508,6 +508,7 @@ export function cnPopRows(cn) {
 export function avatar(cv, k) { const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.clearRect(0, 0, cv.width, cv.height); drawChar(c, AGENTS[k], cv.width / 2, cv.height, {}); }
 
 const DARK = { hair: OL, skin: OL, shirt: OL, acc: OL, pants: OL, glass: OL, horn: OL };
+const DK_LT = { g: '#2ecc40', y: '#f0c020', r: '#e8402a' }; // 🟢 v224 유진 작동 불빛
 const STATUS = { work: '#3cc46a', talk: '#f2a83a', idle: '#9aa0b4', walk: '#3a8ae0' };
 
 export class Office {
@@ -971,6 +972,7 @@ export class Office {
       c.fillStyle = '#6a6070'; c.font = `6px ${FONT}`; c.fillText(role, bx + (w - rw) / 2, by + 13);
       if (lv >= 5) { const hx = Math.round(p.x) - 5, hy = by - 6; R(c, '#ffd23f', hx, hy + 2, 10, 3); R(c, '#ffd23f', hx, hy, 2, 2); R(c, '#ffd23f', hx + 4, hy - 1, 2, 3); R(c, '#ffd23f', hx + 8, hy, 2, 2); R(c, '#e8402a', hx + 4, hy + 3, 2, 1); }
       if (p.away) { c.font = '8px sans-serif'; c.fillText(AWAY[p.away.spot]?.[0] || '', bx + w + 2, by + 6); } // 🚶 어디 갔는지
+      if (k === 'DESK' && DK_LT[this.deskLight]) { R(c, OL, bx + w + 1, by - 6, 7, 7); R(c, DK_LT[this.deskLight], bx + w + 2, by - 5, 5, 5); } // 🟢 v224 유진 작동 불빛 (이름표 옆 작은 점)
       if (k === 'ACE' && this.alertUntil > t && ((t / 250) | 0) % 2) { R(c, '#ff5a6e', bx + w + 3, by, 4, 10); R(c, '#ff5a6e', bx + w + 3, by + 12, 4, 3); }
     }
   }
