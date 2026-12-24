@@ -92,7 +92,7 @@ import { methods as xxMethods } from './exitx.js'; // ⏱🪤💸 v211B 매도 �
 import { methods as wallMethods } from './wall.js'; // 🧱 v210 호가 벽 매매
 import { methods as deskMethods } from './desk.js'; // 🎯 v212 전담 코인 데스크 (유진)
 import { methods as deskPlusMethods } from './deskplus.js'; // 🌒⚡ v213 유진 강화 (후보 그림자 · 선행 가족)
-import { methods as huntMethods } from './hunt.js'; // 🔥 v219 하준 급등 사냥
+import { methods as huntMethods, isHuntPos, HU } from './hunt.js'; // 🔥 v219 하준 급등 사냥
 import { methods as v211Methods } from './v211.js'; // 🟢🎓⚡📏 v211 매수 쪽
 import { methods as gapMethods, gapCloseBelow, gapTrail, gapLine, gapBars, gapOwn } from './catchup.js'; // 📵 v200 앱 꺼짐 보호
 import { methods as bsMethods, bsSet } from './buystr.js'; // 💪🌵📐 v196 매수 강도 · 가뭄 자동 완화 · 자동 맞춤
@@ -1777,6 +1777,7 @@ export class Engine {
     if (res.ace.confidence < need && !probe) { this.ui.say('GUARD', `최종 확신 ${res.ace.confidence}이 기준 ${need}${res.strong ? '(⭐ 가산점 −5 반영)' : ''}보다 낮아 ${this.autoOn ? '사지 않습니다' : '제안하지 않습니다'}.`); return 'conf'; }
     // 🚩 선발대 채우기 · ➕ 가진 코인 추가 매수 (직접 주문 모드로 산 건 제외)
     const scoutPos = this.heldOf(res.market);
+    if (scoutPos && isHuntPos(scoutPos)) { this.ui.say('GUARD', `➕ ${res.name}: 🔥 급등 사냥(하준) 보유라 회의가 더 사지 않습니다 (늘 ×${HU.half} · 성적 따로).`); return 'block'; } // 🔧 v219 검사
     if (scoutPos && !scoutPos.scout && price < scoutPos.entry * (1 - ADD.maxDipPct / 100)) { this.ui.say('GUARD', `➕ ${res.name}: 이미 들고 있는데 지금 손실 중(${((price / scoutPos.entry - 1) * 100).toFixed(2)}%)이라 물타기는 하지 않습니다.`); return 'block'; }
     const block = this.block(ph, res.market, scoutPos, !!scoutPos?.scout);
     if (block) { this.ui.say('GUARD', `매수 제안을 막았습니다: ${block}`); return 'block'; }

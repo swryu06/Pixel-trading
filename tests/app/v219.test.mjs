@@ -68,18 +68,18 @@ test('🎯 데스크는 급등 코인을 안 봄·안 삼 (deskAll = 정규 10�
 });
 
 test('🔥 하준 체결 확인 (순수): 매수 체결 60% · 몰림 · 한 건 쏠림 · 매도벽 · 매수 받침 · VWAP 위 · 기록 부족이면 안 삼', () => {
-  const now = 1.8e12, ok = H.huntTape({ buf: tape(now), units: units(), px: 1005, vwap: 1000, now });
+  const now = 1.8e12, W0 = { fresh: true, bid: [], ask: [] }, ok = H.huntTape({ buf: tape(now), units: units(), W: W0, px: 1005, vwap: 1000, now });
   assert.equal(ok.ok, true, ok.why); assert.ok(ok.br >= 0.6 && ok.x >= 1.3 && ok.one <= 0.5);
   assert.match(H.tapeText(ok), /체결 매수 \d+% · 몰림/);
-  assert.match(H.huntTape({ buf: tape(now, { br: 'bad' }), units: units(), px: 1005, vwap: 1000, now }).why, /매수 체결 \d+% < 60%/);
-  assert.match(H.huntTape({ buf: tape(now, { one: true }), units: units(), px: 1005, vwap: 1000, now }).why, /큰 매수 한 건/);
-  assert.match(H.huntTape({ buf: tape(now), units: units({ askWall: true }), px: 1005, vwap: 1000, now }).why, /위 매도벽/);
-  const thin = units().map(u => ({ ...u, bid_size: 300 })); assert.match(H.huntTape({ buf: tape(now), units: thin, px: 1005, vwap: 1000, now }).why, /매수 받침 없음|위 매도벽/);
-  assert.match(H.huntTape({ buf: tape(now), units: units(), px: 995, vwap: 1000, now }).why, /VWAP 아래/);
-  assert.match(H.huntTape({ buf: tape(now), units: units(), px: 1005, vwap: null, now }).why, /VWAP 모름/);
-  assert.match(H.huntTape({ buf: tape(now).filter(x => x.t > now - 3 * 60e3), units: units(), px: 1005, vwap: 1000, now }).why, /체결 기록 부족/);
-  assert.match(H.huntTape({ buf: [], units: units(), px: 1005, vwap: 1000, now }).why, /체결 없음/);
-  assert.match(H.huntTape({ buf: tape(now), units: null, px: 1005, vwap: 1000, now }).why, /호가 모름/);
+  assert.match(H.huntTape({ buf: tape(now, { br: 'bad' }), units: units(), W: W0, px: 1005, vwap: 1000, now }).why, /매수 체결 \d+% < 60%/);
+  assert.match(H.huntTape({ buf: tape(now, { one: true }), units: units(), W: W0, px: 1005, vwap: 1000, now }).why, /큰 매수 한 건/);
+  assert.match(H.huntTape({ buf: tape(now), units: units({ askWall: true }), W: W0, px: 1005, vwap: 1000, now }).why, /위 매도벽/);
+  const thin = units().map(u => ({ ...u, bid_size: 300 })); assert.match(H.huntTape({ buf: tape(now), units: thin, W: W0, px: 1005, vwap: 1000, now }).why, /매수 받침 없음|위 매도벽/);
+  assert.match(H.huntTape({ buf: tape(now), units: units(), W: W0, px: 995, vwap: 1000, now }).why, /VWAP 아래/);
+  assert.match(H.huntTape({ buf: tape(now), units: units(), W: W0, px: 1005, vwap: null, now }).why, /VWAP 모름/);
+  assert.match(H.huntTape({ buf: tape(now).filter(x => x.t > now - 3 * 60e3), units: units(), W: W0, px: 1005, vwap: 1000, now }).why, /체결 기록 부족/);
+  assert.match(H.huntTape({ buf: [], units: units(), W: W0, px: 1005, vwap: 1000, now }).why, /체결 없음/);
+  assert.match(H.huntTape({ buf: tape(now), units: null, W: W0, px: 1005, vwap: 1000, now }).why, /호가 모름/);
   // 차트 확인: 손절 ≤ 1.2% · 기대 ≥ 비용×1.5
   const bars = Array.from({ length: 20 }, (_, i) => ({ at: i, o: 1000, h: 1006, l: 996, c: 1003, v: 1, val: 1003 }));
   const p = H.huntPlan({ bars, ask: 1005, sp: 0.1, rt: 0.2, cap: 1.2 }); assert.ok(p.stopPct > 0.8 && p.stopPct <= 1.2, JSON.stringify(p)); assert.equal(p.tg, +(2.5 * p.stopPct).toFixed(3)); assert.equal(p.ok, true);
@@ -142,12 +142,12 @@ test('🔥 한도: 보유 2개 (예전 데스크 🔥 보유도 셈) · 하루 2
 });
 
 test('😴 쉼 (하준 따로): 진 코인 15분 · 오늘 2연패 → 오늘 · 최근 15번 합계 < 0 → 3일 · 관문: 실전 6번 3번↑ 합계 < 0 · 산 그림자 10줄 평균 ≤ 0', () => {
-  const now = Date.now();
+  const now = Date.parse(new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10) + 'T12:00:00+09:00'); // 🔧 v219 검사: 그날 정오 (자정 직후에도 확인)
   assert.match(H.huntRest([tr(-0.5, { market: 'KRW-H', at: iso(now - 60e3) })], 'KRW-H', now, 'live').why, /15분/);
   assert.equal(H.huntRest([tr(-0.5, { market: 'KRW-H', at: iso(now - 60e3) })], 'KRW-X', now, 'live'), null, '다른 코인은 됨');
   const day0 = Date.parse(new Date(now + 9 * 3600e3).toISOString().slice(0, 10) + 'T00:00:00+09:00');
   const two = [tr(-0.3, { at: iso(day0 + 60e3), market: 'KRW-A' }), tr(-0.4, { at: iso(day0 + 120e3), market: 'KRW-B' })];
-  if (now - day0 > 20 * 60e3) assert.equal(H.huntRest(two, 'KRW-H', now, 'live').kind, 'day');
+  assert.equal(H.huntRest(two, 'KRW-H', now, 'live').kind, 'day');
   const many = Array.from({ length: 15 }, (_, i) => tr(i % 2 ? 0.5 : -0.7, { at: iso(now - (20 - i) * 86400e3 / 10) }));
   assert.equal(H.huntRest(many, null, now, 'live').kind, '3d');
   assert.equal(H.huntRest(many, null, now, 'paper'), null, '모드 따로');
@@ -241,4 +241,45 @@ test('📋 화면·연결: 하준 카드·현황판 줄 · 지훈이 찾음 · �
   assert.ok(!/claude-|anthropic|https?:\/\//.test(read('app/js/hunt.js').replace(/\/\/.*$/gm, '')), 'AI·새 주소 없음');
   const sw = read('app/sw.js'); assert.ok(sw.includes("'js/hunt.js'")); assert.match(sw, /^const V = 'pt-v213';$/m);
   assert.match(read('app/README.md'), /v219 급등 사냥은 하준에게/);
+});
+
+test('🔧 v219 검사: 관문 기간 (실전 3일 · 그림자 20줄) · 체결 기록은 시간으로 자름 · 값 없는 체결 · 낡은 값 · 벽 모르면 안 삼 · 회의 ➕ 안 함 · 데스크 쉼 다시 채점', async () => {
+  mem.clear(); S.save('journal', []);
+  const now = Date.now();
+  // 1 관문: 4일 전 실전 손실은 안 셈 · 그림자는 최근 20줄만
+  assert.equal(H.huntGate([tr(-1, { at: iso(now - 4 * 86400e3) }), tr(-1, { at: iso(now - 4 * 86400e3) }), tr(0.2, { at: iso(now - 4 * 86400e3) })], [], 'live', H.HU, now), '');
+  assert.match(H.huntGate([tr(-1, { at: iso(now - 3600e3) }), tr(-1), tr(0.2)], [], 'live', H.HU, now), /급등 실전/);
+  const rows = [...Array.from({ length: 30 }, () => ({ ok: 1, net: -1 })), ...Array.from({ length: 20 }, () => ({ ok: 1, net: 0.2 }))];
+  assert.equal(H.huntGate([], rows, 'live', H.HU, now), '', '최근 20줄이 좋으면 풀림');
+  assert.ok(!/hot\.length < HU\.hotN && !gate/.test(read('app/js/hunt.js')), '관문이 닫혀도 찾기·그림자는 계속');
+  // 2 체결 기록: 1분에 1200건씩 10분 → 5분 넘게 남음 · 기록 부족 아님
+  let { e } = hunter(now); e.huSet = new Set(['KRW-H']);
+  const t0 = now - 10 * 60e3;
+  for (let i = 0; i < 12000; i++) e.huntSee({ market: 'KRW-H', price: 1000, vol: 1, ab: i % 3 ? 'BID' : 'ASK', at: t0 + i * 50 }, t0 + i * 50);
+  const f = e.huFl['KRW-H']; assert.ok(f.length <= 4 * H.HU.flKeep, String(f.length)); assert.ok(now - f[0].t >= 8 * 60e3, '시간 기준으로 남김');
+  const tp = H.huntTape({ buf: f, units: units(), W: { fresh: true, bid: [], ask: [] }, px: 1005, vwap: 1000, now });
+  assert.ok(!/기록 부족/.test(tp.why), tp.why);
+  const v0 = 12000 * 1000; assert.ok(Math.abs(f.reduce((a, x) => a + x.v, 0) - v0) < 1e-6, '거래대금 합은 그대로');
+  // 7 값 없는 체결 → 저가·고가 NaN 안 됨
+  ({ e } = hunter(now)); e.huSet = new Set(['KRW-H']); e.huntSee({ market: 'KRW-H', price: NaN, vol: 1 }, now); e.huntSee({ market: 'KRW-H', price: 0, vol: 1 }, now);
+  assert.equal(e.huPx?.['KRW-H'], undefined); e.huntSee({ market: 'KRW-H', price: 1000, vol: 1 }, now); assert.deepEqual(e.huPx['KRW-H'], { lo: 1000, hi: 1000 });
+  // 4 낡은 값: 10초 넘은 시세 · 호가도 없으면 안 삼 · 새 호가 있으면 중간값
+  ({ e } = hunter(now)); e.pxAt['KRW-H'] = { at: now - 30e3 };
+  assert.match(e.huntNo('KRW-H', now), /지금 값 모름/);
+  e.huBk = { 'KRW-H': { units: units(), at: now - 2e3 } }; assert.equal(e.huntPx('KRW-H', now), 1004.5); assert.equal(e.huntNo('KRW-H', now), '');
+  // 5 버티는 벽 모름 → 안 삼
+  assert.match(H.huntTape({ buf: tape(now), units: units(), px: 1005, vwap: 1000, now }).why, /벽 모름/);
+  // 3 회의 ➕ 추가 매수는 하준 보유에 안 함
+  assert.match(read('app/js/engine.js'), /if \(scoutPos && isHuntPos\(scoutPos\)\) \{[^\n]*return 'block'; \}/);
+  // 6 데스크 쉼 다시 채점 (예전 🔥 손실로 켜진 쉼)
+  mem.clear();
+  S.save('journal', Array.from({ length: 20 }, (_, i) => tr(-1, { via: 'desk', hot: 1, at: iso(now - (30 - i) * 60e3) })));
+  S.save('entryOff', { desk: { until: now + 86400e3, at: now - 3600e3, why: '최근 20번 평균 -1%' } });
+  assert.ok(J.entryOff({ mode: 'live' }, 'desk', now), '옮기기 전엔 쉼');
+  S.save(D.DK.stKey, ds0({ hot: [hotOf(now)] }));
+  ({ e } = engine()); e.huntS();
+  assert.equal(J.entryOff({ mode: 'live' }, 'desk', now), null, '옮길 때 다시 채점 → 데스크 쉼 풀림');
+  S.save('entryOff', { desk: { until: now + 86400e3, at: now, why: 'x' } }); assert.equal(J.entryRecheck('desk', now), true);
+  S.save('journal', Array.from({ length: 20 }, (_, i) => tr(-1, { via: 'desk', at: iso(now - (30 - i) * 60e3) })));
+  assert.ok(J.entryOff({ mode: 'live' }, 'desk', now), '데스크 자기 손실이면 다시 쉼');
 });

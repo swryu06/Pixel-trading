@@ -897,6 +897,11 @@ export function entryStats(mode, now = Date.now()) {
 export function entryOn(k, now = Date.now()) { const st = load('entryOff', {}); st[k] = { reset: now, manual: true }; save('entryOff', st); }
 // 쉬는 동안 이 유형으로 막힌 매수의 '샀다면' 결과 (%, 채점된 것만, 최근 ENTRY.recent건)
 const offGhosts = (k, mode, s) => ghosts().filter(g => g.kind === 'entry' && g.type === k && g.mode === mode && g.at >= (s?.at || 0) && Number.isFinite(g.pct)).slice(-ENTRY.recent).map(g => g.pct);
+// 🔧 v219 검사: 매수 유형을 나눈 뒤 한 번 다시 채점 (예전 데스크 🔥 손실로 켜진 데스크 쉼을 풀고 남은 데스크 거래로 다시 봄 · 여전히 나쁘면 entryOff 가 또 쉼)
+export function entryRecheck(k, now = Date.now()) {
+  const st = load('entryOff', {}); if (!st[k]?.until || st[k].manual) return false;
+  st[k] = { reset: 0, re: now }; save('entryOff', st); return true;
+}
 // 지금 이 유형으로 사도 되나? 꺼져 있으면 { until, why } (없으면 null). 판단할 때 상태를 저장함
 //  ghost: 꺼져 있을 때 '샀다면'을 채점할 매수 정보 { market, price, stopPct, targetPct, mode } (또는 그걸 돌려주는 함수)
 export function entryOff(cfg, k, now = Date.now(), ghost = null) {
