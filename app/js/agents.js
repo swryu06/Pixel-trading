@@ -92,11 +92,16 @@ const BRIEF = {
 // 📚 v208 수첩 받는 직원: 민재(차트) · 강혁·동헌(토론) · 도현(판정 · 도현 빼기면 다인 자리) · 승우(결재)
 export const PB_WHO = Object.freeze(['TARO', 'BULL', 'BEAR', 'ZEN', 'ACE']);
 export function preamble(name, ctx, opt = {}) {
+  const { head, body } = preambleParts(name, ctx, opt);
+  return head + '\n' + body;
+}
+// 💾 v225.4 머리말(직원마다 다름: 바뀌는 부분 · 이름) / 본문(회사 규칙 · 강혁·동헌은 글자 하나까지 같음)으로 나눔. preamble = 머리말 + '\n' + 본문 (예전과 같은 글)
+export function preambleParts(name, ctx, opt = {}) {
   const c = ctx.cfg;
   const mine = opt.blind ? '' : (ctx.agentLessons?.(name) || []).map(lessonLine).join('\n');
   const rules = opt.blind ? [] : ctx.agentRules?.(name) || [];
   const w = ctx.weights?.[name];
-  return [
+  const head = [
     ...(rules.length ? [dyn(`📚 당신의 개인 수칙 (대표 승우가 복기 회의에서 전체 거래 기록으로 확인한 것. 꼭 지키되, 지금 데이터가 수칙과 분명히 다르면 그 이유를 근거로 말하세요):\n${rules.map((r, i) => `${i + 1}. ${r.text} (근거: ${r.label} · ${r.check || ''})`).join('\n')}`)] : []),
     ...(mine ? [dyn(`당신이 지난 거래에서 배운 점 (같은 실수를 반복하지 마세요. ${LESSON_RULE}):\n${mine}`)] : []),
     // 가중치·직급은 알려 주지 않습니다 (점수를 부풀리거나 몸을 사리는 쏠림 방지). 대신 어느 쪽 판단이 자주 틀렸는지만 객관적으로 알려 줍니다.
@@ -108,6 +113,8 @@ export function preamble(name, ctx, opt = {}) {
     ...(!opt.blind && (name === 'ZEN' || name === 'ACE') && ctx.talkLines?.length ? [dyn(ctx.talkLines.slice(0, 3).join('\n'))] : []),
     `당신은 '픽셀 트레이딩 펌'의 ${name}(${ROSTER[name]})입니다.`,
     `당신의 한국 이름은 ${nameOf(name)}입니다. 동료: ${rosterKo()}. 대표님이 보는 글이니 동료를 부를 때는 영어 키(BULL·ZEN 등)가 아니라 한국 이름(강혁·도현 등)으로 쓰세요. 확신도·conviction·confidence 는 0~100 숫자입니다.`,
+  ].join('\n');
+  const body = [
     isScalp(c)
       ? `우리 회사는 빗썸 원화 마켓 현물만 거래하는 ⚡스캘핑 회사입니다. 사는 것(롱)만 되고 공매도는 없습니다. 산 뒤 ${SCALP.checkMin}분에 점검해서 ${SCALP.keepPct > 0 ? `수익이 +${SCALP.keepPct}% 이상이면` : '수익 중이면'} 손절선을 바짝 따라 올리며 더 들고, 아니면 정리합니다. 최대 ${SCALP.maxMin}분이면 정리합니다. 목표가에 닿으면 전량 팝니다. 그러니 "앞으로 ${SCALP.checkMin}~${SCALP.maxMin}분 안에 힘이 붙을까"만 보세요. 며칠·몇 시간짜리 이야기는 이번 매매와 상관이 적습니다. 매수는 결재 없이 바로 나갑니다.`
       : `우리 회사는 빗썸 원화 마켓 현물만 거래합니다. 사는 것(롱)만 되고 공매도는 없습니다. 보유 기간은 몇 시간입니다.`,
@@ -122,6 +129,7 @@ export function preamble(name, ctx, opt = {}) {
     BRIEF_ALL + (BRIEF[name] ? ' ' + BRIEF[name] : ''),
     ...(PB_WHO.includes(name) && suOn(c) ? [suPlaybook()].filter(Boolean) : []), // 📚 v208 증명된 매매법 수첩 (6시간마다만 바뀜 · 고정 지시문 → 캐시 그대로 · 없으면 예전 그대로)
   ].join('\n');
+  return { head, body };
 }
 // 🔁 비슷한 장면 오답노트 (⚡스캘핑 · AI 직원만 · 코드 계산 AI 0원): 후보마다 "지금과 비슷한 지난 장면에서 당신 판단 결과" 한 줄
 //  기록은 회의(ctx)마다 한 번만 읽음. 줄이 없으면 지시문에 아무것도 안 붙음 (바뀌는 부분이라 dyn → 1시간 캐시 안 깸)
@@ -474,6 +482,18 @@ const NUM_RULE = ` 상대 쪽 의견은 보지 않고 서로 따로 냅니다: �
 // 주장 키 = 토론 숫자표 키 (기록만 숫자 rec 는 뺌: v167 새 숫자는 증명 전이라 실전 판단 근거로 안 씀)
 const NUM_KEYS = [...DEBATE_KEYS], OP_S = { type: 'string', enum: ['>=', '<='] };
 export const NUM_DEBATE_SCHEMA = obj({ conclusion: str, text: str, claims: arr(obj({ metric: { type: 'string', enum: NUM_KEYS }, op: OP_S, thr: num, and: obj({ metric: { type: 'string', enum: ['none', ...NUM_KEYS] }, op: OP_S, thr: num }) })) });
+// 🗣 강혁·동헌 숫자 토론 요청 (💾 v225.4 캐시 순서: 공통 규칙(lead · 1시간 캐시) → 회의 자료(shared · 5분 캐시) → 직원 머리말 + 역할)
+//  예전: 자료 → [머리말 + 공통 규칙 + 역할] → 강혁이 늘 먼저 자료를 올리느라 캐시 읽기 ≈ 0 (동헌만 읽음). 글 내용은 그대로, 순서만 바꿈
+export function numDebateReq(side, ctx, shared) {
+  const { head, body } = preambleParts(side, ctx, { blind: true });
+  return {
+    lead: body + '\n' + NUM_RULE.trim(),
+    system: head + '\n' + NUM_ROLE[side],
+    shared,
+    user: '회의 자료(숫자표 · 분석 직원 결과)만 보고 당신 쪽 주장을 conclusion · text · claims 로 내세요. 상대 의견은 보지 않습니다.',
+    schema: NUM_DEBATE_SCHEMA, effort: 'low', maxTokens: 4000, tier: 'debate', who: side, // 💸 예전 토론과 같은 모델·생각 길이
+  };
+}
 // 도현·승우 지시문(캐시되는 쪽)에 한 번만: 토론 글마다 같은 설명을 다시 붙이지 않음
 export const NUM_JUDGE = ' 🗣 숫자 토론: 강혁·동헌은 서로 안 보고 한 번씩 말했고, 숫자 주장은 코드가 숫자표로 검산했습니다 (✅ 맞음(실제 값) · ❌ 틀림 · ⚪ 자료 없음). 숫자 근거는 ✅ 표시된 주장만 쓰고, ❌(숫자를 틀리게 댐)·⚪(자료 없음) 주장은 근거로 쓰지 마세요.';
 const REG_KO = { risk_on: '위험 선호', neutral: '중립', risk_off: '위험 회피' };
@@ -975,12 +995,7 @@ export async function runResearch(llm, ctx, io) {
         const said = await Promise.all(['BULL', 'BEAR'].map(async (side, i) => {
           io.busy(side, true);
           if (i && llm.caches) await sleep(SHARED_STAGGER_MS); // 🤝 강혁이 회의 자료를 캐시에 올린 뒤 동헌이 읽게 (의견은 서로 안 봄)
-          const req = {
-            system: preamble(side, ctx, { blind: true }) + '\n' + NUM_ROLE[side] + NUM_RULE,
-            shared: nd.shared,
-            user: '회의 자료(숫자표 · 분석 직원 결과)만 보고 당신 쪽 주장을 conclusion · text · claims 로 내세요. 상대 의견은 보지 않습니다.',
-            schema: NUM_DEBATE_SCHEMA, effort: 'low', maxTokens: 4000, tier: 'debate', who: side, // 💸 예전 토론과 같은 모델·생각 길이
-          };
+          const req = numDebateReq(side, ctx, nd.shared);
           // 🩹 형식 있는 답을 못 읽으면(길어서 잘림 등) 회의를 멈추지 않고 형식 없이 한 번 더 → 글로 받음 (예전 토론처럼 계속) · 돈·연결·거절 오류는 그대로 위로
           let r1;
           try { r1 = await llm.ask(req); } catch (e) { if (!/응답을 읽지 못했습니다/.test(String(e?.message || ''))) throw e; r1 = await llm.ask({ ...req, schema: undefined }); }

@@ -98,15 +98,23 @@ export class LLM {
   // 고정 지시문과 사용자 메시지를 만들고, 1시간 안에 같은 지시문을 보냈으면 캐시 표시
   // 🤝 shared: 여러 직원이 똑같이 받는 회의 자료. 지시문 맨 앞에 두고 5분 캐시 → 같은 회의의 두 번째 직원부터 자료값 5%
   //  (자료가 앞에 오면 그 뒤 지시문의 1시간 캐시는 못 씀: 자료가 지시문보다 훨씬 커서 이쪽이 이득)
-  build(system, user, now = Date.now(), shared = '') {
+  // 💾 v225.4 lead: 회의 자료(shared)를 나눠 쓰는 직원들이 글자 하나까지 똑같이 받는 고정 지시문 (강혁·동헌 공통 규칙).
+  //  자료보다 앞에 두고 1시간 캐시 → 자료를 처음 올리는 쪽(강혁)도 지난 회의의 고정 지시문을 캐시로 읽음
+  //  (예전엔 자료가 맨 앞이라 강혁은 늘 저장만 하고 읽은 적이 거의 없었음 · 동헌은 강혁이 올린 자료+규칙을 그대로 읽음)
+  build(system, user, now = Date.now(), shared = '', lead = '') {
+    if (lead && !shared) { system = system ? lead + '\n' + system : lead; lead = ''; } // 🩹 자료 없이 lead 만 오면 지시문에 합침 (빠뜨리지 않음)
     const { stat, moved } = splitSystem(system);
+    const L = shared && lead ? splitSystem(lead) : { stat: '', moved: [] };
     for (const [k, t] of this.seen) if (now - t > CACHE_WINDOW) this.seen.delete(k);
-    const fp = stat && !shared ? fingerprint(stat) : '';
+    const fp = stat && !shared ? fingerprint(stat) : L.stat ? fingerprint(L.stat) : '';
     const hot = !!fp && this.seen.has(fp);
     if (fp) { this.seen.set(fp, now); this.seenStore?.save(Object.fromEntries(this.seen)); }
+    const h1 = hot ? { cache_control: { type: 'ephemeral', ttl: '1h' } } : {};
+    const top = L.stat ? [{ type: 'text', text: L.stat, ...h1 }] : []; // 1시간 캐시는 5분 캐시보다 앞에 와야 함
     const head = shared ? [{ type: 'text', text: `[회의 자료]\n${shared}`, cache_control: { type: 'ephemeral' } }] : [];
-    const body = stat ? [{ type: 'text', text: stat, ...(hot ? { cache_control: { type: 'ephemeral', ttl: '1h' } } : {}) }] : [];
-    const sys = head.length || body.length ? [...head, ...body] : undefined;
+    const body = stat ? [{ type: 'text', text: stat, ...(shared ? {} : h1) }] : [];
+    const sys = top.length || head.length || body.length ? [...top, ...head, ...body] : undefined;
+    moved.push(...L.moved); // 바뀌는 부분 순서는 예전 지시문 순서 그대로 (직원 머리말 → 공통 규칙)
     const content = moved.length ? `[지금 상황]\n${moved.join('\n')}\n\n${user}` : user;
     return { system: sys, messages: [{ role: 'user', content }], hot };
   }
@@ -116,12 +124,12 @@ export class LLM {
   }
   // schema 가 있으면 JSON 으로 받습니다. tools 가 있으면(웹 검색) 텍스트로 받습니다.
   // who: 직원 이름. ⚙에서 직원별로 고른 모델이 있으면 그걸 씁니다 (자료 수집 직원만)
-  async ask({ system, user, schema, effort = 'medium', tools, maxTokens = 16000, tier, who, model: force, noThink = false, shared = '', side = false }) { // 🔧 v199 side: 복기·잡담·보고·교훈 (하루 예산의 곁 일 몫으로 셈)
+  async ask({ system, user, schema, effort = 'medium', tools, maxTokens = 16000, tier, who, model: force, noThink = false, shared = '', lead = '', side = false }) { // 🔧 v199 side: 복기·잡담·보고·교훈 (하루 예산의 곁 일 몫으로 셈)
     let model = this.modelFor(who, tier, force);
     if (!this.client) throw new Error('Claude API 키가 없습니다');
     const effort0 = effort;
     if (isFable(model)) effort = FABLE_STEP[effort] || effort;
-    const built = this.build(system, user, Date.now(), shared), messages = built.messages; system = built.system;
+    const built = this.build(system, user, Date.now(), shared, lead), messages = built.messages; system = built.system;
     let output_config = { effort };
     if (schema) output_config.format = { type: 'json_schema', schema };
     let res, usd = 0, outUSD = 0; const tok = side ? { side: 1 } : {}; const sources = []; const searchErrors = [];
