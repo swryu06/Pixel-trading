@@ -18,12 +18,12 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const mean = a => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
 const r3 = v => (v == null || !fin(v) ? null : +v.toFixed(3) || 0), r2 = v => (v == null || !fin(v) ? null : +v.toFixed(2) || 0);
 export const kstDay = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
-const okDc = d => d && (d.w === 'B' || d.w === 'R') && typeof d.k === 'string' && [1, 0, -1].includes(d.ok);
+export const okDc = d => d && (d.w === 'B' || d.w === 'R') && typeof d.k === 'string' && [1, 0, -1].includes(d.ok);
 // ✅ 주장에 쓴 숫자 키 (두 숫자 함께면 둘 다 · a 는 키 글자 · 예전 기록은 { k, op, t })
-const keysOf = d => { const a = typeof d.a === 'string' ? d.a : typeof d.a?.k === 'string' ? d.a.k : null; return [d.k, ...(a ? [a] : [])]; };
+export const keysOf = d => { const a = typeof d.a === 'string' ? d.a : typeof d.a?.k === 'string' ? d.a.k : null; return [d.k, ...(a ? [a] : [])]; };
 
 // 안(with) · 밖(out) 비교: 평균 · 차이 · 하루 묶음 t (두 쪽이 다 있는 날의 하루 차이들로) · 맞음(사람 방향과 같은 부호)
-function compare(rows, isIn, sign, K) {
+export function compare(rows, isIn, sign, K = DSTAT) {
   const A = rows.filter(isIn), B = rows.filter(r => !isIn(r));
   const mA = mean(A.map(r => r.w)), mB = mean(B.map(r => r.w));
   const days = new Map();
