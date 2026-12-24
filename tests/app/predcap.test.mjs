@@ -64,7 +64,7 @@ test('스캘핑 회의 400번(100시간): 점수판이 예전(한 통 3000건)�
   assert.equal(J.aiCeil('TARO', capped), 2);
   // 📐 점수 공식 학습 · 🎓 순위 관문(200건) · 🔁 비슷한 장면(800건 창)
   const lr = learnRows(capped).flatMap(g => g.rows).length;
-  assert.equal(lr, LEARN.last, `학습 표본 ${lr}`);
+  assert.ok(lr <= LEARN.last && lr > LEARN.last - 10, `학습 표본 ${lr}`); // 🧪 v226.15 맨 앞 회의가 반쯤 잘리면 그 회의는 뺌
   assert.ok(xrBands(capped).n >= LEARN.last);
   _resetScenes();
   assert.equal(sceneIndex(capped).n, SCENE.last);

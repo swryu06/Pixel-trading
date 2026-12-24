@@ -53,6 +53,7 @@ function claudeReply(body) {
 // 🔍 감사관 다인: 콘솔에 '다인 · 감사관' 감사 줄 · 사무실에 그려짐 · 몸·이름표·책상이 다른 직원과 안 겹침
 async function dainCheck(page, shadow = true) {
   return page.evaluate(sh => {
+    window.__ptFlushLog?.(); // 🔧 v226.15 대화 저장은 2초 묶음 → 읽기 전에 바로 저장
     const con = JSON.parse(window.__S.rawOf('console') || '[]').filter(x => x.who === 'INSP');
     const said = con.some(x => /^🔍 .+ 감사 → .+ · 🚀 .+ · 💰 .+ · 🏔 .+ · 🎭 /.test(x.text) && (!sh || /^🔍 .+ 감사 → [^·]+ \(그림자: 기록만\) · /.test(x.text))); // 판정·그림자 표시가 앞, 4표는 뒤
     const o = window.__office, B = o?.boxes?.() || {};
@@ -172,8 +173,8 @@ const goTab = async (page, n) => { if (await page.isVisible(`nav.tabs [data-tab=
     const simChart = await page.waitForFunction(() => /60분 뒤 가격/.test(document.querySelector('#sv-lines')?.textContent || '') && document.querySelector('#sv-cv')?.width > 100, null, { timeout: 10000 }).then(() => true, () => false);
     await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/scalp-simchart.png' });
     await page.evaluate(() => document.querySelector('#sheet [data-x]')?.click());
-    const meetWhy = await page.evaluate(() => JSON.parse(window.__S.rawOf('console')).some(x => /📣 회의 시작 · 이유: /.test(x.text)) && !!document.querySelector('#log details.more') && !!document.querySelector('#entrycard'));
-    const localStorage_console = await page.evaluate(() => window.__S.rawOf('console'));
+    const meetWhy = await page.evaluate(() => (window.__ptFlushLog?.(), 0) || JSON.parse(window.__S.rawOf('console')).some(x => /📣 회의 시작 · 이유: /.test(x.text)) && !!document.querySelector('#log details.more') && !!document.querySelector('#entrycard'));
+    const localStorage_console = await page.evaluate(() => (window.__ptFlushLog?.(), window.__S.rawOf('console')));
     const dain = await dainCheck(page, false); // 🧑‍⚖️ v191 도현 빼기: 다인이 증명 전에도 거름 (그림자 표시 대신 '도현 빼기')
     const zoLine = JSON.parse(localStorage_console || '[]').some(x => x.who === 'INSP' && /🧑‍⚖️ 도현 빼기/.test(x.text));
     const suOn = JSON.parse(localStorage_console || '[]').some(x => /📐 후보 \d+\. 비트코인: 고른 코인/.test(x.text)); // 🔧 v195 검사: 📐 켬 흐름으로 후보를 골랐음

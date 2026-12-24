@@ -90,7 +90,7 @@ test('📏 기준(1·1.5·2점 · ⭐ +1.5)이 그대로 통함: 기준 넘는 �
 });
 
 test('📏 기준 지키기: 기준 넘는 비율이 5%p 넘게 바뀔 섞는 양이면 줄여서 씀 · 줄인 양 그대로 시험 · 카드 문구 · 회의 값도 줄인 양', () => {
-  const list = world(270, 3, 'loudpos', 0.5), C = cw(list); // 재윤이 거의 늘 + → 줄이면 합계 수준이 내려감
+  const list = world(300, 3, 'loudpos', 0.5), C = cw(list); // 재윤이 거의 늘 + → 줄이면 합계 수준이 내려감 (v226.15: 🎓 정지 관문이 엄격해져 270회의 세계는 5%p 안이라 300회의)
   assert.equal(C.apply, true, C.why);
   assert.ok(C.shift0 > CALIB.shareMax && C.mix < C.mix0 && C.shift <= CALIB.shareMax, JSON.stringify([C.shift0, C.mix0, C.shift, C.mix]));
   assert.equal(C.mix0, +(C.n / (C.n + CALIB.k)).toFixed(2));
