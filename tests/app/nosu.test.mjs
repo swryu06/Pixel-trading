@@ -49,12 +49,13 @@ test('↩ 후보 고르기: 자리 없는 🎲 시완 추천은 따로 안 남�
   assert.deepEqual(U.suPick([R2], [R2], 5).map(x => [x.market, x.suWhy]), [['R2', 'fill']], '시완 추천이라도 장면 기대 + 면 예전처럼 빈자리 채움');
 });
 
-test('↩ AI 직원 5개: 자리 없는 고른 코인·시완 추천에 억지 자리 없음 (must 인자 무시 · 자리 기대 순)', () => {
+test('↩ AI 직원 5개: 자리 없는 고른 코인·시완 추천에 억지 자리 없음 (must 인자 무시 · v226.7 코드 점수 순)', () => {
   const P = Array.from({ length: 7 }, (_, i) => ({ market: `KRW-${i}`, su: { id: 'pb', ev: 1 - i / 10 } }));
   const m1 = { market: 'KRW-M1', su: { id: null }, suSim: 1, sim: { ri: 1, knn: { n: 9, ev: 0.1 } } }, m2 = { market: 'KRW-M2', fav: true, su: { id: null } };
   const ps = [...P, m1, m2], ev = p => p?.su?.ev, ord = arr => arr.map(p => p.market).sort();
   const must = () => true;
-  assert.deepEqual(ord(A.aiPicksOf(ps, null, 0, 5, ev, must)), ord(P.slice(0, 5)));
+  assert.deepEqual(ord(A.aiPicksOf(ps, null, 0, 5, ev, must)), ord([...P.slice(0, 4), m1]), 'v226.7: 코드 점검 없으면 예전(차트 단타 아님)과 같은 순서 (시완 추천 먼저 · 원래 순서) · must 무시');
+  assert.ok(!A.aiPicksOf(ps, null, 0, 5, ev, must).includes(m2), '고른 코인(fav)은 억지 자리 없음');
   const rows = ps.map(p => ({ p, best: p.su?.id ? 10 : 1 }));
   assert.deepEqual(ord(A.aiPicksOf(ps, rows, 5, 5, ev)), ord(P.slice(0, 5)), '기준에 못 닿는 자리 없는 코인은 못 들어옴');
 });
@@ -78,7 +79,7 @@ test('↩ 회의 (후보 7개): 자리 없는 시완 추천은 AI 밖 · 살 자
 test('↩ 연결: market.js 콘솔 · agents.js suMust 없음 · README', () => {
   const mk = read('app/js/market.js'), ag = read('app/js/agents.js'), su = read('app/js/setups.js');
   assert.doesNotMatch(mk, /🎲 시완 추천 → 회의에 넣음|회의에 넣음 \(AI 직원이 봄\)/); assert.match(mk, / · 자리 없음 \(시완 장면 기대 \+\)/);
-  assert.doesNotMatch(ag, /suMust|nMu/); assert.match(ag, /aiPicksOf\(all, kPreRows, kPreMin, AI_PICKS, suO \? p => p\?\.su\?\.ev : null\)/);
+  assert.doesNotMatch(ag, /suMust|nMu/); assert.match(ag, /aiPicksOf\(all, kPreRows, kPreMin, AI_PICKS\);/); // v226.7 자리 기대 순 뺌
   assert.match(ag, /suO && \(p\.focus \|\| p\.fav\) \? \{ suK: 1 \}/);
   assert.doesNotMatch(su, /'sim' : /);
   const rd = read('app/README.md'); assert.match(rd, /v226\.6: 자리 없는 코인 회의 넣기 원복/); assert.doesNotMatch(rd, /🎲 시완 추천·고른 코인은 자리 없어도 회의에/);
