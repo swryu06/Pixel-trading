@@ -33,6 +33,7 @@ import { tgFormFill, tgFormSave, tgSetup, tgDeps } from './notify.js'; // ✈️
 import { reviewState, rules as allRules, newTrades, REVIEW } from './review.js';
 import { tutorTips, tutorState, tutorRows, tutorCard, TUTOR } from './tutor.js';
 import { scoreDiagCard } from './scorediag.js'; // 📉 v214 점수 진단 카드
+import { cnGaugeCard } from './cngauge.js'; // 📏 v223 합의 몫 눈금 점검 카드
 import { ngpLoad } from './ngproof.js'; // 📉 v214 📏 깎기 실전 여부
 import { ngToday, NG } from './numground.js'; // 📏 v206 직원 카드 수치 근거 비율
 import { upGateStats, TAG_KO, spreadMaxOf, gateLimits, UPGATE } from './upgate.js';
@@ -556,6 +557,7 @@ const ui = {
   levels: l => office.setLevels(l),
   sellMeet: on => office.sellMeeting(on),
   consensusAll: d => { try { cncard?.set(d); } catch { /* 🤝 v197 그림만 */ } },
+  meetEnd: o => { try { const ko = r => J.OUTCOME_LABEL?.[r]?.[0] || ''; cncard?.out(o ? { ...o, r: o.r ?? o.reason, ko: ko(o.r ?? o.reason), ...(o.m0 ? { ko0: ko(o.r0) } : {}), ...(Array.isArray(o.x) ? { x: o.x.map(y => ({ ...y, ko: ko(y.r) })) } : {}) } : null); } catch { /* 🔍 v223 그림만 · 이름 없는 결과 코드는 카드가 '이유 기록 없음 (코드)' */ } },
   consensus: c => office.consensus?.(c) ?? floorCoin(c), // 🤝 v180 합의실: 분석 직원 6명 숫자 표지판 + 합의 카드 (회의실) // 📡 매도 회의: 지훈이 리스크팀 원탁으로 (태오·서진·민호와)
 };
 const engine = new Engine(ui);
@@ -1162,6 +1164,7 @@ function renderRecord0() {
   renderV175(); // 🌏📅💸🔭✖ v175
   renderLevers(); // 📋 v176
   { const el = $('#diagcard'); if (el) { try { el.innerHTML = scoreDiagCard(J.preds(), { esc, nameOf, ngLive: (() => { try { return ngpLoad().live; } catch { return false; } })() }); } catch (e) { el.innerHTML = `<p class="empty">점수 진단을 못 그렸어요: ${esc(e.message)}</p>`; } } } // 📉 v214
+  { const el = $('#cngcard'); if (el) { try { el.innerHTML = cnGaugeCard(J.preds(), { cfg: engine.cfg, esc, nameOf }); } catch (e) { el.innerHTML = `<p class="empty">합의 몫 눈금 점검을 못 그렸어요: ${esc(e.message)}</p>`; } } } // 📏 v223
   { const el = $('#evcard'); if (el) { try { el.innerHTML = evCard(engine.cfg, Date.now()); } catch (e) { el.innerHTML = `<p class="empty">기대 수익 관문 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🎯 v179
   { const el = $('#bigcard'); if (el) { try { el.innerHTML = bigCard({ cfg: engine.cfg, names: engine.names || {}, req: engine.bigReqN?.() || 0 }) + dcaCard({ cfg: engine.cfg }); } catch (e) { el.innerHTML = `<p class="empty">큰 코인 4시간 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🐘 v186
   { const el = $('#tncard'); if (el) { try { el.innerHTML = tnCard(engine.cfg, Date.now()); } catch (e) { el.innerHTML = `<p class="empty">알고리즘 토너먼트 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🏆 v180

@@ -285,7 +285,7 @@ test('📦 v173: ⚙ · 카드 · 칩 · 📸 줄 · 📋 장치 · 서비스 �
   for (const k of ['makerBuy', 'hourGate']) assert.match(html, new RegExp(`name="${k}"`));
   for (const id of ['makercard', 'hourcard', 'hourchip']) assert.match(html, new RegExp(`id="${id}"`));
   assert.match(main, /renderV173\(\)/); assert.match(main, /hourPause(Now)?\(cfg\)/);
-  assert.match(sw, /const V = 'pt-v225'/); for (const f of ['maker', 'hourgate']) assert.match(sw, new RegExp(`'js/${f}\\.js'`));
+  assert.match(sw, /const V = 'pt-v225.1'/); for (const f of ['maker', 'hourgate']) assert.match(sw, new RegExp(`'js/${f}\\.js'`));
   assert.match(readme, /## v173 /);
   const { kitRows } = await import('../../app/js/kit.js'), { JOBS } = await import('../../app/js/jobs.js'), { FOLD_KIT } = await import('../../app/js/owner.js');
   const kit = Object.fromEntries(kitRows({ ...S.DEFAULT_SETTINGS, mode: 'dry' }).map(r => [r[3], r]));
