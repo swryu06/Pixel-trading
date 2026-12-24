@@ -956,9 +956,9 @@ export async function runResearch(llm, ctx, io) {
     }
     // 🚩 선발대: 점수가 압도적이고 체결도 사는 쪽이면 토론 전에 엔진이 1/4을 먼저 삼 (조건 판단·주문은 엔진 코드, AI 0원)
     //  ⭐ 가산점이 꺼져 있으면(ctx.strongOn === false) 선발대도 쉼
-    //  🔍 증명된 다인이 '안 사기'·'🪝 대기'인 코인은 선발대도 안 보냄 (선발대는 다인 감사보다 먼저 사서 거부권을 비켜 갔음 · 그림자면 예전 그대로)
+    //  🔍 증명된 다인이 '안 사기'·'🪝 대기'·🌫 회색 ×0.5(v226.19 · 선발대엔 ×0.5 가 없음)인 코인은 선발대도 안 보냄 (선발대는 다인 감사보다 먼저 사서 거부권을 비켜 갔음 · 그림자면 예전 그대로)
     if (sc && ctx.scout && ctx.strongOn !== false && !odOut && !zn && sT(top) >= need + STRONG.margin) {
-      if ((a0?.live || zoc) && a0.act !== 'B') io.say('INSP', `🔍 ${pick.name}: ${a0.live ? '증명된 감사' : '🧑‍⚖️ 다인 감사'}가 '${a0.act === 'W' ? '🪝 대기' : '안 사기'}'라 🚩 선발대(먼저 1/4 매수)는 안 보냅니다.${cf ? ' 🎲 표본 감사라 회의는 기록만 해요.' : ' 회의는 그대로 해요.'}`);
+      if ((a0?.live || zoc) && (a0.act !== 'B' || a0.half)) io.say('INSP', `🔍 ${pick.name}: ${a0.live ? '증명된 감사' : '🧑‍⚖️ 다인 감사'}가 '${a0.half ? '🌫 회색 ×0.5' : a0.act === 'W' ? '🪝 대기' : '안 사기'}'라 🚩 선발대(먼저 1/4 매수)는 안 보냅니다.${cf ? ' 🎲 표본 감사라 회의는 기록만 해요.' : ' 회의는 그대로 해요.'}`);
       else await ctx.scout(pick, top.total, need).catch(e => io.say('BLITZ', `선발대 매수 중 문제: ${e.message}`));
     }
     const myEv = ev.filter(e => e.market === top.market || e.market === '*');

@@ -71,13 +71,15 @@ export const swapProof = (log = []) => ydProof(log.filter(e => fin(e.dl)).map(e 
 export const swLoad = () => { try { const s = load(SW.key, null); return s && typeof s === 'object' && Array.isArray(s.log) ? s : { log: [], on: false, day: '' }; } catch { return { log: [], on: false, day: '' }; } };
 const swSave = s => { try { s.log = s.log.slice(-SW.keep); save(SW.key, s); } catch { /* 기록만 */ } return s; };
 // 하루 한 번 증명 확인 (켬 · 시험 기간 끔)
-export function swapDaily(s, now = Date.now()) {
+//  🔧 v226.19 검사: ⚙ 자동일 때만 켬 (그림자면 기록만 · 켜 둔 것도 끔 → 자동으로 바꾸면 그날 새로 켜고 시험 기간도 그때부터)
+export function swapDaily(s, now = Date.now(), md = 'auto') {
   const today = kday(now);
+  if (md !== 'auto' && s.on) { s.on = false; s.at = null; }
   if (s.day === today) return '';
   s.day = today;
   const g = swapProof(s.log);
   s.chk = { n: g.n, B: g.B, mean: g.mean, t: g.t, crit: g.crit, luck: g.luck, ok: g.ok };
-  if (!s.on && g.ok) { s.on = true; s.at = now; return 'on'; }
+  if (!s.on && g.ok && md === 'auto') { s.on = true; s.at = now; return 'on'; }
   if (s.on) {
     const post = probWin(s.log.filter(e => fin(e.dl) && e.at >= (s.at || 0)), e => kday(e.at)), B = new Set(post.map(e => kday(e.at))).size, m = mean(post.map(e => e.dl));
     if (probFail(B, m) || (B > 20 && !(g.mean > 0))) { s.on = false; s.was = now; return 'off'; }
@@ -87,7 +89,19 @@ export function swapDaily(s, now = Date.now()) {
 export function swapText(cfg = {}, s = swLoad()) {
   const md = swapModeOf(cfg), c = s.chk || {}, n = s.log.length;
   if (md === 'off') return '🎯 유진 1시간 교체: ⚙ 끔';
-  return `🎯 유진 1시간 교체: ${s.on ? (md === 'auto' ? '✓ 켜짐' : '증명됨 (⚙ 그림자라 기록만)') : '그림자 기록 중'} · 교체할 뻔 ${n}번 · 채점 ${c.n ?? 0}/${SW.minProof} · ${c.B ?? 0}/${SW.minDays}일 · 평균 ${c.mean == null ? '—' : `${c.mean > 0 ? '+' : ''}${c.mean}%p`} · t ${c.t ?? '—'}/${c.crit ?? '—'}`;
+  return `🎯 유진 1시간 교체: ${s.on && md === 'auto' ? '✓ 켜짐' : c.ok ? '증명됨 (⚙ 자동이면 켬)' : '그림자 기록 중'} · 교체할 뻔 ${n}번 · 채점 ${c.n ?? 0}/${SW.minProof} · ${c.B ?? 0}/${SW.minDays}일 · 평균 ${c.mean == null ? '—' : `${c.mean > 0 ? '+' : ''}${c.mean}%p`} · t ${c.t ?? '—'}/${c.crit ?? '—'}`;
+}
+
+// 🔧 v226.19 검사: 그림자 교체도 실전처럼 한 번만 (가상 목록 · 들어온 코인 6시간 · 뺀 코인 24시간) → 같은 짝을 매시간 기록하지 않게
+//  vs [{ at, out, in }] (24시간 안) → { coins, since, swOut } (실제 목록에 아직 out 이 있고 in 이 없을 때만 바꿔 끼움)
+export function swapVirt(ds = {}, vs = [], now = Date.now()) {
+  let coins = [...(ds.coins || [])]; const since = { ...(ds.since || {}) }, swOut = { ...(ds.swOut || {}) };
+  for (const e of [...vs].sort((a, b) => a.at - b.at)) {
+    if (!(now - e.at < SW.backMs)) continue;
+    swOut[e.out] = Math.max(swOut[e.out] || 0, e.at);
+    if (coins.includes(e.out) && !coins.includes(e.in)) { coins = coins.map(m => (m === e.out ? e.in : m)); since[e.in] = e.at; }
+  }
+  return { coins, since, swOut };
 }
 
 export const methods = {
@@ -105,15 +119,18 @@ export const methods = {
       for (const k of Object.keys(ds.swOut || {})) if (!(now - ds.swOut[k] < SW.backMs)) delete ds.swOut[k];
       if (deskBanKeep(ds, rows, now)) this.deskSaveS(ds);
       swapScore(s.log, trows, now);
-      const dch = swapDaily(s, now);
+      const dch = swapDaily(s, now, md);
       if (dch) { try { this.ui?.say?.('DESK', dch === 'on' ? `🎯 유진 1시간 교체 증명됨 (${s.chk.n}건 · 날짜 평균 +${s.chk.mean}%p · t ${s.chk.t})${md === 'auto' ? ' → 이제 실제로 바꿔요' : ' · ⚙ 그림자라 기록만'}` : '🎯 유진 1시간 교체 다시 그림자 (켠 뒤 성적이 + 가 아님)'); } catch { /* 말만 */ } }
       const pos = this.openAll?.() || this.st?.positions || [];
       const busy = m => pos.some(p => p?.market === m) || this.st?.pending?.market === m || (this.st?.waits || []).some(w => w?.market === m);
       const pool = ds.pool?.length ? ds.pool : (ds.cand || []).map(c => c?.m).filter(Boolean);
-      const plan = swapPlan({ coins: ds.coins, pool, trows, now, busy, pins: this.deskPins?.() || ds.pins || [], since: ds.since || {}, swOut: ds.swOut || {}, ban: m => deskBanOf(ds, rows, m) });
       const live = md === 'auto' && s.on === true && this.deskS().coins.length > 0;
+      s.vs = (s.vs || []).filter(e => now - e.at < SW.backMs);
+      const vd = live ? { coins: ds.coins, since: ds.since || {}, swOut: ds.swOut || {} } : swapVirt(ds, s.vs, now);
+      const plan = swapPlan({ coins: vd.coins, pool, trows, now, busy, pins: this.deskPins?.() || ds.pins || [], since: vd.since, swOut: vd.swOut, ban: m => deskBanOf(ds, rows, m) });
       for (const p of plan) {
         s.log.push({ at: now, out: p.out, in: p.in, d: p.d, se: p.se, live: live ? 1 : 0 });
+        if (!live) s.vs.push({ at: now, out: p.out, in: p.in });
         if (live) {
           ds.coins = ds.coins.map(m => (m === p.out ? p.in : m));
           (ds.swOut ||= {})[p.out] = now;

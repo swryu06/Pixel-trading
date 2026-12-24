@@ -49,7 +49,7 @@ const DEV = {
   insp: { label: '🔍 감사관 다인', kit: 'insp' },
   deskSwap: { label: '🎯 유진 1시간 교체', f: c => [mdKo(swapModeOf(c)), swapText(c, swLoad()).replace(/^🎯 유진 1시간 교체: /, '')] }, // 🎯 v226.19
   inspRule: { label: '📏 다인 규칙 하나씩', f: c => { const L = ruleLines(c); return [mdKo(ydMode(c, 'inspRule')), L.map(x => `${x.ko} ${x.n}건 ${x.mean == null ? '—' : `${x.mean > 0 ? '+' : ''}${x.mean}%`}${x.off ? ' 꺼짐' : x.would ? ' 끌 후보' : ''}`).join(' · ')]; } }, // 📏 v226.19 규칙마다 막은 후보 '샀다면'
-  inspGray: { label: '🌫 다인 회색 ×0.5', f: c => { const g = grayState(), k = g.chk || {}; return [mdKo(ydMode(c, 'inspGray')), `${g.on ? '증명됨 · ' : ''}${k.n ?? 0}/${GRAY.minN}건 · ${k.B ?? 0}/${GRAY.minDays}일 · 평균 ${k.mean ?? '—'}%p · t ${k.t ?? '—'}/${k.crit ?? '—'}`]; } }, // 🌫 v226.19 // 다인: 코드 검사원 4명 판정 · 거부권 증명 · 증명되면 승우 결재 전에 감사
+  inspGray: { label: '🌫 다인 회색 ×0.5', f: c => { const g = grayState(), k = g.chk || {}; return [mdKo(ydMode(c, 'inspGray')), `${g.on ? '켜짐 · ' : k.ok ? '증명됨 · ' : ''}${k.n ?? 0}/${GRAY.minN}건 · ${k.B ?? 0}/${GRAY.minDays}일 · 평균 ${k.mean ?? '—'}%p · t ${k.t ?? '—'}/${k.crit ?? '—'}`]; } }, // 🌫 v226.19 // 다인: 코드 검사원 4명 판정 · 거부권 증명 · 증명되면 승우 결재 전에 감사
   rescue: { label: '🔍 구조 매수', kit: 'rescue' }, // 도현: 문턱 아래 후보 '살 만함' 판정 · 증명되면 삼
   short: { label: '🩳 그림자 숏', kit: 'short' }, // 동헌: 빌려 팔았다면 (기록만 · 숏 안 침)
   meetgate: { label: '🚪 회의 문턱', kit: 'meetgate' },

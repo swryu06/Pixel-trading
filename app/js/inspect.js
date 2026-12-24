@@ -32,7 +32,7 @@ import { CATALOG, CAT, COMBOS, STAFF, numTable, verifyClaim, loadCal, numCalNow,
 import { nameOf } from './names.js';
 import { isScalp } from './sim.js';
 import { CHASE, chaseDepth, chaseTune, chaseLog } from './entry.js';
-import { ruleDaily, ruleOffIds, ruleState, RULE, grayDaily, grayOf, grayLive, grayState, GRAY, ydMode } from './inspplus.js'; // 🔍 v226.19 📏 규칙 하나씩 채점 · 🌫 회색 구간 ×0.5
+import { ruleDaily, ruleOffIds, ruleState, RULE, grayDaily, grayHalf, grayState, GRAY, ydMode } from './inspplus.js'; // 🔍 v226.19 📏 규칙 하나씩 채점 · 🌫 회색 구간 ×0.5
 
 const fin = Number.isFinite;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -147,13 +147,13 @@ export { tTail, tCrit }; // (🧮 numbers.js 로 옮김 · 🗣 성적도 같이
 export const PROOF = { minN: 20, minDays: 8, p: 0.01, looks: 2, krw: 459, revDays: 14, revT: -1, revB: 3 };
 // 회의실이 사기로 함 = 기록 때 남긴 표시 ip.a (승우 매수 + 확신이 매수 직전 기준 이상 · 맛보기 폭 포함) — 확신이 모자라 어차피 안 살 승우 매수는 아님
 export const roomBuy = p => p?.ip?.a === 1;
-// 🔧 v226.19 거부 = '안 사기'(N) + 실제로 막은 '🪝 대기'(W · ip.wb: 도현 빼기에서 대기 작전 없이 막음) — 막았으면 증명·되돌리기에 꼭 셈
-export const isVeto = p => p?.ip?.v === 'N' || (p?.ip?.v === 'W' && p.ip.wb === 1);
-// 증명 묶음: 이 버전(pv) · 회의실 매수 · 채점된 문턱 위 → 다인 거부(isVeto) · '사기'(B) = 통과 · 진짜 🪝 눌림 대기(W · 막지 않음)는 어느 쪽에도 안 넣음
+//  🔧 v226.19 검사: 증명된 🪝 대기는 실전에서 눌림 대기로 가므로 증명에도 거부로 안 셈 (wb 는 기록만) · 🌫 회색 ×0.5 로 산 '안 사기'(gh)도 거부 아님
+export const isVeto = p => p?.ip?.v === 'N' && p.ip.gh !== 1;
+// 증명 묶음: 이 버전(pv) · 회의실 매수 · 채점된 문턱 위 → 다인 거부(isVeto) · '사기'(B) = 통과 · 🪝 대기(W)는 어느 쪽에도 안 넣음
 export function roomRows(list = [], pv = null, filt = null) {
   return ipRows(list, p => (pv == null || p.ip.pv === pv) && roomBuy(p) && (isVeto(p) || p.ip.v === 'B') && (!filt || filt(p)));
 }
-// 거부 묶음 (안 사기 + 막은 대기)
+// 거부 묶음 (안 사기)
 export const vetoRows = (list = [], pv = null, filt = null) => roomRows(list, pv, filt).filter(r => isVeto(r.p));
 // 날짜 칸 값들 → 평균 · t (칸 2개부터 · 흩어짐 0 이면 ±99)
 function dayT(ds) {
@@ -259,7 +259,17 @@ export function inspRow(table, cal, st) {
   if (!cal || !st || st.calPv !== cal.pv) return null;
   const r = inspect(table, cal, st.w);
   if (!r) return null;
-  return { ip: { v: r.v, P: r.P, C: r.C, pv: st.pv, ...(r.f.length ? { f: r.f } : {}), ...(r.i ? { i: r.i } : {}), ...(cal.tmp ? { tmp: 1, pr: priorHits(table) } : {}) }, r };
+  return { ip: { v: r.v, P: r.P, C: r.C, pv: st.pv, ...(r.f.length ? { f: r.f } : {}), ...(r.i ? { i: r.i } : {}), ...(cal.tmp ? { tmp: 1, pr: priorHits(table), ...priorDecide(table, cal, st.w, r.v) } : {}) }, r };
+}
+// 📏 v226.19 검사: 미리 정한 규칙이 이 판정을 '정했나' (규칙 하나씩 채점은 이것만 셈)
+//  pd: '안 사기'인데 그 규칙(같은 id 전부)을 빼면 통과 · po: '사기'인데 꺼 둔 규칙을 다시 넣으면 막음
+export function priorDecide(table, cal, W, v) {
+  const pd = [], po = [];
+  try {
+    if (v === 'N') for (const id of PRIOR_IDS) { if (!cal.rules.some(r => r.id === id)) continue; const x = inspect(table, { ...cal, rules: cal.rules.filter(r => r.id !== id) }, W); if (x && x.v !== 'N') pd.push(id); }
+    if (v === 'B') for (const id of cal.off || []) { const pr0 = PRIOR.find(r => r.id === id); if (!pr0) continue; const x = inspect(table, { ...cal, rules: [...cal.rules, pr0] }, W); if (x?.v === 'N') po.push(id); }
+  } catch { /* 기록만 */ }
+  return { ...(pd.length ? { pd } : {}), ...(po.length ? { po } : {}) };
 }
 
 // ── 🔧 v192.1 🧮 임시 규칙 (도현 빼기 회의에서 정식 규칙 전에도 다인이 일함) ───────────────
@@ -299,6 +309,7 @@ export function provCal(list = [], now = Date.now(), nAbove = null, off = null) 
   } catch { data = []; }
   const pid = new Map(PRIOR.map(r => [r.id, r]));
   data = data.filter(r => !pid.has(r.id) || (pid.get(r.id).side === r.side && ruleStr(r) > ruleStr(pid.get(r.id)))); // 뻔한 위험 칸: 반대로 맞춘 기록 규칙은 버림 · 같은 쪽이면 더 센 것 하나
+  if (off?.size) data = data.filter(r => !off.has(r.id)); // 📏 v226.19 검사: 끈 규칙은 같은 id 의 기록 규칙도 뺌 (끄기가 헛돌지 않게)
   const ids = new Set(data.map(r => r.id));
   const cal = frz({ pv: 0, tmp: 1, at: now, nAbove: n, nData: data.length, rules: [...data, ...PRIOR.filter(r => !ids.has(r.id) && !off?.has?.(r.id))], ...(offK ? { off: offK.split(',') } : {}) });
   provMemo = { key, cal };
@@ -365,8 +376,8 @@ function inspRuleTick(self, L, now) {
 // 🌫 v226.19 회색 구간 ×0.5 하루 확인 (증명되면 켬 · 켠 뒤 평균 ≤ 0 이면 끔)
 function inspGrayTick(self, L, now) {
   if (ydMode(self.cfg, 'inspGray') === 'off') return;
-  const { ch, st } = grayDaily(self.cfg, L(), INSP.gap, INSP.gapTmp, now);
-  if (ch) { try { self.ui?.say?.('INSP', ch === 'on' ? `🌫 다인 회색 구간 ×0.5 증명됨 (${st.chk?.n}건 · 날짜 평균 +${st.chk?.mean}%p · t ${st.chk?.t})${ydMode(self.cfg, 'inspGray') === 'auto' ? ' → 이제 문턱 근처 후보는 ×0.5로 삼' : ' · ⚙ 그림자라 기록만'}` : '🌫 다인 회색 구간 ×0.5 끔 (켠 뒤 성적이 + 가 아님)'); } catch { /* 말만 */ } }
+  const { ch } = grayDaily(self.cfg, L(), INSP.gap, INSP.gapTmp, now);
+  for (const c of ch || []) { try { const ko = c.k === 'b' ? '막힘 쪽(문턱 바로 위 ×0.5로 삼)' : '통과 쪽(문턱 바로 아래 ×0.5)'; self.ui?.say?.('INSP', c.c === 'on' ? `🌫 다인 회색 ${ko} 증명됨 (${c.s.n}건 · 날짜 평균 +${c.s.mean}%p · t ${c.s.t}) → 실전` : `🌫 다인 회색 ${ko} 끔 (켠 뒤 성적이 + 가 아님)`); } catch { /* 말만 */ } }
 }
 // 🎲 표본 감사: 승우 결재 전에 거른 후보 4개 중 1개는 승우를 그대로 불러 판단만 기록 (절대 안 삼)
 //  회의 시각(snap.at)·코인으로 정함 (같은 회의·코인이면 늘 같은 답 · 결과·점수와 무관 → 표본이 치우치지 않음)
@@ -405,7 +416,7 @@ export const methods = {
       const live = !ip.tmp && inspLive(this.cfg) && !!st && st.mode === 'live' && st.pv === ip.pv; // 🧮 임시 규칙은 절대 실전 아님
       let canWait = false; try { canWait = !!((this.autoOn || this.scalpAuto) && isScalp(this.cfg) && !this.heldOf?.(b.market) && this.cfg.mode !== 'hand'); } catch { canWait = false; }
       // 🌫 v226.19 회색 구간 ×0.5 (⚙ 자동 + 증명됨만): 문턱 바로 위 '안 사기'도 ×0.5 로 통과 · 문턱 바로 아래 '사기'는 ×0.5
-      let half = ''; try { half = grayLive(this.cfg) ? grayOf(ip, INSP.gap, INSP.gapTmp) || '' : ''; } catch { half = ''; }
+      let half = ''; try { half = grayHalf(this.cfg, ip, INSP.gap, INSP.gapTmp); } catch { half = ''; } // 🔧 검사: 증명된 쪽만 ('p' · 'b' 따로)
       const act = ip.v === 'B' || half === 'b' ? 'B' : ip.v === 'W' && canWait ? 'W' : 'N';
       const done = typeof o?.done === 'string' && o.done ? o.done : '';
       const zoM = !!o?.zo && !done; // 🧑‍⚖️ v191 도현 빼기: 증명 전이라도 거부권 (agents judge) · '사기'가 아니면 다 거름 → 🎲 표본도 그 안에서
@@ -465,7 +476,7 @@ export const methods = {
       //  🧭 v171: 토론 전에 거른 표본 감사 회의(r.cf)는 도현에서 멈췄어도 회의실 판단(안 삼)을 앎 → au · 기록 줄 ip.cf:1 (기록만 회의 표시) · 토론 전에 거름 ip.pre:1
       //  🔧 v226.19 승우를 실제로 거친 표본만 au (도현 빼기 표본이 승우 한도로 멈췄으면 x · 도현 회의에서 도현이 멈춘 표본은 판단을 앎)
       const cut = new Map(rs.filter(r => r.reason === 'insp' || r.reason === 'zocap').map(r => [r.market, r.reason === 'insp' && !!(r.ace || (r.cf && !r.zo && r.zen?.verdict && !r.zen.zo))])); // 🧑‍⚖️ v191 승우 한도(zocap)도 회의실 판단을 모름 → x
-      //  🔧 v226.19 wb: 도현 빼기에서 대기 작전 없이 막은 🪝 대기 → 증명·되돌리기에서 거부로 셈
+      //  🔧 v226.19 wb: 도현 빼기에서 대기 작전 없이 막은 🪝 대기 (기록만 · 증명된 🪝 대기는 실전에서 눌림 대기라 증명에 안 셈)
       const tag = new Map(rs.filter(r => r.reason === 'insp').map(r => [r.market, { ...(r.cf ? { cf: 1 } : {}), ...(r.ipre ? { pre: 1 } : {}), ...(r.insp?.act === 'W' ? { wb: 1 } : {}) }]));
       return b => {
         try {
@@ -558,10 +569,10 @@ export function inspPlusHtml(cfg = {}) {
   try {
     const md = ydMode(cfg, 'inspRule'), gm = ydMode(cfg, 'inspGray'), MK = { auto: '⚙ 자동', shadow: '⚙ 그림자', off: '⚙ 끔' };
     const rows = ruleLines(cfg).map(x => `<tr><td>${esc(x.ko)}</td><td>${x.n}건 · ${x.B}일</td><td class="${cls(x.mean)}">${x.mean == null ? '—' : `${sg(x.mean)}%`}</td><td>t ${x.t ?? '—'} / ${x.crit ?? '—'}</td><td>${x.off ? '꺼짐' : x.would ? '끌 후보' : '켬'}</td></tr>`).join('');
-    const g = grayState(), c = g.chk || {};
+    const g = grayState(), c = g.chk || {}, cp = g.chkP || {}, gk = (on, x) => (on && gm === 'auto' ? '✓ 켜짐' : x.ok ? '증명됨 (⚙ 자동이면 켬)' : '기록 중');
     return `<h3>📏 임시 규칙 하나씩 성적 (${MK[md]})</h3><table class="sb"><tr><th>규칙</th><th>막은 후보</th><th>샀다면</th><th>t / 기준</th><th>상태</th></tr>${rows}</table>`
       + `<p class="note">정식 규칙 전 임시 규칙이 맞은 후보를 '샀다면'(비용 뺌)으로 채점해요. 막은 후보가 확실히 이겼으면(묶음 ${RULE.minN}↑ · ${RULE.minDays}일↑ · 📋 기준 t · 앞뒤 절반 + · 가장 좋은 코인·날 빼도 +) ⚙ 자동일 때만 그 규칙을 끄고, 다시 + 가 아니면 켜요.</p>`
-      + `<h3>🌫 회색 구간 ×0.5 (${MK[gm]})</h3><p>${g.on ? (gm === 'auto' ? '✓ 켜짐' : '증명됨 (⚙ 그림자라 기록만)') : '기록 중'} · ${c.n ?? 0}/${GRAY.minN}건 (통과 ${c.nP ?? 0} · 막힘 ${c.nB ?? 0}) · ${c.B ?? 0}/${GRAY.minDays}일 · 바꿨을 때 날짜 평균 ${c.mean == null ? '—' : `${sg(c.mean)}%p`} · t ${c.t ?? '—'} / ${c.crit ?? '—'}</p>`
+      + `<h3>🌫 회색 구간 ×0.5 (${MK[gm]})</h3>` + [['막힘 → ×0.5로 삼', g.on, c], ['통과 → ×0.5', g.onP, cp]].map(([ko, on, x]) => `<p>${ko}: ${gk(on, x)} · ${x.n ?? 0}/${GRAY.minN}건 · ${x.B ?? 0}/${GRAY.minDays}일 · 바꿨을 때 날짜 평균 ${x.mean == null ? '—' : `${sg(x.mean)}%p`} · t ${x.t ?? '—'} / ${x.crit ?? '—'}</p>`).join('')
       + `<p class="note">차이(안 사기 − 사기)가 문턱 ±${GRAY.band} 안인 후보를 막지도 다 사지도 않고 ×${GRAY.x}로 샀다면 (회의실이 살 후보만 · 비용 뺌).</p>`;
   } catch { return ''; }
 }
@@ -609,7 +620,7 @@ export function inspCard(list = preds(), cfg = {}, now = Date.now(), msg = '') {
     + `<p class="note">${esc([ok(g.h1 > 0 && g.h2 > 0, `실력 앞·뒤 절반 ${sg(g.h1)} · ${sg(g.h2)}`), ok(g.raw > 0, `안 자른 값 실력 ${sg(g.raw)}`), ok(g.mean > 0 && g.rawS > 0, '거부한 거래 평균 손해'), `연속 통과 ${st.mode === 'live' ? PROOF.looks : st.looks || 0}/${PROOF.looks}`].join(' · '))}<br>`
     + `회의실(승우)이 확신 기준까지 넘어 실제로 살 후보만 봐요. 그 안에서 다인이 '안 사기'로 거부한 거래와 '사기'로 통과시킨 거래(${g.nP}건)를 "규칙대로 팔았으면"(비용 뺌)으로 비교해요. `
     + `실력 = 거부한 거래가 통과시킨 거래보다 얼마나 나빴나 (같은 날끼리 비교 · +면 나쁜 걸 골라 거부함). 회의실 매수가 다 지는 날엔 아무거나 거부해도 '아낀 몫'이 + 로 나와서, 아낀 몫만으로는 실력이 증명되지 않아요. `
-    + `그래서 실력이 기준을 넘고(날짜가 적을수록 기준이 높음) 거부한 거래도 평균 손해여야 실전에 써요. 1%p ≈ ${krw.toLocaleString()}원 (같은 모드 최근 거래 크기). 🪝 대기는 실제로 막았으면(도현 빼기) 거부로 셈 · 눌림 대기로 보냈으면 안 셈. 이 버전(v${st.pv}) 기록만 셈.</p>`;
+    + `그래서 실력이 기준을 넘고(날짜가 적을수록 기준이 높음) 거부한 거래도 평균 손해여야 실전에 써요. 1%p ≈ ${krw.toLocaleString()}원 (같은 모드 최근 거래 크기). 🪝 대기는 어느 쪽에도 안 셈 (실전에서도 눌림에 오면 사니까). 이 버전(v${st.pv}) 기록만 셈.</p>`;
   const live = st.mode === 'live' ? (() => { const rv = revertStats(list, st, now); return `<p class="note">실전 최근 ${PROOF.revDays}일: 거부 ${rv.n}건 · 실력(거부 − 통과) ${sg(rv.day)}%p (t ${rv.t ?? '—'} · ${rv.B}일) · 거부해서 아낀 몫 날짜 평균 ${sg(rv.lvDay)}%p (t ${rv.lvT ?? '—'}). 둘 중 하나라도 평균 < 0 이고 t ≤ ${PROOF.revT} 이면 그림자로 되돌려요.</p>`; })() : '';
   // 👥 직원 점수와 같이 보기
   const pool = ipRows(list, null, false), grpB = pool.filter(r => r.p.ip.v === 'B'), grpN = pool.filter(r => r.p.ip.v !== 'B');

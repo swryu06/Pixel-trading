@@ -622,7 +622,10 @@ export const methods = {
     const ds = this.deskS(), v = this.deskL(); let tr = []; try { tr = J.trades().filter(t => t.mode === this.cfg.mode); } catch { tr = []; }
     const st = suState(), evs = pool.map(m => coinEvidence(m, v.rows, tr, st)), pm = poolMean(evs), cands = evs.map(e => deskShrink(e, pm));
     const pins = this.deskPins().filter(m => !warn.has(m) && !isStable(m));
-    const pk = deskPick(cands, ds.coins, pins);
+    //  🔧 v226.19 검사: 🎯 1시간 교체와 서로 되돌리지 않게 — 교체로 들어온 지 6시간 안 된 코인은 지킴 · 교체로 뺀 지 24시간 안 된 코인은 안 데려옴 (deskswap SW.holdMs · SW.backMs)
+    const swIn = (ds.hist || []).filter(h => h?.sw && now - h.at < 6 * 3600e3).flatMap(h => h.in || []).filter(m => ds.coins.includes(m) && !warn.has(m) && !pins.includes(m));
+    const swBack = m => now - (ds.swOut?.[m] ?? -Infinity) < 24 * 3600e3;
+    const pk = deskPick(cands.filter(c => !swBack(c.m)), ds.coins, [...pins, ...new Set(swIn)]);
     ds.coins = pk.coins; ds.cand = cands.sort((a, b) => b.s - a.s).slice(0, 15); ds.selAt = now; ds.pm = pm;
     ds.pool = pool.slice(0, DK.pool); // 🌒 v213 후보 그림자 풀 (🔥 급등은 v219부터 하준 hunt.js)
     if (pk.in.length || pk.out.length) ds.hist.push({ at: now, in: pk.in, out: pk.out });
