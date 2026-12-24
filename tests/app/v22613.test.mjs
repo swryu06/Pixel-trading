@@ -61,13 +61,13 @@ test('🎯 결과 내용 → 연출 종류 · 큰 글자 · 색 (pxPop 과 같�
   assert.match(k(P.win).sr, /^WIN! BTC \+1\.2% · \+3,400원 · 목표가$/, '화면 읽기 한 줄');
   assert.doesNotThrow(() => FX.fxOf({})); assert.doesNotThrow(() => FX.fxOf());
   // 🪧 알약: 이름 · 금액 · 색 (오르면 빨강 up · 내리면 파랑 dn) · 매수 목표 · 거절 이유·점수 (도현/다인 이름)
-  assert.deepEqual(k(P.win).pill, { name: 'BTC', main: '+1.2% · +3,400원', extra: '', sub: '', tone: 'up' });
-  assert.deepEqual(k(P.lose).pill, { name: '이더리움', main: '-0.8% · -2,100원', extra: '', sub: '', tone: 'dn' });
+  assert.deepEqual(k(P.win).pill, { name: 'BTC', main: '+1.2% · +3,400원', extra: '', sub: '', tone: 'up', why: '', score: '' });
+  assert.deepEqual(k(P.lose).pill, { name: '이더리움', main: '-0.8% · -2,100원', extra: '', sub: '', tone: 'dn', why: '', score: '' });
   assert.equal(k(P.even).pill.tone, '', '본전은 색 없음'); assert.equal(k(P.part).pill.tone, 'up');
-  assert.deepEqual(k(P.buy).pill, { name: '비트코인', main: '50,000원 · 손절 −1.5%', extra: '목표 +3%', sub: '', tone: 'buy' });
+  assert.deepEqual(k(P.buy).pill, { name: '비트코인', main: '50,000원 · 손절 −1.5%', extra: '목표 +3%', sub: '', tone: 'buy', why: '', score: '' });
   for (const o of [P.scout, P.fast, P.add]) { assert.equal(k(o).pill.tone, 'buy'); assert.equal(k(o).pill.extra, '목표 +2%'); }
   const ps = FX.fxOf({ ...P.nope, score: '거절 맞음 62% (14건)' }, { zen: '다인' }).pill;
-  assert.deepEqual(ps, { name: '솔라나', main: '다인 관망 · 확신 40', extra: '', sub: '과열 · 거절 맞음 62% (14건)', tone: 'pass' });
+  assert.deepEqual(ps, { name: '솔라나', main: '다인 관망 · 확신 40', extra: '', sub: '과열 · 거절 맞음 62% (14건)', tone: 'pass', why: '과열', score: '거절 맞음 62% (14건)' });
   assert.equal(k({ kind: 'sell', pct: 2 }).pill.tone, 'up', 'pnl 없으면 % 로 색');
   assert.equal(FX.fxOf({ kind: 'sell', name: '가'.repeat(40), pnl: 1 }).pill.name.length, 24, '너무 긴 이름은 24자 (화면에서는 …)');
 });
@@ -170,7 +170,7 @@ function rig({ cam = new T.OrthographicCamera(), view = null, ov = null, box = n
 const count = scene => { let n = 0; scene.traverse(() => n++); return n; };
 const P2 = { ...P, bonus: P.part, pass: P.nope };
 
-test('🧹 연출 정리: 간판 그림(연출마다 하나)은 끝나면 dispose · 간판·꽃종이·구름은 풀 (한 번만) · 장면 그대로', () => {
+test('🧹 연출 정리: 간판 그림판·텍스처도 풀 (연출마다 새 것 없음) · 간판·꽃종이·구름은 풀 (한 번만) · 장면 그대로', () => {
   const r = rig(), base = count(r.scene);
   const kinds = ['win', 'lose', 'part', 'nope', 'buy', 'scout', 'add'];
   r.fx.start(P.win); const pool0 = r.fx.stats().pool; assert.ok(pool0 > 0);
@@ -178,7 +178,7 @@ test('🧹 연출 정리: 간판 그림(연출마다 하나)은 끝나면 dispos
   for (let i = 0; i < 35; i++) {
     const o = P[kinds[i % kinds.length]], t0 = r.now + 10;
     r.at(t0); r.fx.start(o);
-    assert.ok(r.fx.active); assert.equal(r.fx.stats().live, 1, '연출 중엔 간판 그림 하나');
+    assert.ok(r.fx.active); assert.equal(r.fx.stats().live, 0, '연출 중에도 새로 만든 것 없음 (풀 그림판·텍스처)');
     assert.ok(count(r.scene) > base, '간판이 장면에');
     for (let t = 0; t <= 3700; t += 33) r.at(t0 + t);
     assert.equal(r.fx.active, false, '3.6초 뒤 끝');
@@ -189,7 +189,7 @@ test('🧹 연출 정리: 간판 그림(연출마다 하나)은 끝나면 dispos
   const st = r.fx.stats(); assert.equal(st.made, st.freed); assert.equal(st.runs, 36);
   // 연출 도중 새 결과 → 앞 것 바로 정리
   r.fx.start(P.win); r.at(r.now + 100); r.fx.start(P.lose); r.at(r.now + 100);
-  const s2 = r.fx.stats(); assert.equal(s2.own, s2.live); assert.equal(s2.live, 1, '하나만 살아 있음');
+  const s2 = r.fx.stats(); assert.equal(s2.own, s2.live); assert.equal(s2.live, 0, '새 것 없음');
   r.fx.clear(); assert.equal(r.fx.stats().live, 0); assert.equal(count(r.scene), base);
   r.fx.dispose(); assert.equal(count(r.scene), base); assert.equal(r.fx.stats().pool, 0);
 });
@@ -252,10 +252,10 @@ test('🪧 알약 (HTML): 이름·금액·색 · 둘째 줄(매수 목표 · 거
   const L = parseFloat(e.style.left), Tp = parseFloat(e.style.top); assert.ok(L > 100 && L < 258 && Tp > 40 && Tp < 200, `자리 ${L},${Tp}`);
   r.at(3400); assert.ok(e.classList.contains('out'), '끝나기 전 사라짐');
   r.at(3700); assert.equal(ov.kids.length, 0, '알약 빠짐'); assert.equal(box.cls.has('fxon'), false, '이름표 되돌림');
-  r.fx.start(P.buy); assert.match(ov.kids[0].innerHTML, /50,000원 · 손절 −1\.5%<\/span><\/div><div class="r2">목표 \+3%<\/div>/); assert.match(ov.kids[0].className, /t-buy/);
+  r.fx.start(P.buy); assert.match(ov.kids[0].innerHTML, /50,000원 · 손절 −1\.5%<\/span><\/div><div class="r2"><span class="ex">목표 \+3%<\/span><\/div>/); assert.match(ov.kids[0].className, /t-buy/);
   r.fx.start({ ...P.nope, score: '거절 맞음 62% (14건)' }, { zen: '도현' });
   assert.equal(ov.kids.length, 1, '앞 알약은 바로 치움'); const pe = ov.kids[0];
-  assert.match(pe.innerHTML, /<b class="nm">솔라나<\/b><span class="am">도현 관망 · 확신 40<\/span><\/div><div class="r2">과열 · 거절 맞음 62% \(14건\)<\/div>/);
+  assert.match(pe.innerHTML, /<b class="nm">솔라나<\/b><span class="am">도현 관망 · 확신 40<\/span><\/div><div class="r2"><span class="wy">과열<\/span><span class="sc">거절 맞음 62% \(14건\)<\/span><\/div>/);
   assert.match(pe.className, /\bpass\b/);
   r.fx.start({ kind: 'sell', name: '<img src=x>', pnl: -1 }); assert.doesNotMatch(ov.kids[0].innerHTML, /<img/, '이름은 글자로만');
   r.fx.start(P.lose); assert.match(ov.kids[0].className, /\blose\b.*\bt-dn\b/);
@@ -405,4 +405,44 @@ test('🔁 고침5: 길이 바뀌면 줄에 남은 것 먼저 (순서 그대로)
   assert.match(m, /c\.fx3d = f\.elements\.fx3d\.value !== 'false'; if \(!c\.fx3d\) fxFlush\(\);/);
   assert.match(m, /office\.paused = false; fxq\.kick\(\);/);
   assert.match(m, /zen = nameOf\(dw\('ZEN'\)\), info = fxOf\(o, \{ zen \}\)/);
+});
+
+// ───────── 🪧 나무 간판 검사 고침 (verifier) ─────────
+test('🔁 검사 고침 1·2: 코인 이름은 폰 글꼴 하나 (… 뒤 빈칸 없음) · PASS 둘째 줄은 이유가 먼저 줄고 점수는 통째로', () => {
+  const css = read('app/style.css');
+  assert.match(css, /\.fxpill \.nm\{[^}]*font-family:'Apple SD Gothic Neo','Noto Sans KR',sans-serif\}/, '이름은 PTSignRound 를 안 씀');
+  assert.match(css, /\.fxpill \.r2\{display:flex;[^}]*\}/); assert.match(css, /\.fxpill \.r2 \.wy\{flex-shrink:100\}/); assert.match(css, /\.fxpill \.r2 \.sc,\.fxpill \.r2 \.ex\{flex-shrink:0\}/, '점수·목표는 안 줄임');
+  assert.match(css, /\.fxpill \.r2 span\+span::before\{content:'\\a0·\\a0'\}/);
+  const p = FX.fxOf({ kind: 'nope', name: '비트코인캐시에이비씨디', verdict: '회피', conf: 85, why: '거래량 너무 적고 위꼬리 긴 과열 구간', score: '거절 맞음 62% (14건)' }).pill;
+  assert.equal(p.why, '거래량 너무 적고 위꼬리 긴 과열 구간'); assert.equal(p.score, '거절 맞음 62% (14건)');
+  const ov = fakeOv(), r = rig({ ov, view: () => ({ w: 358, h: 300 }), cam: isoCam() }); r.fx.start({ kind: 'nope', name: 'X', why: '<b>', score: '점수' });
+  const h = ov.kids[0].innerHTML; assert.match(h, /<span class="wy">&lt;b&gt;<\/span><span class="sc">점수<\/span>/, '따로 · 이스케이프');
+  r.fx.clear(); r.fx.start({ kind: 'nope', name: 'X', score: '점수만' }); assert.match(ov.kids.at(-1).innerHTML, /<div class="r2"><span class="sc">점수만<\/span><\/div>/);
+  assert.equal(FX.fxOf({ kind: 'sell', pnl: 1, why: '이유' }).pill.why, '', 'PASS 아니면 이유 없음');
+});
+
+test('🔁 검사 고침 3·4: 데우기는 도형도 GPU 로 (1px 가위로 한 번 그림 → 원래대로) · 그림판 3장·텍스처는 풀로 다시 씀', () => {
+  const made = []; const mkC = (w, h) => { const c = { width: w, height: h, getContext: () => anyCtx() }; made.push(c); return c; };
+  const scene = new T.Scene(), cam = new T.OrthographicCamera();
+  const fx = FX.makeFx(T, { scene, cam, mkCanvas: mkC, fonts: null });
+  const log = []; let scT = false; const S = new T.Vector4(5, 6, 7, 8);
+  const ren = { compile: () => log.push('compile'), initTexture: () => {}, render: (sc) => { log.push('render:' + scT + ':' + S.toArray().join(',')); let n = 0; sc.traverse(x => { if (x.isInstancedMesh) n++; }); assert.equal(n, 2, '꽃종이·비도 같이'); },
+    getScissorTest: () => scT, setScissorTest: v => { scT = v; }, getScissor: v => v.copy(S), setScissor: (x, y, w, h) => { if (x?.isVector4) S.copy(x); else S.set(x, y, w, h); } };
+  assert.equal(fx.warm(ren), true);
+  assert.deepEqual(log, ['compile', 'render:true:0,0,1,1'], '한 점에만'); assert.equal(scT, false, '가위 원래대로'); assert.deepEqual(S.toArray(), [5, 6, 7, 8]);
+  let n0 = 0; scene.traverse(() => n0++); assert.equal(n0, 1, '장면 그대로');
+  const n = made.length; assert.ok(n >= 3, '간판 면 + 글자 그림판 둘 (+ 그림자)');
+  const kinds = ['win', 'lose', 'buy', 'nope', 'part', 'add'];
+  for (let i = 0; i < 30; i++) fx.start(P[kinds[i % kinds.length]]);
+  assert.equal(made.length, n, '연출 30번에 새 캔버스 0장');
+  assert.equal(fx.stats().live, 0); fx.clear();
+  fx.dispose(); assert.ok(made.filter(c => c.width === 0).length >= 3, '버릴 때 그림판 크기 0 (iOS 메모리 바로 돌려줌)');
+  // 옛 renderer(가위 없음)도 그냥 compile 만
+  const f2 = FX.makeFx(T, { scene: new T.Scene(), cam, mkCanvas: mkC, fonts: null }); assert.equal(f2.warm({ compile() {} }), true);
+});
+
+test('🔁 검사 고침 5: 글꼴에 빼기(U+2212 −) 자리 있음 (줄표 모양) · 만들기 스크립트에 적힘', () => {
+  const f = fs.readFileSync(new URL('../../app/fonts/PTSignRound-Bold.woff2', import.meta.url)); assert.ok(f.length < 40e3);
+  const py = read('scripts/fxfont.py'); assert.match(py, /t\.cmap\[0x2212\]=t\.cmap\[0x2013\]/);
+  assert.match(read('app/fonts/OFL-NanumSquareRound.md'), /U\+2212/);
 });

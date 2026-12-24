@@ -4,7 +4,7 @@ Copyright (c) 2017 NAVER Corporation. All rights reserved. Font designed by Sand
 with Reserved Font Name Nanum, Naver Nanum, NanumGothic, NanumMyeongjo, NanumBarunGothic, NanumSquare, NanumSquareRound (see the original package).
 
 Modification: PTSignRound-Bold.woff2 is a SUBSET of NanumSquareRoundB.ttf (Latin letters, digits,
-punctuation, % + − · ₩ … and a few fixed Korean labels only), converted to WOFF2.
+punctuation, % + − · ₩ … and a few fixed Korean labels only), converted to WOFF2. U+2212 (minus, absent in the original) is mapped to the en dash glyph.
 Because it is a Modified Version, it is renamed "PTSignRound" (OFL section 3, Reserved Font Name).
 Build: scripts/fxfont.py
 

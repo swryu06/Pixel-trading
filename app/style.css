@@ -851,10 +851,11 @@ body.kbd .sui-bar{bottom:0!important}
 .fxpill.lose{--rot:5deg}
 .fxpill .r1{display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;min-width:0}
 .fxpill i{flex:none;width:8px;height:8px;border-radius:50%;background:#f2b83b}
-.fxpill .nm{flex:0 1 auto;min-width:2.5em;overflow:hidden;text-overflow:ellipsis;font-weight:800;color:#3a2e26}
+.fxpill .nm{flex:0 1 auto;min-width:2.5em;overflow:hidden;text-overflow:ellipsis;font-weight:800;color:#3a2e26;font-family:'Apple SD Gothic Neo','Noto Sans KR',sans-serif} /* 코인 이름은 폰 글꼴 하나로 (섞이면 … 자리가 어긋나 빈칸) */
 .fxpill .am{flex:none;font-weight:800;letter-spacing:.1px}
 .fxpill.t-up .am{color:#d9363e}.fxpill.t-dn .am{color:#2f6fdf}.fxpill.t-buy .am,.fxpill.t-buy .r2{color:#2f7f62}.fxpill.t-pass .am{color:#6c7a8e}
 .fxpill .r2{margin-top:2px;font-size:12px;font-weight:700;color:#8a7f75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fxpill .r2{display:flex;justify-content:center;min-width:0}.fxpill .r2 span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;min-width:0}.fxpill .r2 span+span::before{content:'\a0·\a0'}.fxpill .r2 .wy{flex-shrink:100}.fxpill .r2 .sc,.fxpill .r2 .ex{flex-shrink:0} /* 이유가 먼저 줄고 점수·목표는 통째로 */
 .fxpill.pass{background:#f7f4f0}
 .fxpill.out{animation:fxpOut .3s ease both}
 .fxpill.calm,.fxpill.calm.out{animation:none}

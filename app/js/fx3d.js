@@ -38,6 +38,7 @@ export function fxOf(o = {}, { zen = '' } = {}) {
     name: String(o.name || '').slice(0, 24), main: fx === 'pass' ? `${zen ? zen + ' ' : ''}${pass}` : l2,
     extra: fx === 'buy' && o.targetPct != null ? `목표 +${o.targetPct}%` : '',
     sub: fx === 'pass' ? [o.why, o.score].filter(Boolean).join(' · ') : '', tone,
+    why: fx === 'pass' && o.why ? String(o.why) : '', score: fx === 'pass' && o.score ? String(o.score) : '', // 둘째 줄: 이유는 줄여도 점수는 통째로
   };
   const sr = `${big.replace('…', '')} ${name} ${s2}${o.why ? ` · ${o.why}` : ''}${fx === 'pass' && o.score ? ` · ${o.score}` : ''}`.replace(/\s+/g, ' ').trim();
   return { fx, big, color, card, pill, sr };
@@ -123,13 +124,14 @@ export function signFit(r, { w, h, top = 40, side = 8, bottom = 44 } = {}) {
 }
 const rr = (g, x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
 // 말랑한 두꺼운 글자: 옆면 여러 겹(아래로) + 위 그라데이션 + 하이라이트 · 길면 같은 비율로 작게 (찌그러뜨리지 않음)
-function chunky(canvas, g, txt, cx, cy, size, { top, top2, side, depth = 20, maxW = 900, stroke = 0.09, ls = 18 }) {
+//  scr(i, W, H): 다시 쓰는 그림판 두 장 (연출마다 큰 캔버스를 새로 만들지 않음 · iOS 캔버스 메모리)
+function chunky(scr, g, txt, cx, cy, size, { top, top2, side, depth = 20, maxW = 900, stroke = 0.09, ls = 18 }) {
   g.font = `900 ${size}px ${SFONT}`; try { g.letterSpacing = ls + 'px'; } catch { /* 옛 사파리 */ }
   let w = g.measureText?.(txt)?.width || size * txt.length * 0.6;
   if (w > maxW) { size = size * maxW / w; ls = ls * maxW / w; g.font = `900 ${size}px ${SFONT}`; try { g.letterSpacing = ls + 'px'; } catch { /* */ } w = maxW; }
   const pad = size * 0.4, W = Math.ceil(w + pad * 2), H = Math.ceil(size * 1.6 + depth + pad);
   const set = o => { o.font = g.font; try { o.letterSpacing = ls + 'px'; } catch { /* */ } o.textAlign = 'center'; o.textBaseline = 'middle'; o.lineJoin = 'round'; o.lineWidth = size * stroke; };
-  const oc = canvas(W, H), o = oc.getContext('2d'), tc = canvas(W, H), t = tc.getContext('2d');
+  const oc = scr(0, W, H), o = oc?.getContext('2d'), tc = scr(1, W, H), t = tc?.getContext('2d');
   const ox = W / 2, oy = size * 0.75 + pad / 2;
   if (!o || !t) return;
   set(o); o.fillStyle = side; o.strokeStyle = side;
@@ -141,18 +143,18 @@ function chunky(canvas, g, txt, cx, cy, size, { top, top2, side, depth = 20, max
   t.fillRect(0, 0, W, H);
   t.globalCompositeOperation = 'source-atop'; t.fillStyle = 'rgba(255,255,255,0.32)';
   t.beginPath(); t.ellipse?.(ox, oy - size * 0.42, w * 0.55, size * 0.16, 0, 0, Math.PI * 2); t.fill();
-  o.drawImage(tc, 0, 0);
-  g.drawImage(oc, cx - ox, cy - oy);
+  o.drawImage(tc, 0, 0, W, H, 0, 0, W, H);
+  g.drawImage(oc, 0, 0, W, H, cx - ox, cy - oy, W, H);
 }
 // 간판 면 그림 (크림 + 나뭇결 살짝 + 가장자리 그늘 + 큰 글자)
-function drawFace(canvas, c, big, look) {
+function drawFace(scr, c, big, look) {
   const [W, H] = SIGN.tex, g = c.getContext('2d'); if (!g) return;
   g.clearRect(0, 0, W, H);
   g.fillStyle = '#fff6e6'; rr(g, 0, 0, W, H, 70); g.fill();
   g.fillStyle = 'rgba(160,105,63,0.07)'; for (let i = 0; i < 9; i++) g.fillRect(0, 30 + i * 46, W, 6);
   const gi = g.createRadialGradient?.(512, 200, 80, 512, 212, 560);
   if (gi) { gi.addColorStop(0, 'rgba(255,255,255,0)'); gi.addColorStop(1, 'rgba(160,105,63,0.16)'); g.fillStyle = gi; rr(g, 0, 0, W, H, 70); g.fill(); }
-  g.save?.(); chunky(canvas, g, big, 512, 206, 290, look); g.restore?.();
+  g.save?.(); chunky(scr, g, big, 512, 206, 290, look); g.restore?.();
 }
 function shadowTex(T, canvas) {
   const c = canvas(128, 128), g = c.getContext('2d');
@@ -165,13 +167,22 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 
 //  T: three · scene · cam · lights: [hemi, key, ...] · table: [x, z] 회의 탁자 · mkCanvas(w, h)
 //  ov: 겹쳐 그리는 HTML 칸 (🪧 알약을 넣음) · box: 이름표 흐리게 할 카드 (.fxon) · view(): { w, h } 카드 크기 (🔍 화면 안에 맞추기)
-//  풀(간판·꽃종이·구름 도형·재료)은 처음 한 번만 · 연출마다 새로 만드는 것은 간판 글자 그림 하나 (끝나면 바로 dispose · stats 로 셈)
+//  풀(간판·꽃종이·구름 도형·재료·간판 면 그림판·텍스처·글자 그림판 둘)은 처음 한 번만 · 연출마다 새 캔버스·텍스처 없음 (iOS 캔버스 메모리 · stats 로 셈)
 export function makeFx(T, { scene, cam, lights = [], table = [0, 0], mkCanvas, ov = null, box = null, view = null, fonts = globalThis.document?.fonts, now = () => performance.now() } = {}) {
   const st = { made: 0, freed: 0, runs: 0, pool: 0 };
   const own = []; // 연출마다 만든 것 (dispose 대상)
-  const mk = o => { st.made++; own.push(o); return o; };
   const free = o => { if (!o) return; const i = own.indexOf(o); if (i >= 0) own.splice(i, 1); try { o.dispose?.(); } catch { /* 이미 */ } st.freed++; };
   const canvas = mkCanvas || ((w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; });
+  // 글자 그림판 두 장: 모자라면 같은 캔버스를 키우고 · 아니면 지우고 다시 씀 (상태도 처음으로)
+  const scv = [];
+  const scr = (i, W, H) => {
+    let c = scv[i];
+    if (!c) return (scv[i] = canvas(Math.max(W, 1140), Math.max(H, 640))); // 큰 글자(290px · 900px 폭) 가 들어가는 크기로 처음 한 번
+    if (c.width < W || c.height < H) { c.width = Math.max(W, c.width); c.height = Math.max(H, c.height); return c; } // 같은 캔버스를 키움 (지워짐)
+    const x = c.getContext('2d');
+    if (x) { x.setTransform?.(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1; x.clearRect?.(0, 0, c.width, c.height); }
+    return c;
+  };
   const [tx, tz] = table, { w: SW, h: SH, lift, y0, k: K } = SIGN;
   const FSPEC = `700 100px ${FXFONT}`;
   try { fonts?.load?.(FSPEC)?.catch?.(() => {}); } catch { /* 글꼴 없으면 폰 글꼴 */ }
@@ -188,10 +199,13 @@ export function makeFx(T, { scene, cam, lights = [], table = [0, 0], mkCanvas, o
       wood: new T.MeshStandardMaterial({ color: SIGNLOOK.win.wood, roughness: 0.88 }), poleM: new T.MeshStandardMaterial({ color: SIGNLOOK.win.wood, roughness: 0.88 }), // 기둥은 가려져도 됨 (깊이 검사)
       faceM: new T.MeshStandardMaterial({ color: '#ffffff', emissive: '#ffffff', emissiveIntensity: 0.55, roughness: 0.95 }),
       nailM: new T.MeshStandardMaterial({ color: '#7d4a2b', roughness: 0.7 }),
-      shTex: shadowTex(T, canvas), cfM: new T.MeshStandardMaterial({ roughness: 0.85 }),
+      fc: canvas(SIGN.tex[0], SIGN.tex[1]), shTex: shadowTex(T, canvas), cfM: new T.MeshStandardMaterial({ roughness: 0.85 }),
       cloudM: new T.MeshStandardMaterial({ color: '#c3cbd6', roughness: 0.95 }), dropM: new T.MeshStandardMaterial({ color: '#8fb3e8', roughness: 0.6 }),
     };
     P.shM = new T.MeshBasicMaterial({ map: P.shTex, transparent: true, depthWrite: false });
+    // 간판 면 그림·텍스처 하나를 계속 씀 (연출마다 다시 그리고 needsUpdate · 같은 크기라 GPU 자리도 그대로)
+    P.faceT = new T.CanvasTexture(P.fc); P.faceT.colorSpace = T.SRGBColorSpace; P.faceT.anisotropy = 4;
+    P.faceM.map = P.faceT; P.faceM.emissiveMap = P.faceT;
     const root = new T.Group(), sway = new T.Group(); root.add(sway);
     const add = (geo, mat, ro, x = 0, y = 0, z = 0) => { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); m.renderOrder = ro; m.castShadow = false; m.receiveShadow = false; m.frustumCulled = false; sway.add(m); return m; };
     for (const m of [P.wood, P.faceM, P.nailM, P.cloudM]) { m.transparent = true; m.opacity = 1; m.depthTest = false; m.depthWrite = true; }
@@ -250,7 +264,7 @@ export function makeFx(T, { scene, cam, lights = [], table = [0, 0], mkCanvas, o
     const p = c.info.pill, e = d.createElement('div');
     e.className = `fxpill ${c.info.fx} ${p.tone ? 't-' + p.tone : ''}${c.reduced ? ' calm' : ''}`;
     e.setAttribute?.('aria-hidden', 'true');
-    e.innerHTML = `<div class="r1"><i style="background:${SIGNLOOK[c.info.fx].dot}"></i>${p.name ? `<b class="nm">${esc(p.name)}</b>` : ''}<span class="am">${esc(p.main)}</span></div>${p.extra || p.sub ? `<div class="r2">${esc([p.extra, p.sub].filter(Boolean).join(' · '))}</div>` : ''}`;
+    e.innerHTML = `<div class="r1"><i style="background:${SIGNLOOK[c.info.fx].dot}"></i>${p.name ? `<b class="nm">${esc(p.name)}</b>` : ''}<span class="am">${esc(p.main)}</span></div>${p.extra || p.sub ? `<div class="r2">${[[p.extra, 'ex'], [p.why, 'wy'], [p.score, 'sc']].filter(x => x[0]).map(([v, k]) => `<span class="${k}">${esc(v)}</span>`).join('')}</div>` : ''}`;
     ov.appendChild(e);
     placePill(e, c);
     return e;
@@ -268,7 +282,6 @@ export function makeFx(T, { scene, cam, lights = [], table = [0, 0], mkCanvas, o
     const p = P;
     for (const o of [p.root, p.sh, p.cf, p.cloud, p.drops]) o.parent?.remove(o);
     for (const o of cur.own) free(o);
-    p.faceM.map = null; p.faceM.emissiveMap = null;
     try { cur.pill?.remove?.(); } catch { /* */ }
     dim(false);
     cur = null;
@@ -280,12 +293,11 @@ export function makeFx(T, { scene, cam, lights = [], table = [0, 0], mkCanvas, o
     tint = !reduced && TINT[info.fx] ? { fx: info.fx, t0 } : null;
     const p = pool(), look = SIGNLOOK[info.fx];
     const c = { info, t0, own: [], reduced, yaw: yaw() };
-    // 간판 면 (연출마다 새 그림 하나)
-    const fc = canvas(SIGN.tex[0], SIGN.tex[1]); drawFace(canvas, fc, info.big, look);
-    const ft = mk(new T.CanvasTexture(fc)); ft.colorSpace = T.SRGBColorSpace; ft.anisotropy = 4; c.own.push(ft); c.tex = ft; c.fc = fc;
-    p.faceM.map = ft; p.faceM.emissiveMap = ft; p.wood.color.set(look.wood); p.poleM.color.set(look.wood);
+    // 간판 면 (풀 그림판에 다시 그림 · 새 캔버스·텍스처 없음)
+    const fc = p.fc, ft = p.faceT; drawFace(scr, fc, info.big, look); ft.needsUpdate = true; c.tex = ft;
+    p.wood.color.set(look.wood); p.poleM.color.set(look.wood);
     // 🔤 글꼴이 아직이면 받는 대로 다시 그림
-    try { if (fonts?.check && !fonts.check(FSPEC)) fonts.load(FSPEC).then(() => { if (cur === c) { drawFace(canvas, fc, info.big, look); ft.needsUpdate = true; } }, () => {}); } catch { /* */ }
+    try { if (fonts?.check && !fonts.check(FSPEC)) fonts.load(FSPEC).then(() => { if (cur === c) { drawFace(scr, fc, info.big, look); ft.needsUpdate = true; } }, () => {}); } catch { /* */ }
     p.root.rotation.set(0, c.yaw, 0); p.sway.rotation.set(0, 0, 0);
     scene.add(p.root, p.sh);
     p.sh.rotation.z = c.yaw;
@@ -349,13 +361,19 @@ export function makeFx(T, { scene, cam, lights = [], table = [0, 0], mkCanvas, o
   let warmed = false;
   function warm(r) {
     if (warmed || !r || typeof r.compile !== 'function' || cur) return false;
-    const p = pool(), fc = canvas(SIGN.tex[0], SIGN.tex[1]); drawFace(canvas, fc, 'WIN!', SIGNLOOK.win);
-    const tex = new T.CanvasTexture(fc); tex.colorSpace = T.SRGBColorSpace;
-    p.faceM.map = tex; p.faceM.emissiveMap = tex;
+    const p = pool(); drawFace(scr, p.fc, 'WIN!', SIGNLOOK.win); p.faceT.needsUpdate = true;
     const objs = [p.root, p.sh, p.cf, p.cloud, p.drops];
     scene.add(...objs);
-    try { r.compile(scene, cam); r.initTexture?.(tex); r.initTexture?.(p.shTex); warmed = true; }
-    finally { scene.remove(...objs); p.faceM.map = null; p.faceM.emissiveMap = null; tex.dispose(); }
+    try {
+      r.compile(scene, cam); r.initTexture?.(p.faceT); r.initTexture?.(p.shTex);
+      // 도형 버퍼(간판·꽃종이·구름·비)도 지금 GPU 로: 한 점(1px)에만 한 번 그림 → 다음 장면이 덮음 (같은 셰이더 · 화면엔 안 보임)
+      if (typeof r.render === 'function' && typeof r.setScissorTest === 'function' && typeof r.setScissor === 'function') {
+        const was = r.getScissorTest?.() ?? false, sc = new T.Vector4(); r.getScissor?.(sc);
+        try { r.setScissorTest(true); r.setScissor(0, 0, 1, 1); r.render(scene, cam); p.rendered = true; }
+        finally { r.setScissor(sc); r.setScissorTest(was); }
+      }
+      warmed = true;
+    } finally { scene.remove(...objs); }
     return true;
   }
   return {
@@ -370,7 +388,7 @@ export function makeFx(T, { scene, cam, lights = [], table = [0, 0], mkCanvas, o
       warmed = false;
       if (P) {
         for (const v of Object.values(P)) if (v && typeof v.dispose === 'function' && !v.isGroup && !v.isMesh) v.dispose();
-        P.cf.dispose?.(); P.drops.dispose?.(); P = null; st.pool = 0;
+        P.cf.dispose?.(); P.drops.dispose?.(); for (const c of [P.fc, ...scv]) if (c) { c.width = 0; c.height = 0; } scv.length = 0; P = null; st.pool = 0;
       }
     },
   };
