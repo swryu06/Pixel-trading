@@ -104,7 +104,7 @@ export const methods = {
     if (au?.maxBuys && au.bought >= au.maxBuys) return `오토 모드 매수 ${au.maxBuys}번을 다 씀`;
     if (au?.coins?.length && !au.coins.includes(m.replace(/^KRW-/, ''))) return '오토 모드에서 고른 코인이 아님';
     if (this.st.positions.some(p => p.market === m)) return '이미 보유';
-    if (this.st.positions.filter(p => p.via === 'fast').length >= FAST.maxOpen) return `빠른 돌파 보유는 ${FAST.maxOpen}개까지`;
+    if ((this.openAll?.() || this.st.positions || []).filter(p => p.via === 'fast').length >= FAST.maxOpen) return `빠른 돌파 보유는 ${FAST.maxOpen}개까지`;
     if ((this.st.day.fast || 0) >= FAST.maxDay) return `오늘 빠른 매수 ${FAST.maxDay}번을 다 씀`;
     if (this.st.pending?.market === m) return '이 코인 결재·매수 대기 중';
     if (this.apM?.m === m && now - this.apM.at < AP_HOLD_MS) return '회의가 방금 이 코인을 사기 시작함';
@@ -142,7 +142,7 @@ export const methods = {
       this.save();
       this.breaker.recordToolUse('FIRM', 'order', { market: c.m, side: 'bid' });
       this.ui.say('BLITZ', `⚡ ${name}: 박스 돌파 + 거래대금 ${c.valX}배 — 기록상 빠른 매수가 비용 빼고 플러스라 작게 바로 삽니다 (${sz.krw.toLocaleString()}원, 손절 −${sz.stopPct}%).`);
-      const f = await this.broker.buy(this.st, c.m, sz.krw, px, { stopPct: sz.stopPct, targetPct: sz.targetPct, scalp: true, name });
+      const f = await this.broker.buy(this.st, c.m, sz.krw, px, { stopPct: sz.stopPct, targetPct: sz.targetPct, scalp: true, name, via: 'fast' }); // 🔧 v222 검사: 결과 모를 때도 ⚡ 길로 셈
       noteFill(c.m, 'buy', c.last > 0 ? c.last : c.px, f); // 📏 다른 매수 길과 같은 기준: 직전 체결가 (매도호가 기준이면 미끄러짐이 0 근처로 적게 배워짐)
       const stop = f.avg * (1 - sz.stopPct / 100), target = f.avg * (1 + sz.targetPct / 100), id = uid();
       const meas = J.fillMeas({ planPx: c.px, spM: e.sp, ob: f.ob, avg: f.avg, stopPct: sz.stopPct }); // 📏 측정만

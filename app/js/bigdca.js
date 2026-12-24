@@ -295,7 +295,7 @@ export const methods = {
     const tp = pos.big4?.tp ?? BIG.tgtMin, stopPct = (1 - pos.stop / px) * 100, leg = nx2.i + 1;
     pos.adding = true; // 사는 동안 손절이 나면 일부만 팔지 않고, 다 산 뒤 전부 팖
     try {
-      const f = await this.broker.buy(this.st, pos.market, krw, px, { posId: pos.id, stopPct, targetPct: tp, scalp: !!pos.scalp, name: pos.name });
+      const f = await this.broker.buy(this.st, pos.market, krw, px, { posId: pos.id, stopPct, targetPct: tp, scalp: !!pos.scalp, name: pos.name, ...(pos.via ? { via: pos.via } : {}) });
       delete pos.adding;
       noteFill(pos.market, 'buy', px, f); // 🔬 v200
       const cur = this.liveOf(pos);

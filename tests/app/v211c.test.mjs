@@ -144,7 +144,7 @@ test('🟢 4: s2code 길 워밍업 (이 길 20번↑ · 합계 ≥ 0 → ×1 · 
 test('⚡ 5: 선행 신호 실전 매수도 빗썸 유의 종목·큰 악재·유의 목록 못 읽음이면 안 삼', async () => {
   mem.clear();
   let got = null;
-  const e = { names: {}, st: { day: {}, positions: [] }, scalpAuto: true, fastChk: {}, codeBuy: async (o, now, onBuy) => { got = o; onBuy(); return { pos: {} }; }, log() {}, api: { warnings: async () => [{ market: 'KRW-A' }] } };
+  const e = { names: {}, st: { day: {}, positions: [] }, scalpAuto: true, fastChk: {}, codeBuy: async (o, now, onBuy) => { got = o; onBuy(); return { pos: {} }; }, log() {}, api: { warnings: async () => [{ market: 'KRW-A' }], orderbook: async () => [{ orderbook_units: [{ ask_price: 100.1 }] }] } };
   const x = { m: 'KRW-A', px: 100, dp: 1e7, stopPct: 0.8, targetPct: 1.4, src: 'u', mv: 1.2, bt: 0.2, gap: 1, sp: 0.05 };
   assert.equal(await L.methods.leadBuy.call(e, x, T0), null); assert.equal(got, null, '유의 종목');
   e.api.warnings = async () => { throw new Error('net'); };

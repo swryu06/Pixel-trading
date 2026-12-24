@@ -82,7 +82,7 @@ export const methods = {
       if (!bar) { if (now - nmDue(w.at) > NM.waitMs) return miss('닫힌 5분봉 못 받음'); return null; }
       const rd = (this.cfg.chartScalp !== 'off' && rdBlocked(w.m, now) > now) || (suOn(this.cfg) && rdNow(bars, w.m, now) > now);
       let bad = clBad(w.m, w.name, S.load('newsCache', null), S.load('newsLog', null) || [], now);
-      if (!bad) { const ws = await this.api.warnings?.().catch(() => null); if ((ws || []).some(x => x?.market === w.m)) bad = '빗썸 유의 종목'; }
+      if (!bad && this.api?.warnings) { let ws = null; try { ws = await this.api.warnings(); } catch { ws = null; } if (!Array.isArray(ws)) bad = '빗썸 유의 목록을 못 읽음'; else if (ws.some(x => x?.market === w.m)) bad = '빗썸 유의 종목'; } // 🔧 v222 못 읽으면 안 삼
       const ob = await this.api.orderbook([w.m]).catch(() => null), u = ob?.[0]?.orderbook_units?.[0];
       const sp = bookImbalance(ob?.[0])?.spreadPct, ask = +u?.ask_price, rt = roundTripPct(this.cfg);
       let spr = false; try { const gt = sprGate(this.cfg, now), rr = sp / w.stopPct; spr = !!(gt.on && rr > SPR.min && rr > gt.cut); } catch { spr = false; }
@@ -105,7 +105,7 @@ export const methods = {
         this.ui?.say?.('SIM', `⏳ ${w.name}: 한 봉 버팀 (확신도 ${w.v} + 가점 ${c.bonus} ≥ ${w.thr}) → 그림자로 '샀다면'만 적어요${nmOn(md) ? ' (자동 매수 아님)' : ' (증명 전)'}.`);
         return null;
       }
-      if ((this.st.positions || []).filter(p => p.via === NM.via).length >= NM.maxOpen) return miss(`이 길 보유 ${NM.maxOpen}개까지`);
+      if ((this.openAll?.() || this.st.positions || []).filter(p => p.via === NM.via).length >= NM.maxOpen) return miss(`이 길 보유 ${NM.maxOpen}개까지`);
       const sk = Math.min(nmSizeK(J.trades(), md, nmAll()[md]?.at || 0), fin(w.k) ? w.k : SCORE_SIZE.below); // 🔧 v206 검토: 회의 때 정한 크기 상한 이하
       const r = await this.codeBuy({ m: w.m, name: w.name, px: ask, last: +bar.close, depth: depthOf(ob?.[0]), stopPct: w.stopPct, targetPct: w.targetPct, sizeK: sk, via: NM.via, tag: '⏳', spread: sp, ...(w.su ? { su: w.su } : {}), who: 'ACE',
         text: `⏳ ${w.name}: 확신도 ${w.v}로 문턱 ${w.thr}에 ${w.thr - w.v}점 모자랐지만 한 봉 버팀 (가점 +${c.bonus}) → AI 없이 코드로 작게 삽니다${sk < 1 ? ` (×${sk} · 이 길 첫 ${NM.warmN}건 ×0.5 · 회의 크기 상한 ×${fin(w.k) ? w.k : SCORE_SIZE.below} 중 작은 것)` : ''}`,

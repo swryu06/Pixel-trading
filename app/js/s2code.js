@@ -56,14 +56,14 @@ export const methods = {
     const dm = s2Demoted(id); if (dm) return note(dm);
     const no = this.clNo?.(m, now, ph); if (no) return note(no);
     if ((this.st.day?.s2 || 0) >= S2C.day) return note(`오늘 🟢 매매법 코드 매수 ${S2C.day}번을 다 씀`);
-    if ((this.st.positions || []).filter(p => p.via === S2C.via).length >= S2C.open) return note(`🟢 매매법 코드 매수 보유는 ${S2C.open}개까지`);
+    if ((this.openAll?.() || this.st.positions || []).filter(p => p.via === S2C.via).length >= S2C.open) return note(`🟢 매매법 코드 매수 보유는 ${S2C.open}개까지`);
     { const r = clRate(clBuys(), m, now); if (r) return note(r); }
     let g = null; try { g = s2Gate(id, J.trades(), this.cfg.mode, now); } catch { g = null; }
     if (g?.rest) return note('😴 새 매매법 쉼');
     const px0 = this.fastPx?.(m, now) || null;
     if (fin(px0) && fin(c.px) && c.px > 0 && Math.abs(px0 / c.px - 1) * 100 > CL.pxDrift) return note('본 가격에서 벌써 움직임');
     let bad = clBad(m, name, S.load('newsCache', null), S.load('newsLog', null) || [], now);
-    if (!bad) { const ws = await this.api.warnings?.().catch(() => null); if ((ws || []).some(w => w?.market === m)) bad = '빗썸 유의 종목'; }
+    if (!bad && this.api?.warnings) { let ws = null; try { ws = await this.api.warnings(); } catch { ws = null; } if (!Array.isArray(ws)) bad = '빗썸 유의 목록을 못 읽음'; else if (ws.some(w => w?.market === m)) bad = '빗썸 유의 종목'; } // 🔧 v222 못 읽으면 안 삼
     if (bad) return note(`🚫 ${bad}`);
     const rt = roundTripPct(this.cfg), ob = await this.api.orderbook([m]).catch(() => null), u = ob?.[0]?.orderbook_units?.[0];
     const sp = bookImbalance(ob?.[0])?.spreadPct, ask = +u?.ask_price, spMax = spreadMaxOf(undefined, rt, 'breakout').max;
@@ -76,7 +76,7 @@ export const methods = {
     if (sg.on && rr > SPR.min && rr > sg.cut) return note('📏 호가÷손절');
     let row = null, wk = { k: CL.size0, n: 0 };
     try { wk = s2cSizeK(J.trades(), this.cfg.mode); } catch { wk = { k: CL.size0, n: 0 }; } // 🔧 v211 검사: 이 길 워밍업 (못 읽으면 작게)
-    const r = await this.codeBuy({ m, name, px: ask, last: px0 || c.px, depth: depthOf(ob?.[0]), stopPct: s.stopPct, targetPct: s.targetPct, sizeK: S2C.size * wk.k, via: S2C.via, tag: '🟢', who: 'SIM', su: s.id, spread: sp, scalp: true,
+    const r = await this.codeBuy({ m, name, px: ask, last: px0 || c.px, depth: depthOf(ob?.[0]), stopPct: s.stopPct, targetPct: s.targetPct, sizeK: S2C.size * wk.k, via: S2C.via, tag: '🟢', who: 'SIM', su: s.id, spread: sp, scalp: true, maxMove: CL.pxDrift, /* 🔧 v222 기다린 뒤에도 ±0.3% */
       text: `🟢 매매법 코드 매수: ${name} ${SU_KO[id] || id} · 회의 없이 엄한 코드 길로 삽니다${g?.half ? ` (첫 20번 ${g.n}/20 · ×0.5)` : ''}${wk.k < 1 ? ` (이 길 ${wk.n}/${CL.warmN}번 · ×${wk.k})` : ''}`,
       thesis: `🟢 매매법 코드 매수: ${SU_KO[id] || id}${fin(s.ev) ? ` 기대 ${s.ev > 0 ? '+' : ''}${s.ev}%` : ' (1년 시험 손해 아님)'} · 호가 ${sp.toFixed(2)}%`,
       extra: (f, stop) => this.suExitFields?.({ scalp: true }, f.avg, stop) || {} }, now,

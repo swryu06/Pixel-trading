@@ -29,9 +29,11 @@ test('🎓 졸업: 20번 전 · 합계 − · t 모자람 → 예전 크기', ()
 });
 
 test('🎓 졸업 → 첫 10번 ×0.75 → ×1 · 최근 20번 합계 − → 되돌림 · ⚡ 빠른 돌파는 ×0.25 → ×0.5 한 칸', () => {
-  const ok = Array.from({ length: 20 }, (_, i) => 0.3 + (i % 3) * 0.1);
+  const ok = Array.from({ length: 23 }, (_, i) => 0.3 + (i % 3) * 0.1);
   const now = T0 + 30 * 3600e3;
-  let j = G.gradJudge('grid', tr('grid', ok), 'dry', {}, now);
+  const j0 = G.gradJudge('grid', tr('grid', ok.slice(0, 20)), 'dry', {}, now); // 🔧 v222 처음 통과는 표시만 (3번 더 쌓인 뒤 다시 통과해야 졸업)
+  assert.equal(j0.k, 0.5); assert.ok(j0.s.cand);
+  let j = G.gradJudge('grid', tr('grid', ok), 'dry', j0.s, now);
   assert.equal(j.changed, 'on'); assert.equal(j.k, 0.75); assert.ok(j.s.on);
   const after = tr('grid', Array(10).fill(0.2), { start: 31 * 3600e3 });
   j = G.gradJudge('grid', [...tr('grid', ok), ...after.slice(0, 9)], 'dry', j.s, now + 40 * 3600e3);
@@ -43,13 +45,14 @@ test('🎓 졸업 → 첫 10번 ×0.75 → ×1 · 최근 20번 합계 − → �
   assert.equal(j2.changed, 'off'); assert.equal(j2.k, 0.5, '최근 20번 합계 − → ×0.5'); assert.ok(j2.s.reset > 0);
   const j3 = G.gradJudge('grid', [...tr('grid', ok), ...after, ...bad], 'dry', j2.s, now + 91 * 3600e3);
   assert.equal(j3.k, 0.5, '되돌린 뒤엔 그 뒤 거래로 새로 셈');
-  const f = G.gradJudge('fast', tr('fast', ok), 'dry', {}, now);
+  const f0 = G.gradJudge('fast', tr('fast', ok.slice(0, 20)), 'dry', {}, now), f = G.gradJudge('fast', tr('fast', ok), 'dry', f0.s, now);
   assert.equal(f.k, 0.375, '⚡ 졸업 첫 10번 = ×0.5 × 0.75'); assert.equal(G.GRAD.lanes.fast.up, 0.5);
 });
 
 test('🎓 gradK 는 저장하고 다시 켜도 같은 판정 · 모르는 길은 그대로', () => {
   mem.clear();
-  const ts = tr('upListing', Array.from({ length: 20 }, (_, i) => 0.3 + (i % 3) * 0.1));
+  const ts = tr('upListing', Array.from({ length: 23 }, (_, i) => 0.3 + (i % 3) * 0.1));
+  assert.equal(G.gradK('upListing', ts.slice(0, 20), 'dry', T0 + 30 * 3600e3), 0.5, '🔧 v222 처음 통과는 아직');
   assert.equal(G.gradK('upListing', ts, 'dry', T0 + 30 * 3600e3), 0.75);
   assert.ok(G.gradLoad()['dry:upListing'].on, '저장됨');
   assert.equal(G.gradK('nope', ts, 'dry', T0, 0.5), 0.5);
@@ -237,7 +240,7 @@ test('⚡ 그림자 기록: 호가·깊이·BTC 보고 적기만 (증명 전엔 
 
 test('⚡ 실전 매수는 codeBuy 공통 길 (×0.5 · 하루 6번 · 보유 1개 · ⚡ 빠른 돌파가 보는 코인은 안 삼)', async () => {
   let got = null;
-  const e = { names: {}, st: { day: {}, positions: [] }, scalpAuto: true, fastChk: {}, codeBuy: async (o, now, onBuy) => { got = o; const u = onBuy(); return { pos: {}, u }; }, log() {} };
+  const e = { names: {}, st: { day: {}, positions: [] }, scalpAuto: true, fastChk: {}, api: { orderbook: async () => [{ orderbook_units: [{ ask_price: 100.1 }] }] } /* 🔧 v222 주문 직전 호가 다시 */, codeBuy: async (o, now, onBuy) => { got = o; const u = onBuy(); return { pos: {}, u }; }, log() {} };
   const x = { m: 'KRW-A', px: 100, dp: 1e7, stopPct: 0.8, targetPct: 1.4, src: 'u', mv: 1.2, bt: 0.2, gap: 1, sp: 0.05 };
   assert.ok(await L.methods.leadBuy.call(e, x, T0));
   assert.equal(got.via, 'lead'); assert.equal(got.sizeK, 0.5); assert.equal(got.depth, 1e7); assert.equal(e.st.day.lead, 1);

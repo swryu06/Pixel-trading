@@ -20,6 +20,7 @@ import { isScalp } from './sim.js';
 import { isStable } from './market.js';
 import { cfOf } from './chartfeat.js'; // 📊 차트 방향 (15분·1시간·4시간) · 🔧 v202 검사: 확신도 칸에 실제로 넣음
 import { uid, styleFields } from './engine-rules.js';
+import { lastNoOf } from './codebuy.js'; // 🔧 v222 주문 직전 마지막 확인
 import * as J from './journal.js';
 import * as S from './store.js';
 
@@ -140,7 +141,7 @@ export const methods = {
     if (rdBlocked(m, now)) return '🧨 진짜 하락 30분';
     if (this.fastRe?.(m)) return '🔁 판 지 60분 안';
     const r = clRate(clBuys(), m, now); if (r) return r;
-    if (this.st.positions.filter(p => p.via === 'codeLane').length >= CL.maxOpen) return `코드 매수 보유는 ${CL.maxOpen}개까지`; // 🔧 v202 검사: 회의 매수 자리를 다 차지하지 않게 (⚡ 빠른 돌파처럼)
+    if ((this.openAll?.() || this.st.positions || []).filter(p => p.via === 'codeLane').length >= CL.maxOpen) return `코드 매수 보유는 ${CL.maxOpen}개까지`; // 🔧 v202 검사: 회의 매수 자리를 다 차지하지 않게 (⚡ 빠른 돌파처럼)
     if ((this.st.day.cl || 0) >= CL.maxDay) return `오늘 코드 매수 ${CL.maxDay}번을 다 씀`;
     return this.block(ph, m) || '';
   },
@@ -202,7 +203,7 @@ export const methods = {
     const px0 = this.fastPx?.(m, now) || null;
     if (fin(px0) && fin(c.px) && c.px > 0 && Math.abs(px0 / c.px - 1) * 100 > CL.pxDrift) return note('본 가격에서 벌써 움직임');
     let bad = clBad(m, name, S.load('newsCache', null), S.load('newsLog', null) || [], now);
-    if (!bad) { const ws = await this.api.warnings?.().catch(() => null); if ((ws || []).some(w => w?.market === m)) bad = '빗썸 유의 종목'; }
+    if (!bad && this.api?.warnings) { let ws = null; try { ws = await this.api.warnings(); } catch { ws = null; } if (!Array.isArray(ws)) bad = '빗썸 유의 목록을 못 읽음'; else if (ws.some(w => w?.market === m)) bad = '빗썸 유의 종목'; } // 🔧 v222 못 읽으면 안 삼
     const rt = roundTripPct(this.cfg);
     const ob = await this.api.orderbook([m]).catch(() => null), u = ob?.[0]?.orderbook_units?.[0];
     const sp = bookImbalance(ob?.[0])?.spreadPct, ask = +u?.ask_price;
@@ -242,13 +243,14 @@ export const methods = {
       if (krw < 5000) return miss('💰 최소 주문 미만');
       if (sz0.stopPct > capOf(this.cfg) + 1e-9 || sz0.stopPct > suCapOf(this.cfg) + 1e-9) return miss('🛑 손절 한도'); // 🔧 v199 손절 폭 상한 1.2%도
       if (this.st.positions.some(p => p.market === m) || this.st.pending || this.buyN > 1 || this.fastIn || this.busy || (this.codeIn && this.codeIn !== m)) return null;
+      { const ln = lastNoOf(this, m, 'codeIn'); if (ln) return miss(`주문 직전: ${ln}`); } // 🔧 v222 현금을 기다린 사이 새 매수 멈춤·브레이커·하루 손실·오토 한도가 바뀌었을 수 있음
       this.st.day.trades += 1; this.st.day.cl = (this.st.day.cl || 0) + 1; // 🔀 v204 합침: 🔁·🆕 의 day.code 와 따로 셈
       if (this.autoOn) this.st.auto.bought += 1;
       this.save();
       row = { at: now, m, id: s.id, ev: s.ev, why: '', buy: 1, krw, sk }; this.clNote(row);
       this.breaker.recordToolUse('FIRM', 'order', { market: m, side: 'bid' });
       this.ui.say('SIM', `📐 코드 매수: ${name} ${SU_KO[s.id] || s.id} · 기대 ${pc(s.ev)} (문턱 ${pc(k.need)}) · 확신도 ${cf?.v} · AI 회의 없이 ${krw.toLocaleString()}원${sk < 1 ? ` (×${sk} · 이 길 ${CL.warmN}번 전)` : ''} · 손절 −${sz0.stopPct}% · 목표 +${sz0.targetPct}%`);
-      const f = await this.broker.buy(this.st, m, krw, px, { stopPct: sz0.stopPct, targetPct: sz0.targetPct, scalp: true, name });
+      const f = await this.broker.buy(this.st, m, krw, px, { stopPct: sz0.stopPct, targetPct: sz0.targetPct, scalp: true, name, via: 'codeLane', x: { su: s.id }, maxMove: CL.pxDrift }); // 🔧 v222 호가를 기다린 뒤에도 본 가격 ±0.3%
       noteFill(m, 'buy', px, f); // 🔬 v200 체결 기록 (예전 📏 포함)
       const stop = f.avg * (1 - sz0.stopPct / 100), target = f.avg * (1 + sz0.targetPct / 100), id = uid();
       const style = this.exitPickFor?.({ name }, null) || null;
