@@ -7,6 +7,7 @@
 //  키·비밀번호는 절대 디스크에 안 씀: settings 는 stripSecrets · 모든 값은 키 값 가리기
 import { openSync, writeSync, fsyncSync, fdatasyncSync, closeSync, readFileSync, writeFileSync, renameSync, mkdirSync, readdirSync, rmSync, statSync, existsSync, readSync, unlinkSync, ftruncateSync } from 'node:fs';
 import path from 'node:path';
+import { maskLeaves } from './lib.mjs';
 import { fnv2, applyOps, classify, cmpES, joinParts, splitItem, jsonBytes, NEWEST_FIRST } from './synccore.mjs';
 
 export const SYNC = { bodyMax: 48 * 1024, pullPageBytes: 512 * 1024, bigEveryMs: 30e3, smallEveryMs: 10e3, scanMs: 30e3, stagingTtlMs: 10 * 60e3, oplogMaxBytes: 64 << 20, oplogDays: 7, batchMax: 32 << 20, chunksMax: 800, recentMax: 30 };
@@ -65,7 +66,8 @@ export class Mirror {
 
   // ── 확정 (한 묶음 전체) · items 는 조각이 모인 것
   // writer = { owner: 'phone'|'server', epoch } → { acked: {k: rev}, need: [k], deny: [k], smax, rev }
-  commit(items, writer) {
+  // opts.at: 묶음의 첫 조각이 온 시각 (폰이 사진 찍은 때에 가까움) → state.at 이 '이때보다 늦지 않게 찍음' 이 되게
+  commit(items, writer, opts = {}) {
     const now = this.now(), keys = this.meta.keys, acked = {}, need = [], deny = [];
     const staged = []; // { k, e, s, kind, base, ops, h, raw|null, del }
     const cur = new Map(); // 같은 묶음 안에서 같은 키가 두 번이면 앞의 결과 위에
@@ -110,12 +112,13 @@ export class Mirror {
     if (!staged.length) return { acked, need, deny, smax, rev: this.meta.head };
     // 1) 새 값 파일
     const nextKeys = { ...keys };
+    const at = Number.isFinite(opts.at) && opts.at > 0 ? Math.min(opts.at, now) : now; // 🔁 v227 반복 검사: 여러 조각 묶음은 첫 조각 시각
     const last = new Map(); for (const e of staged) last.set(e.k, e);
     for (const e of last.values()) {
-      if (e.del) { nextKeys[e.k] = { e: e.e, s: e.s, rev: e.rev, h: null, file: null, at: now, size: 0, del: true }; continue; }
+      if (e.del) { nextKeys[e.k] = { e: e.e, s: e.s, rev: e.rev, h: null, file: null, at, size: 0, del: true }; continue; }
       const file = `${e.k}.${e.rev}.json`;
       writeDurable(this.p('v', file), e.raw);
-      nextKeys[e.k] = { e: e.e, s: e.s, rev: e.rev, h: e.h, file, at: now, size: e.raw.length };
+      nextKeys[e.k] = { e: e.e, s: e.s, rev: e.rev, h: e.h, file, at, size: e.raw.length };
     }
     fsyncDir(this.p('v'));
     // 2) meta (확정)
@@ -137,6 +140,7 @@ export class Mirror {
   }
 
   // settings: 키·서버 주소 빼기 · 모든 값: 키 값 가리기
+  // 🔁 v227 반복 검사: 가리기는 JSON 글자 칸 안에서만 (숫자 속 글자를 가리면 보유 기록이 깨진 JSON 이 됨)
   clean(k, raw) {
     let r = raw;
     if (k === 'settings') {
@@ -145,7 +149,11 @@ export class Mirror {
         if (o && typeof o === 'object' && !Array.isArray(o)) { const c = this.strip(o); for (const d of SETTINGS_DROP) delete c[d]; r = JSON.stringify(c); }
       } catch { /* 그대로 (가리기는 함) */ }
     }
-    return this.redact(r);
+    const red = this.redact(r);
+    if (red === r) return r;
+    let o;
+    try { o = JSON.parse(r); } catch { return red; } // JSON 이 아닌 값은 글자 그대로 가림
+    return JSON.stringify(maskLeaves(o, this.redact));
   }
 
   // ── 묶음 받기 (조각 · 같은 조각 두 번 · 다 오면 확정)
@@ -160,7 +168,7 @@ export class Mirror {
     if (n > 1 && !batch) return { ok: false, code: 400, msg: 'batch 없음' };
     const id = batch ? `${writer.owner}-${writer.epoch}-${batch}` : null;
     if (id) { const r = this.meta.recent.find(x => x.id === id); if (r) return { ok: true, done: true, acked: r.acked, need: r.need || [], rev: this.meta.head, smax: r.smax || 0, dup: true }; }
-    let all = items;
+    let all = items, firstAt = NaN;
     if (n > 1) {
       this.cleanStaging(false);
       const d = this.p('staging', id);
@@ -169,6 +177,8 @@ export class Mirror {
       if (!existsSync(f)) writeDurable(f, JSON.stringify({ n, items }));
       const have = readdirSync(d).filter(x => /^\d+\.json$/.test(x));
       if (have.length < n) return { ok: true, done: false, acked: {}, need: [], rev: this.meta.head, got: have.length };
+      try { firstAt = +readFileSync(path.join(d, 'at'), 'utf8'); } catch { firstAt = NaN; }
+      if (!(firstAt > 0)) firstAt = this.now() - this.cfg.stagingTtlMs; // 모르면 가장 이른 때로 (넘김 때 더 넓게 봄)
       all = []; let bytes = 0;
       for (let j = 0; j < n; j++) {
         let c;
@@ -180,7 +190,7 @@ export class Mirror {
       }
     }
     const { items: joined, incomplete } = joinParts(all);
-    const r = this.commit(joined, writer);
+    const r = this.commit(joined, writer, n > 1 ? { at: firstAt } : {});
     for (const k of incomplete) if (!r.need.includes(k)) r.need.push(k);
     if (id) {
       this.meta.recent = [...this.meta.recent, { id, acked: r.acked, need: r.need, smax: r.smax }].slice(-this.cfg.recentMax);

@@ -13,6 +13,20 @@ say() { printf '\n== %s\n' "$1"; }
 [ -d /opt/pt-relay ] || { echo "전달 서버(pt-relay)가 없습니다. 먼저 앱 ⚙ 의 전달 서버 설치 스크립트로 서버를 만드세요."; exit 1; }
 VER=srv-4  # runner.mjs · lib.mjs · lease.mjs · mirror.mjs · synccore.mjs · package.json 의 pt-srv-ver 와 같아야 함
 
+# 🔁 v227 반복 검사: ☁️ 서버가 매매 주인이면 멈춤 (다시 깔면 서버 프로그램을 다시 켜서 그동안 손절이 안 나감)
+#  서버 프로그램이 답할 때만 봄 (답이 없으면 어차피 아무도 안 보므로 다시 까는 게 나음) · 꼭 필요하면 PT_FORCE=1
+if [ -f /etc/pt-relay/fence-on ] && [ "${PT_FORCE:-}" != 1 ] && command -v node >/dev/null 2>&1; then
+  TOK0=$(cat /etc/pt-srv/srv-token 2>/dev/null || true)
+  J0=$(curl -fsS --max-time 10 -H "X-PT-Srv: $TOK0" http://127.0.0.1:8790/status 2>/dev/null || true)
+  H0=$(printf '%s' "$J0" | node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { try { const l = JSON.parse(s).lease; process.stdout.write(String((l && l.holder) || "")); } catch {} });' 2>/dev/null || true)
+  if [ "$H0" = server ]; then
+    echo "❌ ☁️ 서버가 매매 주인이에요 → 폰을 열어 근무를 켜서 넘겨받은 뒤(📱 폰) 다시 돌려 주세요."
+    echo "   (지금 다시 깔면 서버 프로그램이 다시 켜지는 1~2분 동안 손절이 안 나가요)"
+    echo "   정말 지금 해야 하면: curl -fsSL $SRC/relay/srv-install.sh | sudo PT_FORCE=1 bash"
+    exit 1
+  fi
+fi
+
 # 🧰 기다리기(sleep)로 막지 않음: 펜스는 v227 폰이 보일 때만 켜짐 (8번) · 전달 서버를 다시 켜는 몇 초는 폰이 다시 시도
 echo "ℹ 설치 중 전달 서버가 몇 초 다시 켜질 수 있어요 (폰 주문은 다시 시도됨)."
 
@@ -265,7 +279,8 @@ say "펜스 켜기 (두 곳에서 같은 계좌로 사지 않게)"
 FENCE=''
 if [ -f /etc/pt-relay/fence-on ]; then FENCE=1; echo "펜스 이미 켜짐"
 else
-  echo "📱 폰 앱을 새로 고침(v227 이상)하고 화면을 켜 두세요. 폰이 보이면 펜스를 켭니다 (최대 5분)."
+  echo "📱 폰 앱을 새로 고침(v227 이상)해 5초 보고 바로 이 SSH 화면으로 돌아오세요. 폰이 보이면 펜스를 켭니다 (최대 5분)."
+  echo "   (SSH 가 끊기면 다시 접속해서: sudo pt-fence on → sudo pt-keys → sudo pt-srv-status)"
   if /usr/local/bin/pt-fence on --wait 300; then FENCE=1; fi
 fi
 [ -n "$FENCE" ] && echo "급할 때 펜스 끄기: 먼저 폰으로 넘겨받고(📱 폰 표시) 폰·서버 근무를 끈 뒤 → sudo pt-fence off → 매매할 한 곳만 근무 켜기"

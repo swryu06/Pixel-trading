@@ -8,7 +8,7 @@ import { chromium } from 'playwright';
 import http from 'node:http';
 import { readFileSync, writeFileSync, renameSync } from 'node:fs';
 import path from 'node:path';
-import { makeBridge, handle, readBody, decideWatch, decideUpdate, parseSwVersion, secretValues, redactValues, leaseFresh, leaseHold, tradingLive, stripSecrets, WATCH, PORT } from './lib.mjs';
+import { makeBridge, handle, readBody, decideWatch, decideUpdate, parseSwVersion, secretValues, maskValues, redactValues, leaseFresh, leaseHold, tradingLive, stripSecrets, WATCH, PORT } from './lib.mjs';
 import { LeaseCtl } from './lease.mjs';
 import { Mirror } from './mirror.mjs';
 
@@ -29,6 +29,7 @@ let ctx = null, page = null;
 let loadedAt = 0, loadedV = '', newV = '', crashed = false, busy = false;
 let fails = 0, noapps = 0, relayIP = '', stopping = false;
 let values = []; // 키 값 (로그에서 지우는 데만 씀)
+let masks = []; // 🔁 v227 반복 검사: 거울·상태에서 가릴 진짜 키만 (채팅 번호·서버 주소 빼고)
 let tg = null; // 텔레그램 (서버 알림용, 키 파일에서)
 let hasKeys = false; // 빗썸 키가 있나 (값은 안 남김)
 
@@ -45,12 +46,13 @@ function readToken() { try { const t = readFileSync(TOKEN_FILE, 'utf8').trim(); 
 
 function readSecrets() {
   // 🧰 키 파일이 없어도 서버 주소(relayIP)는 앱에 줌 · 키 표시는 지움 (파일을 지웠으면 키 없음)
-  const noKeys = () => { values = []; hasKeys = false; tg = null; const ip = readIP(); return ip ? { relayIP: ip } : {}; };
+  const noKeys = () => { values = []; masks = []; hasKeys = false; tg = null; const ip = readIP(); return ip ? { relayIP: ip } : {}; };
   try {
     const o = JSON.parse(readFileSync(SECRETS, 'utf8'));
     if (!o || typeof o !== 'object') return noKeys();
     const ip = readIP(); if (ip) o.relayIP = ip;
     values = secretValues(o);
+    masks = maskValues(o);
     hasKeys = !!(o.bithumbKey && o.bithumbSecret);
     tg = o.tgToken && o.tgChat ? { token: o.tgToken, chat: o.tgChat } : null;
     return o;
@@ -86,7 +88,7 @@ const pageAlive = () => !!(page && !page.isClosed() && !crashed);
 const mirror = new Mirror(path.join(LIB, 'mirror'), {
   log: s => log('거울: ' + s),
   strip: o => stripSecrets(o),
-  redact: s => redactValues(s, values.flatMap(v => [v, JSON.stringify(v).slice(1, -1)])),
+  redact: s => redactValues(s, masks.flatMap(v => [v, JSON.stringify(v).slice(1, -1)])),
 });
 // 앱(ptSrv) 다리 · 페이지가 없으면 모두 실패 → 임대는 그대로 (가진 쪽이 계속 가짐)
 const appAd = {
@@ -247,7 +249,7 @@ function serve(token) {
     }
     const r = await handle({ method: req.method, path: req.url, body, headers: req.headers }, {
       bridge, up: () => Math.round((Date.now() - T0) / 1e3), reload, update, keys, lease, leaseAt: () => leaseAt, ctl,
-      newVer: () => (newV && loadedV && newV !== loadedV ? newV : ''), values, token,
+      newVer: () => (newV && loadedV && newV !== loadedV ? newV : ''), values: masks, token,
     });
     res.writeHead(r.code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
     res.end(JSON.stringify(r.json));

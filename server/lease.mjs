@@ -265,7 +265,7 @@ export function readJournal(file) {
 }
 
 // ── 넘겨받기 판단 (순수 함수)
-// s = { lease, now, beatAt, sleepAt, sleepBusy, visibleAt, phoneOrderAt, lastHbAt, bootAt, fenceOn }
+// s = { lease, now, beatAt, sleepAt, sleepBusy, sleepPending, visibleAt, phoneOrderAt, lastHbAt, bootAt, fenceOn }
 // → '' | 'dead' | 'sleep' | 'nobody'
 //  🔁 v227 검사: '보기만'(view) 정책도 서버가 매매 쪽 → 아무도 안 가지면 바로 · 폰이 죽거나 받아 넣지 못하면 넘겨받음
 //   폰이 '살아 있음'은 보내지만 받아 넣지 못한 채(notReadyAt) readyMs 가 지나면 죽은 것과 같음 (아무도 손절을 안 봄)
@@ -278,7 +278,8 @@ export function takeoverDue(s, cfg = LEASE) {
   if (l.holder === 'phone') {
     if (s.now - (s.beatAt || 0) > cfg.deadMs) return 'dead';
     if (s.notReadyAt && s.now - s.notReadyAt > cfg.readyMs) return 'notready';
-    if (l.policy === 'handoff' && s.sleepAt && !s.sleepBusy && s.now - s.sleepAt >= cfg.sleepMs && !((s.visibleAt || 0) > s.sleepAt) && !((s.phoneOrderAt || 0) >= s.sleepAt)) return 'sleep';
+    // 🔁 v227 반복 검사: 받아 넣기 전에 잠든 폰(sleepPending)은 주문을 한 번도 못 했으니 15초를 안 기다림
+    if (l.policy === 'handoff' && s.sleepAt && !s.sleepBusy && s.now - s.sleepAt >= (s.sleepPending ? 0 : cfg.sleepMs) && !((s.visibleAt || 0) > s.sleepAt) && !((s.phoneOrderAt || 0) >= s.sleepAt)) return 'sleep';
     return '';
   }
   if (l.holder === 'none' && l.policy === 'view') return 'view';
@@ -312,7 +313,7 @@ export class LeaseCtl {
     this.mirror = d.mirror;
     this.app = d.app;
     this.lease = emptyLease(0);
-    this.beatAt = 0; this.beat = null; this.sleepAt = 0; this.sleepBusy = false; this.visibleAt = 0; this.phoneOrderAt = 0; this.lastHbAt = 0;
+    this.beatAt = 0; this.beat = null; this.sleepAt = 0; this.sleepBusy = false; this.sleepPending = false; this.sleepDrain = null; this.visibleAt = 0; this.phoneOrderAt = 0; this.lastHbAt = 0;
     this.bootAt = 0; this.drainAt = 0; this.denied = new Map(); this.lastAck = new Map(); this.pendingReq = null;
     this.appRev = null; this.lastPull = 0; this.lastImport = 0; this.takeFail = null; this.alertAt = new Map(); this.denyLogAt = 0;
     this.memJournal = []; this.notReadyAt = null; this.appGen = '';
@@ -449,11 +450,14 @@ export class LeaseCtl {
     this.lastHbAt = now;
     // 펜스를 켜도 되는지 (설치) · 주인 없을 때 폰이 곧 받을지 (claim = 근무 켜짐 또는 보유·남은 주문)
     this.lastPhone = { at: now, proto: +b.proto || 0, policy: POLICIES.includes(b.policy) ? b.policy : '', claim: !!(b.run || b.work) };
+    if (b.visible && this.sleepDrain?.dev === b.dev) this.sleepDrain = null;
     if (this.me(b.dev)) {
       this.beatAt = now;
       this.beat = { visible: !!b.visible, run: !!b.run, auto: !!b.auto, kill: !!b.kill, idle: !!b.idle, busy: !!b.busy, ready: b.ready !== false, mode: String(b.mode || '').slice(0, 8), proto: +b.proto || 0, at: now };
-      if (b.visible || b.busy) { this.visibleAt = now; this.sleepAt = 0; }
-      if (b.ready === false) this.notReadyAt ??= now; else this.notReadyAt = null; // 🔁 v227 검사: 주인인데 아직 못 받아 넣음
+      if (b.visible || b.busy) { this.visibleAt = now; this.sleepAt = 0; this.sleepPending = false; }
+      if (b.ready === false) this.notReadyAt ??= now; else { this.notReadyAt = null; this.sleepPending = false; } // 🔁 v227 검사: 주인인데 아직 못 받아 넣음
+      // 🔁 v227 반복 검사: 받자마자 화면이 꺼진 채 아직 못 받아 넣은 주인 → 잠든 것과 같음 (바로 다시 넘겨받음)
+      if (!b.visible && !b.busy && b.ready === false && !this.sleepAt) { this.sleepAt = now; this.sleepBusy = false; this.sleepPending = true; }
     }
     // 정책·범위는 대표님 폰이 정함 (보기 모드 폰도) · 🔁 v227 검사: ⚙ 에서 더 나중에 바꾼 기기만 (polAt) → 기본값인 다른 기기가 10초마다 뒤집지 않게
     const pa = Number.isFinite(+b.polAt) ? +b.polAt : 0;
@@ -472,12 +476,35 @@ export class LeaseCtl {
   }
 
   // ── POST /lease/sleep ('나 잠든다' · 가능하면 일찍 넘겨받기)
+  //  🔁 v227 반복 검사: 넘겨받기를 부탁한 뒤 받아 넣기 전에 잠든 폰(pending)도 알림
+  //   · 서버가 이 폰을 위해 새 매수를 멈추고 기다리는 중 → 멈춤을 풀고 서버가 계속 (얼리는 중이면 넘겨준 뒤 바로 다시 받음)
+  //   · 이미 받았지만 아직 받아 넣지 못한 주인 → 주문을 한 번도 못 했으니 15초 안 기다리고 다시 받음
   sleep(b) {
-    if (!plain(b) || !this.me(b.dev) || b.epoch !== this.lease.epoch) return { code: 200, json: { ...this.base(b?.dev), counted: false } };
-    const now = this.now();
+    if (!plain(b) || !PHONE_DEV.test(b.dev)) return { code: 200, json: { ...this.base(b?.dev), counted: false } };
+    const now = this.now(), l = this.lease;
+    if (b.pending && l.holder === 'server' && l.drainFor?.who === 'phone' && l.drainFor.dev === b.dev) {
+      this.sleepDrain = { dev: b.dev, at: now }; // 이미 얼리는 중이면 넘겨준 뒤 바로 다시 받게
+      if (l.phase === 'draining') this.undrainSlept(b.dev).catch(() => {});
+      return { code: 200, json: { ...this.base(b.dev), counted: true } };
+    }
+    if (!this.me(b.dev)) return { code: 200, json: { ...this.base(b.dev), counted: false } };
+    const notYet = b.pending || this.notReadyAt != null;
+    if (b.epoch !== l.epoch && !notYet) return { code: 200, json: { ...this.base(b.dev), counted: false } };
+    if (notYet && !b.busy) { this.sleepAt = now; this.sleepBusy = false; this.sleepPending = true; return { code: 200, json: { ...this.base(b.dev), counted: true } }; }
     if (b.busy || !b.idle) { this.sleepAt = 0; this.sleepBusy = true; return { code: 200, json: { ...this.base(b.dev), counted: false } }; }
-    this.sleepAt = now; this.sleepBusy = false;
+    this.sleepAt = now; this.sleepBusy = false; this.sleepPending = false;
     return { code: 200, json: { ...this.base(b.dev), counted: true } };
+  }
+  // 넘겨받기를 부탁한 폰이 잠듦 → 서버가 계속 (다시 부탁은 막지 않음: 깨면 바로 다시)
+  async undrainSlept(D) {
+    await this.serial(async () => {
+      const l = this.lease;
+      if (!(l.holder === 'server' && l.phase === 'draining' && l.drainFor?.dev === D)) return;
+      this.persist({ ...l, phase: 'held', drainFor: null });
+      this.log('📱 넘겨받으려던 폰이 잠듦 → 서버가 계속 매매');
+      try { await this.app.lease({ on: true, holder: 'server', epoch: this.lease.epoch, me: true, phase: 'held' }); } catch { /* 그대로 */ }
+      try { await this.app.cmd('undrain'); } catch { /* 그대로 */ }
+    });
   }
 
   // ── POST /lease/request
@@ -486,6 +513,7 @@ export class LeaseCtl {
     if (!this.fenceOn()) return { code: 200, json: { ...this.base(b.dev), on: false, state: 'off', msg: '펜스 꺼짐' } };
     const D = b.dev, now = this.now(), l = this.lease;
     this.lastHbAt = now;
+    if (this.sleepDrain?.dev === D) this.sleepDrain = null; // 다시 부탁함 = 깨어 있음
     if (this.stopping) return { code: 200, json: { ...this.base(D), state: 'denied', retryS: 30, msg: '☁️ 서버를 끄거나 다시 켜는 중이에요 · 잠시 뒤 다시' } };
     if (l.policy === 'view') return { code: 200, json: { ...this.base(D), state: 'view', msg: '☁️ 서버 보기 모드예요' } };
     if (this.me(D)) return { code: 200, json: { ...this.base(D), state: 'granted', ...this.fiFor(D) } };
@@ -527,7 +555,7 @@ export class LeaseCtl {
   grantPhone(D, why) {
     this.persist(grantTo(this.lease, 'phone', D, this.now(), why));
     this.grantFI = { epoch: this.lease.epoch, dev: D, fenceIntents: this.journalIntents(this.lease.epoch) };
-    this.beatAt = this.now(); this.sleepAt = 0; this.visibleAt = this.now(); this.pendingReq = null; this.denied.delete(D); this.takeFail = null; this.notReadyAt = null;
+    this.beatAt = this.now(); this.sleepAt = 0; this.sleepPending = false; this.sleepDrain = null; this.visibleAt = this.now(); this.pendingReq = null; this.denied.delete(D); this.takeFail = null; this.notReadyAt = null;
     this.log(`📱 폰이 매매 (번호 ${this.lease.epoch} · ${why})`);
     const L = this.lease;
     this.serial(() => this.app.lease({ on: true, holder: L.holder, epoch: L.epoch, me: false, phase: L.phase })).catch(() => {});
@@ -818,7 +846,7 @@ export class LeaseCtl {
     if (l.phase === 'draining') return this.tickDrain(now);
     if (l.phase !== 'held') return;
     if (l.holder === 'none' && this.srvReady && now - this.orphanAt >= this.cfg.orphanMs && now - (this.bootAt || 0) >= 5e3) { if (await this.orphanCheck('T8')) return; }
-    const due = takeoverDue({ lease: l, now, beatAt: this.beatAt, sleepAt: this.sleepAt, sleepBusy: this.sleepBusy, visibleAt: this.visibleAt, phoneOrderAt: this.phoneOrderAt, lastHbAt: this.lastHbAt, bootAt: this.bootAt, notReadyAt: this.notReadyAt, fenceOn: true }, this.cfg);
+    const due = takeoverDue({ lease: l, now, beatAt: this.beatAt, sleepAt: this.sleepAt, sleepBusy: this.sleepBusy, sleepPending: this.sleepPending, visibleAt: this.visibleAt, phoneOrderAt: this.phoneOrderAt, lastHbAt: this.lastHbAt, bootAt: this.bootAt, notReadyAt: this.notReadyAt, fenceOn: true }, this.cfg);
     if (due && now - (this.guardAt || 0) >= 5e3) {
       this.guardAt = now;
       const g = (await this.appReady()) ? await this.srvGuard() : { ok: false, why: '앱이 준비 안 됨' };
@@ -901,7 +929,10 @@ export class LeaseCtl {
     }
     this.persist(grantTo(this.lease, 'phone', D, this.now(), 'T3'));
     this.grantFI = { epoch: this.lease.epoch, dev: D, fenceIntents: this.journalIntents(this.lease.epoch) };
-    this.beatAt = this.now(); this.sleepAt = 0; this.visibleAt = this.now(); this.denied.delete(D);
+    this.beatAt = this.now(); this.sleepAt = 0; this.sleepPending = false; this.visibleAt = this.now(); this.denied.delete(D); this.notReadyAt = null;
+    // 🔁 v227 반복 검사: 얼리는 동안 폰이 잠들었다고 알림 → 받아 넣지 못할 테니 바로 다시 받게
+    if (this.sleepDrain?.dev === D && this.now() - this.sleepDrain.at < this.cfg.deadMs) { this.sleepAt = this.now(); this.sleepPending = true; this.visibleAt = this.sleepAt - 1; }
+    this.sleepDrain = null;
     this.log(`📱 폰으로 넘겨줌 (번호 ${this.lease.epoch})`);
     const L = this.lease;
     try { await this.app.lease({ on: true, holder: L.holder, epoch: L.epoch, me: false, phase: L.phase }); } catch { /* 앱은 이미 얼어 있음 */ }

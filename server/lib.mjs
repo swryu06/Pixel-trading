@@ -45,11 +45,22 @@ export function redactValues(text, values = []) {
 // 키 값 목록 (secrets.json 에서 6자 이상인 값만)
 export const secretValues = obj => plain(obj) ? Object.values(obj).filter(v => typeof v === 'string' && v.trim().length >= 6).map(v => v.trim()) : [];
 
-// 상태 응답: 키 이름 빼고, 남은 글자에서 키 값도 지움
+// 🔁 v227 반복 검사: 거울·상태에서 가릴 값은 진짜 키만 (채팅 번호·서버 주소처럼 숫자로만 된 값은 숫자 속을 깨뜨림)
+export const CRED_FIELDS = ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey', 'tgToken'];
+export const maskValues = obj => plain(obj) ? CRED_FIELDS.map(f => obj[f]).filter(v => typeof v === 'string' && v.trim().length >= 8 && !/^[\d.]+$/.test(v.trim())).map(v => v.trim()) : [];
+
+// JSON 값 안의 글자(와 칸 이름)만 고침 · 숫자·구조는 그대로라 늘 올바른 JSON
+export function maskLeaves(v, fn) {
+  if (typeof v === 'string') return fn(v);
+  if (Array.isArray(v)) return v.map(x => maskLeaves(x, fn));
+  if (v && typeof v === 'object') { const o = {}; for (const [k, x] of Object.entries(v)) o[fn(k)] = maskLeaves(x, fn); return o; }
+  return v;
+}
+
+// 상태 응답: 키 이름 빼고, 남은 글자에서 키 값도 지움 (글자 칸만 · 숫자는 안 건드림)
 export function sanitizeStatus(st, values = []) {
   const clean = stripSecrets(plain(st) ? st : {});
-  const json = redactValues(JSON.stringify(clean), values.map(v => JSON.stringify(v).slice(1, -1)));
-  return JSON.parse(json);
+  return maskLeaves(JSON.parse(JSON.stringify(clean)), s => redactValues(s, values));
 }
 
 // 폰에서 온 명령 검사 → {cmd, settings?} 또는 {err}

@@ -263,6 +263,7 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
     saveMe(); apply();
     try { onImported({ fenceIntents: fi }); } catch { /* 그대로 */ }
     say?.('☁️ 이 폰이 매매를 이어받았어요');
+    if (hidden()) setT(() => { try { sleep(); } catch { /* 그대로 */ } }, 0); // 🔁 v227 반복 검사: 화면이 꺼진 채 받아 넣음 → 잠든다고 바로 알림 (15초 뒤 서버가)
     // 나머지(배울 기록)는 뒤에서 받음 (주인이어도 받기만 · 이 폰 줄은 합침)
     bgP = (async () => { try { await pullAll(); } catch { /* 다음 주인 받기에서 */ } })().finally(() => { bgP = null; pushSoon(0); });
   }
@@ -293,6 +294,7 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
         if (g?.j) { netOk(); takeInfo(g.j); }
         if (L.on !== true) return false;
         if (g?.j?.me) break;
+        if (hidden()) { L.wanting = false; L.msg = ''; sleep(); return false; } // 🔁 v227 반복 검사: 받기 전에 화면이 꺼짐 → 그만 (서버가 계속 봄 · 깨면 다시)
         const s = Math.round((now() - t0) / 1000);
         if (g?.j && !g.j.me && g.j.drainFor !== 'me' && st !== 'granted' && g.j.phase === 'held') { L.wanting = false; L.msg = LMSG.FAIL; L.retryAt = now() + LEASE.retryDeniedMs; apply(); return false; } // 서버가 못 끝냄 → 계속 서버
         if (now() - t0 > LEASE.reqMaxMs) { L.wanting = false; L.msg = LMSG.FAIL; L.retryAt = now() + LEASE.retryDeniedMs; apply(); return false; }
@@ -423,7 +425,12 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
   }
   // ── 화면이 꺼짐: '나 잠든다' (주인일 때 · 이어 매매 정책만) + 작은 기록 한 번 (믿지는 않음)
   function sleep() {
-    if (side !== 'phone' || L.on !== true || !(L.me && L.imported) || policyOf(cfg()) !== 'handoff') return;
+    if (side !== 'phone' || L.on !== true || policyOf(cfg()) !== 'handoff') return;
+    // 🔁 v227 반복 검사: 넘겨받는 중(부탁했거나 받았지만 아직 못 받아 넣음)에 화면이 꺼짐 → 서버가 기다리지 않고 계속 보게 알림
+    if (!(L.me && L.imported)) {
+      if (reqBusy || L.wanting || L.me) { try { call('lease/sleep', { method: 'POST', body: { dev, epoch: L.epoch, idle: true, busy: false, pending: true }, keepalive: true }).catch(() => {}); } catch { /* 그대로 */ } }
+      return;
+    }
     try { call('lease/sleep', { method: 'POST', body: { dev, epoch: L.epoch, idle: !!idle(), busy: !!busy() }, keepalive: true }).catch(() => {}); } catch { /* 그대로 */ }
     if (sync && !syncBusy) (async () => {
       syncBusy = true;

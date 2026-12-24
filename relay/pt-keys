@@ -78,11 +78,25 @@ mv -f "$TMP" "$F"
 unset PT_K_bithumbKey PT_K_bithumbSecret PT_K_claudeKey PT_K_tgToken PT_K_tgChat PT_K_relayKey
 
 if [ "$SAME" = 3 ]; then echo "✅ 키 그대로 · 서버는 건드리지 않음"; exit 0; fi
-# 서버가 켜져 있으면 끄지 않고 키만 다시 읽힘 (주문 중에 끊기지 않게) · 안 되면 다시 켬
+# 서버가 켜져 있으면 끄지 않고 키만 다시 읽힘 (주문 중에 끊기지 않게)
+#  🔁 v227 반복 검사: 앱이 다시 열리는 중이면 열릴 때 새 키를 읽음 (다시 켜지 않음) · 서버 프로그램이 답이 없을 때만 다시 켬
+#   ☁️ 서버가 매매 주인이면 다시 켜지 않음 (다시 켜는 동안 손절이 안 나감)
 TOK=$(cat /etc/pt-srv/srv-token 2>/dev/null || true)
-if systemctl is-active --quiet pt-srv && curl -fsS --max-time 40 -X POST -H 'content-type: application/json' -H "X-PT-Srv: $TOK" -d '{"cmd":"keys"}' http://127.0.0.1:8790/cmd 2>/dev/null | grep -q '키 다시 읽음'; then
-  echo "✅ 키 저장 · 서버가 새 키를 읽음. 'sudo pt-srv-status' 로 확인하세요."
-else
-  systemctl restart pt-srv
-  echo "✅ 키 저장 · 서버 다시 켬. 1분 뒤 'sudo pt-srv-status' 로 확인하세요."
-fi
+R=''
+if systemctl is-active --quiet pt-srv; then R=$(curl -fsS --max-time 40 -X POST -H 'content-type: application/json' -H "X-PT-Srv: $TOK" -d '{"cmd":"keys"}' http://127.0.0.1:8790/cmd 2>/dev/null || true); fi
+case "$R" in
+  *'키 다시 읽음'*) echo "✅ 키 저장 · 서버가 새 키를 읽음. 'sudo pt-srv-status' 로 확인하세요." ;;
+  *'앱이 켜지면 넣어요'*) echo "✅ 키 저장 · 서버 앱이 다시 열리는 중이라 열릴 때 새 키를 읽어요. 1분 뒤 'sudo pt-srv-status' 로 확인하세요." ;;
+  '') systemctl restart pt-srv
+      echo "✅ 키 저장 · 서버 프로그램이 답이 없어 다시 켬. 1분 뒤 'sudo pt-srv-status' 로 확인하세요." ;;
+  *)
+    J=$(curl -fsS --max-time 10 -H "X-PT-Srv: $TOK" http://127.0.0.1:8790/status 2>/dev/null || true)
+    H=$(printf '%s' "$J" | node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { try { const l = JSON.parse(s).lease; process.stdout.write(String((l && l.holder) || "")); } catch {} });' 2>/dev/null || true)
+    if [ "$H" = server ]; then
+      echo "✅ 키 저장 · ⚠ 서버 앱이 새 키를 아직 못 읽었어요. ☁️ 서버가 매매 중이라 다시 켜지 않았어요 (켜는 동안 손절이 안 나가요)."
+      echo "   폰을 열어 넘겨받은 뒤(📱 폰 표시) 다시: sudo pt-keys  (바뀐 게 없으면 Enter 만)"
+    else
+      systemctl restart pt-srv
+      echo "✅ 키 저장 · 서버 다시 켬. 1분 뒤 'sudo pt-srv-status' 로 확인하세요."
+    fi ;;
+esac

@@ -272,7 +272,7 @@ test('🧰 F8 pt-keys 키 확인: 잔고 조회 200 → 저장 · 틀린 키 401
 test('🧰 F8 runner: 키 파일이 없어도 서버 주소(relayIP)는 앱에 · 키 표시는 지움 · keys() 는 키가 있을 때만', () => {
   const r = read('server/runner.mjs');
   const fn = r.slice(r.indexOf('function readSecrets()'), r.indexOf('// ── 텔레그램 알림'));
-  assert.match(fn, /const noKeys = \(\) => \{ values = \[\]; hasKeys = false; tg = null; const ip = readIP\(\); return ip \? \{ relayIP: ip \} : \{\}; \};/);
+  assert.match(fn, /const noKeys = \(\) => \{ values = \[\]; masks = \[\]; hasKeys = false; tg = null; const ip = readIP\(\); return ip \? \{ relayIP: ip \} : \{\}; \};/);
   assert.equal((fn.match(/return noKeys\(\);/g) || []).length, 2);
   assert.doesNotMatch(fn, /return \{\};/);
   assert.match(r, /if \(!hasKeys\) return '키 파일 없음';/);
