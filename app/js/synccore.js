@@ -1,5 +1,5 @@
 // 🔁 이어 매매 동기화 공통 부분 (폰 앱 app/js/synccore.js 와 서버 server/synccore.mjs 가 똑같아야 함 · 테스트가 같은 예제로 확인)
-// pt-srv-ver: srv-3
+// pt-srv-ver: srv-4
 // 브라우저·Node 둘 다 그대로 돌게: Node 전용 기능(Buffer·fs) 없음 · import 없음
 //
 // Item (보내는 단위):

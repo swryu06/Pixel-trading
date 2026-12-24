@@ -58,9 +58,9 @@ test('T19 진짜 Caddy 펜스', { skip: !CADDY || !existsSync(CADDY) ? 'PT_CADDY
   };
   let runner = http.createServer(runnerHandler).listen(R, '127.0.0.1');
   const home = mkdtempSync(path.join(tmpdir(), 'ptcad-'));
-  const fbLog = path.join(home, 'fence-fb.log');
+  const fbLog = path.join(home, 'fence-log', 'fallback.log');
   const env = { ...process.env, HOME: home, XDG_DATA_HOME: home, XDG_CONFIG_HOME: home, SITE: `http://127.0.0.1:${P}`, RELAY_KEY: KEY, APP_ORIGIN: ORIGIN, UPSTREAM: `http://127.0.0.1:${U}`, PT_FLAG_DIR: w.flagDir, PT_FENCE_DIR: w.markers, PT_RUNNER: `127.0.0.1:${R}`, PT_FB_PORT: String(F), PT_TOKEN_FILE: tokFile, PT_FB_LOG: fbLog };
-  w.ctl.d.fallbackLog = fbLog;
+  w.ctl.d.fbLog = fbLog;
   const cad = spawn(CADDY, ['run', '--config', CFG, '--adapter', 'caddyfile'], { env, stdio: ['ignore', 'ignore', 'pipe'] });
   let errLog = ''; cad.stderr.on('data', d => { errLog += d; });
   try {
@@ -70,7 +70,7 @@ test('T19 진짜 Caddy 펜스', { skip: !CADDY || !existsSync(CADDY) ? 'PT_CADDY
     const pf = await req(P, 'OPTIONS', '/v1/orders', { headers: { origin: ORIGIN, 'access-control-request-method': 'POST' } });
     assert.equal(pf.status, 204);
     for (const h of ['x-pt-owner', 'x-pt-epoch', 'x-pt-dev', 'x-pt-ord', 'x-pt-side', 'x-relay-key', 'authorization']) assert.ok(pf.headers['access-control-allow-headers'].includes(h), h);
-    assert.equal((await req(P, 'GET', '/version')).text, 'srv-3');
+    assert.equal((await req(P, 'GET', '/version')).text, 'srv-4');
     // /pt/fence
     assert.equal((await req(P, 'GET', '/pt/fence')).status, 403, '비밀번호 필요');
     const off = await req(P, 'GET', '/pt/fence', { headers: K });

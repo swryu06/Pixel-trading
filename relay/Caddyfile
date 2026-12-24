@@ -54,7 +54,7 @@
 	# 서버 설정 버전 (앱이 업데이트됐는지 확인용, 비밀번호 없이)
 	handle /version {
 		header Access-Control-Allow-Origin "{$APP_ORIGIN}"
-		respond "srv-3" 200
+		respond "srv-4" 200
 	}
 
 	# 앱 비밀번호가 틀리면 거절
@@ -78,7 +78,7 @@
 
 	# 빗썸 API 경로만 전달
 	#  🔁 펜스 켜짐이면 주문·취소(GET·HEAD 가 아닌 것)는 먼저 runner 에게 물어봄 (임대를 가진 쪽 + 지금 번호만 통과 · 아니면 409)
-	#  runner 가 꺼져 있으면 8791(아래) 이 표시 파일만 보고 판단 (지금 가진 쪽만 통과)
+	#  runner 가 꺼져 있거나 3초 안에 답이 없으면 3초 동안 8791(아래) 이 표시 파일만 보고 판단 (지금 가진 쪽만 통과 · 기록 남김)
 	handle /v1/* {
 		header >Access-Control-Allow-Origin "{$APP_ORIGIN}"
 		# v170: 앱이 Retry-After(몇 초 뒤 다시)를 읽게 (헤더만, 새 경로 아님)
@@ -230,20 +230,24 @@
 
 # 🔁 펜스 예비 (runner 가 꺼졌거나 답이 없을 때 Caddy 가 여기로 물어봄 · 이 서버 안에서만)
 #  표시 파일 /var/lib/pt-fence/<owner>-<epoch>-<dev> 가 있으면 통과 (지금 임대를 가진 쪽) · 아니면 409 (닫힌 쪽으로)
-#  🔁 v227 검사: 매도·취소만 (X-PT-Side ask·del) · 새 매수는 runner 가 돌아올 때까지 막음 · 통과한 주문은 로그에 남겨 넘겨받을 때 맞춤 (토큰은 지움)
+#  🔁 v227 검사: 그대로(held)는 매도·취소만 (X-PT-Side ask·del) · 새 매수는 runner 가 돌아올 때까지 막음
+#  넘겨주는 중이면 표시 파일이 <...>.drain → 취소(DELETE)·매도(X-PT-Ord 가 {"s":"ask" 로 시작)만 통과 · 매수는 409
+#  여기로 온 요청은 모두 예비 기록에 남김 → runner 가 다시 켜지면 펜스 기록(fence.jsonl)에 합침 (넘겨받을 때 그 주문까지 맞춤)
+#  예비 기록에는 토큰(X-PT-Srv)을 지우고 씀 · Authorization·X-Relay-Key·Cookie 는 forward_auth 가 이미 뺌
 http://127.0.0.1:{$PT_FB_PORT:8791} {
 	bind 127.0.0.1
 	log {
-		output file {$PT_FB_LOG:/var/lib/pt-relay/fence-fb.log} {
-			roll_size 5MiB
-			roll_keep 2
-			mode 0644
+		output file {$PT_FB_LOG:/var/lib/pt-relay/fence-log/fallback.log} {
+			roll_size 1MiB
+			roll_keep 3
+			roll_uncompressed
+			mode 0640
 		}
 		format filter {
 			wrap json
 			request>headers>X-Pt-Srv delete
-			request>headers>X-Relay-Key delete
 			request>headers>Authorization delete
+			request>headers>X-Relay-Key delete
 			request>headers>Cookie delete
 		}
 	}
@@ -252,12 +256,37 @@ http://127.0.0.1:{$PT_FB_PORT:8791} {
 		header_regexp o X-PT-Owner ^(phone|server)$
 		header_regexp e X-PT-Epoch ^[0-9]{1,12}$
 		header_regexp d X-PT-Dev ^[a-z0-9]{3,40}$
+		header_regexp q X-PT-Ord ^[A-Za-z0-9_-]{4,800}={0,2}$
 		file {
 			root {$PT_FENCE_DIR:/var/lib/pt-fence}
 			try_files /{http.request.header.X-PT-Owner}-{http.request.header.X-PT-Epoch}-{http.request.header.X-PT-Dev}
 		}
 	}
 	respond @holder 200
+	@drain_cancel {
+		header_regexp o X-PT-Owner ^(phone|server)$
+		header_regexp e X-PT-Epoch ^[0-9]{1,12}$
+		header_regexp d X-PT-Dev ^[a-z0-9]{3,40}$
+		header_regexp q X-PT-Ord ^[A-Za-z0-9_-]{4,800}={0,2}$
+		header X-Forwarded-Method DELETE
+		file {
+			root {$PT_FENCE_DIR:/var/lib/pt-fence}
+			try_files /{http.request.header.X-PT-Owner}-{http.request.header.X-PT-Epoch}-{http.request.header.X-PT-Dev}.drain
+		}
+	}
+	respond @drain_cancel 200
+	@drain_ask {
+		header_regexp o X-PT-Owner ^(phone|server)$
+		header_regexp e X-PT-Epoch ^[0-9]{1,12}$
+		header_regexp d X-PT-Dev ^[a-z0-9]{3,40}$
+		header_regexp q X-PT-Ord ^eyJzIjoiYXNrIi[A-Za-z0-9_-]{0,790}={0,2}$
+		header X-Forwarded-Method POST
+		file {
+			root {$PT_FENCE_DIR:/var/lib/pt-fence}
+			try_files /{http.request.header.X-PT-Owner}-{http.request.header.X-PT-Epoch}-{http.request.header.X-PT-Dev}.drain
+		}
+	}
+	respond @drain_ask 200
 	header Content-Type application/json
 	respond `{"error":{"name":"pt_fenced","message":"runner down"}}` 409
 }

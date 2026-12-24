@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // ☁️ 픽셀 트레이딩 24시간 매매 서버
-// pt-srv-ver: srv-3  (runner.mjs · lib.mjs · lease.mjs · mirror.mjs · synccore.mjs · package.json 이 같아야 설치됨)
+// pt-srv-ver: srv-4  (runner.mjs · lib.mjs · lease.mjs · mirror.mjs · synccore.mjs · package.json 이 같아야 설치됨)
 //  라이트세일 서버에서 앱(GitHub Pages)을 화면 없는 크롬으로 켜 두고 24시간 근무시킴.
 //  폰은 /srv 로 상태를 보고 명령만 보냄. 키는 /etc/pt-srv/secrets.json (600) 에서만 읽고 절대 출력하지 않음.
 //  🔁 v227 이어 매매: 임대(lease.json) · 펜스(/fence + 표시 파일) · 동기화 거울(mirror) 은 크롬과 상관없이 늘 켜져 있음 (serve 먼저)
@@ -22,7 +22,7 @@ const SW_URL = new URL('sw.js', APP_URL).href;
 const LIB = path.dirname(PROFILE); // /var/lib/pt-srv (lease.json · fence.jsonl · mirror)
 const FENCE_DIR = process.env.PT_FENCE_DIR || '/var/lib/pt-fence'; // 표시 파일 (Caddy 가 runner 꺼졌을 때 봄)
 const FLAG = path.join(process.env.PT_FLAG_DIR || '/etc/pt-relay', 'fence-on'); // 있으면 펜스 켜짐 (srv-install 이 만듦)
-const FB_LOG = process.env.PT_FB_LOG || '/var/lib/pt-relay/fence-fb.log'; // 🔁 v227 검사: runner 가 꺼졌을 때 Caddy 예비 확인이 통과시킨 주문 (넘겨받을 때 맞춤)
+const FB_LOG = process.env.PT_FB_LOG || '/var/lib/pt-relay/fence-log/fallback.log'; // Caddy 예비 기록 (runner 가 꺼졌을 때 통과한 주문 · 읽기만)
 const T0 = Date.now();
 
 let ctx = null, page = null;
@@ -44,9 +44,11 @@ function readIP() { try { const ip = readFileSync(RELAY_IP_FILE, 'utf8').trim();
 function readToken() { try { const t = readFileSync(TOKEN_FILE, 'utf8').trim(); return t.length >= 16 ? t : ''; } catch { return ''; } }
 
 function readSecrets() {
+  // 🧰 키 파일이 없어도 서버 주소(relayIP)는 앱에 줌 · 키 표시는 지움 (파일을 지웠으면 키 없음)
+  const noKeys = () => { values = []; hasKeys = false; tg = null; const ip = readIP(); return ip ? { relayIP: ip } : {}; };
   try {
     const o = JSON.parse(readFileSync(SECRETS, 'utf8'));
-    if (!o || typeof o !== 'object') return {};
+    if (!o || typeof o !== 'object') return noKeys();
     const ip = readIP(); if (ip) o.relayIP = ip;
     values = secretValues(o);
     hasKeys = !!(o.bithumbKey && o.bithumbSecret);
@@ -54,7 +56,7 @@ function readSecrets() {
     return o;
   } catch (e) {
     log(e.code === 'ENOENT' ? '키 파일 없음: sudo pt-keys 로 넣으세요' : '키 파일을 못 읽음 (sudo pt-keys 다시)');
-    return {};
+    return noKeys();
   }
 }
 
@@ -89,6 +91,7 @@ const mirror = new Mirror(path.join(LIB, 'mirror'), {
 // 앱(ptSrv) 다리 · 페이지가 없으면 모두 실패 → 임대는 그대로 (가진 쪽이 계속 가짐)
 const appAd = {
   ready: async () => pageAlive() && (await bridge.ready()),
+  status: () => (pageAlive() ? bridge.status() : Promise.resolve(null)), // 🧰 T8 (주인 없을 때 보유가 있나) · T6 (실전인데 키 없음)
   proto: () => (pageAlive() ? bridge.proto() : Promise.resolve(0)),
   idle: () => bridge.idle(),
   status: () => (pageAlive() ? bridge.status() : Promise.resolve(null)),
@@ -101,7 +104,7 @@ const appAd = {
   takeover: a => bridge.takeover(a),
 };
 const ctl = new LeaseCtl({
-  dir: LIB, markerDir: FENCE_DIR, journalFile: path.join(LIB, 'fence.jsonl'), flagFile: FLAG, fallbackLog: FB_LOG,
+  dir: LIB, markerDir: FENCE_DIR, journalFile: path.join(LIB, 'fence.jsonl'), flagFile: FLAG, fbLog: FB_LOG,
   mirror, app: appAd, log, alert: (t, k) => alert(t, 'L-' + (k || 'misc')), hasKeys: () => hasKeys,
 });
 
@@ -137,7 +140,7 @@ async function openPage(why) {
     } catch { log('앱에 서버 기능이 없음 (앱 업데이트 기다림)'); return; }
     const s = readSecrets();
     relayIP = s.relayIP || '';
-    if (Object.keys(s).length) { await bridge.secrets(s); log('키 넣음'); }
+    if (Object.keys(s).length) { await bridge.secrets(s); log(hasKeys ? '키 넣음' : '서버 주소만 넣음 (키 없음 · sudo pt-keys)'); }
     log('앱 켜짐');
     // 🔁 임대 알려 주기 (서버가 가진 쪽이면 번호를 올려 예전 페이지를 막고 넘겨받음 · 아니면 보기만)
     const how = await ctl.pageOpened();
@@ -178,7 +181,7 @@ async function update() {
 // 키 파일 다시 읽기 (pt-keys 가 부름) · 바뀐 게 없으면 앱이 엔진을 건드리지 않음
 async function keys() {
   const s = readSecrets();
-  if (!Object.keys(s).length) return '키 파일 없음';
+  if (!hasKeys) return '키 파일 없음';
   if (busy || !page || page.isClosed() || !(await bridge.ready())) return '앱이 켜지면 넣어요';
   return (await bridge.secrets(s).then(() => true, () => false)) ? '키 다시 읽음' : '앱이 답 없음';
 }
@@ -306,17 +309,29 @@ async function main() {
   setTimeout(loopNew, 60e3);
   await launch();
   // 끌 때: 크롬을 차분히 닫아야 앱 저장소(주문 기록)가 디스크에 써짐
-  //  주문·회의 중이면 새 매수를 막고 20초까지 기다림 (systemd 는 30초 기다려 줌) · 임대는 그대로 (다시 켜지면 T7)
+  //  주문·회의 중이면 새 매수를 막고 12초까지 기다림 (systemd 는 40초 기다려 줌) · 임대는 그대로 (다시 켜지면 T7)
+  //  🔁 서버가 가진 쪽이면: 주문 끝 → 마지막 기록을 거울에 → 알림 (꺼져 있는 동안은 손절이 안 나감)
+  //  펜스(/fence)는 크롬을 닫을 때까지 계속 답함 (주문이 펜스 기록에 남게 · 넘겨주기 요청은 거절)
   const stop = async () => {
     if (stopping) return; stopping = true;
-    log('끄는 중'); srv.close();
+    log('끄는 중');
     const wait = (ms) => new Promise(r => setTimeout(r, ms));
-    if (pageAlive()) await Promise.race([bridge.drain(15e3), wait(16e3)]).catch(() => {});
+    if (ctl.fenceOn() && ctl.lease.holder === 'server') {
+      const pos = await Promise.race([bridge.status().then(st => (st?.positions || []).length, () => 0), wait(2e3).then(() => 0)]);
+      const warn = `서버가 매매를 가진 채 꺼져요${pos ? ` (보유 ${pos}개)` : ''}. 다시 켜질 때까지 손절이 안 나가요. 오래 끌 거면 켠 뒤 폰에서 넘겨받고 끄세요.`;
+      const a = alert(warn).catch(() => {});
+      await Promise.race([ctl.shutdown({ waitMs: 12e3 }), wait(18e3)]).catch(() => {});
+      await Promise.race([a, wait(1e3)]);
+    } else {
+      ctl.stopping = true;
+      if (pageAlive()) await Promise.race([bridge.drain(12e3), wait(13e3)]).catch(() => {});
+    }
     await Promise.race([chain, wait(3e3)]); // 다시 여는 중이면 잠깐 기다림
     if (ctx) {
       ctx.off('close', onClose); // 이 처리만 뺌 (모두 지우면 Playwright 자신의 닫힘 대기까지 지워져 close() 가 멈춤)
       await Promise.race([ctx.close().catch(() => {}), wait(8e3)]);
     }
+    srv.close();
     process.exit(0);
   };
   process.on('SIGTERM', stop); process.on('SIGINT', stop);

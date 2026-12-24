@@ -1,5 +1,5 @@
 // ☁️ 24시간 매매 서버: runner 가 쓰는 순수 함수 (테스트 가능, 네트워크·브라우저 없음)
-// pt-srv-ver: srv-3  (runner.mjs · lib.mjs · package.json 이 같아야 설치됨)
+// pt-srv-ver: srv-4  (runner.mjs · lib.mjs · package.json 이 같아야 설치됨)
 // 키·비밀번호는 절대 밖으로 내보내지 않음: 상태 응답·설정 명령·로그 모두 여기서 걸러짐
 
 // app/js/backup.js SECRET_KEYS 와 같아야 함 (테스트가 확인)
@@ -9,7 +9,7 @@ export const STRIP_KEYS = new Set([...SECRET_KEYS, 'relayIP']);
 // 상태 응답에서 이름만 봐도 비밀인 칸은 통째로 뺌
 const SECRET_NAME = /secret|token|apikey|api_key|password|passwd|relaykey|privatekey/i;
 
-export const SRV_VER = 'srv-3';
+export const SRV_VER = 'srv-4';
 // 폰에서 오는 명령. lease = (펜스 꺼짐일 때만) 폰이 실전 매매 중이라는 알림 · 펜스 켜짐이면 아무것도 안 함 · update = 대표님이 누를 때만 새 앱으로
 export const CMDS = new Set(['start', 'stop', 'auto', 'pause', 'resume', 'reload', 'settings', 'lease', 'update']);
 // 같은 서버 안(pt-keys)에서만: 키 파일 다시 읽기 (Caddy 를 거친 요청은 거절)
@@ -172,7 +172,11 @@ export async function handle(req, ctx) {
   if (ctl && (path.startsWith('/lease') || path.startsWith('/sync/'))) return leaseRoutes(req.method, path, full, req.body, h, ctl);
   if (req.method === 'GET' && path === '/status') {
     const extra = { up: ctx.up(), phone: leaseFresh(ctx.leaseAt?.()), newVer: ctx.newVer?.() || '' };
-    if (ctl) extra.lease = { ...ctl.summary(), on: ctl.fenceOn(), policy: ctl.lease.policy, scope: ctl.lease.scope, beatAgoS: ctl.lease.holder === 'phone' ? Math.round((Date.now() - ctl.beatAt) / 1e3) : null };
+    if (ctl) {
+      const P = ctl.lastPhone; // 🧰 마지막으로 본 v227 폰 (펜스 켜기 전 확인용)
+      extra.lease = { ...ctl.summary(), on: ctl.fenceOn(), policy: ctl.lease.policy, scope: ctl.lease.scope, beatAgoS: ctl.lease.holder === 'phone' ? Math.round((Date.now() - ctl.beatAt) / 1e3) : null,
+        seenAgoS: P ? Math.round(((ctl.now ? ctl.now() : Date.now()) - P.at) / 1e3) : null, seenProto: P ? P.proto : 0, seenPolicy: P ? P.policy : '' };
+    }
     try {
       const st = await ctx.bridge.status();
       if (!st) return { code: 200, json: { ok: false, ...extra, err: '앱 준비 중' } };

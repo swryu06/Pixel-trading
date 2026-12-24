@@ -23,7 +23,7 @@ export const LMSG = Object.freeze({
   ASK_OTHER: '📱 다른 폰이 매매 중이에요 · 넘겨받을까요?',
   GIVE: '📱 다른 폰이 넘겨받아요 · 주문이 끝나면 넘겨요',
   VIEW: '☁️ 서버 보기 중이에요 · 서버에서 매매합니다',
-  NOBODY: '☁️ 매매 주인을 정하는 중이에요',
+  NOBODY: '☁️ 매매 주인을 정하는 중 · 잠시 뒤 다시', // 🧰 아무도 안 가짐 (펜스가 막 켜짐 등)
   OFF_HOLD: '☁️ 서버 확인이 꺼졌어요 · 근무를 다시 켜 주세요',
   SRV_CUT: '☁️ 서버와 3분째 연결이 안 돼요 · 손절 감시가 멈췄을 수 있어요',
 });
@@ -45,9 +45,10 @@ export function devId(ls) {
 const b64url = s => { const u = new TextEncoder().encode(s); let bin = ''; for (const c of u) bin += String.fromCharCode(c); return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 export const fenced = (msg = LMSG.FENCED) => Object.assign(new BithumbError(409, msg, 'fenced'), { fence: 'local' });
 // 주문 모양 (머리말 X-PT-Ord · 600바이트 아래) · 키·서명은 없음
+//  s 를 맨 앞에: runner 가 꺼진 동안 Caddy 예비가 넘겨주는 중에 매도({"s":"ask")만 통과시킴
 export function ordOf(body, method, params, { test = false, now = Date.now(), it = null } = {}) {
   const num = v => (v == null || v === '' || !Number.isFinite(+v) ? null : +v);
-  const o = method === 'POST' ? { m: String(body?.market || '').slice(0, 20), s: body?.side === 'ask' ? 'ask' : 'bid', t: String(body?.ord_type || '').slice(0, 8), p: num(body?.price), v: num(body?.volume), ct: now }
+  const o = method === 'POST' ? { s: body?.side === 'ask' ? 'ask' : 'bid', m: String(body?.market || '').slice(0, 20), t: String(body?.ord_type || '').slice(0, 8), p: num(body?.price), v: num(body?.volume), ct: now }
     : { u: String(params?.uuid || '').slice(0, 64), ct: now };
   if (test) o.x = 1;
   if (typeof it === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(it)) o.i = it; // 🔁 v227 검사: 주문 기록 id (넘겨받을 때 id 로 맞춤)
@@ -60,7 +61,7 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
   onChange = () => {}, onImported = () => {}, onLost = () => {}, say = () => {}, confirm = () => false, drain = () => {}, legacy = () => {} } = {}) {
   const l = lsOf(ls);
   const dev = side === 'server' ? 'srv' : devId(l);
-  const L = { side, on: null, holder: 'none', epoch: 0, me: false, phase: 'held', dev, imported: false, wanting: false, net: 'ok', msg: '', drainFor: null, policy: 'off', lastOk: 0, ackRev: 0, coop: false, retryAt: 0, askedAt: 0, waitS: 0, gen: 0, offHold: false, frozen: false, cutSaid: 0 };
+  const L = { side, on: null, holder: 'none', epoch: 0, me: false, phase: 'held', dev, imported: false, wanting: false, net: 'ok', msg: '', drainFor: null, policy: 'off', lastOk: 0, ackRev: 0, coop: false, retryAt: 0, askedAt: 0, waitS: 0, gen: 0, offHold: false, frozen: false, cutSaid: 0, fi: null, fiEp: 0, fiDone: 0 };
   // 🔁 v227 검사: 주인 세대 (주인을 잃거나 다시 얻을 때 +1) · 그 전에 시작한 주문 흐름은 새 번호로 주문 못 함 (두 번 사지 않게)
   const bump = () => { L.gen++; };
   const persistedMe = () => { try { const o = JSON.parse(l?.getItem(ME_KEY) || 'null'); return o && o.dev === dev ? +o.epoch || 0 : 0; } catch { return 0; } };
@@ -104,7 +105,11 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
       if (gen != null && gen !== L.gen) throw fenced(LMSG.FENCED);
       if (L.on === false) { if (L.offHold) throw fenced(LMSG.OFF_HOLD); return {}; }
       if (L.on === null) throw fenced(LMSG.CHECK);
-      if (!canOrder()) throw fenced(L.holder === 'none' ? LMSG.NOBODY : LMSG.FENCED);
+      if (!canOrder()) {
+        // 🧰 아무도 안 가짐: '서버가 매매 중' 이 아님 · 바로 받으러 감 (off 정책도 근무·보유가 있으면)
+        if (side === 'phone' && L.holder === 'none' && !L.me) { setT(() => { try { maybeRequest(); } catch { /* 그대로 */ } }, 0); throw fenced(!L.known ? LMSG.CHECK : policyOf(cfg()) === 'view' ? LMSG.VIEW : LMSG.NOBODY); }
+        throw fenced(L.holder === 'none' ? LMSG.NOBODY : LMSG.FENCED);
+      }
       const sideH = method === 'POST' ? (body?.side === 'ask' ? 'ask' : 'bid') : 'del'; // 🔁 v227 검사: 예비 확인(runner 꺼짐)은 매도·취소만 통과
       return { 'x-pt-owner': side === 'server' ? 'server' : 'phone', 'x-pt-epoch': String(L.epoch), 'x-pt-dev': dev, 'x-pt-side': sideH, 'x-pt-ord': ordOf(body, method, params, { test, now: now(), it }) };
     },
@@ -149,7 +154,7 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
       const r = await fetchImpl(`${b}/pt/fence`, opt);
       const t = String(await r.text().catch(() => '')).trim();
       if (r.status === 200 && t === 'on') setOn(true);
-      else if ((r.status === 200 && t === 'off') || r.status === 404 || r.status === 403) setOn(false);
+      else if ((r.status === 200 && t === 'off') || r.status === 404 || r.status === 403) { setOn(false); if (r.status === 200) hello(); }
     } catch { /* 지난 값 그대로 */ }
     return L.on;
   }
@@ -165,6 +170,13 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
     if (v === true && side === 'phone') beat().catch(() => {});
     if (v === false && side === 'server') armLegacy();
   }
+  // 🧰 펜스 꺼짐인 v227 서버: 1분에 한 번 '나 v227 폰이에요' (서버 설치가 이걸 본 뒤에만 펜스를 켬) · 답은 안 봄
+  let helloAt = 0;
+  function hello() {
+    if (side !== 'phone' || stopped || now() - helloAt < LEASE.fenceMs - 5e3) return;
+    helloAt = now();
+    try { call('lease/hb', { method: 'POST', body: hbBody(), timeoutMs: LEASE.fenceTimeoutMs }).catch(() => {}); } catch { /* 그대로 */ }
+  }
   // 서버 앱: 서버가 꺼져 있고(fence off) 서버 프로그램이 lease 를 안 부르면 v226 그대로
   function armLegacy() {
     if (legacyT || L.leased) return;
@@ -174,7 +186,7 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
   // ── 살아 있음 (폰 · 10초마다)
   const hbBody = () => {
     const r = run() || {}, c = cfg() || {};
-    return { dev, epoch: L.epoch, visible: !hidden(), run: !!r.run, auto: !!r.auto, kill: !!r.kill, idle: !!idle(), busy: !!busy(), ready: !!(L.me && L.imported), mode: c.mode || 'dry', policy: policyOf(c), scope: scopeOf(c), polAt: polAtOf(c), rev: sync?.pulledRev || 0, ver: 1, proto: 1, ct: now() };
+    return { dev, epoch: L.epoch, visible: !hidden(), run: !!r.run, auto: !!r.auto, kill: !!r.kill, idle: !!idle(), busy: !!busy(), ready: !!(L.me && L.imported), mode: c.mode || 'dry', policy: policyOf(c), scope: scopeOf(c), polAt: polAtOf(c), rev: sync?.pulledRev || 0, ver: 1, proto: 1, work: (() => { try { return !!hasWork(); } catch { return false; } })(), ct: now() };
   };
   function takeInfo(j) {
     if (!j || typeof j !== 'object') return;
@@ -184,7 +196,9 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
     if (typeof j.holder === 'string') L.holder = j.holder;
     if (typeof j.phase === 'string') L.phase = j.phase;
     L.drainFor = j.drainFor ?? null;
-    if (j.me && Array.isArray(j.fenceIntents) && j.fenceIntents.length) L.fi = j.fenceIntents.slice(0, 200); // 서버 앱이 죽어 바로 받은 임대: 그 뒤 펜스를 지난 주문
+    // 받은 임대의 펜스 기록 (그 번호에 한 번만 · 🔁 v227 합치기: 이미 받아 넣은 번호면 버림 → GET /lease 로 다시 와도 두 번 맞추지 않음)
+    const fe = +j.epoch;
+    if (j.me && Array.isArray(j.fenceIntents) && Number.isFinite(fe) && fe > L.fiDone && !(L.me && L.imported && fe === L.epoch)) { L.fi = j.fenceIntents.slice(0, 200); L.fiEp = fe; }
   }
   // 주인을 잃음 (서버가 넘겨받음 · 다른 폰)
   function lost(why = LMSG.HOLD) {
@@ -224,7 +238,7 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
     try {
       const keep = persistedMe();
       L.me = true; L.unconf = false;
-      if (keep && keep === L.epoch) { L.imported = true; L.msg = ''; apply(); return; }
+      if (keep && keep === L.epoch) { L.imported = true; L.msg = ''; L.fi = null; L.fiDone = Math.max(L.fiDone, L.epoch); apply(); return; } // 이 번호는 이미 받아 넣음 (펜스 기록도)
       await finishGrant();
     } finally { reqBusy = false; }
   }
@@ -244,7 +258,7 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
     bump();
     try { await pullAll({ keys: SMALL }); } catch (e) { L.me = false; L.retryAt = now() + LEASE.pullBackoffMs; netBad(); throw e; }
     try { await S.flush?.(); } catch { /* 큰 저장소는 뒤에서 */ }
-    const fi = L.fi || []; L.fi = null;
+    const fi = L.fi && L.fiEp === L.epoch && L.epoch > L.fiDone ? L.fi : []; L.fi = null; L.fiDone = Math.max(L.fiDone, L.epoch); // 이 번호 것만 · 한 번만
     L.imported = true; L.wanting = false; L.msg = ''; L.waitS = 0; L.frozen = false;
     saveMe(); apply();
     try { onImported({ fenceIntents: fi }); } catch { /* 그대로 */ }
@@ -306,6 +320,8 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
       request().catch(() => {});
       return;
     }
+    // 🧰 off: 주인이 없고 할 일도 없으면 근무를 켤 때 받음 (할 일이 있으면 위에서 바로 받음)
+    if (pol === 'off' && L.holder === 'none') return;
     // off: 주인 없으면 근무를 켤 때 · 서버가 매매 중이면 물어보고
     if (pol === 'off' && ask && L.holder !== 'none') {
       if (now() - L.askedAt < 60e3) return;

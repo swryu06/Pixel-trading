@@ -83,7 +83,10 @@ export function makeWorld({ policy = 'handoff', fenceOn = true } = {}) {
       } else {
         const o = h['x-pt-owner'], e = h['x-pt-epoch'], d = h['x-pt-dev'];
         // 🔁 v227 검사: 예비는 매도·취소만 (X-PT-Side ask·del) · 통과한 것은 로그 (Caddy 와 같게)
-        const ok = /^(ask|del)$/.test(h['x-pt-side'] || '') && /^(phone|server)$/.test(o || '') && /^[0-9]{1,12}$/.test(e || '') && /^[a-z0-9]{3,40}$/.test(d || '') && existsSync(path.join(w.markers, `${o}-${e}-${d}`));
+        //  넘겨주는 중(.drain 표시)은 취소·매도(X-PT-Ord 가 {"s":"ask" 로 시작)만
+        const id = /^(phone|server)$/.test(o || '') && /^[0-9]{1,12}$/.test(e || '') && /^[a-z0-9]{3,40}$/.test(d || '') && /^[A-Za-z0-9_-]{4,800}={0,2}$/.test(h['x-pt-ord'] || '');
+        const ok = id && ((/^(ask|del)$/.test(h['x-pt-side'] || '') && existsSync(path.join(w.markers, `${o}-${e}-${d}`)))
+          || ((req.method === 'DELETE' || /^eyJzIjoiYXNrIi/.test(h['x-pt-ord'])) && existsSync(path.join(w.markers, `${o}-${e}-${d}.drain`))));
         if (ok && w.fbLog) fs.appendFileSync(w.fbLog, JSON.stringify({ ts: w.clk.now() / 1000, status: 200, request: { headers: Object.fromEntries(Object.entries(h).map(([k, v]) => [k, [v]]).concat([['x-forwarded-method', [req.method]], ['x-forwarded-uri', [req.path]]])) } }) + '\n');
         if (!ok) return { status: 409, json: { error: { name: 'pt_fenced', message: 'runner down' } } };
       }
@@ -125,7 +128,7 @@ export class FakeApp {
   async order(market, side, { type = side === 'bid' ? 'price' : 'market', price = null, volume = null } = {}) {
     if (side === 'bid' && this.drainHold) return { nofill: true, why: 'drain' };
     const body = JSON.stringify({ market, side, ord_type: type, price, volume });
-    const ord = { m: market, s: side, t: type, p: price, v: volume, ct: this.w.clk.now() };
+    const ord = { s: side, m: market, t: type, p: price, v: volume, ct: this.w.clk.now() }; // 앱(ordOf)처럼 s 가 맨 앞
     this.counters.trades++;
     let r;
     try { r = await this.w.relay(this.name, { method: 'POST', path: '/v1/orders', headers: this.headers(ord), body }); } catch (e) {

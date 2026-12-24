@@ -30,7 +30,7 @@ test('Caddyfile: /srv 는 비밀번호 검사(@nokey) 뒤에만 · 127.0.0.1:879
   assert.match(block, /header >Access-Control-Allow-Origin "\{\$APP_ORIGIN\}"/);
   assert.match(block, /header_up -X-Relay-Key/);
   assert.match(block, /max_size 64KB/);
-  assert.match(c, /handle \/version \{\n[^\n]*\n\t\trespond "srv-3" 200/);
+  assert.match(c, /handle \/version \{\n[^\n]*\n\t\trespond "srv-4" 200/);
   // 로그에 비밀번호가 안 남게 · 서버 프로그램 토큰 · /srv 가 꺼져 있을 때 짧은 답
   assert.match(c, /log default \{\n\t\tformat filter \{[\s\S]*?request>headers>X-Relay-Key delete/);
   assert.match(c, /request>headers>X-Pt-Srv delete/);
@@ -43,7 +43,7 @@ test('Caddyfile: /srv 는 비밀번호 검사(@nokey) 뒤에만 · 127.0.0.1:879
 });
 
 test('설치 스크립트 문법 (sh · dash · bash) · bash 전용 문법 없음 · 실행 권한', () => {
-  for (const f of ['relay/srv-install.sh', 'relay/pt-keys', 'relay/pt-srv-status']) {
+  for (const f of ['relay/srv-install.sh', 'relay/pt-keys', 'relay/pt-srv-status', 'relay/pt-fence']) {
     const p = path.join(ROOT, f);
     for (const sh of ['sh', 'dash', 'bash']) {
       const r = spawnSync(sh, ['-n', p]);
@@ -56,7 +56,7 @@ test('설치 스크립트 문법 (sh · dash · bash) · bash 전용 문법 없�
     assert.ok(statSync(p).mode & 0o111, `${f} 실행 권한`);
   }
   const ins = read('relay/srv-install.sh');
-  for (const m of [/MemoryMax=850M/, /MemoryHigh=700M/, /MemorySwapMax=1G/, /OOMScoreAdjust=300/, /OOMScoreAdjust=-900/, /cmp -s \/etc\/pt-srv\/srv-token \/etc\/pt-relay\/srv-token/, /OOMPolicy=continue/, /KillMode=mixed/, /ProtectSystem=strict/, /ReadWritePaths=\/var\/lib\/pt-srv \/var\/lib\/pt-fence\n/, /RestartSec=3\n/, /chown pt-srv:pt-relay \/var\/lib\/pt-fence && chmod 750/, /for f in runner\.mjs lib\.mjs lease\.mjs mirror\.mjs synccore\.mjs package\.json;/, /RestrictAddressFamilies=/, /caddy validate --config \/opt\/pt-relay\/Caddyfile\.new/, /cmp -s \/opt\/pt-relay\/Caddyfile\.new/, /Caddyfile\.old \/opt\/pt-relay\/Caddyfile && systemctl restart pt-relay/, /npm ci --omit=dev/, /크롬 켜지는지 시험/, /runuser -u pt-srv/, /Amazon Linux 2 에서는/, /-lt 700/, /grep -q "\$VER"/, /srv-token/, /Restart=always/, /After=network-online\.target pt-relay\.service/, /playwright install --with-deps chromium/, /\/var\/lib\/pt-srv/, /\/etc\/pt-srv/, /useradd --system[^\n]*pt-srv/, /swapon/, /systemctl restart pt-relay/, /\$SRC\/relay\/Caddyfile/, /\$SRC\/server\/\$f/, /sudo pt-keys/])
+  for (const m of [/MemoryMax=\$\{MEMMAX\}M/, /MemoryHigh=\$\{MEMHIGH\}M/, /MEMHIGH=\$\(\(\$\{RAM:-0\} \* 50 \/ 100\)\); \[ "\$MEMHIGH" -ge 700 \] \|\| MEMHIGH=700/, /MEMMAX=\$\(\(\$\{RAM:-0\} \* 70 \/ 100\)\); \[ "\$MEMMAX" -ge 850 \] \|\| MEMMAX=850/, /MemorySwapMax=1G/, /OOMScoreAdjust=300/, /OOMScoreAdjust=-900/, /cmp -s \/etc\/pt-srv\/srv-token \/etc\/pt-relay\/srv-token/, /OOMPolicy=continue/, /KillMode=mixed/, /ProtectSystem=strict/, /ReadWritePaths=\/var\/lib\/pt-srv \/var\/lib\/pt-fence\n/, /RestartSec=3\n/, /chown pt-srv:pt-relay \/var\/lib\/pt-fence && chmod 750/, /for f in runner\.mjs lib\.mjs lease\.mjs mirror\.mjs synccore\.mjs package\.json;/, /RestrictAddressFamilies=/, /caddy validate --config \/opt\/pt-relay\/Caddyfile\.new/, /cmp -s \/opt\/pt-relay\/Caddyfile\.new/, /cp \/opt\/pt-relay\/Caddyfile\.old \/opt\/pt-relay\/Caddyfile\n\s+systemctl restart pt-relay/, /npm ci --omit=dev/, /크롬 켜지는지 시험/, /runuser -u pt-srv/, /Amazon Linux 2 에서는/, /-lt 700/, /grep -q "\$VER"/, /srv-token/, /Restart=always/, /After=network-online\.target pt-relay\.service/, /playwright install --with-deps chromium/, /\/var\/lib\/pt-srv/, /\/etc\/pt-srv/, /useradd --system[^\n]*pt-srv/, /swapon/, /systemctl restart pt-relay/, /\$SRC\/relay\/Caddyfile/, /\$SRC\/server\/\$f/, /sudo pt-keys/])
     assert.match(ins, m);
   assert.match(ins, /SRC="\$\{PT_SRC:-https:\/\/swryu06\.github\.io\/Pixel-trading\}"/);
 });
@@ -76,17 +76,17 @@ test('pt-keys: 숨김 입력 · 값은 환경 변수로만 · 600 · 원자적 �
   const dir = mkdtempSync(path.join(tmpdir(), 'ptk-'));
   const F = path.join(dir, 'secrets.json'), TMP = F + '.tmp';
   writeFileSync(F, JSON.stringify({ bithumbKey: 'OLDKEY', bithumbSecret: 'OLDSEC', claudeKey: 'OLDCLAUDE' }));
-  const out = execFileSync(process.execPath, ['-e', js], { env: { PT_F: F, PT_TMP: TMP, PT_K_bithumbKey: ' NEWKEY ', PT_K_bithumbSecret: '', PT_K_tgToken: 'TGT', PT_K_tgChat: '', PT_K_relayKey: 'RK' } }).toString();
+  const out = execFileSync(process.execPath, ['-e', js], { env: { PT_F: F, PT_TMP: TMP, PT_BITHUMB_URL: 'http://127.0.0.1:1', PT_K_bithumbKey: ' NEWKEY ', PT_K_bithumbSecret: '', PT_K_tgToken: 'TGT', PT_K_tgChat: '', PT_K_relayKey: 'RK' } }).toString();
   const o = JSON.parse(readFileSync(TMP, 'utf8'));
   assert.deepEqual(o, { bithumbKey: 'NEWKEY', bithumbSecret: 'OLDSEC', claudeKey: 'OLDCLAUDE', tgToken: 'TGT', relayKey: 'RK' }, '빈 칸은 예전 값 유지');
   assert.equal(statSync(TMP).mode & 0o777, 0o600);
   for (const v of ['NEWKEY', 'OLDSEC', 'OLDCLAUDE', 'TGT']) assert.ok(!out.includes(v), '출력에 값 없음');
-  const r = spawnSync(process.execPath, ['-e', js], { env: { PT_F: path.join(dir, 'none.json'), PT_TMP: path.join(dir, 'x.tmp') } });
+  const r = spawnSync(process.execPath, ['-e', js], { env: { PT_F: path.join(dir, 'none.json'), PT_TMP: path.join(dir, 'x.tmp'), PT_BITHUMB_URL: 'http://127.0.0.1:1' } });
   assert.equal(r.status, 2, '빗썸 키 없으면 실패');
   assert.ok(!existsSync(path.join(dir, 'x.tmp')));
   // 예전과 같으면 종료 코드 3 (서버를 건드리지 않음)
   writeFileSync(F, readFileSync(TMP));
-  const same = spawnSync(process.execPath, ['-e', js], { env: { PT_F: F, PT_TMP: TMP } });
+  const same = spawnSync(process.execPath, ['-e', js], { env: { PT_F: F, PT_TMP: TMP, PT_BITHUMB_URL: 'http://127.0.0.1:1' } });
   assert.equal(same.status, 3);
 });
 
@@ -284,7 +284,9 @@ test('runner: 페이지 열고 닫기는 한 번에 하나 · 남은 페이지 �
   assert.match(r, /function loopWatch\(\) \{ if \(!stopping\) watch\(\)\.finally\(\(\) => setTimeout\(loopWatch/);
   // openPage 는 exclusive 안에서만
   for (const m of r.matchAll(/openPage\(/g)) { const before = r.slice(Math.max(0, m.index - 40), m.index); if (/async function $/.test(before)) continue; assert.match(before, /exclusive\(\(\) => (\(d\.why === 'crash' \? )?$|drainAndOpen[\s\S]*$|await $/, before); }
-  assert.match(r, /bridge\.drain\(15e3\)/, '끌 때 주문 끝나길 기다림');
+  assert.match(r, /bridge\.drain\(12e3\)/, '끌 때 주문 끝나길 기다림');
+  assert.match(r, /ctl\.shutdown\(\{ waitMs: 12e3 \}\)/, '서버가 가진 채 끌 때: 주문 끝 → 마지막 기록');
+  assert.ok(r.indexOf('srv.close()') > r.indexOf('ctx.close()'), '크롬을 닫을 때까지 펜스가 답함');
   assert.match(r, /handleSIGTERM: false/, 'Playwright 가 먼저 크롬을 닫지 않게');
   assert.doesNotMatch(r, /removeAllListeners/, 'Playwright 닫힘 대기를 지우지 않게');
   assert.match(r, /readSecrets\(\); \/\/ 처음 켤 때/, '처음부터 로그 가림');
@@ -337,9 +339,15 @@ test('🔁 v227 runner: 임대·거울을 먼저 · 제어 API(펜스)를 크롬
   assert.match(r, /function loopLease\(\) \{\n\s+if \(stopping\) return;/);
   // 설치: runner 가 답한 뒤에만 펜스 켜기 · 그 전에 경고
   const ins = read('relay/srv-install.sh');
-  const iOk = ins.indexOf('http://127.0.0.1:8790/status'), iWarn = ins.indexOf('⚠ 폰 앱을 먼저 새로 고침(v227)하세요'), iOn = ins.indexOf(': > /etc/pt-relay/fence-on');
-  assert.ok(iOk > 0 && iOk < iWarn && iWarn < iOn, '답한 뒤 경고 뒤 켜기');
-  assert.match(ins, /chmod 644 \/etc\/pt-relay\/fence-on/);
+  const iOk = ins.indexOf('http://127.0.0.1:8790/status'), iOn = ins.indexOf('/usr/local/bin/pt-fence on --wait 300');
+  assert.ok(iOk > 0 && iOk < iOn, '답한 뒤 (v227 폰을 본 뒤에만) 켜기');
+  assert.doesNotMatch(ins, /fence-on\n|: > \/etc\/pt-relay\/fence-on/, '설치는 직접 켜지 않음 (pt-fence 만)');
+  assert.doesNotMatch(ins, /^sleep 10$/m, '정해진 시간 기다리기로 안전을 대신하지 않음');
+  const pf = read('relay/pt-fence');
+  const iSeen = pf.indexOf('seen || R=$?'), iMk = pf.indexOf(': > "$FLAG.tmp"');
+  assert.ok(iSeen > 0 && iSeen < iMk, 'pt-fence: 폰 확인 뒤에만 켬');
+  assert.match(pf, /chmod 644 "\$FLAG\.tmp"; mv -f "\$FLAG\.tmp" "\$FLAG"/);
+  assert.match(pf, /l\.seenProto\) >= 1 && l\.seenAgoS != null && \+l\.seenAgoS <= 120|\+l\.seenProto >= 1 && l\.seenAgoS != null && \+l\.seenAgoS <= 120/);
   assert.match(read('relay/pt-srv-status'), /매매하는 쪽/);
-  assert.match(read('server/README.md'), /sudo rm \/etc\/pt-relay\/fence-on/);
+  assert.match(read('server/README.md'), /sudo pt-fence off/);
 });

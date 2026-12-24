@@ -1,5 +1,5 @@
 // 🔁 서버 거울 (폰·서버 앱의 매매 기록 사본) · /var/lib/pt-srv/mirror (700)
-// pt-srv-ver: srv-3
+// pt-srv-ver: srv-4
 //  meta.json 이 확정 지점: { head, keys: { k: { e, s, rev, h, file, at, size, del? } }, recent: [최근 확정 묶음] }
 //  값은 v/<k>.<rev>.json · 바뀐 줄 기록은 oplog.jsonl ({rev,k,e,s,kind,base,ops|null,h,at})
 //  묶음 조각은 staging/<owner>-<epoch>-<batch>/<i>.json 에 모았다가 다 오면 한 번에 확정

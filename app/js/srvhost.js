@@ -46,7 +46,7 @@ export function srvStatus(engine, { ver = '', logs = [], trades = [], desk = nul
     ok: true, ver: String(ver || ''), beatAt: Number.isFinite(+beat) ? +beat : 0,
     running: !!engine?.timer, auto: !!st.auto?.on, paused: !!st.kill, mode: ['live', 'hand'].includes(cfg.mode) ? cfg.mode : 'paper',
     equity: num(equity, 0), dayPnl: num(dayPnl, 0), dayPct: base > 0 ? num(dayPnl / base * 100) : 0,
-    positions,
+    positions, intents: (st.orderIntents || []).length, // 🧰 v227 남은 주문 수 (주인 없을 때 서버가 맡을지)
     today: { n: td.length, wins: td.filter(t => t.pnl > 0).length, sum: Math.round(td.reduce((a, t) => a + t.pnl, 0)) },
     desk: desk && typeof desk === 'object' ? { light: String(desk.light || ''), text: String(desk.text || '') } : { light: '', text: '' },
     logs: (logs || []).slice(-30).map(l => ({ who: String(l?.who || ''), text: redact(String(l?.text || '')).slice(0, 400), t: +l?.t || 0 })),
