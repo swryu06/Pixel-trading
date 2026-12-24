@@ -157,7 +157,9 @@ const goTab = async (page, n) => { if (await page.isVisible(`nav.tabs [data-tab=
     await goTab(page, 'office'); await page.waitForTimeout(300);
     await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/scalp-office.png' });
     // 📈 회의실 화이트보드를 누르면 시완 예측 차트
-    const bp = await page.evaluate(() => window.__office.boardPoint()); // 🏢 v193 픽셀·3D 공통 (화이트보드 화면 위치)
+    // 🏢 v193 픽셀·3D 공통 (화이트보드 화면 위치)
+    // 🧪 v226.8 회의 막 끝난 직원 말풍선(9초, 누르면 직원 카드)이 화이트보드를 덮을 수 있음 → 그 자리에 사무실 그림이 드러날 때 누름 (CPU 바쁠 때 가끔 실패하던 원인)
+    const bp = await (await page.waitForFunction(() => { const p = window.__office.boardPoint(), el = document.elementFromPoint(p.x, p.y); return el?.tagName === 'CANVAS' && !el.closest('.bubble') && p; }, null, { timeout: 20000, polling: 100 })).jsonValue();
     await page.mouse.click(bp.x, bp.y);
     const simChart = await page.waitForFunction(() => /60분 뒤 가격/.test(document.querySelector('#sv-lines')?.textContent || '') && document.querySelector('#sv-cv')?.width > 100, null, { timeout: 10000 }).then(() => true, () => false);
     await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/scalp-simchart.png' });
