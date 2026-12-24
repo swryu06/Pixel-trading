@@ -53,7 +53,7 @@ test('🔁 synccore: 바뀐 줄만 (diffRows → applyOps) 은 글자까지 같�
   // 가운데 끼우기 → 통째로
   const a = [{ id: 1 }, { id: 2 }], m = C.diffRows(null, a).map;
   assert.equal(C.diffRows(m, [{ id: 1 }, { id: 9 }, { id: 2 }]).ops, null);
-  assert.throws(() => C.applyOps('{"a":1}', { put: [] }), /목록/);
+  assert.equal(C.applyOps('{"a":1}', { put: [] }), null, '목록이 아니면 null (받는 쪽이 통째로)');
 });
 test('🔁 T18 큰 기록: 2만 줄에 3줄 바뀜 → 보내는 양 10KB 아래 · 되살리면 같음', () => {
   const big = Array.from({ length: 20000 }, (_, i) => ({ src: 'TEAM', at: 1e12 + i, market: 'KRW-A' + (i % 50), horizonH: 4, p: i, y: null }));
@@ -65,6 +65,7 @@ test('🔁 T18 큰 기록: 2만 줄에 3줄 바뀜 → 보내는 양 10KB 아래
 });
 test('🔁 T20 서버 synccore 와 같은 계산 (있으면)', async () => {
   if (!exists('server/synccore.mjs')) return;
+  assert.equal(read('app/js/synccore.js'), read('server/synccore.mjs'), '두 파일은 글자까지 같아야 함');
   const SV = await import('../../server/synccore.mjs');
   for (const s of ['', 'abc', '한글 ✈️', JSON.stringify(FIX)]) assert.equal(SV.fnv2(s), C.fnv2(s));
   for (const x of FIX) assert.equal(SV.rowId(x), C.rowId(x));

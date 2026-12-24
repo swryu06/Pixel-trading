@@ -95,7 +95,7 @@ function makeRunner({ clock, bithumb, saved = null }) {
       let raw;
       if (it.kind === 'del') raw = null;
       else if (it.kind === 'full') raw = it.raw;
-      else if (it.kind === 'rows') { if (!cur || it.base !== cur.rev) { need.push(it.k); continue; } try { raw = applyOps(cur.raw, it.ops, it.k === 'chiefLog'); } catch { need.push(it.k); continue; } }
+      else if (it.kind === 'rows') { if (!cur || it.base !== cur.rev) { need.push(it.k); continue; } try { raw = applyOps(cur.raw, it.ops, it.k === 'chiefLog'); } catch { raw = null; } if (raw == null) { need.push(it.k); continue; } }
       if (raw != null && fnv2(raw) !== it.h) { need.push(it.k); continue; }
       if (it.k === 'settings' && raw != null) raw = JSON.stringify(stripSettings(JSON.parse(raw)));
       const rev = ++R.mirror.head;
@@ -191,7 +191,7 @@ function makeRunner({ clock, bithumb, saved = null }) {
     if (p === '/srv/lease/release') {
       if (!(L.holder === 'phone' && L.dev === dev && +body.epoch === L.epoch)) return res(409, { error: 'stale' });
       const to = L.drainFor; set({ epoch: L.epoch + 1, holder: to ? 'phone' : 'none', dev: to ? to.dev : null, phase: 'held', drainFor: null }, 'release'); R.beatAt = clock.t;
-      return res(200, { ok: true, epoch: R.lease.epoch, holder: R.lease.holder });
+      return res(200, { ok: true, released: true, epoch: R.lease.epoch, holder: R.lease.holder });
     }
     if (p === '/srv/sync/pull') return res(200, R.pull(+u.searchParams.get('since') || 0));
     if (p === '/srv/sync/push') return R.apply(h['x-pt-owner'] || body.owner, h['x-pt-epoch'] ?? body.epoch, h['x-pt-dev'] || body.dev, body);

@@ -56,10 +56,12 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
   const dev = side === 'server' ? 'srv' : devId(l);
   const L = { side, on: null, holder: 'none', epoch: 0, me: false, phase: 'held', dev, imported: false, wanting: false, net: 'ok', msg: '', drainFor: null, policy: 'off', lastOk: 0, ackRev: 0, coop: false, retryAt: 0, askedAt: 0, waitS: 0 };
   const persistedMe = () => { try { const o = JSON.parse(l?.getItem(ME_KEY) || 'null'); return o && o.dev === dev ? +o.epoch || 0 : 0; } catch { return 0; } };
-  const saveMe = () => { try { if (L.me && L.imported) l?.setItem(ME_KEY, JSON.stringify({ epoch: L.epoch, dev })); } catch { /* 다음에 */ } };
+  const saveMe = () => { try { if (L.me && L.imported) l?.setItem(ME_KEY, JSON.stringify({ epoch: L.epoch, dev, ackRev: L.ackRev })); } catch { /* 다음에 */ } };
+  const savedAck = () => { try { const o = JSON.parse(l?.getItem(ME_KEY) || 'null'); return o && o.dev === dev ? +o.ackRev || 0 : 0; } catch { return 0; } };
   const fenceMem = () => { try { return l?.getItem('pt.leaseOn') === '1'; } catch { return false; } };
   // 처음 값: 지난번에 서버가 켜져 있었으면 확인 전까지 주문 안 함 · 서버 앱은 서버 프로그램이 알려 줄 때까지
   L.on = side === 'server' ? null : (relayBase(cfg()?.relayIP) ? (fenceMem() ? null : false) : false);
+  L.ackRev = savedAck();
   let timers = [], loopBusy = false, syncBusy = false, reqBusy = false, legacyT = null, fenceT = null, stopped = false, soonT = null;
 
   const canOrder = () => L.on === false || (L.on === true && L.me && L.imported && L.phase !== 'frozen');
@@ -161,6 +163,7 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
     if (typeof j.holder === 'string') L.holder = j.holder;
     if (typeof j.phase === 'string') L.phase = j.phase;
     L.drainFor = j.drainFor ?? null;
+    if (j.me && Array.isArray(j.fenceIntents) && j.fenceIntents.length) L.fi = j.fenceIntents.slice(0, 200); // 서버 앱이 죽어 바로 받은 임대: 그 뒤 펜스를 지난 주문
   }
   // 주인을 잃음 (서버가 넘겨받음 · 다른 폰)
   function lost(why = LMSG.HOLD) {
@@ -197,13 +200,14 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
       await finishGrant();
     } finally { reqBusy = false; }
   }
-  async function pullAll() { if (!sync) return { head: 0 }; return pullNet(sync, async since => { const r = await call(`sync/pull?since=${since}&dev=${dev}&max=524288`); if (r.status !== 200 || !r.j?.ok) throw new Error(r.j?.msg || `받기 ${r.status}`); return r.j; }); }
+  async function pullAll() { if (!sync) return { head: 0 }; return pullNet(sync, async (since, full) => { const r = await call(`sync/pull?since=${since}&dev=${dev}&max=524288${full?.length ? '&full=' + full.map(encodeURIComponent).join(',') : ''}`); if (r.status !== 200 || !r.j?.ok) throw new Error(r.j?.msg || `받기 ${r.status}`); return r.j; }); }
   async function finishGrant() {
     try { await pullAll(); } catch (e) { L.me = false; netBad(); throw e; }
     try { await S.flush?.(); } catch { /* 큰 저장소는 뒤에서 */ }
+    const fi = L.fi || []; L.fi = null;
     L.imported = true; L.wanting = false; L.msg = ''; L.waitS = 0;
     saveMe(); apply();
-    try { onImported(); } catch { /* 그대로 */ }
+    try { onImported({ fenceIntents: fi }); } catch { /* 그대로 */ }
     say?.('☁️ 이 폰이 매매를 이어받았어요');
     pushSoon(0);
   }
@@ -277,7 +281,7 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
     if (!p.ok) return false;
     try {
       const r = await call('lease/release', { method: 'POST', body: { dev, epoch: L.epoch, rev: L.ackRev } });
-      if (r.status === 200 && r.j?.ok) { takeInfo(r.j); lost(LMSG.HOLD); L.msg = ''; apply(); return true; }
+      if (r.status === 200 && r.j?.ok && r.j.released) { takeInfo(r.j); lost(LMSG.HOLD); L.msg = ''; apply(); return true; }
     } catch { netBad(); }
     return false;
   }
@@ -292,7 +296,7 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
       const p = await pushAll(true);
       if (!p.ok) return;
       const r = await call('lease/release', { method: 'POST', body: { dev, epoch: L.epoch, rev: L.ackRev } });
-      if (r.status === 200 && r.j?.ok) { takeInfo(r.j); lost(LMSG.OTHER_PHONE); }
+      if (r.status === 200 && r.j?.ok && r.j.released) { takeInfo(r.j); lost(LMSG.OTHER_PHONE); }
     } catch { /* 주인 그대로 (서버가 60초 뒤 정함) */ } finally { drain(false); L.coop = false; }
   }
 
@@ -301,7 +305,7 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
     const r = await call('sync/push', { method: 'POST', body: { ...body, owner: 'phone', epoch: L.epoch, dev }, headers: { 'x-pt-owner': 'phone', 'x-pt-epoch': String(L.epoch), 'x-pt-dev': dev }, timeoutMs: 20e3 });
     if (r.status === 409) return { stale: true, epoch: r.j?.epoch, holder: r.j?.holder };
     if (r.status !== 200) return { ok: false, msg: `보내기 ${r.status}` };
-    if (Number.isFinite(+r.j?.rev)) L.ackRev = Math.max(L.ackRev, +r.j.rev);
+    if (r.j?.done && Number.isFinite(+r.j?.rev)) { L.ackRev = Math.max(L.ackRev, +r.j.rev); saveMe(); }
     return r.j;
   };
   async function pushAll(force = false) {
@@ -363,6 +367,14 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
   // ── 서버 앱 (서버 프로그램이 부름)
   function serverLease(arg = {}) {
     L.leased = true; if (legacyT) { clrT(legacyT); legacyT = null; }
+    if (arg.on === false) { // 펜스 꺼짐 (서버 설치 전 · 급할 때 끔): v226 그대로 · 지난 근무 상태는 한 번만 되살림
+      const first = L.on !== false;
+      L.on = false; L.me = false; L.imported = false; L.msg = ''; L.phase = 'held';
+      if (typeof arg.holder === 'string') L.holder = arg.holder;
+      apply();
+      if (first) { try { legacy(); } catch { /* 그대로 */ } }
+      return { ok: true, me: false, on: false, epoch: L.epoch };
+    }
     L.on = true;
     if (Number.isFinite(+arg.epoch)) L.epoch = +arg.epoch;
     if (typeof arg.holder === 'string') L.holder = arg.holder;

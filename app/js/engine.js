@@ -2379,6 +2379,7 @@ export class Engine {
     const add = fenceIntents(Array.isArray(fj) ? fj : [], this.st, Date.now(), (this.cfg.feePct || 0) / 100);
     if (add.length) { (this.st.orderIntents ||= []).push(...add); S.saveState(this.st); this.log(`☁️ 폰이 낸 주문 ${add.length}건을 빗썸 주문 목록으로 확인할게요`); }
     const r = run && typeof run === 'object' ? run : {};
+    this.srvNoRun = !r.run; // 대표님 근무가 꺼져 있었으면 범위를 바꿔도 새 매수 안 함
     this.srvNoBuy = scope === 'exit' || !r.run;
     this.drainHold = false;
     try { tgPrime(this); } catch { /* 알림만 */ }

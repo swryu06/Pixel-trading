@@ -305,7 +305,11 @@ export class LeaseCtl {
     }
     // 정책·범위는 대표님 폰이 정함 (보기 모드 폰도)
     const pol = POLICIES.includes(b.policy) ? b.policy : l.policy, sc = SCOPES.includes(b.scope) ? b.scope : l.scope;
-    if (pol !== l.policy || sc !== l.scope) { this.persist({ ...this.lease, policy: pol, scope: sc }); this.log(`정책 ${pol} · 범위 ${sc}`); }
+    if (pol !== l.policy || sc !== l.scope) {
+      this.persist({ ...this.lease, policy: pol, scope: sc }); this.log(`정책 ${pol} · 범위 ${sc}`);
+      // 서버가 매매 중이면 범위를 바로 앱에 (손절·매도만 ⇄ 전부) · 저장 안 하는 엔진 표시
+      if (sc !== l.scope && this.lease.holder === 'server' && this.lease.phase === 'held') this.serial(() => this.app.cmd('scope', sc)).catch(() => {});
+    }
     const L = this.lease;
     const drain = this.me(b.dev) && L.phase === 'draining' && L.drainFor?.who === 'phone';
     return { code: 200, json: { ...this.base(b.dev), drain, rev: this.mirror.head } };

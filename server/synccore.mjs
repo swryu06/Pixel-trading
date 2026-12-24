@@ -20,7 +20,7 @@ export const NEWEST_FIRST = ['chiefLog'];
 // 대표님 쪽이 정답인 키 (가진 쪽이 바뀌면 받은 값으로 통째로 바꿈)
 export const AUTH_KEYS = ['state', 'settings', 'journal', 'run', 'lastTick', 'tgSent', 'deskSt', 'deskLog', 'huntSt'];
 // 절대 안 보내는 키 (장치마다 다른 것 · 키 · 화면 상태 · 다시 만들 수 있는 캐시)
-export const DENY_KEYS = ['srvHost', 'srvRun', 'srvLease', 'devId', 'leaseMe', 'syncMeta',
+export const DENY_KEYS = ['srvHost', 'srvRun', 'srvLease', 'devId', 'leaseMe', 'syncMeta', 'leaseOn',
   'tgStat', 'idbAsk', 'idbGone', 'idbUsed', '__room', 'quotaLog', 'errlog', 'errdays', 'fold', 'chartSel', 'sui', 'o3d', 'dashUi',
   'cacheSeen', 'newsCache', 'mcap', 'aicache', 'bkDay'];
 const AUTH = new Set(AUTH_KEYS), DENY = new Set(DENY_KEYS);
@@ -32,8 +32,9 @@ export const validKey = k => typeof k === 'string' && KEY_RE.test(k) && !k.inclu
 export function classify(key) {
   let k = String(key ?? '');
   if (k.startsWith('pt.')) k = k.slice(3);
-  if (!validKey(k)) return 'deny';
-  if (DENY.has(k) || /\.bad2?$/.test(k)) return 'deny';
+  // 앱이 쓰는 키는 글자·숫자·_ 뿐 (점·빗금·- 가 있으면 .bad 사본이거나 이상한 것 → 안 보냄)
+  if (!validKey(k) || !/^[A-Za-z0-9_]+$/.test(k)) return 'deny';
+  if (DENY.has(k)) return 'deny';
   if (AUTH.has(k)) return 'auth';
   return 'learn';
 }
@@ -42,7 +43,7 @@ export const keyOfLs = lsKey => (typeof lsKey === 'string' && lsKey.startsWith('
 
 // 두 개의 FNV-1a 32비트 (시작값이 다름) + 길이 → '<16hex>:<len>'
 export function fnv2(str) {
-  const s = String(str);
+  const s = String(str ?? '');
   let a = 0x811c9dc5, b = 0x050c5d1f;
   for (let i = 0; i < s.length; i++) {
     const c = s.charCodeAt(i);
@@ -76,9 +77,11 @@ export function rowsOf(arr) {
 // 줄 지도 (oid → fnv2(줄)) · 다음 차이 계산의 바탕
 export function rowMap(arr) { const m = new Map(); for (const r of rowsOf(arr)) m.set(r.oid, fnv2(r.json)); return m; }
 
-// 예전 지도와 새 배열 → { ops, map } · 예전 지도가 없으면 ops = null (full 로 보냄)
-export function diffRows(prevMap, arr) {
-  const rows = rowsOf(arr), map = new Map(), put = [];
+// 예전 지도(Map 또는 [[oid, 지문]...])와 새 배열 → { ops, map } · 예전 지도가 없거나
+//  ops 로는 차례가 안 맞으면(가운데 끼우기 · 순서 바뀜) ops = null (full 로 보냄)
+export function diffRows(prevMap, arr, newestFirst = false) {
+  if (Array.isArray(prevMap)) prevMap = new Map(prevMap);
+  const rows = rowsOf(Array.isArray(arr) ? arr : []), map = new Map(), put = [];
   for (const r of rows) {
     const h = fnv2(r.json);
     map.set(r.oid, h);
@@ -87,6 +90,13 @@ export function diffRows(prevMap, arr) {
   if (!prevMap) return { ops: null, map };
   const del = [];
   for (const oid of prevMap.keys()) if (!map.has(oid)) del.push(oid);
+  // 확인: 적용한 결과의 차례가 지금 목록과 같아야 함 (남은 예전 줄 차례 + 새 줄은 끝 · 최신이 앞인 기록은 앞)
+  const kept = [], add = [];
+  for (const oid of prevMap.keys()) if (map.has(oid)) kept.push(oid);
+  for (const r of rows) if (!prevMap.has(r.oid)) add.push(r.oid);
+  const sim = newestFirst ? [...add, ...kept] : [...kept, ...add];
+  if (sim.length !== rows.length) return { ops: null, map };
+  for (let i = 0; i < sim.length; i++) if (sim[i] !== rows[i].oid) return { ops: null, map };
   return { ops: { del, put }, map };
 }
 
@@ -175,4 +185,14 @@ export function joinParts(items) {
     res.push({ ...rest, raw });
   }
   return { items: res, incomplete };
+}
+
+export const isNewestFirst = k => NEWEST_FIRST.includes(k);
+// 설정에서 늘 빼는 칸 (키 · 서버 주소 · 서버 모드 · 넘겨받기 범위: 기계마다 다른 것)
+export const SETTINGS_DROP = ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey', 'tgToken', 'tgChat', 'relayIP', 'srvMode', 'srvScope'];
+export function stripSettings(o) {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return {};
+  const c = JSON.parse(JSON.stringify(o));
+  for (const k of SETTINGS_DROP) delete c[k];
+  return c;
 }

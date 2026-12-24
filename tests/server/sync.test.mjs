@@ -68,16 +68,17 @@ test('rows: 줄 차이 → 적용하면 글자가 똑같음 (앞 줄 지움 · �
   assert.equal(d.ops.del.length, 3); assert.equal(d.ops.put.length, 2);
   assert.equal(SC.applyOps(JSON.stringify(a), d.ops, false), JSON.stringify(b));
   const c1 = [{ t: 1 }, { t: 2 }], c2 = [{ t: 0 }, { t: 1 }];
-  assert.equal(SC.applyOps(JSON.stringify(c1), SC.diffRows(SC.rowMap(c1), c2).ops, true), JSON.stringify(c2), 'chiefLog 처럼 맨 앞에');
+  assert.equal(SC.applyOps(JSON.stringify(c1), SC.diffRows(SC.rowMap(c1), c2, true).ops, true), JSON.stringify(c2), 'chiefLog 처럼 맨 앞에');
   const dup = [{ q: 1 }, { q: 1 }, { q: 2 }], dup2 = [{ q: 1 }, { q: 1 }, { q: 2 }, { q: 1 }], dup3 = [{ q: 1 }, { q: 2 }];
   assert.equal(SC.applyOps(JSON.stringify(dup), SC.diffRows(SC.rowMap(dup), dup2).ops, false), JSON.stringify(dup2));
   assert.equal(SC.applyOps(JSON.stringify(dup), SC.diffRows(SC.rowMap(dup), dup3).ops, false), JSON.stringify(dup3));
   assert.equal(SC.diffRows(null, a).ops, null, '지도 없으면 full');
   assert.equal(SC.applyOps('{"a":1}', { del: [], put: [] }), null);
   assert.equal(SC.applyOps('[1]', { del: [], put: [['x', '1],[2']] }), null, '깨진 줄');
-  // 순서가 바뀌면 해시가 안 맞음 → 받는 쪽이 need
+  // 순서가 바뀌면 ops 로 못 맞춤 → full · 억지로 만든 ops 는 해시가 안 맞음 → 받는 쪽이 need
   const s1 = [{ id: 1 }, { id: 2 }], s2 = [{ id: 2 }, { id: 1 }];
-  assert.notEqual(SC.fnv2(SC.applyOps(JSON.stringify(s1), SC.diffRows(SC.rowMap(s1), s2).ops)), SC.fnv2(JSON.stringify(s2)));
+  assert.equal(SC.diffRows(SC.rowMap(s1), s2).ops, null);
+  assert.notEqual(SC.fnv2(SC.applyOps(JSON.stringify(s1), { del: [], put: [] })), SC.fnv2(JSON.stringify(s2)));
   // 조각
   const big = full('preds', preds(3000), 1, 1);
   const parts = SC.splitItem(big, 48 * 1024);

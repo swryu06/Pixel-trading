@@ -24,7 +24,7 @@ import { installErrLog } from './errlog.js'; // 🧯 v170 숨은 오류 기록 (
 installErrLog();
 import { bithumbFor, relayBase, setOrderGate } from './bithumb.js';
 import { runReboundTest } from './rebound.js';
-import { orderTest } from './broker.js';
+import { orderTest, fenceIntents } from './broker.js';
 import { sellTooEarly, keptTooLong } from './sellmeet.js';
 import { bithumbCheck } from './bcheck.js';
 import { gatherNews } from './news.js';
@@ -577,8 +577,10 @@ const lease = makeLease({
   hasWork: () => !!(engine.st.positions?.length || engine.st.orderIntents?.length),
   onChange: v => leaseUi(v), say: t => { try { ui.say('GUARD', t); } catch { /* 화면만 */ } }, confirm: q => confirm(q),
   drain: on => { engine.drainHold = !!on; },
-  onImported: () => {
+  onImported: ({ fenceIntents: fj = [] } = {}) => {
     try { if (engine.roOn) engine.roTick(); else engine.reload(); } catch { /* 다음 점검에서 */ } // 받은 기록으로 다시 읽음 (보기만 끝 · 근무가 꺼져 있었어도)
+    // 서버 앱이 죽어 있어 바로 받은 임대: 그 뒤 펜스를 지난 주문을 '결과 모름'으로 → 빗썸 주문 목록으로 맞춤 (두 번 사지 않게)
+    try { const add = fj.length ? fenceIntents(fj, engine.st, Date.now(), (engine.cfg.feePct || 0) / 100) : []; if (add.length) { (engine.st.orderIntents ||= []).push(...add); S.saveState(engine.st); ui.say('GUARD', `☁️ 서버가 낸 주문 ${add.length}건을 빗썸 주문 목록으로 확인할게요`); } } catch (e) { console.error(e); }
     try { tgPrime(engine); } catch { /* 알림만 */ }
     if (!engine.timer && (engine.st.positions?.length || (engine.cfg.mode === 'live' && engine.st.orderIntents?.length))) { engine.start(); ui.say('GUARD', '보유 코인이 있어 감시를 바로 시작합니다.'); }
     render();

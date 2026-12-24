@@ -183,8 +183,9 @@ export class FakeApp {
       let arr = null; try { arr = JSON.parse(raw); } catch { /* 글자 */ }
       const base = this.keyRev.get(k);
       if (Array.isArray(arr) && this.snap.has(k) && base != null && !all) {
-        const d = diffRows(this.snap.get(k), arr);
-        items.push({ k, e, s, base, kind: 'rows', ops: d.ops, h: fnv2(raw), _map: d.map });
+        const d = diffRows(this.snap.get(k), arr, SC.NEWEST_FIRST.includes(k));
+        if (d.ops) items.push({ k, e, s, base, kind: 'rows', ops: d.ops, h: fnv2(raw), _map: d.map });
+        else items.push({ k, e, s, kind: 'full', raw, h: fnv2(raw), _map: d.map });
       } else items.push({ k, e, s, kind: 'full', raw, h: fnv2(raw), _map: Array.isArray(arr) ? rowMap(arr) : null });
     }
     return items.flatMap(it => splitItem(it, max));

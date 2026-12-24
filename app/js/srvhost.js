@@ -116,12 +116,15 @@ export function makeSrvHost({ engine, S, ls, lease = null, sync = null, ver = ()
     syncAck(acked = {}, need = []) { if (!sync) return { ok: false }; sync.ack(acked || {}, Array.isArray(need) ? need : []); return { ok: true }; },
     syncUnsent() { sync?.unsent?.(); return { ok: true }; },
     // 받은 기록 넣기 (주인이 아닐 때 · 넘겨받기 직전) → 넣은 rev
-    syncImport(items = [], opt = {}) {
-      if (!sync) return { ok: false, rev: 0 };
-      if (lease?.holding) return { ok: false, rev: sync.pulledRev, msg: '주인은 받지 않음' };
-      const r = sync.importItems(items, opt || {});
-      if (r.needFull) sync.resetPull();
-      return { ok: true, rev: r.rev, needFull: !!r.needFull, applied: r.applied };
+    //  서버 프로그램은 { items, upto } 로 부름 (배열만 줘도 됨) · 못 맞춘 기록은 need → 서버 프로그램이 통째로 다시 줌
+    syncImport(arg = {}, opt = {}) {
+      if (!sync) return { ok: false, rev: 0, need: [] };
+      const items = Array.isArray(arg) ? arg : Array.isArray(arg?.items) ? arg.items : [];
+      const o = Array.isArray(arg) ? (opt || {}) : { upto: arg?.upto ?? null };
+      if (lease?.holding) return { ok: false, rev: sync.pulledRev, need: [], msg: '주인은 받지 않음' };
+      if (!items.length) return { ok: true, rev: sync.pulledRev, need: [] };
+      const r = sync.importItems(items, o);
+      return { ok: true, rev: r.rev, need: r.needKey ? [r.needKey] : [], needFull: !!r.needFull, applied: r.applied };
     },
     get importedRev() { return sync?.pulledRev || 0; },
     takeover(arg = {}) {
@@ -148,7 +151,7 @@ export function makeSrvHost({ engine, S, ls, lease = null, sync = null, ver = ()
           // 서버 프로그램만 씀: 넘기기·다시 열기 전에 새 매수 막기 (🔁 v227 엔진 표시만 · 저장 안 함 → st.kill 그대로)
           case 'drain': engine.drainHold = true; return { ok: true, msg: '새 매수 막음' };
           case 'undrain': if (!engine.drainHold) return { ok: true, msg: '그대로' }; engine.drainHold = false; return { ok: true, msg: '원래대로' };
-          case 'scope': engine.srvNoBuy = !(arg === 'full' || arg?.scope === 'full'); return { ok: true, msg: engine.srvNoBuy ? '손절·매도만' : '전부' };
+          case 'scope': engine.srvNoBuy = !(arg === 'full' || arg?.scope === 'full') || !!engine.srvNoRun; return { ok: true, msg: engine.srvNoBuy ? '손절·매도만' : '전부' };
           case 'reload': setTimeout(function wait(n = 0) { if (api.idle() || n > 60) reload(); else setTimeout(() => wait(n + 1), 1000); }, 300); save(); return { ok: true, msg: '새로고침할게요' };
           case 'settings': {
             const inc = stripPush(arg);
