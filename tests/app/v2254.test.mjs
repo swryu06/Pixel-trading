@@ -80,3 +80,46 @@ test('📅 캐시 % 계산: 읽기 ÷ (입력+읽기+저장) · 하루 며칠인
   const m = readFileSync(new URL('../../app/js/main.js', import.meta.url), 'utf8');
   assert.match(m, /cacheLow = c => .*!cacheSparse\(c\)/);
 });
+
+test('🐂 예전 요청과 같은 내용: 예전 지시문의 글자 = 새 lead + system 글자 (이음새 빈칸만 다름) · 사용자 메시지는 글자 하나까지 같음', () => {
+  for (const side of ['BULL', 'BEAR']) for (const c of [ctx(150), ctx(30, { schedule: { ...DEFAULT_SETTINGS.schedule, always: true } })]) {
+    const sh = shared(1000, '10:00'), q = A.numDebateReq(side, c, sh);
+    const { head } = A.preambleParts(side, c, { blind: true });
+    const role = q.system.slice(head.length + 1), rule = q.lead.slice(q.lead.lastIndexOf('\n') + 1);
+    const oldSys = A.preamble(side, c, { blind: true }) + '\n' + role + ' ' + rule; // 예전 numDebate system (preamble + 역할 + NUM_RULE)
+    const norm = s => [...s.replace(/\s/g, '')].sort().join('');
+    assert.equal(norm(q.lead + q.system), norm(oldSys), side);
+    const oldB = new LLM({ apiKey: '', model: 'claude-sonnet-5-5' }).build(oldSys, q.user, 0, sh);
+    const newB = new LLM({ apiKey: '', model: 'claude-sonnet-5-5' }).build(q.system, q.user, 0, sh, q.lead);
+    assert.equal(newB.messages[0].content, oldB.messages[0].content, '사용자 메시지(바뀌는 부분 포함) 그대로');
+    assert.equal(newB.system.map(b => b.text).join('').replace(/\s/g, '').length, oldB.system.map(b => b.text).join('').replace(/\s/g, '').length);
+  }
+});
+
+test('🐂→🐻 실제 순서(처음 보는 회의 · 강혁 t, 동헌 t+2.5초): 자료 블록까지 앞부분 같음 · 캐시 표시 4개 이하', () => {
+  const l = new LLM({ apiKey: '', model: 'claude-sonnet-5-5' }), sh = shared(1000, '10:00');
+  const bb = build(l, A.numDebateReq('BULL', ctx(150), sh), 5000), br = build(l, A.numDebateReq('BEAR', ctx(150), sh), 7500);
+  const upToData = sys => JSON.stringify(sys.slice(0, 2).map(({ text }) => text));
+  assert.equal(upToData(bb.system), upToData(br.system));
+  assert.equal(bb.system[0].cache_control, undefined, '처음: 강혁은 아직 공통 규칙 캐시 표시 없음');
+  assert.deepEqual(br.system[0].cache_control, { type: 'ephemeral', ttl: '1h' }, '동헌은 같은 공통 규칙을 방금 봤으니 1시간 캐시');
+  for (const b of [bb, br]) assert.ok(b.system.filter(x => x.cache_control).length <= 4);
+});
+
+test('🩹 lead 만 있고 회의 자료가 없으면 lead 를 지시문에 합침 (빠뜨리지 않음)', () => {
+  const l = new LLM({ apiKey: '', model: 'claude-sonnet-5-5' });
+  const b = l.build('머리말 역할', '질문', 0, '', '공통 규칙');
+  assert.equal(b.system.map(x => x.text).join('\n'), '공통 규칙\n머리말 역할');
+  const b2 = l.build('', '질문', 0, '', '공통 규칙');
+  assert.equal(b2.system[0].text, '공통 규칙');
+});
+
+test('📅 캐시 저장은 하는데 못 읽는 드문 직원은 📅 로 숨기지 않음 (저장 토큰 셈)', () => {
+  mem.clear();
+  J.addCache('2026-12-21', 'X', { input_tokens: 100, cache_creation_input_tokens: 2000 });
+  J.addCache('2026-12-21', 'X', { input_tokens: 100 });
+  const c = J.cacheByAgent('2026-12-18');
+  assert.equal(c.X.wr, 2000); assert.equal(c.X.pct, 0);
+  const m = readFileSync(new URL('../../app/js/main.js', import.meta.url), 'utf8');
+  assert.match(m, /cacheSparse = c => .*&& !c\.wr/);
+});

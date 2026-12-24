@@ -102,6 +102,7 @@ export class LLM {
   //  자료보다 앞에 두고 1시간 캐시 → 자료를 처음 올리는 쪽(강혁)도 지난 회의의 고정 지시문을 캐시로 읽음
   //  (예전엔 자료가 맨 앞이라 강혁은 늘 저장만 하고 읽은 적이 거의 없었음 · 동헌은 강혁이 올린 자료+규칙을 그대로 읽음)
   build(system, user, now = Date.now(), shared = '', lead = '') {
+    if (lead && !shared) { system = system ? lead + '\n' + system : lead; lead = ''; } // 🩹 자료 없이 lead 만 오면 지시문에 합침 (빠뜨리지 않음)
     const { stat, moved } = splitSystem(system);
     const L = shared && lead ? splitSystem(lead) : { stat: '', moved: [] };
     for (const [k, t] of this.seen) if (now - t > CACHE_WINDOW) this.seen.delete(k);

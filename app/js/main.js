@@ -956,7 +956,7 @@ function tutorHtml() {
 //  💾 v225.4 하루 몇 번만 부르는 직원(수빈 일일 보고처럼 하루 1~2번)은 빼기: 부르는 간격이 캐시 수명(최대 1시간)보다 길어
 //  지시문을 아무리 고정해도 읽을 캐시가 없음 → ⚠ 대신 📅 (캐시 % 숫자 자체는 맞음)
 const CACHE_LOW = { minN: 5, pct: 20, perDay: 3 };
-const cacheSparse = c => !!c && c.days > 0 && c.n / c.days < CACHE_LOW.perDay;
+const cacheSparse = c => !!c && c.days > 0 && c.n / c.days < CACHE_LOW.perDay && !c.wr; // 캐시를 저장은 하는데 못 읽으면 진짜 고장일 수 있으니 ⚠ 그대로
 const cacheLow = c => !!c && c.n > CACHE_LOW.minN && c.pct != null && c.pct < CACHE_LOW.pct && !cacheSparse(c);
 // ✋ 거절 채점: 관망·회피 따로 (각 20건부터 경고) + 관망 이유별 성적
 const VKO = { HOLD: '관망', AVOID: '회피' };
