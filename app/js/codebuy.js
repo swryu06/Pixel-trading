@@ -111,7 +111,7 @@ export const methods = {
       if (fin(o.depth) && !(o.depth >= RE.depthK * sz.krw)) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (1~3호가 깊이 ${Math.round(o.depth).toLocaleString()}원 < 살 금액 × ${RE.depthK})`); return { no: '호가 깊이' }; } // 🔧 v203 검사: 사기 직전 깊이
       if (this.st.positions.some(p => p.market === o.m) || this.st.pending?.market === o.m || (strict && this.st.pending) || this.buyN > 1 || this.fastIn || this.clIn) return { no: '그새 다른 길이 삼' };
       { const ln = lastNoOf(this, o.m, 'codeIn'); if (ln) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (주문 직전: ${ln})`); return { no: ln }; } } // 🔧 v209
-      this.st.day.trades += 1; if (strict) { const dk = dayKey(o.via); this.st.day[dk] = (this.st.day[dk] || 0) + 1; }
+      (this.dayNow?.() || this.st.day).trades += 1; if (strict) { const dk = dayKey(o.via); this.st.day[dk] = (this.st.day[dk] || 0) + 1; }
       if (this.autoOn) this.st.auto.bought += 1;
       counted = true;
       undo = onBuy?.(); // 🔧 v209 돌려받는 함수면 안 사졌을 때(nofill) 코인별 횟수를 되돌림

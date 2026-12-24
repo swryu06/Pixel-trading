@@ -244,7 +244,7 @@ export const methods = {
       if (sz0.stopPct > capOf(this.cfg) + 1e-9 || sz0.stopPct > suCapOf(this.cfg) + 1e-9) return miss('🛑 손절 한도'); // 🔧 v199 손절 폭 상한 1.2%도
       if (this.st.positions.some(p => p.market === m) || this.st.pending || this.buyN > 1 || this.fastIn || this.busy || (this.codeIn && this.codeIn !== m)) return null;
       { const ln = lastNoOf(this, m, 'codeIn'); if (ln) return miss(`주문 직전: ${ln}`); } // 🔧 v222 현금을 기다린 사이 새 매수 멈춤·브레이커·하루 손실·오토 한도가 바뀌었을 수 있음
-      this.st.day.trades += 1; this.st.day.cl = (this.st.day.cl || 0) + 1; // 🔀 v204 합침: 🔁·🆕 의 day.code 와 따로 셈
+      (this.dayNow?.() || this.st.day).trades += 1; this.st.day.cl = (this.st.day.cl || 0) + 1; // 🔀 v204 합침: 🔁·🆕 의 day.code 와 따로 셈
       if (this.autoOn) this.st.auto.bought += 1;
       this.save();
       row = { at: now, m, id: s.id, ev: s.ev, why: '', buy: 1, krw, sk }; this.clNote(row);

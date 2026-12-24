@@ -167,6 +167,7 @@ export class Engine {
     this.api = bithumbFor(this.cfg);
     this.llm = new AI({ claudeKey: this.cfg.claudeKey, model: this.cfg.model, agentModels: { ...S.DEFAULT_SETTINGS.agentModels, ...this.cfg.agentModels }, seenStore: { load: () => S.load('cacheSeen', {}), save: m => S.save('cacheSeen', m) }, gapStore: { load: () => S.load('cacheGaps', {}), save: m => S.save('cacheGaps', m) }, onCost: (usd, u, who) => {
       this.creditBack(); // AI 호출이 됐으면 충전된 것
+      this.rollDay(); // 🕛 v226.10 자정 넘어 끝난 회의: 어제 칸에 더했다가 다음 틱에 지워져 오늘 AI 예산에서 빠지던 것
       this.st.day.aiKRW += usd * this.cfg.usdKrw;
       if (u?.side) this.st.day.aiSide = (this.st.day.aiSide || 0) + usd * this.cfg.usdKrw; // 🔧 v199 곁 일 몫
       J.addCost(this.ph().kst.date, who, usd * this.cfg.usdKrw);
@@ -318,9 +319,11 @@ export class Engine {
   }
   acctFresh(now = Date.now()) { const a = this.st.acct; return this.cfg.mode === 'live' && a && now - a.at <= ACCT.freshMs ? a : null; }
 
+  // 🕛 v226.10 오늘 칸 (한국 날짜): 숫자를 더하기 직전에도 날짜를 먼저 넘김 (자정 넘어 끝난 매수·매도·AI 비용이 어제 칸에 들어갔다 지워지던 것)
+  dayNow() { this.rollDay(); return this.st.day; }
   rollDay() {
     const d = this.ph().kst.date;
-    if (this.st.day.date !== d) {
+    if (d && this.st.day?.date !== d) {
       this.st.day = { date: d, trades: 0, realized: 0, aiKRW: 0, startEquity: this.equity(), blocked: '' };
       for (const p of this.st.positions || []) { const px = this.prices[p.market]; if (px > 0) p.dayPre = { d, v: p.qty * px * (1 - this.cfg.feePct / 100) - p.cost }; else delete p.dayPre; } // 🔧 v199 오늘 손실은 여기부터
       this.save();
@@ -362,6 +365,7 @@ export class Engine {
     if (this.fastBusy || this.cfg.fastStop === false || this.roTick()) return; // 🔧 v183 🪟 보기만 창은 주문 안 함 (주인 창이 감시) · 이어받았으면 보유를 먼저 다시 읽음
     const ps = this.st.positions.filter(p => p.mode !== 'hand' && !this.closing?.has(p.id));
     if (!ps.length) return;
+    this.rollDay(); // 🕛 v226.10
     this.fastBusy = true;
     try {
       // ⚡ v197: 실시간이 모두 신선(≤ 5초)하면 조회는 ×3 간격(4.5초)으로만 · 하나라도 낡으면 예전처럼 1.5초마다 전부
@@ -684,10 +688,12 @@ export class Engine {
     // 빗썸 상태 점검 (30초마다, 공개 시세라 키·비용 없음)
     if (nowMs - (this.lastHealth || 0) > 30e3) { this.lastHealth = nowMs; await this.health(); }
     // 근무 시간이 끝나면 오늘 결산 (하루 한 번)
-    if (this.lastPhase && this.lastPhase !== 'off' && ph.phase === 'off' && this.st.recapShown !== ph.kst.date) {
-      this.st.recapShown = ph.kst.date; this.save(); this.ui.recap?.();
+    //  🕛 v226.10 결산 날짜 = 근무가 있던 날 (화면이 꺼진 채 자정을 넘겨 돌아오면 새 날짜의 빈 결산이 뜨던 것)
+    const workDay = this.lastPhaseDate || ph.kst.date;
+    if (this.lastPhase && this.lastPhase !== 'off' && ph.phase === 'off' && this.st.recapShown !== workDay) {
+      this.st.recapShown = workDay; this.save(); this.ui.recap?.(workDay);
     }
-    this.lastPhase = ph.phase;
+    this.lastPhase = ph.phase; this.lastPhaseDate = ph.kst.date;
     // 🧑‍💼 실장 일일 보고: 근무 시간 그날 첫 틱에 한 번 (기다리지 않음 · 어떤 오류도 매매로 안 넘어옴)
     if (ph.phase !== 'off') try { this.chiefMaybe?.(ph)?.catch?.(() => {}); } catch { /* 보고는 매매와 무관 */ }
     // 30분마다 예측 채점 → 직원 승진 확인
@@ -2084,7 +2090,7 @@ export class Engine {
     if (sz.stopPct > capOf(this.cfg) + 1e-9) { this.ui.say('GUARD', `🚩 ${name}: 손절이 너무 멀어 선발대는 안 보냅니다 (−${sz.stopPct}% > 손실 한도 ${capOf(this.cfg)}%).`); return null; } // 🔧 v196 검사
     { const aw = this.autoWhy(0, pick.market); if (aw) { this.ui.say('GUARD', `🚩 ${name}: ${aw}라 선발대는 안 보냅니다.`); return null; } } // 🤖 v209
     const autoN = this.autoOn; // 🤖 v209 선발대도 오토 모드 매수 1번 (나머지 채우기와 합쳐 1번)
-    this.st.day.trades += 1; if (autoN) this.st.auto.bought = (this.st.auto.bought || 0) + 1; this.save();
+    this.dayNow().trades += 1; if (autoN) this.st.auto.bought = (this.st.auto.bought || 0) + 1; this.save();
     this.breaker.recordToolUse('FIRM', 'order', { market: pick.market, side: 'bid' });
     try {
       const f = await this.broker.buy(this.st, pick.market, sz.krw, px, { stopPct: sz.stopPct, targetPct: sz.targetPct, scalp: true, name, via: this.viaFor(pick.market), x: { scout: true, scoutBuy: true } }).catch(e => { if (e?.nofill && autoN && this.st.auto?.bought > 0) this.st.auto.bought -= 1; throw e; }); // 🤖 v209 안 사졌으면 오토 모드 횟수 돌려줌
@@ -2181,7 +2187,7 @@ export class Engine {
     const autoBuy = this.autoOn && answer !== '승인' && !hand && !wasScout; // 🤖 v209 오토 모드 매수 1번 (🚩 선발대 채우기는 선발대 때 셈)
     if (autoBuy) { const aw = this.autoWhy(0, p.market); if (aw) { this.ui.say('GUARD', `${p.name}: ${aw}라 사지 않습니다.`); return; } }
     if (p.dca && !scoutPos && !this.dcaLive?.()) { this.log(`🐘 ${p.name}: 기다리는 사이 나눠 사기가 꺼져 한 번에 삽니다 (${p.dca.S.toLocaleString()}원)`, 'SIM'); p.krw = p.dca.S; delete p.dca; } // 🐘 v187
-    if (!wasScout) this.st.day.trades += 1; this.save(); // 주문을 내면 체결과 무관하게 1회 (선발대 채우기는 선발대와 합쳐 1회, 가진 코인 추가 매수는 1회)
+    if (!wasScout) this.dayNow().trades += 1; this.save(); // 주문을 내면 체결과 무관하게 1회 (선발대 채우기는 선발대와 합쳐 1회, 가진 코인 추가 매수는 1회)
     this.breaker.recordToolUse('FIRM', 'order', { market: p.market, side: 'bid' });
     if (scoutPos) scoutPos.adding = true; // 사는 동안 손절이 나면 일부만 팔지 않고, 다 산 뒤 전부 팖
     try {
@@ -2241,6 +2247,7 @@ export class Engine {
     // 같은 포지션을 두 번 팔지 않게 (5초마다 도는 점검이 겹칠 수 있음)
     this.closing ||= new Set();
     if (!this.st.positions.includes(pos) && !this.st.positions.some(p => p.id === pos.id)) return; // 이미 정리됨 (겹친 점검이 늦게 옴): 다시 팔거나 '수동 정리'로 두 번 적지 않게
+    this.rollDay(); // 🕛 v226.10 자정 넘어 판 것은 오늘 칸에 (꺼진 동안 되짚기 매도 포함 · 판 몫의 어젯밤 평가 손익도 오늘 기준으로)
     this.exitTrack?.(pos, why); // 🚨 손절류 매도 시작 시각 (실전, 다른 매도가 도는 중이어도): 안 팔리면 30초 뒤 크게 알림
     if (this.closing.has(pos.id)) return;
     // ➕✂ 더 사는 중: 지금 일부만 팔지 않고, 다 산 뒤 다음 점검에서 합친 양을 전부 팖 (절반 익절은 다음 점검에 다시 판단)
@@ -2273,8 +2280,8 @@ export class Engine {
       // 절반 익절, 또는 일부만 팔림: 남은 양은 계속 들고 감시
       if (!f.gone && f.qty < pos.qty * 0.999) {
         const part = f.qty / pos.qty, partCost = pos.cost * part, partPnl = f.proceeds - partCost;
-        this.dayCarry(pos, part); // 🔧 v199 판 몫의 어젯밤 평가 손익
-        pos.qty -= f.qty; pos.cost -= partCost; pos.partPnl = (pos.partPnl || 0) + partPnl; this.st.day.realized += partPnl;
+        this.rollDay(); this.dayCarry(pos, part); // 🔧 v199 판 몫의 어젯밤 평가 손익 (🕛 v226.10 날짜 먼저)
+        pos.qty -= f.qty; pos.cost -= partCost; pos.partPnl = (pos.partPnl || 0) + partPnl; this.dayNow().realized += partPnl;
         (pos.outs ||= []).push([Date.now(), +f.avg, +f.qty]); // 📏 나눠 판 기록 (매도 회의 실제 경로 채점: 들고 간 뒤 판 값 평균)
         if (why === 'partial') {
           pos.partialDone = true; pos.peak = px;
@@ -2303,7 +2310,7 @@ export class Engine {
       if (f.dust) this.ui.say('WATCH', `${pos.name} 남은 양이 5,000원 미만이라 빗썸에서 팔 수 없어 기록만 정리했습니다.`);
       const pnl = (f.gone ? pos.qty * (f.avg || px) * (1 - this.cfg.feePct / 100) - pos.cost : f.proceeds - pos.cost * (f.qty / pos.qty || 1)) + (pos.partPnl || 0); // 🧹 계좌에 이미 없음: 지금 시세로 판 것으로 셈
       const lastPnl = pnl - (pos.partPnl || 0);
-      this.st.day.realized += lastPnl; this.dayCarry(pos);
+      this.dayNow().realized += lastPnl; this.dayCarry(pos);
       const au = this.st.auto;
       if (this.autoOn && !(au.maxBuys && au.bought >= au.maxBuys)) this.st.lastCycle = 0; // 오토 모드: 끝나면 바로 다시 분석
       this.save();

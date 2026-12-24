@@ -635,6 +635,8 @@ export function cacheByAgent(fromDate) {
   for (const o of Object.values(out)) { o.pct = o.in ? Math.round(o.read / o.in * 100) : null; o.wrPct = o.in ? Math.round(o.wr / o.in * 100) : null; o.outPct = o.krw ? Math.round(o.outKrw / o.krw * 100) : null; }
   return out;
 }
+// 🕛 v226.10 그날(한국 날짜) AI 비용 합계 (지난 날 결산용)
+export function dayCost(date) { const m = load('aicost', {})?.[date] || {}; return Object.values(m).reduce((s, k) => s + (+k || 0), 0); }
 export function costByAgent(fromDate) {
   const all = load('aicost', {}), out = {};
   for (const [d, m] of Object.entries(all)) if (d >= fromDate) for (const [w, k] of Object.entries(m)) out[w] = (out[w] || 0) + k;

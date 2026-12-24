@@ -396,6 +396,9 @@ class Particles {
 // ── 서류 던지기: 한 직원이 다른 직원들에게 종이를 포물선으로 날림 (받는 사람이 움직여도 따라감)
 // 🔧 v190 검사: 말풍선 누르기 → 펼쳤으면 true (자세히 안 엶)
 //  잘림은 누른 때 다시 잼 (다른 탭에서 뜬 말풍선은 처음 잴 때 높이 0 → 'cut' 이 안 붙었음) · 펼친 말풍선은 맨 앞 (다른 말풍선이 가리지 않게)
+// 📈 픽셀 사무실 회의실 화이트보드 누르는 칸 (논리 좌표)
+export const BOARD2 = { l: 108, r: 164, t: 26, b: 54 };
+export const inBoard = (x, y) => x >= BOARD2.l && x <= BOARD2.r && y >= BOARD2.t && y <= BOARD2.b;
 export function bubbleTap(b, all = []) {
   if (b.classList.contains('open')) return false;
   const tx = b.querySelector?.('.bt');
@@ -566,6 +569,12 @@ export class Office {
     if (this.r3) return this.r3.boardPoint();
     const r = this.cv.getBoundingClientRect();
     return { x: r.left + 136 / W * r.width, y: r.top + 40 / H * r.height };
+  }
+  // 💬 v226.10 화면 좌표가 화이트보드 위인가 (말풍선이 덮고 있어도 칠판이 먼저) · 픽셀·3D 공통
+  boardHit(cx, cy) {
+    if (this.r3) return !!this.r3.boardHit?.(cx, cy);
+    const r = this.cv.getBoundingClientRect(); if (!r.width || !r.height) return false;
+    return inBoard((cx - r.left) / r.width * W, (cy - r.top) / r.height * H);
   }
   addPerson(k) {
     const [x, y] = this.L.seats[k];
@@ -794,7 +803,7 @@ export class Office {
     if (!b) {
       b = document.createElement('div'); b.className = 'bubble'; this.ov.appendChild(b); this.bubbles[k] = b;
       // 🪧 v190 말풍선은 두 줄까지 (…) → 잘린 말풍선을 누르면 먼저 전체 글 · 그다음(또는 안 잘렸으면) 예전처럼 자세히 보기
-      b.addEventListener('click', ev => { ev.stopPropagation(); if (bubbleTap(b, Object.values(this.bubbles))) { this.place(k); clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove('show'), 15000); return; } this.onOpen?.(k); });
+      b.addEventListener('click', ev => { ev.stopPropagation(); if (this.onBoard && this.boardHit(ev.clientX, ev.clientY)) { this.onBoard(); return; } /* 💬 v226.10 화이트보드 위에 뜬 말풍선은 칠판 누르기를 막지 않음 (칠판이 먼저) */ if (bubbleTap(b, Object.values(this.bubbles))) { this.place(k); clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove('show'), 15000); return; } this.onOpen?.(k); });
     }
     b.classList.toggle('work', work);
     const more = !work && this.hasNote?.(k);
@@ -847,7 +856,7 @@ export class Office {
     const r = this.cv.getBoundingClientRect();
     const x = (e.clientX - r.left) / r.width * W, y = (e.clientY - r.top) / r.height * H;
     // 📈 회의실 화이트보드(차트표) → 시완 예측 차트
-    if (this.onBoard && x >= 108 && x <= 164 && y >= 26 && y <= 54) { this.onBoard(); return; }
+    if (this.onBoard && inBoard(x, y)) { this.onBoard(); return; }
     const best = this.pick(x, y);
     if (best) this.tapWho(best);
     else if (Math.hypot(this.cat.x - x, this.cat.y - 5 - y) < 12) this.tapCat();

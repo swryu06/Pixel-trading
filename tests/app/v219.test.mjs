@@ -225,7 +225,7 @@ test('⚙ huntMode: auto(기본) · shadow(기록만 · 안 삼) · off(안 찾�
 
 test('📋 화면·연결: 하준 카드·현황판 줄 · 하준이 찾음 · 엔진 연결 · 깔때기 · 서비스 워커 · README', () => {
   mem.clear();
-  const now = Date.now(), hs = { ...H.huLoad(), hot: [hotOf(now, { xNow: 3.1 })], days: { [new Date(now + 9 * 3600e3).toISOString().slice(0, 10)]: { found: 2, ok: 1, rej: 3, buy: 1 } } };
+  const now = Math.floor((Date.now() + 9 * 3600e3) / 86400e3) * 86400e3 + 3 * 3600e3 - 86400e3 /* 🕛 v226.10 어제 한국 낮 12시 (자정 직후 '몇 분 전'이 어제가 되어 깨지던 것) */, hs = { ...H.huLoad(), hot: [hotOf(now, { xNow: 3.1 })], days: { [new Date(now + 9 * 3600e3).toISOString().slice(0, 10)]: { found: 2, ok: 1, rej: 3, buy: 1 } } };
   const T = [tr(0.5, { at: iso(now - 60e3) }), tr(-0.2, { at: iso(now - 120e3) })];
   assert.equal(H.huntBoardText({ mode: 'live' }, hs, T, now), '🔥 급등 사냥: 지금 1개 · 오늘 2번 · 승 1 · 합계 0.3%');
   assert.match(H.huntBoardText({ mode: 'live', huntMode: 'shadow' }, hs, T, now), /⚙ 그림자만/);
@@ -239,7 +239,7 @@ test('📋 화면·연결: 하준 카드·현황판 줄 · 하준이 찾음 · �
   assert.match(read('app/js/v204.js'), /this\.huntBoard\?\.\(now\)/);
   assert.match(read('app/js/hunt.js'), /ui\?\.say\?\.\('TAPE', `🔥 .* 급등 찾음/);
   assert.ok(!/claude-|anthropic|https?:\/\//.test(read('app/js/hunt.js').replace(/\/\/.*$/gm, '')), 'AI·새 주소 없음');
-  const sw = read('app/sw.js'); assert.ok(sw.includes("'js/hunt.js'")); assert.match(sw, /^const V = 'pt-v226.8';$/m);
+  const sw = read('app/sw.js'); assert.ok(sw.includes("'js/hunt.js'")); assert.match(sw, /^const V = 'pt-v226.10';$/m);
   assert.match(read('app/README.md'), /v219 급등 사냥은 하준에게/);
 });
 
