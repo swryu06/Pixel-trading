@@ -20,6 +20,8 @@ const bnd = (x, m) => (fin(x) ? r2(Math.max(-m, Math.min(m, +x))) : null);
 const scOf = b => { const pa = b?.parts || {}, P = a => (fin(pa[a]) ? +pa[a] : null);
   return [fin(b?.knn) ? +b.knn : null, P('NOVA'), P('TB') ?? P('TARO') ?? P('TC'), P('DIANA'), P('VIBE'), P('LEVI'), P('TAPE')].map(x => bnd(x, 10)); }; // consensus.js votesOf 와 같은 칸 (자르기 전)
 export const ptx = v => (!fin(v) ? '—' : `${+v > 0 ? '+' : ''}${+v}점`); // 점수판과 같은 모양
+// 🔧 v226.4 검사: 직원 칸 점수 (좁은 폰에서 안 넘치게 '점' 뺌 · 시완은 기대 차이라 %p · 빼기는 −)
+export const stx = (v, i) => (!fin(v) ? '—' : `${+v > 0 ? '+' : +v < 0 ? '−' : ''}${Math.abs(+v)}${i === 0 ? '%p' : ''}`);
 const dirOf = (row, i) => { const d = row.dirs?.[i]; if (fin(d)) return Math.sign(+d); const g = row.g?.[i]; return fin(g) ? Math.sign(+g) : 0; };
 
 // 회의 점수판 + 합의 Map → { at, rows, none } (순수)
@@ -81,7 +83,7 @@ export function ago(at, now = Date.now()) {
 const OUT = { B: '✅ 통과', A: '✋ 피함', H: '관망' }; // 토론 뒤 결과 (통과 · 피함 · 관망)
 const debTx = r => (r.deb ? `🗣 토론함 · ${OUT[r.o] || OUT.H}` : '');
 // 한 줄 글 (테스트·화면 같은 셈)
-export const cnRowText = r => `${r.nm}${fin(r.t) ? ` ${ptx(r.t)}` : ''} ${r.k}/${r.n || 6} · ${pct(r.ev)}${r.deb ? ` · ${debTx(r)}` : ''}${r.raw ? ' (임시)' : ''}`;
+export const cnRowText = r => `${r.nm}${fin(r.t) ? ` ${ptx(r.t)} ·` : ''} ${r.k}/${r.n || 6} · ${pct(r.ev)}${r.deb ? ` · ${debTx(r)}` : ''}${r.raw ? ' (임시)' : ''}`;
 const say = d => (d > 0 ? '사요' : d < 0 ? '안 사요' : '몰라요');
 const num = v => (!fin(v) ? '—' : `${+v > 0 ? '+' : +v < 0 ? '−' : '±'}${Math.abs(+v).toFixed(2)}`);
 
@@ -99,12 +101,12 @@ export function cnCardHtml(data, { now = Date.now(), open = new Set(), noneOpen 
     const tags = `${r.deb ? `<span class="cn-tg">${debTx(r)}</span>` : ''}${r.raw ? '<span class="cn-raw">(임시)</span>' : ''}`;
     const btn = `<button type="button" class="cn-row${on ? ' on' : ''}" data-m="${esc(r.m)}" aria-expanded="${on}"><span class="cn-nm">${esc(r.nm)}</span>${fin(r.t) ? `<span class="cn-t">${esc(ptx(r.t))}</span>` : ''}<span class="cn-k">${r.k}/${r.n || 6}</span><span class="cn-dots" aria-hidden="true">${dots}</span><span class="cn-ev ${r.ev > 0 ? 'up' : r.ev < 0 ? 'dn' : ''}">${pct(r.ev)}</span>${tags}${wl}</button>`;
     if (!on) return btn;
-    const staff = CN_ORDER.map((k, i) => { const x = dirOf(r, i); return `<div class="cn-s ${x > 0 ? 'y' : x < 0 ? 'n' : 'z'}"><span>${esc(nameOf(k))}</span><span>${say(x)}</span>${r.sc ? `<span class="cn-sc">${esc(ptx(r.sc[i]))}</span>` : ''}<b>${num(r.g?.[i])}</b></div>`; }).join('');
-    const foot = `${r.raw ? '성적 기록이 적어 점수로만 낸 임시 값' : `분석 직원 ${CN_ORDER.length}명이 토론 전에 서로 안 보고 낸 몫 (%)`}${r.sc ? ' · 점 = 그 회의 원래 점수' : ''}`;
+    const staff = CN_ORDER.map((k, i) => { const x = dirOf(r, i); return `<div class="cn-s ${x > 0 ? 'y' : x < 0 ? 'n' : 'z'}"><span>${esc(nameOf(k))}</span><span>${say(x)}</span>${r.sc ? `<span class="cn-sc">${esc(i >= (r.n || 6) || (r.dirs?.[i] == null && r.g?.[i] == null) ? '—' : stx(r.sc[i], i))}</span>` : ''}<b>${num(r.g?.[i])}</b></div>`; }).join('');
+    const foot = `${r.raw ? '성적 기록이 적어 점수로만 낸 임시 값' : `분석 직원 ${CN_ORDER.length}명이 토론 전에 서로 안 보고 낸 몫 (%)`}${r.sc ? ' · 작은 글 = 그 회의 원래 점수 (시완은 기대 차이 %p)' : ''}`;
     const mt = cnMath(r), pipe = wOn ? whyPipe(r, oo, d.at) : '';
     const wx = wOn ? `<div class="cn-wx"><b>🔍 왜 안 샀나</b> ${esc(whyOf(r, oo, d.at).w)}${pipe ? `<br><span class="lbl">${esc(pipe)}</span>` : ''}</div>` : '';
     const mx = mt ? `<div class="cn-f lbl">🧮 합의 ${esc(mt)}${r.raw ? '' : ' (바탕 = 최근 30일 평균 결과 · 비용 뺀 값)'}</div>` : '';
-    return `${btn}<div class="cn-staff">${staff}<div class="cn-f lbl">${foot}</div>${mx}${wx}</div>`;
+    return `${btn}<div class="cn-staff${r.sc ? ' sc' : ''}">${staff}<div class="cn-f lbl">${foot}</div>${mx}${wx}</div>`;
   }).join('');
   const nr = d.rows.length ? '' : '<div class="cn-empty lbl">합의를 낸 후보가 없어요</div>';
   const none = d.none.length ? `<button type="button" class="cn-none" data-none="1" aria-expanded="${noneOpen}">AI 안 봄 ${d.none.length}개 ${noneOpen ? '▴' : '▾'}</button>${noneOpen ? `<div class="cn-nl lbl">${d.none.map(esc).join(' · ')}</div>` : ''}` : '';

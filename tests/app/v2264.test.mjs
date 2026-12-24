@@ -18,8 +18,8 @@ test('📊 cnRows: t = 점수판 합계 · sc = 시완(knn)·기찬·민재(TB �
   const d = K.cnRows(board, cns, { at: 1 }), b = d.rows.find(r => r.m === 'KRW-BTC'), e = d.rows.find(r => r.m === 'KRW-ETH');
   assert.equal(b.t, 2.35); assert.deepEqual(b.sc, [0.12, 1, 1.5, 0.5, 0, -1, null]);
   assert.equal(e.t, -1.2); assert.deepEqual(e.sc, [null, 0, 0.7, 1, 1, 1, 2]);
-  assert.equal(K.cnRowText(b), '비트코인 +2.35점 5/7 · +0.30%');
-  assert.equal(K.cnRowText(e), '이더리움 -1.2점 3/7 · −0.10%');
+  assert.equal(K.cnRowText(b), '비트코인 +2.35점 · 5/7 · +0.30%');
+  assert.equal(K.cnRowText(e), '이더리움 -1.2점 · 3/7 · −0.10%');
   // 합의 칸(k·ev·g·dirs)은 그대로
   assert.equal(b.k, 5); assert.equal(b.ev, 0.3); assert.deepEqual(b.g, C.g);
 });
@@ -29,9 +29,9 @@ test('📊 카드: 줄에 점수 · 펼치면 직원마다 원래 점수 + 몫 �
   const h = K.cnCardHtml(d, { now: 2, open: new Set(['KRW-BTC']) });
   assert.match(h, /<span class="cn-nm">비트코인<\/span><span class="cn-t">\+2\.35점<\/span>/);
   assert.match(h, /<span class="cn-t">-1\.2점<\/span>/);
-  assert.match(h, /<span>사요<\/span><span class="cn-sc">\+0\.12점<\/span><b>\+0\.12<\/b>/);
+  assert.match(h, /<span>사요<\/span><span class="cn-sc">\+0\.12%p<\/span><b>\+0\.12<\/b>/);
   assert.match(h, /<span class="cn-sc">—<\/span><b>−0\.05<\/b>/); // 하준 점수 없음
-  assert.match(h, /점 = 그 회의 원래 점수/);
+  assert.match(h, /그 회의 원래 점수/);
 });
 
 test('📊 옛 기록 (t·sc 없음): 예전 그대로 그림 · 오류 없음', () => {
@@ -75,4 +75,38 @@ test('📊 빠름: 20줄 카드 300번 < 300ms', () => {
   const M = new Map(B.map(b => [b.market, C])), d = K.cnClean(K.cnRows(B, M, { at: 1 })), open = new Set(B.map(b => b.market));
   const t0 = performance.now(); for (let i = 0; i < 300; i++) K.cnCardHtml(d, { now: 2, open, clean: true });
   assert.ok(performance.now() - t0 < 300);
+});
+
+// 🔧 v226.4 검사
+test('🔧 직원 칸: 점 안 붙임 (폰에서 안 넘침) · 시완 %p · 빼기 − · 좁은 폰은 한 줄', () => {
+  const d = K.cnRows(board, cns, { at: 1 }), h = K.cnCardHtml(d, { now: 2, open: new Set(['KRW-BTC']) });
+  const cells = [...h.matchAll(/<span class="cn-sc">([^<]*)<\/span>/g)].map(m => m[1]);
+  assert.deepEqual(cells, ['+0.12%p', '+1', '+1.5', '+0.5', '0', '−1', '—']);
+  for (const c of cells) assert.doesNotMatch(c, /점/);
+  assert.match(h, /class="cn-staff sc"/);
+  assert.equal(K.stx(-2.75, 3), '−2.75'); assert.equal(K.stx(0.12, 0), '+0.12%p'); assert.equal(K.stx(null, 1), '—');
+  const css = read('app/style.css');
+  assert.match(css, /\.cncard \.cn-s>\*\{white-space:nowrap\}/);
+  assert.match(css, /@media \(max-width:380px\)\{\.cncard \.cn-staff\.sc\{grid-template-columns:1fr\}\}/);
+  // 옛 기록(sc 없음)은 sc 칸 없음
+  const old = K.cnCardHtml({ at: 1, rows: [{ m: 'KRW-BTC', nm: '비트코인', k: 5, n: 7, ev: 0.3, g: C.g, dirs: C.dirs }], none: [] }, { now: 2, open: new Set(['KRW-BTC']) });
+  assert.match(old, /class="cn-staff"/);
+});
+
+test('🔧 6명 회의: 하준 표/몫 없음 → 점수도 —', () => {
+  const c6 = { k: 4, n: 6, ev: 0.2, g: [0.1, 0.1, 0.1, 0.1, 0, 0.1], dirs: [1, 1, 1, 1, 0, 1] };
+  const b6 = [{ market: 'KRW-Z', name: '지', total: 1, knn: 0.1, parts: { NOVA: 1, TB: 1, DIANA: 1, VIBE: 1, LEVI: 1, TAPE: 2 } }];
+  const d = K.cnRows(b6, new Map([['KRW-Z', c6]]), { at: 1 });
+  assert.equal(d.rows[0].sc[6], 2); // 저장 값은 그대로
+  const h = K.cnCardHtml(d, { now: 2, open: new Set(['KRW-Z']) });
+  const cells = [...h.matchAll(/<span class="cn-sc">([^<]*)<\/span>/g)].map(m => m[1]);
+  assert.equal(cells[6], '—'); assert.equal(cells[5], '+1');
+  // 7명 중 한 칸이 표·몫 둘 다 비어도 —
+  const d7 = K.cnRows(b6, new Map([['KRW-Z', { ...c6, n: 7, g: [...c6.g, null], dirs: [...c6.dirs, null] }]]), { at: 1 });
+  assert.equal([...K.cnCardHtml(d7, { now: 2, open: new Set(['KRW-Z']) }).matchAll(/<span class="cn-sc">([^<]*)<\/span>/g)][6][1], '—');
+});
+
+test('🔧 합의 가점 뒤에도 칸 다시 그림 (agents.js cnbGot 블록에 cnAll())', () => {
+  const a = read('app/js/agents.js'), i = a.indexOf('if (cnbGot.length)');
+  assert.ok(i > 0); assert.match(a.slice(i, a.indexOf('\n', i)), /cnAll\(\); \}/);
 });
