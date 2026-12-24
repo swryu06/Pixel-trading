@@ -51,6 +51,8 @@ export function parseCmd(raw) {
   if (!plain(b)) return { err: 'JSON 아님' };
   const cmd = String(b.cmd || '');
   if (!CMDS.has(cmd)) return { err: '모르는 명령' };
+  // 오토는 켜기/끄기를 정해서 보냄 (두 번 눌러도 뒤집히지 않게) · on 이 없으면 앱이 바꿈
+  if (cmd === 'auto' && typeof b.on === 'boolean') return { cmd, arg: { on: b.on } };
   if (cmd !== 'settings') return { cmd };
   if (!plain(b.settings)) return { err: '설정 없음' };
   return { cmd, settings: stripSecrets(b.settings) };
@@ -129,7 +131,7 @@ export async function handle(req, ctx) {
     if (c.err) return { code: 400, json: { ok: false, msg: c.err } };
     try {
       if (c.cmd === 'reload') return { code: 200, json: { ok: true, msg: await ctx.reload(false) } };
-      const r = await ctx.bridge.cmd(c.cmd, c.cmd === 'settings' ? c.settings : undefined);
+      const r = await ctx.bridge.cmd(c.cmd, c.cmd === 'settings' ? c.settings : c.arg);
       return { code: 200, json: { ok: r?.ok !== false, msg: safe(r?.msg || '') } };
     } catch (e) { return { code: 200, json: { ok: false, msg: safe(e) } }; }
   }

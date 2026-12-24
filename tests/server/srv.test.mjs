@@ -87,6 +87,8 @@ test('설정 명령: 키·서버 주소는 버림 (깊은 곳도)', () => {
   assert.deepEqual(L.parseCmd('[1]'), { err: 'JSON 아님' });
   assert.deepEqual(L.parseCmd('{"cmd":"settings"}'), { err: '설정 없음' });
   assert.deepEqual(L.parseCmd('{"cmd":"pause","settings":{"bithumbKey":"x"}}'), { cmd: 'pause' });
+  assert.deepEqual(L.parseCmd('{"cmd":"auto","on":false}'), { cmd: 'auto', arg: { on: false } });
+  assert.deepEqual(L.parseCmd('{"cmd":"auto","on":"yes"}'), { cmd: 'auto' });
   const p = L.stripSecrets(JSON.parse('{"__proto__":{"x":1},"a":1}'));
   assert.deepEqual(p, { a: 1 }); assert.equal({}.x, undefined);
 });

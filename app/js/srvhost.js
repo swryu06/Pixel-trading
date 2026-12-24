@@ -121,11 +121,15 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
     // 키 칸만 받아 저장 → 엔진 설정 다시 읽기 (값은 돌려주지 않음)
     secrets(obj) {
       if (!obj || typeof obj !== 'object') return { ok: false, msg: '받은 키가 없어요', n: 0 };
-      const c = S.settings(); let n = 0;
-      for (const k of SECRET_KEYS) if (typeof obj[k] === 'string' && obj[k].length <= 500) { c[k] = obj[k].trim(); n++; }
+      const c = S.settings(); let n = 0, ch = 0;
+      const put = (k, v) => { n++; if (c[k] !== v) { c[k] = v; ch++; } };
+      for (const k of SECRET_KEYS) if (typeof obj[k] === 'string' && obj[k].length <= 500) put(k, obj[k].trim());
+      // 서버 프로그램이 같은 서버의 고정 IP 도 넘김 (서버 안의 앱도 이 서버를 거쳐 빗썸에 주문)
+      if (host && typeof obj.relayIP === 'string' && /^\d{1,3}(\.\d{1,3}){3}$/.test(obj.relayIP.trim())) put('relayIP', obj.relayIP.trim());
       if (!n) return { ok: false, msg: '받은 키가 없어요', n: 0 };
-      S.saveSettings(c); restart(); render();
-      return { ok: true, msg: `키 ${n}개 저장`, n };
+      // 바뀐 게 없으면 엔진을 건드리지 않음 (주문 중에 멈췄다 켜지 않게)
+      if (ch) { S.saveSettings(c); restart(); render(); }
+      return { ok: true, msg: ch ? `키 ${n}개 저장` : '키 그대로', n };
     },
   };
   return { api, host, save };

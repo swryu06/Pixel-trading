@@ -198,3 +198,33 @@ test('☁️ 서버 카드: 불빛 🟢/🟡/🔴 · 자산·오늘 손익·보�
   const sw = read('app/sw.js'); assert.ok(sw.includes("'js/srvhost.js'") && sw.includes("'js/srvview.js'"));
   for (const f of ['app/js/srvhost.js', 'app/js/srvview.js']) assert.equal(/claude-|gpt-|opus|sonnet|haiku/i.test(read(f)), false, '모델 이름 없음 ' + f);
 });
+
+test('☁️ 합치기: 서버(pt.srvHost=1)면 secrets() 가 서버 고정 IP(relayIP)도 받음 · 바뀐 게 없으면 엔진을 멈췄다 켜지 않음', () => {
+  const ls = mkLS(); ls.setItem('pt.srvHost', '1');
+  const S = fakeS({ relayIP: '' }), e = fakeEngine(S); e.start();
+  const { api } = H.makeSrvHost({ engine: e, S, ls });
+  const r = api.secrets({ ...SEC, relayIP: ' 3.38.1.2 ' });
+  assert.equal(r.ok, true); assert.equal(S.c.relayIP, '3.38.1.2'); assert.equal(e.reloaded, 1);
+  const r2 = api.secrets({ ...SEC, relayIP: '3.38.1.2' });
+  assert.equal(r2.ok, true); assert.equal(e.reloaded, 1, '같은 값이면 다시 읽지 않음'); assert.ok(e.timer);
+  api.secrets({ relayIP: 'evil.com' }); assert.equal(S.c.relayIP, '3.38.1.2', 'IP 모양만');
+});
+
+test('☁️ 합치기: 폰 오토 버튼 {cmd:auto,on} → 서버 프로그램이 on 을 그대로 넘김 · 앱이 정해진 쪽으로만 (두 번 눌러도 뒤집히지 않음)', async () => {
+  const L = await import('../../server/lib.mjs');
+  assert.deepEqual(L.parseCmd('{"cmd":"auto","on":true}'), { cmd: 'auto', arg: { on: true } });
+  const S = fakeS(), e = fakeEngine(S);
+  const { api } = H.makeSrvHost({ engine: e, S, ls: mkLS() });
+  const page = { evaluate: (fn, a) => fn(a) }; globalThis.ptSrv = api;
+  const b = L.makeBridge(() => page);
+  for (let i = 0; i < 2; i++) { const r = await L.handle({ method: 'POST', path: '/cmd', body: '{"cmd":"auto","on":true}' }, { bridge: b, up: () => 1, reload: async () => '' }); assert.equal(r.json.ok, true); }
+  assert.equal(e.st.auto.on, true, '두 번 켜도 켜짐');
+  await L.handle({ method: 'POST', path: '/cmd', body: '{"cmd":"auto","on":false}' }, { bridge: b, up: () => 1, reload: async () => '' });
+  assert.equal(e.st.auto.on, false);
+  delete globalThis.ptSrv;
+  // 같은 경로·같은 명령 이름
+  assert.deepEqual([...L.CMDS].sort(), ['auto', 'pause', 'reload', 'resume', 'settings', 'start', 'stop'].sort());
+  assert.match(read('relay/Caddyfile'), /handle \/srv\/\* \{[\s\S]*?uri strip_prefix \/srv[\s\S]*?reverse_proxy 127\.0\.0\.1:8790/);
+  assert.match(read('app/js/srvview.js'), /\/srv\/\$\{path\}/);
+  assert.equal((await import('../../app/js/social.js')).RELAY_VERSION, 'srv-1');
+});
