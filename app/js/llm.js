@@ -60,7 +60,7 @@ export const dyn = t => t ? DYN + t + END : '';
 // 💾 v225.5 가끔만 바뀌는 부분(개인 수칙·교훈·채점 성적·과외·공유 기억): dyn 과 똑같이 [지금 상황]으로 옮김 (다른 직원은 예전과 글자 하나 안 다름)
 //  r = 얼마나 드물게 바뀌나 (1 아주 드묾 · 2 거래마다 · 3 채점마다) → 승우 캐시에서 드문 것부터 앞에, 묶음마다 캐시 표시
 export const dynS = (t, r = 2) => t ? `\u2063S${r}\u2063` + t + END : '';
-// 💾 v225.5 회의마다 켜졌다 꺼졌다 하는 고정 문장(숫자 토론 설명): 승우 캐시에선 고정 지시문 바로 뒤 따로 한 덩어리 (그 밖엔 제자리 그대로)
+// 💾 v225.5 회의마다 켜졌다 꺼졌다 하는 고정 문장(숫자 토론 설명): 승우 캐시에선 캐시 표시 뒤 매번 바뀌는 묶음 맨 앞 (회의 자료보다는 앞 · 그 밖엔 제자리 그대로)
 export const late = t => t ? '\u2063L\u2063' + t + END : '';
 const MARK = /\u2063(D|S\d|L)\u2063([\s\S]*?)\u2063E\u2063/g;
 // 지시문을 고정 · 뒤로 뺄 문장(late) · 옮길 줄(items: 원래 순서, kind D 매번 / S 가끔)로 나눔
@@ -86,7 +86,7 @@ export function chooseTtl(gapsMin, readX = 0.1, P = ACE_TTL) {
   const avg = a => a.reduce((s, x) => s + x, 0) / a.length;
   const c5 = avg(g.map(x => x < P.life5 ? readX : P.w5)), c1h = avg(g.map(x => x < P.life1h ? readX : P.w1h));
   const so = [...g].sort((a, b) => a - b), med = so.length % 2 ? so[(so.length - 1) / 2] : (so[so.length / 2 - 1] + so[so.length / 2]) / 2;
-  const ttl = med > P.lo && med < P.hi && c1h < c5 ? '1h' : c5 < 1 ? '5m' : 'none';
+  const ttl = med > P.lo && med < P.hi && c1h < c5 && c1h < 1 ? '1h' : c5 < 1 ? '5m' : 'none'; // 🔧 검사: 1시간도 캐시 안 씀(1배)보다 싸야 고름
   return { ttl, n: g.length, med, c5, c1h, why: ttl === '1h' ? `보통 ${med.toFixed(1)}분 간격 → 1시간이 쌈` : ttl === '5m' ? '5분 안에 자주 다시 부름' : '간격이 길어 캐시가 늘 식음' };
 }
 const GAP_DAY = 24 * 3600e3;
@@ -125,7 +125,7 @@ export class LLM {
     // 💾 v225.5 승우 고정 지시문(지문)별 최근 부른 시각들 → 실제 간격으로 캐시 시간 고르기 (폰에 저장 · 하루 넘게 안 쓴 지문은 지움)
     this.gapStore = gapStore || null; this.gaps = null;
   }
-  callGaps(fp, now) {
+  callGaps(fp, now) { // fp: 모델 + 지문 (캐시는 모델마다 따로)
     if (!this.gaps) { let g = {}; try { g = this.gapStore?.load() || {}; } catch { g = {}; } this.gaps = new Map(Object.entries(g).filter(([, v]) => Array.isArray(v))); }
     for (const [k, v] of this.gaps) if (!(now - (v.at(-1) || 0) < GAP_DAY)) this.gaps.delete(k);
     const ts = this.gaps.get(fp) || [];
@@ -135,28 +135,29 @@ export class LLM {
     return keep.slice(1).map((t, i) => (t - keep[i]) / 60e3);
   }
   // 💾 v225.5 승우 요청: 내용·순서 의미는 그대로, 글자 그대로 같은 앞부분을 길게
-  //  system = [고정 지시문 ◆] + [회의마다 켜지는 고정 문장(숫자 토론 설명)]
-  //  user   = [지금 상황: 아주 드문 줄(수칙·공유 기억) ◆] + [가끔 줄(과외·교훈·성적) ◆] + [매번 바뀌는 줄 + 회의 자료]   (◆ = 캐시 표시)
+  //  system = [고정 지시문 ◆]
+  //  user   = [지금 상황: 아주 드문 줄(수칙·공유 기억) ◆] + [가끔 줄(과외·교훈·성적) ◆] + [숫자 토론 설명(켜진 회의만) + 매번 바뀌는 줄 + 회의 자료]   (◆ = 캐시 표시)
+  //  🔧 검사: 숫자 토론 설명이 캐시 표시 앞에 있으면 켜고 끌 때 뒤 묶음 캐시가 다 깨짐 → 표시 뒤로
   //  이어 붙인 글은 예전 [지금 상황] 글과 같은 내용 (가끔 줄은 드문 것부터 앞에 · 매번 바뀌는 줄보다 앞에 있던 것만 옮김)
-  buildAce(system, user, now = Date.now(), readX = 0.1) {
+  buildAce(system, user, now = Date.now(), readX = 0.1, model = '') {
     const { stat, items, lates } = splitParts(system);
     for (const [k, t] of this.seen) if (now - t > CACHE_WINDOW) this.seen.delete(k);
     const fp = stat ? fingerprint(stat) : '';
     const hot = !!fp && this.seen.has(fp);
     if (fp) { this.seen.set(fp, now); this.seenStore?.save(Object.fromEntries(this.seen)); }
-    const pick = fp ? chooseTtl(this.callGaps(fp, now), readX) : { ttl: 'none' };
+    const pick = fp ? chooseTtl(this.callGaps((model ? model + ':' : '') + fp, now), readX) : { ttl: 'none' };
     const ttl = pick.ttl || (hot ? '1h' : 'none'); // 간격 기록이 모자라면 예전 규칙 (55분 안에 본 지시문이면 1시간)
     const cc = ttl === '1h' ? { cache_control: { type: 'ephemeral', ttl: '1h' } } : ttl === '5m' ? { cache_control: { type: 'ephemeral' } } : {};
-    const sys = [...(stat ? [{ type: 'text', text: stat, ...cc }] : []), ...(lates.length ? [{ type: 'text', text: lates.join('').trim() }] : [])];
+    const sys = stat ? [{ type: 'text', text: stat, ...cc }] : [];
     let lead = 0; while (lead < items.length && items[lead].kind === 'S') lead++;
     const semi = items.slice(0, lead).map((x, i) => ({ ...x, i })).sort((a, b) => a.r - b.r || a.i - b.i);
-    const segs = [[semi.filter(x => x.r <= 1), true], [semi.filter(x => x.r > 1), true], [items.slice(lead), false]].filter(([a]) => a.length);
-    let content = user;
-    if (segs.length) {
-      content = segs.map(([a, mark], k) => ({ type: 'text', text: (k ? '\n' : '[지금 상황]\n') + a.map(x => x.t).join('\n'), ...(mark ? cc : {}) }));
-      const last = content.at(-1);
-      if (last.cache_control) content.push({ type: 'text', text: `\n\n${user}` }); else last.text += `\n\n${user}`;
-    }
+    const marked = [semi.filter(x => x.r <= 1), semi.filter(x => x.r > 1)].filter(a => a.length);
+    const blocks = marked.map((a, k) => ({ type: 'text', text: (k ? '\n' : '[지금 상황]\n') + a.map(x => x.t).join('\n'), ...cc }));
+    const L = lates.join('').trim(), D = items.slice(lead).map(x => x.t);
+    // 매번 바뀌는 묶음: [숫자 토론 설명] → [매번 바뀌는 줄] → 회의 자료 (지시가 자료보다 앞인 것은 예전과 같음)
+    const parts = [...(L ? [L] : []), ...(D.length ? [(blocks.length ? '' : '[지금 상황]\n') + D.join('\n')] : [])];
+    const tail = parts.length ? (blocks.length ? (L ? '\n\n' : '\n') : '') + parts.join('\n\n') + `\n\n${user}` : (blocks.length ? `\n\n${user}` : user);
+    const content = blocks.length || parts.length ? [...blocks, { type: 'text', text: tail }] : user;
     return { system: sys.length ? sys : undefined, messages: [{ role: 'user', content }], hot, ttl, pick };
   }
   // 고정 지시문과 사용자 메시지를 만들고, 1시간 안에 같은 지시문을 보냈으면 캐시 표시
@@ -185,7 +186,7 @@ export class LLM {
     if (!this.client) throw new Error('Claude API 키가 없습니다');
     const effort0 = effort;
     if (isFable(model)) effort = FABLE_STEP[effort] || effort;
-    const built = aceCache && !shared ? this.buildAce(system, user, Date.now(), cacheReadX(model)) : this.build(system, user, Date.now(), shared), messages = built.messages; system = built.system; // 💾 v225.5 승우 결재: 앞부분 고정 + 실제 간격으로 캐시 시간
+    const built = aceCache && !shared ? this.buildAce(system, user, Date.now(), cacheReadX(model), model) : this.build(system, user, Date.now(), shared), messages = built.messages; system = built.system; // 💾 v225.5 승우 결재: 앞부분 고정 + 실제 간격으로 캐시 시간
     let output_config = { effort };
     if (schema) output_config.format = { type: 'json_schema', schema };
     let res, usd = 0, outUSD = 0; const tok = side ? { side: 1 } : {}; const sources = []; const searchErrors = [];
