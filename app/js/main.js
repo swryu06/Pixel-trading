@@ -579,6 +579,7 @@ const lease = makeLease({
   hasWork: () => !!(engine.st.positions?.length || engine.st.orderIntents?.length),
   onChange: v => leaseUi(v), say: t => { try { ui.say('GUARD', t); } catch { /* 화면만 */ } }, confirm: q => confirm(q),
   drain: on => { engine.drainHold = !!on; },
+  setPolicy: p => { const c = S.settings(); Object.assign(c, p); S.saveSettings(c); engine.cfg = { ...engine.cfg, ...p }; }, // 🔁 v227 반복 검사 5: 다른 기기가 더 나중에 바꾼 서버 정책
   onImported: ({ fenceIntents: fj = [] } = {}) => {
     try { if (engine.roOn) engine.roTick(); else engine.reload(); } catch { /* 다음 점검에서 */ } // 받은 기록으로 다시 읽음 (보기만 끝 · 근무가 꺼져 있었어도)
     // 서버 앱이 죽어 있어 바로 받은 임대: 그 뒤 펜스를 지난 주문을 '결과 모름'으로 → 빗썸 주문 목록으로 맞춤 (두 번 사지 않게)

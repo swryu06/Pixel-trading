@@ -28,7 +28,7 @@ import { AUTH_KEYS } from './synccore.mjs';
 // 얼려서 넘길 때 보내는 기록 (보유·설정·근무·일지·데스크 …) · 큰 배울 기록은 그 전에 (startDrain)
 export const FREEZE_KEYS = AUTH_KEYS.filter(k => k !== 'run');
 
-export const LEASE = { beatMs: 10e3, deadMs: 60e3, sleepMs: 15e3, bootGraceMs: 60e3, drainMaxMs: 180e3, drainPollMs: 1e3, grantPollMs: 1e3, srvPullMs: 5e3, appImportMs: 30e3, retryDeniedMs: 60e3, takeRetryMs: 10e3, alertMs: 30 * 60e3, journalMax: 4 << 20, denyLogMs: 1e3, reqFreshMs: 30e3, readyMs: 90e3, takeAlertMs: 5 * 60e3, fbSettleMs: 300, stopWaitMs: 12e3, orphanMs: 15e3, phoneSeenMs: 150e3, reconMs: 15e3, takeFailHoldMs: 600e3, yieldMaxMs: 60e3 };
+export const LEASE = { beatMs: 10e3, deadMs: 60e3, sleepMs: 15e3, bootGraceMs: 60e3, drainMaxMs: 180e3, drainPollMs: 1e3, grantPollMs: 1e3, srvPullMs: 5e3, appImportMs: 30e3, retryDeniedMs: 60e3, takeRetryMs: 10e3, alertMs: 30 * 60e3, journalMax: 4 << 20, denyLogMs: 1e3, reqFreshMs: 30e3, readyMs: 90e3, takeAlertMs: 5 * 60e3, fbSettleMs: 300, stopWaitMs: 12e3, orphanMs: 15e3, phoneSeenMs: 150e3, reconMs: 15e3, takeFailHoldMs: 600e3, yieldMaxMs: 60e3, stallMs: 5e3 };
 export const HOLDERS = ['none', 'phone', 'server'];
 export const PHASES = ['held', 'draining', 'frozen', 'taking'];
 export const POLICIES = ['off', 'view', 'handoff'];
@@ -406,7 +406,7 @@ export class LeaseCtl {
 
   me(dev) { return this.lease.holder === 'phone' && typeof dev === 'string' && dev === this.lease.dev; }
   summary() { const l = this.lease; return { holder: l.holder, epoch: l.epoch, phase: l.phase }; }
-  base(dev) { const l = this.lease; return { ok: true, epoch: l.epoch, holder: l.holder, phase: l.phase, me: this.me(dev), ...(this.srvDown() ? { srvDown: true } : {}) }; }
+  base(dev) { const l = this.lease; return { ok: true, epoch: l.epoch, holder: l.holder, phase: l.phase, me: this.me(dev), policy: l.policy, scope: l.scope, polAt: +l.polAt || 0, ...(this.srvDown() ? { srvDown: true } : {}) }; } // 🔁 v227 반복 검사 5: 정책·바꾼 시각도 (폰이 더 나중에 바뀐 서버 정책을 따름)
   // 🔁 v227 반복 검사 4: 서버가 가졌지만 매매를 못 함 (넘겨받기 실패 · 서버 앱이 60초 넘게 답 없음) → 폰이 정책과 상관없이 바로 받게 (T3-fail · T3-dead)
   srvDown() {
     const l = this.lease;
@@ -474,11 +474,11 @@ export class LeaseCtl {
     const now = this.now(), l = this.lease;
     this.lastHbAt = now;
     // 펜스를 켜도 되는지 (설치) · 주인 없을 때 폰이 곧 받을지 (claim = 근무 켜짐 또는 보유·남은 주문)
-    this.lastPhone = { at: now, proto: +b.proto || 0, policy: POLICIES.includes(b.policy) ? b.policy : '', claim: !!(b.run || b.work), visible: b.visible !== false };
+    this.lastPhone = { at: now, proto: +b.proto || 0, policy: POLICIES.includes(b.policy) ? b.policy : '', claim: !!(b.run || b.work), work: !!b.work, visible: b.visible !== false };
     if (b.visible && this.sleepDrain?.dev === b.dev) this.sleepDrain = null;
     if (this.me(b.dev)) {
       this.beatAt = now;
-      this.beat = { visible: !!b.visible, run: !!b.run, auto: !!b.auto, kill: !!b.kill, idle: !!b.idle, busy: !!b.busy, ready: b.ready !== false, mode: String(b.mode || '').slice(0, 8), proto: +b.proto || 0, at: now };
+      this.beat = { visible: !!b.visible, work: !!b.work, run: !!b.run, auto: !!b.auto, kill: !!b.kill, idle: !!b.idle, busy: !!b.busy, ready: b.ready !== false, mode: String(b.mode || '').slice(0, 8), proto: +b.proto || 0, at: now };
       if (b.visible || b.busy) { this.visibleAt = now; this.sleepAt = 0; this.sleepPending = false; }
       if (b.ready === false) this.notReadyAt ??= now; else { this.notReadyAt = null; this.sleepPending = false; this.markReady(l.epoch); } // 🔁 v227 검사: 주인인데 아직 못 받아 넣음
       // 🔁 v227 반복 검사: 받자마자 화면이 꺼진 채 아직 못 받아 넣은 주인 → 잠든 것과 같음 (바로 다시 넘겨받음)
@@ -846,7 +846,11 @@ export class LeaseCtl {
     const appWork = !!st && (n(st.positions) > 0 || n(st.intents) > 0 || (legacy && !!st.running));
     const mirWork = !!ms && (n(ms.positions) > 0 || n(ms.orderIntents) > 0 || (pol !== 'off' && !!mrun?.run));
     // 거울에 기록이 있으면 거울이 맞음 (서버 앱 것은 늦게 들어온 사본) · v226 처럼 매매하던 서버 앱이면 그 보유도
-    if (!(ms ? mirWork || (legacy && appWork) : appWork)) return false;
+    if (!(ms ? mirWork || (legacy && appWork) : appWork)) {
+      // 🔁 v227 반복 검사 5: 폰은 보유·남은 주문이 있다고 했는데 거울·서버 앱에 기록이 없음 → 조용히 넘기지 않고 알림
+      if (!ms && P?.work) this.alertOnce('📱 폰에 보유가 있는데 서버에 기록이 없어 아무도 손절을 못 봐요 → 폰에서 앱을 열어 두세요', 'nodata');
+      return false;
+    }
     const mode = this.mirror.getJSON('settings')?.mode || st?.mode || '';
     if (mode === 'live' && !this.d.hasKeys?.()) { this.alertOnce('아무도 매매 안 하는데 보유가 있어요 · 서버에 빗썸 키가 없어 못 맡아요 (sudo pt-keys)'); return false; }
     const run = mrun ?? (st ? { run: !!st.running, auto: !!st.auto, kill: !!st.paused } : null);
@@ -880,6 +884,16 @@ export class LeaseCtl {
 
   // ── 1초마다 (runner 가 끝난 뒤 다음을 예약)
   async tick() {
+    // 🔁 v227 반복 검사 5: runner 자신이 멈췄다 깨어남 (SIGSTOP · 스왑 · 느린 디스크) → 그동안 못 받은 폰 소식을 폰 탓으로 보지 않음 (멈춘 시간만큼 미룸 · boot 처럼)
+    const t0 = this.now(), gap = this.lastTickAt ? t0 - this.lastTickAt : 0;
+    if (gap > this.cfg.stallMs) {
+      this.log(`⚠ runner 가 ${Math.round(gap / 1e3)}초 멈췄다 깨어남 → 폰 소식 시간을 그만큼 미룸`);
+      if (this.beatAt) this.beatAt = Math.min(t0, this.beatAt + gap);
+      if (this.lastHbAt) this.lastHbAt = Math.min(t0, this.lastHbAt + gap);
+    }
+    try { return await this.tickInner(); } finally { this.lastTickAt = this.now(); }
+  }
+  async tickInner() {
     const on = this.fenceOn();
     // 펜스를 켜거나 끔 → 앱에 다시 알림 (처음 점검인데 v226 처럼 매매하던 서버 앱이 펜스 켜짐을 만나도)
     if ((this.lastOn !== undefined ? on !== this.lastOn : on && this.legacyMe) && this.srvReady && !this.stopping) {
@@ -908,6 +922,9 @@ export class LeaseCtl {
       const g = (await this.appReady()) ? await this.srvGuard() : { ok: false, why: '앱이 준비 안 됨' };
       if (g.ok) { await this.takeover('T2-' + due); return; }
       if (g.why !== 'idle') this.alertOnce('서버가 넘겨받지 못했어요 (' + g.why + ')', 'take');
+      // 🔁 v227 반복 검사 5: 주인 폰은 보유·근무가 있다고 했는데 서버 거울에 보유 기록이 아직 없음 (첫 기록을 다 못 보내고 잠듦) → 빈 손으로 넘겨받지 않고 알림
+      //  (빈 기록으로 넘겨받으면 보유를 아무도 모르고 폰만 막힘 · '보기만'·'끔'이면 폰이 다시 받지도 않음)
+      else if (l.holder === 'phone' && (this.beat?.work || this.beat?.run) && !this.mirror.info('state')) this.alertOnce('📱 폰이 보유 기록을 서버에 다 보내기 전에 멈췄어요 · 서버가 손절을 못 봐요 → 폰에서 앱을 열어 두세요', 'nodata');
     }
     if (l.holder === 'server') {
       if (this.pendingReq && now - this.pendingReq.at < this.cfg.reqFreshMs) {

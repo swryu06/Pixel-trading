@@ -107,9 +107,9 @@ export function world({ status = false } = {}) {
   W.run = async ms => { for (let t = 0; t < ms; t += 1000) { clk.t += 1000; await W.ctl.tick(); } };
   // ── 폰
   W.mkPhone = ({ srvMode = 'handoff' } = {}) => {
-    const S = fakeStore(); const ph = { S, run: { run: true, auto: false, kill: false }, idle: true, hidden: false, imported: [] };
+    const S = fakeStore(); const ph = { S, run: { run: true, auto: false, kill: false }, idle: true, hidden: false, imported: [], said: [], cfg: { relayIP: '13.124.119.8', relayKey: 'rk', srvMode, srvScope: 'full', mode: 'live' } };
     ph.sync = makeSync({ S, ls: S.ls, side: 'phone', getRun: () => ph.run, now });
-    ph.lease = makeLease({ side: 'phone', S, ls: S.ls, cfg: () => ({ relayIP: '13.124.119.8', relayKey: 'rk', srvMode, srvScope: 'full', mode: 'live' }), sync: ph.sync, fetchImpl: (u, i) => W.fetch(u, i), now, setT: W.setT, hidden: () => ph.hidden, idle: () => ph.idle, busy: () => false, run: () => ph.run, onImported: a => ph.imported.push(a), confirm: () => true });
+    ph.lease = makeLease({ side: 'phone', S, ls: S.ls, cfg: () => ph.cfg, setPolicy: p => Object.assign(ph.cfg, p), say: t => ph.said.push(t), sync: ph.sync, fetchImpl: (u, i) => W.fetch(u, i), now, setT: W.setT, hidden: () => ph.hidden, idle: () => ph.idle, busy: () => false, run: () => ph.run, onImported: a => ph.imported.push(a), confirm: () => true });
     ph.api = new Bithumb({ key: 'k', secret: 's', base: RELAY, relayKey: 'rk' }, (u, i) => W.fetch(u, i)); ph.api.gate = ph.lease.gate;
     return ph;
   };

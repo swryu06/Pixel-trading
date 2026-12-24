@@ -7,10 +7,28 @@ set -eu
 SRC="${PT_SRC:-https://swryu06.github.io/Pixel-trading}"
 DIR=/opt/pt-srv
 export PLAYWRIGHT_BROWSERS_PATH="$DIR/browsers"
+# 🔁 v227 반복 검사 5: 준비 폴더(.next)에서 크롬을 받을 때 Playwright 가 '안 쓰는 크롬'을 지우지 않게
+#  (지금 도는 서버 프로그램(/opt/pt-srv)의 크롬을 지우면 실패·되돌리기 뒤에도 크롬이 없어 다시 켤 때 안 켜짐) · 다 바꾼 뒤에만 정리
+export PLAYWRIGHT_SKIP_BROWSER_GC=1
 
 say() { printf '\n== %s\n' "$1"; }
 [ "$(id -u)" = 0 ] || { echo "sudo 로 돌려 주세요: curl -fsSL $SRC/relay/srv-install.sh | sudo bash"; exit 1; }
 [ -d /opt/pt-relay ] || { echo "전달 서버(pt-relay)가 없습니다. 먼저 앱 ⚙ 의 전달 서버 설치 스크립트로 서버를 만드세요."; exit 1; }
+
+# 🔁 v227 반복 검사 5: SSH 가 끊겨도(브라우저 SSH 를 두고 폰 앱으로 감) 설치는 끝까지 (다시 켜기·확인·되돌리기가 중간에 끊기지 않게)
+#  끊김 신호(HUP)는 무시 · 글은 기록 파일에만 쓰고 화면에는 따라 보여 줌 (화면이 사라져도 스크립트는 안 멈춤)
+#  결과 보기: sudo tail -n 40 /var/log/pt-srv-install.log
+INSTLOG=/var/log/pt-srv-install.log
+if [ -z "${PT_INST_BG:-}" ]; then
+  export PT_INST_BG=1
+  trap '' HUP PIPE
+  umask 077; : > "$INSTLOG"; umask 022
+  if tail --help 2>&1 | grep -q -- --pid; then tail -n +1 -f --pid=$$ "$INSTLOG" 2>/dev/null & else tail -n +1 -f "$INSTLOG" 2>/dev/null & fi
+  TAILP=$!
+  trap 'sleep 2; kill "$TAILP" 2>/dev/null || true' EXIT
+  exec >>"$INSTLOG" 2>&1  # 표준 입력은 그대로 (curl | bash 는 스크립트를 입력으로 읽음)
+fi
+echo "ℹ SSH 가 끊겨도 설치는 계속돼요 · 다시 접속해 결과 보기: sudo tail -n 40 $INSTLOG"
 VER=srv-4  # runner.mjs · lib.mjs · lease.mjs · mirror.mjs · synccore.mjs · package.json 의 pt-srv-ver 와 같아야 함
 
 # 🔁 v227 반복 검사: ☁️ 서버가 매매 주인이면 멈춤 (다시 깔면 서버 프로그램을 다시 켜서 그동안 손절이 안 나감)
@@ -40,11 +58,15 @@ srv_guard() {  # $1 = 기다릴 초
         echo "   서버 카드에서 보유를 팔고 서버 근무를 끈 뒤 다시 돌려 주세요."
       elif [ "$BUSY" = phone ]; then
         echo "❌ 📱 매매 주인 폰이 잠들어 있어요 → 지금 다시 깔면 서버가 다시 켜진 뒤 1분 넘게 아무도 손절을 안 내요."
-        echo "   폰에서 앱을 열어 근무를 켠 채로 두고(설치가 끝날 때까지 1~2분) 다시 돌려 주세요."
+        echo "   이렇게 다시 돌리고 바로 폰 앱으로 가서 연 채로 두세요 (폰이 깨면 진행 · SSH 가 끊겨도 설치는 계속):"
+        echo "     curl -fsSL $SRC/relay/srv-install.sh | sudo PT_WAIT=180 bash"
+        echo "   결과는 다시 접속해서: sudo tail -n 40 /var/log/pt-srv-install.log"
       else
         echo "❌ ☁️ 서버가 매매 주인이에요 (보유·근무 있음) → 지금 다시 깔면 서버 프로그램이 다시 켜지는 1~2분 동안 손절이 안 나가요."
         echo "   폰이 하나 더 있으면: 그 폰에서 근무를 켜서 넘겨받은 뒤(📱 폰) 다시 돌려 주세요."
-        echo "   아이폰 하나뿐이면: 폰에서 앱을 연 채로 두면(넘겨받은 뒤 설치가 끝날 때까지 1~2분) 진행해요 · 아니면 보유를 다 팔고 근무를 끈 뒤 돌리세요."
+        echo "   아이폰 하나뿐이면: 이렇게 다시 돌리고 바로 폰 앱으로 가서 연 채로 두세요 (폰이 넘겨받으면 진행 · SSH 가 끊겨도 설치는 계속):"
+        echo "     curl -fsSL $SRC/relay/srv-install.sh | sudo PT_WAIT=180 bash"
+        echo "   결과는 다시 접속해서: sudo tail -n 40 /var/log/pt-srv-install.log · 아니면 보유를 다 팔고 근무를 끈 뒤 돌리세요."
       fi
       echo "   조용한 시간에 1~2분 손절 공백을 감수하고: curl -fsSL $SRC/relay/srv-install.sh | sudo PT_FORCE=1 bash"
       exit 1
@@ -328,6 +350,12 @@ if [ -z "$OK" ]; then
   exit 1
 fi
 rm -rf "$DIR/.prev"
+# 🔁 v227 반복 검사 5: 지금 도는 프로그램의 Playwright 를 크롬 목록(.links)에 적어 둠 (다음 설치의 정리가 이 크롬을 지우지 않게) → 그 뒤 예전 크롬만 정리
+if PWP="$DIR/node_modules/playwright-core" && [ -d "$PWP" ] && [ -d "$DIR/browsers" ]; then
+  mkdir -p "$DIR/browsers/.links"
+  printf '%s' "$PWP" > "$DIR/browsers/.links/$(printf '%s' "$PWP" | sha1sum | cut -c1-40)"
+  (cd "$DIR" && env -u PLAYWRIGHT_SKIP_BROWSER_GC timeout 300 npx playwright install chromium >/dev/null 2>&1) || true
+fi
 if [ -s /etc/pt-srv/secrets.json ]; then START='켜짐'; else START='켜짐 · 키를 넣어야 실전 가능'; fi
 
 # 8) 🔁 펜스 켜기 (서버 프로그램이 답한 뒤 · v227 폰이 보일 때만) · 켜지면 예전 앱(v226 까지)은 주문이 막힘

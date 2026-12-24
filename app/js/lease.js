@@ -27,6 +27,7 @@ export const LMSG = Object.freeze({
   OFF_HOLD: '☁️ 서버 확인이 꺼졌어요 · 근무를 다시 켜 주세요',
   SRV_CUT: '☁️ 서버와 3분째 연결이 안 돼요 · 손절 감시가 멈췄을 수 있어요',
   SRV_DOWN: '☁️ 서버 프로그램 꺼짐 · 매도·손절만 (새 매수 막힘)',
+  POL_SYNC: p => `☁️ 다른 기기에서 서버 정책을 '${{ off: '끔', view: '보기만', handoff: '이어 매매' }[p] || p}'(으)로 바꿔 이 폰도 맞췄어요${p === 'handoff' ? '' : ' · 화면을 꺼도 서버가 이어서 매매하지 않아요'}`, // 🔁 v227 반복 검사 5
   NO_TG: '⚠ 서버에 텔레그램이 없어요 → 서버가 매매하는 동안(폰이 꺼진 동안) 매매·손절 알림이 안 가요 (서버에서 sudo pt-keys)',
 });
 export const DEV_KEY = 'pt.devId', ME_KEY = 'pt.leaseMe';
@@ -60,7 +61,7 @@ export function ordOf(body, method, params, { test = false, now = Date.now(), it
 // side: 'phone' | 'server' (서버 안의 앱: HTTP 없음 · 서버 프로그램이 lease() 로 알려 줌)
 export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null, fetchImpl = (...a) => globalThis.fetch(...a), now = () => Date.now(), setT = setTimeout, clrT = clearTimeout,
   idle = () => true, busy = () => false, run = () => null, hasWork = () => false, hidden = () => false,
-  onChange = () => {}, onImported = () => {}, onLost = () => {}, say = () => {}, confirm = () => false, drain = () => {}, legacy = () => {} } = {}) {
+  onChange = () => {}, onImported = () => {}, onLost = () => {}, setPolicy = null, say = () => {}, confirm = () => false, drain = () => {}, legacy = () => {} } = {}) {
   const l = lsOf(ls);
   const dev = side === 'server' ? 'srv' : devId(l);
   const L = { side, on: null, holder: 'none', epoch: 0, me: false, phase: 'held', dev, imported: false, wanting: false, net: 'ok', msg: '', drainFor: null, policy: 'off', lastOk: 0, ackRev: 0, coop: false, retryAt: 0, askedAt: 0, waitS: 0, gen: 0, offHold: false, frozen: false, cutSaid: 0, fi: null, fiEp: 0, fiDone: 0 };
@@ -216,6 +217,13 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
     if (side === 'phone' && j.on === false) { setOn(false, { mine: j.me === true && j.holder === 'phone' && L.epoch > 0 && +j.epoch === L.epoch && (L.me || !!L.offMaybe) }); return; }
     // 🔁 v227 반복 검사 3: 서버에 텔레그램이 없음 → 이어 매매·끔 정책에서도 한 번 알림 (서버가 매매하는 동안 매매·손절 알림이 안 감)
     if (side === 'phone' && typeof j.tg === 'boolean') { L.tg = j.tg; if (!j.tg && !L.tgSaid && j.on !== false) { L.tgSaid = true; try { say?.(LMSG.NO_TG); } catch { /* 화면만 */ } } }
+    // 🔁 v227 반복 검사 5: 다른 기기가 ⚙ 에서 더 나중에 바꾼 서버 정책 → 이 폰 ⚙ 도 맞춤 (이 폰은 '이어 매매'인 줄 알고 잠드는데 서버는 '끔'이라 아무도 손절을 안 보는 일이 없게)
+    if (side === 'phone' && typeof setPolicy === 'function' && POLICIES.includes(j.policy) && +j.polAt > polAtOf(cfg()) && +j.polAt !== L.polSeen) {
+      L.polSeen = +j.polAt;
+      const was = policyOf(cfg()), p = { srvMode: j.policy, srvScope: j.scope === 'exit' ? 'exit' : 'full', srvPolAt: +j.polAt };
+      try { setPolicy(p); } catch { /* 다음 답에서 */ }
+      if (was !== p.srvMode) { try { say?.(LMSG.POL_SYNC(p.srvMode)); } catch { /* 화면만 */ } }
+    }
     if (Number.isFinite(+j.epoch)) L.epoch = Math.max(L.epoch, +j.epoch);
     if (typeof j.holder === 'string') { L.holder = j.holder; L.srvDown = j.srvDown === true; } // 🔁 v227 반복 검사 4: 서버가 가졌지만 매매를 못 함 (앱 꺼짐 · 넘겨받기 실패)
     if (typeof j.phase === 'string') L.phase = j.phase;
@@ -252,7 +260,8 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
       return;
     }
     if (j.me && !was) { if (!reqBusy) adopt().catch(() => {}); return; } // 주인인데 아직 안 받음 (부여 직후 끊김)
-    if (!j.me && was) lost();
+    // 🔁 v227 반복 검사 5: 깨어날 때 확인을 못 해 '주인일지도'(unconf)로 남은 폰 → 서버가 아니라고 하면 내려놓음 (계속 '확인 중'에 갇혀 다시 받지 못하는 일이 없게)
+    if (!j.me && (was || (L.unconf && !reqBusy))) lost();
     else apply();
     if (!j.me) maybeRequest();
   }
@@ -450,7 +459,7 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
     netOk(); takeInfo(r.j);
     if (r.j.me && +r.j.epoch === mine && was) { L.imported = true; L.me = true; L.unconf = false; L.msg = ''; apply(); return; }
     if (r.j.me) { L.me = true; await adopt(); return; }
-    if (was) lost(); else apply();
+    if (was || (L.unconf && !reqBusy)) lost(); else apply(); // 🔁 v227 반복 검사 5: 확인 못 한 주인(unconf)도 내려놓음
     maybeRequest({ ask: true });
   }
   // ── 화면이 꺼짐: '나 잠든다' (주인일 때 · 이어 매매 정책만) + 작은 기록 한 번 (믿지는 않음)
@@ -467,11 +476,17 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
     if (sync && !syncBusy) (async () => {
       syncBusy = true;
       try {
-        const { items } = await sync.take({ epoch: L.epoch, only: ['state', 'journal', 'run', 'tgSent'] });
+        let { items } = await sync.take({ epoch: L.epoch, only: ['state', 'journal', 'run', 'tgSent'] });
         if (!items.length) return;
-        const body = { batch: `z${now().toString(36)}`, i: 0, n: 1, items, owner: 'phone', epoch: L.epoch, dev };
-        const s = JSON.stringify(body);
-        if (bytesOf(s) > LEASE.beaconBytes) { sync.unsent(); return; } // 🔁 v227 검사: 글자 수가 아니라 바이트 (한글)
+        let body = { batch: `z${now().toString(36)}`, i: 0, n: 1, items, owner: 'phone', epoch: L.epoch, dev };
+        if (bytesOf(JSON.stringify(body)) > LEASE.beaconBytes) { // 🔁 v227 검사: 글자 수가 아니라 바이트 (한글)
+          // 🔁 v227 반복 검사 5: 일지가 커서 못 보내면 보유(state)·근무(run)만이라도 (서버가 손절을 볼 수 있게 · 일지는 다음에 · 받을 때 이 폰 줄은 붙음)
+          sync.unsent();
+          ({ items } = await sync.take({ epoch: L.epoch, only: ['state', 'run'] }));
+          if (!items.length) return;
+          body = { ...body, items };
+          if (bytesOf(JSON.stringify(body)) > LEASE.beaconBytes) { sync.unsent(); return; }
+        }
         const r = await call('sync/push', { method: 'POST', body, keepalive: true, headers: { 'x-pt-owner': 'phone', 'x-pt-epoch': String(L.epoch), 'x-pt-dev': dev } });
         if (r.status === 200 && r.j?.done) sync.ack(r.j.acked || {}, r.j.need || []); else sync.unsent();
       } catch { try { sync.unsent(); } catch { /* 그대로 */ } } finally { syncBusy = false; }
