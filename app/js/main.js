@@ -610,7 +610,8 @@ function render(e = engine) {
   $('#b-kill').classList.toggle('on', st.kill); { const k = killHtml(st.kill); if ($('#b-kill').innerHTML !== k) $('#b-kill').innerHTML = k; } // ⏸ v170 이름: 새 매수 멈춤 (안쪽 이름 kill 그대로)
   const au = st.auto?.on ? st.auto : null;
   $('#b-auto').classList.toggle('on', !!au);
-  $('#b-auto').textContent = au ? `⚡ 오토 ${au.bought}/${au.maxBuys || '∞'}` : '⚡ 오토';
+  const fa = !au && st.auto?.flatAt; // 🐞 v226.14 재검사: 멈춤으로 끝난 오토의 '종료 시각에 전부 팔기' 약속도 보이게
+  $('#b-auto').textContent = au ? `⚡ 오토 ${au.bought}/${au.maxBuys || '∞'}` : fa ? `⚡ 오토 끝 · ${new Date(fa).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} 전부 팖` : '⚡ 오토';
   $('#b-start').classList.toggle('running', !!e.timer); $('#b-start').textContent = e.timer ? '● 근무 중' : '▶ 근무 시작';
   const hp = (() => { try { return hourPauseNow(cfg); } catch { return null; } })(); // 🕒 v173 증명된 나쁜 시간대
   { const hc = $('#hourchip'); if (hc) { hc.textContent = hp ? hp.chip || hp.why : ''; hc.title = hp ? hp.why : ''; hc.classList.toggle('hide', !hp); } } // 칩은 짧게 (머리 줄이 늘지 않게 · 긴 문장은 아래 줄)
@@ -1822,8 +1823,8 @@ function drawAuto() {
     $('#auto-stop').onclick = () => { engine.stopAuto(); drawAuto(); beep(SFX.close, 0.03); };
     $('#auto-sleep').onclick = () => { closeAuto(); enterSleep('auto'); };
   } else {
-    const coins = [...new Set([...AUTO_COINS, ...autoPick.coins])];
-    card.innerHTML = head + `
+    const coins = [...new Set([...AUTO_COINS, ...autoPick.coins])], fa = st.auto?.flatAt;
+    card.innerHTML = head + (fa ? `<p class="fixed">⏰ ${kstHM(fa)}에 보유 코인 모두 팔기 약속이 남아 있어요. <button type="button" id="auto-unflat">약속 취소</button></p>` : '') + `
       <div class="arow"><b>코인</b><div class="chips">${coins.map(c => chip('ac', c, c, autoPick.coins.includes(c))).join('')}</div></div>
       <div class="arow"><b>횟수</b><div class="chips">${[1, 3, 5, 10].map(n => chip('an', n, n + '회', autoPick.maxBuys === n)).join('')}${chip('an', 0, '제한 없음', !autoPick.maxBuys)}</div></div>
       <div class="arow"><b>종료 시각</b><div class="chips">${chip('ae', 'none', '없음', autoPick.end === 'none')}${chip('ae', '2h', '2시간 뒤', autoPick.end === '2h')}${chip('ae', '6h', '6시간 뒤', autoPick.end === '6h')}${chip('ae', 'at', '시각 지정', autoPick.end === 'at')}${autoPick.end === 'at' ? `<input type="time" id="auto-at" value="${esc(autoPick.endHM)}" aria-label="종료 시각">` : ''}</div></div>
@@ -1841,6 +1842,7 @@ function drawAuto() {
     card.querySelectorAll('[data-as]').forEach(b => b.onclick = () => { autoPick.sellEnd = b.dataset.as === '1'; drawAuto(); beep(SFX.tap, 0.03); });
     card.querySelectorAll('[data-az]').forEach(b => b.onclick = () => { autoPick.sleep = b.dataset.az === '1'; drawAuto(); beep(SFX.tap, 0.03); });
     card.querySelectorAll('[data-am]').forEach(b => b.onclick = () => { autoPick.minConf = +b.dataset.am; drawAuto(); beep(SFX.tap, 0.03); });
+    if ($('#auto-unflat')) $('#auto-unflat').onclick = () => { engine.cancelFlat(); drawAuto(); render(); beep(SFX.tap, 0.03); }; // 🐞 v226.14 재검사
     if ($('#auto-at')) $('#auto-at').onchange = e => { autoPick.endHM = e.target.value; };
     if ($('#auto-agree')) $('#auto-agree').onchange = e => { autoPick.agree = e.target.checked; };
     $('#auto-go').onclick = async () => {

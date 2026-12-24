@@ -214,8 +214,15 @@ export class Engine {
     this.ui.say('ACE', `⚡ 오토 모드 시작! ${coins.length ? coins.join('·') : '전체 후보'} 대상, 확신 ${minConf} 이상이면 결재 없이 삽니다. 매수 ${lim}${end}.`);
     this.ui.render(this);
   }
+  // 🐞 v226.14 재검사: 새 매수 멈춤으로 끝난 오토의 '종료 시각에 전부 팔기' 약속 취소 (대표님이 오토 멈춤 · 새 매수 다시 · 다시 산 코인까지 팔지 않게)
+  cancelFlat() {
+    const au = this.st.auto; if (!au?.flatAt || au.on) return false;
+    delete au.flatAt; this.save();
+    this.ui.say('ACE', '오토 종료 시각에 전부 팔기 약속을 취소했어요. 보유 코인은 규칙대로 관리합니다.');
+    return true;
+  }
   stopAuto(why = '대표님이 멈춤') {
-    if (!this.st.auto?.on) return;
+    if (!this.st.auto?.on) { if (why === '대표님이 멈춤') this.cancelFlat(); return; }
     const sell = why === '종료 시각' && this.st.auto.sellAtEnd;
     // 🐞 v226.14 새 매수 멈춤(브레이커 정지 포함)으로 끝나도 '종료 시각에 전부 팔기' 약속은 지킴 (flatAt · tick 이 그때 팖)
     const flat = why === '새 매수 멈춤' && this.st.auto.sellAtEnd && this.st.auto.untilMs > Date.now() ? this.st.auto.untilMs : 0;
@@ -2305,7 +2312,7 @@ export class Engine {
         this.dayCarry(pos, part); // 🔧 v199 판 몫의 어젯밤 평가 손익
         pos.qty -= f.qty; pos.cost -= partCost; pos.partPnl = (pos.partPnl || 0) + partPnl; this.st.day.realized += partPnl;
         (pos.outs ||= []).push([Date.now(), +f.avg, +f.qty]); // 📏 나눠 판 기록 (매도 회의 실제 경로 채점: 들고 간 뒤 판 값 평균)
-        if (why === 'partial' && pos.tp3) this.ui.fx('win'); // 🐞 v226.14 📈 분할 익절 단계: 말·선·추적은 tp3Act 가 (틀린 '최고가에서 X% 빠지면' 말 안 함)
+        if (why === 'partial' && pos.tp3) { pos.partialDone = true; this.ui.fx('win'); } // 🐞 v226.14 📈 분할 익절 단계: 말·선·추적은 tp3Act 가 (틀린 '최고가에서 X% 빠지면' 말 안 함) · 절반 익절 표시는 그대로 (추적 손절 이름·본전 말 안 겹치게)
         else if (why === 'partial') {
           pos.partialDone = true; pos.peak = px;
           pos.trailPct = Math.min(3, Math.max(0.8, (pos.entry - pos.initStop) / pos.entry * 100));
@@ -2391,7 +2398,7 @@ export class Engine {
     delete this.st.credit;
     this.ui.say('ACE', '💳 충전 확인! AI 회의를 다시 시작합니다.');
   }
-  toggleKill() { this.st.kill = !this.st.kill; this.save(); this.ui.say('GUARD', this.st.kill ? '⏸ 새 매수 멈춤! 새로 사지 않습니다. 보유 코인 손절·정리는 계속 지킵니다.' : '▶ 새 매수를 다시 합니다.'); }
+  toggleKill() { this.st.kill = !this.st.kill; if (!this.st.kill) this.cancelFlat(); this.save(); this.ui.say('GUARD', this.st.kill ? '⏸ 새 매수 멈춤! 새로 사지 않습니다. 보유 코인 손절·정리는 계속 지킵니다.' : '▶ 새 매수를 다시 합니다.'); }
   resetDry() {
     const cum = { ...this.st.cum }; delete cum.dry; // 실전·직접 누적은 그대로 (일지는 1000건만 남아 다시 채우면 줄어듦)
     this.st = structuredClone(S.DEFAULT_STATE); this.st.cum = cum;

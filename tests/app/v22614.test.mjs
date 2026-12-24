@@ -184,8 +184,33 @@ test('5 오토 "종료 시각에 전부 팔기": 새 매수 멈춤(브레이커 
   assert.equal(e.st.auto.flatAt, undefined);
 });
 
+// ── 재검사 3 ───────────────────────────────────────────────────────
+test('재검사 3 멈춤으로 끝난 오토의 "종료 시각에 전부 팔기" 약속: 새 매수를 다시 하거나 오토 멈추기를 누르면 취소 · 칩에 보임', async () => {
+  for (const how of ['resume', 'stop']) {
+    const { e, said } = engine('dry');
+    Object.assign(e.cfg, { claudeKey: 'x', upbit: false });
+    e.llm = { ready: true };
+    const until = Date.now() + 60e3;
+    e.startAuto({ untilMs: until, sellAtEnd: true });
+    e.st.kill = true;
+    let sold = 0; e.sellAll = async () => { sold++; return true; };
+    e.st.positions = [{ id: 'p1', market: 'KRW-XRP', name: '리플', qty: 10, entry: 1000, cost: 10000, stop: 990, target: 1010, openedAt: Date.now(), mode: 'dry' }];
+    await e.autoTick(Date.now());
+    assert.equal(e.st.auto.flatAt, until);
+    if (how === 'resume') e.toggleKill(); else e.stopAuto();
+    assert.equal(e.st.auto.flatAt, undefined, how);
+    assert.ok(said.some(s => /전부 팔기 약속을 취소했어요/.test(s)), how);
+    await e.autoTick(until + 1000); assert.equal(sold, 0, how);
+  }
+  // 새 매수 멈춤을 켤 때는 약속 그대로
+  const { e } = engine('dry'); e.st.auto = { on: false, flatAt: Date.now() + 60e3 }; e.st.kill = false; e.toggleKill();
+  assert.ok(e.st.auto.flatAt);
+  const m = read('app/js/main.js');
+  assert.match(m, /오토 끝 · \$\{/); assert.match(m, /id="auto-unflat"/); assert.match(m, /engine\.cancelFlat\(\)/);
+});
+
 // ── 6 ──────────────────────────────────────────────────────────────
-test('6 분할 익절 T1: "최고가에서 X% 빠지면 팝니다" 틀린 말 없이 단계 말만 · 절반 익절 표시(partialDone) 안 씀', async () => {
+test('6 분할 익절 T1: "최고가에서 X% 빠지면 팝니다" 틀린 말 없이 단계 말만 · 절반 익절 표시(partialDone)는 그대로', async () => {
   const { e, said } = engine('dry');
   Object.assign(e.cfg, { style: 'swing', partialTakePct: 50, slippagePct: 0 });
   const pos = { id: 'p1', market: 'KRW-XRP', name: '리플', qty: 100, entry: 1000, cost: 100040, stop: 970, initStop: 970, target: 1060, openedAt: Date.now() - 60e3, mode: 'dry' };
@@ -195,8 +220,26 @@ test('6 분할 익절 T1: "최고가에서 X% 빠지면 팝니다" 틀린 말 �
   await e.exitAct(pos, 'tp1', 1030, {});
   assert.ok(!said.some(s => /목표가 도달!.*최고가에서/.test(s)), said.join('\n'));
   assert.ok(said.some(s => /T1 \+3% 도달 → 1\/3 팔았어요/.test(s)));
-  assert.equal(pos.partialDone, undefined);
+  assert.equal(pos.partialDone, true, '추적 손절 이름·본전 말이 맞게');
   assert.equal(pos.trailPct, pos.tp3.tr);
+});
+
+// ── 재검사 1 ───────────────────────────────────────────────────────
+test('재검사 1 분할 익절 T1·T2 뒤 추적: "손절선을 본전으로" 말 반복 없음 · 올린 손절선에 닿으면 추적 손절(trailstop)', async () => {
+  const { checkExit } = await import('../../app/js/risk.js');
+  const { e, said } = engine('dry');
+  Object.assign(e.cfg, { style: 'swing', partialTakePct: 50, slippagePct: 0 });
+  const pos = { id: 'p1', market: 'KRW-XRP', name: '리플', qty: 100, entry: 1000, cost: 100040, stop: 970, initStop: 970, target: 1060, openedAt: Date.now() - 60e3, mode: 'dry' };
+  e.st.positions = [pos];
+  e.tp3Init(pos);
+  const ph = { phase: 'trade', minutesLeft: 300 };
+  const step = async px => { const was = { p: pos.partialDone, c: pos.checked, b: pos.beDone }; const w = checkExit(pos, px, ph, e.cfg); if (w) await e.exitAct(pos, w, px, was); return w; };
+  for (const px of [1030, 1040, 1065, 1070, 1080, 1090]) await step(px);
+  assert.equal(pos.tp3.s, 2);
+  assert.ok(!said.some(s => /손절선을 본전으로 올립니다/.test(s)), said.join('\n'));
+  let why = null; e.close = async (p, w) => { why = w; };
+  await step(1040);
+  assert.equal(why, 'trailstop');
 });
 
 // ── 7 ──────────────────────────────────────────────────────────────
@@ -228,7 +271,7 @@ test('8 백업 불러오기: 실전 백업을 가상 폰에 불러와도 가상 
   assert.deepEqual([s.mode, s.srvMode, s.relayIP, s.aiDailyBudgetKRW, s.capitalKRW], ['dry', 'off', '5.6.7.8', 3000, 1e6]);
   assert.equal(s.minConfidence, 70, '다른 설정은 백업 값');
   assert.equal(s.claudeKey, 'sk-new'); assert.deepEqual(s.schedule.extra, [], '옛 임시 근무는 안 살림');
-  assert.match(restoreMsg(r), /가상\/실전 모드·전달 서버·자본·AI 예산은 이 폰 값 그대로/);
+  assert.match(restoreMsg(r), /가상\/실전 모드·전달 서버는 이 폰 값 그대로예요 \(자본·AI 예산도 이 폰에서 정해 뒀으면 그대로\)/);
   // 설정이 없는 새 폰: 모드·전달 서버·서버 보기는 백업 값도 안 씀 (기본값 = 가상) · 자본·예산은 백업 값
   const fresh = lsOf({});
   restoreBackup(b, fresh);
@@ -236,6 +279,27 @@ test('8 백업 불러오기: 실전 백업을 가상 폰에 불러와도 가상 
   assert.deepEqual([f.mode, f.srvMode, f.relayIP, f.capitalKRW], [undefined, undefined, undefined, 5e6]);
   assert.deepEqual(KEEP_LOCAL, ['mode', 'relayIP', 'srvMode', 'capitalKRW', 'aiDailyBudgetKRW']);
   assert.match(read('app/js/main.js'), /키·가상\/실전 모드·전달 서버는 그대로 둡니다/);
+});
+
+// ── 재검사 2 ───────────────────────────────────────────────────────
+test('재검사 2 새 폰·초기화한 폰에 불러오기: 첫 켜짐에 저장된 기본 자본·AI 예산 대신 백업 값 · 모드는 가상 그대로', async () => {
+  const { DEFAULT_SETTINGS } = await import('../../app/js/store.js');
+  const old = lsOf({ 'pt.settings': JSON.stringify({ ...DEFAULT_SETTINGS, mode: 'live', capitalKRW: 300000, aiDailyBudgetKRW: 2000, dailyLossPct: 1 }), 'pt.journal': '[]' });
+  const b = makeBackup(old);
+  const cur = lsOf({ 'pt.settings': JSON.stringify({ ...DEFAULT_SETTINGS, relayKey: 'abc' }) });
+  restoreBackup(b, cur);
+  const s = JSON.parse(cur.getItem('pt.settings'));
+  assert.deepEqual([s.capitalKRW, s.aiDailyBudgetKRW, s.dailyLossPct, s.mode, s.relayKey], [300000, 2000, 1, 'dry', 'abc']);
+  // 이 폰에서 바꿔 둔 값은 그대로 (키가 없어도)
+  const cur2 = lsOf({ 'pt.settings': JSON.stringify({ ...DEFAULT_SETTINGS, capitalKRW: 700000 }) });
+  restoreBackup(b, cur2);
+  const s2 = JSON.parse(cur2.getItem('pt.settings'));
+  assert.deepEqual([s2.capitalKRW, s2.aiDailyBudgetKRW], [700000, 2000]);
+  // 빗썸 키가 있는 폰은 기본값이어도 이 폰 값
+  const cur3 = lsOf({ 'pt.settings': JSON.stringify({ ...DEFAULT_SETTINGS, bithumbKey: 'K' }) });
+  restoreBackup(b, cur3);
+  const s3 = JSON.parse(cur3.getItem('pt.settings'));
+  assert.deepEqual([s3.capitalKRW, s3.aiDailyBudgetKRW], [DEFAULT_SETTINGS.capitalKRW, DEFAULT_SETTINGS.aiDailyBudgetKRW]);
 });
 
 // ── 9 ──────────────────────────────────────────────────────────────
