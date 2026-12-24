@@ -20,6 +20,9 @@ export const unknownErr = e => !(e?.kind === 'nokey' || e?.kind === 'relay' || (
 const unk = e => Object.assign(e instanceof Error ? e : new Error(String(e)), { unknown: true });
 // 🔧 v199 확실히 하나도 안 사짐 (보내기 전 거절 · 0개 체결 · 확인해 보니 안 사짐) → 엔진이 오늘 매수 횟수를 돌려줌 · 결과를 모르는 오류엔 안 붙음
 export const noFill = e => { try { return Object.assign(e instanceof Error ? e : new Error(String(e)), { nofill: true }); } catch { return e; } };
+// 🔧 v222 주문 직전에 막힘 (nofill · bookSkip) · 🔧 v225 검사: 단계별 매수에서 하나도 안 샀으면 '안 사진 신호'로도 셈 (makerMiss · why)
+const lastErr = (market, why) => noFill(Object.assign(new Error(`${market.slice(4)} 주문 직전 다시 보니 안 삼: ${why}`), { bookSkip: true, lastNo: true }));
+const lastMiss = e => { const w = `주문 직전 안 삼: ${String(e?.message || e).replace(/^.*?안 삼: /, '')}`; return noFill(Object.assign(new Error(`🎯 단계별 매수에 안 사져서 사지 않았어요 (${w})`), { makerMiss: true, why: w, bookSkip: true, lastNo: true })); };
 const bal = (acc, cur) => +((acc || []).find(a => a.currency === cur)?.balance || 0);
 const FLIGHT = new Set(); // 지금 보내는 중인 주문 기록 (앱이 다시 켜지면 비어 있음 → 남은 기록은 결과를 모르는 주문)
 let SEQ = 0; // 주문 기록 번호 (잔고 비교 중 주문이 오갔는지 확인)
@@ -170,7 +173,7 @@ export class Broker {
     if (typeof this.preOrder !== 'function') return;
     let why = '';
     try { why = (await this.preOrder(market, plan)) || ''; } catch (e) { why = `확인 실패: ${e?.message || e}`; }
-    if (why) throw noFill(Object.assign(new Error(`${market.slice(4)} 주문 직전 다시 보니 안 삼: ${why}`), { bookSkip: true, lastNo: true }));
+    if (why) throw lastErr(market, why);
   }
   // 🔧 v222 기다린 뒤 값(ref)이 길이 정한 값(px0)에서 한도(plan.maxMove % · 없으면 ⚙ approvalMaxMovePct)보다 움직였으면 이유
   _moved(px0, ref, plan = {}) {
@@ -301,13 +304,14 @@ export class Broker {
   //  ③ 그래도 남으면 남은 돈만 시장가: 매도호가 ≤ ref×(1+drift%) · 그 값으로 다시 센 기대(ev) 통과 · 주문 직전 재확인 통과일 때만 · 아니면 산 만큼만 (하나도 안 샀으면 안 삼)
   //  걸린 주문은 늘 취소 확인 · 모르면 결과 모름 (it.lims 에 건 지정가 다 · 잔고·주문 목록으로 전체를 맞춤 · 남은 돈은 안 삼) · 쓴 돈은 처음 정한 금액 안
   async _stepBuy(market, krw, it, seen, mk, plan = {}) {
-    const S = mk.step || {}, ref = +S.ref, lim = ref * (1 + (S.drift ?? 0.15) / 100), rp = Math.max(0, Math.round(S.rp ?? 2)), rpT = +S.rpT || 10, fee = this.cfg.feePct / 100;
+    const S = mk.step || {}, ref = +S.ref, lim = ref * (1 + (S.drift ?? 0.15) / 100), dn = +(S.down ?? plan.maxMove) || 0, low = dn > 0 ? ref * (1 - dn / 100) : 0, rp = Math.max(0, Math.round(S.rp ?? 2)), rpT = +S.rpT || 10, fee = this.cfg.feePct / 100;
     const a = { qty: 0, funds: 0, fee: 0, cost: 0 };
     let ent = null, bid0 = 0, uuid = null, why = '', used = 0;
     const left = () => Math.floor(krw - a.cost), up = q => `${((q.ask / ref - 1) * 100).toFixed(2)}%`;
     const book = async () => { try { const [ob] = await this.api.orderbook(market), u = ob?.orderbook_units?.[0], bid = +u?.bid_price, ask = +u?.ask_price; return bid > 0 && ask >= bid ? { bid, ask } : null; } catch { return null; } };
     const miss = w => noFill(Object.assign(new Error(`🎯 단계별 매수에 안 사져서 사지 않았어요 (${w})`), { makerMiss: true, why: w }));
     if (!(ref > 0)) throw miss('신호 값 모름');
+    const gate = async () => { await this._lastNo(market, plan); const w = typeof S.pre === 'function' ? await S.pre() : ''; if (w) throw lastErr(market, w); }; // 🔧 v222 주문 직전 + 🔧 v225 검사 길 관문 (데스크 꺼짐·코인 쉼 등)
     if (it) { it.maker = 1; it.mkT = (+mk.T || 20) + rp * rpT; this._save(); }
     for (let r = 0; r <= rp && left() >= LIMIT_BUY.minKRW; r++) {
       const q = await book();
@@ -315,13 +319,18 @@ export class Broker {
       if (r === 0 && seen) Object.assign(seen, q);
       if (r > 0) {
         if (q.ask > lim * (1 + 1e-12)) { why = `값이 신호보다 ${up(q)} 올라 다시 안 걸음`; break; }
-        try { await this._lastNo(market, plan); } catch (e) { if (!a.qty) throw e; why = 'last'; break; } // 🔧 v222 다시 걸기 전에도
+        if (q.ask < low * (1 - 1e-12)) { why = `값이 신호보다 ${up(q)} 내려 다시 안 걸음`; break; } // 🔧 v225 검사: 내려간 쪽도 ±0.3% (v222 와 같게)
+        try { await gate(); } catch (e) { if (!a.qty) throw lastMiss(e); why = 'last'; break; } // 🔧 v222 다시 걸기 전에도
       }
       const vol = Math.floor(left() / (1 + fee) / q.bid * 1e8) / 1e8;
       if (!(vol * q.bid >= LIMIT_BUY.minKRW)) { why = '최소 주문 미만'; break; }
       if (it) { addLim(it, { price: q.bid, vol }); this._save(); }
       let o;
-      try { o = await this.api.buyLimit(market, q.bid, vol); } catch (e) { if (unknownErr(e)) throw unk(e); why = '지정가 거절'; break; }
+      for (let k = 0; ; k++) { // 🔧 v225 검사: 취소 직후 원화가 아직 묶여 거절될 수 있음 → 잠깐 뒤 한 번 더 (다시 걸 때만)
+        try { o = await this.api.buyLimit(market, q.bid, vol); } catch (e) { if (unknownErr(e)) throw unk(e); o = null; }
+        if (o?.uuid || !r || k >= 1) break;
+        await sleep(MAKER_CANCEL.ms);
+      }
       if (!o?.uuid) { why = '지정가 거절'; break; }
       bid0 ||= q.bid; used = r;
       const f = await this._mkWait(o.uuid, r ? rpT : +mk.T || 20, q.bid); // 취소 확인 (모르면 throw → 전체를 잔고로)
@@ -332,15 +341,15 @@ export class Broker {
     let b = null;
     if (rest >= LIMIT_BUY.minKRW) {
       const q = await book();
-      let no = !q ? '호가 모름' : q.ask > lim * (1 + 1e-12) ? `값이 신호보다 ${up(q)} 올라 시장가 안 함` : '';
+      let no = !q ? '호가 모름' : q.ask > lim * (1 + 1e-12) ? `값이 신호보다 ${up(q)} 올라 시장가 안 함` : q.ask < low * (1 - 1e-12) ? `값이 신호보다 ${up(q)} 내려 시장가 안 함` : '';
       if (!no && typeof S.ev === 'function') { try { no = S.ev(q.ask) || ''; } catch (e) { no = `기대 다시 세기 실패: ${e?.message || e}`; } }
-      let last = null; try { await this._lastNo(market, plan); } catch (e) { last = e; } // 🔧 v222 시장가 직전 (찌꺼기 마저 사기도)
-      if (last) { if (!a.qty) throw last; return this._stepOut(a, null, { mk, bid0, uuid, ent, used, cut: 'last' }); }
+      let last = null; try { await gate(); } catch (e) { last = e; } // 🔧 v222 시장가 직전 (찌꺼기 마저 사기도)
+      if (last) { if (!a.qty) throw lastMiss(last); return this._stepOut(a, null, { mk, bid0, uuid, ent, used, cut: 'last' }); }
       if (!no) {
         try { const m = await this._marketBuy(market, rest); b = { qty: m.qty, funds: m.avg * m.qty, fee: m.fee, cost: m.cost, uuid: m.uuid }; ent = 'mt'; }
-        catch (e) { if (e.unknown || !a.qty) throw e; }
+        catch (e) { if (e.unknown) throw e; if (!a.qty) throw miss(`시장가 거절: ${e?.message || e}`); } // 결과를 아는 거절 = 안 산 것
       } else if (!a.qty) throw miss(no);
-      else if (a.cost < BUY_DUST.minKRW) { // 🔧 v199 조금만 사진 찌꺼기는 팔 수 있는 만큼(7천 원)까지만 마저 삼
+      else if (a.cost < BUY_DUST.minKRW) { // 🔧 v199 조금만 사진 찌꺼기는 팔 수 있는 만큼(7천 원)까지만 마저 삼 · 🔧 v225 검사: 값·기대로 막혀도 마저 삼 (최소 주문 미만은 못 팔아 손절도 못 함 · ≤ 남은 돈 · ≤ 7천 원) · 주문 직전 재확인은 위에서 지남
         const top = Math.min(rest, Math.max(LIMIT_BUY.minKRW, Math.ceil(BUY_DUST.topKRW - a.cost)));
         try { const m = await this._marketBuy(market, top); b = { qty: m.qty, funds: m.avg * m.qty, fee: m.fee, cost: m.cost, uuid: m.uuid, dust: 1 }; }
         catch (e) { if (e.unknown) throw e; }
@@ -356,25 +365,29 @@ export class Broker {
   }
   // 🎯 v225 모의 단계별 매수 (mk.paperFill(bid, ms) · mk.book() → {bid, ask}) · 다 사지거나 안 사지거나 · 돌려줌 { px, ent, rp }
   async _paperStep(market, mk, plan = {}) {
-    const S = mk.step || {}, ref = +S.ref, lim = ref * (1 + (S.drift ?? 0.15) / 100), rp = Math.max(0, Math.round(S.rp ?? 2)), rpT = +S.rpT || 10;
+    const S = mk.step || {}, ref = +S.ref, lim = ref * (1 + (S.drift ?? 0.15) / 100), dn = +(S.down ?? plan.maxMove) || 0, low = dn > 0 ? ref * (1 - dn / 100) : 0, rp = Math.max(0, Math.round(S.rp ?? 2)), rpT = +S.rpT || 10;
     const miss = w => noFill(Object.assign(new Error(`🎯 단계별 매수에 안 사져서 사지 않았어요 (${w})`), { makerMiss: true, why: w }));
     const book = () => { try { const q = mk.book?.(); return q && +q.bid > 0 && +q.ask >= +q.bid ? { bid: +q.bid, ask: +q.ask } : null; } catch { return null; } };
     const fill = async (bid, ms) => { try { return !!(await mk.paperFill(bid, ms)); } catch { return false; } };
     if (!(ref > 0)) throw miss('신호 값 모름');
+    const gate = async () => { try { await this._lastNo(market, plan); const w = typeof S.pre === 'function' ? await S.pre() : ''; if (w) throw lastErr(market, w); } catch (e) { throw lastMiss(e); } };
+    const pct = q => ((q.ask / ref - 1) * 100).toFixed(2);
     if (await fill(ref, (+mk.T || 20) * 1e3)) return { px: ref, ent: 'mk', rp: 0 };
     for (let r = 1; r <= rp; r++) {
       const q = book();
       if (!q) throw miss('호가 모름');
-      if (q.ask > lim * (1 + 1e-12)) throw miss(`값이 신호보다 ${((q.ask / ref - 1) * 100).toFixed(2)}% 올라 다시 안 걸음`);
-      await this._lastNo(market, plan);
+      if (q.ask > lim * (1 + 1e-12)) throw miss(`값이 신호보다 ${pct(q)}% 올라 다시 안 걸음`);
+      if (q.ask < low * (1 - 1e-12)) throw miss(`값이 신호보다 ${pct(q)}% 내려 다시 안 걸음`);
+      await gate();
       if (await fill(q.bid, rpT * 1e3)) return { px: q.bid, ent: 'rp', rp: r };
     }
     const q = book();
     if (!q) throw miss('호가 모름');
-    if (q.ask > lim * (1 + 1e-12)) throw miss(`값이 신호보다 ${((q.ask / ref - 1) * 100).toFixed(2)}% 올라 시장가 안 함`);
+    if (q.ask > lim * (1 + 1e-12)) throw miss(`값이 신호보다 ${pct(q)}% 올라 시장가 안 함`);
+    if (q.ask < low * (1 - 1e-12)) throw miss(`값이 신호보다 ${pct(q)}% 내려 시장가 안 함`);
     let no = ''; if (typeof S.ev === 'function') { try { no = S.ev(q.ask) || ''; } catch (e) { no = `기대 다시 세기 실패: ${e?.message || e}`; } }
     if (no) throw miss(no);
-    await this._lastNo(market, plan);
+    await gate();
     return { px: q.ask, ent: 'mt', rp };
   }
   // 지정가 먼저 시도. 주문을 못 걸면 null (→ 평소처럼 시장가). 걸린 뒤엔 체결된 만큼 + 나머지 시장가를 합쳐 돌려줌

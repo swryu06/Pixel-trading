@@ -119,18 +119,26 @@ test('⑧ 모의: 그림자 체결 규칙으로 단계마다 (지정가 · 재�
   await assert.rejects(br.buy({ positions: [] }, 'KRW-A', 20000, 100, { maker: { T: 20, skip: true, paperFill: async () => false } }), e => e.makerMiss);
 });
 
-test('⑨ 기대 다시 세기: 손절은 구조 자리 · 목표는 같은 값 · 손절 폭 상한 · 보유 손절·목표', () => {
+test('⑨ 기대 다시 세기 = 실제 보유 모양: 손절 폭은 정한 % 그대로 · 비싸면 목표는 신호 값 · 싸면 정한 목표 % · 구조 자리 아래면 안 삼', () => {
   const o = { entry: 100, stopPct: 0.6, tg: 1.5, rt: 0.2, need: 0.3, cap: 1.2 };
-  const a = D.stepEv({ ...o, ask: 100 }), b = D.stepEv({ ...o, ask: 100.15 });
+  const a = D.stepEv({ ...o, ask: 100 }), b = D.stepEv({ ...o, ask: 100.15 }), c = D.stepEv({ ...o, ask: 99.8 });
   assert.equal(a.s, 0.6); assert.equal(a.tg, 1.5);
-  assert.ok(b.s > 0.74 && b.s < 0.76, `${b.s}`); assert.ok(b.tg > 1.34 && b.tg < 1.36); assert.ok(b.en < a.en, '비싸게 사면 기대 ↓');
+  assert.equal(b.s, 0.6, '손절 폭은 넓히지 않음'); assert.ok(b.tg > 1.34 && b.tg < 1.36); assert.ok(b.en < a.en, '비싸게 사면 기대 ↓');
+  assert.equal(c.s, 0.6); assert.equal(c.tg, 1.5, '싸게 사면 보유도 정한 목표 % (entRebase 안 함) → 같은 모양'); assert.equal(c.en, a.en);
   assert.match(D.stepEv({ ...o, need: 5, ask: 100.1 }).no, /기대/);
-  assert.match(D.stepEv({ ...o, stopPct: 1.15, ask: 100.15 }).no, /손절 폭/, '상한을 넘는 손절은 안 함');
-  const rb = D.entRebase({ avg: 100.15, mk: { ent: 'mt' } }, { entry: 100, stopPct: 0.6, tg: 1.5, cap: 1.2 });
-  assert.equal(rb.stop, 99.4); assert.equal(rb.initStop, 99.4); assert.ok(Math.abs(rb.target - 101.5) < 1e-9);
+  assert.match(D.stepEv({ ...o, stopPct: 1.25, ask: 100.15 }).no, /손절 폭/, '상한을 넘는 손절은 안 함');
+  // 구조 자리 아래로 떨어졌으면 (승률이 좋아도) 안 삼 · 목표 폭 0.1% 이하도 안 삼
+  const good = { ...o, prof: { p: 0.9, pn: 100 } };
+  assert.match(D.stepEv({ ...good, ask: 99.4 }).no, /구조 손절/); assert.match(D.stepEv({ ...good, ask: 99 }).no, /구조 손절/);
+  assert.match(D.stepEv({ ...good, ask: 101.45 }).no, /목표/);
+  // 보유: 손절은 안 바꿈 (codeBuy 가 산 값 × (1 − 정한 %) · 크기·하루 손실 한도와 같은 폭) · 목표만 신호 값
+  const rb = D.entRebase({ avg: 100.15, mk: { ent: 'mt' } }, { entry: 100, stopPct: 0.6, tg: 1.5 });
+  assert.equal(rb.stop, undefined); assert.equal(rb.initStop, undefined); assert.ok(Math.abs(rb.target - 101.5) < 1e-9);
   assert.deepEqual(D.entRebase({ avg: 100, mk: { ent: 'mk' } }, { entry: 100, stopPct: 0.6, tg: 1.5 }), {}, '신호 값에 샀으면 그대로');
-  const cap = D.entRebase({ avg: 100.15, mk: { ent: 'rp' } }, { entry: 100, stopPct: 1.2, tg: 1.5, cap: 1.2 });
-  assert.ok(Math.abs(cap.stop - 100.15 * 0.988) < 1e-9, '손절 폭은 상한 안');
+  assert.deepEqual(D.entRebase({ avg: 99.9, mk: { ent: 'rp' } }, { entry: 100, stopPct: 0.6, tg: 1.5 }), {}, '싸게 샀으면 그대로');
+  // 산 방식 표시: 예전 방식(maker)도 · 지정가로 사진 몫
+  assert.deepEqual(D.entTag({ mk: { share: 1 } }), { ent: 'mk' }); assert.deepEqual(D.entTag({ mk: { share: 0.4 } }), { ent: 'mt', esh: 0.4 });
+  assert.deepEqual(D.entTag({ mk: { ent: 'mt', share: 0.9 } }), { ent: 'mt', esh: 0.9 }); assert.deepEqual(D.entTag({}), {});
 });
 
 // 엔진: deskTry → codeBuy → broker (v212 검사와 같은 틀)
@@ -163,7 +171,8 @@ test('⑩ ⚙ deskEntry: 기본 step (단계별 계획) · maker = 예전 · 보
   // 보유: dk.ent · 비싸게(mt) 샀으면 손절 = 신호 때 구조 자리
   ({ e } = engine({ buy: async (st, m, krw) => ({ qty: krw / 1001.2, avg: 1001.2, cost: krw, fee: 0, mk: { ent: 'mt' } }) }));
   const r = await e.deskTry('KRW-A', X);
-  assert.equal(r.pos.dk.ent, 'mt'); assert.ok(Math.abs(r.pos.stop - 994) < 1e-9, `${r.pos.stop}`); assert.ok(Math.abs(r.pos.target - 1012) < 1e-9); assert.equal(r.pos.initStop, r.pos.stop);
+  assert.equal(r.pos.dk.ent, 'mt'); assert.ok(Math.abs(r.pos.stop - 1001.2 * 0.994) < 1e-9, `${r.pos.stop}`); assert.ok(Math.abs(r.pos.target - 1012) < 1e-9); assert.equal(r.pos.initStop, r.pos.stop);
+  assert.ok((1 - r.pos.stop / r.pos.entry) * 100 <= 0.6 + 1e-9, '손절 폭 ≤ 크기 계산 폭');
   // 안 사지면 이유를 셈 (오늘 miss)
   ({ e } = engine({ buy: async () => { throw Object.assign(new Error('🎯 단계별 매수에 안 사져서 사지 않았어요 (값이 신호보다 0.3% 올라 다시 안 걸음)'), { nofill: true, makerMiss: true }); } }));
   const hits = []; e.fnLaneHit = (...a) => hits.push(a);
@@ -193,4 +202,60 @@ test('⑫ 설정 · 화면 · 거래 기록 · 캐시', () => {
   for (const f of fs.readdirSync(new URL('../../app/js/', import.meta.url)).filter(f => f.endsWith('.js'))) assert.ok(sw.includes(`'js/${f}'`), f);
   // 손절·관문은 그대로: 다른 길(hunt)은 단계별 안 씀
   assert.doesNotMatch(read('app/js/hunt.js'), /step:/);
+});
+
+test('⑬ 검사: 값이 신호보다 0.3% 넘게 내려가면 다시 안 걸고 시장가도 안 삼 (실전·모의)', async () => {
+  const { br, log } = live({ books: [{ bid: 100, ask: 100.1 }, { bid: 99.5, ask: 99.6 }] });
+  await assert.rejects(br.buy({ positions: [] }, 'KRW-A', 20000, 100, { maker: step({ down: 0.3 }) }), e => e.makerMiss && /내려/.test(e.message));
+  assert.equal(log.filter(x => x.t === 'limit').length, 1); assert.equal(log.filter(x => x.t === 'market').length, 0);
+  // down 이 없으면 plan.maxMove (v222 ±0.3%) 를 씀
+  const z = live({ books: [{ bid: 100, ask: 100.1 }, { bid: 100, ask: 100.1 }, { bid: 100, ask: 100.1 }, { bid: 99.5, ask: 99.6 }] });
+  await assert.rejects(z.br.buy({ positions: [] }, 'KRW-A', 20000, 100, { maker: step(), maxMove: 0.3 }), e => e.makerMiss && /내려 시장가 안 함/.test(e.message));
+  assert.equal(z.log.filter(x => x.t === 'market').length, 0);
+  const br2 = new Broker({}, { mode: 'dry', feePct: 0.04, slippagePct: 0.05, capitalKRW: 1e6 });
+  const mk = { ...step({ down: 0.3 }), paperFill: async () => false, book: () => ({ bid: 99.5, ask: 99.6 }) };
+  await assert.rejects(br2.buy({ positions: [] }, 'KRW-A', 20000, 100, { maker: mk }), e => e.makerMiss && /내려/.test(e.message));
+});
+
+test('⑭ 검사: 길 관문(pre)이 막으면 다시 걸기·시장가 안 함 · 하나도 안 샀으면 안 사진 신호(makerMiss)로 셈', async () => {
+  const { br, log } = live({ books: [{ bid: 100, ask: 100.1 }] });
+  await assert.rejects(br.buy({ positions: [] }, 'KRW-A', 20000, 100, { maker: step({ pre: () => '전담 데스크 꺼짐' }) }), e => e.makerMiss && e.nofill && e.bookSkip && /주문 직전 안 삼: .*꺼짐/.test(e.message));
+  assert.equal(log.filter(x => x.t === 'limit').length, 1); assert.equal(log.filter(x => x.t === 'market').length, 0);
+  // 조금 사졌으면 산 만큼만 (남은 돈 안 삼)
+  const z = live({ books: [{ bid: 100, ask: 100.1 }], fills: { L1: { vol: 80, funds: 8000, state: 'cancel' } } });
+  let n = 0; const f = await z.br.buy({ positions: [] }, 'KRW-A', 20000, 100, { maker: step({ pre: () => (++n >= 1 ? '😴 쉼' : '') }) });
+  assert.equal(f.qty, 80); assert.equal(f.mk.cut, 'last'); assert.equal(z.log.filter(x => x.t === 'market').length, 0);
+  // 주문 직전 재확인(v222)이 막아도 하나도 안 샀으면 makerMiss
+  const y = live({ books: [{ bid: 100, ask: 100.1 }] });
+  let k = 0; y.br.preOrder = () => (++k >= 3 ? '서킷 브레이커 매수 중단 단계' : '');
+  await assert.rejects(y.br.buy({ positions: [] }, 'KRW-A', 20000, 100, { maker: step() }), e => e.makerMiss && e.lastNo && /브레이커/.test(e.why));
+  // 모의도
+  const br2 = new Broker({}, { mode: 'dry', feePct: 0.04, slippagePct: 0.05, capitalKRW: 1e6 });
+  const mk = { ...step({ pre: () => '😴 쉼' }), paperFill: async () => false, book: () => ({ bid: 100, ask: 100.1 }) };
+  await assert.rejects(br2.buy({ positions: [] }, 'KRW-A', 20000, 100, { maker: mk }), e => e.makerMiss && /쉼/.test(e.message));
+});
+
+test('⑮ 검사: 다시 거는 지정가가 거절되면 잠깐 뒤 한 번 더 · 시장가도 거절이면 안 사진 신호 (실패 아님)', async () => {
+  const { br, api, log } = live({ books: [{ bid: 100, ask: 100.1 }], fills: { L3: { vol: 199.8, funds: 19990 } } });
+  let c = 0; const bl = api.buyLimit; api.buyLimit = async (...a) => { if (++c === 2) { log.push({ t: 'rej' }); throw Object.assign(new Error('400 잔고 부족'), { status: 400 }); } return bl(...a); };
+  const f = await br.buy({ positions: [] }, 'KRW-A', 20000, 100, { maker: step() });
+  assert.equal(log.filter(x => x.t === 'rej').length, 1); assert.equal(f.mk.ent, 'rp'); assert.equal(log.filter(x => x.t === 'market').length, 0);
+  const z = live({ books: [{ bid: 100, ask: 100.1 }] });
+  z.api.buyLimit = async () => { throw Object.assign(new Error('400 잔고 부족'), { status: 400 }); };
+  z.api.buyMarketKRW = async () => { throw Object.assign(new Error('400 잔고 부족'), { status: 400 }); };
+  await assert.rejects(z.br.buy({ positions: [] }, 'KRW-A', 20000, 100, { maker: step() }), e => e.makerMiss && e.nofill && /거절/.test(e.message));
+});
+
+test('⑯ 검사: 데스크 계획에 down·pre · pre 는 데스크 꺼짐·그림자 · 안 산 날은 끝난 때로 · 코드 매수 기다림 120초', async () => {
+  mem.clear(); BK.bookClear?.();
+  S.save(D.DK.key, { rows: Array.from({ length: 30 }, (_, i) => ({ m: 'KRW-A', t: 1e12 + i * 3600e3, net: 0.5, fill: 1, win: 1 })), open: [] });
+  const { e, buys } = engine();
+  await e.deskTry('KRW-A', X);
+  const mk = buys[0].plan.maker;
+  assert.equal(mk.step.down, D.DK.pxDrift); assert.equal(typeof mk.step.pre, 'function');
+  e.deskWarnNo = () => ''; assert.equal(mk.step.pre(), '');
+  e.cfg.deskMode = 'off'; assert.match(mk.step.pre(), /꺼짐/); e.cfg.deskMode = 'shadow'; assert.match(mk.step.pre(), /그림자/); e.cfg.deskMode = 'auto';
+  e.st.kill = true; assert.match(mk.step.pre(), /멈춤/); e.st.kill = false;
+  assert.match(read('app/js/codebuy.js'), /codeDone\(ms = 120e3\)/);
+  assert.match(read('app/js/desk.js'), /dayBump\(ds, 'miss', Date\.now\(\)\)/);
 });

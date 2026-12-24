@@ -43,7 +43,7 @@ export function lastNoOf(eng, m, key) {
 
 export const methods = {
   // 🔧 v204 검사: 회의 결재·선발대·✂ 나머지가 코드 매수 주문이 끝나길 기다림 (그 매수가 보유 수·하루 횟수에 들어간 뒤 block 이 봄)
-  async codeDone(ms = 60e3) { for (const t0 = Date.now(); this.codeIn && Date.now() - t0 < ms;) await new Promise(r => setTimeout(r, 50)); return !this.codeIn; },
+  async codeDone(ms = 120e3) { for (const t0 = Date.now(); this.codeIn && Date.now() - t0 < ms;) await new Promise(r => setTimeout(r, 50)); return !this.codeIn; }, // 🔧 v225 검사: 🎯 단계별 매수 (20 + 2×10초 + 취소 확인) 도 끝날 때까지 기다림
   // 코드 매수를 못 하는 이유 ('' 이면 됨) · via: 매수 유형 (🔁·🆕 은 더 엄하게)
   //  o.anyAuto: ⏳ 그림자 줄도 실제 매수와 같은 후보만 적게 (자동 매수 여부만 빼고 봄)
   codeNo(m, now = Date.now(), via = null, o = {}) {

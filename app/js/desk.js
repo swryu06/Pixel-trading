@@ -52,22 +52,32 @@ export const deskMaxOf = cfg => { const n = Math.round(+cfg?.deskMaxOpen); retur
 export const DESK_ENTRY = ['step', 'maker']; // 🎯 v225 'step' 지정가 → 재호가 → 조건부 시장가 · 'maker' 예전 (지정가 20초 → 안 사지면 안 삼)
 export const deskEntryOf = cfg => (DESK_ENTRY.includes(cfg?.deskEntry) ? cfg.deskEntry : 'step');
 export const ENT_KO = Object.freeze({ mk: '지정가', rp: '재호가', mt: '시장가 따라 사기' });
-// 🎯 v225 시장가 따라 사기 전 기대 다시 세기 (같은 데스크 기대 공식): 손절은 구조 자리 그대로 · 목표는 같은 값 · 지금 매도호가에서 폭을 다시 셈
-//  돌려줌 { no: '' | 이유, en, need, s, tg } · 손절 폭이 상한(cap)을 넘으면 안 삼 (손절을 넓히지 않음)
+// 🎯 v225 보유 dk 에 붙일 산 방식 (마지막 단계) + 🔧 v225 검사: 지정가(처음·재호가)로 사진 몫 esh · 예전 방식(maker)도 지정가로 다 사졌으면 mk · 일부면 mt
+export function entTag(f) {
+  const mk = f?.mk; if (!mk) return {};
+  const sh = Number.isFinite(+mk.share) ? +mk.share : null, ent = mk.ent || (sh == null ? null : sh >= 1 ? 'mk' : 'mt');
+  return { ...(ent ? { ent } : {}), ...(sh != null && sh < 1 ? { esh: sh } : {}) };
+}
+// 🎯 v225 시장가 따라 사기 전 기대 다시 세기 (같은 데스크 기대 공식) · 실제 보유와 같은 모양 (entGeo · entRebase 와 한 규칙)
+//  🔧 v225 검사: 손절 폭은 늘 정한 % (산 값 기준 · 손실 한도·크기 계산 그대로 · 넓히지 않음) · 신호보다 비싸면 목표는 신호 때 값 (남은 폭만) · 싸면 정한 목표 %
+//  돌려줌 { no: '' | 이유, en, need, s, tg } · 구조 손절 자리 아래면 안 삼
+export const entGeo = ({ ask, entry, stopPct, tg }) => ({ s: stopPct, t: ask > entry ? (entry * (1 + tg / 100) / ask - 1) * 100 : tg });
 export function stepEv({ ask, entry, stopPct, tg, rt, need, cap = 1.2, prof = null, rows = [] } = {}) {
   if (!(ask > 0 && entry > 0 && stopPct > 0 && tg > 0)) return { no: '기대 모름' };
-  const sL = entry * (1 - stopPct / 100), tL = entry * (1 + tg / 100), s = r3((ask - sL) / ask * 100), t = r3((tL / ask - 1) * 100);
-  if (!(t > 0)) return { no: '목표까지 남은 폭 없음', s, tg: t };
+  const sL = entry * (1 - stopPct / 100), g = entGeo({ ask, entry, stopPct, tg }), s = r3(g.s), t = r3(g.t);
+  if (ask <= sL) return { no: '구조 손절 자리 아래로 내려감', s, tg: t };
+  if (!(t > 0.1)) return { no: '목표까지 남은 폭 없음', s, tg: t }; // entRebase 가 목표를 신호 값으로 두는 폭 (> 0.1%)과 같게
   if (s > cap + 1e-9) return { no: `손절 폭 −${s}% > ${cap}%`, s, tg: t };
   const p = hitEst(prof, rows, s, t), en = expNet(p, s, t, rt);
   return { no: en >= need ? '' : `다시 센 기대 ${en}% < ${need}%`, en, need, s, tg: t };
 }
-// 🎯 v225 보유에 붙일 산 방식 · 비싸게 사졌으면 손절·목표를 신호 때 값(구조 자리 · 같은 목표)으로 (손절 폭은 상한 안)
-export function entRebase(f, { entry, stopPct, tg, cap = 1.2 } = {}) {
+// 🎯 v225 보유에 붙일 산 방식 · 비싸게 사졌으면 목표를 신호 때 값으로 (stepEv 와 같은 entGeo 규칙)
+//  🔧 v225 검사: 손절은 안 바꿈 (산 값 × (1 − 정한 %) = 크기·하루 손실 한도를 정한 폭 · 구조 자리보다 늘 위라 넓어지지 않음)
+export function entRebase(f, { entry, stopPct, tg } = {}) {
   const ent = f?.mk?.ent, avg = +f?.avg;
-  if (!ent || !(avg > 0) || !(entry > 0) || !(avg > entry)) return {};
-  const stop = Math.max(entry * (1 - stopPct / 100), avg * (1 - cap / 100)), target = entry * (1 + tg / 100);
-  return { stop, initStop: stop, ...(target > avg * 1.001 ? { target } : {}) };
+  if (!ent || !(avg > 0) || !(entry > 0) || !(stopPct > 0) || !(avg > entry)) return {};
+  const target = entry * (1 + tg / 100);
+  return target > avg * 1.001 ? { target } : {};
 }
 // 🎯 v225 산 방식별 성적: [{ k, ko, n, win, sum }]
 export function entStats(trades = [], mode = null) {
@@ -788,8 +798,8 @@ export const methods = {
       let sn = null; try { sn = this.deskStudySnap?.(m, x, now) || null; } catch { sn = null; } // 🎓 v215 오답노트용 산 때 표시
       const r = await this.codeBuy({ m, name: x.name, px: x.entry, last: x.last, stopPct: x.stopPct, targetPct: x.tg, via: 'desk', tag: '🎯', who: 'DESK', text: `🎯 ${nm(m)}: ${x.why} → 매수${sizeK < 1 ? ` (×${sizeK} · 실전 ${n + 1}/${DK.halfN})` : ''}`,
         sizeK, su: x.su || undefined, spread: x.sp, depth, maxMove: DK.pxDrift, /* 🔧 v222 호가·매수호가를 기다린 뒤에도 ±0.3% */ ...(x.mkt ? {} : { maker: this.deskMaker(m, x) }), thesis: `🎯 전담 데스크: ${x.why} · 기대 ${x.en}%`,
-        extra: (f = null) => ({ maxMin: DK.maxMin, beR: DK.beR, dk: { f: Object.keys(x.f).filter(k => x.f[k] && k !== 'F').join(''), en: x.en, ...(sn ? { sn } : {}), ...(f?.mk?.ent ? { ent: f.mk.ent } : {}) }, ...entRebase(f, { entry: x.entry, stopPct: x.stopPct, tg: x.tg, cap: x.cap > 0 ? x.cap : 1.2 }) }) }, now); // 🎯 v225 산 방식 · 비싸게 사졌으면 손절·목표는 신호 때 값
-      if (r?.miss) { const ds = this.deskS(); dayBump(ds, 'miss', now); this.dkSaveLater(); try { this.fnLaneHit?.('desk', null, String(r.no || '안 사짐').replace(/^.*\((.*)\)$/, '$1')); } catch { /* 기록만 */ } } // 🎯 v225 안 산 이유 셈
+        extra: (f = null) => ({ maxMin: DK.maxMin, beR: DK.beR, dk: { f: Object.keys(x.f).filter(k => x.f[k] && k !== 'F').join(''), en: x.en, ...(sn ? { sn } : {}), ...entTag(f) }, ...entRebase(f, { entry: x.entry, stopPct: x.stopPct, tg: x.tg }) }) }, now); // 🎯 v225 산 방식 · 비싸게 사졌으면 목표는 신호 때 값
+      if (r?.miss) { const ds = this.deskS(); dayBump(ds, 'miss', Date.now()); /* 🔧 v225 검사: 안 산 게 정해진 때 (최대 ~1분 뒤) */ this.dkSaveLater(); try { this.fnLaneHit?.('desk', null, String(r.no || '안 사짐').replace(/^.*\((.*)\)$/, '$1')); } catch { /* 기록만 */ } } // 🎯 v225 안 산 이유 셈
       if (r?.pos) { try { this.deskStudyBuy?.(r.pos, sn); } catch { /* 🎓 기록만 */ } const ds = this.deskS(); dayBump(ds, 'buy', now); this.deskSaveS(ds); try { this.fnLaneHit?.('desk', 'buy'); } catch { /* 기록만 */ } }
       return r;
     } finally { this.dkBuying = false; }
@@ -799,8 +809,22 @@ export const methods = {
     const paper = !this.broker?.live, T = DK.makerMs / 1e3;
     if (deskEntryOf(this.cfg) === 'maker') return { T, skip: true, ...(paper ? { paperFill: () => this.deskPaperFill(m, x.entry) } : {}) };
     const ev = ask => stepEv({ ask, entry: x.entry, stopPct: x.stopPct, tg: x.tg, rt: x.rt, need: x.need, cap: x.cap > 0 ? x.cap : 1.2, prof: x.prof || null, rows: (() => { try { return this.deskL().rows.filter(r => r.m === m); } catch { return []; } })() }).no;
-    return { T, skip: true, step: { ref: x.entry, rp: DK.rpN, rpT: DK.rpMs / 1e3, drift: DK.stepDrift, ev },
+    const pre = () => { const md = deskModeOf(this.cfg); if (md !== 'auto') return md === 'off' ? '전담 데스크 꺼짐' : '전담 데스크 그림자만'; return this.deskStepNo(m); }; // 🔧 v225 검사: 다시 걸기·시장가 전 길 관문
+    return { T, skip: true, step: { ref: x.entry, rp: DK.rpN, rpT: DK.rpMs / 1e3, drift: DK.stepDrift, down: DK.pxDrift, ev, pre },
       ...(paper ? { paperFill: (bid = x.entry, ms = DK.makerMs) => this.deskPaperFill(m, bid, ms), book: () => { const b = bookNow(m), k = this.dkBk?.[m]; return b?.bid > 0 ? b : k && Date.now() - k.at <= 6e3 ? { bid: +k.units?.[0]?.bid_price, ask: +k.units?.[0]?.ask_price } : null; } } : {}) };
+  },
+  // 🔧 v225 검사: 단계별 매수 도중 다시 볼 관문 ('' 이면 됨) · 자기 매수(보유 수·하루 횟수·사는 중 잠금)는 이미 셈 → 세는 관문은 빼고 봄
+  deskStepNo(m, now = Date.now()) {
+    try {
+      if (this.st?.kill) return '새 매수 멈춤';
+      { const mw = this.macroBlock?.(); if (mw) return mw; }
+      if (this.st?.upBlock?.[m] > now) return '업비트 유의·거래지원 종료 공지';
+      if (this.st?.reMeet?.market === m) return '🔁 재회의 기다리는 중';
+      { const hp = this.hourPaused?.(); if (hp) return hp; }
+      let tr = []; try { tr = J.trades(); } catch { tr = []; }
+      const r = coinRest(tr, m, now, this.cfg.mode); if (r) return `😴 ${r.why}`;
+      return this.deskWarnNo(m, now) || '';
+    } catch (e) { return `확인 실패: ${e?.message || e}`; }
   },
   // 🔧 v212 검사: 모의 모드 지정가 = 그림자와 같게 (20초 안에 매수호가 아래로 체결이 찍혀야 사짐)
   async deskPaperFill(m, bid, T = DK.makerMs, step = 500) {
