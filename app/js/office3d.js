@@ -1064,6 +1064,7 @@ function makeRenderer(office, host, wrap, renderer) {
     frame,
     anchor: k => anchors[k] || null,
     boardPoint() { const b = boardRect(), r = renderer.domElement.getBoundingClientRect(); return { x: r.left + (b.l + b.r) / 2, y: r.top + (b.t + b.b) / 2 }; },
+    boardHit(cx, cy) { const b = boardRect(), r = renderer.domElement.getBoundingClientRect(), x = cx - r.left, y = cy - r.top; return x >= b.l && x <= b.r && y >= b.t && y <= b.b; }, // 💬 v226.10 말풍선이 덮어도 칠판이 먼저
     project: (x, y, h = 0) => { const [X, Z] = toWorld(x, y); return proj(X, h, Z); },
     walking: k => !!chars[k]?.path.length, // 🚶 산책 단계는 3D 사람이 도착한 뒤에 넘어감 (office.js)
     where: k => (chars[k] ? { x: chars[k].pos.x, z: chars[k].pos.z, walking: chars[k].path.length > 0, sit: chars[k].sit } : null),

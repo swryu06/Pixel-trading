@@ -10,7 +10,7 @@ import { Engine, EXIT_LABEL, MODE_LABEL } from './engine.js';
 const ML = m => MODE_LABEL[m] || '가상';
 import { ROSTER, socialLine, riskKo } from './agents.js';
 import { social, _resetSocial, relayVersion } from './social.js';
-import { PHASE_LABEL, toHM } from './schedule.js';
+import { PHASE_LABEL, toHM, kstDay } from './schedule.js';
 import * as S from './store.js';
 import * as J from './journal.js';
 import * as XB from './scorelearn.js';
@@ -504,7 +504,7 @@ const reloadSafe = async () => {
 const bkMsg = t => { const el = $('#bk-msg'); if (el) el.textContent = t; const el2 = $('#bk-day'); if (el2) el2.textContent = t; };
 const bkDone = () => S.save('bkDay', engine.ph().kst.date);
 async function saveBackup() {
-  const b = makeBackup(S.backupLS()), name = `pixel-trading-backup-${b.at.slice(0, 10)}.json`;
+  const b = makeBackup(S.backupLS()), name = `pixel-trading-backup-${kstDay(b.at)}.json`;
   const blob = new Blob([JSON.stringify(b)], { type: 'application/json' });
   const file = typeof File === 'function' ? new File([blob], name, { type: 'application/json' }) : null;
   try {
@@ -517,7 +517,7 @@ async function saveBackup() {
 async function loadBackup(file) {
   if (S.bigRO()) { bkMsg('💽 다른 창에서 이 앱이 켜져 있어 이 창에선 불러올 수 없어요 · 다른 창을 닫으면 이 창이 이어받아요 (잠시 뒤 다시)'); return; } // 🔧 v180 재검사: 읽기만 하는 창은 큰 기록을 못 써 불러온 기록이 사라짐
   let obj; try { obj = JSON.parse(await file.text()); } catch { $('#bk-msg').textContent = '✗ 파일을 읽지 못했습니다.'; return; }
-  if (obj?.app && !confirm(`${String(obj.at || '').slice(0, 10)} 백업으로 기록을 덮어씁니다. 지금 보유 코인·키·가상/실전 모드·전달 서버는 그대로 둡니다. 계속할까요?`)) return;
+  if (obj?.app && !confirm(`${kstDay(obj.at) || String(obj.at || '').slice(0, 10)} 백업으로 기록을 덮어씁니다. 지금 보유 코인·키·가상/실전 모드·전달 서버는 그대로 둡니다. 계속할까요?`)) return;
   let r;
   try { r = restoreBackup(obj, S.backupLS(), { big: S.isBigKey }); } catch (e) { r = { ok: false, n: 0, why: `불러오다 멈췄습니다 (${e?.message || e}) · 앱을 다시 켭니다`, failed: [], cut: {}, partial: true, threw: true }; }
   const msg = restoreMsg(r);
@@ -560,7 +560,7 @@ const ui = {
   toss: (from, to) => office.toss(from, to),
   gather: (froms, to) => office.gather(froms, to),
   render: e => render(e),
-  recap: () => openRecap(),
+  recap: d => openRecap(d || undefined), // 🕛 v226.10 근무가 있던 날짜로
   levels: l => office.setLevels(l),
   sellMeet: on => office.sellMeeting(on),
   consensusAll: d => { try { cncard?.set(d); } catch { /* 🤝 v197 그림만 */ } },
@@ -857,7 +857,7 @@ function openRecap(date = engine.ph().kst.date) {
   const mvp = r.mvp ? `${nameOf(r.mvp.a)} (${lv[r.mvp.a]?.title || ''}) · 오늘 적중 ${r.mvp.hit}% (${r.mvp.n}건)` : '아직 채점된 예측이 부족해요';
   showCard(`<div class="recap"><header><b>📋 ${esc(date)} 결산</b><span>${ML(engine.cfg.mode)}</span><button data-x aria-label="닫기">✕</button></header>
     <p class="big ${signCls(r.pnl)}">${r.pnl > 0 ? '+' : ''}${won(r.pnl)}원</p>
-    <div class="grid3"><div><span>거래</span><b>${r.n}회</b></div><div><span>이긴 거래</span><b>${r.wins}회</b></div><div><span>AI 비용</span><b>${won(engine.st.day.aiKRW)}원</b></div></div>
+    <div class="grid3"><div><span>거래</span><b>${r.n}회</b></div><div><span>이긴 거래</span><b>${r.wins}회</b></div><div><span>AI 비용</span><b>${won(engine.st.day.date === date ? engine.st.day.aiKRW : J.dayCost(date))}원</b></div></div>
     <div class="mvp">🏆 오늘의 MVP: ${esc(mvp)}</div>
     ${S.load('bkDay', '') !== date ? `<p class="note">💾 오늘 기록을 아직 백업 안 했어요 (키·비밀번호는 안 들어감). <button type="button" class="mini" id="bk-today">지금 백업</button> <span id="bk-day"></span></p>` : ''}
     ${r.best ? `<p>최고 거래: ${esc(r.best.name)} ${r.best.pct > 0 ? '+' : ''}${r.best.pct}% (${EXIT_LABEL[r.best.why] || ''})</p>` : ''}

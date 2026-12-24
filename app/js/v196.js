@@ -26,7 +26,7 @@ export const methods = {
         if (u > now) { this.ui.say('GUARD', `🧨 ${res.name}: 지지 아래로 진짜 무너진 봉(거래대금 1.5배↑ · 아래쪽 마감)이 나와 ${Math.ceil((u - now) / 60e3)}분 동안 안 삽니다.`); return 'rdrop'; }
         const cap = suCapOf(this.cfg), raw = res.plan?.su ? res.plan.suRaw : null; // 🔧 v199 손절 폭 상한(1.2%)도 (잘라서 지지 위에 걸지 않음)
         if (fin(raw) && raw > cap + 1e-9) { this.ui.say('GUARD', `🛑 ${res.name}: 손절이 너무 멀어 안 삼 (📐 ${SU_KO[res.plan.su] || res.plan.su} 무효선까지 −${raw.toFixed(2)}% > ${cap < capOf(this.cfg) ? '손절 폭 상한' : '손실 한도'} ${cap}%).`); return 'sufar'; }
-        if (isS2(res.plan?.su)) { const g = s2Gate(res.plan.su, J.trades(), this.cfg.mode, now); if (g?.rest) { this.ui.say('GUARD', `😴 ${res.name}: 📐 ${SU_KO[res.plan.su] || res.plan.su} 은 성적이 나빠 쉬는 중 (${g.rest.why} · ${new Date(g.rest.until).toLocaleDateString('ko-KR')}까지) → 안 삽니다.`); return 's2rest'; } } // 🟢 v208 자리별 쉼 (최근 15번 합계 − → 3일)
+        if (isS2(res.plan?.su)) { const g = s2Gate(res.plan.su, J.trades(), this.cfg.mode, now); if (g?.rest) { this.ui.say('GUARD', `😴 ${res.name}: 📐 ${SU_KO[res.plan.su] || res.plan.su} 은 성적이 나빠 쉬는 중 (${g.rest.why} · ${new Date(g.rest.until).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' })}까지) → 안 삽니다.`); return 's2rest'; } } // 🟢 v208 자리별 쉼 (최근 15번 합계 − → 3일)
       }
       // ⏳ 대기 작전: 지금 칸이 모자라면(작전 도착 때는 점수판·다인·📐 가 없음) 작전을 세운 회의의 칸(cf0)에 새 칸(승우 재확인)을 바꿔 끼움
       const inp = confInput(res);

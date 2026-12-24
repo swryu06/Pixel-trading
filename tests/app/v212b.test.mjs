@@ -60,7 +60,9 @@ test('🌒 체결·호가 기술: 40줄 · 평균 > 0 · t ≥ 2 · 🧪 ✗ 아
   assert.deepEqual(X.flowRows([{ t: 1, v: 5e6, b: 1, p: 100 }, { t: 2, v: 1, b: 0 }]), [[1, 5e6, true, 100]], '값 없는 옛 기록은 뺌');
 });
 
-const rowsDn = (n, days, net, dn = 'N', t0 = Date.now() - days * DAY) => Array.from({ length: n }, (_, i) => ({ t: t0 + Math.floor(i * days / n) * DAY + i * 60e3, m: 'KRW-A', net: net(i), fill: 1, dn }));
+// 🕛 v226.10 어제 한국 낮 12시 기준 (자정 근처에 돌리면 i분씩 더한 줄이 다음 날로 넘어가 '2일'이 3일이 되던 것)
+const NOON = Math.floor((Date.now() + 9 * 3600e3) / DAY) * DAY - 9 * 3600e3 + 12 * 3600e3 - DAY;
+const rowsDn = (n, days, net, dn = 'N', t0 = NOON - days * DAY) => Array.from({ length: n }, (_, i) => ({ t: t0 + Math.floor(i * days / n) * DAY + i * 60e3, m: 'KRW-A', net: net(i), fill: 1, dn }));
 test('🔍 다인 감사 그림자 → 실전: 막았을 줄 30줄 · 3일 · 평균 < 0 · t ≤ −2 · 🧪 · 실전 뒤 최근 20줄 평균 ≥ 0 이면 되돌림', () => {
   const bad = i => (i % 4 ? -0.4 : 0.1);
   assert.equal(X.dnStep({}, rowsDn(29, 4, bad)).s.live, false);

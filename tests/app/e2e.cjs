@@ -158,8 +158,16 @@ const goTab = async (page, n) => { if (await page.isVisible(`nav.tabs [data-tab=
     await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/scalp-office.png' });
     // 📈 회의실 화이트보드를 누르면 시완 예측 차트
     // 🏢 v193 픽셀·3D 공통 (화이트보드 화면 위치)
-    // 🧪 v226.8 직원 말풍선(예: 유진 공부 결과 9초, 누르면 직원 카드)이 화이트보드를 덮을 수 있음 → 그 자리에 사무실 그림이 드러날 때 누름 (CPU 바쁠 때 가끔 실패하던 원인)
-    const bp = await page.waitForFunction(() => { const p = window.__office.boardPoint(), el = document.elementFromPoint(p.x, p.y); return el?.tagName === 'CANVAS' && p; }, null, { timeout: 20000, polling: 100 }).then(h => h.jsonValue(), async () => { console.log('scalp board covered by:', await page.evaluate(() => { const p = window.__office.boardPoint(), el = document.elementFromPoint(p.x, p.y); return el ? el.tagName + '.' + el.className + ' ' + (el.closest('.bubble')?.textContent || el.textContent || '').slice(0, 80) : 'none'; })); return null; });
+    // 💬 v226.10 말풍선이 화이트보드를 덮어도 칠판이 먼저: 일부러 말풍선 하나를 칠판 위에 올려 두고 그 자리를 누름 (예전엔 직원 카드가 열렸음)
+    const cover = () => page.evaluate(() => {
+      const o = window.__office, p = o.boardPoint(), k = o.who(Object.keys(o.people).find(x => !o.people[x].walking && !o.people[x].path?.length) || Object.keys(o.people)[0]);
+      if (!o.bubbles[k]?.classList.contains('show')) o.say(k, '시험: 칠판 위 말풍선 · 여기를 눌러도 칠판이 열려야 해요');
+      const b = o.bubbles[k], ov = o.ov.getBoundingClientRect(); b.style.left = (p.x - ov.left - b.offsetWidth / 2) + 'px'; b.style.top = (p.y - ov.top - b.offsetHeight / 2) + 'px';
+      const el = document.elementFromPoint(p.x, p.y);
+      return { x: p.x, y: p.y, covered: !!el?.closest('.bubble'), at: el ? el.tagName + '.' + el.className : '' };
+    });
+    await cover(); await page.waitForTimeout(300); const bp = await cover(); // 말풍선 나타나는 움직임(.12s)이 끝난 뒤
+    if (!bp.covered) console.log('scalp board: bubble did not cover the board point', bp.at);
     if (bp) await page.mouse.click(bp.x, bp.y);
     const simChart = await page.waitForFunction(() => /60분 뒤 가격/.test(document.querySelector('#sv-lines')?.textContent || '') && document.querySelector('#sv-cv')?.width > 100, null, { timeout: 10000 }).then(() => true, () => false);
     await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/scalp-simchart.png' });
@@ -169,9 +177,9 @@ const goTab = async (page, n) => { if (await page.isVisible(`nav.tabs [data-tab=
     const dain = await dainCheck(page, false); // 🧑‍⚖️ v191 도현 빼기: 다인이 증명 전에도 거름 (그림자 표시 대신 '도현 빼기')
     const zoLine = JSON.parse(localStorage_console || '[]').some(x => x.who === 'INSP' && /🧑‍⚖️ 도현 빼기/.test(x.text));
     const suOn = JSON.parse(localStorage_console || '[]').some(x => /📐 후보 \d+\. 비트코인: 고른 코인/.test(x.text)); // 🔧 v195 검사: 📐 켬 흐름으로 후보를 골랐음
-    const res = { suOn, zoLine, simChart, meetWhy, calls: [...new Set(calls)], pending: st.pending, scalp: st.positions[0].scalp, via: st.positions[0].via, posText, taroHasScalp: /scalp1m5m/.test(prompts.TARO || ''), novaScalp: /스캘핑\(20~60분 매매\)/.test(prompts.NOVA || ''), vibeCommunity: /fearGreed/.test(prompts.VIBE || '') && /83.5/.test(prompts.VIBE || '') && /BTC breaking out/.test(prompts.VIBE || '') && /Bluesky 받음/.test(prompts.VIBE || ''), crewOk, codeCrew: !['DIANA', 'LEVI', ...(/타이밍 그림자/.test(prompts.BLITZ || '') ? [] : ['BLITZ']), 'AGGR', 'NEUT', 'CONS'].some(c => calls.includes(c)) && (!calls.includes('BLITZ') || calls.filter(c => c === 'BLITZ').length === 1) && JSON.parse(localStorage_console || '[]').some(x => /코드 계산/.test(x.text)), riskTeam: /태오\(공격형\)/.test(prompts.ACE || '') && !calls.includes('GUARD') && /시장가 매수 \d+%/.test(prompts.ACE || ''), zenScalp: !calls.includes('ZEN') && /공정 판정 원칙/.test(prompts.ACE || '') && /🧑‍⚖️ 도현 빼기: 도현 판정 없이/.test(prompts.ACE || '') && /도현 판정: 없음/.test(prompts.ACE || '') && /숫자 근거/.test(prompts.ACE || ''), errors };
+    const res = { boardCovered: bp.covered, suOn, zoLine, simChart, meetWhy, calls: [...new Set(calls)], pending: st.pending, scalp: st.positions[0].scalp, via: st.positions[0].via, posText, taroHasScalp: /scalp1m5m/.test(prompts.TARO || ''), novaScalp: /스캘핑\(20~60분 매매\)/.test(prompts.NOVA || ''), vibeCommunity: /fearGreed/.test(prompts.VIBE || '') && /83.5/.test(prompts.VIBE || '') && /BTC breaking out/.test(prompts.VIBE || '') && /Bluesky 받음/.test(prompts.VIBE || ''), crewOk, codeCrew: !['DIANA', 'LEVI', ...(/타이밍 그림자/.test(prompts.BLITZ || '') ? [] : ['BLITZ']), 'AGGR', 'NEUT', 'CONS'].some(c => calls.includes(c)) && (!calls.includes('BLITZ') || calls.filter(c => c === 'BLITZ').length === 1) && JSON.parse(localStorage_console || '[]').some(x => /코드 계산/.test(x.text)), riskTeam: /태오\(공격형\)/.test(prompts.ACE || '') && !calls.includes('GUARD') && /시장가 매수 \d+%/.test(prompts.ACE || ''), zenScalp: !calls.includes('ZEN') && /공정 판정 원칙/.test(prompts.ACE || '') && /🧑‍⚖️ 도현 빼기: 도현 판정 없이/.test(prompts.ACE || '') && /도현 판정: 없음/.test(prompts.ACE || '') && /숫자 근거/.test(prompts.ACE || ''), errors };
     console.log(JSON.stringify(res, null, 1));
-    const ok = simChart && res.suOn && ['NOVA', 'VIBE', 'TARO', 'BULL', 'BEAR', 'ACE'].every(c => res.calls.includes(c)) && res.zoLine && !res.pending && res.scalp && /20분 뒤 점검|19분 뒤 점검/.test(posText) && res.taroHasScalp && res.novaScalp && res.vibeCommunity && res.crewOk && res.codeCrew && res.riskTeam && res.zenScalp && res.meetWhy && calcOk && ['meet', 'manual'].includes(res.via) && !errors.length && dain.said && dain.drawn && !dain.bad.length;
+    const ok = simChart && res.boardCovered && res.suOn && ['NOVA', 'VIBE', 'TARO', 'BULL', 'BEAR', 'ACE'].every(c => res.calls.includes(c)) && res.zoLine && !res.pending && res.scalp && /20분 뒤 점검|19분 뒤 점검/.test(posText) && res.taroHasScalp && res.novaScalp && res.vibeCommunity && res.crewOk && res.codeCrew && res.riskTeam && res.zenScalp && res.meetWhy && calcOk && ['meet', 'manual'].includes(res.via) && !errors.length && dain.said && dain.drawn && !dain.bad.length;
     if (!(dain.said && dain.drawn && !dain.bad.length)) console.log('dain:', JSON.stringify(dain));
     await browser.close(); srv.close();
     if (!ok) { console.log('SCALP E2E FAIL'); process.exit(1); }

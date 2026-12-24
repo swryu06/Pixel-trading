@@ -48,7 +48,7 @@ test('🟡 불빛: 그림자만 · 쉼 · 준비 중 (이유 함께)', () => {
 });
 
 test('🤔 깔때기 셈: 단계 · 이유 위 3개 · 마지막 거절 · 12개 넘으면 기타', () => {
-  const ds = { days: {} }, now = Date.now();
+  const ds = { days: {} }, now = Math.floor((Date.now() + 9 * 3600e3) / 86400e3) * 86400e3 + 3 * 3600e3 - 86400e3 /* 🕛 v226.10 어제 한국 낮 12시 (자정 직후 '몇 분 전'이 어제가 되어 깨지던 것) */;
   D.fuBump(ds, 'sig', '', 'KRW-A', now - 10 * 60e3); D.fuBump(ds, 'sig', '', 'KRW-B', now - 5 * 60e3);
   D.fuBump(ds, 'cf', '', 'KRW-A', now);
   for (let i = 0; i < 3; i++) D.fuBump(ds, null, '기대 0.1% < 0.3%', 'KRW-A', now - 4 * 60e3);

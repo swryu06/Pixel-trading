@@ -476,7 +476,7 @@ export const methods = {
         if (krw < 5000) return { no: `주문 금액 ${krw.toLocaleString()}원 < 빗썸 최소 5,000원` };
         if (this.st.positions.some(p => p.market === m) || this.st.pending?.market === m || this.fastIn || this.clIn) return { no: '그새 다른 길이 삼' };
         const b2 = this.csBlock(m); if (b2) return { no: b2 }; // 🔧 v200·v205 합침 검사: 자기 잠금(csIn·codeIn = m)은 빼고 봄 (예전엔 block 이 자기 잠금에 늘 막혀 코드 매수가 한 번도 안 됨)
-        this.st.day.trades += 1; this.st.day.cs = (this.st.day.cs || 0) + 1;
+        (this.dayNow?.() || this.st.day).trades += 1; this.st.day.cs = (this.st.day.cs || 0) + 1;
         if (this.autoOn) this.st.auto.bought += 1;
         this.st.csBuys = [...(this.st.csBuys || []), { t: now, m }].filter(b => now - bT(b) < 3600e3); this.csRunBuy = true;
         counted = true;
