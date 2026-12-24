@@ -564,7 +564,13 @@ try { dash = setupDash({ engine }); } catch { dash = null; } // 📱 v174 (실�
 function openConsole() { const c = $('#console'); if (!c) return; c.scrollIntoView({ behavior: 'smooth', block: 'start' }); c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash'); }
 function openBell() {
   const b = $('#bell'); if (b && !b.classList.contains('hide')) { b.click(); return; }
-  showTab('record'); const card = owner?.openOnly?.('jobscard'); try { (card || $('#jobscard'))?.scrollIntoView?.({ block: 'start' }); } catch { /* 화면만 */ }
+  // 🔧 v221.1 할 일이 없으면 📋 직무표 대신 🔔 최근 알림 (매수·매도·위험)
+  const hot = /매수|매도|손절|체결|🚨|⛔|멈춤|한도|브레이크|정지|유의|악재/;
+  const rows = logs.filter(l => l && hot.test(String(l.text || ''))).slice(-20).reverse();
+  const tm = t => { try { return new Date((+t || 0) + 9 * 3600e3).toISOString().slice(11, 16); } catch { return ''; } };
+  const list = rows.length ? rows.map(l => `<li><small class="muted">${esc(tm(l.t))} · ${esc(nameOf(l.who) || l.who || '')}</small><br>${esc(String(l.text || '').slice(0, 160))}</li>`).join('') : '<li class="muted">최근 알림이 없어요.</li>';
+  showCard(`<header><b id="sheet-name">🔔 알림</b><span>대표님 할 일 없음 · 최근 ${rows.length}개</span><button data-x aria-label="닫기">✕</button></header><ul class="bell-list" style="list-style:none;padding:0;margin:0;display:grid;gap:8px;max-height:60vh;overflow:auto">${list}</ul><p style="margin-top:10px"><button type="button" class="chip" id="bell-jobs">📋 직무표 보기</button></p>`);
+  $('#bell-jobs')?.addEventListener('click', () => { closeSheet(); showTab('record'); const card = owner?.openOnly?.('jobscard'); try { (card || $('#jobscard'))?.scrollIntoView?.({ block: 'start' }); } catch { /* 화면만 */ } });
 }
 try { cncard = setupCnCard({ $, S }); } catch { cncard = null; } // 🤝 v197
 try { floor = setupFloor({ engine, office, $, logs, getLast: () => lastResult, openConsole, onBell: openBell }); } catch (e) { floor = null; console.warn('사무실 위쪽 카드를 못 켬', e); }
