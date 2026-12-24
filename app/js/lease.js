@@ -30,6 +30,7 @@ export const LMSG = Object.freeze({
   SRV_DOWN: '☁️ 서버 프로그램 꺼짐 · 매도·손절만 (새 매수 막힘)',
   POL_SYNC: p => `☁️ 다른 기기에서 서버 정책을 '${{ off: '끔', view: '보기만', handoff: '이어 매매' }[p] || p}'(으)로 바꿔 이 폰도 맞췄어요${p === 'handoff' ? '' : ' · 화면을 꺼도 서버가 이어서 매매하지 않아요'}`, // 🔁 v227 반복 검사 5
   NO_KEYS: '⚠ 서버에 빗썸 키가 없어 화면을 끄면 아무도 손절을 못 봐요 · 앱을 열어 두거나 서버에서 sudo pt-keys', // 🔁 v227 반복 검사 8
+  OFF_POL: '⚠ ☁️ 서버 모드가 off 라 화면을 끄면 서버가 손절을 안 봐요 · 서버를 다시 켰으면 ⚙ ☁️ 서버 모드를 🔁 이어 매매로 바꾸세요', // 🔁 v227 반복 검사 15
   NO_TG: '⚠ 서버에 텔레그램이 없어요 → 서버가 매매하는 동안(폰이 꺼진 동안) 매매·손절 알림이 안 가요 (서버에서 sudo pt-keys)',
 });
 export const DEV_KEY = 'pt.devId', ME_KEY = 'pt.leaseMe', OFF_KEY = 'pt.leaseOff'; // 🔁 v227 반복 검사 12: OFF_KEY 펜스 꺼짐 때 정한 것 (보기만 · 기록 보내는 주인 번호) · 앱을 다시 켜도 그대로
@@ -126,8 +127,11 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
   }
   const view = () => ({ tg: L.tg ?? null, on: L.on, holder: L.holder, epoch: L.epoch, me: L.me, phase: L.phase, imported: L.imported, wanting: L.wanting, net: L.net, msg: L.msg, waitS: L.waitS, canOrder: canOrder(), badge: badge() });
   const noKeysRisk = () => { try { return L.keys === false && policyOf(cfg()) === 'handoff' && cfg()?.mode === 'live'; } catch { return false; } };
+  // 🔁 v227 반복 검사 15: 이 폰이 주인 · 서버 모드 off · 실전 보유(남은 주문) 있음 → 화면을 끄면 아무도 손절을 안 봄 (서버 끄기·다시 시작 뒤 이어 매매로 되돌리기를 잊은 경우)
+  const offPolRisk = () => { try { return side === 'phone' && L.on === true && L.me && L.imported && L.holder === 'phone' && policyOf(cfg()) === 'off' && cfg()?.mode === 'live' && !!hasWork(); } catch { return false; } };
   function badge() {
     if (L.on !== true) return '';
+    if (offPolRisk() && L.msg !== LMSG.SRV_DOWN) return '📱 폰 · ☁️off';
     if (side === 'phone' && L.me && L.holder === 'phone' && noKeysRisk()) return '📱 폰 · ⚠☁️키 없음'; // 🔁 v227 반복 검사 8: 화면을 끄면 아무도 손절을 못 봄
     if (L.me && L.holder === (side === 'server' ? 'server' : 'phone')) return side === 'server' ? '☁️ 서버' : L.msg === LMSG.SRV_DOWN ? '📱 폰 · ☁️꺼짐' : '📱 폰'; // 🔁 반복 6: 서버 프로그램 꺼짐 (새 매수 막힘)
     if (L.holder === 'server') return '☁️ 서버';
@@ -345,11 +349,15 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
     netOk();
     const j = r.j || {};
     let mine = L.epoch, was = L.me && L.imported;
+    // 🔁 v227 반복 검사 15: 받아 넣은 번호보다 새 번호로 이 폰이 주인 (부여 뒤 받아 넣기 전에 앱이 꺼짐 → 서버 프로그램 꺼짐 중 옛 번호로 주인 그대로 → 돌아옴)
+    //  → 조용히 새 번호로 바꾸지 않고 다시 받아 넣음 (서버가 그사이 산 코인·펜스 기록을 받아야 손절을 봄 · 옛 보유를 두 번 팔지 않게)
+    if (j.me === true && was && Number.isFinite(+j.epoch) && +j.epoch > 0 && +j.epoch !== persistedMe() && !(typeof j.lid === 'string' && j.lid && L.lid && j.lid !== L.lid)) { L.imported = false; L.unconf = false; bump(); was = false; apply(); }
     L.lidReset = false; takeInfo(j);
     if (L.lidReset) { L.lidReset = false; mine = 0; was = false; } // 🔁 v227 반복 검사 9: 새 임대 → 이 답으로 처음부터 (주인이면 다시 받아 넣음)
     if (L.on !== true) return;
     if (j.me && was && +j.epoch === mine) {
       L.msg = ''; apply();
+      if (offPolRisk() && !L.offPolSaid) { L.offPolSaid = true; try { say?.(LMSG.OFF_POL); } catch { /* 화면만 */ } } // 🔁 v227 반복 검사 15: 한 번만
       if (j.drain) coopRelease().catch(() => {});
       else if (policyOf(cfg()) === 'view' && now() >= (L.viewAt || 0)) coopRelease({ why: 'view' }).catch(() => {}); // 🔁 v227 검사: 보기만으로 바꿈 → 마지막 기록을 보내고 놓음 (서버가 바로 넘겨받음) · 🔁 반복 3: 서버가 못 맡는다고 하면 1분 뒤 다시
       return;
@@ -614,7 +622,8 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
     if (arg.on === false) { // 펜스 꺼짐 (서버 설치 전 · 급할 때 끔): v226 그대로 · 지난 근무 상태는 한 번만 되살림
       const first = L.on !== false, held = L.me && L.imported;
       // 🔁 v227 검사: 폰이 매매 주인이었으면(또는 펜스가 켜져 있다가 꺼졌는데 서버가 주인이 아니었으면) 서버는 보기만 → 폰에서 서버 근무를 켤 때까지 (두 곳이 같이 사지 않게)
-      const hold = arg.holder === 'phone' || (L.on === true && !held);
+      //  🔁 v227 반복 검사 15: 펜스 꺼짐에서 대표님이 서버 근무를 켠 뒤(서버 프로그램이 me 로 알려 줌) 다시 열림 → 보기만으로 돌아가지 않음 (그 보유의 손절)
+      const hold = (arg.holder === 'phone' && arg.me !== true) || (L.on === true && !held);
       if (first) { L.offHold = hold; if (hold) bump(); }
       L.on = false; L.me = false; L.imported = false; L.msg = L.offHold ? LMSG.OFF_HOLD : ''; L.phase = 'held';
       if (typeof arg.holder === 'string') L.holder = arg.holder;

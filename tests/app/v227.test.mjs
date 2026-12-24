@@ -296,7 +296,7 @@ test('🔁 연결: sw FILES · 설정 칸 · 배지 · 넘겨받는 중 · 문�
   assert.match(main, /tgMute\(v\.on !== false \? !v\.canOrder/);
   assert.match(main, /서버가 매매 중엔 불러오기 안 돼요/);
   for (const k of ['devId', 'leaseMe', 'syncMeta', 'leaseOn']) assert.ok(await_backup.SKIP.has(k), k);
-  for (const [k, v] of Object.entries(LE.LMSG)) assert.ok(v.length <= 40 || k === 'NO_TG' || k === 'NO_KEYS', k); // NO_TG · NO_KEYS 는 배지가 아니라 한 번 알림 (say)
+  for (const [k, v] of Object.entries(LE.LMSG)) assert.ok(v.length <= 40 || k === 'NO_TG' || k === 'NO_KEYS' || k === 'OFF_POL', k); // NO_TG · NO_KEYS · OFF_POL(15회차) 는 배지가 아니라 한 번 알림 (say)
   assert.equal(LE.LMSG.WAIT, '☁️ 서버에서 넘겨받는 중'); assert.equal(LE.LMSG.NET_CUT, '☁️ 서버 연결이 안 돼요 · 이 폰은 주문 못 해요');
   for (const f of ['lease.js', 'sync.js', 'synccore.js']) assert.equal(/claude-|opus|sonnet|haiku/i.test(read('app/js/' + f)), false, '모델 이름 없음 ' + f);
 });

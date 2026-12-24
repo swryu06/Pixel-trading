@@ -187,6 +187,7 @@ export async function handle(req, ctx) {
     if (ctl) {
       const P = ctl.lastPhone; // 🧰 마지막으로 본 v227 폰 (펜스 켜기 전 확인용)
       extra.lease = { ...ctl.summary(), on: ctl.fenceOn(), policy: ctl.lease.policy, scope: ctl.lease.scope, ready: ctl.readyEp === ctl.lease.epoch /* 🔁 v227 반복 검사 14: 주인 폰이 받아 넣기를 끝냈나 (pt-srv-stop 이 받는 중에 끄지 않게) */, ...(typeof ctl.phoneBeat === 'function' ? ctl.phoneBeat() : { beatAgoS: ctl.lease.holder === 'phone' ? Math.round(((ctl.now ? ctl.now() : Date.now()) - ctl.beatAt) / 1e3) : null }),
+        srvOff: typeof ctl.srvOffMine === 'function' ? !!ctl.srvOffMine() : false, // 🔁 v227 반복 검사 15
         seenAgoS: P ? Math.round(((ctl.now ? ctl.now() : Date.now()) - P.at) / 1e3) : null, seenProto: P ? P.proto : 0, seenPolicy: P ? P.policy : '' };
     }
     try {
@@ -197,6 +198,8 @@ export async function handle(req, ctx) {
       if (st === 'slow') return { code: 200, json: { ok: false, ...extra, err: '앱 느림 (답이 늦어요)' } };
       if (!st) return { code: 200, json: { ok: false, ...extra, err: '앱 준비 중' } };
       const out = sanitizeStatus(st, vals);
+      // 🔁 v227 반복 검사 15: 서버 앱이 지금 주문할 수 있나 (임대 요약이 앱 것을 덮으므로 따로) · 펜스 꺼짐에서 서버 근무를 켰나
+      if (extra.lease) extra.lease.appCan = !!(st && st.lease && st.lease.canOrder === true);
       return { code: 200, json: { ...out, ok: out.ok !== false, ...extra } };
     } catch (e) { return { code: 200, json: { ok: false, ...extra, err: safe(e) } }; }
   }
@@ -222,6 +225,8 @@ export async function handle(req, ctx) {
         if (!st || st.mode === 'live') return { code: 200, json: { ok: false, msg: '📱 폰이 실전 매매 중이에요 · 폰 근무를 먼저 끄세요' } };
       }
       const r = await ctx.bridge.cmd(c.cmd, c.cmd === 'settings' ? c.settings : c.arg);
+      // 🔁 v227 반복 검사 15: 펜스 꺼짐에서 서버 근무를 켬/끔 → 기억 (다시 열어도 보기만으로 안 돌아가게 · 끄기 확인이 서버 앱 보유를 보게)
+      if (ctl && !ctl.fenceOn() && r?.ok !== false && typeof ctl.setSrvOff === 'function') { if (buys) ctl.setSrvOff(true); else if (c.cmd === 'stop') ctl.setSrvOff(false); }
       return { code: 200, json: { ok: r?.ok !== false, msg: safe(r?.msg || '') } };
     } catch (e) { return { code: 200, json: { ok: false, msg: safe(e) } }; }
   }

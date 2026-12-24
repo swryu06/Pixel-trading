@@ -69,7 +69,7 @@ srv_busy() {  # 0 = 지금 다시 켜면 손절이 빔 (BUSY = server · phone �
   if [ -z "$J0" ] && [ "$FON" = 0 ] && { [ "$RC0" = 28 ] || [ "$RC0" = 52 ] || [ "$RC0" = 56 ]; }; then BUSY=unknown; return 0; fi
   [ -n "$J0" ] || return 1
   #  🔁 v227 반복 검사 7: 판단하는 node 가 죽으면(끊김 등) '모름' = 바쁨으로 (다시 켜서 손절이 비지 않게 · 5초 뒤 다시 봄)
-  BUSY=$(printf '%s' "$J0" | PT_FON="$FON" $NH node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { try { const j = JSON.parse(s), l = j.lease, fon = process.env.PT_FON === "1"; const pos = Array.isArray(j.positions) && j.positions.length > 0; const idle = j.ok === true && !j.running && Array.isArray(j.positions) && !pos; let o = ""; if (fon) { if (l && l.holder === "server" && !idle) o = l.policy === "view" ? "server-view" : "server"; else if (l && l.holder === "phone" && l.on !== false && l.policy !== "off" && !idle && (l.beatAgoS == null || l.beatAgoS > 15)) o = "phone"; } else if (j.ok !== true) { if (!(l && l.holder === "phone")) o = "unknown"; } else if (j.running && j.mode === "live" && pos && !(l && l.holder === "phone")) o = "v226"; process.stdout.write(o); } catch {} });' 2>/dev/null) || BUSY=unknown
+  BUSY=$(printf '%s' "$J0" | PT_FON="$FON" $NH node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { try { const j = JSON.parse(s), l = j.lease, fon = process.env.PT_FON === "1"; const pos = Array.isArray(j.positions) && j.positions.length > 0; const idle = j.ok === true && !j.running && Array.isArray(j.positions) && !pos; let o = ""; if (fon) { if (l && l.holder === "server" && !idle) o = l.policy === "view" ? "server-view" : "server"; else if (l && l.holder === "phone" && l.on !== false && l.policy !== "off" && !idle && (l.beatAgoS == null || l.beatAgoS > 15)) o = "phone"; } else if (j.ok !== true) { if (!(l && l.holder === "phone" && l.appCan !== true && l.srvOff !== true)) o = "unknown"; } else if (j.running && j.mode === "live" && pos && !(l && l.holder === "phone" && l.appCan !== true && l.srvOff !== true)) o = "v226"; process.stdout.write(o); } catch {} });' 2>/dev/null) || BUSY=unknown
   [ -n "$BUSY" ]
 }
 srv_guard() {  # $1 = 기다릴 초
@@ -433,7 +433,7 @@ else
   if /usr/local/bin/pt-fence on --wait 300; then FENCE=1; fi
 fi
 [ -n "$FENCE" ] && echo "급할 때 펜스 끄기: 먼저 폰으로 넘겨받고(📱 폰 표시) 폰·서버 근무를 끈 뒤 → sudo pt-fence off → 매매할 한 곳만 근무 켜기"
-echo "서버 프로그램을 끌 땐(다시 시작 포함): 폰 ⚙ ☁️ 서버 모드를 off 로 저장 → 근무 켜기로 넘겨받기(📱 폰 표시) → sudo pt-srv-stop (다시 시작은 --reboot)"
+echo "서버 프로그램을 끌 땐(다시 시작 포함): 폰 ⚙ ☁️ 서버 모드를 off 로 저장 → 근무 켜기로 넘겨받기(📱 폰 표시) → sudo pt-srv-stop (다시 시작은 --reboot) → 다시 켠 뒤 폰 서버 모드를 🔁 이어 매매로 되돌리기 (off 그대로면 화면을 끄면 아무도 손절을 안 봄)"
 echo "   (이어 매매 그대로면 SSH 로 오는 동안 앱이 잠들어 15초 뒤 서버가 다시 넘겨받아요 → 그때 끄면 아무도 손절을 못 내요)"
 
 IP=$(cat /var/lib/pt-relay/ip 2>/dev/null || echo '서버 IP')

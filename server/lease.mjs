@@ -354,6 +354,7 @@ export class LeaseCtl {
     //  🔁 v227 반복 검사 4: 받아 넣은 적이 없는 폰은 아님 → 죽거나 못 받아 넣으면 '끔' 에서도 다시 넘겨받음 (다시 켜기가 손절 공백을 영원히 만들지 않게)
     if (this.lease.holder === 'phone') { const r = this.readReady(); this.readyEp = r === this.lease.epoch ? r : -1; }
     this.offDirty = this.readOff();
+    this.srvOff = this.readSrvOff();
     return this;
   }
   // 🔁 v227 반복 검사 11: 펜스가 꺼진 동안 주인 폰이 매매했는데 마지막 보유 기록을 서버가 받았는지 { epoch, dirty } (다시 켜도 남게 파일로)
@@ -366,6 +367,17 @@ export class LeaseCtl {
     const f = path.join(this.d.dir, 'offsync.json');
     try { if (v) { writeFileSync(f + '.tmp', JSON.stringify(v), { mode: 0o600 }); renameSync(f + '.tmp', f); } else rmSync(f, { force: true }); } catch (e) { this.log('offsync 파일을 못 씀: ' + (e?.code || e?.message || e)); }
   }
+  // 🔁 v227 반복 검사 15: 펜스 꺼짐 · 폰이 임대 주인으로 남았는데 대표님이 서버 카드에서 서버 근무를 켬 (서버 앱이 혼자 매매) → 파일로 남김
+  //  서버 앱 페이지가 다시 열리거나 서버 프로그램이 다시 켜져도 보기만(offHold)으로 돌아가지 않게 · pt-srv-stop·설치·pt-keys 가 '폰 주인'으로 보고 끄지 않게
+  readSrvOff() { try { const o = JSON.parse(readFileSync(path.join(this.d.dir, 'srvoff.json'), 'utf8')); return Number.isInteger(o?.epoch) ? { epoch: o.epoch } : null; } catch { return null; } }
+  setSrvOff(on) {
+    const v = on ? { epoch: this.lease.epoch } : null;
+    if ((this.srvOff?.epoch ?? null) === (v?.epoch ?? null)) return;
+    this.srvOff = v;
+    const f = path.join(this.d.dir, 'srvoff.json');
+    try { if (v) { writeFileSync(f + '.tmp', JSON.stringify(v), { mode: 0o600 }); renameSync(f + '.tmp', f); } else rmSync(f, { force: true }); } catch (e) { this.log('srvoff 파일을 못 씀: ' + (e?.code || e?.message || e)); }
+  }
+  srvOffMine() { return !this.fenceOn() && !!this.srvOff && this.srvOff.epoch === this.lease.epoch; }
   offBlocks() { const o = this.offDirty, l = this.lease; return !!(o && o.dirty && l.holder === 'phone' && o.epoch === l.epoch); }
   // 주인 폰의 보유 기록이 거울과 같다고 폰이 알림 (sd false · 같은 번호·지문)
   stateSynced(b) { const st = this.mirror.info('state'); return b?.sd === false && !!st && !st.del && +b.sr === st.rev && typeof b.sh === 'string' && b.sh === st.h; }
@@ -567,7 +579,9 @@ export class LeaseCtl {
       this.beatAt = now;
       this.beat = { visible: !!b.visible, work: !!b.work, run: !!b.run, auto: !!b.auto, kill: !!b.kill, idle: !!b.idle, busy: !!b.busy, ready: b.ready !== false, mode: String(b.mode || '').slice(0, 8), proto: +b.proto || 0, at: now };
       if (b.visible || b.busy) { this.visibleAt = now; this.sleepAt = 0; this.sleepPending = false; }
-      if (b.ready === false) this.notReadyAt ??= now; else { this.notReadyAt = null; this.sleepPending = false; this.markReady(l.epoch); } // 🔁 v227 검사: 주인인데 아직 못 받아 넣음
+      // 🔁 v227 반복 검사 15: 옛 번호로 '받아 넣음'이라고 하는 주인 (서버 프로그램이 꺼진 동안 옛 번호로 주인 그대로) → 아직 못 받아 넣음과 같음 (이 번호의 펜스 기록도 줌)
+      const stale = Number.isFinite(+b.epoch) && +b.epoch > 0 && +b.epoch !== l.epoch;
+      if (b.ready === false || stale) this.notReadyAt ??= now; else { this.notReadyAt = null; this.sleepPending = false; this.markReady(l.epoch); } // 🔁 v227 검사: 주인인데 아직 못 받아 넣음
       // 🔁 v227 반복 검사: 받자마자 화면이 꺼진 채 아직 못 받아 넣은 주인 → 잠든 것과 같음 (바로 다시 넘겨받음)
       if (!b.visible && !b.busy && b.ready === false && !this.sleepAt) { this.sleepAt = now; this.sleepBusy = false; this.sleepPending = true; }
     }
@@ -585,7 +599,7 @@ export class LeaseCtl {
     const L = this.lease;
     const drain = this.me(b.dev) && L.phase === 'draining' && L.drainFor?.who === 'phone';
     // 🔁 v227 합치기: 받았지만 아직 받아 넣지 못한 주인 폰(ready false)에게는 펜스 기록도 (hb 가 GET /lease 보다 먼저 와도 잃지 않게 · 앱은 번호마다 한 번만 맞춤)
-    const fi = this.me(b.dev) && b.ready === false ? this.fiFor(b.dev) : {};
+    const fi = this.me(b.dev) && (b.ready === false || (Number.isFinite(+b.epoch) && +b.epoch > 0 && +b.epoch !== L.epoch)) ? this.fiFor(b.dev) : {};
     return { code: 200, json: { ...this.base(b.dev), on: this.fenceOn(), drain, rev: this.mirror.head, policy: L.policy, scope: L.scope, ...this.tgOf(), ...this.keysOf(), ...fi } };
   }
 
@@ -908,7 +922,7 @@ export class LeaseCtl {
     if (!(p >= 1)) { this.srvReady = false; return 'old'; }
     this.srvReady = true;
     if (!this.fenceOn()) { // v226 처럼 (폰이 가진 쪽이었으면 서버는 보기만)
-      this.legacyMe = this.lease.holder !== 'phone';
+      this.legacyMe = this.lease.holder !== 'phone' || this.srvOffMine(); // 🔁 v227 반복 검사 15: 펜스 꺼짐에서 서버 근무를 켰으면 다시 열어도 그대로 매매
       await this.serial(() => this.app.lease({ on: false, holder: this.lease.holder, epoch: this.lease.epoch, me: this.legacyMe, phase: 'held' }));
       return 'off';
     }
@@ -1015,6 +1029,7 @@ export class LeaseCtl {
     const on = this.fenceOn();
     // 🔁 v227 반복 검사 11: 펜스가 꺼짐 · 폰이 임대 주인 → 그 폰이 v226 처럼 매매할 수 있음 → 잠들 때 '다 보냄'을 알릴 때까지 거울을 믿지 않음
     if (this.offLast === true && !on) this.setOff(null);
+    if (on && this.srvOff) this.setSrvOff(false); // 🔁 v227 반복 검사 15: 펜스를 다시 켬 → 임대대로
     this.offLast = on;
     if (!on && this.lease.holder === 'phone' && this.offDirty?.epoch !== this.lease.epoch) this.setOff({ epoch: this.lease.epoch, dirty: true });
     // 펜스를 켜거나 끔 → 앱에 다시 알림 (처음 점검인데 v226 처럼 매매하던 서버 앱이 펜스 켜짐을 만나도)
