@@ -36,6 +36,16 @@ export const policyOf = cfg => (POLICIES.includes(cfg?.srvMode) ? cfg.srvMode : 
 export const scopeOf = cfg => (cfg?.srvScope === 'exit' ? 'exit' : 'full');
 // 🔁 v227 검사: 정책·범위를 바꾼 시각 (⚙ 에서 직접 바꾼 기기만 서버 값을 바꿈 · 기본값 기기가 덮어쓰지 않게) · 예전에 바꾼 적 있으면 1
 export const polAtOf = cfg => (+cfg?.srvPolAt > 0 ? +cfg.srvPolAt : (policyOf(cfg) !== 'off' || scopeOf(cfg) !== 'full') ? 1 : 0);
+// 🔁 v227 반복 검사 6: ⚙ 저장 때 서버 정책 · 범위는 폼을 채운 뒤 대표님이 직접 바꾼 칸만 (그사이 다른 기기에서 바뀌어 이 폰 설정이 맞춰졌으면 옛 폼 값으로 되돌리지 않음)
+//  바꾼 시각은 지금 시각과 알던 시각+1 중 큰 값 (시계가 늦은 기기도 바꿀 수 있게)
+export function polFromForm(c, fm, f0, t) {
+  const base = f0 && POLICIES.includes(f0.mode) ? { mode: f0.mode, scope: f0.scope === 'exit' ? 'exit' : 'full' } : { mode: policyOf(c), scope: scopeOf(c) };
+  const out = {};
+  if (fm?.mode != null && POLICIES.includes(fm.mode) && fm.mode !== base.mode && fm.mode !== policyOf(c)) out.srvMode = fm.mode;
+  if (fm?.scope != null) { const sc = fm.scope === 'exit' ? 'exit' : 'full'; if (sc !== base.scope && sc !== scopeOf(c)) out.srvScope = sc; }
+  if (Object.keys(out).length) out.srvPolAt = Math.max(+t || 0, polAtOf(c) + 1);
+  return out;
+}
 const lsOf = ls => { try { return ls || globalThis.localStorage || null; } catch { return null; } };
 export function devId(ls) {
   const l = lsOf(ls);
@@ -96,7 +106,7 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
   const view = () => ({ tg: L.tg ?? null, on: L.on, holder: L.holder, epoch: L.epoch, me: L.me, phase: L.phase, imported: L.imported, wanting: L.wanting, net: L.net, msg: L.msg, waitS: L.waitS, canOrder: canOrder(), badge: badge() });
   function badge() {
     if (L.on !== true) return '';
-    if (L.me && L.holder === (side === 'server' ? 'server' : 'phone')) return side === 'server' ? '☁️ 서버' : '📱 폰';
+    if (L.me && L.holder === (side === 'server' ? 'server' : 'phone')) return side === 'server' ? '☁️ 서버' : L.msg === LMSG.SRV_DOWN ? '📱 폰 · ☁️꺼짐' : '📱 폰'; // 🔁 반복 6: 서버 프로그램 꺼짐 (새 매수 막힘)
     if (L.holder === 'server') return '☁️ 서버';
     if (L.holder === 'phone') return side === 'server' ? '📱 폰' : '📱 다른 폰';
     return '—';
@@ -145,7 +155,7 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
     let j = null; try { j = await r.json(); } catch { j = null; }
     return { status: r.status, j };
   }
-  const netOk = () => { L.net = 'ok'; L.lastOk = now(); if (L.msg === LMSG.NET_CUT || L.msg === LMSG.SRV_CUT) L.msg = ''; };
+  const netOk = () => { L.net = 'ok'; L.lastOk = now(); if (L.msg === LMSG.NET_CUT || L.msg === LMSG.SRV_CUT || L.msg === LMSG.SRV_DOWN) L.msg = ''; };
   const netBad = () => {
     L.net = 'cut'; if (!canOrder()) L.msg = LMSG.NET_CUT;
     // 🔁 v227 검사: 서버가 매매 주인인데 서버와 오래 연결이 안 됨 → 대표님께 (한 번 · 10분마다)
@@ -223,6 +233,9 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
       const was = policyOf(cfg()), p = { srvMode: j.policy, srvScope: j.scope === 'exit' ? 'exit' : 'full', srvPolAt: +j.polAt };
       try { setPolicy(p); } catch { /* 다음 답에서 */ }
       if (was !== p.srvMode) { try { say?.(LMSG.POL_SYNC(p.srvMode)); } catch { /* 화면만 */ } }
+    } else if (side === 'phone' && typeof setPolicy === 'function' && POLICIES.includes(j.policy) && +j.polAt > 0 && +j.polAt !== polAtOf(cfg()) && j.policy === policyOf(cfg()) && (j.scope === 'exit' ? 'exit' : 'full') === scopeOf(cfg())) {
+      // 🔁 v227 반복 검사 6: 같은 정책인데 바꾼 시각만 다름 (서버가 기기 시계 대신 서버 시각으로 적음) → 서버 시각으로 맞춤 · 시계가 빠른 기기가 정책을 붙잡지 않게
+      try { setPolicy({ srvPolAt: +j.polAt }); } catch { /* 다음 답에서 */ }
     }
     if (Number.isFinite(+j.epoch)) L.epoch = Math.max(L.epoch, +j.epoch);
     if (typeof j.holder === 'string') { L.holder = j.holder; L.srvDown = j.srvDown === true; } // 🔁 v227 반복 검사 4: 서버가 가졌지만 매매를 못 함 (앱 꺼짐 · 넘겨받기 실패)
@@ -247,7 +260,7 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
     if (L.on !== true) return;
     let r;
     try { r = await call('lease/hb', { method: 'POST', body: hbBody() }); } catch { netBad(); return; }
-    if (r.status !== 200 || !r.j || typeof r.j !== 'object') { if (srvDown(r)) keepOnSrvDown(); netBad(); return; } // 서버 프로그램이 잠깐 꺼짐 (502 등): 주인 그대로
+    if (r.status !== 200 || !r.j || typeof r.j !== 'object') { if (srvDown(r)) { keepOnSrvDown(); if (side === 'phone' && L.me && L.imported) L.msg = LMSG.SRV_DOWN; } netBad(); return; } // 서버 프로그램이 잠깐 꺼짐 (502 등): 주인 그대로
     netOk();
     const j = r.j || {};
     const mine = L.epoch, was = L.me && L.imported;
@@ -455,7 +468,7 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
     try { r = await call(`lease?dev=${dev}`, { timeoutMs: LEASE.wakeTimeoutMs }); } catch { r = null; }
     L.wake = false;
     // 🔁 v227 검사: 답이 없으면 주인이라고 믿지 않음 (보기만 · 텔레그램도 쉼) → 3초 뒤 hb 가 확인하면 그대로 이어서 (같은 번호면 받아 넣지 않음)
-    if (!r || r.status !== 200 || !r.j) { if (was) { L.me = true; L.unconf = true; } if (srvDown(r)) keepOnSrvDown(); netBad(); setT(() => beat().catch(() => {}), 3e3); return; }
+    if (!r || r.status !== 200 || !r.j) { if (was) { L.me = true; L.unconf = true; } if (srvDown(r)) { keepOnSrvDown(); if (side === 'phone' && L.me && L.imported) L.msg = LMSG.SRV_DOWN; } netBad(); setT(() => beat().catch(() => {}), 3e3); return; }
     netOk(); takeInfo(r.j);
     if (r.j.me && +r.j.epoch === mine && was) { L.imported = true; L.me = true; L.unconf = false; L.msg = ''; apply(); return; }
     if (r.j.me) { L.me = true; await adopt(); return; }

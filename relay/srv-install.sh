@@ -19,13 +19,30 @@ say() { printf '\n== %s\n' "$1"; }
 #  끊김 신호(HUP)는 무시 · 글은 기록 파일에만 쓰고 화면에는 따라 보여 줌 (화면이 사라져도 스크립트는 안 멈춤)
 #  결과 보기: sudo tail -n 40 /var/log/pt-srv-install.log
 INSTLOG=/var/log/pt-srv-install.log
+# 🔁 v227 반복 검사 6: 설치는 한 번에 하나만 (SSH 가 끊겨 뒤에서 도는 설치가 있는데 다시 붙여 넣으면 두 설치가 서로 파일을 지워 서버 프로그램이 다음에 안 켜짐)
+#  기록 파일을 비우기 전에 잠금 · 잠금은 이 스크립트가 끝나면 저절로 풀림 (flock 이 없으면 폴더로)
+INSTLOCK=/var/log/pt-srv-install.lock
+if [ -z "${PT_INST_LOCKED:-}" ]; then
+  if command -v flock >/dev/null 2>&1; then
+    exec 9>"$INSTLOCK"
+    flock -n 9 || { echo "❌ 이미 설치가 돌고 있어요 (SSH 가 끊겨도 설치는 계속돼요) · 결과 보기: sudo tail -n 40 $INSTLOG"; exit 1; }
+  else
+    if ! mkdir "$INSTLOCK.d" 2>/dev/null; then
+      LP=$(cat "$INSTLOCK.d/pid" 2>/dev/null || echo '')
+      if [ -n "$LP" ] && kill -0 "$LP" 2>/dev/null; then echo "❌ 이미 설치가 돌고 있어요 (SSH 가 끊겨도 설치는 계속돼요) · 결과 보기: sudo tail -n 40 $INSTLOG"; exit 1; fi
+      rm -rf "$INSTLOCK.d"; mkdir "$INSTLOCK.d" || { echo "❌ 설치 잠금을 못 만들었어요 · 다시 돌려 주세요"; exit 1; }
+    fi
+    echo $$ > "$INSTLOCK.d/pid"; PT_LOCKD="$INSTLOCK.d"
+  fi
+  export PT_INST_LOCKED=1
+fi
 if [ -z "${PT_INST_BG:-}" ]; then
   export PT_INST_BG=1
   trap '' HUP PIPE
   umask 077; : > "$INSTLOG"; umask 022
-  if tail --help 2>&1 | grep -q -- --pid; then tail -n +1 -f --pid=$$ "$INSTLOG" 2>/dev/null & else tail -n +1 -f "$INSTLOG" 2>/dev/null & fi
+  if tail --help 2>&1 | grep -q -- --pid; then tail -n +1 -f --pid=$$ "$INSTLOG" 2>/dev/null 9>&- & else tail -n +1 -f "$INSTLOG" 2>/dev/null 9>&- & fi
   TAILP=$!
-  trap 'sleep 2; kill "$TAILP" 2>/dev/null || true' EXIT
+  trap 'sleep 2; kill "$TAILP" 2>/dev/null || true; [ -n "${PT_LOCKD:-}" ] && rm -rf "$PT_LOCKD"; true' EXIT
   exec >>"$INSTLOG" 2>&1  # 표준 입력은 그대로 (curl | bash 는 스크립트를 입력으로 읽음)
 fi
 echo "ℹ SSH 가 끊겨도 설치는 계속돼요 · 다시 접속해 결과 보기: sudo tail -n 40 $INSTLOG"
@@ -186,11 +203,20 @@ for f in $PT_FILES; do mv "$TMPD/$f" "$NEXT/$f"; done
 stage_fail() { rm -rf "$NEXT"; echo "❌ $1 → 새 프로그램으로 바꾸지 않았어요 (지금 서버 프로그램은 그대로 · 인터넷 확인 뒤 다시 돌려 주세요)"; exit 1; }
 srv_swap() {  # 준비된 새 프로그램으로 바꿈 · 예전 것은 $DIR/.prev 에 (켜지지 않으면 되돌림)
   [ -d "$NEXT" ] || return 0
-  rm -rf "$DIR/.prev"; mkdir -p "$DIR/.prev"
-  for f in $PT_FILES node_modules; do
-    if [ -e "$DIR/$f" ]; then mv "$DIR/$f" "$DIR/.prev/$f"; fi
-    mv "$NEXT/$f" "$DIR/$f"
+  # 🔁 v227 반복 검사 6: 바꾸기 전에 새 프로그램이 다 있는지 봄 · 중간에 실패하면 예전 것을 되돌리고 한국어로 알림 (set -e 로 반쯤 바꾼 채 끝나지 않게)
+  for f in $PT_FILES node_modules/playwright; do
+    [ -e "$NEXT/$f" ] || { echo "❌ 새 프로그램 준비가 덜 됐어요 ($f 없음) → 바꾸지 않았어요 (지금 서버 프로그램은 그대로 · 다시 돌려 주세요)"; exit 1; }
   done
+  rm -rf "$DIR/.prev"; mkdir -p "$DIR/.prev"
+  SWAP_OK=1
+  for f in $PT_FILES node_modules; do
+    if [ -e "$DIR/$f" ]; then mv "$DIR/$f" "$DIR/.prev/$f" || { SWAP_OK=''; break; }; fi
+    mv "$NEXT/$f" "$DIR/$f" || { SWAP_OK=''; break; }
+  done
+  if [ -z "$SWAP_OK" ]; then
+    for f in $PT_FILES node_modules; do if [ -e "$DIR/.prev/$f" ]; then rm -rf "$DIR/$f"; mv "$DIR/.prev/$f" "$DIR/$f" || true; fi; done
+    echo "❌ 새 프로그램으로 바꾸다 실패해 예전 프로그램으로 되돌렸어요 (서버 프로그램은 다시 켜지 않았어요 · 다시 돌려 주세요)"; exit 1
+  fi
   rm -rf "$NEXT"
 }
 for f in pt-keys pt-srv-status pt-fence; do
@@ -220,7 +246,13 @@ say "크롬 설치 (몇 분 걸림)"
 cd "$NEXT"
 npm ci --omit=dev --no-audit --no-fund || stage_fail "프로그램 묶음(npm ci)을 못 받았어요"
 if [ "$PKG" = apt ]; then
-  npx playwright install --with-deps chromium || stage_fail "크롬을 못 받았어요"
+  # 🔁 v227 반복 검사 6: 우분투 needrestart 가 라이브러리 업데이트(이 설치의 --with-deps · 매일 자동 업데이트) 뒤 pt-srv 를 몰래 다시 켜지 않게
+  #  (서버가 매매 주인일 때 다시 켜지면 그동안 손절이 안 나감 · 다시 켜기는 대표님이 폰으로 넘겨받은 뒤 직접)
+  if [ -d /etc/needrestart ] || command -v needrestart >/dev/null 2>&1; then
+    mkdir -p /etc/needrestart/conf.d
+    printf '%s\n' '# 픽셀 트레이딩: 서버가 매매 주인일 때 손절이 비지 않게 자동으로 다시 켜지 않음' '$nrconf{override_rc}{qr(^pt-srv\.service$)} = 0;' '$nrconf{override_rc}{qr(^pt-relay\.service$)} = 0;' > /etc/needrestart/conf.d/pt.conf
+  fi
+  NEEDRESTART_MODE=l npx playwright install --with-deps chromium || stage_fail "크롬을 못 받았어요"
 else
   # Amazon Linux 2023 등: 필요한 라이브러리를 하나씩 (이름 하나가 없어도 나머지는 깔리게)
   for p in nss atk at-spi2-atk cups-libs libdrm libxkbcommon libXcomposite libXdamage libXrandr libXfixes mesa-libgbm pango alsa-lib libXScrnSaver gtk3; do

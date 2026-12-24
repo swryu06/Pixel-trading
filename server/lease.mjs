@@ -28,7 +28,7 @@ import { AUTH_KEYS } from './synccore.mjs';
 // 얼려서 넘길 때 보내는 기록 (보유·설정·근무·일지·데스크 …) · 큰 배울 기록은 그 전에 (startDrain)
 export const FREEZE_KEYS = AUTH_KEYS.filter(k => k !== 'run');
 
-export const LEASE = { beatMs: 10e3, deadMs: 60e3, sleepMs: 15e3, bootGraceMs: 60e3, drainMaxMs: 180e3, drainPollMs: 1e3, grantPollMs: 1e3, srvPullMs: 5e3, appImportMs: 30e3, retryDeniedMs: 60e3, takeRetryMs: 10e3, alertMs: 30 * 60e3, journalMax: 4 << 20, denyLogMs: 1e3, reqFreshMs: 30e3, readyMs: 90e3, takeAlertMs: 5 * 60e3, fbSettleMs: 300, stopWaitMs: 12e3, orphanMs: 15e3, phoneSeenMs: 150e3, reconMs: 15e3, takeFailHoldMs: 600e3, yieldMaxMs: 60e3, stallMs: 5e3 };
+export const LEASE = { beatMs: 10e3, deadMs: 60e3, sleepMs: 15e3, bootGraceMs: 60e3, drainMaxMs: 180e3, drainPollMs: 1e3, grantPollMs: 1e3, srvPullMs: 5e3, appImportMs: 30e3, retryDeniedMs: 60e3, takeRetryMs: 10e3, alertMs: 30 * 60e3, journalMax: 4 << 20, denyLogMs: 1e3, reqFreshMs: 30e3, readyMs: 90e3, takeAlertMs: 5 * 60e3, fbSettleMs: 300, stopWaitMs: 12e3, orphanMs: 15e3, phoneSeenMs: 150e3, reconMs: 15e3, takeFailHoldMs: 600e3, yieldMaxMs: 60e3, stallMs: 5e3, drainDeadMs: 20e3 };
 export const HOLDERS = ['none', 'phone', 'server'];
 export const PHASES = ['held', 'draining', 'frozen', 'taking'];
 export const POLICIES = ['off', 'view', 'handoff'];
@@ -485,11 +485,13 @@ export class LeaseCtl {
       if (!b.visible && !b.busy && b.ready === false && !this.sleepAt) { this.sleepAt = now; this.sleepBusy = false; this.sleepPending = true; }
     }
     // 정책·범위는 대표님 폰이 정함 (보기 모드 폰도) · 🔁 v227 검사: ⚙ 에서 더 나중에 바꾼 기기만 (polAt) → 기본값인 다른 기기가 10초마다 뒤집지 않게
-    const pa = Number.isFinite(+b.polAt) ? +b.polAt : 0;
-    const take = pa > (l.polAt || 0);
+    //  🔁 v227 반복 검사 6: 기기 시계를 믿지 않음 · 받은 정책의 시각은 서버 시각을 넘지 않게 적음 (시계가 빠른 기기가 정책을 붙잡지 않게 · 폰은 이 시각으로 맞춤)
+    const pa = Number.isFinite(+b.polAt) ? +b.polAt : 0, now0 = this.now();
+    const take = pa > Math.min(l.polAt || 0, now0);
     const pol = take && POLICIES.includes(b.policy) ? b.policy : l.policy, sc = take && SCOPES.includes(b.scope) ? b.scope : l.scope;
-    if (take && (pol !== l.policy || sc !== l.scope || pa !== l.polAt)) {
-      this.persist({ ...this.lease, policy: pol, scope: sc, polAt: pa }); if (pol !== l.policy || sc !== l.scope) this.log(`정책 ${pol} · 범위 ${sc}`);
+    const pAt = Math.min(pa, now0);
+    if (take && (pol !== l.policy || sc !== l.scope || pAt !== (l.polAt || 0))) {
+      this.persist({ ...this.lease, policy: pol, scope: sc, polAt: pAt }); if (pol !== l.policy || sc !== l.scope) this.log(`정책 ${pol} · 범위 ${sc}`);
       // 서버가 매매 중이면 범위를 바로 앱에 (손절·매도만 ⇄ 전부) · 저장 안 하는 엔진 표시
       if (sc !== l.scope && this.lease.holder === 'server' && this.lease.phase === 'held') this.serial(() => this.app.cmd('scope', sc)).catch(() => {});
     }
@@ -893,6 +895,8 @@ export class LeaseCtl {
     }
     try { return await this.tickInner(); } finally { this.lastTickAt = this.now(); }
   }
+  // 🔁 v227 반복 검사 6: runner 가 크롬을 다시 여느라(busy) 점검을 건너뜀 · 프로그램은 살아 hb 를 받고 있음 → 멈춤으로 보지 않음 (폰 소식 시간을 미루지 않게)
+  skipTick() { this.lastTickAt = this.now(); }
   async tickInner() {
     const on = this.fenceOn();
     // 펜스를 켜거나 끔 → 앱에 다시 알림 (처음 점검인데 v226 처럼 매매하던 서버 앱이 펜스 켜짐을 만나도)
@@ -972,9 +976,21 @@ export class LeaseCtl {
       return;
     }
     if (l.holder !== 'server') return;
-    if (now - this.drainAt > this.cfg.drainMaxMs) return this.undrain('drain-timeout');
     if (now - (this.drainPollAt || 0) < this.cfg.drainPollMs) return;
     this.drainPollAt = now;
+    // 🔁 v227 반복 검사 6: 넘겨주는 중에 서버 앱(크롬)이 죽거나 멈춤 → 아무도 손절을 안 봄 · 20초 넘게 답이 없으면 기다리는 폰에게 바로 (펜스 기록을 함께 줌 · 빗썸 주문 목록으로 맞춤)
+    const up = await this.appReady();
+    if (up) this.appDownSince = null; else this.appDownSince ??= now;
+    if (!up && this.lease.phase === 'draining' && this.lease.drainFor?.who === 'phone' && now - this.appDownSince >= this.cfg.drainDeadMs) {
+      const D = this.lease.drainFor.dev;
+      await this.serial(async () => {
+        if (this.lease.holder !== 'server' || this.lease.phase !== 'draining' || this.lease.drainFor?.dev !== D) return;
+        this.grantPhone(D, 'T3-dead');
+        this.alertOnce('서버 앱이 넘겨주는 중에 답이 없어 폰에게 바로 넘겼어요', 'grant');
+      });
+      return;
+    }
+    if (now - this.drainAt > this.cfg.drainMaxMs) return this.undrain('drain-timeout');
     await this.serial(async () => {
       if (this.lease.phase !== 'draining') return;
       let idle = false;

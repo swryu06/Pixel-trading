@@ -110,7 +110,7 @@ import { chiefLog } from './chief.js';
 import { mountV201 } from './fulltest.js'; // 🔬📊🛡 v201 수빈 연구 · 90일 전체 시험 · 안전망 카드 // 🧑‍💼 실장 일일 보고
 import { dueDay, grState, dailyTick, manualReview, makePlayer, grCard, scriptHead } from './groupreview.js'; // 🗣 v220 단체 복기 회의 + 🎬 다시 보기 (코드만 · AI 0원)
 import { isSrvHost, makeSrvHost, restoreRun, srvIdle, runOf } from './srvhost.js'; // ☁️ v226 서버 쪽 고리 (서버에서 24시간)
-import { makeLease, policyOf, LMSG } from './lease.js'; // 🔁 v227 폰 ⇄ 서버 이어 매매 (매매 주인 · 주문 막기)
+import { makeLease, policyOf, polFromForm, LMSG } from './lease.js'; // 🔁 v227 폰 ⇄ 서버 이어 매매 (매매 주인 · 주문 막기)
 import { makeSync } from './sync.js'; // 🔁 v227 바뀐 기록만 맞추기
 import { openKV } from './idb.js';
 import { viewOn, srvUrl, localStartGate, mountSrvView, phoneGuardStep, FORCE_ASK, srvCmd, pushBody } from './srvview.js'; // ☁️ v226 폰 서버 보기 · 두 군데 매매 막기
@@ -579,9 +579,10 @@ const lease = makeLease({
   hasWork: () => !!(engine.st.positions?.length || engine.st.orderIntents?.length),
   onChange: v => leaseUi(v), say: t => { try { ui.say('GUARD', t); } catch { /* 화면만 */ } }, confirm: q => confirm(q),
   drain: on => { engine.drainHold = !!on; },
-  setPolicy: p => { const c = S.settings(); Object.assign(c, p); S.saveSettings(c); engine.cfg = { ...engine.cfg, ...p }; }, // 🔁 v227 반복 검사 5: 다른 기기가 더 나중에 바꾼 서버 정책
+  setPolicy: p => { const c = S.settings(); Object.assign(c, p); S.saveSettings(c); engine.cfg = { ...engine.cfg, ...p };
+    try { const f = $('#settings'); if (f?.dataset.pol0 && p.srvMode) { if (f.elements.srvMode && f.elements.srvMode.value === f.dataset.pol0) f.elements.srvMode.value = p.srvMode; if (f.elements.srvScope && f.elements.srvScope.value === f.dataset.scope0) f.elements.srvScope.value = p.srvScope; f.dataset.pol0 = p.srvMode; f.dataset.scope0 = p.srvScope; } } catch { /* 화면만 */ } }, // 🔁 반복 6: 열린 ⚙ 폼도 (대표님이 안 건드린 칸만) // 🔁 v227 반복 검사 5: 다른 기기가 더 나중에 바꾼 서버 정책
   onImported: ({ fenceIntents: fj = [] } = {}) => {
-    try { if (engine.roOn) engine.roTick(); else engine.reload(); } catch { /* 다음 점검에서 */ } // 받은 기록으로 다시 읽음 (보기만 끝 · 근무가 꺼져 있었어도)
+    try { if (engine.roOn) { engine.roSoft = false; engine.roTick(); } else engine.reload(); } catch { /* 다음 점검에서 */ } // 🔁 반복 6: 부드러운 보기만이었어도 받은 기록으로 · 받은 기록으로 다시 읽음 (보기만 끝 · 근무가 꺼져 있었어도)
     // 서버 앱이 죽어 있어 바로 받은 임대: 그 뒤 펜스를 지난 주문을 '결과 모름'으로 → 빗썸 주문 목록으로 맞춤 (두 번 사지 않게)
     try { const add = fj.length ? fenceIntents(fj, engine.st, Date.now(), (engine.cfg.feePct || 0) / 100) : []; if (add.length) { (engine.st.orderIntents ||= []).push(...add); S.saveState(engine.st); ui.say('GUARD', `☁️ 서버가 낸 주문 ${add.length}건을 빗썸 주문 목록으로 확인할게요`); } } catch (e) { console.error(e); }
     try { tgPrime(engine); } catch { /* 알림만 */ }
@@ -596,7 +597,7 @@ function leaseUi(v) {
   leaseMute();
   try {
     const b = $('#srv-badge'); if (b) { b.textContent = v.badge; b.classList.toggle('hide', !v.badge || SRV_HOST); }
-    const h = $('#srv-hand'), show = !SRV_HOST && v.on === true && (v.wanting || (!v.canOrder && !!v.msg && v.msg !== LMSG.HOLD));
+    const h = $('#srv-hand'), show = !SRV_HOST && v.on === true && (v.wanting || (!v.canOrder && !!v.msg && v.msg !== LMSG.HOLD) || v.msg === LMSG.SRV_DOWN); // 🔁 반복 6: 주인인데 서버 프로그램 꺼짐도
     if (h) { h.classList.toggle('hide', !show); if (show) { $('#srv-hand-t').textContent = v.msg || LMSG.WAIT; $('#srv-hand-s').textContent = v.wanting && v.waitS ? `${v.waitS}초` : ''; } }
   } catch { /* 화면만 */ }
 }
@@ -1475,6 +1476,7 @@ function fillForm() {
   if (f.elements.office3d) f.elements.office3d.value = String(c.office3d !== false); // 🏢 v193
   if (f.elements.srvMode) f.elements.srvMode.value = policyOf(c); // ☁️ v226 서버 보기 · 🔁 v227 이어 매매
   if (f.elements.srvScope) f.elements.srvScope.value = c.srvScope === 'exit' ? 'exit' : 'full'; // 🔁 v227 서버가 넘겨받으면
+  f.dataset.pol0 = policyOf(c); f.dataset.scope0 = c.srvScope === 'exit' ? 'exit' : 'full'; // 🔁 v227 반복 검사 6: 폼을 채운 정책 (저장 때 직접 바꾼 칸만)
   if (f.elements.groupReview) f.elements.groupReview.value = String(c.groupReview !== false); // 🗣 v220
   if (f.elements.autoSleepMin) f.elements.autoSleepMin.value = String([5, 10, 30].includes(+c.autoSleepMin) ? +c.autoSleepMin : 0); // 🌙 v193
   tgFormFill(f, c); // ✈️ v216
@@ -1559,10 +1561,10 @@ $('#settings').onsubmit = ev => {
   c.coinMode = f.elements.coinMode.value === 'only' ? 'only' : 'auto';
   c.sound = f.elements.sound.value;
   if (f.elements.office3d) c.office3d = f.elements.office3d.value !== 'false'; // 🏢 v193 3D 사무실
-  { const p0 = policyOf(c), s0 = c.srvScope === 'exit' ? 'exit' : 'full';
-    if (f.elements.srvMode) c.srvMode = policyOf({ srvMode: f.elements.srvMode.value }); // ☁️ v226 서버 보기 · 🔁 v227 이어 매매
-    if (f.elements.srvScope) c.srvScope = f.elements.srvScope.value === 'exit' ? 'exit' : 'full'; // 🔁 v227
-    if (policyOf(c) !== p0 || c.srvScope !== s0) c.srvPolAt = Date.now(); } // 🔁 v227 검사: 직접 바꾼 기기만 서버 정책을 바꿈 (다른 기기 기본값이 덮어쓰지 않게)
+  // ☁️ v226 서버 보기 · 🔁 v227 이어 매매 · 🔁 v227 검사: 직접 바꾼 기기만 서버 정책을 바꿈 · 🔁 반복 6: 폼을 연 뒤 다른 기기가 바꾼 정책을 옛 폼 값으로 되돌리지 않음
+  { Object.assign(c, polFromForm(c, { mode: f.elements.srvMode ? policyOf({ srvMode: f.elements.srvMode.value }) : null, scope: f.elements.srvScope ? f.elements.srvScope.value : null }, f.dataset.pol0 ? { mode: f.dataset.pol0, scope: f.dataset.scope0 } : null, Date.now()));
+    f.dataset.pol0 = policyOf(c); f.dataset.scope0 = c.srvScope === 'exit' ? 'exit' : 'full';
+    if (f.elements.srvMode) f.elements.srvMode.value = policyOf(c); if (f.elements.srvScope) f.elements.srvScope.value = f.dataset.scope0; }
   if (f.elements.groupReview) c.groupReview = f.elements.groupReview.value !== 'false'; // 🗣 v220 단체 복기
   if (f.elements.autoSleepMin) c.autoSleepMin = [5, 10, 30].includes(+f.elements.autoSleepMin.value) ? +f.elements.autoSleepMin.value : 0; // 🌙 v193 자동 절전
   tgFormSave(f, c); // ✈️ v216 텔레그램 알림 (토큰·채팅 ID 는 이 폰 설정에만)

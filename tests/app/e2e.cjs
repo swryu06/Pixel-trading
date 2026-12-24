@@ -132,7 +132,7 @@ const goTab = async (page, n) => { if (await page.isVisible(`nav.tabs [data-tab=
     if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1');
     localStorage.clear();
     // 🔁 v227 반복 검사 5: 시간 제한 없음(always) → 한국 시각 23시대에도 반납 시간에 걸려 새 매수가 막히지 않음 (시험이 시각에 따라 실패하지 않게)
-    localStorage.setItem('pt.settings', JSON.stringify({ claudeKey: 'sk-test', bithumbKey: 'k', bithumbSecret: 's', style: 'swing', nearFill: true, simGate: false, strongFast: false, tradeReflect: true, codeCrew: false, zenOff: false, schedule: { always: true, weekday: ['00:00', '23:59'], weekend: ['00:00', '23:59'], noEntryMin: 60, flattenMin: 30, holidays: [] } }));
+    localStorage.setItem('pt.settings', JSON.stringify({ claudeKey: 'sk-test', bithumbKey: 'k', bithumbSecret: 's', style: 'swing', nearFill: true, simGate: false, strongFast: false, tradeReflect: true, codeCrew: false, zenOff: false, schedule: { always: true, weekday: ['00:00', '23:59'], weekend: ['00:00', '23:59'], noEntryMin: 0, flattenMin: 0, holidays: [] } /* 🧪 v227 반복 검사 6: 시각과 상관없이 (23:00~23:59 에 새 매수가 막혀 실패하던 시험 설정) */ }));
     // 🧮 규칙(맞춘 기록)이 있어야 🔍 감사관 다인이 회의에서 말함 (처음엔 👻 그림자)
     const R = (id, metric, op, thr, side, contrast, t) => ({ id, metric, op, thr, side, contrast, t, n: 40, mean: 0 });
     localStorage.setItem('pt.numCal', JSON.stringify({ pv: 1, at: Date.now() - 10 * 864e5, nAbove: 200, rules: [R('r15_hi', 'r15', '>=', 1, 'con', -0.6, -3.5), R('valX_lo', 'valX', '<=', 0.8, 'con', -0.3, -2.1), R('rr_hi', 'rr', '>=', 1.5, 'pro', 0.5, 3)] }));

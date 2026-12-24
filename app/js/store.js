@@ -516,7 +516,7 @@ export function _resetBig() { if (timer) clearTimeout(timer); timer = null; if (
 export const RO_SKIP = Object.freeze(new Set(['state', 'journal', 'deskLog', 'deskSt', 'huntSt', 'lastTick', 'tgSent'])); // 🔧 v212 검사: 데스크 기록도 주인 창만 · 🔁 v227 사냥·마지막 점검·텔레그램 보낸 표시도
 // 🔁 v227 보기만: 다른 창이 주인(ro) 이거나 서버가 매매 주인(leaseHold)
 export const roWatch = () => storeIssue.bigHold === 'ro' || !!storeIssue.leaseHold;
-export const setLeaseHold = why => { storeIssue.leaseHold = why ? String(why) : ''; };
+export const setLeaseHold = why => { storeIssue.leaseHold = why ? String(why) : ''; if (why && why !== 'wake' && why !== 'check') storeIssue.leaseHard = 1; }; // 🔁 v227 반복 검사 6: 점검 사이에 'lease'·'srv' 를 거쳤으면 (서버 기록을 받아 넣었을 수 있음) 다음 점검이 꼭 다시 읽음
 // 🔁 v227 검사: 쓰지 않는 건 다른 창이 주인(ro)이거나 확실히 남이 매매 주인일 때만 ('lease' · 'srv') · 잠깐 확인 중('wake' · 'check')엔 그대로 씀 (그사이 끝난 주문 기록을 잃지 않게)
 export const roSkip = () => storeIssue.bigHold === 'ro' || storeIssue.leaseHold === 'lease' || storeIssue.leaseHold === 'srv';
 // 🔁 v227 서버에서 받은 값 넣기 (보기만일 때도 · 보낼 기록으로 표시 안 함 · 큰 기록은 큰 저장소에도 씀) · raw === null 이면 지움

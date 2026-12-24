@@ -616,6 +616,7 @@ export class Engine {
   // 🔧 v183 🪟 다른 창이 큰 저장소 주인(ro) → 이 창은 보기만: 새 매수 · 주문(매도 포함) · 보유 저장 없음 · 보유는 주인 창이 쓴 값을 다시 읽어 보여 줌
   //  주인 창이 닫혀 이 창이 이어받으면(store takeOver) 보유를 폰에서 다시 읽고 예전처럼 매매 · navigator.locks 가 없는 폰은 ro 가 안 됨 (예전 그대로)
   roTick() {
+    if (S.storeIssue.leaseHard) { S.storeIssue.leaseHard = 0; if (this.roOn) this.roSoft = false; } // 🔁 v227 반복 검사 6: 부드러운 보기만(wake·check) 뒤 주인을 잃고(lease) 점검 없이 다시 받아 넣음 → 옛 기록을 쓰지 않게 다시 읽음
     if (S.roWatch()) {
       // 🔁 v227 lease: 서버가 매매 주인 · wake/check: 화면이 다시 켜져(또는 켤 때) 주인인지 확인하는 몇 초 (기록은 이 폰 것 그대로 → 다시 읽지 않음 · 말 없음)
       const lz = S.storeIssue.leaseHold, soft = !!lz && (lz === 'wake' || lz === 'check');

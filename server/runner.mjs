@@ -262,7 +262,7 @@ function serve(token) {
 // 🔁 임대 점검 (1초마다 · 겹치지 않게) · 크롬을 다시 여는 중에는 건너뜀
 function loopLease() {
   if (stopping) return;
-  (busy ? Promise.resolve() : ctl.tick()).catch(e => log('임대 점검 오류: ' + short(e))).finally(() => setTimeout(loopLease, 1e3));
+  (busy ? Promise.resolve(ctl.skipTick()) : ctl.tick()).catch(e => log('임대 점검 오류: ' + short(e))).finally(() => setTimeout(loopLease, 1e3));
 }
 
 // 크롬 켜기 · 꺼지면 이 프로그램 안에서 다시 켬 (점점 늦게 10초 → 최대 10분 · 3번째부터 텔레그램) · 제어 API·펜스는 그동안에도 답함

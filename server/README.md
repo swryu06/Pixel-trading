@@ -28,6 +28,7 @@
    curl -fsSL https://swryu06.github.io/Pixel-trading/relay/srv-install.sh | sudo PT_WAIT=180 bash
    ```
    SSH 가 끊겨도 설치는 끝까지 돕니다. 다시 접속해서 결과 보기: `sudo tail -n 40 /var/log/pt-srv-install.log`
+   이미 설치가 돌고 있으면 두 번째는 "이미 설치가 돌고 있어요" 하고 멈춥니다 (같은 줄을 다시 붙여 넣어도 안전). 우분투의 자동 업데이트(needrestart)가 서버 프로그램을 몰래 다시 켜지 않게 설치가 막아 둡니다.
 5. `sudo pt-keys` → 빗썸 Access Key · Secret Key 넣기 (Claude·텔레그램은 없으면 Enter). 글자는 화면에 안 보입니다. 키가 틀리면 저장하지 않고 알려 줍니다. (이미 넣었으면 건너뜀)
 6. 빗썸 → API 관리 → **허용 IP** 에 1번 IP 가 있는지 확인 · **출금 권한은 끄기**
 7. 폰 ⚙ **서버 고정 IP** 가 설치 끝 화면의 "서버 IP" 와 같은지 다시 확인

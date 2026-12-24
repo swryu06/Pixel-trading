@@ -22,7 +22,7 @@ export const AUTH_KEYS = ['state', 'settings', 'journal', 'run', 'lastTick', 'tg
 // 절대 안 보내는 키 (장치마다 다른 것 · 키 · 화면 상태 · 다시 만들 수 있는 캐시)
 export const DENY_KEYS = ['srvHost', 'srvRun', 'srvLease', 'devId', 'leaseMe', 'syncMeta', 'leaseOn',
   'tgStat', 'idbAsk', 'idbGone', 'idbUsed', '__room', 'quotaLog', 'errlog', 'errdays', 'fold', 'chartSel', 'sui', 'o3d', 'dashUi',
-  'cacheSeen', 'newsCache', 'mcap', 'aicache', 'bkDay'];
+  'cacheSeen', 'cacheGaps', 'newsCache', 'mcap', 'aicache', 'bkDay'];
 const AUTH = new Set(AUTH_KEYS), DENY = new Set(DENY_KEYS);
 // 키 이름: 파일 이름으로도 쓰므로 안전한 글자만 (점 두 개·슬래시 없음)
 const KEY_RE = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$/;
