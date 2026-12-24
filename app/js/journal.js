@@ -1,5 +1,5 @@
 // 거래 일지 · 예측 채점 · 교훈 메모리
-import { load, save, append, appendMany, isEvidenceTeam, room, flush } from './store.js';
+import { load, save, append, appendMany, isEvidenceTeam, room, flush, settings } from './store.js';
 import { exitWalk, exitWhy, exitStyles, xoOpt } from './analog.js'; // 🔧 v199 xoOpt: 채점 계획 매도 옵션
 import { ghosts, addGhost, PROT_GHOST } from './autopsy.js';
 import { simTrade } from './backtest.js';
@@ -59,14 +59,21 @@ export function sitTags(pick) {
 export const lessonKey = l => l.id || `${l.date}|${l.market}|${l.agent || ''}|${String(l.text || '').slice(0, 30)}`;
 // 🧪 교훈 성적표: 회의에서 보여 준 교훈마다, 그 뒤 거래 결과(수수료 뺀 %)를 쌓음
 export const LESSON_SCORE = { min: 5 };
-export const lessonScores = () => load('lessonScore', {});
-export function scoreLessons(keys, pct) {
-  if (!keys?.length || !Number.isFinite(pct)) return;
-  const all = lessonScores();
-  for (const k of new Set(keys)) { const x = all[k] || { n: 0, sum: 0 }; x.n++; x.sum = +(x.sum + pct).toFixed(3); all[k] = x; }
+// 🧪 v226.15 모의·실전을 따로 셈 (모의 결과로 실전 교훈이 은퇴·유지되지 않게) · ✋ 직접 매매(hand)는 체결이 사람 몫이라 안 셈 (읽을 땐 실전 성적)
+//  저장: { _v: 2, live: { 교훈: { n, sum } }, dry: {…} } · 예전(한 통)은 처음 읽을 때 지금 모드 것으로 봄
+const lsMode = m => (m === 'live' || m === 'hand' ? 'live' : 'dry');
+const curMode = () => { try { return settings()?.mode || 'dry'; } catch { return 'dry'; } };
+const lsAll = () => { const s = load('lessonScore', {}) || {}; return s._v === 2 ? s : { _v: 2, [lsMode(curMode())]: s }; };
+export const lessonScores = (mode = curMode()) => lsAll()[lsMode(mode)] || {};
+export function scoreLessons(keys, pct, mode = curMode()) {
+  if (!keys?.length || !Number.isFinite(pct) || mode === 'hand') return;
+  const all = lsAll(), m = lsMode(mode), cur = all[m] || {};
+  for (const k of new Set(keys)) { const x = cur[k] || { n: 0, sum: 0 }; x.n++; x.sum = +(x.sum + pct).toFixed(3); cur[k] = x; }
+  all[m] = cur;
   // 지금 있는 교훈 것만 남김 (지워진 교훈의 점수가 쌓이지 않게)
   const live = new Set(lessons().map(lessonKey));
-  save('lessonScore', Object.fromEntries(Object.entries(all).filter(([k]) => live.has(k))));
+  for (const q of ['live', 'dry']) if (all[q]) all[q] = Object.fromEntries(Object.entries(all[q]).filter(([k]) => live.has(k)));
+  save('lessonScore', all);
 }
 // 은퇴: 5번 넘게 쓰였는데 평균이 마이너스이고 전체 거래 평균보다도 나쁜 교훈 (시장이 나빠서 다 지는 날 탓은 안 함)
 export function lessonGrade(l, scores = lessonScores(), base = tradeAvg()) {
@@ -75,7 +82,7 @@ export function lessonGrade(l, scores = lessonScores(), base = tradeAvg()) {
   const avg = +(x.sum / x.n).toFixed(2);
   return { n: x.n, avg, retired: x.n >= LESSON_SCORE.min && avg < 0 && avg < (base ?? 0) };
 }
-export function tradeAvg(n = 50) { const ts = trades().slice(-n).filter(t => Number.isFinite(t.pct) && !t.gone); return ts.length ? ts.reduce((s, t) => s + t.pct, 0) / ts.length : null; }
+export function tradeAvg(n = 50, mode = curMode()) { const m = mode === 'hand' ? 'live' : lsMode(mode), ts = trades().filter(t => Number.isFinite(t.pct) && !t.gone && (t.mode || 'dry') === m).slice(-n); return ts.length ? ts.reduce((s, t) => s + t.pct, 0) / ts.length : null; } // 🧪 v226.15 교훈 성적과 같은 모드 거래만 (직접 매매 빼고)
 const alive = (ls, sc, base) => ls.filter(l => !lessonGrade(l, sc, base).retired);
 // 비슷한 상황의 교훈 3개: 같은 코인 +2, 상황 태그 겹침 +1씩, 분위기 태그는 +0.25 (분위기만 같으면 안 꺼냄). 반복 확인된 교훈을 앞에
 export function recall(market, tags = []) {

@@ -288,6 +288,7 @@ export const methods = {
       if (pr.drop.length || ins.length) {
         (hs.hist ||= []).push(...ins.map(h => ({ at: now, m: h.m, in: 1, x: h.x })), ...pr.drop.map(d => ({ at: now, m: d.m, in: 0, why: d.why })));
         for (const d of pr.drop) for (const k of ['huFl', 'huBk', 'huC', 'huBars', 'huTc']) if (this[k]) delete this[k][d.m];
+        for (const d of pr.drop) if (this.huPx && !(hs.open || []).some(s => s.m === d.m)) delete this.huPx[d.m]; // 🔧 v226.15 그림자가 안 열린 코인은 저가·고가 메모도 지움 (안 지우면 쌓여 5초마다 계속 돎)
         if (ins.length) this.huntDay('found', now, ins.length);
         this.huSet = new Set([...hot.map(h => h.m), ...(hs.open || []).map(s => s.m)]);
         try { this.liveSync?.(); } catch { /* 다음 */ }
@@ -308,7 +309,8 @@ export const methods = {
       if (!(px > 0)) { if (now - sh.at > (HU.maxMin + 10) * 60e3) { sh.st = 'done'; sh.net = null; ch = true; } continue; }
       const q = P[sh.m], was = sh.st; shStep(sh, { px, lo: q?.lo ?? px, hi: q?.hi ?? px, now, rt: sh.rt }); if (sh.st !== was) ch = true;
     }
-    for (const m of Object.keys(P)) { const px = this.prices?.[m]; if (px > 0) P[m] = { lo: px, hi: px }; }
+    const live = new Set([...(this.huSet || []), ...hs.open.filter(s => s.st !== 'done').map(s => s.m)]);
+    for (const m of Object.keys(P)) { if (!live.has(m)) { delete P[m]; continue; } const px = this.prices?.[m]; if (px > 0) P[m] = { lo: px, hi: px }; } // 🔧 v226.15 목록·그림자 둘 다 빠진 코인은 지움
     const done = hs.open.filter(s => s.st === 'done');
     if (done.length) { hs.open = hs.open.filter(s => s.st !== 'done'); for (const s of done) if (fin(s.net)) { hs.rows.push({ t: s.at, m: s.m, net: s.net, win: s.win || 0, ok: s.ok ? 1 : 0, ...(s.no ? { no: s.no } : {}), ...(fin(s.x) ? { x: s.x } : {}), ...(fin(s.br) ? { br: s.br } : {}), ...tcRowOf(s, hs) }); const R = hs.rows.at(-1), n = (hs.tgn ||= { B: 0, L: 0 }); if (s.ok && fin(R.tcB)) n.B = (n.B || 0) + 1; if (s.ok && fin(R.tcL)) n.L = (n.L || 0) + 1; } } // 📈 v225.6 민재 점수 두 개 (tgn: 점수마다 증명용 줄 누적)
     if (ch) this.huDirty = true;

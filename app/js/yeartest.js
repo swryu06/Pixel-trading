@@ -321,7 +321,8 @@ export const methods = {
     const X = m ? await cc.load(m, 15, now) : null;
     if (X && X.n >= YR.warm + 100) { const b = lookCheck(X, lookIdx(X.n), lookWithBtc(S)); r.ok = r.ok && b.ok; r.bad = r.bad.concat(b.bad.map(x => ({ ...x, why: `BTC 붙인 ${x.why}` }))); r.n += b.n; }
     st.look = { at: now, ok: r.ok, n: r.n };
-    if (!r.ok) st.leak = { at: now, why: r.bad.map(b => b.why).slice(0, 2).join(' · ') };
+    if (!r.ok) { st.leak = { at: now, why: r.bad.map(b => b.why).slice(0, 2).join(' · ') }; st.lookOk = 0; }
+    else { st.lookOk = (st.lookOk || 0) + 1; if (st.leak && st.lookOk >= 2) delete st.leak; } // 🔧 v226.15 다음 검사 2번 연속 통과하면 다시 켬 (예전엔 한 번 걸리면 영영 꺼짐 · setups 와 같게)
     return true;
   },
   // 도현 user 쪽 한 줄 (n ≥ 20 · 30분 안 계산 · ⚙ 켬 · 엿보기 검사 통과)

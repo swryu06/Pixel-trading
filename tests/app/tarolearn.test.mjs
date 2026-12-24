@@ -53,7 +53,7 @@ function replay(list, { from = 150, every = 8, lag = 4 } = {}) {
   let st = null, on = 0, tot = 0; const A = [], B = [], Y = [];
   for (let m = from; m < M; m += every) {
     const v = taroLearnFit(list.filter(p => p._m <= m - lag), K0, st, T0 + m * 15 * 60e3);
-    st = { on: v.on, cand: v.cand }; tot++;
+    st = { on: v.on, cand: v.cand, use: v.use }; tot++; // 🧪 v226.15 앱처럼 고정 무게(use)도 이어 받음
     if (!v.on) continue;
     on++;
     for (let q = m + 1; q < Math.min(M, m + 1 + every); q++) { const rows = list.filter(p => p._m === q); A.push(...dm(rows.map(p => taroScore(p._x, K0, v).score))); B.push(...dm(rows.map(p => taroScore(p._x, K0).score))); Y.push(...rows.map(p => p.xr)); }
@@ -276,7 +276,9 @@ test('📐 학습 공식 2단계(확인): 고정한 무게를 그 뒤 새 회의
   assert.match(w20.why, /🔎 시험 통과한 학습 공식\(무게 고정\) 확인 중: 새 회의 20\/40번 · 2시간 칸 4\/8개 \(그동안 기본 규칙\)/);
   const b = taroLearnFit(L, K0, { on: false, cand: a.cand });
   assert.equal(b.on, true, b.why); assert.equal(b.step, 'on'); assert.equal(b.cand, null); assert.equal(b.conf.n, 100); assert.ok(b.conf.t >= TL.z && b.conf.mean > 0 && b.conf.r >= TL.minR, JSON.stringify(b.conf));
-  assert.match(b.why, /✓ 새 회의 100번에서도 확인 \(학습 \+[\d.]+ vs 기본 규칙 [-+][\d.]+ · 짝 비교 \+[\d.]+ t [\d.]+\) → 학습 공식 82% 섞어 씀/);
+  assert.match(b.why, /✓ 새 회의 100번에서도 확인 \(학습 \+[\d.]+ vs 기본 규칙 [-+][\d.]+ · 짝 비교 \+[\d.]+ t [\d.]+\) → 학습 공식 75% 섞어 씀/);
+  assert.deepEqual([b.w, b.mu, b.mix], [a.cand.w, a.cand.mu, a.cand.mix], '🧪 v226.15 확인을 통과한 고정 무게 그대로 씀 (전체로 다시 배운 무게 아님)');
+  assert.deepEqual(b.use, { at: a.cand.at, w: a.cand.w, mu: a.cand.mu, mix: a.cand.mix });
   const N = world({ meets: 300, seed: 101 }), z = taroLearnFit(upto(N, 200), K0, null), d = taroLearnFit(N, K0, { on: false, cand: { at: Date.parse(upto(N, 200).at(-1).at), w: z.w, mu: z.mu, mix: z.mix } });
   assert.equal(d.on, false); assert.equal(d.cand, null); assert.match(d.why, /새 회의 100번에서 확인 안 됨 .* → 기본 규칙 \(후보 버림 · 시험부터 다시\)/);
   assert.equal(taroLearnFit(N, K0, { on: false, cand: { at: NaN, w: z.w } }).step, 'off', '시각 없는 후보는 무시');
@@ -364,7 +366,7 @@ test('📐 폰 저장 · 10분 기억 · 기준 숫자가 바뀌면 다시 배�
     const v = taroLearnNow(null, 1000);
     assert.equal(v.on, false); assert.equal(v.step, 'cand');
     const st = load(TL_KEY, null);
-    assert.deepEqual(Object.keys(st).sort(), ['at', 'cand', 'mix', 'mu', 'n', 'on', 'rRule', 'rTest', 'w']);
+    assert.deepEqual(Object.keys(st).sort(), ['at', 'cand', 'mix', 'mu', 'n', 'on', 'rRule', 'rTest', 'use', 'w']);
     assert.equal(st.on, false); assert.equal(st.n, 600); assert.equal(st.at, 1000); assert.deepEqual(st.cand, v.cand, '고정한 후보 저장');
     assert.ok(JSON.stringify(st).length < 1000, '작게 저장: ' + JSON.stringify(st).length);
     assert.equal(taroLearnUse(2000), null, '후보(확인 중)는 안 씀');
@@ -373,7 +375,7 @@ test('📐 폰 저장 · 10분 기억 · 기준 숫자가 바뀌면 다시 배�
     const v2 = taroLearnNow(null, 1000 + 11 * 60e3); // 10분 지나면 다시 → 저장된 후보를 새 회의 100번으로 확인
     assert.equal(v2.on, true, v2.why); assert.equal(v2.step, 'on'); assert.equal(load(TL_KEY, null).cand, null); assert.equal(load(TL_KEY, null).on, true);
     const u = taroLearnUse(1000 + 12 * 60e3);
-    assert.deepEqual(Object.keys(u).sort(), ['mix', 'mu', 'w']); assert.equal(u.mix, 0.82); assert.equal(u.w.VW, v2.w.VW);
+    assert.deepEqual(Object.keys(u).sort(), ['mix', 'mu', 'w']); assert.equal(u.mix, 0.75); assert.equal(u.w.VW, v2.w.VW); assert.deepEqual(u.w, v.cand.w, '🧪 고정 무게'); assert.deepEqual(load(TL_KEY, null).use.w, v.cand.w);
     save('tune', { knobs: { TARO_CODE: { rsiHot: 65 } } }); // 기준 숫자가 바뀌면 바로 다시
     const v3 = taroLearnNow(null, 1000 + 12.5 * 60e3);
     assert.notEqual(v3, v2); assert.equal(v3.was, true, '쓰던 중인가는 폰 저장값');
@@ -436,7 +438,7 @@ test('🔧 엔진 회의 자료: 학습 공식이 시험·확인을 통과했을
     assert.equal(e.meetCtx(snap, e.ph()).taroLearn, null, '후보 확인 중엔 기본 규칙');
     save(TL_KEY, { on: false, cand }); _resetTaroLearn(); save('preds', L);
     const c = e.meetCtx(snap, e.ph());
-    assert.ok(c.taroLearn && c.taroLearn.mix === 0.82 && c.taroLearn.w.VW < 0, JSON.stringify(c.taroLearn));
+    assert.ok(c.taroLearn && c.taroLearn.mix === 0.75 && c.taroLearn.w.VW < 0, JSON.stringify(c.taroLearn)); assert.deepEqual(c.taroLearn.w, cand.w, '🧪 확인한 고정 무게');
     save(TL_KEY, null); _resetTaroLearn(); save('preds', world({ meets: 200, seed: 101 }));
     assert.equal(e.meetCtx(snap, e.ph()).taroLearn, null);
   } finally { save('preds', prev); save(TL_KEY, prevL); _resetTaroLearn(); }
@@ -446,7 +448,7 @@ test('🔧 카드: "🔧 코드 민재 학습" 칸 (지금 공식 · 시험 상�
   const W3 = vwWorld(3, { meets: 300 }), c = taroLearnFit(upto(W3, 200), K0, null), v = taroLearnFit(W3, K0, { on: false, cand: c.cand });
   const info = { L: v, last: '💰 지금 기준이 가장 나음', log: { at: '2026-12-20T03:00:00Z', who: 'TARO_CODE', why: '💰 5분봉 과열 RSI 75 → 65: …' } };
   const h = taroLearnCard(info);
-  for (const s of ['🔧 코드 민재 학습', '학습 공식 82% 섞음', `${v.rTest > 0 ? '+' : ''}${v.rTest} vs`, `학습 vs 기본 규칙 · 짝 비교 t ${v.t}`, '💰 돈 기준', '쓰는 무게', '15분 상승 ×', '1시간 평균가(VWAP)와 거리 1%당 -', '마지막 변경: 🔧 💰 5분봉 과열 RSI 75 → 65', '(12-20 12:00)', '새 회의 40번에서 한 번 더']) assert.ok(h.includes(s), s);
+  for (const s of ['🔧 코드 민재 학습', '학습 공식 75% 섞음', `${v.rTest > 0 ? '+' : ''}${v.rTest} vs`, `학습 vs 기본 규칙 · 짝 비교 t ${v.t}`, '💰 돈 기준', '쓰는 무게', '15분 상승 ×', '1시간 평균가(VWAP)와 거리 1%당 -', '마지막 변경: 🔧 💰 5분봉 과열 RSI 75 → 65', '(12-20 12:00)', '새 회의 40번에서 한 번 더']) assert.ok(h.includes(s), s);
   const ch = taroLearnCard({ L: c }); // 시험 통과 · 확인 중
   assert.match(ch, /<b>기본 규칙 \(학습 공식 확인 중\)<\/b>/); assert.match(ch, /고정한 무게 \(확인 중 · 아직 안 씀\)/); assert.ok(ch.includes(taroWeightText(c.cand.w).join(' · ')));
   const off = taroLearnCard({ L: taroLearnFit(world({ meets: 200, seed: 101 }), K0, null) });
@@ -467,4 +469,20 @@ test('🔧 카드: "🔧 코드 민재 학습" 칸 (지금 공식 · 시험 상�
   assert.match(main, /taroCard\(taroPromoNow\(engine\.cfg\), engine\.cfg, taroLearnInfo\(\)\)/);
   assert.match(readFileSync(new URL('../../app/README.md', import.meta.url), 'utf8'), /\*\*🔧 민재 코드 강화\*\*/);
   assert.match(readFileSync(new URL('../../app/sw.js', import.meta.url), 'utf8'), /'js\/tarolearn\.js'/);
+});
+
+test('🧪 v226.15 쓰는 중: 고정 무게(use) 그대로 쓰고, 유지 시험도 그 무게로 고정 뒤 새 회의에서 · 예전 저장값(use 없음)은 마지막 무게를 고정으로', () => {
+  const L = vwWorld(3, { meets: 300 }), a = taroLearnFit(upto(L, 200), K0, null), b = taroLearnFit(L, K0, { on: false, cand: a.cand });
+  assert.equal(b.on, true);
+  const L2 = vwWorld(3, { meets: 420 }), k = taroLearnFit(L2, K0, { on: true, cand: null, use: b.use });
+  assert.equal(k.on, true, k.why); assert.equal(k.step, 'kept');
+  assert.deepEqual(k.w, a.cand.w, '10분마다 다시 배운 무게가 아니라 고정 무게'); assert.deepEqual(k.use, b.use);
+  assert.ok(k.conf && k.conf.n > 100, '유지 시험은 고정 뒤 새 회의로'); assert.match(k.why, /고정 무게 · 고정 뒤 새 회의 \d+번/);
+  // 고정 무게가 엉터리(거꾸로)면 고정 뒤 새 회의에서 끔
+  const bad = { ...b.use, w: Object.fromEntries(Object.entries(b.use.w).map(([q, x]) => [q, -x])) };
+  const kb = taroLearnFit(L2, K0, { on: true, use: bad });
+  assert.equal(kb.on, false); assert.equal(kb.step, 'back'); assert.equal(kb.use, null);
+  // 예전 저장값: { on, at, w, mu, mix } → 그 무게를 그때 고정한 것으로
+  const lg = taroLearnFit(L2, K0, { on: true, at: b.use.at, w: b.use.w, mu: b.use.mu, mix: b.use.mix });
+  assert.equal(lg.on, true); assert.deepEqual(lg.w, b.use.w); assert.deepEqual(lg.use, b.use);
 });

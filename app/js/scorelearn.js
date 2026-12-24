@@ -10,7 +10,7 @@ import { preds, agentStats } from './journal.js';
 import { trades, STRONG } from './journal.js'; // 📐 모든 매수 매도 방식 · 🏃 더 들고 가기 실제 거래 확인
 import { load, save, isEvidenceTeam } from './store.js'; // 🔧 v178: AI 직원이 안 본 줄(ai0 · AI 칸 없음)은 학습·순위·환산·과외에서 뺌
 
-export const LEARN = { minN: 120, last: 800, ridge: 1, k: 200, margin: 0.03, minR: 0.05, wMax: 2, split: 0.7 };
+export const LEARN = { minN: 120, last: 800, ridge: 1, k: 200, margin: 0.03, minR: 0.05, wMax: 2, split: 0.7, tPass: 2.3, tKeep: 0 }; // 🧪 v226.15 tPass·tKeep: 회의 묶음 t (잡음 세상에서 켜진 시간 30%→5% 아래 · 이미 쓰던 중이면 t≥0 이면 계속 = 예전과 거의 같음)
 export const KEYS = ['TARO', 'DIANA', 'NOVA', 'LEVI', 'VIBE', 'TAPE', 'Q', 'KNN', 'SETUP']; // 📐 v195 SETUP: 차트 자리 칸 (parts.SETUP · 예전 줄엔 없음 → 0)
 // 🏃 "이미 오른 정도" (⚡스캘핑, 회의 때 기록한 rk): 15분 상승 % · 1시간 범위 안 위치(0~1) · 5분 거래대금 배수(log2)
 //  직원들이 이미 오른 코인에 점수를 몰아주면 1시간 안에 되돌림을 맞음 → 학습이 이 부분을 따로 빼게 (음수 무게 허용)
@@ -29,7 +29,9 @@ export const W_FLOOR = 0; // 🎓 성과급제: 같은 회의 비교에서 실�
 //  건수가 적으면 0 쪽으로 줄여서 봄(건수/(건수+k)). minN 건 넘게 쌓였는데 상관이 −1/√건수 아래(우연으론 보기 힘든 거꾸로) → 발언권 정지(무게 0),
 //  줄인 상관이 low 미만 → 무게 최대 0.5 (0 근처 직원을 우연히 정지시키지 않게: 진짜 상관 +0.03 이어도 200건이면 1/3쯤은 0 이하로 나옴)
 //  정지된 직원 몫은 나머지 직원에게 나눠 줌(합계 무게 그대로 → 점수 기준 1·1.5·2점이 그대로 통함)
-export const RANK = { minN: 200, k: 200, low: 0.03, cap: 2 };
+export const RANK = { minN: 200, k: 200, low: 0.03, cap: 2, tMute: 2.5 };
+// 🧪 v226.15 정지(⛔)는 상관 < −1/√건수 만으론 안 함: 그건 한쪽 16% 기준이라 실력 0 직원 6명 중 1명 이상이 3번 중 2번꼴로 정지됐음
+//  → 회의로 묶은 t ≤ −2.5 도 같이 (직원 6명 나눠 한쪽 약 0.6%씩 · 같은 회의 후보는 서로 묶여 있어 회의 단위로 셈). 그 사이는 ▽ 축소(최대 0.5)
 export const AG = ['TARO', 'DIANA', 'NOVA', 'LEVI', 'VIBE', 'TAPE'];
 
 const mean = a => a.reduce((s, x) => s + x, 0) / (a.length || 1);
@@ -46,9 +48,15 @@ export const SX = Object.freeze({ taro: 1.5, sim: 1.5, clamp: ['NOVA', 'VIBE'] }
 const sxOf = (k, v, on) => (!on || v == null ? v : k === 'TARO' ? v * SX.taro : k === 'Q' ? v * SX.sim : SX.clamp.includes(k) && v < 0 ? Math.round(v * 0.3 * 1e4) / 1e4 : v);
 const featOf = p => { const fx = fxOf(p.rk); return ALL.map(k => k === 'KNN' ? (Number.isFinite(p.knn) ? p.knn : 0) : FX.includes(k) ? fx[k] : k === 'TARO' && noTaro(p) ? null : sxOf(k, +(p.parts?.[k] || 0), !!p.sx)); };
 
+// 🧪 v226.15 최근 N줄 (맨 앞 회의가 반쯤 잘리면 그 회의는 뺌: 후보 일부만 남으면 회의 평균이 틀어짐)
+export function lastMeets(ok, N) {
+  const ps = ok.slice(-N);
+  if (ok.length > ps.length && ps.length && ok[ok.length - ps.length - 1].at === ps[0].at) { const a = ps[0].at; return ps.filter(p => p.at !== a); }
+  return ps;
+}
 // 같은 회의(같은 시각) 후보 2개 이상인 것만 · 회의 안 평균을 빼서 시장 흐름 제거
 export function learnRows(list = preds()) {
-  const ps = list.filter(p => isEvidenceTeam(p) && p.parts && Number.isFinite(p.xr) && Number.isFinite(p.total)).slice(-LEARN.last);
+  const ps = lastMeets(list.filter(p => isEvidenceTeam(p) && p.parts && Number.isFinite(p.xr) && Number.isFinite(p.total)), LEARN.last);
   const g = new Map();
   for (const p of ps) { if (!g.has(p.at)) g.set(p.at, []); g.get(p.at).push(p); }
   const groups = [];
@@ -58,7 +66,7 @@ export function learnRows(list = preds()) {
     const X = arr.map(featOf), mX = ALL.map((_, j) => { const v = X.map(r => r[j]).filter(x => x != null); return v.length ? mean(v) : 0; });
     for (const r of X) for (let j = 0; j < r.length; j++) if (r[j] == null) r[j] = mX[j];
     const my = mean(arr.map(p => p.xr)), mt = mean(arr.map(p => p.total));
-    groups.push({ at, rows: arr.map((p, i) => ({ x: X[i].map((v, j) => v - mX[j]), y: p.xr - my, old: p.total - mt, r: X[i].map((v, j) => (p.sx && AG.includes(ALL[j]) && !(ALL[j] === 'TARO' && noTaro(p)) ? +(p.parts?.[ALL[j]] || 0) : v)), ...(p.sx ? { sx: 1 } : {}) })) }); // r: 원래 점수 그대로 (📏 환산표용 · sx 줄도 원래 점수)
+    groups.push({ at, rows: arr.map((p, i) => ({ g: at, x: X[i].map((v, j) => v - mX[j]), y: p.xr - my, old: p.total - mt, r: X[i].map((v, j) => (p.sx && AG.includes(ALL[j]) && !(ALL[j] === 'TARO' && noTaro(p)) ? +(p.parts?.[ALL[j]] || 0) : v)), ...(p.sx ? { sx: 1 } : {}) })) }); // r: 원래 점수 그대로 (📏 환산표용 · sx 줄도 원래 점수)
     arr.forEach((p, i) => { if (noTaro(p)) groups.at(-1).rows[i].nt = 1; }); // 📈 AI 민재 없는 줄 표시
   }
   return groups;
@@ -127,8 +135,11 @@ export function learnWeights(list = null, now = Date.now(), ag = null, was = nul
   v.rLive = corr(te.map(r => r.old), ys); // 그때 실제로 돈 공식 (카드 참고용 · 판단엔 안 씀)
   v.rNew = corr(te.map(r => dot(bt, r.x)), ys); // 자르고 섞기 전 회귀만 (참고)
   v.rUse = corr(te.map(r => scoreOf(Wt, r.x)), ys);
-  const ref = v.rRef ?? 0, pass = v.rUse != null && v.rUse >= LEARN.minR && v.rUse > ref + LEARN.margin;
-  v.kept = !pass && was && v.rUse != null && v.rUse >= ref; // 🔁 쓰던 중이면 기본 공식보다 낮아질 때까지 계속 (조금 흔들릴 때마다 꺼졌다 켜졌다 안 함)
+  // 🧪 v226.15 회의 묶음 t: 시험 회의마다 (쓸 공식 − 기본 공식) 같은 회의 순위 맞힘 차이 → 평균/표준오차
+  //  상관 +0.03 만으론 잡음 세상에서 3번 중 1번꼴로 켜졌음 (같은 시험 줄을 10분마다 다시 봐서) → 회의 단위로 확실히 나을 때만
+  v.t = blockT(teG.map(g => g.rows.length), te.map(r => scoreOf(Wt, r.x)), te.map(r => scoreOf(Wb, r.x)), ys);
+  const ref = v.rRef ?? 0, pass = v.rUse != null && v.rUse >= LEARN.minR && v.rUse > ref + LEARN.margin && v.t >= LEARN.tPass;
+  v.kept = !pass && was && v.rUse != null && v.rUse >= ref && v.t >= LEARN.tKeep; // 계속 쓰기도 회의 묶음으로 조금은 나아야 (운 좋게 한 번 켜진 게 눌러앉지 않게) // 🔁 쓰던 중이면 기본 공식보다 낮아질 때까지 계속 (조금 흔들릴 때마다 꺼졌다 켜졌다 안 함)
   v.apply = pass || v.kept;
   // 쓸 때는 전체로 다시 배움 (같은 방식으로 자르고 크기 맞춤) · 음수는 0 (직원은 섞은 뒤 W_FLOOR 아래로 안 내림)
   v.learned = learnedOf(ridge(all), all);
@@ -141,8 +152,20 @@ export function learnWeights(list = null, now = Date.now(), ag = null, was = nul
     : v.kept ? `✓ 최근 ${te.length}건 시험: 실제로 쓸 공식(섞은 뒤) 상관 ${v.rUse} ≥ 기본 공식 ${rb} → 쓰던 중이라 계속 ${pc} 섞어 씀 (기본보다 낮아지면 끔)`
     : was ? `실제로 쓸 공식(섞은 뒤) 상관 ${v.rUse ?? '—'} < 기본 공식 ${rb} (최근 ${te.length}건 시험) → 기본 공식보다 낮아져 기본 공식으로 돌아감`
     : `실제로 쓸 공식(섞은 뒤) 상관 ${v.rUse ?? '—'} · 기본 공식 ${rb} (최근 ${te.length}건 시험) → 확실히 낫지 않아 기본 공식 유지`;
-  v.why += ` · 자르고 섞기 전 회귀 상관 ${v.rNew ?? '—'} (참고)${calOn ? ' · 📏 환산 점수로 배움' : ''}`;
+  v.why += ` · 자르고 섞기 전 회귀 상관 ${v.rNew ?? '—'} (참고)${calOn ? ' · 📏 환산 점수로 배움' : ''} · 회의 묶음 t ${v.t ?? '—'} (켜려면 ≥${LEARN.tPass}, 계속 쓰려면 ≥${LEARN.tKeep})`;
   return done(v);
+}
+// 회의 묶음 t (같은 회의 후보는 서로 묶여 있어 줄 단위 상관은 실제보다 확실해 보임): 회의마다 두 공식 점수를 회의 안 평균 빼고 크기 맞춰
+//  결과와 곱한 합의 차이 d → t = 평균 d / 표준오차. 회의 5개 미만이면 0
+export function blockT(lens, u, b, y) {
+  const su = sd(u) || 1, sb = sd(b) || 1, d = []; let i = 0;
+  for (const n of lens) {
+    const U = u.slice(i, i + n), B = b.slice(i, i + n), Y = y.slice(i, i + n), mu = mean(U), mb = mean(B); i += n;
+    d.push(Y.reduce((t, yy, k) => t + ((U[k] - mu) / su - (B[k] - mb) / sb) * yy, 0));
+  }
+  if (d.length < 5) return 0;
+  const m = mean(d), s = sd(d) * Math.sqrt(d.length / (d.length - 1));
+  return s > 0 ? +(m / (s / Math.sqrt(d.length))).toFixed(2) : m > 0 ? 9 : 0;
 }
 export function _resetLearn() { memo = { at: 0, v: null }; }
 
@@ -155,10 +178,24 @@ function rankOf(all) {
     const xs = rs.map(r => r.x[j]), live = xs.filter(x => Math.abs(x) > 1e-9).length;
     const ic = live >= 5 ? corr(xs, rs.map(r => r.y)) : null, n = live;
     const s = ic == null ? null : +(ic * n / (n + RANK.k)).toFixed(3);
-    const status = !AG.includes(k) || ic == null || n < RANK.minN ? 'few' : ic < -1 / Math.sqrt(n) ? 'mute' : s < RANK.low ? 'low' : 'ok';
-    out[k] = { ic, n, s, status };
+    const t = ic == null ? null : clusterTOf(rs, j);
+    const status = !AG.includes(k) || ic == null || n < RANK.minN ? 'few' : ic < -1 / Math.sqrt(n) && t != null && t <= -RANK.tMute ? 'mute' : s < RANK.low ? 'low' : 'ok';
+    out[k] = { ic, n, s, t, status };
   });
   return out;
+}
+// 회의로 묶은 t (결과 ~ 점수 기울기, 회의 안 평균은 이미 뺐음 · 회의별 Σx·잔차 로 표준오차) · 회의 5개 미만이면 null
+//  예전 줄(g 없음)은 줄마다 한 묶음
+function clusterTOf(rs, j) {
+  let sxx = 0, sxy = 0;
+  for (const r of rs) { sxx += r.x[j] ** 2; sxy += r.x[j] * r.y; }
+  if (!(sxx > 0)) return null;
+  const b = sxy / sxx, G = new Map();
+  rs.forEach((r, i) => { const key = r.g ?? i; G.set(key, (G.get(key) || 0) + r.x[j] * (r.y - b * r.x[j])); });
+  if (G.size < 5) return null;
+  let v = 0; for (const u of G.values()) v += u * u;
+  const se = Math.sqrt(v * G.size / (G.size - 1)) / sxx;
+  return se > 0 ? +(b / se).toFixed(2) : null;
 }
 // 🎓 순위 실력 관문: 정지(0)·축소(최대 0.5) 뒤, 정지·축소로 빠진 몫을 나머지 직원에게 비율대로 나눠 줌 (합계 무게 그대로, 한 명 최대 ×2)
 export function rankGate(out, R) {

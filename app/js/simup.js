@@ -272,6 +272,10 @@ export function simUpTick(cfg = {}, now = Date.now(), { list = null, items = nul
     const days = cal.days || [];
     if (sm !== 'off') {
       st.sc = st.sc && typeof st.sc === 'object' ? st.sc : {};
+      if (st.orv !== 2) { // 🔧 v226.15 예전 장면 찾기 매도 규칙이 바뀜(본전선에 비용) → 예전 것 증명은 그 뒤 날짜로 처음부터
+        if (st.sc.old && typeof st.sc.old === 'object') st.sc.old = { on: false, up: 0, dn: 0, seen: st.sc.old.seen ?? null, from: dayAdd(kstDay(now), -1) };
+        st.orv = 2;
+      }
       for (const ver of ['new', 'old']) {
         const v = ver === 'new' ? 'n' : 'o', { st: s, change } = leverStep(st.sc[ver], days, (ds, from) => sceneTest(ds, v, from), now, ds => pairOf(poolC(ds, [`${v}3`]), poolC(ds, [`${v}1`])));
         st.sc[ver] = s;

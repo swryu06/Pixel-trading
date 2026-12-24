@@ -533,10 +533,10 @@ export class Office {
       if (this._paused) return;
       const dt = Math.min(200, now - this.prev), r3 = this.r3;
       const tab = this._tab === undefined ? (this._tab = this.cv.closest?.('.tab') || null) : this._tab; // 사무실 탭이 아니면 3D 그리기 쉼
-      const show = r3 && this.visible !== false && (!tab || tab.classList.contains('on')) && !(typeof document !== 'undefined' && document.hidden);
+      const seen = (!tab || tab.classList.contains('on')) && !(typeof document !== 'undefined' && document.hidden), show = r3 && this.visible !== false && seen;
       if (dt >= (show ? 30 : 66)) { // 30: 60Hz 2칸(33ms)·120Hz 4칸 → 초당 30번 (33 이면 흔들림에 20번으로 떨어짐)
         this.prev = now; this.t += dt; this.step(dt);
-        if (!r3) this.draw();
+        if (!r3) { if (seen) this.draw(); } // 🔧 v226.15 2D 도 사무실 탭이 안 보이면 그리기 쉼 (걷기 계산만)
         else if (show) { try { r3.frame(dt); } catch (e) { this.r3fail?.(e); } }
       }
       this.raf = requestAnimationFrame(this._loop);

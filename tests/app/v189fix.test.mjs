@@ -148,3 +148,13 @@ test('🚦 자꾸 실패하는 코인(상장 폐지 등)이 다른 코인 받기
   assert.equal(api.log[1].m, 'KRW-A', '실패한 다음엔 다른 코인 먼저');
   assert.ok(cc.fails.get('KRW-BAD|15').n >= 1 && !cc.fails.has('KRW-A|15'), '되면 실패 기록 지움');
 });
+
+test('🔧 v226.15 엿보기 표시(leak): 다음 검사 2번 연속 통과하면 지움 (한 번 걸리면 영영 꺼지던 것) · 다시 걸리면 처음부터', async () => {
+  const B = colsOf(history(15, 600, NOW, 22).slice(0, -1), 'KRW-BTC');
+  const cc = { load: async m => (m === 'KRW-BTC' ? B : null), fullCoins: () => [] }, eng = { ...Y.methods };
+  const st = { leak: { at: 1, why: '예전 특징' } };
+  assert.equal(await eng.yrLook(cc, st, NOW), true); assert.ok(st.look.ok);
+  assert.ok(st.leak, '한 번 통과로는 안 지움'); assert.equal(st.lookOk, 1);
+  await eng.yrLook(cc, st, NOW + 86400e3);
+  assert.equal(st.leak, undefined, '2번 연속 통과 → 다시 켬'); assert.equal(st.lookOk, 2);
+});
