@@ -9,7 +9,11 @@
 //  ⭐ 빠른 길(via 'fast')도 따로 세고 늘 진짜 승우: 도현 판정을 건너뛰어 코드가 쓸 확신이 없음 (기준값으로 채우면 근거 없는 확신이 됨)
 import { load, save } from './store.js';
 
-export const ACE_CODE = { minN: 50, agree: 90, audit: 5, keep: 300, sizeTol: 0.25 };
+// 🔧 v226.16: win = 종류마다 일치 셈에 쓰는 진짜 승우 기록 수 (코드가 대신한 줄·다른 길 줄에 밀려나지 않게 따로 남김)
+//  offN = 이미 켜져 있으면 이 수까지는 유지 (켜기 minN 50 · 끄기 35 · 일치 90%는 켜기·유지 같음)
+//  🔧 v226.16 검사: 빨리 끄기 = 최근 진짜 승우 5번 중 2번 이상 다름 · 또는 최근 20번 일치 90% 아래 → 꺼짐 (켜기도 이 조건 통과해야)
+//   켜진 뒤엔 진짜 승우가 5번에 1번만 나와 200번 창은 늦게 떨어짐 (어긋난 뒤 매수 135번을 코드가 대신하던 것)
+export const ACE_CODE = { minN: 50, offN: 35, agree: 90, audit: 5, keep: 300, win: 200, sizeTol: 0.25, recent: 20, recentBad: 5 };
 const clamp = (x, a, b) => Math.min(b, Math.max(a, Number(x) || 0));
 const median = xs => { const a = xs.slice().sort((x, y) => x - y); return a.length ? (a.length % 2 ? a[(a.length - 1) / 2] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2) : null; };
 const fin = Number.isFinite;
@@ -54,9 +58,10 @@ export function aceAgree(r) {
 const pathOf = via => r => (r?.via || 'meet') === via; // 회의(meet · via 없는 예전 기록) · ⭐ 빠른 길(fast) · 대기 작전 결재(wait)
 
 // via: 'meet'(회의, 기본) · 'fast' · 'wait'. 판정 종류마다 따로 셈
+//  🔧 v226.16 종류마다 최근 진짜 승우 기록 win(200)개로 셈 (코드가 대신한 줄은 셈에 안 들어가고 창도 안 차지함)
 export function aceStats(log = load('aceShadow', []), via = 'meet') {
   const xs = log.filter(pathOf(via));
-  const one = k => { const a = xs.filter(r => r.code === k).map(aceAgree).filter(v => v != null), ok = a.filter(Boolean).length; return { n: a.length, ok, agree: a.length ? Math.round(ok / a.length * 100) : null }; };
+  const one = k => { const a = xs.filter(r => r.code === k).map(aceAgree).filter(v => v != null).slice(-ACE_CODE.win), ok = a.filter(Boolean).length; return { n: a.length, ok, agree: a.length ? Math.round(ok / a.length * 100) : null }; };
   const buy = one('BUY'), hold = one('HOLD'), n = buy.n + hold.n;
   return { n, agree: n ? Math.round((buy.ok + hold.ok) / n * 100) : null, buy, hold, skipped: xs.filter(r => r.skip).length, old: xs.filter(r => r.code && r.ace && aceAgree(r) == null).length };
 }
@@ -67,14 +72,36 @@ export function aceSkip(cfg, code, log = load('aceShadow', []), via = 'meet') {
   if (!code || cfg?.aceCode === false || via !== 'meet') return false;
   const k = code.decision === 'BUY' ? 'buy' : code.decision === 'HOLD' ? 'hold' : null;
   if (!k) return false;
-  const s = aceStats(log, via)[k];
-  if (s.n < ACE_CODE.minN || s.agree < ACE_CODE.agree) return false;
-  const runs = log.filter(pathOf(via)).filter(r => r.code === code.decision).length;
-  return (runs + 1) % ACE_CODE.audit !== 0;
+  return aceGate(log, code.decision, via).skip;
+}
+// 🔧 v226.16 켜짐(히스테리시스) + 검산 주기 (기록에서 바로 셈 · 따로 저장 안 해도 같은 답)
+//  wasOn: 이 종류 마지막 줄이 코드 대신(skip) 또는 켜진 상태의 검산(aud) · run: 마지막 진짜 승우 뒤 코드 대신 수
+//  run 이 audit−1(4)이면 이번은 검산 (정확히 5번에 1번) · 켜짐 기준 50번·90% / 유지 35번·90%
+export function aceGate(log, kind, via = 'meet') {
+  const xs = log.filter(pathOf(via)).filter(r => r.code === kind), last = xs.at(-1);
+  const s = aceStats(log, via)[kind === 'BUY' ? 'buy' : 'hold'];
+  const wasOn = !!(last && (last.skip || last.aud));
+  const rec = xs.map(aceAgree).filter(v => v != null).slice(-ACE_CODE.recent), rOk = rec.filter(Boolean).length;
+  const fresh = rec.slice(-ACE_CODE.recentBad).filter(v => !v).length < 2 && (!rec.length || rOk / rec.length * 100 >= ACE_CODE.agree);
+  const on = fresh && s.agree != null && s.agree >= ACE_CODE.agree && s.n >= (wasOn ? ACE_CODE.offN : ACE_CODE.minN);
+  let run = 0; for (let i = xs.length - 1; i >= 0 && xs[i].skip; i--) run++;
+  return { on, wasOn, run, audit: on && run >= ACE_CODE.audit - 1, skip: on && run < ACE_CODE.audit - 1, s };
 }
 
+// 🔧 v226.16 남기기: 최근 keep(300)줄 + 회의 길 종류마다 최근 진짜 승우 비교 줄 win(200)개는 더 오래 남김 (일치 셈이 코드 대신 줄에 밀려 꺼지던 것)
+export function aceTrim(log) {
+  const keep = new Set(), cnt = {};
+  for (let i = log.length - 1; i >= 0; i--) {
+    const r = log[i]; if (i >= log.length - ACE_CODE.keep) { keep.add(i); continue; }
+    if (!r?.code || !r.ace || (r.via || 'meet') !== 'meet' || aceAgree(r) == null) continue;
+    const k = `${r.via || 'meet'}|${r.code}`; if ((cnt[k] = (cnt[k] || 0) + 1) <= ACE_CODE.win) keep.add(i);
+  }
+  return log.filter((_, i) => keep.has(i));
+}
 export function logAce(rec) {
   const log = load('aceShadow', []);
-  log.push({ at: Date.now(), ...rec });
-  save('aceShadow', log.slice(-ACE_CODE.keep));
+  // 켜진 상태에서 진짜 승우가 본 줄 = 검산 (aud) → 다음 판정도 켜짐 유지 기준(35번)으로 봄
+  let aud = false; try { aud = !rec?.skip && (rec?.via || 'meet') === 'meet' && !!rec?.code && !!rec?.ace && aceGate(log, rec.code, 'meet').on; } catch { aud = false; }
+  log.push({ at: Date.now(), ...rec, ...(aud ? { aud: true } : {}) });
+  save('aceShadow', aceTrim(log));
 }
