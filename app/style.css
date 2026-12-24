@@ -447,7 +447,7 @@ main{padding:12px max(12px,env(safe-area-inset-right)) 12px max(12px,env(safe-ar
 .crew .ac{flex:0 0 132px;background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--sh);padding:10px;font:12px/1.4 var(--font);color:var(--ink2)}
 .crew .hd{gap:8px}
 .crew canvas{background:#f3ece2;border-radius:9px;width:32px;height:42px}
-.crew img.face{width:44px;height:44px;border-radius:12px;background:#f3ece2;flex:none;object-fit:cover;box-shadow:inset 0 0 0 1px rgba(0,0,0,.04)} /* 🧑 v221 3D 캐릭터 얼굴 */
+.crew img.face{width:42px;height:42px;border-radius:12px;background:#f3ece2;flex:none;object-fit:cover;box-shadow:inset 0 0 0 1px rgba(0,0,0,.04)} /* 🧑 v221 3D 캐릭터 얼굴 */
 .crew [hidden]{display:none!important}
 .crew b{font-size:14.5px;font-weight:800;color:var(--ink)}
 .crew small{color:var(--mute)}

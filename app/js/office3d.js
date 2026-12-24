@@ -432,19 +432,37 @@ function bake(group) {
 // ── 🧑 v221 직원 카드 얼굴: 사무실과 같은 person() 모델을 머리·어깨만 한 장씩 찍음 (카드·캐시용 사진)
 //  버전 = 모델 코드 + 모습(LOOK) 지문 → office3d 의 사람 모습이 바뀌면 저절로 다시 찍음
 const fnv = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
-export const FACE_SIZE = 112, FACE_BG = '#f3ece2';
+export const FACE_SIZE = 112, FACE_BG = '#f3ece2', FACE_REV = 2; // FACE_REV: 사진 찍는 법을 손으로 바꾸면 올림 (지문이 못 잡는 것까지)
+// 정면에서 어색한 모습만 카메라를 조금 위로 (사무실은 위에서 보니 괜찮음) [x, y, z, 보는 높이]
+const FACE_CAM = { _: [0.75, 1.9, 3.25, 1.56], ZEN: [0.6, 2.75, 2.85, 1.55], INSP: [0.6, 2.6, 2.95, 1.55] };
 let faceV = '';
-export function faceVer() { return faceV || (faceV = 'f1-' + fnv(person.toString() + JSON.stringify(LOOK) + C.skin + FACE_SIZE + FACE_BG)); }
+const faceKeys = () => [...new Set([...Object.keys(AGENTS), ...Object.keys(LOOK)])].sort();
+export function faceVer() {
+  return faceV || (faceV = 'f' + FACE_REV + '-' + fnv([person, faceShots, M, mesh, roundBox, rbox, capsule, sphere, bake, at, blankShot].map(String).join('|') + JSON.stringify(faceKeys().map(k => [k, lookOf(k)])) + JSON.stringify(FACE_CAM) + C.skin + C.pants + C.shoe + FACE_SIZE + FACE_BG));
+}
 export const lookOf = k => LOOK[k] || { hair: AGENTS[k]?.hair || '#333', shirt: AGENTS[k]?.shirt || '#888' };
+// 빈 사진인가: 가운데 세로 줄 픽셀이 거의 다 배경색이면 (WebGL 이 끊겨 아무것도 안 그려짐) → 저장 안 함
+export function blankShot(px, bg = FACE_BG) {
+  if (!px || !px.length) return true;
+  const b = [1, 3, 5].map(i => parseInt(bg.slice(i, i + 2), 16));
+  let diff = 0; const n = Math.floor(px.length / 4);
+  for (let i = 0; i < n; i++) if (Math.abs(px[i * 4] - b[0]) + Math.abs(px[i * 4 + 1] - b[1]) + Math.abs(px[i * 4 + 2] - b[2]) > 40) diff++;
+  return diff < n * 0.12;
+}
 // keys 를 한 프레임에 한 명씩 찍어 each(k, dataURL) · WebGL 이 없거나 소프트웨어면(force 아니면) null
-export async function faceShots(keys, { size = FACE_SIZE, bg = FACE_BG, each = () => {}, stop = () => false, force = false, gl = null } = {}) {
-  const info = gl || glInfo();
+//  WebGL 이 끊기면(폰 메모리·뒤로 감) 바로 멈춤 · 빈 사진은 안 씀 · 화면이 숨으면 기다리지 않고 정리
+export async function faceShots(keys, { size = FACE_SIZE, bg = FACE_BG, each = () => {}, stop = () => false, force = false, gl = null, doc = globalThis.document, make = null } = {}) {
+  const info = gl || glInfo(doc);
   if (!info.ok || (info.soft && !force)) return null;
   T = T || await import('./../vendor/three.module.min.js');
-  const cv = document.createElement('canvas'); cv.width = cv.height = size;
+  const cv = doc.createElement('canvas'); cv.width = cv.height = size;
+  let lost = false;
+  cv.addEventListener?.('webglcontextlost', e => { lost = true; e.preventDefault?.(); });
   let r;
-  try { r = new T.WebGLRenderer({ canvas: cv, antialias: true, alpha: false, preserveDrawingBuffer: true, powerPreference: 'low-power' }); } catch { return null; }
-  const next = () => new Promise(res => (globalThis.requestAnimationFrame ? requestAnimationFrame(() => res()) : setTimeout(res, 16)));
+  try { r = make ? make(cv) : new T.WebGLRenderer({ canvas: cv, antialias: true, alpha: false, preserveDrawingBuffer: true, powerPreference: 'low-power' }); } catch { return null; }
+  const gone = () => { if (lost) return true; try { return !!r.getContext?.()?.isContextLost?.(); } catch { return true; } };
+  // 한 프레임 쉼 · 숨은 화면은 rAF 가 안 와서 150ms 뒤엔 그냥 넘어감 (stop 이 숨김을 보고 멈춤)
+  const next = () => new Promise(res => { let d = false; const ok = () => { if (!d) { d = true; res(); } }; globalThis.requestAnimationFrame?.(ok); setTimeout(ok, 150); });
   let n = 0;
   try {
     r.setPixelRatio(1); r.setSize(size, size, false); r.setClearColor(bg, 1);
@@ -453,15 +471,27 @@ export async function faceShots(keys, { size = FACE_SIZE, bg = FACE_BG, each = (
     scene.add(new T.HemisphereLight('#fff7ec', '#b9a58c', 1.6));
     const key = new T.DirectionalLight('#fff0dc', 2.0); key.position.set(-3, 5, 6); scene.add(key);
     const fill = new T.DirectionalLight('#e9f0ff', 0.45); fill.position.set(4, 2, 3); scene.add(fill);
-    const cam = new T.PerspectiveCamera(26, 1, 0.1, 30); cam.position.set(0.75, 1.92, 3.25); cam.lookAt(0, 1.6, 0);
+    const cam = new T.PerspectiveCamera(26, 1, 0.1, 30);
+    const aim = k => { const [x, y, z, ly] = FACE_CAM[k] || FACE_CAM._; cam.position.set(x, y, z); cam.lookAt(0, ly, 0); cam.updateMatrixWorld(); };
+    if (keys.length && r.compileAsync) { // 첫 장의 셰이더를 미리 (가능하면 따로) 만들어 둠 → 첫 장에서 화면이 덜 멈춤
+      const c0 = person(lookOf(keys[0])); scene.add(c0.root); aim(keys[0]);
+      try { await r.compileAsync(scene, cam); } catch { /* 그냥 찍을 때 만듦 */ }
+      scene.remove(c0.root); disposeTree(c0.root, isShared);
+    }
+    const g = r.getContext?.(), px = new Uint8Array(size * 4);
     for (const k of keys) {
       await next(); // 한 프레임에 한 명 (화면이 안 멈춤)
-      if (stop()) break;
+      if (stop() || gone()) break;
       const c = person(lookOf(k));
-      scene.add(c.root); r.render(scene, cam);
-      let url = ''; try { url = cv.toDataURL('image/jpeg', 0.86); } catch { /* 못 읽음 */ }
+      scene.add(c.root); aim(k); r.render(scene, cam);
+      let url = '', blank = true;
+      if (!gone()) {
+        try { g.readPixels(size >> 1, 0, 1, size, g.RGBA, g.UNSIGNED_BYTE, px); blank = blankShot(px, bg); } catch { blank = true; }
+        if (!blank) try { url = cv.toDataURL('image/jpeg', 0.86); } catch { /* 못 읽음 */ }
+      }
       scene.remove(c.root); disposeTree(c.root, isShared);
-      if (/^data:image\/(jpeg|png)/.test(url) && url.length > 400) { n++; each(k, url); }
+      if (gone()) break; // 끊긴 채 찍은 사진은 버림
+      if (!blank && /^data:image\/(jpeg|png)/.test(url) && url.length > 400) { n++; each(k, url); }
     }
   } finally { try { r.dispose(); r.forceContextLoss?.(); } catch { /* 이미 */ } }
   return n;

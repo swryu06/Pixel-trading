@@ -152,7 +152,11 @@ function trimTo(k, a, keep) { ls.setItem('pt.' + k, JSON.stringify(keep)); mem.d
 const arrOf = k => { try { const a = JSON.parse(ls.getItem('pt.' + k)); return Array.isArray(a) ? a : null; } catch { return null; } };
 // own: 지금 저장하려던 값(배열)도 같은 순서의 후보 — 그 값을 줄이면 { arr, kind } 로 돌려줌
 //  (대화를 저장하다 꽉 차도 대화 자신부터 줄임: 예전엔 자기는 건너뛰어 학습 기록을 줄이거나, 예측 저장이면 예측을 통째로 지웠음)
+// 🧑 v221 자리가 모자라면 직원 얼굴 사진('pt-face3d' · 언제든 다시 찍음)부터 버림 → 거래 기록을 줄이기 전에
+export const FACE_CACHE = 'pt-face3d';
+function dropFaces() { try { if (ls?.getItem(FACE_CACHE) == null) return false; ls.removeItem(FACE_CACHE); return true; } catch { return false; } }
 function shrinkOne(skip, own = null, ownLen = 0) {
+  if (dropFaces()) return true; // 다시 써 봄 (아무것도 안 줄임)
   const mine = k => k === skip && Array.isArray(own);
   const big = ks => ks.filter(k => k !== skip || mine(k)).map(k => [k, mine(k) ? ownLen : ls.getItem('pt.' + k)?.length || 0]).sort((x, y) => y[1] - x[1]);
   // 🛡 v178: 메모리에 더 새 값이 있는 기록(폰에 못 쓴 예측 등)은 폰의 옛 값을 줄이지 않음 — 줄이면 mem 을 지워 새 값이 사라지고 옛 값이 다시 읽힘
@@ -234,7 +238,7 @@ function rescue(now = false) {
       try { ls.setItem('pt.' + k, r); if (roomLeft()) ok = true; else ls.removeItem('pt.' + k); } catch { /* 줄여서 다시 */ }
       if (ok) break;
       try { a ??= JSON.parse(raw); } catch { break; }
-      const c = Array.isArray(a) ? shrinkOne(k, a, r.length) : null; if (!c?.arr) break;
+      const c = Array.isArray(a) ? shrinkOne(k, a, r.length) : null; if (c === true) continue; if (!c?.arr) break; // true = 얼굴 사진만 버림 → 그대로 다시
       a = c.arr; r = JSON.stringify(a);
     }
     if (ok) rescued.add(k); else if (rescued.delete(k)) { try { ls.removeItem('pt.' + k); } catch { /* 그대로 */ } }

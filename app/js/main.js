@@ -640,13 +640,13 @@ function facesOn() { // WebGL 확인은 처음 찍을 때 한 번만 (시작 때
   if (!faceGl) faceGl = glInfo();
   return wantFaces({ on: true, ok: faceGl.ok, soft: faceGl.soft, force: o3dForce() });
 }
-function faceOf(k) { // 저장된 사진은 이 폰에서 찍힌 것 → WebGL 확인 없이 바로 씀
-  if (!o3dOn() || faceDead) return '';
+function faceOf(k, on = o3dOn()) { // 저장된 사진은 이 폰에서 찍힌 것 → WebGL 확인 없이 바로 씀 · on: 카드 그릴 때 한 번만 읽은 ⚙ 값
+  if (!on || faceDead) return '';
   if (!faces) faces = loadFaces(faceVer());
   return faces[k] || '';
 }
-function queueFaces() {
-  if (faceBusy || faceT || faceTry >= 3 || faceDead || !o3dOn()) return;
+function queueFaces(on = o3dOn()) {
+  if (faceBusy || faceT || faceTry >= 3 || faceDead || !on) return;
   if (!faces) faces = loadFaces(faceVer());
   if (!missingFaces(CREW, faces).length) return;
   const go = () => { faceT = 0; if (!o3dOn()) return; if (!facesOn()) { faceDead = true; return; } const need = missingFaces(CREW, faces); if (need.length) shootFaces(need); };
@@ -670,7 +670,8 @@ function renderCrew() {
     box.innerHTML = list.map(k => `<button type="button" class="ac" data-k="${k}"><span class="hd"><canvas width="24" height="32"></canvas><img class="face" alt="" hidden><span><b>${esc(nameOf(k))}</b><small>${esc(roleOf(k))}</small></span></span><span class="st"></span><small class="what"></small><small class="cost"></small><small class="lvl"></small></button>`).join('');
     box.querySelectorAll('.ac').forEach(b => { avatar(b.querySelector('canvas'), b.dataset.k); b.onclick = () => openSheet(b.dataset.k); });
   }
-  queueFaces(); // 🧑 v221 3D 얼굴 (빠진 얼굴만 · 쉬는 틈에 · 한 프레임에 한 명 · 3번까지)
+  const o3 = o3dOn(); // 🧑 ⚙ 3D 켬/끔은 카드 그릴 때 한 번만 읽음
+  queueFaces(o3); // 🧑 v221 3D 얼굴 (빠진 얼굴만 · 쉬는 틈에 · 한 프레임에 한 명 · 3번까지)
   if (Date.now() - crewAt > 5000) { // 비용·직급은 5초마다만 다시 읽음
     crewAt = Date.now();
     crewCost = Object.fromEntries(J.costByAgent(engine.ph().kst.date));
@@ -679,7 +680,7 @@ function renderCrew() {
   }
   for (const b of box.children) {
     const k = b.dataset.k, s = office.status(k), p = office.people[k], [label, cls] = CREW_ST[s];
-    paintFace(b, faceOf(k)); // 🧑 v221 없으면 픽셀 얼굴
+    paintFace(b, faceOf(k, o3)); // 🧑 v221 없으면 픽셀 얼굴
     const st = b.querySelector('.st'); if (st.textContent !== label) { st.textContent = label; st.className = 'st s-' + cls; }
     const what = s === 'work' ? (WORK[k] || '').replace(/^\S+\s/, '') : p?.away ? office.awayText(k) : s === 'walk' ? (p?.atMeet ? '회의실로 가는 중' : '자리로 돌아가는 중') : p?.atMeet ? '회의실' : '자리에서 대기';
     b.querySelector('.what').textContent = what;
