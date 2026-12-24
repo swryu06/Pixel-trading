@@ -86,7 +86,7 @@ test('🛡 코드 리스크 팀 숫자 고치기 (riskTeamCode 의견 → 칸마
 // 1분봉
 const bar = (i, o, h, l, c) => ({ t: T0 + i * 60e3, o, h, l, c });
 const flat = (i0, n, px) => Array.from({ length: n }, (_, k) => bar(i0 + k, px, px, px, px));
-test('🔁 다시 셈: 손절 먼저 · 목표 · 시간 한도 · 지정가 5분 못 사면 0 · 비용 뺌 · 크기 곱함', () => {
+test('🔁 다시 셈: 손절 먼저 · 목표 · 시간 한도 (실전 출구 순서 simTrade) · 지정가 5분 못 사면 0 · 비용 뺌 · 크기 곱함', () => {
   const o = { from: T0, e: 1000, stop: 0.7, target: 1.2, time: 60, off: 0, sizeX: 1, rt: 0.18 };
   const up = [bar(0, 1000, 1001, 999, 1000), bar(1, 1000, 1013, 999, 1012), ...flat(2, 60, 1012)];
   const a = P.rpSim(up, o);
@@ -95,9 +95,9 @@ test('🔁 다시 셈: 손절 먼저 · 목표 · 시간 한도 · 지정가 5�
   assert.equal(P.rpSim(both, o).why, 'stop', '같은 봉에 둘 다 닿으면 손절 (보수적)');
   assert.equal(P.rpSim(both, o).net, -0.88);
   const t = P.rpSim(flat(0, 100, 1003), { ...o, time: 20 });
-  assert.equal(t.why, 'time'); assert.equal(t.net, 0.12);
+  assert.equal(t.why, 'scalpmax'); assert.equal(t.net, 0.12);
   // 지정가 −0.3%: 5분 안 997×(1−0.03%) 밑이면 997에 삼
-  const dip = [bar(0, 1000, 1000, 1000, 1000), bar(2, 999, 999, 996.6, 998), ...flat(3, 60, 1009)];
+  const dip = [bar(0, 1000, 1000, 1000, 1000), bar(2, 999, 999, 996.6, 998), ...flat(3, 60, 1009), ...flat(63, 5, 1009)];
   const d = P.rpSim(dip, { ...o, off: -0.3, target: 1.2 });
   assert.equal(d.filled, true); assert.equal(d.ep, 997); assert.equal(d.why, 'target');
   const miss = [bar(0, 1000, 1000, 1000, 1000), ...flat(1, 4, 999), bar(6, 999, 999, 990, 995), ...flat(7, 60, 1010)];
@@ -113,9 +113,8 @@ test('🔁 채점 줄: 원래 · 최종 · 사람별 (같은 봉 · 같은 규�
   const rp = P.rpMerge(sh, { AGGR: e(0, 0, 1, 0, 0), NEUT: e(0, 0, 0.5, 0, 0), CONS: e(0, 0, 0.5, 0, 0) });
   const down = [bar(0, 1000, 1000, 1000, 1000), bar(1, 1000, 1000, 990, 991), ...flat(2, 60, 991)];
   const g = P.rpGrade({ t: 1, m: 'KRW-AAA', from: T0, e: 1000, rt: 0.18, act: -0.95, rp }, down);
-  assert.equal(rp.f.sizeX, 0.5); assert.equal(g.o, -0.88); assert.equal(g.f, -0.44);
-  assert.equal(g.diff, +(g.f - g.o).toFixed(3)); assert.ok(g.diff > 0, '손해 거래에서 크기 줄이기가 도움');
-  assert.equal(g.mm.CONS, +(-0.88 * 0.5 + 0.88).toFixed(3), '민호 고침만 넣으면 ×0.5'); assert.equal(g.mm.AGGR, 0);
+  assert.equal(rp.f.sizeX, 0.5); assert.equal(g.o, -0.88); assert.equal(g.f, -0.88, '🔧 크기는 안 곱함 (승우 크기로 이미 실제 주문에)');
+  assert.equal(g.diff, 0, '크기만 줄인 계획서는 나음이 아님'); assert.equal(g.mm.CONS, 0); assert.equal(g.mm.AGGR, 0);
   assert.equal(g.act, -0.95);
 });
 
@@ -206,10 +205,93 @@ test('연결: agents 회의·대기 작전 · 엔진 · ⚙ · 장치 현황판 
   assert.match(ag, /approve: bool, risk_codes: arr/, 'approve·크기는 그대로');
   assert.equal((ag.match(/rpNote\(rp, a\.decision === 'BUY'/g) || []).length, 2, '승우 노트 둘 다');
   assert.match(en, /Object\.assign\(Engine\.prototype, rpMethods\);/);
-  assert.match(en, /this\.rpTick\?\.\(\);/); assert.match(en, /this\.rpClose\?\.\(pos, f\);/);
+  assert.match(en, /this\.rpTick\?\.\(\);/); assert.match(en, /this\.rpClose\?\.\(pos, f, Date\.now\(\), pct\);/);
   assert.match(en, /rpLiveFor\(res\.rp, this\.cfg, price, scalp\)/);
   assert.match(read('app/index.html'), /<select name="riskPlan"><option value="shadow">/);
   assert.match(mn, /c\.riskPlan = RP_MODES\.includes\(v\) \? v : 'shadow'/); assert.match(mn, /slipBoardHtml\(\) \+ rpBoardHtml\(\)/);
   assert.match(read('app/sw.js'), /'js\/rplan\.js'/); assert.match(read('app/sw.js'), /pt-v226\.9'/);
   assert.match(read('app/README.md'), /v226\.9: 📝 성안 계획서/);
+});
+
+// ── 🔧 v226.9 검사 고침 ─────────────────────────────────────────────────────
+test('🔧 검사 1: 크기만 줄인 계획서는 증명에서 나음이 아님 · 실전은 크기를 두 번 안 줄임', async () => {
+  const sh = P.planSheet(pick(), plan, { cfg, cap: 1.2 });
+  const v = { approve: true, size_multiplier: 0.5, risk_codes: [] };
+  const eds = Object.fromEntries(P.WHO.map(([k]) => [k, P.codeEdit(k, v, sh, {})]));
+  const rp = P.rpMerge(sh, eds);
+  assert.equal(rp.f.sizeX, 0.5);
+  const lose = [bar(0, 1000, 1000, 1000, 1000), ...Array.from({ length: 70 }, (_, i) => { const c = 1000 - 0.2 * (i + 1); return bar(i + 1, c + 0.2, c + 0.5, c - 0.5, c); })];
+  const g = P.rpGrade({ t: 1, m: 'KRW-AAA', from: T0, e: 1000, rt: 0.18, act: -1, rp }, lose);
+  assert.ok(g.o < 0, '손해 거래'); assert.equal(g.mm.AGGR, 0); assert.equal(g.mm.NEUT, 0);
+  // 크기 말고 바뀐 숫자(민호 손절 좁힘 · 시간)만 차이를 냄 → 크기만이면 0
+  const only = P.rpMerge(sh, Object.fromEntries(P.WHO.map(([k]) => [k, { stop: 0, target: 0, size: 0.5, off: 0, time: 0, why: {} }])));
+  assert.equal(P.rpGrade({ t: 1, m: 'KRW-AAA', from: T0, e: 1000, rt: 0.18, act: -1, rp: only }, lose).diff, 0);
+  P.RPL.live = true;
+  try { assert.equal('sizeX' in P.rpLiveFor(only, { riskPlan: 'auto' }, 1000), false, '실전 숫자에 크기 없음'); } finally { P.rpReset(); }
+  assert.doesNotMatch(read('app/js/engine.js'), /mult \*= rpL\.sizeX/);
+  // 엔진: 크기만 줄인 최종 계획서로 실전 주문해도 금액이 그림자와 같음 (승우 크기 guard 만)
+  reset();
+  const a = await engine(); await a.e.propose(res({ guard: { size_multiplier: 0.5, premortem: '' }, rp: P.rpSlim(only) }));
+  reset();
+  const b = await engine(); b.e.cfg.riskPlan = 'auto'; P.RPL.live = true;
+  try {
+    await b.e.propose(res({ guard: { size_multiplier: 0.5, premortem: '' }, rp: P.rpSlim(only) }));
+    const p0 = a.e.st.positions[0], p1 = b.e.st.positions[0];
+    assert.ok(p0 && p1); assert.equal(p1.rp.live, 1);
+    assert.ok(Math.abs(p1.cost - p0.cost) < 1e-6, `금액 같음 (${p0.cost} vs ${p1.cost})`);
+  } finally { P.rpReset(); }
+});
+
+test('🔧 검사 2: 지정가 눌림은 산 때 뒤에 시작한 봉만 (미리 본 눌림으로 안 삼)', () => {
+  const o = { from: T0, e: 1000, stop: 0.7, target: 1.2, time: 60, off: -0.5, sizeX: 1, rt: 0.18 };
+  const before = [bar(-1, 1000, 1000, 994, 1000), ...flat(0, 70, 1000)];
+  assert.equal(P.rpSim(before, o).why, 'nofill', '정각에 샀으면 앞 봉(산 때 전)은 안 봄');
+  const mid = [bar(0, 1000, 1000, 994, 1000), ...flat(1, 70, 1000)];
+  assert.equal(P.rpSim(mid, { ...o, from: T0 + 30e3 }).why, 'nofill', '산 때가 든 봉도 안 봄');
+  const after = [bar(0, 1000, 1000, 1000, 1000), bar(1, 1000, 1000, 994.5, 996), ...flat(2, 70, 1000)];
+  const r = P.rpSim(after, { ...o, from: T0 + 30e3 });
+  assert.equal(r.filled, true); assert.equal(r.ep, 995);
+});
+
+test('🔧 검사 3: 지정가로 산 봉 안에서 손절선까지 빠지면 손절 (건너뛰지 않음)', () => {
+  const o = { from: T0, e: 1000, stop: 1, target: 1.7, time: 60, off: -0.5, sizeX: 1, rt: 0.18 };
+  const crash = [bar(0, 1000, 1000, 1000, 1000), bar(1, 1000, 1000, 970, 1000), ...flat(2, 70, 1003)];
+  const r = P.rpSim(crash, o);
+  assert.equal(r.why, 'stop'); assert.equal(r.net, -1.18);
+  const mk = P.rpSim(crash, { ...o, off: 0 });
+  assert.equal(mk.why, 'stop', '바로 산 쪽도 손절 (같은 봉)');
+});
+
+test('🔧 검사 4: AI 리스크 팀 지시문의 후보 숫자는 dyn() 으로 (고정 지시문 캐시가 후보마다 안 깨짐)', async () => {
+  const ag = read('app/js/agents.js');
+  assert.match(ag, /dyn\(`📝 성안 계획서: \$\{sheetLine\(rpSh\)\}`\)/);
+  assert.doesNotMatch(ag, /성안 계획서\(\$\{sheetLine\(rpSh\)\}\)/);
+  assert.match(ag, /approve·size_multiplier 는 평소 기준 그대로/);
+  assert.match(ag, /maxTokens: rpSh \? 2000 : 1500/);
+  const { dyn, splitSystem } = await import('../../app/js/llm.js');
+  const sys = s => '고정 ' + dyn(`📝 성안 계획서: ${P.sheetLine(s)}`);
+  const s1 = P.planSheet(pick(), plan, { cfg }), s2 = P.planSheet(pick({ ticker: { price: 1001 } }), plan, { cfg });
+  assert.equal(splitSystem(sys(s1)).stat, splitSystem(sys(s2)).stat);
+});
+
+test('🔧 검사 5·6·7·8: 카드에 대략 표시 · 결재받은 작전도 계획서 · 글자 수수료 · 실제 = 전체 수익률', async () => {
+  reset();
+  const sh = P.planSheet(pick(), { stop_price: 990, target_price: 1020 }, { cfg: { feePct: '0.04', slippagePct: '0.05' } });
+  assert.equal(sh.rt, 0.18); assert.ok(Number.isFinite(sh.target) && sh.target > 0); assert.doesNotMatch(P.sheetLine(sh), /null/);
+  // 실제 = 엔진이 넘긴 전체 수익률 (일부 매도 포함)
+  const { e } = await engine();
+  const pos = { market: 'KRW-AAA', entry: 1000, openedAt: T0, scalp: true, rp: rpOf() };
+  assert.equal(e.rpClose(pos, { avg: 1020 }, T0 + 60e3, -0.42), true);
+  assert.equal(P.rpLoad().pend[0].act, -0.42);
+  P.rpSave({ rows: [{ t: T0, o: -0.5, f: -0.3, diff: 0.2, act: -0.4, mm: {} }], pend: [] });
+  assert.match(P.rpBoardText({}), /대략/);
+  assert.match(read('app/README.md'), /크기는 안 곱함/);
+  // 결재받은 작전 (⏱ 회의 가격 대기 · 늦은 회의 대기) 에도 계획서
+  assert.match(read('app/js/engine.js'), /approved: true, \.\.\.\(res\.rp \? \{ rp: res\.rp \} : \{\}\) \}\]\);/);
+  assert.match(read('app/js/engine-shadow.js'), /approved: true, dw: id, \.\.\.\(res\.rp \? \{ rp: res\.rp \} : \{\}\) \}\]\);/);
+  let got = null;
+  e.propose = async r => { got = r; return 'buy'; };
+  const rp = rpOf();
+  await e.scalpGo({ market: 'KRW-AAA', name: '에이', entry: 1000, ref: 1000, kind: 'dip', scalp: true, conf: 90, guardMult: 1, approved: true, rp, setAt: Date.now(), expiresAt: Date.now() + 6e5, regime: 'risk_on', zen: {}, bull: '', bear: '', views: {} }, pick());
+  assert.ok(got?.rp?.o && got.rp.f, '결재받은 작전으로 사도 계획서가 보유로');
 });

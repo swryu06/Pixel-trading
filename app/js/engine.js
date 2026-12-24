@@ -1440,6 +1440,7 @@ export class Engine {
     // 확신이 기준보다 낮아 기준으로 채운 값이면 코드가 만든 숫자 → 확신 보정·채점에서 뺌 (noCal)
     const need0 = this.needConf(), low = !(Number(w.conf) >= need0);
     let rpW = null, guard = { size_multiplier: w.guardMult ?? 0.5, premortem: '' }, ace = { decision: 'BUY', confidence: Math.max(w.conf ?? 0, need0), ...(low ? { noCal: true } : {}) };
+    if (w.approved) rpW = w.rp?.o && w.rp.f ? w.rp : null; // 📝🛡 v226.9 검사: 회의에서 결재받은 작전도 계획서 채점 (예전엔 빠져 표본이 줄고 치우침)
     if (w.approved) this.ui.say('BLITZ', `⚡ ${w.name} 작전 조건 도착 (${px.toLocaleString()}원)! 회의에서 이미 리스크 팀 검토·승우 결재를 받은 가격이라 바로 삽니다.`);
     else {
       { const ao = aiMeetOut(this.st.day, this.cfg); if (ao) { this.ui.say('GUARD', `⚡ ${w.name}: ${ao}이라 AI 결재를 못 받아 접습니다.`); J.addOutcome('block'); return 'block'; } } // 🔧 v199
@@ -1921,9 +1922,9 @@ export class Engine {
     if (cx?.x > 1) { mult *= cx.x; multWhy.push(cx.why); } else if (cx?.why) this.log(cx.why, 'ACE');
     // 🔧 v178 🌫 회색 구간: 찔끔 바닥도 ×GRAY.size (바닥이 회색 ×0.5 를 지워 보통 통과 매수와 같은 크기가 되지 않게 → 실제로 보통 매수의 절반)
     //  🎯 v179 관문 시험 기간(evX < 1)도 같은 방식으로 바닥 ×evX
-    // 📝🛡 v226.9 최종 계획서: 증명 + ⚙ 자동일 때만 손절·목표·크기·진입 눌림·시간을 씀 (그림자면 rpLiveFor = null → 예전 그대로)
+    // 📝🛡 v226.9 최종 계획서: 증명 + ⚙ 자동일 때만 손절·목표·진입 눌림·시간을 씀 (크기는 승우 크기 = 리스크 팀 가운데값이 이미 guard 에 · 두 번 안 줄임) (그림자면 rpLiveFor = null → 예전 그대로)
     const rpL = res.rp && !res.bigIn && !scoutPos && !plan0 ? rpLiveFor(res.rp, this.cfg, price, scalp) : null;
-    if (rpL) { res.plan = { ...res.plan, ...rpL.plan }; mult *= rpL.sizeX; if (rpL.sizeX < 1) multWhy.push(`🛡 리스크 팀 최종 계획서 ×${rpL.sizeX}`); if (rpL.dip > autDip) autDip = rpL.dip; res.rp = { ...res.rp, live: 1 }; this.ui.say('BLITZ', `📝 ${res.name}: 증명된 🛡 리스크 팀 최종 계획서로 주문해요 (손절 −${res.rp.f.stop}% · 목표 +${res.rp.f.target}% · ${res.rp.f.time}분${rpL.dip ? ` · ${rpL.dip}% 아래 지정가` : ''}).`); }
+    if (rpL) { res.plan = { ...res.plan, ...rpL.plan }; if (rpL.dip > autDip) autDip = rpL.dip; res.rp = { ...res.rp, live: 1 }; this.ui.say('BLITZ', `📝 ${res.name}: 증명된 🛡 리스크 팀 최종 계획서로 주문해요 (손절 −${res.rp.f.stop}% · 목표 +${res.rp.f.target}% · ${res.rp.f.time}분${rpL.dip ? ` · ${rpL.dip}% 아래 지정가` : ''}).`); }
     if (res.bigIn && res.big4) { res.plan = { ...res.plan, stop_price: price * (1 - res.big4.sl / 100), target_price: price * (1 + res.big4.tp / 100) }; plan0 = null; } // 🐘 v186 4시간 계획 손절·목표 (🔬 넓히기 대신)
     const szIn = { price, plan: res.plan, atrPct: scalp ? (res.pick.sf?.m5?.atrPct || res.pick.sim?.atr5 || 0.4) : res.pick.f.atrPct, cfg: this.cfg, equity: Math.min(this.equity(), this.cfg.capitalKRW * 2), cash, guardMult: res.guard.size_multiplier * (probe ? PROBE_MULT : 1) * mult, dayLossLeftKRW: lossLeft, scalp, held: scoutPos?.cost || 0, ...(res.gray ? { floorMult: SB.GRAY.size } : evX < 1 ? { floorMult: evX } : {}), ...(cnX < 1 ? { floorMult: cnX * (res.gray ? SB.GRAY.size : evX < 1 ? evX : 1) } : {}) };
     if (v3?.m > 0 && v3.m < 1) szIn.floorMult = (szIn.floorMult ?? 1) * v3.m; // 🔧 v203 검사: 바닥이 ×0.5 를 지우지 않게
@@ -2153,7 +2154,7 @@ export class Engine {
     if (move > 0 && (res.forceProbe || res.via === 'timing' || res.via === 'rescue')) { this.ui.say('GUARD', `⏱ ${res.name}: 회의하는 사이 +${move.toFixed(2)}% 올라 버려 ${res.via === 'rescue' ? '🔍 구조 매수' : '맛보기'}는 접습니다.${(this.st.waits || []).some(w => w.market === res.market) ? ` 원래 작전 가격에 오면 승우(AI 대표) 결재를 받고 ${this.waitBuyWord()}.` : ''}`); return 'late'; }
     if (move > 0 && this.cfg.waitEntry !== false && !o.noWait) {
       this.ui.say('GUARD', `⏱ ${res.name}: 회의하는 사이 +${move.toFixed(2)}% 올라 버렸어요. 쫓아 사지 않고, 회의가 본 가격으로 돌아오는지 지켜봅니다.`);
-      this.addWaits([{ ...waitBase({ ...res, guardMult: res.guard.size_multiplier }, p.ticker.price, px, 'GUARD', now, true), dropPct: +move.toFixed(2), expiresAt: now + LATE.waitMin * 60e3, approved: true }]);
+      this.addWaits([{ ...waitBase({ ...res, guardMult: res.guard.size_multiplier }, p.ticker.price, px, 'GUARD', now, true), dropPct: +move.toFixed(2), expiresAt: now + LATE.waitMin * 60e3, approved: true, ...(res.rp ? { rp: res.rp } : {}) }]); // 📝🛡 v226.9 검사: 결재받은 계획서도 작전에
       return 'latewait';
     }
     this.ui.say('GUARD', `⏱ ${res.name}: 회의하는 사이 ${move.toFixed(2)}% 움직여 계획이 맞지 않습니다. 사지 않습니다.`);
@@ -2333,7 +2334,7 @@ export class Engine {
       if (pos.dk?.hot) trade.hot = 1; // 🔧 v213 검사: 🔥 급등 자리 실전 (v219: 하준 급등 사냥 성적·쉼·관문에 셈 · 데스크 쉼엔 안 셈)
       if (!f.gone) Object.assign(trade, this.exitMeas?.(pos, why, f.avg) || {}); // 📏 손절류 매도: 신호→체결 초 · 손절선보다 아래서 팔린 %
       if (!f.gone) { try { this.xxClose?.(pos, trade, why, f); } catch { /* ⏱🪤 v211B 그림자·실전 줄 */ } }
-      if (!f.gone) { try { this.rpClose?.(pos, f); } catch { /* 📝🛡 v226.9 계획서 그림자 대기 줄 */ } }
+      if (!f.gone) { try { this.rpClose?.(pos, f, Date.now(), pct); } catch { /* 📝🛡 v226.9 계획서 그림자 대기 줄 */ } }
       if (!f.gone) { try { this.wallClose?.(pos, trade); } catch { /* 🧱 v210 그림자 채점 */ } this.addCum(trade); J.logTrade(trade); J.scoreLessons(pos.lessonIds, trade.pct); try { this.reArm?.(pos, trade); } catch { /* 🔁 v203 익절 뒤 재진입 감시 */ } }
       else { const g = this.goneTrade(trade, f); this.addCum(g); J.logTrade(g); } // 🧹 '수동 정리': 오늘 손익·손실 한도·누적·일지는 맞게, 학습(부검·복기·유형 성적)엔 안 씀
       if (!f.gone && this.cfg.mode !== 'hand') { try { this.bsClose?.(trade.pct); } catch { /* 🌵 v196 연속 손실 2번이면 완화 한 단계 되돌림 */ } }

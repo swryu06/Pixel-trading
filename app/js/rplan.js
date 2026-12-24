@@ -12,17 +12,18 @@
 //     · 합친 뒤 한 번 더 rpBound (목표 바닥은 최종 손절로 다시 셈)
 //  4) ✅ 승우: 승우 매수 결재 = 최종 계획서 결재 (관망이면 안 씀) · 승우 노트·회의 카드에 원래 vs 사람별 고친 숫자
 //  5) 그림자 먼저 (⚙ riskPlan 기본 'shadow'): 실제 주문은 예전 그대로. 산 보유가 끝나면(전량) 같은 1분봉으로
-//     '원래 계획서' · '최종 계획서' · '사람별(그 사람 고침만)' 을 같은 단순 규칙(손절 먼저 · 목표 · 시간 한도 · 진입 지정가 5분)으로 다시 셈
-//     결과 = (판 값 ÷ 산 값 − 1) − 왕복 비용, × 크기 (원래 크기 1 대비) → 차이 = 최종 − 원래 (같은 규칙끼리 짝 비교) · 실제 결과도 같이 적음
+//     '원래 계획서' · '최종 계획서' · '사람별(그 사람 고침만)' 을 같은 규칙(backtest.simTrade = 실전 출구 순서 · 진입 지정가 5분)으로 다시 셈
+//     결과 = (판 값 ÷ 산 값 − 1) − 왕복 비용 (크기 안 곱함: 크기는 승우 결재 크기로 이미 실제 주문에 들어감) → 차이 = 최종 − 원래 (같은 규칙끼리 짝 비교) · 실제 결과도 같이 적음
 //     못 산 후보(관망)는 기록 안 함 (1분봉을 더 받아야 해서)
 //  6) 증명 (rpProof · 엄격): 그림자 30줄↑ · 5일↑ · 평균 차이 > 0 · 하루 묶음 t ≥ 전체 기준(famcrit riskCrit) · 🧪 운 거르기(robust) 통과
-//     ⚙ '자동'일 때만 실전 (최종 계획서의 손절·목표·크기·진입 눌림·시간으로 주문) · 실전 최근 20번(14일) 합계 < 0 이면 그림자로 되돌림
+//     ⚙ '자동'일 때만 실전 (최종 계획서의 손절·목표·진입 눌림·시간으로 주문 · 크기는 승우 크기 그대로) · 실전 최근 20번(14일) 합계 < 0 이면 그림자로 되돌림
 //  어떤 오류도 매매로 안 던짐 · 저장 'rplanLog' { rows, pend }
 import { load, save } from './store.js';
 import { SCALP } from './sim.js';
 import { roundTripPct, sizePlan } from './risk.js';
 import { statA, aggSum, verdict } from './robust.js';
 import { riskCrit } from './famcrit.js';
+import { simTrade, kstTo } from './backtest.js'; // 🔧 v226.9 검사: 실전 출구 규칙 (본전 보호 · 20분 점검 · 추적 · 시간) 그대로 다시 셈
 
 export const RP = Object.freeze({
   key: 'rplanLog', keep: 300, pendMax: 40,
@@ -46,7 +47,7 @@ const med = xs => { const a = xs.filter(fin).slice().sort((x, y) => x - y); retu
 export function planSheet(pick, plan, o = {}) {
   const cfg = o.cfg || {}, px0 = +pick?.ticker?.price, lim = o.w?.entry > 0 ? +o.w.entry : 0, px = lim || px0;
   if (!(px > 0) || !(plan?.stop_price > 0) || !(plan.stop_price < px) || o.sc === false) return null;
-  const rt = fin(+cfg.feePct) && fin(+cfg.slippagePct) ? roundTripPct(cfg) : 0.18;
+  const rt = fin(+cfg.feePct) && fin(+cfg.slippagePct) ? roundTripPct({ feePct: +cfg.feePct, slippagePct: +cfg.slippagePct }) : 0.18; // 🔧 검사: 글자 숫자도 (예전엔 '0.04'+'0.05' 이어 붙어 NaN)
   let stop = (px - plan.stop_price) / px * 100;
   stop = clamp(stop, SCALP.stopMin, SCALP.stopMax); // sizePlan(scalp) 과 같음
   let target = plan.target_price > px ? (plan.target_price / px - 1) * 100 : 0;
@@ -141,34 +142,38 @@ export const rpSlim = rp => (rp?.o && rp?.f ? { o: rp.o, f: rp.f, ed: rp.ed, ...
 
 // ── 5) 같은 1분봉으로 다시 셈 (순수) ─────────────────────────────────────────────
 //  bars: [{ t, o, h, l, c }] · o: { from(산 때 ms), e(바로 샀을 값), stop, target, time(분), off(%), sizeX, rt }
-//  진입: off < 0 → e×(1+off) 지정가 · 5분 안 저가가 그 값 −0.03% 밑이면 그 값에 삼 (아니면 안 삼 → 결과 0) · 그 밖엔 e 에 바로
-//  보유: 산 다음 1분봉부터 · 저가가 손절선 닿으면 먼저(보수적 · 시가가 더 낮으면 시가) · 고가가 목표 → 목표가 · 시간 끝 → 마지막 종가
-//  → { filled, ep, px, why, net(비용 뺀 %), res(net × 크기) } | null
+//  진입: off < 0 → e×(1+off) 지정가 · 산 때 뒤에 시작한 1분봉(5분 안)의 저가가 그 값 −0.03% 밑이면 그 값에 삼 (아니면 안 삼 → 결과 0) · 그 밖엔 e 에 바로
+//   🔧 검사: 산 때 전에 열린 봉(산 때가 든 봉 · 정각이면 앞 봉)은 안 봄 (미리 본 눌림으로 사지 않게)
+//   🔧 검사: 산 봉 안에서 저가가 손절선까지 갔으면 손절 (보수적 · 예전엔 산 봉을 건너뜀)
+//  보유: backtest.simTrade (실전 risk.scalpExit 와 같은 순서: 손절 먼저 · 목표 · 본전 보호 · 20분 점검 · 추적 · 시간 한도)
+//   실전과 다른 점 (카드·README 에 적음): 일부 익절(tp3 · 나눠 팔기) · 가짜 급락 손절 · 🔬 손절 넓히기 · 더 들고 가기 · 매도 회의는 안 셈
+//  → { filled, ep, px, why, net(비용 뺀 %), res(net × 크기) } | null (봉 모자람)
 export function rpSim(bars, o = {}) {
   const xs = (bars || []).filter(b => b && fin(b.t) && b.c > 0).sort((a, b) => a.t - b.t);
-  if (!xs.length || !(o.e > 0) || !(o.stop > 0)) return null;
+  if (!xs.length || !(o.e > 0) || !(o.stop > 0) || !(o.target > 0)) return null;
   const rt = fin(o.rt) ? o.rt : 0.18, sz = fin(o.sizeX) ? o.sizeX : 1;
+  const out = (ep, px, why) => { const net = r3((px / ep - 1) * 100 - rt); return { filled: true, ep, px, why, net, res: r3(net * sz) }; };
   let ep = o.e, t0 = o.from;
   if (o.off < 0) {
-    const L = o.e * (1 + o.off / 100), b = xs.find(x => x.t >= o.from - 60e3 && x.t < o.from + RP.fillMin * 60e3 && (x.l > 0 ? x.l : x.c) <= L * (1 - RP.fillThru / 100));
+    const L = o.e * (1 + o.off / 100), m0 = Math.ceil(o.from / 60e3) * 60e3;
+    const b = xs.find(x => x.t >= m0 && x.t < o.from + RP.fillMin * 60e3 && (x.l > 0 ? x.l : x.c) <= L * (1 - RP.fillThru / 100));
     if (!b) return { filled: false, ep: null, px: null, why: 'nofill', net: 0, res: 0 };
-    ep = L; t0 = b.t + 60e3;
+    ep = L;
+    if ((b.l > 0 ? b.l : b.c) <= L * (1 - o.stop / 100)) return out(ep, L * (1 - o.stop / 100), 'stop'); // 산 봉 안 손절
+    t0 = b.t + 60e3;
   }
-  const S = ep * (1 - o.stop / 100), T = ep * (1 + o.target / 100), end = t0 + (o.time || SCALP.maxMin) * 60e3;
-  const hold = xs.filter(b => b.t >= t0 && b.t < end);
-  const done = (px, why) => { const net = r3((px / ep - 1) * 100 - rt); return { filled: true, ep, px, why, net, res: r3(net * sz) }; };
-  if (!hold.length) return null;
-  for (const b of hold) {
-    const lo = b.l > 0 ? b.l : b.c, hi = b.h > 0 ? b.h : b.c, op = b.o > 0 ? b.o : b.c;
-    if (lo <= S) return done(Math.min(S, op), 'stop');
-    if (hi >= T) return done(T, 'target'); // 목표가 지정가 (위로 뛰어도 목표가로 · 보수적)
-  }
-  return done(hold.at(-1).c, 'time');
+  const kb = xs.map(b => ({ t: kstTo(b.t), open: b.o > 0 ? b.o : b.c, high: b.h > 0 ? b.h : b.c, low: b.l > 0 ? b.l : b.c, close: b.c }));
+  const time = Math.max(1, Math.round(o.time || SCALP.maxMin));
+  const r = simTrade(kb, ep, t0, { stopPct: o.stop, targetPct: o.target, rtPct: rt, maxMin: time, checkMin: Math.min(SCALP.checkMin, time) });
+  if (!r) return null;
+  return { ...out(ep, r.px, r.why), net: r3(r.pct), res: r3(r.pct * sz) };
 }
 export const barsOf = raw => (Array.isArray(raw) ? raw : []).map(k => ({ t: Date.parse(String(k?.candle_date_time_kst || '').slice(0, 19) + '+09:00'), o: +k?.opening_price, h: +k?.high_price, l: +k?.low_price, c: +k?.trade_price })).filter(b => fin(b.t) && b.c > 0).sort((a, b) => a.t - b.t);
 // 대기 줄 채점: 원래 · 최종 · 사람별 → 줄
 export function rpGrade(p, bars) {
-  const run = s => (s ? rpSim(bars, { from: p.from, e: p.e, stop: s.stop, target: s.target, time: s.time, off: s.off, sizeX: s.sizeX, rt: p.rt }) : null);
+  // 🔧 v226.9 검사: 크기는 안 곱함 (승우 크기 = 리스크 팀 크기 가운데값이 이미 실제 주문에 들어감 → 원래 ×1 과 비교하면 손해 거래에서 크기만으로 '나음'이 됨)
+  //  → 원래 · 최종 · 실제 모두 같은 단위 (한 번 거래의 비용 뺀 %) · 비교는 손절 · 목표 · 진입 · 시간만
+  const run = s => (s ? rpSim(bars, { from: p.from, e: p.e, stop: s.stop, target: s.target, time: s.time, off: s.off, sizeX: 1, rt: p.rt }) : null);
   const a = run(p.rp.o), b = run(p.rp.f);
   if (!a || !b) return null;
   const mm = {};
@@ -207,11 +212,12 @@ export function rpProof(v = rpLoad(), now = Date.now(), o = {}) {
 export function rpArm(cfg = {}, v = rpLoad(), now = Date.now()) { RPL.live = rpMode(cfg) === 'auto' && rpProof(v, now).ok; return RPL.live; }
 
 // 실전에서 쓸 숫자 (증명 + ⚙ 자동일 때만 · 아니면 null → 주문은 예전 그대로)
-//  → { plan(손절·목표 가격), sizeX, dip(눌림 %), time } · 진입 기준 값 price 에서 다시 셈
+//  → { plan(손절·목표 가격), dip(눌림 %), time } · 진입 기준 값 price 에서 다시 셈
+//  🔧 검사: 크기는 안 줌 (승우 크기 = 리스크 팀 크기 가운데값이 이미 guard 로 들어감 → 두 번 줄이지 않게 · 증명도 크기 없이 함)
 export function rpLiveFor(rp, cfg, price, scalp = true) {
   if (!RPL.live || rpMode(cfg) !== 'auto' || !scalp || !rp?.f || !(price > 0)) return null;
   const f = rp.f;
-  return { plan: { stop_price: price * (1 - f.stop / 100), target_price: price * (1 + f.target / 100) }, sizeX: f.sizeX, dip: f.off < 0 ? -f.off : 0, time: f.time };
+  return { plan: { stop_price: price * (1 - f.stop / 100), target_price: price * (1 + f.target / 100) }, dip: f.off < 0 ? -f.off : 0, time: f.time };
 }
 
 // ── 5) 보고 카드 ────────────────────────────────────────────────────────────
@@ -227,7 +233,7 @@ export function rpBoardText(cfg = {}, v = rpLoad(), now = Date.now()) {
   const st = mode === 'off' ? '⚙ 꺼짐' : RPL.live ? `🟢 실전 (${p.live}번)` : mode === 'shadow' ? `그림자 ${p.n}/${p.need} (⚙ 그림자 · ${p.why})` : `그림자 ${p.n}/${p.need} (${p.why})`;
   if (!s.n) return `📝🛡 리스크 팀 계획서: ${st}${pd ? ` · 채점 대기 ${pd}` : ''} · 아직 채점한 거래 없음`;
   const help = WHO.map(([k, n]) => `${n} ${s.mm[k] == null ? '—' : sg(s.mm[k], 3)}`).join(' · ');
-  return `📝🛡 리스크 팀 계획서: ${st} · ${s.n}번 · 비용 뺀 평균: 최종 ${sg(s.f, 3)}% vs 원래 ${sg(s.o, 3)}% vs 실제 ${sg(s.act, 3)}% · 최종이 나음 ${s.win}% (못함 ${s.lose}%)${s.nf ? ` · 지정가 못 산 ${s.nf}번` : ''} · 도움(원래 대비): ${help}${pd ? ` · 채점 대기 ${pd}` : ''}`;
+  return `📝🛡 리스크 팀 계획서: ${st} · ${s.n}번 · 비용 뺀 평균 (한 번 거래 % · 크기 뺌 · 출구는 단순 규칙이라 대략): 최종 ${sg(s.f, 3)}% vs 원래 ${sg(s.o, 3)}% vs 실제 ${sg(s.act, 3)}% · 최종이 나음 ${s.win}% (못함 ${s.lose}%)${s.nf ? ` · 지정가 못 산 ${s.nf}번` : ''} · 도움(원래 대비): ${help}${pd ? ` · 채점 대기 ${pd}` : ''}`;
 }
 
 // ── 엔진 메서드 ────────────────────────────────────────────────────────────
@@ -254,12 +260,13 @@ export const methods = {
     return g;
   },
   // 보유 끝 (전량): 계획서가 붙은 ⚡스캘핑 보유만 · 실제 결과(수수료 뺌)와 같이 대기 줄
-  rpClose(pos, f, now = Date.now()) {
+  //  🔧 검사: pct = 엔진이 넘긴 전체 수익률 (일부 매도 · 절반 익절 포함 · 수수료 뺌) · 없으면 마지막 매도 값으로
+  rpClose(pos, f, now = Date.now(), pct = null) {
     try {
       if (!pos?.rp?.o || !pos.rp.f || pos.mode === 'hand' || !(f?.avg > 0) || !(pos.entry > 0) || rpMode(this.cfg) === 'off') return null;
       const e = pos.px0 > 0 ? +pos.px0 : +pos.entry, from = pos.t0 > 0 ? +pos.t0 : +pos.openedAt, fee = fin(+this.cfg?.feePct) ? 2 * this.cfg.feePct : 0.08;
       const v = rpLoad(), T = Math.max(pos.rp.o.time || SCALP.maxMin, pos.rp.f.time || 0);
-      v.pend.push({ t: now, m: pos.market, from, until: from + (T + RP.fillMin) * 60e3, e, rt: pos.rp.o.rt ?? 0.18, act: r3((f.avg / pos.entry - 1) * 100 - fee), rp: { o: pos.rp.o, f: pos.rp.f, ed: pos.rp.ed || {} }, ...(pos.rp.live ? { live: 1 } : {}) });
+      v.pend.push({ t: now, m: pos.market, from, until: from + (T + RP.fillMin) * 60e3, e, rt: pos.rp.o.rt ?? 0.18, act: r3(fin(pct) ? pct : (f.avg / pos.entry - 1) * 100 - fee), rp: { o: pos.rp.o, f: pos.rp.f, ed: pos.rp.ed || {} }, ...(pos.rp.live ? { live: 1 } : {}) });
       rpSave(v);
       return true;
     } catch { return null; }
