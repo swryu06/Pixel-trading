@@ -17,7 +17,7 @@
 <body data-tab="office">
 <header class="top">
   <div class="brandrow">
-    <div class="brand"><span class="logo" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 18 18"><rect x="2" y="10" width="3.6" height="5" rx="1" fill="#fff7ee"/><rect x="7.2" y="6.5" width="3.6" height="8.5" rx="1" fill="#fff7ee"/><rect x="12.4" y="2.5" width="3.6" height="12.5" rx="1" fill="#fff7ee"/></svg></span><div class="bname"><b>픽셀 트레이딩</b><small>PIXEL TRADING</small></div><span id="ver" class="ver">v194</span><span id="ver-live" class="ver live hide"></span><span id="srv-badge" class="ver srvb hide" title="지금 매매하는 곳"></span></div>
+    <div class="brand"><span class="logo" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 18 18"><rect x="2" y="10" width="3.6" height="5" rx="1" fill="#fff7ee"/><rect x="7.2" y="6.5" width="3.6" height="8.5" rx="1" fill="#fff7ee"/><rect x="12.4" y="2.5" width="3.6" height="12.5" rx="1" fill="#fff7ee"/></svg></span><div class="bname"><b>픽셀 트레이딩</b><small>PIXEL TRADING</small></div><span id="ver" class="ver">v194</span><span id="ver-live" class="ver live hide"></span><span id="srv-chip" class="chip srvchip hide" title="서버 연결"></span></div>
     <div class="hbtns">
       <button type="button" id="b-bell" class="ibtn" aria-label="알림 · 할 일"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#2a231e" stroke-width="2" stroke-linecap="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span id="bell-dot" class="badge hide"></span></button>
       <button type="button" id="b-menu" class="ibtn" aria-label="메뉴"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#2a231e" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
@@ -191,8 +191,12 @@
         <label>서버 비밀번호 (자동 생성, 스크립트에 들어 있음)<input name="relayKey" readonly spellcheck="false"></label>
         <textarea id="relay-script" class="hide" readonly rows="6" aria-label="설치 스크립트"></textarea>
         <label>서버 고정 IP<input name="relayIP" inputmode="decimal" placeholder="예: 3.38.120.15" spellcheck="false"></label>
-        <label>☁️ 서버 매매 (v227)<select name="srvMode"><option value="off">끔: 이 폰이 매매</option><option value="view">보기만: 서버가 매매 · 이 폰은 보기·조종만</option><option value="handoff">🔁 이어 매매 (추천): 폰이 꺼지면 서버가</option></select></label>
-        <label>☁️ 서버가 넘겨받으면<select name="srvScope"><option value="full">전부 (손절·매도·새 매수)</option><option value="exit">손절·매도만</option></select></label>
+        <label>☁️ 서버 보기 (v226)<select name="srvMode"><option value="off">끔: 이 폰이 매매</option><option value="view">켬: 서버가 매매 · 이 폰은 보기·조종만</option></select></label>
+        <div id="srv-mode-box" class="srvmode hide"><b>☁️ 서버 모드</b><p class="note" id="srv-mode-state"></p>
+          <p class="note">켜기: 서버가 매매해요 · 폰은 보기·조종만 · 끄기: 이 폰이 다시 매매해요</p>
+          <label id="srv-full-l" class="chk"><input type="checkbox" id="srv-full" checked> 학습 기록까지 옮기기</label>
+          <div class="btnrow"><button type="button" id="srv-on">☁️ 서버 모드 켜기</button><button type="button" id="srv-off" class="hide">☁️ 서버 모드 끄기 · 이 폰으로</button></div>
+          <pre id="srv-mode-out" class="out"></pre><p class="note" id="du-line"></p></div>
         <div class="btnrow"><button type="button" id="relay-copy">설치 스크립트 복사</button><button type="button" id="relay-test">서버 확인</button></div>
         <pre id="relay-out" class="out"></pre>
         <p class="note">📰 기찬의 뉴스(RSS)를 쓰려면 서버를 한 번 업데이트해야 합니다: Lightsail → 인스턴스 → <b>SSH를 사용하여 연결</b> → 아래 명령을 붙여 넣고 Enter. 업데이트 전에는 예전처럼 웹 검색으로 찾습니다.</p>
@@ -391,6 +395,7 @@ setTimeout(() => {
 }, 10000);
 </script>
 <script type="module" src="js/main.js"></script>
-<div id="srv-hand" class="srvhand hide" role="status" aria-live="polite"><div class="srvhand-box"><b id="srv-hand-t">☁️ 서버에서 넘겨받는 중</b><small id="srv-hand-s"></small></div></div>
+<div id="srv-banner" class="srvbanner hide" role="status" aria-live="polite"></div>
+<div id="srv-toast" class="srvtoast hide" role="status" aria-live="polite"></div>
 </body>
 </html>

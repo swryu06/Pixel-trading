@@ -51,18 +51,31 @@ export const relayBase = ip => {
 };
 // 설정값으로 빗썸 클라이언트 만들기 (전달 서버가 있으면 그쪽으로)
 export const bithumbFor = (cfg, keys = { key: cfg.bithumbKey, secret: cfg.bithumbSecret }) =>
-  new Bithumb({ ...keys, base: relayBase(cfg.relayIP), relayKey: relayBase(cfg.relayIP) ? cfg.relayKey : '' });
+  new Bithumb({ ...keys, base: relayBase(cfg.relayIP), relayKey: relayBase(cfg.relayIP) ? cfg.relayKey : '', fenceTok: srvHostNow() && relayBase(cfg.relayIP) && FENCE_TOK_RE.test(String(cfg.fenceTok || '')) ? cfg.fenceTok : '' });
 
-// 🔁 v227 주문 문지기 (lease.js): 주문·취소(GET 아닌 요청)마다 서명 전에 headers() → 머리말 (주인 표시) · 주인이 아니면 그 자리에서 409 'fenced' (보내지 않음)
-//  전달 서버가 409 pt_* 로 막으면 'fenced' (확실히 주문 안 됨) + onFenced
-let GATE = null;
+// ☁️ v228 서버 모드 고리 (꺼져 있으면 아무것도 안 함 = v226.8 그대로)
+//  · 주문 문지기 GATE (폰이 보기만일 때만 · sos.js makeViewGate): 주문·취소마다 서명 전에 headers() → x-pt-side · x-pt-ord · x-pt-dev (막히면 그 자리에서 throw · 보내지 않음)
+//  · 서버 안의 앱(pt.srvHost)만: 주문에 x-pt-fence (Caddy 가 서버 모드일 때 서버 주문만 통과)
+//  · Caddy 가 409 pt_srvmode → 'fenced' (확실히 주문 안 됨) + 고리(폰이 보기만으로 바뀜)
+export const FENCE_TOK_RE = /^[A-Za-z0-9_-]{32,128}$/;
+const srvHostNow = () => { try { return globalThis.localStorage?.getItem('pt.srvHost') === '1'; } catch { return false; } };
+let GATE = null, FENCE_HOOK = null;
 export const setOrderGate = g => { GATE = g && typeof g.headers === 'function' ? g : null; };
 export const orderGate = () => GATE;
-export const FENCE_MSG = { old: '앱을 새로 고침해 주세요', fenced: '☁️ 서버가 매매 중이라 이 폰 주문은 막혔어요', nobuy: '☁️ 서버 프로그램이 잠깐 멈춰 새 매수만 막혔어요 (매도·손절은 돼요)' };
+export const setFenceHook = f => { FENCE_HOOK = typeof f === 'function' ? f : null; };
+export const FENCE_MSG = Object.freeze({ pt_srvmode: '☁️ 서버 모드가 켜져 있어 이 폰은 보기만 해요', pt_srvoff: '☁️ 서버 모드가 꺼져 있어요' });
+export const fenced = (msg = FENCE_MSG.pt_srvmode, fence = 'local') => Object.assign(new BithumbError(409, msg, 'fenced'), { fence });
+// 주문 모양 (머리말 X-PT-Ord · 키·서명 없음) · s 를 맨 앞에 → Caddy 가 '{"s":"ask"' 로 시작하는 매도만 알아봄
+export function ordOf(body, method, params, { now = Date.now() } = {}) {
+  const num = v => (v == null || v === '' || !Number.isFinite(+v) ? null : +v);
+  const o = method === 'POST' ? { s: body?.side === 'ask' ? 'ask' : 'bid', m: String(body?.market || '').slice(0, 20), t: String(body?.ord_type || '').slice(0, 8), p: num(body?.price), v: num(body?.volume), ct: now }
+    : { u: String(params?.uuid || '').slice(0, 64), ct: now };
+  return b64urlStr(JSON.stringify(o));
+}
 
 export class Bithumb {
-  constructor({ key = '', secret = '', base = '', relayKey = '' } = {}, fetchImpl = globalThis.fetch.bind(globalThis)) {
-    this.key = key; this.secret = secret; this.relayKey = relayKey;
+  constructor({ key = '', secret = '', base = '', relayKey = '', fenceTok = '' } = {}, fetchImpl = globalThis.fetch.bind(globalThis)) {
+    this.key = key; this.secret = secret; this.relayKey = relayKey; this.fenceTok = fenceTok; // ☁️ v228 서버 안의 앱만
     this.base = (base || 'https://api.bithumb.com').replace(/\/$/, '');
     this.fetch = fetchImpl;
   }
@@ -79,8 +92,10 @@ export class Bithumb {
     const url = `${this.base}${path}${qs ? '?' + qs : ''}`;
     const headers = { accept: 'application/json' };
     if (this.relayKey) headers['x-relay-key'] = this.relayKey;
-    const gate = this.gate || GATE; // (시험: 기계마다 문지기)
-    if (method !== 'GET' && method !== 'HEAD' && gate) Object.assign(headers, gate.headers(body || null, method, path, { params: params || null, test: !!this.ptTest, gen: Number.isInteger(this.ptGen) ? this.ptGen : null, it: typeof this.ptIt === 'string' ? this.ptIt : null }) || {}); // 🔁 v227 막히면 여기서 throw (보내지 않음) · 🔁 v227 검사: ptGen(주문 흐름이 시작할 때 세대) · ptIt(주문 기록 id)
+    if (method !== 'GET' && method !== 'HEAD') {
+      if (GATE) Object.assign(headers, GATE.headers(body || null, method, path, { params: params || null }) || {}); // ☁️ v228 보기만 폰: 막히면 여기서 throw (보내지 않음)
+      if (this.fenceTok && this.relayKey) headers['x-pt-fence'] = this.fenceTok; // ☁️ v228 서버 안의 앱 주문
+    }
     if (auth) {
       if (!this.key || !this.secret) throw new BithumbError(0, '빗썸 API 키가 없습니다', 'nokey');
       headers.authorization = await authHeader(this.key, this.secret, body ? queryString(body) : qs);
@@ -115,11 +130,11 @@ export class Bithumb {
     if (!res.ok) {
       const err = data && data.error ? `${data.error.name || ''} ${data.error.message || ''}`.trim() : String(text).slice(0, 200);
       if (res.status === 403 && /relay key/.test(text)) throw new BithumbError(403, '전달 서버 비밀번호가 다릅니다. ⚙의 서버 비밀번호와 설치 스크립트의 비밀번호가 같아야 합니다.', 'relay');
-      // 🔁 v227 전달 서버의 주인 확인이 막음 → 확실히 주문 안 됨 (다시 보내지 않음)
-      if (res.status === 409 && typeof data?.error?.name === 'string' && data.error.name.startsWith('pt_')) {
+      // ☁️ v228 Caddy 서버 모드 문 (확실히 주문 안 됨 · 다시 보내지 않음)
+      if (res.status === 409 && (data?.error?.name === 'pt_srvmode' || data?.error?.name === 'pt_srvoff')) {
         const nm = data.error.name;
-        try { (this.gate || GATE)?.onFenced?.(nm, { epoch: data.error.epoch, holder: data.error.holder }); } catch { /* 알림만 */ }
-        throw Object.assign(new BithumbError(409, nm === 'pt_old' ? FENCE_MSG.old : nm === 'pt_draining' ? '☁️ 넘기는 중이라 새 매수는 막혔어요' : nm === 'pt_nobuy' ? FENCE_MSG.nobuy : FENCE_MSG.fenced, 'fenced'), { fence: nm });
+        try { FENCE_HOOK?.(nm, { method, path }); } catch { /* 알림만 */ }
+        throw fenced(FENCE_MSG[nm], nm);
       }
       throw new BithumbError(res.status, `빗썸 오류 ${res.status}: ${err}`, 'api');
     }

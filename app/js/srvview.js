@@ -7,7 +7,7 @@ import { relayBase } from './bithumb.js';
 import { stripPush } from './srvhost.js';
 
 export const SRV = Object.freeze({ okMs: 10e3, errMs: 5e3, errMaxMs: 60e3, guardMs: 2000, cmdMs: 15e3, staleMs: 90e3, lostMs: 35e3 });
-export const SRV_MODES = ['off', 'view', 'handoff']; // 🔁 v227 handoff: 폰이 보이면 폰 · 없으면 서버가 이어 매매
+export const SRV_MODES = ['off', 'view'];
 export const VIEW_MSG = '☁️ 서버 보기 중이에요 · 서버에서 매매합니다';
 export const GUARD_MSG = '☁️ 서버가 매매 중이에요 · ⚙ 서버 보기로 바꾸세요';
 export const UNSURE_MSG = '☁️ 서버가 매매 중인지 확인이 안 돼요';
@@ -15,7 +15,7 @@ export const FORCE_ASK = '☁️ 서버가 매매 중인지 확인이 안 돼요
 export const PHONE_PAUSE_MSG = '☁️ 서버가 실전 매매 중이라 이 폰은 새 매수를 멈춰요 (보유 감시는 계속)';
 // 서버가 지금 실전으로 사고 있나 (근무 켜짐 · 실전 · 새 매수 멈춤 아님)
 export const srvTradingLive = j => !!(j && j.running && j.mode === 'live' && !j.paused);
-export const srvModeOf = cfg => (SRV_MODES.includes(cfg?.srvMode) ? cfg.srvMode : 'off');
+export const srvModeOf = cfg => (cfg?.srvMode === 'view' ? 'view' : 'off');
 export const viewOn = cfg => srvModeOf(cfg) === 'view';
 export const srvUrl = (cfg, path) => { const b = relayBase(cfg?.relayIP); return b ? `${b}/srv/${path}` : ''; };
 const hdr = cfg => ({ 'x-relay-key': String(cfg?.relayKey || '') });

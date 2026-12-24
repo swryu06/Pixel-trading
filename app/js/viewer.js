@@ -1,0 +1,317 @@
+// ☁️ v228 보기만 폰 (서버 모드 켜짐): 서버 스트림으로 실시간 · 버튼은 서버 명령 (먼저 화면을 바꾸고 서버 답으로 확정·되돌림)
+//  · 이 폰은 매매 안 함: 엔진 안 켬 · AI 안 부름 · 텔레그램 쉼 · 주문 문지기(🆘 때 팔기만)
+//  · 가격·손익·차트는 이 폰이 빗썸 공개 시세로 바로 계산 (서버 보유 P 에 가격 없음)
+//  · 끊겼다 다시 이으면: 짧으면 차례대로 보여 주고 · 길면 상태만 + '끊긴 동안 회의 2번 · 매수 1건' 한 줄
+import * as S from './store.js';
+import { setOrderGate, setFenceHook, relayBase, fenced } from './bithumb.js';
+import { makeLink, playQueue, countCnt, summaryText, MSG, SL } from './srvlink.js';
+import { sosState, makeViewGate, sosSell, sosLog, flushExtsell, sosCardHtml, openBithumb, SOS_MSG } from './sos.js';
+import { loadOn, saveOn, fenceNow, switchOn, switchOff, applyOff, bootRule, SM_MSG } from './srvmode.js';
+import { snapshot, openStage, memStage, stageMeta, clearStage } from './migrate.js';
+import { dataLine } from './datause.js';
+import { LivePrices } from './live.js';
+import { UI_FWD, srvIdle } from './srvhost.js';
+
+export const VMSG = Object.freeze({
+  bar: '☁️ 서버가 매매 중 · 이 폰은 보기·조종만', viewOnly: '☁️ 서버가 매매 중 · 버튼은 서버로 보내요', enter: '☁️ 서버 모드가 켜져 있어 이 폰은 보기만 해요',
+  orphan: n => `📱 이 폰 보유 ${n}개는 서버가 몰라요`, stopAsk: '서버 근무를 끌까요? 보유 감시도 멈춰요', autoOff: '서버 오토를 멈출까요?', sellAsk: n => `서버가 ${n}을(를) 지금 팔까요?`,
+  sosAsk: n => `🆘 이 폰에서 ${n}을(를) 시장가로 팔까요?`, sosAll: '🆘 서버가 알던 보유를 모두 시장가로 팔까요?', importBlock: '서버 모드에선 불러오기 안 돼요', exportNote: '폰 기록은 서버 모드 켠 때까지예요',
+});
+// 서버 보유 P → 이 폰 화면용 보유 (저장 안 함)
+export const toPos = (p, mode = 'live') => ({ id: 'srv:' + p.m, market: p.m, name: p.n || String(p.m).replace(/^KRW-/, ''), qty: +p.q || 0, entry: +p.e || 0, cost: (+p.q || 0) * (+p.e || 0), stop: +p.s || 0, initStop: +p.s || 0, target: +p.tg || 0, via: p.via || 'meet', openedAt: +p.o || Date.now(), mode, srv: true, ...(p.add ? { adding: true } : {}) });
+// 이 폰 기록에만 있는 보유 (서버가 모름)
+export function orphansOf(localPos, srvPos) {
+  const have = new Set((srvPos || []).map(p => p.m));
+  return (localPos || []).filter(p => p?.market && !have.has(p.market) && (+p.qty || 0) > 0);
+}
+// 낙관적 화면: 누른 버튼 → 바로 바뀔 run · 서버 답이 오면 서버가 이김
+export function optimistic(run, cmd, arg) {
+  const r = { ...(run || {}) };
+  if (cmd === 'start') r.on = true; else if (cmd === 'stop') r.on = false;
+  else if (cmd === 'pause') r.kill = true; else if (cmd === 'resume') r.kill = false;
+  else if (cmd === 'auto') { r.auto = !!arg?.on; if (r.auto) r.on = true; }
+  return r;
+}
+const FWD = new Set(UI_FWD);
+
+export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => String(s ?? ''), render = () => {}, pushLog = () => {}, toast = () => {}, tgMute = () => {}, du = null, ls = globalThis.localStorage, dev = 'phone',
+  confirm = q => globalThis.confirm(q), now = () => Date.now(), fetchImpl = (...a) => globalThis.fetch(...a), setI = setInterval, setT = setTimeout, LP = LivePrices, onLeave = () => {}, keepAwake = () => {}, openStageImpl = null } = {}) {
+  const V = { on: false, sid: '', M: { pos: [], run: {}, day: {}, mode: {} }, pend: null, sos: 'off', net: { phone: true, relay: true }, alert: null, orphan: null, stale: null, busy: '', lastHealthAt: 0, playing: false, prices: null, flushing: false, lastRender: 0 };
+  const cfg = () => engine.cfg || {};
+  const link = makeLink({ cfg, dev, fetchImpl, now, ls, du, onFrame: (f, m) => frame(f, m), onBacklog: p => backlog(p), onHi: d => { V.M.mode = d.mode || V.M.mode; }, onStatus: () => {} });
+  const slog = sosLog(ls);
+  let orphanSell = false;
+  const gate = makeViewGate({ armed: () => V.sos === 'arm' || orphanSell, dev, now });
+
+  // ── 화면용 엔진 값 (저장 안 함: leaseHold 'srv' → store 가 state 를 안 씀)
+  function syncEngine() {
+    const M = V.M, st = engine.st;
+    const mode = cfg().mode === 'hand' ? 'hand' : cfg().mode === 'live' ? 'live' : 'dry';
+    st.positions = (M.pos || []).map(p => toPos(p, mode));
+    const run = V.pend ? V.pend.run : M.run || {};
+    st.kill = !!run.kill;
+    st.auto = run.auto ? { ...(st.auto?.on ? st.auto : {}), on: true, bought: st.auto?.bought || 0, maxBuys: st.auto?.maxBuys ?? null } : null;
+    st.pending = null; st.waits = []; st.orderIntents = [];
+    st.day = { ...(st.day || {}), realized: +M.day?.real || 0, trades: +M.day?.n || 0, startEquity: +M.day?.start || st.day?.startEquity || 0 };
+    if (Number.isFinite(+M.cash) && M.cash != null) st.cash = +M.cash;
+    try { V.prices?.set(st.positions.map(p => p.market)); } catch { /* 시세만 */ }
+  }
+  function renderSoon() { const t = now(); if (t - V.lastRender < 200) return; V.lastRender = t; try { render(); } catch (e) { console.error(e); } }
+  const callUi = (f, a, { quiet = false } = {}) => {
+    if (!FWD.has(f) || typeof ui[f] !== 'function') return;
+    if (quiet && (f === 'fx' || f === 'alert')) return; // 소리·진동은 마지막 것만
+    try { ui[f](...(Array.isArray(a) ? a : [])); } catch (e) { console.error(e); }
+  };
+  function applyState(f) {
+    const d = f.d || {};
+    if (f.t === 'st') { Object.assign(V.M, d); if (d.run && V.pend && V.pend.done) V.pend = null; syncEngine(); }
+    else if (f.t === 'mode') {
+      V.M.mode = d;
+      if (d.on === false && !d.abort && V.on && !(loadOn(ls).handing)) goStale();
+    } else if (f.t === 'alert') { V.alert = { k: d.k, x: String(d.x || ''), m: d.m || null, at: f.at || now() }; pushLog('SYS', `☁️ ${String(d.x || '')}`); }
+    else if (f.t === 'sos') pushLog('SYS', `🆘 폰 매도 기록됨: ${String(d.m || '')}`);
+    else if (f.t === 'ack') { if (d.run) { V.M.run = { ...V.M.run, ...d.run }; syncEngine(); } }
+  }
+  function frame(f, meta = {}) {
+    if (!V.on) return;
+    if (f.t === 'snap') {
+      const prev = V.M;
+      V.M = { ...prev, ...(f.d || {}) };
+      if (V.pend?.done) V.pend = null;
+      syncEngine();
+      // 사무실을 지금 상태로 (순간이동 없이: 평소 부름으로 걸어감)
+      const o = f.d?.office;
+      if (o) {
+        if (o.meet?.on && o.stage) callUi('stage', [o.stage.n, o.stage.s]); else callUi('stage', ['', -1]);
+        for (const w of o.busy || []) callUi('busy', [w, true]);
+      }
+      if (meta.prevAt) { const t = summaryText(countCnt(f.d?.cnt, meta.prevAt), meta.gapMs || 0); if (t) { pushLog('SYS', t); toast(t); } }
+      checkOrphans();
+      renderSoon(); return;
+    }
+    if (f.t === 'ui') { callUi(f.d?.f, f.d?.a); return; }
+    if (f.t === 'trade') return; // 말풍선·소리는 ui 프레임이 함 · 보유는 st 가 바꿈
+    applyState(f); renderSoon();
+  }
+  async function backlog(plan) {
+    if (plan.mode === 'short') {
+      V.playing = true;
+      await playQueue(plan.play, { setT, apply: (f, o) => { if (f.t === 'ui') callUi(f.d?.f, f.d?.a, { quiet: o.quiet }); else if (f.t !== 'trade') applyState(f); } });
+      V.playing = false;
+    } else if (plan.mode === 'long') {
+      for (const f of plan.state) if (f.t !== 'trade') applyState(f);
+      for (const f of plan.office) callUi(f.d.f, f.d.a, { quiet: true });
+      if (plan.summary) { pushLog('SYS', plan.summary); toast(plan.summary); }
+    }
+    for (const f of plan.live || []) frame(f);
+    renderSoon();
+  }
+
+  // ── 버튼 → 서버 명령 (먼저 화면 · 서버 답으로 확정/되돌림)
+  async function press(cmd, arg = {}) {
+    if (V.pend && !V.pend.done) { toast('앞 명령을 보내는 중이에요'); return { ok: false, msg: 'busy' }; }
+    const before = { ...(V.M.run || {}) };
+    V.pend = { cmd, run: optimistic(before, cmd, arg), at: now() };
+    syncEngine(); paint(); renderSoon();
+    const r = await link.cmd(cmd, arg);
+    if (r?.ok) {
+      if (r.run && typeof r.run === 'object') V.M.run = { ...V.M.run, ...r.run };
+      else V.M.run = { ...V.M.run, ...V.pend.run };
+      V.pend = null;
+    } else {
+      V.pend = null; V.M.run = before; // 되돌림 (서버가 마지막으로 확인해 준 상태)
+      toast(r?.msg || MSG.lost); pushLog('SYS', `☁️ ${r?.msg || MSG.lost}`);
+    }
+    syncEngine(); paint(); try { render(); } catch { /* 화면만 */ }
+    return r;
+  }
+  const B = {
+    start: () => (V.M.run?.on ? (confirm(VMSG.stopAsk) ? press('stop') : null) : press('start')),
+    kill: () => press(V.M.run?.kill ? 'resume' : 'pause'),
+    now: () => press('analyze'),
+    autoOff: () => (confirm(VMSG.autoOff) ? press('auto', { on: false }) : null),
+    auto: o => press('auto', { on: true, ...o }),
+    sell: m => { const p = (V.M.pos || []).find(x => x.m === m); if (!p) return null; return confirm(VMSG.sellAsk(p.n || m)) ? press('sell', { m }) : null; },
+  };
+
+  // ── 머리 칩 · 빨간 줄 · 🆘
+  const el = id => doc?.getElementById?.(id);
+  async function health() {
+    const b = relayBase(cfg().relayIP); if (!b) return false;
+    try { const r = await fetchImpl(`${b}/health`, { cache: 'no-store', signal: AbortSignal.timeout(4e3) }); du?.req('o', 0, 20); return r.ok; } catch { return false; }
+  }
+  async function bithumbUp() { try { const r = await fetchImpl('https://api.bithumb.com/v1/ticker?markets=KRW-BTC', { cache: 'no-store', signal: AbortSignal.timeout(4e3) }); const t = await r.text(); du?.req('p', 0, t.length); return r.ok; } catch { return false; } }
+  async function watch() {
+    if (!V.on) return;
+    const st = link.status(), t = now();
+    if (st.silentMs > SL.silentMs && t - V.lastHealthAt > 10e3 && !doc?.hidden) {
+      V.lastHealthAt = t;
+      const [h, bx] = await Promise.all([health(), bithumbUp()]);
+      V.net = { phone: (globalThis.navigator?.onLine !== false) && (h || bx), relay: h };
+    } else if (st.silentMs <= SL.silentMs) V.net = { phone: true, relay: true };
+    const was = V.sos;
+    V.sos = sosState(st, V.net, t, V.sos);
+    if (was !== 'off' && V.sos === 'off' && slog.unsent().length && !V.flushing) { V.flushing = true; flushExtsell({ log: slog, cmd: link.cmd }).finally(() => { V.flushing = false; }); }
+    paint();
+  }
+  function bannerText() {
+    const st = link.status();
+    if (st.silentMs > SL.silentMs) return { k: 'red', t: V.net.phone === false || globalThis.navigator?.onLine === false ? MSG.offline : `${MSG.silent} · 다시 연결 중…` };
+    if (V.alert) return { k: 'yellow', t: V.alert.x, audit: V.alert.k === 'audit' };
+    return null;
+  }
+  function paint() {
+    if (!doc) return;
+    const chip = el('srv-chip');
+    if (chip) {
+      chip.classList.toggle('hide', !V.on);
+      if (V.on) { const c = link.chip(); chip.textContent = c.t; chip.className = `chip srvchip srv-${c.k}`; const g = du?.get?.(); chip.title = g ? dataLine(g) : ''; }
+    }
+    const bn = el('srv-banner');
+    if (bn) {
+      const b = V.on ? bannerText() : null, stale = V.stale;
+      let h = '';
+      if (stale) h += `<div class="srvb srv-yellow"><b>${esc(SM_MSG.stale)}</b><div class="btnrow"><button type="button" data-vw="resume">이 폰으로 이어서 매매</button><button type="button" data-vw="watch">보기만</button></div></div>`;
+      if (b) h += `<div class="srvb srv-${b.k}"><b>${esc(b.t)}</b>${b.audit ? ' <button type="button" data-vw="ack">확인</button>' : ''}</div>`;
+      if (V.on && V.sos !== 'off') h += `<div class="srvb sos">${sosCardHtml({ state: V.sos, pos: V.M.pos, prices: engine.prices || {}, esc, msg: V.busy })}</div>`;
+      if (V.on && V.orphan?.length) h += `<div class="srvb srv-yellow"><b>${esc(VMSG.orphan(V.orphan.length))}</b> <small>${esc(V.orphan.map(p => p.name || p.market).join(' · '))}</small><div class="btnrow"><button type="button" data-vw="adopt">서버에 맡기기</button><button type="button" data-vw="osell">이 폰에서 팔기</button></div></div>`;
+      if (bn.innerHTML !== h) bn.innerHTML = h;
+      bn.classList.toggle('hide', !h);
+    }
+    if (!V.on) return;
+    const run = V.pend ? V.pend.run : V.M.run || {}, pend = !!V.pend;
+    const bs = el('b-start'); if (bs) { bs.classList.toggle('running', !!run.on); bs.classList.toggle('pending', pend && ['start', 'stop'].includes(V.pend?.cmd)); const t = run.on ? '● 서버 근무 중' : '▶ 서버 근무 시작'; if (bs.textContent !== t) bs.textContent = t; }
+    const bk = el('b-kill'); if (bk) bk.classList.toggle('pending', pend && ['pause', 'resume'].includes(V.pend?.cmd));
+    const ba = el('b-auto'); if (ba) ba.classList.toggle('pending', pend && V.pend?.cmd === 'auto');
+    const bm = el('bar-msg'); if (bm) { const b = bannerText(); const t = b?.k === 'red' ? b.t : `${VMSG.bar}${run.exitOnly ? ' · 넘기는 중' : run.kill ? ' · ⏸ 새 매수 멈춤' : ''}${V.M.down ? ` · 🚧 ${V.M.down}` : ''}`; if (bm.textContent !== t) bm.textContent = t; }
+    // 보유 '지금 매도' → 서버가 팖
+    doc.querySelectorAll?.('[data-sell]')?.forEach(b => { if (String(b.dataset.sell).startsWith('srv:')) b.onclick = () => { B.sell(String(b.dataset.sell).slice(4)); }; });
+  }
+  async function onBanner(e) {
+    const b = e.target?.closest?.('[data-vw],[data-sos-sell],[data-sos-all],[data-sos-app]'); if (!b) return;
+    if (b.dataset.sosApp) { e.preventDefault?.(); openBithumb(); return; }
+    if (b.dataset.vw === 'ack') { const m = V.alert?.m; V.alert = null; paint(); link.cmd('ackAudit', m ? { m } : {}).catch(() => {}); return; }
+    if (b.dataset.vw === 'resume') { if (!confirm('이 폰에서 다시 매매할까요? (서버 모드는 꺼져 있어요)')) return; V.stale = null; saveOn({ on: false }, ls); paint(); onLeave({ resume: true }); return; }
+    if (b.dataset.vw === 'watch') { V.stale = { watch: true }; saveOn({ on: false, stale: true }, ls); toast('보기만 해요 · 이 폰은 매매 안 해요'); V.stale = null; paint(); return; }
+    if (b.dataset.vw === 'adopt') { const list = V.orphan || []; const r = await link.cmd('adopt', { positions: list }); toast(r?.msg || ''); if (r?.ok) { V.orphan = null; saveOn({ ...loadOn(ls), orphanDone: V.M.mode?.sid || V.sid || '?' }, ls); } paint(); return; }
+    if (b.dataset.vw === 'osell') {
+      for (const p of V.orphan || []) {
+        if (!confirm(VMSG.sosAsk(p.name || p.market))) continue;
+        orphanSell = true;
+        try { const r = await sosSell({ api: engine.api, pos: { m: p.market, q: p.qty }, px: engine.prices?.[p.market] || p.entry, log: row => slog.add({ ...row, sent: true }), now }); toast(r.msg); } catch (x) { toast(String(x?.message || x).slice(0, 80)); } finally { orphanSell = false; }
+      }
+      V.orphan = null; saveOn({ ...loadOn(ls), orphanDone: V.M.mode?.sid || V.sid || '?' }, ls); paint(); return;
+    }
+    const all = !!b.dataset.sosAll, ms = all ? (V.M.pos || []).map(p => p.m) : [b.dataset.sosSell];
+    if (!confirm(all ? VMSG.sosAll : VMSG.sosAsk((V.M.pos || []).find(p => p.m === ms[0])?.n || ms[0]))) return;
+    for (const m of ms) {
+      const p = (V.M.pos || []).find(x => x.m === m); if (!p) continue;
+      if (V.sos !== 'arm') { toast('서버가 돌아왔어요 · 서버가 팔게 해 주세요'); break; }
+      V.busy = `${p.n || m} 파는 중…`; paint();
+      try { const r = await sosSell({ api: engine.api, pos: p, px: engine.prices?.[m] || p.e, log: row => slog.add(row), now }); V.busy = r.msg; pushLog('SYS', `🆘 ${p.n || m} ${r.msg}`); }
+      catch (x) { V.busy = `✗ ${String(x?.message || x).slice(0, 80)}`; }
+      paint();
+    }
+  }
+  function checkOrphans() {
+    if (V.orphan != null) return;
+    const on = loadOn(ls), sidNow = V.M.mode?.sid || '';
+    if (on.orphanDone && on.orphanDone === (sidNow || on.orphanDone)) { V.orphan = []; return; }
+    if (on.sid && sidNow && on.sid === sidNow) { V.orphan = []; return; } // 이 폰이 켠 서버 모드: 서버가 이 폰 보유를 받았음
+    let local = []; try { local = (JSON.parse(S.rawOf('state') || 'null')?.positions) || []; } catch { local = []; }
+    const o = orphansOf(local, V.M.pos);
+    V.orphan = o;
+  }
+  function goStale() { leave(); V.stale = { at: now() }; saveOn({ on: false, stale: true }, ls); pushLog('GUARD', SM_MSG.stale); paint(); }
+
+  // ── 들어가기 · 나오기
+  function enter(sid = '?') {
+    if (V.on) return;
+    const o = loadOn(ls);
+    if (!o.on || (sid && sid !== '?' && o.sid !== sid)) saveOn({ on: true, sid: sid || o.sid || '?' }, ls); // pt.srvOn 이 먼저
+    V.on = true; V.sid = sid; V.stale = null; V.orphan = null;
+    S.setLeaseHold('srv'); try { S.storeIssue.switchHold = 0; } catch { /* 그대로 */ }
+    try { engine.stop(); } catch { /* 그대로 */ }
+    try { engine.stopRt?.(); } catch { /* 그대로 */ }
+    setOrderGate(gate); tgMute(true);
+    try { if (!V.prices && LP) V.prices = new LP({ onPrice: (m, px) => { engine.prices[m] = px; du?.add('p', 180); } }); } catch { V.prices = null; }
+    link.start(); paint();
+    try { onEnterHook(); } catch (e) { console.error(e); }
+  }
+  function leave() {
+    if (!V.on) return;
+    V.on = false; link.stop(); setOrderGate(null); S.setLeaseHold(''); tgMute(false);
+    try { V.prices?.set([]); } catch { /* 시세만 */ }
+    V.pend = null; V.sos = 'off'; paint();
+  }
+  // 이 폰이 매매 중인데 Caddy 가 '서버 모드' 라고 막음 → 바로 보기만
+  setFenceHook(name => {
+    if (name === 'pt_srvmode' && !V.on && !S.storeIssue.switchHold) { saveOn({ on: true, sid: '?' }, ls); pushLog('GUARD', VMSG.enter); enter('?'); }
+    else if (name === 'pt_srvoff') { try { console.error('pt_srvoff on phone'); } catch { /* 기록만 */ } }
+  });
+  let onEnterHook = () => {};
+  if (doc) { doc.addEventListener?.('visibilitychange', () => { if (V.on) { link.vis(); if (doc.hidden) V.prices?.set([]); else syncEngine(); } }); }
+  globalThis.addEventListener?.('online', () => { if (V.on) link.kick(); });
+  globalThis.addEventListener?.('pageshow', () => { if (V.on) link.kick(); });
+  try { el('srv-banner')?.addEventListener('click', onBanner); } catch { /* 화면 없음 */ }
+  try { setI(() => { watch().catch(() => {}); }, 1000); } catch { /* 시험 */ }
+
+  // ── 서버 모드 켜기·끄기 (⚙)
+  const stageP = () => (openStageImpl ? openStageImpl() : openStage().catch(() => memStage()));
+  async function turnOn({ full = true, onProgress = () => {} } = {}) {
+    if (V.on) return { ok: false, msg: '이미 서버 모드예요' };
+    let sellTried = false;
+    const hold = on => {
+      if (on) { S.storeIssue.switchHold = 1; setOrderGate({ headers(body, method) { if (method === 'DELETE' || body?.side === 'ask') sellTried = true; throw fenced('☁️ 서버로 넘기는 중 (잠깐)', 'switch'); } }); }
+      else { S.storeIssue.switchHold = 0; setOrderGate(null); }
+    };
+    const r = await switchOn({ link, engine, S, ls, dev, full, cfg, idle: () => srvIdle(engine), hold, sellTried: () => sellTried, runOf: () => ({ run: !!engine.timer, auto: !!engine.st.auto?.on, kill: !!engine.st.kill }), onProgress, fence: () => fenceNow(cfg(), { fetchImpl, du }), enterView: sid => { saveOn({ on: true, sid }, ls); S.storeIssue.switchHold = 0; enter(sid); } });
+    if (!r.ok) { try { S.storeIssue.switchHold = 0; if (!V.on) setOrderGate(null); } catch { /* 그대로 */ } }
+    return r;
+  }
+  async function leaveView({ sid, manifest }) {
+    const stage = await stageP();
+    const phoneCfg = S.settings();
+    leave();
+    const r = await applyOff({ stage, S, manifest, phoneCfg });
+    if (!r.ok) return r;
+    try { const st = S.state(); if (r.run && !!st.kill !== !!r.run.kill) { st.kill = !!r.run.kill; S.saveState(st); } } catch { /* 그대로 */ }
+    try { await clearStage(stage); } catch { /* 그대로 */ }
+    onLeave({ run: r.run, applied: true });
+    return r;
+  }
+  async function turnOff({ full = true, onProgress = () => {} } = {}) {
+    if (!V.on) return { ok: false, msg: '서버 모드가 아니에요' };
+    const stage = await stageP();
+    return switchOff({ link, S, ls, dev, full, stage, onProgress, fence: () => fenceNow(cfg(), { fetchImpl, du }), leaveView, now });
+  }
+  // 켤 때: 펜스·서버 상태로 이 폰 역할 정하기
+  async function boot({ ver }) {
+    const o = loadOn(ls);
+    const fence = cfg().relayIP && ver === 'srv-5' ? await fenceNow(cfg(), { fetchImpl, du }) : null;
+    let rule = bootRule({ relayIP: cfg().relayIP, ver, fence, srvOn: o });
+    if (rule === 'normal' && o.applyFail) rule = 'resumeOff';
+    if (rule === 'viewer') { enter(o.sid || '?'); return 'viewer'; }
+    if (rule === 'stale') { V.stale = { at: now() }; saveOn({ ...o, on: false, stale: true }, ls); paint(); return 'stale'; }
+    if (rule === 'resumeOff') {
+      let m = null; try { m = (await link.get('mode')).j; } catch { m = null; }
+      const stage = await stageP(), cm = (await stage.get?.('commit').catch(() => null)) || null;
+      const sid = o.handing || o.applyFail;
+      if (m && m.mode === 'off' && m.sid === sid && !m.forced && cm?.sid === sid) {
+        const r = await applyOff({ stage, S, manifest: cm.manifest, phoneCfg: S.settings() });
+        if (r.ok) { saveOn({ on: false }, ls); try { await clearStage(stage); } catch { /* 그대로 */ } onLeave({ run: r.run, applied: true, boot: true }); return 'resumed'; }
+        saveOn({ on: false, applyFail: sid }, ls); toast(SM_MSG.saveFail); return 'applyFail';
+      }
+      if (fence === 'off') { V.stale = { at: now() }; saveOn({ on: false, stale: true }, ls); paint(); return 'stale'; }
+      return 'normal';
+    }
+    if (o.stale) { V.stale = { at: now() }; paint(); return 'stale'; }
+    return 'normal';
+  }
+  return {
+    get on() { return V.on; }, get V() { return V; }, link, enter, leave, press, B, paint, frame, backlog, boot, turnOn, turnOff, checkOrphans, gate, syncEngine,
+    set onEnter(f) { onEnterHook = typeof f === 'function' ? f : () => {}; },
+    exportNote: VMSG.exportNote, importBlock: VMSG.importBlock, stageMeta: async () => stageMeta(await stageP()),
+    estimate: full => { try { return snapshot({ ls, S, run: { run: !!engine.timer, auto: !!engine.st.auto?.on, kill: !!engine.st.kill }, full, cfg: cfg() }).total; } catch { return 0; } },
+  };
+}

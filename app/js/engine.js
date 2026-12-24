@@ -12,7 +12,7 @@ import { SELL, CHOICES, DECISION_LABEL, kindOf, softSignal, normalize, ACT_SELLS
 import { bookImbalance } from './ta.js';
 import { phase, toHM, addExtra, endExtra } from './schedule.js';
 import { entryBlock, sizePlan, checkExit, roundTripPct, protectBlock, coinProtect, cashNeed, protectHits, coinHits, protectTrades, aiMeetOut, aiSideOut, AI_SIDE } from './risk.js';
-import { Broker, RECON, isOldIntent, fenceIntents } from './broker.js';
+import { Broker, RECON, isOldIntent } from './broker.js';
 import { SCALP, isScalp, breakoutNow, HOT_MULT } from './sim.js';
 import { normCandles } from './ta.js';
 import { readTape, fakeBreakout } from './tape.js';
@@ -28,7 +28,7 @@ import { riskInp as rkInp, blitzPlan } from './codecrew.js';
 import * as S from './store.js';
 import { CircuitBreaker, openQuestion, waitsOnHuman } from '../vendor/upstream.mjs';
 import { registerSecrets } from './redact.js';
-import { tgWatch, tgSell, tgPrime } from './notify.js'; // ✈️ v216 텔레그램 알림 (보내기만 · 매매엔 영향 없음)
+import { tgWatch, tgSell } from './notify.js'; // ✈️ v216 텔레그램 알림 (보내기만 · 매매엔 영향 없음)
 import { waitWord } from './links.js'; // 🔌 연결 상태 · 빠른 복구 (v170)
 import { gateState, applyGate, GATE } from './meetgate.js';
 import { diagNoteW } from './scorediag.js'; // 📉 v214 점수 진단 (하루 무게 기록)
@@ -112,10 +112,9 @@ import { methods as v183Methods } from './v183.js'; // 🚦📰 v183 토론 전 
 import { SPLIT as CN_SPLIT } from './consensus.js'; // 🤝 v180 의견 갈림 조심 크기 // 🏆🤝 v180 알고리즘 토너먼트 · 합의실 (코드 · AI 0원) // 🎯 v179 기대 수익 관문 (점수 → 비용 뺀 기대 수익 · 그림자 → 엄격한 증명 뒤)
 import { MIN_HOLD_MIN, PROBE_MULT, ADD, TIMING, REFLECT_POLL_MS, BOUNCE, bounceNeed, bounceStep, CREDIT, CALM, calmOf, NO_AGAIN_MIN, recentlyNo, waitPlan, timingOnly, HOT, LATE, BO_BAD_MULT, SCOUT, BTC_GUARD, BREAKER_WORD, CAUSE_WORD, uid, scalpMult, MODE_LABEL, EXIT_LABEL, unchanged, meetPicks, suKey, SCORE_SIZE, SPLIT, styleFields, REMEET, DANGER, FAST_STOP, trimWaits } from './engine-rules.js';
 export * from './engine-rules.js';
+export const SRV_VIEW_MSG = '☁️ 서버가 매매 중 · 버튼은 서버로 보내요'; // ☁️ v228
 
 // ⏱ 몇 분짜리 신호(재윤 수급 · 하준 체결)는 ⚡스캘핑에서 20분 뒤로 채점 (실제 매매의 20분 점검과 같은 시점). 헌재(선물)·민재는 1시간
-// 🔁 v227 반복 검사 13: 보기만 이유 글 · 'off' = 펜스가 꺼져 서버 확인이 꺼진 폰 (서버가 매매 중이 아닐 수 있음 → 근무를 다시 켜라고)
-const roWho = w => (w === 'phone' ? '📱 다른 폰이 매매 중 · 이 폰은 보기만 해요' : w === 'off' ? '☁️ 서버 확인이 꺼졌어요 · 이 폰은 보기만 해요 · 근무를 껐다 다시 켜 주세요' : '☁️ 서버가 매매 중 · 이 폰은 보기만 해요');
 const SHORT_SRC = new Set(['DIANA', 'TAPE']), SHORT_H = 1 / 3;
 // ⚡ v197 검사: 실시간으로 처리한 매도 이유 → 현황판 칸 (본전 위 손절도 '손절' · 목표·절반 익절만 '익절')
 const rtKind = why => (why === 'stop' || why === 'trailstop' ? 'stop' : why === 'target' || why === 'partial' ? 'take' : why ? 'etc' : '');
@@ -619,25 +618,15 @@ export class Engine {
   // 🔧 v183 🪟 다른 창이 큰 저장소 주인(ro) → 이 창은 보기만: 새 매수 · 주문(매도 포함) · 보유 저장 없음 · 보유는 주인 창이 쓴 값을 다시 읽어 보여 줌
   //  주인 창이 닫혀 이 창이 이어받으면(store takeOver) 보유를 폰에서 다시 읽고 예전처럼 매매 · navigator.locks 가 없는 폰은 ro 가 안 됨 (예전 그대로)
   roTick() {
-    if (S.storeIssue.leaseHard) { S.storeIssue.leaseHard = 0; if (this.roOn) this.roSoft = false; } // 🔁 v227 반복 검사 6: 부드러운 보기만(wake·check) 뒤 주인을 잃고(lease) 점검 없이 다시 받아 넣음 → 옛 기록을 쓰지 않게 다시 읽음
     if (S.roWatch()) {
-      // 🔁 v227 lease: 서버가 매매 주인 · wake/check: 화면이 다시 켜져(또는 켤 때) 주인인지 확인하는 몇 초 (기록은 이 폰 것 그대로 → 다시 읽지 않음 · 말 없음)
-      const lz = S.storeIssue.leaseHold, soft = !!lz && (lz === 'wake' || lz === 'check');
-      if (!this.roOn) {
-        this.roOn = true; this.roLease = !!lz; this.roSoft = soft;
-        if (lz === 'lease') this.ui.say('GUARD', roWho(S.storeIssue.leaseWho)); // 🔁 v227 반복 검사 7
-        else if (!lz) { this.ui.say('GUARD', '🪟 다른 창이 매매 중 · 이 창은 보기만 해요 (새 매수 · 주문 · 보유 저장 안 함). 다른 창을 닫으면 이 창이 이어받아요.'); this.ui.alert?.(); }
-      } else if (!soft && this.roSoft) { this.roSoft = false; this.roLease = !!lz; if (lz === 'lease') this.ui.say('GUARD', roWho(S.storeIssue.leaseWho)); }
-      if (!this.roSoft) { try { this.st = S.state(); const c = S.settings(); if (JSON.stringify(c) !== JSON.stringify(this.cfg)) this.cfg = c; } catch { /* 보기만 */ } } // 🔧 v183 검사: 화면도 주인 창 ⚙ 설정으로 (바뀐 때만 · 주문 키·api 는 이어받을 때 reload)
+      if (!this.roOn) { this.roOn = true; this.ui.say('GUARD', '🪟 다른 창이 매매 중 · 이 창은 보기만 해요 (새 매수 · 주문 · 보유 저장 안 함). 다른 창을 닫으면 이 창이 이어받아요.'); this.ui.alert?.(); }
+      try { this.st = S.state(); const c = S.settings(); if (JSON.stringify(c) !== JSON.stringify(this.cfg)) this.cfg = c; } catch { /* 보기만 */ } // 🔧 v183 검사: 화면도 주인 창 ⚙ 설정으로 (바뀐 때만 · 주문 키·api 는 이어받을 때 reload)
       return true;
     }
     if (this.roOn) {
       this.roOn = false;
-      if (!this.roSoft) {
-        try { this.reload(); } catch { try { this.st = S.state(); for (const p of this.st.positions || []) delete p.adding; } catch { /* 그대로 */ } } // 🔧 v183 검사: 보유 + ⚙ 설정(모드·한도·키)도 주인 창이 쓴 값으로
-        if (!this.roLease) this.ui.say('GUARD', '🪟 다른 창이 닫혀 이 창이 이어받았어요. 보유 기록을 폰에서 다시 읽고 매매를 이어 가요.');
-      }
-      this.roLease = false; this.roSoft = false;
+      try { this.reload(); } catch { try { this.st = S.state(); for (const p of this.st.positions || []) delete p.adding; } catch { /* 그대로 */ } } // 🔧 v183 검사: 보유 + ⚙ 설정(모드·한도·키)도 주인 창이 쓴 값으로
+      this.ui.say('GUARD', '🪟 다른 창이 닫혀 이 창이 이어받았어요. 보유 기록을 폰에서 다시 읽고 매매를 이어 가요.');
       this.settleIntents().catch(() => {});
     }
     return false;
@@ -939,8 +928,6 @@ export class Engine {
   //  더 막기만 함 (풀어 주는 것 없음) · 직접 주문 모드는 주문을 안 보냄
   orderNo(m, plan = {}) {
     if (this.cfg.mode === 'hand') return '';
-    if (this.drainHold) return '☁️ 넘기는 중 (새 매수 안 함)'; // 🔁 v227 (저장 안 하는 표시)
-    if (this.srvNoBuy) return '☁️ 서버는 손절·매도만';
     if (this.st.kill) return '새 매수 멈춤';
     if (this.brakeLevel === 'constrained' || this.brakeLevel === 'stopped') return `서킷 브레이커 ${BREAKER_WORD[this.brakeLevel]} 단계`;
     if (this.down) return `빗썸 응답 이상 (${this.down.why})`;
@@ -967,9 +954,7 @@ export class Engine {
     if (['constrained', 'stopped'].includes(this.brakeLevel)) return `서킷 브레이커 ${BREAKER_WORD[this.brakeLevel]} 단계`;
     if (this.down) return `빗썸 응답 이상 (${this.down.why})`;
     if (S.storeIssue.stateFail) return '💾 폰 저장 공간이 꽉 차 보유 기록을 저장 못 함 (새로 안 삼)';
-    if (S.roWatch()) return S.storeIssue.leaseHold ? (S.storeIssue.leaseWho === 'phone' ? '📱 다른 폰이 매매 중 (이 폰은 보기만)' : S.storeIssue.leaseWho === 'off' ? '☁️ 서버 확인이 꺼짐 (근무를 다시 켜 주세요)' : '☁️ 서버가 매매 중 (이 폰은 보기만)') : '🪟 다른 창에서 매매 중 (이 창은 보기만)'; // 🔧 v183 · 🔁 v227
-    if (this.drainHold) return '☁️ 넘기는 중 (새 매수 안 함)'; // 🔁 v227 넘기기 전 (저장 안 함)
-    if (this.srvNoBuy) return '☁️ 서버는 손절·매도만'; // 🔁 v227 ⚙ 넘겨받기 범위 · 근무가 꺼져 있던 폰
+    if (S.roWatch()) return '🪟 다른 창에서 매매 중 (이 창은 보기만)'; // 🔧 v183
     { const bad = S.badKeys(); if (bad.length) return `💾 폰에 저장된 기록이 깨져 읽히지 않음: ${bad.map(k => S.GUARD_LABEL[k] || k).join('·')} (새로 안 삼 · ${S.badEffect(bad)})`; } // 🛡 v170 저장 보호 (보유·설정이 깨지면 손절도 못 할 수 있어 그대로 알림)
     { const mw = this.macroBlock?.(); if (mw) return mw; } // 📅 v175 큰 경제 일정 전후 새 매수 쉼 (보유·손절·매도는 block 을 안 거침)
     if (market && this.fastIn === market) return '⚡ 빠른 돌파로 사는 중인 코인';
@@ -2377,27 +2362,6 @@ export class Engine {
     delete this.st.credit;
     this.ui.say('ACE', '💳 충전 확인! AI 회의를 다시 시작합니다.');
   }
-  // 🔁 v227 서버 앱이 넘겨받음 (서버 프로그램만 부름): 받은 기록 다시 읽기 → 주인 확인 기록의 주문을 '결과 모름'으로 → 손절 감시 바로 → 새 매수는 범위·근무·오토·새 매수 멈춤대로
-  //  st.kill 은 받은 그대로 (대표님 상태) · srvNoBuy · drainHold 는 저장 안 함
-  takeover({ scope = 'full', run = null, fenceIntents: fj = [] } = {}) {
-    this.reload();
-    this.roOn = false; this.roLease = false;
-    const add = fenceIntents(Array.isArray(fj) ? fj : [], this.st, Date.now(), (this.cfg.feePct || 0) / 100);
-    if (add.length) { (this.st.orderIntents ||= []).push(...add); S.saveState(this.st); this.log(`☁️ 폰이 낸 주문 ${add.length}건을 빗썸 주문 목록으로 확인할게요`); }
-    else if (add.merged) S.saveState(this.st); // 🔁 v227 반복 검사 9: 폰 기록에 펜스 사실(서버 시각·지정가)만 붙음
-    const r = run && typeof run === 'object' ? run : {};
-    this.srvNoRun = !r.run; // 대표님 근무가 꺼져 있었으면 범위를 바꿔도 새 매수 안 함
-    this.srvNoBuy = scope === 'exit' || !r.run;
-    this.drainHold = false;
-    try { tgPrime(this); } catch { /* 알림만 */ }
-    this.lastBalCheck = 0;
-    const work = !!r.run || !!this.st.positions?.length || !!this.st.orderIntents?.length;
-    if (work && !this.timer) this.start();
-    else if (this.timer) this.settleIntents().catch(() => {});
-    if (r.run && r.auto && scope === 'full' && !this.st.kill && !this.st.auto?.on) { try { this.startAuto({ coins: [], maxBuys: null, untilMs: null, minConf: this.cfg.minConfidence, sellAtEnd: false }); } catch (e) { this.log(`☁️ 오토를 못 켬: ${e.message}`); } }
-    this.ui.say('GUARD', `☁️ 서버가 넘겨받았어요 (${this.srvNoBuy ? '손절·매도만' : '손절·매도·새 매수'})`);
-    return { ok: true, started: !!this.timer, intents: add.length, noBuy: !!this.srvNoBuy };
-  }
   toggleKill() { this.st.kill = !this.st.kill; this.save(); this.ui.say('GUARD', this.st.kill ? '⏸ 새 매수 멈춤! 새로 사지 않습니다. 보유 코인 손절·정리는 계속 지킵니다.' : '▶ 새 매수를 다시 합니다.'); }
   resetDry() {
     const cum = { ...this.st.cum }; delete cum.dry; // 실전·직접 누적은 그대로 (일지는 1000건만 남아 다시 채우면 줄어듦)
@@ -2441,3 +2405,18 @@ Object.assign(Engine.prototype, yrMethods); // 📈 v189 // 🚦📰 v183
 Object.assign(Engine.prototype, v203Re, v203Wf, v203Tf, v203Lst); // 📐🔁⏳🆕 v203
 Object.assign(Engine.prototype, v211Methods); // 🟢🎓⚡📏 v211
 export { roundTripPct };
+// ☁️ v228 서버 모드 안전망 (본래 함수는 v226.8 그대로 · 앞에서 한 번만 확인)
+//  · 서버가 매매 주인(S.srvView)이면 이 폰은 근무·회의·오토·새 매수 멈춤을 안 함 (버튼은 main.js 가 서버로 보냄)
+//  · 서버 모드로 넘기는 몇 초(switchHold)는 새 회의만 안 엶 (손절 감시는 그대로)
+for (const k of ['start', 'startAuto', 'toggleKill']) {
+  const f0 = Engine.prototype[k];
+  Engine.prototype[k] = function (...a) { if (S.srvView()) return this.ui.say('GUARD', SRV_VIEW_MSG); return f0.apply(this, a); };
+}
+{
+  const c0 = Engine.prototype.cycle;
+  Engine.prototype.cycle = async function (...a) {
+    if (S.srvView()) { if (!this.busy) this.ui.say('GUARD', SRV_VIEW_MSG); return; }
+    if (S.storeIssue.switchHold) return;
+    return c0.apply(this, a);
+  };
+}
