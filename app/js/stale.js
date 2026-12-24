@@ -6,7 +6,7 @@
 //  채점: 판 뒤 30분 1분봉으로 '계속 들고 있었다면' (손절·목표·마지막 값 · 비용 뺌) − 실제 → 들고 있는 게 나았으면 +
 //   자동 맞춤: 최근 20건 평균이 +0.05%p 넘으면 5분 늘림 (60까지) · −0.05%p 밑이면 5분 줄임 (30까지) · 20건 새로 쌓일 때마다
 import * as S from './store.js';
-import { roundTripPct } from './risk.js';
+import { roundTripPct, isDeskPos } from './risk.js';
 import { normCandles } from './ta.js';
 import { kstTo } from './entry.js';
 
@@ -29,6 +29,7 @@ export function staleSkip(pos, px, cfg = {}) {
   if (pos.mode === 'hand' || cfg.mode === 'hand') return '직접 주문';
   if (!pos.auto) return '직접 결재 보유';
   if (!pos.scalp) return '스캘핑 아님';
+  if (isDeskPos(pos)) return '🎯 데스크 보유 (증명한 계획대로)'; // 🔧 v222
   if (pos.big4 || pos.dca || pos.hodl) return '🐘 보유';
   if (pos.adding || pos.split || pos.sellAgain) return '사는·파는 중';
   if (pos.partialDone || pos.ran || pos.locked || pos.halfDone) return '추적 중';

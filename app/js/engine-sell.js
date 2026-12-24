@@ -12,7 +12,7 @@ import { SELL, CHOICES, DECISION_LABEL, kindOf, suCoded, SU_HARD, softSig, softR
 import { bookImbalance } from './ta.js';
 import { phase, toHM, addExtra, endExtra } from './schedule.js';
 import { entryBlock, sizePlan, checkExit, roundTripPct, protectBlock, coinProtect } from './risk.js';
-import { beLine } from './risk.js'; // 🛟 BE+
+import { beLine, isDeskPos } from './risk.js'; // 🛟 BE+ · 🎯 v222 데스크
 import { exitPickNow, rideOff, PICK } from './scorelearn.js'; // 📐 모든 매수 매도 방식 · 🏃 더 들고 가기 쉼
 import { STYLE_KO } from './analog.js';
 import { Broker } from './broker.js';
@@ -63,6 +63,7 @@ export const methods = {
   // 약한 신호 확인 (20초마다, 공개 시세라 0원): 1분봉 급락·비트코인 급락·호가 쏠림·수익 반납
   async softWatch(pos, px, now = Date.now()) {
     if (pos.own) return null; // 📢📦 v204 코드 매수 보유는 정한 계획으로만 팖 (AI 매도 회의 없음)
+    if (isDeskPos(pos)) return null; // 🎯 v222 데스크도 (증명한 계획대로만)
     if (now - (pos.softAt || 0) < SELL.softEverySec * 1e3 || now - (pos.lastMeet || 0) < SELL.cooldownMin * 60e3) return null;
     pos.softAt = now;
     const [c1, obs] = await Promise.all([this.api.candles(pos.market, 1, 21).catch(() => []), this.api.orderbook([pos.market]).catch(() => [])]);
@@ -106,6 +107,7 @@ export const methods = {
   async sellMeeting(pos, sig, px, pre = {}) {
     this.sellBusy ||= new Set();
     if (this.sellBusy.has(pos.id) || this.closing?.has(pos.id)) return null;
+    if (isDeskPos(pos)) { if (sig === 'target') return this.close(pos, 'target', px); return null; } // 🎯 v222 데스크: 매도 회의 없음 (목표가 = 바로 익절)
     if (sig === 'target' && !pos.ran && pos.cs && this.csAtTarget) return this.csAtTarget(pos, px); // ⚡ v205 차트 신호 보유: 계획대로 따라가며 팖 (손절선 올리기만)
     if (sig === 'target' && !pos.ran && !suCoded(pos, this.cfg) && this.rideOn(pos)) return this.rideAtTarget(pos, px); // 🏃 회의 없이 코드가 더 들고 감 · 🔧 v199 검토: 📐 자리 보유는 1년 시험처럼 목표가에서 익절
     const kind = kindOf(sig), choices = CHOICES[kind], hard = kind !== 'soft';

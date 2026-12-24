@@ -115,10 +115,10 @@ export const fdActive = (pos, cfg) => cfg?.fakeDropStop !== 'off' && !!pos?.fd &
 export const XL = { hold: false, wick: false, limit: false };
 export const XH = Object.freeze({ maxMin: 120, pad: 0.15 });
 // ⏱ 60분 정리 예외 대상: ⚡스캘핑 · 직접 주문·잠금·🐘·📦 아님 · 손절선이 본전선(산 값 × (1 + 왕복 비용)) 이상
-export const xhOk = (pos, cfg) => !!pos?.scalp && pos.mode !== 'hand' && !pos.locked && !pos.big4 && !pos.grid && cfg?.exitHold !== 'off' && pos.entry > 0 && pos.stop >= pos.entry * (1 + roundTripPct(cfg) / 100) - 1e-9;
+export const xhOk = (pos, cfg) => !!pos?.scalp && !isDeskPos(pos) && pos.mode !== 'hand' && !pos.locked && !pos.big4 && !pos.grid && cfg?.exitHold !== 'off' && pos.entry > 0 && pos.stop >= pos.entry * (1 + roundTripPct(cfg) / 100) - 1e-9;
 // 🪤 v211B 본전·추적 손절선(처음 손절선보다 올린 선)도 5분봉 마감 확인 · 비상선 = 손절선 −0.15% (처음 손절선 밑으로는 안 내려감) 에 닿으면 바로
 //  직접 주문·잠금·🐘·📦 보유는 안 함 · 처음 손절선이면 예전 🪤(fdActive) 그대로
-export const wcActive = (pos, cfg) => XL.wick && cfg?.wickConfirm !== 'off' && !!pos && pos.mode !== 'hand' && !pos.locked && !pos.big4 && !pos.grid && pos.initStop > 0 && pos.stop > pos.initStop * (1 + 1e-9) && !fdActive(pos, cfg);
+export const wcActive = (pos, cfg) => XL.wick && cfg?.wickConfirm !== 'off' && !!pos && !isDeskPos(pos) && pos.mode !== 'hand' && !pos.locked && !pos.big4 && !pos.grid && pos.initStop > 0 && pos.stop > pos.initStop * (1 + 1e-9) && !fdActive(pos, cfg);
 export const wcHard = pos => Math.max(pos.stop * (1 - XH.pad / 100), pos.initStop || 0);
 // 돌려줌: '' (그대로) · 'stop' (예전 손절) · 'hard' (비상 손절) · 'close' (5분봉 마감 확인)
 export function stopHit(pos, price, cfg, now = Date.now()) {
@@ -168,9 +168,21 @@ export function fdBarClose(pos, k, c, l, px, fd = pos?.fd) {
   fd.b = k + 1; fd.lp = p; fd.dip = p <= pos.stop ? 1 : 0;
   return '';
 }
+// 🎯 v222 유진 전담 데스크 실전 보유 = 증명한 그림자(desk.js shStep)와 같은 매도: 손절(닿으면 바로) → 목표가면 바로 익절 → 0.6R 넘으면 본전(비용) → 30분이면 정리
+//  20분 점검·매도 회의·매도 방식 고르기·60분 예외·제자리 정리 없음 · 손절선은 올리기만 · 🔥 급등(하준) 보유는 예전 그대로
+export const isDeskPos = p => !!p && p.via === 'desk' && !!p.dk && !p.dk.hot && p.mode !== 'hand';
+export function deskExit(pos, price, cfg, now = Date.now()) {
+  if (!(price > 0) || !(pos.entry > 0)) return '';
+  if (pos.target > 0 && price >= pos.target) return 'target';
+  if (now - pos.openedAt >= (pos.maxMin || 30) * 60e3) return 'scalpmax';
+  const R = pos.entry - (pos.initStop || pos.stop), be = pos.entry * (1 + roundTripPct(cfg) / 100);
+  if (R > 0 && price >= pos.entry + (pos.beR ?? 0.6) * R && pos.stop < be && be < price) { pos.stop = be; return 'trail'; }
+  return '';
+}
 export function checkExit(pos, price, ph, cfg, now = Date.now()) {
   if (ph.phase === 'flatten' || ph.phase === 'off') return 'cutoff';
   if (stopHit(pos, price, cfg, now)) return 'stop';
+  if (isDeskPos(pos)) return deskExit(pos, price, cfg, now); // 🎯 v222
   if (pos.tp3 || pos.grid) { const w = ownExit(pos, price, roundTripPct(cfg), now); if (w != null) return w; } // 📈📦 v204 분할 익절 3단계 · 박스 매매 (손절 다음)
   if (pos.big4) return big4Exit(pos, price, cfg, now); // 🐘 v186 큰 코인 4시간 계획 보유만 (다른 보유는 그대로)
   if (pos.scalp) return scalpExit(pos, price, cfg, now);

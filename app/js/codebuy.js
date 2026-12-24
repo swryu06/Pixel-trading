@@ -34,6 +34,8 @@ const dayKey = via => (via === NM.via ? 'nm' : via === S2_VIA ? 's2' : via === '
 
 // 🔧 v209 주문 직전 마지막 확인: 기다린 사이(5분봉·현금 조회) 다른 길이 샀거나 브레이커·하루 손실·보유 수·새 매수 멈춤·오토 모드 한도가 걸렸나
 //  key: 자기 잠금(fastIn·codeIn)은 잠깐 빼고 봄 (자기 자신 때문에 막히지 않게 · 동기라 그사이 다른 길이 못 끼어듦) · '' 이면 됨
+// 🔧 v222 보유 + 결과를 모르는 매수(보유가 될 수 있음) · 길마다 보유 수 셀 때
+export const openOf = eng => { try { return typeof eng?.openAll === 'function' ? eng.openAll() : eng?.st?.positions || []; } catch { return eng?.st?.positions || []; } };
 export function lastNoOf(eng, m, key) {
   const v = eng[key]; eng[key] = null;
   try { return (eng.st?.kill ? '새 매수 멈춤' : '') || eng.block(eng.ph(), m) || eng.autoWhy?.(0, m) || ''; } catch (e) { return `확인 실패: ${e?.message || e}`; } finally { eng[key] = v; }
@@ -67,13 +69,13 @@ export const methods = {
       else if (via === 'hunt') { const hn = typeof this.huntNo === 'function' ? this.huntNo(m, now) : '급등 사냥 없음'; if (hn) return hn; } // 🔥 v219 하준 급등 사냥: 보유 2·하루 20·쉼·관문·늦은 추격·유의
       else if (via === NM.via) { // ⏳ v206 검토: 하루 횟수·보유 수 따로 (🔁 재진입·🆕 신규 상장 몫을 안 뺏음)
         if ((this.st.day?.nm || 0) >= NM.day) return `오늘 ⏳ 아깝게 떨어진 코인 매수 ${NM.day}번을 다 씀`;
-        if ((this.st.positions || []).filter(p => p.via === NM.via).length >= NM.maxOpen) return `⏳ 아깝게 떨어진 코인 보유는 ${NM.maxOpen}개까지`;
+        if (openOf(this).filter(p => p.via === NM.via).length >= NM.maxOpen) return `⏳ 아깝게 떨어진 코인 보유는 ${NM.maxOpen}개까지`;
       } else if (via === S2_VIA) { // 🟢 v211 매매법 코드 매수: 하루 횟수·보유 수 따로
         if ((this.st.day?.s2 || 0) >= S2_DAY) return `오늘 🟢 매매법 코드 매수 ${S2_DAY}번을 다 씀`;
-        if ((this.st.positions || []).filter(p => p.via === S2_VIA).length >= S2_OPEN) return `🟢 매매법 코드 매수 보유는 ${S2_OPEN}개까지`;
+        if (openOf(this).filter(p => p.via === S2_VIA).length >= S2_OPEN) return `🟢 매매법 코드 매수 보유는 ${S2_OPEN}개까지`;
       } else {
         if ((this.st.day?.code || 0) >= RE.codeDay) return `오늘 코드 매수(🔁·🆕) ${RE.codeDay}번을 다 씀`;
-        if ((this.st.positions || []).filter(p => CODE_VIA.includes(p.via)).length >= RE.codeOpen) return `코드 매수(🔁·🆕) 보유는 ${RE.codeOpen}개까지`;
+        if (openOf(this).filter(p => CODE_VIA.includes(p.via)).length >= RE.codeOpen) return `코드 매수(🔁·🆕) 보유는 ${RE.codeOpen}개까지`;
       }
     }
     try { return this.block(this.ph(), m) || ''; } catch (e) { return `확인 실패: ${e.message}`; }
@@ -118,14 +120,16 @@ export const methods = {
       const head = o.tag === 'listing' ? '🆕 신규 상장' : o.tag === 'reentry' ? '🔁 익절 뒤 재진입' : '';
       if (o.text) this.ui?.say?.(o.who || 'BLITZ', `${o.text} (${sz.krw.toLocaleString()}원 · 손절 −${sz.stopPct}%)`);
       else if (head) this.ui?.say?.('BLITZ', `${head} ${name}: 회의 없이 코드 확인 → 작게 삽니다 (${sz.krw.toLocaleString()}원 · ×${o.sizeK ?? o.size ?? 0.5} · 손절 −${sz.stopPct}% · 목표 +${sz.targetPct}%).`);
-      const f = await this.broker.buy(this.st, o.m, sz.krw, px, { stopPct: sz.stopPct, targetPct: sz.targetPct, scalp: true, name, ...(o.maker ? { maker: o.maker } : {}), ...(o.noUp ? { noUp: 1 } : {}) }); // 🎯 v212 매수호가 20초 대기 (데스크)
+      let xr = o.extra && typeof o.extra === 'object' ? o.extra : null; // 🔧 v222 결과를 모르는 매수를 맞출 때 다시 붙일 길 규칙 (함수면 주문 값으로 미리 계산)
+      if (typeof o.extra === 'function') { try { xr = o.extra({ avg: px, cost: sz.krw, qty: sz.krw / px }, px * (1 - sz.stopPct / 100)) || null; } catch { xr = null; } }
+      const f = await this.broker.buy(this.st, o.m, sz.krw, px, { stopPct: sz.stopPct, targetPct: sz.targetPct, scalp: true, name, via: o.via, ...(o.tag ? { tag: o.tag } : {}), ...(xr || o.su ? { x: { ...(xr || {}), ...(o.su ? { su: o.su } : {}) } } : {}), ...(o.maxMove > 0 ? { maxMove: o.maxMove } : {}), ...(o.maker ? { maker: o.maker } : {}), ...(o.noUp ? { noUp: 1 } : {}) }); // 🎯 v212 매수호가 20초 대기 (데스크)
       noteFill(o.m, 'buy', o.last > 0 ? o.last : px, f); // 🔬 v200 체결 기록 (예전 📏 포함) · ⚡ 빠른 돌파와 같은 기준 (직전 체결가)
       const stop = f.avg * (1 - sz.stopPct / 100), target = f.avg * (1 + sz.targetPct / 100), id = uid();
       const ex = typeof o.extra === 'function' ? o.extra(f, stop) : o.extra || {};
       let pos;
       if (scalp) { // 🔁🆕 v203: 스캘핑 보유 (같은 매도 규칙 · 🛟 본전 · 매도 방식 자동 선택)
         let meas = null; try { meas = J.fillMeas({ planPx: px, spM: o.spread, ob: f.ob, avg: f.avg, stopPct: sz.stopPct }); } catch { meas = null; } // 📏 측정만
-        const style = this.exitPickFor?.({ name }, null) || null;
+        const style = o.via === 'desk' ? null : this.exitPickFor?.({ name }, null) || null; // 🎯 v222 데스크는 매도 방식 고르기 안 함 (증명한 계획 그대로)
         pos = { id, ...(meas ? { meas } : {}), beR: beTuneFor(this.cfg).r, ...bePlusPos(this.cfg, J.trades()), auto: true, scalp: true, market: o.m, name, qty: f.qty, entry: f.avg, cost: f.cost, stop, initStop: stop, target, openedAt: Date.now(), mode: this.cfg.mode, conf: null, probe: false, via: o.via, tag: o.tag, thesis: o.thesis || head, regime: null, sit: [], lessonIds: [], ...(o.su ? { su: o.su } : {}), ...(fin(o.spread) ? { sp0: +o.spread.toFixed(3) } : {}), ...styleFields(style), ...(style ? { xp: 1 } : {}), ...ex };
       } else pos = { id, auto: true, scalp: false, own: 1, market: o.m, name, qty: f.qty, entry: f.avg, cost: f.cost, stop, initStop: stop, target, openedAt: Date.now(), mode: this.cfg.mode, conf: null, probe: false, via: o.via, thesis: o.thesis || '', regime: null, sit: [], lessonIds: [], ...ex };
       this.st.positions.push(pos);

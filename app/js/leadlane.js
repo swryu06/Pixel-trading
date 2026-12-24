@@ -82,6 +82,14 @@ export function leadBoard(cfg = {}, l = leadLog(), now = Date.now()) {
   return `⚡ 선행 신호 코드 매수 (업비트·바이낸스 3분 +${LD.movePct}%↑ · 빗썸 50% 못 따라옴): ${p.ok ? `실전 ×${LD.sizeK}` : `그림자 ${Math.min(p.n, LD.minN)}/${LD.minN}`}${p.n ? ` · 평균 ${p.m > 0 ? '+' : ''}${p.m}% · t ${p.t}` : ''} · 오늘 신호 ${l.filter(e => day(e.at) === day(now)).length} · 채점 대기 ${wait}${p.ok ? '' : ` · 켜기: 40줄↑ 평균 > 0 · t ≥ 2 · 🧪 통과 (${p.why})`}`;
 }
 
+// 🔧 v222 주문 직전 값 확인: 본 매도호가(e.px)에서 남은 차이(e.gap)의 절반보다 많이 오르면 안 삼 (모르면 안 삼) → '' | 이유
+export const leadMaxMove = e => Math.max(0.05, r3((+e?.gap || 0) / 2));
+export function leadDrift(e, ask) {
+  if (!(ask > 0) || !(e?.px > 0)) return '호가 모름';
+  const up = (ask / e.px - 1) * 100;
+  return up > leadMaxMove(e) + 1e-9 ? `본 값에서 ${r3(up)}% 올라 남은 차이를 먹음` : '';
+}
+
 export const methods = {
   // tick 에서 (기다리지 않음): 15초마다 신호 찾기 · 5분마다 채점
   leadTick(now = Date.now()) {
@@ -121,12 +129,15 @@ export const methods = {
     if (!(this.autoOn || this.scalpAuto)) return null;
     if (this.fastIn === e.m || this.fastChk?.[e.m] > now - 2 * 60e3) return null; // ⚡ 빠른 돌파가 이 코인을 보는 중
     if ((this.st.day?.lead || 0) >= LD.maxDay) { this.log?.(`⚡ ${name}: 선행 신호 매수 안 함 (오늘 ${LD.maxDay}번 다 씀)`); return null; }
-    if ((this.st.positions || []).filter(p => p.via === LD.via).length >= LD.maxOpen) return null;
+    if ((this.openAll?.() || this.st.positions || []).filter(p => p.via === LD.via).length >= LD.maxOpen) return null;
     // 🔧 v211 검사: 빗썸 유의 종목 · 큰 악재 (급등 코인을 잡는 길이라 유의에 걸리기 쉬움) · 유의 목록을 못 읽으면 안 삼
     let bad = ''; try { bad = clBad(e.m, name, S.load('newsCache', null), S.load('newsLog', null) || [], now); } catch { bad = ''; }
     if (!bad && this.api?.warnings) { let ws = null; try { ws = await this.api.warnings(); } catch { ws = null; } if (!Array.isArray(ws)) bad = '빗썸 유의 목록을 못 읽음'; else if (ws.some(w => w?.market === e.m)) bad = '빗썸 유의 종목'; }
     if (bad) { this.log?.(`⚡ ${name}: 선행 신호 매수 안 함 (🚫 ${bad})`); return null; }
-    const r = await this.codeBuy({ m: e.m, name, px: e.px, last: e.px, depth: e.dp, stopPct: e.stopPct, targetPct: e.targetPct, sizeK: LD.sizeK, via: LD.via, tag: '⚡', who: 'BLITZ', spread: e.sp, scalp: true,
+    // 🔧 v222 봉·유의 목록을 기다린 사이 빗썸이 따라왔으면 안 삼: 지금 매도호가가 본 값보다 남은 차이의 절반 넘게 올랐거나 모르면
+    { let a2 = 0; try { const ob = await this.api.orderbook([e.m]); a2 = +ob?.[0]?.orderbook_units?.[0]?.ask_price; } catch { a2 = 0; }
+      const dr = leadDrift(e, a2); if (dr) { this.log?.(`⚡ ${name}: 선행 신호 매수 안 함 (${dr})`); return null; } }
+    const r = await this.codeBuy({ m: e.m, name, px: e.px, maxMove: leadMaxMove(e), last: e.px, depth: e.dp, stopPct: e.stopPct, targetPct: e.targetPct, sizeK: LD.sizeK, via: LD.via, tag: '⚡', who: 'BLITZ', spread: e.sp, scalp: true,
       text: `⚡ 선행 신호: ${name} ${e.src === 'u' ? '업비트' : '바이낸스'}가 3분 새 +${e.mv}% · 빗썸 ${e.bt > 0 ? '+' : ''}${e.bt}% → 그림자 증명을 통과한 길이라 작게 바로 삽니다`,
       thesis: `⚡ 선행 신호: ${e.src === 'u' ? '업비트' : '바이낸스'} +${e.mv}% · 빗썸 ${e.bt}% · 남은 차이 ${e.gap}%` }, now,
     () => { this.st.day.lead = (this.st.day.lead || 0) + 1; return () => { this.st.day.lead = Math.max(0, (this.st.day.lead || 0) - 1); }; });

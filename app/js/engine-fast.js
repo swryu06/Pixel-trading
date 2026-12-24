@@ -104,7 +104,7 @@ export const methods = {
     if (au?.maxBuys && au.bought >= au.maxBuys) return `오토 모드 매수 ${au.maxBuys}번을 다 씀`;
     if (au?.coins?.length && !au.coins.includes(m.replace(/^KRW-/, ''))) return '오토 모드에서 고른 코인이 아님';
     if (this.st.positions.some(p => p.market === m)) return '이미 보유';
-    if (this.st.positions.filter(p => p.via === 'fast').length >= FAST.maxOpen) return `빠른 돌파 보유는 ${FAST.maxOpen}개까지`;
+    if ((this.openAll?.() || this.st.positions || []).filter(p => p.via === 'fast').length >= FAST.maxOpen) return `빠른 돌파 보유는 ${FAST.maxOpen}개까지`;
     if ((this.st.day.fast || 0) >= FAST.maxDay) return `오늘 빠른 매수 ${FAST.maxDay}번을 다 씀`;
     if (this.st.pending?.market === m) return '이 코인 결재·매수 대기 중';
     if (this.apM?.m === m && now - this.apM.at < AP_HOLD_MS) return '회의가 방금 이 코인을 사기 시작함';

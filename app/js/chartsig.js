@@ -279,6 +279,8 @@ export function csCard(cfg = {}, trades = [], log = csLog(), st = csState(), esc
 }
 
 // ── 엔진 메서드 (Object.assign(Engine.prototype, …)) · 오류는 매매로 안 던짐 ──
+const CS_WARN_MAX = 30 * 60e3; // 🔧 v222 유의 목록이 이보다 낡으면 안 삼
+
 export const methods = {
   // 틱마다 (기다리지 않음): 15초에 한 번 보고 새 1분봉이 닫혔을 때만 일함
   csTick(now = Date.now()) {
@@ -427,7 +429,7 @@ export const methods = {
     if (au?.maxBuys && au.bought >= au.maxBuys) return [`오토 모드 매수 ${au.maxBuys}번을 다 씀`, false];
     if (au?.coins?.length && !au.coins.includes(m.replace(/^KRW-/, ''))) return ['오토 모드에서 고른 코인이 아님', false];
     if (this.st.positions.some(p => p.market === m)) return ['이미 보유', false];
-    if (this.st.positions.filter(p => p.via === 'chartSig').length >= CS.maxOpen) return [`차트 신호 보유는 ${CS.maxOpen}개까지`, true];
+    if ((this.openAll?.() || this.st.positions || []).filter(p => p.via === 'chartSig').length >= CS.maxOpen) return [`차트 신호 보유는 ${CS.maxOpen}개까지`, true];
     if (this.st.pending?.market === m) return ['이 코인 결재·매수 대기 중', false];
     if (this.apM?.m === m && now - this.apM.at < 180e3) return ['회의가 방금 이 코인을 사기 시작함', false];
     if (this.cfg.chartScalp !== 'off' && rdBlocked(m, now)) return ['🧨 진짜 하락 30분', false];
@@ -442,7 +444,8 @@ export const methods = {
     if (!csHourOk(this.st.csBuys, now)) return { no: `코드 매수 1시간 ${CS.perHour}번 다 씀`, meet: true };
     const off = J.entryOff(this.cfg, 'chartSig', now, () => ({ market: m, price: this.prices?.[m], stopPct: plan0.stopPct, targetPct: plan0.targetPct, mode: this.cfg.mode }));
     if (off) return { no: `코드 매수 성적 나빠 쉼 (${off.why || '성적'})`, meet: true };
-    if (!this.csWarn || now - (this.csWarnAt || 0) > 600e3) { try { this.csWarn = new Set(((await this.api.warnings()) || []).map(w => w.market)); this.csWarnAt = now; } catch { /* 예전 목록 */ } }
+    if (this.api?.warnings && (!this.csWarn || now - (this.csWarnAt || 0) > 600e3)) { try { const ws = await this.api.warnings(); if (Array.isArray(ws)) { this.csWarn = new Set(ws.map(w => w?.market)); this.csWarnAt = now; } } catch { /* 예전 목록 */ } }
+    if (this.api?.warnings && (!this.csWarn || now - (this.csWarnAt || 0) > CS_WARN_MAX)) return { no: '빗썸 유의 목록을 못 읽음' }; // 🔧 v222 못 읽었거나 30분 넘게 낡으면 안 삼
     if (this.csWarn?.has?.(m)) return { no: '빗썸 유의 종목' };
     // 🔧 검사: 🧨 진짜 하락을 훑기가 안 본 코인도 5분봉으로 봄 (받아 둔 5분봉 · 없으면 1번 받음)
     if (this.cfg.chartScalp !== 'off') {
@@ -480,7 +483,7 @@ export const methods = {
         this.breaker.recordToolUse('FIRM', 'order', { market: m, side: 'bid' });
         this.ui.say('BLITZ', `${K_ICON[s.k]} ${name}: ${TF_KO[s.tf]} ${K_KO[s.k]} — 시험 기대 ${pc(x.ev)}로 회의 없이 바로 삽니다 (${krw.toLocaleString()}원${sx < 1 ? ` · 처음 ${CS.firstN}번 ×${sx}` : ''}, 손절 −${r2(plan.stopPct)}% · 목표 +${r2(plan.targetPct)}%).`);
         const pa0 = this.pxAt?.[m], ref0 = this.prices?.[m] > 0 && pa0?.at > 0 && Date.now() - pa0.at <= 15e3 ? this.prices[m] : px; // 🔧 v209 다시 고침: 15초 넘게 안 바뀐 가격은 안 씀 (신호 가격)
-        const f = await this.broker.buy(this.st, m, krw, px, { stopPct: plan.stopPct, targetPct: plan.targetPct, scalp: true, name });
+        const f = await this.broker.buy(this.st, m, krw, px, { stopPct: plan.stopPct, targetPct: plan.targetPct, scalp: true, name, via: 'chartSig', x: { beR: r3(plan.beAt / plan.stopPct), maxMin: plan.maxMin, cs: { tf: s.tf, k: s.k, ev: x.ev, trail: plan.trail } } }); // 🔧 v222 결과를 모를 때 다시 붙일 규칙
         try { noteFill(m, 'buy', ref0, f); } catch { /* 측정만 */ } // 🔀 v200 체결 기록 (예전 📏 포함) · 🔧 v209 검사: 기준은 주문 직전 마지막 체결가 (신호 봉 종가 아님 · 다른 매수 길과 같게)
         const stop = f.avg * (1 - plan.stopPct / 100), target = f.avg * (1 + plan.targetPct / 100), id = uid(), opened = Date.now();
         this.st.positions.push({ id, auto: true, scalp: true, market: m, name, qty: f.qty, entry: f.avg, cost: f.cost, stop, initStop: stop, target, openedAt: opened, mode: this.cfg.mode, conf: null, probe: false, via: 'chartSig',
@@ -507,7 +510,7 @@ export const methods = {
   csBlock(m) {
     const a = this.csIn, c = this.codeIn;
     if (a === m) this.csIn = null; if (c === m) this.codeIn = null;
-    try { return this.block(this.ph(), m) || ''; } finally { this.csIn = a; this.codeIn = c; }
+    try { return (this.st?.kill ? '새 매수 멈춤' : '') || this.block(this.ph(), m) || this.autoWhy?.(0, m) || ''; } finally { this.csIn = a; this.codeIn = c; } // 🔧 v222 새 매수 멈춤·오토 한도도 (codeBuy 의 lastNoOf 와 같게)
   },
   // 다른 매수 길(회의 결재·선발대·나머지 채우기·나눠 사기)이 차트 신호 매수 주문이 끝나길 기다림 (최대 60초) → 끝났으면 true
   async csDone() { for (const t0 = Date.now(); this.csIn && Date.now() - t0 < 60e3;) await new Promise(r => setTimeout(r, 50)); return !this.csIn; },

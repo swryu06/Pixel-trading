@@ -230,7 +230,7 @@ export const methods = {
     const md = huntModeOf(this.cfg);
     if (md !== 'auto') return md === 'off' ? '🔥 급등 사냥 꺼짐' : '🔥 급등 사냥 그림자만';
     const h = this.huntHot(now).find(x => x.m === m); if (!h) return '🔥 급등 사냥 코인 아님';
-    if ((this.st.positions || []).filter(isHuntPos).length >= HU.maxOpen) return `🔥 급등 사냥 보유는 ${HU.maxOpen}개까지`;
+    if ((this.openAll?.() || this.st.positions || []).filter(isHuntPos).length >= HU.maxOpen) return `🔥 급등 사냥 보유는 ${HU.maxOpen}개까지`;
     if ((this.st.day?.hunt || 0) >= HU.maxDay) return `오늘 🔥 급등 사냥 매수 ${HU.maxDay}번을 다 씀`;
     let tr; try { tr = J.trades(); } catch { return '성적 확인 실패'; }
     const r = huntRest(tr, m, now, this.cfg.mode); if (r) return `😴 ${r.why}`;

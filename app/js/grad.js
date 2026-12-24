@@ -11,6 +11,9 @@ const fin = Number.isFinite;
 const r3 = x => Math.round(x * 1e3) / 1e3;
 export const GRAD = Object.freeze({
   key: 'laneGrad', minN: 20, tMin: 1, firstN: 10, firstK: 0.75, backN: 20,
+  // 🔧 v222 운 거르기를 20~39번에도 켬: 40번 전엔 t ≥ 2 + 작은 표본 앞학습·뒤시험이 '됨' · 40번부터 t ≥ 1 + 앞학습·뒤시험 '됨' ('표본 부족'은 졸업 아님)
+  //  흔들림 막기: 처음 통과한 뒤 거래가 3번 더 쌓이고 다시 통과해야 졸업 (그 사이 한 번이라도 떨어지면 처음부터)
+  tSmall: 2, bigN: 40, small: Object.freeze({ minN: 20, minIs: 12, minOos: 6 }), confirmN: 3,
   lanes: Object.freeze({
     reentry: Object.freeze({ base: 0.5, up: 1, ko: '🔁 익절 뒤 재진입' }),
     newlist: Object.freeze({ base: 0.5, up: 1, ko: '🆕 신규 상장' }),
@@ -45,16 +48,24 @@ export function gradJudge(lane, trades, mode, s0 = {}, now = Date.now()) {
   }
   const since = all.filter(t => !(tOf(t) <= (s.reset || 0))), st = gradStat(since);
   let why = `${st.n}/${GRAD.minN}번`;
+  let pass = false;
   if (st.n >= GRAD.minN) {
+    const big = st.n >= GRAD.bigN, tNeed = big ? GRAD.tMin : GRAD.tSmall;
     if (!(st.sum >= 0)) why = `합계 ${st.sum}% < 0`;
-    else if (!(st.t >= GRAD.tMin)) why = `t ${st.t} < ${GRAD.tMin}`;
+    else if (!(st.t >= tNeed)) why = `t ${st.t} < ${tNeed}${big ? '' : ` (${GRAD.bigN}번 전)`}`;
     else {
-      let rb = null; try { rb = verdict(since.map(t => ({ t: tOf(t), net: t.pct }))); } catch { rb = null; }
-      if (rb?.st === 'fail') why = `🧪 앞학습·뒤시험 ✗ (${rb.why})`;
-      else { s.on = true; s.at = now; s.why = `${st.n}번 합계 +${st.sum}% · t ${st.t}`; changed = 'on'; return { k: r3(L.up * GRAD.firstK), on: true, s, changed, why: `🎓 졸업 (${s.why}) · 첫 ${GRAD.firstN}번 ×${r3(L.up * GRAD.firstK)}`, st }; }
+      let rb = null; try { rb = verdict(since.map(t => ({ t: tOf(t), net: t.pct })), big ? {} : GRAD.small); } catch { rb = null; }
+      if (rb?.st !== 'ok') why = `🧪 앞학습·뒤시험 ${rb?.st === 'fail' ? '✗' : '표본 부족'} (${rb?.why || '확인 실패'})`;
+      else pass = true;
     }
   }
-  return { k: L.base, on: false, s, changed, why, st };
+  if (!pass) { if (s.cand) { delete s.cand; } return { k: L.base, on: false, s, changed, why, st }; }
+  // 🔧 v222 흔들림 막기: 처음 통과 → 표시만 · 거래 3번 더 쌓인 뒤 다시 통과해야 졸업
+  if (!(s.cand?.n > 0) || st.n < s.cand.n) { s.cand = { n: st.n, at: now }; return { k: L.base, on: false, s, changed, why: `🎓 통과 1번째 (${st.n}번) · ${GRAD.confirmN}번 더 쌓인 뒤 다시 보면 졸업`, st }; }
+  if (st.n < s.cand.n + GRAD.confirmN) return { k: L.base, on: false, s, changed, why: `🎓 통과 확인 기다림 (${st.n - s.cand.n}/${GRAD.confirmN})`, st };
+  delete s.cand;
+  s.on = true; s.at = now; s.why = `${st.n}번 합계 +${st.sum}% · t ${st.t}`; changed = 'on';
+  return { k: r3(L.up * GRAD.firstK), on: true, s, changed, why: `🎓 졸업 (${s.why}) · 첫 ${GRAD.firstN}번 ×${r3(L.up * GRAD.firstK)}`, st };
 }
 // 엔진에서: 크기 배수 (실패하면 예전 고정 크기)
 export function gradK(lane, trades, mode, now = Date.now(), base = null) {
@@ -72,5 +83,5 @@ export function gradBoard(trades, mode, now = Date.now()) {
     const L = GRAD.lanes[lane], j = gradJudge(lane, trades, mode, all[`${mdOf(mode)}:${lane}`] || {}, now);
     xs.push(`${L.ko} ${j.on ? `실전 ×${j.k}` : `그림자 ${Math.min(j.st?.n || 0, GRAD.minN)}/${GRAD.minN} ×${L.base}`}`);
   }
-  return `🎓 고정 크기 길 졸업 (20번↑ · 합계 ≥ 0 · t ≥ 1 · 🧪 안 됨 아님 → ×1 · ⚡ ×0.5 · 최근 20번 합계 − 면 되돌림): ${xs.join(' · ')}`;
+  return `🎓 고정 크기 길 졸업 (20번↑ · 합계 ≥ 0 · t ≥ 2 (40번↑ t ≥ 1) · 🧪 됨 · 3번 뒤 다시 통과 → ×1 · ⚡ ×0.5 · 최근 20번 합계 − 면 되돌림): ${xs.join(' · ')}`;
 }

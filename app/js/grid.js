@@ -117,7 +117,7 @@ export const methods = {
     if (pf.off) return `성적 쉼 (${pf.why})`;
     const lim = (this.st.day?.startEquity || this.cfg.capitalKRW || 0) * (this.cfg.dailyLossPct || 2) / 100 * GRID.dayLossK, day = gridDayPnl(ts, now);
     if (lim > 0 && day <= -lim) return `오늘 그리드 손실 ${Math.round(day).toLocaleString()}원 (한도 −${Math.round(lim).toLocaleString()}원)`;
-    if (this.st.positions.filter(p => p.via === 'grid').length >= GRID.maxCoins) return `그리드 보유 ${GRID.maxCoins}개 다 참`;
+    if ((this.openAll?.() || this.st.positions || []).filter(p => p.via === 'grid').length >= GRID.maxCoins) return `그리드 보유 ${GRID.maxCoins}개 다 참`;
     return '';
   },
   // 볼 코인: 지난 스캔 코인 + 즐겨찾기 (스테이블·보유·금지·업비트 공지 막힘 뺌)
