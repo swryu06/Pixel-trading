@@ -219,7 +219,7 @@ test('📈 자산 그림 · 화면 붙이기 (index.html 안 건드림) · 매�
 });
 test('📦 서비스 워커 pt-v198 · dash.js 포함 · README', () => {
   const sw = read('sw.js');
-  assert.match(sw, /^const V = 'pt-v212.1';$/m); assert.match(sw, /'js\/dash\.js'/);
+  assert.match(sw, /^const V = 'pt-v212.2';$/m); assert.match(sw, /'js\/dash\.js'/);
   const md = read('README.md');
   assert.match(md, /## 📱 화면 업그레이드 \(v174\)/); for (const w of ['이때 샀다면', '자산 곡선', '손익 달력', '보유 코인 카드', '차트']) assert.ok(md.includes(w), w);
 });
