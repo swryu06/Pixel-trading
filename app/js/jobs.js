@@ -116,7 +116,7 @@ export const JOBS = {
   DIANA: { job: '호가·거래대금·김프 (코드 계산) · 🔁 같은 몰림 한 번만 · 🌏 김프 신호', devices: ['tune:DIANA', 'burst', 'kimp'] },
   VIBE: { job: '시장 분위기 → 매수 기준 점수 · 📏 기준 점수 검사 · 🛑 통과 구간 브레이크 · 🌫 회색 구간 · 시총·유통량 기록 · 테마 동반 상승', devices: ['need', 'barcheck', 'passbrake', 'grayzone', 'mcap', 'theme'] },
   LEVI: { job: '펀딩비·미결제약정 (코드 계산) · 5분 선물 숫자 기록', devices: ['tune:LEVI', 'fut5'] },
-  TAPE: { job: '🔥 급등 찾기(1분마다) + 체결·호가 확인 → 성안이 늘 ×0.5 · 체결·호가창 읽기 · 업비트 체결 쏠림 · 🔁 같은 몰림 한 번만', devices: ['hunt', 'tune:TAPE', 'upticks', 'burst'] },
+  TAPE: { job: '🔥 급등 찾기(1분마다) + 체결·호가 확인 · 🎯 실시간 급변·체결 강도 즉시 회의 → 성안이 늘 ×0.5 · 체결·호가창 읽기 · 업비트 체결 쏠림 · 🔁 같은 몰림 한 번만', devices: ['hunt', 'tune:TAPE', 'upticks', 'burst'] },
   BULL: { job: '살 이유 정리 (강세 토론 · 숫자 근거, 코드가 검산)', devices: ['numdebate'] },
   BEAR: { job: '사면 안 될 이유 (숫자 근거, 코드가 검산) · 손실 부검 · 보호 · 🩳 그림자 숏 (기록만)', devices: ['numdebate', 'autopsy', 'protect', 'short'] },
   ZEN: { job: '🧑‍⚖️ 도현 빼기(v191 · 기본)면 매수 심사에선 쉼 (끄면 토론 판정) · 🔍 구조 매수 판정 · 🎯 기대 수익 관문 (누가 회의에 오를지)', devices: ['rescue', 'evgate'] },

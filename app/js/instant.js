@@ -32,7 +32,8 @@ export const IM = Object.freeze({
   key: 'imStats',
 });
 export const IM_SRC = Object.freeze({ setup: '📐 시완', upbit: '📈 업비트', binance: '🌏 바이낸스', rt: '⚡ 실시간', flow: '🌊 체결 강도' }); // ⚡ v205 chart 는 회의 줄에 안 넣음 (매수 줄은 '⚡ 차트')
-export const IM_WHO = Object.freeze({ setup: 'SIM', upbit: 'DIANA', binance: 'DIANA', rt: 'WATCH', flow: 'WATCH', chart: 'SIM' }); // ⚡ v205 chart: 차트 신호 (chartsig.js)
+export const IM_WHO = Object.freeze({ setup: 'SIM', upbit: 'DIANA', binance: 'DIANA', rt: 'TAPE', flow: 'TAPE', chart: 'SIM' }); // ⚡ v205 chart: 차트 신호 (chartsig.js) · 🔥 v226.5 실시간 급변·체결 강도는 하준 (지훈은 보유 코인만)
+export const imWho = sig => (sig?.src === 'rt' && sig.held ? 'WATCH' : IM_WHO[sig?.src] || 'SIM'); // 🔥 v226.5 보유 코인 급변만 지훈
 export const IM_MODES = ['on', 'off'];
 export const imOn = cfg => !!cfg && cfg.instantMeet !== 'off';
 const fin = Number.isFinite;
@@ -331,7 +332,7 @@ export const methods = {
     imRecord(g, sig, now); g.q = null; this.imSave();
     if (sig.src === 'chart') this.csMet?.(sig, now); // ⚡ v205 차트 표시 ✅ (실제로 열림)
     const lc0 = this.st.lastCycle || 0;
-    await this.earlyMeet({ kind: 'instant', focus: [{ market: sig.m, name, im: sig.src, ...(sig.src === 'setup' && sig.kind === 'su' ? { su: { id: sig.id, ev: sig.ev } } : {}) }], who: IM_WHO[sig.src] || 'SIM', text });
+    await this.earlyMeet({ kind: 'instant', focus: [{ market: sig.m, name, im: sig.src, ...(sig.src === 'setup' && sig.kind === 'su' ? { su: { id: sig.id, ev: sig.ev } } : {}) }], who: imWho(sig), text });
     // 🔧 검사: 즉시 회의가 정기 회의 시계를 다시 맞추지 않게 (정기 회의는 원래 때 · 단 즉시 회의 3분 뒤부터)
     const lc = this.st.lastCycle || 0, every = (this.everyMin?.() || 0) * 60e3;
     if (lc > lc0 && every > 0) { this.st.lastCycle = Math.min(lc, Math.max(lc0, Date.now() - every + IM.gapMin * 60e3)); this.save?.(); }
