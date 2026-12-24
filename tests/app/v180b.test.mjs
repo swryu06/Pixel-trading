@@ -343,7 +343,7 @@ test('🤝 사무실: 분석 직원 6명 발밑 점(+ 초록 · − 빨강) + �
 // ── 📋 · ⚙ · 💾 · 카드 · SW · README ──────────────────────────────────────
 test('📋 장치 줄: 🏆 토너먼트 (더 삼 · 📋 · 칸 4) · 🤝 의견 갈림 조심 (덜 삼) · FAM.all 15 · ⚙ FIELDS · 💾 LEVER_KEYS · 카드 · SW · README', () => {
   mem.clear(); F.setFamK(null);
-  assert.equal(F.FAM.all, 19); assert.ok(L.FAM_KEYS.includes('tourney')); assert.ok(!L.FAM_KEYS.includes('cnSplit')); assert.equal(L.FAM_KEYS.length, F.FAM.all);
+  assert.equal(F.FAM.all, 20); assert.ok(L.FAM_KEYS.includes('tourney')); assert.ok(!L.FAM_KEYS.includes('cnSplit')); assert.equal(L.FAM_KEYS.length, F.FAM.all);
   const r = L.leverRows({}).find(x => x.key === 'tourney');
   assert.equal(r.kind, 'buy-more'); assert.equal(r.fam, true); assert.equal(r.m, 4); assert.equal(r.state, 'wait'); assert.ok(!r.err, r.err);
   assert.equal(L.leverRows({ tourney: 'off' }).find(x => x.key === 'tourney').state, 'off');

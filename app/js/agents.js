@@ -24,6 +24,7 @@ import { taroScale } from './taropromo.js'; // 📈 코드 점수 → AI 민재 
 import { taroTi } from './tarolearn.js'; // 🔧 민재 코드 입력을 점수판 기록(ti)에
 import { numTable, numText, verifyClaim, CAT, ruleKo, DEBATE_KEYS, debateTable } from './numbers.js'; // 🗣 숫자 토론: 숫자표 · 코드 검산
 import { csLine } from './consensus.js'; // 🤝 v180 합의실 한 줄 (도현·승우만)
+import { voteOf, vsMult, vsText, vsMode, escMode, escOf, escUp, logEsc, ESC_KO } from './votesize.js'; // 🗳⚖ v226.12
 import { whyRes } from './whynot.js'; import { claimKo as inspClaim } from './inspect.js'; // 🔍 v223 왜 안 샀나 한 줄 (그림만)
 import { cnRows } from './cncard.js'; // 🤝 v197 합의 카드: 마지막 회의의 합의 있는 후보 전부 (그림만)
 import { cnbApply, CNB } from './cnbonus.js'; // 🤝 v182 합의 가점
@@ -814,7 +815,7 @@ export async function runResearch(llm, ctx, io) {
   // 🤝 v180 합의실 (consensus.js · 엔진 ctx.consensus · AI 0원): 분석 직원 6명이 토론 전에 서로 안 보고 낸 숫자 → k/6 · 합의 기대(비용 뺌) · 갈림 (점수판 줄 cn·cnK·cnD)
   //  한 줄은 도현·승우에게만 (강혁·동헌 눈 가린 토론 · 분석 직원에겐 안 보여 줌) · 없음·실패 → null (예전 그대로)
   const cns = (() => { try { return ctx.consensus ? ctx.consensus(board) : null; } catch { return null; } })();
-  for (const b of board) { const c = cns?.get?.(b.market); if (c && Number.isFinite(c.ev)) { b.cn = c.ev; b.cnK = c.k; b.cnD = c.d; if (c.raw) b.cnRaw = 1; } } // 🤝 v182 cnRaw: 배운 무게 없는 임시 합의 (가점 안 씀)
+  for (const b of board) { const c = cns?.get?.(b.market); if (c && Number.isFinite(c.ev)) { b.cn = c.ev; b.cnK = c.k; b.cnD = c.d; if (Array.isArray(c.dirs)) b.cnV = c.dirs.filter(x => x !== 0).length; if (c.raw) b.cnRaw = 1; } } // 🗳 v226.12 cnV: 표 낸 직원 수 (0 = 표 안 냄) · 🤝 v182 cnRaw: 배운 무게 없는 임시 합의 (가점 안 씀)
   const cnAll = (res, o = {}) => { if (!cns || !io.consensusAll) return; try { io.consensusAll(cnRows(board, cns, { picks: ctx.snap?.picks || [], res: res ? res() : null, ...o })); } catch { /* 그림만 */ } }; // 🔍 v223 o: notes · main (왜 안 샀나) // 🤝 v197 합의 카드 (후보 전부 · 사무실 1등 표지판은 그대로)
   cnAll();
   // 🏆 v180 토너먼트 우승 방식 (tourney.js · 엔진 ctx.pickGate · evGate 와 같은 모양): 관문은 한 번에 하나 → 🎯 관문이 열려 있으면 안 부름
@@ -1168,7 +1169,14 @@ export async function runResearch(llm, ctx, io) {
     // 🤖 분명한 경우 코드 판정 (그림자 시험에서 충분히 맞았을 때만 진짜 승우 대신)
     //  ⭐ 빠른 길은 도현 판정(확신)을 건너뛰어 코드가 쓸 확신이 없음 → 늘 진짜 승우 (via 'fast'로 따로 기록해 비교만)
     const code = aceCode(z, views, ctx.needConf ?? ctx.cfg.minConfidence, upMax), via = zx ? 'zo' : fast ? 'fast' : 'meet'; // 🧑‍⚖️ v191 도현 빼기는 따로 세고 늘 진짜 승우 (도현 확신이 없음)
-    const skip = aceSkip(ctx.cfg, code, undefined, via);
+    const skip0 = aceSkip(ctx.cfg, code, undefined, via);
+    // 🗳⚖ v226.12 (votesize.js): 표 k/nv · 코드 판정인데 표가 크게 갈림 → 그림자: 기록만 (AI 안 부름) · 증명 + ⚙ 자동: 진짜 승우(AI)에게
+    const vsv = (() => { try { return escMode(ctx.cfg) === 'off' && vsMode(ctx.cfg) === 'off' ? null : voteOf(cn0); } catch { return null; } })();
+    const vsE = skip0 && escMode(ctx.cfg) !== 'off' ? escOf(code, z, vsv) : null, vsUp = !!vsE && (() => { try { return escUp(vsE, ctx.cfg); } catch { return false; } })(); // 🔧 v226.12 검사: 실전은 증명한 buyLo 만 (holdHi 는 늘 기록만)
+    if (skip0 && vsv && escMode(ctx.cfg) !== 'off') logEsc({ m: pick.market, c: code.decision, z: z?.verdict || null, k: vsv.k, nv: vsv.nv, e: vsE || 0, ...(vsUp ? { up: 1 } : {}) });
+    const skip = skip0 && !vsUp;
+    if (skip && code?.decision === 'BUY' && vsv && escMode(ctx.cfg) !== 'off') out.vsE = vsE ? 1 : 0; // 코드 매수 거래 성적 (갈림 vs 안 갈림)
+    else if (vsUp && vsE === 'buyLo') out.vsE = 2; // 🔧 v226.12 검사: AI 승우가 다시 본 갈림 (산 것만 거래에 남음 · 성적표에서 따로 봄 · 증명엔 안 섞음)
     // 🔍 증명된 다인이 '안 사기': 🎲 표본 감사(4개 중 1개)가 아니면 승우를 안 부르고 여기서 끝 (AI 0원 · 회의실 매수를 모름 → 기록 ip.x)
     //  표본 감사면 승우를 예전 지시문 그대로(다인 줄 없이) 불러 판단만 기록 → 아래에서 'insp' 로 끝 (절대 안 삼) · 증명·되돌리기가 이 줄로 회의실 판단과 비교
     //  (코드 판정 skip 은 0원이라도 표본만: 거른 후보 중 회의실 판단을 아는 줄이 고르게 뽑히게)
@@ -1196,7 +1204,8 @@ export async function runResearch(llm, ctx, io) {
     } catch { /* 확신 그대로 */ } }
     // 엔진이 쓰는 크기·사전 부검 자리 (예전 리스크 매니저 결과와 같은 모양)
     const g = { approve: a.decision === 'BUY', size_multiplier: a.size_multiplier, premortem: a.premortem || views?.CONS?.premortem || '', summary: a.summary, ...(views ? { team: views } : {}) };
-    note('ACE', { summary: a.summary, sections: [{ h: `${skip ? '🤖 코드 판정 · ' : ''}최종: ${VERDICT_KO[a.decision] || a.decision} · 매수 확신 ${Math.round(pct100(a.confidence))}% · 크기 ×${a.size_multiplier}`, items: [{ t: pick.name, body: a.summary }, ...(views ? [{ t: '리스크 팀', body: [['AGGR', '태오'], ['NEUT', '서진'], ['CONS', '민호']].map(([w, n]) => views[w] ? `${n} ${views[w].approve === false ? '반대' : '찬성'} ×${views[w].size_multiplier}` : `${n} 없음`).join(' · ') }] : []), { t: '실패한다면 이유는', body: g.premortem }, ...(cnP ? [{ t: '🤝 합의실 (참고)', body: cnP }] : [])] }, ...(rp ? [rpNote(rp, a.decision === 'BUY', rpOnNow(ctx))] : []), ...scnSection(aScn)] });
+    const vsL = (() => { try { if (!vsv) return ''; const vi = ctx.voteInfo?.() || {}, m = vsMode(ctx.cfg) === 'off' ? null : vsMult(vsv); return [m ? vsText(m, !!vi.sizeLive, a.decision === 'BUY') : `🗳 ${vsv.k}/${vsv.nv} 찬성`, vsE ? `⚖ ${ESC_KO[vsE]} → ${vsUp ? 'AI 승우가 다시 봄' : 'AI 승우였으면 (그림자 · 코드 판정 그대로)'}` : ''].filter(Boolean).join(' · '); } catch { return ''; } })(); // 🗳 v226.12
+    note('ACE', { summary: a.summary, sections: [{ h: `${skip ? '🤖 코드 판정 · ' : ''}최종: ${VERDICT_KO[a.decision] || a.decision} · 매수 확신 ${Math.round(pct100(a.confidence))}% · 크기 ×${a.size_multiplier}`, items: [{ t: pick.name, body: a.summary }, ...(views ? [{ t: '리스크 팀', body: [['AGGR', '태오'], ['NEUT', '서진'], ['CONS', '민호']].map(([w, n]) => views[w] ? `${n} ${views[w].approve === false ? '반대' : '찬성'} ×${views[w].size_multiplier}` : `${n} 없음`).join(' · ') }] : []), { t: '실패한다면 이유는', body: g.premortem }, ...(cnP ? [{ t: '🤝 합의실 (참고)', body: cnP }] : []), ...(vsL ? [{ t: '🗳 다수결', body: vsL }] : [])] }, ...(rp ? [rpNote(rp, a.decision === 'BUY', rpOnNow(ctx))] : []), ...scnSection(aScn)] });
     if (rp) io.say('ACE', rpAceLine(rp, a.decision === 'BUY', rpOnNow(ctx)));
     io.busy('ACE', false); io.say('ACE', `${veto ? '🎲 표본 감사 (기록만 · 안 삼): ' : ''}${a.summary} (최종: ${VERDICT_KO[a.decision] || a.decision}, 매수 확신 ${Math.round(pct100(a.confidence))}%${a.decision === 'BUY' ? `, 크기 ×${a.size_multiplier}` : ''})`);
     out.guardMult = a.size_multiplier;
@@ -1472,11 +1481,11 @@ export function waitBase(out, w, p, by, now, scalp) {
   const a = out.analysts || {};
   // 📊 작전을 만든 회의 점수(점수판) · ⭐ 추가 매수 배수: 작전 가격에 와서 살 때도 바로 샀을 때와 같은 크기 규칙을 쓰게 (엔진 propose)
   const row = out.board?.find(b => b.market === out.market) || null, tot = row?.total ?? out.meetTotal;
-  const cnD = row ? row.cnD : out.cnD, cnK = row ? row.cnK : out.cnK, parts = row ? row.parts : out.parts; // 🔧 v183 🤝 의견 갈림 ×0.5 · 의견 일치도도 작전에 (회색처럼)
+  const cnD = row ? row.cnD : out.cnD, cnK = row ? row.cnK : out.cnK, cnV = row ? row.cnV : out.cnV, parts = row ? row.parts : out.parts; // 🔧 v183 🤝 의견 갈림 ×0.5 · 의견 일치도도 작전에 (회색처럼)
   return {
     market: out.market, name: out.name, entry: +w.toPrecision(8), ref: p, atrPct: atr, by, kind: 'dip', scalp: !!scalp,
     setAt: now, expiresAt: now + (scalp ? SCALP.waitMin : WAIT_MIN) * 60e3, regime: out.regime, ...(Number.isFinite(out.need) ? { need: out.need } : {}), // 📏 작전을 만든 회의의 실제 기준 (🛑 브레이크 포함)
-    ...(scalp ? { conf: out.ace?.confidence ?? out.zen?.conviction ?? null, guardMult: out.guardMult ?? null, ...(Number.isFinite(tot) ? { meetTotal: tot } : {}), ...(out.sizeX ? { sizeX: out.sizeX } : {}), ...(out.gray ? { gray: 1 } : {}), ...(Number.isFinite(cnD) ? { cnD, cnK } : {}), ...(parts && typeof parts === 'object' ? { parts } : {}) } : {}),
+    ...(scalp ? { conf: out.ace?.confidence ?? out.zen?.conviction ?? null, guardMult: out.guardMult ?? null, ...(Number.isFinite(tot) ? { meetTotal: tot } : {}), ...(out.sizeX ? { sizeX: out.sizeX } : {}), ...(out.gray ? { gray: 1 } : {}), ...(Number.isFinite(cnD) ? { cnD, cnK } : {}), ...(Number.isFinite(cnV) ? { cnV } : {}), ...(parts && typeof parts === 'object' ? { parts } : {}) } : {}), // 🗳 v226.12 cnV
     ...(out.od ? { od: 1, og: out.og ? 1 : 0 } : {}), // 🗣 v188 토론 항상 열기 회의의 작전 (관문 다시 봄 · 그림자 카드)
     ...(() => { try { const c = confSlim(confOf(confInput(out))); return c ? { cf0: c } : {}; } catch { return {}; } })(), // 🎚 v196 검사: 작전을 세운 회의의 확신도 칸 (도착 때 관문)
     ...(scalp && out.pick?.ticker && w > 0 ? waitPP(out.pick, w) : {}), // ⏳ pp: 대기 작전 채점용 손절·목표 %·호가 차이
