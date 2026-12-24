@@ -457,8 +457,9 @@ function chiefHtml(withBtn = true) {
     + btn;
 }
 // 🎯 v212 유진 카드 (📌 고정 단추 → engine.deskPin)
+const DK_ST = { g: ['일하는 중', 'work'], y: ['대기', 'idle'], r: ['멈춤', 'idle'] }; // 🔧 v224 검사: 유진 카드 상태 = 불빛
 function deskLt() { try { const l = engine.deskLightNow?.() || null; office.deskLight = l?.k || ''; return l; } catch { return null; } } // 🟢 v224 유진 작동 불빛
-function deskHtml() { try { return deskCardHtml({ cfg: engine.cfg, ...(engine.deskS ? { ds: engine.deskS() } : {}), trades: J.trades(), names: engine.names || {}, esc, light: deskLt() }); } catch (e) { return `<p class="empty">전담 데스크 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
+function deskHtml() { try { return deskCardHtml({ cfg: engine.cfg, ...(engine.deskS && !engine.deskRO?.() ? { ds: engine.deskS() } : {}) /* 🔧 v224 검사: 보기만 창은 매번 저장소에서 읽음 */, trades: J.trades(), names: engine.names || {}, esc, light: deskLt() }); } catch (e) { return `<p class="empty">전담 데스크 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
 function huntHtml() { try { return huntCardHtml({ cfg: engine.cfg, hs: engine.huntS?.(), trades: J.trades(), names: engine.names || {}, esc }); } catch (e) { return `<p class="empty">급등 사냥 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } // 🔥 v219
 function deskPinWire(box) { box?.querySelectorAll?.('[data-dkpin]').forEach(b => { b.onclick = () => { try { engine.deskPin?.(b.dataset.dkpin, b.dataset.on === '1'); } catch { /* 화면만 */ } openSheet('DESK'); }; }); }
 function renderChief() { const el = $('#chiefcard'); if (el) el.innerHTML = chiefHtml(); }
@@ -588,6 +589,7 @@ window.__engine = engine; window.__office = office; window.__owner = owner; // �
 // ── 화면 그리기
 function render(e = engine) {
   const ph = e.ph(), st = e.st, cfg = e.cfg;
+  if (!e.timer) office.deskLight = 'r'; // 🔧 v224 검사: 근무 전이면 사무실 점도 빨강
   if (!$('#sleep').classList.contains('hide')) drawSleep(); // 절전 화면도 바로 갱신
   const m = $('#mode'); m.textContent = { live: '💰 실전', hand: '✋ 직접' }[cfg.mode] || '🧪 가상'; m.className = 'chip' + (cfg.mode !== 'dry' ? ' live' : '');
   const p = $('#phase'); p.className = 'chip ' + ph.phase;
@@ -688,8 +690,8 @@ function renderCrew() {
   for (const b of box.children) {
     const k = b.dataset.k, s = office.status(k), p = office.people[k], [label, cls] = CREW_ST[s];
     paintFace(b, faceOf(k, o3)); // 🧑 v221 없으면 픽셀 얼굴
-    const st = b.querySelector('.st'); if (st.textContent !== label) { st.textContent = label; st.className = 'st s-' + cls; }
     const lt = k === 'DESK' ? deskLt() : null; // 🟢 v224 유진 작동 불빛 (진짜 엔진 심장 박동)
+    { const [lb, cl] = lt?.k ? (DK_ST[lt.k] || [label, cls]) : [label, cls], st = b.querySelector('.st'); if (st.textContent !== lb) { st.textContent = lb; st.className = 'st s-' + cl; } } // 🔧 v224 검사: 유진은 불빛과 같은 말
     const what = lt?.t ? lt.t : s === 'work' ? (WORK[k] || '').replace(/^\S+\s/, '') : p?.away ? office.awayText(k) : s === 'walk' ? (p?.atMeet ? '회의실로 가는 중' : '자리로 돌아가는 중') : p?.atMeet ? '회의실' : '자리에서 대기';
     { const w = b.querySelector('.what'); if (w.textContent !== what) w.textContent = what; if (lt) w.className = `what dk-${lt.k}`; }
     b.querySelector('.cost').textContent = k === 'DESK' ? '코드 · AI 0원 · 🎯 전담' : k === 'INSP' ? '코드 · AI 0원' : `오늘 AI ${won(Math.round(crewCost[k] || 0))}원${crewNg[k]?.n >= NG.minN ? ` · 📏 수치 ${crewNg[k].pct}%` : ''}`; // 🔍 다인은 코드 직원

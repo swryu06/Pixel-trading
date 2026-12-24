@@ -55,13 +55,13 @@ test('🤔 깔때기 셈: 단계 · 이유 위 3개 · 마지막 거절 · 12개
   D.fuBump(ds, null, '가족 부족: BTC 5분 약함', 'KRW-B', now - 3 * 60e3);
   const w = D.deskWhy(ds, now);
   assert.deepEqual(w.n, { sig: 2, cf: 1, ev: 0, gate: 0, buy: 0 });
-  assert.deepEqual(w.top[0], ['기대 0.1% < 0.3%', 3]);
+  assert.deepEqual(w.top[0], ['기대가 비용 기준보다 작음', 3]); assert.equal(w.last.why, '가족 부족: BTC 5분 약함');
   assert.equal(w.last.m, 'KRW-B'); assert.equal(w.last.ago, '3분 전'); assert.equal(w.sigAgo, '5분 전');
-  for (let i = 0; i < 20; i++) D.fuBump(ds, null, `이유 ${i}`, 'KRW-A', now);
+  for (let i = 0; i < 20; i++) D.fuBump(ds, null, `이유${String.fromCharCode(65 + i)}`, 'KRW-A', now);
   assert.ok(Object.keys(D.deskWhy(ds, now).top).length <= 3);
   assert.ok(ds.days[Object.keys(ds.days)[0]].fu.w['기타'] > 0);
   const h = DU.deskWhyHtml({ ds, now, light: { k: 'y', t: '🟡 그림자만 · ⚙ 그림자만' } });
-  assert.match(h, /감시 코인 0 · 신호 2 · 가족 합의 통과 1 · 기대≥비용×1.5 0 · 관문 통과 0 · 실전 매수 0/);
+  assert.match(h, /감시 코인 0 · 자리 신호 2 · 가족 합의 통과 1 · 기대≥비용 기준 0 · 관문 통과 0 · 실전 매수 0/);
   assert.match(h, /지금은 실전으로 못 삼: 그림자만/);
   assert.match(h, /마지막 거절/);
 });
@@ -129,4 +129,53 @@ test('🟢 화면: 직원 카드 줄 · 유진 카드 머리 · 사무실 점 ·
   const sw = read('app/sw.js');
   for (const f of fs.readdirSync(new URL('../../app/js/', import.meta.url))) if (f.endsWith('.js')) assert.ok(sw.includes(`'js/${f}'`), f);
   assert.match(read('app/README.md'), /v224/);
+});
+
+test('🔧 검사: 숫자가 다른 이유는 한 칸 (기대 x% < y% 20번 → 1칸 20)', () => {
+  const ds = { days: {} }, now = Date.now();
+  for (let i = 0; i < 20; i++) D.fuBump(ds, null, `기대 0.${i + 10}% < 0.${i + 30}%`, 'KRW-A', now);
+  const w = ds.days[Object.keys(ds.days)[0]].fu.w;
+  assert.equal(Object.keys(w).length, 1); assert.equal(Object.values(w)[0], 20);
+  assert.equal(D.fuKey('값이 움직임 (0.35%)'), D.fuKey('값이 움직임 (-0.5%)'));
+  assert.equal(D.fuKey('이 코인 뺌 (⛔ 기록 7묶음 평균 -0.3%)'), D.fuKey('이 코인 뺌 (⛔ 기록 9묶음 평균 -0.1%)'));
+  assert.equal(D.fuKey('주문 길: 성적 쉼 (a 1%)'), D.fuKey('주문 길: 성적 쉼 (b 2%)'));
+  assert.equal(D.fuKey('손절 자리 멂 −0.9% > 0.6%'), D.fuKey('손절 자리 멂 −1.2% > 0.6%'));
+});
+
+test('🔧 검사: 5초 점검이 2분 넘게 멈추면 🟡 · 코드 관문이 다 막으면 🟡', () => {
+  assert.equal(D.deskLight(base({ tickAt: 1e12 - 3 * 60e3 })).k, 'y');
+  assert.match(D.deskLight(base({ tickAt: 1e12 - 3 * 60e3 })).t, /5초 점검이 멈춤/);
+  const l = D.deskLight(base({ codeNo: '오토 모드에서 고른 코인이 아님' })); assert.equal(l.k, 'y'); assert.match(l.t, /고른 코인이 아님/);
+});
+
+test('🔧 검사: 엔진 불빛 · 오토 모드 코인 목록에 데스크 코인이 없으면 초록 아님 · macroHit 그대로', () => {
+  mem.clear(); const { e } = engine(), now = Date.now();
+  e.dkS = { coins: ['KRW-A', 'KRW-B'], pins: [], prof: {}, days: {}, cand: [], hist: [], selAt: now };
+  e.timer = 1; e.dkTickAt = now; e.dkWarn = { at: now, set: new Set() }; e.dkBk = { 'KRW-A': { at: now - 2e3 } };
+  assert.equal(e.deskLightNow(now).k, 'g');
+  e.st.auto = { on: true, coins: ['XRP'], bought: 0, maxBuys: 0 }; e.macroHit = { x: 1 };
+  e.dkLt = null; e.dkLtNo = null;
+  const l = e.deskLightNow(now + 1); assert.notEqual(l.k, 'g', l.t); assert.match(l.t, /고른 코인이 아님/);
+  assert.deepEqual(e.macroHit, { x: 1 });
+  e.st.auto = null; e.timer = null;
+});
+
+test('🔧 검사: 가족 부족은 A·E 가 다시 안 켜져도 창이 끝나면 셈 · 그림자 쉼 · 주문 오류', async () => {
+  mem.clear(); BK.bookPut('KRW-A', [{ bid_price: 1000, ask_price: 1001, bid_size: 300, ask_size: 100 }], Date.now());
+  const { e } = engine(), now = Date.now(); e.cfg.deskMode = 'shadow';
+  e.dkS = { coins: ['KRW-A'], pins: [], prof: { 'KRW-A': { atrPct: 0.5, sK: 1, tK: 2, p: 0.9, pn: 400, bad: [] } }, days: {}, cand: [], hist: [], selAt: now };
+  e.prices = { 'KRW-A': 1000.5, 'KRW-BTC': 1.001e8 };
+  e.dkC = { 'KRW-A': { fuSt: 'sig', fuWhy: 'BTC 약함', fuAt: now - 10 * 60e3 } };
+  e.dkFl = { 'KRW-A': [] }; e.dkBk = { 'KRW-A': { units: [{ bid_price: 1000, ask_price: 1001, bid_size: 300, ask_size: 100 }], at: now } };
+  e.dkBtc = [{ t: now - 5 * 60e3, p: 1e8 }];
+  try { e.deskEval('KRW-A', now); } catch { /* 판단은 그대로 */ }
+  const w = D.deskWhy(e.dkS, now);
+  assert.ok(Object.keys(e.dkS.days[Object.keys(e.dkS.days)[0]].fu.w).some(k => /가족 부족/.test(k)), JSON.stringify(e.dkS.days));
+  assert.match(w.last.why, /가족 부족/);
+  // 주문 오류
+  const X = { name: '에이', why: 'x', entry: 1000, ask: 1001, last: 1000, sp: 0.1, stopPct: 0.6, tg: 1.2, mkt: true, su: null, f: { A: 1 }, en: 0.4 };
+  const g = engine(); g.e.dkS = null; S.save(D.DK.stKey, { coins: ['KRW-A'], pins: [], prof: {}, cand: [], days: {}, selAt: 0, hist: [] });
+  g.e.codeBuy = async () => { throw new Error('x'); };
+  await assert.rejects(g.e.deskTry('KRW-A', X));
+  assert.equal(D.deskWhy(g.e.deskS()).last.why, '주문 오류');
 });
