@@ -429,6 +429,44 @@ function bake(group) {
   return out;
 }
 
+// ── 🧑 v221 직원 카드 얼굴: 사무실과 같은 person() 모델을 머리·어깨만 한 장씩 찍음 (카드·캐시용 사진)
+//  버전 = 모델 코드 + 모습(LOOK) 지문 → office3d 의 사람 모습이 바뀌면 저절로 다시 찍음
+const fnv = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
+export const FACE_SIZE = 112, FACE_BG = '#f3ece2';
+let faceV = '';
+export function faceVer() { return faceV || (faceV = 'f1-' + fnv(person.toString() + JSON.stringify(LOOK) + C.skin + FACE_SIZE + FACE_BG)); }
+export const lookOf = k => LOOK[k] || { hair: AGENTS[k]?.hair || '#333', shirt: AGENTS[k]?.shirt || '#888' };
+// keys 를 한 프레임에 한 명씩 찍어 each(k, dataURL) · WebGL 이 없거나 소프트웨어면(force 아니면) null
+export async function faceShots(keys, { size = FACE_SIZE, bg = FACE_BG, each = () => {}, stop = () => false, force = false, gl = null } = {}) {
+  const info = gl || glInfo();
+  if (!info.ok || (info.soft && !force)) return null;
+  T = T || await import('./../vendor/three.module.min.js');
+  const cv = document.createElement('canvas'); cv.width = cv.height = size;
+  let r;
+  try { r = new T.WebGLRenderer({ canvas: cv, antialias: true, alpha: false, preserveDrawingBuffer: true, powerPreference: 'low-power' }); } catch { return null; }
+  const next = () => new Promise(res => (globalThis.requestAnimationFrame ? requestAnimationFrame(() => res()) : setTimeout(res, 16)));
+  let n = 0;
+  try {
+    r.setPixelRatio(1); r.setSize(size, size, false); r.setClearColor(bg, 1);
+    r.outputColorSpace = T.SRGBColorSpace; r.toneMapping = T.NeutralToneMapping; r.toneMappingExposure = 1.02;
+    const scene = new T.Scene();
+    scene.add(new T.HemisphereLight('#fff7ec', '#b9a58c', 1.6));
+    const key = new T.DirectionalLight('#fff0dc', 2.0); key.position.set(-3, 5, 6); scene.add(key);
+    const fill = new T.DirectionalLight('#e9f0ff', 0.45); fill.position.set(4, 2, 3); scene.add(fill);
+    const cam = new T.PerspectiveCamera(26, 1, 0.1, 30); cam.position.set(0.75, 1.92, 3.25); cam.lookAt(0, 1.6, 0);
+    for (const k of keys) {
+      await next(); // 한 프레임에 한 명 (화면이 안 멈춤)
+      if (stop()) break;
+      const c = person(lookOf(k));
+      scene.add(c.root); r.render(scene, cam);
+      let url = ''; try { url = cv.toDataURL('image/jpeg', 0.86); } catch { /* 못 읽음 */ }
+      scene.remove(c.root); disposeTree(c.root, isShared);
+      if (/^data:image\/(jpeg|png)/.test(url) && url.length > 400) { n++; each(k, url); }
+    }
+  } finally { try { r.dispose(); r.forceContextLoss?.(); } catch { /* 이미 */ } }
+  return n;
+}
+
 // 빼낸 덩어리 정리 (모양은 모두 · 재료는 공유 캐시(M)·공유 그림(SCREENS·바닥 빛) 빼고)
 export function disposeTree(root, shared) {
   root.traverse(o => {

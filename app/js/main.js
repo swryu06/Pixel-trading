@@ -1,5 +1,7 @@
 import { Office, AGENTS, nameOf, roleOf, avatar } from './office.js';
 import { autoSleepDue } from './office3d.js';
+import { faceVer, faceShots, glInfo } from './office3d.js'; // 🧑 v221 직원 카드 얼굴
+import { loadFaces, saveFaces, wantFaces, missingFaces, paintFace } from './faces.js';
 import { koNames, shortLine, dispWho } from './names.js';
 import { upGet, parseNotices, _resetUpbit, marketEvents } from './upbit.js';
 // 조사 노트 안의 글도 영어 키 → 한국 이름 (url 은 그대로)
@@ -628,14 +630,47 @@ const crewList = () => (zoUi() ? CREW.filter(k => k !== 'ZEN') : CREW);
 const CREW_ST = { work: ['일하는 중', 'work'], talk: ['토론 중', 'talk'], walk: ['이동 중', 'walk'], idle: ['대기', 'idle'] };
 let crewAt = 0, crewCost = {}, crewLv = {}, crewLvVer = -1, crewNg = {}; // 📏 v206 crewNg: 오늘 직원별 수치 근거 비율
 // ⚡ v183 crewLvVer: 직급을 계산한 예측 기록 저장 횟수
+// 🧑 v221 직원 카드 얼굴 = 지금 3D 사무실 캐릭터 (office3d person 을 머리·어깨만 찍은 사진 · 폰에 저장 · 모델이 바뀌면 다시 찍음)
+//  ⚙ 3D 사무실 끔 · WebGL 없음 · 소프트웨어 렌더러(pt.o3d=force 아니면)면 예전 픽셀 얼굴
+let faces = null, faceBusy = false, faceDead = false, faceGl = null, faceT = 0, faceTry = 0;
+const o3dForce = () => { try { return localStorage.getItem('pt.o3d') === 'force'; } catch { return false; } };
+const o3dOn = () => { try { return S.settings().office3d !== false; } catch { return true; } };
+function facesOn() { // WebGL 확인은 처음 찍을 때 한 번만 (시작 때는 안 함)
+  if (!o3dOn() || faceDead) return false;
+  if (!faceGl) faceGl = glInfo();
+  return wantFaces({ on: true, ok: faceGl.ok, soft: faceGl.soft, force: o3dForce() });
+}
+function faceOf(k) { // 저장된 사진은 이 폰에서 찍힌 것 → WebGL 확인 없이 바로 씀
+  if (!o3dOn() || faceDead) return '';
+  if (!faces) faces = loadFaces(faceVer());
+  return faces[k] || '';
+}
+function queueFaces() {
+  if (faceBusy || faceT || faceTry >= 3 || faceDead || !o3dOn()) return;
+  if (!faces) faces = loadFaces(faceVer());
+  if (!missingFaces(CREW, faces).length) return;
+  const go = () => { faceT = 0; if (!o3dOn()) return; if (!facesOn()) { faceDead = true; return; } const need = missingFaces(CREW, faces); if (need.length) shootFaces(need); };
+  faceT = 1; // 시작은 화면이 다 뜬 뒤 쉬는 틈에 (시작이 안 느려짐)
+  setTimeout(() => (globalThis.requestIdleCallback ? requestIdleCallback(go, { timeout: 4000 }) : go()), 2500);
+}
+async function shootFaces(need) {
+  if (faceBusy) return; faceBusy = true; faceTry++;
+  const ver = faceVer(); let got = 0;
+  try {
+    const n = await faceShots(need, { force: o3dForce(), gl: faceGl, stop: () => document.hidden || !facesOn(), each: (k, u) => { faces[k] = u; got++; const b = $(`#crew .ac[data-k="${k}"]`); if (b) paintFace(b, u); } });
+    if (n == null) faceDead = true; // 못 찍는 폰 → 픽셀 얼굴 그대로
+  } catch (e) { faceDead = true; console.warn('직원 얼굴을 못 찍어서 픽셀 얼굴로 봅니다', e); }
+  finally { faceBusy = false; if (got) saveFaces(ver, faces); }
+}
 function renderCrew() {
   const box = $('#crew'); if (!box) return;
   const list = crewList(), key = list.join(',');
   if (!box.children.length || box.dataset.list !== key) {
     box.dataset.list = key;
-    box.innerHTML = list.map(k => `<button type="button" class="ac" data-k="${k}"><span class="hd"><canvas width="24" height="32"></canvas><span><b>${esc(nameOf(k))}</b><small>${esc(roleOf(k))}</small></span></span><span class="st"></span><small class="what"></small><small class="cost"></small><small class="lvl"></small></button>`).join('');
+    box.innerHTML = list.map(k => `<button type="button" class="ac" data-k="${k}"><span class="hd"><canvas width="24" height="32"></canvas><img class="face" alt="" hidden><span><b>${esc(nameOf(k))}</b><small>${esc(roleOf(k))}</small></span></span><span class="st"></span><small class="what"></small><small class="cost"></small><small class="lvl"></small></button>`).join('');
     box.querySelectorAll('.ac').forEach(b => { avatar(b.querySelector('canvas'), b.dataset.k); b.onclick = () => openSheet(b.dataset.k); });
   }
+  queueFaces(); // 🧑 v221 3D 얼굴 (빠진 얼굴만 · 쉬는 틈에 · 한 프레임에 한 명 · 3번까지)
   if (Date.now() - crewAt > 5000) { // 비용·직급은 5초마다만 다시 읽음
     crewAt = Date.now();
     crewCost = Object.fromEntries(J.costByAgent(engine.ph().kst.date));
@@ -644,6 +679,7 @@ function renderCrew() {
   }
   for (const b of box.children) {
     const k = b.dataset.k, s = office.status(k), p = office.people[k], [label, cls] = CREW_ST[s];
+    paintFace(b, faceOf(k)); // 🧑 v221 없으면 픽셀 얼굴
     const st = b.querySelector('.st'); if (st.textContent !== label) { st.textContent = label; st.className = 'st s-' + cls; }
     const what = s === 'work' ? (WORK[k] || '').replace(/^\S+\s/, '') : p?.away ? office.awayText(k) : s === 'walk' ? (p?.atMeet ? '회의실로 가는 중' : '자리로 돌아가는 중') : p?.atMeet ? '회의실' : '자리에서 대기';
     b.querySelector('.what').textContent = what;
@@ -1474,6 +1510,7 @@ $('#settings').onsubmit = ev => {
   const running = !!engine.timer; engine.stop(); engine.reload(); if (running) engine.start();
   if (office.setZenOff(zoUi())) renderJobs(); // 🧑‍⚖️ v191 도현 자리 다시 배치 (직원 카드는 render 에서)
   o3dFailed = false; sync3d(); // 🏢 v193 3D 사무실 켬/끔
+  faceDead = false; faceTry = 0; // 🧑 v221 직원 얼굴도 다시 (켬/끔 따라감)
   fillForm(); // ⚙ v177 저장한 값(고쳐진 값 · 범위 맞춘 값)을 화면에 다시 채움 (fillForm 끝에서 바뀜 점·저장 안 한 변경 수도 새로)
   $('#t-out').textContent = '저장했습니다.' + (c.mode === 'live' && !wasLive ? ' ⚠ 이제부터 승인하면 실제 주문이 나갑니다.' : '');
   try { tgUi?.line(); } catch { /* ✈️ */ }
