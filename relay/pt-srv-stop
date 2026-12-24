@@ -1,0 +1,59 @@
+#!/bin/sh
+# 🔁 v227 반복 검사 13: 서버 프로그램 안전하게 끄기 (보유 코인의 손절이 비지 않게)
+#   sudo pt-srv-stop            폰이 매매 주인이고 서버 모드가 off 일 때만 끔 (sudo systemctl stop pt-srv)
+#   sudo pt-srv-stop --reboot   같은 확인 뒤 서버 다시 시작 (sudo reboot 대신 · 'System restart required' 일 때)
+#   sudo pt-srv-stop --force    확인 없이 끔 (보유가 없을 때만 쓰세요)
+#  아이폰 하나뿐이면: 🔁 이어 매매(또는 보기만)에서는 SSH 로 오는 동안 앱이 잠들어 15초 뒤 서버가 다시 넘겨받음
+#   → 그때 끄면 아무도 손절을 못 냄 · 폰 ⚙ ☁️ 서버 모드를 off 로 바꿔야 잠든 폰을 서버가 안 넘겨받음
+set -eu
+FLAG=${PT_FENCE_FLAG:-/etc/pt-relay/fence-on}
+LEASE_FILE=${PT_LEASE_FILE:-/var/lib/pt-srv/lease.json}
+[ "$(id -u)" = 0 ] || { echo "sudo pt-srv-stop 로 돌려 주세요"; exit 1; }
+REBOOT=''; FORCE=''
+for a in "$@"; do
+  case "$a" in --reboot) REBOOT=1 ;; --force) FORCE=1 ;; *) echo "쓰는 법: sudo pt-srv-stop [--reboot] [--force]"; exit 2 ;; esac
+done
+go() {
+  if [ -n "$REBOOT" ]; then echo "서버를 다시 시작해요 (1~2분 뒤 서버 프로그램이 스스로 켜짐)"; systemctl reboot
+  else systemctl stop pt-srv && echo "✅ 서버 프로그램 꺼짐 · 다시 켜기: sudo systemctl start pt-srv"; fi
+}
+[ -n "$FORCE" ] && { echo "⚠ 확인 없이 끕니다"; go; exit 0; }
+if [ ! -f "$FLAG" ]; then
+  echo "펜스 꺼짐 → 폰이 v226 처럼 혼자 매매 (서버 앱이 매매 중이면 먼저 서버 카드에서 보유를 팔고 근무를 끄세요)"; go; exit 0
+fi
+TOK=$(cat /etc/pt-srv/srv-token 2>/dev/null || true)
+# 지금 매매 주인 · 정책 · 서버 앱 보유 수 → "holder policy npos" (서버 프로그램이 답 없으면 lease.json · 보유 수는 ?)
+look() {
+  J=$(curl -fsS --max-time 10 -H "X-PT-Srv: $TOK" http://127.0.0.1:8790/status 2>/dev/null || true)
+  printf '%s' "$J" | PT_LF="$LEASE_FILE" node -e '
+let s = ""; process.stdin.on("data", d => s += d).on("end", () => {
+  let o = null; try { o = JSON.parse(s); } catch {}
+  let l = o && o.lease, n = o && Array.isArray(o.positions) ? o.positions.length : "?";
+  if (!l) { try { l = JSON.parse(require("fs").readFileSync(process.env.PT_LF, "utf8")); } catch { l = null; } }
+  process.stdout.write([(l && l.holder) || "?", (l && l.policy) || "?", n].join(" "));
+});' 2>/dev/null || printf '? ? ?'
+}
+why() {
+  echo "   아이폰 하나로 하려면 (SSH 로 오는 동안 앱이 잠들어도 서버가 다시 넘겨받지 않게):"
+  echo "   1) 폰 앱 ⚙ ☁️ 서버 모드 → off → 저장"
+  echo "   2) 근무 켜기로 넘겨받기 → 배지가 📱 폰 이 될 때까지 (1분쯤)"
+  echo "   3) 이 화면으로 돌아와 다시: sudo pt-srv-stop${REBOOT:+ --reboot}"
+  echo "   (보유가 하나도 없으면: sudo pt-srv-stop --force${REBOOT:+ --reboot})"
+}
+set -- $(look); H=${1:-?}; P=${2:-?}; N=${3:-?}
+if [ "$H" = phone ] && [ "$P" = off ]; then
+  sleep 2; set -- $(look) # 끄기 바로 전에 한 번 더
+  if [ "${1:-?}" = phone ] && [ "${2:-?}" = off ]; then
+    echo "📱 폰이 매매 주인 · 서버 모드 off → 끕니다 (꺼진 동안 폰은 매도·손절·취소만)"; go; exit 0
+  fi
+  H=${1:-?}; P=${2:-?}; N=${3:-?}
+fi
+if [ "$H" = none ] && [ "$N" = 0 ]; then echo "매매 주인 없음 · 서버 앱 보유 없음 → 끕니다"; go; exit 0; fi
+case "$H" in
+  server) echo "❌ 지금 ☁️ 서버가 매매 주인이라 안 껐어요 (끄면 다시 켤 때까지 아무도 손절을 못 내요 · 폰도 막힘)." ;;
+  phone) echo "❌ 📱 폰이 주인이지만 폰 서버 모드가 '$P' 라 안 껐어요 (이어 매매·보기만이면 폰이 잠든 지 15초 뒤 서버가 다시 넘겨받음 → 그때 꺼지면 아무도 손절을 못 내요)." ;;
+  none) echo "❌ 매매 주인이 없는데 서버 앱 보유가 '$N' 개라 안 껐어요 (곧 서버가 손절을 보러 넘겨받아요)." ;;
+  *) echo "❌ 매매 주인을 알 수 없어 안 껐어요 (sudo pt-srv-status 로 보세요)." ;;
+esac
+why
+exit 1

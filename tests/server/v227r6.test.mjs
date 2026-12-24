@@ -33,7 +33,7 @@ test('🔁 반복6 #7: srv-install — 설치는 한 번에 하나만 (기록 �
 
 test('🔁 반복6 #7: srv-install srv_swap — 새 프로그램이 덜 준비됐거나 바꾸다 실패하면 예전 것을 그대로 두고 한국어로 알림', () => {
   const si = read('relay/srv-install.sh');
-  const fn = si.slice(si.indexOf('srv_swap() {'), si.indexOf('for f in pt-keys pt-srv-status pt-fence; do'));
+  const fn = si.slice(si.indexOf('srv_swap() {'), si.indexOf('for f in pt-keys pt-srv-status pt-fence pt-srv-stop; do'));
   const PT = 'runner.mjs lib.mjs lease.mjs mirror.mjs synccore.mjs package.json package-lock.json';
   for (const kase of ['missing', 'mvfail', 'ok']) {
     const d = mkdtempSync(path.join(os.tmpdir(), 'ptr6s-'));

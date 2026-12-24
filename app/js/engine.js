@@ -114,6 +114,8 @@ import { MIN_HOLD_MIN, PROBE_MULT, ADD, TIMING, REFLECT_POLL_MS, BOUNCE, bounceN
 export * from './engine-rules.js';
 
 // ⏱ 몇 분짜리 신호(재윤 수급 · 하준 체결)는 ⚡스캘핑에서 20분 뒤로 채점 (실제 매매의 20분 점검과 같은 시점). 헌재(선물)·민재는 1시간
+// 🔁 v227 반복 검사 13: 보기만 이유 글 · 'off' = 펜스가 꺼져 서버 확인이 꺼진 폰 (서버가 매매 중이 아닐 수 있음 → 근무를 다시 켜라고)
+const roWho = w => (w === 'phone' ? '📱 다른 폰이 매매 중 · 이 폰은 보기만 해요' : w === 'off' ? '☁️ 서버 확인이 꺼졌어요 · 이 폰은 보기만 해요 · 근무를 껐다 다시 켜 주세요' : '☁️ 서버가 매매 중 · 이 폰은 보기만 해요');
 const SHORT_SRC = new Set(['DIANA', 'TAPE']), SHORT_H = 1 / 3;
 // ⚡ v197 검사: 실시간으로 처리한 매도 이유 → 현황판 칸 (본전 위 손절도 '손절' · 목표·절반 익절만 '익절')
 const rtKind = why => (why === 'stop' || why === 'trailstop' ? 'stop' : why === 'target' || why === 'partial' ? 'take' : why ? 'etc' : '');
@@ -623,9 +625,9 @@ export class Engine {
       const lz = S.storeIssue.leaseHold, soft = !!lz && (lz === 'wake' || lz === 'check');
       if (!this.roOn) {
         this.roOn = true; this.roLease = !!lz; this.roSoft = soft;
-        if (lz === 'lease') this.ui.say('GUARD', S.storeIssue.leaseWho === 'phone' ? '📱 다른 폰이 매매 중 · 이 폰은 보기만 해요' : '☁️ 서버가 매매 중 · 이 폰은 보기만 해요'); // 🔁 v227 반복 검사 7
+        if (lz === 'lease') this.ui.say('GUARD', roWho(S.storeIssue.leaseWho)); // 🔁 v227 반복 검사 7
         else if (!lz) { this.ui.say('GUARD', '🪟 다른 창이 매매 중 · 이 창은 보기만 해요 (새 매수 · 주문 · 보유 저장 안 함). 다른 창을 닫으면 이 창이 이어받아요.'); this.ui.alert?.(); }
-      } else if (!soft && this.roSoft) { this.roSoft = false; this.roLease = !!lz; if (lz === 'lease') this.ui.say('GUARD', S.storeIssue.leaseWho === 'phone' ? '📱 다른 폰이 매매 중 · 이 폰은 보기만 해요' : '☁️ 서버가 매매 중 · 이 폰은 보기만 해요'); }
+      } else if (!soft && this.roSoft) { this.roSoft = false; this.roLease = !!lz; if (lz === 'lease') this.ui.say('GUARD', roWho(S.storeIssue.leaseWho)); }
       if (!this.roSoft) { try { this.st = S.state(); const c = S.settings(); if (JSON.stringify(c) !== JSON.stringify(this.cfg)) this.cfg = c; } catch { /* 보기만 */ } } // 🔧 v183 검사: 화면도 주인 창 ⚙ 설정으로 (바뀐 때만 · 주문 키·api 는 이어받을 때 reload)
       return true;
     }
@@ -965,7 +967,7 @@ export class Engine {
     if (['constrained', 'stopped'].includes(this.brakeLevel)) return `서킷 브레이커 ${BREAKER_WORD[this.brakeLevel]} 단계`;
     if (this.down) return `빗썸 응답 이상 (${this.down.why})`;
     if (S.storeIssue.stateFail) return '💾 폰 저장 공간이 꽉 차 보유 기록을 저장 못 함 (새로 안 삼)';
-    if (S.roWatch()) return S.storeIssue.leaseHold ? (S.storeIssue.leaseWho === 'phone' ? '📱 다른 폰이 매매 중 (이 폰은 보기만)' : '☁️ 서버가 매매 중 (이 폰은 보기만)') : '🪟 다른 창에서 매매 중 (이 창은 보기만)'; // 🔧 v183 · 🔁 v227
+    if (S.roWatch()) return S.storeIssue.leaseHold ? (S.storeIssue.leaseWho === 'phone' ? '📱 다른 폰이 매매 중 (이 폰은 보기만)' : S.storeIssue.leaseWho === 'off' ? '☁️ 서버 확인이 꺼짐 (근무를 다시 켜 주세요)' : '☁️ 서버가 매매 중 (이 폰은 보기만)') : '🪟 다른 창에서 매매 중 (이 창은 보기만)'; // 🔧 v183 · 🔁 v227
     if (this.drainHold) return '☁️ 넘기는 중 (새 매수 안 함)'; // 🔁 v227 넘기기 전 (저장 안 함)
     if (this.srvNoBuy) return '☁️ 서버는 손절·매도만'; // 🔁 v227 ⚙ 넘겨받기 범위 · 근무가 꺼져 있던 폰
     { const bad = S.badKeys(); if (bad.length) return `💾 폰에 저장된 기록이 깨져 읽히지 않음: ${bad.map(k => S.GUARD_LABEL[k] || k).join('·')} (새로 안 삼 · ${S.badEffect(bad)})`; } // 🛡 v170 저장 보호 (보유·설정이 깨지면 손절도 못 할 수 있어 그대로 알림)

@@ -102,7 +102,7 @@ test('🔁 반복4 #6: srv-install — 새 프로그램은 옆 폴더에서 npm 
     const DIR = path.join(d, 'pt-srv'); mkdirSync(path.join(DIR, 'node_modules', 'playwright'), { recursive: true }); mkdirSync(path.join(DIR, 'browsers'));
     const files = ['runner.mjs', 'lib.mjs', 'lease.mjs', 'mirror.mjs', 'synccore.mjs', 'package.json', 'package-lock.json'];
     for (const f of files) writeFileSync(path.join(DIR, f), 'old');
-    const a = si.indexOf('NEXT="$DIR.next"'), b = si.indexOf('for f in pt-keys pt-srv-status pt-fence; do');
+    const a = si.indexOf('NEXT="$DIR.next"'), b = si.indexOf('for f in pt-keys pt-srv-status pt-fence pt-srv-stop; do');
     const TMPD = path.join(d, 'tmp'); mkdirSync(TMPD); for (const f of files) writeFileSync(path.join(TMPD, f), 'new');
     const pre = `set -eu\nDIR=${DIR}\nTMPD=${TMPD}\n` + si.slice(a, b);
     // 실패: 지금 것 그대로 · 준비 폴더 지움

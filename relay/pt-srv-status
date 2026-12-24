@@ -19,7 +19,7 @@ elif [ -z "$J" ]; then echo "앱: 응답 없음 (켜지는 중이거나 꺼짐)"
     H=$(node -e 'try { const l = JSON.parse(require("fs").readFileSync("/var/lib/pt-srv/lease.json", "utf8")); process.stdout.write(String(l.holder || "")); } catch {}' 2>/dev/null || true)
     if [ "$H" = server ]; then
       echo "⚠ 매매하는 쪽이 ☁️ 서버인데 서버 프로그램이 꺼져 있어요 → 지금은 아무도 손절을 못 내요"
-      echo "   sudo systemctl start pt-srv 로 켜세요 (켜지면 서버가 바로 이어서 손절 감시). 오래 끌 거면 켠 뒤 폰에서 넘겨받고 끄세요."
+      echo "   sudo systemctl start pt-srv 로 켜세요 (켜지면 서버가 바로 이어서 손절 감시). 오래 끌 거면 켠 뒤 폰 ⚙ 서버 모드 off → 📱 폰 넘겨받고 sudo pt-srv-stop."
     fi
   fi
   # 그 밖에는 매매하는 쪽만 보여 줌
@@ -38,7 +38,7 @@ let s = ""; process.stdin.on("data", d => s += d).on("end", () => {
   }
   const l = o.lease;
   if (l) console.log(`매매하는 쪽: ${l.holder === "server" ? "☁️ 서버" : l.holder === "phone" ? "📱 폰" : "없음"} · 번호 ${l.epoch} · ${l.phase === "held" ? "그대로" : l.phase === "draining" ? "넘겨주는 중" : l.phase === "frozen" ? "얼림" : "넘겨받는 중"} · 펜스 ${l.on ? "켜짐" : "꺼짐"} · 정책 ${l.policy || "?"} · 범위 ${l.scope || "?"}${l.beatAgoS != null ? " · 폰 소식 " + l.beatAgoS + "초 전" : ""}${l.sleepAgoS != null ? " · 폰 잠듦 " + l.sleepAgoS + "초 전" : ""}`);
-  if (l && l.on && l.holder === "server") console.log("⚠ 지금 끄면(systemctl stop) 다시 켤 때까지 손절이 안 나가요 · 오래 끌 거면 먼저 폰에서 넘겨받기");
+  if (l && l.on && l.holder === "server") console.log("⚠ 지금 끄면(systemctl stop) 다시 켤 때까지 손절이 안 나가요 · 끄기는 sudo pt-srv-stop (폰 ⚙ 서버 모드 off → 📱 폰 넘겨받은 뒤)");
   if (l && l.seenAgoS != null) console.log(`📱 v227 폰 마지막 소식: ${l.seenAgoS}초 전 · 폰 서버 모드 ${l.seenPolicy || "?"}`);
   if (o.phone && !(l && l.on)) console.log("📱 폰이 실전 매매 중 (서버는 새로 안 삼)");
   if (o.tg === false) console.log("⚠ 텔레그램: 없음 → 서버가 매매하는 동안 매매·손절 알림이 안 가요 (sudo pt-keys 에 넣기)"); else if (o.tg === true) console.log("텔레그램: 있음");

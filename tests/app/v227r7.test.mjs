@@ -105,5 +105,7 @@ test('🔁 반복7 #6: 다른 폰이 매매 주인이면 주문 막힘·보기�
     assert.equal(B.S.storeIssue?.leaseWho ?? 'phone', 'phone');
   } finally { W.done(); }
   const e = read('app/js/engine.js');
-  assert.equal((e.match(/leaseWho === 'phone' \? '📱 다른 폰이 매매 중/g) || []).length, 3, '보기만 알림 두 곳 · 매수 막힘 이유');
+  assert.equal((e.match(/roWho\(S\.storeIssue\.leaseWho\)/g) || []).length, 2, '보기만 알림 두 곳 (🔁 v227 반복 검사 13: roWho)');
+  assert.match(e, /const roWho = w => \(w === 'phone' \? '📱 다른 폰이 매매 중/);
+  assert.equal((e.match(/leaseWho === 'phone' \? '📱 다른 폰이 매매 중/g) || []).length, 1, '매수 막힘 이유');
 });

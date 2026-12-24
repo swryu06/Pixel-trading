@@ -12,6 +12,19 @@ const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const parse = r => { try { return JSON.parse(r); } catch { return undefined; } };
 // 🔁 v227 검사: 일지는 줄마다 합침 (주인 줄이 이기고 옛 주인에만 있는 줄도 남김 · 넘겨받는 사이 판 기록을 잃지 않게)
 export const MERGE_KEYS = Object.freeze(['journal', 'deskLog']);
+// 🔁 v227 반복 검사 13: 일지 합치기 · 이 기계에만 있는 줄 중 서버 줄과 같은 보유 id(pid)·코인인 것은 뺌 (매매가 넘어가며 같은 매도를 폰과 서버가 각자 적은 것 · 한 보유는 마지막 정리 때 한 줄만 씀)
+export function dropDupTrades(mergedRaw, srvArr, srvRaw = null) {
+  try {
+    const key = x => (x && typeof x === 'object' && x.pid != null ? x.pid + '|' + (x.market ?? '') : null);
+    const srvKeys = new Set(srvArr.map(key).filter(Boolean)), srvJson = new Set(srvArr.map(x => JSON.stringify(x)));
+    if (!srvKeys.size) return mergedRaw;
+    const m = JSON.parse(mergedRaw);
+    if (!Array.isArray(m)) return mergedRaw;
+    const out = m.filter(x => { const q = key(x); return !q || !srvKeys.has(q) || srvJson.has(JSON.stringify(x)); });
+    if (out.length === m.length) return mergedRaw;
+    return srvRaw != null && out.length === srvArr.length ? srvRaw : JSON.stringify(out); // 이 기계 줄이 다 빠지면 서버 값 그대로 (다시 보낼 것 없음)
+  } catch { return mergedRaw; }
+}
 // 🔁 v227 검사: 키 값이 기록에 섞여 있으면 보내지 않음 (서버 가리기에만 기대지 않게) · 짧은 숫자(텔레그램 방 번호 등)는 빼고
 const SECRET_FIELDS = ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey', 'tgToken'];
 
@@ -195,6 +208,7 @@ export function makeSync({ S, ls = globalThis.localStorage, side = 'phone', getR
       if (srvRaw != null && localDirty && (cls === 'learn' || MERGE_KEYS.includes(k))) {
         const a = parse(srvRaw), b = parse(local);
         if (Array.isArray(a) && Array.isArray(b)) put = S.mergeRaw(k, srvRaw, local, true); // 주인 줄이 이김 · 이 기계에만 있는 줄은 붙임
+        if (k === 'journal' && put !== srvRaw) put = dropDupTrades(put, a, srvRaw); // 🔁 v227 반복 검사 13: 같은 보유(pid)의 매도가 폰 줄 + 서버가 맞춘 줄로 두 번 남지 않게 (서버 줄이 이김)
       }
       // 🔁 v227 반복 검사 11: 거울이 갈라짐(스냅샷 되살림 등으로 세대가 바뀜) → 보유·남은 주문은 이 기계에만 있는 것도 남김 (어느 쪽이 산 코인도 손절 주인을 잃지 않게 · 일지에 판 기록이 있으면 뺌)
       if (k === 'state' && meta.fork && srvRaw != null && local != null) { put = mergeState(srvRaw, local, S.rawOf('journal')); if (put === srvRaw) delete meta.fork; }

@@ -120,7 +120,7 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
   let lastSig = '';
   function apply() {
     saveOff();
-    try { S.setLeaseHold(holdWhy()); if (S.storeIssue) S.storeIssue.leaseWho = L.holder === 'phone' ? 'phone' : 'server'; } catch { /* 그대로 */ } // 🔁 v227 반복 검사 7: 누가 매매 중인지 (다른 폰이면 '서버가 매매 중' 이라 하지 않게)
+    try { S.setLeaseHold(holdWhy()); if (S.storeIssue) S.storeIssue.leaseWho = L.on === false && L.offHold ? 'off' : L.holder === 'phone' ? 'phone' : 'server'; } catch { /* 그대로 */ } // 🔁 v227 반복 검사 7: 누가 매매 중인지 (다른 폰이면 '서버가 매매 중' 이라 하지 않게)
     const sig = [L.on, L.holder, L.epoch, L.me, L.imported, L.phase, L.msg, L.net, L.wanting, L.waitS, L.keys].join('|');
     if (sig !== lastSig) { lastSig = sig; try { onChange(view()); } catch { /* 화면만 */ } }
   }
@@ -236,7 +236,7 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
   // 🧰 펜스 꺼짐인 v227 서버: 1분에 한 번 '나 v227 폰이에요' (서버 설치가 이걸 본 뒤에만 펜스를 켬) · 답은 안 봄
   let helloAt = 0;
   function hello(force = false) {
-    if (side !== 'phone' || stopped || (!force && now() - helloAt < LEASE.fenceMs - 5e3)) return;
+    if (side !== 'phone' || stopped || (!force && now() - helloAt < (L.offSell ? LEASE.fenceRetryMs : LEASE.fenceMs) - (L.offSell ? 0 : 5e3))) return; // 🔁 v227 반복 검사 13: 매도·손절만(offSell) 하는 동안은 5초마다 (서버 프로그램이 다시 켜져 서버 앱이 매매를 시작하면 바로 내려놓게)
     helloAt = now();
     // 🔁 v227 반복 검사 3: 깨어나는 중 펜스 꺼짐을 봐서 일단 보기만이면 답(임대)으로 이 폰이 주인이었는지 확인
     try {
@@ -643,7 +643,7 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
         syncStep().catch(() => {});
       }, LEASE.beatMs));
       timers.push(setInterval(() => { checkFence().catch(() => {}); }, LEASE.fenceMs)); // 🔁 v227 검사: 켜져 있어도 1분마다 (급할 때 끈 것을 알게)
-      fenceT = setInterval(() => { if (L.on === null) checkFence().catch(() => {}); }, LEASE.fenceRetryMs);
+      fenceT = setInterval(() => { if (L.on === null) checkFence().catch(() => {}); else if (L.on === false && L.offSell) hello(); }, LEASE.fenceRetryMs); // 🔁 v227 반복 검사 13: offSell 은 5초마다 서버에 물음
       timers.push(fenceT);
     } else {
       // 서버 앱: 서버 주소(relayIP)를 받은 뒤 서버가 꺼져 있는지 봄 (꺼져 있고 서버 프로그램이 안 부르면 v226 그대로)

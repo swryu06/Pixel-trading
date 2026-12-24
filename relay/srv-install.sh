@@ -235,7 +235,7 @@ srv_swap() {  # 준비된 새 프로그램으로 바꿈 · 예전 것은 $DIR/.p
   fi
   rm -rf "$NEXT"
 }
-for f in pt-keys pt-srv-status pt-fence; do
+for f in pt-keys pt-srv-status pt-fence pt-srv-stop; do
   # 못 받으면 멈춤 (예전 것을 몰래 쓰지 않게)
   if ! curl -fsSL --retry 5 "$SRC/relay/$f?v=$(date +%s)" -o "/usr/local/bin/$f.new" || ! head -n 1 "/usr/local/bin/$f.new" | grep -q '^#!/bin/sh'; then
     rm -f "/usr/local/bin/$f.new"; rm -rf "$TMPD"
@@ -355,7 +355,7 @@ say "전달 서버 설정 새로 받기"
 curl -fsSL --retry 5 "$SRC/relay/Caddyfile?v=$(date +%s)" -o /opt/pt-relay/Caddyfile.new
 CK=$(mktemp -d)
 RIP=$(cat /var/lib/pt-relay/ip 2>/dev/null || echo 127.0.0.1)
-if ! grep -q "respond \"$VER\"" /opt/pt-relay/Caddyfile.new || ! env HOME="$CK" XDG_DATA_HOME="$CK" XDG_CONFIG_HOME="$CK" SITE="$(echo "$RIP" | tr . -).sslip.io" RELAY_KEY="$(cat /etc/pt-relay/key)" APP_ORIGIN=https://swryu06.github.io UPSTREAM=https://api.bithumb.com \
+if ! grep -q "respond \"$VER\"" /opt/pt-relay/Caddyfile.new || ! HOME="$CK" XDG_DATA_HOME="$CK" XDG_CONFIG_HOME="$CK" SITE="$(echo "$RIP" | tr . -).sslip.io" RELAY_KEY="$(cat /etc/pt-relay/key)" APP_ORIGIN=https://swryu06.github.io UPSTREAM=https://api.bithumb.com \
     PT_FLAG_DIR=/etc/pt-relay PT_FENCE_DIR=/var/lib/pt-fence PT_RUNNER=127.0.0.1:8790 PT_FB_PORT=8791 PT_TOKEN_FILE=/etc/pt-relay/srv-token PT_FB_LOG="$CK/fallback.log" \
     /opt/pt-relay/caddy validate --config /opt/pt-relay/Caddyfile.new --adapter caddyfile >/dev/null 2>&1; then
   rm -rf "$CK" /opt/pt-relay/Caddyfile.new
@@ -433,7 +433,8 @@ else
   if /usr/local/bin/pt-fence on --wait 300; then FENCE=1; fi
 fi
 [ -n "$FENCE" ] && echo "급할 때 펜스 끄기: 먼저 폰으로 넘겨받고(📱 폰 표시) 폰·서버 근무를 끈 뒤 → sudo pt-fence off → 매매할 한 곳만 근무 켜기"
-echo "서버 프로그램을 끌 땐: 먼저 폰을 열어 매매를 넘겨받은 뒤(📱 폰 표시) sudo systemctl stop pt-srv"
+echo "서버 프로그램을 끌 땐(다시 시작 포함): 폰 ⚙ ☁️ 서버 모드를 off 로 저장 → 근무 켜기로 넘겨받기(📱 폰 표시) → sudo pt-srv-stop (다시 시작은 --reboot)"
+echo "   (이어 매매 그대로면 SSH 로 오는 동안 앱이 잠들어 15초 뒤 서버가 다시 넘겨받아요 → 그때 끄면 아무도 손절을 못 내요)"
 
 IP=$(cat /var/lib/pt-relay/ip 2>/dev/null || echo '서버 IP')
 if [ -n "$FENCE" ]; then FTXT='펜스 켜짐'; else FTXT='펜스 아직 꺼짐 (폰 혼자 매매)'; fi
@@ -465,7 +466,7 @@ cat <<EOF
 ⚠ 라이트세일 스냅샷에는 키가 들어 있어요. 남에게 주지 마세요.
 
 상태 보기: sudo pt-srv-status
+끄기:     sudo pt-srv-stop  (폰 서버 모드 off + 📱 폰 일 때만 · 다시 시작은 --reboot)
 펜스:     sudo pt-fence  (켜기 on · 급할 때 끄기 off)
-끄기:     sudo systemctl stop pt-srv
-⚠ 서버가 매매 중(☁️)일 때 끄면 다시 켤 때까지 손절이 안 나가요. 오래 끌 거면 먼저 폰에서 넘겨받으세요.
+⚠ 서버가 매매 중(☁️)일 때 끄면 다시 켤 때까지 손절이 안 나가요. 🔁 이어 매매 그대로면 SSH 로 오는 동안 서버가 다시 넘겨받으니 폰 서버 모드를 off 로 바꾼 뒤 끄세요 (sudo reboot 도 같음).
 EOF

@@ -599,7 +599,7 @@ function leaseUi(v) {
   leaseMute();
   try {
     const b = $('#srv-badge'); if (b) { b.textContent = v.badge; b.classList.toggle('hide', !v.badge || SRV_HOST); }
-    const h = $('#srv-hand'), show = !SRV_HOST && v.on === true && (v.wanting || (!v.canOrder && !!v.msg && v.msg !== LMSG.HOLD) || v.msg === LMSG.SRV_DOWN); // 🔁 반복 6: 주인인데 서버 프로그램 꺼짐도
+    const h = $('#srv-hand'), show = !SRV_HOST && ((v.on === true && (v.wanting || (!v.canOrder && !!v.msg && v.msg !== LMSG.HOLD) || v.msg === LMSG.SRV_DOWN)) || (v.on === false && (v.msg === LMSG.OFF_HOLD || v.msg === LMSG.SRV_DOWN))); // 🔁 v227 반복 검사 13: 펜스가 꺼져 확인이 멈춘 폰도 (근무를 다시 켜라고) // 🔁 반복 6: 주인인데 서버 프로그램 꺼짐도
     if (h) { h.classList.toggle('hide', !show); if (show) { $('#srv-hand-t').textContent = v.msg || LMSG.WAIT; $('#srv-hand-s').textContent = v.wanting && v.waitS ? `${v.waitS}초` : ''; } }
   } catch { /* 화면만 */ }
 }
