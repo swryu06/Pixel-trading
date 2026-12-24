@@ -1,4 +1,5 @@
-// 🎲 v199 자리 없어도 시완이 넣은 코인·고른 코인은 회의에: 후보에 남김 · AI 직원 5개 안 · 합의 5/6 바닥 없음 · 그 밖의 자리 없는 코인은 예전처럼 뺌
+// ↩ v226.6 원복: 자리 없는 🎲 시완 추천·고른 코인을 회의에 억지로 넣던 v199 🎲 를 되돌림 (대표님 결정)
+//  자리 없는 시완 추천은 따로 안 남김 · AI 직원 5개 억지 자리 없음 · 자리 없는 코인은 합의 5/6 바닥 · 고른 코인은 v195 그대로 (keep · 바닥 없음)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -9,36 +10,6 @@ const U = await import('../../app/js/setups.js');
 const BSm = await import('../../app/js/buystr.js'); BSm.bsSet({ buyStrength: 'safe' });
 const A = await import('../../app/js/agents.js');
 const read = f => fs.readFileSync(new URL('../../' + f, import.meta.url), 'utf8');
-
-test('🎲 후보 고르기: 자리 없는 🎲 시완 추천은 늘 남김 (suWhy sim · suSim) · 시완 장면 + 로 채운 코인도 suSim · 그 밖의 자리 없는 코인은 뺌', () => {
-  const s = (m, o = {}) => ({ market: m, name: m, sim: {}, ...o });
-  const good = Array.from({ length: 6 }, (_, i) => s(`G${i}`, { su: { id: 'pb', ev: 0.5 + i / 10 } }));
-  const R = s('R', { su: { id: null }, sim: { ri: 1 } }), E = s('E', { sim: { knn: { n: 30, ev: 0.2 } } }), D = s('D', { su: { id: null } }), F = s('F', { fav: true, su: { id: null } });
-  const got = U.suPick([...good, R, E, D, F], [D, E, R], 5);
-  assert.deepEqual(got.map(x => x.market), ['F', 'R', 'G5', 'G4', 'G3'], '고른 코인 → 시완 추천 → 살 자리 (자리 없는 D·E 는 자리 다 차서 빠짐)');
-  assert.deepEqual(got.map(x => x.suWhy), ['keep', 'sim', 'setup', 'setup', 'setup']);
-  assert.equal(R.suSim, 1); assert.ok(!F.suSim, '고른 코인은 fav 로');
-  const g2 = U.suPick([R, E, D], [D, E, R], 5);
-  assert.deepEqual(g2.map(x => x.market), ['R', 'E']); assert.equal(E.suWhy, 'fill'); assert.equal(E.suSim, 1);
-  // 자리 있는 시완 추천은 예전 그대로 (sim 아님)
-  const RS = s('RS', { su: { id: 'pb', ev: 0.05 }, sim: { ri: 1 } });
-  const g3 = U.suPick([RS], [RS], 5); assert.equal(g3.length, 0, 'v199: 기대가 문턱 아래인 자리는 빈자리를 안 채움'); assert.ok(!RS.suSim);
-});
-
-test('🎲 AI 직원 5개: 부른 코인 → 자리 없는 시완 추천·고른 코인 (기준 못 닿아도 · 시완 기대 높은 순 · 같으면 고른 코인) → 자리 기대 순 · 5개 안 넘음', () => {
-  const P = Array.from({ length: 7 }, (_, i) => ({ market: `KRW-${i}`, su: { id: 'pb', ev: 1 - i / 10 } }));
-  const m1 = { market: 'KRW-M1', su: { id: null }, suSim: 1, sim: { knn: { n: 9, ev: 0.1 } } }, m2 = { market: 'KRW-M2', fav: true, su: { id: null }, sim: { knn: { n: 9, ev: 0.1 } } }, m3 = { market: 'KRW-M3', su: { id: null }, suSim: 1, sim: { knn: { n: 9, ev: 0.3 } } };
-  const fo = { market: 'KRW-F', focus: true, su: { id: null } };
-  const ps = [...P, m1, m2, m3, fo], must = p => p?.su?.id == null && !!(p.fav || p.suSim), ev = p => p?.su?.ev;
-  const ord = arr => arr.map(p => p.market).sort();
-  assert.deepEqual(ord(A.aiPicksOf(ps, null, 0, 5, ev, must)), ord([fo, m3, m2, m1, P[0]]));
-  const four = A.aiPicksOf(ps, null, 0, 4, ev, must); assert.deepEqual(ord(four), ord([fo, m3, m2, m1]));
-  const three = A.aiPicksOf(ps, null, 0, 3, ev, must); assert.deepEqual(ord(three), ord([fo, m3, m2]), '같은 기대면 고른 코인 먼저');
-  // 점수 줄: 기준에 못 닿아도 넣음
-  const rows = ps.map(p => ({ p, best: p.su?.id ? 10 : 1 }));
-  assert.deepEqual(ord(A.aiPicksOf(ps, rows, 5, 5, ev, must)), ord([m3, m2, m1, P[0], P[1]]), '못 닿는 부른 코인은 그대로 뺌');
-  assert.deepEqual(ord(A.aiPicksOf(ps, rows, 5, 5, ev)), ord(P.slice(0, 5)), 'must 없으면 예전');
-});
 
 const pick = (m, name, price, su, o = {}) => ({ market: m, name, ticker: { price, chg24h: 1, value24hKRW: 1e10 }, f: { atrPct: 1, trend1h: 'up', price }, q: 1, sim: null, book: null, ...(su !== undefined ? { su } : {}), ...o });
 function fakeLLM(sc, picks) {
@@ -63,38 +34,52 @@ const ctx = (picks, cfg = {}) => ({
 const io = () => ({ said: [], busy() {}, say() {}, note() {}, recall: () => [], consensus() {} });
 const NO = '토론 안 함: 📐 차트 자리 없음 (AI 0원)';
 
-test('🎲 회의: 자리 없는 시완 추천·고른 코인은 합의 5/6 없이 토론 (suK) · 그 밖의 자리 없는 코인은 예전처럼 토론 안 함 · 큰 악재는 막음', async () => {
+test('↩ 후보 고르기: 자리 없는 🎲 시완 추천은 따로 안 남김 (suWhy sim·suSim 없음) · 고른 코인은 keep 그대로', () => {
+  const s = (m, o = {}) => ({ market: m, name: m, sim: {}, ...o });
+  const good = Array.from({ length: 6 }, (_, i) => s(`G${i}`, { su: { id: 'pb', ev: 0.5 + i / 10 } }));
+  const R = s('R', { su: { id: null }, sim: { ri: 1 }, suSim: 1 }), E = s('E', { sim: { knn: { n: 30, ev: 0.2 } } }), D = s('D', { su: { id: null } }), F = s('F', { fav: true, su: { id: null } });
+  const got = U.suPick([...good, R, E, D, F], [D, E, R], 5);
+  assert.deepEqual(got.map(x => x.market), ['F', 'G5', 'G4', 'G3', 'G2'], '고른 코인 → 살 자리 (자리 없는 시완 추천은 안 남김)');
+  assert.deepEqual(got.map(x => x.suWhy), ['keep', 'setup', 'setup', 'setup', 'setup']);
+  assert.ok(got.every(x => !x.suSim));
+  const g2 = U.suPick([R, E, D], [D, E, R], 5);
+  assert.deepEqual(g2.map(x => x.market), ['E'], '자리 없는 시완 추천(장면 기대 없음)·자리 없는 코인은 뺌 · 장면 기대 + 만 빈자리');
+  assert.equal(E.suWhy, 'fill'); assert.ok(!E.suSim);
+  const R2 = s('R2', { su: { id: null }, sim: { ri: 1, knn: { n: 30, ev: 0.2 } } });
+  assert.deepEqual(U.suPick([R2], [R2], 5).map(x => [x.market, x.suWhy]), [['R2', 'fill']], '시완 추천이라도 장면 기대 + 면 예전처럼 빈자리 채움');
+});
+
+test('↩ AI 직원 5개: 자리 없는 고른 코인·시완 추천에 억지 자리 없음 (must 인자 무시 · 자리 기대 순)', () => {
+  const P = Array.from({ length: 7 }, (_, i) => ({ market: `KRW-${i}`, su: { id: 'pb', ev: 1 - i / 10 } }));
+  const m1 = { market: 'KRW-M1', su: { id: null }, suSim: 1, sim: { ri: 1, knn: { n: 9, ev: 0.1 } } }, m2 = { market: 'KRW-M2', fav: true, su: { id: null } };
+  const ps = [...P, m1, m2], ev = p => p?.su?.ev, ord = arr => arr.map(p => p.market).sort();
+  const must = () => true;
+  assert.deepEqual(ord(A.aiPicksOf(ps, null, 0, 5, ev, must)), ord(P.slice(0, 5)));
+  const rows = ps.map(p => ({ p, best: p.su?.id ? 10 : 1 }));
+  assert.deepEqual(ord(A.aiPicksOf(ps, rows, 5, 5, ev)), ord(P.slice(0, 5)), '기준에 못 닿는 자리 없는 코인은 못 들어옴');
+});
+
+test('↩ 회의: 자리 없는 시완 추천(suSim 남아 있어도)은 합의 바닥 (suK 없음 · 토론 안 함) · 고른 코인은 v195 그대로 suK', async () => {
   mem.clear();
-  const P = [pick('KRW-CCC', '씨씨', 3000, { id: null }, { suSim: 1 }), pick('KRW-DDD', '디디', 2000, { id: null })], sc = { TARO: [2, 2], DIANA: [2, 2] };
-  const l1 = fakeLLM(sc, P), r1 = await A.runResearch(l1, ctx(P), io());
-  assert.equal(r1.board.find(b => b.market === 'KRW-CCC').suK, 1); assert.notEqual(r1.notes['KRW-CCC'], NO); assert.ok(l1.calls.includes('BULL'));
-  assert.equal(r1.notes['KRW-DDD'], NO, '시완이 안 넣은 자리 없는 코인은 예전처럼');
-  // 차트 단타 끔이면 suK 없음 (예전 그대로)
-  const r2 = await A.runResearch(fakeLLM(sc, P), ctx(P, { chartScalp: 'off' }), io());
-  assert.ok(!r2.board.find(b => b.market === 'KRW-CCC').suK);
+  const P = [pick('KRW-CCC', '씨씨', 3000, { id: null }, { suSim: 1, sim: { ri: 1 } }), pick('KRW-FFF', '에프', 2000, { id: null }, { fav: true })], sc = { TARO: [2, 2], DIANA: [2, 2] };
+  const r1 = await A.runResearch(fakeLLM(sc, P), ctx(P), io());
+  assert.ok(!r1.board.find(b => b.market === 'KRW-CCC').suK); assert.equal(r1.notes['KRW-CCC'], NO);
+  assert.equal(r1.board.find(b => b.market === 'KRW-FFF').suK, 1, '고른 코인은 예전(v195)처럼 바닥 없음');
 });
 
-test('🎲 연결: market.js 콘솔 · agents.js suMust · README', () => {
-  const mk = read('app/js/market.js'), ag = read('app/js/agents.js');
-  assert.match(mk, /자리 없음 · 🎲 시완 추천 → 회의에 넣음 \(AI 직원이 봄\)/);
-  assert.match(ag, /aiPicksOf\(all, kPreRows, kPreMin, AI_PICKS, suO \? p => p\?\.su\?\.ev : null, suO \? suMust : null\)/);
-  assert.match(ag, /p\.focus \|\| p\.fav \|\| suMust\(p\)/);
-  assert.match(read('app/README.md'), /🎲 시완 추천·고른 코인은 자리 없어도 회의에/);
-});
-
-test('🎲 회의 (후보 7개): 자리 없는 시완 추천은 살 자리 코인보다 먼저 AI 직원 5개 안 (ai0 아님) · 자리 없는 다른 코인은 AI 밖 · AI 5개 안 넘음', async () => {
+test('↩ 회의 (후보 7개): 자리 없는 시완 추천은 AI 밖 · 살 자리 5개가 AI 직원 자리', async () => {
   mem.clear();
   const G = Array.from({ length: 5 }, (_, i) => pick(`KRW-G${i}`, `지${i}`, 1000 + i, { id: 'pb', ev: 0.9 - i / 10, part: 0.5 }));
   const P = [...G, pick('KRW-DDD', '디디', 2000, { id: null }), pick('KRW-CCC', '씨씨', 3000, { id: null }, { suSim: 1 })];
   const r = await A.runResearch(fakeLLM({}, P), ctx(P), io()), B = m => r.board.find(b => b.market === m);
-  assert.ok(!B('KRW-CCC').ai0, '시완 추천은 AI 직원이 봄'); assert.equal(B('KRW-DDD').ai0, 1, '시완이 안 넣은 자리 없는 코인은 AI 밖');
-  assert.equal(B('KRW-G4').ai0, 1, '살 자리 꼴찌가 자리를 내줌'); assert.equal(r.board.filter(b => !b.ai0).length, 5);
+  assert.equal(B('KRW-CCC').ai0, 1); assert.equal(B('KRW-DDD').ai0, 1); assert.ok(G.every(g => !B(g.market).ai0));
 });
 
-test('🎲 회의: 자리 없는 시완 추천도 큰 악재(유의·상장 폐지)면 토론 안 함', async () => {
-  mem.clear();
-  const P = [pick('KRW-CCC', '씨씨', 3000, { id: null }, { suSim: 1 })], l = fakeLLM({ TARO: [2], DIANA: [2] }, P), a0 = l.ask;
-  l.ask = async q => { const r = await a0(q); if (q.who === 'NOVA' && r.json) { r.json.news = [{ title: '씨씨 상장 폐지 예정', market: 'KRW-CCC', sentiment: '악재' }]; r.text = '```json\n' + JSON.stringify(r.json) + '\n```'; } return r; };
-  const r = await A.runResearch(l, ctx(P), io());
-  assert.ok(r.board[0].hv); assert.match(r.notes['KRW-CCC'], /🚫/); assert.ok(!l.calls.includes('BULL'));
+test('↩ 연결: market.js 콘솔 · agents.js suMust 없음 · README', () => {
+  const mk = read('app/js/market.js'), ag = read('app/js/agents.js'), su = read('app/js/setups.js');
+  assert.doesNotMatch(mk, /🎲 시완 추천 → 회의에 넣음|회의에 넣음 \(AI 직원이 봄\)/); assert.match(mk, / · 자리 없음 \(시완 장면 기대 \+\)/);
+  assert.doesNotMatch(ag, /suMust|nMu/); assert.match(ag, /aiPicksOf\(all, kPreRows, kPreMin, AI_PICKS, suO \? p => p\?\.su\?\.ev : null\)/);
+  assert.match(ag, /suO && \(p\.focus \|\| p\.fav\) \? \{ suK: 1 \}/);
+  assert.doesNotMatch(su, /'sim' : /);
+  const rd = read('app/README.md'); assert.match(rd, /v226\.6: 자리 없는 코인 회의 넣기 원복/); assert.doesNotMatch(rd, /🎲 시완 추천·고른 코인은 자리 없어도 회의에/);
 });
