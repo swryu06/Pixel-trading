@@ -815,7 +815,7 @@ function buildRoom() {
 }
 const BOARD3 = [-3.95, -FZ3 + 0.45];
 // 📊 v226.13 결과판 자리: 뒤 벽 위 (오른쪽 · 비어 있는 곳) · 카메라 쪽으로 돌림
-export const FXBOARD = { x: 6.2, y: 6.4, z: -FZ3 - 0.2, yaw: Math.PI / 4, w: 8, floor: WH3 };
+export const FXBOARD = { x: 6.2, y: 6.4, z: -FZ3 - 0.2, yaw: Math.PI / 4, w: 9.5, floor: WH3 }; // 📊 v226.13 결과판 (글씨 크게 · 폭 9.5)
 
 // 자리 책상 (도현 빼기 켬/끔마다 다시 만듦) · 강혁·동헌은 토론방 의자라 책상 없음
 function buildDesks(L) {
@@ -917,9 +917,24 @@ function makeRenderer(office, host, wrap, renderer) {
     const cx = ext.cx + CAM.panX, cy = ext.cy + CAM.panY + (zoom > 1 ? 1.2 : 0);
     Object.assign(cam, { left: cx - w / 2, right: cx + w / 2, top: cy + h / 2, bottom: cy - h / 2 });
     cam.updateProjectionMatrix(); dirty = true; lastPillAt = 0;
+    rfx.place(boardSpot()); // 📊 🔍 확대면 결과판을 화면 안으로
+  };
+  // 📊 결과판 자리: 전체 보기는 벽 그대로 · 🔍 확대면 같은 깊이에서 옆으로만 옮겨 화면 오른쪽 위(대기 단추 아래)에 붙임
+  const boardSpot = () => {
+    if (!(zoom > 1) || !BW || !BH) return null;
+    cam.updateMatrixWorld(true);
+    const F = FXBOARD, S = 0.8, hw = (F.w + 0.3) / 2 * S, hh = (F.w * 200 / 512 + 0.55) / 2 * S, cs = Math.cos(F.yaw), sn = Math.sin(F.yaw);
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (const a of [-1, 1]) for (const b of [-1, 1]) { const q = new T.Vector3(F.x + a * hw * cs, F.y + b * hh, F.z - a * hw * sn).project(cam); x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
+    const dx = (1 - 16 / BW) - x1, dy = (1 - 88 / BH) - y1; // 오른쪽 8px · 위 44px 띄움
+    const R = new T.Vector3().setFromMatrixColumn(cam.matrixWorld, 0), U = new T.Vector3().setFromMatrixColumn(cam.matrixWorld, 1);
+    const p = new T.Vector3(F.x, F.y, F.z).addScaledVector(R, dx * (cam.right - cam.left) / 2).addScaledVector(U, dy * (cam.top - cam.bottom) / 2);
+    return { x: p.x, y: p.y, z: p.z, pin: true, s: S, tdx: -3 }; // 확대는 1.6배라 0.8 이어도 전체 보기보다 큼 · 떠 있는 글자는 왼쪽으로
   };
   let dirty = true;
   fit();
+  // 🔥 첫 결과 때 한 장이 길어지지 않게: 쉬는 때 결과 연출 셰이더·그림을 한 번 미리 만듦
+  let warmT = setTimeout(() => { warmT = 0; try { if (rfx.warm(renderer)) dirty = true; } catch { /* 그냥 처음 쓸 때 만듦 */ } }, 2500);
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (Math.abs((host.clientWidth || 0) - BW) > 1) fit(); }) : null; ro?.observe(host);
   const v3 = new T.Vector3();
   const proj = (X, Y, Z) => { v3.set(X, Y, Z).project(cam); return { x: (v3.x + 1) / 2 * BW, y: (1 - v3.y) / 2 * BH, z: v3.z }; };
@@ -1102,9 +1117,11 @@ function makeRenderer(office, host, wrap, renderer) {
     fx: (o, opts) => { rfx.start(o, opts); dirty = true; return true; }, // 🏆 v226.13 (pxPop 과 같은 내용)
     fxInfo: () => rfx.stats(),
     fxClear: () => rfx.clear(),
-    info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geo: renderer.info.memory.geometries, tex: renderer.info.memory.textures }),
+    fxWarm: () => rfx.warm(renderer),
+    fxBoard: () => rfx.boardLines,
+    info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geo: renderer.info.memory.geometries, tex: renderer.info.memory.textures, prog: renderer.info.programs?.length ?? 0 }),
     destroy() {
-      rfx.dispose(); ro?.disconnect(); renderer.domElement.removeEventListener('click', onTap); renderer.domElement.removeEventListener('webglcontextlost', onLost);
+      if (warmT) clearTimeout(warmT); rfx.dispose(); ro?.disconnect(); renderer.domElement.removeEventListener('click', onTap); renderer.domElement.removeEventListener('webglcontextlost', onLost);
       scene.traverse(o => { if (o.isMesh || o.isPoints) { o.geometry?.dispose?.(); const ms = [].concat(o.material || []); for (const m of ms) { m.map?.dispose?.(); m.dispose?.(); } } });
       renderer.dispose(); renderer.forceContextLoss?.();
       wrap.remove(); layer.remove(); zb.remove(); matCache.clear(); for (const k of Object.keys(SCREENS)) delete SCREENS[k];

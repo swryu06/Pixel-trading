@@ -196,7 +196,7 @@ test('💡 조명 색이 잠깐 바뀌고 원래대로 · 📊 결과판 20초 �
 test('🔌 연결: main 은 popup → fxPop (3D면 줄 · 아니면 pxPop) · pxPop 그대로 · ⚙ fx3d · 동작 줄이기 · 반응 · 화면 읽기 줄', async () => {
   const m = read('app/js/main.js');
   assert.match(m, /popup: o => fxPop\(o\),/);
-  assert.match(m, /function fxPop\(o\) \{ if \(fxRoute\(\{ r3: office\.r3, on: fxSet\(\) \}\) === '3d'\) fxq\.push\(o\); else pxPop\(o\); \}/);
+  assert.match(m, /function fxPop\(o\) \{ if \(fxRoute\(\{ r3: office\.r3, on: fxSet\(\) \}\) === '3d'\) \{ fxq\.push\(o\); return; \} if \(fxq\.length \|\| fxq\.busy\) fxFlush\(\); pxPop\(o\); \}/);
   assert.match(m, /function pxPop\(o\) \{ popQ\.push\(o\); if \(popQ\.length === 1\) popNext\(\); \}/, 'pxPop 그대로');
   assert.match(m, /setTimeout\(\(\) => \{ el\.remove\(\); popQ\.shift\(\); popNext\(\); \}, 3900\);/);
   assert.match(m, /mode: \(\) => frameMode\(\{ paused: office\.paused, hidden: /);
@@ -229,4 +229,67 @@ test('📦 v226.13: SW pt-v226.13 + js/fx3d.js · ⚙ fx3d 기본 켬 · README'
   assert.equal(S.DEFAULT_SETTINGS.fx3d, true); assert.equal(U.FIELDS.fx3d[0], 'base'); assert.equal(U.formDefault('fx3d'), 'true');
   const rd = read('app/README.md');
   assert.match(rd, /### 🏆 v226\.13: 3D 결과 연출/); assert.match(rd, /`js\/fx3d\.js`/); assert.match(rd, /⚙ \*\*🏆 3D 결과 연출\*\* \(기본 켬\)/);
+});
+
+// ── v226.13 검사 고침 (회귀 시험) ──
+test('🔁 고침4: pnl 없는 결과도 pxPop 과 같은 WIN/LOSE (o.pnl >= 0) · 결과판 금액 칸은 비움', () => {
+  const px = o => o.kind !== 'buy' && o.kind !== 'nope' && o.pnl >= 0; // main.js popNext 와 같은 식
+  for (const o of [{ kind: 'sell', name: 'BTC', pct: 1 }, { kind: 'sell', pnl: 'x' }, { kind: 'sell', pnl: null }, { kind: 'sell', pnl: '3400' }, { kind: 'sell', pnl: -1 }, { kind: 'sell', pnl: 0 }]) {
+    assert.equal(FX.fxOf(o).fx === 'win', px(o), JSON.stringify(o));
+  }
+  assert.deepEqual(FX.fxOf({ kind: 'sell', name: 'BTC', pct: 1 }).card, ['LOSE… BTC', '+1%']);
+  assert.doesNotThrow(() => FX.fxOf(null));
+});
+
+test('🔁 고침2: 결과판 글씨는 찌그러뜨리지 않음 (줄이다가 … ) · 큰 금액은 만 단위 · 화면 읽기 줄은 원 단위 + 목표·도현 이름', () => {
+  const meas = (t, z) => [...t].length * z * 0.6;
+  const a = FX.fitText(meas, '-12.34% · -123.5만원', 66, 44, 476); assert.ok(meas(a.text, a.size) <= 476); assert.ok(a.size >= 44);
+  const b = FX.fitText(meas, 'LOSE… 비트코인캐시에이비씨디가나다라', 70, 44, 476); assert.equal(b.size, 44); assert.match(b.text, /…$/); assert.ok(meas(b.text, b.size) <= 476);
+  const c = FX.fitText(meas, 'WIN! BTC', 70, 44, 476); assert.deepEqual(c, { size: 70, text: 'WIN! BTC' });
+  assert.equal(FX.wonS(-1234567), '-123.5만'); assert.equal(FX.wonS(3400), '3,400'); assert.equal(FX.wonS(99999), '99,999');
+  const L = FX.fxOf({ kind: 'sell', name: '비트코인캐시에이비씨디', pct: -12.34, pnl: -1234567 });
+  assert.equal(L.card[1], '-12.34% · -123.5만원'); assert.match(L.sr, /-1,234,567원/);
+  assert.match(FX.fxOf(P.buy).sr, /목표 \+3%/); assert.equal(FX.fxOf(P.buy).card[1], '50,000원 · 손절 −1.5%');
+  const n = FX.fxOf({ ...P.nope, score: '62점' }, { zen: '도현' }); assert.match(n.sr, /^PASS 솔라나 도현 관망 · 확신 40 · 과열 · 62점$/);
+  // 결과판에 실제로 그린 줄: 폭 476 안 · 최소 44px
+  const r = rig(); r.fx.start({ kind: 'sell', name: '비트코인캐시에이비씨디', pct: -12.34, pnl: -1234567 });
+  const ls = r.fx.boardLines; assert.equal(ls.length, 2); for (const l of ls) assert.ok(l.size >= 44 && [...l.text].length * 5 <= 476);
+  assert.doesNotMatch(read('app/js/fx3d.js'), /fillText\([^)]*, 4[0-9]{2}\)/, 'maxWidth 로 찌그러뜨리지 않음');
+});
+
+test('🔁 고침1: 🔍 확대면 결과판을 화면 안(오른쪽 위)으로 옮기고 맨 위에 · 전체 보기면 벽 자리로', () => {
+  const r = rig(); r.fx.start(P.win); r.at(500);
+  let g = null; r.scene.traverse(x => { if (x.isGroup && x.children.some(m => m.material?.map?.isCanvasTexture) && x.position.x === 6.2) g = x; });
+  assert.ok(g, '결과판'); const legs = () => g.children.filter(m => m.geometry?.parameters?.height > 0 && m.geometry.parameters.width < 0.2);
+  r.fx.place({ x: 1, y: 2, z: 3, pin: true });
+  assert.deepEqual(g.position.toArray(), [1, 2, 3]); assert.ok(legs().every(m => !m.visible), '다리 숨김');
+  assert.ok(g.children.filter(m => m.visible).every(m => m.material.depthTest === false && m.renderOrder >= 30), '맨 위');
+  r.fx.place(null); assert.deepEqual(g.position.toArray(), [6.2, 6.4, -10.2]); assert.ok(legs().every(m => m.visible)); assert.ok(g.children.every(m => m.material.depthTest !== false));
+  const o3 = read('app/js/office3d.js');
+  assert.match(o3, /rfx\.place\(boardSpot\(\)\)/); assert.match(o3, /if \(!\(zoom > 1\) \|\| !BW \|\| !BH\) return null;/);
+});
+
+test('🔁 고침3: 첫 결과 셰이더를 쉬는 때 미리 (renderer.compile 한 번) · 장면·세는 것 그대로', () => {
+  const r = rig(), n0 = count(r.scene); let calls = 0, inits = 0;
+  const fake = { compile: (sc, cm) => { calls++; let im = 0, vis = 0; sc.traverseVisible(x => { if (x.isInstancedMesh) im++; if (x.material?.map?.isCanvasTexture) vis++; }); assert.ok(im >= 4, '인스턴스 재료도'); assert.ok(vis >= 2, '글자·결과판'); }, initTexture: () => inits++ };
+  assert.equal(r.fx.warm(fake), true); assert.equal(calls, 1); assert.ok(inits >= 2); assert.equal(r.fx.warmed, true);
+  assert.equal(r.fx.warm(fake), false, '한 번만'); assert.equal(calls, 1);
+  const st = r.fx.stats(); assert.equal(st.live, 0); assert.equal(st.board, false, '결과판은 숨긴 채'); assert.ok(count(r.scene) > n0 - 1);
+  let tmpLeft = 0; r.scene.traverse(x => { if (x.isInstancedMesh) tmpLeft++; }); assert.equal(tmpLeft, 0, '임시 조각은 뺌');
+  assert.equal(FX.makeFx(T, { scene: new T.Scene(), cam: new T.OrthographicCamera(), mkCanvas }).warm(null), false);
+  assert.match(read('app/js/office3d.js'), /rfx\.warm\(renderer\)/);
+});
+
+test('🔁 고침5: 길이 바뀌면 줄에 남은 것 먼저 (순서 그대로) · ⚙ 끄면 바로 치움 · 절전에서 깨면 바로', () => {
+  const c = clock(), shown = [];
+  const q = new FX.FxQueue({ play: o => { shown.push('3d:' + o.n); }, now: c.now, timer: c.timer, clear: c.clear });
+  q.push({ n: 1 }); q.push({ n: 2 }); q.push({ n: 3 });
+  assert.deepEqual(shown, ['3d:1']);
+  assert.equal(q.flush(o => shown.push('px:' + o.n)), 2); shown.push('px:4');
+  assert.deepEqual(shown, ['3d:1', 'px:2', 'px:3', 'px:4']); assert.equal(q.length, 0); assert.equal(q.busy, false); assert.equal(c.n, 0, '타이머 정리');
+  const m = read('app/js/main.js');
+  assert.match(m, /function fxFlush\(\) \{ fxq\.flush\(pxPop\); try \{ office\.r3\?\.fxClear\?\.\(\); \}/);
+  assert.match(m, /c\.fx3d = f\.elements\.fx3d\.value !== 'false'; if \(!c\.fx3d\) fxFlush\(\);/);
+  assert.match(m, /office\.paused = false; fxq\.kick\(\);/);
+  assert.match(m, /fxOf\(o, \{ zen: nameOf\(dw\('ZEN'\)\) \}\)/);
 });

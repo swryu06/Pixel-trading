@@ -300,14 +300,16 @@ const fxq = new FxQueue({
   mode: () => frameMode({ paused: office.paused, hidden: typeof document !== 'undefined' && document.hidden }),
   play: o => {
     const r3 = office.r3; if (fxRoute({ r3, on: fxSet() }) !== '3d') { pxPop(o); return 0; } // 그새 3D 가 꺼짐 → 픽셀 팝업 줄로
-    const calm = fxCalm(), info = fxOf(o);
+    const calm = fxCalm(), info = fxOf(o, { zen: nameOf(dw('ZEN')) });
     r3.fx(o, { reduced: calm });
     if (!calm) office.react(reactPlan(info.fx, { zen: dw('ZEN'), meet: Object.entries(office.people).filter(([, p]) => p.atMeet || p.atSell).map(([k]) => k), has: k => !!office.people[k] }));
     const sr = $('#fx-sr'); if (sr) sr.textContent = info.sr; // 화면 읽기용 한 줄
     return undefined;
   },
 });
-function fxPop(o) { if (fxRoute({ r3: office.r3, on: fxSet() }) === '3d') fxq.push(o); else pxPop(o); }
+// 🧭 3D 가 꺼지면(오류·GPU 뺏김·⚙ 끔) 줄에 남은 것을 먼저 픽셀 팝업으로 → 순서 그대로 · 3D 연출·결과판도 바로 치움
+function fxFlush() { fxq.flush(pxPop); try { office.r3?.fxClear?.(); } catch { /* 그림만 */ } }
+function fxPop(o) { if (fxRoute({ r3: office.r3, on: fxSet() }) === '3d') { fxq.push(o); return; } if (fxq.length || fxq.busy) fxFlush(); pxPop(o); }
 document.addEventListener?.('visibilitychange', () => fxq.kick());
 window.__fxPop = fxPop; window.__fxq = fxq; // 테스트용
 
@@ -1541,7 +1543,7 @@ $('#settings').onsubmit = ev => {
   if (f.elements.office3d) c.office3d = f.elements.office3d.value !== 'false'; // 🏢 v193 3D 사무실
   if (f.elements.srvMode) c.srvMode = f.elements.srvMode.value === 'view' ? 'view' : 'off'; // ☁️ v226 서버 보기
   if (f.elements.groupReview) c.groupReview = f.elements.groupReview.value !== 'false'; // 🗣 v220 단체 복기
-  if (f.elements.fx3d) c.fx3d = f.elements.fx3d.value !== 'false'; // 🏆 v226.13 3D 결과 연출
+  if (f.elements.fx3d) { c.fx3d = f.elements.fx3d.value !== 'false'; if (!c.fx3d) fxFlush(); } // 🏆 v226.13 3D 결과 연출 (끄면 바로 치움)
   if (f.elements.autoSleepMin) c.autoSleepMin = [5, 10, 30].includes(+f.elements.autoSleepMin.value) ? +f.elements.autoSleepMin.value : 0; // 🌙 v193 자동 절전
   tgFormSave(f, c); // ✈️ v216 텔레그램 알림 (토큰·채팅 ID 는 이 폰 설정에만)
   for (const k of NUMS) { const v = Number(f.elements[k].value); if (!Number.isFinite(v)) continue; if (k in c.schedule) c.schedule[k] = v; else c[k] = v; }
@@ -1778,7 +1780,7 @@ function enterSleep(by = 'manual') {
 }
 function exitSleep() {
   if ($('#sleep').classList.contains('hide')) return;
-  $('#sleep').classList.add('hide'); office.paused = false; clearInterval(sleepT); sleepT = null; lastTouch = Date.now(); render(); // 🌙 깨면(알람·오토 끝 포함) 자동 절전 시간 처음부터
+  $('#sleep').classList.add('hide'); office.paused = false; fxq.kick(); clearInterval(sleepT); sleepT = null; lastTouch = Date.now(); render(); // 🌙 깨면(알람·오토 끝 포함) 자동 절전 시간 처음부터
 }
 function drawSleep() {
   const st = engine.st, au = st.auto?.on ? st.auto : null, box = $('#sleep-box');
