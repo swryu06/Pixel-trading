@@ -62,7 +62,7 @@ srv_busy() {  # 0 = 지금 다시 켜면 손절이 빔 (BUSY = server · phone �
   [ "${PT_FORCE:-}" != 1 ] && command -v node >/dev/null 2>&1 || return 1
   if [ -f /etc/pt-relay/fence-on ]; then FON=1; else FON=0; fi
   TOK0=$(cat /etc/pt-srv/srv-token 2>/dev/null || true)
-  RC0=0; J0=$(curl -fsS --max-time 10 -H "X-PT-Srv: $TOK0" http://127.0.0.1:8790/status 2>/dev/null) || RC0=$?
+  RC0=0; J0=$(printf 'X-PT-Srv: %s\n' "$TOK0" | curl -fsS --max-time 10 -H @- http://127.0.0.1:8790/status 2>/dev/null) || RC0=$?
   # 🔁 v227 반복 검사 4: 답이 늦음(28 = 시간 넘김)은 꺼짐이 아님 → 임대 파일로 판단 (서버·잠든 주인 폰이면 멈춤)
   if [ -z "$J0" ] && [ "$RC0" = 28 ] && [ "$FON" = 1 ]; then J0=$($NH node -e 'try { const l = JSON.parse(require("fs").readFileSync("/var/lib/pt-srv/lease.json", "utf8")); process.stdout.write(JSON.stringify({ ok: false, slow: true, lease: { holder: l.holder, epoch: l.epoch, on: true, policy: l.policy, beatAgoS: null } })); } catch {}' 2>/dev/null || true); fi
   # 🔁 v227 반복 검사 9: 펜스 꺼짐(예전 v226 · 펜스를 안 켠 v227)에서 서버 프로그램이 붙었는데 답이 늦거나(28) 끊김(52·56) → 모름 (v226 이 실전 매매 중일 수 있음 · 다시 켜면 손절 공백) · 연결 안 됨(7)은 꺼짐
@@ -269,7 +269,7 @@ fs.writeFileSync(T, JSON.stringify(o, null, 2), { mode: 0o600 }); fs.renameSync(
   chown pt-srv:pt-srv /etc/pt-srv/secrets.json && chmod 600 /etc/pt-srv/secrets.json
   if [ "$RKC" = 3 ]; then
     echo "🔑 전달 서버 비밀번호가 바뀌어 서버 앱 사본도 맞췄어요"
-    if systemctl is-active --quiet pt-srv 2>/dev/null; then curl -fsS --max-time 40 -X POST -H 'content-type: application/json' -H "X-PT-Srv: $TOK" -d '{"cmd":"keys"}' http://127.0.0.1:8790/cmd >/dev/null 2>&1 || true; fi
+    if systemctl is-active --quiet pt-srv 2>/dev/null; then printf 'X-PT-Srv: %s\n' "$TOK" | curl -fsS --max-time 40 -X POST -H 'content-type: application/json' -H @- -d '{"cmd":"keys"}' http://127.0.0.1:8790/cmd >/dev/null 2>&1 || true; fi
   elif [ "$RKC" != 0 ]; then echo "⚠ 서버 앱의 전달 서버 비밀번호 사본을 못 맞췄어요 → sudo pt-keys (Enter 만)"; fi
 fi
 
@@ -400,7 +400,7 @@ systemctl restart pt-srv
 OK=''
 for i in $(seq 1 40); do
   sleep 3
-  if curl -fsS --max-time 5 -H "X-PT-Srv: $TOK" http://127.0.0.1:8790/status >/dev/null 2>&1; then OK=1; break; fi
+  if printf 'X-PT-Srv: %s\n' "$TOK" | curl -fsS --max-time 5 -H @- http://127.0.0.1:8790/status >/dev/null 2>&1; then OK=1; break; fi
 done
 if [ -z "$OK" ]; then
   echo "❌ 서버 프로그램이 안 켜져요. 최근 기록:"; journalctl -u pt-srv -n 15 --no-pager -o cat 2>/dev/null || true

@@ -72,7 +72,7 @@ test('pt-keys: 숨김 입력 · 값은 환경 변수로만 · 600 · 원자적 �
   // node 부분만 떼서 진짜로 돌려 봄
   const js = s.slice(s.indexOf("node -e '") + 9, s.indexOf("' && SAME=0"));
   assert.match(s, /"cmd":"keys"/, '켜져 있으면 끄지 않고 키만 다시 읽힘');
-  assert.match(s, /X-PT-Srv: \$TOK/);
+  assert.match(s, /printf 'X-PT-Srv: %s\\n' "\$TOK" \| curl [^\n]*-H @-/); // 🔁 v227 반복 검사 14: 토큰은 표준 입력으로
   const dir = mkdtempSync(path.join(tmpdir(), 'ptk-'));
   const F = path.join(dir, 'secrets.json'), TMP = F + '.tmp';
   writeFileSync(F, JSON.stringify({ bithumbKey: 'OLDKEY', bithumbSecret: 'OLDSEC', claudeKey: 'OLDCLAUDE' }));

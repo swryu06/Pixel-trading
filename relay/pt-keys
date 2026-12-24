@@ -81,12 +81,12 @@ unset PT_K_bithumbKey PT_K_bithumbSecret PT_K_claudeKey PT_K_tgToken PT_K_tgChat
 if [ "$SAME" = 3 ]; then
   # 🔁 v227 반복 검사 4: 키는 그대로여도 서버 앱에 한 번 더 읽힘 (지난번에 앱이 답이 없어 못 읽었을 수 있음) · 서버 프로그램은 다시 켜지 않음
   KT=$(cat /etc/pt-srv/srv-token 2>/dev/null || true); R=''
-  if systemctl is-active --quiet pt-srv; then R=$(curl -fsS --max-time 40 -X POST -H 'content-type: application/json' -H "X-PT-Srv: $KT" -d '{"cmd":"keys"}' http://127.0.0.1:8790/cmd 2>/dev/null || true); fi
+  if systemctl is-active --quiet pt-srv; then R=$(printf 'X-PT-Srv: %s\n' "$KT" | curl -fsS --max-time 40 -X POST -H 'content-type: application/json' -H @- -d '{"cmd":"keys"}' http://127.0.0.1:8790/cmd 2>/dev/null || true); fi
   case "$R" in
     *'키 다시 읽음'*) echo "✅ 키 그대로 · 서버 앱이 키를 다시 읽음 (서버는 다시 켜지 않음)" ;;
     *'앱이 켜지면 넣어요'*) echo "✅ 키 그대로 · 서버 앱이 다시 열리는 중이라 열릴 때 키를 읽어요 (1분 뒤 sudo pt-srv-status)" ;;
     *) echo "✅ 키 그대로 · ⚠ 서버 앱이 답이 없어 키를 아직 못 읽혔어요 (서버는 건드리지 않음)"
-       echo "   폰에서 앱을 열어 넘겨받은 뒤(📱 폰 표시) 'sudo systemctl restart pt-srv' 로 다시 켜거나, 1~2분 뒤 다시: sudo pt-keys" ;;
+       echo "   1~2분 뒤 다시: sudo pt-keys · 그래도 안 되면 폰 ⚙ ☁️ 서버 모드 off → 근무 켜기로 넘겨받기(☁️ 이 폰이 매매를 이어받았어요) → sudo pt-srv-stop --reboot" ;; # 🔁 v227 반복 검사 14: raw restart 는 서버가 주인일 때 손절 공백
   esac
   exit 0
 fi
@@ -102,7 +102,7 @@ rs() {
   exit 1
 }
 R=''; RC=0
-if systemctl is-active --quiet pt-srv; then R=$(curl -fsS --max-time 40 -X POST -H 'content-type: application/json' -H "X-PT-Srv: $TOK" -d '{"cmd":"keys"}' http://127.0.0.1:8790/cmd 2>/dev/null) || RC=$?; fi
+if systemctl is-active --quiet pt-srv; then R=$(printf 'X-PT-Srv: %s\n' "$TOK" | curl -fsS --max-time 40 -X POST -H 'content-type: application/json' -H @- -d '{"cmd":"keys"}' http://127.0.0.1:8790/cmd 2>/dev/null) || RC=$?; fi
 # 🔁 v227 반복 검사 4: 답이 늦음(28 = 시간 넘김)은 꺼짐이 아님 → 다시 켜기 전에 매매 주인을 봄 (아래 *)
 [ -z "$R" ] && [ "$RC" = 28 ] && R='앱이 답 없음 (시간 넘김)'
 case "$R" in
@@ -111,7 +111,7 @@ case "$R" in
   '') rs
       echo "✅ 키 저장 · 서버 프로그램이 답이 없어 다시 켬. 1분 뒤 'sudo pt-srv-status' 로 확인하세요." ;;
   *)
-    JRC=0; J=$(curl -fsS --max-time 10 -H "X-PT-Srv: $TOK" http://127.0.0.1:8790/status 2>/dev/null) || JRC=$?
+    JRC=0; J=$(printf 'X-PT-Srv: %s\n' "$TOK" | curl -fsS --max-time 10 -H @- http://127.0.0.1:8790/status 2>/dev/null) || JRC=$?
     # 🔁 반복 검사 4: 상태도 늦으면 임대 파일로 (서버·잠든 주인 폰이면 다시 켜지 않음)
     if [ -z "$J" ] && [ "$JRC" = 28 ]; then J=$(node -e 'try { const l = JSON.parse(require("fs").readFileSync("/var/lib/pt-srv/lease.json", "utf8")); process.stdout.write(JSON.stringify({ ok: false, lease: { holder: l.holder, on: true, policy: l.policy, beatAgoS: null } })); } catch {}' 2>/dev/null || true); fi
     # 🔁 반복 검사 3: 주인 폰이 잠들어 있어도(서버가 곧 넘겨받아야 함) · 펜스 없이 서버가 실전 매매 중이어도 다시 켜지 않음 (켜진 뒤 1분 넘게 손절 공백)

@@ -269,6 +269,13 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
   //  그사이 서버가 넘겨받았으면 이 폰 표시 파일이 없어 예비가 막음 (pt_fenced · 번호 없음) → 두 번 팔지 않음
   const srvDown = r => !!r && r.status >= 502 && r.status <= 504 && (!r.j || typeof r.j !== 'object');
   function keepOnSrvDown() {
+    // 🔁 v227 반복 검사 14: 앱을 새로 켰는데(iOS 가 끈 뒤 · 아직 서버 답을 못 들음) 서버 프로그램이 꺼져 있음 → 저장된 주인 번호(받아 넣었던 것)로 주인 그대로
+    //  두 번 주문 걱정 없음: Caddy 예비가 표시 파일(phone-번호-기기)로 판단 · 그사이 다른 쪽이 가졌으면 표시가 없어 막힘 · 새 매수는 예비가 막음 (pt_nobuy)
+    //  서버 프로그램이 돌아오면 첫 hb·lease 답으로 확인 (아니면 lost)
+    if (side === 'phone' && L.on === true && !L.me && !L.imported && !L.known && !L.wanting && !reqBusy) {
+      const ep = persistedMe();
+      if (ep > 0 && !(L.epoch > ep)) { L.me = true; L.epoch = ep; L.holder = 'phone'; bump(); }
+    }
     if (side !== 'phone' || L.on !== true || L.imported || !L.me || !(L.epoch > 0) || persistedMe() !== L.epoch) return;
     L.imported = true; L.unconf = false; L.msg = LMSG.SRV_DOWN; apply();
   }

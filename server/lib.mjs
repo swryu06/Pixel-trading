@@ -186,7 +186,7 @@ export async function handle(req, ctx) {
     if (typeof ctx.tg === 'function') extra.tg = !!ctx.tg(); // 🔁 v227 반복 검사 2: 서버에 텔레그램이 있나 (값은 절대 안 넣음 · 참/거짓만)
     if (ctl) {
       const P = ctl.lastPhone; // 🧰 마지막으로 본 v227 폰 (펜스 켜기 전 확인용)
-      extra.lease = { ...ctl.summary(), on: ctl.fenceOn(), policy: ctl.lease.policy, scope: ctl.lease.scope, ...(typeof ctl.phoneBeat === 'function' ? ctl.phoneBeat() : { beatAgoS: ctl.lease.holder === 'phone' ? Math.round(((ctl.now ? ctl.now() : Date.now()) - ctl.beatAt) / 1e3) : null }),
+      extra.lease = { ...ctl.summary(), on: ctl.fenceOn(), policy: ctl.lease.policy, scope: ctl.lease.scope, ready: ctl.readyEp === ctl.lease.epoch /* 🔁 v227 반복 검사 14: 주인 폰이 받아 넣기를 끝냈나 (pt-srv-stop 이 받는 중에 끄지 않게) */, ...(typeof ctl.phoneBeat === 'function' ? ctl.phoneBeat() : { beatAgoS: ctl.lease.holder === 'phone' ? Math.round(((ctl.now ? ctl.now() : Date.now()) - ctl.beatAt) / 1e3) : null }),
         seenAgoS: P ? Math.round(((ctl.now ? ctl.now() : Date.now()) - P.at) / 1e3) : null, seenProto: P ? P.proto : 0, seenPolicy: P ? P.policy : '' };
     }
     try {

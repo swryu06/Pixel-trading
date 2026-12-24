@@ -13,7 +13,7 @@ TOK=$(cat /etc/pt-srv/srv-token 2>/dev/null || true)
 
 # 폰 확인: 0 = 2분 안에 v227 폰을 봄 또는 이미 누가 매매 주인 · 1 = 아직 · 2 = 서버 프로그램이 답 없음
 seen() {
-  J=$(curl -fsS --max-time 10 -H "X-PT-Srv: $TOK" http://127.0.0.1:8790/status 2>/dev/null || true)
+  J=$(printf 'X-PT-Srv: %s\n' "$TOK" | curl -fsS --max-time 10 -H @- http://127.0.0.1:8790/status 2>/dev/null || true)
   [ -n "$J" ] || return 2
   printf '%s' "$J" | node -e '
 let s = ""; process.stdin.on("data", d => s += d).on("end", () => {
@@ -28,7 +28,7 @@ let s = ""; process.stdin.on("data", d => s += d).on("end", () => {
 
 # 지금 매매 주인 (서버 프로그램에게 묻고 · 답이 없으면 lease.json) → phone | server | none | ''
 holder() {
-  J=$(curl -fsS --max-time 10 -H "X-PT-Srv: $TOK" http://127.0.0.1:8790/status 2>/dev/null || true)
+  J=$(printf 'X-PT-Srv: %s\n' "$TOK" | curl -fsS --max-time 10 -H @- http://127.0.0.1:8790/status 2>/dev/null || true)
   H=''
   [ -n "$J" ] && H=$(printf '%s' "$J" | node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { try { const l = JSON.parse(s).lease; process.stdout.write(String((l && l.holder) || "")); } catch {} });' 2>/dev/null || true)
   [ -n "$H" ] || H=$(node -e 'try { const l = JSON.parse(require("fs").readFileSync("/var/lib/pt-srv/lease.json", "utf8")); process.stdout.write(String(l.holder || "")); } catch {}' 2>/dev/null || true)

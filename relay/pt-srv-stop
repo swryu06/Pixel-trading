@@ -18,37 +18,65 @@ go() {
   else systemctl stop pt-srv && echo "✅ 서버 프로그램 꺼짐 · 다시 켜기: sudo systemctl start pt-srv"; fi
 }
 [ -n "$FORCE" ] && { echo "⚠ 확인 없이 끕니다"; go; exit 0; }
-if [ ! -f "$FLAG" ]; then
-  echo "펜스 꺼짐 → 폰이 v226 처럼 혼자 매매 (서버 앱이 매매 중이면 먼저 서버 카드에서 보유를 팔고 근무를 끄세요)"; go; exit 0
-fi
 TOK=$(cat /etc/pt-srv/srv-token 2>/dev/null || true)
-# 지금 매매 주인 · 정책 · 서버 앱 보유 수 → "holder policy npos" (서버 프로그램이 답 없으면 lease.json · 보유 수는 ?)
+# 🔁 v227 반복 검사 14: 토큰은 명령줄(argv · ps 에 보임)이 아니라 표준 입력으로 curl 에 넘김
+SRC=0; J=''
+st() { SRC=0; J=$(printf 'X-PT-Srv: %s\n' "$TOK" | curl -fsS --max-time 10 -H @- http://127.0.0.1:8790/status 2>/dev/null) || SRC=$?; }
+# 지금 매매 주인 · 정책 · 서버 앱 보유 수 · 주인 폰이 받아 넣기를 끝냈나 · 결과 모르는 주문 수 · 앱 답 · 근무 · 실전
+#  (st 를 먼저 · $(look) 은 다른 셸이라 SRC 를 못 넘김)
+#  → "holder policy npos ready intents ok run live" (모르면 ? · 서버 프로그램이 답 없으면 lease.json + ready.json)
 look() {
-  J=$(curl -fsS --max-time 10 -H "X-PT-Srv: $TOK" http://127.0.0.1:8790/status 2>/dev/null || true)
   printf '%s' "$J" | PT_LF="$LEASE_FILE" node -e '
 let s = ""; process.stdin.on("data", d => s += d).on("end", () => {
+  const fs = require("fs"), path = require("path");
   let o = null; try { o = JSON.parse(s); } catch {}
-  let l = o && o.lease, n = o && Array.isArray(o.positions) ? o.positions.length : "?";
-  if (!l) { try { l = JSON.parse(require("fs").readFileSync(process.env.PT_LF, "utf8")); } catch { l = null; } }
-  process.stdout.write([(l && l.holder) || "?", (l && l.policy) || "?", n].join(" "));
-});' 2>/dev/null || printf '? ? ?'
+  let l = o && o.lease, n = o && o.ok === true && Array.isArray(o.positions) ? o.positions.length : "?";
+  let i = o && o.ok === true && Number.isInteger(o.intents) ? o.intents : "?", r = l && typeof l.ready === "boolean" ? (l.ready ? 1 : 0) : "?";
+  if (!l) {
+    try { l = JSON.parse(fs.readFileSync(process.env.PT_LF, "utf8")); } catch { l = null; }
+    if (l) { let e = -1; try { e = JSON.parse(fs.readFileSync(path.join(path.dirname(process.env.PT_LF), "ready.json"), "utf8")).epoch; } catch {} r = Number.isInteger(e) && e === l.epoch ? 1 : 0; }
+  }
+  process.stdout.write([(l && l.holder) || "?", (l && l.policy) || "?", n, r, i, o && o.ok === true ? 1 : 0, o && o.running ? 1 : 0, o && o.mode === "live" ? 1 : 0].join(" "));
+});' 2>/dev/null || printf '? ? ? ? ? 0 0 0'
 }
+set -f # 🔁 v227 반복 검사 14: ? 가 지금 폴더의 파일 이름으로 바뀌지 않게
+if [ ! -f "$FLAG" ]; then
+  # 🔁 v227 반복 검사 14: 펜스 꺼짐 → 서버 앱이 v226 처럼 실전 매매 중이고 보유가 있으면 끄지 않음 (끄면 그 보유는 손절이 없음)
+  st; set -- $(look)
+  if [ "$SRC" = 7 ]; then echo "펜스 꺼짐 · 서버 프로그램이 이미 안 돌아요 → 끕니다"; go; exit 0; fi
+  if [ "${6:-0}" != 1 ]; then echo "❌ 펜스 꺼짐 · 서버 앱이 답을 안 해 보유를 알 수 없어 안 껐어요 (조금 뒤 다시 · 보유가 없는 걸 알면 sudo pt-srv-stop --force)"; exit 1; fi
+  if [ "${7:-0}" = 1 ] && [ "${8:-0}" = 1 ] && [ "${3:-?}" != 0 ] && [ "${1:-?}" != phone ]; then
+    echo "❌ 펜스 꺼짐 · ☁️ 서버 앱이 실전 매매 중이고 보유가 '${3:-?}' 개라 안 껐어요 (끄면 그 보유는 손절이 없어요)."
+    echo "   서버 카드에서 보유를 팔고 근무를 끈 뒤 다시 · 보유가 없으면 sudo pt-srv-stop --force${REBOOT:+ --reboot}"
+    exit 1
+  fi
+  echo "펜스 꺼짐 · 서버 앱은 실전 보유 없음 → 끕니다 (폰이 v226 처럼 혼자 매매)"; go; exit 0
+fi
 why() {
   echo "   아이폰 하나로 하려면 (SSH 로 오는 동안 앱이 잠들어도 서버가 다시 넘겨받지 않게):"
   echo "   1) 폰 앱 ⚙ ☁️ 서버 모드 → off → 저장"
-  echo "   2) 근무 켜기로 넘겨받기 → 배지가 📱 폰 이 될 때까지 (1분쯤)"
+  echo "   2) 근무 켜기로 넘겨받기 → ☁️ 이 폰이 매매를 이어받았어요 알림이 뜰 때까지 앱을 연 채로 (1분쯤)"
   echo "   3) 이 화면으로 돌아와 다시: sudo pt-srv-stop${REBOOT:+ --reboot}"
   echo "   (보유가 하나도 없으면: sudo pt-srv-stop --force${REBOOT:+ --reboot})"
 }
-set -- $(look); H=${1:-?}; P=${2:-?}; N=${3:-?}
-if [ "$H" = phone ] && [ "$P" = off ]; then
-  sleep 2; set -- $(look) # 끄기 바로 전에 한 번 더
-  if [ "${1:-?}" = phone ] && [ "${2:-?}" = off ]; then
+st; set -- $(look); H=${1:-?}; P=${2:-?}; N=${3:-?}; R=${4:-?}; I=${5:-?}
+# 🔁 v227 반복 검사 14: 폰이 주인이어도 받아 넣기(ready)를 끝내야 끔 (받는 중에 끄면 폰은 서버 프로그램 없이 못 받아 넣어 아무 주문도 못 함)
+if [ "$H" = phone ] && [ "$P" = off ] && [ "$R" = 1 ]; then
+  sleep 2; st; set -- $(look) # 끄기 바로 전에 한 번 더
+  if [ "${1:-?}" = phone ] && [ "${2:-?}" = off ] && [ "${4:-?}" = 1 ]; then
     echo "📱 폰이 매매 주인 · 서버 모드 off → 끕니다 (꺼진 동안 폰은 매도·손절·취소만)"; go; exit 0
   fi
-  H=${1:-?}; P=${2:-?}; N=${3:-?}
+  H=${1:-?}; P=${2:-?}; N=${3:-?}; R=${4:-?}; I=${5:-?}
 fi
-if [ "$H" = none ] && [ "$N" = 0 ]; then echo "매매 주인 없음 · 서버 앱 보유 없음 → 끕니다"; go; exit 0; fi
+if [ "$H" = none ] && [ "$N" = 0 ] && [ "$I" = 0 ]; then echo "매매 주인 없음 · 서버 앱 보유 없음 → 끕니다"; go; exit 0; fi
+if [ "$H" = phone ] && [ "$P" = off ]; then
+  echo "❌ 📱 폰이 아직 이어받는 중이라 안 껐어요 (지금 끄면 폰이 받아 넣지 못해 아무 주문도 못 내요)."
+  echo "   폰 앱을 연 채로 ☁️ 이 폰이 매매를 이어받았어요 알림이 뜬 뒤 다시: sudo pt-srv-stop${REBOOT:+ --reboot}"
+  exit 1
+fi
+if [ "$H" = none ] && [ "$N" = 0 ] && [ "$I" != 0 ]; then
+  echo "❌ 결과 모르는 주문이 '$I' 건 남아 있어 안 껐어요 (산 코인일 수 있어요 · 서버가 맞출 때까지 1~2분 기다리거나 폰 근무를 켜세요)."; why; exit 1
+fi
 case "$H" in
   server) echo "❌ 지금 ☁️ 서버가 매매 주인이라 안 껐어요 (끄면 다시 켤 때까지 아무도 손절을 못 내요 · 폰도 막힘)." ;;
   phone) echo "❌ 📱 폰이 주인이지만 폰 서버 모드가 '$P' 라 안 껐어요 (이어 매매·보기만이면 폰이 잠든 지 15초 뒤 서버가 다시 넘겨받음 → 그때 꺼지면 아무도 손절을 못 내요)." ;;

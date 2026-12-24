@@ -15,7 +15,8 @@ function rig() {
   sh('curl', `[ -s "${d}/status" ] || exit 7\ncat "${d}/status"`);
   sh('systemctl', `echo "SYSTEMCTL $*"`);
   sh('sleep', 'exit 0');
-  const run = (args, { status = null, lease = null, fence = true } = {}) => {
+  const run = (args, { status = null, lease = null, fence = true, ready = null } = {}) => {
+    rmSync(path.join(d, 'ready.json'), { force: true }); if (ready != null) writeFileSync(path.join(d, 'ready.json'), JSON.stringify({ epoch: ready }));
     rmSync(path.join(d, 'status'), { force: true }); rmSync(path.join(d, 'lease.json'), { force: true }); rmSync(path.join(d, 'fence-on'), { force: true });
     if (status) writeFileSync(path.join(d, 'status'), JSON.stringify(status));
     if (lease) writeFileSync(path.join(d, 'lease.json'), JSON.stringify(lease));
@@ -29,7 +30,7 @@ function rig() {
 test('🔁 13: pt-srv-stop · 폰이 주인이고 서버 모드 off 일 때만 끔 (이어 매매면 SSH 로 오는 동안 서버가 다시 넘겨받으므로 거절)', () => {
   const R = rig();
   try {
-    const st = (holder, policy, n = 1) => ({ ok: true, positions: Array(n).fill({}), lease: { holder, policy, epoch: 3, phase: 'held', on: true } });
+    const st = (holder, policy, n = 1) => ({ ok: true, positions: Array(n).fill({}), intents: 0, lease: { holder, policy, epoch: 3, phase: 'held', on: true, ready: true } }); // 🔁 14: ready · intents
     let r = R.run([], { status: st('phone', 'off') });
     assert.equal(r.code, 0, r.out); assert.match(r.out, /SYSTEMCTL stop pt-srv/);
     r = R.run(['--reboot'], { status: st('phone', 'off') });
@@ -43,7 +44,7 @@ test('🔁 13: pt-srv-stop · 폰이 주인이고 서버 모드 off 일 때만 �
     r = R.run([], { status: st('none', 'off', 0) }); assert.equal(r.code, 0, r.out); // 보유 없음
     // 서버 프로그램이 답 없음 → lease.json · 서버가 주인이면 거절
     r = R.run([], { lease: { holder: 'server', policy: 'handoff', epoch: 4 } }); assert.equal(r.code, 1); assert.match(r.out, /☁️ 서버가 매매 주인/);
-    r = R.run([], { lease: { holder: 'phone', policy: 'off', epoch: 4 } }); assert.equal(r.code, 0, r.out);
+    r = R.run([], { lease: { holder: 'phone', policy: 'off', epoch: 4 }, ready: 4 }); assert.equal(r.code, 0, r.out);
     r = R.run([]); assert.equal(r.code, 1); assert.match(r.out, /알 수 없어/);
     r = R.run([], { status: st('server', 'handoff'), fence: false }); assert.equal(r.code, 0, r.out); // 펜스 꺼짐: 예전처럼
     r = R.run(['--force'], { status: st('server', 'handoff') }); assert.equal(r.code, 0); assert.match(r.out, /SYSTEMCTL stop pt-srv/);

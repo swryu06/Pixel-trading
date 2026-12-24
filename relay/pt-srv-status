@@ -8,7 +8,7 @@ case "$MEM" in ''|*[!0-9]*) ;; *) echo "앱 메모리: $((MEM / 1048576))MB" ;; 
 free -m | awk '/^Mem:/{print "서버 메모리: " $3 "/" $2 "MB 사용"} /^Swap:/{print "스왑: " $3 "/" $2 "MB"}'
 [ -s /etc/pt-srv/secrets.json ] && echo "키 파일: 있음" || echo "키 파일: 없음 (sudo pt-keys)"
 TOK=$(cat /etc/pt-srv/srv-token 2>/dev/null || true)
-JRC=0; J=$(curl -fsS --max-time 10 -H "X-PT-Srv: $TOK" http://127.0.0.1:8790/status 2>/dev/null) || JRC=$?
+JRC=0; J=$(printf 'X-PT-Srv: %s\n' "$TOK" | curl -fsS --max-time 10 -H @- http://127.0.0.1:8790/status 2>/dev/null) || JRC=$?
 [ -f /etc/pt-relay/fence-on ] && echo "펜스: 켜짐" || echo "펜스: 꺼짐 (폰 혼자 매매 · v226 처럼)"
 if [ -z "$J" ] && [ "$JRC" = 28 ]; then echo "앱: 서버 프로그램이 10초 넘게 답이 없어요 (켜져 있지만 느림 · 메모리 부족일 수 있어요 · 잠시 뒤 다시)"
   # 🔁 v227 반복 검사 4: 느림은 꺼짐이 아님 → '켜세요' 안내 없이 매매하는 쪽만
