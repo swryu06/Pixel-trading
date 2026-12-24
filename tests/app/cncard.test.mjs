@@ -42,8 +42,8 @@ test('🤝 관망 회의: 합의 있는 후보 전부 · k 큰 순 → 기대 �
   mem.clear();
   const o = io(), r = await runResearch(fakeLLM({}, PICKS), ctx(0.45), o);
   assert.equal(r.reason, 'weak');
-  assert.equal(o.alls.length, 1);
-  const d = o.alls[0];
+  assert.equal(o.alls.length, 2, '회의 처음 + 🔍 v223 토론 안 한 이유를 붙여 한 번 더');
+  const d = o.alls[1]; assert.equal(d.wv, 1);
   assert.deepEqual(d.rows.map(x => x.m), ['KRW-BBB', 'KRW-CCC', 'KRW-AAA']);
   assert.deepEqual(d.rows.map(x => x.nm), ['비비', '씨씨', '에이']);
   assert.equal(d.rows[0].raw, 1); assert.ok(!d.rows[1].raw);

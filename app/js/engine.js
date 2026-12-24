@@ -1204,6 +1204,7 @@ export class Engine {
     } finally {
       if (bsSnap) { try { this.bsTick?.(bsSnap, ph, Date.now(), bsC); } catch { /* 🌵 v196 가뭄 자동 완화 (후보 있는 회의가 3시간 이어졌는데 새 매수 없음 → 한 단계) */ } }
       try { this.fnEnd?.(J.lastOutcome()); } catch { /* 📉 v202 깔때기 기록만 */ }
+      try { this.ui.meetEnd?.(J.lastOutcome()); } catch { /* 🔍 v223 합의 카드 '왜 안 샀나' (그림만) */ }
       if (this.st.positions.some(p => p.scout)) { this.scoutId = null; this.keepScout(); } // 회의가 중간에 실패해도 선발대는 보통 포지션으로
       this.busy = false; this.ui.busy('SIM', false); this.ui.stage('', -1); this.save();
     }
