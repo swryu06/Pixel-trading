@@ -1,22 +1,25 @@
+import { readFileSync } from 'node:fs';
+import { atomicWrite } from './mode.mjs';
+import { fnv2 } from './synccore.mjs';
 // ☁️ 24시간 매매 서버: runner 가 쓰는 순수 함수 (테스트 가능, 네트워크·브라우저 없음)
-// pt-srv-ver: srv-4  (runner.mjs · lib.mjs · package.json 이 같아야 설치됨)
+// pt-srv-ver: srv-5  (runner.mjs · lib.mjs · mode.mjs · stream.mjs · mirror.mjs · synccore.mjs · package.json 이 같아야 설치됨)
 // 키·비밀번호는 절대 밖으로 내보내지 않음: 상태 응답·설정 명령·로그 모두 여기서 걸러짐
 
 // app/js/backup.js SECRET_KEYS 와 같아야 함 (테스트가 확인)
-export const SECRET_KEYS = ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey', 'tgToken', 'tgChat'];
+export const SECRET_KEYS = ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey', 'tgToken', 'tgChat', 'fenceTok'];
 // 폰에서 보낸 설정으로 서버 쪽 값이 바뀌면 안 되는 것 (키 + 서버 주소)
 export const STRIP_KEYS = new Set([...SECRET_KEYS, 'relayIP']);
 // 상태 응답에서 이름만 봐도 비밀인 칸은 통째로 뺌
-const SECRET_NAME = /secret|token|apikey|api_key|password|passwd|relaykey|privatekey/i;
+const SECRET_NAME = /secret|token|apikey|api_key|password|passwd|relaykey|privatekey|fencetok/i;
 
-export const SRV_VER = 'srv-4';
-// 폰에서 오는 명령. lease = (펜스 꺼짐일 때만) 폰이 실전 매매 중이라는 알림 · 펜스 켜짐이면 아무것도 안 함 · update = 대표님이 누를 때만 새 앱으로
-export const CMDS = new Set(['start', 'stop', 'auto', 'pause', 'resume', 'reload', 'settings', 'lease', 'update']);
+export const SRV_VER = 'srv-5';
+// 폰에서 오는 명령 (☁️ v228) · 버튼마다 하나 · cid 로 두 번 실행 안 함
+export const CMDS = new Set(['start', 'stop', 'pause', 'resume', 'auto', 'analyze', 'settings', 'sell', 'adopt', 'extsell', 'ackAudit', 'reload', 'update']);
 // 같은 서버 안(pt-keys)에서만: 키 파일 다시 읽기 (Caddy 를 거친 요청은 거절)
 export const LOCAL_CMDS = new Set(['keys']);
-// 서버가 새로 사기 시작하는 명령: 펜스 켜짐이면 임대(T6)로 · 꺼짐이면 v226 처럼 폰 실전 알림으로 거절
-export const BUY_CMDS = new Set(['start', 'auto', 'resume']);
-export const LEASE = { freshMs: 90e3, bootHoldMs: 10 * 60e3 };
+// 서버 모드가 켜져 있어야 하는 명령 (새로 사기 시작 · 서버가 주문)
+export const BUY_CMDS = new Set(['start', 'auto', 'resume', 'analyze']);
+export const TRADE_CMDS = new Set(['sell', 'adopt', 'extsell']);
 export const BODY_MAX = 64 * 1024;
 export const PORT = 8790;
 
@@ -46,7 +49,7 @@ export function redactValues(text, values = []) {
 export const secretValues = obj => plain(obj) ? Object.values(obj).filter(v => typeof v === 'string' && v.trim().length >= 6).map(v => v.trim()) : [];
 
 // 🔁 v227 반복 검사: 거울·상태에서 가릴 값은 진짜 키만 (채팅 번호·서버 주소처럼 숫자로만 된 값은 숫자 속을 깨뜨림)
-export const CRED_FIELDS = ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey', 'tgToken'];
+export const CRED_FIELDS = ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey', 'tgToken', 'fenceTok'];
 export const maskValues = obj => plain(obj) ? CRED_FIELDS.map(f => obj[f]).filter(v => typeof v === 'string' && v.trim().length >= 8 && !/^[\d.]+$/.test(v.trim())).map(v => v.trim()) : [];
 
 // JSON 값 안의 글자(와 칸 이름)만 고침 · 숫자·구조는 그대로라 늘 올바른 JSON
@@ -63,18 +66,55 @@ export function sanitizeStatus(st, values = []) {
   return maskLeaves(JSON.parse(JSON.stringify(clean)), s => redactValues(s, values));
 }
 
-// 폰에서 온 명령 검사 → {cmd, settings?} 또는 {err}
+// 폰에서 온 명령 검사 → { cmd, arg?, cid?, dev? } 또는 { err }
+const MKT = /^KRW-[A-Z0-9]{1,20}$/;
+const CID_RE = /^[A-Za-z0-9_-]{1,40}$/;
+const num = (v, lo, hi) => (Number.isFinite(+v) && v !== null && v !== '' ? Math.min(hi, Math.max(lo, +v)) : null);
 export function parseCmd(raw) {
   let b;
   try { b = typeof raw === 'string' ? JSON.parse(raw || '{}') : raw; } catch { return { err: 'JSON 아님' }; }
   if (!plain(b)) return { err: 'JSON 아님' };
   const cmd = String(b.cmd || '');
   if (!CMDS.has(cmd) && !LOCAL_CMDS.has(cmd)) return { err: '모르는 명령' };
-  // 오토는 켜기/끄기를 정해서 보냄 (두 번 눌러도 뒤집히지 않게) · on 이 없으면 앱이 바꿈
-  if ((cmd === 'auto' || cmd === 'lease') && typeof b.on === 'boolean') return { cmd, arg: { on: b.on } };
-  if (cmd !== 'settings') return { cmd };
-  if (!plain(b.settings)) return { err: '설정 없음' };
-  return { cmd, settings: stripSecrets(b.settings) };
+  const out = { cmd };
+  if (b.cid != null) { if (typeof b.cid !== 'string' || !CID_RE.test(b.cid)) return { err: 'cid 모양이 틀려요' }; out.cid = b.cid; }
+  if (typeof b.dev === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(b.dev)) out.dev = b.dev;
+  const a = plain(b.arg) ? b.arg : {};
+  switch (cmd) {
+    case 'auto': {
+      // 켜기/끄기를 정해서 보냄 (두 번 눌러도 뒤집히지 않게) · on 이 없으면 앱이 바꿈
+      const on = typeof a.on === 'boolean' ? a.on : typeof b.on === 'boolean' ? b.on : undefined;
+      const arg = {};
+      if (on !== undefined) arg.on = on;
+      if (Array.isArray(a.coins)) arg.coins = a.coins.filter(m => typeof m === 'string' && MKT.test(m)).slice(0, 50);
+      for (const [k, lo, hi] of [['maxBuys', 0, 100], ['untilMs', 0, 9e15], ['minConf', 0, 100]]) { const v = num(a[k], lo, hi); if (v != null) arg[k] = v; }
+      if (typeof a.sellAtEnd === 'boolean') arg.sellAtEnd = a.sellAtEnd;
+      if (Object.keys(arg).length) out.arg = arg;
+      return out;
+    }
+    case 'settings': {
+      const p = plain(a.patch) ? a.patch : plain(b.settings) ? b.settings : null;
+      if (!p) return { err: '설정 없음' };
+      out.arg = { patch: stripSecrets(p) };
+      return out;
+    }
+    case 'sell': case 'ackAudit':
+      if (typeof a.m !== 'string' || !MKT.test(a.m)) return { err: '코인 이름이 틀려요' };
+      out.arg = { m: a.m }; return out;
+    case 'extsell':
+      if (typeof a.m !== 'string' || !MKT.test(a.m)) return { err: '코인 이름이 틀려요' };
+      out.arg = { m: a.m, ...(typeof a.uuid === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(a.uuid) ? { uuid: a.uuid } : {}), ...(Number.isFinite(+a.at) ? { at: +a.at } : {}) };
+      return out;
+    case 'adopt': {
+      if (!Array.isArray(a.positions) || !a.positions.length || a.positions.length > 20) return { err: '보유 목록이 없어요' };
+      const ps = a.positions.filter(p => plain(p) && typeof (p.market ?? p.m) === 'string' && MKT.test(p.market ?? p.m)).map(p => stripSecrets(p));
+      if (ps.length !== a.positions.length) return { err: '보유 모양이 틀려요' };
+      out.arg = { positions: JSON.parse(JSON.stringify(ps)) };
+      return out;
+    }
+    case 'stop': if (typeof a.hard === 'boolean') out.arg = { hard: a.hard }; return out;
+    default: return out;
+  }
 }
 
 // sw.js 의 const V = '...' 읽기
@@ -105,153 +145,258 @@ export function decideWatch(s) {
 }
 
 // 새 앱 버전: 알아서 바꾸지 않음 (실전 돈) · 폰에서 대표님이 '새 앱 받기' 를 눌렀을 때만
-// s = { curV, newV }
 export function decideUpdate(s) {
   if (!s.newV || !s.curV || s.newV === s.curV) return { reload: false, why: 'same' };
   return { reload: true, why: 'update' };
 }
 
-// 폰 실전 매매 알림(lease)이 아직 살아 있나
-export const leaseFresh = (at, now = Date.now()) => Number(at) > 0 && now - Number(at) < LEASE.freshMs;
-// 서버가 켜질 때: 최근 10분 안에 폰이 실전 매매 중이었으면 새 매수 멈춤으로 시작
-export const leaseHold = (at, now = Date.now()) => Number(at) > 0 && now - Number(at) < LEASE.bootHoldMs;
-// 서버가 지금 실전으로 사고 있나 (근무 켜짐 · 실전 · 새 매수 멈춤 아님)
-export const tradingLive = st => !!(st && st.running && st.mode === 'live' && !st.paused);
+// ☁️ v228 크롬 메모리 정리: 보유·주문 없고 한가할 때 (55% 넘음 또는 하루 지나고 새벽 3~6시) · 아주 많으면(80%) 보유가 있어도 손절까지 2% 넘게 남았을 때만
+// s = { rssMB, totalMB, upMs, sinceRecycleMs, kstHour, flat, idle, meeting, minStopDistPct (보유 없으면 null) }
+export const RECYCLE = { softPct: 55, hardPct: 80, ageMs: 24 * 3600e3, minDistPct: 2, nightFrom: 3, nightTo: 6 };
+export function decideRecycle(s) {
+  const pct = s.totalMB > 0 ? (s.rssMB / s.totalMB) * 100 : 0;
+  if (!s.idle || s.meeting) return { go: false, why: 'busy', pct };
+  const night = s.kstHour >= RECYCLE.nightFrom && s.kstHour < RECYCLE.nightTo;
+  const old = (s.sinceRecycleMs ?? s.upMs ?? 0) > RECYCLE.ageMs;
+  if (s.flat) {
+    if (pct > RECYCLE.softPct) return { go: true, why: 'mem', pct };
+    if (old && night) return { go: true, why: 'age', pct };
+    return { go: false, why: 'ok', pct };
+  }
+  if (pct > RECYCLE.hardPct) {
+    if (s.minStopDistPct != null && s.minStopDistPct >= RECYCLE.minDistPct) return { go: true, why: 'critical', pct, held: true };
+    return { go: false, why: 'wait-stop', pct, warn: true };
+  }
+  return { go: false, why: 'held', pct };
+}
 
-// 페이지 속 ptSrv 를 부르는 다리 (page.evaluate 만 씀)
+// ☁️ v228 잔고 대조 (5분): 서버 보유 수량 vs 빗썸 (balance+locked) · 5,000원 아래 먼지 · 주문 중인 코인은 뺌
+// pos = [{ m, q }] · accounts = 빗썸 /v1/accounts · intents = [m] · prices = { m: 원 }
+export const AUDIT = { dustKrw: 5000, everyMs: 5 * 60e3, strikes: 2, dedupeMs: 30 * 60e3, relTol: 0.02 };
+export function auditCompare({ pos = [], accounts = [], intents = [], prices = {} } = {}) {
+  const bit = new Map();
+  for (const a of Array.isArray(accounts) ? accounts : []) {
+    if (!plain(a) || typeof a.currency !== 'string' || a.currency === 'KRW' || a.currency === 'P') continue;
+    const unit = a.unit_currency || 'KRW';
+    bit.set(`${unit}-${a.currency}`, (+a.balance || 0) + (+a.locked || 0));
+  }
+  const srv = new Map();
+  for (const p of Array.isArray(pos) ? pos : []) { const m = p?.m ?? p?.market; if (typeof m === 'string') srv.set(m, (srv.get(m) || 0) + (+(p.q ?? p.qty) || 0)); }
+  const skip = new Set(Array.isArray(intents) ? intents : []);
+  const diffs = [];
+  for (const m of new Set([...srv.keys(), ...bit.keys()])) {
+    if (skip.has(m)) continue;
+    const s = srv.get(m) || 0, b = bit.get(m) || 0, px = +prices[m] || 0;
+    const gap = Math.abs(s - b);
+    if (gap <= Math.max(s, b) * AUDIT.relTol) continue;
+    if (px > 0 && gap * px < AUDIT.dustKrw) continue;
+    if (!(px > 0) && s === 0) continue; // 값 모르는 빗썸 쪽 먼지(에어드롭 등)는 넘김
+    diffs.push({ m, srv: s, bit: b });
+  }
+  return diffs;
+}
+// 두 번 연속 다를 때만 · 코인마다 30분에 한 번 알림 · 확인(ackAudit) 누르면 다시 셈
+export class AuditCtl {
+  constructor({ now = Date.now } = {}) { this.now = now; this.prev = new Set(); this.sent = new Map(); this.hold = new Set(); this.last = { at: 0, ok: true, n: 0, diffs: [] }; }
+  feed(diffs, { resolved = [] } = {}) {
+    const cur = new Set(), out = [];
+    for (const d of diffs || []) {
+      if (resolved.includes(d.m)) continue;
+      cur.add(d.m);
+      if (this.prev.has(d.m)) {
+        this.hold.add(d.m);
+        const t = this.now();
+        if (t - (this.sent.get(d.m) ?? -Infinity) >= AUDIT.dedupeMs) { this.sent.set(d.m, t); out.push(d); }
+      }
+    }
+    for (const m of [...this.hold]) if (!cur.has(m)) this.hold.delete(m);
+    this.prev = cur;
+    this.last = { at: this.now(), ok: !this.hold.size, n: this.hold.size, diffs: (diffs || []).filter(d => this.hold.has(d.m)).slice(0, 20).map(d => ({ m: String(d.m), srv: +d.srv || 0, bit: +d.bit || 0 })) };
+    return out; // 지금 알릴 것
+  }
+  ack(m) { this.hold.delete(m); this.prev.delete(m); this.sent.delete(m); this.last = { ...this.last, ok: !this.hold.size, n: this.hold.size, diffs: (this.last.diffs || []).filter(d => d.m !== m) }; }
+}
+export const auditText = d => `☁️ 서버 보유와 빗썸 잔고가 달라요: ${String(d.m).replace(/^KRW-/, '')} 서버 ${+(+d.srv).toFixed(8)} · 빗썸 ${+(+d.bit).toFixed(8)}`;
+
+// 명령 번호(cid) 기억: 같은 버튼이 두 번 와도 한 번만 실행 (200개 · runner 를 다시 켜도 남음)
+export class CidCache {
+  constructor(file, { max = 200 } = {}) { this.file = file; this.max = max; this.m = new Map(); this.live = new Map(); }
+  load() {
+    try { const a = JSON.parse(readFileSync(this.file, 'utf8')); if (Array.isArray(a)) for (const [k, v] of a.slice(-this.max)) if (typeof k === 'string' && plain(v)) this.m.set(k, v); } catch { /* 처음 */ }
+    return this;
+  }
+  get(cid) { return this.m.get(cid) || null; }
+  set(cid, r) {
+    this.m.delete(cid); this.m.set(cid, r);
+    while (this.m.size > this.max) this.m.delete(this.m.keys().next().value);
+    if (this.file) { try { atomicWrite(this.file, JSON.stringify([...this.m])); } catch { /* 메모리에는 남음 */ } }
+  }
+  // 같은 cid 가 처리 중이면 같은 결과를 기다림
+  async run(cid, fn) {
+    if (!cid) return fn();
+    const old = this.get(cid);
+    if (old) return { ...old, dup: true };
+    if (this.live.has(cid)) return { ...(await this.live.get(cid)), dup: true };
+    const p = (async () => { const r = await fn(); this.set(cid, r); return r; })();
+    this.live.set(cid, p);
+    try { return await p; } finally { this.live.delete(cid); }
+  }
+}
+
+// 페이지 속 ptSrv 를 부르는 다리 (page.evaluate 만 씀) · proto 2
 export function makeBridge(page, { timeoutMs = 20e3 } = {}) {
-  const ev = async (fn, arg) => {
+  const ev = async (fn, arg, ms = timeoutMs) => {
     let t;
-    const late = new Promise((_, no) => { t = setTimeout(() => no(new Error('앱 응답 없음')), timeoutMs); });
+    const late = new Promise((_, no) => { t = setTimeout(() => no(new Error('앱 응답 없음')), ms); });
     try { return await Promise.race([page().evaluate(fn, arg), late]); } finally { clearTimeout(t); }
+  };
+  const call = async (name, arg, ms) => {
+    const r = await ev(([n, a]) => { const f = globalThis.ptSrv?.[n]; if (typeof f !== 'function') throw new Error('앱에 ' + n + ' 없음'); return Promise.resolve(f.call(globalThis.ptSrv, a)).then(x => JSON.stringify(x ?? null)); }, [name, arg ?? null], ms);
+    try { return JSON.parse(r); } catch { return null; }
   };
   return {
     async ready() { try { return !!(await ev(() => !!(globalThis.ptSrv && typeof globalThis.ptSrv.status === 'function'))); } catch { return false; } },
-    async status() {
-      const j = await ev(() => globalThis.ptSrv ? JSON.stringify(globalThis.ptSrv.status()) : null);
-      return j ? JSON.parse(j) : null;
-    },
+    async proto() { try { return +(await ev(() => (globalThis.ptSrv && +globalThis.ptSrv.proto) || 0)) || 0; } catch { return 0; } },
+    async status() { const j = await ev(() => globalThis.ptSrv ? JSON.stringify(globalThis.ptSrv.status()) : null); return j ? JSON.parse(j) : null; },
     async idle() { try { return !!(await ev(() => !!(globalThis.ptSrv && globalThis.ptSrv.idle()))); } catch { return false; } },
     async cmd(name, arg) {
       const r = await ev(([n, a]) => Promise.resolve(globalThis.ptSrv.cmd(n, a)).then(x => JSON.stringify(x ?? {})), [name, arg ?? null]);
       try { return JSON.parse(r); } catch { return {}; }
     },
-    // 새 매수·회의 막고 (drain) 주문이 끝나길 기다림 · ms 안에 한가해지면 true
+    call,
+    snap() { return call('snap'); },
+    stateH() { return call('stateH'); },
+    dump() { return call('dump', null, 60e3); },
+    // 큰 값도 그대로 (글자) · 없으면 null
+    async read(k) { const r = await ev(([n]) => Promise.resolve(globalThis.ptSrv.read(n)).then(x => (typeof x === 'string' ? x : x == null ? null : JSON.stringify(x))), [k], 60e3); return typeof r === 'string' ? r : null; },
+    adopt(a) { return call('adopt', a, 120e3); },
+    start(run) { return call('start', run); },
+    park() { return call('park'); },
+    audit() { return call('audit', null, 30e3); },
+    async mode(on) { return call('mode', !!on); },
+    // 새 매수·회의 막고 (exitOnly) 주문이 끝나길 기다림 · ms 안에 한가해지면 true
     async drain(ms = 90e3, step = 2e3, sleep = t => new Promise(r => setTimeout(r, t))) {
-      try { await this.cmd('drain'); } catch { /* 앱이 답 없음 */ }
+      try { await this.cmd('exitOnly', { on: true }); } catch { /* 앱이 답 없음 */ }
       for (let t = 0; t <= ms; t += step) { if (await this.idle()) return true; await sleep(step); }
       return false;
     },
     async undrain() { try { await this.cmd('undrain'); } catch { /* 그대로 */ } },
-    // 🔁 이어 매매 (proto 1) · 앱에 없으면 0
-    async proto() { try { return +(await ev(() => (globalThis.ptSrv && +globalThis.ptSrv.proto) || 0)) || 0; } catch { return 0; } },
-    async call(name, arg) {
-      const r = await ev(([n, a]) => { const f = globalThis.ptSrv?.[n]; if (typeof f !== 'function') throw new Error('앱에 ' + n + ' 없음'); return Promise.resolve(f.call(globalThis.ptSrv, a)).then(x => JSON.stringify(x ?? null)); }, [name, arg ?? null]);
-      try { return JSON.parse(r); } catch { return null; }
-    },
-    lease(a) { return this.call('lease', a); },
-    syncTake(a) { return this.call('syncTake', a); },
-    async syncAck(acked, need) { return ev(([a, n]) => Promise.resolve(globalThis.ptSrv.syncAck(a, n)).then(() => true), [acked || {}, need || []]); },
-    syncImport(a) { return this.call('syncImport', a); },
-    takeover(a) { return this.call('takeover', a); },
-    async freeze() { return !!(await this.call('freeze')); },
     // 값은 돌려받지 않음 (로그·응답에 남지 않게)
     async secrets(obj) { await ev(o => Promise.resolve(globalThis.ptSrv.secrets(o)).then(() => true), obj); return true; },
   };
 }
 
-// 제어 API: {method, path, body, headers} → {code, json}
-// ctx = { bridge, up(): 초, reload(force): Promise<msg>, update(): Promise<msg>, keys(): Promise<msg>,
-//         lease(on): {ok,msg,live?}, leaseAt(): ms, newVer(): 글자, values: 키 값 목록, token: Caddy 가 붙이는 X-PT-Srv 값,
-//         ctl: LeaseCtl (lease.mjs · 임대·펜스·동기화) }
+// 기록(journal) 중 since 뒤 것만 (200개까지 · 새것 먼저든 나중이든 시간으로)
+export function journalSince(raw, since = 0, max = 200) {
+  let a; try { a = JSON.parse(raw || '[]'); } catch { return []; }
+  if (!Array.isArray(a)) return [];
+  const t = x => (plain(x) ? Date.parse(x.at) || +x.at || +x.t || 0 : 0);
+  return a.filter(x => t(x) > since).sort((x, y) => t(x) - t(y)).slice(-max);
+}
+
+const qOf = full => Object.fromEntries(new URLSearchParams(full.includes('?') ? full.slice(full.indexOf('?') + 1) : ''));
+const bad = (code, why, msg) => ({ code, json: { ok: false, why, msg } });
+
+// 제어 API: {method, path, body, headers} → {code, json} · GET /stream 은 {code:200, stream:q} (runner 가 hub.attach)
+// ctx = { bridge, mode (ModeCtl), hub, cids (CidCache), up(), reload(force), update(), keys(), newVer(), values, token, tg(), hasKeys(),
+//         extra(): 상태에 붙일 것 { audit, reboot, mem }, mirror, pageUp() }
 export async function handle(req, ctx) {
   const full = String(req.path || '');
   const path = full.split('?')[0];
   const h = req.headers || {};
   const vals = ctx.values || [];
   const safe = s => redactValues(String(s?.message || s || ''), vals).slice(0, 200);
-  // 같은 서버의 다른 프로그램·크롬 속 웹 페이지가 함부로 못 부르게: 비밀 토큰(Caddy·pt-keys 만 앎)
-  // 🔁 v227 검사: 토큰이 없거나 짧으면(파일 없음) 다 거절 (검사를 건너뛰지 않음) · runner 는 늘 글자로 줌
+  // 같은 서버의 다른 프로그램·크롬 속 웹 페이지가 함부로 못 부르게: 비밀 토큰(Caddy·pt-keys 만 앎) · 토큰 파일이 없으면 다 거절
   if (typeof ctx.token === 'string' ? (ctx.token.length < 16 || h['x-pt-srv'] !== ctx.token) : (ctx.token && h['x-pt-srv'] !== ctx.token)) return { code: 403, json: { ok: false, msg: 'forbidden' } };
-  const ctl = ctx.ctl || null;
-  // 🔁 펜스: Caddy forward_auth 만 (X-PT-Gate: fa · /srv 로는 못 옴) · 동기 · 오류도 409 (5xx 는 '모름' 이 되므로 절대 안 냄)
-  if (path === '/fence') {
-    if (h['x-pt-gate'] !== 'fa') return { code: 403, json: { ok: false, msg: 'forbidden' } };
-    if (!ctl) return { code: 409, json: { error: { name: 'pt_fence_err', message: 'no lease', epoch: 0, holder: 'none' } } };
-    return ctl.fence(h);
+  const M = ctx.mode || null;
+  const q = qOf(full);
+  let b = null;
+  if (req.method === 'POST') {
+    if (!/^application\/json\b/i.test(String(h['content-type'] || ''))) return bad(415, 'mismatch', 'JSON 만');
+    try { b = JSON.parse(req.body || '{}'); } catch { return bad(400, 'mismatch', 'JSON 아님'); }
+    if (!plain(b)) return bad(400, 'mismatch', 'JSON 아님');
   }
-  if (ctl && (path.startsWith('/lease') || path.startsWith('/sync/'))) return leaseRoutes(req.method, path, full, req.body, h, ctl);
-  if (req.method === 'GET' && path === '/status') {
-    const extra = { up: ctx.up(), phone: leaseFresh(ctx.leaseAt?.()), newVer: ctx.newVer?.() || '' };
-    if (typeof ctx.tg === 'function') extra.tg = !!ctx.tg(); // 🔁 v227 반복 검사 2: 서버에 텔레그램이 있나 (값은 절대 안 넣음 · 참/거짓만)
-    if (ctl) {
-      const P = ctl.lastPhone; // 🧰 마지막으로 본 v227 폰 (펜스 켜기 전 확인용)
-      extra.lease = { ...ctl.summary(), on: ctl.fenceOn(), policy: ctl.lease.policy, scope: ctl.lease.scope, ready: ctl.readyEp === ctl.lease.epoch /* 🔁 v227 반복 검사 14: 주인 폰이 받아 넣기를 끝냈나 (pt-srv-stop 이 받는 중에 끄지 않게) */, ...(typeof ctl.phoneBeat === 'function' ? ctl.phoneBeat() : { beatAgoS: ctl.lease.holder === 'phone' ? Math.round(((ctl.now ? ctl.now() : Date.now()) - ctl.beatAt) / 1e3) : null }),
-        srvOff: typeof ctl.srvOffMine === 'function' ? !!ctl.srvOffMine() : false, // 🔁 v227 반복 검사 15
-        seenAgoS: P ? Math.round(((ctl.now ? ctl.now() : Date.now()) - P.at) / 1e3) : null, seenProto: P ? P.proto : 0, seenPolicy: P ? P.policy : '' };
-    }
-    try {
-      // 🔁 v227 반복 검사 4: 앱이 느려도(최대 20초) 몇 초 안에 답함 · 임대(lease)는 앱 없이 알므로 늘 넣음 → pt-keys·설치가 '답 없음'으로 보고 다시 켜지 않게
+  const G = req.method === 'GET', P = req.method === 'POST';
+  try {
+    if (G && path === '/ping') return { code: 200, json: { ok: true, at: Date.now() } };
+    if (G && path === '/stream') return ctx.hub ? { code: 200, stream: q } : bad(404, 'old', 'not found');
+    if (G && path === '/status') {
+      const extra = { v: SRV_VER, up: ctx.up?.() ?? 0, newVer: ctx.newVer?.() || '' };
+      if (M) extra.mode = M.summary();
+      if (typeof ctx.tg === 'function') extra.tg = !!ctx.tg(); // 텔레그램이 있나 (참/거짓만)
+      if (typeof ctx.hasKeys === 'function') extra.keys = !!ctx.hasKeys();
+      if (ctx.hub) extra.streams = ctx.hub.size;
+      Object.assign(extra, ctx.extra?.() || {});
       let tm = null;
       const slow = new Promise(ok => { tm = setTimeout(() => ok('slow'), ctx.statusMs ?? 5e3); tm.unref?.(); });
-      const st = await Promise.race([ctx.bridge.status(), slow]).finally(() => clearTimeout(tm));
+      const st = await Promise.race([ctx.bridge.status(), slow]).catch(e => ({ __err: e })).finally(() => clearTimeout(tm));
       if (st === 'slow') return { code: 200, json: { ok: false, ...extra, err: '앱 느림 (답이 늦어요)' } };
+      if (st?.__err) return { code: 200, json: { ok: false, ...extra, err: safe(st.__err) } };
       if (!st) return { code: 200, json: { ok: false, ...extra, err: '앱 준비 중' } };
       const out = sanitizeStatus(st, vals);
-      // 🔁 v227 반복 검사 15: 서버 앱이 지금 주문할 수 있나 (임대 요약이 앱 것을 덮으므로 따로) · 펜스 꺼짐에서 서버 근무를 켰나
-      if (extra.lease) extra.lease.appCan = !!(st && st.lease && st.lease.canOrder === true);
+      if (typeof out.mode === 'string') out.tradeMode = out.mode; // v226 의 live/paper 는 tradeMode 로 (mode 는 ☁️ 서버 모드 칸)
+      if (Number.isFinite(+ctx.proto?.())) out.proto = +ctx.proto();
       return { code: 200, json: { ...out, ok: out.ok !== false, ...extra } };
-    } catch (e) { return { code: 200, json: { ok: false, ...extra, err: safe(e) } }; }
-  }
-  if (req.method === 'POST' && path === '/cmd') {
-    if (!/^application\/json\b/i.test(String(h['content-type'] || ''))) return { code: 415, json: { ok: false, msg: 'JSON 만' } };
-    const c = parseCmd(req.body);
-    if (c.err) return { code: 400, json: { ok: false, msg: c.err } };
-    try {
+    }
+    if (G && path === '/mode') {
+      if (!M) return bad(404, 'old', 'not found');
+      const s = M.summary();
+      return { code: 200, json: { ok: true, mode: s.on ? 'on' : 'off', ...s } };
+    }
+    if (M && P && path.startsWith('/mode/')) {
+      const r = path === '/mode/prep' ? await M.prep(b) : path === '/mode/on' ? await M.commitOn(b) : path === '/mode/freeze' ? await M.freeze(b) : path === '/mode/off' ? await M.commitOff(b) : path === '/mode/abort' ? await M.abort(b) : null;
+      if (!r) return bad(404, 'old', 'not found');
+      return { code: 200, json: r };
+    }
+    if (M && P && path === '/migr/put') return { code: 200, json: await M.put(b) };
+    if (M && G && path === '/migr/have') return { code: 200, json: M.have(q) };
+    if (M && G && path === '/migr/list') return { code: 200, json: await M.list(q) };
+    if (M && G && path === '/migr/get') return { code: 200, json: await M.get(q) };
+    if (G && path === '/settings') {
+      let raw = null;
+      if (!ctx.pageUp || ctx.pageUp()) raw = await ctx.bridge.read?.('settings').catch(() => null);
+      if (typeof raw !== 'string') raw = ctx.mirror?.get('settings') ?? null;
+      if (typeof raw !== 'string') return bad(200, 'busy', '서버 앱 준비 중');
+      let s; try { s = JSON.parse(raw); } catch { s = null; }
+      if (!plain(s)) return bad(200, 'busy', '설정을 못 읽었어요');
+      const clean = sanitizeStatus(s, vals);
+      for (const k of ['relayIP', 'srvMode', 'srvScope', 'srvPolAt', 'srvOn']) delete clean[k];
+      return { code: 200, json: { ok: true, s: clean, h: fnv2(JSON.stringify(clean)) } };
+    }
+    if (G && path === '/journal') {
+      let raw = null;
+      if (!ctx.pageUp || ctx.pageUp()) raw = await ctx.bridge.read?.('journal').catch(() => null);
+      if (typeof raw !== 'string') raw = ctx.mirror?.get('journal') ?? null;
+      const list = journalSince(raw, Math.max(0, +q.since || 0)).map(x => sanitizeStatus(x, vals));
+      return { code: 200, json: { ok: true, list } };
+    }
+    if (P && path === '/cmd') {
+      const c = parseCmd(b);
+      if (c.err) return bad(400, 'mismatch', c.err);
       if (LOCAL_CMDS.has(c.cmd)) {
-        if (h['x-forwarded-for'] || h.via) return { code: 403, json: { ok: false, msg: '서버 안에서만' } };
+        if (h['x-forwarded-for'] || h.via) return bad(403, 'mode', '서버 안에서만');
         return { code: 200, json: { ok: true, msg: safe(await ctx.keys()) } };
       }
-      if (c.cmd === 'lease') return { code: 200, json: ctl?.fenceOn() ? { ok: true, msg: '알겠어요' } : await ctx.lease(c.arg?.on !== false) };
-      if (c.cmd === 'reload') return { code: 200, json: { ok: true, msg: safe(await ctx.reload(false)) } };
-      if (c.cmd === 'update') return { code: 200, json: { ok: true, msg: safe(await ctx.update()) } };
-      // 폰이 실전 매매 중이면 서버가 새로 사기 시작하지 않음 (두 곳에서 같은 계좌로 사지 않게)
-      const buys = BUY_CMDS.has(c.cmd) && !(c.cmd === 'auto' && c.arg?.on === false);
-      if (buys && ctl?.fenceOn()) {
-        const g = await ctl.startCmd(c.cmd);
-        if (!g.ok) return { code: 200, json: { ok: false, msg: safe(g.msg) } };
-      } else if (buys && leaseFresh(ctx.leaseAt?.())) {
-        const st = await ctx.bridge.status().catch(() => null);
-        if (!st || st.mode === 'live') return { code: 200, json: { ok: false, msg: '📱 폰이 실전 매매 중이에요 · 폰 근무를 먼저 끄세요' } };
-      }
-      const r = await ctx.bridge.cmd(c.cmd, c.cmd === 'settings' ? c.settings : c.arg);
-      // 🔁 v227 반복 검사 15: 펜스 꺼짐에서 서버 근무를 켬/끔 → 기억 (다시 열어도 보기만으로 안 돌아가게 · 끄기 확인이 서버 앱 보유를 보게)
-      if (ctl && !ctl.fenceOn() && r?.ok !== false && typeof ctl.setSrvOff === 'function') { if (buys) ctl.setSrvOff(true); else if (c.cmd === 'stop') ctl.setSrvOff(false); }
-      return { code: 200, json: { ok: r?.ok !== false, msg: safe(r?.msg || '') } };
-    } catch (e) { return { code: 200, json: { ok: false, msg: safe(e) } }; }
-  }
-  return { code: 404, json: { ok: false, msg: 'not found' } };
-}
-
-// 🔁 임대·동기화 길 (§4) · 본문은 JSON 만
-async function leaseRoutes(method, path, full, body, h, ctl) {
-  const q = Object.fromEntries(new URLSearchParams(full.includes('?') ? full.slice(full.indexOf('?') + 1) : ''));
-  let b = null;
-  if (method === 'POST') {
-    if (!/^application\/json\b/i.test(String(h['content-type'] || ''))) return { code: 415, json: { ok: false, msg: 'JSON 만' } };
-    try { b = JSON.parse(body || '{}'); } catch { return { code: 400, json: { ok: false, msg: 'JSON 아님' } }; }
-    if (!plain(b)) return { code: 400, json: { ok: false, msg: 'JSON 아님' } };
-  }
-  try {
-    if (method === 'GET' && path === '/lease') return { code: 200, json: ctl.getLease(String(q.dev || '')) };
-    if (method === 'POST' && path === '/lease/hb') return ctl.hb(b);
-    if (method === 'POST' && path === '/lease/sleep') return ctl.sleep(b);
-    if (method === 'POST' && path === '/lease/request') return await ctl.request(b);
-    if (method === 'POST' && path === '/lease/release') return await ctl.release(b);
-    if (method === 'GET' && path === '/sync/pull') return ctl.pull(q);
-    if (method === 'POST' && path === '/sync/push') return ctl.push(h, b);
-  } catch (e) { return { code: 500, json: { ok: false, msg: String(e?.code || e?.message || 'error').slice(0, 80) } }; }
-  return { code: 404, json: { ok: false, msg: 'not found' } };
+      const exec = async () => {
+        try {
+          if (c.cmd === 'reload') return { ok: true, msg: safe(await ctx.reload(false)) };
+          if (c.cmd === 'update') return { ok: true, msg: safe(await ctx.update()) };
+          if (c.cmd === 'ackAudit') ctx.ackAudit?.(c.arg.m);
+          const buys = BUY_CMDS.has(c.cmd) && !(c.cmd === 'auto' && c.arg?.on === false);
+          if (M && (buys || TRADE_CMDS.has(c.cmd))) {
+            if (!M.shouldTrade()) return { ok: false, why: 'mode', msg: '☁️ 서버 모드가 꺼져 있어요' };
+            if (M.m.phase !== 'idle' && (buys || c.cmd === 'adopt')) return { ok: false, why: 'busy', msg: '전환 중이라 잠시 뒤 다시' };
+          }
+          const r = await ctx.bridge.cmd(c.cmd, c.arg ?? null);
+          return { ok: r?.ok !== false, msg: safe(r?.msg || ''), ...(plain(r?.run) ? { run: r.run } : {}), ...(r?.ok === false && r?.why ? { why: String(r.why).slice(0, 20) } : {}) };
+        } catch (e) { return { ok: false, why: 'busy', msg: safe(e) }; }
+      };
+      const r = ctx.cids ? await ctx.cids.run(c.cid, exec) : await exec();
+      if (c.cid && ctx.hub && !r.dup) ctx.hub.push('ack', { cid: c.cid, ok: r.ok, msg: r.msg, ...(r.run ? { run: r.run } : {}) });
+      return { code: 200, json: { ...r, ...(c.cid ? { cid: c.cid } : {}) } };
+    }
+  } catch (e) { return { code: 500, json: { ok: false, why: 'busy', msg: String(e?.code || e?.message || 'error').slice(0, 80) } }; }
+  return bad(404, 'old', 'not found');
 }
 
 // 요청 본문 읽기 (64KB 넘으면 거절)

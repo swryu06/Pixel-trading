@@ -1,20 +1,22 @@
-// 🔁 장애 시험용 runner (자식 프로세스 · SIGSTOP·SIGKILL·SIGTERM 을 받을 수 있게)
-//  진짜 LeaseCtl + Mirror + lib.handle · 크롬 대신 가짜 앱(FakeApp) · 서버 앱의 주문·손절도 진짜 Caddy 를 지나 가짜 빗썸으로
-//  env: ROOT · RELAY(Caddy 주소) · PORT · RELAY_KEY · LEASE_CFG · FB_LOG · STALL_AT(revoked|saved) · STALL_MS · PAGE_DELAY
+// ☁️ v228 장애 시험용 runner (자식 프로세스 · SIGSTOP·SIGKILL·SIGTERM 을 받을 수 있게)
+//  진짜 ModeCtl + Hub + Mirror + CidCache + lib.handle · 크롬 대신 FakeApp (저장소는 ROOT/app.json = 크롬 프로필)
+//  서버 앱의 주문은 진짜 Caddy(/v1 · X-PT-Fence)를 지나 가짜 빗썸으로
+//  env: ROOT · RELAY(Caddy 주소) · PORT · RELAY_KEY · APP_FRESH=1 (크롬 프로필을 잃음) · MODE_CFG · STALL_AT(after-flag|before-unlink) · STALL_MS
 import http from 'node:http';
 import path from 'node:path';
-import { readFileSync, appendFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, appendFileSync, renameSync, existsSync } from 'node:fs';
 import * as L from '../../server/lib.mjs';
-import { LeaseCtl } from '../../server/lease.mjs';
+import { ModeCtl } from '../../server/mode.mjs';
+import { Hub } from '../../server/stream.mjs';
 import { Mirror } from '../../server/mirror.mjs';
-import { FakeApp } from './harness.mjs';
+import { FakeApp, MASKS, FENCE_TOK } from './harness.mjs';
 
 const ROOT = process.env.ROOT, TOKEN = readFileSync(path.join(ROOT, 'srv-token'), 'utf8').trim();
 const RELAY = process.env.RELAY, KEY = process.env.RELAY_KEY, PORT = +process.env.PORT;
-const LIB = path.join(ROOT, 'lib'), MARK = path.join(ROOT, 'fence'), FLAG = path.join(ROOT, 'etc', 'fence-on');
+const LIB = path.join(ROOT, 'lib'), FLAG = path.join(ROOT, 'fence', 'mode-on'), APPF = path.join(ROOT, 'app.json');
 const LOG = path.join(ROOT, 'runner.log');
-const log = s => appendFileSync(LOG, `${Date.now()} [${process.pid}] ${s}\n`);
-const cfg = JSON.parse(process.env.LEASE_CFG || '{}');
+const log = s => appendFileSync(LOG, `${Date.now()} [${process.pid}] ${L.redactValues(String(s), MASKS)}\n`);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function hreq(method, p, headers, body) {
   return new Promise((ok, no) => {
@@ -24,81 +26,95 @@ function hreq(method, p, headers, body) {
     r.on('error', no); if (body != null) r.write(body); r.end();
   });
 }
-const w = { clk: { now: Date.now }, cut: new Set() };
-const srv = new FakeApp(w, { owner: 'server', dev: 'srv', name: 'srv' });
-srv.price = {}; srv.events = [];
-// 빗썸 본문에 누가 몇 번에서 냈는지 표 (가짜 빗썸이 적음)
-w.relay = async (from, q) => {
-  let body = q.body;
-  if (body) { const b = JSON.parse(body); b.pt_tag = `server:${srv.L.epoch}:${b.pt_intent || ''}`; body = JSON.stringify(b); }
-  return hreq(q.method, q.path + (q.method === 'DELETE' ? `&pt_tag=server:${srv.L.epoch}` : ''), q.headers, body);
-};
-srv.rawOrder = async (body, ord) => {
-  let h; try { h = srv.headers({ ...ord, ct: Date.now() }); } catch { return { nofill: 'local' }; }
-  const r = await w.relay('srv', { method: 'POST', path: '/v1/orders', headers: h, body });
-  if (r.status === 409) srv.onFenced(r.json?.error?.name);
-  return { status: r.status, name: r.json?.error?.name };
-};
-srv.buyIntent = async (m, intent) => { if (srv.drainHold) return { nofill: 'drain' }; return srv.rawOrder(JSON.stringify({ market: m, side: 'bid', ord_type: 'price', price: 5000, volume: null, pt_intent: intent }), { s: 'bid', m, t: 'price', p: 5000, v: null }); };
-srv.sellIntent = async (m, intent) => srv.rawOrder(JSON.stringify({ market: m, side: 'ask', ord_type: 'market', price: null, volume: 1, pt_intent: intent }), { s: 'ask', m, t: 'market', p: null, v: 1 });
-srv.onTakeover = async a => { srv.events.push({ at: Date.now(), takeover: a.epoch, fi: a.fenceIntents, why: a.why }); log(`APP takeover e${a.epoch} why=${a.why} fi=${JSON.stringify(a.fenceIntents)}`); };
-// 손절 엔진: state.positions [{ m, stop, intent }] · 값이 stop 아래면 매도
-let stopBusy = false;
-setInterval(async () => {
-  if (stopBusy || !srv.canOrder()) return;
-  const st = srv.read('state'); if (!st?.positions?.length) return;
-  stopBusy = true;
-  try {
-    for (const p of [...st.positions]) {
-      const px = srv.price[p.m]; if (px == null || px > p.stop) continue;
-      const r = await srv.sellIntent(p.m, 'stop:' + p.intent);
-      log(`APP stop-sell ${p.m} -> ${JSON.stringify(r)}`);
-      if (r.status === 201) { st.positions = st.positions.filter(x => x.m !== p.m); srv.write('state', st); }
-    }
-  } finally { stopBusy = false; }
-}, 200);
 
-// runner 가 임대를 바꾸는 중간에 멈춤 (fsync·스왑 멈춤 흉내) · 서버로 넘겨받는 첫 번에만
-const stallAt = process.env.STALL_AT || '', stallMs = +process.env.STALL_MS || 0;
-let stalled = false;
-const stall = where => (prev, next) => {
-  if (stalled || where !== stallAt || next.holder !== 'server' || next.epoch === prev.epoch) return;
-  stalled = true; log(`STALL ${where} e${next.epoch} ${stallMs}ms`);
-  const t = Date.now(); while (Date.now() - t < stallMs) { /* 멈춤 */ }
-};
-const mirror = new Mirror(path.join(LIB, 'mirror'), { log: s => log('M ' + s), strip: o => L.stripSecrets(o) }).load();
-const ctl = new LeaseCtl({ dir: LIB, markerDir: MARK, journalFile: path.join(LIB, 'fence.jsonl'), flagFile: FLAG, fbLog: process.env.FB_LOG, mirror, app: srv.adapter(), log, alert: s => log('ALERT ' + s), hasKeys: () => true, cfg, hooks: { revoked: stall('revoked'), saved: stall('saved') } });
-ctl.boot();
-log(`boot lease ${JSON.stringify(ctl.lease)}`);
-const bridge = { cmd: async n => ({ ok: true, msg: n }), status: async () => ({ ok: true }) };
-const server = http.createServer(async (q, s) => {
-  const parts = []; for await (const c of q) parts.push(c);
-  const body = Buffer.concat(parts).toString();
-  if (q.url.startsWith('/__chaos/')) {
-    const a = body ? JSON.parse(body) : {};
-    let out = {};
-    if (q.url === '/__chaos/price') Object.assign(srv.price, a);
-    if (q.url === '/__chaos/info') out = { lease: ctl.lease, srvL: srv.L, state: srv.read('state'), events: srv.events, mirrorHead: mirror.head, drainHold: srv.drainHold };
-    if (q.url === '/__chaos/buy') out = await srv.buyIntent(a.m, a.intent);
-    if (q.url === '/__chaos/sell') out = await srv.sellIntent(a.m, a.intent);
-    if (q.url === '/__chaos/write') { srv.write(a.k, a.v); out = { ok: true }; }
-    if (q.url === '/__chaos/busy') { srv.busyN = a.n | 0; out = { ok: true }; }
-    s.writeHead(200, { 'content-type': 'application/json' }); return s.end(JSON.stringify(out));
-  }
-  const r = await L.handle({ method: q.method, path: q.url, body, headers: q.headers }, { ctl, token: TOKEN, bridge, up: () => 1, leaseAt: () => 0, lease: async () => ({ ok: true }), values: [] });
-  s.writeHead(r.code, { 'content-type': 'application/json' }); s.end(JSON.stringify(r.json));
-}).listen(PORT, '127.0.0.1', () => log('listening'));
-// 크롬이 켜진 뒤 runner.openPage 처럼
-setTimeout(async () => { const how = await ctl.pageOpened(); log('pageOpened ' + how + ' ' + JSON.stringify(ctl.lease)); }, +(process.env.PAGE_DELAY || 200));
+let hub = null, ctl = null;
+const app = new FakeApp({ emit: s => hub?.ingest(s), order: q => hreq(q.method, q.path, q.headers, q.body) });
+app.tok = process.env.FENCE_TOK || FENCE_TOK;
+// 크롬 프로필 = 파일 (SIGKILL 에도 남음 · APP_FRESH 면 잃음)
+if (!process.env.APP_FRESH && existsSync(APPF)) { try { for (const [k, v] of JSON.parse(readFileSync(APPF, 'utf8'))) app.store.set(k, v); } catch { /* 깨짐 = 잃음 */ } }
+const set0 = app.store.set.bind(app.store);
+app.store.set = (k, v) => { const r = set0(k, v); writeFileSync(APPF + '.t', JSON.stringify([...app.store])); renameSync(APPF + '.t', APPF); return r; };
+// 페이지가 막 열림: 근무 꺼짐 · 모드 모름
+app.running = false; app.modeOn = false;
+
+const mirror = new Mirror(path.join(LIB, 'mirror'), { log, strip: o => L.stripSecrets(o), redact: s => L.redactValues(s, MASKS) }).load();
+hub = new Hub({ redact: s => L.redactValues(s, MASKS), snap: async () => app.snap(), info: () => ({ mode: ctl?.frame(), ver: 'pt-v228' }) });
+// 멈춤 시험: 비트를 쓴 직후 / 얼린 직후(지우기 전)에 STALL_MS 동안 멈춤 (그 사이 SIGTERM·SIGKILL)
+const STALL_AT = process.env.STALL_AT || '', STALL_MS = +process.env.STALL_MS || 0;
+const ad = app.adapter();
+if (STALL_AT === 'after-flag') { const s0 = ad.start; ad.start = async r => { log('STALL after-flag'); await sleep(STALL_MS); return s0(r); }; }
+if (STALL_AT === 'before-unlink') { const c0 = ad.cmd; ad.cmd = async (n, x) => { const r = await c0(n, x); if (n === 'freeze') { log('STALL before-unlink'); await sleep(STALL_MS); } return r; }; }
+ctl = new ModeCtl({
+  dir: LIB, flagFile: FLAG, mirror, app: ad, log, journalFile: path.join(LIB, 'fence.jsonl'), phoneLog: path.join(ROOT, 'phone.log'),
+  alert: (t, k) => log(`ALERT ${k} ${t}`), emit: (t, d) => hub.push(t, d), hasKeys: () => true, secrets: () => MASKS,
+  cfg: { offIdleMs: 5e3, offCommitWaitMs: 2e3, offSilentMs: 6e3, pollMs: 100, phoneLogEveryMs: 300, ...JSON.parse(process.env.MODE_CFG || '{}') },
+}).boot();
+const cids = new L.CidCache(path.join(LIB, 'cids.json')).load();
+
+async function durable() {
+  if (!ctl.shouldTrade()) return;
+  const items = [];
+  for (const k of ['state', 'run', 'settings', 'journal']) { const raw = app.read(k); if (typeof raw === 'string') items.push({ k, raw }); }
+  if (items.length) mirror.store(items);
+}
+async function afterOpen() {
+  if (ctl.needLegacy) ctl.legacy({ status: app.status(), lease: null });
+  if (ctl.shouldTrade()) {
+    await app.mode(true);
+    const mRaw = mirror.get('state'), aRaw = app.read('state');
+    if (typeof mRaw === 'string' && typeof aRaw !== 'string') {
+      const items = []; for (const k of ['state', 'run', 'journal', 'settings']) { const raw = mirror.get(k); if (typeof raw === 'string') items.push({ k, raw }); }
+      app.adopt({ items }); log('RESTORED from mirror');
+    }
+    let run = null; try { run = JSON.parse(app.read('run') || 'null'); } catch { run = null; }
+    app.start(run || { run: true });
+    log('OPEN on');
+  } else { await app.mode(false); app.park(); log('OPEN off'); }
+}
+await afterOpen();
+
+// 1초 대신 짧게: 모드 점검 · 폰 기록 합치기 · 손절 · 사본
 let stopping = false;
-const loop = () => { if (stopping) return; ctl.tick().catch(e => log('tick err ' + e.message)).finally(() => setTimeout(loop, 200)); };
-setTimeout(loop, 300);
-// runner.mjs 처럼: 끌 때 서버가 가진 쪽이면 주문 끝 → 마지막 기록 · 펜스는 끝까지 답함
+(async function loop() { while (!stopping) { try { await ctl.tick(); } catch (e) { log('tick ' + e.message); } await sleep(200); } })();
+(async function loopExits() { while (!stopping) { try { await app.exits(); } catch (e) { log('exits ' + e.message); } await sleep(150); } })();
+(async function loopPhone() { while (!stopping) { try { ctl.mergePhoneLog(); } catch (e) { log('phonelog ' + e.message); } await sleep(300); } })();
+(async function loopDur() { while (!stopping) { await durable().catch(() => {}); await sleep(500); } })();
+
+const srv = http.createServer(async (req, res) => {
+  let body = '';
+  try { const parts = []; for await (const c of req) parts.push(c); body = Buffer.concat(parts).toString(); } catch { return; } // 끊긴 요청 (Caddy 413 등)
+  const u = new URL(req.url, 'http://x');
+  const J = (o, code = 200) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
+  try {
+    if (u.pathname.startsWith('/__chaos/')) {
+      if (req.headers['x-pt-srv'] || req.headers['x-forwarded-for']) return J({ err: 'no' }, 403); // Caddy 로는 못 옴
+      const b = body ? JSON.parse(body) : {};
+      switch (u.pathname) {
+        case '/__chaos/info': return J({ pid: process.pid, mode: ctl.summary(), app: { running: app.running, modeOn: app.modeOn, exitOnly: app.exitOnly, frozen: app.frozen, pos: (app.state().positions || []).map(p => p.market) }, streams: hub.size, head: hub.head, boot: hub.boot });
+        case '/__chaos/price': Object.assign(app.price, b); return J({ ok: true });
+        case '/__chaos/buy': return J(await app.buy(b.m, b.why || 'chaos'));
+        case '/__chaos/sell': return J(await app.sell(b.m, b.why || 'chaos'));
+        case '/__chaos/emit': app.emit(b.t, b.extra || {}); return J({ ok: true });
+        default: return J({ err: 'nf' }, 404);
+      }
+    }
+    const r = await L.handle({ method: req.method, path: req.url, body, headers: req.headers }, {
+      bridge: app.bridge(), mode: ctl, hub, cids, mirror, token: TOKEN, values: MASKS, up: () => Math.round(process.uptime()), hasKeys: () => true, tg: () => false,
+      reload: async () => 'ok', update: async () => 'ok', keys: async () => 'ok', proto: () => 2,
+    });
+    if (r.stream) { await hub.attach(req, res, r.stream); return; }
+    J(r.json, r.code);
+  } catch (e) { log('ERR ' + e.stack); J({ ok: false, why: 'busy', msg: 'x' }, 500); }
+});
+srv.requestTimeout = 0; srv.headersTimeout = 0;
+srv.listen(PORT, '127.0.0.1', () => log('listen ' + PORT));
+
 process.on('SIGTERM', async () => {
-  if (stopping) return; stopping = true;
+  stopping = true;
   log('SIGTERM');
-  const r = await ctl.shutdown({ waitMs: 3e3 }).catch(e => ({ err: e.message }));
-  log('shutdown ' + JSON.stringify(r));
-  server.close();
-  process.exit(0);
+  hub.close('stop');
+  app.exitOnly = true;
+  for (let i = 0; i < 40 && !app.idle(); i++) await sleep(50);
+  await durable().catch(() => {});
+  srv.close(); process.exit(0);
 });

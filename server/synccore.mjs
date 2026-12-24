@@ -1,5 +1,5 @@
 // 🔁 이어 매매 동기화 공통 부분 (폰 앱 app/js/synccore.js 와 서버 server/synccore.mjs 가 똑같아야 함 · 테스트가 같은 예제로 확인)
-// pt-srv-ver: srv-4
+// pt-srv-ver: srv-5
 // 브라우저·Node 둘 다 그대로 돌게: Node 전용 기능(Buffer·fs) 없음 · import 없음
 //
 // Item (보내는 단위):
@@ -22,7 +22,9 @@ export const AUTH_KEYS = ['state', 'settings', 'journal', 'run', 'lastTick', 'tg
 // 절대 안 보내는 키 (장치마다 다른 것 · 키 · 화면 상태 · 다시 만들 수 있는 캐시)
 export const DENY_KEYS = ['srvHost', 'srvRun', 'srvLease', 'devId', 'leaseMe', 'syncMeta', 'leaseOn', 'leaseOff',
   'tgStat', 'idbAsk', 'idbGone', 'idbUsed', '__room', 'quotaLog', 'errlog', 'errdays', 'fold', 'chartSel', 'sui', 'o3d', 'dashUi',
-  'cacheSeen', 'cacheGaps', 'newsCache', 'mcap', 'aicache', 'bkDay'];
+  'cacheSeen', 'cacheGaps', 'newsCache', 'mcap', 'aicache', 'bkDay',
+  // ☁️ v228: 서버 모드 표시·스트림 위치·데이터 사용량·칩·옮기기 임시 저장소 (장치마다 다름)
+  'srvOn', 'srvSeq', 'dataUse', 'srvChip', 'pt-mig'];
 const AUTH = new Set(AUTH_KEYS), DENY = new Set(DENY_KEYS);
 // 키 이름: 파일 이름으로도 쓰므로 안전한 글자만 (점 두 개·슬래시 없음)
 const KEY_RE = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$/;
@@ -189,7 +191,7 @@ export function joinParts(items) {
 
 export const isNewestFirst = k => NEWEST_FIRST.includes(k);
 // 설정에서 늘 빼는 칸 (키 · 서버 주소 · 서버 모드 · 넘겨받기 범위: 기계마다 다른 것)
-export const SETTINGS_DROP = ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey', 'tgToken', 'tgChat', 'relayIP', 'srvMode', 'srvScope', 'srvPolAt'];
+export const SETTINGS_DROP = ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey', 'tgToken', 'tgChat', 'relayIP', 'srvMode', 'srvScope', 'srvPolAt', 'fenceTok'];
 export function stripSettings(o) {
   if (!o || typeof o !== 'object' || Array.isArray(o)) return {};
   const c = JSON.parse(JSON.stringify(o));

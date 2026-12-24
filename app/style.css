@@ -842,9 +842,22 @@ body.kbd .sui-bar{bottom:0!important}
 .srvcard .srv-btns{flex-wrap:wrap}.srvcard .srv-btns button{min-height:36px}
 .srvcard .srv-btns button.on{outline:2px solid #ffd24a}
 
-/* 🔁 v227 이어 매매: 누가 매매 중 · 넘겨받는 중 */
-.ver.srvb { background: #2a231e; color: #fff7ee; }
-.srvhand { position: fixed; left: 0; right: 0; top: 0; z-index: 90; display: flex; justify-content: center; pointer-events: none; padding-top: calc(env(safe-area-inset-top) + 6px); }
-.srvhand.hide { display: none; }
-.srvhand-box { background: #2a231e; color: #fff7ee; border-radius: 10px; padding: 8px 14px; display: flex; flex-direction: column; align-items: center; gap: 2px; box-shadow: 0 2px 8px rgba(0,0,0,.25); font-size: 14px; }
-.srvhand-box small { opacity: .8; font-size: 12px; }
+/* ☁️ v228 서버 모드: 머리 칩 · 빨간 줄 · 🆘 · 알림 · 누른 버튼(서버 답 기다림) */
+.chip.srvchip { font-size: 11px; white-space: nowrap; }
+.chip.srvchip.srv-green { background: #d9f2dc; color: #1d5b27; }
+.chip.srvchip.srv-yellow { background: #fff1c2; color: #6a4c00; }
+.chip.srvchip.srv-red { background: #ffd6d2; color: #8a1c12; }
+.srvbanner { position: fixed; left: 8px; right: 8px; top: calc(env(safe-area-inset-top) + 4px); z-index: 95; display: grid; gap: 6px; }
+.srvbanner.hide { display: none; }
+.srvbanner .srvb { border-radius: 10px; padding: 8px 12px; font-size: 13px; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
+.srvbanner .srv-red { background: #c0392b; color: #fff; }
+.srvbanner .srv-yellow { background: #fff1c2; color: #4a3500; }
+.srvbanner .sos { background: #2a231e; color: #fff7ee; }
+.srvbanner .sos ul { list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 4px; }
+.srvbanner button, .srvbanner .btn { min-height: 34px; margin-right: 6px; }
+.srvbanner .sos-app { display: inline-block; padding: 6px 10px; background: #fff7ee; color: #2a231e; border-radius: 8px; text-decoration: none; }
+.srvtoast { position: fixed; left: 50%; bottom: calc(var(--barh, 60px) + 10px); transform: translateX(-50%); z-index: 96; background: #2a231e; color: #fff7ee; padding: 8px 14px; border-radius: 10px; font-size: 13px; max-width: 90vw; }
+.srvtoast.hide { display: none; }
+button.pending { opacity: .7; outline: 2px dashed #ffd24a; }
+.srvmode { border: 2px solid #2a231e; border-radius: 10px; padding: 8px; margin: 8px 0; }
+.srvmode.hide { display: none; }

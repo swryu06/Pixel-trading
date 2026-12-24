@@ -1,57 +1,62 @@
 #!/usr/bin/env node
 // ☁️ 픽셀 트레이딩 24시간 매매 서버
-// pt-srv-ver: srv-4  (runner.mjs · lib.mjs · lease.mjs · mirror.mjs · synccore.mjs · package.json 이 같아야 설치됨)
+// pt-srv-ver: srv-5  (runner.mjs · lib.mjs · mode.mjs · stream.mjs · mirror.mjs · synccore.mjs · package.json 이 같아야 설치됨)
 //  라이트세일 서버에서 앱(GitHub Pages)을 화면 없는 크롬으로 켜 두고 24시간 근무시킴.
-//  폰은 /srv 로 상태를 보고 명령만 보냄. 키는 /etc/pt-srv/secrets.json (600) 에서만 읽고 절대 출력하지 않음.
-//  🔁 v227 이어 매매: 임대(lease.json) · 펜스(/fence + 표시 파일) · 동기화 거울(mirror) 은 크롬과 상관없이 늘 켜져 있음 (serve 먼저)
+//  ☁️ v228: 서버 모드가 켜져 있으면(/var/lib/pt-fence/mode-on) 서버 앱만 매매 · 꺼져 있으면 서버 앱은 쉼 (폰이 v226.8 처럼 매매)
+//  폰은 /srv/stream 으로 실시간으로 보고 /srv/cmd 로 버튼을 보냄. 키는 /etc/pt-srv/secrets.json (600) 에서만 읽고 절대 출력하지 않음.
 import { chromium } from 'playwright';
 import http from 'node:http';
-import { readFileSync, writeFileSync, renameSync } from 'node:fs';
+import os from 'node:os';
+import { readFileSync, writeFileSync, renameSync, existsSync, unlinkSync, readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
-import { makeBridge, handle, readBody, decideWatch, decideUpdate, parseSwVersion, secretValues, maskValues, redactValues, leaseFresh, leaseHold, tradingLive, stripSecrets, WATCH, PORT } from './lib.mjs';
-import { LeaseCtl } from './lease.mjs';
+import { makeBridge, handle, readBody, decideWatch, decideUpdate, decideRecycle, parseSwVersion, secretValues, maskValues, redactValues, stripSecrets, auditCompare, AuditCtl, auditText, CidCache, AUDIT, WATCH, PORT } from './lib.mjs';
+import { ModeCtl } from './mode.mjs';
+import { Hub } from './stream.mjs';
 import { Mirror } from './mirror.mjs';
 
 const APP_URL = process.env.APP_URL || 'https://swryu06.github.io/Pixel-trading/app/';
 const PROFILE = process.env.PT_PROFILE || '/var/lib/pt-srv/profile';
 const SECRETS = process.env.PT_SECRETS || '/etc/pt-srv/secrets.json';
 const TOKEN_FILE = process.env.PT_TOKEN || '/etc/pt-srv/srv-token';
-const STATE = path.join(path.dirname(PROFILE), 'runner.json'); // 폰 실전 알림 시각 · 크롬 실패 횟수 (키 없음)
+const FENCE_TOKEN_FILE = process.env.PT_FENCE_TOKEN || '/etc/pt-srv/fence-token'; // 서버 앱 주문만 통과시키는 표 (Caddy 와 같은 값)
+const LIB = path.dirname(PROFILE); // /var/lib/pt-srv (mode.json · fence.jsonl · mirror · cids.json)
+const STATE = path.join(LIB, 'runner.json'); // 크롬 실패 횟수 · 마지막 메모리 정리 (키 없음)
 const RELAY_IP_FILE = '/var/lib/pt-relay/ip';
 const SW_URL = new URL('sw.js', APP_URL).href;
-const LIB = path.dirname(PROFILE); // /var/lib/pt-srv (lease.json · fence.jsonl · mirror)
-const FENCE_DIR = process.env.PT_FENCE_DIR || '/var/lib/pt-fence'; // 표시 파일 (Caddy 가 runner 꺼졌을 때 봄)
-const FLAG = path.join(process.env.PT_FLAG_DIR || '/etc/pt-relay', 'fence-on'); // 있으면 펜스 켜짐 (srv-install 이 만듦)
-const FB_LOG = process.env.PT_FB_LOG || '/var/lib/pt-relay/fence-log/fallback.log'; // Caddy 예비 기록 (runner 가 꺼졌을 때 통과한 주문 · 읽기만)
+const FLAG = path.join(process.env.PT_FLAG_DIR || '/var/lib/pt-fence', 'mode-on'); // ★ 서버 모드 비트 (Caddy 도 봄)
+const PHONE_LOG = process.env.PT_FB_LOG || '/var/lib/pt-relay/fence-log/phone.log'; // Caddy 가 적은 폰 🆘 매도·취소 (읽기만)
+const REBOOT_FILE = process.env.PT_REBOOT_FILE || '/var/run/reboot-required';
 const T0 = Date.now();
+// 시험(tests/server/e2e-real.mjs)에서만: 가짜 빗썸·Claude 로 보내는 크롬 옵션 (설치된 서버에는 이 변수가 없음)
+const CHROME_TEST_ARGS = (() => { try { const a = JSON.parse(process.env.PT_CHROME_TEST_ARGS || '[]'); return Array.isArray(a) ? a.filter(x => typeof x === 'string' && /^--(host-resolver-rules|ignore-certificate-errors|no-proxy-server)\b/.test(x)) : []; } catch { return []; } })();
 
 let ctx = null, page = null;
 let loadedAt = 0, loadedV = '', newV = '', crashed = false, busy = false;
-let fails = 0, noapps = 0, relayIP = '', stopping = false;
-let opening = false; // 🔁 v227 반복 검사 7: 앱 화면을 여는 중 (그동안 서버 앱은 죽은 것으로 셈)
+let fails = 0, noapps = 0, relayIP = '', stopping = false, opening = false, proto = 0;
 let values = []; // 키 값 (로그에서 지우는 데만 씀)
-let masks = []; // 🔁 v227 반복 검사: 거울·상태에서 가릴 진짜 키만 (채팅 번호·서버 주소 빼고)
+let masks = []; // 거울·상태·스트림에서 가릴 진짜 키만
 let tg = null; // 텔레그램 (서버 알림용, 키 파일에서)
-let hasKeys = false; // 빗썸 키가 있나 (값은 안 남김)
+let hasKeys = false;
+let reboot = false;
+let lastSnap = null; // 페이지가 답 없을 때 스트림 snap 에 씀
 
 const log = s => console.log(redactValues(s, values).slice(0, 300));
 const short = e => String(e?.message || e).split('\n')[0];
+const wait = ms => new Promise(r => setTimeout(r, ms));
 
-// ── 작은 상태 파일 (키 없음)
 function loadState() { try { const o = JSON.parse(readFileSync(STATE, 'utf8')); return o && typeof o === 'object' ? o : {}; } catch { return {}; } }
 function saveState(patch) { try { const o = { ...loadState(), ...patch }; writeFileSync(STATE + '.tmp', JSON.stringify(o)); renameSync(STATE + '.tmp', STATE); } catch { /* 디스크 문제면 그냥 */ } }
-let leaseAt = +loadState().leaseAt || 0;
-
 function readIP() { try { const ip = readFileSync(RELAY_IP_FILE, 'utf8').trim(); return /^\d{1,3}(\.\d{1,3}){3}$/.test(ip) ? ip : ''; } catch { return ''; } }
 function readToken() { try { const t = readFileSync(TOKEN_FILE, 'utf8').trim(); return t.length >= 16 ? t : ''; } catch { return ''; } }
+function readFenceTok() { try { const t = readFileSync(FENCE_TOKEN_FILE, 'utf8').trim(); return /^[A-Za-z0-9_-]{32,128}$/.test(t) ? t : ''; } catch { return ''; } }
 
 function readSecrets() {
-  // 🧰 키 파일이 없어도 서버 주소(relayIP)는 앱에 줌 · 키 표시는 지움 (파일을 지웠으면 키 없음)
-  const noKeys = () => { values = []; masks = []; hasKeys = false; tg = null; const ip = readIP(); return ip ? { relayIP: ip } : {}; };
+  const noKeys = () => { const ft = readFenceTok(); values = ft ? [ft] : []; masks = ft ? [ft] : []; hasKeys = false; tg = null; const ip = readIP(); return { ...(ip ? { relayIP: ip } : {}), ...(ft ? { fenceTok: ft } : {}) }; };
   try {
     const o = JSON.parse(readFileSync(SECRETS, 'utf8'));
     if (!o || typeof o !== 'object') return noKeys();
     const ip = readIP(); if (ip) o.relayIP = ip;
+    const ft = readFenceTok(); if (ft) o.fenceTok = ft;
     values = secretValues(o);
     masks = maskValues(o);
     hasKeys = !!(o.bithumbKey && o.bithumbSecret);
@@ -62,13 +67,13 @@ function readSecrets() {
     return noKeys();
   }
 }
+const redactAll = s => redactValues(s, masks.flatMap(v => [v, JSON.stringify(v).slice(1, -1)]));
 
-// ── 텔레그램 알림 (종류마다 30분에 한 번까지 · 🔁 v227 검사: 다른 알림에 묻히지 않게) · 토큰은 로그에 안 씀
+// ── 텔레그램 알림 (종류마다 gap 에 한 번까지) · 토큰은 로그에 안 씀
 const alertAt = new Map();
-async function alert(text, kind = String(text).slice(0, 10)) {
+async function alert(text, kind = String(text).slice(0, 10), gap = 30 * 60e3) {
   log('알림: ' + text);
-  const gap = String(kind).startsWith('L-') ? 0 : 30 * 60e3; // 임대 알림은 LeaseCtl 이 종류마다 셈
-  if (!tg || Date.now() - (alertAt.get(kind) || -Infinity) < gap) return;
+  if (!tg || Date.now() - (alertAt.get(kind) ?? -Infinity) < gap) return;
   alertAt.set(kind, Date.now());
   try {
     await fetch(`https://api.telegram.org/bot${tg.token}/sendMessage`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat_id: tg.chat, text: '☁️ 서버: ' + text }), signal: AbortSignal.timeout(10e3) });
@@ -76,40 +81,69 @@ async function alert(text, kind = String(text).slice(0, 10)) {
 }
 
 async function swVersion() {
-  try {
-    const r = await fetch(SW_URL, { cache: 'no-store', signal: AbortSignal.timeout(15e3) });
-    return r.ok ? parseSwVersion(await r.text()) : '';
-  } catch { return ''; }
+  try { const r = await fetch(SW_URL, { cache: 'no-store', signal: AbortSignal.timeout(15e3) }); return r.ok ? parseSwVersion(await r.text()) : ''; } catch { return ''; }
 }
 
 const bridge = makeBridge(() => page);
-const pageAlive = () => !!(page && !page.isClosed() && !crashed);
+const pageAlive = () => !!(page && !page.isClosed() && !crashed && !opening);
 
-// 🔁 거울 · 임대 (크롬 없이도 돎)
-const mirror = new Mirror(path.join(LIB, 'mirror'), {
-  log: s => log('거울: ' + s),
-  strip: o => stripSecrets(o),
-  redact: s => redactValues(s, masks.flatMap(v => [v, JSON.stringify(v).slice(1, -1)])),
-});
-// 앱(ptSrv) 다리 · 페이지가 없으면 모두 실패 → 임대는 그대로 (가진 쪽이 계속 가짐)
+// ── 서버 사본 (크롬이 기록을 잃어도 되살림) · 키는 절대 디스크에 안 씀
+const mirror = new Mirror(path.join(LIB, 'mirror'), { log: s => log('사본: ' + s), strip: o => stripSecrets(o), redact: s => redactAll(s) });
+const cids = new CidCache(path.join(LIB, 'cids.json'));
+const audits = new AuditCtl();
+const resolved = new Map(); // 🆘 폰이 판 코인 → 잔고 대조에서 잠깐 뺌
+
+// 앱 다리 (페이지가 없으면 실패 → 모드 절차는 '바쁨'으로)
+const down = () => Promise.reject(new Error('서버 앱이 열리는 중'));
 const appAd = {
-  ready: async () => pageAlive() && (await bridge.ready()),
-  status: () => (pageAlive() ? bridge.status() : Promise.resolve(null)), // 🧰 T8 (주인 없을 때 보유가 있나) · T6 (실전인데 키 없음)
   proto: () => (pageAlive() ? bridge.proto() : Promise.resolve(0)),
-  idle: () => bridge.idle(),
   status: () => (pageAlive() ? bridge.status() : Promise.resolve(null)),
-  cmd: (n, a) => bridge.cmd(n, a),
-  lease: a => bridge.lease(a),
-  freeze: () => bridge.freeze(),
-  syncTake: a => bridge.syncTake(a),
-  syncAck: (a, n) => bridge.syncAck(a, n),
-  syncImport: a => bridge.syncImport(a),
-  takeover: a => bridge.takeover(a),
+  idle: () => (pageAlive() ? bridge.idle() : Promise.resolve(false)),
+  dump: () => (pageAlive() ? bridge.dump() : down()),
+  read: k => (pageAlive() ? bridge.read(k) : down()),
+  adopt: a => (pageAlive() ? bridge.adopt(a) : down()),
+  start: r => (pageAlive() ? bridge.start(r) : down()),
+  park: () => (pageAlive() ? bridge.park() : Promise.resolve({ ok: true })),
+  mode: on => (pageAlive() ? bridge.mode(on) : Promise.resolve(null)),
+  cmd: (n, a) => (pageAlive() ? bridge.cmd(n, a) : down()),
 };
-const ctl = new LeaseCtl({
-  dir: LIB, markerDir: FENCE_DIR, journalFile: path.join(LIB, 'fence.jsonl'), flagFile: FLAG, fbLog: FB_LOG,
-  mirror, app: appAd, log, alert: (t, k) => alert(t, 'L-' + (k || 'misc')), hasKeys: () => hasKeys, tg: () => !!tg,
+
+const hub = new Hub({
+  redact: s => redactAll(s), log,
+  snap: () => buildSnap(),
+  info: () => ({ mode: ctl.frame(), ver: loadedV, newVer: newV && loadedV && newV !== loadedV ? newV : '' }),
+  onSt: () => durableSoon(['state', 'run']),
 });
+const ctl = new ModeCtl({
+  dir: LIB, flagFile: FLAG, mirror, app: appAd, log, journalFile: path.join(LIB, 'fence.jsonl'), phoneLog: PHONE_LOG,
+  alert: (t, k) => alert(t, 'M-' + (k || 'misc'), 0), emit: (t, d) => hub.push(t, d), hasKeys: () => hasKeys, secrets: () => masks,
+  onForcedOff: () => log('펜스 파일이 없어져 서버 앱을 쉬게 함'),
+});
+
+// ── 스트림 snap: 페이지 snap + runner 것 (페이지가 답 없으면 마지막 것 · 그것도 없으면 사본)
+const P = p => ({ m: p.market ?? p.m, n: p.name ?? p.n ?? String(p.market ?? p.m ?? '').replace(/^KRW-/, ''), q: +(p.qty ?? p.q) || 0, e: +(p.entry ?? p.e) || 0, s: +(p.stop ?? p.s) || 0, tg: +(p.target ?? p.tg) || 0, via: p.via || 'meet', o: Date.parse(p.openedAt) || +p.openedAt || +p.o || 0, ...(p.add ? { add: p.add } : {}) });
+async function buildSnap() {
+  let d = null;
+  if (pageAlive()) { try { d = await Promise.race([bridge.snap(), wait(3e3).then(() => null)]); } catch { d = null; } }
+  if (d && typeof d === 'object') lastSnap = d;
+  else if (lastSnap) d = { ...lastSnap, down: 'srv-page' };
+  else {
+    const st = mirror.getJSON('state') || {}, run = mirror.getJSON('run') || {};
+    d = { pos: (st.positions || []).map(P), run: { on: !!run.run, auto: !!run.auto, kill: !!run.kill, noBuy: !!run.kill, exitOnly: false }, down: 'srv-page' };
+  }
+  return { ...d, mode: ctl.frame(), audit: audits.last, reboot };
+}
+
+// ── 서버 사본 쓰기 (st 다음 1초 · 1분마다 · 페이지를 닫기 전)
+let durT = null, durKeys = new Set();
+function durableSoon(keys) { for (const k of keys) durKeys.add(k); if (durT) return; durT = setTimeout(() => { durT = null; const ks = [...durKeys]; durKeys = new Set(); durable(ks).catch(() => {}); }, 1e3); }
+async function durable(keys = ['state', 'run', 'settings', 'journal']) {
+  if (!ctl.shouldTrade() || !pageAlive()) return false; // 꺼짐이면 사본 안 씀 (꺼짐에서는 되살리지도 않음)
+  const items = [];
+  for (const k of keys) { try { const raw = await bridge.read(k); if (typeof raw === 'string') items.push({ k, raw }); } catch { /* 다음에 */ } }
+  if (!items.length) return false;
+  try { mirror.store(items); return true; } catch (e) { log('사본 저장 실패: ' + (e.code || short(e))); alert('서버 디스크에 사본을 못 써요 (꽉 참?) · sudo pt-srv-status', 'disk'); return false; }
+}
 
 // ── 페이지를 열고 닫는 일은 한 번에 하나만 (겹치면 앱이 두 개 떠서 두 번 살 수 있음)
 let chain = Promise.resolve();
@@ -119,47 +153,98 @@ function exclusive(fn) {
   return p;
 }
 
+const tsOf = o => (o && typeof o === 'object' ? Date.parse(o.savedAt) || +o.savedAt || Date.parse(o.at) || +o.at || 0 : 0);
+const posN = o => (o && Array.isArray(o.positions) ? o.positions.length : 0);
+// 크롬이 기록을 잃었나 (앱 state 가 없거나 사본보다 오래됨) → 사본으로 되살림 (켜짐에서만)
+async function restoreIfOlder() {
+  const mRaw = mirror.get('state');
+  if (typeof mRaw !== 'string') return false;
+  const aRaw = await bridge.read('state').catch(() => null);
+  if (typeof aRaw === 'string' && mirror.clean('state', aRaw) === mRaw) return false;
+  let a = null, m = null; try { a = JSON.parse(aRaw || 'null'); } catch { a = null; } try { m = JSON.parse(mRaw); } catch { m = null; }
+  const tA = tsOf(a), tM = tsOf(m);
+  const older = !a || (tM > tA) || (!tA && !tM && posN(a) === 0 && posN(m) > 0);
+  if (!older) return false;
+  const items = [];
+  for (const k of ['state', 'run', 'journal', 'settings']) { const raw = mirror.get(k); if (typeof raw === 'string') items.push({ k, raw }); }
+  const r = await bridge.adopt({ items }).catch(e => ({ ok: false, msg: short(e) }));
+  if (!r?.ok) { log('사본으로 되살리기 실패: ' + (r?.msg || '')); alert('크롬 기록이 사본보다 오래됐는데 되살리지 못했어요 · sudo pt-srv-status', 'restore-fail'); return false; }
+  log('크롬이 기록을 잃어 서버 사본으로 되살림');
+  alert('크롬이 기록을 잃어 서버 사본으로 되살렸어요', 'restore', 0);
+  hub.push('alert', { k: 'restore', x: '크롬이 기록을 잃어 서버 사본으로 되살렸어요' });
+  return true;
+}
+
+// 예전(v227) 임대 파일 → 서버 모드 정하기 (한 번만) · 정한 뒤 예전 표시 파일은 지움
+function legacyLease() { try { const l = JSON.parse(readFileSync(path.join(LIB, 'lease.json'), 'utf8')); return l && typeof l === 'object' ? l : null; } catch { return null; } }
+function dropLegacy() {
+  for (const f of ['lease.json', 'lease.json.bak', 'ready.json', 'offsync.json', 'srvoff.json']) { try { unlinkSync(path.join(LIB, f)); } catch { /* 없음 */ } }
+  try { for (const x of readdirSync(path.dirname(FLAG))) if (/^(phone|server)-\d+-/.test(x)) rmSync(path.join(path.dirname(FLAG), x), { force: true }); } catch { /* 그대로 */ }
+}
+
+// 페이지가 열린 뒤: 모드 알려 주기 → (켜짐) 되살리기 → 근무 · (꺼짐) 쉬기
+async function afterOpen() {
+  proto = await bridge.proto();
+  if (proto !== 2) { log('앱이 서버 모드(proto 2)를 몰라요 (앱 업데이트 기다림 · 서버 앱은 매매 안 함)'); return; }
+  if (ctl.needLegacy) {
+    const lease = legacyLease();
+    const st = await bridge.status().catch(() => null);
+    const d = ctl.legacy({ status: st, lease });
+    if (d) { log(`예전 설치 → 서버 모드 ${d === 'on' ? '켜짐 (서버가 이어서)' : '꺼짐 (폰이 매매)'}`); dropLegacy(); }
+  }
+  if (ctl.m.legacy && existsSync(path.join(LIB, 'lease.json'))) dropLegacy(); // 설치가 미리 켠 경우 (v227 주인 server)
+  if (ctl.shouldTrade()) {
+    await bridge.mode(true);
+    await restoreIfOlder();
+    let run = null;
+    try { run = JSON.parse((await bridge.read('run')) || 'null'); } catch { run = null; }
+    if (!run || typeof run !== 'object') run = mirror.getJSON('run') || { run: true };
+    const r = await bridge.start(run).catch(e => ({ ok: false, msg: short(e) }));
+    if (r && r.ok === false) { log('서버 근무를 못 켬: ' + (r.msg || '')); alert('서버 근무를 켜지 못했어요 · sudo pt-srv-status', 'start-fail'); }
+    else log('☁️ 서버 모드 · 근무 이어서');
+    durable().catch(() => {});
+  } else {
+    await bridge.mode(false);
+    await bridge.park().catch(() => null);
+    log(ctl.m.unknown ? '모르는 펜스 파일 → 서버 앱은 쉼' : '서버 모드 꺼짐 → 서버 앱은 쉼 (폰이 매매)');
+  }
+}
+
 // exclusive 안에서만 부름
 async function openPage(why) {
   if (stopping || !ctx) return;
   opening = true;
   try {
-    // 남은 페이지는 모두 닫음 (앱은 늘 하나)
-    for (const p of ctx.pages()) await p.close().catch(() => {});
+    for (const p of ctx.pages()) await p.close().catch(() => {}); // 앱은 늘 하나
     page = null;
     const p = await ctx.newPage();
     page = p;
     crashed = false; fails = 0;
-    // 펜스 꺼짐(v226 처럼)일 때만: 최근 10분 안에 폰이 실전 매매 중이었으면 앱이 새 매수 멈춤으로 켜지게 · 켜짐이면 임대가 대신함
-    const fenceOn = ctl.fenceOn();
-    await p.addInitScript(([hold, at]) => { try { if (hold) localStorage.setItem('pt.srvLease', String(at)); else localStorage.removeItem('pt.srvLease'); } catch {} }, [!fenceOn && leaseHold(leaseAt), leaseAt]);
     p.on('crash', () => { if (page === p) { crashed = true; log('앱 화면이 죽음 → 곧 다시 켬'); } });
     p.on('pageerror', e => log('앱 오류: ' + short(e)));
     loadedV = (await swVersion()) || loadedV;
     loadedAt = Date.now();
     log(`앱 여는 중 (${why}) ${loadedV}`);
     await p.goto(APP_URL, { waitUntil: 'load', timeout: 90e3 });
-    try {
-      await p.waitForFunction(() => !!globalThis.ptSrv, null, { timeout: 120e3 });
-    } catch { log('앱에 서버 기능이 없음 (앱 업데이트 기다림)'); return; }
+    try { await p.waitForFunction(() => !!globalThis.ptSrv, null, { timeout: 120e3 }); } catch { log('앱에 서버 기능이 없음 (앱 업데이트 기다림)'); return; }
     const s = readSecrets();
     relayIP = s.relayIP || '';
     if (Object.keys(s).length) { await bridge.secrets(s); log(hasKeys ? '키 넣음' : '서버 주소만 넣음 (키 없음 · sudo pt-keys)'); }
+    opening = false;
+    await afterOpen();
     log('앱 켜짐');
-    // 🔁 임대 알려 주기 (서버가 가진 쪽이면 번호를 올려 예전 페이지를 막고 넘겨받음 · 아니면 보기만)
-    const how = await ctl.pageOpened();
-    if (how === 'old') log('앱이 이어 매매를 몰라요 (앱 업데이트 기다림 · 펜스가 켜져 있으면 서버 주문은 막힘)');
   } catch (e) {
     log('앱 열기 실패: ' + short(e));
   } finally { opening = false; }
 }
 
-// 다시 열기: 먼저 새 매수·회의를 막고 주문이 끝나길 기다림 (force 면 기다려도 안 끝나면 그냥)
+// 다시 열기: 먼저 새 매수·회의를 막고(exitOnly · 손절·매도는 계속) 주문이 끝나길 기다림 → 사본 → 열기 → 되살리기 → 근무
 async function drainAndOpen(why, force) {
-  const alive = page && !page.isClosed() && !crashed && (await bridge.ready());
+  const alive = pageAlive() && (await bridge.ready());
   if (alive) {
     const idle = await bridge.drain(force ? 60e3 : 90e3);
     if (!idle && !force) { await bridge.undrain(); return false; }
+    await durable().catch(() => false);
   }
   await openPage(why);
   return true;
@@ -167,14 +252,14 @@ async function drainAndOpen(why, force) {
 
 async function reload(force) {
   if (busy) return '이미 다시 여는 중';
-  if (ctl.lease.phase !== 'held') return '폰으로 넘겨주는 중이라 나중에';
+  if (ctl.m.phase !== 'idle') return '서버 모드를 바꾸는 중이라 나중에';
   const ok = await exclusive(() => drainAndOpen(force ? '강제' : '명령', force));
   return ok ? '다시 켬' : '주문·회의 중이라 나중에';
 }
 
 async function update() {
   if (busy) return '이미 다시 여는 중';
-  if (ctl.lease.phase !== 'held') return '폰으로 넘겨주는 중이라 나중에';
+  if (ctl.m.phase !== 'idle') return '서버 모드를 바꾸는 중이라 나중에';
   const v = await swVersion();
   if (v) newV = v;
   if (!decideUpdate({ curV: loadedV, newV }).reload) return '이미 새 앱이에요';
@@ -186,34 +271,17 @@ async function update() {
 async function keys() {
   const s = readSecrets();
   if (!hasKeys) return '키 파일 없음';
-  if (busy || !page || page.isClosed() || !(await bridge.ready())) return '앱이 켜지면 넣어요';
+  if (busy || !pageAlive() || !(await bridge.ready())) return '앱이 켜지면 넣어요';
   return (await bridge.secrets(s).then(() => true, () => false)) ? '키 다시 읽음' : '앱이 답 없음';
 }
 
-// 폰이 실전 매매 중이라는 알림 (30초마다) · 서버가 실전으로 사는 중이면 서버 새 매수를 멈춤
-async function lease(on) {
-  if (!on) { leaseAt = 0; saveState({ leaseAt }); return { ok: true, msg: '폰 실전 끝' }; }
-  const was = leaseFresh(leaseAt);
-  leaseAt = Date.now(); saveState({ leaseAt });
-  const st = busy ? null : await bridge.status().catch(() => null);
-  if (tradingLive(st)) {
-    await bridge.cmd('pause').catch(() => null);
-    log('📱 폰이 실전 매매 중 → 서버 새 매수 멈춤 (보유 감시는 계속)');
-    return { ok: true, msg: '서버 새 매수 멈춤' };
-  }
-  if (!was) log('📱 폰이 실전 매매 중 (서버는 새로 사지 않음)');
-  return { ok: true, msg: '알겠어요' };
-}
-
-// ── 30초마다 (겹치지 않게: 끝난 뒤에 다음 번 예약)
+// ── 30초마다 감시 (겹치지 않게)
 async function watch() {
   try {
     if (busy || stopping || !ctx) return;
-    // 넘겨주는 중에는 다시 열지 않음 (주문을 기다리는 중)
-    if (ctl.lease.phase !== 'held' || ctl.qBusy) return;
-    // 서버 IP 가 바뀌면 앱에도 새 주소
+    if (ctl.m.phase !== 'idle' || ctl.qBusy) return; // 모드를 바꾸는 중에는 다시 열지 않음
     const ip = readIP();
-    if (ip && relayIP && ip !== relayIP && page && !page.isClosed()) {
+    if (ip && relayIP && ip !== relayIP && pageAlive()) {
       try { await bridge.secrets({ relayIP: ip }); relayIP = ip; log('서버 IP 바뀜 → 앱에 새 주소'); alert('서버 IP 가 바뀌었어요. 빗썸 허용 IP 도 새 IP 로 바꾸세요.'); } catch { /* 다음에 */ }
     }
     if (!page || page.isClosed()) { await exclusive(() => openPage('닫힘')); return; }
@@ -226,19 +294,94 @@ async function watch() {
     if (d.reload) {
       if (d.why === 'noapp') { noapps++; if (noapps >= 3) alert(`앱이 계속 안 켜져요 (${noapps}번째). sudo pt-srv-status 로 보세요.`); }
       log(`감시: 다시 켬 (${d.why})`);
-      // 죽은 화면은 바로 · 그 밖은 새 매수 막고 주문 끝나길 기다린 뒤 (stale-force·noapp 는 못 기다리면 그냥)
       await exclusive(() => (d.why === 'crash' ? openPage(d.why) : drainAndOpen(d.why, d.why !== 'stale')));
     } else if (d.why === 'stale-busy') log('감시: 틱 멈춤, 주문 끝나길 기다림');
   } catch (e) { log('감시 오류: ' + short(e)); }
 }
 function loopWatch() { if (!stopping) watch().finally(() => setTimeout(loopWatch, WATCH.everyMs)); }
 
-// 새 앱이 나왔는지 10분마다 보기만 함 (바꾸는 건 폰에서 '새 앱 받기' 를 눌렀을 때만)
 async function checkNew() {
   const v = await swVersion();
   if (v && v !== newV) { newV = v; if (loadedV && v !== loadedV) log(`새 앱 있음 ${loadedV} → ${v} (폰에서 '새 앱 받기')`); }
 }
 function loopNew() { checkNew().finally(() => setTimeout(loopNew, 10 * 60e3)); }
+
+// ── 잔고 대조 (5분 · 켜짐에서만 · 절대 매매 안 함)
+async function auditOnce() {
+  if (!ctl.shouldTrade() || !pageAlive() || busy) return;
+  const r = await bridge.audit().catch(() => null);
+  if (!r || r.ok === false) return;
+  const diffs = Array.isArray(r.diffs) ? r.diffs : auditCompare(r);
+  const now = Date.now();
+  for (const [m, t] of resolved) if (now - t > 15 * 60e3) resolved.delete(m);
+  const before = [...audits.hold].sort().join();
+  const tell = audits.feed(diffs, { resolved: [...resolved.keys()] });
+  for (const d of tell) {
+    const x = auditText(d);
+    alert(x, 'audit-' + d.m, 0);
+    hub.push('alert', { k: 'audit', x, m: d.m });
+  }
+  const after = [...audits.hold].sort();
+  if (after.join() !== before) await bridge.cmd('auditHold', { ms: after }).catch(() => null);
+}
+function loopAudit() { if (!stopping) auditOnce().catch(e => log('대조 오류: ' + short(e))).finally(() => setTimeout(loopAudit, AUDIT.everyMs)); }
+
+// ── 메모리 (systemd cgroup · 없으면 이 서버 전체)
+function memInfo() {
+  const total = Math.round(os.totalmem() / 1048576);
+  try {
+    const cg = readFileSync('/proc/self/cgroup', 'utf8').split('\n').find(l => l.startsWith('0::'));
+    if (cg) { const n = +readFileSync(path.join('/sys/fs/cgroup', cg.slice(3).trim(), 'memory.current'), 'utf8'); if (n > 0) return { rss: Math.round(n / 1048576), total }; }
+  } catch { /* cgroup v1 등 */ }
+  return { rss: Math.round((os.totalmem() - os.freemem()) / 1048576), total };
+}
+const kstHour = (t = Date.now()) => new Date(t + 9 * 3600e3).getUTCHours();
+async function recycleOnce() {
+  if (busy || stopping || !pageAlive() || ctl.m.phase !== 'idle') return;
+  const mem = memInfo();
+  const st = await bridge.status().catch(() => null);
+  if (!st) return;
+  const pos = Array.isArray(st.positions) ? st.positions : [];
+  const flat = !pos.length && !(+st.intents > 0);
+  const idle = await bridge.idle();
+  const dist = pos.length ? Math.min(...pos.map(p => (+p.px > 0 && +p.stop > 0 ? ((+p.px - +p.stop) / +p.px) * 100 : 0))) : null;
+  const last = +loadState().recycleAt || T0;
+  const d = decideRecycle({ rssMB: mem.rss, totalMB: mem.total, upMs: Date.now() - T0, sinceRecycleMs: Date.now() - last, kstHour: kstHour(), flat, idle, meeting: false, minStopDistPct: dist });
+  if (d.warn) { alert(`크롬 메모리가 많아요 (${Math.round(d.pct)}%) · 손절이 가까운 보유가 있어 정리를 미뤄요`, 'mem', 60 * 60e3); hub.push('alert', { k: 'mem', x: '크롬 메모리 많음 · 정리 미룸' }); }
+  if (!d.go) return;
+  log(`크롬 메모리 정리 (${d.why} · ${Math.round(d.pct)}%)`);
+  if (pos.length) alert(`크롬 메모리 정리 (보유 ${pos.length}개 · 약 20초)`, 'recycle', 0);
+  const ok = await exclusive(() => drainAndOpen('메모리 정리', false));
+  if (ok) saveState({ recycleAt: Date.now() });
+}
+function loopRecycle() { if (!stopping) recycleOnce().catch(e => log('정리 오류: ' + short(e))).finally(() => setTimeout(loopRecycle, 5 * 60e3)); }
+
+// ── 보안 업데이트 뒤 재시작 필요 (1시간마다 · 알림은 하루 한 번)
+function rebootOnce() {
+  const r = existsSync(REBOOT_FILE);
+  if (r && !reboot) hub.push('alert', { k: 'reboot', x: '서버 보안 업데이트 뒤 재시작이 필요해요' });
+  reboot = r;
+  if (r) alert('서버 보안 업데이트 뒤 재시작이 필요해요 · 한가할 때: 폰 ☁️ 서버 모드 끄기 → sudo pt-srv-stop --reboot', 'reboot', 24 * 3600e3);
+}
+function loopReboot() { if (!stopping) { try { rebootOnce(); } catch { /* 그대로 */ } setTimeout(loopReboot, 3600e3); } }
+
+// ── 🆘 폰 매도 기록 합치기 (10초)
+async function phoneLogOnce() {
+  const got = ctl.mergePhoneLog();
+  for (const j of got) {
+    const m = j.ord?.m || '';
+    hub.push('sos', { m, side: j.mth === 'DELETE' ? 'del' : j.side || j.ord?.s || '', at: j.at });
+    if (j.mth === 'POST' && m) {
+      resolved.set(m, Date.now());
+      if (ctl.shouldTrade() && pageAlive()) await bridge.cmd('extsell', { m, at: j.at, ...(j.ord?.u ? { uuid: j.ord.u } : {}) }).catch(() => null);
+    }
+  }
+}
+function loopPhoneLog() { if (!stopping) phoneLogOnce().catch(e => log('폰 기록 오류: ' + short(e))).finally(() => setTimeout(loopPhoneLog, 10e3)); }
+
+// ── 서버 모드 점검 (1초) · 사본 (1분)
+function loopMode() { if (!stopping) ctl.tick().catch(e => log('모드 점검 오류: ' + short(e))).finally(() => setTimeout(loopMode, 1e3)); }
+function loopDurable() { if (!stopping) durable().catch(() => {}).finally(() => setTimeout(loopDurable, 60e3)); }
 
 function serve(token) {
   const srv = http.createServer(async (req, res) => {
@@ -247,36 +390,35 @@ function serve(token) {
       if (req.method === 'POST') body = await readBody(req);
     } catch (e) {
       res.writeHead(e.code === 413 ? 413 : 400, { 'content-type': 'application/json' });
-      return res.end(JSON.stringify({ ok: false, msg: e.code === 413 ? '너무 큼' : '읽기 실패' }));
+      return res.end(JSON.stringify({ ok: false, why: 'toolarge', msg: e.code === 413 ? '너무 큼' : '읽기 실패' }));
     }
     const r = await handle({ method: req.method, path: req.url, body, headers: req.headers }, {
-      bridge, up: () => Math.round((Date.now() - T0) / 1e3), reload, update, keys, lease, leaseAt: () => leaseAt, ctl,
-      newVer: () => (newV && loadedV && newV !== loadedV ? newV : ''), values: masks, token, tg: () => !!tg,
+      bridge, mode: ctl, hub, cids, mirror, up: () => Math.round((Date.now() - T0) / 1e3), reload, update, keys,
+      newVer: () => (newV && loadedV && newV !== loadedV ? newV : ''), values: masks, token, tg: () => !!tg, hasKeys: () => hasKeys,
+      proto: () => proto, pageUp: pageAlive,
+      extra: () => ({ audit: audits.last, reboot, mem: memInfo(), stream: hub.stats() }),
+      ackAudit: m => audits.ack(m),
     });
+    if (r.stream) { await hub.attach(req, res, r.stream); return; }
     res.writeHead(r.code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
     res.end(JSON.stringify(r.json));
   });
-  srv.requestTimeout = 150e3;
+  srv.requestTimeout = 0; // 스트림은 오래 열려 있음 (보통 요청은 앱 쪽 시간 제한으로)
+  srv.headersTimeout = 30e3;
+  srv.keepAliveTimeout = 65e3;
   srv.listen(PORT, '127.0.0.1', () => log(`제어 API 127.0.0.1:${PORT}`));
   return srv;
 }
 
-// 🔁 임대 점검 (1초마다 · 겹치지 않게) · 크롬을 다시 여는 중에는 건너뜀
-function loopLease() {
-  if (stopping) return;
-  (busy ? Promise.resolve(ctl.skipTick({ down: opening || crashed || !page || page.isClosed() })) : ctl.tick()).catch(e => log('임대 점검 오류: ' + short(e))).finally(() => setTimeout(loopLease, 1e3));
-}
-
-// 크롬 켜기 · 꺼지면 이 프로그램 안에서 다시 켬 (점점 늦게 10초 → 최대 10분 · 3번째부터 텔레그램) · 제어 API·펜스는 그동안에도 답함
+// 크롬 켜기 · 꺼지면 이 프로그램 안에서 다시 켬 (점점 늦게 10초 → 최대 10분 · 3번째부터 텔레그램)
 async function launch() {
   if (stopping || ctx) return;
   try {
     ctx = await chromium.launchPersistentContext(PROFILE, {
       headless: true,
-      // 끄기 신호는 이 프로그램이 받아서 주문을 기다린 뒤 크롬을 닫음 (Playwright 가 먼저 닫지 않게)
       handleSIGTERM: false, handleSIGINT: false, handleSIGHUP: false,
       viewport: { width: 420, height: 900 },
-      args: ['--disable-gpu', '--disable-dev-shm-usage', '--disable-extensions', '--mute-audio', '--disable-crash-reporter', '--disable-breakpad', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'],
+      args: ['--disable-gpu', '--disable-dev-shm-usage', '--disable-extensions', '--mute-audio', '--disable-crash-reporter', '--disable-breakpad', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', ...CHROME_TEST_ARGS],
     });
   } catch (e) {
     const n = (+loadState().launchFails || 0) + 1; saveState({ launchFails: n });
@@ -288,12 +430,14 @@ async function launch() {
   saveState({ launchFails: 0 });
   const c = ctx;
   await c.addInitScript(() => { try { localStorage.setItem('pt.srvHost', '1'); localStorage.setItem('pt.o3d', 'off'); } catch {} });
+  // 페이지 → runner 실시간 글 (goto 전에) · runner 가 번호를 붙임
+  await c.exposeFunction('__ptEmit', s => { try { hub.ingest(String(s).slice(0, 64 * 1024)); } catch { /* 그대로 */ } }).catch(e => log('__ptEmit 실패: ' + short(e)));
   c.on('close', onClose);
   await exclusive(() => openPage('시작'));
 }
 function onClose() {
   if (stopping) return;
-  log('브라우저 꺼짐 → 다시 켬 (임대·펜스는 그대로)');
+  log('브라우저 꺼짐 → 다시 켬 (서버 모드는 그대로)');
   ctx = null; page = null;
   const n = (+loadState().launchFails || 0) + 1; saveState({ launchFails: n });
   setTimeout(launch, Math.min(600e3, 3e3 * 2 ** Math.min(7, n - 1)));
@@ -302,37 +446,37 @@ function onClose() {
 async function main() {
   readSecrets(); // 처음 켤 때 나오는 앱 오류 글에도 키가 안 섞이게 먼저 읽음
   const token = readToken();
-  if (!token) { log('토큰 파일 없음: 설치 스크립트를 다시 돌려 주세요 (그동안 모든 요청을 거절 · 펜스는 주문을 막음)'); alert('서버 토큰 파일이 없어요 · 설치 스크립트를 다시 돌려 주세요', 'token'); }
-  // 🔁 거울·임대를 먼저 (크롬보다) · 표시 파일을 다시 쓴 뒤에야 듣기 시작
+  if (!token) { log('토큰 파일 없음: 설치 스크립트를 다시 돌려 주세요 (그동안 모든 요청을 거절)'); alert('서버 토큰 파일이 없어요 · 설치 스크립트를 다시 돌려 주세요', 'token'); }
+  if (!readFenceTok()) log('펜스 표 파일 없음 (서버 모드에서 서버 주문이 막혀요) · 설치 스크립트를 다시 돌려 주세요');
   mirror.load();
+  cids.load();
   ctl.boot();
-  log(`임대: ${ctl.lease.holder} · 번호 ${ctl.lease.epoch} · 펜스 ${ctl.fenceOn() ? '켜짐' : '꺼짐'} · 거울 rev ${mirror.head}`);
+  log(`서버 모드 ${ctl.flagOn() ? '켜짐' : '꺼짐'} · ${ctl.m.sid || '-'} · 스트림 ${hub.boot}`);
   const srv = serve(token);
-  setTimeout(loopLease, 1e3);
+  setTimeout(loopMode, 1e3);
   setTimeout(loopWatch, WATCH.everyMs);
   setTimeout(loopNew, 60e3);
+  setTimeout(loopAudit, 60e3);
+  setTimeout(loopRecycle, 10 * 60e3);
+  setTimeout(loopReboot, 30e3);
+  setTimeout(loopPhoneLog, 5e3);
+  setTimeout(loopDurable, 60e3);
   await launch();
-  // 끌 때: 크롬을 차분히 닫아야 앱 저장소(주문 기록)가 디스크에 써짐
-  //  주문·회의 중이면 새 매수를 막고 12초까지 기다림 (systemd 는 40초 기다려 줌) · 임대는 그대로 (다시 켜지면 T7)
-  //  🔁 서버가 가진 쪽이면: 주문 끝 → 마지막 기록을 거울에 → 알림 (꺼져 있는 동안은 손절이 안 나감)
-  //  펜스(/fence)는 크롬을 닫을 때까지 계속 답함 (주문이 펜스 기록에 남게 · 넘겨주기 요청은 거절)
+  // 끌 때: 스트림에 bye → (켜짐) 새 매수 막고 주문 끝나길 12초까지 → 사본 → 알림 → 크롬을 차분히 닫음 (비트는 그대로 → 다시 켜지면 이어서)
   const stop = async () => {
     if (stopping) return; stopping = true;
     log('끄는 중');
-    const wait = (ms) => new Promise(r => setTimeout(r, ms));
-    if (ctl.fenceOn() && ctl.lease.holder === 'server') {
+    hub.close('stop');
+    if (ctl.shouldTrade() && pageAlive()) {
       const pos = await Promise.race([bridge.status().then(st => (st?.positions || []).length, () => 0), wait(2e3).then(() => 0)]);
-      const warn = `서버가 매매를 가진 채 꺼져요${pos ? ` (보유 ${pos}개)` : ''}. 다시 켜질 때까지 손절이 안 나가요. 오래 끌 거면 켠 뒤 폰에서 넘겨받고 끄세요.`;
-      const a = alert(warn).catch(() => {});
-      await Promise.race([ctl.shutdown({ waitMs: 12e3 }), wait(18e3)]).catch(() => {});
+      const a = alert(`서버가 꺼져요 · 보유 ${pos}개 · 다시 켜지면 이어서 해요`, 'stop', 0).catch(() => {});
+      await Promise.race([bridge.drain(12e3), wait(13e3)]).catch(() => {});
+      await Promise.race([durable(), wait(4e3)]).catch(() => {});
       await Promise.race([a, wait(1e3)]);
-    } else {
-      ctl.stopping = true;
-      if (pageAlive()) await Promise.race([bridge.drain(12e3), wait(13e3)]).catch(() => {});
-    }
-    await Promise.race([chain, wait(3e3)]); // 다시 여는 중이면 잠깐 기다림
+    } else if (pageAlive()) await Promise.race([bridge.drain(5e3), wait(6e3)]).catch(() => {});
+    await Promise.race([chain, wait(3e3)]);
     if (ctx) {
-      ctx.off('close', onClose); // 이 처리만 뺌 (모두 지우면 Playwright 자신의 닫힘 대기까지 지워져 close() 가 멈춤)
+      ctx.off('close', onClose);
       await Promise.race([ctx.close().catch(() => {}), wait(8e3)]);
     }
     srv.close();

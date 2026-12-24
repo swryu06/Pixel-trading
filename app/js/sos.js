@@ -1,0 +1,101 @@
+// 🆘 v228 서버가 1분 넘게 응답 없을 때 (☁️ 서버 모드 · 폰은 보기만): 이 폰에서 '팔기만'
+//  · 켜지는 때: 스트림이 60초 넘게 조용 + 서버 핑 실패 + 폰 인터넷은 됨 (빗썸 공개 시세나 전달 서버 /health 가 됨)
+//  · 꺼지는 때: 스트림이 10초 넘게 건강
+//  · 팔기: 확인 → 빗썸 잔고(서명 GET) → min(서버가 알던 양, 쓸 수 있는 양) → 시장가 매도 (x-pt-side: ask · x-pt-ord) → Caddy 가 기록하고 통과
+//  · 사기는 절대 안 됨 (viewGate 가 그 자리에서 막음 · Caddy 도 409)
+//  · 판 것은 pt.sosLog 에 남기고, 서버가 돌아오면 extsell {m, uuid} 로 알려 서버 기록을 맞춤
+import { BithumbError, ordOf, fenced } from './bithumb.js';
+
+export const SOS = Object.freeze({ armMs: 60e3, healthyMs: 10e3, minKRW: 5000, logMax: 50 });
+export const SOS_KEY = 'pt.sosLog';
+export const SOS_MSG = Object.freeze({
+  head: '🆘 서버가 1분째 응답 없어요 · 팔기만 할 수 있어요',
+  note: '서버가 다시 살아나면 서버가 이어서 해요',
+  allDown: '서버 전체가 꺼졌어요 · 빗썸 앱에서 직접 파세요',
+  viewOnly: '☁️ 서버 모드라 이 폰은 주문 안 해요',
+  app: '빗썸 앱 열기',
+});
+export const BITHUMB_APP = 'bithumb://', BITHUMB_WEB = 'https://m.bithumb.com';
+
+// 지금 🆘 를 켤까 · st = link.status() · net: {phone:bool(폰 인터넷), relay:bool(전달 서버 /health)}
+//  → 'off' | 'arm' (팔기 가능) | 'relay' (전달 서버도 죽음 → 빗썸 앱만)
+export function sosState(st, net = {}, now = Date.now(), was = 'off') {
+  if (!st?.on) return 'off';
+  if (st.conn && st.streamOkSince && now - st.streamOkSince >= SOS.healthyMs) return 'off';
+  const quiet = (+st.silentMs || 0) > SOS.armMs || (!st.lastByteAt && st.connectAt && now - st.connectAt > SOS.armMs);
+  const pingBad = !(st.pingOkAt > 0) || now - st.pingOkAt > SOS.armMs || st.pingFailAt > st.pingOkAt;
+  if (!quiet || !pingBad) return was; // 켜졌으면 10초 건강할 때까지 그대로
+  if (net.phone === false) return 'off'; // 폰 인터넷이 끊김: 어차피 못 팖 (빨간 줄만)
+  return net.relay === false ? 'relay' : 'arm';
+}
+
+// 보기만 폰의 주문 문지기 (bithumb.js setOrderGate): 🆘 켜졌을 때 매도·취소만 · 그 밖은 보내지 않고 409
+export function makeViewGate({ armed = () => false, dev = 'phone', now = () => Date.now() } = {}) {
+  return {
+    view: true,
+    headers(body, method, path, ctx = {}) {
+      const side = method === 'DELETE' ? 'del' : body?.side === 'ask' ? 'ask' : 'bid';
+      const sosOk = armed() && ((method === 'POST' && side === 'ask') || method === 'DELETE');
+      if (!sosOk) throw fenced(SOS_MSG.viewOnly);
+      return { 'x-pt-side': side, 'x-pt-ord': ordOf(body, method, ctx.params, { now: now() }), 'x-pt-dev': String(dev).slice(0, 40) };
+    },
+  };
+}
+
+const coinBal = (acc, coin, field = 'balance') => { const a = (Array.isArray(acc) ? acc : []).find(x => x?.currency === coin); return a ? +a[field] || 0 : 0; };
+const fmtQ = q => String(Math.floor(q * 1e8) / 1e8);
+
+// 한 코인 팔기 · pos: {m, q} (서버가 알던 양) · px: 지금 값 (최소 주문 확인)
+export async function sosSell({ api, pos, px = 0, log = () => {}, now = () => Date.now() }) {
+  const m = String(pos?.m || ''), coin = m.replace(/^KRW-/, '');
+  if (!/^KRW-[A-Z0-9]{1,15}$/.test(m)) throw new BithumbError(0, '코인 이름이 이상해요', 'arg');
+  const acc = await api.accounts();
+  const have = coinBal(acc, coin);
+  const vol = Math.min(+pos.q > 0 ? +pos.q : have, have);
+  if (!(vol > 0)) return { ok: false, msg: '빗썸에 그 코인이 없어요 (이미 팔렸을 수 있음)', gone: true };
+  if (px > 0 && vol * px < SOS.minKRW) return { ok: false, msg: '5천원보다 적어 못 팔아요 (빗썸 앱에서)' };
+  const o = await api.sellMarket(m, fmtQ(vol));
+  const row = { m, uuid: String(o?.uuid || ''), vol, at: now(), sent: false };
+  log(row);
+  return { ok: !!o?.uuid, msg: o?.uuid ? '팔았어요' : '주문 결과를 몰라요 (빗썸 앱에서 확인)', row };
+}
+
+// 판 기록 (서버가 돌아오면 알림)
+export function sosLog(ls = globalThis.localStorage) {
+  const read = () => { try { const a = JSON.parse(ls?.getItem(SOS_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
+  const write = a => { try { ls?.setItem(SOS_KEY, JSON.stringify(a.slice(-SOS.logMax))); } catch { /* 메모리만 */ } };
+  return {
+    all: read,
+    add(row) { const a = read(); a.push(row); write(a); },
+    unsent: () => read().filter(r => !r.sent && r.uuid),
+    mark(uuid) { const a = read(); for (const r of a) if (r.uuid === uuid) r.sent = true; write(a); },
+  };
+}
+// 서버가 돌아온 뒤: 판 것마다 extsell (같은 uuid 는 서버가 한 번만)
+export async function flushExtsell({ log, cmd }) {
+  let n = 0;
+  for (const r of log.unsent()) {
+    try { const x = await cmd('extsell', { m: r.m, uuid: r.uuid }); if (x?.ok) { log.mark(r.uuid); n++; } } catch { /* 다음에 */ }
+  }
+  return n;
+}
+
+const won = n => (Number.isFinite(+n) ? Math.round(+n).toLocaleString('ko-KR') : '—');
+// 카드 (보유 · 지금 값 · 손익 · 팔기 · 모두 팔기 · 빗썸 앱)
+export function sosCardHtml({ state = 'arm', pos = [], prices = {}, esc = s => String(s ?? ''), msg = '' } = {}) {
+  const head = `<div class="sos-h"><b>${esc(SOS_MSG.head)}</b></div>`;
+  const app = `<a class="btn sos-app" href="${BITHUMB_APP}" data-sos-app="1">${esc(SOS_MSG.app)}</a>`;
+  if (state === 'relay') return head + `<p class="note">${esc(SOS_MSG.allDown)}</p><div class="btnrow">${app}</div>`;
+  const rows = (pos || []).map(p => {
+    const px = +prices[p.m] || 0, pct = px > 0 && p.e > 0 ? (px / p.e - 1) * 100 : null;
+    return `<li><b>${esc(p.n || String(p.m).replace(/^KRW-/, ''))}</b> <small class="muted">${esc(won(p.q * (px || p.e)))}원${pct == null ? '' : ` · ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`}</small> <button type="button" data-sos-sell="${esc(p.m)}">팔기</button></li>`;
+  }).join('');
+  return head + `<ul class="sos-pos">${rows || '<li class="muted">서버가 알던 보유 없음</li>'}</ul>`
+    + `<div class="btnrow">${pos?.length ? '<button type="button" data-sos-all="1">모두 팔기</button>' : ''}${app}</div>`
+    + `<p class="note">${esc(SOS_MSG.note)}</p>` + (msg ? `<p class="note sos-msg">${esc(msg)}</p>` : '');
+}
+// 빗썸 앱 열기: 앱 주소 → 1.2초 안에 안 열리면 모바일 웹
+export function openBithumb({ win = globalThis, setT = setTimeout } = {}) {
+  try { win.location.href = BITHUMB_APP; } catch { /* 웹으로 */ }
+  setT(() => { try { if (!win.document?.hidden) win.open(BITHUMB_WEB, '_blank'); } catch { /* 그대로 */ } }, 1200);
+}

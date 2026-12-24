@@ -55,7 +55,7 @@ test('☁️ secrets() 는 키 칸(SECRET_KEYS)만 받음 · 값은 돌려주지
   assert.equal(S.c.mode, 'live'); assert.equal(S.c.relayIP, '3.38.120.15'); assert.equal(S.c.capitalKRW, 1e6); assert.equal('srvMode' in S.c, false); assert.equal('evil' in S.c, false);
   assert.equal(e.reloaded, 1); assert.ok(e.timer, '근무 중이었으면 다시 켬');
   assert.equal(api.secrets({ mode: 'dry' }).ok, false); assert.equal(api.secrets(null).ok, false);
-  assert.deepEqual([...B.SECRET_KEYS].sort(), ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey', 'tgChat', 'tgToken'].sort());
+  assert.deepEqual([...B.SECRET_KEYS].sort(), ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey', 'tgChat', 'tgToken', 'fenceTok'].sort()); // ☁️ v228 fenceTok
 });
 
 test('☁️ 서버(pt.srvHost=1)면 지난 근무·오토·새 매수 멈춤을 되살리고 바뀌면 저장 · ptBeat 는 엔진이 돌 때마다', async () => {
@@ -69,7 +69,7 @@ test('☁️ 서버(pt.srvHost=1)면 지난 근무·오토·새 매수 멈춤을
   H.restoreRun(e, ls);
   assert.ok(e.timer, '근무 켜짐'); assert.equal(e.st.auto.on, true, '오토 켜짐'); assert.deepEqual(e.st.auto.coins, [], '전체 후보');
   globalThis.ptBeat = 0; await e.tick(); assert.ok(globalThis.ptBeat > 0, 'ptBeat'); assert.equal(e.ticks, 1);
-  assert.deepEqual(await h.api.cmd('pause'), { ok: true, msg: '됐어요' });
+  { const r = await h.api.cmd('pause'); assert.deepEqual({ ok: r.ok, msg: r.msg }, { ok: true, msg: '됐어요' }); } // ☁️ v228 답에 run 도 있음
   assert.equal(e.st.kill, true); assert.deepEqual(H.loadRun(ls), { run: true, auto: true, kill: true }, '바뀌면 저장');
   await h.api.cmd('auto'); assert.equal(e.st.auto.on, false, '오토 토글');
   await h.api.cmd('resume'); await h.api.cmd('stop');
@@ -99,17 +99,17 @@ test('☁️ 보기 모드면 이 폰 근무(가상·실전 모두) 막음 · �
   assert.equal(V.VIEW_MSG, '☁️ 서버 보기 중이에요 · 서버에서 매매합니다');
   assert.deepEqual(await V.localStartGate({ cfg: { srvMode: 'view', mode: 'live' }, srvHost: true }), { ok: true }, '서버 자신은 안 막음');
   const main = read('app/js/main.js');
-  assert.match(main, /\$\('#b-start'\)\.onclick = async[\s\S]{0,1200}startGate\(\)/, '근무 시작');
-  assert.match(main, /\$\('#b-now'\)\.onclick = async \(\) => \{ if \(!engine\.timer\) \{ if \(!\(await startGate\(\)\)\) return;/, '지금 분석');
-  assert.match(main, /\$\('#ex-go'\)\.onclick = async \(\) => \{\n\s+if \(!engine\.timer && !\(await startGate/, '임시 근무');
+  assert.match(main, /\$\('#b-start'\)\.onclick = async[\s\S]{0,500}startGate\(\)/, '근무 시작');
+  assert.match(main, /\$\('#b-now'\)\.onclick = async \(\) => \{ (if \(viewer\?\.on\) \{ viewer\.B\.now\(\); return; \} )?if \(!engine\.timer\) \{ if \(!\(await startGate\(\)\)\) return;/, '지금 분석'); // ☁️ v228 서버 모드면 서버로
+  assert.match(main, /\$\('#ex-go'\)\.onclick = async \(\) => \{\n(\s+if \(viewer\?\.on\)[^\n]*\n)?\s+if \(!engine\.timer && !\(await startGate/, '임시 근무');
   assert.match(main, /if \(!engine\.timer && !\(await startGate\(err\)\)\) return;/, '오토');
   assert.match(main, /if \(!needGate\(\)\) go\(false\); else localStartGate\(\{ cfg: engine\.cfg, srvHost: SRV_HOST \}\)\.then\(g => go\(!g\.ok\), \(\) => go\(true\)\)/, '켤 때 보유 감시는 늘 · 막히면 새 매수만 멈춤');
-  assert.match(main, /if \(running && \(!viewNow \|\| leaseOn\)\) \{ engine\.start\(\);[^\n]*\n\s*else if \(running\) \{ letSleep\(\);/, '보기로 바꾸면 이 폰 근무 끔 (🔁 v227 반복 7: 펜스 켜짐이면 근무 그대로 서버에 넘김)');
+  assert.match(main, /if \(running && !viewNow\) engine\.start\(\)/, '보기로 바꾸면 이 폰 근무 끔');
   // 텔레그램: 보기 모드면 이 폰은 안 보냄
   N.tgReset(); N.tgDeps({ cfg: () => ({ tgOn: true, tgToken: SEC.tgToken, tgChat: '987654321' }), fetch: async () => ({ ok: true, json: async () => ({ ok: true }) }), later: () => {} });
   N.tgMute(true); assert.equal(N.tgSend('x', 'k1'), false); assert.equal(N.tgQueue().length, 0);
   N.tgMute(false); N.tgReset();
-  assert.match(main, /tgMute\(v\.on !== false \? !v\.canOrder : \(!SRV_HOST && viewOn\(engine\.cfg\)\)\)/); // 🔁 v227 서버가 꺼져 있으면 v226 그대로
+  assert.match(main, /tgMute\(!SRV_HOST && viewOn\(engine\.cfg\)\)/);
 });
 
 test('☁️ 두 군데 매매 막기: 서버가 실전 매매 중이면 이 폰 실전 근무 거절 · 404(서버 프로그램 없음)면 켬 · 끊김·403·502·준비 중이면 애매(묻기)', async () => {
@@ -230,10 +230,10 @@ test('☁️ 합치기: 폰 오토 버튼 {cmd:auto,on} → 서버 프로그램�
   assert.equal(e.st.auto.on, false);
   delete globalThis.ptSrv;
   // 같은 경로·같은 명령 이름
-  assert.deepEqual([...L.CMDS].sort(), ['auto', 'lease', 'pause', 'reload', 'resume', 'settings', 'start', 'stop', 'update'].sort());
+  for (const c of ['auto', 'pause', 'reload', 'resume', 'settings', 'start', 'stop', 'update']) assert.ok(L.CMDS.has ? L.CMDS.has(c) : L.CMDS.includes(c), c); // ☁️ v228 서버 쪽 명령이 늘어도 됨 (lease 는 v228 에서 빠짐)
   assert.match(read('relay/Caddyfile'), /handle \/srv\/\* \{[\s\S]*?uri strip_prefix \/srv[\s\S]*?reverse_proxy (\{\$PT_RUNNER:)?127\.0\.0\.1:8790/);
   assert.match(read('app/js/srvview.js'), /\/srv\/\$\{path\}/);
-  assert.equal((await import('../../app/js/social.js')).RELAY_VERSION, 'srv-4');
+  assert.equal((await import('../../app/js/social.js')).RELAY_VERSION, 'srv-5'); // ☁️ v228
 });
 
 test('☁️ 검사 고침: 다시 열기 전 새 매수 막기(drain)는 저장 안 함 · 되돌리면 원래대로 (오토도) · idle 은 매수·대기·빠른 손절도 봄', async () => {
@@ -243,14 +243,13 @@ test('☁️ 검사 고침: 다시 열기 전 새 매수 막기(drain)는 저장
   await h.api.cmd('auto', { on: true }); h.save();
   assert.deepEqual(H.loadRun(ls), { run: true, auto: true, kill: false });
   assert.equal((await h.api.cmd('drain')).ok, true);
-  // 🔁 v227: drain 은 엔진 표시(drainHold)만 · st.kill 은 그대로 (기록 맞추기로 폰에 '멈춤'이 가지 않게)
-  assert.equal(e.drainHold, true); assert.equal(e.st.kill, false, 'kill 그대로'); h.save();
-  assert.deepEqual(H.loadRun(ls), { run: true, auto: true, kill: false }, 'drain 중엔 근무 상태 저장 안 함');
+  assert.equal(e.st.kill, true); h.save();
+  assert.deepEqual(H.loadRun(ls), { run: true, auto: true, kill: false }, 'drain 상태는 저장 안 함 (다시 열면 원래대로)');
   await h.api.cmd('undrain');
-  assert.equal(e.drainHold, false); assert.equal(e.st.kill, false); assert.equal(e.st.auto.on, true, '오토 그대로');
+  assert.equal(e.st.kill, false); assert.equal(e.st.auto.on, true, '오토도 되살림');
   // drain 중 대표님 멈춤은 그대로 남음
   await h.api.cmd('drain'); await h.api.cmd('pause'); await h.api.cmd('undrain');
-  assert.equal(e.st.kill, true); assert.equal(e.drainHold, false);
+  assert.equal(e.st.kill, true);
   for (const k of ['buyN', 'waitIn', 'fastBusy']) { const x = fakeEngine(fakeS()); x[k] = k === 'buyN' ? 1 : true; assert.equal(H.srvIdle(x), false, k); }
   assert.equal(H.srvIdle(fakeEngine(fakeS())), true);
 });

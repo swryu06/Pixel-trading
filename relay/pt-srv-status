@@ -1,50 +1,68 @@
 #!/bin/sh
 # 📋 24시간 매매 서버 상태:  sudo pt-srv-status   (키는 절대 안 보여 줌)
+#   sudo pt-srv-status --probe   감시 타이머(pt-srv-watch.timer · 1분마다)가 씀: 서버 프로그램이 3번 연속 답이 없으면 다시 켬
 # sudo 가 없으면 키 파일·토큰을 못 읽어 '없음'으로 잘못 보이므로 멈춤
-[ "$(id -u)" = 0 ] || { echo "sudo pt-srv-status 로 돌려 주세요"; exit 1; }
-echo "서비스: $(systemctl is-active pt-srv 2>/dev/null || echo 없음) · 전달 서버: $(systemctl is-active pt-relay 2>/dev/null || echo 없음)"
-MEM=$(systemctl show pt-srv -p MemoryCurrent --value 2>/dev/null || echo '')
-case "$MEM" in ''|*[!0-9]*) ;; *) echo "앱 메모리: $((MEM / 1048576))MB" ;; esac
-free -m | awk '/^Mem:/{print "서버 메모리: " $3 "/" $2 "MB 사용"} /^Swap:/{print "스왑: " $3 "/" $2 "MB"}'
-[ -s /etc/pt-srv/secrets.json ] && echo "키 파일: 있음" || echo "키 파일: 없음 (sudo pt-keys)"
-TOK=$(cat /etc/pt-srv/srv-token 2>/dev/null || true)
-JRC=0; J=$(printf 'X-PT-Srv: %s\n' "$TOK" | curl -fsS --max-time 10 -H @- http://127.0.0.1:8790/status 2>/dev/null) || JRC=$?
-[ -f /etc/pt-relay/fence-on ] && echo "펜스: 켜짐" || echo "펜스: 꺼짐 (폰 혼자 매매 · v226 처럼)"
-if [ -z "$J" ] && [ "$JRC" = 28 ]; then echo "앱: 서버 프로그램이 10초 넘게 답이 없어요 (켜져 있지만 느림 · 메모리 부족일 수 있어요 · 잠시 뒤 다시)"
-  # 🔁 v227 반복 검사 4: 느림은 꺼짐이 아님 → '켜세요' 안내 없이 매매하는 쪽만
-  [ -r /var/lib/pt-srv/lease.json ] && node -e 'try { const l = JSON.parse(require("fs").readFileSync("/var/lib/pt-srv/lease.json", "utf8")); console.log("매매하는 쪽: " + (l.holder === "server" ? "☁️ 서버" : l.holder === "phone" ? "📱 폰" : "없음") + " · 번호 " + l.epoch); } catch {}' 2>/dev/null || true
-elif [ -z "$J" ]; then echo "앱: 응답 없음 (켜지는 중이거나 꺼짐)"
-  # 🔁 서버 프로그램이 꺼져 있는데 임대가 서버에 있으면: 아무도 손절을 못 냄
-  if [ -f /etc/pt-relay/fence-on ] && [ -r /var/lib/pt-srv/lease.json ]; then
-    H=$(node -e 'try { const l = JSON.parse(require("fs").readFileSync("/var/lib/pt-srv/lease.json", "utf8")); process.stdout.write(String(l.holder || "")); } catch {}' 2>/dev/null || true)
-    if [ "$H" = server ]; then
-      echo "⚠ 매매하는 쪽이 ☁️ 서버인데 서버 프로그램이 꺼져 있어요 → 지금은 아무도 손절을 못 내요"
-      echo "   sudo systemctl start pt-srv 로 켜세요 (켜지면 서버가 바로 이어서 손절 감시). 오래 끌 거면 켠 뒤 폰 ⚙ 서버 모드 off → 📱 폰 넘겨받고 sudo pt-srv-stop."
-    fi
+[ "$(id -u)" = 0 ] || [ -n "${PT_NOROOT:-}" ] || { echo "sudo pt-srv-status 로 돌려 주세요"; exit 1; }
+SRV=${PT_SRV_URL:-http://127.0.0.1:8790}
+SYSTEMCTL=${PT_SYSTEMCTL:-systemctl}
+TOK=$(cat "${PT_TOKEN_FILE:-/etc/pt-srv/srv-token}" 2>/dev/null || true)
+FLAG=${PT_FLAG_DIR:-/var/lib/pt-fence}/mode-on
+
+if [ "${1:-}" = --probe ]; then
+  # 꺼 둔 서비스(pt-srv-stop)는 건드리지 않음 · 켜져 있는데 /ping 이 3번 연속(3분) 실패 → 다시 켬 (멈춘 프로그램)
+  CNT=${PT_PROBE_FILE:-/run/pt-srv-watch.cnt}
+  $SYSTEMCTL is-active --quiet pt-srv || { rm -f "$CNT"; exit 0; }
+  if printf 'X-PT-Srv: %s\n' "$TOK" | curl -fsS --max-time 15 -H @- "$SRV/ping" >/dev/null 2>&1; then rm -f "$CNT"; exit 0; fi
+  N=$(cat "$CNT" 2>/dev/null || echo 0); case "$N" in ''|*[!0-9]*) N=0 ;; esac
+  N=$((N + 1))
+  if [ "$N" -ge 3 ]; then
+    rm -f "$CNT"
+    echo "pt-srv-watch: 서버 프로그램이 3번 연속 답이 없어 다시 켭니다"
+    if command -v logger >/dev/null 2>&1; then logger -t pt-srv-watch "서버 프로그램이 3번 연속 답이 없어 다시 켬" || true; fi
+    $SYSTEMCTL restart pt-srv
+    exit 0
   fi
-  # 그 밖에는 매매하는 쪽만 보여 줌
-  [ -r /var/lib/pt-srv/lease.json ] && node -e 'try { const l = JSON.parse(require("fs").readFileSync("/var/lib/pt-srv/lease.json", "utf8")); if (l.holder !== "server") console.log("매매하는 쪽: " + (l.holder === "phone" ? "📱 폰" : "없음") + " · 번호 " + l.epoch); } catch {}' 2>/dev/null || true
+  echo "$N" > "$CNT"
+  exit 0
+fi
+
+echo "서비스: $($SYSTEMCTL is-active pt-srv 2>/dev/null || echo 없음) · 전달 서버: $($SYSTEMCTL is-active pt-relay 2>/dev/null || echo 없음)"
+MEM=$($SYSTEMCTL show pt-srv -p MemoryCurrent --value 2>/dev/null || echo '')
+case "$MEM" in ''|*[!0-9]*) ;; *) echo "앱 메모리: $((MEM / 1048576))MB" ;; esac
+free -m 2>/dev/null | awk '/^Mem:/{print "서버 메모리: " $3 "/" $2 "MB 사용"} /^Swap:/{print "스왑: " $3 "/" $2 "MB"}'
+if [ -s /etc/pt-srv/secrets.json ]; then echo "키 파일: 있음"; else echo "키 파일: 없음 (sudo pt-keys)"; fi
+if [ -f "$FLAG" ]; then echo "☁️ 서버 모드: 켜짐 (서버가 매매 · 폰은 보기·🆘 매도만)"; else echo "📱 서버 모드: 꺼짐 (폰이 매매)"; fi
+JRC=0; J=$(printf 'X-PT-Srv: %s\n' "$TOK" | curl -fsS --max-time 10 -H @- "$SRV/status" 2>/dev/null) || JRC=$?
+if [ -z "$J" ] && [ "$JRC" = 28 ]; then echo "앱: 서버 프로그램이 10초 넘게 답이 없어요 (켜져 있지만 느림 · 메모리 부족일 수 있어요 · 잠시 뒤 다시)"
+elif [ -z "$J" ]; then echo "앱: 응답 없음 (켜지는 중이거나 꺼짐)"
+  if [ -f "$FLAG" ]; then echo "⚠ ☁️ 서버 모드가 켜져 있는데 서버 프로그램이 답이 없어요 → 지금은 아무도 손절을 못 내요 (폰은 🆘 매도만) · sudo systemctl start pt-srv"; fi
 else
   printf '%s' "$J" | node -e '
 let s = ""; process.stdin.on("data", d => s += d).on("end", () => {
   let o; try { o = JSON.parse(s); } catch { return console.log("앱: 응답을 못 읽음"); }
-  // 🔁 v227 반복 검사 4: 앱이 준비 안 됐거나 느려도 매매하는 쪽(임대)은 보여 줌
   if (!o.ok) console.log("앱: " + (o.err || "준비 중") + " · 켜진 지 " + Math.round((o.up || 0) / 60) + "분");
   else {
     const age = o.beatAt ? Math.round((Date.now() - o.beatAt) / 1000) + "초 전" : "없음";
-    console.log(`앱 ${o.ver || ""} · 켜진 지 ${Math.round((o.up || 0) / 60)}분 · 마지막 틱 ${age}`);
-    console.log(`근무 ${o.running ? "켜짐" : "꺼짐"} · 오토 ${o.auto ? "켜짐" : "꺼짐"} · 새 매수 ${o.paused ? "멈춤" : "가능"} · 모드 ${o.mode || "?"}`);
+    console.log(`앱 ${o.ver || ""} · 프로그램 ${o.v || "?"} · 켜진 지 ${Math.round((o.up || 0) / 60)}분 · 마지막 틱 ${age}`);
+    console.log(`근무 ${o.running ? "켜짐" : "꺼짐"} · 오토 ${o.auto ? "켜짐" : "꺼짐"} · 새 매수 ${o.paused ? "멈춤" : "가능"} · 실전/가상 ${o.tradeMode || "?"}`);
     console.log(`자산 ${Math.round(o.equity || 0).toLocaleString()}원 · 오늘 ${Math.round(o.dayPnl || 0).toLocaleString()}원 · 보유 ${(o.positions || []).length}개`);
   }
-  const l = o.lease;
-  if (l) console.log(`매매하는 쪽: ${l.holder === "server" ? "☁️ 서버" : l.holder === "phone" ? "📱 폰" : "없음"} · 번호 ${l.epoch} · ${l.phase === "held" ? "그대로" : l.phase === "draining" ? "넘겨주는 중" : l.phase === "frozen" ? "얼림" : "넘겨받는 중"} · 펜스 ${l.on ? "켜짐" : "꺼짐"} · 정책 ${l.policy || "?"} · 범위 ${l.scope || "?"}${l.beatAgoS != null ? " · 폰 소식 " + l.beatAgoS + "초 전" : ""}${l.sleepAgoS != null ? " · 폰 잠듦 " + l.sleepAgoS + "초 전" : ""}`);
-  if (l && l.on && l.holder === "server") console.log("⚠ 지금 끄면(systemctl stop) 다시 켤 때까지 손절이 안 나가요 · 끄기는 sudo pt-srv-stop (폰 ⚙ 서버 모드 off → 📱 폰 넘겨받은 뒤)");
-  if (l && l.seenAgoS != null) console.log(`📱 v227 폰 마지막 소식: ${l.seenAgoS}초 전 · 폰 서버 모드 ${l.seenPolicy || "?"}`);
-  if (o.phone && !(l && l.on)) console.log("📱 폰이 실전 매매 중 (서버는 새로 안 삼)");
+  const m = o.mode && typeof o.mode === "object" ? o.mode : null;
+  if (m) {
+    const ph = { idle: "그대로", arming: "켜는 중 (폰이 기록을 보내는 중)", handing: "끄는 중 (폰이 기록을 받는 중)" }[m.phase] || m.phase;
+    console.log(`서버 모드(프로그램): ${m.on ? "☁️ 켜짐" : "📱 꺼짐"} · ${ph} · 번호 ${m.sid || "-"}${m.legacy ? " · 예전 설치에서 이어받음" : ""}${m.forced ? " · pt-fence 로 강제로 끔" : ""}${m.unknown ? " · ⚠ 모르는 비트 (매매 안 함)" : ""}`);
+    if (m.on) console.log("⚠ 지금 끄면(systemctl stop) 다시 켤 때까지 손절이 안 나가요 · 끄기는 폰 ⚙ ☁️ 서버 모드 끄기 → sudo pt-srv-stop");
+  }
+  if (Number.isFinite(o.streams)) console.log(`폰 실시간 연결: ${o.streams}개`);
+  const a = o.audit;
+  if (a && Array.isArray(a.diffs) && a.diffs.length) console.log("⚠ 서버 보유와 빗썸 잔고가 달라요: " + a.diffs.map(d => `${String(d.m || "").replace("KRW-", "")} 서버 ${d.srv} · 빗썸 ${d.bit}`).join(" / "));
+  else if (a && a.at) console.log("보유 맞춤 검사: 같음 (" + Math.round((Date.now() - a.at) / 60000) + "분 전)");
+  if (o.reboot) console.log("⚠ 보안 업데이트 뒤 서버 다시 시작이 필요해요 · 한가할 때: 폰 ☁️ 서버 모드 끄기 → sudo pt-srv-stop --reboot");
+  if (o.keys === false) console.log("⚠ 서버에 빗썸 키가 없어요 → sudo pt-keys (없으면 ☁️ 서버 모드를 켤 수 없어요)");
   if (o.tg === false) console.log("⚠ 텔레그램: 없음 → 서버가 매매하는 동안 매매·손절 알림이 안 가요 (sudo pt-keys 에 넣기)"); else if (o.tg === true) console.log("텔레그램: 있음");
   if (o.newVer) console.log("🆕 새 앱 있음: " + o.newVer + " (폰 서버 카드에서 받기)");
 });'
 fi
-df -h /var/lib/pt-srv 2>/dev/null | awk 'NR==2 {print "디스크: " $4 " 남음 (" $5 " 씀)"}' || true  # 🔁 꽉 차면 새 매수가 막힘
+df -h /var/lib/pt-srv 2>/dev/null | awk 'NR==2 {print "디스크: " $4 " 남음 (" $5 " 씀)"}' || true  # 꽉 차면 새 매수가 막힘
 echo "--- 최근 기록 ---"
 journalctl -u pt-srv -n 8 --no-pager -o cat 2>/dev/null || true
