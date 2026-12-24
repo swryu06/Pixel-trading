@@ -191,7 +191,7 @@ export const methods = {
     if (d.block) { const v = wlLoad(); v.blk = (v.blk || 0) + 1; wlSave(v); this.ui?.say?.('GUARD', `${m.slice(4)} ${d.block}`); return d.block; }
     if (plan?.held) return ''; // 가진 코인 더 사기: 막기만 (크기·손절 그대로)
     P[m] = { at: now, w: d.w, sp: r3(sp), rt: r3(rt), ...(d.tight ? { s: d.tight.s, ds: d.tight.ds, d0: d.tight.d0, x: d.tight.x, live: live ? 1 : 0 } : {}) };
-    if (!d.tight || !live) return '';
+    if (!d.tight || !live || plan?.noUp) return ''; // 🔧 v213 검사: 🔥 급등 자리 매수는 크기 안 키움 (늘 ×0.5)
     // 🟢 증명됨: 같은 손실 한도로 크기 ↑ (×최대 1.5 · 한 코인 한도 · 현금 안) · 손절은 사자마자 벽 아래로 (wallHold · 대기값은 저장돼 앱을 다시 켜도 붙음)
     const eq = Math.min(this.equity?.() ?? this.cfg.capitalKRW, (this.cfg.capitalKRW || 0) * 2), cap = eq * (+this.cfg.maxPositionPct || 0) / 100;
     let cash = 0; try { cash = await this.broker.cashKRW(this.st); } catch { cash = 0; } // 현금을 못 읽으면 크기 안 키움
