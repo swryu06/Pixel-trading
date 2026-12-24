@@ -474,8 +474,14 @@ export class LeaseCtl {
   // 🔁 v227 반복 검사 8: 서버에 빗썸 키가 있나 (참/거짓만 · 값은 절대 안 넣음) → '이어 매매' 폰이 화면을 끄기 전에 서버가 못 맡는다는 걸 알림
   keysOf() { try { return typeof this.d.hasKeys === 'function' ? { keys: !!this.d.hasKeys() } : {}; } catch { return {}; } }
   fiFor(dev) {
-    const g = this.grantFI;
-    return this.me(dev) && g && g.epoch === this.lease.epoch && g.dev === dev ? { fenceIntents: g.fenceIntents } : {};
+    if (!this.me(dev)) return {};
+    let g = this.grantFI;
+    // 🔁 v227 반복 검사 10: 부여한 뒤 받아 넣기 전에 runner 가 다시 켜짐 (메모리의 펜스 기록이 사라짐) → 다시 셈
+    //  (받아 넣지 않은 주인은 기록을 못 보내므로 거울 state 시각이 그대로 · 같은 결과 · 옛 주인의 마지막 주문을 맞추지 못해 손절 없는 코인이 남지 않게)
+    if (!(g && g.epoch === this.lease.epoch && g.dev === dev) && this.lease.holder === 'phone' && this.readyEp !== this.lease.epoch) {
+      g = this.grantFI = { epoch: this.lease.epoch, dev, fenceIntents: this.journalIntents(this.lease.epoch) };
+    }
+    return g && g.epoch === this.lease.epoch && g.dev === dev ? { fenceIntents: g.fenceIntents } : {};
   }
   msgFor(dev) {
     const l = this.lease;
@@ -485,9 +491,24 @@ export class LeaseCtl {
     return '아무도 매매 안 함';
   }
 
+  // 🔁 v227 반복 검사 10: 같은 임대 이름(lid)인데 폰의 번호가 더 큼 = 서버를 예전 스냅샷으로 되살림 (Lightsail 크기 바꾸기 등)
+  //  → 번호를 폰보다 크게 올리고 가진 쪽 없음 (폰이 옛 큰 번호에 갇혀 손절 매도까지 펜스에 막히는 일이 없게 · 그다음은 보통대로 받음)
+  restoreBump(b) {
+    const l = this.lease, e = Math.floor(+b?.epoch);
+    if (typeof b?.lid !== 'string' || b.lid !== l.lid || !Number.isSafeInteger(e) || e <= l.epoch || e > l.epoch + 1e6 || !this.fenceOn()) return;
+    const next = { ...grantTo({ ...l, epoch: e }, 'none', '', this.now(), 'restore'), lid: l.lid };
+    try { this.persist(next); } catch { return; }
+    this.readyEp = -1; this.grantFI = null; this.notReadyAt = null; this.sleepAt = 0; this.sleepPending = false; this.pendingReq = null; this.takeFail = null;
+    this.log(`⚠️ 폰의 임대 번호(${e})가 서버(${l.epoch})보다 큼 → 서버를 예전 스냅샷으로 되살린 듯 · 번호 ${next.epoch} 로 올리고 다시 받게 함`);
+    this.alertOnce('서버 임대 번호가 폰보다 작아 (스냅샷 되살림?) 번호를 올렸어요 · 곧 다시 매매를 이어받아요', 'restore');
+    const L = this.lease;
+    this.serial(() => this.app.lease({ on: this.fenceOn(), holder: L.holder, epoch: L.epoch, me: false, phase: L.phase })).catch(() => {});
+  }
+
   // ── POST /lease/hb
   hb(b) {
     if (!plain(b) || !PHONE_DEV.test(b.dev)) return { code: 400, json: { ok: false, msg: 'dev 틀림' } };
+    this.restoreBump(b);
     const now = this.now(), l = this.lease;
     this.lastHbAt = now;
     // 펜스를 켜도 되는지 (설치) · 주인 없을 때 폰이 곧 받을지 (claim = 근무 켜짐 또는 보유·남은 주문)
@@ -563,6 +584,7 @@ export class LeaseCtl {
   async request(b) {
     if (!plain(b) || !PHONE_DEV.test(b.dev)) return { code: 400, json: { ok: false, msg: 'dev 틀림' } };
     if (!this.fenceOn()) return { code: 200, json: { ...this.base(b.dev), on: false, state: 'off', msg: '펜스 꺼짐' } };
+    this.restoreBump(b);
     const D = b.dev, now = this.now(), l = this.lease;
     this.lastHbAt = now;
     if (this.sleepDrain?.dev === D) this.sleepDrain = null; // 다시 부탁함 = 깨어 있음

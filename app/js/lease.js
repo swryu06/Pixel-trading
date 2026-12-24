@@ -223,7 +223,7 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
   // ── 살아 있음 (폰 · 10초마다)
   const hbBody = () => {
     const r = run() || {}, c = cfg() || {};
-    return { dev, epoch: L.epoch, visible: !hidden(), run: !!r.run, auto: !!r.auto, kill: !!r.kill, idle: !!idle(), busy: !!busy(), ready: !!(L.me && L.imported), mode: c.mode || 'dry', policy: policyOf(c), scope: scopeOf(c), polAt: polAtOf(c), rev: sync?.pulledRev || 0, ver: 1, proto: 1, work: (() => { try { return !!hasWork(); } catch { return false; } })(), ct: now() };
+    return { dev, epoch: L.epoch, visible: !hidden(), run: !!r.run, auto: !!r.auto, kill: !!r.kill, idle: !!idle(), busy: !!busy(), ready: !!(L.me && L.imported), mode: c.mode || 'dry', policy: policyOf(c), scope: scopeOf(c), polAt: polAtOf(c), rev: sync?.pulledRev || 0, ver: 1, proto: 1, work: (() => { try { return !!hasWork(); } catch { return false; } })(), ct: now(), ...(L.lid ? { lid: L.lid } : {}) }; // 🔁 v227 반복 검사 10: lid (스냅샷 되살림 → 서버가 번호를 폰보다 크게)
   };
   function takeInfo(j) {
     if (!j || typeof j !== 'object') return;
@@ -339,7 +339,7 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
     const t0 = now();
     try {
       try { await pullAll({ keys: SMALL }); } catch { L.wanting = false; L.retryAt = now() + LEASE.pullBackoffMs; netBad(); return false; } // 🔁 v227 검사: 못 받으면 30초 쉼 (매번 MB 를 다시 받지 않게)
-      const ask = () => call('lease/request', { method: 'POST', body: { dev, rev: sync?.pulledRev || 0 } });
+      const ask = () => call('lease/request', { method: 'POST', body: { dev, rev: sync?.pulledRev || 0, epoch: L.epoch, ...(L.lid ? { lid: L.lid } : {}) } });
       let r;
       try { r = await ask(); } catch { L.wanting = false; netBad(); return false; }
       netOk(); takeInfo(r.j);
