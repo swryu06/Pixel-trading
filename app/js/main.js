@@ -1556,8 +1556,10 @@ $('#settings').onsubmit = ev => {
   c.coinMode = f.elements.coinMode.value === 'only' ? 'only' : 'auto';
   c.sound = f.elements.sound.value;
   if (f.elements.office3d) c.office3d = f.elements.office3d.value !== 'false'; // 🏢 v193 3D 사무실
-  if (f.elements.srvMode) c.srvMode = policyOf({ srvMode: f.elements.srvMode.value }); // ☁️ v226 서버 보기 · 🔁 v227 이어 매매
-  if (f.elements.srvScope) c.srvScope = f.elements.srvScope.value === 'exit' ? 'exit' : 'full'; // 🔁 v227
+  { const p0 = policyOf(c), s0 = c.srvScope === 'exit' ? 'exit' : 'full';
+    if (f.elements.srvMode) c.srvMode = policyOf({ srvMode: f.elements.srvMode.value }); // ☁️ v226 서버 보기 · 🔁 v227 이어 매매
+    if (f.elements.srvScope) c.srvScope = f.elements.srvScope.value === 'exit' ? 'exit' : 'full'; // 🔁 v227
+    if (policyOf(c) !== p0 || c.srvScope !== s0) c.srvPolAt = Date.now(); } // 🔁 v227 검사: 직접 바꾼 기기만 서버 정책을 바꿈 (다른 기기 기본값이 덮어쓰지 않게)
   if (f.elements.groupReview) c.groupReview = f.elements.groupReview.value !== 'false'; // 🗣 v220 단체 복기
   if (f.elements.autoSleepMin) c.autoSleepMin = [5, 10, 30].includes(+f.elements.autoSleepMin.value) ? +f.elements.autoSleepMin.value : 0; // 🌙 v193 자동 절전
   tgFormSave(f, c); // ✈️ v216 텔레그램 알림 (토큰·채팅 ID 는 이 폰 설정에만)
@@ -1793,6 +1795,7 @@ $('#b-start').onclick = async () => {
   }
   const ka = keepAwake(); // 누른 순간 (아이폰 화면 켜둠)
   if (!(await startGate())) { letSleep(); return; }
+  if (!SRV_HOST && lease.on === false) lease.clearOffHold(); // 🔁 v227 검사: 펜스를 끈 뒤 대표님이 이 폰 근무를 다시 켬 (v226 확인을 지난 뒤)
   if (engine.timer) return; // 확인하는 사이 이미 켜짐
   await ka;
   engine.start();

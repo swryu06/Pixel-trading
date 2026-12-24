@@ -10,7 +10,7 @@ export const SRV_HOST_KEY = 'pt.srvHost', SRV_RUN_KEY = 'pt.srvRun', SRV_LEASE_K
 // 서버 프로그램이 넣는 '폰이 최근 10분 안에 실전 매매 중이었음' 시각 → 켤 때 새로 사지 않음
 export const LEASE_HOLD_MS = 10 * 60e3;
 // 다른 곳에서 보내 온 설정에서 늘 빼는 칸 (키 · 서버 주소 · 서버 보기 모드)
-export const PUSH_DROP = [...SECRET_KEYS, 'relayIP', 'srvMode', 'srvScope']; // 🔁 v227 넘겨받기 범위도 폰 것
+export const PUSH_DROP = [...SECRET_KEYS, 'relayIP', 'srvMode', 'srvScope', 'srvPolAt']; // 🔁 v227 넘겨받기 범위도 폰 것
 const lsOf = ls => { try { return ls || globalThis.localStorage || null; } catch { return null; } };
 export const isSrvHost = ls => { try { return lsOf(ls)?.getItem(SRV_HOST_KEY) === '1'; } catch { return false; } };
 const kstDay = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
@@ -57,7 +57,7 @@ export function srvStatus(engine, { ver = '', logs = [], trades = [], desk = nul
 
 // ── 주문·회의가 도는 중이 아니면 true (서버 새로고침 전에 확인)
 export function srvIdle(engine) {
-  try { return !engine.busy && !engine.closing?.size && !engine.sellBusy?.size && !engine.broker?.busy?.() && !engine.gapBusy && !(engine.buyN > 0) && !engine.waitIn && !engine.fastBusy; } catch { return false; }
+  try { return !engine.busy && !engine.settling && !engine.closing?.size && !engine.sellBusy?.size && !engine.broker?.busy?.() && !engine.gapBusy && !(engine.buyN > 0) && !engine.waitIn && !engine.fastBusy; } catch { return false; }
 }
 
 // ── 지난 근무 상태 저장·되살리기
@@ -108,9 +108,9 @@ export function makeSrvHost({ engine, S, ls, lease = null, sync = null, ver = ()
       return r;
     },
     // 보낼 기록 (주인일 때만) · syncAck 로 확정
-    async syncTake({ max, all = false } = {}) {
+    async syncTake({ max, all = false, only = null } = {}) {
       if (!sync || !lease?.holding) return { ok: false, items: [], more: false, msg: '주인 아님' };
-      const r = await sync.take({ epoch: lease.L.epoch, all, force: all, ...(max > 0 ? { max } : {}) });
+      const r = await sync.take({ epoch: lease.L.epoch, all, force: all, ...(max > 0 ? { max } : {}), ...(Array.isArray(only) && only.length ? { only: only.filter(k => typeof k === 'string').slice(0, 50) } : {}) });
       return { ok: true, items: r.items, more: r.more, epoch: lease.L.epoch };
     },
     syncAck(acked = {}, need = []) { if (!sync) return { ok: false }; sync.ack(acked || {}, Array.isArray(need) ? need : []); return { ok: true }; },
@@ -121,6 +121,7 @@ export function makeSrvHost({ engine, S, ls, lease = null, sync = null, ver = ()
       if (!sync) return { ok: false, rev: 0, need: [] };
       const items = Array.isArray(arg) ? arg : Array.isArray(arg?.items) ? arg.items : [];
       const o = Array.isArray(arg) ? (opt || {}) : { upto: arg?.upto ?? null };
+      if (!Array.isArray(arg) && typeof arg?.gen === 'string') sync.mirrorGen?.(arg.gen); // 🔁 v227 검사: 거울이 새로 시작했으면 처음부터 받음
       if (lease?.holding) return { ok: false, rev: sync.pulledRev, need: [], msg: '주인은 받지 않음' };
       if (!items.length) return { ok: true, rev: sync.pulledRev, need: [] };
       const r = sync.importItems(items, o);
@@ -137,6 +138,7 @@ export function makeSrvHost({ engine, S, ls, lease = null, sync = null, ver = ()
     async cmd(name, arg) {
       try {
         const st = engine.st;
+        if (name === 'start' || name === 'resume' || (name === 'auto' && !(arg && typeof arg === 'object' && arg.on === false))) lease?.clearOffHold?.(); // 🔁 v227 검사: 펜스를 끈 뒤 대표님이 서버 근무를 다시 켬
         switch (name) {
           case 'start': if (engine.timer) return { ok: true, msg: '이미 근무 중' }; start(); log('☁️ 서버 근무 시작'); break;
           case 'stop': if (!engine.timer) return { ok: true, msg: '이미 근무 꺼짐' }; stop(); log('☁️ 서버 근무 멈춤 (보유 감시도 멈춤)'); break;

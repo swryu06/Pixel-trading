@@ -22,6 +22,7 @@ const SW_URL = new URL('sw.js', APP_URL).href;
 const LIB = path.dirname(PROFILE); // /var/lib/pt-srv (lease.json · fence.jsonl · mirror)
 const FENCE_DIR = process.env.PT_FENCE_DIR || '/var/lib/pt-fence'; // 표시 파일 (Caddy 가 runner 꺼졌을 때 봄)
 const FLAG = path.join(process.env.PT_FLAG_DIR || '/etc/pt-relay', 'fence-on'); // 있으면 펜스 켜짐 (srv-install 이 만듦)
+const FB_LOG = process.env.PT_FB_LOG || '/var/lib/pt-relay/fence-fb.log'; // 🔁 v227 검사: runner 가 꺼졌을 때 Caddy 예비 확인이 통과시킨 주문 (넘겨받을 때 맞춤)
 const T0 = Date.now();
 
 let ctx = null, page = null;
@@ -57,12 +58,13 @@ function readSecrets() {
   }
 }
 
-// ── 텔레그램 알림 (30분에 한 번까지) · 토큰은 로그에 안 씀
-let alertAt = 0;
-async function alert(text) {
+// ── 텔레그램 알림 (종류마다 30분에 한 번까지 · 🔁 v227 검사: 다른 알림에 묻히지 않게) · 토큰은 로그에 안 씀
+const alertAt = new Map();
+async function alert(text, kind = String(text).slice(0, 10)) {
   log('알림: ' + text);
-  if (!tg || Date.now() - alertAt < 30 * 60e3) return;
-  alertAt = Date.now();
+  const gap = String(kind).startsWith('L-') ? 0 : 30 * 60e3; // 임대 알림은 LeaseCtl 이 종류마다 셈
+  if (!tg || Date.now() - (alertAt.get(kind) || -Infinity) < gap) return;
+  alertAt.set(kind, Date.now());
   try {
     await fetch(`https://api.telegram.org/bot${tg.token}/sendMessage`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat_id: tg.chat, text: '☁️ 서버: ' + text }), signal: AbortSignal.timeout(10e3) });
   } catch { /* 알림 실패는 그냥 */ }
@@ -89,6 +91,7 @@ const appAd = {
   ready: async () => pageAlive() && (await bridge.ready()),
   proto: () => (pageAlive() ? bridge.proto() : Promise.resolve(0)),
   idle: () => bridge.idle(),
+  status: () => (pageAlive() ? bridge.status() : Promise.resolve(null)),
   cmd: (n, a) => bridge.cmd(n, a),
   lease: a => bridge.lease(a),
   freeze: () => bridge.freeze(),
@@ -98,8 +101,8 @@ const appAd = {
   takeover: a => bridge.takeover(a),
 };
 const ctl = new LeaseCtl({
-  dir: LIB, markerDir: FENCE_DIR, journalFile: path.join(LIB, 'fence.jsonl'), flagFile: FLAG,
-  mirror, app: appAd, log, alert: t => alert(t), hasKeys: () => hasKeys,
+  dir: LIB, markerDir: FENCE_DIR, journalFile: path.join(LIB, 'fence.jsonl'), flagFile: FLAG, fallbackLog: FB_LOG,
+  mirror, app: appAd, log, alert: (t, k) => alert(t, 'L-' + (k || 'misc')), hasKeys: () => hasKeys,
 });
 
 // ── 페이지를 열고 닫는 일은 한 번에 하나만 (겹치면 앱이 두 개 떠서 두 번 살 수 있음)
@@ -292,7 +295,7 @@ function onClose() {
 async function main() {
   readSecrets(); // 처음 켤 때 나오는 앱 오류 글에도 키가 안 섞이게 먼저 읽음
   const token = readToken();
-  if (!token) log('토큰 파일 없음: 설치 스크립트를 다시 돌려 주세요');
+  if (!token) { log('토큰 파일 없음: 설치 스크립트를 다시 돌려 주세요 (그동안 모든 요청을 거절 · 펜스는 주문을 막음)'); alert('서버 토큰 파일이 없어요 · 설치 스크립트를 다시 돌려 주세요', 'token'); }
   // 🔁 거울·임대를 먼저 (크롬보다) · 표시 파일을 다시 쓴 뒤에야 듣기 시작
   mirror.load();
   ctl.boot();

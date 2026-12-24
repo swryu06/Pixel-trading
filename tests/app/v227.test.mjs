@@ -196,7 +196,7 @@ test('🔁 T16 broker: 끝난 주문은 intentLog (200개 · 24시간) · fenceI
   ];
   const out = BR.fenceIntents(J, st, T + 500e3, 0.0004);
   assert.equal(out.length, 3);
-  assert.deepEqual({ ...out[0], id: 'x' }, { id: 'x', at: T + 200e3, sess: 'fence', side: 'bid', market: 'KRW-C', coinBefore: NaN, krwBefore: NaN, name: 'C', fence: { e: 4, o: 'phone' }, krw: 7000, price: 0 });
+  assert.deepEqual({ ...out[0], id: 'x' }, { id: 'x', at: T + 5, /* 🔁 v227 검사: 서버(펜스) 시각 */ sess: 'fence', side: 'bid', market: 'KRW-C', coinBefore: NaN, krwBefore: NaN, name: 'C', fence: { e: 4, o: 'phone' }, krw: 7000, price: 0 });
   assert.deepEqual(out[1].lims, [{ price: 100, vol: 70 }]); assert.ok(Math.abs(out[1].krw - 7000 * 1.0004) < 1e-6);
   assert.equal(out[2].posId, 'P1'); assert.equal(out[2].ls, '?'); assert.equal(out[2].reason, 'stop'); assert.equal(out[2].qty, 3);
   assert.ok(out.every(x => BR.isOldIntent(x)), '모두 옛 기록 (빗썸 주문 목록으로 맞춤)');

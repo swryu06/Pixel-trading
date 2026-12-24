@@ -9,10 +9,11 @@ import { openSync, writeSync, fsyncSync, fdatasyncSync, closeSync, readFileSync,
 import path from 'node:path';
 import { fnv2, applyOps, classify, cmpES, joinParts, splitItem, jsonBytes, NEWEST_FIRST } from './synccore.mjs';
 
-export const SYNC = { bodyMax: 48 * 1024, pullPageBytes: 512 * 1024, bigEveryMs: 30e3, smallEveryMs: 10e3, scanMs: 30e3, stagingTtlMs: 10 * 60e3, oplogMaxBytes: 64 << 20, oplogDays: 7, batchMax: 8 << 20, chunksMax: 400, recentMax: 30 };
+export const SYNC = { bodyMax: 48 * 1024, pullPageBytes: 512 * 1024, bigEveryMs: 30e3, smallEveryMs: 10e3, scanMs: 30e3, stagingTtlMs: 10 * 60e3, oplogMaxBytes: 64 << 20, oplogDays: 7, batchMax: 32 << 20, chunksMax: 800, recentMax: 30 };
 const BATCH_RE = /^[A-Za-z0-9_-]{4,48}$/;
+const NO_DEL = ['state', 'settings', 'journal'];
 // settings 에서 늘 빼는 칸 (키·서버 주소·서버 모드 · 범위는 hb 로만)
-const SETTINGS_DROP = ['relayIP', 'srvMode', 'srvScope'];
+const SETTINGS_DROP = ['relayIP', 'srvMode', 'srvScope', 'srvPolAt'];
 
 function fsyncDir(d) { try { const fd = openSync(d, 'r'); try { fsyncSync(fd); } finally { closeSync(fd); } } catch { /* 일부 파일 시스템은 안 됨 */ } }
 function writeDurable(file, data, mode = 0o600) {
@@ -29,19 +30,22 @@ export class Mirror {
     this.strip = opts.strip || (o => o);
     this.redact = opts.redact || (s => s);
     this.cfg = { ...SYNC, ...(opts.cfg || {}) };
-    this.meta = { head: 0, keys: {}, recent: [] };
+    this.meta = { head: 0, keys: {}, recent: [], gen: '' };
     this.idx = new Map(); // k → [{ rev, base, kind, pos, len, at }]
     this.opBytes = 0;
   }
   get head() { return this.meta.head; }
+  // 🔁 v227 검사: 거울 세대 (meta 를 못 읽어 새로 시작하면 바뀜 → 폰·앱이 받은 rev 를 버리고 처음부터)
+  get gen() { return this.meta.gen || ''; }
   p(...a) { return path.join(this.dir, ...a); }
 
   load() {
     for (const d of [this.dir, this.p('v'), this.p('staging')]) mkdirSync(d, { recursive: true, mode: 0o700 });
     try {
       const m = JSON.parse(readFileSync(this.p('meta.json'), 'utf8'));
-      if (m && Number.isInteger(m.head) && m.keys && typeof m.keys === 'object') this.meta = { head: m.head, keys: m.keys, recent: Array.isArray(m.recent) ? m.recent : [] };
+      if (m && Number.isInteger(m.head) && m.keys && typeof m.keys === 'object') this.meta = { head: m.head, keys: m.keys, recent: Array.isArray(m.recent) ? m.recent : [], gen: typeof m.gen === 'string' && /^[a-z0-9]{6,32}$/.test(m.gen) ? m.gen : '' };
     } catch (e) { if (e.code !== 'ENOENT') this.log('거울 meta 를 못 읽어 새로 시작 (' + (e.code || 'JSON') + ')'); }
+    if (!this.meta.gen) { this.meta.gen = Math.random().toString(36).slice(2, 10) + this.now().toString(36); try { this.saveMeta(); } catch { /* 다음 확정 때 */ } }
     // 값 파일이 없거나 깨졌으면 그 키는 버림 (다음 push 가 full 로 채움)
     for (const [k, v] of Object.entries(this.meta.keys)) {
       if (v.del) continue;
@@ -80,6 +84,7 @@ export class Mirror {
         acked[k] = st.rev ?? 0; continue; // 옛 epoch → 무시
       }
       let raw = null;
+      if (it.kind === 'del' && NO_DEL.includes(k)) { deny.push(k); acked[k] = st?.rev ?? 0; continue; } // 🔁 v227 검사: 보유·설정·일지는 지우지 않음
       if (it.kind === 'del') { /* 지움 */ } else if (it.kind === 'full') {
         if (typeof it.raw !== 'string' || fnv2(it.raw) !== it.h) { need.push(k); continue; }
         raw = it.raw;
@@ -101,6 +106,7 @@ export class Mirror {
       cur.set(k, { e: it.e, s: it.s, rev, h: ent.h, raw, del: ent.del });
       acked[k] = rev;
     }
+    const from = this.meta.head - staged.length; // 이 묶음 앞의 rev (받는 쪽이 자기 것만 쌓였는지 봄)
     if (!staged.length) return { acked, need, deny, smax, rev: this.meta.head };
     // 1) 새 값 파일
     const nextKeys = { ...keys };
@@ -120,7 +126,7 @@ export class Mirror {
     this.appendOps(staged, now);
     // 4) 옛 값 파일 지우기
     for (const k of last.keys()) { const o = old[k]; if (o?.file && o.file !== nextKeys[k]?.file) { try { unlinkSync(this.p('v', o.file)); } catch { /* 그대로 */ } } }
-    return { acked, need, deny, smax, rev: this.meta.head };
+    return { acked, need, deny, smax, rev: this.meta.head, from };
   }
 
   saveMeta() {
@@ -181,7 +187,7 @@ export class Mirror {
       this.saveMeta();
       rmSync(this.p('staging', id), { recursive: true, force: true });
     }
-    return { ok: true, done: true, acked: r.acked, need: r.need, deny: r.deny, rev: this.meta.head, smax: r.smax };
+    return { ok: true, done: true, acked: r.acked, need: r.need, deny: r.deny, rev: this.meta.head, smax: r.smax, ...(Number.isFinite(r.from) ? { from: r.from } : {}) };
   }
 
   // 덜 모인 묶음은 처음 조각이 온 뒤 stagingTtlMs 가 지나면 지움 (시각은 묶음 폴더의 at 파일)
@@ -310,10 +316,11 @@ export class Mirror {
   // ── 받아 가기: since 뒤에 바뀐 키 (rev 순) · 바뀐 줄이 다 남아 있으면 ops 로, 아니면 full
   //  받는 쪽은 rows 를 적용하기 전에 자기 그 키 rev === item.base 를 확인 (다르면 full=k 로 다시 받음)
   //  upto: 이 rev 까지의 키는 모두 최신값이 들어 있음 · more: 더 받을 것 있음
-  pull({ since = 0, max = this.cfg.pullPageBytes, full = [], partBytes = this.cfg.pullPageBytes } = {}) {
+  //  keys: 이 기록만 (🔁 v227 검사: 넘겨받을 때 보유·설정을 먼저) · 그때 upto 는 쓰지 않음
+  pull({ since = 0, max = this.cfg.pullPageBytes, full = [], partBytes = this.cfg.pullPageBytes, keys = null } = {}) {
     since = Math.max(0, Math.floor(+since || 0));
-    const force = new Set(full || []);
-    const list = Object.entries(this.meta.keys).filter(([k, v]) => v.rev > since || force.has(k)).sort((a, b) => a[1].rev - b[1].rev);
+    const force = new Set(full || []), only = Array.isArray(keys) && keys.length ? new Set(keys) : null;
+    const list = Object.entries(this.meta.keys).filter(([k, v]) => (!only || only.has(k)) && (v.rev > since || force.has(k))).sort((a, b) => a[1].rev - b[1].rev);
     const items = [];
     let bytes = 0, upto = since, more = false;
     for (const [k, v] of list) {
@@ -331,8 +338,8 @@ export class Mirror {
       for (const x of add) { items.push(x); bytes += x.raw ? x.raw.length : jsonBytes(x.ops || 0); }
       upto = Math.max(upto, v.rev);
     }
-    if (!more) upto = Math.max(upto, this.meta.head);
-    return { rev: this.meta.head, upto, more, items };
+    if (!more && !only) upto = Math.max(upto, this.meta.head);
+    return { rev: this.meta.head, upto: only ? since : upto, more, items, gen: this.gen };
   }
   chain(k, v, since) {
     const a = (this.idx.get(k) || []).filter(x => x.rev > since);

@@ -21,8 +21,11 @@
 //  서버 앱이 60초 넘게 죽어 있을 때 받은 임대(request 답 · GET /lease)에는 fenceIntents 가 옴 → 넘겨받기와 똑같이 주문 의도로 맞춤
 import { openSync, writeSync, fsyncSync, fdatasyncSync, closeSync, readFileSync, renameSync, copyFileSync, mkdirSync, readdirSync, unlinkSync, statSync, existsSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { AUTH_KEYS } from './synccore.mjs';
+// 얼려서 넘길 때 보내는 기록 (보유·설정·근무·일지·데스크 …) · 큰 배울 기록은 그 전에 (startDrain)
+export const FREEZE_KEYS = AUTH_KEYS.filter(k => k !== 'run');
 
-export const LEASE = { beatMs: 10e3, deadMs: 60e3, sleepMs: 15e3, bootGraceMs: 60e3, drainMaxMs: 180e3, drainPollMs: 1e3, grantPollMs: 1e3, srvPullMs: 5e3, appImportMs: 30e3, retryDeniedMs: 60e3, takeRetryMs: 10e3, alertMs: 30 * 60e3, journalMax: 4 << 20, denyLogMs: 1e3, reqFreshMs: 30e3 };
+export const LEASE = { beatMs: 10e3, deadMs: 60e3, sleepMs: 15e3, bootGraceMs: 60e3, drainMaxMs: 180e3, drainPollMs: 1e3, grantPollMs: 1e3, srvPullMs: 5e3, appImportMs: 30e3, retryDeniedMs: 60e3, takeRetryMs: 10e3, alertMs: 30 * 60e3, journalMax: 4 << 20, denyLogMs: 1e3, reqFreshMs: 30e3, readyMs: 90e3, takeAlertMs: 5 * 60e3 };
 export const HOLDERS = ['none', 'phone', 'server'];
 export const PHASES = ['held', 'draining', 'frozen', 'taking'];
 export const POLICIES = ['off', 'view', 'handoff'];
@@ -36,7 +39,7 @@ const isInt = v => Number.isInteger(v) && v >= 0;
 const plain = o => o !== null && typeof o === 'object' && !Array.isArray(o);
 
 export function emptyLease(epoch = 0) {
-  return { v: 1, epoch, holder: 'none', dev: '', phase: 'held', drainFor: null, since: 0, policy: 'off', scope: 'full', grants: [] };
+  return { v: 1, epoch, holder: 'none', dev: '', phase: 'held', drainFor: null, since: 0, policy: 'off', scope: 'full', polAt: 0, grants: [] };
 }
 // 읽은 값 검사 (틀리면 null)
 export function normLease(o) {
@@ -48,7 +51,7 @@ export function normLease(o) {
   if (drainFor?.who === 'phone' && !PHONE_DEV.test(drainFor.dev)) drainFor = null;
   return {
     v: 1, epoch: o.epoch, holder: o.holder, dev, phase: o.phase, drainFor, since: +o.since || 0,
-    policy: POLICIES.includes(o.policy) ? o.policy : 'off', scope: SCOPES.includes(o.scope) ? o.scope : 'full',
+    policy: POLICIES.includes(o.policy) ? o.policy : 'off', scope: SCOPES.includes(o.scope) ? o.scope : 'full', polAt: Number.isFinite(+o.polAt) && +o.polAt > 0 ? +o.polAt : 0,
     grants: Array.isArray(o.grants) ? o.grants.filter(plain).slice(-20) : [],
   };
 }
@@ -88,6 +91,7 @@ export function decodeOrd(s) {
   if (o.u != null) { if (typeof o.u !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(o.u)) return null; out.u = o.u; }
   if (o.ct != null) { if (!Number.isFinite(+o.ct)) return null; out.ct = +o.ct; }
   if (o.x === 1) out.x = 1;
+  if (o.i != null) { if (typeof o.i !== 'string' || !/^[A-Za-z0-9_-]{1,40}$/.test(o.i)) return null; out.i = o.i; } // 🔁 v227 검사: 주문 기록 id
   return out;
 }
 const hv = (h, k) => { const v = h?.[k]; return Array.isArray(v) ? v[0] : v; };
@@ -105,6 +109,9 @@ export function fenceCheck(l, h) {
   if (rawOrd != null && !ord) return { ok: false, name: 'pt_bad' };
   if (mth === 'POST' && !ord?.s) return { ok: false, name: 'pt_bad' };
   if (mth === 'DELETE' && !ord?.u) return { ok: false, name: 'pt_bad' };
+  // 🔁 v227 검사: X-PT-Side (예비 확인이 매도·취소만 통과시키는 데 씀) 는 실제 주문과 같아야 함
+  const sd = hv(h, 'x-pt-side');
+  if (sd != null && sd !== (mth === 'DELETE' ? 'del' : mth === 'POST' ? ord?.s : sd)) return { ok: false, name: 'pt_bad' };
   if (!l || o !== l.holder || +e !== l.epoch || d !== l.dev) return { ok: false, name: 'pt_fenced' };
   if (l.phase === 'frozen') return { ok: false, name: 'pt_frozen' };
   if (l.phase === 'draining' && (ord?.s === 'bid' || (mth === 'POST' && ord?.s !== 'ask'))) return { ok: false, name: 'pt_draining' };
@@ -146,10 +153,17 @@ export function loadLeaseFile(dir, { journalFile, markerDir } = {}) {
   const had = existsSync(f) || !!bak;
   const max = Math.max(bak?.epoch || 0, journalFile ? journalMaxEpoch(journalFile) : 0, markerDir ? markerMaxEpoch(markerDir) : 0);
   if (!had && !max) return { lease: emptyLease(0), recovered: '' }; // 처음
-  const l = { ...emptyLease(max + 1), policy: bak?.policy || 'off', scope: bak?.scope || 'full', grants: bak?.grants || [] };
+  const l = { ...emptyLease(max + 1), policy: bak?.policy || 'off', scope: bak?.scope || 'full', polAt: bak?.polAt || 0, grants: bak?.grants || [] };
   return { lease: l, recovered: bak ? 'bak' : 'rebuilt' };
 }
 
+// 🔁 v227 검사: 새 임대를 저장하기 전에 옛 표시 파일부터 지움 (못 지우면 throw → 임대를 바꾸지 않음 · runner 가 꺼진 동안 옛 주인이 통과하지 않게)
+export function dropStaleMarkers(dir, keep) {
+  let list = [];
+  try { list = readdirSync(dir); } catch (e) { if (e.code === 'ENOENT') return; throw e; }
+  for (const x of list) if (x !== keep) unlinkSync(path.join(dir, x));
+  fsyncDir(dir);
+}
 // 표시 파일: 새 것을 먼저 쓰고 나머지를 지움 · 없어야 할 때(frozen · none)는 다 지움
 export function writeMarkers(dir, l) {
   const name = markerName(l);
@@ -169,6 +183,24 @@ export function journalAppend(file, entry, maxBytes = LEASE.journalMax) {
   const fd = openSync(file, 'a', 0o600);
   try { writeSync(fd, JSON.stringify(entry) + '\n'); fdatasyncSync(fd); } finally { closeSync(fd); }
 }
+// 🔁 v227 검사: runner 가 꺼졌을 때 Caddy 예비 확인(8791)이 통과시킨 주문 (Caddy 로그 · JSON 한 줄씩) → 펜스 기록과 같은 모양
+export function readFallbackLog(file) {
+  const out = [];
+  let s = '';
+  try { s = readFileSync(file, 'utf8'); } catch { return out; }
+  if (s.length > 8 << 20) s = s.slice(-(8 << 20));
+  for (const line of s.split('\n')) {
+    if (!line) continue;
+    let o; try { o = JSON.parse(line); } catch { continue; }
+    if (!plain(o) || o.status !== 200 || !plain(o.request) || !plain(o.request.headers)) continue;
+    const hh = {}; for (const [k, v] of Object.entries(o.request.headers)) hh[k.toLowerCase()] = Array.isArray(v) ? v[0] : v;
+    const ow = hh['x-pt-owner'], e = +hh['x-pt-epoch'], mth = String(hh['x-forwarded-method'] || '').toUpperCase();
+    if (!['phone', 'server'].includes(ow) || !isInt(e)) continue;
+    const ord = hh['x-pt-ord'] != null ? decodeOrd(String(hh['x-pt-ord'])) : null;
+    out.push({ at: Math.round(+o.ts * 1000) || 0, e, o: ow, d: ow === 'phone' ? String(hh['x-pt-dev'] || '').slice(0, 4) : 'srv', mth, uri: String(hh['x-forwarded-uri'] || '').replace(/([?&](uuid|identifier)=)[^&]*/g, '$1…').slice(0, 120), ord, fb: 1 });
+  }
+  return out;
+}
 export function readJournal(file) {
   const out = [];
   for (const f of [file + '.1', file]) {
@@ -182,15 +214,21 @@ export function readJournal(file) {
 // ── 넘겨받기 판단 (순수 함수)
 // s = { lease, now, beatAt, sleepAt, sleepBusy, visibleAt, phoneOrderAt, lastHbAt, bootAt, fenceOn }
 // → '' | 'dead' | 'sleep' | 'nobody'
+//  🔁 v227 검사: '보기만'(view) 정책도 서버가 매매 쪽 → 아무도 안 가지면 바로 · 폰이 죽거나 받아 넣지 못하면 넘겨받음
+//   폰이 '살아 있음'은 보내지만 받아 넣지 못한 채(notReadyAt) readyMs 가 지나면 죽은 것과 같음 (아무도 손절을 안 봄)
 export function takeoverDue(s, cfg = LEASE) {
   const l = s.lease;
-  if (!s.fenceOn || !l || l.policy !== 'handoff' || l.phase !== 'held') return '';
+  if (!s.fenceOn || !l || l.phase !== 'held') return '';
   if (s.now - (s.bootAt || 0) < cfg.bootGraceMs) return '';
+  // 🔁 v227 검사: '끔' 정책이어도 아무도 안 가지고 60초 넘게 폰 소식이 없으면 서버가 손절·매도만 (보유를 아무도 안 보지 않게 · 새 매수 안 함)
+  if (l.policy === 'off') return l.holder === 'none' && s.now - (s.lastHbAt || 0) > cfg.deadMs ? 'nobody' : '';
   if (l.holder === 'phone') {
     if (s.now - (s.beatAt || 0) > cfg.deadMs) return 'dead';
-    if (s.sleepAt && !s.sleepBusy && s.now - s.sleepAt >= cfg.sleepMs && !((s.visibleAt || 0) > s.sleepAt) && !((s.phoneOrderAt || 0) >= s.sleepAt)) return 'sleep';
+    if (s.notReadyAt && s.now - s.notReadyAt > cfg.readyMs) return 'notready';
+    if (l.policy === 'handoff' && s.sleepAt && !s.sleepBusy && s.now - s.sleepAt >= cfg.sleepMs && !((s.visibleAt || 0) > s.sleepAt) && !((s.phoneOrderAt || 0) >= s.sleepAt)) return 'sleep';
     return '';
   }
+  if (l.holder === 'none' && l.policy === 'view') return 'view';
   if (l.holder === 'none' && s.now - (s.lastHbAt || 0) > cfg.deadMs) return 'nobody';
   return '';
 }
@@ -217,7 +255,8 @@ export class LeaseCtl {
     this.lease = emptyLease(0);
     this.beatAt = 0; this.beat = null; this.sleepAt = 0; this.sleepBusy = false; this.visibleAt = 0; this.phoneOrderAt = 0; this.lastHbAt = 0;
     this.bootAt = 0; this.drainAt = 0; this.denied = new Map(); this.lastAck = new Map(); this.pendingReq = null;
-    this.appRev = null; this.lastPull = 0; this.lastImport = 0; this.takeFail = null; this.alertAt = 0; this.denyLogAt = 0;
+    this.appRev = null; this.lastPull = 0; this.lastImport = 0; this.takeFail = null; this.alertAt = new Map(); this.denyLogAt = 0;
+    this.memJournal = []; this.notReadyAt = null; this.appGen = '';
     this.q = Promise.resolve(); this.qBusy = 0;
   }
 
@@ -228,14 +267,21 @@ export class LeaseCtl {
     const { lease, recovered } = loadLeaseFile(this.d.dir, { journalFile: this.d.journalFile, markerDir: this.d.markerDir });
     if (recovered) this.log(`임대 파일을 못 읽어 ${recovered === 'bak' ? '.bak' : '기록'}으로 되살림 → 번호 ${lease.epoch} · 가진 쪽 없음`);
     const l = bootLease(lease);
-    this.persist(l); // 표시 파일도 다시 (지금 것 말고 다 지움)
+    try { this.persist(l); } // 표시 파일도 다시 (지금 것 말고 다 지움)
+    catch (e) { this.alertOnce('펜스 표시 파일을 못 정리해요: ' + (e?.code || e?.message), 'marker'); saveLeaseFile(this.d.dir, l); this.lease = l; try { writeMarkers(this.d.markerDir, l); } catch { /* 위에서 알림 */ } }
     const now = this.now();
     this.bootAt = now; this.beatAt = now; this.lastHbAt = now; // 켜진 뒤 60초는 넘겨받지 않음 (폰에게 시간)
     return this;
   }
 
   // 먼저 디스크에 · 그다음 표시 파일 · 그다음에야 남에게 알림
+  //  🔁 v227 검사: 옛 표시 파일을 먼저 지움 (못 지우면 throw: 임대는 그대로) → 저장 → 새 표시 파일
   persist(next) {
+    const keep = markerName(next);
+    const cur = markerName(this.lease);
+    if (cur !== keep) {
+      try { dropStaleMarkers(this.d.markerDir, keep); } catch (e) { this.alertOnce('펜스 표시 파일을 못 지워 임대를 안 바꿨어요 (' + (e?.code || e?.message) + ')', 'marker'); throw e; }
+    }
     saveLeaseFile(this.d.dir, next);
     this.lease = next;
     try { writeMarkers(this.d.markerDir, next); } catch (e) { this.log('표시 파일 못 씀: ' + (e.code || e.message)); }
@@ -263,7 +309,15 @@ export class LeaseCtl {
         if (now - this.denyLogAt >= this.cfg.denyLogMs) { this.denyLogAt = now; this.log(`펜스 막음: ${r.name} (${hv(h, 'x-pt-owner') || '?'} ${hv(h, 'x-pt-epoch') || '?'} · 지금 ${l.holder} ${l.epoch})`); }
         return { code: 409, json: denyBody(r.name, l) };
       }
-      journalAppend(this.d.journalFile, { at: now, e: r.e, o: r.o, d: r.o === 'phone' ? r.d.slice(0, 4) : r.d, mth: r.mth, uri: r.uri.replace(/([?&](uuid|identifier)=)[^&]*/g, '$1…').slice(0, 120), ord: r.ord }, this.cfg.journalMax);
+      const ent = { at: now, e: r.e, o: r.o, d: r.o === 'phone' ? r.d.slice(0, 4) : r.d, mth: r.mth, uri: r.uri.replace(/([?&](uuid|identifier)=)[^&]*/g, '$1…').slice(0, 120), ord: r.ord };
+      try { journalAppend(this.d.journalFile, ent, this.cfg.journalMax); }
+      catch (e) {
+        // 🔁 v227 검사: 디스크가 꽉 차도 손절(매도)·취소는 보냄 (메모리에 기록 · 알림) · 새 매수만 막음
+        this.log('펜스 기록을 못 씀: ' + (e?.code || e?.message || e));
+        this.alertOnce('서버 디스크에 펜스 기록을 못 써요 (꽉 참?) · 새 매수 막음 · sudo pt-srv-status', 'journal');
+        if (r.mth === 'POST' && r.ord?.s !== 'ask') return { code: 409, json: denyBody('pt_fence_err', l) };
+        this.memJournal = [...this.memJournal, ent].slice(-500);
+      }
       if (r.o === 'phone') this.phoneOrderAt = now;
       return { code: 200, json: { ok: true } };
     } catch (e) {
@@ -300,19 +354,22 @@ export class LeaseCtl {
     this.lastHbAt = now;
     if (this.me(b.dev)) {
       this.beatAt = now;
-      this.beat = { visible: !!b.visible, run: !!b.run, auto: !!b.auto, kill: !!b.kill, idle: !!b.idle, busy: !!b.busy, mode: String(b.mode || '').slice(0, 8), proto: +b.proto || 0, at: now };
+      this.beat = { visible: !!b.visible, run: !!b.run, auto: !!b.auto, kill: !!b.kill, idle: !!b.idle, busy: !!b.busy, ready: b.ready !== false, mode: String(b.mode || '').slice(0, 8), proto: +b.proto || 0, at: now };
       if (b.visible || b.busy) { this.visibleAt = now; this.sleepAt = 0; }
+      if (b.ready === false) this.notReadyAt ??= now; else this.notReadyAt = null; // 🔁 v227 검사: 주인인데 아직 못 받아 넣음
     }
-    // 정책·범위는 대표님 폰이 정함 (보기 모드 폰도)
-    const pol = POLICIES.includes(b.policy) ? b.policy : l.policy, sc = SCOPES.includes(b.scope) ? b.scope : l.scope;
-    if (pol !== l.policy || sc !== l.scope) {
-      this.persist({ ...this.lease, policy: pol, scope: sc }); this.log(`정책 ${pol} · 범위 ${sc}`);
+    // 정책·범위는 대표님 폰이 정함 (보기 모드 폰도) · 🔁 v227 검사: ⚙ 에서 더 나중에 바꾼 기기만 (polAt) → 기본값인 다른 기기가 10초마다 뒤집지 않게
+    const pa = Number.isFinite(+b.polAt) ? +b.polAt : 0;
+    const take = pa > (l.polAt || 0);
+    const pol = take && POLICIES.includes(b.policy) ? b.policy : l.policy, sc = take && SCOPES.includes(b.scope) ? b.scope : l.scope;
+    if (take && (pol !== l.policy || sc !== l.scope || pa !== l.polAt)) {
+      this.persist({ ...this.lease, policy: pol, scope: sc, polAt: pa }); if (pol !== l.policy || sc !== l.scope) this.log(`정책 ${pol} · 범위 ${sc}`);
       // 서버가 매매 중이면 범위를 바로 앱에 (손절·매도만 ⇄ 전부) · 저장 안 하는 엔진 표시
       if (sc !== l.scope && this.lease.holder === 'server' && this.lease.phase === 'held') this.serial(() => this.app.cmd('scope', sc)).catch(() => {});
     }
     const L = this.lease;
     const drain = this.me(b.dev) && L.phase === 'draining' && L.drainFor?.who === 'phone';
-    return { code: 200, json: { ...this.base(b.dev), drain, rev: this.mirror.head } };
+    return { code: 200, json: { ...this.base(b.dev), on: this.fenceOn(), drain, rev: this.mirror.head, policy: L.policy, scope: L.scope } };
   }
 
   // ── POST /lease/sleep ('나 잠든다' · 가능하면 일찍 넘겨받기)
@@ -327,30 +384,33 @@ export class LeaseCtl {
   // ── POST /lease/request
   async request(b) {
     if (!plain(b) || !PHONE_DEV.test(b.dev)) return { code: 400, json: { ok: false, msg: 'dev 틀림' } };
-    if (!this.fenceOn()) return { code: 200, json: { ...this.base(b.dev), state: 'off', msg: '펜스 꺼짐' } };
+    if (!this.fenceOn()) return { code: 200, json: { ...this.base(b.dev), on: false, state: 'off', msg: '펜스 꺼짐' } };
     const D = b.dev, now = this.now(), l = this.lease;
     this.lastHbAt = now;
     if (l.policy === 'view') return { code: 200, json: { ...this.base(D), state: 'view', msg: '☁️ 서버 보기 모드예요' } };
-    if (this.me(D)) return { code: 200, json: { ...this.base(D), state: 'granted' } };
+    const fiOf = () => (this.deadGrant?.epoch === this.lease.epoch ? { fenceIntents: this.deadGrant.fenceIntents } : {});
+    if (this.me(D)) return { code: 200, json: { ...this.base(D), state: 'granted', ...fiOf() } };
+    // 🔁 v227 검사: 앞 주인의 마지막 기록 없이 받는 임대(T1 · T4-dead · T3-fail)는 모두 펜스 기록을 함께 줌 (그 뒤에 지난 주문을 빗썸 목록으로 맞춤)
     if (l.holder === 'none') {
-      this.grantPhone(D, 'T1');
-      return { code: 200, json: { ...this.base(D), state: 'granted' } };
+      this.grantPhone(D, 'T1', { intents: true });
+      return { code: 200, json: { ...this.base(D), state: 'granted', ...fiOf() } };
     }
     if (l.holder === 'phone') { // T4: 다른 폰
       if (l.phase === 'frozen') return { code: 200, json: { ...this.base(D), state: 'draining', msg: '📱 다른 폰이 넘겨주는 중' } };
-      if (now - this.beatAt > this.cfg.deadMs) { this.grantPhone(D, 'T4-dead'); return { code: 200, json: { ...this.base(D), state: 'granted' } }; }
+      if (now - this.beatAt > this.cfg.deadMs) { this.grantPhone(D, 'T4-dead', { intents: true }); return { code: 200, json: { ...this.base(D), state: 'granted', ...fiOf() } }; }
       if (!(l.phase === 'draining' && l.drainFor?.dev === D)) { this.persist({ ...l, phase: 'draining', drainFor: { who: 'phone', dev: D } }); this.drainAt = now; this.log('📱 다른 폰이 달라고 함 → 지금 폰에 넘겨주기 부탁'); }
       return { code: 200, json: { ...this.base(D), state: 'draining', msg: '📱 다른 폰이 매매 중이에요 · 넘겨받는 중' } };
     }
     // holder server (T3)
     // 서버 앱이 60초 넘게 죽어 있거나(옛 앱 포함) 넘겨받기가 계속 실패 → 서버는 주문을 못 하므로 폰에게 바로 (펜스 기록을 함께 줌)
-    const downFor = Math.max(this.appDownSince != null ? now - this.appDownSince : 0, this.takeFail ? now - this.takeFail.since : 0);
-    if (downFor >= this.cfg.deadMs && !this.qBusy) {
+    //  🔁 v227 검사: 넘겨받기가 실패한 채(takeFail)면 서버는 매매를 안 하므로 기다리지 않고 바로 폰에게
+    const downFor = this.appDownSince != null ? now - this.appDownSince : 0;
+    if (this.takeFail || (downFor >= this.cfg.deadMs && !this.qBusy)) {
+      const why = this.takeFail ? 'T3-fail' : 'T3-dead';
       this.takeFail = null; this.pendingReq = null;
-      this.grantPhone(D, 'T3-dead');
-      this.deadGrant = { epoch: this.lease.epoch, fenceIntents: this.journalIntents(this.lease.epoch) };
-      this.alertOnce('서버 앱이 답이 없어 폰에게 넘겼어요');
-      return { code: 200, json: { ...this.base(D), state: 'granted', fenceIntents: this.deadGrant.fenceIntents } };
+      this.grantPhone(D, why, { intents: true });
+      this.alertOnce(why === 'T3-fail' ? '서버가 넘겨받지 못해 폰에게 바로 넘겼어요' : '서버 앱이 답이 없어 폰에게 넘겼어요', 'grant');
+      return { code: 200, json: { ...this.base(D), state: 'granted', ...fiOf() } };
     }
     const den = this.denied.get(D);
     if (den && den > now) return { code: 200, json: { ...this.base(D), state: 'denied', retryS: Math.ceil((den - now) / 1e3), msg: '☁️ 서버가 계속 매매해요 · 잠시 뒤 다시' } };
@@ -358,15 +418,16 @@ export class LeaseCtl {
       if (l.drainFor?.dev !== D) this.persist({ ...this.lease, drainFor: { who: 'phone', dev: D } }); // 마지막으로 달라는 폰에게
       return { code: 200, json: { ...this.base(D), state: 'draining', waitS: Math.round((now - this.drainAt) / 1e3), msg: '☁️ 서버 주문이 끝나길 기다려요' } };
     }
-    if (l.phase === 'taking' || this.takeFail || this.qBusy) { this.pendingReq = { dev: D, at: now }; return { code: 200, json: { ...this.base(D), state: 'draining', waitS: 0, msg: '☁️ 서버에서 넘겨받는 중' } }; }
+    if (l.phase === 'taking' || this.qBusy) { this.pendingReq = { dev: D, at: now }; return { code: 200, json: { ...this.base(D), state: 'draining', waitS: 0, msg: '☁️ 서버에서 넘겨받는 중' } }; }
     const ok = await this.startDrain(D);
     if (!ok) { this.denied.set(D, now + this.cfg.retryDeniedMs); return { code: 200, json: { ...this.base(D), state: 'denied', retryS: Math.round(this.cfg.retryDeniedMs / 1e3), msg: '☁️ 서버가 계속 매매해요 · 잠시 뒤 다시' } }; }
     return { code: 200, json: { ...this.base(D), state: 'draining', waitS: 0, msg: '☁️ 서버 주문이 끝나길 기다려요' } };
   }
 
-  grantPhone(D, why) {
+  grantPhone(D, why, { intents = false } = {}) {
     this.persist(grantTo(this.lease, 'phone', D, this.now(), why));
-    this.beatAt = this.now(); this.sleepAt = 0; this.visibleAt = this.now(); this.pendingReq = null; this.denied.delete(D);
+    this.beatAt = this.now(); this.sleepAt = 0; this.visibleAt = this.now(); this.pendingReq = null; this.denied.delete(D); this.takeFail = null; this.notReadyAt = null;
+    this.deadGrant = intents ? { epoch: this.lease.epoch, fenceIntents: this.journalIntents(this.lease.epoch) } : null;
     this.log(`📱 폰이 매매 (번호 ${this.lease.epoch} · ${why})`);
     const L = this.lease;
     this.serial(() => this.app.lease({ on: true, holder: L.holder, epoch: L.epoch, me: false, phase: L.phase })).catch(() => {});
@@ -379,6 +440,8 @@ export class LeaseCtl {
     this.drainAt = this.now(); this.pendingReq = null;
     this.log('📱 폰이 돌아옴 → 서버 새 매수 멈추고 주문이 끝나길 기다림');
     try { await this.serial(() => this.app.cmd('drain')); } catch { /* 다음 점검에서 */ }
+    // 🔁 v227 검사: 큰 기록은 얼리기 전에 (손절은 계속 보는 동안) 보냄 → 얼린 동안엔 보유·일지 같은 작은 기록만
+    this.serial(() => this.takeFromApp(true)).catch(e => this.log('넘기기 전 기록 보내기 실패 (얼릴 때 다시): ' + (e?.message || e)));
     return true;
   }
 
@@ -405,7 +468,7 @@ export class LeaseCtl {
     const r = this.mirror.push(b, { owner: 'phone', epoch: l.epoch, dev: d });
     if (!r.ok) return { code: r.code || 400, json: { ok: false, msg: r.msg } };
     if (r.done) this.lastAck.set(d, r.rev);
-    return { code: 200, json: { ok: true, done: r.done, acked: r.acked, rev: r.rev, need: r.need, smax: r.smax || 0, epoch: l.epoch, holder: l.holder } };
+    return { code: 200, json: { ok: true, done: r.done, acked: r.acked, rev: r.rev, need: r.need, smax: r.smax || 0, epoch: l.epoch, holder: l.holder, gen: this.mirror.gen || '', ...(Number.isFinite(r.from) ? { from: r.from } : {}) } };
   }
 
   // ── GET /sync/pull
@@ -413,34 +476,40 @@ export class LeaseCtl {
     const since = Math.max(0, Math.floor(+q.since || 0));
     const max = Math.min(4 << 20, Math.max(16 << 10, Math.floor(+q.max || 0) || (512 << 10)));
     const full = String(q.full || '').split(',').filter(Boolean).slice(0, 100);
-    const r = this.mirror.pull({ since, max, full });
-    return { code: 200, json: { ok: true, ...r, epoch: this.lease.epoch, holder: this.lease.holder } };
+    const keys = String(q.keys || '').split(',').filter(Boolean).slice(0, 50);
+    const r = this.mirror.pull({ since, max, full, ...(keys.length ? { keys } : {}) });
+    return { code: 200, json: { ok: true, ...r, epoch: this.lease.epoch, holder: this.lease.holder, gen: this.mirror.gen || '' } };
   }
 
   // ── 앱 쪽
   async appReady() {
     try { if (!(await this.app.ready())) return false; return (await this.app.proto()) >= 1; } catch { return false; }
   }
-  srvGuard() {
+  async srvGuard() {
     // 넘겨받아도 할 일이 있나: 근무 뜻(run) · 보유 · 주문 의도
     const run = this.mirror.getJSON('run'), st = this.mirror.getJSON('state'), set = this.mirror.getJSON('settings');
     const live = (set?.mode || '') === 'live';
     if (live && !this.d.hasKeys?.()) return { ok: false, why: '서버에 빗썸 키가 없어요' };
-    const todo = !!run?.run || (Array.isArray(st?.positions) && st.positions.length > 0) || (Array.isArray(st?.orderIntents) && st.orderIntents.length > 0);
+    let todo = !!run?.run || (Array.isArray(st?.positions) && st.positions.length > 0) || (Array.isArray(st?.orderIntents) && st.orderIntents.length > 0);
+    // 🔁 v227 검사: 거울이 비어 있어도(설치 직후 · v226 서버 보기) 서버 앱 자신이 보유·근무 중이면 할 일
+    if (!todo && typeof this.app.status === 'function') { try { const a = await this.app.status(); todo = !!(a && (a.running || (Array.isArray(a.positions) && a.positions.length))); } catch { /* 모름 */ } }
     return todo ? { ok: true } : { ok: false, why: 'idle' };
   }
-  alertOnce(text) {
-    const now = this.now();
-    if (now - this.alertAt < this.cfg.alertMs) return; // 30분에 한 번 (로그도)
-    this.alertAt = now;
+  //  🔁 v227 검사: 종류마다 따로 셈 (다른 알림에 묻히지 않게) · 넘겨받기 실패(보유 감시 멈춤)는 5분마다
+  alertOnce(text, kind = 'misc') {
+    const now = this.now(), gap = kind === 'take' ? this.cfg.takeAlertMs : this.cfg.alertMs;
+    if (now - (this.alertAt.get(kind) || -Infinity) < gap) return;
+    this.alertAt.set(kind, now);
     this.log('알림: ' + text);
     try { this.alertFn(text); } catch { /* 그대로 */ }
   }
 
   // 거울 → 앱 (보기만 하는 동안 · 넘겨받기 전)
   async importToApp(all = false) {
-    if (this.appRev == null) {
-      const r = await this.app.syncImport({ items: [] });
+    const gen = this.mirror.gen || '';
+    if (this.appRev == null || gen !== this.appGen) { // 🔁 v227 검사: 거울이 새로 시작했으면 앱도 처음부터
+      const r = await this.app.syncImport({ items: [], ...(gen ? { gen } : {}) });
+      this.appGen = gen;
       this.appRev = typeof r === 'number' ? r : +r?.rev || 0;
     }
     let need = [];
@@ -466,11 +535,11 @@ export class LeaseCtl {
   }
 
   // 앱 → 거울 (서버가 가진 동안)
-  async takeFromApp(all = false) {
+  async takeFromApp(all = false, only = null) {
     const E = this.lease.epoch;
     let needN = 0;
     for (let n = 0; n < (all ? 200 : 10); n++) {
-      const t = await this.app.syncTake({ max: 1 << 20, all });
+      const t = await this.app.syncTake({ max: 1 << 20, all, ...(only ? { only } : {}) });
       const items = Array.isArray(t?.items) ? t.items : [];
       if (!items.length) return true;
       if (this.lease.holder !== 'server' || this.lease.epoch !== E) return false;
@@ -478,9 +547,9 @@ export class LeaseCtl {
       if (!r.ok) throw new Error(r.msg || '거울에 못 씀');
       await this.app.syncAck(r.acked, r.need);
       if (r.need?.length && !all) return true; // 다음 번에 full
-      if (r.need?.length && ++needN >= 3) { // 같은 키가 계속 안 맞음: 보유·일지면 실패 · 나머지는 넘어감
+      if (r.need?.length && ++needN >= 3) { // 같은 키가 계속 안 맞음: 대표님 쪽 기록(보유·일지·데스크 …)이면 실패 · 나머지는 넘어감
         this.log('거울에 안 맞는 키: ' + r.need.join(','));
-        return !r.need.some(k => k === 'state' || k === 'journal' || k === 'settings');
+        return !r.need.some(k => AUTH_KEYS.includes(k));
       }
       if (!t.more && !r.need?.length) return true;
     }
@@ -492,7 +561,7 @@ export class LeaseCtl {
   async takeover(why, { bump = true } = {}) {
     return this.serial(async () => {
       if (bump) {
-        if (!(await this.appReady())) { this.alertOnce('서버가 넘겨받지 못했어요 (앱이 준비 안 됨)'); return false; }
+        if (!(await this.appReady())) { this.alertOnce('서버가 넘겨받지 못했어요 (앱이 준비 안 됨)', 'take'); return false; }
         const prevPhone = this.lease.holder === 'phone';
         this.persist({ ...grantTo(this.lease, 'server', SRV_DEV, this.now(), why), phase: 'taking' });
         this.log(`☁️ 서버가 넘겨받음 (번호 ${this.lease.epoch} · ${why}${prevPhone ? ' · 폰은 이제 막힘' : ''})`);
@@ -507,7 +576,8 @@ export class LeaseCtl {
       if (!(await this.importToApp(true))) throw new Error('거울을 다 못 넣음');
       await this.app.lease({ on: true, holder: 'server', epoch: L.epoch, me: true, phase: 'taking' });
       const fenceIntents = this.journalIntents(L.epoch);
-      const r = await this.app.takeover({ epoch: L.epoch, scope: L.scope, run: this.mirror.getJSON('run'), fenceIntents, why });
+      const scope = L.policy === 'off' ? 'exit' : L.scope; // 🔁 v227 검사: '끔' 정책에서 넘겨받으면 손절·매도만
+      const r = await this.app.takeover({ epoch: L.epoch, scope, run: this.mirror.getJSON('run'), fenceIntents, why });
       if (r && r.ok === false) throw new Error(r.msg || '앱이 거절');
       if (this.lease.epoch !== L.epoch || this.lease.holder !== 'server') return false;
       this.persist({ ...this.lease, phase: 'held' });
@@ -515,16 +585,21 @@ export class LeaseCtl {
       this.log(`☁️ 서버 매매 시작 (번호 ${L.epoch} · 범위 ${L.scope}${fenceIntents.length ? ` · 펜스 기록 ${fenceIntents.length}건 맞춰 봄` : ''})`);
       return true;
     } catch (e) {
+      if (this.lease.epoch !== L.epoch || this.lease.holder !== 'server') return false; // 그사이 폰에게 넘어감
+      // 🔁 v227 검사: 단계는 held 로 (폰이 부탁하면 바로 받게 · 표시 파일은 그대로) · 10초마다 다시
       this.takeFail = { at: this.now(), since: this.takeFail?.since ?? this.now(), why };
-      this.alertOnce('서버가 넘겨받지 못했어요: ' + String(e?.message || e).slice(0, 80));
+      if (this.lease.phase !== 'held') { try { this.persist({ ...this.lease, phase: 'held' }); } catch { /* 그대로 */ } }
+      this.alertOnce('서버가 넘겨받지 못했어요 (보유 감시가 멈췄을 수 있어요): ' + String(e?.message || e).slice(0, 80), 'take');
       return false;
     }
   }
 
   // 펜스 기록 → 앱에 줄 주문 (새 번호보다 작은 번호 · 거울의 state 를 받은 때 - 60초 뒤)
+  //  🔁 v227 검사: 디스크에 못 쓴 기록(메모리) · runner 가 꺼졌을 때 Caddy 예비 확인이 통과시킨 주문(로그)도 함께 (시각 순)
   journalIntents(epoch) {
     const sAt = this.mirror.info('state')?.at || 0;
-    return fenceIntentsFrom(readJournal(this.d.journalFile), { epoch, since: sAt ? sAt - 60e3 : 0 });
+    const all = [...readJournal(this.d.journalFile), ...this.memJournal, ...(this.d.fallbackLog ? readFallbackLog(this.d.fallbackLog) : [])].sort((a, b) => (+a.at || 0) - (+b.at || 0));
+    return fenceIntentsFrom(all, { epoch, since: sAt ? sAt - 60e3 : 0 });
   }
 
   // T7: 서버 페이지를 (다시) 열 때 · 서버가 가진 쪽이면 번호를 올려 예전 페이지를 막고 다시 넘겨받음
@@ -582,12 +657,12 @@ export class LeaseCtl {
     }
     if (l.phase === 'draining') return this.tickDrain(now);
     if (l.phase !== 'held') return;
-    const due = takeoverDue({ lease: l, now, beatAt: this.beatAt, sleepAt: this.sleepAt, sleepBusy: this.sleepBusy, visibleAt: this.visibleAt, phoneOrderAt: this.phoneOrderAt, lastHbAt: this.lastHbAt, bootAt: this.bootAt, fenceOn: true }, this.cfg);
+    const due = takeoverDue({ lease: l, now, beatAt: this.beatAt, sleepAt: this.sleepAt, sleepBusy: this.sleepBusy, visibleAt: this.visibleAt, phoneOrderAt: this.phoneOrderAt, lastHbAt: this.lastHbAt, bootAt: this.bootAt, notReadyAt: this.notReadyAt, fenceOn: true }, this.cfg);
     if (due && now - (this.guardAt || 0) >= 5e3) {
       this.guardAt = now;
-      const g = (await this.appReady()) ? this.srvGuard() : { ok: false, why: '앱이 준비 안 됨' };
+      const g = (await this.appReady()) ? await this.srvGuard() : { ok: false, why: '앱이 준비 안 됨' };
       if (g.ok) { await this.takeover('T2-' + due); return; }
-      if (g.why !== 'idle') this.alertOnce('서버가 넘겨받지 못했어요 (' + g.why + ')');
+      if (g.why !== 'idle') this.alertOnce('서버가 넘겨받지 못했어요 (' + g.why + ')', 'take');
     }
     if (l.holder === 'server') {
       if (this.pendingReq && now - this.pendingReq.at < this.cfg.reqFreshMs) {
@@ -610,7 +685,7 @@ export class LeaseCtl {
   async tickDrain(now) {
     const l = this.lease;
     if (l.holder === 'phone') { // T4: 지금 폰이 답이 없으면 바로 새 폰에게 · 너무 오래 안 넘겨주면 그대로
-      if (now - this.beatAt > this.cfg.deadMs && l.drainFor?.who === 'phone') this.grantPhone(l.drainFor.dev, 'T4-dead');
+      if (now - this.beatAt > this.cfg.deadMs && l.drainFor?.who === 'phone') this.grantPhone(l.drainFor.dev, 'T4-dead', { intents: true });
       else if (now - this.drainAt > this.cfg.drainMaxMs) {
         const B = l.drainFor?.dev;
         this.persist({ ...l, phase: 'held', drainFor: null });
@@ -655,7 +730,7 @@ export class LeaseCtl {
     }
     this.persist({ ...this.lease, phase: 'frozen' }); // 표시 파일도 지움 → 아무도 주문 못 함
     let ok = false;
-    try { ok = await this.takeFromApp(true); } catch (e) { this.log('마지막 기록 실패: ' + (e?.message || e)); ok = false; }
+    try { ok = await this.takeFromApp(true, FREEZE_KEYS); } catch (e) { this.log('마지막 기록 실패: ' + (e?.message || e)); ok = false; } // 🔁 v227 검사: 얼린 동안엔 작은 기록만 (손절을 아무도 안 보는 시간을 짧게)
     if (!ok) { // 실패: 서버가 그대로 가짐
       this.persist({ ...this.lease, phase: 'held', drainFor: null });
       this.denied.set(D, this.now() + this.cfg.retryDeniedMs);

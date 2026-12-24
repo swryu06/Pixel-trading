@@ -82,7 +82,9 @@ export function makeWorld({ policy = 'handoff', fenceOn = true } = {}) {
         if (r.code !== 200) return { status: r.code, json: r.json };
       } else {
         const o = h['x-pt-owner'], e = h['x-pt-epoch'], d = h['x-pt-dev'];
-        const ok = /^(phone|server)$/.test(o || '') && /^[0-9]{1,12}$/.test(e || '') && /^[a-z0-9]{3,40}$/.test(d || '') && existsSync(path.join(w.markers, `${o}-${e}-${d}`));
+        // 🔁 v227 검사: 예비는 매도·취소만 (X-PT-Side ask·del) · 통과한 것은 로그 (Caddy 와 같게)
+        const ok = /^(ask|del)$/.test(h['x-pt-side'] || '') && /^(phone|server)$/.test(o || '') && /^[0-9]{1,12}$/.test(e || '') && /^[a-z0-9]{3,40}$/.test(d || '') && existsSync(path.join(w.markers, `${o}-${e}-${d}`));
+        if (ok && w.fbLog) fs.appendFileSync(w.fbLog, JSON.stringify({ ts: w.clk.now() / 1000, status: 200, request: { headers: Object.fromEntries(Object.entries(h).map(([k, v]) => [k, [v]]).concat([['x-forwarded-method', [req.method]], ['x-forwarded-uri', [req.path]]])) } }) + '\n');
         if (!ok) return { status: 409, json: { error: { name: 'pt_fenced', message: 'runner down' } } };
       }
     }
@@ -117,7 +119,7 @@ export class FakeApp {
   headers(ord) {
     if (this.L.on === false) return {};
     if (!this.canOrder()) throw Object.assign(new Error('fenced'), { kind: 'fenced', local: true });
-    return { 'x-pt-owner': this.owner, 'x-pt-epoch': String(this.L.epoch), 'x-pt-dev': this.dev, 'x-pt-ord': Buffer.from(JSON.stringify(ord)).toString('base64url') };
+    return { 'x-pt-owner': this.owner, 'x-pt-epoch': String(this.L.epoch), 'x-pt-dev': this.dev, 'x-pt-side': ord.u ? 'del' : ord.s === 'ask' ? 'ask' : 'bid', 'x-pt-ord': Buffer.from(JSON.stringify(ord)).toString('base64url') };
   }
   // 주문 → { ok, uuid } | { nofill, why }
   async order(market, side, { type = side === 'bid' ? 'price' : 'market', price = null, volume = null } = {}) {

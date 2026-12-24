@@ -38,7 +38,7 @@
 	@preflight method OPTIONS
 	handle @preflight {
 		header Access-Control-Allow-Origin "{$APP_ORIGIN}"
-		header Access-Control-Allow-Headers "authorization, content-type, accept, x-relay-key, x-pt-owner, x-pt-epoch, x-pt-dev, x-pt-ord"
+		header Access-Control-Allow-Headers "authorization, content-type, accept, x-relay-key, x-pt-owner, x-pt-epoch, x-pt-dev, x-pt-ord, x-pt-side"
 		header Access-Control-Allow-Methods "GET, POST, DELETE, OPTIONS"
 		header Access-Control-Max-Age "86400"
 		header Vary "Origin"
@@ -96,7 +96,8 @@
 				uri /fence
 				lb_policy first
 				lb_retries 1
-				fail_duration 10s
+				# 🔁 v227 검사: 한 번 늦으면 3초만 예비로 (예비는 매도·취소만 통과)
+				fail_duration 3s
 				max_fails 1
 				transport http {
 					dial_timeout 1s
@@ -120,6 +121,7 @@
 				header_up -X-PT-Epoch
 				header_up -X-PT-Dev
 				header_up -X-PT-Ord
+				header_up -X-PT-Side
 				header_up -X-PT-Gate
 				header_up -X-PT-Srv
 				header_down -Access-Control-Allow-Origin
@@ -228,9 +230,25 @@
 
 # 🔁 펜스 예비 (runner 가 꺼졌거나 답이 없을 때 Caddy 가 여기로 물어봄 · 이 서버 안에서만)
 #  표시 파일 /var/lib/pt-fence/<owner>-<epoch>-<dev> 가 있으면 통과 (지금 임대를 가진 쪽) · 아니면 409 (닫힌 쪽으로)
+#  🔁 v227 검사: 매도·취소만 (X-PT-Side ask·del) · 새 매수는 runner 가 돌아올 때까지 막음 · 통과한 주문은 로그에 남겨 넘겨받을 때 맞춤 (토큰은 지움)
 http://127.0.0.1:{$PT_FB_PORT:8791} {
 	bind 127.0.0.1
+	log {
+		output file {$PT_FB_LOG:/var/lib/pt-relay/fence-fb.log} {
+			roll_size 5MiB
+			roll_keep 2
+			mode 0644
+		}
+		format filter {
+			wrap json
+			request>headers>X-Pt-Srv delete
+			request>headers>X-Relay-Key delete
+			request>headers>Authorization delete
+			request>headers>Cookie delete
+		}
+	}
 	@holder {
+		header_regexp s X-PT-Side ^(ask|del)$
 		header_regexp o X-PT-Owner ^(phone|server)$
 		header_regexp e X-PT-Epoch ^[0-9]{1,12}$
 		header_regexp d X-PT-Dev ^[a-z0-9]{3,40}$

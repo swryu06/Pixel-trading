@@ -1,5 +1,5 @@
 // 주문 실행: dry(가상) / live(빗썸 실제 주문)
-import { fmtVol } from './bithumb.js';
+import { fmtVol, orderGate } from './bithumb.js';
 import { bookNow } from './book.js'; // 📖🔬 v200 보낼 때 1호가
 import { XL } from './risk.js'; // 💸 v211B 실전 스위치
 import { limitSellFlow, LS_WHY } from './exitx.js'; // 💸 v211B 지정가 먼저 매도
@@ -60,13 +60,15 @@ const b64dec = s => { try { const t = String(s).replace(/-/g, '+').replace(/_/g,
 //  journal: [{ at, e, o, d, mth, uri, ord }] (ord: 객체 또는 base64url 글) · 이미 아는 주문(남은 기록 · 끝난 기록 ±5초)·시험 주문(x)·취소는 뺌
 export function fenceIntents(journal, st, now = Date.now(), fee = 0.0004) {
   const out = [], live = st?.orderIntents || [], log = st?.intentLog || [], ps = st?.positions || [];
-  const cover = (m, side, ct) => [...live.map(x => ({ ...x, end: now })), ...log].some(x => x && x.market === m && x.side === side && +x.at - INTENT_LOG.slackMs <= ct && ct <= (+x.end || now) + INTENT_LOG.slackMs);
+  // 🔁 v227 검사: 주문 기록 id 가 있으면 id 로만 맞춤 (같은 코인을 바로 이어 사고팔아도 빠뜨리지 않게) · 없으면(예전 앱) 시각 ±5초
+  const cover = (m, side, ct, id) => (id ? [...live, ...log].some(x => x && x.id === id) : [...live.map(x => ({ ...x, end: now })), ...log].some(x => x && x.market === m && x.side === side && +x.at - INTENT_LOG.slackMs <= ct && ct <= (+x.end || now) + INTENT_LOG.slackMs));
   let n = 0;
   for (const j of Array.isArray(journal) ? journal : []) {
     const ord = typeof j?.ord === 'string' ? b64dec(j.ord) : j?.ord;
     if (!ord || typeof ord !== 'object' || ord.x || !(String(j.mth || 'POST').toUpperCase() === 'POST')) continue;
-    const m = String(ord.m || ''), side = ord.s, t = ord.t, p = +ord.p, v = +ord.v, ct = +ord.ct || +j.at || 0;
-    if (!/^KRW-[A-Z0-9]+$/.test(m) || !['bid', 'ask'].includes(side) || !(ct > 0) || cover(m, side, ct)) continue;
+    // 🔁 v227 검사: 시각은 서버(펜스)가 본 때 (폰 시계가 빨라도 빗썸 주문 목록과 맞음) · 예전 기록만 폰 시각
+    const m = String(ord.m || ''), side = ord.s, t = ord.t, p = +ord.p, v = +ord.v, ct = +j.at || +ord.ct || 0, oid = typeof ord.i === 'string' ? ord.i : '';
+    if (!/^KRW-[A-Z0-9]+$/.test(m) || !['bid', 'ask'].includes(side) || !(ct > 0) || cover(m, side, +ord.ct || ct, oid)) continue;
     const id = 'f' + ct.toString(36) + (n++).toString(36);
     if (live.some(x => x.id === id) || out.some(x => x.id === id)) continue;
     const base = { id, at: ct, sess: 'fence', side, market: m, coinBefore: NaN, krwBefore: NaN, name: m.slice(4), fence: { e: +j.e || 0, o: j.o || '' } };
@@ -76,7 +78,9 @@ export function fenceIntents(journal, st, now = Date.now(), fee = 0.0004) {
     } else {
       const mine = ps.filter(x => x.market === m && (x.mode || 'live') === 'live');
       if (!(v > 0)) continue;
-      const it = { ...base, qty: v, price: p > 0 ? p : 0, posId: mine.length === 1 ? mine[0].id : null, reason: 'stop' };
+      // 🔁 v227 검사: 같은 코인 보유가 여럿이면 양이 맞는 것 (못 고르면 하나뿐일 때만)
+      const pick = mine.length === 1 ? mine[0] : mine.find(x => Math.abs(+x.qty - v) <= Math.max(1e-8, v * 1e-6)) || null;
+      const it = { ...base, qty: v, price: p > 0 ? p : 0, posId: pick ? pick.id : null, reason: 'stop' };
       if (t === 'limit') it.ls = '?';
       out.push(it);
     }
@@ -88,6 +92,15 @@ export class Broker {
   // book: { state: () => st, save: () => {} } 엔진의 현재 상태에 주문 기록을 남김 (설정 저장으로 상태가 바뀌어도)
   constructor(api, cfg, book = null) { this.api = api; this.cfg = cfg; this.book = book; }
   get live() { return this.cfg.mode === 'live'; }
+  // 🔁 v227 검사: 주문 흐름 하나에 묶인 사본 (그 흐름이 시작할 때의 매매 주인 세대 · 그사이 주인을 잃었다 다시 얻어도 옛 흐름은 주문 못 함)
+  _bound() {
+    if (this._gb || !this.api || typeof this.api !== 'object') return null;
+    const g = (this.api.gate || orderGate())?.gen;
+    if (!Number.isInteger(g)) return null;
+    const api = Object.create(this.api, { ptGen: { value: g }, ptIt: { value: null, writable: true } });
+    return Object.create(this, { api: { value: api }, _gb: { value: true } });
+  }
+  _mark(it) { if (this._gb && it?.id) this.api.ptIt = it.id; return it; }
   _st(st) { return this.book?.state?.() || st; }
   _save() { this.book?.save?.(); }
   // 주문 보내기 전에 기록 (코인·원화 잔고 포함). 확인되면 지움
@@ -162,6 +175,7 @@ export class Broker {
 
   // 시장가 매수 (원화 금액). plan: { posId, stopPct, targetPct, scalp, name } 결과를 모를 때 포지션을 만들 계획
   async buy(st, market, krw, price, plan = {}) {
+    { const b = this.live ? this._bound() : null; if (b) return b.buy(st, market, krw, price, plan); }
     let ref = 0; // 📖 v200 호가가 넓으면 30초까지 기다림 · 안 좁혀지면 안 삼 (실패 아님: bookSkip) · 기다렸으면 그때 값이 결정 가격 (매도는 안 기다림)
     const px0 = price; // 🔧 v222 길이 정한 가격 (호가 관문을 기다린 뒤 움직임 비교)
     if (this.preBuy) { const g = await this.preBuy(market, krw, price, plan); if (typeof g === 'string' && g) throw noFill(Object.assign(new Error(g), { bookSkip: true })); /* 🔧 v200·v199 합침: 안 산 것 = nofill 도 (모든 매수 길이 하루 횟수를 돌려줌) */ if (g?.px > 0) price = ref = g.px; if (g?.krw > krw) krw = Math.floor(g.krw); /* 🧱 v210 증명된 벽 손절: 같은 손실 한도로 크기 ↑ (한 코인 한도·현금 안 · 손절은 사자마자 벽 아래로) */ }
@@ -181,7 +195,7 @@ export class Broker {
     let acc; try { acc = await this.api.accounts(); } catch (e) { throw noFill(e); } // 주문 전 잔고 (못 읽으면 사지 않음)
     await this._lastNo(market, plan); // 🔧 v222 잔고를 읽는 사이도 (보내기 바로 앞)
     const ob0 = bookNow(market); // 🔬 v200 보낼 때 1호가
-    const it = this._intent(st, { side: 'bid', market, krw, price, posId: plan.posId || null, stopPct: plan.stopPct, targetPct: plan.targetPct, scalp: !!plan.scalp, name: plan.name || '', ...intentX(plan), coinBefore: bal(acc, market.slice(4)), krwBefore: bal(acc, 'KRW') });
+    const it = this._mark(this._intent(st, { side: 'bid', market, krw, price, posId: plan.posId || null, stopPct: plan.stopPct, targetPct: plan.targetPct, scalp: !!plan.scalp, name: plan.name || '', ...intentX(plan), coinBefore: bal(acc, market.slice(4)), krwBefore: bal(acc, 'KRW') }));
     try {
       let r = null;
       const seen = {}; // 📏 측정용: 지정가 걸 때 읽은 1호가 (조회 추가 없음)
@@ -223,6 +237,7 @@ export class Broker {
   }
   // 결과를 모르는 매수: 아직 걸린 주문은 취소하고, 코인 잔고가 늘어난 만큼을 체결로 봄. 안 늘었으면 null
   async reconcileBuy(it, price) {
+    { const b = this._bound(); if (b) return b.reconcileBuy(it, price); }
     const cur = it.market.slice(4);
     if (this.api.orders) {
       let n = 0;
@@ -468,6 +483,7 @@ export class Broker {
   //  opt.whole: false 면 보유 일부(절반 익절)만 파는 중 (💸 찌꺼기를 판 것으로 안 셈 · 남은 보유와 같이 감)
   //  opt.pxNow(m): 💸 호가가 신선하지 않을 때 쓸 지금 값 (엔진의 실시간 체결가·시세) · 둘 다 없으면 지정가를 안 걸고 바로 시장가
   async sell(st, pos, price, why = '', opt = {}) {
+    { const b = (pos.mode || this.cfg.mode) === 'live' ? this._bound() : null; if (b) return b.sell(st, pos, price, why, opt); }
     if ((pos.mode || this.cfg.mode) !== 'live') {
       const fill = price * (1 - this.cfg.slippagePct / 100);
       const gross = pos.qty * fill; const fee = gross * this.cfg.feePct / 100;
@@ -500,7 +516,7 @@ export class Broker {
     if (lockQ > 0 && !(qty * price >= 5000)) throw new Error('💸 지난 지정가 매도 주문이 빗썸에 아직 걸려 있을 수 있어 취소를 확인하는 중 (곧 다시)'); // 🔧 v222 풀린 양이 최소 주문 밑
     if (!(qty > 0)) return { proceeds: 0, avg: price, fee: 0, qty: 0, gone: true }; // 앱 밖에서 이미 판 경우
     if (qty * price < 5000) return { proceeds: 0, avg: price, fee: 0, qty: 0, gone: true, dust: true }; // 빗썸 최소 주문 미만 찌꺼기
-    const it = this._intent(st, { side: 'ask', market: pos.market, qty, price, posId: pos.id || null, reason: why, coinBefore: have, krwBefore: bal(acc, 'KRW') });
+    const it = this._mark(this._intent(st, { side: 'ask', market: pos.market, qty, price, posId: pos.id || null, reason: why, coinBefore: have, krwBefore: bal(acc, 'KRW') }));
     const ob0 = bookNow(pos.market); // 🔬 v200 보낼 때 1호가 (기다리지 않음 · 있으면 기록만)
     try {
       let o;

@@ -80,7 +80,7 @@ export class Bithumb {
     const headers = { accept: 'application/json' };
     if (this.relayKey) headers['x-relay-key'] = this.relayKey;
     const gate = this.gate || GATE; // (시험: 기계마다 문지기)
-    if (method !== 'GET' && method !== 'HEAD' && gate) Object.assign(headers, gate.headers(body || null, method, path, { params: params || null, test: !!this.ptTest }) || {}); // 🔁 v227 막히면 여기서 throw (보내지 않음)
+    if (method !== 'GET' && method !== 'HEAD' && gate) Object.assign(headers, gate.headers(body || null, method, path, { params: params || null, test: !!this.ptTest, gen: Number.isInteger(this.ptGen) ? this.ptGen : null, it: typeof this.ptIt === 'string' ? this.ptIt : null }) || {}); // 🔁 v227 막히면 여기서 throw (보내지 않음) · 🔁 v227 검사: ptGen(주문 흐름이 시작할 때 세대) · ptIt(주문 기록 id)
     if (auth) {
       if (!this.key || !this.secret) throw new BithumbError(0, '빗썸 API 키가 없습니다', 'nokey');
       headers.authorization = await authHeader(this.key, this.secret, body ? queryString(body) : qs);

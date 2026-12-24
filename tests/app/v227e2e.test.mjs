@@ -194,6 +194,7 @@ test('🔁 앞뒤 약속: 진짜 runner(임대·펜스·거울) ⇄ 진짜 앱(�
     assert.ok(W.logs.some(x => x.includes('새 매수 멈추고')), '넘기기 전 서버 새 매수 멈춤 (drain)');
     assert.ok(!JSON.parse(W.srv.S.rawOf('state')).kill, 'kill 은 그대로');
     assert.deepEqual(JSON.parse(ph.S.rawOf('state')).positions, [], '폰이 서버 결과를 받음');
+    await ph.lease.syncStep(); // 🔁 v227 검사: 큰 기록은 넘겨받은 뒤 뒤에서 받음 (보유·설정 먼저 → 손절 감시를 바로)
     assert.equal(ph.S.rawOf('preds'), JSON.stringify(p2), '큰 기록도 글자까지 같음');
     assert.equal(JSON.parse(ph.S.rawOf('settings')).bithumbKey, 'SECRET-K', '폰 키는 그대로');
     assert.equal(ph.imported.length, 2);

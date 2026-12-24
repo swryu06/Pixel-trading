@@ -160,7 +160,8 @@ export async function handle(req, ctx) {
   const vals = ctx.values || [];
   const safe = s => redactValues(String(s?.message || s || ''), vals).slice(0, 200);
   // 같은 서버의 다른 프로그램·크롬 속 웹 페이지가 함부로 못 부르게: 비밀 토큰(Caddy·pt-keys 만 앎)
-  if (ctx.token && h['x-pt-srv'] !== ctx.token) return { code: 403, json: { ok: false, msg: 'forbidden' } };
+  // 🔁 v227 검사: 토큰이 없거나 짧으면(파일 없음) 다 거절 (검사를 건너뛰지 않음) · runner 는 늘 글자로 줌
+  if (typeof ctx.token === 'string' ? (ctx.token.length < 16 || h['x-pt-srv'] !== ctx.token) : (ctx.token && h['x-pt-srv'] !== ctx.token)) return { code: 403, json: { ok: false, msg: 'forbidden' } };
   const ctl = ctx.ctl || null;
   // 🔁 펜스: Caddy forward_auth 만 (X-PT-Gate: fa · /srv 로는 못 옴) · 동기 · 오류도 409 (5xx 는 '모름' 이 되므로 절대 안 냄)
   if (path === '/fence') {

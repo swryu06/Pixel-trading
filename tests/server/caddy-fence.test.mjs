@@ -11,6 +11,7 @@ import { writeFileSync, unlinkSync, readFileSync, existsSync, mkdtempSync } from
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import * as L from '../../server/lib.mjs';
+import * as Le from '../../server/lease.mjs';
 import { makeWorld, PH_A, TOKEN } from './harness.mjs';
 
 const CADDY = process.env.PT_CADDY || '';
@@ -57,7 +58,9 @@ test('T19 진짜 Caddy 펜스', { skip: !CADDY || !existsSync(CADDY) ? 'PT_CADDY
   };
   let runner = http.createServer(runnerHandler).listen(R, '127.0.0.1');
   const home = mkdtempSync(path.join(tmpdir(), 'ptcad-'));
-  const env = { ...process.env, HOME: home, XDG_DATA_HOME: home, XDG_CONFIG_HOME: home, SITE: `http://127.0.0.1:${P}`, RELAY_KEY: KEY, APP_ORIGIN: ORIGIN, UPSTREAM: `http://127.0.0.1:${U}`, PT_FLAG_DIR: w.flagDir, PT_FENCE_DIR: w.markers, PT_RUNNER: `127.0.0.1:${R}`, PT_FB_PORT: String(F), PT_TOKEN_FILE: tokFile };
+  const fbLog = path.join(home, 'fence-fb.log');
+  const env = { ...process.env, HOME: home, XDG_DATA_HOME: home, XDG_CONFIG_HOME: home, SITE: `http://127.0.0.1:${P}`, RELAY_KEY: KEY, APP_ORIGIN: ORIGIN, UPSTREAM: `http://127.0.0.1:${U}`, PT_FLAG_DIR: w.flagDir, PT_FENCE_DIR: w.markers, PT_RUNNER: `127.0.0.1:${R}`, PT_FB_PORT: String(F), PT_TOKEN_FILE: tokFile, PT_FB_LOG: fbLog };
+  w.ctl.d.fallbackLog = fbLog;
   const cad = spawn(CADDY, ['run', '--config', CFG, '--adapter', 'caddyfile'], { env, stdio: ['ignore', 'ignore', 'pipe'] });
   let errLog = ''; cad.stderr.on('data', d => { errLog += d; });
   try {
@@ -66,7 +69,7 @@ test('T19 진짜 Caddy 펜스', { skip: !CADDY || !existsSync(CADDY) ? 'PT_CADDY
     // preflight
     const pf = await req(P, 'OPTIONS', '/v1/orders', { headers: { origin: ORIGIN, 'access-control-request-method': 'POST' } });
     assert.equal(pf.status, 204);
-    for (const h of ['x-pt-owner', 'x-pt-epoch', 'x-pt-dev', 'x-pt-ord', 'x-relay-key', 'authorization']) assert.ok(pf.headers['access-control-allow-headers'].includes(h), h);
+    for (const h of ['x-pt-owner', 'x-pt-epoch', 'x-pt-dev', 'x-pt-ord', 'x-pt-side', 'x-relay-key', 'authorization']) assert.ok(pf.headers['access-control-allow-headers'].includes(h), h);
     assert.equal((await req(P, 'GET', '/version')).text, 'srv-3');
     // /pt/fence
     assert.equal((await req(P, 'GET', '/pt/fence')).status, 403, '비밀번호 필요');
@@ -86,7 +89,7 @@ test('T19 진짜 Caddy 펜스', { skip: !CADDY || !existsSync(CADDY) ? 'PT_CADDY
     const hit = up.hits.at(-1);
     assert.equal(hit.body.toString('utf8'), body, '본문이 그대로');
     assert.equal(hit.headers.authorization, 'Bearer JWT2', '빗썸 서명은 그대로');
-    for (const h of ['x-pt-owner', 'x-pt-epoch', 'x-pt-dev', 'x-pt-ord', 'x-pt-gate', 'x-pt-srv', 'x-relay-key']) assert.equal(hit.headers[h], undefined, h);
+    for (const h of ['x-pt-owner', 'x-pt-epoch', 'x-pt-dev', 'x-pt-ord', 'x-pt-side', 'x-pt-gate', 'x-pt-srv', 'x-relay-key']) assert.equal(hit.headers[h], undefined, h);
     const fq = seen.at(-1);
     assert.equal(fq.url, '/fence'); assert.equal(fq.headers['x-forwarded-method'], 'POST'); assert.equal(fq.headers['x-forwarded-uri'], '/v1/orders');
     assert.equal(fq.headers.authorization, undefined); assert.equal(fq.headers['x-relay-key'], undefined); assert.equal(fq.headers.cookie, undefined);
@@ -120,13 +123,28 @@ test('T19 진짜 Caddy 펜스', { skip: !CADDY || !existsSync(CADDY) ? 'PT_CADDY
     // runner 멈춤 (답 없음) → 3초 뒤 예비(표시 파일)로
     await new Promise(ok => runner.close(ok)); runner.closeAllConnections?.();
     const hung = http.createServer(() => { /* 답 안 함 */ }).listen(R, '127.0.0.1');
+    const ask = { m: 'KRW-BTC', s: 'ask', t: 'market', p: null, v: 0.001, ct: 3, i: 'askid1' };
+    const askBody = JSON.stringify({ market: 'KRW-BTC', side: 'ask', ord_type: 'market', volume: '0.001' });
     const t0 = Date.now();
-    r = await req(P, 'POST', '/v1/orders', { headers: { ...K, ...ph.headers(ord), 'content-type': 'application/json' }, body });
-    assert.equal(r.status, 201, '가진 폰은 통과 (표시 파일)'); assert.ok(Date.now() - t0 >= 2500 && Date.now() - t0 < 9000, 'response_header_timeout 3s');
+    r = await req(P, 'POST', '/v1/orders', { headers: { ...K, ...ph.headers(ask), 'content-type': 'application/json' }, body: askBody });
+    assert.equal(r.status, 201, '가진 폰의 매도는 통과 (표시 파일)'); assert.ok(Date.now() - t0 >= 2500 && Date.now() - t0 < 9000, 'response_header_timeout 3s');
     hung.closeAllConnections?.(); await new Promise(ok => hung.close(ok));
-    // runner 꺼짐: 표시 파일 있는 쪽만
+    // 🔁 v227 검사: runner 꺼짐 → 새 매수는 막힘 (가진 쪽도) · 매도·취소만
+    const nb = up.hits.length;
     r = await req(P, 'POST', '/v1/orders', { headers: { ...K, ...ph.headers(ord), 'content-type': 'application/json' }, body });
+    assert.equal(r.status, 409, '예비 확인은 매수를 막음'); assert.equal(up.hits.length, nb);
+    r = await req(P, 'POST', '/v1/orders', { headers: { ...K, ...ph.headers(ask), 'content-type': 'application/json' }, body: askBody });
     assert.equal(r.status, 201);
+    r = await req(P, 'DELETE', '/v1/order?uuid=abc-2', { headers: { ...K, ...ph.headers({ u: 'abc-2', ct: 4 }) } });
+    assert.equal(r.status, 200, '취소는 통과');
+    // 예비가 통과시킨 주문은 로그에 (토큰 없음) → 넘겨받을 때 펜스 기록과 함께
+    await sleep(300);
+    const fl = readFileSync(fbLog, 'utf8');
+    assert.doesNotMatch(fl, new RegExp(TOKEN), '로그에 토큰 없음'); assert.doesNotMatch(fl, /relay-key-123456|JWT/);
+    const fb = Le.readFallbackLog(fbLog);
+    assert.ok(fb.some(x => x.ord?.i === 'askid1' && x.ord?.s === 'ask' && x.mth === 'POST' && x.o === 'phone' && x.e === w.ctl.lease.epoch), '예비로 통과한 매도도 넘겨받을 때 보임');
+    assert.ok(fb.some(x => x.mth === 'DELETE' && x.ord?.u === 'abc-2'));
+    assert.ok(!fb.some(x => x.ord?.s === 'bid'), '막힌 매수는 없음');
     const n2 = up.hits.length;
     r = await req(P, 'POST', '/v1/orders', { headers: { ...K, ...ph.headers(ord), 'x-pt-owner': 'server', 'x-pt-dev': 'srv', 'content-type': 'application/json' }, body });
     assert.equal(r.status, 409); assert.equal(JSON.parse(r.text).error.name, 'pt_fenced'); assert.equal(r.headers['access-control-allow-origin'], ORIGIN);

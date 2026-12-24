@@ -517,6 +517,8 @@ export const RO_SKIP = Object.freeze(new Set(['state', 'journal', 'deskLog', 'de
 // 🔁 v227 보기만: 다른 창이 주인(ro) 이거나 서버가 매매 주인(leaseHold)
 export const roWatch = () => storeIssue.bigHold === 'ro' || !!storeIssue.leaseHold;
 export const setLeaseHold = why => { storeIssue.leaseHold = why ? String(why) : ''; };
+// 🔁 v227 검사: 쓰지 않는 건 다른 창이 주인(ro)이거나 확실히 남이 매매 주인일 때만 ('lease' · 'srv') · 잠깐 확인 중('wake' · 'check')엔 그대로 씀 (그사이 끝난 주문 기록을 잃지 않게)
+export const roSkip = () => storeIssue.bigHold === 'ro' || storeIssue.leaseHold === 'lease' || storeIssue.leaseHold === 'srv';
 // 🔁 v227 서버에서 받은 값 넣기 (보기만일 때도 · 보낼 기록으로 표시 안 함 · 큰 기록은 큰 저장소에도 씀) · raw === null 이면 지움
 export function importRaw(key, raw) {
   quietW = true;
@@ -525,13 +527,14 @@ export function importRaw(key, raw) {
     if (raw == null) { remove(key); return true; }
     raw = String(raw);
     if (IDB_SET.has(key) && bigOn()) { mem.set(key, raw); bump(key); dirty.add(key); gone.delete(key); later(); return true; }
+    if (IDB_SET.has(key)) { mem.set(key, raw); bump(key); return true; } // 🔁 v227 검사: 큰 저장소가 아직 안 열림 → 메모리에만 (폰 저장소 5MB 를 채워 보유 저장이 막히지 않게 · 열리면 합쳐 씀)
     if (ls) { try { ls.setItem('pt.' + key, raw); mem.delete(key); bump(key); delete storeIssue.memOnly[key]; if (key === 'state') storeIssue.stateFail = 0; return true; } catch { storeIssue.quota++; } }
     mem.set(key, raw); bump(key); if (KEEP_OLD.has(key)) storeIssue.memOnly[key] ||= Date.now();
     return false;
   } finally { quietW = false; }
 }
 export function save(key, value) {
-  if (RO_SKIP.has(key) && roWatch()) return null; // 폰엔 안 씀 (메모리에도 안 둠: 읽으면 주인 창이 쓴 값)
+  if (RO_SKIP.has(key) && roSkip()) return null; // 폰엔 안 씀 (메모리에도 안 둠: 읽으면 주인 창이 쓴 값)
   let raw = JSON.stringify(value);
   if (storeIssue.bad[key]) { mem.set(key, raw); bump(key); return; } // 🛡 깨진 기록은 고칠 때까지 폰에 덮어쓰지 않음 (메모리에만)
   if (isBigKey(key)) { mem.set(key, raw); bump(key); dirty.add(key); gone.delete(key); later(); return value; } // 💽 v180 큰 저장소: 메모리가 원본 · 1.5초 모아서 씀

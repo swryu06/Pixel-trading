@@ -189,7 +189,7 @@ export function joinParts(items) {
 
 export const isNewestFirst = k => NEWEST_FIRST.includes(k);
 // 설정에서 늘 빼는 칸 (키 · 서버 주소 · 서버 모드 · 넘겨받기 범위: 기계마다 다른 것)
-export const SETTINGS_DROP = ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey', 'tgToken', 'tgChat', 'relayIP', 'srvMode', 'srvScope'];
+export const SETTINGS_DROP = ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey', 'tgToken', 'tgChat', 'relayIP', 'srvMode', 'srvScope', 'srvPolAt'];
 export function stripSettings(o) {
   if (!o || typeof o !== 'object' || Array.isArray(o)) return {};
   const c = JSON.parse(JSON.stringify(o));

@@ -10,18 +10,31 @@ const utf8 = s => { let n = 0; for (let i = 0; i < s.length; i++) { const c = s.
 export const bytesOf = v => utf8(typeof v === 'string' ? v : JSON.stringify(v));
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const parse = r => { try { return JSON.parse(r); } catch { return undefined; } };
+// 🔁 v227 검사: 일지는 줄마다 합침 (주인 줄이 이기고 옛 주인에만 있는 줄도 남김 · 넘겨받는 사이 판 기록을 잃지 않게)
+export const MERGE_KEYS = Object.freeze(['journal', 'deskLog']);
+// 🔁 v227 검사: 키 값이 기록에 섞여 있으면 보내지 않음 (서버 가리기에만 기대지 않게) · 짧은 숫자(텔레그램 방 번호 등)는 빼고
+const SECRET_FIELDS = ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey', 'tgToken'];
 
 // S: store 모듈 (rawOf · importRaw · IDB_KEYS · onWrite · mergeRaw · keyVer) · side: 'phone' | 'server' · getRun: 폰의 근무 상태 { run, auto, kill }
 export function makeSync({ S, ls = globalThis.localStorage, side = 'phone', getRun = () => null, kv = null, now = () => Date.now() } = {}) {
   const IDB = new Set(S.IDB_KEYS || []);
-  const loadMeta = () => { try { const o = JSON.parse(ls?.getItem(META_KEY) || 'null'); if (isObj(o)) return { s: +o.s || 0, pulledRev: +o.pulledRev || 0, have: isObj(o.have) ? o.have : {} }; } catch { /* 처음부터 */ } return { s: 0, pulledRev: 0, have: {} }; };
+  const loadMeta = () => { try { const o = JSON.parse(ls?.getItem(META_KEY) || 'null'); if (isObj(o)) return { s: +o.s || 0, pulledRev: +o.pulledRev || 0, have: isObj(o.have) ? o.have : {}, mgen: typeof o.mgen === 'string' ? o.mgen : '' }; } catch { /* 처음부터 */ } return { s: 0, pulledRev: 0, have: {}, mgen: '' }; };
   const meta = loadMeta();
   const saveMeta = () => { try { ls?.setItem(META_KEY, JSON.stringify(meta)); } catch { /* 다음에 */ } };
   const rows = new Map(); // k → [[rowId, 지문]...] 서버에 있는 값의 줄 목록 (바뀐 줄만 보내는 기준)
   let rowsLoaded = !kv;
   const dirty = new Set(), pend = new Map(), stage = new Map(), full = new Set(), shadow = new Map(); // shadow: 합친 기록의 서버 값 (다음 줄 바뀜을 그 위에)
   let lastScan = 0, lastBig = 0, lastRun = null;
-  const off = S.onWrite?.((k, quiet) => { if (!quiet && classify('pt.' + k) !== 'deny') dirty.add(k); });
+  // 🔁 v227 검사: 지움은 앱이 직접 지운 기록만 보냄 (읽히지 않는다고 지움으로 보지 않음 · 큰 저장소가 늦게 열리는 아이폰)
+  const removed = new Set(), blocked = new Map();
+  const off = S.onWrite?.((k, quiet) => { if (!quiet && classify('pt.' + k) !== 'deny') { dirty.add(k); let gone = false; try { gone = S.rawOf(k) == null; } catch { gone = false; } if (gone) removed.add(k); else removed.delete(k); } });
+  const bigReady = () => { try { return typeof S.bigMode === 'function' ? S.bigMode() === 'idb' : true; } catch { return false; } };
+  const badKey = k => { try { return typeof S.badKeys === 'function' && S.badKeys().includes(k); } catch { return false; } };
+  // 이 기계에서 지금 보낼 수 없는 기록 (깨짐 표시 · 큰 저장소가 아직 안 열림)
+  const skipKey = k => badKey(k) || (IDB.has(k) && !bigReady());
+  function secretVals() {
+    try { const o = parse(S.rawOf('settings')); if (!isObj(o)) return []; return SECRET_FIELDS.map(f => o[f]).filter(v => typeof v === 'string' && v.trim().length >= 12 && !/^\d+$/.test(v.trim())).map(v => v.trim()); } catch { return []; }
+  }
 
   async function loadRows() {
     if (rowsLoaded) return;
@@ -66,17 +79,26 @@ export function makeSync({ S, ls = globalThis.localStorage, side = 'phone', getR
   async function take({ epoch, all = false, force = false, max = SYNC.takeMax, only = null } = {}) {
     await loadRows();
     const t = now(), bigOk = force || all || !!only || t - lastBig >= SYNC.bigEveryMs;
-    const keys = only ? only.filter(k => (k !== 'run' || side === 'phone') && hashOf(k) !== (meta.have[k]?.h ?? null) && (k === 'run' || classify('pt.' + k) !== 'deny')) : changed({ scan: all || force });
-    // 보유(state)를 맨 앞에 (따로 한 묶음)
-    keys.sort((a, b) => (a === 'state' ? -1 : b === 'state' ? 1 : 0));
+    const keys = (only ? only.filter(k => (k !== 'run' || side === 'phone') && hashOf(k) !== (meta.have[k]?.h ?? null) && (k === 'run' || classify('pt.' + k) !== 'deny')) : changed({ scan: all || force })).filter(k => k === 'run' || !skipKey(k));
+    // 보유(state)를 맨 앞에 (따로 한 묶음) · 일지는 보유와 같이 (판 기록이 보유와 함께 서버에)
+    keys.sort((a, b) => (a === 'state' ? -1 : b === 'state' ? 1 : a === 'journal' ? -1 : b === 'journal' ? 1 : 0));
+    const withState = keys.includes('state');
     const items = []; let size = 0, more = false, tookBig = false;
+    let secrets = null;
     for (const k of keys) {
       const raw = localRaw(k), big = isBig(k, raw);
-      if (big && !bigOk) { more = true; continue; }
+      if (big && !bigOk && !(k === 'journal' && withState)) { more = true; continue; }
       if (size > 0 && size >= max) { more = true; break; }
+      if (raw == null && !(meta.have[k] && removed.has(k))) { if (!removed.has(k)) dirty.delete(k); continue; } // 앱이 지운 게 아니면 지움을 보내지 않음
       const it = { k, e: +epoch || 0, s: ++meta.s, base: meta.have[k]?.rev ?? null };
-      if (raw == null) { if (!meta.have[k]) continue; Object.assign(it, { kind: 'del', h: null }); pend.set(k, { h: null, map: null, s: it.s }); items.push(it); size += 64; continue; }
+      if (raw == null) { Object.assign(it, { kind: 'del', h: null }); pend.set(k, { h: null, map: null, s: it.s }); items.push(it); size += 64; continue; }
       const h = fnv2(raw);
+      if (k !== 'settings') {
+        if (blocked.get(k) === h) { meta.s--; continue; }
+        secrets ??= secretVals();
+        if (secrets.length && secrets.some(v => raw.includes(v))) { blocked.set(k, h); meta.s--; continue; } // 키 값이 섞인 기록: 안 보냄 (바뀌면 다시 봄)
+        blocked.delete(k);
+      }
       let map = null, ops = null;
       if (big) {
         const v = parse(raw);
@@ -102,7 +124,7 @@ export function makeSync({ S, ls = globalThis.localStorage, side = 'phone', getR
     for (const [k, rev] of Object.entries(acked || {})) {
       const p = pend.get(k); if (!p) continue;
       pend.delete(k); full.delete(k); shadow.delete(k);
-      if (p.h == null) { delete meta.have[k]; rows.delete(k); continue; }
+      if (p.h == null) { delete meta.have[k]; rows.delete(k); removed.delete(k); continue; }
       meta.have[k] = { rev: +rev, h: p.h };
       if (p.map) { rows.set(k, p.map); keep['r:' + k] = JSON.stringify([...p.map]); }
       if (hashOf(k) === p.h) dirty.delete(k); // 그사이 또 바뀌었으면 다음에 또
@@ -115,7 +137,8 @@ export function makeSync({ S, ls = globalThis.localStorage, side = 'phone', getR
   function unsent() { for (const k of pend.keys()) dirty.add(k); pend.clear(); }
 
   // ── 받기 (주인이 아닐 때 · 넘겨받기 직전): 항목들을 rev 순서로 넣음 → { rev, needFull, applied }
-  function importItems(items = [], { upto = null } = {}) {
+  // noAdvance: 일부 기록만 받음 (pulledRev 는 그대로 · 나머지는 나중에)
+  function importItems(items = [], { upto = null, noAdvance = false } = {}) {
     const t = now();
     for (const [key, st] of stage) if (t - st.at > SYNC.stagingTtlMs) stage.delete(key);
     const list = (Array.isArray(items) ? items : []).filter(x => x && typeof x.k === 'string').sort((a, b) => (+a.rev || 0) - (+b.rev || 0));
@@ -150,7 +173,7 @@ export function makeSync({ S, ls = globalThis.localStorage, side = 'phone', getR
       if (srvRaw != null && x.h && fnv2(srvRaw) !== x.h) { needFull = k; break; } // 지문이 다름 → 되돌리고 통째로
       // 넣을 값
       let put = srvRaw;
-      if (srvRaw != null && localDirty && cls === 'learn') {
+      if (srvRaw != null && localDirty && (cls === 'learn' || MERGE_KEYS.includes(k))) {
         const a = parse(srvRaw), b = parse(local);
         if (Array.isArray(a) && Array.isArray(b)) put = S.mergeRaw(k, srvRaw, local, true); // 주인 줄이 이김 · 이 기계에만 있는 줄은 붙임
       }
@@ -161,7 +184,7 @@ export function makeSync({ S, ls = globalThis.localStorage, side = 'phone', getR
         put = JSON.stringify({ ...dev, ...stripSettings(inc) });
       }
       S.importRaw(k, put);
-      dirty.delete(k);
+      dirty.delete(k); removed.delete(k);
       if (srvRaw == null) { delete meta.have[k]; rows.delete(k); shadow.delete(k); }
       else {
         meta.have[k] = { rev: +x.rev || 0, h: x.h || fnv2(srvRaw) };
@@ -174,7 +197,7 @@ export function makeSync({ S, ls = globalThis.localStorage, side = 'phone', getR
     rev = Math.min(rev, cap);
     let needKey = null;
     if (needFull) { needKey = needFull; delete meta.have[needFull]; rows.delete(needFull); shadow.delete(needFull); needFull = true; } // 그 기록은 통째로 다시 받음 (?full=k)
-    if (!needFull) meta.pulledRev = Math.max(meta.pulledRev, rev);
+    if (!needFull && !noAdvance) meta.pulledRev = Math.max(meta.pulledRev, rev);
     if (Object.keys(keep).length) keepRows(keep);
     saveMeta();
     return { rev: meta.pulledRev, needFull, needKey, applied };
@@ -184,6 +207,16 @@ export function makeSync({ S, ls = globalThis.localStorage, side = 'phone', getR
     take, ack, unsent, importItems, changed, allKeys, localRaw,
     get pulledRev() { return meta.pulledRev; }, set pulledRev(v) { meta.pulledRev = Math.max(0, +v || 0); saveMeta(); },
     resetPull() { meta.pulledRev = 0; saveMeta(); },
+    // 🔁 v227 검사: 서버 거울이 새로 시작함 (세대가 바뀜) → 받은 rev·보낸 지문을 다 버리고 처음부터 (새 거울의 작은 rev 를 '이미 받음'으로 건너뛰지 않게)
+    mirrorGen(gen) {
+      if (typeof gen !== 'string' || !gen) return false;
+      if (!meta.mgen) { meta.mgen = gen; saveMeta(); return false; }
+      if (meta.mgen === gen) return false;
+      meta.mgen = gen; meta.pulledRev = 0; meta.have = {}; rows.clear(); shadow.clear(); full.clear(); pend.clear(); stage.clear();
+      for (const k of allKeys()) dirty.add(k);
+      saveMeta();
+      return true;
+    },
     // 서버가 '같은 번호에서 순번이 뒤로 갔다'(smax)고 하면 그보다 크게 (다음 보내기부터)
     seqAtLeast(n) { if (Number.isFinite(+n) && +n > meta.s) { meta.s = Math.floor(+n); saveMeta(); } },
     get lastRun() { return lastRun; },
@@ -222,11 +255,13 @@ export function chunkItems(items, { bodyMax = SYNC.bodyMax } = {}) {
   if (cur.length) reqs.push(cur);
   return reqs;
 }
+// 🔁 v227 검사: 크기는 서버와 같은 잣대 (JSON 바이트) · 하나가 batchMax 보다 크면 그것만 한 묶음 (서버는 그보다 넉넉히 받음)
 export function batchesOf(items, { batchMax = SYNC.batchMax } = {}) {
-  const st = items.filter(x => x.k === 'state'), rest = items.filter(x => x.k !== 'state'), out = [];
+  const first = x => x.k === 'state' || x.k === 'journal';
+  const st = items.filter(first), rest = items.filter(x => !first(x)), out = [];
   if (st.length) out.push(st);
   let cur = [], sz = 0;
-  for (const it of rest) { const b = it.raw ? it.raw.length : bytesOf(it.ops || ''); if (cur.length && sz + b > batchMax) { out.push(cur); cur = []; sz = 0; } cur.push(it); sz += b; }
+  for (const it of rest) { const b = bytesOf(JSON.stringify(it)); if (cur.length && sz + b > batchMax) { out.push(cur); cur = []; sz = 0; } cur.push(it); sz += b; }
   if (cur.length) out.push(cur);
   return out;
 }
@@ -234,42 +269,49 @@ let BID = 0;
 export async function pushNet(sync, send, { epoch, all = false, force = false, max } = {}) {
   const { items, more } = await sync.take({ epoch, all, force, max });
   if (!items.length) return { ok: true, n: 0, more };
-  let acked = {}, need = [];
-  try {
-    for (const b of batchesOf(items)) {
+  let acked = {}, need = [], err = '';
+  const bs = batchesOf(items);
+  for (let bi = 0; bi < bs.length; bi++) {
+    try {
       const batch = `${Date.now().toString(36)}${(++BID).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-      const reqs = chunkItems(b);
+      const reqs = chunkItems(bs[bi]);
       let last = null;
       for (let i = 0; i < reqs.length; i++) {
         last = await send({ batch, i, n: reqs.length, items: reqs[i] });
         if (last?.stale) { sync.unsent(); return { ok: false, stale: true, epoch: last.epoch, holder: last.holder }; }
+        if (last?.gen && sync.mirrorGen?.(last.gen)) { sync.unsent(); return { ok: false, err: '서버 거울이 새로 시작함 · 다시 보냄' }; }
         if (!last?.ok) throw new Error(last?.msg || '보내기 실패');
         if (+last.smax > 0) sync.seqAtLeast?.(+last.smax);
       }
       if (!last?.done) throw new Error('묶음이 끝나지 않음');
       acked = { ...acked, ...(last.acked || {}) }; need = [...need, ...(last.need || [])];
       sync.ack(last.acked || {}, last.need || []);
-    }
-  } catch (e) { sync.unsent(); return { ok: false, err: String(e?.message || e).slice(0, 120) }; }
+      // 🔁 v227 검사: 주인이 보낸 것만 거울에 쌓이므로, 이미 다 받은 상태였으면 받은 rev 도 올림 (자기 큰 기록을 다시 받지 않게)
+      if (Number.isFinite(+last.from) && Number.isFinite(+last.rev) && sync.pulledRev >= +last.from && +last.rev > sync.pulledRev) sync.pulledRev = +last.rev;
+    } catch (e) { err ||= String(e?.message || e).slice(0, 120); if (bi === 0) { sync.unsent(); return { ok: false, err }; } } // 🔁 v227 검사: 보유 묶음이 아니면 다음 묶음은 계속
+  }
   sync.unsent(); // 확정 안 된 것 (서버가 ack 안 한 기록)은 다음에
+  if (err) return { ok: false, err, acked, need };
   return { ok: true, n: items.length, acked, need, more: more || need.length > 0 };
 }
 // 받는 길 (폰): since 부터 끝까지 (한 번에 512KB) · get(since, full) → { ok, rev, upto, more, items }
 //  줄 차이를 못 맞춘 기록은 그 기록만 통째로 다시 (full=[k]) · 계속 안 되면 처음부터
-export async function pullNet(sync, get, { maxPages = 200 } = {}) {
-  let pages = 0, head = 0, full = [], miss = 0;
+//  only: 일부 기록만 (서버가 keys 로 거름) → pulledRev 는 안 올림
+export async function pullNet(sync, get, { maxPages = 200, only = false } = {}) {
+  let pages = 0, head = 0, full = [], miss = 0, regen = 0;
   for (;;) {
     const j = await get(sync.pulledRev, full);
     if (!j || !j.ok) throw new Error(String(j?.msg || '받기 실패'));
     head = +j.rev || 0;
-    const r = sync.importItems(j.items || [], { upto: j.upto });
+    if (j.gen && sync.mirrorGen?.(j.gen)) { if (++regen > 2) throw new Error('거울 세대가 계속 바뀜'); full = []; continue; } // 🔁 v227 검사: 거울이 새로 시작 → 처음부터
+    const r = sync.importItems(j.items || [], only ? { noAdvance: true } : { upto: j.upto });
     if (r.needFull) {
       if (++miss > 3) { sync.resetPull(); full = []; miss = 0; } else full = r.needKey ? [r.needKey] : [];
       if (++pages > maxPages) break;
       continue;
     }
     full = [];
-    if (!j.more || ++pages > maxPages) break;
+    if (only || !j.more || ++pages > maxPages) break; // 일부만 받을 땐 한 쪽만 (나머지는 다음 전체 받기에서)
   }
   return { rev: sync.pulledRev, head };
 }

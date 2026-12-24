@@ -105,6 +105,7 @@ fi
 cp /etc/pt-srv/srv-token /etc/pt-relay/srv-token
 chown root:pt-srv /etc/pt-srv/srv-token && chmod 640 /etc/pt-srv/srv-token
 chown root:pt-relay /etc/pt-relay/srv-token && chmod 640 /etc/pt-relay/srv-token
+cmp -s /etc/pt-srv/srv-token /etc/pt-relay/srv-token || { echo "❌ 서버 토큰 두 벌이 달라요. 설치 스크립트를 다시 돌려 주세요."; exit 1; }
 TOK=$(cat /etc/pt-srv/srv-token)
 
 say "크롬 설치 (몇 분 걸림)"
@@ -147,10 +148,13 @@ ExecStart=$NODE $DIR/runner.mjs
 Restart=always
 # 임대·펜스를 맡으므로 빨리 다시 켬 (꺼진 동안은 Caddy 가 표시 파일로 판단)
 RestartSec=3
-# 메모리: 750MB 부터 느리게 · 1100MB 에서 끊김 (스왑 포함) · 크롬 화면 하나가 죽어도 서비스 전체는 안 끔 (앱이 다시 켬)
-MemoryHigh=750M
-MemoryMax=1100M
+# 메모리 (1GB 서버): 700MB 부터 느리게 · 실제 메모리 850MB 에서 끊김 (스왑은 따로 1GB 까지) · 크롬 화면 하나가 죽어도 서비스 전체는 안 끔 (앱이 다시 켬)
+# 메모리가 모자라면 전달 서버(Caddy)보다 이 서비스가 먼저 꺼짐 (전달 서버가 살아 있어야 폰이 매매)
+MemoryHigh=700M
+MemoryMax=850M
+MemorySwapMax=1G
 OOMPolicy=continue
+OOMScoreAdjust=300
 # 끌 때: node 에 먼저 알림 → 크롬을 차분히 닫아 앱 저장소를 디스크에 씀 → 그래도 안 꺼지면 30초 뒤 강제
 KillMode=mixed
 TimeoutStopSec=30
@@ -166,6 +170,9 @@ RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
 [Install]
 WantedBy=multi-user.target
 UNIT
+# 🔁 전달 서버(Caddy)는 메모리가 모자라도 마지막까지 (꺼지면 폰 주문도 막힘)
+mkdir -p /etc/systemd/system/pt-relay.service.d
+printf '[Service]\nOOMScoreAdjust=-900\n' > /etc/systemd/system/pt-relay.service.d/oom.conf
 systemctl daemon-reload
 systemctl enable pt-srv.service >/dev/null 2>&1
 
@@ -215,7 +222,8 @@ if [ ! -f /etc/pt-relay/fence-on ]; then
   : > /etc/pt-relay/fence-on
   chmod 644 /etc/pt-relay/fence-on
 fi
-echo "펜스 켜짐 (급할 때 끄기: sudo rm /etc/pt-relay/fence-on · 먼저 폰 ⚙ 서버 모드를 끄세요)"
+echo "펜스 켜짐 (급할 때 끄기: 먼저 폰 근무와 서버 근무를 끄고 → sudo rm /etc/pt-relay/fence-on → 매매할 한 곳만 근무 켜기)"
+echo "서버 프로그램을 끌 땐: 먼저 폰을 열어 매매를 넘겨받은 뒤(📱 폰 표시) sudo systemctl stop pt-srv"
 
 IP=$(cat /var/lib/pt-relay/ip 2>/dev/null || echo '서버 IP')
 cat <<EOF

@@ -23,5 +23,6 @@ let s = ""; process.stdin.on("data", d => s += d).on("end", () => {
   if (o.newVer) console.log("🆕 새 앱 있음: " + o.newVer + " (폰 서버 카드에서 받기)");
 });'
 fi
+df -h /var/lib/pt-srv 2>/dev/null | awk 'NR==2 {print "디스크: " $4 " 남음 (" $5 " 씀)"}' || true  # 🔁 꽉 차면 새 매수가 막힘
 echo "--- 최근 기록 ---"
 journalctl -u pt-srv -n 8 --no-pager -o cat 2>/dev/null || true
