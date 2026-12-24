@@ -1,171 +1,123 @@
-// 🔁 T19 진짜 Caddy(2.10.2) 로 펜스 확인: PT_CADDY=/path/to/caddy 일 때만 (없으면 건너뜀)
-//  POST 본문이 빗썸까지 그대로 · 틀린 번호 409 + ACAO · preflight 새 헤더 · 펜스 꺼짐은 헤더 없이 통과
-//  runner 꺼짐 + 표시 파일 → 통과 · 없으면 409 · runner 멈춤(3초) → 예비로 · 펜스 통과 뒤 빗썸 끊김 → 502 (빗썸엔 한 번만)
-//  /pt/fence on/off · /srv/fence 막힘 · X-PT-Gate 는 /srv 로 못 감 · /fence 에 Authorization·X-Relay-Key 안 감
+// ☁️ v228 진짜 Caddy(2.10.2) 로 비트 펜스 확인 (§3.1 F1–F7 · §12.3): PT_CADDY=/path/to/caddy 일 때만 (없으면 건너뜀)
+//  토큰 파일 없음·빈 파일·줄바꿈 · 짧은 가짜 토큰 · 매수 ord + ask 헤더 → 409 · 켜짐 DELETE 는 기록 뒤 통과 · 기록에 키 없음
+//  빗썸으로 X-PT-* 안 감 · /srv/stream 첫 바이트 < 300ms · 조용해도 hb 로 유지 · /srv/fence 404 · /version srv-5 · preflight x-pt-fence
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import http from 'node:http';
-import net from 'node:net';
-import { spawn } from 'node:child_process';
-import { writeFileSync, unlinkSync, readFileSync, existsSync, mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
-import * as L from '../../server/lib.mjs';
-import * as Le from '../../server/lease.mjs';
-import { makeWorld, PH_A, TOKEN } from './harness.mjs';
+import { writeFileSync, unlinkSync, readFileSync, existsSync } from 'node:fs';
+import { World, SKIP, KEY, ORIGIN, sleep, ordOf } from './chaos-rig.mjs';
+import { FENCE_TOK } from './harness.mjs';
 
-const CADDY = process.env.PT_CADDY || '';
-const CFG = new URL('../../relay/Caddyfile', import.meta.url).pathname;
-const ORIGIN = 'https://app.example';
-const KEY = 'relay-key-123456';
+const on = w => writeFileSync(w.flag, JSON.stringify({ sid: 'a1b2c3d4e5f60718', at: Date.now() }));
+const off = w => { try { unlinkSync(w.flag); } catch { /* 이미 */ } };
+const srvHdr = (side, m, tok = FENCE_TOK) => ({ 'content-type': 'application/json', 'x-pt-side': side, 'x-pt-ord': ordOf(side, m), 'x-pt-dev': 'srv', 'x-pt-fence': tok, authorization: 'Bearer JWT-SRV' });
+const body = (side, m) => JSON.stringify(side === 'bid' ? { market: m, side, ord_type: 'price', price: 5000, pt_tag: 't' } : { market: m, side, ord_type: 'market', volume: 1, pt_tag: 't' });
 
-const freePort = () => new Promise(ok => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-function req(port, method, p, { headers = {}, body = null } = {}) {
-  return new Promise((ok, no) => {
-    const r = http.request({ host: '127.0.0.1', port, method, path: p, headers: { ...(body != null ? { 'content-length': Buffer.byteLength(body) } : {}), ...headers } }, res => {
-      const parts = []; res.on('data', c => parts.push(c)); res.on('end', () => ok({ status: res.statusCode, headers: res.headers, text: Buffer.concat(parts).toString('utf8') }));
-    });
-    r.on('error', no);
-    if (body != null) r.write(body);
-    r.end();
-  });
-}
-
-test('T19 진짜 Caddy 펜스', { skip: !CADDY || !existsSync(CADDY) ? 'PT_CADDY 없음' : false, timeout: 120e3 }, async () => {
-  const w = makeWorld();
-  const [P, U, R, F] = await Promise.all([freePort(), freePort(), freePort(), freePort()]);
-  const tokFile = path.join(w.root, 'srv-token'); writeFileSync(tokFile, TOKEN);
-  try { unlinkSync(w.flag); } catch { /* 처음엔 꺼짐 */ }
-  // 가짜 빗썸
-  const up = { hits: [], mode: 'ok' };
-  const upstream = http.createServer((q, s) => {
-    const parts = []; q.on('data', c => parts.push(c)); q.on('end', () => {
-      up.hits.push({ method: q.method, url: q.url, headers: q.headers, body: Buffer.concat(parts) });
-      if (up.mode === 'reset') { s.socket.destroy(); return; }
-      s.writeHead(q.method === 'POST' ? 201 : 200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' }); s.end('{"uuid":"u1"}');
-    });
-  }).listen(U, '127.0.0.1');
-  // runner (진짜 handle + LeaseCtl)
-  const seen = [];
-  const runnerHandler = async (q, s) => {
-    const parts = []; for await (const c of q) parts.push(c);
-    seen.push({ url: q.url, headers: q.headers });
-    let r;
-    if (q.url === '/echo') r = { code: 200, json: { headers: q.headers } };
-    else r = await L.handle({ method: q.method, path: q.url, body: Buffer.concat(parts).toString('utf8'), headers: q.headers }, { ctl: w.ctl, token: TOKEN, bridge: w.bridge, up: () => 1 });
-    s.writeHead(r.code, { 'content-type': 'application/json' }); s.end(JSON.stringify(r.json));
-  };
-  let runner = http.createServer(runnerHandler).listen(R, '127.0.0.1');
-  const home = mkdtempSync(path.join(tmpdir(), 'ptcad-'));
-  const fbLog = path.join(home, 'fence-log', 'fallback.log');
-  const env = { ...process.env, HOME: home, XDG_DATA_HOME: home, XDG_CONFIG_HOME: home, SITE: `http://127.0.0.1:${P}`, RELAY_KEY: KEY, APP_ORIGIN: ORIGIN, UPSTREAM: `http://127.0.0.1:${U}`, PT_FLAG_DIR: w.flagDir, PT_FENCE_DIR: w.markers, PT_RUNNER: `127.0.0.1:${R}`, PT_FB_PORT: String(F), PT_TOKEN_FILE: tokFile, PT_FB_LOG: fbLog };
-  w.ctl.d.fbLog = fbLog;
-  const cad = spawn(CADDY, ['run', '--config', CFG, '--adapter', 'caddyfile'], { env, stdio: ['ignore', 'ignore', 'pipe'] });
-  let errLog = ''; cad.stderr.on('data', d => { errLog += d; });
+test('F1–F7 매트릭스 · 409 모양 · ACAO · 빗썸에는 X-PT-* 안 감 · 기록(폰 매도·취소)에 키 없음', { skip: SKIP, timeout: 60e3 }, async () => {
+  const w = await new World().start();
   try {
-    for (let i = 0; i < 100; i++) { try { if ((await req(P, 'GET', '/health')).status === 200) break; } catch { /* 켜지는 중 */ } await sleep(100); }
-    const K = { 'x-relay-key': KEY, origin: ORIGIN };
-    // preflight
-    const pf = await req(P, 'OPTIONS', '/v1/orders', { headers: { origin: ORIGIN, 'access-control-request-method': 'POST' } });
+    const n0 = () => w.orders().length;
+    // /version · preflight · /pt/fence
+    assert.equal((await w.req('GET', '/version')).text, 'srv-5');
+    const pf = await w.req('OPTIONS', '/v1/orders', { headers: { 'access-control-request-method': 'POST' } });
     assert.equal(pf.status, 204);
-    for (const h of ['x-pt-owner', 'x-pt-epoch', 'x-pt-dev', 'x-pt-ord', 'x-pt-side', 'x-relay-key', 'authorization']) assert.ok(pf.headers['access-control-allow-headers'].includes(h), h);
-    assert.equal((await req(P, 'GET', '/version')).text, 'srv-4');
-    // /pt/fence
-    assert.equal((await req(P, 'GET', '/pt/fence')).status, 403, '비밀번호 필요');
-    const off = await req(P, 'GET', '/pt/fence', { headers: K });
-    assert.equal(off.text, 'off'); assert.equal(off.headers['access-control-allow-origin'], ORIGIN); assert.equal(off.headers['cache-control'], 'no-store');
-    // 펜스 꺼짐: 헤더 없이 통과
-    const body = JSON.stringify({ market: 'KRW-BTC', side: 'bid', ord_type: 'price', price: '5000', note: '한글 \u2028 "q"' }) + '  ';
-    let r = await req(P, 'POST', '/v1/orders', { headers: { ...K, authorization: 'Bearer JWT1', 'content-type': 'application/json' }, body });
-    assert.equal(r.status, 201); assert.equal(up.hits.length, 1); assert.equal(seen.length, 0, '펜스 꺼짐이면 runner 에 안 물어봄');
-    // 펜스 켜짐
-    writeFileSync(w.flag, '');
-    assert.equal((await req(P, 'GET', '/pt/fence', { headers: K })).text, 'on');
-    const ph = w.phone(); await ph.hb(); await ph.request();
-    const ord = { m: 'KRW-BTC', s: 'bid', t: 'price', p: 5000, v: null, ct: 1 };
-    r = await req(P, 'POST', '/v1/orders', { headers: { ...K, ...ph.headers(ord), authorization: 'Bearer JWT2', 'content-type': 'application/json' }, body });
-    assert.equal(r.status, 201, errLog.slice(-500));
-    const hit = up.hits.at(-1);
-    assert.equal(hit.body.toString('utf8'), body, '본문이 그대로');
-    assert.equal(hit.headers.authorization, 'Bearer JWT2', '빗썸 서명은 그대로');
-    for (const h of ['x-pt-owner', 'x-pt-epoch', 'x-pt-dev', 'x-pt-ord', 'x-pt-side', 'x-pt-gate', 'x-pt-srv', 'x-relay-key']) assert.equal(hit.headers[h], undefined, h);
-    const fq = seen.at(-1);
-    assert.equal(fq.url, '/fence'); assert.equal(fq.headers['x-forwarded-method'], 'POST'); assert.equal(fq.headers['x-forwarded-uri'], '/v1/orders');
-    assert.equal(fq.headers.authorization, undefined); assert.equal(fq.headers['x-relay-key'], undefined); assert.equal(fq.headers.cookie, undefined);
-    assert.equal(fq.headers['x-pt-gate'], 'fa'); assert.equal(fq.headers['x-pt-srv'], TOKEN);
-    assert.equal(L.redactValues(readFileSync(w.journal, 'utf8'), ['JWT2']).includes('JWT2'), false);
-    assert.equal(readFileSync(w.journal, 'utf8').trim().split('\n').length, 1, '기록됨');
-    // 틀린 번호 → 409 + ACAO · 빗썸 안 감
-    const n0 = up.hits.length;
-    r = await req(P, 'POST', '/v1/orders', { headers: { ...K, ...ph.headers(ord), 'x-pt-epoch': '0', 'content-type': 'application/json' }, body });
-    assert.equal(r.status, 409); assert.equal(JSON.parse(r.text).error.name, 'pt_fenced'); assert.equal(r.headers['access-control-allow-origin'], ORIGIN);
-    r = await req(P, 'POST', '/v1/orders', { headers: { ...K, 'content-type': 'application/json' }, body });
-    assert.equal(r.status, 409); assert.equal(JSON.parse(r.text).error.name, 'pt_old', 'v226 앱');
-    assert.equal(up.hits.length, n0);
-    // 읽기는 누구나
-    assert.equal((await req(P, 'GET', '/v1/accounts', { headers: K })).status, 200);
-    // 취소
-    r = await req(P, 'DELETE', '/v1/order?uuid=abc-1', { headers: { ...K, ...ph.headers({ u: 'abc-1', ct: 2 }) } });
-    assert.equal(r.status, 200); assert.equal(up.hits.at(-1).method, 'DELETE'); assert.equal(up.hits.at(-1).url, '/v1/order?uuid=abc-1');
-    // /srv/fence 막힘 · /srv 로 X-PT-Gate 못 보냄
-    assert.equal((await req(P, 'GET', '/srv/fence', { headers: { ...K, 'x-pt-gate': 'fa' } })).status, 404);
-    const e = JSON.parse((await req(P, 'GET', '/srv/echo', { headers: { ...K, 'x-pt-gate': 'fa' } })).text);
-    assert.equal(e.headers['x-pt-gate'], undefined); assert.equal(e.headers['x-pt-srv'], TOKEN); assert.equal(e.headers['x-relay-key'], undefined);
-    const st = await req(P, 'GET', `/srv/lease?dev=${PH_A}`, { headers: K });
-    assert.equal(JSON.parse(st.text).me, true);
-    // 펜스 통과 뒤 빗썸이 끊김 → 502 · 빗썸엔 한 번만 (POST 다시 안 보냄)
-    up.mode = 'reset';
-    const n1 = up.hits.length;
-    r = await req(P, 'POST', '/v1/orders', { headers: { ...K, ...ph.headers(ord), 'content-type': 'application/json' }, body });
-    assert.equal(r.status, 502); assert.equal(up.hits.length - n1, 1, '한 번만');
-    up.mode = 'ok';
-    // runner 멈춤 (답 없음) → 3초 뒤 예비(표시 파일)로
-    await new Promise(ok => runner.close(ok)); runner.closeAllConnections?.();
-    const hung = http.createServer(() => { /* 답 안 함 */ }).listen(R, '127.0.0.1');
-    const ask = { m: 'KRW-BTC', s: 'ask', t: 'market', p: null, v: 0.001, ct: 3, i: 'askid1' };
-    const askBody = JSON.stringify({ market: 'KRW-BTC', side: 'ask', ord_type: 'market', volume: '0.001' });
-    const t0 = Date.now();
-    r = await req(P, 'POST', '/v1/orders', { headers: { ...K, ...ph.headers(ask), 'content-type': 'application/json' }, body: askBody });
-    assert.equal(r.status, 201, '가진 폰의 매도는 통과 (표시 파일)'); assert.ok(Date.now() - t0 >= 2500 && Date.now() - t0 < 9000, 'response_header_timeout 3s');
-    hung.closeAllConnections?.(); await new Promise(ok => hung.close(ok));
-    // 🔁 v227 검사: runner 꺼짐 → 새 매수는 막힘 (가진 쪽도) · 매도·취소만
-    const nb = up.hits.length;
-    r = await req(P, 'POST', '/v1/orders', { headers: { ...K, ...ph.headers(ord), 'content-type': 'application/json' }, body });
-    assert.equal(r.status, 409, '예비 확인은 매수를 막음'); assert.equal(JSON.parse(r.text).error.name, 'pt_nobuy', '가진 쪽 → pt_nobuy (주인은 그대로)'); assert.equal(up.hits.length, nb);
-    r = await req(P, 'POST', '/v1/orders', { headers: { ...K, ...ph.headers(ask), 'content-type': 'application/json' }, body: askBody });
-    assert.equal(r.status, 201);
-    r = await req(P, 'DELETE', '/v1/order?uuid=abc-2', { headers: { ...K, ...ph.headers({ u: 'abc-2', ct: 4 }) } });
-    assert.equal(r.status, 200, '취소는 통과');
-    // 예비가 통과시킨 주문은 로그에 (토큰 없음) → 넘겨받을 때 펜스 기록과 함께
-    await sleep(300);
-    const fl = readFileSync(fbLog, 'utf8');
-    assert.doesNotMatch(fl, new RegExp(TOKEN), '로그에 토큰 없음'); assert.doesNotMatch(fl, /relay-key-123456|JWT/);
-    const fb = Le.readFallbackLog(fbLog);
-    assert.ok(fb.some(x => x.ord?.i === 'askid1' && x.ord?.s === 'ask' && x.mth === 'POST' && x.o === 'phone' && x.e === w.ctl.lease.epoch), '예비로 통과한 매도도 넘겨받을 때 보임');
-    assert.ok(fb.some(x => x.mth === 'DELETE' && x.ord?.u === 'abc-2'));
-    assert.ok(!fb.some(x => x.ord?.s === 'bid'), '막힌 매수는 없음');
-    const n2 = up.hits.length;
-    r = await req(P, 'POST', '/v1/orders', { headers: { ...K, ...ph.headers(ord), 'x-pt-owner': 'server', 'x-pt-dev': 'srv', 'content-type': 'application/json' }, body });
-    assert.equal(r.status, 409); assert.equal(JSON.parse(r.text).error.name, 'pt_fenced'); assert.equal(r.headers['access-control-allow-origin'], ORIGIN);
-    r = await req(P, 'POST', '/v1/orders', { headers: { ...K, ...ph.headers(ord), 'x-pt-dev': '../../etc', 'content-type': 'application/json' }, body });
-    assert.equal(r.status, 409, '이상한 장치 이름');
-    r = await req(P, 'POST', '/v1/orders', { headers: { ...K, 'content-type': 'application/json' }, body });
-    assert.equal(r.status, 409, '헤더 없음');
-    assert.equal(up.hits.length, n2);
-    // 표시 파일이 없으면 (얼림) 가진 쪽도 막힘
-    w.ctl.persist({ ...w.ctl.lease, phase: 'frozen' });
-    r = await req(P, 'POST', '/v1/orders', { headers: { ...K, ...ph.headers(ord), 'content-type': 'application/json' }, body });
+    for (const h of ['x-pt-fence', 'x-pt-dev', 'x-pt-ord', 'x-pt-side', 'x-pt-cid', 'x-relay-key', 'authorization']) assert.ok(pf.headers['access-control-allow-headers'].includes(h), h);
+    assert.ok(!pf.headers['access-control-allow-headers'].includes('x-pt-owner'));
+    assert.equal((await w.req('GET', '/pt/fence', { headers: { 'x-relay-key': 'nope' } })).status, 403);
+    assert.equal((await w.req('GET', '/pt/fence')).text, 'off');
+    // F7 꺼짐 + 폰 (토큰 없음) → 통과 (v226.8)
+    let r = await w.phoneOrder('bid', 'KRW-AAA');
+    assert.equal(r.status, 201); assert.equal(n0(), 1);
+    // F6 꺼짐 + 서버 앱 (토큰 있음 · 맞아도) → 409 pt_srvoff
+    r = await w.req('POST', '/v1/orders', { headers: srvHdr('ask', 'KRW-AAA'), body: body('ask', 'KRW-AAA') });
+    assert.equal(r.status, 409); assert.equal(r.json.error.name, 'pt_srvoff'); assert.equal(r.headers['access-control-allow-origin'], ORIGIN);
+    r = await w.req('DELETE', '/v1/order?uuid=u1', { headers: { 'x-pt-fence': 'x' } });
+    assert.equal(r.status, 409, '취소도 · 값이 이상해도'); assert.equal(n0(), 1);
+    // F1 읽기는 늘 통과
+    assert.equal((await w.req('GET', '/v1/accounts', { headers: { 'x-pt-fence': 'whatever' } })).status, 200);
+    on(w);
+    assert.equal((await w.req('GET', '/pt/fence')).text, 'on');
+    assert.equal((await w.req('GET', '/v1/accounts')).status, 200);
+    // F2 켜짐 + 맞는 토큰 → 매수·매도·취소 통과 · 본문·서명 그대로 · X-PT-* 는 빗썸으로 안 감
+    const bb = body('bid', 'KRW-BBB');
+    r = await w.req('POST', '/v1/orders', { headers: srvHdr('bid', 'KRW-BBB'), body: bb });
+    assert.equal(r.status, 201, w.caddyLog.slice(-400));
+    r = await w.req('DELETE', '/v1/order?uuid=u2&pt_tag=srv', { headers: { ...srvHdr('del', 'KRW-BBB') } });
+    assert.equal(r.status, 200);
+    // F5 켜짐 + 폰 매수 → 409 pt_srvmode
+    r = await w.phoneOrder('bid', 'KRW-CCC');
+    assert.equal(r.status, 409); assert.equal(r.json.error.name, 'pt_srvmode'); assert.equal(r.headers['access-control-allow-origin'], ORIGIN);
+    // 매수 ord 인데 ask 헤더 (속임) → 409
+    r = await w.phoneOrder('bid', 'KRW-CCC', { sideHdr: 'ask' });
+    assert.equal(r.status, 409, 'ord 가 bid');
+    // ask ord 인데 헤더 없음 → 409
+    r = await w.req('POST', '/v1/orders', { headers: { 'content-type': 'application/json', 'x-pt-ord': ordOf('ask', 'KRW-CCC') }, body: body('ask', 'KRW-CCC') });
     assert.equal(r.status, 409);
-    // 펜스를 끄면 다시 통과 (runner 없이도)
-    unlinkSync(w.flag);
-    assert.equal((await req(P, 'POST', '/v1/orders', { headers: { ...K, 'content-type': 'application/json' }, body })).status, 201);
-    assert.equal((await req(P, 'GET', '/pt/fence', { headers: K })).text, 'off');
-    assert.doesNotMatch(errLog, /JWT2|relay-key-123456/, 'Caddy 로그에 서명·비밀번호 없음');
-  } finally {
-    cad.kill('SIGTERM');
-    await new Promise(ok => cad.once('exit', ok));
-    upstream.close(); try { runner.close(); } catch { /* 이미 */ }
-    w.done();
+    // 짧은 가짜 토큰 · 빈 토큰 · 다른 토큰으로 매수 → 409
+    for (const t of ['x', '', 'G'.repeat(40)]) { r = await w.req('POST', '/v1/orders', { headers: srvHdr('bid', 'KRW-DDD', t), body: body('bid', 'KRW-DDD') }); assert.equal(r.status, 409, `tok '${t.slice(0, 3)}'`); }
+    // F4 켜짐 + 폰 매도 (ask + ask ord) → 기록 뒤 통과 · F3 취소 → 기록 뒤 통과 (ord 없어도)
+    r = await w.phoneOrder('ask', 'KRW-EEE');
+    assert.equal(r.status, 201);
+    r = await w.phoneCancel('u9');
+    assert.equal(r.status, 200);
+    // 가짜 토큰을 붙인 폰 매도도 폰 매도로 (기록)
+    r = await w.req('POST', '/v1/orders', { headers: { ...srvHdr('ask', 'KRW-FFF', 'short'), authorization: 'Bearer JWT-PH' }, body: body('ask', 'KRW-FFF') });
+    assert.equal(r.status, 201);
+    const sent = w.orders();
+    assert.deepEqual(sent.map(o => o.market || o.method), ['KRW-AAA', 'KRW-BBB', 'DELETE', 'KRW-EEE', 'DELETE', 'KRW-FFF']);
+    for (const o of w.bit.log) assert.deepEqual(o.leaked, [], 'X-PT-* · X-Relay-Key 는 빗썸으로 안 감');
+    await sleep(300);
+    const plog = readFileSync(w.phoneLog, 'utf8');
+    const lines = plog.trim().split('\n').map(l => JSON.parse(l));
+    assert.equal(lines.length, 3, '폰 매도 2 + 취소 1');
+    for (const s of [KEY, FENCE_TOK, 'JWT-PH', 'JWT-SRV', 'Bearer']) assert.ok(!plog.includes(s), '기록에 없음: ' + s.slice(0, 6));
+    assert.deepEqual(lines.map(l => l.request.headers['X-Forwarded-Method'][0]), ['POST', 'DELETE', 'POST']);
+    off(w);
+    r = await w.phoneOrder('bid', 'KRW-GGG');
+    assert.equal(r.status, 201, '끄면 바로 폰이 삼 (runner 없이 파일만)');
+  } finally { await w.stop(); }
+});
+
+test('토큰 파일: 없음 · 빈 파일 → 서버 앱도 못 삼 (빈 값끼리 같다고 보지 않음) · 줄바꿈 끝 = 그대로 통과', { skip: SKIP, timeout: 60e3 }, async () => {
+  for (const [tf, want] of [[null, 409], ['', 409], [FENCE_TOK + '\n', 201], [FENCE_TOK, 201]]) {
+    const w = await new World().start({ tokFile: tf });
+    try {
+      on(w);
+      const r = await w.req('POST', '/v1/orders', { headers: srvHdr('bid', 'KRW-AAA'), body: body('bid', 'KRW-AAA') });
+      assert.equal(r.status, want, JSON.stringify(tf));
+      const e = await w.req('POST', '/v1/orders', { headers: { ...srvHdr('bid', 'KRW-AAA'), 'x-pt-fence': '' }, body: body('bid', 'KRW-AAA') });
+      assert.equal(e.status, 409, '빈 헤더');
+    } finally { await w.stop(); }
   }
+});
+
+test('/srv: 비밀번호 · /srv/fence 404 · runner 토큰은 Caddy 가 붙임 (폰이 보낸 X-PT-Srv 는 덮음) · 스트림 첫 바이트 < 300ms · hb 로 조용해도 유지 · 글 바로 도착', { skip: SKIP, timeout: 90e3 }, async () => {
+  const w = await new World().start();
+  try {
+    assert.equal((await w.req('GET', '/srv/status', { headers: { 'x-relay-key': 'bad' } })).status, 403);
+    const st = await w.req('GET', '/srv/status', { headers: { 'x-pt-srv': 'evil' } });
+    assert.equal(st.status, 200); assert.equal(st.json.v, 'srv-5'); assert.equal(st.headers['access-control-allow-origin'], ORIGIN);
+    assert.equal((await w.req('GET', '/srv/fence')).status, 404);
+    assert.equal((await w.req('GET', '/srv/fence/x')).status, 404);
+    const big = await w.req('POST', '/srv/migr/put', { body: JSON.stringify({ b: 'x'.repeat(70 * 1024) }) });
+    assert.equal(big.status, 413, '64KB 넘는 본문');
+    const t0 = Date.now();
+    const s = w.stream('?dev=ph1abc');
+    await w.waitFor(() => s.lines.length >= 2, 3e3, 10);
+    assert.equal(s.status, 200);
+    assert.ok(s.firstAt - t0 < 300, `첫 바이트 ${s.firstAt - t0}ms`);
+    assert.equal(s.headers['access-control-allow-origin'], ORIGIN); assert.match(s.headers['content-type'], /ndjson/);
+    assert.equal(s.lines[0].t, 'hi'); assert.equal(s.lines[1].t, 'snap');
+    // 글 하나 → 300ms 안에 (Caddy 가 모으지 않음)
+    const a0 = Date.now();
+    await w.direct('/__chaos/emit', { t: 'alert', extra: { d: { k: 'x', x: '시험' } } });
+    const got = await w.waitFor(() => s.lines.find(l => l.t === 'alert'), 2e3, 5);
+    assert.ok(got && got.at - a0 < 300, `글 ${got && got.at - a0}ms`);
+    // 조용히 31초 → hb 5개 이상 · 끊기지 않음 (Caddy·runner 시간 제한 없음)
+    const n = s.lines.length;
+    await sleep(31e3);
+    const hbs = s.lines.slice(n).filter(l => l.t === 'hb');
+    assert.ok(hbs.length >= 5, `hb ${hbs.length}`); assert.ok(!s.closed);
+    assert.equal(hbs.at(-1).d.q, got.q);
+    s.close();
+  } finally { await w.stop(); }
 });

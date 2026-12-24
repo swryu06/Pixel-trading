@@ -10,6 +10,8 @@
 			request>headers>X-Pt-Srv delete
 			request>headers>Authorization delete
 			request>headers>X-Pt-Ord delete
+			request>headers>X-Pt-Fence delete
+			request>headers>Cookie delete
 		}
 	}
 }
@@ -38,7 +40,7 @@
 	@preflight method OPTIONS
 	handle @preflight {
 		header Access-Control-Allow-Origin "{$APP_ORIGIN}"
-		header Access-Control-Allow-Headers "authorization, content-type, accept, x-relay-key, x-pt-owner, x-pt-epoch, x-pt-dev, x-pt-ord, x-pt-side"
+		header Access-Control-Allow-Headers "authorization, content-type, accept, x-relay-key, x-pt-ord, x-pt-side, x-pt-fence, x-pt-dev, x-pt-cid"
 		header Access-Control-Allow-Methods "GET, POST, DELETE, OPTIONS"
 		header Access-Control-Max-Age "86400"
 		header Vary "Origin"
@@ -54,7 +56,7 @@
 	# 서버 설정 버전 (앱이 업데이트됐는지 확인용, 비밀번호 없이)
 	handle /version {
 		header Access-Control-Allow-Origin "{$APP_ORIGIN}"
-		respond "srv-4" 200
+		respond "srv-5" 200
 	}
 
 	# 앱 비밀번호가 틀리면 거절
@@ -64,51 +66,101 @@
 		respond "relay key mismatch" 403
 	}
 
-	# 🔁 펜스가 켜져 있나 (앱이 1분마다 봄) · fence-on 파일은 서버 설치(srv-install)가 만듦
+	# ☁️ v228 서버 모드 비트 (앱이 '누가 매매하나'를 볼 때 · runner 없이 Caddy 만 답함) · mode-on 은 runner 가 켜기·끄기 확정 때만 만들고 지움
 	handle /pt/fence {
 		header Access-Control-Allow-Origin "{$APP_ORIGIN}"
 		header Cache-Control "no-store"
 		@on file {
-			root {$PT_FLAG_DIR:/etc/pt-relay}
-			try_files /fence-on
+			root {$PT_FLAG_DIR:/var/lib/pt-fence}
+			try_files /mode-on
 		}
 		respond @on "on" 200
 		respond "off" 200
 	}
 
 	# 빗썸 API 경로만 전달
-	#  🔁 펜스 켜짐이면 주문·취소(GET·HEAD 가 아닌 것)는 먼저 runner 에게 물어봄 (임대를 가진 쪽 + 지금 번호만 통과 · 아니면 409)
-	#  runner 가 꺼져 있거나 3초 안에 답이 없으면 3초 동안 8791(아래) 이 표시 파일만 보고 판단 (지금 가진 쪽만 통과 · 기록 남김)
+	#  ☁️ v228 펜스 (주문·취소 = GET·HEAD 가 아닌 것):
+	#   F2 서버 모드 켜짐 + 서버 앱 표(X-PT-Fence = fence-token 파일과 같음) → 통과
+	#   F3 켜짐 + 취소(DELETE) → 폰 기록(8791)에 남기고 통과 · F4 켜짐 + 매도(X-PT-Side ask · X-PT-Ord 가 {"s":"ask" 로 시작) → 기록하고 통과
+	#   F5 켜짐 + 그 밖(폰 매수 등) → 409 pt_srvmode · F6 꺼짐 + X-PT-Fence 있음 → 409 pt_srvoff (서버 앱은 꺼짐에서 절대 주문 못 함)
+	#   F7 꺼짐 → v226.8 처럼 통과 (폰이 매매)
+	#  표 비교는 header 매처 + {file.*} (CEL 의 {file./경로} 는 Caddy 2.10.2 에서 안 됨 · 시험이 확인) · 빈 표 파일은 앞의 header_regexp 가 막음
 	handle /v1/* {
 		header >Access-Control-Allow-Origin "{$APP_ORIGIN}"
 		# v170: 앱이 Retry-After(몇 초 뒤 다시)를 읽게 (헤더만, 새 경로 아님)
 		header >Access-Control-Expose-Headers "Retry-After"
 		header >Vary "Origin"
-		@fence {
+		# 서버 앱 표가 맞음 (아래 not { } 안에서만 씀)
+		@srvoff {
 			not method GET HEAD
+			header X-PT-Fence *
+			not file {
+				root {$PT_FLAG_DIR:/var/lib/pt-fence}
+				try_files /mode-on
+			}
+		}
+		@phonecancel {
+			method DELETE
 			file {
-				root {$PT_FLAG_DIR:/etc/pt-relay}
-				try_files /fence-on
+				root {$PT_FLAG_DIR:/var/lib/pt-fence}
+				try_files /mode-on
+			}
+			not {
+				header_regexp fk X-PT-Fence ^[A-Za-z0-9_-]{32,128}$
+				header X-PT-Fence "{file.{$PT_FENCE_TOKEN_FILE:/etc/pt-relay/fence-token}}"
+			}
+		}
+		@phonesell {
+			method POST
+			header X-PT-Side ask
+			header_regexp so X-PT-Ord ^eyJzIjoiYXNrIi[A-Za-z0-9_-]{0,790}={0,2}$
+			file {
+				root {$PT_FLAG_DIR:/var/lib/pt-fence}
+				try_files /mode-on
+			}
+			not {
+				header_regexp fk X-PT-Fence ^[A-Za-z0-9_-]{32,128}$
+				header X-PT-Fence "{file.{$PT_FENCE_TOKEN_FILE:/etc/pt-relay/fence-token}}"
+			}
+		}
+		@blocked {
+			not method GET HEAD DELETE
+			file {
+				root {$PT_FLAG_DIR:/var/lib/pt-fence}
+				try_files /mode-on
+			}
+			not {
+				header_regexp fk X-PT-Fence ^[A-Za-z0-9_-]{32,128}$
+				header X-PT-Fence "{file.{$PT_FENCE_TOKEN_FILE:/etc/pt-relay/fence-token}}"
+			}
+			not {
+				method POST
+				header X-PT-Side ask
+				header_regexp so X-PT-Ord ^eyJzIjoiYXNrIi[A-Za-z0-9_-]{0,790}={0,2}$
 			}
 		}
 		route {
-			forward_auth @fence {$PT_RUNNER:127.0.0.1:8790} 127.0.0.1:{$PT_FB_PORT:8791} {
-				uri /fence
-				lb_policy first
-				lb_retries 1
-				# 🔁 v227 검사: 한 번 늦으면 3초만 예비로 (예비는 매도·취소만 통과)
-				fail_duration 3s
-				max_fails 1
-				transport http {
-					dial_timeout 1s
-					response_header_timeout 3s
-				}
+			# F6: 꺼짐인데 서버 표가 붙음
+			respond @srvoff `{"error":{"name":"pt_srvoff","message":"server mode off"}}` 409
+			# F3·F4: 폰 🆘 취소·매도 → 기록 (8791 이 200 이어야 통과 · 실패면 502 = 안 보냄)
+			forward_auth @phonecancel 127.0.0.1:{$PT_FB_PORT:8791} {
+				uri /j
 				header_up -Authorization
 				header_up -X-Relay-Key
 				header_up -Cookie
-				header_up X-PT-Srv "{file.{$PT_TOKEN_FILE:/etc/pt-relay/srv-token}}"
-				header_up X-PT-Gate fa
+				header_up -X-PT-Fence
+				header_up -X-PT-Srv
 			}
+			forward_auth @phonesell 127.0.0.1:{$PT_FB_PORT:8791} {
+				uri /j
+				header_up -Authorization
+				header_up -X-Relay-Key
+				header_up -Cookie
+				header_up -X-PT-Fence
+				header_up -X-PT-Srv
+			}
+			# F5: 켜짐 · 서버 표도 아니고 폰 매도·취소도 아님 (폰 매수) → 막음
+			respond @blocked `{"error":{"name":"pt_srvmode","message":"server mode: phone buys blocked"}}` 409
 			reverse_proxy {$UPSTREAM} {
 				header_up Host {http.reverse_proxy.upstream.host}
 				header_up -X-Relay-Key
@@ -117,13 +169,15 @@
 				header_up -X-Forwarded-For
 				header_up -X-Forwarded-Host
 				header_up -X-Forwarded-Proto
-				header_up -X-PT-Owner
-				header_up -X-PT-Epoch
+				header_up -X-PT-Fence
 				header_up -X-PT-Dev
 				header_up -X-PT-Ord
 				header_up -X-PT-Side
+				header_up -X-PT-Cid
 				header_up -X-PT-Gate
 				header_up -X-PT-Srv
+				header_up -X-PT-Owner
+				header_up -X-PT-Epoch
 				header_down -Access-Control-Allow-Origin
 			}
 		}
@@ -131,10 +185,25 @@
 
 	# ☁️ 24시간 매매 서버 (같은 서버 안의 runner, 127.0.0.1만). 비밀번호 검사 뒤에만 열림
 	handle /srv/* {
-		# 펜스는 Caddy 만 물어봄 (폰이 /srv 로 부를 수 없음)
+		# 예전(v227) 펜스 길은 없음 (옛 폰이 불러도 404)
 		@sf path /srv/fence /srv/fence/*
 		handle @sf {
+			header Access-Control-Allow-Origin "{$APP_ORIGIN}"
 			respond 404
+		}
+		# ☁️ v228 실시간 스트림: 받은 즉시 흘려 보냄 (flush_interval -1) · 압축 없음 (모아 보내지 않게) · 본문 없음
+		handle /srv/stream {
+			uri strip_prefix /srv
+			header >Access-Control-Allow-Origin "{$APP_ORIGIN}"
+			header >Vary "Origin"
+			header >Cache-Control "no-store"
+			reverse_proxy {$PT_RUNNER:127.0.0.1:8790} {
+				flush_interval -1
+				header_up -X-Relay-Key
+				header_up -Cookie
+				header_up X-PT-Srv "{file.{$PT_TOKEN_FILE:/etc/pt-relay/srv-token}}"
+				header_down -Access-Control-Allow-Origin
+			}
 		}
 		handle {
 			request_body {
@@ -147,7 +216,6 @@
 			reverse_proxy {$PT_RUNNER:127.0.0.1:8790} {
 				header_up -X-Relay-Key
 				header_up -Cookie
-				header_up -X-PT-Gate
 				# 서버 프로그램은 이 토큰이 맞을 때만 답함 (같은 서버의 다른 프로그램이 함부로 못 부르게)
 				header_up X-PT-Srv "{file.{$PT_TOKEN_FILE:/etc/pt-relay/srv-token}}"
 				header_down -Access-Control-Allow-Origin
@@ -228,16 +296,12 @@
 	}
 }
 
-# 🔁 펜스 예비 (runner 가 꺼졌거나 답이 없을 때 Caddy 가 여기로 물어봄 · 이 서버 안에서만)
-#  표시 파일 /var/lib/pt-fence/<owner>-<epoch>-<dev> 가 있으면 통과 (지금 임대를 가진 쪽) · 아니면 409 (닫힌 쪽으로)
-#  🔁 v227 검사: 그대로(held)는 매도·취소만 (X-PT-Side ask·del) · 새 매수는 runner 가 돌아올 때까지 막음 (409 pt_nobuy · 주인은 그대로)
-#  넘겨주는 중이면 표시 파일이 <...>.drain → 취소(DELETE)·매도(X-PT-Ord 가 {"s":"ask" 로 시작)만 통과 · 매수는 409
-#  여기로 온 요청은 모두 예비 기록에 남김 → runner 가 다시 켜지면 펜스 기록(fence.jsonl)에 합침 (넘겨받을 때 그 주문까지 맞춤)
-#  예비 기록에는 토큰(X-PT-Srv)을 지우고 씀 · Authorization·X-Relay-Key·Cookie 는 forward_auth 가 이미 뺌
+# ☁️ v228 폰 🆘 매도·취소 기록 (서버 모드 켜짐일 때 Caddy forward_auth 가 여기로 · 이 서버 안에서만) · 판단은 위 /v1 에서 끝남 · 늘 200
+#  runner 가 10초마다 읽어 fence.jsonl 에 합치고 서버 앱에 알림 (extsell) · 키·토큰·비밀번호는 지우고 씀
 http://127.0.0.1:{$PT_FB_PORT:8791} {
 	bind 127.0.0.1
 	log {
-		output file {$PT_FB_LOG:/var/lib/pt-relay/fence-log/fallback.log} {
+		output file {$PT_FB_LOG:/var/lib/pt-relay/fence-log/phone.log} {
 			roll_size 1MiB
 			roll_keep 3
 			roll_uncompressed
@@ -249,56 +313,8 @@ http://127.0.0.1:{$PT_FB_PORT:8791} {
 			request>headers>Authorization delete
 			request>headers>X-Relay-Key delete
 			request>headers>Cookie delete
+			request>headers>X-Pt-Fence delete
 		}
 	}
-	@holder {
-		header_regexp s X-PT-Side ^(ask|del)$
-		header_regexp o X-PT-Owner ^(phone|server)$
-		header_regexp e X-PT-Epoch ^[0-9]{1,12}$
-		header_regexp d X-PT-Dev ^[a-z0-9]{3,40}$
-		header_regexp q X-PT-Ord ^[A-Za-z0-9_-]{4,800}={0,2}$
-		file {
-			root {$PT_FENCE_DIR:/var/lib/pt-fence}
-			try_files /{http.request.header.X-PT-Owner}-{http.request.header.X-PT-Epoch}-{http.request.header.X-PT-Dev}
-		}
-	}
-	respond @holder 200
-	@drain_cancel {
-		header_regexp o X-PT-Owner ^(phone|server)$
-		header_regexp e X-PT-Epoch ^[0-9]{1,12}$
-		header_regexp d X-PT-Dev ^[a-z0-9]{3,40}$
-		header_regexp q X-PT-Ord ^[A-Za-z0-9_-]{4,800}={0,2}$
-		header X-Forwarded-Method DELETE
-		file {
-			root {$PT_FENCE_DIR:/var/lib/pt-fence}
-			try_files /{http.request.header.X-PT-Owner}-{http.request.header.X-PT-Epoch}-{http.request.header.X-PT-Dev}.drain
-		}
-	}
-	respond @drain_cancel 200
-	@drain_ask {
-		header_regexp o X-PT-Owner ^(phone|server)$
-		header_regexp e X-PT-Epoch ^[0-9]{1,12}$
-		header_regexp d X-PT-Dev ^[a-z0-9]{3,40}$
-		header_regexp q X-PT-Ord ^eyJzIjoiYXNrIi[A-Za-z0-9_-]{0,790}={0,2}$
-		header X-Forwarded-Method POST
-		file {
-			root {$PT_FENCE_DIR:/var/lib/pt-fence}
-			try_files /{http.request.header.X-PT-Owner}-{http.request.header.X-PT-Epoch}-{http.request.header.X-PT-Dev}.drain
-		}
-	}
-	respond @drain_ask 200
-	header Content-Type application/json
-	# 🔁 v227 반복 검사 2: 지금 가진 쪽(표시 파일 있음)의 매수 등 → pt_nobuy (주문만 안 됨 · 임대는 그대로 → 앱이 주인을 놓지 않고 매도·손절은 계속)
-	#  표시 파일이 없으면(가진 쪽이 아님) → pt_fenced
-	@holder_nobuy {
-		header_regexp o X-PT-Owner ^(phone|server)$
-		header_regexp e X-PT-Epoch ^[0-9]{1,12}$
-		header_regexp d X-PT-Dev ^[a-z0-9]{3,40}$
-		file {
-			root {$PT_FENCE_DIR:/var/lib/pt-fence}
-			try_files /{http.request.header.X-PT-Owner}-{http.request.header.X-PT-Epoch}-{http.request.header.X-PT-Dev} /{http.request.header.X-PT-Owner}-{http.request.header.X-PT-Epoch}-{http.request.header.X-PT-Dev}.drain
-		}
-	}
-	respond @holder_nobuy `{"error":{"name":"pt_nobuy","message":"runner down: no new buys"}}` 409
-	respond `{"error":{"name":"pt_fenced","message":"runner down"}}` 409
+	respond 200
 }

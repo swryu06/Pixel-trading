@@ -1,88 +1,73 @@
 #!/bin/sh
-# 🔁 펜스 (두 곳에서 같은 계좌로 주문하지 않게) 켜기·끄기
-#   sudo pt-fence            지금 상태
-#   sudo pt-fence on         v227 폰이 보일 때만 켬 (예전 앱 폰은 켜지면 주문이 막히므로)
-#   sudo pt-fence on --wait 300   폰이 보일 때까지 최대 300초 기다림 (설치 스크립트가 씀)
-#   sudo pt-fence off        급할 때 끔 (먼저 폰 ⚙ 서버 모드 off · 서버 근무 끄기) · ☁️ 서버가 매매 주인이면 거절
-#   sudo pt-fence off --force  서버가 주인이어도 끔 (폰·서버 근무를 모두 끈 뒤에만)
+# ☁️ v228 서버 모드 비트 보기 · 급할 때 끄기
+#   sudo pt-fence                  지금 상태 (서버 모드 켜짐/꺼짐 · 보유 수)
+#   sudo pt-fence off --force      급할 때만: 서버가 보유를 가진 채 서버 모드를 끔 (YES 를 쳐야 함)
+#   sudo pt-fence off --force --yes   묻지 않고 끔
+#  켜기·보통 끄기는 폰 ⚙ ☁️ 서버 모드에서만 (보유·기록을 옮겨야 하므로)
+#  비트 = /var/lib/pt-fence/mode-on 파일 하나 · 있으면 서버가 매매 (전달 서버가 폰의 새 매수를 막음) · 없으면 폰이 매매
 set -eu
-FLAG=/etc/pt-relay/fence-on
-[ "$(id -u)" = 0 ] || { echo "sudo pt-fence 로 돌려 주세요"; exit 1; }
+FDIR=${PT_FLAG_DIR:-/var/lib/pt-fence}
+FLAG="$FDIR/mode-on"
+MJ=${PT_MODE_JSON:-/var/lib/pt-srv/mode.json}
+SRV=${PT_SRV_URL:-http://127.0.0.1:8790}
+TOKF=${PT_TOKEN_FILE:-/etc/pt-srv/srv-token}
+[ "$(id -u)" = 0 ] || [ -n "${PT_NOROOT:-}" ] || { echo "sudo pt-fence 로 돌려 주세요"; exit 1; }
 command -v node >/dev/null 2>&1 || { echo "node 가 없어요. 서버 설치 스크립트를 다시 돌려 주세요"; exit 1; }
-TOK=$(cat /etc/pt-srv/srv-token 2>/dev/null || true)
+TOK=$(cat "$TOKF" 2>/dev/null || true)
 
-# 폰 확인: 0 = 2분 안에 v227 폰을 봄 또는 이미 누가 매매 주인 · 1 = 아직 · 2 = 서버 프로그램이 답 없음
-seen() {
-  J=$(printf 'X-PT-Srv: %s\n' "$TOK" | curl -fsS --max-time 10 -H @- http://127.0.0.1:8790/status 2>/dev/null || true)
-  [ -n "$J" ] || return 2
-  printf '%s' "$J" | node -e '
+# 서버 앱에게 보유 수를 물음 → "보유수 결과모르는주문수 sid" (모르면 ? · 답이 없으면 mode.json 의 sid)
+pos() {
+  J=$(printf 'X-PT-Srv: %s\n' "$TOK" | curl -fsS --max-time 10 -H @- "$SRV/status" 2>/dev/null || true)
+  printf '%s' "$J" | PT_MJ="$MJ" node -e '
 let s = ""; process.stdin.on("data", d => s += d).on("end", () => {
-  let o; try { o = JSON.parse(s); } catch { process.exit(2); }
-  const l = o && o.lease;
-  if (!l) process.exit(2);
-  if (l.holder === "phone" || l.holder === "server") process.exit(0);
-  if (+l.seenProto >= 1 && l.seenAgoS != null && +l.seenAgoS <= 120) process.exit(0);
-  process.exit(1);
-});' && return 0 || return $?
-}
-
-# 지금 매매 주인 (서버 프로그램에게 묻고 · 답이 없으면 lease.json) → phone | server | none | ''
-holder() {
-  J=$(printf 'X-PT-Srv: %s\n' "$TOK" | curl -fsS --max-time 10 -H @- http://127.0.0.1:8790/status 2>/dev/null || true)
-  H=''
-  [ -n "$J" ] && H=$(printf '%s' "$J" | node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { try { const l = JSON.parse(s).lease; process.stdout.write(String((l && l.holder) || "")); } catch {} });' 2>/dev/null || true)
-  [ -n "$H" ] || H=$(node -e 'try { const l = JSON.parse(require("fs").readFileSync("/var/lib/pt-srv/lease.json", "utf8")); process.stdout.write(String(l.holder || "")); } catch {}' 2>/dev/null || true)
-  printf '%s' "$H"
+  let o = null; try { o = JSON.parse(s); } catch {}
+  let m = null; try { m = JSON.parse(require("fs").readFileSync(process.env.PT_MJ, "utf8")); } catch {}
+  const n = o && o.ok === true && Array.isArray(o.positions) ? o.positions.length : "?";
+  const i = o && o.ok === true && Number.isInteger(o.intents) ? o.intents : "?";
+  const sid = String((o && o.mode && o.mode.sid) || (m && m.sid) || "-").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 20) || "-";
+  process.stdout.write(n + " " + i + " " + sid);
+});' 2>/dev/null || printf '? ? -'
 }
 
 case "${1:-}" in
-  ''|status)
-    if [ -f "$FLAG" ]; then echo "펜스: 켜짐"; else echo "펜스: 꺼짐 (폰 혼자 매매 · v226 처럼)"; fi
-    R=0; seen || R=$?
-    case "$R" in 0) echo "v227 폰: 보임" ;; 1) echo "v227 폰: 2분 안에 소식 없음" ;; *) echo "서버 프로그램: 답 없음" ;; esac
-    ;;
+  '')
+    set -f; set -- $(pos)
+    if [ -f "$FLAG" ]; then
+      echo "☁️ 서버 모드: 켜짐 (서버가 매매 · 폰은 보기·🆘 매도만) · 보유 ${1:-?}개 · 번호 ${3:--}"
+      echo "   끄기: 폰 ⚙ ☁️ 서버 모드 끄기 (보유·기록을 폰으로 옮김) · 급할 때만: sudo pt-fence off --force"
+    else
+      echo "📱 서버 모드: 꺼짐 (폰이 매매) · 서버 앱 보유 ${1:-?}개"
+      echo "   켜기: 폰 ⚙ ☁️ 서버 모드 켜기 (폰 기록을 서버로 옮김)"
+    fi ;;
   on)
-    if [ -f "$FLAG" ]; then echo "펜스 이미 켜짐"; exit 0; fi
-    WAIT=0
-    [ "${2:-}" = "--wait" ] && WAIT=${3:-0}
-    case "$WAIT" in ''|*[!0-9]*) WAIT=0 ;; esac
-    T=0
-    while :; do
-      R=0; seen || R=$?
-      [ "$R" = 0 ] && break
-      if [ "$T" -ge "$WAIT" ]; then
-        if [ "$R" = 2 ]; then echo "❌ 서버 프로그램이 답이 없어 펜스를 안 켰어요 (sudo pt-srv-status 로 보세요)"
-        else echo "❌ v227 폰이 안 보여서 펜스를 안 켰어요 (예전 앱 폰은 켜지면 주문이 막혀요)."
-             echo "   폰 앱을 새로 고침(v227 이상) → 앱을 켠 채로 1분 기다린 뒤 → sudo pt-fence on"
-        fi
-        exit 1
-      fi
-      [ $((T % 30)) = 0 ] && echo "📱 폰 앱을 새로 고침(v227 이상)해 5초 보고 이 화면으로 돌아오세요… (${T}/${WAIT}초)"
-      sleep 5; T=$((T + 5))
-    done
-    # 🔁 v227 반복 검사 16: 펜스 꺼짐에서 서버 근무를 켜 서버 앱이 혼자 매매(보유)했으면 알려 줌 (켜면 서버가 그 기록으로 넘겨받음)
-    SA=$(printf '%s' "${J:-}" | node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { try { const j = JSON.parse(s), l = j.lease || {}; const n = (Array.isArray(j.positions) ? j.positions.length : 0) + (+j.intents || 0); if (l.holder !== "server" && (l.srvOff === true || l.appCan === true) && n > 0) process.stdout.write(String(n)); } catch {} });' 2>/dev/null || true)
-    umask 022
-    : > "$FLAG.tmp"; chmod 644 "$FLAG.tmp"; mv -f "$FLAG.tmp" "$FLAG"
-    [ -n "$SA" ] && echo "☁️ 서버 앱이 혼자 매매한 보유·주문 ${SA}건 → 서버가 그 기록으로 넘겨받아 손절을 이어 봐요 (폰에도 따로 산 코인이 있으면 텔레그램 알림 → 서버 카드·빗썸에서 확인)"
-    echo "✅ 펜스 켜짐 (v227 폰 확인됨) · 끄기: sudo pt-fence off"
-    [ -s /etc/pt-srv/secrets.json ] || echo "⚠ 서버에 빗썸 키가 아직 없어요 → '이어 매매'여도 화면을 끄면 서버가 못 맡아 아무도 손절을 못 봐요 (sudo pt-keys)"  # 🔁 v227 반복 검사 8
-    ;;
+    echo "켜기는 폰 ⚙ ☁️ 서버 모드 켜기로만 해요 (폰의 보유·기록을 서버로 옮겨야 해요)"; exit 2 ;;
   off)
-    if [ ! -f "$FLAG" ]; then echo "펜스 이미 꺼짐"; exit 0; fi
-    # 🔁 서버가 매매 주인이면 거절 (끄면 서버 앱은 예전처럼 계속 매매하고 폰도 혼자 매매 → 두 곳에서 주문) · 꼭 필요하면 --force
-    H=$(holder)
-    if [ "$H" = server ] && [ "${2:-}" != "--force" ]; then
-      echo "❌ 지금 ☁️ 서버가 매매 주인이라 펜스를 안 껐어요 (끄면 서버와 폰이 같이 주문할 수 있어요)."
-      echo "   먼저 폰을 열어 근무를 켜서 넘겨받은 뒤(📱 폰 표시) 다시: sudo pt-fence off"
-      echo "   (폰 ⚙ ☁️ 서버 모드가 '보기만'이면 폰이 넘겨받지 않아요 → 먼저 🔁 이어 매매로 바꾸고 저장)"
-      echo "   정말 급하면: 폰·서버 근무를 모두 끈 뒤 sudo pt-fence off --force"
-      echo "   (아이폰 하나뿐이면 SSH 로 오는 동안 앱이 잠들어 서버가 다시 넘겨받아요 → 폰·서버 근무를 모두 끈 뒤 --force 가 맞는 길이에요)"
-      exit 1
+    if [ "${2:-}" != "--force" ]; then
+      echo "끄기는 폰 ⚙ ☁️ 서버 모드 끄기로 하세요 (보유·기록을 폰으로 옮겨요)."
+      echo "급할 때만 (서버가 안 돌고 폰으로 못 끌 때): sudo pt-fence off --force"
+      exit 2
     fi
-    echo "⚠ 먼저 폰 ⚙ ☁️ 서버 모드를 off 로, 서버 카드에서 서버 근무를 끄세요 (안 그러면 두 곳에서 살 수 있음)."
+    if [ ! -f "$FLAG" ]; then echo "이미 꺼져 있어요 (폰이 매매)"; exit 0; fi
+    YES=''; [ "${3:-}" = "--yes" ] && YES=1
+    set -f; set -- $(pos); N=${1:-?}
+    echo "⚠ 서버가 보유 ${N}개를 가진 채 끕니다 · 폰에서 ☁️ 서버 모드 끄기를 먼저 해 보세요"
+    echo "   끄면: 서버는 매매를 멈춰요 (보유는 그대로 · 손절도 안 봄) · 폰을 열면 '서버 보유를 가져오세요' 안내가 떠요"
+    if [ -z "$YES" ]; then
+      printf '정말 끄려면 YES 를 치세요: '
+      ANS=''; IFS= read -r ANS </dev/tty || ANS=''
+      [ "$ANS" = YES ] || { echo "그만둠 (그대로 켜짐)"; exit 1; }
+    fi
     rm -f "$FLAG"
-    echo "펜스 꺼짐 → 폰이 v226 처럼 혼자 매매 · 다시 켜기: sudo pt-fence on"
-    ;;
-  *) echo "쓰는 법: sudo pt-fence [on|off [--force]]"; exit 2 ;;
+    sync "$FDIR" 2>/dev/null || sync
+    # mode.json 도 꺼짐(강제)으로 · 서버 프로그램이 꺼져 있어도 다시 켜질 때 꺼짐으로 시작
+    PT_MJ="$MJ" node -e '
+const fs = require("fs"), F = process.env.PT_MJ;
+let m = {}; try { m = JSON.parse(fs.readFileSync(F, "utf8")) || {}; } catch {}
+const o = { ...m, mode: "off", phase: "idle", step: "", forced: true, at: Date.now() };
+const T = F + ".f" + process.pid;
+try { const fd = fs.openSync(T, "w", 0o600); fs.writeSync(fd, JSON.stringify(o)); fs.fsyncSync(fd); fs.closeSync(fd); fs.renameSync(T, F); } catch (e) { try { fs.unlinkSync(T); } catch {} process.exit(1); }' 2>/dev/null || echo "(mode.json 은 못 바꿨어요 · 서버 프로그램이 비트를 보고 꺼짐으로 맞춰요)"
+    chown pt-srv:pt-srv "$MJ" 2>/dev/null || true
+    echo "✅ 서버 모드 껐어요 · 서버는 2초 안에 매매를 멈춰요 · 서버 표시 주문은 이제 막혀요 (409)"
+    echo "   폰 앱을 열어 서버 보유를 확인하세요 (폰이 다시 매매 주인)" ;;
+  *) echo "쓰는 법: sudo pt-fence  ·  sudo pt-fence off --force [--yes]"; exit 2 ;;
 esac

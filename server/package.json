@@ -1,8 +1,8 @@
 {
   "name": "pt-srv",
   "private": true,
-  "version": "2.0.0",
-  "ptSrvVer": "srv-4",
+  "version": "5.0.0",
+  "ptSrvVer": "srv-5",
   "description": "Pixel Trading 24h server runner (headless app)",
   "type": "module",
   "main": "runner.mjs",

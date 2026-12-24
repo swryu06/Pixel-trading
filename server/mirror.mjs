@@ -1,5 +1,5 @@
 // 🔁 서버 거울 (폰·서버 앱의 매매 기록 사본) · /var/lib/pt-srv/mirror (700)
-// pt-srv-ver: srv-4
+// pt-srv-ver: srv-5
 //  meta.json 이 확정 지점: { head, keys: { k: { e, s, rev, h, file, at, size, del? } }, recent: [최근 확정 묶음] }
 //  값은 v/<k>.<rev>.json · 바뀐 줄 기록은 oplog.jsonl ({rev,k,e,s,kind,base,ops|null,h,at})
 //  묶음 조각은 staging/<owner>-<epoch>-<batch>/<i>.json 에 모았다가 다 오면 한 번에 확정
@@ -10,11 +10,11 @@ import path from 'node:path';
 import { maskLeaves } from './lib.mjs';
 import { fnv2, applyOps, classify, cmpES, joinParts, splitItem, jsonBytes, NEWEST_FIRST } from './synccore.mjs';
 
-export const SYNC = { bodyMax: 48 * 1024, pullPageBytes: 512 * 1024, bigEveryMs: 30e3, smallEveryMs: 10e3, scanMs: 30e3, stagingTtlMs: 10 * 60e3, oplogMaxBytes: 64 << 20, oplogDays: 7, batchMax: 32 << 20, chunksMax: 800, recentMax: 30 };
+export const SYNC = { bodyMax: 48 * 1024, pullPageBytes: 512 * 1024, bigEveryMs: 30e3, smallEveryMs: 10e3, scanMs: 30e3, stagingTtlMs: 30 * 60e3, oplogMaxBytes: 64 << 20, oplogDays: 7, batchMax: 32 << 20, chunksMax: 800, recentMax: 30 };
 const BATCH_RE = /^[A-Za-z0-9_-]{4,48}$/;
 const NO_DEL = ['state', 'settings', 'journal'];
 // settings 에서 늘 빼는 칸 (키·서버 주소·서버 모드 · 범위는 hb 로만)
-const SETTINGS_DROP = ['relayIP', 'srvMode', 'srvScope', 'srvPolAt'];
+const SETTINGS_DROP = ['relayIP', 'srvMode', 'srvScope', 'srvPolAt', 'fenceTok', 'srvOn'];
 
 function fsyncDir(d) { try { const fd = openSync(d, 'r'); try { fsyncSync(fd); } finally { closeSync(fd); } } catch { /* 일부 파일 시스템은 안 됨 */ } }
 function writeDurable(file, data, mode = 0o600) {
@@ -143,6 +143,34 @@ export class Mirror {
     // 4) 옛 값 파일 지우기
     for (const k of last.keys()) { const o = old[k]; if (o?.file && o.file !== nextKeys[k]?.file) { try { unlinkSync(this.p('v', o.file)); } catch { /* 그대로 */ } } }
     return { acked, need, deny, smax, rev: this.meta.head, from, hs };
+  }
+
+  // ☁️ v228 서버 사본: 서버 앱의 최신 값을 통째로 (state·settings·run·journal) · 순번 비교 없음 · 늘 가리고 씀
+  //  items = [{ k, raw }] → { k: { h, rev } } (h 는 가린 뒤의 지문)
+  store(items, at = this.now()) {
+    const keys = this.meta.keys, out = {}, last = new Map();
+    for (const it of items || []) {
+      if (!it || typeof it.raw !== 'string' || classify(it.k) === 'deny') continue;
+      last.set(it.k, this.clean(it.k, it.raw));
+    }
+    if (!last.size) return out;
+    const nextKeys = { ...keys }, old = this.meta.keys;
+    let changed = false;
+    for (const [k, raw] of last) {
+      const h = fnv2(raw);
+      if (keys[k] && !keys[k].del && keys[k].h === h) { out[k] = { h, rev: keys[k].rev, same: true }; continue; }
+      const rev = ++this.meta.head, file = `${k}.${rev}.json`;
+      writeDurable(this.p('v', file), raw);
+      nextKeys[k] = { e: 0, s: 0, rev, h, file, at, size: raw.length };
+      out[k] = { h, rev };
+      changed = true;
+    }
+    if (!changed) return out;
+    fsyncDir(this.p('v'));
+    this.meta.keys = nextKeys;
+    this.saveMeta();
+    for (const k of last.keys()) { const o = old[k]; if (o?.file && o.file !== nextKeys[k]?.file) { try { unlinkSync(this.p('v', o.file)); } catch { /* 그대로 */ } } }
+    return out;
   }
 
   saveMeta() {

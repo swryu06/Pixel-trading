@@ -86,7 +86,7 @@ if [ "$SAME" = 3 ]; then
     *'키 다시 읽음'*) echo "✅ 키 그대로 · 서버 앱이 키를 다시 읽음 (서버는 다시 켜지 않음)" ;;
     *'앱이 켜지면 넣어요'*) echo "✅ 키 그대로 · 서버 앱이 다시 열리는 중이라 열릴 때 키를 읽어요 (1분 뒤 sudo pt-srv-status)" ;;
     *) echo "✅ 키 그대로 · ⚠ 서버 앱이 답이 없어 키를 아직 못 읽혔어요 (서버는 건드리지 않음)"
-       echo "   1~2분 뒤 다시: sudo pt-keys · 그래도 안 되면 폰 ⚙ ☁️ 서버 모드 off → 근무 켜기로 넘겨받기(☁️ 이 폰이 매매를 이어받았어요) → sudo pt-srv-stop --reboot" ;; # 🔁 v227 반복 검사 14: raw restart 는 서버가 주인일 때 손절 공백
+       echo "   1~2분 뒤 다시: sudo pt-keys · 그래도 안 되면 폰 ⚙ ☁️ 서버 모드 끄기 → sudo pt-srv-stop --reboot" ;; # 서버 모드가 켜져 있을 때 그냥 다시 켜면 손절 공백
   esac
   exit 0
 fi
@@ -111,20 +111,13 @@ case "$R" in
   '') rs
       echo "✅ 키 저장 · 서버 프로그램이 답이 없어 다시 켬. 1분 뒤 'sudo pt-srv-status' 로 확인하세요." ;;
   *)
-    JRC=0; J=$(printf 'X-PT-Srv: %s\n' "$TOK" | curl -fsS --max-time 10 -H @- http://127.0.0.1:8790/status 2>/dev/null) || JRC=$?
-    # 🔁 반복 검사 4: 상태도 늦으면 임대 파일로 (서버·잠든 주인 폰이면 다시 켜지 않음)
-    if [ -z "$J" ] && [ "$JRC" = 28 ]; then J=$(node -e 'try { const l = JSON.parse(require("fs").readFileSync("/var/lib/pt-srv/lease.json", "utf8")); process.stdout.write(JSON.stringify({ ok: false, lease: { holder: l.holder, on: true, policy: l.policy, beatAgoS: null } })); } catch {}' 2>/dev/null || true); fi
-    # 🔁 반복 검사 3: 주인 폰이 잠들어 있어도(서버가 곧 넘겨받아야 함) · 펜스 없이 서버가 실전 매매 중이어도 다시 켜지 않음 (켜진 뒤 1분 넘게 손절 공백)
-    if [ -f /etc/pt-relay/fence-on ]; then FON=1; else FON=0; fi
-    H=$(printf '%s' "$J" | PT_FON="$FON" node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { try { const j = JSON.parse(s), l = j.lease, fon = process.env.PT_FON === "1"; const pos = Array.isArray(j.positions) && j.positions.length > 0; let o = String((l && l.holder) || ""); if (o === "server" && l.policy === "view") o = "server-view"; if (fon && l && l.holder === "phone" && l.on !== false && l.policy !== "off" && (l.beatAgoS == null || l.beatAgoS > 15)) o = "server"; if (!fon && j.ok === true && j.running && j.mode === "live" && pos && !(l && l.holder === "phone" && l.appCan !== true && l.srvOff !== true)) o = "server"; if (!fon && j.ok !== true && !(l && l.holder === "phone" && l.appCan !== true && l.srvOff !== true)) o = "server"; process.stdout.write(o); } catch {} });' 2>/dev/null) || H=server  # 🔁 v227 반복 검사 7: 판단을 못 하면(node 가 죽음) 다시 켜지 않음
-    # 🔁 v227 반복 검사 9: 펜스 꺼짐에서 상태가 늦음·끊김·앱 준비 안 됨(ok:false) → 예전(v226) 서버가 실전 매매 중일 수 있음 → 다시 켜지 않음
-    [ -z "$J" ] && [ "$FON" = 0 ] && case "$JRC" in 28|52|56) H=server ;; esac
-    if [ "$H" = server ] || [ "$H" = server-view ]; then
-      echo "✅ 키 저장 · ⚠ 서버 앱이 새 키를 아직 못 읽었어요. 지금 다시 켜면 손절이 비어서(☁️ 서버가 매매 중이거나 📱 주인 폰이 잠듦) 다시 켜지 않았어요."
-      [ "$H" = server-view ] && echo "   폰 ⚙ ☁️ 서버 모드가 '보기만'이면 폰이 넘겨받지 않아요 → 먼저 🔁 이어 매매(또는 off)로 바꾸고 저장 (끝나면 다시 '보기만')"  # 🔁 v227 반복 검사 12
-      echo "   폰에서 앱을 열어 넘겨받은 뒤(📱 폰 표시) 앱을 연 채로 다시: sudo pt-keys  (바뀐 게 없으면 Enter 만)"
+    # ☁️ v228: 서버 모드가 켜져 있으면(비트 파일) 서버가 매매 주인 → 다시 켜지 않음 (다시 켜는 1~2분 동안 손절 공백)
+    #  꺼져 있으면 폰이 매매 주인 → 서버 프로그램을 다시 켜도 됨
+    if [ -f "${PT_FLAG_DIR:-/var/lib/pt-fence}/mode-on" ]; then
+      echo "✅ 키 저장 · ⚠ 서버 앱이 새 키를 아직 못 읽었어요. ☁️ 서버 모드가 켜져 있어 지금 다시 켜면 손절이 비어서 다시 켜지 않았어요."
+      echo "   1~2분 뒤 다시: sudo pt-keys (Enter 만) · 그래도 안 되면 폰 ⚙ ☁️ 서버 모드 끄기 → sudo pt-keys"
     else
       rs
-      echo "✅ 키 저장 · 서버 다시 켬. 1분 뒤 'sudo pt-srv-status' 로 확인하세요."
+      echo "✅ 키 저장 · 서버 다시 켬 (☁️ 서버 모드 꺼짐 · 폰이 매매). 1분 뒤 'sudo pt-srv-status' 로 확인하세요."
     fi ;;
 esac
