@@ -115,7 +115,7 @@ export function judgeStaff(c, list = preds()) {
 // ── ③ 숫자 · 말 ──────────────────────────────────────────────────────────────
 const valKo = (k, v) => `${CAT[k].ko} ${v}${CAT[k].unit || ''}`;
 export const ownNums = (k, table) => (OWN[k] || []).filter(x => table?.[x] != null).slice(0, 2).map(x => valKo(x, table[x]));
-const voteKo = x => (x.v ? `${x.k === 'ZEN' ? '판정' : '결정'}: ${x.v === 'BUY' ? '사기' : x.v === 'AVOID' ? '피하기' : '관망'}${x.conf != null ? `(확신 ${x.conf})` : ''}` : `점수: ${sg(x.s)}`);
+const voteKo = x => (x.v ? `${x.k === 'ZEN' ? '판정' : '결정'}: ${x.v === 'BUY' ? '사기' : x.v === 'AVOID' ? '피하기' : '관망'}${x.conf != null ? `(${x.k === 'ACE' ? '매수 확신' : '확신'} ${x.conf}${x.k === 'ACE' ? '%' : ''})` : ''}` : `점수: ${sg(x.s)}`);
 // 코드가 만드는 말 (코드 직원 · AI가 말을 안 준 AI 직원)
 export function codeLine(x, ok, table) {
   const ns = x.v ? [] : ownNums(x.k, table);

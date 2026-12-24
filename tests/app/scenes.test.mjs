@@ -203,5 +203,5 @@ test('🔁 승우 대신 코드가 정한 판정(code)은 승우 본인 판단�
     assert.ok(ld('aceShadow', []).length > 60);
   } finally { save('aceShadow', []); save('preds', []); }
   const src = (await import('node:fs')).readFileSync(new URL('../../app/js/engine.js', import.meta.url), 'utf8');
-  assert.match(src, /\.\.\.\(r\.ace\.code \? \{ code: true \} : \{\}\), src: 'ACE', horizonH/, '엔진이 코드 판정 표시를 기록');
+  assert.match(src, /\.\.\.\(r\.ace\.code \? \{ code: true \} : \{\}\), .*src: 'ACE', horizonH/, '엔진이 코드 판정 표시를 기록');
 });

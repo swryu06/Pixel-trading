@@ -90,7 +90,7 @@ test('🧭 (A) 🎲 표본 감사: 같은 FNV 표본이면 회의를 끝까지 �
   assert.ok(!/다인/.test(llm.reqs.find(q => q.who === 'ACE').user), '승우 지시문엔 다인 줄 없음 (예전 표본 감사처럼)');
   assert.equal(o.said.filter(([a, t]) => a === 'INSP' && /감사 →/.test(t)).length, 1);
   assert.ok(o.said.some(([a, t]) => a === 'ACE' && /^🎲 표본 감사 \(기록만 · 안 삼\)/.test(t)));
-  assert.match(verdictLine(r, ctx()), /🎲 표본 감사 회의 \(기록만 · 안 삼\): 승우 매수 80$/);
+  assert.match(verdictLine(r, ctx()), /🎲 표본 감사 회의 \(기록만 · 안 삼\): 승우 매수 · 매수 확신 80%$/); // 🎯 v214
   // 도현 관망(타이밍)이어도 대기 작전을 안 세움 · 결론 insp
   const l2 = fakeLLM({ ZEN: [ZENT()], BLITZ: [WAITP] }, PICKS3.slice(0, 2));
   const r2 = await runResearch(l2, ctx(inspFake({ 'KRW-AAA': { live: true, act: 'N', audit: true } }), { willReMeet: () => false }, { zenCheck: false }), io());
@@ -385,6 +385,6 @@ test('📦 v171: ⚙ 회색 구간·같은 몰림 · 📸 줄 · 📋 장치 · 
   for (const id of ['grayzone', 'burst', 'scenegate']) { const x = rows.find(r => r.at(-1) === id); assert.ok(x && x[1] && !/undefined|NaN|못 읽음/.test(x.join(' ')), id); }
   const { JOBS } = await import('../../app/js/jobs.js');
   assert.ok(JOBS.VIBE.devices.includes('grayzone')); assert.ok(JOBS.NEUT.devices.includes('scenegate')); assert.ok(JOBS.DIANA.devices.includes('burst'));
-  assert.match(read('sw.js'), /^const V = 'pt-v212.2';$/m);
+  assert.match(read('sw.js'), /^const V = 'pt-v214';$/m);
   assert.match(read('README.md'), /^## 🧭 v171 /m);
 });

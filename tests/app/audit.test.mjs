@@ -117,7 +117,7 @@ test('🎲 표본 감사: 승우를 예전 지시문 그대로(감사 줄 없이
   assert.equal(r.decision, 'HOLD'); assert.equal(r.reason, 'insp'); assert.equal(r.ace.decision, 'BUY', '승우 판단은 기록용으로 남김');
   assert.deepEqual(r.insp, { act: 'N', live: true, audit: 1 });
   assert.equal(llm.calls.filter(c => c === 'ZEN').length, 1, '다음 순위 없음');
-  assert.match(verdictLine(r, ctx()), /토론 전에 거름 · 🎲 표본 감사 회의 \(기록만 · 안 삼\): 승우 매수 80$/);
+  assert.match(verdictLine(r, ctx()), /토론 전에 거름 · 🎲 표본 감사 회의 \(기록만 · 안 삼\): 승우 매수 · 매수 확신 80%$/); // 🎯 v214
   assert.equal(r.cf, 1, '🧭 v171: 표본 감사는 토론부터 회의 끝까지 기록만');
   assert.ok(o.said.some(([a, t]) => a === 'ACE' && /^🎲 표본 감사 \(기록만 · 안 삼\)/.test(t)));
   // 승우가 관망이어도 대기 작전(성안 AI)을 안 세움
@@ -278,7 +278,7 @@ test('🧾 다인은 AI 직원이 아님: 동료 명단·AI 호출·성적표·�
   assert.match(main, /k === 'INSP' \? '코드 · AI 0원'/);
   assert.match(office, /INSP: \{ kind: 'visor'/); assert.match(office, /INSP: \[214, 74\]/, '회의 자리');
   assert.match(idx, /<h2>🔍 감사관 다인 \(코드 · 0원\)<\/h2>/);
-  assert.match(read('sw.js'), /^const V = 'pt-v212.2';$/m);
+  assert.match(read('sw.js'), /^const V = 'pt-v214';$/m);
   // 점수판·직원 성적표 기록에 다인(INSP) 줄이 생기지 않음 (엔진 기록 단계는 TEAM 줄의 ip 로만)
   mem.clear(); S.save(N.CAL_KEY, CAL); liveState();
   const { e } = await engine();
