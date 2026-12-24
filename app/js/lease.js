@@ -77,12 +77,13 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
   onChange = () => {}, onImported = () => {}, onLost = () => {}, setPolicy = null, say = () => {}, confirm = () => false, drain = () => {}, legacy = () => {} } = {}) {
   const l = lsOf(ls);
   const dev = side === 'server' ? 'srv' : devId(l);
-  const L = { side, on: null, holder: 'none', epoch: 0, me: false, phase: 'held', dev, imported: false, wanting: false, net: 'ok', msg: '', drainFor: null, policy: 'off', lastOk: 0, ackRev: 0, coop: false, retryAt: 0, askedAt: 0, waitS: 0, gen: 0, offHold: false, frozen: false, cutSaid: 0, fi: null, fiEp: 0, fiDone: 0, offEp: 0 };
+  const L = { side, on: null, holder: 'none', epoch: 0, me: false, phase: 'held', dev, imported: false, wanting: false, net: 'ok', msg: '', drainFor: null, policy: 'off', lastOk: 0, ackRev: 0, coop: false, retryAt: 0, askedAt: 0, waitS: 0, gen: 0, offHold: false, frozen: false, cutSaid: 0, fi: null, fiEp: 0, fiDone: 0, offEp: 0, impEp: 0 };
   // 🔁 v227 검사: 주인 세대 (주인을 잃거나 다시 얻을 때 +1) · 그 전에 시작한 주문 흐름은 새 번호로 주문 못 함 (두 번 사지 않게)
   const bump = () => { L.gen++; };
   // 🔁 v227 반복 검사 9: 다른 임대(lid · 서버를 새로 깜)에서 받은 번호는 이 서버의 번호가 아님
   const persistedMe = () => { try { const o = JSON.parse(l?.getItem(ME_KEY) || 'null'); return o && o.dev === dev && !(o.lid && L.lid && o.lid !== L.lid) ? +o.epoch || 0 : 0; } catch { return 0; } };
-  const saveMe = () => { try { if (L.me && L.imported) l?.setItem(ME_KEY, JSON.stringify({ epoch: L.epoch, dev, ackRev: L.ackRev, ...(L.lid ? { lid: L.lid } : {}) })); } catch { /* 다음에 */ } };
+  // 🔁 v227 반복 검사 16: 저장이 안 되면(용량 가득 등) 한 번만 알림 · 받아 넣은 번호는 메모리(L.impEp)로 판단 (저장 실패로 hb 마다 다시 받아 넣지 않게)
+  const saveMe = () => { try { if (L.me && L.imported) l?.setItem(ME_KEY, JSON.stringify({ epoch: L.epoch, dev, ackRev: L.ackRev, ...(L.lid ? { lid: L.lid } : {}) })); } catch { if (!L.meSaveSaid) { L.meSaveSaid = true; try { say?.('⚠️ 폰 저장 공간에 주인 번호를 못 적었어요 · 매매는 그대로 이어가요 (앱을 다시 켜면 한 번 더 받아 넣어요)'); } catch { /* 화면만 */ } } } };
   const savedAck = () => { try { const o = JSON.parse(l?.getItem(ME_KEY) || 'null'); return o && o.dev === dev ? +o.ackRev || 0 : 0; } catch { return 0; } };
   const fenceMem = () => { try { return l?.getItem('pt.leaseOn') === '1'; } catch { return false; } };
   // 처음 값: 지난번에 서버가 켜져 있었으면 확인 전까지 주문 안 함 · 서버 앱은 서버 프로그램이 알려 줄 때까지
@@ -281,7 +282,7 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
       if (ep > 0 && !(L.epoch > ep)) { L.me = true; L.epoch = ep; L.holder = 'phone'; bump(); }
     }
     if (side !== 'phone' || L.on !== true || L.imported || !L.me || !(L.epoch > 0) || persistedMe() !== L.epoch) return;
-    L.imported = true; L.unconf = false; L.msg = LMSG.SRV_DOWN; apply();
+    L.imported = true; L.impEp = L.epoch; L.unconf = false; L.msg = LMSG.SRV_DOWN; apply();
   }
   // ── 살아 있음 (폰 · 10초마다)
   const syncInfo = () => { try { return sync?.hbInfo?.() || {}; } catch { return {}; } };
@@ -334,7 +335,7 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
   function lost(why = LMSG.HOLD) {
     const was = L.me && L.imported;
     if (L.me || L.imported) bump();
-    L.me = false; L.imported = false; L.frozen = false; L.unconf = false; L.msg = L.holder === 'phone' ? LMSG.OTHER_PHONE : why;
+    L.me = false; L.imported = false; L.impEp = 0; L.frozen = false; L.unconf = false; L.msg = L.holder === 'phone' ? LMSG.OTHER_PHONE : why;
     try { l?.removeItem(ME_KEY); } catch { /* 그대로 */ }
     apply();
     if (was) { try { onLost(); } catch { /* 그대로 */ } }
@@ -351,7 +352,10 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
     let mine = L.epoch, was = L.me && L.imported;
     // 🔁 v227 반복 검사 15: 받아 넣은 번호보다 새 번호로 이 폰이 주인 (부여 뒤 받아 넣기 전에 앱이 꺼짐 → 서버 프로그램 꺼짐 중 옛 번호로 주인 그대로 → 돌아옴)
     //  → 조용히 새 번호로 바꾸지 않고 다시 받아 넣음 (서버가 그사이 산 코인·펜스 기록을 받아야 손절을 봄 · 옛 보유를 두 번 팔지 않게)
-    if (j.me === true && was && Number.isFinite(+j.epoch) && +j.epoch > 0 && +j.epoch !== persistedMe() && !(typeof j.lid === 'string' && j.lid && L.lid && j.lid !== L.lid)) { L.imported = false; L.unconf = false; bump(); was = false; apply(); }
+    //  🔁 v227 반복 검사 16: 저장된 번호(persistedMe)가 아니라 메모리에 받아 넣은 번호(L.impEp)와 비교 · 같은데 저장만 안 됐으면 다시 저장만
+    const impEp = L.impEp > 0 ? L.impEp : persistedMe();
+    if (j.me === true && was && +j.epoch > 0 && +j.epoch === impEp && persistedMe() !== impEp) saveMe();
+    if (j.me === true && was && Number.isFinite(+j.epoch) && +j.epoch > 0 && +j.epoch !== impEp && !(typeof j.lid === 'string' && j.lid && L.lid && j.lid !== L.lid)) { L.imported = false; L.unconf = false; bump(); was = false; apply(); }
     L.lidReset = false; takeInfo(j);
     if (L.lidReset) { L.lidReset = false; mine = 0; was = false; } // 🔁 v227 반복 검사 9: 새 임대 → 이 답으로 처음부터 (주인이면 다시 받아 넣음)
     if (L.on !== true) return;
@@ -374,7 +378,7 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
     try {
       const keep = persistedMe();
       L.me = true; L.unconf = false;
-      if (keep && keep === L.epoch) { L.imported = true; L.msg = ''; L.fi = null; L.fiDone = Math.max(L.fiDone, L.epoch); apply(); return; } // 이 번호는 이미 받아 넣음 (펜스 기록도)
+      if (keep && keep === L.epoch) { L.imported = true; L.impEp = L.epoch; L.msg = ''; L.fi = null; L.fiDone = Math.max(L.fiDone, L.epoch); apply(); return; } // 이 번호는 이미 받아 넣음 (펜스 기록도)
       await finishGrant();
     } finally { reqBusy = false; }
   }
@@ -395,7 +399,7 @@ export function makeLease({ side = 'phone', S, ls, cfg = () => ({}), sync = null
     try { await pullAll({ keys: SMALL }); } catch (e) { L.me = false; L.retryAt = now() + LEASE.pullBackoffMs; netBad(); throw e; }
     try { await S.flush?.(); } catch { /* 큰 저장소는 뒤에서 */ }
     const fi = L.fi && L.fiEp === L.epoch && L.epoch > L.fiDone ? L.fi : []; L.fi = null; L.fiDone = Math.max(L.fiDone, L.epoch); // 이 번호 것만 · 한 번만
-    L.imported = true; L.wanting = false; L.msg = ''; L.waitS = 0; L.frozen = false;
+    L.imported = true; L.impEp = L.epoch; L.wanting = false; L.msg = ''; L.waitS = 0; L.frozen = false;
     saveMe(); apply();
     try { onImported({ fenceIntents: fi }); } catch { /* 그대로 */ }
     say?.('☁️ 이 폰이 매매를 이어받았어요');

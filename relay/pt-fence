@@ -60,8 +60,11 @@ case "${1:-}" in
       [ $((T % 30)) = 0 ] && echo "📱 폰 앱을 새로 고침(v227 이상)해 5초 보고 이 화면으로 돌아오세요… (${T}/${WAIT}초)"
       sleep 5; T=$((T + 5))
     done
+    # 🔁 v227 반복 검사 16: 펜스 꺼짐에서 서버 근무를 켜 서버 앱이 혼자 매매(보유)했으면 알려 줌 (켜면 서버가 그 기록으로 넘겨받음)
+    SA=$(printf '%s' "${J:-}" | node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { try { const j = JSON.parse(s), l = j.lease || {}; const n = (Array.isArray(j.positions) ? j.positions.length : 0) + (+j.intents || 0); if (l.holder !== "server" && (l.srvOff === true || l.appCan === true) && n > 0) process.stdout.write(String(n)); } catch {} });' 2>/dev/null || true)
     umask 022
     : > "$FLAG.tmp"; chmod 644 "$FLAG.tmp"; mv -f "$FLAG.tmp" "$FLAG"
+    [ -n "$SA" ] && echo "☁️ 서버 앱이 혼자 매매한 보유·주문 ${SA}건 → 서버가 그 기록으로 넘겨받아 손절을 이어 봐요 (폰에도 따로 산 코인이 있으면 텔레그램 알림 → 서버 카드·빗썸에서 확인)"
     echo "✅ 펜스 켜짐 (v227 폰 확인됨) · 끄기: sudo pt-fence off"
     [ -s /etc/pt-srv/secrets.json ] || echo "⚠ 서버에 빗썸 키가 아직 없어요 → '이어 매매'여도 화면을 끄면 서버가 못 맡아 아무도 손절을 못 봐요 (sudo pt-keys)"  # 🔁 v227 반복 검사 8
     ;;

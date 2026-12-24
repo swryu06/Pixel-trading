@@ -881,7 +881,7 @@ export class LeaseCtl {
     const L = this.lease;
     try {
       if (!(await this.appReady())) throw new Error('앱이 준비 안 됨');
-      if (!(await this.importToApp(true))) throw new Error('거울을 다 못 넣음');
+      if (!this.takeOpts?.noImport && !(await this.importToApp(true))) throw new Error('거울을 다 못 넣음');
       await this.app.lease({ on: true, holder: 'server', epoch: L.epoch, me: true, phase: 'taking' });
       // Caddy 예비 기록이 있으면 잠깐 기다렸다 합침 (표시를 거두기 직전에 예비로 지난 주문까지)
       if (this.fbFile() && existsSync(path.dirname(this.fbFile()))) await new Promise(r => setTimeout(r, this.cfg.fbSettleMs));
@@ -932,14 +932,54 @@ export class LeaseCtl {
       // 🔁 v227 반복 검사 11: 그사이(앱 확인을 기다리는 동안) 폰이 받았으면 빼앗지 않음
       await this.takeover('T7', { expect: { holder: 'server', epoch: this.lease.epoch }, ...(this.lease.policy === 'off' && /^T8/.test(g?.why || '') ? { scope: 'exit' } : {}) }); return 'take';
     }
+    // 🔁 v227 반복 검사 16: 펜스 꺼짐에서 서버 앱이 매매(서버 근무 켬)하다 펜스를 다시 켬 → 서버 앱 보유를 거울에 넣고 서버가 넘겨받음
+    //  (그냥 폰에게 두면 서버 앱은 보기만 · 폰은 그 코인을 모름 → 아무도 손절을 안 봄) · 폰은 평소처럼 부탁해 받아 감 (그 코인까지)
+    let resumeWait = false;
+    if (this.srvResume && this.srvResume === this.lease.epoch && this.lease.holder === 'phone') {
+      const r = await this.srvOffTake();
+      if (r === true) { this.srvResume = 0; return 'take'; }
+      resumeWait = r === 'wait'; if (!resumeWait) this.srvResume = 0;
+    } else this.srvResume = 0;
     // 🧰 T8: 아무도 안 가졌는데 서버 앱에 보유·주문(또는 v226 처럼 하던 근무)이 있으면 서버가 받음 → 손절 주인이 비지 않게
     if (this.lease.holder === 'none' && (await this.orphanCheck(legacy ? 'T8-upgrade' : 'T8-open', { legacy }))) return 'take';
     await this.serial(async () => {
       const L = this.lease;
       await this.app.lease({ on: true, holder: L.holder, epoch: L.epoch, me: false, phase: L.phase });
+      if (resumeWait) return; // 🔁 v227 반복 검사 16: 서버 앱 기록(혼자 산 코인)을 거울로 덮지 않음 (넘겨받을 때까지)
       try { await this.importToApp(true); } catch (e) { this.log('앱에 거울 넣기 실패: ' + (e?.message || e)); }
     });
     return 'hold';
+  }
+
+  // 🔁 v227 반복 검사 16: 펜스 꺼짐에서 서버 앱이 혼자 매매하다 펜스를 켬 → 서버 앱의 보유·주문이 있으면 서버가 받음
+  //  번호 +1 · 서버 앱을 새 번호의 주인(taking · 주문 못 함)으로 → 서버 앱 기록을 거울에 (새 번호라 폰이 보낸 옛 기록보다 앞섬) → 넘겨받기
+  //  거울(폰)에만 있는 보유가 있으면(두 곳 다 삼) 덮어쓰지 않고 알림 · 펜스 꺼진 동안의 폰 기록을 아직 못 받았어도 알림
+  async srvOffTake() {
+    const E = this.lease.epoch;
+    let st = null;
+    try { if (await this.appReady() && typeof this.app.status === 'function') st = await this.app.status(); } catch { st = null; }
+    const n = a => (Array.isArray(a) ? a.length : +a || 0);
+    if (!st || !(n(st.positions) > 0 || n(st.intents) > 0)) return false;
+    const BOTH = '⚠️ 펜스를 켰는데 서버 앱이 혼자 산 코인이 있어요 · 서버가 넘겨받지 못해 그 코인은 지금 아무도 손절을 안 봐요 → 서버 카드·빗썸에서 직접 확인·매도해 주세요';
+    const ms = this.mirror.info('state') ? this.mirror.getJSON('state') : null;
+    const appM = new Set((Array.isArray(st.positions) ? st.positions : []).map(p => p?.m));
+    const phoneOnly = (Array.isArray(ms?.positions) ? ms.positions : []).filter(p => p && !appM.has(p.market));
+    if (phoneOnly.length) { this.alertOnce(BOTH + ` (폰 기록에만 있는 보유 ${phoneOnly.length}개가 있어 덮어쓰지 않음)`, 'srvoff'); return false; }
+    // 펜스 꺼진 동안의 폰 기록을 아직 못 받음 → 폰이 보낼 때까지 기다림 (그동안 거울을 서버 앱에 넣지 않음 · 1분 넘으면 알림)
+    if (this.offBlocks()) { this.srvResumeAt ||= this.now(); if (this.now() - this.srvResumeAt >= 60e3) this.alertOnce(BOTH + ' (펜스 꺼진 동안의 폰 기록을 아직 못 받음 · 폰에서 앱을 열어 두세요)', 'srvoff'); return 'wait'; }
+    const mode = this.mirror.getJSON('settings')?.mode || st.mode || '';
+    if (mode === 'live' && this.d.hasKeys && !this.d.hasKeys()) { this.alertOnce(BOTH + ' (서버에 빗썸 키가 없음 · sudo pt-keys)', 'srvoff'); return false; }
+    return this.serial(async () => {
+      if (this.lease.holder !== 'phone' || this.lease.epoch !== E || this.lease.phase !== 'held' || !this.fenceOn()) return false;
+      this.takeOpts = { noImport: true }; // 거울을 서버 앱 위에 덮지 않음 (서버 앱 기록이 맞음 · 서버 앱이 거울에 넣음 · 실패해 다시 할 때도)
+      this.persist({ ...grantTo(this.lease, 'server', SRV_DEV, this.now(), 'T7-srvoff'), phase: 'taking' });
+      this.log(`☁️ 펜스 켜짐 · 서버 앱이 혼자 매매하던 보유 ${n(st.positions)}개 → 서버가 넘겨받음 (번호 ${this.lease.epoch} · 폰은 이제 막힘 · 폰이 부탁하면 이 기록으로 넘겨줌)`);
+      try {
+        await this.app.lease({ on: true, holder: 'server', epoch: this.lease.epoch, me: true, phase: 'taking' });
+        if (!(await this.takeFromApp(true))) throw new Error('서버 앱 기록을 거울에 다 못 넣음');
+      } catch (e) { this.alertOnce('⚠️ 펜스를 켠 뒤 서버 앱 기록을 거울에 못 넣었어요 (서버 앱은 자기 기록으로 손절·매도) · 폰이 넘겨받으면 그 코인을 모를 수 있어요: ' + String(e?.message || e).slice(0, 80), 'srvoff'); }
+      return this.finishTake('T7-srvoff');
+    });
   }
 
   // 🧰 T8: 펜스 켜짐 · 주인 없음 · 할 일 있음 → 서버가 받음 (손절을 아무도 안 보는 때가 없게)
@@ -1029,7 +1069,9 @@ export class LeaseCtl {
     const on = this.fenceOn();
     // 🔁 v227 반복 검사 11: 펜스가 꺼짐 · 폰이 임대 주인 → 그 폰이 v226 처럼 매매할 수 있음 → 잠들 때 '다 보냄'을 알릴 때까지 거울을 믿지 않음
     if (this.offLast === true && !on) this.setOff(null);
-    if (on && this.srvOff) this.setSrvOff(false); // 🔁 v227 반복 검사 15: 펜스를 다시 켬 → 임대대로
+    // 🔁 v227 반복 검사 15: 펜스를 다시 켬 → 임대대로
+    //  🔁 v227 반복 검사 16: 펜스 꺼짐에서 서버 근무를 켜 서버 앱이 매매하던 중이었으면 기억 → pageOpened 가 서버 앱 기록으로 넘겨받음 (그 보유의 손절이 비지 않게)
+    if (on && this.srvOff) { if (this.srvOff.epoch === this.lease.epoch && this.lease.holder === 'phone') this.srvResume = this.lease.epoch; this.setSrvOff(false); }
     this.offLast = on;
     if (!on && this.lease.holder === 'phone' && this.offDirty?.epoch !== this.lease.epoch) this.setOff({ epoch: this.lease.epoch, dirty: true });
     // 펜스를 켜거나 끔 → 앱에 다시 알림 (처음 점검인데 v226 처럼 매매하던 서버 앱이 펜스 켜짐을 만나도)
@@ -1052,6 +1094,20 @@ export class LeaseCtl {
     }
     if (l.phase === 'draining') return this.tickDrain(now);
     if (l.phase !== 'held') return;
+    // 🔁 v227 반복 검사 16: 펜스를 켰는데 서버 앱이 혼자 산 코인이 있음 · 폰 기록을 기다리는 중 → 5초마다 다시 (그동안 거울 → 서버 앱 넣기 안 함)
+    let resumeWait = false;
+    if (this.srvResume) {
+      if (this.srvResume !== l.epoch || l.holder !== 'phone') { this.srvResume = 0; this.srvResumeAt = 0; }
+      else {
+        resumeWait = true;
+        if (this.srvReady && now - (this.srvResumeTry || 0) >= 5e3) {
+          this.srvResumeTry = now;
+          const r = await this.srvOffTake();
+          if (r === true) { this.srvResume = 0; this.srvResumeAt = 0; return; }
+          if (r !== 'wait') { this.srvResume = 0; this.srvResumeAt = 0; resumeWait = false; }
+        }
+      }
+    }
     if (l.holder === 'none' && this.srvReady && now - this.orphanAt >= this.cfg.orphanMs && now - (this.bootAt || 0) >= 5e3) { if (await this.orphanCheck('T8')) return; }
     const due = takeoverDue({ lease: l, now, beatAt: this.beatAt, sleepAt: this.sleepAt, sleepBusy: this.sleepBusy, sleepPending: this.sleepPending, visibleAt: this.visibleAt, phoneOrderAt: this.phoneOrderAt, lastHbAt: this.lastHbAt, bootAt: this.bootAt, notReadyAt: this.notReadyAt, readySeen: this.readyEp === l.epoch, fenceOn: true }, this.cfg);
     if (due && this.offBlocks()) { if (now - (this.guardAt || 0) >= 5e3) { this.guardAt = now; this.alertOnce(OFF_MSG, 'offsync'); } }
@@ -1091,7 +1147,7 @@ export class LeaseCtl {
         if (up) this.appDownSince = null; else this.appDownSince ??= now;
         if (up) await this.serial(() => this.takeFromApp(false)).catch(e => this.log('앱 → 거울 실패: ' + (e?.message || e)));
       }
-    } else if (now - this.lastImport >= this.cfg.appImportMs) {
+    } else if (!resumeWait && now - this.lastImport >= this.cfg.appImportMs) {
       this.lastImport = now;
       if (await this.appReady()) await this.serial(() => this.importToApp(false)).catch(e => this.log('거울 → 앱 실패: ' + (e?.message || e)));
     }
