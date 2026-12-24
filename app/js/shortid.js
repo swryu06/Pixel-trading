@@ -10,17 +10,21 @@ export const SEQ_KEY = 'idSeq';
 export const SID = Object.freeze({ t: 'T', m: 'M' });
 const KINDS = ['t', 'm'];
 const num = v => (Number.isInteger(+v) && +v > 0 ? +v : 0);
-export const tTag = no => (num(no) ? `T-${num(no)}` : '');
-export const mTag = no => (num(no) ? `M-${num(no)}` : '');
+// 🔧 v226.11 검사: 번호는 기기마다 따로 셈 → ☁️ 서버에서 도는 앱은 앞에 '☁' (폰 T-12 와 서버 ☁T-12 가 헷갈리지 않게)
+let PFX = '';
+export function sidPfx(p) { PFX = p ? '☁' : ''; return PFX; }
+export const SRV_PFX = '☁';
+export const tTag = no => (num(no) ? `${PFX}T-${num(no)}` : '');
+export const mTag = no => (num(no) ? `${PFX}M-${num(no)}` : '');
 export const tagOf = (x, kind = 't') => (kind === 'm' ? mTag(x?.no) : tTag(x?.no));
 // 글 뒤에 붙일 짧은 꼬리 (' T-12' · 없으면 '')
 export const tSuf = x => (tTag(x?.no) ? ' ' + tTag(x.no) : '');
 // 화면용 작은 칩 (esc 는 부르는 쪽 것을 넘김)
 export const sidHtml = (tag, esc = s => s) => (tag ? ` <small class="sid">${esc(tag)}</small>` : '');
 export const maxNo = list => (Array.isArray(list) ? list.reduce((a, x) => Math.max(a, num(x?.no)), 0) : 0);
-// 'T-12' · 't12' · 'M 5' · '12' → { kind, no } (못 읽으면 null)
+// 'T-12' · 't12' · 'M 5' · '12' · '☁T-12' → { kind, no } (못 읽으면 null)
 export function parseSid(q) {
-  const m = String(q ?? '').trim().match(/^([TtMm])?\s*-?\s*(\d{1,9})$/);
+  const m = String(q ?? '').trim().replace(/^☁\s*/, '').match(/^([TtMm])?\s*-?\s*(\d{1,9})$/);
   if (!m) return null;
   return { kind: m[1] ? m[1].toLowerCase() : '', no: +m[2] };
 }

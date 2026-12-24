@@ -4,6 +4,7 @@
 //  · 같은 알림은 한 번만 (창이 여럿이어도: 폰 저장소에 보낸 표시) · 채팅마다 1.1초에 1번 · 몰리면 한 메시지로 묶음
 //  · 매수는 엔진 저장(save) 때 새 보유(또는 더 산 양)를 보고 한 곳에서 · 매도는 engine.close 한 곳에서 → 모든 길(회의·📐·🎯·⚡·🐘·✋)이 정확히 한 번
 import * as S from './store.js';
+import { tTag } from './shortid.js'; // 🧾 v226.11 검사: 번호 글자 한 곳 (서버는 ☁T-12)
 
 export const TG = Object.freeze({ api: 'https://api.telegram.org', timeoutMs: 8000, gapMs: 1100, batchMax: 8, maxQueue: 40, maxLen: 3800, newMin: 10, addMinKRW: 1000, sentTtlMs: 36 * 3600e3, sentMax: 400, retryMs: 5000 });
 const SENT_KEY = 'pt.tgSent', STAT_KEY = 'pt.tgStat'; // (백업에서 뺌 · backup.js SKIP)
@@ -16,7 +17,7 @@ export const laneKo = p => { const v = VIA_TG[p?.via || 'meet'] || String(p?.via
 const won = x => Math.round(+x || 0).toLocaleString('ko-KR');
 const sgn = x => (x >= 0 ? '+' : '−');
 const pctS = (x, d = 2) => `${sgn(x)}${Math.abs(+x || 0).toFixed(d)}`;
-const nm = p => String(p?.name || p?.market?.slice(4) || '?').slice(0, 24) + (Number.isInteger(+p?.no) && +p.no > 0 ? ` T-${+p.no}` : ''); // 🧾 v226.11 매매 번호
+const nm = p => String(p?.name || p?.market?.slice(4) || '?').slice(0, 24) + (Number.isInteger(+p?.no) && +p.no > 0 ? ` ${tTag(p.no)}` : ''); // 🧾 v226.11 매매 번호
 export const kstDate = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
 
 // ── 글 모양 (짧은 한국어 · 그냥 글)

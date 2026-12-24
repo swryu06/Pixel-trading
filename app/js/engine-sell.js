@@ -33,6 +33,7 @@ import { upGateCheck, logUpGate, dueUpGate, scoreUpGateOne, reasonTag } from './
 import { scalpFeatures } from './ta.js';
 import { duelOf, logDuel, duelDue, scoreDuel, saveDuel } from './duel.js';
 import { MIN_HOLD_MIN, PROBE_MULT, ADD, TIMING, REFLECT_POLL_MS, BOUNCE, bounceNeed, bounceStep, CREDIT, CALM, calmOf, NO_AGAIN_MIN, recentlyNo, waitPlan, timingOnly, HOT, LATE, BO_BAD_MULT, SCOUT, BTC_GUARD, BREAKER_WORD, CAUSE_WORD, uid, scalpMult, MODE_LABEL, EXIT_LABEL, unchanged } from './engine-rules.js';
+import { tSuf } from './shortid.js'; // 🧾 v226.11 검사: 손절 매도 안 됨 알림에도 매매 번호
 
 // 🚨 손절류 매도가 안 될 때 (실전): 처음 신호 뒤 30초 넘거나 3번 실패하면 크게 알림, 팔릴 때까지 60초마다 다시
 export const STOPFAIL = { afterSec: 30, tries: 3, everySec: 60 };
@@ -212,7 +213,7 @@ export const methods = {
     else if (a.act === 'stop') { cur.stop = Math.max(cur.stop || 0, a.stop); /* 🛑 v196 올리기만 */ this.ui.say('WATCH', `${cur.name} 손절선을 ${fmt(a.stop)}원으로 올렸습니다.`); }
     else if (a.act === 'run') {
       this.keepPlan(cur, a, nowPx);
-      this.ui.say('WATCH', `🎯 ${cur.name} 더 들고 갑니다. 손절선 ${fmt(a.stop)}원으로 번 돈을 잠갔고, 최고가에서 ${SELL.runTrailPct}% 빠지면 팝니다 (최대 ${SCALP.maxMin}분).`);
+      this.ui.say('WATCH', `🎯 ${cur.name}${tSuf(cur)} 더 들고 갑니다. 손절선 ${fmt(a.stop)}원으로 번 돈을 잠갔고, 최고가에서 ${SELL.runTrailPct}% 빠지면 팝니다 (최대 ${SCALP.maxMin}분).`);
     } else if (a.act === 'more') {
       this.keepPlan(cur, a, nowPx);
       this.ui.say('WATCH', `${cur.name} ${SELL.moreMin}분만 더 봅니다. 손절선은 ${fmt(a.stop)}원으로 올렸어요. 그때도 +${SCALP.keepPct}% 못 가면 바로 팝니다.`);
@@ -233,7 +234,7 @@ export const methods = {
     if (a && a.why === why && Date.now() - a.at < 3 * 60e3) return;
     pos.sellAsk = { why, px, at: Date.now() }; this.save();
     const label = EXIT_LABEL[why] || why;
-    this.ui.say('WATCH', `🚨 ${pos.name} ${label} 시점입니다! 빗썸 앱에서 지금 시장가로 전량 팔아 주시고 '팔았어요'를 눌러 주세요. (현재 ${Math.round(px).toLocaleString()}원)`);
+    this.ui.say('WATCH', `🚨 ${pos.name}${tSuf(pos)} ${label} 시점입니다! 빗썸 앱에서 지금 시장가로 전량 팔아 주시고 '팔았어요'를 눌러 주세요. (현재 ${Math.round(px).toLocaleString()}원)`);
     this.ui.alert();
   },
   // 직접 주문 모드: 대표님이 빗썸 앱에서 판 가격으로 기록
@@ -274,7 +275,7 @@ export const methods = {
     const x = pos.exitFail; if (!x) return '';
     const s = Math.max(0, Math.round((now - x.since) / 1e3)), t = s < 120 ? `${s}초` : `${Math.floor(s / 60)}분`;
     const q = (Math.floor(pos.qty * 1e8) / 1e8).toLocaleString('ko-KR', { maximumFractionDigits: 8 });
-    return `🚨 ${pos.name} ${EXIT_LABEL[x.why] || x.why} 매도가 ${t}째 안 돼요 (${x.n ? `${x.n}번 실패: ${x.err}` : '빗썸 응답 기다리는 중'}) · 빗썸 앱에서 직접 파세요: ${pos.market.slice(4)} ${q}개 시장가`;
+    return `🚨 ${pos.name}${tSuf(pos)} ${EXIT_LABEL[x.why] || x.why} 매도가 ${t}째 안 돼요 (${x.n ? `${x.n}번 실패: ${x.err}` : '빗썸 응답 기다리는 중'}) · 빗썸 앱에서 직접 파세요: ${pos.market.slice(4)} ${q}개 시장가`;
   },
   // 📏 손절류 매도 측정 (판단엔 안 씀): 신호 → 체결 초(lagS, 실전) · 손절선보다 얼마나 아래서 팔렸나(overStop %, +면 아래)
   exitMeas(pos, why, avg, now = Date.now()) {

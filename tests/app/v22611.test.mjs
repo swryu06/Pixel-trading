@@ -111,11 +111,11 @@ test('다시 켜진 뒤: 요청 꺼내기(한 번) · 적용됨 글 · 근무 �
 test('연결: main.js 띠 · 10분 확인 · 화면 켜짐 · 근무 이어서 · sw.js · index · 백업 SKIP', () => {
   const m = read('app/js/main.js');
   assert.match(m, /setInterval\(\(\) => \{ if \(document\.visibilityState === 'visible'\) updCheck\(reg\); \}, UPD\.checkMs\)/);
-  assert.match(m, /upd\.found\(v \|\| '', true\)/, 'controllerchange → 띠');
+  assert.match(m, /if \(hadCtrl\) swVer\(\)\.then\(v => \{ if \(v && verCmp\(v, curVer\) > 0 && upd\.found\(v\)\)/, 'controllerchange → 띠 (🔧 지금 코드보다 새 버전일 때만)');
   assert.doesNotMatch(m, /controllerchange[^\n]*location\.reload/, '저절로 새로고침 없음');
   assert.match(m, /resumeWant\(req, !!engine\.timer\)/);
   assert.match(m, /keepAwake\(\);\n\s+const once = /);
-  assert.match(m, /\.sort\(verCmp\)/);
+  assert.match(m, /const curVer = APP_V;/, '🔧 검사: 캐시 이름이 아니라 코드에 박은 버전');
   assert.equal(U.UPD.checkMs, 10 * 60e3);
   assert.match(read('app/index.html'), /<div id="upd" class="upd hide"/);
   const sw = read('app/sw.js');
@@ -211,7 +211,7 @@ test('연결: 엔진 번호 · 거래·회의 기록 · 화면 · 노트 · 기�
   assert.match(m, /sidInit\(\{ trades:/);
   assert.match(m, /n\.sid \? `<p class="sid">🧾/);
   assert.match(m, /▶ \$\{esc\(m\.name \|\| '회의'\)\}\$\{sidHtml\(mTag\(m\.no\), esc\)\}/);
-  assert.match(read('app/js/dash.js'), /<b>\$\{esc\(v\.name\)\}\$\{p\.no \? ` <small class="sid">T-/);
+  assert.match(read('app/js/dash.js'), /<b>\$\{esc\(v\.name\)\}\$\{p\.no \? ` <small class="sid">\$\{tTag\(p\.no\)\}/);
   assert.match(read('app/index.html'), /id="sid-q" type="search"/);
   assert.match(read('app/style.css'), /\.sid\{font:400 11px\/1 ui-monospace/);
 });

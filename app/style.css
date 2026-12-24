@@ -844,6 +844,8 @@ body.kbd .sui-bar{bottom:0!important}
 /* 🆕 v226.11 새 버전 알림 띠 · 🧾 매매·회의 번호 */
 .upd{position:fixed;top:calc(env(safe-area-inset-top,0px) + 6px);left:8px;right:8px;z-index:9999;display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:12px;background:var(--dark);color:#fff7ee;font-size:14px;box-shadow:0 6px 18px -8px rgba(0,0,0,.45)}
 .upd.hide{display:none}
+.upd.mini{left:auto;right:8px;padding:2px;background:transparent;box-shadow:none}
+.upd.mini button{min-height:30px;padding:2px 8px;background:var(--dark);color:#fff7ee}
 .upd span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .upd button{flex:none;min-height:34px;padding:4px 10px;border-radius:10px;border:0;background:#fff7ee;color:var(--ink);font-weight:700;font-size:13px}
 .upd button[data-upd="x"],.upd button[data-upd="cancel"]{background:transparent;color:#fff7ee;font-weight:400}
