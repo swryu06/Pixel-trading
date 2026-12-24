@@ -144,7 +144,7 @@ export class Broker {
       let r = null;
       const seen = {}; // 📏 측정용: 지정가 걸 때 읽은 1호가 (조회 추가 없음)
       if (plan.maker && this.cfg.limitBuy !== false && this.api.buyLimit) r = await this._makerBuy(market, krw, it, seen, plan.maker, px0, plan); // 💱 v173 매수호가 대기 (증명된 보통 회의 매수만)
-      else if (this.cfg.limitBuy !== false && this.api.buyLimit) r = await this._limitFirst(market, krw, it, seen);
+      else if (this.cfg.limitBuy !== false && this.api.buyLimit) r = await this._limitFirst(market, krw, it, seen, plan);
       r ||= await this._marketBuy(market, krw);
       if (seen.ask > 0 && seen.bid > 0) r.ob = { bid: seen.bid, ask: seen.ask };
       else if (ob0) r.ob = { bid: ob0.bid, ask: ob0.ask }; // 🔬 v200 보낼 때 1호가 (실시간·조회 호가)
@@ -253,7 +253,8 @@ export class Broker {
     // 🔧 v222 매수호가를 기다린 뒤 남은 돈을 사기 전 다시 봄 (새 매수 멈춤 · 브레이커 · 하루 손실 · 오토 한도) · 막히면 산 만큼만 (하나도 안 샀으면 안 삼)
     if (rest >= LIMIT_BUY.minKRW) {
       let no = null; try { await this._lastNo(market, plan); } catch (e) { no = e; }
-      if (no) { if (!a.qty) throw no; return { qty: a.qty, avg: a.funds / a.qty, cost: a.cost, fee: a.fee, uuid: o.uuid, mk: { T: mk.T, skip: !!mk.skip, bid, qty: a.qty, share: 1, cut: 'last' } }; }
+      // 산 양이 작아도(6천 원 밑) 마저 사지 않음 (멈춤을 넘지 않게) · small 표시 → 빗썸 최소 5천 원 밑이 되면 매도가 '찌꺼기'로 정리
+      if (no) { if (!a.qty) throw no; return { qty: a.qty, avg: a.funds / a.qty, cost: a.cost, fee: a.fee, uuid: o.uuid, mk: { T: mk.T, skip: !!mk.skip, bid, qty: a.qty, share: 1, cut: 'last', ...(a.cost < BUY_DUST.minKRW ? { small: 1 } : {}) } }; }
     }
     const mvLim = plan?.maxMove > 0 ? +plan.maxMove : +this.cfg.approvalMaxMovePct; // 🔧 v222 길의 움직임 한도 (없으면 예전 0.7%)
     // 기다리는 사이 값이 많이 움직였으면 남은 돈은 안 삼 (승인 때 0.7% 기준과 같음 · 산 만큼만 포지션) · 하나도 안 사졌으면 매수 안 함
@@ -274,7 +275,7 @@ export class Broker {
     }
     if (rest >= LIMIT_BUY.minKRW && !b && !moved) {
       try {
-        const r = (await this._limitFirst(market, rest, it, null)) || await this._marketBuy(market, rest);
+        const r = (await this._limitFirst(market, rest, it, null, plan)) || await this._marketBuy(market, rest);
         b = { qty: r.qty, funds: r.avg * r.qty, fee: r.fee, cost: r.cost, uuid: r.uuid };
       } catch (e) { if (e.unknown || !a.qty) throw e; } // 결과를 모르면 잔고로 전체를 맞춤 · 매수호가로 산 게 있으면 그만큼만
     }
@@ -285,7 +286,7 @@ export class Broker {
   }
   // 지정가 먼저 시도. 주문을 못 걸면 null (→ 평소처럼 시장가). 걸린 뒤엔 체결된 만큼 + 나머지 시장가를 합쳐 돌려줌
   //  seen: 읽은 1호가 {ask, bid}를 적어 줌 (📏 체결 순간 호가 차이 측정용)
-  async _limitFirst(market, krw, it = null, seen = null) {
+  async _limitFirst(market, krw, it = null, seen = null, plan = null) {
     let o, ask, vol;
     try {
       const [ob] = await this.api.orderbook(market);
@@ -304,6 +305,10 @@ export class Broker {
     const a = { qty: f.vol, funds: f.funds, fee: f.fee, cost: f.vol ? f.funds + f.fee : 0 };
     const rest = Math.floor(krw - a.cost);
     let b = null;
+    if (rest >= LIMIT_BUY.minKRW && plan) { // 🔧 v222 검사: 지정가를 기다린 사이(약 5초)도 다시 봄 · 막히면 산 만큼만 (하나도 안 샀으면 안 삼)
+      let no = null; try { await this._lastNo(market, plan); } catch (e) { no = e; }
+      if (no) { if (!a.qty) throw no; return { qty: a.qty, avg: a.funds / a.qty, cost: a.cost, fee: a.fee, uuid: o.uuid, limit: { price: ask, qty: a.qty, share: 1, cut: 'last' } }; }
+    }
     if (rest >= LIMIT_BUY.minKRW) {
       try { const m = await this._marketBuy(market, rest); b = { qty: m.qty, funds: m.avg * m.qty, fee: m.fee, cost: m.cost, uuid: m.uuid }; }
       catch (e) { if (e.unknown || !a.qty) throw e; } // 결과를 모르면 잔고로 전체를 맞춤
@@ -406,7 +411,8 @@ export class Broker {
   }
   // 앱이 판 만큼 같은 코인의 결과 모르는 매수 기록 기준을 옮김 (나중에 잔고로 맞출 때 판 코인을 '안 산 것'으로 보지 않게)
   _shift(st, market, f) {
-    if (f.qty > 0) for (const x of this._st(st).orderIntents || []) if (x.side === 'bid' && x.market === market) { x.coinBefore -= f.qty; x.krwBefore += f.proceeds; }
+    // 🔧 v222 검사: 남은 매도 기록(걸려 있을 수 있는 지정가)도 옮김 → 지금 판 코인을 그 주문이 '판 것'으로 잘못 보지 않게
+    if (f.qty > 0) for (const x of this._st(st).orderIntents || []) if ((x.side === 'bid' || x.side === 'ask') && x.market === market && Number.isFinite(x.coinBefore)) { x.coinBefore -= f.qty; x.krwBefore += f.proceeds; }
     this._save();
     return f;
   }

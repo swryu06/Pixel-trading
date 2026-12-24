@@ -239,6 +239,77 @@ test('8 졸업: 20~39번은 t ≥ 2 · 작은 표본 앞학습·뒤시험이 됨
   assert.equal(bad.on, false); assert.equal(bad.s.cand, undefined, '떨어지면 표시 지움');
 });
 
+// ── v222 검사 고침 ────────────────────────────────────────────────────
+// 최근(이번 켬) 지정가 매도 기록: 잔고 차이로 확인하는 길 (보내는 중 표시는 지움)
+const lsRecent = br => { const st = { positions: [], orderIntents: [] }; const o = br._intent(st, { side: 'ask', market: 'KRW-XRP', qty: 10, posId: 'p1', reason: 'partial', ls: 'L1', coinBefore: 20, krwBefore: 0 }); o.id0 = o.id; br._done({ orderIntents: [] }, o); o.id = 'old'; return st; };
+test('검사 1: 걸린 지정가를 둔 채 손절로 판 뒤, 그 지정가가 안 팔리고 취소됐으면 남은 코인을 시장가로 팖 (판 것으로 잘못 안 셈)', async () => {
+  B.bookClear();
+  let coin = 10, krw = 0, cancelOk = false; const sold = [];
+  const api = {
+    async accounts() { return [{ currency: 'XRP', balance: String(coin) }, { currency: 'KRW', balance: String(krw) }]; },
+    async orders() { throw new Error('429'); },
+    async cancel() { if (!cancelOk) throw new Error('429'); },
+    async order(u) { if (u.startsWith('M')) return { state: 'done', executed_volume: '10', trades: [{ funds: '10000' }], paid_fee: '4' }; if (cancelOk) return { state: 'cancel', executed_volume: '0' }; throw new Error('429'); },
+    async sellMarket(m, v) { sold.push(+v); coin -= +v; krw += +v * 1000 - 4; return { uuid: 'M' + sold.length }; },
+  };
+  const br = new Broker(api, { mode: 'live', feePct: 0.04, slippagePct: 0.05 });
+  const st = lsRecent(br);
+  const f = await br.sell(st, { id: 'p1', market: 'KRW-XRP', qty: 20, mode: 'live' }, 1000, 'stop');
+  assert.equal(f.qty, 10); assert.deepEqual(sold, [10]);
+  assert.equal(st.orderIntents.find(x => x.id === 'old').coinBefore, 10, '지금 판 만큼 기준을 옮김');
+  cancelOk = true; coin = 10; // 지정가가 안 팔리고 취소됨 → 10개가 다시 풀림
+  const g = await br.sell(st, { id: 'p1', market: 'KRW-XRP', qty: 10, mode: 'live' }, 1000, 'stop');
+  assert.deepEqual(sold, [10, 10], '남은 10개도 시장가로'); assert.equal(g.qty, 10); assert.ok(!g.recon);
+});
+test('검사 1: 지정가가 그사이 팔렸으면 다음 매도는 판 것으로 기록 (두 번 안 팖)', async () => {
+  B.bookClear();
+  let coin = 10, krw = 0, cancelOk = false; const sold = [];
+  const api = {
+    async accounts() { return [{ currency: 'XRP', balance: String(coin) }, { currency: 'KRW', balance: String(krw) }]; },
+    async orders() { throw new Error('429'); },
+    async cancel() { if (!cancelOk) throw new Error('429'); },
+    async order(u) { if (u.startsWith('M')) return { state: 'done', executed_volume: '10', trades: [{ funds: '10000' }], paid_fee: '4' }; if (cancelOk) return { state: 'done', executed_volume: '10' }; throw new Error('429'); },
+    async sellMarket(m, v) { sold.push(+v); coin -= +v; krw += +v * 1000 - 4; return { uuid: 'M' + sold.length }; },
+  };
+  const br = new Broker(api, { mode: 'live', feePct: 0.04, slippagePct: 0.05 });
+  const st = lsRecent(br);
+  await br.sell(st, { id: 'p1', market: 'KRW-XRP', qty: 20, mode: 'live' }, 1000, 'stop');
+  cancelOk = true; coin = 0; krw += 10000 - 4; // 지정가 10개 체결
+  const g = await br.sell(st, { id: 'p1', market: 'KRW-XRP', qty: 10, mode: 'live' }, 1000, 'stop');
+  assert.deepEqual(sold, [10], '다시 안 팖'); assert.equal(g.qty, 10); assert.ok(g.recon);
+});
+test('검사 2·5·6·7·8: ⚡ 길 표시 · 확인된 매수는 성적에서 뺌 · 유의 목록 다시 읽기 실패 · 지정가 뒤 재확인 · 일부 매도 재시도 때 손절', async () => {
+  assert.match(read('app/js/engine-fast.js'), /scalp: true, name, via: 'fast' \}\)/);
+  assert.match(read('app/js/engine.js'), /\.\.\.\(pos\.recon \? \{ recon: 1 \} : \{\}\)/);
+  assert.match(read('app/js/engine.js'), /openedAt: it\.at > 0 && it\.at <= Date\.now\(\) \? it\.at : Date\.now\(\)/);
+  assert.equal(G.laneTrades([{ via: 'grid', pct: 1, mode: 'dry', recon: 1, at: new Date(T0).toISOString() }, { via: 'grid', pct: 1, mode: 'dry', at: new Date(T0).toISOString() }], 'grid', 'dry').length, 1);
+  assert.match(read('app/js/engine.js'), /if \(saFr < 1\) \{ const sh = stopHit\(pos, px, this\.cfg\); if \(sh\)/);
+  assert.match(read('app/js/chartsig.js'), /this\.csWarnBad = !ok;/);
+  // 📐 지정가 먼저(약 5초) 뒤 남은 돈을 시장가로 사기 전 다시 봄
+  B.bookClear();
+  const log = []; let n = 0;
+  const api = {
+    async accounts() { return [{ currency: 'KRW', balance: '100000' }, { currency: 'A', balance: '0' }]; },
+    async orderbook() { return [{ orderbook_units: [{ ask_price: 101, bid_price: 100, ask_size: 1e6, bid_size: 1e6 }] }]; },
+    async buyLimit() { log.push('limit'); return { uuid: 'L1' }; },
+    async buyMarketKRW() { log.push('market'); return { uuid: 'M1' }; },
+    async order() { return { state: 'cancel', executed_volume: '0' }; }, async cancel() {},
+  };
+  const br = new Broker(api, { mode: 'live', feePct: 0.04, slippagePct: 0.05 });
+  br._waitFill = async () => ({ vol: 0, funds: 0, fee: 0, state: 'cancel' });
+  br.preOrder = () => (++n >= 3 ? '새 매수 멈춤' : '');
+  const st = { positions: [] };
+  await assert.rejects(br.buy(st, 'KRW-A', 20000, 100, {}), e => e.nofill && e.bookSkip);
+  assert.deepEqual(log, ['limit'], '남은 돈 시장가는 안 나감');
+});
+test('검사 4: 40번↑인데 기본 검사가 표본 부족이면 20번 기준 검사 + t ≥ 2 로 (후보가 경계에서 안 지워짐)', () => {
+  const ok = Array.from({ length: 42 }, (_, i) => 0.3 + (i % 3) * 0.1);
+  const j = G.gradJudge('grid', tr('grid', ok), 'dry', {}, T0 + 60 * 3600e3);
+  assert.doesNotMatch(j.why, /표본 부족/); assert.ok(j.s.cand?.n === 42 || j.on);
+  const mid = Array.from({ length: 42 }, (_, i) => (i % 2 ? 1.6 : -1.1)); // t < 2 → 예전처럼 안 됨
+  assert.equal(G.gradJudge('grid', tr('grid', mid), 'dry', {}, T0 + 60 * 3600e3).on, false);
+});
+
 test('연결: sw 목록 · README', () => {
   assert.match(read('app/README.md'), /v222/);
   assert.match(read('app/js/engine.js'), /this\.broker\.preOrder = \(m, plan\) => this\.orderNo\(m, plan\)/);

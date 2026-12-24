@@ -25,7 +25,7 @@ export const GRAD = Object.freeze({
 const mdOf = mode => (mode === 'live' ? 'live' : 'dry');
 const tOf = t => { const x = Date.parse(t?.at); return fin(x) ? x : 0; };
 // 그 길의 실제 거래 (지금 모드 · 시각 순)
-export const laneTrades = (trades, lane, mode) => (trades || []).filter(t => t && t.via === lane && !t.gone && fin(t.pct) && mdOf(t.mode) === mdOf(mode)).sort((a, b) => tOf(a) - tOf(b));
+export const laneTrades = (trades, lane, mode) => (trades || []).filter(t => t && t.via === lane && !t.gone && !t.recon && fin(t.pct) && mdOf(t.mode) === mdOf(mode)).sort((a, b) => tOf(a) - tOf(b));
 export function gradStat(xs) {
   const n = xs.length; if (!n) return { n: 0, sum: 0, m: null, t: null };
   const sum = xs.reduce((s, t) => s + t.pct, 0), m = sum / n, v = n > 1 ? xs.reduce((s, t) => s + (t.pct - m) ** 2, 0) / (n - 1) : 0, se = n > 1 ? Math.sqrt(v / n) : 0;
@@ -55,6 +55,8 @@ export function gradJudge(lane, trades, mode, s0 = {}, now = Date.now()) {
     else if (!(st.t >= tNeed)) why = `t ${st.t} < ${tNeed}${big ? '' : ` (${GRAD.bigN}번 전)`}`;
     else {
       let rb = null; try { rb = verdict(since.map(t => ({ t: tOf(t), net: t.pct })), big ? {} : GRAD.small); } catch { rb = null; }
+      // 🔧 v222 검사: 40번↑인데 기본 검사가 표본 부족이면 20번 기준 검사 + t ≥ 2 로 (경계에서 후보가 지워져 멈추지 않게 · 더 느슨해지지 않음)
+      if (big && rb?.st === 'few' && st.t >= GRAD.tSmall) { try { rb = verdict(since.map(t => ({ t: tOf(t), net: t.pct })), GRAD.small); } catch { rb = null; } }
       if (rb?.st !== 'ok') why = `🧪 앞학습·뒤시험 ${rb?.st === 'fail' ? '✗' : '표본 부족'} (${rb?.why || '확인 실패'})`;
       else pass = true;
     }

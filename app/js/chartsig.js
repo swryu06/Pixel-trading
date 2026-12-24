@@ -444,8 +444,9 @@ export const methods = {
     if (!csHourOk(this.st.csBuys, now)) return { no: `코드 매수 1시간 ${CS.perHour}번 다 씀`, meet: true };
     const off = J.entryOff(this.cfg, 'chartSig', now, () => ({ market: m, price: this.prices?.[m], stopPct: plan0.stopPct, targetPct: plan0.targetPct, mode: this.cfg.mode }));
     if (off) return { no: `코드 매수 성적 나빠 쉼 (${off.why || '성적'})`, meet: true };
-    if (this.api?.warnings && (!this.csWarn || now - (this.csWarnAt || 0) > 600e3)) { try { const ws = await this.api.warnings(); if (Array.isArray(ws)) { this.csWarn = new Set(ws.map(w => w?.market)); this.csWarnAt = now; } } catch { /* 예전 목록 */ } }
-    if (this.api?.warnings && (!this.csWarn || now - (this.csWarnAt || 0) > CS_WARN_MAX)) return { no: '빗썸 유의 목록을 못 읽음' }; // 🔧 v222 못 읽었거나 30분 넘게 낡으면 안 삼
+    // 🔧 v222 검사: 다시 읽기가 실패하면 다음에 읽힐 때까지 안 삼 (못 읽음 = 안 삼 · 다시 시도는 1분 간격)
+    if (this.api?.warnings && (!this.csWarn || this.csWarnBad || now - (this.csWarnAt || 0) > 600e3) && !(now - (this.csWarnTry || 0) < 60e3 && this.csWarnBad)) { this.csWarnTry = now; let ok = false; try { const ws = await this.api.warnings(); if (Array.isArray(ws)) { this.csWarn = new Set(ws.map(w => w?.market)); this.csWarnAt = now; ok = true; } } catch { /* 아래 */ } this.csWarnBad = !ok; }
+    if (this.api?.warnings && (!this.csWarn || this.csWarnBad || now - (this.csWarnAt || 0) > CS_WARN_MAX)) return { no: '빗썸 유의 목록을 못 읽음' }; // 🔧 v222 못 읽었거나 30분 넘게 낡으면 안 삼
     if (this.csWarn?.has?.(m)) return { no: '빗썸 유의 종목' };
     // 🔧 검사: 🧨 진짜 하락을 훑기가 안 본 코인도 5분봉으로 봄 (받아 둔 5분봉 · 없으면 1번 받음)
     if (this.cfg.chartScalp !== 'off') {

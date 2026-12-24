@@ -32,7 +32,7 @@ const passRow = p => isEvidenceTeam(p) && fin(p.total) && fin(p.need) && p.total
 export function hourRows(list = [], tl = []) {
   const out = [];
   for (const p of list || []) { if (!passRow(p) || !fin(p.xr) || p.expired) continue; const t = Date.parse(p.at); if (fin(t)) out.push({ t, m: p.market, w: clamp(p.xr, HOUR.lo, HOUR.hi) }); }
-  for (const x of tl || []) { if (!x || x.gone || !fin(x.pct) || x.mode === 'hand' || x.via === 'recon') continue; const t = Date.parse(x.opened || x.at); if (fin(t) && typeof x.market === 'string') out.push({ t, m: x.market, w: clamp(x.pct, HOUR.lo, HOUR.hi) }); }
+  for (const x of tl || []) { if (!x || x.gone || !fin(x.pct) || x.mode === 'hand' || x.via === 'recon' || x.recon) continue; const t = Date.parse(x.opened || x.at); if (fin(t) && typeof x.market === 'string') out.push({ t, m: x.market, w: clamp(x.pct, HOUR.lo, HOUR.hi) }); }
   return out.sort((a, b) => a.t - b.t || (a.m < b.m ? -1 : a.m > b.m ? 1 : 0));
 }
 // 하루 요약 (순수): 그날 줄 → { b: { 칸: [n, Σ, Σ²] } }
