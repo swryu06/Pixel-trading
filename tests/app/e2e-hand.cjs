@@ -80,7 +80,7 @@ const goTab = async (page, n) => { if (await page.isVisible(`nav.tabs [data-tab=
   await page.addInitScript(() => {
     if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1');
     localStorage.clear();
-    localStorage.setItem('pt.settings', JSON.stringify({ claudeKey: 'sk-test', mode: 'hand', style: 'swing', strongBonus: false, nearFill: true, schedule: { weekday: ['00:00', '23:59'], weekend: ['00:00', '23:59'], noEntryMin: 60, flattenMin: 30, holidays: [] } }));
+    localStorage.setItem('pt.settings', JSON.stringify({ claudeKey: 'sk-test', mode: 'hand', style: 'swing', strongBonus: false, nearFill: true, schedule: { weekday: ['00:00', '23:59'], weekend: ['00:00', '23:59'], noEntryMin: 0, flattenMin: 0, holidays: [] } /* 23:00~23:59 KST 에도 매매 시간 (시험이 시각에 안 흔들림) */ }));
   });
   const O = process.env.OUT || require('os').tmpdir();
   await page.goto('http://localhost:8123/');
