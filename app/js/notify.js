@@ -41,7 +41,7 @@ const wants = (cfg, k) => tgReady(cfg) && cfg[k] !== false;
 const D0 = { fetch: (...a) => globalThis.fetch(...a), now: () => Date.now(), cfg: () => S.settings(), later: (fn, ms) => setTimeout(fn, ms) };
 let D = { ...D0 };
 export function tgDeps(o) { D = { ...D, ...o }; }
-export function tgReset() { D = { ...D0 }; Q.length = 0; sending = false; lastSend = 0; wake = 0; mem = new Map(); memSent = null; statMem = null; risk = null; }
+export function tgReset() { D = { ...D0 }; muted = false; Q.length = 0; sending = false; lastSend = 0; wake = 0; mem = new Map(); memSent = null; statMem = null; risk = null; }
 
 // ── 보낸 표시 (창이 여러 개여도 한 번만)
 let memSent = null, statMem = null;
@@ -70,8 +70,13 @@ function statSet(p) { const s = { ...tgStat(), ...p }; const l = ls(); if (l) { 
 const Q = [];
 let sending = false, lastSend = 0, wake = 0;
 // 줄에 넣기만 하고 바로 돌아옴 (절대 throw 안 함). key 가 이미 보낸 것이면 안 넣음
+// ☁️ v226 서버 보기 모드면 이 폰은 안 보냄 (서버가 보냄 · 두 번 안 가게)
+let muted = false;
+export const tgMute = v => { muted = !!v; };
+export const tgMuted = () => muted;
 export function tgSend(text, key = '', cfg = null) {
   try {
+    if (muted) return false;
     const c = cfg || D.cfg();
     if (!tgReady(c)) return false;
     if (key && (wasSent(key) || Q.some(x => x.key === key))) return false;
