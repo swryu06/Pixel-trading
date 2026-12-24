@@ -15,7 +15,7 @@ const DAY = 86400e3, T0 = Date.parse('2026-12-01T03:00:00Z');
 const iso = ms => new Date(ms).toISOString();
 
 // ── 🎯 유진 ──────────────────────────────────────────────────────────────
-test('🎯 재현: ⛔ 코인이 빠졌다 다시 들어오면 since 로는 🟢 → deskBanOf 는 전체 기록·저장된 ⛔ 로 계속 ⛔', () => {
+test('🎯 ⛔ 코인이 빠졌다 다시 들어와도 ⛔ (🔧 v226.16 since 남김 · deskBanOf 전체 기록·저장된 ⛔) · 30일 지나면 둘 다 지움', () => {
   mem.clear();
   const t0 = Date.parse('2026-12-01T09:00:00Z'), rows = [];
   for (let i = 0; i < 40; i++) rows.push({ m: 'KRW-XRP', t: t0 + i * 31 * 60e3, net: -0.35 + (i % 5) * 0.05, fill: 1, win: 0 });
@@ -27,7 +27,8 @@ test('🎯 재현: ⛔ 코인이 빠졌다 다시 들어오면 since 로는 🟢
   const eng = { deskSince: D.methods.deskSince };
   eng.deskSince(ds, [], ['KRW-XRP'], Date.now()); ds.coins = [];
   eng.deskSince(ds, ['KRW-XRP'], [], t0 + 41 * 31 * 60e3); ds.coins = ['KRW-XRP'];
-  assert.equal(D.coinProof(rows, 'KRW-XRP', null, ds.since['KRW-XRP']).live, true, '재현: since 만 보면 다시 🟢');
+  assert.equal(ds.since['KRW-XRP'], t0 - 1, '🔧 v226.16 묶음: 다시 들어와도 since 는 첫 때');
+  assert.equal(D.coinProof(rows, 'KRW-XRP', null, ds.since['KRW-XRP']).live, false, '🔧 v226.16 since 로도 ⛔ 그대로');
   assert.match(W.deskBanOf(ds, rows, 'KRW-XRP'), /⛔/, '저장된 ⛔ 는 남음');
   assert.match(W.deskBanOf({}, rows, 'KRW-XRP'), /⛔/, 'ds.ban 이 없어도 전체 기록 ⛔');
   assert.equal(W.deskBanOf({}, rows, 'KRW-ETH'), '');
@@ -199,7 +200,7 @@ test('🌫 회색 구간 ×0.5: 문턱 ±0.15 · 통과는 −½xr · 막힘은 
 test('⚙ 기본 그림자 · 📋 장치 줄 · sw FILES · 화면', () => {
   for (const k of ['deskSwap', 'inspRule', 'inspGray']) { assert.equal(S.DEFAULT_SETTINGS[k], 'shadow', k); assert.match(read('index.html'), new RegExp(`name="${k}"><option value="shadow">`)); }
   const sw = read('sw.js'); assert.match(sw, /'js\/deskswap\.js'/); assert.match(sw, /'js\/inspplus\.js'/);
-  assert.equal(F.FAM.all, 22);
+  assert.equal(F.FAM.all, 23); // 🔧 v226.19 묶음: v226.17 묶음 20 (🗳 다수결 크기) + 3
 });
 
 // ── v226.19 검사 고침 ─────────────────────────────────────────────────────
@@ -264,4 +265,17 @@ test('🎯🔍 검사 고침: 6시간 고르기가 교체를 되돌리지 않음
   assert.match(read('js/agents.js'), /if \(\(a0\?\.live \|\| zoc\) && \(a0\.act !== 'B' \|\| a0\.half\)\)/);
   const B = await import('../../app/js/backup.js');
   for (const k of ['deskSwap', 'inspRuleOff', 'inspGray']) assert.ok(B.LEVER_KEYS.includes(k), k);
+});
+
+test('🔧 v226.19 묶음: ⛔ helper 하나 (desk.js) · ds.ban 도 since 와 같이 30일 뒤 지움 · 6시간 지킴은 마지막으로 들어온 때', () => {
+  assert.equal(W.deskBanOf, D.deskBanOf); assert.equal(W.deskBanKeep, D.deskBanKeep);
+  const ds = { coins: [], since: { 'KRW-A': 1 }, gone: { 'KRW-A': 1 }, ban: { 'KRW-A': { t: 1, why: '⛔' } }, tlock: {} };
+  const eng = { deskSince: D.methods.deskSince };
+  eng.deskSince(ds, [], [], 1 + D.DK.sinceKeepMs - 10); assert.ok(ds.ban['KRW-A'] && ds.since['KRW-A'], '30일 안이면 남김');
+  eng.deskSince(ds, [], [], 1 + D.DK.sinceKeepMs + 1); assert.equal(ds.ban['KRW-A'], undefined); assert.equal(ds.since['KRW-A'], undefined);
+  const now = 100 * 3600e3, at = W.deskInAt({ since: { X: 1 }, hist: [{ at: now - 3600e3, in: ['X'], out: [] }, { at: 5, in: ['Y'] }] });
+  assert.equal(at.X, now - 3600e3, '다시 들어온 때'); assert.equal(at.Y, 5);
+  const base = { coins: ['X'], pool: ['Z'], now, trows: [...Array(12)].flatMap((_, i) => [{ m: 'X', t: now - i * 40 * 60e3 - 1, net: -0.2 }, { m: 'Z', t: now - i * 40 * 60e3 - 1, net: 0.4 }]) };
+  assert.equal(W.swapPlan({ ...base, since: at }).length, 0, '다시 들어온 지 1시간 → 안 뺌');
+  assert.equal(W.swapPlan({ ...base, since: { X: 1 } }).length, 1, '첫 때만 보면 뺐을 것');
 });
