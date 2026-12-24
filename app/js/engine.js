@@ -804,7 +804,7 @@ export class Engine {
     } else if (!scalp && free && !this.busy && !this.st.pending && !due && Date.now() - (this.lastSurgeCheck || 0) > 60e3) {
       this.lastSurgeCheck = Date.now();
       const s = await this.surge().catch(() => null);
-      if (s && mf()) { this.st.lastEarly = Date.now(); this.meetWhy = s; this.meetKind = 'surge'; this.ui.say('SIM', `⚡ ${s}! 정기 분석 전이지만 바로 확인합니다.`); this.ui.fx?.('buy'); this.surging = true; try { await this.cycle(); } finally { this.surging = false; } }
+      if (s && mf()) { this.st.lastEarly = Date.now(); this.meetWhy = s; this.meetKind = 'surge'; this.ui.say('SIM', `⚡ ${s}! 정기 분석 전이지만 바로 확인합니다.`); this.ui.fx?.('surge'); this.surging = true; try { await this.cycle(); } finally { this.surging = false; } }
     }
     this.ui.render(this);
   }

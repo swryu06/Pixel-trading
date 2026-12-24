@@ -141,9 +141,10 @@ export function setupFloor({ engine, office, $, logs, getLast, openConsole, onBe
     const run = m.step >= 0, pend = st.pending && !st.pending.dip && !st.pending.confirm;
     // 결재 대기: 회의는 끝났지만 6단계 중 '승우 결재' 에 머묾 (지난 회의에서 지나온 단계는 완료로)
     const pAt = st.pending?.createdAt || now, fresh = m.lastAt && pAt - m.lastAt < 15 * 60e3 && pAt >= m.lastAt; // 방금 끝난 회의가 올린 결재인지 (대기 작전 도착 결재는 회의 없이)
-    const exe = !run && !pend && m.boughtAt && now - m.boughtAt < 90e3;
+    const exe0 = !run && !pend && m.boughtAt && now - m.boughtAt < 90e3;
     // 🔧 방금 산 보유 (회의 아닌 코드 매수일 수 있음 → 지난 회의 코인·단계로 보여 주지 않음)
-    const nb = exe ? (st.positions || []).filter(p => p && (p.openedAt || 0) >= m.boughtAt - 120e3).sort((a, b) => (b.openedAt || 0) - (a.openedAt || 0))[0] : null;
+    const nb = exe0 ? (st.positions || []).filter(p => p && (p.openedAt || 0) >= m.boughtAt - 120e3).sort((a, b) => (b.openedAt || 0) - (a.openedAt || 0))[0] : null;
+    const exe = exe0 && !!nb; // 🔧 v212.1 새 보유가 없으면 (걸러짐·안 사짐) '성안 실행' 안 띄움
     const fromMeet = !!(nb && last && last.market === nb.market && m.lastAt && m.boughtAt - m.lastAt < 30 * 60e3);
     const fresh2 = exe && fromMeet;
     const nbLane = nb ? (ENTRY_LABEL[nb.via] || (nb.scout ? '🚩 선발대' : '')) : '';
