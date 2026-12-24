@@ -138,6 +138,22 @@ export async function warnRead(api, { markets = null, now = Date.now() } = {}) {
   if (warnMem.at && now - warnMem.at <= WARN_TTL_MIN * 60e3) return { ok: true, stale: true, set: new Set([...warnMem.set, ...caut]) };
   return { ok: false, set: new Set(caut), why: '빗썸 유의 목록을 못 읽음' };
 }
+// 🩹 v226.15 다른 길(코드·리드·새 매매법·아깝게·차트·데스크·상장)이 직접 받은 유의 목록도 기억에 넣음 (한 번 못 읽은 뒤 회의 훑기 전까지 모든 매수가 막히지 않게)
+export function warnNote(list, now = Date.now()) { if (Array.isArray(list)) warnMem = { set: [...new Set(list.map(w => w?.market).filter(Boolean))], at: now, failAt: 0 }; return list; }
+// 🩹 v226.15 길별 매수 전 유의 확인 (예전처럼 못 읽으면 안 삼) + 투자유의(CAUTION) 기억이 30분 넘게 낡았으면 시장 목록도 다시 받음 · 그것도 못 받으면 안 삼 (닫힘)
+export async function laneWarn(api, m, now = Date.now()) {
+  if (!api?.warnings) return '';
+  let ws = null; try { ws = await api.warnings(); } catch { ws = null; }
+  if (!Array.isArray(ws)) return '빗썸 유의 목록을 못 읽음';
+  warnNote(ws, now);
+  if (ws.some(w => w?.market === m)) return '빗썸 유의 종목';
+  if (typeof api.markets === 'function' && !(now - cautMem.at <= WARN_TTL_MIN * 60e3)) {
+    let ms = null; try { ms = await api.markets(); } catch { ms = null; }
+    if (!Array.isArray(ms)) return '빗썸 투자유의 목록을 못 읽음';
+    cautMem = { set: cautionOf(ms), at: now };
+  }
+  return now - cautMem.at <= WARN_TTL_MIN * 60e3 && cautMem.set.includes(m) ? '빗썸 투자유의 종목' : '';
+}
 // 매수 직전 막기 (engine.block): 기억한 유의·투자유의 코인 · 마지막으로 못 읽었고 30분 안 기억도 없으면 다 막음 (한 번도 안 읽었으면 각 길이 따로 봄)
 export function warnBlock(market, now = Date.now()) {
   if (!market) return '';

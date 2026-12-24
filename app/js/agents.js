@@ -310,13 +310,15 @@ export const NEWS_SCALP = {
 export const NOVA_FAIL_MIN = 10;
 let novaFailAt = 0;
 export const novaFailReset = () => { novaFailAt = 0; };
+// 🩹 v226.15 AI 오류 대신 쓰는 지난 뉴스: 호재(+) 점수는 0 으로(오래된 호재로 사지 않게) · 악재(−)는 그대로 · reused 라 새 예측으로 다시 기록 안 함
+export const novaFailFb = (cache, today, now = Date.now()) => { const fb = newsFallback(cache, today, [], now); return { ...fb, items: (fb.items || []).map(i => Number(i.score) > 0 ? { ...i, score: 0 } : i), reused: true }; };
 export function novaFailed(e, ctx, now = Date.now()) {
   novaFailAt = now;
-  const fb = newsFallback(ctx.newsCache || null, ctx.today, [], now);
+  const fb = novaFailFb(ctx.newsCache || null, ctx.today, now);
   return { ...fb, summary: `뉴스 정리 중 AI 오류가 났어요 (${String(e?.message || e || '?').slice(0, 40)}). ${fb.summary}`, failed: fb.failed || 'error', mode: 'fail' };
 }
 export async function nova(llm, ctx) {
-  if (novaFailAt && Date.now() - novaFailAt < NOVA_FAIL_MIN * 60e3) { const fb = newsFallback(ctx.newsCache || null, ctx.today, [], Date.now()); return { ...fb, summary: `🩹 ${Math.max(1, Math.round((Date.now() - novaFailAt) / 60e3))}분 전 뉴스 AI 오류라 ${NOVA_FAIL_MIN}분 동안 다시 안 불러요 (AI 0원). ${fb.summary}`, failed: fb.failed || 'error', mode: 'fail' }; }
+  if (novaFailAt && Date.now() - novaFailAt < NOVA_FAIL_MIN * 60e3) { const fb = novaFailFb(ctx.newsCache || null, ctx.today, Date.now()); return { ...fb, summary: `🩹 ${Math.max(1, Math.round((Date.now() - novaFailAt) / 60e3))}분 전 뉴스 AI 오류라 ${NOVA_FAIL_MIN}분 동안 다시 안 불러요 (AI 0원). ${fb.summary}`, failed: fb.failed || 'error', mode: 'fail' }; }
   if (ctx.cfg) {
     const g = await gatherNews(ctx.cfg, ctx.snap.picks, { ...(ctx.newsFetch ? { fetchImpl: ctx.newsFetch } : {}), ...(isScalp(ctx.cfg) ? { maxH: NEWS_SCALP.maxH } : {}) }).catch(e => ({ articles: [], status: [], err: e.message }));
     const fx = ctx.newsFocus?.length ? (g.articles = withFocus(g.articles, ctx.newsFocus)) : null; // 📰 뉴스 신호로 연 회의: 그 기사를 그 코인 기사로 꼭 봄
@@ -689,7 +691,7 @@ export async function runResearch(llm, ctx, io) {
   if (!pr) ['NOVA', ...(askTaro ? ['TARO'] : []), ...(cc ? [] : ['DIANA', 'LEVI'])].forEach(a => io.busy(a, true));
   // 🩹 v226.15 애널리스트 한 명(기찬·민재·영민·AI 재윤)이 AI 오류여도 회의는 그대로: 그 직원만 '못 봄'(점수 0 · 영민은 중립) · 크레딧 부족만 그대로 던짐
   const anErrs = [];
-  const anFail = (who, e, extra = {}) => { if (isCreditErr(e)) throw e; anErrs.push(who); io.busy(who, false); io.say(who, `AI 오류로 이번엔 못 봤어요 (${String(e?.message || e || '?').slice(0, 40)}). 이번엔 0점으로 빠질게요.`); return { summary: '', items: [], failed: 1, ...extra }; };
+  const anFail = (who, e, extra = {}) => { if (isCreditErr(e)) throw e; anErrs.push(who); io.busy(who, false); io.say(who, `AI 오류로 이번엔 못 봤어요 (${String(e?.message || e || '?').slice(0, 40)}). ${who === 'VIBE' ? '이번엔 중립 기준으로 볼게요.' : '이번엔 0점으로 빠질게요.'}`); return { summary: '', items: [], failed: 1, ...extra }; };
   const novaP = pr ? Promise.resolve(pr.n) : nova(llm, aiCtx).catch(e => { if (isCreditErr(e)) throw e; anErrs.push('NOVA'); return novaFailed(e, aiCtx); }).then(r => {
     note('NOVA', { summary: r.summary, sections: [
       { h: '오늘 시장 분위기', items: r.mood ? [{ t: r.mood }] : [] },
@@ -746,7 +748,7 @@ export async function runResearch(llm, ctx, io) {
       ...((cm.socialStatus || []).length ? [{ t: '커뮤니티 글 출처', sub: cm.socialStatus.map(s => `${s.ok ? '✓' : '✗'} ${s.name}${s.ok ? '' : ` (${s.err})`}`).join(' / ') }] : []),
       ...(cm.errors.length ? [{ t: '못 받은 것', sub: cm.errors.join(' / ') }] : []),
     ] : [{ t: '커뮤니티 자료를 받지 못했습니다 (모름 → 0점)' }] }] });
-  if (!pr) { io.busy('VIBE', false); io.say('VIBE', v.summary); }
+  if (!pr) { io.busy('VIBE', false); if (v.summary) io.say('VIBE', v.summary); } // 🩹 v226.15 오류면 빈 말풍선 안 냄 (오류 말은 이미 함)
   // 📏 v206 수치 근거만: AI 애널리스트 코인 점수 중 의견·근거에 숫자가 없는 + 점수는 0 쪽으로 절반 (마이너스·큰 악재 거부권은 그대로 · 재회의 자료는 이미 함)
   try {
     const ngL = [];

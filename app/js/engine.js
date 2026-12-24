@@ -1194,9 +1194,9 @@ export class Engine {
         const tp = bought?.plan && bought.pick ? sizePlan({ price: bought.pick.ticker.price, plan: bought.plan, atrPct: bought.pick.sf?.m5?.atrPct || bought.pick.sim?.atr5 || 0.4, cfg: this.cfg, equity: 1e7, cash: 1e7, scalp: true }) : null;
         logDuel(duelOf(bought ? { ...res, decision: 'BUY', market: bought.market, name: bought.name, pick: bought.pick } : res, snap.picks, needOf(res), Date.now(), { teamPlan: tp, cost: teamCostDiff(day === costDay ? cost0 : {}, cost1, day) }));
       } catch {} }
-      // 🔁 토론까지 가서 사지 않은 코인 기록 (30분 동안 같은 가격이면 다시 토론 안 함)
+      // 🔁 토론까지 가서 사지 않은 코인 기록 (30분 동안 같은 가격이면 다시 토론 안 함) · 🩹 v226.15 AI 오류로 심사 못 한 코인은 기록 안 함 (잠깐 오류로 30분 막히지 않게)
       const now0 = Date.now(), rec = Object.fromEntries(Object.entries(this.st.recentNo || {}).filter(([, r]) => now0 - r.at <= NO_AGAIN_MIN * 60e3));
-      for (const r of [res, ...(res.others || [])]) if (r?.market && r.pick && r.decision && r.decision !== 'BUY') rec[r.market] = { at: now0, px: r.pick.ticker.price, atr: r.pick.f?.atrPct ?? null, ...(suKey(r.pick.su) ? { su: suKey(r.pick.su) } : {}), pass: (res.board?.find(b => b.market === r.market)?.total ?? -99) >= needOf(res) };
+      for (const r of [res, ...(res.others || [])]) if (r?.market && r.pick && r.decision && r.decision !== 'BUY' && r.reason !== 'error') rec[r.market] = { at: now0, px: r.pick.ticker.price, atr: r.pick.f?.atrPct ?? null, ...(suKey(r.pick.su) ? { su: suKey(r.pick.su) } : {}), pass: (res.board?.find(b => b.market === r.market)?.total ?? -99) >= needOf(res) };
       this.st.recentNo = rec;
       this.v175Res?.(res, snap); // 🌏 계산 보기에 김프 한 줄
       this.ui.result(res);

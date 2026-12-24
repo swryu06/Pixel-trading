@@ -16,6 +16,7 @@ import { noteFill, costOf } from './slippage.js'; // 🔀 v200 합침: 체결 �
 import { load, save } from './store.js';
 import * as J from './journal.js';
 import { bookImbalance } from './ta.js';
+import { warnNote } from './market.js'; // 🩹 v226.15
 import { spreadMaxOf } from './upgate.js';
 import { sizePlan } from './risk.js';
 import { bePlusPos } from './entry.js';
@@ -445,7 +446,7 @@ export const methods = {
     const off = J.entryOff(this.cfg, 'chartSig', now, () => ({ market: m, price: this.prices?.[m], stopPct: plan0.stopPct, targetPct: plan0.targetPct, mode: this.cfg.mode }));
     if (off) return { no: `코드 매수 성적 나빠 쉼 (${off.why || '성적'})`, meet: true };
     // 🔧 v222 검사: 다시 읽기가 실패하면 다음에 읽힐 때까지 안 삼 (못 읽음 = 안 삼 · 다시 시도는 1분 간격)
-    if (this.api?.warnings && (!this.csWarn || this.csWarnBad || now - (this.csWarnAt || 0) > 600e3) && !(now - (this.csWarnTry || 0) < 60e3 && this.csWarnBad)) { this.csWarnTry = now; let ok = false; try { const ws = await this.api.warnings(); if (Array.isArray(ws)) { this.csWarn = new Set(ws.map(w => w?.market)); this.csWarnAt = now; ok = true; } } catch { /* 아래 */ } this.csWarnBad = !ok; }
+    if (this.api?.warnings && (!this.csWarn || this.csWarnBad || now - (this.csWarnAt || 0) > 600e3) && !(now - (this.csWarnTry || 0) < 60e3 && this.csWarnBad)) { this.csWarnTry = now; let ok = false; try { const ws = warnNote(await this.api.warnings(), now); if (Array.isArray(ws)) { this.csWarn = new Set(ws.map(w => w?.market)); this.csWarnAt = now; ok = true; } } catch { /* 아래 */ } this.csWarnBad = !ok; }
     if (this.api?.warnings && (!this.csWarn || this.csWarnBad || now - (this.csWarnAt || 0) > CS_WARN_MAX)) return { no: '빗썸 유의 목록을 못 읽음' }; // 🔧 v222 못 읽었거나 30분 넘게 낡으면 안 삼
     if (this.csWarn?.has?.(m)) return { no: '빗썸 유의 종목' };
     // 🔧 검사: 🧨 진짜 하락을 훑기가 안 본 코인도 5분봉으로 봄 (받아 둔 5분봉 · 없으면 1번 받음)

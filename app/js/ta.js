@@ -42,6 +42,7 @@ const r6 = x => Number.isFinite(x) ? +(+x).toPrecision(6) : null;
 
 // 15분봉 + 1시간봉 → 차트 수치 묶음
 // 🩹 v226.15 아직 안 닫힌 마지막 15분봉(시작 + 15분 > 지금)은 거래량 비교(volZ)에서 뺌 (몇 분에 보느냐에 따라 −6 ~ +10 으로 흔들렸음)
+// 🩹 v226.15 단, 점수 기준(+0.7·DIANA ±0.5·Q 무게)은 예전 값에 맞춰져 있어 더 느슨해지지 않게: 예전 값(안 닫힌 봉 포함)과 닫힌 봉 값 중 작은 쪽 → 보너스는 예전보다 같거나 덜 붙음
 export const closedBars = (bars, min = 15, now = Date.now()) => { const k = bars?.at?.(-1), t = k?.t ? Date.parse(String(k.t).slice(0, 19) + '+09:00') : NaN; return Number.isFinite(t) && t + min * 60e3 > now ? bars.slice(0, -1) : bars; };
 export function features(c15, c60, now = Date.now()) {
   const cl = c15.map(k => k.close), price = last(cl);
@@ -65,7 +66,7 @@ export function features(c15, c60, now = Date.now()) {
     adx14: r(lastVal(col.adx_14)), plusDI: r(lastVal(col.plus_di_14)), minusDI: r(lastVal(col.minus_di_14)),
     stochK: r(lastVal(col.stoch_k_14_3)), roc16: r(lastVal(col.roc_16)),
     atr: r(a, 6), atrPct: r(a / price * 100), vwap: r(vwap, 4), vsVwapPct: r(pct(price, vwap)),
-    volZ: r(zscore(closedBars(c15, 15, now).map(k => k.value))), hi24, lo24, posIn24hRange: r((price - lo24) / ((hi24 - lo24) || 1)),
+    volZ: r(Math.min(zscore(c15.map(k => k.value)), zscore(closedBars(c15, 15, now).map(k => k.value)))), hi24, lo24, posIn24hRange: r((price - lo24) / ((hi24 - lo24) || 1)),
     indicators: indicatorBrief(ind),
   };
 }

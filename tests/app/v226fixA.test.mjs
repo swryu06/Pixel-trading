@@ -83,8 +83,8 @@ test('🩹 ② 기찬·민재·영민·AI 재윤 중 한 명이 AI 오류여도 
 });
 
 // ── ③④ AI 요청 시간 초과 · 끊긴 요청 비용 ──
-test('🩹 ③④ AI 요청: 한 번에 최대 3분 · 시간 초과는 다시 안 보냄 · 끊겨서 다시 보낸 요청은 보낸 글 크기로 비용을 추정해 셈', async () => {
-  assert.equal(L.LLM_TIMEOUT_MS, 180e3);
+test('🩹 ③④ AI 요청: 시간 초과 한도 · 시간 초과는 다시 안 보냄 · 끊겨서 다시 보낸 요청은 보낸 글 크기로 비용을 추정해 셈', async () => {
+  assert.equal(L.LLM_TIMEOUT_MS, 300e3);
   let n = 0; const to = Object.assign(new Error('Request timed out.'), { name: 'APIConnectionTimeoutError' });
   await assert.rejects(L.withNetRetry(async () => { n++; throw to; }, [1, 1]), /timed out/); assert.equal(n, 1, '시간 초과는 한 번만');
   n = 0; const drops = [];
@@ -100,7 +100,7 @@ test('🩹 ③④ AI 요청: 한 번에 최대 3분 · 시간 초과는 다시 �
   const one = L.costUSD('claude-opus-5-5', usage);
   assert.equal(sends, 3); assert.equal(tok.netDrop, 2);
   assert.ok(recorded > one + 0.05, `끊긴 요청 추정 비용도 셈 (${recorded} > ${one})`);
-  assert.ok(opts.every(o => o?.timeout === L.LLM_TIMEOUT_MS), 'timeout 옵션');
+  assert.ok(opts.every(o => o?.timeout === L.llmTimeout(16000, false)), 'timeout 옵션');
 });
 
 // ── ⑤ 토론 항상 열기 설명 ──
@@ -206,12 +206,14 @@ test('🌏 ⑱ 김프: pollAll 이 KRW-USDT 시세도 받음 (매매 목록·px 
   assert.match(read('app/js/v175.js'), /last\.usdt > 0 \? \{ \.\.\.px, 'KRW-USDT': last\.usdt \} : px/);
 });
 
-test('📊 ⑲ volZ 는 닫힌 15분봉만 (아직 차는 봉 빼고) → 몇 분에 보든 같은 값', () => {
+test('📊 ⑲ volZ: 아직 차는 봉이 크게 튀어도 닫힌 봉 값보다 안 커짐 (점수 기준은 예전보다 안 느슨 → 예전 값·닫힌 봉 값 중 작은 쪽)', () => {
   const b0 = Date.parse('2026-12-24T01:00:00Z'); // 한국 10:00
   const mk = n => Array.from({ length: n }, (_, i) => { const t = b0 - (n - 1 - i) * 15 * 60e3, v = 1e8 * (1 + 0.2 * Math.sin(i)); return { t: kst(t), open: 100, high: 101, low: 99, close: 100 + Math.sin(i), volume: v / 100, value: v }; });
   const c60 = Array.from({ length: 60 }, (_, i) => ({ t: kst(b0 - (59 - i) * 3600e3), open: 100, high: 101, low: 99, close: 100 + Math.sin(i / 3), volume: 10, value: 1000 }));
   const vz = [1, 5, 10, 14].map(m => { const c = mk(80); c.at(-1).value = 2.5e8 * m / 15; return TA.features(c, c60, b0 + m * 60e3).volZ; });
-  assert.ok(vz.every(v => v === vz[0]), `같은 값 ${vz}`);
+  const cz = +TA.zscore(mk(80).slice(0, -1).map(k => k.value)).toFixed(2);
+  assert.ok(vz.every(v => v <= cz), `닫힌 봉 값(${cz}) 이하 ${vz}`);
+  const c = mk(80); c.at(-1).value = 1e10; assert.equal(TA.features(c, c60, b0 + 60e3).volZ, cz, '차는 봉이 크게 튀어도(+10 같은 값) 닫힌 봉 값');
   const closed = mk(80); assert.equal(TA.closedBars(closed, 15, b0 + 15 * 60e3).length, 80, '시각이 지나 닫힌 봉은 그대로');
   assert.equal(TA.closedBars(closed, 15, b0 + 60e3).length, 79);
 });

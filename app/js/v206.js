@@ -13,6 +13,7 @@ import { spreadMaxOf } from './upgate.js';
 import { sprGate, SPR } from './entry.js';
 import { depthOf } from './thincoin.js';
 import { clBad } from './codelane.js';
+import { laneWarn } from './market.js'; // 🩹 v226.15
 import { NM, nmNear, nmArm, nmBar, nmCheck, nmOn, nmAll, nmSizeK, nmNote, nmLine, nmDue } from './nearmiss.js';
 import { calLine } from './confcal.js';
 import { whyBoard } from './confwhy.js';
@@ -82,7 +83,7 @@ export const methods = {
       if (!bar) { if (now - nmDue(w.at) > NM.waitMs) return miss('닫힌 5분봉 못 받음'); return null; }
       const rd = (this.cfg.chartScalp !== 'off' && rdBlocked(w.m, now) > now) || (suOn(this.cfg) && rdNow(bars, w.m, now) > now);
       let bad = clBad(w.m, w.name, S.load('newsCache', null), S.load('newsLog', null) || [], now);
-      if (!bad && this.api?.warnings) { let ws = null; try { ws = await this.api.warnings(); } catch { ws = null; } if (!Array.isArray(ws)) bad = '빗썸 유의 목록을 못 읽음'; else if (ws.some(x => x?.market === w.m)) bad = '빗썸 유의 종목'; } // 🔧 v222 못 읽으면 안 삼
+      if (!bad && this.api?.warnings) bad = await laneWarn(this.api, w.m); // 🩹 v226.15 유의 기억 갱신 · 투자유의도 // 🔧 v222 못 읽으면 안 삼
       const ob = await this.api.orderbook([w.m]).catch(() => null), u = ob?.[0]?.orderbook_units?.[0];
       const sp = bookImbalance(ob?.[0])?.spreadPct, ask = +u?.ask_price, rt = roundTripPct(this.cfg);
       let spr = false; try { const gt = sprGate(this.cfg, now), rr = sp / w.stopPct; spr = !!(gt.on && rr > SPR.min && rr > gt.cut); } catch { spr = false; }

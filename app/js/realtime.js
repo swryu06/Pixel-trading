@@ -96,7 +96,7 @@ export class LiveBars {
     let closed = null;
     if (c && k > c.k) { closed = this.close(m); }
     const b = this.cur[m];
-    if (!b) this.cur[m] = { m, k, t0: barStart(k), o: px, h: px, l: px, c: px, n: 1, ep, at: ts, ...((!c && this.done[m] == null && ts - barStart(k) > LB_PART_MS) || since - barStart(k) > LB_PART_MS ? { part: 1 } : {}) }; // 🩹 v226.15 처음 본 코인의 첫 봉이 봉 중간부터면 '일부만 본 봉' (닫혀도 안 내보냄)
+    if (!b) this.cur[m] = { m, k, t0: barStart(k), o: px, h: px, l: px, c: px, n: 1, ep, at: ts, ...((since > 0 ? since - barStart(k) > LB_PART_MS : !c && this.done[m] == null && ts - barStart(k) > LB_PART_MS) ? { part: 1 } : {}) }; // 🩹 받기 시작한 시각을 알면 그것만 봄 (봉 전부터 받았는데 첫 체결이 늦은 한산한 코인은 온전한 봉) // 🩹 v226.15 처음 본 코인의 첫 봉이 봉 중간부터면 '일부만 본 봉' (닫혀도 안 내보냄)
     else { b.h = Math.max(b.h, px); b.l = Math.min(b.l, px); b.c = px; b.n++; b.at = ts; if (b.ep !== ep) b.ep = -1; } // 연결이 바뀐 봉은 끊김 있음 표시
     return closed;
   }

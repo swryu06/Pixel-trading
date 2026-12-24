@@ -23,7 +23,7 @@
 import { load, save, roWatch } from './store.js';
 import { statA, aggSum, verdict } from './robust.js';
 import { liveSetup, suState, evStat, SU_IDS, SU_KO, capOf, suCapOf, stopCapOf, coinArr, colsOf } from './setups.js';
-import { isStable, coinPick } from './market.js';
+import { isStable, coinPick, warnNote } from './market.js';
 import { normCandles } from './ta.js';
 import { roundTripPct } from './risk.js';
 import { costOf } from './slippage.js';
@@ -560,7 +560,7 @@ export const methods = {
   async deskWarnLoad(now = Date.now(), force = false) {
     if (!force && this.dkWarn && now - this.dkWarn.at < DK.warnMs) return this.dkWarn;
     if (!this.api?.warnings) return this.dkWarn || null;
-    let ws = null; try { ws = await this.api.warnings(); } catch { ws = null; }
+    let ws = null; try { ws = warnNote(await this.api.warnings(), now); } catch { ws = null; } // 🩹 v226.15 유의 기억도 갱신
     if (Array.isArray(ws)) this.dkWarn = { at: now, set: new Set(ws.map(w => w?.market).filter(Boolean)) };
     return this.dkWarn || null;
   },

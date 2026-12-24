@@ -108,8 +108,10 @@ export const NET_WAITS = [10e3, 20e3];
 // 💳 Anthropic API 충전금 부족 (400 "credit balance is too low")
 export const isCreditErr = e => /credit balance is too low/i.test(e?.message || String(e || ''));
 export const isNetErr = e => !e?.status && (e?.name === 'APIConnectionError' || e?.name === 'APIConnectionTimeoutError' || /connection|network|fetch|timed? ?out|load failed/i.test(e?.message || ''));
-// ⏱ v226.15 한 번 요청에 기다리는 최대 시간 (SDK 기본 10분 → 3분). 시간 초과는 다시 보내지 않음 (멈춘 답이 회의를 1시간 넘게 붙잡지 않게)
-export const LLM_TIMEOUT_MS = 180e3;
+// ⏱ v226.15 한 번 요청에 기다리는 최대 시간 (SDK 기본 10분 → 최소 5분). 시간 초과는 다시 안 보냄 (멈춘 답이 회의를 1시간 넘게 붙잡지 않게)
+//  긴 답(생각 포함 max_tokens)·웹 검색은 더 기다림: 토큰당 25ms + 검색 2분 · 최대 10분 (예전에 되던 느린 답을 끊지 않게)
+export const LLM_TIMEOUT_MS = 300e3;
+export const llmTimeout = (maxTokens = 16000, tools = false) => Math.min(600e3, Math.max(LLM_TIMEOUT_MS, (Number(maxTokens) || 0) * 25) + (tools ? 120e3 : 0));
 export const isTimeoutErr = e => !e?.status && (e?.name === 'APIConnectionTimeoutError' || /timed? ?out/i.test(e?.message || ''));
 // onDrop: 끊긴 요청을 다시 보내기 직전에 부름 (💸 끊긴 요청도 청구됐을 수 있어 비용을 추정해 셈)
 export async function withNetRetry(fn, waits = NET_WAITS, onDrop = null) {
@@ -213,9 +215,10 @@ export class LLM {
         ...(noThink ? thinkOff(model) : {}),
         // 생각을 끈 요청(between_tools)은 대체 모델이 못 받을 수 있어 대체 모델 없이 보냄 (실패하면 코드 규칙으로)
         ...(model.startsWith('claude-haiku') || (noThink && model === 'claude-sonnet-5-5') ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }),
-      }, { timeout: this.timeoutMs ?? LLM_TIMEOUT_MS });
+      }, { timeout: this.timeoutMs ?? llmTimeout(maxTokens, !!tools) });
       try { res = await withNetRetry(req, this.netWaits, drop); }
       catch (e) {
+        if (isNetErr(e)) { try { drop(); } catch { /* 셈 실패는 원래 오류를 가리지 않음 */ } } // 💸 v226.15 마지막 끊김·시간 초과도 청구됐을 수 있어 추정 비용에 셈
         if (!(e?.status >= 400 && e?.status < 500) || [401, 403, 429].includes(e?.status)) linkSeen('claude', false, { status: e?.status || 0, err: e?.status ? `HTTP ${e.status}` : '연결 못 함' }); // 🔌 (400 요청 문제·충전금은 불빛 대신 따로 보임)
         if (isFable(model) && fableUnavailable(e) && !blockedFrom(e.message).length) { // 🧠 Fable 을 못 씀 → 이번 실행 동안 Opus 로 (같은 요청 한 번 더)
           this.fableBad = String(e.message || e).slice(0, 120); model = FABLE_BACKUP; output_config = { ...output_config, effort: effort0 };

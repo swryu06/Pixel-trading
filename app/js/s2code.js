@@ -13,6 +13,7 @@ import { rbItem } from './robust.js';
 import { suState, SU_KO, suCapOf } from './setups.js';
 import { clBad, clRate, clBuys, CL } from './codelane.js';
 import { bookImbalance } from './ta.js';
+import { laneWarn } from './market.js'; // 🩹 v226.15
 import { roundTripPct } from './risk.js';
 import { spreadMaxOf } from './upgate.js';
 import { sprGate, SPR } from './entry.js';
@@ -63,7 +64,7 @@ export const methods = {
     const px0 = this.fastPx?.(m, now) || null;
     if (fin(px0) && fin(c.px) && c.px > 0 && Math.abs(px0 / c.px - 1) * 100 > CL.pxDrift) return note('본 가격에서 벌써 움직임');
     let bad = clBad(m, name, S.load('newsCache', null), S.load('newsLog', null) || [], now);
-    if (!bad && this.api?.warnings) { let ws = null; try { ws = await this.api.warnings(); } catch { ws = null; } if (!Array.isArray(ws)) bad = '빗썸 유의 목록을 못 읽음'; else if (ws.some(w => w?.market === m)) bad = '빗썸 유의 종목'; } // 🔧 v222 못 읽으면 안 삼
+    if (!bad && this.api?.warnings) bad = await laneWarn(this.api, m); // 🩹 v226.15 유의 기억 갱신 · 투자유의도 // 🔧 v222 못 읽으면 안 삼
     if (bad) return note(`🚫 ${bad}`);
     const rt = roundTripPct(this.cfg), ob = await this.api.orderbook([m]).catch(() => null), u = ob?.[0]?.orderbook_units?.[0];
     const sp = bookImbalance(ob?.[0])?.spreadPct, ask = +u?.ask_price, spMax = spreadMaxOf(undefined, rt, 'breakout').max;
