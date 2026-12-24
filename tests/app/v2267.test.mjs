@@ -45,3 +45,22 @@ test('🔟 연결: runResearch 는 자리 기대를 넘기지 않음 · README',
   assert.doesNotMatch(ag, /aiPicksOf\([^)]*su\?\.ev/);
   assert.match(read('app/README.md'), /v226\.7/);
 });
+
+test('🔟 rows 있음 + 🎲 시완 추천: 차트 단타 아닌 때와 같은 규칙 (부른 코인 → 시완 추천 → 코드 점수) · 기준에 닿을 때만', () => {
+  const S = Array.from({ length: 6 }, (_, i) => ({ market: `KRW-S${i}`, su: { id: 'bo', ev: 0.5 } }));
+  const R = { market: 'KRW-RI', sim: { ri: 1 } }; // 자리 없음 · 점수 가장 낮음
+  const ps = [...S, R];
+  const rows = [...S.map((p, i) => ({ p, best: 10 - i })), { p: R, best: 3 }];
+  assert.deepEqual(mk(A.aiPicksOf(ps, rows, 3, 5, ev)), ['KRW-S0', 'KRW-S1', 'KRW-S2', 'KRW-S3', 'KRW-RI'], '시완 추천이 기준(3)에 닿으면 코드 점수 순 앞에');
+  assert.deepEqual(mk(A.aiPicksOf(ps, rows, 3, 5, ev)), mk(A.aiPicksOf(ps, rows, 3, 5)), '차트 단타든 아니든 같음');
+  assert.ok(!A.aiPicksOf(ps, rows, 4, 5, ev).includes(R), '기준(4)에 못 닿는 시완 추천은 자리 안 뺏음');
+  S[5].focus = true;
+  assert.deepEqual(mk(A.aiPicksOf(ps, rows, 3, 2, ev)), ['KRW-S5', 'KRW-RI'], '부른 코인이 시완 추천보다 먼저');
+  delete S[5].focus;
+});
+
+test('🔟 코드 점수 같으면 rows 순서 그대로 (안정 정렬 · 자리 기대 안 봄)', () => {
+  const ps = Array.from({ length: 4 }, (_, i) => ({ market: `KRW-T${i}`, su: { id: 'pb', ev: i / 10 } }));
+  const rows = [2, 0, 3, 1].map(i => ({ p: ps[i], best: 5 }));
+  assert.deepEqual(mk(A.aiPicksOf(ps, rows, 1, 2, ev)), ['KRW-T0', 'KRW-T2'], 'rows 앞 2개(T2·T0) · 원래 순서로 돌려줌');
+});
