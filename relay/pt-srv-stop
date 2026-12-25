@@ -20,7 +20,7 @@ go() {
   else $SYSTEMCTL stop pt-srv && echo "✅ 서버 프로그램 꺼짐 · 다시 켜기: sudo systemctl start pt-srv"; fi
 }
 if [ ! -f "$FLAG" ]; then
-  echo "📱 ☁️ 서버 모드 꺼짐 (폰이 매매) → 끕니다"; go; exit 0
+  echo "📱 서버 모드 꺼짐 (폰이 매매) → 서버 프로그램을 끕니다"; go; exit 0
 fi
 # 보유 수 (토큰은 표준 입력으로 · 명령줄에 안 보이게)
 TOK=$(cat "${PT_TOKEN_FILE:-/etc/pt-srv/srv-token}" 2>/dev/null || true)

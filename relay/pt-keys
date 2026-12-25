@@ -36,7 +36,7 @@ umask 077
 TMP="$F.tmp.$$"
 # 값은 환경 변수로만 넘김 (명령줄 ps 에 안 보이게) · 예전과 같으면 종료 코드 3 (서버를 건드리지 않음)
 # 🧰 빗썸 키 확인: 잔고 조회(읽기만) 한 번 · 키가 틀리면 저장 안 함 (종료 코드 4) · 허용 IP 문제·연결 문제는 알려 주고 저장
-PT_F="$F" PT_TMP="$TMP" node -e '
+PT_IP=$(cat /var/lib/pt-relay/ip 2>/dev/null | tr -cd '0-9.' | head -c 15) PT_F="$F" PT_TMP="$TMP" node -e '
 (async () => {
 const fs = require("fs"), crypto = require("crypto");
 const F = process.env.PT_F, TMP = process.env.PT_TMP;
@@ -59,7 +59,7 @@ try {
   let j = null; try { j = await r.json(); } catch {}
   const name = String(j?.error?.name || "").slice(0, 40), msg = String(j?.error?.message || "");
   if (r.ok) chk = "✅ 빗썸 키 확인됨 (잔고 조회 OK)";
-  else if (/ip/i.test(name + " " + msg)) chk = "⚠ 빗썸 허용 IP 에 이 서버 IP 가 없어요 → 빗썸 API 관리에서 넣어 주세요 (" + name + ")";
+  else if (/ip/i.test(name + " " + msg)) chk = "⚠ 빗썸 허용 IP 에 이 서버 IP" + (process.env.PT_IP ? " (" + process.env.PT_IP + ")" : "") + " 가 없어요 (" + name + ") · 키는 저장함\n   → 빗썸 → API 관리 → 허용 IP 에 넣은 뒤 sudo pt-keys (Enter 만 5번) 로 다시 확인"; // 🔧 리허설 2: 무슨 IP · 다음 할 일
   else if (r.status === 401 || r.status === 403) {
     console.error("❌ 빗썸 키가 틀렸어요 (" + (name || r.status) + "). 빗썸 API 관리에서 Access·Secret 을 다시 복사해 sudo pt-keys 를 다시 돌려 주세요.");
     if (!same) process.exit(4);

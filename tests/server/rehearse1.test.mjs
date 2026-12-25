@@ -149,7 +149,7 @@ test('🔧 pt-srv-status: 서비스 줄 하나 (activating + 없음 두 줄 아�
     const env = { PT_FLAG_DIR: fd, PT_SRV_URL: R.url, PT_TOKEN_FILE: path.join(D, 'none'), PT_SYSTEMCTL: fake, PT_SRV_DIR: sd };
     body = { ok: false, err: '앱 준비 중', v: 'srv-5.1', up: 90, mode: { on: false }, appFail: 3, appFailWhy: '인증서 문제' };
     let r = await runA('relay/pt-srv-status', [], env);
-    assert.match(r.out, /^서비스: activating · 전달 서버: active$/m); assert.doesNotMatch(r.out, /^없음/m);
+    assert.match(r.out, /^서비스: 켜지는 중 · 전달 서버: 켜짐$/m); assert.doesNotMatch(r.out, /^없음/m);
     assert.match(r.out, /⚠ 서버 프로그램 파일이 없어요 \(설치가 중간에 끊겼어요\) → 설치 한 줄을 다시/);
     assert.match(r.out, /⚠ 앱을 못 열어요 \(3번 실패 · 인증서 문제 · 저절로 다시 시도 중\) → GitHub 접속 문제일 수 있어요 · 10분 뒤 다시 확인/);
     writeFileSync(path.join(sd, 'runner.mjs'), '');

@@ -30,7 +30,7 @@ let s = ""; process.stdin.on("data", d => s += d).on("end", () => {
 }
 
 case "${1:-}" in
-  '')
+  ''|status|상태)  # 🔧 리허설 2: pt-fence status 도 (다른 도구 이름이 pt-srv-status 라 치기 쉬움)
     set -f; set -- $(pos)
     if [ -f "$FLAG" ]; then
       echo "☁️ 서버 모드: 켜짐 (서버가 매매 · 폰은 보기·🆘 매도만) · 보유 ${1:-?}개 · 번호 ${3:--}"
