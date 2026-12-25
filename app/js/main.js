@@ -123,7 +123,7 @@ import { chiefLog } from './chief.js';
 import { mountV201 } from './fulltest.js'; // 🔬📊🛡 v201 수빈 연구 · 90일 전체 시험 · 안전망 카드 // 🧑‍💼 실장 일일 보고
 import { dueDay, grState, dailyTick, manualReview, makePlayer, grCard, scriptHead } from './groupreview.js'; // 🗣 v220 단체 복기 회의 + 🎬 다시 보기 (코드만 · AI 0원)
 import { isSrvHost, makeSrvHost, restoreRun, makeEmit, srvIdle } from './srvhost.js'; // ☁️ v226 서버 쪽 고리 (서버에서 24시간) · ☁️ v228 proto 2 (사건 보내기)
-import { makeAutoBak, abLine, abRow, AB, AB_MSG, kstDay as abDay, kstHM as abHM } from './autobak.js'; // 💾 v228.17 자동 백업
+import { makeAutoBak, abLine, abRow, AB, AB_MSG, kstDay as abDay, kstHM as abHM, lastTradeAt as abLastTrade } from './autobak.js'; // 💾 v228.17 자동 백업
 import { makeViewer, VMSG } from './viewer.js'; // ☁️ v228 서버 모드: 보기만 폰 (실시간 · 버튼은 서버로)
 import { makeDataUse, dataLine } from './datause.js'; // 📶 v228 데이터 사용량
 import { loadOn, SM_MSG, fenceNow, offCost, offCostText, SRV_INSTALL_CMD } from './srvmode.js'; // ☁️ v228 서버 모드 켜기·끄기
@@ -638,7 +638,16 @@ async function saveBackup() {
 }
 // 💾 v228.17 자동 백업 (autobak.js) · 실행기는 아래 (서버 모드 폰 · 서버 페이지가 정해진 뒤)
 let autoBak = null;
-const abBefore = async kind => { try { return await Promise.race([Promise.resolve(autoBak?.before(kind)), new Promise(r => setTimeout(() => r(null), 8000))]); } catch { return null; } };
+// 🔧 v228.18 되돌리기 전은 넉넉히 기다림 (하던 매일 사본이 끝나길 9초 · 큰 기록 gzip) · 못 만들면 부르는 쪽이 대표님께 물음
+const abBefore = async kind => { try { return await Promise.race([Promise.resolve(autoBak?.before(kind)), new Promise(r => setTimeout(() => r(null), kind === 'rst' ? 90e3 : 8000))]); } catch { return null; } };
+const AB_NOPRE = '💾 되돌리기 전 사본을 못 만들었어요. 그래도 되돌릴까요? (지금 기록은 따로 안 남아요 · 먼저 💾 백업 파일 저장을 권해요)';
+// 되돌리기 전 사본 → (못 만들면 물음) → 주문·회의가 그사이 시작됐는지 다시 봄 → true 면 되돌려도 됨
+async function abPreRestore(say) {
+  const pre = await abBefore('rst');
+  if (!pre && !confirm(AB_NOPRE)) { say('되돌리기를 멈췄어요 (기록은 그대로)'); return false; }
+  if (updBusy(engine) || !srvIdle(engine)) { say(AB_MSG.busy); return false; } // 기다리는 사이 엔진이 주문을 시작했을 수 있음 (update.js 처럼 한 번 더)
+  return true;
+}
 function abPaint() {
   const el = $('#ab-box'); if (!el || !autoBak) return;
   const s = autoBak.status(), sm = !!viewer?.on, now = Date.now();
@@ -665,7 +674,7 @@ async function abClick(ev) {
     if (!confirm(AB_MSG.ask(when))) return;
     const obj = await autoBak.getObj(id); if (!obj) { say(AB_MSG.gone); return; }
     say('💾 지금 기록을 먼저 남기는 중…');
-    await abBefore('rst');
+    if (!(await abPreRestore(say))) return;
     applyRestore(obj, say);
   }
 }
@@ -673,9 +682,10 @@ try { $('#ab-box')?.addEventListener('click', e => { abClick(e).catch(err => { c
 async function loadBackup(file) {
   if (viewer?.on) { bkMsg(VMSG.importBlock); return; } // ☁️ v228 서버 모드: 서버 기록이 진짜
   if (S.bigRO()) { bkMsg('💽 다른 창에서 이 앱이 켜져 있어 이 창에선 불러올 수 없어요 · 다른 창을 닫으면 이 창이 이어받아요 (잠시 뒤 다시)'); return; } // 🔧 v180 재검사: 읽기만 하는 창은 큰 기록을 못 써 불러온 기록이 사라짐
+  if (updBusy(engine) || !srvIdle(engine)) { bkMsg(AB_MSG.busy); return; } // 🔧 v228.18 주문·회의 중엔 불러오지 않음
   let obj; try { obj = JSON.parse(await file.text()); } catch { $('#bk-msg').textContent = '✗ 파일을 읽지 못했습니다.'; return; }
   if (obj?.app && !confirm(`${kstDay(obj.at) || String(obj.at || '').slice(0, 10)} 백업으로 기록을 덮어씁니다. 지금 보유 코인·키·가상/실전 모드·전달 서버는 그대로 둡니다. 계속할까요?`)) return;
-  if (obj?.app) await abBefore('rst'); // 💾 v228.17 되돌리기 전 자동 백업 (지금 기록)
+  if (obj?.app) { $('#bk-msg').textContent = '💾 지금 기록을 먼저 남기는 중…'; if (!(await abPreRestore(t => { $('#bk-msg').textContent = t; }))) return; } // 💾 v228.17 되돌리기 전 자동 백업 (지금 기록) · 🔧 v228.18 못 만들면 물음 · 주문 다시 봄
   applyRestore(obj, t => { $('#bk-msg').textContent = t; });
 }
 // 백업 글로 기록 덮어쓰기 → 다시 시작 (📂 불러오기 · 💾 자동 백업 '이걸로 되돌리기' 같이 씀)
@@ -2209,7 +2219,8 @@ const viewer = SRV_HOST ? null : (() => { try {
 } catch (e) { console.error(e); return null; } })();
 // 💾 v228.17 자동 백업 실행기: 엔진이 도는 기기(폰 · 서버 안의 앱)는 하루 한 번 사본 · ☁️ 서버 모드 폰은 서버 사본을 하루 한 번 받음 (주문·회의 중엔 안 함)
 try {
-  autoBak = makeAutoBak({ S, cfg: () => engine.cfg, busy: () => updBusy(engine) || (srvIdle(engine) ? '' : '주문'), phase: () => engine.ph().phase, ver: () => APP_V,
+  let abLT = { at: 0, v: 0 }; // 🔧 v228.18 마지막 거래 시각 (1분 보관 · 근무 뒤 사본·🔔 알림용)
+  autoBak = makeAutoBak({ S, cfg: () => engine.cfg, lastTrade: () => { const t = Date.now(); if (t - abLT.at > 60e3) abLT = { at: t, v: abLastTrade(J.trades()) }; return abLT.v; }, busy: () => updBusy(engine) || (srvIdle(engine) ? '' : '주문'), phase: () => engine.ph().phase, ver: () => APP_V,
     srv: () => (viewer?.on && viewer.link ? { link: viewer.link } : null), srvBusy: () => { try { return !!(viewer?.offing || viewer?.waiting); } catch { return true; } },
     log: t => pushLog('SYS', t), onChange: () => abPaint() });
   autoBak.load().then(() => abPaint()).catch(() => {});

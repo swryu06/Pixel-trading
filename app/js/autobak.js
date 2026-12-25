@@ -8,7 +8,7 @@
 //  · 크기: 너무 크면(AB.rawCap) 다시 쌓이는 큰 기록(장면·이때 샀다면·뉴스·대화…)부터 빼고 · 그래도 크면 안 만들고 알림 · 거래 기록·보유는 절대 안 지움
 //  · ☁️ 서버 모드 폰: 하루 한 번 서버의 가장 새 자동 백업을 조각으로 받아(ackAudit 'KRW-ZZBK…' 터널 · viewdata.js 와 같은 길 · 서버 프로그램 안 바꿈)
 //    지문(fnv2) 확인 → 이 폰 키 값으로 한 번 더 찾기 → 이 폰 큰 저장소에 7개까지 · 다른 서버·텔레그램으로는 절대 안 보냄
-import { makeBackup, BACKUP_APP, SECRET_KEYS } from './backup.js';
+import { makeBackup, BACKUP_APP, SECRET_KEYS, LEVER_KEYS } from './backup.js';
 import { encode, decode, b64u, joinItem, secretVals, leakIn } from './migrate.js';
 import { openKV } from './idb.js';
 import { fnv2 } from './synccore.js';
@@ -16,14 +16,15 @@ import { tag6 } from './viewdata.js';
 
 export const AB_DB = 'ptbak';
 export const AB = Object.freeze({
-  keepDay: 7, keepPre: 3, keepSrv: 7,
+  keepDay: 7, keepPre: 3, keepRst: 3, keepSrv: 7, failGapMs: 3 * 3600e3, // 🔧 v228.18 되돌리기 전(rst)은 새 버전 전(upd·ver)과 따로 3개 · 못 만들면 3시간 쉼
   dayMs: 24 * 3600e3, preGapMs: 10 * 60e3, tickMs: 60e3,
   rawCap: 48 * 1024 * 1024, zCap: 16 * 1024 * 1024, storeCap: 160 * 1024 * 1024,
   part: 30000, maxParts: 600, pullGapMs: 30 * 60e3, oldGapMs: 6 * 3600e3, tries: 3, verMs: 180e3,
 });
-export const KIND_KO = Object.freeze({ day: '매일', upd: '새 버전 전', rst: '되돌리기 전', srv: '서버에서 받음' });
+export const KIND_KO = Object.freeze({ day: '매일', upd: '새 버전 전', ver: '새 버전 뒤 첫', rst: '되돌리기 전', srv: '서버에서 받음' }); // 🔧 v228.18 ver: 다시 켜져 새 버전이 된 뒤 처음 (이미 새 버전으로 옮긴 기록)
 // 너무 클 때 먼저 빼는 기록 (다시 쌓이거나 화면용 · 큰 순서로) — 거래 일지·보유·설정·교훈·수칙은 절대 안 뺌
-export const AB_DROP = Object.freeze(['scene2', 'iftrail', 'newsLog', 'newsLogCn', 'themeLog', 'meetings', 'sellmeets', 'asks', 'chiefLog', 'makerLog', 'simcal', 'eqsnap', 'deskLog', 'bigLog']);
+//  🔧 v228.18 증명 장치 기록(backup.js LEVER_KEYS · 🐘 bigLog 등)은 절대 안 뺌: 빠진 사본으로 되돌리면 지금 폰의 증명 기록이 지워짐
+export const AB_DROP = Object.freeze(['scene2', 'iftrail', 'newsLog', 'newsLogCn', 'themeLog', 'meetings', 'sellmeets', 'asks', 'chiefLog', 'makerLog', 'simcal', 'eqsnap', 'deskLog'].filter(k => !LEVER_KEYS.includes(k)));
 const NEVER_DROP = new Set(['journal', 'settings', 'lessons', 'outcomes', 'rules', 'idSeq']);
 export const kstDay = ms => (Number.isFinite(+ms) ? new Date(+ms + 9 * 3600e3).toISOString().slice(0, 10) : '');
 export const kstHM = ms => new Date(+ms + 9 * 3600e3).toISOString().slice(11, 16);
@@ -39,7 +40,9 @@ export function buildCopy({ ls, cfg, now = Date.now(), rawCap = AB.rawCap } = {}
   let raw = JSON.stringify(obj);
   if (raw.length > rawCap) {
     const cands = AB_DROP.filter(k => typeof obj.data[k] === 'string').sort((a, b) => obj.data[b].length - obj.data[a].length);
-    for (const k of cands) { if (raw.length <= rawCap) break; if (NEVER_DROP.has(k)) continue; delete obj.data[k]; trimmed.push(k); raw = JSON.stringify(obj); }
+    // 🔧 v228.18 뺄 때마다 전체를 다시 글로 만들지 않고 크기만 빼서 셈 (주문하는 기기의 화면 줄을 오래 안 막게) · 끝에 한 번만 다시 만듦
+    let len = raw.length;
+    for (const k of cands) { if (len <= rawCap) break; if (NEVER_DROP.has(k) || LEVER_KEYS.includes(k)) continue; len -= JSON.stringify(k).length + JSON.stringify(obj.data[k]).length + 2; delete obj.data[k]; trimmed.push(k); }
     if (trimmed.length) obj.trim = trimmed;
     raw = JSON.stringify(obj);
     if (raw.length > rawCap) return { obj: null, raw: '', dropped, trimmed, skip: 'big' };
@@ -49,12 +52,13 @@ export function buildCopy({ ls, cfg, now = Date.now(), rawCap = AB.rawCap } = {}
 }
 
 // ── 보관 개수 (순수): 매일 7 · 새 버전 전/되돌리기 전 합쳐 3 · 서버에서 받은 것 7 → { keep, drop } (최신이 앞)
-export function prune(list, { keepDay = AB.keepDay, keepPre = AB.keepPre, keepSrv = AB.keepSrv } = {}) {
-  const by = [...(list || [])].sort((a, b) => b.at - a.at), keep = [], drop = [], n = { day: 0, pre: 0, srv: 0 };
+export function prune(list, { keepDay = AB.keepDay, keepPre = AB.keepPre, keepRst = AB.keepRst, keepSrv = AB.keepSrv } = {}) {
+  const by = [...(list || [])].sort((a, b) => b.at - a.at), keep = [], drop = [], n = { day: 0, pre: 0, rst: 0, srv: 0 }, days = new Set();
   for (const m of by) {
-    const g = m.kind === 'day' ? 'day' : m.kind === 'srv' ? 'srv' : 'pre';
-    const lim = g === 'day' ? keepDay : g === 'srv' ? keepSrv : keepPre;
-    if (n[g] < lim) { n[g]++; keep.push(m); } else drop.push(m);
+    const g = m.kind === 'day' || m.kind === 'srv' || m.kind === 'rst' ? m.kind : 'pre'; // 🔧 v228.18 되돌리기 전은 따로 셈 (새 버전이 하루 여러 번 나와도 안 밀려남)
+    const lim = g === 'day' ? keepDay : g === 'srv' ? keepSrv : g === 'rst' ? keepRst : keepPre;
+    if (g === 'day' && m.day && days.has(m.day)) { drop.push(m); continue; } // 🔧 v228.18 같은 날 매일 사본은 가장 새 것 하나 (근무 뒤 다시 만든 것)
+    if (n[g] < lim) { n[g]++; keep.push(m); if (g === 'day' && m.day) days.add(m.day); } else drop.push(m);
   }
   return { keep, drop };
 }
@@ -67,17 +71,23 @@ export function capStore(list, { cap = AB.storeCap, keepId = '' } = {}) {
 }
 
 // ── 언제 만들지 (순수): 켜짐 · 한가함 · 오늘 매일 사본 없음 · (근무 끝 'off' 또는 지난 매일 사본에서 24시간)
-export function dayDue(list, { now = Date.now(), phase = '', idle = true, on = true } = {}) {
+//  🔧 v228.18 오늘 사본이 있어도 그 뒤에 끝난 거래가 있으면(lastTrade) 근무 끝('off')에 한 번 더 (아침 사본엔 오늘 거래가 없음)
+//  · failAt: 방금 못 만들었으면 AB.failGapMs 동안 다시 안 만듦 (매분 크게 만들고 알림하지 않게)
+export function dayDue(list, { now = Date.now(), phase = '', idle = true, on = true, lastTrade = 0, failAt = 0 } = {}) {
   if (!on || !idle) return false;
+  if (+failAt && now - +failAt < AB.failGapMs) return false;
   const days = (list || []).filter(m => m.kind === 'day').sort((a, b) => b.at - a.at), last = days[0];
   if (!last) return true;
-  if (last.day === kstDay(now)) return false;
+  if (last.day === kstDay(now)) return phase === 'off' && +lastTrade > +last.at && now - last.at >= AB.preGapMs;
   return phase === 'off' || now - last.at >= AB.dayMs;
 }
 // 같은 종류 사본을 방금(10분 안) 만들었으면 또 안 만듦
 export const preDue = (list, kind, now = Date.now()) => !(list || []).some(m => m.kind === kind && now - m.at < AB.preGapMs);
 // 오늘 자동 백업이 있는 날 (🔔 '오늘 기록 백업' 알림을 안 띄움)
-export function lastDay(list, srvList = []) { let at = 0; for (const m of [...(list || []), ...(srvList || [])]) if (+m.at > at) at = +m.at; return at ? kstDay(at) : ''; }
+//  🔧 v228.18 가장 새 사본이 마지막 거래보다 앞이면 '' (그 거래는 아직 어느 사본에도 없음 → 알림 그대로)
+export function lastDay(list, srvList = [], lastTrade = 0) { let at = 0; for (const m of [...(list || []), ...(srvList || [])]) if (+m.at > at) at = +m.at; return at && at >= (+lastTrade || 0) ? kstDay(at) : ''; }
+// 일지 마지막 거래 시각 (끝에서 몇 개만 · 일지는 시간 순서로 쌓임)
+export function lastTradeAt(trades) { let at = 0; const a = Array.isArray(trades) ? trades : []; for (let i = Math.max(0, a.length - 20); i < a.length; i++) { const t = a[i], v = Date.parse(t?.at) || +t?.at || 0; if (v > at) at = v; } return at; }
 
 // ── 터널 이름 (A-Z0-9 · 서버 프로그램의 코인 이름 모양 'KRW-' + 20자 안) ──
 export const BK_PRE = 'KRW-ZZBK';
@@ -107,9 +117,15 @@ export function checkIn(raw, vals = []) {
 //  S: store.js (backupLS) · cfg(): 이 기기 설정 · busy(): '' 이면 한가 (update.js updBusy) · phase(): 근무 단계
 //  srv(): ☁️ 서버 모드 폰이면 { link } (link.vdPost(m) → {j:{run}}) · 아니면 null · srvBusy(): 켜기/끄기 중
 //  open(): 백업 DB 열기 (시험: 가짜) · log(t): 대화 기록
-export function makeAutoBak({ S, cfg = () => ({}), busy = () => '', phase = () => '', ver = () => '', srv = () => null, srvBusy = () => false,
+//  🔧 v228.18 lastTrade(): 마지막 거래 시각 · canUnz(): 이 기기가 gzip 을 풀 수 있나 (아이폰 16.4 전은 못 품)
+export function makeAutoBak({ S, cfg = () => ({}), busy = () => '', phase = () => '', ver = () => '', srv = () => null, srvBusy = () => false, lastTrade = () => 0,
+  canUnz = () => typeof globalThis.DecompressionStream === 'function',
   factory = globalThis.indexedDB, open = null, now = () => Date.now(), log = () => {}, gz, wait = ms => new Promise(r => setTimeout(r, ms)), onChange = () => {} } = {}) {
   let db = null, opening = null, idx = { v: 1, list: [], pull: { day: '', at: 0, tryAt: 0, srv: [], old: 0, err: '' } }, loaded = false, working = false, lastErr = '', lastSkip = '';
+  let failAt = 0; const said = new Set(); // 🔧 v228.18 매일 사본을 못 만든 때 · 같은 날 같은 알림은 한 번만
+  const ro = () => { try { return !!S?.bigRO?.(); } catch { return false; } }; // 🔧 v228.18 다른 창이 주인이면 이 창은 백업 안 만듦 (목록을 서로 덮어쓰지 않게)
+  const lt = () => { try { return +lastTrade() || 0; } catch { return 0; } };
+  const sayOnce = t => { const k = kstDay(now()) + t; if (said.has(k)) return; said.add(k); log(t); };
   const on = () => { try { return cfg()?.autoBak !== false; } catch { return true; } };
   async function kv() {
     if (db) return db;
@@ -122,7 +138,7 @@ export function makeAutoBak({ S, cfg = () => ({}), busy = () => '', phase = () =
     if (o && typeof o === 'object' && Array.isArray(o.list)) idx = { v: 1, ver: typeof o.ver === 'string' ? o.ver : '', list: o.list.filter(okMeta), pull: { ...idx.pull, ...(o.pull && typeof o.pull === 'object' ? o.pull : {}) } };
     loaded = true; return idx;
   }
-  const saveIdx = (put = {}, del = []) => kv().then(d => d.putMany({ ...put, idx: JSON.parse(JSON.stringify(idx)) }, del));
+  const saveIdx = (put = {}, del = [], ix = idx) => kv().then(d => d.putMany({ ...put, idx: JSON.parse(JSON.stringify(ix)) }, del));
   // 사본 하나 넣기 (보관 개수·크기 정리를 같은 거래로)
   async function store(meta, bytes) {
     await load();
@@ -130,31 +146,34 @@ export function makeAutoBak({ S, cfg = () => ({}), busy = () => '', phase = () =
     const p = prune(list), c = capStore(p.keep, { keepId: meta.id });
     const drop = [...p.drop, ...c.drop];
     if (!c.keep.includes(meta)) { lastSkip = 'cap'; return null; }
+    // 🔧 v228.18 저장이 끝난 뒤에야 목록을 바꿈 (저장이 실패하면 없는 사본이 목록에 남아 '오늘 백업함'으로 보이던 것)
+    await saveIdx({ ['c:' + meta.id]: { enc: meta.enc, b: bytes } }, drop.map(m => 'c:' + m.id), { ...idx, list: c.keep });
     idx.list = c.keep;
-    await saveIdx({ ['c:' + meta.id]: { enc: meta.enc, b: bytes } }, drop.map(m => 'c:' + m.id));
     onChange(); return meta;
   }
   // 사본 만들기 (kind: day · upd · rst) · force: 켜짐·한가 검사를 건너뜀 (되돌리기 전 — 대표님이 누름)
   async function take(kind = 'day', { force = false } = {}) {
     for (let i = 0; force && working && i < 30; i++) await wait(300); // 되돌리기 전: 하던 일(매일 사본·받기)이 끝나길 잠깐 기다림
     if (working) return null;
+    if (ro()) { lastSkip = 'ro'; return null; }
     if (!force && (!on() || busy())) return null;
     working = true;
+    const fail = why => { if (kind === 'day') failAt = now(); lastSkip = why; return null; };
     try {
       const t = now(), c = cfg() || {};
       const r = buildCopy({ ls: S.backupLS(), cfg: c, now: t });
-      if (r.dropped.length) log(`💾 자동 백업: ${r.dropped.join('·')} 기록에 키 값이 섞여 있어 그 기록은 빼고 만들었어요`);
-      if (r.trimmed.length) log(`💾 자동 백업: 너무 커서 다시 쌓이는 기록(${r.trimmed.join('·')})은 빼고 만들었어요`);
-      if (r.skip) { lastSkip = r.skip; log(r.skip === 'secret' ? '💾 자동 백업을 안 만들었어요: 키 값이 섞여 있어요' : '💾 자동 백업을 안 만들었어요: 기록이 너무 커요 (거래 기록은 그대로)'); return null; }
+      if (r.dropped.length) sayOnce(`💾 자동 백업: 기록 ${r.dropped.length}개에 키 값이 섞여 있어 그 기록은 빼고 만들었어요`); // 🔧 v228.18 이름 대신 개수 (이름에 키 값이 있을 수 있음)
+      if (r.trimmed.length) sayOnce(`💾 자동 백업: 너무 커서 다시 쌓이는 기록(${r.trimmed.join('·')})은 빼고 만들었어요`);
+      if (r.skip) { sayOnce(r.skip === 'secret' ? '💾 자동 백업을 안 만들었어요: 키 값이 섞여 있어요' : '💾 자동 백업을 안 만들었어요: 기록이 너무 커요 (거래 기록은 그대로)'); return fail(r.skip); }
       if (!force && busy()) return null; // 만드는 사이 주문이 시작됨 → 다음에
       const { enc, bytes } = await (gz || encode)(r.raw);
-      if (bytes.length > AB.zCap) { lastSkip = 'big'; log('💾 자동 백업을 안 만들었어요: 기록이 너무 커요 (거래 기록은 그대로)'); return null; }
+      if (bytes.length > AB.zCap) { sayOnce('💾 자동 백업을 안 만들었어요: 기록이 너무 커요 (거래 기록은 그대로)'); return fail('big'); }
       const h = fnv2(r.raw);
       const meta = { id: tag6(`${t}:${h}:${kind}`), kind, at: t, day: kstDay(t), ver: String(ver() || ''), n: Object.keys(r.obj.data).length, raw: r.raw.length, z: bytes.length, h, enc, ...(r.trimmed.length ? { trim: r.trimmed } : {}) };
       const ok = await store(meta, bytes);
-      if (ok) { lastErr = ''; lastSkip = ''; }
+      if (ok) { lastErr = ''; lastSkip = ''; if (kind === 'day') failAt = 0; } else fail(lastSkip || 'cap');
       return ok;
-    } catch (e) { lastErr = String(e?.message || e).slice(0, 80); return null; } finally { working = false; }
+    } catch (e) { lastErr = String(e?.message || e).slice(0, 80); fail('err'); return null; } finally { working = false; }
   }
   async function getRaw(id) {
     await load();
@@ -207,6 +226,7 @@ export function makeAutoBak({ S, cfg = () => ({}), busy = () => '', phase = () =
     await load();
     const t = now(), P = idx.pull, today = kstDay(t);
     if (!force && P.day === today) return { skip: 'done' };
+    if (!force && P.stop === today) return { skip: 'stop' }; // 🔧 v228.18 같은 이유로 또 깨질 사본은 오늘 다시 안 받음
     if (!force && t - (+P.tryAt || 0) < AB.pullGapMs) return { skip: 'gap' };
     if (!force && +P.old && t - +P.old < AB.oldGapMs) return { skip: 'old' };
     working = true; P.tryAt = t;
@@ -219,6 +239,7 @@ export function makeAutoBak({ S, cfg = () => ({}), busy = () => '', phase = () =
       if (!top) { P.day = today; P.err = ''; await saveIdx(); onChange(); return { ok: true, none: true }; }
       if (idx.list.some(m => m.kind === 'srv' && m.src === top.id)) { P.day = today; P.err = ''; await saveIdx(); onChange(); return { ok: true, have: true }; }
       if (top.np > AB.maxParts) throw new Error('big');
+      if (top.enc === 'gz' && !canUnz()) throw new Error('nogz'); // 🔧 v228.18 못 푸는 기기: 받기 전에 멈춤 (30분마다 통째로 다시 받지 않게)
       const parts = []; let n = 1;
       for (let i = 0; i < n; i++) {
         const mp = mBkPart(top.id, i); if (!mp) throw new Error('bad');
@@ -237,10 +258,14 @@ export function makeAutoBak({ S, cfg = () => ({}), busy = () => '', phase = () =
       const ok = await store(meta, bytes);
       if (ok) { P.day = today; P.err = ''; P.at = t; }
       await saveIdx(); onChange();
-      return ok ? { ok: true, got: meta.id } : { err: 'cap' };
+      if (!ok) throw new Error('cap');
+      return { ok: true, got: meta.id };
     } catch (e) {
       if (e?.old) P.old = t;
       P.err = e?.old ? 'old' : String(e?.message || e).slice(0, 40);
+      // 🔧 v228.18 다시 받아도 똑같이 깨질 이유면 오늘은 그만 ('bad' 는 두 번째부터 · 전달 중 한 번 깨질 수 있음)
+      if (['secret', 'cap', 'big', 'nogz'].includes(P.err)) P.stop = today;
+      else if (P.err === 'bad') { P.bad = P.badDay === today ? (+P.bad || 0) + 1 : 1; P.badDay = today; if (P.bad >= 2) P.stop = today; }
       try { await saveIdx(); } catch { /* 다음에 */ }
       return { err: P.err };
     } finally { working = false; }
@@ -252,15 +277,17 @@ export function makeAutoBak({ S, cfg = () => ({}), busy = () => '', phase = () =
       await load();
       if (!on()) return { skip: 'off' };
       if (srv()) return await pull();
+      if (ro()) return { skip: 'ro' };
       // 새 버전으로 처음 켜짐: 바뀐 판의 첫 사본 (서버는 프로그램이 페이지를 다시 열어 새 버전이 됨 · 다시 열기 전 신호가 없음)
       const v = String(ver() || '');
       if (v && idx.ver !== v) {
         let m = null;
-        if (idx.ver && preDue(idx.list, 'upd', now())) { if (busy()) return { skip: 'busy' }; m = await take('upd'); } // 적용 직전 사본(10분 안)이 있으면 또 안 만듦
+        // 적용 직전 사본(10분 안)이 있으면 또 안 만듦 · 🔧 v228.18 이미 새 버전으로 켜진 뒤라 '새 버전 뒤 첫'(ver) 으로 남김 ('새 버전 전' 이 아님)
+        if (idx.ver && preDue(idx.list, 'upd', now())) { if (busy()) return { skip: 'busy' }; m = await take('ver'); }
         idx.ver = v; await saveIdx(); // 한 판에 한 번만 (못 만들었어도 매분 다시 만들지 않음)
         if (m) return { took: m.id };
       }
-      if (dayDue(idx.list, { now: now(), phase: phase(), idle: !busy(), on: true })) { const m = await take('day'); return { took: m?.id || '' }; }
+      if (dayDue(idx.list, { now: now(), phase: phase(), idle: !busy(), on: true, lastTrade: lt(), failAt })) { const m = await take('day'); return { took: m?.id || '' }; }
       return { skip: 'none' };
     } catch (e) { lastErr = String(e?.message || e).slice(0, 80); return { err: lastErr }; }
   }
@@ -268,10 +295,10 @@ export function makeAutoBak({ S, cfg = () => ({}), busy = () => '', phase = () =
   async function before(kind) {
     try { await load(); if (kind === 'upd' && !preDue(idx.list, 'upd', now())) return null; return await take(kind, { force: kind === 'rst' }); } catch { return null; }
   }
-  async function remove(id) { await load(); idx.list = idx.list.filter(m => m.id !== id); await saveIdx({}, ['c:' + id]); onChange(); }
+  async function remove(id) { await load(); const list = idx.list.filter(m => m.id !== id); await saveIdx({}, ['c:' + id], { ...idx, list }); idx.list = list; onChange(); }
   function status() {
     const list = [...idx.list].sort((a, b) => b.at - a.at), P = idx.pull;
-    return { on: on(), loaded, list, srv: P.srv || [], srvAt: +P.srvAt || 0, pullDay: P.day || '', pullErr: P.err || '', err: lastErr, skip: lastSkip, last: list[0] || null, day: lastDay(list, srv() ? P.srv : []) };
+    return { on: on(), loaded, list, srv: P.srv || [], srvAt: +P.srvAt || 0, pullDay: P.day || '', pullErr: P.err || '', err: lastErr, skip: lastSkip, last: list[0] || null, day: lastDay(list, srv() ? P.srv : [], lt()), failAt };
   }
   return { tick, take, before, pull, tunnel, getRaw, getObj, remove, status, load, get idx() { return idx; } };
 }

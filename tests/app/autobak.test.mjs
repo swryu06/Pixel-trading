@@ -61,11 +61,12 @@ test('💾 키는 절대 안 들어감: 설정 키 칸 · 다른 기록 속에 �
 test('💾 보관: 매일 7 · 새 버전 전/되돌리기 전 3 · 서버에서 받은 7 (오래된 사본부터 · 기록 DB 는 안 건드림)', async () => {
   const g = rig();
   for (let i = 0; i < 10; i++) { g.c.t += 25 * 3600e3; await g.ab.take('day'); }
-  for (let i = 0; i < 5; i++) { g.c.t += 60e3; await g.ab.take(i % 2 ? 'upd' : 'rst', { force: true }); }
+  for (let i = 0; i < 9; i++) { g.c.t += 60e3; await g.ab.take(['upd', 'rst', 'ver'][i % 3], { force: true }); }
   const s = g.ab.status();
   assert.equal(s.list.filter(m => m.kind === 'day').length, 7);
-  assert.equal(s.list.filter(m => m.kind !== 'day').length, 3);
-  assert.equal(allBytes(g.kv).length, 10, '지운 사본 글도 같이 지움');
+  assert.equal(s.list.filter(m => m.kind === 'rst').length, 3, '🔧 v228.18 되돌리기 전은 따로 3개');
+  assert.equal(s.list.filter(m => m.kind === 'upd' || m.kind === 'ver').length, 3);
+  assert.equal(allBytes(g.kv).length, 13, '지운 사본 글도 같이 지움');
   const p = A.prune(Array.from({ length: 9 }, (_, i) => ({ id: 'S' + i, kind: 'srv', at: i })));
   assert.equal(p.keep.length, 7); assert.deepEqual(p.drop.map(m => m.at), [1, 0]);
   const c = A.capStore([{ id: 'a', at: 1, z: 60 }, { id: 'b', at: 2, z: 60 }, { id: 'c', at: 3, z: 60 }], { cap: 100, keepId: 'c' });
@@ -92,9 +93,10 @@ test('💾 언제: 하루 한 번 (근무 끝 또는 24시간) · 주문·회의
   // 되돌리기 전: 대표님이 누름 → 꺼 둬도 만듦
   g.cfg.autoBak = false; assert.ok(await g.ab.before('rst')); g.cfg.autoBak = true;
   // 서버처럼 프로그램이 다시 열어 새 버전이 됨 → 첫 점검에서 '새 버전' 사본
-  g.c.t += 3600e3; g.c.ver = 'v228.18'; const n0 = g.ab.status().list.filter(m => m.kind === 'upd').length;
-  await g.ab.tick(); assert.equal(g.ab.status().list.filter(m => m.kind === 'upd').length, n0 + 1);
-  await g.ab.tick(); assert.equal(g.ab.status().list.filter(m => m.kind === 'upd').length, n0 + 1, '한 번만');
+  g.c.t += 3600e3; g.c.ver = 'v228.18'; const n0 = g.ab.status().list.filter(m => m.kind === 'ver').length;
+  await g.ab.tick(); assert.equal(g.ab.status().list.filter(m => m.kind === 'ver').length, n0 + 1, "🔧 v228.18 '새 버전 뒤 첫' (새 버전 전이 아님)");
+  await g.ab.tick(); assert.equal(g.ab.status().list.filter(m => m.kind === 'ver').length, n0 + 1, '한 번만');
+  assert.equal(A.KIND_KO.ver, '새 버전 뒤 첫');
   // 폰: 적용 직전 사본 → 새 버전으로 다시 켜짐 → 또 안 만듦 (10분 뒤에도)
   g.c.t += 3600e3; assert.ok(await g.ab.before('upd')); const ids0 = g.ab.status().list.map(m => m.id).join();
   g.c.ver = 'v228.20'; g.c.t += 60e3; await g.ab.tick(); g.c.t += 20 * 60e3; await g.ab.tick();
@@ -102,7 +104,7 @@ test('💾 언제: 하루 한 번 (근무 끝 또는 24시간) · 주문·회의
   assert.equal(g.ab.idx.ver, 'v228.20');
   // 주문 중이면 새 버전 사본도 미룸
   const g2 = rig(); await g2.ab.tick(); g2.c.ver = 'v228.19'; g2.c.busy = '주문'; g2.c.t += 3600e3; await g2.ab.tick();
-  assert.equal(g2.ab.status().list.filter(m => m.kind === 'upd').length, 0);
+  assert.equal(g2.ab.status().list.filter(m => m.kind !== 'day').length, 0);
 });
 
 test('💾 gzip 으로 보관 · 풀면 그대로 (지문 확인) · 되돌리기 하면 기록이 돌아옴 (키·모드는 이 폰 값)', async () => {
@@ -227,7 +229,7 @@ test('🔔 오늘 자동 백업이 있으면 \'오늘 기록 백업\' 알림·�
   assert.match(m, /S\.load\('bkDay', ''\) !== date && \(autoBak\?\.status\(\)\.day \|\| ''\) !== date/);
   assert.match(m, /autoDay: \(\) => autoBak\?\.status\(\)\.day/);
   assert.match(m, /pre: \(\) => abBefore\('upd'\)/);
-  assert.match(m, /await abBefore\('rst'\)/);
+  assert.match(m, /const pre = await abBefore\('rst'\);\n  if \(!pre && !confirm\(AB_NOPRE\)\)/, '🔧 v228.18 되돌리기 전 사본을 못 만들면 물음');
   assert.match(m, /bak: \(\) => autoBak/);
   assert.match(m, /if \(viewer\?\.on\) \{ say\(AB_MSG\.srvRestore\); return; \}/, '서버 모드에선 폰에서 서버를 되돌리지 않음');
   assert.match(sh, /if \(name === 'ackAudit' && isBkM\(arg\?\.m\)\)/);
@@ -254,4 +256,119 @@ test('🆕 새 버전 적용 직전 자동 백업 (pre) → 저장 → 멈춤 �
   assert.ok(fire); assert.deepEqual(log2, []); fire();
   for (let i = 0; i < 10; i++) await new Promise(r => setImmediate(r));
   assert.deepEqual(log2, ['reload']);
+});
+
+// ── 🔧 v228.18 자동 백업 검사 결과 고침 ─────────────────────────────────
+test('🔧 v228.18 저장이 실패하면 목록에 없는 사본이 안 남음 · 오늘 백업으로 안 보임 · 지운 사본 글도 그대로 목록에', async () => {
+  const kv = memKV(); let failNext = false; const put0 = kv.putMany;
+  kv.putMany = async (o, del) => { if (failNext) throw new Error('QuotaExceededError'); return put0(o, del); };
+  const g = rig({ kv });
+  for (let i = 0; i < 7; i++) { g.c.t += 25 * 3600e3; assert.ok(await g.ab.take('day')); }
+  const before = g.ab.status().list.map(m => m.id).join();
+  failNext = true; g.c.t += 25 * 3600e3;
+  assert.equal(await g.ab.take('day'), null);
+  const s = g.ab.status();
+  assert.equal(s.list.map(m => m.id).join(), before, '목록 그대로 (지울 사본도 그대로)');
+  assert.notEqual(s.day, A.kstDay(g.c.t), '오늘 백업으로 안 보임');
+  assert.match(s.err, /Quota/);
+  for (const m of s.list) assert.ok(kv.m.has('c:' + m.id), '목록의 사본은 다 읽힘');
+  // 지우기도 같음
+  await assert.rejects(g.ab.remove(s.list[0].id)); assert.equal(g.ab.status().list.length, 7);
+  failNext = false;
+});
+
+test('🔧 v228.18 못 만든 매일 사본은 매분 다시 만들지 않음 (3시간 쉼) · 같은 알림은 하루 한 번', async () => {
+  let builds = 0; const ls = dataLS({ extra: { journal: journal(300) } });
+  const g = rig({ ls }); const bl = g.ls; // 크기 한도 걸리게: gz 결과를 zCap 보다 크게
+  const ab = A.makeAutoBak({ S: { backupLS: () => { builds++; return bl; } }, cfg: () => KEYS, open: async () => memKV(), now: () => g.c.t, log: t => g.c.logs.push(t), phase: () => 'off', gz: async raw => ({ enc: 'raw', bytes: new Uint8Array(A.AB.zCap + 1) }) });
+  for (let i = 0; i < 5; i++) { await ab.tick(); g.c.t += 60e3; }
+  assert.equal(builds, 1, '한 번만 만들어 봄');
+  assert.equal(g.c.logs.filter(t => /너무 커요/.test(t)).length, 1);
+  g.c.t += A.AB.failGapMs; await ab.tick(); assert.equal(builds, 2, '3시간 뒤 다시');
+  assert.equal(g.c.logs.filter(t => /너무 커요/.test(t)).length, 1, '같은 날 같은 알림은 한 번');
+  assert.equal(A.dayDue([], { now: 1e12, failAt: 1e12 - 60e3 }), false);
+  assert.equal(A.dayDue([], { now: 1e12, failAt: 1e12 - A.AB.failGapMs }), true);
+});
+
+test('🔧 v228.18 아침에 만든 오늘 사본 뒤 거래가 끝나면 근무 끝에 다시 · 🔔 알림은 마지막 거래가 사본에 들어갈 때만 끔', async () => {
+  const morning = Date.parse('2026-12-24T03:00:00Z'), trade = Date.parse('2026-12-24T11:00:00Z'), eve = Date.parse('2026-12-24T12:30:00Z');
+  const L = [{ kind: 'day', at: morning, day: A.kstDay(morning) }];
+  assert.equal(A.dayDue(L, { now: eve, phase: 'off', lastTrade: trade }), true, '오늘 거래가 사본 뒤');
+  assert.equal(A.dayDue(L, { now: eve, phase: 'trade', lastTrade: trade }), false, '근무 중엔 기다림');
+  assert.equal(A.dayDue(L, { now: eve, phase: 'off', lastTrade: morning - 1 }), false, '사본 뒤 거래 없음');
+  assert.equal(A.lastDay(L, [], trade), '', '마지막 거래가 사본에 없음 → 알림 그대로');
+  assert.equal(A.lastDay(L, [], morning - 1), A.kstDay(morning));
+  assert.equal(A.lastTradeAt([{ at: '2026-12-24T11:00:00Z' }, { at: 5 }]), trade);
+  // 실행기: 아침 사본 → 거래 → 근무 끝 → 다시 · 같은 날 매일 사본은 새 것 하나만
+  let lt = 0; const kv = memKV();
+  const c = { t: morning, phase: 'off' };
+  const ab = A.makeAutoBak({ S: { backupLS: () => dataLS() }, cfg: () => KEYS, open: async () => kv, now: () => c.t, phase: () => c.phase, lastTrade: () => lt });
+  assert.ok((await ab.tick()).took); assert.equal(ab.status().day, A.kstDay(morning));
+  lt = trade; c.t = trade + 60e3; c.phase = 'trade';
+  assert.equal(ab.status().day, '', '🔔 오늘 기록 백업 알림이 다시 뜸');
+  assert.deepEqual(await ab.tick(), { skip: 'none' });
+  c.t = eve; c.phase = 'off'; assert.ok((await ab.tick()).took);
+  const days = ab.status().list.filter(m => m.kind === 'day');
+  assert.equal(days.length, 1, '같은 날은 하나'); assert.equal(days[0].at, eve);
+  assert.equal(ab.status().day, A.kstDay(eve));
+  assert.equal(allBytes(kv).length, 1);
+  assert.deepEqual(await ab.tick(), { skip: 'none' });
+  const m = read('app/js/main.js'); assert.match(m, /lastTrade: \(\) => \{ const t = Date\.now\(\); if \(t - abLT\.at > 60e3\) abLT = \{ at: t, v: abLastTrade\(J\.trades\(\)\) \}/);
+});
+
+test('🔧 v228.18 되돌리기: 되돌리기 전 사본이 없으면 묻고 · 기다린 뒤 주문 중인지 다시 봄 (두 길 다)', () => {
+  const m = read('app/js/main.js');
+  const f = m.slice(m.indexOf('async function abPreRestore'), m.indexOf('async function abPreRestore') + 500);
+  assert.ok(f.indexOf("abBefore('rst')") < f.indexOf('confirm(AB_NOPRE)'));
+  assert.ok(f.indexOf('confirm(AB_NOPRE)') < f.indexOf('updBusy(engine) || !srvIdle(engine)'));
+  assert.match(m, /if \(!\(await abPreRestore\(say\)\)\) return;\n    applyRestore\(obj, say\);/);
+  const lb = m.slice(m.indexOf('async function loadBackup'), m.indexOf('function applyRestore'));
+  assert.match(lb, /if \(!\(await abPreRestore\(/); assert.match(lb, /updBusy\(engine\) \|\| !srvIdle\(engine\)/);
+  assert.match(m, /kind === 'rst' \? 90e3 : 8000/, '되돌리기 전은 매일 사본 기다림(9초)보다 길게');
+});
+
+test('🔧 v228.18 증명 기록(🐘 bigLog 등)은 크기 때문에 안 빼고 · 예전에 뺀 사본으로 되돌려도 지금 값 그대로', () => {
+  for (const k of B.LEVER_KEYS) assert.ok(!A.AB_DROP.includes(k), k);
+  const ls = dataLS({ extra: { bigLog: JSON.stringify('b'.repeat(6000)), scene2: JSON.stringify('x'.repeat(100)) } });
+  const r = A.buildCopy({ ls, cfg: KEYS, rawCap: 3000 });
+  assert.equal(r.skip, 'big', 'bigLog 를 빼지 않음 → 그래도 크면 안 만듦'); assert.deepEqual(r.trimmed, ['scene2']);
+  // 크기만 빼서 셈 (여러 개)
+  const ls2 = dataLS({ extra: { scene2: JSON.stringify('x'.repeat(3000)), iftrail: JSON.stringify('y'.repeat(2000)), newsLog: JSON.stringify('z'.repeat(50)) } });
+  const r2 = A.buildCopy({ ls: ls2, cfg: KEYS, rawCap: 1500 });
+  assert.ok(!r2.skip); assert.deepEqual(r2.trimmed, ['scene2', 'iftrail']); assert.ok(r2.raw.length <= 1500); assert.ok(r2.obj.data.newsLog);
+  // v228.17 이 bigLog 를 뺀 사본 → 되돌려도 지금 폰 bigLog 그대로 · 사본에 없는 다른 증명 기록은 예전처럼 지움
+  const dst = mkLS({ 'pt.settings': '{}', 'pt.bigLog': '["mine"]', 'pt.evState': '1', 'pt.cfState': '{"a":1}' });
+  const obj = { app: B.BACKUP_APP, at: Date.now(), data: { journal: '[]', settings: '{}' }, trim: ['bigLog'] };
+  const rr = B.restoreBackup(obj, dst); assert.ok(rr.ok);
+  assert.equal(dst.getItem('pt.bigLog'), '["mine"]'); assert.equal(dst.getItem('pt.cfState'), null);
+});
+
+test('🔧 v228.18 폰 받기: gzip 을 못 푸는 폰은 안 받음 · 다시 깨질 이유면 오늘은 그만 (30분마다 통째로 다시 받지 않음)', async () => {
+  const host = rig({ ls: dataLS({ extra: { scene2: JSON.stringify(rnd(90000)) } }) }); await host.ab.take('day');
+  const calls = [];
+  const c = { t: host.c.t + 60e3 };
+  const p = A.makeAutoBak({ S: { backupLS: () => mkLS() }, cfg: () => ({}), open: async () => memKV(), now: () => c.t, srv: () => ({ link: linkTo(host, { calls }) }), canUnz: () => false, wait: async () => {} });
+  assert.equal((await p.tick()).err, 'nogz'); assert.equal(calls.length, 1, '목록만 묻고 조각은 안 받음');
+  c.t += 31 * 60e3; assert.deepEqual(await p.tick(), { skip: 'stop' });
+  // 키 값 섞임 → 오늘 그만 · 다음 날 다시
+  const h2 = rig({ ls: dataLS({ extra: { notes: '"폰 키 PHONE-ONLY-KEY-777"' } }) }); await h2.ab.take('day');
+  const p3 = rig({ ls: mkLS(), srv: { link: linkTo(h2) }, cfg: { bithumbKey: 'PHONE-ONLY-KEY-777' } });
+  assert.equal((await p3.ab.tick()).err, 'secret'); p3.c.t += 31 * 60e3; assert.deepEqual(await p3.ab.tick(), { skip: 'stop' });
+  p3.c.t += 24 * 3600e3; assert.equal((await p3.ab.tick()).err, 'secret');
+  // 깨진 조각: 한 번은 다시 · 두 번째부터 오늘 그만
+  const flip = (m, run) => { if (run.op === 'P' && run.i === 1) { const b = run.b.split(''); b[10] = b[10] === 'A' ? 'B' : 'A'; return { ...run, b: b.join('') }; } return run; };
+  const p1 = rig({ ls: mkLS(), srv: { link: linkTo(host, { mangle: flip }) } }); p1.c.t = host.c.t + 60e3;
+  assert.equal((await p1.ab.tick()).err, 'bad'); p1.c.t += 31 * 60e3;
+  assert.equal((await p1.ab.tick()).err, 'bad'); p1.c.t += 31 * 60e3;
+  assert.deepEqual(await p1.ab.tick(), { skip: 'stop' });
+});
+
+test('🔧 v228.18 다른 창이 주인이면(읽기만) 이 창은 사본을 안 만듦 · 로그에 키 값 섞인 기록 이름 대신 개수', async () => {
+  let ro = true; const kv = memKV();
+  const ab = A.makeAutoBak({ S: { backupLS: () => dataLS(), bigRO: () => ro }, cfg: () => KEYS, open: async () => kv });
+  assert.deepEqual(await ab.tick(), { skip: 'ro' }); assert.equal(await ab.take('day'), null); assert.equal(await ab.before('rst'), null);
+  assert.equal(allBytes(kv).length, 0);
+  ro = false; assert.ok((await ab.tick()).took);
+  const g = rig({ ls: dataLS({ extra: { notes: JSON.stringify(`키 ${KEYS.claudeKey}`) } }) });
+  await g.ab.take('day'); assert.ok(g.c.logs.some(t => /기록 1개에 키 값이 섞여/.test(t))); assert.ok(!g.c.logs.some(t => /notes/.test(t)));
 });
