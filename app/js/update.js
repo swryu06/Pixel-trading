@@ -5,7 +5,7 @@
 //  · 새로고침 전에 '적용 요청'을 폰에 남김 (근무 · 절전 화면) → 다시 켜지면 '✓ vX 적용됨' + 근무 그대로 이어서
 //  · 새 버전 확인: 화면을 다시 볼 때 + 보이는 동안 10분마다
 // 🔧 v226.11 검사: 지금 도는 코드의 버전 (캐시 이름이 아니라 코드 안에 박음 · sw.js V 와 같은지 시험이 확인)
-export const APP_V = 'v228.16';
+export const APP_V = 'v228.17';
 export const UPD = Object.freeze({ checkMs: 10 * 60e3, pollMs: 1000, waitMaxMs: 10 * 60e3, reqTtlMs: 30 * 60e3, doneShowMs: 8000, key: 'pt.updReq' });
 
 // sw.js 글에서 버전 ('pt-v226.11' → 'v226.11')
@@ -75,6 +75,7 @@ export function makeUpdater(o) {
     s.state = 'going'; emit();
     try { await Promise.race([Promise.resolve(o.flush?.()), new Promise(r => setT(r, 1500))]); } catch { /* 그래도 새로고침 */ }
     if (s.state !== 'going') return; // 그 사이 취소됨
+    if (o.pre) { try { await Promise.race([Promise.resolve(o.pre()), new Promise(r => setT(r, 8000))]); } catch { /* 그래도 */ } if (s.state !== 'going') return; } // 💾 v228.17 새 버전 전 자동 백업 (한가할 때만 · 최대 8초)
     { const why = updBusy(o.engine); if (why) { wait(why, keep); return; } } // 저장하는 사이 바빠졌으면 다시 기다림 (🔧 검사: 최대 대기 시계를 꼭 켬)
     let inf = {}; try { inf = o.info?.() || {}; } catch { inf = {}; }
     try { o.halt?.(); } catch { /* 그래도 */ }
