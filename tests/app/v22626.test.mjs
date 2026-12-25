@@ -512,7 +512,8 @@ test('🔧 고침 4: 첫 버팀 신호를 놓쳐도 (📵) 20분 안 새 버팀�
   const x = await bought(), s = x.p.ssp, T = Math.floor(Date.now() / MIN) * MIN;
   s.at = T - 12 * MIN; s.until = s.at + 20 * MIN; const c = s.trig * 1.0005;
   // 첫 버팀: T−9분 끝 (오래됨) · 다시 눌렸다 새 버팀: 지금 막 닫힌 봉
-  x.bars = [bar(T - 11 * MIN, s.trig * 0.9995, c), bar(T - 10 * MIN, s.trig * 0.9998, c), bar(T - 9 * MIN, s.e0 * 0.9999, s.e0 * 0.9999), bar(T - 3 * MIN, s.trig * 0.9994, c), bar(T - 2 * MIN, s.trig * 0.9993, c), bar(T - MIN, s.trig * 0.9996, c)];
+  // 🔧 고침 5: 첫 봉 종가는 자리 아래 (지금 분이 5의 배수면 그 봉이 '5분봉 마감' 으로 먼저 잡혀 시계 따라 깨지던 시험)
+  x.bars = [bar(T - 11 * MIN, s.trig * 0.9995, s.trig * 0.9999), bar(T - 10 * MIN, s.trig * 0.9998, c), bar(T - 9 * MIN, s.e0 * 0.9999, s.e0 * 0.9999), bar(T - 3 * MIN, s.trig * 0.9994, c), bar(T - 2 * MIN, s.trig * 0.9993, c), bar(T - MIN, s.trig * 0.9996, c)];
   const o = { at: s.at, trig: s.trig, stop: x.p.stop, e0: s.e0, d: s.d, until: s.until };
   assert.equal(P.sspHold(x.bars, o).t, T - 9 * MIN, '그림자 = 첫 신호'); assert.equal(P.sspHold(x.bars, { ...o, last: true }).t, T, '실전 = 가장 늦은 신호');
   x.e.prices['KRW-AAA'] = c; await x.e.sspWatch(x.p, c);
@@ -525,4 +526,74 @@ test('🔧 고침 4: 첫 버팀 신호를 놓쳐도 (📵) 20분 안 새 버팀�
   await y.e.sspWatch(y.p, s2.trig * 1.0005); assert.equal(y.buys.length, 1); assert.equal(s2.held, 1);
   s2.seen = s2.until - 5000; y.said.length = 0; await y.e.sspWatch(y.p, s2.e0 * 1.004, s2.until + 1);
   assert.match(y.said.join('\n'), /✂ 에이 버틸 때를 놓쳐서 반만 들고 가요/);
+});
+
+// ── ⑪ v226.26 고침 5 ──────────────────────────────────────────────────────
+test('🔧 고침 5: 산 뒤 손절선이 올라감 (🧱 벽) → 자리 d 가 지금 손절 폭 × 0.6 넘으면 나머지 반 안 삼 · 끝 = be · 말함', async () => {
+  // 손절 −0.70% → −0.40% (d 0.3 / 0.4 = 0.75 ≥ 0.6)
+  const x = await bought(), s = x.p.ssp; assert.equal(s.d, 0.3);
+  x.p.stop = s.e0 * (1 - 0.4 / 100); const c = dipNow(x);
+  await x.e.sspWatch(x.p, c);
+  assert.equal(x.buys.length, 1, x.said.join('\n')); assert.equal(s.st, 'be'); assert.equal(x.p.stop, s.e0 * (1 - 0.4 / 100), '손절선 그대로');
+  assert.match(x.said.join('\n'), /✂ 에이 손절선이 올라가 반만 들고 가요/);
+  // 아직 0.6 안 (−0.55% → 0.3 / 0.55 = 0.545) → 삼
+  const y = await bought(); y.p.stop = y.p.ssp.e0 * (1 - 0.55 / 100); const c2 = dipNow(y);
+  await y.e.sspWatch(y.p, c2); assert.equal(y.buys.length, 2, y.said.join('\n')); assert.equal(y.p.ssp.st, 'done');
+  // 다른 길 주문을 기다린 사이 손절선이 올라감 → 주문 직전 다시 봄 → 안 삼
+  const z = await bought(); const c3 = dipNow(z);
+  z.e.codeIn = 'KRW-BBB'; z.e.codeDone = async () => { z.p.stop = z.p.ssp.e0 * (1 - 0.4 / 100); z.e.codeIn = null; return true; };
+  await z.e.sspWatch(z.p, c3); assert.equal(z.buys.length, 1); assert.equal(z.p.ssp.st, 'be'); assert.equal(z.p.adding, undefined);
+  // sspAddNow 를 바로 불러도 지금 손절선으로 봄
+  const w = await bought(); dipNow(w); w.p.stop = w.p.ssp.e0 * (1 - 0.45 / 100);
+  assert.equal(await w.e.sspAddNow(w.p), null); assert.equal(w.buys.length, 1); assert.equal(w.p.ssp.st, 'be');
+});
+
+test('🔧 고침 5: 지금 값이 손절선 바로 위 (d × 0.4 % 안) → 이번엔 안 삼 · 대기 그대로', async () => {
+  const x = await bought(), s = x.p.ssp; dipNow(x);
+  const px = x.p.stop * (1 + s.d * 0.3 / 100); x.e.prices['KRW-AAA'] = px; x.e.pxFresh = () => px;
+  await x.e.sspAddNow(x.p);
+  assert.equal(x.buys.length, 1); assert.equal(s.st, 'wait');
+});
+
+test('🔧 고침 5: 오르면 (본전 손절선 = trail) 반만 · 끝 = be (파는 중 아님) · 지훈이 "올라서" 말함 · 틱 길은 trail 을 매도로 안 봄', async () => {
+  const x = await bought(), s = x.p.ssp; s.seen = Date.now();
+  x.p.maxPx = s.e0 * 1.005; x.p.stop = s.e0 * 1.0018; // 🛟 본전으로 올림
+  await x.e.sspWatch(x.p, s.e0 * 1.005);
+  assert.equal(s.st, 'be'); assert.equal(x.buys.length, 1);
+  assert.match(x.said.join('\n'), /✂ 에이 올라서 반만 들고 가요 \(나머지 [\d,]+원은 안 삼\)/);
+  const src = read('app/js/engine.js');
+  assert.match(src, /if \(why && why !== 'trail'\) this\.sspEnd\?\.\(pos, 'exit', nowMs\); else this\.sspWatch/);
+});
+
+test('🔧 고침 5: 새 매수 멈춤·브레이커로 막힌 채 20분 끝 → "막혀서" (버틸 때를 놓쳐서 아님)', async () => {
+  const x = await bought(), s = x.p.ssp; const c = dipNow(x);
+  x.e.block = () => '⏸ 새 매수 멈춤 중';
+  await x.e.sspWatch(x.p, c);
+  assert.equal(x.buys.length, 1); assert.equal(s.blk, 1); assert.equal(s.held, 1); assert.equal(s.st, 'wait');
+  s.seen = s.until - 5000; x.said.length = 0; await x.e.sspWatch(x.p, s.e0 * 1.001, s.until + 1);
+  assert.match(x.said.join('\n'), /✂ 에이 막혀서\(새 매수 멈춤 등\) 반만 들고 가요/); assert.doesNotMatch(x.said.join('\n'), /놓쳐서/);
+});
+
+test('🔧 고침 5: 그림자 짝 — 한 번에가 먼저 일부를 팔면 (회의 절반·분할 익절) 그 뒤 눌림·버팀으로 나머지 반을 안 삼 (실전과 같음 · 앞일 안 봄)', async () => {
+  const at = Date.parse('2026-12-20T03:00:30Z'), m0 = Math.ceil(at / MIN) * MIN, e0 = 1000;
+  const sp = P.sspInit(P.sspPlan({ lane: 'meet', scalp: true, auto: true, krw: 100000, stopPct: 1, atrPct: 0.4 }), { avg: e0, cost: 100000 }, { live: false, tp: 1.2, at });
+  const bars = [bar(m0, 999.8, 1000.5), bar(m0 + MIN, 1000.2, 1001), bar(m0 + 2 * MIN, 999, 999.5), bar(m0 + 3 * MIN, 996.8, 997.2), bar(m0 + 4 * MIN, 997.0, 997.6), bar(m0 + 5 * MIN, 997.3, 998.5)];
+  for (let i = 6; i < 15; i++) bars.push(bar(m0 + i * MIN, 999, 1000));
+  const fee = 0.04, slip = 0.05, rt = 2 * (fee + slip), pct = (1000.5 / e0 - 1) * 100 - 2 * fee;
+  const base = { ssp: sp, pct, pnl: pct * 1000, entry: e0, stop: 990, rt, slip, bars, exitAt: m0 + 15 * MIN };
+  assert.equal(P.sspScore(base).nl, 2, '일부 판 기록 없음 → 예전처럼 둘 다');
+  const r = P.sspScore({ ...base, outAt: m0 + 2 * MIN });
+  assert.equal(r.nl, 1); assert.ok(near(r.split, 0.5 * r.one, 1e-3), JSON.stringify(r));
+  // 버팀이 판 때보다 먼저면 그대로 둘 다
+  assert.equal(P.sspScore({ ...base, outAt: m0 + 10 * MIN }).nl, 2);
+  // sspClose 가 pos.outs 첫 때를 넘김 (그림자)
+  const x = await bought({ scalpSplit: 'auto' }), p = x.p; assert.equal(p.ssp.st, 'shadow');
+  const T = Math.floor(Date.now() / MIN) * MIN; p.ssp.at = T - 15 * MIN + 30e3; p.ssp.until = p.ssp.at + 20 * MIN;
+  const ps = p.ssp, b0 = Math.ceil(ps.at / MIN) * MIN;
+  x.bars = [bar(b0, ps.e0 * 0.9998, ps.e0), bar(b0 + MIN, ps.e0 * 1.0003, ps.e0 * 1.0005), bar(b0 + 2 * MIN, ps.e0 * 0.9995, ps.e0 * 0.9996), bar(b0 + 3 * MIN, ps.trig * 0.9997, ps.trig * 1.0003), bar(b0 + 4 * MIN, ps.trig * 0.9999, ps.trig * 1.0004), bar(b0 + 5 * MIN, ps.trig * 1.0001, ps.trig * 1.0006)];
+  for (let t = b0 + 6 * MIN; t < T; t += MIN) x.bars.push(bar(t, ps.e0 * 0.9995, ps.e0));
+  S.save(P.SSP_LOG, []); await x.e.sspClose(p, { pnl: 10, pct: 0.01 }, T);
+  assert.equal(P.sspLog().at(-1).nl, 2, '일부 판 기록 없음');
+  p.outs = [[b0 + 2 * MIN, ps.e0 * 1.001, 1]]; S.save(P.SSP_LOG, []); await x.e.sspClose(p, { pnl: 10, pct: 0.01 }, T);
+  const lr = P.sspLog().at(-1); assert.equal(P.sspLog().length, 1); assert.equal(lr.nl, 1, JSON.stringify(lr)); assert.ok(near(lr.split, 0.5 * lr.one, 1e-3));
 });
