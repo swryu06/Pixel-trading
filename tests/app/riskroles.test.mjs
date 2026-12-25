@@ -187,6 +187,19 @@ test('🛡 민호 안전 반대(뉴스) + 서진 승인 → 조건부 승인 (�
   assert.ok(r.ace.size_multiplier <= D.DP.hardSize + 1e-9, `${r.ace.size_multiplier}`);
 });
 
+test('🔧 민호 Haiku 반대가 얇은 호가 코드만(hard 칸 없음) → 그래도 안전 반대 (조건부 · 크기 ×0.5) · 찬성인데 hard 칸이면 안전 반대 아님', async () => {
+  mem.clear(); const P = P1();
+  const llm = fakeLLM({ INSP: [{ ...DAIN }], AGGR: [HV('approve')], CONS: [{ ...HV('reject'), risk_codes: ['thin_book'], premortem: '호가' }], NEUT: [HV('approve')], ACE: [ACEV('approve', { size: 1 })] }, P), o = io();
+  const r = await A.runResearch(llm, ctx(P), o);
+  assert.ok(o.said.some(([a, t]) => a === 'NEUT' && /조건 없는 승인은 안 됨/.test(t)), JSON.stringify(o.said.filter(([a]) => a === 'NEUT')));
+  assert.ok(r.ace.size_multiplier <= D.DP.hardSize + 1e-9, `${r.ace.size_multiplier}`);
+  mem.clear(); const P2 = P1();
+  const llm2 = fakeLLM({ INSP: [{ ...DAIN }], AGGR: [HV('approve')], CONS: [{ ...HV('approve'), hard: 'news' }], NEUT: [HV('approve')], ACE: [ACEV('approve')] }, P2), o2 = io();
+  await A.runResearch(llm2, ctx(P2), o2);
+  assert.ok(!o2.said.some(([a, t]) => a === 'CONS' && /안전 반대/.test(t)));
+  assert.ok(!o2.said.some(([a, t]) => a === 'NEUT' && /조건 없는 승인은 안 됨/.test(t)));
+});
+
 test('⏱💸 태오·민호 시간 초과·예산 → 그 사람만 코드 판정 · 뒤 사람은 그 코드 판정을 받음 · 서진 시간 초과면 서진 코드 판정이 결론', async () => {
   mem.clear(); let P = P1();
   let llm = fakeLLM({ INSP: [{ ...DAIN }], NEUT: [HV('approve')], ACE: [ACEV('approve')] }, P, {

@@ -998,7 +998,7 @@ export async function runResearch(llm, ctx, io) {
     //  🔧 v226.19 증명된(실전) 🪝 대기는 도현 빼기에서도 막지 않고 진짜 눌림 대기로 (토론 → 승우 → 매수 때 🪝 눌림 대기 · inspVeto 'W') · 증명 전 대기는 막고 증명에 거부로 셈 (inspPrep wb)
     const zBlk = zoc && a0.act !== 'B' && !(a0.live && a0.act === 'W');
     const cf = zoc ? zBlk && !!a0.audit : !!pre && pre.act === 'N' && !!pre.audit;
-    if (zx && !zoSaid) { zoSaid = true; io.say('INSP', '📝 회의 순서: 토론 → 다인 계획 (확신·손절·목표) → 리스크 팀(태오·서진·민호) 검토 → 승우 결재'); }
+    if (zx && !zoSaid) { zoSaid = true; io.say('INSP', '📝 회의 순서: 토론 → 다인 계획 (확신·손절·목표) → 리스크 위원회(태오 → 민호 → 서진 결론) → 승우 최종 승인'); }
     //  🔧 v192.1 이유를 정확히 (⚙ 그림자 · ⚙ 끔 · 🧮 규칙 n/needN(90) 쌓는 중 · 검사 오류) · 콘솔에서 안 잘리게 짧게 (＋ 펼침에 같은 말이 두 번 보이던 것) · 회의·코인마다 한 번
     const zWhy = !zw ? '⚙ 다인 그림자' : ctx.cfg?.inspectPanel === 'off' ? '⚙ 다인 끔' : zWhy0 || (ctx.insp ? '검사 못 함' : '다인 연결 없음');
     if (zx && !zoc && !zoNo.has(pick.market)) { zoNo.add(pick.market); const t = `🔍 ${pick.name}: 다인이 이번엔 못 봐요 (${zWhy}) → 토론·리스크 팀·승우로`; io.say('INSP', t.length <= 70 ? t : `🔍 ${pick.name}: 다인 못 봄 (${zWhy})`); }
@@ -1870,6 +1870,7 @@ async function riskTeamHaiku({ llm, ctx, io, note, pick, sc, strong, plan, dataT
       if (!h) return fbv('bad', 'AI 답을 못 읽음');
       if (who !== 'CONS') delete h.hard; // 안전 반대(hard)는 민호만
       if (h.verdict === 'reject' && !h.risk_codes.length && !h.hard) { h.verdict = h.stop || h.target || h.size ? 'modify' : 'approve'; h.forced = 1; } // ⚖ 위험 근거 없는 반대는 찬성으로 (예전 규칙)
+      if (h.verdict !== 'reject') delete h.hard; // 🔧 안전 반대 칸은 반대일 때만 (찬성인데 '안전 반대'로 보이지 않게)
       const size = Math.min(h.size != null ? Math.min(h.size, cv.size_multiplier) : cv.size_multiplier, h.verdict === 'approve' ? Infinity : 1); // ×1 위는 코드 태오만 · Haiku 는 줄이기만 · 🔧 v229 검토: Haiku 가 찬성 아니면 ×1 위 권유 없음
       const v = { ...cv, view: h.reasons || cv.view, approve: h.verdict !== 'reject', risk_codes: h.verdict === 'reject' ? h.risk_codes : [], risk_evidence: h.verdict === 'reject' ? h.reasons : '', size_multiplier: +(+size).toFixed(2), haiku: { verdict: h.verdict, stop: h.stop, target: h.target, size: h.size, ...(h.hard ? { hard: h.hard } : {}), ...(h.forced ? { forced: 1 } : {}) }, ...(h.premortem ? { premortem: h.premortem } : {}), code: false };
       const mods = hkMods(h);
@@ -1886,7 +1887,7 @@ async function riskTeamHaiku({ llm, ctx, io, note, pick, sc, strong, plan, dataT
       if (who === 'NEUT') nLine = line; else io.say(who, line);
     }
   } finally { RISK_WHO.forEach(a => { try { io.busy(a, false); } catch { /* 그림만 */ } }); }
-  const hv = Object.fromEntries(RISK_WHO.map(k => [k, views[k].haiku || { verdict: views[k].approve === false ? 'reject' : 'approve', risk_codes: views[k].risk_codes || [] }]));
+  const hv = Object.fromEntries(RISK_WHO.map(k => [k, views[k].haiku ? { ...views[k].haiku, risk_codes: views[k].risk_codes || [] } : { verdict: views[k].approve === false ? 'reject' : 'approve', risk_codes: views[k].risk_codes || [] }])); // 🔧 Haiku 답도 위험 코드를 넘김 (민호 얇은 호가·거래대금·공지 반대 = 안전 반대)
   const comb = riskCommittee(hv, plan0, px, sc, rt);
   let floor = '', fv = null;
   const recheck = p => { try { return codeFloorOf(riskTeamCode(pick, sc, strong, { ...env, plan: p, re: 1 })); } catch (e) { return `코드 점검 실패 (${String(e?.message || e).slice(0, 30)})`; } }; // 점검을 못 하면 막음 (안전 쪽)
@@ -1942,7 +1943,7 @@ export async function waitReview(llm, ctx, w, pick, plan, io) {
     }, ft));
     if (!skip) { try { capTake(); } catch { /* 세기만 */ } } // 🧑‍⚖️ v191 승우 하루 한도에 셈 (막지는 않음) · 📝 v229 늘 셈 (도현 빼기가 유일한 길)
     a.confidence = pct100(a.confidence);
-    const av = hk ? aceApply(a, { hk, plan, ref: +w.entry || +pick.ticker.price, sc, upMax }) : null; // 👔 v229 승인 · 수정승인 · 기각
+    const av = hk ? aceApply(a, { hk, plan, ref: +pick.ticker.price || +w.entry, sc, upMax }) : null; // 👔 v229 승인 · 수정승인 · 기각
     if (av) plan = av.plan;
     if (!skip && !av) enforceRisk(a, 'decision', io, 'ACE');
     a.size_multiplier = clamp(Number.isFinite(a.size_multiplier) && a.size_multiplier > 0 ? a.size_multiplier : (mid ?? 1), 0.25, upMax);
