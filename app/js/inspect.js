@@ -32,7 +32,7 @@ import { CATALOG, CAT, COMBOS, STAFF, numTable, verifyClaim, loadCal, provZero, 
 import { nameOf } from './names.js';
 import { isScalp } from './sim.js';
 import { CHASE, chaseDepth, chaseTune, chaseLog } from './entry.js';
-import { flagsOf, terrible, terrOn, winRead, winPush, flipKo } from './inspterr.js'; import { warnBlock } from './market.js'; // ⛔ v228.8 입뺀은 형편없는 코인만
+import { flagsOf, terrible, terrOn, winRead, winPush, flipKo } from './inspterr.js'; import { warnBlock } from './market.js'; // ⛔ v228.9 입뺀은 형편없는 코인만
 import { ruleDaily, ruleOffIds, ruleState, RULE, grayDaily, grayHalf, grayState, GRAY, ydMode } from './inspplus.js'; // 🔍 v226.19 📏 규칙 하나씩 채점 · 🌫 회색 구간 ×0.5
 
 const fin = Number.isFinite;
@@ -359,7 +359,7 @@ function meetBuild(self, snap, now, reOf, prov = false, why = {}) {
         let btc15 = b.rk?.btc ?? null; if (btc15 == null) try { btc15 = self.btc15?.() ?? null; } catch { btc15 = null; }
         let reMin = null; try { reMin = (typeof re2 === 'function' ? re2 : re)(b.market)?.re ?? null; } catch { reMin = null; }
         const t = numTable(pick, { parts: b.parts || {}, btc15, btcK: snap?.market?.btcKimchi ?? null, reMin });
-        x = inspRow(t, cal, st); if (x) { x.t = t; x.pick = pick; } // ⛔ v228.8 입뺀 위험 검사용 (숫자표 · 후보)
+        x = inspRow(t, cal, st); if (x) { x.t = t; x.pick = pick; } // ⛔ v228.9 입뺀 위험 검사용 (숫자표 · 후보)
       }
     } catch (e) { x = null; out.err = errKo(e); }
     memo.set(b.market, x);
@@ -424,7 +424,7 @@ export const methods = {
       let act = ip.v === 'B' || half === 'b' ? 'B' : ip.v === 'W' && canWait ? 'W' : 'N';
       const done = typeof o?.done === 'string' && o.done ? o.done : '';
       const zoM = !!o?.zo && !done; // 🧑‍⚖️ v191 도현 빼기: 증명 전이라도 거부권 (agents judge) · '사기'가 아니면 다 거름 → 🎲 표본도 그 안에서
-      // ⛔ v228.8 입뺀은 형편없는 코인만 (inspterr.js · ⚙ inspTerr): 막는 판정인데 코드가 본 심한 위험이 모자라면 ⚠ 경고로 (회의 계속 · 사면 ×0.5)
+      // ⛔ v228.9 입뺀은 형편없는 코인만 (inspterr.js · ⚙ inspTerr): 막는 판정인데 코드가 본 심한 위험이 모자라면 ⚠ 경고로 (회의 계속 · 사면 ×0.5)
       //  회의 하나에서 코인마다 한 번만 정함 (m.terr · 토론 전·승우 전 두 번 불러도 같은 답 · 입뺀 비율 창에도 한 번)
       let tv = null;
       if (!done && terrOn(this.cfg)) {
@@ -512,7 +512,7 @@ export const methods = {
           const ip = x.ip;
           if (buy.has(b.market)) ip.a = 1;
           if (rs.some(r => r.market === b.market && r.insp?.half && r.insp.half !== 'w')) ip.gh = 1; // 🌫 v226.19 회색 ×0.5 로 넘김
-          if (rs.some(r => r.market === b.market && r.insp?.half === 'w')) ip.dw = 1; // ⛔ v228.8 입뺀 대신 ⚠ 경고로 넘김 (v 'N' 그대로 → 증명에 다인 거부로 셈 · 회의실 판단을 앎)
+          if (rs.some(r => r.market === b.market && r.insp?.half === 'w')) ip.dw = 1; // ⛔ v228.9 입뺀 대신 ⚠ 경고로 넘김 (v 'N' 그대로 → 증명에 다인 거부로 셈 · 회의실 판단을 앎)
           if (cut.has(b.market)) { if (cut.get(b.market)) ip.au = 1; else ip.x = 1; Object.assign(ip, tag.get(b.market)); }
           for (const r of rs) if (r.market === b.market) { r.ip = ip; r.ipd = x.r; }
           return { ip };

@@ -147,7 +147,7 @@ async function engine(o = {}) {
   const { Engine } = await import('../../app/js/engine.js');
   const said = [];
   const e = new Engine(new Proxy({}, { get: (_, k) => k === 'say' ? (a, t) => said.push(`${a}|${t}`) : () => {} }));
-  Object.assign(e.cfg, { claudeKey: '', mode: 'dry', style: 'scalp', protect: false, inspectPanel: 'auto', inspTerr: false, ...o }); // ⛔ v228.8 예전 막기 길 (입뺀 좁히기는 inspterr.test)
+  Object.assign(e.cfg, { claudeKey: '', mode: 'dry', style: 'scalp', protect: false, inspectPanel: 'auto', inspTerr: false, ...o }); // ⛔ v228.9 예전 막기 길 (입뺀 좁히기는 inspterr.test)
   e.st.kill = false; e.st.pending = null; e.st.positions = []; e.st.cash = 1e6; e.st.waits = []; e.st.recentNo = {};
   return { e, said };
 }
@@ -385,6 +385,6 @@ test('📦 v171: ⚙ 회색 구간·같은 몰림 · 📸 줄 · 📋 장치 · 
   for (const id of ['grayzone', 'burst', 'scenegate']) { const x = rows.find(r => r.at(-1) === id); assert.ok(x && x[1] && !/undefined|NaN|못 읽음/.test(x.join(' ')), id); }
   const { JOBS } = await import('../../app/js/jobs.js');
   assert.ok(JOBS.VIBE.devices.includes('grayzone')); assert.ok(JOBS.NEUT.devices.includes('scenegate')); assert.ok(JOBS.DIANA.devices.includes('burst'));
-  assert.match(read('sw.js'), /^const V = 'pt-v228.8';$/m);
+  assert.match(read('sw.js'), /^const V = 'pt-v228.9';$/m);
   assert.match(read('README.md'), /^## 🧭 v171 /m);
 });
