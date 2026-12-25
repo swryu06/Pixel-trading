@@ -116,6 +116,7 @@ export const FIELDS = {
   taroPromote: ['proof', '민재 코드 승격', '코드가 확실히 나을 때만 차트 점수를 코드로'],
   fastLane: ['proof', '빠른 돌파 매수', '그림자로 확인되면 작게 바로 삼'],
   newsWatch: ['proof', '뉴스 신호', '호재 기사가 증명되면 바로 회의'],
+  newsCoinness: ['proof', '코인니스 속보', '먼저 기록만 · 코인니스만의 증명이 되면 회의'],
   wideWatch: ['proof', '선행 신호 감시 넓히기', '호가 좁은 코인까지 · 손해면 3일 쉼'],
   exitPick: ['proof', '매도 방식 자동 선택', '기록상 확실히 나은 방식만'],
   strongExit: ['proof', '고득점 매도 방식 자동', '⭐ 매수는 기록상 가장 나은 방식'],

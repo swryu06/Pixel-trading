@@ -143,7 +143,7 @@ test('NaN·합의 없음 → 아무것도 안 함 · 카드 · 장치 줄 · ⚙
   assert.match(read('app/index.html'), /<select name="voteSize"><option value="shadow">/); assert.match(read('app/index.html'), /<select name="voteEsc"><option value="shadow">/);
   assert.match(read('app/js/main.js'), /c\.voteSize = VS_MODES\.includes\(v\) \? v : 'shadow'/); assert.match(read('app/js/main.js'), /vsCardHtml\(engine\.cfg, Date\.now\(\)\)/);
   assert.match(read('app/js/agents.js'), /\{ t: '🗳 다수결', body: vsL \}/);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v226\.29';$/m); assert.match(sw, /'js\/votesize\.js'/);
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v226\.35';$/m); assert.match(sw, /'js\/votesize\.js'/);
   assert.match(read('app/README.md'), /v226\.12: 다수결 크기 조절/);
 });
 

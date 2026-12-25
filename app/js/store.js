@@ -21,7 +21,7 @@ export const GUARDED = Object.freeze({
 });
 export const GUARD_LABEL = { state: '보유 기록', settings: '설정', journal: '거래 일지', preds: '예측 채점',
   // 💽 v180 큰 저장소 기록 이름 (🔔 못 쓴 기록 알림용)
-  scene2: '장면 기록', simcal: 'SIM 채점', eqsnap: '자산 곡선', iftrail: '이때 샀다면', makerLog: '매수호가 기록', newsLog: '뉴스 기록', themeLog: '테마 기록', meetings: '회의 기록', asks: '결재 기록', sellmeets: '매도 회의', console: '직원 대화', chiefLog: '실장 보고', outcomes: '회의 결과', scoreDaily: '📏 하루 요약', evDaily: '🎯 하루 요약', hourDaily: '🕒 하루 요약', makerDaily: '💱 하루 요약', tnDaily: '🏆 하루 요약', cnbDaily: '🤝 합의 가점 하루 요약', bigLog: '🐘 큰 코인 4시간 기록', wrongNote: '📕 틀린 수정 오답노트', deskLog: '🎯 전담 데스크 그림자 기록' };
+  scene2: '장면 기록', simcal: 'SIM 채점', eqsnap: '자산 곡선', iftrail: '이때 샀다면', makerLog: '매수호가 기록', newsLog: '뉴스 기록', newsLogCn: '⚡ 코인니스 기록', themeLog: '테마 기록', meetings: '회의 기록', asks: '결재 기록', sellmeets: '매도 회의', console: '직원 대화', chiefLog: '실장 보고', outcomes: '회의 결과', scoreDaily: '📏 하루 요약', evDaily: '🎯 하루 요약', hourDaily: '🕒 하루 요약', makerDaily: '💱 하루 요약', tnDaily: '🏆 하루 요약', cnbDaily: '🤝 합의 가점 하루 요약', bigLog: '🐘 큰 코인 4시간 기록', wrongNote: '📕 틀린 수정 오답노트', deskLog: '🎯 전담 데스크 그림자 기록' };
 function checkRaw(key, raw) {
   let v;
   try { v = JSON.parse(raw); } catch { return { why: '글자가 깨져 읽을 수 없음' }; }
@@ -196,7 +196,7 @@ function shrinkOne(skip, own = null, ownLen = 0) {
 //  · 큰 저장소를 못 쓰면(사생활 보호 모드 · 오류 · 시간 초과) 모두 예전처럼 폰 저장소 (기록은 안 사라짐) · 💾 줄에 보임
 //  · 보유(state) · 설정(settings) · 거래 일지(journal) · 키 · 작은 장치 상태는 그대로 폰 저장소 (중요 · 작음)
 //  · 큰 저장소에 못 쓰면 그 기록은 storeIssue.memOnly (🔔) · 다음에 제대로 쓰면 지움
-export const IDB_KEYS = Object.freeze(['preds', 'scene2', 'simcal', 'eqsnap', 'iftrail', 'makerLog', 'newsLog', 'themeLog', 'meetings', 'asks', 'sellmeets', 'console', 'chiefLog', 'outcomes', 'scoreDaily', 'evDaily', 'hourDaily', 'makerDaily', 'tnDaily', 'cnbDaily', 'bigLog', 'wrongNote', 'deskLog']); // 🏆 v180 tnDaily: 토너먼트 날짜별 선수 요약 (180일) · 🤝 v182 cnbDaily: 합의 가점 날짜별 요약 · 🐘 v186 bigLog: 큰 코인 4시간 그림자 기록
+export const IDB_KEYS = Object.freeze(['preds', 'scene2', 'simcal', 'eqsnap', 'iftrail', 'makerLog', 'newsLog', 'themeLog', 'meetings', 'asks', 'sellmeets', 'console', 'chiefLog', 'outcomes', 'scoreDaily', 'evDaily', 'hourDaily', 'makerDaily', 'tnDaily', 'cnbDaily', 'bigLog', 'wrongNote', 'deskLog', 'newsLogCn']); // 🏆 v180 tnDaily: 토너먼트 날짜별 선수 요약 (180일) · 🤝 v182 cnbDaily: 합의 가점 날짜별 요약 · 🐘 v186 bigLog: 큰 코인 4시간 그림자 기록
 const IDB_SET = new Set(IDB_KEYS);
 export const BIG = { flushMs: 1500, timeoutMs: 4000, retryMs: 30e3, rescueRoom: 256 * 1024, bootRetryMs: 60e3, bootRetryMax: 15 * 60e3, bootRetryTimeoutMs: 30e3 }; // rescueRoom: 사본을 써도 폰 저장소에 남길 자리 (보유·일지용) · bootRetry: 폰 저장소로 켜진 뒤 큰 저장소 다시 열어 보기 (점점 길게)
 const big = { mode: 'wait', why: '', moved: [], merged: [], est: null, persisted: null, fails: 0, lastOk: 0, lastFail: 0, ro: false, lost: '', reopened: 0, rescued: [], retries: 0 }; // mode: wait(켜는 중) · idb · ls(예전대로) · ro: 다른 창이 주인 (이 창은 읽기만)
@@ -689,6 +689,7 @@ export const DEFAULT_SETTINGS = {
   fut5: true,                     // 📊 헌재 5분 선물 숫자 (바이낸스 선물 미결제약정 5·30분 · 시장가 매수÷매도 · 롱숏): 회의 후보만 1분 캐시 · 기록만 (헌재 점수·매매는 안 바뀜)
   mcap: true,                     // 📊 시총·유통량 (CoinGecko 6시간마다 · 공용 문 하나: 배경 요청 20초에 하나 · 429면 모두 쉼): 기록만 (매매는 안 바뀜)
   themeLane: 'auto',              // 🧩 테마 동반 상승 (영민 · 코드 · AI 0원): auto = 같은 테마 코인이 같이 오를 때 덜 오른 코인을 그림자로 기록 → 비용 빼고 증명되면(20묶음·8일·t 기준(못 넘은 확인마다 올림)·날짜 순 앞뒤 절반·2번 연속) ⚡스캘핑에서 바로 회의 (1시간 2번 · 하루 8번 · 직접 안 삼 · 나빠지면 그림자로) · shadow = 기록·채점만 · off = 끔
+  newsCoinness: 'auto',          // ⚡ v226.35 코인니스 한글 속보 (75~90초 · 화면 켜졌을 때만): auto = 그림자로 기록·채점 → 코인니스만의 증명(📰 와 같은 관문)이 되면 새 호재 속보에 바로 회의 · 기찬 회의 기사에 넣음 / on = 기록만 (그림자 고정) / off = 안 받음
   newsWatch: true,                // 📰 뉴스 신호: 새 코인 기사를 먼저 기록만 → 호재 기사 30분 뒤 성적이 비용 빼고 증명되면(묶음 20개↑ · t ≥ 2) 새 호재 기사에 바로 회의 (⚡스캘핑 · 사는 건 회의가 정함)
   wideWatch: true,                // 📡 업비트·바이낸스 선행 감시를 호가 좁은(문턱 기준 이하) · 시간당 3천만 원↑ 코인까지 넓힘 (넓힌 통과 신호 15건↑ 평균 손해면 3일 예전 목록 · 끄면 예전대로)
   fastLane: true,                 // ⚡ 빠른 돌파: 박스 위로 막 넘고 거래대금 3배↑면 그림자로 기록 · 65분 뒤 채점이 비용 빼고 확실히 +면 ⚡스캘핑 자동에서 작게 바로 삼 (끄면 감시·기록 안 함 = 예전대로)

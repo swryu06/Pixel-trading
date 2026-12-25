@@ -177,7 +177,7 @@ function todayLines(k, day, x) {
     const runs = new Set([...todayOf(J.simcal(), day), ...todayOf(J.preds(), day).filter(q => q.src === 'SIM')].map(r => String(r.at))).size;
     add(runs, `🎲 시뮬 ${runs}번 돌림`);
   }
-  if (k === 'NOVA') { const n = todayOf(S.load('newsLog', []), day); add(n.length, `📰 기사 ${n.length}건 기록 (호재 ${n.filter(e => e.s === '호재').length})`); }
+  if (k === 'NOVA') { const n = todayOf(S.load('newsLog', []), day); add(n.length, `📰 기사 ${n.length}건 기록 (호재 ${n.filter(e => e.s === '호재').length})`); const c = todayOf(S.load('newsLogCn', []), day); add(c.length, `⚡ 코인니스 속보 ${c.length}건 기록`); }
   if (k === 'VIBE') { const t = todayOf(S.load('themeLog', []), day).length; add(t, `🧩 테마 동반 상승 ${t}건 기록`); }
   if (k === 'TAPE') { const u = todayOf(upGateLog(), day).filter(e => e.ub).length; add(u, `🧾 업비트 체결 쏠림 ${u}건 적음`); const h = huLoad().days?.[day] || {}; add(h.found || 0, `🔥 급등 ${h.found || 0}개 찾음`); add((h.ok || 0) + (h.rej || 0) + (h.buy || 0), `🔥 급등 확인 ${h.ok || 0} · 안 삼 ${h.rej || 0} · 산 것 ${h.buy || 0}`); }
   if (['TARO', 'DIANA', 'LEVI', 'TAPE', 'VIBE'].includes(k)) { const p = todayOf(J.preds(), day).filter(q => q.src === k).length; add(p, `예측 ${p}건 남김`); }

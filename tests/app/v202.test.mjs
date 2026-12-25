@@ -325,7 +325,7 @@ test('⚙ v202 설정 기본값 · 화면 칸 · 서비스 워커 목록 (버전
   const html = read('app/index.html');
   for (const n of ['multiJudge', 'codeLane', 'staleExit', 'staleMin']) assert.match(html, new RegExp(`<select name="${n}">`));
   const sw = read('app/sw.js');
-  assert.match(sw, /^const V = 'pt-v226.29';$/m);
+  assert.match(sw, /^const V = 'pt-v226.35';$/m);
   for (const f of ['funnel.js', 'codelane.js', 'stale.js', 'multibuy.js']) assert.ok(sw.includes(`'js/${f}'`), f);
   assert.match(read('app/README.md'), /## v202/);
 });

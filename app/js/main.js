@@ -30,7 +30,7 @@ import { runReboundTest } from './rebound.js';
 import { orderTest } from './broker.js';
 import { sellTooEarly, keptTooLong } from './sellmeet.js';
 import { bithumbCheck } from './bcheck.js';
-import { gatherNews } from './news.js';
+import { gatherNews, CN_MODES } from './news.js';
 import { INSTALL_SH } from './relay-script.js';
 import { tgFormFill, tgFormSave, tgSetup, tgDeps, tgMute } from './notify.js'; // ✈️ v216 텔레그램 알림
 import { reviewState, rules as allRules, newTrades, REVIEW } from './review.js';
@@ -1473,6 +1473,7 @@ function fillForm() {
   f.elements.wideWatch.value = String(c.wideWatch !== false); // 📡 선행 신호 감시 넓히기
   f.elements.fastLane.value = String(c.fastLane !== false); // ⚡ 빠른 돌파 매수
   f.elements.newsWatch.value = String(c.newsWatch !== false); // 📰 뉴스 신호
+  if (f.elements.newsCoinness) f.elements.newsCoinness.value = c.newsCoinness === 'shadow' ? 'on' : CN_MODES.includes(c.newsCoinness) ? c.newsCoinness : 'auto'; // ⚡ v226.35
   f.elements.fut5.value = String(c.fut5 !== false); f.elements.mcap.value = String(c.mcap !== false); // 📊 새 숫자 (기록만)
   f.elements.themeLane.value = ['auto', 'shadow', 'off'].includes(c.themeLane) ? c.themeLane : 'auto'; // 🧩 테마 동반 상승
   f.elements.chiefReport.value = String(c.chiefReport !== false); // 🧑‍💼 실장 일일 보고
@@ -1575,6 +1576,7 @@ $('#settings').onsubmit = ev => {
   c.wideWatch = f.elements.wideWatch.value !== 'false'; // 📡
   c.fastLane = f.elements.fastLane.value !== 'false'; // ⚡
   c.newsWatch = f.elements.newsWatch.value !== 'false'; // 📰
+  if (f.elements.newsCoinness) { const v = f.elements.newsCoinness.value; c.newsCoinness = CN_MODES.includes(v) ? v : 'auto'; } // ⚡ v226.35
   c.fut5 = f.elements.fut5.value !== 'false'; c.mcap = f.elements.mcap.value !== 'false'; // 📊
   { const v = f.elements.themeLane.value; c.themeLane = ['auto', 'shadow', 'off'].includes(v) ? v : 'auto'; } // 🧩
   c.chiefReport = f.elements.chiefReport.value !== 'false'; // 🧑‍💼

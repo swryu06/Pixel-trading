@@ -16,6 +16,7 @@ import { makerState, makerMode, ARMS, ARM_SHORT, MAKER } from './maker.js';
 import { rescueState, RESCUE } from './rescue.js';
 import { themeState, laneOf, THEME } from './themelane.js';
 import { newsDays, newsCrit, NEWSW } from './newswatch.js';
+import { cnMode } from './news.js'; // ⚡ v226.35 코인니스
 import { talkState, capOf, TALK } from './talk.js';
 import { fastGate, FAST } from './fastlane.js';
 import { hourState, hourMode, HOUR } from './hourgate.js';
@@ -92,6 +93,10 @@ export const LEVERS = [
   { key: 'news', ko: '📰 뉴스 신호', who: 'NOVA', kind: 'buy-more', fam: true, eff: '새 호재 기사에 바로 회의',
     read: cfg => { const g = load('newsGate', {}) || {}, log = load('newsLog', []) || [], D = newsDays(g.from && !g.on ? log.filter(x => x.at > g.from) : log), P = g.on && g.at ? newsDays(probWin(log.filter(x => x.at > g.at), x => new Date(x.at + 9 * 3600e3).toISOString().slice(0, 10))) : null;
       return { mode: cfg?.newsWatch === false ? 'off' : 'auto', on: g.on === true, was: !g.on && !!g.at, pOk: !!P && probPassed(P.B, P.mean), ev: ev({ B: D.B, n: D.n, m: D.mean, t: D.t, crit: rnd(newsCrit(D.B), 2) }, NEWSW.minDays, NEWSW.minN), at: g.on ? g.at : null, look: g.seen || '', sub: !g.on && g.up ? `${g.up}/${NEWSW.looks}번 연속` : '' }; } },
+  // ⚡ v226.35 코인니스 속보 (📰 뉴스 신호와 같은 관문 · 따로 증명 · 📋 묶음 K 에 하나 더)
+  { key: 'newsCn', ko: '⚡ 코인니스 속보', who: 'NOVA', kind: 'buy-more', fam: true, eff: '코인니스 새 호재 속보에 바로 회의 · 기찬 회의 기사에 넣음',
+    read: cfg => { const g = load('newsGateCn', {}) || {}, log = load('newsLogCn', []) || [], md = cnMode(cfg), D = newsDays(g.from && !g.on ? log.filter(x => x.at > g.from) : log), P = g.on && g.at ? newsDays(probWin(log.filter(x => x.at > g.at), x => new Date(x.at + 9 * 3600e3).toISOString().slice(0, 10))) : null;
+      return { mode: md === 'on' ? 'shadow' : md, on: g.on === true, was: !g.on && !!g.at, pOk: !!P && probPassed(P.B, P.mean), ev: ev({ B: D.B, n: D.n, m: D.mean, t: D.t, crit: rnd(newsCrit(D.B), 2) }, NEWSW.minDays, NEWSW.minN), at: g.on ? g.at : null, look: g.seen || '', sub: !g.on && g.up ? `${g.up}/${NEWSW.looks}번 연속` : '' }; } },
   { key: 'talkUp', ko: '🗣 복기 교훈 (더 벌었음)', who: 'CHIEF', kind: 'buy-more', fam: true, eff: '증명된 교훈 한 줄을 도현·승우 지시문에',
     read: cfg => { const ls = (talkState()?.lessons || []).filter(l => l?.rule?.effect !== 'worse'), on = ls.filter(l => l.st === 'proven' && !l.thin), b = best(ls.filter(l => l.st === 'shadow').map(l => ev({ B: l.pf?.days, n: l.pf?.n, m: l.pf?.diff, t: l.pf?.t, crit: l.pf?.crit }, TALK.minDays, TALK.minN)));
       return { mode: capOf(cfg) > 0 ? 'auto' : 'off', on: on.length > 0, was: ls.some(l => l.st === 'expired'), ev: on.length ? ev({ B: on[0].pf?.days, n: on[0].pf?.n, m: on[0].pf?.diff, t: on[0].pf?.t, crit: on[0].pf?.crit }, TALK.minDays, TALK.minN) : b || ev({}, TALK.minDays, TALK.minN), at: on.length ? on[0].pAt : null, look: '', sub: on.length ? `${on.length}개` : '' }; } },
