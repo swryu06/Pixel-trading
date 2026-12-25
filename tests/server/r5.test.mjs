@@ -59,5 +59,5 @@ test('5회차: eq 만 바뀐 st 는 백업(durableSoon) 안 함 · 보유·근�
   assert.equal(L.stNeedsDurable({ run: {}, eq: 1 }), true);
   assert.equal(L.stNeedsDurable({ cash: 1 }), true);
   const src = readFileSync(new URL('../../server/runner.mjs', import.meta.url), 'utf8');
-  assert.match(src, /onSt: d => \{ if \(stNeedsDurable\(d\)\) durableSoon\(\['state', 'run'\]\); \}/);
+  assert.match(src, /onSt: d => \{ (?:snapKeep\.st\(d\); )?if \(stNeedsDurable\(d\)\) durableSoon\(\['state', 'run'\]\); \}/);
 });

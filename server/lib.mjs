@@ -135,6 +135,20 @@ export const WATCH = { staleMs: 180e3, forceMs: 600e3, noAppMs: 180e3, noAppFail
 export const EB = Object.freeze({ freshMs: 75e3 });
 // 🔧 v228 5회차: st 가 eq(자산 추정)만 바꿨으면 백업(state·run) 다시 안 씀
 export const stNeedsDurable = d => !!d && typeof d === 'object' && Object.keys(d).some(k => k !== 'eq');
+// 🔧 v228 6회차: 페이지가 죽었을 때 스트림 snap 이 몇 시간 전 보유를 보내지 않게
+//  page(d) = 살아 있는 페이지에서 만든 snap · st(d) = 그 뒤 페이지가 보낸 st 변화(pos·run·day·cash…)를 계속 덧씀
+//  fallback(fromMirror) = 페이지가 없을 때: 마지막 snap(없으면 사본) 위에 그 뒤 st 를 덧씌움 → 지금 보유 · down 표시
+export class SnapKeep {
+  constructor() { this.last = null; this.live = {}; this.at = {}; this.n = 0; }
+  mark() { return this.n; } // snap 을 부르기 전에 · 그 사이에 온 st 는 snap 뒤에도 남김
+  page(d, mark = this.n) {
+    if (!d || typeof d !== 'object') return;
+    this.last = d;
+    for (const k of Object.keys(this.live)) if (!(this.at[k] > mark)) { delete this.live[k]; delete this.at[k]; }
+  }
+  st(d) { if (!d || typeof d !== 'object' || Array.isArray(d)) return; this.n++; for (const k of Object.keys(d)) { this.live[k] = d[k]; this.at[k] = this.n; } }
+  fallback(fromMirror) { const base = this.last || (typeof fromMirror === 'function' ? fromMirror() : {}) || {}; return { ...base, ...this.live, down: 'srv-page' }; }
+}
 export function ebExtra(s) {
   const b = s?.beat || {};
   if (!s?.trade || !s.phaseIdle || s.qBusy || s.busy || s.opening || !s.alive) return {};

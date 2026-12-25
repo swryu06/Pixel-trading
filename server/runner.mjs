@@ -9,7 +9,7 @@ import http from 'node:http';
 import os from 'node:os';
 import { readFileSync, writeFileSync, renameSync, existsSync, unlinkSync, readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
-import { makeBridge, handle, readBody, decideWatch, ebExtra, stNeedsDurable, beatOf, decideUpdate, decideRecycle, cgLimitMB, runAfterOpen, parseSwVersion, secretValues, maskValues, redactValues, stripSecrets, auditCompare, AuditCtl, auditText, CidCache, AUDIT, WATCH, PORT } from './lib.mjs';
+import { makeBridge, handle, readBody, decideWatch, ebExtra, stNeedsDurable, SnapKeep, beatOf, decideUpdate, decideRecycle, cgLimitMB, runAfterOpen, parseSwVersion, secretValues, maskValues, redactValues, stripSecrets, auditCompare, AuditCtl, auditText, CidCache, AUDIT, WATCH, PORT } from './lib.mjs';
 import { ModeCtl } from './mode.mjs';
 import { Hub } from './stream.mjs';
 import { Mirror } from './mirror.mjs';
@@ -39,7 +39,7 @@ let masks = []; // 거울·상태·스트림에서 가릴 진짜 키만
 let tg = null; // 텔레그램 (서버 알림용, 키 파일에서)
 let hasKeys = false;
 let reboot = false;
-let lastSnap = null; // 페이지가 답 없을 때 스트림 snap 에 씀
+const snapKeep = new SnapKeep(); // 페이지가 답 없을 때 스트림 snap 에 씀 (마지막 snap + 그 뒤 st · 6회차)
 
 const log = s => console.log(redactValues(s, values).slice(0, 300));
 const short = e => String(e?.message || e).split('\n')[0];
@@ -119,7 +119,7 @@ const hub = new Hub({
   snap: () => buildSnap(),
   info: () => ({ mode: ctl.frame(), ver: loadedV, newVer: newV && loadedV && newV !== loadedV ? newV : '' }),
   // 🔧 v228 5회차: eq 만 바뀐 st 는 백업 안 함 (보유 중 1초마다 다시 쓰지 않게)
-  onSt: d => { if (stNeedsDurable(d)) durableSoon(['state', 'run']); },
+  onSt: d => { snapKeep.st(d); if (stNeedsDurable(d)) durableSoon(['state', 'run']); },
   // 🔧 v228 1회차: 끄기(전부 팔기)·전환 중에는 eb 를 안 보냄 (서버가 살아서 파는 중인데 폰 🆘 가 켜져 같은 코인을 같이 팔지 않게)
   // 🔧 v228 4회차: 다시 여는 중(busy · opening)이면 안 보냄 (ebExtra · lib.mjs)
   hbExtra: () => (ctl ? ebExtra({ trade: ctl.shouldTrade(), phaseIdle: ctl.m.phase === 'idle', qBusy: ctl.qBusy, busy, opening, alive: pageAlive(), beat: beatSeen, now: Date.now() }) : {}),
@@ -136,14 +136,13 @@ const ctl = new ModeCtl({
 // ── 스트림 snap: 페이지 snap + runner 것 (페이지가 답 없으면 마지막 것 · 그것도 없으면 사본)
 const P = p => ({ m: p.market ?? p.m, n: p.name ?? p.n ?? String(p.market ?? p.m ?? '').replace(/^KRW-/, ''), q: +(p.qty ?? p.q) || 0, e: +(p.entry ?? p.e) || 0, s: +(p.stop ?? p.s) || 0, tg: +(p.target ?? p.tg) || 0, via: p.via || 'meet', o: Date.parse(p.openedAt) || +p.openedAt || +p.o || 0, ...(p.add ? { add: p.add } : {}) });
 async function buildSnap() {
-  let d = null;
+  let d = null; const mk = snapKeep.mark();
   if (pageAlive()) { try { d = await Promise.race([bridge.snap(), wait(3e3).then(() => null)]); } catch { d = null; } }
-  if (d && typeof d === 'object') lastSnap = d;
-  else if (lastSnap) d = { ...lastSnap, down: 'srv-page' };
-  else {
+  if (d && typeof d === 'object') snapKeep.page(d, mk);
+  else d = snapKeep.fallback(() => { // 🔧 6회차: 마지막 snap 뒤의 st 를 덧씌움 (팔린 코인이 되살아나거나 새 보유가 빠지지 않게)
     const st = mirror.getJSON('state') || {}, run = mirror.getJSON('run') || {};
-    d = { pos: (st.positions || []).map(P), run: { on: !!run.run, auto: !!run.auto, kill: !!run.kill, noBuy: !!run.kill, exitOnly: false }, down: 'srv-page' };
-  }
+    return { pos: (st.positions || []).map(P), run: { on: !!run.run, auto: !!run.auto, kill: !!run.kill, noBuy: !!run.kill, exitOnly: false } };
+  });
   return { ...d, mode: ctl.frame(), audit: audits.last, reboot };
 }
 
@@ -309,10 +308,26 @@ async function update() {
 
 // 🔧 v228 3회차: pt-srv-stop 이 끄기 전에 부름 · on: 새 매수·회의 막고(exitOnly · 손절·매도는 계속) 주문이 끝나길 30초까지 · off: 되돌림
 //  (막은 상태는 저장 안 함 → 다시 켜지면 원래대로)
+// 🔧 v228 6회차: 멈춤은 HOLD_MS 뒤 저절로 풀림 (pt-srv-stop 이 Ctrl-C·kill 로 죽어 되돌리기를 못 보내도 새 매수가 영영 멈추지 않게)
+//  · 되돌리기(off)가 멈추기(on)보다 먼저 처리돼도 뒤늦은 on 이 다시 막지 않게 차례 번호(holdSeq)로 봄
+const HOLD_MS = 5 * 60e3;
+let holdT = null, holdSeq = 0;
+function holdExpire(my) {
+  holdT = null;
+  if (my !== holdSeq) return;
+  // 다시 열기·서버 모드 바꾸는 중이면 그쪽이 막은 것 → 건드리지 않음
+  if (busy || ctl.m.phase !== 'idle' || !pageAlive()) return;
+  holdSeq++;
+  bridge.undrain().then(() => log('pt-srv-stop 의 새 매수 멈춤이 5분 지나 저절로 풀림'), () => {});
+}
 async function hold(on) {
+  const my = ++holdSeq;
+  if (holdT) { clearTimeout(holdT); holdT = null; }
   if (busy) return { ok: false, msg: '다시 여는 중' };
   if (!pageAlive() || !(await bridge.ready())) return { ok: false, msg: '앱이 답 없음' };
   if (!on) { await bridge.undrain(); return { ok: true, msg: '새 매수 다시' }; }
+  if (my !== holdSeq) return { ok: false, msg: '되돌리기가 먼저 옴' };
+  holdT = setTimeout(() => holdExpire(my), HOLD_MS); holdT.unref?.();
   const idle = await bridge.drain(30e3);
   return { ok: true, idle: !!idle, msg: idle ? '새 매수 멈춤 · 주문 없음' : '주문이 아직 끝나지 않음' };
 }
