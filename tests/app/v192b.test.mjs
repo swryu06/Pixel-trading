@@ -19,7 +19,7 @@ const rows = n => Array.from({ length: n }, (_, i) => {
   return { src: 'TEAM', at: new Date(T0 + i * 61 * 60e3).toISOString(), market: `KRW-C${i % 7}`, total: 3, needBase: 1, xr, rk: { valX } };
 });
 const tbl = o => ({ ...Object.fromEntries(N.CATALOG.map(d => [d.key, null])), ...o });
-const self = (cfg = {}) => ({ cfg: { inspectPanel: 'auto', style: 'scalp', zenOff: true, ...cfg }, reMemo: () => null });
+const self = (cfg = {}) => ({ cfg: { inspectPanel: 'auto', style: 'scalp', zenOff: true, inspTerr: false, ...cfg }, reMemo: () => null });
 const snapOf = (sf = {}, book = { spreadPct: 0.05 }) => ({ at: T0, market: {}, picks: [{ market: 'KRW-ETH', name: '이더리움', sf: { ret15m: 0.5, value5mVsAvg: 1.5, m5: { rsi14: 55 }, ...sf }, book }] });
 const B = { market: 'KRW-ETH', name: '이더리움', parts: {} };
 
@@ -288,7 +288,7 @@ test('🔒 임시 규칙은 실전 거부권·다른 기록 줄·도현 비교�
 });
 
 test('📦 v192.1: 서비스 워커 · README', () => {
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228.7';$/m);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228.8';$/m);
   const md = read('app/README.md');
   assert.match(md, /v192\.1/); assert.match(md, /임시 규칙/);
 });
