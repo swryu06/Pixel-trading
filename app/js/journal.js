@@ -631,6 +631,8 @@ export function addCache(date, who, u, krw = 0, usd = 0) {
   c.in += inTok; c.read += u?.cache_read_input_tokens || 0; c.n++;
   c.wr = (c.wr || 0) + (u?.cache_creation_input_tokens || 0); // 💾 v225.4 캐시 저장 토큰 (📅 판정용) · v225.5 캐시 저장 비율 (보기만)
   c.max = Math.max(c.max || 0, u?.maxPrompt || inTok); // 📏 v170: 그 직원이 한 번에 보낸 가장 긴 입력 (Haiku 는 10만 토큰 넘으면 값 5배)
+  if (krw > 0 && usd > 0 && Number.isFinite(u?.svUSD)) c.sv = (c.sv || 0) + u.svUSD * krw / usd; // 💾 v228.15 캐시로 아낀 값 (원 · 캐시 안 썼을 때 대비 추정)
+  if (u?.marked > 0) { c.mk = (c.mk || 0) + 1; if (!(u.cache_read_input_tokens > 0) && !(u.cache_creation_input_tokens > 0)) c.mk0 = (c.mk0 || 0) + 1; } // 표시했는데 저장·읽기 0 = 앞부분이 너무 짧음
   if (krw > 0 && usd > 0 && u?.outUSD != null) { c.krw = (c.krw || 0) + krw; c.outKrw = (c.outKrw || 0) + krw * Math.min(1, u.outUSD / usd); }
   const days = Object.keys(all).sort();
   for (const d of days.slice(0, Math.max(0, days.length - 30))) delete all[d];
@@ -638,7 +640,7 @@ export function addCache(date, who, u, krw = 0, usd = 0) {
 }
 export function cacheByAgent(fromDate) {
   const all = load('aicache', {}), out = {};
-  for (const [d, m] of Object.entries(all)) if (d >= fromDate) for (const [w, c] of Object.entries(m)) { const o = (out[w] ||= { in: 0, read: 0, wr: 0, inW: 0, n: 0, krw: 0, outKrw: 0, max: 0, days: 0 }); o.days++; o.in += c.in; o.read += c.read; o.wr += c.wr || 0; if ('wr' in c) o.inW += c.in; o.n += c.n; o.krw += c.krw || 0; o.outKrw += c.outKrw || 0; o.max = Math.max(o.max, c.max || 0); }
+  for (const [d, m] of Object.entries(all)) if (d >= fromDate) for (const [w, c] of Object.entries(m)) { const o = (out[w] ||= { in: 0, read: 0, wr: 0, inW: 0, n: 0, krw: 0, outKrw: 0, max: 0, days: 0 }); o.days++; o.in += c.in; o.read += c.read; o.wr += c.wr || 0; if ('wr' in c) o.inW += c.in; o.n += c.n; o.krw += c.krw || 0; o.outKrw += c.outKrw || 0; o.max = Math.max(o.max, c.max || 0); o.sv = (o.sv || 0) + (c.sv || 0); o.mk = (o.mk || 0) + (c.mk || 0); o.mk0 = (o.mk0 || 0) + (c.mk0 || 0); }
   // 🔧 v226.27 저장 %: 저장 토큰(wr)은 v225.4 부터만 기록 → 기록이 있는 날의 입력으로만 나눔 (예전엔 7일 전체로 나눠 몇 분의 1로 작게 보였음)
   for (const o of Object.values(out)) { o.pct = o.in ? Math.round(o.read / o.in * 100) : null; o.wrPct = o.inW ? Math.round(o.wr / o.inW * 100) : null; o.outPct = o.krw ? Math.round(o.outKrw / o.krw * 100) : null; }
   return out;
