@@ -223,3 +223,63 @@ test('🔧 guide 2: pt-keys "허용 IP" → 서버 IP 부터 · 설치 "IP 바�
   assert.equal(nf[2], 'sudo pt-srv-status'); assert.doesNotMatch(nf[1], /4단계 명령을 다시/);
   assert.match(read('relay/srv-install.sh'), /for f in pt-keys pt-srv-status /);
 });
+
+test('🔧 guide 3: 443 방화벽은 고정 IP 옮기기 전 (조건) · 0단계에도', () => {
+  const st = G.guideSteps('13.124.119.8');
+  const b = st[2].body.join(' ');
+  assert.ok(b.indexOf('HTTPS (443)') > -1 && b.indexOf('HTTPS (443)') < b.indexOf('분리'), '443 이 옮기기보다 먼저');
+  assert.ok(b.indexOf('active') < b.indexOf('HTTPS (443)'));
+  assert.match(b, /HTTPS \(443\)<\/b> 가 있어야 옮겨요/);
+  assert.equal(b.split('443').length - 1, 1, '옮긴 뒤에 다시 보라는 줄 없음');
+  assert.match(st[0].body.join(' '), /HTTPS \(443\)/);
+  assert.ok(st[2].help.some(([q, a]) => /시간 초과/.test(q) && /443/.test(a) && /Ubuntu-1 로 되돌리/.test(a)));
+  assert.match(read('app/index.html'), /HTTPS\(443\)/);
+});
+
+test('🔧 guide 3: Claude 키는 꼭 (Enter 로 건너뛰기는 텔레그램만) · 없으면 9단계 이럴 땐 → pt-keys · pt-keys 경고', () => {
+  const st = G.guideSteps('13.124.119.8');
+  const k = st.find(s => s.cmds?.includes('sudo pt-keys'));
+  const b = k.body.join(' ');
+  assert.doesNotMatch(b, /3~5 는 없으면/);
+  assert.match(b, /3 <b>Claude API 키<\/b>[\s\S]*꼭/);
+  assert.match(b, /4·5 텔레그램[^']*Enter/);
+  // 엔진이 멈출 때 쓰는 글 그대로 이럴 땐에 있음
+  assert.match(read('app/js/engine.js'), /'설정에서 Claude 키를 넣어 주세요\.'/);
+  const s9 = st[9];
+  const h = s9.help.find(([q]) => q.includes('설정에서 Claude 키를 넣어 주세요'));
+  assert.ok(h); assert.equal(h[2], 'sudo pt-keys'); assert.match(h[1], /5단계/); assert.match(h[1], /새로 사지 못해요/);
+  assert.match(s9.body.join(' '), /Claude 키를 넣어 주세요[\s\S]*성공이 아니에요/);
+  const pk = read('relay/pt-keys');
+  assert.match(pk, /ask "3\/5 Claude API 키 \([^"]*꼭/); assert.doesNotMatch(pk, /3\/5 Claude API 키 \(없으면 Enter\)/);
+  assert.match(pk, /if \(!out\.claudeKey\) console\.log\("⚠ Claude 키가 없어[^"]*sudo pt-keys/);
+  // 빈 칸 Enter = 예전 값 그대로 (안내의 '1·2 는 Enter (그대로 둠)' 이 맞음)
+  assert.match(pk, /if \(v\) out\[k\] = v; else if \(typeof old\[k\] === "string" && old\[k\]\) out\[k\] = old\[k\];/);
+});
+
+test('🔧 guide 3: 키는 어디서? · 폰 ⚙ 에서 복사 안 됨 → 새로 발급 (출금 끄기 · 허용 IP) · "다시 복사" 없음', () => {
+  const st = G.guideSteps('13.124.119.8');
+  const k = st.find(s => s.cmds?.includes('sudo pt-keys'));
+  const b = k.body.join(' ');
+  assert.match(b, /키는 어디서\?/); assert.match(b, /복사가 안 돼요/);
+  assert.match(b, /새로 발급[\s\S]*자산조회·주문조회·주문하기만[\s\S]*출금 끄기[\s\S]*허용 IP 13\.124\.119\.8/);
+  assert.match(b, /폰 ⚙ 에도 새 키/);
+  const wrong = k.help.find(([q]) => q.includes('키가 틀렸다고'));
+  assert.doesNotMatch(wrong[1], /다시 복사해서/);
+  assert.match(wrong[1], /한 번만 보여요/); assert.match(wrong[1], /새 키를 발급/); assert.match(wrong[1], /출금 끄기/);
+  const cl = k.help.find(([q]) => /Claude 키가 없어요/.test(q));
+  assert.ok(cl); assert.match(cl[1], /새 키/); assert.match(cl[1], /채팅·메모에 붙여 넣지 마세요/);
+  // 폰 ⚙ 키 칸은 password (복사 안 됨) 이라는 전제가 맞음
+  const ix = read('app/index.html');
+  for (const n of ['bithumbKey', 'bithumbSecret', 'claudeKey']) assert.match(ix, new RegExp(`name="${n}" type="password"`));
+});
+
+test('🔧 guide 3: 스냅샷 = Ubuntu-1 (1단계) · 끝에 새 서버 자동 스냅샷 (srv-install 다음 할 일 4) · 키 주의', () => {
+  const st = G.guideSteps('13.124.119.8');
+  const b1 = st[1].body.join(' ');
+  assert.match(b1, /<b>Ubuntu-1<\/b> 누르기 → <b>스냅샷<\/b>/); assert.doesNotMatch(b1, /새 서버\(4GB\) 누르기/);
+  assert.match(b1, /남에게 주지 마세요/);
+  const b10 = st[10].body.join(' ');
+  assert.match(b10, /자동 스냅샷 켜기/); assert.match(b10, /스냅샷엔 키가 있어요[\s\S]*남에게 주지 마세요/);
+  assert.match(read('relay/srv-install.sh'), /4\. 라이트세일 → 서버 → 스냅샷 → 자동 스냅샷 켜기/);
+  assert.ok(st[1].help.some(([, a]) => /10단계에서 자동 스냅샷/.test(a)));
+});
