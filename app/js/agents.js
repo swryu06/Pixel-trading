@@ -709,7 +709,7 @@ export async function runResearch(llm, ctx, io) {
         const fo = low.filter(s => s.p.focus && !r.p.focus), ovL = low.filter(s => !fo.includes(s) && ov(s.p) && !ov(r.p)), nm = xs => xs.slice(0, 2).map(s => s.p.name).join('·');
         return { k: 'full', n: sub.length, ...(fo.length ? { fo: nm(fo) } : {}), ...(ovL.length ? { ov: nm(ovL) } : {}), ...(!fo.length && !ovL.length ? { last: lastS } : {}) }; };
       for (const p of all) if (aiOut.has(p.market)) { const r = kPreRows?.find(x => x.p === p), b0 = r ? r.best0 ?? r.best : null, c0 = r ? r.code0 ?? r.code : null;
-        aiWhy.set(p.market, !r ? { k: 'front' } : b0 < kPreMin ? { k: 'reach', code: c0, ai: +(b0 - c0).toFixed(2), b0, min: kPreMin } : fullWhy(r)); }
+        aiWhy.set(p.market, !r ? { k: 'front', n: sub.length } : b0 < kPreMin ? { k: 'reach', code: c0, ai: +(b0 - c0).toFixed(2), b0, min: kPreMin } : fullWhy(r)); }
       io.say('ZEN', `🔟 후보 ${all.length}개 중 ${aiOut.size}개는 AI 직원(뉴스·차트·커뮤니티)이 안 봐요: ${kPreRows ? `${all.length - nReach}개는 ${nLift ? `가점 빼면(${nLift}개는 가점 넣어야만 닿음) ` : ''}AI 직원이 가장 높은 점수를 줘도 기준(${kPreMin}점)에 못 닿고${nReach > sub.length ? `, 닿을 수 있는 ${nReach}개 중 코드 점수가 높은 ${sub.length}개만 봐서` : ''}` : `AI 직원은 앞 ${AI_PICKS}개만 봐서`} (AI 아낌 · 코드 직원·점수판·기록은 ${all.length}개 전부).`);
     }
   }
@@ -893,6 +893,7 @@ export async function runResearch(llm, ctx, io) {
     if (w?.k === 'reach') return `🔟 AI 직원 안 부름: AI 직원이 최고 점수를 줘도 기준(${w.min}점)에 못 닿아요 (${w.code === cs ? '' : '가점 빼고 '}코드 ${w.code}점 + AI 최고 ${w.ai}점) · 코드 점수만 ${cs}점`;
     if (w?.k === 'full' && (w.fo || w.ov)) return `🔟 AI 직원 안 봄: AI 자리 ${w.n}개 꽉 참 · ${[w.fo ? `🎯 부른 코인 먼저 (${w.fo})` : '', w.ov ? `📐 차트 자리 후보는 AI 최고점 ×1.5라 앞 (${w.ov})` : ''].filter(Boolean).join(' · ')} · 코드 점수만 ${cs}점`; // 🔧 고침 1
     if (w?.k === 'full') return `🔟 AI 직원 안 봄: AI 자리 ${w.n}개는 코드 점수 더 높은 코인 몫${Number.isFinite(w.last) ? ` (${w.n}등 ${w.last}점)` : ''} · 코드 점수만 ${cs}점`;
+    if (w?.k === 'front') return `🔟 AI 직원 안 봄: 회의 전 코드 점수가 없어(스윙·⚙ 미리 점검 끔) 🎯 부른 코인·🎲 시완 추천·시완 순서 앞 ${w.n}개만 봐요 · 코드 점수만 ${cs}점`; // 🔧 v226.22 고침 3: 자리는 코드 점수 순이 아님 (진짜 이유)
     return `🔟 AI 직원 후보 밖 (코드 점수만 ${cs}점 · 회의 안 함)`; };
   const below = b => b.ai0 ? outWhy(b) : evHold(b) ? (b.pkA === 'hold' ? `점수 ${b.total}점은 기준(${need}점)을 넘었지만 🏆 ${pg?.ko || '토너먼트 우승 방식'}이 안 고름 → 보류 (토너먼트 증명됨)` : `점수 ${b.total}점은 기준(${need}점)을 넘었지만 🎯 기대 수익 ${b.ev}% < 0 → 보류 (관문 증명됨)`) : `기준(${need}점${bTxt}) 미달 · 토론 안 함${bAdd && b.total >= needBase ? ' (🛑 브레이크로 막힘)' : ''}${inGrayB(b) ? ` · 🌫 회색 구간 (${gOpen ? '열림' : '기록만'})` : ''}`;
   // 🌫 v171 회색 구간: 실제 기준 바로 아래 0.3점 안 후보 — 엔진이 증명돼 열린 분위기를 ctx.gray 로 넘길 때만 회의에 넣음 (크기 ×0.5) · 아니면 기록만
@@ -1403,7 +1404,7 @@ export async function runResearch(llm, ctx, io) {
   cnAll(() => results.filter(Boolean).map(r => ({ m: r.market, o: passes(r, ctx) ? 'B' : r.decision === 'AVOID' ? 'A' : 'H', ...whyR(r) })), { notes, main: main?.market || null }); // 🤝 v197 심사(토론)한 후보 표시 · 🔍 v223 왜 안 샀나
   if (!main) { if (!results.length) cnShow('관망'); return { ...base, decision: 'HOLD', reason: pskip.length ? 'pskip' : 'weak', notes, ...ps }; } // 🤝 v184 다 걸렀어도 장면은 '· 관망' // 🩹 심사한 후보가 없으면 관망으로 끝냄 (빈 결과로 회의가 멈추지 않게) · 🚦 다 걸렀으면 'pskip'
   const aH = results.filter(r => r?.reason === 'ace' && r.decision === 'HOLD' && r.ace?.decision === 'HOLD').at(-1); // ⏸ v226.22 승우가 마지막으로 관망한 후보 (엔진 HOLD 간판 · 그림만)
-  return { ...main, others: results.filter(r => r !== main && !extras.some(x => x.market === r.market)), extras, waits: results.map(r => r.wait).filter(Boolean), notes, ...ps, ...(aH ? { aceHold: aH.market } : {}) };
+  return { ...main, others: results.filter(r => r !== main && !extras.some(x => x.market === r.market)), extras, waits: results.map(r => r.wait).filter(Boolean), notes, ...ps, ...(aH ? { aceHold: aH.market } : {}), ...(!win && main.decision === 'BUY' ? { noPass: 1 } : {}) }; // 🔧 v226.22 고침 3: noPass = 승우 매수지만 확신 모자라 통과 못 함 (엔진 propose 가 'conf' 로 안 삼 · HOLD 간판만 봄)
 }
 // ⏱ 🧑‍⚖️ v191 성안 타이밍 그림자: 승우가 매수로 통과시킨 후보만 · 짧은 지시문 · 실제 주문은 안 바꿈 (기록 'zoTiming' → 엔진 zoScore 가 1분봉으로 채점)
 //  AI 예산을 다 썼으면 안 부름 · 비용은 성안(BLITZ) 몫으로 셈 · 회의는 기다리지 않음 (zoTimingWait 은 시험용)

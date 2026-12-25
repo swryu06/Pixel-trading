@@ -26,11 +26,11 @@ function fakeLLM(picks, aiScore, regime) {
     return { json: j, text: '```json\n' + JSON.stringify(j) + '\n```' };
   } };
 }
-async function run({ tape, sqz = [], focus = [], aiScore = -1, regime = 'risk_off', calib }) {
+async function run({ tape, sqz = [], focus = [], aiScore = -1, regime = 'risk_off', calib, cfgX = {} }) {
   S.save('preds', []);
   const picks = tape.map((_, i) => pick(`KRW-P${i}`, i, { ...(sqz.includes(i) ? { sim: { squeeze: { fired: true } }, sqStats: { enough: true, avg: 0.3 } } : {}), ...(focus.includes(i) ? { focus: true } : {}) }));
   const llm = fakeLLM(picks, aiScore, regime);
-  const ctx = { cfg: { ...S.DEFAULT_SETTINGS, style: 'scalp', relayUrl: '', maxReview: 1, candidates: picks.length }, snap: { picks, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
+  const ctx = { cfg: { ...S.DEFAULT_SETTINGS, style: 'scalp', relayUrl: '', maxReview: 1, candidates: picks.length, ...cfgX }, snap: { picks, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
     window: '21:00', minutesLeft: 150, today: '2026-12-25', weights: {}, agentLessons: () => [], needConf: 65, ...(calib ? { calib } : {}),
     newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
     tapeRead: async () => ({ summary: '', items: picks.map((p, i) => ({ market: p.market, score: tape[i] })), data: {} }) };
@@ -228,4 +228,26 @@ test('🔧 고침 2: 바로 재회의할 코인의 HOLD 간판엔 "🔁 바로 �
   assert.match(aceHoldPop(aceR('KRW-A'), { now, remeet: 'KRW-A' }).pop.why, /· 🔁 바로 재회의$/);
   assert.doesNotMatch(aceHoldPop(aceR('KRW-A'), { now, remeet: 'KRW-B' }).pop.why, /재회의/);
   assert.match(read('app/js/engine.js'), /remeet: this\.st\.reMeet\?\.market \|\| null \}\)/);
+});
+
+test('🔧 고침 3: 승우 매수지만 확신 모자라 아무도 통과 못 한 회의(noPass)는 다른 후보의 관망 간판을 가리지 않음', () => {
+  const now = 1e12;
+  const A0 = { market: 'KRW-A', name: 'A', reason: 'ace', decision: 'BUY', ace: { decision: 'BUY', confidence: 50 } };
+  const res = { ...A0, others: [aceR('KRW-B')], extras: [], aceHold: 'KRW-B', noPass: 1 };
+  assert.equal(aceHoldPop(res, { now }).market, 'KRW-B');
+  assert.equal(aceHoldPop({ ...res, noPass: undefined }, { now }), null, '통과한 매수 회의는 그대로 안 띄움');
+  assert.match(read('app/js/agents.js'), /\.\.\.\(!win && main\.decision === 'BUY' \? \{ noPass: 1 \} : \{\}\) \}/);
+});
+
+test('🔧 고침 3: 다인(insp)·한도(zocap) 결론 회의는 다른 후보가 승우 관망이어도 간판 안 띄움 · AI 오류는 그대로 다른 후보', () => {
+  const now = 1e12;
+  assert.equal(aceHoldPop({ market: 'KRW-C', name: 'C', reason: 'insp', decision: 'HOLD', others: [aceR('KRW-A')], aceHold: 'KRW-A' }, { now }), null);
+  assert.equal(aceHoldPop({ market: 'KRW-C', name: 'C', reason: 'zocap', decision: 'HOLD', others: [aceR('KRW-A')], aceHold: 'KRW-A' }, { now }), null);
+  assert.equal(aceHoldPop({ market: 'KRW-C', reason: 'error', decision: 'HOLD', others: [aceR('KRW-A')] }, { now }).market, 'KRW-A');
+});
+
+test('🔧 고침 3: 회의 전 코드 점수가 없으면(⚙ 미리 점검 끔) 자리 밖 줄은 "시완 순서 앞 5개만" 진짜 이유', async () => {
+  const { r } = await run({ tape: [0.1, 0.1, 0.1, 0.1, 0.1, 1, 1, 1], aiScore: -2, cfgX: { preCheck: false } });
+  const out = r.board.filter(b => b.ai0); assert.ok(out.length >= 1);
+  for (const b of out) { assert.match(r.notes[b.market], /🔟 AI 직원 안 봄: 회의 전 코드 점수가 없어\(스윙·⚙ 미리 점검 끔\) 🎯 부른 코인·🎲 시완 추천·시완 순서 앞 5개만 봐요 · 코드 점수만 /); assert.doesNotMatch(r.notes[b.market], /후보 밖/); }
 });

@@ -128,11 +128,13 @@ export function zenNope(res, remeet = false, st = null) {
   return { kind: 'nope', name: res.name, ...(st?.n >= J.ZEN_NO.minN ? { score: `거절 맞음 ${st.right}% (${st.n}건)` } : {}), verdict: z.verdict === 'AVOID' ? '회피' : '관망', conf: Number.isFinite(+z.conviction) ? Math.round(+z.conviction) : null, why: [rk, remeet ? '🔁 바로 재회의' : ''].filter(Boolean).join(' · ') };
 }
 // ⏸ v226.22 승우 관망 HOLD 간판 (그림만 · 매매와 상관없음): 회의 최종 판정이 승우 '관망'인 후보 하나만
-//  안 띄움: 산 회의(BUY) · 도현 PASS 가 뜨는 회의 · AI 오류(error)·다인(insp)·한도(zocap) 결론 · ⏱ 맛보기로 지금 사는 코인 · 같은 코인 10분 안
+//  안 띄움: 통과한 회의(BUY) · 도현 PASS 가 뜨는 회의 · 다인(insp)·한도(zocap) 결론 · ⏱ 맛보기로 지금 사는 코인 · 같은 코인 10분 안
 //  여러 후보를 심사한 회의는 승우가 마지막으로 관망한 후보 하나 (res.aceHold) · last: 코인 → 마지막으로 띄운 시각
+//  🔧 v226.22 고침 3: 승우 매수지만 확신이 모자라 아무도 통과 못 한 회의(res.noPass · 안 삼)는 다른 후보의 관망 간판을 그대로 봄
+//   AI 오류(error) 후보는 간판이 없고, 같은 회의 다른 후보가 승우 관망이면 그 후보 하나는 띄움 (오류가 진짜 관망을 가리지 않게)
 export const HOLD_SIGN = { gapMin: 10, why: 18 };
 export function aceHoldPop(res, { last = {}, now = Date.now(), skip = null, who = '', remeet = null } = {}) { // 🔧 v226.22 고침 2: remeet = 바로 재회의할 코인 (PASS 처럼 '🔁 바로 재회의' 붙임)
-  if (!res || res.decision === 'BUY' || (res.reason === 'zen' && res.zen && !res.zen.skipped)) return null;
+  if (!res || (res.decision === 'BUY' && !res.noPass) || res.reason === 'insp' || res.reason === 'zocap' || (res.reason === 'zen' && res.zen && !res.zen.skipped)) return null; // 🔧 고침 3: 다인·한도 결론은 다른 후보 관망도 안 띄움
   const isH = r => r?.reason === 'ace' && r.decision === 'HOLD' && r.ace?.decision === 'HOLD' && !r.ace?.code && !!r.market; // 🔧 고침 1: 🤖 코드가 승우 대신 정한 관망(ace.code)은 '승우 관망' 간판 안 띄움
   const hs = [res, ...(res.others || [])].filter(isH); if (!hs.length) return null;
   const r = (res.aceHold && hs.find(x => x.market === res.aceHold)) || hs.at(-1);
