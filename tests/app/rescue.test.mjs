@@ -101,10 +101,10 @@ test('🔍 판정: 이득 쪽 하나 이상 + 손해 쪽 없음 → 살 만함 �
   assert.equal(R.rescueRow({ ...below, total: undefined }, ST), null);
 });
 
-test('🔍 자동으로 한 번: 문턱 아래 채점된 묶음 150개(🧮 needN 과 같음) → 맞추고 고정 (그림자부터) · 늘어도 그대로 · 다시 맞추기는 버전 +1', () => {
+test('🔍 자동으로 한 번: 문턱 아래 채점된 묶음 150개(v226.23 부터 🧮 needN 90 과 따로 · 매수 쪽이라 그대로) → 맞추고 고정 (그림자부터) · 늘어도 그대로 · 다시 맞추기는 버전 +1', () => {
   reset();
   const NN = R.RESCUE.needN;
-  assert.equal(NN, N.CAL.needN); assert.equal(NN, 150); assert.equal(R.RESCUE.minDays, I.PROOF.minDays); assert.equal(R.RESCUE.minDays, 8);
+  assert.equal(N.CAL.needN, 90); assert.equal(NN, 150); assert.equal(R.RESCUE.minDays, I.PROOF.minDays); assert.equal(R.RESCUE.minDays, 8);
   const w = world(NN - 1, false);
   const unscored = many(5, i => row({ m: `KRW-U${i}`, xr: null })), above = many(5, i => row({ m: `KRW-V${i}`, total: 1.2 }));
   const sameCoin = row({ m: 'KRW-B0', t: Date.parse(w[0].at) + 30 * 60e3 }); // 같은 코인 30분 뒤 (같은 묶음)

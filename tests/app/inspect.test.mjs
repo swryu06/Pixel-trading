@@ -371,7 +371,7 @@ test('🔍 카드 · 📸 한 줄: ⚙ 끔 · 기록 모으는 중 · 그림자(
   reset();
   assert.deepEqual(I.inspKit({ inspectPanel: 'off' }, [], T0), ['⚙ 끔', '']);
   assert.match(I.inspCard([], { inspectPanel: 'off' }, T0), /꺼짐/);
-  assert.deepEqual(I.inspKit({}, [], T0), ['모으는 중', '🧮 규칙이 생기면 시작 (문턱 위 0/150건)']);
+  assert.deepEqual(I.inspKit({}, [], T0), ['모으는 중', '🧮 규칙이 생기면 시작 (문턱 위 0/90건)']);
   const empty = I.inspCard([], {}, T0);
   assert.match(empty, /기록 모으는 중/); assert.doesNotMatch(empty, bad);
   S.save(N.CAL_KEY, CAL);
