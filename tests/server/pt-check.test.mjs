@@ -14,7 +14,8 @@ import * as L from '../../server/lib.mjs';
 const ROOT = new URL('../../', import.meta.url).pathname;
 const read = f => readFileSync(path.join(ROOT, f), 'utf8');
 const SEC = { bithumbKey: 'AKfakeAccessKey0123456789abcdef', bithumbSecret: 'SKfakeSecretValue9876543210zyxw', claudeKey: 'sk-ant-fakeClaudeKey55555', tgToken: '123456:fakeTelegramToken777', tgChat: '424242', relayKey: 'RKfakeRelayPassword4444' };
-const VALUES = Object.entries(SEC).filter(([k]) => k !== 'tgChat').map(([, v]) => v);
+const FT = 'FTfakeFenceToken_0123456789abcdefXYZ';
+const VALUES = [...Object.entries(SEC).filter(([k]) => k !== 'tgChat').map(([, v]) => v), FT];
 
 const listen = async h => { const s = http.createServer(h); await new Promise(r => s.listen(0, '127.0.0.1', r)); return { url: `http://127.0.0.1:${s.address().port}`, close: () => s.close() }; };
 
@@ -30,6 +31,8 @@ async function rig() {
   mk('etc/pt-srv/secrets.json', JSON.stringify(SEC), 0o600);
   mk('etc/pt-relay/key', SEC.relayKey + '\n', 0o640);
   mk('etc/pt-srv/srv-token', 'tok0123456789abcdef0123', 0o640);
+  mk('etc/pt-srv/fence-token', FT, 0o600);
+  mk('etc/pt-relay/fence-token', FT, 0o640);
   copyFileSync(path.join(ROOT, 'relay/Caddyfile'), mk('opt/pt-relay/Caddyfile', ''));
   mk('opt/pt-srv/package.json', JSON.stringify({ name: 'x', ptSrvVer: 'srv-5.1' }, null, 2));
   mk('var/lib/pt-relay/ip', '13.124.119.8\n');
@@ -163,7 +166,8 @@ test('🩺 pt-check: 키 파일 고장 (없음 · 644 · 주인 다름 · JSON �
     assert.ok(S.hits.every(h => h[1] === '/v1/ticker' || h[3] === ''), '키 없으면 서명 요청 없음');
     writeFileSync(F, JSON.stringify({ ...SEC, relayKey: 'RKotherRelayPassword999' }));
     r = await S.run();
-    assert.match(r.out, /⚠ 서버 앱의 전달 서버 비밀번호 사본이 달라요 → sudo pt-keys \(Enter 만\)/);
+    assert.equal(r.code, 1, '사본이 다르면 서버 앱 주문·손절이 전부 403 → ❌');
+    assert.match(r.out, /❌ 서버 앱의 전달 서버 비밀번호 사본이 달라 주문·손절이 막혀요 → sudo pt-keys \(Enter 만\)/);
     writeFileSync(F, JSON.stringify({ ...SEC, tgToken: '' }));
     r = await S.run();
     assert.match(r.out, /텔레그램 없음/); assert.match(r.out, /⚠ 텔레그램이 없어/);
@@ -316,13 +320,14 @@ test('🩺 pt-check: 키 값이 로그·저널·백업(.gz)·명령 기록에 �
     for (const p of ['journalctl (pt-srv·pt-relay·caddy)', '/var/log/pt-srv-install.log', '/var/backups/old.json.gz', '/home/ubuntu/.bash_history']) assert.ok(l.includes(p), p);
     assert.ok(!l.includes('profile'), '크롬 저장소는 안 봄');
     assert.ok(!l.includes(S.D), '가짜 뿌리 경로는 빼고 보여 줌');
-    assert.match(l, /빗썸에서 키를 새로 만들어 sudo pt-keys/);
+    assert.match(l, /빗썸 키·Claude 키·텔레그램 토큰 · 값은 안 보여 줌/);
+    assert.match(l, /빗썸에서 키 새로 만들기 \(허용 IP 13\.124\.119\.8\) · Claude 콘솔에서 키 새로 만들기 · 텔레그램 BotFather 에서 토큰 새로 받기 → sudo pt-keys/);
     for (const f of ['var/log/pt-srv-install.log', 'var/backups/old.json.gz', 'home/ubuntu/.bash_history']) rmSync(path.join(S.D, f));
     writeFileSync(path.join(S.D, 'journal'), 'ok\n');
     S.mk('var/lib/pt-relay/caddy/autosave.json', '{"match":"' + SEC.relayKey + '"}'); // Caddy 설정 사본: 원래 있음 → 안 셈
     S.mk('var/lib/pt-relay/caddy.log', 'X-Relay-Key ' + SEC.relayKey);
     r = await S.run();
-    assert.match(r.out, /⚠ 전달 서버 비밀번호가 1곳에서 보여요: \/var\/lib\/pt-relay\/caddy\.log \(빗썸 키는 없음\)/);
+    assert.match(r.out, /⚠ 전달 서버 비밀번호·서버 주문 표가 1곳에서 보여요: \/var\/lib\/pt-relay\/caddy\.log \(빗썸 키는 없음\)/);
     assert.equal(r.code, 0);
   } finally { S.close(); }
 });
@@ -395,8 +400,9 @@ test('🩺 pt-check: 저널은 조금씩 읽어 찾음 (큰 저널 끝·조각 �
     // 느린 저널: 시간 초과 → ✅ 줄에 "저널 +" 없음 · ⚠ 저널을 끝까지 못 봤어요
     fake('echo ok; sleep 30');
     r = await S.run([], { PT_JOURNAL_MS: '1500' });
-    assert.match(r.out, /✅ 키 값이 로그·백업에 없음 \(파일 \d+개 봄/);
-    assert.doesNotMatch(r.out, /저널 \+/);
+    assert.doesNotMatch(r.out, /✅ 키 값이 로그·백업에 없음/, '끝까지 못 봤으면 ✅ 아님');
+    assert.match(r.out, /⚠ 키 새는 곳을 끝까지 못 봐서 키가 없다고 말할 수 없어요 \(파일 \d+개 봄\)/);
+    assert.doesNotMatch(r.out, /괜찮아요/); assert.match(r.out, /❌ 0 → 키 새는 곳을 끝까지 못 봤어요/);
     assert.match(r.out, /⚠ 저널을 끝까지 못 봤어요/);
     assert.ok(r.ms < 25e3, 'ms ' + r.ms);
     // 저널 오류 (종료 코드 1) · 저널 프로그램 없음 → 같은 ⚠
@@ -498,11 +504,13 @@ test('🩺 pt-check: 32MB 넘는 로그 끝 · 풀면 64MB 넘는 .gz 끝의 키
     S.mk('var/log/syslog.2.gz', gzipSync(fill(70 << 20)));
     S.mk('var/log/bad.1.gz', Buffer.from('not gzip at all ' + 'x'.repeat(100)));
     r = await S.run();
-    assert.match(r.out, /✅ 키 값이 로그·백업에 없음/);
+    assert.doesNotMatch(r.out, /✅ 키 값이 로그·백업에 없음/, '못 읽은 파일이 있으면 ✅ 아님');
+    assert.match(r.out, /⚠ 키 새는 곳을 끝까지 못 봐서/); assert.doesNotMatch(r.out, /괜찮아요/);
     assert.match(r.out, /⚠ 로그 1개를 못 읽어 못 봤어요 \(\/var\/log\/bad\.1\.gz/);
     // 시간 안에 못 끝내면 ⚠ (✅ 만으로 끝나지 않음)
     r = await S.run([], { PT_SCAN_MS: '1' });
     assert.match(r.out, /⚠ 로그 파일이 많아 끝까지 못 봤어요/);
+    assert.doesNotMatch(r.out, /✅ 키 값이 로그·백업에 없음/); assert.doesNotMatch(r.out, /괜찮아요/);
     const s = read('relay/pt-check');
     assert.doesNotMatch(s, /maxOutputLength|st\.size > MAXF/);
     assert.match(s, /zlib\.createGunzip\(\)/);
@@ -539,5 +547,115 @@ test('🩺 pt-check: 저널을 끝까지 못 봐도 로그 지우기(vacuum) 안
     assert.match(l, /^⚠ 저널을 끝까지 못 봤어요 .*최근 것부터 2초만 봄.* → 조용할 때 다시 sudo pt-check/);
     assert.doesNotMatch(l, /vacuum/);
     assert.match(readFileSync(path.join(S.D, 'jargs'), 'utf8'), /(^| )-r( |$)/);
+  } finally { S.close(); }
+});
+
+// ── v228 check 고침 3: 서버 모드 켜짐 + 근무 꺼짐 ❌ · 가상·새 매수 멈춤 ⚠ · 전달 서버 비밀번호 사본 없음/다름 ❌ · 다 못 본 키 검사는 ✅ 아님 · 샌 키 종류별 안내 · 서버 주문 표(fence-token)
+
+test('🩺 pt-check: 서버 모드 켜짐인데 근무 꺼짐 → ❌ 손절을 아무도 안 봐요 (보유 있음) · 보유 0 이면 ⚠ · 켜는 중 ⚠ · 가상 ⚠ · 새 매수 멈춤 ⚠', async () => {
+  const S = await rig();
+  try {
+    S.status = { ...S.status, running: false, tradeMode: 'live' };
+    let r = await S.run();
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /❌ ☁️ 서버 모드 켜짐인데 서버 근무가 꺼져 있어 손절을 아무도 안 봐요 · 번호 abc123 · 보유 1개 · 결과 모르는 주문 0개 → 폰 서버 카드에서 근무 켜기/);
+    assert.doesNotMatch(r.out, /✅ ☁️ 서버 모드 켜짐/); assert.doesNotMatch(r.out, /괜찮아요/);
+    S.status = { ...S.status, positions: [], intents: 1 };
+    r = await S.run();
+    assert.match(r.out, /❌ ☁️ 서버 모드 켜짐인데 서버 근무가 꺼져/, '결과 모르는 주문이 있으면 ❌');
+    S.status = { ...S.status, positions: [], intents: 0 };
+    r = await S.run();
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /⚠ ☁️ 서버 모드 켜짐인데 서버 근무가 꺼져 있어 아무도 매매 안 해요/);
+    S.status = { ...S.status, positions: [{ m: 'KRW-XRP' }], mode: { ...S.status.mode, phase: 'arming' } };
+    r = await S.run();
+    assert.match(r.out, /⚠ ☁️ 서버 모드 켜는 중 · 서버 근무는 아직 꺼짐/);
+    // 서버 모드 꺼짐(폰이 매매)이면 근무 꺼짐은 정상
+    rmSync(path.join(S.D, 'var/lib/pt-fence/mode-on'));
+    S.status = { ...S.status, positions: [], mode: { on: false, sid: '-', phase: 'idle' } };
+    r = await S.run();
+    assert.doesNotMatch(r.out, /근무가 꺼져/); assert.equal(r.code, 0, r.out);
+    S.mk('var/lib/pt-fence/mode-on', '{}');
+    S.status = { ...S.status, running: true, tradeMode: 'paper', paused: true, positions: [{ m: 'KRW-XRP' }], mode: { on: true, sid: 'abc123', phase: 'idle' } };
+    r = await S.run();
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /✅ ☁️ 서버 모드 켜짐 \(서버가 매매\)/);
+    assert.match(r.out, /⚠ ☁️ 서버 앱이 가상 매매예요 \(진짜 주문 안 냄\) → 폰 서버 카드에서 실전으로/);
+    assert.match(r.out, /⚠ ☁️ 서버 앱이 새 매수 멈춤이에요 \(보유 손절은 봄\) → 폰 서버 카드에서 ▶ 새 매수 풀기/);
+    S.status = { ...S.status, tradeMode: 'hand', paused: false };
+    r = await S.run();
+    assert.doesNotMatch(r.out, /가상 매매|새 매수 멈춤이에요/);
+  } finally { S.close(); }
+});
+
+test('🩺 pt-check: 전달 서버는 키 파일 비밀번호를 받는데 서버 앱 사본(secrets.json)이 옛것·없음 → ❌ 주문·손절이 막혀요', async () => {
+  const S = await rig();
+  const F = path.join(S.D, 'etc/pt-srv/secrets.json');
+  try {
+    writeFileSync(F, JSON.stringify({ ...SEC, relayKey: 'RKoldRelayPassword0000' })); chmodSync(F, 0o600);
+    let r = await S.run();
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /✅ 전달 서버 길 OK/, '전달 서버는 키 파일로 통과 (pt-check 는 키 파일을 씀)');
+    assert.match(r.out, /❌ 서버 앱의 전달 서버 비밀번호 사본이 달라 주문·손절이 막혀요 → sudo pt-keys \(Enter 만\)/);
+    const { relayKey, ...noRk } = SEC;
+    writeFileSync(F, JSON.stringify(noRk));
+    r = await S.run();
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /❌ 서버 앱에 전달 서버 비밀번호 사본이 없어 주문·손절이 막혀요 → sudo pt-keys \(Enter 만\)/);
+    // 전달 서버 키 파일이 없으면 (전달 서버 없음) 사본 검사 안 함
+    rmSync(path.join(S.D, 'etc/pt-relay/key'));
+    r = await S.run();
+    assert.doesNotMatch(r.out, /비밀번호 사본/);
+  } finally { S.close(); }
+});
+
+test('🩺 pt-check: 텔레그램 토큰만 샘 → 빗썸 키 새로 만들라고 안 함 (BotFather) · Claude 키만 → 콘솔 · 서버 주문 표가 로그에 → ⚠', async () => {
+  const S = await rig();
+  try {
+    S.mk('var/log/syslog', 'bot ' + SEC.tgToken + '\n');
+    let r = await S.run();
+    assert.equal(r.code, 1, r.out);
+    let l = line(r.out, /키 값이 \d+곳에서 보여요/);
+    assert.match(l, /^❌ 키 값이 1곳에서 보여요: \/var\/log\/syslog \(텔레그램 토큰 · 값은 안 보여 줌\) → 그 파일·기록을 지우고 텔레그램 BotFather 에서 토큰 새로 받기 → sudo pt-keys/);
+    assert.doesNotMatch(l, /빗썸/);
+    S.mk('var/log/syslog', 'ai ' + SEC.claudeKey + '\n');
+    r = await S.run();
+    l = line(r.out, /키 값이 \d+곳에서 보여요/);
+    assert.match(l, /\(Claude 키 · 값은 안 보여 줌\) → 그 파일·기록을 지우고 Claude 콘솔에서 키 새로 만들기 → sudo pt-keys/);
+    assert.doesNotMatch(l, /빗썸|텔레그램/);
+    S.mk('var/log/syslog', 'fence ' + FT + '\n');
+    r = await S.run();
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /⚠ 전달 서버 비밀번호·서버 주문 표가 1곳에서 보여요: \/var\/log\/syslog/);
+  } finally { S.close(); }
+});
+
+test('🩺 pt-check: 서버 주문 표(fence-token) 없음 · 모양 틀림 · Caddy 사본과 다름 · Caddy 사본 없음 · 주인 다름 → ❌ (값은 안 보임)', async () => {
+  const S = await rig();
+  const A = path.join(S.D, 'etc/pt-srv/fence-token'), B = path.join(S.D, 'etc/pt-relay/fence-token');
+  try {
+    let r = await S.run();
+    assert.match(r.out, /✅ 서버 주문 표\(fence-token\) 있음 · 주인 \S+ \(값은 안 보여 줌\)/);
+    rmSync(A);
+    r = await S.run();
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /❌ 서버 주문 표\(fence-token\)가 없어 서버 매수가 막혀요 → 서버 보유 0 일 때 설치 다시/);
+    S.mk('etc/pt-srv/fence-token', 'short', 0o600);
+    r = await S.run();
+    assert.match(r.out, /❌ 서버 주문 표\(fence-token\) 모양이 틀려 서버 매수가 막혀요/);
+    S.mk('etc/pt-srv/fence-token', FT.replace('F', 'G'), 0o600);
+    r = await S.run();
+    assert.match(r.out, /❌ 서버 주문 표 두 벌\(서버 앱·Caddy\)이 달라 서버 매수가 막혀요/);
+    S.mk('etc/pt-srv/fence-token', FT + '\n', 0o600);
+    rmSync(B);
+    r = await S.run();
+    assert.match(r.out, /❌ Caddy 쪽 서버 주문 표가 없어 서버 매수가 막혀요/);
+    S.mk('etc/pt-relay/fence-token', FT + '\n', 0o640);
+    r = await S.run([], { PT_SRV_USER: 'pt-srv-nobody' });
+    assert.match(r.out, /❌ 서버 주문 표 주인이 \S+ 예요 → sudo chown pt-srv-nobody:pt-srv-nobody/);
+    // pt-srv 로 읽기 검사 (값은 안 읽음 · 읽을 수 있는지만)
+    const s = read('relay/pt-check');
+    assert.match(s, /fs\.accessSync\(E\.PT_FT, fs\.constants\.R_OK\)/);
+    assert.match(s, /runuser -u "\$SU" -- env PT_CK=bithumb [^\n]*PT_FT="\$FT" PT_FT_HAS="\$FTHAS"/);
   } finally { S.close(); }
 });
