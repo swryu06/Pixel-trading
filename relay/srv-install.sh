@@ -349,7 +349,7 @@ srv_swap() {  # 준비된 새 프로그램으로 바꿈 · 예전 것은 $DIR/.p
   fi
   rm -rf "$NEXT"
 }
-for f in pt-keys pt-srv-status pt-fence pt-srv-stop; do
+for f in pt-keys pt-srv-status pt-fence pt-srv-stop pt-check; do
   # 못 받으면 멈춤 (예전 것을 몰래 쓰지 않게)
   if ! curl -fsSL --retry 5 "$SRC/relay/$f?v=$(date +%s)" -o "/usr/local/bin/$f.new" || ! head -n 1 "/usr/local/bin/$f.new" | grep -q '^#!/bin/sh'; then
     rm -f "/usr/local/bin/$f.new"; rm -rf "$TMPD"
@@ -657,6 +657,7 @@ cat <<EOT
 ⚠ 라이트세일 스냅샷에는 키가 들어 있어요 (/etc/pt-srv/secrets.json · 서버 앱 저장소 /var/lib/pt-srv). 남에게 주지 마세요.
 
 상태 보기: sudo pt-srv-status
+점검: sudo pt-check  (읽기만 · ✅/⚠/❌ 와 고치는 법 · 키 값은 안 보여 줌)
 다시 시작: 서버 보유가 0 일 때 sudo pt-srv-stop --reboot (서버 모드는 켜진 채) · 설치 다시(업데이트): 폰에서 ☁️ 서버 모드를 끈 뒤에만 (깨끗이 새로 깖)
 서버 모드 그만두기: 폰 ⚙ ☁️ 서버 모드 끄기 = 서버가 보유를 전부 팔고 끔 (폰이 보유 0 으로 주인) · 드물게만
 급할 때:   sudo pt-fence off --force  (팔지 않고 끔 · 서버 코인은 빗썸에 남고 아무도 손절을 안 봐요 · 폰도 넘겨받지 않음 → 폰 🆘 나 빗썸 앱에서 직접 팔기)

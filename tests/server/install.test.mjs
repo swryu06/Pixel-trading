@@ -314,7 +314,7 @@ test('🧰 F7 설치: 메모리 한도는 RAM 비례 · 도구 5개를 못 받�
     return spawnSync('sh', ['-c', `RAM=${ram}\n${lines}\necho $MEMHIGH $MEMMAX`]).stdout.toString().trim();
   };
   assert.equal(calc(3906), '1953 2734'); assert.equal(calc(910), '700 850'); assert.equal(calc(1910), '955 1337');
-  assert.match(s, /for f in pt-keys pt-srv-status pt-fence pt-srv-stop; do/);
+  assert.match(s, /for f in pt-keys pt-srv-status pt-fence pt-srv-stop pt-check; do/);
   assert.match(s, /❌ \$f 를 못 받았어요/);
   const iIP = s.indexOf('# 0) 공인 IP'), iCaddy = s.indexOf('caddy validate');
   assert.ok(iIP > 0 && iIP < iCaddy);
@@ -383,7 +383,7 @@ test('🧰 F8 pt-keys 키 확인: 잔고 조회 200 → 저장 · 틀린 키 401
 });
 
 test('🧰 셸 검사: sh·dash·bash -n · shellcheck 이 있으면 오류 없음 (PT_SHELLCHECK 로 경로 지정 가능)', () => {
-  const files = ['relay/srv-install.sh', 'relay/pt-keys', 'relay/pt-fence', 'relay/pt-srv-status', 'relay/pt-srv-stop'].map(f => path.join(ROOT, f));
+  const files = ['relay/srv-install.sh', 'relay/pt-keys', 'relay/pt-fence', 'relay/pt-srv-status', 'relay/pt-srv-stop', 'relay/pt-check'].map(f => path.join(ROOT, f));
   for (const f of files) for (const sh of ['sh', 'dash', 'bash']) { const r = spawnSync(sh, ['-n', f]); if (r.error?.code === 'ENOENT') continue; assert.equal(r.status, 0, `${sh} -n ${f}: ${r.stderr}`); }
   const sc = process.env.PT_SHELLCHECK || 'shellcheck';
   const r = spawnSync(sc, ['-s', 'sh', '-S', 'warning', '-e', 'SC2034,SC1091', ...files]);

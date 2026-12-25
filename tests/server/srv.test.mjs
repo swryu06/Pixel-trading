@@ -57,14 +57,14 @@ test('Caddyfile: /srv 는 비밀번호 검사(@nokey) 뒤에만 · 127.0.0.1:879
 });
 
 test('설치 스크립트 문법 (sh · dash · bash) · bash 전용 문법 없음 · 실행 권한', () => {
-  for (const f of ['relay/srv-install.sh', 'relay/pt-keys', 'relay/pt-srv-status', 'relay/pt-fence', 'relay/pt-srv-stop']) {
+  for (const f of ['relay/srv-install.sh', 'relay/pt-keys', 'relay/pt-srv-status', 'relay/pt-fence', 'relay/pt-srv-stop', 'relay/pt-check']) {
     const p = path.join(ROOT, f);
     for (const sh of ['sh', 'dash', 'bash']) {
       const r = spawnSync(sh, ['-n', p]);
       if (r.error?.code === 'ENOENT') continue;
       assert.equal(r.status, 0, `${sh} -n ${f}: ${r.stderr}`);
     }
-    const s = readFileSync(p, 'utf8');
+    const s = readFileSync(p, 'utf8').replace(/\ncat <<'JS'\n[\s\S]*?\nJS\n/, '\n'); // pt-check 의 node 글(따옴표 친 heredoc)은 셸이 아님
     assert.match(s, /^#!\/bin\/sh\n/, f);
     assert.doesNotMatch(s, /\[\[|function \w+|\bsource\b|<<<|\$\{[A-Za-z_]+\/\//, `${f} bash 전용 문법`);
     assert.ok(statSync(p).mode & 0o111, `${f} 실행 권한`);
