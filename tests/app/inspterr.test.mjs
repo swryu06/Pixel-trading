@@ -117,3 +117,23 @@ test('배선: 승우·리스크 팀에게 경고 · 매수 ×0.5 · 선발대 �
   assert.match(mj, /c\.inspTerr = f\.elements\.inspTerr\.value !== 'false'/); assert.match(mj, /c\.inspTerrCap = Math\.round\(capOf/);
   assert.match(st, /inspTerr: true,/);
 });
+
+test('검토: 같은 후보가 통과로 들어갔다가 입뺀이 되면 창의 그 칸을 입뺀으로 (두 번 세지 않음) · 빗썸 투자유의(시장 목록)도 극단', async () => {
+  reset();
+  T.winPush('a|KRW-X', false, {}); let r = T.winPush('a|KRW-X', true, {});
+  assert.equal(r.v, 1); assert.equal(T.winRead().a.length, 1); assert.equal(T.winRead().a[0].v, 1);
+  r = T.winPush('a|KRW-X', false, {}); assert.equal(r.v, 1, '입뺀은 통과로 되돌리지 않음'); assert.equal(T.winRead().a.length, 1);
+  const M = await import('../../app/js/market.js');
+  M.warnReset();
+  await M.warnRead({ warnings: async () => [] }, { markets: [{ market: 'KRW-ETH', market_warning: 'CAUTION' }], now: T0 });
+  assert.equal(M.warnBlock('KRW-ETH', T0), '빗썸 투자유의 종목');
+  const v = pre(self(), snapOf(T0 + 6, {}, { spreadPct: 0.9 }));
+  assert.equal(v.act, 'N'); assert.deepEqual(v.fl, ['warn']); assert.match(v.line, /^⛔ 다인 입뺀 \(형편없음: 빗썸 투자유의 종목\)/);
+  M.warnReset();
+  // 목록을 못 읽은 것(코인 탓 아님)은 극단 위험으로 안 셈 (매수는 engine.block 이 따로 막음)
+  await M.warnRead({ warnings: async () => { throw new Error('x'); } }, { now: T0 });
+  assert.match(M.warnBlock('KRW-ETH', T0 + 31 * 60e3), /못 읽음/);
+  const w = pre(self(), snapOf(T0 + 7, {}, { spreadPct: 0.9 }));
+  assert.ok(!(w.fl || []).includes('warn'));
+  M.warnReset();
+});

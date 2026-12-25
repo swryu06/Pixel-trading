@@ -32,7 +32,7 @@ import { CATALOG, CAT, COMBOS, STAFF, numTable, verifyClaim, loadCal, provZero, 
 import { nameOf } from './names.js';
 import { isScalp } from './sim.js';
 import { CHASE, chaseDepth, chaseTune, chaseLog } from './entry.js';
-import { flagsOf, terrible, terrOn, winRead, winPush, flipKo } from './inspterr.js'; // ⛔ v228.8 입뺀은 형편없는 코인만
+import { flagsOf, terrible, terrOn, winRead, winPush, flipKo } from './inspterr.js'; import { warnBlock } from './market.js'; // ⛔ v228.8 입뺀은 형편없는 코인만
 import { ruleDaily, ruleOffIds, ruleState, RULE, grayDaily, grayHalf, grayState, GRAY, ydMode } from './inspplus.js'; // 🔍 v226.19 📏 규칙 하나씩 채점 · 🌫 회색 구간 ×0.5
 
 const fin = Number.isFinite;
@@ -433,9 +433,9 @@ export const methods = {
           m.terr ||= new Map();
           tv = m.terr.get(b.market) || null;
           if ((!tv || (blk && !tv.blk)) && (live || zoM || tv)) { // 토론 전엔 안 막다가(🪝 대기) 승우 전에 '안 사기'로 바뀌면 다시 정함
-            const fl = blk ? flagsOf(x.t, x.pick, { warn: this.st?.upBlock?.[b.market] > now ? '업비트 유의·거래지원 종료' : this.csWarn?.has?.(b.market) ? '빗썸 유의 종목' : '' }) : [];
+            const fl = blk ? flagsOf(x.t, x.pick, { warn: this.st?.upBlock?.[b.market] > now ? '업비트 유의·거래지원 종료' : this.csWarn?.has?.(b.market) ? '빗썸 유의 종목' : (w => (/종목$/.test(w) ? w : ''))(warnBlock(b.market, now) || '') }) : [];
             const veto = blk && terrible(fl, winRead().tight);
-            const w = winPush(`${snap?.at ?? ''}|${b.market}`, veto, this.cfg);
+            const w = winPush(`${snap?.at ?? m.t0 ?? (m.t0 = now)}|${b.market}`, veto, this.cfg);
             if (w.flip) { try { this.ui?.say?.('INSP', flipKo(w, this.cfg)); } catch { /* 말만 */ } }
             tv = { blk, veto, fl, dw: blk && !veto };
             m.terr.set(b.market, tv);

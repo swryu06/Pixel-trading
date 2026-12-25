@@ -69,8 +69,9 @@ export const winShare = a => (a.length ? a.filter(e => e.v === 1).length / a.len
 export function winPush(k, v, cfg = {}) {
   const s = winRead(), cap = capOf(cfg);
   const had = k ? s.a.find(e => e.k === k) : null;
-  if (had) return { tight: s.tight, flip: '', share: winShare(s.a), n: s.a.length, v: had.v };
-  s.a.push({ k: k || '', v: v ? 1 : 0 });
+  if (had && (had.v === 1 || !v)) return { tight: s.tight, flip: '', share: winShare(s.a), n: s.a.length, v: had.v };
+  if (had) had.v = 1; // 토론 전엔 통과였다가 승우 전에 입뺀이 된 후보: 같은 칸을 입뺀으로 (두 번 세지 않음)
+  else s.a.push({ k: k || '', v: v ? 1 : 0 });
   const a = s.a.slice(-TERR.win), sh = winShare(a);
   let tight = s.tight;
   if (a.length >= TERR.minN && sh > cap) tight = true;
