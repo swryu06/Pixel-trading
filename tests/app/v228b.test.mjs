@@ -293,7 +293,9 @@ test('v226.8 그대로: broker·exitx·notify 는 한 글자도 안 바뀜 · �
   const unFt = s => s.replace(", ...(/^[clmhx]$/.test(r.aT || '') ? { aT: r.aT } : {}) }; // 🧠 v226.34 대기 작전 결재 깊이도 거래로", ' };')
     .replace(" ...(/^[clmhx]$/.test(res.ace?.aT || '') ? { aT: res.ace.aT } : {}), // 🗳⚖ v226.12 · 🧠 v226.34 승우 생각 깊이", ' // 🗳⚖ v226.12')
     .replace(' ...(p.aT ? { aT: p.aT } : {}),', '').replace(' ...(pos.aT ? { aT: pos.aT } : {}),', '');
-  const eng = unFt(unLc(read('app/js/engine.js'))), old = at('app/js/engine.js');
+  // ⚠ v228 뉴스 경고 기록(hv·nwarn) 두 칸도 빼고 비교
+  const unNw = s => s.replace(' ...(b.hv ? { hv: 1 } : {}), ...(b.nw ? { nwarn: 1 } : {}),', '');
+  const eng = unNw(unFt(unLc(read('app/js/engine.js')))), old = at('app/js/engine.js');
   assert.ok(eng.startsWith(old.slice(0, old.indexOf("export * from './engine-rules.js';"))), '앞부분 그대로');
   assert.equal(eng.replace("export const SRV_VIEW_MSG = '☁️ 서버가 매매 중 · 버튼은 서버로 보내요'; // ☁️ v228\n", '').slice(0, old.trimEnd().length), old.trimEnd(), '본문 그대로 (끝에 안전망만)');
   for (const f of ['engine', 'broker', 'store', 'bithumb', 'exitx', 'notify', 'main', 'srvhost'].map(x => `app/js/${x}.js`)) {

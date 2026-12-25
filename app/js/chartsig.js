@@ -14,6 +14,7 @@ import { boFired, sqzFired, squeezeSeries, scalpTrail, mergeBars, isScalp, BOX }
 import { shrink, capOf, stopCapOf, suCapOf, rdBlocked, rdNow } from './setups.js'; // 🔀 v205 합침: suCapOf 📐 손절 폭 상한 1.2% (v199)
 import { noteFill, costOf } from './slippage.js'; // 🔀 v200 합침: 체결 기록 · 비용 한 곳
 import { load, save } from './store.js';
+import { nlSevere } from './newssev.js'; // 🚫 v228
 import * as J from './journal.js';
 import { bookImbalance } from './ta.js';
 import { warnNote } from './market.js'; // 🩹 v226.15
@@ -441,7 +442,7 @@ export const methods = {
     if (this.st.pending?.market === m) return ['이 코인 결재·매수 대기 중', false];
     if (this.apM?.m === m && now - this.apM.at < 180e3) return ['회의가 방금 이 코인을 사기 시작함', false];
     if (this.cfg.chartScalp !== 'off' && rdBlocked(m, now)) return ['🧨 진짜 하락 30분', false];
-    try { const nl = load('newsLog', null) || []; if (nl.some(e => e?.m === m && e.s === '악재' && now - (e.at || 0) < 86400e3)) return ['큰 악재 뉴스 24시간', false]; } catch { /* 없음 */ }
+    try { const nl = load('newsLog', null) || []; if (nl.some(e => e?.m === m && e.s === '악재' && nlSevere(e) && now - (e.at || 0) < 86400e3)) return ['큰 악재 뉴스 (막음) 24시간', false]; } catch { /* 없음 */ } // 🚫 v228 큰 악재만 막음 · 경고는 막지 않음
     if (this.csWarn?.has?.(m)) return ['빗썸 유의 종목', false];
     return [this.block(this.ph(), m) || '', false];
   },

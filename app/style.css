@@ -818,6 +818,7 @@ html{background:var(--bg)}
 /* 🔍 v223 왜 안 샀나 한 줄 (말줄임 · 누르면 펼침) */
 .cncard .cn-why{flex:1 0 100%;min-width:0;font-size:11.5px;font-weight:600;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cncard .cn-why.ok{color:#1f9a4a}
+.cncard .cn-nw{flex:1 0 100%;min-width:0;font-size:11px;font-weight:600;color:#b7791f;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cncard .cn-wx{grid-column:1/-1;font-size:12px;line-height:1.45;padding-top:3px;word-break:keep-all}
 .cncard .cn-last{display:block;width:100%;border:0;background:none;padding:0;color:inherit;font:inherit;font-size:12px;text-align:left;cursor:pointer;margin:-2px 0 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cncard .cn-last.on{white-space:normal;word-break:keep-all}

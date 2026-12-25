@@ -190,7 +190,7 @@ test('📰 뉴스·커뮤니티는 더하기만 · 큰 악재 키워드만 막�
   assert.equal(U.hardVeto('KRW-ABC', n('유의종목 지정 해제')), '', '해제는 호재');
   assert.equal(U.hardVeto('KRW-ABC', n('가격 급락 · 고래 매도')), '', '보통 악재는 안 막음 (단타)');
   assert.equal(U.hardVeto('KRW-XYZ', n('ABC 상장폐지')), '', '다른 코인');
-  assert.equal(U.hardVeto('KRW-ABC', { news: [{ market: '*', title: 'ABC 거래지원 종료', sentiment: '악재' }] }), '큰 악재 뉴스: ABC 거래지원 종료', '심볼로 찾음');
+  assert.equal(U.hardVeto('KRW-ABC', { news: [{ market: '*', title: 'ABC 거래지원 종료', sentiment: '악재' }] }), '큰 악재 뉴스 (막음): ABC 거래지원 종료', '심볼로 찾음');
   assert.equal(U.hardVeto('KRW-ABC', { news: [{ market: 'KRW-ABC', title: '해킹 피해 복구 완료', sentiment: '호재' }] }), '');
   assert.match(U.hardVeto('KRW-ABC', { items: [{ market: 'KRW-ABC', score: -2, view: '입출금 중단 우려', evidence: [] }] }), /기찬 큰 악재/);
   assert.equal(U.hardVeto('KRW-ABC', { items: [{ market: 'KRW-ABC', score: -1, view: '입출금 중단 우려' }] }), '', '강한 음수(−1.5↓)만');
@@ -282,6 +282,20 @@ test('🗣 차트 단타 바닥: 자리 없음·기대 < 비용 후보는 토론
   assert.match(r5.board.find(b => b.market === 'KRW-AAA').hv, /큰 악재 뉴스/);
   assert.match(r5.notes['KRW-AAA'], /🚫 큰 악재 뉴스/); assert.ok(!l5.calls.includes('BULL'));
   assert.ok(s5.said.some(([a, t]) => a === 'NOVA' && /큰 악재라 사지 않아요/.test(t)));
+  assert.ok(s5.said.some(([a, t]) => a === 'NOVA' && /^🚫 큰 악재 \(막음\): /.test(t)), '🚫 큰 악재 (막음) 줄');
+  // ⚠ v228 돈 흐름 통계('유출 1위')는 큰 악재가 아님 → 경고만 · 토론·리스크 팀·승우까지 가고 글에 경고 한 줄
+  const newsW = [{ market: 'KRW-AAA', title: '[크립토 인앤아웃] 에이 8180만 달러로 유출 1위', summary: '', sentiment: '악재' }];
+  const l7 = fakeLLM(sc, P, newsW, 'BUY'), s7 = io();
+  const r7 = await runResearch(l7, ctx(P, {}, { openDebate: true }), s7);
+  const b7 = r7.board.find(b => b.market === 'KRW-AAA');
+  assert.equal(b7.hv, undefined, '막지 않음'); assert.match(b7.nw, /^뉴스 경고: /);
+  assert.ok(l7.calls.includes('BULL'), '토론함');
+  assert.doesNotMatch(String(r7.notes?.['KRW-AAA'] || ''), /큰 악재/);
+  assert.ok(s7.said.some(([a, t]) => a === 'NOVA' && /^⚠ 뉴스 경고 \(막지 않음\): 에이/.test(t)), '경고 줄');
+  assert.ok(!s7.said.some(([a, t]) => a === 'NOVA' && /큰 악재라 사지 않아요/.test(t)));
+  const ace7 = l7.reqs.find(q => q.who === 'ACE'); assert.ok(ace7, '승우까지'); assert.match(ace7.user, /⚠ 뉴스 경고 \(막지 않음\): \[크립토 인앤아웃\] 에이 8180만 달러로 유출 1위 — /);
+  const bull7 = l7.reqs.find(q => q.who === 'BULL'), zen7 = l7.reqs.find(q => q.who === 'ZEN');
+  assert.match(`${bull7.shared || ''}${bull7.user || ''}`, /⚠ 뉴스 경고 \(막지 않음\)/, '토론도 봄'); assert.match(zen7.user, /⚠ 뉴스 경고 \(막지 않음\)/, '도현도 봄');
   // ⚙ 끔: 예전 바닥 그대로 (자리 없는 비비도 점수로 토론)
   const r6 = await runResearch(fakeLLM(sc, P), ctx(P, {}, { openDebate: true, chartScalp: 'off' }), io());
   assert.notEqual(r6.notes['KRW-BBB'], '토론 안 함: 📐 차트 자리 없음 (AI 0원)');

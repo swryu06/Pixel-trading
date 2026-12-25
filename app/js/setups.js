@@ -13,6 +13,7 @@ import { SCALP } from './sim.js';
 import { fdHard } from './risk.js';
 import { costOf } from './slippage.js'; // 🔬 v200 비용 한 곳 // 🪤 v196 비상 손절선
 import { NEWS_FREED, NEWS_NOTBAD } from './newswatch.js';
+import { NEWS_SEVERE, NEWS_WARN } from './newssev.js'; // 🚫 v228 큰 악재(막음)는 그 코인 자체 큰 사고만 · 나머지 악재는 경고(막지 않음)
 import { SX, SX_SETUPS, SX_IDS, SX_RULES, prepX, detectX, realDropAt } from './setupsx.js'; // 📐 v196 자리 8가지 더 · 🧨 진짜 하락
 import { S2_SETUPS, S2_IDS, S2_DOWN_FREE, prepY, detectY } from './setups2.js'; // 📚 v208 매매법 공부 (자리 9가지 더 · 처음엔 그림자)
 import { patternsAt, patWeights, qAdd, qSum, CP, CP_KO } from './candlepat.js'; // 🕯 v196 캔들 패턴 (technicalindicators · MIT)
@@ -58,7 +59,8 @@ export const SU_KO = Object.fromEntries([...SETUPS.map(s => [s.id, s.ko]), ['cd'
 export const DOWN_FREE = Object.freeze(['os', 'mr', 'sx', 'sp', ...S2_DOWN_FREE]);
 export const ANTI_KO = Object.freeze({ chase: '추격', wick: '윗꼬리 매물', nearR: '저항 바로 밑', down: '하락 추세 역행', rd: '🧨 진짜 하락', bearR: '🕯 저항 근처 내림 캔들' });
 // 🔧 v195 검사: newswatch 악재 낱말 중 큰 것 다 (상폐·거래 중단·상장/거래지원 철회·연기·취소·보류·유출·도난·거래 유의/경고) · '해제'·'자금 유출'은 뺌 (newswatch 와 같은 규칙)
-const NEWS_BAD = /상장\s*폐지|상폐|(상장|거래\s*지원)\s*(일시\s*)?(종료|철회|연기|무산|취소|보류|중단|중지|정지)|거래\s*(일시\s*)?(중단|중지|정지)|(투자|거래)\s*(유의|경고|주의)|유의\s*종목|경고\s*종목|(입출금|입금|출금)\s*(일시\s*)?(중단|중지|정지)|해킹|보안\s*사고|탈취|유출|도난|러그풀|파산|delist|\bhack(ed|s|ing)?\b|exploit/i;
+// 🚫 v228 큰 악재(막음): 해킹·탈취·상폐·유의/경고·입출금 중단·프로젝트 상대 소송/제재·팀 체포·메인넷 멈춤·언락만 (newssev.js) · '유출 1위' 같은 돈 흐름 통계·가격 하락 기사는 경고만
+const NEWS_BAD = NEWS_SEVERE;
 export const HARD_RE = NEWS_BAD;
 
 // ── 봉 → 열 (계산용) ────────────────────────────────────────────────────────
@@ -573,12 +575,30 @@ export function hardVeto(market, nova, name = '', names = VETO_NAMES, alert = nu
     const mine = x.market === market || (!other && coinIn(t, market, name, names));
     const b = mine && x.sentiment !== '호재' ? bad(t) : false;
     if (b === 'note') { alert?.push?.(`정기 점검 입출금 중단 (알림만): ${String(x.title || '').slice(0, 40)}`); continue; }
-    if (b) return `큰 악재 뉴스: ${String(x.title || '').slice(0, 40)}`;
+    if (b) return `큰 악재 뉴스 (막음): ${String(x.title || '').slice(0, 40)}`;
   }
   const it = (nova?.items || []).find(i => i.market === market);
   const b = it && +it.score <= -1.5 ? bad(`${it.view || ''} ${(it.evidence || []).join(' ')}`) : false;
   if (b === 'note') alert?.push?.(`정기 점검 입출금 중단 (알림만): ${String(it.view || '').slice(0, 40)}`);
-  else if (b) return `기찬 큰 악재: ${String(it.view || '').slice(0, 40)}`;
+  else if (b) return `기찬 큰 악재 (막음): ${String(it.view || '').slice(0, 40)}`;
+  return '';
+}
+// ⚠ v228 뉴스 경고 (막지 않음): 그 코인 악재 기사지만 큰 악재(hardVeto)는 아님 → 토론·다인·리스크 팀·승우가 보고 정함 (크기 안 줄임)
+//  hardVeto 가 '' 일 때만 부름 · 정기 점검 입출금 중단(알림만)은 뺌 · '🚫'·'큰 악재' 말은 안 씀 (funnel.noteWhy 가 막힘으로 읽음)
+export function newsWarn(market, nova, name = '', names = VETO_NAMES) {
+  const clean = t0 => String(t0).replace(new RegExp(NEWS_FREED, 'g'), ' ').replace(NEWS_NOTBAD, ' ');
+  for (const x of nova?.news || []) {
+    if (x.sentiment === '호재') continue;
+    const t = `${x.title || ''} ${x.summary || ''}`;
+    const other = x.market && x.market !== market && coinIn(t, x.market, '', {});
+    const mine = x.market === market || (!other && coinIn(t, market, name, names));
+    if (!mine) continue;
+    const c = clean(t);
+    if (routine(c)) continue;
+    if (x.sentiment === '악재' || NEWS_WARN.test(c) || NEWS_BAD.test(c)) return `뉴스 경고: ${String(x.title || '').slice(0, 40)}`;
+  }
+  const it = (nova?.items || []).find(i => i.market === market);
+  if (it && +it.score <= -1.5) return `기찬 경고: ${String(it.view || '').slice(0, 40)}`;
   return '';
 }
 
