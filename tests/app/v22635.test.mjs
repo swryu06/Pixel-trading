@@ -189,8 +189,8 @@ test('📏 코인니스 채점: 5·15·30·60분 뒤 (비용 뺌) + 뉴스 전 6
   assert.ok(Math.abs(r.x15 - (r.n15 - r.dr * 15)) < 1e-3); assert.ok(r.x60 < r.n60);
   assert.deepEqual(W.scoreCn({ at, px: null }, b, 0.1, 0.1).n5, null);
 });
-test('🚦 코인니스 관문 = 📰 관문(newsGate) 그대로 · 기록이 따로라 📰 증명과 섞이지 않음 · 📋 묶음(K)에 ⚡ 코인니스 하나 더 (24개)', async () => {
-  assert.equal(F.FAM.all, 24); assert.ok(L.FAM_KEYS.includes('newsCn')); assert.equal(L.FAM_KEYS.length, F.FAM.all);
+test('🚦 코인니스 관문 = 📰 관문(newsGate) 그대로 · 기록이 따로라 📰 증명과 섞이지 않음 · 📋 묶음(K)에 ⚡ 코인니스 하나 더 (25개)', async () => {
+  assert.equal(F.FAM.all, 25); assert.ok(L.FAM_KEYS.includes('newsCn')); assert.equal(L.FAM_KEYS.length, F.FAM.all);
   assert.ok(B.LEVER_KEYS.includes('newsGateCn')); assert.ok(S.IDB_KEYS.includes('newsLogCn'));
   const { e, said } = await eng();
   // 좋은 코인니스 호재 기록 (10일 · 하루 3묶음) → 하루 한 번 2번 연속 → 켜짐 · 📰 관문은 그대로
@@ -261,9 +261,9 @@ test('🔒 전달 서버 /news/coinness: 비밀번호 검사 뒤 · 고정 주�
   assert.ok(N.CN_FEED.path === '/news/coinness' && !N.CN_FEED.params, '앱은 쿼리를 안 붙임');
 });
 test('🗂 버전 · SW · README', () => {
-  assert.match(read('app/sw.js'), /^const V = 'pt-v226.35';$/m);
-  assert.match(read('app/js/update.js'), /APP_V = 'v226.35'/);
-  const r = read('app/README.md'); assert.match(r, /v226\.35/); assert.match(r, /코인니스/);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.11';$/m);
+  assert.match(read('app/js/update.js'), /APP_V = 'v228\.11'/);
+  const r = read('app/README.md'); assert.match(r, /## ⚡ v228\.11: 코인니스/); assert.match(r, /코인니스/);
 });
 
 // ── 🔧 v226.35 고침 1
@@ -332,4 +332,19 @@ test('🔧 고침 1: 전달 서버 /news/coinness 받는 중 10초 멈추면 끊
   assert.ok(blk.includes('header_down -Location'));
   assert.match(blk, /@cnredir status 3xx\s*\n\s*handle_response @cnredir \{[\s\S]*respond "upstream redirect blocked" 502/);
   for (const h of ['-Forwarded', '-X-Real-Ip', '-Accept-Language', '-Sec-*']) assert.ok(blk.includes('header_up ' + h), h);
+});
+
+test('☁️ v228.11 서버 모드: 서버 안의 앱(pt.srvHost=1)은 화면이 없다고 나와도 코인니스를 받음 · 폰 보기 전용은 엔진이 꺼져 안 받음', async () => {
+  assert.equal(W.srvPage({ getItem: k => (k === 'pt.srvHost' ? '1' : null) }), true);
+  assert.equal(W.srvPage({ getItem: () => null }), false);
+  assert.equal(W.srvPage({ getItem: () => { throw new Error('막힘'); } }), false);
+  const { e, calls } = await eng();
+  e.newsScore = async () => 0;
+  const ls0 = globalThis.localStorage;
+  globalThis.document = { visibilityState: 'hidden' };
+  globalThis.localStorage = { getItem: k => (k === 'pt.srvHost' ? '1' : null), setItem() {}, removeItem() {} };
+  try { await e.newsTick(T0); assert.equal(calls.cn, 1); } finally { delete globalThis.document; if (ls0 === undefined) delete globalThis.localStorage; else globalThis.localStorage = ls0; }
+  // 폰 보기 전용: main.js 가 엔진을 멈춤 (viewer.onEnter → engine.stop) → newsTick 자체가 안 돎
+  assert.match(read('app/js/main.js'), /viewer\.onEnter = \(\) => \{ try \{ engine\.stop\(\);/);
+  assert.match(read('app/js/srvhost.js'), /SRV_HOST_KEY = 'pt\.srvHost'/, 'srvPage 가 읽는 키와 같음');
 });

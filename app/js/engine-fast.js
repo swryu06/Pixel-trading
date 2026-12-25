@@ -141,13 +141,15 @@ export const methods = {
       if (this.autoOn) this.st.auto.bought += 1; // 🤖 오토 모드 매수 횟수에 셈 (회의 매수와 같음)
       this.save();
       this.breaker.recordToolUse('FIRM', 'order', { market: c.m, side: 'bid' });
-      this.ui.say('BLITZ', `⚡ ${name}: 박스 돌파 + 거래대금 ${c.valX}배 — 기록상 빠른 매수가 비용 빼고 플러스라 작게 바로 삽니다 (${sz.krw.toLocaleString()}원, 손절 −${sz.stopPct}%).`);
-      const f = await this.broker.buy(this.st, c.m, sz.krw, px, { stopPct: sz.stopPct, targetPct: sz.targetPct, scalp: true, name, via: 'fast' }); // 🔧 v222 검사: 결과 모를 때도 ⚡ 길로 셈
+      const ssp = this.sspPlanBuy?.({ lane: 'fast', scalp: true, auto: true, krw: sz.krw, stopPct: sz.stopPct }) || null; // ✂ v226.26 스캘핑 나눠 사기 · 실전이면 반만
+      this.ui.say('BLITZ', `⚡ ${name}: 박스 돌파 + 거래대금 ${c.valX}배 — 기록상 빠른 매수가 비용 빼고 플러스라 작게 바로 삽니다 (${(ssp?.live ? ssp.k1 : sz.krw).toLocaleString()}원, 손절 −${sz.stopPct}%)${this.sspSayKo?.(ssp) || ''}.`); // 🔧 v226.26 고침 1: 실제로 사는 금액 · ✂ 말
+      const f = await this.broker.buy(this.st, c.m, ssp?.live ? ssp.k1 : sz.krw, px, { stopPct: sz.stopPct, targetPct: sz.targetPct, scalp: true, name, via: 'fast' }); // 🔧 v222 검사: 결과 모를 때도 ⚡ 길로 셈
       noteFill(c.m, 'buy', c.last > 0 ? c.last : c.px, f); // 📏 다른 매수 길과 같은 기준: 직전 체결가 (매도호가 기준이면 미끄러짐이 0 근처로 적게 배워짐)
       const stop = f.avg * (1 - sz.stopPct / 100), target = f.avg * (1 + sz.targetPct / 100), id = uid();
       const meas = J.fillMeas({ planPx: c.px, spM: e.sp, ob: f.ob, avg: f.avg, stopPct: sz.stopPct }); // 📏 측정만
       const style = this.exitPickFor?.({ name }, null) || null; // 📐 매도 방식 자동 선택 (⚙ exitPick)
       this.st.positions.push({ id, ...(meas ? { meas } : {}), beR: beTuneFor(this.cfg).r, ...bePlusPos(this.cfg, J.trades()), auto: true, scalp: true, market: c.m, name, qty: f.qty, entry: f.avg, cost: f.cost, stop, initStop: stop, target, openedAt: Date.now(), mode: this.cfg.mode, conf: null, probe: false, via: 'fast', fl: 1, thesis: `⚡ 빠른 돌파: 박스 위 +${c.up}% · 거래대금 ${c.valX}배${e.buy != null ? ` · 시장가 매수 ${e.buy}%` : ''}`, regime: null, sit: [], lessonIds: [], ...styleFields(style), ...(style ? { xp: 1 } : {}) });
+      if (ssp) { const np = this.st.positions.find(p => p.id === id); if (np) this.sspAttach?.(np, ssp, f, sz.targetPct); } // ✂ v226.26
       this.prices[c.m] = f.avg; this.save();
       try { this.bsBuy?.(); } catch { /* 🌵 v196 🔧 검사: ⚡ 빠른 돌파도 삼 → 가뭄 끝 */ }
       fastMark(e.at, e.m, { live: 1 });

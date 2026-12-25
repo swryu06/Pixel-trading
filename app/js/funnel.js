@@ -80,6 +80,7 @@ export function noteWhy(t = '') {
   if (/큰 악재|🚫/.test(t)) return ['setup', '🚫 큰 악재'];
   if (/📐 차트 자리 없음/.test(t)) return ['setup', '📐 자리 없음'];
   if (/📐/.test(t)) return ['setup', '📐 기대 < 문턱'];
+  if (/🤖 코드 점수/.test(t)) return ['gate', '🤖 코드 점수 1점 이하 (AI 안 부름)']; // 🤖 v226.32
   if (/🚦/.test(t)) return ['gate', '🚦 어차피 못 삼'];
   if (/♻/.test(t)) return ['gate', '♻ 20분 안 같은 결론'];
   if (/앞 순위가 통과/.test(t)) return ['gate', '앞 순위 통과 (결재 안 함)'];

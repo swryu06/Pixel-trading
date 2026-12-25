@@ -654,7 +654,7 @@ export function costByAgent(fromDate) {
 // 분석이 어디서 끝났나 (관망 이유 통계)
 export const OUTCOME_LABEL = {
   buy: ['매수 제안·매수', '끝까지 통과'], probe: ['🧪 맛보기 매수', '확신이 기준보다 조금 낮아 1/4 금액으로'], sim: ['SIM 관문', '시뮬에서 승산 있는 코인이 없음 (시장이 약함)'], gate: ['🚪 회의 문턱', '최근 회의 후보 성적이 마이너스라 쫓아 사는 후보만 있어 회의를 열지 않음 (AI 0원)'], timing: ['⏱ 타이밍 맛보기', '점수가 압도적인데 타이밍 이유로만 보류해 맛보기 크기로 일부 삼'], same: ['변화 없음', '지난 회의 뒤로 가격이 거의 그대로라 건너뜀'],
-  nocoin: ['코인 없음', '분석할 코인을 못 찾음'], precheck: ['💸 코드 점수 부족', 'AI 직원이 높은 점수를 줘도 기준에 못 닿아 AI 회의를 안 엶 (AI 0원)'], weak: ['점수 부족', '분석가 점수 합이 토론 기준에 못 미침'], zen: ['도현 관망', '토론 판정에서 근거가 약함'], fee: ['💸 수수료 못 넘음', '목표 수익이 수수료·밀림·호가 차이를 빼면 거의 안 남아 안 삼'],
+  nocoin: ['코인 없음', '분석할 코인을 못 찾음'], lowcut: ['🤖 코드 점수 1점 이하', '회의 후보의 코드 점수가 기준(1점 · 잘 오르면 0.5점) 이하라 토론·승우를 안 부르고 코드가 관망 (AI 0원)'], precheck: ['💸 코드 점수 부족', 'AI 직원이 높은 점수를 줘도 기준에 못 닿아 AI 회의를 안 엶 (AI 0원)'], weak: ['점수 부족', '분석가 점수 합이 토론 기준에 못 미침'], zen: ['도현 관망', '토론 판정에서 근거가 약함'], fee: ['💸 수수료 못 넘음', '목표 수익이 수수료·밀림·호가 차이를 빼면 거의 안 남아 안 삼'],
   guard: ['리스크 팀 반대', '리스크 팀이 구체적 위험을 찾음'], ace: ['승우 관망', '최종 판정에서 사지 않기로 함'], conf: ['확신 부족', 'ACE는 사자고 했지만 확신도가 기준보다 낮음'],
   wait: ['⏳ 눌림 대기 매수', '비싸서 기다렸다가 내려온 가격에 매수'], waitbuy: ['⏳ 눌림 대기 → 매수', '비싸서 기다렸다가 내려온 가격에 매수'], waitprobe: ['⏳ 눌림 대기 → 🧪 맛보기', '내려온 가격에서 재확인 확신이 조금 낮아 1/4 금액'],
   waitno: ['⏳ 눌림 재확인 관망', '가격은 왔지만 재확인에서 근거가 깨짐'], waitsim: ['⏳ 눌림 시뮬 탈락', '가격은 왔지만 새 수치로 시뮬·팀 기준 미달'], waitknife: ['⏳ 급락 접음', '기다린 가격을 한 번에 뚫고 밀림'], waitchase: ['⚡ 추격 접음', '작전 가격을 넘었지만 이미 너무 올라감'], waitpre: ['🛡 작전 사전 반대', '작전을 세울 때 리스크 팀(코드)이 그 가격의 계획으로 반대해 작전을 안 세움 (AI 0원)'], waiterr: ['⚡ 결재 실패 접음', '대기 작전 결재 중 오류(충전금·통신)라 사지 않음'], zocap: ['🧑‍⚖️ 승우 한도', '오늘 승우 결재 한도(⚙ 기본 80)를 다 써서 다인 확실 후보만 봄'],
@@ -674,6 +674,8 @@ export const OUTCOME_LABEL = {
 };
 let lastOut; // 🧾 v170: 사무실 판정 상자 '관망 · 🔍 감사로 안 삼' 줄 (매초 전체 기록을 읽지 않게 마지막 것만 기억)
 export function addOutcome(reason, meet = null) { const o = { at: Date.now(), reason, ...(meet ? { meet } : {}) }; append('outcomes', o); lastOut = { at: o.at, reason }; }
+// ☁️ v228.5 서버 모드 폰: 서버의 마지막 회의 결과를 판정 상자 줄에만 (기록에는 안 씀 · 더 새 것만)
+export function seeOutcome(at, reason) { if (!(+at > 0) || typeof reason !== 'string' || !reason) return false; const l = lastOutcome(); if (l && +l.at >= +at) return false; lastOut = { at: +at, reason: reason.slice(0, 20) }; return true; }
 export function lastOutcome() { if (lastOut === undefined) { const l = load('outcomes', []), o = Array.isArray(l) ? l.at(-1) : null; lastOut = o ? { at: o.at, reason: o.reason } : null; } return lastOut; }
 // 회의(AI 팀 분석까지 간 것) → 매수 전환율. meet: { picks:[{m, pWin, ev, team, trend1h, rsi}], regime }
 export function conversion(sinceMs) {

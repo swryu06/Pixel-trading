@@ -50,6 +50,7 @@ AmbientCapabilities=CAP_NET_BIND_SERVICE
 ExecStart=/opt/pt-relay/start.sh
 Restart=always
 RestartSec=10
+TimeoutStopSec=10
 [Install]
 WantedBy=multi-user.target
 UNIT
@@ -72,3 +73,8 @@ UNIT
 systemctl daemon-reload
 systemctl enable --now pt-relay.service pt-relay-ip.timer
 echo "pixel-trading relay installed"
+# 🔧 리허설 5회차 upgrade: 이미 돌던 전달 서버는 'enable --now' 로 다시 켜지지 않아 바꾼 비밀번호가 다음 다시 시작부터 먹음 · 서버 모드 앱의 사본도 그대로
+#  → 서버 모드가 깔려 있으면 할 일을 알려 줌 (sudo pt-keys 가 사본을 맞춤 · 그다음 전달 서버 다시 켜기)
+if [ -s /etc/pt-srv/secrets.json ]; then
+  echo "⚠ ☁️ 서버 모드가 깔려 있어요 → 전달 서버 비밀번호를 바꿨다면 지금: sudo pt-keys (Enter 만 5번) → sudo systemctl restart pt-relay (안 하면 서버 주문·손절이 막히거나 폰이 403)"
+fi

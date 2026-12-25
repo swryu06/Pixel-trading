@@ -34,6 +34,7 @@ import { tnState, tnMode, TN, P_KO } from './tourney.js'; // 🏆 v180
 import { cnbState, cnbMode, CNB } from './cnbonus.js'; // 🤝 v182
 import { bigState, bigMode, BIG, BIG_COINS } from './biglane.js'; // 🐘 v186
 import { dcaState, dcaMode, BIGDCA } from './bigdca.js'; // 🐘 v187
+import { sspState, sspMode, SSP } from './scalpsplit.js'; // ✂ v226.26
 import { splitMode, SPLIT } from './consensus.js'; // 🤝 v180
 import { vsState, vsMode, escMode, VS } from './votesize.js'; // 🗳⚖ v226.12
 import { cfState, cfMode, CF, CF_KEYS, CF_KO } from './chartfeat.js'; // 📊 v190
@@ -121,6 +122,10 @@ export const LEVERS = [
   { key: 'bigDca', ko: '🐘 큰 코인 나눠 사기', who: 'SIM', kind: 'buy-more', fam: true, eff: `🐘 로 살 때 반 먼저 · 내리면 나눠 더 (합계 ≤ 한 번에 금액 · 손절선 그대로 · 짝 비교로 증명)`,
     read: cfg => { const g = dcaState().g || {}, l = g.look || {}, on = g.open === true;
       return { mode: dcaMode(cfg), on, was: !on && !!g.cut, pOk: on && probPassed(l.pB, l.pM), ev: ev({ B: l.B, n: l.n, m: l.m, t: l.t, crit: l.crit }, BIGDCA.minDays, BIGDCA.minN), at: on ? g.at : null, look: l.day, sub: `${on && !(l.pB >= FAM.probMax) ? '시험 기간' : ''}${!on && g.up ? `${g.up}/${BIGDCA.looks}번 연속` : ''}` }; } },
+  // ✂ v226.26 스캘핑 나눠 사기: 매수 수·합계 금액은 그대로(이하)지만 스캘핑 자동 매수 전부의 주문 방식이 바뀜 → 💱 처럼 📋 묶음(K)에 넣음 · ⚙ on = 증명 없이 켬
+  { key: 'scalpSplit', ko: '✂ 스캘핑 나눠 사기', who: 'BLITZ', kind: 'order', fam: true, eff: `스캘핑 자동 매수를 반 먼저 · ${SSP.waitMin}분 안 눌렸다 버티면 나머지 반 (합계 ≤ 한 번에 · 손절선 그대로 · 짝 비교 · 운 거르기)`,
+    read: cfg => { const g = sspState().g || {}, l = g.look || {}, md = sspMode(cfg), on = md === 'on' || g.open === true;
+      return { mode: md === 'off' ? 'off' : 'auto', on, was: !on && !!g.cut, pOk: g.open === true && probPassed(l.pB, l.pM), ev: ev({ B: l.B, n: l.n, m: l.m, t: l.t, crit: l.crit }, SSP.minDays, SSP.minN), at: g.open ? g.at : null, look: l.day, sub: `${md === 'on' ? '⚙ 켬 (증명 없이)' : g.open && !(l.pB >= FAM.probMax) ? '시험 기간' : ''}${!on && g.up ? `${g.up}/${SSP.looks}번 연속` : ''}` }; } },
   { key: 'chartFeat', ko: '📊 차트 특징', who: 'SIM', kind: 'buy-more', fam: true, m: 2, eff: `여러 봉 오름 맞음 +${CF.adj.up} · 바로 위 저항 ${CF.adj.nR} · 바로 아래 지지 +${CF.adj.nS} (증명된 칸만 점수 조정)`,
     read: cfg => { const st = cfState(), on = CF_KEYS.find(k => st[k]?.on === true), k = on || CF_KEYS.slice().sort((a, b) => near(ev(st[b]?.look, CF.minDays, CF.minN, b === 'nR' ? -1 : 1)) - near(ev(st[a]?.look, CF.minDays, CF.minN, a === 'nR' ? -1 : 1)))[0], g = st[k] || {}, l = g.look || {};
       return { mode: cfMode(cfg), on: !!on, was: CF_KEYS.some(x => st[x]?.cut && !st[x]?.on), pOk: !!on && probPassed(l.pB, l.pM), ev: ev({ B: l.B, n: l.n, m: l.m, t: l.t, crit: l.crit }, CF.minDays, CF.minN, k === 'nR' ? -1 : 1), at: on ? g.at : null, look: l.day, sub: `${CF_KO[k]}${!on && g.up ? ` ${g.up}/${CF.looks}번 연속` : ''}` }; } },

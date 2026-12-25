@@ -234,6 +234,10 @@ export function cnCard({ cfg = {}, names = {}, now = Date.now(), log = S.load('n
   return `<h3 class="cn-h">⚡ 코인니스 (한글 속보)</h3>` + grid + tb + `<p class="note" id="cn-state">${state}${feed ? `<br>${feed}` : ''}${cs.x15 != null ? `<br>호재 15분 뒤 평소 흐름 대비 ${pc(cs.x15)}` : ''}</p>`;
 }
 
+// ☁️ v228.11 서버 모드: 서버 안의 앱(헤드리스 크롬)은 화면이 없어도 코인니스를 받음 (폰 보기 전용은 엔진이 꺼져 안 받음 · AI·주문 없음)
+//  srvhost.js 의 SRV_HOST_KEY('pt.srvHost') 를 직접 읽음 (무거운 import 고리 피함)
+export const srvPage = (ls = globalThis.localStorage) => { try { return ls?.getItem('pt.srvHost') === '1'; } catch { return false; } };
+
 export const methods = {
   // 📰 tick 에서 기다리지 않고 부름 (한 번에 하나): 피드 훑기 → 새 기사 기록 → 채점 → 관문
   async newsTick(now = Date.now()) {
@@ -248,7 +252,7 @@ export const methods = {
       if (now - (this.newsAt || 0) >= every) { this.newsAt = now; await this.newsPoll(now, { buyOff }).catch(() => {}); } // 조용히 실패 (다음에 다시)
       // ⚡ v226.35 코인니스 (⚙ newsCoinness · 화면 꺼져 있으면 안 받음: LTE 아낌)
       const cnEvery = CNW.everySec[isScalp(this.cfg) ? 'scalp' : 'swing'] * 1e3;
-      if (cnMode(this.cfg) !== 'off' && globalThis.document?.visibilityState !== 'hidden' && now - (this.newsCnAt || 0) >= cnEvery) { this.newsCnAt = now; await this.newsCnPoll(now, { buyOff }).catch(() => {}); }
+      if (cnMode(this.cfg) !== 'off' && (srvPage() || globalThis.document?.visibilityState !== 'hidden') && now - (this.newsCnAt || 0) >= cnEvery) { this.newsCnAt = now; await this.newsCnPoll(now, { buyOff }).catch(() => {}); }
       if (now - (this.newsScAt || 0) >= NEWSW.scoreEveryMin * 60e3) { this.newsScAt = now; await this.newsScore(now).catch(() => {}); }
     } finally { this.newsBusy = false; }
   },

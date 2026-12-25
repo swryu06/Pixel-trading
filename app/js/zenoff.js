@@ -21,7 +21,7 @@
 //  ⑥ 🧑‍⚖️ 다인 성적표 (기록 탭): 예전 짝 자료(도현 판정 + 다인 감사 + 점수판 xr) · 도현 빼기 뒤 자료 · 성안 타이밍 그림자
 import { load, save } from './store.js';
 import { preds } from './journal.js';
-import { REPLAY, CAL, clusterRows, tCrit } from './numbers.js';
+import { REPLAY, CAL, clusterRows, tCrit, autoText } from './numbers.js';
 import { simTrade, kstTo } from './backtest.js';
 import { normCandles } from './ta.js';
 import { SCALP } from './sim.js';
@@ -211,7 +211,8 @@ export function zoCard(list = preds(), cfg = {}, log = timingLog(), now = Date.n
   const tm = `<details><summary>⏱ 성안 타이밍 그림자 (${ts.all}번 · 채점 ${ts.n})</summary>`
     + (ts.n ? `<div class="row"><span>성안 방식이었으면 − 실제</span><small><b class="${cls(ts.d)}">${pc(ts.d)}</b> (실제 ${pc(ts.a)} · 성안 ${pc(ts.s)} · 들어감 ${ts.fill}%) · ${ts.t != null ? `t ${ts.t} · ${ts.days}일` : `${ts.days}일`}</small></div>` : '<p class="empty">승우가 산 후보가 생기면 성안이 "지금 · 눌림 · 돌파" 계획을 그림자로 내요 (실제 주문은 그대로).</p>')
     + `<p class="note">계획 ${Object.entries(ts.modes).map(([k, v]) => `${{ now: '지금', pullback: '눌림', breakout: '돌파' }[k] || k} ${v}`).join(' · ') || '없음'}${ts.pend ? ` · 채점 대기 ${ts.pend}` : ''} · 같은 손절·목표 출구 규칙 · 비용 뺌</p></details>`;
-  return head + past + nw + tm + `<p class="note">채점 = 점수판 "규칙대로 팔았으면"(비용 뺌 · −2~+2.5% 자름 · 같은 코인 60분 안 재회의는 첫 번만). t 는 하루(한국 시간)씩 묶어서. '확실'은 ${ZO.sureDays}일부터 날짜 수에 맞는 기준을 넘을 때만. 판정은 예전 짝 자료의 "바꾸면 얼마"로만 (승우 결재 전 기준 · 자동으로 안 바꿔요).</p>`;
+  let calH = ''; try { calH = `<p class="note">🧮 ${autoText().map(esc).join(' · ')}</p>`; } catch { calH = ''; } // 🔧 v226.36 정식 규칙 상태 · 다음 자동 다시 맞추기
+  return head + calH + past + nw + tm + `<p class="note">채점 = 점수판 "규칙대로 팔았으면"(비용 뺌 · −2~+2.5% 자름 · 같은 코인 60분 안 재회의는 첫 번만). t 는 하루(한국 시간)씩 묶어서. '확실'은 ${ZO.sureDays}일부터 날짜 수에 맞는 기준을 넘을 때만. 판정은 예전 짝 자료의 "바꾸면 얼마"로만 (승우 결재 전 기준 · 자동으로 안 바꿔요).</p>`;
 }
 
 // ── 엔진 메서드 (Object.assign(Engine.prototype, …)) ─────────────────────────
