@@ -80,6 +80,17 @@ export function mcapOf(market, en = '', now = Date.now()) {
   } catch { return null; }
 }
 
+// 🏦 시총 순위 (받아 둔 빗썸 원화 코인 중 시가총액 큰 순 · 1부터 · 모르면 null · 요청 0) → bigcap.js 대형 코인
+export function mcapRank(market, now = Date.now()) {
+  try {
+    const me = posN(mcapOf(market, '', now)?.mcB);
+    if (me == null) return null;
+    let n = 1;
+    for (const list of byNow(now).values()) { const top = Math.max(...list.map(x => posN(x.r[1]) || 0)); if (top > me) n++; }
+    return n;
+  } catch { return null; }
+}
+
 // ── 받기 (엔진이 5초마다 부름 · 기다리지 않음) ────────────────────────────────
 // 다시 받을 쪽: 안 받았거나 6시간 지난 쪽 중 가장 오래된 것 (없으면 0) · 받은 시각이 1분 넘게 미래(폰 시계가 앞서 있다 돌아옴)면 오래된 것으로
 export function duePage(s = st(), now = Date.now()) {

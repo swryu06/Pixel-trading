@@ -48,12 +48,12 @@ test('서버: ui result 프레임 4096바이트 아래 · office.res 기억 · s
 });
 
 test('차트 칩 max: 보던 코인(keep)이 SIM 칩이어도 잘리지 않음', () => {
-  const st = { positions: [], waits: [{ market: 'KRW-W1' }], watch: { coins: [1, 2, 3, 4, 5, 6].map(i => ({ m: 'KRW-S' + i })) } };
+  const st = { positions: [], waits: [{ market: 'KRW-W1', entry: 1 }], watch: { coins: [1, 2, 3, 4, 5, 6].map(i => ({ m: 'KRW-S' + i })) } };
   const lr = { board: [1, 2, 3, 4, 5].map(i => ({ market: 'KRW-C' + i })) };
   const c = chartCoins(st, lr, { market: 'KRW-S6' }, 7);
   assert.equal(c.length, 7);
   assert.ok(c.some(x => x.market === 'KRW-S6'));
-  assert.deepEqual(c.slice(0, 5).map(x => x.tag), ['후보', '후보', '후보', '후보', '후보']);
+  assert.deepEqual(c.slice(0, 6).map(x => x.tag), ['눌림 대기', '후보', '후보', '후보', '후보', '후보']); // 📈 v228.9 대기 작전이 후보 앞
 });
 
 test('서버: SIM 코인(wc) 6개까지 · 폰은 서버 SIM 칩으로 (옛 폰 SIM 칩 대신)', () => {
@@ -62,14 +62,14 @@ test('서버: SIM 코인(wc) 6개까지 · 폰은 서버 SIM 칩으로 (옛 폰 
   assert.equal(sl.wc.length, 6); assert.deepEqual(sl.wc[0], { m: 'KRW-A', name: 'A' });
 });
 
-test('차트 칩 순서: 보유 → 승인 대기 → 후보 → 대기 작전 → SIM → 비트코인 · 7칸이면 SIM 이 남는 칸만', () => {
-  const st = { positions: [{ market: 'KRW-P', name: 'P' }], pending: { market: 'KRW-Q', name: 'Q' }, waits: [{ market: 'KRW-W', name: 'W' }], watch: { coins: Array.from({ length: 6 }, (_, i) => ({ m: 'KRW-S' + i, name: 'S' + i })) } };
+test('차트 칩 순서: 보유 → 결재 대기 → 대기 작전 → 후보 → SIM → 비트코인 · 7칸이면 SIM 이 남는 칸만 (📈 v228.9)', () => {
+  const st = { positions: [{ market: 'KRW-P', name: 'P' }], pending: { market: 'KRW-Q', name: 'Q' }, waits: [{ market: 'KRW-W', name: 'W', entry: 1 }], watch: { coins: Array.from({ length: 6 }, (_, i) => ({ m: 'KRW-S' + i, name: 'S' + i })) } };
   const last = { board: Array.from({ length: 8 }, (_, i) => ({ market: 'KRW-H' + i, name: 'H' + i })) };
   const all = chartCoins(st, last);
-  assert.deepEqual(all.map(c => c.tag), ['보유', '대기', '후보', '후보', '후보', '후보', '후보', '대기', 'SIM', 'SIM', 'SIM', 'SIM', 'SIM', 'SIM', '']);
+  assert.deepEqual(all.map(c => c.tag), ['보유', '결재 대기', '눌림 대기', '후보', '후보', '후보', '후보', '후보', 'SIM', 'SIM', 'SIM', 'SIM', 'SIM', 'SIM', '']);
   const s7 = chartCoins(st, last, null, 7);
   assert.equal(s7.length, 7);
-  assert.equal(s7.filter(c => c.tag === '후보').length, 5);
+  assert.equal(s7.filter(c => c.tag === '후보').length, 4); // 📈 v228.9 대기 작전은 안 잘림 → 후보가 1칸 양보
   // 후보가 적으면 SIM 이 남는 칸 · 비트코인 남음
   const s7b = chartCoins({ ...st, pending: null, waits: [] }, { board: [{ market: 'KRW-H0' }] }, null, 7);
   assert.deepEqual(s7b.map(c => c.tag), ['보유', '후보', 'SIM', 'SIM', 'SIM', 'SIM', '']);
@@ -78,7 +78,7 @@ test('차트 칩 순서: 보유 → 승인 대기 → 후보 → 대기 작전 �
   assert.ok(k.some(c => c.market === 'KRW-K')); assert.equal(k.length, 7);
   // 서버 모드 폰처럼 점수판 줄에 계산 칸이 없어도
   assert.equal(chartCoins({}, { board: [{ market: 'KRW-X', name: 'X', total: 1 }, null] }).map(c => c.market).join(), 'KRW-X,KRW-BTC');
-  assert.match(read('app/js/main.js'), /chartCoins\(engine\.st, lastResult, null, 7\)/);
+  assert.match(read('app/js/main.js'), /chartCoins\(engine\.st, lastResult, null, 7, chartBig\(\)\)/);
 });
 
 const mkViewer = (last = () => null) => {
@@ -106,7 +106,7 @@ test('폰: snap office.res 는 더 새 것만 · st res 도 · 점수판 없는 
   // 페이지가 답 없을 때 runner snap: 위에 덧씌운 st res (더 새 것)를 씀
   v.frame({ t: 'snap', q: 6, d: { pos: [], run: {}, day: {}, res: res(300, 'KRW-N'), office: { res: res(250) } } });
   assert.equal(got.at(-1).market, 'KRW-N');
-  // 예전 서버 (wc 없음): 폰의 옛 SIM 칩 비움
+  // 같은 서버가 wc 를 빠뜨린 snap: V.M 에 덧써서 받은 SIM 칩 유지 (wc 없는 예전 서버는 v22810autoupd 시험)
   v.frame({ t: 'snap', q: 7, d: { pos: [], run: {}, day: {} } });
   assert.ok(engine.st.watch.coins.some(c => c.m === 'KRW-S1'), 'snap 은 V.M 에 덧씀 (wc 유지)');
 });
@@ -150,6 +150,6 @@ test('기록 거르기: 토론 탭에 승우 결재 · 승우는 에이전트 �
 });
 
 test('버전 v228.7', () => {
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.13';$/m);
-  assert.match(read('app/js/update.js'), /APP_V = 'v228\.13'/);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.15';$/m);
+  assert.match(read('app/js/update.js'), /APP_V = 'v228\.15'/);
 });

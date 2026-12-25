@@ -55,7 +55,7 @@ import { makeBackup, restoreBackup, restoreMsg, SECRET_KEYS } from './backup.js'
 import { numsSave } from './settingsui.js'; // 🐞 v226.14 ⚙ 숫자 칸 빈 칸은 예전 값
 import { roundTripPct, fitNote } from './risk.js'; // 🔧 v199 fitNote
 import { normCandles } from './ta.js';
-import { ChartView, chartCoins, UNITS, IND, IND_DEF } from './chart.js';
+import { ChartView, chartCoins, chipTag, UNITS, IND, IND_DEF } from './chart.js';
 import { simViewOf, drawSimChart, simViewLines } from './simview.js';
 import { autLog, autRules, ledger, CAUSE_KO, AUT, ghostStat, HONEST } from './autopsy.js';
 import { gateState, GATE } from './meetgate.js'; // 🚪 회의 문턱 줄
@@ -104,7 +104,8 @@ import { suCard } from './setups.js'; // 📐 v195 차트 자리 성적
 import { csCard, csLog, csEvents } from './chartsig.js'; // ⚡ v205 차트 신호
 import { BS_LEVELS, bsKnobs, bsLine, tuneLine } from './buystr.js'; // 💪 v196 매수 강도
 import { suSubs, suSubBody, suSubData, suChartPts, drawSuChart } from './sucardx.js'; // 📐 v196 자리마다 작은 카드 (펼칠 때만)
-import { bigCard, BIG_MODES } from './biglane.js'; // 🐘 v186 큰 코인 4시간 길 (카드 · ⚙)
+import { bigCard, BIG_MODES, bigWaitsOf, bigFreshN, bigSeen, BIG, bigMode } from './biglane.js'; // 🐘 v186 큰 코인 4시간 길 (카드 · ⚙)
+import { liveWaits, liveBig } from './waitlive.js'; // 📈 v228.14 끝난 대기는 차트 칩·선 없음
 import { dcaCard, DCA_MODES } from './bigdca.js'; // 🐘 v187 큰 코인 나눠 사기 (카드 · ⚙)
 import { sspCard, SSP_MODES } from './scalpsplit.js'; // ✂ v226.26 스캘핑 나눠 사기 (카드 · ⚙)
 import { cnbCalc, CNB_MODES } from './cnbonus.js'; // 🤝 v182 합의 가점 (계산 보기 한 줄 · ⚙)
@@ -310,13 +311,13 @@ if (SRV_HOST) office.paused = true; // ☁️ v226 서버: 사무실 그림 멈�
 // 📈 회의실 차트표: 시완 예측 차트 (회의 후보 → 보유 → 비트코인). 빗썸 공개 차트만 받음, AI 0원
 let simSel = null;
 async function openSimChart(market) {
-  const coins = chartCoins(engine.st, lastResult, null, 7); // ☁️ v228.7 후보·대기 작전이 SIM 칩에 밀려 잘리지 않게 (SIM 이 남는 칸만)
+  const coins = chartCoins(engine.st, lastResult, null, 7, chartBig()); // ☁️ v228.7 후보·대기 작전이 SIM 칩에 밀려 잘리지 않게 (SIM 이 남는 칸만)
   const m = market || (coins.some(c => c.market === simSel) ? simSel : coins[0]?.market) || 'KRW-BTC';
   simSel = m;
   const name = coins.find(c => c.market === m)?.name || m.replace('KRW-', '');
   const plan = (lastResult?.board || []).find(b => b.market === m)?.plan || null;
   showCard(`<header><b id="sheet-name">📈 ${esc(nameOf('SIM'))} 예측 차트</b><span>${esc(name)} · 5분봉</span><button data-x aria-label="닫기">✕</button></header>`
-    + `<div class="chips" id="sv-coins">${coins.map(c => `<button data-m="${esc(c.market)}" class="${c.market === m ? 'on' : ''}">${esc(c.name)}${c.tag ? ` <small>${esc(c.tag)}</small>` : ''}</button>`).join('')}</div>`
+    + `<div class="chips" id="sv-coins">${coins.map(c => `<button data-m="${esc(c.market)}" class="${c.market === m ? 'on' : ''}">${esc(c.name)}${chipTag(c) ? ` <small>${esc(chipTag(c))}</small>` : ''}</button>`).join('')}</div>`
     + `<div id="sv-box" class="svbox"><canvas id="sv-cv"></canvas></div><ul id="sv-lines" class="svlines"><li>차트 불러오는 중…</li></ul>`, '#8fd0ff');
   $('#sv-coins').querySelectorAll('button').forEach(b => b.onclick = () => openSimChart(b.dataset.m));
   try {
@@ -1415,13 +1416,31 @@ function showTab(name) {
 const chart = new ChartView($('#ch-chart'), $('#ch-info'));
 window.__chart = chart; // 테스트용 (📍 v174 표시 누르기 검사)
 let chSel = S.load('chartSel', { market: '', unit: 5 }), chT = null, chLive = null, chBusy = false, chAgain = false;
+// 📈 v228.9 🐘 큰 코인 눌림·반등 대기 (차트 칩·선): 서버 모드 폰은 서버가 보낸 st.bw · 이 폰이 매매하면 스캔이 받아 둔 봉 (요청 0)
+//  서버가 예전 버전이라 bw 를 안 보내거나 이 폰 스캔이 멈춰 봉이 없으면: 차트 탭을 보는 동안만 BTC·ETH·XRP·SOL 봉을 15분에 한 번 받음 (요청 8번)
+let bigFetchAt = 0;
+const BIG_FB = ['KRW-BTC', 'KRW-ETH', 'KRW-XRP', 'KRW-SOL'];
+//  📈 v228.14 '대기 끝났으면 없애줘': 서버가 보낸 목록이 있으면(빈 목록도) 그것만 · 보유 코인·40분 넘게 묵은 것(at)은 뺌 · 이 폰 것은 ⚙ 큰 코인 길 끔·보유면 없음
+function chartBig() {
+  let on = false; try { on = !!viewer?.on; } catch { on = false; } // viewer 가 아직 없으면(켜지는 중) 이 폰 것
+  const t = Date.now(), held = engine.st.positions || [];
+  const sv = on && Array.isArray(engine.st.bw) ? engine.st.bw : null;
+  if (sv) return liveBig(sv, { now: t, held });
+  const loc = bigWaitsOf(t, { held, cfg: engine.cfg });
+  if (loc.length || bigFreshN(t) || bigMode(engine.cfg) === 'off') return loc;
+  if (t - bigFetchAt > 15 * 60e3 && $('#tab-chart')?.classList.contains('on')) {
+    bigFetchAt = t;
+    (async () => { let n = 0; for (const m of BIG_FB) { try { const c60 = normCandles(await engine.api.candles(m, 60, BIG.n60)), c15 = normCandles(await engine.api.candles(m, 15, BIG.n15)); bigSeen(m, c15, c60, Date.now()); n++; } catch { /* 다음 15분 */ } } if (n) renderChart().catch(() => {}); })();
+  }
+  return loc;
+}
 async function renderChart(fresh = false) {
   clearTimeout(chT); clearInterval(chLive);
   if (!$('#tab-chart').classList.contains('on')) return;
-  const coins = chartCoins(engine.st, lastResult, chSel.market ? chSel : null);
+  const bigw = chartBig(), coins = chartCoins(engine.st, lastResult, chSel.market ? chSel : null, Infinity, bigw);
   if (!coins.some(c => c.market === chSel.market)) chSel.market = coins[0].market;
   chSel.name = coins.find(c => c.market === chSel.market)?.name || '';
-  $('#ch-coins').innerHTML = coins.map(c => `<button data-m="${esc(c.market)}" class="${c.market === chSel.market ? 'on' : ''}">${esc(c.name)}${c.tag ? ` <small>${esc(c.tag)}</small>` : ''}</button>`).join('');
+  $('#ch-coins').innerHTML = coins.map(c => `<button data-m="${esc(c.market)}" class="${c.market === chSel.market ? 'on' : ''}">${esc(c.name)}${chipTag(c) ? ` <small>${esc(chipTag(c))}</small>` : ''}</button>`).join('');
   $('#ch-units').innerHTML = UNITS.map(([u, t]) => `<button data-u="${u}" class="${u === chSel.unit ? 'on' : ''}">${t}</button>`).join('') + '<button data-fit="1" title="보기 초기화">↺ 맞춤</button>';
   chSel.ind = { ...IND_DEF, ...(chSel.ind || {}) }; chart.ind = { ...chSel.ind };
   $('#ch-ind').innerHTML = IND.map(([k, t]) => `<button data-i="${k}" class="${chSel.ind[k] ? 'on' : ''}">${t}</button>`).join('');
@@ -1432,7 +1451,7 @@ async function renderChart(fresh = false) {
   if (chBusy) { chAgain = true; return; }
   chBusy = true;
   const m = chSel.market, pos = engine.st.positions.find(p => p.market === m);
-  try { await chart.load(engine.api, m, chSel.unit, pos, { waits: (engine.st.waits || []).filter(w => w.market === m), trades: J.trades(), preds: J.preds().filter(p => p.market === m && (p.src === 'TEAM' || p.src === 'ZEN' || p.src === 'ACE')), csEv: (() => { try { return csEvents(csLog(), m, chSel.unit); } catch { return []; } })() }); } // 📍 v174 회의 ● 이유
+  try { await chart.load(engine.api, m, chSel.unit, pos, { waits: pos ? [] : liveWaits(engine.st.waits, { held: engine.st.positions || [] }).filter(w => w.market === m), bigw: pos ? [] : bigw.filter(b => b.m === m), trades: J.trades(), preds: J.preds().filter(p => p.market === m && (p.src === 'TEAM' || p.src === 'ZEN' || p.src === 'ACE')), csEv: (() => { try { return csEvents(csLog(), m, chSel.unit); } catch { return []; } })() }); } // 📍 v174 회의 ● 이유
   catch (err) { $('#ch-info').textContent = `차트를 받지 못했습니다: ${err.message}`; }
   finally { chBusy = false; }
   if (chAgain) { chAgain = false; return renderChart(true); }
@@ -2106,7 +2125,7 @@ if (SRV_HOST && srvHost) {
   setInterval(() => srvHost.save(), 5000);
 }
 let srvView = null;
-if (!SRV_HOST) { try { srvView = mountSrvView({ cfg: () => engine.cfg, esc }); } catch (e) { console.error(e); } }
+if (!SRV_HOST) { try { srvView = mountSrvView({ cfg: () => engine.cfg, esc, appV: APP_V, busy: () => { try { return !!(viewer?.offing || viewer?.waiting); } catch { return true; } }, log: t => pushLog('SYS', t) }); } catch (e) { console.error(e); } } // 🆕 v228.10 서버 앱 저절로 새로 받기 (폰이 끄는 중이면 안 함)
 // ☁️ v226 이 폰이 실전으로 사는 동안 15초마다: 서버가 실전으로 사면 이 폰 새 매수 멈춤 · 아니면 서버에 '폰 실전 중' 알림 (서버는 새로 안 삼)
 if (!SRV_HOST) {
   const gm = { leased: false }; let gBusy = false;
