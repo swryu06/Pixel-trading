@@ -98,3 +98,23 @@ test('🗣 회의: 경고는 토론·리스크 팀·승우 글로 (dataText) · 
   assert.ok(e.includes('...(b.hv ? { hv: 1 } : {}), ...(b.nw ? { nwarn: 1 } : {}),'), 'TEAM 기록');
   assert.doesNotMatch(a, /b\.nw[^\n]*(size|krw)\s*\*=/, '크기 안 줄임');
 });
+
+test('🚫 큰 악재 말 바꿈 (한글 변형·영어 변형) = 막음 · 정기 점검·끝난 소송·돈 흐름 = 막지 않음', () => {
+  const blk = ['ABC 입출금 서비스 일시 중단', 'ABC 입·출금 중단', 'ABC 입출금이 중단됐다', 'ABC 출금 막혀', 'ABC 유의 지정', '업비트, ABC 투자주의 종목 지정', 'ABC 주의 종목', 'ABC 거래유의종목 지정',
+    'ABC 해커 공격', 'ABC 익스플로잇 피해', 'ABC 브릿지 털려', 'ABC 지갑에서 300억 유출', 'ABC 부정 출금', 'ABC 디리스팅', 'ABC 거래지원종료', 'ABC 원화마켓 거래 지원 종료',
+    'ABC security breach', 'Upbit suspends ABC trading', 'ABC trading halted', 'ABC 51% attack', 'SEC charges ABC founder', 'ABC withdrawals temporarily suspended', 'ABC unlocks 50M tokens'];
+  for (const t of blk) assert.equal(SEV.newsSevere(t), true, t);
+  const ok = ['ABC 네트워크 업그레이드로 12월 26일 입출금 서비스 일시 중단', 'ABC 12월 26일 정기 점검으로 입출금 일시 중단', 'ABC 소송 승소', 'SEC 소송 취하', 'ABC 주의 종목 지정 해제',
+    'ABC 거래소 대량 유출', 'ABC unlocks new feature'];
+  for (const t of ok) assert.equal(SEV.newsSevere(t), false, t);
+  // 정기 점검은 hardVeto 도 알림만 (newsSevere 와 같은 규칙)
+  const al = [];
+  assert.equal(U.hardVeto('KRW-ABC', { news: [{ market: 'KRW-ABC', title: ok[0], sentiment: '악재' }] }, '', {}, al), '');
+  assert.equal(al.length, 1);
+  assert.match(U.hardVeto('KRW-ABC', { news: [{ market: 'KRW-ABC', title: 'ABC 입출금 서비스 일시 중단', sentiment: '악재' }] }, '', {}), /큰 악재 뉴스 \(막음\)/);
+});
+
+test('⚠ 차트 단타가 아니면 큰 악재를 "큰 사고 아님" 경고로 알리지 않음 (agents)', () => {
+  const src = read('app/js/agents.js');
+  assert.match(src, /if \(!suO\) \{ let sv = ''; try \{ sv = hardVeto\(b\.market, n, b\.name\); \} catch \{ sv = ''; \} if \(sv\) continue; \}/);
+});

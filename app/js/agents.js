@@ -851,7 +851,7 @@ export async function runResearch(llm, ctx, io) {
     if (hvA.length) io.say('NOVA', `🔔 ${hvA.join(', ')} · 큰 악재는 아니라 막지 않아요.`); // 🔧 v226.16 정기 점검은 알림만
     if (board.some(b => b.hv)) io.say('NOVA', `🚫 큰 악재 (막음): ${board.filter(b => b.hv).map(b => `${b.name} (${b.hv})`).join(', ')} → 큰 악재라 사지 않아요. 단타라 다른 뉴스는 점수를 깎지 않고 참고만 해요.`); }
   // ⚠ v228 뉴스 경고 (막지 않음): 큰 악재가 아닌 나쁜 뉴스(돈 흐름 통계·가격 하락·시장 악재)는 막지 않고 토론·다인·리스크 팀·승우에게 보여 줌 (크기 안 줄임 · 기록 nwarn)
-  for (const b of board) if (!b.hv) { let w = ''; try { w = newsWarn(b.market, n, b.name); } catch { w = ''; } if (w) b.nw = w; }
+  for (const b of board) if (!b.hv) { if (!suO) { let sv = ''; try { sv = hardVeto(b.market, n, b.name); } catch { sv = ''; } if (sv) continue; } let w = ''; try { w = newsWarn(b.market, n, b.name); } catch { w = ''; } if (w) b.nw = w; } // 차트 단타가 아니면 큰 악재는 예전처럼 직원이 뉴스로 봄 ('큰 사고 아님' 경고로 잘못 알리지 않음)
   if (board.some(b => b.nw)) io.say('NOVA', `⚠ 뉴스 경고 (막지 않음): ${board.filter(b => b.nw).map(b => `${b.name} (${String(b.nw).replace(/^뉴스 경고:\s*/, '')})`).join(', ')} → 토론·다인·리스크 팀·승우가 보고 정해요.`);
   // 🔧 민재 코드 강화: 민재 코드가 본 숫자(짧은 배열 ti · ⚡스캘핑만) → 💰 돈 기준 기준 숫자 조정 · 📐 학습 공식이 1시간 뒤 결과(xr)와 짝지어 씀
   for (const b of board) { const ti = taroTi((tc?.items || []).find(i => i.market === b.market)?.inp); if (ti) b.ti = ti; }

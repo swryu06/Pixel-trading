@@ -13,7 +13,7 @@ import { SCALP } from './sim.js';
 import { fdHard } from './risk.js';
 import { costOf } from './slippage.js'; // 🔬 v200 비용 한 곳 // 🪤 v196 비상 손절선
 import { NEWS_FREED, NEWS_NOTBAD } from './newswatch.js';
-import { NEWS_SEVERE, NEWS_WARN } from './newssev.js'; // 🚫 v228 큰 악재(막음)는 그 코인 자체 큰 사고만 · 나머지 악재는 경고(막지 않음)
+import { NEWS_SEVERE, NEWS_WARN, newsClean, newsRoutine } from './newssev.js'; // 🚫 v228 큰 악재(막음)는 그 코인 자체 큰 사고만 · 나머지 악재는 경고(막지 않음)
 import { SX, SX_SETUPS, SX_IDS, SX_RULES, prepX, detectX, realDropAt } from './setupsx.js'; // 📐 v196 자리 8가지 더 · 🧨 진짜 하락
 import { S2_SETUPS, S2_IDS, S2_DOWN_FREE, prepY, detectY } from './setups2.js'; // 📚 v208 매매법 공부 (자리 9가지 더 · 처음엔 그림자)
 import { patternsAt, patWeights, qAdd, qSum, CP, CP_KO } from './candlepat.js'; // 🕯 v196 캔들 패턴 (technicalindicators · MIT)
@@ -558,16 +558,12 @@ export function coinIn(t0, market, name = '', names = VETO_NAMES) {
   return false;
 }
 // 🔧 v226.16 정기 점검·네트워크 업그레이드로 입출금만 잠깐 멈춤 = 알림만 (큰 악재 아님) · 상장폐지·유의·해킹 같은 다른 악재가 같이 있으면 그대로 큰 악재
-const MAINT = /정기\s*점검|(시스템|지갑|서버|네트워크)\s*(정기\s*)?점검|(네트워크|메인넷)\s*(업그레이드|업데이트|전환)|하드\s*포크|업그레이드|점검/;
-const WALLET = /(입출금|입금|출금)\s*(일시\s*)?(중단|중지|정지)/;
-const URGENT = /긴급|비정상|이상\s*(거래|징후|출금)|보안|공격|취약|사고|오류|장애|도난|실패|정지|중단|중지|장기화|지연|무기한|미정|exploit|hack/i; // 정기가 아닌 멈춤은 그대로 큰 악재
-// 🔧 v226.16 검사: '예정된' 점검만 알림 (정기·예정·날짜/시간 표시가 있어야) · 실패·체인 정지·장기화·지연·무기한·미정은 큰 악재 (입출금 중단 말 자체는 빼고 봄)
-const SCHED = /정기|예정|\d{1,2}\s*월\s*\d{1,2}\s*일|\d{1,2}\s*[/.]\s*\d{1,2}|\d{1,2}\s*:\s*\d{2}|\d{1,2}\s*시/;
-const routine = t => { const r = t.replace(new RegExp(WALLET, 'g'), ' '); return MAINT.test(t) && SCHED.test(t) && !URGENT.test(r) && WALLET.test(t) && !NEWS_BAD.test(r); };
+// 🔧 v228 정기 점검 알림만 거르기는 newssev.newsRoutine 으로 옮김 (뉴스 기록 sev 와 같은 규칙)
+const routine = newsRoutine;
 // 큰 악재: 상장폐지·거래지원 종료·투자 유의/경고·유의 종목·입출금 중단·해킹/보안 사고 → 사지 않음 ('해제'는 빼고)
 //  alert: 정기 점검 입출금 중단 같은 '알림만' 줄을 담을 배열 (선택)
 export function hardVeto(market, nova, name = '', names = VETO_NAMES, alert = null) {
-  const clean = t0 => String(t0).replace(new RegExp(NEWS_FREED, 'g'), ' ').replace(NEWS_NOTBAD, ' '); // '유의 종목 해제'·'자금 유출'은 뺌 (newswatch 와 같은 규칙)
+  const clean = newsClean; // '유의 종목 해제'·'자금 유출'·끝난 소송은 뺌 (newssev.newsClean)
   const bad = t0 => { const t = clean(t0); return !NEWS_BAD.test(t) ? false : routine(t) ? 'note' : true; };
   for (const x of nova?.news || []) {
     const t = `${x.title || ''} ${x.summary || ''}`;
@@ -586,7 +582,7 @@ export function hardVeto(market, nova, name = '', names = VETO_NAMES, alert = nu
 // ⚠ v228 뉴스 경고 (막지 않음): 그 코인 악재 기사지만 큰 악재(hardVeto)는 아님 → 토론·다인·리스크 팀·승우가 보고 정함 (크기 안 줄임)
 //  hardVeto 가 '' 일 때만 부름 · 정기 점검 입출금 중단(알림만)은 뺌 · '🚫'·'큰 악재' 말은 안 씀 (funnel.noteWhy 가 막힘으로 읽음)
 export function newsWarn(market, nova, name = '', names = VETO_NAMES) {
-  const clean = t0 => String(t0).replace(new RegExp(NEWS_FREED, 'g'), ' ').replace(NEWS_NOTBAD, ' ');
+  const clean = newsClean;
   for (const x of nova?.news || []) {
     if (x.sentiment === '호재') continue;
     const t = `${x.title || ''} ${x.summary || ''}`;
