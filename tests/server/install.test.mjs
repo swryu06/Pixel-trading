@@ -129,7 +129,7 @@ test('🧰 pt-fence: 상태 · on 없음 · off 는 --force 만 · YES 아니면
     const fd = path.join(D, 'fence'); mkdirSync(fd);
     const flag = path.join(fd, 'mode-on'), mj = path.join(D, 'mode.json'), tokf = path.join(D, 'tok');
     writeFileSync(tokf, 'T'.repeat(48)); writeFileSync(mj, JSON.stringify({ mode: 'on', sid: 'a1b2c3d4e5f60718', phase: 'idle' }));
-    const env = { PT_FLAG_DIR: fd, PT_MODE_JSON: mj, PT_SRV_URL: R.url, PT_TOKEN_FILE: tokf };
+    const env = { PT_FLAG_DIR: fd, PT_MODE_JSON: mj, PT_SRV_URL: R.url, PT_TOKEN_FILE: tokf, PT_ETC_DIR: D };  // 깔려 있음 (reh3 upgrade: 없으면 '깔려 있지 않음')
     R.body = { ok: true, positions: [{ m: 'KRW-A' }, { m: 'KRW-B' }], intents: 0, mode: { on: true, sid: 'a1b2c3d4e5f60718' } };
     let r = await runA('relay/pt-fence', [], env);
     assert.equal(r.code, 0); assert.match(r.out, /📱 서버 모드: 꺼짐/);

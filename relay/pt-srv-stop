@@ -60,11 +60,13 @@ if [ -z "$FORCE" ] && [ "$N" = 0 ] && [ "$I" = 0 ]; then
 fi
 if [ -n "$FORCE" ]; then
   echo "⚠ ☁️ 서버 모드가 켜진 채 끕니다 (보유 ${N}개) · 다시 켤 때까지 손절 공백 · 폰은 🆘 매도만 가능"
-  echo "   다시 켜지면 서버가 이어서 매매해요"
+  if [ -n "$REBOOT" ]; then echo "   다시 켜지면(1~2분) 서버가 이어서 매매해요"; else echo "   ⚠ 저절로 안 켜져요 · sudo systemctl start pt-srv 로 켜면 서버가 이어서 매매해요"; fi
   go; exit 0
 fi
 echo "❌ ☁️ 서버가 매매 주인이에요 (보유 ${N}개 · 주문 ${I}개). 지금 끄면 다시 켤 때까지 손절이 안 나가요."
 echo "   보유가 0 이 될 때까지 기다렸다가 다시: sudo pt-srv-stop${REBOOT:+ --reboot} (빨리 하려면 폰에서 '새 매수 멈춤' 을 누르고 기다림 · 서버 모드는 켜진 채 · 다시 켜지면 서버가 이어서)"
 echo "   폰 ☁️ 서버 모드 끄기 (= 보유 전부 매도) 는 서버 모드를 아예 그만둘 때만이에요"
-echo "   급하면 --force (보유를 가진 채 끔 · 다시 켤 때까지 1~2분 손절 공백 · 폰은 🆘 매도만)"
+# 🔧 리허설 3회차 upgrade: '1~2분' 은 --reboot 와 같이 쓸 때만 · --force 만이면 sudo systemctl start pt-srv 를 칠 때까지 꺼진 채 (감시도 안 켬)
+if [ -n "$REBOOT" ]; then echo "   급하면 --force (보유를 가진 채 다시 시작 · 다시 켜지는 1~2분 손절 공백 · 폰은 🆘 매도만)"
+else echo "   급하면 --force (보유를 가진 채 끔 · sudo systemctl start pt-srv 로 켤 때까지 손절 공백 · 저절로 안 켜짐 · 폰은 🆘 매도만)"; fi
 exit 1
