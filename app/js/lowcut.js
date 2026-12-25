@@ -1,6 +1,6 @@
 // 🤖 v226.32 코드 점수 1점 이하는 AI 안 부름 (대표님 결정 · 코드 · AI 0원)
 //  회의 후보(토론·승우까지 갈 후보) 중 점수판 '코드 점수'(줄 cs = 합계 − AI 직원 몫 · v226.22 · 화면 '코드 ○점 · AI 직원 ±○점'의 그 숫자)가
-//  기준(기본 1점) 이하면 강혁·동헌 토론 · 도현 · 승우를 안 부르고 코드가 관망(HOLD)으로 정함 → 그 후보는 다음 후보로 (🚦 어차피 못 삼처럼 심사 수에 안 셈)
+//  기준(기본 1점) 이하면 강혁·동헌 토론 · 도현 · 승우를 안 부르고 코드가 관망(HOLD)으로 정함 → 그 후보는 다음 후보로 (🗣 토론 항상 열기면 '최대 3개' 자리는 차지 → 원래 심사 안 했을 4·5번째 후보가 대신 오지 않음 · 고침 2)
 //   · 회의 후보가 다 걸리면 토론·승우 AI 0원 (분석 직원은 예전 그대로 · 재사용 규칙 그대로) · 결과 reason 'lowcut'
 //   · 기준 위 후보 · 회의를 안 거치는 매수(코드 길·유진 등) · 남은 후보의 다인 감사·🎲 표본 감사는 그대로
 //   · 거른 후보는 심사(judge)에 안 들어가 다인 감사·🎲 표본 감사도 안 함 (표본 감사도 승우를 부르므로 · 기록은 아래 그림자로)
@@ -8,7 +8,7 @@
 //  🕯 그림자: 거른 후보의 점수판 기록 줄(TEAM)에 lc:1 · lcs(코드 점수) → 관망 후보와 같은 채점(우리 매도 규칙대로 팔았으면 xr · 비용 뺌)
 //   비교: 기준 위로 심사했는데 안 산 후보 줄 lcA:1
 //  📉 자동 낮추기 (⚙ lowCut 'auto' · 내리기만 · 올리지 않음): 최근 거른 후보 20건↑ · 3일↑ 의 평균 xr 이
-//   💪 매수 강도 기대 문턱(비용 뺀 '살 만함' 기준 · bsKnobs.ev)보다 크거나, 기준 위 관망 묶음보다 확실히(2 표준오차) 나으면 1 → 0.5 (저장 · SIM 이 한 번 알림)
+//   💪 매수 강도 기대 문턱(비용 뺀 '살 만함' 기준 · bsKnobs.ev · 🌵 완화 안 한 값)보다 확실히(평균 − 2 표준오차) 크거나, 기준 위 관망 묶음보다 확실히(2 표준오차) 나으면 1 → 0.5 (저장 · SIM 이 한 번 알림)
 import { load, save } from './store.js';
 import { costByAgent, cacheByAgent } from './journal.js';
 import { bsKnobs } from './buystr.js';
@@ -59,11 +59,11 @@ export function lcStats(list = [], { bar = LC.bar0 } = {}) {
   const xs = cut.map(p => p.xr), ys = up.map(p => p.xr), days = new Set(cut.map(p => lcDay(Date.parse(p.at)))).size;
   const m = mean(xs), mu = mean(ys);
   const se = xs.length > 1 && ys.length > 1 ? Math.sqrt(vari(xs) / xs.length + vari(ys) / ys.length) : null;
-  const enough = xs.length >= LC.minN && days >= LC.minDays;
-  const overBar = enough && m > bar, overUp = enough && ys.length >= LC.minN && se != null && se > 0 && m - mu > LC.z * se;
+  const enough = xs.length >= LC.minN && days >= LC.minDays, se1 = xs.length > 1 ? Math.sqrt(vari(xs) / xs.length) : null;
+  const overBar = enough && se1 != null && m - LC.z * se1 > bar, overUp = enough && ys.length >= LC.minN && se != null && se > 0 && m - mu > LC.z * se;
   return { n: xs.length, days, avg: m == null ? null : r3(m), win: xs.length ? Math.round(xs.filter(x => x > 0).length / xs.length * 100) : null, upN: ys.length, upAvg: mu == null ? null : r3(mu), bar, enough, lower: overBar || overUp, why: overBar ? 'bar' : overUp ? 'up' : '' };
 }
-const barOf = cfg => { try { const e = bsKnobs(cfg || {}).ev; return fin(e) ? e : LC.bar0; } catch { return LC.bar0; } };
+const barOf = cfg => { try { const e = bsKnobs(cfg || {}, { relax: false }).ev; return fin(e) ? e : LC.bar0; } catch { return LC.bar0; } };
 // 📉 자동 낮추기 점검 (10분에 한 번 · 내리기만): 낮췄으면 { say } 한 번 돌려줌
 export function lcTick(cfg, list, now = Date.now()) {
   if (lcMode(cfg) === 'off') return null;

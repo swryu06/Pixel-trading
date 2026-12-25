@@ -30,7 +30,7 @@ async function run({ tape, aiScore = 2, regime = 'risk_on', lowCut = 1, cfgX = {
   const picks = tape.map((_, i) => pick(`KRW-P${i}`, i));
   const llm = fakeLLM(picks, aiScore, regime);
   const ctx = { cfg: { ...S.DEFAULT_SETTINGS, style: 'scalp', relayUrl: '', maxReview, candidates: picks.length, openDebate: false, ...cfgX }, snap: { picks, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
-    window: '21:00', minutesLeft: 150, today: '2026-12-25', weights: {}, agentLessons: () => [], needConf: 65, lowCut,
+    window: '21:00', minutesLeft: 150, today: '2026-12-25', weights: {}, agentLessons: () => [], needConf: 65, lowCut, openDebate: cfgX.openDebate === true, // 🗣 토론 항상 열기는 ctx·설정 둘 다 켜야 열림 (고침 2)
     newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
     tapeRead: async () => ({ summary: '', items: picks.map((p, i) => ({ market: p.market, score: tape[i] })), data: {} }) };
   const said = [];
@@ -75,6 +75,8 @@ test('🤖 회의 후보가 다 1점 이하: 토론·도현·승우 AI 0번 · �
   assert.ok(!x.r.ace && !x.r.others?.length);
   const od = await run({ tape: [0.5, 0.8, 1], cfgX: { openDebate: true } }); // 🗣 토론 항상 열기(기본)여도 같음
   assert.equal(od.r.reason, 'lowcut'); assert.equal(od.meetCalls, 0, JSON.stringify(od.llm.seen));
+  assert.ok(od.said.some(t => /🗣|토론 항상 열기|합의·점수 순위/.test(t)) || Object.values(od.r.notes).some(t => /🗣/.test(t)) || od.r.lcut.length === 3, '토론 항상 열기 길');
+  assert.ok(!od.said.some(t => /다음 후보 .+를 심사합니다/.test(t)), '거를 후보를 심사한다고 말하지 않음: ' + od.said.join(' | '));
   assert.equal(aceHoldPop(x.r, { last: {}, now: Date.now() }), null, '코드가 정한 관망은 HOLD 간판 안 띄움');
   // 일부만 거른 회의: 승우 관망 후보만 간판 (거른 후보는 간판 후보가 아님)
   const mixed = { decision: 'HOLD', reason: 'ace', market: 'KRW-A', name: 'A', ace: { decision: 'HOLD', confidence: 30, summary: '약함' }, lcut: [{ market: 'KRW-B' }] };
@@ -158,4 +160,33 @@ test('🤖 버전 · SW · README', () => {
   assert.match(read('app/js/update.js'), /APP_V = 'v226\.32'/);
   assert.match(read('app/README.md'), /v226\.32/);
   assert.match(read('app/js/journal.js'), /lowcut: \['🤖 코드 점수 1점 이하'/);
+});
+
+test('🤖 고침 2: 🗣 토론 항상 열기에서 거른 후보도 3개 자리를 차지 (4·5번째 후보가 대신 심사·승우로 가지 않음 · 아낀 돈은 정말 안 부른 만큼)', async () => {
+  const judged = x => [x.r.market, ...(x.r.others || []).map(o => o.market)].filter(Boolean).sort();
+  mem.clear();
+  const off = await run({ tape: [0.5, 2, 1.99, 1.98, 1.97], lowCut: null, aiScore: m => (m === 'KRW-P0' ? 5 : 0), cfgX: { openDebate: true } });
+  mem.clear();
+  const on = await run({ tape: [0.5, 2, 1.99, 1.98, 1.97], aiScore: m => (m === 'KRW-P0' ? 5 : 0), cfgX: { openDebate: true } });
+  assert.deepEqual(on.r.lcut?.map(c => c.market), ['KRW-P0']);
+  const jOff = judged(off), jOn = judged(on);
+  assert.equal(jOff.length, 3, '끄면 앞 3개 심사: ' + jOff);
+  assert.equal(jOn.length, 2, '거른 1개 빼고 2개만: ' + jOn);
+  assert.ok(jOn.every(m => jOff.includes(m)), '원래 심사 안 했을 후보가 대신 오지 않음');
+  assert.ok((on.llm.seen.BULL || 0) < (off.llm.seen.BULL || 0), `강혁 ${on.llm.seen.BULL} < ${off.llm.seen.BULL}`);
+  assert.equal(L.lcState().days[today()].n, 1);
+  assert.ok(!on.said.some((t, i) => /다음 후보 코인0/.test(t)), '거른 후보를 심사한다고 안 함');
+});
+
+test('🤖 고침 2: 🔍 구조 매수는 코드가 관망으로 정한 1점 이하 후보를 같은 틱에 사지 않음 (회의 몫 met)', () => {
+  const src = read('app/js/rescue.js');
+  assert.match(src, /\.\.\.\(res\?\.lcut \|\| \[\]\)\.map\(x => x\?\.market\)\]\.filter\(Boolean\)\)/);
+});
+
+test('🤖 고침 2: 자동 낮추기 살 만함 갈래도 2 표준오차 · 🌵 완화 안 한 문턱', () => {
+  const noisy = Array.from({ length: 20 }, (_, i) => ({ src: 'TEAM', at: new Date(T0 + (i % 4) * 86400e3 + i * 60e3).toISOString(), market: `KRW-N${i}`, xr: i % 2 ? 1.7 : -1.3, lc: 1, lcs: 0.5 })); // 평균 +0.2 · 표준편차 ~1.5
+  const g = L.lcStats(noisy, { bar: 0.08 });
+  assert.equal(g.avg, 0.2); assert.equal(g.enough, true);
+  assert.equal(g.lower, false, '평균이 문턱 위여도 잡음이면 안 낮춤');
+  assert.match(read('app/js/lowcut.js'), /bsKnobs\(cfg \|\| \{\}, \{ relax: false \}\)/);
 });
