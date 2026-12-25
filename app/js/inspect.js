@@ -28,7 +28,7 @@
 //       (도현에서 멈춘 후보 · 🪝 대기 한 줄 뒤 승우 관망 포함 · engine inspHeld) → 예전보다 더 사거나 AI를 더 쓰지 않음
 import { load, save, isEvidenceTeam } from './store.js';
 import { preds, trades, STRONG } from './journal.js';
-import { CATALOG, CAT, COMBOS, STAFF, numTable, verifyClaim, loadCal, provZero, numCalNow, numStats, recalibrate, ruleKo, clusterRows, REPLAY, CAL, tTail, tCrit, nbOf, replayStats, calibrate } from './numbers.js';
+import { CATALOG, CAT, COMBOS, STAFF, numTable, verifyClaim, loadCal, provZero, numCalNow, numStats, recalibrate, ruleKo, clusterRows, REPLAY, CAL, tTail, tCrit, nbOf, replayStats, calibrate, numAutoTick, calMsg, autoText } from './numbers.js';
 import { nameOf } from './names.js';
 import { isScalp } from './sim.js';
 import { CHASE, chaseDepth, chaseTune, chaseLog } from './entry.js';
@@ -245,9 +245,19 @@ export function inspRecal(list = preds(), now = Date.now()) {
   try { made = recalibrate(list, now); } catch { made = null; }
   const cal = made || loadCal();
   if (!cal) return { ok: false, msg: '🧮 규칙이 아직 없어 그대로예요 (기록 모으는 중).' };
-  const st = newPv(inspState(), cal, () => list, now, 'recal', made ? `다시 맞추기: 🧮 규칙 ${cal.rules.length}개 (v${cal.pv}) + 무게 새로` : '다시 맞추기: 무게만 새로 (🧮 규칙은 기록이 모자라 그대로)');
+  const st = newPv(inspState(), cal, () => list, now, 'recal', made ? `다시 맞추기: 🧮 규칙 ${cal.rules.length}개 (v${cal.pv} · 반으로 나눠 확인 통과 ${cal.ho?.pass ?? cal.rules.length}개) + 무게 새로` : '다시 맞추기: 무게만 새로 (🧮 규칙은 기록이 모자라 그대로)');
   save(INSP_KEY, st);
-  return { ok: true, st, msg: `✓ 새 버전 v${st.pv}: 그림자부터 다시 증명해요.` };
+  return { ok: true, st, msg: `✓ 새 버전 v${st.pv}: 그림자부터 다시 증명해요.${made ? ` 🧮 ${calMsg(made)}` : ''}` };
+}
+// 🔧 v226.36 회의 때 🧮 자동 다시 맞추기 고비 확인 (30분에 한 번만 · 할 일 없으면 저장값만 읽음) → 새로 맞춘 규칙 | null
+//  새 규칙은 버전(pv)이 바뀌어 inspSync 가 새 다인 버전을 그림자부터 시작 (증명 전 실전 아님 · 도현 빼기 거부권은 예전처럼)
+export const AUTO_EVERY = 30 * 60e3;
+let autoAt = -Infinity;
+export const autoTickReset = () => { autoAt = -Infinity; };
+export function autoTickMaybe(list = preds, now = Date.now()) {
+  if (now - autoAt < AUTO_EVERY && now >= autoAt) return null;
+  autoAt = now;
+  return numAutoTick(typeof list === 'function' ? list() : list, now).cal;
 }
 // 실전으로 쓸 수 있나 (⚙ 자동 · ⚡스캘핑)
 export const inspLive = cfg => (cfg?.inspectPanel ?? 'auto') === 'auto' && isScalp(cfg || {});
@@ -334,9 +344,10 @@ function meetBuild(self, snap, now, reOf, prov = false, why = {}) {
   if (self.cfg?.inspectPanel === 'off') { why.why = '⚙ 다인 끔'; return null; }
   const L = lazy(preds);
   let cal = loadCal(), nA = null;
+  if (cal) { try { cal = autoTickMaybe(L, now) || cal; } catch { /* 🔧 v226.36 고비 확인 실패 → 저장된 규칙 그대로 */ } }
   if (!cal && prov) { try { const c = numCalNow(L(), now); cal = c.cal; nA = c.nAbove; } catch (e) { why.why = errKo(e); } } // 문턱 위 CAL.needN(90)건이 됐으면 정식 규칙을 지금 만듦 (임시 규칙을 저절로 대신함)
   let zero = false;
-  if (prov && provZero(cal)) { nA ??= cal.nAbove ?? null; cal = null; zero = true; } // 🔧 v226.23 고침 1·3: 정식 규칙이 0개이고 CAL.oldN(150)건 전에 맞춘 것이면 (90건이면 흔함) 도현 빼기 회의는 🧮 임시 규칙 그대로 (예전 150건 전처럼 · 저장된 규칙은 안 건드림 · 150건에 맞춘 0개는 예전 그대로 임시 규칙 안 씀)
+  if (prov && provZero(cal)) { nA ??= cal.nAbove ?? null; cal = null; zero = true; } // 🔧 v226.23 고침 1 · 🔧 v226.36: 정식 규칙이 0개면 (몇 건에 맞췄든 · 자동 고비든 버튼이든) 도현 빼기 회의는 🧮 임시 규칙 그대로 (저장된 규칙은 안 건드림)
   let st = cal ? inspDaily(self.cfg, L, now, cal) : null;
   if (!st || !cal || st.calPv !== cal.pv) {
     if (cal || !prov) { why.why ||= cal ? '검사 준비 실패' : `🧮 규칙 ${nA ?? '?'}/${CAL.needN} 쌓는 중`; return null; }
@@ -591,7 +602,7 @@ export function inspCard(list = preds(), cfg = {}, now = Date.now(), msg = '') {
   // 상태
   const days = st.at ? Math.max(1, Math.round((now - st.at) / 86400e3)) : 0;
   const state = st.mode === 'live' ? `✓ 실전 거부권 (${st.since ? kst(st.since) : ''}부터)${!inspLive(cfg) ? (cfg?.inspectPanel === 'shadow' ? ' · ⚙ 그림자라 실제로는 안 막음' : ' · ⚡스캘핑에서만 막음') : ''}` : `${zoVeto(cfg) ? '🧑‍⚖️ 증명 전이지만 도현 빼기라 거부권 씀 (🎲 4개 중 1개는 승우 판단만 기록 → 증명 자료)' : '👻 그림자'} ${days}일째${st.rev ? ` (${kst(st.rev)} 되돌림 뒤 다시 증명 중)` : ''}`;
-  const head = `<p><b>${esc(state)}</b> · v${st.pv} (${st.at ? kst(st.at) : '—'} 시작 · 🧮 규칙 v${cal.pv} ${cal.rules.length}개)${cal.rules.length ? '' : `<br><small class="muted">🧮 정식 규칙 0개라 다인이 막는 게 없어요${provZero(cal) ? ' · 도현 빼기 회의는 🧮 임시 규칙(뻔한 위험만 · 증명 자료 아님)으로 봐요' : ''} · 저절로는 안 바뀌어요: 기록이 더 모이면 🧮 숫자 재검사의 '다시 맞추기'를 눌러 보세요</small>`}<br><small class="muted">다음 확인: 한국 날짜가 바뀐 뒤 첫 회의 · ${st.mode === 'live' ? `최근 ${PROOF.revDays}일 실전에서 거부한 거래가 통과시킨 거래보다 나았거나, 거부한 거래를 샀으면 벌었을 때(t ≤ ${PROOF.revT}) 그림자로 되돌려요` : `거부 ${PROOF.minN}건·비교한 날 ${PROOF.minDays}일을 넘고, 거부한 거래가 통과시킨 거래보다 확실히 나쁘기를 ${PROOF.looks}번 연속이면 실전`}. 다인은 회의실이 살 것을 막기만 하고, 더 사게 하는 일은 없어요 (승우 결재 전에 거르면 다음 후보·⭐ 추가 심사도 안 해요).</small></p>`;
+  const head = `<p><b>${esc(state)}</b> · v${st.pv} (${st.at ? kst(st.at) : '—'} 시작 · 🧮 규칙 v${cal.pv} ${cal.rules.length}개)${cal.rules.length ? '' : `<br><small class="muted">🧮 정식 규칙으로는 다인이 막는 게 없어요${provZero(cal) ? ' · 정식 규칙 0개라 도현 빼기 회의는 🧮 임시 규칙(뻔한 위험만 · 증명 자료 아님)으로 일해요' : ''} · 다음 기록 고비에 저절로 한 번 더 맞춰 봐요 (그 전에 🧮 숫자 재검사의 '다시 맞추기'를 눌러도 돼요)</small>`}<br><small class="muted">🧮 ${autoText(cal).map(esc).join(' · ')}</small><br><small class="muted">다음 확인: 한국 날짜가 바뀐 뒤 첫 회의 · ${st.mode === 'live' ? `최근 ${PROOF.revDays}일 실전에서 거부한 거래가 통과시킨 거래보다 나았거나, 거부한 거래를 샀으면 벌었을 때(t ≤ ${PROOF.revT}) 그림자로 되돌려요` : `거부 ${PROOF.minN}건·비교한 날 ${PROOF.minDays}일을 넘고, 거부한 거래가 통과시킨 거래보다 확실히 나쁘기를 ${PROOF.looks}번 연속이면 실전`}. 다인은 회의실이 살 것을 막기만 하고, 더 사게 하는 일은 없어요 (승우 결재 전에 거르면 다음 후보·⭐ 추가 심사도 안 해요).</small></p>`;
   // 검사원 표
   const rate = x => (cur.length ? Math.round(cur.filter(r => String(r.p.ip.i || '').includes(x.code)).length / cur.length * 100) : null);
   const hot = [];

@@ -7,6 +7,7 @@
 //  ④ replayStats: 점수판 기록을 "규칙대로 팔았으면"(xr, 비용 뺌)으로 다시 봄 → 숫자 구간별 · 점수대별 · 두 숫자 함께
 //  ⑤ calibrate: 문턱 위 후보에서 확실히 갈린 끝 구간·조합만 규칙으로 (고정 · 다시 맞추기 전엔 안 바뀜) · 폰 저장 'numCal'
 //     숫자가 많아(약 100번 시험) 우연을 거르려고 t 3 이상 · 2구간 숫자는 규칙 하나만 (두 쪽이 늘 같이 맞는 짝이 안 생기게)
+//     🔧 v226.36 정식 규칙은 반으로 나눠 확인 (앞 절반에서 찾고 뒤 절반에서도 맞아야) · 기록 고비(150·300·600건)마다 한 번 자동 다시 맞추기 ('numAuto')
 //  ⑥ 🧮 숫자 재검사 카드 (기록 탭)
 import { load, save, isEvidenceTeam } from './store.js';
 import { preds, STRONG } from './journal.js';
@@ -318,7 +319,9 @@ export function replayStats(list = [], opts = {}) {
   const below = K.below === false ? [] : clusterRows(rows.filter(r => r.d < 0), K.clusterMin); // 🔍 구조 매수: 문턱 아래 후보끼리 (따로 맞춤)
   const bands = BANDS.map(b => { const rs = clusterRows(rows.filter(r => r.d >= b.lo && r.d < b.hi), K.clusterMin), w = rs.map(r => r.w); return { id: b.id, ko: b.ko, n: rs.length, mean: r3(mean(w)), raw: r3(mean(rs.map(r => r.y))), win: rs.length ? Math.round(rs.filter(r => r.y > 0).length / rs.length * 100) : null }; });
   const sr = rankCorr(all.map(r => r.d), all.map(r => r.w));
-  return { at: K.now ?? null, nAbove: above.length, n: { rows: rows.length, all: all.length, above: above.length, below: below.length }, bands, scoreRho: sr, pools: { above: poolStats(above, K), all: poolStats(all, K, K.allMetrics !== false), ...(K.below === false ? {} : { below: poolStats(below, K) }) } };
+  const out = { at: K.now ?? null, nAbove: above.length, n: { rows: rows.length, all: all.length, above: above.length, below: below.length }, bands, scoreRho: sr, pools: { above: poolStats(above, K), all: poolStats(all, K, K.allMetrics !== false), ...(K.below === false ? {} : { below: poolStats(below, K) }) } };
+  Object.defineProperty(out, 'aboveRows', { value: above, enumerable: false }); // 🔧 v226.36 반으로 나눠 확인·누적 기록 세기용 (문턱 위 묶음 줄 · 시간 순 · 화면·저장엔 안 나옴)
+  return out;
 }
 
 // ── ⑤ 규칙 맞추기 (순수 · 같은 입력이면 같은 결과) ───────────────────────────
@@ -337,6 +340,8 @@ export function replayStats(list = [], opts = {}) {
 //   oldN 150 (v226.23 고침 3 · 예전 needN): 이보다 적은 기록으로 맞춘 0개 규칙만 도현 빼기 회의에서 🧮 임시 규칙을 계속 씀 (예전 150건 전엔 임시 규칙이었으니까 · 150건에 맞춘 0개는 예전 그대로)
 //   저절로 다시 맞추기는 안 함 (고침 3에서 뺌): 90건에 0개면 150건에서 한 번 더 맞추면 데이터를 두 번 보는 셈이라 아무 관계 없는 기록에서 우연 규칙이 하나라도 생길 확률이 약 38% → 약 61% (평균 0.48 → 0.76개 · 300번)
 //    · 다시 맞추기는 '🧮 다시 맞추기' 버튼으로만 (사람이 고름)
+//   🔧 v226.36: 저절로 다시 맞추기를 기록 고비(누적 150·300·600·그 뒤 600건마다)에 한 번씩 되살림 — 대신 맞출 때마다 반으로 나눠 확인(holdFit)으로
+//    우연 규칙을 거름 (처음 90건 · 고비 · 버튼 모두 같은 방법) · 90건에 0개면 다인이 영영 🧮 임시 규칙에 머무는 일을 막음
 export const CAL = { minN: 30, minT: REPLAY.tSure, needN: 90, oldN: 150, maxRules: 24, rawSign: true, halves: true };
 export const CAL_KEY = 'numCal'; // 폰 저장: { pv, at, nAbove, rules } (맞출 때만 씀)
 const deepFreeze = o => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); for (const v of Object.values(o)) deepFreeze(v); } return o; };
@@ -363,8 +368,9 @@ export function calibrate(stats, opts = {}) {
 // ── 저장 · 캐시 ──────────────────────────────────────────────────────────────
 export const loadCal = () => { try { const c = load(CAL_KEY, null); return c && typeof c === 'object' && Array.isArray(c.rules) ? deepFreeze(c) : null; } catch { return null; } };
 export const saveCal = cal => save(CAL_KEY, cal);
-// 🔧 v226.23 고침 3: 정식 규칙 0개 + 예전 needN(oldN 150)보다 적은 기록으로 맞춘 것 → 도현 빼기 회의는 🧮 임시 규칙 계속 (150건에 맞춘 0개는 예전처럼 안 씀)
-export const provZero = cal => !!cal && !cal.rules?.length && (cal.nAbove ?? 0) < CAL.oldN;
+// 🔧 v226.23 고침 3 → 🔧 v226.36: 정식 규칙 0개면 (몇 건에 맞췄든 · 자동이든 사람이 눌렀든) 도현 빼기 회의는 🧮 임시 규칙으로 계속 일함
+//  (예전엔 150건 이상에 맞춘 0개면 임시 규칙도 멈춰 '정식 규칙 0개 · 임시 규칙 없음'으로 다인이 아무것도 안 했음)
+export const provZero = cal => !!cal && !cal.rules?.length;
 // 화면용 캐시: 기록이 그대로면 다시 안 셈 (길이 · 마지막 시각 · 채점된 수 · xr 합)
 let memo = { key: '', stats: null };
 const keyOf = list => { let n = 0, s = 0; for (const p of list || []) if (p?.src === 'TEAM' && fin(p.xr)) { n++; s += p.xr; } return `${list?.length || 0}|${list?.at?.(-1)?.at || ''}|${n}|${s.toFixed(3)}`; };
@@ -376,23 +382,133 @@ export function numStats(list = preds(), now = Date.now()) {
   return stats;
 }
 export const numStatsReset = () => { memo = { key: '', stats: null }; };
-// 고정 규칙 상태: 저장된 게 있으면 그대로 (고정) · 없고 문턱 위 묶음이 needN 이상이면 한 번만 자동으로 맞춰 저장
-//  0개 규칙도 고정 (v226.23 고침 3: 저절로 다시 맞추기 뺌 · 두 번 보면 우연 규칙이 늘어서)
-export function numCalNow(list = preds(), now = Date.now()) {
-  const cur = loadCal(), st = numStats(list, now);
-  if (cur) return { cal: cur, made: false, nAbove: st.nAbove, need: CAL.needN, stats: st };
-  if (st.nAbove < CAL.needN) return { cal: null, made: false, nAbove: st.nAbove, need: CAL.needN, stats: st };
-  const cal = calibrate(st, { now, pv: 1 });
-  saveCal(cal);
-  return { cal, made: true, nAbove: st.nAbove, need: CAL.needN, stats: st };
+// ── 🔧 v226.36 반으로 나눠 확인 (우연 규칙 거르기 · 정식 규칙을 맞출 때마다 · 처음 90건 · 자동 고비 · '다시 맞추기' 버튼 모두 같음) ──
+//  문턱 위 묶음(시간 순)을 앞 절반(오래된 것) · 뒤 절반(새것)으로 나눔
+//  ① 앞 절반에서 후보 규칙: 같은 맞추기(끝 구간 · 두 숫자 조합 · 안 자른 값 같은 방향) · 구간 fitMinBin 20건 · 규칙 fitMinN 20건 · |t| fitT 2.5
+//     (절반이라 기록이 적어 t 3 · 30건이면 진짜 차이도 거의 못 잡음 · 대신 ②에서 처음 보는 기록으로 다시 확인)
+//     앞 절반 안의 '앞뒤 절반 같은 방향'은 안 봄 (②가 그 일을 더 엄하게 함: 규칙을 정할 때 안 본 기록)
+//  ② 뒤 절반(규칙을 정할 때 안 본 기록)에 같은 규칙(같은 숫자·같은 기준값)을 그대로 대 봄:
+//     맞은 것·안 맞은 것 각 holdMinN 10건↑ · 차이 같은 방향 · |차이| minEff 0.1%p↑ (비용은 xr 에 이미 빠짐) · 같은 방향 t holdT 2↑
+//     t 2: 한쪽 확률 약 2.5% (뒤 절반 10~30건이라 꼬리가 두꺼워 실제론 조금 더) → 앞 절반에서 우연히 나온 후보(아무 관계 없는 기록에서 평균 약 1.5개)가 둘 다 통과할 확률이 작음
+//     (t 1.5 로 재 보니 우연 규칙 13~18% · 진짜 차이 잡는 비율은 거의 같아서 2 로 정함 · 🔍 다인 증명 기준 REPLAY tSure 3 보다 낮은 건 처음 보는 기록에서 같은 방향을 한 번 더 보는 것이라서)
+//     재 봄 (아무 관계 없는 기록 · 숫자 약 50개): 규칙이 하나라도 생길 확률 150건 약 5~7% · 300건 약 5% · 600건 약 8% (예전 한 번에 맞추기 약 27~35%)
+//      진짜 차이 (15분 1.5%↑ 이면 −1%p): 150건 약 40% · 300건 약 95% · 600건 100% 잡음 (예전 150건 약 91% · 대신 우연 규칙이 몇 배 많았음)
+//      → 기록이 적을 땐 덜 잡고 우연을 많이 거름 · 300건 고비부터 진짜 차이는 거의 다 잡음 (테스트 v22636)
+//  ③ 통과한 규칙만 정식 규칙 · 숫자(차이·t·건수·평균)는 전체 기록으로 다시 잼 (기준값은 앞 절반 것 그대로) · 전체에서도 같은 방향이어야
+//  0개 통과면 0개 규칙 저장 (provZero → 도현 빼기 회의는 🧮 임시 규칙으로 계속)
+export const HOLD = { fitT: 2.5, fitMinN: 20, fitMinBin: 20, holdT: 2, holdMinN: 10, minEff: 0.1 };
+// 규칙 하나를 줄들에 대 봄 (안 = 맞음 · 밖 = 안 맞음 · 자료 없는 줄은 뺌) → { n, nOut, mean, contrast, t }
+export function ruleSplit(rule, rows) {
+  const A = [], B = [];
+  for (const r of rows || []) { const s = verifyClaim(rule, r.x).ok; if (s === 'ok') A.push(r.w); else if (s === 'wrong') B.push(r.w); }
+  return { n: A.length, nOut: B.length, mean: r3(mean(A)), contrast: A.length && B.length ? r3(mean(A) - mean(B)) : null, t: r2(welch(A, B)) };
 }
-// '다시 맞추기': 지금 기록으로 새로 (버전 +1) · 문턱 위 묶음이 needN 안 되면 안 바꾸고 null (force 면 그래도)
+// above: 문턱 위 묶음 줄 (replayStats(...).aboveRows · 시간 순) → { rules, cand(앞 절반 후보 수), pass(뒤 절반 통과 수), nOld, nNew }
+export function holdFit(above = [], opts = {}) {
+  const K = { ...REPLAY, ...CAL, ...HOLD, ...opts }, rows = Array.isArray(above) ? above : [];
+  const h = Math.floor(rows.length / 2), older = rows.slice(0, h), newer = rows.slice(h);
+  const stOld = { nAbove: older.length, n: { above: older.length }, pools: { above: poolStats(older, { ...K, minBin: K.fitMinBin }) } };
+  const cand = calibrate(stOld, { minN: K.fitMinN, minT: K.fitT, halves: false, rawSign: true, maxRules: 999 }).rules;
+  const pass = [];
+  for (const r of cand) {
+    const sg = Math.sign(r.contrast), ho = ruleSplit(r, newer);
+    if (!(ho.n >= K.holdMinN && ho.nOut >= K.holdMinN && fin(ho.contrast) && Math.sign(ho.contrast) === sg && Math.abs(ho.contrast) >= K.minEff && fin(ho.t) && ho.t * sg >= K.holdT)) continue;
+    const al = ruleSplit(r, rows);
+    if (!(fin(al.contrast) && Math.sign(al.contrast) === sg)) continue;
+    pass.push({ id: r.id, metric: r.metric, op: r.op, thr: r.thr, ...(r.and ? { and: { ...r.and } } : {}), side: r.side, contrast: al.contrast, t: al.t, n: al.n, mean: al.mean, ho: { n: ho.n, contrast: ho.contrast, t: ho.t } });
+  }
+  pass.sort((a, b) => Math.abs(b.t ?? 0) - Math.abs(a.t ?? 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return { rules: pass.slice(0, K.maxRules), cand: cand.length, pass: pass.length, nOld: older.length, nNew: newer.length };
+}
+// 정식 규칙 하나 만들기 (저장은 부르는 쪽): how 'first'(처음 90건) | 'auto'(자동 고비) | 'hand'(사람이 누름)
+function fitCal(st, now, pv, how, extra = {}) {
+  const f = holdFit(st.aboveRows || [], {});
+  return deepFreeze({ pv, at: now ?? st.at ?? null, nAbove: st.nAbove ?? 0, rules: f.rules, ho: { cand: f.cand, pass: f.pass, nOld: f.nOld, nNew: f.nNew }, how, ...extra });
+}
+
+// ── 🔧 v226.36 자동 다시 맞추기 (기록 고비마다 한 번씩) ─────────────────────────
+//  고비 = 지금까지 쌓인 문턱 위 기록 (누적 · 같은 코인 60분 안 재회의는 1건): 150 · 300 · 600 · 그 뒤 600건마다 (1200 · 1800 …)
+//   누적으로 셈: 점수판 자리가 차면 오래된 기록이 빠져 '지금 남은 문턱 위 건수'는 어느 선에서 멈춰서 300·600 에 영영 안 닿을 수 있음
+//   센 방법: 처음 볼 때 지금 남은 문턱 위 건수에서 시작 → 그 뒤 마지막으로 센 시각보다 새 문턱 위 줄만 더함 (채점 순서가 조금 엇갈리면 몇 건 덜 셀 수 있음)
+//  고비 하나에 자동 다시 맞추기는 많아야 한 번: 저장 'numAuto' { n, hw, done: [지난 고비], last } 에 먼저 '했음'을 적고 맞춤
+//   (다시 켜도 · 창 두 개여도 같은 고비를 두 번 안 함 · 한꺼번에 여러 고비를 넘으면 제일 큰 고비로 한 번)
+//  다시 맞추는 조건: 지금 저장된 정식 규칙이 그 고비보다 적은 누적 기록으로 맞춘 것 (0개 규칙이면 늘 이 경우 · 예: 90건에 0개 → 150건에 다시)
+//   이미 그 고비를 넘어 맞춘 것(사람이 '다시 맞추기'를 누름)이면 그 고비는 '했음'으로만 적고 건너뜀
+//  우연 규칙: 맞출 때마다 반으로 나눠 확인 (위 holdFit) · 새 규칙은 버전이 바뀌어 🔍 다인이 그림자부터 다시 증명 (inspSync · 바로 실전 안 됨)
+export const AUTO = Object.freeze({ key: 'numAuto', ms: Object.freeze([150, 300, 600]), every: 600 });
+export const autoState = () => { try { const a = load(AUTO.key, null); return a && typeof a === 'object' && fin(a.n) ? a : null; } catch { return null; } };
+// n 까지 지난 고비들 · n 다음 고비
+export const autoMs = n => { const out = AUTO.ms.filter(m => m <= n); for (let m = AUTO.ms.at(-1) + AUTO.every; m <= n; m += AUTO.every) out.push(m); return out; };
+export const autoNext = n => AUTO.ms.find(m => m > n) ?? (Math.floor((n - AUTO.ms.at(-1)) / AUTO.every) + 1) * AUTO.every + AUTO.ms.at(-1);
+// 누적 기록 세기 (저장) → 상태
+export function autoCount(st) {
+  const rows = st?.aboveRows || [], hi = rows.length ? rows.at(-1).t : 0, a0 = autoState();
+  let a;
+  if (!a0) a = { n: rows.length, hw: hi, done: [] };
+  else {
+    let add = 0; if (fin(a0.hw)) for (const r of rows) if (r.t > a0.hw) add++;
+    a = { ...a0, n: Math.max(a0.n + add, rows.length), hw: Math.max(fin(a0.hw) ? a0.hw : 0, hi), done: Array.isArray(a0.done) ? a0.done : [] };
+  }
+  if (!a0 || a.n !== a0.n || a.hw !== a0.hw) save(AUTO.key, a);
+  return a;
+}
+const calN = c => (fin(c?.nCum) ? c.nCum : fin(c?.nAbove) ? c.nAbove : 0); // 그 규칙을 맞출 때 누적 기록 (예전 저장엔 없어서 그때 남은 문턱 위 건수)
+// 자동 고비 확인 (회의·카드가 부름 · 할 일 없으면 저장된 것만 읽고 끝) → { cal(새로 맞췄으면), a }
+export function numAutoTick(list = preds(), now = Date.now()) {
+  const st = numStats(list, now), a = autoCount(st), cal = loadCal();
+  if (!cal || st.nAbove < CAL.needN) return { cal: null, a, st };
+  const due = autoMs(a.n).filter(m => !a.done.includes(m));
+  if (!due.length) return { cal: null, a, st };
+  const m = Math.max(...due), redo = calN(cal) < m && cal.am !== m;
+  const fresh = autoState() || a; // 바로 전에 다른 창이 했나 다시 봄
+  if (due.every(x => (fresh.done || []).includes(x))) return { cal: null, a: fresh, st };
+  const b = { ...fresh, done: [...new Set([...(fresh.done || []), ...due])].sort((x, y) => x - y).slice(-20) };
+  if (!redo) { b.skip = { at: now, m }; save(AUTO.key, b); return { cal: null, a: b, st }; }
+  save(AUTO.key, b); // '했음' 먼저 (맞추다 멈춰도 같은 고비를 다시 안 함)
+  const nc = fitCal(st, now, (cal.pv || 0) + 1, 'auto', { am: m, nCum: a.n });
+  saveCal(nc);
+  b.last = { at: now, m, pv: nc.pv, rules: nc.rules.length, cand: nc.ho.cand, pass: nc.ho.pass, nAbove: nc.nAbove, prev: cal.rules.length };
+  save(AUTO.key, b);
+  return { cal: nc, a: b, st };
+}
+// 고정 규칙 상태: 저장된 게 있으면 그대로 (고정 · 🔧 v226.36 자동 고비에서만 다시 맞춤) · 없고 문턱 위 묶음이 needN 이상이면 한 번만 자동으로 맞춰 저장
+export function numCalNow(list = preds(), now = Date.now()) {
+  let cur = loadCal();
+  const st = numStats(list, now);
+  if (!cur) {
+    if (st.nAbove < CAL.needN) { try { autoCount(st); } catch { /* 세기만 */ } return { cal: null, made: false, nAbove: st.nAbove, need: CAL.needN, stats: st }; }
+    let nCum = st.nAbove; try { nCum = autoCount(st).n; } catch { /* 세기만 */ }
+    const cal = fitCal(st, now, 1, 'first', { nCum });
+    saveCal(cal);
+    return { cal, made: true, nAbove: st.nAbove, need: CAL.needN, stats: st };
+  }
+  let auto = null; try { auto = numAutoTick(list, now).cal; } catch { auto = null; }
+  if (auto) cur = auto;
+  return { cal: cur, made: !!auto, auto: !!auto, nAbove: st.nAbove, need: CAL.needN, stats: st };
+}
+// '다시 맞추기' (사람이 누름): 지금 기록으로 새로 (버전 +1 · 반으로 나눠 확인 같음) · 문턱 위 묶음이 needN 안 되면 안 바꾸고 null (force 면 그래도)
 export function recalibrate(list = preds(), now = Date.now(), { force = false } = {}) {
   const st = numStats(list, now), prev = loadCal();
   if (st.nAbove < CAL.needN && !force) return null;
-  const cal = calibrate(st, { now, pv: (prev?.pv || 0) + 1 });
+  let nCum = st.nAbove; try { nCum = autoCount(st).n; } catch { /* 세기만 */ }
+  const cal = fitCal(st, now, (prev?.pv || 0) + 1, 'hand', { nCum });
   saveCal(cal);
   return cal;
+}
+// 맞춘 결과 한 줄 (버튼 뒤 · 카드)
+export const calMsg = c => `규칙 ${c.rules.length}개 (v${c.pv}) · 반으로 나눠 확인 통과 ${c.ho?.pass ?? c.rules.length}개${c.ho ? ` (앞 절반 ${c.ho.nOld}건 후보 ${c.ho.cand}개 → 뒤 절반 ${c.ho.nNew}건으로 확인)` : ''}${c.rules.length ? '' : ' · 정식 규칙 0개라 🔍 다인은 도현 빼기 회의에서 🧮 임시 규칙으로 일해요'}`;
+// 자동 다시 맞추기 안내 (저장된 것만 읽음 · 🧮 카드 · 🔍 다인 카드 · 🧑‍⚖️ 다인 성적표)
+export function autoInfo(cal = loadCal(), a = autoState()) {
+  const n = a?.n ?? null, next = n == null ? AUTO.ms[0] : autoNext(n), L = a?.last || null;
+  return { n, next, last: L, zero: provZero(cal), cal };
+}
+export function autoText(cal = loadCal(), a = autoState()) {
+  const x = autoInfo(cal, a), L = x.last;
+  return [
+    `다음 자동 다시 맞추기: 기록 ${x.n ?? '?'}/${x.next}`,
+    L ? `마지막 자동 다시 맞추기: ${kst(L.at)} (${L.m}건 고비) → 규칙 ${L.rules}개 · 반으로 나눠 확인 통과 ${L.pass}개 (후보 ${L.cand}개)` : '자동 다시 맞추기는 아직 없음',
+    ...(cal ? [cal.rules.length ? `정식 규칙 ${cal.rules.length}개 (v${cal.pv})` : '정식 규칙 0개라 임시 규칙으로 일함 (도현 빼기 회의)'] : []),
+  ];
 }
 // 가르는 숫자: 숫자 전체 흐름(순위 상관)이 한쪽이고, 어느 구간이 나머지와 확실히 다름(|t| ≥ tSure)
 const sepOk = m => !!m && m.dir !== 'flat' && m.sep >= REPLAY.tSure;
@@ -437,8 +553,10 @@ export function numCard(list = preds(), now = Date.now(), msg = '') {
   const comboH = combos.length ? combos.map(x => `<div class="row"><span>${esc(x.ko)}</span><small>${x.n}건 <b class="${cls(x.mean)}">${pc(x.mean)}</b> · 나머지 ${x.nOut}건 ${pc(x.meanOut)}${okMark(x)}</small></div>`).join('') : '<p class="empty">아직 해당하는 후보가 없어요.</p>';
   const ruleNote = r => (r.side === 'pro' && r.mean < 0 ? ' (손해지만 나머지보다 덜함)' : r.side === 'con' && r.mean > 0 ? ' (이득이지만 나머지보다 덜함)' : '');
   const cal = c.cal;
-  const calH = cal ? `<p><b>규칙 ${cal.rules.length}개</b> · ${cal.at ? esc(kst(cal.at)) : '—'} 맞춤 · v${cal.pv} · 그때 문턱 위 ${cal.nAbove}건<br><small class="muted">맞춘 뒤로는 고정이에요 ('다시 맞추기'를 눌러야 바뀜).</small></p>`
-    + (cal.rules.length ? cal.rules.slice(0, 8).map(r => `<div class="row"><span>${r.side === 'pro' ? '👍' : '👎'} ${esc(ruleKo(r))}</span><small>${r.n}건 <b class="${cls(r.mean)}">${pc(r.mean)}</b>${ruleNote(r)} · 나머지보다 ${pc(r.contrast)}p · t ${r.t}</small></div>`).join('') + (cal.rules.length > 8 ? `<p class="note">… 외 ${cal.rules.length - 8}개</p>` : '') : `<p class="note">확실히 갈린 구간이 없어 규칙 0개예요. 기록이 더 모이면 '🧮 다시 맞추기'를 눌러 보세요 (저절로는 안 바뀜).${provZero(cal) ? ' 그 전까지 🔍 다인은 도현 빼기 회의에서만 🧮 임시 규칙으로 봐요.' : ''}</p>`)
+  const HOW = { first: '처음 자동', auto: '고비 자동', hand: '다시 맞추기' }, ax = autoText(cal);
+  const calH = cal ? `<p><b>규칙 ${cal.rules.length}개</b> · ${cal.at ? esc(kst(cal.at)) : '—'} 맞춤${cal.how ? ` (${HOW[cal.how] || cal.how})` : ''} · v${cal.pv} · 그때 문턱 위 ${cal.nAbove}건${cal.ho ? ` · 반으로 나눠 확인 통과 ${cal.ho.pass}개 (앞 절반 후보 ${cal.ho.cand}개)` : ''}<br><small class="muted">맞춘 뒤로는 고정이에요. 기록 고비(누적 문턱 위 ${AUTO.ms.join('·')}건 · 그 뒤 ${AUTO.every}건마다)에 한 번씩만 저절로 다시 맞추고, 그 사이엔 '다시 맞추기'를 눌러야 바뀌어요. 맞출 때마다 앞 절반에서 찾은 규칙이 뒤 절반에서도 맞아야 남아요 (우연 거르기).</small></p>`
+    + `<p class="note">${ax.map(esc).join('<br>')}</p>`
+    + (cal.rules.length ? cal.rules.slice(0, 8).map(r => `<div class="row"><span>${r.side === 'pro' ? '👍' : '👎'} ${esc(ruleKo(r))}</span><small>${r.n}건 <b class="${cls(r.mean)}">${pc(r.mean)}</b>${ruleNote(r)} · 나머지보다 ${pc(r.contrast)}p · t ${r.t}</small></div>`).join('') + (cal.rules.length > 8 ? `<p class="note">… 외 ${cal.rules.length - 8}개</p>` : '') : `<p class="note">확실히 갈린 구간이 없어 규칙 0개예요 (정식 규칙 0개라 🔍 다인은 도현 빼기 회의에서 🧮 임시 규칙으로 일해요). 다음 기록 고비에 저절로 한 번 더 맞춰 봐요 · 그 전에 '🧮 다시 맞추기'를 눌러도 돼요.</p>`)
     : `<p><b>기록 ${c.nAbove}/${c.need}건 모으는 중</b><br><small class="muted">문턱 위 후보가 ${c.need}건(같은 코인 60분 안 재회의는 1건) 모이면 한 번 자동으로 맞추고 고정해요.</small></p>`;
   const btn = c.nAbove >= c.need ? `<div class="btnrow"><button type="button" id="num-recal">🧮 다시 맞추기</button></div>` : '';
   return `<p><b>문턱 위 후보 ${A.n}건 · 비용 뺀 결과</b> 평균 <b class="${cls(A.mean)}">${pc(A.mean)}</b> · 이긴 비율 ${A.win ?? '—'}%<br><small class="muted">점수판 후보를 "규칙대로 팔았으면"(손절·목표·20분 점검·60분, 비용 뺌)으로 다시 봐요. 같은 코인 60분 안 재회의는 첫 번만 · 평균은 −2~+2.5%로 잘라서 · 전체 ${st.n.all}건 (매매는 안 바뀜 · AI 0원)</small></p>`

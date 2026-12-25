@@ -61,7 +61,7 @@ import { gateState, GATE } from './meetgate.js'; // 🚪 회의 문턱 줄
 import { FAST, fastLog, fastStats, fastGate } from './fastlane.js'; // ⚡ 빠른 돌파
 import { surgeStats, tagKo, CAT, SD, sdDrops } from './surgediag.js'; // 🎯 놓친 급등 진단 (측정만)
 import { taroPromoNow, taroCard } from './taropromo.js'; // 📈 민재 코드 승격 카드
-import { numCard, recalibrate } from './numbers.js'; // 🧮 숫자 재검사 카드 (읽기만)
+import { numCard, recalibrate, calMsg } from './numbers.js'; // 🧮 숫자 재검사 카드 (읽기만)
 import { inspCard, inspRecal } from './inspect.js'; // 🔍 감사관 다인 카드
 import { talkCard, TALK_WHO } from './talk.js'; // 🗣 v171 복기 대화 카드
 const costName = w => (w === TALK_WHO ? '🗣 복기 대화' : w === 'CHIEF_RS' ? '🔬 수빈 연구' : w === 'CHIEF_SN' ? '🛡 수빈 안전망 보고' : nameOf(w)); // 💸 비용표 이름 (복기 대화는 직원이 아님)
@@ -1408,7 +1408,7 @@ $('#bt-run').onclick = () => runBacktest();
 $('#numcard')?.addEventListener('click', ev => { // 🧮 다시 맞추기 (매매는 안 바뀜)
   if (!ev.target.closest('#num-recal')) return;
   if (!confirm('지금까지 기록으로 🧮 규칙을 다시 맞출까요? (🔍 감사관 다인도 새 버전이 되어 그림자부터 다시 증명해요)')) return;
-  try { const c = recalibrate(); numMsg = c ? `✓ 다시 맞췄어요: 규칙 ${c.rules.length}개 (v${c.pv})` : '기록이 아직 모자라 그대로 뒀어요.'; } catch (e) { numMsg = `다시 맞추기 실패: ${e.message}`; }
+  try { const c = recalibrate(); numMsg = c ? `✓ 다시 맞췄어요: ${calMsg(c)}` : '기록이 아직 모자라 그대로 뒀어요.'; } catch (e) { numMsg = `다시 맞추기 실패: ${e.message}`; }
   renderNum(); renderInsp(); // 🔍 새 🧮 규칙 → 다인 감사 새 버전
 });
 $('#inspcard')?.addEventListener('click', ev => { // 🔍 다시 맞추기 (새 버전 → 그림자부터 다시 증명)

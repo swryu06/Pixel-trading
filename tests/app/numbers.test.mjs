@@ -329,13 +329,16 @@ test('🧮 저장: 문턱 위 90건(v226.23 · 예전 150) 모이면 한 번만 
   assert.ok(c.cal.rules.some(r => r.id === 'r15_hi' && r.side === 'con'), JSON.stringify(c.cal.rules));
   assert.deepEqual(JSON.parse(mem.get('pt.' + N.CAL_KEY)), JSON.parse(JSON.stringify(c.cal)));
   const more = [...enough, ...many(80, T0 + 400 * 61 * 60e3).map(p => ({ ...p, xr: 1 }))];
+  // 🔧 v226.36: 누적 문턱 위 300건 고비 → 한 번만 자동 다시 맞추기 (220건에 맞춘 것이라) · 그 뒤로는 다시 고정
   const again = N.numCalNow(more, 3000);
-  assert.equal(again.made, false); assert.equal(again.cal.at, 2000, '고정'); assert.equal(again.nAbove, 300);
+  assert.equal(again.made, true); assert.equal(again.auto, true); assert.equal(again.cal.at, 3000); assert.equal(again.cal.pv, 2); assert.equal(again.cal.how, 'auto'); assert.equal(again.cal.am, 300); assert.equal(again.nAbove, 300);
+  const fixed = N.numCalNow(more, 3500);
+  assert.equal(fixed.made, false); assert.equal(fixed.cal.at, 3000, '고정');
   assert.ok(Object.isFrozen(N.loadCal()));
   const re = N.recalibrate(more, 4000);
-  assert.equal(re.pv, 2); assert.equal(re.at, 4000); assert.equal(N.loadCal().pv, 2);
-  assert.equal(N.recalibrate(few, 5000), null); assert.equal(N.loadCal().pv, 2, '모자라면 그대로');
-  assert.equal(N.recalibrate(few, 5000, { force: true }).pv, 3);
+  assert.equal(re.pv, 3); assert.equal(re.at, 4000); assert.equal(re.how, 'hand'); assert.equal(N.loadCal().pv, 3);
+  assert.equal(N.recalibrate(few, 5000), null); assert.equal(N.loadCal().pv, 3, '모자라면 그대로');
+  assert.equal(N.recalibrate(few, 5000, { force: true }).pv, 4);
   assert.equal(S.SHRINK.includes(N.CAL_KEY), false, '작은 값 하나 (화면용 줄이기 대상 아님)');
 });
 
@@ -350,7 +353,7 @@ test('🧮 카드: 빈 기록 · 모으는 중 · 규칙 · 점수대 · 직원 
   assert.doesNotMatch(h, /undefined|NaN|null%/);
   const st1 = N.numStats(few, 1); assert.equal(N.numStats(few, 2), st1, '캐시'); assert.notEqual(N.numStats(many(81), 2), st1);
   h = N.numCard(many(230), 9e12, '✓ 다시 맞췄어요');
-  assert.match(h, /규칙 \d+개<\/b> · .* 맞춤 · v1/); assert.match(h, /id="num-recal"/); assert.match(h, /👎 15분 등락/); assert.match(h, /✓ 다시 맞췄어요/);
+  assert.match(h, /규칙 \d+개<\/b> · .* 맞춤 \(처음 자동\) · v1/); assert.match(h, /반으로 나눠 확인 통과 \d+개/); assert.match(h, /다음 자동 다시 맞추기: 기록 230\/300/); assert.match(h, /id="num-recal"/); assert.match(h, /👎 15분 등락/); assert.match(h, /✓ 다시 맞췄어요/);
   assert.match(N.numCard([{ src: 'TEAM', at: 'x', xr: 1, total: 1, need: 1 }], 1), /아직 채점된/);
 });
 
@@ -371,6 +374,6 @@ test('🧮 장치 표 · 직무표 · 화면 연결 · 서비스 워커', async 
   assert.match(html, /<div id="taropromo"><\/div><\/div>\n\s*<div class="px card"><h2>🧮 숫자 재검사<\/h2>.*<div id="numcard"><\/div><\/div>/);
   assert.match(main, /function renderNum\(\)/); assert.match(main, /renderNum\(\); \/\/ 🧮/);
   assert.match(main, /closest\('#num-recal'\)[\s\S]{0,80}if \(!confirm\(/);
-  assert.match(sw, /'js\/numbers\.js'/); assert.match(sw, /^const V = 'pt-v226.30';$/m);
+  assert.match(sw, /'js\/numbers\.js'/); assert.match(sw, /^const V = 'pt-v226.36';$/m);
   S.save('preds', []);
 });
