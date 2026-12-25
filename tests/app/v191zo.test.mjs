@@ -91,7 +91,7 @@ test('🧑‍⚖️ 화면: 직원 카드·직무표에서 빠짐 · ⚙ 저장�
   assert.equal((m.match(/if \(office\.setZenOff\(zoUi\(\)\)\) renderJobs\(\);/g) || []).length, 2);
   assert.match(m, /say: \(who, text\) => \{ text = koNames\(text\); office\.say\(who, redact\(text\)\); pushLog\(who, text\);/, '기록은 도현 키 그대로');
   assert.ok(!/ZEN/.test(read('app/js/sellmeet.js')), '매도 회의(지훈·리스크팀)엔 도현 없음');
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228.0';$/m);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228.1';$/m);
 });
 
 test('🧑‍⚖️ 회의 끝: 도현 몫 일이 안 끝난 채 회의가 끝나도 다인은 다음 일 끝나면 쉼 (회의실에 갇히지 않음)', () => {
