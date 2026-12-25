@@ -61,7 +61,7 @@ test('🧰 다시 깔기 멈춤 판단 (srv_busy 의 node 부분 그대로): 켜
   assert.match(s, /보유가 0 이 될 때까지 기다렸다가 다시 돌리세요 \(빨리 하려면 폰에서 '새 매수 멈춤' 을 누르고 기다림/);
   assert.match(s, /폰 ☁️ 서버 모드 끄기 = 보유 전부 매도 · 서버 모드를 아예 그만둘 때만/);
   assert.doesNotMatch(s, /끄면 서버가 보유를 전부 팔아요 · 다시 깔기만/);
-  const i0 = s.indexOf('srv_guard "${PT_WAIT:-0}"'), i1 = s.indexOf('srv_guard 180'), iSwap = s.indexOf('\nsrv_swap\n');
+  const i0 = s.indexOf('srv_guard "${PT_WAIT:-0}"'), i1 = s.indexOf('srv_hold_guard 180'), iSwap = s.indexOf('\nsrv_swap\n');
   assert.ok(i0 > 0 && i1 > i0 && iSwap > i1, '처음 · 다시 켜기 바로 앞에서 다시 봄');
 });
 

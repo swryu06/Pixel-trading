@@ -27,7 +27,7 @@ export const MODE = {
 };
 export const WHY = ['busy', 'nokeys', 'notidle', 'mismatch', 'need', 'changed', 'aborted', 'mode', 'old', 'toolarge', 'badsid', 'unknown'];
 // 끄기가 멈춘 까닭 (폰에 보여 줌 · 서버가 계속 주인)
-export const OFF_WHY = { intent: '진행 중 주문이 안 끝나요', pos: '서버 보유를 못 읽었어요', cancel: '빗썸 주문 취소를 확인 못 했어요', sell: '매도를 확인 못 했어요', verify: '빗썸 잔고에 코인이 남아 있어요', unknown: '모르는 펜스 파일이라 팔지 않았어요 (sudo pt-fence off --force)', page: '서버 앱이 답이 없어요', disk: '서버 디스크에 못 써요', sos: '폰 🆘 매도를 서버 장부에 아직 못 맞췄어요' };
+export const OFF_WHY = { intent: '진행 중 주문이 안 끝나요', pos: '서버 보유를 못 읽었어요', cancel: '빗썸 주문 취소를 확인 못 했어요', sell: '매도를 확인 못 했어요', verify: '빗썸 잔고에 코인이 남아 있어요', unknown: '모르는 펜스 파일이라 팔지 않았어요 (sudo pt-fence off --force)', page: '서버 앱이 답이 없어요', disk: '서버 디스크에 못 써요', sos: '폰 🆘 매도를 서버 장부에 아직 못 맞췄어요', unkord: '누구 것인지 모르는 빗썸 미체결 주문이 있어요 · 대표님 주문이면 빗썸 앱에서 직접 취소한 뒤 다시 끄기' };
 export const offWhyText = (why, markets = []) => `${OFF_WHY[why] || why}${markets?.length ? ` (${markets.map(m => String(m).replace(/^KRW-/, '')).join('·')})` : ''} · 서버가 계속 관리해요`;
 // 끄기 뒤 폰이 받는 기록 (이력·증명용 · 덧붙이기만 · 보유·주문·설정·학습 무게는 안 줌)
 export const OFF_APPEND = Object.freeze(['journal', 'lessons', 'outcomes']);
@@ -489,6 +489,7 @@ export class ModeCtl {
       for (let t = 0; t < this.cfg.offCancelTries; t++) {
         c = await this.app.offCancel(mk).catch(thrown);
         if (c?.page || gone()) return this.flatAbort(sid, 'page', c?.markets || []);
+        if (Array.isArray(c?.unk) && c.unk.length) return this.flatAbort(sid, 'unkord', c.unk); // 🔧 v228 4회차: 대표님 주문일 수 있음 → 취소 안 함
         if (c?.ok && !(c.left > 0)) break;
         await this.sleep(this.cfg.offCancelWaitMs);
       }

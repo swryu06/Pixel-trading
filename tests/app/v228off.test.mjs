@@ -352,7 +352,7 @@ test('#19 살아는 있는데 멈춘 서버: hb 의 eb (엔진 박동 나이) �
   // 서버: Hub hbExtra → hb 에 eb (runner 는 근무 중 · 보유 있을 때만)
   const { Hub } = await import('../../server/stream.mjs');
   const runner = read('server/runner.mjs');
-  assert.match(runner, /hbExtra: \(\) => \(ctl\?\.shouldTrade\(\) && ctl\.m\.phase === 'idle' && !ctl\.qBusy && beatSeen\.running && beatSeen\.pos > 0/, '🔧 1회차: 끄기·전환 중에는 eb 안 보냄');
+  assert.match(runner, /hbExtra: \(\) => \(ctl \? ebExtra\(\{ trade: ctl\.shouldTrade\(\), phaseIdle: ctl\.m\.phase === 'idle', qBusy: ctl\.qBusy, busy, opening/, '🔧 1회차: 끄기·전환 중에는 eb 안 보냄 · 🔧 4회차: 다시 여는 중에도 (r4.test.mjs)');
   assert.equal(typeof Hub, 'function');
 });
 

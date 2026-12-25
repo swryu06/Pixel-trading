@@ -9,7 +9,7 @@ import http from 'node:http';
 import os from 'node:os';
 import { readFileSync, writeFileSync, renameSync, existsSync, unlinkSync, readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
-import { makeBridge, handle, readBody, decideWatch, decideUpdate, decideRecycle, cgLimitMB, runAfterOpen, parseSwVersion, secretValues, maskValues, redactValues, stripSecrets, auditCompare, AuditCtl, auditText, CidCache, AUDIT, WATCH, PORT } from './lib.mjs';
+import { makeBridge, handle, readBody, decideWatch, ebExtra, beatOf, decideUpdate, decideRecycle, cgLimitMB, runAfterOpen, parseSwVersion, secretValues, maskValues, redactValues, stripSecrets, auditCompare, AuditCtl, auditText, CidCache, AUDIT, WATCH, PORT } from './lib.mjs';
 import { ModeCtl } from './mode.mjs';
 import { Hub } from './stream.mjs';
 import { Mirror } from './mirror.mjs';
@@ -33,7 +33,7 @@ const CHROME_TEST_ARGS = (() => { try { const a = JSON.parse(process.env.PT_CHRO
 let ctx = null, page = null;
 let loadedAt = 0, loadedV = '', newV = '', crashed = false, busy = false;
 let fails = 0, noapps = 0, relayIP = '', stopping = false, opening = false, proto = 0;
-let beatSeen = { at: 0, running: false, pos: 0 }; // 감시가 본 엔진 박동 (페이지가 멈춰 답이 없으면 그대로 → 나이가 늚)
+let beatSeen = { at: 0, running: false, pos: 0, seen: 0 }; // 감시가 본 엔진 박동 (페이지가 멈춰 답이 없으면 그대로 → 나이가 늚)
 let values = []; // 키 값 (로그에서 지우는 데만 씀)
 let masks = []; // 거울·상태·스트림에서 가릴 진짜 키만
 let tg = null; // 텔레그램 (서버 알림용, 키 파일에서)
@@ -120,7 +120,8 @@ const hub = new Hub({
   info: () => ({ mode: ctl.frame(), ver: loadedV, newVer: newV && loadedV && newV !== loadedV ? newV : '' }),
   onSt: () => durableSoon(['state', 'run']),
   // 🔧 v228 1회차: 끄기(전부 팔기)·전환 중에는 eb 를 안 보냄 (서버가 살아서 파는 중인데 폰 🆘 가 켜져 같은 코인을 같이 팔지 않게)
-  hbExtra: () => (ctl?.shouldTrade() && ctl.m.phase === 'idle' && !ctl.qBusy && beatSeen.running && beatSeen.pos > 0 && beatSeen.at > 0 ? { eb: (Date.now() - beatSeen.at) / 1e3 } : {}),
+  // 🔧 v228 4회차: 다시 여는 중(busy · opening)이면 안 보냄 (ebExtra · lib.mjs)
+  hbExtra: () => (ctl ? ebExtra({ trade: ctl.shouldTrade(), phaseIdle: ctl.m.phase === 'idle', qBusy: ctl.qBusy, busy, opening, alive: pageAlive(), beat: beatSeen, now: Date.now() }) : {}),
 });
 const ctl = new ModeCtl({
   dir: LIB, flagFile: FLAG, mirror, app: appAd, log, journalFile: path.join(LIB, 'fence.jsonl'), phoneLog: PHONE_LOG,
@@ -251,6 +252,7 @@ async function afterOpen() {
 async function openPage(why) {
   if (stopping || !ctx) return;
   opening = true;
+  beatSeen = beatOf(null); // 🔧 v228 4회차: 옛 페이지의 박동은 버림 (새 페이지를 감시가 읽을 때까지 eb 안 보냄)
   try {
     for (const p of ctx.pages()) await p.close().catch(() => {}); // 앱은 늘 하나
     page = null;
@@ -280,7 +282,7 @@ async function drainAndOpen(why, force) {
   const alive = pageAlive() && (await bridge.ready());
   if (alive) {
     const idle = await bridge.drain(force ? 60e3 : 90e3);
-    if (!idle && !force) { await bridge.undrain(); return false; }
+    if (!idle && !force) { await bridge.undrain(); const st = await bridge.status().catch(() => null); if (st) beatSeen = beatOf(st); return false; } // 🔧 4회차: 박동을 새로 (옛 박동으로 eb 를 보내지 않게)
     await durable().catch(() => false);
   }
   await openPage(why);
@@ -335,9 +337,10 @@ async function watch() {
     }
     const flatRun = flat && !ctl.resumeFlatten; // 끄기가 지금 도는 중
     if (!page || page.isClosed()) { if (flatRun) ctl.stopFlat('page'); await exclusive(() => openPage('닫힘')); return; }
+    beatSeen = { ...beatSeen, tried: Date.now() }; // 🔧 v228 4회차: 읽으려 한 때 (실패해도 · 진짜 멈춤은 eb 를 계속 보냄)
     const ready = crashed ? false : await bridge.ready();
     const st = ready ? await bridge.status().catch(() => null) : null;
-    if (st) beatSeen = { at: +st.beatAt || 0, running: !!st.running, pos: Array.isArray(st.positions) ? st.positions.length : 0 };
+    if (st) beatSeen = beatOf(st);
     fails = st ? 0 : fails + 1;
     if (st) noapps = 0;
     const idle = st ? await bridge.idle() : false;
@@ -397,6 +400,7 @@ async function recycleOnce() {
   const mem = memInfo();
   const st = await bridge.status().catch(() => null);
   if (!st) return;
+  beatSeen = beatOf(st);
   const pos = Array.isArray(st.positions) ? st.positions : [];
   const flat = !pos.length && !(+st.intents > 0);
   const idle = await bridge.idle();

@@ -127,6 +127,22 @@ export function parseSwVersion(text) {
 
 export const WATCH = { staleMs: 180e3, forceMs: 600e3, noAppMs: 180e3, noAppFails: 3, noAppMaxMs: 30 * 60e3, everyMs: 30e3 };
 
+// 🔧 v228 4회차: 폰에 보내는 엔진 멈춤 초(eb) · 서버가 페이지를 다시 여는 중(busy · opening)이거나 페이지를 못 보면 안 보냄
+//  (다시 열기 전 비우는 90초 동안은 감시가 박동을 못 읽어 eb 가 늘기만 함 → 살아서 손절 보는 서버 옆에서 폰 🆘 가 켜졌음)
+//  또 감시가 최근(freshMs)에 박동을 읽으려 했을 때만 (다시 열기가 실패해 busy 가 막 풀린 때 · 옛 박동으로 보내지 않음)
+//   읽기는 했는데 실패(페이지가 멈춤 · tried 만 새로움)면 보냄 = 진짜 멈춤
+//  s = { trade, phaseIdle, qBusy, busy, opening, alive, beat: {at, running, pos, seen, tried}, now }
+export const EB = Object.freeze({ freshMs: 75e3 });
+export function ebExtra(s) {
+  const b = s?.beat || {};
+  if (!s?.trade || !s.phaseIdle || s.qBusy || s.busy || s.opening || !s.alive) return {};
+  if (!b.running || !(b.pos > 0) || !(b.at > 0) || !(b.seen > 0)) return {};
+  if (s.now - Math.max(+b.seen || 0, +b.tried || 0) > EB.freshMs) return {};
+  return { eb: Math.max(0, (s.now - b.at) / 1e3) };
+}
+// 박동 읽은 것 (seen = 서버가 읽은 때)
+export const beatOf = (st, now = Date.now()) => ({ at: +st?.beatAt || 0, running: !!st?.running, pos: Array.isArray(st?.positions) ? st.positions.length : 0, seen: now });
+
 // 감시: 지금 페이지를 다시 열어야 하나
 // s = { now, loadedAt, beatAt, running, ready, idle, crashed, fails (연속으로 앱이 답 안 한 횟수), noapps (앱 없음으로 다시 연 횟수) }
 export function decideWatch(s) {

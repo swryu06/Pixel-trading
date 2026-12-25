@@ -41,6 +41,11 @@ test('3회차: 지정가 매수 취소를 확인 못 하면 시장가로 또 사
   const eng = { cfg: { mode: 'live' }, st, api: B.api, prices: { 'KRW-XRP': 100 } };
   st.orderIntents = [];
   assert.ok(st.coinBase?.['KRW-XRP']?.at > 0);
+  // 🔧 4회차: 적어 둔 것도 없으면 누구 것인지 모름 → 취소하지 않고 멈춤 (대표님 주문일 수 있음)
+  const nc = () => B.calls.filter(c => c[0] === 'cancel').length, nc0 = nc();
+  const c0 = await H.offCancel(eng, { markets: ['KRW-XRP'] });
+  assert.deepEqual([c0.ok, c0.unk, nc()], [false, ['KRW-XRP'], nc0], '모르는 주문은 안 건드림');
+  H.notePlaced(st, { market: 'KRW-XRP', side: 'bid', ord_type: 'limit', price: '100' }, 'L1'); // 서버 페이지는 tapOrders 가 주문마다 적음
   const c1 = await H.offCancel(eng, { markets: ['KRW-XRP'] });
   assert.deepEqual([c1.ok, c1.n, c1.left], [true, 1, 1], '취소가 안 먹으면 남은 수 → 끄기 멈춤');
   const v1 = await H.offVerify(eng, { markets: ['KRW-XRP'] });

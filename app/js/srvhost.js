@@ -7,7 +7,7 @@ import { SECRET_KEYS } from './backup.js';
 import { redact } from './redact.js';
 import { fnv2, stripSettings } from './synccore.js';
 import { migKeys, rawOfKey } from './migrate.js';
-import { setOrderGate, fenced, FENCE_TOK_RE } from './bithumb.js';
+import { setOrderGate, fenced, FENCE_TOK_RE, Bithumb } from './bithumb.js';
 // ☁️ v228 proto 2: 서버 모드(고정 주인) · 서버 프로그램(runner srv-5.1)은 ptSrv.proto === 2 를 확인
 //  · 사건은 globalThis.__ptEmit(문자열) 로 (runner 가 페이지 열기 전에 넣음 · 번호는 runner 가 붙임)
 //  · mode(on): 펜스 파일이 있을 때만 start·auto·resume·analyze (꺼져 있으면 서버 앱은 매매 안 함)
@@ -242,24 +242,73 @@ async function waitOrders(engine, markets) {
   return out;
 }
 // 🔧 v228 2회차: 서버(앱)가 낸 주문만 · 기록과 같은 코인·같은 방향·기록 뒤(1분 여유)에 생긴 주문 (대표님이 빗썸 앱에서 건 주문은 안 건드림)
-//  🔧 v228 3회차: '걸린 앱 주문은 늘 기록이 있음' 을 믿지 않음 (취소 확인 못 한 지정가가 기록 없이 남을 수 있었음)
-//   → 서버가 그 코인을 마지막으로 거래한 때(coinBase.at, 1분 여유) 뒤에 생긴 매수·매도 주문도 서버 것으로 봄
-export function srvOrder(o, intents = [], coinBase = null) {
+//  🔧 v228 4회차: 3회차의 'coinBase.at 뒤에 생긴 주문은 다 서버 것' 은 대표님 주문까지 취소했음
+//   → 서버 페이지가 낸 주문을 st.srvOrd 에 적어 둠 (uuid · 시간 초과로 uuid 를 모르면 모양: 방향·종류·값·양)
+//   → 기록·적어 둔 것과 맞으면 서버 것 · 서버가 최근 거래한 코인인데 맞는 게 없으면 '누구 것인지 모름' (취소 안 하고 끄기를 멈춤)
+export const ORD_LOG = Object.freeze({ max: 200, ageMs: 48 * 3600e3, earlyMs: 60e3, lateMs: 180e3 });
+const numEq = (a, b) => Math.abs(+a - +b) <= 1e-9 * Math.max(1, Math.abs(+a), Math.abs(+b));
+const placedHit = (o, r) => {
+  if (!r || r.m !== o?.market || (o.side && r.s !== o.side)) return false;
+  if (r.u) return r.u === o.uuid;
+  const t = Date.parse(o.created_at);
+  if (!Number.isFinite(t) || t < +r.at - ORD_LOG.earlyMs || t > +r.at + ORD_LOG.lateMs) return false;
+  if (r.t && o.ord_type && r.t !== o.ord_type) return false;
+  if (r.p != null && o.price != null && !numEq(r.p, o.price)) return false;
+  if (r.v != null && o.volume != null && !numEq(r.v, o.volume)) return false;
+  return r.p != null || r.v != null;
+};
+// 'srv' (서버 것 · 취소함) | 'unk' (모름 · 취소 안 하고 끄기 멈춤) | 'own' (대표님 것 · 안 건드림)
+export function ordKind(o, intents = [], coinBase = null, placed = []) {
   const t = Date.parse(o?.created_at);
-  if ((intents || []).some(it => it && it.market === o?.market && (!it.side || !o?.side || it.side === o.side) && (!Number.isFinite(t) || !(+it.at > 0) || t >= +it.at - 60e3))) return true;
+  if ((intents || []).some(it => it && it.market === o?.market && (!it.side || !o?.side || it.side === o.side) && (!Number.isFinite(t) || !(+it.at > 0) || t >= +it.at - 60e3))) return 'srv';
+  if ((Array.isArray(placed) ? placed : []).some(r => placedHit(o, r))) return 'srv';
   const at = +coinBase?.[o?.market]?.at;
-  return (o?.side === 'bid' || o?.side === 'ask') && Number.isFinite(t) && at > 0 && t >= at - 60e3;
+  return (o?.side === 'bid' || o?.side === 'ask') && Number.isFinite(t) && at > 0 && t >= at - 60e3 ? 'unk' : 'own';
+}
+export const srvOrder = (o, intents = [], coinBase = null, placed = []) => ordKind(o, intents, coinBase, placed) === 'srv';
+// 서버 페이지가 주문을 낼 때 적음 (키·서명 없음 · 코인·방향·종류·값·양·uuid 만)
+export function notePlaced(st, body, uuid = '', { now = Date.now() } = {}) {
+  if (!st || !body || typeof body.market !== 'string') return null;
+  const num = v => (v == null || v === '' || !Number.isFinite(+v) ? null : +v);
+  const r = { m: body.market.slice(0, 20), s: body.side === 'ask' ? 'ask' : 'bid', t: String(body.ord_type || '').slice(0, 8), p: num(body.price), v: num(body.volume), at: now, ...(uuid ? { u: String(uuid).slice(0, 64) } : {}) };
+  const cut = now - ORD_LOG.ageMs;
+  st.srvOrd = [...(Array.isArray(st.srvOrd) ? st.srvOrd : []).filter(x => x && +x.at > cut), r].slice(-ORD_LOG.max);
+  return r;
+}
+// 빗썸 주문 길(Bithumb._do)에 한 번만 끼움 (서버 페이지에서만 · 폰은 그대로) · 보내기 전에 모양 · 답이 오면 uuid
+const TAPPED = Symbol.for('pt.srvOrdTap');
+let ORD_ST = null;
+export function tapOrders(stOf) {
+  ORD_ST = typeof stOf === 'function' ? stOf : null;
+  const P = Bithumb.prototype;
+  if (P[TAPPED]) return false;
+  const d0 = P._do;
+  P._do = async function (method, path, opts = {}) {
+    const st = method === 'POST' && path === '/v1/orders' && opts?.body ? ORD_ST?.() : null;
+    const r = st ? notePlaced(st, opts.body) : null;
+    const out = await d0.call(this, method, path, opts);
+    if (r && out?.uuid) { r.u = String(out.uuid).slice(0, 64); delete r.p; delete r.v; }
+    return out;
+  };
+  P[TAPPED] = true;
+  return true;
 }
 const srvMarkets = engine => [...new Set((engine?.st?.orderIntents || []).map(x => x?.market).filter(m => typeof m === 'string'))];
 const traded24 = (engine, now = Date.now()) => Object.entries(engine?.st?.coinBase || {}).filter(([, b]) => now - (+b?.at || 0) < DAY).map(([m]) => m);
 // 볼 코인: 넘겨받은 코인(보유·24시간 거래·offMk) + 주문 기록 코인 + 24시간 안 거래한 코인
 const offMarkets = (engine, markets) => [...new Set([...(Array.isArray(markets) ? markets : []), ...srvMarkets(engine), ...traded24(engine)].filter(m => typeof m === 'string' && /^KRW-[A-Z0-9]{1,20}$/.test(m)))].slice(0, 200);
-const srvWaits = async (engine, ms) => { const its = (engine.st?.orderIntents || []).filter(Boolean), cb = engine.st?.coinBase || {}; return (await waitOrders(engine, ms)).filter(o => srvOrder(o, its, cb)); };
+// 서버 것 · 모르는 것 (대표님 것은 뺌)
+const kindWaits = async (engine, ms) => { const its = (engine.st?.orderIntents || []).filter(Boolean), cb = engine.st?.coinBase || {}, pl = engine.st?.srvOrd || []; return (await waitOrders(engine, ms)).map(o => ({ o, k: ordKind(o, its, cb, pl) })).filter(x => x.k !== 'own'); };
+const srvWaits = async (engine, ms) => (await kindWaits(engine, ms)).filter(x => x.k === 'srv').map(x => x.o);
 // 미체결 주문 취소 → 다시 읽기 · {ok, n (취소한 수), left (남은 수), markets}
 export async function offCancel(engine, { markets = [] } = {}) {
   if (!isLive(engine)) return { ok: true, n: 0, left: 0, markets: [] };
   const im = offMarkets(engine, markets);
-  let w; try { w = await srvWaits(engine, im); } catch (e) { return { ok: false, msg: redact(String(e?.message || e)).slice(0, 80), markets: im }; }
+  let w; try { w = await kindWaits(engine, im); } catch (e) { return { ok: false, msg: redact(String(e?.message || e)).slice(0, 80), markets: im }; }
+  // 🔧 v228 4회차: 누구 것인지 모르는 주문이 있으면 아무것도 취소하지 않고 멈춤 (대표님이 빗썸 앱에서 직접 취소)
+  const unk = [...new Set(w.filter(x => x.k === 'unk').map(x => x.o.market))];
+  if (unk.length) return { ok: false, unk, n: 0, left: 0, markets: unk, msg: '누구 것인지 모르는 빗썸 미체결 주문' };
+  w = w.map(x => x.o);
   for (const o of w) { try { await engine.api.cancel(o.uuid); } catch { /* 이미 끝났을 수 있음 · 다시 읽어 봄 */ } }
   let w2; try { w2 = await srvWaits(engine, im); } catch (e) { return { ok: false, msg: redact(String(e?.message || e)).slice(0, 80), markets: im }; }
   return { ok: true, n: w.length, left: w2.length, markets: [...new Set(w2.map(o => o.market))] };
@@ -296,7 +345,8 @@ export async function offVerify(engine, { markets = [], dustKrw = 5000 } = {}) {
   if (isLive(engine) && !held.size) {
     const ms = [...new Set((Array.isArray(markets) ? markets : []).filter(m => typeof m === 'string'))].slice(0, 200);
     // 🔧 v228 3회차: 기록 없이 남은 서버 주문(취소 확인 못 한 지정가 등)도 남은 것으로
-    try { for (const o of await srvWaits(engine, offMarkets(engine, ms))) held.add(o.market); } catch (e) { return { ok: false, held: ms, intents, msg: '빗썸 미체결 주문을 못 읽었어요' }; }
+    // 🔧 4회차: 누구 것인지 모르는 주문도 남은 것으로 (안전)
+    try { for (const x of await kindWaits(engine, offMarkets(engine, ms))) held.add(x.o.market); } catch (e) { return { ok: false, held: ms, intents, msg: '빗썸 미체결 주문을 못 읽었어요' }; }
     if (held.size) return { ok: false, held: [...held], intents, msg: '서버 미체결 주문이 남았어요' };
     let acc;
     try { acc = await engine.api.accounts(); } catch (e) { return { ok: false, held: ms, intents, msg: '빗썸을 못 읽었어요' }; }
@@ -372,6 +422,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
   let cntSaved = JSON.stringify(cnt0), cntAt = 0;
   const saveCnt = () => { const t = now(); if (!host || t - cntAt < 5e3) return; const j = JSON.stringify(tap.cnt.slice(-EMIT.cntMax)); if (j === cntSaved) return; cntAt = t; cntSaved = j; try { lsOf(ls)?.setItem(SRV_CNT_KEY, j); } catch { /* 그대로 */ } };
   if (host && engine?.broker) guardBroker(engine.broker); // 🔧 v228 3회차 (서버 페이지만)
+  if (host && engine) tapOrders(() => engine.st); // 🔧 v228 4회차: 서버 페이지가 낸 주문을 적음 (끄기 때 대표님 주문과 가림)
   // 엔진이 한 번 돌 때마다 ptBeat
   if (engine && !engine.__beat) {
     const t0 = engine.tick.bind(engine);

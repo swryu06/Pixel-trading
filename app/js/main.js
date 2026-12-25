@@ -2026,7 +2026,9 @@ if ($('#srv-off')) $('#srv-off').onclick = async () => {
   const pos = viewer.V.M.pos || [];
   const est = pos.reduce((a, p) => a + (+p.q || 0) * (+engine.prices?.[p.m] || +p.e || 0), 0);
   const list = pos.map(p => `· ${p.n || String(p.m).replace(/^KRW-/, '')} 약 ${Math.round((+p.q || 0) * (+engine.prices?.[p.m] || +p.e || 0)).toLocaleString()}원`).join('\n');
-  if (!confirm(`☁️ ${SM_MSG.offAsk}\n${pos.length ? `보유 ${pos.length}개 · 약 ${Math.round(est).toLocaleString()}원 (시장가라 조금 싸게 팔릴 수 있어요)\n${list}\n` : '보유 0개\n'}${SM_MSG.offLabel}`)) return;
+  try { viewer.checkOrphans(); } catch { /* 화면만 */ }
+  const orph = (viewer.V.orphan || []).map(p => p.name || String(p.market).replace(/^KRW-/, '')); // 🔧 v228 4회차: 이 폰만의 보유는 서버가 안 팖 → 끈 뒤 이 폰이 감시
+  if (!confirm(`☁️ ${SM_MSG.offAsk}\n${pos.length ? `보유 ${pos.length}개 · 약 ${Math.round(est).toLocaleString()}원 (시장가라 조금 싸게 팔릴 수 있어요)\n${list}\n` : '보유 0개\n'}${orph.length ? `${VMSG.offOrphan(orph)}\n` : ''}${SM_MSG.offLabel}`)) return;
   if (pos.length && !confirm(`${SM_MSG.offAsk2}\n보유 ${pos.length}개 · 약 ${Math.round(est).toLocaleString()}원`)) return;
   srvModeBox.busy = true; srvModeBox();
   try { const r = await viewer.turnOff(); srvProg(`${r.ok ? '…' : '✗'} ${r.msg || ''}`); }

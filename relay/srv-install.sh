@@ -42,9 +42,15 @@ if [ -z "${PT_INST_BG:-}" ]; then
   umask 077; : > "$INSTLOG"; umask 022
   if tail --help 2>&1 | grep -q -- --pid; then tail -n +1 -f --pid=$$ "$INSTLOG" 2>/dev/null 9>&- & else tail -n +1 -f "$INSTLOG" 2>/dev/null 9>&- & fi
   TAILP=$!
-  trap 'sleep 2; kill "$TAILP" 2>/dev/null || true; [ -n "${PT_LOCKD:-}" ] && rm -rf "$PT_LOCKD"; true' EXIT
   exec >>"$INSTLOG" 2>&1  # 표준 입력은 그대로 (curl | bash 는 스크립트를 입력으로 읽음)
 fi
+# 끝날 때: 🔧 v228 4회차 다시 켜기 전에 멈춘 새 매수를 되돌림 (다시 켜지 못하고 멈춘 경우) → 화면 따라 보기 끝 → 잠금 풀기
+pt_exit() {
+  if command -v srv_unhold >/dev/null 2>&1; then srv_unhold || true; fi
+  if [ -n "${TAILP:-}" ]; then sleep 2; kill "$TAILP" 2>/dev/null || true; fi
+  [ -n "${PT_LOCKD:-}" ] && rm -rf "$PT_LOCKD"; true
+}
+trap 'pt_exit' EXIT
 echo "ℹ SSH 가 끊겨도 설치는 계속돼요 · 다시 접속해 결과 보기: sudo tail -n 40 $INSTLOG"
 # 🔁 v227 반복 검사 7: node 는 켜질 때 무시된 끊김 신호(HUP)를 다시 받게 되돌림 → npm·크롬 받기·크롬 시험·매매 주인 보기 같은 node 단계는
 #  새 세션(setsid -w)에서 돌려 SSH 가 끊겨도 안 죽게 (setsid 가 없거나 -w 를 모르면 그대로)
@@ -89,6 +95,33 @@ srv_guard() {  # $1 = 기다릴 초 (5초마다 다시 봄 · 그사이 보유�
     [ "$BUSY" = v226 ] && T0=$W0 && continue
     sleep 5; T0=$((T0 + 5))
   done
+}
+# 🔧 v228 4회차: 다시 켜기 바로 앞: 보유 0 확인 → 새 매수 멈춤(hold · 주문이 끝나길 30초까지) → 다시 확인 → 다시 켜기 (pt-srv-stop 과 같게)
+#  (확인과 다시 켜기 사이에 산 코인이 손절 감시 없이 1~2분 남지 않게) · 멈춤은 저장되지 않음 → 다시 켜진 서버 프로그램은 원래대로
+#  다시 켜지 못하고 멈추면(확인 실패·바꾸기 실패) pt_exit 가 되돌림 · 서버 프로그램이 안 돌면(연결 안 됨) 아무도 안 사니 그대로
+HELD=''
+srv_hold() {  # $1 = true|false → HJ (서버 답) · HRC (curl 결과 · 7 = 서버 프로그램 안 돎)
+  TOKH=$(cat /etc/pt-srv/srv-token 2>/dev/null || true)
+  HRC=0; HJ=$(printf 'X-PT-Srv: %s\n' "$TOKH" | curl -fsS --max-time 45 -H @- -H 'content-type: application/json' --data-raw "{\"cmd\":\"hold\",\"arg\":{\"on\":$1}}" http://127.0.0.1:8790/cmd 2>/dev/null) || HRC=$?
+}
+srv_unhold() { if [ -n "${HELD:-}" ]; then HELD=''; srv_hold false || true; echo "☁️ 멈췄던 새 매수를 되돌렸어요"; fi; }
+srv_hold_guard() {  # $1 = 기다릴 초 · 서버 모드 켜짐일 때만 새 매수를 멈춤
+  srv_guard "$1"
+  [ "${PT_FORCE:-}" = 1 ] && return 0
+  [ -f "$FDIR/mode-on" ] || return 0
+  [ -n "$HELD" ] && return 0
+  srv_hold true
+  [ "$HRC" = 7 ] && return 0
+  HELD=1
+  HOK=$(printf '%s' "$HJ" | node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { let o = null; try { o = JSON.parse(s); } catch {} process.stdout.write(o && o.ok === true && o.idle !== false ? "1" : "0"); });' 2>/dev/null || echo 0)
+  if [ "$HOK" != 1 ]; then
+    srv_unhold
+    echo "❌ ☁️ 서버의 새 매수를 멈추지 못했거나 주문이 아직 안 끝났어요 → 서버 프로그램을 다시 켜지 않았어요 (손절 공백 방지 · 새 매수는 되돌림)"
+    echo "   잠시 뒤 다시: curl -fsSL $SRC/relay/srv-install.sh | sudo bash  · 결과는: sudo tail -n 40 /var/log/pt-srv-install.log"
+    exit 1
+  fi
+  echo "☁️ 다시 켜기 전 새 매수 멈춤 (손절·매도는 계속 · 다시 켜지면 원래대로)"
+  srv_guard "$1"  # 멈추기 직전에 산 코인이 있으면 여기서 기다리거나 멈춤
 }
 srv_guard "${PT_WAIT:-0}"
 
@@ -406,7 +439,7 @@ rm -rf "$CK"
 if cmp -s /opt/pt-relay/Caddyfile.new /opt/pt-relay/Caddyfile; then
   rm -f /opt/pt-relay/Caddyfile.new; echo "설정 그대로"
 else
-  srv_guard 180  # 🔁 반복 검사 2: 다시 켜기 바로 앞에서 다시 봄
+  srv_hold_guard 180  # 🔁 반복 검사 2: 다시 켜기 바로 앞에서 다시 봄 · 🔧 4회차: 새 매수 멈춤 → 다시 확인
   cp /opt/pt-relay/Caddyfile /opt/pt-relay/Caddyfile.old  # 예전 설정은 .old 로 남김 (못 남기면 여기서 멈춤)
   mv /opt/pt-relay/Caddyfile.new /opt/pt-relay/Caddyfile
   # 진짜 켜졌는지: 40초 안에 폰 기록 받기(127.0.0.1:8791 /j, 새 설정에만 있음)가 200 으로 답하고 · 저절로 다시 켜진 횟수가 늘지 않아야 함
@@ -435,9 +468,10 @@ fi
 
 # 7) 서버 프로그램 켜기 + 제어 API 가 답하는지 확인 (키가 없어도 켜짐 · 키 없으면 가상으로만 돎)
 say "서버 프로그램 켜기 (1~2분)"
-srv_guard 180  # 🔁 반복 검사 2: 다시 켜기 바로 앞에서 다시 봄 (npm·크롬 받는 사이 서버가 넘겨받았을 수 있음)
+srv_hold_guard 180  # 🔁 반복 검사 2: 다시 켜기 바로 앞에서 다시 봄 (npm·크롬 받는 사이 서버가 넘겨받았을 수 있음) · 🔧 4회차: 새 매수 멈춤 → 다시 확인
 srv_swap
 systemctl restart pt-srv
+HELD=''  # 다시 켜진 서버 프로그램은 멈춤 없이 시작 (멈춤은 저장 안 됨)
 OK=''
 for i in $(seq 1 40); do
   sleep 3
