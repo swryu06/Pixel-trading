@@ -35,7 +35,7 @@ function whyRes0(r, { ok, need, band, claim, rk }) {
     const no = team.filter(v => v && v.approve === false).length;
     const dw = r.insp?.live && r.insp.act === 'W' ? ' · 🔍 다인 🪝 대기 말함' : '';
     const nd = fin(need) ? Math.round(+need) : null, bd = fin(band) && +band > 0 && nd != null ? Math.round(+need - +band) : null;
-    if (a.decision === 'BUY') return { st: 4, w: cut(`승우 사자 · 확신 ${c ?? '—'} < ${bd != null ? `맛보기 기준 ${bd} (매수 ${nd})` : `기준 ${nd ?? '—'}`}${dw}`) };
+    if (a.decision === 'BUY' || a.bar) return { st: 4, w: cut(`승우 사자 · 확신 ${c ?? '—'} < ${bd != null ? `맛보기 기준 ${bd} (매수 ${nd})` : `기준 ${nd ?? '—'}`}${dw}`) };
     if (no >= 2) return { st: 4, w: cut(`승우 관망 · 리스크팀 ${no}명 반대 (확신 ${c ?? '—'})${k ? ` · ${k}` : ''}${dw}`) };
     return { st: 4, w: cut(`승우 관망 (확신 ${c ?? '—'})${k ? ` · ${k}` : ''}${dw}`) };
   }

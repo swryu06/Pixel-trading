@@ -27,7 +27,7 @@ test('tradeMarks: 이 코인의 매수▲·매도▼ (봉 범위 안만, 수익 
 });
 
 test('chartCoins: 보던 코인은 후보에서 빠져도 목록에 남김 · 대기 작전 코인도 보임', () => {
-  const st = { positions: [], waits: [{ market: 'KRW-W', name: '대기코인' }] };
+  const st = { positions: [], waits: [{ market: 'KRW-W', name: '대기코인', entry: 1 }] };
   const c = chartCoins(st, { board: [] }, { market: 'KRW-OLD', name: '예전후보' });
   assert.ok(c.some(x => x.market === 'KRW-OLD'));
   assert.equal(c.find(x => x.market === 'KRW-W').tag, '눌림 대기'); // 📈 v228.9 눌림 / 반등 으로 나눔

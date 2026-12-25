@@ -48,7 +48,7 @@ test('서버: ui result 프레임 4096바이트 아래 · office.res 기억 · s
 });
 
 test('차트 칩 max: 보던 코인(keep)이 SIM 칩이어도 잘리지 않음', () => {
-  const st = { positions: [], waits: [{ market: 'KRW-W1' }], watch: { coins: [1, 2, 3, 4, 5, 6].map(i => ({ m: 'KRW-S' + i })) } };
+  const st = { positions: [], waits: [{ market: 'KRW-W1', entry: 1 }], watch: { coins: [1, 2, 3, 4, 5, 6].map(i => ({ m: 'KRW-S' + i })) } };
   const lr = { board: [1, 2, 3, 4, 5].map(i => ({ market: 'KRW-C' + i })) };
   const c = chartCoins(st, lr, { market: 'KRW-S6' }, 7);
   assert.equal(c.length, 7);
@@ -63,7 +63,7 @@ test('서버: SIM 코인(wc) 6개까지 · 폰은 서버 SIM 칩으로 (옛 폰 
 });
 
 test('차트 칩 순서: 보유 → 결재 대기 → 대기 작전 → 후보 → SIM → 비트코인 · 7칸이면 SIM 이 남는 칸만 (📈 v228.9)', () => {
-  const st = { positions: [{ market: 'KRW-P', name: 'P' }], pending: { market: 'KRW-Q', name: 'Q' }, waits: [{ market: 'KRW-W', name: 'W' }], watch: { coins: Array.from({ length: 6 }, (_, i) => ({ m: 'KRW-S' + i, name: 'S' + i })) } };
+  const st = { positions: [{ market: 'KRW-P', name: 'P' }], pending: { market: 'KRW-Q', name: 'Q' }, waits: [{ market: 'KRW-W', name: 'W', entry: 1 }], watch: { coins: Array.from({ length: 6 }, (_, i) => ({ m: 'KRW-S' + i, name: 'S' + i })) } };
   const last = { board: Array.from({ length: 8 }, (_, i) => ({ market: 'KRW-H' + i, name: 'H' + i })) };
   const all = chartCoins(st, last);
   assert.deepEqual(all.map(c => c.tag), ['보유', '결재 대기', '눌림 대기', '후보', '후보', '후보', '후보', '후보', 'SIM', 'SIM', 'SIM', 'SIM', 'SIM', 'SIM', '']);
@@ -150,6 +150,6 @@ test('기록 거르기: 토론 탭에 승우 결재 · 승우는 에이전트 �
 });
 
 test('버전 v228.7', () => {
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.13';$/m);
-  assert.match(read('app/js/update.js'), /APP_V = 'v228\.13'/);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.15';$/m);
+  assert.match(read('app/js/update.js'), /APP_V = 'v228\.15'/);
 });

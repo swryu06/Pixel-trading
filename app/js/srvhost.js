@@ -11,6 +11,7 @@ import { migKeys, rawOfKey } from './migrate.js';
 import { setOrderGate, setPreSend, fenced, FENCE_TOK_RE, Bithumb } from './bithumb.js';
 import { makeVdHost, isVdM } from './viewdata.js';
 import { bigWaitsOf } from './biglane.js'; // 📈 v228.9 큰 코인 눌림·반등 대기 → 폰 차트 탭
+import { liveWaits, waitEndAt } from './waitlive.js'; // 📈 v228.14 끝난 대기·보유 코인 대기는 안 보냄
 // ☁️ v228 proto 2: 서버 모드(고정 주인) · 서버 프로그램(runner srv-5.1)은 ptSrv.proto === 2 를 확인
 //  · 사건은 globalThis.__ptEmit(문자열) 로 (runner 가 페이지 열기 전에 넣음 · 번호는 runner 가 붙임)
 //  · mode(on): 펜스 파일이 있을 때만 start·auto·resume·analyze (꺼져 있으면 서버 앱은 매매 안 함)
@@ -202,11 +203,12 @@ const lnDay = day => { const o = {}; for (const [k, v] of Object.entries(day || 
 const reDayOf = (st, d) => { const r = st?.reDay; if (!r || r.d !== d || !r.n || typeof r.n !== 'object') return null; const o = {}; for (const [m, n] of Object.entries(r.n)) if (/^KRW-[A-Z0-9]{1,20}$/.test(m) && +n > 0) o[m] = Math.min(Math.round(+n), 1e4); return Object.keys(o).length ? o : null; };
 // ☁️ v228.4 폰에 보낼 대기 작전 (보기만 · 최대 10개 · 화면에 쓰는 것만)
 const MKT_RE = /^KRW-[A-Z0-9]{1,20}$/;
-export function waitsOf(ws) {
+//  📈 v228.14: 살아 있는 것만 (끝난 시각 지남 · 이미 산 코인 = held 는 뺌) · end: 정말 끝나는 시각 (눌림에 닿은 작전은 닿은 뒤 10분까지) → 서버 st 가 묵어도 폰이 시각으로 버림
+export function waitsOf(ws, { now = Date.now(), held = [] } = {}) {
   const f = v => (Number.isFinite(+v) ? +v : 0);
-  return (Array.isArray(ws) ? ws : []).filter(w => w && MKT_RE.test(String(w.market || '')) && +w.entry > 0).slice(0, 10).map(w => ({
+  return liveWaits(ws, { now, held }).slice(0, 10).map(w => ({
     market: w.market, name: String(w.name || w.market.slice(4)).slice(0, 30), entry: f(w.entry), kind: w.kind === 'breakout' ? 'breakout' : 'dip', scalp: !!w.scalp,
-    by: String(w.by || '').slice(0, 12), expiresAt: f(w.expiresAt), upPct: f(w.upPct), dropPct: f(w.dropPct),
+    by: String(w.by || '').slice(0, 12), expiresAt: f(w.expiresAt), upPct: f(w.upPct), dropPct: f(w.dropPct), ...(Number.isFinite(waitEndAt(w)) ? { end: waitEndAt(w) } : {}),
     // 📈 v228.9 차트 선: sp·tp 계획 손절·익절 · at ATR % (반등 셈) · tch 눌림에 닿은 뒤 최저가 (반등 대기 값)
     ...(+w.plan?.stop_price > 0 ? { sp: f(w.plan.stop_price) } : {}), ...(+w.plan?.target_price > 0 ? { tp: f(w.plan.target_price) } : {}),
     ...(+w.atrPct > 0 ? { at: f(w.atrPct) } : {}), ...(+w.touch?.low > 0 ? { tch: { low: f(w.touch.low) } } : {}),
@@ -215,8 +217,9 @@ export function waitsOf(ws) {
 export function watchOf(w) {
   return (Array.isArray(w?.coins) ? w.coins : []).filter(c => c && MKT_RE.test(String(c.m || ''))).slice(0, 6).map(c => ({ m: c.m, name: String(c.name || c.m.slice(4)).slice(0, 30) }));
 }
-export function bwOf(now = Date.now(), get) {
-  try { return bigWaitsOf(now, get ? { get } : {}).filter(b => b && MKT_RE.test(String(b.m || ''))).slice(0, 11).map(b => ({ m: b.m, name: String(b.name || b.m.slice(4)).slice(0, 30), k: b.k === 'reb' ? 'reb' : 'dip', lv: nn(b.lv), ...(+b.lv2 > 0 ? { lv2: nn(b.lv2) } : {}), px: nn(b.px), ...(Number.isFinite(b.rsi) ? { rsi: b.rsi } : {}) })); } catch { return []; }
+//  📈 v228.14: held 보유 코인 · cfg ⚙ 큰 코인 길 끔이면 없음 · at 봉 받은 시각 (폰이 40분 지나면 버림)
+export function bwOf(now = Date.now(), get, { held = [], cfg = null } = {}) {
+  try { return bigWaitsOf(now, { ...(get ? { get } : {}), held, cfg }).filter(b => b && MKT_RE.test(String(b.m || ''))).slice(0, 11).map(b => ({ m: b.m, name: String(b.name || b.m.slice(4)).slice(0, 30), k: b.k === 'reb' ? 'reb' : 'dip', lv: nn(b.lv), ...(+b.lv2 > 0 ? { lv2: nn(b.lv2) } : {}), px: nn(b.px), ...(Number.isFinite(b.rsi) ? { rsi: b.rsi } : {}), ...(+b.at > 0 ? { at: Math.round(+b.at) } : {}) })); } catch { return []; }
 }
 export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = false } = {}) {
   const st = engine?.st || {}, cfg = engine?.cfg || {}, day = st.day || {};
@@ -228,8 +231,8 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     // 🔧 z1회차: d·t·ai = 서버 하루 장부 (날짜 · 매수 수 · AI 비용) → 끄기 뒤 폰이 이어받음 (하루 손실 한도·하루 매매 수가 같은 날 0 부터 다시 열리지 않게)
     day: { d: typeof day.date === 'string' ? day.date : '', t: Math.round(+day.trades || 0), ai: Math.round(+day.aiKRW || 0), real: Math.round(+day.realized || 0), start: Math.round(+day.startEquity || 0), ...laneDay(day), ln: lnDay(day), carry: Math.round(+day.carry || 0), ...(reDayOf(st, typeof day.date === 'string' ? day.date : '') ? { re: reDayOf(st, day.date) } : {}), n: td.length, w: td.filter(t => t.pnl > 0).length, sum: Math.round(td.reduce((a, t) => a + t.pnl, 0)) },
     wc: watchOf(st.watch), // ☁️ v228.7 시완(SIM)이 훑은 코인 → 폰 차트 탭 SIM 칩 (예전엔 폰에 남은 옛 코인)
-    wt: waitsOf(st.waits), // ☁️ v228.4 대기 작전 (차트 탭 대기 목록·차트 선용 · 보기만)
-    bw: bwOf(now), // 📈 v228.9 🐘 큰 코인 눌림·반등 대기 (폰 차트 칩·선 · 따로 st 로 보냄)
+    wt: waitsOf(st.waits, { now, held: st.positions || [] }), // ☁️ v228.4 대기 작전 (차트 탭 대기 목록·차트 선용 · 보기만)
+    bw: bwOf(now, undefined, { held: st.positions || [], cfg }), // 📈 v228.9 🐘 큰 코인 눌림·반등 대기 (폰 차트 칩·선 · 따로 st 로 보냄)
     pd: st.pending?.market && MKT_RE.test(String(st.pending.market)) ? { m: st.pending.market, n: String(st.pending.name || st.pending.market.slice(4)).slice(0, 30) } : null, // 📈 v228.9 결재 대기 칩
     eq: nn(eq, 0), cash: nn(st.cash, 0), intents: (st.orderIntents || []).length, down: engine?.down ? String(engine.down.why || engine.down.msg || '빗썸 연결 문제').slice(0, 120) : '',
   };

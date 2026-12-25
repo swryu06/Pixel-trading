@@ -104,7 +104,8 @@ import { suCard } from './setups.js'; // 📐 v195 차트 자리 성적
 import { csCard, csLog, csEvents } from './chartsig.js'; // ⚡ v205 차트 신호
 import { BS_LEVELS, bsKnobs, bsLine, tuneLine } from './buystr.js'; // 💪 v196 매수 강도
 import { suSubs, suSubBody, suSubData, suChartPts, drawSuChart } from './sucardx.js'; // 📐 v196 자리마다 작은 카드 (펼칠 때만)
-import { bigCard, BIG_MODES, bigWaitsOf, bigFreshN, bigSeen, BIG } from './biglane.js'; // 🐘 v186 큰 코인 4시간 길 (카드 · ⚙)
+import { bigCard, BIG_MODES, bigWaitsOf, bigFreshN, bigSeen, BIG, bigMode } from './biglane.js'; // 🐘 v186 큰 코인 4시간 길 (카드 · ⚙)
+import { liveWaits, liveBig } from './waitlive.js'; // 📈 v228.14 끝난 대기는 차트 칩·선 없음
 import { dcaCard, DCA_MODES } from './bigdca.js'; // 🐘 v187 큰 코인 나눠 사기 (카드 · ⚙)
 import { sspCard, SSP_MODES } from './scalpsplit.js'; // ✂ v226.26 스캘핑 나눠 사기 (카드 · ⚙)
 import { cnbCalc, CNB_MODES } from './cnbonus.js'; // 🤝 v182 합의 가점 (계산 보기 한 줄 · ⚙)
@@ -1419,12 +1420,14 @@ let chSel = S.load('chartSel', { market: '', unit: 5 }), chT = null, chLive = nu
 //  서버가 예전 버전이라 bw 를 안 보내거나 이 폰 스캔이 멈춰 봉이 없으면: 차트 탭을 보는 동안만 BTC·ETH·XRP·SOL 봉을 15분에 한 번 받음 (요청 8번)
 let bigFetchAt = 0;
 const BIG_FB = ['KRW-BTC', 'KRW-ETH', 'KRW-XRP', 'KRW-SOL'];
+//  📈 v228.14 '대기 끝났으면 없애줘': 서버가 보낸 목록이 있으면(빈 목록도) 그것만 · 보유 코인·40분 넘게 묵은 것(at)은 뺌 · 이 폰 것은 ⚙ 큰 코인 길 끔·보유면 없음
 function chartBig() {
   let on = false; try { on = !!viewer?.on; } catch { on = false; } // viewer 가 아직 없으면(켜지는 중) 이 폰 것
+  const t = Date.now(), held = engine.st.positions || [];
   const sv = on && Array.isArray(engine.st.bw) ? engine.st.bw : null;
-  if (sv?.length) return sv;
-  const t = Date.now(), loc = bigWaitsOf(t);
-  if (loc.length || sv || bigFreshN(t)) return loc;
+  if (sv) return liveBig(sv, { now: t, held });
+  const loc = bigWaitsOf(t, { held, cfg: engine.cfg });
+  if (loc.length || bigFreshN(t) || bigMode(engine.cfg) === 'off') return loc;
   if (t - bigFetchAt > 15 * 60e3 && $('#tab-chart')?.classList.contains('on')) {
     bigFetchAt = t;
     (async () => { let n = 0; for (const m of BIG_FB) { try { const c60 = normCandles(await engine.api.candles(m, 60, BIG.n60)), c15 = normCandles(await engine.api.candles(m, 15, BIG.n15)); bigSeen(m, c15, c60, Date.now()); n++; } catch { /* 다음 15분 */ } } if (n) renderChart().catch(() => {}); })();
@@ -1448,7 +1451,7 @@ async function renderChart(fresh = false) {
   if (chBusy) { chAgain = true; return; }
   chBusy = true;
   const m = chSel.market, pos = engine.st.positions.find(p => p.market === m);
-  try { await chart.load(engine.api, m, chSel.unit, pos, { waits: (engine.st.waits || []).filter(w => w.market === m), bigw: bigw.filter(b => b.m === m), trades: J.trades(), preds: J.preds().filter(p => p.market === m && (p.src === 'TEAM' || p.src === 'ZEN' || p.src === 'ACE')), csEv: (() => { try { return csEvents(csLog(), m, chSel.unit); } catch { return []; } })() }); } // 📍 v174 회의 ● 이유
+  try { await chart.load(engine.api, m, chSel.unit, pos, { waits: pos ? [] : liveWaits(engine.st.waits, { held: engine.st.positions || [] }).filter(w => w.market === m), bigw: pos ? [] : bigw.filter(b => b.m === m), trades: J.trades(), preds: J.preds().filter(p => p.market === m && (p.src === 'TEAM' || p.src === 'ZEN' || p.src === 'ACE')), csEv: (() => { try { return csEvents(csLog(), m, chSel.unit); } catch { return []; } })() }); } // 📍 v174 회의 ● 이유
   catch (err) { $('#ch-info').textContent = `차트를 받지 못했습니다: ${err.message}`; }
   finally { chBusy = false; }
   if (chAgain) { chAgain = false; return renderChart(true); }

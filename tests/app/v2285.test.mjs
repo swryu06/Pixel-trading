@@ -13,7 +13,8 @@ test('서버: 대기 작전을 짧게 (화면에 쓰는 것만 · 최대 10 · �
     { market: 'bad', entry: 1 }, { market: 'KRW-XRP', entry: 0 }, { market: 'KRW-SOL', name: '솔라나', entry: 200000, scalp: true, dropPct: 0.5, by: 'DESK', expiresAt: now + 5e3 }];
   const o = H.waitsOf(ws);
   assert.deepEqual(o.map(w => w.market), ['KRW-ETH', 'KRW-SOL']);
-  assert.deepEqual(Object.keys(o[0]).sort(), ['by', 'dropPct', 'entry', 'expiresAt', 'kind', 'market', 'name', 'scalp', 'upPct']);
+  assert.deepEqual(Object.keys(o[0]).sort(), ['by', 'dropPct', 'end', 'entry', 'expiresAt', 'kind', 'market', 'name', 'scalp', 'upPct']); // 📈 v228.14 end: 끝나는 시각
+  assert.equal(o[0].end, ws[0].expiresAt);
   assert.equal(o[1].kind, 'dip');
   assert.equal(H.waitsOf(Array.from({ length: 20 }, (_, i) => ({ market: 'KRW-A' + i, entry: 1 }))).length, 10);
   assert.deepEqual(H.waitsOf(null), []);
@@ -32,7 +33,7 @@ test('폰: 서버 대기 작전을 엔진 대기 목록으로 (끝난 것 뺌 ·
   assert.equal(engine.st.pending, null);
   v.frame({ t: 'st', d: { wt: [] } });
   assert.deepEqual(engine.st.waits, []);
-  assert.match(fs.readFileSync(new URL('../../app/sw.js', import.meta.url), 'utf8'), /^const V = 'pt-v228\.13';$/m);
+  assert.match(fs.readFileSync(new URL('../../app/sw.js', import.meta.url), 'utf8'), /^const V = 'pt-v228\.15';$/m);
 });
 
 test('☁️ v228.5 합의 카드: 크면 아래 후보부터 줄여 보냄 · snap 에 마지막 합의·회의 결과 · 폰 판정 줄은 더 새 것만', async () => {
