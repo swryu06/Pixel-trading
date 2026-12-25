@@ -608,6 +608,7 @@ export const DEFAULT_SETTINGS = {
   livePrice: true,                // ⚡ 보유 코인 실시간 시세 (빗썸 웹소켓) · 끄면 v197 실시간도 꺼짐
   multiJudge: 3,                  // 🧾 v202 회의 한 번에 여러 코인 결재: 1등이 통과해도 다음 후보를 같은 관문으로 (회의당 최대 1~3개 · 1 = 예전)
   deskMode: 'auto',               // 🎯 v212 전담 코인 데스크(유진): 'auto' 바로 실전 · 'shadow' 기록만 · 'off'
+  deskLoose: 'auto',              // 🎯 v226.31 유진 사는 조건 완화: 'auto' 켬 (최근 실전 완화 15번 합 < 0 이면 자동으로 원래 조건) · 'on' 늘 켬 · 'off' 끔 (그림자만)
   deskEntry: 'step',              // 🎯 v225 유진 매수 방식: 'step' 지정가 20초 → 새 매수호가 다시 2번 → 조건 맞으면 남은 돈 시장가 · 'maker' 예전 (지정가 20초만)
   deskMaxOpen: 3,                 // 🎯 v212 데스크 동시 보유 (전체 maxOpen·하루 손실은 같이 씀)
   debateReasonW: 'auto',          // 🗣📏 v225.7 근거별 무게: 'auto' 증명된 근거만 토론 넣은 합의(📏 재기용)에 ×0·×1.25 · 'shadow' 계산만 · 'off' 모두 ×1 (실제 매수는 안 바뀜)

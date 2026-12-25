@@ -131,7 +131,7 @@ test('🎯 1초 판단: 증명 안 된 체결 기술은 가족에 안 셈 · 기
   e.dkBtc = [{ t: now - 5 * 60e3, p: 1e8 }]; e.prices['KRW-BTC'] = 1.001e8;
   e.deskTry = async (m, x) => { calls.push([m, x]); return {}; };
   e.deskAudit = async () => null;
-  assert.equal(e.deskEval('KRW-A', now), null, '자리·눌림 없음');
+  { const r0 = e.deskEval('KRW-A', now); assert.ok(r0 === null || r0.loose === 1, '자리·눌림 없음 → 원래 규칙으론 안 삼 (🎯 v226.31 셋 중 둘 완화 신호만)'); assert.equal(e.deskL().open.length, 0); }
   // 📐 자리 + 체결 + 🗜 추세 기술 → 신호 · 그림자 줄에 tk
   e.dkC['KRW-A'].A = { id: 'bo', ev: 0.3, at: now, px: 1001 }; e.dkC['KRW-A'].evAt = 0;
   const r = e.deskEval('KRW-A', now + 1e3); assert.ok(r, '신호'); assert.equal(r.f.D, true, '추세는 기술로');
@@ -171,7 +171,7 @@ test('🤝 합의 카드 칩 · 연결 · 서비스 워커', () => {
   assert.match(read('app/js/tourney.js'), /c67Step\(cs, c67Pairs\(RW\(\), days/);
   assert.match(read('app/js/tourney.js'), /m6 = csTrain\(R, H, NS6\)/);
   const sw = read('app/sw.js'); for (const f of ['desk', 'deskui', 'desktech', 'desktech2', 'desktechx', 'grad', 'exitx', 's2code']) assert.ok(sw.includes(`'js/${f}.js'`), f);
-  assert.match(sw, /const V = 'pt-v226.25'/);
+  assert.match(sw, /const V = 'pt-v226.31'/);
   assert.match(read('app/js/inspect.js'), /inspDesk\(pick, now = Date\.now\(\)\)/);
   // 유진 카드: 다인 감사 그림자 · 체결 기술 · 잘 맞는 기술
   S.save(D.DK.stKey, { coins: ['KRW-A'], pins: [], prof: {}, tech: { 'KRW-A': { at: 1, ids: { pv: { n: 100, mean: 0.2 } } } }, days: {}, hist: [], cand: [], selAt: Date.now() });

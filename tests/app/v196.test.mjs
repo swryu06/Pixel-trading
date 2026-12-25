@@ -332,7 +332,7 @@ test('🧪 A2·A3: 기준 값 만드는 도구·파일 · Freqtrade 식 생각�
 });
 
 test('📦 G v196: SW pt-v198 + 새 파일 · ⚙ fakeDropStop·maxLossPct·confGate (🛡 묶음 · 화면 칸) · README', () => {
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v226.25';$/m);
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v226.31';$/m);
   for (const f of ['js/setupsx.js', 'js/candlepat.js', 'js/confgate.js', 'js/v196.js', 'js/sucardx.js', 'vendor/candles.mjs', 'vendor/technicalindicators-LICENSE']) assert.ok(sw.includes(`'${f}'`), f);
   for (const f of fs.readdirSync(new URL('../../app/vendor/', import.meta.url))) assert.ok(sw.includes(`'vendor/${f}'`), f);
   assert.equal(S.DEFAULT_SETTINGS.fakeDropStop, 'on'); assert.equal(S.DEFAULT_SETTINGS.confGate, 'on');

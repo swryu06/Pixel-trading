@@ -376,7 +376,7 @@ export const methods = {
     if (fin(n?.beta)) { const b1 = (() => { const S = this.dpS?.['KRW-BTC']?.h1?.S || this.dkBars?.['KRW-BTC']?.[5]?.S; return S?.u === 60 ? tfRet(S, 1) : tfRet(S, 12); })(); if (fin(b1)) dp.nB = n.beta >= DD.betaHi && b1 <= DD.btcWeak ? 0 : 1; }
     if (Object.keys(dp).length) sh.dp = dp;
     let cp = null; try { cp = this.planCapOf?.(m, sh.mk ? sh.ask : sh.bid, sh.tg, sh.s, sh.rt, now) || null; } catch { cp = null; }
-    if (cp && (this.deepD().open ||= []).length < DD.openMax) { this.deepD().open.push({ at: now, t0: sh.at, m, id: 'rC', bid: sh.bid, ask: sh.ask, mk: sh.mk, s: sh.s, tg: cp.tg, rt: sh.rt, st: 'wait', k: 'c', nw: 1 }); this.dpDirty = true; } // 🔧 v218 검사: 90개(🎯 v226.24) 차면 새로 안 엶
+    if (cp && !x.loose /* 🎯 v226.31 완화 신호는 깊은 그림자 안 만듦 */ && (this.deepD().open ||= []).length < DD.openMax) { this.deepD().open.push({ at: now, t0: sh.at, m, id: 'rC', bid: sh.bid, ask: sh.ask, mk: sh.mk, s: sh.s, tg: cp.tg, rt: sh.rt, st: 'wait', k: 'c', nw: 1 }); this.dpDirty = true; } // 🔧 v218 검사: 90개(🎯 v226.24) 차면 새로 안 엶
     const P = this.deepLive(now), out = {};
     for (const d of DF) if (d.k === 'f' && dp[d.id] === 0 && P[d.id]?.live) { if (d.act === 'skip') out.no ||= `${d.ko} (증명됨)`; else out.half = true; }
     if (cp && P.rC?.live) out.tg = cp.tg;
