@@ -21,7 +21,7 @@ const between = (s, a, b) => { const i = s.indexOf(a); assert.ok(i >= 0, a); con
 async function commitWith(start) {
   const d = mkdtempSync(path.join(tmpdir(), 'r5sf-'));
   const calls = { fail: 0, ok: 0 };
-  const app = { proto: async () => 2, park: async () => ({ ok: true }), idle: async () => true,
+  const app = { proto: async () => 2, park: async () => ({ ok: true }), idle: async () => true, offPos: async () => ({ ok: true, positions: [], intents: 0, markets: [] }), // 🔧 z1: 켜기 전 서버도 0 개 확인
     adopt: async ({ items }) => ({ ok: true, h: Object.fromEntries(items.map(x => [x.k, fnv2(x.raw)])) }),
     mode: async () => ({ ok: true, on: true }), start };
   const mirror = { dir: path.join(d, 'mir'), store() {}, getJSON() { return null; } };

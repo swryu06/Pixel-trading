@@ -167,7 +167,8 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
   return {
     pos: (st.positions || []).map(posOf),
     run: { on: !!engine?.timer, auto: !!st.auto?.on, kill: !!st.kill, noBuy: !!st.kill, exitOnly: !!exitOnly, mode: ['live', 'hand'].includes(cfg.mode) ? cfg.mode : 'paper' },
-    day: { real: Math.round(+day.realized || 0), start: Math.round(+day.startEquity || 0), n: td.length, w: td.filter(t => t.pnl > 0).length, sum: Math.round(td.reduce((a, t) => a + t.pnl, 0)) },
+    // 🔧 z1회차: d·t·ai = 서버 하루 장부 (날짜 · 매수 수 · AI 비용) → 끄기 뒤 폰이 이어받음 (하루 손실 한도·하루 매매 수가 같은 날 0 부터 다시 열리지 않게)
+    day: { d: typeof day.date === 'string' ? day.date : '', t: Math.round(+day.trades || 0), ai: Math.round(+day.aiKRW || 0), real: Math.round(+day.realized || 0), start: Math.round(+day.startEquity || 0), n: td.length, w: td.filter(t => t.pnl > 0).length, sum: Math.round(td.reduce((a, t) => a + t.pnl, 0)) },
     eq: nn(eq, 0), cash: nn(st.cash, 0), intents: (st.orderIntents || []).length, down: engine?.down ? String(engine.down.why || engine.down.msg || '빗썸 연결 문제').slice(0, 120) : '',
   };
 }
@@ -245,10 +246,13 @@ export function offPos(engine, { now = Date.now() } = {}) {
 }
 // 🔧 v228 'ON = 0개일 때만' (폰): 이 폰이 낸 (또는 누구 것인지 모르는) 빗썸 미체결 주문 수 · 대표님이 빗썸 앱에서 건 주문('own')은 안 셈
 //  실전(live·hand)만 · 못 읽으면 throw (부른 쪽이 '모름 = 안 넘어감')
-export async function openMine(engine) {
+//  🔧 v228 z1회차: 폰은 낸 주문을 적어 두지 않음(srvOrd 는 서버 페이지만) · coinBase.at 은 매도에도 바뀜 → '언제 생겼나' 로 대표님 것을 가리면
+//   취소가 확인 안 된 이 폰의 지정가 매수(빗썸에 남음)를 놓침 → 이 폰이 맡은 코인(보유·주문 기록·24시간 거래)의 빗썸 미체결은
+//   그 코인의 마지막 거래 24시간 전 뒤에 생긴 것을 다 셈 (그보다 오래된 것만 대표님 것으로 봄 · 대표님 주문이면 빗썸 앱에서 취소하라고 알림)
+export async function openMine(engine, { now = Date.now() } = {}) {
   if (!['live', 'hand'].includes(engine?.cfg?.mode) || !engine.api?.orders) return { ok: true, n: 0, list: [] };
-  const o = offPos(engine), st = engine.st || {};
-  const list = (await waitOrders(engine, o.markets)).filter(x => ordKind(x, st.orderIntents || [], st.coinBase || null, st.srvOrd || []) !== 'own');
+  const o = offPos(engine, { now }), cb = engine.st?.coinBase || {};
+  const list = (await waitOrders(engine, o.markets)).filter(x => { const t = Date.parse(x.created_at), at = +cb[x.market]?.at || now; return !Number.isFinite(t) || t > at - DAY; });
   return { ok: true, n: list.length, list: list.map(x => ({ m: x.market, side: x.side, uuid: x.uuid })) };
 }
 async function waitOrders(engine, markets) {
@@ -352,11 +356,14 @@ export async function offSell(engine, { id = '', dustKrw = 5000 } = {}, { log = 
   return { ok: true, ...(dust ? { dust: true } : { sold: true }), krw: Math.round(krw) };
 }
 // 아무것도 없나: 장부 보유·주문 기록 0 · (실전) 맡은 코인 잔고(가진 양 - 원래 가진 양) 가 먼지 아래 → {ok, held:[m], intents}
-export async function offVerify(engine, { markets = [], dustKrw = 5000 } = {}) {
+//  🔧 v228 z1회차: bithumb = 장부는 안 보고 빗썸만 (켜기 전 확인: 꺼진 서버 장부에 남은 보유가 빗썸에 정말 있나 · 🆘·빗썸 앱으로 이미 정리됐을 수 있음)
+//   장부 보유·주문 기록의 코인도 빗썸 잔고·미체결로 봄 · 실전이 아니면 (가상) 빗썸에 없음
+export async function offVerify(engine, { markets = [], dustKrw = 5000, bithumb = false } = {}) {
   const st = engine.st || {}, held = new Set();
-  for (const p of st.positions || []) held.add(p.market);
-  const intents = (st.orderIntents || []).length;
-  for (const x of st.orderIntents || []) if (x?.market) held.add(x.market);
+  const ledger = [...(st.positions || []).map(p => p?.market), ...(st.orderIntents || []).map(x => x?.market)].filter(m => typeof m === 'string');
+  if (bithumb) markets = [...ledger, ...(Array.isArray(markets) ? markets : [])];
+  else for (const m of ledger) held.add(m);
+  const intents = bithumb ? 0 : (st.orderIntents || []).length;
   if (isLive(engine) && !held.size) {
     const ms = [...new Set((Array.isArray(markets) ? markets : []).filter(m => typeof m === 'string'))].slice(0, 200);
     // 🔧 v228 3회차: 기록 없이 남은 서버 주문(취소 확인 못 한 지정가 등)도 남은 것으로

@@ -16,6 +16,7 @@ export const VMSG = Object.freeze({
   bar: '☁️ 서버가 매매 중 · 이 폰은 보기·조종만', viewOnly: '☁️ 서버가 매매 중 · 버튼은 서버로 보내요', enter: '☁️ 서버 모드가 켜져 있어 이 폰은 보기만 해요',
   stopAsk: '서버 근무를 끌까요? 보유 감시도 멈춰요', autoOff: '서버 오토를 멈출까요?', sellAsk: n => `서버가 ${n}을(를) 지금 팔까요?`,
   localLeft: n => `⚠ 이 폰 기록에 보유 ${n}개가 남은 채 서버 모드로 바뀌었어요 · 서버는 이 코인을 모르고 이 폰도 손절을 안 봐요 → 빗썸 앱에서 확인해 주세요`,
+  onHeld: '☁️ 서버가 남긴 코인이 있어 켜지 않았어요 · 위 카드의 🆘 로 팔거나 빗썸 앱에서 정리한 뒤 \'이 폰으로 이어서 매매 (보유 0)\' 를 누르고 다시 켜 주세요',
   sosAsk: n => `🆘 이 폰에서 ${n}을(를) 시장가로 팔까요?`, sosAll: '🆘 서버가 알던 보유를 모두 시장가로 팔까요?', importBlock: '서버 모드에선 불러오기 안 돼요', exportNote: '폰 기록은 서버 모드 켠 때까지예요',
 });
 // 서버 보유 P → 이 폰 화면용 보유 (저장 안 함)
@@ -43,10 +44,21 @@ export const POS_KEY = 'pt.srvPos';
 const posGet = ls => { try { const o = JSON.parse(ls?.getItem(POS_KEY) || 'null'); return o && typeof o === 'object' ? o : null; } catch { return null; } };
 const posPut = (ls, patch) => { try { ls?.setItem(POS_KEY, JSON.stringify({ sid: '', at: 0, pos: [], ...(posGet(ls) || {}), ...patch })); } catch { /* 메모리만 */ } };
 export function loadSrvPos(ls, sid = '') { try { const o = JSON.parse(ls?.getItem(POS_KEY) || 'null'); return o && Array.isArray(o.pos) && (!sid || sid === '?' || !o.sid || o.sid === sid) ? o : null; } catch { return null; } }
-// 이 폰 기록을 보유 0 으로 (끄기 뒤 · 팔지 않고 꺼진 뒤 이어서) · 오토 끔 · 주문 기록 · 승인 카드 지움 (날짜별 손익은 그대로)
-export function resetLocal(S, { kill = null } = {}) {
+// 🔧 v228 z1회차: 마지막으로 받은 서버 하루 장부 { d, t, ai, real, start } (끄기 뒤 이어받기 · 앱이 다시 열려도)
+export const DAY_KEY = 'pt.srvDay';
+export const kstToday = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
+// 서버 하루 장부가 오늘 것이면 이 폰 하루 장부로 (더 조심스러운 쪽: 손익은 작은 쪽 · 매수 수·AI 비용은 큰 쪽) · 아니면 그대로
+export function carryDay(st, srv, today) {
+  if (!st || !srv || typeof srv !== 'object' || !srv.d || srv.d !== today) return false;
+  const same = st.day && st.day.date === today ? st.day : null, f = v => (Number.isFinite(+v) ? +v : 0);
+  st.day = { ...(same || {}), date: today, realized: Math.min(same ? f(same.realized) : Infinity, f(srv.real)), trades: Math.max(same ? f(same.trades) : 0, f(srv.t)), aiKRW: Math.max(same ? f(same.aiKRW) : 0, f(srv.ai)), startEquity: f(same?.startEquity) || f(srv.start), blocked: same?.blocked || '' };
+  return true;
+}
+// 이 폰 기록을 보유 0 으로 (끄기 뒤 · 팔지 않고 꺼진 뒤 이어서) · 오토 끔 · 주문 기록 · 승인 카드 지움 (날짜별 손익은 그대로 · 끄기 뒤엔 서버의 오늘 장부를 이어받음)
+export function resetLocal(S, { kill = null, day = null, today = '' } = {}) {
   const st = S.state();
   st.positions = []; st.orderIntents = []; st.pending = null; if (Array.isArray(st.waits)) st.waits = [];
+  if (day) carryDay(st, day, today);
   if (st.auto && typeof st.auto === 'object') st.auto = { ...st.auto, on: false };
   if (kill != null) st.kill = !!kill;
   S.saveState(st);
@@ -75,6 +87,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.auto = run.auto ? { ...(st.auto?.on ? st.auto : {}), on: true, bought: st.auto?.bought || 0, maxBuys: st.auto?.maxBuys ?? null } : null;
     st.pending = null; st.waits = []; st.orderIntents = [];
     st.day = { ...(st.day || {}), realized: +M.day?.real || 0, trades: +M.day?.n || 0, startEquity: +M.day?.start || st.day?.startEquity || 0 };
+    keepDay();
     if (Number.isFinite(+M.cash) && M.cash != null) st.cash = +M.cash;
     try { V.prices?.set(st.positions.map(p => p.market)); } catch { /* 시세만 */ }
   }
@@ -106,6 +119,9 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
   // 서버 보유를 받을 때마다 저장 (바뀐 때만)
   let posJ = '';
   function keepPos() { try { const j = JSON.stringify(V.M.pos || []); if (j === posJ) return; posJ = j; posPut(ls, { sid: V.M.mode?.sid || V.sid || '', at: now(), pos: V.M.pos || [] }); } catch { /* 메모리만 */ } }
+  let dayJ = '';
+  function keepDay() { try { const d = V.M.day; if (!d || !d.d) return; const j = JSON.stringify(d); if (j === dayJ) return; dayJ = j; ls?.setItem(DAY_KEY, j); } catch { /* 메모리만 */ } }
+  const srvDay = () => { if (V.M.day?.d) return V.M.day; try { const o = JSON.parse(ls?.getItem(DAY_KEY) || 'null'); return o && typeof o === 'object' ? o : null; } catch { return null; } };
   function frame(f, meta = {}) {
     if (!V.on) return;
     if (f.t === 'snap') {
@@ -339,7 +355,8 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
       const rec = { sid: String(m?.sid || ''), since: Math.max(0, (+o.at || 0) - 60e3), done: false };
       try { ls?.setItem(RECS_KEY, JSON.stringify(rec)); } catch { /* 그대로 */ }
       // 🔧 'ON = 0개일 때만': 이 폰은 늘 보유 0 으로 주인 (서버가 다 팔았음 · 넘겨받는 코인 없음)
-      try { resetLocal(S, { kill }); } catch (e) { console.error(e); }
+      try { resetLocal(S, { kill, day: srvDay(), today: kstToday(now()) }); } catch (e) { console.error(e); }
+      try { ls?.removeItem(DAY_KEY); } catch { /* 그대로 */ }
       saveOn({ on: false }, ls);
       V.stale = null; V.offMsg = ''; V.offProg = '';
       await pullRecs().catch(() => false);
@@ -494,8 +511,11 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     return r;
   }
   try { setI(() => { if (V.wz && !V.wzBusy && now() >= (V.wz.next || 0)) { V.wz.next = now() + SM.zeroPollMs; if (zeroOf(engine).zero) tryZero().catch(() => {}); } }, 1000); } catch { /* 시험 */ }
+  // 🔧 v228 z1회차: 서버가 코인을 남긴 채 꺼짐 (보유 카드) → 켜지 않음 (켜기가 서버 장부를 0 개로 바꿔 그 코인을 아무도 안 보게 됨 · 카드도 사라짐)
+  const heldBlock = () => !V.on && (!!V.stale?.held || (() => { const o = loadOn(ls); return !!(o.stale && o.held); })());
   async function turnOn({ full = true, onProgress = () => {} } = {}) {
     if (V.on) return { ok: false, msg: '이미 서버 모드예요' };
+    if (heldBlock()) { pushLog('GUARD', VMSG.onHeld); paint(); return { ok: false, held: true, msg: VMSG.onHeld }; }
     if (V.lostAt) return { ok: false, msg: SM_MSG.lostWait };
     if (V.wz) return { ok: false, waiting: true, msg: V.wz.msg || SM_MSG.waitZero(zeroOf(engine).n) };
     waitZero({ full, onProgress });
@@ -546,7 +566,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     return 'normal';
   }
   return {
-    get on() { return V.on; }, get V() { return V; }, link, enter, leave, press, B, paint, frame, backlog, boot, turnOn, turnOff, cancelWait, tryZero, get waiting() { return V.wz ? { at: V.wz.at, msg: V.wz.msg, busy: !!V.wzBusy } : null; }, gate, syncEngine, recheck, localOk, resumeStale, watch, finishOff, pullRecs, get offing() { return loadOn(ls).offing || ''; }, get lostWait() { return !!V.lostAt; },
+    get on() { return V.on; }, get V() { return V; }, link, enter, leave, press, B, paint, frame, backlog, boot, turnOn, turnOff, cancelWait, tryZero, get waiting() { return V.wz ? { at: V.wz.at, msg: V.wz.msg, busy: !!V.wzBusy } : null; }, gate, syncEngine, recheck, localOk, resumeStale, watch, finishOff, pullRecs, get offing() { return loadOn(ls).offing || ''; }, get lostWait() { return !!V.lostAt; }, get heldBlock() { return heldBlock(); },
     set onEnter(f) { onEnterHook = typeof f === 'function' ? f : () => {}; },
     exportNote: VMSG.exportNote, importBlock: VMSG.importBlock,
     estimate: full => { try { return snapshot({ ls, S, run: { run: !!engine.timer, auto: !!engine.st.auto?.on, kill: !!engine.st.kill }, full, cfg: cfg() }).total; } catch { return 0; } },

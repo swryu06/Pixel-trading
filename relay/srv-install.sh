@@ -69,17 +69,20 @@ FDIR=/var/lib/pt-fence
 # 🔧 v228 'ON = 0개일 때만': 새로 깔기만 해요 (예전 v226·v227 서버 모드에서 이어 올리는 길은 없음)
 #  서버 프로그램이 이미 깔려 있으면 (같은 v228 다시 깔기 포함): ☁️ 서버 모드가 꺼져 있고(펜스 off) 서버 보유·주문이 0 일 때만 깨끗이 다시 깖 · 아니면 멈춤
 #  WHY: '' = 진행 · on = 서버 모드 켜짐 · held = 서버 보유·주문 있음 · down = 서버 프로그램이 꺼져 보유를 모름 · unknown = 답이 이상함
+#  🔧 z1회차: 서버 앱이 준비 안 됨(ok:false)·답 없음이어도 펜스가 꺼져 있으면 mode.json 으로 (쉼 · 보유 0 · 주문 0 → 진행 = 고장 난 크롬·앱을 다시 깔아 고침)
+#   mode.json 이 없고 펜스도 꺼져 있고 서버 프로그램이 꺼짐 = 켠 적 없음 (처음 설치가 3단계 뒤에 멈춤) → 새로 깔기
 SRV_OLD=''; if [ -d "$DIR" ] || [ -d /var/lib/pt-srv ] || [ -f /etc/systemd/system/pt-srv.service ]; then SRV_OLD=1; fi
 srv_check() {
   WHY=''; NH=''; command -v nh >/dev/null 2>&1 && NH=nh
   [ -n "$SRV_OLD" ] || return 0
   ON=0; [ -f "$FDIR/mode-on" ] && ON=1
   LG=0; [ -f /etc/pt-relay/fence-on ] && LG=1
-  command -v node >/dev/null 2>&1 || { [ "$ON" = 1 ] && WHY=on || WHY=down; return 0; }
+  # 🔧 z1회차: mode.json 은 서버 프로그램이 처음 켜질 때 씀 → 없고 펜스도 꺼져 있으면 켠 적이 없는 서버 (처음 설치가 중간에 멈춤) = 새로 깔기
+  command -v node >/dev/null 2>&1 || { if [ "$ON" = 1 ]; then WHY=on; elif [ "$LG" = 1 ] || [ -f /var/lib/pt-srv/mode.json ]; then WHY=down; fi; return 0; }
   TOK0=$(cat /etc/pt-srv/srv-token 2>/dev/null || true)
   RC0=0; J0=$(printf 'X-PT-Srv: %s\n' "$TOK0" | curl -fsS --max-time 10 -H @- http://127.0.0.1:8790/status 2>/dev/null) || RC0=$?
   # 판단 (install.test.mjs 가 이 node 부분을 떼서 표대로 돌려 봄) · node 가 죽으면 모름 = 멈춤
-  WHY=$(printf '%s' "$J0" | PT_ON="$ON" PT_LG="$LG" PT_RC="$RC0" PT_MJ=/var/lib/pt-srv/mode.json PT_LEASE=/var/lib/pt-srv/lease.json $NH node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { const rd = f => { try { return JSON.parse(require("fs").readFileSync(f, "utf8")); } catch { return null; } }; let j = null; try { j = JSON.parse(s); } catch {} const l = rd(process.env.PT_LEASE), m = rd(process.env.PT_MJ); const rc = +process.env.PT_RC || 0; let o = ""; if (process.env.PT_ON === "1" || (process.env.PT_LG === "1" && l && l.holder === "server")) o = "on"; else if (j && j.ok === true) { const pos = Array.isArray(j.positions) ? j.positions.length : -1; if (pos !== 0 || !Number.isInteger(j.intents) || j.intents !== 0) o = "held"; } else if (j || rc !== 7) o = "unknown"; else if (!m || typeof m !== "object") o = "down"; else if (m.mode !== "off" || m.forced || m.unknown || m.phase !== "idle") o = "held"; else if (m.parked === true ? m.held !== 0 || m.intents !== 0 : !!m.sid) o = "down"; process.stdout.write(o); });' 2>/dev/null) || WHY=unknown
+  WHY=$(printf '%s' "$J0" | PT_ON="$ON" PT_LG="$LG" PT_RC="$RC0" PT_MJ=/var/lib/pt-srv/mode.json PT_LEASE=/var/lib/pt-srv/lease.json $NH node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { const rd = f => { try { return JSON.parse(require("fs").readFileSync(f, "utf8")); } catch { return null; } }; let j = null; try { j = JSON.parse(s); } catch {} const l = rd(process.env.PT_LEASE), m = rd(process.env.PT_MJ); const rc = +process.env.PT_RC || 0; let o = ""; const down = rc === 7 && !j; if (process.env.PT_ON === "1" || (process.env.PT_LG === "1" && l && l.holder === "server")) o = "on"; else if (j && j.ok === true) { const pos = Array.isArray(j.positions) ? j.positions.length : -1; if (pos !== 0 || !Number.isInteger(j.intents) || j.intents !== 0) o = "held"; } else if (!m || typeof m !== "object") o = down && !l ? "" : down ? "down" : "unknown"; else if (m.mode !== "off" || m.forced || m.unknown || m.phase !== "idle") o = "held"; else if (m.parked === true ? m.held !== 0 || m.intents !== 0 : !!m.sid) o = down ? "down" : "unknown"; process.stdout.write(o); });' 2>/dev/null) || WHY=unknown
 }
 srv_guard() {  # 멈출 까닭이 있으면 한국어로 알리고 끝냄 (아무것도 안 바뀜 · 지금 서버 프로그램 그대로)
   srv_check
@@ -91,7 +94,8 @@ srv_guard() {  # 멈출 까닭이 있으면 한국어로 알리고 끝냄 (아�
         echo "   폰 🆘 나 빗썸 앱에서 서버 보유를 정리한 뒤 다시 돌려 주세요 ('sudo pt-srv-status' 로 확인)." ;;
     down) echo "❌ 서버 프로그램이 꺼져 있어 서버 보유를 확인하지 못했어요 → 다시 깔지 않았어요."
         echo "   sudo systemctl start pt-srv · 1~2분 뒤 다시 돌려 주세요." ;;
-    *) echo "❌ 서버 프로그램이 답이 늦어 서버 보유를 확인하지 못했어요 → 다시 깔지 않았어요 (잠시 뒤 다시)." ;;
+    *) echo "❌ 서버 프로그램이 답이 늦어 서버 보유를 확인하지 못했어요 → 다시 깔지 않았어요 (잠시 뒤 다시)."
+       echo "   계속 그러면: sudo systemctl stop pt-srv 뒤 다시 돌려 주세요 (꺼진 서버는 기록(mode.json)으로 판단해요)." ;;
   esac
   echo "   설치는 서버 모드가 꺼져 있고 서버 보유·주문이 0 일 때만 해요 (깨끗이 새로 깖 · 예전 서버 기록은 지움 · 키는 그대로)."
   echo "   다시: curl -fsSL $SRC/relay/srv-install.sh | sudo bash  · 결과는: sudo tail -n 40 /var/log/pt-srv-install.log"

@@ -49,7 +49,16 @@ test('🧰 🔧 ON=0개 설치 멈춤 판단 (srv_check 의 node 부분 그대�
   assert.equal(T(Z), '', '꺼짐 + 보유·주문 0 → 진행 (같은 v228 다시 깔기 · 예전 v226/v227 도 같은 규칙)');
   assert.equal(T({ ok: false, err: '앱 준비 중' }), 'unknown');
   assert.equal(T(null, { rc: 28 }), 'unknown', '답이 늦음');
-  assert.equal(T(null, { rc: 7 }), 'down', '서버 프로그램 꺼짐 + mode.json 없음 → 보유를 모름 → 멈춤');
+  assert.equal(T(null, { rc: 7 }), '', '🔧 z1: 서버 프로그램 꺼짐 + mode.json 없음 + 펜스 꺼짐 = 켠 적 없음 (처음 설치가 중간에 멈춤) → 새로 깔기');
+  assert.equal(T(null, { rc: 7, lg: 1, holder: 'phone' }), 'down', '예전 표시가 있으면 모름 → 멈춤');
+  // 🔧 z1: 서버 앱이 준비 안 됨(ok:false) · 답이 늦음 → 펜스가 꺼져 있으면 mode.json 으로 (고장 난 크롬·앱을 다시 깔아 고칠 수 있게)
+  const FLAT = { mode: 'off', phase: 'idle', sid: 'abcd', parked: true, held: 0, intents: 0 };
+  assert.equal(T({ ok: false, err: '앱 준비 중', mode: { on: false } }, { m: FLAT }), '', '쉼 · 보유 0 + 앱 준비 안 됨 → 진행');
+  assert.equal(T(null, { rc: 28, m: FLAT }), '', '답이 늦음 + 쉼 · 보유 0 → 진행');
+  assert.equal(T({ ok: false, err: '앱 느림' }, { m: { mode: 'off', phase: 'idle', sid: '' } }), '', '켠 적 없는 서버 + 앱 준비 안 됨 → 진행');
+  assert.equal(T({ ok: false, err: '앱 준비 중' }, { m: { ...FLAT, held: 1 } }), 'unknown', '보유 남음 + 앱 준비 안 됨 → 모름');
+  assert.equal(T({ ok: false, err: '앱 준비 중' }, { m: { ...FLAT, forced: true, parked: false, held: -1 } }), 'held', '강제 꺼짐 → 멈춤');
+  assert.equal(T({ ok: false, err: '앱 준비 중' }, { on: 1, m: FLAT }), 'on');
   assert.equal(T(null, { rc: 7, m: { mode: 'off', phase: 'idle', sid: '' } }), '', '켠 적 없는 서버 (꺼짐) → 진행');
   assert.equal(T(null, { rc: 7, m: { mode: 'off', phase: 'idle', sid: 'abcd', parked: true, held: 0, intents: 0 } }), '', '끄기 끝 (보유 0) → 진행');
   assert.equal(T(null, { rc: 7, m: { mode: 'off', phase: 'idle', sid: 'abcd', parked: true, held: 2, intents: 0 } }), 'down');
@@ -110,6 +119,18 @@ test('🧰 🔧 ON=0개 설치 셸: 처음 = 그냥 진행 · 다시 깔기는 �
     // 서버 프로그램 꺼짐 + 켠 적 있음(쉼 표시 없음) → 모름 → 멈춤
     d = world(); writeFileSync(path.join(d, 'lib', 'mode.json'), JSON.stringify({ mode: 'off', phase: 'idle', sid: 'abcd' }));
     r = await sh(d, 1); assert.equal(r.code, 1, r.out); assert.match(r.out, /서버 프로그램이 꺼져 있어 서버 보유를 확인하지 못했어요/);
+    // 🔧 z1: 처음 설치가 3단계(폴더 만들기) 뒤에 멈춤 (버전 · npm · 크롬 · apt 잠금) → 다시 돌리면 그냥 진행 (폴더만 있고 mode.json·유닛·서버 프로그램 없음)
+    d = world(); rmSync(path.join(d, 'lib', 'mode.json')); rmSync(path.join(d, 'lib', 'mirror'), { recursive: true });
+    r = await sh(d, 1); assert.equal(r.code, 0, r.out); assert.match(r.out, /GUARD-OK[\s\S]*CLEAN-OK/); assert.doesNotMatch(r.out, /systemctl start pt-srv/);
+    // 🔧 z1: 같은 v228 다시 깔기인데 서버 앱(크롬)이 준비 안 됨 (ok:false) · 쉼 · 보유 0 → 진행 (다시 깔기가 고치는 길)
+    const NR = await mkRunner({ ok: false, err: '앱 준비 중', mode: { on: false, parked: true, held: 0, intents: 0 } });
+    try {
+      d = world();
+      r = await sh(d, NR.port); assert.equal(r.code, 0, r.out); assert.match(r.out, /GUARD-OK[\s\S]*예전 서버 기록을 지웠어요[\s\S]*CLEAN-OK/);
+      // 같은데 mode.json 이 보유 남음 → 멈춤 + 'systemctl stop' 안내
+      d = world(); writeFileSync(path.join(d, 'lib', 'mode.json'), JSON.stringify({ mode: 'off', phase: 'idle', sid: 'abcd', parked: true, held: 1, intents: 0 }));
+      r = await sh(d, NR.port); assert.equal(r.code, 1, r.out); assert.match(r.out, /답이 늦어[\s\S]*sudo systemctl stop pt-srv 뒤 다시/);
+    } finally { NR.close(); }
   } finally { Z.close(); H.close(); }
 });
 

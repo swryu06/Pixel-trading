@@ -1999,9 +1999,9 @@ function srvModeBox() {
   if (!show) return;
   const busy = !!srvModeBox.busy;
   const est = on ? 0 : viewer.estimate(true);
-  const offing = on && !!viewer.offing, wz = !on && viewer.waiting;
-  $('#srv-mode-state').textContent = offing ? (viewer.V.offProg || '☁️ 서버가 전부 팔고 끄는 중…') : on ? '☁️ 서버 모드 켜짐 · 서버가 매매해요 · 이 폰은 보기·조종만' : wz ? `⏳ ${wz.msg || SM_MSG.waitZero(engine.st.positions.length)}` : '☁️ 서버 모드 꺼짐 · 이 폰이 매매해요';
-  $('#srv-on').classList.toggle('hide', on || !!wz); $('#srv-off').classList.toggle('hide', !on);
+  const offing = on && !!viewer.offing, wz = !on && viewer.waiting, hb = !on && viewer.heldBlock; // 🔧 z1: 서버가 남긴 코인 카드가 있으면 켜기 숨김
+  $('#srv-mode-state').textContent = offing ? (viewer.V.offProg || '☁️ 서버가 전부 팔고 끄는 중…') : on ? '☁️ 서버 모드 켜짐 · 서버가 매매해요 · 이 폰은 보기·조종만' : wz ? `⏳ ${wz.msg || SM_MSG.waitZero(engine.st.positions.length)}` : hb ? VMSG.onHeld : '☁️ 서버 모드 꺼짐 · 이 폰이 매매해요';
+  $('#srv-on').classList.toggle('hide', on || !!wz || !!hb); $('#srv-off').classList.toggle('hide', !on);
   const wc = $('#srv-wait-cancel'); if (wc) { wc.classList.toggle('hide', !wz); wc.disabled = !!wz?.busy; }
   $('#srv-on').disabled = busy; $('#srv-off').disabled = busy || offing;
   const lb = $('#srv-full-l'); if (lb) { lb.classList.toggle('hide', on); if (!on) lb.lastChild.textContent = ` 학습 기록까지 옮기기 (약 ${(est / 1048576).toFixed(1)}MB · 데이터 사용)`; } // 끌 때는 서버가 전부 팔고 기록(일지)만 덧붙임

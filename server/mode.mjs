@@ -33,7 +33,7 @@ export const MODE = {
   phoneLogEveryMs: 10e3,
   journalMax: 4 << 20,
 };
-export const WHY = ['held', 'busy', 'nokeys', 'notidle', 'mismatch', 'need', 'changed', 'aborted', 'mode', 'old', 'toolarge', 'badsid', 'unknown'];
+export const WHY = ['held', 'srvheld', 'busy', 'nokeys', 'notidle', 'mismatch', 'need', 'changed', 'aborted', 'mode', 'old', 'toolarge', 'badsid', 'unknown'];
 // 끄기가 멈춘 까닭 (폰에 보여 줌 · 서버가 계속 주인)
 export const OFF_WHY = { intent: '진행 중 주문이 안 끝나요', pos: '서버 보유를 못 읽었어요', cancel: '빗썸 주문 취소를 확인 못 했어요', sell: '매도를 확인 못 했어요', verify: '빗썸 잔고에 코인이 남아 있어요', unknown: '모르는 펜스 파일이라 팔지 않았어요 (sudo pt-fence off --force)', page: '서버 앱이 답이 없어요', disk: '서버 디스크에 못 써요', sos: '폰 🆘 매도를 서버 장부에 아직 못 맞췄어요', unkord: '누구 것인지 모르는 빗썸 미체결 주문이 있어요 · 대표님 주문이면 빗썸 앱에서 직접 취소한 뒤 다시 끄기' };
 export const offWhyText = (why, markets = []) => `${OFF_WHY[why] || why}${markets?.length ? ` (${markets.map(m => String(m).replace(/^KRW-/, '')).join('·')})` : ''} · 서버가 계속 관리해요`;
@@ -43,6 +43,7 @@ export const OFF_APPEND = Object.freeze(['journal', 'lessons', 'outcomes']);
 export const rowAt = x => (plain(x) ? Date.parse(x.at) || +x.at || +x.t || +x.ts || 0 : 0);
 const MSG = {
   held: '폰에 보유·주문이 남아 있어요 · 0개일 때만 서버로 넘어가요',
+  srvheld: '서버에 예전에 산 코인(보유·주문)이 남아 있어요 · 🆘 로 팔거나 빗썸 앱에서 정리한 뒤 켜 주세요',
   busy: '다른 전환이 진행 중이에요', nokeys: '서버에 빗썸 키가 없어요 (sudo pt-keys)', notidle: '주문 중이라 잠시 뒤 다시', mismatch: '옮긴 기록이 맞지 않아요 · 다시 보내요',
   need: '빠진 기록이 있어요 · 다시 보내요', changed: '그새 기록이 바뀌었어요 · 다시 받아요', aborted: '이미 취소된 전환이에요', mode: '서버 모드가 이미 그 상태예요',
   old: '서버 앱이 예전 것이에요 (새 앱 받기)', toolarge: '기록이 너무 커요', badsid: '전환 번호가 맞지 않아요', unknown: '서버가 모르는 펜스 파일이에요 (sudo pt-fence off --force)',
@@ -233,7 +234,7 @@ export class ModeCtl {
         this.m = { ...this.m, mode: 'off', sid: m.sid2, phase: 'idle', step: '', parked: false, held: -1, intents: -1 };
         this.needVerify = true;
         this.log('끄기 확정 직후 꺼졌음 → 빗썸으로 다시 확인할 때까지 폰은 기다림');
-      } else { this.m = { ...this.m, mode: 'off', phase: 'idle', step: '', forced: true, parked: false }; this.alertOnce('펜스 파일이 없어져 서버 모드가 꺼졌어요 · 서버는 매매하지 않아요', 'forced'); }
+      } else { this.m = { ...this.m, mode: 'off', phase: 'idle', step: '', forced: true, parked: false, held: -1, intents: -1 }; this.alertOnce('펜스 파일이 없어져 서버 모드가 꺼졌어요 · 서버는 매매하지 않아요', 'forced'); }
     } else if (m.phase !== 'idle') { this.m = { ...this.m, phase: 'idle', step: '' }; this.log('켜기 준비 중에 꺼졌음 → 꺼짐 그대로 (옮긴 조각은 30분 남김)'); }
     if (!this.resumeFlatten) { delete this.m.sid2; delete this.m.dev2; delete this.m.prog; delete this.m.run0; }
     this.save();
@@ -269,6 +270,8 @@ export class ModeCtl {
         if (this.d.hasKeys && !this.d.hasKeys()) return no('nokeys');
         if (Number.isFinite(+b.est) && +b.est > this.cfg.totalMax) return no('toolarge');
         await this.app.park().catch(() => null); // 혹시 돌고 있으면 멈춤 (꺼짐 = 서버는 매매 안 함)
+        const sf = await this.srvFlat(); // 🔧 z1회차: 서버도 0 개일 때만 (pt-fence off --force 뒤 남은 서버 코인을 켜기가 지우지 않게)
+        if (sf) return sf;
         this.dropStaging(sid);
         this.touch(sid);
         this.save({ mode: 'off', sid, dev, phase: 'arming', step: 'prep', err: '' });
@@ -343,6 +346,8 @@ export class ModeCtl {
       // 🔧 'ON = 0개일 때만': 보유·주문이 담긴 state 는 안 받음 (서버는 0 개로 시작 · 코인 넘기기 없음)
       let sraw = ''; try { sraw = readFileSync(path.join(this.sdir(sid), 'c.state'), 'utf8'); } catch { sraw = ''; }
       if (!stateFlat(sraw)) return no('held');
+      const sf = await this.srvFlat(); // 🔧 z1회차: 넣기(adopt) 바로 앞에서 서버 쪽 0 개를 한 번 더
+      if (sf) return sf;
       this.inCommit = 'on';
       try {
         this.step('adopt');
@@ -390,6 +395,33 @@ export class ModeCtl {
         return { ok: true, mode: 'on', sid, ...(warn ? { warn } : {}) };
       } finally { this.inCommit = ''; }
     });
+  }
+
+  // 🔧 v228 z1회차: 켜기 전에 서버 자신도 0 개인가 (켜기는 서버 장부(state)를 폰의 0 개 state 로 바꿈 → 남은 서버 코인을 아무도 안 보게 됨)
+  //  · 서버 앱 장부에 보유·주문 기록이 있으면 → 빗썸으로 확인 (잔고·미체결) · 빗썸에도 없으면 (🆘·빗썸 앱으로 이미 정리) 진행
+  //  · 끝이 확인 안 된 꺼짐 (pt-fence off --force · 다시 확인 중 · 다시 확인에서 코인 남음) → 빗썸으로 확인한 뒤에만
+  //  · 깨끗한 꺼짐 (처음 · 끄기 끝 '쉼 · 보유 0 · 주문 0') 이고 장부도 0 이면 바로 진행
+  //  → null (진행) | no('srvheld', {markets}) · 못 읽으면 멈춤 (모름 = 안 켬)
+  async srvFlat() {
+    const m = this.m;
+    let p = null; try { p = await this.app.offPos(); } catch { p = null; }
+    if (!p?.ok) return no('srvheld', { msg: '서버 보유를 못 읽었어요 · 잠시 뒤 다시 켜 주세요' });
+    const pm = (p.positions || []).map(x => x?.m).filter(Boolean);
+    const clean = !m.forced && !this.needVerify && !m.unknown && (m.held == null || +m.held === 0) && (m.intents == null || +m.intents === 0);
+    if (clean && !pm.length && !(+p.intents > 0)) return null;
+    const mk = [...new Set([...pm, ...(p.intentMk || []), ...(p.markets || []), ...(m.offMk || [])].filter(x => typeof x === 'string' && /^KRW-[A-Z0-9]{1,20}$/.test(x)))].slice(0, 200);
+    let v = null; try { v = await this.app.offVerify({ markets: mk, dustKrw: this.cfg.dustKrw, bithumb: true }); } catch { v = null; }
+    if (!v?.ok) {
+      const held = Array.isArray(v?.held) && v.held.length ? v.held : pm;
+      this.log(`☁️ 켜기 멈춤: 서버에 코인이 남았거나 확인 못 함 (${held.join(',') || '-'})`);
+      return no('srvheld', { markets: held.slice(0, 20), ...(v ? {} : { msg: '서버 보유를 빗썸으로 확인하지 못했어요 · 잠시 뒤 다시 켜 주세요' }) });
+    }
+    // 빗썸에 서버 코인·미체결이 없음 → 장부에 남은 것은 이미 정리된 것 (켜기가 0 개 state 로 바꿈)
+    this.needVerify = false;
+    this.save({ forced: false, held: 0, intents: 0, parked: true });
+    delete this.m.offMk; this.save();
+    this.log(`☁️ 켜기 전 확인: 빗썸에 서버 코인 없음${pm.length ? ` (장부에 남았던 ${pm.join(',')} 은 이미 정리됨)` : ''}`);
+    return null;
   }
 
   // 한가해질 때까지 · stop() 이 참이면 (페이지 죽음) 바로 'page'
@@ -632,7 +664,7 @@ export class ModeCtl {
     const flag = this.flagOn();
     if (!flag && this.m.mode === 'on') {
       // pt-fence off --force (또는 누가 지움) → 서버는 바로 매매 멈춤
-      this.save({ mode: 'off', phase: 'idle', step: '', forced: true, parked: false, restored: null });
+      this.save({ mode: 'off', phase: 'idle', step: '', forced: true, parked: false, held: -1, intents: -1, restored: null }); // 🔧 z1회차: 서버 보유를 모름 (0 이라고 하지 않음)
       delete this.m.sid2; delete this.m.dev2; delete this.m.prog; delete this.m.run0; delete this.m.runFix; this.resumeFlatten = '';
       await this.app.mode(false).catch(() => null);
       await this.app.park().catch(() => null);

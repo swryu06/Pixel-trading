@@ -14,7 +14,7 @@ export function makeFakeSrv({ now = () => Date.now(), partBytes = 64 } = {}) {
   };
   const enc = new TextEncoder();
   const line = f => enc.encode(JSON.stringify(f) + '\n');
-  const snap = () => ({ q: F.seq, t: 'snap', at: now(), d: { pos: F.pos, run: F.run, day: { real: 1000, start: 1e6, n: 1, w: 1, sum: 1000 }, eq: 1e6, cash: 5e5, intents: 0, down: '', office: { meet: null, stage: { n: '', s: -1 }, busy: [] }, desk: { light: '🟢', text: '' }, logs: [], cnt: F.cnt || [], mode: { on: F.fence === 'on', sid: F.mode.sid, phase: F.mode.phase } } });
+  const snap = () => ({ q: F.seq, t: 'snap', at: now(), d: { pos: F.pos, run: F.run, day: F.day || { real: 1000, start: 1e6, n: 1, w: 1, sum: 1000 }, eq: 1e6, cash: 5e5, intents: 0, down: '', office: { meet: null, stage: { n: '', s: -1 }, busy: [] }, desk: { light: '🟢', text: '' }, logs: [], cnt: F.cnt || [], mode: { on: F.fence === 'on', sid: F.mode.sid, phase: F.mode.phase } } });
   F.push = (t, d, at = now()) => {
     const f = { q: ++F.seq, t, at, d };
     F.ring.push(f); if (F.ring.length > 3000) F.ring.shift();

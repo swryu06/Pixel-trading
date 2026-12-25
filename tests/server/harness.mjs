@@ -59,12 +59,16 @@ export class FakeApp {
     this.jadd({ at: new Date(this.now()).toISOString(), pid: String(p.id ?? p.market), market: p.market, pnl: 1, why: 'srvoff', ...(dust ? { gone: true } : {}) });
     return { ok: true, ...(dust ? { dust: true } : { sold: true }), krw };
   }
-  offVerify({ markets = [], dustKrw = 5000 } = {}) {
-    this.calls.push(['offVerify', markets]);
-    const held = new Set((this.state().positions || []).map(p => p.market));
+  offVerify({ markets = [], dustKrw = 5000, bithumb = false } = {}) {
+    this.calls.push(['offVerify', markets, ...(bithumb ? ['bithumb'] : [])]);
+    if (this.fail.verify) throw new Error('page crashed');
+    const pm = (this.state().positions || []).map(p => p.market);
+    const held = new Set(bithumb ? [] : pm);
+    if (bithumb) markets = [...new Set([...pm, ...markets])];
     for (const m of markets) if (this.balOf(m) * this.pxOf(m) >= dustKrw) held.add(m);
     for (const o of this.bit.waits) if (markets.includes(o.market)) held.add(o.market);
-    return { ok: !held.size && !this.intents, held: [...held], intents: this.intents };
+    const it = bithumb ? 0 : this.intents;
+    return { ok: !held.size && !it, held: [...held], intents: it };
   }
   emit(t, extra) { try { this.emitFn(JSON.stringify({ t, ...extra })); } catch { /* 그대로 */ } }
   state() { try { return JSON.parse(this.store.get('state') || 'null') || { positions: [] }; } catch { return { positions: [] }; } }
