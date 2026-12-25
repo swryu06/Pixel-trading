@@ -8,11 +8,11 @@ import { relayBase } from './bithumb.js';
 import { snapshot, manifestOf, upload, LAST_KEYS, MIG_MSG } from './migrate.js';
 
 export const ON_KEY = 'pt.srvOn';
-export const SM = Object.freeze({ freezeMs: 20e3, idlePollMs: 250, fenceMs: 2e3, lostMs: 60e3, pollMs: 2e3, commitMs: 30e3, offPostMs: 15e3, offPollMs: 5e3 });
+export const SM = Object.freeze({ freezeMs: 20e3, idlePollMs: 250, fenceMs: 2e3, lostMs: 60e3, pollMs: 2e3, commitMs: 30e3, offPostMs: 15e3, offPollMs: 5e3, offGraceMs: 45e3 });
 export const SM_MSG = Object.freeze({
   onLabel: '켜기: 서버가 매매해요 · 폰은 보기·조종만', offLabel: '끄기: 서버가 보유 코인을 전부 팔고 꺼요 · 그 뒤 이 폰이 매매해요',
   offAsk: '서버를 끄면 보유 코인을 전부 팝니다', offAsk2: '정말 전부 팔까요? (시장가 · 되돌릴 수 없어요)', offStarted: '☁️ 서버가 전부 팔고 끄는 중이에요 (폰을 닫아도 서버가 끝까지 해요)',
-  offLost: '서버 답을 못 받았어요 · 확인 중 (서버가 받았으면 끝까지 해요)', offCheck: '☁️ 서버 확인 중 · 서버가 다 팔고 쉬는지 보고 있어요 (이 폰은 주문 안 함)', offBusy: '이미 끄는 중이에요', offNot: '서버가 끄지 않았어요 · 서버가 계속 매매해요',
+  offLost: '서버 답을 못 받았어요 · 확인 중 (서버가 받았으면 끝까지 해요)', offCheck: '☁️ 서버 확인 중 · 서버가 다 팔고 쉬는지 보고 있어요 (이 폰은 주문 안 함)', offBusy: '이미 끄는 중이에요', offWait: '☁️ 끄기 보냄 · 서버가 받았는지 확인 중 (받았으면 전부 팔고 꺼요)', offNot: '서버가 끄지 않았어요 · 서버가 계속 매매해요',
   offDoneFlat: (n, dust = []) => `☁️ 서버가 전부 팔고 꺼졌어요${n ? ` (${n}개)` : ''}${dust?.length ? ` · 먼지 ${dust.length}개는 빗썸에 남음` : ''} · 이제 이 폰이 매매해요 (오토는 꺼 둠)`,
   staleForced: '☁️ 서버가 팔지 않고 꺼졌어요 · 서버 보유는 아무도 손절을 안 봐요 → 아래에서 팔거나 이 폰이 맡아요 (빗썸 앱에서도 확인)', staleHeld: '☁️ 펜스는 꺼졌는데 서버 보유가 남았어요 · 서버는 손절을 안 봐요 → 아래 🆘 로 팔거나 이 폰이 맡아요 (빗썸 앱에서도 확인)',
   moving: '서버로 옮기는 중', busy: '주문 중이라 잠시 뒤 다시', exitFired: '손절·매도가 떠서 멈췄어요 · 이 폰이 계속 매매해요',
@@ -157,7 +157,9 @@ export async function switchOffFlat(d) {
 // 서버가 '쉼 · 보유 0 · 주문 0' 이라고 하나 (펜스 off 와 같이 볼 때만 주인이 됨)
 export const offDone = m => !!m && m.mode === 'off' && m.on !== true && m.parked === true && m.held === 0 && m.intents === 0;
 // 펜스 + /srv/mode → 'owner' (주인이 됨) | 'wait' (서버가 끄는 중 · 보기만) | 'aborted' (서버가 안 끔 · 보기만) | 'stale' (서버가 팔지 않고 꺼짐) | 'unknown' (모름 · 보기만)
-export function resolveRule(fence, m, offing = '') {
+//  🔧 v228 빠진 것: 켜짐 + 쉼(idle) + 끄는 중 표시 = 'aborted' 는 서버가 그 끄기를 멈췄다고 할 때(offFail.sid) 또는 보낸 지 45초가 지났을 때만
+//   (답이 늦거나 서버 차례 줄이 밀려 아직 끄기를 시작 안 했을 수 있음 → 그동안은 'wait' · '안 껐어요' 라고 했다가 전부 파는 일 없게)
+export function resolveRule(fence, m, offing = '', offAt = 0, now = Date.now()) {
   if (fence === 'off') {
     if (!m) return 'unknown';
     if (offDone(m)) return 'owner';
@@ -167,9 +169,43 @@ export function resolveRule(fence, m, offing = '') {
   if (fence === 'on') {
     if (!m) return 'unknown';
     if (m.phase === 'flatten') return 'wait';
-    return offing ? 'aborted' : 'viewer';
+    if (!offing) return 'viewer';
+    if (m.offFail && m.offFail.sid === offing) return 'aborted';
+    if (+offAt > 0 && now - +offAt < SM.offGraceMs) return 'wait';
+    return 'aborted';
   }
   return 'unknown';
+}
+// 🔧 v228 빠진 것 (D4): 끄기 확인에 보일 예상 수수료·미끄러짐 (막지 않음 · 보여 주기만)
+//  pos = 서버 보유 [{m, q, e}] · prices = {m: 지금가} · books = {m: orderbook_units} (빗썸 호가 · 없으면 slipPct 로 어림)
+//  미끄러짐 = 지금가 × 수량 − 매수호가를 차례로 먹었을 때 받을 돈 · 수수료 = 받을 돈 × feePct
+export function offCost(pos = [], { prices = {}, feePct = 0.04, slipPct = 0.05, books = {} } = {}) {
+  const fin = Number.isFinite, fp = fin(+feePct) && +feePct >= 0 ? +feePct : 0.04, sp = fin(+slipPct) && +slipPct >= 0 ? +slipPct : 0.05;
+  let est = 0, fee = 0, slip = 0, nBook = 0;
+  const per = [];
+  for (const p of Array.isArray(pos) ? pos : []) {
+    const q = +p?.q || 0, px = +prices?.[p?.m] || +p?.e || 0;
+    if (!(q > 0 && px > 0)) continue;
+    const val = q * px;
+    const units = Array.isArray(books?.[p.m]) ? books[p.m].filter(u => +u?.bid_price > 0 && +u?.bid_size > 0) : [];
+    let got = 0, src = 'est', thin = false;
+    if (units.length) {
+      let rem = q;
+      for (const u of units) { if (rem <= 0) break; const t = Math.min(rem, +u.bid_size); got += t * +u.bid_price; rem -= t; }
+      if (rem > 1e-12) { thin = true; got += rem * +units.at(-1).bid_price * (1 - sp / 100); }
+      src = 'book'; nBook++;
+    } else got = val * (1 - sp / 100);
+    const s1 = Math.max(0, val - got), f1 = Math.max(0, val - s1) * fp / 100;
+    est += val; slip += s1; fee += f1;
+    per.push({ m: p.m, est: Math.round(val), slip: Math.round(s1), fee: Math.round(f1), src, ...(thin ? { thin: true } : {}) });
+  }
+  return { est: Math.round(est), fee: Math.round(fee), slip: Math.round(slip), net: Math.round(est - fee - slip), per, src: !per.length ? 'none' : nBook === per.length ? 'book' : nBook ? 'mix' : 'est', feePct: fp };
+}
+export function offCostText(c) {
+  if (!c || !c.per?.length) return '';
+  const w = n => Math.round(n).toLocaleString();
+  const thin = c.per.filter(x => x.thin).map(x => String(x.m).replace(/^KRW-/, ''));
+  return `예상 수수료 약 ${w(c.fee)}원 (${c.feePct}%) · 미끄러짐 약 ${w(c.slip)}원 (${c.src === 'book' ? '지금 호가 기준' : c.src === 'mix' ? '일부 호가 · 일부 어림' : '어림'}) · 받을 돈 약 ${w(c.net)}원${thin.length ? `\n호가가 얇아요: ${thin.join(', ')} (더 싸게 팔릴 수 있어요)` : ''}`;
 }
 // 끄기가 멈췄을 때 보일 글
 export function abortText(m, offing) {

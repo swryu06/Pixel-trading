@@ -382,9 +382,9 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
       if (f === 'on' && !o.offing) { V.unk = 0; V.checkOff = false; return; }
       let m = null; try { m = (await link.get('mode')).j; } catch { m = null; }
       if (!V.on || V.switching) return;
-      const rule = resolveRule(f, m, o.offing || '');
+      const rule = resolveRule(f, m, o.offing || '', +o.offAt || 0, now());
       if (rule === 'owner') { await finishOff(m); return; }
-      if (rule === 'wait') { V.unk = 0; V.offProg = offProgText(m); paint(); return; }
+      if (rule === 'wait') { V.unk = 0; V.offProg = m?.phase === 'flatten' ? offProgText(m) : SM_MSG.offWait; paint(); return; }
       if (rule === 'aborted') { V.unk = 0; V.offProg = ''; V.offMsg = abortText(m, o.offing); saveOn({ ...o, offing: undefined, offAt: undefined }, ls); toast(V.offMsg); pushLog('GUARD', V.offMsg); paint(); return; }
       if (rule === 'stale') { goStale(m); return; }
       if (f === 'off' && ++V.unk >= 3 && !(m && m.held === -1)) goStale(m); // 서버 프로그램이 답을 안 함: 조금 더 (1분씩) · 세 번째엔 멈춤 화면

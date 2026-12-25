@@ -184,7 +184,7 @@ export function joinGz(parts) { return gunzipSync(Buffer.concat(parts.map(p => B
 // ── 단위 시험용 세계: 진짜 ModeCtl · Hub · Mirror · lib.handle + FakeApp (가짜 시계 · 빠른 기다림)
 export function makeWorld({ flag = false, cfg = {} } = {}) {
   const root = mkdtempSync(path.join(tmpdir(), 'pt228-'));
-  const w = { root, clk: clock(), logs: [], alerts: [], frames: [] };
+  const w = { root, clk: clock(), logs: [], alerts: [], frames: [], inst: 'i-box1' };
   w.lib = path.join(root, 'lib'); w.flagDir = path.join(root, 'fence');
   mkdirSync(w.lib, { recursive: true }); mkdirSync(w.flagDir, { recursive: true });
   w.flag = path.join(w.flagDir, 'mode-on');
@@ -194,7 +194,7 @@ export function makeWorld({ flag = false, cfg = {} } = {}) {
     w.hub = new Hub({ now: w.clk.now, redact: s => L.redactValues(s, MASKS), snap: async () => w.app.snap(), info: () => ({ mode: w.ctl?.frame() }), noTimer: true });
     const push = w.hub.push.bind(w.hub);
     w.hub.push = (t, d) => { w.frames.push({ t, d }); return push(t, d); };
-    w.ctl = new ModeCtl({ dir: w.lib, flagFile: w.flag, mirror: w.mirror, app: w.app.adapter(), now: w.clk.now, log: s => w.logs.push(s), alert: (s, k) => w.alerts.push([k, s]), emit: (t, d) => w.hub.push(t, d), hasKeys: () => true, secrets: () => MASKS, journalFile: path.join(w.lib, 'fence.jsonl'), cfg: { pollMs: 1, offSettleMs: 30, offCancelWaitMs: 5, ...cfg }, sleep: async ms => { w.clk.add(ms); await null; } });
+    w.ctl = new ModeCtl({ dir: w.lib, flagFile: w.flag, mirror: w.mirror, app: w.app.adapter(), now: w.clk.now, log: s => w.logs.push(s), alert: (s, k) => w.alerts.push([k, s]), emit: (t, d) => w.hub.push(t, d), hasKeys: () => true, secrets: () => MASKS, instanceId: () => w.inst, journalFile: path.join(w.lib, 'fence.jsonl'), cfg: { pollMs: 1, offSettleMs: 30, offCancelWaitMs: 5, ...cfg }, sleep: async ms => { w.clk.add(ms); await null; } });
     w.ctl.boot();
     w.cids = new L.CidCache(path.join(w.lib, 'cids.json')).load();
     return w.ctl;

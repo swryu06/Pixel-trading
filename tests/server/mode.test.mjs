@@ -512,3 +512,37 @@ test('2회차: 끄기(전부 팔기)는 🆘 매도를 먼저 장부에 맞춤 �
   assert.deepEqual(w.app.calls.filter(c => c[0] === 'offSell').map(c => c[1]), ['KRW-BTC'], 'XRP(대표님이 🆘 로 판 것)는 다시 안 팖');
   assert.equal(w.ctl.sosLeft().length, 0);
 });
+
+// 🔧 v228 빠진 것 #23: 스냅샷에서 되살아난 서버는 예전 켜짐 비트로 매매하지 않음
+test('#23 스냅샷 되살림: 켤 때 상자 정체를 적음 · 다른 상자에서 켜지면 모름(매매 안 함)+알림 · 같은 상자 다시 켜짐은 그대로 · 예전 mode.json 은 적어 둠', async () => {
+  const { readInstanceId } = await import('../../server/mode.mjs');
+  const w = makeWorld();
+  assert.equal((await w.phoneOn(SID, items())).ok, true);
+  assert.equal(modeJson(w).inst, 'i-box1', 'commitOn 이 정체를 적음');
+  w.boot();
+  assert.equal(w.ctl.shouldTrade(), true, '같은 상자 다시 켜짐 = 그대로 매매');
+  // 스냅샷 → 새 상자 (instance-id 바뀜) · 비트·mode.json 은 예전 그대로
+  w.inst = 'i-box2'; w.alerts.length = 0;
+  w.boot();
+  assert.equal(w.ctl.shouldTrade(), false, '되살아난 상자는 매매 안 함');
+  const s = w.ctl.summary();
+  assert.equal(s.on, true); assert.equal(s.unknown, true); assert.equal(s.restored, true);
+  assert.ok(w.alerts.some(([k, t]) => k === 'restored' && /스냅샷에서 되살아난 서버/.test(t) && /pt-fence off --force/.test(t)), JSON.stringify(w.alerts));
+  w.boot();
+  assert.equal(w.ctl.shouldTrade(), false, '한 번 더 켜져도 모름 그대로');
+  assert.equal(w.ctl.resumeFlatten, '');
+  // pt-fence off --force → 꺼짐 · 다시 켜기(ON)는 새 상자 정체로
+  const { unlinkSync } = await import('node:fs');
+  unlinkSync(w.flag); await w.ctl.tick();
+  assert.equal(w.ctl.summary().on, false); assert.ok(!w.ctl.summary().restored);
+  assert.equal((await w.phoneOn(SID2, items())).ok, true);
+  assert.equal(modeJson(w).inst, 'i-box2'); assert.equal(w.ctl.shouldTrade(), true);
+  // 예전 mode.json (정체 없음) → 지금 상자로 적고 매매 그대로
+  const mj = modeJson(w); delete mj.inst; writeFileSync(path.join(w.lib, 'mode.json'), JSON.stringify(mj));
+  w.inst = 'i-box3'; w.boot();
+  assert.equal(w.ctl.shouldTrade(), true); assert.equal(modeJson(w).inst, 'i-box3');
+  // 정체를 못 읽는 곳(개발 PC) → 확인 안 함
+  w.inst = ''; w.boot(); assert.equal(w.ctl.shouldTrade(), true);
+  assert.equal(readInstanceId([path.join(w.root, 'none')]), '');
+  writeFileSync(path.join(w.root, 'iid'), 'i-0abc123\n'); assert.equal(readInstanceId([path.join(w.root, 'iid')]), 'i-0abc123');
+});

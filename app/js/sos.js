@@ -53,18 +53,40 @@ const coinBal = (acc, coin, field = 'balance') => { const a = (Array.isArray(acc
 const fmtQ = q => String(Math.floor(q * 1e8) / 1e8);
 
 // 한 코인 팔기 · pos: {m, q} (서버가 알던 양) · px: 지금 값 (최소 주문 확인)
-export async function sosSell({ api, pos, px = 0, log = () => {}, now = () => Date.now() }) {
+//  🔧 v228 빠진 것 #20: 서버 지정가 매도(limitSellFlow)가 빗썸에 걸려 있으면 코인이 locked 에 묶임 (balance 0)
+//   → 그 코인의 미체결 매도를 찾아 취소 → 잔고 다시 읽기 → 풀린 만큼 팖 · 못 풀면 '팔렸음' 이 아니라 '주문에 묶여 있어요'
+export const SOS_LOCKED = '주문에 묶여 있어요 · 빗썸 앱에서 그 주문을 취소한 뒤 팔아 주세요';
+export async function sosSell({ api, pos, px = 0, log = () => {}, now = () => Date.now(), sleep = ms => new Promise(r => setTimeout(r, ms)) }) {
   const m = String(pos?.m || ''), coin = m.replace(/^KRW-/, '');
   if (!/^KRW-[A-Z0-9]{1,15}$/.test(m)) throw new BithumbError(0, '코인 이름이 이상해요', 'arg');
-  const acc = await api.accounts();
-  const have = coinBal(acc, coin);
-  const vol = Math.min(+pos.q > 0 ? +pos.q : have, have);
-  if (!(vol > 0)) return { ok: false, msg: '빗썸에 그 코인이 없어요 (이미 팔렸을 수 있음)', gone: true };
-  if (px > 0 && vol * px < SOS.minKRW) return { ok: false, msg: '5천원보다 적어 못 팔아요 (빗썸 앱에서)' };
+  let acc = await api.accounts();
+  let have = coinBal(acc, coin), locked = coinBal(acc, coin, 'locked');
+  const want = +pos.q > 0 ? +pos.q : have + locked;
+  let stuck = false, freed = 0;
+  if (locked > 0 && have < want - 1e-12) {
+    let asks = null;
+    try { const os = typeof api.orders === 'function' ? await api.orders({ market: m, state: 'wait', limit: 20 }) : null; asks = Array.isArray(os) ? os.filter(o => o?.side === 'ask' && o?.uuid && (!o.market || o.market === m)) : null; } catch { asks = null; }
+    if (!asks || !asks.length || typeof api.cancel !== 'function') stuck = true;
+    else {
+      for (const o of asks) { try { await api.cancel(o.uuid); freed++; } catch { stuck = true; } }
+      // 취소가 잔고에 반영될 때까지 잠깐 (최대 약 3초)
+      for (let i = 0; i < 5 && freed; i++) {
+        await sleep(600);
+        try { acc = await api.accounts(); } catch { continue; }
+        have = coinBal(acc, coin); locked = coinBal(acc, coin, 'locked');
+        if (have >= want - 1e-12 || !(locked > 0)) break;
+      }
+      if (locked > 0 && have < want - 1e-12) stuck = true;
+    }
+  }
+  const vol = Math.min(want, have);
+  if (!(vol > 0)) return locked > 0 ? { ok: false, msg: SOS_LOCKED, locked: true } : { ok: false, msg: '빗썸에 그 코인이 없어요 (이미 팔렸을 수 있음)', gone: true };
+  if (px > 0 && vol * px < SOS.minKRW) return { ok: false, msg: `5천원보다 적어 못 팔아요 (빗썸 앱에서)${stuck ? ` · ${SOS_LOCKED}` : ''}`, ...(stuck ? { locked: true } : {}) };
   const o = await api.sellMarket(m, fmtQ(vol));
-  const row = { m, uuid: String(o?.uuid || ''), vol, at: now(), sent: false };
+  const row = { m, uuid: String(o?.uuid || ''), vol, at: now(), sent: false, ...(freed ? { freed } : {}) };
   log(row);
-  return { ok: !!o?.uuid, msg: o?.uuid ? '팔았어요' : '주문 결과를 몰라요 (빗썸 앱에서 확인)', row };
+  const msg = o?.uuid ? '팔았어요' : '주문 결과를 몰라요 (빗썸 앱에서 확인)';
+  return { ok: !!o?.uuid, msg: stuck ? `${msg} · 일부는 ${SOS_LOCKED}` : msg, row, ...(stuck ? { locked: true } : {}), ...(freed ? { freed } : {}) };
 }
 
 // 판 기록 (서버가 돌아오면 알림)

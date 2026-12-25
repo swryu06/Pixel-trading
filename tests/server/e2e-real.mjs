@@ -128,6 +128,8 @@ async function front(q, s) {
   const host = String(q.headers.host || '').split(':')[0];
   if (host.endsWith('.sslip.io')) {
     if (net0.cut) { q.socket.destroy(); return; } // 📶 LTE 끊김 흉내
+    // 📶 끄기 답만 잃음 (CORS 미리 묻기는 지나감 · POST /srv/mode/off 는 Caddy 까지 가고 답은 폰에 안 옴)
+    if (net0.dropOff && q.method === 'POST' && q.url.startsWith('/srv/mode/off')) { net0.dropOff = false; net0.onDrop?.(); const r = http.request({ host: '127.0.0.1', port: CP, method: q.method, path: q.url, headers: { ...q.headers, host: `127.0.0.1:${CP}` } }, res => { let b = ''; res.on('data', c => { b += c; }); res.on('end', () => { net0.offReply = b; s.destroy(); q.socket.destroy(); }); }); r.on('error', () => s.destroy()); q.pipe(r); return; }
     net0.relayReqs++;
     net0.live.add(s); s.on('close', () => net0.live.delete(s));
     if (q.url.startsWith('/srv/stream')) net0.streams.push({ at: Date.now(), url: q.url });
@@ -204,13 +206,13 @@ async function main() {
   const errors = []; page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|ERR_|WebSocket/.test(m.text())) errors.push(m.text()); });
   page.on('dialog', d => d.accept());
   await page.addInitScript(([PH, KEY]) => {
-    if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1');
+    if (sessionStorage.getItem('seeded') || localStorage.getItem('pt.e2eSeeded')) return; sessionStorage.setItem('seeded', '1');
     localStorage.clear();
     localStorage.setItem('pt.settings', JSON.stringify({ ...PH, relayIP: '127.0.0.1', relayKey: KEY, mode: 'live', limitBuy: false, style: 'scalp', codeCrew: true, zenOff: true, chartScalp: 'on', favorites: ['BTC'], nearFill: true, simGate: false, strongFast: false, tradeReflect: true, schedule: { always: true, weekday: ['00:00', '23:59'], weekend: ['00:00', '23:59'], noEntryMin: 0, flattenMin: 0, holidays: [] } }));
     const R = (id, metric, op, thr, side, contrast, t) => ({ id, metric, op, thr, side, contrast, t, n: 40, mean: 0 });
     localStorage.setItem('pt.numCal', JSON.stringify({ pv: 1, at: Date.now() - 10 * 864e5, nAbove: 200, rules: [R('r15_hi', 'r15', '>=', 99, 'con', -0.6, -3.5), R('rr_hi', 'rr', '>=', 1.5, 'pro', 0.5, 3)] }));
     localStorage.setItem('pt.setupStats', JSON.stringify({ coins: Object.fromEntries(['KRW-AAA', 'KRW-BBB', 'KRW-CCC', 'KRW-DDD', 'KRW-EEE'].map(m => [m, { at: Date.now(), rt: 0.18, u5: { pb: [40, 24, 8, 16, 8], _b: [100, 45, -10, 40, 50] } }])) }));
-    localStorage.setItem('pt.e2eMark', JSON.stringify({ hello: 'migrated-learning-0042' }));
+    localStorage.setItem('pt.e2eSeeded', '1'); localStorage.setItem('pt.e2eMark', JSON.stringify({ hello: 'migrated-learning-0042' }));
   }, [PHONE, KEY]);
   await page.goto(ORIGIN + '/');
   await page.waitForFunction(() => window.__ptUp && window.__engine, null, { timeout: 30e3 });
@@ -287,33 +289,53 @@ async function main() {
   const pos1 = await waitFor(async () => { const a = await page.evaluate(() => window.__engine.st.positions.map(p => p.market).sort().join()); return a === [...new Set(srvBuys().map(b => b.market))].sort().join() ? a : ''; }, 5e3, 100);
   check('다시 이은 뒤 보유 = 서버 보유', !!pos1, pos1);
 
-  // ── 끄기 (서버 → 폰)
+  // ── 끄기 (대표님 결정: 서버가 전부 팔고 쉼 · 폰은 보유 0 으로 주인) · 📶 LTE 끊김: 끄기 답 잃음 → 폰 65초 오프라인 → 앱 꺼짐 → 다시 켬
+  const tOffStart = Date.now();
+  const srvMk = [...new Set(srvBuys().map(b => b.market))].sort();
+  net0.onDrop = () => { net0.dropAt = Date.now(); ctx.setOffline(true).catch(() => {}); }; // 폰 컨텍스트만 (서버 크롬은 같은 앞문을 씀)
+  net0.dropOff = true;
   await page.evaluate(() => { const o = document.querySelector('#srv-mode-out'); if (o) o.textContent = ''; });
-  const tOff = Date.now();
   await page.evaluate(() => document.querySelector('#srv-off').click());
-  const offOut = await waitFor(async () => { const t = await page.evaluate(() => document.querySelector('#srv-mode-out')?.textContent || ''); return /^[✓✗]/.test(t) ? t : ''; }, 180e3, 200);
-  check('끄기 완료 (✓)', /^✓/.test(offOut), `${offOut} · ${((Date.now() - tOff) / 1000).toFixed(1)}초`);
+  await waitFor(() => net0.offReply, 30e3, 50);
+  const offOut = await waitFor(async () => { const t = await page.evaluate(() => document.querySelector('#srv-mode-out')?.textContent || ''); return /^[…✗✓]/.test(t) ? t : ''; }, 40e3, 200);
+  check('끄기 보냄 · 서버는 받음 · 폰은 답 못 받음 (…)', /^…/.test(offOut) && /"ok":true/.test(net0.offReply || ''), { offOut, reply: (net0.offReply || '').slice(0, 120) });
+  const on1 = await page.evaluate(() => JSON.parse(localStorage.getItem('pt.srvOn') || '{}'));
+  check('폰 pt.srvOn.offing 저장', !!on1.offing && on1.on === true, on1);
+  const parked = await waitFor(async () => { const s = await runnerGet('/status'); return s.mode?.parked ? s : null; }, 180e3, 500);
+  check('폰 없이 서버 혼자 끝냄 (쉼 · 보유 0)', !!parked && parked.mode.held === 0, parked?.mode);
   check('펜스 파일 지워짐 · /pt/fence off', !existsSync(path.join(flagDir, 'mode-on')) && (await relay('GET', '/pt/fence')).text.trim() === 'off');
-  const back = await waitFor(() => page.evaluate(() => { const st = JSON.parse(localStorage.getItem('pt.state') || '{}'); return { lsPos: (st.positions || []).map(p => p.market), timer: !!window.__engine.timer, on: JSON.parse(localStorage.getItem('pt.srvOn') || '{}') }; }).then(o => (o.lsPos.length && o.timer ? o : null)), 20e3, 200);
-  check('폰이 보유를 받아 감시 (pt.state · 엔진 켜짐)', !!back, back);
-  const mark = await page.evaluate(() => localStorage.getItem('pt.e2eMark'));
-  check('폰 학습 기록 그대로', /migrated-learning-0042/.test(mark || ''));
   const st2 = await waitFor(async () => { const s = await runnerGet('/status'); return s.mode?.on === false && !s.running ? s : null; }, 10e3, 200);
   check('서버 앱 쉼 (mode off · 근무 꺼짐)', !!st2, st2 ? { mode: st2.mode, running: st2.running } : null);
+  await sleep(65e3);
+  const mid = await page.evaluate(() => ({ timer: !!window.__engine.timer, pos: window.__engine.st.positions.length, on: JSON.parse(localStorage.getItem('pt.srvOn') || '{}') }));
+  check('끊긴 동안 폰은 주인이 안 됨 (엔진 꺼짐)', !mid.timer && mid.on.on === true, mid);
+  await page.close(); // 앱 꺼짐
+  net0.cut = false; await ctx.setOffline(false);
+  const page2 = await ctx.newPage();
+  page2.on('pageerror', e => errors.push('p2 ' + e.message)); page2.on('dialog', d => d.accept());
+  await page2.goto(ORIGIN + '/');
+  await page2.waitForFunction(() => window.__ptUp && window.__engine, null, { timeout: 30e3 });
+  const back = await waitFor(() => page2.evaluate(() => { const st = JSON.parse(localStorage.getItem('pt.state') || '{}'); return { lsPos: (st.positions || []).map(p => p.market), auto: !!st.auto?.on, timer: !!window.__engine.timer, on: JSON.parse(localStorage.getItem('pt.srvOn') || '{}') }; }).then(o => (o.timer && o.on.on === false ? o : null)), 40e3, 300);
+  check('다시 켠 폰: 주인 · 보유 0 · 오토 끔 · 엔진 켬', !!back && back.lsPos.length === 0 && !back.auto, back || await page2.evaluate(() => ({ on: localStorage.getItem('pt.srvOn'), timer: !!window.__engine.timer })));
+  const mark = await page2.evaluate(() => localStorage.getItem('pt.e2eMark'));
+  check('폰 학습 기록 그대로', /migrated-learning-0042/.test(mark || ''));
+  const jr = await waitFor(() => page2.evaluate(() => { try { const j = JSON.parse(localStorage.getItem('pt.journal') || '[]'); return j.filter(x => /srvoff/.test(JSON.stringify(x))).length; } catch { return 0; } }), 15e3, 300);
+  check('서버가 닫은 거래 일지를 받음 (srvoff)', jr >= srvMk.length, { jr, srvMk });
+  const asks = bit.log.filter(x => x.side === 'ask' && x.who === 'server').map(x => x.market).sort();
+  check('서버가 코인마다 한 번 팖', JSON.stringify(asks) === JSON.stringify(srvMk), { asks, srvMk });
+  check('끄기 뒤 서버 매수 없음', !bit.log.some(x => x.side === 'bid' && x.who === 'server' && (x.at || 0) > tOffStart), bit.log.filter(x => x.side === 'bid').map(x => x.who + ':' + x.market));
   const srvBuy = await relay('POST', '/v1/orders', { headers: { 'x-pt-fence': FENCE_TOK }, body: JSON.stringify({ market: 'KRW-ETH', side: 'bid', ord_type: 'price', price: '10000' }) });
   check('꺼진 뒤 서버 표 주문 → 409 pt_srvoff', srvBuy.status === 409 && /pt_srvoff/.test(srvBuy.text), srvBuy.status);
   const n0 = bit.log.length;
-  const phBuy = await page.evaluate(async () => { try { const r = await window.__engine.api.buyMarketKRW('KRW-ETH', 6000); return 'ok:' + (r?.uuid || ''); } catch (e) { return `${e.kind || ''}:${e.status || ''}:${e.message}`; } });
+  const phBuy = await page2.evaluate(async () => { try { const r = await window.__engine.api.buyMarketKRW('KRW-ETH', 6000); return 'ok:' + (r?.uuid || ''); } catch (e) { return `${e.kind || ''}:${e.status || ''}:${e.message}`; } });
   check('꺼진 뒤 폰 주문은 빗썸까지 감 (v226.8 처럼)', /^ok:/.test(phBuy) && bit.log.length === n0 + 1 && bit.log.at(-1).who === 'phone', phBuy);
-  const sm = [...new Set(srvBuys().map(b => b.market))].sort();
-  check('보유는 한 곳에 한 번 (서버가 산 코인 = 폰이 받은 보유)', back && sm.join() === [...back.lsPos].sort().join() && new Set(back.lsPos).size === back.lsPos.length, { srv: sm, phone: back?.lsPos });
 
   // ── 키가 섞이지 않음
   const leakPhone = grepTree(path.join(root, 'lib'), Object.values(PHONE));
   check('서버 디스크에 폰 키 없음', !leakPhone.length, leakPhone.slice(0, 5));
   const leakSrv = grepTree(path.join(root, 'lib', 'mirror'), Object.values(SRVK)).concat(runLog.includes(SRVK.bithumbSecret) || runLog.includes(SRVK.claudeKey) ? ['runner.log'] : []);
   check('서버 사본·로그에 서버 키 없음', !leakSrv.length, leakSrv.slice(0, 5));
-  const phLs = await page.evaluate(() => JSON.stringify(Object.fromEntries(Object.keys(localStorage).map(k => [k, localStorage.getItem(k)]))));
+  const phLs = await page2.evaluate(() => JSON.stringify(Object.fromEntries(Object.keys(localStorage).map(k => [k, localStorage.getItem(k)]))));
   check('폰 기록에 서버 키 없음', !Object.values(SRVK).some(v => phLs.includes(v)));
   check('폰 페이지 오류 없음', !errors.length, errors.slice(0, 5));
   await browser.close();

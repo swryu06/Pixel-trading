@@ -113,7 +113,7 @@ import { dueDay, grState, dailyTick, manualReview, makePlayer, grCard, scriptHea
 import { isSrvHost, makeSrvHost, restoreRun, makeEmit } from './srvhost.js'; // ☁️ v226 서버 쪽 고리 (서버에서 24시간) · ☁️ v228 proto 2 (사건 보내기)
 import { makeViewer, VMSG } from './viewer.js'; // ☁️ v228 서버 모드: 보기만 폰 (실시간 · 버튼은 서버로)
 import { makeDataUse, dataLine } from './datause.js'; // 📶 v228 데이터 사용량
-import { loadOn, SM_MSG, fenceNow } from './srvmode.js'; // ☁️ v228 서버 모드 켜기·끄기
+import { loadOn, SM_MSG, fenceNow, offCost, offCostText } from './srvmode.js'; // ☁️ v228 서버 모드 켜기·끄기
 import { viewOn, srvUrl, localStartGate, mountSrvView, phoneGuardStep, FORCE_ASK } from './srvview.js'; // ☁️ v226 폰 서버 보기 · 두 군데 매매 막기
 import { setupSettingsUI } from './settingsui.js'; // ⚙ v177 설정 화면 정리 (묶음·접기·찾기·바뀐 것만 보기 · 칸 이름·값은 그대로)
 // 💽 v180 큰 저장소(IndexedDB)의 기록을 메모리로 다 읽은 뒤에 시작 (엔진·회의보다 먼저 · 못 열면 4초 안에 예전대로 폰 저장소)
@@ -2025,11 +2025,20 @@ if ($('#srv-off')) $('#srv-off').onclick = async () => {
   if (!viewer.V.M.snapAt) { srvProg('☁️ 서버 상태를 받는 중이에요 · 잠시 뒤 다시 눌러 주세요'); return; }
   const pos = viewer.V.M.pos || [];
   const est = pos.reduce((a, p) => a + (+p.q || 0) * (+engine.prices?.[p.m] || +p.e || 0), 0);
+  // 🔧 v228 빠진 것 (D4): 예상 수수료·미끄러짐 (빗썸 호가 2.5초 · 못 읽으면 어림 · 끄기를 막지 않음)
+  let costTxt = '';
+  if (pos.length) {
+    srvModeBox.busy = true; srvProg('☁️ 호가 읽는 중…');
+    const books = {};
+    try { const r = await Promise.race([engine.api?.orderbook?.(pos.map(p => p.m)), new Promise(res => setTimeout(() => res(null), 2500))]); for (const o of Array.isArray(r) ? r : []) if (o?.market) books[o.market] = o.orderbook_units; } catch { /* 어림으로 */ }
+    finally { srvModeBox.busy = false; srvProg(''); }
+    try { costTxt = offCostText(offCost(pos, { prices: engine.prices || {}, feePct: engine.cfg?.feePct ?? 0.04, slipPct: engine.cfg?.slippagePct ?? 0.05, books })); } catch { costTxt = ''; }
+  }
   const list = pos.map(p => `· ${p.n || String(p.m).replace(/^KRW-/, '')} 약 ${Math.round((+p.q || 0) * (+engine.prices?.[p.m] || +p.e || 0)).toLocaleString()}원`).join('\n');
   try { viewer.checkOrphans(); } catch { /* 화면만 */ }
   const orph = (viewer.V.orphan || []).map(p => p.name || String(p.market).replace(/^KRW-/, '')); // 🔧 v228 4회차: 이 폰만의 보유는 서버가 안 팖 → 끈 뒤 이 폰이 감시
-  if (!confirm(`☁️ ${SM_MSG.offAsk}\n${pos.length ? `보유 ${pos.length}개 · 약 ${Math.round(est).toLocaleString()}원 (시장가라 조금 싸게 팔릴 수 있어요)\n${list}\n` : '보유 0개\n'}${orph.length ? `${VMSG.offOrphan(orph)}\n` : ''}${SM_MSG.offLabel}`)) return;
-  if (pos.length && !confirm(`${SM_MSG.offAsk2}\n보유 ${pos.length}개 · 약 ${Math.round(est).toLocaleString()}원`)) return;
+  if (!confirm(`☁️ ${SM_MSG.offAsk}\n${pos.length ? `보유 ${pos.length}개 · 약 ${Math.round(est).toLocaleString()}원 (시장가라 조금 싸게 팔릴 수 있어요)\n${list}\n${costTxt ? `${costTxt}\n` : ''}` : '보유 0개\n'}${orph.length ? `${VMSG.offOrphan(orph)}\n` : ''}${SM_MSG.offLabel}`)) return;
+  if (pos.length && !confirm(`${SM_MSG.offAsk2}\n보유 ${pos.length}개 · 약 ${Math.round(est).toLocaleString()}원${costTxt ? `\n${costTxt.split('\n')[0]}` : ''}`)) return;
   srvModeBox.busy = true; srvModeBox();
   try { const r = await viewer.turnOff(); srvProg(`${r.ok ? '…' : '✗'} ${r.msg || ''}`); }
   catch (e) { srvProg(`✗ ${redact(String(e?.message || e))}`); }

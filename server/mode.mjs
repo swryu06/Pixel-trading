@@ -11,6 +11,14 @@ import { gzipSync, gunzipSync } from 'node:zlib';
 import path from 'node:path';
 import { fnv2, classify, validKey } from './synccore.mjs';
 
+// 🔧 v228 빠진 것 (#23): 이 서버 상자의 정체 (스냅샷에서 새로 만든 상자는 cloud-init instance-id 가 바뀜)
+//  바깥 주소(169.254 IMDS)는 안 부름 · 파일만 읽음 · 못 읽으면 '' (확인 안 함)
+export const INSTANCE_FILES = ['/var/lib/cloud/data/instance-id'];
+export function readInstanceId(files = INSTANCE_FILES) {
+  for (const f of files) { try { const v = readFileSync(f, 'utf8').trim(); if (/^[\w.:-]{1,128}$/.test(v)) return v; } catch { /* 다음 */ } }
+  return '';
+}
+
 export const MODE = {
   offSettleMs: 90e3, // 끄기 F2: 진행 중 주문이 끝나길 기다림
   offCancelTries: 3, // 끄기 F3: 취소 → 다시 읽기 (2초 간격)
@@ -151,13 +159,14 @@ export class ModeCtl {
     this.sosRun = null;
   }
   get app() { return this.d.app; }
+  inst() { try { return String((this.d.instanceId || readInstanceId)() || ''); } catch { return ''; } }
   flagOn() { try { return existsSync(this.d.flagFile); } catch { return false; } }
   on() { return this.flagOn(); }
   // 서버 앱이 매매해도 되나 (비트 있음 · 정체 모를 비트 아님)
   shouldTrade() { return this.flagOn() && this.m.mode === 'on' && !this.m.unknown; }
   summary() {
     const m = this.m;
-    return { on: this.flagOn(), sid: m.sid || '', phase: m.phase, step: m.step || '', since: m.at || 0, ...(m.legacy ? { legacy: true } : {}), ...(m.forced ? { forced: true } : {}), ...(m.unknown ? { unknown: true } : {}), ...(m.err ? { err: m.err } : {}), ...this.offInfo() };
+    return { on: this.flagOn(), sid: m.sid || '', phase: m.phase, step: m.step || '', since: m.at || 0, ...(m.legacy ? { legacy: true } : {}), ...(m.forced ? { forced: true } : {}), ...(m.unknown ? { unknown: true } : {}), ...(m.restored ? { restored: true } : {}), ...(m.err ? { err: m.err } : {}), ...this.offInfo() };
   }
   // 끄기 정보 (폰이 '주인이 돼도 되나' 를 봄: 쉼 · 보유 0 · 주문 0)
   offInfo() {
@@ -211,11 +220,19 @@ export class ModeCtl {
       return this;
     }
     this.m = { ...this.m, ...m };
-    if (flag) {
-      if (m.mode === 'off' && m.phase === 'arming' && m.sid) { this.m = { ...this.m, mode: 'on', phase: 'idle', step: '', err: '' }; this.log('켜기 확정 뒤 꺼졌음 → 서버 모드 켜짐으로'); }
+    const cur = this.inst();
+    if (flag && m.mode === 'on' && !m.unknown && m.inst && cur && m.inst !== cur) {
+      // 🔧 #23: 스냅샷에서 되살아난 서버 (켜짐 비트·mode.json 은 예전 상자 것) → 매매 안 함 · 예전 보유를 팔지도 사지도 않음
+      this.m = { ...this.m, phase: 'idle', step: '', unknown: true, restored: m.inst };
+      this.resumeFlatten = '';
+      this.alertOnce('스냅샷에서 되살아난 서버 · 서버는 매매하지 않아요 · sudo pt-fence off --force', 'restored', 0);
+      this.log(`스냅샷에서 되살아난 서버 (${m.inst} → ${cur}) → 매매 안 함`);
+    } else if (flag) {
+      if (m.mode === 'off' && m.phase === 'arming' && m.sid) { this.m = { ...this.m, mode: 'on', phase: 'idle', step: '', err: '', inst: cur || null }; this.log('켜기 확정 뒤 꺼졌음 → 서버 모드 켜짐으로'); }
       else if (m.mode === 'off') { this.m = { ...this.m, mode: 'on', sid: 'unknown', phase: 'idle', step: '', unknown: true }; this.alertOnce('모르는 펜스 파일이 있어요 · 서버는 매매하지 않아요', 'unknown'); }
       else if (m.phase === 'flatten' && SID_RE.test(String(m.sid2 || ''))) { this.resumeFlatten = m.sid2; this.log('전부 팔고 끄기 중간에 꺼졌음 → 페이지가 열리면 서버가 이어서 끝냄'); }
       else if (m.phase !== 'idle') { this.log('전환 중간에 꺼졌음 → 서버 모드 그대로'); this.m = { ...this.m, phase: 'idle', step: '' }; }
+      if (this.m.mode === 'on' && !this.m.unknown && !this.m.inst && cur) this.m.inst = cur; // 예전 mode.json (정체 없음) → 지금 상자로 적어 둠
     } else if (m.mode === 'on') {
       if (m.phase === 'flatten' && SID_RE.test(String(m.sid2 || ''))) {
         // 비트는 지웠는데 mode.json 을 못 씀 (지우기와 쓰기 사이) → 빗썸으로 다시 확인한 뒤에만 '쉼 · 보유 0'
@@ -238,7 +255,7 @@ export class ModeCtl {
     this.needLegacy = false;
     if (d === 'on') {
       try { this.writeFlag('legacy'); } catch (e) { this.log('펜스 파일을 못 씀: ' + (e.code || e.message)); this.needLegacy = true; return null; }
-      this.save({ mode: 'on', sid: 'legacy', dev: '', phase: 'idle', step: '', legacy: true });
+      this.save({ mode: 'on', sid: 'legacy', dev: '', phase: 'idle', step: '', legacy: true, inst: this.inst() || null });
       this.alertOnce('서버가 하던 매매를 이어서 해요 (☁️ 서버 모드 켜짐) · 폰에서 끄기 가능', 'legacy', 0);
     } else this.save({ mode: 'off', sid: '', phase: 'idle', step: '' });
     this.emit();
@@ -372,7 +389,7 @@ export class ModeCtl {
           this.emit();
           return no('busy', { msg: '서버 디스크에 못 써요 · 잠시 뒤 다시' });
         }
-        this.save({ mode: 'on', sid, phase: 'idle', step: '', err: '', legacy: false, forced: false, unknown: false, parked: false, held: 0, intents: 0, dust: null, sold: null, offFail: null, offMk: null, run0: null, runFix: null });
+        this.save({ mode: 'on', sid, inst: this.inst() || null, restored: null, phase: 'idle', step: '', err: '', legacy: false, forced: false, unknown: false, parked: false, held: 0, intents: 0, dust: null, sold: null, offFail: null, offMk: null, run0: null, runFix: null });
         this.needVerify = false;
         this.dropStaging(null);
         let warn = '';
@@ -525,7 +542,7 @@ export class ModeCtl {
       try { await this.d.durable?.(); } catch { /* 사본은 다음에 */ }
       try { this.dropFlag(); } catch { return this.flatAbort(sid, 'disk'); }
       const dl = dust.slice(0, 20);
-      this.save({ mode: 'off', sid, phase: 'idle', step: '', err: '', parked: true, held: 0, intents: 0, dust: dl, sold, offFail: null, legacy: false, forced: false, unknown: false, run0: null, runFix: null });
+      this.save({ mode: 'off', sid, phase: 'idle', step: '', err: '', parked: true, held: 0, intents: 0, dust: dl, sold, offFail: null, legacy: false, forced: false, unknown: false, restored: null, run0: null, runFix: null });
       delete this.m.sid2; delete this.m.dev2; delete this.m.prog; delete this.m.offMk; this.save();
       this.needVerify = false; this.cache.clear();
       await this.app.mode(false).catch(() => null);
@@ -632,7 +649,7 @@ export class ModeCtl {
     const flag = this.flagOn();
     if (!flag && this.m.mode === 'on') {
       // pt-fence off --force (또는 누가 지움) → 서버는 바로 매매 멈춤
-      this.save({ mode: 'off', phase: 'idle', step: '', forced: true, parked: false });
+      this.save({ mode: 'off', phase: 'idle', step: '', forced: true, parked: false, restored: null });
       delete this.m.sid2; delete this.m.dev2; delete this.m.prog; delete this.m.run0; delete this.m.runFix; this.resumeFlatten = '';
       await this.app.mode(false).catch(() => null);
       await this.app.park().catch(() => null);
