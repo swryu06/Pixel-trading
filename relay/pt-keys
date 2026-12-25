@@ -7,6 +7,8 @@ set -eu
 F=/etc/pt-srv/secrets.json
 [ "$(id -u)" = 0 ] || { echo "sudo pt-keys 로 돌려 주세요"; exit 1; }
 id pt-srv >/dev/null 2>&1 || { echo "먼저 서버 설치 스크립트(srv-install.sh)를 돌려 주세요"; exit 1; }
+# 🔧 리허설 2회차(업그레이드): README '서버 모드 지우기' 뒤에는 pt-srv 사용자·이 도구는 남고 /etc/pt-srv 만 없음 → 영어 node 오류(ENOENT) 대신 알려 줌
+[ -d /etc/pt-srv ] || { echo "☁️ 서버 모드가 깔려 있지 않아요 (지웠거나 아직 설치 전) → 쓰려면 먼저 설치 한 줄: curl -fsSL https://swryu06.github.io/Pixel-trading/relay/srv-install.sh | sudo bash"; exit 1; }
 command -v node >/dev/null 2>&1 || { echo "node 가 없습니다. 설치 스크립트를 다시 돌려 주세요"; exit 1; }
 
 # Ctrl-C 면 바로 그만 (글자 보이기는 되돌림) · 아무것도 저장 안 함
@@ -92,9 +94,24 @@ if [ -n "$INST" ]; then
   exit 0
 fi
 
+# 🔁 v227 반복 검사 7: 서버 프로그램이 아직 안 깔렸으면(첫 설치가 중간에 끊김) 영어 오류 대신 알려 줌 (키는 저장됨)
+rs() {
+  # 🔧 리허설 fresh22: 서비스는 있어도 프로그램 파일이 없으면(첫 설치가 옮기기 전에 끊김) 다시 켜도 안 켜짐 → '다시 켬' 대신 설치 다시
+  if systemctl cat pt-srv.service >/dev/null 2>&1 && [ -f /opt/pt-srv/runner.mjs ]; then systemctl restart pt-srv; return 0; fi
+  echo "✅ 키 저장 · ⚠ 서버 프로그램(pt-srv)이 아직 안 깔렸어요 (설치가 중간에 끊겼을 수 있음)."
+  echo "   설치 결과 보기: sudo tail -n 40 /var/log/pt-srv-install.log → 설치를 다시 돌린 뒤 sudo pt-srv-status"
+  exit 1
+}
 if [ "$SAME" = 3 ]; then
   # 🔁 v227 반복 검사 4: 키는 그대로여도 서버 앱에 한 번 더 읽힘 (지난번에 앱이 답이 없어 못 읽었을 수 있음) · 서버 프로그램은 다시 켜지 않음
   KT=$(cat /etc/pt-srv/srv-token 2>/dev/null || true); R=''
+  # 🔧 리허설 2회차(업그레이드): 서버 프로그램이 꺼져 있으면(pt-srv-stop · --force 뒤) '답이 없어 · 1~2분 뒤 다시' 가 아니라 켬
+  #  (꺼진 채로는 아무도 손절을 안 봄 · 켜지면 키를 읽고 서버 모드가 켜져 있으면 이어서 매매) · 프로그램이 없으면 rs 가 '설치 다시'
+  if ! systemctl is-active --quiet pt-srv; then
+    rs
+    echo "✅ 키 그대로 · 꺼져 있던 서버 프로그램을 켰어요 (켜질 때 키를 읽어요) · 1~2분 뒤 sudo pt-srv-status"
+    exit 0
+  fi
   if systemctl is-active --quiet pt-srv; then R=$(printf 'X-PT-Srv: %s\n' "$KT" | curl -fsS --max-time 40 -X POST -H 'content-type: application/json' -H @- -d '{"cmd":"keys"}' http://127.0.0.1:8790/cmd 2>/dev/null || true); fi
   case "$R" in
     *'키 다시 읽음'*) echo "✅ 키 그대로 · 서버 앱이 키를 다시 읽음 (서버는 다시 켜지 않음)" ;;
@@ -108,14 +125,6 @@ fi
 #  🔁 v227 반복 검사: 앱이 다시 열리는 중이면 열릴 때 새 키를 읽음 (다시 켜지 않음) · 서버 프로그램이 답이 없을 때만 다시 켬
 #   ☁️ 서버가 매매 주인이면 다시 켜지 않음 (다시 켜는 동안 손절이 안 나감)
 TOK=$(cat /etc/pt-srv/srv-token 2>/dev/null || true)
-# 🔁 v227 반복 검사 7: 서버 프로그램이 아직 안 깔렸으면(첫 설치가 중간에 끊김) 영어 오류 대신 알려 줌 (키는 저장됨)
-rs() {
-  # 🔧 리허설 fresh22: 서비스는 있어도 프로그램 파일이 없으면(첫 설치가 옮기기 전에 끊김) 다시 켜도 안 켜짐 → '다시 켬' 대신 설치 다시
-  if systemctl cat pt-srv.service >/dev/null 2>&1 && [ -f /opt/pt-srv/runner.mjs ]; then systemctl restart pt-srv; return 0; fi
-  echo "✅ 키 저장 · ⚠ 서버 프로그램(pt-srv)이 아직 안 깔렸어요 (설치가 중간에 끊겼을 수 있음)."
-  echo "   설치 결과 보기: sudo tail -n 40 /var/log/pt-srv-install.log → 설치를 다시 돌린 뒤 sudo pt-srv-status"
-  exit 1
-}
 R=''; RC=0
 if systemctl is-active --quiet pt-srv; then R=$(printf 'X-PT-Srv: %s\n' "$TOK" | curl -fsS --max-time 40 -X POST -H 'content-type: application/json' -H @- -d '{"cmd":"keys"}' http://127.0.0.1:8790/cmd 2>/dev/null) || RC=$?; fi
 # 🔁 v227 반복 검사 4: 답이 늦음(28 = 시간 넘김)은 꺼짐이 아님 → 다시 켜기 전에 매매 주인을 봄 (아래 *)
@@ -123,8 +132,10 @@ if systemctl is-active --quiet pt-srv; then R=$(printf 'X-PT-Srv: %s\n' "$TOK" |
 case "$R" in
   *'키 다시 읽음'*) echo "✅ 키 저장 · 서버가 새 키를 읽음. 'sudo pt-srv-status' 로 확인하세요." ;;
   *'앱이 켜지면 넣어요'*) echo "✅ 키 저장 · 서버 앱이 다시 열리는 중이라 열릴 때 새 키를 읽어요. 1분 뒤 'sudo pt-srv-status' 로 확인하세요." ;;
-  '') rs
-      echo "✅ 키 저장 · 서버 프로그램이 답이 없어 다시 켬. 1분 뒤 'sudo pt-srv-status' 로 확인하세요." ;;
+  '') WAS=켜져; systemctl is-active --quiet pt-srv || WAS=꺼져
+      rs
+      if [ "$WAS" = 꺼져 ]; then echo "✅ 키 저장 · 꺼져 있던 서버 프로그램을 켰어요 (켜질 때 새 키를 읽어요). 1~2분 뒤 'sudo pt-srv-status' 로 확인하세요."
+      else echo "✅ 키 저장 · 서버 프로그램이 답이 없어 다시 켬. 1분 뒤 'sudo pt-srv-status' 로 확인하세요."; fi ;;
   *)
     # ☁️ v228: 서버 모드가 켜져 있으면(비트 파일) 서버가 매매 주인 → 다시 켜지 않음 (다시 켜는 1~2분 동안 손절 공백)
     #  꺼져 있으면 폰이 매매 주인 → 서버 프로그램을 다시 켜도 됨

@@ -21,7 +21,7 @@ test('🔧 fresh22: 프로그램 파일 없음(첫 설치 끊김) → pt-srv-sta
     const sd = path.join(D, 'opt'); mkdirSync(sd);
     const fake = path.join(D, 'systemctl');
     writeFileSync(fake, '#!/bin/sh\ncase "$*" in *"is-active pt-srv"*) echo inactive; exit 3;; *"is-active pt-relay"*) echo active;; esac\n', { mode: 0o755 });
-    const env = { PT_FLAG_DIR: fd, PT_SRV_URL: 'http://127.0.0.1:9', PT_TOKEN_FILE: path.join(D, 'none'), PT_SYSTEMCTL: fake, PT_SRV_DIR: sd };
+    const env = { PT_FLAG_DIR: fd, PT_SRV_URL: 'http://127.0.0.1:9', PT_TOKEN_FILE: path.join(D, 'none'), PT_SYSTEMCTL: fake, PT_SRV_DIR: sd, PT_ETC_DIR: D };
     let r = await runA('relay/pt-srv-status', [], env);
     assert.match(r.out, /서버 프로그램 파일이 없어요 .* sudo bash/);
     assert.doesNotMatch(r.out, /systemctl start pt-srv/);

@@ -17,6 +17,8 @@ for a in "$@"; do
 done
 go() {
   if [ -n "$REBOOT" ]; then echo "서버를 다시 시작해요 (1~2분 뒤 서버 프로그램이 스스로 켜짐)"; $SYSTEMCTL reboot
+  # 🔧 리허설 2회차(업그레이드): README '서버 모드 지우기' 뒤에 돌리면 영어 'Unit pt-srv.service not loaded' 로 실패 → 끌 것 없음
+  elif [ -z "${PT_SYSTEMCTL:-}" ] && [ "$(systemctl show -p LoadState --value pt-srv 2>/dev/null || true)" = not-found ]; then echo "ℹ 서버 프로그램(pt-srv)이 깔려 있지 않아요 (지웠거나 아직 설치 전) · 끌 것 없음"
   else $SYSTEMCTL stop pt-srv && echo "✅ 서버 프로그램 꺼짐 · 다시 켜기: sudo systemctl start pt-srv"; fi
 }
 if [ ! -f "$FLAG" ]; then

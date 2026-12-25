@@ -146,7 +146,7 @@ test('🔧 pt-srv-status: 서비스 줄 하나 (activating + 없음 두 줄 아�
     const fd = path.join(D, 'fence'); mkdirSync(fd);
     const fake = path.join(D, 'systemctl'); writeFileSync(fake, '#!/bin/sh\ncase "$*" in *"is-active pt-srv"*) echo activating; exit 3;; *"is-active pt-relay"*) echo active;; esac\n', { mode: 0o755 });
     const sd = path.join(D, 'opt'); mkdirSync(sd);
-    const env = { PT_FLAG_DIR: fd, PT_SRV_URL: R.url, PT_TOKEN_FILE: path.join(D, 'none'), PT_SYSTEMCTL: fake, PT_SRV_DIR: sd };
+    const env = { PT_FLAG_DIR: fd, PT_SRV_URL: R.url, PT_TOKEN_FILE: path.join(D, 'none'), PT_SYSTEMCTL: fake, PT_SRV_DIR: sd, PT_ETC_DIR: D };
     body = { ok: false, err: '앱 준비 중', v: 'srv-5.1', up: 90, mode: { on: false }, appFail: 3, appFailWhy: '인증서 문제' };
     let r = await runA('relay/pt-srv-status', [], env);
     assert.match(r.out, /^서비스: 켜지는 중 · 전달 서버: 켜짐$/m); assert.doesNotMatch(r.out, /^없음/m);
