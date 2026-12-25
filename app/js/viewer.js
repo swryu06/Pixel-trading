@@ -269,7 +269,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     const chip = el('srv-chip');
     if (chip) {
       chip.classList.toggle('hide', !V.on);
-      if (V.on) { const c = link.chip(); chip.textContent = c.t; chip.className = `chip srvchip srv-${c.k}`; const g = du?.get?.(); chip.title = g ? dataLine(g) : ''; }
+      if (V.on) { const c = link.chip(); const sh = String(c.t).split(' · ')[0]; if (chip.textContent !== sh) chip.textContent = sh; chip.className = `chip srvchip srv-${c.k}`; const g = du?.get?.(); chip.title = c.t + (g ? ` · ${dataLine(g)}` : ''); } // 📱 v228.2 머리 칩은 짧게 (☁️ 정상/느림/끊김 · 색으로 · 자세한 건 title·⚙) — 좁은 폰에서 제목을 덮지 않게
     }
     const bn = el('srv-banner');
     if (bn) {

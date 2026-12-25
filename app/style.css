@@ -893,3 +893,12 @@ p.sid{margin:0 0 4px}
 @keyframes fxpIn{0%{opacity:0;transform:translate(-50%,-11px) rotate(var(--rot,0deg)) scale(.55)}100%{opacity:1;transform:translate(-50%,-11px) rotate(var(--rot,0deg)) scale(1)}}
 @keyframes fxpOut{to{opacity:0;transform:translate(-50%,-11px) rotate(var(--rot,0deg)) scale(.7)}}
 @media(prefers-reduced-motion:reduce){.fxpill,.fxpill.out{animation:none}.officebox #overlay .o3layer{transition:none}}
+
+/* 📱 v228.2 좁은 폰 머리 줄: 제목이 버전·실전·☁️ 칩에 덮이지 않게 (제목은 안 줄임 · 칩이 줄어듦) · 서버 칩이 보이면 버전 알약은 숨김(⚙ 에 버전) */
+.bname{flex:none}
+.brand{flex:1 1 auto;min-width:0;overflow:hidden}
+.brand .ver,.brand .chip.srvchip{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 auto}
+@media (max-width:430px){.brand:has(#srv-chip:not(.hide)) #ver{display:none}}
+/* 📱 v228.2 상태 카드 머리: 긴 코인 이름이 '스캘핑 · 10분 주기' 와 겹치지 않게 (이름 먼저 · 넘치면 … ) */
+.st-h b{flex:0 1 auto;min-width:0;max-width:62%;overflow:hidden;text-overflow:ellipsis}
+.st-h .lbl{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis}

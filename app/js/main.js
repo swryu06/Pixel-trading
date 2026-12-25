@@ -733,7 +733,7 @@ function render(e = engine) {
   $('#b-start').classList.toggle('running', !!e.timer); $('#b-start').textContent = e.timer ? '● 근무 중' : '▶ 근무 시작';
   const hp = (() => { try { return hourPauseNow(cfg); } catch { return null; } })(); // 🕒 v173 증명된 나쁜 시간대
   { const hc = $('#hourchip'); if (hc) { hc.textContent = hp ? hp.chip || hp.why : ''; hc.title = hp ? hp.why : ''; hc.classList.toggle('hide', !hp); } } // 칩은 짧게 (머리 줄이 늘지 않게 · 긴 문장은 아래 줄)
-  $('#bar-msg').textContent = roW ? '🪟 다른 창이 매매 중 · 이 창은 보기만 (새 매수·주문·보유 저장 안 함 · 다른 창을 닫으면 이어받아요)'
+  if (!S.srvView()) $('#bar-msg').textContent = roW ? '🪟 다른 창이 매매 중 · 이 창은 보기만 (새 매수·주문·보유 저장 안 함 · 다른 창을 닫으면 이어받아요)'
     : !e.timer ? '근무 시작을 누르면 화면이 꺼지지 않고 직원들이 일합니다'
     : e.down ? downMsg(e.down) // 🚧 v170
     : e.busy ? '직원들이 분석 중입니다…'
