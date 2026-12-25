@@ -1,7 +1,8 @@
 #!/bin/sh
 # 🔑 24시간 매매 서버에 키 넣기:  sudo pt-keys
-# 입력한 글자는 화면에 안 보입니다. 비워 두고 Enter 를 누르면 예전 값을 그대로 둡니다.
-# 키는 /etc/pt-srv/secrets.json (pt-srv 만 읽기, 600) 에만 저장됩니다. 화면·로그에 절대 안 나옵니다.
+# 입력한 글자는 화면에 안 보입니다. 비워 두고 Enter 를 누르면 예전 값을 그대로 둡니다. Claude·텔레그램은 '-' 를 넣으면 지웁니다.
+# 키는 /etc/pt-srv/secrets.json (pt-srv 만 읽기, 600) 에 저장되고, 서버 앱 저장소(/var/lib/pt-srv, pt-srv 만 · 700)에도 들어갑니다.
+# 화면·로그·상태 응답에는 절대 안 나옵니다.
 set -eu
 F=/etc/pt-srv/secrets.json
 [ "$(id -u)" = 0 ] || { echo "sudo pt-keys 로 돌려 주세요"; exit 1; }
@@ -24,9 +25,9 @@ ask() {
 echo "빗썸 키 넣기 (글자가 안 보여도 입력되고 있어요)"
 ask "1/5 빗썸 Access Key";  PT_K_bithumbKey=$ANS
 ask "2/5 빗썸 Secret Key";  PT_K_bithumbSecret=$ANS
-ask "3/5 Claude API 키 (없으면 Enter)"; PT_K_claudeKey=$ANS
-ask "4/5 텔레그램 봇 토큰 (없으면 Enter · 🔁 서버가 매매하는 동안 매매·손절 알림을 받으려면 꼭)"; PT_K_tgToken=$ANS
-ask "5/5 텔레그램 채팅 ID (없으면 Enter)"; PT_K_tgChat=$ANS
+ask "3/5 Claude API 키 (없으면 Enter · 지우려면 -)"; PT_K_claudeKey=$ANS
+ask "4/5 텔레그램 봇 토큰 (없으면 Enter · 지우려면 - · 🔁 서버가 매매하는 동안 매매·손절 알림을 받으려면 꼭)"; PT_K_tgToken=$ANS
+ask "5/5 텔레그램 채팅 ID (없으면 Enter · 지우려면 -)"; PT_K_tgChat=$ANS
 PT_K_relayKey=$(cat /etc/pt-relay/key 2>/dev/null || true)
 export PT_K_bithumbKey PT_K_bithumbSecret PT_K_claudeKey PT_K_tgToken PT_K_tgChat PT_K_relayKey
 ANS=''
@@ -44,6 +45,7 @@ try { old = JSON.parse(fs.readFileSync(F, "utf8")) || {}; } catch {}
 const out = {};
 for (const k of ["bithumbKey", "bithumbSecret", "claudeKey", "tgToken", "tgChat", "relayKey"]) {
   const v = String(process.env["PT_K_" + k] || "").trim();
+  if (v === "-" && (k === "claudeKey" || k === "tgToken" || k === "tgChat")) continue; // 🔧 리허설: 넣었던 Claude·텔레그램 키 지우기
   if (v) out[k] = v; else if (typeof old[k] === "string" && old[k]) out[k] = old[k];
 }
 if (!out.bithumbKey || !out.bithumbSecret) { console.error("빗썸 Access Key 와 Secret Key 는 꼭 필요합니다. 다시 돌려 주세요."); process.exit(2); }
@@ -63,7 +65,7 @@ try {
     if (!same) process.exit(4);
     chk = "⚠ 지금 저장된 빗썸 키가 틀렸어요";
   } else chk = "⚠ 빗썸 키를 확인 못 함 (빗썸 " + r.status + ") · 저장은 함";
-} catch { chk = "⚠ 빗썸에 연결이 안 돼 키를 확인 못 함 · 저장은 함"; }
+} catch { chk = "⚠ 빗썸에 연결이 안 돼 키를 확인 못 함 · 저장은 함\n   → 빗썸 허용 IP 에 이 서버 IP 를 넣은 뒤 sudo pt-keys (Enter 만 5번) 로 다시 확인"; }
 console.log(chk);
 fs.writeFileSync(TMP, JSON.stringify(out), { mode: 0o600 });
 const has = k => out[k] ? "있음" : "없음";

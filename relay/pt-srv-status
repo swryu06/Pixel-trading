@@ -26,7 +26,11 @@ if [ "${1:-}" = --probe ]; then
   exit 0
 fi
 
-echo "서비스: $($SYSTEMCTL is-active pt-srv 2>/dev/null || echo 없음) · 전달 서버: $($SYSTEMCTL is-active pt-relay 2>/dev/null || echo 없음)"
+# 🔧 리허설: is-active 는 꺼진 상태를 찍고 0 이 아닌 코드로 끝남 → '|| echo 없음' 이 한 번 더 찍히지 않게 (값이 비었을 때만 '없음')
+S1=$($SYSTEMCTL is-active pt-srv 2>/dev/null); [ -n "$S1" ] || S1=없음
+S2=$($SYSTEMCTL is-active pt-relay 2>/dev/null); [ -n "$S2" ] || S2=없음
+echo "서비스: $S1 · 전달 서버: $S2"
+if [ ! -f "${PT_SRV_DIR:-/opt/pt-srv}/runner.mjs" ]; then echo "⚠ 서버 프로그램 파일이 없어요 (설치가 중간에 끊겼어요) → 설치 한 줄을 다시 돌려 주세요: curl -fsSL https://swryu06.github.io/Pixel-trading/relay/srv-install.sh | sudo bash"; fi
 MEM=$($SYSTEMCTL show pt-srv -p MemoryCurrent --value 2>/dev/null || echo '')
 case "$MEM" in ''|*[!0-9]*) ;; *) echo "앱 메모리: $((MEM / 1048576))MB" ;; esac
 free -m 2>/dev/null | awk '/^Mem:/{print "서버 메모리: " $3 "/" $2 "MB 사용"} /^Swap:/{print "스왑: " $3 "/" $2 "MB"}'
@@ -40,9 +44,13 @@ else
   printf '%s' "$J" | node -e '
 let s = ""; process.stdin.on("data", d => s += d).on("end", () => {
   let o; try { o = JSON.parse(s); } catch { return console.log("앱: 응답을 못 읽음"); }
-  if (!o.ok) console.log("앱: " + (o.err || "준비 중") + " · 켜진 지 " + Math.round((o.up || 0) / 60) + "분");
-  else {
-    const age = o.beatAt ? Math.round((Date.now() - o.beatAt) / 1000) + "초 전" : "없음";
+  if (!o.ok) {
+    console.log("앱: " + (o.err || "준비 중") + " · 켜진 지 " + Math.round((o.up || 0) / 60) + "분");
+    // 🔧 리허설: 앱 열기에 실패했으면 요약 줄에 (원인은 아래 최근 기록에만 있었음 · 서버 프로그램이 몇 분 간격으로 다시 시도)
+    if (+o.appFail >= 1) console.log(`⚠ 앱을 못 열어요 (${+o.appFail}번 실패 · ${o.appFailWhy || "원인 모름"} · 저절로 다시 시도 중) → GitHub 접속 문제일 수 있어요 · 10분 뒤 다시 확인 (서버 모드가 꺼져 있으면 폰이 매매하니 괜찮아요)`);
+  } else {
+    // 근무가 꺼져 있으면 엔진 틱이 없음 (정상) → 늘어나는 초를 보여 주지 않음
+    const age = !o.running ? "- (근무 꺼짐 · 정상)" : o.beatAt ? Math.round((Date.now() - o.beatAt) / 1000) + "초 전" : "없음";
     console.log(`앱 ${o.ver || ""} · 프로그램 ${o.v || "?"} · 켜진 지 ${Math.round((o.up || 0) / 60)}분 · 마지막 틱 ${age}`);
     console.log(`근무 ${o.running ? "켜짐" : "꺼짐"} · 오토 ${o.auto ? "켜짐" : "꺼짐"} · 새 매수 ${o.paused ? "멈춤" : "가능"} · 실전/가상 ${o.tradeMode || "?"}`);
     console.log(`자산 ${Math.round(o.equity || 0).toLocaleString()}원 · 오늘 ${Math.round(o.dayPnl || 0).toLocaleString()}원 · 보유 ${(o.positions || []).length}개`);

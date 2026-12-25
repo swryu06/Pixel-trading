@@ -113,7 +113,7 @@ import { dueDay, grState, dailyTick, manualReview, makePlayer, grCard, scriptHea
 import { isSrvHost, makeSrvHost, restoreRun, makeEmit } from './srvhost.js'; // ☁️ v226 서버 쪽 고리 (서버에서 24시간) · ☁️ v228 proto 2 (사건 보내기)
 import { makeViewer, VMSG } from './viewer.js'; // ☁️ v228 서버 모드: 보기만 폰 (실시간 · 버튼은 서버로)
 import { makeDataUse, dataLine } from './datause.js'; // 📶 v228 데이터 사용량
-import { loadOn, SM_MSG, fenceNow } from './srvmode.js'; // ☁️ v228 서버 모드 켜기·끄기
+import { loadOn, SM_MSG, fenceNow, SRV_INSTALL_CMD } from './srvmode.js'; // ☁️ v228 서버 모드 켜기·끄기
 import { viewOn, srvUrl, localStartGate, mountSrvView, phoneGuardStep, FORCE_ASK } from './srvview.js'; // ☁️ v226 폰 서버 보기 · 두 군데 매매 막기
 import { setupSettingsUI } from './settingsui.js'; // ⚙ v177 설정 화면 정리 (묶음·접기·찾기·바뀐 것만 보기 · 칸 이름·값은 그대로)
 // 💽 v180 큰 저장소(IndexedDB)의 기록을 메모리로 다 읽은 뒤에 시작 (엔진·회의보다 먼저 · 못 열면 4초 안에 예전대로 폰 저장소)
@@ -1629,6 +1629,14 @@ $('#news-cmd').onclick = () => {
   const ok = copyText(NEWS_UPDATE_CMD, ta);
   if (!ok) navigator.clipboard?.writeText?.(NEWS_UPDATE_CMD).catch(() => {});
   out.textContent = (ok ? '✓ 복사했습니다. ' : '') + 'SSH 화면에 붙여 넣고 Enter → "업데이트완료"가 나오면 끝입니다.\n' + NEWS_UPDATE_CMD;
+  beep(SFX.tap, 0.03);
+};
+// 🔧 v228 설치 리허설: 서버 모드 설치 한 줄 + 다음 순서 (README 에만 있었음)
+if ($('#srv-cmd')) $('#srv-cmd').onclick = () => {
+  const out = $('#srv-cmd-out'), ta = $('#relay-script');
+  const ok = copyText(SRV_INSTALL_CMD, ta);
+  if (!ok) navigator.clipboard?.writeText?.(SRV_INSTALL_CMD).catch(() => {});
+  out.textContent = (ok ? '✓ 복사했습니다. ' : '') + '브라우저 SSH 에 붙여 넣고 Enter (몇 분) → ✅ 가 나오면:\n1. sudo pt-keys (빗썸 키 · 글자는 안 보여요)\n2. 1~2분 뒤 sudo pt-srv-status\n3. 여기 ⚙ ☁️ 서버 모드 켜기\n' + SRV_INSTALL_CMD;
   beep(SFX.tap, 0.03);
 };
 $('#news-test').onclick = async () => {

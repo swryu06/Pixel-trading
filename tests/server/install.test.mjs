@@ -78,7 +78,7 @@ test('🧰 설치: srv-5.1 파일 묶음 · 펜스 토큰(없을 때만 · 줄�
   assert.match(s, /chown pt-srv:pt-srv \/etc\/pt-srv\/fence-token && chmod 600/);
   assert.match(s, /chown root:pt-relay \/etc\/pt-relay\/fence-token && chmod 640/);
   assert.match(s, /cmp -s \/etc\/pt-srv\/fence-token \/etc\/pt-relay\/fence-token/);
-  assert.match(s, /chown pt-srv:pt-relay "\$FDIR" && chmod 750 "\$FDIR"/);
+  assert.match(s, /chown pt-srv:pt-relay "\$FDIR" && chmod 2750 "\$FDIR"/, "🔧 리허설: setgid → 새 mode-on 도 pt-relay 무리");
   assert.match(s, /PT_FLAG_DIR="\$FDIR" PT_FENCE_TOKEN_FILE=\/etc\/pt-relay\/fence-token [^\n]*PT_FB_LOG="\$CK\/phone\.log"/);
   assert.match(s, /http:\/\/127\.0\.0\.1:8791\/j/); assert.match(s, /\[ "\$C" = 200 \]/);
   assert.match(s, /ExecStart=\/usr\/local\/bin\/pt-srv-status --probe/); assert.match(s, /OnUnitActiveSec=1min/);

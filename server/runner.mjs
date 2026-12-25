@@ -39,6 +39,9 @@ let masks = []; // 거울·상태·스트림에서 가릴 진짜 키만
 let tg = null; // 텔레그램 (서버 알림용, 키 파일에서)
 let hasKeys = false;
 let reboot = false;
+// 🔧 설치 리허설: 앱 열기 연달은 실패 수 · 종류 (pt-srv-status 요약 줄 · 값 대신 종류만)
+let appFail = 0, appFailWhy = '';
+const failKind = e => { const t = short(e); return /ERR_CERT|certificate/i.test(t) ? '인증서 문제' : /ERR_NAME|ERR_CONNECTION|ERR_INTERNET|ERR_ADDRESS|ERR_TIMED_OUT|Timeout|timeout/i.test(t) ? '연결 안 됨' : /ERR_HTTP|404|50\d/.test(t) ? '앱 주소 오류' : '기타'; };
 const snapKeep = new SnapKeep(); // 페이지가 답 없을 때 스트림 snap 에 씀 (마지막 snap + 그 뒤 st · 6회차)
 
 const log = s => console.log(redactValues(s, values).slice(0, 300));
@@ -61,6 +64,8 @@ function readSecrets() {
     values = secretValues(o);
     masks = maskValues(o);
     hasKeys = !!(o.bithumbKey && o.bithumbSecret);
+    // 🔧 설치 리허설: pt-keys 에서 '-' 로 지운 Claude·텔레그램 칸은 앱에도 빈 값으로 (안 보내면 앱이 예전 값을 계속 씀) · 빗썸 키가 있는 파일일 때만
+    if (hasKeys) for (const k of ['claudeKey', 'tgToken', 'tgChat']) if (typeof o[k] !== 'string') o[k] = '';
     tg = o.tgToken && o.tgChat ? { token: o.tgToken, chat: o.tgChat } : null;
     return o;
   } catch (e) {
@@ -215,7 +220,9 @@ async function afterOpen() {
     const lease = legacyLease();
     const st = await bridge.status().catch(() => null);
     const d = ctl.legacy({ status: st, lease });
-    if (d) { log(`예전 설치 → 서버 모드 ${d === 'on' ? '켜짐 (서버가 이어서)' : '꺼짐 (폰이 매매)'}`); dropLegacy(); }
+    // 🔧 설치 리허설: 새 서버(예전 근무·보유·lease 없음)는 '새 설치' 로
+    const was = d === 'on' || lease || st?.running || (Array.isArray(st?.positions) && st.positions.length) ? '예전 설치' : '새 설치';
+    if (d) { log(`${was} → 서버 모드 ${d === 'on' ? '켜짐 (서버가 이어서)' : '꺼짐 (폰이 매매)'}`); dropLegacy(); }
   }
   if (ctl.m.legacy && existsSync(path.join(LIB, 'lease.json'))) dropLegacy(); // 설치가 미리 켠 경우 (v227 주인 server)
   if (ctl.shouldTrade() && ctl.resumeFlatten) {
@@ -272,7 +279,9 @@ async function openPage(why) {
     opening = false;
     await afterOpen();
     log('앱 켜짐');
+    appFail = 0; appFailWhy = '';
   } catch (e) {
+    appFail++; appFailWhy = failKind(e);
     log('앱 열기 실패: ' + short(e));
   } finally { opening = false; }
 }
@@ -475,7 +484,7 @@ function serve(token) {
       bridge, mode: ctl, hub, cids, mirror, up: () => Math.round((Date.now() - T0) / 1e3), reload, update, keys, hold,
       newVer: () => (newV && loadedV && newV !== loadedV ? newV : ''), values: masks, token, tg: () => !!tg, hasKeys: () => hasKeys,
       proto: () => proto, pageUp: pageAlive,
-      extra: () => ({ audit: audits.last, reboot, mem: memInfo(), stream: hub.stats() }),
+      extra: () => ({ audit: audits.last, reboot, mem: memInfo(), stream: hub.stats(), ...(appFail ? { appFail, appFailWhy } : {}) }),
       ackAudit: m => audits.ack(m),
     });
     if (r.stream) { await hub.attach(req, res, r.stream); return; }

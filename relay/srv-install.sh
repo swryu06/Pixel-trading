@@ -48,6 +48,7 @@ fi
 pt_exit() {
   if command -v srv_unhold >/dev/null 2>&1; then srv_unhold || true; fi
   if [ -n "${TAILP:-}" ]; then sleep 2; kill "$TAILP" 2>/dev/null || true; fi
+  [ -n "${PT_APTCONF:-}" ] && rm -f "$PT_APTCONF"
   [ -n "${PT_LOCKD:-}" ] && rm -rf "$PT_LOCKD"; true
 }
 trap 'pt_exit' EXIT
@@ -55,6 +56,27 @@ echo "ℹ SSH 가 끊겨도 설치는 계속돼요 · 다시 접속해 결과 �
 # 🔁 v227 반복 검사 7: node 는 켜질 때 무시된 끊김 신호(HUP)를 다시 받게 되돌림 → npm·크롬 받기·크롬 시험·매매 주인 보기 같은 node 단계는
 #  새 세션(setsid -w)에서 돌려 SSH 가 끊겨도 안 죽게 (setsid 가 없거나 -w 를 모르면 그대로)
 if command -v setsid >/dev/null 2>&1 && setsid --help 2>&1 | grep -q -- '--wait'; then nh() { setsid -w "$@"; }; else nh() { "$@"; }; fi
+# 🔧 v228 설치 리허설: apt 가 잠겨 있으면(처음 켠 우분투의 자동 업데이트) 바로 영어 오류로 멈추지 않고 10분까지 기다림
+#  APT_CONFIG 로 이 설치 안의 apt-get 에만 (playwright --with-deps 가 부르는 apt-get 도) · 시스템 설정은 안 바꿈
+if command -v apt-get >/dev/null 2>&1; then
+  PT_APTCONF=$(mktemp); printf 'DPkg::Lock::Timeout "600";\n' > "$PT_APTCONF"; export APT_CONFIG="$PT_APTCONF"
+fi
+apt_fail() { echo "❌ 우분투 패키지 설치(apt-get $1)가 안 됐어요 → 우분투 자동 업데이트 중이거나 인터넷 문제일 수 있어요 · 5~10분 뒤 다시 돌려 주세요 (계속 안 되면 이 화면을 캡처해 보여 주세요)"; exit 1; }
+apt_run() { apt-get -o DPkg::Lock::Timeout=600 "$@" || apt_fail "$1"; }
+# 강제로 끊긴 설치(재부팅·메모리 부족) 뒤 남은 'dpkg was interrupted' 를 먼저 끝냄 · 잠겨 있으면 10분까지 기다림
+apt_fix() {
+  command -v dpkg >/dev/null 2>&1 || return 0
+  AF=0
+  while ! dpkg --configure -a >/dev/null 2>"$INSTLOG.dpkg"; do
+    if grep -qi lock "$INSTLOG.dpkg" && [ "$AF" -lt 60 ]; then
+      [ "$AF" = 0 ] && echo "⏳ 우분투 자동 업데이트가 끝나길 기다려요 (10분까지)"
+      AF=$((AF + 1)); sleep 10
+    else
+      echo "⚠ 끊겼던 우분투 패키지 설치를 마저 끝내지 못했어요 (계속 진행 · 아래에서 멈추면 이 화면을 캡처)"; break
+    fi
+  done
+  rm -f "$INSTLOG.dpkg"
+}
 VER=srv-5.1  # runner.mjs · lib.mjs · mode.mjs · stream.mjs · mirror.mjs · synccore.mjs · package.json 의 pt-srv-ver 와 같아야 함
 FDIR=/var/lib/pt-fence
 
@@ -62,6 +84,7 @@ FDIR=/var/lib/pt-fence
 #  서버 모드 꺼짐 = 폰이 매매 주인 → 그대로 다시 깔아도 됨 · 꼭 필요하면 PT_FORCE=1
 #  예전 설치도 봄: v227 (/etc/pt-relay/fence-on + lease.json 주인 server) · v226 (서버 앱이 실전 근무·보유)
 #  보유를 알 수 없으면(답이 늦음·앱 준비 중) 켜진 비트만으로 멈춤 · 서버 프로그램이 아예 안 돌면(연결 안 됨) 진행 (어차피 아무도 손절을 안 봄 · 다시 켜야 봄)
+#  🔧 리허설: 비트가 꺼져 있고 서버 프로그램(srv-5.x)이 '서버 모드 꺼짐' 이라고 답하면 앱이 준비 중이어도 진행 (서버는 매매 안 함 · 앱이 안 열리는 문제를 다시 깔기로 고칠 수 있게)
 srv_busy() {  # 0 = 지금 다시 켜면 손절이 빔 (BUSY = on · legacy · v226 · unknown)
   BUSY=''; NH=''; command -v nh >/dev/null 2>&1 && NH=nh
   [ "${PT_FORCE:-}" != 1 ] && command -v node >/dev/null 2>&1 || return 1
@@ -70,7 +93,7 @@ srv_busy() {  # 0 = 지금 다시 켜면 손절이 빔 (BUSY = on · legacy · v
   TOK0=$(cat /etc/pt-srv/srv-token 2>/dev/null || true)
   RC0=0; J0=$(printf 'X-PT-Srv: %s\n' "$TOK0" | curl -fsS --max-time 10 -H @- http://127.0.0.1:8790/status 2>/dev/null) || RC0=$?
   # 판단 (install.test.mjs 가 이 node 부분을 떼서 표대로 돌려 봄) · node 가 죽으면 모름 = 멈춤
-  BUSY=$(printf '%s' "$J0" | PT_ON="$ON" PT_LG="$LG" PT_RC="$RC0" PT_LEASE=/var/lib/pt-srv/lease.json $NH node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { let j = null; try { j = JSON.parse(s); } catch {} let l = null; try { l = JSON.parse(require("fs").readFileSync(process.env.PT_LEASE, "utf8")); } catch {} const on = process.env.PT_ON === "1", lg = process.env.PT_LG === "1", rc = +process.env.PT_RC || 0; const ok = !!(j && j.ok === true); const pos = ok && Array.isArray(j.positions) && j.positions.length > 0; const busy = ok && (pos || (Number.isInteger(j.intents) && j.intents > 0)); const iu = ok && !Number.isInteger(j.intents); const odd = (!j && rc !== 0 && rc !== 7) || (j && !ok); let o = ""; if (on) { if (busy || odd || iu) o = "on"; } else if (lg) { if (l && l.holder === "server" && (busy || odd)) o = "legacy"; } else if (ok) { if (j.running && (j.tradeMode || j.mode) === "live" && pos) o = "v226"; } else if (odd) o = "unknown"; process.stdout.write(o); });' 2>/dev/null) || BUSY=unknown
+  BUSY=$(printf '%s' "$J0" | PT_ON="$ON" PT_LG="$LG" PT_RC="$RC0" PT_LEASE=/var/lib/pt-srv/lease.json $NH node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { let j = null; try { j = JSON.parse(s); } catch {} let l = null; try { l = JSON.parse(require("fs").readFileSync(process.env.PT_LEASE, "utf8")); } catch {} const on = process.env.PT_ON === "1", lg = process.env.PT_LG === "1", rc = +process.env.PT_RC || 0; const ok = !!(j && j.ok === true); const pos = ok && Array.isArray(j.positions) && j.positions.length > 0; const busy = ok && (pos || (Number.isInteger(j.intents) && j.intents > 0)); const iu = ok && !Number.isInteger(j.intents); const odd = (!j && rc !== 0 && rc !== 7) || (j && !ok); let o = ""; if (on) { if (busy || odd || iu) o = "on"; } else if (lg) { if (l && l.holder === "server" && (busy || odd)) o = "legacy"; } else if (ok) { if (j.running && (j.tradeMode || j.mode) === "live" && pos) o = "v226"; } else if (odd && !(j && /^srv-/.test(String(j.v || "")) && j.mode && j.mode.on === false)) o = "unknown"; process.stdout.write(o); });' 2>/dev/null) || BUSY=unknown
   [ -n "$BUSY" ]
 }
 srv_guard() {  # $1 = 기다릴 초 (5초마다 다시 봄 · 그사이 보유가 0 이 되면 진행)
@@ -178,25 +201,50 @@ MEMHIGH=$((${RAM:-0} * 50 / 100)); [ "$MEMHIGH" -ge 700 ] || MEMHIGH=700
 MEMMAX=$((${RAM:-0} * 70 / 100)); [ "$MEMMAX" -ge 850 ] || MEMMAX=850
 echo "앱 메모리 한도: ${MEMHIGH}MB 부터 느리게 · ${MEMMAX}MB 에서 끊김"
 
-# 2) Node 20 이상
+# 🔁 v227 반복 검사 6: 우분투 needrestart 가 라이브러리 업데이트(이 설치의 Node·--with-deps · 매일 자동 업데이트) 뒤 pt-srv 를 몰래 다시 켜지 않게
+#  (서버가 매매 주인일 때 다시 켜지면 그동안 손절이 안 나감 · 다시 켜기는 대표님이 폰으로 넘겨받은 뒤 직접) · 🔧 리허설: Node 단계 앞으로 (첫 apt 부터)
+if [ "$PKG" = apt ] && { [ -d /etc/needrestart ] || command -v needrestart >/dev/null 2>&1; }; then
+  mkdir -p /etc/needrestart/conf.d
+  printf '%s\n' '# 픽셀 트레이딩: 서버가 매매 주인일 때 손절이 비지 않게 자동으로 다시 켜지 않음' '$nrconf{override_rc}{qr(^pt-srv\.service$)} = 0;' '$nrconf{override_rc}{qr(^pt-relay\.service$)} = 0;' > /etc/needrestart/conf.d/pt.conf
+fi
+
+# 2) Node 20 이상 + npm (새로 깔 때는 Node 22 · NodeSource)
+#  🔧 v228 설치 리허설: 'curl | bash' 는 curl 이 실패해도 0 → 우분투의 옛 nodejs(12·18, npm 없음)가 몰래 깔리고 엉뚱한 'npm ci 못 받음' 으로 멈췄음
+#   → 설치 스크립트를 파일로 받아 확인 · NodeSource 저장소가 생겼을 때만 nodejs 설치 · 끝나면 주 버전 20 이상과 npm 을 확인 · 아니면 한국어로 멈춤
+NODE_SETUP=22
+node_fail() { echo "❌ Node 설치 실패 ($1) → 10분 뒤 다시 돌려 주세요 · 계속 안 되면 이 화면을 캡처해 보여 주세요"; exit 1; }
+node_major() { if command -v node >/dev/null 2>&1; then node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0; else echo 0; fi; }
 say "Node 설치 확인"
-NODE_MAJOR=0
-if command -v node >/dev/null 2>&1; then NODE_MAJOR=$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0); fi
-if [ "$NODE_MAJOR" -lt 20 ]; then
+NODE_MAJOR=$(node_major)
+if [ "$NODE_MAJOR" -lt 20 ] || ! command -v npm >/dev/null 2>&1; then
+  NSF=$(mktemp)
   case "$PKG" in
     apt)
-      apt-get update -y
-      apt-get install -y ca-certificates curl gnupg
-      curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
-      apt-get install -y nodejs ;;
+      apt_fix
+      apt_run update -y
+      apt_run install -y ca-certificates curl gnupg
+      curl -fsSL --retry 3 "https://deb.nodesource.com/setup_${NODE_SETUP}.x" -o "$NSF" || { rm -f "$NSF"; node_fail "NodeSource 에 연결이 안 돼요"; }
+      bash "$NSF" || { rm -f "$NSF"; node_fail "NodeSource 설정 스크립트가 실패했어요"; }
+      rm -f "$NSF"
+      grep -rqs 'deb.nodesource.com' "${PT_APT_SRC:-/etc/apt/sources.list.d}" || node_fail "NodeSource 저장소가 안 생겼어요"
+      # 우분투의 옛 nodejs (12·18) 와 그 라이브러리를 먼저 지움 (NodeSource nodejs 와 파일이 겹쳐 dpkg 오류가 나지 않게)
+      OLDN=$(dpkg-query -W -f='${Package} ${Status}\n' nodejs nodejs-doc libnode-dev 'libnode[0-9]*' 2>/dev/null | awk '/ installed$/{print $1}' | tr '\n' ' ')
+      if [ -n "$OLDN" ] && [ "$NODE_MAJOR" -lt 20 ]; then echo "옛 Node 지움: $OLDN"; apt_run remove -y $OLDN; fi
+      apt_run install -y nodejs ;;
     dnf|yum)
-      curl -fsSL https://rpm.nodesource.com/setup_20.x | bash -
-      $PKG install -y nodejs ;;
-    *) echo "패키지 관리자를 못 찾음. Node 20 을 직접 설치한 뒤 다시 돌려 주세요."; exit 1 ;;
+      curl -fsSL --retry 3 "https://rpm.nodesource.com/setup_${NODE_SETUP}.x" -o "$NSF" || { rm -f "$NSF"; node_fail "NodeSource 에 연결이 안 돼요"; }
+      bash "$NSF" || { rm -f "$NSF"; node_fail "NodeSource 설정 스크립트가 실패했어요"; }
+      rm -f "$NSF"
+      $PKG install -y nodejs || node_fail "nodejs 패키지를 못 깔았어요" ;;
+    *) rm -f "$NSF"; echo "패키지 관리자를 못 찾음. Node 20 이상을 직접 설치한 뒤 다시 돌려 주세요."; exit 1 ;;
   esac
+  hash -r 2>/dev/null || true
+  NODE_MAJOR=$(node_major)
+  [ "$NODE_MAJOR" -ge 20 ] || node_fail "깔린 Node 가 $(node -v 2>/dev/null || echo 없음) 이에요 (20 이상 필요)"
+  command -v npm >/dev/null 2>&1 || node_fail "npm 이 없어요"
 fi
 NODE=$(command -v node)
-echo "Node $($NODE -v)"
+echo "Node $($NODE -v) · npm $(npm -v 2>/dev/null || echo '?')"
 
 # 3) 사용자 · 폴더 (키 폴더·앱 저장소는 pt-srv 만 읽음)
 say "폴더 만들기"
@@ -205,8 +253,10 @@ mkdir -p "$DIR" /var/lib/pt-srv /etc/pt-srv
 chown pt-srv:pt-srv /var/lib/pt-srv && chmod 700 /var/lib/pt-srv
 chown root:pt-srv /etc/pt-srv && chmod 750 /etc/pt-srv
 # ☁️ 서버 모드 비트 폴더: runner(pt-srv)가 쓰고 전달 서버(Caddy, pt-relay)는 읽기만 (mode-on 이 있으면 서버가 매매)
+#  🔧 v228 설치 리허설: setgid(2750) → runner 가 새로 쓰는 mode-on 도 pt-relay 무리 (없으면 pt-srv 무리 640 이라 Caddy 가 못 읽어
+#   비트가 '꺼짐'으로 보임 → 폰 매수는 통과 · 서버 주문·손절 매도는 409)
 mkdir -p "$FDIR"
-chown pt-srv:pt-relay "$FDIR" && chmod 750 "$FDIR"
+chown pt-srv:pt-relay "$FDIR" && chmod 2750 "$FDIR"
 if [ -f "$FDIR/mode-on" ]; then chown pt-srv:pt-relay "$FDIR/mode-on" && chmod 640 "$FDIR/mode-on"; fi
 # 🔁 Caddy 예비 기록 폴더: 전달 서버(Caddy, pt-relay)가 쓰고 runner(pt-srv)는 읽기만 (새 파일도 pt-srv 무리 · 2750)
 mkdir -p /var/lib/pt-relay/fence-log
@@ -230,7 +280,9 @@ NEXT="$DIR.next"
 PT_FILES="runner.mjs lib.mjs mode.mjs stream.mjs mirror.mjs synccore.mjs package.json package-lock.json"
 rm -rf "$NEXT"; mkdir -p "$NEXT"
 for f in $PT_FILES; do mv "$TMPD/$f" "$NEXT/$f"; done
-stage_fail() { rm -rf "$NEXT"; echo "❌ $1 → 새 프로그램으로 바꾸지 않았어요 (지금 서버 프로그램은 그대로 · 인터넷 확인 뒤 다시 돌려 주세요)"; exit 1; }
+# 처음 설치면 '지금 서버 프로그램은 그대로' 대신 '아직 서버 프로그램 없음'
+keep_txt() { if [ -f "$DIR/runner.mjs" ]; then echo '지금 서버 프로그램은 그대로'; else echo '아직 서버 프로그램 없음'; fi; }
+stage_fail() { rm -rf "$NEXT"; echo "❌ $1 → 새 프로그램으로 바꾸지 않았어요 ($(keep_txt) · 인터넷 확인 뒤 다시 돌려 주세요)"; exit 1; }
 srv_swap() {  # 준비된 새 프로그램으로 바꿈 · 예전 것은 $DIR/.prev 에 (켜지지 않으면 되돌림)
   [ -d "$NEXT" ] || return 0
   # 🔁 v227 반복 검사 6: 바꾸기 전에 새 프로그램이 다 있는지 봄 · 중간에 실패하면 예전 것을 되돌리고 한국어로 알림 (set -e 로 반쯤 바꾼 채 끝나지 않게)
@@ -302,13 +354,8 @@ say "크롬 설치 (몇 분 걸림)"
 cd "$NEXT"
 nh npm ci --omit=dev --no-audit --no-fund || stage_fail "프로그램 묶음(npm ci)을 못 받았어요"
 if [ "$PKG" = apt ]; then
-  # 🔁 v227 반복 검사 6: 우분투 needrestart 가 라이브러리 업데이트(이 설치의 --with-deps · 매일 자동 업데이트) 뒤 pt-srv 를 몰래 다시 켜지 않게
-  #  (서버가 매매 주인일 때 다시 켜지면 그동안 손절이 안 나감 · 다시 켜기는 대표님이 폰으로 넘겨받은 뒤 직접)
-  if [ -d /etc/needrestart ] || command -v needrestart >/dev/null 2>&1; then
-    mkdir -p /etc/needrestart/conf.d
-    printf '%s\n' '# 픽셀 트레이딩: 서버가 매매 주인일 때 손절이 비지 않게 자동으로 다시 켜지 않음' '$nrconf{override_rc}{qr(^pt-srv\.service$)} = 0;' '$nrconf{override_rc}{qr(^pt-relay\.service$)} = 0;' > /etc/needrestart/conf.d/pt.conf
-  fi
-  nh env NEEDRESTART_MODE=l npx playwright install --with-deps chromium || stage_fail "크롬을 못 받았어요"
+  apt_fix
+  nh env NEEDRESTART_MODE=l npx playwright install --with-deps chromium || stage_fail "크롬(또는 크롬에 필요한 우분투 패키지)을 못 받았어요 · 우분투 자동 업데이트 중이면 5~10분 뒤"
 else
   # Amazon Linux 2023 등: 필요한 라이브러리를 하나씩 (이름 하나가 없어도 나머지는 깔리게)
   for p in nss atk at-spi2-atk cups-libs libdrm libxkbcommon libXcomposite libXdamage libXrandr libXfixes mesa-libgbm pango alsa-lib libXScrnSaver gtk3; do
@@ -324,7 +371,7 @@ say "크롬 켜지는지 시험"
 if ! nh runuser -u pt-srv -- env HOME=/var/lib/pt-srv PLAYWRIGHT_BROWSERS_PATH="$DIR/browsers" "$NODE" -e '
 import("playwright").then(async ({ chromium }) => { const b = await chromium.launch({ args: ["--disable-gpu", "--disable-dev-shm-usage"] }); await b.close(); console.log("크롬 OK"); }).catch(e => { console.error(String(e.message || e).split("\n").slice(0, 6).join("\n")); process.exit(1); });' ; then
   rm -rf "$NEXT"
-  echo "❌ 크롬이 안 켜져요. 위 글을 캡처해서 보여 주세요. (Ubuntu 22.04 이상 · 1GB 이상 요금제 권장) · 지금 서버 프로그램은 그대로예요"; exit 1
+  echo "❌ 크롬이 안 켜져요. 위 글을 캡처해서 보여 주세요. (Ubuntu 22.04 이상 · 1GB 이상 요금제 권장) · $(keep_txt)"; exit 1
 fi
 
 cd /  # 준비 폴더는 다시 켜기 앞에서 옮겨짐
@@ -336,6 +383,8 @@ cat > /etc/systemd/system/pt-srv.service <<UNIT
 Description=Pixel Trading 24h trading server (headless app)
 After=network-online.target pt-relay.service
 Wants=network-online.target
+# 프로그램 파일이 없으면(첫 설치가 옮기기 전에 끊김) 5초마다 실패하며 다시 켜지 않음 · pt-srv-status 가 '설치 다시' 를 알려 줌
+ConditionPathExists=$DIR/runner.mjs
 [Service]
 User=pt-srv
 Group=pt-srv
@@ -393,12 +442,12 @@ AccuracySec=10s
 WantedBy=timers.target
 UNIT
 systemctl daemon-reload
-systemctl enable pt-srv.service >/dev/null 2>&1
+# pt-srv 는 서버 프로그램을 옮기고 /status 가 답한 뒤에 enable (아래 7) · 감시 타이머는 꺼진 서비스는 안 건드림
 systemctl enable --now pt-srv-watch.timer >/dev/null 2>&1 || echo "⚠ 감시 타이머를 못 켰어요 (서버는 그대로 돎)"
 
 # ☁️ v228 보안 업데이트만 자동 (자동 다시 시작은 안 함 · 크롬·node·Caddy 는 빼고) · 다시 시작이 필요하면 서버가 텔레그램으로 알림
 if [ "$PKG" = apt ]; then
-  [ -x /usr/bin/unattended-upgrade ] || apt-get install -y unattended-upgrades >/dev/null 2>&1 || echo "⚠ 자동 보안 업데이트를 못 깔았어요"
+  [ -x /usr/bin/unattended-upgrade ] || apt-get -o DPkg::Lock::Timeout=600 install -y unattended-upgrades >/dev/null 2>&1 || echo "⚠ 자동 보안 업데이트를 못 깔았어요"
   cat > /etc/apt/apt.conf.d/52pt-unattended <<'APT'
 // 픽셀 트레이딩: 보안 업데이트만 · 자동 다시 시작 안 함 (서버가 매매 중이면 손절 공백) · 크롬·node·Caddy 는 설치 스크립트로만
 Unattended-Upgrade::Allowed-Origins { "${distro_id}:${distro_codename}-security"; "${distro_id}ESMApps:${distro_codename}-apps-security"; "${distro_id}ESM:${distro_codename}-infra-security"; };
@@ -473,9 +522,13 @@ srv_swap
 systemctl restart pt-srv
 HELD=''  # 다시 켜진 서버 프로그램은 멈춤 없이 시작 (멈춤은 저장 안 됨)
 OK=''
+# 🔧 리허설: 새 프로그램이 켜지자마자 죽기를 되풀이하면(저절로 다시 켜짐 3번) 2분을 다 기다리지 않고 바로 되돌림
+SR0=$(systemctl show -p NRestarts --value pt-srv 2>/dev/null || echo 0); case "$SR0" in ''|*[!0-9]*) SR0=0 ;; esac
 for i in $(seq 1 40); do
   sleep 3
   if printf 'X-PT-Srv: %s\n' "$TOK" | curl -fsS --max-time 5 -H @- http://127.0.0.1:8790/status >/dev/null 2>&1; then OK=1; break; fi
+  SR=$(systemctl show -p NRestarts --value pt-srv 2>/dev/null || echo 0); case "$SR" in ''|*[!0-9]*) SR=$SR0 ;; esac
+  if [ $((SR - SR0)) -ge 3 ]; then echo "새 서버 프로그램이 켜지자마자 꺼져요 (${SR}번째 다시 켜짐)"; break; fi
 done
 if [ -z "$OK" ]; then
   echo "❌ 서버 프로그램이 안 켜져요. 최근 기록:"; journalctl -u pt-srv -n 15 --no-pager -o cat 2>/dev/null || true
@@ -488,6 +541,7 @@ if [ -z "$OK" ]; then
   exit 1
 fi
 rm -rf "$DIR/.prev"
+systemctl enable pt-srv.service >/dev/null 2>&1 || echo "⚠ 서버를 다시 켤 때 저절로 켜지게 못 했어요 (sudo systemctl enable pt-srv)"
 # 🔁 v227 반복 검사 5: 지금 도는 프로그램의 Playwright 를 크롬 목록(.links)에 적어 둠 (다음 설치의 정리가 이 크롬을 지우지 않게) → 그 뒤 예전 크롬만 정리
 if PWP="$DIR/node_modules/playwright-core" && [ -d "$PWP" ] && [ -d "$DIR/browsers" ]; then
   mkdir -p "$DIR/browsers/.links"
@@ -517,7 +571,8 @@ cat <<EOT
  2. 빗썸 → API 관리 → 허용 IP 에 $IP 가 있는지 확인 (출금 권한은 끄기)
  3. 폰 ⚙ 서버 고정 IP 가 $IP 인지 확인
  4. 라이트세일 → 서버 → 스냅샷 → 자동 스냅샷 켜기 (매일 · 시간은 새벽)
- 5. 폰 앱 새로 고침 → ⚙ ☁️ 서버 모드 켜기 (폰의 보유·기록을 서버로 옮기고 서버가 매매해요)
+ 5. 1~2분 뒤 sudo pt-srv-status → '앱 ... 켜진 지' 줄이 보이면 앱 켜짐 (⚠ 앱을 못 열어요 가 보이면 10분 뒤 다시 확인)
+ 6. 폰 앱 새로 고침 → ⚙ ☁️ 서버 모드 켜기 (폰의 보유·기록을 서버로 옮기고 서버가 매매해요)
 EOT
 if [ -n "$IPCHANGED" ]; then
   cat <<EOT
@@ -529,7 +584,7 @@ fi
 cat <<EOT
 
 ⚠ 라이트세일 고정 IP 는 붙인 채로 두세요 (IP 가 바뀌면 빗썸 주문이 막힘).
-⚠ 라이트세일 스냅샷에는 키가 들어 있어요. 남에게 주지 마세요.
+⚠ 라이트세일 스냅샷에는 키가 들어 있어요 (/etc/pt-srv/secrets.json · 서버 앱 저장소 /var/lib/pt-srv). 남에게 주지 마세요.
 
 상태 보기: sudo pt-srv-status
 다시 시작·업데이트: 서버 보유가 0 일 때 sudo pt-srv-stop --reboot · 설치 다시 (서버 모드는 켜진 채 · 빨리 하려면 폰에서 '새 매수 멈춤' 을 누르고 기다림)
