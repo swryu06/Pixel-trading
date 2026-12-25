@@ -86,7 +86,7 @@ import { imBoardText } from './instant.js'; // 🎯 v198 즉시 회의 현황 �
 import { fnCard, fnBoardText } from './funnel.js'; // 📉 v202 매수 깔때기
 import { clText } from './codelane.js'; // 📐 v202 코드 매수 한 줄
 import { huntCardHtml } from './hunt.js'; // 🔥 v219 하준 급등 사냥 카드
-import { deskCardHtml, deskLogHtml } from './deskui.js'; // 🎯 v212 전담 데스크 (유진 카드 · 📋 전담 일지)
+import { deskCardHtml, deskLogHtml, deskLightHtml } from './deskui.js'; // 🎯 v212 전담 데스크 (유진 카드 · 📋 전담 일지)
 import { staleText } from './stale.js'; // 😴 v202 제자리 정리 한 줄
 import { mjMax } from './multibuy.js'; // 🧾 v202
 import { leverCard, dnChip } from './levers.js';
@@ -303,7 +303,7 @@ function openSheet(k) {
   const t = n ? new Date(n.at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Seoul' }) : '';
   const safeUrl = u => /^https:\/\//.test(u || '') ? u : '';
   card.innerHTML = `<header><b id="sheet-name">${esc(nameOf(k))}</b><span>${esc(ROSTER[k] || '')}${t ? ' · ' + t + ' 조사' : ''}</span><button id="sheet-x" aria-label="닫기">✕</button></header>`
-    + jobSheetHtml(k) + (k === 'CHIEF' ? `<h4>🧑‍💼 최근 보고</h4>${chiefHtml(false)}` : '') + (k === 'DESK' ? `<h4>🎯 전담 코인</h4>${deskHtml()}` : '') + (k === 'TAPE' ? `<h4>🔥 급등 사냥</h4>${huntHtml()}` : '')
+    + jobSheetHtml(k) + (k === 'CHIEF' ? `<h4>🧑‍💼 최근 보고</h4>${chiefHtml(false)}` : '') + (k === 'DESK' ? `<h4>🎯 전담 코인</h4>${deskHtml()}` : '') + (k === 'WATCH' ? deskLightHtml(watchLt(), esc) : '') /* 📡 v226.30 지훈 작동 불빛 */ + (k === 'TAPE' ? `<h4>🔥 급등 사냥</h4>${huntHtml()}` : '')
     + (k === 'CHIEF' || k === 'DESK' ? '' : !n ? `<p class="none">아직 조사한 자료가 없어요. 근무를 시작하면 여기에 정리됩니다.</p>`
       : `${n.sid ? `<p class="sid">🧾 ${esc(n.sid)}</p>` : ''}<p class="sum">${esc(n.summary || '')}</p>` + (n.sections || []).map(sec => `<h4>${esc(sec.h)}</h4>` + (sec.items?.length
         ? `<ul>${sec.items.map(i => `<li>${esc(i.t || '')}${i.sub ? `<small>${esc(i.sub)}</small>` : ''}${i.body ? `<p>${esc(i.body)}</p>` : ''}${safeUrl(i.url) ? `<a href="${esc(i.url)}" target="_blank" rel="noopener">원문 보기 ↗</a>` : ''}</li>`).join('')}</ul>`
@@ -532,6 +532,7 @@ function chiefHtml(withBtn = true) {
 // 🎯 v212 유진 카드 (📌 고정 단추 → engine.deskPin)
 const DK_ST = { g: ['일하는 중', 'work'], y: ['대기', 'idle'], r: ['멈춤', 'idle'] }; // 🔧 v224 검사: 유진 카드 상태 = 불빛
 function deskLt() { try { const l = engine.deskLightNow?.() || null; office.deskLight = l?.k || ''; return l; } catch { return null; } } // 🟢 v224 유진 작동 불빛
+function watchLt() { try { const l = engine.watchLightNow?.() || null; office.watchLight = l?.k || ''; return l; } catch { return null; } } // 📡 v226.30 지훈 작동 불빛 (보유 감시 🟢 · 보유 없음 🟡 · 멈춤/가격 끊김 🔴)
 function deskHtml() { try { return deskCardHtml({ cfg: engine.cfg, ...(engine.deskS && !engine.deskRO?.() ? { ds: engine.deskS() } : {}) /* 🔧 v224 검사: 보기만 창은 매번 저장소에서 읽음 */, trades: J.trades(), names: engine.names || {}, esc, light: deskLt() }); } catch (e) { return `<p class="empty">전담 데스크 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
 function huntHtml() { try { return huntCardHtml({ cfg: engine.cfg, hs: engine.huntS?.(), trades: J.trades(), names: engine.names || {}, esc }); } catch (e) { return `<p class="empty">급등 사냥 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } // 🔥 v219
 function deskPinWire(box) { box?.querySelectorAll?.('[data-dkpin]').forEach(b => { b.onclick = () => { try { engine.deskPin?.(b.dataset.dkpin, b.dataset.on === '1'); } catch { /* 화면만 */ } openSheet('DESK'); }; }); }
@@ -675,7 +676,7 @@ window.__engine = engine; window.__office = office; window.__owner = owner; // �
 // ── 화면 그리기
 function render(e = engine) {
   const ph = e.ph(), st = e.st, cfg = e.cfg;
-  if (!e.timer) office.deskLight = 'r'; // 🔧 v224 검사: 근무 전이면 사무실 점도 빨강
+  if (!e.timer) office.deskLight = office.watchLight = 'r'; // 🔧 v224 검사: 근무 전이면 사무실 점도 빨강 (📡 v226.30 지훈도)
   if (!$('#sleep').classList.contains('hide')) drawSleep(); // 절전 화면도 바로 갱신
   const m = $('#mode'); m.textContent = { live: '💰 실전', hand: '✋ 직접' }[cfg.mode] || '🧪 가상'; m.className = 'chip' + (cfg.mode !== 'dry' ? ' live' : '');
   const p = $('#phase'); p.className = 'chip ' + ph.phase;
@@ -777,10 +778,10 @@ function renderCrew() {
   for (const b of box.children) {
     const k = b.dataset.k, s = office.status(k), p = office.people[k], [label, cls] = CREW_ST[s];
     paintFace(b, faceOf(k, o3)); // 🧑 v221 없으면 픽셀 얼굴
-    const lt = k === 'DESK' ? deskLt() : null; // 🟢 v224 유진 작동 불빛 (진짜 엔진 심장 박동)
+    const lt0 = k === 'DESK' ? deskLt() : k === 'WATCH' ? watchLt() : null, lt = k === 'WATCH' && (p?.busy || p?.atSell) ? null : lt0; // 🟢 v224 유진 · 📡 v226.30 지훈 작동 불빛 (진짜 엔진 상태 · 지훈이 일하는/매도 회의 중일 때만 카드는 그 말 그대로 · 🔧 고침 1: 말풍선만으로는 안 가림)
     { const [lb, cl] = lt?.k ? (DK_ST[lt.k] || [label, cls]) : [label, cls], st = b.querySelector('.st'); if (st.textContent !== lb) { st.textContent = lb; st.className = 'st s-' + cl; } } // 🔧 v224 검사: 유진은 불빛과 같은 말
     const what = lt?.t ? lt.t : s === 'work' ? (WORK[k] || '').replace(/^\S+\s/, '') : p?.away ? office.awayText(k) : s === 'walk' ? (p?.atMeet ? '회의실로 가는 중' : '자리로 돌아가는 중') : p?.atMeet ? '회의실' : '자리에서 대기';
-    { const w = b.querySelector('.what'); if (w.textContent !== what) w.textContent = what; if (lt) w.className = `what dk-${lt.k}`; }
+    { const w = b.querySelector('.what'); if (w.textContent !== what) w.textContent = what; const wc = lt ? `what dk-${lt.k}` : 'what'; if (w.className !== wc) w.className = wc; }
     b.querySelector('.cost').textContent = k === 'DESK' ? '코드 · AI 0원 · 🎯 전담' : k === 'INSP' ? '코드 · AI 0원' : `오늘 AI ${won(Math.round(crewCost[k] || 0))}원${crewNg[k]?.n >= NG.minN ? ` · 📏 수치 ${crewNg[k].pct}%` : ''}`; // 🔍 다인은 코드 직원
     const lv = crewLv[k]; b.querySelector('.lvl').textContent = lv ? `${lv.title}${'★'.repeat(Math.max(0, lv.lv - 1))} · 적중 ${lv.hit ?? '—'}%` : '';
   }
