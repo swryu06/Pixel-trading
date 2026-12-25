@@ -386,6 +386,14 @@ export function journalSince(raw, since = 0, max = 200) {
   return a.filter(x => t(x) > since).sort((x, y) => t(x) - t(y)).slice(-max);
 }
 
+// ☁️ v228.3 대화 기록 줄 (since 뒤 · 시각순 · 마지막 max 줄 · 글은 600자까지)
+export function consoleSince(raw, since = 0, max = 400) {
+  let a; try { a = JSON.parse(raw || '[]'); } catch { return []; }
+  if (!Array.isArray(a)) return [];
+  return a.filter(x => plain(x) && typeof x.who === 'string' && typeof x.text === 'string' && +x.t > since)
+    .map(x => ({ who: x.who.slice(0, 16), t: +x.t, text: x.text.slice(0, 600) })).sort((x, y) => x.t - y.t).slice(-max);
+}
+
 const qOf = full => Object.fromEntries(new URLSearchParams(full.includes('?') ? full.slice(full.indexOf('?') + 1) : ''));
 const bad = (code, why, msg) => ({ code, json: { ok: false, why, msg } });
 
@@ -461,6 +469,13 @@ export async function handle(req, ctx) {
       if (typeof raw !== 'string') raw = ctx.mirror?.get('journal') ?? null;
       const list = journalSince(raw, Math.max(0, +q.since || 0)).map(x => sanitizeStatus(x, vals));
       return { code: 200, json: { ok: true, list } };
+    }
+    // ☁️ v228.3 끊긴 동안 회의 기록: 서버 앱 대화 기록에서 since 뒤의 줄 (말 글·직원·시각만 · 키는 가림)
+    if (G && path === '/console') {
+      let raw = null;
+      if (!ctx.pageUp || ctx.pageUp()) raw = await ctx.bridge.read?.('console').catch(() => null);
+      const list = consoleSince(raw, Math.max(0, +q.since || 0)).map(x => ({ who: x.who, t: x.t, text: redactValues(x.text, vals) }));
+      return { code: 200, json: { ok: typeof raw === 'string', list } };
     }
     if (P && path === '/cmd') {
       const c = parseCmd(b);

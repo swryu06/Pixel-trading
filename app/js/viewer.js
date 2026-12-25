@@ -78,12 +78,49 @@ export function resetLocal(S, { kill = null, day = null, today = '' } = {}) {
   return st;
 }
 
-export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => String(s ?? ''), render = () => {}, pushLog = () => {}, toast = () => {}, tgMute = () => {}, du = null, ls = globalThis.localStorage, dev = 'phone',
+export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => String(s ?? ''), render = () => {}, pushLog = () => {}, logAt = null, toast = () => {}, tgMute = () => {}, du = null, ls = globalThis.localStorage, dev = 'phone',
   confirm = q => globalThis.confirm(q), now = () => Date.now(), fetchImpl = (...a) => globalThis.fetch(...a), setI = setInterval, setT = setTimeout, LP = LivePrices, onLeave = () => {}, keepAwake = () => {} } = {}) {
   const V = { on: false, sid: '', M: { pos: [], run: {}, day: {}, mode: {} }, pend: null, sos: 'off', net: { phone: true, relay: true }, alert: null, wz: null, stale: null, offMsg: '', offProg: '', finishing: false, busy: '', lastHealthAt: 0, playing: false, workers: new Set(), prices: null, flushing: false, flushAt: 0, lastRender: 0, switching: false, checking: false, fenceAt: 0, unk: 0, visAt: 0, lastWatchAt: 0, sellOn: false, jSince: 0, jLocal: null };
   const cfg = () => engine.cfg || {};
   // 🔧 v228b 검사: 서버가 '모드 꺼짐' 이라고 하면 (hi · snap · mode) 펜스로 확인 → 꺼졌으면 보기만을 그만둠 (아무도 매매 안 하는 틈 막기)
   const link = makeLink({ cfg, dev, fetchImpl, now, ls, du, onFrame: (f, m) => frame(f, m), onBacklog: p => backlog(p), onHi: d => { V.M.mode = d.mode || V.M.mode; if (d.mode && d.mode.on === false) recheck(); pullJournalSoon(1500); }, onStatus: () => {} });
+  // ☁️ v228.3 끊긴 동안 회의 기록: 서버 대화 기록(/srv/console)에서 마지막으로 본 뒤의 줄을 받아 제 시각 자리에 (말풍선·소리 없음)
+  //  conAt = 이 폰이 본 서버 말의 마지막 시각 (실시간 say 프레임으로도 올림) · 예전 서버(길 없음)면 조용히 넘어감 (밀린 프레임 say 로만)
+  const CON_KEY = 'pt.srvConAt';
+  const logAt1 = (w, t, at) => { try { return logAt ? logAt(w, t, at) : (pushLog(w, t), true); } catch { return false; } };
+  const conGet = () => { try { return +JSON.parse(ls?.getItem(CON_KEY) || 'null')?.at || 0; } catch { return 0; } };
+  let conAt = conGet(), conSaved = 0, conBusy = false;
+  const conSee = (at, force = false) => { if (!(+at > conAt)) return; conAt = +at; const t = now(); if (!force && t - conSaved < 15e3) return; conSaved = t; try { ls?.setItem(CON_KEY, JSON.stringify({ at: conAt })); } catch { /* 메모리만 */ } };
+  async function pullConsole() {
+    if (!V.on || conBusy || doc?.hidden) return 0;
+    conBusy = true;
+    try {
+      const since = conAt > 0 ? conAt : now() - SL.conFirstMs;
+      const r = await link.get(`console?since=${Math.floor(since)}`);
+      const list = r?.j?.ok && Array.isArray(r.j.list) ? r.j.list : null;
+      if (!list || !V.on) return 0;
+      let n = 0, top = conAt;
+      for (const x of list.slice(-SL.conMax)) {
+        if (!x || typeof x.who !== 'string' || typeof x.text !== 'string' || !(+x.t > since)) continue;
+        if (logAt1(x.who, x.text, +x.t)) n++;
+        top = Math.max(top, +x.t);
+      }
+      conSee(top, true);
+      if (n) renderSoon();
+      return n;
+    } catch { return 0; } finally { conBusy = false; }
+  }
+  function logSays(frames) {
+    let n = 0;
+    for (const f of frames || []) {
+      if (f?.t !== 'ui' || f.d?.f !== 'say' || !Array.isArray(f.d.a)) continue;
+      const [w, t] = f.d.a;
+      if (typeof w === 'string' && typeof t === 'string' && logAt1(w, t, +f.at || 0)) { n++; conSee(+f.at || 0); }
+    }
+    if (n) renderSoon();
+    return n;
+  }
+  const pullConsoleSoon = (ms = 1500) => { try { setT(() => { pullConsole().catch(() => {}); }, ms); } catch { /* 시험 */ } };
   const slog = sosLog(ls);
   const gate = makeViewGate({ armed: () => V.sos === 'arm', dev, now });
   // 🔧 v228 2회차: 서버가 코인을 가진 채 꺼짐 → 이 폰은 팔기·취소만 (맡기 전까지 사지 않음)
@@ -163,11 +200,16 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
       if (meta.prevAt) {
         const c = countCnt(f.d?.cnt, meta.prevAt), t = summaryText(c, meta.newBoot ? 0 : meta.gapMs || 0); // 서버가 다시 켜졌으면 '별일 없었어요' 라고 하지 않음 (모름)
         if (t) { pushLog('SYS', t); toast(t); }
+        if (c.M || c.B || c.S || c.A || meta.newBoot) { // ☁️ v228.3 끊긴 동안 회의·매매 대화를 기록에: 서버가 아직 가진 20분은 peek · 더 오래면 /console (새 서버만)
+          const pkB = meta.pkBoot, pkQ = +meta.pkQ || 0, hd = +f.q || 0;
+          if (pkB && hd > pkQ && typeof link.peek === 'function') link.peek(pkB, pkQ, hd).then(r => { logSays(r.frames); pullConsoleSoon(500); }).catch(() => pullConsoleSoon(500));
+          else pullConsoleSoon(800);
+        }
       }
       if (f.d?.mode && f.d.mode.on === false) recheck();
       renderSoon(); return;
     }
-    if (f.t === 'ui') { if (uiHold) uiHold.push(f); else callUi(f.d?.f, f.d?.a); return; }
+    if (f.t === 'ui') { if (f.d?.f === 'say' && !meta.replay) conSee(+f.at || 0); if (uiHold) uiHold.push(f); else callUi(f.d?.f, f.d?.a); return; }
     if (f.t === 'trade') { if (f.d?.s === 'S') pullJournalSoon(2500); return; } // 말풍선·소리는 ui 프레임이 함 · 보유는 st 가 바꿈 · 판 것은 기록 탭용으로 받아 둠
     applyState(f); renderSoon();
   }
@@ -189,7 +231,9 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     if (plan.mode === 'long') {
       for (const f of plan.state) if (f.t !== 'trade') applyState(f);
       for (const f of plan.office) callUi(f.d.f, f.d.a, { quiet: true });
+      logSays(plan.say); // ☁️ v228.3 끊긴 동안 직원 말 → 기록 (말풍선 없이 · 제 시각)
       if (plan.summary) { pushLog('SYS', plan.summary); toast(plan.summary); }
+      pullConsoleSoon(800);
     }
     for (const f of plan.live || []) frame(f);
     renderSoon();
@@ -458,6 +502,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     try { syncEngine(); } catch { /* 화면만 */ }
     link.start(); paint();
     pullJournalSoon(1500);
+    pullConsoleSoon(3000); // ☁️ v228.3 앱을 다시 연 뒤: 마지막으로 본 뒤의 서버 대화
     try { onEnterHook(); } catch (e) { console.error(e); }
   }
   function leave() {
@@ -608,7 +653,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     return 'normal';
   }
   return {
-    get on() { return V.on; }, get V() { return V; }, link, enter, leave, press, B, paint, frame, backlog, boot, turnOn, turnOff, cancelWait, tryZero, get waiting() { return V.wz ? { at: V.wz.at, msg: V.wz.msg, busy: !!V.wzBusy } : null; }, gate, syncEngine, recheck, localOk, resumeStale, watch, finishOff, pullRecs, get offing() { return loadOn(ls).offing || ''; }, get lostWait() { return !!V.lostAt; }, get heldBlock() { return heldBlock(); },
+    get on() { return V.on; }, get V() { return V; }, link, enter, leave, press, B, paint, frame, backlog, boot, pullConsole, logSays, turnOn, turnOff, cancelWait, tryZero, get waiting() { return V.wz ? { at: V.wz.at, msg: V.wz.msg, busy: !!V.wzBusy } : null; }, gate, syncEngine, recheck, localOk, resumeStale, watch, finishOff, pullRecs, pullConsole, get offing() { return loadOn(ls).offing || ''; }, get lostWait() { return !!V.lostAt; }, get heldBlock() { return heldBlock(); },
     set onEnter(f) { onEnterHook = typeof f === 'function' ? f : () => {}; },
     exportNote: VMSG.exportNote, importBlock: VMSG.importBlock,
     estimate: full => { try { return snapshot({ ls, S, run: { run: !!engine.timer, auto: !!engine.st.auto?.on, kill: !!engine.st.kill }, full, cfg: cfg() }).total; } catch { return 0; } },

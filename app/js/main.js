@@ -206,16 +206,24 @@ let logPend = [], logTimer = null;
 function flushLog() {
   if (logTimer) { clearTimeout(logTimer); logTimer = null; }
   if (!logPend.length) return;
-  const items = logPend; logPend = [];
-  try { const kept = S.appendMany('console', items); logs.splice(0, logs.length, ...kept); } catch { /* 저장 실패: 화면 기록은 그대로 */ }
+  const items = logPend; logPend = []; const srt = logSort; logSort = false;
+  try { const kept = S.appendMany('console', items, srt ? (a => a.sort((x, y) => (+x?.t || 0) - (+y?.t || 0))) : undefined); logs.splice(0, logs.length, ...kept); } catch { /* 저장 실패: 화면 기록은 그대로 */ }
+  if (srt) renderLog(); // ☁️ v228.3 끊긴 동안 회의 줄을 제 시각 자리에 넣었으면 다시 그림
 }
 window.__ptFlushLog = flushLog; // 시험용: 묶어 둔 대화를 바로 저장
 try { addEventListener('pagehide', flushLog); document.addEventListener('visibilitychange', () => { if (document.hidden) flushLog(); }); } catch { /* 저장은 2초 묶음으로 */ }
-function pushLog(who, text) {
-  const item = { who, text: redact(text), t: Date.now() };
+// ☁️ v228.3 at: 서버에서 그 말이 나온 시각 (끊긴 동안 회의 줄) → 그 시각 자리에 · 같은 직원의 같은 말이 3분 안에 이미 있으면 안 넣음 · 화면은 묶어서 한 번 그림
+let logSort = false;
+function pushLog(who, text, at = null) {
+  const timed = at != null && Number.isFinite(+at) && +at > 0;
+  const tx = redact(text), t = timed ? Math.min(+at, Date.now()) : Date.now();
+  if (timed && logs.slice(-800).some(l => l && l.who === who && l.text === tx && Math.abs((+l.t || 0) - t) < 180e3)) return false;
+  const item = { who, text: tx, t };
   logs.push(item); logPend.push(item); if (logs.length > 5000) logs.splice(0, logs.length - 5000); // 저장이 계속 실패해도 화면 기록은 한도 안
+  if (timed) { logSort = true; logs.sort((x, y) => (+x?.t || 0) - (+y?.t || 0)); logTimer ||= setTimeout(flushLog, 2000); return true; }
   logTimer ||= setTimeout(flushLog, 2000);
   renderLog(item);
+  return true;
 }
 const txtHtml = text => { const sh = shortLine(text); return sh ? `<details class="more"><summary>${esc(sh)} <small class="muted">＋</small></summary>${esc(text)}</details>` : esc(text); };
 const LOG_ROWS = 120;
@@ -2104,7 +2112,7 @@ function guideAway() { try { if (closeGuide(document)) srvToast('🚨 알림이 
 function srvToast(t) { const el = $('#srv-toast'); if (!el || !t) return; el.textContent = t; el.classList.remove('hide'); clearTimeout(srvToast.t); srvToast.t = setTimeout(() => el.classList.add('hide'), 3500); }
 let srv5 = false; // 전달 서버가 srv-5.1 (서버 모드를 아는 버전)
 const viewer = SRV_HOST ? null : (() => { try {
-  return makeViewer({ engine, ui, esc, render: () => render(), pushLog, toast: srvToast, tgMute, du, dev: devTab, keepAwake,
+  return makeViewer({ engine, ui, esc, render: () => render(), pushLog, logAt: (w, t, at) => pushLog(String(w || 'SYS'), koNames(String(t ?? '')), at), toast: srvToast, tgMute, du, dev: devTab, keepAwake,
     onLeave: ({ flat = false, resume = false, msg = '' } = {}) => {
       // 서버 모드 끝 → 이 폰이 매매 (v226.8 그대로) · 전부 팔고 끈 뒤(flat)는 보유 0 · 근무 켬 · 오토 끔 (D1) · 팔지 않고 꺼진 뒤 이어서(resume)
       try { engine.reload(); } catch (e) { console.error(e); }

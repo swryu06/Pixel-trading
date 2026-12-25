@@ -7,7 +7,7 @@
 import { relayBase } from './bithumb.js';
 import { u8len } from './datause.js';
 
-export const SL = Object.freeze({ hbMs: 5e3, silentMs: 15e3, sosMs: 60e3, cmdMs: 8e3, pingMs: 30e3, backoff: [1e3, 2e3, 4e3, 8e3, 15e3], shortN: 12, shortAgeMs: 45e3, playGapMs: 450, oldMs: 3e3, quietGapMs: 5 * 60e3, seqSaveMs: 1e3, healthyMs: 10e3, maxBuf: 64 * 1024 });
+export const SL = Object.freeze({ sayMax: 400, conMax: 400, conFirstMs: 6 * 3600e3, hbMs: 5e3, silentMs: 15e3, sosMs: 60e3, cmdMs: 8e3, pingMs: 30e3, backoff: [1e3, 2e3, 4e3, 8e3, 15e3], shortN: 12, shortAgeMs: 45e3, playGapMs: 450, oldMs: 3e3, quietGapMs: 5 * 60e3, seqSaveMs: 1e3, healthyMs: 10e3, maxBuf: 64 * 1024 });
 export const SEQ_KEY = 'pt.srvSeq';
 export const MSG = Object.freeze({
   lost: '☁️ 서버가 못 받았어요 · 다시 눌러 주세요',
@@ -84,7 +84,7 @@ export function planBacklog(frames, { now = Date.now(), connectAt = now, gapMs =
   if (vis.length <= SL.shortN && oldest >= now - SL.shortAgeMs) return { mode: 'short', play: old, state: [], office: [], summary: '', live };
   const office = new Map();
   for (const f of old) if (f.t === 'ui' && OFFICE_F.has(f.d?.f)) office.set(f.d.f === 'busy' ? 'busy:' + (f.d.a?.[0] ?? '') : f.d.f, f);
-  return { mode: 'long', play: [], state: old.filter(f => STATE_T.has(f.t)), office: [...office.values()], summary: summaryText(countFrames(old), gapMs) || '', live };
+  return { mode: 'long', play: [], state: old.filter(f => STATE_T.has(f.t)), office: [...office.values()], say: old.filter(f => f.t === 'ui' && f.d?.f === 'say' && Array.isArray(f.d.a)).slice(-SL.sayMax), summary: summaryText(countFrames(old), gapMs) || '', live }; // ☁️ v228.3 say: 끊긴 동안 직원 말 (말풍선 없이 기록에만)
 }
 
 // ── 연결 (폰 화면이 쓰는 것) ───────────────────────────────────────────
@@ -168,12 +168,39 @@ export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.
     const plan = planBacklog(fr, { now: now(), connectAt: c.at, gapMs: c.prevAt ? now() - c.prevAt : 0 });
     try { onBacklog(plan); } catch (e) { console.error(e); }
   }
+  // ☁️ v228.3 끊긴 동안 프레임 한 번 훑기: 다른 dev 이름으로 이어 받기만 (본 연결은 그대로) · 서버가 아직 갖고 있으면 head 까지 받고 끊음
+  //  서버 보관(20분·3000개)보다 오래면 서버가 snap 을 주려 함 → hi 를 보고 바로 끊음 · 4초 넘으면 받은 것까지
+  async function peek(boot, since, head, ms = 4000) {
+    const b = base(); if (!b || !boot || !(since >= 0) || !(head > since)) return { ok: false, frames: [] };
+    const ctrl = new AbortController(), out = []; let ok = false, stop = false;
+    const tm = setT(() => { stop = true; try { ctrl.abort(); } catch { /* 그대로 */ } }, ms);
+    const qs = new URLSearchParams({ v: '1', dev: `${String(dev).slice(0, 36)}-pk`, boot, since: String(since), at: '' });
+    try {
+      const r = await fetchImpl(`${b}/srv/stream?${qs}`, { headers: hdr(), cache: 'no-store', signal: ctrl.signal });
+      if (!r.ok || !r.body) return { ok: false, frames: [] };
+      const rd = r.body.getReader();
+      const sp = lineSplitter(l => {
+        const f = parseLine(l); if (!f || stop) return;
+        if (f.t === 'hi') { if (!f.d?.replay) stop = true; else ok = true; return; }
+        if (f.t === 'snap') { stop = true; return; }
+        if (+f.q > since && +f.q <= head) out.push(f);
+        if (+f.q >= head) stop = true;
+      }, { onOverflow: () => { stop = true; } });
+      while (!stop) {
+        const { value, done } = await rd.read();
+        if (done) break;
+        if (value?.byteLength) { du?.add('s', value.byteLength); sp.push(value); }
+      }
+    } catch { /* 받은 것까지 */ } finally { clrT(tm); try { ctrl.abort(); } catch { /* 그대로 */ } }
+    return { ok, frames: ok ? out : [] };
+  }
   async function connect() {
     if (!L.on || L.conn || hidden()) return;
     const b = base(); if (!b) { L.lastErr = 'noip'; st(); return; }
     const ctrl = new AbortController(), c = { ctrl, at: now(), since: L.q, backlog: [], inReplay: false, prevAt: L.at };
     L.conn = c; L.connectAt = c.at; L.byeDup = false; st();
     const snapNow = L.forceSnap; L.forceSnap = false;
+    if (L.boot && L.q > 0) { c.pkBoot = L.boot; c.pkQ = L.q; } // ☁️ v228.3 snap 을 받아도 끊긴 동안 말은 peek 로 따로 (서버 20분 보관분)
     const qs = new URLSearchParams({ v: '1', dev, boot: L.boot || '', since: L.boot && !snapNow ? String(L.q) : '', at: String(L.at || '') });
     let ok = false;
     try {
@@ -271,7 +298,7 @@ export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.
     vis() { if (hidden()) api.sleep(); else api.kick(); },
     // 새로 켠 서버 모드: 예전 번호로 이어 받지 않고 지금 상태(snap)부터 (끄기·켜기 전 프레임이 다시 오지 않게)
     reset() { L.boot = ''; L.q = 0; L.at = 0; saveSeq(true); },
-    cmd, ping, post, get,
+    cmd, ping, post, get, peek,
     status() {
       const t = now();
       // 🔧 v228b 검사: silentMs = 마지막 바이트부터 (다시 연결 시도마다 0 으로 돌아가 빨간 줄이 깜빡이던 것 고침) · 숨어 있던 시간은 빼고(visAt)
