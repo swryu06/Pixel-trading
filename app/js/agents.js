@@ -1572,13 +1572,15 @@ function rpSheetSay(pick, plan, ctx, sc, w, io) {
 function rpReSheet(sh, views, pick, ctx, w) {
   try { const p2 = views?.NEUT?.replan; if (!sh || !p2) return sh; return planSheet(pick, p2, { cfg: ctx.cfg, w, cap: capOf(ctx.cfg) }) || sh; } catch { return sh; }
 }
+// 🗣 v226.21 숫자 고치기 말: 고침이 있는 리스크 팀원만 각자 한 줄 (고칠 것 없음 포함 · 의견 없는 사람은 말 안 함) → 서진(NEUT)이 최종 계획서 정리
+export const rpEditLines = rp => (rp ? [...RP_WHO.filter(([k]) => rp.ed?.[k]).map(([k]) => [k, `🛡 숫자 고치기: ${edLine(rp.ed[k])}`]), ['NEUT', `🛡 최종 계획서 정리: ${sheetLine(rp.f)}`]] : []);
 function rpEditSay(sh, views, pick, io) {
   try {
     if (!sh || !views) return null;
     const eds = Object.fromEntries(RP_WHO.map(([k]) => [k, views[k] ? aiEdit(views[k]) || codeEdit(k, views[k], sh, pick) : null]));
     if (!Object.values(eds).some(Boolean)) return null;
     const rp = rpMerge(sh, eds);
-    io.say('BLITZ', `🛡 숫자 고치기: ${RP_WHO.map(([k, n]) => `${n} ${edLine(rp.ed[k])}`).join(' / ')} → 최종 ${sheetLine(rp.f)}`);
+    rpEditLines(rp).forEach(([w, t]) => io.say(w, t)); // 🗣 v226.21 고친 사람이 각자 자기 이름으로 · 서진이 최종 정리 (계산·주문은 그대로 · 말만)
     return rp;
   } catch { return null; }
 }
