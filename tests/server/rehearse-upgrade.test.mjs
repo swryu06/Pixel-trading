@@ -78,3 +78,17 @@ test('🔧 설치 끝: 모르는 비트면 \'서버가 매매\' 라고 안 함 �
   assert.match(blk, /S6='\(이미 켜져 있으면 건너뜀\)'/);
   assert.match(s, / 6\. 폰 앱 새로 고침 → ⚙ ☁️ 서버 모드 켜기 \$S6/);
 });
+
+test('🔧 시작 스크립트(user-data)에 남는 전달 서버 비밀번호: README 에 알림 · 서버 앱은 메타데이터 주소를 못 읽음', () => {
+  const md = read('server/README.md');
+  const sec = md.slice(md.indexOf('## 보안'), md.indexOf('## 두 곳이'));
+  assert.match(sec, /라이트세일 시작 스크립트\*\*\(인스턴스 user-data\)/);
+  assert.match(sec, /예전 값이 거기 남습니다/);
+  assert.match(sec, /169\.254\.169\.254/);
+  const sh = read('relay/srv-install.sh');
+  const unit = sh.slice(sh.indexOf('ConditionPathExists=$DIR/runner.mjs'), sh.indexOf('[Install]', sh.indexOf('ConditionPathExists=$DIR/runner.mjs')));
+  assert.match(unit, /\nUser=pt-srv\n/);
+  assert.match(unit, /\nIPAddressDeny=169\.254\.169\.254\n/, 'pt-srv 유닛이 메타데이터 주소를 막음');
+  // 설치 스크립트가 그 비밀번호를 시작 스크립트에 넣는다는 전제가 바뀌면 이 알림도 다시 봐야 함
+  assert.match(read('relay/install.sh'), /시작 스크립트\(Launch script \/ User data\)/);
+});

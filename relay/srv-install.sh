@@ -415,6 +415,8 @@ ProtectKernelTunables=true
 ProtectKernelModules=true
 ProtectControlGroups=true
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+# 클라우드 메타데이터 주소(169.254.169.254) 막음 · 거기엔 시작 스크립트(전달 서버 비밀번호 포함)가 있어서 서버 앱·크롬이 못 읽게
+IPAddressDeny=169.254.169.254
 [Install]
 WantedBy=multi-user.target
 UNIT
