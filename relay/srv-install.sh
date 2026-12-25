@@ -105,6 +105,13 @@ srv_hold() {  # $1 = true|false → HJ (서버 답) · HRC (curl 결과 · 7 = �
   HRC=0; HJ=$(printf 'X-PT-Srv: %s\n' "$TOKH" | curl -fsS --max-time 45 -H @- -H 'content-type: application/json' --data-raw "{\"cmd\":\"hold\",\"arg\":{\"on\":$1}}" http://127.0.0.1:8790/cmd 2>/dev/null) || HRC=$?
 }
 srv_unhold() { if [ -n "${HELD:-}" ]; then HELD=''; srv_hold false || true; echo "☁️ 멈췄던 새 매수를 되돌렸어요"; fi; }
+# 🔧 v228 r2회차: 지금 도는 서버 프로그램이 예전 것(v227 · /status 에 v:"srv-5.1" 없음)인가 → 새 매수 멈춤(hold) 명령을 몰라 400 '모르는 명령'
+#  (v227 에서 올릴 때 매번 멈추던 것) · 그때는 멈춤 없이 바로 앞의 보유 0 확인(srv_guard)만 믿음 (예전 방식)
+srv_old() {
+  TOKO=$(cat /etc/pt-srv/srv-token 2>/dev/null || true)
+  JO=$(printf 'X-PT-Srv: %s\n' "$TOKO" | curl -fsS --max-time 10 -H @- http://127.0.0.1:8790/status 2>/dev/null) || return 1
+  [ "$(printf '%s' "$JO" | node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { let j = null; try { j = JSON.parse(s); } catch {} process.stdout.write(j && j.ok === true && j.v !== "srv-5.1" ? "1" : "0"); });' 2>/dev/null)" = 1 ]
+}
 srv_hold_guard() {  # $1 = 기다릴 초 · 서버 모드 켜짐일 때만 새 매수를 멈춤
   srv_guard "$1"
   [ "${PT_FORCE:-}" = 1 ] && return 0
@@ -112,12 +119,17 @@ srv_hold_guard() {  # $1 = 기다릴 초 · 서버 모드 켜짐일 때만 새 �
   [ -n "$HELD" ] && return 0
   srv_hold true
   [ "$HRC" = 7 ] && return 0
+  if [ "$HRC" != 0 ] && srv_old; then
+    echo "☁️ 예전 서버 프로그램이라 새 매수 멈춤 없이 바꿔요 (방금 보유 0 확인 · 바로 다시 확인)"
+    srv_guard "$1"; return 0
+  fi
   HELD=1
   HOK=$(printf '%s' "$HJ" | node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { let o = null; try { o = JSON.parse(s); } catch {} process.stdout.write(o && o.ok === true && o.idle !== false ? "1" : "0"); });' 2>/dev/null || echo 0)
   if [ "$HOK" != 1 ]; then
     srv_unhold
     echo "❌ ☁️ 서버의 새 매수를 멈추지 못했거나 주문이 아직 안 끝났어요 → 서버 프로그램을 다시 켜지 않았어요 (손절 공백 방지 · 새 매수는 되돌림)"
     echo "   잠시 뒤 다시: curl -fsSL $SRC/relay/srv-install.sh | sudo bash  · 결과는: sudo tail -n 40 /var/log/pt-srv-install.log"
+    echo "   계속 안 되면 조용한 시간에 1~2분 손절 공백을 감수하고: curl -fsSL $SRC/relay/srv-install.sh | sudo PT_FORCE=1 bash"
     exit 1
   fi
   echo "☁️ 다시 켜기 전 새 매수 멈춤 (손절·매도는 계속 · 다시 켜지면 원래대로)"

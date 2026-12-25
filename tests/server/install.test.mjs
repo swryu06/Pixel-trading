@@ -390,3 +390,53 @@ test('🧰 r1회차 설치: 우분투 자동 업데이트가 apt 잠금을 쥐�
   assert.match(out, /아직 안 끝났어요/); assert.match(out, /rc=1/); assert.doesNotMatch(out, /Could not get lock/);
   p.kill();
 });
+
+// 🔧 v228 r2회차: v227 에서 올릴 때 (서버가 주인 · 보유 0) 예전 서버 프로그램은 hold 를 몰라 400 '모르는 명령' → 매번 멈추던 것
+//  install 의 srv_busy · srv_guard · srv_hold · srv_unhold · srv_old · srv_hold_guard 를 그대로 떼어 (경로·포트만 바꿈) 가짜 runner 에 돌림
+test('🧰 r2회차 설치: 예전(v227) 서버 프로그램(hold 모름 · 400) + mode-on + 보유 0 → 멈춤 없이 진행 · srv-5.1 이 hold 를 거절하면 여전히 멈춤 (PT_FORCE 안내)', async () => {
+  const s = read('relay/srv-install.sh');
+  const i0 = s.indexOf('srv_busy() {'), i1 = s.indexOf('srv_guard "${PT_WAIT:-0}"');
+  assert.ok(i0 > 0 && i1 > i0);
+  const d = mkdtempSync(path.join(tmpdir(), 'pt-hg-'));
+  mkdirSync(path.join(d, 'fence')); writeFileSync(path.join(d, 'fence', 'mode-on'), '{"sid":"legacy"}');
+  writeFileSync(path.join(d, 'tok'), 'T'.repeat(48));
+  const mk = async (kind) => {
+    const st = { hits: [] };
+    const srv = http.createServer((req, res) => { let b = ''; req.on('data', x => b += x); req.on('end', () => {
+      st.hits.push([req.url, b]);
+      const j = (c, o) => { res.writeHead(c, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
+      if (req.url === '/status') return j(200, { ok: true, running: true, mode: 'live', positions: [], intents: 0, ...(kind === 'v227' ? {} : { v: 'srv-5.1' }) });
+      if (req.url === '/cmd') {
+        const c = JSON.parse(b || '{}').cmd;
+        if (kind === 'v227' && c === 'hold') return j(400, { ok: false, msg: '모르는 명령' }); // 4cbc26c:server/lib.mjs LOCAL_CMDS={'keys'}
+        if (kind === 'new-bad') return j(400, { ok: false, msg: '모르는 명령' });
+        return j(200, { ok: true, idle: true });
+      }
+      j(404, { ok: false });
+    }); });
+    await new Promise(r => srv.listen(0, '127.0.0.1', r));
+    st.port = srv.address().port; st.close = () => srv.close();
+    return st;
+  };
+  const sh = (port) => {
+    const fn = s.slice(i0, i1).replaceAll('/etc/pt-srv/srv-token', path.join(d, 'tok')).replaceAll('127.0.0.1:8790', `127.0.0.1:${port}`)
+      .replaceAll('/etc/pt-relay/fence-on', path.join(d, 'nofence')).replaceAll('/var/lib/pt-srv/lease.json', path.join(d, 'lease.json'));
+    const f = path.join(d, `g${port}.sh`);
+    writeFileSync(f, `set -eu\nSRC=x; FDIR=${d}/fence\nnh() { "$@"; }\n${fn}\ntrap 'srv_unhold' EXIT\nsrv_hold_guard 0\necho GUARD-OK\n`);
+    return promisify(execFile)('bash', [f], { env: { PATH: process.env.PATH } }).then(r => ({ code: 0, out: r.stdout + r.stderr }), e => ({ code: e.code, out: String(e.stdout) + String(e.stderr) }));
+  };
+  const old = await mk('v227');
+  try {
+    const r = await sh(old.port);
+    assert.equal(r.code, 0, r.out); assert.match(r.out, /GUARD-OK/); assert.match(r.out, /예전 서버 프로그램이라 새 매수 멈춤 없이/);
+    assert.doesNotMatch(r.out, /멈추지 못했/);
+    assert.ok(old.hits.filter(h => h[0] === '/status').length >= 3, '멈춤 대신 바로 앞·뒤로 보유 0 확인');
+    assert.ok(!old.hits.some(h => h[0] === '/cmd' && /"on":false/.test(h[1])), '멈추지 않았으니 되돌리기도 안 보냄');
+  } finally { old.close(); }
+  const good = await mk('new');
+  try { const r = await sh(good.port); assert.equal(r.code, 0, r.out); assert.match(r.out, /다시 켜기 전 새 매수 멈춤/); assert.ok(good.hits.some(h => h[0] === '/cmd' && /"hold".*"on":true/.test(h[1]))); }
+  finally { good.close(); }
+  const bad = await mk('new-bad');
+  try { const r = await sh(bad.port); assert.equal(r.code, 1, r.out); assert.match(r.out, /멈추지 못했/); assert.match(r.out, /PT_FORCE=1/); }
+  finally { bad.close(); }
+});

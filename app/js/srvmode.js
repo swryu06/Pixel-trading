@@ -8,7 +8,7 @@ import { relayBase } from './bithumb.js';
 import { snapshot, manifestOf, upload, LAST_KEYS, MIG_MSG } from './migrate.js';
 
 export const ON_KEY = 'pt.srvOn';
-export const SM = Object.freeze({ freezeMs: 20e3, idlePollMs: 250, fenceMs: 2e3, lostMs: 60e3, pollMs: 2e3, commitMs: 30e3, offPostMs: 15e3, offPollMs: 5e3, offGraceMs: 45e3 });
+export const SM = Object.freeze({ freezeMs: 20e3, idlePollMs: 250, fenceMs: 2e3, lostMs: 60e3, lostBgMs: 300e3, pollMs: 2e3, commitMs: 30e3, offPostMs: 15e3, offPollMs: 5e3, offGraceMs: 45e3 });
 export const SM_MSG = Object.freeze({
   onLabel: '켜기: 서버가 매매해요 · 폰은 보기·조종만', offLabel: '끄기: 서버가 보유 코인을 전부 팔고 꺼요 · 그 뒤 이 폰이 매매해요',
   offAsk: '서버를 끄면 보유 코인을 전부 팝니다', offAsk2: '정말 전부 팔까요? (시장가 · 되돌릴 수 없어요)', offStarted: '☁️ 서버가 전부 팔고 끄는 중이에요 (폰을 닫아도 서버가 끝까지 해요)',
@@ -16,7 +16,7 @@ export const SM_MSG = Object.freeze({
   offDoneFlat: (n, dust = []) => `☁️ 서버가 전부 팔고 꺼졌어요${n ? ` (${n}개)` : ''}${dust?.length ? ` · 먼지 ${dust.length}개는 빗썸에 남음` : ''} · 이제 이 폰이 매매해요 (오토는 꺼 둠)`,
   staleForced: '☁️ 서버가 팔지 않고 꺼졌어요 · 서버 보유는 아무도 손절을 안 봐요 → 아래에서 팔거나 이 폰이 맡아요 (빗썸 앱에서도 확인)', staleHeld: '☁️ 펜스는 꺼졌는데 서버 보유가 남았어요 · 서버는 손절을 안 봐요 → 아래 🆘 로 팔거나 이 폰이 맡아요 (빗썸 앱에서도 확인)',
   moving: '서버로 옮기는 중', busy: '주문 중이라 잠시 뒤 다시', exitFired: '손절·매도가 떠서 멈췄어요 · 이 폰이 계속 매매해요',
-  stale: '☁️ 서버 모드가 다른 곳에서 꺼졌어요 · 이 폰 기록은 예전 것', staleDown: '☁️ 서버 모드가 꺼졌는데 서버 프로그램이 답을 안 해요 · 서버 보유가 남았을 수 있어요 (아무도 손절을 안 봐요) → 아래 🆘 로 팔거나 이 폰이 맡아요 (빗썸 앱에서도 확인)', lost: '서버 답이 없어요 · 확인 중…',
+  stale: '☁️ 서버 모드가 다른 곳에서 꺼졌어요 · 이 폰 기록은 예전 것', staleDown: '☁️ 서버 모드가 꺼졌는데 서버 프로그램이 답을 안 해요 · 서버 보유가 남았을 수 있어요 (아무도 손절을 안 봐요) → 아래 🆘 로 팔거나 이 폰이 맡아요 (빗썸 앱에서도 확인)', lost: '서버 답이 없어요 · 확인 중… (이 폰은 팔기만 · 손절은 나가요)', lostWait: '전달 서버 답이 없어요 · 서버가 켰는지 모르니 이 폰은 팔기만 해요 (손절·매도는 나감 · 새 매수 안 함) · 확인되면 알려요', lostCancel: '확인을 멈췄어요',
   noSrv: '서버가 준비 안 됐어요', old: '서버를 srv-5.1 로 업데이트해 주세요', keys: '서버에 빗썸 키가 없어요 (sudo pt-keys)', onDone: '☁️ 서버 모드 켜짐 · 이제 서버가 매매해요', offDone: '☁️ 서버 모드 꺼짐 · 이 폰이 매매해요',
 });
 
@@ -106,11 +106,14 @@ export async function switchOn(d) {
   unhold(); await cleanup('need');
   return { ok: false, msg: MIG_MSG.fail };
 }
-async function lostOn(d) {
+// 🔧 v228 r2회차: 답을 잃으면 (1) 바로 '팔기만' (손절·매도는 나감 · 새 매수는 안 함 · 펜스가 켜졌으면 Caddy 도 막음)
+//  (2) 펜스를 모르는 채로는 이 폰이 주인으로 돌아가지 않음: 1분 뒤에도 모르면 '팔기만' 그대로 두고 뒤에서 계속 확인 (d.onLate 로 결과)
+//  (3) 이 폰이 주인 = 펜스 off + 서버가 취소(abort)를 받았을 때만 · 펜스 on = 보기만
+async function lostLoop(d, ms) {
   const { link, sid, now, wait } = d;
-  const t0 = now(); let offN = 0, onSid = '';
-  d.onProgress?.(SM_MSG.lost, 0, 0);
-  while (now() - t0 < SM.lostMs) {
+  const t0 = now(); let onSid = '';
+  while (now() - t0 < ms) {
+    if (d.cancelled?.()) return { ok: false, msg: SM_MSG.lostCancel, cancelled: true };
     const f = await d.fence();
     if (f === 'on') {
       let m = null; try { m = (await link.get('mode')).j; } catch { m = null; }
@@ -124,16 +127,26 @@ async function lostOn(d) {
       if (a?.ok) {
         const f2 = await d.fence(); // 취소가 끝난 뒤 한 번 더 (켜졌으면 보기만)
         if (f2 === 'on') continue;
-        d.unhold(); saveOn({ on: false }, d.ls); return { ok: false, msg: '서버가 켜지 않았어요 · 이 폰이 계속 매매해요' };
+        if (f2 === 'off') { d.unhold(); saveOn({ on: false }, d.ls); return { ok: false, msg: '서버가 켜지지 않았어요 · 이 폰이 계속 매매해요' }; }
+        // 취소 뒤 펜스를 모름: 주인으로 안 돌아감 (다시 확인)
       }
-      if (++offN >= 3) { d.unhold(); saveOn({ on: false }, d.ls); return { ok: false, msg: '서버 확인이 안 돼요 · 이 폰이 계속 매매해요 (서버가 켜면 이 폰 매수는 막혀요)' }; }
+      // 취소 답이 없음 (서버 프로그램이 답을 안 함): 펜스 off 만으로는 주인이 안 됨 (켜기 확정이 아직 줄에 있을 수 있음) · 팔기만으로 계속 확인
     }
+    if (onSid && now() - t0 >= Math.min(ms, SM.lostMs)) { d.enterView(onSid); return { ok: true, sid: onSid, msg: SM_MSG.onDone }; } // 서버가 '켜짐' 이라고 했음
     await wait(SM.pollMs);
   }
-  if (onSid) { d.enterView(onSid); return { ok: true, sid: onSid, msg: SM_MSG.onDone }; } // 서버가 '켜짐' 이라고 했음
-  // 1분 동안 전달 서버도 모름: 펜스가 켜졌을 수 있음 → 이 폰은 매수하지 않음 (Caddy 가 막아 줌) · 손절은 다시 시도
-  d.unhold(); saveOn({ on: false }, d.ls);
-  return { ok: false, msg: '전달 서버 답이 없어요 · 이 폰이 계속 매매해요' };
+  if (onSid) { d.enterView(onSid); return { ok: true, sid: onSid, msg: SM_MSG.onDone }; }
+  return null;
+}
+async function lostOn(d) {
+  d.onProgress?.(SM_MSG.lost, 0, 0);
+  try { d.sellOnly?.(); } catch { /* 그대로 멈춤 */ } // 손절이 떠도 팔 수 있게 (새 매수·새 회의는 계속 안 함)
+  const r = await lostLoop(d, SM.lostMs);
+  if (r) return r;
+  // 1분 동안 펜스를 모름: 서버가 켰을 수 있음 → 이 폰은 주인으로 돌아가지 않음 (팔기만) · 뒤에서 계속 확인
+  const late = (async () => { for (;;) { const x = await lostLoop(d, SM.lostBgMs); if (x) return x; } })();
+  try { d.onLate?.(late); } catch { /* 그대로 */ }
+  return { ok: false, pending: true, sid: d.sid, msg: SM_MSG.lostWait };
 }
 
 // ── 끄기 = 서버가 전부 팔고 끔 (대표님 결정 · 보유·주문 기록은 폰으로 안 넘김 · 폰은 보유 0 으로 주인)
