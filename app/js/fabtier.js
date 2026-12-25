@@ -27,6 +27,10 @@ export const FT_KO = Object.freeze({ code: '1점 이하 (코드 관망 몫 · �
 //  매번 바뀌는 회의 자료 ≈ 2천 토큰(캐시 안 됨) ≈ 23원 + 고정 지시문 캐시 읽기 ≈ 2원 + 답(JSON) ≈ 300 토큰 ≈ 17원 + 생각: 얕게 ≈ 800 · 보통 ≈ 1700 · 깊게 ≈ 3300 토큰 (토큰 1천 개 ≈ 58원)
 //  → 얕게 ≈ 90원 · 보통 ≈ 140원 · 깊게 ≈ 230원 (어림 · 기록이 쌓이면 📊 점수대 성적의 실제 1번 값을 보여 줌)
 export const FT_KRW = Object.freeze({ low: 90, medium: 140, high: 230 });
+// 💸 v228.5 고침: 같은 점수별 깊이를 Opus 5.6(입력 $4 · 출력 $20 = Fable 의 절반)으로 하면 대략 반값 · 예전(v228.4) Opus 결재는 늘 깊게(high) ≈ Fable 보통만큼 생각 → ≈ 70원
+//  → Fable 보통(≈140원)은 예전 결재의 약 2배 · 대표님이 '가격 낮춰줘' 하신 것과 반대일 수 있어 화면(⚙ · 옮김 알림)에 전후 값을 같이 보여 줌 (모델은 대표님이 고름)
+export const FT_KRW_OPUS = Object.freeze({ low: 45, medium: 70, high: 115, old: 70 });
+export const ftCostCompare = () => `예전 Opus 결재 1번 ≈ ${FT_KRW_OPUS.old}원 → Fable 얕게 ${FT_KRW.low} · 보통 ${FT_KRW.medium} · 깊게 ${FT_KRW.high}원 (Opus 5.6 으로 두면 같은 점수별 깊이로 ${FT_KRW_OPUS.low} · ${FT_KRW_OPUS.medium} · ${FT_KRW_OPUS.high}원 · 어림)`;
 // 💰 한 달 어림: 승우 하루 한도(v226.33 기본 80 · ⚙ aceCap)를 다 쓰고 보통 값이면 80 × 140원 × 30일 ≈ 34만원 (≈ $232) → $100 크레딧을 넘을 수 있음 (v228.5: 지금 ⚙ 한도로 계산)
 export const FT_BUDGET = Object.freeze({ usd: 100, krwPerUsd: 1450, capDay: 80, days: 30 });
 export const ftMonthKrw = (krw = FT_KRW.medium, perDay = FT_BUDGET.capDay) => Math.round(krw * perDay * FT_BUDGET.days);
@@ -99,7 +103,7 @@ export function ftLine(trades = [], st = ftState(), now = Date.now()) {
   return parts.length ? `🧠 점수대 성적 (30일): ${parts.join(' / ')}` : `🧠 점수대 성적: 아직 기록 없음 (어림: 1~1.5점 얕게 ${FT_KRW.low}원 · 1.5~2.5점 보통 ${FT_KRW.medium}원 · 2.5점↑ 깊게 ${FT_KRW.high}원 · 기록이 쌓이면 실제 값)`;
 }
 // 💸 카드 한 줄: 깊이별 한 번 값 = 30일 기록이 5번↑이면 실제 평균 · 아니면 어림 (FT_KRW) + 한 달 어림
-export const ftRule = (st = ftState(), now = Date.now(), cap = FT_BUDGET.capDay) => { let s = null; try { s = ftStats([], st, now); } catch { /* 어림만 */ } const v = (k, e) => (s?.[k]?.n >= 5 && s[k].krw != null ? `실제 ${Math.round(s[k].krw)}원` : `어림 ${FT_KRW[e]}원`); return `🧠 승우 Fable 생각 깊이 = 화면 코드 점수(소수 둘째 자리): ≤1 코드 관망 · 1~1.5 미만 얕게(${v('l', 'low')}) · 1.5~2.5 미만 보통(${v('m', 'medium')}) · 2.5↑ 약간 깊게(${v('h', 'high')}) · ${ftBudgetNote(cap)}`; };
+export const ftRule = (st = ftState(), now = Date.now(), cap = FT_BUDGET.capDay) => { let s = null; try { s = ftStats([], st, now); } catch { /* 어림만 */ } const v = (k, e) => (s?.[k]?.n >= 5 && s[k].krw != null ? `실제 ${Math.round(s[k].krw)}원` : `어림 ${FT_KRW[e]}원`); return `🧠 승우 Fable 생각 깊이 = 화면 코드 점수(소수 둘째 자리): ≤1 코드 관망 · 1~1.5 미만 얕게(${v('l', 'low')}) · 1.5~2.5 미만 보통(${v('m', 'medium')}) · 2.5↑ 약간 깊게(${v('h', 'high')}) · ${ftBudgetNote(cap)} · ${ftCostCompare()}`; };
 // 🧠 승우 회의 결재 한 번: 점수별 깊이·max_tokens 로 부르고, 잘리면(응답이 잘림) 16000 으로 한 번 더 (같은 깊이 · 앞 요청 값도 셈)
 export async function ftAsk(llm, req, ft) {
   let usd = 0;

@@ -126,7 +126,7 @@ export const modelUnavailable = e => !isCreditErr(e) && (e?.status === 404 || (e
 export const paramsRejected = e => {
   if (e?.status !== 400 || isCreditErr(e)) return [];
   const m = emsg(e), out = [];
-  if (/mid-conversation-output-config|per-turn effort|messages\.\d+\.output_config/i.test(m)) out.push('effortMsg'); // 🧠 v226.34 깊이만 바꾸는 system 메시지 (빼면 맨 위 effort 로 같은 깊이)
+  if (/mid-conversation-output-config|per-turn effort|messages\.\d+\.output_config|role '?system'?|system (role|message)/i.test(m)) out.push('effortMsg'); // 🧠 v226.34 깊이만 바꾸는 system 메시지 (빼면 맨 위 effort 로 같은 깊이) · 🔧 v228.5 고침: "role 'system' is not supported on this model"(깊이 칸을 못 받는 모델 · 예: Opus 5.6)도 깊이 칸 탓 → 그 칸만 빼고 다시 (5.6 못 씀으로 보고 5.5 로 내리지 않음)
   if (/thinking/i.test(m)) out.push('thinking');
   if (/fallback|beta|anthropic-beta/i.test(m)) out.push('fallbacks');
   return out;

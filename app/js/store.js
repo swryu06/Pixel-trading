@@ -922,7 +922,7 @@ swap226();
 // 🧠 v226.34 승우 Fable 5.2 (대표님 결정 · 한 번만 · fabTierV): v226.17 기본값(Opus 5.6) 그대로거나 칸이 없으면 Fable 로
 //  직접 고른 다른 모델(Opus 5.5·Sonnet 등)은 그대로 · 실제로 바뀌면 aceEra(바뀐 시각) → 확신도 눈금·관문 문턱·코드 판정 비교는 그 뒤 줄로만 (Opus 줄과 안 섞음)
 //  폰 설정·v226.34 전 백업 불러오기(backup.js) 둘 다 같은 규칙. 생각 깊이는 회의 결재마다 코드 점수로 (fabtier.js)
-export const FAB226 = Object.freeze({ from: 'claude-opus-5-6', to: 'claude-fable-5-2', say: '🧠 승우를 Fable 5.2 로 바꿨어요: 코드 점수 1~1.5점 얕게 · 1.5~2.5점 보통 · 2.5점↑ 약간 깊게 (못 쓰면 Opus 로 대신 · 같은 깊이)' });
+export const FAB226 = Object.freeze({ from: 'claude-opus-5-6', to: 'claude-fable-5-2', say: '🧠 승우를 Fable 5.2 로 바꿨어요: 코드 점수 1~1.5점 얕게 · 1.5~2.5점 보통 · 2.5점↑ 약간 깊게 (못 쓰면 Opus 로 대신 · 같은 깊이) · 💸 값 어림: 예전 Opus 결재 1번 ≈ 70원 → Fable 얕게 90 · 보통 140 · 깊게 230원 (보통이 약 2배) · 값을 낮추려면 ⚙ 승우를 Opus 5.6 으로 (같은 점수별 깊이 · 45 · 70 · 115원)' }); // 💸 v228.5 고침: 전후 값 (fabtier.js FT_KRW · FT_KRW_OPUS 와 같은 수)
 export function fabTierFix(v, now = Date.now()) {
   if (!v || typeof v !== 'object') return null;
   const am = v.agentModels && typeof v.agentModels === 'object' ? v.agentModels : (v.agentModels = {});
