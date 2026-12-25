@@ -263,7 +263,7 @@ test('#14 이 폰 보유를 서버로 넘긴 적 있으면(handed) 옛 기록으
     assert.deepEqual(v.V.orphan, []);
     assert.equal(SM.loadOn(ls).handed, true);
   } finally { done(v); mem.delete('pt.state'); }
-  assert.match(read('app/js/viewer.js'), /enterView: sid => \{ saveOn\(\{ on: true, sid, handed: true, at: now\(\) \}, ls\);/);
+  assert.match(read('app/js/viewer.js'), /const armView = sid => \{ saveOn\(\{ on: true, sid, handed: true, at: now\(\) \}, ls\);/); assert.match(read('app/js/viewer.js'), /enterView: armView \}\);/); // 🔧 r3회차: 켜기·다시 열기 확인이 같이 씀
 });
 
 test('#15·#16 데이터·속도·작은 것: fetch 는 엔진보다 먼저 감쌈 · 시세 WS 는 받은 크기 · 긴 요청은 속도에 안 넣음 · hb 가 공백 시각 · bye stop 뒤 바로 안 두드림 · 칩 → 서버 카드 · 설정 못 읽으면 통째로 안 보냄', async () => {
@@ -308,7 +308,7 @@ test('#8 전달 서버를 쓰는 폰은 펜스 확인 전에 엔진(회의·AI)�
   assert.match(main, /const srvWait = !SRV_HOST && !!engine\.cfg\.relayIP;/);
   assert.match(main, /if \(!srvWait\) bootLocal\(\);/);
   assert.match(main, /if \(!viewer\) \{ if \(srvWait\) bootLocal\(\); return; \}/);
-  assert.match(main, /if \(\(r === 'normal' \|\| r === 'owner'\) && srvWait\) bootLocal\(\);/);
+  assert.match(main, /if \(\(r === 'normal' \|\| r === 'owner' \|\| r === 'arming'\) && srvWait\) bootLocal\(\);/); // 🔧 r3회차: arming = 팔기만으로 보유 감시
 });
 
 test('#18 🆘 로 판 것: 스트림이 건강해지면(켤 때·지난번 못 보낸 것도) extsell · 30초마다 다시', async () => {

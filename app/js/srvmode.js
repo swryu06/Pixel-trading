@@ -35,7 +35,9 @@ export async function fenceNow(cfg, { fetchImpl = (...a) => globalThis.fetch(...
 }
 
 // 켤 때 규칙 → 'normal' (v226.8 그대로) | 'viewer' | 'resolveOff' (서버 모드였는데 펜스 꺼짐: /srv/mode 로 '쉼 · 보유 0' 이면 주인 · 아니면 stale)
+//  🔧 v228 r3회차: 'arming' = 켜기 답을 잃은 채 앱이 꺼졌다 다시 열림 (서버가 켰을 수 있음) → 펜스 on 이면 보기만 · 아니면 '팔기만' 으로 확인 (resumeArming) · 'normal' 아님
 export function bootRule({ relayIP = '', ver = '', fence = null, srvOn = { on: false } } = {}) {
+  if (relayIP && srvOn?.arming && !srvOn?.on) return fence === 'on' ? 'viewer' : 'arming';
   if (!relayIP || ver !== 'srv-5.1') return 'normal';
   if (fence === 'on') return 'viewer';
   if (fence === 'off') return srvOn?.on || srvOn?.offing ? 'resolveOff' : 'normal';
@@ -147,6 +149,14 @@ async function lostOn(d) {
   const late = (async () => { for (;;) { const x = await lostLoop(d, SM.lostBgMs); if (x) return x; } })();
   try { d.onLate?.(late); } catch { /* 그대로 */ }
   return { ok: false, pending: true, sid: d.sid, msg: SM_MSG.lostWait };
+}
+
+// 🔧 v228 r3회차: 켜기 답을 잃은 채 앱이 꺼졌다 다시 열림 (pt.srvOn.arming) → 켜는 중과 같은 규칙으로 뒤에서 계속 확인 (팔기만은 부른 쪽이 먼저 걸어 둠)
+//  펜스 on = 보기만 · 펜스 off + 서버가 그 sid 취소(abort)를 받고 다시 봐도 off = 이 폰이 주인 · 모르면 끝없이 다시 (주인으로 안 돌아감)
+//  d: { link, sid, ls, fence(), enterView(sid), unhold(), cancelled(), now, wait } → { ok, sid, msg } | { ok:false, msg } | { cancelled }
+export async function resumeArming(d) {
+  const x = { now: () => Date.now(), wait: ms => new Promise(r => setTimeout(r, ms)), ls: globalThis.localStorage, ...d };
+  for (;;) { const r = await lostLoop(x, SM.lostBgMs); if (r) return r; }
 }
 
 // ── 끄기 = 서버가 전부 팔고 끔 (대표님 결정 · 보유·주문 기록은 폰으로 안 넘김 · 폰은 보유 0 으로 주인)

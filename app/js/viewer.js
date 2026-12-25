@@ -6,7 +6,7 @@ import * as S from './store.js';
 import { setOrderGate, setFenceHook, relayBase, fenced } from './bithumb.js';
 import { makeLink, playQueue, countCnt, summaryText, MSG, SL } from './srvlink.js';
 import { sosState, makeViewGate, sosSell, sosLog, flushExtsell, sosCardHtml, openBithumb, SOS_MSG } from './sos.js';
-import { loadOn, saveOn, fenceNow, switchOn, switchOffFlat, bootRule, resolveRule, offDone, abortText, offProgText, SM, SM_MSG } from './srvmode.js';
+import { loadOn, saveOn, fenceNow, switchOn, switchOffFlat, resumeArming, bootRule, resolveRule, offDone, abortText, offProgText, SM, SM_MSG } from './srvmode.js';
 import { snapshot, pullRecords, secretVals } from './migrate.js';
 import { dataLine } from './datause.js';
 import { LivePrices } from './live.js';
@@ -565,6 +565,28 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
   try { setI(() => { watch().catch(() => {}); }, 1000); } catch { /* 시험 */ }
 
   // ── 서버 모드 켜기·끄기 (⚙)
+  // 🔧 v228 r2회차: 켜기 답을 잃음 → 팔기만 (손절·매도·취소는 나감 · 새 매수 · 새 회의는 안 함) · 펜스가 정해질 때까지 주인으로 안 돌아감
+  //  🔧 r3회차: 앱이 꺼졌다 다시 열려도 (pt.srvOn.arming) 같은 '팔기만' + 뒤에서 확인 (boot → armingBoot)
+  const sellOnly = () => { S.storeIssue.switchHold = 1; setOrderGate({ headers(body, method) { if (method === 'DELETE' || body?.side === 'ask') return {}; throw fenced('☁️ 서버가 켰는지 확인 중 · 이 폰은 팔기만 해요', 'switch'); } }); };
+  const unSellOnly = () => { try { if (!V.on) { S.storeIssue.switchHold = 0; setOrderGate(null); } } catch { /* 그대로 */ } };
+  const armView = sid => { saveOn({ on: true, sid, handed: true, at: now() }, ls); V.lostAt = 0; S.storeIssue.switchHold = 0; enter(sid, { fresh: true }); };
+  const onLate = p => {
+    V.lostAt = now();
+    p.then(x => {
+      V.lostAt = 0;
+      if (x?.cancelled) return;
+      if (!x?.ok) unSellOnly();
+      const t = x?.ok ? SM_MSG.onDone : String(x?.msg || ''); if (t) { toast(t); pushLog('GUARD', `☁️ ${t}`); }
+      try { render(); } catch { /* 화면만 */ }
+    }).catch(e => console.error(e));
+  };
+  function armingBoot(sid) {
+    sellOnly();
+    pushLog('GUARD', `☁️ ${SM_MSG.lostWait}`);
+    const p = resumeArming({ link, sid, ls, now, wait: ms => new Promise(r => setT(r, ms)), cancelled: () => V.on || !!V.armStop, fence: () => fenceNow(cfg(), { fetchImpl, du }), enterView: armView, unhold: unSellOnly });
+    onLate(p);
+    return p;
+  }
   async function turnOn({ full = true, onProgress = () => {} } = {}) {
     if (V.on) return { ok: false, msg: '이미 서버 모드예요' };
     if (V.lostAt) return { ok: false, msg: SM_MSG.lostWait };
@@ -573,19 +595,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
       if (on) { S.storeIssue.switchHold = 1; setOrderGate({ headers(body, method) { if (method === 'DELETE' || body?.side === 'ask') sellTried = true; throw fenced('☁️ 서버로 넘기는 중 (잠깐)', 'switch'); } }); }
       else { S.storeIssue.switchHold = 0; setOrderGate(null); }
     };
-    // 🔧 v228 r2회차: 켜기 답을 잃음 → 팔기만 (손절·매도·취소는 나감 · 새 매수 · 새 회의는 안 함) · 펜스가 정해질 때까지 주인으로 안 돌아감
-    const sellOnly = () => { S.storeIssue.switchHold = 1; setOrderGate({ headers(body, method) { if (method === 'DELETE' || body?.side === 'ask') return {}; throw fenced('☁️ 서버가 켰는지 확인 중 · 이 폰은 팔기만 해요', 'switch'); } }); };
-    const onLate = p => {
-      V.lostAt = now();
-      p.then(x => {
-        V.lostAt = 0;
-        if (x?.cancelled) return;
-        if (!x?.ok) { try { if (!V.on) { S.storeIssue.switchHold = 0; setOrderGate(null); } } catch { /* 그대로 */ } }
-        const t = x?.ok ? SM_MSG.onDone : String(x?.msg || ''); if (t) { toast(t); pushLog('GUARD', `☁️ ${t}`); }
-        try { render(); } catch { /* 화면만 */ }
-      }).catch(e => console.error(e));
-    };
-    const r = await switchOn({ link, engine, S, ls, dev, full, cfg, idle: () => srvIdle(engine), hold, sellOnly, onLate, cancelled: () => V.on, sellTried: () => sellTried, runOf: () => ({ run: !!engine.timer, auto: !!engine.st.auto?.on, kill: !!engine.st.kill }), onProgress, fence: () => fenceNow(cfg(), { fetchImpl, du }), enterView: sid => { saveOn({ on: true, sid, handed: true, at: now() }, ls); V.lostAt = 0; S.storeIssue.switchHold = 0; enter(sid, { fresh: true }); } });
+    const r = await switchOn({ link, engine, S, ls, dev, full, cfg, idle: () => srvIdle(engine), hold, sellOnly, onLate, cancelled: () => V.on, sellTried: () => sellTried, runOf: () => ({ run: !!engine.timer, auto: !!engine.st.auto?.on, kill: !!engine.st.kill }), onProgress, fence: () => fenceNow(cfg(), { fetchImpl, du }), enterView: armView });
     if (!r.ok && !r.pending) { try { S.storeIssue.switchHold = 0; if (!V.on) setOrderGate(null); } catch { /* 그대로 */ } }
     if (r.pending) pushLog('GUARD', `☁️ ${r.msg}`);
     return r;
@@ -606,9 +616,10 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
   // 켤 때: 펜스·서버 상태로 이 폰 역할 정하기
   async function boot({ ver }) {
     const o = loadOn(ls);
-    const fence = cfg().relayIP && ver === 'srv-5.1' ? await fenceNow(cfg(), { fetchImpl, du }) : null;
+    const fence = cfg().relayIP && (ver === 'srv-5.1' || (o.arming && !o.on)) ? await fenceNow(cfg(), { fetchImpl, du }) : null;
     const rule = bootRule({ relayIP: cfg().relayIP, ver, fence, srvOn: o });
-    if (rule === 'viewer') { enter(o.sid || '?'); return 'viewer'; } // 끄는 중(offing)이었으면 watch 가 5초마다 확인
+    if (rule === 'viewer') { enter(o.sid || o.arming || '?'); return 'viewer'; }
+    if (rule === 'arming') { V.armP = armingBoot(o.arming); return 'arming'; } // 🔧 v228 r3회차: 팔기만으로 시작 (보유 감시는 이 폰이 계속) · 확인되면 보기만 또는 주인 // 끄는 중(offing)이었으면 watch 가 5초마다 확인
     if (rule === 'resolveOff') {
       let m = null; try { m = (await link.get('mode')).j; } catch { m = null; }
       if (offDone(m)) { await finishOff(m, { boot: true }); return 'owner'; }

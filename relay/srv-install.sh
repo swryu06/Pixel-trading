@@ -291,8 +291,10 @@ for f in pt-keys pt-srv-status pt-fence pt-srv-stop; do
     echo "❌ $f 를 못 받았어요 (인터넷 확인 뒤 다시 돌려 주세요)"; exit 1
   fi
   chmod 755 "/usr/local/bin/$f.new"
-  mv -f "/usr/local/bin/$f.new" "/usr/local/bin/$f"
+  [ -e "/usr/local/bin/$f" ] || mv -f "/usr/local/bin/$f.new" "/usr/local/bin/$f"  # 처음 설치: 바로 (예전 도구가 없음)
 done
+# 🔧 v228 r3회차: 새 도구는 받아만 둠 (.new) · 바꾸기는 아래 '예전(v227) 주인 → 비트' 뒤에 (npm·크롬에서 멈추면 예전 도구 그대로 · 새 도구가 v227 주인을 '꺼짐' 으로 보지 않게)
+pt_tools_swap() { for f in pt-keys pt-srv-status pt-fence pt-srv-stop; do if [ -f "/usr/local/bin/$f.new" ]; then mv -f "/usr/local/bin/$f.new" "/usr/local/bin/$f"; fi; done; }
 rm -rf "$TMPD"
 
 # 서버 프로그램 토큰 (Caddy 와 서버 프로그램만 앎 · 같은 서버의 다른 프로그램이 명령 못 보내게)
@@ -459,6 +461,8 @@ put(process.env.PT_FL, JSON.stringify({ sid: "legacy", at }), 0o640);' || { echo
     echo "예전(v227) 서버가 매매 주인 → ☁️ 서버 모드 켜짐으로 이어서 (폰은 보기·🆘 매도만)"
   fi
 fi
+
+pt_tools_swap  # 비트가 정해진 뒤 새 도구로 (예전 주인 server 면 mode-on 이 이미 있음)
 
 # 6) 전달 서버 설정 새로 받기 (/srv 경로) · 검사해서 맞을 때만 바꿈 · 같으면 다시 켜지 않음
 say "전달 서버 설정 새로 받기"

@@ -245,9 +245,10 @@ test('🧰 pt-srv-status: 서버 모드 · 번호 · 폰 연결 · 보유 맞춤
 
 test('🧰 pt-keys: 서버 모드 켜짐(비트)이면 답 없는 서버 프로그램을 다시 켜지 않음 · 꺼짐이면 다시 켬 · 임대 판단 없음', () => {
   const s = read('relay/pt-keys');
-  assert.doesNotMatch(s, /lease|fence-on|holder|이어 매매/);
+  // 🔧 v228 r3회차: 예전(v227) 주인 표시 한 줄(LEGACY · r3legacy.test.mjs)만 빼고 임대 판단 없음
+  assert.doesNotMatch(s.replace(/\n# 🔧 v228 r3회차: 예전\(v227\)[^\n]*\nLEGACY=[^\n]*\n/, '\n'), /lease|fence-on|holder|이어 매매/);
   const blk = s.slice(s.lastIndexOf('  *)\n'));
-  assert.match(blk, /if \[ -f "\$\{PT_FLAG_DIR:-\/var\/lib\/pt-fence\}\/mode-on" \]; then/);
+  assert.match(blk, /if \[ -f "\$\{PT_FLAG_DIR:-\/var\/lib\/pt-fence\}\/mode-on" \] \|\| \[ -n "\$LEGACY" \]; then/);
   assert.ok(blk.indexOf('다시 켜지 않았어요') < blk.indexOf('else') && blk.indexOf('rs\n') > blk.indexOf('else'));
 });
 

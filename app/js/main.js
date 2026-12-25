@@ -1977,9 +1977,9 @@ async function srvBoot() {
   srv5 = ver === 'srv-5.1';
   if (srv5 && engine.cfg.srvMode === 'view') { try { const c = S.settings(); c.srvMode = 'off'; S.saveSettings(c); engine.cfg = { ...engine.cfg, srvMode: 'off' }; } catch { /* 그대로 */ } } // v226 '서버 보기'는 v228 서버 모드로 바뀜
   let r = 'normal';
-  const srvFlag = !!(srvOn0.on || srvOn0.offing || srvOn0.stale); // 지난번에 서버 모드였던 폰: 전달 서버가 안 보여도 펜스부터
+  const srvFlag = !!(srvOn0.on || srvOn0.offing || srvOn0.stale || srvOn0.arming); // 🔧 v228 r3회차: 켜기 답을 잃은 채 꺼졌던 폰(arming)도 // 지난번에 서버 모드였던 폰: 전달 서버가 안 보여도 펜스부터
   try { r = await viewer.boot({ ver: srvFlag && ver !== 'srv-5.1' ? 'srv-5.1' : ver }); } catch (e) { console.error(e); }
-  if ((r === 'normal' || r === 'owner') && srvWait) bootLocal();
+  if ((r === 'normal' || r === 'owner' || r === 'arming') && srvWait) bootLocal(); // arming: 팔기만 (보유 감시·손절은 이 폰 · 새 매수는 막음) · 뒤에서 펜스 확인
   if ((r === 'viewer' || r === 'checking') && engine.timer) engine.stop(); // checking: 끄기 뒤 서버 확인 중 (보기만 · 서버가 '쉼 · 보유 0' 이면 이 폰이 주인)
   srvModeBox(); render();
 }
