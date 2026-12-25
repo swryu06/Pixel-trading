@@ -188,7 +188,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
   }
   function applyState(f) {
     const d = f.d || {};
-    if (f.t === 'st') { Object.assign(V.M, d); if (d.pos && V.M.snapAt) keepPos(); if (d.run && V.pend && V.pend.done) V.pend = null; syncEngine(); if (d.res) takeRes(d.res); }
+    if (f.t === 'st') { Object.assign(V.M, d); if (d.pos && V.M.snapAt) keepPos(); if (d.run && V.pend && V.pend.done) V.pend = null; syncEngine(); if (d.res) takeRes(d.res); if (d.cn) callUi('consensusAll', [d.cn]); } // 🤝 v228.17 합의 카드 (st 로도 옴)
     else if (f.t === 'mode') {
       V.M.mode = d;
       const o = loadOn(ls);

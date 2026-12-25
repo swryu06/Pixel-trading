@@ -24,8 +24,12 @@ export const ptx = v => (!fin(v) ? '—' : `${+v > 0 ? '+' : ''}${+v}점`); // �
 export const stx = (v, i) => (!fin(v) ? '—' : `${+v > 0 ? '+' : +v < 0 ? '−' : ''}${Math.abs(+v)}${i === 0 ? '%p' : ''}`);
 const dirOf = (row, i) => { const d = row.dirs?.[i]; if (fin(d)) return Math.sign(+d); const g = row.g?.[i]; return fin(g) ? Math.sign(+g) : 0; };
 
+// 🤝 v228.17 순서: 찬성 수 → 점수 → 기대 수익 (대표님 요청 · 점수 없는 옛 기록은 맨 뒤)
+const tOf = r => (fin(r?.t) ? +r.t : -1e9);
+export const cnCmp = (a, b) => b.k - a.k || tOf(b) - tOf(a) || b.ev - a.ev;
+
 // 회의 점수판 + 합의 Map → { at, rows, none } (순수)
-//  rows: 합의 있는 후보 (k 큰 순 → 기대 큰 순) · none: AI 직원이 안 본 후보·합의 없는 후보 이름
+//  rows: 합의 있는 후보 (k 큰 순 → 점수 큰 순 → 기대 큰 순) · none: AI 직원이 안 본 후보·합의 없는 후보 이름
 //  res: [{ m, o }] 심사(토론)한 후보와 결과 (o: 'B' 통과 · 'H' 관망 · 'A' 피함)
 //  🔍 v223 notes: 회의 notes (심사 안 한 이유) · res 항목의 st·w (멈춘 단계·이유) · main: 회의 결론 코인 → 줄마다 st·w (wv:1 = 회의 끝)
 export function cnRows(board, cns, { picks = [], res = null, at = Date.now(), notes = null, main = null } = {}) {
@@ -48,7 +52,7 @@ export function cnRows(board, cns, { picks = [], res = null, at = Date.now(), no
       ...(b.nw && !b.hv ? { nw: String(b.nw).slice(0, 60) } : {}), // ⚠ v228 뉴스 경고 (막지 않음) · 큰 악재(막음)는 notes → 왜 안 샀나 줄로
     });
   }
-  rows.sort((a, b) => b.k - a.k || b.ev - a.ev);
+  rows.sort(cnCmp);
   return { at, rows: rows.slice(0, MAX), none: none.slice(0, MAX), ...(done ? { wv: 1, ...(typeof main === 'string' && main ? { main } : {}) } : {}) };
 }
 
@@ -68,7 +72,7 @@ function cleanRow(r) {
 }
 export function cnClean(x) {
   if (!x || typeof x !== 'object' || !Array.isArray(x.rows)) return null;
-  const rows = x.rows.filter(r => r && typeof r.m === 'string' && r.m && fin(r.ev)).slice(0, MAX).map(cleanRow).sort((a, b) => b.k - a.k || b.ev - a.ev);
+  const rows = x.rows.filter(r => r && typeof r.m === 'string' && r.m && fin(r.ev)).slice(0, MAX).map(cleanRow).sort(cnCmp);
   const s = (v, n) => String(v ?? '').slice(0, n), xo = x.out;
   const o = xo && typeof xo === 'object' && fin(xo.at) ? { at: +xo.at, r: s(xo.r, 20), ko: s(xo.ko, 40),
     ...(typeof xo.m === 'string' && xo.m ? { m: xo.m.slice(0, 40) } : {}), ...(typeof xo.m0 === 'string' && xo.m0 ? { m0: xo.m0.slice(0, 40), r0: s(xo.r0, 20), ko0: s(xo.ko0, 40) } : {}),
@@ -147,6 +151,8 @@ export function setupCnCard({ $, S, now = () => Date.now() }) {
   }
   function set(d) {
     const c = cnClean(d); if (!c) return;
+    if (data && fin(data.at) && fin(c.at) && +c.at < +data.at) return; // 🤝 v228.17 예전 회의 합의가 늦게 와도 지금 것을 덮지 않음
+    if (data && +c.at === +data.at && data.wv && !c.wv) return; // 같은 회의: 끝난 것(wv)을 처음 것으로 되돌리지 않음
     data = c; fresh = !!c.wv; for (const m of [...open]) if (!c.rows.some(r => r.m === m)) open.delete(m);
     try { S?.save?.(CN_KEY_ALL, c); } catch { /* 그림만 */ }
     ver++; render();

@@ -50,7 +50,7 @@ test('🤝 그림만: 사무실 연결·내리는 때 그대로 · HTML 한 줄 
   assert.match(css, /#overlay \.cnline\{[^}]*z-index:5[^}]*pointer-events:auto/); assert.match(css, /#overlay \.cnpop\{/);
 });
 test('📦 서비스 워커 pt-v198 · README v185', () => {
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228.16';$/m);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228.17';$/m);
   const md = read('app/README.md'); assert.match(md, /## 🤝 v185 합의 한 줄 · 눌러서 자세히/); assert.ok(md.indexOf('## 🤝 v185') < md.indexOf('## 🤝 v184'));
 });
 test('🔧 v185 검사: 한 줄은 왼쪽 라운지 (매도 회의 서진 안 가림) · 다시 누르면 닫힘 · 새 합의면 창도 새로', () => {

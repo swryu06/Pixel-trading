@@ -38,16 +38,16 @@ const ctx = (w, extra = {}) => ({
 });
 const io = (all = true) => { const cons = [], alls = []; return { cons, alls, busy() {}, say() {}, note() {}, recall: () => [], consensus: c => cons.push(c), ...(all ? { consensusAll: d => alls.push(d) } : {}) }; };
 
-test('🤝 관망 회의: 합의 있는 후보 전부 · k 큰 순 → 기대 큰 순 · 1등 표지판은 예전 그대로', async () => {
+test('🤝 관망 회의: 합의 있는 후보 전부 · k 큰 순 → 점수 큰 순 → 기대 큰 순 · 1등 표지판은 예전 그대로', async () => {
   mem.clear();
   const o = io(), r = await runResearch(fakeLLM({}, PICKS), ctx(0.45), o);
   assert.equal(r.reason, 'weak');
   assert.equal(o.alls.length, 2, '회의 처음 + 🔍 v223 토론 안 한 이유를 붙여 한 번 더');
   const d = o.alls[1]; assert.equal(d.wv, 1);
-  assert.deepEqual(d.rows.map(x => x.m), ['KRW-BBB', 'KRW-CCC', 'KRW-AAA']);
-  assert.deepEqual(d.rows.map(x => x.nm), ['비비', '씨씨', '에이']);
+  assert.deepEqual(d.rows.map(x => x.m), ['KRW-BBB', 'KRW-AAA', 'KRW-CCC']); // 🤝 v228.17 같은 3/6이면 점수 높은 에이(점수판 1등)가 먼저
+  assert.deepEqual(d.rows.map(x => x.nm), ['비비', '에이', '씨씨']);
   assert.equal(d.rows[0].raw, 1); assert.ok(!d.rows[1].raw);
-  assert.deepEqual(d.rows[0].g, [...CNS['KRW-BBB'].g, null]); assert.deepEqual(d.rows[2].dirs, [...CNS['KRW-AAA'].dirs, null]); // v210.2 7칸 (옛 6명 값은 하준 칸 빈칸)
+  assert.deepEqual(d.rows[0].g, [...CNS['KRW-BBB'].g, null]); assert.deepEqual(d.rows[1].dirs, [...CNS['KRW-AAA'].dirs, null]); // v210.2 7칸 (옛 6명 값은 하준 칸 빈칸)
   assert.ok(d.rows.every(x => !x.deb)); assert.deepEqual(d.none, []);
   // 사무실 1등 표지판 그대로 (점수판 1등 · 관망)
   assert.equal(o.cons.length, 1); assert.equal(o.cons[0].market, 'KRW-AAA'); assert.equal(o.cons[0].tag, '관망');
