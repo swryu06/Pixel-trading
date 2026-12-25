@@ -32,6 +32,7 @@ import { CATALOG, CAT, COMBOS, STAFF, numTable, verifyClaim, loadCal, provZero, 
 import { nameOf } from './names.js';
 import { isScalp } from './sim.js';
 import { CHASE, chaseDepth, chaseTune, chaseLog } from './entry.js';
+import { flagsOf, terrible, terrOn, winRead, winPush, flipKo } from './inspterr.js'; import { warnBlock } from './market.js'; // ⛔ v228.16 입뺀은 형편없는 코인만
 import { ruleDaily, ruleOffIds, ruleState, RULE, grayDaily, grayHalf, grayState, GRAY, ydMode } from './inspplus.js'; // 🔍 v226.19 📏 규칙 하나씩 채점 · 🌫 회색 구간 ×0.5
 
 const fin = Number.isFinite;
@@ -371,7 +372,8 @@ function meetBuild(self, snap, now, reOf, prov = false, why = {}) {
       if (pick) {
         let btc15 = b.rk?.btc ?? null; if (btc15 == null) try { btc15 = self.btc15?.() ?? null; } catch { btc15 = null; }
         let reMin = null; try { reMin = (typeof re2 === 'function' ? re2 : re)(b.market)?.re ?? null; } catch { reMin = null; }
-        x = inspRow(numTable(pick, { parts: b.parts || {}, btc15, btcK: snap?.market?.btcKimchi ?? null, reMin }), cal, st);
+        const t = numTable(pick, { parts: b.parts || {}, btc15, btcK: snap?.market?.btcKimchi ?? null, reMin });
+        x = inspRow(t, cal, st); if (x) { x.t = t; x.pick = pick; } // ⛔ v228.16 입뺀 위험 검사용 (숫자표 · 후보)
       }
     } catch (e) { x = null; out.err = errKo(e); }
     memo.set(b.market, x);
@@ -433,9 +435,29 @@ export const methods = {
       let canWait = false; try { canWait = !!((this.autoOn || this.scalpAuto) && isScalp(this.cfg) && !this.heldOf?.(b.market) && this.cfg.mode !== 'hand'); } catch { canWait = false; }
       // 🌫 v226.19 회색 구간 ×0.5 (⚙ 자동 + 증명됨만): 문턱 바로 위 '안 사기'도 ×0.5 로 통과 · 문턱 바로 아래 '사기'는 ×0.5
       let half = ''; try { half = grayHalf(this.cfg, ip, INSP.gap, INSP.gapTmp); } catch { half = ''; } // 🔧 검사: 증명된 쪽만 ('p' · 'b' 따로)
-      const act = ip.v === 'B' || half === 'b' ? 'B' : ip.v === 'W' && canWait ? 'W' : 'N';
+      let act = ip.v === 'B' || half === 'b' ? 'B' : ip.v === 'W' && canWait ? 'W' : 'N';
       const done = typeof o?.done === 'string' && o.done ? o.done : '';
       const zoM = !!o?.zo && !done; // 🧑‍⚖️ v191 도현 빼기: 증명 전이라도 거부권 (agents judge) · '사기'가 아니면 다 거름 → 🎲 표본도 그 안에서
+      // ⛔ v228.16 입뺀은 형편없는 코인만 (inspterr.js · ⚙ inspTerr): 막는 판정인데 코드가 본 심한 위험이 모자라면 ⚠ 경고로 (회의 계속 · 사면 ×0.5)
+      //  회의 하나에서 코인마다 한 번만 정함 (m.terr · 토론 전·승우 전 두 번 불러도 같은 답 · 입뺀 비율 창에도 한 번)
+      let tv = null;
+      if (!done && terrOn(this.cfg)) {
+        try {
+          const blk = act === 'N' || (act === 'W' && zoM && !live);
+          m.terr ||= new Map();
+          tv = m.terr.get(b.market) || null;
+          if ((!tv || (blk && !tv.blk)) && (live || zoM || tv)) { // 토론 전엔 안 막다가(🪝 대기) 승우 전에 '안 사기'로 바뀌면 다시 정함
+            const fl = blk ? flagsOf(x.t, x.pick, { warn: this.st?.upBlock?.[b.market] > now ? '업비트 유의·거래지원 종료' : this.csWarn?.has?.(b.market) ? '빗썸 유의 종목' : (w => (/종목$/.test(w) ? w : ''))(warnBlock(b.market, now) || '') }) : [];
+            const veto = blk && terrible(fl, winRead().tight);
+            const w = winPush(`${snap?.at ?? m.t0 ?? (m.t0 = now)}|${b.market}`, veto, this.cfg);
+            if (w.flip) { try { this.ui?.say?.('INSP', flipKo(w, this.cfg)); } catch { /* 말만 */ } }
+            tv = { blk, veto, fl, dw: blk && !veto };
+            m.terr.set(b.market, tv);
+          }
+          if (tv?.dw && act !== 'B') { act = 'B'; half = 'w'; }
+        } catch { tv = null; }
+      }
+      const flKo = tv?.fl?.length ? tv.fl.map(f => f.ko).join('·') : '';
       // 🔧 v226.19 🎲 표본은 실제로 막는 후보만 (도현 빼기: 안 사기 + 증명 전 🪝 대기 [막은 대기도 증명에 셈] · 증명된 🪝 대기는 눌림 대기로 가니 표본 아님)
       const audit = !done && (zoM ? act === 'N' || (act === 'W' && !live) : live && act === 'N') && auditPick(snap?.at, b.market);
       const name = b.name || snap?.picks?.find(p => p.market === b.market)?.name || b.market;
@@ -454,11 +476,13 @@ export const methods = {
         : act === 'N' ? (audit ? ' · 승우 결재 전에 거름 (🎲 표본 감사: 승우 판단만 기록 · 안 삼)' : ' · 승우 결재 전에 거름 (승우 안 부름 · AI 0원)')
         : ' · 승우에게 전함';
       const why = live && act === 'N' && ip.v === 'W' ? ' · 🪝 대기를 못 걸어 안 사기' : '';
-      const line = `🔍 ${name} 감사 → ${live || zoM ? VERD[act] : VERD[ip.v]}${half && (live || zoM) ? ' (🌫 회색 ×0.5)' : ''}${tmpKo}${mode} · ${voteKo(x.r)}${why}`;
+      const line = half === 'w' ? `⚠ 다인 경고 (막지 않음): ${name} ${con || VERD[ip.v]}${flKo ? ` · 위험 ${flKo}` : ''} → 회의 계속 (사면 ×0.5)${tmpKo} · ${voteKo(x.r)}`
+        : `${tv?.veto ? `⛔ 다인 입뺀 (형편없음: ${flKo}) ` : ''}🔍 ${name} 감사 → ${live || zoM ? VERD[act] : VERD[ip.v]}${half && (live || zoM) ? ' (🌫 회색 ×0.5)' : ''}${tmpKo}${mode} · ${voteKo(x.r)}${why}`;
+      const warn = half === 'w' ? `⚠ 감사관 다인 경고 (막지는 않음 · 사면 크기 ×0.5): 다인은 '안 사기' · ${con ? `안 사기 쪽 ${con}` : '안 사기 쪽 우세'}${flKo ? ` · 위험 ${flKo}` : ''} — 이 위험을 직접 따져 보세요` : '';
       // '통과'는 막을 이유가 없다는 뜻 (사는 근거가 아님): 아무 검사원도 말 안 했으면 그렇게 적어 승우가 추천으로 읽지 않게
       const quiet = !(ip.P > 0) && !(ip.C > 0);
-      const aceLine = !live || done || act === 'N' ? '' : act === 'B' ? `🔍 감사관 다인: 통과 (사기 ${ip.P} vs 안 사기 ${ip.C}${quiet ? ' · 검사원 넷 다 특이 신호 없음, 사는 근거는 아님' : ''})`
-        : `🔍 감사관 다인: 바로 사지 말고 ${dd != null ? `약 ${dd}% ` : '조금 '}아래 🪝 대기 (주장 ${con || '—'})`;
+      const aceLine = warn || (!live || done || act === 'N' ? '' : act === 'B' ? `🔍 감사관 다인: 통과 (사기 ${ip.P} vs 안 사기 ${ip.C}${quiet ? ' · 검사원 넷 다 특이 신호 없음, 사는 근거는 아님' : ''})`
+        : `🔍 감사관 다인: 바로 사지 말고 ${dd != null ? `약 ${dd}% ` : '조금 '}아래 🪝 대기 (주장 ${con || '—'})`);
       const note = { summary: line, sections: [{ h: `${name} 감사 (사기 ${ip.P} vs 안 사기 ${ip.C})`, items: [
         ...INSPECTORS.map(i => { const y = (x.r?.by || []).find(z => z.id === i.id); return { t: `${i.ico} ${i.ko} (${i.side === 'pro' ? '사기 쪽' : '안 사기 쪽'})`, sub: y?.fired?.length ? `세기 ${y.S} × 무게 ${y.w}` : '말 안 함', body: y?.fired?.length ? y.fired.slice(0, 2).map(f => ruleKo(f.rule)).join(' · ') : '' }; }),
         { t: tmp ? `🧮 임시 규칙 (${m.zero ? `정식 규칙 0개 · 문턱 위 기록 ${m.cal?.nAbove ?? 0}건` : `정식 규칙 전 · 문턱 위 기록 ${m.cal?.nAbove ?? 0}/${CAL.needN}건`} · 확실한 '안 사기'만 거름 · '확실' 없음)` : `🧮 정식 규칙 v${m.cal?.pv ?? '?'}`, body: '' },
@@ -469,8 +493,8 @@ export const methods = {
       const rec = { k: `${snap?.at ?? ''}|${b.market}`, m: b.market, name, v: ip.v, act, P: ip.P, C: ip.C, live: live ? 1 : 0, zo: zoM ? 1 : 0, audit: audit ? 1 : 0, stage: done ? 'done' : pre ? 'pre' : 'post',
         fate: !live && !zoM ? '👻 그림자: 기록만 (회의·승우에게 안 알림)' : mode.replace(/^ · /, '').replace(/^🧑‍⚖️ 도현 빼기: |^📝 /, '') + why,
         by: INSPECTORS.map(i => { const y = (x.r?.by || []).find(z => z.id === i.id); return { id: i.id, ico: i.ico, ko: i.ko, side: i.side, S: y?.S ?? 0, w: y?.w ?? 1, f: (y?.fired || []).slice(0, 3).map(f => ({ t: ruleKo(f.rule), v: rv(f.v), ...(f.v2 != null ? { v2: rv(f.v2) } : {}) })) }; }),
-        pro: pro || '', con: con || '', ...(tmp ? { tmp: 1, nA: m.cal?.nAbove ?? 0, ...(m.zero ? { z: 1 } : {}) } : { cv: m.cal?.pv ?? null }) };
-      return { ip, r: x.r, live, act, audit, line, aceLine, note, rec, ...(half && (live || zoM) ? { half } : {}) };
+        pro: pro || '', con: con || '', ...(tv?.fl?.length ? { fl: tv.fl.map(f => f.id) } : {}), ...(tv?.dw ? { dw: 1 } : tv?.veto ? { tv: 1 } : {}), ...(tmp ? { tmp: 1, nA: m.cal?.nAbove ?? 0, ...(m.zero ? { z: 1 } : {}) } : { cv: m.cal?.pv ?? null }) };
+      return { ip, r: x.r, live, act, audit, line, aceLine, note, rec, ...(half && (live || zoM || half === 'w') ? { half } : {}), ...(warn ? { warn } : {}), ...(tv?.fl?.length ? { fl: tv.fl.map(f => f.id) } : {}) };
     } catch (e) { return o?.zo ? { none: 1, why: errKo(e) } : null; }
   },
   // 회의 기록 직전 한 번: 하루 확인 + 줄마다 검사할 함수 (b → { ip } 또는 {}) · 같은 코인 회의 결과(res·others·extras)에 r.ip · r.ipd 를 붙임
@@ -501,7 +525,8 @@ export const methods = {
           if (!x) return {};
           const ip = x.ip;
           if (buy.has(b.market)) ip.a = 1;
-          if (rs.some(r => r.market === b.market && r.insp?.half)) ip.gh = 1; // 🌫 v226.19 회색 ×0.5 로 넘김
+          if (rs.some(r => r.market === b.market && r.insp?.half && r.insp.half !== 'w')) ip.gh = 1; // 🌫 v226.19 회색 ×0.5 로 넘김
+          if (rs.some(r => r.market === b.market && r.insp?.half === 'w')) ip.dw = 1; // ⛔ v228.16 입뺀 대신 ⚠ 경고로 넘김 (v 'N' 그대로 → 증명에 다인 거부로 셈 · 회의실 판단을 앎)
           if (cut.has(b.market)) { if (cut.get(b.market)) ip.au = 1; else ip.x = 1; Object.assign(ip, tag.get(b.market)); }
           for (const r of rs) if (r.market === b.market) { r.ip = ip; r.ipd = x.r; }
           return { ip };

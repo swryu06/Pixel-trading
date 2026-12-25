@@ -1027,7 +1027,7 @@ export async function runResearch(llm, ctx, io) {
     //  ⭐ 가산점이 꺼져 있으면(ctx.strongOn === false) 선발대도 쉼
     //  🔍 증명된 다인이 '안 사기'·'🪝 대기'·🌫 회색 ×0.5(v226.19 · 선발대엔 ×0.5 가 없음)인 코인은 선발대도 안 보냄 (선발대는 다인 감사보다 먼저 사서 거부권을 비켜 갔음 · 그림자면 예전 그대로)
     if (sc && ctx.scout && ctx.strongOn !== false && !odOut && !zn && sT(top) >= need + STRONG.margin) {
-      if ((a0?.live || zoc) && (a0.act !== 'B' || a0.half)) io.say('INSP', `🔍 ${pick.name}: ${a0.live ? '증명된 감사' : '🧑‍⚖️ 다인 감사'}가 '${a0.half ? '🌫 회색 ×0.5' : a0.act === 'W' ? '🪝 대기' : '안 사기'}'라 🚩 선발대(먼저 1/4 매수)는 안 보냅니다.${cf ? ' 🎲 표본 감사라 회의는 기록만 해요.' : ' 회의는 그대로 해요.'}`);
+      if ((a0?.live || zoc) && (a0.act !== 'B' || a0.half)) io.say('INSP', `🔍 ${pick.name}: ${a0.live ? '증명된 감사' : '🧑‍⚖️ 다인 감사'}가 '${a0.half === 'w' ? '⚠ 경고' : a0.half ? '🌫 회색 ×0.5' : a0.act === 'W' ? '🪝 대기' : '안 사기'}'라 🚩 선발대(먼저 1/4 매수)는 안 보냅니다.${cf ? ' 🎲 표본 감사라 회의는 기록만 해요.' : ' 회의는 그대로 해요.'}`);
       else await ctx.scout(pick, top.total, need).catch(e => io.say(zx ? 'INSP' : 'BLITZ', `선발대 매수 중 문제: ${e.message}`));
     }
     const myEv = ev.filter(e => e.market === top.market || e.market === '*');
@@ -1251,7 +1251,7 @@ export async function runResearch(llm, ctx, io) {
     // 6) 리스크 팀: 태오(공격형)·서진(중립형)·민호(보수형)가 동시에 각자 의견 (찬반 · 위험 코드 · 권하는 크기). 결정은 승우(ACE)이 함
     //    (TradingAgents 의 Aggressive / Neutral / Conservative 리스크 토론 구조. 따로 리스크 매니저를 두지 않고 최종 판정자가 듣고 정함)
     const dainV = zx ? dainView(z, plan, pick, dp) : null; // 📝 v229 다인 계획 (리스크 팀·승우가 봄)
-    const riskMore = `일봉 위험 지표(TradingAgents riskOf): ${cj(pick.risk)}\n비트코인 대비(relativeOf): ${cj(pick.vsBTC)}\n\n${zx ? `다인 계획: ${cj(dainV)}` : `ZEN 판정: ${cj(z)}\nBLITZ 계획: ${cj(plan)}`}\n회사 상황: 오늘 거래 ${ctx.day.trades}회, 오늘 손익 ${Math.round(ctx.day.realized)}원, 보유 ${ctx.openCount}개`;
+    const riskMore = `일봉 위험 지표(TradingAgents riskOf): ${cj(pick.risk)}\n비트코인 대비(relativeOf): ${cj(pick.vsBTC)}\n\n${zx ? `다인 계획: ${cj(dainV)}` : `ZEN 판정: ${cj(z)}\nBLITZ 계획: ${cj(plan)}`}\n회사 상황: 오늘 거래 ${ctx.day.trades}회, 오늘 손익 ${Math.round(ctx.day.realized)}원, 보유 ${ctx.openCount}개${a0?.warn ? `\n\n${a0.warn}` : ''}`; // ⛔ v228.16 다인 경고 (막지 않음)도 리스크 팀에게
     const riskData = `${dataText}\n${riskMore}`;
     const scRisk = sc ? SC_RISK : '';
     const rpSh0 = ctx.cfg.riskTeam !== false ? rpSheetSay(pick, plan, ctx, sc, null, io) : null; // 📝 v226.9 성안 계획서 (코드 · 그림자)
@@ -1310,7 +1310,7 @@ export async function runResearch(llm, ctx, io) {
     const bar = buyBar(ctx, strong); // 🎚 이번 회의 매수 기준 (엔진 propose 와 같은 값 · 승우에게 알려 줌)
     io.busy('ACE', true);
     const aScn = skip ? [] : sceneNotes('ACE', ctx, [pick]);
-    const zoU = zx ? `\n\n${dp?.ok ? `📝 다인 계획 (위 데이터의 '다인 계획' · 리스크 팀이 검토함): ${dainV.decision} · 확신 ${dainV.confidence ?? '—'}% · 손절 ${plan.stop_price}원 · 목표 ${plan.target_price}원 · 크기 ×${dainV.size}${hk ? ` · 🛡 리스크 위원회 결론(서진): ${COMM_KO[hk.verdict]}${hk.size ? ` (크기 ×${hk.size} 까지)` : ''}` : ''}` : '📝 다인 계획을 못 세워 성안 코드 계획입니다. 위 토론을 직접 보고 정하세요.'}${!veto ? (zoAz ? (zoAz.act === 'W' ? '' : `\n🔍 감사관 다인: 통과 (사기 ${zoAz.ip?.P ?? 0} vs 안 사기 ${zoAz.ip?.C ?? 0}${zoSure1 ? ' · 확실' : ''}) — 막을 이유가 없다는 뜻이지 사는 근거는 아님`) : `\n🔍 감사관 다인: 이번엔 못 봄 (${zWhy})`) : ''}${accOnce() ? `\n${accOnce()}` : ''}${yrP ? `\n${yrP}` : ''}` : ''; // 도현에게 가던 참고 줄 (🗣 적중률 · 📈 1년) · 📊 참고 점수는 아래 refP
+    const zoU = zx ? `\n\n${dp?.ok ? `📝 다인 계획 (위 데이터의 '다인 계획' · 리스크 팀이 검토함): ${dainV.decision} · 확신 ${dainV.confidence ?? '—'}% · 손절 ${plan.stop_price}원 · 목표 ${plan.target_price}원 · 크기 ×${dainV.size}${hk ? ` · 🛡 리스크 위원회 결론(서진): ${COMM_KO[hk.verdict]}${hk.size ? ` (크기 ×${hk.size} 까지)` : ''}` : ''}` : '📝 다인 계획을 못 세워 성안 코드 계획입니다. 위 토론을 직접 보고 정하세요.'}${!veto ? (zoAz ? (zoAz.act === 'W' || zoAz.warn ? '' : `\n🔍 감사관 다인: 통과 (사기 ${zoAz.ip?.P ?? 0} vs 안 사기 ${zoAz.ip?.C ?? 0}${zoSure1 ? ' · 확실' : ''}) — 막을 이유가 없다는 뜻이지 사는 근거는 아님`) : `\n🔍 감사관 다인: 이번엔 못 봄 (${zWhy})`) : ''}${accOnce() ? `\n${accOnce()}` : ''}${yrP ? `\n${yrP}` : ''}` : ''; // 도현에게 가던 참고 줄 (🗣 적중률 · 📈 1년) · 📊 참고 점수는 아래 refP
     let aceM = null; // 🧠 v226.17 실제로 답한 승우 모델 (기록 · 눈금이 Fable·Opus 를 섞지 않게)
     // 🧠 v226.34 생각 깊이 = 이 회의 점수판 줄의 화면 코드 점수 (🔁 재회의는 새 회의 줄) · 깊이는 요청 끝 칸으로만 (지시문·회의 자료는 깊이와 상관없이 같음 → 캐시 그대로)
     const ft = ftPick(top); let aceUsd = 0;

@@ -147,7 +147,7 @@ async function engine(o = {}) {
   const { Engine } = await import('../../app/js/engine.js');
   const said = [];
   const e = new Engine(new Proxy({}, { get: (_, k) => k === 'say' ? (a, t) => said.push(`${a}|${t}`) : () => {} }));
-  Object.assign(e.cfg, { claudeKey: '', mode: 'dry', style: 'scalp', protect: false, inspectPanel: 'auto', ...o });
+  Object.assign(e.cfg, { claudeKey: '', mode: 'dry', style: 'scalp', protect: false, inspectPanel: 'auto', inspTerr: false, ...o }); // ⛔ v228.16 예전 막기 길 (입뺀 좁히기는 inspterr.test)
   e.st.kill = false; e.st.pending = null; e.st.positions = []; e.st.cash = 1e6; e.st.waits = []; e.st.recentNo = {};
   return { e, said };
 }

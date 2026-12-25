@@ -165,7 +165,7 @@ test('⭐ 추가 심사도 같은 불변식: 다인이 거른 ⭐ 후보 다음 
 const R = (id, metric, op, thr, side, contrast, t) => ({ id, metric, op, thr, side, contrast, t, n: 40, mean: 0 });
 const CAL = { pv: 1, at: Date.now() - 10 * DAY, nAbove: 200, rules: [R('r15_hi', 'r15', '>=', 1, 'con', -0.6, -3.5), R('valX_lo', 'valX', '<=', 0.8, 'con', -0.3, -2.1), R('rr_hi', 'rr', '>=', 1.5, 'pro', 0.5, 3)] };
 const liveState = (mode = 'live') => S.save(I.INSP_KEY, { pv: 1, calPv: 1, at: Date.now() - 5 * DAY, w: { go: 1, room: 1, top: 1, fake: 1 }, mode, since: Date.now() - DAY, looks: 2, day: I.kstDay(Date.now()), hist: [] });
-const cfgE = { mode: 'dry', style: 'scalp', protect: false, feePct: 0.04, slippagePct: 0.05, confirmEntry: false, chaseWait: false, driftWait: false, inspectPanel: 'auto', timingProbe: true };
+const cfgE = { mode: 'dry', style: 'scalp', protect: false, feePct: 0.04, slippagePct: 0.05, confirmEntry: false, chaseWait: false, driftWait: false, inspectPanel: 'auto', timingProbe: true, inspTerr: false }; // ⛔ v228.16 예전 막기 길 (입뺀 좁히기는 inspterr.test)
 async function engine(o = {}) {
   const { Engine } = await import('../../app/js/engine.js');
   const said = [];
