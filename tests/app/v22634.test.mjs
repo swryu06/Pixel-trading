@@ -345,7 +345,7 @@ test('실제 회의: 회의가 달라 깊이가 달라도 승우 캐시 앞부�
   assert.deepEqual(a.system.map(x => x.text), b.system.map(x => x.text), '고정 지시문 같음');
   assert.deepEqual(a.output_config, b.output_config, '맨 위 effort·답 형식 같음');
   assert.ok(!/얕게|약간 깊게|생각 깊이/.test(JSON.stringify(a.system) + JSON.stringify(a.messages[0])));
-  assert.match(JSON.stringify(a.system), /결론·확신·이유를 한 줄/, '✂ 짧은 답 규칙 (고정 지시문)');
+  assert.match(JSON.stringify(a.system), /결론과 이유를 한 줄\(60자 안\)로 · 확신 숫자는 confidence 에만/, '✂ 짧은 답 규칙 (고정 지시문)');
 });
 
 // ── 4. 점수대 성적 · 저장 ──
@@ -443,9 +443,9 @@ test('화면: ⚙ 승우 Fable 기본 · 깊이별 비용(어림 90/140/230원 �
   assert.match(read('app/js/kit.js'), /add\('acetier'/);
   assert.match(read('app/js/main.js'), /ftRule\(undefined, Date\.now\(\), aceCapOf\(engine\.cfg\)\)/);
   assert.match(read('app/js/main.js'), /S\.FAB226\.say/);
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.5';$/m);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.6';$/m);
   assert.match(read('app/sw.js'), /'js\/fabtier\.js'/);
-  assert.match(read('app/js/update.js'), /APP_V = 'v228\.5'/);
+  assert.match(read('app/js/update.js'), /APP_V = 'v228\.6'/);
   assert.match(read('app/README.md'), /v226\.34/);
 });
 

@@ -674,6 +674,8 @@ export const OUTCOME_LABEL = {
 };
 let lastOut; // 🧾 v170: 사무실 판정 상자 '관망 · 🔍 감사로 안 삼' 줄 (매초 전체 기록을 읽지 않게 마지막 것만 기억)
 export function addOutcome(reason, meet = null) { const o = { at: Date.now(), reason, ...(meet ? { meet } : {}) }; append('outcomes', o); lastOut = { at: o.at, reason }; }
+// ☁️ v228.5 서버 모드 폰: 서버의 마지막 회의 결과를 판정 상자 줄에만 (기록에는 안 씀 · 더 새 것만)
+export function seeOutcome(at, reason) { if (!(+at > 0) || typeof reason !== 'string' || !reason) return false; const l = lastOutcome(); if (l && +l.at >= +at) return false; lastOut = { at: +at, reason: reason.slice(0, 20) }; return true; }
 export function lastOutcome() { if (lastOut === undefined) { const l = load('outcomes', []), o = Array.isArray(l) ? l.at(-1) : null; lastOut = o ? { at: o.at, reason: o.reason } : null; } return lastOut; }
 // 회의(AI 팀 분석까지 간 것) → 매수 전환율. meet: { picks:[{m, pWin, ev, team, trend1h, rsi}], regime }
 export function conversion(sinceMs) {

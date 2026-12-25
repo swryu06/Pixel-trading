@@ -90,7 +90,7 @@ const BRIEF = {
   NOVA: '기사마다 한 줄, 코인 view 는 한 문장.', BULL: '결론 한 줄 + 근거 2~3문장을 넘기지 마세요.', BEAR: '결론 한 줄 + 근거 2~3문장을 넘기지 마세요.',
   ZEN: 'bull_best·bear_best·invalidation·risk_evidence 는 각 한 문장, thesis 는 두 문장까지, key_evidence 는 3개까지.',
   BLITZ: 'rationale 은 두 문장까지.', AGGR: 'view 는 한두 문장, key_risk·risk_evidence 는 한 문장.', NEUT: 'view 는 한두 문장, key_risk·risk_evidence 는 한 문장.',
-  CONS: 'view 는 한두 문장, key_risk·risk_evidence·premortem 은 각 한 문장.', ACE: 'summary 는 결론·확신·이유를 한 줄(60자 안)로, premortem·risk_evidence 는 각 한 문장(40자 안), risk_codes 는 해당하는 것만. 생각한 과정은 답에 옮기지 마세요.', WATCH: '세 의견과 결정 이유는 각 한 문장.',
+  CONS: 'view 는 한두 문장, key_risk·risk_evidence·premortem 은 각 한 문장.', ACE: 'summary 는 결론과 이유를 한 줄(60자 안)로 · 확신 숫자는 confidence 에만 (summary 에 쓰지 않음), premortem·risk_evidence 는 각 한 문장(40자 안), risk_codes 는 해당하는 것만. 생각한 과정은 답에 옮기지 마세요.', WATCH: '세 의견과 결정 이유는 각 한 문장.',
 };
 // opt.blind: 🗣 숫자 토론 (강혁·동헌) — 지난 거래 교훈·개인 수칙을 안 붙임 (지금 숫자와 직원 분석만 보고 주장)
 // 📚 v208 수첩 받는 직원: 민재(차트) · 강혁·동헌(토론) · 도현(판정 · 도현 빼기면 다인 자리) · 승우(결재)
