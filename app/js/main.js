@@ -716,7 +716,7 @@ menu.onclick = e => { if (e.target === menu || e.target.closest('[data-x]')) ret
 // 버전 알약: 받아 둔 앱 버전 (서비스 워커 캐시 이름)
 // 🆕 v226.11 지금 도는 코드의 버전 (🔧 검사: 캐시 이름이 아니라 코드에 박은 APP_V · 새 코드가 예전 워커 아래서 돌 때도 맞음)
 const curVer = APP_V;
-{ const el = $('#ver'); if (el) el.textContent = APP_V; }
+{ const el = $('#ver'); if (el) el.textContent = APP_V; const e2 = $('#ver2'); if (e2) e2.textContent = '· ' + APP_V; } // 🏷 v228 좁은 화면 + 서버 칩이면 버전은 PIXEL TRADING 줄에
 office.setZenOff(zoUi()); // 🧑‍⚖️ v191 도현 자리 없앰 (⚙ zenOff 켬)
 office.carryOff = engine.cfg?.reportCarry === false; // 📄 v226.18 보고서 들고 가기 (⚙ 끔)
 window.__engine = engine; window.__office = office; window.__owner = owner; // 테스트용
