@@ -5,6 +5,7 @@
 //  · 상태(status)에는 키·비밀번호·토큰을 절대 넣지 않음 · secrets() 는 키 칸만 받음
 import { SECRET_KEYS } from './backup.js';
 import { redact } from './redact.js';
+import { cnClean } from './cncard.js';
 import { fnv2, stripSettings } from './synccore.js';
 import { migKeys, rawOfKey } from './migrate.js';
 import { setOrderGate, setPreSend, fenced, FENCE_TOK_RE, Bithumb } from './bithumb.js';
@@ -15,7 +16,7 @@ export const PROTO = 2;
 export const OFF_MSG = '☁️ 서버 모드가 꺼져 있어요';
 // 폰으로 보내는 사무실 그림 (나머지 render·recap·log 는 안 보냄)
 export const UI_FWD = Object.freeze(['say', 'busy', 'stage', 'fx', 'alert', 'toss', 'gather', 'levels', 'sellMeet', 'meetEnd', 'consensus', 'consensusAll', 'note', 'popup', 'wake', 'autoStopped', 'autoDone', 'deskSig', 'result']);
-export const EMIT = Object.freeze({ argMax: 8192, cnAllMax: 4096, stMs: 250, cntMs: 24 * 3600e3, cntMax: 300, eqMs: 30e3, eqPct: 0.001 });
+export const EMIT = Object.freeze({ argMax: 8192, cnAllMax: 4000, stMs: 250, cntMs: 24 * 3600e3, cntMax: 300, eqMs: 30e3, eqPct: 0.001 });
 // 🔧 v228 5회차: eq(자산 추정)는 시세마다 바뀜 → 250ms 마다 보내지 않음 (폰은 시세로 직접 계산 · LTE·링·백업 아낌)
 // 다른 것이 바뀌었거나 · 30초 지났거나 · 0.1% 넘게 움직였을 때만
 export function eqDue(eq, lastEq, lastAt, t, others) {
@@ -134,6 +135,13 @@ export function makeEmit({ send = s => globalThis.__ptEmit?.(s), secrets = () =>
 // result: 계산·점수판은 빼고 (크기)
 const resultLite = r => (r && typeof r === 'object' ? { decision: r.decision, market: r.market, name: r.name, need: r.need, regime: r.regime } : null);
 // ui 를 감싸서 원래 일을 한 뒤 폰으로도 보냄 · office: 지금 사무실 상태 (snap 용) · cnt: 24시간 회의·매수·매도·알림 [[at,k]]
+// ☁️ v228.5 합의 카드 데이터 → 폰 (cnClean 모양 · 서버 runner 가 4096 넘는 합의를 버리므로 EMIT.cnAllMax 4000 안으로 아래 후보부터 뺌 · 글은 가림)
+export function cnLite(d) {
+  let c = null; try { c = cnClean(JSON.parse(JSON.stringify(d ?? null, (k, x) => (typeof x === 'string' ? redact(x).slice(0, 400) : typeof x === 'number' && !Number.isFinite(x) ? null : x)))); } catch { c = null; }
+  if (!c) return null;
+  while (JSON.stringify(c).length > EMIT.cnAllMax && (c.rows.length || c.none.length)) { if (c.none.length) c.none = c.none.slice(0, -1); else c.rows = c.rows.slice(0, -1); }
+  return JSON.stringify(c).length > EMIT.cnAllMax ? null : c;
+}
 export function wrapUi(ui, emit, { now = () => Date.now(), office = { meet: null, stage: { n: '', s: -1 }, busy: new Set(), sell: false }, cnt = [] } = {}) {
   for (const f of UI_FWD) {
     const orig = ui[f];
@@ -147,8 +155,10 @@ export function wrapUi(ui, emit, { now = () => Date.now(), office = { meet: null
         else if (f === 'meetEnd') { cnt.push([now(), 'M']); }
         else if (f === 'alert') { cnt.push([now(), 'A']); }
         if (cnt.length > EMIT.cntMax) cnt.splice(0, cnt.length - EMIT.cntMax);
-        let args = f === 'result' ? [resultLite(a[0])] : a.map(x => cleanArg(x));
-        if (f === 'consensusAll' && JSON.stringify(args).length > EMIT.cnAllMax) return r;
+        let args = f === 'result' ? [resultLite(a[0])] : f === 'consensusAll' ? [cnLite(a[0])] : a.map(x => cleanArg(x));
+        // ☁️ v228.5 합의 카드: 크면 버리지 않고 아래 후보부터 줄임 · 새 페이지·다시 이음(snap)용으로 마지막 것을 기억 · 회의 결과(meetEnd)를 붙여 둠
+        if (f === 'consensusAll') { if (!args[0]) return r; office.cn = args[0]; }
+        if (f === 'meetEnd' && a[0] && typeof a[0] === 'object') { const o = a[0], at = +o.at || now(), rr = String(o.r ?? o.reason ?? '').slice(0, 20); if (rr) office.lo = { at, r: rr }; if (office.cn?.wv && office.cn.at <= at) office.cn = cnClean({ ...office.cn, out: { ...cleanArg(o), at, r: rr } }) || office.cn; }
         emit({ t: 'ui', d: { f, a: args } });
       } catch { /* 그림만 */ }
       return r;
@@ -794,7 +804,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
       const cut = t - EMIT.cntMs;
       return {
         ...sl,
-        office: { meet: tap.office.meet, stage: tap.office.stage, busy: [...tap.office.busy], sell: !!tap.office.sell }, // 폰이 안 쓰는 대화·데스크 글은 뺌 (LTE)
+        office: { meet: tap.office.meet, stage: tap.office.stage, busy: [...tap.office.busy], sell: !!tap.office.sell, ...(tap.office.cn ? { cn: tap.office.cn } : {}), ...(tap.office.lo ? { lo: tap.office.lo } : {}) }, // ☁️ v228.5 합의 카드·마지막 회의 결과 // 폰이 안 쓰는 대화·데스크 글은 뺌 (LTE)
         cnt: tap.cnt.filter(x => x[0] > cut).slice(-EMIT.cntMax),
         mism: Object.keys(mism),
       };
