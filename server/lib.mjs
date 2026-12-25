@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { atomicWrite } from './mode.mjs';
-import { fnv2 } from './synccore.mjs';
+import { gzipSync } from 'node:zlib';
+import { fnv2, DENY_KEYS, validKey } from './synccore.mjs';
 // ☁️ 24시간 매매 서버: runner 가 쓰는 순수 함수 (테스트 가능, 네트워크·브라우저 없음)
 // pt-srv-ver: srv-5.1  (runner.mjs · lib.mjs · mode.mjs · stream.mjs · mirror.mjs · synccore.mjs · package.json 이 같아야 설치됨)
 // 키·비밀번호는 절대 밖으로 내보내지 않음: 상태 응답·설정 명령·로그 모두 여기서 걸러짐
@@ -378,6 +379,64 @@ export function makeBridge(page, { timeoutMs = 20e3 } = {}) {
   };
 }
 
+// ☁️ v228.6 '모든 내용을 폰에도' GET /srv/data: 폰 화면용 서버 기록 (보기만)
+//  app/js/backup.js SKIP · app/js/viewdata.js VD_DENY 와 같아야 함 (테스트가 확인) · DENY_KEYS 는 synccore
+export const VIEW_SKIP = ['tgSent', 'tgStat', 'state', 'lastTick', 'console', 'cacheSeen', 'cacheGaps', 'newsCache', 'reuse', 'chartSel', 'lastResult', 'bkDay', 'quotaLog', 'mcap', 'errlog', 'errdays', 'fold', 'idbAsk', 'setupStats', 'buyStr', 'setupStatsTF', 'srvHost', 'srvRun', 'updReq', 'srvOn', 'srvSeq', 'srvChip', 'sosLog', 'dataUse', 'devId', 'robust'];
+export const VD_DENY = ['state', 'run', 'settings', 'journal', 'console', 'lastTick', 'newsCache', 'aicache'];
+const VIEW_DENY = new Set([...VIEW_SKIP, ...DENY_KEYS, ...VD_DENY]);
+export const viewKeyOk = k => validKey(k) && /^[A-Za-z0-9_]+$/.test(k) && !VIEW_DENY.has(k);
+export const VDC = Object.freeze({ partBytes: 48000, max: 16, maxBytes: 24 * 1024 * 1024, ttlMs: 5 * 60e3 });
+// 키·태그별 gzip 조각 (5분 · 16개 · 24MB) · 페이지는 자르기만 (gzip·키 검사는 여기 Node 에서)
+export class VdCache {
+  constructor({ now = Date.now } = {}) { this.now = now; this.m = new Map(); }
+  get(k, tag) { const c = this.m.get(`${k}|${tag}`); if (!c) return null; if (this.now() - c.at > VDC.ttlMs) { this.m.delete(`${k}|${tag}`); return null; } return c; }
+  put(k, raw, tag, rows = 0) {
+    const gz = gzipSync(Buffer.from(raw, 'utf8'));
+    const parts = [];
+    for (let j = 0; j < gz.length || j === 0; j += VDC.partBytes) parts.push(gz.subarray(j, j + VDC.partBytes).toString('base64url'));
+    const c = { k, tag, h: fnv2(raw), n: parts.length, parts, z: gz.length, rows, at: this.now(), bytes: parts.reduce((a, p) => a + p.length, 0) };
+    this.m.delete(`${k}|${tag}`); this.m.set(`${k}|${tag}`, c);
+    const t = this.now();
+    for (const [x, o] of this.m) if (t - o.at > VDC.ttlMs) this.m.delete(x);
+    let tot = 0; for (const o of this.m.values()) tot += o.bytes;
+    while (this.m.size > VDC.max || (tot > VDC.maxBytes && this.m.size > 1)) { const [x, o] = this.m.entries().next().value; this.m.delete(x); tot -= o.bytes; }
+    return c;
+  }
+}
+const sharedVd = new VdCache();
+async function dataRoute(q, ctx, vals) {
+  if (ctx.pageUp && !ctx.pageUp()) return { code: 200, json: { ok: false, why: 'busy', msg: '서버 앱 준비 중' } };
+  const isOld = e => /없음/.test(String(e?.message || e || '')) && /vd(Man|Raw)/.test(String(e?.message || e || ''));
+  if (!q.k) {
+    let r;
+    try { r = await ctx.bridge.call('vdMan', { mt: typeof q.t === 'string' && /^[0-9A-Z]{6}$/.test(q.t) ? q.t : '' }, 20e3); } catch (e) { return isOld(e) ? bad(404, 'old', 'not found') : { code: 200, json: { ok: false, why: 'busy', msg: '서버 앱 응답 없음' } }; }
+    if (!plain(r) || !r.vd) return bad(404, 'old', 'not found');
+    const ks = Array.isArray(r.ks) ? r.ks : null;
+    if (ks) { // 한 번 더 거름 (페이지가 실수해도 허용 목록 밖은 안 보임)
+      const keep = ks.map((k, i) => (viewKeyOk(k) ? i : -1)).filter(i => i >= 0), pick = a => (Array.isArray(a) ? keep.map(i => a[i]) : a);
+      return { code: 200, json: { ok: true, vd: 1, op: 'M', mt: String(r.mt || ''), ks: pick(ks), tg: pick(r.tg), sz: pick(r.sz), big: pick(r.big), sec: pick(r.sec), at: +r.at || Date.now() } };
+    }
+    return { code: 200, json: { ok: true, vd: 1, op: 'M', same: r.same ? 1 : 0, mt: String(r.mt || '') } };
+  }
+  const k = String(q.k), tag = String(q.h || ''), i = Number(q.i ?? 0);
+  if (!viewKeyOk(k)) return bad(400, 'mismatch', '그 기록은 못 보내요');
+  if (!Number.isInteger(i) || i < 0 || i >= 2000) return bad(400, 'mismatch', '조각 번호가 틀려요');
+  const C = ctx.vdCache || sharedVd;
+  let c = /^[0-9A-Z]{6}$/.test(tag) ? C.get(k, tag) : null;
+  if (!c) {
+    if (i > 0) return { code: 200, json: { ok: false, why: 'need', k } };
+    let r;
+    try { r = await ctx.bridge.call('vdRaw', { k }, 30e3); } catch (e) { return isOld(e) ? bad(404, 'old', 'not found') : { code: 200, json: { ok: false, why: 'busy', msg: '서버 앱 응답 없음' } }; }
+    if (plain(r) && r.wait) return { code: 200, json: { ok: false, why: 'busy', k } };
+    if (!plain(r) || typeof r.raw !== 'string' || !/^[0-9A-Z]{6}$/.test(String(r.tag || ''))) return { code: 200, json: { ok: false, why: String(r?.err || 'gone').slice(0, 12), k } };
+    const sv = (vals || []).filter(v => typeof v === 'string' && v.length >= 8);
+    if (sv.some(v => r.raw.includes(v))) { try { ctx.log?.(`폰 기록 보기: ${k} 에 키가 섞여 있어 안 보냄`); } catch { /* 기록만 */ } return { code: 200, json: { ok: false, why: 'mismatch', k, msg: '키가 섞여 있어 멈췄어요' } }; }
+    c = C.put(k, r.raw, String(r.tag), +r.rows || 0);
+  }
+  if (i >= c.n) return { code: 200, json: { ok: false, why: 'need', k } };
+  return { code: 200, json: { ok: true, k, tag: c.tag, h: c.h, i, n: c.n, enc: 'gz', z: c.z, rows: c.rows, b: c.parts[i] } };
+}
+
 // 기록(journal) 중 since 뒤 것만 (200개까지 · 새것 먼저든 나중이든 시간으로)
 export function journalSince(raw, since = 0, max = 200) {
   let a; try { a = JSON.parse(raw || '[]'); } catch { return []; }
@@ -463,6 +522,7 @@ export async function handle(req, ctx) {
       for (const k of ['relayIP', 'srvMode', 'srvScope', 'srvPolAt', 'srvOn']) delete clean[k];
       return { code: 200, json: { ok: true, s: clean, h: fnv2(JSON.stringify(clean)) } };
     }
+    if (G && path === '/data') return await dataRoute(q, ctx, vals);
     if (G && path === '/journal') {
       let raw = null;
       if (!ctx.pageUp || ctx.pageUp()) raw = await ctx.bridge.read?.('journal').catch(() => null);

@@ -11,6 +11,7 @@ import { snapshot, pullRecords, secretVals } from './migrate.js';
 import { dataLine } from './datause.js';
 import { LivePrices } from './live.js';
 import { UI_FWD, srvIdle, openMine } from './srvhost.js';
+import { makeViewData } from './viewdata.js';
 
 export const VMSG = Object.freeze({
   bar: '☁️ 서버가 매매 중 · 이 폰은 보기·조종만', viewOnly: '☁️ 서버가 매매 중 · 버튼은 서버로 보내요', enter: '☁️ 서버 모드가 켜져 있어 이 폰은 보기만 해요',
@@ -79,7 +80,7 @@ export function resetLocal(S, { kill = null, day = null, today = '' } = {}) {
 }
 
 export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => String(s ?? ''), render = () => {}, pushLog = () => {}, logAt = null, toast = () => {}, tgMute = () => {}, du = null, ls = globalThis.localStorage, dev = 'phone',
-  confirm = q => globalThis.confirm(q), now = () => Date.now(), fetchImpl = (...a) => globalThis.fetch(...a), setI = setInterval, setT = setTimeout, LP = LivePrices, onLeave = () => {}, keepAwake = () => {}, onOutcome = () => {} } = {}) {
+  confirm = q => globalThis.confirm(q), now = () => Date.now(), fetchImpl = (...a) => globalThis.fetch(...a), setI = setInterval, setT = setTimeout, LP = LivePrices, onLeave = () => {}, keepAwake = () => {}, onOutcome = () => {}, onViewData = () => {} } = {}) {
   const V = { on: false, sid: '', M: { pos: [], run: {}, day: {}, mode: {} }, pend: null, sos: 'off', net: { phone: true, relay: true }, alert: null, wz: null, stale: null, offMsg: '', offProg: '', finishing: false, busy: '', lastHealthAt: 0, playing: false, workers: new Set(), prices: null, flushing: false, flushAt: 0, lastRender: 0, switching: false, checking: false, fenceAt: 0, unk: 0, visAt: 0, lastWatchAt: 0, sellOn: false, jSince: 0, jLocal: null };
   const cfg = () => engine.cfg || {};
   // 🔧 v228b 검사: 서버가 '모드 꺼짐' 이라고 하면 (hi · snap · mode) 펜스로 확인 → 꺼졌으면 보기만을 그만둠 (아무도 매매 안 하는 틈 막기)
@@ -120,6 +121,10 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     if (n) renderSoon();
     return n;
   }
+  // ☁️ v228.6 '모든 내용을 폰에도': 화면이 읽는 기록을 서버 것으로 (화면용 · 메모리만 · 바뀐 것만 · 📶 'd')
+  let vdT = null;
+  const vdSoon = () => { renderSoon(); if (vdT) return; vdT = setT(() => { vdT = null; if (V.on) { try { onViewData(); } catch (e) { console.error(e); } } }, 400); }; // 받은 기록으로 기록 탭 등 다시 그림 (여러 기록이면 한 번)
+  const vd = makeViewData({ link, S, du, now, setT, setI, hidden: () => !!doc?.hidden, isOn: () => V.on, renderSoon: vdSoon, wait: ms => new Promise(r => setT(r, ms)) });
   const pullConsoleSoon = (ms = 1500) => { try { setT(() => { pullConsole().catch(() => {}); }, ms); } catch { /* 시험 */ } };
   const slog = sosLog(ls);
   const gate = makeViewGate({ armed: () => V.sos === 'arm', dev, now });
@@ -212,8 +217,8 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
       if (f.d?.mode && f.d.mode.on === false) recheck();
       renderSoon(); return;
     }
-    if (f.t === 'ui') { if (f.d?.f === 'say' && !meta.replay) conSee(+f.at || 0); if (uiHold) uiHold.push(f); else callUi(f.d?.f, f.d?.a); return; }
-    if (f.t === 'trade') { if (f.d?.s === 'S') pullJournalSoon(2500); return; } // 말풍선·소리는 ui 프레임이 함 · 보유는 st 가 바꿈 · 판 것은 기록 탭용으로 받아 둠
+    if (f.t === 'ui') { if (f.d?.f === 'say' && !meta.replay) conSee(+f.at || 0); if (f.d?.f === 'meetEnd') vd.kick('trade', 5000); if (uiHold) uiHold.push(f); else callUi(f.d?.f, f.d?.a); return; }
+    if (f.t === 'trade') { vd.kick('trade', 5000); if (f.d?.s === 'S') pullJournalSoon(2500); return; } // 말풍선·소리는 ui 프레임이 함 · 보유는 st 가 바꿈 · 판 것은 기록 탭용으로 받아 둠
     applyState(f); renderSoon();
   }
   // 밀린 장면을 보여 주는 동안 새로 온 그림(ui)은 잠깐 모았다가 끝나면 바로 (상태는 늘 바로 · 차례대로 → 예전 st 가 새 st 를 덮지 않음)
@@ -504,13 +509,14 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     try { if (!V.prices && LP) V.prices = new LP({ onPrice: (m, px) => { engine.prices[m] = px; }, onBytes: n => du?.add('p', n) }); } catch { V.prices = null; } // 📶 🔧 v228b 받은 크기 그대로
     try { syncEngine(); } catch { /* 화면만 */ }
     link.start(); paint();
+    vd.start(); vd.kick('enter', 1500); // ☁️ v228.6 서버 기록 (화면이 읽은 것만)
     pullJournalSoon(1500);
     pullConsoleSoon(3000); // ☁️ v228.3 앱을 다시 연 뒤: 마지막으로 본 뒤의 서버 대화
     try { onEnterHook(); } catch (e) { console.error(e); }
   }
   function leave() {
     if (!V.on) return;
-    V.on = false; link.stop(); setOrderGate(null); try { S.clearViewData?.(); } catch { /* 그대로 */ } S.setLeaseHold(''); tgMute(false);
+    V.on = false; try { vd.stop(); } catch { /* 그대로 */ } link.stop(); setOrderGate(null); try { S.clearViewData?.(); } catch { /* 그대로 */ } S.setLeaseHold(''); tgMute(false); // ☁️ v228.6 늦게 온 서버 기록은 버림 (gen) → 화면용 칸 비움 → 이 폰 기록 그대로
     if (jT) { try { clearTimeout(jT); } catch { /* 시험 */ } jT = null; } V.jLocal = null;
     try { V.prices?.set([]); } catch { /* 시세만 */ }
     V.pend = null; V.sos = 'off'; V.playing = false; V.checkOff = false; uiHold = null; paint();
@@ -521,7 +527,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     else if (name === 'pt_srvoff') { try { console.error('pt_srvoff on phone'); } catch { /* 기록만 */ } }
   });
   let onEnterHook = () => {};
-  if (doc) { doc.addEventListener?.('visibilitychange', () => { if (V.on) { link.vis(); if (doc.hidden) { V.prices?.set([]); V.sos = 'off'; } else { woke(now()); syncEngine(); recheck(); pullJournalSoon(1500); } paint(); } }); }
+  if (doc) { doc.addEventListener?.('visibilitychange', () => { if (V.on) { link.vis(); if (doc.hidden) { V.prices?.set([]); V.sos = 'off'; } else { woke(now()); syncEngine(); recheck(); pullJournalSoon(1500); vd.kick('vis', 1500); } paint(); } }); }
   globalThis.addEventListener?.('online', () => { if (V.on) link.kick(); });
   globalThis.addEventListener?.('pageshow', () => { if (V.on) { woke(now()); link.kick(); } });
   try { el('srv-banner')?.addEventListener('click', onBanner); } catch { /* 화면 없음 */ }
@@ -656,7 +662,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     return 'normal';
   }
   return {
-    get on() { return V.on; }, get V() { return V; }, link, enter, leave, press, B, paint, frame, backlog, boot, pullConsole, logSays, turnOn, turnOff, cancelWait, tryZero, get waiting() { return V.wz ? { at: V.wz.at, msg: V.wz.msg, busy: !!V.wzBusy } : null; }, gate, syncEngine, recheck, localOk, resumeStale, watch, finishOff, pullRecs, pullConsole, get offing() { return loadOn(ls).offing || ''; }, get lostWait() { return !!V.lostAt; }, get heldBlock() { return heldBlock(); },
+    get on() { return V.on; }, get V() { return V; }, link, vd, enter, leave, press, B, paint, frame, backlog, boot, pullConsole, logSays, turnOn, turnOff, cancelWait, tryZero, get waiting() { return V.wz ? { at: V.wz.at, msg: V.wz.msg, busy: !!V.wzBusy } : null; }, gate, syncEngine, recheck, localOk, resumeStale, watch, finishOff, pullRecs, pullConsole, get offing() { return loadOn(ls).offing || ''; }, get lostWait() { return !!V.lostAt; }, get heldBlock() { return heldBlock(); },
     set onEnter(f) { onEnterHook = typeof f === 'function' ? f : () => {}; },
     exportNote: VMSG.exportNote, importBlock: VMSG.importBlock,
     estimate: full => { try { return snapshot({ ls, S, run: { run: !!engine.timer, auto: !!engine.st.auto?.on, kill: !!engine.st.kill }, full, cfg: cfg() }).total; } catch { return 0; } },

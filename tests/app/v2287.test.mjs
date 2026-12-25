@@ -1,4 +1,4 @@
-// 🔧 v228.6: 승우 짧은 답 규칙이 summary 에 확신 숫자를 적게 해도 📏 숫자 근거 깎기(aceGround)가 그대로 걸리게
+// 🔧 v228.7: 승우 짧은 답 규칙이 summary 에 확신 숫자를 적게 해도 📏 숫자 근거 깎기(aceGround)가 그대로 걸리게
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -28,11 +28,11 @@ test('📏 켜졌을 때: 확신 숫자만 있는 BUY 는 50 쪽으로 깎임 ·
   } finally { NG.ngSetLive(false); }
 });
 
-test('✂ 승우 짧은 답 규칙: summary 에 확신을 적으라고 하지 않음 · 버전 v228.6', () => {
+test('✂ 승우 짧은 답 규칙: summary 에 확신을 적으라고 하지 않음 · 버전 v228.7', () => {
   const ag = read('app/js/agents.js');
   assert.ok(!/결론·확신·이유/.test(ag));
   assert.match(ag, /확신 숫자는 confidence 에만/);
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.6';$/m);
-  assert.match(read('app/js/update.js'), /APP_V = 'v228\.6'/);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.7';$/m);
+  assert.match(read('app/js/update.js'), /APP_V = 'v228\.7'/);
   assert.match(read('app/sw.js'), /'js\/fabtier\.js'/);
 });

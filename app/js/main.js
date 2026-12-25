@@ -1237,6 +1237,7 @@ function renderDebate() { const el = $('#debatecard'); if (el) { try { const ps 
 // ⚡ v183: 기록 탭 한 번 그릴 때 예측·거래 일지(약 5MB)를 카드마다 다시 풀지 않고 한 번만 (S.shared · 읽기 전용 계산)
 function renderRecord() { return S.shared(renderRecord0); }
 function renderRecord0() {
+  try { vdLine(); } catch { /* ☁️ v228.6 서버 기록 보기 줄 (켜지는 중엔 viewer 가 아직 없음) */ }
   const hz = `${engine.horizonH()}시간`; // 채점 시점: 스캘핑 1시간 · 일반 4시간
   document.querySelectorAll('.hz').forEach(x => { x.textContent = hz; });
   const lv = J.levels(), ag = J.agentStats();
@@ -2117,7 +2118,7 @@ function guideAway() { try { if (closeGuide(document)) srvToast('🚨 알림이 
 function srvToast(t) { const el = $('#srv-toast'); if (!el || !t) return; el.textContent = t; el.classList.remove('hide'); clearTimeout(srvToast.t); srvToast.t = setTimeout(() => el.classList.add('hide'), 3500); }
 let srv5 = false; // 전달 서버가 srv-5.1 (서버 모드를 아는 버전)
 const viewer = SRV_HOST ? null : (() => { try {
-  return makeViewer({ engine, ui, esc, render: () => render(), onOutcome: lo => J.seeOutcome(+lo.at, String(lo.r || '')), pushLog, logAt: (w, t, at) => pushLog(String(w || 'SYS'), koNames(String(t ?? '')), at), toast: srvToast, tgMute, du, dev: devTab, keepAwake,
+  return makeViewer({ engine, ui, esc, render: () => render(), onViewData: () => { if ($('#tab-record')?.classList.contains('on')) renderRecord(); else vdLine(); }, onOutcome: lo => J.seeOutcome(+lo.at, String(lo.r || '')), pushLog, logAt: (w, t, at) => pushLog(String(w || 'SYS'), koNames(String(t ?? '')), at), toast: srvToast, tgMute, du, dev: devTab, keepAwake,
     onLeave: ({ flat = false, resume = false, msg = '' } = {}) => {
       // 서버 모드 끝 → 이 폰이 매매 (v226.8 그대로) · 전부 팔고 끈 뒤(flat)는 보유 0 · 근무 켬 · 오토 끔 (D1) · 팔지 않고 꺼진 뒤 이어서(resume)
       try { engine.reload(); } catch (e) { console.error(e); }
@@ -2127,8 +2128,17 @@ const viewer = SRV_HOST ? null : (() => { try {
     } });
 } catch (e) { console.error(e); return null; } })();
 // ⚙ 탭을 열면: 서버 모드 상자 · 서버 모드면 서버 설정으로 (showTab 은 v226.8 그대로 두고 감쌈)
-{ const st0 = showTab; showTab = name => { st0(name); if (name === 'settings') { try { srvModeBox(); if (viewer?.on && !sui?.dirty?.()) srvFillForm(); } catch (e) { console.error(e); } } }; }
+{ const st0 = showTab; showTab = name => { st0(name); try { if (viewer?.on) viewer.vd?.kick('tab', 300); } catch { /* 화면만 */ } if (name === 'settings') { try { srvModeBox(); if (viewer?.on && !sui?.dirty?.()) srvFillForm(); } catch (e) { console.error(e); } } }; }
 try { const ch = $('#srv-chip'); if (ch && viewer) ch.onclick = () => { showTab('settings'); setTimeout(() => { try { $('#srv-mode-box')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch { /* 화면만 */ } }, 50); }; } catch { /* 화면만 */ } // 🔧 v228b 칩을 누르면 서버 카드
+// ☁️ v228.6 기록 탭 맨 위: 서버 기록 보기 한 줄 + 🔄 (서버 모드에서만)
+function vdLine() {
+  const el = $('#vd-line'); if (!el) return;
+  const t = viewer?.on ? viewer.vd?.line?.() || '' : '';
+  el.classList.toggle('hide', !t);
+  const h = t ? `<span>${esc(t)}</span> <button type="button" data-vd="pull" title="서버 기록 지금 받기">🔄</button>` : '';
+  if (el.innerHTML !== h) el.innerHTML = h;
+}
+try { $('#vd-line')?.addEventListener('click', e => { if (e.target?.closest?.('[data-vd="pull"]') && viewer?.on) { viewer.vd?.kick('manual', 0); srvToast('☁️ 서버 기록을 받는 중이에요'); } }); } catch { /* 화면만 */ }
 if (viewer) viewer.onEnter = () => { try { engine.stop(); } catch { /* 그대로 */ } letSleep(); ui.say('GUARD', VMSG.enter); render(); srvModeBox(); };
 // 켤 때: 전달 서버 버전 → 펜스 → 이 폰 역할 (서버 모드였던 폰은 정해질 때까지 근무를 켜지 않음 · 보유 감시는 서버가)
 async function srvBoot() {

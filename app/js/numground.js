@@ -85,7 +85,7 @@ export const ngScore = i => (i && Number.isFinite(i.ngS) ? i.ngS : i?.score);
 
 // 🧑‍💼 승우 최종 답 a { decision, confidence, summary, premortem, risk_evidence }: 이유 글에 숫자가 하나도 없으면 매수 확신도를 50 쪽으로 절반 (낮추기만)
 //  → { a, cut: { from, to, why } | null } (원래 a 는 안 바꿈 · a.conf0 원래 값 · a.ng 판정)
-//  🔧 v228.6 '확신 72%'·'confidence 72' 같은 자기 확신 숫자는 근거 숫자가 아님 → 빼고 판정 (summary 에 확신을 적어도 깎기가 그대로 걸리게)
+//  🔧 v228.7 '확신 72%'·'confidence 72' 같은 자기 확신 숫자는 근거 숫자가 아님 → 빼고 판정 (summary 에 확신을 적어도 깎기가 그대로 걸리게)
 export const CONF_SELF = /(?:매수\s*)?(?:확신도?|자신감|confidence|conviction)\s*[:=]?\s*\d+(?:\.\d+)?\s*%?/gi;
 export const noSelfConf = t => String(t ?? '').replace(CONF_SELF, ' ');
 export function aceGround(a) {
