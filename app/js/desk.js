@@ -949,12 +949,13 @@ export const methods = {
   // 🎯 v226.31 완화 켜짐 (⚙ deskLoose · 자동 되돌리기 · 30초 메모 · 끌 때 한 번 말함)
   deskLooseLive(now = Date.now()) {
     const md = deskLooseOf(this.cfg);
-    if (this.dkLz && now - this.dkLz.at < DL.tickMs && now >= this.dkLz.at && this.dkLz.md === md) return this.dkLz.v;
+    const la = this.cfg?.deskLooseAt || 0; // 🎯 고침 2: ⚙ 다시 저장하면 30초 메모 무시
+    if (this.dkLz && now - this.dkLz.at < DL.tickMs && now >= this.dkLz.at && this.dkLz.md === md && this.dkLz.la === la) return this.dkLz.v;
     let tr = []; try { tr = J.trades(); } catch { tr = []; }
     const ds = this.deskS(), r = looseTick(ds, this.cfg || {}, tr, now);
     if (r.ch) this.deskSaveS(ds);
     if (r.say) this.ui?.say?.('DESK', r.say);
-    this.dkLz = { at: now, v: r, md };
+    this.dkLz = { at: now, v: r, md, la };
     return r;
   },
   // 🔍 v212 다인 감사 (회의와 같은 검사 · AI 0원): 코인 숫자(coinPick · 3분 메모) → inspDesk → 그림자 줄에 판정 (한 번에 하나)

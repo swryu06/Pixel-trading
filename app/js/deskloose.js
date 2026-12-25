@@ -9,7 +9,8 @@
 //  완화 매수: 크기 ×0.5 (첫 20번 ×0.5 등과 곱함 · 5,000원 아래면 codeBuy 가 안 삼) · pos.dk.loose = 1 · 일지 trade.dk.loose = 1
 //  실전은 이미 🟢 실전인 코인에서만 · 그 밖은 완화 그림자 (v.lrows · 원래 그림자 v.rows·증명·교체 증거·성적표에 안 섞임)
 //  자동 되돌리기 (⚙ deskLoose 'auto' 기본): 최근 실전 완화 15번 손익 합(수수료 뺀 원) < 0 → 완화 끔 (저장 · 한 번 말함)
-//   'on' 늘 켬 (자동 되돌리기 없음) · 'off' 끔 (그림자만 기록) · 'auto' 로 다시 고르면 (다른 값 → auto) 다시 켜고 그 뒤 거래부터 셈
+//   'on' 늘 켬 (자동 되돌리기 없음) · 'off' 끔 (그림자만 기록) · 자동으로 꺼진 뒤 ⚙ 에서 다른 값 → 'auto' 로 다시 저장하면 다시 켜고 그 뒤 거래부터 셈
+//   (고침 2: 저장할 때 cfg.deskLooseAt 를 적어 엔진이 안 돌 때 바꿔도 됨)
 import { voteMatch } from './desktechx.js';
 import { REG_BLOCK, weightOf } from './deskstudy.js';
 
@@ -63,6 +64,9 @@ export const looseOffSay = sum => `🎯 완화 매수 최근 ${DL.n}번 합계 �
 export function looseTick(ds = {}, cfg = {}, trades = [], now = Date.now()) {
   const md = deskLooseOf(cfg), L = (ds.loose ||= {}); let ch = false, say = '';
   if (L.seen !== md) { if (md === 'auto' && L.seen && L.off) { delete L.off; L.from = now; } L.seen = md; ch = true; }
+  // 🎯 v226.31 고침 2: ⚙ 에서 바꾼 때(cfg.deskLooseAt)가 자동으로 끈 때보다 뒤면 다시 켬 (사이에 틱이 없어도 · 엔진 멈춤·쉬는 시간에 바꿔도)
+  const la = fin(+cfg?.deskLooseAt) ? +cfg.deskLooseAt : 0;
+  if (md === 'auto' && L.off && la > (+L.off.at || 0)) { delete L.off; L.from = la; ch = true; }
   if (md === 'auto' && !L.off) {
     const r = looseRecent(trades, { mode: cfg?.mode || null, from: L.from || 0 });
     if (r.off) { L.off = { at: now, sum: r.sum, n: r.n }; ch = true; say = looseOffSay(r.sum); }
@@ -85,7 +89,7 @@ const won = v => (fin(v) ? `${v > 0 ? '+' : ''}${Math.round(v).toLocaleString()}
 export function looseCardHtml({ cfg = {}, ds = {}, v = {}, trades = [], now = Date.now(), esc = s => String(s ?? '') } = {}) {
   const md = deskLooseOf(cfg), L = ds?.loose || {}, S = looseStats({ rows: v.rows || [], lrows: v.lrows || [], trades, mode: cfg.mode || null, now });
   const R = looseRecent(trades, { mode: cfg.mode || null, from: L.from || 0 });
-  const st = md === 'off' ? '⚙ 끔 (완화 신호는 그림자만)' : md === 'on' ? '✓ 늘 켬 (자동 되돌리기 없음)' : L.off ? `⛔ 자동으로 원래 조건 (최근 ${DL.n}번 합계 ${won(L.off.sum)}) · ⚙ 완화를 다른 값 → 자동으로 다시 고르면 다시 켬` : `✓ 켬 · 최근 실전 완화 ${R.n}/${DL.n}번 합계 ${won(R.sum)} (${DL.n}번 합계 < 0 이면 자동으로 원래 조건)`;
+  const st = md === 'off' ? '⚙ 끔 (완화 신호는 그림자만)' : md === 'on' ? '✓ 늘 켬 (자동 되돌리기 없음)' : L.off ? `⛔ 자동으로 원래 조건 (최근 ${DL.n}번 합계 ${won(L.off.sum)}) · ⚙ 완화를 다른 값으로 저장 → 다시 자동으로 저장하면 다시 켬` : `✓ 켬 · 최근 실전 완화 ${R.n}/${DL.n}번 합계 ${won(R.sum)} (${DL.n}번 합계 < 0 이면 자동으로 원래 조건)`;
   const td = ds?.days?.[kstDay(now)] || {};
   const tr = (k, a, b) => `<tr><td>${esc(k)}</td><td>${a.n}</td><td>${wr(a.win)}</td><td>${a.pct !== undefined ? pc(a.pct) : pc(a.avg)}</td><td>${a.pct !== undefined ? won(a.sum) : pc(a.sum)}</td></tr>`;
   return `<h4>🎯 완화 매수 (셋 중 둘 · 체결 p70 · 호가 p65 · 눌림 −1.2σ·RSI<30 · 5분 EMA20 위)</h4><p class="note">${esc(st)} · 완화 매수는 크기 ×${DL.half} · 실전 🟢 코인만 · 오늘 완화 신호 ${td.lsig || 0} · 그림자 ${td.lsh || 0}</p>`

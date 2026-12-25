@@ -148,6 +148,31 @@ test('⑤ 자동 되돌리기: 최근 실전 완화 15번 합 < 0 → 끔 (저�
   assert.ok(D.dsLoad().loose?.off, '저장됨'); e.dkLz = null; e.deskLooseLive(3e12 + 1); assert.equal(said.filter(s => /원래 조건으로/.test(s)).length, 1);
 });
 
+test('⑤b 고침 2: 자동으로 꺼진 뒤 ⚙ 에서 다른 값 → 자동 저장 (사이 틱 없음 · 엔진 멈춤) → 다음 틱에 다시 켬 · 그냥 다시 저장은 안 켬', () => {
+  const cfg = { mode: 'live', deskLoose: 'auto' }, tr = Array.from({ length: 15 }, (_, i) => lt(-10, i));
+  const ds = {};
+  assert.equal(L.looseTick(ds, cfg, tr, 2e12).live, false, '자동으로 꺼짐');
+  // 바꾼 때가 끈 때보다 앞이면 그대로 꺼짐 (예전 저장 · 백업에서 돌아온 값)
+  assert.equal(L.looseTick(ds, { ...cfg, deskLooseAt: 2e12 - 1 }, tr, 2e12 + 1e6).live, false);
+  assert.equal(L.looseTick(ds, { ...cfg, deskLooseAt: 'x' }, tr, 2e12 + 1e6).live, false);
+  // auto → on → auto 를 틱 없이 (설정 저장이 deskLooseAt 를 적음) → 한 번의 틱으로 다시 켬 · 그 뒤 거래부터 셈
+  const r = L.looseTick(ds, { ...cfg, deskLooseAt: 2e12 + 5e5 }, tr, 2e12 + 1e6);
+  assert.equal(r.live, true); assert.equal(r.ch, true); assert.equal(ds.loose.off, undefined); assert.equal(ds.loose.from, 2e12 + 5e5);
+  // 그 뒤 새 완화 15번 합 < 0 이면 다시 끔 (같은 deskLooseAt 로는 다시 안 켬)
+  const tr2 = [...tr, ...Array.from({ length: 15 }, (_, i) => ({ ...lt(-10, 0), at: new Date(2e12 + 6e5 + i * 1e3).toISOString() }))];
+  assert.equal(L.looseTick(ds, { ...cfg, deskLooseAt: 2e12 + 5e5 }, tr2, 2e12 + 2e6).live, false);
+  assert.equal(L.looseTick(ds, { ...cfg, deskLooseAt: 2e12 + 5e5 }, tr2, 2e12 + 3e6).live, false);
+  // 엔진: 30초 메모도 deskLooseAt 바뀌면 다시 봄
+  mem.clear(); const { e } = engine(); S.save('journal', tr); e.cfg.deskLoose = 'auto';
+  assert.equal(e.deskLooseLive(3e12).live, false);
+  e.cfg = { ...e.cfg, deskLooseAt: 3e12 + 1 }; assert.equal(e.deskLooseLive(3e12 + 2).live, true, '메모 무시하고 다시 켬');
+  assert.equal(D.dsLoad().loose?.off, undefined, '저장됨');
+  // main.js: 값이 바뀔 때만 deskLooseAt 적음 (다른 칸만 저장할 땐 안 켬)
+  const mj = read('app/js/main.js');
+  assert.match(mj, /const pv = \['auto', 'on', 'off'\]\.includes\(c\.deskLoose\) \? c\.deskLoose : 'auto'; c\.deskLoose = /);
+  assert.match(mj, /if \(c\.deskLoose !== pv\) c\.deskLooseAt = Date\.now\(\);/);
+});
+
 test('⑥ 증명 분리: 완화 그림자·완화 실전은 원래 증명·고르기 증거·깊은 그림자에 안 섞임 (원래 숫자 그대로)', () => {
   const rows = Array.from({ length: 35 }, (_, i) => ({ m: 'KRW-A', t: 1e12 + i * 3600e3, net: (i % 3) * 0.2 - 0.1, fill: 1, win: i % 3 === 2 ? 1 : 0 }));
   const lrows = Array.from({ length: 50 }, (_, i) => ({ m: 'KRW-A', t: 1e12 + i * 600e3, net: -0.9, fill: 1, win: 0, lw: '셋 중 둘' }));
