@@ -3,6 +3,9 @@
 #   curl -fsSL https://swryu06.github.io/Pixel-trading/relay/srv-install.sh | sudo bash
 # 화면 없는 크롬으로 앱을 24시간 켜 둡니다. 빗썸 키는 설치 뒤 'sudo pt-keys' 로 따로 넣습니다.
 # sh(dash)·bash 둘 다 돌아가게 bash 전용 문법을 쓰지 않습니다. 여러 번 돌려도 됩니다.
+# 🔧 v228 리허설 3: 전체를 { } 한 묶음으로 → 'curl | bash' 받는 중에 연결이 끊겨 뒷부분이 잘려도 셸이 끝까지 읽기 전에는 한 줄도 안 돌림
+#  (잘린 채로 돌면 서비스 파일이 반만 써져(Restart·보안 설정 없음) 다음 재부팅부터 꺼지면 다시 안 켜지고, 화면은 ✅·❌ 없이 멈췄음)
+{
 set -eu
 SRC="${PT_SRC:-https://swryu06.github.io/Pixel-trading}"
 DIR=/opt/pt-srv
@@ -269,7 +272,8 @@ find /var/lib/pt-relay/fence-log -type f -exec chmod 640 {} + 2>/dev/null || tru
 say "프로그램 받기"
 TMPD=$(mktemp -d)
 for f in runner.mjs lib.mjs mode.mjs stream.mjs mirror.mjs synccore.mjs package.json package-lock.json; do
-  curl -fsSL --retry 5 "$SRC/server/$f?v=$(date +%s)" -o "$TMPD/$f"
+  # 🔧 리허설 3: 못 받으면 영어 'curl: (22)' 만 남기고 끝났음 (set -e) → 한국어 안내 · 임시 폴더 지움
+  curl -fsSL --retry 5 "$SRC/server/$f?v=$(date +%s)" -o "$TMPD/$f" || { rm -rf "$TMPD"; echo "❌ 서버 프로그램($f)을 못 받았어요 → 바꾸지 않았어요 ($([ -f "$DIR/runner.mjs" ] && echo '지금 서버 프로그램은 그대로' || echo '아직 서버 프로그램 없음')) · 10분 뒤 다시 돌려 주세요 (계속 안 되면 이 화면을 캡처)"; exit 1; }
 done
 for f in runner.mjs lib.mjs mode.mjs stream.mjs mirror.mjs synccore.mjs package.json; do
   grep -q "$VER" "$TMPD/$f" || { echo "❌ $f 버전이 $VER 가 아니에요 (방금 올라온 앱이면 10분 뒤 다시 돌려 주세요)"; rm -rf "$TMPD"; exit 1; }
@@ -477,7 +481,7 @@ fi
 
 # 6) 전달 서버 설정 새로 받기 (/srv 경로) · 검사해서 맞을 때만 바꿈 · 같으면 다시 켜지 않음
 say "전달 서버 설정 새로 받기"
-curl -fsSL --retry 5 "$SRC/relay/Caddyfile?v=$(date +%s)" -o /opt/pt-relay/Caddyfile.new
+curl -fsSL --retry 5 "$SRC/relay/Caddyfile?v=$(date +%s)" -o /opt/pt-relay/Caddyfile.new || { rm -f /opt/pt-relay/Caddyfile.new; echo "❌ 새 전달 서버 설정을 못 받았어요 → 예전 설정을 그대로 둡니다 (서버 프로그램은 다시 켜지 않았어요 · 10분 뒤 다시 돌려 주세요)"; exit 1; }
 CK=$(mktemp -d)
 RIP=$(cat /var/lib/pt-relay/ip 2>/dev/null || echo 127.0.0.1)
 if ! grep -q "respond \"$VER\"" /opt/pt-relay/Caddyfile.new || ! HOME="$CK" XDG_DATA_HOME="$CK" XDG_CONFIG_HOME="$CK" SITE="$(echo "$RIP" | tr . -).sslip.io" RELAY_KEY="$(cat /etc/pt-relay/key)" APP_ORIGIN=https://swryu06.github.io UPSTREAM=https://api.bithumb.com \
@@ -598,3 +602,4 @@ cat <<EOT
 급할 때:   sudo pt-fence off --force  (팔지 않고 끔 · 서버 코인은 빗썸에 남고 아무도 손절을 안 봐요 · 폰도 넘겨받지 않음 → 폰 🆘 나 빗썸 앱에서 직접 팔기)
 ⚠ ☁️ 서버 모드가 켜진 채 끄면(sudo reboot 도) 다시 켤 때까지 손절이 안 나가요 (다시 켜지면 서버가 이어서 매매).
 EOT
+}  # ← 이 줄까지 받아야 설치가 시작됨 (위 🔧 리허설 3)
