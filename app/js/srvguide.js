@@ -38,9 +38,12 @@ export function guideSteps(ip = GUIDE_IP) {
       '아이폰 하나면 돼요. LTE 도 괜찮아요.',
       '전부 20~30분쯤 걸려요. 설치 기다리는 시간이 대부분이에요.',
       '폰을 충전기에 꽂고 시작하면 좋아요.',
+      '새 서버(4GB)는 앱 ⚙ → AWS 전달 서버 → <b>설치 스크립트 복사</b> 로 만든 서버여야 해요 (라이트세일 "시작 스크립트" 에 붙여 넣어 만든 서버).',
+      '옛 서버 <b>Ubuntu-1</b> 은 마지막 단계까지 지우지 마세요.',
       '이 안내는 순서대로만 하면 돼요. 끝낸 단계는 ✅ 를 눌러 두세요.',
     ], help: [
       ['중간에 멈춰도 되나요?', '네. ✅ 표시는 이 폰에 남아요. 다시 열면 이어서 하세요.'],
+      ['새 서버를 그냥 만들었어요 (시작 스크립트 없이)', '그 서버에는 전달 서버가 없어요. 앱 ⚙ → AWS 전달 서버 → 설치 스크립트 복사 → 라이트세일에서 새 서버(4GB)를 만들 때 "시작 스크립트" 칸에 붙여 넣어 다시 만드세요. 잘못 만든 서버는 지워도 돼요.'],
     ] },
     { id: 's1', n: 1, art: 'snap', title: '라이트세일 스냅샷 먼저', body: [
       '혹시 잘못돼도 되돌릴 수 있게 지금 서버를 사진 찍어 둬요.',
@@ -50,7 +53,20 @@ export function guideSteps(ip = GUIDE_IP) {
       ['스냅샷 탭이 안 보여요', '서버 이름을 먼저 눌러 서버 화면으로 들어가세요. 위쪽 탭을 옆으로 밀면 있어요.'],
       ['돈이 드나요?', '조금 들어요 (한 달 몇백 원~). 다 끝나고 잘 되면 지워도 돼요.'],
     ] },
-    { id: 's2', n: 2, art: 'ssh', title: '브라우저 SSH 열기', body: [
+    { id: 's2', n: 2, art: 'ip', title: `고정 IP ${IP} 를 새 서버로`, body: [
+      `라이트세일 → <b>네트워킹</b> → 고정 IP <b>${IP}</b> 누르기.`,
+      '붙어 있는 서버가 <b>Ubuntu-1</b> 이면 → <b>분리</b> → <b>연결</b> → 새 서버(4GB) 고르기.',
+      '이미 새 서버에 붙어 있으면 그대로 두세요.',
+      '새 서버 → <b>네트워킹</b> → IPv4 방화벽에 <b>HTTPS (443)</b> 가 있는지도 보기 (없으면 추가).',
+      '옮기는 1~3분 동안 폰 주문이 막힐 수 있어요. 보유가 없거나 적을 때 하세요.',
+      '<b>이걸 먼저 끝내야</b> 다음 단계가 맞게 돼요.',
+    ], help: [
+      ['옮기면 폰은요?', '폰 앱은 그대로 돌아요. 새 서버가 IP 를 받는 1~3분만 주문이 막힐 수 있어요.'],
+      ['Ubuntu-1 에서 서버 매매(☁️ v226)를 쓰고 있었어요', '먼저 앱의 서버 카드에서 보유를 팔고 서버 근무를 끈 뒤 옮기세요.'],
+      ['연결할 서버 목록에 새 서버가 없어요', '새 서버가 "실행 중" 이 될 때까지 기다렸다 다시 보세요.'],
+      ['고정 IP 숫자가 달라요', '폰 ⚙ 서버 고정 IP 칸과 같은 숫자를 옮기세요. 모르겠으면 여기서 멈추고 물어봐 주세요.'],
+    ] },
+    { id: 's3', n: 3, art: 'ssh', title: '브라우저 SSH 열기', body: [
       '라이트세일 → 새 서버 → <b>터미널 모양 단추</b> (SSH 를 사용하여 연결).',
       '까만 화면이 열리고 <code>ubuntu@...:~$</code> 가 보이면 성공이에요.',
       '붙여 넣기: 까만 화면을 한 번 누르고 → 길게 누르기 → <b>붙여넣기</b>.',
@@ -59,29 +75,32 @@ export function guideSteps(ip = GUIDE_IP) {
       ['붙여 넣기가 안 돼요', '화면 아래쪽을 한 번 눌러 커서를 깜빡이게 한 뒤 길게 누르세요. 그래도 안 되면 위 메뉴의 클립보드 칸에 붙여 넣고 보내기.'],
       ['연결이 끊겼어요', '터미널 단추를 다시 누르면 돼요. 서버는 그대로예요.'],
     ] },
-    { id: 's3', n: 3, art: 'install', title: '서버 설치 명령', body: [
+    { id: 's4', n: 4, art: 'install', title: '서버 설치 명령', body: [
       '아래 한 줄을 📋 복사 → SSH 화면에 붙여 넣기 → <b>Enter</b>.',
       '몇 분 걸려요. 마지막에 <b>✅</b> 가 나오면 끝이에요.',
+      `끝 화면의 <b>서버 IP: ${IP}</b> 인지 꼭 보세요. 다르면 2단계부터.`,
       '이 명령에는 비밀번호나 키가 없어요. 안심하고 붙여 넣으세요.',
     ], cmds: [SRV_INSTALL_CMD], help: [
       ['SSH 가 끊겼어요', '설치는 서버에서 계속돼요. SSH 를 다시 열고 아래 명령으로 결과를 보세요.', 'sudo tail -n 40 /var/log/pt-srv-install.log'],
       ['"이미 설치가 돌고 있어요"', '정상이에요. 앞의 설치가 아직 도는 중이에요. 몇 분 뒤 위 결과 보기 명령으로 확인하세요.'],
-      ['"전달 서버(pt-relay)가 없습니다"', '이 서버에 전달 서버가 아직 없어요. 여기서 멈추고 물어봐 주세요.'],
-      ['"서버 모드가 켜져 있고 보유가 있어요" 로 멈춤', '폰 ⚙ 에서 ☁️ 서버 모드를 끈 뒤 다시 돌리세요.'],
-      ['메모리·10분 같은 말로 멈춤', '앱이 막 새로 올라왔을 때 그래요. 10분 뒤 같은 명령을 다시 붙여 넣으세요 (여러 번 돌려도 안전).'],
+      [`끝 화면의 서버 IP 가 ${IP} 가 아니에요`, '고정 IP 가 아직 새 서버에 없어요. 2단계를 하고 2~3분 뒤 같은 명령을 다시 붙여 넣으세요 (여러 번 돌려도 안전).'],
+      ['"전달 서버(pt-relay)가 없습니다"', '이 서버는 설치 스크립트 없이 만들어졌어요. 앱 ⚙ → AWS 전달 서버 → 설치 스크립트 복사 → 라이트세일에서 새 서버(4GB)를 만들 때 "시작 스크립트" 에 붙여 넣어 다시 만들고, 1단계부터 다시 하세요.'],
+      ['"서버 모드가 켜져 있고 보유가 있어요" 로 멈춤', '서버 모드는 켠 채로 두세요. 폰에서 "새 매수 멈춤" → 보유가 0 이 되면 같은 명령을 다시 붙여 넣기. 끄면 전부 시장가로 팔려요. 끄지 마세요.'],
+      ['"버전이 … 아니에요" 나 "10분 뒤 다시" 로 멈춤', '앱이 막 새로 올라왔을 때 그래요. 10분 뒤 같은 명령을 다시 붙여 넣으세요 (여러 번 돌려도 안전).'],
+      ['"메모리가 너무 작아요" 로 멈춤', '4GB 서버면 안 나와요. 다시 돌려도 안 풀려요. 서버 크기를 보고 여기서 멈추고 물어봐 주세요.'],
     ] },
-    { id: 's4', n: 4, art: 'keys', title: '빗썸 키 넣기 (sudo pt-keys)', body: [
+    { id: 's5', n: 5, art: 'keys', title: '빗썸 키 넣기 (sudo pt-keys)', body: [
       '아래 명령을 복사 → 붙여 넣기 → Enter. 하나씩 물어봐요.',
       '<b>입력해도 화면에 아무것도 안 보여요. 정상이에요.</b> 붙여 넣고 Enter 만 누르세요.',
       '1 빗썸 Access Key · 2 빗썸 Secret Key · 3~5 는 없으면 그냥 Enter (텔레그램이 있으면 4·5 에 넣기).',
       '⚠ 키는 <b>여기 SSH 칸에만</b> 넣어요. 채팅·메모·카톡에는 절대 붙여 넣지 마세요.',
       '빗썸 키는 <b>자산조회 · 주문조회 · 주문하기</b> 만 켜고 <b>출금은 꺼야</b> 해요.',
     ], cmds: ['sudo pt-keys'], help: [
-      ['"허용 IP" 문제라고 나와요', '지금은 괜찮아요. 키는 저장됐어요. 다음 5단계를 하면 풀려요.'],
+      ['"허용 IP" 문제라고 나와요', '지금은 괜찮아요. 키는 저장됐어요. 다음 6단계를 하면 풀려요.'],
       ['키가 틀렸다고 나와요', '저장 안 됐어요. 빗썸에서 키를 다시 복사해서 sudo pt-keys 를 다시 하세요.'],
       ['잘못 눌렀어요', 'Ctrl-C 로 그만두면 아무것도 저장 안 돼요. 다시 하면 돼요.'],
     ] },
-    { id: 's5', n: 5, art: 'ip', title: `빗썸 API 허용 IP = ${IP}`, body: [
+    { id: 's6', n: 6, art: 'ip', title: `빗썸 API 허용 IP = ${IP}`, body: [
       '<b>서버 설치가 끝난 뒤에</b> 해요.',
       `빗썸 앱·웹 → 마이페이지 → <b>API 관리</b> → 내 키 → <b>허용 IP</b> 에 <b>${IP}</b> 넣고 저장.`,
       '권한은 자산조회 · 주문조회 · 주문하기만. <b>출금은 끄기.</b>',
@@ -89,25 +108,28 @@ export function guideSteps(ip = GUIDE_IP) {
       ['IP 가 맞는지 모르겠어요', `라이트세일 → 네트워킹 → 고정 IP 에 보이는 숫자예요. 폰 ⚙ 서버 고정 IP 칸과 같아야 해요.`],
       ['빗썸이 인증을 또 해요', '빗썸 보안 인증이에요. 문자·OTP 로 끝내면 돼요.'],
     ] },
-    { id: 's6', n: 6, art: 'check', title: '서버 스스로 검사 (sudo pt-check)', body: [
+    { id: 's7', n: 7, art: 'check', title: '서버 스스로 검사 (sudo pt-check)', body: [
       '아래 명령을 복사 → 붙여 넣기 → Enter.',
       '나오는 줄이 <b>전부 ✅</b> 이면 좋아요.',
       '❌ 가 있으면 그 줄에 적힌 대로 하고 다시 검사하세요.',
     ], cmds: ['sudo pt-check'], help: [
-      ['"command not found"', '서버 설치(3단계)가 아직 안 끝났거나 옛 버전이에요. 3단계 명령을 다시 붙여 넣으세요.'],
-      ['빗썸 쪽이 ❌', '5단계 허용 IP 를 다시 보세요. 저장 뒤 1~2분 걸릴 수 있어요.'],
-      ['키 쪽이 ❌', '4단계 sudo pt-keys 를 다시 하세요.'],
+      ['❌ 가 있으면 먼저', `서버 IP 가 ${IP} 인지 보세요 (아래 명령). 다르면 2단계 고정 IP 옮기기부터.`, 'cat /var/lib/pt-relay/ip'],
+      ['"command not found"', '서버 설치(4단계)가 아직 안 끝났거나 옛 버전이에요. 4단계 명령을 다시 붙여 넣으세요.'],
+      ['빗썸 쪽이 ❌', `서버 IP 가 ${IP} 로 맞으면 6단계 허용 IP 를 다시 보세요. 저장 뒤 1~2분 걸릴 수 있어요.`],
+      ['키 쪽이 ❌', '5단계 sudo pt-keys 를 다시 하세요.'],
     ] },
-    { id: 's7', n: 7, art: 'cloud', title: '앱에서 ☁️ 서버 모드 켜기', body: [
+    { id: 's8', n: 8, art: 'cloud', title: '앱에서 ☁️ 서버 모드 켜기', body: [
+      '<b>앱을 완전히 닫았다 다시 열기</b> (화면 아래에서 위로 밀어 앱을 닫고 → 다시 열기).',
       '이 앱 ⚙ → AWS 전달 서버 → <b>서버 고정 IP</b> 가 위 IP 인지 확인.',
       '<b>☁️ 서버 모드 켜기</b> → 확인. 기록을 옮기는 동안 (몇 초~1분) 앱을 켜 두세요.',
       '폰의 보유·기록이 서버로 가요. 키는 안 보내요.',
     ], help: [
-      ['"서버에 빗썸 키가 없어요"', '4단계 sudo pt-keys 를 하세요.'],
-      ['"서버가 준비 안 됐어요"', '3단계 설치가 끝났는지 보고, 6단계 검사를 해 보세요.'],
+      ['☁️ 서버 모드 켜기 단추가 안 보여요', `앱을 완전히 닫았다 다시 여세요. 그래도 없으면 ⚙ 서버 고정 IP 가 ${IP} 인지, 4단계 설치가 ✅ 로 끝났는지 보세요.`],
+      ['"서버에 빗썸 키가 없어요"', '5단계 sudo pt-keys 를 하세요.'],
+      ['"서버가 준비 안 됐어요"', '4단계 설치가 끝났는지 보고, 7단계 검사를 해 보세요.'],
       ['"주문 중이라 잠시 뒤 다시"', '사고파는 중이에요. 1분 뒤 다시 누르세요.'],
     ] },
-    { id: 's8', n: 8, art: 'done', title: '확인 (이러면 성공)', body: [
+    { id: 's9', n: 9, art: 'done', title: '확인 (이러면 성공)', body: [
       '앱 위쪽에 <b>☁️ 서버</b> 카드가 보여요.',
       '불빛이 <b>🟢 서버 매매 중</b> (근무를 켰을 때) 또는 🟡 근무 꺼짐.',
       '⚙ 에 "☁️ 서버 모드 켜짐 · 서버가 매매해요" 가 보여요.',
@@ -115,12 +137,12 @@ export function guideSteps(ip = GUIDE_IP) {
     ], help: [
       ['🔴 연결 끊김', 'LTE 가 약하면 잠깐 그럴 수 있어요. 1분 넘게 계속되면 SSH 에서 sudo pt-check.'],
     ] },
-    { id: 's9', n: 9, art: 'trash', title: '옛 서버 Ubuntu-1 지우기', body: [
-      '먼저 확인: 라이트세일 → <b>네트워킹</b> → 고정 IP <b>' + IP + '</b> 가 <b>새 서버</b>에 붙어 있어야 해요.',
-      '새 서버로 8단계까지 잘 되는 걸 본 뒤에만 지우세요.',
+    { id: 's10', n: 10, art: 'trash', title: '옛 서버 Ubuntu-1 지우기', body: [
+      '다시 확인: 라이트세일 → <b>네트워킹</b> → 고정 IP <b>' + IP + '</b> 가 <b>새 서버</b>에 붙어 있어야 해요 (2단계).',
+      '새 서버로 9단계까지 잘 되는 걸 본 뒤에만 지우세요.',
       '라이트세일 → <b>Ubuntu-1</b> → ⋮ → <b>삭제</b> → 확인.',
     ], help: [
-      ['고정 IP 가 Ubuntu-1 에 붙어 있어요', '지우지 마세요! 고정 IP → 분리 → 새 서버에 연결 먼저. 그 뒤 앱이 서버에 닿는지 (8단계) 다시 확인.'],
+      ['고정 IP 가 Ubuntu-1 에 붙어 있어요', '지우지 마세요! 2단계부터 다시 하세요 (고정 IP 옮기기 → 4단계 설치 다시 → 6·7단계).'],
       ['옛 스냅샷은요?', '옛 서버 스냅샷에는 키가 있을 수 있어요. 필요 없으면 같이 지우고, 남에게 주지 마세요.'],
     ] },
   ];
@@ -155,10 +177,10 @@ export function guideHtml({ ip = GUIDE_IP, done = {} } = {}) {
 
 // ✅ 저장: {s0:true,...} 만 (비밀 없음)
 export function loadDone(ls = globalThis.localStorage) {
-  try { const o = JSON.parse(ls?.getItem(DONE_KEY) || '{}'); return o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).filter(([k, v]) => /^s\d$/.test(k) && v === true)) : {}; } catch { return {}; }
+  try { const o = JSON.parse(ls?.getItem(DONE_KEY) || '{}'); return o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).filter(([k, v]) => /^s\d{1,2}$/.test(k) && v === true)) : {}; } catch { return {}; }
 }
 export function saveDone(o, ls = globalThis.localStorage) {
-  try { ls?.setItem(DONE_KEY, JSON.stringify(Object.fromEntries(Object.entries(o || {}).filter(([k, v]) => /^s\d$/.test(k) && v === true)))); return true; } catch { return false; }
+  try { ls?.setItem(DONE_KEY, JSON.stringify(Object.fromEntries(Object.entries(o || {}).filter(([k, v]) => /^s\d{1,2}$/.test(k) && v === true)))); return true; } catch { return false; }
 }
 // ⚙ 서버 고정 IP 만 읽음 (다른 칸은 안 읽음)
 export function settingsIP(ls = globalThis.localStorage) {
@@ -205,7 +227,8 @@ export function mountGuide({ doc = globalThis.document, ls = globalThis.localSto
 }
 
 // 앱 안에서 열기: 겹친 창 + iframe (앱 페이지를 떠나지 않음 → 폰 매매·손절 감시가 안 멈춤)
-export function openGuide(doc = globalThis.document) {
+// 닫을 때 onClose (앱이 전달 서버 버전을 다시 봄 · 설치 뒤 ☁️ 서버 모드 켜기 단추가 바로 보이게)
+export function openGuide(doc = globalThis.document, { onClose } = {}) {
   let o = doc.getElementById('srv-guide-ov');
   if (!o) {
     o = doc.createElement('div'); o.id = 'srv-guide-ov';
@@ -214,7 +237,7 @@ export function openGuide(doc = globalThis.document) {
     o.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:3px solid #ddd1c2"><b>📱 서버 설치 안내</b><button type="button" id="srv-guide-x" style="font-size:18px;padding:6px 14px">✕ 닫기</button></div>'
       + `<iframe src="${GUIDE_URL}" title="서버 설치 안내" style="flex:1;border:0;width:100%;background:#f3ece3"></iframe>`;
     doc.body.appendChild(o);
-    o.querySelector('#srv-guide-x').addEventListener('click', () => { o.remove(); });
+    o.querySelector('#srv-guide-x').addEventListener('click', () => { o.remove(); try { onClose?.(); } catch { /* 화면만 */ } });
   }
   return o;
 }

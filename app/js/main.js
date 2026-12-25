@@ -1982,11 +1982,19 @@ async function srvBoot() {
   try { r = await viewer.boot({ ver: srvFlag && ver !== 'srv-5.1' ? 'srv-5.1' : ver }); } catch (e) { console.error(e); }
   if ((r === 'normal' || r === 'owner') && srvWait) bootLocal();
   if ((r === 'viewer' || r === 'checking') && engine.timer) engine.stop(); // checking: 끄기 뒤 서버 확인 중 (보기만 · 서버가 '쉼 · 보유 0' 이면 이 폰이 주인)
-  srvModeBox(); render();
+  srvBoot.done = true; srvModeBox(); render();
 }
 srvBoot();
 // 화면이 다시 보이면: 이 폰이 매매 중이어도 펜스 확인 (다른 폰이 서버 모드를 켰으면 보기만으로)
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && viewer && !viewer.on && srv5) fenceNowCheck(); });
+// 🔧 v228 guide: 켤 때 예전 전달 서버였는데 그사이 서버 설치(srv-install)를 했으면 → 다시 열거나 안내 창을 닫을 때 버전을 다시 봄
+//  새 버전이면 srv5 → ⚙ ☁️ 서버 모드 켜기 단추가 보임 + 펜스 확인 (켤 때 srv-5.1 이었던 것과 같게) · 서버 모드 상태는 안 바꿈
+async function srvReprobe() {
+  if (!viewer || !srvBoot.done || srv5 || viewer.on || !engine.cfg.relayIP || srvReprobe.busy) return; // 켤 때 확인(srvBoot)이 끝난 뒤에만
+  srvReprobe.busy = true;
+  try { if ((await relayVersion(engine.cfg)) === 'new' && !srv5) { srv5 = true; srvModeBox(); fenceNowCheck(); } } catch { /* 다음에 */ } finally { srvReprobe.busy = false; }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') srvReprobe(); });
 async function fenceNowCheck() {
   try { if ((await fenceNow(engine.cfg, { du })) === 'on' && !viewer.on && !S.storeIssue.switchHold) { viewer.enter('?'); render(); } } catch { /* 다음에 */ }
 }
@@ -2010,7 +2018,7 @@ function srvModeBox() {
 }
 setInterval(() => { if (document.body?.dataset.tab === 'settings') srvModeBox(); }, 5000);
 // 📱 서버 설치 안내: 앱 안 겹친 창으로 (앱 페이지를 떠나지 않아 매매·손절 감시가 안 멈춤)
-document.addEventListener('click', e => { const g = e.target?.closest?.('[data-srv-guide]'); if (!g) return; e.preventDefault(); try { openGuide(document); } catch (err) { console.error(err); } });
+document.addEventListener('click', e => { const g = e.target?.closest?.('[data-srv-guide]'); if (!g) return; e.preventDefault(); try { openGuide(document, { onClose: srvReprobe }); } catch (err) { console.error(err); } });
 const srvProg = (t, a = 0, b = 0) => { const el = $('#srv-mode-out'); if (el) el.textContent = b ? `${t} ${(a / 1048576).toFixed(1)}/${(b / 1048576).toFixed(1)}MB` : t; };
 if ($('#srv-on')) $('#srv-on').onclick = async () => {
   if (!viewer || viewer.on || srvModeBox.busy) return;

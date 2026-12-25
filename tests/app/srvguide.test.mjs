@@ -1,4 +1,4 @@
-// 📱 v228 서버 설치 안내 페이지: 복사 글 = 설치 명령 하나 (srv-install.sh · README 와 같음) · 비밀 없음 · 단계 0~9 · sw.js 캐시 · ✅ 저장
+// 📱 v228 서버 설치 안내 페이지: 복사 글 = 설치 명령 하나 (srv-install.sh · README 와 같음) · 비밀 없음 · 단계 0~10 · sw.js 캐시 · ✅ 저장
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -19,8 +19,8 @@ test('📋 3단계 복사 글 = 설치 명령 (srv-install.sh 머리글 · 스�
   assert.ok(inst.includes(`curl -fsSL $SRC/relay/srv-install.sh | sudo bash`));
   assert.ok(read('server/README.md').includes(`   ${cmd}\n`), 'README 설치 한 줄');
   const h = G.guideHtml({ ip: '13.124.119.8' });
-  const s3 = h.slice(h.indexOf('id="s3"'), h.indexOf('id="s4"'));
-  assert.deepEqual(copies(s3).slice(0, 1), [cmd]);
+  const s4 = h.slice(h.indexOf('id="s4"'), h.indexOf('id="s5"'));
+  assert.deepEqual(copies(s4).slice(0, 1), [cmd]);
   const all = copies(h);
   assert.ok(all.includes('sudo pt-keys') && all.includes('sudo pt-check') && all.includes('13.124.119.8'));
   // 설치 명령은 한 곳만 (다른 글자로 따로 적지 않음)
@@ -43,10 +43,10 @@ test('🔒 비밀 없음: 전달 서버 비밀번호·키를 ⚙ 에 넣어 둬�
   assert.doesNotMatch(src, /relayKey|bithumbSecret|INSTALL_SH/);
 });
 
-test('🧭 단계 0~9 순서 · 그림 · ✅ · 이럴 땐 · OFF = 전부 매도 · 🆘', () => {
+test('🧭 단계 0~10 순서 · 그림 · ✅ · 이럴 땐 · OFF = 전부 매도 · 🆘', () => {
   const st = G.guideSteps('13.124.119.8');
-  assert.deepEqual(st.map(s => s.n), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
-  const want = ['준비', '스냅샷', 'SSH', '설치', 'pt-keys', '13.124.119.8', 'pt-check', '서버 모드 켜기', '확인', 'Ubuntu-1'];
+  assert.deepEqual(st.map(s => s.n), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  const want = ['준비', '스냅샷', '고정 IP', 'SSH', '설치', 'pt-keys', '13.124.119.8', 'pt-check', '서버 모드 켜기', '확인', 'Ubuntu-1'];
   st.forEach((s, i) => assert.ok(s.title.includes(want[i]), s.title));
   for (const s of st) assert.ok(s.help?.length, `${s.id} 이럴 땐`);
   const h = G.guideHtml({});
@@ -58,8 +58,8 @@ test('🧭 단계 0~9 순서 · 그림 · ✅ · 이럴 땐 · OFF = 전부 매�
   assert.match(h, /입력해도 화면에 아무것도 안 보여요/); assert.match(h, /채팅[^<]*절대 붙여 넣지/);
   assert.match(h, /설치가 끝난 뒤에/); assert.match(h, /전부 ✅/); assert.match(h, /출금은 끄기/);
   assert.match(h, /끄면 서버가 보유 코인을 전부 팔아요/); assert.match(h, /🆘/);
-  assert.ok(h.indexOf('id="s9"') > h.indexOf('id="s8"'));
-  assert.match(st[9].body.join(' '), /고정 IP[\s\S]*새 서버/);
+  assert.ok(h.indexOf('id="s10"') > h.indexOf('id="s9"'));
+  assert.match(st[10].body.join(' '), /고정 IP[\s\S]*새 서버/);
   // 그림: 모두 12×10
   for (const n of ['ready', 'snap', 'ssh', 'install', 'keys', 'ip', 'check', 'cloud', 'done', 'trash', 'sos']) {
     const svg = G.pixelSvg(n); assert.match(svg, /viewBox="0 0 12 10"/);
@@ -74,7 +74,7 @@ test('✅ 저장: 단계 표시만 (다른 값은 버림)', () => {
   assert.deepEqual(G.loadDone(ls), { s0: true, s3: true });
   assert.deepEqual(G.loadDone(mkLS({ [G.DONE_KEY]: 'nope' })), {});
   const h = G.guideHtml({ done: { s0: true, s3: true } });
-  assert.match(h, /2\/10 끝/); assert.match(h, /id="s3"[^>]*|class="g-step is-done" id="s3"/);
+  assert.match(h, /2\/11 끝/); assert.match(h, /id="s3"[^>]*|class="g-step is-done" id="s3"/);
   assert.ok(h.includes('class="g-step is-done" id="s3"'));
 });
 
@@ -110,4 +110,75 @@ test('🗂 sw.js 캐시 · 앱에서 여는 곳 (⚙ · ☁️ 카드) · 앱 �
   const o = G.openGuide(doc);
   assert.ok(o.in && o.innerHTML.includes('<iframe src="srv-guide.html"') && o.innerHTML.includes('✕ 닫기'));
   o.close(); assert.ok(o.gone);
+});
+
+// 🔧 v228 guide 고침 1 (리뷰 5건)
+const helpText = s => s.help.map(([q, a]) => `${q} ${a}`).join('\n');
+test('🔧 guide 1: 설치가 "서버 모드 켜짐·보유" 로 멈춰도 서버 모드를 끄라고 하지 않음 (끄기 = 전부 매도)', () => {
+  const st = G.guideSteps('13.124.119.8');
+  const inst = st.find(s => s.cmds?.includes(G.SRV_INSTALL_CMD));
+  const e = inst.help.find(([q]) => q.includes('서버 모드가 켜져 있고 보유'));
+  assert.ok(e, '이럴 땐 있음');
+  assert.match(e[1], /켠 채로/); assert.match(e[1], /새 매수 멈춤/); assert.match(e[1], /보유가 0/);
+  // 어느 단계 이럴 땐에도 '서버 모드를 끈/끄고/끄세요' 같은 지시가 없음
+  for (const s of st) for (const [, a] of s.help) assert.doesNotMatch(a, /서버 모드를\s*(끈|끄고|끄세요|꺼)/, `${s.id}: ${a}`);
+  // srv-install.sh 의 같은 멈춤 글도 '켜진 채로' (안내와 같은 말)
+  assert.match(read('relay/srv-install.sh'), /서버 모드는 켜진 채로 깔아도 돼요/);
+});
+
+test('🔧 guide 1: 고정 IP 옮기기가 설치 전 (SSH·설치보다 앞) · pt-check 는 서버 IP 부터 · 마지막 단계는 다시 확인만', () => {
+  const st = G.guideSteps('13.124.119.8');
+  const ipStep = st.findIndex(s => /고정 IP/.test(s.title) && /새 서버/.test(s.title));
+  const inst = st.findIndex(s => s.cmds?.includes(G.SRV_INSTALL_CMD));
+  const allow = st.findIndex(s => s.title.includes('허용 IP'));
+  assert.ok(ipStep > 0 && ipStep < inst && inst < allow, `${ipStep} < ${inst} < ${allow}`);
+  const b = st[ipStep].body.join(' ');
+  assert.match(b, /13\.124\.119\.8/); assert.match(b, /Ubuntu-1[\s\S]*분리[\s\S]*연결/); assert.match(b, /443/);
+  assert.match(st[inst].body.join(' '), /서버 IP: 13\.124\.119\.8/);
+  assert.ok(st[inst].help.some(([q]) => q.includes('서버 IP')));
+  const chk = st.find(s => s.cmds?.includes('sudo pt-check'));
+  assert.match(chk.help[0][1], /서버 IP[\s\S]*13\.124\.119\.8/); assert.match(chk.help[0][1], new RegExp(`${ipStep}단계`));
+  assert.equal(chk.help[0][2], 'cat /var/lib/pt-relay/ip');
+  const last = st.at(-1);
+  assert.match(last.title, /Ubuntu-1/); assert.match(last.body.join(' '), /다시 확인/);
+  assert.match(helpText(last), new RegExp(`${ipStep}단계`));
+  // 단계 번호 = 위치 · 이럴 땐의 'N단계' 가 있는 단계를 가리킴
+  st.forEach((s, i) => { assert.equal(s.n, i); assert.equal(s.id, `s${i}`); });
+  for (const s of st) for (const m of (helpText(s) + s.body.join(' ')).matchAll(/(\d+)단계/g)) assert.ok(+m[1] < st.length, `${s.id}: ${m[0]}`);
+  // ✅ 저장: s10 도 남음
+  const ls = mkLS(); G.saveDone({ s10: true, s2: true, s100: true }, ls);
+  assert.deepEqual(G.loadDone(ls), { s10: true, s2: true });
+});
+
+test('🔧 guide 1: 서버 모드 켜기 전에 앱 다시 열기 · 단추 안 보임 이럴 땐 · 앱은 안내 창 닫기·다시 보기 때 버전을 다시 봄', () => {
+  const st = G.guideSteps('13.124.119.8');
+  const on = st.find(s => s.title.includes('서버 모드 켜기'));
+  assert.match(on.body[0], /앱을 완전히 닫았다 다시 열기/);
+  assert.ok(on.help.some(([q, a]) => /단추가 안 보여요/.test(q) && /다시 여세요/.test(a)));
+  const main = read('app/js/main.js');
+  assert.match(main, /openGuide\(document, \{ onClose: srvReprobe \}\)/);
+  assert.match(main, /async function srvReprobe\(\) \{\n  if \(!viewer \|\| !srvBoot\.done \|\| srv5 \|\| viewer\.on \|\| !engine\.cfg\.relayIP/);
+  assert.match(main, /=== 'new' && !srv5\) \{ srv5 = true; srvModeBox\(\); fenceNowCheck\(\); \}/);
+  assert.match(main, /visibilityState === 'visible'\) srvReprobe\(\)/);
+  assert.match(main, /srvBoot\.done = true;/);
+  // ✕ 닫기 → onClose
+  let closed = 0, cb;
+  const o0 = { style: {}, setAttribute() {}, set innerHTML(v) {}, querySelector: () => ({ addEventListener(_, f) { cb = f; } }), remove() { this.gone = true; } };
+  G.openGuide({ getElementById: () => null, createElement: () => o0, body: { appendChild() {} } }, { onClose: () => { closed++; } });
+  cb(); assert.ok(o0.gone); assert.equal(closed, 1);
+});
+
+test('🔧 guide 1: 전달 서버가 없으면 설치 스크립트 복사로 새 서버 만들기 (막다른 길 아님) · 메모리/10분 따로', () => {
+  const st = G.guideSteps('13.124.119.8');
+  assert.match(st[0].body.join(' '), /설치 스크립트 복사/);
+  const inst = st.find(s => s.cmds?.includes(G.SRV_INSTALL_CMD));
+  const relay = inst.help.find(([q]) => q.includes('pt-relay'));
+  assert.match(relay[1], /설치 스크립트 복사/); assert.match(relay[1], /시작 스크립트/); assert.doesNotMatch(relay[1], /여기서 멈추고/);
+  assert.match(read('relay/srv-install.sh'), /전달 서버\(pt-relay\)가 없습니다/);
+  const mem = inst.help.find(([q]) => q.includes('메모리가 너무 작아요'));
+  const ver = inst.help.find(([q]) => q.includes('10분 뒤'));
+  assert.ok(mem && ver && mem !== ver);
+  assert.doesNotMatch(mem[1], /10분/); assert.match(mem[1], /물어봐/); assert.match(ver[1], /10분 뒤/);
+  const sh = read('relay/srv-install.sh');
+  assert.match(sh, /메모리가 너무 작아요/); assert.match(sh, /버전이 \$VER 가 아니에요 \(방금 올라온 앱이면 10분 뒤/);
 });
