@@ -190,3 +190,38 @@ test('🤖 고침 2: 자동 낮추기 살 만함 갈래도 2 표준오차 · �
   assert.equal(g.lower, false, '평균이 문턱 위여도 잡음이면 안 낮춤');
   assert.match(read('app/js/lowcut.js'), /bsKnobs\(cfg \|\| \{\}, \{ relax: false \}\)/);
 });
+
+test('🤖 고침 3: 점수 관문에서 1순위를 거르면 2순위 경계선 후보는 ⚙ 끔일 때처럼 심사 안 함 (거른 후보도 심사한 수로 셈)', async () => {
+  for (const lowCut of [null, 1]) {
+    mem.clear();
+    const x = await run({ tape: [0.5, 1.2], maxReview: 2, lowCut, aiScore: m => (m === 'KRW-P0' ? 5 : 0) });
+    const b1 = x.r.board.find(b => b.market === 'KRW-P1');
+    assert.ok(b1.cs > 1 && b1.total < x.r.need + 0.5, '2순위는 기준 바로 위 경계선 (거름 기준 위)');
+    assert.match(x.r.notes['KRW-P1'], /경계선/, `lowCut=${lowCut}: 2순위 경계선은 심사 안 함`);
+    assert.ok(![x.r.market, ...(x.r.others || []).map(o => o.market)].includes('KRW-P1'));
+    assert.equal(x.llm.seen.ACE || 0, 0);
+  }
+  assert.ok(!/다음 후보가 1순위처럼/.test(read('app/js/lowcut.js')) && !/다음 후보가 1순위처럼/.test(read('app/js/agents.js')));
+});
+
+test('🤖 고침 3: 🚦 어차피 못 사는 후보는 🚦 로 먼저 거름 (🤖 아낀 돈·횟수에 안 셈)', async () => {
+  mem.clear();
+  const d = today();
+  S.save('aicost', { [d]: { BULL: 30, BEAR: 20, ACE: 100, ZEN: 40 } });
+  S.save('aicache', { [d]: { BULL: { in: 10, read: 0, n: 3 }, BEAR: { in: 10, read: 0, n: 2 }, ACE: { in: 10, read: 0, n: 4 }, ZEN: { in: 10, read: 0, n: 4 } } });
+  S.save('preds', []);
+  const picks = [0.5, 0.8].map((_, i) => pick(`KRW-P${i}`, i)), llm = fakeLLM(picks, 2, 'risk_on'), before = L.lcState().days?.[d]?.n || 0;
+  const ctx = { cfg: { ...S.DEFAULT_SETTINGS, style: 'scalp', relayUrl: '', maxReview: 3, candidates: 2, openDebate: false }, snap: { picks, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0, window: '21:00', minutesLeft: 150, today: d, weights: {}, agentLessons: () => [], needConf: 65, lowCut: 1, openDebate: false,
+    canBuy: () => ({ why: '🕒 시간대 쉼' }), newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
+    tapeRead: async () => ({ summary: '', items: picks.map((p, i) => ({ market: p.market, score: [0.5, 0.8][i] })), data: {} }) };
+  const r = await A.runResearch(llm, ctx, { say() {}, busy() {}, note() {}, recall: () => [] });
+  assert.equal(r.reason, 'pskip'); assert.equal(r.lcut, undefined); assert.equal(r.pskip.length, 2);
+  assert.equal(L.lcState().days?.[d]?.n || 0, before, '🤖 횟수·아낀 돈 안 늘어남');
+  assert.equal(MEET.reduce((s, w) => s + (llm.seen[w] || 0), 0), 0);
+});
+
+test('🤖 고침 3: 스윙에선 그림자 채점이 없음을 현황판 줄에 표시', () => {
+  mem.clear();
+  assert.match(L.lcLine({ style: 'swing' }, []), /⚡ 스캘핑에서만 채점/);
+  assert.match(L.lcLine({ style: 'scalp' }, []), /아직 채점 전/);
+});

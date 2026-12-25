@@ -7,6 +7,7 @@
 //   · 코드가 정한 관망이라 ⏸ HOLD 간판 없음 (승우 판정이 없음 · aceHoldPop 은 승우 관망만)
 //  🕯 그림자: 거른 후보의 점수판 기록 줄(TEAM)에 lc:1 · lcs(코드 점수) → 관망 후보와 같은 채점(우리 매도 규칙대로 팔았으면 xr · 비용 뺌)
 //   비교: 기준 위로 심사했는데 안 산 후보 줄 lcA:1
+//   ⚡ 채점(xr)은 점수판 줄에 계획(plan · ⚡ 스캘핑만)이 있을 때만 붙음 → 스윙에선 그림자 성적·자동 낮추기 없음 (현황판 줄에 표시 · 고침 3)
 //  📉 자동 낮추기 (⚙ lowCut 'auto' · 내리기만 · 올리지 않음): 최근 거른 후보 20건↑ · 3일↑ 의 평균 xr 이
 //   💪 매수 강도 기대 문턱(비용 뺀 '살 만함' 기준 · bsKnobs.ev · 🌵 완화 안 한 값)보다 확실히(평균 − 2 표준오차) 크거나, 기준 위 관망 묶음보다 확실히(2 표준오차) 나으면 1 → 0.5 (저장 · SIM 이 한 번 알림)
 import { load, save } from './store.js';
@@ -80,7 +81,8 @@ export function lcTick(cfg, list, now = Date.now()) {
 export function lcLine(cfg, list = [], now = Date.now()) {
   const st = lcState(), d = st.days?.[lcDay(now)] || { n: 0, krw: 0 }, cut = lcCut(cfg, st);
   let g = null; try { g = lcStats(list, { bar: barOf(cfg) }); } catch { g = null; }
-  const perf = !g?.n ? '거른 후보 성적: 아직 채점 전' : `거른 후보 성적: ${g.n}건 · 평균 ${g.avg > 0 ? '+' : ''}${g.avg}% · 이긴 비율 ${g.win}% (규칙대로 팔았으면 · 비용 뺌)${g.upN ? ` · 기준 위 관망 ${g.upN}건 ${g.upAvg > 0 ? '+' : ''}${g.upAvg}%` : ''}`;
+  const sw = cfg?.style === 'swing'; // 고침 3: 채점(xr)은 ⚡ 스캘핑 계획이 있는 줄만 → 스윙에선 성적·자동 낮추기 없음 (거르기는 그대로)
+  const perf = !g?.n ? `거른 후보 성적: ${sw ? '⚡ 스캘핑에서만 채점 (스윙은 채점·자동 낮추기 안 함)' : '아직 채점 전'}` : `거른 후보 성적: ${g.n}건 · 평균 ${g.avg > 0 ? '+' : ''}${g.avg}% · 이긴 비율 ${g.win}% (규칙대로 팔았으면 · 비용 뺌)${g.upN ? ` · 기준 위 관망 ${g.upN}건 ${g.upAvg > 0 ? '+' : ''}${g.upAvg}%` : ''}`;
   const head = `🤖 1점 이하 코드 판정${cut == null ? ' (⚙ 끔)' : cut !== LC.cut ? ` (지금 ${fmt(cut)}점 이하)` : ''}`;
   return `${head}: 오늘 ${d.n}회 · AI 약 ${Math.round(d.krw || 0).toLocaleString()}원 아낌 · ${perf}${st.cut === LC.low ? ' · 📉 잘 올라서 0.5점으로 낮춤 (다시 안 올림)' : cut == null ? '' : ` · ${LC.minN}건·${LC.minDays}일↑ 잘 오르면 0.5점으로`}`;
 }
