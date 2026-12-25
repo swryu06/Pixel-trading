@@ -877,6 +877,7 @@ export class Office {
   clearBubbles() { for (const b of Object.values(this.bubbles)) b.classList.remove('show'); }
   setLevels(l) { this.lv = Object.fromEntries(Object.entries(l || {}).map(([k, x]) => [k, x.lv])); }
   // 직원 상태 (이름표 점 색·직원 카드에 씀)
+  lightOf(k) { return k === 'DESK' ? this.deskLight || '' : k === 'WATCH' ? this.watchLight || '' : ''; } // 🟢 v224 유진 · 📡 v226.30 지훈 작동 불빛 ('g'|'y'|'r'|'')
   status(k) {
     const p = this.people[this.who(k)]; if (!p) return 'idle';
     if (p.path.length) return 'walk';
@@ -988,7 +989,7 @@ export class Office {
       c.fillStyle = '#6a6070'; c.font = `6px ${FONT}`; c.fillText(role, bx + (w - rw) / 2, by + 13);
       if (lv >= 5) { const hx = Math.round(p.x) - 5, hy = by - 6; R(c, '#ffd23f', hx, hy + 2, 10, 3); R(c, '#ffd23f', hx, hy, 2, 2); R(c, '#ffd23f', hx + 4, hy - 1, 2, 3); R(c, '#ffd23f', hx + 8, hy, 2, 2); R(c, '#e8402a', hx + 4, hy + 3, 2, 1); }
       if (p.away) { c.font = '8px sans-serif'; c.fillText(AWAY[p.away.spot]?.[0] || '', bx + w + 2, by + 6); } // 🚶 어디 갔는지
-      if (k === 'DESK' && DK_LT[this.deskLight]) { R(c, OL, bx + w + 1, by - 6, 7, 7); R(c, DK_LT[this.deskLight], bx + w + 2, by - 5, 5, 5); } // 🟢 v224 유진 작동 불빛 (이름표 옆 작은 점)
+      { const lt = DK_LT[this.lightOf(k)]; if (lt) { R(c, OL, bx + w + 1, by - 6, 7, 7); R(c, lt, bx + w + 2, by - 5, 5, 5); } } // 🟢 v224 유진 · 📡 v226.30 지훈 작동 불빛 (이름표 옆 작은 점)
       if (k === 'ACE' && this.alertUntil > t && ((t / 250) | 0) % 2) { R(c, '#ff5a6e', bx + w + 3, by, 4, 10); R(c, '#ff5a6e', bx + w + 3, by + 12, 4, 3); }
     }
   }

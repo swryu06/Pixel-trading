@@ -200,7 +200,7 @@ test('🌫 회색 구간 ×0.5: 문턱 ±0.15 · 통과는 −½xr · 막힘은 
 test('⚙ 기본 그림자 · 📋 장치 줄 · sw FILES · 화면', () => {
   for (const k of ['inspRule', 'inspGray']) { assert.equal(S.DEFAULT_SETTINGS[k], 'shadow', k); /* 🎯 v226.24 deskSwap 은 기본 자동 (v22624) */ assert.match(read('index.html'), new RegExp(`name="${k}"><option value="shadow">`)); }
   const sw = read('sw.js'); assert.match(sw, /'js\/deskswap\.js'/); assert.match(sw, /'js\/inspplus\.js'/);
-  assert.equal(F.FAM.all, 23); // 🔧 v226.19 묶음: v226.17 묶음 20 (🗳 다수결 크기) + 3
+  assert.equal(F.FAM.all, 25); // 🔧 v226.19 묶음: v226.17 묶음 20 (🗳 다수결 크기) + 3
 });
 
 // ── v226.19 검사 고침 ─────────────────────────────────────────────────────

@@ -25,8 +25,10 @@ import { DK, dsLoad, dkLoad, coinProof, deskModeOf } from './desk.js'; // 🎯 v
 import { huntModeOf, huLoad, huntBoardText, huntBaseModeOf, huntBaseText } from './hunt.js'; // 🔥 v219 하준 급등 사냥
 import { huntTaroModeOf, huntTaroText } from './huntaro.js'; // 📈 v225.2 급등 매수 코드 민재
 import { swapModeOf, swapText, swLoad } from './deskswap.js'; // 🎯 v226.19 유진 1시간 교체
+import { sqhModeOf, sqhText, sqhLoad } from './sqzhist.js'; // 🗜 v226.29 유진 히스토그램 매매
 import { ydMode, grayState, GRAY } from './inspplus.js'; // 🔍 v226.19 다인 규칙 채점 · 회색 ×0.5
 import { ruleLines } from './inspect.js';
+import { ftState } from './fabtier.js'; // 🧠 v226.34 승우 생각 깊이 오늘 수
 const mdKo = md => (md === 'off' ? '⚙ 끔' : md === 'shadow' ? '그림자만' : '✓ 자동');
 
 // 장치: kit 줄이 있으면 그 상태 그대로, 없으면 여기서 계산 → [상태, 숫자]
@@ -48,6 +50,7 @@ const DEV = {
   numcheck: { label: '🧮 숫자 재검사', kit: 'numcheck' }, // 점수판 기록으로 어느 숫자·직원 점수가 결과를 갈랐나 (읽기만)
   insp: { label: '🔍 감사관 다인', kit: 'insp' },
   deskSwap: { label: '🎯 유진 1시간 교체', f: c => [mdKo(swapModeOf(c)), swapText(c, swLoad()).replace(/^🎯 유진 1시간 교체: /, '')] }, // 🎯 v226.19
+  sqzHist: { label: '🗜 유진 히스토그램 매매', f: c => [{ auto: '자동', off: '⚙ 끔', on: '바로 실전' }[sqhModeOf(c)], sqhText(c, sqhLoad()).replace(/^🎯 유진 · 🗜 히스토그램: /, '')] }, // 🗜 v226.29
   inspRule: { label: '📏 다인 규칙 하나씩', f: c => { const L = ruleLines(c); return [mdKo(ydMode(c, 'inspRule')), L.map(x => `${x.ko} ${x.n}건 ${x.mean == null ? '—' : `${x.mean > 0 ? '+' : ''}${x.mean}%`}${x.off ? ' 꺼짐' : x.would ? ' 끌 후보' : ''}`).join(' · ')]; } }, // 📏 v226.19 규칙마다 막은 후보 '샀다면'
   inspGray: { label: '🌫 다인 회색 ×0.5', f: c => { const g = grayState(), k = g.chk || {}; return [mdKo(ydMode(c, 'inspGray')), `${g.on ? '켜짐 · ' : k.ok ? '증명됨 · ' : ''}${k.n ?? 0}/${GRAY.minN}건 · ${k.B ?? 0}/${GRAY.minDays}일 · 평균 ${k.mean ?? '—'}%p · t ${k.t ?? '—'}/${k.crit ?? '—'}`]; } }, // 🌫 v226.19 // 다인: 코드 검사원 4명 판정 · 거부권 증명 · 증명되면 승우 결재 전에 감사
   rescue: { label: '🔍 구조 매수', kit: 'rescue' }, // 도현: 문턱 아래 후보 '살 만함' 판정 · 증명되면 삼
@@ -108,6 +111,7 @@ const DEV = {
     return [c.review === false ? '⚙ 끔' : '✓ 켬', `적용 수칙 ${n}개`];
   } },
   acemodel: { label: '🤖 최종 결정 모델', kit: 'acemodel' },
+  acetier: { label: '🧠 생각 깊이 (점수별)', kit: 'acetier' }, // 🧠 v226.34 점수대 성적 (부른 수 · 매수율 · 승률 · 평균 손익 · 1번 비용)
   chief: { label: '🧑‍💼 실장 보고', kit: 'chief' },
 };
 // 🔧 코드 자동 조정 (tune.js): 직원마다 바뀐 기준 수
@@ -129,13 +133,13 @@ export const JOBS = {
   BEAR: { job: '사면 안 될 이유 (숫자 근거, 코드가 검산) · 손실 부검 · 보호 · 🩳 그림자 숏 (기록만)', devices: ['numdebate', 'autopsy', 'protect', 'short'] },
   ZEN: { job: '🧑‍⚖️ 도현 빼기(v191 · 기본)면 매수 심사에선 쉼 (끄면 토론 판정) · 🔍 구조 매수 판정 · 🎯 기대 수익 관문 (누가 회의에 오를지)', devices: ['rescue', 'evgate'] },
   BLITZ: { job: '손절·목표·진입 계획 · 매수 주문 · ⏱ 타이밍 그림자 (승우 매수 뒤 · 기록만) · 대기 작전 · 💱 매수호가 대기 · 💸 비용 문턱 학습', devices: ['wait', 'chase', 'drift', 'beplus', 'tune:BLITZ', 'makerbuy', 'feelearn'] },
-  DESK: { job: `전담 코인 ${DK.n}개만 쉬지 않고 봄 · 자리·체결·호가·추세·눌림·BTC 신호가 겹치면 그림자 먼저 → 증명된 코인만 공통 코드 매수 길로 (AI 0원)`, devices: ['desk', 'deskSwap'] }, // 🎯 v212 코드 직원
+  DESK: { job: `전담 코인 ${DK.n}개만 쉬지 않고 봄 · 자리·체결·호가·추세·눌림·BTC 신호가 겹치면 그림자 먼저 → 증명된 코인만 공통 코드 매수 길로 (AI 0원)`, devices: ['desk', 'deskSwap', 'sqzHist'] }, // 🎯 v212 코드 직원
   AGGR: { job: '크게 갈 이유 (리스크팀)', devices: ['spr', 'tune:RISK'] },
   NEUT: { job: '기회와 위험 저울질 (리스크팀) · 🧭 장면 근거는 순위 증명 뒤에만', devices: ['spr', 'scenegate', 'tune:RISK'] },
   CONS: { job: '실패할 경로 찾기 (리스크팀) · 🕒 나쁜 시간대 쉼 · 📅 큰 경제 일정 쉬기', devices: ['spr', 'tune:RISK', 'hourgate', 'macro'] },
   WATCH: { job: '모든 보유 코인 감시 · 매도 · 매도 회의 · 20분 점검', devices: ['sellmeet', 'check20'] },
   INSP: { job: '감사관 · 🔍 검사원 4명 (🚀💰🏔🎭) · 증명되면 토론 전에 거름 (🎲 4개 중 1개는 회의 끝까지 기록만) · 🧑‍⚖️ 도현 빼기면 토론 뒤 증명 없이 거름 (사기가 아니면 멈춤)', devices: ['insp', 'inspRule', 'inspGray'] }, // 🔍 코드 직원 (AI 0원) · 검사원 다음 승우
-  ACE: { job: '최종 결정 (🧑‍⚖️ 도현 빼기면 토론을 직접 봄 · 하루 40번 · 넘으면 다인 확실만) · 수칙 결재 · ✖ 잘 맞는 조합 ×1.5', devices: ['review', 'acemodel', 'combo'] },
+  ACE: { job: '최종 결정 (🧑‍⚖️ 도현 빼기면 토론을 직접 봄 · 하루 한도(기본 80 · ⚙) · 넘으면 다인 확실만) · 수칙 결재 · ✖ 잘 맞는 조합 ×1.5', devices: ['review', 'acemodel', 'acetier', 'combo'] }, // 🧠 v226.34 acetier
   CHIEF: { job: '하루 한 번 숫자로 일일 보고 · 🗣 복기 대화 진행', devices: ['chief', 'talk'] },
 };
 export const JOB_KEYS = Object.keys(JOBS);
@@ -177,7 +181,7 @@ function todayLines(k, day, x) {
     const runs = new Set([...todayOf(J.simcal(), day), ...todayOf(J.preds(), day).filter(q => q.src === 'SIM')].map(r => String(r.at))).size;
     add(runs, `🎲 시뮬 ${runs}번 돌림`);
   }
-  if (k === 'NOVA') { const n = todayOf(S.load('newsLog', []), day); add(n.length, `📰 기사 ${n.length}건 기록 (호재 ${n.filter(e => e.s === '호재').length})`); }
+  if (k === 'NOVA') { const n = todayOf(S.load('newsLog', []), day); add(n.length, `📰 기사 ${n.length}건 기록 (호재 ${n.filter(e => e.s === '호재').length})`); const c = todayOf(S.load('newsLogCn', []), day); add(c.length, `⚡ 코인니스 속보 ${c.length}건 기록`); }
   if (k === 'VIBE') { const t = todayOf(S.load('themeLog', []), day).length; add(t, `🧩 테마 동반 상승 ${t}건 기록`); }
   if (k === 'TAPE') { const u = todayOf(upGateLog(), day).filter(e => e.ub).length; add(u, `🧾 업비트 체결 쏠림 ${u}건 적음`); const h = huLoad().days?.[day] || {}; add(h.found || 0, `🔥 급등 ${h.found || 0}개 찾음`); add((h.ok || 0) + (h.rej || 0) + (h.buy || 0), `🔥 급등 확인 ${h.ok || 0} · 안 삼 ${h.rej || 0} · 산 것 ${h.buy || 0}`); }
   if (['TARO', 'DIANA', 'LEVI', 'TAPE', 'VIBE'].includes(k)) { const p = todayOf(J.preds(), day).filter(q => q.src === k).length; add(p, `예측 ${p}건 남김`); }
@@ -201,6 +205,7 @@ function todayLines(k, day, x) {
   if (k === 'ACE') {
     const rv = todayOf(reviewState().log, day), real = rv.filter(r => !r.skipped).length; add(real, `📚 복기 ${real}번`); // 건너뛴 복기는 한 줄로 합쳐 저장돼 횟수를 모름 → 안 셈
     const b = outs('buy') + outs('probe'); add(b, `매수 결정 ${b}번`);
+    try { const t = ftState().days?.[day] || {}, n = k => (Array.isArray(t[k]) ? +t[k][0] || 0 : 0), all = ['c', 'l', 'm', 'h', 'x'].reduce((a, k) => a + n(k), 0); add(all, `🧠 생각 깊이 얕게 ${n('l') + n('c')} · 보통 ${n('m') + n('x')} · 깊게 ${n('h')}`); } catch { /* 화면만 */ } // 🧠 v226.34
   }
   if (k === 'INSP') {
     const ip = todayOf(J.preds(), day).filter(q => q.src === 'TEAM' && q.ip); add(ip.length, `🔍 ${ip.length}건 감사 (안 사기 ${ip.filter(q => q.ip.v === 'N').length} · 🪝 대기 ${ip.filter(q => q.ip.v === 'W').length})`);

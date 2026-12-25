@@ -32,10 +32,10 @@ test('값: Opus 5.6 $4/$20 · Sonnet 5.6 $2/$10 · 캐시 읽기 5%', () => {
   assert.deepEqual(DOWN56, { 'claude-opus-5-6': 'claude-opus-5-5', 'claude-sonnet-5-6': 'claude-sonnet-5-5' });
 });
 
-test('기본 모델: 승우 Opus 5.6 · Sonnet 직원 5.6 · Haiku 그대로 · 코드 판정 끔', () => {
+test('기본 모델: 승우 Fable 5.2 (🧠 v226.34 · v226.17 은 Opus 5.6) · Sonnet 직원 5.6 · Haiku 그대로 · 코드 판정 끔', () => {
   const D = S.DEFAULT_SETTINGS;
   assert.equal(D.model, 'claude-opus-5-6');
-  assert.equal(D.agentModels.ACE, 'claude-opus-5-6');
+  assert.equal(D.agentModels.ACE, 'claude-fable-5-2');
   for (const k of ['ZEN', 'TARO', 'BULL', 'BEAR', 'BLITZ', 'CONS']) assert.equal(D.agentModels[k], 'claude-sonnet-5-6', k);
   for (const k of ['NOVA', 'DIANA', 'VIBE', 'LEVI', 'AGGR', 'NEUT']) assert.equal(D.agentModels[k], 'claude-haiku-5-5', k);
   assert.ok(!Object.values(D.agentModels).includes('claude-sonnet-5-5'));
@@ -184,7 +184,7 @@ test('Fable 을 못 쓰면 Opus 5.6 으로 (원래 깊이) · Fable 은 ⚙에 �
   assert.deepEqual(seen, [{ m: 'claude-fable-5-2', e: 'medium' }, { m: 'claude-opus-5-6', e: 'high' }]);
   const html = fs.readFileSync(new URL('../../app/index.html', import.meta.url), 'utf8');
   const m = html.match(/<select name="am-ACE">([\s\S]*?)<\/select>/);
-  assert.deepEqual([...m[1].matchAll(/value="([^"]+)"/g)].map(x => x[1]), ['claude-opus-5-6', 'claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-6', 'claude-sonnet-5-5']);
+  assert.deepEqual([...m[1].matchAll(/value="([^"]+)"/g)].map(x => x[1]), ['claude-fable-5-2', 'claude-opus-5-6', 'claude-opus-5-5', 'claude-sonnet-5-6', 'claude-sonnet-5-5']); // 🧠 v226.34 Fable 기본
   assert.match(html.match(/<select name="am-ZEN">([\s\S]*?)<\/select>/)[1], /claude-sonnet-5-6/);
   assert.match(html.match(/<select name="model">([\s\S]*?)<\/select>/)[1], /claude-opus-5-6/);
   assert.match(html.match(/<select name="aceCode">([\s\S]*?)<\/select>/)[1], /^<option value="false">/);

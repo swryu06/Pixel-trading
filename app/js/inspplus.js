@@ -22,13 +22,13 @@ export const ydMode = (cfg, k) => (YD_MODES.includes(cfg?.[k]) ? cfg[k] : 'shado
 
 // ── 증명 (순수): xs [{ t, v (비용 뺀 % · 바꿨을 때 − 예전), g (코인) }] → 날짜 칸 평균들의 t · 앞뒤 절반 · 운 거르기
 //  운 거르기: 합이 가장 큰 코인과 날짜를 뺀 나머지 평균도 + 여야 (한 코인·하루 대박으로 켜지지 않게)
-export function ydProof(xs = [], { minN = 30, minDays = 5, m = 1, base = 2 } = {}) {
+export function ydProof(xs = [], { minN = 30, minDays = 5, m = 1, base = 2, K } = {}) { // 🗜 v226.29 고침 2: K 를 주면 그 K 로 (없으면 예전처럼 📋 K)
   const X = (xs || []).filter(x => x && fin(x.t) && fin(x.v)), days = new Map(), gs = new Map();
   for (const x of X) { const d = kday(x.t); (days.get(d) || days.set(d, []).get(d)).push(x.v); const g = x.g ?? ''; gs.set(g, (gs.get(g) || 0) + x.v); }
   const ks = [...days.keys()].sort(), dm = ks.map(d => mean(days.get(d))), B = dm.length;
   const M = B ? mean(dm) : null, se = B >= 2 ? sd(dm) / Math.sqrt(B) : null;
   const t = M == null || B < 2 ? null : se > 0 ? clamp(M / se, -99, 99) : M > 0 ? 99 : M < 0 ? -99 : 0;
-  const crit = riskCrit(B, base, m), h = Math.floor(B / 2), h1 = B >= 2 ? mean(dm.slice(0, h)) : null, h2 = B >= 2 ? mean(dm.slice(h)) : null;
+  const crit = riskCrit(B, base, m, K), h = Math.floor(B / 2), h1 = B >= 2 ? mean(dm.slice(0, h)) : null, h2 = B >= 2 ? mean(dm.slice(h)) : null;
   const bestD = B ? ks[dm.indexOf(Math.max(...dm))] : null, bestG = gs.size ? [...gs.entries()].sort((a, b) => b[1] - a[1])[0][0] : null;
   const rest = X.filter(x => kday(x.t) !== bestD && (x.g ?? '') !== bestG).map(x => x.v), luck = rest.length ? mean(rest) : null;
   const ok = X.length >= minN && B >= minDays && t != null && t >= crit && h1 > 0 && h2 > 0 && M > 0 && luck > 0;

@@ -35,7 +35,7 @@ const soc = http.createServer((q, r) => {
   r.writeHead(body ? 200 : 404, { 'content-type': 'application/json', 'set-cookie': 'track=1', 'access-control-allow-origin': '*' }); r.end(JSON.stringify(body || {}));
 }).listen(9923);
 const KEY = 'feedbeefcafe0123456789ab';
-const caddy = spawn(process.env.CADDY || 'caddy', ['run', '--config', path.join(ROOT, 'relay/Caddyfile')], { env: { ...process.env, SITE: 'http://localhost:9920', RELAY_KEY: KEY, APP_ORIGIN: 'http://localhost:8124', UP_API: 'http://127.0.0.1:9923', UP_MGR: 'http://127.0.0.1:9923', UPSTREAM: 'http://127.0.0.1:9921', NEWS_BM: 'http://127.0.0.1:9922', NEWS_TP: 'http://127.0.0.1:9929', NEWS_DT: 'http://127.0.0.1:9922', NEWS_YNA: 'http://127.0.0.1:9922', SOC_BIZ: 'http://127.0.0.1:9923', SOC_ST: 'http://127.0.0.1:9923', SOC_BSKY: 'http://127.0.0.1:9923' }, stdio: 'ignore' });
+const caddy = spawn(process.env.CADDY || 'caddy', ['run', '--config', path.join(ROOT, 'relay/Caddyfile')], { env: { ...process.env, SITE: 'http://localhost:9920', RELAY_KEY: KEY, APP_ORIGIN: 'http://localhost:8124', UP_API: 'http://127.0.0.1:9923', UP_MGR: 'http://127.0.0.1:9923', UPSTREAM: 'http://127.0.0.1:9921', NEWS_BM: 'http://127.0.0.1:9922', NEWS_TP: 'http://127.0.0.1:9929', NEWS_DT: 'http://127.0.0.1:9922', NEWS_YNA: 'http://127.0.0.1:9922', NEWS_CN: 'http://127.0.0.1:9922', SOC_BIZ: 'http://127.0.0.1:9923', SOC_ST: 'http://127.0.0.1:9923', SOC_BSKY: 'http://127.0.0.1:9923' }, stdio: 'ignore' });
 
 // 🎨 v194 사무실 탭은 탭 알약 줄 대신 코인 알약 → 탭 줄이 안 보이면 ☰ 메뉴로 이동
 const goTab = async (page, n) => { if (await page.isVisible(`nav.tabs [data-tab=${n}]`)) return page.click(`nav.tabs [data-tab=${n}]`); await page.click('#b-menu'); await page.click(`#menusheet [data-go=${n}]`); };

@@ -5,6 +5,7 @@
 // 빗썸 유의종목·주의 지정은 뉴스가 아니라 빗썸 API(virtual_asset_warning)로 따로 걸러집니다.
 import { relayBase } from './bithumb.js';
 import { isStable } from './market.js'; // 스테이블코인은 코인 찾기에서 뺌 (후보에서 빼는 목록과 같음)
+import { load } from './store.js'; // ⚡ v226.35 코인니스 증명 상태 (newsGateCn)
 
 // filter: 코인과 상관없는 기사가 섞인 피드는 코인·거시 관련 제목만 남김
 export const FEEDS = {
@@ -13,6 +14,13 @@ export const FEEDS = {
   digitaltoday: { name: '디지털투데이', path: '/news/digitaltoday', filter: true },
   yna: { name: '연합뉴스 경제', path: '/news/yna', filter: true },
 };
+// ⚡ v226.35 코인니스 (한글 실시간 속보 · JSON): 전달 서버 /news/coinness → api.coinness.com/feed/v1/breaking-news?languageCode=ko&limit=10 (고정 주소)
+//  📰 FEEDS 4곳과 따로: 먼저 그림자(기록·채점만) → 코인니스만의 증명(newsGateCn)이 켜져야 회의·기찬 회의 기사에 들어감 (⚙ newsCoinness)
+export const CN_FEED = { name: '코인니스', path: '/news/coinness', json: true, maxH: 6, top: 4 };
+export const CN_MODES = ['auto', 'on', 'off']; // auto: 증명 전 그림자 → 증명되면 실전 · on: 기록만 (그림자 고정, 'shadow' 도 같음) · off: 안 받음
+export const cnMode = cfg => cfg?.newsWatch === false ? 'off' : cfg?.newsCoinness === 'shadow' ? 'on' : CN_MODES.includes(cfg?.newsCoinness) ? cfg.newsCoinness : 'auto';
+export const cnLive = cfg => { if (cnMode(cfg) !== 'auto') return false; try { return load('newsGateCn', {})?.on === true; } catch { return false; } };
+export const CN_FMT = '형식 확인 필요';
 export const RELEVANT = /비트코인|가상자산|가상화폐|암호화폐|디지털자산|코인|블록체인|빗썸|업비트|코빗|이더리움|리플|솔라나|스테이블|토큰|ETF|연준|FOMC|금리|CPI|나스닥/;
 
 const ENT = { lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
@@ -39,27 +47,79 @@ export function parseFeed(xml, fallbackSource = '') {
   return out;
 }
 
+// ⚡ v226.35 코인니스 응답 읽기 (관대하게): JSON 배열 · { data|items|list|result|news|content: [...] } · 안 되면 RSS · 그래도 없으면 '형식 확인 필요' 오류
+//  항목: id · title · content(요약) · publishAt(ISO, +09:00) · link(없으면 coinness.com/news/{id}) · 같은 id/제목은 한 번만 · 최대 cap 개
+//  너무 큰 응답(maxLen 글자↑)도 거절 (데이터 아낌 · 이상한 응답)
+export function parseCoinness(text, { cap = 30, maxLen = 400e3, source = CN_FEED.name } = {}) {
+  const raw = String(text ?? '');
+  if (raw.length > maxLen) throw new Error(CN_FMT);
+  let j = null; try { j = JSON.parse(raw); } catch { j = null; }
+  if (j == null) { const r = parseFeed(raw, source).filter(x => Number.isFinite(x.at)).slice(0, cap); if (r.length) return r; throw new Error(CN_FMT); }
+  const arr = Array.isArray(j) ? j : ['data', 'items', 'list', 'result', 'news', 'content'].map(k => j?.[k]).find(v => Array.isArray(v)) || (Array.isArray(j?.data?.list) ? j.data.list : null);
+  if (!arr) throw new Error(CN_FMT);
+  const out = [], seen = new Set();
+  for (const it of arr) {
+    if (!it || typeof it !== 'object') continue;
+    const title = typeof it.title === 'string' ? strip(decode(it.title)).slice(0, 200) : '';
+    const tv = it.publishAt ?? it.publishedAt ?? it.publish_at ?? it.createdAt ?? it.date;
+    const at = typeof tv === 'number' ? (tv < 1e12 ? tv * 1e3 : tv) : Date.parse(String(tv ?? ''));
+    if (!title || !Number.isFinite(at)) continue;
+    const id = it.id != null && /^[A-Za-z0-9_-]{1,40}$/.test(String(it.id)) ? String(it.id) : '';
+    if ((id && seen.has('#' + id)) || seen.has(title)) continue; // 같은 id · 같은 제목은 한 번
+    if (id) seen.add('#' + id);
+    seen.add(title);
+    const body = typeof it.content === 'string' ? it.content : typeof it.description === 'string' ? it.description : '';
+    const link = typeof it.link === 'string' && /^https:\/\//.test(it.link) ? it.link : id ? `https://coinness.com/news/${id}` : '';
+    out.push({ title, url: link, at, source, summary: strip(decode(body)).slice(0, 200), ...(id ? { cid: id } : {}), ...(it.isImportant === true ? { imp: 1 } : {}) });
+    if (out.length >= cap) break;
+  }
+  if (!out.length && arr.length) throw new Error(CN_FMT); // 항목은 있는데 하나도 못 읽음 = 모양이 바뀜
+  return out;
+}
+
 const key = t => t.replace(/[\s\p{P}\p{S}]/gu, '').slice(0, 40);
 export const articleId = t => { let h = 0; for (const c of key(t)) h = (h * 31 + c.codePointAt(0)) >>> 0; return 'a' + h.toString(36); };
+
+// 🔧 v226.35 고침: 코인니스 응답은 512KB 까지만 읽음 (넘으면 그만 받고 '형식 확인 필요' · 전달 서버(Caddy)는 크기 상한이 없음 → LTE·메모리 보호)
+export const CN_MAX_BYTES = 512 * 1024;
+export async function readCapped(res, max = CN_MAX_BYTES) {
+  const rd = res.body?.getReader?.();
+  if (!rd) { const t = await res.text(); if (t.length > max) throw new Error(CN_FMT); return t; }
+  const dec = new TextDecoder(), parts = [];
+  let n = 0;
+  for (;;) {
+    const { done, value } = await rd.read();
+    if (done) break;
+    n += value.byteLength;
+    if (n > max) { try { await rd.cancel(); } catch { /* 이미 닫힘 */ } throw new Error(CN_FMT); }
+    parts.push(dec.decode(value, { stream: true }));
+  }
+  parts.push(dec.decode());
+  return parts.join('');
+}
 
 // 피드 하나 받기 (전달 서버 비밀번호 필요)
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 export async function fetchFeed(base, relayKey, f, fetchImpl = globalThis.fetch.bind(globalThis), wait = sleep) {
   const qs = f.params ? '?' + new URLSearchParams(f.params) : '';
-  const get = () => fetchImpl(base + f.path + qs, { headers: { 'x-relay-key': relayKey }, cache: 'no-store', signal: AbortSignal.timeout(10000) });
+  // 🔧 v226.35 고침: 전달 서버가 다른 곳으로 보내라고(3xx) 해도 따라가지 않음 (비밀번호가 다른 서버로 새지 않게)
+  const get = () => fetchImpl(base + f.path + qs, { headers: { 'x-relay-key': relayKey }, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(10000) });
   let res = await get();
   if (res.status === 403 || res.status === 429 || res.status >= 500) { await wait(1500); res = await get(); } // 잠깐 막힘이면 한 번 더
   if (!res.ok) throw new Error(res.status === 404 ? '서버에 뉴스 경로 없음 (서버 업데이트 필요)' : `HTTP ${res.status}`);
-  return parseFeed(await res.text(), f.path === '/news/gn' ? '' : f.name);
+  if (f.json) return parseCoinness(await readCapped(res, f.maxBytes || CN_MAX_BYTES), { source: f.name }); // ⚡ v226.35 코인니스 (JSON) · 🔧 크기 상한
+  const txt = await res.text();
+  return parseFeed(txt, f.path === '/news/gn' ? '' : f.name);
 }
 
 // 📰 피드 4곳 한꺼번에 (회의 · 📰 뉴스 신호가 같이 씀): 60초 안에 받은 피드는 다시 안 받음 (실패는 저장 안 함 · 시험용 fetchImpl 이면 저장 안 함)
 //  → [{ kind, f, a }|{ kind, f, err }] · 전달 서버가 없으면 null
 export const FEED_CACHE = new Map(), FEED_TTL_MS = 60e3;
-export async function fetchFeeds(cfg, { fetchImpl, wait = sleep, now = Date.now(), cache = fetchImpl ? null : FEED_CACHE } = {}) {
+//  feeds: 받을 피드 (기본 FEEDS 4곳 · ⚡ v226.35 코인니스는 { coinness: CN_FEED } 로 따로)
+export async function fetchFeeds(cfg, { fetchImpl, wait = sleep, now = Date.now(), cache = fetchImpl ? null : FEED_CACHE, feeds = FEEDS } = {}) {
   const base = relayBase(cfg.relayIP);
   if (!base) return null;
-  return Promise.all(Object.entries(FEEDS).map(async ([kind, f]) => {
+  return Promise.all(Object.entries(feeds).map(async ([kind, f]) => {
     const key = base + f.path, c = cache?.get(key);
     if (c && now >= c.at && now - c.at < FEED_TTL_MS) return { kind, f, a: c.a };
     try { const a = await fetchFeed(base, cfg.relayKey, f, fetchImpl, wait); cache?.set(key, { at: now, a }); return { kind, f, a }; }
@@ -140,7 +200,7 @@ export function withFocus(articles, focus) {
   return out;
 }
 export async function gatherNews(cfg, picks, { now = Date.now(), maxN = 36, fetchImpl, wait = sleep, maxH = 99 } = {}) {
-  const got = await fetchFeeds(cfg, { fetchImpl, wait, now });
+  const got = await fetchFeeds(cfg, { fetchImpl, wait, now, feeds: cnLive(cfg) ? { ...FEEDS, coinness: CN_FEED } : FEEDS }); // ⚡ v226.35 코인니스는 증명된 뒤에만 기찬 회의 기사에
   if (!got) return { articles: [], status: [], noRelay: true };
   const seen = new Map();
   for (const g of got) {
@@ -148,7 +208,7 @@ export async function gatherNews(cfg, picks, { now = Date.now(), maxN = 36, fetc
     const maxAge = Math.min(g.f.maxH || 24, maxH) * 3600e3; // ⚡ 스캘핑은 최근 6시간만
     const fresh = g.a.filter(x => Number.isFinite(x.at) && now - x.at <= maxAge && x.at <= now + 3600e3)
       .filter(x => !g.f.filter || RELEVANT.test(x.title + ' ' + x.summary) || tagMarket(x.title, picks));
-    for (const x of fresh.sort((a, b) => b.at - a.at).slice(0, 10)) {
+    for (const x of fresh.sort((a, b) => b.at - a.at).slice(0, g.f.top || 10)) { // 🔧 v226.35 고침: 코인니스는 최근 top(4)건만 (자주 올라와 다른 기사를 밀어내지 않게)
       const id = articleId(x.title);
       const prev = seen.get(id);
       if (prev) continue;
@@ -183,7 +243,9 @@ export function newsHit(articles, picks, all = null) {
 export function rssReuse(cache, articles, picks, today, now = Date.now(), maxMin = 60, all = null) {
   if (!cache || cache.src !== 'rss' || cache.date !== today || now - cache.fullAt > maxMin * 60e3) return false;
   const ids = new Set(cache.ids || []), coins = new Set(cache.coins || []);
-  if (!articles.every(a => ids.has(a.id))) return false;
+  // 🔧 v226.35 고침: 새 코인니스 속보가 후보 코인과 무관하면 재사용을 막지 않음 (몇 분마다 올라와서 매번 NOVA AI 정리를 다시 부르던 것)
+  const unseen = articles.filter(a => !ids.has(a.id));
+  if (unseen.some(a => a.feed !== 'coinness' || a.market || newsHit([a], picks, all).size)) return false;
   const fresh = picks.filter(p => !coins.has(p.market));
   if (!fresh.length) return true;
   const hit = newsHit(articles, fresh, all);

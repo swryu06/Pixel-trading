@@ -74,7 +74,7 @@ export function colsOf(bars, u, at = null) {
 // ── 지표 (봉 i 값은 0..i 봉만 씀) ───────────────────────────────────────────
 function emaArr(c, n, N) { const out = new Float64Array(n), k = 2 / (N + 1); let e = c[0]; for (let i = 0; i < n; i++) { e = i ? c[i] * k + e * (1 - k) : c[0]; out[i] = e; } return out; }
 // 닫힌 1시간·4시간 봉 방향 (+1/0/−1): 봉 51개↑ EMA20>EMA50 & 종가>EMA20 · 21~50개 종가>EMA20 & EMA20 오름 (chartfeat tfDir 와 같은 규칙)
-function htfDir(S, per) {
+export function htfDir(S, per) { // 🗜 v226.29 내보냄 (히스토그램 매매 1시간 방향 · 계산 그대로)
   const { n, t, c, u } = S, out = new Int8Array(n);
   let cnt = 0, e20 = 0, e50 = 0, p20 = 0, cur = null, closed = true, last = 0, dir = 0;
   const k20 = 2 / 21, k50 = 2 / 51;

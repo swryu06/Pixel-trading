@@ -53,7 +53,7 @@ test('⚙ 기본 켬 · 엔진만 켬 (ctx.zenOff) · 설정·화면·버전', (
   assert.match(read('app/js/engine.js'), /zenOff: this\.cfg\.zenOff !== false/);
   assert.match(read('app/index.html'), /name="zenOff"/); assert.match(read('app/index.html'), /id="zocard"/);
   assert.match(read('app/js/settingsui.js'), /zenOff: \['crew', '🧑‍⚖️ 도현 빼기 \(다인이 거름\)'/);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v226.31';$/m); assert.ok(sw.includes("'js/zenoff.js'"));
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.13';$/m); assert.ok(sw.includes("'js/zenoff.js'"));
   assert.match(read('app/README.md'), /## 🧑‍⚖️ v191 도현 빼기/);
 });
 
@@ -174,9 +174,9 @@ test('⏳ 승우 하루 40번: 넘으면 확실 후보만 (아니면 토론도 �
   mem.clear();
   const now = Date.now(), d = Z.kstDay(now);
   for (let i = 0; i < 3; i++) Z.capTake(now);
-  assert.deepEqual(Z.capRead(now), { d, n: 3, max: 40 });
+  assert.deepEqual(Z.capRead(now), { d, n: 3, max: 80 } /* 🔧 v226.33 기본 40 → 80 */);
   assert.equal(Z.capRead(now + 86400e3).n, 0, '다음 날 0');
-  S.save('zoCap', { d, n: 40 });
+  S.save('zoCap', { d, n: 80 });
   assert.equal(Z.capOk(Z.capRead(now), false), false); assert.equal(Z.capOk(Z.capRead(now), true), true);
   // 확실 아님 → 안 봄
   let llm = fakeLLM({ BLITZ: [PLAN], ACE: [{ ...BUY }] }, PICKS), o = io();
@@ -185,12 +185,12 @@ test('⏳ 승우 하루 40번: 넘으면 확실 후보만 (아니면 토론도 �
   assert.equal(r.reason, 'zocap'); assert.equal(r.zo.cap, 1); assert.equal(r.others.length, 1, '다음 후보도 한도로 안 봄 (싼 확인)');
   assert.match(verdictLine(r, ctx()), /승우 한도 · 다인 확실 아님/);
   assert.ok(o.said.some(([, t]) => /승우 한도 · 다인 확실 아님/.test(t)));
-  assert.equal(Z.capRead(now).n, 40);
+  assert.equal(Z.capRead(now).n, 80);
   // 확실 → 승우에게 (한도 넘어도)
   llm = fakeLLM({ BLITZ: [PLAN], ACE: [{ ...BUY }] }, PICKS);
   r = await runResearch(llm, ctx(inspFake({ 'KRW-AAA': { act: 'B', P: 1.4, C: 0 } })), io());
   assert.ok(llm.calls.includes('ACE')); assert.equal(r.decision, 'BUY'); assert.equal(r.zo.s, 1);
-  assert.equal(Z.capRead(now).n, 41);
+  assert.equal(Z.capRead(now).n, 81);
   // 한도는 엔진 다시 켜도 그대로 (저장소)
   assert.match(read('app/js/zenoff.js'), /save\('zoCap'/);
 });
@@ -285,7 +285,7 @@ test('🧑‍⚖️ 성적표 (b) 도현 빼기 뒤: 다인 통과·막음·확�
   assert.equal(s.pass.n, 8); assert.equal(s.block.n, 4); assert.equal(s.sure.n, 4); assert.equal(s.nosee.n, 4); assert.equal(s.cap.n, 4); assert.equal(s.buy.n, 4);
   assert.equal(s.sure.mean, 0.8); assert.equal(s.block.mean, -0.6);
   const html = Z.zoCard(L, { zenOff: true }, []);
-  assert.match(html, /🧑‍⚖️ 도현 빼기 켬/); assert.match(html, /오늘 승우 \d+\/40/); assert.match(html, /<details>/); assert.match(html, /아직 자료 부족/);
+  assert.match(html, /🧑‍⚖️ 도현 빼기 켬/); assert.match(html, /오늘 승우 \d+\/80/); assert.match(html, /<details>/); assert.match(html, /아직 자료 부족/);
   assert.ok(!/undefined|NaN/.test(html));
   assert.match(Z.zoCard([], { zenOff: false }, []), /꺼짐/);
 });
@@ -313,7 +313,7 @@ test('📣 예전 기록이 도현이 확실히 낫다면 하루 한 번 알림 
 
 test('📋 직무표 · 사무실: 도현·다인·승우·성안 글 · 도현 빼기면 도현은 토론 자리로 안 감', async () => {
   const { JOBS } = await import('../../app/js/jobs.js');
-  assert.match(JOBS.ZEN.job, /도현 빼기/); assert.match(JOBS.INSP.job, /도현 빼기면 토론 뒤 증명 없이 거름/); assert.match(JOBS.ACE.job, /하루 40번/); assert.match(JOBS.BLITZ.job, /타이밍 그림자/);
+  assert.match(JOBS.ZEN.job, /도현 빼기/); assert.match(JOBS.INSP.job, /도현 빼기면 토론 뒤 증명 없이 거름/); assert.match(JOBS.ACE.job, /하루 한도\(기본 80/); assert.match(JOBS.BLITZ.job, /타이밍 그림자/);
   mem.clear();
   const g = []; const o = { ...io(), gather: (a, b) => g.push(b) };
   await runResearch(fakeLLM({ BLITZ: [PLAN], ACE: [{ ...BUY }] }, PICKS), ctx(inspFake({ 'KRW-AAA': { act: 'B' } })), o);

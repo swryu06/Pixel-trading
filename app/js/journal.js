@@ -638,8 +638,9 @@ export function addCache(date, who, u, krw = 0, usd = 0) {
 }
 export function cacheByAgent(fromDate) {
   const all = load('aicache', {}), out = {};
-  for (const [d, m] of Object.entries(all)) if (d >= fromDate) for (const [w, c] of Object.entries(m)) { const o = (out[w] ||= { in: 0, read: 0, wr: 0, n: 0, krw: 0, outKrw: 0, max: 0, days: 0 }); o.days++; o.in += c.in; o.read += c.read; o.wr += c.wr || 0; o.n += c.n; o.krw += c.krw || 0; o.outKrw += c.outKrw || 0; o.max = Math.max(o.max, c.max || 0); }
-  for (const o of Object.values(out)) { o.pct = o.in ? Math.round(o.read / o.in * 100) : null; o.wrPct = o.in ? Math.round(o.wr / o.in * 100) : null; o.outPct = o.krw ? Math.round(o.outKrw / o.krw * 100) : null; }
+  for (const [d, m] of Object.entries(all)) if (d >= fromDate) for (const [w, c] of Object.entries(m)) { const o = (out[w] ||= { in: 0, read: 0, wr: 0, inW: 0, n: 0, krw: 0, outKrw: 0, max: 0, days: 0 }); o.days++; o.in += c.in; o.read += c.read; o.wr += c.wr || 0; if ('wr' in c) o.inW += c.in; o.n += c.n; o.krw += c.krw || 0; o.outKrw += c.outKrw || 0; o.max = Math.max(o.max, c.max || 0); }
+  // 🔧 v226.27 저장 %: 저장 토큰(wr)은 v225.4 부터만 기록 → 기록이 있는 날의 입력으로만 나눔 (예전엔 7일 전체로 나눠 몇 분의 1로 작게 보였음)
+  for (const o of Object.values(out)) { o.pct = o.in ? Math.round(o.read / o.in * 100) : null; o.wrPct = o.inW ? Math.round(o.wr / o.inW * 100) : null; o.outPct = o.krw ? Math.round(o.outKrw / o.krw * 100) : null; }
   return out;
 }
 // 🕛 v226.10 그날(한국 날짜) AI 비용 합계 (지난 날 결산용)
@@ -653,10 +654,10 @@ export function costByAgent(fromDate) {
 // 분석이 어디서 끝났나 (관망 이유 통계)
 export const OUTCOME_LABEL = {
   buy: ['매수 제안·매수', '끝까지 통과'], probe: ['🧪 맛보기 매수', '확신이 기준보다 조금 낮아 1/4 금액으로'], sim: ['SIM 관문', '시뮬에서 승산 있는 코인이 없음 (시장이 약함)'], gate: ['🚪 회의 문턱', '최근 회의 후보 성적이 마이너스라 쫓아 사는 후보만 있어 회의를 열지 않음 (AI 0원)'], timing: ['⏱ 타이밍 맛보기', '점수가 압도적인데 타이밍 이유로만 보류해 맛보기 크기로 일부 삼'], same: ['변화 없음', '지난 회의 뒤로 가격이 거의 그대로라 건너뜀'],
-  nocoin: ['코인 없음', '분석할 코인을 못 찾음'], precheck: ['💸 코드 점수 부족', 'AI 직원이 높은 점수를 줘도 기준에 못 닿아 AI 회의를 안 엶 (AI 0원)'], weak: ['점수 부족', '분석가 점수 합이 토론 기준에 못 미침'], zen: ['도현 관망', '토론 판정에서 근거가 약함'], fee: ['💸 수수료 못 넘음', '목표 수익이 수수료·밀림·호가 차이를 빼면 거의 안 남아 안 삼'],
+  nocoin: ['코인 없음', '분석할 코인을 못 찾음'], lowcut: ['🤖 코드 점수 1점 이하', '회의 후보의 코드 점수가 기준(1점 · 잘 오르면 0.5점) 이하라 토론·승우를 안 부르고 코드가 관망 (AI 0원)'], precheck: ['💸 코드 점수 부족', 'AI 직원이 높은 점수를 줘도 기준에 못 닿아 AI 회의를 안 엶 (AI 0원)'], weak: ['점수 부족', '분석가 점수 합이 토론 기준에 못 미침'], zen: ['도현 관망', '토론 판정에서 근거가 약함'], fee: ['💸 수수료 못 넘음', '목표 수익이 수수료·밀림·호가 차이를 빼면 거의 안 남아 안 삼'],
   guard: ['리스크 팀 반대', '리스크 팀이 구체적 위험을 찾음'], ace: ['승우 관망', '최종 판정에서 사지 않기로 함'], conf: ['확신 부족', 'ACE는 사자고 했지만 확신도가 기준보다 낮음'],
   wait: ['⏳ 눌림 대기 매수', '비싸서 기다렸다가 내려온 가격에 매수'], waitbuy: ['⏳ 눌림 대기 → 매수', '비싸서 기다렸다가 내려온 가격에 매수'], waitprobe: ['⏳ 눌림 대기 → 🧪 맛보기', '내려온 가격에서 재확인 확신이 조금 낮아 1/4 금액'],
-  waitno: ['⏳ 눌림 재확인 관망', '가격은 왔지만 재확인에서 근거가 깨짐'], waitsim: ['⏳ 눌림 시뮬 탈락', '가격은 왔지만 새 수치로 시뮬·팀 기준 미달'], waitknife: ['⏳ 급락 접음', '기다린 가격을 한 번에 뚫고 밀림'], waitchase: ['⚡ 추격 접음', '작전 가격을 넘었지만 이미 너무 올라감'], waitpre: ['🛡 작전 사전 반대', '작전을 세울 때 리스크 팀(코드)이 그 가격의 계획으로 반대해 작전을 안 세움 (AI 0원)'], waiterr: ['⚡ 결재 실패 접음', '대기 작전 결재 중 오류(충전금·통신)라 사지 않음'], zocap: ['🧑‍⚖️ 승우 한도', '오늘 승우 결재 40번을 다 써서 다인 확실 후보만 봄'],
+  waitno: ['⏳ 눌림 재확인 관망', '가격은 왔지만 재확인에서 근거가 깨짐'], waitsim: ['⏳ 눌림 시뮬 탈락', '가격은 왔지만 새 수치로 시뮬·팀 기준 미달'], waitknife: ['⏳ 급락 접음', '기다린 가격을 한 번에 뚫고 밀림'], waitchase: ['⚡ 추격 접음', '작전 가격을 넘었지만 이미 너무 올라감'], waitpre: ['🛡 작전 사전 반대', '작전을 세울 때 리스크 팀(코드)이 그 가격의 계획으로 반대해 작전을 안 세움 (AI 0원)'], waiterr: ['⚡ 결재 실패 접음', '대기 작전 결재 중 오류(충전금·통신)라 사지 않음'], zocap: ['🧑‍⚖️ 승우 한도', '오늘 승우 결재 한도(⚙ 기본 80)를 다 써서 다인 확실 후보만 봄'],
   late: ['⏱ 늦은 신호', '회의가 본 가격에서 10분 넘게 지났거나 1% 넘게 움직임'], latewait: ['⏱ 늦어서 눌림 대기', '회의 사이 1% 넘게 올라 회의 가격까지 기다림'], driftwait: ['⏱ 오른 코인 기다림', '회의 사이 손절 폭의 30% 넘게 올라 회의 가격까지 기다림'],
   spr: ['📏 호가 차이 큼', '호가 차이가 손절 폭에 비해 커서 안 삼 (사자마자 손절 가까움)'],
   confirm: ['⏳ 확인 매수 취소', '꼭대기 위험이 있어 확인하는 동안 밀림'],
@@ -673,6 +674,8 @@ export const OUTCOME_LABEL = {
 };
 let lastOut; // 🧾 v170: 사무실 판정 상자 '관망 · 🔍 감사로 안 삼' 줄 (매초 전체 기록을 읽지 않게 마지막 것만 기억)
 export function addOutcome(reason, meet = null) { const o = { at: Date.now(), reason, ...(meet ? { meet } : {}) }; append('outcomes', o); lastOut = { at: o.at, reason }; }
+// ☁️ v228.5 서버 모드 폰: 서버의 마지막 회의 결과를 판정 상자 줄에만 (기록에는 안 씀 · 더 새 것만)
+export function seeOutcome(at, reason) { if (!(+at > 0) || typeof reason !== 'string' || !reason) return false; const l = lastOutcome(); if (l && +l.at >= +at) return false; lastOut = { at: +at, reason: reason.slice(0, 20) }; return true; }
 export function lastOutcome() { if (lastOut === undefined) { const l = load('outcomes', []), o = Array.isArray(l) ? l.at(-1) : null; lastOut = o ? { at: o.at, reason: o.reason } : null; } return lastOut; }
 // 회의(AI 팀 분석까지 간 것) → 매수 전환율. meet: { picks:[{m, pWin, ev, team, trend1h, rsi}], regime }
 export function conversion(sinceMs) {
@@ -887,7 +890,7 @@ export function tOf(xs) {
   const m = xs.reduce((s, x) => s + x, 0) / n, sd = n > 1 ? Math.sqrt(xs.reduce((s, x) => s + (x - m) ** 2, 0) / (n - 1)) : 0;
   return sd > 0 ? m / (sd / Math.sqrt(n)) : m < 0 ? -Infinity : m > 0 ? Infinity : 0;
 }
-export const ENTRY_LABEL = { meet: '정기 회의', manual: '지금 분석', breakout: '박스 돌파 회의', upbit: '업비트 선행', binance: '바이낸스 선행', listing: '업비트 상장', news: '📰 뉴스 신호', theme: '🧩 테마 동반 상승', big: '🐘 큰 코인 4시간', remeet: '🔁 고득점 재회의', instant: '🎯 즉시 회의', surge: '급등 회의', wait: '눌림 대기 작전', wbreak: '돌파 대기 작전', probe: '🧪 맛보기', timing: '⏱ 타이밍 맛보기', scout: '🚩 선발대', fast: '⚡ 빠른 돌파', chartSig: '⚡ 차트 신호', codeLane: '📐 코드 매수', desk: '🎯 전담 데스크', hunt: '🔥 급등 사냥', rescue: '🔍 구조 매수', old: '예전 기록' };
+export const ENTRY_LABEL = { meet: '정기 회의', manual: '지금 분석', breakout: '박스 돌파 회의', upbit: '업비트 선행', binance: '바이낸스 선행', listing: '업비트 상장', news: '📰 뉴스 신호', theme: '🧩 테마 동반 상승', big: '🐘 큰 코인 4시간', remeet: '🔁 고득점 재회의', instant: '🎯 즉시 회의', surge: '급등 회의', wait: '눌림 대기 작전', wbreak: '돌파 대기 작전', probe: '🧪 맛보기', timing: '⏱ 타이밍 맛보기', scout: '🚩 선발대', fast: '⚡ 빠른 돌파', chartSig: '⚡ 차트 신호', codeLane: '📐 코드 매수', desk: '🎯 전담 데스크', hunt: '🔥 급등 사냥', sqzh: '🗜 유진 히스토그램', rescue: '🔍 구조 매수', old: '예전 기록' };
 const KEEP_ON = new Set(['meet', 'manual', 'old']);
 const isType = (t, k) => k === 'probe' ? !!t.probe : k === 'scout' ? !!t.scout : k === 'desk' ? t.via === 'desk' && !t.hot : k === 'hunt' ? t.via === 'hunt' || (t.via === 'desk' && !!t.hot) : (t.via || 'old') === k; // 🔥 v219 예전 데스크 급등(hot) 거래는 하준 몫 (데스크 쉼과 따로)
 const sinceOf = (k, st) => st[k]?.reset || 0;
