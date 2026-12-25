@@ -132,17 +132,38 @@ export function zenNope(res, remeet = false, st = null) {
 //  여러 후보를 심사한 회의는 승우가 마지막으로 관망한 후보 하나 (res.aceHold) · last: 코인 → 마지막으로 띄운 시각
 //  🔧 v226.22 고침 3: 승우 매수지만 확신이 모자라 아무도 통과 못 한 회의(res.noPass · 안 삼)는 다른 후보의 관망 간판을 그대로 봄
 //   AI 오류(error) 후보는 간판이 없고, 같은 회의 다른 후보가 승우 관망이면 그 후보 하나는 띄움 (오류가 진짜 관망을 가리지 않게)
-export const HOLD_SIGN = { gapMin: 10, why: 18 };
+// 🔧 v226.28 같은 코인 10분 안이라도 결론이 바뀌었으면 다시 띄움: 마지막으로 띄운 간판과 확신 confGap %p 이상 차이 · 이유(리스크 코드·짧은 이유)가 다름 (🔁 바로 재회의 결과가 안 보이던 것)
+//  last: 코인 → { at, conf, why } (예전 숫자 시각도 읽음 · 같은 결론으로 봄) · holdMark 가 저장 (10분 지난 것 지움 · 최대 max 코인)
+export const HOLD_SIGN = { gapMin: 10, why: 18, confGap: 10, max: 40 };
 export function aceHoldPop(res, { last = {}, now = Date.now(), skip = null, who = '', remeet = null } = {}) { // 🔧 v226.22 고침 2: remeet = 바로 재회의할 코인 (PASS 처럼 '🔁 바로 재회의' 붙임)
   if (!res || (res.decision === 'BUY' && !res.noPass) || res.reason === 'insp' || res.reason === 'zocap' || (res.reason === 'zen' && res.zen && !res.zen.skipped)) return null; // 🔧 고침 3: 다인·한도 결론은 다른 후보 관망도 안 띄움
   const isH = r => r?.reason === 'ace' && r.decision === 'HOLD' && r.ace?.decision === 'HOLD' && !r.ace?.code && !!r.market; // 🔧 고침 1: 🤖 코드가 승우 대신 정한 관망(ace.code)은 '승우 관망' 간판 안 띄움
   const hs = [res, ...(res.others || [])].filter(isH); if (!hs.length) return null;
   const r = (res.aceHold && hs.find(x => x.market === res.aceHold)) || hs.at(-1);
-  if (r.market === skip || now - (+last?.[r.market] || 0) < HOLD_SIGN.gapMin * 60e3) return null;
+  if (r.market === skip) return null;
   const a = r.ace, conf = Number.isFinite(+a.confidence) ? Math.round(+a.confidence) : null;
   const s0 = String(a.summary || '').split(/[.。!?\n]/)[0].trim(), why = riskKo(a.risk_codes) || (s0.length > HOLD_SIGN.why ? s0.slice(0, HOLD_SIGN.why - 1) + '…' : s0);
+  const p = last?.[r.market], pv = p && typeof p === 'object' ? p : { at: +p || 0 }; // 예전(숫자 시각)은 같은 결론으로 봄
+  if (now - (+pv.at || 0) < HOLD_SIGN.gapMin * 60e3 && !holdChanged(pv, conf, why)) return null; // 🔧 v226.28 같은 결론만 10분에 한 번
   const why2 = [why, remeet && r.market === remeet ? '🔁 바로 재회의' : ''].filter(Boolean).join(' · ');
   return { market: r.market, pop: { kind: 'hold', name: r.name, conf, ...(who ? { by: who } : {}), ...(why2 ? { why: why2 } : {}) } };
+}
+// 🔧 v226.28 결론이 바뀌었나: 확신 confGap %p 이상 차이(한쪽만 숫자도) · 이유가 다름 · 예전 숫자 기록(conf·why 없음)은 안 바뀐 것으로
+export function holdChanged(p, conf, why) {
+  if (!p || !('conf' in p || 'why' in p)) return false;
+  const a = Number.isFinite(p.conf) ? p.conf : null, b = Number.isFinite(conf) ? conf : null;
+  if ((a == null) !== (b == null) || (a != null && Math.abs(a - b) >= HOLD_SIGN.confGap)) return true;
+  return String(p.why || '') !== String(why || '');
+}
+// 🔧 v226.28 띄운 간판 기억 (그림만 · 메모리): 10분 지난 코인은 지우고 최대 HOLD_SIGN.max 코인 (오래된 것부터)
+export function holdMark(last, hp, now = Date.now()) {
+  if (!last || !hp?.market) return last;
+  const pw = hp.pop || {}; last[hp.market] = { at: now, conf: Number.isFinite(pw.conf) ? pw.conf : null, why: String(pw.why || '').replace(/(?:^| · )🔁 바로 재회의$/, '') }; // 이유는 '🔁 바로 재회의' 꼬리 빼고 (aceHoldPop 과 같은 말)
+  const at = v => +(v && typeof v === 'object' ? v.at : v) || 0;
+  for (const k of Object.keys(last)) if (now - at(last[k]) >= HOLD_SIGN.gapMin * 60e3) delete last[k];
+  const ks = Object.keys(last).sort((x, y) => at(last[x]) - at(last[y]));
+  while (ks.length > HOLD_SIGN.max) delete last[ks.shift()];
+  return last;
 }
 // 💸 수수료 못 넘는 매수 막기: 목표 수익 − 왕복 비용(수수료·밀림·호가 차이)이 minNet% 안 되면 '이겨도 거의 안 남음'
 export const FEE_GATE = { minNet: 0.1 };
@@ -1308,7 +1329,7 @@ export class Engine {
       const rmM = this.st.reMeet?.market;
       const tp = this.timingPick(res, rmM);
       if (res.reason === 'zen' && res.zen && !res.zen.skipped) this.ui.popup?.(zenNope(res, this.st.reMeet?.market === res.market, J.zenNoStats(this.cfg))); // ✋ 도현이 거절하면 결과 팝업
-      else { try { const hp = aceHoldPop(res, { last: (this.holdAt ||= {}), now: Date.now(), skip: tp?.market || null, who: nameOf('ACE'), remeet: this.st.reMeet?.market || null }); if (hp) { this.holdAt[hp.market] = Date.now(); this.ui.popup?.(hp.pop); } } catch { /* ⏸ v226.22 그림만 */ } } // ⏸ 승우가 관망하면 HOLD 간판 (같은 코인 10분에 한 번)
+      else { try { const hp = aceHoldPop(res, { last: (this.holdAt ||= {}), now: Date.now(), skip: tp?.market || null, who: nameOf('ACE'), remeet: this.st.reMeet?.market || null }); if (hp) { holdMark(this.holdAt, hp, Date.now()); this.ui.popup?.(hp.pop); } } catch { /* ⏸ v226.22 그림만 */ } } // ⏸ 승우가 관망하면 HOLD 간판 (같은 코인 같은 결론은 10분에 한 번 · 🔧 v226.28 결론 바뀌면 다시)
       await this.buyStep(res, meet, tp);
       try { await this.rescueStep?.(res, snap); } catch { /* 🔍 구조 매수가 실패해도 회의는 그대로 */ }
       this.keepScout();

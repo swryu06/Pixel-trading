@@ -96,6 +96,34 @@ export class FxQueue {
   // 🧭 길이 바뀜(3D 꺼짐·⚙ 끔): 남은 것을 들어온 순서대로 fn(예: pxPop) 에 넘기고 줄 비움 → 새 결과보다 먼저 나옴
   flush(fn) { const q = this.q.map(x => x.o); this.clear(); for (const o of q) { try { fn(o); } catch { /* 그림만 */ } } return q.length; }
 }
+// 🎬 v226.28 결과 팝업(⏸ HOLD·BUY·WIN…)이 떠 있는 동안 사무실 연출(회의실로 걷기·서류·합의 표지판·회의 끝 자리로·⚡ 앞당긴 회의 반짝)은 줄 서서 기다림
+//  팝업이 끝나면(또는 첫 대기부터 maxMs 뒤 · 팝업 길이만큼) 들어온 순서대로 한꺼번에 → 엔진·주문·AI 는 안 기다림 (그림 함수만 이 줄을 탐)
+//  busy(): 지금 결과 팝업이 보이는 중 (절전·숨김으로 기다리는 줄은 아님 → 예전처럼 바로)
+//  줄을 타는 사무실 그림 함수 (main.js 가 office 에서 감쌈): 일하는 중(회의실로) · 회의 끝 자리로 · 회의실 모임 · 보고서 들고 감 · 서류 · 매도 회의 걷기 · 🤝 합의 표지판
+//  말풍선(say)은 예전처럼 바로 (팝업을 가리지 않음: 픽셀 팝업이 말풍선 위 · 3D 는 간판 동안 말풍선을 숨겼다가 끝나면 보여 줌)
+export const VIS_FNS = ['setBusy', 'endMeeting', 'gather', 'carry', 'toss', 'sellMeeting', 'consensus'];
+export class VisGate {
+  constructor({ busy, now = () => Date.now(), timer = (f, ms) => setTimeout(f, ms), clear = id => clearTimeout(id), maxMs = FXC.dur, poll = 150 } = {}) {
+    Object.assign(this, { busy, now, timer, clearT: clear, maxMs, poll });
+    this.q = []; this.tid = 0; this.since = 0; this.held = 0; this.ran = 0;
+  }
+  get length() { return this.q.length; }
+  on() { try { return !!this.busy?.(); } catch { return false; } }
+  // 바로 할 수 있으면 예전과 똑같이 그 자리에서 부름 (돌려주는 값·던지는 오류 그대로 → 엔진 흐름이 안 바뀜) · 기다리면 줄에 넣고 undefined
+  run(fn) {
+    if (!this.q.length && !this.on()) { this.ran++; return fn(); }
+    if (!this.q.length) this.since = this.now();
+    this.q.push(fn); this.held++; if (!this.tid) this.tid = this.timer(() => this.tick(), this.poll);
+    return undefined;
+  }
+  tick() {
+    this.tid = 0;
+    if (this.q.length && this.on() && this.now() - this.since < this.maxMs) { this.tid = this.timer(() => this.tick(), this.poll); return; }
+    this.flush();
+  }
+  flush() { if (this.tid) this.clearT(this.tid); this.tid = 0; const q = this.q; this.q = []; for (const f of q) this.call(f); return q.length; }
+  call(fn) { this.ran++; try { fn(); } catch { /* 그림만 */ } }
+}
 
 // ── 🪧 나무 간판 (three 연출 엔진 · office3d 가 만듦) ──────────────────
 //  간판 크기 (월드 단위 · 탁자 위로 lift 만큼 기둥) · 글자 색은 연출 종류마다

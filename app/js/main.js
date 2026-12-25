@@ -1,7 +1,7 @@
 import { Office, AGENTS, nameOf, roleOf, avatar } from './office.js';
 import { autoSleepDue } from './office3d.js';
 import { frameMode } from './office3d.js'; // 🏆 v226.13 결과 연출 줄 (절전·숨김이면 멈춤)
-import { FxQueue, fxOf, reactPlan, fxRoute } from './fx3d.js'; // 🏆 v226.13 3D 결과 연출
+import { FxQueue, fxOf, reactPlan, fxRoute, VisGate, VIS_FNS } from './fx3d.js'; // 🏆 v226.13 3D 결과 연출 · 🎬 v226.28 팝업 뒤 회의 연출
 import { faceVer, faceShots, glInfo } from './office3d.js'; // 🧑 v221 직원 카드 얼굴
 import { loadFaces, saveFaces, wantFaces, missingFaces, paintFace } from './faces.js';
 import { koNames, shortLine, dispWho } from './names.js';
@@ -352,6 +352,11 @@ function fxFlush() { fxq.flush(pxPop); try { office.r3?.fxClear?.(); } catch { /
 function fxPop(o) { if (fxRoute({ r3: office.r3, on: fxSet() }) === '3d') { fxq.push(o); return; } if (fxq.length || fxq.busy) fxFlush(); pxPop(o); }
 document.addEventListener?.('visibilitychange', () => fxq.kick());
 window.__fxPop = fxPop; window.__fxq = fxq; // 테스트용
+// 🎬 v226.28 결과 팝업(픽셀·3D)이 보이는 동안 사무실 연출은 줄 서서 팝업 끝난 뒤 (최대 팝업 길이 · 엔진·주문·AI·대화 기록은 안 기다림)
+const vis = new VisGate({ busy: () => popQ.length > 0 || (fxq.busy && !fxq.waiting) });
+//  사무실 그림 함수만 감쌈 (팝업이 없으면 예전과 똑같이 바로 부름 · 돌려주는 값·오류 그대로 · 대화 기록·결과·알림·주문·AI 는 그대로 바로)
+for (const k of VIS_FNS) { const f = office[k]; if (typeof f === 'function') office[k] = (...a) => vis.run(() => f.apply(office, a)); }
+window.__vis = vis; // 테스트용
 
 // 📸 한 장 요약: 캡처 한 장으로 핵심 숫자 전부
 // 🧪 출구 규칙 백테스트: 지난 스캘핑 매수 시점들에 손절·목표·본전 보호·20분 점검 조합을 1분봉으로 다시 돌림 (AI 0원)
@@ -621,7 +626,7 @@ const ui = {
     const busy = document.activeElement?.matches?.('#positions input') || selling.size > 0;
     if (!busy) showTab(tab);
   },
-  fx: kind => { office.burst(kind === 'surge' ? 'buy' : kind); beep(SFX[kind] || SFX.buy); if (kind === 'buy') try { floor?.bought(); } catch { /* 화면만 */ } }, // 🔧 v212.1 'surge' = 급등 알림 (매수 아님)
+  fx: kind => { const go = () => { office.burst(kind === 'surge' ? 'buy' : kind); beep(SFX[kind] || SFX.buy); }; if (kind === 'surge') vis.run(go); else go(); if (kind === 'buy') try { floor?.bought(); } catch { /* 화면만 */ } }, // 🔧 v212.1 'surge' = 급등 알림 (매수 아님) · 🎬 v226.28 앞당긴 회의 시작 반짝은 팝업 뒤
   popup: o => fxPop(o), // 🏆 v226.13 3D 사무실이면 3D 연출 · 아니면 예전 픽셀 팝업
   deskSig: () => { office.deskSig = Date.now(); }, // 🎯 v212 유진 모니터 벽 깜빡
   toss: (from, to) => office.toss(from, to),
