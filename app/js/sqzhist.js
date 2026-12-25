@@ -10,13 +10,16 @@
 //     · 수수료·미끄러짐 양쪽 (그림자 = 실전과 같은 비용)
 //  ④ 증명 (그림자 먼저): 신호마다 기록 (같은 코인은 앞 거래가 끝난 뒤 · 코인+봉 시각으로 한 번만 · 화면 꺼졌다 켜져도 다음 틱에 닫힌 봉으로 이어서)
 //     → 30건↑ · 5일↑ · 날짜 평균 t ≥ 📋 묶음 기준(riskCrit) · 앞뒤 절반 + · 🧪 운 거르기(가장 좋은 날·코인 빼도 +) [안 산 것(0)과 비교]
-//     · 그리고 같은 풀림의 ⚡ 🗜 스퀴즈 풀림 길(sqzFired → 다음 봉 시가 → 30분 뒤 종가) 결과와 짝 비교 평균 > 0 → 증명됨
+//     · 그리고 같은 풀림의 ⚡ 🗜 스퀴즈 풀림 길(chartsig.js 진짜 규칙: sqzFired → 계획 planAt(박스 손절·한도 넘으면 안 삼) · 꼭대기 거르기 topCheck
+//       → 다음 봉 시가 → walkPlan 12봉(본전·추적·손절) − 왕복 비용 · 안 산 풀림은 0) 결과와 짝 비교 평균 > 0 → 증명됨 (고침 1)
+//     · 그림자는 계속 본 코인만 이어서 셈 (고침 1): 유진 목록에서 빠졌다 돌아온 코인 · ⚙ 끔/직접 주문/데스크 꺼짐 뒤 · 12시간↑ 못 본 뒤엔 지금부터 (지난 봉 한꺼번에 안 채움)
 //     · ⚙ 자동 + 증명됨 → 🟢 실전 (공통 코드 매수 길 codeBuy via 'sqzh': codeIn·block·브레이커·하루 손실·전체 보유 수·성적 쉼 그대로)
 //     · 켠 뒤 시험 기간(새 날짜 5~20일) 평균이 + 가 아니면 다시 그림자
 //  ⑤ 실전 크기: 첫 20번 ×0.5 · 그 뒤 최근 20번 합계 ≥ 0 이면 ×1 · 동시 보유 2개 · 하루 8번 (모두 유진 데스크 몫과 따로)
 //  말: 그림자는 말 안 함 (콘솔 한 줄만) · 실전 사고팔 때만 '🎯 유진 · 🗜 히스토그램' (DESK)
 import { load, save } from './store.js';
-import { squeezeSeries, sqzFired, SQZ } from './sim.js';
+import { squeezeSeries, sqzFired } from './sim.js';
+import { CS, planAt, walkPlan, topCheck, colsToBars } from './chartsig.js'; // 🔧 고침 1: ⚡ 🗜 풀림 길 짝 = 그 길의 진짜 규칙
 import { htfDir, colsOf } from './setups.js';
 import { normCandles } from './ta.js';
 import { ydProof, kday } from './inspplus.js';
@@ -28,11 +31,14 @@ import * as J from './journal.js';
 export const SQH = Object.freeze({
   via: 'sqzh', key: 'sqzHistLog', keep: 1500, look: 3, swingN: 6, minStop: 0.6, cap: 1.2, maxMin: 120, bar: 5,
   minN: 30, minDays: 5, halfN: 20, half: 0.5, maxOpen: 2, maxDay: 8, freshMs: 2 * 60e3, orphanReq: 3, orphanN: 200, incN: 3,
-  baseHold: SQZ.holdBars, // ⚡ 🗜 스퀴즈 풀림 길 비교: 풀림 봉 다음 봉 시가 → 6봉(30분) 뒤 종가 (sim.squeezeStats 와 같은 규칙)
+  baseHold: CS.hold[5], // ⚡ 🗜 스퀴즈 풀림 길 비교: chartsig 5분봉 계획 12봉 (고침 1 · 예전 sim.squeezeStats 6봉 종가는 그 길이 아님)
+  catchMs: 12 * 3600e3, staleMs: 10 * 60e3, // 고침 1: 12시간↑ 못 봤으면 지난 봉 안 채움 · 데스크 5분봉이 10분↑ 낡으면 보유·열린 그림자 코인은 직접 받음
 });
 export const SQH_MODES = ['auto', 'off', 'on'];
 export const sqhModeOf = cfg => (SQH_MODES.includes(cfg?.sqzHist) ? cfg.sqzHist : 'auto');
 export const SQH_KO = '🎯 유진 · 🗜 히스토그램';
+// 120분 정리 말 (sqzhMaxHold · 5초 점검 exitAct 'sqzhmax' 둘 다 DESK 가 · 고침 1)
+export const sqhMaxLine = pos => `${SQH_KO}: ${pos?.name || String(pos?.market || '').replace(/^KRW-/, '')} ${pos?.sqh?.maxMin || 120}분이 지나 정리합니다.`;
 const fin = Number.isFinite;
 const r3 = x => (fin(+x) ? +(+x).toFixed(3) : null);
 const nm = m => String(m || '').replace(/^KRW-/, '');
@@ -78,12 +84,32 @@ export function sqhSim(P, i, stopPct, cost = { fee: 0.04, slip: 0.05 }, K = SQH)
   return { done: false };
 }
 // ⚡ 🗜 스퀴즈 풀림 길이 같은 풀림(rel)에 냈을 결과 (그 길이 안 샀으면 0 · 봉이 모자라면 null)
+//  🔧 고침 1: chartsig sigBacktest 와 같은 규칙 — 계획 planAt(다음 봉 시가 · 왕복 비용 rt · 손절 한도 cap · far 면 안 삼)
+//   → 꼭대기 거르기 topCheck(안 통과면 안 삼) → walkPlan 으로 12봉 걸음 − rt · cost.cap = 엔진 csCap (없으면 1.2)
 export function sqhBase(P, rel, cost = { fee: 0.04, slip: 0.05 }, K = SQH) {
   if (!(rel >= 0) || !sqzFired(P.ss, rel)) return 0;
-  const { S } = P, e = rel + 1, x = rel + 1 + K.baseHold; if (x >= S.n) return null;
-  const s = (cost.slip || 0) / 100;
-  return r3((S.c[x] * (1 - s)) / (S.o[e] * (1 + s)) * 100 - 100 - 2 * (cost.fee || 0));
+  const { S } = P, e = rel + 1, hold = K.baseHold; if (rel + hold >= S.n) return null;
+  const done = (P.done ||= colsToBars(S)), rt = 2 * ((+cost.fee || 0) + (+cost.slip || 0)), cap = +cost.cap > 0 ? +cost.cap : K.cap, ent = done[e].open;
+  const p = planAt(done, rel, ent, rt, cap, 5, CS);
+  if (!p || p.far) return 0; // 그 길도 안 삼
+  if (!topCheck(done, rel, 5, CS).ok) return 0; // 꼭대기라 그 길은 안 삼
+  return r3(walkPlan(ent, done.slice(e, e + hold), p, rt).r - rt);
 }
+// 고침 1: 계속 본 코인만 이어서 셈 · 빠졌다 돌아온 코인 · 쉰 뒤(⚙ 끔·직접 주문·데스크 꺼짐 = v.pz) · catchMs↑ 못 본 뒤엔 지금부터 (c.last 지움 → sqhStep 이 '처음 본 코인'처럼)
+//  all: 이번에 보는 코인 (유진 목록 + 열린 그림자 + 보유) · 돌려줌: 고쳤으면 true
+export function sqhWatch(v, all, now = Date.now(), K = SQH) {
+  v.c ||= {}; let ch = false;
+  const pause = !!v.pz || (fin(v.tk) && now - v.tk > K.catchMs);
+  for (const [m, c] of Object.entries(v.c)) {
+    if (!c || typeof c !== 'object') continue;
+    if (!all.includes(m)) { if (!c.out) { c.out = now; ch = true; } continue; }
+    if (c.out || pause) { if (c.last) delete c.last; delete c.out; ch = true; }
+  }
+  if (v.pz) { delete v.pz; ch = true; }
+  v.tk = now;
+  return ch;
+}
+const sqhDeskOff = cfg => cfg?.deskMode === 'off' || cfg?.mode === 'hand'; // 유진 데스크 꺼짐 (데스크 5분봉이 안 들어옴)
 const idxOf = (S, t) => { let lo = 0, hi = S.n - 1; while (lo <= hi) { const mid = (lo + hi) >> 1; if (S.t[mid] === t) return mid; if (S.t[mid] < t) lo = mid + 1; else hi = mid - 1; } return -1; };
 
 // 한 코인 처리 (순수 · 기록 v 를 고침): 열린 그림자 끝내기 → 지난번 뒤 새 닫힌 봉마다 신호 (같은 코인은 앞 거래 끝난 봉 뒤만 · 봉 시각으로 한 번만)
@@ -152,18 +178,25 @@ export function sqhSizeK(trades = [], mode = null, K = SQH) {
 export function sqhText(cfg = {}, v = sqhLoad()) {
   const md = sqhModeOf(cfg), c = v.chk || sqhProof(v.rows);
   if (md === 'off') return `${SQH_KO}: ⚙ 끔`;
+  if (sqhDeskOff(cfg)) return `${SQH_KO}: 유진 데스크 꺼짐 → 쉼 (보유만 끝까지 봄) · ${c.n ?? 0}/${SQH.minN}건`; // 고침 1
   const sg = x => (x == null ? '—' : `${x > 0 ? '+' : ''}${x}`);
   return `${SQH_KO}: ${sqhLive(cfg, v) ? (md === 'on' ? '⚙ 바로 실전' : '✓ 실전') : c.ok ? '증명됨 (내일 확인 때 켬)' : '그림자 기록 중'} · ${c.n ?? 0}/${SQH.minN}건 · ${c.B ?? 0}/${SQH.minDays}일 · 평균 ${sg(c.mean)}% · t ${c.t ?? '—'}/${c.crit ?? '—'} · 🗜 풀림 길 대비 ${sg(c.pm)}%p`;
 }
 
 export const methods = {
-  sqzhOn() { try { return sqhModeOf(this.cfg) !== 'off' && this.cfg?.mode !== 'hand'; } catch { return false; } },
-  // 이 코인 5분봉 열: 데스크가 받아 둔 것 → 없으면(교체로 빠진 코인의 보유·열린 그림자) 내 작은 캐시
-  sqzhCols(m) { const S = this.dkBars?.[m]?.[5]?.S; return S?.n ? S : this.sqhB?.[m]?.S || null; },
-  // 데스크 목록에서 빠진 코인 중 내 보유·열린 그림자만 5분봉 이어 받기 (5분에 한 번 · 한 번에 3요청 · 처음 200개 · 그 뒤 + 3개)
+  // 고침 1: 유진 데스크가 꺼져 있으면(⚙ deskMode 끔 · 직접 주문) 쉼 — 이 길은 데스크가 받아 둔 5분봉으로 돎 (보유 매도만 계속)
+  sqzhOn() { try { return sqhModeOf(this.cfg) !== 'off' && this.cfg?.mode !== 'hand' && (typeof this.deskOn === 'function' ? !!this.deskOn() : true); } catch { return false; } },
+  // 데스크 5분봉이 새것인가 (마지막 닫힌 봉이 staleMs 안에 닫힘)
+  sqzhDkFresh(m, now = Date.now()) { const S = this.dkBars?.[m]?.[5]?.S; return !!S?.n && now - (S.t[S.n - 1] + SQH.bar) * 60e3 <= SQH.staleMs; },
+  // 이 코인 5분봉 열: 데스크가 받아 둔 것 · 내 작은 캐시(교체로 빠졌거나 데스크 봉이 낡은 보유·열린 그림자) 중 더 새것
+  sqzhCols(m) {
+    const a = this.dkBars?.[m]?.[5]?.S, b = this.sqhB?.[m]?.S, la = a?.n ? a.t[a.n - 1] : -Infinity, lb = b?.n ? b.t[b.n - 1] : -Infinity;
+    return lb > la ? b : a?.n ? a : null;
+  },
+  // 데스크 5분봉이 없거나 낡은(교체로 빠짐 · 데스크 꺼짐) 코인 중 내 보유·열린 그림자만 5분봉 이어 받기 (5분에 한 번 · 한 번에 3요청 · 처음 200개 · 그 뒤 + 3개)
   async sqzhOrphans(now = Date.now(), v = sqhLoad()) {
     if (!this.api?.candles || this.sqhOrBusy) return 0;
-    const desk = new Set(Object.keys(this.dkBars || {})), need = new Set();
+    const desk = new Set(Object.keys(this.dkBars || {}).filter(m => this.sqzhDkFresh(m, now))), need = new Set();
     for (const p of this.st?.positions || []) if (isSqzhPos(p) && !desk.has(p.market)) need.add(p.market);
     for (const o of v.open || []) if (!desk.has(o.m)) need.add(o.m);
     const B = (this.sqhB ||= {}); for (const k of Object.keys(B)) if (!need.has(k)) delete B[k];
@@ -184,26 +217,43 @@ export const methods = {
     return req;
   },
   // 엔진 틱마다 (기다리지 않음): 새 닫힌 5분봉이 있는 코인만 계산
+  //  고침 1: 실전 보유(120분·막대 2봉 줄면 팖)는 ⚙ 끔·직접 주문·데스크 꺼짐이어도 끝까지 봄 · 쉬는 동안은 v.pz 로 표시 (다시 켜면 지난 봉 안 채움)
   sqzhTick(now = Date.now()) {
-    if (!this.sqzhOn() || this.roOn || this.sqhBusy) return null;
+    if (this.roOn || this.sqhBusy) return null;
+    const on = this.sqzhOn();
     this.sqhBusy = true;
     try {
       // 빠른 길: 새 닫힌 봉도 날짜 바뀜도 없으면 기록을 안 읽음 (120분 정리만 봄)
-      let coins0 = []; try { coins0 = [...(this.deskS?.().coins || [])]; } catch { coins0 = []; }
-      const held0 = (this.st?.positions || []).filter(isSqzhPos), seen0 = (this.sqhSeen ||= {});
+      let coins0 = []; if (on) { try { coins0 = [...(this.deskS?.().coins || [])]; } catch { coins0 = []; } }
+      const held0 = (this.st?.positions || []).filter(isSqzhPos), seen0 = (this.sqhSeen ||= {}), heldM = new Set(held0.map(p => p.market));
       for (const p of held0) { try { this.sqzhMaxHold(p, now); } catch { /* 다음 틱 */ } }
-      const watch = [...new Set([...coins0, ...(this.sqhOpenM || []), ...held0.map(p => p.market)])];
-      const fresh = watch.some(m => { const S = this.sqzhCols(m); return S?.n && seen0[m] !== S.t[S.n - 1]; });
-      const orph = watch.filter(m => !coins0.includes(m) && !this.dkBars?.[m]);
+      const openM = on ? this.sqhOpenM || [] : [];
+      const watch = [...new Set([...coins0, ...openM, ...heldM])];
+      // 보유·열린 그림자인데 데스크 봉이 없거나 낡았으면 직접 받음 · 유진 목록에 있는 코인은 데스크가 받음
+      const orph = watch.filter(m => !this.sqzhDkFresh(m, now) && (heldM.has(m) || openM.includes(m) || !coins0.includes(m)));
       if (orph.length) this.sqzhOrphans(now, { open: orph.map(m => ({ m })) }).catch(() => null);
+      if (!on) {
+        if (!this.sqhPz) { this.sqhPz = 1; try { const v = sqhLoad(); if (!v.pz) { v.pz = now; sqhSave(v); } } catch { /* 표시만 */ } }
+        for (const m of heldM) {
+          const S = this.sqzhCols(m); if (!S?.n) continue;
+          const lt = S.t[S.n - 1]; if (seen0[m] === lt) continue; seen0[m] = lt;
+          let P = null; try { P = sqhPrep(S); } catch { P = null; } if (!P) continue;
+          for (const p of held0.filter(x => x.market === m)) { try { this.sqzhExitBar(p, P, now); } catch { /* 다음 봉 */ } }
+        }
+        return null;
+      }
+      this.sqhPz = 0;
+      const fresh = watch.some(m => { const S = this.sqzhCols(m); return S?.n && seen0[m] !== S.t[S.n - 1]; });
       if (!fresh && this.sqhDayK === kday(now)) return false;
       this.sqhDayK = kday(now);
       const v = sqhLoad(), md = sqhModeOf(this.cfg), day0 = v.day, on0 = v.on; let ch = false;
       const dch = sqhDaily(v, now, md); if (v.day !== day0 || v.on !== on0) ch = true; if (dch) { ch = true; try { this.ui?.say?.('DESK', dch === 'on' ? `${SQH_KO} 증명됨 (${v.chk.n}건 · 날짜 평균 +${v.chk.mean}% · t ${v.chk.t} · 풀림 길 대비 ${v.chk.pm > 0 ? '+' : ''}${v.chk.pm}%p) → 이제 실전으로 사요` : `${SQH_KO} 다시 그림자 (켠 뒤 성적이 + 가 아님)`); } catch { /* 말만 */ } }
-      const cost = { fee: +this.cfg?.feePct || 0.04, slip: +this.cfg?.slippagePct || 0.05 };
+      let cap = SQH.cap; try { const c0 = this.csCap?.(); if (c0 > 0) cap = c0; } catch { cap = SQH.cap; }
+      const cost = { fee: +this.cfg?.feePct || 0.04, slip: +this.cfg?.slippagePct || 0.05, cap };
       let coins = []; try { coins = [...(this.deskS?.().coins || [])]; } catch { coins = []; }
       const held = (this.st?.positions || []).filter(isSqzhPos);
       const all = [...new Set([...coins, ...(v.open || []).map(o => o.m), ...held.map(p => p.market)])];
+      if (sqhWatch(v, all, now)) ch = true; // 고침 1: 빠졌다 돌아온 코인 · 쉰 뒤엔 지금부터
       const live = sqhLive(this.cfg, v), seen = (this.sqhSeen ||= {});
       for (const m of all) {
         const S = this.sqzhCols(m); if (!S?.n) continue;
@@ -225,6 +275,7 @@ export const methods = {
   // 실전 막는 이유 ('' 이면 됨) · 유진 데스크 몫(보유 3 · 하루 40 · 코인 증명)과 따로
   sqzhNo(m, now = Date.now()) {
     if (!sqhLive(this.cfg)) return sqhModeOf(this.cfg) === 'off' ? '🗜 히스토그램 꺼짐' : '🗜 히스토그램 그림자만 (증명 전)';
+    if (!this.sqzhOn()) return '🗜 히스토그램 쉼 (유진 데스크 꺼짐)'; // 고침 1
     let coins = []; try { coins = this.deskS?.().coins || []; } catch { coins = []; }
     if (!coins.includes(m)) return '유진 감시 코인 아님';
     const open = (this.openAll?.() || this.st.positions || []).filter(p => p?.via === SQH.via).length;
@@ -246,7 +297,7 @@ export const methods = {
       return await this.codeBuy({ m, px, last, stopPct: x.sp, targetPct: Math.max(3, x.sp * 2), via: SQH.via, tag: '🗜', who: 'DESK', scalp: false, sizeK,
         text: `${SQH_KO}: ${nm(m)} 막대 2봉 연속 오름 · 스퀴즈 막 풀림 · 1시간 위 → 매수${sizeK < 1 ? ` (×${sizeK} · 실전 ${n + 1}/${SQH.halfN})` : ''}`,
         thesis: `${SQH_KO}: 막대 2봉 오름 · 풀림 ${SQH.look}봉 안 · 1시간 위 (팔기: 막대 2봉 줄면 · 손절 · ${SQH.maxMin}분)`,
-        extra: { sqh: { maxMin: SQH.maxMin, sig: x.t, rel: x.rel, sp: x.sp } } }, now);
+        extra: { own: 1, sqh: { maxMin: SQH.maxMin, sig: x.t, rel: x.rel, sp: x.sp } } }, now); // 🔧 고침 1: own · 스캘핑 아님 (결과 모르던 매수를 잔고로 맞춰도 매도 회의·😴·목표가 회의 안 탐)
     } finally { this.sqhBuying = false; }
   },
   // 실전 보유: 산 뒤 닫힌 봉 중 막대가 2봉 연속 줄었으면 지금 팖 (꺼졌다 켜져도 그 사이 봉까지 봄)
@@ -258,14 +309,14 @@ export const methods = {
     pos.sqh.lb = S.t[S.n - 1] + 1e-6;
     if (hit < 0) return '';
     const px = this.prices?.[pos.market] || S.c[S.n - 1];
-    try { this.ui?.say?.('DESK', `${SQH_KO}: 🗜 ${pos.name || nm(pos.market)} 히스토그램 2봉 연속 줄어 팝니다.`); } catch { /* 말만 */ }
+    try { this.ui?.say?.('DESK', `${SQH_KO}: ${pos.name || nm(pos.market)} 막대 2봉 연속 줄어 팝니다.`); } catch { /* 말만 */ }
     this.close(pos, 'sqzh', px).catch?.(e => this.log?.(`🗜 매도 오류: ${e?.message || e}`));
     return 'sqzh';
   },
   sqzhMaxHold(pos, now = Date.now()) {
     if (!isSqzhPos(pos) || this.closing?.has(pos.id) || pos.mode === 'hand') return '';
     if (now - (pos.openedAt || now) < (pos.sqh.maxMin || SQH.maxMin) * 60e3) return '';
-    try { this.ui?.say?.('DESK', `${SQH_KO}: 🗜 ${pos.name || nm(pos.market)} ${pos.sqh.maxMin || SQH.maxMin}분이 지나 정리합니다.`); } catch { /* 말만 */ }
+    try { this.ui?.say?.('DESK', sqhMaxLine(pos)); } catch { /* 말만 */ }
     this.close(pos, 'sqzhmax', this.prices?.[pos.market] || pos.entry).catch?.(e => this.log?.(`🗜 매도 오류: ${e?.message || e}`));
     return 'sqzhmax';
   },

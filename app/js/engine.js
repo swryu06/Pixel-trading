@@ -97,7 +97,7 @@ import { methods as rpMethods, rpLiveFor } from './rplan.js'; // 📝🛡 v226.9
 import { methods as wallMethods } from './wall.js'; // 🧱 v210 호가 벽 매매
 import { methods as deskMethods } from './desk.js'; // 🎯 v212 전담 코인 데스크 (유진)
 import { methods as deskSwapMethods } from './deskswap.js'; // 🎯 v226.19 유진 1시간 교체
-import { methods as sqzhMethods } from './sqzhist.js'; // 🗜 v226.29 유진 히스토그램 매매 (데스크와 따로)
+import { methods as sqzhMethods, sqhMaxLine } from './sqzhist.js'; // 🗜 v226.29 유진 히스토그램 매매 (데스크와 따로)
 import { methods as deskPlusMethods } from './deskplus.js'; // 🌒⚡ v213 유진 강화 (후보 그림자 · 선행 가족)
 import { methods as deskStudyMethods } from './deskstudy2.js'; // 🎓 v215 유진 공부 순환 (시험대 · 엿보기 없는 시험 · 오답노트)
 import { methods as huntMethods, isHuntPos, HU } from './hunt.js'; // 🔥 v219 하준 급등 사냥
@@ -697,6 +697,7 @@ export class Engine {
   async exitAct(pos, why, px, was = {}) {
     if (why === 'tp1' || why === 'tp2') return this.tp3Act?.(pos, why, px); // 📈 v204 분할 익절 3단계
     // 📡 보유 코인은 모두 지훈 담당: 약한 신호 감시·매도 회의(스캘핑이 아닌 보유도). ⚡스캘핑 목표가·20분 점검은 매도 회의, 손절·60분·반납 정리는 즉시
+    if (isSqzhPos(pos) && why === 'sqzhmax' && !this.closing?.has(pos.id)) this.ui.say('DESK', sqhMaxLine(pos)); // 🗜 v226.29 고침 1: 120분 정리도 유진(DESK)이 말함 (5초 점검이 먼저 잡아도)
     if (isDeskPos(pos) && why === 'target' && !this.closing?.has(pos.id)) this.ui.say('WATCH', `🎯 ${pos.name}${tSuf(pos)} 데스크 목표가 도달! 증명한 계획대로 바로 익절합니다.`); // 🎯 v222 매도 회의 없음
     if (pos.scalp && !pos.big4 && !isDeskPos(pos) && (why === 'target' || why === 'scalptime')) { this.sellMeeting(pos, why, px).catch(e => this.log(`매도 회의 오류: ${e.message}`)); return; }
     if (pos.scalp && (['stop', 'scalpmax', 'cutoff'].includes(why) || (pos.big4 && why === 'time')) && !this.closing?.has(pos.id)) this.ui.say('WATCH', `🚨 ${pos.name}${tSuf(pos)} ${why === 'stop' ? (pos.checked || pos.partialDone ? '추적 손절선' : pos.beDone && pos.big4 ? '본전 손절선' : '손절선') : pos.big4 && why === 'time' ? '🐘 4시간 정리' : EXIT_LABEL[why]}! 회의 없이 바로 팝니다.`);

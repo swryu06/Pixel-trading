@@ -44,7 +44,7 @@ test('🗜 신호: 막대 2봉 연속 오름 + 최근 3봉 안 풀림 + 1시간 
   // 같은 계산: sim.js squeezeSeries
   const ss = squeezeSeries(bars.slice(0, 400).map(b => ({ open: b.open, high: b.high, low: b.low, close: b.close })));
   assert.deepEqual(P.ss[331], ss[331]);
-  const src = read('js/sqzhist.js'); assert.match(src, /import \{ squeezeSeries, sqzFired, SQZ \} from '\.\/sim\.js'/); assert.ok(!/function linregLast/.test(src), '계산 복제 없음');
+  const src = read('js/sqzhist.js'); assert.match(src, /import \{ squeezeSeries, sqzFired \} from '\.\/sim\.js'/); assert.ok(!/function linregLast/.test(src), '계산 복제 없음');
   // 1시간 방향 아래면 안 함
   const P2 = { ...P, h1: P.h1.map(() => -1) }; assert.equal(Q.sqhSig(P2, 331).ok, false); assert.match(Q.sqhSig(P2, 331).why, /1시간/);
   // 손절 폭 > 1.2% 면 안 함 (힘찬 봉)
@@ -121,13 +121,22 @@ test('🗜 그림자 기록: 처음 본 코인은 지금부터 · 봉 시각으�
   mem.clear(); Q.sqhSave(v); const v2 = Q.sqhLoad(); Q.sqhStep(v2, m, Q.sqhPrep(colsN(bars, 400)), cost, endOf(400) + 5e3); assert.equal(v2.rows.length, 1);
 });
 
-test('🗜 ⚡ 🗜 스퀴즈 풀림 길과 짝: 같은 풀림을 그 길이 샀으면 30분 결과 · 안 샀으면 0', () => {
-  const P = Q.sqhPrep(colsN(mkBars(), 400));
-  const b = Q.sqhBase(P, 331, cost);
-  const { sqzFired } = { sqzFired: (ss, i) => ss[i] && !ss[i].on && ss[i].mom > 0 && ss[i - 1]?.on && ss[i - 2]?.on };
-  if (sqzFired(P.ss, 331)) assert.ok(Math.abs(b - +((P.S.c[338] * 0.9995) / (P.S.o[332] * 1.0005) * 100 - 100 - 0.08).toFixed(3)) < 1e-9);
-  assert.equal(Q.sqhBase(P, 320, cost), 0, '풀림이 아니면 그 길은 안 삼 = 0');
-  assert.equal(Q.sqhBase(Q.sqhPrep(colsN(mkBars(), 335)), 331, cost), null, '30분 봉이 아직 없음');
+test('🗜 ⚡ 🗜 스퀴즈 풀림 길과 짝 (고침 1): chartsig 진짜 규칙 (planAt · topCheck · walkPlan 12봉) · 그 길이 안 샀으면 0', async () => {
+  const CSG = await import('../../app/js/chartsig.js'), { sqzFired } = await import('../../app/js/sim.js');
+  // 반복 압축 → 힘찬 오름 → 내림 (600봉): 앞 풀림들은 꼭대기 거르기로 그 길이 안 삼 → 0 · 산 풀림은 walkPlan 결과
+  const n = 600, S5 = { n, t: new Float64Array(n), o: new Float64Array(n), h: new Float64Array(n), l: new Float64Array(n), c: new Float64Array(n), v: new Float64Array(n), u: 5 }; let px = 100;
+  for (let i = 0; i < n; i++) { const ph = i % 60, d = ph < 30 ? Math.sin(i) * 0.02 : ph < 42 ? 0.35 : -0.12, o = px; px = px * (1 + d / 100) + 0.0001 * i; S5.t[i] = T0 / 60e3 + 5 * i; S5.o[i] = o; S5.c[i] = px; S5.h[i] = Math.max(o, px) * 1.0008; S5.l[i] = Math.min(o, px) * 0.9992; S5.v[i] = 1e6; }
+  const P = Q.sqhPrep(S5), done = CSG.colsToBars(S5), rt = 2 * (cost.fee + cost.slip);
+  const evs = CSG.sigBacktest(done, 5, rt, { cap: 1.2, base: false }).evs.filter(e => e.k === 'sq');
+  assert.ok(evs.length >= 6 && evs.some(e => !e.p) && evs.some(e => e.p));
+  for (const e of evs) { const i = done.findIndex(b => b.ms === e.t); assert.equal(Q.sqhBase(P, i, { ...cost, cap: 1.2 }), e.p ? e.net : 0, `봉 ${i}`); }
+  // 예전 규칙(6봉 뒤 종가)과 다름: 꼭대기라 안 산 풀림은 + 가 아니라 0
+  const rej = evs.find(e => !e.p), ri = done.findIndex(b => b.ms === rej.t); assert.ok(sqzFired(P.ss, ri)); assert.equal(Q.sqhBase(P, ri, cost), 0);
+  assert.equal(Q.SQH.baseHold, CSG.CS.hold[5]);
+  const P1 = Q.sqhPrep(colsN(mkBars(), 400));
+  assert.equal(Q.sqhBase(P1, 320, cost), 0, '풀림이 아니면 그 길은 안 삼 = 0');
+  assert.equal(Q.sqhBase(Q.sqhPrep(colsN(mkBars(), 340)), 331, cost), null, '12봉이 아직 없음');
+  assert.ok(Number.isFinite(Q.sqhBase(Q.sqhPrep(colsN(mkBars(), 344)), 331, cost)));
 });
 
 const day = d => T0 + d * 86400e3;
@@ -216,7 +225,7 @@ test('🗜 틱: 데스크가 받아 둔 5분봉으로 그림자 → 실전이면
   await new Promise(r => setTimeout(r, 0)); assert.equal(F.bought.length, 0); assert.equal(Q.sqhLoad().open.length, 1);
 });
 
-test('🗜 실전 보유 매도: 막대 2봉 연속 줄면 DESK 가 "🗜 ○○ 히스토그램 2봉 연속 줄어 팝니다" · 120분 정리 · 교체로 빠진 코인도 끝까지 봄', async () => {
+test('🗜 실전 보유 매도: 막대 2봉 연속 줄면 DESK 가 "○○ 막대 2봉 연속 줄어 팝니다" · 120분 정리 · 교체로 빠진 코인도 끝까지 봄', async () => {
   mem.clear();
   const bars = mkBars(), m = 'KRW-AAA', P = Q.sqhPrep(colsN(bars, 400));
   const openedAt = endOf(332) + 20e3, pos = { id: 'q1', via: 'sqzh', market: m, name: 'AAA', sqh: { maxMin: 120 }, mode: 'dry', entry: 1150, stop: 1140, openedAt };
@@ -228,7 +237,7 @@ test('🗜 실전 보유 매도: 막대 2봉 연속 줄면 DESK 가 "🗜 ○○
   const r = Q.sqhSim(P, 331, Q.sqhSig(P, 331).stopPct, cost), j = r.x - 1;
   F.e.sqhB[m].S = colsN(bars, j + 1); F.e.sqzhTick(endOf(j + 1) + 5e3); await new Promise(r2 => setTimeout(r2, 0));
   assert.deepEqual(F.closed.map(c => c.slice(0, 2)), [[m, 'sqzh']]);
-  assert.ok(F.said.some(([w, t]) => w === 'DESK' && t === '🎯 유진 · 🗜 히스토그램: 🗜 AAA 히스토그램 2봉 연속 줄어 팝니다.'), JSON.stringify(F.said));
+  assert.ok(F.said.some(([w, t]) => w === 'DESK' && t === '🎯 유진 · 🗜 히스토그램: AAA 막대 2봉 연속 줄어 팝니다.'), JSON.stringify(F.said));
   assert.ok(!F.said.some(([w]) => w === 'WATCH'));
   // 120분
   const F2 = fakeEng({ cfg: { sqzHist: 'on' }, positions: [{ ...pos, id: 'q2', openedAt: Date.now() - 121 * 60e3 }] });
@@ -237,6 +246,72 @@ test('🗜 실전 보유 매도: 막대 2봉 연속 줄면 DESK 가 "🗜 ○○
   // 빠진 코인 봉은 5분에 한 번 · 3요청까지 (보유·열린 그림자만)
   let calls = 0; const F3 = fakeEng({ cfg: { sqzHist: 'on' }, positions: [pos], coins: ['KRW-OTHER'] }); F3.e.api = { candles: async () => { calls++; return []; } };
   await F3.e.sqzhOrphans(endOf(400)); await F3.e.sqzhOrphans(endOf(400) + 60e3); assert.equal(calls, 1);
+});
+
+test('🗜 고침 1: 유진 목록에서 빠졌다 돌아온 코인 · 쉰 뒤 · 12시간↑ 못 본 뒤엔 지난 봉을 한꺼번에 안 채움 (화면 꺼짐은 이어서)', () => {
+  const bars = mkBars(), m = 'KRW-AAA', P300 = Q.sqhPrep(colsN(bars, 300)), P400 = Q.sqhPrep(colsN(bars, 400));
+  const run = (prep, all, now0) => { const v = { rows: [], open: [], c: {} }; Q.sqhWatch(v, all, endOf(300)); Q.sqhStep(v, m, P300, cost, endOf(300)); prep(v); Q.sqhWatch(v, [m], now0); Q.sqhStep(v, m, P400, cost, now0); return v; };
+  // 화면 꺼짐 (계속 목록에 있음 · 8시간): 닫힌 봉으로 이어서 1건
+  const a = run(() => {}, [m], endOf(400)); assert.equal(a.rows.length, 1, '화면 꺼짐은 이어서');
+  // 목록에서 빠졌다 돌아옴: 0건 (지금부터)
+  const b = run(v => Q.sqhWatch(v, ['KRW-OTHER'], endOf(310)), [m], endOf(400)); assert.equal(b.rows.length + b.open.length, 0, '빠졌다 돌아온 코인'); assert.equal(b.c[m].last, P400.S.t[399]); assert.ok(!b.c[m].out);
+  // 쉰 뒤 (⚙ 끔·직접 주문·데스크 꺼짐 = v.pz): 0건
+  const c = run(v => { v.pz = endOf(305); }, [m], endOf(400)); assert.equal(c.rows.length + c.open.length, 0, '쉰 뒤'); assert.ok(!c.pz);
+  // 12시간↑ 못 봄: 0건
+  const d = run(() => {}, [m], endOf(300) + 13 * 3600e3); assert.equal(d.rows.length + d.open.length, 0, '12시간↑');
+  // 엔진: ⚙ 끔 틱 → v.pz 저장 · 다시 켜면 지난 봉 안 채움
+  mem.clear(); const dk = S5 => ({ [m]: { 5: { S: S5 } } });
+  const F = fakeEng({ dkBars: dk(colsN(bars, 300)) }); F.e.sqzhTick(endOf(300));
+  F.e.cfg.sqzHist = 'off'; F.e.dkBars = dk(colsN(bars, 400)); F.e.sqzhTick(endOf(400)); assert.ok(Q.sqhLoad().pz > 0);
+  F.e.cfg.sqzHist = 'auto'; F.e.sqzhTick(endOf(400) + 5e3); const v = Q.sqhLoad(); assert.equal(v.rows.length + v.open.length, 0); assert.ok(!v.pz);
+  // 유진 데스크 꺼짐도 쉼
+  const G = fakeEng({}); G.e.deskOn = () => false; assert.equal(G.e.sqzhOn(), false); assert.match(Q.sqhText({ deskMode: 'off' }, { rows: [] }), /유진 데스크 꺼짐 → 쉼/);
+  assert.match(L.leverRows({ deskMode: 'off' }).find(r => r.key === 'sqzHist').sub, /유진 데스크 꺼짐/);
+});
+
+test('🗜 고침 1: 🗜 보유는 ⚙ 끔·데스크 꺼짐·데스크 봉 낡음이어도 막대 2봉 줄면 팖 · 120분은 5초 점검이 잡아도 DESK 가 말함', async () => {
+  mem.clear();
+  const bars = mkBars(), m = 'KRW-AAA', P = Q.sqhPrep(colsN(bars, 400)), r = Q.sqhSim(P, 331, Q.sqhSig(P, 331).stopPct, cost), j = r.x - 1;
+  const openedAt = endOf(332) + 20e3, pos = () => ({ id: 'q1', via: 'sqzh', market: m, name: 'AAA', sqh: { maxMin: 120 }, mode: 'dry', entry: 1150, stop: 1140, openedAt, own: 1 });
+  for (const o of [{ cfg: { sqzHist: 'off' } }, { cfg: { sqzHist: 'on', deskMode: 'off' }, deskOff: 1 }]) {
+    const F = fakeEng({ ...o, positions: [pos()], dkBars: { [m]: { 5: { S: colsN(bars, 340) } } } }); if (o.deskOff) F.e.deskOn = () => false;
+    F.e.sqzhTick(endOf(340) + 5e3); assert.equal(F.closed.length, 0);
+    F.e.dkBars[m][5].S = colsN(bars, j + 1); F.e.sqzhTick(endOf(j + 1) + 5e3); await new Promise(r2 => setTimeout(r2, 0));
+    assert.deepEqual(F.closed.map(c => c.slice(0, 2)), [[m, 'sqzh']], JSON.stringify(o));
+  }
+  // 데스크 목록엔 있지만 데스크 5분봉이 멈춤(낡음) → 보유 코인만 직접 받음 · 새 봉으로 팖
+  let calls = 0; const F = fakeEng({ cfg: { sqzHist: 'on' }, positions: [pos()], coins: [m], dkBars: { [m]: { 5: { S: colsN(bars, 340) } } } });
+  F.e.api = { candles: async () => { calls++; return bars.slice(0, j + 1).map(b => ({ candle_date_time_kst: b.t, opening_price: b.open, high_price: b.high, low_price: b.low, trade_price: b.close, candle_acc_trade_price: b.value })); } };
+  F.e.sqzhTick(endOf(j + 1) + 5e3); await new Promise(r2 => setTimeout(r2, 5));
+  assert.equal(calls, 1, '낡은 데스크 봉 → 직접 받음');
+  assert.ok(F.e.sqhB[m]?.S?.n === j + 1, String(F.e.sqhB[m]?.S?.n));
+  F.e.sqzhTick(endOf(j + 1) + 6e3); await new Promise(r2 => setTimeout(r2, 0));
+  assert.deepEqual(F.closed.map(c => c.slice(0, 2)), [[m, 'sqzh']]);
+  // 데스크 봉이 새것이면 안 받음
+  calls = 0; const F2 = fakeEng({ cfg: { sqzHist: 'on' }, positions: [pos()], coins: [m], dkBars: { [m]: { 5: { S: colsN(bars, 340) } } } }); F2.e.api = F.e.api;
+  F2.e.sqzhTick(endOf(340) + 5e3); await new Promise(r2 => setTimeout(r2, 5)); assert.equal(calls, 0);
+  // 120분: exitAct 'sqzhmax' 도 DESK 말
+  assert.equal(Q.sqhMaxLine({ name: 'AAA', sqh: { maxMin: 120 } }), '🎯 유진 · 🗜 히스토그램: AAA 120분이 지나 정리합니다.');
+  assert.match(read('js/engine.js'), /if \(isSqzhPos\(pos\) && why === 'sqzhmax' && !this\.closing\?\.has\(pos\.id\)\) this\.ui\.say\('DESK', sqhMaxLine\(pos\)\);/);
+});
+
+test('🗜 고침 1: 결과를 모르던 🗜 매수를 잔고로 맞춰도 own · 스캘핑 아님 → 😴·AI 매도 회의·목표가 회의 안 탐', async () => {
+  const { intentX } = await import('../../app/js/broker.js'), { staleSkip } = await import('../../app/js/stale.js'), SE = await import('../../app/js/engine-sell.js');
+  // codeBuy 가 broker.buy 에 넘기는 계획: scalp = o.scalp !== false
+  const cb = read('js/codebuy.js'); assert.match(cb, /targetPct: sz\.targetPct, scalp: o\.scalp !== false, name, via: o\.via/);
+  // sqzhTry 가 넘기는 extra 에 own:1
+  let got = null; const F = fakeEng({ cfg: { sqzHist: 'on' } }); F.e.codeBuy = async x => { got = x; return { pos: {} }; }; F.e.prices['KRW-AAA'] = 100;
+  await F.e.sqzhTry('KRW-AAA', { t: 1, rel: 1, sp: 0.8, px: 100 }, Date.now()); assert.equal(got.scalp, false); assert.equal(got.extra.own, 1);
+  // settleIntents 와 같은 모양으로 다시 만듦 ({ ...x, ..., scalp: !!it.scalp, ... })
+  assert.match(read('js/engine.js'), /this\.st\.positions\.push\(\{ \.\.\.x, id: uid\(\), auto: true, scalp: !!it\.scalp,/);
+  const plan = { stopPct: 0.8, targetPct: 3, scalp: got.scalp !== false, name: 'AAA', via: 'sqzh', tag: '🗜', x: got.extra };
+  const it = { side: 'bid', market: 'KRW-AAA', scalp: !!plan.scalp, ...intentX(plan), at: Date.now() - 10 * 60e3 };
+  const pos = { ...it.x, id: 'r', auto: true, scalp: !!it.scalp, market: it.market, name: 'AAA', qty: 10, entry: 100, cost: 1000, stop: 99.2, initStop: 99.2, target: 103, openedAt: it.at, mode: 'live', via: it.via, recon: 1, tag: it.tag };
+  assert.ok(R.isSqzhPos(pos) && pos.own === 1 && pos.scalp === false);
+  assert.notEqual(staleSkip(pos, 100.1, { mode: 'live' }), '', '😴 제자리 정리 대상 아님');
+  assert.equal(await SE.methods.softWatch.call({}, pos, 100, Date.now()), null, 'AI 매도 회의 없음');
+  assert.equal(R.checkExit({ ...pos }, 103.5, { phase: 'trade' }, { ...S.DEFAULT_SETTINGS, mode: 'live' }), '', '목표가로 안 팖');
+  assert.equal(R.xhOk(pos, S.DEFAULT_SETTINGS), false);
 });
 
 test('🎯 데스크 회귀: 🗜 길은 데스크 기록·증명·보유 수·매도·교체에 안 섞임 (데스크 코드 그대로)', () => {
