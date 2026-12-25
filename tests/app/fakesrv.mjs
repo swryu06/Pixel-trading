@@ -64,6 +64,13 @@ export function makeFakeSrv({ now = () => Date.now(), partBytes = 64 } = {}) {
     if (p === '/srv/cmd' && body?.cmd === 'ackAudit' && String(body?.arg?.m || '').startsWith('KRW-ZZVD')) {
       F.vdCalls = (F.vdCalls || 0) + 1; F.vdCid = F.vdCid || !!body.cid;
       if (F.fail.vdNet && F.vdCalls % 2) throw new TypeError('network');
+      // 🔧 v228.8: F.pageDown = 서버 앱이 다시 읽는 중 (진짜 lib.mjs /cmd · bridge 가 던짐 → {ok:false, why:'busy'})
+      if (F.pageDown) {
+        const L = await import('../../server/lib.mjs');
+        const bridge = { cmd: async () => { throw new Error('page reloading'); } };
+        const r = await L.handle({ method: 'POST', path: '/cmd', headers: { 'content-type': 'application/json' }, body: JSON.stringify(F.pageDown === 'bad' ? { cmd: 'ackAudit', arg: { m: 7 } } : { cmd: body.cmd, arg: body.arg }) }, { bridge, values: F.masks || [] });
+        F.pageDownLast = r; return json(r.json, r.code);
+      }
       if (F.oldPage || !F.vdHost) return json({ ok: true, msg: '확인했어요' });
       const r = await F.vdHost.tunnel(body.arg.m);
       if (F.vdMut) F.vdMut(r.run);

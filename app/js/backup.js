@@ -2,7 +2,7 @@
 //  폰 안에만 있는 기록(거래 일지 · 직원 성적 · 📚 수칙 · 그림자 채점 · 설정)을 파일 하나로.
 //  빗썸·Claude 키와 전달 서버 비밀번호는 절대 넣지 않음. 불러올 때는 지금 폰의 키를 그대로 둠.
 //  보유 코인·대기 주문 같은 "지금 상태"(state)는 백업에 넣지 않음 (옛 보유 코인이 되살아나면 위험).
-import { predShrink, DEFAULT_SETTINGS, swap226Fix } from './store.js';
+import { predShrink, DEFAULT_SETTINGS, swap226Fix, fabTierFix } from './store.js';
 export const BACKUP_APP = 'pixel-trading-backup';
 export const SECRET_KEYS = ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey', 'tgToken', 'tgChat', 'fenceTok']; // ☁️ v228 fenceTok: 서버 안의 앱만 갖는 주문 표 (어디에도 안 보냄) // ✈️ v216 텔레그램 봇 토큰·채팅 ID 도 안 넣음
 // 🐞 v226.14 이 폰 값 그대로 두는 설정 (불러와도 안 바뀜): 가상/실전 모드 · 전달 서버 주소 · 서버 보기 · 자본 · AI 하루 예산 · 오늘 임시 근무(schedule.extra)
@@ -71,7 +71,7 @@ const lenOf = val => { try { const a = JSON.parse(val); return Array.isArray(a) 
 // 💽 v180 큰 저장소: ls 자리에 store.backupLS() (큰 기록은 메모리 → 큰 저장소로) · big(이름) = 폰 자리(5MB)를 안 쓰는 기록 → 크기 셈·줄이기에서 뺌
 export function restoreBackup(obj, ls = globalThis.localStorage, { quota = RESTORE_QUOTA, big = () => false } = {}) {
   if (!obj || obj.app !== BACKUP_APP || typeof obj.data !== 'object' || !obj.data) return { ok: false, n: 0, why: '픽셀 트레이딩 백업 파일이 아닙니다', failed: [], cut: {}, partial: false };
-  const items = [];
+  const items = []; let eraFix = null; // 🧠 v226.34
   for (const [name, v] of Object.entries(obj.data)) {
     if (SKIP.has(name) || typeof v !== 'string' || !/^[A-Za-z0-9_]+$/.test(name)) continue;
     let val = v;
@@ -84,6 +84,9 @@ export function restoreBackup(obj, ls = globalThis.localStorage, { quota = RESTO
         //  예전 기본 그림자·없음 → 자동 + 대화 알림 한 번(swap226Say) · 끔·자동은 그대로 · v226.24 뒤 백업은 고른 값 그대로 (고침 2처럼 조용히 그림자로 돌아가지 않게)
         delete o.swap226Say;
         if (!(o.swap226V >= 1)) swap226Fix(o);
+        // 🧠 v226.34 v226.34 전 백업(fabTierV 없음)은 폰 옮기기(store.js fabTier)와 같은 규칙: Opus 5.6 기본값이면 Fable · 바뀌면 aceEra
+        delete o.fabTierSay;
+        if (!(o.fabTierV >= 1)) eraFix = fabTierFix(o); // 승우 모델이 바뀌면 aceEra 도 같이 씀 (백업의 옛 aceEra 대신 · 아래)
         if (o.schedule && typeof o.schedule === 'object') { o.schedule = { ...o.schedule, extra: Array.isArray(cur.schedule?.extra) ? cur.schedule.extra : [] }; } // 옛 임시 근무는 안 살림
         val = JSON.stringify(o);
       } catch { continue; }
@@ -98,6 +101,7 @@ export function restoreBackup(obj, ls = globalThis.localStorage, { quota = RESTO
     if (SHAPE[name] && !SHAPE[name](parsed)) continue;
     items.push({ name, val });
   }
+  if (eraFix && items.some(x => x.name === 'settings')) { const i = items.findIndex(x => x.name === 'aceEra'); if (i >= 0) items.splice(i, 1); items.push({ name: 'aceEra', val: JSON.stringify(eraFix), extra: 1 }); } // 🧠 v226.34 승우 Fable 로 옮긴 백업: 옛 aceEra 대신 바뀐 시각 (가운데 순서 · 불러온 수엔 안 셈)
   if (!items.length) return { ok: false, n: 0, why: '불러올 기록이 없습니다', failed: [], cut: {}, partial: false };
   items.sort((a, b) => order(a.name) - order(b.name));
   // 다시 받으면 되는 캐시 비우기
@@ -134,6 +138,7 @@ export function restoreBackup(obj, ls = globalThis.localStorage, { quota = RESTO
       try { ls.setItem(PREFIX + x.name, x.val); done = true; } catch { if (!free(x)) break; }
     }
     pending.delete(x.name);
+    if (x.extra) continue; // 🧠 v226.34 덧붙인 aceEra (백업에 없던 것) 는 셈에 안 넣음
     if (done) n++; else failed.push(x.name);
   }
   const partial = failed.length > 0 || Object.keys(cut).length > 0;

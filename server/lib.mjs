@@ -383,7 +383,8 @@ export function makeBridge(page, { timeoutMs = 20e3 } = {}) {
 //  app/js/backup.js SKIP · app/js/viewdata.js VD_DENY 와 같아야 함 (테스트가 확인) · DENY_KEYS 는 synccore
 export const VIEW_SKIP = ['tgSent', 'tgStat', 'state', 'lastTick', 'console', 'cacheSeen', 'cacheGaps', 'newsCache', 'reuse', 'chartSel', 'lastResult', 'bkDay', 'quotaLog', 'mcap', 'errlog', 'errdays', 'fold', 'idbAsk', 'setupStats', 'buyStr', 'setupStatsTF', 'srvHost', 'srvRun', 'updReq', 'srvOn', 'srvSeq', 'srvChip', 'sosLog', 'dataUse', 'devId', 'robust'];
 export const VD_DENY = ['state', 'run', 'settings', 'journal', 'console', 'lastTick', 'newsCache', 'aicache'];
-const VIEW_DENY = new Set([...VIEW_SKIP, ...DENY_KEYS, ...VD_DENY]);
+export const VD_SHOW = ['buyStr', 'setupStats', 'setupStatsTF', 'robust']; // 🔧 v228.9 백업엔 안 넣지만 화면이 읽는 기록 (app/js/viewdata.js VD_SHOW 와 같아야 함)
+const VIEW_DENY = new Set([...VIEW_SKIP.filter(k => !VD_SHOW.includes(k)), ...DENY_KEYS, ...VD_DENY]);
 export const viewKeyOk = k => validKey(k) && /^[A-Za-z0-9_]+$/.test(k) && !VIEW_DENY.has(k);
 export const VDC = Object.freeze({ partBytes: 48000, max: 16, maxBytes: 24 * 1024 * 1024, ttlMs: 5 * 60e3 });
 // 키·태그별 gzip 조각 (5분 · 16개 · 24MB) · 페이지는 자르기만 (gzip·키 검사는 여기 Node 에서)
