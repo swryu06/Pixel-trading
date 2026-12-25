@@ -508,7 +508,7 @@ test('🧾 카드 · 📸 줄 · 📋 장치 · ⚙ 칸 · 백업(키 없음) ·
   assert.doesNotMatch(JSON.stringify(b), /sk-secret|"sec"/);
   // 서비스 워커
   const sw = read('app/sw.js');
-  assert.match(sw, /const V = 'pt-v228.11'/);
+  assert.match(sw, /const V = 'pt-v228.12'/);
   for (const f2 of ['proof175', 'kimp', 'macro', 'feelearn', 'combo', 'widescan', 'v175']) assert.ok(sw.includes(`'js/${f2}.js'`), f2);
   // 새 바깥 주소 없음: 바이낸스는 이미 쓰던 api.binance.com 만
   for (const f2 of ['kimp', 'macro', 'feelearn', 'combo', 'widescan', 'v175', 'proof175']) assert.doesNotMatch(read(`app/js/${f2}.js`), /https?:\/\//, f2);
