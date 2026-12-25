@@ -835,7 +835,7 @@ function renderCrew() {
     { const [lb, cl] = lt?.k ? (DK_ST[lt.k] || [label, cls]) : [label, cls], st = b.querySelector('.st'); if (st.textContent !== lb) { st.textContent = lb; st.className = 'st s-' + cl; } } // 🔧 v224 검사: 유진은 불빛과 같은 말
     const what = lt?.t ? lt.t : s === 'work' ? (WORK[k] || '').replace(/^\S+\s/, '') : p?.away ? office.awayText(k) : s === 'walk' ? (p?.atMeet ? '회의실로 가는 중' : '자리로 돌아가는 중') : p?.atMeet ? '회의실' : '자리에서 대기';
     { const w = b.querySelector('.what'); if (w.textContent !== what) w.textContent = what; const wc = lt ? `what dk-${lt.k}` : 'what'; if (w.className !== wc) w.className = wc; }
-    b.querySelector('.cost').textContent = k === 'DESK' ? '코드 · AI 0원 · 🎯 전담' : k === 'INSP' ? `감사 코드 · 계획 AI 오늘 ${won(Math.round((crewCost.INSP || 0) + (crewCost.ZEN || 0)))}원` : `오늘 AI ${won(Math.round(crewCost[k] || 0))}원${crewNg[k]?.n >= NG.minN ? ` · 📏 수치 ${crewNg[k].pct}%` : ''}`; // 🔍 다인은 코드 직원
+    b.querySelector('.cost').textContent = k === 'DESK' ? '코드 · AI 0원 · 🎯 전담' : k === 'INSP' ? (engine.cfg?.dainAi === true ? `감사 코드 · 계획 AI 오늘 ${won(Math.round((crewCost.INSP || 0) + (crewCost.ZEN || 0)))}원` : `감사·계획 코드 · AI 0원${(crewCost.INSP || 0) + (crewCost.ZEN || 0) > 0 ? ` (오늘 ${won(Math.round((crewCost.INSP || 0) + (crewCost.ZEN || 0)))}원)` : ''}`) : `오늘 AI ${won(Math.round(crewCost[k] || 0))}원${crewNg[k]?.n >= NG.minN ? ` · 📏 수치 ${crewNg[k].pct}%` : ''}`; // 🔍 다인은 코드 직원
     const lv = crewLv[k]; b.querySelector('.lvl').textContent = lv ? `${lv.title}${'★'.repeat(Math.max(0, lv.lv - 1))} · 적중 ${lv.hit ?? '—'}%` : '';
   }
 }
@@ -1582,6 +1582,7 @@ function fillForm(over = null) {
   if (f.elements.openDebate) f.elements.openDebate.value = String(c.openDebate !== false); // 🗣 v188 토론 항상 열기
   if (f.elements.zenOff) f.elements.zenOff.value = String(c.zenOff !== false); // 🧑‍⚖️ v191 도현 빼기
   if (f.elements.inspTerr) f.elements.inspTerr.value = String(c.inspTerr !== false); // ⛔ v228.16
+  if (f.elements.dainAi) f.elements.dainAi.value = String(c.dainAi === true); // 📝 v228.18 다인 AI 계획 (기본 끔 · 코드)
   if (f.elements.inspTerrCap) f.elements.inspTerrCap.value = String(Math.round(capOf(c) * 100));
   if (f.elements.aceCap) f.elements.aceCap.value = String(aceCapOf(c)); // 🧑‍⚖️ v226.33 승우 하루 결재 한도
   if (f.elements.chartScalp) f.elements.chartScalp.value = c.chartScalp === 'off' ? 'off' : 'on'; // 📐 v195
@@ -1691,6 +1692,7 @@ $('#settings').onsubmit = ev => {
   if (f.elements.openDebate) c.openDebate = f.elements.openDebate.value !== 'false'; // 🗣 v188 토론 항상 열기
   if (f.elements.zenOff) c.zenOff = f.elements.zenOff.value !== 'false'; // 🧑‍⚖️ v191 도현 빼기
   if (f.elements.inspTerr) c.inspTerr = f.elements.inspTerr.value !== 'false'; // ⛔ v228.16
+  if (f.elements.dainAi) c.dainAi = f.elements.dainAi.value === 'true'; // 📝 v228.18
   if (f.elements.inspTerrCap) { const raw = String(f.elements.inspTerrCap.value ?? '').trim(), v = +raw; if (raw !== '' && Number.isFinite(v)) c.inspTerrCap = Math.round(capOf({ inspTerrCap: Math.min(100, Math.max(5, v)) }) * 100); } // 🐞 v228.16 빈칸이면 그대로 · 5~100 밖이면 가까운 끝 (예전: 말없이 25)
   if (f.elements.aceCap) c.aceCap = aceCapOf({ aceCap: f.elements.aceCap.value }); // 🧑‍⚖️ v226.33 20~200 · 비우면 80
   if (f.elements.chartScalp) c.chartScalp = f.elements.chartScalp.value === 'off' ? 'off' : 'on'; // 📐 v195
