@@ -899,6 +899,8 @@ p.sid{margin:0 0 4px}
 .brand{flex:1 1 auto;min-width:0;overflow:hidden}
 .brand .ver,.brand .chip.srvchip{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 auto}
 @media (max-width:430px){.brand:has(#srv-chip:not(.hide)) #ver{display:none}}
+.ver2{display:none;letter-spacing:.3px;margin-left:5px;color:var(--ink,#3a2a20);opacity:.75} /* 🏷 버전: 좁은 화면에서 서버 칩이 보이면 위 칩 대신 PIXEL TRADING 줄 끝에 */
+@media (max-width:430px){.brand:has(#srv-chip:not(.hide)) .ver2{display:inline}}
 /* 📱 v228.2 상태 카드 머리: 긴 코인 이름이 '스캘핑 · 10분 주기' 와 겹치지 않게 (이름 먼저 · 넘치면 … ) */
 .st-h b{flex:0 1 auto;min-width:0;max-width:62%;overflow:hidden;text-overflow:ellipsis}
 .st-h .lbl{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis}
