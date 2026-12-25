@@ -17,11 +17,11 @@ export const fills = () => { try { const v = load('fills', []); return Array.isA
 export const priorOf = cfg => (fin(+cfg?.slippagePct) && cfg.slippagePct >= 0 ? +cfg.slippagePct : SLP.prior);
 
 // 체결 한 건 기록 · 돌려줌: 슬리피지 %
-export function recordFill({ market, side, ref, avg, bid, ask, krw, why, at = Date.now(), sp, mk = false } = {}) {
+export function recordFill({ market, side, ref, avg, bid, ask, krw, why, at = Date.now(), sp, mk = false, ex = '' } = {}) {
   if (!(ref > 0 && avg > 0) || !/^KRW-/.test(market || '') || !['buy', 'sell'].includes(side)) return null;
   const pct = +((side === 'buy' ? avg / ref - 1 : 1 - avg / ref) * 100).toFixed(4);
   const s = fin(sp) ? sp : bid > 0 && ask >= bid ? (ask - bid) / ((ask + bid) / 2) * 100 : null;
-  const x = { m: market, side, ref: +ref, avg: +avg, pct, at, ...(bid > 0 ? { bid: +bid } : {}), ...(ask > 0 ? { ask: +ask } : {}), ...(fin(s) ? { sp: +s.toFixed(4) } : {}), ...(krw > 0 ? { krw: Math.round(krw) } : {}), ...(side === 'sell' && why ? { why } : {}), ...(mk ? { mk: 1 } : {}) };
+  const x = { m: market, side, ref: +ref, avg: +avg, pct, at, ...(bid > 0 ? { bid: +bid } : {}), ...(ask > 0 ? { ask: +ask } : {}), ...(fin(s) ? { sp: +s.toFixed(4) } : {}), ...(krw > 0 ? { krw: Math.round(krw) } : {}), ...(side === 'sell' && why ? { why } : {}), ...(mk ? { mk: 1 } : {}), ...(typeof ex === 'string' && ex ? { ex } : {}) }; // 🧑‍💼🛡 v228.13 주문 방식 (방식별 미끄러짐 비교)
   try { save('fills', [...fills(), x].slice(-SLP.keep)); } catch { /* 기록 못 해도 매매 그대로 */ }
   return pct;
 }
@@ -29,10 +29,10 @@ export function recordFill({ market, side, ref, avg, bid, ask, krw, why, at = Da
 export function noteFill(market, side, ref, f, why) {
   if (!f?.uuid) return null;
   if (f.ref > 0) ref = f.ref; // 📖 넓은 호가로 기다렸으면 그 뒤 값 (기다린 동안 움직임은 슬리피지 아님)
-  const mk = side === 'buy' && f.mk?.qty > 0; // 💱 bid 에 지정가로 산 몫이 있음 → 시장가 슬리피지가 아님 (기록만)
+  const mk = side === 'buy' ? f.mk?.qty > 0 || f.ex?.lq > 0 : f.ex?.sty === 'lim' && f.ex.share > 0; // 💱 bid 에 지정가로 산 몫이 있음 → 시장가 슬리피지가 아님 (기록만) · 🧑‍💼🛡 v228.13 승우·지훈 지정가로 사고판 몫도
   if (!mk) try { recordSlip(market, side, ref, f.avg, Date.now(), side === 'sell' ? why : undefined); } catch { /* 예전 기록 */ }
   const ob = f.ob || {}; // 보낼 때 1호가만 (체결 뒤 호가는 안 씀)
-  return recordFill({ market, side, ref, avg: f.avg, bid: ob.bid, ask: ob.ask, krw: f.cost || (f.qty > 0 && f.avg > 0 ? f.qty * f.avg : 0), why, mk });
+  return recordFill({ market, side, ref, avg: f.avg, bid: ob.bid, ask: ob.ask, krw: f.cost || (f.qty > 0 && f.avg > 0 ? f.qty * f.avg : 0), why, mk, ex: f.ex?.sty });
 }
 
 // 튼튼한 평균: −0.25% ~ +1% 로 자르고 위아래 10% 버림 (유리한 쪽은 더 짧게: 비용을 낮추는 쪽은 보수적으로)

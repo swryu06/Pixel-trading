@@ -284,7 +284,35 @@ test('서버 앱: adopt 로 받은 기록의 지문 = 폰이 보낸 지문 (설�
 
 test('v226.8 그대로: broker·exitx·notify 는 한 글자도 안 바뀜 · 엔진은 끝의 안전망만 · lease/sync/takeover 없음 · sw FILES', () => {
   const at = f => execFileSync('git', ['show', `17bc866:${f}`], { cwd: new URL('../../', import.meta.url).pathname, encoding: 'utf8', maxBuffer: 64 << 20 });
-  for (const f of ['app/js/broker.js', 'app/js/exitx.js', 'app/js/notify.js']) assert.equal(read(f), at(f), f);
+  // 🧑‍💼🛡 v228.13 주문 방식 고르기(execpick)가 broker·exitx·engine 에 넣은 고리만 빼고 비교 (서버 모드 일은 여전히 안 건드림)
+  const cut = (x, re, to = '') => { const y = x.replace(re, to); assert.notEqual(y, x, `unEp: ${re}`); return y; };
+  const unEpB = x => {
+    x = x.split('\n').filter(l => !/^import \{ EP, bookOf, buyLine|^import \{ tickOf \} from '\.\/wall\.js';$|^    \/\/ 🧑‍💼 v228\.13 코드 승우|^    let pk = null;$|^    if \(this\._exOn\(\) && this\.api\.buyLimit|^\s+if \(mk\.inside\)|^    const sk = this\._exOn\(\)|^\s+if \(sk && f\.vol > 0 && ob0\?\.bid > 0\) exNote|^\s+if \(sk\) exNote\('sell', 'lim'|^\s+if \(sk\) \{ it\.ls = '\?'; this\._save\(\); \}/.test(l)).join('\n');
+    x = cut(x, /      else if \(this\._exOn\(\) && typeof this\.paperBuy[\s\S]*?\n        \}\n      \}\n(?=      const fill = price \* \(1 \+)/);
+    x = cut(x, /      if \(pk\) r = await this\._exBuy[^\n]*\n      else if \(plan\.maker\?\.step/, '      if (plan.maker?.step');
+    x = cut(x, /  \/\/ ── 🧑‍💼🛡 v228\.13 주문 방식 고르기[\s\S]*?\n(?=  \/\/ 🔧 v222 주문 직전 마지막 확인)/);
+    x = cut(x, ' it.mkT = Math.max(+it.mkT || 0, +mk.T || 0); this._save(); } // 🧑‍💼 v228.13 나눠 사기: 이미 넓힌 창은 줄이지 않음', ' it.mkT = mk.T; this._save(); }');
+    x = cut(x, '(plan?.up ? a2 / price0 - 1 : Math.abs(a2 / price0 - 1)) * 100 : 0; // 🧑‍💼 v228.13 up: 오른 쪽만 (내려가면 마저 삼)', 'Math.abs(a2 / price0 - 1) * 100 : 0;');
+    x = cut(x, /      if \(plan\?\.up && !\(a2 > 0\)\) \{[^\n]*\n[^\n]*\n[^\n]*\n      \}\n/);
+    x = cut(x, /      if \(this\._exOn\(\) && typeof this\.pickSell === 'function' && typeof this\.paperSell[\s\S]*?\n        \}\n      \}\n/);
+    x = cut(x, /      \/\/ 🛡 v228\.13 지훈이 고름[\s\S]*?\n      if \(limGo\) \{\n/, "      if (!lockQ && XL.limit && this.cfg.limitSell !== 'off' && LS_WHY.has(why) && this.api.sellLimit && ob0?.ask > 0 && ob0?.bid > 0 && pxNow() > 0) {\n");
+    x = cut(x, ', pxNow, ...(sk ? { waitMs: sk.T * 1e3, cutPx: +sk.cut || 0 } : {}), ...(this._sleep ? { sleep: this._sleep } : {}), ...(this._now ? { now: this._now } : {}) });', ', pxNow });');
+    x = cut(x, /, ls, \.\.\.\(sk \? \{ ex: [^\n]*?\} : \{\}\) \}\);/, ', ls });');
+    x = cut(x, ', ...(sk ? { ex: { sty: \'mkt\' } } : {}) });', ' });');
+    return x.replaceAll('obS.', 'ob0.');
+  };
+  const unEpX = x => {
+    x = cut(x, ' · 🛡 v228.13 지훈이 지정가로 판 것(ex lim)은 그림자 증명에 안 섞음\n', '\n');
+    x = cut(x, " if (p && f?.ex?.sty === 'lim' && !p.live) { LSP.delete(id); return; }", '');
+    x = x.split('\n').filter(l => !/^  const waitMs = o\.waitMs > 0/.test(l)).join('\n');
+    x = cut(x, 'while (now() - t0 < waitMs)', 'while (now() - t0 < XX.lsWaitMs)');
+    return cut(x, 'if (cutAt > 0 && p <= cutAt)', 'if (stop > 0 && p <= stop * (1 + XX.lsStopPad / 100))');
+  };
+  const unEpE = x => {
+    x = x.split('\n').filter(l => !/^import \{ methods as epMethods|^    \/\/ 🧑‍💼🛡 v228\.13 주문 방식 고르기 \(⚙ execPick|^    Object\.assign\(this\.broker, \{ pickBuy|^Object\.assign\(Engine\.prototype, epMethods\)/.test(l)).join('\n');
+    return cut(x, /      for \(const pos of ps\) \{\n        const job = this\.fastCheck[\s\S]*?\n      \}\n(?=    \} finally \{ this\.fastBusy = false; \})/, '      for (const pos of ps) await this.fastCheck(pos, this.prices[pos.market]);\n');
+  };
+  for (const [f, un] of [['app/js/broker.js', unEpB], ['app/js/exitx.js', unEpX], ['app/js/notify.js', x => x]]) assert.equal(un(read(f)), at(f), f);
   // 🤖 v228.4 1점 이하 코드 관망(lowcut)이 엔진에 넣은 몇 줄만 빼고 비교 (서버 모드 일은 여전히 끝의 안전망만)
   const unLc = s => s.replace("import { lcTick, lcCut } from './lowcut.js'; // 🤖 v226.32 코드 점수 1점 이하는 AI 안 부름 (기준 · 자동 낮추기)\n", '')
     .replace('...(b.lc ? { lc: 1, lcs: b.lcs } : {}), ...(b.lcA ? { lcA: 1 } : {}), ', '')
@@ -303,7 +331,7 @@ test('v226.8 그대로: broker·exitx·notify 는 한 글자도 안 바뀜 · �
   const unDl = s => s.split('\n').filter(l => !/^\s*if \(pos\.dk\?\.loose\) trade\.dk = /.test(l)).join('\n');
   // ⚠ v228 뉴스 경고 기록(hv·nwarn) 두 칸도 빼고 비교
   const unNw = s => s.replace(' ...(b.hv ? { hv: 1 } : {}), ...(b.nw ? { nwarn: 1 } : {}),', '');
-  const eng = unNw(unDl(unSq(unFt(unLc(read('app/js/engine.js')))))), old = at('app/js/engine.js');
+  const eng = unEpE(unNw(unDl(unSq(unFt(unLc(read('app/js/engine.js'))))))), old = at('app/js/engine.js');
   assert.ok(eng.startsWith(old.slice(0, old.indexOf("export * from './engine-rules.js';"))), '앞부분 그대로');
   assert.equal(eng.replace("export const SRV_VIEW_MSG = '☁️ 서버가 매매 중 · 버튼은 서버로 보내요'; // ☁️ v228\n", '').slice(0, old.trimEnd().length), old.trimEnd(), '본문 그대로 (끝에 안전망만)');
   for (const f of ['engine', 'broker', 'store', 'bithumb', 'exitx', 'notify', 'main', 'srvhost'].map(x => `app/js/${x}.js`)) {

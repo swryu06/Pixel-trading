@@ -290,6 +290,7 @@ export const methods = {
   makerStart(p, f, px0, mk) {
     try {
       if (!mk || !f) return;
+      if (f.ex?.sty && f.ex.sty !== 'mkt') return; // 🧑‍💼 v228.13 승우가 지정가·나눠 사기로 산 것은 '매도호가 → 시장가' 기준 줄에 안 섞음
       const live = this.cfg.mode === 'live', lv = f.mk ? mk.plan?.arm || null : null;
       let bid = f.ob?.bid, ask = f.ob?.ask;
       if (!live && !(bid > 0) && fin(mk.sp) && px0 > 0) { bid = px0 * (1 - mk.sp / 200); ask = px0 * (1 + mk.sp / 200); }

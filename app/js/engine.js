@@ -93,6 +93,7 @@ import { methods as rbMethods } from './rbcheck.js'; // 🧪 v207 운 거르기
 import { noteFill, costOf } from './slippage.js'; // 🔬 v200 실제 슬리피지 (체결 기록 · 비용 한 곳)
 import { methods as bookMethods } from './book.js'; // 📖 v200 실시간 호가 · 매수 관문
 import { methods as xxMethods } from './exitx.js'; // ⏱🪤💸 v211B 매도 쪽 (그림자 → 증명)
+import { methods as epMethods, EP as EPX } from './execpick.js'; // 🧑‍💼🛡 v228.13 주문 방식 고르기 (코드 승우 매수 · 지훈 매도)
 import { methods as rpMethods, rpLiveFor } from './rplan.js'; // 📝🛡 v226.9 성안 계획서 + 리스크 팀 숫자 고치기 (그림자 → 증명)
 import { methods as wallMethods } from './wall.js'; // 🧱 v210 호가 벽 매매
 import { methods as deskMethods } from './desk.js'; // 🎯 v212 전담 코인 데스크 (유진)
@@ -228,6 +229,8 @@ export class Engine {
     // 💾 실전 주문 기록은 엔진의 지금 상태에 남김 (설정 저장으로 상태가 바뀌어도)
     this.broker = new Broker(this.api, this.cfg, { state: () => this.st, save: () => S.saveState(this.st) });
     this.broker.preOrder = (m, plan) => this.orderNo(m, plan); // 🔧 v222 주문 직전 마지막 확인 (호가·매수호가를 기다린 뒤에도)
+    // 🧑‍💼🛡 v228.13 주문 방식 고르기 (⚙ execPick · 끄면 예전 길) · 말은 승우·지훈 줄로 (서버 화면도 같은 줄이 폰으로)
+    Object.assign(this.broker, { pickBuy: (m, krw, px, plan, ob) => this.epBuy?.(m, krw, px, plan, ob), pickSell: (pos, why, px) => this.epSell?.(pos, why, px), paperBuy: (m, krw, pk) => this.epPaperBuy?.(m, krw, pk), paperSell: (pos, sk) => this.epPaperSell?.(pos, sk), exSay: (who, t) => this.epSay?.(who, t) });
     this.broker.preBuy = (m, krw, px, plan) => this.preBuyGate?.(m, krw, px, plan); // 🧱 v210 벽 관문도 (계획 손절·목표) // 📖 v200 매수 관문 (매도는 안 거침 · 가진 코인 더 사기는 안 기다림)
     for (const p of this.st.positions || []) delete p.adding; // 더 사는 중에 앱이 꺼졌으면 표시가 남지 않게
   }
@@ -451,7 +454,13 @@ export class Engine {
       const ms = [...new Set(ps.map(p => p.market))], rt = this.rtLive(), t0 = Date.now();
       const slow = rt && !this.rtForce && ms.every(m => rt.fresh(m)) && t0 - (this.fastRestAt || 0) < FAST_STOP.ms * RT.slowX;
       if (!slow) { this.fastRestAt = t0; const ts = await this.api.ticker(ms); for (const t of ts || []) if (+t.trade_price > 0) this.pxRest(t.market, +t.trade_price, t0); }
-      for (const pos of ps) await this.fastCheck(pos, this.prices[pos.market]);
+      for (const pos of ps) {
+        const job = this.fastCheck(pos, this.prices[pos.market]);
+        if (this.cfg.execPick === false) { await job; continue; }
+        // 🛡 v228.13 지훈 지정가 익절(최대 20초)이 다른 코인 손절 감시를 막지 않게: 3초 넘으면 다음 코인으로 (그 매도는 closing 으로 겹치지 않고 계속)
+        let tm; const slow = await Promise.race([job.then(() => 0), new Promise(r => { tm = setTimeout(() => r(1), EPX.fastMs); })]).finally(() => clearTimeout(tm));
+        if (slow) job.catch(e => this.log(`빠른 감시 매도 오류: ${e?.message || e}`));
+      }
     } finally { this.fastBusy = false; }
   }
   async fastCheck(pos, px) {
@@ -2568,6 +2577,7 @@ Object.assign(Engine.prototype, bookMethods, gapMethods); // 📖📵 v200
 Object.assign(Engine.prototype, yrMethods); // 📈 v189 // 🚦📰 v183
 Object.assign(Engine.prototype, v203Re, v203Wf, v203Tf, v203Lst); // 📐🔁⏳🆕 v203
 Object.assign(Engine.prototype, v211Methods); // 🟢🎓⚡📏 v211
+Object.assign(Engine.prototype, epMethods); // 🧑‍💼🛡 v228.13 주문 방식 고르기
 export { roundTripPct };
 // ☁️ v228 서버 모드 안전망 (본래 함수는 v226.8 그대로 · 앞에서 한 번만 확인)
 //  · 서버가 매매 주인(S.srvView)이면 이 폰은 근무·회의·오토·새 매수 멈춤을 안 함 (버튼은 main.js 가 서버로 보냄)
