@@ -2,16 +2,17 @@
 export const NAMES = {
   SIM: ['시완', '시뮬'], NOVA: ['기찬', '뉴스'], TARO: ['민재', '차트'], DIANA: ['재윤', '돈 흐름'], VIBE: ['영민', '커뮤니티 심리'], LEVI: ['헌재', '파생'],
   BULL: ['강혁', '강세'], BEAR: ['동헌', '약세'], ZEN: ['도현', '판정'], BLITZ: ['성안', '매매'], GUARD: ['리스크팀', '안전장치'], WATCH: ['지훈', '보유 감시'], TAPE: ['하준', '체결·호가'],
-  TARO_CODE: ['민재(코드)', '차트 코드 그림자'], AGGR: ['태오', '공격형'], NEUT: ['서진', '중립형'], CONS: ['민호', '보수형'], ACE: ['승우', '대표 · 최종 결정'],
+  TARO_CODE: ['민재(코드)', '차트 코드 그림자'], AGGR: ['태오', '공격형 리스크'], NEUT: ['서진', '중립 · 위원회 결론'], CONS: ['민호', '보수형 리스크'], ACE: ['승우', '최종 승인 (승인·수정·기각)'], // 🛡 v229 TradingAgents 리스크 위원회 · 👔 포트폴리오 매니저
   CHIEF: ['수빈', '실장'], // 🧑‍💼 일일 보고 (회의·투표·채점엔 안 들어감)
-  INSP: ['다인', '감사관'],
+  INSP: ['다인', '감사관 · 매매 계획'], // 📝 v229 도현·성안 자리를 합침
   DESK: ['유진', '전담 코인 데스크'], // 🎯 v212 코드 직원 (AI 0원 · 회의·투표·채점엔 안 들어감) // 🔍 코드 검사원 4명을 합친 직원 (AI 0원 · 투표·채점·AI 비용표엔 안 들어감)
 };
 export const nameOf = k => NAMES[k]?.[0] || k;
 export const roleOf = k => NAMES[k]?.[1] || '';
 // 🔧 v192 화면 이름 한 곳: ⚙ 도현 빼기(zenOff 켬)면 도현(ZEN) 몫으로 기록된 말·노트·상태 줄은 다인(INSP)으로 보여 줌 (기록 키는 'ZEN' 그대로 → 성적·통계 안 깨짐)
-//  cfg 가 없으면 그대로 (시험·옛 길) · ⚙ 끔이면 예전 그대로
-export const dispWho = (k, cfg) => (k === 'ZEN' && cfg && typeof cfg === 'object' && cfg.zenOff !== false ? 'INSP' : k);
+//  📝 v229 성안(BLITZ)도 다인에 합침 · 도현 빼기가 유일한 길 → cfg 와 상관없이 ZEN·BLITZ 몫은 늘 다인으로 보여 줌 (기록 키는 그대로)
+export const MERGED_WHO = Object.freeze(new Set(['ZEN', 'BLITZ']));
+export const dispWho = (k, cfg) => (MERGED_WHO.has(k) ? 'INSP' : k); // eslint-disable-line no-unused-vars
 export const dispName = (k, cfg) => nameOf(dispWho(k, cfg));
 // AI가 동료를 영어 키(BULL·ZEN 등)로 부른 경우 화면에는 한국 이름으로. 'BULL의'·'[BEAR]'처럼 붙어 있어도 바꿈
 const KEY_RE = new RegExp(`(?<![A-Za-z0-9_])(${Object.keys(NAMES).sort((a, b) => b.length - a.length).join('|')})(?![A-Za-z0-9_])`, 'g');
@@ -36,8 +37,9 @@ export function shortLine(text) {
 
 // 🗣 기록 거르기 (main.js 기록 탭): 토론 = 강혁·동헌·도현 + ☁️ v228.7 승우 결재 (회의가 승우 판정까지 이어서 보이게)
 //  에이전트 = SYS 빼고 토론 직원 빼고 · 승우는 에이전트에도 (예전처럼)
-export const DEBATE_WHO = Object.freeze(new Set(['BULL', 'BEAR', 'ZEN', 'ACE']));
-export const BOTH_WHO = Object.freeze(new Set(['ACE']));
+//  📝 v229 회의가 처음부터 끝까지 읽히게: 다인 계획(INSP · 옛 성안 BLITZ) · 리스크 팀(태오·서진·민호)도 토론 탭에 (에이전트 탭에도 그대로)
+export const DEBATE_WHO = Object.freeze(new Set(['BULL', 'BEAR', 'ZEN', 'ACE', 'INSP', 'BLITZ', 'AGGR', 'NEUT', 'CONS']));
+export const BOTH_WHO = Object.freeze(new Set(['ACE', 'INSP', 'BLITZ', 'AGGR', 'NEUT', 'CONS']));
 export function logPassOf(filter, who) {
   if (filter === 'all') return true;
   if (filter === 'debate') return DEBATE_WHO.has(who);

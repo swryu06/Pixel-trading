@@ -40,7 +40,8 @@ export function perCall(who, now = Date.now()) {
   return n > 0 && krw > 0 ? krw / n : 0;
 }
 // 후보 하나를 거르면 아끼는 돈 (강혁·동헌·승우 + 도현 빼기가 아니면 도현)
-export function lcSaveKrw(zen = false, now = Date.now(), pc = perCall) { return [...LC_WHO, ...(zen ? ['ZEN'] : [])].reduce((s, w) => s + (+pc(w, now) || 0), 0); }
+// 📝 v229 zo: 도현 빼기 회의면 다인 계획(INSP) + 리스크 팀 Haiku 셋(AGGR·NEUT·CONS)도 아낌
+export function lcSaveKrw(zen = false, now = Date.now(), pc = perCall, zo = false) { return [...LC_WHO, ...(zen ? ['ZEN'] : []), ...(zo ? ['INSP', 'AGGR', 'NEUT', 'CONS'] : [])].reduce((s, w) => s + (+pc(w, now) || 0), 0); }
 
 // 오늘 몇 번 · 얼마 아꼈나 (날짜별 · 30일)
 export function lcRecord(n, krw, now = Date.now()) {

@@ -86,7 +86,7 @@ test('🎯 승우 확신 뜻: 모든 승우 지시문에 "HOLD 확신 = 그래�
 test('🎯 화면 글: "매수 확신 n%" (숫자 그대로) · 관망도 매수 확신', () => {
   const a = read('app/js/agents.js'), e = read('app/js/engine.js');
   assert.match(a, /`승우 관망 · 매수 확신 \$\{a\.confidence\}%/); assert.match(a, /`✅ 승우 매수 \(매수 확신 \$\{a\.confidence\}%\)`/);
-  assert.match(a, /최종: \$\{VERDICT_KO\[a\.decision\] \|\| a\.decision\} · 매수 확신 \$\{Math\.round\(pct100\(a\.confidence\)\)\}%/);
+  assert.match(a, /최종: (?:\$\{av \? .*?: ''\})?\$\{VERDICT_KO\[a\.decision\] \|\| a\.decision\} · 매수 확신 \$\{Math\.round\(pct100\(a\.confidence\)\)\}%/);
   assert.match(e, /재확인: .* 매수 확신 \$\{Math\.round\(pct100\(a\.confidence\)\)\}%/);
   assert.match(read('app/js/main.js'), /승우 매수 확신 \$\{p\.conf\}%/);
   assert.equal(T.codeLine({ k: 'ACE', v: 'HOLD', conf: 30 }, true, {}), '제 결정: 관망(매수 확신 30%). 이번엔 맞았어요.');

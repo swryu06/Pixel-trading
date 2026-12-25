@@ -5,6 +5,7 @@
 //  · 이 폰이 실전으로 사는 동안 30초마다 서버에 '폰 실전 중' 알림(lease) → 서버는 새로 사지 않음 · 서버가 실전으로 사고 있으면 이 폰이 새 매수 멈춤
 import { relayBase } from './bithumb.js';
 import { stripPush } from './srvhost.js';
+import { nameOf, dispWho } from './names.js'; // 📝 v229 폰 화면도 한국 이름 (도현·성안 몫은 다인)
 
 export const SRV = Object.freeze({ okMs: 10e3, errMs: 5e3, errMaxMs: 60e3, guardMs: 2000, cmdMs: 15e3, staleMs: 90e3, lostMs: 35e3 });
 export const SRV_MODES = ['off', 'view'];
@@ -112,7 +113,7 @@ export function srvCardHtml(j, { lastOk = 0, err = '', now = Date.now(), esc = i
     + `<p class="note">엔진 ${esc(age(j?.beatAt, now))} · 마지막 연결 ${lastOk ? esc(hm(lastOk)) : '—'}${L.why ? ` · ${esc(L.why)}` : ''}${j?.ver ? ` · ${esc(j.ver)}` : ''}</p>`;
   if (!j) return head + `<p class="note">${esc(err || '서버에 연결하는 중…')}</p>` + GUIDE_BTN + btns(null) + (msg ? `<p class="note srv-msg">${esc(msg)}</p>` : '');
   const ps = (j.positions || []).map(p => `<li>${esc(p.name || p.m)}${Number.isInteger(+p.no) && +p.no > 0 ? ` <small class="sid">☁T-${+p.no}</small>` : ''} <b class="${p.pct > 0 ? 'up' : p.pct < 0 ? 'dn' : ''}">${esc(sg(p.pct))}</b> <small class="muted">${esc(won(p.px))}원 · ${esc(p.holdMin ?? '—')}분</small></li>`).join('');
-  const lg = (j.logs || []).slice(-10).reverse().map(l => `<li><small class="muted">${esc(hm(l.t).slice(0, 5))} ${esc(l.who)}</small> ${esc(String(l.text || '').slice(0, 160))}</li>`).join('');
+  const lg = (j.logs || []).slice(-10).reverse().map(l => `<li><small class="muted">${esc(hm(l.t).slice(0, 5))} ${esc(nameOf(dispWho(l.who)))}</small> ${esc(String(l.text || '').slice(0, 160))}</li>`).join('');
   const md = { live: '💰 실전', hand: '✋ 직접' }[j.mode] || '🧪 가상';
   return head
     + `<div class="grid3"><div><span>자산</span><b>${esc(won(j.equity))}원</b></div><div><span>오늘 손익</span><b class="${j.dayPnl > 0 ? 'up' : j.dayPnl < 0 ? 'dn' : ''}">${esc(won(j.dayPnl))}원</b><span>${esc(sg(j.dayPct))}</span></div><div><span>오늘 거래</span><b>${+j.today?.n || 0}번</b><span>승 ${+j.today?.wins || 0}</span></div></div>`

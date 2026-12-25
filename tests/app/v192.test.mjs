@@ -75,17 +75,18 @@ test('🔧 다인 못 봄 + 승우 한도 다 씀 → zocap 으로 멈춤 (토�
   assert.equal(r.reason, 'zocap'); assert.equal(r.zo.cap, 1); assert.equal(r.zo.ia, null);
 });
 
-test('⚙ 도현 빼기 끔이면 예전 그대로 도현 판정 (화면 이름도 도현)', async () => {
+test('📝 v229 엔진 표시(ctx.zenOff) 없는 옛 길만 예전 도현 판정 · ⚙ 끔은 무시 · 화면 이름은 늘 다인', async () => {
   mem.clear();
   const llm = fakeLLM({}, PICKS);
-  const r = await runResearch(llm, ctx(null, {}, { zenOff: false }), io());
+  const r = await runResearch(llm, ctx(null, { zenOff: undefined }), io());
   assert.ok(llm.calls.includes('ZEN')); assert.equal(r.zo, undefined); assert.equal(r.reason, 'zen');
-  assert.equal(N.dispWho('ZEN', { zenOff: false }), 'ZEN'); assert.equal(N.dispName('ZEN', { zenOff: false }), '도현');
+  assert.equal(N.dispWho('ZEN', { zenOff: false }), 'INSP'); assert.equal(N.dispName('ZEN', { zenOff: false }), '다인');
+  assert.equal(N.dispWho('BLITZ', S.DEFAULT_SETTINGS), 'INSP', '성안도 다인으로 보임 (기록 키는 BLITZ)');
 });
 
 test('🔧 judge 의 도현 AI 호출은 도현 빼기(zx)가 아닐 때만 · ⭐ 빠른 길·⭐ 추가·재회의도 같은 judge', () => {
   const src = read('app/js/agents.js');
-  assert.equal((src.match(/who: 'ZEN'/g) || []).length, 2, '판정 1곳 + 교훈 메모 1곳');
+  assert.equal((src.match(/who: 'ZEN'/g) || []).length, 1, '판정 1곳 (📝 v229 교훈 메모는 다인 몫 INSP)');
   const i = src.indexOf("effort: ZEN_EFFORT, who: 'ZEN'"), g = src.lastIndexOf('if (zx) {', i);
   assert.ok(g > 0 && i - g < 4000 && !src.slice(g, i).includes('if (zoc) {'), '판정 호출 바로 앞이 zx 가드');
   assert.match(src, /const zx = zo; \/\/ 도현 AI 안 부름/);
@@ -96,19 +97,19 @@ test('🔧 judge 의 도현 AI 호출은 도현 빼기(zx)가 아닐 때만 · �
 test('🏷 화면 이름: dispWho (도현 빼기면 ZEN → INSP · 기록 키 그대로) · 콘솔·진행 줄·노트·실장 · 상태 줄 한국 이름', () => {
   assert.equal(N.dispWho('ZEN', S.DEFAULT_SETTINGS), 'INSP'); assert.equal(N.dispName('ZEN', S.DEFAULT_SETTINGS), '다인');
   assert.equal(N.dispWho('ZEN', {}), 'INSP', '예전 설정(zenOff 없음)도 켬과 같음 (엔진 !== false)');
-  assert.equal(N.dispWho('ZEN'), 'ZEN', 'cfg 없으면 그대로'); assert.equal(N.dispWho('ACE', S.DEFAULT_SETTINGS), 'ACE');
+  assert.equal(N.dispWho('ZEN'), 'INSP', '📝 v229 cfg 없어도 다인'); assert.equal(N.dispWho('ACE', S.DEFAULT_SETTINGS), 'ACE');
   // 상태 줄: 'ZEN 관망' 같은 영어 키 없음
   assert.equal(J.OUTCOME_LABEL.zen[0], '도현 관망'); assert.equal(J.OUTCOME_LABEL.ace[0], '승우 관망'); assert.equal(J.OUTCOME_LABEL.guard[0], '리스크 팀 반대');
   const now = Date.now();
   assert.equal(OW.verdictWhy({ reason: 'zen', at: now }, now, S.DEFAULT_SETTINGS), '다인 관망 (방금)');
-  assert.equal(OW.verdictWhy({ reason: 'zen', at: now }, now, { zenOff: false }), '도현 관망 (방금)');
+  assert.equal(OW.verdictWhy({ reason: 'zen', at: now }, now, { zenOff: false }), '다인 관망 (방금)', '📝 v229 늘 다인');
   assert.ok(!/ZEN|ACE|GUARD/.test(Object.keys(J.OUTCOME_LABEL).map(k => OW.verdictWhy({ reason: k, at: now }, now, S.DEFAULT_SETTINGS)).join(' ')));
   const ow = read('app/js/owner.js'); assert.match(ow, /verdictWhy\(J\.lastOutcome\(\), now, engine\.cfg\)/);
   const m = read('app/js/main.js');
   assert.match(m, /const w = dw\(l\.who\), a = AGENTS\[w\]/); assert.match(m, /nameOf\(w\)\)\}<\/span><span class="role">\$\{esc\(ROSTER\[w\]/);
   assert.match(m, /const nm = dw\(name\)/); assert.match(m, /office\.say\(dw\(l\.who\)/); assert.match(m, /nameOf\(dw\(x\.who\)\)/);
   assert.match(m, /function openSheet\(k\) \{\n  k = dw\(k\);/);
-  assert.equal(A.ROSTER.INSP, '감사관');
+  assert.match(A.ROSTER.INSP, /^감사관 · 매매 계획/);
 });
 
 test('🔍 다인 판정 이유 노트: inspPre rec (검사원 4명 표·규칙·지금 값) → 최근 10개 · 새것 먼저 · 같은 회의·코인은 한 줄 · 한도·승우 표시', () => {
@@ -120,7 +121,7 @@ test('🔍 다인 판정 이유 노트: inspPre rec (검사원 4명 표·규칙�
   assert.ok(x?.rec); assert.equal(x.rec.k, 'T1|KRW-AAA'); assert.equal(x.rec.by.length, 4);
   assert.deepEqual(x.rec.by.map(b => b.ko), I.INSPECTORS.map(i => i.ko));
   assert.match(x.rec.by[0].f[0].t, /이상/); assert.equal(x.rec.by[0].f[0].v, 1.1);
-  assert.match(x.rec.fate, /토론 → 리스크 팀 → 승우로/);
+  assert.match(x.rec.fate, /토론 → 다인 계획 → 리스크 팀 → 승우로/); // 📝 v229
   // 쌓기
   for (let i = 0; i < 12; i++) Z.auditPush({ ...x.rec, k: `T${i}|KRW-${i}`, m: `KRW-${i}`, name: `코인${i}` }, 1e12 + i * 60e3);
   let L = Z.auditLog(); assert.equal(L.length, 10); assert.equal(L[0].name, '코인11', '새것 먼저');

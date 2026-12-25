@@ -669,7 +669,7 @@ export class Engine {
       try { res = await this.llm.batchFetch(it.batchId); } catch { res = null; }
       if (!res) { if (now - it.at < 26 * 3600e3) keep.push(it); continue; }
       for (const x of res) {
-        if (x.usd) this.llm.onCost(x.usd, { ...(x.usage || {}), side: 1 }, 'ZEN');
+        if (x.usd) this.llm.onCost(x.usd, { ...(x.usage || {}), side: 1 }, 'INSP'); // 📝 v229 교훈 쓰기 비용은 다인 몫 (도현 자리)
         if (x.json) this.applyReflect(x.json, it.info);
         else if (x.err && it.trade) { // 🔧 v226.17 검사: Batch 실패(예: 5.6 을 못 씀) → 바로 호출로 (5.6 못 쓰면 거기서 5.5 · 알림)
           try { this.applyReflect(await reflect(this.llm, it.trade), it.info); } catch { /* 교훈 하나는 건너뜀 */ }
@@ -1354,7 +1354,7 @@ export class Engine {
       this.addWaits(ws);
       const rmM = this.st.reMeet?.market;
       const tp = this.timingPick(res, rmM);
-      if (res.reason === 'zen' && res.zen && !res.zen.skipped) this.ui.popup?.(zenNope(res, this.st.reMeet?.market === res.market, J.zenNoStats(this.cfg))); // ✋ 도현이 거절하면 결과 팝업
+      if (res.reason === 'zen' && res.zen && !res.zen.skipped && !res.zen.dain) this.ui.popup?.(zenNope(res, this.st.reMeet?.market === res.market, J.zenNoStats(this.cfg))); // ✋ 도현이 거절하면 결과 팝업
       else { try { const hp = aceHoldPop(res, { last: (this.holdAt ||= {}), now: Date.now(), skip: tp?.market || null, who: nameOf('ACE'), remeet: this.st.reMeet?.market || null }); if (hp) { holdMark(this.holdAt, hp, Date.now()); this.ui.popup?.(hp.pop); } } catch { /* ⏸ v226.22 그림만 */ } } // ⏸ 승우가 관망하면 HOLD 간판 (같은 코인 같은 결론은 10분에 한 번 · 🔧 v226.28 결론 바뀌면 다시)
       await this.buyStep(res, meet, tp);
       try { await this.rescueStep?.(res, snap); } catch { /* 🔍 구조 매수가 실패해도 회의는 그대로 */ }
@@ -1400,7 +1400,7 @@ export class Engine {
       aiSaved: k => this.aiSaved?.(k), // 🚦📰 v183 아낀 AI 호출 수
       newsAll: () => this.newsAll?.() || null, // 📰 v183 기찬 재사용: 전체 코인 이름표
       codeVeto: p => this.preVeto(p), // 🔬💸 체결이 붙은 뒤, AI 부르기 전에 매수 직전과 같은 코드 점검
-      zenOff: this.cfg.zenOff !== false, // 🧑‍⚖️ v191 도현 빼기 (zenoff.js · ⚙ 끔 → 예전 그대로)
+      zenOff: true, // 📝 v229 늘 도현 빼기 (다인 계획 → 리스크 팀 Haiku → 승우 · ⚙ 칸 없앰)
       insp: (b, o) => this.inspPre(b, snap, o), // 🔍 감사관 다인: 증명 전엔 리스크 팀 다음 · 승우 결재 전 (말만) · 🧭 v171 증명 뒤엔 토론 전에 (inspect.js · agents judge)
       gray: (() => { try { return SB.grayOf(this.cfg); } catch { return {}; } })(), // 🌫 v171 증명돼 열린 회색 구간 분위기 (⚙ 자동일 때만 · 아니면 {})
       scene: (() => { try { return J.sceneRank(); } catch { return { ok: false, why: '장면 채점 기록을 못 읽음' }; } })(), // 🧭 v171 장면 순위 증명 (서진 장면 근거 · 점수판 장면 무게)
@@ -1572,7 +1572,7 @@ export class Engine {
       const wmno = this.mNew(); wmno0 = wmno; // 🧾 v226.11 대기 작전 결재도 회의 번호
       const io = { say: (a, t) => { lines.push({ who: a, text: t }); this.ui.say(a, t); }, busy: (a, on) => this.ui.busy(a, on), note: (a, n) => this.ui.note?.(a, wmno && n && typeof n === 'object' ? { ...n, sid: mTag(wmno) } : n) };
       const ph = this.ph();
-      const ctx = { cfg: this.cfg, window: toHM(ph.end), minutesLeft: ph.minutesLeft, weights: teamWeights(this.cfg), agentLessons: a => J.agentLessons(a), agentRules: a => activeRules(a), talkLines: this.talkLines(), needConf: this.needConf(), btc15: this.btc15(), day: this.st.day, openCount: this.st.positions.length };
+      const ctx = { cfg: this.cfg, window: toHM(ph.end), minutesLeft: ph.minutesLeft, weights: teamWeights(this.cfg), agentLessons: a => J.agentLessons(a), agentRules: a => activeRules(a), talkLines: this.talkLines(), needConf: this.needConf(), btc15: this.btc15(), day: this.st.day, openCount: this.st.positions.length, zenOff: true }; // 📝 v229 zenOff: 리스크 팀 Haiku + 코드 바닥
       let r = null;
       try { r = await waitReview(this.llm, ctx, w, pick, plan, io); }
       catch (e) { // 결재를 못 받으면 사지 않음 (충전금 부족이면 회의도 쉼)
@@ -1583,7 +1583,8 @@ export class Engine {
       finally { S.append('meetings', { at: Date.now(), ...(wmno ? { no: wmno } : {}), name: `${w.name} 대기 작전 결재`, decision: r?.decision || 'HOLD', lines }); }
       J.recordPrediction({ at: new Date().toISOString(), market: w.market, name: w.name, price: px, verdict: r.decision, conf: r.confidence, src: 'ACE', horizonH: this.horizonH() });
       if (r.decision !== 'BUY') { this.ui.say('BLITZ', `⚡ ${w.name}: 승우(AI 대표) 결재가 안 나서 작전을 접습니다.`); J.addOutcome('waitno'); return 'waitno'; }
-      if (r.views?.NEUT?.replan) plan = r.views.NEUT.replan; // 🔧 v226.16 서진: 지금 비용으로 성안이 다시 세운 계획
+      if (r.plan?.stop_price > 0 && r.plan?.target_price > 0) plan = r.plan; // 🛡 v229 리스크 팀이 고친(좁힌) 계획 (서진 다시 계획 포함)
+      else if (r.views?.NEUT?.replan) plan = r.views.NEUT.replan; // 🔧 v226.16 서진: 지금 비용으로 성안이 다시 세운 계획
       // 결재 받는 동안 가격이 또 움직였을 수 있음 → 추격 한도를 지금 가격으로 다시 확인 (돌파 +0.5%, 눌림 반등 한도)
       const [t2] = await this.api.ticker(w.market).catch(() => []);
       const p2 = +t2?.trade_price, lim = w.kind === 'breakout' ? w.entry * (1 + SCALP.chasePct / 100) : w.entry * (1 + BOUNCE.maxAbovePct / 100);
@@ -1746,7 +1747,7 @@ export class Engine {
     if (this.inspHeld(r)) return; // 🔍 다인이 승우 결재 전에 거른 코인 · 증명된 '안 사기'·'🪝 대기' 코인은 재회의 안 함 (예전: 승우 매수 → 거부권이라 재회의 없음 · 관망 → 재회의 → 둘 중 적은 쪽)
     const zen = r.zen?.verdict, ace = r.ace;
     const why = out === 'conf' ? `매수 확신 ${ace?.confidence}%가 기준에 조금 못 미침`
-      : zen === 'HOLD' ? '도현 판정이 관망' : ace?.decision === 'HOLD' ? '승우 최종이 관망' : '';
+      : zen === 'HOLD' ? (r.zen?.dain ? '다인 계획이 관망' : '도현 판정이 관망') : ace?.decision === 'HOLD' ? '승우 최종이 관망' : '';
     if (!why || zen === 'AVOID' || ace?.decision === 'AVOID') return;
     // 리스크 팀 둘 이상이 데이터로 반대한 보류는 애매한 게 아님 → 다시 회의 안 함 (AI 비용 아낌)
     if (ace?.decision === 'HOLD' && Object.values(r.guard?.team || {}).filter(v => v?.approve === false).length >= 2) return;
@@ -2187,7 +2188,7 @@ export class Engine {
     if (off) { this.ui.say('GUARD', `⏱ ${r.name}: 타이밍 맛보기는 ${off.why}라 쉬는 중이에요. 작전 가격만 기다립니다.`); return 'entryoff'; }
     const j = r.reason === 'zen' ? r.zen : r.ace, pick = r.pick, px = pick.ticker.price;
     const s = pick.sim || {}, stopPct = s.stopPct || SCALP.stopMax, targetPct = s.targetPct || stopPct * SCALP.targetMult;
-    this.ui.say('BLITZ', `⏱ ${r.name}: 점수가 압도적인데 ${nameOf(r.reason === 'zen' ? 'ZEN' : 'ACE')}의 보류 이유가 타이밍(${riskKo(j.risk_codes)})뿐이라, 기다리지 않고 맛보기 크기로 지금 일부 삽니다.${r.wait ? ` ${Number(r.wait.entry).toLocaleString()}원${r.wait.kind === 'breakout' ? '을 넘으면' : '까지 오면'} 나머지를 더 삽니다.` : ''}`);
+    this.ui.say('BLITZ', `⏱ ${r.name}: 점수가 압도적인데 ${r.reason === 'zen' ? (r.zen?.dain ? '다인' : nameOf('ZEN')) : nameOf('ACE')}의 보류 이유가 타이밍(${riskKo(j.risk_codes)})뿐이라, 기다리지 않고 맛보기 크기로 지금 일부 삽니다.${r.wait ? ` ${Number(r.wait.entry).toLocaleString()}원${r.wait.kind === 'breakout' ? '을 넘으면' : '까지 오면'} 나머지를 더 삽니다.` : ''}`);
     const res = {
       market: r.market, name: r.name, pick, regime: r.regime, ...(Number.isFinite(r.need) ? { need: r.need } : {}), decision: 'BUY', strong: true, forceProbe: true,
       plan: r.plan || { stop_price: px * (1 - stopPct / 100), target_price: px * (1 + targetPct / 100) },

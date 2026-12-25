@@ -83,6 +83,7 @@ export function waitPlan(w, px) {
 }
 export function timingOnly(r) {
   if (!r?.strong || r.decision === 'BUY') return false;
+  if (r.reason === 'zen' && r.zen?.dain) return false; // 📝 v229 검토: 다인 계획 관망·대기는 리스크 팀·승우를 안 거쳤으니 ⏱ 맛보기 매수 안 함 (대기 작전으로만)
   const j = r.reason === 'zen' ? r.zen : r.reason === 'ace' ? r.ace : null;
   const v = r.reason === 'zen' ? j?.verdict : j?.decision;
   const codes = j?.risk_codes || [];

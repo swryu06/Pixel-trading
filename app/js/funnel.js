@@ -96,7 +96,8 @@ export function resultDrop(r, passes, prop, held) {
   if (r.reason === 'insp') return { st: 'insp', why: '🔍 다인 안 사기' };
   if (r.reason === 'zocap') return { st: 'ace', why: '🧑‍⚖️ 승우 하루 한도' };
   if (r.reason === 'pskip') return { st: 'gate', why: '🚦 어차피 못 삼' };
-  if (r.reason === 'zen') return { st: 'debate', why: r.decision === 'AVOID' ? '도현 회피' : '도현 관망' };
+  if (r.reason === 'zen') return { st: 'debate', why: r.zen?.dain ? (r.zen.wait ? '다인 🪝 대기' : '다인 관망') : r.decision === 'AVOID' ? '도현 회피' : '도현 관망' };
+  if (r.reason === 'risk') { const no = Object.values(r.guard?.team || {}).filter(x => x?.approve === false).length; return { st: 'risk', why: no >= 2 ? `리스크 팀 반대 ${no}명` : '🧱 코드 안전장치' }; } // 📝 v229 검토: 승우 전에 멈춤
   if (!passes) {
     const no = Object.values(r.guard?.team || {}).filter(x => x?.approve === false).length;
     if (no >= 2) return { st: 'risk', why: `리스크 팀 반대 ${no}명` };

@@ -48,11 +48,12 @@ const io = () => { const said = []; return { said, say: (a, t) => said.push([a, 
 test('⚙ 기본 켬 · 엔진만 켬 (ctx.zenOff) · 설정·화면·버전', () => {
   assert.equal(S.DEFAULT_SETTINGS.zenOff, true);
   assert.equal(Z.zoOn({ zenOff: true, cfg: {} }), true);
-  assert.equal(Z.zoOn({ zenOff: true, cfg: { zenOff: false } }), false, '⚙ 끔');
+  assert.equal(Z.zoOn({ zenOff: true, cfg: { zenOff: false } }), true, '📝 v229 ⚙ 칸 없앰 · 예전에 끈 설정도 무시 (엔진이 늘 켬)');
   assert.equal(Z.zoOn({ cfg: { zenOff: true } }), false, '엔진 표시 없는 옛 길은 예전 그대로');
-  assert.match(read('app/js/engine.js'), /zenOff: this\.cfg\.zenOff !== false/);
-  assert.match(read('app/index.html'), /name="zenOff"/); assert.match(read('app/index.html'), /id="zocard"/);
-  assert.match(read('app/js/settingsui.js'), /zenOff: \['crew', '🧑‍⚖️ 도현 빼기 \(다인이 거름\)'/);
+  assert.doesNotMatch(read('app/js/engine.js'), /zenOff: this\.cfg\.zenOff/); assert.match(read('app/js/engine.js'), /zenOff: true, \/\/ 📝 v229 늘 도현 빼기/);
+  assert.doesNotMatch(read('app/index.html'), /name="zenOff"/); assert.match(read('app/index.html'), /id="zocard"/);
+  assert.doesNotMatch(read('app/js/settingsui.js'), /zenOff: \[/);
+  localStorage.setItem('pt.settings', JSON.stringify({ zenOff: false })); S.zenOffAlways(); assert.equal(JSON.parse(localStorage.getItem('pt.settings')).zenOff, true, '📝 v229 저장된 끔 → 켬');
   const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.16';$/m); assert.ok(sw.includes("'js/zenoff.js'"));
   assert.match(read('app/README.md'), /## 🧑‍⚖️ v191 도현 빼기/);
 });
@@ -65,17 +66,18 @@ test('🧑‍⚖️ 도현 빼기: 도현(ZEN) 안 부름 · 토론 → 다인 �
   assert.equal(r.decision, 'BUY'); assert.equal(r.market, 'KRW-AAA'); assert.ok(passes(r, ctx()));
   assert.equal(r.zen.zo, 1); assert.equal(r.zo.ia, 'B'); assert.equal(r.zo.b, 1);
   const ace = llm.reqs.find(q => q.who === 'ACE');
-  assert.match(ace.user, /토론:\n/); assert.match(ace.user, /🧑‍⚖️ 도현 빼기/); assert.match(ace.user, /🔍 감사관 다인: 통과/);
+  assert.match(ace.user, /토론:\n/); assert.match(ace.user, /📝 다인 계획/); assert.match(ace.user, /🔍 감사관 다인: 통과/);
+  assert.ok(llm.calls.includes('INSP'), '📝 v229 다인이 계획 (AI · 실패면 성안 코드)'); assert.ok(!/도현/.test(ace.user.split('토론:')[1] || ''), '승우 user 뒤쪽에 도현 없음');
   assert.match(ace.user, /🗣 최근 숫자 토론 적중/); assert.match(ace.user, /📈 1년 비슷한 장면/);
   assert.ok(!/도현 빼기/.test(ace.system), '캐시되는 system 은 그대로');
-  assert.match(ace.user, /도현 판정: 없음/); assert.ok(!/ZEN 판정:/.test(ace.user));
+  assert.match(ace.user, /다인 계획: \{/); assert.ok(!/ZEN 판정:/.test(ace.user));
   assert.ok(Array.isArray(r.dc) && r.dc.length >= 2, '🗣 숫자 주장 검산은 그대로 (코드)');
-  assert.ok(o.said.some(([a, t]) => a === 'INSP' && /도현 빼기: 다인이 거르고 승우가 결재해요/.test(t)));
+  assert.ok(o.said.some(([a, t]) => a === 'INSP' && /회의 순서: 토론 → 다인 계획/.test(t)));
   assert.equal(Z.capRead().n, 1, '승우 한 번 셈');
 });
 
-test('⚙ 끔 = 예전 그대로: 도현 부름 · zo 없음 · 한도 안 셈', async () => {
-  for (const c of [ctx(inspFake({ 'KRW-AAA': { act: 'B' } }), {}, { zenOff: false }), ctx(inspFake({ 'KRW-AAA': { act: 'B' } }), { zenOff: undefined })]) {
+test('엔진 표시(ctx.zenOff) 없는 옛 길 = 예전 그대로: 도현 부름 · zo 없음 · 한도 안 셈 (📝 v229 엔진은 늘 표시 · ⚙ 끔은 무시)', async () => {
+  for (const c of [ctx(inspFake({ 'KRW-AAA': { act: 'B' } }), { zenOff: undefined })]) {
     mem.clear();
     const llm = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], ACE: [{ ...BUY }] }, PICKS);
     const r = await runResearch(llm, c, io());
@@ -126,7 +128,7 @@ test('🔍 다인 못 봄 (⚙ 끔 · 규칙 전) · ⚙ 다인 그림자 → �
   let llm = fakeLLM({ BLITZ: [PLAN], ACE: [{ ...BUY }] }, PICKS);
   let r = await runResearch(llm, ctx(null), io());
   assert.ok(!llm.calls.includes('ZEN') && llm.calls.includes('ACE'), llm.calls.join(',')); assert.equal(r.zo.ia, null);
-  assert.match(llm.reqs.find(q => q.who === 'ACE').user, /도현 판정: 없음/);
+  assert.match(llm.reqs.find(q => q.who === 'ACE').user, /다인 계획/);
   assert.equal(Z.capRead().n, 1);
   // ⚙ 다인 그림자: 다인이 '안 사기'라도 막지 않음 (그림자) · 도현도 안 부름
   mem.clear();
@@ -135,12 +137,12 @@ test('🔍 다인 못 봄 (⚙ 끔 · 규칙 전) · ⚙ 다인 그림자 → �
   assert.ok(!llm.calls.includes('ZEN') && llm.calls.includes('ACE'), llm.calls.join(',')); assert.equal(r.zo.ia, null); assert.equal(r.decision, 'BUY');
 });
 
-test('🔧 코드 성안 끔이면 성안 계획 지시문에도 도현 판정 없음 (BUY 자리표를 안 보냄)', async () => {
+test('📝 v229 코드 성안 끔이어도 성안 AI 계획은 안 부름 · 다인 계획(실패면 성안 코드 계획)이 실제 계획', async () => {
   mem.clear();
   const llm = fakeLLM({ BLITZ: [PLAN], ACE: [{ ...BUY }] }, PICKS);
-  await runResearch(llm, ctx(inspFake({ 'KRW-AAA': { act: 'B' } })), io());
-  const bl = llm.reqs.find(q => q.who === 'BLITZ');
-  assert.ok(bl); assert.match(bl.user, /도현 판정: 없음/); assert.ok(!/ZEN 판정:/.test(bl.user));
+  const r = await runResearch(llm, ctx(inspFake({ 'KRW-AAA': { act: 'B' } })), io());
+  assert.ok(!llm.calls.includes('BLITZ'), llm.calls.join(',')); assert.ok(llm.calls.includes('INSP'));
+  assert.equal(r.decision, 'BUY'); assert.ok(r.plan.stop_price > 0 && r.plan.stop_price < 1000 && r.plan.target_price > 1000, JSON.stringify(r.plan));
 });
 
 test('⏳ 승우 한도: 답을 받은 결재만 · 대기 작전 결재·눌림 재확인도 셈 · zocap 은 표에 이름 · 다인 기록 x', async () => {
@@ -152,8 +154,8 @@ test('⏳ 승우 한도: 답을 받은 결재만 · 대기 작전 결재·눌림
   await A.recheckWait({ async ask() { return { json: { ...R } }; } }, { cfg: { ...S.DEFAULT_SETTINGS }, weights: {}, agentLessons: () => [] }, w, PICKS[0]);
   assert.equal(Z.capRead().n, 1, '눌림 재확인 승우도 셈');
   await A.recheckWait({ async ask() { return { json: { ...R } }; } }, { cfg: { ...S.DEFAULT_SETTINGS, zenOff: false }, weights: {}, agentLessons: () => [] }, w, PICKS[0]);
-  assert.equal(Z.capRead().n, 1, '⚙ 끔이면 안 셈');
-  assert.match(read('app/js/agents.js'), /if \(!skip && ctx\.cfg\?\.zenOff !== false\) \{ try \{ capTake\(\);/);
+  assert.equal(Z.capRead().n, 2, '📝 v229 ⚙ 칸이 없어져 늘 셈');
+  assert.match(read('app/js/agents.js'), /if \(!skip\) \{ try \{ capTake\(\);/);
   const J = await import('../../app/js/journal.js');
   assert.equal(J.OUTCOME_LABEL.zocap[0], '🧑‍⚖️ 승우 한도');
   const I = await import('../../app/js/inspect.js');
@@ -195,18 +197,15 @@ test('⏳ 승우 하루 40번: 넘으면 확실 후보만 (아니면 토론도 �
   assert.match(read('app/js/zenoff.js'), /save\('zoCap'/);
 });
 
-test('⏱ 성안 타이밍 그림자: 승우 매수 뒤에만 · 기록만 (실제 계획·결정 그대로) · 예산 다 쓰면 안 부름', async () => {
+test('⏱ 성안 타이밍 그림자: 📝 v229 성안이 다인에 합쳐져 회의에선 안 부름 (예전 기록·채점은 그대로) · 예산 다 쓰면 안 부름', async () => {
   mem.clear();
   const SH = { mode: 'pullback', pct: 0.4, wait_min: 12, why: '눌림' };
   const llm = fakeLLM({ BLITZ: [PLAN, SH], ACE: [{ ...BUY }] }, PICKS);
   const r = await runResearch(llm, ctx(inspFake({ 'KRW-AAA': { act: 'B' } }), {}, { style: 'scalp' }), io());
   await A.zoTimingWait();
-  assert.equal(r.decision, 'BUY'); assert.deepEqual(r.plan, PLAN, '실제 계획 그대로');
-  const bl = llm.reqs.filter(q => q.who === 'BLITZ');
-  assert.equal(bl.length, 2); assert.match(bl[1].system, /타이밍 그림자/);
-  const log = Z.timingLog();
-  assert.equal(log.length, 1); assert.equal(log[0].mode, 'pullback'); assert.equal(log[0].pct, 0.4); assert.equal(log[0].wait, 12); assert.equal(log[0].m, 'KRW-AAA');
-  assert.ok(log[0].sp > 0 && log[0].tp > 0);
+  assert.equal(r.decision, 'BUY'); assert.ok(r.plan.stop_price < 1000 && r.plan.target_price > 1000);
+  assert.equal(llm.reqs.filter(q => q.who === 'BLITZ').length, 0, '성안 AI 안 부름');
+  assert.equal(Z.timingLog().length, 0, '그림자 기록 없음');
   // 예산 다 씀 → 안 부름
   const l2 = { calls: 0, async ask() { this.calls++; return { json: SH }; } };
   assert.equal(await A.zoTiming(l2, { cfg: { aiDailyBudgetKRW: 100 }, day: { aiKRW: 100 } }, PICKS[0], PLAN), null); assert.equal(l2.calls, 0);
@@ -215,7 +214,7 @@ test('⏱ 성안 타이밍 그림자: 승우 매수 뒤에만 · 기록만 (실�
   const l3 = fakeLLM({ BLITZ: [PLAN, SH], ACE: [{ decision: 'HOLD', confidence: 40, summary: '관망', risk_codes: ['sell_pressure'] }] }, [PICKS[0]]);
   await runResearch(l3, ctx(inspFake({ 'KRW-AAA': { act: 'B' } }), { snap: { picks: [PICKS[0]], market: {} } }, { style: 'scalp', maxReview: 1 }), io());
   await A.zoTimingWait();
-  assert.equal(l3.reqs.filter(q => q.who === 'BLITZ').length, 1); assert.equal(Z.timingLog().length, 0);
+  assert.equal(l3.reqs.filter(q => q.who === 'BLITZ').length, 0); assert.equal(Z.timingLog().length, 0);
 });
 
 test('⏱ 성안 그림자 채점: 지금 · 눌림 (오면 그 값 · 안 오면 0) · 돌파', () => {
@@ -299,15 +298,14 @@ test('🗣 숫자 토론 성적·적중률은 DEB 줄(도현 빼기 뒤)의 dc �
   assert.match(en, /if \(r\.zo\) J\.recordPrediction\(\{[^\n]*src: 'DEB'/); assert.match(en, /r\.zen && !r\.zen\.skipped && !r\.zen\.zo\) J\.recordPrediction/);
 });
 
-test('📣 예전 기록이 도현이 확실히 낫다면 하루 한 번 알림 (자동으로 안 바꿈)', () => {
+test('📣 예전 기록이 도현이 확실히 낫다는 알림은 📝 v229 부터 안 띄움 (도현 길 없음 · 설정 그대로)', () => {
   mem.clear();
   const said = [], e = { cfg: { zenOff: true }, ui: { say: (a, t) => said.push(t) } };
   const J = { preds: () => pastFixture(-1) };
   // preds 는 journal 에서 읽음 → 저장소에 넣음
   S.save('preds', J.preds());
   const t = Z.methods.zoNotice.call(e, Date.parse('2026-12-22T03:00:00Z'));
-  assert.match(t, /도현이 다인보다 확실히 더 잘 걸렀어요/); assert.equal(said.length, 1);
-  assert.equal(Z.methods.zoNotice.call(e, Date.parse('2026-12-22T05:00:00Z')), null, '같은 날 두 번 안 함');
+  assert.equal(t, null, '📝 v229 도현 길이 없어져 \'도현을 다시 켜라\' 알림은 안 띄움'); assert.equal(said.length, 0); assert.equal(Z.ZO_NOTICE_OFF, true);
   assert.equal(e.cfg.zenOff, true, '설정은 그대로');
 });
 

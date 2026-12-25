@@ -67,7 +67,7 @@ test('Batch 교훈이 실패하면 바로 호출로 다시 씀 (조용히 버리
   const lessons = []; e.applyReflect = r => lessons.push(r.lesson);
   S.save('reflectQ', [{ batchId: 'b1', at: Date.now(), info: { date: 'd', market: 'KRW-X', outcome: 'win' }, trade: { market: 'KRW-X', pnlPct: 1 } }]);
   await e.pollReflect(Date.now() + 1e9);
-  assert.deepEqual(calls, ['ZEN']); assert.deepEqual(lessons, ['교훈 하나']);
+  assert.deepEqual(calls, ['INSP']); assert.deepEqual(lessons, ['교훈 하나']); // 📝 v229 교훈 비용은 다인 몫
   assert.equal(S.load('reflectQ', []).length, 0);
 });
 

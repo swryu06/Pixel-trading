@@ -268,14 +268,14 @@ test('💰 엔진: 다인이 거른 회의는 안 삼 · 결과 insp · 30분 �
   assert.equal(J.OUTCOME_LABEL.insp[0], '🔍 감사로 안 삼', '거부 + 다인 🪝 대기 가격 안 옴 (거부만은 아님)');
 });
 
-test('🧾 다인은 AI 직원이 아님: 동료 명단·AI 호출·성적표·비용표에 없음 · 콘솔 역할 감사관 · 화면 연결', async () => {
-  assert.deepEqual(NAMES.INSP, ['다인', '감사관']);
+test('🧾 다인: 동료 명단·성적표엔 없음 · 📝 v229 매매 계획 AI(who INSP · 비용표엔 다인 몫) · 콘솔 역할 감사관·매매 계획 · 화면 연결', async () => {
+  assert.deepEqual(NAMES.INSP, ['다인', '감사관 · 매매 계획']);
   assert.doesNotMatch(rosterKo(), /INSP|다인/);
   const ag = read('js/agents.js'), main = read('js/main.js'), office = read('js/office.js'), idx = read('index.html');
-  assert.doesNotMatch(ag, /who: 'INSP'/, '다인은 AI 를 안 부름');
-  assert.match(ag, /INSP: '감사관'/);
+  assert.match(ag, /who: 'INSP'/, '📝 v229 다인 계획은 AI');
+  assert.match(ag, /INSP: '감사관 · 매매 계획/);
   assert.match(main, /'WATCH', 'INSP', 'ACE', 'CHIEF'\]/, '직원 카드: 다인 다음 승우');
-  assert.match(main, /k === 'INSP' \? '코드 · AI 0원'/);
+  assert.match(main, /k === 'INSP' \? `감사 코드 · 계획 AI 오늘/);
   assert.match(office, /INSP: \{ kind: 'visor'/); assert.match(office, /INSP: \[214, 74\]/, '회의 자리');
   assert.match(idx, /<h2>🔍 감사관 다인 \(코드 · 0원\)<\/h2>/);
   assert.match(read('sw.js'), /^const V = 'pt-v228.16';$/m);

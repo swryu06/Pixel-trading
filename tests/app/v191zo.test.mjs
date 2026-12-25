@@ -85,8 +85,9 @@ test('🧑‍⚖️ 켬/끔: 끄면 도현 다시 자리에 · 다인은 예전 
 
 test('🧑‍⚖️ 화면: 직원 카드·직무표에서 빠짐 · ⚙ 저장·다른 창 맞춤 · 기록 키는 그대로 · 매도 회의엔 도현 없음', () => {
   const m = read('app/js/main.js');
-  assert.match(m, /const crewList = \(\) => \(zoUi\(\) \? CREW\.filter\(k => k !== 'ZEN'\) : CREW\);/);
-  assert.match(m, /jobRows\(engine\.cfg, jobCtx\(\)\)\.filter\(r => !\(zoUi\(\) && r\.key === 'ZEN'\)\)/);
+  assert.match(m, /const crewList = \(\) => \(zoUi\(\) \? CREW\.filter\(k => k !== 'ZEN' && k !== 'BLITZ'\) : CREW\);/); // 📝 v229 성안도 다인에 합침
+  assert.match(m, /jobRows\(engine\.cfg, jobCtx\(\)\)\.filter\(r => !\(zoUi\(\) && \(r\.key === 'ZEN' \|\| r\.key === 'BLITZ'\)\)\)/);
+  assert.match(m, /function zoUi\(\) \{ return true; \}/);
   assert.match(m, /office\.setZenOff\(zoUi\(\)\); \/\/ 🧑‍⚖️ v191/);
   assert.equal((m.match(/if \(office\.setZenOff\(zoUi\(\)\)\) renderJobs\(\);/g) || []).length, 2);
   assert.match(m, /say: \(who, text\) => \{ text = koNames\(text\); office\.say\(who, redact\(text\)\); pushLog\(who, text\);/, '기록은 도현 키 그대로');

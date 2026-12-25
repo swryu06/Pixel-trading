@@ -290,7 +290,7 @@ export class LLM {
   }
   // schema 가 있으면 JSON 으로 받습니다. tools 가 있으면(웹 검색) 텍스트로 받습니다.
   // who: 직원 이름. ⚙에서 직원별로 고른 모델이 있으면 그걸 씁니다 (자료 수집 직원만)
-  async ask({ system, user, schema, effort = 'medium', tools, maxTokens = 16000, tier, who, model: force, noThink = false, shared = '', lead = '', fix = '', side = false, aceCache = false, tierEffort = null }) { // 🔧 v199 side: 복기·잡담·보고·교훈 (하루 예산의 곁 일 몫으로 셈)
+  async ask({ system, user, schema, effort = 'medium', tools, maxTokens = 16000, tier, who, model: force, noThink = false, think = '', timeoutMs = 0, shared = '', lead = '', fix = '', side = false, aceCache = false, tierEffort = null }) { // 🧠 v229 think 'adaptive': 깊게 생각 (리스크 팀 Haiku) · timeoutMs: 이 요청만 시간 초과 // 🔧 v199 side: 복기·잡담·보고·교훈 (하루 예산의 곁 일 몫으로 셈)
     if (srvView()) throw new Error('srv-view'); // ☁️ v228 서버 모드: 이 폰은 AI 를 안 부름 (돈이 두 번 나가지 않게)
     let model = this.modelFor(who, tier, force);
     if (!this.client) throw new Error('Claude API 키가 없습니다');
@@ -312,8 +312,8 @@ export class LLM {
       const drop = () => { const x = dropUSD(model, { system, messages }); usd += x; tok.netDrop = (tok.netDrop || 0) + 1; tok.dropUSD = +((tok.dropUSD || 0) + x).toFixed(6); };
       let effTry = false, effTryM = null; // 🔧 v226.34 고침 1: 이유를 모르는 400 → 이 요청만 깊이 칸 없이 한 번 (그게 되면 그때만 이번 실행 동안 뺌)
       let sent = {}; // 🔧 v226.17 검사: 이번에 실제로 보낸 선택 칸 (400 이 어느 칸 때문인지 고를 때)
-      const req = () => { const d = this.dropped(model), th = noThink && !d.has('thinking') ? thinkOff(model) : {};
-        sent = { thinking: !!th.thinking, fallbacks: fbOn(model, !!th.thinking) && !d.has('fallbacks'), effortMsg: !!tE && !d.has('effortMsg') && !effTry };
+      const req = () => { const d = this.dropped(model), th = d.has('thinking') ? {} : noThink ? thinkOff(model) : think === 'adaptive' ? { thinking: { type: 'adaptive' } } : {};
+        sent = { thinking: !!th.thinking, fallbacks: fbOn(model, noThink && !!th.thinking) && !d.has('fallbacks'), effortMsg: !!tE && !d.has('effortMsg') && !effTry };
         const oc = tE ? { ...output_config, effort: sent.effortMsg ? EFFORT_PIN : tE } : output_config; // 🧠 v226.34 맨 위 effort 고정 (캐시 앞부분 그대로)
         const msgs = sent.effortMsg ? [...messages, { role: 'system', content: [], output_config: { effort: tE } }] : messages; // 깊이는 맨 끝 한 칸 (이 답에만)
         const betas = [...(sent.fallbacks ? ['server-side-fallback-2026-07-01'] : []), ...(sent.effortMsg ? [EFFORT_BETA] : [])];
@@ -323,7 +323,7 @@ export class LLM {
         ...th,
         // 생각을 끈 요청(between_tools)은 대체 모델이 못 받을 수 있어 대체 모델 없이 보냄 (실패하면 코드 규칙으로)
         ...(betas.length ? { betas } : {}), ...(sent.fallbacks ? { fallbacks: 'default' } : {}),
-      }, { timeout: this.timeoutMs ?? llmTimeout(maxTokens, !!tools) }); }; // ⏱ v226.15 시간 초과 (긴 답·웹 검색은 더 기다림)
+      }, { timeout: timeoutMs > 0 ? timeoutMs : this.timeoutMs ?? llmTimeout(maxTokens, !!tools) }); }; // ⏱ v226.15 시간 초과 (긴 답·웹 검색은 더 기다림)
       // 🧠 v226.17 실패하면 고칠 수 있는 것만 고쳐 다시 (최대 4번): 거절된 선택 칸 빼기 · 5.6 못 씀 → 5.5 · Fable 못 씀 → Opus · 혼잡 → 5.5 · 막힌 사이트 빼기
       for (let k = 0; ; k++) {
         try { res = await withNetRetry(req, this.netWaits, drop); break; }
@@ -335,7 +335,7 @@ export class LLM {
           // 🧠 v226.34 깊이 칸을 보냈는데 이유를 모르는 400 → 깊이 칸부터 빼고 한 번 더 (맨 위 effort 로 같은 깊이 · 회의가 400 으로 멈추지 않게)
           //  🔧 v226.34 고침 1: 이유를 모르는 400 은 이 요청만 빼 봄 (바로 이번 실행 동안 빼면 상관없는 400 하나로 깊이가 맨 위 effort 로 가서 깊이가 바뀔 때마다 캐시가 깨짐)
           if (!p && sent.effortMsg && e?.status === 400 && !isCreditErr(e) && !(isFable(model) && fableUnavailable(e)) && !(is56(model) && modelUnavailable(e)) && !blockedFrom(e.message).length) { effTry = true; effTryM = model; continue; }
-          if (p) { this.dropParam(model, p); continue; } // 이 모델엔 이번 실행 동안 그 칸을 안 보냄
+          if (p) { this.dropParam(model, p); if (p === 'thinking' && think && !noThink) { try { this.onWarn('⚠ 깊게 생각(adaptive)을 이 모델이 안 받아 빼고 보냈어요', `${model}: ${emsg(e).slice(0, 120)}`); } catch { /* 알림만 */ } } continue; } // 이 모델엔 이번 실행 동안 그 칸을 안 보냄 · 🧠 v229 깊게 생각이 빠지면 한 번 알림
           if (is56(model) && modelUnavailable(e)) { this.down56(model, e); model = DOWN56[model]; continue; }
           if (isFable(model) && fableUnavailable(e) && !blockedFrom(e.message).length) { // 🧠 Fable 을 못 씀 → 이번 실행 동안 Opus 로 (같은 요청 한 번 더)
             this.fableBad = String(e.message || e).slice(0, 120); model = this.modelFor('', '', FABLE_BACKUP); output_config = { ...output_config, effort: effort0 };

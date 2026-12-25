@@ -120,13 +120,13 @@ const MEET = { BULL: [122, 96], BEAR: [240, 96], ZEN: [180, 74], INSP: [214, 74]
 // 🧑‍⚖️ v191 도현 자리 없앰 (⚙ zenOff 켬): 리서치팀은 강혁·동헌 위 · 다인이 아래 가운데 (강혁·동헌 책상 사이 틈 바로 밑) · 회의 땐 다인이 가운데
 export function layout(zo) {
   if (!zo) return { seats: SEATS, meet: MEET, routeUp: ROUTE_UP, desk: DESK };
-  const seats = { ...SEATS, INSP: [313, 278] }; delete seats.ZEN; // 가운데(309)에서 살짝 오른쪽: 왼쪽 '리서치팀' 표지판과 띄움
+  const seats = { ...SEATS, INSP: [313, 278] }; delete seats.ZEN; delete seats.BLITZ; // 가운데(309)에서 살짝 오른쪽: 왼쪽 '리서치팀' 표지판과 띄움 · 📝 v229 성안 자리도 없음 (다인에 합침)
   const meet = { BULL: MEET.BULL, BEAR: MEET.BEAR, INSP: [180, 74] };
-  const desk = { ...DESK, INSP: { wide: 36, paper: true } }; delete desk.ZEN;
+  const desk = { ...DESK, INSP: { wide: 36, paper: true } }; delete desk.ZEN; delete desk.BLITZ;
   return { seats, meet, routeUp: { INSP: [[313, 240], [309, 240], [309, LANE2]] }, desk };
 }
-// 말·일·서류를 받을 사람 (도현이 없으면 다인이 대신 말함 · 기록 키는 그대로)
-export const zoWho = (zo, k) => (zo && k === 'ZEN' ? 'INSP' : k);
+// 말·일·서류를 받을 사람 (도현이 없으면 다인이 대신 말함 · 📝 v229 성안 몫도 다인 · 기록 키는 그대로)
+export const zoWho = (zo, k) => (zo && (k === 'ZEN' || k === 'BLITZ') ? 'INSP' : k);
 const tagX = (x, w) => Math.max(3, Math.min(W - 3 - w, Math.round(x - w / 2)));
 const LANE2 = 154, LANE3 = 306, AISLE = 240, DOOR = [158, 128];
 // 📡 매도 회의 (지훈 + 리스크팀 태오·서진·민호): 리스크팀 원탁에 넷이 둘러앉음 (지훈은 위, 태오 왼쪽, 민호 오른쪽, 서진 아래)
@@ -589,10 +589,12 @@ export class Office {
   setZenOff(on) {
     on = !!on; if (on === this.zo) return false;
     this.zo = on; this.L = layout(on);
-    const b = this.bubbles.ZEN; if (b) { b.remove(); delete this.bubbles.ZEN; }
-    if (on) delete this.people.ZEN; else this.addPerson('ZEN');
+    for (const g of ['ZEN', 'BLITZ']) { // 📝 v229 성안도 (다인에 합침)
+      const b = this.bubbles[g]; if (b) { b.remove(); delete this.bubbles[g]; }
+      if (on) delete this.people[g]; else this.addPerson(g);
+    }
     for (const [k, p] of Object.entries(this.people)) {
-      if (p.busySrc.delete('ZEN')) p.busy = p.busySrc.size > 0; // 도현 몫 일은 내려놓음
+      const d1 = p.busySrc.delete('ZEN'), d2 = p.busySrc.delete('BLITZ'); if (d1 || d2) p.busy = p.busySrc.size > 0; // 도현·성안 몫 일은 내려놓음
       if (!p.atMeet && !p.atSell) { [p.x, p.y] = this.L.seats[k]; p.path = []; p.away = null; p.hidden = false; p.atReview = null; continue; } // 🚶 산책 중이던 사람도 새 자리로
       if (p.atMeet && this.L.meet[k]) { p.path = [this.L.meet[k].slice()]; continue; }
       if (p.atMeet) { p.atMeet = false; p.path = [this.L.seats[k].slice()]; }
@@ -886,8 +888,8 @@ export class Office {
     return 'idle';
   }
   burst(kind) {
-    const who = kind === 'lose' || kind === 'buy' ? this.people.BLITZ : this.people.ACE;
-    this.fx.burst(who.x, who.y - 36, kind);
+    const who = (kind === 'lose' || kind === 'buy' ? this.people[this.who('BLITZ')] : null) || this.people.ACE; // 📝 v229 성안이 없으면 다인 (없으면 승우)
+    if (who) this.fx.burst(who.x, who.y - 36, kind);
   }
   alert(ms = 60000) { this.alertUntil = this.t + ms; }
   toss(from, to, perEach = 2) {
