@@ -111,7 +111,7 @@ import { methods as v206Methods } from './v206.js'; // 🎯⏳🔍 v206 확신�
 import { methods as csMethods } from './chartsig.js'; // ⚡ v205 차트 신호 → 매매
 import { methods as yrMethods } from './yeartest.js'; // 📈 v189 1년 시험 (차트 받기 · 비슷한 장면 · 이중 시험 · 엿보기 검사) // 🐘 v186 큰 코인 4시간 길
 import { methods as dcaMethods, dcaInit } from './bigdca.js'; // 🐘 v187 큰 코인 나눠 사기
-import { methods as sspMethods } from './scalpsplit.js'; // ✂ v226.26 스캘핑 나눠 사기 (그림자 먼저 · 증명되면 실전)
+import { methods as sspMethods, sspOrderNo } from './scalpsplit.js'; // ✂ v226.26 스캘핑 나눠 사기 (그림자 먼저 · 증명되면 실전)
 import { methods as v183Methods } from './v183.js'; // 🚦📰 v183 토론 전 살 수 있나 확인 · 기찬 뉴스 재사용 숫자
 import { ensureNo, nextNo, tSuf, mTag, tTag } from './shortid.js'; // 🧾 v226.11 매매·회의 짧은 번호 (T-12 · M-34)
 import { SPLIT as CN_SPLIT } from './consensus.js'; // 🤝 v180 의견 갈림 조심 크기 // 🏆🤝 v180 알고리즘 토너먼트 · 합의실 (코드 · AI 0원) // 🎯 v179 기대 수익 관문 (점수 → 비용 뺀 기대 수익 · 그림자 → 엄격한 증명 뒤)
@@ -454,7 +454,7 @@ export class Engine {
       return 'target';
     }
     if (pos.dca) this.dcaWatch?.(pos, px)?.catch?.(() => {}); // 🐘 v187 나눠 사기 2·3차 (기다리지 않음 · 손절·목표 다음)
-    if (pos.ssp?.live) this.sspWatch?.(pos, px)?.catch?.(() => {}); // ✂ v226.26 스캘핑 나머지 반 (기다리지 않음 · 손절·목표 다음)
+    if (pos.ssp?.live) this.sspWatch?.(pos, px)?.catch?.(() => {}); else if (pos.ssp) this.sspShadow?.(pos); // ✂ v226.26 · 🔧 고침 6: 그림자 손절선 기록 스캘핑 나머지 반 (기다리지 않음 · 손절·목표 다음)
     if (pos.scalp && !pos.big4 && pos.target > 0 && px >= pos.target && !pos.ran && !pos.met?.target && !this.sellBusy?.has(pos.id)) {
       if (!(pos.maxPx >= px)) pos.maxPx = px;
       this.sellMeeting(pos, 'target', px).catch(e => this.log(`매도 회의 오류: ${e.message}`));
@@ -800,6 +800,7 @@ export class Engine {
         if (pos.split && nowMs >= pos.split.at && !this.closing?.has(pos.id)) await this.splitFill(pos, px);
         const why = checkExit(pos, px, ph, this.cfg);
         if (!why && pos.dca) await this.dcaWatch?.(pos, px, nowMs); // 🐘 v187 나눠 사기 2·3차 (파는 중·손절이면 안 삼)
+        if (pos.ssp && !pos.ssp.live) this.sspShadow?.(pos, nowMs); // 🔧 v226.26 고침 6: 그림자 손절선 기록 (채점만)
         if (pos.ssp?.live && pos.ssp.st === 'wait') { if (why && why !== 'trail') this.sspEnd?.(pos, 'exit', nowMs); else this.sspWatch?.(pos, px, nowMs)?.catch?.(() => {}); } // ✂ v226.26 나머지 반 (20분 지나면 끝 · 팔 이유가 있으면 끝 · 기다리지 않음) · 🔧 고침 5: 'trail' 은 손절선만 올림 (팔지 않음) → sspWatch 가 'be' 로 끝내고 말함
         if (!why && await this.staleExit?.(pos, px, nowMs, gapMs)) continue; // 😴 v202 제자리 정리 (팔 이유가 없을 때만 · 🐘·직접 주문 안 함)
         if (!why) { if (!pos.big4 && !this.sellBusy?.has(pos.id)) this.softWatch(pos, px).catch(() => {}); continue; } // 🐘 4시간 계획 보유는 약한 신호 매도 회의 안 함 (그림자로 증명한 계획 그대로)
@@ -1005,6 +1006,7 @@ export class Engine {
     if (this.st.day?.blocked) return this.st.day.blocked;
     const base = this.st.day?.startEquity || this.equity();
     if ((this.st.day?.realized || 0) + this.dayUnreal() <= -base * this.cfg.dailyLossPct / 100) return `오늘 손실 한도 -${this.cfg.dailyLossPct}% 도달`;
+    if (plan.ssp) { const sp = this.st.positions?.find(p => p.id === plan.posId); const w = sspOrderNo(plan.ssp, this.pxFresh(m, 15e3), sp?.stop); if (w) return w; } // ✂ v226.26 고침 6: 나머지 반 · 기다린 사이 20분·값 띠·손절선 다시
     const au = this.st.auto;
     if (au?.on && au.maxBuys && (au.bought || 0) + (plan.autoN > 0 ? 1 : 0) > au.maxBuys) return `오토 모드 매수 ${au.maxBuys}번을 다 씀`;
     return '';

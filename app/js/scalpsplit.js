@@ -95,17 +95,23 @@ export function sspHold(bars, o = {}) {
   if (!Array.isArray(bars) || !(e0 > 0) || !(trig > 0) || !fin(stop) || !(d > 0)) return null;
   const near = e0 * (1 - d * SSP.chaseK / 100), until = fin(+o.until) ? +o.until : +o.at + SSP.waitMin * MIN;
   const bs = bars.map(b => ({ s: barStart(b), low: +b.low, high: +b.high, close: +b.close })).filter(b => fin(b.s) && b.s >= +o.at && fin(b.low) && fin(b.close)).sort((a, b) => a.s - b.s);
-  let touch = -1, low = Infinity, got = null;
+  // 🔧 v226.26 고침 6: o.stops = [[때, 손절선]] (그림자 · 산 뒤 올라간 손절선 기록) → 봉 끝 때의 손절선으로 실전과 같은 규칙
+  //  (손절 닿음은 지금까지 가장 낮은 값 · 자리 d 가 손절 폭 × 0.6 이상이거나 자리가 손절선 아래면 거기서 끝 'be' · 종가는 손절선보다 d × 0.4 % 넘게 위)
+  const stops = Array.isArray(o.stops) ? o.stops.filter(x => fin(+x?.[0]) && +x[1] > 0) : [];
+  const stopAt = t => stops.reduce((m, x) => (+x[0] <= t && +x[1] > m ? +x[1] : m), stop);
+  let touch = -1, low = Infinity, mn = Infinity, got = null;
   for (let i = 0; i < bs.length; i++) {
-    const b = bs[i], end = b.s + MIN;
+    const b = bs[i], end = b.s + MIN, sc = stopAt(end);
     if (end > until) break;
-    if (b.low <= stop) return { stop: end };
+    mn = Math.min(mn, b.low);
+    if (mn <= sc) return { stop: end };
+    if (!(trig > sc) || !(d < SSP.dStop * (1 - sc / e0) * 100)) return { touch: touch >= 0, be: end };
     if (touch < 0 && b.low <= trig) touch = i;
     if (touch < 0) continue;
     low = Math.min(low, b.low);
     const hl = i > touch && b.low > bs[i - 1].low && bs[i - 1].s === b.s - MIN; // 1분 저점이 높아짐 (이어진 봉)
     const c5 = end % FIVE === 0 && b.close >= trig;                              // 5분봉이 자리 위로 마감 (이 봉이 5분봉의 마지막 1분)
-    if ((hl || c5) && b.close <= near && b.close > stop) { got = { t: end, px: b.close, low, why: c5 ? '5분봉 마감' : '1분 저점↑' }; if (!o.last) return got; }
+    if ((hl || c5) && b.close <= near && (b.close / sc - 1) * 100 >= d * SSP.stopGapK) { got = { t: end, px: b.close, low, why: c5 ? '5분봉 마감' : '1분 저점↑' }; if (!o.last) return got; }
   }
   return got || { touch: touch >= 0 };
 }
@@ -121,6 +127,18 @@ export function sspBookOk(ob, krw) {
 export function sspAvgAfter(pos, krw, px, feePct = 0) {
   const q = krw * (1 - feePct / 100) / px, qty = pos.qty + q, cost = pos.cost + krw, avg = (pos.entry * pos.qty + px * q) / qty;
   return { avg, qty, cost, stopPct: (1 - pos.stop / avg) * 100 };
+}
+
+// 🔧 v226.26 고침 6: 주문 직전 다시 (broker.buy 가 호가 관문·잔고를 기다린 사이 📵·앱 멈춤으로 20분이 지나거나 값이 띠를 벗어나면 안 삼)
+//  g = { until, maxPx(첫 값 × (1 − d/2)), gapK(d × 0.4 %) } · px = 신선한 값(15초 안 · 모르면 0) · stop = 지금 손절선 → '' | 안 사는 이유
+export const sspGuard = s => ({ until: +s.until, maxPx: +s.e0 * (1 - s.d * SSP.chaseK / 100), gapK: +s.d * SSP.stopGapK });
+export function sspOrderNo(g, px, stop, now = Date.now()) {
+  if (!g) return '';
+  if (!(now < +g.until)) return '✂ 나머지 반 20분이 지남';
+  if (!(+px > 0)) return '✂ 지금 값을 모름';
+  if (+px > +g.maxPx) return '✂ 값이 올라 자리 근처가 아님 (따라 안 삼)';
+  if (!(+stop > 0) || (+px / +stop - 1) * 100 < (+g.gapK || 0)) return '✂ 손절선에 너무 가까움';
+  return '';
 }
 
 // ── ③ 짝 채점 (순수) ─────────────────────────────────────────────────────
@@ -140,7 +158,7 @@ export function sspScore(x = {}) {
   const t0 = Math.min(...(Array.isArray(x.bars) ? x.bars : []).map(barStart).filter(fin));
   if (!fin(t0) || t0 > sp.at + 2 * MIN) return null; // 산 때 둘레 1분봉이 없음 (너무 오래 들고 있었음 등) → 모름
   const cut = Math.min(fin(+x.exitAt) ? +x.exitAt : Infinity, fin(+x.outAt) ? +x.outAt : Infinity); // 🔧 v226.26 고침 5: 일부를 먼저 판 때(회의 절반·분할 익절·일부 체결)까지만 · 실전도 그때 나머지 반을 끝냄 (exit)
-  const h = sspHold(x.bars, { at: sp.at, trig: sp.trig, stop: +x.stop > 0 ? +x.stop : sp.e0 * (1 - (sp.sp || 1) / 100), e0: sp.e0, d: sp.d, until: Math.min(sp.until, cut) });
+  const h = sspHold(x.bars, { at: sp.at, trig: sp.trig, stop: +x.stop > 0 ? +x.stop : sp.e0 * (1 - (sp.sp || 1) / 100), e0: sp.e0, d: sp.d, until: Math.min(sp.until, cut), stops: sp.stops }); // 🔧 고침 6: 올라간 손절선 (실전과 같은 규칙)
   if (h == null) return null;
   if (!h.t) return { one: r3(pct), split: r3(half * pct), nl: 1 };
   const q = h.px, qf = q * (1 + slip / 100), avg = 2 / (1 / sp.e0 + 1 / qf); // 같은 금액 두 번 → 평균 = 조화 평균 (두 번째도 시장가 미끄러짐)
@@ -324,6 +342,15 @@ export const methods = {
       })).finally(() => { this.sspPendBusy = false; });
     } catch { this.sspPendBusy = false; return null; }
   },
+  // 🔧 v226.26 고침 6: 그림자도 20분 안에 올라간 손절선(추적·🧱 벽·본전)을 기록 → 채점이 실전과 같은 손절선·'be' 끝·손절선 틈 규칙 (매매와 무관)
+  sspShadow(pos, now = Date.now()) {
+    try {
+      const s = pos?.ssp;
+      if (!s || s.live || s.st !== 'shadow' || !(now < s.until) || !(+pos.stop > 0)) return;
+      const ss = s.stops || [], last = ss.length ? +ss[ss.length - 1][1] : 0;
+      if (+pos.stop > Math.max(last, +pos.initStop || 0) + 1e-12 && ss.length < 40) s.stops = [...ss, [now, +pos.stop]];
+    } catch { /* 채점만 */ }
+  },
   sspEnd(pos, why, now = Date.now()) {
     const s = pos?.ssp;
     if (!s?.live || s.st !== 'wait') return;
@@ -401,7 +428,7 @@ export const methods = {
     // 🔧 v226.26 고침 1: 주문 보내기 전에 '사는 중(buy)' 으로 저장 · 앱이 주문 중에 꺼졌다 켜져도 'wait' 가 아니라 다시 안 삼 (결과는 💾 settleIntents 가 posId 로 합치고 done 으로)
     const sent = Date.now(); for (const o of new Set([s, cur0.ssp].filter(Boolean))) Object.assign(o, { st: 'buy', sent }); this.save();
     try {
-      const f = await this.broker.buy(this.st, pos.market, krw, px, { posId: pos.id, stopPct, targetPct: tp, scalp: true, name: pos.name, ...(pos.via ? { via: pos.via } : {}) });
+      const f = await this.broker.buy(this.st, pos.market, krw, px, { posId: pos.id, stopPct, targetPct: tp, scalp: true, name: pos.name, ...(pos.via ? { via: pos.via } : {}), ssp: sspGuard(s) }); // 🔧 고침 6: 주문 직전(engine.orderNo)에 20분·값 띠 다시
       delete pos.adding;
       try { noteFill(pos.market, 'buy', px, f); } catch { /* 측정만 */ }
       const cur = this.liveOf(pos);
