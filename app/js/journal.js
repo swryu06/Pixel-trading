@@ -638,8 +638,9 @@ export function addCache(date, who, u, krw = 0, usd = 0) {
 }
 export function cacheByAgent(fromDate) {
   const all = load('aicache', {}), out = {};
-  for (const [d, m] of Object.entries(all)) if (d >= fromDate) for (const [w, c] of Object.entries(m)) { const o = (out[w] ||= { in: 0, read: 0, wr: 0, n: 0, krw: 0, outKrw: 0, max: 0, days: 0 }); o.days++; o.in += c.in; o.read += c.read; o.wr += c.wr || 0; o.n += c.n; o.krw += c.krw || 0; o.outKrw += c.outKrw || 0; o.max = Math.max(o.max, c.max || 0); }
-  for (const o of Object.values(out)) { o.pct = o.in ? Math.round(o.read / o.in * 100) : null; o.wrPct = o.in ? Math.round(o.wr / o.in * 100) : null; o.outPct = o.krw ? Math.round(o.outKrw / o.krw * 100) : null; }
+  for (const [d, m] of Object.entries(all)) if (d >= fromDate) for (const [w, c] of Object.entries(m)) { const o = (out[w] ||= { in: 0, read: 0, wr: 0, inW: 0, n: 0, krw: 0, outKrw: 0, max: 0, days: 0 }); o.days++; o.in += c.in; o.read += c.read; o.wr += c.wr || 0; if ('wr' in c) o.inW += c.in; o.n += c.n; o.krw += c.krw || 0; o.outKrw += c.outKrw || 0; o.max = Math.max(o.max, c.max || 0); }
+  // 🔧 v226.27 저장 %: 저장 토큰(wr)은 v225.4 부터만 기록 → 기록이 있는 날의 입력으로만 나눔 (예전엔 7일 전체로 나눠 몇 분의 1로 작게 보였음)
+  for (const o of Object.values(out)) { o.pct = o.in ? Math.round(o.read / o.in * 100) : null; o.wrPct = o.inW ? Math.round(o.wr / o.inW * 100) : null; o.outPct = o.krw ? Math.round(o.outKrw / o.krw * 100) : null; }
   return out;
 }
 // 🕛 v226.10 그날(한국 날짜) AI 비용 합계 (지난 날 결산용)

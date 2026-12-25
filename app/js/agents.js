@@ -503,12 +503,14 @@ const NUM_KEYS = [...DEBATE_KEYS], OP_S = { type: 'string', enum: ['>=', '<='] }
 export const NUM_DEBATE_SCHEMA = obj({ conclusion: str, text: str, claims: arr(obj({ metric: { type: 'string', enum: NUM_KEYS }, op: OP_S, thr: num, and: obj({ metric: { type: 'string', enum: ['none', ...NUM_KEYS] }, op: OP_S, thr: num }) })) });
 // 🗣 강혁·동헌 숫자 토론 요청 (💾 v225.4 캐시 순서: 공통 규칙(lead · 1시간 캐시) → 회의 자료(shared · 5분 캐시) → 직원 머리말 + 역할)
 //  예전: 자료 → [머리말 + 공통 규칙 + 역할] → 강혁이 늘 먼저 자료를 올리느라 캐시 읽기 ≈ 0 (동헌만 읽음). 글 내용은 그대로, 순서만 바꿈
+//  💾 v226.27 fix: 회의 자료가 NUM_GUIDE(숫자표 읽는 법 · 고정 글)로 시작하면 LLM.build 가 떼어 공통 규칙 바로 뒤 1시간 캐시 쪽 블록으로
+//   (남은 자료 블록은 '\n대상: …' 로 시작 → 두 블록을 이으면 예전 [회의 자료] 글과 글자 하나까지 같음 · 블록만 나눔)
 export function numDebateReq(side, ctx, shared) {
   const { head, body } = preambleParts(side, ctx, { blind: true });
   return {
     lead: body + '\n' + NUM_RULE.trim(),
     system: head + '\n' + NUM_ROLE[side],
-    shared,
+    shared, fix: NUM_GUIDE, // 💾 v226.27 build 가 자료가 이 글로 시작할 때만 떼어 1시간 캐시 쪽 블록으로 (자료 글은 그대로)
     user: '회의 자료(숫자표 · 분석 직원 결과)만 보고 당신 쪽 주장을 conclusion · text · claims 로 내세요. 상대 의견은 보지 않습니다.',
     schema: NUM_DEBATE_SCHEMA, effort: 'low', maxTokens: 4000, tier: 'debate', who: side, // 💸 예전 토론과 같은 모델·생각 길이
   };

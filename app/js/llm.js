@@ -201,17 +201,22 @@ export class LLM {
   // 💾 v225.4 lead: 회의 자료(shared)를 나눠 쓰는 직원들이 글자 하나까지 똑같이 받는 고정 지시문 (강혁·동헌 공통 규칙).
   //  자료보다 앞에 두고 1시간 캐시 → 자료를 처음 올리는 쪽(강혁)도 지난 회의의 고정 지시문을 캐시로 읽음
   //  (예전엔 자료가 맨 앞이라 강혁은 늘 저장만 하고 읽은 적이 거의 없었음 · 동헌은 강혁이 올린 자료+규칙을 그대로 읽음)
-  build(system, user, now = Date.now(), shared = '', lead = '') {
+  // 💾 v226.27 fix: 회의 자료(shared) 맨 앞의 고정 설명(숫자표 읽는 법 · 회의마다 글자 하나 안 바뀜). 공통 규칙 바로 뒤 따로 블록 · 1시간 표시를 이 블록 끝으로
+  //  → 강혁도 [공통 규칙 + 고정 설명]까지(≈1,000 토큰)를 캐시로 읽고, 매 회의 새로 저장하는 건 바뀌는 자료만 (이어 붙인 글은 예전과 같음 · 블록만 나눔)
+  build(system, user, now = Date.now(), shared = '', lead = '', fix = '') {
+    // fix 는 회의 자료(shared)의 맨 앞 글: 자료가 fix 로 시작할 때만 떼어 냄 (아니면 예전 그대로 한 블록 · 글은 늘 shared 전체)
+    if (fix && !(typeof shared === 'string' && shared.startsWith(fix) && shared.length > fix.length)) fix = '';
     if (lead && !shared) { system = system ? lead + '\n' + system : lead; lead = ''; } // 🩹 자료 없이 lead 만 오면 지시문에 합침 (빠뜨리지 않음)
     const { stat, moved } = splitSystem(system);
     const L = shared && lead ? splitSystem(lead) : { stat: '', moved: [] };
     for (const [k, t] of this.seen) if (now - t > CACHE_WINDOW) this.seen.delete(k);
-    const fp = stat && !shared ? fingerprint(stat) : L.stat ? fingerprint(L.stat) : '';
+    const fp = stat && !shared ? fingerprint(stat) : L.stat || fix ? fingerprint(fix ? L.stat + '\u0000' + fix : L.stat) : ''; // 고정 설명이 있으면 [규칙 + 설명] 전체가 같아야 hot
     const hot = !!fp && this.seen.has(fp);
     if (fp) { this.seen.set(fp, now); this.seenStore?.save(Object.fromEntries(this.seen)); }
     const h1 = hot ? { cache_control: { type: 'ephemeral', ttl: '1h' } } : {};
-    const top = L.stat ? [{ type: 'text', text: L.stat, ...h1 }] : []; // 1시간 캐시는 5분 캐시보다 앞에 와야 함
-    const head = shared ? [{ type: 'text', text: `[회의 자료]\n${shared}`, cache_control: { type: 'ephemeral' } }] : [];
+    const top = L.stat ? [{ type: 'text', text: L.stat, ...(fix ? {} : h1) }] : []; // 1시간 캐시는 5분 캐시보다 앞에 와야 함
+    const fixed = fix ? [{ type: 'text', text: `[회의 자료]\n${fix}`, ...h1 }] : [];
+    const head = shared ? [...fixed, { type: 'text', text: fix ? shared.slice(fix.length) : `[회의 자료]\n${shared}`, cache_control: { type: 'ephemeral' } }] : [];
     const body = stat ? [{ type: 'text', text: stat, ...(shared ? {} : h1) }] : [];
     const sys = top.length || head.length || body.length ? [...top, ...head, ...body] : undefined;
     moved.push(...L.moved); // 바뀌는 부분 순서는 예전 지시문 순서 그대로 (직원 머리말 → 공통 규칙)
@@ -233,12 +238,12 @@ export class LLM {
   }
   // schema 가 있으면 JSON 으로 받습니다. tools 가 있으면(웹 검색) 텍스트로 받습니다.
   // who: 직원 이름. ⚙에서 직원별로 고른 모델이 있으면 그걸 씁니다 (자료 수집 직원만)
-  async ask({ system, user, schema, effort = 'medium', tools, maxTokens = 16000, tier, who, model: force, noThink = false, shared = '', lead = '', side = false, aceCache = false }) { // 🔧 v199 side: 복기·잡담·보고·교훈 (하루 예산의 곁 일 몫으로 셈)
+  async ask({ system, user, schema, effort = 'medium', tools, maxTokens = 16000, tier, who, model: force, noThink = false, shared = '', lead = '', fix = '', side = false, aceCache = false }) { // 🔧 v199 side: 복기·잡담·보고·교훈 (하루 예산의 곁 일 몫으로 셈)
     let model = this.modelFor(who, tier, force);
     if (!this.client) throw new Error('Claude API 키가 없습니다');
     const effort0 = effort;
     if (isFable(model)) effort = FABLE_STEP[effort] || effort;
-    const built = aceCache && !shared ? this.buildAce(lead ? (system ? lead + '\n' + system : lead) : system, user, Date.now(), cacheReadX(model), model) : this.build(system, user, Date.now(), shared, lead), messages = built.messages; system = built.system; // 💾 v225.5 승우 결재: 앞부분 고정 + 실제 간격으로 캐시 시간 · v225.4 lead 는 회의 자료와 함께 (승우 결재엔 lead 없음 · 혹시 오면 지시문 앞에 합침)
+    const built = aceCache && !shared ? this.buildAce(lead ? (system ? lead + '\n' + system : lead) : system, user, Date.now(), cacheReadX(model), model) : this.build(system, user, Date.now(), shared, lead, fix), messages = built.messages; system = built.system; // 💾 v225.5 승우 결재: 앞부분 고정 + 실제 간격으로 캐시 시간 · v225.4 lead 는 회의 자료와 함께 (승우 결재엔 lead 없음 · 혹시 오면 지시문 앞에 합침)
     let output_config = { effort };
     if (schema) output_config.format = { type: 'json_schema', schema };
     let res, usd = 0, outUSD = 0, swapped = false; const tok = side ? { side: 1 } : {}; const sources = []; const searchErrors = [];
