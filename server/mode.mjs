@@ -43,7 +43,7 @@ export const OFF_APPEND = Object.freeze(['journal', 'lessons', 'outcomes']);
 export const rowAt = x => (plain(x) ? Date.parse(x.at) || +x.at || +x.t || +x.ts || 0 : 0);
 const MSG = {
   held: '폰에 보유·주문이 남아 있어요 · 0개일 때만 서버로 넘어가요',
-  srvheld: '서버에 예전에 산 코인(보유·주문)이 남아 있어요 · 🆘 로 팔거나 빗썸 앱에서 정리한 뒤 켜 주세요',
+  srvheld: '서버에 예전에 산 코인(보유·주문)이 남아 있어요 · 🆘 로 팔거나 빗썸 앱에서 정리한 뒤 켜 주세요 · 이미 정리했다면 빗썸 앱에서 확인한 뒤 서버에서 PT_SRV_EMPTY=1 로 다시 깔고 켜 주세요',
   busy: '다른 전환이 진행 중이에요', nokeys: '서버에 빗썸 키가 없어요 (sudo pt-keys)', notidle: '주문 중이라 잠시 뒤 다시', mismatch: '옮긴 기록이 맞지 않아요 · 다시 보내요',
   need: '빠진 기록이 있어요 · 다시 보내요', changed: '그새 기록이 바뀌었어요 · 다시 받아요', aborted: '이미 취소된 전환이에요', mode: '서버 모드가 이미 그 상태예요',
   old: '서버 앱이 예전 것이에요 (새 앱 받기)', toolarge: '기록이 너무 커요', badsid: '전환 번호가 맞지 않아요', unknown: '서버가 모르는 펜스 파일이에요 (sudo pt-fence off --force)',
@@ -159,6 +159,9 @@ export class ModeCtl {
   on() { return this.flagOn(); }
   // 서버 앱이 매매해도 되나 (비트 있음 · 정체 모를 비트 아님)
   shouldTrade() { return this.flagOn() && this.m.mode === 'on' && !this.m.unknown; }
+  // 🔧 v228 z3회차: 강제로 꺼진 뒤(pt-fence off --force · 끝 확인 안 됨) 낡은 서버 장부를 맞추는 일만 (extsell = 주문 없이 장부만 닫음)
+  //  꺼져 쉬는 중이고 · 전환 중이 아니고 · 서버 보유가 0 으로 확인되지 않았을 때만 (폰이 주인이어도 서버는 주문을 안 냄)
+  bookFix() { const m = this.m; return !this.flagOn() && m.mode === 'off' && m.phase === 'idle' && !m.unknown && !this.inCommit && (!!m.forced || !!this.needVerify || (m.held != null && +m.held !== 0)); }
   summary() {
     const m = this.m;
     return { on: this.flagOn(), sid: m.sid || '', phase: m.phase, step: m.step || '', since: m.at || 0, ...(m.forced ? { forced: true } : {}), ...(m.unknown ? { unknown: true } : {}), ...(m.restored ? { restored: true } : {}), ...(m.err ? { err: m.err } : {}), ...this.offInfo() };
@@ -743,7 +746,7 @@ export class ModeCtl {
       const sid = this.m.sid || '';
       const old = a.filter(x => x.sid !== sid);
       if (old.length) { this.log(`🆘 예전 서버 모드(${old.map(x => x.sid || '-').join(',')})의 맞출 일 ${old.length}건 버림`); a = a.filter(x => x.sid === sid); this.sosSave(a); }
-      if (!a.length || !this.shouldTrade()) return a.length;
+      if (!a.length || !(this.shouldTrade() || this.bookFix())) return a.length;
       for (const x of [...a]) {
         const r = await this.app.cmd('extsell', { m: x.m, at: x.at, ...(x.uuid ? { uuid: x.uuid } : {}) }).catch(e => ({ ok: false, msg: String(e?.message || e).slice(0, 80) }));
         const cur = this.sosList();

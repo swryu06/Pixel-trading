@@ -160,6 +160,9 @@ export function wrapUi(ui, emit, { now = () => Date.now(), office = { meet: null
 // 폰이 보는 보유 P (가격 없음 · 폰이 실시간 시세로 계산)
 const nn = (v, d = 8) => (Number.isFinite(+v) ? +(+v).toFixed(d) : null);
 export const posOf = p => ({ m: p.market, n: p.name || String(p.market || '').replace(/^KRW-/, ''), q: nn(p.qty), e: nn(p.entry), s: nn(p.stop), tg: nn(p.target), via: p.via || 'meet', o: +p.openedAt || Date.parse(p.openedAt) || 0, ...(p.adding ? { add: 1 } : {}) });
+// 🔧 v228 z3회차: 길마다 하루 매수 수 (s2·code·cl·nm·hunt·desk) 도 → 끄기 뒤 폰이 이어받음 (같은 날 길별 한도가 다시 열리지 않게)
+export const LANE_DAY = Object.freeze(['s2', 'code', 'cl', 'nm', 'hunt', 'desk']);
+const laneDay = day => { const o = {}; for (const k of LANE_DAY) { const v = Math.round(+day?.[k] || 0); if (v > 0) o[k] = Math.min(v, 1e4); } return o; };
 export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = false } = {}) {
   const st = engine?.st || {}, cfg = engine?.cfg || {}, day = st.day || {};
   const d = kstDay(now), td = (trades || []).filter(t => t && t.mode === cfg.mode && Number.isFinite(t.pnl) && kstDay(Date.parse(t.at) || 0) === d);
@@ -168,7 +171,7 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     pos: (st.positions || []).map(posOf),
     run: { on: !!engine?.timer, auto: !!st.auto?.on, kill: !!st.kill, noBuy: !!st.kill, exitOnly: !!exitOnly, mode: ['live', 'hand'].includes(cfg.mode) ? cfg.mode : 'paper' },
     // 🔧 z1회차: d·t·ai = 서버 하루 장부 (날짜 · 매수 수 · AI 비용) → 끄기 뒤 폰이 이어받음 (하루 손실 한도·하루 매매 수가 같은 날 0 부터 다시 열리지 않게)
-    day: { d: typeof day.date === 'string' ? day.date : '', t: Math.round(+day.trades || 0), ai: Math.round(+day.aiKRW || 0), real: Math.round(+day.realized || 0), start: Math.round(+day.startEquity || 0), n: td.length, w: td.filter(t => t.pnl > 0).length, sum: Math.round(td.reduce((a, t) => a + t.pnl, 0)) },
+    day: { d: typeof day.date === 'string' ? day.date : '', t: Math.round(+day.trades || 0), ai: Math.round(+day.aiKRW || 0), real: Math.round(+day.realized || 0), start: Math.round(+day.startEquity || 0), ...laneDay(day), n: td.length, w: td.filter(t => t.pnl > 0).length, sum: Math.round(td.reduce((a, t) => a + t.pnl, 0)) },
     eq: nn(eq, 0), cash: nn(st.cash, 0), intents: (st.orderIntents || []).length, down: engine?.down ? String(engine.down.why || engine.down.msg || '빗썸 연결 문제').slice(0, 120) : '',
   };
 }
@@ -358,6 +361,22 @@ export async function offSell(engine, { id = '', dustKrw = 5000 } = {}, { log = 
 // 아무것도 없나: 장부 보유·주문 기록 0 · (실전) 맡은 코인 잔고(가진 양 - 원래 가진 양) 가 먼지 아래 → {ok, held:[m], intents}
 //  🔧 v228 z1회차: bithumb = 장부는 안 보고 빗썸만 (켜기 전 확인: 꺼진 서버 장부에 남은 보유가 빗썸에 정말 있나 · 🆘·빗썸 앱으로 이미 정리됐을 수 있음)
 //   장부 보유·주문 기록의 코인도 빗썸 잔고·미체결로 봄 · 실전이 아니면 (가상) 빗썸에 없음
+// 장부 보유(그 코인)를 산 뒤 빗썸에서 체결된 매도 양 (완료 + 일부 체결 뒤 취소) · 못 읽으면 0 (안전 = 안 팔린 것으로)
+async function soldSince(engine, m) {
+  const ps = (engine.st?.positions || []).filter(p => p?.market === m);
+  const t0 = Math.min(...ps.map(p => +p.openedAt || 0));
+  if (!(t0 > 0) || typeof engine.api?.orders !== 'function') return 0;
+  let q = 0;
+  for (const state of ['done', 'cancel']) {
+    let list; try { list = await engine.api.orders({ market: m, state, limit: 100 }); } catch { return 0; }
+    for (const o of Array.isArray(list) ? list : []) {
+      if (o?.side !== 'ask' || (o.market && o.market !== m)) continue;
+      const at = Date.parse(o.created_at) || 0;
+      if (at >= t0) q += Math.max(0, +o.executed_volume || 0);
+    }
+  }
+  return q;
+}
 export async function offVerify(engine, { markets = [], dustKrw = 5000, bithumb = false } = {}) {
   const st = engine.st || {}, held = new Set();
   const ledger = [...(st.positions || []).map(p => p?.market), ...(st.orderIntents || []).map(x => x?.market)].filter(m => typeof m === 'string');
@@ -376,7 +395,12 @@ export async function offVerify(engine, { markets = [], dustKrw = 5000, bithumb 
     for (const m of ms) {
       // 🔧 v228 z2회차: 장부에 보유가 남은 코인은 '원래 가진 양'(coinBase.base · 대표님이 빗썸 앱에서 판 뒤엔 낡음)으로 덮지 않음
       //  잔고가 장부 양을 아직 덮을 수 있으면 남은 것으로 (안전 · 대표님 것이 같은 코인이면 🆘 로 서버 몫을 팔라고 함)
-      const bal = coinBal(acc, m.slice(4)), lq = lqOf(m), base0 = Math.max(0, +st.coinBase?.[m]?.base || 0);
+      //  🔧 v228 z3회차: 장부 보유를 산 뒤 빗썸에 체결된 매도(🆘·빗썸 앱 · 완료·취소 주문의 체결량)가 장부 양을 덮으면 서버 몫은 팔린 것
+      //   → 원래 가진 양(coinBase.base)과만 비교 (전엔 늘 min(잔고, 장부 양)이 남아 대표님 코인을 다 팔기 전엔 '남음')
+      //   매도 기록을 못 읽거나 모자라면 예전처럼 (안전)
+      const bal = coinBal(acc, m.slice(4)), base0 = Math.max(0, +st.coinBase?.[m]?.base || 0);
+      let lq = lqOf(m);
+      if (lq > 0) lq = Math.max(0, lq - await soldSince(engine, m));
       const base = lq > 0 ? Math.min(base0, Math.max(0, bal - lq)) : base0, extra = Math.max(0, bal - base);
       if (!(extra > 0)) continue;
       let px = +engine.prices?.[m] || 0;
@@ -580,7 +604,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
           }
           case 'pause': if (drained) { drained.kill = true; drained.auto = false; } else if (!st.kill) engine.toggleKill(); break;
           case 'resume': if (drained) { drained.kill = false; break; } if (st.kill) engine.toggleKill(); break;
-          case 'analyze': if (drained || frozen) return { ok: false, msg: '지금은 새 분석을 안 해요 (넘기는 중)' }; if (!engine.timer) start(); Promise.resolve().then(() => engine.cycle(true)).catch(() => {}); return { ok: true, msg: '지금 분석해요', run: runNow() };
+          case 'analyze': if (drained || frozen) return { ok: false, msg: '지금은 새 분석을 안 해요 · 잠깐 새 매수 멈춤 (손절·매도는 그대로)' }; if (!engine.timer) start(); Promise.resolve().then(() => engine.cycle(true)).catch(() => {}); return { ok: true, msg: '지금 분석해요', run: runNow() };
           case 'sell': {
             const p = posBy(String(arg?.m || '')); if (!p) return { ok: false, msg: '그 코인은 보유가 없어요' };
             if (typeof engine.sellNow !== 'function') return { ok: false, msg: '모르는 명령' };

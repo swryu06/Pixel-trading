@@ -52,6 +52,7 @@ export function carryDay(st, srv, today) {
   if (!st || !srv || typeof srv !== 'object' || !srv.d || srv.d !== today) return false;
   const same = st.day && st.day.date === today ? st.day : null, f = v => (Number.isFinite(+v) ? +v : 0);
   st.day = { ...(same || {}), date: today, realized: Math.min(same ? f(same.realized) : Infinity, f(srv.real)), trades: Math.max(same ? f(same.trades) : 0, f(srv.t)), aiKRW: Math.max(same ? f(same.aiKRW) : 0, f(srv.ai)), startEquity: f(same?.startEquity) || f(srv.start), blocked: same?.blocked || '' };
+  for (const k of ['s2', 'code', 'cl', 'nm', 'hunt', 'desk']) { const v = Math.max(same ? f(same[k]) : 0, Math.max(0, Math.round(f(srv[k])))); if (v > 0) st.day[k] = v; else delete st.day[k]; } // 🔧 z3회차: 길별 하루 매수 수도 큰 쪽
   return true;
 }
 // 이 폰 기록을 보유 0 으로 (끄기 뒤 · 팔지 않고 꺼진 뒤 이어서) · 오토 끔 · 주문 기록 · 승인 카드 지움 (날짜별 손익은 그대로 · 끄기 뒤엔 서버의 오늘 장부를 이어받음)
@@ -277,7 +278,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     const bs = el('b-start'); if (bs) { bs.classList.toggle('running', !!run.on); bs.classList.toggle('pending', pend && ['start', 'stop'].includes(V.pend?.cmd)); const t = run.on ? '● 서버 근무 중' : '▶ 서버 근무 시작'; if (bs.textContent !== t) bs.textContent = t; }
     const bk = el('b-kill'); if (bk) bk.classList.toggle('pending', pend && ['pause', 'resume'].includes(V.pend?.cmd));
     const ba = el('b-auto'); if (ba) ba.classList.toggle('pending', pend && V.pend?.cmd === 'auto');
-    const bm = el('bar-msg'); if (bm) { const b = bannerText(); const t = b?.k === 'red' ? b.t : `${VMSG.bar}${run.exitOnly ? ' · 넘기는 중' : run.kill ? ' · ⏸ 새 매수 멈춤' : ''}${V.M.down ? ` · 🚧 ${V.M.down}` : ''}`; if (bm.textContent !== t) bm.textContent = t; }
+    const bm = el('bar-msg'); if (bm) { const b = bannerText(); const t = b?.k === 'red' ? b.t : `${VMSG.bar}${run.exitOnly ? ' · 잠깐 새 매수 멈춤 (손절·매도는 그대로)' : run.kill ? ' · ⏸ 새 매수 멈춤' : ''}${V.M.down ? ` · 🚧 ${V.M.down}` : ''}`; if (bm.textContent !== t) bm.textContent = t; }
     // 보유 '지금 매도' → 서버가 팖
     doc.querySelectorAll?.('[data-sell]')?.forEach(b => { if (String(b.dataset.sell).startsWith('srv:')) b.onclick = () => { B.sell(String(b.dataset.sell).slice(4)); }; });
   }
@@ -287,7 +288,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     if (b.dataset.vw === 'ack') { const m = V.alert?.m; V.alert = null; paint(); link.cmd('ackAudit', m ? { m } : {}).catch(() => {}); return; }
     if (b.dataset.vw === 'resume') { if (!(await resumeStale())) return; paint(); onLeave({ resume: true }); return; }
     if (b.dataset.vw === 'watch') {
-      if (V.stale?.held) { toast('보기만 해요 · 서버가 남긴 코인은 아래에서 팔거나 맡아 주세요'); return; } // 🔧 v228 2회차: 손절을 아무도 안 보는 코인 카드는 안 지움
+      if (V.stale?.held) { toast('보기만 해요 · 서버가 남긴 코인은 아래 🆘 로 팔거나 빗썸 앱에서 정리해 주세요 (이 폰은 맡지 않아요)'); return; } // 🔧 v228 2회차: 손절을 아무도 안 보는 코인 카드는 안 지움
       V.stale = { watch: true }; saveOn({ on: false, stale: true }, ls); toast('보기만 해요 · 이 폰은 매매 안 해요'); V.stale = null; paint(); return;
     }
     // 🔧 v228 2회차: 서버가 코인을 가진 채 꺼진 때(V.stale.held)도 같은 카드 · 서버는 쉬므로 서버에 알릴 것 없음 (sent)
@@ -299,8 +300,11 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
       if (!heldMode && V.sos !== 'arm') { toast('서버가 돌아왔어요 · 서버가 팔게 해 주세요'); break; }
       V.busy = `${p.n || m} 파는 중…`; paint();
       try {
-        const r = await sosSell({ api: engine.api, pos: p, px: engine.prices?.[m] || p.e, log: row => slog.add(heldMode ? { ...row, sent: true } : row), now }); V.busy = r.msg; pushLog('SYS', `🆘 ${p.n || m} ${r.msg}`);
+        // 🔧 v228 z3회차: 판 기록(book)으로 같은 코인을 두 번 팔지 않음 · 카드 사진(since) 뒤 판 양만큼 덜 팖 · 결과 모름이면 다시 안 팖
+        const since = heldMode ? (+loadSrvPos(ls)?.at || 0) : (+V.M.snapAt || +V.M.cachedAt || 0);
+        const r = await sosSell({ api: engine.api, pos: p, px: engine.prices?.[m] || p.e, book: slog, since, log: row => { if (heldMode && row.aid) slog.set(row.aid, { sent: true }); }, now }); V.busy = r.msg; pushLog('SYS', `🆘 ${p.n || m} ${r.msg}`);
         if (heldMode && (r.ok || r.gone) && V.stale?.held) { V.stale.held = V.stale.held.filter(x => x.m !== m); saveHeld(); }
+        if (!heldMode && (r.ok || r.gone)) V.M.pos = (V.M.pos || []).filter(x => x.m !== m); // 판 코인은 카드에서 뺌 (서버가 돌아오면 서버 snap 으로 다시 그림)
       } catch (x) { V.busy = `✗ ${String(x?.message || x).slice(0, 80)}`; }
       paint();
     }

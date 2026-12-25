@@ -113,6 +113,18 @@ export function parseCmd(raw) {
   }
 }
 
+// 🔧 v228 z3회차: 크롬이 기록을 잃었나 = 서버 사본(state)이 크롬 디스크의 state 보다 새것인가
+//  앱이 saveState 마다 늘기만 하는 savedAt 을 찍음 (store.js) · 사본은 페이지 메모리에서 1초 뒤 fsync 로 씀 → 크롬이 깨끗이 못 닫히면(브라우저·상자 죽음) 디스크가 최대 ~1분 늦음
+//  전엔 비교할 칸이 없어 앱 보유가 0 개일 때만 되살렸음 (방금 산 코인이 손절 없이 · 방금 판 코인이 유령으로)
+export const stTs = o => { if (!o || typeof o !== 'object') return 0; for (const v of [o.savedAt, o.at]) { const n = typeof v === 'number' ? v : Date.parse(v); if (Number.isFinite(n) && n > 0) return n; } return 0; };
+export function mirrorNewer(a, m) {
+  if (!m || typeof m !== 'object') return false;
+  if (!a || typeof a !== 'object') return true;
+  const tA = stTs(a), tM = stTs(m), pos = o => (Array.isArray(o.positions) ? o.positions.length : 0);
+  if (tA || tM) return tM > tA;
+  return pos(a) === 0 && pos(m) > 0; // 둘 다 시각이 없음 (예전 앱): 예전처럼
+}
+
 // sw.js 의 const V = '...' 읽기
 export function parseSwVersion(text) {
   const m = String(text || '').match(/const\s+V\s*=\s*['"]([^'"]{1,40})['"]/);
@@ -460,7 +472,7 @@ export async function handle(req, ctx) {
           if (c.cmd === 'ackAudit') ctx.ackAudit?.(c.arg.m);
           const buys = BUY_CMDS.has(c.cmd) && !(c.cmd === 'auto' && c.arg?.on === false);
           if (M && (buys || TRADE_CMDS.has(c.cmd))) {
-            if (!M.shouldTrade()) return { ok: false, why: 'mode', msg: '☁️ 서버 모드가 꺼져 있어요' };
+            if (!M.shouldTrade() && !(c.cmd === 'extsell' && typeof M.bookFix === 'function' && M.bookFix())) return { ok: false, why: 'mode', msg: '☁️ 서버 모드가 꺼져 있어요' }; // 🔧 z3회차: 강제 꺼짐 뒤 🆘 매도 → 장부만 맞춤
             if (M.m.phase !== 'idle' && buys) return { ok: false, why: 'busy', msg: '전환 중이라 잠시 뒤 다시' };
           }
           const r = await ctx.bridge.cmd(c.cmd, c.arg ?? null);

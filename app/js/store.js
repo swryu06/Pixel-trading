@@ -859,7 +859,9 @@ lossNull();
 export const settings = () => load('settings', DEFAULT_SETTINGS);
 export const saveSettings = s => save('settings', s);
 export const state = () => load('state', DEFAULT_STATE);
-export const saveState = s => save('state', s);
+// 🔧 v228 z3회차: 저장마다 늘기만 하는 시각(savedAt) → 서버가 크롬이 기록을 잃었나(사본보다 오래됨)를 비교 (runner restoreIfOlder · 전엔 비교할 칸이 없었음)
+let stAt = 0;
+export const saveState = s => { if (!s || typeof s !== 'object' || Array.isArray(s)) return save('state', s); stAt = Math.max(Date.now(), stAt + 1, (+s.savedAt || 0) + 1); return save('state', { ...s, savedAt: stAt }); };
 
 // 보관 정책: Munder Difflin RetentionPolicy 형식 (why 는 그 숫자인 이유)
 export const RETENTION = {

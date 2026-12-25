@@ -9,7 +9,7 @@ import http from 'node:http';
 import os from 'node:os';
 import { readFileSync, writeFileSync, renameSync, existsSync } from 'node:fs';
 import path from 'node:path';
-import { makeBridge, handle, readBody, decideWatch, ebExtra, startRetry, stNeedsDurable, SnapKeep, beatOf, decideUpdate, decideRecycle, cgLimitMB, runAfterOpen, parseSwVersion, secretValues, maskValues, redactValues, stripSecrets, auditCompare, AuditCtl, auditText, CidCache, AUDIT, WATCH, PORT } from './lib.mjs';
+import { makeBridge, handle, readBody, decideWatch, ebExtra, startRetry, stNeedsDurable, SnapKeep, beatOf, decideUpdate, decideRecycle, cgLimitMB, runAfterOpen, mirrorNewer, parseSwVersion, secretValues, maskValues, redactValues, stripSecrets, auditCompare, AuditCtl, auditText, CidCache, AUDIT, WATCH, PORT } from './lib.mjs';
 import { ModeCtl } from './mode.mjs';
 import { Hub } from './stream.mjs';
 import { Mirror } from './mirror.mjs';
@@ -182,8 +182,6 @@ function exclusive(fn) {
   return p;
 }
 
-const tsOf = o => (o && typeof o === 'object' ? Date.parse(o.savedAt) || +o.savedAt || Date.parse(o.at) || +o.at || 0 : 0);
-const posN = o => (o && Array.isArray(o.positions) ? o.positions.length : 0);
 // 크롬이 기록을 잃었나 (앱 state 가 없거나 사본보다 오래됨) → 사본으로 되살림 (켜짐에서만)
 async function restoreIfOlder() {
   const mRaw = mirror.get('state');
@@ -191,8 +189,7 @@ async function restoreIfOlder() {
   const aRaw = await bridge.read('state').catch(() => null);
   if (typeof aRaw === 'string' && mirror.clean('state', aRaw) === mRaw) return false;
   let a = null, m = null; try { a = JSON.parse(aRaw || 'null'); } catch { a = null; } try { m = JSON.parse(mRaw); } catch { m = null; }
-  const tA = tsOf(a), tM = tsOf(m);
-  const older = !a || (tM > tA) || (!tA && !tM && posN(a) === 0 && posN(m) > 0);
+  const older = mirrorNewer(a, m); // 🔧 z3회차: 앱이 저장마다 savedAt 을 찍음 → 크롬 디스크가 사본보다 오래되면 (보유가 있어도) 되살림
   if (!older) return false;
   const items = [];
   for (const k of ['state', 'run', 'journal', 'settings']) { const raw = mirror.get(k); if (typeof raw === 'string') items.push({ k, raw }); }
