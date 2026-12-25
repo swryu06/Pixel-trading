@@ -98,6 +98,7 @@ test('🔍 v226.23 기록 84건 → 90건: 다시 켜지 않아도 다음 도현
   S.save('preds', rows(84));
   const a = I.methods.inspPre.call(self(), B, snapOf(), { zo: 1, stage: 'pre' }, T0 + 100 * H);
   assert.ok(a && !a.none); assert.equal(a.ip.tmp, 1, '84건: 임시 규칙'); assert.match(a.line, /🧮 임시 규칙\(기록 84\/90\)/);
+  assert.ok(Z.auditNote([{ ...a.rec, at: T0 }]).sections[0].items.some(i => /정식 규칙 전 · 문턱 위 기록 84\/90건/.test(i.t)), '판정 노트 n/90건');
   assert.equal(N.loadCal(), null);
   S.save('preds', rows(90)); // 같은 모듈 (다시 켜지 않음) · 회의 자료(snap)만 새로
   const b = I.methods.inspPre.call(self(), B, snapOf(), { zo: 1, stage: 'pre' }, T0 + 101 * H);
@@ -112,7 +113,7 @@ test('🔍 v226.23 기록 84건 → 90건: 다시 켜지 않아도 다음 도현
   assert.equal(c.made, false); assert.deepEqual(JSON.parse(JSON.stringify(c.cal)), old, '150건에 만든 규칙 그대로');
 });
 
-test('🔧 v226.23 고침 1: 정식 규칙이 0개(아무 관계 없는 기록 90건)여도 도현 빼기 회의는 🧮 임시 규칙으로 뻔한 위험을 거름 · 판정 노트는 /90건', () => {
+test('🔧 v226.23 고침 1: 정식 규칙이 0개(아무 관계 없는 기록 90건)여도 도현 빼기 회의는 🧮 임시 규칙으로 뻔한 위험을 거름 · 판정 노트는 0개 · 90건', () => {
   reset();
   let sd = 7; const r = () => { sd = (sd * 1103515245 + 12345) % 2147483648; return sd / 2147483648; };
   const noise = n => Array.from({ length: n }, (_, i) => ({ src: 'TEAM', at: new Date(T0 + i * 61 * 60e3).toISOString(), market: `KRW-C${i % 7}`, total: 3, needBase: 1, xr: +(r() * 2 - 1).toFixed(3), rk: { valX: +(0.5 + r() * 2).toFixed(2) } }));
@@ -121,51 +122,58 @@ test('🔧 v226.23 고침 1: 정식 규칙이 0개(아무 관계 없는 기록 9
   const cal = N.loadCal();
   assert.ok(cal && cal.pv === 1 && cal.rules.length === 0, '90건: 0개 규칙 저장 (고정 · 안 건드림)');
   assert.ok(x && !x.none); assert.equal(x.act, 'N', '호가 차이 0.9% → 안 사기'); assert.equal(x.ip.tmp, 1); assert.equal(x.live, false);
-  assert.match(x.line, /🧮 임시 규칙\(기록 90\/90\)/);
+  assert.match(x.line, /🧮 임시 규칙\(정식 규칙 0개 · 기록 90건\)/);
   const n = Z.auditNote([{ ...x.rec, at: T0 }]);
-  assert.ok(n.sections[0].items.some(i => /\/90건/.test(i.t) && !/\/150건/.test(i.t)), '판정 노트 n/90건');
+  assert.ok(n.sections[0].items.some(i => /정식 규칙 0개 · 문턱 위 기록 90건/.test(i.t) && !/150건/.test(i.t)), '판정 노트: 0개 · 90건');
   // 일반 회의(도현 빼기 아님)는 예전 그대로 (정식 규칙 0개 · 그림자)
   const y = I.methods.inspPre.call(self(), B, snapOf({}, { spreadPct: 0.9 }), { stage: 'pre' }, T0 + 201 * H);
   assert.ok(!y?.ip?.tmp);
 });
 
-test('🔧 v226.23 고침 2: 90건에 저장된 0개 규칙 + 기록 160건 → 한 번만 다시 맞춤 (버전 +1) · 규칙 있는 저장·150건에 맞춘 0개는 그대로', () => {
+test('🔧 v226.23 고침 3: 0개 규칙도 고정 (저절로 다시 맞추지 않음 · 두 번 보면 우연 규칙이 늘어서) · 규칙 있는 저장도 그대로', () => {
   reset();
   const zero = { pv: 1, at: T0, nAbove: 90, rules: [] };
   S.save('numCal', zero);
   const list = rows(160);
   const a = N.numCalNow(list, T0 + 300 * H);
-  assert.equal(a.made, true); assert.equal(a.cal.pv, 2); assert.ok(a.cal.nAbove >= N.CAL.refitN, `n ${a.cal.nAbove}`);
-  assert.ok(a.cal.rules.some(r => r.metric === 'valX'), '150건↑ 기록으로 다시 맞춘 규칙');
-  assert.equal(N.loadCal().pv, 2, '저장됨');
-  const b = N.numCalNow(list, T0 + 301 * H);
-  assert.equal(b.made, false); assert.equal(b.cal.pv, 2, '그 뒤는 다시 고정');
-  // 다시 맞춰도 0개면 그대로 고정 (또 안 맞춤)
-  reset(); S.save('numCal', { pv: 3, at: T0, nAbove: 150, rules: [] });
-  const c = N.numCalNow(list, T0 + 300 * H);
-  assert.equal(c.made, false); assert.equal(c.cal.pv, 3, '150건에 맞춘 0개는 그대로');
-  // 아직 150건 전이면 0개 그대로
-  reset(); S.save('numCal', zero);
-  const d = N.numCalNow(rows(120), T0 + 300 * H);
-  assert.equal(d.made, false); assert.equal(d.cal.pv, 1);
-  // 규칙 있는 저장은 절대 안 건드림
+  assert.equal(a.made, false); assert.equal(a.cal.pv, 1, '90건에 맞춘 0개 규칙 그대로'); assert.equal(N.loadCal().pv, 1);
+  assert.equal(N.CAL.refitN, undefined); assert.equal(N.CAL.oldN, 150);
   reset(); const has = { pv: 1, at: T0, nAbove: 90, rules: [{ id: 'valX_lo', metric: 'valX', op: '<=', thr: 0.5, side: 'con', contrast: -1, t: -4, n: 30, mean: -1 }] };
   S.save('numCal', has);
   const e = N.numCalNow(list, T0 + 300 * H);
   assert.equal(e.made, false); assert.equal(e.cal.pv, 1);
+  // 사람이 '다시 맞추기'를 누르면 바뀜 (버전 +1)
+  reset(); S.save('numCal', zero);
+  const r = N.recalibrate(list, T0 + 300 * H);
+  assert.equal(r.pv, 2); assert.ok(r.rules.some(x => x.metric === 'valX'));
+  // provZero: 0개 + oldN(150)건 전에 맞춘 것만
+  assert.equal(N.provZero(zero), true); assert.equal(N.provZero({ ...zero, nAbove: 150 }), false); assert.equal(N.provZero(has), false); assert.equal(N.provZero(null), false);
 });
 
-test('🔧 v226.23 고침 2: 0개 규칙이면 회의가 150건에서 다시 맞춤 (다시 켜지 않아도) · 카드·장치 표에 0개 안내', () => {
+test('🔧 v226.23 고침 3: 0개 규칙이면 회의가 다시 맞추지 않음 · 카드·장치 표 안내 · 150건에 맞춘 0개는 임시 규칙 안 씀 (예전 그대로)', () => {
   reset();
   S.save('numCal', { pv: 1, at: T0, nAbove: 90, rules: [] });
   const k0 = I.inspKit({ inspectPanel: 'auto' }, [], T0 + 100 * H);
   const h0 = I.inspCard([], { inspectPanel: 'auto' }, T0 + 100 * H);
-  assert.match(h0, /정식 규칙 0개/); assert.match(h0, /150건이 되면 한 번 저절로 다시 맞춰요/);
+  assert.match(h0, /정식 규칙 0개/); assert.match(h0, /도현 빼기 회의는 🧮 임시 규칙/); assert.doesNotMatch(h0, /저절로 다시 맞춰요/); assert.match(h0, /저절로는 안 바뀌어요/);
   assert.match(k0[1], /규칙 0개 \(도현 빼기 회의는 🧮 임시 규칙\)/);
+  assert.doesNotMatch(N.numCard(rows(100), T0 + 300 * H), /저절로 다시 맞춰요/);
   S.save('preds', rows(160));
   I.methods.inspPre.call(self({ zenOff: false }), B, snapOf(), { stage: 'pre' }, T0 + 300 * H);
-  const cal = N.loadCal();
-  assert.equal(cal.pv, 2, '일반 회의에서도 다시 맞춤'); assert.ok(cal.rules.length > 0);
+  assert.equal(N.loadCal().pv, 1, '일반 회의: 그대로');
+  const z = I.methods.inspPre.call(self(), B, snapOf({}, { spreadPct: 0.9 }), { zo: 1, stage: 'pre' }, T0 + 301 * H);
+  assert.equal(N.loadCal().pv, 1, '도현 빼기 회의: 그대로');
+  assert.ok(z && !z.none); assert.equal(z.ip.tmp, 1);
+  assert.match(z.line, /🧮 임시 규칙\(정식 규칙 0개 · 기록 \d+건\)/); assert.doesNotMatch(z.line, /\/90\)/);
+  const n = Z.auditNote([{ ...z.rec, at: T0 }]);
+  assert.ok(n.sections[0].items.some(i => /정식 규칙 0개 · 문턱 위 기록 \d+건/.test(i.t)), '판정 노트: 0개');
+  // 예전 150건에 맞춘 0개 규칙: 임시 규칙 안 씀 (v226.20 그대로)
+  reset(); S.save('numCal', { pv: 2, at: T0, nAbove: 150, rules: [] }); S.save('preds', rows(160));
+  const k1 = I.inspKit({ inspectPanel: 'auto' }, [], T0 + 100 * H);
+  assert.match(k1[1], /규칙 0개/); assert.doesNotMatch(k1[1], /임시 규칙/);
+  assert.doesNotMatch(I.inspCard([], { inspectPanel: 'auto' }, T0 + 100 * H), /도현 빼기 회의는 🧮 임시 규칙/);
+  const y = I.methods.inspPre.call(self(), B, snapOf({}, { spreadPct: 0.9 }), { zo: 1, stage: 'pre' }, T0 + 302 * H);
+  assert.ok(!y?.ip?.tmp, '150건 0개: 임시 규칙 없음'); assert.equal(N.loadCal().pv, 2);
 });
 
 test('🔍 못 볼 때 정확한 이유 ({ none, why } · 도현 빼기 회의만)', () => {
