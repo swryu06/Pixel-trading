@@ -1573,7 +1573,13 @@ function rpReSheet(sh, views, pick, ctx, w) {
   try { const p2 = views?.NEUT?.replan; if (!sh || !p2) return sh; return planSheet(pick, p2, { cfg: ctx.cfg, w, cap: capOf(ctx.cfg) }) || sh; } catch { return sh; }
 }
 // 🗣 v226.21 숫자 고치기 말: 고침이 있는 리스크 팀원만 각자 한 줄 (고칠 것 없음 포함 · 의견 없는 사람은 말 안 함) → 서진(NEUT)이 최종 계획서 정리
-export const rpEditLines = rp => (rp ? [...RP_WHO.filter(([k]) => rp.ed?.[k]).map(([k]) => [k, `🛡 숫자 고치기: ${edLine(rp.ed[k])}`]), ['NEUT', `🛡 최종 계획서 정리: ${sheetLine(rp.f)}`]] : []);
+// 💬 서진은 말풍선이 하나라 같은 틱에 두 번 말하면 첫 줄이 바로 덮임 → 서진의 고침은 최종 정리 줄 앞에 붙여 한 줄로 (태오·민호는 각자 한 줄)
+export const rpEditLines = rp => {
+  if (!rp) return [];
+  const own = RP_WHO.filter(([k]) => k !== 'NEUT' && rp.ed?.[k]).map(([k]) => [k, `🛡 숫자 고치기: ${edLine(rp.ed[k])}`]);
+  const fin = `🛡 최종 계획서 정리: ${sheetLine(rp.f)}`;
+  return [...own, ['NEUT', rp.ed?.NEUT ? `🛡 숫자 고치기: ${edLine(rp.ed.NEUT)} → ${fin}` : fin]];
+};
 function rpEditSay(sh, views, pick, io) {
   try {
     if (!sh || !views) return null;

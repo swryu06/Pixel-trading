@@ -18,13 +18,16 @@ test('🗣 고친 사람만 각자 자기 이름으로 한 줄 (고칠 것 없�
   const sh = P.planSheet(pick(), plan, { cfg, cap: 1.2 });
   const rp = P.rpMerge(sh, { AGGR: e(0, 0.3, 0.5, 0, 0), NEUT: e(0, 0, 1, 0, 0), CONS: null });
   const L = rpEditLines(rp);
-  assert.deepEqual(L.map(x => x[0]), ['AGGR', 'NEUT', 'NEUT'], '의견 없는 민호는 말 안 함 · 서진 정리가 마지막');
+  assert.deepEqual(L.map(x => x[0]), ['AGGR', 'NEUT'], '의견 없는 민호는 말 안 함 · 서진 정리가 마지막 · 서진은 한 줄만');
   assert.equal(L[0][1], '🛡 숫자 고치기: 목표 +0.3%p · 크기 ×0.5');
-  assert.equal(L[1][1], '🛡 숫자 고치기: 고칠 것 없음');
-  assert.equal(L[2][1], `🛡 최종 계획서 정리: ${P.sheetLine(rp.f)}`);
+  assert.equal(L[1][1], `🛡 숫자 고치기: 고칠 것 없음 → 🛡 최종 계획서 정리: ${P.sheetLine(rp.f)}`, '서진 고침 + 최종 정리를 한 줄로 (말풍선 덮임 없음)');
   assert.ok(!L.some(([w]) => w === 'BLITZ'), '성안은 숫자 고치기를 말하지 않음');
   assert.deepEqual(rpEditLines(null), [], '고친 사람이 없으면(rp 없음) 아무 말 없음');
   for (const [w] of L) assert.equal(stepOf(w, 3), 3, '사무실 진행 단계는 리스크 점검 그대로');
+  const L2 = rpEditLines(P.rpMerge(sh, { AGGR: e(0, 0.3, 0.5, 0, 0), NEUT: null, CONS: null }));
+  assert.deepEqual(L2.map(x => x[0]), ['AGGR', 'NEUT']);
+  assert.ok(L2[1][1].startsWith('🛡 최종 계획서 정리: '), '서진 고침이 없으면 정리 줄만');
+  for (const x of [L, L2]) assert.equal(new Set(x.map(([w]) => w)).size, x.length, '한 사람이 같은 틱에 두 번 말하지 않음');
 });
 
 test('🗣 코드 리스크 팀 세 명 모두 고치면 태오·서진·민호 순서 + 서진 정리 · 계산(rpMerge)은 말과 무관', () => {
@@ -34,8 +37,9 @@ test('🗣 코드 리스크 팀 세 명 모두 고치면 태오·서진·민호 
   const eds = Object.fromEntries(P.WHO.map(([k]) => [k, P.codeEdit(k, v[k], sh, pk)]));
   const rp = P.rpMerge(sh, eds);
   const L = rpEditLines(rp);
-  assert.deepEqual(L.map(x => x[0]), ['AGGR', 'NEUT', 'CONS', 'NEUT']);
-  for (const [k] of P.WHO) assert.ok(L.find(([w]) => w === k)[1].startsWith('🛡 숫자 고치기: ') && L.find(([w]) => w === k)[1].endsWith(P.edLine(rp.ed[k])));
+  assert.deepEqual(L.map(x => x[0]), ['AGGR', 'CONS', 'NEUT'], '최대 3줄');
+  for (const [k] of P.WHO) assert.ok(L.find(([w]) => w === k)[1].startsWith(`🛡 숫자 고치기: ${P.edLine(rp.ed[k])}`));
+  assert.ok(L[2][1].endsWith(`🛡 최종 계획서 정리: ${P.sheetLine(rp.f)}`));
   assert.ok(L.every(([, t]) => t.length < 160), '짧은 줄');
 });
 
