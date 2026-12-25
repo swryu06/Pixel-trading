@@ -202,7 +202,7 @@ test('돌파 작전: 가격을 넘으면 리스크 팀(코드) 검토 → 승우
   assert.equal(p.scalp, true); assert.equal(p.market, 'KRW-XRP');
   assert.ok((p.entry - p.stop) / p.entry * 100 <= SCALP.stopMax + 1e-9);
   assert.ok(said.some(t => t.includes('작전 조건 도착') && t.includes('결재')));
-  assert.ok(said.some(t => t.includes('대기 작전 결재: 매수')));
+  assert.ok(said.some(t => /^(✅ 승우 승인|✏️ 승우 수정승인): /.test(t)), said.join('\n')); // 👔 v229 승우 최종 승인 줄 (크기 ×0.6 은 수정승인)
   assert.ok(said.some(t => /코드 계산/.test(t)), '태오·서진·민호 의견');
 });
 
@@ -324,7 +324,10 @@ test('⚡ 최소 손절 작전(0.5%·0.85%): 비슷한 장면이 비용 빼고 �
     // 비슷한 장면이 마이너스면 예전처럼 반대 → 코드 판정 없음 (🧭 v171: 장면 순위 증명 전에도 마이너스 근거는 씀)
     const b = await engine(1007);
     b.e.llm = e.llm;
+    const n0 = load('aceShadow', []).length;
     assert.equal(await b.e.scalpGo(wItem(), wPick({ sim: { ...wPick().sim, knn: { n: 60, ev: -0.1, calN: 0, baseEv: -0.2 } } })), 'waitno');
-    assert.equal(load('aceShadow', []).at(-1).code, null);
+    // 🛡 v228.16 서진(코드 판정)의 반대가 위원회 결론 → 승우 결재 없이 접음 (코드 판정 그림자 줄도 안 쌓임 · 예전엔 승우까지 가서 code null)
+    assert.equal(load('aceShadow', []).length, n0);
+    assert.ok(b.said.some(t => /리스크 위원회 기각/.test(t)), b.said.join('\n'));
   } finally { save('aceShadow', []); }
 });

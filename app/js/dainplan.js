@@ -1,16 +1,26 @@
 // 📝 v229 다인 계획 + 🛡 리스크 팀 Haiku (순수 함수 · 시험하기 쉽게 agents.js 밖에)
 //  회의: 분석 → 강혁·동헌 토론 → 📝 다인(성안을 합침)이 성안 코드 계산표를 받아 확신·진입·손절·목표·크기를 정함
-//   → 🛡 태오·서진·민호가 Haiku(깊게 생각)로 동시에 다인 계획을 검토 → 🧱 코드 리스크 팀 바닥(코드가 막으면 늘 막음) → 승우 결재
+//   → 🛡 리스크 위원회 (TradingAgents 순서 · Haiku 깊게 생각): 태오(공격형) → 민호(보수형 · 태오를 반박) → 서진(중립 · 둘을 보고 위원회 결론)
+//   → 🧱 코드 리스크 팀 바닥(코드가 막으면 늘 막음) → 승우 최종 승인 (승인 · 수정승인 · 기각)
 //  숫자는 늘 코드가 다시 검사·조임: 손절은 진입 아래 · 목표는 진입 위 · 범위 밖이면 범위 안으로 · 말이 안 되면 성안 코드 계획 그대로
 import { SCALP } from './sim.js';
 import { ZO } from './zenoff.js';
 
 export const DP = Object.freeze({
-  haiku: 'claude-haiku-5-5', effort: 'high', think: 'adaptive', maxTokens: 10000, timeoutMs: 75e3, // 🛡 리스크 팀 (깊게 생각 · 75초 넘으면 코드 판정)
+  haiku: 'claude-haiku-5-5', effort: 'high', think: 'adaptive', maxTokens: 10000, timeoutMs: 50e3, sideTimeoutMs: 40e3, // 🛡 리스크 위원회 (깊게 생각 · 차례로 · 태오·민호 40초 · 서진 50초 넘으면 그 사람만 코드 판정 → 최대 약 2분 10초)
+  hardSize: 0.5, // 🛡 민호가 안전(유동성·뉴스·손절 폭) 때문에 반대하면 서진이 찬성해도 조건부: 크기 ×0.5 까지
   planTimeoutMs: 120e3, planMaxTokens: 6000, // 📝 다인 계획 (도현 모델·생각 깊이 그대로)
   swingStop: [0.6, 5], swingTgtX: 1.5, swingTgtMax: 15, sizeMin: 0.25, sizeMax: 1, waitMinPct: 0.1,
 });
 export const RISK_WHO = Object.freeze(['AGGR', 'NEUT', 'CONS']);
+// 🛡 TradingAgents 리스크 토론 순서: RISKY(태오) → SAFE(민호) → NEUTRAL(서진 · 위원회 결론)
+export const RISK_SEQ = Object.freeze(['AGGR', 'CONS', 'NEUT']);
+export const ROLE_TAG = Object.freeze({ AGGR: '태오 (공격형)', CONS: '민호 (보수형)', NEUT: '서진 (중립 · 최종)' });
+// 🛡 민호의 '안전 때문에 반대' (서진이 조건 없이 찬성 못 함): 유동성 · 뉴스 · 손절 폭
+export const HARD_KINDS = Object.freeze(['liquidity', 'news', 'stop_width']);
+export const HARD_KO = Object.freeze({ liquidity: '유동성', news: '뉴스·공지', stop_width: '손절 폭' });
+const HARD_CODE = Object.freeze({ thin_book: 'liquidity', no_volume: 'liquidity', notice: 'news' });
+export const hardOf = v => (v?.verdict !== 'reject' ? '' : HARD_KINDS.includes(v.hard) ? v.hard : (v.risk_codes || []).map(k => HARD_CODE[k]).find(Boolean) || '');
 export const VERDICTS = Object.freeze(['approve', 'modify', 'reject']);
 export const VERDICT_KO2 = Object.freeze({ approve: '찬성', modify: '고쳐서 찬성', reject: '반대' });
 const fin = Number.isFinite;
@@ -93,7 +103,81 @@ export function riskVerdictOf(j, keys = null) {
     verdict: j.verdict, reasons: String(j.reasons || '').slice(0, 300),
     risk_codes: [...new Set((Array.isArray(j.risk_codes) ? j.risk_codes : []).filter(k => typeof k === 'string' && (!keys || keys.includes(k))))],
     stop: num(j.stop), target: num(j.target), size: sizeOf(j.size), ...(j.premortem ? { premortem: String(j.premortem).slice(0, 200) } : {}),
+    ...(HARD_KINDS.includes(j.hard) ? { hard: j.hard } : {}),
   };
+}
+
+// 손절 좁히기 · 목표 낮추기(바닥 위) 만 받는 고침 (riskCombine · 위원회 · 승우 수정승인이 같이 씀)
+function tighten(plan, px, B, list) {
+  let stop = +plan.stop_price, target = +plan.target_price; const changed = [], dropped = [];
+  for (const [k, v] of list) {
+    if (v.stop == null) continue;
+    if (v.stop > stop && v.stop < px && (1 - v.stop / px) * 100 >= B.lo - 1e-9) { stop = v.stop; changed.push(`${k} 손절`); } else if (v.stop !== stop) dropped.push(`${k} 손절 ${v.stop} (넓히기·범위 밖은 안 받음)`);
+  }
+  const fl = px * (1 + B.floor((1 - stop / px) * 100) / 100);
+  for (const [k, v] of list) {
+    if (v.target == null) continue;
+    if (v.target < target && v.target >= fl - 1e-9 && v.target > px) { target = v.target; changed.push(`${k} 목표`); } else if (v.target !== target) dropped.push(`${k} 목표 ${v.target} (올리기·바닥 아래는 안 받음)`);
+  }
+  if (target < fl) target = fl;
+  return { stop, target, changed, dropped };
+}
+const withPlan = (plan, stop, target, tag) => {
+  if (stop === +plan.stop_price && target === +plan.target_price) return plan;
+  const { kn, planSrc, rt: _r, ...rest } = plan;
+  return { ...rest, stop_price: rp(stop), target_price: rp(target), planSrc: 'INSP', calc: [...(plan.calc || []), `${tag}: 손절 ${rp(stop)}원 · 목표 ${rp(target)}원`] };
+};
+
+// 🛡 리스크 위원회 결론 (TradingAgents: 중립 분석가가 양쪽을 가르고 결론)
+//  hv: { AGGR, CONS, NEUT: { verdict, stop, target, size, risk_codes, hard } | null }
+//  서진(NEUT)의 판정이 위원회 결론 · 서진의 고침만 반영 (손절 좁히기 · 목표 낮추기 · 크기 줄이기)
+//  민호가 안전(유동성·뉴스·손절 폭) 때문에 반대(hard)하면 서진이 조건 없이 찬성 못 함 → 수정 찬성: 민호 고침(좁히기만) + 크기 ×DP.hardSize 까지
+//  서진 의견이 없으면(이상) 기각 (안전 쪽)
+export function riskCommittee(hv, plan, px, sc, rt = null) {
+  const rejects = RISK_WHO.filter(k => hv?.[k]?.verdict === 'reject');
+  const n = hv?.NEUT, c = hv?.CONS, hard = hardOf(c);
+  const base = { by: 'NEUT', rejects, hard, plan, size: null, changed: [], dropped: [] };
+  if (!n || !VERDICTS.includes(n.verdict)) return { ...base, verdict: 'reject', why: '서진 결론 없음' };
+  if (n.verdict === 'reject') return { ...base, verdict: 'reject', why: '서진 기각' };
+  const B = bounds(sc, rt), list = [...(n.verdict === 'modify' ? [['NEUT', n]] : []), ...(hard ? [['CONS', c]] : [])];
+  const t = tighten(plan, px, B, list);
+  let size = 1; const changed = [...t.changed];
+  for (const [k, v] of list) if (v.size != null && v.size < size) { size = v.size; changed.push(`${k} 크기`); }
+  if (hard && size > DP.hardSize) { size = DP.hardSize; changed.push(`민호 ${HARD_KO[hard]} 반대 → 크기 ×${DP.hardSize}`); }
+  const out = withPlan(plan, t.stop, t.target, '🛡 리스크 위원회(서진) 조건');
+  const forced = hard && n.verdict === 'approve';
+  return { ...base, verdict: changed.length ? 'modify' : 'approve', plan: out, size: size < 1 ? size : null, changed: [...new Set(changed)], dropped: t.dropped, ...(forced ? { forced: 1 } : {}) };
+}
+
+// 👔 승우 최종 승인 (TradingAgents 포트폴리오 매니저): { verdict: approve|modify|reject, size, stop, target, reason }
+//  approve·modify = 매수 · reject = 관망. 수정승인 숫자는 코드가 검사·조임: 손절은 좁히기만(범위 안) · 목표는 낮추기만(바닥 위) · 크기는 0.25~cap (위원회·태오 한도 위로 못 감)
+//  예전 모양(decision BUY|HOLD · size_multiplier)도 읽음 · 말이 안 되면 null (부른 쪽이 기각)
+//  ref: 진입 가격 (손절·목표 % 를 셀 기준) · 고친 게 없으면 approve
+export function aceVerdictOf(j, plan, ref, sc, rt = null, cap = 1) {
+  if (!j || typeof j !== 'object' || !plan || !(ref > 0)) return null;
+  const v0 = VERDICTS.includes(j.verdict) ? j.verdict : j.decision === 'BUY' ? 'approve' : j.decision === 'HOLD' ? 'reject' : null;
+  if (!v0) return null;
+  const reason = String(j.reason || j.summary || '').slice(0, 300);
+  const capS = Math.max(DP.sizeMin, fin(+cap) && +cap > 0 ? +cap : 1);
+  const raw = +(j.size ?? j.size_multiplier), rs = fin(raw) && raw > 0 ? (raw > 2 ? raw / 100 : raw) : null;
+  const def = Math.min(1, capS); // 크기를 안 적으면 ×1 (위원회 한도 안) · ×1 위는 승우가 직접 적어야 (태오가 권했을 때만 cap > 1)
+  const size = r2(rs == null ? def : clamp(rs, DP.sizeMin, capS));
+  if (v0 === 'reject') return { verdict: 'reject', size, plan, changes: [], dropped: [], reason };
+  const num = x => (fin(+x) && +x > 0 ? +x : null);
+  const t = v0 === 'modify' ? tighten(plan, ref, bounds(sc, rt), [['ACE', { stop: num(j.stop), target: num(j.target) }]]) : { stop: +plan.stop_price, target: +plan.target_price, changed: [], dropped: [] };
+  const changes = [];
+  if (Math.abs(size - def) > 1e-9) changes.push(`크기 ×${size}`);
+  if (t.stop !== +plan.stop_price) changes.push(`손절 −${r2((1 - t.stop / ref) * 100)}%`);
+  if (t.target !== +plan.target_price) changes.push(`목표 +${r2((t.target / ref - 1) * 100)}%`);
+  const out = withPlan(plan, t.stop, t.target, '👔 승우 수정승인');
+  return { verdict: changes.length ? 'modify' : 'approve', size, plan: out, changes, dropped: t.dropped, reason, ...(v0 !== (changes.length ? 'modify' : 'approve') ? { asked: v0 } : {}) };
+}
+// 👔 승우 한 줄: ✅ 승인 · ✏️ 수정승인 · ❌ 기각 (기각은 절대 매수 줄이 아님)
+export function aceSayLine(av, a, bh = '') {
+  const c = Math.round(+a?.confidence || 0), why = String(av?.reason || a?.summary || '').trim();
+  if (bh || a?.decision !== 'BUY' || !av || av.verdict === 'reject') return `❌ 승우 기각: ${bh || why || '관망'}${!bh && Number.isFinite(+a?.confidence) ? ` (매수 확신 ${c}%)` : ''}`;
+  if (av.verdict === 'modify') return `✏️ 승우 수정승인: ${av.changes.join(' · ')}${why ? ` — ${why}` : ''} (매수 확신 ${c}% · 크기 ×${a.size_multiplier})`;
+  return `✅ 승우 승인: ${why || '계획 그대로'} (매수 확신 ${c}% · 크기 ×${a.size_multiplier})`;
 }
 
 // 🛡 셋 합치기: 둘 이상 반대 → 반대 · 고쳐서 찬성 → 가장 조심스러운 고침 (손절은 좁히기만 · 목표는 낮추기만(바닥 위) · 크기는 줄이기만)

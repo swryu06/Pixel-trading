@@ -117,7 +117,7 @@ const ctx = (picks, cfg = {}, extra = {}) => ({
 const io = () => { const said = [], notes = []; return { said, notes, say: (a, t) => said.push([a, t]), busy() {}, note: (a, n) => notes.push([a, n]), recall: () => [] }; };
 const BUY = { decision: 'BUY', confidence: 80, size_multiplier: 1, premortem: '밀리면', risk_codes: [], risk_evidence: '', summary: '산다' };
 
-test('📝🛡 회의: 도현 안 부름 → 다인 계획 → 태오·서진·민호 Haiku(깊게 생각 · 동시에) → 승우가 다인 계획과 세 의견을 받음 · 각자 줄', async () => {
+test('📝🛡 회의: 도현 안 부름 → 다인 계획 → 태오·민호·서진 Haiku(깊게 생각 · 차례로) → 승우가 다인 계획과 세 의견을 받음 · 각자 줄', async () => {
   mem.clear();
   const P = [pick('KRW-AAA', '에이', 1000)];
   const llm = fakeLLM({ INSP: [{ ...DAIN }], AGGR: [HV('approve')], NEUT: [{ ...HV('modify'), stop: 985, size: 0.6 }], CONS: [HV('approve')], ACE: [{ ...BUY }] }, P), o = io();
@@ -132,7 +132,7 @@ test('📝🛡 회의: 도현 안 부름 → 다인 계획 → 태오·서진·�
   const ins = llm.reqs.find(q => q.who === 'INSP'); assert.equal(ins.effort, 'medium'); assert.equal(ins.model, S.DEFAULT_SETTINGS.agentModels?.ZEN || 'claude-sonnet-5-6', '도현 모델 그대로');
   assert.match(ins.user, /성안 코드 계산표|성안 코드/);
   const ace = llm.reqs.find(q => q.who === 'ACE');
-  assert.match(ace.user, /📝 다인 계획/); assert.match(ace.user, /리스크 팀 합친 판정: 고쳐서 찬성/);
+  assert.match(ace.user, /📝 다인 계획/); assert.match(ace.user, /리스크 위원회 결론\(서진\): 조건부 승인/);
   assert.match(ace.system, /다인이 정했고 리스크 팀이 검토/); { const t = ace.system.split('\n').filter(l => !/도현\(ZEN, 판정\)/.test(l)).join('\n') + ace.user.split('토론:')[1]; assert.ok(!/도현/.test(t), t.match(/.{0,80}도현.{0,80}/)?.[0]); } // 공용 동료 명단(캐시) 줄만 빼고
   assert.equal(r.decision, 'BUY');
   assert.equal(r.plan.stop_price, 985, '서진이 좁힌 손절'); assert.equal(r.plan.target_price, 1045);
@@ -141,7 +141,7 @@ test('📝🛡 회의: 도현 안 부름 → 다인 계획 → 태오·서진·�
   assert.ok(o.said.some(([a, t]) => a === 'INSP' && /다인/.test(t)));
 });
 
-test('🛡 둘 이상 반대 → 승우 안 부르고 관망 (reason risk)', async () => {
+test('🛡 서진(위원회 결론) 기각 → 승우 안 부르고 관망 (reason risk)', async () => {
   mem.clear();
   const P = [pick('KRW-AAA', '에이', 1000)];
   const llm = fakeLLM({ INSP: [{ ...DAIN }], AGGR: [HV('reject')], NEUT: [HV('reject')], CONS: [HV('approve')], ACE: [{ ...BUY }] }, P), o = io();
@@ -228,20 +228,24 @@ test('🧠 llm.js: think adaptive → thinking {type:adaptive} + effort high · 
   assert.equal(s2[0].thinking, undefined);
 });
 
-test('🪝 대기 작전 결재도 같은 길: Haiku 셋 → 코드 바닥 → 승우 · 둘 이상 반대면 승우 없이 접음 · 고친 계획을 돌려줌', async () => {
+test('🪝 대기 작전 결재도 같은 길: Haiku 셋 → 코드 바닥 → 승우 · 서진 기각이면 승우 없이 접음 · 고친 계획을 돌려줌', async () => {
   mem.clear();
   const p = pick('KRW-AAA', '에이', 1006);
   const w = { market: 'KRW-AAA', name: '에이', entry: 1006, ref: 1000, kind: 'breakout', setAt: Date.now() - 60e3, zen: { thesis: '논리', invalidation: '무효', key_evidence: [] }, bull: '', bear: '', views: {} };
   const plan = { stop_price: 1000, target_price: 1020, size_pct: 100, planSrc: 'INSP', calc: [] };
-  let llm = fakeLLM({ AGGR: [{ ...HV('modify'), size: 0.5 }], NEUT: [HV('approve')], CONS: [HV('approve')], ACE: [{ ...BUY }] }, [p]);
+  let llm = fakeLLM({ AGGR: [HV('approve')], NEUT: [{ ...HV('modify'), size: 0.5 }], CONS: [HV('approve')], ACE: [{ ...BUY }] }, [p]); // 🛡 위원회 크기는 서진 결론
   let r = await A.waitReview(llm, ctx([p], { style: 'scalp' }), w, p, plan, io());
   assert.ok(D.RISK_WHO.every(x => llm.calls.includes(x)) && llm.calls.at(-1) === 'ACE', llm.calls.join(','));
   for (const q of llm.reqs.filter(x => D.RISK_WHO.includes(x.who))) { assert.equal(q.model, 'claude-haiku-5-5'); assert.equal(q.think, 'adaptive'); assert.equal(q.effort, 'high'); }
   assert.match(llm.reqs.find(q => q.who === 'ACE').user, /다인/);
   assert.equal(r.decision, 'BUY'); assert.ok(r.size_multiplier <= 0.5 + 1e-9); assert.ok(r.plan);
+  // 🛡 v229 위원회: 서진이 결론 → 태오·민호가 (안전 이유 없이) 반대해도 서진 승인이면 승우에게 감 · 서진 기각이면 승우 없이 접음
   llm = fakeLLM({ AGGR: [HV('reject')], NEUT: [HV('approve')], CONS: [HV('reject')], ACE: [{ ...BUY }] }, [p]);
   r = await A.waitReview(llm, ctx([p], { style: 'scalp' }), w, p, plan, io());
-  assert.ok(!llm.calls.includes('ACE')); assert.equal(r.decision, 'HOLD'); assert.match(r.riskWhy, /반대/);
+  assert.ok(llm.calls.includes('ACE'), llm.calls.join(','));
+  llm = fakeLLM({ AGGR: [HV('approve')], NEUT: [HV('reject')], CONS: [HV('approve')], ACE: [{ ...BUY }] }, [p]);
+  r = await A.waitReview(llm, ctx([p], { style: 'scalp' }), w, p, plan, io());
+  assert.ok(!llm.calls.includes('ACE')); assert.equal(r.decision, 'HOLD'); assert.match(r.riskWhy, /기각/);
 });
 
 test('🏢 화면·설정: 도현 ⚙ 칸 없음 · 토론 기록 탭 · 서버 보기 이름 · 사무실 · 서비스 워커', () => {

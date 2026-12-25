@@ -63,7 +63,7 @@ test('🎚 기준 이상 BUY 는 그대로 · 맛보기 폭 안은 매수 그대
   let r = await A.runResearch(llm, ctx(ETH, {}, { style: 'scalp' }), o);
   assert.equal(r.decision, 'BUY'); assert.equal(r.bh, undefined);
   assert.ok(o.said.some(([w, t]) => w === 'ACE' && t.startsWith('✅ 최종 계획서 결재: 바로(시장가)')), '기준 이상이면 결재 줄 그대로'); assert.ok(!o.said.some(([, t]) => /이번엔 안 삼/.test(t)));
-  assert.ok(o.said.some(([w, t]) => w === 'ACE' && /최종: 매수/.test(t)));
+  assert.ok(o.said.some(([w, t]) => w === 'ACE' && /^(✅ 승우 승인|✏️ 승우 수정승인): /.test(t)), o.said.map(x => x.join(':')).join('\n')); // 👔 v229 승우 최종 승인 줄
   mem.clear();
   llm = fakeLLM({ decision: 'BUY', confidence: 60, size_multiplier: 0.8, summary: '산다 60%' }, ETH);
   r = await A.runResearch(llm, ctx(ETH, {}, { probeBand: 5 }), io());
