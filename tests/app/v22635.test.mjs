@@ -208,15 +208,19 @@ test('🚦 코인니스 관문 = 📰 관문(newsGate) 그대로 · 기록이 �
 });
 
 // ── 5) ⏱ 몇 초 먼저
-test('⏱ 코인니스가 토큰포스트·블록미디어보다 몇 초 먼저: 같은 코인 · 2시간 안 · 한 번만 짝 · 평균', () => {
+test('⏱ 코인니스가 토큰포스트·블록미디어보다 몇 초 먼저: 같은 코인 · 20분 안 · 양쪽 다 들어온 뒤 서로 가장 가까운 것끼리 한 번만 짝 · 평균', () => {
   let st = W.leadNote(null, 'cn', [{ m: 'KRW-SOL', pub: T0 }], T0);
   st = W.leadNote(st, 'ot', [{ m: 'KRW-SOL', pub: T0 + 300e3, src: '토큰포스트' }, { m: 'KRW-SOL', pub: T0 + 400e3, src: '블록미디어' }], T0 + 400e3);
+  assert.equal(st.leads.length, 0, '🔧 고침: 바로 짝 안 지음 (다른 곳 기사가 더 올 수 있음)');
+  st = W.leadNote(st, 'cn', [], T0 + 3600e3);
   assert.deepEqual(st.leads.map(x => [x.m, x.s, x.src]), [['KRW-SOL', 300, '토큰포스트']], '한 번만 짝');
   st = W.leadNote(st, 'ot', [{ m: 'KRW-XRP', pub: T0 + 100e3, src: '연합뉴스 경제' }], T0 + 400e3); // 다른 언론은 안 셈
   st = W.leadNote(st, 'ot', [{ m: 'KRW-DOGE', pub: T0 + 100e3, src: '블록미디어' }], T0 + 400e3);
   st = W.leadNote(st, 'cn', [{ m: 'KRW-DOGE', pub: T0 + 160e3 }], T0 + 400e3); // 코인니스가 늦음 → −60초
   st = W.leadNote(st, 'cn', [{ m: 'KRW-BTC', pub: T0 }], T0 + 400e3);
-  st = W.leadNote(st, 'ot', [{ m: 'KRW-BTC', pub: T0 + 3 * 3600e3, src: '토큰포스트' }], T0 + 3 * 3600e3); // 2시간 넘음 → 다른 소식
+  st = W.leadNote(st, 'cn', [{ m: 'KRW-ETH', pub: T0 }], T0 + 400e3);
+  st = W.leadNote(st, 'ot', [{ m: 'KRW-ETH', pub: T0 + 25 * 60e3, src: '토큰포스트' }], T0 + 25 * 60e3); // 20분 넘음 → 다른 소식
+  st = W.leadNote(st, 'cn', [], T0 + 3 * 3600e3);
   const s = W.leadStats(st);
   assert.deepEqual(s, { n: 2, avg: 120, early: 1 });
   const html = W.cnCard({ cfg: {}, now: T0, log: [], gate: {}, stat: { at: T0, ok: true, n: 10 }, lead: st });
@@ -230,6 +234,9 @@ test('⏱ 엔진: 📰 토큰포스트 기사 · ⚡ 코인니스 속보가 같�
   await e.newsCnPoll(T0 + 75e3);
   setMain([['솔라나, 글로벌 결제사와 손잡아', T0 + 190e3]]);
   await e.newsPoll(T0 + 200e3);
+  assert.equal(W.leadStats(S.load('newsCnLead')).n, 0, '양쪽 기사가 다 들어올 때까지 기다림');
+  setCn([item(31, '솔라나, 결제사와 파트너십', T0 + 10e3)]);
+  await e.newsCnPoll(T0 + 3600e3); // 다음 코인니스 받기 때 짝 지음 (새 기사 없어도)
   assert.deepEqual(W.leadStats(S.load('newsCnLead')), { n: 1, avg: 180, early: 1 });
   const html = W.newsCard({ cfg: {}, now: T0 + 300e3 });
   assert.match(html, /⚡ 코인니스 \(한글 속보\)/); assert.match(html, /코인니스 기록<\/span><b>1건/); assert.match(html, /기록만 \(그림자\)/); assert.match(html, /평균 3분 먼저|평균 180초 먼저/);
@@ -257,4 +264,72 @@ test('🗂 버전 · SW · README', () => {
   assert.match(read('app/sw.js'), /^const V = 'pt-v226.35';$/m);
   assert.match(read('app/js/update.js'), /APP_V = 'v226.35'/);
   const r = read('app/README.md'); assert.match(r, /v226\.35/); assert.match(r, /코인니스/);
+});
+
+// ── 🔧 v226.35 고침 1
+test('🔧 고침 1: 코인니스 응답 512KB 넘으면 그만 받고 "형식 확인 필요" · 전달 서버 3xx 안 따라감 (redirect: error)', async () => {
+  const opts = [];
+  const big = (n, chunk = 64 * 1024) => { let sent = 0, cancelled = false; const body = new ReadableStream({ pull(c) { if (sent >= n) return c.close(); sent += chunk; c.enqueue(new Uint8Array(chunk).fill(97)); }, cancel() { cancelled = true; } }); return { body, get sent() { return sent; }, get cancelled() { return cancelled; } }; };
+  const b = big(300 * 1024 * 1024);
+  const fetchImpl = async (url, o) => { opts.push(o); return url.includes('/news/coinness') ? { ok: true, status: 200, body: b.body, text: async () => { throw new Error('전부 읽으면 안 됨'); } } : { ok: true, status: 200, text: async () => RSS([['비트코인 상승', T0]]) }; };
+  const got = await N.fetchFeeds({ relayIP: '1.2.3.4', relayKey: 'k' }, { fetchImpl, now: T0, feeds: { ...N.FEEDS, coinness: N.CN_FEED } });
+  assert.equal(got.find(g => g.kind === 'coinness').err, '형식 확인 필요');
+  assert.ok(b.sent <= N.CN_MAX_BYTES + 128 * 1024, '상한 넘자마자 멈춤: ' + b.sent); assert.ok(b.cancelled);
+  for (const g of got.filter(g => g.kind !== 'coinness')) assert.equal(g.a.length, 1, g.kind + ' 그대로');
+  assert.ok(opts.every(o => o.redirect === 'error'), '전달 서버 요청은 3xx 를 안 따라감 (비밀번호 새지 않게)');
+  // 작은 응답은 스트림으로 읽어도 그대로 (한글 조각이 잘려도 됨)
+  const enc = new TextEncoder().encode(JSON.stringify([item(7, '솔라나, 결제사와 파트너십', T0)]));
+  const body = new ReadableStream({ start(c) { for (let i = 0; i < enc.length; i += 5) c.enqueue(enc.slice(i, i + 5)); c.close(); } });
+  const a = await N.fetchFeed('https://r', 'k', N.CN_FEED, async () => ({ ok: true, status: 200, body }));
+  assert.equal(a[0].title, '솔라나, 결제사와 파트너십');
+  // body 없는 응답(옛 브라우저·시험)도 크기 검사
+  await assert.rejects(N.readCapped({ text: async () => 'x'.repeat(600 * 1024) }), /형식 확인 필요/);
+});
+test('🔧 고침 1: ⏱ 앞섬은 다른 소식끼리 짝 안 지음 (예전: 100분 떨어진 다른 솔라나 기사와 짝 → "100분 먼저")', () => {
+  let st = W.leadNote(null, 'cn', [{ m: 'KRW-SOL', pub: T0, k: 'other' }], T0 + 30e3); // 코인니스: 다른 솔라나 소식
+  st = W.leadNote(st, 'ot', [{ m: 'KRW-SOL', pub: T0 + 100 * 60e3, k: 'partner', src: '토큰포스트' }], T0 + 101 * 60e3); // 토큰포스트: 새 사건
+  st = W.leadNote(st, 'cn', [{ m: 'KRW-SOL', pub: T0 + 101 * 60e3, k: 'partner' }], T0 + 102 * 60e3); // 코인니스가 60초 늦게 같은 사건
+  st = W.leadNote(st, 'cn', [], T0 + 4 * 3600e3);
+  assert.deepEqual(st.leads.map(x => x.s), [-60]); assert.equal(W.leadStats(st).avg, -60);
+  // 종류가 다르면 (상장 vs 해킹) 가까워도 짝 안 지음
+  let s2 = W.leadNote(null, 'cn', [{ m: 'KRW-XRP', pub: T0, k: 'listing' }], T0);
+  s2 = W.leadNote(s2, 'ot', [{ m: 'KRW-XRP', pub: T0 + 60e3, k: 'bad', src: '블록미디어' }], T0 + 60e3);
+  assert.equal(W.leadNote(s2, 'cn', [], T0 + 4 * 3600e3).leads.length, 0);
+  // 서로 가장 가까운 것끼리: 코인니스 2건 · 토큰포스트 1건 → 더 가까운 것만
+  let s3 = W.leadNote(null, 'cn', [{ m: 'KRW-ADA', pub: T0 }, { m: 'KRW-ADA', pub: T0 + 9 * 60e3 }], T0 + 9 * 60e3);
+  s3 = W.leadNote(s3, 'ot', [{ m: 'KRW-ADA', pub: T0 + 10 * 60e3, src: '토큰포스트' }], T0 + 10 * 60e3);
+  assert.deepEqual(W.leadNote(s3, 'cn', [], T0 + 4 * 3600e3).leads.map(x => x.s), [60]);
+});
+test('🔧 고침 1: 같은 코인니스 글 번호(cid)는 제목을 고쳐도 새 소식 아님', () => {
+  const f = N.coinMatcher([{ market: 'KRW-SOL', korean_name: '솔라나', english_name: 'Solana' }]);
+  let seen = W.pickNew([], null, f, T0).seen;
+  let r = W.pickNew(N.parseCoinness(JSON.stringify([item(1, '솔라나, 결제사와 파트너십', T0 + 10e3)])), seen, f, T0 + 75e3);
+  assert.equal(r.evs.length, 1); seen = r.seen;
+  r = W.pickNew(N.parseCoinness(JSON.stringify([item(1, '[속보] 솔라나, 글로벌 결제사와 파트너십 체결', T0 + 10e3)])), seen, f, T0 + 150e3);
+  assert.equal(r.evs.length, 0);
+  r = W.pickNew(N.parseCoinness(JSON.stringify([item(2, '솔라나, 새 메인넷 출시', T0 + 100e3)])), r.seen, f, T0 + 225e3);
+  assert.equal(r.evs.length, 1, '다른 번호는 새 소식');
+});
+test('🔧 고침 1: 정리 목록 OFF 에 ⚡ 코인니스 (끄기 버튼) · 증명 뒤 무관한 코인니스 속보가 기찬 정리 재사용을 안 막음 · 회의 기사엔 최근 4건만', async () => {
+  const P = await import('../../app/js/prune.js');
+  assert.deepEqual(P.OFF.newsCn, ['newsCoinness', 'off']);
+  const it = P.pruneItem({ key: 'newsCn', kind: 'buy-more', mode: 'auto', state: 'wait', ev: { n: 1, minN: 20 } }, { t0: T0 - 30 * 86400e3, nAt: T0 - 30 * 86400e3 }, T0);
+  assert.deepEqual(it.sw, { k: 'newsCoinness', v: 'off' });
+  const picks = [{ market: 'KRW-SOL', name: '솔라나' }], today = '2026-12-25';
+  const cache = { src: 'rss', date: today, fullAt: T0 - 60e3, ids: ['a1'], coins: ['KRW-SOL'] };
+  assert.equal(N.rssReuse(cache, [{ id: 'a1' }, { id: 'c9', feed: 'coinness', title: '이더리움 ETF 승인 기대' }], picks, today, T0), true, '후보와 무관한 새 코인니스 → 재사용');
+  assert.equal(N.rssReuse(cache, [{ id: 'a1' }, { id: 'c9', feed: 'coinness', title: '솔라나 상장' }], picks, today, T0), false, '후보 코인 속보 → 다시 정리');
+  assert.equal(N.rssReuse(cache, [{ id: 'a1' }, { id: 'b2', feed: 'tokenpost', title: '이더리움 ETF 승인 기대' }], picks, today, T0), false, '다른 뉴스 새 기사는 예전처럼 다시 정리');
+  S.save('newsGateCn', { on: true, at: T0 - 86400e3 });
+  const fetchImpl = async url => ({ ok: true, status: 200, text: async () => (url.includes('/news/coinness') ? JSON.stringify(Array.from({ length: 10 }, (_, i) => item(i + 1, `코인니스 속보 ${i} 시장 소식`, T0 - i * 60e3))) : RSS([['블록 비트코인 상승', T0 - 120e3]])) });
+  const g = await N.gatherNews({ relayIP: '1.2.3.4', relayKey: 'k' }, picks, { fetchImpl, now: T0 });
+  assert.equal(g.articles.filter(a => a.feed === 'coinness').length, 4);
+  S.save('newsGateCn', null);
+});
+test('🔧 고침 1: 전달 서버 /news/coinness 받는 중 10초 멈추면 끊음 · 3xx 안 넘김 · 언어·Sec-*·전달 IP 머리말 안 보냄', () => {
+  const c = read('relay/Caddyfile'), i = c.indexOf('handle /news/coinness {'), blk = c.slice(i, c.indexOf('\n\t}\n', i));
+  assert.match(blk, /read_timeout 10s/);
+  assert.ok(blk.includes('header_down -Location'));
+  assert.match(blk, /@cnredir status 3xx\s*\n\s*handle_response @cnredir \{[\s\S]*respond "upstream redirect blocked" 502/);
+  for (const h of ['-Forwarded', '-X-Real-Ip', '-Accept-Language', '-Sec-*']) assert.ok(blk.includes('header_up ' + h), h);
 });

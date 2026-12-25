@@ -22,8 +22,8 @@ import { linkOk, linkSeen } from './links.js'; // 🔌 v170 불빛 · 📋 직�
 export const NEWSW = { everyMin: { scalp: 2, swing: 5 }, freshMin: 30, futureMin: 5, maxCoins: 3, seenKeep: 500, get logKeep() { return S.room(300, 2000); }, /* 💽 v180 큰 저장소면 2000 */ titleMax: 60, scoreMin: 65, maxAgeH: 16, blockH: 2, minN: 20, minMean: 0.05, onT: 2, offT: 1, minDays: 8, looks: 2, coolMin: 30, perHour: 3, gapSec: 60, scoreEveryMin: 5, perScore: 4, lagSec: 60, spLast: 200 };
 // ⚡ v226.35 코인니스 길 (한글 실시간 속보): 화면 켜짐 · 엔진 도는 동안만 ⚡스캘핑 75초 · 그 외 90초마다 (LTE 아낌: 한 번에 10건 · 60초 캐시 같이 씀)
 //  기록은 newsLogCn (📰 기사 기록과 따로 · 따로 채점 · 따로 증명 newsGateCn: 같은 관문 newsGate · 같은 전체 기준) · 5·15·30·60분 뒤 (비용 뺌) + 뉴스 전 60분 흐름 대비
-//  leadMin: 같은 코인을 토큰포스트·블록미디어가 이 분 안에 다루면 같은 소식으로 보고 '코인니스가 몇 초 먼저' 를 적음
-export const CNW = { everySec: { scalp: 75, swing: 90 }, get logKeep() { return S.room(300, 1500); }, perScore: 3, leadMin: 120, leadKeep: 200, leadSrc: ['토큰포스트', '블록미디어'] };
+//  leadMin: 같은 코인 · 같은 종류 소식을 토큰포스트·블록미디어가 이 분 안에 다루면 같은 소식으로 보고 (🔧 고침: 120 → 20분 · 서로 가장 가까운 것끼리만) '코인니스가 몇 초 먼저' 를 적음
+export const CNW = { everySec: { scalp: 75, swing: 90 }, get logKeep() { return S.room(300, 1500); }, perScore: 3, leadMin: 20, leadKeep: 200, leadSrc: ['토큰포스트', '블록미디어'] };
 export const KIND_KO = { listing: '상장', partner: '제휴', launch: '출시', bad: '악재', move: '시세', other: '기타' };
 
 // 🏷 제목 낱말로 종류 · 호재/악재 (악재가 이김: '상장 폐지' · '거래 지원 종료' · '상장 철회·연기' · '거래 중단'). '유의 종목 해제'는 상장 쪽 호재
@@ -51,13 +51,15 @@ export function classify(title) {
 // 🆕 새 기사 고르기: seen { at(처음 본 시각), ids } 에 없는 기사 · 게시 freshMin 분 안 · 코인 maxCoins 개 이하 (비트코인은 뺌)
 //  처음 켰을 때(seen 없음)는 지금 기사를 다 본 것으로만 표시 (한꺼번에 쏟아지지 않게) · 처음 본 시각 전에 올라온 기사도 새 소식 아님
 //  종류·호재/악재는 제목 전체로 (저장하는 제목은 60자로 자름: 뒤쪽 '해킹'을 놓치지 않게)
+//  기사에 cid(코인니스 글 번호)가 있으면 '#번호' 도 seen 에 넣고 같은 번호는 건너뜀
 //  → { evs: [{ id, pub, m, t, k, s, src }], seen }
 export function pickNew(articles, seen, match, now = Date.now()) {
   const first = !seen?.ids, ids = [...(seen?.ids || [])], has = new Set(ids), from = first ? now : seen.at || 0, evs = [];
   for (const a of articles || []) {
-    const id = articleId(a.title || '');
-    if (has.has(id)) continue;
-    has.add(id); ids.push(id);
+    const id = articleId(a.title || ''), cid = a.cid ? '#' + a.cid : ''; // 🔧 v226.35 고침: 코인니스 글 번호(cid)도 봄 → 제목만 고친 같은 속보는 새 소식 아님
+    const dup = has.has(id) || (cid && has.has(cid));
+    for (const k of [id, cid]) if (k && !has.has(k)) { has.add(k); ids.push(k); }
+    if (dup) continue;
     if (first || !Number.isFinite(a.at) || a.at < from || now - a.at > NEWSW.freshMin * 60e3 || a.at - now > NEWSW.futureMin * 60e3) continue;
     const ms = match(a.title);
     if (ms.length > NEWSW.maxCoins) continue; // 시황 모음 기사
@@ -112,19 +114,31 @@ export function scoreCn(e, bars, cost, rtFlat) {
   const n5 = net(priceAt(bars, e.at + 5 * 60e3)), n15 = net(priceAt(bars, e.at + 15 * 60e3)), x = (v, mn) => v == null || dr == null ? null : +(v - dr * mn).toFixed(3);
   return { ...r, n5, n15, ...(dr == null ? {} : { dr: +dr.toFixed(4), x5: x(n5, 5), x15: x(n15, 15), x60: x(r.n60, 60) }) };
 }
-// ⏱ 코인니스가 몇 초 먼저: st { cn:[{m,pub,p}], ot:[{m,pub,src,p}], leads:[{m,s,src,at}] } · kind 'cn'|'ot' · evs [{ m, pub, src }]
-//  같은 코인 · 게시 시각 차이 leadMin 분 안 · 아직 짝 없는 것끼리 한 번만 짝 → s = 다른 곳 게시 − 코인니스 게시 (초, + 면 코인니스가 먼저)
+// ⏱ 코인니스가 몇 초 먼저: st { cn:[{m,pub,k,p,d}], ot:[{m,pub,k,src,p}], leads:[{m,s,src,at}] } · kind 'cn'|'ot' · evs [{ m, pub, k, src }]
+//  같은 코인 · 같은 소식 종류(k) · 게시 시각 차이 leadMin 분 안 → s = 다른 곳 게시 − 코인니스 게시 (초, + 면 코인니스가 먼저)
+//  🔧 v226.35 고침: 들어오는 대로 짝 짓지 않음 (예전: 2시간 안 아무 기사와 짝 → 코인니스가 자주 써서 평균이 부풀었음)
+//   양쪽 기사가 다 들어올 때까지(게시 + leadMin + freshMin) 기다린 뒤 '서로 가장 가까운' 것끼리만 짝 (다른 소식끼리 짝 줄임)
 export function leadNote(st0, kind, evs, now = Date.now()) {
-  const st = { cn: [...(st0?.cn || [])], ot: [...(st0?.ot || [])], leads: [...(st0?.leads || [])] }, win = CNW.leadMin * 60e3;
+  const st = { cn: (st0?.cn || []).map(x => ({ ...x })), ot: (st0?.ot || []).map(x => ({ ...x })), leads: [...(st0?.leads || [])] }, win = CNW.leadMin * 60e3, settle = win + NEWSW.freshMin * 60e3;
   for (const v of evs || []) {
     if (!v?.m || !Number.isFinite(v.pub) || (kind === 'ot' && !CNW.leadSrc.includes(v.src))) continue;
-    const mine = kind === 'cn' ? st.cn : st.ot, other = kind === 'cn' ? st.ot : st.cn;
+    const mine = kind === 'cn' ? st.cn : st.ot;
     if (mine.some(x => x.m === v.m && x.pub === v.pub)) continue; // 같은 기사 두 번
-    const o = other.filter(x => !x.p && x.m === v.m && Math.abs(x.pub - v.pub) <= win).sort((a, b) => Math.abs(a.pub - v.pub) - Math.abs(b.pub - v.pub))[0];
-    if (o) { o.p = 1; st.leads.push({ m: v.m, s: Math.round((kind === 'cn' ? o.pub - v.pub : v.pub - o.pub) / 1e3), src: kind === 'cn' ? o.src : v.src, at: now }); }
-    mine.push({ m: v.m, pub: v.pub, ...(kind === 'ot' ? { src: v.src } : {}), ...(o ? { p: 1 } : {}) });
+    mine.push({ m: v.m, pub: v.pub, ...(v.k ? { k: v.k } : {}), ...(kind === 'ot' ? { src: v.src } : {}) });
   }
-  const keep = x => now - x.pub <= win + NEWSW.freshMin * 60e3;
+  const ok = (x, y) => !x.p && !y.p && x.m === y.m && (!x.k || !y.k || x.k === y.k) && Math.abs(x.pub - y.pub) <= win;
+  const near = (x, list) => list.filter(y => ok(x, y)).sort((a, b) => Math.abs(a.pub - x.pub) - Math.abs(b.pub - x.pub))[0];
+  const ready = x => now - x.pub >= settle;
+  for (let more = true; more;) {
+    more = false;
+    for (const x of st.cn) {
+      const y = x.p ? null : near(x, st.ot);
+      if (!y || near(y, st.cn) !== x || !ready(x) || !ready(y)) continue;
+      x.p = y.p = 1; more = true;
+      st.leads.push({ m: x.m, s: Math.round((y.pub - x.pub) / 1e3), src: y.src, at: now });
+    }
+  }
+  const keep = x => now - x.pub <= 2 * win + settle;
   return { cn: st.cn.filter(keep).slice(-300), ot: st.ot.filter(keep).slice(-300), leads: st.leads.slice(-CNW.leadKeep) };
 }
 export function leadStats(st) {
@@ -292,8 +306,8 @@ export const methods = {
     const posName = await this.newsMatcher(now);
     const r = pickNew(g.a, S.load('newsSeenCn', null), this.newsM.f, now);
     S.save('newsSeenCn', r.seen);
+    try { S.save('newsCnLead', leadNote(S.load('newsCnLead', null), 'cn', r.evs, now)); } catch { /* 덤 (새 기사 없어도 불러서 기다리던 짝을 지음) */ }
     if (!r.evs.length) return 0;
-    try { S.save('newsCnLead', leadNote(S.load('newsCnLead', null), 'cn', r.evs, now)); } catch { /* 덤 */ }
     const imp = new Set(g.a.filter(a => a.imp).map(a => articleId(a.title)));
     const ms = [...new Set(r.evs.map(v => v.m))];
     const [ts, obs] = await Promise.all([this.api.ticker(ms).catch(() => []), this.api.orderbook(ms).catch(() => [])]);
