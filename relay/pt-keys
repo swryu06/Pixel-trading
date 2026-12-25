@@ -44,11 +44,18 @@ const fs = require("fs"), crypto = require("crypto");
 const F = process.env.PT_F, TMP = process.env.PT_TMP;
 let old = {};
 try { old = JSON.parse(fs.readFileSync(F, "utf8")) || {}; } catch {}
-const out = {};
+const out = {}, warn = [];
 for (const k of ["bithumbKey", "bithumbSecret", "claudeKey", "tgToken", "tgChat", "relayKey"]) {
-  const v = String(process.env["PT_K_" + k] || "").trim();
+  let v = String(process.env["PT_K_" + k] || "").trim();
   if (v === "-" && (k === "claudeKey" || k === "tgToken" || k === "tgChat")) continue; // 🔧 리허설: 넣었던 Claude·텔레그램 키 지우기
+  // 🔧 리허설 3회차 fresh24: 텔레그램 모양 확인 (전에는 아무 글이나 저장 → 상태는 "텔레그램: 있음" 인데 앱은 모양이 틀린 토큰·채팅 ID 를 조용히 안 씀 → 서버가 매매하는 동안 손절 알림이 안 감)
+  //  BotFather 안내문째 붙여 넣으면 토큰만 꺼냄 (앱 notify.js tgTok 과 같은 모양) · 모양이 틀리면 이번 값은 저장 안 함 (예전 값 그대로)
+  if (v && k === "tgToken") { const m = v.match(/\d{5,}:[A-Za-z0-9_-]{30,}/); if (m) v = m[0]; else { warn.push("⚠ 텔레그램 봇 토큰 모양이 아니에요 (예: 123456789:AAH…) · 이번 값은 저장 안 함\n   → BotFather 가 준 토큰을 다시 복사해 sudo pt-keys (나머지 칸은 Enter)"); v = ""; } }
+  if (v && k === "tgChat" && !/^-?\d{3,}$/.test(v)) { warn.push("⚠ 텔레그램 채팅 ID 는 숫자예요 (예: 123456789) · 이번 값은 저장 안 함\n   → 폰 앱 ⚙ 텔레그램 「채팅 찾기」 로 찾은 숫자를 sudo pt-keys 에 (나머지 칸은 Enter)"); v = ""; }
   if (v) out[k] = v; else if (typeof old[k] === "string" && old[k]) out[k] = old[k];
+  // 예전에 모양 확인 없이 저장된 틀린 텔레그램 값은 버림 (남겨 두면 상태가 계속 "텔레그램: 있음")
+  if (k === "tgToken" && out[k] && !/^\d{5,}:[A-Za-z0-9_-]{30,}$/.test(out[k])) { delete out[k]; warn.push("⚠ 예전에 넣은 텔레그램 봇 토큰 모양이 틀려 지웠어요 (그동안 알림이 안 갔어요)\n   → BotFather 가 준 토큰을 다시 복사해 sudo pt-keys (나머지 칸은 Enter)"); }
+  if (k === "tgChat" && out[k] && !/^-?\d{3,}$/.test(out[k])) { delete out[k]; warn.push("⚠ 예전에 넣은 텔레그램 채팅 ID 가 숫자가 아니라 지웠어요 (그동안 알림이 안 갔어요)\n   → 폰 앱 ⚙ 텔레그램 「채팅 찾기」 숫자를 sudo pt-keys 에 (나머지 칸은 Enter)"); }
 }
 if (!out.bithumbKey || !out.bithumbSecret) { console.error("빗썸 Access Key 와 Secret Key 는 꼭 필요합니다. 다시 돌려 주세요."); process.exit(2); }
 const same = JSON.stringify(out) === JSON.stringify(old);
@@ -69,6 +76,17 @@ try {
   } else chk = "⚠ 빗썸 키를 확인 못 함 (빗썸 " + r.status + ") · 저장은 함\n   → 빗썸이 잠깐 바쁠 수 있어요 · 5분 뒤 sudo pt-keys (Enter 만 5번) 로 다시 확인"; // 🔧 리허설 fresh24(2): 다음 할 일
 } catch { chk = "⚠ 빗썸에 연결이 안 돼 키를 확인 못 함 · 저장은 함\n   → 빗썸 허용 IP 에 이 서버 IP" + (process.env.PT_IP ? " (" + process.env.PT_IP + ")" : "") + " 를 넣은 뒤 sudo pt-keys (Enter 만 5번) 로 다시 확인"; }
 console.log(chk);
+for (const w of warn) console.log(w);
+// 🔧 리허설 3회차 fresh24: 텔레그램이 있으면 시험 메시지 한 번 (토큰·채팅 ID 가 맞는지 · 틀려도 저장은 함 · 값은 화면에 안 나옴)
+if (out.tgToken && out.tgChat) {
+  try {
+    const r = await fetch((process.env.PT_TG_URL || "https://api.telegram.org") + "/bot" + out.tgToken + "/sendMessage", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chat_id: out.tgChat, text: "✈️ 픽셀 트레이딩 서버 알림 시험 (sudo pt-keys)" }), signal: AbortSignal.timeout(10e3) });
+    if (r.ok) console.log("✅ 텔레그램 시험 메시지 보냄 → 폰 텔레그램에 왔는지 확인");
+    else if (r.status === 401 || r.status === 404) console.log("⚠ 텔레그램 봇 토큰이 틀려요 (" + r.status + ") · 저장은 함 → 알림이 안 가요\n   → BotFather 가 준 토큰을 다시 복사해 sudo pt-keys (나머지 칸은 Enter)");
+    else if (r.status === 400 || r.status === 403) console.log("⚠ 텔레그램 채팅 ID 가 틀리거나 봇에게 먼저 말을 안 걸었어요 (" + r.status + ") · 저장은 함 → 알림이 안 가요\n   → 텔레그램에서 봇에게 아무 말이나 보낸 뒤 sudo pt-keys (Enter 만 5번) · 그래도면 폰 앱 ⚙ 텔레그램 「채팅 찾기」 숫자로");
+    else console.log("⚠ 텔레그램 시험 메시지 실패 (" + r.status + ") · 저장은 함 → 5분 뒤 sudo pt-keys (Enter 만 5번) 로 다시 시험");
+  } catch { console.log("⚠ 텔레그램에 연결이 안 돼 시험 메시지를 못 보냄 · 저장은 함 → 5분 뒤 sudo pt-keys (Enter 만 5번) 로 다시 시험"); }
+}
 fs.writeFileSync(TMP, JSON.stringify(out), { mode: 0o600 });
 const has = k => out[k] ? "있음" : "없음";
 console.log(`저장: 빗썸 키 있음 · Claude ${has("claudeKey")} · 텔레그램 ${out.tgToken && out.tgChat ? "있음" : "없음"}${same ? " (예전과 같음)" : ""}`);

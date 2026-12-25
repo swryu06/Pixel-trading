@@ -82,8 +82,10 @@ async function alert(text, kind = String(text).slice(0, 10), gap = 30 * 60e3) {
   if (!tg || Date.now() - (alertAt.get(kind) ?? -Infinity) < gap) return;
   alertAt.set(kind, Date.now());
   try {
-    await fetch(`https://api.telegram.org/bot${tg.token}/sendMessage`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat_id: tg.chat, text: '☁️ 서버: ' + text }), signal: AbortSignal.timeout(10e3) });
-  } catch { /* 알림 실패는 그냥 */ }
+    const r = await fetch(`https://api.telegram.org/bot${tg.token}/sendMessage`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat_id: tg.chat, text: '☁️ 서버: ' + text }), signal: AbortSignal.timeout(10e3) });
+    // 🔧 리허설 3회차 fresh24: 틀린 토큰·채팅 ID 는 조용히 버려졌음 → 최근 기록(pt-srv-status)에 남김 (토큰은 안 씀)
+    if (!r.ok) log(`텔레그램 알림이 안 감 (${r.status}) → sudo pt-keys 로 토큰·채팅 ID 확인 (시험 메시지를 보내 줘요)`);
+  } catch { log('텔레그램 알림이 안 감 (연결 안 됨)'); }
 }
 
 async function swVersion() {

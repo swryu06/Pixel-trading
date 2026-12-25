@@ -32,6 +32,8 @@ S2=$($SYSTEMCTL is-active pt-relay 2>/dev/null); [ -n "$S2" ] || S2=없음
 # 🔧 리허설 2: systemd 영어 상태를 한국어로 (대표님이 읽는 줄)
 ko() { case "$1" in active) echo "켜짐" ;; inactive) echo "꺼짐" ;; activating) echo "켜지는 중" ;; deactivating) echo "꺼지는 중" ;; failed) echo "실패 (멈춤)" ;; *) echo "$1" ;; esac; }
 echo "서비스: $(ko "$S1") · 전달 서버: $(ko "$S2")"
+# 🔧 리허설 3회차 fresh24: 전달 서버(Caddy)가 꺼져 있어도 '꺼짐' 한 단어뿐이었음 → 무엇이 안 되는지 · 다음 할 일
+[ "$S2" = active ] || echo "⚠ 전달 서버가 $(ko "$S2") → 폰 주문(🆘 매도 포함)·서버 주문이 빗썸에 안 가요 → sudo systemctl restart pt-relay · 1분 뒤 다시 sudo pt-srv-status · 계속이면 sudo journalctl -u pt-relay -n 20 --no-pager 화면을 캡처해 보여 주세요"
 # 🔧 리허설 2회차(업그레이드): README '서버 모드 지우기' 뒤(키 폴더도 없음)에는 '설치가 끊겼어요' · 'sudo pt-keys' 가 아니라 '안 깔려 있음'
 SC=start; NOINST=''; [ -d "${PT_ETC_DIR:-/etc/pt-srv}" ] || [ -f "${PT_SRV_DIR:-/opt/pt-srv}/runner.mjs" ] || NOINST=1
 if [ -n "$NOINST" ]; then echo "ℹ ☁️ 서버 모드가 깔려 있지 않아요 (지웠거나 아직 설치 전 · 전달 서버만 돎 → 폰이 매매) · 쓰려면 설치 한 줄: curl -fsSL https://swryu06.github.io/Pixel-trading/relay/srv-install.sh | sudo bash"
