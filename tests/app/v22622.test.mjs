@@ -26,16 +26,17 @@ function fakeLLM(picks, aiScore, regime) {
     return { json: j, text: '```json\n' + JSON.stringify(j) + '\n```' };
   } };
 }
-async function run({ tape, sqz = [], aiScore = -1, regime = 'risk_off', calib }) {
+async function run({ tape, sqz = [], focus = [], aiScore = -1, regime = 'risk_off', calib }) {
   S.save('preds', []);
-  const picks = tape.map((_, i) => pick(`KRW-P${i}`, i, sqz.includes(i) ? { sim: { squeeze: { fired: true } }, sqStats: { enough: true, avg: 0.3 } } : {}));
+  const picks = tape.map((_, i) => pick(`KRW-P${i}`, i, { ...(sqz.includes(i) ? { sim: { squeeze: { fired: true } }, sqStats: { enough: true, avg: 0.3 } } : {}), ...(focus.includes(i) ? { focus: true } : {}) }));
   const llm = fakeLLM(picks, aiScore, regime);
   const ctx = { cfg: { ...S.DEFAULT_SETTINGS, style: 'scalp', relayUrl: '', maxReview: 1, candidates: picks.length }, snap: { picks, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
     window: '21:00', minutesLeft: 150, today: '2026-12-25', weights: {}, agentLessons: () => [], needConf: 65, ...(calib ? { calib } : {}),
     newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
     tapeRead: async () => ({ summary: '', items: picks.map((p, i) => ({ market: p.market, score: tape[i] })), data: {} }) };
-  const r = await A.runResearch(llm, ctx, { say() {}, busy() {}, note() {}, recall: () => [] });
-  return { r, llm };
+  const said = [];
+  const r = await A.runResearch(llm, ctx, { say: (w, m) => said.push(String(m)), busy() {}, note() {}, recall: () => [] });
+  return { r, llm, said };
 }
 
 test('🔟 A 위험 회피 (스크린샷 모양): 화면 위 5줄은 AI 직원이 본 코인 · 자리 = 코드 점수 1~5등 · AI 몫이 보임', async () => {
@@ -97,7 +98,7 @@ test('🔟 화면 순서: AI 본 줄만 · 안 본 줄만 · 예전 기록(cs �
 
 test('🔟 회의 전 자리 고르기 = 점수판과 같은 코드 가점 (스퀴즈·차트 특징·매매법 자리·몰림 한 번만)', () => {
   const ag = read('app/js/agents.js');
-  assert.match(ag, /SUW \* suPart\(p\) \+ sqB\(p\) \* qXo\(p\) \+ cfA\(p\) \+ s2B\(p\) - \(bc0\(p\)\?\.dup \|\| 0\)/);
+  assert.match(ag, /SUW \* suPart\(p\), code = c0 \+ sqB\(p\) \* qXo\(p\) \+ cfA\(p\) \+ s2B\(p\) - \(bc0\(p\)\?\.dup \|\| 0\)/);
   assert.equal((ag.match(/const sqB = /g) || []).length, 1, '한 곳에서만 정의');
   assert.equal((ag.match(/const cfo = /g) || []).length, 1);
   assert.match(ag, /out = aiOut\.has\(p\.market\) \? aiSet : null/);
@@ -157,4 +158,44 @@ test('⏸ 엔진: 회의 끝에 한 번만 (도현 PASS 와 else · 대기 작�
   const ag = read('app/js/agents.js');
   assert.match(ag, /const aH = results\.filter\(r => r\?\.reason === 'ace' && r\.decision === 'HOLD' && r\.ace\?\.decision === 'HOLD'\)\.at\(-1\)/);
   assert.match(ag, /\.\.\.\(aH \? \{ aceHold: aH\.market \} : \{\}\)/);
+});
+
+// ── 🔧 v226.22 고침 1
+test('🔧 고침 1: 🎯 부른 코인이 코드 점수 낮아도 자리를 받으면 "코드 점수 더 높은 코인 몫" 대신 진짜 이유', async () => {
+  const { r } = await run({ tape: [1, 1, 1, 1, 1, 0.9, 0.5, 0.5, 0.5, 0.3], focus: [9], aiScore: -2 });
+  assert.ok(!r.board.find(b => b.market === 'KRW-P9').ai0, '부른 코인(코드 0.3)은 자리');
+  const p4 = r.board.find(b => b.market === 'KRW-P4'); assert.ok(p4.ai0); assert.equal(p4.cs, 1);
+  assert.match(r.notes['KRW-P4'], /🔟 AI 직원 안 봄: AI 자리 5개 꽉 참 · 🎯 부른 코인 먼저 \(코인9\) · 코드 점수만 1점/);
+  assert.doesNotMatch(r.notes['KRW-P4'], /코드 점수 더 높은 코인 몫/);
+  // 📐 차트 자리 후보(AI 최고점 ×1.5)도 같은 길
+  const ag = read('app/js/agents.js');
+  assert.match(ag, /ovL = low\.filter\(s => !fo\.includes\(s\) && ov\(s\.p\) && !ov\(r\.p\)\)/);
+  assert.match(ag, /📐 차트 자리 후보는 AI 최고점 ×1\.5라 앞/);
+});
+
+test('🔧 고침 1: 💸 회의 열기는 예전 점수 그대로 (가점으로 회의가 새로 열리지 않음 · AI 비용·매수 기회 그대로) · 계산 보기 합이 맞음', async () => {
+  const neg = [-1, -0.6, -0.3, -0.2, -0.1];
+  // 코드 1.2 + 스퀴즈 +0.5 = 1.7 · AI 최고 −0.3 → 새 점수면 1.4 ≥ 1 (회의 열림) · 예전 점수 0.9 < 1 → 그대로 안 엶
+  const { r, said } = await run({ tape: [1.2, 0.5], sqz: [0], aiScore: 0, regime: 'risk_on', calib: { mix: 1, TARO: neg, NOVA: neg, VIBE: neg } });
+  assert.equal(r.reason, 'precheck');
+  assert.ok(said.some(m => /코드 점수 1\.2점 \+ AI 직원이 평소 주는 높은 점수 -0\.3점 = 0\.9점/.test(m)));
+  const b = r.board.find(x => x.market === 'KRW-P0'); assert.equal(b.total, 1.2, '회의 전 점수판 = 회의를 정한 점수');
+  assert.equal(r.calc['KRW-P0'].ai, -0.3);
+  assert.ok(b.total + r.calc['KRW-P0'].ai < r.pre.min, '계산 보기 "AI 회의 안 함"과 맞음');
+  const ag = read('app/js/agents.js');
+  assert.match(ag, /if \(top\.best0 < minNeed\) \{/);
+  assert.match(ag, /rows\.filter\(r => \(r\.best0 \?\? r\.best\) >= minNeed\)\.sort\(\(a, b\) => fo\(b\.p\) - fo\(a\.p\) \|\| b\.best - a\.best/, '자격은 예전 · 순서는 새 점수');
+});
+
+test('🔧 고침 1: aiPicksOf 자격은 best0 · 순서는 best', () => {
+  const P = ['a', 'b', 'c'].map(m => ({ market: m }));
+  const rows = [{ p: P[0], best: 3, best0: 0.5 }, { p: P[1], best: 1.2, best0: 1.2 }, { p: P[2], best: 2, best0: 1.1 }];
+  assert.deepEqual(A.aiPicksOf(P, rows, 1, 1).map(p => p.market), ['c'], 'a 는 가점으로만 닿음 → 자격 없음 · c 가 b 보다 앞');
+  assert.deepEqual(A.aiPicksOf(P, [{ p: P[0], best: 3 }], 1, 5).map(p => p.market), ['a'], 'best0 없으면 best');
+});
+
+test('🔧 고침 1: 🤖 코드가 승우 대신 정한 관망은 "승우 관망" 간판 안 띄움', () => {
+  const now = 1e12;
+  assert.equal(aceHoldPop({ ...aceR('KRW-A'), ace: { decision: 'HOLD', confidence: 30, risk_codes: [], summary: '리스크 팀 2명이 반대', code: true } }, { now, who: '승우' }), null);
+  assert.equal(aceHoldPop({ ...aceR('KRW-A'), others: [aceR('KRW-B', { ace: { decision: 'HOLD', confidence: 30, code: true } })], aceHold: 'KRW-B' }, { now }).market, 'KRW-A', '진짜 승우 관망만');
 });

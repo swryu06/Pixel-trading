@@ -601,9 +601,10 @@ export const AI_PICKS = 5; // 🔟 v175 AI 직원(뉴스·차트·커뮤니티)�
 // 📐 v226.7 차트 단타(⚙ chartScalp)도 같은 규칙: 📐 자리 기대 수익(su.ev) 순은 뺌 (1년 성적이 비용 빼면 모든 자리 − 라 순서 근거가 못 됨 · 대표님 결정)
 //  자리 점수는 코드 점수(best) 안에 SUW × 자리 칸으로 그대로 들어감 · 예전 5번째 인자(suEv)는 무시
 // 🎲 v226.6 원복: 자리 없는 시완 추천·고른 코인을 5개 안에 억지로 넣던 must(p) 는 뺌 (대표님 결정)
+// 🔧 v226.22 고침 1: 기준에 닿는지(자리 받을 자격)는 예전 점수(best0 · 가점 없이) 그대로 → 회의 열기·AI 볼 코인 수는 예전 그대로 · 자리 순서만 새 점수(best)
 export function aiPicksOf(picks, rows, minNeed, cap = AI_PICKS) {
   const ri = p => (p?.sim?.ri ? 1 : 0), fo = p => (p?.focus ? 1 : 0); // 🎯 v198 부른 코인(즉시 회의·박스 돌파 등)은 기준에 닿을 수 있으면 맨 앞 (🔧 검사: 못 닿으면 살 수 있는 후보 자리를 뺏지 않음)
-  const keep = rows ? rows.filter(r => r.best >= minNeed).sort((a, b) => fo(b.p) - fo(a.p) || b.best - a.best || ri(b.p) - ri(a.p)).slice(0, cap).map(r => r.p)
+  const keep = rows ? rows.filter(r => (r.best0 ?? r.best) >= minNeed).sort((a, b) => fo(b.p) - fo(a.p) || b.best - a.best || ri(b.p) - ri(a.p)).slice(0, cap).map(r => r.p)
     : picks.map((p, i) => [p, i]).sort((a, b) => fo(b[0]) - fo(a[0]) || ri(b[0]) - ri(a[0]) || a[1] - b[1]).slice(0, cap).map(x => x[0]);
   const s = new Set(keep);
   return picks.filter(p => s.has(p));
@@ -670,7 +671,8 @@ export async function runResearch(llm, ctx, io) {
     const kn = p => { const k = p.sim?.knn; return k?.n ? (k.calN ? k.evCal : k.ev) - k.baseEv : 0; };
     const rkP = p => riskInp(p, true, { btc15: ctx.btc15 ?? null }), ctr0 = fxCenter(ctx.snap.picks.map(rkP));
     const bR0 = { DIANA: d0, LEVI: l0, TAPE: kPre, ...(tc0 ? { TARO_CODE: tc0 } : {}) }, bc0 = p => burstWith(bR0, W0, p); // 🔁 점수판 burstOf 와 같은 몰림 빼기
-    const rows = ctx.snap.picks.map(p => { const code = W0('DIANA') * cal('DIANA', it(d0, p.market)) + W0('LEVI') * cal('LEVI', it(l0, p.market)) + W0('TAPE') * cal('TAPE', it(kPre, p.market)) + p.q * QW0 * qXo(p) + kT0(KW0 * kn(p), p) + chaseAdj(rkP(p), ctx.weights, ctr0) + tcP(p) + SUW * suPart(p) + sqB(p) * qXo(p) + cfA(p) + s2B(p) - (bc0(p)?.dup || 0); return { p, code: +code.toFixed(2), best: +(code + ceilP(p)).toFixed(2) }; }); // 🔟 v226.22 점수판 합계와 같은 코드 가점
+    const rows = ctx.snap.picks.map(p => { const c0 = W0('DIANA') * cal('DIANA', it(d0, p.market)) + W0('LEVI') * cal('LEVI', it(l0, p.market)) + W0('TAPE') * cal('TAPE', it(kPre, p.market)) + p.q * QW0 * qXo(p) + kT0(KW0 * kn(p), p) + chaseAdj(rkP(p), ctx.weights, ctr0) + tcP(p) + SUW * suPart(p), code = c0 + sqB(p) * qXo(p) + cfA(p) + s2B(p) - (bc0(p)?.dup || 0); return { p, code: +code.toFixed(2), best: +(code + ceilP(p)).toFixed(2), code0: +c0.toFixed(2), best0: +(c0 + ceilP(p)).toFixed(2) }; }); // 🔟 v226.22 자리 순서(code·best)는 점수판 합계와 같은 코드 가점
+    // 🔧 v226.22 고침 1: 회의를 열지(💸 회의 전 점검)·기준에 닿는지는 예전 점수(code0·best0 · 가점 없이) 그대로 → 회의 수·AI 비용·매수 기회는 예전과 같음
     // 📏 계산 보기 (코드 점수만 · 분위기 판정 전): 자료가 있는 코드 직원 · 품질 · 장면 · 오른 정도 · AI 최고 가정
     const preCalc = p => { try {
       const s = [], nd = [], has = (r, m) => (r?.items || []).find(i => i.market === m && Number.isFinite(+i.score) && i.score !== null);
@@ -682,12 +684,12 @@ export async function runResearch(llm, ctx, io) {
       return { s, nd, q: [+(+(p.q ?? 0)).toFixed(3), +(QW0 * qXo(p)).toFixed(3)], ...(suO ? { su: +(SUW * suPart(p)).toFixed(2) } : {}), ...(p.sim?.knn?.n ? { kn: [+kn(p).toFixed(3), KW0], ...(ok0(p) ? {} : { kz: String(sceneFor(ctx, p)?.why || '증명 전').slice(0, 60) }) } : {}), ch: Number.isFinite(ch) ? ch : 0, ai: +ceilP(p).toFixed(2) };
     } catch { return null; } };
     // ※ 🎲 v172 ① 손절 위험 낮은 후보(기준 −0.5~)는 여기서 따로 안 낮춤 → 가장 나은 점수가 minNeed 아래면 회의 전에 잘릴 수 있음 (덜 사는 쪽 · v172 그대로)
-    const minNeed = +(scoreNeed('risk_on') - (ctx.gray?.risk_on === true ? GRAY_W : 0)).toFixed(2), top = rows.sort((a, b) => b.best - a.best)[0]; // 🌫 v171 위험 선호 회색 구간이 열려 있으면 그만큼 낮은 점수도 회의 (회의 안 열어 놓치지 않게)
+    const minNeed = +(scoreNeed('risk_on') - (ctx.gray?.risk_on === true ? GRAY_W : 0)).toFixed(2), top = rows.sort((a, b) => b.best0 - a.best0)[0]; // 🌫 v171 위험 선호 회색 구간이 열려 있으면 그만큼 낮은 점수도 회의 (회의 안 열어 놓치지 않게)
     kPreRows = rows; kPreMin = minNeed; // 🔟 v175 아래에서 AI 직원이 볼 후보 고르기
-    if (top.best < minNeed) {
-      const msg = `💸 코드 점수가 낮아 AI 회의를 열지 않아요: 가장 나은 ${top.p.name}도 코드 점수 ${top.code}점 + AI 직원이 평소 주는 높은 점수 ${+ceil.toFixed(2)}점 = ${top.best}점으로 가장 낮은 기준(${minNeed}점)에 못 닿습니다 (AI 0원).${openOn(ctx) ? ' 🗣 토론 항상 열기여도 이 점검은 그대로예요 (AI 비용 아낌).' : ''}`;
+    if (top.best0 < minNeed) {
+      const msg = `💸 코드 점수가 낮아 AI 회의를 열지 않아요: 가장 나은 ${top.p.name}도 코드 점수 ${top.code0}점 + AI 직원이 평소 주는 높은 점수 ${+ceil.toFixed(2)}점 = ${top.best0}점으로 가장 낮은 기준(${minNeed}점)에 못 닿습니다 (AI 0원).${openOn(ctx) ? ' 🗣 토론 항상 열기여도 이 점검은 그대로예요 (AI 비용 아낌).' : ''}`;
       io.say('ZEN', msg);
-      return { board: rows.map(r => ({ market: r.p.market, name: r.p.name, total: r.code, price: r.p.ticker.price, pre: true })), regime: 'risk_on', need: minNeed, needBase: minNeed, pre: { min: minNeed }, calc: Object.fromEntries(rows.map(r => [r.p.market, preCalc(r.p)]).filter(([, c]) => c)), evidence: [], analysts: { d: d0, l: l0, k: kPre }, decision: 'HOLD', reason: 'precheck', notes: Object.fromEntries(rows.map(r => [r.p.market, `💸 회의 전에 기준(${minNeed}점) 미달이라 AI 직원 안 부름 (코드 ${r.code}점 + AI 최고 ${+(r.best - r.code).toFixed(2)}점 · AI 회의 안 함)`])) };
+      return { board: rows.map(r => ({ market: r.p.market, name: r.p.name, total: r.code0, price: r.p.ticker.price, pre: true })), regime: 'risk_on', need: minNeed, needBase: minNeed, pre: { min: minNeed }, calc: Object.fromEntries(rows.map(r => [r.p.market, preCalc(r.p)]).filter(([, c]) => c)), evidence: [], analysts: { d: d0, l: l0, k: kPre }, decision: 'HOLD', reason: 'precheck', notes: Object.fromEntries(rows.map(r => [r.p.market, `💸 회의 전에 기준(${minNeed}점) 미달이라 AI 직원 안 부름 (코드 ${r.code0}점 + AI 최고 ${+(r.best0 - r.code0).toFixed(2)}점 · AI 회의 안 함)`])) };
     }
   }
   // 🔟 v175 회의 후보 10개: 코드 직원(재윤·헌재·하준·민재 코드)·점수판·기록은 후보 전부 · AI 직원(기찬·민재·영민 · 커뮤니티 자료)은 aiPicksOf 로 고른 후보만
@@ -699,10 +701,14 @@ export async function runResearch(llm, ctx, io) {
     const all = ctx.snap.picks, sub = aiPicksOf(all, kPreRows, kPreMin, AI_PICKS); // 📐 v226.7 차트 단타도 부른 코인 → 코드 점수 순 (자리 기대 순 뺌 · 자리 점수는 코드 점수 안에)
     if (sub.length < all.length) {
       aiOut = new Set(all.filter(p => !sub.includes(p)).map(p => p.market)); aiCtx = { ...ctx, snap: { ...ctx.snap, picks: sub } }; ctx.aiCut = aiOut.size;
-      const nReach = kPreRows ? kPreRows.filter(r => r.best >= kPreMin).length : null;
-      const seat = kPreRows ? kPreRows.filter(r => sub.includes(r.p)).map(r => r.code).sort((a, b) => a - b) : [], lastS = seat.length ? seat[0] : null;
-      for (const p of all) if (aiOut.has(p.market)) { const r = kPreRows?.find(x => x.p === p);
-        aiWhy.set(p.market, !r ? { k: 'front' } : r.best < kPreMin ? { k: 'reach', code: r.code, ai: +(r.best - r.code).toFixed(2), min: kPreMin } : { k: 'full', n: sub.length, last: lastS }); }
+      const nReach = kPreRows ? kPreRows.filter(r => (r.best0 ?? r.best) >= kPreMin).length : null;
+      const seatR = kPreRows ? kPreRows.filter(r => sub.includes(r.p)) : [], seat = seatR.map(r => r.code).sort((a, b) => a - b), lastS = seat.length ? seat[0] : null;
+      // 🔧 v226.22 고침 1: 자리는 🎯 부른 코인 먼저 → 코드 + AI 최고(📐 차트 자리 후보는 민재 ×1.5) 순 → 코드 점수가 더 낮은 코인이 자리를 받을 수 있음 · 그땐 진짜 이유
+      const fullWhy = r => { const low = seatR.filter(s => s.code < r.code); if (!low.length) return { k: 'full', n: sub.length, last: lastS };
+        const fo = low.filter(s => s.p.focus && !r.p.focus), ovL = low.filter(s => !fo.includes(s) && ov(s.p) && !ov(r.p)), nm = xs => xs.slice(0, 2).map(s => s.p.name).join('·');
+        return { k: 'full', n: sub.length, ...(fo.length ? { fo: nm(fo) } : {}), ...(ovL.length ? { ov: nm(ovL) } : {}), ...(!fo.length && !ovL.length ? { last: lastS } : {}) }; };
+      for (const p of all) if (aiOut.has(p.market)) { const r = kPreRows?.find(x => x.p === p), b0 = r ? r.best0 ?? r.best : null, c0 = r ? r.code0 ?? r.code : null;
+        aiWhy.set(p.market, !r ? { k: 'front' } : b0 < kPreMin ? { k: 'reach', code: c0, ai: +(b0 - c0).toFixed(2), min: kPreMin } : fullWhy(r)); }
       io.say('ZEN', `🔟 후보 ${all.length}개 중 ${aiOut.size}개는 AI 직원(뉴스·차트·커뮤니티)이 안 봐요: ${kPreRows ? `${all.length - nReach}개는 AI 직원이 가장 높은 점수를 줘도 기준(${kPreMin}점)에 못 닿고${nReach > sub.length ? `, 닿을 수 있는 ${nReach}개 중 코드 점수가 높은 ${sub.length}개만 봐서` : ''}` : `AI 직원은 앞 ${AI_PICKS}개만 봐서`} (AI 아낌 · 코드 직원·점수판·기록은 ${all.length}개 전부).`);
     }
   }
@@ -881,7 +887,8 @@ export async function runResearch(llm, ctx, io) {
   const bTxt = bAdd ? ` · 기본 ${needBase} + 🛑 ${bAdd}` : '';
   // 🔟 v226.22 AI 직원이 안 본 줄은 진짜 이유로 (기준에 못 닿음 · AI 자리 꽉 참) · 숫자는 코드 점수(cs = 이 줄 합계)
   const outWhy = b => { const w = aiWhy.get(b.market), cs = Number.isFinite(b.cs) ? b.cs : b.total;
-    if (w?.k === 'reach') return `🔟 AI 직원 안 부름: AI 직원이 최고 점수를 줘도 기준(${w.min}점)에 못 닿아요 (코드 ${w.code}점 + AI 최고 ${w.ai}점) · 코드 점수만 ${cs}점`;
+    if (w?.k === 'reach') return `🔟 AI 직원 안 부름: AI 직원이 최고 점수를 줘도 기준(${w.min}점)에 못 닿아요 (${w.code === cs ? '' : '가점 빼고 '}코드 ${w.code}점 + AI 최고 ${w.ai}점) · 코드 점수만 ${cs}점`;
+    if (w?.k === 'full' && (w.fo || w.ov)) return `🔟 AI 직원 안 봄: AI 자리 ${w.n}개 꽉 참 · ${[w.fo ? `🎯 부른 코인 먼저 (${w.fo})` : '', w.ov ? `📐 차트 자리 후보는 AI 최고점 ×1.5라 앞 (${w.ov})` : ''].filter(Boolean).join(' · ')} · 코드 점수만 ${cs}점`; // 🔧 고침 1
     if (w?.k === 'full') return `🔟 AI 직원 안 봄: AI 자리 ${w.n}개는 코드 점수 더 높은 코인 몫${Number.isFinite(w.last) ? ` (${w.n}등 ${w.last}점)` : ''} · 코드 점수만 ${cs}점`;
     return `🔟 AI 직원 후보 밖 (코드 점수만 ${cs}점 · 회의 안 함)`; };
   const below = b => b.ai0 ? outWhy(b) : evHold(b) ? (b.pkA === 'hold' ? `점수 ${b.total}점은 기준(${need}점)을 넘었지만 🏆 ${pg?.ko || '토너먼트 우승 방식'}이 안 고름 → 보류 (토너먼트 증명됨)` : `점수 ${b.total}점은 기준(${need}점)을 넘었지만 🎯 기대 수익 ${b.ev}% < 0 → 보류 (관문 증명됨)`) : `기준(${need}점${bTxt}) 미달 · 토론 안 함${bAdd && b.total >= needBase ? ' (🛑 브레이크로 막힘)' : ''}${inGrayB(b) ? ` · 🌫 회색 구간 (${gOpen ? '열림' : '기록만'})` : ''}`;

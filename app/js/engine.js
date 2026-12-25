@@ -133,7 +133,7 @@ export function zenNope(res, remeet = false, st = null) {
 export const HOLD_SIGN = { gapMin: 10, why: 18 };
 export function aceHoldPop(res, { last = {}, now = Date.now(), skip = null, who = '' } = {}) {
   if (!res || res.decision === 'BUY' || (res.reason === 'zen' && res.zen && !res.zen.skipped)) return null;
-  const isH = r => r?.reason === 'ace' && r.decision === 'HOLD' && r.ace?.decision === 'HOLD' && !!r.market;
+  const isH = r => r?.reason === 'ace' && r.decision === 'HOLD' && r.ace?.decision === 'HOLD' && !r.ace?.code && !!r.market; // 🔧 고침 1: 🤖 코드가 승우 대신 정한 관망(ace.code)은 '승우 관망' 간판 안 띄움
   const hs = [res, ...(res.others || [])].filter(isH); if (!hs.length) return null;
   const r = (res.aceHold && hs.find(x => x.market === res.aceHold)) || hs.at(-1);
   if (r.market === skip || now - (+last?.[r.market] || 0) < HOLD_SIGN.gapMin * 60e3) return null;
