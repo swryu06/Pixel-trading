@@ -45,7 +45,7 @@ export const DK = Object.freeze({
   cvt: Object.freeze({ minN: 30, minIs: 18, minOos: 9 }),
   stops: Object.freeze([0.8, 1.0, 1.2]), tgts: Object.freeze([1.5, 2, 2.5]), s0: 1.0, t0: 2.0, hold: 6, warm: 60,
   key: 'deskLog', stKey: 'deskSt', keep: 1500, dayKeep: 14,
-  incN: 3, incMin: 30, bookPer: 12, // 🎯 v226.24 봉은 처음만 200개 · 그 뒤엔 지난 봉 뒤 + 3개만 받아 합침 (LTE 줄임) · 3초 호가 조회는 한 번에 12코인 (가장 낡은 것부터)
+  incN: 3, incMin: 30, bookPer: 12, barReq: 6, /* 🎯 v226.24 고침 2: 봉 받기 한 번에 6요청 (코인 15개 · 이어 받기는 약 5개라 LTE 거의 그대로) */ // 🎯 v226.24 봉은 처음만 200개 · 그 뒤엔 지난 봉 뒤 + 3개만 받아 합침 (LTE 줄임) · 3초 호가 조회는 한 번에 12코인 (가장 낡은 것부터)
 });
 export const DESK_MODES = ['auto', 'shadow', 'off'];
 export const deskModeOf = cfg => (DESK_MODES.includes(cfg?.deskMode) ? cfg.deskMode : 'auto');
@@ -683,13 +683,17 @@ export const methods = {
       return m;
     } finally { this.dkProfBusy = false; }
   },
-  // 봉 받기: 코인마다 1분봉(분마다) · 5분봉(5분마다) · 15분봉(15분마다) · 한 번에 최대 4요청 · BTC 5분봉
+  // 봉 받기: 코인마다 1분봉(분마다) · 5분봉(5분마다) · 15분봉(15분마다) · 한 번에 최대 6요청(🎯 v226.24 고침 2 · 예전 4) · BTC 5분봉
   async deskBars(now = Date.now()) {
     const ds = this.deskS(), B = (this.dkBars ||= {}), all = this.deskAll ? this.deskAll() : ds.coins; let req = 0;
     const due = (m, u) => { const b = B[m]?.[u]; return !b || Math.floor(now / (u * 60e3)) > Math.floor(b.at / (u * 60e3)) && now - b.at > 3e3; };
-    for (const m of [...all, 'KRW-BTC']) for (const u of m === 'KRW-BTC' ? [5] : [1, 5, 15]) {
-      if (req >= 4) return req;
-      if (!due(m, u)) continue;
+    // 🎯 v226.24 고침 2: 코인 15개라 앞 코인부터 차례로 받으면 13~15번째 코인 봉이 늘 꼴찌(15분 경계 약 60초 늦음)
+    //  → 받을 것만 모아 1분봉 먼저 · 같은 봉 길이면 가장 낡은 것부터 · 한 번에 DK.barReq(6)요청 (15분 경계 46요청 ≈ 8번 · 예전 10코인 때와 같은 약 40초)
+    const jobs = [];
+    for (const m of [...all, 'KRW-BTC']) for (const u of m === 'KRW-BTC' ? [5] : [1, 5, 15]) if (due(m, u)) jobs.push({ m, u, at: B[m]?.[u]?.at ?? -Infinity, i: jobs.length });
+    jobs.sort((a, b) => a.u - b.u || a.at - b.at || a.i - b.i);
+    for (const { m, u } of jobs) {
+      if (req >= DK.barReq) return req;
       req++;
       try {
         // 🎯 v226.24 이어 받기: 받아 둔 봉이 30개↑이면 마지막 봉(만들어지는 중) 뒤 + 3개만 받아 합침 (코인 15개 · 1분봉 매분 200개 → 약 5개 · 같은 봉은 새 것)
@@ -705,7 +709,7 @@ export const methods = {
           if (!(u === 5 && m !== 'KRW-BTC') && bars.length > 200) bars = bars.slice(-200); // 1분·15분·BTC 5분은 예전처럼 200개
         }
         if (u === 5 && m !== 'KRW-BTC') {
-          for (let k = 0; k < 2 && bars.length && bars.length < DX.n5 && req < 4; k++) {
+          for (let k = 0; k < 2 && bars.length && bars.length < DX.n5 && req < DK.barReq; k++) {
             req++; const to = Date.parse(String(bars[0].t).slice(0, 19) + '+09:00'); if (!fin(to)) break;
             const more = normCandles((await this.api.candles(m, 5, 200, kstIso(to))) || []).filter(b => b?.t && b.t < bars[0].t);
             if (!more.length) break; bars = [...more, ...bars];

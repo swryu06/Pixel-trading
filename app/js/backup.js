@@ -79,6 +79,9 @@ export function restoreBackup(obj, ls = globalThis.localStorage, { quota = RESTO
         const o = JSON.parse(v), cur = JSON.parse(ls.getItem(PREFIX + 'settings') || '{}');
         for (const s of SECRET_KEYS) { delete o[s]; if (cur[s]) o[s] = cur[s]; }
         for (const k of KEEP_LOCAL) { if (Object.prototype.hasOwnProperty.call(cur, k) && (!SETUP_ONLY.has(k) || setUp(cur, k) || !Object.prototype.hasOwnProperty.call(o, k))) o[k] = cur[k]; else if (SAFE_DEF.has(k)) delete o[k]; }
+        // 🎯 v226.24 고침 2: v226.24 전 백업(swap226V 없음)을 불러와도 1시간 교체 옮기기(store.js swap226)를 다시 하지 않음 → 백업의 deskSwap 값 그대로
+        if (!(o.swap226V >= 1) && cur.swap226V >= 1) o.swap226V = cur.swap226V;
+        delete o.swap226Say;
         if (o.schedule && typeof o.schedule === 'object') { o.schedule = { ...o.schedule, extra: Array.isArray(cur.schedule?.extra) ? cur.schedule.extra : [] }; } // 옛 임시 근무는 안 살림
         val = JSON.stringify(o);
       } catch { continue; }

@@ -173,3 +173,28 @@ test('🎯 고침: swap226 이 그림자를 자동으로 바꾸면 대화에 한
   assert.match(S.SWAP226_SAY, /그림자로 두려면 ⚙/);
   const main = read('js/main.js'); assert.match(main, /engine\.cfg\?\.swap226Say\) \{ ui\.say\('DESK', S\.SWAP226_SAY\)/); assert.match(main, /delete c\.swap226Say; S\.saveSettings\(c\)/);
 });
+
+test('🎯 고침 2: 코인 15개 봉 받기 · 1분봉 먼저 · 한 번에 6요청 · 15분 경계 46요청 8번(약 40초) 안에 끝 · 뒤 코인도 늦지 않음', async () => {
+  const coins = Array.from({ length: 15 }, (_, i) => `KRW-C${i}`), T = Date.parse('2026-12-21T01:00:00Z');
+  const B = {}; for (const m of coins) B[m] = { 1: { at: T - 60e3, bars: [] }, 5: { at: T - 300e3, bars: [] }, 15: { at: T - 900e3, bars: [] } };
+  B['KRW-BTC'] = { 5: { at: T - 300e3, bars: [] } };
+  const asks = [], e = { dkBars: B, api: { candles: async (m, u) => { asks.push({ m, u }); throw new Error('x'); } }, deskS: () => ({ coins }), deskAll: () => coins, deskBarsChanged: () => {} };
+  assert.equal(D.DK.barReq, 6);
+  let ticks = 0; for (let s = 5; ; s += 5) { const n = await D.methods.deskBars.call(e, T + s * 1000); if (!n) break; ticks++; assert.ok(n <= 6); }
+  assert.equal(asks.length, 46); assert.ok(ticks <= 8, String(ticks));
+  assert.deepEqual(asks.slice(0, 15).map(a => a.u), Array(15).fill(1), '1분봉 15개가 먼저 (3번 · 15초 안)');
+  assert.ok(asks.slice(0, 15).some(a => a.m === 'KRW-C14'));
+});
+
+test('🎯 고침 2: v226.24 전 백업을 불러와도 swap226 옮기기를 다시 안 함 (백업의 그림자 그대로)', async () => {
+  const B = await import('../../app/js/backup.js');
+  mem.clear(); localStorage.setItem('pt.settings', JSON.stringify({ deskSwap: 'shadow', swap226V: 1 }));
+  const r = B.restoreBackup({ app: B.BACKUP_APP, v: 1, data: { settings: JSON.stringify({ deskSwap: 'shadow', swap226Say: 1 }), journal: '[]' } }, localStorage);
+  assert.ok(r.ok); const s = JSON.parse(localStorage.getItem('pt.settings'));
+  assert.equal(s.swap226V, 1); assert.equal(s.swap226Say, undefined);
+  assert.equal(S.swap226(localStorage), ''); assert.equal(JSON.parse(localStorage.getItem('pt.settings')).deskSwap, 'shadow');
+  // 아직 안 옮긴 폰(표시 없음)에 옛 백업 → 표시 안 붙임 (다음 켤 때 예전처럼 한 번 옮김)
+  mem.clear(); localStorage.setItem('pt.settings', JSON.stringify({ deskSwap: 'shadow' }));
+  B.restoreBackup({ app: B.BACKUP_APP, v: 1, data: { settings: JSON.stringify({ deskSwap: 'shadow' }), journal: '[]' } }, localStorage);
+  assert.equal(JSON.parse(localStorage.getItem('pt.settings')).swap226V, undefined);
+});
