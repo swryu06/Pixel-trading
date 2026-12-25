@@ -128,11 +128,11 @@ test('5·11 🌒 묶음: 자리 수가 바뀌어도 유지 (늘면 뒤에 붙고
   const c2 = P.flowBatch(pool, desk, 6, t0 + 4 * 15 * 60e3, keep); assert.ok(c2.slice(3).some(m => !keep.slice(0, 3).includes(m)), '나머지는 돔');
 });
 
-test('6 열린 기술 그림자 줄 상한: 데스크 80 · 후보 40 따로 (넘치면 후보부터 · 데스크 줄은 안 밀림)', () => {
+test('6 열린 기술 그림자 줄 상한: 데스크 DX.ftOpen · 후보 40 따로 (넘치면 후보부터 · 데스크 줄은 안 밀림)', () => {
   const rows = [...Array.from({ length: 70 }, (_, i) => ({ at: i, dk: 1 })), ...Array.from({ length: 60 }, (_, i) => ({ at: 100 + i, dk: 0 }))];
   const t = P.topenTrim(rows); assert.equal(t.filter(r => r.dk === 1).length, 70); assert.equal(t.filter(r => r.dk === 0).length, P.DP.candOpen);
   assert.equal(t.find(r => r.dk === 0).at, 120, '오래된 후보부터 버림');
-  const t2 = P.topenTrim([...Array.from({ length: 90 }, (_, i) => ({ at: i })), { at: 200, dk: 0 }]); assert.equal(t2.length, DX.ftOpen + 1); assert.equal(t2[0].at, 10);
+  const t2 = P.topenTrim([...Array.from({ length: DX.ftOpen + 10 }, (_, i) => ({ at: i })), { at: 9999, dk: 0 }]); assert.equal(t2.length, DX.ftOpen + 1); assert.equal(t2[0].at, 10); // 🎯 v226.24 상한 120
   mem.clear(); const v = D.dkSave({ rows: [], open: [], topen: rows }); assert.equal(v.topen.filter(r => r.dk === 1).length, 70, '저장도 같은 상한');
 });
 

@@ -1,4 +1,4 @@
-// 🎯 v226.19 유진 ⏱ 1시간 교체 (코드 · AI 0원 · ⚙ deskSwap 기본 그림자)
+// 🎯 v226.19 유진 ⏱ 1시간 교체 (코드 · AI 0원 · ⚙ deskSwap · 🎯 v226.24 기본 자동 = 증명되면 실제 교체 · 예전 기본 그림자 폰은 한 번 자동으로 옮김 store.js swap226)
 //  근무 중 1시간마다: 데스크 코인 vs 후보 코인(거래대금 상위 30 · ds.pool)의 🌒 체결·호가 기술 그림자 성적(v.trows · 비용 뺀 % · 최근 3일 · 30분 묶음)
 //   → 후보가 '확실히' 나을 때만 바꿈: 두 쪽 다 묶음 8개↑ · 후보 평균 > 0 · 차이 ≥ 표준오차 1배 (그리고 ≥ 0.05%p) · 1시간에 최대 2번
 //   · 절대 안 바꿈: 보유·주문 중인 코인 · 📌 고정 코인 · 들어온 지 6시간 안 된 코인 (왔다 갔다 막기)
@@ -9,7 +9,7 @@
 import { load, save } from './store.js';
 import { statA, aggSum } from './robust.js';
 import { deskClusters, deskBanOf, deskBanKeep } from './desk.js';
-import { ydProof, ydMode, kday } from './inspplus.js';
+import { ydProof, YD_MODES, kday } from './inspplus.js';
 import { probWin, probFail } from './famcrit.js';
 
 export const SW = { everyMs: 3600e3, win: 3 * 86400e3, minN: 8, minGap: 0.05, maxPer: 2, holdMs: 6 * 3600e3, backMs: 24 * 3600e3, evalMs: 6 * 3600e3, key: 'deskSwap', keep: 300, minProof: 30, minDays: 5 };
@@ -17,7 +17,7 @@ const fin = Number.isFinite;
 const nm = m => String(m || '').replace(/^KRW-/, '');
 const mean = a => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
 const r3 = v => (v == null || !fin(+v) ? null : +(+v).toFixed(3));
-export const swapModeOf = cfg => ydMode(cfg, 'deskSwap');
+export const swapModeOf = cfg => (YD_MODES.includes(cfg?.deskSwap) ? cfg.deskSwap : 'auto'); // 🎯 v226.24 기본 자동 (예전 그림자)
 
 // ⛔ 뺀 코인 helper 는 desk.js 하나로 (🔧 v226.19 묶음: wt-staff 🔧 v226.16 since·gone 30일 기억과 같은 곳 · 같은 수명)
 export { deskBanOf, deskBanKeep } from './desk.js';

@@ -544,7 +544,7 @@ export const SEAT3 = {
   BLITZ: [0.76, 3.75, '+z', { mons: 3, w: 1.9 }], WATCH: [3.69, 3.75, '+z', { mons: 2, w: 1.7 }],
   AGGR: [9.04, -0.62, '+z'], NEUT: [11.96, -0.62, '+z'], CONS: [10.56, 2.5, '+z', { mons: 2 }],
   ACE: [11.33, -8.0, '+z', { wood: true, w: 2.0, d: 0.95 }], CHIEF: [9.16, -4.94, '+x', { w: 1.3 }],
-  DESK: [-2.8, 5.38, '+z', { w: 1.5, wall10: true }], // 🎯 v212.2 유진: 사무실 한가운데 앞쪽 (성안 왼쪽 · 잘 보이는 자리) · 모니터 벽 10대
+  DESK: [-2.8, 5.38, '+z', { w: 1.5, wall: 15 }], // 🎯 v212.2 유진: 사무실 한가운데 앞쪽 (성안 왼쪽 · 잘 보이는 자리) · 모니터 벽 (🎯 v226.24 10 → 15대 · desk.js DK.n)
 };
 // 토론방 (토론 때 강혁·동헌이 작은 탁자를 마주 봄)
 const DEB_T = [-3.95, -7.62], SELL_T = [8.15, 3.25];
@@ -851,7 +851,7 @@ function buildDesks(L) {
     const s = SEAT3[k]; if (!s) continue;
     const u = new T.Group(), o = s[3] || {};
     const { g: dg, screens: sc } = desk3({ ...o, seed: seed++ }); u.add(dg);
-    if (o.wall10) { const w = (o.w || 1.6) - 0.1, sw = w / 5 - 0.04; for (let i = 0; i < 10; i++) { const sm = screenMat(i % 3 ? 'chart' : 'code', seed + i), s = mesh(new T.PlaneGeometry(sw, 0.26), sm, false, false); at(s, -w / 2 + sw / 2 + 0.02 + (i % 5) * (sw + 0.04), i < 5 ? 1.5 : 1.8, -(o.d || 0.85) / 2 + 0.06); s.userData.dyn = true; dg.add(s); sc.push(sm); } dg.add(at(rbox(w + 0.08, 0.66, 0.04, 0.01, C.mon), 0, 1.65, -(o.d || 0.85) / 2 + 0.03)); } // 🎯 v212 유진 모니터 벽 10대
+    if (o.wall) { const n = o.wall, rows = Math.ceil(n / 5), w = (o.w || 1.6) - 0.1, sw = w / 5 - 0.04, sh = rows > 2 ? 0.17 : 0.26, py = rows > 2 ? 0.2 : 0.3; for (let i = 0; i < n; i++) { const sm = screenMat(i % 3 ? 'chart' : 'code', seed + i), s = mesh(new T.PlaneGeometry(sw, sh), sm, false, false); at(s, -w / 2 + sw / 2 + 0.02 + (i % 5) * (sw + 0.04), 1.65 + ((rows - 1) / 2 - Math.floor(i / 5)) * py, -(o.d || 0.85) / 2 + 0.06); s.userData.dyn = true; dg.add(s); sc.push(sm); } dg.add(at(rbox(w + 0.08, 0.66, 0.04, 0.01, C.mon), 0, 1.65, -(o.d || 0.85) / 2 + 0.03)); } // 🎯 v212 유진 모니터 벽 · 🎯 v226.24 15대 = 5대 × 3줄 (화면을 낮춰 같은 판 0.66 안에 · 사무실 배치 그대로)
     u.add(at(chair3(k === 'ACE' ? '#5a3a2c' : C.chair), 0, 0, 0.78));
     u.position.set(s[0], 0, s[1]); u.rotation.y = ROT[s[2]]; g.add(u);
     screens[k] = sc;

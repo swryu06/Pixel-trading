@@ -120,7 +120,7 @@ export const LEVERS = [
     read: cfg => { const st = cfState(), on = CF_KEYS.find(k => st[k]?.on === true), k = on || CF_KEYS.slice().sort((a, b) => near(ev(st[b]?.look, CF.minDays, CF.minN, b === 'nR' ? -1 : 1)) - near(ev(st[a]?.look, CF.minDays, CF.minN, a === 'nR' ? -1 : 1)))[0], g = st[k] || {}, l = g.look || {};
       return { mode: cfMode(cfg), on: !!on, was: CF_KEYS.some(x => st[x]?.cut && !st[x]?.on), pOk: !!on && probPassed(l.pB, l.pM), ev: ev({ B: l.B, n: l.n, m: l.m, t: l.t, crit: l.crit }, CF.minDays, CF.minN, k === 'nR' ? -1 : 1), at: on ? g.at : null, look: l.day, sub: `${CF_KO[k]}${!on && g.up ? ` ${g.up}/${CF.looks}번 연속` : ''}` }; } },
   // ── 덜 사게 하는 장치 (기준 그대로) ──
-  // 🎯🔍 v226.19 유진 1시간 교체 · 다인 규칙 끄기 · 다인 회색 ×0.5 (모두 ⚙ 기본 그림자 · 📋 묶음)
+  // 🎯🔍 v226.19 유진 1시간 교체 · 다인 규칙 끄기 · 다인 회색 ×0.5 (⚙ 기본 그림자 · 📋 묶음 · 🎯 v226.24 1시간 교체만 기본 자동)
   { key: 'deskSwap', ko: '🎯 유진 1시간 교체', who: 'DESK', kind: 'buy-more', fam: true, eff: '근무 중 1시간마다 확실히 나은 후보 코인으로 바꿈 (보유·⛔ 코인 제외 · 1시간 2번)',
     read: cfg => { const s = swLoad(); const md = swapModeOf(cfg); return { mode: md, on: md === 'auto' && s.on === true, was: !!s.was, ev: ev(s.chk, SW.minDays, SW.minProof), at: s.on ? s.at : null, look: s.day }; } },
   { key: 'inspRule', ko: '📏 다인 규칙 끄기', who: 'INSP', kind: 'buy-more', fam: true, m: 7, eff: '이긴 후보를 확실히 막는 임시 규칙만 끔 (되돌림 있음)',

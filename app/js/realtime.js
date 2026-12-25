@@ -11,6 +11,7 @@ export const RT = Object.freeze({
   format: 'DEFAULT',          // 'DEFAULT' | 'SIMPLE' (읽기는 둘 다)
   trade: false,               // 체결(trade)도 따로 구독 (시세(ticker)에 체결가·시각이 같이 와서 기본 끔)
   maxCodes: 30,               // 구독 코인 수 상한 (보유는 늘 포함)
+  deskBase: 10, deskX: 5,     // 🎯 v226.24 고침: 유진 감시 코인이 10개 넘게(최대 15) 늘어난 만큼만 상한도 늘림 (30 → 35) · 회의 후보·🌒 후보 그림자 자리는 예전 그대로
   debounceMs: 2000,           // 목록 바뀜 모으기
   backoff0: 1000, backoffMax: 30000, jitter: 0.2,
   connectMs: 10000,           // 연결이 10초 안에 안 열리면 실패
@@ -71,6 +72,8 @@ export function parseMsg(text) {
 }
 
 // 구독 목록: 보유(늘) → BTC → 결재·대기 → 회의 후보, 합쳐 max 개 (보유가 더 많으면 보유는 다 넣음)
+// 🎯 v226.24 고침: 구독 상한 = 30 + (유진 감시 코인 − 10 · 0~5) → 데스크 코인이 늘어도 다른 자리(회의 후보·🌒 후보 그림자)는 예전 10개 때와 같음
+export const rtMax = (deskN = 0) => RT.maxCodes + Math.max(0, Math.min(RT.deskX, Math.floor(+deskN || 0) - RT.deskBase));
 export function rtCodes({ held = [], pending = [], cands = [], btc = true } = {}, max = RT.maxCodes) {
   const ok = m => typeof m === 'string' && /^KRW-[A-Z0-9]{1,15}$/.test(m);
   const out = [...new Set(held.filter(ok))];

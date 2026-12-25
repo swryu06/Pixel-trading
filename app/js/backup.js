@@ -2,7 +2,7 @@
 //  폰 안에만 있는 기록(거래 일지 · 직원 성적 · 📚 수칙 · 그림자 채점 · 설정)을 파일 하나로.
 //  빗썸·Claude 키와 전달 서버 비밀번호는 절대 넣지 않음. 불러올 때는 지금 폰의 키를 그대로 둠.
 //  보유 코인·대기 주문 같은 "지금 상태"(state)는 백업에 넣지 않음 (옛 보유 코인이 되살아나면 위험).
-import { predShrink, DEFAULT_SETTINGS } from './store.js';
+import { predShrink, DEFAULT_SETTINGS, swap226Fix } from './store.js';
 export const BACKUP_APP = 'pixel-trading-backup';
 export const SECRET_KEYS = ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey', 'tgToken', 'tgChat']; // ✈️ v216 텔레그램 봇 토큰·채팅 ID 도 안 넣음
 // 🐞 v226.14 이 폰 값 그대로 두는 설정 (불러와도 안 바뀜): 가상/실전 모드 · 전달 서버 주소 · 서버 보기 · 자본 · AI 하루 예산 · 오늘 임시 근무(schedule.extra)
@@ -79,6 +79,10 @@ export function restoreBackup(obj, ls = globalThis.localStorage, { quota = RESTO
         const o = JSON.parse(v), cur = JSON.parse(ls.getItem(PREFIX + 'settings') || '{}');
         for (const s of SECRET_KEYS) { delete o[s]; if (cur[s]) o[s] = cur[s]; }
         for (const k of KEEP_LOCAL) { if (Object.prototype.hasOwnProperty.call(cur, k) && (!SETUP_ONLY.has(k) || setUp(cur, k) || !Object.prototype.hasOwnProperty.call(o, k))) o[k] = cur[k]; else if (SAFE_DEF.has(k)) delete o[k]; }
+        // 🎯 v226.24 고침 3: v226.24 전 백업(swap226V 없음)은 폰 옮기기(store.js swap226)와 같은 규칙으로 옮김
+        //  예전 기본 그림자·없음 → 자동 + 대화 알림 한 번(swap226Say) · 끔·자동은 그대로 · v226.24 뒤 백업은 고른 값 그대로 (고침 2처럼 조용히 그림자로 돌아가지 않게)
+        delete o.swap226Say;
+        if (!(o.swap226V >= 1)) swap226Fix(o);
         if (o.schedule && typeof o.schedule === 'object') { o.schedule = { ...o.schedule, extra: Array.isArray(cur.schedule?.extra) ? cur.schedule.extra : [] }; } // 옛 임시 근무는 안 살림
         val = JSON.stringify(o);
       } catch { continue; }

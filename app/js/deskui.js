@@ -53,7 +53,7 @@ export function deskCardHtml({ cfg = {}, ds = dsLoad(), v = dkLoad(), trades = [
   const ent = `<p class="note">🎯 매수 방식: ${deskEntryOf(cfg) === 'maker' ? '예전 (지정가 20초만)' : '단계별 (지정가 → 재호가 → 조건 맞으면 시장가)'}${miss ? ` · 오늘 안 사진 신호 ${miss}번` : ''}</p><table class="sb dk-ent"><tr><th>산 방식</th><th>횟수</th><th>승률</th><th>합계</th></tr>${es.map(e => `<tr><td>${esc(e.ko)}</td><td>${e.n}</td><td>${e.win == null ? '—' : `${Math.round(e.win * 100)}%`}</td><td>${e.n ? pc(e.sum) : '—'}</td></tr>`).join('')}</table>`;
   const hotNote = ent + '<p class="note">🔥 급등 코인은 v219부터 하준 담당 (🔥 급등 사냥 · 데스크는 정규 코인만)</p>';
   let stu = ''; try { stu = studyCardHtml({ esc, now }); } catch { stu = ''; } // 🎓 v215
-  if (!ds.coins.length) return head + head2 + hotNote + stu + '<p class="none">아직 고른 코인이 없어요. 근무를 시작하면 거래대금 상위 30개 중 10개를 고릅니다.</p>';
+  if (!ds.coins.length) return head + head2 + hotNote + stu + `<p class="none">아직 고른 코인이 없어요. 근무를 시작하면 거래대금 상위 ${DK.pool}개 중 ${DK.n}개를 고릅니다.</p>`;
   const rows = ds.coins.map(m => {
     const s = coinStateOf(m, { cfg, v, trades, now, ds }), pf = ds.prof?.[m] || {}, b = (pf.best || [])[0], t = today.filter(x => x.market === m), bt = bestTech(techEv(ds.tech || {}, m, pool), 2);
     const sh = v.rows.filter(r => r.m === m && Number.isFinite(r.net)), shM = sh.length ? sh.reduce((a, r) => a + r.net, 0) / sh.length : null;

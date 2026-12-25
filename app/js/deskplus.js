@@ -137,7 +137,7 @@ export function leadChip(p = null, on = true) {
 
 // ── 엔진 메서드 ────────────────────────────────────────────────────────────
 export const methods = {
-  // 데스크 코인 = 정규 10 (🔥 v219 급등은 하준 hunt.js · 데스크는 안 봄)
+  // 데스크 코인 = 정규 15 (🎯 v226.24 · 예전 10 · 🔥 v219 급등은 하준 hunt.js · 데스크는 안 봄)
   deskAll() { try { return [...this.deskS().coins]; } catch { return []; } },
   deskKeep(m, now = Date.now()) { return this.deskAll().includes(m) || !!this.dkFx?.has(m) || now - (this.dkFxGone?.[m] || -Infinity) < DP.gcMs; }, // 🔧 v213 검사: 빠진 후보 기록 10분 유예
   // ① 구독에 넣을 후보 (남은 자리 room 안) · 빠진 후보 기록 지움
