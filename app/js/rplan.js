@@ -130,7 +130,72 @@ export const rpOne = (rp, k) => (rp?.ed?.[k] ? rpBound(rp.o, rp.ed[k]) : null);
 
 // 한 줄 글
 export const sheetLine = s => (s ? `${s.entry === 'limit' ? `⏳ 지정가 ${s.px}원` : '바로(시장가)'}${s.off ? ` ${sg(s.off)}%` : ''} · 손절 −${s.stop}% · 목표 +${s.target}% · 크기 ×${s.sizeX}${s.krw ? ` (약 ${Math.round(s.krw * s.sizeX).toLocaleString()}원)` : ''} · ${s.time}분` : '');
-export const edLine = d => (d ? [d.stop ? `손절 ${sg(d.stop)}%p` : '', d.target ? `목표 ${sg(d.target)}%p` : '', d.size < 1 ? `크기 ×${d.size}` : '', d.off ? `진입 ${sg(d.off)}%` : '', d.time ? `시간 ${d.time > 0 ? '+' : '−'}${Math.abs(d.time)}분` : ''].filter(Boolean).join(' · ') || '고칠 것 없음' : '의견 없음');
+// 고친 칸만 [칸, 글] (edLine · edSay 가 같은 글을 씀 → 숫자 똑같음)
+export const edParts = d => (d ? [['stop', d.stop ? `손절 ${sg(d.stop)}%p` : ''], ['target', d.target ? `목표 ${sg(d.target)}%p` : ''], ['size', d.size < 1 ? `크기 ×${d.size}` : ''], ['off', d.off ? `진입 ${sg(d.off)}%` : ''], ['time', d.time ? `시간 ${d.time > 0 ? '+' : '−'}${Math.abs(d.time)}분` : '']].filter(x => x[1]) : []);
+export const edLine = d => (d ? edParts(d).map(x => x[1]).join(' · ') || '고칠 것 없음' : '의견 없음');
+// 🗣 v226.25 말용 짧은 이유 (이미 계산된 why → 짧은 한국어 · 숫자는 글자 그대로 · 말만 · 계산엔 안 씀)
+//  코드 리스크 팀(codeEdit) why 는 모양을 알아서 짧게 바꿈 · AI(aiEdit *_why)나 모르는 글은 첫 마디만 25자까지 (숫자 중간에서 안 자름)
+export const WHY_MAX = 25, SAY_MAX = 79; // 말 한 줄: 앞머리 '🛡 숫자 고치기: '(11자)까지 90자 안
+const WHY_MAP = [
+  [/5분봉 ATR ([\d.]+)%/, m => `흔들림 ${m[1]}%라 털리면 안 돼요`],
+  [/^상승 힘이 살아 있어/, () => '상승 힘 살아 있음'],
+  [/^상승 힘이 (\d+(?:\.\d+)?)점뿐/, m => `상승 힘 ${m[1]}점뿐`], // 🩹 v226.25 고침 1: 25자 자르면 '…이유는…'만 남아 '없어요'(부정)가 빠짐
+  [/^손익 비율 (−?-?[\d.]+):1 → 1\.5:1/, m => `손익 비율 ${m[1]}:1이라 1.5:1로`],
+  [/^손익 비율 (−?-?[\d.]+):1 이라 그대로/, m => `손익 비율 이미 ${m[1]}:1`],
+  [/^호가 차이 ([\d.]+)% →/, m => `호가 차이 ${m[1]}%라 아래서`],
+  [/^호가 차이 작아 바로/, () => '호가 차이 작음'],
+  [/^권하는 크기 ×[\d.]+ → 손절/, () => '크기 줄여 손절도 좁힘'], // 🩹 숫자(크기)를 두 번 말하지 않게
+  [/^좁히면 ATR ([\d.]+)%보다 좁아 털림/, m => `ATR ${m[1]}%보다 좁히면 털림`],
+  [/^위험이 커 시간/, () => '위험이 커서'],
+  [/^꼭대기 추격/, () => '꼭대기 추격'],
+  [/^놓치지 않게 바로/, () => '놓치지 않게 바로'],
+  // 🩹 v226.25 고침 2: 민호(코드) 의견 첫 마디 '손실 요인 −0.2' · '위험 2개 · …'는 개발 말 → 쉬운 말로
+  [/^위험 (\d+)개(?![\d가-힣])/, m => `위험 ${m[1]}개라 작게`],
+  [/^아슬아슬 (\d+)개(?![\d가-힣])/, m => `아슬아슬한 위험 ${m[1]}개`],
+  [/^손실 요인 −?-?[\d.]+/, () => '손실 위험 있어 작게'],
+];
+const WHY_NIL = /^(?:(?:손절|목표|시간|진입|크기)\s*)?(?:그대로|바로)$/;
+export function whyShort(t, f = '') {
+  let s = String(t ?? '').replace(/\s+/g, ' ').replace(/[()]/g, '').replace(/(\d) ?: ?(\d)/g, '$1:$2').trim(); // '1.16 : 1' → '1.16:1' (같은 말 같은 모양)
+  if (!s || WHY_NIL.test(s)) return '';
+  if (f === 'size' && /^권하는 크기 ×[\d.]+$/.test(s)) return ''; // 숫자 그대로 다시 말하는 건 이유가 아님
+  for (const [re, fn] of WHY_MAP) { const m = s.match(re); if (m) return fn(m); }
+  s = s.split(/ → | \/ |(?<!\d)\.|\.(?!\d)|[!?。\n]/)[0].trim(); // 소수점(0.3)에서는 안 자름
+  if (!s || WHY_NIL.test(s)) return '';
+  if (s.length <= WHY_MAX) return s;
+  let c = s.slice(0, WHY_MAX - 1);
+  // 🩹 v226.25 고침 1: 다음 글자가 ',' 여도(1,234|,567원) 숫자 중간 → 앞 칸(띄어쓰기)에서 자름 (안 그러면 '1,234…'처럼 틀린 숫자)
+  if (/[\d.,%]/.test(s[WHY_MAX - 1]) && /[\d.,]$/.test(c)) { const i = c.lastIndexOf(' '); c = i > 4 ? c.slice(0, i) : c.replace(/[\d.,]+$/, ''); }
+  // 🩹 v226.25 고침 2: 숫자 조각(부호·단위 포함)이 잘리면 그 조각 통째로 뺌 → '크기 ×…' · '손절 −…' · '0.25%…'(원래 %p) 같은 반쪽 안 남김
+  c = c.trimEnd();
+  const tok = c.slice(c.lastIndexOf(' ') + 1), nx = s[c.length];
+  if (nx && nx !== ' ' && /[\d×−+~±%]/.test(tok)) { const i = c.lastIndexOf(' '); c = i > 4 ? c.slice(0, i) : c.slice(0, c.length - tok.length); }
+  c = c.replace(/[\s×−+~±:\-]+$/, '');
+  return `${c}…`;
+}
+// 🩹 v226.25 고침 1: 한도 전 원래 고침(raw · codeEdit/aiEdit 값)과 한도 안 고침(d = rp.ed) 비교 (말만)
+const ED_F = ['stop', 'target', 'off', 'time'];
+const rawZero = (r, f) => (f === 'size' ? !(fin(+r?.size) && +r.size !== 1) : !(fin(+r?.[f]) && +r[f] !== 0)); // 처음부터 안 고친 칸
+const cutBy = (d, r, f) => (f === 'size' ? fin(+r?.size) && Math.abs(Math.min(+r.size, 1) - d.size) > 1e-9 : fin(+r?.[f]) && Math.abs(+r[f] - (d[f] || 0)) > 1e-9); // 한도에 걸려 숫자가 바뀐 칸
+const numIn = (s, x) => fin(+x) && +x !== 0 && new RegExp(`(?<![\\d.])${String(Math.abs(+x)).replace('.', '\\.')}(?![\\d])`).test(s);
+const NOT_KEEP = /^(?:놓치지 않게 바로|꼭대기 추격|위험이 커서)/; // 고칠 것 없음의 이유가 아닌 말 (주문 방식 · 고치려던 이유)
+// 🗣 한 사람 고침 말: 고친 칸마다 바로 뒤에 (짧은 이유) · 고칠 것 없으면 '고칠 것 없음 (이유 하나)' · SAY_MAX(79자 · 앞머리까지 90자) 넘으면 뒤 칸 이유부터 뺌 (숫자는 안 뺌)
+//  raw(없으면 d): 한도에 걸려 숫자가 바뀐 칸은 이유 속 원래 숫자를 말하지 않음('한도까지') · 고치려다 한도에 막혀 0이 된 칸의 이유는 '고칠 것 없음' 이유로 안 씀
+export function edSay(d, why = {}, raw = null) {
+  if (!d) return '의견 없음';
+  const w = why || {}, r = raw || d, ps = edParts(d);
+  if (!ps.length) {
+    const rs = ['target', 'stop', 'off', 'time', 'size'].filter(f => rawZero(r, f)).map(f => whyShort(w[f], f)).filter(x => x && !NOT_KEEP.test(x));
+    const blocked = [...ED_F, 'size'].some(f => !rawZero(r, f));
+    const x = rs[0] || (blocked ? '한도라 그대로' : '');
+    return `고칠 것 없음${x ? ` (${x})` : ''}`;
+  }
+  const rs = ps.map(([f]) => { const t = whyShort(w[f], f); return t && cutBy(d, r, f) && numIn(t, r[f]) ? '한도까지' : t; });
+  rs.forEach((t, i) => { if (t && rs.slice(0, i).some(u => u && (u.includes(t) || t.includes(u)))) rs[i] = ''; }); // 같은 이유 두 번 안 말함
+  const line = () => ps.map(([, t], i) => (rs[i] ? `${t} (${rs[i]})` : t)).join(' · ');
+  for (let i = rs.length - 1; line().length > SAY_MAX && i >= 0; i--) rs[i] = '';
+  return line();
+}
 export function rpNote(rp, ok, live = false) {
   if (!rp) return null;
   const items = [{ t: `📝 성안 원래: ${sheetLine(rp.o)}` }, ...WHO.map(([k, n]) => ({ t: `🛡 ${n}: ${edLine(rp.ed[k])}`, body: rp.why?.[k] ? Object.values(rp.why[k]).filter(Boolean).join(' / ') : '' })),

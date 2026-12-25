@@ -20,7 +20,7 @@ test('🗣 고친 사람만 각자 자기 이름으로 한 줄 (고칠 것 없�
   const L = rpEditLines(rp);
   assert.deepEqual(L.map(x => x[0]), ['AGGR', 'NEUT'], '의견 없는 민호는 말 안 함 · 서진 정리가 마지막 · 서진은 한 줄만');
   assert.equal(L[0][1], '🛡 숫자 고치기: 목표 +0.3%p · 크기 ×0.5');
-  assert.equal(L[1][1], `🛡 숫자 고치기: 고칠 것 없음 → 셋 합친 최종: ${P.sheetLine(rp.f)}`, '서진 고침 + 최종 정리를 한 줄로 (말풍선 덮임 없음 · 🛡 한 번만)');
+  assert.equal(L[1][1], `🛡 고칠 것 없음 → 셋 합친 최종: ${P.sheetLine(rp.f)}`, '서진 고침 + 최종 정리를 한 줄로 (말풍선 덮임 없음 · 🛡 한 번만 · v226.25 고칠 것 없음은 짧게)');
   assert.equal((L[1][1].match(/🛡/g) || []).length, 1, '🛡 두 번 안 씀');
   assert.ok(!L.some(([w]) => w === 'BLITZ'), '성안은 숫자 고치기를 말하지 않음');
   assert.deepEqual(rpEditLines(null), [], '고친 사람이 없으면(rp 없음) 아무 말 없음');
@@ -39,7 +39,7 @@ test('🗣 코드 리스크 팀 세 명 모두 고치면 태오·서진·민호 
   const rp = P.rpMerge(sh, eds);
   const L = rpEditLines(rp);
   assert.deepEqual(L.map(x => x[0]), ['AGGR', 'CONS', 'NEUT'], '최대 3줄');
-  for (const [k] of P.WHO) assert.ok(L.find(([w]) => w === k)[1].startsWith(`🛡 숫자 고치기: ${P.edLine(rp.ed[k])}`));
+  for (const [k] of P.WHO) assert.ok(L.find(([w]) => w === k)[1].replace(/ \([^)]*\)/g, '').startsWith(`🛡 숫자 고치기: ${P.edLine(rp.ed[k])}`), 'v226.25: 이유 괄호를 빼면 숫자는 예전 그대로');
   assert.ok(L[2][1].endsWith(` → 셋 합친 최종: ${P.sheetLine(rp.f)}`));
   assert.ok(L.every(([, t]) => t.length < 160), '짧은 줄');
 });
@@ -48,6 +48,6 @@ test('🗣 rpEditSay 는 BLITZ 로 숫자 고치기를 말하지 않음 (소스)
   const ag = fs.readFileSync(new URL('../../app/js/agents.js', import.meta.url), 'utf8');
   const fn = ag.slice(ag.indexOf('function rpEditSay('), ag.indexOf('const rpAceLine'));
   assert.ok(!/io\.say\('BLITZ'/.test(fn));
-  assert.match(fn, /rpEditLines\(rp\)\.forEach/);
+  assert.match(fn, /rpEditLines\(rp, views, eds\)\.forEach/);
   assert.match(fn, /const rp = rpMerge\(sh, eds\);/, '계산 그대로');
 });
