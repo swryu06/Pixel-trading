@@ -88,12 +88,13 @@ export function sspInit(plan, f, { live = false, tp = null, at = Date.now() } = 
 // bars: 1분봉 (닫힌 것만 · 순서 무관) · o = { at(산 때), trig, stop, e0, d, until }
 //  산 봉(산 때가 걸친 봉)은 안 봄 · 손절선 닿으면 { stop: 끝 시각 } · 눌린 뒤 (5분봉이 자리 위 마감 | 1분 저점 높아짐) + 그 봉 종가가 자리 근처 · 손절선 위 → { t: 봉 끝, px: 종가, low }
 //  20분(until) 넘어 끝나는 봉은 안 봄 · 아니면 { touch: 눌렸나 } (null 아님)
+//  🔧 v226.26 고침 4: o.last = 가장 늦은 버팀 신호 (실전 · 첫 신호를 놓쳐도 20분 안 새 신호면 삼) · 그림자는 첫 신호 그대로 (증명 안 바뀜)
 export function sspHold(bars, o = {}) {
   const e0 = +o.e0, trig = +o.trig, stop = +o.stop, d = +o.d;
   if (!Array.isArray(bars) || !(e0 > 0) || !(trig > 0) || !fin(stop) || !(d > 0)) return null;
   const near = e0 * (1 - d * SSP.chaseK / 100), until = fin(+o.until) ? +o.until : +o.at + SSP.waitMin * MIN;
   const bs = bars.map(b => ({ s: barStart(b), low: +b.low, high: +b.high, close: +b.close })).filter(b => fin(b.s) && b.s >= +o.at && fin(b.low) && fin(b.close)).sort((a, b) => a.s - b.s);
-  let touch = -1, low = Infinity;
+  let touch = -1, low = Infinity, got = null;
   for (let i = 0; i < bs.length; i++) {
     const b = bs[i], end = b.s + MIN;
     if (end > until) break;
@@ -103,9 +104,9 @@ export function sspHold(bars, o = {}) {
     low = Math.min(low, b.low);
     const hl = i > touch && b.low > bs[i - 1].low && bs[i - 1].s === b.s - MIN; // 1분 저점이 높아짐 (이어진 봉)
     const c5 = end % FIVE === 0 && b.close >= trig;                              // 5분봉이 자리 위로 마감 (이 봉이 5분봉의 마지막 1분)
-    if ((hl || c5) && b.close <= near && b.close > stop) return { t: end, px: b.close, low, why: c5 ? '5분봉 마감' : '1분 저점↑' };
+    if ((hl || c5) && b.close <= near && b.close > stop) { got = { t: end, px: b.close, low, why: c5 ? '5분봉 마감' : '1분 저점↑' }; if (!o.last) return got; }
   }
-  return { touch: touch >= 0 };
+  return got || { touch: touch >= 0 };
 }
 // 호가가 무너지지 않았나 (순수): 1~5호가 매수 금액 ≥ 매도 금액 × 0.5 · ≥ 살 금액 × 2 (모르면 false → 이번엔 안 삼)
 export function sspBookOk(ob, krw) {
@@ -174,10 +175,12 @@ export function sspPendSet(row, patch) {
 }
 
 // ── ④ 날짜 · 증명 (순수) ─────────────────────────────────────────────────
+// 🔧 v226.26 고침 4: 증명에 드는 줄 · 되짚지 못한 줄(fb)·기다리는 줄(pend)은 뺌
+export const sspRowOk = e => fin(e?.at) && fin(e?.one) && fin(e?.split) && e.v === SSP_V && !e.fb && !e.pend;
 // log 줄 { at, m, one, split, nl, live } · 닫힌 한국 날짜 → [{ d, xs, ss, os, ms }]
 export function sspDays(log = [], now = Date.now()) {
   const today = kstDay(now), by = new Map();
-  for (const e of (log || []).filter(e => fin(e?.at) && fin(e?.one) && fin(e?.split) && e.v === SSP_V)) {
+  for (const e of (log || []).filter(sspRowOk)) {
     const d = kstDay(e.at); if (!(d < today)) continue;
     if (!by.has(d)) by.set(d, { d, xs: [], ss: [], os: [], ms: [] });
     const o = by.get(d); o.xs.push(e.split - e.one); o.ss.push(e.split); o.os.push(e.one); o.ms.push(e.m || '');
@@ -260,7 +263,7 @@ export function sspText(c) {
   return `✂ 스캘핑 나눠 사기 끔: ${c.why === 'probation' ? `켠 뒤 ${c.D}일 차이 평균 ${pc(c.m)} (+ 가 아님)` : `증명 풀림 (${c.B ?? '—'}일 · 차이 ${pc(c.m)} · t ${sgn(c.t)} / ${c.crit})`} → 한 번에 사기 (그 뒤 날짜로만 다시)`;
 }
 export function sspStats(log = sspLog()) {
-  const R = (log || []).filter(e => fin(e?.one) && fin(e?.split) && e.v === SSP_V), side = k => { const xs = R.map(e => e[k]); return { m: xs.length ? r2(mean(xs)) : null, win: xs.length ? Math.round(xs.filter(x => x > 0).length / xs.length * 100) : null, worst: xs.length ? r2(Math.min(...xs)) : null }; };
+  const R = (log || []).filter(sspRowOk), side = k => { const xs = R.map(e => e[k]); return { m: xs.length ? r2(mean(xs)) : null, win: xs.length ? Math.round(xs.filter(x => x > 0).length / xs.length * 100) : null, worst: xs.length ? r2(Math.min(...xs)) : null }; };
   return { n: R.length, one: side('one'), split: side('split'), diff: R.length ? r2(mean(R.map(e => e.split - e.one))) : null, two: R.filter(e => e.nl === 2).length, live: R.filter(e => e.live).length };
 }
 export function sspStateKo(cfg, g = sspState().g) {
@@ -314,7 +317,8 @@ export const methods = {
         const n = Math.ceil((now - (+e.pend.from || e.at)) / MIN) + 3;
         const got = n > 200 || !this.api?.candles ? Promise.resolve(null)
           : Promise.resolve(this.api.candles(e.m, 1, n)).then(raw => sspOneAfter(normCandles(raw || []).filter(b => barStart(b) + MIN <= now), { ...e.pend, at: e.at }), () => undefined);
-        return got.then(one => (one === undefined ? false : sspPendSet(e, one == null ? { one: e.pend.one, fb: 1 } : { one }))).catch(() => false);
+        // 🔧 v226.26 고침 4: 되짚지 못함 (200분 넘게 지남 · 1분봉이 못 덮음) → one 없이 fb 로 닫음 = 증명에 안 섞임 (예전: 나눠서 쪽으로 기운 같은 판 값을 채움)
+        return got.then(one => (one === undefined ? false : sspPendSet(e, one == null ? { fb: 1 } : { one }))).catch(() => false);
       })).finally(() => { this.sspPendBusy = false; });
     } catch { this.sspPendBusy = false; return null; }
   },
@@ -353,6 +357,7 @@ export const methods = {
   async sspAddNow(pos, now = Date.now()) {
     const s = pos?.ssp;
     if (!s?.live || s.st !== 'wait' || roWatch() || this.roOn || this.addBlocked?.(pos) || pos.sellAgain || pos.adding) return null;
+    if (sspExiting(pos) || sspExiting(this.liveOf?.(pos))) { this.sspEnd(pos, 'exit', now); return null; } // 🔧 v226.26 고침 4: 회의가 이미 반·일부를 팖
     if (!this.sspLive()) { this.sspEnd(pos, 'gone', now); return null; }
     if (!(this.autoOn || this.scalpAuto)) { this.sspEnd(pos, 'auto', now); return null; } // 🔧 v226.26 고침 3: codebuy·⚡·📐 길처럼 자동 매수가 꺼지면 안 삼
     if (Date.now() >= s.until) { this.sspEnd(pos, 'time'); return null; }
@@ -360,9 +365,10 @@ export const methods = {
     let bars = null;
     try { bars = normCandles(await this.api.candles(pos.market, 1, 30)); } catch { return null; } // 못 받으면 다음에 다시
     const t1 = Date.now(), closed = (bars || []).filter(b => barStart(b) + MIN <= t1);
-    const h = sspHold(closed, { at: s.at, trig: s.trig, stop: pos.stop, e0: s.e0, d: s.d, until: s.until });
+    const h = sspHold(closed, { at: s.at, trig: s.trig, stop: pos.stop, e0: s.e0, d: s.d, until: s.until, last: true }); // 🔧 고침 4: 가장 늦은 버팀 (첫 신호를 📵 등으로 놓쳐도 새 신호면)
     if (h?.stop) { this.sspEnd(pos, 'stop'); return null; }
     if (h?.touch || h?.t) s.touch = 1; // 🔧 고침 2: 눌린 적 있음 (끝날 때 말)
+    if (h?.t) s.held = 1; // 🔧 고침 4: 버틴 적 있음 (놓쳤으면 끝날 때 '안 버텨서' 아님)
     if (!h?.t || t1 - h.t > SSP.freshMs) return null; // 아직 안 버팀 · 지난 확인으로는 안 삼 (📵 꺼졌다 켜져도)
     if ((this.fastIn && !(await this.fastDone?.())) || (this.csIn && !(await this.csDone?.())) || (this.codeIn && !(await this.codeDone?.()))) return null; // 다른 길 주문이 끝나길
     const blk = this.block?.(this.ph(), pos.market, pos, true); // 같은 보유 (보유 수·하루 횟수 두 번 안 셈) · 브레이커·새 매수 멈춤·하루 손실
@@ -380,6 +386,7 @@ export const methods = {
     if (Date.now() >= s.until) { this.sspEnd(pos, 'time'); return null; } // 🔧 v226.26 고침 2: 다른 길 주문·현금·호가를 기다린 사이 20분이 지남 → 안 삼
     if (Date.now() - h.t > SSP.freshMs) return null; // 🔧 고침 2: 기다린 사이 버팀 확인이 오래됨 → 다음 점검에서 새로
     if (S_stop(this, pos) || pos.adding || s.st !== 'wait' || this.st?.pending?.market === pos.market || !this.st.positions.some(p => p.id === pos.id)) return null;
+    if (sspExiting(pos) || sspExiting(cur0)) { this.sspEnd(pos, 'exit'); if (cur0 !== pos) this.sspEnd(cur0, 'exit'); return null; } // 🔧 v226.26 고침 4: 기다린 사이 매도 회의가 반·일부를 팖 → 안 삼
     if (!sspOnlyHalf(cur0, s)) { this.sspEnd(cur0, 'add'); if (cur0 !== pos) this.sspEnd(pos, 'add'); return null; } // 🔧 v226.26 고침 1: 기다린 사이 다른 길이 더 삼 → 안 삼
     this.breaker?.recordToolUse?.('FIRM', 'order', { market: pos.market, side: 'bid' });
     const tp = fin(+s.tp) ? +s.tp : (pos.target / pos.entry - 1) * 100, stopPct = (1 - pos.stop / px) * 100;
@@ -424,7 +431,8 @@ export const methods = {
       if (s.live) {
         const r = sspScore(base);
         // 🔧 v226.26 고침 3: 나머지까지 산 실전 → '한 번에'는 판 뒤 30분 더 보고 자기 목표·손절선으로 되짚음 (sspPendNow) · 그 전엔 증명에 안 들어감
-        if (r && r.nl === 2 && fin(+s.tp) && s.tp > 0) return sspAdd({ v: SSP_V, at: now, m: pos.market, lane: s.lane, split: r.split, nl: 2, live: 1, pend: { from: s.at2 || s.at, e0: s.e0, O: s.e0 * (1 + s.tp / 100), stop: base.stop, slip: base.slip, fee2: rt - 2 * base.slip, one: r.one } });
+        // 🔧 v226.26 고침 4: 되짚기는 나눠서가 자기의 낮아진 목표에 닿아 판 경우만 (판 값 < 한 번에 목표) · 시간·손절·본전·추적·회의 등 다른 매도는 한 번에도 같은 때 같은 규칙 → 같은 판 값 (그림자와 같음)
+        if (r && r.nl === 2 && fin(+s.tp) && s.tp > 0 && sspTgtExit(pos, s, px)) return sspAdd({ v: SSP_V, at: now, m: pos.market, lane: s.lane, split: r.split, nl: 2, live: 1, pend: { from: s.at2 || s.at, e0: s.e0, O: s.e0 * (1 + s.tp / 100), stop: base.stop, slip: base.slip, fee2: rt - 2 * base.slip, one: r.one } });
         return put(r);
       }
       const n = Math.min(200, Math.ceil((now - s.at) / MIN) + 3);
@@ -433,7 +441,15 @@ export const methods = {
   },
 };
 // 🔧 v226.26 고침 1: 보유가 아직 첫 반뿐인가 (➕ 등 다른 더 사기가 섞이지 않음 · 다시 읽힌 보유도 같은 대기)
-const sspOnlyHalf = (cur, s) => cur.cost <= s.k1 * 1.05 + 1 && !cur.ssp?.x && (!cur.ssp || cur.ssp.st === 'wait');
+const sspOnlyHalf = (cur, s) => cur.cost <= s.k1 * 1.05 + 1 && !cur.ssp?.x && !sspExiting(cur) && (!cur.ssp || cur.ssp.st === 'wait');
+// 🔧 v226.26 고침 4: 파는 중 (매도 회의 절반·분할 익절·남은 양 다시 팖) · sspWatch 와 같은 줄
+const sspExiting = p => !!(p && (p.partialDone || p.halfDone || p.sellAgain));
+// 🔧 v226.26 고침 4: 나눠서가 자기의 낮아진 목표(평균 × (1 + tp))에 닿아 팔았나 · 판 값은 한 번에 목표 아래 → 이때만 '한 번에'를 판 뒤 30분 되짚음
+const sspTgtExit = (pos, s, px) => {
+  const O = s.e0 * (1 + s.tp / 100), X = +px > 0 ? +px : 0, T = +pos.target > 0 ? +pos.target : null;
+  if (!(X > 0) || !(X < O)) return false;
+  return pos.closedWhy === 'target' || (T != null && T < O && (+pos.maxPx >= T || X >= T));
+};
 // 🔧 v226.26 고침 2: 20분 끝 말 · 호가 얇음 > 눌렸지만 안 버팀 > 📵 못 봄 > 안 눌림
-const sspWhyKo = s => (s?.thin ? '호가가 얇아' : s?.touch ? '눌렸지만 안 버텨서' : s?.gap ? '20분 동안 다 못 봐서(📵)' : '안 눌려서');
+const sspWhyKo = s => (s?.thin ? '호가가 얇아' : s?.held ? '버틸 때를 놓쳐서' : s?.touch ? '눌렸지만 안 버텨서' : s?.gap ? '20분 동안 다 못 봐서(📵)' : '안 눌려서');
 const S_stop = (eng, pos) => roWatch() || !!eng.roOn || !!eng.addBlocked?.(pos) || !!pos.sellAgain || !(eng.autoOn || eng.scalpAuto); // 🔧 고침 3: 기다린 사이 자동 매수가 꺼짐
