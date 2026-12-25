@@ -129,7 +129,7 @@ test('🧮 자동 다시 맞추기가 0개여도 다인은 도현 빼기 회의�
   const cal = N.loadCal();
   assert.equal(cal.pv, 2, '회의가 고비 확인 → 다시 맞춤'); assert.equal(cal.how, 'auto'); assert.equal(cal.rules.length, 0); assert.ok(cal.nAbove >= 150);
   assert.equal(N.provZero(cal), true, '150건 넘게 맞춘 0개도 임시 규칙');
-  assert.ok(z && !z.none, JSON.stringify(z)); assert.equal(z.ip.tmp, 1); assert.equal(z.act, 'N', '호가 차이 0.9% → 안 사기'); assert.equal(z.live, false);
+  assert.ok(z && !z.none, JSON.stringify(z)); assert.equal(z.ip.tmp, 1); assert.equal(z.ip.v, 'N', '호가 차이 0.9% → 다인 의견은 안 사기'); assert.equal(z.act, 'B', '⛔ v228.16 뻔한 위험 하나뿐 → ⚠ 경고로 넘김'); assert.equal(z.half, 'w'); assert.equal(z.live, false);
   assert.match(z.line, /🧮 임시 규칙\(정식 규칙 0개 · 기록 \d+건\)/); assert.doesNotMatch(z.line, /임시 규칙 없음/);
   assert.equal(N.autoState().last.rules, 0);
   // 화면: 🧮 카드 · 🔍 다인 카드 · 📋 · 🧑‍⚖️ 다인 성적표
@@ -159,7 +159,7 @@ test('🔧 v228.10 반으로 나눠 확인한 0개 규칙(300건) · 심은 무�
     reset(); S.save(N.CAL_KEY, cal); S.save(N.AUTO.key, { n: cal.nCum ?? cal.nAbove, hw: T0 + 9999 * DAY, done: [150, 300] }); S.save('preds', list);
     const s = self();
     const z = I.methods.inspPre.call(s, B, snapOf({}, { spreadPct: 0.9 }), { zo: 1, stage: 'pre' }, T0 + 400 * H);
-    assert.ok(z && !z.none, `${tag} ${JSON.stringify(z)}`); assert.equal(z.ip.tmp, 1, tag); assert.equal(z.act, 'N', `${tag} 호가 차이 0.9% → 안 사기`);
+    assert.ok(z && !z.none, `${tag} ${JSON.stringify(z)}`); assert.equal(z.ip.tmp, 1, tag); assert.equal(z.ip.v, 'N', `${tag} 호가 차이 0.9% → 다인 의견은 안 사기`); assert.equal(z.act, 'B', `${tag} ⛔ v228.16 경고로 넘김`); assert.equal(z.half, 'w', tag);
     assert.equal(N.loadCal().pv, cal.pv, `${tag} 저장된 규칙 안 건드림`);
     return s.inspM.cal;
   };
