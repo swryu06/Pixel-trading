@@ -74,8 +74,9 @@ export function pickSell({ why, pos = {}, px = 0, cfg = {} } = {}) {
   const prof = be > 0 && px >= be;
   if (why === 'trailstop' && prof && px >= be * 1.001) {
     const cut = Math.max(be, (+pos.stop || 0) * (1 - EP.trailPad / 100));
-    return { sty: 'lim', T: EP.trailT, cut, why: ko };
+    if (px > cut * 1.001) return { sty: 'lim', T: EP.trailT, cut, why: ko }; // 🔧 v228.13 검사: 이미 비상선(손절선 −0.15%)·본전 가까이면 바로 시장가
   }
+  if (why === 'trailstop') return { sty: 'mkt', why: ko };
   if (TP_WHY.has(why) && (prof || ((why === 'target' || why === 'partial') && !(be > 0)))) return { sty: 'lim', T: EP.sellT, cut: 0, why: ko };
   return { sty: 'mkt', why: ko };
 }

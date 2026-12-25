@@ -249,3 +249,39 @@ test('엔진 연결: 브로커에 고리 · 끄면 고르지 않음 · 가진 �
   e.cfg.execPick = false;
   assert.equal(e.epBuy('KRW-XRP', 1e5, 1003, {}, bookOf(U(1000, 1003))), null); assert.equal(e.epSell({ entry: 1 }, 'target', 2), null);
 });
+
+test('검사: 지정가 매도가 걸린 사이 앱이 꺼져도 기록(ls)이 남아 다시 켜진 뒤 그 주문을 찾아 취소 · 잠긴 코인을 판 것으로 안 봄', async () => {
+  bookClear();
+  const api = fakeEx({ units: U(1000, 1003), sellFill: 0 });
+  const { b } = mkBroker(api);
+  const st = {};
+  let seen = null;
+  const sl0 = api.sellLimit;
+  api.sellLimit = async (...a) => { seen = JSON.parse(JSON.stringify(b._st(st).orderIntents || [])); return sl0(...a); };
+  b.api = api;
+  await b.sell(st, { id: 'p9', market: 'KRW-XRP', name: 'XRP', qty: 50, entry: 950, stop: 950, mode: 'live' }, 1001, 'target', { pxNow: () => 1001 });
+  assert.ok(seen && seen.length === 1 && seen[0].ls === '?', JSON.stringify(seen));
+  // 손절은 지정가 기록 없이 바로
+  const api2 = fakeEx({ units: U(1000, 1003) }); const m2 = mkBroker(api2); const st2 = {};
+  await m2.b.sell(st2, { id: 'p8', market: 'KRW-XRP', name: 'XRP', qty: 50, entry: 980, stop: 1000, mode: 'live' }, 1000, 'stop', { pxNow: () => 1000 });
+  assert.equal(api2.calls.filter(c => c[0] === 'sellLimit').length, 0);
+});
+
+test('검사: 추적 익절인데 값이 이미 비상선·본전 가까이면 바로 시장가', () => {
+  // 본전 ≈ 1000 × (1+0.08% + 슬리피지) · 손절선 1003 → 선 −0.15% = 1001.5 · 값 1001.6 은 거의 그 선 → 바로
+  assert.equal(pickSell({ why: 'trailstop', pos: { entry: 1000, stop: 1003 }, px: 1001.6, cfg: cfg0 }).sty, 'mkt');
+  assert.equal(pickSell({ why: 'trailstop', pos: { entry: 1000, stop: 1020 }, px: 1020, cfg: cfg0 }).sty, 'lim');
+});
+
+test('검사: 지정가 기다린 뒤 호가를 못 읽으면 남은 돈 안 삼 (달아났는지 모름) · 하나도 안 샀으면 안 산 것', async () => {
+  for (const [bidFill, buys] of [[0, 0], [0.5, 0]]) {
+    const api = fakeEx({ units: U(1000, 1003), bidFill });
+    const ob0 = api.orderbook; let n = 0;
+    api.orderbook = async m => { if (++n >= 3) throw new Error('호가 끊김'); return ob0(m); };
+    const m = mkBroker(api);
+    if (!bidFill) await assert.rejects(m.b.buy({}, 'KRW-XRP', 100000, 1003, { name: 'XRP' }), e => e.nofill === true);
+    else { const f = await m.b.buy({}, 'KRW-XRP', 100000, 1003, { name: 'XRP' }); assert.ok(f.qty > 0 && f.cost < 60000, JSON.stringify(f)); }
+    assert.equal(api.calls.filter(c => c[0] === 'buyMarket').length, buys);
+    assert.equal(api.calls.filter(c => c[0] === 'buyLimit').length, 1);
+  }
+});

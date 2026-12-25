@@ -287,12 +287,13 @@ test('v226.8 그대로: broker·exitx·notify 는 한 글자도 안 바뀜 · �
   // 🧑‍💼🛡 v228.13 주문 방식 고르기(execpick)가 broker·exitx·engine 에 넣은 고리만 빼고 비교 (서버 모드 일은 여전히 안 건드림)
   const cut = (x, re, to = '') => { const y = x.replace(re, to); assert.notEqual(y, x, `unEp: ${re}`); return y; };
   const unEpB = x => {
-    x = x.split('\n').filter(l => !/^import \{ EP, bookOf, buyLine|^import \{ tickOf \} from '\.\/wall\.js';$|^    \/\/ 🧑‍💼 v228\.13 코드 승우|^    let pk = null;$|^    if \(this\._exOn\(\) && this\.api\.buyLimit|^\s+if \(mk\.inside\)|^    const sk = this\._exOn\(\)|^\s+if \(sk && f\.vol > 0 && ob0\?\.bid > 0\) exNote|^\s+if \(sk\) exNote\('sell', 'lim'/.test(l)).join('\n');
+    x = x.split('\n').filter(l => !/^import \{ EP, bookOf, buyLine|^import \{ tickOf \} from '\.\/wall\.js';$|^    \/\/ 🧑‍💼 v228\.13 코드 승우|^    let pk = null;$|^    if \(this\._exOn\(\) && this\.api\.buyLimit|^\s+if \(mk\.inside\)|^    const sk = this\._exOn\(\)|^\s+if \(sk && f\.vol > 0 && ob0\?\.bid > 0\) exNote|^\s+if \(sk\) exNote\('sell', 'lim'|^\s+if \(sk\) \{ it\.ls = '\?'; this\._save\(\); \}/.test(l)).join('\n');
     x = cut(x, /      else if \(this\._exOn\(\) && typeof this\.paperBuy[\s\S]*?\n        \}\n      \}\n(?=      const fill = price \* \(1 \+)/);
     x = cut(x, /      if \(pk\) r = await this\._exBuy[^\n]*\n      else if \(plan\.maker\?\.step/, '      if (plan.maker?.step');
     x = cut(x, /  \/\/ ── 🧑‍💼🛡 v228\.13 주문 방식 고르기[\s\S]*?\n(?=  \/\/ 🔧 v222 주문 직전 마지막 확인)/);
     x = cut(x, ' it.mkT = Math.max(+it.mkT || 0, +mk.T || 0); this._save(); } // 🧑‍💼 v228.13 나눠 사기: 이미 넓힌 창은 줄이지 않음', ' it.mkT = mk.T; this._save(); }');
     x = cut(x, '(plan?.up ? a2 / price0 - 1 : Math.abs(a2 / price0 - 1)) * 100 : 0; // 🧑‍💼 v228.13 up: 오른 쪽만 (내려가면 마저 삼)', 'Math.abs(a2 / price0 - 1) * 100 : 0;');
+    x = cut(x, /      if \(plan\?\.up && !\(a2 > 0\)\) \{[^\n]*\n[^\n]*\n[^\n]*\n      \}\n/);
     x = cut(x, /      if \(this\._exOn\(\) && typeof this\.pickSell === 'function' && typeof this\.paperSell[\s\S]*?\n        \}\n      \}\n/);
     x = cut(x, /      \/\/ 🛡 v228\.13 지훈이 고름[\s\S]*?\n      if \(limGo\) \{\n/, "      if (!lockQ && XL.limit && this.cfg.limitSell !== 'off' && LS_WHY.has(why) && this.api.sellLimit && ob0?.ask > 0 && ob0?.bid > 0 && pxNow() > 0) {\n");
     x = cut(x, ', pxNow, ...(sk ? { waitMs: sk.T * 1e3, cutPx: +sk.cut || 0 } : {}), ...(this._sleep ? { sleep: this._sleep } : {}), ...(this._now ? { now: this._now } : {}) });', ', pxNow });');

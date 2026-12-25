@@ -360,6 +360,10 @@ export class Broker {
       let a2 = 0;
       try { const [ob2] = await this.api.orderbook(market); a2 = +ob2?.orderbook_units?.[0]?.ask_price; } catch { /* 못 읽으면 아래 지정가가 다시 읽음 */ }
       const mv = a2 > 0 ? (plan?.up ? a2 / price0 - 1 : Math.abs(a2 / price0 - 1)) * 100 : 0; // 🧑‍💼 v228.13 up: 오른 쪽만 (내려가면 마저 삼)
+      if (plan?.up && !(a2 > 0)) { // 🧑‍💼 v228.13 검사: 호가를 못 읽으면 값이 달아났는지 모름 → 남은 돈은 안 삼 (산 만큼만 · 하나도 안 샀으면 안 삼)
+        if (!a.qty) throw new Error(`매수호가 ${mk.T}초 기다린 뒤 호가를 못 읽어 사지 않았어요`);
+        if (a.cost >= BUY_DUST.minKRW) return { qty: a.qty, avg: a.funds / a.qty, cost: a.cost, fee: a.fee, uuid: o.uuid, mk: { T: mk.T, skip: !!mk.skip, bid, qty: a.qty, share: 1, cut: 'nob' } };
+      }
       if (mv > mvLim) {
         if (!a.qty) throw new Error(`매수호가 ${mk.T}초 기다리는 사이 ${mv.toFixed(2)}% 움직여 사지 않았어요`);
         if (a.cost >= BUY_DUST.minKRW) return { qty: a.qty, avg: a.funds / a.qty, cost: a.cost, fee: a.fee, uuid: o.uuid, mk: { T: mk.T, skip: !!mk.skip, bid, qty: a.qty, share: 1, moved: +mv.toFixed(2) } };
@@ -573,6 +577,7 @@ export class Broker {
       const limGo = !lockQ && useLim && this.api.sellLimit && obS?.ask > 0 && obS?.bid > 0 && pxNow() > 0;
       if (sk) this._exSay('WATCH', sellLine(pos.name || pos.market.slice(4), limGo ? sk : { ...sk, sty: 'mkt' }));
       if (limGo) {
+        if (sk) { it.ls = '?'; this._save(); } // 🛡 v228.13 검사: 지정가가 걸려 있는 사이 앱이 꺼져도 다음에 빗썸 대기 주문부터 찾아 취소 (잠긴 코인을 '판 것'으로 안 봄)
         const r = await limitSellFlow(this.api, { market: pos.market, qty, ask: obS.ask, bid: obS.bid, stop: +pos.stop || 0, fmtVol }, { unknownErr, waitFill: async u => { const w = await this._waitFill(u); if (!fin(w)) throw unk(new Error(`시장가 매도가 끝난 걸 확인 못 했어요 (상태 ${w.state})`)); return { vol: w.vol, funds: w.funds, fee: w.fee }; }, pxNow, ...(sk ? { waitMs: sk.T * 1e3, cutPx: +sk.cut || 0 } : {}), ...(this._sleep ? { sleep: this._sleep } : {}), ...(this._now ? { now: this._now } : {}) });
         if (r && r.vol > 0) {
           this._done(st, it);
