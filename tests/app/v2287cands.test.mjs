@@ -106,7 +106,7 @@ test('폰: snap office.res 는 더 새 것만 · st res 도 · 점수판 없는 
   // 페이지가 답 없을 때 runner snap: 위에 덧씌운 st res (더 새 것)를 씀
   v.frame({ t: 'snap', q: 6, d: { pos: [], run: {}, day: {}, res: res(300, 'KRW-N'), office: { res: res(250) } } });
   assert.equal(got.at(-1).market, 'KRW-N');
-  // 예전 서버 (wc 없음): 폰의 옛 SIM 칩 비움
+  // 같은 서버가 wc 를 빠뜨린 snap: V.M 에 덧써서 받은 SIM 칩 유지 (wc 없는 예전 서버는 v22810autoupd 시험)
   v.frame({ t: 'snap', q: 7, d: { pos: [], run: {}, day: {} } });
   assert.ok(engine.st.watch.coins.some(c => c.m === 'KRW-S1'), 'snap 은 V.M 에 덧씀 (wc 유지)');
 });
@@ -150,6 +150,6 @@ test('기록 거르기: 토론 탭에 승우 결재 · 승우는 에이전트 �
 });
 
 test('버전 v228.7', () => {
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.7';$/m);
-  assert.match(read('app/js/update.js'), /APP_V = 'v228\.7'/);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.12';$/m);
+  assert.match(read('app/js/update.js'), /APP_V = 'v228\.12'/);
 });

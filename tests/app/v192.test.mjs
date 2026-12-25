@@ -121,7 +121,7 @@ test('🔍 다인 판정 이유 노트: inspPre rec (검사원 4명 표·규칙�
   assert.ok(x?.rec); assert.equal(x.rec.k, 'T1|KRW-AAA'); assert.equal(x.rec.by.length, 4);
   assert.deepEqual(x.rec.by.map(b => b.ko), I.INSPECTORS.map(i => i.ko));
   assert.match(x.rec.by[0].f[0].t, /이상/); assert.equal(x.rec.by[0].f[0].v, 1.1);
-  assert.match(x.rec.fate, /토론 → 리스크 팀 → 승우로/);
+  assert.match(x.rec.fate, /토론 → 다인 계획 → 리스크 팀 → 승우로/); // 📝 v229
   // 쌓기
   for (let i = 0; i < 12; i++) Z.auditPush({ ...x.rec, k: `T${i}|KRW-${i}`, m: `KRW-${i}`, name: `코인${i}` }, 1e12 + i * 60e3);
   let L = Z.auditLog(); assert.equal(L.length, 10); assert.equal(L[0].name, '코인11', '새것 먼저');
@@ -176,6 +176,6 @@ test('💸 다인 못 봄(도현도 없음) → ⭐ 지름길 없음 (🚩 선�
 });
 
 test('📦 v192: 서비스 워커 pt-v198 · README v192', () => {
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228.7';$/m);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228.12';$/m);
   const md = read('app/README.md'); assert.match(md, /## 🔧 v192 도현 빼기 버그 고침/); assert.match(md, /서비스 워커 `pt-v192`/); assert.match(md, /\*\*v192\*\*/);
 });

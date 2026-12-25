@@ -78,9 +78,9 @@ test('⚙에서 승우 모델을 바꾸면 aceEra 기록 (다른 칸만 바꾸�
     S.save('settings', { ...S.DEFAULT_SETTINGS, agentModels: { ...S.DEFAULT_SETTINGS.agentModels } });
     S.saveSettings({ ...S.settings(), mode: 'dry' });
     assert.equal(S.aceEraAt(), 0, '승우 모델 그대로면 안 남김');
-    S.saveSettings({ ...S.settings(), agentModels: { ...S.DEFAULT_SETTINGS.agentModels, ACE: 'claude-fable-5-2' } });
+    S.saveSettings({ ...S.settings(), agentModels: { ...S.DEFAULT_SETTINGS.agentModels, ACE: 'claude-opus-5-6' } }); // 🧠 v226.34 기본이 Fable → Opus 로 바꾸는 쪽으로 시험
     const e = S.load('aceEra', null);
-    assert.ok(e.at > 0); assert.equal(e.from, 'claude-opus-5-6'); assert.equal(e.to, 'claude-fable-5-2');
+    assert.ok(e.at > 0); assert.equal(e.from, 'claude-fable-5-2'); assert.equal(e.to, 'claude-opus-5-6');
   } finally { S.remove('aceEra'); if (was) S.save('settings', was); else S.remove('settings'); }
 });
 
@@ -94,7 +94,7 @@ test('새 설치: 기본 설정에 model56V → 처음 저장 뒤에도 옮기�
 });
 
 test('칩: Sonnet 5.6 만 못 쓰면 승우(Opus 5.6) 칩에 ⚠ 안 붙임', () => {
-  const c = { ...S.DEFAULT_SETTINGS };
+  const c = { ...S.DEFAULT_SETTINGS, agentModels: { ...S.DEFAULT_SETTINGS.agentModels, ACE: 'claude-opus-5-6' } }; // 🧠 v226.34 기본은 Fable · 이 시험은 Opus 5.6 을 고른 폰
   const chip = ctx => (kitRows(c, ctx).find(x => x[x.length - 1] === 'acemodel') || [])[1];
   assert.match(String(chip({ down56: [] })), /^Opus 5\.6/);
   assert.doesNotMatch(String(chip({ down56: ['claude-sonnet-5-6'] })), /⚠/);

@@ -45,7 +45,7 @@ test('📋 장치 주인: 시완 문턱·빠른 돌파·급등·회의 문턱·�
   assert.deepEqual(own('INSP'), ['insp', 'inspRule', 'inspGray', 'wait', 'chase', 'drift', 'beplus', 'tune:BLITZ', 'makerbuy', 'feelearn']); // 🔍 감사관 다인 · 📝 v229 성안 장치도 다인 카드에
   assert.match(JOBS.INSP.job, /^📝 매매 계획 \(v229 · 도현·성안 자리를 합침\).* · 감사관 · 🔍 검사원 4명 \(🚀💰🏔🎭\) · 증명되면 토론 전에 거름 \(🎲 4개 중 1개는 회의 끝까지 기록만\) · 🧑‍⚖️ 도현 빼기면 토론 뒤 증명 없이 거름/); // 🧭 v171
   assert.doesNotMatch(JOBS.ZEN.job, /검사팀장|검사원/, '도현은 더는 검사팀장이 아님');
-  assert.deepEqual(own('ACE'), ['review', 'acemodel', 'combo']);
+  assert.deepEqual(own('ACE'), ['review', 'acemodel', 'acetier', 'combo']); // 🧠 v226.34
   assert.deepEqual(own('CHIEF'), ['chief', 'talk']);
 });
 

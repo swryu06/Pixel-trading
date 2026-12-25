@@ -143,8 +143,46 @@ export function pushBody(cfg, srvMode, confirm) {
   return s;
 }
 
+// 🆕 v228.10 서버 앱 저절로 새로 받기: 서버가 '새 앱 있음(newVer)' 인데 이 폰이 벌써 그 버전이면 폰이 대신 '🆕 새 앱 받기' 를 눌러 줌
+//  · 묻지 않음 · 3분마다 다시 (서버가 주문·회의 중이면 '나중에') · 버전마다 20번까지 (폰 저장소에 기억) · 이 폰이 끄는 중이면 안 함
+export const AUTOUPD = Object.freeze({ gapMs: 3 * 60e3, max: 20, key: 'pt.srvAutoUpd' });
+export const autoUpdMsg = v => `🆕 서버 앱을 새 버전(${v})으로 바꿔요 (회의·주문 없을 때)`;
+const vnorm = v => String(v ?? '').trim().replace(/^pt-/, '').replace(/[^\w.-]/g, '').slice(0, 24);
+const recLoad = ls => { try { const r = JSON.parse(ls?.getItem?.(AUTOUPD.key) || 'null'); return r && typeof r === 'object' ? r : null; } catch { return null; } };
+const recSave = (ls, r) => { try { ls?.setItem?.(AUTOUPD.key, JSON.stringify(r)); } catch { /* 기억만 */ } };
+// 보낼까? → { go, v, n, why }
+export function autoUpdWant({ j, appV, busy = false, rec = null, now = Date.now(), gapMs = AUTOUPD.gapMs, max = AUTOUPD.max } = {}) {
+  const v = vnorm(j?.newVer), mine = vnorm(appV);
+  if (!v || !mine || v !== mine) return { go: false, v, why: 'ver' };
+  if (busy) return { go: false, v, why: 'busy' };
+  const r = rec && rec.v === v ? rec : { v, n: 0, at: 0 };
+  if ((+r.n || 0) >= max) return { go: false, v, n: +r.n, why: 'max' };
+  if (r.at && now - +r.at < gapMs && now >= +r.at) return { go: false, v, n: +r.n || 0, why: 'gap' };
+  return { go: true, v, n: +r.n || 0 };
+}
+export function makeAutoUpd({ appV, busy = () => false, send, log = () => {}, ls = globalThis.localStorage, now = () => Date.now(), gapMs = AUTOUPD.gapMs, max = AUTOUPD.max } = {}) {
+  let inFlight = false;
+  return async function step(j) {
+    if (inFlight || typeof send !== 'function') return null;
+    let b = false; try { b = !!busy(); } catch { b = true; }
+    const rec = recLoad(ls), t = now();
+    const w = autoUpdWant({ j, appV, busy: b, rec, now: t, gapMs, max });
+    if (!w.go) return w;
+    const r0 = rec && rec.v === w.v ? rec : { v: w.v, n: 0, at: 0 };
+    recSave(ls, { ...r0, v: w.v, n: w.n + 1, at: t });
+    if (!w.n) log(autoUpdMsg(w.v));
+    inFlight = true;
+    let r;
+    try { r = await send(); } catch (e) { r = { ok: false, msg: String(e?.message || e) }; } finally { inFlight = false; }
+    const m = `${r?.ok ? '✓' : '✗'} ${String(r?.msg || '').slice(0, 80)}`;
+    const cur = recLoad(ls) || {};
+    if (cur.v === w.v && cur.last !== m) { log(`🆕 서버 앱 바꾸기 (${w.n + 1}번째): ${m}`); recSave(ls, { ...cur, last: m }); }
+    return { ...w, sent: true, r };
+  };
+}
+
 // 화면: 사무실·트레이딩 탭 맨 위 ☁️ 서버 카드 (보기 모드일 때만)
-export function mountSrvView({ doc = globalThis.document, cfg, esc = id0, confirm = q => globalThis.confirm(q), fetchImpl = globalThis.fetch } = {}) {
+export function mountSrvView({ doc = globalThis.document, cfg, esc = id0, confirm = q => globalThis.confirm(q), fetchImpl = globalThis.fetch, appV = '', busy = () => false, log = () => {}, ls = globalThis.localStorage } = {}) {
   const cards = [['#tab-office', 'srv-card-office'], ['#tab-trade', 'srv-card-trade']].map(([sel, id]) => {
     const tab = doc.querySelector(sel); if (!tab) return null;
     let el = doc.getElementById(id);
@@ -153,7 +191,9 @@ export function mountSrvView({ doc = globalThis.document, cfg, esc = id0, confir
   }).filter(Boolean);
   let last = null, lastOk = 0, err = '', msg = '';
   const draw = () => { const on = viewOn(cfg()); for (const el of cards) { el.classList.toggle('hide', !on); if (on) el.innerHTML = srvCardHtml(last, { lastOk, err, esc, msg }); } };
-  const poll = srvPoller({ get: () => srvGet(cfg(), { fetchImpl }), onData: j => { last = j; lastOk = Date.now(); err = ''; draw(); }, onErr: e => { err = String(e?.message || e); draw(); }, hidden: () => doc.hidden });
+  const auto = makeAutoUpd({ appV, busy, log, ls, send: () => srvCmd(cfg(), 'update', {}, { fetchImpl }) }); // 🆕 v228.10 버튼과 같은 길 (같은 비밀번호)
+  const autoGo = j => { if (!viewOn(cfg())) return; auto(j).then(x => { if (x?.sent) { msg = `${x.r?.ok ? '✓' : '✗'} ${x.r?.msg || ''}`; draw(); poll.now(); } }, () => {}); };
+  const poll = srvPoller({ get: () => srvGet(cfg(), { fetchImpl }), onData: j => { last = j; lastOk = Date.now(); err = ''; draw(); autoGo(j); }, onErr: e => { err = String(e?.message || e); draw(); }, hidden: () => doc.hidden });
   const sync = () => { if (viewOn(cfg())) poll.start(); else { poll.stop(); last = null; lastOk = 0; } draw(); };
   doc.addEventListener('visibilitychange', () => { poll.vis(); draw(); });
   for (const el of cards) el.addEventListener('click', async e => {
