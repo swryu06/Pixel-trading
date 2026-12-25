@@ -86,7 +86,7 @@ test('⚙ v177: main.js 연결 · 서비스 워커 · README', () => {
   // 자동 매수 상태 줄은 ⚡ 스캘핑 자동 매수도 셈
   assert.match(main, /scalp: !!engine\.scalpAuto/);
   const sw = read('app/sw.js');
-  assert.match(sw, /^const V = 'pt-v228.9';$/m); assert.match(sw, /'js\/settingsui\.js'/);
+  assert.match(sw, /^const V = 'pt-v228.10';$/m); assert.match(sw, /'js\/settingsui\.js'/);
   const rd = read('app/README.md');
   assert.match(rd, /## ⚙ v177 설정 화면 정리/); assert.match(rd, /서비스 워커 `pt-v177`/);
   // 칸 이름은 그대로 (index.html 설정 칸 수 그대로)
