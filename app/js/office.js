@@ -112,6 +112,7 @@ const SEATS = {
   BLITZ: [56, 360], WATCH: [142, 360], DESK: [100, 360], // 🎯 v212 유진: 트레이딩팀 가운데 (작은 모니터 벽)
   AGGR: [210, 360], NEUT: [270, 360], CONS: [330, 360],
 };
+export const WALL_N = 15; // 🎯 v226.24 유진 모니터 벽 = 감시 코인 수 (desk.js DK.n · 테스트가 같은지 봄)
 const DESK = { SIM: { mons: 3, wide: 52, paper: false }, BLITZ: { mons: 3, wide: 52 }, ACE: { wide: 44, plate: true }, ZEN: { wide: 36 }, CHIEF: { wide: 26 }, INSP: { wide: 24, paper: false }, DESK: { wide: 26, paper: false, wall: true } };
 // 회의 때 앉는 자리: 강세·약세는 테이블 양 끝, 판정은 가운데, 감사관은 판정 오른쪽
 const MEET = { BULL: [122, 96], BEAR: [240, 96], ZEN: [180, 74], INSP: [214, 74] };
@@ -257,7 +258,7 @@ function sign(c, s, a, b) { c.font = `8px ${FONT}`; c.textBaseline = 'middle'; c
 // 책상 (위에서 비스듬히): 상판·앞판·모니터·키보드·머그·서류·의자
 function desk(c, a, b, { busy = false, mons = 1, wide = 40, paper = true, plate = false, wall = false, sig = false } = {}, t = 0) {
   const top = b - 12, l = a - wide / 2;
-  if (wall) { for (let i = 0; i < 10; i++) { const x = a - 12 + (i % 5) * 5, y = top - 20 + (i >= 5 ? 5 : 0); R(c, '#2a2d38', x, y, 5, 5); R(c, sig ? (((t / 120 + i) | 0) % 2 ? '#9be05a' : '#e8f86a') : busy ? '#5ab8e4' : '#4a5868', x + 1, y + 1, 3, 3); } } // 🎯 v212 유진 모니터 벽 10대 (신호 때 깜빡)
+  if (wall) { for (let i = 0; i < WALL_N; i++) { const r = Math.floor(i / 5), x = a - 12 + (i % 5) * 5, y = top - 15 - (Math.ceil(WALL_N / 5) - 1 - r) * 5; R(c, '#2a2d38', x, y, 5, 5); R(c, sig ? (((t / 120 + i) | 0) % 2 ? '#9be05a' : '#e8f86a') : busy ? '#5ab8e4' : '#4a5868', x + 1, y + 1, 3, 3); } } // 🎯 v212 유진 모니터 벽 (신호 때 깜빡) · 🎯 v226.24 15대 = 5대 × 3줄 (아래 두 줄 자리 그대로 · 한 줄 위로)
   box(c, '#e7c793', l, top, wide, 9); R(c, '#f4dcae', l, top, wide, 2);
   box(c, '#c99d62', l, top + 9, wide, 6); R(c, '#ad8148', l + 3, top + 15, 3, 5); R(c, '#ad8148', l + wide - 6, top + 15, 3, 5);
   const xs = mons === 3 ? [-13, 0, 13] : [0];

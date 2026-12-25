@@ -1,6 +1,6 @@
 // 🎯 v212 전담 코인 데스크 · 유진(DESK) (코드 · AI 0원 · 빗썸 공개 시세·호가·체결만)
 //  ① 코인 고르기 (한국 09:00 · 6시간마다): 24시간 거래대금 상위 30 · 호가 차이 ≤ 0.1% · 유의·스테이블 아님
-//     → 우리 증거(데스크 그림자+실전 비용 뺀 결과 + 받아 둔 5분봉 자리 시험 기대값)를 풀 평균 쪽으로 줄여(k=20줄) 순위 → 10개
+//     → 우리 증거(데스크 그림자+실전 비용 뺀 결과 + 받아 둔 5분봉 자리 시험 기대값)를 풀 평균 쪽으로 줄여(k=20줄) 순위 → 15개 (🎯 v226.24 · 예전 10)
 //     · 버티기: 지키던 코인은 도전 코인이 표준오차 1배 넘게 나을 때만 바뀜 · 대표님 📌 고정 코인은 늘 포함 (⚙ deskCoins 도 고정)
 //  ② 코인 성격 (6시간마다 · 한 코인씩 쉬어 가며): ATR%(5분) · 30분 보통 폭 · 이 코인에 잘 맞는 자리(📐 자리 기대 · 전체 코인 쪽으로 줄인 값)
 //     · 시간대(한국 시) · 손절/목표 배수(손절 0.8/1.0/1.2 ATR × 목표 1.5/2/2.5 ATR)를 앞학습·뒤시험(🧪 v207)으로 고름 — 통과 못 하면 기본(1.0·2.0)
@@ -35,7 +35,7 @@ import { DP, flowLiveDk, topenTrim } from './deskplus.js'; // 🔥🌒⚡ v213 �
 import { DX, techPool, techEv, techSlim, techOk, bestTech, barFams, voteMatch, flowProof, flowRows, dnStep, dnText } from './desktechx.js';
 
 export const DK = Object.freeze({
-  n: 10, pool: 30, spMax: 0.1, k: 20, selH: 6, nineMin: 9 * 60, profH: 6, btEff: 60, sd0: 1,
+  n: 15, /* 🎯 v226.24 감시 코인 10 → 15 (매수 기준 그대로 · 신호 볼 코인만 늘림) */ pool: 30, spMax: 0.1, k: 20, selH: 6, nineMin: 9 * 60, profH: 6, btEff: 60, sd0: 1,
   flowMs: 60e3, flowKeep: 6 * 60e3, sampMs: 10e3, sampKeep: 360, sampMin: 30, p80: 0.8, p75: 0.75, brDef: 0.62, imbDef: 0.2, burstK: 1.5, imbMin: 0.1, brMin: 0.55,
   evalMs: 1000, bookMs: 3000, bookTop: 5, sigMs: 5 * 60e3, sayMs: 5 * 60e3, pxDrift: 0.3, aMs: 6 * 60e3,
   netK: 1.5, badHourK: 2, makerMs: 20e3, rpN: 2, rpMs: 10e3, stepDrift: 0.15, /* 🎯 v225 단계별 매수 */ maxMin: 30, beR: 0.6, minDist: 0.3, slip0: 0.1,
@@ -45,6 +45,7 @@ export const DK = Object.freeze({
   cvt: Object.freeze({ minN: 30, minIs: 18, minOos: 9 }),
   stops: Object.freeze([0.8, 1.0, 1.2]), tgts: Object.freeze([1.5, 2, 2.5]), s0: 1.0, t0: 2.0, hold: 6, warm: 60,
   key: 'deskLog', stKey: 'deskSt', keep: 1500, dayKeep: 14,
+  incN: 3, incMin: 30, bookPer: 12, // 🎯 v226.24 봉은 처음만 200개 · 그 뒤엔 지난 봉 뒤 + 3개만 받아 합침 (LTE 줄임) · 3초 호가 조회는 한 번에 12코인 (가장 낡은 것부터)
 });
 export const DESK_MODES = ['auto', 'shadow', 'off'];
 export const deskModeOf = cfg => (DESK_MODES.includes(cfg?.deskMode) ? cfg.deskMode : 'auto');
@@ -438,7 +439,7 @@ export function fuBump(ds, kind, why = '', m = '', now = Date.now()) {
   return f;
 }
 // 작동 불빛: s = { now, running, ro, deskMode, mode, phase, beatAt, tickAt, coins, kill, brake, autoBuy, warnNo, proofFail, liveN, restN, dataFresh, capNo, codeNo }
-//  → { k: 'g'|'y'|'r', t: '🟢 작동 중 · 코인 10 감시' }
+//  → { k: 'g'|'y'|'r', t: '🟢 작동 중 · 코인 15 감시' }
 export function deskLight(s = {}) {
   const now = s.now ?? Date.now(), n = s.coins || 0, age = s.beatAt > 0 ? now - s.beatAt : Infinity;
   const R = t => ({ k: 'r', t: `🔴 멈춤 · ${t}` }), Y = (w, t) => ({ k: 'y', t: `🟡 ${w} · ${t}` });
@@ -597,7 +598,7 @@ export const methods = {
   deskNo(m, now = Date.now()) {
     const md = deskModeOf(this.cfg);
     if (md !== 'auto') return md === 'off' ? '전담 데스크 꺼짐' : '전담 데스크 그림자만';
-    { const all = this.deskAll ? this.deskAll() : null; if (all && !all.includes(m) && (all.length || this.dkFx?.has(m))) return '전담 코인 아님 (🌒 후보는 기록만)'; } // 🌒 v213 후보 코인은 절대 안 삼 (정규 10 · 🔥 만)
+    { const all = this.deskAll ? this.deskAll() : null; if (all && !all.includes(m) && (all.length || this.dkFx?.has(m))) return '전담 코인 아님 (🌒 후보는 기록만)'; } // 🌒 v213 후보 코인은 절대 안 삼 (정규 15 · 🔥 만)
     if ((this.openAll?.() || this.st.positions || []).filter(p => p.via === 'desk' && !p.dk?.hot).length >= deskMaxOf(this.cfg)) /* 🔥 v219 예전 급등 보유는 하준 몫 */ return `전담 데스크 보유는 ${deskMaxOf(this.cfg)}개까지`;
     if ((this.st.day?.desk || 0) >= DK.maxDay) return `오늘 전담 데스크 매수 ${DK.maxDay}번을 다 씀`;
     let tr = []; try { tr = J.trades(); } catch { tr = []; }
@@ -617,8 +618,8 @@ export const methods = {
       { const miss = [...this.dkSet].filter(m => !(ds.since?.[m] > 0)); if (miss.length) { this.deskSince(ds, miss, [], now); this.deskSaveS(ds); } } // 🔧 v212 검사: 들어온 때 모르는 코인은 지금부터 증명
       await this.deskWarnLoad(now).catch(() => null);
       if (!this.dkIv && typeof setInterval === 'function') { this.dkIv = setInterval(() => { try { if (!this.timer || !this.deskOn()) { clearInterval(this.dkIv); this.dkIv = null; return; } this.deskFast(); } catch { /* 다음 초 */ } }, DK.evalMs); this.dkIv?.unref?.(); }
-      if (selDue(ds.selAt, now) && now - (this.dkSelTry || 0) > 10 * 60e3) { this.dkSelTry = now; await this.deskSelect(now).catch(() => null); }
-      try { this.deskSwapTick?.(now); } catch { /* 🎯 v226.19 1시간 교체 (⚙ deskSwap · 기본 그림자) */ }
+      if ((selDue(ds.selAt, now) || (ds.coins?.length && ds.selN !== DK.n)) && now - (this.dkSelTry || 0) > 10 * 60e3) { /* 🎯 v226.24 코인 수가 바뀌면(10 → 15) 6시간 안 기다리고 한 번 다시 고름 (지키던 코인 그대로 · 빈자리만 채움) */ this.dkSelTry = now; await this.deskSelect(now).catch(() => null); }
+      try { this.deskSwapTick?.(now); } catch { /* 🎯 v226.19 1시간 교체 (⚙ deskSwap · 🎯 v226.24 기본 자동) */ }
       await this.deskBars(now).catch(() => null);
       await this.deskBookPoll(now).catch(() => null);
       if (now - (this.dkProfAt || 0) > 60e3) { this.dkProfAt = now; this.deskProfTick(now).catch(() => null); }
@@ -645,7 +646,7 @@ export const methods = {
     const swIn = (ds.hist || []).filter(h => h?.sw && now - h.at < 6 * 3600e3).flatMap(h => h.in || []).filter(m => ds.coins.includes(m) && !warn.has(m) && !pins.includes(m));
     const swBack = m => now - (ds.swOut?.[m] ?? -Infinity) < 24 * 3600e3;
     const pk = deskPick(cands.filter(c => !swBack(c.m)), ds.coins, [...pins, ...new Set(swIn)]);
-    ds.coins = pk.coins; ds.cand = cands.sort((a, b) => b.s - a.s).slice(0, 15); ds.selAt = now; ds.pm = pm;
+    ds.coins = pk.coins; ds.cand = cands.sort((a, b) => b.s - a.s).slice(0, 15); ds.selAt = now; ds.pm = pm; ds.selN = DK.n;
     ds.pool = pool.slice(0, DK.pool); // 🌒 v213 후보 그림자 풀 (🔥 급등은 v219부터 하준 hunt.js)
     if (pk.in.length || pk.out.length) ds.hist.push({ at: now, in: pk.in, out: pk.out });
     this.deskSince(ds, pk.in, pk.out, now);
@@ -691,12 +692,19 @@ export const methods = {
       if (!due(m, u)) continue;
       req++;
       try {
-        let bars = normCandles((await this.api.candles(m, u, 200)) || []);
-        // 🎯 v212 5분봉은 600개↑ 모아 둠 (SMA200 쓰는 기술) · 처음엔 앞 봉을 두 번 더 받음 (그 뒤엔 새 200개만 합침)
-        if (u === 5 && m !== 'KRW-BTC') {
-          const old = B[m]?.[5]?.bars || [], by = new Map();
+        // 🎯 v226.24 이어 받기: 받아 둔 봉이 30개↑이면 마지막 봉(만들어지는 중) 뒤 + 3개만 받아 합침 (코인 15개 · 1분봉 매분 200개 → 약 5개 · 같은 봉은 새 것)
+        const old = B[m]?.[u]?.bars || [], lastMs = old.length ? Date.parse(String(old.at(-1).t).slice(0, 19) + '+09:00') : NaN;
+        const cnt = old.length >= DK.incMin && fin(lastMs) && now >= lastMs ? Math.min(200, Math.ceil((now - lastMs) / (u * 60e3)) + DK.incN) : 200;
+        let bars = normCandles((await this.api.candles(m, u, cnt)) || []);
+        if (cnt < 200 && !bars.length) throw new Error('봉 없음'); // 이어 받기가 비면 못 받은 것으로 (낡은 봉 가족 버림)
+        // 🎯 v212 5분봉은 600개↑ 모아 둠 (SMA200 쓰는 기술) · 처음엔 앞 봉을 두 번 더 받음 (그 뒤엔 새 봉만 합침)
+        if (cnt < 200 || (u === 5 && m !== 'KRW-BTC')) {
+          const by = new Map();
           for (const b of [...old, ...bars]) if (b?.t) by.set(b.t, b);
           bars = [...by.values()].sort((a, b) => (a.t < b.t ? -1 : a.t > b.t ? 1 : 0));
+          if (!(u === 5 && m !== 'KRW-BTC') && bars.length > 200) bars = bars.slice(-200); // 1분·15분·BTC 5분은 예전처럼 200개
+        }
+        if (u === 5 && m !== 'KRW-BTC') {
           for (let k = 0; k < 2 && bars.length && bars.length < DX.n5 && req < 4; k++) {
             req++; const to = Date.parse(String(bars[0].t).slice(0, 19) + '+09:00'); if (!fin(to)) break;
             const more = normCandles((await this.api.candles(m, 5, 200, kstIso(to))) || []).filter(b => b?.t && b.t < bars[0].t);
@@ -765,8 +773,9 @@ export const methods = {
     this.dkBookAt = now;
     const ds = this.deskS(), need = (this.deskAll ? this.deskAll() : ds.coins).filter(m => !bookNow(m, now) || !(now - (this.dkBk?.[m]?.at || 0) <= 5e3));
     if (!need.length) return 0;
+    need.sort((a, b) => (this.dkBk?.[a]?.at || 0) - (this.dkBk?.[b]?.at || 0)); // 🎯 v226.24 코인 15개: 가장 낡은 호가부터 12개 (뒤 코인이 늘 빠지지 않게)
     try {
-      for (const o of (await this.api.orderbook(need.slice(0, 12))) || []) {
+      for (const o of (await this.api.orderbook(need.slice(0, DK.bookPer))) || []) {
         if (!o?.market) continue;
         (this.dkBk ||= {})[o.market] = { units: o.orderbook_units, at: now }; this.deskBkH(o.market, o.orderbook_units, now);
         if (!bookNow(o.market, now)) bookPut(o.market, o.orderbook_units, now, 'rest');

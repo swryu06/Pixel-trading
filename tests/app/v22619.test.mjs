@@ -81,7 +81,7 @@ function fakeDesk(cfg, swOn) {
   return { e, ds, said, now };
 }
 test('🎯 1시간 교체: ⚙ 기본 그림자 = 교체할 뻔만 기록 (목록 그대로) · ⚙ 자동 + 증명됨 = 실제 교체 + 말풍선', () => {
-  let x = fakeDesk({}, true);
+  let x = fakeDesk({ deskSwap: 'shadow' }, true); // 🎯 v226.24 기본은 자동 → 그림자는 ⚙에서 고른 것으로
   const p = x.e.deskSwapTick(x.now);
   assert.deepEqual(p.map(q => [q.out, q.in]), [['KRW-XRP', 'KRW-ENA']]);
   assert.deepEqual(x.ds.coins, ['KRW-XRP', 'KRW-BTC'], '그림자: 안 바꿈');
@@ -198,7 +198,7 @@ test('🌫 회색 구간 ×0.5: 문턱 ±0.15 · 통과는 −½xr · 막힘은 
 });
 
 test('⚙ 기본 그림자 · 📋 장치 줄 · sw FILES · 화면', () => {
-  for (const k of ['deskSwap', 'inspRule', 'inspGray']) { assert.equal(S.DEFAULT_SETTINGS[k], 'shadow', k); assert.match(read('index.html'), new RegExp(`name="${k}"><option value="shadow">`)); }
+  for (const k of ['inspRule', 'inspGray']) { assert.equal(S.DEFAULT_SETTINGS[k], 'shadow', k); /* 🎯 v226.24 deskSwap 은 기본 자동 (v22624) */ assert.match(read('index.html'), new RegExp(`name="${k}"><option value="shadow">`)); }
   const sw = read('sw.js'); assert.match(sw, /'js\/deskswap\.js'/); assert.match(sw, /'js\/inspplus\.js'/);
   assert.equal(F.FAM.all, 23); // 🔧 v226.19 묶음: v226.17 묶음 20 (🗳 다수결 크기) + 3
 });

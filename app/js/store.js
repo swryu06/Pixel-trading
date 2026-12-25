@@ -614,7 +614,8 @@ export const DEFAULT_SETTINGS = {
   riskPlan: 'shadow',             // 📝🛡 v226.9 리스크 팀 계획서: 'shadow' 기본 (주문 그대로 · 결과만 비교) · 'auto' 증명되면 최종 계획서 숫자로 주문 · 'off'
   huntTaro: 'auto',               // 📈 v225.2 급등 매수 코드 민재: 'auto' 그림자 → 증명되면 차트 점수 낮으면 안 삼 · 'shadow' 기록만 · 'off' 점수 안 냄
   huntBase: 'shadow',             // 🔧 v226.16 하준 급등 전 기준: 'shadow' 기록만 · 'auto' 증명되면 실전 판단에 씀 (늘 ×0.5 · 관문 그대로) · 'off'
-  deskSwap: 'shadow',             // 🎯 v226.19 유진 1시간 교체: 'shadow' 교체할 뻔만 기록·채점 (기본) · 'auto' 증명되면 근무 중 1시간마다 확실히 나은 후보로 교체 · 'off'
+  deskSwap: 'auto',               // 🎯 v226.19 유진 1시간 교체: 'auto' 증명되면 근무 중 1시간마다 확실히 나은 후보로 교체 (🎯 v226.24 기본 · 안전 장치 그대로) · 'shadow' 교체할 뻔만 기록·채점 (예전 기본) · 'off'
+  swap226V: 1,                    // 🎯 v226.24 새로 설치한 폰은 1시간 교체 옮기기(swap226) 필요 없음
   inspRule: 'shadow',             // 📏 v226.19 다인 임시 규칙 하나씩 채점: 'shadow' 성적만 (기본) · 'auto' 이긴 후보를 확실히 막는 규칙만 끔 (되돌림 있음) · 'off'
   inspGray: 'shadow',             // 🌫 v226.19 다인 회색 구간 ×0.5: 'shadow' 샀다면만 기록 (기본) · 'auto' 증명되면 문턱 근처 후보 ×0.5 · 'off'
   huntMode: 'auto',               // 🔥 v219 하준 급등 사냥: 'auto' 체결 확인되면 늘 ×0.5 실전 · 'shadow' 기록만 · 'off'
@@ -870,6 +871,21 @@ export function model56(ls = LS, now = Date.now()) {
   } catch { /* 그대로 둠 */ }
 }
 model56();
+// 🎯 v226.24 유진 1시간 교체 기본 그림자 → 자동 (한 번만 · swap226V 표시)
+//  저장된 값이 예전 기본(그림자)이거나 없으면 자동으로 · 대표님이 고른 끔·자동은 그대로 · 옮긴 뒤 ⚙에서 다시 그림자로 고르면 그대로 둠 (표시가 있어 다시 안 옮김)
+export function swap226(ls = LS) {
+  if (!ls) return '';
+  try {
+    const raw = ls.getItem('pt.settings'); if (!raw) return '';
+    const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.swap226V >= 1) return '';
+    const was = v.deskSwap ?? null;
+    if (was == null || was === 'shadow') v.deskSwap = 'auto';
+    v.swap226V = 1; v.swap226 = { at: Date.now(), from: was, to: v.deskSwap };
+    ls.setItem('pt.settings', JSON.stringify(v));
+    return v.deskSwap;
+  } catch { return ''; }
+}
+swap226();
 // 승우 모델이 바뀐 시각 (없으면 0): 이 시각 이전 줄은 승우 확신도 학습에서 뺌
 export const aceEraAt = () => { const e = load('aceEra', null); return e && Number.isFinite(e.at) ? e.at : 0; };
 export const settings = () => load('settings', DEFAULT_SETTINGS);
