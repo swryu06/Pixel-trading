@@ -80,10 +80,17 @@ const viewOv = new Map();
 const ovRaw = key => (storeIssue.leaseHold === 'srv' && viewOv.has(key) ? viewOv.get(key) : null);
 export function setViewData(key, raw) { if (raw == null) viewOv.delete(key); else viewOv.set(key, String(raw)); bump(key); }
 export function clearViewData() { for (const k of [...viewOv.keys()]) { viewOv.delete(k); bump(k); } }
+// ☁️ v228.6 '모든 내용을 폰에도': 보기만 폰에서 화면이 실제로 읽는 기록 이름 (viewdata.js 가 그 기록만 서버에서 받음)
+let viewRead = null;
+export const onViewRead = fn => { viewRead = typeof fn === 'function' ? fn : null; };
+export const hasViewData = key => viewOv.has(key);
+export const viewDataKeys = () => [...viewOv.keys()];
 export function load(key, fallback) {
   if (readLog) readLog.add(key);
-  if (scope && SHARED_KEYS.has(key) && ovRaw(key) == null) {
-    let raw = null; try { raw = mem.has(key) ? mem.get(key) : ls ? ls.getItem('pt.' + key) : null; } catch { raw = null; }
+  if (viewRead && storeIssue.leaseHold === 'srv') { try { viewRead(key); } catch { /* 화면만 */ } }
+  if (scope && SHARED_KEYS.has(key)) {
+    let raw = ovRaw(key); // ☁️ v228.6 서버 기록(화면용)도 같은 글이면 한 번만 풂 (카드마다 1.6MB 예측 기록을 다시 풀지 않게)
+    if (raw == null) { try { raw = mem.has(key) ? mem.get(key) : ls ? ls.getItem('pt.' + key) : null; } catch { raw = null; } }
     const c = scope.get(key);
     if (c && c.raw === raw) return c.v;
     const v = load0(key, fallback);
@@ -300,6 +307,7 @@ async function flush0(commit) {
 }
 // 지우기 (큰 기록이면 큰 저장소에서도)
 export function remove(key) {
+  if (storeIssue.leaseHold === 'srv' && viewOv.has(key)) return; // ☁️ v228.6 보기만: 서버 기록(화면용)을 보는 중엔 이 폰 기록을 지우지 않음
   mem.delete(key); bump(key); delete storeIssue.memOnly[key];
   if (isBigKey(key)) { dirty.delete(key); gone.add(key); later(); }
   else if (IDB_SET.has(key) && big.mode !== 'idb') addGone([key]); // 🔧 폰 저장소로 쓰는 동안 지운 큰 기록: 다음에 큰 저장소가 열리면 거기서도 지움 (옛 값이 되살아나지 않게)
@@ -532,6 +540,8 @@ export function importRaw(key, raw) {
   return false;
 }
 export function save(key, value) {
+  // ☁️ v228.6 보기만 폰: 서버에서 받아 보여 주는 기록은 메모리(화면용)만 바꿈 · 이 폰 저장소에는 절대 안 씀 (서버 모드를 끄면 이 폰 기록 그대로)
+  if (storeIssue.leaseHold === 'srv' && viewOv.has(key)) { viewOv.set(key, JSON.stringify(value)); bump(key); return value; }
   if (RO_SKIP.has(key) && roSkip()) return null; // 폰엔 안 씀 (메모리에도 안 둠: 읽으면 주인 창이 쓴 값)
   let raw = JSON.stringify(value);
   if (storeIssue.bad[key]) { mem.set(key, raw); bump(key); return; } // 🛡 깨진 기록은 고칠 때까지 폰에 덮어쓰지 않음 (메모리에만)
@@ -972,6 +982,8 @@ export const BIG_RETENTION = {
   asks: { max: 1500, why: '💽 큰 저장소: 결재 1500건.' },
 };
 let LS_RETENTION = null;
+// ☁️ v228.6 폰 저장소(5MB) 보관 한도 (큰 저장소로 바뀌기 전 값 · 고정 사본) · 서버 기록을 폰에 보여 줄 때 이만큼만 보냄 (LTE)
+export const LS_CAP = Object.freeze(Object.fromEntries(Object.keys(BIG_RETENTION).map(k => [k, Object.freeze({ max: RETENTION[k].max, ...(RETENTION[k].bySrc ? { bySrc: Object.freeze({ ...RETENTION[k].bySrc }) } : {}) })])));
 function applyRetention(on) {
   LS_RETENTION ||= Object.fromEntries(Object.keys(BIG_RETENTION).map(k => [k, { max: RETENTION[k].max, why: RETENTION[k].why, ...(RETENTION[k].bySrc ? { bySrc: RETENTION[k].bySrc } : {}) }]));
   for (const k of Object.keys(BIG_RETENTION)) Object.assign(RETENTION[k], on ? BIG_RETENTION[k] : LS_RETENTION[k]);

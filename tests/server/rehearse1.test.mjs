@@ -180,7 +180,7 @@ test('🔧 앱: 서버 모드 설치 한 줄 복사 버튼 · 준비 안 됨·�
   assert.match(html, /<button type="button" id="srv-cmd">서버 모드 설치 명령 복사<\/button>/);
   assert.match(html, /<pre id="srv-cmd-out" class="out"><\/pre>/);
   assert.match(main, /copyText\(SRV_INSTALL_CMD, ta\)/); assert.match(main, /1\. sudo pt-keys/);
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.5';$/m);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.6';$/m);
 });
 
 test('🔧 문서·Caddy: 다시 깔기는 보유 0 까지 기다림 (서버 모드 끄기 = 전부 매도 아님) · 키가 앱 저장소에도 · 지우기 절 · autosave 안 씀', () => {

@@ -244,19 +244,20 @@ export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.
       ewma(now() - t0); L.pingOkAt = now(); return L.rtt;
     } catch { L.pingFailAt = now(); return null; }
   }
-  async function post(path, body, ms = SL.cmdMs) {
+  // ☁️ v228.6 opt: rtt false = 속도(칩)에 안 넣음 · kind = 📶 데이터 종류 ('d' 서버 기록 보기)
+  async function post(path, body, ms = SL.cmdMs, { rtt = true, kind = 'c' } = {}) {
     const b = base(); if (!b) throw new Error('⚙ 서버 고정 IP 가 없어요');
     const s = JSON.stringify(body), t0 = now();
     const r = await fetchImpl(`${b}/srv/${path}`, { method: 'POST', headers: { ...hdr(), 'content-type': 'application/json' }, body: s, cache: 'no-store', signal: AbortSignal.timeout(ms) });
-    const tx = await r.text(); du?.req('c', u8len(s), u8len(tx));
-    if (path === 'cmd') ewma(now() - t0); // 🔧 v228b 검사: 기록 옮기기·켜기·끄기처럼 오래 걸리는 요청은 속도(칩)에 안 넣음
+    const tx = await r.text(); du?.req(kind, u8len(s), u8len(tx));
+    if (path === 'cmd' && rtt) ewma(now() - t0); // 🔧 v228b 검사: 기록 옮기기·켜기·끄기처럼 오래 걸리는 요청은 속도(칩)에 안 넣음
     let j = null; try { j = JSON.parse(tx); } catch { j = null; }
     return { status: r.status, j };
   }
-  async function get(path, ms = SL.cmdMs) {
+  async function get(path, ms = SL.cmdMs, { kind = 'c' } = {}) {
     const b = base(); if (!b) throw new Error('⚙ 서버 고정 IP 가 없어요');
     const r = await fetchImpl(`${b}/srv/${path}`, { headers: hdr(), cache: 'no-store', signal: AbortSignal.timeout(ms) });
-    const tx = await r.text(); du?.req('c', 0, u8len(tx));
+    const tx = await r.text(); du?.req(kind, 0, u8len(tx));
     let j = null; try { j = JSON.parse(tx); } catch { j = null; }
     return { status: r.status, j };
   }
@@ -299,6 +300,8 @@ export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.
     // 새로 켠 서버 모드: 예전 번호로 이어 받지 않고 지금 상태(snap)부터 (끄기·켜기 전 프레임이 다시 오지 않게)
     reset() { L.boot = ''; L.q = 0; L.at = 0; saveSeq(true); },
     cmd, ping, post, get, peek,
+    // ☁️ v228.6 서버 기록 보기 터널: cid 없이 (서버가 cid 를 디스크에 안 적고 · 스트림 ack 도 안 보냄) · 속도 칩에 안 넣음 · 📶 'd'
+    vdPost: m => post('cmd', { cmd: 'ackAudit', arg: { m }, dev }, 16e3, { rtt: false, kind: 'd' }),
     status() {
       const t = now();
       // 🔧 v228b 검사: silentMs = 마지막 바이트부터 (다시 연결 시도마다 0 으로 돌아가 빨간 줄이 깜빡이던 것 고침) · 숨어 있던 시간은 빼고(visAt)

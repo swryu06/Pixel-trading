@@ -60,6 +60,24 @@ export function makeFakeSrv({ now = () => Date.now(), partBytes = 64 } = {}) {
     if (p === '/srv/status') return json({ ok: true, v: 'srv-5.1', proto: 2, keys: F.keys, mode: { on: F.fence === 'on', sid: F.mode.sid, phase: F.mode.phase } });
     if (p === '/srv/settings') return json({ ok: true, s: F.settings, h: fnv2(JSON.stringify(F.settings)) });
     if (p === '/srv/mode' && m === 'GET') return json({ ok: true, ...F.mode });
+    // ☁️ v228.6 서버 기록 보기: ackAudit 'KRW-ZZVD…' 터널 (F.vdHost = viewdata makeVdHost · F.oldPage = 예전 서버 앱) · /srv/data (F.dataRoute = 다시 깐 runner · 진짜 lib.mjs handle)
+    if (p === '/srv/cmd' && body?.cmd === 'ackAudit' && String(body?.arg?.m || '').startsWith('KRW-ZZVD')) {
+      F.vdCalls = (F.vdCalls || 0) + 1; F.vdCid = F.vdCid || !!body.cid;
+      if (F.fail.vdNet && F.vdCalls % 2) throw new TypeError('network');
+      if (F.oldPage || !F.vdHost) return json({ ok: true, msg: '확인했어요' });
+      const r = await F.vdHost.tunnel(body.arg.m);
+      if (F.vdMut) F.vdMut(r.run);
+      return json({ ok: r.ok !== false, msg: '', ...(r.run ? { run: r.run } : {}) });
+    }
+    if (p === '/srv/data') {
+      F.dataCalls = (F.dataCalls || 0) + 1;
+      if (!F.dataRoute) return json({ ok: false, why: 'old', msg: 'not found' }, 404);
+      const L = await import('../../server/lib.mjs');
+      F.vdCache ||= new L.VdCache();
+      const bridge = { call: async (n, a) => { if (F.oldPage || !F.vdHost) throw new Error('앱에 ' + n + ' 없음'); return JSON.parse(JSON.stringify(n === 'vdMan' ? F.vdHost.man(a) : F.vdHost.raw(a))); } };
+      const r = await L.handle({ method: 'GET', path: p.slice(4) + u.search, headers: {} }, { bridge, values: F.masks || [], vdCache: F.vdCache });
+      return json(r.json, r.code);
+    }
     if (p === '/srv/cmd') {
       const { cmd, arg, cid } = body;
       if (F.fail.cmdNet) { F.cmdLog.push({ cmd, cid, lost: true }); if (F.fail.cmdExec && !F.cids.has(cid)) { F.cids.set(cid, { ok: true, msg: '됐어요' }); F.execN++; } throw new TypeError('network'); }

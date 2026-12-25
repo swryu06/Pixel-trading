@@ -9,6 +9,7 @@ import { cnClean } from './cncard.js';
 import { fnv2, stripSettings } from './synccore.js';
 import { migKeys, rawOfKey } from './migrate.js';
 import { setOrderGate, setPreSend, fenced, FENCE_TOK_RE, Bithumb } from './bithumb.js';
+import { makeVdHost, isVdM } from './viewdata.js';
 // ☁️ v228 proto 2: 서버 모드(고정 주인) · 서버 프로그램(runner srv-5.1)은 ptSrv.proto === 2 를 확인
 //  · 사건은 globalThis.__ptEmit(문자열) 로 (runner 가 페이지 열기 전에 넣음 · 번호는 runner 가 붙임)
 //  · mode(on): 펜스 파일이 있을 때만 start·auto·resume·analyze (꺼져 있으면 서버 앱은 매매 안 함)
@@ -639,6 +640,9 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
   };
   const needMode = name => (!modeOn && ['start', 'auto', 'resume', 'analyze'].includes(name));
   const posBy = m => (engine.st?.positions || []).find(p => p.market === m);
+  // ☁️ v228.6 폰 화면용 서버 기록 (읽기만 · 저장·주문·그림 없음) · ackAudit 'KRW-ZZVD…' 터널 · runner GET /srv/data (vdMan · vdRaw)
+  let vdh = null;
+  const vd = () => (vdh ||= makeVdHost({ S, ls: lsOf(ls), engine, now, log }));
   const api = {
     proto: PROTO,
     status: () => ({ ...srvStatus(engine, { ver: ver(), logs: logs(), trades: trades(), desk: (() => { try { return desk(); } catch { return null; } })() }), proto: PROTO, modeOn, exitOnly: !!drained, frozen, mism: Object.keys(mism) }),
@@ -720,7 +724,10 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
       try { const acc = await engine.api.accounts(); return auditCompare(engine.st.positions, acc, { prices: engine.prices || {}, intents: engine.st.orderIntents || [] }); }
       catch (e) { return { ok: false, err: String(e?.message || e).slice(0, 120), diffs: [] }; }
     },
+    vdMan(a) { try { return vd().man(a || {}); } catch (e) { return { vd: 1, err: 'fail', m: String(e?.message || e).slice(0, 60) }; } },
+    vdRaw(a) { try { return vd().raw(a || {}); } catch (e) { return { err: 'fail' }; } },
     async cmd(name, arg) {
+      if (name === 'ackAudit' && isVdM(arg?.m)) return vd().tunnel(arg.m); // ☁️ v228.6 빗썸에 없는 코인 이름 = 화면용 기록 요청 (잔고 대조 상태는 안 건드림)
       try {
         const st = engine.st;
         if (needMode(name)) return { ok: false, msg: OFF_MSG };

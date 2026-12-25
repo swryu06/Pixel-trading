@@ -148,10 +148,10 @@ test('📶 데이터: 종류별 · 이번 접속 · 한국 날짜가 바뀌면 �
   let t = Date.parse('2026-12-24T14:59:00Z'); // 한국 23:59
   const ls = memLS(), d = DU.makeDataUse({ ls, now: () => t, setI: () => 0 });
   d.add('s', 1000); d.req('c', 100, 200); d.add('p', 50); d.add('zzz', 7);
-  let g = d.get(); assert.deepEqual(g.today, { s: 1000, c: 650, p: 50, o: 7 }); assert.equal(g.total, 1707); assert.equal(g.sessTotal, 1707);
+  let g = d.get(); assert.deepEqual(g.today, { s: 1000, c: 650, d: 0, p: 50, o: 7 }); assert.equal(g.total, 1707); assert.equal(g.sessTotal, 1707);
   d.save(); assert.equal(JSON.parse(ls.getItem(DU.DU_KEY)).day, '2026-12-24');
   t += 2 * 60e3; d.add('s', 10); g = d.get();
-  assert.equal(g.day, '2026-12-25'); assert.deepEqual(g.today, { s: 10, c: 0, p: 0, o: 0 }, '새 날'); assert.equal(g.sessTotal, 1717, '이번 접속은 그대로');
+  assert.equal(g.day, '2026-12-25'); assert.deepEqual(g.today, { s: 10, c: 0, d: 0, p: 0, o: 0 }, '새 날'); assert.equal(g.sessTotal, 1717, '이번 접속은 그대로');
   const d2 = DU.makeDataUse({ ls, now: () => t, setI: () => 0 }); d.save();
   assert.equal(DU.makeDataUse({ ls, now: () => t, setI: () => 0 }).get().today.s, 10, '다시 켜도 오늘 것');
   assert.ok(d2);
