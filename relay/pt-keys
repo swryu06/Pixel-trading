@@ -98,7 +98,8 @@ fi
 TOK=$(cat /etc/pt-srv/srv-token 2>/dev/null || true)
 # 🔁 v227 반복 검사 7: 서버 프로그램이 아직 안 깔렸으면(첫 설치가 중간에 끊김) 영어 오류 대신 알려 줌 (키는 저장됨)
 rs() {
-  if systemctl cat pt-srv.service >/dev/null 2>&1; then systemctl restart pt-srv; return 0; fi
+  # 🔧 리허설 fresh22: 서비스는 있어도 프로그램 파일이 없으면(첫 설치가 옮기기 전에 끊김) 다시 켜도 안 켜짐 → '다시 켬' 대신 설치 다시
+  if systemctl cat pt-srv.service >/dev/null 2>&1 && [ -f /opt/pt-srv/runner.mjs ]; then systemctl restart pt-srv; return 0; fi
   echo "✅ 키 저장 · ⚠ 서버 프로그램(pt-srv)이 아직 안 깔렸어요 (설치가 중간에 끊겼을 수 있음)."
   echo "   설치 결과 보기: sudo tail -n 40 /var/log/pt-srv-install.log → 설치를 다시 돌린 뒤 sudo pt-srv-status"
   exit 1

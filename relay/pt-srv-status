@@ -42,7 +42,8 @@ JRC=0; J=$(printf 'X-PT-Srv: %s\n' "$TOK" | curl -fsS --max-time 10 -H @- "$SRV/
 if [ -z "$J" ] && [ "$JRC" = 28 ]; then echo "앱: 서버 프로그램이 10초 넘게 답이 없어요 (켜져 있지만 느림 · 메모리 부족일 수 있어요 · 잠시 뒤 다시)"
 elif [ -z "$J" ]; then echo "앱: 응답 없음 (켜지는 중이거나 꺼짐)"
   # 🔧 리허설 2: 꺼져 있으면 다음 할 일 (pt-srv-stop 뒤 · 실패로 멈춤)
-  case "$S1" in active|activating|deactivating) ;; *) [ -f "$FLAG" ] || echo "→ 서버 프로그램이 꺼져 있어요 · 다시 켜기: sudo systemctl start pt-srv (1~2분 뒤 sudo pt-srv-status)" ;; esac
+  #  🔧 리허설 fresh22: 프로그램 파일이 없으면(첫 설치가 끊김) systemctl start 는 아무것도 안 함 → 위의 '설치 다시' 만
+  case "$S1" in active|activating|deactivating) ;; *) [ -f "$FLAG" ] || [ ! -f "${PT_SRV_DIR:-/opt/pt-srv}/runner.mjs" ] || echo "→ 서버 프로그램이 꺼져 있어요 · 다시 켜기: sudo systemctl start pt-srv (1~2분 뒤 sudo pt-srv-status)" ;; esac
   if [ -f "$FLAG" ]; then echo "⚠ ☁️ 서버 모드가 켜져 있는데 서버 프로그램이 답이 없어요 → 지금은 아무도 손절을 못 내요 (폰은 🆘 매도만) · sudo systemctl start pt-srv"; fi
 else
   printf '%s' "$J" | node -e '
