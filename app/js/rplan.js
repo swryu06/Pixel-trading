@@ -130,7 +130,48 @@ export const rpOne = (rp, k) => (rp?.ed?.[k] ? rpBound(rp.o, rp.ed[k]) : null);
 
 // 한 줄 글
 export const sheetLine = s => (s ? `${s.entry === 'limit' ? `⏳ 지정가 ${s.px}원` : '바로(시장가)'}${s.off ? ` ${sg(s.off)}%` : ''} · 손절 −${s.stop}% · 목표 +${s.target}% · 크기 ×${s.sizeX}${s.krw ? ` (약 ${Math.round(s.krw * s.sizeX).toLocaleString()}원)` : ''} · ${s.time}분` : '');
-export const edLine = d => (d ? [d.stop ? `손절 ${sg(d.stop)}%p` : '', d.target ? `목표 ${sg(d.target)}%p` : '', d.size < 1 ? `크기 ×${d.size}` : '', d.off ? `진입 ${sg(d.off)}%` : '', d.time ? `시간 ${d.time > 0 ? '+' : '−'}${Math.abs(d.time)}분` : ''].filter(Boolean).join(' · ') || '고칠 것 없음' : '의견 없음');
+// 고친 칸만 [칸, 글] (edLine · edSay 가 같은 글을 씀 → 숫자 똑같음)
+export const edParts = d => (d ? [['stop', d.stop ? `손절 ${sg(d.stop)}%p` : ''], ['target', d.target ? `목표 ${sg(d.target)}%p` : ''], ['size', d.size < 1 ? `크기 ×${d.size}` : ''], ['off', d.off ? `진입 ${sg(d.off)}%` : ''], ['time', d.time ? `시간 ${d.time > 0 ? '+' : '−'}${Math.abs(d.time)}분` : '']].filter(x => x[1]) : []);
+export const edLine = d => (d ? edParts(d).map(x => x[1]).join(' · ') || '고칠 것 없음' : '의견 없음');
+// 🗣 v226.25 말용 짧은 이유 (이미 계산된 why → 짧은 한국어 · 숫자는 글자 그대로 · 말만 · 계산엔 안 씀)
+//  코드 리스크 팀(codeEdit) why 는 모양을 알아서 짧게 바꿈 · AI(aiEdit *_why)나 모르는 글은 첫 마디만 25자까지 (숫자 중간에서 안 자름)
+export const WHY_MAX = 25, SAY_MAX = 79; // 말 한 줄: 앞머리 '🛡 숫자 고치기: '(11자)까지 90자 안
+const WHY_MAP = [
+  [/5분봉 ATR ([\d.]+)%/, m => `흔들림 ${m[1]}%라 털리면 안 돼요`],
+  [/^상승 힘이 살아 있어/, () => '상승 힘 살아 있음'],
+  [/^손익 비율 (−?-?[\d.]+) : 1 → 1\.5 : 1/, m => `손익 비율 ${m[1]}:1이라 1.5:1로`],
+  [/^손익 비율 (−?-?[\d.]+) : 1 이라 그대로/, m => `손익 비율 이미 ${m[1]}:1`],
+  [/^호가 차이 ([\d.]+)% →/, m => `호가 차이 ${m[1]}%라 아래서`],
+  [/^호가 차이 작아 바로/, () => '호가 차이 작음'],
+  [/^권하는 크기 ×([\d.]+) → 손절/, m => `권하는 크기 ×${m[1]}`],
+  [/^좁히면 ATR ([\d.]+)%보다 좁아 털림/, m => `ATR ${m[1]}%보다 좁히면 털림`],
+  [/^위험이 커 시간/, () => '위험이 커서'],
+  [/^꼭대기 추격/, () => '꼭대기 추격'],
+  [/^놓치지 않게 바로/, () => '놓치지 않게 바로'],
+];
+const WHY_NIL = /^(?:(?:손절|목표|시간|진입|크기)\s*)?(?:그대로|바로)$/;
+export function whyShort(t, f = '') {
+  let s = String(t ?? '').replace(/\s+/g, ' ').replace(/[()]/g, '').trim();
+  if (!s || WHY_NIL.test(s)) return '';
+  if (f === 'size' && /^권하는 크기 ×[\d.]+$/.test(s)) return ''; // 숫자 그대로 다시 말하는 건 이유가 아님
+  for (const [re, fn] of WHY_MAP) { const m = s.match(re); if (m) return fn(m); }
+  s = s.split(/ → | \/ |(?<!\d)\.|\.(?!\d)|[!?。\n]/)[0].trim(); // 소수점(0.3)에서는 안 자름
+  if (!s || WHY_NIL.test(s)) return '';
+  if (s.length <= WHY_MAX) return s;
+  let c = s.slice(0, WHY_MAX - 1);
+  if (/[\d.%]/.test(s[WHY_MAX - 1]) && /[\d.,]$/.test(c)) { const i = c.lastIndexOf(' '); c = i > 4 ? c.slice(0, i) : c.replace(/[\d.,]+$/, ''); }
+  return `${c.trimEnd()}…`;
+}
+// 🗣 한 사람 고침 말: 고친 칸마다 바로 뒤에 (짧은 이유) · 고칠 것 없으면 '고칠 것 없음 (이유 하나)' · SAY_MAX(79자 · 앞머리까지 90자) 넘으면 뒤 칸 이유부터 뺌 (숫자는 안 뺌)
+export function edSay(d, why = {}) {
+  if (!d) return '의견 없음';
+  const w = why || {}, ps = edParts(d);
+  if (!ps.length) { const r = ['target', 'stop', 'off', 'time', 'size'].map(f => whyShort(w[f], f)).find(Boolean); return `고칠 것 없음${r ? ` (${r})` : ''}`; }
+  const rs = ps.map(([f]) => whyShort(w[f], f));
+  const line = () => ps.map(([, t], i) => (rs[i] ? `${t} (${rs[i]})` : t)).join(' · ');
+  for (let i = rs.length - 1; line().length > SAY_MAX && i >= 0; i--) rs[i] = '';
+  return line();
+}
 export function rpNote(rp, ok, live = false) {
   if (!rp) return null;
   const items = [{ t: `📝 성안 원래: ${sheetLine(rp.o)}` }, ...WHO.map(([k, n]) => ({ t: `🛡 ${n}: ${edLine(rp.ed[k])}`, body: rp.why?.[k] ? Object.values(rp.why[k]).filter(Boolean).join(' / ') : '' })),

@@ -8,5 +8,5 @@ test('v212.1 급등 알림은 매수가 아님 → 성안 실행 안 띄움 · �
   assert.match(read('app/js/engine.js'), /바로 확인합니다\.`\); this\.ui\.fx\?\.\('surge'\)/);
   assert.match(read('app/js/main.js'), /kind === 'surge' \? 'buy' : kind/);
   assert.match(read('app/js/floor.js'), /const exe = exe0 && !!nb;/);
-  assert.match(read('app/sw.js'), /pt-v226.24'/);
+  assert.match(read('app/sw.js'), /pt-v226.25'/);
 });
