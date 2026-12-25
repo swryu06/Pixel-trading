@@ -62,7 +62,7 @@ test('🔍 도현 빼기 회의: 정식 규칙 없어도 다인이 판정 (🧮 
   const s = self(), x = I.methods.inspPre.call(s, B, snapOf({}, { spreadPct: 0.9 }), { zo: 1, stage: 'pre' }, T0);
   assert.ok(x && !x.none, '판정함');
   assert.equal(x.act, 'N'); assert.equal(x.ip.tmp, 1); assert.equal(x.ip.pv, 0); assert.equal(x.live, false);
-  assert.match(x.line, /🧮 임시 규칙\(기록 0\/150\)/);
+  assert.match(x.line, /🧮 임시 규칙\(기록 0\/90\)/);
   assert.equal(x.rec.tmp, 1);
   assert.ok(x.note.sections[0].items.some(i => /🧮 임시 규칙/.test(i.t)));
   const n = Z.auditNote([{ ...x.rec, at: T0 }]);
@@ -81,7 +81,7 @@ test('🔍 도현 빼기 회의: 정식 규칙 없어도 다인이 판정 (🧮 
   assert.equal(y.act, 'B'); assert.match(y.line, /통과 · 🧮 임시 규칙/);
 });
 
-test('🔍 정식 규칙(150건)이 생기면 저절로 임시 규칙 대신', () => {
+test('🔍 정식 규칙(90건 · v226.23)이 생기면 저절로 임시 규칙 대신', () => {
   reset();
   S.save('preds', rows(170));
   const x = I.methods.inspPre.call(self(), B, snapOf(), { zo: 1, stage: 'pre' }, T0 + 200 * H);
@@ -90,6 +90,26 @@ test('🔍 정식 규칙(150건)이 생기면 저절로 임시 규칙 대신', (
   assert.equal(x.ip.tmp, undefined); assert.ok(x.ip.pv >= 1);
   assert.doesNotMatch(x.line, /임시 규칙/);
   assert.equal(x.rec.cv, N.loadCal().pv);
+});
+
+test('🔍 v226.23 기록 84건 → 90건: 다시 켜지 않아도 다음 도현 빼기 회의에서 정식 규칙을 만듦 · 150건에 만든 저장 규칙은 그대로 (고정)', () => {
+  reset();
+  assert.equal(N.CAL.needN, 90);
+  S.save('preds', rows(84));
+  const a = I.methods.inspPre.call(self(), B, snapOf(), { zo: 1, stage: 'pre' }, T0 + 100 * H);
+  assert.ok(a && !a.none); assert.equal(a.ip.tmp, 1, '84건: 임시 규칙'); assert.match(a.line, /🧮 임시 규칙\(기록 84\/90\)/);
+  assert.equal(N.loadCal(), null);
+  S.save('preds', rows(90)); // 같은 모듈 (다시 켜지 않음) · 회의 자료(snap)만 새로
+  const b = I.methods.inspPre.call(self(), B, snapOf(), { zo: 1, stage: 'pre' }, T0 + 101 * H);
+  const cal = N.loadCal();
+  assert.ok(cal, '90건: 정식 규칙 만들어 저장'); assert.equal(cal.pv, 1); assert.equal(cal.nAbove, 90);
+  assert.ok(b && !b.none); assert.equal(b.ip.tmp, undefined); assert.equal(b.ip.pv, 1); assert.doesNotMatch(b.line, /임시 규칙/);
+  // 이미 150건에 만든 저장 규칙이 있는 폰: 기록이 늘어도 다시 안 맞춤
+  reset();
+  const old = { pv: 3, at: T0 - 9 * 24 * H, nAbove: 150, rules: [{ id: 'valX_lo', metric: 'valX', op: '<=', thr: 0.5, side: 'con', contrast: -1, t: -4, n: 40, mean: -1 }] };
+  S.save(N.CAL_KEY, old); S.save('preds', rows(200));
+  const c = N.numCalNow(rows(200), T0 + 300 * H);
+  assert.equal(c.made, false); assert.deepEqual(JSON.parse(JSON.stringify(c.cal)), old, '150건에 만든 규칙 그대로');
 });
 
 test('🔍 못 볼 때 정확한 이유 ({ none, why } · 도현 빼기 회의만)', () => {

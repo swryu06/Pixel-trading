@@ -329,9 +329,12 @@ export function replayStats(list = [], opts = {}) {
 //   (그래서 규칙은 고정 뒤 🔍 다인 감사·🔍 구조 매수가 저마다 그림자 증명을 다시 거쳐야 실전에 씀 · 숫자가 더 늘면 minT 를 시험 수에 맞춰 올릴 것)
 //  2구간뿐인 숫자(참/거짓 · 몰린 값)는 두 끝이 서로 반대편이라 규칙 하나만 (차이가 큰 쪽 · 같으면 건수 적은 쪽): 짝이면 둘 중 하나가 늘 맞음
 //  pro(이득 쪽): 차이 > 0 · con(손해 쪽): 차이 < 0 · 제일 높은 구간 → '>= 그 구간 최솟값' · 제일 낮은 구간 → '<= 그 구간 최댓값'
-//  needN 150: 예측 기록의 점수판(TEAM) 자리는 출처별 몫 뒤 남는 약 1,140건(회의 하루 약 39번이면 약 9~10일) · 그중 문턱 위 묶음은 실제 기록에서 하루 약 20건
-//   → 200 이면 문턱 위 비율이 조금만 내려가도 영영 못 맞춤 · 150 이면 약 7~8일 (저장 공간이 빠듯해 점수판 자리를 늘리지 않음)
-export const CAL = { minN: 30, minT: REPLAY.tSure, needN: 150, maxRules: 24, rawSign: true, halves: true };
+//  needN 90 (v226.23 · 예전 150): 예측 기록의 점수판(TEAM) 자리는 출처별 몫 뒤 남는 약 1,140건(회의 하루 약 39번이면 약 9~10일) · 그중 문턱 위 묶음은 실제 기록에서 하루 약 20건
+//   → 200 이면 문턱 위 비율이 조금만 내려가도 영영 못 맞춤 · 150 이면 약 7~8일 · 90 이면 약 4~5일 (저장 공간이 빠듯해 점수판 자리를 늘리지 않음)
+//   90건이면 끝 구간(30건)·앞뒤 절반(약 15건씩)이 작아져 우연 규칙은 늘지 않음 (아무 관계 없는 기록 400번: 규칙 평균 90건 약 0.25개 · 150건 약 0.33개)
+//   대신 진짜 차이도 덜 잡힘 (15분 1.5%↑ 이면 −1%p: 90건 약 42% · 150건 약 91%) · 규칙은 그대로 🔍 다인 그림자 증명(거부 20건 · 8일 · t · 2번 연속)을 거쳐야 실전
+//   🔍 구조 매수(rescue.js)의 문턱 아래 묶음 수는 따로 150 그대로 (매수 쪽이라 안 줄임)
+export const CAL = { minN: 30, minT: REPLAY.tSure, needN: 90, maxRules: 24, rawSign: true, halves: true };
 export const CAL_KEY = 'numCal'; // 폰 저장: { pv, at, nAbove, rules } (맞출 때만 씀)
 const deepFreeze = o => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); for (const v of Object.values(o)) deepFreeze(v); } return o; };
 //  opts.pool: 'above'(기본 · 🔍 다인 감사) | 'below'(🔍 구조 매수: 문턱 아래 후보끼리 · 같은 기준) — above 가 아니면 { pool, nPool } 을 더 남김

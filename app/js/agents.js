@@ -959,7 +959,7 @@ export async function runResearch(llm, ctx, io) {
     const zBlk = zoc && a0.act !== 'B' && !(a0.live && a0.act === 'W');
     const cf = zoc ? zBlk && !!a0.audit : !!pre && pre.act === 'N' && !!pre.audit;
     if (zx && !zoSaid) { zoSaid = true; io.say('INSP', '🧑‍⚖️ 도현 빼기: 다인이 거르고 승우가 결재해요 (도현은 이번 심사에서 쉬어요)'); }
-    //  🔧 v192.1 이유를 정확히 (⚙ 그림자 · ⚙ 끔 · 🧮 규칙 n/150 쌓는 중 · 검사 오류) · 콘솔에서 안 잘리게 짧게 (＋ 펼침에 같은 말이 두 번 보이던 것) · 회의·코인마다 한 번
+    //  🔧 v192.1 이유를 정확히 (⚙ 그림자 · ⚙ 끔 · 🧮 규칙 n/needN(90) 쌓는 중 · 검사 오류) · 콘솔에서 안 잘리게 짧게 (＋ 펼침에 같은 말이 두 번 보이던 것) · 회의·코인마다 한 번
     const zWhy = !zw ? '⚙ 다인 그림자' : ctx.cfg?.inspectPanel === 'off' ? '⚙ 다인 끔' : zWhy0 || (ctx.insp ? '검사 못 함' : '다인 연결 없음');
     if (zx && !zoc && !zoNo.has(pick.market)) { zoNo.add(pick.market); const t = `🔍 ${pick.name}: 다인이 이번엔 못 봐요 (${zWhy}) → 토론·리스크 팀·승우로`; io.say('INSP', t.length <= 70 ? t : `🔍 ${pick.name}: 다인 못 봄 (${zWhy})`); }
     if (zoc) {

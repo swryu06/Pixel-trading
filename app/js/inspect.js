@@ -273,13 +273,13 @@ export function priorDecide(table, cal, W, v) {
 }
 
 // ── 🔧 v192.1 🧮 임시 규칙 (도현 빼기 회의에서 정식 규칙 전에도 다인이 일함) ───────────────
-//  정식 🧮 규칙(numCal · 문턱 위 150건 · 약 9~10일)이 없을 때만 · 저장 안 함 (회의마다 지금 기록으로) · 정식 규칙이 생기면 저절로 그쪽을 씀
+//  정식 🧮 규칙(numCal · 문턱 위 CAL.needN 90건 · 약 4~5일 · v226.23 전엔 150건)이 없을 때만 · 저장 안 함 (회의마다 지금 기록으로) · 정식 규칙이 생기면 저절로 그쪽을 씀
 //  ① 기록 30건↑: 정식과 같은 맞추기 · 구간·규칙 n 만 낮춤 (20건) · |t| 3 · 안 자른 값·앞뒤 절반 같은 방향은 그대로
-//     기록이 적으면 우연 규칙이 잘 생겨서 세기를 기록 수만큼만 믿음 (k = 문턱 위 n / 150 · 최대 0.45 → 기록 규칙 하나만으로는 못 막음 (차이 0.5))
+//     기록이 적으면 우연 규칙이 잘 생겨서 세기를 기록 수만큼만 믿음 (k = 문턱 위 n / CAL.needN(90) · 최대 0.45 → 기록 규칙 하나만으로는 못 막음 (차이 0.5))
 //     (아무 관계 없는 기록으로 재 보니 |t| 2.5 · 구간 12건이면 우연 규칙 하나가 후보 절반 가까이를 막는 일이 잦았음)
 //  ② 미리 정한 '뻔한 위험' 규칙 (안 사기 쪽만 · 기록과 상관없이 늘 있음): 호가 차이 넓음 · 거래대금 바닥 · RSI·15분 과열 추격 · BTC 15분 급락 · 김프 과열 → 하나만 맞아도 안 사기 (세기 0.6)
 //     ATR 3.5배↑ 는 급등 후보에 흔해서 혼자서는 못 막음 (세기 0.3 · 다른 위험과 같이 맞을 때만)
-//     기록 규칙이 같은 칸을 반대쪽(사기)으로 맞추면 그 기록 규칙은 버림 (기록 150건 전에는 뻔한 위험을 못 뒤집음)
+//     기록 규칙이 같은 칸을 반대쪽(사기)으로 맞추면 그 기록 규칙은 버림 (정식 규칙 전에는 뻔한 위험을 못 뒤집음)
 //  표시 pv 0 · tmp 1 → 무게(1)·증명·되돌리기·확실(승우 한도 통과)에 안 섞임 (ipRows 는 pv ≥ 1 만) · 판정은 더 엄격 (INSP.gapTmp · 🪝 대기 없음)
 export const PROV = { needN: 30, minBin: 20, minN: 20, minT: 3, kData: 0.45, kPrior: 0.6, kAtr: 0.3 };
 const pr = (metric, op, thr, k = PROV.kPrior) => Object.freeze({ id: `${metric}_${op === '>=' ? 'hi' : 'lo'}`, metric, op, thr, side: 'con', contrast: -0.5, t: -3, n: 0, k, prior: 1 });
@@ -334,7 +334,7 @@ function meetBuild(self, snap, now, reOf, prov = false, why = {}) {
   if (self.cfg?.inspectPanel === 'off') { why.why = '⚙ 다인 끔'; return null; }
   const L = lazy(preds);
   let cal = loadCal(), nA = null;
-  if (!cal && prov) { try { const c = numCalNow(L(), now); cal = c.cal; nA = c.nAbove; } catch (e) { why.why = errKo(e); } } // 문턱 위 150건이 됐으면 정식 규칙을 지금 만듦 (임시 규칙을 저절로 대신함)
+  if (!cal && prov) { try { const c = numCalNow(L(), now); cal = c.cal; nA = c.nAbove; } catch (e) { why.why = errKo(e); } } // 문턱 위 CAL.needN(90)건이 됐으면 정식 규칙을 지금 만듦 (임시 규칙을 저절로 대신함)
   let st = cal ? inspDaily(self.cfg, L, now, cal) : null;
   if (!st || !cal || st.calPv !== cal.pv) {
     if (cal || !prov) { why.why ||= cal ? '검사 준비 실패' : `🧮 규칙 ${nA ?? '?'}/${CAL.needN} 쌓는 중`; return null; }

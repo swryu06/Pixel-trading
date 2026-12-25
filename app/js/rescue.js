@@ -1,7 +1,7 @@
 // 🔍 구조 매수 (코드 · AI 0원 · 그림자 먼저 → 증명되면 문턱 아래 후보 중 일부만 삼 · ⚙ rescueBuy)
 //  왜: 점수판 문턱 아래 후보는 회의(토론)에 안 올라가는데, "규칙대로 팔았으면"(xr, 비용 뺌 · 누가 샀든 상관없는 값) 평균은 +였음
 //  ① 규칙: 🧮 숫자 재검사와 같은 calibrate() 로 '문턱 아래 후보끼리' 따로 맞춤 (끝 구간·조합 · n ≥ 30 · |t| ≥ 3 · 2구간 숫자는 규칙 하나 · 앞뒤 절반 · 원래 값 방향)
-//     문턱 아래 묶음(같은 코인 60분 안은 1건)이 needN(🧮 과 같은 150)개 모이면 한 번 자동으로 맞추고 고정 (버전 rv · 되돌리거나 '다시 맞추기' 전엔 안 바뀜)
+//     문턱 아래 묶음(같은 코인 60분 안은 1건)이 needN(150 · v226.23 부터 🧮 90 과 따로)개 모이면 한 번 자동으로 맞추고 고정 (버전 rv · 되돌리거나 '다시 맞추기' 전엔 안 바뀜)
 //  ② 판정 (기록 때 · 코드 · 기다림 없음): 문턱 아래 점수판 줄마다 이득 쪽 규칙이 하나 이상 맞고 손해 쪽 규칙은 하나도 안 맞으면 '살 만함'(v 1)
 //     세기 s = 맞은 이득 쪽 규칙 세기(🔍 다인 ruleStr)를 센 것부터 1 · ½ · ¼ … 더함
 //     TEAM 줄에 rs (점수판 기록 자리 아끼기): 살 만함 { v: 1, rv, s, f(센 규칙 3개) } · 아님 { v: 0, rv }
@@ -33,11 +33,11 @@ const sd = a => { if (a.length < 2) return 0; const m = mean(a); return Math.sqr
 const dayT = ds => { const B = ds.length, m = B ? mean(ds) : null, se = B >= 2 ? sd(ds) / Math.sqrt(B) : null; return { B, m, t: m == null || B < 2 ? null : se > 0 ? clamp(m / se, -99, 99) : m > 0 ? 99 : m < 0 ? -99 : 0 }; };
 const byDay = rows => { const m = new Map(); for (const r of rows || []) { const d = kstDay(r.t), a = m.get(d); if (a) a.push(r.w); else m.set(d, [r.w]); } return m; };
 
-// needN: 자동으로 맞출 문턱 아래 묶음 수 (🧮 CAL.needN 150) · minN/minDays/looks: 증명 (minDays = 🔍 PROOF.minDays 8) · perHour: 1시간 실전 매수 · rev*: 되돌리기
+// needN: 자동으로 맞출 문턱 아래 묶음 수 (150 · v226.23 🧮 CAL.needN 이 90 으로 줄어도 매수 쪽이라 그대로) · minN/minDays/looks: 증명 (minDays = 🔍 PROOF.minDays 8) · perHour: 1시간 실전 매수 · rev*: 되돌리기
 //  sMax·decay: 세기 · fTop: 판정에 남길 규칙 수 · fRec: 점수판 줄에 기록할 규칙 수 (🔍 다인 ip.f 와 같은 3개)
 //  vsP: '나머지 문턱 아래보다 나음'도 날짜별 t 로 (한쪽 p 0.05 · 비교한 날 minDays↑) · 그냥 평균 > 0 이면 시장 전체가 오른 날이 쌓인 것과 못 가름
 //  p 는 실패한 확인마다 낮춤: p ÷ (1 + 실패 수 f) — 날마다 9~10일 창을 다시 보니(90% 겹침) 같은 기준이면 몇 주 안에 우연 통과가 쌓임
-export const RESCUE = { needN: CAL.needN, minN: 30, minDays: PROOF.minDays, p: PROOF.p, vsP: 0.05, looks: PROOF.looks, perHour: 2, revDays: PROOF.revDays, revT: PROOF.revT, revB: PROOF.revB, sMax: 1.5, decay: 0.5, fTop: 6, fRec: 3, krw: PROOF.krw, hist: 12, buyKeep: 10 };
+export const RESCUE = { needN: 150, minN: 30, minDays: PROOF.minDays, p: PROOF.p, vsP: 0.05, looks: PROOF.looks, perHour: 2, revDays: PROOF.revDays, revT: PROOF.revT, revB: PROOF.revB, sMax: 1.5, decay: 0.5, fTop: 6, fRec: 3, krw: PROOF.krw, hist: 12, buyKeep: 10 };
 // 실패한 확인 f 번 뒤 기준 p (f 0 → 0.01 · 1 → 0.005 · 9 → 0.001 …)
 export const rescueP = (f = 0) => RESCUE.p / (1 + (fin(+f) && f > 0 ? Math.floor(f) : 0));
 export const RESCUE_KEY = 'rescue'; // 폰 저장: { rv, at, n, rules, mode, since, looks, f(실패한 확인 수), day, last, rev, hist, buys } (작은 객체 하나 · 규칙 24개까지)
