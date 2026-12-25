@@ -186,15 +186,23 @@ test('🎯 고침 2: 코인 15개 봉 받기 · 1분봉 먼저 · 한 번에 6�
   assert.ok(asks.slice(0, 15).some(a => a.m === 'KRW-C14'));
 });
 
-test('🎯 고침 2: v226.24 전 백업을 불러와도 swap226 옮기기를 다시 안 함 (백업의 그림자 그대로)', async () => {
+test('🎯 고침 3: v226.24 전 백업은 폰 옮기기와 같은 규칙 (그림자·없음 → 자동 + 알림 · 끔은 그대로) · v226.24 뒤 백업은 그대로', async () => {
   const B = await import('../../app/js/backup.js');
-  mem.clear(); localStorage.setItem('pt.settings', JSON.stringify({ deskSwap: 'shadow', swap226V: 1 }));
-  const r = B.restoreBackup({ app: B.BACKUP_APP, v: 1, data: { settings: JSON.stringify({ deskSwap: 'shadow', swap226Say: 1 }), journal: '[]' } }, localStorage);
-  assert.ok(r.ok); const s = JSON.parse(localStorage.getItem('pt.settings'));
-  assert.equal(s.swap226V, 1); assert.equal(s.swap226Say, undefined);
-  assert.equal(S.swap226(localStorage), ''); assert.equal(JSON.parse(localStorage.getItem('pt.settings')).deskSwap, 'shadow');
-  // 아직 안 옮긴 폰(표시 없음)에 옛 백업 → 표시 안 붙임 (다음 켤 때 예전처럼 한 번 옮김)
-  mem.clear(); localStorage.setItem('pt.settings', JSON.stringify({ deskSwap: 'shadow' }));
-  B.restoreBackup({ app: B.BACKUP_APP, v: 1, data: { settings: JSON.stringify({ deskSwap: 'shadow' }), journal: '[]' } }, localStorage);
-  assert.equal(JSON.parse(localStorage.getItem('pt.settings')).swap226V, undefined);
+  const go = (cur, bk) => { mem.clear(); localStorage.setItem('pt.settings', JSON.stringify(cur)); assert.ok(B.restoreBackup({ app: B.BACKUP_APP, v: 1, data: { settings: JSON.stringify(bk), journal: '[]' } }, localStorage).ok); return JSON.parse(localStorage.getItem('pt.settings')); };
+  let s = go({ deskSwap: 'auto', swap226V: 1 }, { deskSwap: 'shadow', swap226Say: 1 });
+  assert.equal(s.deskSwap, 'auto'); assert.equal(s.swap226V, 1); assert.equal(s.swap226Say, 1, '조용히 그림자로 안 돌아감 · 대화 알림'); assert.equal(s.swap226.from, 'shadow');
+  assert.equal(S.swap226(localStorage), '', '다시 켤 때 또 안 옮김');
+  s = go({ deskSwap: 'shadow' }, { deskSwap: 'shadow' }); assert.equal(s.deskSwap, 'auto'); assert.equal(s.swap226V, 1);
+  s = go({ deskSwap: 'auto', swap226V: 1 }, { mode: 'dry' }); assert.equal(s.deskSwap, 'auto'); assert.equal(s.swap226Say, undefined);
+  s = go({ deskSwap: 'auto', swap226V: 1 }, { deskSwap: 'off' }); assert.equal(s.deskSwap, 'off'); assert.equal(s.swap226Say, undefined);
+  s = go({ deskSwap: 'auto', swap226V: 1 }, { deskSwap: 'shadow', swap226V: 1, swap226Say: 1 }); assert.equal(s.deskSwap, 'shadow', 'v226.24 뒤에 고른 그림자는 그대로'); assert.equal(s.swap226Say, undefined);
+  assert.match(read('js/backup.js'), /if \(!\(o\.swap226V >= 1\)\) swap226Fix\(o\)/);
+});
+
+test('🎯 고침 3: 열린 신호 그림자 상한 코인 수대로 (60 → 90) · 열린 기술 그림자 80 → 120', async () => {
+  const X = await import('../../app/js/desktechx.js');
+  assert.equal(D.DK.openMax, 6 * D.DK.n); assert.equal(X.DX.ftOpen, 8 * D.DK.n);
+  assert.match(read('js/desk.js'), /v\.open = \(v\.open \|\| \[\]\)\.slice\(-DK\.openMax\)/);
+  mem.clear(); const v = D.dkSave({ rows: [], open: Array.from({ length: 100 }, (_, i) => ({ at: i, m: 'KRW-A' + (i % 15), st: 'in' })) });
+  assert.equal(v.open.length, 90); assert.equal(v.open[0].at, 10);
 });

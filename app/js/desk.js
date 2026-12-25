@@ -44,7 +44,7 @@ export const DK = Object.freeze({
   clusterMs: 30 * 60e3, m1Ms: 2 * 60e3, dMs: 6 * 60e3, warnMs: 2 * 60e3, warnMax: 10 * 60e3, saveMs: 30e3, profNear: 0.25, // 🔧 v212 검사
   cvt: Object.freeze({ minN: 30, minIs: 18, minOos: 9 }),
   stops: Object.freeze([0.8, 1.0, 1.2]), tgts: Object.freeze([1.5, 2, 2.5]), s0: 1.0, t0: 2.0, hold: 6, warm: 60,
-  key: 'deskLog', stKey: 'deskSt', keep: 1500, dayKeep: 14,
+  key: 'deskLog', stKey: 'deskSt', keep: 1500, dayKeep: 14, openMax: 90, /* 🎯 v226.24 고침 3: 열린 신호 그림자 상한 = 코인 15 × 6 (5분에 하나 · 30분까지 · 예전 10 × 6 = 60) */
   incN: 3, incMin: 30, bookPer: 12, barReq: 6, /* 🎯 v226.24 고침 2: 봉 받기 한 번에 6요청 (코인 15개 · 이어 받기는 약 5개라 LTE 거의 그대로) */ // 🎯 v226.24 봉은 처음만 200개 · 그 뒤엔 지난 봉 뒤 + 3개만 받아 합침 (LTE 줄임) · 3초 호가 조회는 한 번에 12코인 (가장 낡은 것부터)
 });
 export const DESK_MODES = ['auto', 'shadow', 'off'];
@@ -398,7 +398,7 @@ export const liveCount = (trades = [], m, mode = null) => trades.filter(t => t?.
 
 // ── 저장 ──────────────────────────────────────────────────────────────────
 export function dkLoad() { try { const v = load(DK.key, null); return v && Array.isArray(v.rows) ? v : { rows: [], open: [] }; } catch { return { rows: [], open: [] }; } }
-export function dkSave(v) { try { v.rows = v.rows.slice(-DK.keep); v.open = (v.open || []).slice(-60); if (v.trows) v.trows = v.trows.slice(-DX.ftKeep); if (v.topen) v.topen = topenTrim(v.topen); save(DK.key, v); } catch { /* 기록만 */ } return v; }
+export function dkSave(v) { try { v.rows = v.rows.slice(-DK.keep); v.open = (v.open || []).slice(-DK.openMax); if (v.trows) v.trows = v.trows.slice(-DX.ftKeep); if (v.topen) v.topen = topenTrim(v.topen); save(DK.key, v); } catch { /* 기록만 */ } return v; }
 export function dsLoad() { try { const v = load(DK.stKey, null); return v && typeof v === 'object' && Array.isArray(v.coins) ? v : { coins: [], pins: [], prof: {}, cand: [], days: {}, selAt: 0, hist: [] }; } catch { return { coins: [], pins: [], prof: {}, cand: [], days: {}, selAt: 0, hist: [] }; } }
 export function dsSave(v) {
   try {
@@ -762,7 +762,7 @@ export const methods = {
       if (now - (ft[h.id] || 0) < DX.ftEvery) continue; ft[h.id] = now;
       const e = ask > 0 ? ask : cand ? 0 : h.entry; if (!(e > 0) || !(h.stopPct > 0) || !(h.targetPct > 0)) continue; // 🔧 v213 검사: 후보는 신선한 매도호가 없으면 줄 안 만듦
       (v.topen ||= []).push({ at: now, m, id: h.id, bid: e, ask: e, mk: 1, s: h.stopPct, tg: h.targetPct, rt: costOf(m, this.cfg, { book: false }), st: 'wait', dk: cand ? 0 : 1 });
-      v.topen = topenTrim(v.topen); // 🔧 v213 검사: 데스크 80 · 후보 40 따로
+      v.topen = topenTrim(v.topen); // 🔧 v213 검사: 데스크 DX.ftOpen(🎯 v226.24 120) · 후보 40 따로
       this.dkTDirty = true;
     }
     if (cand) { c.Fsh = hits.map(h => h.id); return []; }

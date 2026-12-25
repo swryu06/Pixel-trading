@@ -14,7 +14,7 @@ import { DT_BY, DT_BAR, DT_SHADOW, DT_VOTE } from './desktech.js';
 
 export const DX = Object.freeze({
   k: 20, barMs5: 6 * 60e3, barMs1: 2 * 60e3, drift: 0.3,
-  flowMs: 5e3, ftEvery: 5 * 60e3, ftMin: 40, ftT: 2, ftKeep: 3000, ftOpen: 80,
+  flowMs: 5e3, ftEvery: 5 * 60e3, ftMin: 40, ftT: 2, ftKeep: 3000, ftOpen: 120, /* 🎯 v226.24 고침 3: 열린 기술 그림자(데스크) 상한 80 × 15/10 (감시 코인 15개) */
   auMin: 30, auDays: 3, auT: -2, auBack: 20, auPickMs: 3 * 60e3, auFresh: 90e3,
   n5: 600, n1: 600, bkKeep: 150, bkGap: 900,
   vt: Object.freeze({ minN: 20, minIs: 12, minOos: 6 }), // 🔧 v212 검사: 기술별 🧪 (코인 하나 봉이라 줄이 적음)
