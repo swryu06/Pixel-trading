@@ -188,8 +188,11 @@ export function makeViewData({ link, S, du = null, now = () => Date.now(), setT 
     const r = await link.vdPost(m);
     const run = runOf(r);
     if (!run) {
-      if (r?.j && typeof r.j === 'object' && 'ok' in r.j) { D.route = 'off'; D.offUntil = now() + VD.offMs; D.err = VD_MSG.old; } // 예전 서버 앱: 확인했어요 만 답함 → 10분 쉼
-      throw Object.assign(new Error('old'), { soft: true });
+      const j = r?.j && typeof r.j === 'object' ? r.j : null;
+      // 예전 서버 앱: ok:true '확인했어요' 만 답함 (run 없음) → 10분 쉼
+      if (j && j.ok === true && !('run' in j)) { D.route = 'off'; D.offUntil = now() + VD.offMs; D.err = VD_MSG.old; throw Object.assign(new Error('old'), { soft: true }); }
+      // 🔧 v228.8: ok:false (앱 다시 읽는 중·메모리 정리·400 등 busy) 는 잠깐 못 답한 것 → 다음 받기 때 다시 (예전 버전 아님 · 쉬지 않음)
+      throw Object.assign(new Error(String(j?.why || j?.msg || 'busy').slice(0, 40)), { soft: true });
     }
     return run;
   }
