@@ -121,3 +121,8 @@ test('폰 syncEngine: wc 없는 예전 서버면 폰 SIM 코인 그대로 · wc 
   b.v.frame({ t: 'snap', q: 1, d: { pos: [], run: {}, day: {}, wc: [] } });
   assert.deepEqual(b.engine.st.watch.coins, []);
 });
+
+test('README 새 판이 맨 위', () => {
+  const rm = read('app/README.md');
+  assert.ok(rm.indexOf('## 🔧 v228.10') > 0 && rm.indexOf('## 🔧 v228.10') < rm.indexOf('## 🔧 v228.9'));
+});
