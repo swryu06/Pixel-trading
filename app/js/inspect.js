@@ -308,21 +308,23 @@ export const priorHits = table => { try { return PRIOR.filter(r => verifyClaim(r
 export const PRIOR_IDS = PRIOR.map(r => r.id);
 const frz = o => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); for (const v of Object.values(o)) frz(v); } return o; };
 let provMemo = { key: '', cal: null };
-export function provCal(list = [], now = Date.now(), nAbove = null, off = null) {
-  const offK = off?.size ? [...off].sort().join(',') : '', key = `${list?.length || 0}|${list?.at?.(-1)?.at || ''}|${nAbove ?? ''}|${offK}`; // 📏 v226.19 off: 꺼진 미리 정한 규칙 id
+// 🔧 v228.9 noData: 반으로 나눠 확인을 거친(ho) 0개 규칙 · CAL.oldN(150)건 이상에 맞춘 0개 규칙이면 기록 규칙 없이 미리 정한 규칙만
+//  (확인이 방금 버린 우연 규칙을 한 번에 맞추기로 되살려 안 사기로 막지 않게 · 기록이 바뀔 때마다 다시 맞춰 데이터를 여러 번 보는 일도 없음)
+export function provCal(list = [], now = Date.now(), nAbove = null, off = null, noData = false) {
+  const offK = off?.size ? [...off].sort().join(',') : '', key = `${list?.length || 0}|${list?.at?.(-1)?.at || ''}|${nAbove ?? ''}|${offK}|${noData ? 1 : 0}`; // 📏 v226.19 off: 꺼진 미리 정한 규칙 id
   if (provMemo.key === key && provMemo.cal) return provMemo.cal;
   let n = fin(nAbove) ? nAbove : 0, data = [];
   try {
     const st = replayStats(list, { now, minBin: PROV.minBin, below: false, allMetrics: false });
     n = st.nAbove;
     const k = r3(clamp(n / CAL.needN, 0, PROV.kData));
-    if (n >= PROV.needN) data = calibrate(st, { now, pv: 0, minN: PROV.minN, minT: PROV.minT }).rules.filter(r => ownerOf(r)).map(r => ({ ...r, k }));
+    if (n >= PROV.needN && !noData) data = calibrate(st, { now, pv: 0, minN: PROV.minN, minT: PROV.minT }).rules.filter(r => ownerOf(r)).map(r => ({ ...r, k }));
   } catch { data = []; }
   const pid = new Map(PRIOR.map(r => [r.id, r]));
   data = data.filter(r => !pid.has(r.id) || (pid.get(r.id).side === r.side && ruleStr(r) > ruleStr(pid.get(r.id)))); // 뻔한 위험 칸: 반대로 맞춘 기록 규칙은 버림 · 같은 쪽이면 더 센 것 하나
   if (off?.size) data = data.filter(r => !off.has(r.id)); // 📏 v226.19 검사: 끈 규칙은 같은 id 의 기록 규칙도 뺌 (끄기가 헛돌지 않게)
   const ids = new Set(data.map(r => r.id));
-  const cal = frz({ pv: 0, tmp: 1, at: now, nAbove: n, nData: data.length, rules: [...data, ...PRIOR.filter(r => !ids.has(r.id) && !off?.has?.(r.id))], ...(offK ? { off: offK.split(',') } : {}) });
+  const cal = frz({ pv: 0, tmp: 1, at: now, nAbove: n, nData: data.length, ...(noData ? { noData: 1 } : {}), rules: [...data, ...PRIOR.filter(r => !ids.has(r.id) && !off?.has?.(r.id))], ...(offK ? { off: offK.split(',') } : {}) });
   provMemo = { key, cal };
   return cal;
 }
@@ -347,13 +349,13 @@ function meetBuild(self, snap, now, reOf, prov = false, why = {}) {
   let cal = loadCal(), nA = null;
   if (cal) { try { cal = autoTickMaybe(L, now) || cal; } catch { /* 🔧 v226.36 고비 확인 실패 → 저장된 규칙 그대로 */ } }
   if (!cal && prov) { try { const c = numCalNow(L(), now); cal = c.cal; nA = c.nAbove; } catch (e) { why.why = errKo(e); } } // 문턱 위 CAL.needN(90)건이 됐으면 정식 규칙을 지금 만듦 (임시 규칙을 저절로 대신함)
-  let zero = false;
-  if (prov && provZero(cal)) { nA ??= cal.nAbove ?? null; cal = null; zero = true; } // 🔧 v226.23 고침 1 · 🔧 v226.36: 정식 규칙이 0개면 (몇 건에 맞췄든 · 자동 고비든 버튼이든) 도현 빼기 회의는 🧮 임시 규칙 그대로 (저장된 규칙은 안 건드림)
+  let zero = false, noData = false;
+  if (prov && provZero(cal)) { nA ??= cal.nAbove ?? null; noData = !!cal.ho || (fin(cal.nAbove) && cal.nAbove >= CAL.oldN); cal = null; zero = true; } // 🔧 v226.23 고침 1 · 🔧 v226.36: 정식 규칙이 0개면 (몇 건에 맞췄든 · 자동 고비든 버튼이든) 도현 빼기 회의는 🧮 임시 규칙 그대로 (저장된 규칙은 안 건드림)
   let st = cal ? inspDaily(self.cfg, L, now, cal) : null;
   if (!st || !cal || st.calPv !== cal.pv) {
     if (cal || !prov) { why.why ||= cal ? '검사 준비 실패' : `🧮 규칙 ${nA ?? '?'}/${CAL.needN} 쌓는 중`; return null; }
     let off = null; try { off = inspRuleTick(self, L, now); } catch { off = null; } // 📏 v226.19 규칙 하나씩 채점 (하루 한 번 · ⚙ 자동이면 이긴 후보 막는 규칙만 끔)
-    try { cal = provCal(L(), now, nA, off); } catch (e) { why.why = errKo(e); return null; }
+    try { cal = provCal(L(), now, nA, off, noData); } catch (e) { why.why = errKo(e); return null; }
     if (!cal?.rules?.length) { why.why = zero ? '🧮 정식 규칙 0개 · 임시 규칙 없음' : `🧮 규칙 ${nA ?? '?'}/${CAL.needN} 쌓는 중`; return null; }
     st = PROV_ST;
   }

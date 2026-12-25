@@ -146,6 +146,39 @@ test('🧮 자동 다시 맞추기가 0개여도 다인은 도현 빼기 회의�
   assert.ok(!y?.ip?.tmp);
 });
 
+test('🔧 v228.9 반으로 나눠 확인한 0개 규칙(300건) · 심은 무늬가 있어도 임시 규칙은 미리 정한 것만 (기록 규칙 없음)', () => {
+  // 심은 무늬: 1시간 범위 위치 85%↑ 이면 −1.5%p (한 번에 맞추기면 기록 규칙이 생김)
+  const PAT = rk => (rk.pos >= 85 ? -1.5 : 0);
+  let list = null;
+  for (let sd = 1; sd < 40 && !list; sd++) { const l = world(300, sd * 31337, PAT); I.provReset(); if (I.provCal(l, T0 + 400 * H).nData > 0) list = l; }
+  assert.ok(list, '심은 무늬로 한 번에 맞추면 기록 규칙이 생기는 기록');
+  I.provReset();
+  const pd = I.provCal(list, T0 + 400 * H, null, null, true);
+  assert.equal(pd.nData, 0); assert.equal(pd.noData, 1); assert.ok(pd.rules.length > 0 && pd.rules.every(r => r.prior === 1), '미리 정한 규칙만');
+  const run = (cal, tag) => {
+    reset(); S.save(N.CAL_KEY, cal); S.save(N.AUTO.key, { n: cal.nCum ?? cal.nAbove, hw: T0 + 9999 * DAY, done: [150, 300] }); S.save('preds', list);
+    const s = self();
+    const z = I.methods.inspPre.call(s, B, snapOf({}, { spreadPct: 0.9 }), { zo: 1, stage: 'pre' }, T0 + 400 * H);
+    assert.ok(z && !z.none, `${tag} ${JSON.stringify(z)}`); assert.equal(z.ip.tmp, 1, tag); assert.equal(z.act, 'N', `${tag} 호가 차이 0.9% → 안 사기`);
+    assert.equal(N.loadCal().pv, cal.pv, `${tag} 저장된 규칙 안 건드림`);
+    return s.inspM.cal;
+  };
+  // 반으로 나눠 확인한 0개 (300건 고비 자동)
+  let c = run({ pv: 3, at: T0, nAbove: 300, nCum: 300, how: 'auto', am: 300, rules: [], ho: { cand: 2, pass: 0, nOld: 150, nNew: 150 } }, 'ho 300');
+  assert.equal(c.noData, 1); assert.equal(c.nData, 0); assert.ok(c.rules.every(r => r.prior === 1), JSON.stringify(c.rules.map(r => r.id)));
+  // 확인 없이(예전 저장) 300건에 맞춘 0개도 미리 정한 것만 (CAL.oldN 150↑)
+  c = run({ pv: 2, at: T0, nAbove: 300, rules: [] }, 'old 300');
+  assert.equal(c.noData, 1); assert.ok(c.rules.every(r => r.prior === 1));
+  // 90건 처음 맞추기라도 반으로 나눠 확인했으면 미리 정한 것만
+  c = run({ pv: 1, at: T0, nAbove: 90, nCum: 300, how: 'first', rules: [], ho: { cand: 1, pass: 0, nOld: 45, nNew: 45 } }, 'ho 90');
+  assert.equal(c.noData, 1); assert.ok(c.rules.every(r => r.prior === 1));
+  // 150건 전에 확인 없이 맞춘 예전 0개 규칙은 예전 그대로 기록 규칙도 씀
+  c = run({ pv: 1, at: T0, nAbove: 90, nCum: 300, rules: [] }, 'old 90');
+  assert.ok(!c.noData); assert.ok(c.nData > 0 && c.rules.some(r => r.prior !== 1), '예전 그대로 기록 규칙');
+  assert.match(read('app/js/inspect.js'), /noData = !!cal\.ho \|\| \(fin\(cal\.nAbove\) && cal\.nAbove >= CAL\.oldN\)/);
+  assert.equal(N.CAL.oldN, 150);
+});
+
 test('🔍 새 규칙 버전 → 다인은 그림자부터 (실전 증명이 있어도 바로 실전 안 됨 · pv 바뀜)', () => {
   reset();
   const cal1 = { pv: 1, at: T0, nAbove: 90, rules: [{ id: 'valX_lo', metric: 'valX', op: '<=', thr: 0.5, side: 'con', contrast: -1, t: -4, n: 30, mean: -1 }] };
@@ -216,7 +249,7 @@ test('☁️ v228.8 서버 모드(보기만 폰): 맞추기·세기·저장 안 
 
 test('🧮 v228.8 버전 · 서비스 워커 · README', () => {
   const sw = read('app/sw.js');
-  assert.match(sw, /^const V = 'pt-v228\.8';$/m); assert.match(read('app/js/update.js'), /APP_V = 'v228\.8'/);
+  assert.match(sw, /^const V = 'pt-v228\.9';$/m); assert.match(read('app/js/update.js'), /APP_V = 'v228\.9'/);
   for (const f of ['numbers', 'inspect', 'zenoff', 'main']) assert.ok(sw.includes(`'js/${f}.js'`), f);
   assert.match(read('app/README.md'), /## 🧮 v228\.8: 다인 정식 규칙 자동 다시 맞추기/);
 });
