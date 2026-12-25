@@ -346,7 +346,9 @@ async function keys() {
   const s = readSecrets();
   if (!hasKeys) return '키 파일 없음';
   if (busy || !pageAlive() || !(await bridge.ready())) return '앱이 켜지면 넣어요';
-  return (await bridge.secrets(s).then(() => true, () => false)) ? '키 다시 읽음' : '앱이 답 없음';
+  const ok = await bridge.secrets(s).then(() => true, () => false);
+  log(ok ? '키 다시 읽음 (sudo pt-keys)' : '키를 다시 못 읽음 (앱이 답 없음 · 1~2분 뒤 sudo pt-keys)'); // 🔧 리허설 fresh24(2): 최근 기록에 '키 파일 없음' 만 남지 않게
+  return ok ? '키 다시 읽음' : '앱이 답 없음';
 }
 
 // ── 30초마다 감시 (겹치지 않게)

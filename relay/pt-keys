@@ -64,8 +64,8 @@ try {
     console.error("❌ 빗썸 키가 틀렸어요 (" + (name || r.status) + "). 빗썸 API 관리에서 Access·Secret 을 다시 복사해 sudo pt-keys 를 다시 돌려 주세요.");
     if (!same) process.exit(4);
     chk = "⚠ 지금 저장된 빗썸 키가 틀렸어요";
-  } else chk = "⚠ 빗썸 키를 확인 못 함 (빗썸 " + r.status + ") · 저장은 함";
-} catch { chk = "⚠ 빗썸에 연결이 안 돼 키를 확인 못 함 · 저장은 함\n   → 빗썸 허용 IP 에 이 서버 IP 를 넣은 뒤 sudo pt-keys (Enter 만 5번) 로 다시 확인"; }
+  } else chk = "⚠ 빗썸 키를 확인 못 함 (빗썸 " + r.status + ") · 저장은 함\n   → 빗썸이 잠깐 바쁠 수 있어요 · 5분 뒤 sudo pt-keys (Enter 만 5번) 로 다시 확인"; // 🔧 리허설 fresh24(2): 다음 할 일
+} catch { chk = "⚠ 빗썸에 연결이 안 돼 키를 확인 못 함 · 저장은 함\n   → 빗썸 허용 IP 에 이 서버 IP" + (process.env.PT_IP ? " (" + process.env.PT_IP + ")" : "") + " 를 넣은 뒤 sudo pt-keys (Enter 만 5번) 로 다시 확인"; }
 console.log(chk);
 fs.writeFileSync(TMP, JSON.stringify(out), { mode: 0o600 });
 const has = k => out[k] ? "있음" : "없음";
@@ -79,6 +79,18 @@ chown pt-srv:pt-srv "$TMP"
 chmod 600 "$TMP"
 mv -f "$TMP" "$F"
 unset PT_K_bithumbKey PT_K_bithumbSecret PT_K_claudeKey PT_K_tgToken PT_K_tgChat PT_K_relayKey
+
+# 🔧 리허설 fresh24(2): 서버 설치가 아직 돌고 있으면(SSH 가 끊겨 뒤에서 도는 중 · 다시 접속해 README 5번을 함) 서버 프로그램을 건드리지 않음
+#  (전에는 '서버 앱이 답이 없어 → pt-srv-stop --reboot' 이나 '아직 안 깔렸어요 → 설치 다시' 로 안내 → 재부팅하면 설치가 끊김)
+#  설치가 끝나며 서버 프로그램을 켤 때 이 키를 읽음 · 잠금은 srv-install.sh 와 같은 파일 (flock · 없으면 폴더)
+IL=/var/log/pt-srv-install.lock; INST=''
+if [ -e "$IL" ] && command -v flock >/dev/null 2>&1; then flock -n "$IL" true 2>/dev/null || INST=1
+elif [ -f "$IL.d/pid" ] && kill -0 "$(cat "$IL.d/pid" 2>/dev/null)" 2>/dev/null; then INST=1; fi
+if [ -n "$INST" ]; then
+  echo "✅ 키 저장 · ⏳ 서버 설치가 아직 돌고 있어요 (SSH 가 끊겨도 계속돼요) → 설치가 ✅ 로 끝나면 서버가 이 키를 읽어요"
+  echo "   결과 보기: sudo tail -n 40 /var/log/pt-srv-install.log · ✅ 면 1~2분 뒤 sudo pt-srv-status · ❌ 로 끝나면 설치를 다시 돌린 뒤 sudo pt-keys (Enter 만 5번)"
+  exit 0
+fi
 
 if [ "$SAME" = 3 ]; then
   # 🔁 v227 반복 검사 4: 키는 그대로여도 서버 앱에 한 번 더 읽힘 (지난번에 앱이 답이 없어 못 읽었을 수 있음) · 서버 프로그램은 다시 켜지 않음
