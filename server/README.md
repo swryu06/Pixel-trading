@@ -111,16 +111,13 @@ sudo pt-fence off --force       # 서버가 보유를 가진 채 서버 모드�
 
 ## 서버 모드 지우기 (전달 서버만 남기기)
 
-1. 폰 ⚙ **☁️ 서버 모드 끄기** (서버가 보유를 전부 팔고 끔 → 폰이 보유 0 으로 매매) · 이미 꺼져 있으면 건너뜀
-2. 브라우저 SSH 에서:
+1. 폰 ⚙ **☁️ 서버 모드 끄기** (서버가 보유를 전부 팔고 끔 → 폰이 보유 0 으로 매매) · 이미 꺼져 있으면 건너뜀 · `sudo pt-fence` 가 '꺼짐' 인지 확인
+2. 브라우저 SSH 에 아래 **한 줄**을 통째로 붙여 넣기 (여러 줄로 나눠 붙이면 끄기가 거절돼도 다음 줄이 그대로 돌아 보유를 가진 서버가 꺼지고 기록이 지워져요 → 꼭 한 줄로 · 서버 모드가 켜져 있거나 끄기가 거절되면 아무것도 안 지움):
    ```
-   sudo pt-srv-stop
-   sudo systemctl disable --now pt-srv pt-srv-watch.timer
-   sudo rm -f /etc/systemd/system/pt-srv.service /etc/systemd/system/pt-srv-watch.service /etc/systemd/system/pt-srv-watch.timer
-   sudo systemctl daemon-reload
-   sudo rm -rf /etc/pt-srv /var/lib/pt-srv /opt/pt-srv /opt/pt-srv.next
+   sudo sh -c 'if [ -f /var/lib/pt-fence/mode-on ]; then echo "❌ ☁️ 서버 모드가 아직 켜져 있어요 → 폰에서 서버 모드 끄기를 먼저 (아무것도 안 지웠어요)"; exit 1; fi; pt-srv-stop && systemctl disable --now pt-srv pt-srv-watch.timer && rm -f /etc/systemd/system/pt-srv.service /etc/systemd/system/pt-srv-watch.service /etc/systemd/system/pt-srv-watch.timer && systemctl daemon-reload && rm -rf /etc/pt-srv /var/lib/pt-srv /opt/pt-srv /opt/pt-srv.next && echo "✅ 서버 모드를 지웠어요 (전달 서버는 그대로)"'
    ```
    (키 파일·서버 앱 저장소(키 사본 포함)·프로그램이 지워집니다)
+   - 서버 모드가 켜진 채 서버 프로그램을 이미 지웠다면 (폰이 계속 '서버 모드' 로 새 매수가 막힘 · `sudo pt-srv-status` 에 '모르는 비트'): 빗썸 앱에서 남은 코인을 확인해 직접 판 뒤 `sudo pt-fence off --force`
 3. 전달 서버(pt-relay)는 그대로 돕니다. 서버 모드 전 설정으로 되돌리려면 `/opt/pt-relay/Caddyfile.old` 가 있을 때만: `sudo cp /opt/pt-relay/Caddyfile.old /opt/pt-relay/Caddyfile && sudo systemctl restart pt-relay` (없으면 그대로 두어도 폰 매매에 문제없음 · 서버 모드 꺼짐 = 폰 주문은 그대로 빗썸으로)
 
 ## 🆘 서버가 안 될 때 (폰)

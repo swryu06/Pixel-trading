@@ -561,6 +561,10 @@ rm -f /usr/local/bin/pt-fence.old 2>/dev/null || true
 
 IP=$(cat /var/lib/pt-relay/ip 2>/dev/null || echo '서버 IP')
 if [ -f "$FDIR/mode-on" ]; then MTXT='☁️ 서버 모드 켜짐 (서버가 매매)'; else MTXT='📱 서버 모드 꺼짐 (폰이 매매)'; fi
+# 🔧 리허설(업그레이드): 비트는 있는데 서버 앱 저장소가 없으면(지우기를 여러 줄로 붙여 넣음 등) 서버는 '모르는 비트' 로 매매 안 함 → '서버가 매매' 라고 하지 않음
+SJ=$(printf 'X-PT-Srv: %s\n' "$TOK" | curl -fsS --max-time 10 -H @- http://127.0.0.1:8790/status 2>/dev/null || true)
+case "$SJ" in *'"unknown":true'*) [ -f "$FDIR/mode-on" ] && MTXT='⚠ 서버가 모르는 서버 모드 비트 (서버도 폰도 안 삼 · sudo pt-srv-status 를 보세요)' ;; esac
+if [ -f "$FDIR/mode-on" ]; then S6='(이미 켜져 있으면 건너뜀)'; else S6='(폰의 보유·기록을 서버로 옮기고 서버가 매매해요)'; fi
 cat <<EOT
 
 ✅ 24시간 매매 서버 설치 끝 ($START · $MTXT)
@@ -572,7 +576,7 @@ cat <<EOT
  3. 폰 ⚙ 서버 고정 IP 가 $IP 인지 확인
  4. 라이트세일 → 서버 → 스냅샷 → 자동 스냅샷 켜기 (매일 · 시간은 새벽)
  5. 1~2분 뒤 sudo pt-srv-status → '앱 ... 켜진 지' 줄이 보이면 앱 켜짐 (⚠ 앱을 못 열어요 가 보이면 10분 뒤 다시 확인)
- 6. 폰 앱 새로 고침 → ⚙ ☁️ 서버 모드 켜기 (폰의 보유·기록을 서버로 옮기고 서버가 매매해요)
+ 6. 폰 앱 새로 고침 → ⚙ ☁️ 서버 모드 켜기 $S6
 EOT
 if [ -n "$IPCHANGED" ]; then
   cat <<EOT

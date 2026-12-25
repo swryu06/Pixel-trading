@@ -209,7 +209,7 @@ test('🔧 문서·Caddy: 다시 깔기는 보유 0 까지 기다림 (서버 모
   assert.match(md, /서버 앱 저장소\*\*\(`\/var\/lib\/pt-srv`/);
   const sec = md.slice(md.indexOf('## 서버 모드 지우기'));
   assert.ok(sec.length > 100);
-  for (const x of ['sudo pt-srv-stop', 'disable --now pt-srv pt-srv-watch.timer', 'rm -rf /etc/pt-srv /var/lib/pt-srv /opt/pt-srv', 'Caddyfile.old']) assert.ok(sec.includes(x), x);
+  for (const x of ['pt-srv-stop && systemctl disable --now pt-srv pt-srv-watch.timer', 'if [ -f /var/lib/pt-fence/mode-on ]; then', 'sudo pt-fence off --force', 'rm -rf /etc/pt-srv /var/lib/pt-srv /opt/pt-srv', 'Caddyfile.old']) assert.ok(sec.includes(x), x);
   assert.match(read('relay/Caddyfile'), /^\tpersist_config off$/m);
 });
 

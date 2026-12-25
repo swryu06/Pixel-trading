@@ -66,7 +66,9 @@ let s = ""; process.stdin.on("data", d => s += d).on("end", () => {
   if (m) {
     const ph = { idle: "그대로", arming: "켜는 중 (폰이 기록을 보내는 중)", flatten: "끄는 중 (서버가 보유를 전부 파는 중)" }[m.phase] || m.phase;
     console.log(`서버 모드(프로그램): ${m.on ? "☁️ 켜짐" : "📱 꺼짐"} · ${ph} · 번호 ${m.sid || "-"}${m.legacy ? " · 예전 설치에서 이어받음" : ""}${m.forced ? " · pt-fence 로 강제로 끔" : ""}${m.unknown ? " · ⚠ 모르는 비트 (매매 안 함)" : ""}`);
-    if (m.on) console.log("⚠ 지금 끄면(systemctl stop) 다시 켤 때까지 손절이 안 나가요 · 다시 시작·업데이트는 서버 보유가 0 일 때: sudo pt-srv-stop --reboot (빨리 하려면 폰에서 \x27새 매수 멈춤\x27 을 누르고 기다림) · 폰 서버 모드 끄기 = 보유 전부 매도 (서버 모드를 아예 그만둘 때만)");
+    // 🔧 리허설(업그레이드): 서버가 모르는 비트(서버 앱 저장소가 지워짐 등) → 서버도 폰도 안 삼 · 다음 할 일을 알려 줌 (지금 끄면 손절 문구는 틀린 말이라 안 보임)
+    if (m.on && m.unknown) console.log("⚠ 서버가 모르는 서버 모드 비트예요 → 서버는 매매·손절을 안 하고 폰 새 매수도 막혀요 · 빗썸 앱에서 남은 코인을 확인해 직접 판 뒤: sudo pt-fence off --force");
+    else if (m.on) console.log("⚠ 지금 끄면(systemctl stop) 다시 켤 때까지 손절이 안 나가요 · 다시 시작·업데이트는 서버 보유가 0 일 때: sudo pt-srv-stop --reboot (빨리 하려면 폰에서 \x27새 매수 멈춤\x27 을 누르고 기다림) · 폰 서버 모드 끄기 = 보유 전부 매도 (서버 모드를 아예 그만둘 때만)");
   }
   if (Number.isFinite(o.streams)) console.log(`폰 실시간 연결: ${o.streams}개`);
   const a = o.audit;
