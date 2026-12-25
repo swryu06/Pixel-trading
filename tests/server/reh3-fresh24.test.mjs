@@ -77,8 +77,9 @@ test('🔧 fresh24(3): pt-keys 출력 어디에도 텔레그램 토큰이 안 �
 
 test('🔧 fresh24(3): runner 텔레그램 알림 실패는 최근 기록에 (토큰 없이)', () => {
   const body = between(read('server/runner.mjs'), 'async function alert(', '\n}');
-  assert.match(body, /if \(!r\.ok\) log\(`텔레그램 알림이 안 감 \(\$\{r\.status\}\) → sudo pt-keys/);
-  assert.match(body, /catch \{ log\('텔레그램 알림이 안 감 \(연결 안 됨\)'\); \}/);
+  // 🔧 5회차 fresh24: 실패를 tgFail 에도 기억 (pt-srv-status) · 연결 안 됨에도 다음 할 일
+  assert.match(body, /if \(!r\.ok\) \{ tgFail = \{ at: Date\.now\(\), why: String\(r\.status\) \}; log\(`텔레그램 알림이 안 감 \(\$\{r\.status\}\) → sudo pt-keys/);
+  assert.match(body, /catch \{ tgFail = \{ at: Date\.now\(\), why: '연결 안 됨' \}; log\('텔레그램 알림이 안 감 \(연결 안 됨\) → /);
   assert.doesNotMatch(body.split('\n').filter(l => /log\(/.test(l)).join('\n'), /tg\.token|tg\.chat/);
 });
 

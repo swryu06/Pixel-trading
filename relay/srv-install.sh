@@ -499,8 +499,26 @@ if ! grep -q "respond \"$VER\"" /opt/pt-relay/Caddyfile.new || ! HOME="$CK" XDG_
   echo "❌ 새 전달 서버 설정이 맞지 않아 예전 설정을 그대로 둡니다 (10분 뒤 다시 돌려 주세요)"; exit 1
 fi
 rm -rf "$CK"
+RELAYBAD=''
 if cmp -s /opt/pt-relay/Caddyfile.new /opt/pt-relay/Caddyfile; then
   rm -f /opt/pt-relay/Caddyfile.new; echo "설정 그대로"
+  # 🔧 리허설 5회차 fresh24: 전달 서버(Caddy)가 꺼져 있어도(멈춤·실패) '설정 그대로' 뒤 ✅ 로 끝났음 → 폰·서버 주문(손절 포함)이 빗썸에 안 가는데 아무 말 없음
+  #  꺼져 있으면 지금도 아무 주문이 안 지나가니 다시 켜도 잃을 것 없음 → 켜고 확인 · 안 켜지면 끝 줄을 ⚠ 로
+  if ! systemctl is-active --quiet pt-relay || [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 http://127.0.0.1:8791/j 2>/dev/null || true)" != 200 ]; then
+    echo "⚠ 전달 서버(pt-relay)가 답이 없어요 ($(systemctl is-active pt-relay 2>/dev/null | sed 's/^inactive$/꺼짐/;s/^failed$/실패로 멈춤/;s/^activating$/켜지는 중/;s/^active$/켜져 있지만 답 없음/')) → 다시 켭니다 (그동안은 폰·서버 주문이 빗썸에 안 가요)"
+    systemctl restart pt-relay || true
+    RUP=''
+    for i in $(seq 1 40); do
+      sleep 1
+      if [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 2 http://127.0.0.1:8791/j 2>/dev/null || true)" = 200 ] && systemctl is-active --quiet pt-relay; then RUP=1; break; fi
+    done
+    if [ -n "$RUP" ]; then echo "전달 서버 다시 켜짐"
+    else
+      RELAYBAD=1
+      echo "❌ 전달 서버가 안 켜져요 (서버 프로그램 설치는 계속해요). 최근 기록:"
+      journalctl -u pt-relay -n 10 --no-pager -o cat 2>/dev/null | grep -v -i -e 'x-relay-key' -e 'authorization' || true
+    fi
+  fi
 else
   srv_hold_guard 180  # 🔁 반복 검사 2: 다시 켜기 바로 앞에서 다시 봄 · 🔧 4회차: 새 매수 멈춤 → 다시 확인
   cp /opt/pt-relay/Caddyfile /opt/pt-relay/Caddyfile.old  # 예전 설정은 .old 로 남김 (못 남기면 여기서 멈춤)
@@ -587,9 +605,11 @@ if [ -f "$FDIR/mode-on" ]; then MTXT='☁️ 서버 모드 켜짐 (서버가 매
 SJ=$(printf 'X-PT-Srv: %s\n' "$TOK" | curl -fsS --max-time 10 -H @- http://127.0.0.1:8790/status 2>/dev/null || true)
 case "$SJ" in *'"unknown":true'*) [ -f "$FDIR/mode-on" ] && MTXT='⚠ 서버가 모르는 서버 모드 비트 (서버도 폰도 안 삼 · sudo pt-srv-status 를 보세요)' ;; esac
 if [ -f "$FDIR/mode-on" ]; then S6='(이미 켜져 있으면 건너뜀)'; else S6='(폰의 보유·기록을 서버로 옮기고 서버가 매매해요)'; fi
+DONE='✅ 24시간 매매 서버 설치 끝'
+[ -n "$RELAYBAD" ] && DONE='⚠ 서버 프로그램 설치는 끝 · 전달 서버(pt-relay)가 안 켜져요 → 폰·서버 주문이 빗썸에 안 가요 · 위 최근 기록을 캡처해 보여 주세요 · 5분 뒤 sudo systemctl restart pt-relay → sudo pt-srv-status'
 cat <<EOT
 
-✅ 24시간 매매 서버 설치 끝 ($START · $MTXT)
+$DONE ($START · $MTXT)
 서버 IP: $IP
 
 다음 할 일 (순서대로):
@@ -618,4 +638,5 @@ cat <<EOT
 급할 때:   sudo pt-fence off --force  (팔지 않고 끔 · 서버 코인은 빗썸에 남고 아무도 손절을 안 봐요 · 폰도 넘겨받지 않음 → 폰 🆘 나 빗썸 앱에서 직접 팔기)
 ⚠ ☁️ 서버 모드가 켜진 채 끄면(sudo reboot 도) 다시 켤 때까지 손절이 안 나가요 (다시 켜지면 서버가 이어서 매매).
 EOT
+[ -z "$RELAYBAD" ] || exit 1
 }  # ← 이 줄까지 받아야 설치가 시작됨 (위 🔧 리허설 3)

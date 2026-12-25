@@ -299,10 +299,20 @@ export class CidCache {
 
 // 페이지 속 ptSrv 를 부르는 다리 (page.evaluate 만 씀) · proto 2
 export function makeBridge(page, { timeoutMs = 20e3 } = {}) {
+  // 🔧 리허설 5회차 fresh24: 크롬이 죽어 다시 여는 동안(page = null · 닫힌 페이지) 영어 'Cannot read properties of null (reading 'evaluate')'·
+  //  'Target page … has been closed' 가 pt-srv-status·폰 서버 카드에 그대로 보였음 → 한국어 '앱 다시 열리는 중' (페이지 안에서 낸 한국어 오류는 그대로)
+  const REOPEN = '앱 다시 열리는 중 (크롬)'; // mode.mjs pageErr 가 '열리는 중' 으로 알아봄
   const ev = async (fn, arg, ms = timeoutMs) => {
+    const p = page();
+    if (!p || (typeof p.isClosed === 'function' && p.isClosed())) throw new Error(REOPEN);
     let t;
     const late = new Promise((_, no) => { t = setTimeout(() => no(new Error('앱 응답 없음')), ms); });
-    try { return await Promise.race([page().evaluate(fn, arg), late]); } finally { clearTimeout(t); }
+    try { return await Promise.race([p.evaluate(fn, arg), late]); }
+    catch (e) {
+      const m = String(e?.message || e || '');
+      if (!/[가-힣]/.test(m) && /Target|closed|crash/i.test(m)) throw new Error(REOPEN); // (mode.mjs pageErr 와 같은 뜻만 바꿈)
+      throw e;
+    } finally { clearTimeout(t); }
   };
   const call = async (name, arg, ms) => {
     const r = await ev(([n, a]) => { const f = globalThis.ptSrv?.[n]; if (typeof f !== 'function') throw new Error('앱에 ' + n + ' 없음'); return Promise.resolve(f.call(globalThis.ptSrv, a)).then(x => JSON.stringify(x ?? null)); }, [name, arg ?? null], ms);

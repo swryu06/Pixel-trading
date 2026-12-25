@@ -37,6 +37,8 @@ let beatSeen = { at: 0, running: false, pos: 0, seen: 0 }; // 감시가 본 엔�
 let values = []; // 키 값 (로그에서 지우는 데만 씀)
 let masks = []; // 거울·상태·스트림에서 가릴 진짜 키만
 let tg = null; // 텔레그램 (서버 알림용, 키 파일에서)
+// 🔧 리허설 5회차 fresh24: 알림이 안 가도 pt-srv-status 는 '텔레그램: 있음' 뿐이었음 (실패는 최근 기록 8줄에만 · 금방 밀려남) → 마지막 실패를 상태에 (텔레그램 값을 바꾸면 지움)
+let tgFail = null;
 let hasKeys = false;
 let reboot = false;
 // 🔧 설치 리허설: 앱 열기 연달은 실패 수 · 종류 (pt-srv-status 요약 줄 · 값 대신 종류만)
@@ -81,7 +83,7 @@ function readSecrets() {
   hasKeys = !!(o.bithumbKey && o.bithumbSecret);
   // 🔧 설치 리허설: pt-keys 에서 '-' 로 지운 Claude·텔레그램 칸은 앱에도 빈 값으로 (안 보내면 앱이 예전 값을 계속 씀) · 빗썸 키가 있는 파일일 때만
   if (hasKeys) for (const k of ['claudeKey', 'tgToken', 'tgChat']) if (typeof o[k] !== 'string') o[k] = '';
-  tg = o.tgToken && o.tgChat ? { token: o.tgToken, chat: o.tgChat } : null;
+  { const t2 = o.tgToken && o.tgChat ? { token: o.tgToken, chat: o.tgChat } : null; if (!t2 || !tg || t2.token !== tg.token || t2.chat !== tg.chat) tgFail = null; tg = t2; } // 텔레그램을 바꾸면 지난 실패는 지움
   lastSecrets = o; secretsErr = '';
   return o;
 }
@@ -96,8 +98,9 @@ async function alert(text, kind = String(text).slice(0, 10), gap = 30 * 60e3) {
   try {
     const r = await fetch(`https://api.telegram.org/bot${tg.token}/sendMessage`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat_id: tg.chat, text: '☁️ 서버: ' + text }), signal: AbortSignal.timeout(10e3) });
     // 🔧 리허설 3회차 fresh24: 틀린 토큰·채팅 ID 는 조용히 버려졌음 → 최근 기록(pt-srv-status)에 남김 (토큰은 안 씀)
-    if (!r.ok) log(`텔레그램 알림이 안 감 (${r.status}) → sudo pt-keys 로 토큰·채팅 ID 확인 (시험 메시지를 보내 줘요)`);
-  } catch { log('텔레그램 알림이 안 감 (연결 안 됨)'); }
+    if (!r.ok) { tgFail = { at: Date.now(), why: String(r.status) }; log(`텔레그램 알림이 안 감 (${r.status}) → sudo pt-keys 로 토큰·채팅 ID 확인 (시험 메시지를 보내 줘요)`); }
+    else tgFail = null;
+  } catch { tgFail = { at: Date.now(), why: '연결 안 됨' }; log('텔레그램 알림이 안 감 (연결 안 됨) → 서버 인터넷·텔레그램 문제 · sudo pt-keys (Enter 만 5번) 로 시험 메시지'); }
 }
 
 async function swVersion() {
@@ -502,7 +505,7 @@ function serve(token) {
       bridge, mode: ctl, hub, cids, mirror, up: () => Math.round((Date.now() - T0) / 1e3), reload, update, keys, hold,
       newVer: () => (newV && loadedV && newV !== loadedV ? newV : ''), values: masks, token, tg: () => !!tg, hasKeys: () => hasKeys,
       proto: () => proto, pageUp: pageAlive,
-      extra: () => ({ audit: audits.last, reboot, mem: memInfo(), stream: hub.stats(), ...(appFail ? { appFail, appFailWhy } : {}), ...(secretsErr ? { keysErr: secretsErr } : {}),
+      extra: () => ({ audit: audits.last, reboot, mem: memInfo(), stream: hub.stats(), ...(appFail ? { appFail, appFailWhy } : {}), ...(secretsErr ? { keysErr: secretsErr } : {}), ...(tg && tgFail ? { tgFail: { ago: Math.round((Date.now() - tgFail.at) / 1e3), why: tgFail.why } } : {}),
         // 🔧 리허설 4회차: pt-srv-stop·설치가 막아 둔 새 매수 멈춤이 남은 시간 (끊긴 설치 뒤 pt-srv-status 가 까닭·풀리는 때를 보여 줌)
         ...(holdT && holdEnd > Date.now() ? { holdLeft: Math.ceil((holdEnd - Date.now()) / 1e3) } : {}) }),
       ackAudit: m => audits.ack(m),

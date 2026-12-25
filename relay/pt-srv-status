@@ -74,6 +74,8 @@ let s = ""; process.stdin.on("data", d => s += d).on("end", () => {
     console.log("앱: " + (o.err || "준비 중") + " · 켜진 지 " + Math.round((o.up || 0) / 60) + "분");
     // 🔧 리허설: 앱 열기에 실패했으면 요약 줄에 (원인은 아래 최근 기록에만 있었음 · 서버 프로그램이 몇 분 간격으로 다시 시도)
     if (+o.appFail >= 1) console.log(`⚠ 앱을 못 열어요 (${+o.appFail}번 실패 · ${o.appFailWhy || "원인 모름"} · 저절로 다시 시도 중) → GitHub 접속 문제일 수 있어요 · 10분 뒤 다시 확인 (서버 모드가 꺼져 있으면 폰이 매매하니 괜찮아요)`);
+    // 🔧 리허설 5회차 fresh24: 크롬이 죽어 다시 여는 동안 서버 모드가 켜져 있어도 아무 말이 없었음 (손절은 앱 안에서 돎)
+    else if (o.mode && o.mode.on && !o.mode.unknown) console.log("⚠ ☁️ 서버 모드 켜짐 · 서버 앱(크롬)이 열리는 동안은 손절이 안 나가요 · 보통 1~2분 안에 저절로 열려요 → 1분 뒤 다시 sudo pt-srv-status · 5분 넘게 이러면 이 화면을 캡처해 보여 주세요 (급하면 폰 🆘 매도)");
   } else {
     // 근무가 꺼져 있으면 엔진 틱이 없음 (정상) → 늘어나는 초를 보여 주지 않음
     const age = !o.running ? "- (근무 꺼짐 · 정상)" : o.beatAt ? Math.round((Date.now() - o.beatAt) / 1000) + "초 전" : "없음";
@@ -101,7 +103,12 @@ let s = ""; process.stdin.on("data", d => s += d).on("end", () => {
   if (o.reboot) console.log("⚠ 보안 업데이트 뒤 서버 다시 시작이 필요해요 · 서버 보유가 0 일 때: sudo pt-srv-stop --reboot (빨리 하려면 폰에서 \x27새 매수 멈춤\x27 을 누르고 기다림 · 서버 모드는 켜진 채 · 끌 필요 없음)");
   if (o.keysErr) console.log("⚠ 서버 프로그램이 키 파일을 다시 못 읽었어요 (" + String(o.keysErr).slice(0, 20) + " · 지금은 예전 키로 계속) → sudo pt-keys (Enter 만 5번)");
   if (o.keys === false) console.log("⚠ 서버에 빗썸 키가 없어요 → sudo pt-keys (없으면 ☁️ 서버 모드를 켤 수 없어요)");
-  if (o.tg === false) console.log("⚠ 텔레그램: 없음 → 서버가 매매하는 동안 매매·손절 알림이 안 가요 (sudo pt-keys 에 넣기)"); else if (o.tg === true) console.log("텔레그램: 있음");
+  if (o.tg === false) console.log("⚠ 텔레그램: 없음 → 서버가 매매하는 동안 매매·손절 알림이 안 가요 (sudo pt-keys 에 넣기)");
+  // 🔧 리허설 5회차 fresh24: 마지막 서버 알림이 안 갔으면 (틀린 토큰·채팅 ID · 연결 문제) '있음' 만으로 끝내지 않음
+  else if (o.tg === true && o.tgFail && typeof o.tgFail === "object") {
+    const w = String(o.tgFail.why || "").replace(/[^0-9가-힣 ]/g, "").slice(0, 12) || "모름", ag = Math.max(0, Math.round((+o.tgFail.ago || 0) / 60));
+    console.log(`⚠ 텔레그램: 있음 · 그런데 마지막 서버 알림이 안 갔어요 (${ag}분 전 · ${w}) → sudo pt-keys (Enter 만 5번) 로 시험 메시지 · 안 오면 토큰·채팅 ID 를 다시 넣기 (온 뒤에도 이 줄은 다음 알림이 갈 때까지 남아요)`);
+  } else if (o.tg === true) console.log("텔레그램: 있음");
   if (o.newVer) console.log("🆕 새 앱 있음: " + o.newVer + " (폰 서버 카드에서 받기)");
 });'
 fi
