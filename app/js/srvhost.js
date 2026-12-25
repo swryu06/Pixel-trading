@@ -872,10 +872,10 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
       }
       lastPos = new Map([...pm].map(([id, p]) => [id, { market: p.market, name: p.name, qty: +p.qty || 0 }]));
       const rs = d.res; delete d.res; // ☁️ v228.7 후보(≤3KB)는 따로 보냄 → 보유·대기 작전이 많은 st 가 16000 자를 넘어 통째로 버려지지 않게
-      const bw = d.bw; delete d.bw; // 📈 v228.9 큰 코인 대기도 따로 (≤ 2KB)
+      const bw = d.bw?.length ? d.bw : undefined; if (bw) delete d.bw; // 📈 v228.9 큰 코인 대기도 따로 (≤ 2KB · 빈 목록은 그냥 st 에)
       if (Object.keys(d).length) emit({ t: 'st', d });
       if (rs) emit({ t: 'st', d: { res: rs } });
-      if (bw !== undefined) emit({ t: 'st', d: { bw } });
+      if (bw) emit({ t: 'st', d: { bw } });
       saveCnt();
     } catch { /* 다음에 */ }
   };

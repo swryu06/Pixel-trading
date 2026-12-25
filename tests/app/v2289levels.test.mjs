@@ -109,8 +109,7 @@ test('서버: waitsOf sp·tp·tch·at · posOf t1·dc · stSlice bw·pd', () => 
 
 test('서버: 큰 코인 대기(bw)·후보(res)는 따로 st 로 · 서버 다시 열어도 저장된 후보(lastResult)로 res', () => {
   const src = read('app/js/srvhost.js');
-  assert.match(src, /const bw = d\.bw; delete d\.bw;/);
-  assert.match(src, /if \(bw !== undefined\) emit\(\{ t: 'st', d: \{ bw \} \}\);/);
+  assert.match(src, /if \(bw\) emit\(\{ t: 'st', d: \{ bw \} \}\);/);
   const sent = [];
   const S = { load: k => (k === 'lastResult' ? { at: 777, board: [{ market: 'KRW-C1', name: 'C1', total: 2 }] } : null) };
   const ls = { getItem: k => (k === H.SRV_HOST_KEY ? '1' : null), setItem() {}, removeItem() {} };
@@ -123,7 +122,7 @@ test('서버: 큰 코인 대기(bw)·후보(res)는 따로 st 로 · 서버 다�
     h.emitLoop();
     const st = sent.filter(f => f.t === 'st');
     assert.ok(st.some(f => f.d.res && Object.keys(f.d).length === 1));
-    assert.ok(st.some(f => Array.isArray(f.d.bw) && Object.keys(f.d).length === 1));
+    assert.ok(st.some(f => Array.isArray(f.d.bw) && f.d.bw.length && Object.keys(f.d).length === 1));
     for (const f of st) assert.ok(JSON.stringify(f).length < 16000);
   }
   B._resetBigCache();
