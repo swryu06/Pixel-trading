@@ -10,6 +10,7 @@ import { fnv2, stripSettings } from './synccore.js';
 import { migKeys, rawOfKey } from './migrate.js';
 import { setOrderGate, setPreSend, fenced, FENCE_TOK_RE, Bithumb } from './bithumb.js';
 import { makeVdHost, isVdM } from './viewdata.js';
+import { bigWaitsOf } from './biglane.js'; // 📈 v228.9 큰 코인 눌림·반등 대기 → 폰 차트 탭
 // ☁️ v228 proto 2: 서버 모드(고정 주인) · 서버 프로그램(runner srv-5.1)은 ptSrv.proto === 2 를 확인
 //  · 사건은 globalThis.__ptEmit(문자열) 로 (runner 가 페이지 열기 전에 넣음 · 번호는 runner 가 붙임)
 //  · mode(on): 펜스 파일이 있을 때만 start·auto·resume·analyze (꺼져 있으면 서버 앱은 매매 안 함)
@@ -187,7 +188,10 @@ export function wrapUi(ui, emit, { now = () => Date.now(), office = { meet: null
 const nn = (v, d = 8) => (Number.isFinite(+v) ? +(+v).toFixed(d) : null);
 // 🔧 v228 z5회차: ask = 이 보유가 생긴 뒤 서버 페이지가 낸 그 코인 매도 주문 기록 (srvOrd · uuid 또는 모양) → 폰 🆘 가 서버 것만 취소 (대표님 지정가 매도는 그대로)
 const askOf = (p, placed) => { const o = +p.openedAt || Date.parse(p.openedAt) || 0; return (Array.isArray(placed) ? placed : []).filter(r => r && r.m === p.market && r.s === 'ask' && +r.at >= o - 60e3).slice(-5).map(r => (r.u ? { u: String(r.u).slice(0, 64) } : { at: +r.at || 0, p: r.p ?? null, v: r.v ?? null })); };
-export const posOf = (p, placed = null) => ({ m: p.market, n: p.name || String(p.market || '').replace(/^KRW-/, ''), q: nn(p.qty), e: nn(p.entry), s: nn(p.stop), tg: nn(p.target), via: p.via || 'meet', o: +p.openedAt || Date.parse(p.openedAt) || 0, ...(p.adding ? { add: 1 } : {}), ...(placed ? { ask: askOf(p, placed) } : {}) });
+// 📈 v228.9 차트 선: t1 = 1차 익절 값 (tp3 1단계 전) · dc = 남은 추가 매수(눌림) 값 최대 2개 (🐘 bigdca)
+const t1Of = p => { const t = p?.tp3; return t && Number.isFinite(+t.t1) && !(+t.s >= 1) && +p.entry > 0 ? nn(p.entry * (1 + t.t1 / 100)) : null; };
+const dcOf = p => { const d = p?.dca; if (!d || d.stop || !(+d.e0 > 0) || !Array.isArray(d.legs)) return []; return d.legs.filter((l, j) => j > 0 && l && !l.f && !l.off && Number.isFinite(+l.d)).slice(0, 2).map(l => nn(d.e0 * (1 - l.d / 100))).filter(v => v > 0); };
+export const posOf = (p, placed = null) => ({ m: p.market, n: p.name || String(p.market || '').replace(/^KRW-/, ''), q: nn(p.qty), e: nn(p.entry), s: nn(p.stop), tg: nn(p.target ?? p.grid?.sell), via: p.via || 'meet', o: +p.openedAt || Date.parse(p.openedAt) || 0, ...(p.adding ? { add: 1 } : {}), ...(placed ? { ask: askOf(p, placed) } : {}), ...(t1Of(p) ? { t1: t1Of(p) } : {}), ...(dcOf(p).length ? { dc: dcOf(p) } : {}) });
 // 🔧 v228 z3회차: 길마다 하루 매수 수 (s2·code·cl·nm·hunt·desk) 도 → 끄기 뒤 폰이 이어받음 (같은 날 길별 한도가 다시 열리지 않게)
 export const LANE_DAY = Object.freeze(['s2', 'code', 'cl', 'nm', 'hunt', 'desk']);
 const laneDay = day => { const o = {}; for (const k of LANE_DAY) { const v = Math.round(+day?.[k] || 0); if (v > 0) o[k] = Math.min(v, 1e4); } return o; };
@@ -203,10 +207,16 @@ export function waitsOf(ws) {
   return (Array.isArray(ws) ? ws : []).filter(w => w && MKT_RE.test(String(w.market || '')) && +w.entry > 0).slice(0, 10).map(w => ({
     market: w.market, name: String(w.name || w.market.slice(4)).slice(0, 30), entry: f(w.entry), kind: w.kind === 'breakout' ? 'breakout' : 'dip', scalp: !!w.scalp,
     by: String(w.by || '').slice(0, 12), expiresAt: f(w.expiresAt), upPct: f(w.upPct), dropPct: f(w.dropPct),
+    // 📈 v228.9 차트 선: sp·tp 계획 손절·익절 · at ATR % (반등 셈) · tch 눌림에 닿은 뒤 최저가 (반등 대기 값)
+    ...(+w.plan?.stop_price > 0 ? { sp: f(w.plan.stop_price) } : {}), ...(+w.plan?.target_price > 0 ? { tp: f(w.plan.target_price) } : {}),
+    ...(+w.atrPct > 0 ? { at: f(w.atrPct) } : {}), ...(+w.touch?.low > 0 ? { tch: { low: f(w.touch.low) } } : {}),
   }));
 }
 export function watchOf(w) {
   return (Array.isArray(w?.coins) ? w.coins : []).filter(c => c && MKT_RE.test(String(c.m || ''))).slice(0, 6).map(c => ({ m: c.m, name: String(c.name || c.m.slice(4)).slice(0, 30) }));
+}
+export function bwOf(now = Date.now(), get) {
+  try { return bigWaitsOf(now, get ? { get } : {}).filter(b => b && MKT_RE.test(String(b.m || ''))).slice(0, 11).map(b => ({ m: b.m, name: String(b.name || b.m.slice(4)).slice(0, 30), k: b.k === 'reb' ? 'reb' : 'dip', lv: nn(b.lv), ...(+b.lv2 > 0 ? { lv2: nn(b.lv2) } : {}), px: nn(b.px), ...(Number.isFinite(b.rsi) ? { rsi: b.rsi } : {}) })); } catch { return []; }
 }
 export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = false } = {}) {
   const st = engine?.st || {}, cfg = engine?.cfg || {}, day = st.day || {};
@@ -219,6 +229,8 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     day: { d: typeof day.date === 'string' ? day.date : '', t: Math.round(+day.trades || 0), ai: Math.round(+day.aiKRW || 0), real: Math.round(+day.realized || 0), start: Math.round(+day.startEquity || 0), ...laneDay(day), ln: lnDay(day), carry: Math.round(+day.carry || 0), ...(reDayOf(st, typeof day.date === 'string' ? day.date : '') ? { re: reDayOf(st, day.date) } : {}), n: td.length, w: td.filter(t => t.pnl > 0).length, sum: Math.round(td.reduce((a, t) => a + t.pnl, 0)) },
     wc: watchOf(st.watch), // ☁️ v228.7 시완(SIM)이 훑은 코인 → 폰 차트 탭 SIM 칩 (예전엔 폰에 남은 옛 코인)
     wt: waitsOf(st.waits), // ☁️ v228.4 대기 작전 (차트 탭 대기 목록·차트 선용 · 보기만)
+    bw: bwOf(now), // 📈 v228.9 🐘 큰 코인 눌림·반등 대기 (폰 차트 칩·선 · 따로 st 로 보냄)
+    pd: st.pending?.market && MKT_RE.test(String(st.pending.market)) ? { m: st.pending.market, n: String(st.pending.name || st.pending.market.slice(4)).slice(0, 30) } : null, // 📈 v228.9 결재 대기 칩
     eq: nn(eq, 0), cash: nn(st.cash, 0), intents: (st.orderIntents || []).length, down: engine?.down ? String(engine.down.why || engine.down.msg || '빗썸 연결 문제').slice(0, 120) : '',
   };
 }
@@ -584,6 +596,8 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
   // 끊긴 동안 요약용 셈 (회의·매수·매도·알림) · 크롬을 다시 열어도 남게 이 페이지 저장소에 (24시간)
   const cnt0 = (() => { try { const a = JSON.parse(lsOf(ls)?.getItem(SRV_CNT_KEY) || '[]'); const cut = now() - EMIT.cntMs; return Array.isArray(a) ? a.filter(x => Array.isArray(x) && +x[0] > cut && typeof x[1] === 'string').slice(-EMIT.cntMax) : []; } catch { return []; } })();
   const tap = emit ? wrapUi(ui || engine?.ui || {}, emit, { now, cnt: cnt0 }) : { office: { meet: null, stage: { n: '', s: -1 }, busy: new Set(), sell: false }, cnt: [] };
+  // 📈 v228.9 서버 페이지를 다시 열어도 마지막 회의 후보(res)를 폰에 (예전엔 다음 회의 전까지 폰 차트 탭에 '후보' 칩이 없었음)
+  if (emit && host && !tap.office.res) { try { const lr = S?.load?.('lastResult', null); if (lr && Array.isArray(lr.board) && lr.board.length) tap.office.res = resultLite(lr, +lr.sat || +lr.at || now()); } catch { /* 다음 회의 */ } }
   let cntSaved = JSON.stringify(cnt0), cntAt = 0;
   const saveCnt = () => { const t = now(); if (!host || t - cntAt < 5e3) return; const j = JSON.stringify(tap.cnt.slice(-EMIT.cntMax)); if (j === cntSaved) return; cntAt = t; cntSaved = j; try { lsOf(ls)?.setItem(SRV_CNT_KEY, j); } catch { /* 그대로 */ } };
   if (host && engine?.broker) guardBroker(engine.broker); // 🔧 v228 3회차 (서버 페이지만)
@@ -858,8 +872,10 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
       }
       lastPos = new Map([...pm].map(([id, p]) => [id, { market: p.market, name: p.name, qty: +p.qty || 0 }]));
       const rs = d.res; delete d.res; // ☁️ v228.7 후보(≤3KB)는 따로 보냄 → 보유·대기 작전이 많은 st 가 16000 자를 넘어 통째로 버려지지 않게
+      const bw = d.bw; delete d.bw; // 📈 v228.9 큰 코인 대기도 따로 (≤ 2KB)
       if (Object.keys(d).length) emit({ t: 'st', d });
       if (rs) emit({ t: 'st', d: { res: rs } });
+      if (bw !== undefined) emit({ t: 'st', d: { bw } });
       saveCnt();
     } catch { /* 다음에 */ }
   };
