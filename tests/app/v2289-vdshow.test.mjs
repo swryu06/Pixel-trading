@@ -90,8 +90,8 @@ test('키가 섞인 다시 셈 기록은 안 보냄 (양쪽)', async () => {
 test('판 번호 v228.9 · README 맨 위', async () => {
   const fs = await import('node:fs');
   const rd = p => fs.readFileSync(new URL('../../' + p, import.meta.url), 'utf8');
-  assert.match(rd('app/sw.js'), /^const V = 'pt-v228\.18';$/m);
-  assert.match(rd('app/js/update.js'), /APP_V = 'v228\.18'/);
+  assert.match(rd('app/sw.js'), /^const V = 'pt-v228\.19';$/m);
+  assert.match(rd('app/js/update.js'), /APP_V = 'v228\.19'/);
   const rm = rd('app/README.md');
   assert.ok(rm.indexOf('## 🔧 v228.9') > 0 && rm.indexOf('## 🔧 v228.9') < rm.indexOf('## 🔧 v228.8'), 'README 새 판이 맨 위');
 });
