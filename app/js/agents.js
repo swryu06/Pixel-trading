@@ -31,7 +31,7 @@ import { cnbApply, CNB } from './cnbonus.js'; // 🤝 v182 합의 가점
 import { cfAdj, cfRec } from './chartfeat.js'; // 📊 v190 차트 특징 (그림자 기록 · 증명된 칸만 합계 조정)
 import { zoOn, zoSure, capRead, capTake, capOk, timingPlanOf, logTiming, auditPush, auditNote, auditMark } from './zenoff.js'; // 🧑‍⚖️ v191 도현 빼기 (다인이 거르고 승우가 결재)
 import { openOn, openRank, reuseOf, rememberDebate, refLine, OPEN, odFloor, floorNote } from './opendebate.js'; // 🗣 v188 토론 항상 열기
-import { suOn, suFloor, suFloorNote, suLine, suWorth, newsClamp, hardVeto, SU, SU_KO, capOf } from './setups.js'; // 📐 v195 차트 단타 자리
+import { suOn, suFloor, suFloorNote, suLine, suWorth, newsClamp, hardVeto, newsWarn, SU, SU_KO, capOf } from './setups.js'; // 📐 v195 차트 단타 자리
 import { planSheet, codeEdit, aiEdit, rpMerge, rpNote, rpSlim, rpMode, sheetLine, edSay, edParts, whyShort, WHO as RP_WHO, RPL } from './rplan.js'; // 📝🛡 v226.9 성안 계획서 + 리스크 팀 숫자 고치기 (그림자)
 import { sizePlan } from './risk.js'; // 🎚 맛보기 쉼 유령 (엔진 ghostOf 와 같은 계산)
 import { bsKnobs } from './buystr.js'; // 💪 v196 매수 강도 (기대 문턱 · 합의)
@@ -852,7 +852,10 @@ export async function runResearch(llm, ctx, io) {
   // 📐 v195 큰 악재 (상장폐지·거래지원 종료·투자 유의/경고·유의 종목·입출금 중단·해킹): 차트가 좋아도 사지 않음 (토론·매수 안 함 · 기록은 그대로)
   if (suO) { const hvA = []; for (const b of board) { let hv = ''; const al = []; try { hv = hardVeto(b.market, n, b.name, undefined, al); } catch { hv = ''; } if (hv) b.hv = hv; else if (al.length) hvA.push(`${b.name} ${al[0]}`); }
     if (hvA.length) io.say('NOVA', `🔔 ${hvA.join(', ')} · 큰 악재는 아니라 막지 않아요.`); // 🔧 v226.16 정기 점검은 알림만
-    if (board.some(b => b.hv)) io.say('NOVA', `🚫 ${board.filter(b => b.hv).map(b => `${b.name} (${b.hv})`).join(', ')}: 큰 악재라 사지 않아요. 단타라 다른 뉴스는 점수를 깎지 않고 참고만 해요.`); }
+    if (board.some(b => b.hv)) io.say('NOVA', `🚫 큰 악재 (막음): ${board.filter(b => b.hv).map(b => `${b.name} (${b.hv})`).join(', ')} → 큰 악재라 사지 않아요. 단타라 다른 뉴스는 점수를 깎지 않고 참고만 해요.`); }
+  // ⚠ v228 뉴스 경고 (막지 않음): 큰 악재가 아닌 나쁜 뉴스(돈 흐름 통계·가격 하락·시장 악재)는 막지 않고 토론·다인·리스크 팀·승우에게 보여 줌 (크기 안 줄임 · 기록 nwarn)
+  for (const b of board) if (!b.hv) { if (!suO) { let sv = ''; try { sv = hardVeto(b.market, n, b.name); } catch { sv = ''; } if (sv) continue; } let w = ''; try { w = newsWarn(b.market, n, b.name); } catch { w = ''; } if (w) b.nw = w; } // 차트 단타가 아니면 큰 악재는 예전처럼 직원이 뉴스로 봄 ('큰 사고 아님' 경고로 잘못 알리지 않음)
+  if (board.some(b => b.nw)) io.say('NOVA', `⚠ 뉴스 경고 (막지 않음): ${board.filter(b => b.nw).map(b => `${b.name} (${String(b.nw).replace(/^뉴스 경고:\s*/, '')})`).join(', ')} → 토론·다인·리스크 팀·승우가 보고 정해요.`);
   // 🔧 민재 코드 강화: 민재 코드가 본 숫자(짧은 배열 ti · ⚡스캘핑만) → 💰 돈 기준 기준 숫자 조정 · 📐 학습 공식이 1시간 뒤 결과(xr)와 짝지어 씀
   for (const b of board) { const ti = taroTi((tc?.items || []).find(i => i.market === b.market)?.inp); if (ti) b.ti = ti; }
   if (bad.size) io.say('SIM', `⚠ 점수 계산 중 숫자가 아닌 값이 있어 0으로 처리했어요: ${[...bad].join(', ')}. 회의는 그대로 진행합니다.`);
@@ -1029,7 +1032,8 @@ export async function runResearch(llm, ctx, io) {
     const myEv = ev.filter(e => e.market === top.market || e.market === '*');
     const evText = myEv.map(e => `[${e.id}] ${e.text}`).join('\n');
     const lessons = io.recall(top.market, [v.regime, pick.f.trend1h === 'up' ? 'uptrend' : 'downtrend', ...sitTags(pick)]);
-    const dataText = `대상: ${pick.name} (${pick.market})\n수치: ${cj(fmtPick(pick))}\n근거 목록:\n${evText}\n시장 분위기: ${v.regime}\n지난 거래에서 배운 점:\n${lessonsText(lessons)}`;
+    const nwL = top.nw ? `\n⚠ 뉴스 경고 (막지 않음): ${String(top.nw).replace(/^뉴스 경고:\s*/, '')} — 그 코인 자체 사고(해킹·상폐·유의·입출금 중단·소송)가 아니므로 이것만으로 관망하지 말고 다른 근거와 같이 판단` : ''; // ⚠ v228 (크기 안 줄임)
+    const dataText = `대상: ${pick.name} (${pick.market})\n수치: ${cj(fmtPick(pick))}\n근거 목록:\n${evText}\n시장 분위기: ${v.regime}\n지난 거래에서 배운 점:\n${lessonsText(lessons)}${nwL}`; // ⚠ v228 뉴스 경고: 토론·도현·리스크 팀·승우 모두 봄
 
     // ⭐ 빠른 길: 점수가 기준 +1.5 이상(⭐)이면 강혁·동헌 토론과 도현 판정을 건너뛰고 성안 계획 → 리스크 팀 → 승우 최종으로
     //  (만들 때 성적표: ⭐ 점수대 1시간 뒤 +1.01%로 가장 좋았고, 도현 매수·관망 판정 뒤 결과는 차이가 없었음. ⭐가 실제로 안 맞으면 strongOn 이 자동으로 꺼져 이 길도 닫힘)
@@ -1050,7 +1054,7 @@ export async function runResearch(llm, ctx, io) {
       const nd = ctx.cfg.debateNumeric !== false ? (() => { try {
         let reMin = null; try { reMin = ctx.reMin?.(pick.market) ?? null; } catch { reMin = null; }
         const table = debateTable(numTable(pick, { parts: top.parts || {}, btc15: ctx.btc15 ?? null, btcK: ctx.snap.market?.btcKimchi ?? null, reMin })); // 기록만 숫자(rec)는 뺌: 증명 전 숫자가 토론·판정(실전 매수)을 바꾸지 않게
-        return { table, shared: `${NUM_GUIDE}\n대상: ${pick.name} (${pick.market})\n숫자표 (코드 계산):\n${numText(table)}\n분석 직원 결과:\n${analystText(anReps, pick.market, v, myEv.filter(e => e.market === '*'))}` };
+        return { table, shared: `${NUM_GUIDE}\n대상: ${pick.name} (${pick.market})\n숫자표 (코드 계산):\n${numText(table)}\n분석 직원 결과:\n${analystText(anReps, pick.market, v, myEv.filter(e => e.market === '*'))}${nwL}` };
       } catch { return null; } })() : null;
       const close = !nd && ctx.cfg.closeRound === true && top.total < need + CLOSE_MARGIN && ctx.cfg.debateRounds < 3; // 💸 기본은 끔 (AI 아낌)
       const rounds = nd ? 0 : ctx.cfg.debateRounds + (close ? 1 : 0);

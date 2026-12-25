@@ -150,7 +150,7 @@ test('⚡ 5: 선행 신호 실전 매수도 빗썸 유의 종목·큰 악재·�
   e.api.warnings = async () => { throw new Error('net'); };
   assert.equal(await L.methods.leadBuy.call(e, x, T0), null); assert.equal(got, null, '목록 못 읽음');
   e.api.warnings = async () => [];
-  mem.set('pt.newsLog', JSON.stringify([{ m: 'KRW-A', k: 'bad', at: T0 - 60e3 }]));
+  mem.set('pt.newsLog', JSON.stringify([{ m: 'KRW-A', k: 'bad', t: '에이 해킹 사고', at: T0 - 60e3 }])); // ⚠ v228 큰 악재(막음)만 막음
   assert.equal(await L.methods.leadBuy.call(e, x, T0), null); assert.equal(got, null, '큰 악재');
   mem.clear();
   assert.ok(await L.methods.leadBuy.call(e, x, T0)); assert.equal(got.via, 'lead');

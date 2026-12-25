@@ -7,8 +7,9 @@
 //   · 막힘 전부 그대로: 새 매수 멈춤·서킷 브레이커·쉬는 시간·하루 한도(횟수·손실·동시 보유)·🛡 보호 장치·업비트 공지·🔁 판 지 60분·회의·결재·다른 매수 중
 //   · 1시간 6번 · 같은 코인 60분 · 🧭 이 매수 유형 성적 나쁘면 자동 쉼 (codeLane)
 //  크기: 평소 계획 × 0.5 (이 길로 산 거래 20번↑ 이고 합계가 0 이상이 되면 ×1) · 손절·목표 = 그 자리의 1년 시험 계획 (🪤 종가 확인 손절·🛟 본전 앞당김 그대로)
-import { liveSetup, suOn, suState, suReady, SU_KO, capOf, stopCapOf, suCapOf, rdBlocked, hardVeto } from './setups.js'; // 🔧 v199 suCapOf: 손절 폭 상한 1.2%
+import { liveSetup, suOn, suState, suReady, SU_KO, capOf, stopCapOf, suCapOf, rdBlocked, hardVeto, newsWarn } from './setups.js'; // 🔧 v199 suCapOf: 손절 폭 상한 1.2%
 import { confOf, cgReady } from './confgate.js';
+import { nlSevere } from './newssev.js'; // 🚫 v228
 import { bsKnobs } from './buystr.js';
 import { sizePlan, roundTripPct } from './risk.js';
 import { s2Gate, isS2 } from './s2live.js'; // 🟢 v208 새 매매법: 자리별 3일 쉼 · 첫 20번 ×0.5
@@ -74,12 +75,19 @@ export function clRate(log = [], m = '', now = Date.now()) {
   return '';
 }
 export const clLog = () => { try { const l = S.load(CL.key, []); return Array.isArray(l) ? l : []; } catch { return []; } };
-// 큰 악재: 기찬 정리(뉴스 캐시) · 📰 뉴스 신호 기록의 악재 (16시간 안)
+// 큰 악재 (막음): 기찬 정리(뉴스 캐시) · 📰 뉴스 신호 기록의 악재 (16시간 안)
 export function clBad(m, name = '', news = null, nlog = [], now = Date.now()) {
   let hv = ''; try { hv = hardVeto(m, news, name); } catch { hv = ''; }
   if (hv) return hv;
+  const b = (nlog || []).find(e => e?.m === m && (e.k === 'bad' || e.kind === 'bad' || e.s === '악재') && nlSevere(e) && now - (e.at || 0) <= CL.badH * 3600e3); // 🚫 v228 큰 악재만 막음
+  return b ? `큰 악재 (막음) · 악재 기사: ${String(b.t || '').slice(0, 30)}` : '';
+}
+// ⚠ v228 뉴스 경고 (막지 않음): clBad 가 '' 인데 그 코인 악재 기사(16시간 안)·기찬 경고가 있으면 기록용 한 줄
+export function clWarn(m, name = '', news = null, nlog = [], now = Date.now()) {
+  let w = ''; try { w = newsWarn(m, news, name); } catch { w = ''; }
+  if (w) return w;
   const b = (nlog || []).find(e => e?.m === m && (e.k === 'bad' || e.kind === 'bad' || e.s === '악재') && now - (e.at || 0) <= CL.badH * 3600e3);
-  return b ? `악재 기사: ${String(b.t || '').slice(0, 30)}` : '';
+  return b ? `뉴스 경고: ${String(b.t || '').slice(0, 30)}` : '';
 }
 export function clText(cfg = {}, log = clLog(), now = Date.now()) {
   if (!clOn(cfg)) return `📐 코드 매수: 꺼짐${cfg?.codeLane === 'off' ? ' (설정)' : ' (차트 단타 아님)'}`;
@@ -203,6 +211,7 @@ export const methods = {
     const px0 = this.fastPx?.(m, now) || null;
     if (fin(px0) && fin(c.px) && c.px > 0 && Math.abs(px0 / c.px - 1) * 100 > CL.pxDrift) return note('본 가격에서 벌써 움직임');
     let bad = clBad(m, name, S.load('newsCache', null), S.load('newsLog', null) || [], now);
+    const nwarn = bad ? '' : clWarn(m, name, S.load('newsCache', null), S.load('newsLog', null) || [], now); // ⚠ v228 뉴스 경고 (막지 않음): 기록만
     if (!bad && this.api?.warnings) bad = await laneWarn(this.api, m); // 🩹 v226.15 유의 기억 갱신 · 투자유의도 // 🔧 v222 못 읽으면 안 삼
     const rt = roundTripPct(this.cfg);
     const ob = await this.api.orderbook([m]).catch(() => null), u = ob?.[0]?.orderbook_units?.[0];
@@ -219,14 +228,14 @@ export const methods = {
     if (off) { if (now - (this.clOffSaid || 0) > 3600e3) { this.clOffSaid = now; this.ui.say('SIM', `📐 코드 매수: ${name} 조건은 맞지만 이 매수 유형이 ${off.why}라 쉬는 중이에요.`); } return note('🧭 유형 쉼'); }
     { let g = null; try { g = isS2(s.id) ? s2Gate(s.id, J.trades(), this.cfg.mode, now) : null; } catch { g = null; } if (g?.rest) return note('😴 새 매매법 쉼'); } // 🟢 v208
     try { this.fnLaneHit?.('code', 'pass'); } catch { /* 기록만 */ }
-    return this.clBuy({ m, s, name, px: ask, sp, cf: chk.cf, k }, now);
+    return this.clBuy({ m, s, name, px: ask, sp, cf: chk.cf, k, nwarn }, now);
   },
   // ⚡ 매수 잠금(buyLock)으로 감쌈: 도는 동안 회의·빠른 돌파·선발대가 새로 안 삼 (보유 수·하루 횟수를 같이 넘지 않게)
   async clBuy(o, now = Date.now()) {
     if (this.clNo(o.m, now)) return null; // 호가 받는 사이 다른 길이 샀거나 막힘
     return this.buyLock(() => this.clBuyNow(o, now));
   },
-  async clBuyNow({ m, s, name, px, sp, cf, k }, now = Date.now()) {
+  async clBuyNow({ m, s, name, px, sp, cf, k, nwarn = '' }, now = Date.now()) {
     if (this.block(this.ph(), m) || this.st.kill) return null;
     if (this.codeIn || this.csIn) return null; // 🔧 v201~v204 합침 검사: 기다린 사이 📢📦🔁🆕 코드 매수가 시작됐으면 안 삼 (그 잠금을 풀지 않게)
     let row = null; // 🔧 v209 매수 줄 (안 사졌으면 1시간 6번·같은 코인 60분 셈에서 뺌)
@@ -247,7 +256,7 @@ export const methods = {
       (this.dayNow?.() || this.st.day).trades += 1; this.st.day.cl = (this.st.day.cl || 0) + 1; // 🔀 v204 합침: 🔁·🆕 의 day.code 와 따로 셈
       if (this.autoOn) this.st.auto.bought += 1;
       this.save();
-      row = { at: now, m, id: s.id, ev: s.ev, why: '', buy: 1, krw, sk }; this.clNote(row);
+      row = { at: now, m, id: s.id, ev: s.ev, why: '', buy: 1, krw, sk, ...(nwarn ? { nwarn: 1 } : {}) }; this.clNote(row);
       this.breaker.recordToolUse('FIRM', 'order', { market: m, side: 'bid' });
       const ssp = this.sspPlanBuy?.({ lane: 'codeLane', scalp: true, auto: true, krw, stopPct: sz0.stopPct }) || null; // ✂ v226.26 스캘핑 나눠 사기 · 실전이면 반만
       this.ui.say('SIM', `📐 코드 매수: ${name} ${SU_KO[s.id] || s.id} · 기대 ${pc(s.ev)} (문턱 ${pc(k.need)}) · 확신도 ${cf?.v} · AI 회의 없이 ${(ssp?.live ? ssp.k1 : krw).toLocaleString()}원${sk < 1 ? ` (×${sk} · 이 길 ${CL.warmN}번 전)` : ''} · 손절 −${sz0.stopPct}% · 목표 +${sz0.targetPct}%${this.sspSayKo?.(ssp) || ''}`); // 🔧 v226.26 고침 1: 실제로 사는 금액 · ✂ 말

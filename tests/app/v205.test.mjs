@@ -211,7 +211,7 @@ test('⑤ 지킴: 새 매수 멈춤 · 브레이크(block) · 직접 주문 · �
   { const h = await go({}, { mode: 'hand' }); assert.equal(h.r.act, 'meet', '🔧 직접 주문 모드 → 코드 길만 막힘 → 즉시 회의로'); assert.equal(h.bought.length, 0); }
   { const f = await go({ fastIn: 'KRW-X' }); assert.equal(f.r.act, 'meet', '다른 매수 주문 중 → 즉시 회의로'); assert.equal(f.bought.length, 0); }
   assert.match((await go({ st: { kill: false, positions: [{ market: 'KRW-BTC' }], day: { trades: 0 }, pending: null, upBlock: {} } })).r.why, /이미 보유/, '코인이 막힌 건 안 삼');
-  mem.clear(); S.save(CS.key, stOf(5, 1)); S.save('newsLog', [{ m: 'KRW-BTC', s: '악재', at: now - 60e3 }]);
+  mem.clear(); S.save(CS.key, stOf(5, 1)); S.save('newsLog', [{ m: 'KRW-BTC', s: '악재', t: '비트코인 해킹 사고', at: now - 60e3 }]); // ⚠ v228 큰 악재(막음)만 막음
   { const x = eng(); assert.match((await x.e.csAct(sig(s), rOf(s), now)).why, /큰 악재 뉴스/); }
   assert.match((await go({ api: { warnings: async () => [{ market: 'KRW-BTC' }], orderbook: async () => [] } })).r.why, /빗썸 유의 종목/);
   assert.match((await go({ api: { warnings: async () => [], orderbook: async () => [{ orderbook_units: [{ ask_price: 102, bid_price: 100, ask_size: 1, bid_size: 1 }] }] } })).r.why, /호가 차이/);

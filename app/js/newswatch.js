@@ -13,6 +13,7 @@ import * as S from './store.js';
 import { warnRead } from './market.js'; // 🚨 v226.15 빗썸 유의 목록 (못 읽으면 닫힘)
 import { riskCrit, probFail, probWin } from './famcrit.js'; // 📋 v176 더 사게 하는 장치끼리 나눈 기준 · 켜진 뒤 시험 기간
 import { linkOk, linkSeen } from './links.js'; // 🔌 v170 불빛 · 📋 직무표 '데이터 못 받음'
+import { NEWS_FREED as SEV_FREED, NEWS_NOTBAD as SEV_NOTBAD, newsSevere } from './newssev.js'; // 🚫 v228 큰 악재(막음)·경고(막지 않음) 가르기
 
 // everyMin: 피드 훑는 간격 · freshMin: 이보다 오래된 기사는 새 소식 아님 · maxCoins: 코인이 이보다 많이 나오면 시황 모음 기사라 뺌
 // 채점: scoreMin 분 뒤 1분봉 한 번 (+30·+60분 가격 · 표준 스캘핑 출구 재시뮬) · maxAgeH 시간 지나도 못 하면 버림
@@ -29,8 +30,8 @@ export const KIND_KO = { listing: '상장', partner: '제휴', launch: '출시',
 // 🏷 제목 낱말로 종류 · 호재/악재 (악재가 이김: '상장 폐지' · '거래 지원 종료' · '상장 철회·연기' · '거래 중단'). '유의 종목 해제'는 상장 쪽 호재
 //  '자금 유출' · '순유출'(ETF 돈 흐름)은 해킹 유출이 아니라 시세 소식
 const W = {
-  freed: /(유의\s?종목|(투자|거래)\s?(유의|주의|경고)|거래\s?(지원\s?)?(일시\s?)?(중단|중지|정지))\s?(지정\s?)?해제/,
-  notBad: /(설문|여론|시장)\s?조사|(자금|순|유입\s?[·/,]?\s?)\s?유출/g,
+  freed: SEV_FREED,
+  notBad: SEV_NOTBAD,
   flow: /(자금|순)\s?유[입출]|유입\s?[·/,]?\s?유출/,
   notList: /비상장|상장(사|기업|지수|주식|회사)/g,
   bad: /해킹|탈취|유출|도난|상장\s?폐지|상폐|(상장|거래\s?지원)\s?(일시\s?)?(종료|철회|연기|무산|취소|보류|불발|실패|반대|중단|중지|정지)|거래\s?(일시\s?)?(중단|중지|정지)|유의\s?종목|(투자|거래)\s?(유의|주의|경고)|(입출금|출금|입금)\s?(일시\s?)?(중단|중지|정지)|소송|피소|조사|수사|고발|고소|기소|압수|제재|벌금|과징금|언락|락업\s?해제|대량\s?(매도|매각)|덤핑|파산|러그풀|사기|취약점|exploit|hack/i,
@@ -64,7 +65,7 @@ export function pickNew(articles, seen, match, now = Date.now()) {
     const ms = match(a.title);
     if (ms.length > NEWSW.maxCoins) continue; // 시황 모음 기사
     const c = classify(a.title);
-    for (const m of ms.filter(x => x !== 'KRW-BTC')) evs.push({ id, pub: a.at, m, t: String(a.title).slice(0, NEWSW.titleMax), k: c.k, s: c.s, src: a.source || '' });
+    for (const m of ms.filter(x => x !== 'KRW-BTC')) evs.push({ id, pub: a.at, m, t: String(a.title).slice(0, NEWSW.titleMax), k: c.k, s: c.s, ...(c.k === 'bad' ? { sev: newsSevere(a.title) ? 'block' : 'warn' } : {}), src: a.source || '' }); // 🚫 v228 sev: 큰 악재(막음)·경고(막지 않음) — 제목 전체로
   }
   return { evs, seen: { at: from, ids: ids.slice(-NEWSW.seenKeep) } };
 }
@@ -285,7 +286,7 @@ export const methods = {
     let warn = null;
     for (const v of evs) {
       const { k, s } = v, b = ob[v.m], ask = +b?.orderbook_units?.[0]?.ask_price, sp = bookImbalance(b)?.spreadPct, h = held.has(v.m);
-      const e = { id: v.id, at, pub: v.pub, m: v.m, k, s, t: v.t, px: ask > 0 ? ask : tp[v.m] || null, ...(ask > 0 ? { a: 1 } : {}), ...(h ? { held: 1 } : {}), ...(sp != null ? { sp } : {}) };
+      const e = { id: v.id, at, pub: v.pub, m: v.m, k, s, t: v.t, ...(v.sev ? { sev: v.sev } : {}), px: ask > 0 ? ask : tp[v.m] || null, ...(ask > 0 ? { a: 1 } : {}), ...(h ? { held: 1 } : {}), ...(sp != null ? { sp } : {}) };
       log.push(e);
       const name = this.names?.[v.m] || posName(v.m) || v.m.slice(4);
       if (h && s === '악재') { this.ui.say('NOVA', `🚨 보유 중인 ${name} 악재 기사: "${v.t}". 자동으로 팔지는 않아요. 직접 확인해 주세요.`); this.ui.alert?.(); continue; }

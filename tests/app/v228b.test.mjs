@@ -301,7 +301,9 @@ test('v226.8 그대로: broker·exitx·notify 는 한 글자도 안 바뀜 · �
     .map(l => l.replace(/^(\s*)else (this\.ui\.say\('WATCH')/, '$1$2')).join('\n');
   // 🎯 v228.13 유진 완화 매수(deskloose)가 엔진에 넣은 한 줄(일지에 dk.loose)도 빼고 비교
   const unDl = s => s.split('\n').filter(l => !/^\s*if \(pos\.dk\?\.loose\) trade\.dk = /.test(l)).join('\n');
-  const eng = unDl(unSq(unFt(unLc(read('app/js/engine.js'))))), old = at('app/js/engine.js');
+  // ⚠ v228 뉴스 경고 기록(hv·nwarn) 두 칸도 빼고 비교
+  const unNw = s => s.replace(' ...(b.hv ? { hv: 1 } : {}), ...(b.nw ? { nwarn: 1 } : {}),', '');
+  const eng = unNw(unDl(unSq(unFt(unLc(read('app/js/engine.js')))))), old = at('app/js/engine.js');
   assert.ok(eng.startsWith(old.slice(0, old.indexOf("export * from './engine-rules.js';"))), '앞부분 그대로');
   assert.equal(eng.replace("export const SRV_VIEW_MSG = '☁️ 서버가 매매 중 · 버튼은 서버로 보내요'; // ☁️ v228\n", '').slice(0, old.trimEnd().length), old.trimEnd(), '본문 그대로 (끝에 안전망만)');
   for (const f of ['engine', 'broker', 'store', 'bithumb', 'exitx', 'notify', 'main', 'srvhost'].map(x => `app/js/${x}.js`)) {
