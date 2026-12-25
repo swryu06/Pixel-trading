@@ -240,7 +240,7 @@ test('서버 앱 proto 2: ui 를 폰으로 (허용된 것만 · 키 가림 · re
   ui.say('ACE', `비밀 ${SEC.bithumbSecret} 입니다`); ui.render(); ui.result({ decision: 'BUY', market: 'KRW-XRP', calc: { big: 1 }, board: [1, 2] }); ui.stage('ACE', 2); ui.meetEnd({});
   assert.deepEqual(sent.map(f => f.d.f), ['say', 'result', 'stage', 'meetEnd'], 'render 는 안 보냄');
   assert.equal(JSON.stringify(sent).includes(SEC.bithumbSecret), false, '키 가림');
-  assert.deepEqual(sent[1].d.a[0], { decision: 'BUY', market: 'KRW-XRP' }, '계산·점수판 뺌');
+  { const r = sent[1].d.a[0]; assert.equal(r.decision, 'BUY'); assert.equal(r.market, 'KRW-XRP'); assert.equal(r.calc, undefined, '계산 뺌'); assert.deepEqual(r.board, [], '☁️ v228.7 점수판은 코인 줄만 (위 8줄)'); }
   assert.equal(tap.office.meet.on, true); assert.equal(tap.cnt.filter(x => x[1] === 'M').length, 1);
   const e = { cfg: { mode: 'live' }, st: { positions: [{ id: 'a', market: 'KRW-XRP', name: '리플', qty: 10, entry: 1000, stop: 980, target: 1050, openedAt: 5, via: 'meet' }], day: { realized: 10 }, kill: false, auto: null }, timer: 1, prices: {}, tick: async () => {}, equity: () => 1e6, reload() {}, toggleKill() { this.st.kill = !this.st.kill; }, start() { this.timer = 1; }, stop() { this.timer = null; } };
   const ls = memLS({ 'pt.srvHost': '1' }), out = [];
@@ -297,7 +297,7 @@ test('v226.8 그대로: broker·exitx·notify 는 한 글자도 안 바뀜 · �
     for (const w of ['lease.js', 'sync.js', 'takeover', 'fenceIntents', 'roLease', 'drainHold', 'tgPrime', 'syncTake']) assert.equal(s.includes(w), false, `${f}: ${w}`);
   }
   assert.equal(fs.existsSync(new URL('../../app/js/lease.js', import.meta.url)), false); assert.equal(fs.existsSync(new URL('../../app/js/sync.js', import.meta.url)), false);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.6';$/m);
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.7';$/m);
   for (const f of fs.readdirSync(new URL('../../app/js/', import.meta.url))) if (f.endsWith('.js')) assert.ok(sw.includes(`'js/${f}'`), f);
   assert.deepEqual(B.SECRET_KEYS, ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey', 'tgToken', 'tgChat', 'fenceTok']);
   for (const k of ['srvOn', 'srvSeq', 'dataUse', 'sosLog']) assert.ok(B.SKIP.has(k), k);

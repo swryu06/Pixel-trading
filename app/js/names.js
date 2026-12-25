@@ -33,3 +33,13 @@ export function shortLine(text) {
   if (first.length > SHORT_MAX) first = first.slice(0, SHORT_MAX - 1).trim() + '…';
   return first.length >= clean.length ? (clean.length <= SHORT_MAX ? null : clean.slice(0, SHORT_MAX - 1).trim() + '…') : first;
 }
+
+// 🗣 기록 거르기 (main.js 기록 탭): 토론 = 강혁·동헌·도현 + ☁️ v228.7 승우 결재 (회의가 승우 판정까지 이어서 보이게)
+//  에이전트 = SYS 빼고 토론 직원 빼고 · 승우는 에이전트에도 (예전처럼)
+export const DEBATE_WHO = Object.freeze(new Set(['BULL', 'BEAR', 'ZEN', 'ACE']));
+export const BOTH_WHO = Object.freeze(new Set(['ACE']));
+export function logPassOf(filter, who) {
+  if (filter === 'all') return true;
+  if (filter === 'debate') return DEBATE_WHO.has(who);
+  return who !== 'SYS' && (BOTH_WHO.has(who) || !DEBATE_WHO.has(who));
+}

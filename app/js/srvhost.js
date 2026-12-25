@@ -17,7 +17,7 @@ export const PROTO = 2;
 export const OFF_MSG = '☁️ 서버 모드가 꺼져 있어요';
 // 폰으로 보내는 사무실 그림 (나머지 render·recap·log 는 안 보냄)
 export const UI_FWD = Object.freeze(['say', 'busy', 'stage', 'fx', 'alert', 'toss', 'gather', 'levels', 'sellMeet', 'meetEnd', 'consensus', 'consensusAll', 'note', 'popup', 'wake', 'autoStopped', 'autoDone', 'deskSig', 'result']);
-export const EMIT = Object.freeze({ argMax: 8192, cnAllMax: 4000, stMs: 250, cntMs: 24 * 3600e3, cntMax: 300, eqMs: 30e3, eqPct: 0.001 });
+export const EMIT = Object.freeze({ argMax: 8192, cnAllMax: 4000, resMax: 3000, resRows: 8, stMs: 250, cntMs: 24 * 3600e3, cntMax: 300, eqMs: 30e3, eqPct: 0.001 });
 // 🔧 v228 5회차: eq(자산 추정)는 시세마다 바뀜 → 250ms 마다 보내지 않음 (폰은 시세로 직접 계산 · LTE·링·백업 아낌)
 // 다른 것이 바뀌었거나 · 30초 지났거나 · 0.1% 넘게 움직였을 때만
 export function eqDue(eq, lastEq, lastAt, t, others) {
@@ -133,8 +133,22 @@ export function makeEmit({ send = s => globalThis.__ptEmit?.(s), secrets = () =>
     } catch { return false; }
   };
 }
-// result: 계산·점수판은 빼고 (크기)
-const resultLite = r => (r && typeof r === 'object' ? { decision: r.decision, market: r.market, name: r.name, need: r.need, regime: r.regime } : null);
+// result: 계산은 빼고 (크기) · ☁️ v228.7 점수판 위 8줄만 {market,name,total,ai0} (폰 차트 탭 '후보' 칩 · 최근 분석 후보)
+//  sat: 서버 시각 (폰이 더 새 것만 씀) · EMIT.resMax 안으로 아래 줄부터 뺌 (runner 는 ui 'result' 의 점수판을 버림 → 폰엔 st 'res' · snap office.res 로 감)
+export const resBytes = o => new TextEncoder().encode(JSON.stringify(o)).length; // 한글 이름은 글자당 3바이트
+const finN = v => (Number.isFinite(+v) && v !== null && v !== '' ? +v : null);
+export function resultLite(r, at = Date.now()) {
+  if (!r || typeof r !== 'object') return null;
+  const s = v => (typeof v === 'string' ? redact(v).slice(0, 30) : null);
+  const rows = (Array.isArray(r.board) ? r.board : []).filter(b => b && MKT_RE.test(String(b.market || ''))).slice(0, EMIT.resRows).map(b => ({
+    market: b.market, name: (s(b.name) || b.market.slice(4)), total: Math.round((finN(b.total) ?? 0) * 100) / 100, ...(b.ai0 ? { ai0: 1 } : {}),
+  }));
+  const o = { decision: s(r.decision), market: MKT_RE.test(String(r.market || '')) ? r.market : null, name: s(r.name), need: finN(r.need), regime: s(r.regime), sat: +at || 0, board: rows };
+  if (finN(r.needBase) != null) o.needBase = finN(r.needBase);
+  if (r.pre || r.reason === 'precheck') o.pre = {};
+  while (resBytes(o) > EMIT.resMax && o.board.length) o.board = o.board.slice(0, -1);
+  return o;
+}
 // ui 를 감싸서 원래 일을 한 뒤 폰으로도 보냄 · office: 지금 사무실 상태 (snap 용) · cnt: 24시간 회의·매수·매도·알림 [[at,k]]
 // ☁️ v228.5 합의 카드 데이터 → 폰 (cnClean 모양 · 서버 runner 가 4096 넘는 합의를 버리므로 EMIT.cnAllMax 4000 안으로 아래 후보부터 뺌 · 글은 가림)
 export function cnLite(d) {
@@ -156,9 +170,10 @@ export function wrapUi(ui, emit, { now = () => Date.now(), office = { meet: null
         else if (f === 'meetEnd') { cnt.push([now(), 'M']); }
         else if (f === 'alert') { cnt.push([now(), 'A']); }
         if (cnt.length > EMIT.cntMax) cnt.splice(0, cnt.length - EMIT.cntMax);
-        let args = f === 'result' ? [resultLite(a[0])] : f === 'consensusAll' ? [cnLite(a[0])] : a.map(x => cleanArg(x));
+        let args = f === 'result' ? [resultLite(a[0], now())] : f === 'consensusAll' ? [cnLite(a[0])] : a.map(x => cleanArg(x));
         // ☁️ v228.5 합의 카드: 크면 버리지 않고 아래 후보부터 줄임 · 새 페이지·다시 이음(snap)용으로 마지막 것을 기억 · 회의 결과(meetEnd)를 붙여 둠
         if (f === 'consensusAll') { if (!args[0]) return r; office.cn = args[0]; }
+        if (f === 'result' && args[0]) office.res = args[0]; // ☁️ v228.7 폰 차트 탭 후보 · 새 페이지·다시 이음(snap)용
         if (f === 'meetEnd' && a[0] && typeof a[0] === 'object') { const o = a[0], at = +o.at || now(), rr = String(o.r ?? o.reason ?? '').slice(0, 20); if (rr) office.lo = { at, r: rr }; if (office.cn?.wv && office.cn.at <= at) office.cn = cnClean({ ...office.cn, out: { ...cleanArg(o), at, r: rr } }) || office.cn; }
         emit({ t: 'ui', d: { f, a: args } });
       } catch { /* 그림만 */ }
@@ -190,6 +205,9 @@ export function waitsOf(ws) {
     by: String(w.by || '').slice(0, 12), expiresAt: f(w.expiresAt), upPct: f(w.upPct), dropPct: f(w.dropPct),
   }));
 }
+export function watchOf(w) {
+  return (Array.isArray(w?.coins) ? w.coins : []).filter(c => c && MKT_RE.test(String(c.m || ''))).slice(0, 6).map(c => ({ m: c.m, name: String(c.name || c.m.slice(4)).slice(0, 30) }));
+}
 export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = false } = {}) {
   const st = engine?.st || {}, cfg = engine?.cfg || {}, day = st.day || {};
   const d = kstDay(now), td = (trades || []).filter(t => t && t.mode === cfg.mode && Number.isFinite(t.pnl) && kstDay(Date.parse(t.at) || 0) === d);
@@ -199,6 +217,7 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     run: { on: !!engine?.timer, auto: !!st.auto?.on, kill: !!st.kill, noBuy: !!st.kill, exitOnly: !!exitOnly, mode: ['live', 'hand'].includes(cfg.mode) ? cfg.mode : 'paper' },
     // 🔧 z1회차: d·t·ai = 서버 하루 장부 (날짜 · 매수 수 · AI 비용) → 끄기 뒤 폰이 이어받음 (하루 손실 한도·하루 매매 수가 같은 날 0 부터 다시 열리지 않게)
     day: { d: typeof day.date === 'string' ? day.date : '', t: Math.round(+day.trades || 0), ai: Math.round(+day.aiKRW || 0), real: Math.round(+day.realized || 0), start: Math.round(+day.startEquity || 0), ...laneDay(day), ln: lnDay(day), carry: Math.round(+day.carry || 0), ...(reDayOf(st, typeof day.date === 'string' ? day.date : '') ? { re: reDayOf(st, day.date) } : {}), n: td.length, w: td.filter(t => t.pnl > 0).length, sum: Math.round(td.reduce((a, t) => a + t.pnl, 0)) },
+    wc: watchOf(st.watch), // ☁️ v228.7 시완(SIM)이 훑은 코인 → 폰 차트 탭 SIM 칩 (예전엔 폰에 남은 옛 코인)
     wt: waitsOf(st.waits), // ☁️ v228.4 대기 작전 (차트 탭 대기 목록·차트 선용 · 보기만)
     eq: nn(eq, 0), cash: nn(st.cash, 0), intents: (st.orderIntents || []).length, down: engine?.down ? String(engine.down.why || engine.down.msg || '빗썸 연결 문제').slice(0, 120) : '',
   };
@@ -811,7 +830,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
       const cut = t - EMIT.cntMs;
       return {
         ...sl,
-        office: { meet: tap.office.meet, stage: tap.office.stage, busy: [...tap.office.busy], sell: !!tap.office.sell, ...(tap.office.cn ? { cn: tap.office.cn } : {}), ...(tap.office.lo ? { lo: tap.office.lo } : {}) }, // ☁️ v228.5 합의 카드·마지막 회의 결과 // 폰이 안 쓰는 대화·데스크 글은 뺌 (LTE)
+        office: { meet: tap.office.meet, stage: tap.office.stage, busy: [...tap.office.busy], sell: !!tap.office.sell, ...(tap.office.cn ? { cn: tap.office.cn } : {}), ...(tap.office.lo ? { lo: tap.office.lo } : {}), ...(tap.office.res ? { res: tap.office.res } : {}) }, // ☁️ v228.7 마지막 회의 후보(res) // ☁️ v228.5 합의 카드·마지막 회의 결과 // 폰이 안 쓰는 대화·데스크 글은 뺌 (LTE)
         cnt: tap.cnt.filter(x => x[0] > cut).slice(-EMIT.cntMax),
         mism: Object.keys(mism),
       };
@@ -822,6 +841,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
   const loop = () => {
     try {
       const sl = stSlice(engine, { trades: trades(), now: now(), exitOnly: !!drained }), d = {};
+      if (tap.office.res) sl.res = tap.office.res; // ☁️ v228.7 회의 후보 → 폰 (runner 가 ui 'result' 의 점수판을 버려서 st 로 · 바뀔 때만)
       for (const k of Object.keys(sl)) { if (k === 'eq') continue; const j = JSON.stringify(sl[k]); if (last[k] !== j) { d[k] = sl[k]; last[k] = j; } }
       { const t = now(), j = JSON.stringify(sl.eq); if (last.eq !== j && eqDue(sl.eq, lastEqV, lastEqAt, t, Object.keys(d).length > 0)) { d.eq = sl.eq; last.eq = j; lastEqV = sl.eq; lastEqAt = t; } }
       const pm = new Map((engine.st?.positions || []).map(p => [p.id ?? p.market, p]));
