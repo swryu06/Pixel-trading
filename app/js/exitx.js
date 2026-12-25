@@ -195,8 +195,8 @@ export const methods = {
       return id;
     } catch { return null; }
   },
-  // 매도 체결 뒤: 실제 체결 평균 (실전만 · 가상은 그때 매수 1호가)
-  lsAfter(id, f) { const p = id && LSP.get(id); if (p && f?.avg > 0 && !p.ref) p.ref = +f.avg; if (p && f?.ls) p.real = f.ls; },
+  // 매도 체결 뒤: 실제 체결 평균 (실전만 · 가상은 그때 매수 1호가) · 🛡 v228.13 지훈이 지정가로 판 것(ex lim)은 그림자 증명에 안 섞음
+  lsAfter(id, f) { const p = id && LSP.get(id); if (p && f?.ex?.sty === 'lim' && !p.live) { LSP.delete(id); return; } if (p && f?.avg > 0 && !p.ref) p.ref = +f.avg; if (p && f?.ls) p.real = f.ls; },
   // 실시간 체결 한 건 (onRtTick)
   lsSee(m, px, ab, at = Date.now()) {
     if (!LSP.size) return;
@@ -241,13 +241,14 @@ export async function limitSellFlow(api, { market, qty, ask, bid, stop = 0, fmtV
   if (!od?.uuid) return null;
   const t0 = now();
   let x = null, cut = '';
-  while (now() - t0 < XX.lsWaitMs) {
+  const waitMs = o.waitMs > 0 ? +o.waitMs : XX.lsWaitMs, cutAt = o.cutPx > 0 ? +o.cutPx : stop > 0 ? stop * (1 + XX.lsStopPad / 100) : 0; // 🛡 v228.13 지훈: 기다리는 시간 · 바로 시장가로 바꿀 값 (추적 익절은 본전 위 선 · 없으면 손절선 +0.2%)
+  while (now() - t0 < waitMs) {
     await sleep(XX.lsStepMs);
     try { x = await api.order(od.uuid); } catch { x = null; }
     if (x?.state === 'done') break;
     const p = +pxNow();
     if (!(p > 0)) { cut = 'nopx'; break; } // 🔧 v211 검사: 지금 값을 모르면 손절선 근처 취소를 못 함 → 바로 취소·시장가
-    if (stop > 0 && p <= stop * (1 + XX.lsStopPad / 100)) { cut = 'stop'; break; }
+    if (cutAt > 0 && p <= cutAt) { cut = 'stop'; break; }
   }
   if (x?.state !== 'done') {
     // 🔧 v211 검사: 취소가 확인(done·cancel)될 때까지 다시 취소·다시 읽기 · 끝내 확인 못 하면 '주문이 아직 걸려 있을 수 있음'(lsOpen) → 잔고로 판 것으로 보지 않음

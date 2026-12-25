@@ -3,6 +3,8 @@ import { fmtVol } from './bithumb.js';
 import { bookNow } from './book.js'; // 📖🔬 v200 보낼 때 1호가
 import { XL } from './risk.js'; // 💸 v211B 실전 스위치
 import { limitSellFlow, LS_WHY } from './exitx.js'; // 💸 v211B 지정가 먼저 매도
+import { EP, bookOf, buyLine, sellLine, exNote, pickBuy as pickBuy0 } from './execpick.js'; // 🧑‍💼🛡 v228.13 주문 방식 고르기
+import { tickOf } from './wall.js';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 // 💱 지정가 먼저: 최우선 매도호가에 지정가로 걸고, 약 5초 안에 다 안 사지면 취소 → 남은 돈은 시장가 (실전만)
@@ -148,6 +150,18 @@ export class Broker {
     if (!this.live) {
       if (plan.maker?.step && typeof plan.maker.paperFill === 'function') { const g = await this._paperStep(market, plan.maker, plan); price = g.px; const fill = price * (1 + this.cfg.slippagePct / 100), qty = krw * (1 - this.cfg.feePct / 100) / fill; st.cash = (st.cash ?? this.cfg.capitalKRW) - krw; return { qty, avg: fill, cost: krw, fee: krw * this.cfg.feePct / 100, mk: { T: plan.maker.T, skip: true, ent: g.ent, rp: g.rp }, ...(ref ? { ref } : {}) }; } // 🎯 v225 모의 단계별 매수
       else if (plan.maker?.skip && typeof plan.maker.paperFill === 'function') { let ok = false; try { ok = !!(await plan.maker.paperFill()); } catch { ok = false; } if (!ok) throw noFill(Object.assign(new Error(`매수호가 ${plan.maker.T}초 대기에 안 사져서 사지 않았어요`), { makerMiss: true })); } // 🔧 v212 검사: 모의 지정가도 매수호가 아래 체결이 찍혀야 사짐
+      else if (this._exOn() && typeof this.paperBuy === 'function') { // 🧑‍💼 v228.13 모의도 같은 방식 (실시간 호가·시세가 신선할 때만 · 아니면 예전 바로 체결)
+        const b0 = bookNow(market), pk = b0 ? await this._exPick(market, krw, price, plan, bookOf(b0)) : null;
+        let g = null; if (pk && (pk.sty === 'lim' || pk.sty === 'split')) { try { g = await this.paperBuy(market, krw, pk); } catch { g = null; } }
+        if (g) {
+          this._exSay('ACE', buyLine(plan.name || market.slice(4), pk));
+          if (g.miss) { this._exSay('ACE', `🧑‍💼 승우: ${plan.name || market.slice(4)} ${g.miss}`); exNote('buy', pk.sty, pk.ask, pk.ask, { skip: 1, m: market }); throw noFill(Object.assign(new Error(`🧑‍💼 ${g.miss} (모의)`), { makerMiss: true, why: g.miss })); }
+          const k = g.part > 0 && g.part < 1 ? g.part : 1, spend = Math.floor(krw * k), qty = spend * (1 - this.cfg.feePct / 100) / g.px;
+          st.cash = (st.cash ?? this.cfg.capitalKRW) - spend;
+          exNote('buy', pk.sty, pk.ask, g.px, { share: g.lq, skip: k < 1 ? 1 : 0, m: market });
+          return { qty, avg: g.px, cost: spend, fee: spend * this.cfg.feePct / 100, ex: { sty: pk.sty, ask: pk.ask, bid: pk.bid, ...(pk.T ? { T: pk.T } : {}), share: g.lq || 0 }, ...(ref ? { ref } : {}) };
+        }
+      }
       const fill = price * (1 + this.cfg.slippagePct / 100);
       const qty = krw * (1 - this.cfg.feePct / 100) / fill;
       st.cash = (st.cash ?? this.cfg.capitalKRW) - krw;
@@ -158,11 +172,15 @@ export class Broker {
     let acc; try { acc = await this.api.accounts(); } catch (e) { throw noFill(e); } // 주문 전 잔고 (못 읽으면 사지 않음)
     await this._lastNo(market, plan); // 🔧 v222 잔고를 읽는 사이도 (보내기 바로 앞)
     const ob0 = bookNow(market); // 🔬 v200 보낼 때 1호가
+    // 🧑‍💼 v228.13 코드 승우: 주문 방식 (빗썸 호가 1~3호가 · 못 고르면 예전 길) · 주문 기록 전에 고름
+    let pk = null;
+    if (this._exOn() && this.api.buyLimit && !(plan.maker && this.cfg.limitBuy !== false)) { const ob = await this._obRead(market); pk = ob ? await this._exPick(market, krw, price, plan, ob) : null; if (pk && !['mkt', 'lim', 'split'].includes(pk.sty)) pk = null; }
     const it = this._intent(st, { side: 'bid', market, krw, price, posId: plan.posId || null, stopPct: plan.stopPct, targetPct: plan.targetPct, scalp: !!plan.scalp, name: plan.name || '', ...intentX(plan), coinBefore: bal(acc, market.slice(4)), krwBefore: bal(acc, 'KRW') });
     try {
       let r = null;
       const seen = {}; // 📏 측정용: 지정가 걸 때 읽은 1호가 (조회 추가 없음)
-      if (plan.maker?.step && this.cfg.limitBuy !== false && this.api.buyLimit) r = await this._stepBuy(market, krw, it, seen, plan.maker, plan); // 🎯 v225 유진 단계별 매수
+      if (pk) r = await this._exBuy(market, krw, it, seen, pk, plan); // 🧑‍💼 v228.13
+      else if (plan.maker?.step && this.cfg.limitBuy !== false && this.api.buyLimit) r = await this._stepBuy(market, krw, it, seen, plan.maker, plan); // 🎯 v225 유진 단계별 매수
       else if (plan.maker && this.cfg.limitBuy !== false && this.api.buyLimit) r = await this._makerBuy(market, krw, it, seen, plan.maker, px0, plan); // 💱 v173 매수호가 대기 (증명된 보통 회의 매수만)
       else if (this.cfg.limitBuy !== false && this.api.buyLimit) r = await this._limitFirst(market, krw, it, seen, plan);
       r ||= await this._marketBuy(market, krw);
@@ -182,6 +200,62 @@ export class Broker {
       if (f) return f;
       throw noFill(new Error(`주문 결과를 확인해 보니 사지지 않았습니다 (${e.message})`));
     }
+  }
+  // ── 🧑‍💼🛡 v228.13 주문 방식 고르기 (⚙ execPick · 엔진이 pickBuy·pickSell 고리를 달았을 때만 · 없거나 끄면 예전 길 그대로) ──
+  _exOn() { return this.cfg.execPick !== false && typeof this.pickBuy === 'function'; }
+  _exSay(who, text) { try { if (text) this.exSay?.(who, text); } catch { /* 말만 */ } }
+  async _exPick(market, krw, price, plan, ob) { try { return (await this.pickBuy(market, krw, price, plan, ob)) || null; } catch { return null; } }
+  // 빗썸 호가 1~3호가 (조회 1번) → bookOf · 못 읽으면 null
+  async _obRead(market) { try { const [ob] = await this.api.orderbook(market); return bookOf(ob); } catch { return null; } }
+  // 고른 방식대로 매수 (주문 기록 it 은 이미 있음 · 결과 모름은 그대로 throw → 잔고로 전체를 맞춤)
+  async _exBuy(market, krw, it, seen, pk, plan = {}) {
+    const nm = plan.name || market.slice(4);
+    this._exSay('ACE', buyLine(nm, pk));
+    let r;
+    try {
+      if (pk.sty === 'split') r = await this._splitBuy(market, krw, it, seen, pk, plan);
+      else if (pk.sty === 'lim') r = (await this._makerBuy(market, krw, it, seen, { T: pk.T, skip: false, inside: !!pk.inside }, pk.ask, { ...plan, maxMove: EP.runCap, up: 1 })) || await this._marketBuy(market, krw); // 지정가를 못 걸면(최소 주문 밑 등) 시장가
+      else r = (pk.thin ? await this._limitFirst(market, krw, it, seen, plan) : null) || await this._marketBuy(market, krw); // 1호가가 얇으면 매도호가 지정가로 미끄러짐을 막고 남은 돈 시장가
+    } catch (e) {
+      if (/움직여 사지 않았어요/.test(String(e?.message))) { this._exSay('ACE', `🧑‍💼 승우: ${nm} 기다리는 사이 값이 올라 안 삼 (+${EP.runCap}% 넘음)`); exNote('buy', pk.sty, pk.ask, pk.ask, { skip: 1, m: market }); }
+      throw e;
+    }
+    const lq = r.mk ? +r.mk.qty || 0 : r.ex ? +r.ex.lq || 0 : 0, moved = r.mk?.moved || r.ex?.moved || 0;
+    if (moved) this._exSay('ACE', `🧑‍💼 승우: ${nm} 기다리는 사이 +${moved}% 올라 남은 돈은 안 삼 (산 만큼만)`);
+    const share = r.qty > 0 ? +(lq / r.qty).toFixed(2) : 0;
+    r.ex = { ...(r.ex || {}), sty: pk.sty, ask: pk.ask, bid: pk.bid, ...(pk.T ? { T: pk.T } : {}), ...(pk.n ? { n: pk.n } : {}), ...(pk.inside ? { px: 'in' } : {}), lq, share, ...(moved ? { moved } : {}) };
+    delete r.mk; // 매수호가 대기 증명(v173) 기록과 섞이지 않게 (maker·desk 길만 mk)
+    exNote('buy', pk.sty, pk.ask, r.avg, { share, skip: moved ? 1 : 0, m: market });
+    return r;
+  }
+  // 나눠 사기: n 조각 · 조각마다 호가를 다시 읽어 같은 규칙 · 첫 매도호가보다 +0.3% 넘게 오르면 멈춤 · 주문 직전 재확인
+  async _splitBuy(market, krw, it, seen, pk, plan = {}) {
+    const n = Math.max(2, pk.n || 2), slice = Math.floor(krw / n), T = Math.min(pk.T || EP.splitT, EP.splitT), cap = pk.ask * (1 + EP.runCap / 100), zz = this._sleep || sleep;
+    if (it) { it.maker = 1; it.mkT = Math.ceil(n * (T + 12) + (n - 1) * EP.splitGapMs / 1e3); this._save(); } // 💾 앱이 다시 켜져도 모든 조각을 내 주문으로 찾게
+    const a = { qty: 0, funds: 0, fee: 0, cost: 0, lq: 0 };
+    let uuid = null, stop = '', moved = 0;
+    for (let i = 0; i < n; i++) {
+      const left = Math.floor(krw - a.cost), want = i === n - 1 ? left : Math.min(slice, left);
+      if (want < LIMIT_BUY.minKRW) break;
+      let q = pk.first || null;
+      if (i) {
+        await zz(EP.splitGapMs);
+        const ob = await this._obRead(market);
+        if (!ob) { stop = '호가 모름'; break; }
+        if (ob.ask > cap * (1 + 1e-12)) { moved = +((ob.ask / pk.ask - 1) * 100).toFixed(2); stop = 'run'; break; }
+        try { await this._lastNo(market, plan); } catch (e) { if (!a.qty) throw e; stop = 'last'; break; }
+        q = pickBuy0({ krw: want, ob, plan: {}, noSplit: true });
+      }
+      let r;
+      try {
+        if (q?.sty === 'lim') r = (await this._makerBuy(market, want, it, i ? null : seen, { T: Math.min(q.T || T, EP.splitT), skip: false, inside: !!q.inside }, pk.ask, { ...plan, maxMove: EP.runCap, up: 1 })) || await this._marketBuy(market, want);
+        else r = (await this._limitFirst(market, want, it, i ? null : seen, plan)) || await this._marketBuy(market, want);
+      } catch (e) { if (e.unknown || !a.qty) throw e; stop = String(e?.message || e); break; }
+      a.qty += r.qty; a.funds += r.avg * r.qty; a.fee += r.fee; a.cost += r.cost; a.lq += r.mk ? +r.mk.qty || 0 : 0; uuid ||= r.uuid;
+      if (r.mk?.moved) { moved = r.mk.moved; stop = 'run'; break; }
+    }
+    if (!a.qty) throw new Error(`나눠 사기에 안 사짐 (${stop || '안 사짐'})`);
+    return { qty: a.qty, avg: a.funds / a.qty, cost: a.cost, fee: a.fee, uuid, ex: { lq: a.lq, ...(moved ? { moved } : {}), ...(stop && stop !== 'run' ? { cut: stop } : {}) } };
   }
   // 🔧 v222 주문 직전 마지막 확인 (엔진 preOrder: 새 매수 멈춤 · 브레이커 · 하루 손실 · 오토 한도) · 막히면 안 산 것(nofill · bookSkip → 횟수 돌려줌)
   async _lastNo(market, plan = {}) {
@@ -259,10 +333,11 @@ export class Broker {
       bid = +u?.bid_price; ask = +u?.ask_price;
       if (!(bid > 0) || !(ask >= bid)) return this._limitFirst(market, krw, it, seen);
       if (seen) Object.assign(seen, { ask, bid });
+      if (mk.inside) { const t = tickOf(bid), p = +(bid + t).toFixed(Math.max(0, -Math.floor(Math.log10(t) + 1e-9))); if (p < ask) bid = p; } // 🧑‍💼 v228.13 호가가 넓으면 한 칸 위 (여전히 매도호가 아래)
       vol = Math.floor(krw / (1 + this.cfg.feePct / 100) / bid * 1e8) / 1e8;
       if (!(vol * bid >= LIMIT_BUY.minKRW)) return this._limitFirst(market, krw, it, seen);
     } catch { return this._limitFirst(market, krw, it, seen); }
-    if (it) { addLim(it, { price: bid, vol }); it.maker = 1; it.mkT = mk.T; this._save(); }
+    if (it) { addLim(it, { price: bid, vol }); it.maker = 1; it.mkT = Math.max(+it.mkT || 0, +mk.T || 0); this._save(); } // 🧑‍💼 v228.13 나눠 사기: 이미 넓힌 창은 줄이지 않음
     try { o = await this.api.buyLimit(market, bid, vol); }
     catch (e) { if (unknownErr(e)) throw unk(e); return this._limitFirst(market, krw, it, seen); } // 거절이면 지금 방식 · 결과를 모르면 잔고로
     if (!o?.uuid) return this._limitFirst(market, krw, it, seen);
@@ -284,7 +359,7 @@ export class Broker {
     if (rest >= LIMIT_BUY.minKRW && price0 > 0 && mvLim > 0) {
       let a2 = 0;
       try { const [ob2] = await this.api.orderbook(market); a2 = +ob2?.orderbook_units?.[0]?.ask_price; } catch { /* 못 읽으면 아래 지정가가 다시 읽음 */ }
-      const mv = a2 > 0 ? Math.abs(a2 / price0 - 1) * 100 : 0;
+      const mv = a2 > 0 ? (plan?.up ? a2 / price0 - 1 : Math.abs(a2 / price0 - 1)) * 100 : 0; // 🧑‍💼 v228.13 up: 오른 쪽만 (내려가면 마저 삼)
       if (mv > mvLim) {
         if (!a.qty) throw new Error(`매수호가 ${mk.T}초 기다리는 사이 ${mv.toFixed(2)}% 움직여 사지 않았어요`);
         if (a.cost >= BUY_DUST.minKRW) return { qty: a.qty, avg: a.funds / a.qty, cost: a.cost, fee: a.fee, uuid: o.uuid, mk: { T: mk.T, skip: !!mk.skip, bid, qty: a.qty, share: 1, moved: +mv.toFixed(2) } };
@@ -441,6 +516,17 @@ export class Broker {
   //  opt.pxNow(m): 💸 호가가 신선하지 않을 때 쓸 지금 값 (엔진의 실시간 체결가·시세) · 둘 다 없으면 지정가를 안 걸고 바로 시장가
   async sell(st, pos, price, why = '', opt = {}) {
     if ((pos.mode || this.cfg.mode) !== 'live') {
+      if (this._exOn() && typeof this.pickSell === 'function' && typeof this.paperSell === 'function') { // 🛡 v228.13 모의도 같은 방식 (실시간 호가·시세가 신선할 때만)
+        let sk = null; try { sk = this.pickSell(pos, why, price) || null; } catch { sk = null; }
+        let g = null; if (sk?.sty === 'lim') { try { g = await this.paperSell(pos, sk); } catch { g = null; } }
+        if (sk) this._exSay('WATCH', sellLine(pos.name || pos.market.slice(4), g || sk.sty !== 'lim' ? sk : { ...sk, sty: 'mkt' }));
+        if (g?.px > 0) {
+          const gross = pos.qty * g.px, fee = gross * this.cfg.feePct / 100;
+          st.cash = (st.cash ?? this.cfg.capitalKRW) + gross - fee;
+          const b0 = bookNow(pos.market); if (b0?.bid > 0) exNote('sell', 'lim', b0.bid, g.px, { share: g.lq || 0, m: pos.market });
+          return { proceeds: gross - fee, avg: g.px, fee, qty: pos.qty, ex: { sty: 'lim', T: sk.T, share: g.lq || 0, ...(g.cut ? { cut: g.cut } : {}) } };
+        }
+      }
       const fill = price * (1 - this.cfg.slippagePct / 100);
       const gross = pos.qty * fill; const fee = gross * this.cfg.feePct / 100;
       st.cash = (st.cash ?? this.cfg.capitalKRW) + gross - fee;
@@ -448,6 +534,7 @@ export class Broker {
     }
     let acc = await this.api.accounts();
     let have = bal(acc, pos.market.slice(4));
+    const sk = this._exOn() && typeof this.pickSell === 'function' ? (() => { try { return this.pickSell(pos, why, price) || null; } catch { return null; } })() : null; // 🛡 v228.13 지훈: 매도 방식
     // 지난 매도의 결과를 몰랐으면: 그때보다 코인이 줄었으면 팔린 것으로 기록 (다시 팔지 않음)
     const old = pos.id && this.leftover(st).find(x => x.side === 'ask' && x.posId === pos.id);
     let lockQ = 0; // 🔧 v222 아직 걸려 있을 수 있는 지난 지정가 양 (이번엔 안 팖 · 기록은 남겨 다음에 맞춤)
@@ -479,12 +566,19 @@ export class Broker {
       // 💸 v211B 지정가 먼저 매도: 증명된 뒤(XL.limit)만 · 급하지 않은 매도만 (목표가·20분 점검·절반 익절 · 손절·60분·반납·유의 아님) · 못 걸면 예전 시장가
       // 🔧 v211 검사: 지금 값은 신선한 1호가 → 없으면 엔진의 실시간 체결가·시세 (손절선 근처 취소가 꺼지지 않게) · 그것도 없으면 지정가 안 검
       const pxNow = () => bookNow(pos.market)?.bid || +opt?.pxNow?.(pos.market) || 0;
-      if (!lockQ && XL.limit && this.cfg.limitSell !== 'off' && LS_WHY.has(why) && this.api.sellLimit && ob0?.ask > 0 && ob0?.bid > 0 && pxNow() > 0) {
-        const r = await limitSellFlow(this.api, { market: pos.market, qty, ask: ob0.ask, bid: ob0.bid, stop: +pos.stop || 0, fmtVol }, { unknownErr, waitFill: async u => { const w = await this._waitFill(u); if (!fin(w)) throw unk(new Error(`시장가 매도가 끝난 걸 확인 못 했어요 (상태 ${w.state})`)); return { vol: w.vol, funds: w.funds, fee: w.fee }; }, pxNow });
+      // 🛡 v228.13 지훈이 고름 (⚙ 주문 방식 고르기 켬): 익절류(수익)만 지정가 · 손절·급한 매도는 늘 바로 시장가 · 끄면 예전 💸 증명 스위치
+      const useLim = sk ? sk.sty === 'lim' : (XL.limit && this.cfg.limitSell !== 'off' && LS_WHY.has(why));
+      const obL = useLim && !lockQ && !(ob0?.ask > 0 && ob0?.bid > 0) && sk ? await this._obRead(pos.market) : null; // 실시간 호가가 낡았으면 한 번 조회
+      const obS = ob0?.ask > 0 && ob0?.bid > 0 ? ob0 : obL;
+      const limGo = !lockQ && useLim && this.api.sellLimit && obS?.ask > 0 && obS?.bid > 0 && pxNow() > 0;
+      if (sk) this._exSay('WATCH', sellLine(pos.name || pos.market.slice(4), limGo ? sk : { ...sk, sty: 'mkt' }));
+      if (limGo) {
+        const r = await limitSellFlow(this.api, { market: pos.market, qty, ask: obS.ask, bid: obS.bid, stop: +pos.stop || 0, fmtVol }, { unknownErr, waitFill: async u => { const w = await this._waitFill(u); if (!fin(w)) throw unk(new Error(`시장가 매도가 끝난 걸 확인 못 했어요 (상태 ${w.state})`)); return { vol: w.vol, funds: w.funds, fee: w.fee }; }, pxNow, ...(sk ? { waitMs: sk.T * 1e3, cutPx: +sk.cut || 0 } : {}), ...(this._sleep ? { sleep: this._sleep } : {}), ...(this._now ? { now: this._now } : {}) });
         if (r && r.vol > 0) {
           this._done(st, it);
-          const avg = r.funds / r.vol, ls = { fill: r.lim.vol > 0 ? 1 : 0, imp: +((avg / ob0.bid - 1) * 100).toFixed(3), L: r.lim.L, cut: r.lim.cut };
-          const f = this._shift(st, pos.market, { proceeds: r.funds - r.fee, avg, fee: r.fee, qty: r.vol, uuid: r.uuid, ob: { bid: ob0.bid, ask: ob0.ask }, ls });
+          const avg = r.funds / r.vol, ls = { fill: r.lim.vol > 0 ? 1 : 0, imp: +((avg / obS.bid - 1) * 100).toFixed(3), L: r.lim.L, cut: r.lim.cut };
+          if (sk) exNote('sell', 'lim', obS.bid, avg, { share: +(r.lim.vol / r.vol).toFixed(2), m: pos.market });
+          const f = this._shift(st, pos.market, { proceeds: r.funds - r.fee, avg, fee: r.fee, qty: r.vol, uuid: r.uuid, ob: { bid: obS.bid, ask: obS.ask }, ls, ...(sk ? { ex: { sty: 'lim', T: sk.T, share: +(r.lim.vol / r.vol).toFixed(2), ...(r.lim.cut ? { cut: r.lim.cut } : {}) } } : {}) });
           // 🔧 v211 검사: 일부만 팔리고 남은 양이 최소 주문 밑(찌꺼기)이면 전량 판 것으로 (찌꺼기는 지금 값으로 셈 · 예전 '수동 정리' 와 같은 값) → 원래 이유(목표가·익절)로 기록
           if (r.dust > 0 && opt?.whole !== false && qty >= pos.qty * 0.999) { const fe = this.cfg.feePct / 100, dv = r.dust * (r.dustPx || ob0.bid); return { ...f, proceeds: f.proceeds + dv * (1 - fe), fee: f.fee + dv * fe, qty: pos.qty, dust: 0, dustQty: r.dust }; }
           return f;
@@ -494,7 +588,8 @@ export class Broker {
       const f = await this._waitFill(o.uuid);
       if (!fin(f)) throw unk(new Error(`시장가 매도가 끝난 걸 확인 못 했어요 (상태 ${f.state})`)); // 🐞 v226.14 아직 걸려 있을 수 있음 → 잔고로 맞춤
       this._done(st, it);
-      return this._shift(st, pos.market, { proceeds: f.funds - f.fee, avg: f.vol ? f.funds / f.vol : price, fee: f.fee, qty: f.vol, uuid: o.uuid, ...(ob0 ? { ob: { bid: ob0.bid, ask: ob0.ask } } : {}) });
+      if (sk && f.vol > 0 && ob0?.bid > 0) exNote('sell', 'mkt', ob0.bid, f.funds / f.vol, { m: pos.market });
+      return this._shift(st, pos.market, { proceeds: f.funds - f.fee, avg: f.vol ? f.funds / f.vol : price, fee: f.fee, qty: f.vol, uuid: o.uuid, ...(ob0 ? { ob: { bid: ob0.bid, ask: ob0.ask } } : {}), ...(sk ? { ex: { sty: 'mkt' } } : {}) });
     } catch (e) {
       if (!e.unknown) { this._done(st, it); throw e; }
       // 🔧 v211 검사: 💸 지정가가 아직 걸려 있을 수 있음 → 잔고(걸린 코인은 빠짐)로 '판 것'으로 보지 않음 · 기록을 남겨 다음 매도 때 취소부터 확인
