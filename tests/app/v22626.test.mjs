@@ -383,3 +383,86 @@ test('🔧 고침 2: 20분 끝 말 · 안 눌림 / 눌렸지만 안 버팀 / 호
   const x = await bought(); const px = dipNow(x); x.ob = [{ orderbook_units: [{ bid_price: 999, bid_size: 10, ask_price: 1000, ask_size: 1e4 }] }]; await x.e.sspWatch(x.p, px);
   assert.equal(x.p.ssp.thin, 1); assert.equal(x.p.ssp.touch, 1);
 });
+
+// ── ⑨ v226.26 고침 3 ──────────────────────────────────────────────────────
+test('🔧 고침 3: 기다리는 사이 자동 매수가 꺼지면 (⚡ → 스윙) 나머지 반 안 삼 · 끝 = auto', async () => {
+  let x = await bought(); let c = dipNow(x);
+  x.e.cfg.style = 'swing'; assert.equal(x.e.scalpAuto, false); assert.ok(!x.e.autoOn);
+  await x.e.sspWatch(x.p, c); assert.equal(x.buys.length, 1, '자동 매수 꺼졌는데 삼'); assert.equal(x.p.ssp.st, 'auto');
+  assert.ok(x.said.some(t => /✂ 에이 나머지 반 안 삼: 자동 매수가 꺼짐/.test(t)), x.said.join('\n'));
+  // sspAddNow 를 바로 불러도 (감시를 지난 뒤 꺼짐)
+  x = await bought(); c = dipNow(x); x.e.cfg.style = 'swing';
+  assert.equal(await x.e.sspAddNow(x.p), null); assert.equal(x.buys.length, 1); assert.equal(x.p.ssp.st, 'auto');
+  // 다른 길 주문을 기다리는 사이 꺼짐 → 주문 직전에 막힘
+  x = await bought(); c = dipNow(x); x.e.codeIn = 'KRW-BBB'; x.e.codeDone = async () => { x.e.cfg.style = 'swing'; x.e.codeIn = null; return true; };
+  await x.e.sspWatch(x.p, c); assert.equal(x.buys.length, 1); assert.notEqual(x.p.ssp.st, 'done'); assert.equal(x.p.adding, undefined);
+  // 스캘핑 그대로면 삼 (회귀)
+  x = await bought(); c = dipNow(x); await x.e.sspWatch(x.p, c); assert.equal(x.buys.length, 2); assert.equal(x.p.ssp.st, 'done');
+});
+
+test('🔧 고침 3: ⚙ 켬(on)이면 증명 열림·닫힘을 소리 내 말하지 않고 기록만 (실제 매수는 그대로 나눠 삼) · auto 는 말함', () => {
+  const run = mode => {
+    mem.clear(); F.setFamK(null);
+    S.save(P.SSP_KEY, { pv: 1, g: { open: true, at: 1, from: '2026-10-01', k: 24, seen: '2026-10-30' } }); S.save(P.SSP_LOG, rows(14, () => -0.05));
+    const say = [], log = [], fake = { cfg: { scalpSplit: mode }, ui: { say: (a, t) => say.push(t) }, log: t => log.push(t), sspPendNow: P.methods.sspPendNow };
+    const r = P.methods.sspProofNow.call(fake, T0 + 14 * DAY);
+    assert.equal(r.changes[0].kind, 'close'); return { say, log };
+  };
+  const on = run('on');
+  assert.equal(on.say.length, 0, on.say.join('\n')); assert.match(on.log.join('\n'), /✂ 스캘핑 나눠 사기 끔.*⚙ 켬이라 실제 매수는 그대로 반씩 나눠 사요/);
+  assert.equal(P.sspLiveOf({ scalpSplit: 'on' }), true);
+  const au = run('auto'); assert.equal(au.say.length, 1); assert.match(au.say[0], /✂ 스캘핑 나눠 사기 끔/); assert.equal(au.log.length, 0);
+});
+
+test('🔧 고침 3: 실전 나머지까지 산 줄의 한 번에 = 그림자와 같은 규칙 (같은 값 길 → 같은 차이) · 손절 · 못 덮으면 모름', () => {
+  const MINs = 60e3, at0 = Date.UTC(2026, 0, 5, 1, 0, 30), b0 = Date.UTC(2026, 0, 5, 1, 1, 0);
+  const bb = (i, h, l, c) => ({ t: kstOf(b0 + i * MINs), open: c, high: h, low: l, close: c });
+  const rt = 0.18, slip = 0.05, fee2 = rt - 2 * slip, e0 = 1000, O = 1010, stop = 985;
+  const sp = { v: 1, live: 0, lane: 'fast', S: 100000, k1: 100000, rest: 0, d: 0.5, e0, trig: 995, sp: 1.5, tp: 1, at: at0, until: at0 + 20 * MINs, st: 'shadow' };
+  const fill = (from, n, h = 1009, l = 1003) => Array.from({ length: n }, (_, k) => bb(from + k, h, l, 1006));
+  // 눌림·버팀(1분 저점↑) → 낮아진 새 목표(≈1007.3) → 한 번에 목표 1010 까지 오름
+  const path = [bb(0, 1000, 994, 994.5), bb(1, 995, 994.2, 994.6), bb(2, 1002, 995, 1001), bb(3, 1008, 1000, 1004), bb(4, 1011, 1003, 1010), ...fill(5, 40)];
+  const oneReal = (O * (1 - slip / 100) / e0 - 1) * 100 - fee2;
+  const sh = P.sspScore({ ssp: sp, pct: oneReal, pnl: oneReal * 1000, entry: e0, stop, rt, slip, bars: path.slice(0, 5), exitAt: b0 + 5 * MINs });
+  assert.equal(sh.nl, 2); assert.ok(near(sh.one, oneReal, 1e-3));
+  // 같은 길을 실전으로: 나눠서가 실제 (새 목표 1007.x 에 3번 봉에서 판) · 한 번에는 판 뒤 30분 더 본 1분봉으로
+  const lv = { ...sp, live: 1, st: 'done', k1: 50000, rest: 50000, q: 994.6, at2: b0 + 2 * MINs };
+  const exitAt = b0 + 4 * MINs, old = P.sspScore({ ssp: lv, pct: sh.split, pnl: sh.split * 1000, entry: 2 / (1 / e0 + 1 / 994.6), rt });
+  const one = P.sspOneAfter(path, { from: lv.at2, at: exitAt, e0, O, stop, slip, fee2, one: old.one });
+  assert.ok(near(one, sh.one, 2e-3), `${one} vs ${sh.one}`);
+  assert.ok(near(sh.split - one, sh.split - sh.one, 2e-3), '그림자와 같은 차이');
+  assert.ok(old.one < one, '예전 방식(새 목표 값에 판 것으로 셈)은 한 번에를 낮게 → 나눠서 쪽으로 기움');
+  // 판 뒤 손절선까지 떨어짐 → 한 번에도 손절선
+  const down = [...path.slice(0, 4), bb(4, 1004, 984, 986), ...fill(5, 40, 990, 980)];
+  assert.ok(near(P.sspOneAfter(down, { from: lv.at2, at: exitAt, e0, O, stop, slip, fee2, one: old.one }), (stop * (1 - slip / 100) / e0 - 1) * 100 - fee2, 1e-3));
+  // 둘 다 안 닿음 → 같은 판 값 (예전 값)
+  assert.equal(P.sspOneAfter([...path.slice(0, 4), ...fill(4, 41)], { from: lv.at2, at: exitAt, e0, O, stop, slip, fee2, one: old.one }), old.one);
+  // 봉이 판 뒤 30분을 못 덮음 → 모름
+  assert.equal(P.sspOneAfter(path.slice(0, 10), { from: lv.at2, at: exitAt, e0, O, stop, slip, fee2, one: old.one }), null);
+});
+
+test('🔧 고침 3: 실전 나머지까지 산 보유 끝 → 기다리는 줄 (증명에 안 섞임) → 30분 뒤 1분봉으로 채움 · 못 받으면 다음에 · 오래되면 같은 판 값', async () => {
+  const x = await bought(), { e, p } = x; let c = dipNow(x);
+  await e.sspWatch(p, c); assert.equal(p.ssp.st, 'done');
+  const s = p.ssp, now = Date.now(), T = Math.floor(now / MIN) * MIN, exitAt = T - 40 * MIN, O = s.e0 * (1 + s.tp / 100), st0 = p.initStop || p.stop;
+  s.at = exitAt - 10 * MIN; s.at2 = exitAt - 5 * MIN;
+  assert.equal(e.sspClose(p, { pnl: 400, pct: 0.4 }, exitAt), true);
+  let lg = P.sspLog(); assert.equal(lg.length, 1); assert.ok(lg[0].pend, '기다리는 줄'); assert.equal(lg[0].one, undefined); assert.equal(lg[0].live, 1);
+  assert.equal(P.sspDays(lg, now + 3 * DAY).length, 0, '채우기 전엔 증명에 안 들어감'); assert.equal(P.sspStats(lg).n, 0);
+  assert.equal(e.sspPendNow(exitAt + 20 * MIN), null, '30분 전엔 안 봄');
+  // 1분봉: 판 뒤 10분에 한 번에 목표 닿음
+  x.bars = []; for (let t = s.at2 - MIN; t < T; t += MIN) x.bars.push(bar(t, Math.max(st0 + 1, s.e0 * 0.999), s.e0, t === exitAt + 10 * MIN ? O * 1.001 : s.e0 * 1.001));
+  x.e.api.candles = async () => { throw new Error('끊김'); };
+  await e.sspPendNow(now); assert.ok(P.sspLog()[0].pend, '못 받으면 다음에');
+  x.e.api.candles = async (m, u) => x.bars.map(b => ({ candle_date_time_kst: b.t, opening_price: b.open, high_price: b.high, low_price: b.low, trade_price: b.close, candle_acc_trade_volume: 1, candle_acc_trade_price: 1 }));
+  await e.sspPendNow(now);
+  lg = P.sspLog(); assert.equal(lg[0].pend, undefined); const slip = +e.cfg.slippagePct;
+  assert.ok(near(lg[0].one, (O * (1 - slip / 100) / s.e0 - 1) * 100 - (2 * (+e.cfg.feePct)), 2e-3), JSON.stringify(lg[0]));
+  assert.equal(P.sspDays(lg, now + 3 * DAY).length, 1); assert.equal(P.sspStats(lg).n, 1);
+  // 200분 넘게 지남 → 같은 판 값 (fb)
+  P.sspAdd({ v: 1, at: now - 300 * MIN, m: 'KRW-OLD', lane: 'fast', split: 0.2, nl: 2, live: 1, pend: { from: now - 305 * MIN, e0: 1000, O: 1010, stop: 990, slip: 0.05, fee2: 0.08, one: 0.11 } });
+  await e.sspPendNow(now); const o = P.sspLog().find(r => r.m === 'KRW-OLD'); assert.equal(o.one, 0.11); assert.equal(o.fb, 1); assert.equal(o.pend, undefined);
+  // 반만 산 실전 (나머지 안 삼) 은 바로 씀 (목표가 같아 되짚을 것 없음)
+  const y = await bought(); y.p.ssp.st = 'time'; assert.equal(y.e.sspClose(y.p, { pnl: 100, pct: 0.2 }), true); assert.equal(P.sspLog()[0].pend, undefined); assert.ok(fin2(P.sspLog()[0].one));
+});
+const fin2 = Number.isFinite;
