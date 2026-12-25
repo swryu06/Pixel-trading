@@ -335,13 +335,15 @@ function meetBuild(self, snap, now, reOf, prov = false, why = {}) {
   const L = lazy(preds);
   let cal = loadCal(), nA = null;
   if (!cal && prov) { try { const c = numCalNow(L(), now); cal = c.cal; nA = c.nAbove; } catch (e) { why.why = errKo(e); } } // 문턱 위 CAL.needN(90)건이 됐으면 정식 규칙을 지금 만듦 (임시 규칙을 저절로 대신함)
-  if (prov && cal && !cal.rules?.length) { nA ??= cal.nAbove ?? null; cal = null; } // 🔧 v226.23 고침 1: 정식 규칙이 0개면 (기록 90건이면 흔함) 도현 빼기 회의는 🧮 임시 규칙 그대로 (뻔한 위험 막기가 꺼지지 않게 · 저장된 규칙은 안 건드림)
+  else if (cal && !cal.rules?.length) { try { const c = numCalNow(L(), now); cal = c.cal; nA = c.nAbove; } catch { /* 저장된 0개 그대로 */ } } // 🔧 v226.23 고침 2: 0개 규칙은 문턱 위 CAL.refitN(150)건에서 한 번 다시 맞춤 (모든 회의 · 다시 켜지 않아도)
+  let zero = false;
+  if (prov && cal && !cal.rules?.length) { nA ??= cal.nAbove ?? null; cal = null; zero = true; } // 🔧 v226.23 고침 1: 정식 규칙이 0개면 (기록 90건이면 흔함) 도현 빼기 회의는 🧮 임시 규칙 그대로 (뻔한 위험 막기가 꺼지지 않게 · 저장된 규칙은 안 건드림)
   let st = cal ? inspDaily(self.cfg, L, now, cal) : null;
   if (!st || !cal || st.calPv !== cal.pv) {
     if (cal || !prov) { why.why ||= cal ? '검사 준비 실패' : `🧮 규칙 ${nA ?? '?'}/${CAL.needN} 쌓는 중`; return null; }
     let off = null; try { off = inspRuleTick(self, L, now); } catch { off = null; } // 📏 v226.19 규칙 하나씩 채점 (하루 한 번 · ⚙ 자동이면 이긴 후보 막는 규칙만 끔)
     try { cal = provCal(L(), now, nA, off); } catch (e) { why.why = errKo(e); return null; }
-    if (!cal?.rules?.length) { why.why = `🧮 규칙 ${nA ?? '?'}/${CAL.needN} 쌓는 중`; return null; }
+    if (!cal?.rules?.length) { why.why = zero ? '🧮 정식 규칙 0개 · 임시 규칙 없음' : `🧮 규칙 ${nA ?? '?'}/${CAL.needN} 쌓는 중`; return null; }
     st = PROV_ST;
   }
   try { inspGrayTick(self, L, now); } catch { /* 🌫 v226.19 기록만 */ }
@@ -541,7 +543,7 @@ export function inspSummary(cfg = {}, list = preds(), now = Date.now()) {
   if (cfg?.inspectPanel === 'off') return { off: true };
   const cal = loadCal(), st = cal ? inspSync(cal, list, now) : null;
   if (!st) { let n = null; try { n = numStats(list, now).nAbove; } catch { n = null; } return { st: null, nAbove: n, need: CAL.needN }; } // 🧮 규칙 전: 문턱 위 몇 건 모였나
-  return { st, g: proofStats(roomRows(list, st.pv)), act: st.mode === 'live' && inspLive(cfg) };
+  return { st, g: proofStats(roomRows(list, st.pv)), act: st.mode === 'live' && inspLive(cfg), zero: !cal.rules?.length };
 }
 export function inspKit(cfg = {}, list = preds(), now = Date.now()) {
   const s = inspSummary(cfg, list, now);
@@ -549,7 +551,7 @@ export function inspKit(cfg = {}, list = preds(), now = Date.now()) {
   if (!s.st) return ['모으는 중', `🧮 규칙이 생기면 시작${s.nAbove != null ? ` (문턱 위 ${s.nAbove}/${s.need}건)` : ''}`];
   const st = s.st, g = s.g;
   const state = st.mode === 'live' ? (s.act ? '✓ 실전 거부권' : cfg?.inspectPanel === 'shadow' ? '증명됨 (⚙ 그림자)' : '증명됨 (⚡스캘핑에서만)') : zoVeto(cfg) ? '🧑‍⚖️ 증명 전 거부권 (도현 빼기)' : '👻 그림자';
-  return [state, `v${st.pv} · 거부 ${g.n}/${PROOF.minN}건 · 비교한 날 ${g.B}/${PROOF.minDays}일 · t ${g.t ?? '—'}`];
+  return [state, `v${st.pv} · 거부 ${g.n}/${PROOF.minN}건 · 비교한 날 ${g.B}/${PROOF.minDays}일 · t ${g.t ?? '—'}${s.zero ? ' · 🧮 규칙 0개 (도현 빼기 회의는 🧮 임시 규칙)' : ''}`];
 }
 
 // ── 기록 탭 카드 '🔍 감사관 다인 (코드 · 0원)' ────────────────────────────────────
@@ -590,7 +592,7 @@ export function inspCard(list = preds(), cfg = {}, now = Date.now(), msg = '') {
   // 상태
   const days = st.at ? Math.max(1, Math.round((now - st.at) / 86400e3)) : 0;
   const state = st.mode === 'live' ? `✓ 실전 거부권 (${st.since ? kst(st.since) : ''}부터)${!inspLive(cfg) ? (cfg?.inspectPanel === 'shadow' ? ' · ⚙ 그림자라 실제로는 안 막음' : ' · ⚡스캘핑에서만 막음') : ''}` : `${zoVeto(cfg) ? '🧑‍⚖️ 증명 전이지만 도현 빼기라 거부권 씀 (🎲 4개 중 1개는 승우 판단만 기록 → 증명 자료)' : '👻 그림자'} ${days}일째${st.rev ? ` (${kst(st.rev)} 되돌림 뒤 다시 증명 중)` : ''}`;
-  const head = `<p><b>${esc(state)}</b> · v${st.pv} (${st.at ? kst(st.at) : '—'} 시작 · 🧮 규칙 v${cal.pv} ${cal.rules.length}개)<br><small class="muted">다음 확인: 한국 날짜가 바뀐 뒤 첫 회의 · ${st.mode === 'live' ? `최근 ${PROOF.revDays}일 실전에서 거부한 거래가 통과시킨 거래보다 나았거나, 거부한 거래를 샀으면 벌었을 때(t ≤ ${PROOF.revT}) 그림자로 되돌려요` : `거부 ${PROOF.minN}건·비교한 날 ${PROOF.minDays}일을 넘고, 거부한 거래가 통과시킨 거래보다 확실히 나쁘기를 ${PROOF.looks}번 연속이면 실전`}. 다인은 회의실이 살 것을 막기만 하고, 더 사게 하는 일은 없어요 (승우 결재 전에 거르면 다음 후보·⭐ 추가 심사도 안 해요).</small></p>`;
+  const head = `<p><b>${esc(state)}</b> · v${st.pv} (${st.at ? kst(st.at) : '—'} 시작 · 🧮 규칙 v${cal.pv} ${cal.rules.length}개)${cal.rules.length ? '' : `<br><small class="muted">🧮 정식 규칙 0개라 다인이 막는 게 없어요 · 도현 빼기 회의는 🧮 임시 규칙(뻔한 위험만 · 증명 자료 아님)으로 봐요 · ${(cal.nAbove ?? 0) < CAL.refitN ? `문턱 위 ${CAL.refitN}건이 되면 한 번 저절로 다시 맞춰요` : `기록이 더 모이면 🧮 다시 맞추기를 눌러 보세요`}</small>`}<br><small class="muted">다음 확인: 한국 날짜가 바뀐 뒤 첫 회의 · ${st.mode === 'live' ? `최근 ${PROOF.revDays}일 실전에서 거부한 거래가 통과시킨 거래보다 나았거나, 거부한 거래를 샀으면 벌었을 때(t ≤ ${PROOF.revT}) 그림자로 되돌려요` : `거부 ${PROOF.minN}건·비교한 날 ${PROOF.minDays}일을 넘고, 거부한 거래가 통과시킨 거래보다 확실히 나쁘기를 ${PROOF.looks}번 연속이면 실전`}. 다인은 회의실이 살 것을 막기만 하고, 더 사게 하는 일은 없어요 (승우 결재 전에 거르면 다음 후보·⭐ 추가 심사도 안 해요).</small></p>`;
   // 검사원 표
   const rate = x => (cur.length ? Math.round(cur.filter(r => String(r.p.ip.i || '').includes(x.code)).length / cur.length * 100) : null);
   const hot = [];

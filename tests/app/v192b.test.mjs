@@ -129,6 +129,45 @@ test('🔧 v226.23 고침 1: 정식 규칙이 0개(아무 관계 없는 기록 9
   assert.ok(!y?.ip?.tmp);
 });
 
+test('🔧 v226.23 고침 2: 90건에 저장된 0개 규칙 + 기록 160건 → 한 번만 다시 맞춤 (버전 +1) · 규칙 있는 저장·150건에 맞춘 0개는 그대로', () => {
+  reset();
+  const zero = { pv: 1, at: T0, nAbove: 90, rules: [] };
+  S.save('numCal', zero);
+  const list = rows(160);
+  const a = N.numCalNow(list, T0 + 300 * H);
+  assert.equal(a.made, true); assert.equal(a.cal.pv, 2); assert.ok(a.cal.nAbove >= N.CAL.refitN, `n ${a.cal.nAbove}`);
+  assert.ok(a.cal.rules.some(r => r.metric === 'valX'), '150건↑ 기록으로 다시 맞춘 규칙');
+  assert.equal(N.loadCal().pv, 2, '저장됨');
+  const b = N.numCalNow(list, T0 + 301 * H);
+  assert.equal(b.made, false); assert.equal(b.cal.pv, 2, '그 뒤는 다시 고정');
+  // 다시 맞춰도 0개면 그대로 고정 (또 안 맞춤)
+  reset(); S.save('numCal', { pv: 3, at: T0, nAbove: 150, rules: [] });
+  const c = N.numCalNow(list, T0 + 300 * H);
+  assert.equal(c.made, false); assert.equal(c.cal.pv, 3, '150건에 맞춘 0개는 그대로');
+  // 아직 150건 전이면 0개 그대로
+  reset(); S.save('numCal', zero);
+  const d = N.numCalNow(rows(120), T0 + 300 * H);
+  assert.equal(d.made, false); assert.equal(d.cal.pv, 1);
+  // 규칙 있는 저장은 절대 안 건드림
+  reset(); const has = { pv: 1, at: T0, nAbove: 90, rules: [{ id: 'valX_lo', metric: 'valX', op: '<=', thr: 0.5, side: 'con', contrast: -1, t: -4, n: 30, mean: -1 }] };
+  S.save('numCal', has);
+  const e = N.numCalNow(list, T0 + 300 * H);
+  assert.equal(e.made, false); assert.equal(e.cal.pv, 1);
+});
+
+test('🔧 v226.23 고침 2: 0개 규칙이면 회의가 150건에서 다시 맞춤 (다시 켜지 않아도) · 카드·장치 표에 0개 안내', () => {
+  reset();
+  S.save('numCal', { pv: 1, at: T0, nAbove: 90, rules: [] });
+  const k0 = I.inspKit({ inspectPanel: 'auto' }, [], T0 + 100 * H);
+  const h0 = I.inspCard([], { inspectPanel: 'auto' }, T0 + 100 * H);
+  assert.match(h0, /정식 규칙 0개/); assert.match(h0, /150건이 되면 한 번 저절로 다시 맞춰요/);
+  assert.match(k0[1], /규칙 0개 \(도현 빼기 회의는 🧮 임시 규칙\)/);
+  S.save('preds', rows(160));
+  I.methods.inspPre.call(self({ zenOff: false }), B, snapOf(), { stage: 'pre' }, T0 + 300 * H);
+  const cal = N.loadCal();
+  assert.equal(cal.pv, 2, '일반 회의에서도 다시 맞춤'); assert.ok(cal.rules.length > 0);
+});
+
 test('🔍 못 볼 때 정확한 이유 ({ none, why } · 도현 빼기 회의만)', () => {
   reset();
   assert.deepEqual(I.methods.inspPre.call(self({ inspectPanel: 'off' }), B, snapOf(), { zo: 1 }, T0), { none: 1, why: '⚙ 다인 끔' });
