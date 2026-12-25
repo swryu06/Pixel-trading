@@ -92,6 +92,7 @@ test('📅 손익 달력: 일요일 시작 칸 · 날마다 손익·거래 수·
   assert.deepEqual([d1.pnl, d1.n, d1.win, d1.ai], [1500, 2, 1, 120]); assert.deepEqual([d2.pnl, d2.n, d2.win], [-4000, 1, 0]);
   assert.equal(d2.lv, 4); assert.equal(d1.lv, 2); assert.equal(c.days[2].lv, 0);
   assert.equal(c.total, -2500); assert.equal(c.n, 3); assert.equal(c.up, 1); assert.equal(c.dn, 1);
+  assert.equal(d1.wr, 50); assert.equal(d2.wr, 0); assert.equal(c.days[2].wr, undefined); assert.equal(c.win, 1); assert.equal(c.wr, 33); // 📅 v228.18 그날·이달 승률
   const list = D.dayTrades(trades, 'live', '2026-12-01');
   assert.deepEqual(list.map(x => [x.hm, x.name, x.pct, x.why]), [['10:00', '비트코인', 1.2, '익절'], ['23:30', '엑스알피', -0.5, '손절']]);
   assert.equal(list[0].via, '정기 회의');
@@ -222,4 +223,10 @@ test('📦 서비스 워커 pt-v198 · dash.js 포함 · README', () => {
   assert.match(sw, /^const V = 'pt-v228.18';$/m); assert.match(sw, /'js\/dash\.js'/);
   const md = read('README.md');
   assert.match(md, /## 📱 화면 업그레이드 \(v174\)/); for (const w of ['이때 샀다면', '자산 곡선', '손익 달력', '보유 코인 카드', '차트']) assert.ok(md.includes(w), w);
+});
+
+test('🐞 v228.18 서버 모드 폰: 메뉴 칩 AI 비용·날짜·매수 수는 서버의 오늘 장부 (폰에 남은 예전 값 아님)', async () => {
+  const fs = await import('node:fs');
+  const v = fs.readFileSync(new URL('../../app/js/viewer.js', import.meta.url), 'utf8');
+  assert.match(v, /date: M\.day\.d/); assert.match(v, /trades: \+\(M\.day\?\.t \?\? M\.day\?\.n\) \|\| 0/); assert.match(v, /aiKRW: \+M\.day\.ai/);
 });
