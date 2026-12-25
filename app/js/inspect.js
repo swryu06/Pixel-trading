@@ -335,6 +335,7 @@ function meetBuild(self, snap, now, reOf, prov = false, why = {}) {
   const L = lazy(preds);
   let cal = loadCal(), nA = null;
   if (!cal && prov) { try { const c = numCalNow(L(), now); cal = c.cal; nA = c.nAbove; } catch (e) { why.why = errKo(e); } } // 문턱 위 CAL.needN(90)건이 됐으면 정식 규칙을 지금 만듦 (임시 규칙을 저절로 대신함)
+  if (prov && cal && !cal.rules?.length) { nA ??= cal.nAbove ?? null; cal = null; } // 🔧 v226.23 고침 1: 정식 규칙이 0개면 (기록 90건이면 흔함) 도현 빼기 회의는 🧮 임시 규칙 그대로 (뻔한 위험 막기가 꺼지지 않게 · 저장된 규칙은 안 건드림)
   let st = cal ? inspDaily(self.cfg, L, now, cal) : null;
   if (!st || !cal || st.calPv !== cal.pv) {
     if (cal || !prov) { why.why ||= cal ? '검사 준비 실패' : `🧮 규칙 ${nA ?? '?'}/${CAL.needN} 쌓는 중`; return null; }

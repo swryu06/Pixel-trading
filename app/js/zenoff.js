@@ -21,7 +21,7 @@
 //  ⑥ 🧑‍⚖️ 다인 성적표 (기록 탭): 예전 짝 자료(도현 판정 + 다인 감사 + 점수판 xr) · 도현 빼기 뒤 자료 · 성안 타이밍 그림자
 import { load, save } from './store.js';
 import { preds } from './journal.js';
-import { REPLAY, clusterRows, tCrit } from './numbers.js';
+import { REPLAY, CAL, clusterRows, tCrit } from './numbers.js';
 import { simTrade, kstTo } from './backtest.js';
 import { normCandles } from './ta.js';
 import { SCALP } from './sim.js';
@@ -74,7 +74,7 @@ export function auditNote(list = auditLog()) {
     const sure = zoSure(x), act = x.act && x.act !== x.v ? ` → ${x.act === 'B' ? '사기' : x.act === 'W' ? '🪝 대기' : '안 사기'}` : '';
     const items = [
       { t: `판정: ${vk(x)}${act}${x.v === 'B' ? (sure ? ' · ✅ 확실' : ' · 확실 아님') : ''}`, sub: `사기 쪽 P ${x.P ?? 0} vs 안 사기 쪽 C ${x.C ?? 0} (확실 = 사기 · P ≥ ${ZO.sureP} · C ≤ ${ZO.sureC})`, body: x.fate ? `결과: ${x.fate}` : '' },
-      { t: x.tmp ? `🧮 임시 규칙 (정식 규칙 전 · 문턱 위 기록 ${x.nA ?? 0}/150건 · 확실한 '안 사기'만 거름 · '확실' 없음)` : `🧮 정식 규칙${x.cv != null ? ` v${x.cv}` : ''}` },
+      { t: x.tmp ? `🧮 임시 규칙 (정식 규칙 전 또는 0개 · 문턱 위 기록 ${x.nA ?? 0}/${CAL.needN}건 · 확실한 '안 사기'만 거름 · '확실' 없음)` : `🧮 정식 규칙${x.cv != null ? ` v${x.cv}` : ''}` },
       ...(x.by || []).map(y => ({ t: `${y.ico || ''} ${y.ko || y.id} (${y.side === 'pro' ? '사기 쪽' : '안 사기 쪽'}) ${y.f?.length ? `· 표 ${r2((+y.S || 0) * (+y.w || 0))}` : '· 말 안 함'}`,
         sub: y.f?.length ? `세기 ${y.S} × 무게 ${y.w}` : '걸린 규칙 없음',
         body: (y.f || []).map(f => `${f.t}${f.v != null && f.v !== '' ? ` (지금 ${vv(f.v)}${f.v2 != null ? ` · ${vv(f.v2)}` : ''})` : ''}`).join(' · ') })),

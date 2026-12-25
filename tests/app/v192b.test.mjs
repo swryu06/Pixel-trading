@@ -112,6 +112,23 @@ test('🔍 v226.23 기록 84건 → 90건: 다시 켜지 않아도 다음 도현
   assert.equal(c.made, false); assert.deepEqual(JSON.parse(JSON.stringify(c.cal)), old, '150건에 만든 규칙 그대로');
 });
 
+test('🔧 v226.23 고침 1: 정식 규칙이 0개(아무 관계 없는 기록 90건)여도 도현 빼기 회의는 🧮 임시 규칙으로 뻔한 위험을 거름 · 판정 노트는 /90건', () => {
+  reset();
+  let sd = 7; const r = () => { sd = (sd * 1103515245 + 12345) % 2147483648; return sd / 2147483648; };
+  const noise = n => Array.from({ length: n }, (_, i) => ({ src: 'TEAM', at: new Date(T0 + i * 61 * 60e3).toISOString(), market: `KRW-C${i % 7}`, total: 3, needBase: 1, xr: +(r() * 2 - 1).toFixed(3), rk: { valX: +(0.5 + r() * 2).toFixed(2) } }));
+  S.save('preds', noise(90));
+  const x = I.methods.inspPre.call(self(), B, snapOf({}, { spreadPct: 0.9 }), { zo: 1, stage: 'pre' }, T0 + 200 * H);
+  const cal = N.loadCal();
+  assert.ok(cal && cal.pv === 1 && cal.rules.length === 0, '90건: 0개 규칙 저장 (고정 · 안 건드림)');
+  assert.ok(x && !x.none); assert.equal(x.act, 'N', '호가 차이 0.9% → 안 사기'); assert.equal(x.ip.tmp, 1); assert.equal(x.live, false);
+  assert.match(x.line, /🧮 임시 규칙\(기록 90\/90\)/);
+  const n = Z.auditNote([{ ...x.rec, at: T0 }]);
+  assert.ok(n.sections[0].items.some(i => /\/90건/.test(i.t) && !/\/150건/.test(i.t)), '판정 노트 n/90건');
+  // 일반 회의(도현 빼기 아님)는 예전 그대로 (정식 규칙 0개 · 그림자)
+  const y = I.methods.inspPre.call(self(), B, snapOf({}, { spreadPct: 0.9 }), { stage: 'pre' }, T0 + 201 * H);
+  assert.ok(!y?.ip?.tmp);
+});
+
 test('🔍 못 볼 때 정확한 이유 ({ none, why } · 도현 빼기 회의만)', () => {
   reset();
   assert.deepEqual(I.methods.inspPre.call(self({ inspectPanel: 'off' }), B, snapOf(), { zo: 1 }, T0), { none: 1, why: '⚙ 다인 끔' });
