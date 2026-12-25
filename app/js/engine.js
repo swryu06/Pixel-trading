@@ -96,6 +96,7 @@ import { methods as xxMethods } from './exitx.js'; // ⏱🪤💸 v211B 매도 �
 import { methods as rpMethods, rpLiveFor } from './rplan.js'; // 📝🛡 v226.9 성안 계획서 + 리스크 팀 숫자 고치기 (그림자 → 증명)
 import { methods as wallMethods } from './wall.js'; // 🧱 v210 호가 벽 매매
 import { methods as deskMethods } from './desk.js'; // 🎯 v212 전담 코인 데스크 (유진)
+import { methods as wlMethods } from './wlight.js'; // 📡 v226.30 지훈 작동 불빛
 import { methods as deskSwapMethods } from './deskswap.js'; // 🎯 v226.19 유진 1시간 교체
 import { methods as deskPlusMethods } from './deskplus.js'; // 🌒⚡ v213 유진 강화 (후보 그림자 · 선행 가족)
 import { methods as deskStudyMethods } from './deskstudy2.js'; // 🎓 v215 유진 공부 순환 (시험대 · 엿보기 없는 시험 · 오답노트)
@@ -2485,6 +2486,7 @@ Object.assign(Engine.prototype, xxMethods); // ⏱🪤💸 v211B
 Object.assign(Engine.prototype, rpMethods); // 📝🛡 v226.9
 Object.assign(Engine.prototype, wallMethods); // 🧱 v210 호가 벽
 Object.assign(Engine.prototype, deskMethods); // 🎯 v212 전담 데스크
+Object.assign(Engine.prototype, wlMethods); // 📡 v226.30 지훈 작동 불빛
 Object.assign(Engine.prototype, deskPlusMethods); // 🌒⚡ v213 유진 강화
 Object.assign(Engine.prototype, deskSwapMethods); // 🎯 v226.19 유진 1시간 교체
 Object.assign(Engine.prototype, deskStudyMethods); // 🎓 v215 유진 공부 순환

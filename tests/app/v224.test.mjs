@@ -122,8 +122,8 @@ test('🤔 deskTry: 관문에서 막히면 이유 · 통과하면 관문 통과 
 test('🟢 화면: 직원 카드 줄 · 유진 카드 머리 · 사무실 점 · 판단 코드 그대로 · sw 파일', () => {
   const main = read('app/js/main.js');
   assert.match(main, /deskLightNow/); assert.match(main, /light: deskLt\(\)/); assert.match(main, /office\.deskLight/);
-  assert.match(read('app/js/office.js'), /k === 'DESK' && DK_LT\[this\.deskLight\]/);
-  assert.match(read('app/js/office3d.js'), /DK_DOT\[o\.deskLight\]/);
+  assert.match(read('app/js/office.js'), /k === 'DESK' \? this\.deskLight/); assert.match(read('app/js/office.js'), /DK_LT\[this\.lightOf\(k\)\]/); // 📡 v226.30 지훈과 같이 쓰는 lightOf
+  assert.match(read('app/js/office3d.js'), /DK_DOT\[o\.lightOf\?\.\(k\)\]/);
   const h = DU.deskCardHtml({ cfg: { deskMode: 'auto', mode: 'live' }, ds: { coins: [], days: {} }, v: { rows: [] }, light: { k: 'g', t: '🟢 작동 중 · 코인 10 감시' } });
   assert.match(h, /dklight dk-g/); assert.match(h, /왜 아직 안 샀나/);
   const sw = read('app/sw.js');
