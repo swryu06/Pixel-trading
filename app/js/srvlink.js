@@ -18,7 +18,7 @@ export const MSG = Object.freeze({
 // 상태를 바꾸는 프레임 (긴 공백 뒤에도 조용히 적용)
 export const STATE_T = new Set(['snap', 'st', 'run', 'trade', 'mode', 'ack', 'alert', 'sos']);
 // 사무실 자리 상태 (긴 공백 뒤엔 마지막 값만 · 말풍선 없이)
-export const OFFICE_F = new Set(['stage', 'busy', 'levels', 'sellMeet']);
+export const OFFICE_F = new Set(['stage', 'busy', 'levels', 'sellMeet', 'consensusAll']); // 🤝 v228.17 오래 끊겨도 마지막 합의 카드는 보여 줌
 
 // ── 줄 나누기: 조각이 줄 가운데·한글 가운데서 잘려도 됨 (TextDecoder stream)
 export function lineSplitter(onLine, { maxBuf = SL.maxBuf, onOverflow = () => {} } = {}) {
