@@ -29,6 +29,7 @@ import { sellTooEarly, keptTooLong } from './sellmeet.js';
 import { bithumbCheck } from './bcheck.js';
 import { gatherNews } from './news.js';
 import { INSTALL_SH } from './relay-script.js';
+import { openGuide, closeGuide } from './srvguide.js';
 import { tgFormFill, tgFormSave, tgSetup, tgDeps, tgMute } from './notify.js'; // ✈️ v216 텔레그램 알림
 import { reviewState, rules as allRules, newTrades, REVIEW } from './review.js';
 import { tutorTips, tutorState, tutorRows, tutorCard, TUTOR } from './tutor.js';
@@ -577,7 +578,7 @@ const ui = {
   },
   // 📏 계산 보기용: calc(직원별 계산) · need(실제 기준) · needBase(기본 기준) · bar(🛑 브레이크) · vr(영민 판단 재사용) · pre(코드 점수만 · 분위기 판정 전)
   result: res => { calcOpen.clear(); lastResult = { at: Date.now(), decision: res.decision, market: res.market, name: res.name, board: res.board, regime: res.regime, notes: res.notes || null, ...(res.calc ? { calc: res.calc } : {}), ...(Number.isFinite(res.need) ? { need: res.need } : {}), ...(Number.isFinite(res.needBase) ? { needBase: res.needBase } : {}), ...(res.bar ? { bar: res.bar } : {}), ...(res.vr ? { vr: res.vr } : {}), ...(res.kp ? { kp: res.kp } : {}), ...(res.evg ? { evg: res.evg } : {}), ...(res.pre || res.reason === 'precheck' ? { pre: res.pre || {} } : {}) }; S.save('lastResult', lastResult); renderVerdict(); },
-  alert: () => { office.alert(); beep(SFX.alert); if (navigator.vibrate) navigator.vibrate([200, 100, 200]); showTab('office'); },
+  alert: () => { guideAway(); office.alert(); beep(SFX.alert); if (navigator.vibrate) navigator.vibrate([200, 100, 200]); showTab('office'); },
   fx: kind => { office.burst(kind === 'surge' ? 'buy' : kind); beep(SFX[kind] || SFX.buy); if (kind === 'buy') try { floor?.bought(); } catch { /* 화면만 */ } }, // 🔧 v212.1 'surge' = 급등 알림 (매수 아님)
   popup: o => pxPop(o),
   deskSig: () => { office.deskSig = Date.now(); }, // 🎯 v212 유진 모니터 벽 깜빡
@@ -780,6 +781,7 @@ function renderApproval(p, cfg) {
   const left = Math.max(0, Math.ceil((p.expiresAt - Date.now()) / 1000));
   if (box.dataset.id === p.id) { box.querySelector('.left').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`; return; }
   box.dataset.id = p.id; box.classList.remove('hide');
+  if (!p.dip && !p.confirm) guideAway(); // 📱 결재가 뜨면 설치 안내 창을 닫아 결재가 보이게
   box.innerHTML = `
     <h3>${p.dip?.chase ? '🪝 추격 매수 대기 (결재 아님)' : p.dip ? '🔬 조금 아래에서 사기 대기 (결재 아님)' : p.confirm ? '⏳ 확인 매수 중 (결재 아님)' : `📝 ${cfg.mode === 'hand' ? '매수 추천' : '결재 요청'}`} · ${esc(p.name)} 매수</h3>${p.dip ? `<p class="muted">${p.dip.chase ? '이미 많이 오른 뒤라' : '손실 부검 규칙:'} ${(+p.dip.px.toPrecision(6)).toLocaleString()}원(−${p.dip.d}%)에 오면 자동으로 사고, 5분 안 오면 취소합니다.</p>` : ''}${p.confirm ? '<p class="muted">꼭대기 위험이 있어 1분봉을 확인하고 자동으로 사거나 취소합니다. 누를 필요 없어요.</p>' : ''}
     <p>${esc(koNames(p.thesis))}</p>
@@ -1822,7 +1824,7 @@ setInterval(() => {
   if (autoSleepDue({ min, idleMs: Date.now() - lastTouch, sleeping: !$('#sleep').classList.contains('hide'), approval })) enterSleep('idle');
 }, 15000);
 ui.autoStopped = () => exitSleep(); // 오토가 끝나거나 새 매수 멈춤이 되면 절전 화면도 닫음
-ui.wake = () => exitSleep(); // 🚨 손절류 매도가 안 되면 절전 화면을 닫고 사무실로
+ui.wake = () => { guideAway(); exitSleep(); }; // 🚨 손절류 매도가 안 되면 절전 화면을 닫고 사무실로
 // 오토 종료 정리까지 끝나면: 근무를 멈추고 화면 꺼짐 방지를 풀어 아이폰이 스스로 잠기게 (배터리)
 ui.autoDone = allSold => {
   if (!allSold) return;
@@ -1964,6 +1966,8 @@ if (!SRV_HOST || srvHost?.legacy) tgMute(!SRV_HOST && viewOn(engine.cfg)); // �
 // ── ☁️ v228 서버 모드 (폰): 펜스가 켜져 있으면 보기만 · 버튼은 서버로 · 📶 데이터 사용량
 const du = SRV_HOST ? null : (() => { try { return makeDataUse(); } catch { return null; } })();
 const devTab = (() => { try { let d = localStorage.getItem('pt.devId'); if (!d || !/^[0-9a-f]{16}$/.test(d)) { d = [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('pt.devId', d); } return (d + '-' + Math.random().toString(36).slice(2, 8)).slice(0, 40); } catch { return 'phone-' + Math.random().toString(36).slice(2, 8); } })();
+// 📱 결재·🚨 알람이 뜨면 서버 설치 안내 창(맨 위 겹친 창)을 닫음 → 아래에 숨지 않게
+function guideAway() { try { if (closeGuide(document)) srvToast('🚨 알림이 와서 설치 안내를 닫았어요. 다시 열면 이어서 해요.'); } catch { /* 화면만 */ } }
 function srvToast(t) { const el = $('#srv-toast'); if (!el || !t) return; el.textContent = t; el.classList.remove('hide'); clearTimeout(srvToast.t); srvToast.t = setTimeout(() => el.classList.add('hide'), 3500); }
 let srv5 = false; // 전달 서버가 srv-5.1 (서버 모드를 아는 버전)
 const viewer = SRV_HOST ? null : (() => { try {
@@ -1992,11 +1996,19 @@ async function srvBoot() {
   try { r = await viewer.boot({ ver: srvFlag && ver !== 'srv-5.1' ? 'srv-5.1' : ver }); } catch (e) { console.error(e); }
   if ((r === 'normal' || r === 'owner' || r === 'arming') && srvWait) bootLocal(); // arming: 팔기만 (보유 감시·손절은 이 폰 · 새 매수는 막음) · 뒤에서 펜스 확인
   if ((r === 'viewer' || r === 'checking') && engine.timer) engine.stop(); // checking: 끄기 뒤 서버 확인 중 (보기만 · 서버가 '쉼 · 보유 0' 이면 이 폰이 주인)
-  srvModeBox(); render();
+  srvBoot.done = true; srvModeBox(); render();
 }
 srvBoot();
 // 화면이 다시 보이면: 이 폰이 매매 중이어도 펜스 확인 (다른 폰이 서버 모드를 켰으면 보기만으로)
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && viewer && !viewer.on && srv5) fenceNowCheck(); });
+// 🔧 v228 guide: 켤 때 예전 전달 서버였는데 그사이 서버 설치(srv-install)를 했으면 → 다시 열거나 안내 창을 닫을 때 버전을 다시 봄
+//  새 버전이면 srv5 → ⚙ ☁️ 서버 모드 켜기 단추가 보임 + 펜스 확인 (켤 때 srv-5.1 이었던 것과 같게) · 서버 모드 상태는 안 바꿈
+async function srvReprobe() {
+  if (!viewer || !srvBoot.done || srv5 || viewer.on || !engine.cfg.relayIP || srvReprobe.busy) return; // 켤 때 확인(srvBoot)이 끝난 뒤에만
+  srvReprobe.busy = true;
+  try { if ((await relayVersion(engine.cfg)) === 'new' && !srv5) { srv5 = true; srvModeBox(); fenceNowCheck(); } } catch { /* 다음에 */ } finally { srvReprobe.busy = false; }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') srvReprobe(); });
 async function fenceNowCheck() {
   try { if ((await fenceNow(engine.cfg, { du })) === 'on' && !viewer.on && !S.storeIssue.switchHold) { viewer.enter('?'); render(); } } catch { /* 다음에 */ }
 }
@@ -2020,6 +2032,8 @@ function srvModeBox() {
   try { $('#du-line').textContent = du ? dataLine(du.get()) : ''; } catch { /* 화면만 */ }
 }
 setInterval(() => { if (document.body?.dataset.tab === 'settings') srvModeBox(); }, 5000);
+// 📱 서버 설치 안내: 앱 안 겹친 창으로 (앱 페이지를 떠나지 않아 매매·손절 감시가 안 멈춤)
+document.addEventListener('click', e => { const g = e.target?.closest?.('[data-srv-guide]'); if (!g) return; e.preventDefault(); try { openGuide(document, { onClose: srvReprobe, onTouch: () => { lastTouch = Date.now(); } }); } catch (err) { console.error(err); } });
 const srvProg = (t, a = 0, b = 0) => { const el = $('#srv-mode-out'); if (el) el.textContent = b ? `${t} ${(a / 1048576).toFixed(1)}/${(b / 1048576).toFixed(1)}MB` : t; };
 if ($('#srv-on')) $('#srv-on').onclick = async () => {
   if (!viewer || viewer.on || srvModeBox.busy) return;
@@ -2027,7 +2041,7 @@ if ($('#srv-on')) $('#srv-on').onclick = async () => {
   if (n0 && !engine.timer) { srvProg(`✗ ${SM_MSG.waitStopped(n0)}`); return; } // 🔧 v228 z5회차: 근무가 꺼져 있으면 손절을 아무도 안 봄 → 기다리지 않음
   if (!confirm(`☁️ 서버 모드를 켤까요?\n${SM_MSG.onLabel}\n(기록만 서버로 옮겨요 · 코인은 안 넘겨요 · 키는 안 보내요)${n0 ? `\n\n지금 보유 ${n0}개 → ${SM_MSG.waitZero(n0)}` : ''}`)) return;
   srvModeBox.busy = true; srvModeBox();
-  try { const r = await viewer.turnOn({ full: $('#srv-full')?.checked !== false, onProgress: srvProg }); srvProg(r.waiting ? `⏳ ${r.msg || ''}` : `${r.ok ? '✓' : '✗'} ${r.msg || ''}${r.warn ? ` · ${r.warn}` : ''}`); if (r.ok) ui.say('GUARD', SM_MSG.onDone); }
+  try { const r = await viewer.turnOn({ full: $('#srv-full')?.checked !== false, onProgress: srvProg }); srvProg(r.waiting ? `⏳ ${r.msg || ''}` : `${r.ok ? '✓' : '✗'} ${r.msg || ''}${r.warn ? ` · ${r.warn}` : ''}${!r.ok && [SM_MSG.noSrv, SM_MSG.keys, SM_MSG.old].includes(r.msg) ? ' → 아래 📱 서버 설치 안내' : ''}`); if (r.ok) ui.say('GUARD', SM_MSG.onDone); }
   catch (e) { srvProg(`✗ ${redact(String(e?.message || e))}`); }
   finally { srvModeBox.busy = false; srvModeBox(); render(); }
 };
