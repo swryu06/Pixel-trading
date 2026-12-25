@@ -24,22 +24,33 @@ export const rosterKo = () => Object.entries(NAMES).filter(([k]) => k !== 'GUARD
 
 // 💬 콘솔은 짧게: 첫 문장만 (근거 ID [T1] 같은 건 빼고). 길면 눌러서 전체 보기
 const SHORT_MAX = 70;
+// 🗂 v228.18 회의 머리·후보·📝 다인 계획 줄은 첫 문장(결정·확신·가격)이 길어도 접힌 줄에 다 보이게
+export const HEAD_RE = /^(📝|🗂|▶)/u;
+export const HEAD_MAX = 150;
 export function shortLine(text) {
   const t = String(text || '').trim();
-  if (t.length <= SHORT_MAX) return null;
+  const max = HEAD_RE.test(t) ? HEAD_MAX : SHORT_MAX;
+  if (t.length <= max) return null;
   const clean = t.replace(/\s*\[[A-Z]{1,3}\d+\]/g, '').replace(/\s+/g, ' ').trim();
   const sents = clean.match(/.+?(?:[.!?](?=\s|$)|$)/g)?.filter(x => x.trim()) || [clean]; // '-2.35%' 같은 소수점에선 안 끊음
   let first = '';
   for (const x of sents) { first = (first + ' ' + x.trim()).trim(); if (first.length >= 20) break; } // '있습니다.' 같은 짧은 꼬리는 다음 문장까지
-  if (first.length > SHORT_MAX) first = first.slice(0, SHORT_MAX - 1).trim() + '…';
-  return first.length >= clean.length ? (clean.length <= SHORT_MAX ? null : clean.slice(0, SHORT_MAX - 1).trim() + '…') : first;
+  if (first.length > max) first = first.slice(0, max - 1).trim() + '…';
+  return first.length >= clean.length ? (clean.length <= max ? null : clean.slice(0, max - 1).trim() + '…') : first;
+}
+
+// 🔧 v228.18 접힌 콘솔 줄: 펼치면 전체 글만 한 번 (예전엔 접힌 첫 문장이 위에 남아 같은 말이 두 번 보였음 · CSS 가 펼침 때 .sh 를 숨김)
+export function foldHtml(text, esc) {
+  const sh = shortLine(text);
+  return sh ? `<details class="more"><summary><span class="sh">${esc(sh)}</span> <small class="muted op">＋</small><small class="muted cl">－ 접기</small></summary><span class="full">${esc(text)}</span></details>` : esc(text);
 }
 
 // 🗣 기록 거르기 (main.js 기록 탭): 토론 = 강혁·동헌·도현 + ☁️ v228.7 승우 결재 (회의가 승우 판정까지 이어서 보이게)
 //  에이전트 = SYS 빼고 토론 직원 빼고 · 승우는 에이전트에도 (예전처럼)
 //  📝 v229 회의가 처음부터 끝까지 읽히게: 다인 계획(INSP · 옛 성안 BLITZ) · 리스크 팀(태오·서진·민호)도 토론 탭에 (에이전트 탭에도 그대로)
 export const DEBATE_WHO = Object.freeze(new Set(['BULL', 'BEAR', 'ZEN', 'ACE', 'INSP', 'BLITZ', 'AGGR', 'NEUT', 'CONS']));
-export const BOTH_WHO = Object.freeze(new Set(['ACE', 'INSP', 'BLITZ', 'AGGR', 'NEUT', 'CONS']));
+//  🗂 v228.18 ZEN 몫(화면엔 다인 · 회의 머리·후보·멈춘 이유 줄)도 에이전트 탭에 (다인 INSP 와 같게)
+export const BOTH_WHO = Object.freeze(new Set(['ACE', 'INSP', 'BLITZ', 'ZEN', 'AGGR', 'NEUT', 'CONS']));
 export function logPassOf(filter, who) {
   if (filter === 'all') return true;
   if (filter === 'debate') return DEBATE_WHO.has(who);

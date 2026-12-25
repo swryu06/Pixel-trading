@@ -220,6 +220,9 @@ html,body{overflow-x:clip;max-width:100%}
 .msg details.more summary{cursor:pointer;list-style:none}
 .msg details.more summary::-webkit-details-marker{display:none}
 .msg details.more[open] summary{color:var(--mute);margin-bottom:4px}
+.msg details.more summary .cl,.msg details.more[open] summary .sh,.msg details.more[open] summary .op{display:none}
+.msg details.more[open] summary .cl{display:inline}
+.msg details.more .full{white-space:pre-wrap}
 button.mini { padding: 2px 6px; font-size: 11px; margin-left: 4px; }
 
 /* 🎮 매수·매도 결과 팝업 (픽셀 게임 느낌) */

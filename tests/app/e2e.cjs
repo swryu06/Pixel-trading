@@ -196,7 +196,7 @@ const goTab = async (page, n) => { if (await page.isVisible(`nav.tabs [data-tab=
   const flow = await page.evaluate(() => { // 📝 v229 회의 순서: 강혁·동헌 → 다인 계획 → 태오·서진·민호 (Haiku) → 승우
     window.__ptFlushLog?.(); const con = JSON.parse(window.__S.rawOf('console') || '[]');
     const at = (who, re) => con.findIndex(x => x.who === who && (!re || re.test(x.text)));
-    return { bull: at('BULL'), bear: at('BEAR'), plan: at('INSP', /^📝 .*확신 \d+% · 손절 −/), aggr: at('AGGR'), neut: at('NEUT', /고쳐서|크기→/), cons: at('CONS'), ace: at('ACE', /최종: 매수|^(✅|✏️) 승우/), zen: at('ZEN', /판정|확신/), blitz: at('BLITZ'), lines: con.filter(x => ['BULL', 'BEAR', 'INSP', 'AGGR', 'NEUT', 'CONS', 'ACE', 'ZEN', 'BLITZ'].includes(x.who)).map(x => `${x.who}: ${x.text.slice(0, 140)}`) };
+    return { bull: at('BULL'), bear: at('BEAR'), plan: at('INSP', /^📝 .* 다인 계획: .*확신 \d+% · .*손절 [\d,.]+원\(−/), aggr: at('AGGR'), neut: at('NEUT', /고쳐서|크기→/), cons: at('CONS'), ace: at('ACE', /최종: 매수|^(✅|✏️) 승우/), zen: at('ZEN', /판정|확신/), blitz: at('BLITZ'), lines: con.filter(x => ['BULL', 'BEAR', 'INSP', 'AGGR', 'NEUT', 'CONS', 'ACE', 'ZEN', 'BLITZ'].includes(x.who)).map(x => `${x.who}: ${x.text.slice(0, 140)}`) };
   });
   console.log('meeting flow:\n' + flow.lines.join('\n'));
   const flowOk = [flow.bull, flow.bear, flow.plan, flow.aggr, flow.neut, flow.cons, flow.ace].every(i => i >= 0) && flow.plan > flow.bear && Math.min(flow.aggr, flow.neut, flow.cons) > flow.plan && flow.ace > Math.max(flow.aggr, flow.neut, flow.cons) && flow.zen < 0 && flow.blitz < 0;

@@ -4,7 +4,7 @@ import { frameMode } from './office3d.js'; // 🏆 v226.13 결과 연출 줄 (�
 import { FxQueue, fxOf, reactPlan, fxRoute, VisGate, VIS_FNS } from './fx3d.js'; // 🏆 v226.13 3D 결과 연출 · 🎬 v226.28 팝업 뒤 회의 연출
 import { faceVer, faceShots, glInfo } from './office3d.js'; // 🧑 v221 직원 카드 얼굴
 import { loadFaces, saveFaces, wantFaces, missingFaces, paintFace } from './faces.js';
-import { koNames, shortLine, dispWho, logPassOf } from './names.js';
+import { koNames, dispWho, logPassOf, foldHtml } from './names.js';
 import { upGet, parseNotices, _resetUpbit, marketEvents } from './upbit.js';
 // 조사 노트 안의 글도 영어 키 → 한국 이름 (url 은 그대로)
 const koDeep = v => typeof v === 'string' ? koNames(v) : Array.isArray(v) ? v.map(koDeep) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'url' ? x : koDeep(x)])) : v;
@@ -228,7 +228,7 @@ function pushLog(who, text, at = null) {
   renderLog(item);
   return true;
 }
-const txtHtml = text => { const sh = shortLine(text); return sh ? `<details class="more"><summary>${esc(sh)} <small class="muted">＋</small></summary>${esc(text)}</details>` : esc(text); };
+const txtHtml = text => foldHtml(text, esc); // 🔧 v228.18 펼치면 전체 글만 한 번 (names.js)
 const LOG_ROWS = 120;
 const logPass = l => logPassOf(filter, l.who); // ☁️ v228.7 토론 탭에 승우 결재도 (names.js)
 const logKey = l => esc(`${l.t}|${l.who}`);
