@@ -341,7 +341,7 @@ function holdExpire(my) {
   // 다시 열기·서버 모드 바꾸는 중이면 그쪽이 막은 것 → 건드리지 않음
   if (busy || ctl.m.phase !== 'idle' || !pageAlive()) return;
   holdSeq++;
-  bridge.undrain().then(() => log('pt-srv-stop 의 새 매수 멈춤이 5분 지나 저절로 풀림'), () => {});
+  bridge.undrain().then(() => log('새 매수 멈춤(pt-srv-stop·설치)이 5분 지나 저절로 풀림'), () => {});
 }
 async function hold(on) {
   const my = ++holdSeq;

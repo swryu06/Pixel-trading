@@ -293,14 +293,22 @@ srv_swap() {  # 준비된 새 프로그램으로 바꿈 · 예전 것은 $DIR/.p
   for f in $PT_FILES node_modules/playwright; do
     [ -e "$NEXT/$f" ] || { echo "❌ 새 프로그램 준비가 덜 됐어요 ($f 없음) → 바꾸지 않았어요 (지금 서버 프로그램은 그대로 · 다시 돌려 주세요)"; exit 1; }
   done
-  rm -rf "$DIR/.prev"; mkdir -p "$DIR/.prev"
+  # 🔧 리허설 4회차 fresh22: 지난 설치가 바꾼 뒤 · 새 프로그램이 켜지는지 확인하기 전에 끊겼으면(.swap-pending 남음) 지금 것은 확인 안 된 것
+  #  → 확인된 예전 것(.prev)을 지우지 않고 되돌릴 몫으로 남김 (예전엔 .prev 를 지워 새 것도 안 켜지면 '예전 것' 으로 같은 안 켜지는 것을 되돌렸음)
+  #  파일마다: .prev 에 있으면 그게 예전 것 (지금 자리의 것은 버림) · 없으면 지금 자리의 것이 예전 것 (바꾸다 끊긴 경우도 같음)
+  KEEP=''
+  if [ -f "$DIR/.swap-pending" ] && [ -f "$DIR/.prev/runner.mjs" ]; then KEEP=1; echo "ℹ 지난 설치가 새 프로그램을 확인하기 전에 끊겼어요 → 확인된 예전 프로그램을 되돌릴 몫으로 남겨요"
+  else rm -rf "$DIR/.prev"; mkdir -p "$DIR/.prev"; fi
+  : > "$DIR/.swap-pending"
   SWAP_OK=1
   for f in $PT_FILES node_modules; do
-    if [ -e "$DIR/$f" ]; then mv "$DIR/$f" "$DIR/.prev/$f" || { SWAP_OK=''; break; }; fi
+    if [ -n "$KEEP" ] && [ -e "$DIR/.prev/$f" ]; then rm -rf "$DIR/$f" || { SWAP_OK=''; break; }
+    elif [ -e "$DIR/$f" ]; then mv "$DIR/$f" "$DIR/.prev/$f" || { SWAP_OK=''; break; }; fi
     mv "$NEXT/$f" "$DIR/$f" || { SWAP_OK=''; break; }
   done
   if [ -z "$SWAP_OK" ]; then
     for f in $PT_FILES node_modules; do if [ -e "$DIR/.prev/$f" ]; then rm -rf "$DIR/$f"; mv "$DIR/.prev/$f" "$DIR/$f" || true; fi; done
+    rm -f "$DIR/.swap-pending"
     echo "❌ 새 프로그램으로 바꾸다 실패해 예전 프로그램으로 되돌렸어요 (서버 프로그램은 다시 켜지 않았어요 · 다시 돌려 주세요)"; exit 1
   fi
   rm -rf "$NEXT"
@@ -541,12 +549,20 @@ if [ -z "$OK" ]; then
   # 🔁 v227 반복 검사 4: 예전 프로그램이 있으면 되돌려 켬 (손절이 오래 비지 않게)
   if [ -d "$DIR/.prev" ] && [ -f "$DIR/.prev/runner.mjs" ]; then
     for f in $PT_FILES node_modules; do if [ -e "$DIR/.prev/$f" ]; then rm -rf "$DIR/$f"; mv "$DIR/.prev/$f" "$DIR/$f"; fi; done
+    rm -rf "$DIR/.prev" "$DIR/.swap-pending"
     systemctl restart pt-srv
-    echo "예전 서버 프로그램으로 되돌려 다시 켰어요 · 'sudo pt-srv-status' 로 확인하세요"
+    # 🔧 리허설 4회차: 되돌린 것이 진짜 켜지는지도 봄 (예전엔 확인 없이 '다시 켰어요')
+    RB=''
+    for i in $(seq 1 30); do
+      sleep 3
+      if printf 'X-PT-Srv: %s\n' "$TOK" | curl -fsS --max-time 5 -H @- http://127.0.0.1:8790/status >/dev/null 2>&1; then RB=1; break; fi
+    done
+    if [ -n "$RB" ]; then echo "예전 서버 프로그램으로 되돌려 다시 켰어요 (서버 모드는 그대로 이어서) · 'sudo pt-srv-status' 로 확인하세요"
+    else echo "❌ 예전 서버 프로그램으로 되돌렸는데 그것도 답이 없어요 → 이 화면과 'sudo pt-srv-status' 를 캡처해 보여 주세요$([ -f "$FDIR/mode-on" ] && echo ' (☁️ 서버 모드 켜짐 · 지금은 아무도 손절을 못 내요 → 폰 🆘 나 빗썸 앱에서 직접 팔기)')"; fi
   fi
   exit 1
 fi
-rm -rf "$DIR/.prev"
+rm -rf "$DIR/.prev" "$DIR/.swap-pending"
 systemctl enable pt-srv.service >/dev/null 2>&1 || echo "⚠ 서버를 다시 켤 때 저절로 켜지게 못 했어요 (sudo systemctl enable pt-srv)"
 # 🔁 v227 반복 검사 5: 지금 도는 프로그램의 Playwright 를 크롬 목록(.links)에 적어 둠 (다음 설치의 정리가 이 크롬을 지우지 않게) → 그 뒤 예전 크롬만 정리
 if PWP="$DIR/node_modules/playwright-core" && [ -d "$PWP" ] && [ -d "$DIR/browsers" ]; then

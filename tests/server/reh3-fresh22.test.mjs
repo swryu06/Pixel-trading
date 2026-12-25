@@ -25,7 +25,7 @@ test('🔧 리허설 3: 잘린 srv-install.sh 는 한 줄도 안 돎 (sh · bash
       const r = spawnSync(sh, [], { input: c, encoding: 'utf8', env: { PATH: process.env.PATH }, timeout: 10000 });
       assert.equal(r.stdout, '', `${sh}: 잘린 스크립트가 무언가를 돌렸어요 (${c.length}B): ${r.stdout.slice(0, 200)}`);
       assert.notEqual(r.status, 0);
-      assert.match(r.stderr, /end of file|unexpected|expecting/i);
+      assert.match(r.stderr, /end of file|unexpected|expecting|unterminated/i);
     }
     // 다 받으면 돎 (root 가 아니면 첫 확인에서 한국어로 멈춤)
     if (process.getuid && process.getuid() !== 0) {
