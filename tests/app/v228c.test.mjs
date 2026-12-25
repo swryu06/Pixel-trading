@@ -43,6 +43,7 @@ test('#2 서버 앱 extsell: 다시 팔지 않음 (broker.sell 안 부름) · �
   // uuid 없이: 빗썸에 50 남음 (100 중 50 판 것) → 50 만 장부에서 빼고 나머지는 서버가 계속 (바로 다시 팔지 않음)
   const pos2 = { ...pos, id: 'p2', qty: 100, cost: 100000 };
   e.st.positions = [pos2]; e.api.accounts = async () => [{ currency: 'XRP', balance: '50', locked: '0' }];
+  e.st.coinBase = { 'KRW-XRP': { base: 0, at: Date.now() } }; // 🔧 z4회차: 원래 가진 양(대표님 것)을 알아야 잔고로 맞춤
   e.broker.sell = async () => { sells++; throw new Error('진짜 매도'); };
   const r3 = await H.extsellBook(e, pos2, {});
   assert.equal(r3.ok, true); assert.equal(sells, 0); assert.equal(e.st.positions.length, 1); assert.ok(Math.abs(e.st.positions[0].qty - 50) < 1e-9); assert.equal(e.st.positions[0].sellAgain, undefined);
@@ -282,7 +283,7 @@ test('#15·#16 데이터·속도·작은 것: fetch 는 엔진보다 먼저 감�
 test('#8 전달 서버를 쓰는 폰은 펜스 확인 전에 엔진(회의·AI)을 켜지 않음 · 뷰어가 없으면 바로 v226.8', () => {
   const main = read('app/js/main.js');
   assert.match(main, /const srvWait = !SRV_HOST && !!engine\.cfg\.relayIP;/);
-  assert.match(main, /if \(!srvWait\) bootLocal\(\);/);
+  assert.match(main, /if \(!srvWait && !srvProto2\) bootLocal\(\);/); // 🔧 z4회차: 서버 페이지(proto 2)는 runner 가 켬
   assert.match(main, /if \(!viewer\) \{ if \(srvWait\) bootLocal\(\); return; \}/);
   assert.match(main, /if \(\(r === 'normal' \|\| r === 'owner' \|\| r === 'arming'\) && srvWait\) bootLocal\(\);/); // 🔧 r3회차: arming = 팔기만으로 보유 감시
 });

@@ -106,7 +106,7 @@ export function parseCmd(raw) {
       out.arg = { m: a.m }; return out;
     case 'extsell':
       if (typeof a.m !== 'string' || !MKT.test(a.m)) return { err: '코인 이름이 틀려요' };
-      out.arg = { m: a.m, ...(typeof a.uuid === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(a.uuid) ? { uuid: a.uuid } : {}), ...(Number.isFinite(+a.at) ? { at: +a.at } : {}) };
+      out.arg = { m: a.m, ...(typeof a.uuid === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(a.uuid) ? { uuid: a.uuid } : {}), ...(Number.isFinite(+a.at) ? { at: +a.at } : {}), ...(a.v != null && a.v !== '' && Number.isFinite(+a.v) && +a.v >= 0 ? { v: +a.v } : {}) };
       return out;
     case 'stop': if (typeof a.hard === 'boolean') out.arg = { hard: a.hard }; return out;
     default: return out;
@@ -117,10 +117,11 @@ export function parseCmd(raw) {
 //  앱이 saveState 마다 늘기만 하는 savedAt 을 찍음 (store.js) · 사본은 페이지 메모리에서 1초 뒤 fsync 로 씀 → 크롬이 깨끗이 못 닫히면(브라우저·상자 죽음) 디스크가 최대 ~1분 늦음
 //  전엔 비교할 칸이 없어 앱 보유가 0 개일 때만 되살렸음 (방금 산 코인이 손절 없이 · 방금 판 코인이 유령으로)
 export const stTs = o => { if (!o || typeof o !== 'object') return 0; for (const v of [o.savedAt, o.at]) { const n = typeof v === 'number' ? v : Date.parse(v); if (Number.isFinite(n) && n > 0) return n; } return 0; };
-export function mirrorNewer(a, m) {
+// 🔧 v228 z4회차: bootAt = 페이지가 열릴 때 크롬 디스크의 savedAt (앱이 열리자마자 다시 저장해도 그 전 값으로 비교)
+export function mirrorNewer(a, m, bootAt = 0) {
   if (!m || typeof m !== 'object') return false;
   if (!a || typeof a !== 'object') return true;
-  const tA = stTs(a), tM = stTs(m), pos = o => (Array.isArray(o.positions) ? o.positions.length : 0);
+  const tA = +bootAt > 0 ? Math.min(stTs(a) || Infinity, +bootAt) : stTs(a), tM = stTs(m), pos = o => (Array.isArray(o.positions) ? o.positions.length : 0);
   if (tA || tM) return tM > tA;
   return pos(a) === 0 && pos(m) > 0; // 둘 다 시각이 없음 (예전 앱): 예전처럼
 }
@@ -341,6 +342,7 @@ export function makeBridge(page, { timeoutMs = 20e3 } = {}) {
     call,
     snap() { return call('snap'); },
     stateH() { return call('stateH'); },
+    async bootAt() { try { return +(await ev(() => (globalThis.ptSrv && typeof globalThis.ptSrv.bootAt === 'function' ? +globalThis.ptSrv.bootAt() || 0 : 0))) || 0; } catch { return 0; } },
     dump() { return call('dump', null, 60e3); },
     // 큰 값도 그대로 (글자) · 없으면 null
     async read(k) { const r = await ev(([n]) => Promise.resolve(globalThis.ptSrv.read(n)).then(x => (typeof x === 'string' ? x : x == null ? null : JSON.stringify(x))), [k], 60e3); return typeof r === 'string' ? r : null; },

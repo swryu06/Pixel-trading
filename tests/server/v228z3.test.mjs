@@ -67,7 +67,7 @@ test('☁️ z3: mirrorNewer — 앱 state 에 savedAt 이 있으면 보유가 �
   assert.equal(L.mirrorNewer({ savedAt: '2026-12-25T00:00:00Z' }, { savedAt: '2026-12-25T00:00:01Z' }), true);
   // runner 가 이 판단을 씀
   const R = readFileSync(path.join(ROOT, 'server/runner.mjs'), 'utf8');
-  assert.match(R, /const older = mirrorNewer\(a, m\)/);
+  assert.match(R, /const older = mirrorNewer\(a, m(, bootAt)?\)/);
 });
 
 test('☁️ z3: 다시 깔기 — 빗썸 확인에서 코인이 남았다고 나와도 (대표님 것과 구별 못 함) PT_SRV_EMPTY=1 길을 알려 줌 · 켜기 거절 글도 같은 길', async () => {

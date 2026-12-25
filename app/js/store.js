@@ -861,6 +861,9 @@ export const saveSettings = s => save('settings', s);
 export const state = () => load('state', DEFAULT_STATE);
 // 🔧 v228 z3회차: 저장마다 늘기만 하는 시각(savedAt) → 서버가 크롬이 기록을 잃었나(사본보다 오래됨)를 비교 (runner restoreIfOlder · 전엔 비교할 칸이 없었음)
 let stAt = 0;
+// 🔧 v228 z4회차: 페이지가 열릴 때 크롬 디스크에 있던 state 의 savedAt (첫 저장 전에 한 번만 읽음) → 서버 runner 가 이것과 사본을 비교
+//  (앱이 열리자마자 다시 저장해 savedAt 이 '지금' 이 되면 낡은 기록인지 알 수 없었음)
+export const bootSavedAt = (() => { try { const o = JSON.parse(globalThis.localStorage?.getItem('pt.state') || 'null'); const n = +o?.savedAt; return Number.isFinite(n) && n > 0 ? n : 0; } catch { return 0; } })();
 export const saveState = s => { if (!s || typeof s !== 'object' || Array.isArray(s)) return save('state', s); stAt = Math.max(Date.now(), stAt + 1, (+s.savedAt || 0) + 1); return save('state', { ...s, savedAt: stAt }); };
 
 // 보관 정책: Munder Difflin RetentionPolicy 형식 (why 는 그 숫자인 이유)

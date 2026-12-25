@@ -189,7 +189,8 @@ async function restoreIfOlder() {
   const aRaw = await bridge.read('state').catch(() => null);
   if (typeof aRaw === 'string' && mirror.clean('state', aRaw) === mRaw) return false;
   let a = null, m = null; try { a = JSON.parse(aRaw || 'null'); } catch { a = null; } try { m = JSON.parse(mRaw); } catch { m = null; }
-  const older = mirrorNewer(a, m); // 🔧 z3회차: 앱이 저장마다 savedAt 을 찍음 → 크롬 디스크가 사본보다 오래되면 (보유가 있어도) 되살림
+  const bootAt = await bridge.bootAt().catch(() => 0); // 🔧 z4회차: 앱이 열리자마자 다시 저장해 savedAt 이 '지금' 이 돼도 열릴 때 값으로
+  const older = mirrorNewer(a, m, bootAt); // 🔧 z3회차: 앱이 저장마다 savedAt 을 찍음 → 크롬 디스크가 사본보다 오래되면 (보유가 있어도) 되살림
   if (!older) return false;
   const items = [];
   for (const k of ['state', 'run', 'journal', 'settings']) { const raw = mirror.get(k); if (typeof raw === 'string') items.push({ k, raw }); }

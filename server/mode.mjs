@@ -120,6 +120,14 @@ export function phoneLogEntry(line) {
   return { at, mth, side, uri, ord, dev, fb: `${o.ts}:${h0(o.request, 'remote_port')}:${raw.slice(0, 60)}` };
 }
 
+// 🔧 v228 z4회차: 서버 앱이 끄기 끝에 준 오늘 장부 (숫자만 · 날짜 YYYY-MM-DD) → mode.json · offInfo.day
+export const DAY_KEYS = Object.freeze(['t', 'ai', 'real', 'start', 's2', 'code', 'cl', 'nm', 'hunt', 'desk']);
+export function dayClean(d) {
+  if (!plain(d) || typeof d.d !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d.d)) return null;
+  const o = { d: d.d };
+  for (const k of DAY_KEYS) if (d[k] != null && Number.isFinite(+d[k])) o[k] = Math.round(+d[k]);
+  return o;
+}
 // 🔧 v228 'ON = 0개일 때만': 폰이 올린 state 가 0 개인가 (보유·주문 기록·대기 작전·결재 카드 없음) · 서버는 0 개로 시작 (코인을 넘겨받지 않음)
 export function stateFlat(raw) {
   let o; try { o = JSON.parse(raw); } catch { return false; }
@@ -170,7 +178,7 @@ export class ModeCtl {
   offInfo() {
     const m = this.m, o = {};
     if (m.phase === 'flatten') { o.offing = m.sid2 || ''; if (m.prog) o.progress = m.prog; }
-    if (m.mode === 'off' && !this.flagOn()) { o.parked = !!m.parked && !this.needVerify; o.held = Number.isFinite(+m.held) ? +m.held : -1; o.intents = Number.isFinite(+m.intents) ? +m.intents : -1; if (m.dust?.length) o.dust = m.dust; if (o.parked && Number.isFinite(+m.sold) && m.sold != null) o.sold = +m.sold; }
+    if (m.mode === 'off' && !this.flagOn()) { o.parked = !!m.parked && !this.needVerify; o.held = Number.isFinite(+m.held) ? +m.held : -1; o.intents = Number.isFinite(+m.intents) ? +m.intents : -1; if (m.dust?.length) o.dust = m.dust; if (o.parked && Number.isFinite(+m.sold) && m.sold != null) o.sold = +m.sold; if (o.parked && m.day) o.day = m.day; }
     if (m.offFail) o.offFail = m.offFail;
     return o;
   }
@@ -379,7 +387,7 @@ export class ModeCtl {
           this.emit();
           return no('busy', { msg: '서버 디스크에 못 써요 · 잠시 뒤 다시' });
         }
-        this.save({ mode: 'on', sid, inst: this.inst() || null, restored: null, fresh: null, phase: 'idle', step: '', err: '', forced: false, unknown: false, parked: false, held: 0, intents: 0, dust: null, sold: null, offFail: null, offMk: null, run0: null, runFix: null });
+        this.save({ mode: 'on', sid, inst: this.inst() || null, restored: null, fresh: null, phase: 'idle', step: '', err: '', forced: false, unknown: false, parked: false, held: 0, intents: 0, dust: null, sold: null, day: null, offFail: null, offMk: null, run0: null, runFix: null });
         this.needVerify = false;
         this.dropStaging(null);
         let warn = '';
@@ -561,7 +569,7 @@ export class ModeCtl {
       try { await this.d.durable?.(); } catch { /* 사본은 다음에 */ }
       try { this.dropFlag(); } catch { return this.flatAbort(sid, 'disk'); }
       const dl = dust.slice(0, 20);
-      this.save({ mode: 'off', sid, phase: 'idle', step: '', err: '', parked: true, held: 0, intents: 0, dust: dl, sold, offFail: null, forced: false, unknown: false, restored: null, run0: null, runFix: null });
+      this.save({ mode: 'off', sid, phase: 'idle', step: '', err: '', parked: true, held: 0, intents: 0, dust: dl, sold, day: dayClean(v?.day), offFail: null, forced: false, unknown: false, restored: null, run0: null, runFix: null });
       delete this.m.sid2; delete this.m.dev2; delete this.m.prog; delete this.m.offMk; this.save();
       this.needVerify = false; this.cache.clear();
       await this.app.mode(false).catch(() => null);
@@ -611,7 +619,7 @@ export class ModeCtl {
     const v = await this.app.offVerify({ markets: this.m.offMk || [], dustKrw: this.cfg.dustKrw }).catch(() => null);
     if (!v) return null; // 앱이 답 없음 → 다음에
     this.needVerify = false;
-    if (v.ok) { this.save({ parked: true, held: 0, intents: 0 }); this.log('끄기 다시 확인: 서버가 가진 것 없음 → 쉼'); }
+    if (v.ok) { this.save({ parked: true, held: 0, intents: 0, ...(dayClean(v.day) ? { day: dayClean(v.day) } : {}) }); this.log('끄기 다시 확인: 서버가 가진 것 없음 → 쉼'); }
     else {
       const n = Math.max(1, (v.held || []).length);
       this.save({ parked: false, held: n, intents: +v.intents || 0 });
@@ -715,7 +723,7 @@ export class ModeCtl {
         if (!j || this.fbKeys.has(j.fb)) continue;
         const ent = { ...j, o: 'phone', via: 'sos' };
         // 🔧 v228 2회차: 판 주문은 먼저 '맞출 일' 로 남김 (서버 앱이 꺼져 있어도 · 다시 켜져도 · 맞춘 뒤에만 지움)
-        if (j.mth === 'POST' && j.ord?.m) this.sosAdd({ fb: j.fb, m: String(j.ord.m), at: j.at, ...(j.ord?.u ? { uuid: String(j.ord.u).slice(0, 80) } : {}) });
+        if (j.mth === 'POST' && j.ord?.m) this.sosAdd({ fb: j.fb, m: String(j.ord.m), at: j.at, ...(j.ord?.u ? { uuid: String(j.ord.u).slice(0, 80) } : {}), ...(Number.isFinite(j.ord?.v) ? { v: j.ord.v } : {}) }); // 🔧 z4회차: 양(v) → 서버 앱이 빗썸 체결 목록에서 그 매도를 찾음
         try { this.d.onPhone?.(ent); } catch { /* 알림만 */ }
         try { journalAppend(this.d.journalFile, ent, this.cfg.journalMax); } catch { this.alertOnce('서버 디스크에 폰 매도 기록을 못 써요', 'journal'); }
         this.fbKeys.add(j.fb);
@@ -748,7 +756,7 @@ export class ModeCtl {
       if (old.length) { this.log(`🆘 예전 서버 모드(${old.map(x => x.sid || '-').join(',')})의 맞출 일 ${old.length}건 버림`); a = a.filter(x => x.sid === sid); this.sosSave(a); }
       if (!a.length || !(this.shouldTrade() || this.bookFix())) return a.length;
       for (const x of [...a]) {
-        const r = await this.app.cmd('extsell', { m: x.m, at: x.at, ...(x.uuid ? { uuid: x.uuid } : {}) }).catch(e => ({ ok: false, msg: String(e?.message || e).slice(0, 80) }));
+        const r = await this.app.cmd('extsell', { m: x.m, at: x.at, ...(x.uuid ? { uuid: x.uuid } : {}), ...(Number.isFinite(x.v) ? { v: x.v } : {}) }).catch(e => ({ ok: false, msg: String(e?.message || e).slice(0, 80) }));
         const cur = this.sosList();
         if (r?.ok) { this.sosSave(cur.filter(y => y.fb !== x.fb)); this.log(`🆘 ${x.m.replace(/^KRW-/, '')} 서버 장부 맞춤: ${String(r.msg || '').slice(0, 60)}`); continue; }
         const y = cur.find(z => z.fb === x.fb); if (y) { y.n = (+y.n || 0) + 1; y.msg = String(r?.msg || '').slice(0, 80); this.sosSave(cur); }

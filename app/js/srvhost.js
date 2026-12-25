@@ -205,19 +205,55 @@ export function fillOf(o, feePct = 0.04) {
   const avg = funds > 0 ? funds / qty : 0;
   return { qty, avg, fee, proceeds: funds > 0 ? funds - fee : 0 };
 }
-export async function extsellBook(engine, p, { uuid = '', log = () => {} } = {}) {
+// 🔧 v228 z4회차: Caddy 기록 길은 uuid 를 모름 → 빗썸 체결 목록(완료·일부 체결 뒤 취소)에서 그 매도를 찾음
+//  같은 코인 · 매도 · Caddy 시각(at) 앞 2분 ~ 뒤 1분 · 양(v)이 같으면 (양을 모르면 그 시간대 매도가 딱 하나일 때만)
+//  → { uuid } (새로 찾음) | { dup: true } (이미 맞춘 uuid 만 맞음) | null (못 찾음 · 못 읽음)
+export const SOS_FIND = Object.freeze({ earlyMs: 120e3, lateMs: 60e3 });
+export async function findSosOrder(engine, m, { at = 0, v = null, seen = [] } = {}) {
+  if (!(+at > 0) || typeof engine.api?.orders !== 'function') return null;
+  const hits = [];
+  for (const state of ['done', 'cancel']) {
+    let list; try { list = await engine.api.orders({ market: m, state, limit: 100 }); } catch { return null; }
+    for (const o of Array.isArray(list) ? list : []) {
+      if (!o?.uuid || o.side !== 'ask' || (o.market && o.market !== m) || !(+o.executed_volume > 0)) continue;
+      const t = Date.parse(o.created_at);
+      if (!Number.isFinite(t) || t < +at - SOS_FIND.earlyMs || t > +at + SOS_FIND.lateMs) continue;
+      if (v != null && Number.isFinite(+v) && !numEq(+v, +o.volume)) continue;
+      hits.push(o);
+    }
+  }
+  const fresh = hits.filter(o => !seen.includes(o.uuid));
+  if (fresh.length === 1 || (fresh.length > 1 && v != null)) return { uuid: String(fresh[0].uuid).slice(0, 80) };
+  if (!fresh.length && hits.length) return { dup: true };
+  return null;
+}
+export async function extsellBook(engine, p, { uuid = '', at = 0, v = null, log = () => {} } = {}) {
   const seen = Array.isArray(engine.st.sosDone) ? engine.st.sosDone : (engine.st.sosDone = []); // 같은 uuid 는 한 번만 (명령 번호가 달라도)
   if (uuid && seen.includes(uuid)) return { ok: true, msg: '이미 맞췄어요', dup: true };
   if (engine.closing?.has?.(p.id) || p.adding) return { ok: false, msg: '서버가 이 코인을 처리 중 · 잠시 뒤 다시' }; // 서버 매도와 겹치면 다음에
   const px = +engine.prices?.[p.market] || +p.entry || 0, fee = +engine.cfg?.feePct || 0.04, live = engine.cfg?.mode === 'live';
+  if (live && !uuid) {
+    const h = await findSosOrder(engine, p.market, { at, v, seen });
+    if (h?.dup) return { ok: true, msg: '이미 맞췄어요', dup: true };
+    if (h?.uuid) uuid = h.uuid;
+  }
   let f = null;
   if (live && uuid && typeof engine.api?.order === 'function') { try { f = fillOf(await engine.api.order(uuid), fee); } catch (e) { log(`🆘 주문 조회 실패: ${redact(String(e?.message || e)).slice(0, 80)}`); } }
   if (!f && live && typeof engine.api?.accounts === 'function') {
     let acc = null; try { acc = await engine.api.accounts(); } catch { acc = null; }
     if (!acc) return { ok: false, msg: '빗썸 잔고를 못 읽었어요 · 다음에 다시' };
-    const have = coinBal(acc, p.market.slice(4)), q = +p.qty || 0;
-    if (have * px >= 5000 && have >= q * 0.999) return { ok: true, msg: '빗썸에 아직 있어요 · 서버가 계속 관리' };
-    const sold = have * px < 5000 ? q : q - have;
+    // 🔧 v228 z4회차: 대표님이 같은 코인을 가지고 있으면 잔고만으론 서버 몫이 팔렸는지 모름 → 원래 가진 양(coinBase.base)을 빼고 봄
+    //  원래 가진 양이 있는데 '아직 있음' 으로 보이거나 · 원래 가진 양을 모르면 ok:false (맞출 일을 남김 · 체결 목록으로 다시)
+    const have = coinBal(acc, p.market.slice(4)), q = +p.qty || 0, cb = engine.st?.coinBase?.[p.market];
+    const base = cb && Number.isFinite(+cb.base) ? Math.max(0, +cb.base) : null;
+    let sold;
+    if (have * px < 5000) sold = q;
+    else if (base == null) return { ok: false, msg: '원래 가진 양을 몰라 잔고로 못 맞춰요 · 다음에 다시' };
+    else {
+      const srvHave = Math.max(0, have - base);
+      if (srvHave >= q * 0.999) return base > 0 ? { ok: false, msg: '대표님 코인과 섞여 잔고로 못 맞춰요 · 체결 기록으로 다시' } : { ok: true, msg: '빗썸에 아직 있어요 · 서버가 계속 관리' };
+      sold = srvHave * px < 5000 ? q : q - srvHave;
+    }
     f = { qty: sold, avg: px, fee: sold * px * fee / 100, proceeds: sold * px * (1 - fee / 100), est: 1 };
   }
   if (!f) { const q = +p.qty || 0; f = { qty: q, avg: px, fee: q * px * fee / 100, proceeds: q * px * (1 - fee / 100), est: 1 }; } // 가상: 지금 값으로
@@ -337,22 +373,45 @@ export async function offCancel(engine, { markets = [] } = {}) {
 }
 // 보유 하나 팔기 (평소 매도 길 engine.close · 주문 결과 확인 · 일지·학습 그대로) · 먼지(최소 주문 아래)는 주문 없이 장부만
 //  → {ok, sold|dust|gone, krw} · 팔렸는지는 '장부에서 빠졌나' 로 (close 는 실패를 삼키고 sellAgain 으로 남김)
-export async function offSell(engine, { id = '', dustKrw = 5000 } = {}, { log = () => {} } = {}) {
+// 🔧 v228 z4회차: 잔고를 '쓸 수 있는 양(balance)' 과 '주문에 묶인 양(locked)' 으로 나눠 읽음
+//  (끄기 F3 취소 직후 빗썸이 코인을 아직 locked 로 보이면 broker.sell 은 balance 0 → '이미 계좌에 없음' 으로 장부에서 지웠음 · 주문 없이)
+const coinBal2 = (acc, c) => { const a = (Array.isArray(acc) ? acc : []).find(x => x?.currency === c); return { free: +a?.balance || 0, lock: +a?.locked || 0 }; };
+export const OFF_LOCK = Object.freeze({ tries: 3, ms: 1000 });
+export async function offSell(engine, { id = '', dustKrw = 5000 } = {}, { log = () => {}, sleep = ms => new Promise(r => setTimeout(r, ms)), tries = OFF_LOCK.tries, ms = OFF_LOCK.ms } = {}) {
   const st = engine.st, find = () => (st.positions || []).find(x => String(x.id ?? x.market) === String(id));
   const p = find();
   if (!p) return { ok: true, gone: true };
   if (p.mode === 'hand') return { ok: false, msg: '직접 주문 보유는 빗썸 앱에서 팔아 주세요' };
   if (engine.closing?.has?.(p.id)) return { ok: false, msg: '파는 중 · 잠시 뒤' };
-  const px = +engine.prices?.[p.market] || +p.entry || 0;
-  let have = +p.qty || 0;
-  if (isLive(engine) && typeof engine.api?.accounts === 'function') {
-    try { have = Math.min(have, coinBal(await engine.api.accounts(), p.market.slice(4))); } catch (e) { return { ok: false, msg: '빗썸 잔고를 못 읽었어요' }; }
+  const px = +engine.prices?.[p.market] || +p.entry || 0, q = +p.qty || 0, coin = p.market.slice(4), name = p.name || coin;
+  let have = q;
+  const live = isLive(engine) && typeof engine.api?.accounts === 'function';
+  if (live) {
+    // 묶인 양 때문에 쓸 수 있는 양이 모자라면 조금 기다려 다시 읽음 · 그래도 묶여 있으면 팔지 않고 멈춤 (장부·손절 감시는 그대로)
+    for (let i = 0; ; i++) {
+      let b; try { b = coinBal2(await engine.api.accounts(), coin); } catch (e) { return { ok: false, msg: '빗썸 잔고를 못 읽었어요' }; }
+      have = Math.min(q, b.free + b.lock);
+      if (!(b.lock > 0) || b.free >= have * 0.999) break;
+      if (i >= tries) return { ok: false, locked: true, msg: `${name} 이(가) 빗썸 주문에 묶여 있어요 · 잠시 뒤 다시`, left: q };
+      await sleep(ms);
+    }
   }
   const krw = have * px, dust = px > 0 && krw < dustKrw;
   const b = engine.broker, own = b && Object.prototype.hasOwnProperty.call(b, 'sell'), s0 = b?.sell;
   let done;
   if (dust && b) b.sell = async () => ({ proceeds: 0, avg: px, fee: 0, qty: 0, gone: true, dust: true }); // 빗썸 최소 주문 아래: 주문 없이 장부만 (빗썸에 남음 · 알림)
-  try { done = engine.close(p, 'srvoff', px); } finally { if (dust && b) { if (own) b.sell = s0; else delete b.sell; } }
+  else if (live && b && typeof s0 === 'function') {
+    // 🔧 z4회차: '이미 계좌에 없음(gone)' 인데 빗썸 잔고+묶인 양이 아직 장부 양을 덮으면 믿지 않음 (장부에서 안 지움 · 다음에 다시)
+    b.sell = async function (...a) {
+      const r = await s0.apply(this, a);
+      if (r?.gone && !r.dust) {
+        let c = null; try { c = coinBal2(await engine.api.accounts(), coin); } catch { c = null; }
+        if (!c || (c.free + c.lock) * px >= dustKrw) throw new Error(`${name} 이(가) 빗썸에 아직 있어요 (주문에 묶임?) · 팔았다고 보지 않음`);
+      }
+      return r;
+    };
+  }
+  try { done = engine.close(p, 'srvoff', px); } finally { if (b && b.sell !== s0) { if (own) b.sell = s0; else delete b.sell; } }
   try { await done; } catch (e) { log(`☁️ ${p.name || p.market} 끄기 매도 오류: ${redact(String(e?.message || e)).slice(0, 80)}`); }
   const still = find();
   if (still) { try { delete still.sellAgain; engine.save?.(); } catch { /* 다음 저장에 */ } return { ok: false, msg: `${p.name || p.market} 매도를 확인 못 했어요`, left: +still.qty || 0 }; }
@@ -519,6 +578,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
     },
     // ── 기록 (서버 모드 켜기·끄기)
     stateH: () => fnv2(S.rawOf?.('state') ?? ''),
+    bootAt: () => +S.bootSavedAt || 0, // 🔧 v228 z4회차: 열릴 때 크롬 디스크의 savedAt (runner restoreIfOlder)
     dump() {
       const out = {};
       for (const k of migKeys({ ls: lsOf(ls), S })) {
@@ -578,7 +638,8 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
     offPos() { return offPos(engine); },
     offCancel(a) { return offCancel(engine, a || {}); },
     offSell(a) { return offSell(engine, a || {}, { log }); },
-    offVerify(a) { return offVerify(engine, a || {}); },
+    // 🔧 v228 z4회차: 끝 확인과 함께 서버의 오늘 장부 (끄기 전부 팔기 손익 포함) → mode.json · /srv/mode 로 폰이 이어받음 (폰이 닫혀 있었어도)
+    async offVerify(a) { const r = await offVerify(engine, a || {}); let day = null; try { day = stSlice(engine, { trades: [] }).day; } catch { day = null; } return { ...r, ...(day ? { day } : {}) }; },
     // 감사 (서명 GET /v1/accounts 만 · 절대 주문 안 함)
     async audit() {
       if (engine.cfg?.mode !== 'live') return { ok: true, diffs: [], skip: 'paper' };
@@ -616,7 +677,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
           case 'extsell': {
             const p = posBy(String(arg?.m || '')); if (!p) return { ok: true, msg: '이미 정리됨' };
             log(`🆘 폰이 직접 판 ${p.name} 기록을 맞춰요`);
-            const r = await extsellBook(engine, p, { uuid: typeof arg?.uuid === 'string' ? arg.uuid.slice(0, 80) : '', log });
+            const r = await extsellBook(engine, p, { uuid: typeof arg?.uuid === 'string' ? arg.uuid.slice(0, 80) : '', at: Number.isFinite(+arg?.at) ? +arg.at : 0, v: Number.isFinite(+arg?.v) && arg?.v != null ? +arg.v : null, log });
             return { ...r, run: runNow() };
           }
           case 'mismatch': if (arg?.m) mism[String(arg.m)] = now(); return { ok: true, msg: '새 매수 쉼' };

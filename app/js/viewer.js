@@ -18,6 +18,7 @@ export const VMSG = Object.freeze({
   localLeft: n => `⚠ 이 폰 기록에 보유 ${n}개가 남은 채 서버 모드로 바뀌었어요 · 서버는 이 코인을 모르고 이 폰도 손절을 안 봐요 → 빗썸 앱에서 확인해 주세요`,
   onHeld: '☁️ 서버가 남긴 코인이 있어 켜지 않았어요 · 위 카드의 🆘 로 팔거나 빗썸 앱에서 정리한 뒤 \'이 폰으로 이어서 매매 (보유 0)\' 를 누르고 다시 켜 주세요',
   sosAsk: n => `🆘 이 폰에서 ${n}을(를) 시장가로 팔까요?`, sosAll: '🆘 서버가 알던 보유를 모두 시장가로 팔까요?', importBlock: '서버 모드에선 불러오기 안 돼요', exportNote: '폰 기록은 서버 모드 켠 때까지예요',
+  offNoDay: '⚠ 서버가 끄기를 끝낸 뒤의 오늘 손익·매수 수를 못 받았어요 · 하루 손실 한도가 서버 손실을 모를 수 있어 새 매수를 멈춰 둡니다 (오늘 손익을 확인한 뒤 ▶ 새 매수 다시)',
 });
 // 서버 보유 P → 이 폰 화면용 보유 (저장 안 함)
 export const toPos = (p, mode = 'live') => ({ id: 'srv:' + p.m, market: p.m, name: p.n || String(p.m).replace(/^KRW-/, ''), qty: +p.q || 0, entry: +p.e || 0, cost: (+p.q || 0) * (+p.e || 0), stop: +p.s || 0, initStop: +p.s || 0, target: +p.tg || 0, via: p.via || 'meet', openedAt: +p.o || Date.now(), mode, srv: true, ...(p.add ? { adding: true } : {}) });
@@ -125,7 +126,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
   // 🔧 v228 z2회차: 서버 모드 뒤 이 폰이 주인이 되는 모든 길 (끄기 끝 · 멈춤 화면 '이 폰으로 이어서' · 다시 연 앱) 은 서버의 오늘 장부를 이어받음
   //  (오늘 손실·매수 수가 0 부터 다시 시작하지 않게) · 오늘 서버 장부를 모르면 알림 (하루 손실 한도·매수 수가 서버 몫을 모름)
   function ownLocal(opt = {}) {
-    const day = srvDay(), today = kstToday(now());
+    const day = opt.day || srvDay(), today = kstToday(now());
     resetLocal(S, { ...opt, day, today });
     try { ls?.removeItem(DAY_KEY); } catch { /* 그대로 */ }
     if (!day || day.d !== today) pushLog('GUARD', '⚠ 서버의 오늘 손익·매수 수를 못 받았어요 · 하루 손실 한도·하루 매수 수는 이 폰 기록으로만 세요 (서버가 오늘 산 것은 빠짐)');
@@ -362,12 +363,16 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
   async function finishOff(m, { boot = false } = {}) {
     if (V.finishing) return; V.finishing = true;
     try {
-      const o = loadOn(ls), kill = !!V.M.run?.kill;
+      // 🔧 v228 z4회차: 서버가 끄기 끝에 준 오늘 장부(m.day · 전부 팔기 손익 포함)를 이어받음 (pt.srvDay 는 보던 때 것이라 끄기 손실이 빠짐)
+      //  못 받았으면 (예전 서버 · 답 잃음) 낡은 것을 조용히 쓰지 않음: 알리고 새 매수 멈춤 (대표님이 하루 손실을 확인한 뒤 다시)
+      const fin = m?.day && typeof m.day === 'object' && typeof m.day.d === 'string' ? m.day : null;
+      const o = loadOn(ls), kill = !!V.M.run?.kill || !fin;
       leave();
       const rec = { sid: String(m?.sid || ''), since: Math.max(0, (+o.at || 0) - 60e3), done: false };
       try { ls?.setItem(RECS_KEY, JSON.stringify(rec)); } catch { /* 그대로 */ }
       // 🔧 'ON = 0개일 때만': 이 폰은 늘 보유 0 으로 주인 (서버가 다 팔았음 · 넘겨받는 코인 없음)
-      try { ownLocal({ kill }); } catch (e) { console.error(e); }
+      try { ownLocal({ kill, ...(fin ? { day: fin } : {}) }); } catch (e) { console.error(e); }
+      if (!fin) pushLog('GUARD', VMSG.offNoDay);
       saveOn({ on: false }, ls);
       V.stale = null; V.offMsg = ''; V.offProg = '';
       await pullRecs().catch(() => false);
@@ -524,11 +529,22 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
   try { setI(() => { if (V.wz && !V.wzBusy && now() >= (V.wz.next || 0)) { V.wz.next = now() + SM.zeroPollMs; if (zeroOf(engine).zero) tryZero().catch(() => {}); } }, 1000); } catch { /* 시험 */ }
   // 🔧 v228 z1회차: 서버가 코인을 남긴 채 꺼짐 (보유 카드) → 켜지 않음 (켜기가 서버 장부를 0 개로 바꿔 그 코인을 아무도 안 보게 됨 · 카드도 사라짐)
   const heldBlock = () => !V.on && (!!V.stale?.held || (() => { const o = loadOn(ls); return !!(o.stale && o.held); })());
+  // 🔧 v228 z4회차: 이 폰이 깨끗한 주인이 아닌 채(멈춤 화면 · 보기만 · 다시 연 앱의 stale) 켜면 올릴 하루 장부에 서버 몫이 빠짐
+  //  → 켜기 전에 서버의 오늘 장부(pt.srvDay · 받은 것)를 이 폰 장부에 더 조심스러운 쪽으로 합침 (몇 번 해도 같음 · pt.srvDay 는 남김)
+  function carryStale() {
+    const day = srvDay(), today = kstToday(now());
+    try {
+      const st = S.state();
+      if (carryDay(st, day, today)) { S.saveState(st); reloadLocal(); }
+      else if (!day) pushLog('GUARD', '⚠ 서버의 오늘 손익·매수 수를 못 받았어요 · 서버 모드는 이 폰 기록으로 하루 한도를 세요 (서버가 오늘 산 것은 빠짐)');
+    } catch (e) { console.error(e); }
+  }
   async function turnOn({ full = true, onProgress = () => {} } = {}) {
     if (V.on) return { ok: false, msg: '이미 서버 모드예요' };
     if (heldBlock()) { pushLog('GUARD', VMSG.onHeld); paint(); return { ok: false, held: true, msg: VMSG.onHeld }; }
     if (V.lostAt) return { ok: false, msg: SM_MSG.lostWait };
     if (V.wz) return { ok: false, waiting: true, msg: V.wz.msg || SM_MSG.waitZero(zeroOf(engine).n) };
+    if (V.stale || loadOn(ls).stale) carryStale(); // 🔧 v228 z4회차: 멈춤 화면·보기만에서 바로 켬 → 서버의 오늘 장부를 먼저 이어받음 (서버가 0 부터 다시 세지 않게)
     waitZero({ full, onProgress });
     const z = zeroOf(engine);
     if (!z.zero) {

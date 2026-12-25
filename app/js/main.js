@@ -1928,7 +1928,10 @@ if (engine.st.positions.length || (engine.cfg.mode === 'live' && engine.st.order
   if (!needGate()) go(false); else localStartGate({ cfg: engine.cfg, srvHost: SRV_HOST }).then(g => go(!g.ok), () => go(true));
 }
 }
-if (!srvWait) bootLocal();
+// 🔧 v228 z4회차: 서버 프로그램 srv-5.1(proto 2 · __ptEmit) 페이지는 여기서 엔진을 켜지 않음 → runner 가 mode(true) · 사본 되살리기 · 🆘 맞추기 뒤에 켬
+//  (전엔 열리자마자 엔진이 켜져 낡은 기록을 savedAt '지금' 으로 다시 저장 → 크롬이 기록을 잃었나 비교가 늘 '아님' · 유령 보유를 팖)
+const srvProto2 = SRV_HOST && typeof globalThis.__ptEmit === 'function';
+if (!srvWait && !srvProto2) bootLocal();
 // ☁️ v226 서버 쪽 고리 (globalThis.ptSrv · ptBeat) · 서버면 지난 근무·오토·새 매수 멈춤 되살림 · 폰이면 ☁️ 서버 카드
 // ☁️ v228 서버 프로그램 srv-5.1 는 페이지를 열기 전에 __ptEmit 을 넣음 → proto 2 (펜스가 켜졌다고 알려 줄 때까지 매매 안 함 · 사무실 그림을 폰으로)
 const srvEmit = SRV_HOST && typeof globalThis.__ptEmit === 'function' ? makeEmit({ secrets: () => SECRET_KEYS.map(k => engine.cfg?.[k]) }) : null;
