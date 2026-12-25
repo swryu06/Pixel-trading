@@ -39,12 +39,13 @@ test('chartCoins: 보유 → 결재 대기 → 눌림·반등 대기(대기 작�
   const st = {
     positions: [{ market: 'KRW-P', name: 'P' }, { market: 'KRW-XRP', name: '리플' }],
     pdView: { market: 'KRW-Q', name: 'Q' },
-    waits: [{ market: 'KRW-D', kind: 'dip' }, { market: 'KRW-R', kind: 'breakout' }, { market: 'KRW-T', kind: 'dip', touch: { low: 1 } }, { market: 'KRW-XRP', kind: 'dip' }],
+    waits: [{ market: 'KRW-D', kind: 'dip', entry: 1 }, { market: 'KRW-R', kind: 'breakout', entry: 1 }, { market: 'KRW-T', kind: 'dip', touch: { low: 1 }, entry: 1 }, { market: 'KRW-XRP', kind: 'dip', entry: 1 }],
     watch: { coins: [{ m: 'KRW-S1' }, { m: 'KRW-D' }] },
   };
   const bigw = [{ m: 'KRW-ETH', name: '이더리움', k: 'dip' }, { m: 'KRW-SOL', name: '솔라나', k: 'reb' }];
   const c = chartCoins(st, { board: [{ market: 'KRW-H1' }, { market: 'KRW-ETH' }] }, null, Infinity, bigw);
-  assert.deepEqual(c.map(x => x.market + '|' + chipTag(x)), ['KRW-P|보유', 'KRW-XRP|보유·눌림 대기', 'KRW-Q|결재 대기', 'KRW-D|눌림 대기', 'KRW-R|반등 대기', 'KRW-T|반등 대기', 'KRW-ETH|눌림 대기', 'KRW-SOL|반등 대기', 'KRW-H1|후보', 'KRW-S1|SIM', 'KRW-BTC|']);
+  // 📈 v228.13: 산 코인(KRW-XRP)엔 대기 태그를 안 붙임 (보유 선만)
+  assert.deepEqual(c.map(x => x.market + '|' + chipTag(x)), ['KRW-P|보유', 'KRW-XRP|보유', 'KRW-Q|결재 대기', 'KRW-D|눌림 대기', 'KRW-R|반등 대기', 'KRW-T|반등 대기', 'KRW-ETH|눌림 대기', 'KRW-SOL|반등 대기', 'KRW-H1|후보', 'KRW-S1|SIM', 'KRW-BTC|']);
   // 7칸: SIM → 비트코인 → 후보 순으로 빠지고 보유·대기는 남음
   const c7 = chartCoins(st, { board: [{ market: 'KRW-H1' }] }, null, 7, bigw);
   assert.equal(c7.length, 7);
@@ -71,7 +72,7 @@ test('chartLines: 보유 → 매수·손절·익절 (+1차 익절 · 추가 매�
   assert.deepEqual(S.map(x => x[2]), ['매수', '1차 익절', '추가 매수']);
   // 대기 작전
   const exp = Date.parse('2026-12-20T05:05:00Z'); // KST 14:05
-  const W = chartLines(null, [{ entry: 50, kind: 'dip', expiresAt: exp, plan: { stop_price: 49, target_price: 53 } }, { entry: 60, kind: 'breakout' }, { entry: 40, kind: 'dip', touch: { low: 39 }, atrPct: 1 }]);
+  const W = chartLines(null, [{ entry: 50, kind: 'dip', expiresAt: exp, plan: { stop_price: 49, target_price: 53 } }, { entry: 60, kind: 'breakout' }, { entry: 40, kind: 'dip', touch: { low: 39 }, atrPct: 1 }], [], {}, exp - 60e3); // 📈 v228.13 now: 끝나기 전
   assert.deepEqual(W.find(x => x[0] === 50).slice(1), [LINE_COL.dip, '눌림 대기 ~14:05']);
   assert.ok(W.some(x => x[2] === '손절(계획)' && x[0] === 49) && W.some(x => x[2] === '익절(계획)' && x[0] === 53));
   assert.deepEqual(W.find(x => x[0] === 60).slice(1), [LINE_COL.reb, '반등 대기']);
@@ -168,7 +169,7 @@ test('폰: 서버 st 의 bw·wt(sp·tp·tch·at)·pos(t1·dc)·pd → 차트 칩
 test('main: 차트 칩·선에 큰 코인 대기 · 서버 모드는 서버 bw · 예전 서버면 폰이 15분에 한 번 직접', () => {
   const src = read('app/js/main.js');
   assert.match(src, /chartCoins\(engine\.st, lastResult, chSel\.market \? chSel : null, Infinity, bigw\)/);
-  assert.match(src, /bigw: bigw\.filter\(b => b\.m === m\)/);
+  assert.match(src, /bigw: pos \? \[\] : bigw\.filter\(b => b\.m === m\)/); // 📈 v228.13 보유면 대기 선 없음
   assert.match(src, /15 \* 60e3/);
   assert.match(src, /chipTag\(c\)/);
 });

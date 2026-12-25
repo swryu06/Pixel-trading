@@ -416,22 +416,50 @@ export const BIG_KO = Object.freeze({ 'KRW-BTC': '비트코인', 'KRW-ETH': '이
 export const BIG_WAIT = Object.freeze({ freshMin: 40, max: 6 });
 const pr8 = v => +(+v).toPrecision(8);
 const BW_MEMO = new Map();
+//  📈 v228.13 대표님 '대기 끝났으면 이거 없애줘': 길 설정이 정말 기다리는 중일 때만
+//   ① 1시간 오름세 = bigSignal 그대로 (EMA20 > EMA50 이고 1시간 종가 > EMA20) · 깨지면 없음
+//   ② 이번 눌림에서 15분 신호(bigSignal 의 RSI 돌아섬 · EMA20 다시 위로)가 이미 났으면 없음 (bigFiredAt: 최근 8개 닫힌 15분봉 · 그 뒤 새 눌림이 오면 새 설정)
+//   ③ 보유 코인 · ⚙ 큰 코인 길 끔이면 없음 (bigWaitsOf held · cfg) · at: 봉 받은 시각 (폰이 40분 지나면 버림)
+//  15분 신호가 난 봉 (i: 닫힌 봉 번호 · bigSignal 과 같은 셈)
+const bigTurnAt = (cl, rs, em, i) => {
+  if (i < 1) return false;
+  const prev = rs.slice(Math.max(0, i - BIG.look), i).filter(fin), rsiMin = prev.length ? Math.min(...prev) : null;
+  const turnRsi = rsiMin != null && rsiMin < BIG.rsiLo && fin(rs[i]) && rs[i] >= BIG.rsiUp;
+  const turnEma = fin(em[i - 1]) && fin(em[i]) && cl[i - 1] < em[i - 1] && cl[i] > em[i];
+  return turnRsi || turnEma;
+};
+// 새 눌림 봉: RSI 가 45 아래로 · 또는 EMA20 아래로 새로 내려감
+const bigDipAt = (cl, rs, em, j) => (fin(rs[j]) && rs[j] < BIG.rsiLo) || (j >= 1 && fin(em[j]) && fin(em[j - 1]) && cl[j] < em[j] && cl[j - 1] >= em[j - 1]);
+// 최근 BIG.look 개 닫힌 봉 안에서 신호가 났고 그 뒤 새 눌림이 없으면 그 봉 번호 (없으면 −1)
+export function bigFiredAt(cl, rs, em) {
+  const N = cl.length;
+  for (let i = N - 1; i >= Math.max(1, N - BIG.look); i--) {
+    if (bigTurnAt(cl, rs, em, i)) return i;
+    if (bigDipAt(cl, rs, em, i)) return -1; // 이 봉에서 새 눌림이 시작 → 더 앞 신호는 지난 설정
+  }
+  return -1;
+}
 export function bigWaitOne(m, b) {
   if (!b || !fin(b.at)) return null;
   const c60 = closedBars(b.c60, 60, b.at), c15 = closedBars(b.c15, 15, b.at);
   if (c60.length < BIG.e2 + 1 || c15.length < Math.max(BIG.e1, BIG.rsiN) + 2) return null;
-  const cl60 = c60.map(x => +x.close), e20h = emaSeries(cl60, BIG.e1).at(-1), e50h = emaSeries(cl60, BIG.e2).at(-1);
-  if (!(fin(e20h) && fin(e50h) && e20h > e50h)) return null; // 1시간 오름세만
-  const cl15 = c15.map(x => +x.close), e15 = emaSeries(cl15, BIG.e1).at(-1), px = cl15.at(-1), rsi = rsiSeries(cl15).at(-1);
+  const cl60 = c60.map(x => +x.close), e20h = emaSeries(cl60, BIG.e1).at(-1), e50h = emaSeries(cl60, BIG.e2).at(-1), px60 = cl60.at(-1);
+  if (!(fin(e20h) && fin(e50h) && e20h > e50h && px60 > e20h)) return null; // 1시간 오름세만 (bigSignal trend 와 같음)
+  const cl15 = c15.map(x => +x.close), em = emaSeries(cl15, BIG.e1), rs = rsiSeries(cl15), e15 = em.at(-1), px = cl15.at(-1), rsi = rs.at(-1);
   if (!(fin(e15) && e15 > 0 && px > 0)) return null;
-  const o = { m, name: BIG_KO[m] || m.slice(4), k: px < e15 ? 'reb' : 'dip', lv: pr8(e15), px: pr8(px), rsi: r2(rsi) };
+  if (bigFiredAt(cl15, rs, em) >= 0) return null; // 이번 눌림의 15분 신호가 이미 남 → 기다릴 것 없음
+  const o = { m, name: BIG_KO[m] || m.slice(4), k: px < e15 ? 'reb' : 'dip', lv: pr8(e15), px: pr8(px), rsi: r2(rsi), at: b.at };
   if (o.k === 'dip' && e20h < e15) o.lv2 = pr8(e20h);
   return o;
 }
-export function bigWaitsOf(now = Date.now(), { max = BIG_WAIT.max, get = bigBarsOf } = {}) {
+// held: 보유 코인 (Set · 배열 · [{market}]) → 뺌 · cfg: ⚙ 큰 코인 길 끔(bigLane 'off')이면 없음
+export function bigWaitsOf(now = Date.now(), { max = BIG_WAIT.max, get = bigBarsOf, held = null, cfg = null } = {}) {
   const out = [];
+  if (cfg && bigMode(cfg) === 'off') return out;
+  const h = held instanceof Set ? held : new Set((Array.isArray(held) ? held : []).map(x => (typeof x === 'string' ? x : x?.market)).filter(Boolean));
   for (const m of BIG_COINS) {
     if (out.length >= max) break;
+    if (h.has(m)) continue;
     const b = get(m);
     if (!b || !(now - b.at <= BIG_WAIT.freshMin * 60e3)) continue;
     let o; const c = BW_MEMO.get(m);
