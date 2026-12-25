@@ -2098,7 +2098,7 @@ if (SRV_HOST && srvHost) {
   setInterval(() => srvHost.save(), 5000);
 }
 let srvView = null;
-if (!SRV_HOST) { try { srvView = mountSrvView({ cfg: () => engine.cfg, esc }); } catch (e) { console.error(e); } }
+if (!SRV_HOST) { try { srvView = mountSrvView({ cfg: () => engine.cfg, esc, appV: APP_V, busy: () => { try { return !!(viewer?.offing || viewer?.waiting); } catch { return true; } }, log: t => pushLog('SYS', t) }); } catch (e) { console.error(e); } } // 🆕 v228.10 서버 앱 저절로 새로 받기 (폰이 끄는 중이면 안 함)
 // ☁️ v226 이 폰이 실전으로 사는 동안 15초마다: 서버가 실전으로 사면 이 폰 새 매수 멈춤 · 아니면 서버에 '폰 실전 중' 알림 (서버는 새로 안 삼)
 if (!SRV_HOST) {
   const gm = { leased: false }; let gBusy = false;

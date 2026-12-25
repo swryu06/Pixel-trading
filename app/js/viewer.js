@@ -141,7 +141,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.kill = !!run.kill;
     st.auto = run.auto ? { ...(st.auto?.on ? st.auto : {}), on: true, bought: st.auto?.bought || 0, maxBuys: st.auto?.maxBuys ?? null } : null;
     st.pending = null; st.orderIntents = [];
-    st.watch = { ...(st.watch && typeof st.watch === 'object' ? st.watch : {}), coins: (Array.isArray(M.wc) ? M.wc : []).filter(c => c && typeof c.m === 'string' && /^KRW-[A-Z0-9]{1,20}$/.test(c.m)).slice(0, 6).map(c => ({ m: c.m, name: String(c.name || '') })) }; // ☁️ v228.7 서버 SIM 코인 (폰에 남은 옛 SIM 칩 대신 · 예전 서버면 비움)
+    if (Array.isArray(M.wc)) st.watch = { ...(st.watch && typeof st.watch === 'object' ? st.watch : {}), coins: M.wc.filter(c => c && typeof c.m === 'string' && /^KRW-[A-Z0-9]{1,20}$/.test(c.m)).slice(0, 6).map(c => ({ m: c.m, name: String(c.name || '') })) }; // ☁️ v228.7 서버 SIM 코인 (폰에 남은 옛 SIM 칩 대신) · 🔧 v228.10 wc 가 없는 예전 서버면 폰 코인 그대로 (비우면 차트에 비트코인만)
     st.waits = (Array.isArray(M.wt) ? M.wt : []).filter(w => w && typeof w.market === 'string' && +w.entry > 0 && !(+w.expiresAt > 0 && +w.expiresAt < now())).map(w => ({ ...w, srv: true })); // ☁️ v228.4 서버 대기 작전 (보기만 · 폰 엔진은 멈춰 있어 안 삼)
     st.day = { ...(st.day || {}), realized: +M.day?.real || 0, trades: +M.day?.n || 0, startEquity: +M.day?.start || st.day?.startEquity || 0 };
     keepDay();
