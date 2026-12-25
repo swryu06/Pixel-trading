@@ -1806,6 +1806,8 @@ export class Engine {
         if (host) {
           const qty = host.qty + f.qty, entry = (host.entry * host.qty + f.avg * f.qty) / qty;
           Object.assign(host, { qty, entry, cost: host.cost + f.cost, origCost: (host.origCost || host.cost) + f.cost, origQty: (host.origQty || host.qty) + f.qty });
+          if (host.ssp?.live && ['buy', 'unk'].includes(host.ssp.st)) { Object.assign(host.ssp, { st: 'done', q: f.avg, k2: Math.round(f.cost), at2: Date.now() }); if (host.ssp.tp > 0) host.target = entry * (1 + host.ssp.tp / 100); if (host.fd) host.fd.hard = splitHard(host, stopCapOf(this.cfg)); } // 🔧 v226.26 고침 1: ✂ 나머지 반이 결과를 모르던 주문이었음 → 다 삼 (다시 안 삼 · 손절선 그대로)
+          else if (host.ssp?.live && host.ssp.st === 'wait') { this.sspEnd?.(host, 'add'); host.ssp.x = 1; } // 다른 더 사기가 합쳐짐 → ✂ 나머지는 안 삼 · 짝 줄 안 씀
           this.save();
           this.ui.say('WATCH', `💾 ${name}: 결과를 모르던 더 사기가 잔고에 있어요. 원래 보유에 ${Math.round(f.cost).toLocaleString()}원어치를 합칩니다 (손절선 ${Math.round(host.stop).toLocaleString()} 그대로).`);
           continue;
@@ -2276,6 +2278,7 @@ export class Engine {
     // ⏱ 오른 쪽은 ⚙ driftWait 가 lateCheck 에서 이미 대기로 돌림. 내린 쪽 취소 기준은 따로 재는 게 없어 예전 0.7% 그대로
     if (!hand && move > this.cfg.approvalMaxMovePct) { this.ui.say('GUARD', `기다리는 사이 가격이 ${move.toFixed(2)}% 움직여 계획이 맞지 않습니다. 취소합니다.`); return; }
     if (scoutPos && !hand && this.addBlocked(scoutPos)) { this.ui.say('GUARD', `${wasScout ? '🚩' : '➕'} ${p.name}은 파는 중이라 더 사지 않습니다.`); return; }
+    if (scoutPos && !hand && this.sspBusy?.has(scoutPos.id)) { this.ui.say('GUARD', `➕ ${p.name}은 지금 ✂ 나머지 반을 사는 중이라 이번엔 더 사지 않습니다.`); return; } // 🔧 v226.26 고침 1: ✂ 나머지 주문과 겹치지 않게
     if (scoutPos && !hand && (scoutPos.adding || this.dcaBusy?.has(scoutPos.id))) { this.ui.say('GUARD', `➕ ${p.name}은 지금 더 사는 중(🐘 나눠 사기)이라 이번엔 더 사지 않습니다.`); return; } // 🔧 v188 검사: 두 추가 매수가 함께 코인 한도를 넘지 않게
     const autoBuy = this.autoOn && answer !== '승인' && !hand && !wasScout; // 🤖 v209 오토 모드 매수 1번 (🚩 선발대 채우기는 선발대 때 셈)
     if (autoBuy) { const aw = this.autoWhy(0, p.market); if (aw) { this.ui.say('GUARD', `${p.name}: ${aw}라 사지 않습니다.`); return; } }
@@ -2283,6 +2286,7 @@ export class Engine {
     if (!wasScout) this.dayNow().trades += 1; this.save(); // 주문을 내면 체결과 무관하게 1회 (선발대 채우기는 선발대와 합쳐 1회, 가진 코인 추가 매수는 1회)
     this.breaker.recordToolUse('FIRM', 'order', { market: p.market, side: 'bid' });
     if (scoutPos) scoutPos.adding = true; // 사는 동안 손절이 나면 일부만 팔지 않고, 다 산 뒤 전부 팖
+    if (scoutPos?.ssp) { scoutPos.ssp.x = 1; this.sspEnd?.(scoutPos, 'add'); this.save(); } // 🔧 v226.26 고침 1: ➕·🚩 로 더 사면 ✂ 나머지 반은 끝 (합계 ≤ 한 번에) · 섞인 보유는 짝 줄 안 씀
     try {
       const mk = !hand && !scoutPos ? this.makerPre?.(p) : null; // 💱 v173 매수호가 대기: 그림자 기록 준비 · 증명된 방식이면 실전 주문에 (보통 회의 새 매수만)
       const ssp = !hand && !scoutPos ? this.sspPlanBuy?.({ lane: 'meet', via: p.via, scalp: !!p.scalp, auto: answer !== '승인', probe: !!p.probe, big: !!p.big4, split: !!p.split, maker: !!mk?.plan, krw: p.krw, stopPct: p.stopPct, atrPct: p.sspAtr }) || null : null; // ✂ v226.26 스캘핑 나눠 사기: 실전이면 반만 (그림자면 금액 그대로 · 짝 채점만)

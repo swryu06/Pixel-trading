@@ -8,10 +8,11 @@ import { EXIT_LABEL } from './engine-rules.js';
 import { roundTripPct, beLine } from './risk.js';
 import { SCALP } from './sim.js';
 import { SKIP } from './backup.js';
+import { sspPx } from './scalpsplit.js'; // 🔧 v226.26 고침 1: ✂ 카드 값 (싼 코인도 0원 아님)
 import { tTag } from './shortid.js'; // 🧾 v226.11 검사: 번호 글자 한 곳 (서버는 ☁T-12)
 // 🐘 v187 나눠 사기 보유 한 줄 (bigdca.js dcaHoldKo 와 같은 글 · 가벼운 화면 모듈이라 여기 둠)
 // ✂ v226.26 스캘핑 나눠 사기: 실전으로 반만 샀고 나머지를 기다리는 중 (scalpsplit.js 와 같은 자리 값)
-const sspHoldKo = (p, now = Date.now()) => (p?.ssp?.live && p.ssp.st === 'wait' && now < p.ssp.until ? ` · ✂ 반 들고 있음 · 나머지 ${Math.round(p.ssp.trig).toLocaleString()}원 아래 대기 (${Math.max(1, Math.ceil((p.ssp.until - now) / 60e3))}분 남음)` : '');
+const sspHoldKo = (p, now = Date.now()) => (p?.ssp?.live && p.ssp.st === 'wait' && now < p.ssp.until ? ` · ✂ 반 들고 있음 · 나머지 ${sspPx(p.ssp.trig)}원 아래 대기 (${Math.max(1, Math.ceil((p.ssp.until - now) / 60e3))}분 남음)` : '');
 const dcaHoldKo = p => (p?.dca ? ` · 🐘 나눠 사기 ${p.dca.filled || 1}/3 · 평균 ${Math.round(p.entry).toLocaleString()}원${p.dca.stop && p.dca.stop !== 'done' ? ' (더 안 삼)' : ''}` : '');
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

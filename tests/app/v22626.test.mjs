@@ -197,7 +197,9 @@ test('🛑 오르면 따라 안 삼 · 20분 지나면 반만 (말) · 재시작
   // ⚙ 끔 → 끝 (그만)
   x = await bought(); px = dipNow(x); x.e.cfg.scalpSplit = 'off'; await x.e.sspWatch(x.p, px); assert.equal(x.buys.length, 1); assert.equal(x.p.ssp.st, 'gone');
   // 주문 실패 → 그 뒤로 안 삼
-  x = await bought(); px = dipNow(x); x.e.broker.buy = async () => { throw new Error('주문 거절'); }; await x.e.sspWatch(x.p, px); assert.equal(x.p.ssp.st, 'fail'); assert.equal(x.p.adding, undefined);
+  x = await bought(); px = dipNow(x); x.e.broker.buy = async () => { throw Object.assign(new Error('주문 거절'), { nofill: true }); }; await x.e.sspWatch(x.p, px); assert.equal(x.p.ssp.st, 'fail'); assert.equal(x.p.adding, undefined);
+  // 🔧 고침 1: 결과를 모르는 실패 → 'unk' (다시 안 삼 · 💾 가 합침)
+  x = await bought(); px = dipNow(x); x.e.broker.buy = async () => { throw new Error('응답 없음'); }; await x.e.sspWatch(x.p, px); assert.equal(x.p.ssp.st, 'unk'); assert.equal(x.p.adding, undefined);
 });
 
 test('🔒 두 번 안 삼: 동시에 두 번 불러도 한 번 · 다른 더 사기(➕·🐘) 중이면 안 삼 · 결재 대기 같은 코인이면 안 삼', async () => {
@@ -243,4 +245,73 @@ test('📦 v226.26: ⚙ scalpSplit (기본 자동 · 증명 묶음) · 💾 LEVE
   const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v226\.26';$/m); assert.ok(sw.includes("'js/scalpsplit.js'"));
   const rd = read('app/README.md'); assert.ok(rd.indexOf('## ✂ v226.26') >= 0 && rd.indexOf('## ✂ v226.26') < rd.indexOf('## 🎯 v226.24'), 'README v226.26 가 맨 위');
   assert.match(P.sspCard({ cfg: { scalpSplit: 'off' } }), /꺼짐/); assert.match(P.sspCard({ cfg: {} }), /그림자/);
+});
+
+// ── ⑦ v226.26 고침 1 ──────────────────────────────────────────────────────
+test('🔧 고침 1: 나머지 주문 보내기 전에 st=buy 저장 → 주문 중 앱이 꺼졌다 켜져도 다시 안 삼 · 💾 settleIntents 가 합치고 done', async () => {
+  const x = await bought(), { e, p } = x; let persisted = null; const real = e.broker.buy;
+  e.broker.buy = async (...a) => { persisted = JSON.parse(JSON.stringify(e.st)); return real(...a); };
+  const c = dipNow(x); await e.sspWatch(p, c);
+  assert.equal(x.buys.length, 2); const pp = persisted.positions.find(q => q.id === p.id);
+  assert.equal(pp.ssp.st, 'buy', '주문 보낼 때 저장된 상태는 사는 중'); assert.ok(pp.ssp.sent > 0);
+  // 재시작: 저장된 상태(사는 중)로 다시 읽음 → 눌린 값 · 새 확인이어도 안 삼
+  e.st = persisted; e.sspBusy?.clear(); const q = e.st.positions[0]; delete q.adding; q.ssp.chk = 0; e.cfg.maxPositionPct = 60;
+  await e.sspWatch(q, c); assert.equal(x.buys.length, 2, '세 번째 매수 없음'); assert.equal(q.ssp.st, 'buy');
+  assert.doesNotMatch(H.holdView(q, q.entry, e.cfg).rule, /✂ 반 들고 있음/);
+  // 💾 결과를 모르던 나머지 주문을 잔고로 확인 → 같은 보유에 합치고 done (손절선 그대로)
+  const stop0 = q.stop, cost0 = q.cost, f = { qty: 1400, avg: c, cost: 1400 * c };
+  const it = { id: 'i1', side: 'bid', market: 'KRW-AAA', posId: q.id, name: '에이', price: c, stopPct: 0.7, targetPct: 1.2 };
+  e.cfg.mode = 'live'; e.st.orderIntents = [it];
+  Object.assign(e.broker, { leftover: () => [it], reconcileBuy: async () => f, drop: () => { e.st.orderIntents = []; }, busy: () => false, seq: () => 1 });
+  await e.settleIntents();
+  assert.equal(e.st.positions.length, 1); assert.equal(q.ssp.st, 'done'); assert.equal(q.ssp.q, c); assert.equal(q.stop, stop0, '손절선 그대로');
+  assert.ok(near(q.cost, cost0 + f.cost, 1e-6)); assert.ok(near(q.target / q.entry, 1 + q.ssp.tp / 100, 1e-9), '목표는 새 평균으로');
+  e.cfg.mode = 'dry'; q.ssp.chk = 0; await e.sspWatch(q, c); assert.equal(x.buys.length, 2);
+  // 알 수 있는 안 사짐(넓은 호가 bookSkip) → 대기로 되돌림 (아직 20분 안)
+  const y = await bought(), py = dipNow(y); y.e.broker.buy = async () => { throw Object.assign(new Error('호가 넓음'), { nofill: true, bookSkip: true }); };
+  await y.e.sspWatch(y.p, py); assert.equal(y.p.ssp.st, 'wait'); assert.equal(y.p.adding, undefined);
+});
+
+test('🔧 고침 1: ✂ 나머지 대기 중 회의 ➕ 더 사기 → 나머지 끝 (합계 ≤ 한 번에) · 짝 줄 안 씀 · ✂ 주문 중엔 ➕ 안 함 · 다른 길이 더 샀으면 안 삼', async () => {
+  const x = await bought(), { e } = x;
+  e.st.day.trades = 0; e.apM = null; e.cfg.maxPositionPct = 60;
+  assert.equal(await e.propose(res()), 'buy', x.said.join('\n'));
+  const q = e.st.positions[0]; assert.equal(x.buys.length, 2, '➕'); assert.equal(q.ssp.st, 'add'); assert.equal(q.ssp.x, 1);
+  assert.doesNotMatch(H.holdView(q, q.entry, e.cfg).rule, /✂ 반 들고 있음/);
+  x.p = q; const c = dipNow(x); q.ssp.st = 'add'; await e.sspWatch(q, c); assert.equal(x.buys.length, 2, '나머지 안 삼');
+  assert.equal(e.sspClose(q, { pnl: 100, pct: 0.1 }), null, '섞인 보유는 짝 줄 안 씀'); assert.equal(P.sspLog().length, 0);
+  // ✂ 나머지 주문 중이면 ➕ 안 함
+  const y = await bought(); y.e.sspBusy = new Set([y.p.id]); y.e.st.day.trades = 0; y.e.apM = null; y.e.cfg.maxPositionPct = 60;
+  await y.e.propose(res()); assert.equal(y.buys.length, 1); assert.ok(y.said.some(t => /✂ 나머지 반을 사는 중/.test(t)), y.said.join('\n'));
+  // 다른 길이 이미 더 산 보유(비용 > 첫 반) → sspAddNow 가 끝냄
+  const z = await bought(), pz = dipNow(z); z.p.cost *= 1.5; z.e.cfg.maxPositionPct = 60; await z.e.sspWatch(z.p, pz); assert.equal(z.buys.length, 1); assert.equal(z.p.ssp.st, 'add');
+});
+
+test('🔧 고침 1: 그림자 두 번째 몫도 매수 미끄러짐 (같은 비용) · 목표에 판 값은 미끄러짐 한 번', () => {
+  const fee = 0.04, slip = 0.05, rt = (fee + slip) * 2, S0 = 100000, at1 = Date.parse('2026-12-20T00:00:30Z'), t0 = Date.parse('2026-12-20T00:00:00Z');
+  const plan = P.sspPlan({ lane: 'fast', scalp: true, auto: true, krw: S0, stopPct: 1.5 }), e1 = 1000;
+  const sp = P.sspInit(plan, { avg: e1 }, { live: false, at: at1 }); delete sp.tp;
+  const nr = e1 * (1 - plan.d / 200), bs = [];
+  for (let i = 0; i < 15; i++) { let lo = 999, cl = 999.5; if (i === 2) { lo = sp.trig - 0.1; cl = sp.trig + 0.2; } if (i === 3) { lo = sp.trig + 0.05; cl = Math.min(nr, sp.trig + 0.5); } bs.push(bar(t0 + i * MIN, lo, cl, 1000)); }
+  const Xf = 1010, qty = S0 * (1 - fee / 100) / e1, pnl = qty * Xf * (1 - fee / 100) - S0, pct = pnl / S0 * 100;
+  const r = P.sspScore({ ssp: sp, pct, pnl, entry: e1, stop: e1 * 0.985, rt, slip, bars: bs, exitAt: t0 + 14 * MIN });
+  const k = S0 / 2, q1 = k * (1 - fee / 100) / e1, q2 = k * (1 - fee / 100) / (r.q * (1 + slip / 100));
+  const proper = ((q1 + q2) * Xf * (1 - fee / 100) - S0) / S0 * 100;
+  assert.equal(r.nl, 2); assert.ok(Math.abs(r.split - proper) < 0.003, `${r.split} vs ${proper}`);
+  const r0 = P.sspScore({ ssp: sp, pct, pnl, entry: e1, stop: e1 * 0.985, rt, bars: bs, exitAt: t0 + 14 * MIN });
+  assert.ok(r0.split - proper > 0.02, '고치기 전 (미끄러짐 0) 은 나눠서 쪽으로 기움');
+  // 엔진은 미끄러짐을 넘김
+  assert.match(read('app/js/scalpsplit.js'), /slip: \+this\.cfg\.slippagePct \|\| 0/);
+});
+
+test('🔧 고침 1: ⚡ 빠른 돌파 · ⚡ 차트 신호 · 📐 코드 매수 말 = 실제로 사는 금액 + ✂ 말 · 싼 코인 값은 0원 아님', () => {
+  for (const [f, lane] of [['app/js/engine-fast.js', 'fast'], ['app/js/chartsig.js', 'chartSig'], ['app/js/codelane.js', 'codeLane']]) {
+    const src = read(f), i = src.indexOf(`lane: '${lane}'`), j = src.indexOf('this.sspSayKo?.(ssp)');
+    assert.ok(i > 0 && j > i, `${f}: ✂ 계획 → 말`); assert.match(src, /\(ssp\?\.live \? ssp\.k1 : (sz\.krw|krw)\)\.toLocaleString\(\)/, f);
+  }
+  assert.equal(P.sspKo(null), ''); assert.equal(P.sspKo({ live: false, k1: 1, rest: 1, d: 0.3 }), '');
+  assert.match(P.sspKo({ live: true, k1: 50000, rest: 50000, d: 0.3 }), /✂ 반 먼저 50,000원 \(나머지 50,000원은 20분 안에 −0\.3%까지/);
+  assert.equal(P.sspPx(0.0213), '0.0213'); assert.equal(P.sspPx(12.345), '12.35'); assert.equal(P.sspPx(1234.4), '1,234');
+  const now = Date.now(), p = { market: 'KRW-T', name: '티', entry: 0.0214, qty: 1e8, cost: 2.14e6, stop: 0.0212, initStop: 0.0212, target: 0.0217, openedAt: now, scalp: true, ssp: { live: 1, st: 'wait', trig: 0.02133, until: now + 15 * MIN } };
+  const rule = H.holdView(p, 0.0214, {}).rule; assert.match(rule, /나머지 0\.02133원 아래 대기/); assert.doesNotMatch(rule, /나머지 0원/);
 });
