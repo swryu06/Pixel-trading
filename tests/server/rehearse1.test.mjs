@@ -180,7 +180,7 @@ test('🔧 pt-keys: Claude·텔레그램은 \'-\' 로 지움 (빗썸 키는 못 
   const o = JSON.parse(readFileSync(TMP, 'utf8'));
   assert.equal(o.bithumbKey, '-', "빗썸 칸의 '-' 는 지우기가 아님 (키 값으로 봄 · 빗썸이 확인)"); assert.equal(o.bithumbSecret, 'FAKESECRET_REHEARSAL_789');
   assert.ok(!('claudeKey' in o) && !('tgToken' in o) && !('tgChat' in o), JSON.stringify(Object.keys(o)));
-  assert.match(out, /빗썸에 연결이 안 돼 키를 확인 못 함 · 저장은 함\n   → 빗썸 허용 IP 에 이 서버 IP 를 넣은 뒤 sudo pt-keys \(Enter 만 5번\) 로 다시 확인/);
+  assert.match(out, /빗썸에 연결이 안 돼 키를 확인 못 함 · 저장은 함\n   → 빗썸이 잠깐 안 되거나 서버 인터넷 문제예요[^\n]*5분 뒤 sudo pt-keys \(Enter 만 5번\)/);
   assert.doesNotMatch(out, /FAKE/);
   assert.match(s, /지우려면 -/); assert.match(s, /서버 앱 저장소\(\/var\/lib\/pt-srv/);
   assert.match(read('server/runner.mjs'), /if \(hasKeys\) for \(const k of \['claudeKey', 'tgToken', 'tgChat'\]\) if \(typeof o\[k\] !== 'string'\) o\[k\] = '';/);

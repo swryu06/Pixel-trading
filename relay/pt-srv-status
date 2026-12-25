@@ -44,7 +44,14 @@ elif [ "$($SYSTEMCTL is-enabled pt-srv 2>/dev/null || true)" = disabled ]; then 
 MEM=$($SYSTEMCTL show pt-srv -p MemoryCurrent --value 2>/dev/null || echo '')
 case "$MEM" in ''|*[!0-9]*) ;; *) echo "앱 메모리: $((MEM / 1048576))MB" ;; esac
 free -m 2>/dev/null | awk '/^Mem:/{print "서버 메모리: " $3 "/" $2 "MB 사용"} /^Swap:/{print "스왑: " $3 "/" $2 "MB"}'
-if [ -s /etc/pt-srv/secrets.json ]; then echo "키 파일: 있음"; elif [ -n "$NOINST" ]; then echo "키 파일: 없음"; else echo "키 파일: 없음 (sudo pt-keys)"; fi
+# 🔧 설치 리허설 고침 4: root 로는 읽혀도 서버 프로그램(pt-srv)이 못 읽을 수 있음 (손으로 sudo cp → 주인 root · 600)
+#  그때 서버는 예전 키로 계속하지만 새 키를 못 읽음 → 'sudo pt-keys' 가 주인을 고침
+SECF=${PT_SECRETS_FILE:-/etc/pt-srv/secrets.json}; SU=${PT_SRV_USER:-pt-srv}
+if [ -s "$SECF" ]; then
+  if id "$SU" >/dev/null 2>&1 && command -v runuser >/dev/null 2>&1 && ! runuser -u "$SU" -- test -r "$SECF" 2>/dev/null; then
+    echo "⚠ 키 파일: 있음 · 그런데 서버 프로그램(pt-srv)이 못 읽어요 (손으로 복사해 주인이 바뀐 듯) → sudo pt-keys (Enter 만 5번) 로 고쳐요"
+  else echo "키 파일: 있음"; fi
+elif [ -n "$NOINST" ]; then echo "키 파일: 없음"; else echo "키 파일: 없음 (sudo pt-keys)"; fi
 if [ -f "$FLAG" ]; then echo "☁️ 서버 모드: 켜짐 (서버가 매매 · 폰은 보기·🆘 매도만)"; else echo "📱 서버 모드: 꺼짐 (폰이 매매)"; fi
 JRC=0; J=$(printf 'X-PT-Srv: %s\n' "$TOK" | curl -fsS --max-time 10 -H @- "$SRV/status" 2>/dev/null) || JRC=$?
 if [ -z "$J" ] && [ "$JRC" = 28 ]; then echo "앱: 서버 프로그램이 10초 넘게 답이 없어요 (켜져 있지만 느림 · 메모리 부족일 수 있어요 · 잠시 뒤 다시)"
@@ -84,6 +91,7 @@ let s = ""; process.stdin.on("data", d => s += d).on("end", () => {
   if (a && Array.isArray(a.diffs) && a.diffs.length) console.log("⚠ 서버 보유와 빗썸 잔고가 달라요: " + a.diffs.map(d => `${String(d.m || "").replace("KRW-", "")} 서버 ${d.srv} · 빗썸 ${d.bit}`).join(" / "));
   else if (a && a.at) console.log("보유 맞춤 검사: 같음 (" + Math.round((Date.now() - a.at) / 60000) + "분 전)");
   if (o.reboot) console.log("⚠ 보안 업데이트 뒤 서버 다시 시작이 필요해요 · 서버 보유가 0 일 때: sudo pt-srv-stop --reboot (빨리 하려면 폰에서 \x27새 매수 멈춤\x27 을 누르고 기다림 · 서버 모드는 켜진 채 · 끌 필요 없음)");
+  if (o.keysErr) console.log("⚠ 서버 프로그램이 키 파일을 다시 못 읽었어요 (" + String(o.keysErr).slice(0, 20) + " · 지금은 예전 키로 계속) → sudo pt-keys (Enter 만 5번)");
   if (o.keys === false) console.log("⚠ 서버에 빗썸 키가 없어요 → sudo pt-keys (없으면 ☁️ 서버 모드를 켤 수 없어요)");
   if (o.tg === false) console.log("⚠ 텔레그램: 없음 → 서버가 매매하는 동안 매매·손절 알림이 안 가요 (sudo pt-keys 에 넣기)"); else if (o.tg === true) console.log("텔레그램: 있음");
   if (o.newVer) console.log("🆕 새 앱 있음: " + o.newVer + " (폰 서버 카드에서 받기)");

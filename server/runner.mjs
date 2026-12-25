@@ -54,24 +54,36 @@ function readIP() { try { const ip = readFileSync(RELAY_IP_FILE, 'utf8').trim();
 function readToken() { try { const t = readFileSync(TOKEN_FILE, 'utf8').trim(); return t.length >= 16 ? t : ''; } catch { return ''; } }
 function readFenceTok() { try { const t = readFileSync(FENCE_TOKEN_FILE, 'utf8').trim(); return /^[A-Za-z0-9_-]{32,128}$/.test(t) ? t : ''; } catch { return ''; } }
 
+// 🔧 설치 리허설 고침 4: 파일은 있는데 못 읽으면(손으로 sudo cp 해 주인이 root · 반쯤 쓴 JSON) 예전 값을 그대로 둠
+//  (앱은 예전 키로 계속 매매하는데 runner 만 가릴 값·텔레그램을 잊으면 알림이 조용히 끊기고 키가 로그에 안 가려짐)
+//  · 지우는 것은 파일이 정말 없거나 비었을 때만 · 못 읽은 동안은 secretsErr 에 이유 (상태·pt-keys 가 봄)
+let lastSecrets = null, secretsErr = '';
 function readSecrets() {
-  const noKeys = () => { const ft = readFenceTok(); values = ft ? [ft] : []; masks = ft ? [ft] : []; hasKeys = false; tg = null; const ip = readIP(); return { ...(ip ? { relayIP: ip } : {}), ...(ft ? { fenceTok: ft } : {}) }; };
-  try {
-    const o = JSON.parse(readFileSync(SECRETS, 'utf8'));
-    if (!o || typeof o !== 'object') return noKeys();
-    const ip = readIP(); if (ip) o.relayIP = ip;
-    const ft = readFenceTok(); if (ft) o.fenceTok = ft;
-    values = secretValues(o);
-    masks = maskValues(o);
-    hasKeys = !!(o.bithumbKey && o.bithumbSecret);
-    // 🔧 설치 리허설: pt-keys 에서 '-' 로 지운 Claude·텔레그램 칸은 앱에도 빈 값으로 (안 보내면 앱이 예전 값을 계속 씀) · 빗썸 키가 있는 파일일 때만
-    if (hasKeys) for (const k of ['claudeKey', 'tgToken', 'tgChat']) if (typeof o[k] !== 'string') o[k] = '';
-    tg = o.tgToken && o.tgChat ? { token: o.tgToken, chat: o.tgChat } : null;
-    return o;
-  } catch (e) {
-    log(e.code === 'ENOENT' ? '키 파일 없음: sudo pt-keys 로 넣으세요' : '키 파일을 못 읽음 (sudo pt-keys 다시)');
-    return noKeys();
+  const noKeys = () => { lastSecrets = null; secretsErr = ''; const ft = readFenceTok(); values = ft ? [ft] : []; masks = ft ? [ft] : []; hasKeys = false; tg = null; const ip = readIP(); return { ...(ip ? { relayIP: ip } : {}), ...(ft ? { fenceTok: ft } : {}) }; };
+  const keepOld = why => {
+    secretsErr = why; log('키 파일을 못 읽음 (' + why + ') → 예전 키로 계속 · sudo pt-keys (Enter 만 5번) 로 고치기');
+    return lastSecrets ? { ...lastSecrets } : noKeysErr(why);
+  };
+  const noKeysErr = why => { const o = noKeys(); secretsErr = why; return o; };
+  let raw;
+  try { raw = readFileSync(SECRETS, 'utf8'); } catch (e) {
+    if (e.code === 'ENOENT') { log('키 파일 없음: sudo pt-keys 로 넣으세요'); return noKeys(); }
+    return keepOld(e.code === 'EACCES' || e.code === 'EPERM' ? '권한' : String(e.code || '읽기 오류'));
   }
+  if (!raw.trim()) { log('키 파일이 비었음: sudo pt-keys 로 넣으세요'); return noKeys(); }
+  let o = null;
+  try { o = JSON.parse(raw); } catch { /* 아래 */ }
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return keepOld('모양이 깨짐');
+  const ip = readIP(); if (ip) o.relayIP = ip;
+  const ft = readFenceTok(); if (ft) o.fenceTok = ft;
+  values = secretValues(o);
+  masks = maskValues(o);
+  hasKeys = !!(o.bithumbKey && o.bithumbSecret);
+  // 🔧 설치 리허설: pt-keys 에서 '-' 로 지운 Claude·텔레그램 칸은 앱에도 빈 값으로 (안 보내면 앱이 예전 값을 계속 씀) · 빗썸 키가 있는 파일일 때만
+  if (hasKeys) for (const k of ['claudeKey', 'tgToken', 'tgChat']) if (typeof o[k] !== 'string') o[k] = '';
+  tg = o.tgToken && o.tgChat ? { token: o.tgToken, chat: o.tgChat } : null;
+  lastSecrets = o; secretsErr = '';
+  return o;
 }
 const redactAll = s => redactValues(s, masks.flatMap(v => [v, JSON.stringify(v).slice(1, -1)]));
 
@@ -346,6 +358,7 @@ async function hold(on) {
 // 키 파일 다시 읽기 (pt-keys 가 부름) · 바뀐 게 없으면 앱이 엔진을 건드리지 않음
 async function keys() {
   const s = readSecrets();
+  if (secretsErr) return '키 파일을 못 읽음 (' + secretsErr + ')' + (hasKeys ? ' · 예전 키로 계속' : '');
   if (!hasKeys) return '키 파일 없음';
   if (busy || !pageAlive() || !(await bridge.ready())) return '앱이 켜지면 넣어요';
   const ok = await bridge.secrets(s).then(() => true, () => false);
@@ -488,7 +501,7 @@ function serve(token) {
       bridge, mode: ctl, hub, cids, mirror, up: () => Math.round((Date.now() - T0) / 1e3), reload, update, keys, hold,
       newVer: () => (newV && loadedV && newV !== loadedV ? newV : ''), values: masks, token, tg: () => !!tg, hasKeys: () => hasKeys,
       proto: () => proto, pageUp: pageAlive,
-      extra: () => ({ audit: audits.last, reboot, mem: memInfo(), stream: hub.stats(), ...(appFail ? { appFail, appFailWhy } : {}) }),
+      extra: () => ({ audit: audits.last, reboot, mem: memInfo(), stream: hub.stats(), ...(appFail ? { appFail, appFailWhy } : {}), ...(secretsErr ? { keysErr: secretsErr } : {}) }),
       ackAudit: m => audits.ack(m),
     });
     if (r.stream) { await hub.attach(req, res, r.stream); return; }

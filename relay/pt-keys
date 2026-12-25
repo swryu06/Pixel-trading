@@ -74,7 +74,7 @@ try {
     if (!same) process.exit(4);
     chk = "⚠ 지금 저장된 빗썸 키가 틀렸어요";
   } else chk = "⚠ 빗썸 키를 확인 못 함 (빗썸 " + r.status + ") · 저장은 함\n   → 빗썸이 잠깐 바쁠 수 있어요 · 5분 뒤 sudo pt-keys (Enter 만 5번) 로 다시 확인"; // 🔧 리허설 fresh24(2): 다음 할 일
-} catch { chk = "⚠ 빗썸에 연결이 안 돼 키를 확인 못 함 · 저장은 함\n   → 빗썸 허용 IP 에 이 서버 IP" + (process.env.PT_IP ? " (" + process.env.PT_IP + ")" : "") + " 를 넣은 뒤 sudo pt-keys (Enter 만 5번) 로 다시 확인"; }
+} catch { chk = "⚠ 빗썸에 연결이 안 돼 키를 확인 못 함 · 저장은 함\n   → 빗썸이 잠깐 안 되거나 서버 인터넷 문제예요 (허용 IP 문제면 빗썸이 답을 해요 · 이건 답이 없음) · 5분 뒤 sudo pt-keys (Enter 만 5번) · 계속이면 이 화면을 캡처해 보여 주세요"; } // 🔧 설치 리허설 고침 4: 연결 실패는 허용 IP 탓이 아님
 console.log(chk);
 for (const w of warn) console.log(w);
 // 🔧 리허설 3회차 fresh24: 텔레그램이 있으면 시험 메시지 한 번 (토큰·채팅 ID 가 맞는지 · 틀려도 저장은 함 · 값은 화면에 안 나옴)

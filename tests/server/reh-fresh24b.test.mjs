@@ -54,7 +54,8 @@ test('🔧 fresh24(2): pt-keys 빗썸 5xx → 다음 할 일 · 연결 안 됨 �
     assert.equal(r.code, 0, r.o);
     assert.match(r.o, /빗썸 키를 확인 못 함 \(빗썸 503\) · 저장은 함\n   → .*5분 뒤 sudo pt-keys \(Enter 만 5번\) 로 다시 확인/);
     r = await run('http://127.0.0.1:1');
-    assert.match(r.o, /빗썸에 연결이 안 돼 키를 확인 못 함 · 저장은 함\n   → 빗썸 허용 IP 에 이 서버 IP \(13\.124\.119\.8\) 를 넣은 뒤 sudo pt-keys/);
+    assert.match(r.o, /빗썸에 연결이 안 돼 키를 확인 못 함 · 저장은 함\n   → 빗썸이 잠깐 안 되거나 서버 인터넷 문제예요[^\n]*5분 뒤 sudo pt-keys/); // 고침 4: 연결 실패는 허용 IP 탓이 아님
+    assert.doesNotMatch(r.o, /허용 IP 에 이 서버 IP/);
     assert.doesNotMatch(r.o, /FAKE/);
   } finally { srv.close(); rmSync(D, { recursive: true, force: true }); }
 });
