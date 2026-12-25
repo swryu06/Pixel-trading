@@ -28,7 +28,7 @@
 //       (도현에서 멈춘 후보 · 🪝 대기 한 줄 뒤 승우 관망 포함 · engine inspHeld) → 예전보다 더 사거나 AI를 더 쓰지 않음
 import { load, save, isEvidenceTeam } from './store.js';
 import { preds, trades, STRONG } from './journal.js';
-import { CATALOG, CAT, COMBOS, STAFF, numTable, verifyClaim, loadCal, provZero, numCalNow, numStats, recalibrate, ruleKo, clusterRows, REPLAY, CAL, tTail, tCrit, nbOf, replayStats, calibrate, numAutoTick, calMsg, autoText } from './numbers.js';
+import { CATALOG, CAT, COMBOS, STAFF, numTable, verifyClaim, loadCal, provZero, numCalNow, calRO, numStats, recalibrate, ruleKo, clusterRows, REPLAY, CAL, tTail, tCrit, nbOf, replayStats, calibrate, numAutoTick, calMsg, autoText } from './numbers.js';
 import { nameOf } from './names.js';
 import { isScalp } from './sim.js';
 import { CHASE, chaseDepth, chaseTune, chaseLog } from './entry.js';
@@ -241,6 +241,7 @@ export function inspDaily(cfg = {}, list = preds, now = Date.now(), cal = loadCa
 }
 // 🔍 다시 맞추기 (카드 버튼): 🧮 규칙을 지금 기록으로 다시 (모자라면 그대로) + 무게 새로 → 새 버전 · 그림자부터 다시 증명
 export function inspRecal(list = preds(), now = Date.now()) {
+  if (calRO()) return { ok: false, msg: '☁️ 서버 모드: 다시 맞추기는 서버 안의 앱이 해요 (이 폰은 보기만).' }; // ☁️ v228.8
   let made = null;
   try { made = recalibrate(list, now); } catch { made = null; }
   const cal = made || loadCal();
@@ -649,5 +650,5 @@ export function inspCard(list = preds(), cfg = {}, now = Date.now(), msg = '') {
   const hist = (st.hist || []).slice(0, 5).map(h => `<div class="row"><span>${esc(kst(h.at))} v${h.pv}</span><small>${esc(h.why || h.k)}</small></div>`).join('');
   return head + who + `<h3>검사원 4명</h3>${tbl}<h3>오늘</h3>${todayH}${roomH}<h3>거부권 증명 (v${st.pv})</h3>${proofH}${live}${inspPlusHtml(cfg)}${staffH}`
     + (hist ? `<h3>바뀐 기록</h3>${hist}` : '')
-    + `<div class="btnrow"><button type="button" id="insp-recal">🔍 다시 맞추기</button></div><p class="note">다시 맞추기 = 🧮 규칙을 지금 기록으로 다시 맞추고(모자라면 그대로) 무게도 새로 → 새 버전으로 그림자부터 다시 증명해요.</p>${note}`;
+    + (calRO() ? `<p class="note">☁️ 서버 모드: 🔍 다시 맞추기는 서버 안의 앱이 해요 (이 폰은 보기만)</p>` : `<div class="btnrow"><button type="button" id="insp-recal">🔍 다시 맞추기</button></div><p class="note">다시 맞추기 = 🧮 규칙을 지금 기록으로 다시 맞추고(모자라면 그대로) 무게도 새로 → 새 버전으로 그림자부터 다시 증명해요.</p>${note}`);
 }

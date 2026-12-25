@@ -191,9 +191,32 @@ test('🧮 1,140건 기록으로 다시 맞추기 빠르기 (반으로 나눠 �
   assert.equal(Object.keys(st).includes('aboveRows'), false, '줄은 화면·저장에 안 나옴');
 });
 
-test('🧮 v226.36 버전 · 서비스 워커 · README', () => {
+test('☁️ v228.8 서버 모드(보기만 폰): 맞추기·세기·저장 안 함 · 버튼 대신 안내 · 서버 쪽(보기만 아님)은 그대로', () => {
+  reset();
+  S.save(N.CAL_KEY, { pv: 1, at: T0, nAbove: 90, rules: [] });
+  S.storeIssue.leaseHold = 'srv';
+  try {
+    assert.equal(N.calRO(), true);
+    const c = N.numCalNow(vrows(700), T0 + 900 * H);
+    assert.equal(c.made, false); assert.equal(c.cal.pv, 1, '보기만 폰은 자동 다시 맞추기 안 함');
+    assert.equal(N.numAutoTick(vrows(700), T0 + 900 * H).cal, null);
+    assert.equal(I.autoTickMaybe(vrows(700), T0 + 901 * H), null);
+    assert.equal(N.recalibrate(vrows(700), T0 + 900 * H), null, '버튼도 안 맞춤');
+    const r = I.inspRecal(vrows(700), T0 + 900 * H); assert.equal(r.ok, false); assert.match(r.msg, /서버 모드/);
+    S.remove?.(N.CAL_KEY); mem.delete('pt.' + N.CAL_KEY); N.numStatsReset();
+    const c0 = N.numCalNow(vrows(200), T0 + 900 * H); assert.equal(c0.cal, null); assert.equal(c0.made, false, '처음 맞추기도 안 함');
+    assert.equal(mem.has('pt.' + N.CAL_KEY), false); assert.equal(mem.has('pt.numAuto'), false, '세기도 저장 안 함');
+    assert.doesNotMatch(N.numCard?.() ?? '', /id="num-recal"/);
+  } finally { S.storeIssue.leaseHold = ''; }
+  // 서버 안의 앱(보기만 아님)은 그대로 고비에서 맞춤
+  reset(); S.save(N.CAL_KEY, { pv: 1, at: T0, nAbove: 90, rules: [] });
+  assert.equal(N.calRO(), false);
+  const a = N.numAutoTick(vrows(160), T0 + 210 * H); assert.ok(a.cal); assert.equal(a.cal.pv, 2);
+});
+
+test('🧮 v228.8 버전 · 서비스 워커 · README', () => {
   const sw = read('app/sw.js');
-  assert.match(sw, /^const V = 'pt-v226\.36';$/m); assert.match(read('app/js/update.js'), /APP_V = 'v226\.36'/);
+  assert.match(sw, /^const V = 'pt-v228\.8';$/m); assert.match(read('app/js/update.js'), /APP_V = 'v228\.8'/);
   for (const f of ['numbers', 'inspect', 'zenoff', 'main']) assert.ok(sw.includes(`'js/${f}.js'`), f);
-  assert.match(read('app/README.md'), /## 🧮 v226\.36: 다인 정식 규칙 자동 다시 맞추기/);
+  assert.match(read('app/README.md'), /## 🧮 v228\.8: 다인 정식 규칙 자동 다시 맞추기/);
 });

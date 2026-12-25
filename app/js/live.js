@@ -10,8 +10,8 @@ export function parseLive(text) {
 }
 
 export class LivePrices {
-  constructor({ onPrice, WS = globalThis.WebSocket, now = () => Date.now() } = {}) {
-    this.onPrice = onPrice || (() => {}); this.WS = WS; this.now = now;
+  constructor({ onPrice, WS = globalThis.WebSocket, now = () => Date.now(), onBytes = null } = {}) {
+    this.onPrice = onPrice || (() => {}); this.WS = WS; this.now = now; this.onBytes = onBytes; // 📶 v228 받은 크기 (보기만 폰 데이터 사용량)
     this.markets = []; this.ws = null; this.wait = LIVE.retryMs; this.timer = null; this.last = {}; this.stopped = false;
   }
   get ok() { return typeof this.WS === 'function'; }
@@ -35,6 +35,7 @@ export class LivePrices {
     };
     ws.onmessage = ev => {
       const d = ev.data;
+      if (this.onBytes) { try { this.onBytes(typeof d === 'string' ? d.length : +d?.byteLength || +d?.size || 0); } catch { /* 세기만 */ } }
       const use = t => { const x = parseLive(t); if (x) { this.last[x.market] = this.now(); this.onPrice(x.market, x.price); } };
       if (typeof d === 'string') use(d);
       else if (d instanceof ArrayBuffer) use(new TextDecoder().decode(d));

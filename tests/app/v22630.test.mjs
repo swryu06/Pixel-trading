@@ -78,7 +78,7 @@ test('🖼 사무실 · 3D · 카드 · 자료 창 연결 (같은 색·같은 �
   assert.match(off, /lightOf\(k\) \{ return k === 'DESK' \? this\.deskLight \|\| '' : k === 'WATCH' \? this\.watchLight \|\| '' : ''; \}/);
   assert.match(off, /const lt = DK_LT\[this\.lightOf\(k\)\]; if \(lt\) \{ R\(c, OL, bx \+ w \+ 1, by - 6, 7, 7\); R\(c, lt, bx \+ w \+ 2, by - 5, 5, 5\); \}/);
   assert.match(o3, /const dot = DK_DOT\[o\.lightOf\?\.\(k\)\]/);
-  assert.match(main, /function watchLt\(\) \{ try \{ const l = engine\.watchLightNow\?\.\(\) \|\| null; office\.watchLight = l\?\.k \|\| ''; return l; \}/);
+  assert.match(main, /function watchLt\(\) \{ try \{ const l = srvLt\('WATCH'\) \|\| engine\.watchLightNow\?\.\(\) \|\| null; office\.watchLight = l\?\.k \|\| ''; return l; \}/);
   assert.match(main, /k === 'WATCH' \? watchLt\(\) : null/);
   assert.match(main, /office\.deskLight = office\.watchLight = 'r'/);
   assert.match(main, /k === 'WATCH' \? deskLightHtml\(watchLt\(\), esc\)/);
@@ -91,8 +91,8 @@ test('🖼 사무실 · 3D · 카드 · 자료 창 연결 (같은 색·같은 �
 
 test('📦 버전 · 서비스 워커 · README', () => {
   const sw = read('app/sw.js');
-  assert.match(sw, /^const V = 'pt-v226\.36';$/m); assert.match(sw, /'js\/wlight\.js'/);
-  assert.match(read('app/js/update.js'), /APP_V = 'v226\.36'/);
+  assert.match(sw, /^const V = 'pt-v228\.8';$/m); assert.match(sw, /'js\/wlight\.js'/);
+  assert.match(read('app/js/update.js'), /APP_V = 'v228\.8'/);
   assert.match(read('app/README.md'), /## 📡 v226\.30: 지훈 작동 불빛/);
   assert.match(read('app/js/engine.js'), /Object\.assign\(Engine\.prototype, wlMethods\)/);
   assert.doesNotMatch(read('app/js/wlight.js'), /fetch\(|api\.|broker|sell|buy/, '요청·매매 없음');

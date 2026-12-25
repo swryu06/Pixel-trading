@@ -2,9 +2,9 @@
 //  폰 안에만 있는 기록(거래 일지 · 직원 성적 · 📚 수칙 · 그림자 채점 · 설정)을 파일 하나로.
 //  빗썸·Claude 키와 전달 서버 비밀번호는 절대 넣지 않음. 불러올 때는 지금 폰의 키를 그대로 둠.
 //  보유 코인·대기 주문 같은 "지금 상태"(state)는 백업에 넣지 않음 (옛 보유 코인이 되살아나면 위험).
-import { predShrink, DEFAULT_SETTINGS, swap226Fix } from './store.js';
+import { predShrink, DEFAULT_SETTINGS, swap226Fix, fabTierFix } from './store.js';
 export const BACKUP_APP = 'pixel-trading-backup';
-export const SECRET_KEYS = ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey', 'tgToken', 'tgChat']; // ✈️ v216 텔레그램 봇 토큰·채팅 ID 도 안 넣음
+export const SECRET_KEYS = ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey', 'tgToken', 'tgChat', 'fenceTok']; // ☁️ v228 fenceTok: 서버 안의 앱만 갖는 주문 표 (어디에도 안 보냄) // ✈️ v216 텔레그램 봇 토큰·채팅 ID 도 안 넣음
 // 🐞 v226.14 이 폰 값 그대로 두는 설정 (불러와도 안 바뀜): 가상/실전 모드 · 전달 서버 주소 · 서버 보기 · 자본 · AI 하루 예산 · 오늘 임시 근무(schedule.extra)
 //  SAFE_DEF: 이 폰에 값이 없으면 백업 값도 안 씀 (기본값으로 · 가상·서버 안 봄) · 나머지는 이 폰에 없을 때만 백업 값
 export const KEEP_LOCAL = ['mode', 'relayIP', 'srvMode', 'capitalKRW', 'aiDailyBudgetKRW'];
@@ -13,7 +13,7 @@ const SAFE_DEF = new Set(['mode', 'relayIP', 'srvMode']);
 const SETUP_ONLY = new Set(['capitalKRW', 'aiDailyBudgetKRW']);
 const setUp = (cur, k) => !!(cur.bithumbKey || cur.bithumbSecret) || cur[k] !== DEFAULT_SETTINGS[k];
 // 지금 상태 · 금방 다시 생기는 캐시 · 이 폰 저장소 기록(quotaLog: 꽉 차서 줄인 횟수)은 뺌
-export const SKIP = new Set(['tgSent', 'tgStat', 'state', 'lastTick', 'console', 'cacheSeen', 'cacheGaps', 'newsCache', 'reuse', 'chartSel', 'lastResult', 'bkDay', 'quotaLog', 'mcap', 'errlog', 'errdays', 'fold', 'idbAsk', 'setupStats', 'buyStr', 'setupStatsTF', 'srvHost', 'srvRun', 'updReq', 'robust']); // 🆕 v226.11 updReq: 이 폰 새로고침 요청 // ☁️ v226 서버 표시·근무 상태는 그 기계 것 (폰에 옮기면 안 됨) // 🌵 v196 buyStr: 오늘 가뭄 완화 상태 (날짜가 바뀌면 처음으로) // 📐 v195 setupStats: 차트 자리 성적 (받아 둔 차트로 다시 셈) // 💽 v180 idbAsk: 이 폰에 '오래 보관' 물어봤는지 // 📊 mcap: 시총 캐시 (다시 받으면 됨) · 🧯 errlog·errdays · 📂 fold: 이 폰 화면용
+export const SKIP = new Set(['tgSent', 'tgStat', 'state', 'lastTick', 'console', 'cacheSeen', 'cacheGaps', 'newsCache', 'reuse', 'chartSel', 'lastResult', 'bkDay', 'quotaLog', 'mcap', 'errlog', 'errdays', 'fold', 'idbAsk', 'setupStats', 'buyStr', 'setupStatsTF', 'srvHost', 'srvRun', 'updReq', 'srvOn', 'srvSeq', 'srvChip', 'sosLog', 'dataUse', 'devId', 'robust']); // 🆕 v226.11 updReq: 이 폰 새로고침 요청 // ☁️ v226 서버 표시·근무 상태는 그 기계 것 (폰에 옮기면 안 됨) // 🌵 v196 buyStr: 오늘 가뭄 완화 상태 (날짜가 바뀌면 처음으로) // 📐 v195 setupStats: 차트 자리 성적 (받아 둔 차트로 다시 셈) // 💽 v180 idbAsk: 이 폰에 '오래 보관' 물어봤는지 // 📊 mcap: 시총 캐시 (다시 받으면 됨) · 🧯 errlog·errdays · 📂 fold: 이 폰 화면용
 // 🛡 v170: 깨진 원본 사본('<key>.bad')은 백업에 안 넣음 (설정 사본엔 키가 들어 있을 수 있음)
 const isBadCopy = name => /\.bad2?$/.test(name); // '.bad2': 두 번째 사고 원본
 // 불러올 때 모양 검사 (깨진 값으로 덮어쓰지 않음)
@@ -47,8 +47,9 @@ export function makeBackup(ls = globalThis.localStorage, now = Date.now()) {
 //   v182 cnbDaily(🤝 합의 가점 날짜별 요약) · cnbState(🤝 합의 가점 증명·켬) · v190 cfState(📊 차트 특징 증명·켬)
 //   v186 bigLog(🐘 큰 코인 4시간 그림자 기록) · bigState(🐘 증명·켬) · v187 bigDca(🐘 나눠 사기 증명·켬)
 //   v225.7 dvState(🗣📏 토론 근거별 무게 증명·켬 · 되돌림)
+//   v226.26 sspState(✂ 스캘핑 나눠 사기 증명·켬) · sspLog(✂ 짝 비교 기록)
 //   v226.12 voteState(🗳⚖ 다수결 크기·갈리면 AI로 증명·켬 · 🔧 v226.19 묶음에서 넣음) · v226.19 deskSwap(🎯 1시간 교체 기록·켬) · inspRuleOff(📏 다인 규칙 끄기) · inspGray(🌫 다인 회색 ×0.5)
-export const LEVER_KEYS = ['scoreDaily', 'scoreBar', 'simUp', 'makerDaily', 'makerBar', 'hourDaily', 'hourBar', 'combo175', 'kimp175', 'feeLearn175', 'protOff', 'newsGate', 'evDaily', 'evGate', 'evModel', 'tnDaily', 'tnState', 'cnModel', 'cnbDaily', 'cnbState', 'bigLog', 'bigState', 'bigDca', 'cfState', 'dvState', 'voteState', 'deskSwap', 'inspRuleOff', 'inspGray']; // 🗳 v226.12 · 🎯🔍 v226.19
+export const LEVER_KEYS = ['scoreDaily', 'scoreBar', 'simUp', 'makerDaily', 'makerBar', 'hourDaily', 'hourBar', 'combo175', 'kimp175', 'feeLearn175', 'protOff', 'newsGate', 'evDaily', 'evGate', 'evModel', 'tnDaily', 'tnState', 'cnModel', 'cnbDaily', 'cnbState', 'bigLog', 'bigState', 'bigDca', 'cfState', 'dvState', 'voteState', 'deskSwap', 'inspRuleOff', 'inspGray', 'sspState', 'sspLog', 'lowCutSt']; // 🗳 v226.12 · 🎯🔍 v226.19 · ✂ v226.26 · 🤖 v228.4 lowCutSt (1점 이하 기준 0.5로 낮춤 · 오늘 아낀 수)
 // 🛡 v178 불러오기 순서 · 자리: 중요한 것(설정 · 거래 일지)부터 쓰고, 큰 학습 기록(예측 · 장면 · 자산 곡선 · 이때 샀다면)은 맨 뒤에
 //  · 쓰기 전에 전체 크기를 먼저 셈 → 폰 자리(약 5MiB)를 넘으면 큰 학습 기록을 최근 것만 남기도록 미리 줄임
 //  · 다시 받으면 되는 캐시(대화·뉴스·시총)는 먼저 비움 (불러온 뒤 다시 시작하면 다시 쌓임)
@@ -70,7 +71,7 @@ const lenOf = val => { try { const a = JSON.parse(val); return Array.isArray(a) 
 // 💽 v180 큰 저장소: ls 자리에 store.backupLS() (큰 기록은 메모리 → 큰 저장소로) · big(이름) = 폰 자리(5MB)를 안 쓰는 기록 → 크기 셈·줄이기에서 뺌
 export function restoreBackup(obj, ls = globalThis.localStorage, { quota = RESTORE_QUOTA, big = () => false } = {}) {
   if (!obj || obj.app !== BACKUP_APP || typeof obj.data !== 'object' || !obj.data) return { ok: false, n: 0, why: '픽셀 트레이딩 백업 파일이 아닙니다', failed: [], cut: {}, partial: false };
-  const items = [];
+  const items = []; let eraFix = null; // 🧠 v226.34
   for (const [name, v] of Object.entries(obj.data)) {
     if (SKIP.has(name) || typeof v !== 'string' || !/^[A-Za-z0-9_]+$/.test(name)) continue;
     let val = v;
@@ -83,6 +84,9 @@ export function restoreBackup(obj, ls = globalThis.localStorage, { quota = RESTO
         //  예전 기본 그림자·없음 → 자동 + 대화 알림 한 번(swap226Say) · 끔·자동은 그대로 · v226.24 뒤 백업은 고른 값 그대로 (고침 2처럼 조용히 그림자로 돌아가지 않게)
         delete o.swap226Say;
         if (!(o.swap226V >= 1)) swap226Fix(o);
+        // 🧠 v226.34 v226.34 전 백업(fabTierV 없음)은 폰 옮기기(store.js fabTier)와 같은 규칙: Opus 5.6 기본값이면 Fable · 바뀌면 aceEra
+        delete o.fabTierSay;
+        if (!(o.fabTierV >= 1)) eraFix = fabTierFix(o); // 승우 모델이 바뀌면 aceEra 도 같이 씀 (백업의 옛 aceEra 대신 · 아래)
         if (o.schedule && typeof o.schedule === 'object') { o.schedule = { ...o.schedule, extra: Array.isArray(cur.schedule?.extra) ? cur.schedule.extra : [] }; } // 옛 임시 근무는 안 살림
         val = JSON.stringify(o);
       } catch { continue; }
@@ -97,6 +101,7 @@ export function restoreBackup(obj, ls = globalThis.localStorage, { quota = RESTO
     if (SHAPE[name] && !SHAPE[name](parsed)) continue;
     items.push({ name, val });
   }
+  if (eraFix && items.some(x => x.name === 'settings')) { const i = items.findIndex(x => x.name === 'aceEra'); if (i >= 0) items.splice(i, 1); items.push({ name: 'aceEra', val: JSON.stringify(eraFix), extra: 1 }); } // 🧠 v226.34 승우 Fable 로 옮긴 백업: 옛 aceEra 대신 바뀐 시각 (가운데 순서 · 불러온 수엔 안 셈)
   if (!items.length) return { ok: false, n: 0, why: '불러올 기록이 없습니다', failed: [], cut: {}, partial: false };
   items.sort((a, b) => order(a.name) - order(b.name));
   // 다시 받으면 되는 캐시 비우기
@@ -133,6 +138,7 @@ export function restoreBackup(obj, ls = globalThis.localStorage, { quota = RESTO
       try { ls.setItem(PREFIX + x.name, x.val); done = true; } catch { if (!free(x)) break; }
     }
     pending.delete(x.name);
+    if (x.extra) continue; // 🧠 v226.34 덧붙인 aceEra (백업에 없던 것) 는 셈에 안 넣음
     if (done) n++; else failed.push(x.name);
   }
   const partial = failed.length > 0 || Object.keys(cut).length > 0;

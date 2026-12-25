@@ -9,7 +9,7 @@
 //     숫자가 많아(약 100번 시험) 우연을 거르려고 t 3 이상 · 2구간 숫자는 규칙 하나만 (두 쪽이 늘 같이 맞는 짝이 안 생기게)
 //     🔧 v226.36 정식 규칙은 반으로 나눠 확인 (앞 절반에서 찾고 뒤 절반에서도 맞아야) · 기록 고비(150·300·600건)마다 한 번 자동 다시 맞추기 ('numAuto')
 //  ⑥ 🧮 숫자 재검사 카드 (기록 탭)
-import { load, save, isEvidenceTeam } from './store.js';
+import { load, save, isEvidenceTeam, srvView } from './store.js';
 import { preds, STRONG } from './journal.js';
 import { nameOf } from './names.js';
 
@@ -441,6 +441,8 @@ export const autoState = () => { try { const a = load(AUTO.key, null); return a 
 export const autoMs = n => { const out = AUTO.ms.filter(m => m <= n); for (let m = AUTO.ms.at(-1) + AUTO.every; m <= n; m += AUTO.every) out.push(m); return out; };
 export const autoNext = n => AUTO.ms.find(m => m > n) ?? (Math.floor((n - AUTO.ms.at(-1)) / AUTO.every) + 1) * AUTO.every + AUTO.ms.at(-1);
 // 누적 기록 세기 (저장) → 상태
+// ☁️ v228.8 서버 모드(보기만 폰): 맞추기·세기·저장은 서버 안의 앱만 (이 폰은 서버 기록을 보여 주기만 · 규칙을 새로 안 만듦)
+export const calRO = () => { try { return srvView(); } catch { return false; } };
 export function autoCount(st) {
   const rows = st?.aboveRows || [], hi = rows.length ? rows.at(-1).t : 0, a0 = autoState();
   let a;
@@ -449,12 +451,13 @@ export function autoCount(st) {
     let add = 0; if (fin(a0.hw)) for (const r of rows) if (r.t > a0.hw) add++;
     a = { ...a0, n: Math.max(a0.n + add, rows.length), hw: Math.max(fin(a0.hw) ? a0.hw : 0, hi), done: Array.isArray(a0.done) ? a0.done : [] };
   }
-  if (!a0 || a.n !== a0.n || a.hw !== a0.hw) save(AUTO.key, a);
+  if ((!a0 || a.n !== a0.n || a.hw !== a0.hw) && !calRO()) save(AUTO.key, a);
   return a;
 }
 const calN = c => (fin(c?.nCum) ? c.nCum : fin(c?.nAbove) ? c.nAbove : 0); // 그 규칙을 맞출 때 누적 기록 (예전 저장엔 없어서 그때 남은 문턱 위 건수)
 // 자동 고비 확인 (회의·카드가 부름 · 할 일 없으면 저장된 것만 읽고 끝) → { cal(새로 맞췄으면), a }
 export function numAutoTick(list = preds(), now = Date.now()) {
+  if (calRO()) return { cal: null, a: autoState(), st: null }; // ☁️ v228.8 보기만 폰: 자동 다시 맞추기는 서버 앱만
   const st = numStats(list, now), a = autoCount(st), cal = loadCal();
   if (!cal || st.nAbove < CAL.needN) return { cal: null, a, st };
   const due = autoMs(a.n).filter(m => !a.done.includes(m));
@@ -475,6 +478,7 @@ export function numAutoTick(list = preds(), now = Date.now()) {
 export function numCalNow(list = preds(), now = Date.now()) {
   let cur = loadCal();
   const st = numStats(list, now);
+  if (!cur && calRO()) return { cal: null, made: false, nAbove: st.nAbove, need: CAL.needN, stats: st, ro: true }; // ☁️ v228.8 보기만 폰: 처음 맞추기도 서버 앱만
   if (!cur) {
     if (st.nAbove < CAL.needN) { try { autoCount(st); } catch { /* 세기만 */ } return { cal: null, made: false, nAbove: st.nAbove, need: CAL.needN, stats: st }; }
     let nCum = st.nAbove; try { nCum = autoCount(st).n; } catch { /* 세기만 */ }
@@ -488,6 +492,7 @@ export function numCalNow(list = preds(), now = Date.now()) {
 }
 // '다시 맞추기' (사람이 누름): 지금 기록으로 새로 (버전 +1 · 반으로 나눠 확인 같음) · 문턱 위 묶음이 needN 안 되면 안 바꾸고 null (force 면 그래도)
 export function recalibrate(list = preds(), now = Date.now(), { force = false } = {}) {
+  if (calRO()) return null; // ☁️ v228.8 보기만 폰: 다시 맞추기는 서버 앱만 (이 폰 저장소·화면용 기록을 안 바꿈)
   const st = numStats(list, now), prev = loadCal();
   if (st.nAbove < CAL.needN && !force) return null;
   let nCum = st.nAbove; try { nCum = autoCount(st).n; } catch { /* 세기만 */ }
@@ -558,7 +563,7 @@ export function numCard(list = preds(), now = Date.now(), msg = '') {
     + `<p class="note">${ax.map(esc).join('<br>')}</p>`
     + (cal.rules.length ? cal.rules.slice(0, 8).map(r => `<div class="row"><span>${r.side === 'pro' ? '👍' : '👎'} ${esc(ruleKo(r))}</span><small>${r.n}건 <b class="${cls(r.mean)}">${pc(r.mean)}</b>${ruleNote(r)} · 나머지보다 ${pc(r.contrast)}p · t ${r.t}</small></div>`).join('') + (cal.rules.length > 8 ? `<p class="note">… 외 ${cal.rules.length - 8}개</p>` : '') : `<p class="note">확실히 갈린 구간이 없어 규칙 0개예요 (정식 규칙 0개라 🔍 다인은 도현 빼기 회의에서 🧮 임시 규칙으로 일해요). 다음 기록 고비에 저절로 한 번 더 맞춰 봐요 · 그 전에 '🧮 다시 맞추기'를 눌러도 돼요.</p>`)
     : `<p><b>기록 ${c.nAbove}/${c.need}건 모으는 중</b><br><small class="muted">문턱 위 후보가 ${c.need}건(같은 코인 60분 안 재회의는 1건) 모이면 한 번 자동으로 맞추고 고정해요.</small></p>`;
-  const btn = c.nAbove >= c.need ? `<div class="btnrow"><button type="button" id="num-recal">🧮 다시 맞추기</button></div>` : '';
+  const btn = calRO() ? `<p class="note">☁️ 서버 모드: 🧮 규칙 맞추기는 서버 안의 앱이 해요 (기록 고비마다 자동 · 이 폰은 보기만)</p>` : c.nAbove >= c.need ? `<div class="btnrow"><button type="button" id="num-recal">🧮 다시 맞추기</button></div>` : '';
   return `<p><b>문턱 위 후보 ${A.n}건 · 비용 뺀 결과</b> 평균 <b class="${cls(A.mean)}">${pc(A.mean)}</b> · 이긴 비율 ${A.win ?? '—'}%<br><small class="muted">점수판 후보를 "규칙대로 팔았으면"(손절·목표·20분 점검·60분, 비용 뺌)으로 다시 봐요. 같은 코인 60분 안 재회의는 첫 번만 · 평균은 −2~+2.5%로 잘라서 · 전체 ${st.n.all}건 (매매는 안 바뀜 · AI 0원)</small></p>`
     + `<h3>점수 거꾸로 확인</h3>${bandT}<p class="note">${esc(verdict)}${st.scoreRho?.rho != null ? ` 점수 ↔ 결과 순위 상관 ${st.scoreRho.rho} (t ${st.scoreRho.t})` : ''}</p>`
     + `<h3>숫자별 (문턱 위 후보)</h3>${numsH}`
