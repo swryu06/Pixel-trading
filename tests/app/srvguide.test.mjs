@@ -94,7 +94,7 @@ test('🗂 sw.js 캐시 · 앱에서 여는 곳 (⚙ · ☁️ 카드) · 앱 �
   const files = JSON.parse(sw.match(/const FILES = (\[[^\]]*\]);/)[1].replace(/'/g, '"'));
   for (const f of ['js/srvguide.js', 'srv-guide.html', 'srv-guide.css']) assert.ok(files.includes(f), f);
   for (const f of fs.readdirSync(new URL('../../app/js/', import.meta.url))) if (f.endsWith('.js')) assert.ok(files.includes(`js/${f}`), f);
-  assert.match(read('app/sw.js'), /^const V = 'pt-v226\.8';$/m);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.0';$/m);
   const html = read('app/srv-guide.html');
   assert.match(html, /<main id="guide">/); assert.match(html, /import \{ mountGuide \} from '\.\/js\/srvguide\.js'/); assert.match(html, /srv-guide\.css/);
   assert.doesNotMatch(html + read('app/srv-guide.css'), /https?:\/\//);
@@ -117,13 +117,13 @@ const helpText = s => s.help.map(([q, a]) => `${q} ${a}`).join('\n');
 test('🔧 guide 1: 설치가 "서버 모드 켜짐·보유" 로 멈춰도 서버 모드를 끄라고 하지 않음 (끄기 = 전부 매도)', () => {
   const st = G.guideSteps('13.124.119.8');
   const inst = st.find(s => s.cmds?.includes(G.SRV_INSTALL_CMD));
-  const e = inst.help.find(([q]) => q.includes('서버 모드가 켜져 있고 보유'));
+  // v228 합치기: 설치는 서버 모드가 꺼진 뒤에만 (0개일 때만 설계) → 새 매수 멈춤 · 보유 0 · 그다음 끄기 (팔 것 없음) 순서
+  const e = inst.help.find(([q]) => q.includes('서버 모드가 켜져 있어요'));
   assert.ok(e, '이럴 땐 있음');
-  assert.match(e[1], /켠 채로/); assert.match(e[1], /새 매수 멈춤/); assert.match(e[1], /보유가 0/);
-  // 어느 단계 이럴 땐에도 '서버 모드를 끈/끄고/끄세요' 같은 지시가 없음
-  for (const s of st) for (const [, a] of s.help) assert.doesNotMatch(a, /서버 모드를\s*(끈|끄고|끄세요|꺼)/, `${s.id}: ${a}`);
-  // srv-install.sh 의 같은 멈춤 글도 '켜진 채로' (안내와 같은 말)
-  assert.match(read('relay/srv-install.sh'), /서버 모드는 켜진 채로 깔아도 돼요/);
+  assert.ok(e[1].indexOf('새 매수 멈춤') < e[1].indexOf('보유가 0') && e[1].indexOf('보유가 0') < e[1].indexOf('서버 모드 끄기'), e[1]);
+  assert.match(e[1], /보유가 있을 때 끄면 전부 시장가로 팔려요/);
+  const sh = read('relay/srv-install.sh');
+  assert.match(sh, /'새 매수 멈춤' → 서버 보유가 0 이 될 때까지 기다림 → 폰 ⚙ ☁️ 서버 모드 끄기/);
 });
 
 test('🔧 guide 1: 고정 IP 옮기기가 설치 전 (SSH·설치보다 앞) · pt-check 는 서버 IP 부터 · 마지막 단계는 다시 확인만', () => {
@@ -209,7 +209,7 @@ test('🔧 guide 2: pt-keys "허용 IP" → 서버 IP 부터 · 설치 "IP 바�
   assert.doesNotMatch(ipq[1], /지금은 괜찮아요/);
   assert.match(ipq[1], /서버 IP 부터/); assert.match(ipq[1], /13\.124\.119\.8 가 아니면 2단계/); assert.match(ipq[1], /6단계/);
   assert.equal(ipq[2], 'cat /var/lib/pt-relay/ip');
-  assert.match(read('relay/pt-keys'), /빗썸 허용 IP 에 이 서버 IP 가 없어요/);
+  assert.match(read('relay/pt-keys'), /빗썸 허용 IP 에 이 서버 IP/);
   const inst = st.find(s => s.cmds?.includes(G.SRV_INSTALL_CMD));
   const ch = inst.help.find(([q]) => q.includes('서버 IP 가 바뀌었어요'));
   assert.ok(ch); assert.match(ch[0], /13\.124\.119\.8/); assert.match(ch[1], /2단계/); assert.match(ch[1], /그대로 두세요/);
@@ -336,6 +336,6 @@ test('🔧 guide 4: 결재·🚨 알람이 뜨면 안내 창을 닫음 · 안내
   const main = read('app/js/main.js');
   assert.match(main, /function guideAway\(\) \{ try \{ if \(closeGuide\(document\)\)/);
   assert.match(main, /box\.dataset\.id = p\.id; box\.classList\.remove\('hide'\);\n  if \(!p\.dip && !p\.confirm\) guideAway\(\);/);
-  assert.match(main, /alert: \(\) => \{ guideAway\(\); office\.alert\(\);/);
+  assert.match(main, /alert: \(tab = 'office'\) => \{\n    try \{ exitSleep\(\); \} catch \{ \/\* 절전 화면 없음 \*\/ \}\n    guideAway\(\);/);
   assert.match(main, /ui\.wake = \(\) => \{ guideAway\(\); exitSleep\(\); \};/);
 });

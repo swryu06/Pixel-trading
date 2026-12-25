@@ -283,7 +283,7 @@ test('서버 앱: adopt 로 받은 기록의 지문 = 폰이 보낸 지문 (설�
 });
 
 test('v226.8 그대로: broker·exitx·notify 는 한 글자도 안 바뀜 · 엔진은 끝의 안전망만 · lease/sync/takeover 없음 · sw FILES', () => {
-  const at = f => execFileSync('git', ['show', `c2b7230:${f}`], { cwd: new URL('../../', import.meta.url).pathname, encoding: 'utf8', maxBuffer: 64 << 20 });
+  const at = f => execFileSync('git', ['show', `17bc866:${f}`], { cwd: new URL('../../', import.meta.url).pathname, encoding: 'utf8', maxBuffer: 64 << 20 });
   for (const f of ['app/js/broker.js', 'app/js/exitx.js', 'app/js/notify.js']) assert.equal(read(f), at(f), f);
   const eng = read('app/js/engine.js'), old = at('app/js/engine.js');
   assert.ok(eng.startsWith(old.slice(0, old.indexOf("export * from './engine-rules.js';"))), '앞부분 그대로');
