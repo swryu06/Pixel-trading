@@ -57,8 +57,11 @@ export function guideSteps(ip = GUIDE_IP) {
       ['왜 새 서버가 아니라 Ubuntu-1 이에요?', '새 서버는 아직 빈 서버예요. 되돌릴 가치가 있는 건 지금 돌던 Ubuntu-1 이에요. 새 서버는 10단계에서 자동 스냅샷을 켜요.'],
     ] },
     { id: 's2', n: 2, art: 'ip', title: `고정 IP ${IP} 를 새 서버로`, body: [
-      '<b>옮기기 전에 먼저 검사:</b> 새 서버 SSH 를 열고 (3단계처럼 터미널 모양 단추) 아래 명령을 붙여 넣기 → Enter.',
-      '<b>active</b> 가 나오면 다음 검사. 다른 글이 나오면 <b>옮기지 마세요</b> (0단계 이럴 땐 → 새 서버 다시 만들기).',
+      '<b>옮기기 전에 먼저 검사:</b> 새 서버 SSH 를 열어요. 라이트세일 → 새 서버 → <b>터미널 모양 단추</b> (SSH 를 사용하여 연결).',
+      '까만 화면에 <code>ubuntu@...:~$</code> 가 보이면 → 아래 📋 복사 → 까만 화면을 한 번 누르고 → 길게 누르기 → <b>붙여넣기</b> → Enter.',
+      '<b>active</b> 가 나오면 다음 검사. 다른 글이 나오면 아직 <b>옮기지 마세요</b>.',
+      '새 서버를 만든 지 <b>10분이 안 됐으면</b> 설치 중일 수 있어요. <b>5분 기다렸다 다시 붙여 넣기</b>.',
+      '10분이 넘었는데도 active 가 아니면 그때 새 서버를 다시 만들어요 (0단계 이럴 땐).',
       '새 서버 → <b>네트워킹</b> → IPv4 방화벽에 <b>HTTPS (443)</b> 가 있어야 옮겨요. 없으면 <b>+ 규칙 추가 → HTTPS → 생성</b> 먼저.',
       '둘 다 되면 옮기기:',
       `라이트세일 → <b>네트워킹</b> → 고정 IP <b>${IP}</b> 누르기.`,
@@ -69,7 +72,8 @@ export function guideSteps(ip = GUIDE_IP) {
     ], cmds: ['systemctl is-active pt-relay'], help: [
       ['폰 주문이 3분 넘게 막혀요', '고정 IP 를 Ubuntu-1 로 바로 되돌리세요: 라이트세일 → 네트워킹 → 고정 IP → 분리 → 연결 → Ubuntu-1. 폰이 다시 매매해요. 새 서버는 고친 뒤 나중에 다시 옮기세요.'],
       ['옮긴 뒤에 폰 주문이 전부 시간 초과예요', '새 서버 방화벽에 HTTPS (443) 가 없을 수 있어요. 새 서버 → 네트워킹 → IPv4 방화벽 → + 규칙 추가 → HTTPS → 생성. 바로 안 되면 고정 IP 를 Ubuntu-1 로 되돌리세요.'],
-      ['active 가 아니에요 (inactive · failed · 없음)', '그 서버에는 전달 서버가 없거나 안 켜졌어요. 고정 IP 는 옮기지 마세요. 0단계 이럴 땐대로 새 서버를 다시 만드세요.'],
+      ['active 가 아니에요 (inactive · activating · failed · 없음)', '고정 IP 는 아직 옮기지 마세요. 새 서버를 만든 지 10분이 안 됐으면 설치 중일 수 있어요. 5분 기다렸다 같은 명령을 다시 붙여 넣으세요. 아래 명령으로 설치가 도는지 볼 수 있어요 (글이 계속 바뀌면 설치 중). 만든 지 10분이 넘었는데도 active 가 아니면 그때 0단계 이럴 땐대로 새 서버를 다시 만드세요.', 'sudo tail -n 5 /var/log/cloud-init-output.log'],
+      ['SSH 가 처음이에요 · 붙여 넣기가 안 돼요', '까만 화면 아래쪽을 한 번 눌러 커서를 깜빡이게 한 뒤 길게 누르기 → 붙여넣기. 화면이 안 열리면 1분 기다렸다 다시 눌러요. 3단계 이럴 땐도 보세요.'],
       ['옮기면 폰은요?', '폰 앱은 그대로 돌아요. 새 서버가 IP 를 받는 1~3분만 주문이 막힐 수 있어요.'],
       ['Ubuntu-1 에서 서버 매매(☁️ v226)를 쓰고 있었어요', '먼저 앱의 서버 카드에서 보유를 팔고 서버 근무를 끈 뒤 옮기세요.'],
       ['연결할 서버 목록에 새 서버가 없어요', '새 서버가 "실행 중" 이 될 때까지 기다렸다 다시 보세요.'],
@@ -247,7 +251,9 @@ export function mountGuide({ doc = globalThis.document, ls = globalThis.localSto
 
 // 앱 안에서 열기: 겹친 창 + iframe (앱 페이지를 떠나지 않음 → 폰 매매·손절 감시가 안 멈춤)
 // 닫을 때 onClose (앱이 전달 서버 버전을 다시 봄 · 설치 뒤 ☁️ 서버 모드 켜기 단추가 바로 보이게)
-export function openGuide(doc = globalThis.document, { onClose } = {}) {
+//  onTouch: 안내 안을 만지면 부름 (iframe 안 터치는 앱에 안 닿음 → 🌙 자동 절전이 안내 보는 중에 켜지지 않게)
+//  결재 창·🚨 알람이 뜨면 앱이 closeGuide 로 닫음 (안내가 그 위를 가리지 않게)
+export function openGuide(doc = globalThis.document, { onClose, onTouch } = {}) {
   let o = doc.getElementById('srv-guide-ov');
   if (!o) {
     o = doc.createElement('div'); o.id = 'srv-guide-ov';
@@ -256,7 +262,18 @@ export function openGuide(doc = globalThis.document, { onClose } = {}) {
     o.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:3px solid #ddd1c2"><b>📱 서버 설치 안내</b><button type="button" id="srv-guide-x" style="font-size:18px;padding:6px 14px">✕ 닫기</button></div>'
       + `<iframe src="${GUIDE_URL}" title="서버 설치 안내" style="flex:1;border:0;width:100%;background:#f3ece3"></iframe>`;
     doc.body.appendChild(o);
-    o.querySelector('#srv-guide-x').addEventListener('click', () => { o.remove(); try { onClose?.(); } catch { /* 화면만 */ } });
+    o.ptClose = () => { o.remove(); try { onClose?.(); } catch { /* 화면만 */ } };
+    o.querySelector('#srv-guide-x').addEventListener('click', () => o.ptClose());
+    const fr = o.querySelector('iframe');
+    if (fr && onTouch) fr.addEventListener?.('load', () => {
+      try { const d = fr.contentDocument; for (const ev of ['pointerdown', 'touchstart', 'keydown', 'wheel', 'scroll']) d?.addEventListener(ev, () => { try { onTouch(); } catch { /* 화면만 */ } }, { capture: true, passive: true }); } catch { /* 다른 출처면 못 붙임 */ }
+    });
   }
   return o;
+}
+// 결재·알람이 뜨면 안내 창 닫기 (✅ 표시는 남음 · 다시 열면 이어서) · 닫았으면 true
+export function closeGuide(doc = globalThis.document) {
+  const o = doc?.getElementById?.('srv-guide-ov'); if (!o) return false;
+  if (o.ptClose) o.ptClose(); else o.remove();
+  return true;
 }

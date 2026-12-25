@@ -100,7 +100,7 @@ test('🗂 sw.js 캐시 · 앱에서 여는 곳 (⚙ · ☁️ 카드) · 앱 �
   assert.doesNotMatch(html + read('app/srv-guide.css'), /https?:\/\//);
   const idx = read('app/index.html'), main = read('app/js/main.js');
   assert.ok((idx.match(/data-srv-guide/g) || []).length >= 2);
-  assert.match(main, /import \{ openGuide \} from '\.\/srvguide\.js'/); assert.match(main, /closest\?\.\('\[data-srv-guide\]'\)/);
+  assert.match(main, /import \{ openGuide, closeGuide \} from '\.\/srvguide\.js'/); assert.match(main, /closest\?\.\('\[data-srv-guide\]'\)/);
   assert.ok(V.srvCardHtml(null, { err: '서버에 매매 프로그램이 없어요' }).includes('data-srv-guide'));
   assert.ok(V.srvCardHtml({ ok: true, running: true, tg: false }, { lastOk: Date.now() }).includes('data-srv-guide'));
   // 겹친 창: iframe 으로 열고 ✕ 로 닫음 (location 을 바꾸지 않음)
@@ -156,7 +156,7 @@ test('🔧 guide 1: 서버 모드 켜기 전에 앱 다시 열기 · 단추 안 
   assert.match(on.body[0], /앱을 완전히 닫았다 다시 열기/);
   assert.ok(on.help.some(([q, a]) => /단추가 안 보여요/.test(q) && /다시 여세요/.test(a)));
   const main = read('app/js/main.js');
-  assert.match(main, /openGuide\(document, \{ onClose: srvReprobe \}\)/);
+  assert.match(main, /openGuide\(document, \{ onClose: srvReprobe, onTouch: \(\) => \{ lastTouch = Date\.now\(\); \} \}\)/);
   assert.match(main, /async function srvReprobe\(\) \{\n  if \(!viewer \|\| !srvBoot\.done \|\| srv5 \|\| viewer\.on \|\| !engine\.cfg\.relayIP/);
   assert.match(main, /=== 'new' && !srv5\) \{ srv5 = true; srvModeBox\(\); fenceNowCheck\(\); \}/);
   assert.match(main, /visibilityState === 'visible'\) srvReprobe\(\)/);
@@ -282,4 +282,60 @@ test('🔧 guide 3: 스냅샷 = Ubuntu-1 (1단계) · 끝에 새 서버 자동 �
   assert.match(b10, /자동 스냅샷 켜기/); assert.match(b10, /스냅샷엔 키가 있어요[\s\S]*남에게 주지 마세요/);
   assert.match(read('relay/srv-install.sh'), /4\. 라이트세일 → 서버 → 스냅샷 → 자동 스냅샷 켜기/);
   assert.ok(st[1].help.some(([, a]) => /10단계에서 자동 스냅샷/.test(a)));
+});
+
+// 🔧 v228 guide 고침 4 (리뷰 3건)
+test('🔧 guide 4: 2단계 active 가 아니면 먼저 기다렸다 다시 (설치 중일 수 있음) · 10분 넘으면 그때 새 서버', () => {
+  const st = G.guideSteps('13.124.119.8');
+  const s2 = st.find(s => s.cmds?.includes('systemctl is-active pt-relay'));
+  const b = s2.body.join(' ');
+  assert.match(b, /10분이 안 됐으면/); assert.match(b, /5분 기다렸다 다시 붙여 넣기/);
+  assert.ok(b.indexOf('5분 기다렸다') < b.indexOf('새 서버를 다시 만들어요'), '기다리기가 다시 만들기보다 먼저');
+  assert.doesNotMatch(s2.body.find(t => t.includes('다른 글이 나오면')), /다시 만들기/);
+  const h = s2.help.find(([q]) => /active 가 아니에요/.test(q));
+  assert.match(h[1], /5분 기다렸다/); assert.match(h[1], /10분이 넘었는데도/);
+  assert.ok(h[1].indexOf('기다렸다') < h[1].indexOf('다시 만드세요'));
+  assert.equal(h[2], 'sudo tail -n 5 /var/log/cloud-init-output.log');
+  // relay/install.sh 는 맨 끝에서야 pt-relay 를 켬 (그 전엔 inactive) → 기다리기가 맞음
+  const ins = read('relay/install.sh');
+  assert.ok(ins.indexOf('systemctl enable --now pt-relay') > ins.indexOf('caddy_'), '켜기는 caddy 받은 뒤');
+  // 비밀 없음
+  for (const t of [b, helpText(s2)]) assert.doesNotMatch(t, /secret|비밀번호 넣|키를 붙여/i);
+});
+
+test('🔧 guide 4: 2단계에서 SSH 여는 법·붙여넣기를 바로 알려 줌 (3단계를 안 봐도 됨)', () => {
+  const st = G.guideSteps('13.124.119.8');
+  const s2 = st.find(s => s.cmds?.includes('systemctl is-active pt-relay'));
+  const b = s2.body.join(' ');
+  assert.doesNotMatch(b, /3단계처럼/);
+  assert.match(b, /터미널 모양 단추/); assert.match(b, /SSH 를 사용하여 연결/);
+  assert.match(b, /길게 누르기 → <b>붙여넣기<\/b>/); assert.match(b, /ubuntu@/);
+  assert.ok(b.indexOf('붙여넣기') < b.indexOf('active'), '붙여넣기 법이 검사보다 먼저');
+  assert.ok(s2.help.some(([q]) => /SSH 가 처음/.test(q)));
+  st.forEach((s, i) => { assert.equal(s.n, i); assert.equal(s.id, `s${i}`); }); // 번호는 그대로 (✅ 저장 그대로)
+});
+
+test('🔧 guide 4: 결재·🚨 알람이 뜨면 안내 창을 닫음 · 안내 안 터치도 자동 절전 시계를 되돌림', () => {
+  // closeGuide: 겹친 창이 있으면 닫고 onClose 부름 · 없으면 false
+  let closed = 0, loadCb, xCb;
+  const listened = [];
+  const frDoc = { addEventListener(ev, f) { listened.push(ev); this[ev] = f; } };
+  const fr = { contentDocument: frDoc, addEventListener(ev, f) { if (ev === 'load') loadCb = f; } };
+  const o = { style: {}, setAttribute() {}, set innerHTML(v) {}, querySelector: q => q === 'iframe' ? fr : { addEventListener(_, f) { xCb = f; } }, remove() { this.gone = true; } };
+  let have = null;
+  const doc = { getElementById: id => id === 'srv-guide-ov' ? have : null, createElement: () => o, body: { appendChild(e) { have = e; } } };
+  let touched = 0;
+  G.openGuide(doc, { onClose: () => { closed++; }, onTouch: () => { touched++; } });
+  loadCb();
+  for (const ev of ['pointerdown', 'touchstart']) assert.ok(listened.includes(ev), ev);
+  frDoc.touchstart(); frDoc.pointerdown(); assert.equal(touched, 2);
+  assert.equal(G.closeGuide(doc), true); assert.ok(o.gone); assert.equal(closed, 1);
+  assert.equal(G.closeGuide({ getElementById: () => null }), false);
+  assert.ok(typeof xCb === 'function');
+  // main.js: 결재 (dip·confirm 아님) · ui.alert · ui.wake 때 guideAway → closeGuide
+  const main = read('app/js/main.js');
+  assert.match(main, /function guideAway\(\) \{ try \{ if \(closeGuide\(document\)\)/);
+  assert.match(main, /box\.dataset\.id = p\.id; box\.classList\.remove\('hide'\);\n  if \(!p\.dip && !p\.confirm\) guideAway\(\);/);
+  assert.match(main, /alert: \(\) => \{ guideAway\(\); office\.alert\(\);/);
+  assert.match(main, /ui\.wake = \(\) => \{ guideAway\(\); exitSleep\(\); \};/);
 });
