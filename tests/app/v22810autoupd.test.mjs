@@ -1,4 +1,4 @@
-// 🆕 v228.10 서버 앱 저절로 새로 받기 (폰이 벌써 그 버전일 때만 · 3분 간격 · 20번까지 · 끄는 중이면 안 함)
+// 🆕 v228.11 서버 앱 저절로 새로 받기 (폰이 벌써 그 버전일 때만 · 3분 간격 · 20번까지 · 끄는 중이면 안 함)
 //  · 🔧 wc 없는 예전 서버면 폰 SIM 코인을 비우지 않음 (차트에 비트코인만 남던 것)
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -124,5 +124,5 @@ test('폰 syncEngine: wc 없는 예전 서버면 폰 SIM 코인 그대로 · wc 
 
 test('README 새 판이 맨 위', () => {
   const rm = read('app/README.md');
-  assert.ok(rm.indexOf('## 🔧 v228.10') > 0 && rm.indexOf('## 🔧 v228.10') < rm.indexOf('## 🔧 v228.9'));
+  assert.ok(rm.indexOf('## 🔧 v228.11') > 0 && rm.indexOf('## 🔧 v228.11') < rm.indexOf('## 🔧 v228.9'));
 });

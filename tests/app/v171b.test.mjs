@@ -225,6 +225,6 @@ test('🗣 화면·설정·버전: 기록 탭 카드 · ⚙ 한도 칸(기본 30
   assert.equal(S.DEFAULT_SETTINGS.reviewTalkCap, 300);
   const html = read('index.html'); assert.match(html, /id="talkcard"/); assert.match(html, /name="reviewTalkCap"/);
   const main = read('js/main.js'); assert.match(main, /'reviewTalkCap'/); assert.match(main, /renderTalk\(\)/); assert.match(main, /TALK_WHO \? '🗣 복기 대화'/);
-  const sw = read('sw.js'); assert.match(sw, /^const V = 'pt-v228.10';$/m); assert.match(sw, /'js\/talk\.js'/);
+  const sw = read('sw.js'); assert.match(sw, /^const V = 'pt-v228.11';$/m); assert.match(sw, /'js\/talk\.js'/);
   assert.match(read('js/engine.js'), /talkMethods/); assert.match(read('README.md'), /## 🗣 v171 매매 후 복기 대화/);
 });
