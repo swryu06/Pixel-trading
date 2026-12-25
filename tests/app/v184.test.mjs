@@ -100,6 +100,6 @@ test('🤝 사무실 한 줄 끝에 "· 관망" · 태그 없으면 안 붙음 (
   assert.match(of, /if \(this\.cn\) this\.cn\.until = Math\.min\(this\.cn\.until, this\.t \+ 8000\)/, '회의 끝 → 8초 뒤 내림 그대로');
 });
 test('📦 서비스 워커 pt-v198 · README v184', () => {
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228.8';$/m);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228.10';$/m);
   const md = read('app/README.md'); assert.match(md, /## 🤝 v184 합의 장면 매 회의/); assert.ok(md.indexOf('## 🤝 v184') < md.indexOf('## 🔧 v183'));
 });
