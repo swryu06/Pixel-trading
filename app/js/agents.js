@@ -1578,8 +1578,8 @@ function rpReSheet(sh, views, pick, ctx, w) {
 export const rpEditLines = rp => {
   if (!rp) return [];
   const own = RP_WHO.filter(([k]) => k !== 'NEUT' && rp.ed?.[k]).map(([k]) => [k, `🛡 숫자 고치기: ${edLine(rp.ed[k])}`]);
-  const fin = `🛡 최종 계획서 정리: ${sheetLine(rp.f)}`;
-  return [...own, ['NEUT', rp.ed?.NEUT ? `🛡 숫자 고치기: ${edLine(rp.ed.NEUT)} → ${fin}` : fin]];
+  const f = sheetLine(rp.f); // ✂ 서진 고침이 있으면 짧게 '→ 셋 합친 최종:' (🛡 두 번 안 씀 · 서진 고침과 최종 숫자가 달라도 셋을 합친 값이라는 게 보이게)
+  return [...own, ['NEUT', rp.ed?.NEUT ? `🛡 숫자 고치기: ${edLine(rp.ed.NEUT)} → 셋 합친 최종: ${f}` : `🛡 최종 계획서 정리: ${f}`]];
 };
 function rpEditSay(sh, views, pick, io) {
   try {
