@@ -15,6 +15,18 @@ REBOOT=''; FORCE=''
 for a in "$@"; do
   case "$a" in --reboot) REBOOT=1 ;; --force) FORCE=1 ;; *) echo "쓰는 법: sudo pt-srv-stop [--reboot] [--force]"; exit 2 ;; esac
 done
+# 🔧 리허설 5회차 upgrade: SSH 가 끊겨 뒤에서 설치가 도는 중에 다시 접속해 (설치가 깐 우분투 패키지로 SSH 에 'System restart required' 가 보여)
+#  sudo pt-srv-stop --reboot 을 치면 설치가 크롬 받기 중에 끊겼음 (예전 프로그램으로 다시 켜지고 설치 기록은 ✅·❌ 없이 끝 · 아무도 안 알려 줌)
+#  → 설치가 돌고 있으면 끄지·다시 시작하지 않음 (--force 는 급할 때라 그대로) · 잠금은 srv-install.sh 와 같은 파일 (flock · 없으면 폴더)
+IL=${PT_INST_LOCK:-/var/log/pt-srv-install.lock}; INST=''
+if [ -e "$IL" ] && command -v flock >/dev/null 2>&1; then flock -n "$IL" true 2>/dev/null || INST=1
+elif [ -f "$IL.d/pid" ] && kill -0 "$(cat "$IL.d/pid" 2>/dev/null)" 2>/dev/null; then INST=1; fi
+if [ -n "$INST" ] && [ -z "$FORCE" ]; then
+  if [ -n "$REBOOT" ]; then WH='다시 시작하면'; else WH='끄면'; fi
+  echo "⏳ 서버 설치가 아직 돌고 있어요 (SSH 가 끊겨도 계속돼요) → 지금 $WH 설치가 중간에 끊겨요 · 아무것도 안 했어요"
+  echo "   결과 보기: sudo tail -n 40 /var/log/pt-srv-install.log · ✅ 나 ❌ 로 끝난 뒤 다시: sudo pt-srv-stop${REBOOT:+ --reboot}"
+  exit 1
+fi
 go() {
   if [ -n "$REBOOT" ]; then
     # 🔧 리허설 2 fresh22: 자동 켜기(enable)가 빠져 있으면(첫 설치가 끝 직전에 끊김 · 일부러 disable) 다시 시작 뒤 안 켜짐 → 켜 두고 다시 시작

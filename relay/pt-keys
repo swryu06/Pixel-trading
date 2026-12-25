@@ -58,24 +58,32 @@ for (const k of ["bithumbKey", "bithumbSecret", "claudeKey", "tgToken", "tgChat"
   if (k === "tgChat" && out[k] && !/^-?\d{3,}$/.test(out[k])) { delete out[k]; warn.push("⚠ 예전에 넣은 텔레그램 채팅 ID 가 숫자가 아니라 지웠어요 (그동안 알림이 안 갔어요)\n   → 폰 앱 ⚙ 텔레그램 「채팅 찾기」 숫자를 sudo pt-keys 에 (나머지 칸은 Enter)"); }
 }
 if (!out.bithumbKey || !out.bithumbSecret) { console.error("빗썸 Access Key 와 Secret Key 는 꼭 필요합니다. 다시 돌려 주세요."); process.exit(2); }
-const same = JSON.stringify(out) === JSON.stringify(old);
+let same = JSON.stringify(out) === JSON.stringify(old);
 const b64 = x => Buffer.from(x).toString("base64url");
-let chk = "", bad = false;
+let chk = "", bad = false, vok = false, why = "", nxt = "";
 try {
   const head = b64(JSON.stringify({ alg: "HS256", typ: "JWT" })), body = b64(JSON.stringify({ access_key: out.bithumbKey, nonce: crypto.randomUUID(), timestamp: Date.now() }));
   const sig = crypto.createHmac("sha256", out.bithumbSecret).update(head + "." + body).digest("base64url");
   const r = await fetch((process.env.PT_BITHUMB_URL || "https://api.bithumb.com") + "/v1/accounts", { headers: { accept: "application/json", authorization: "Bearer " + head + "." + body + "." + sig }, signal: AbortSignal.timeout(10e3) });
   let j = null; try { j = await r.json(); } catch {}
   const name = String(j?.error?.name || "").slice(0, 40), msg = String(j?.error?.message || "");
-  if (r.ok) chk = "✅ 빗썸 키 확인됨 (잔고 조회 OK)";
-  else if (/ip/i.test(name + " " + msg)) chk = "⚠ 빗썸 허용 IP 에 이 서버 IP" + (process.env.PT_IP ? " (" + process.env.PT_IP + ")" : "") + " 가 없어요 (" + name + ") · 키는 저장함\n   → 빗썸 → API 관리 → 허용 IP 에 넣은 뒤 sudo pt-keys (Enter 만 5번) 로 다시 확인"; // 🔧 리허설 2: 무슨 IP · 다음 할 일
+  if (r.ok) { vok = true; chk = "✅ 빗썸 키 확인됨 (잔고 조회 OK)"; }
+  else if (/ip/i.test(name + " " + msg)) { why = "빗썸 허용 IP 에 이 서버 IP" + (process.env.PT_IP ? " (" + process.env.PT_IP + ")" : "") + " 가 없음 · " + name; nxt = "빗썸 → API 관리 → 새 키의 허용 IP 에 " + (process.env.PT_IP || "서버 IP") + " 를 넣은 뒤 sudo pt-keys 1·2번 칸에 새 키를 다시"; chk = "⚠ 빗썸 허용 IP 에 이 서버 IP" + (process.env.PT_IP ? " (" + process.env.PT_IP + ")" : "") + " 가 없어요 (" + name + ") · 키는 저장함\n   → 빗썸 → API 관리 → 허용 IP 에 넣은 뒤 sudo pt-keys (Enter 만 5번) 로 다시 확인"; } // 🔧 리허설 2: 무슨 IP · 다음 할 일
   else if (r.status === 401 || r.status === 403) {
     // 🔧 설치 리허설 4회차 fresh24: Enter 만 눌러 저장된 키가 틀렸을 때 ❌ 다음에 ⚠ 지금 저장된… · 마지막 줄 ✅ 키 그대로 로 끝나 괜찮은 것처럼 보였음 → 한 줄 ❌ + 마지막도 ❌
     if (!same) { console.error("❌ 빗썸 키가 틀렸어요 (" + (name || r.status) + "). 빗썸 API 관리에서 Access·Secret 을 다시 복사해 sudo pt-keys 를 다시 돌려 주세요."); process.exit(4); }
     bad = true;
     chk = "❌ 지금 서버에 저장된 빗썸 키가 틀렸어요 (" + (name || r.status) + ") · 이 키로는 서버가 매매 못 해요\n   → 빗썸 API 관리에서 Access·Secret 을 다시 복사해 sudo pt-keys 1·2번 칸에 넣어 주세요";
-  } else chk = "⚠ 빗썸 키를 확인 못 함 (빗썸 " + r.status + ") · 저장은 함\n   → 빗썸이 잠깐 바쁠 수 있어요 · 5분 뒤 sudo pt-keys (Enter 만 5번) 로 다시 확인"; // 🔧 리허설 fresh24(2): 다음 할 일
-} catch { chk = "⚠ 빗썸에 연결이 안 돼 키를 확인 못 함 · 저장은 함\n   → 빗썸이 잠깐 안 되거나 서버 인터넷 문제예요 (허용 IP 문제면 빗썸이 답을 해요 · 이건 답이 없음) · 5분 뒤 sudo pt-keys (Enter 만 5번) · 계속이면 이 화면을 캡처해 보여 주세요"; } // 🔧 설치 리허설 고침 4: 연결 실패는 허용 IP 탓이 아님
+  } else { why = "빗썸 " + r.status + " · 확인 못 함"; chk = "⚠ 빗썸 키를 확인 못 함 (빗썸 " + r.status + ") · 저장은 함\n   → 빗썸이 잠깐 바쁠 수 있어요 · 5분 뒤 sudo pt-keys (Enter 만 5번) 로 다시 확인"; } // 🔧 리허설 fresh24(2): 다음 할 일
+} catch { why = "빗썸에 연결이 안 돼 확인 못 함"; chk = "⚠ 빗썸에 연결이 안 돼 키를 확인 못 함 · 저장은 함\n   → 빗썸이 잠깐 안 되거나 서버 인터넷 문제예요 (허용 IP 문제면 빗썸이 답을 해요 · 이건 답이 없음) · 5분 뒤 sudo pt-keys (Enter 만 5번) · 계속이면 이 화면을 캡처해 보여 주세요"; } // 🔧 설치 리허설 고침 4: 연결 실패는 허용 IP 탓이 아님
+// 🔧 리허설 5회차 upgrade: ☁️ 서버 모드 켜짐(서버가 매매 · 보유의 손절을 냄)에 확인 안 된 새 빗썸 키(허용 IP 없음 · 빗썸 답 없음)를 저장하면
+//  서버가 바로 새 키로 바꿔 손절·매도 주문이 빗썸에서 막힐 수 있었음 (예전 키는 잘 되던 것) → 새 빗썸 키는 저장 안 함 · 예전 키로 계속 (텔레그램·Claude 칸은 그대로 저장)
+let kept = false;
+const onF = (() => { try { return fs.existsSync(process.env.PT_FLAG || "/var/lib/pt-fence/mode-on"); } catch { return false; } })();
+if (!vok && onF && old.bithumbKey && old.bithumbSecret && (out.bithumbKey !== old.bithumbKey || out.bithumbSecret !== old.bithumbSecret)) {
+  out.bithumbKey = old.bithumbKey; out.bithumbSecret = old.bithumbSecret; kept = true;
+  chk = "❌ 새 빗썸 키를 저장하지 않았어요 (" + why + ")\n   ☁️ 서버 모드가 켜져 있어 확인 안 된 키로 바꾸면 서버의 손절·매도 주문이 막힐 수 있어요 → 지금은 예전 빗썸 키로 계속 매매\n   → " + (nxt || "5분 뒤 sudo pt-keys 1·2번 칸에 새 키를 다시 (빗썸이 답할 때 확인하고 바꿔요)");
+}
 console.log(chk);
 for (const w of warn) console.log(w);
 // 🔧 리허설 3회차 fresh24: 텔레그램이 있으면 시험 메시지 한 번 (토큰·채팅 ID 가 맞는지 · 틀려도 저장은 함 · 값은 화면에 안 나옴)
@@ -88,14 +96,17 @@ if (out.tgToken && out.tgChat) {
     else console.log("⚠ 텔레그램 시험 메시지 실패 (" + r.status + ") · 저장은 함 → 5분 뒤 sudo pt-keys (Enter 만 5번) 로 다시 시험");
   } catch { console.log("⚠ 텔레그램에 연결이 안 돼 시험 메시지를 못 보냄 · 저장은 함 → 5분 뒤 sudo pt-keys (Enter 만 5번) 로 다시 시험"); }
 }
+if (kept) same = JSON.stringify(out) === JSON.stringify(old);
 fs.writeFileSync(TMP, JSON.stringify(out), { mode: 0o600 });
 const has = k => out[k] ? "있음" : "없음";
 console.log(`저장: 빗썸 키 있음 · Claude ${has("claudeKey")} · 텔레그램 ${out.tgToken && out.tgChat ? "있음" : "없음"}${same ? " (예전과 같음)" : ""}`);
 if (!(out.tgToken && out.tgChat)) console.log("⚠ 텔레그램이 없어 서버가 매매하는 동안(폰이 꺼진 동안) 매매·손절 알림이 안 가요");
-process.exit(same ? (bad ? 5 : 3) : 0);
+process.exit(kept ? (same ? 7 : 8) : same ? (bad ? 5 : 3) : 0);
 })();
 ' && SAME=0 || SAME=$?
 # 5 = 예전과 같은데 저장된 빗썸 키가 틀림 (3 과 같게 하되 마지막 줄도 ❌)
+# 7·8 = 새 빗썸 키를 확인 못 해 예전 키를 남김 (☁️ 서버 모드 켜짐) · 7 은 나머지도 그대로 · 8 은 텔레그램·Claude 만 바뀜
+KEPT=''; [ "$SAME" = 7 ] && { SAME=3; KEPT=1; }; [ "$SAME" = 8 ] && { SAME=0; KEPT=1; }
 BADK=''; [ "$SAME" = 5 ] && { SAME=3; BADK=1; }
 case "$SAME" in 0|3) ;; 4) rm -f "$TMP"; exit 4 ;; *) rm -f "$TMP"; exit 1 ;; esac
 chown pt-srv:pt-srv "$TMP"
@@ -125,6 +136,10 @@ rs() {
 }
 # 저장된 빗썸 키가 틀리면 아래 '✅ 키 그대로' 대신 '⚠' · 마지막 줄에 다시 ❌ (서버 프로그램 켜기·키 읽히기는 그대로 · 빗썸 시계 문제 등으로 잘못 나온 401 일 수도)
 OKS='✅'
+if [ -n "$KEPT" ]; then
+  OKS='⚠'
+  trap 'stty echo 2>/dev/null </dev/tty || true; echo "❌ 새 빗썸 키는 저장 안 함 · 예전 빗썸 키로 계속 (위 → 를 한 뒤 sudo pt-keys 1·2번 칸에 새 키를 다시)"' EXIT
+fi
 if [ -n "$BADK" ]; then
   OKS='⚠'
   trap 'stty echo 2>/dev/null </dev/tty || true; echo "❌ 빗썸 키가 틀린 채예요 → 빗썸 API 관리에서 Access·Secret 을 새로 복사해 sudo pt-keys 에 다시 넣어 주세요"' EXIT
