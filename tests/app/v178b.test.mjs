@@ -263,7 +263,7 @@ test('⑦ 5분봉 메모리: 저장하는 봉은 maxBars 까지 · 2시간 넘�
 
 test('⑧ 서비스 워커 pt-v198 · 아이콘 180·512 미리 받음 · 모든 js 포함 · README', () => {
   const sw = read('sw.js');
-  assert.match(sw, /^const V = 'pt-v226.24';$/m);
+  assert.match(sw, /^const V = 'pt-v226.26';$/m);
   for (const f of ['icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png']) assert.ok(sw.includes(`'${f}'`), f);
   const js = readFileSync(new URL('../../app/js/', import.meta.url).pathname + '../index.html', 'utf8');
   assert.match(js, /icon-180\.png/);

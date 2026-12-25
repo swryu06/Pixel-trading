@@ -10,6 +10,8 @@ import { SCALP } from './sim.js';
 import { SKIP } from './backup.js';
 import { tTag } from './shortid.js'; // 🧾 v226.11 검사: 번호 글자 한 곳 (서버는 ☁T-12)
 // 🐘 v187 나눠 사기 보유 한 줄 (bigdca.js dcaHoldKo 와 같은 글 · 가벼운 화면 모듈이라 여기 둠)
+// ✂ v226.26 스캘핑 나눠 사기: 실전으로 반만 샀고 나머지를 기다리는 중 (scalpsplit.js 와 같은 자리 값)
+const sspHoldKo = (p, now = Date.now()) => (p?.ssp?.live && p.ssp.st === 'wait' && now < p.ssp.until ? ` · ✂ 반 들고 있음 · 나머지 ${Math.round(p.ssp.trig).toLocaleString()}원 아래 대기 (${Math.max(1, Math.ceil((p.ssp.until - now) / 60e3))}분 남음)` : '');
 const dcaHoldKo = p => (p?.dca ? ` · 🐘 나눠 사기 ${p.dca.filled || 1}/3 · 평균 ${Math.round(p.entry).toLocaleString()}원${p.dca.stop && p.dca.stop !== 'done' ? ' (더 안 삼)' : ''}` : '');
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -296,6 +298,7 @@ export function holdView(p, px, cfg = {}, now = Date.now(), minutesLeft = null) 
     else if (p.extendUntil && now < p.extendUntil) rule = `⏳ ${Math.ceil((p.extendUntil - now) / 60e3)}분 더 보기`;
     else if (heldMin < SCALP.checkMin) rule = `⏱ ${SCALP.checkMin - heldMin}분 뒤 20분 점검 (${(p.keepPct ?? SCALP.keepPct) > 0 ? `+${p.keepPct ?? SCALP.keepPct}%` : (p.keepPct ?? SCALP.keepPct) < 0 ? `${p.keepPct}%` : '본전'} 못 넘으면 정리)${p.stop >= be - 1e-9 ? ' · 🛟 본전 보호 중' : ''}`;
     else rule = '⏱ 20분 점검 중';
+    rule += sspHoldKo(p, now); // ✂ v226.26
   } else {
     limit = cfg.timeStopMin > 0 ? cfg.timeStopMin : null;
     if (p.partialDone) rule = `📈 절반 익절 뒤 최고가 −${+(p.trailPct || 1.5).toFixed(2)}% 추적`;

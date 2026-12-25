@@ -103,6 +103,7 @@ import { BS_LEVELS, bsKnobs, bsLine, tuneLine } from './buystr.js'; // 💪 v196
 import { suSubs, suSubBody, suSubData, suChartPts, drawSuChart } from './sucardx.js'; // 📐 v196 자리마다 작은 카드 (펼칠 때만)
 import { bigCard, BIG_MODES } from './biglane.js'; // 🐘 v186 큰 코인 4시간 길 (카드 · ⚙)
 import { dcaCard, DCA_MODES } from './bigdca.js'; // 🐘 v187 큰 코인 나눠 사기 (카드 · ⚙)
+import { sspCard, SSP_MODES } from './scalpsplit.js'; // ✂ v226.26 스캘핑 나눠 사기 (카드 · ⚙)
 import { cnbCalc, CNB_MODES } from './cnbonus.js'; // 🤝 v182 합의 가점 (계산 보기 한 줄 · ⚙)
 import { CF_MODES } from './chartfeat.js'; // 📊 v190 차트 특징 (⚙)
 import { tnCard, TN_MODES } from './tourney.js'; // 🏆 v180 알고리즘 토너먼트 카드
@@ -1267,7 +1268,7 @@ function renderRecord0() {
   { const el = $('#diagcard'); if (el) { try { el.innerHTML = scoreDiagCard(J.preds(), { esc, nameOf, ngLive: (() => { try { return ngpLoad().live; } catch { return false; } })() }); } catch (e) { el.innerHTML = `<p class="empty">점수 진단을 못 그렸어요: ${esc(e.message)}</p>`; } } } // 📉 v214
   { const el = $('#cngcard'); if (el) { try { el.innerHTML = cnGaugeCard(J.preds(), { cfg: engine.cfg, esc, nameOf }); } catch (e) { el.innerHTML = `<p class="empty">합의 몫 눈금 점검을 못 그렸어요: ${esc(e.message)}</p>`; } } } // 📏 v223
   { const el = $('#evcard'); if (el) { try { el.innerHTML = evCard(engine.cfg, Date.now()); } catch (e) { el.innerHTML = `<p class="empty">기대 수익 관문 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🎯 v179
-  { const el = $('#bigcard'); if (el) { try { el.innerHTML = bigCard({ cfg: engine.cfg, names: engine.names || {}, req: engine.bigReqN?.() || 0 }) + dcaCard({ cfg: engine.cfg }); } catch (e) { el.innerHTML = `<p class="empty">큰 코인 4시간 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🐘 v186
+  { const el = $('#bigcard'); if (el) { try { el.innerHTML = bigCard({ cfg: engine.cfg, names: engine.names || {}, req: engine.bigReqN?.() || 0 }) + dcaCard({ cfg: engine.cfg }) + sspCard({ cfg: engine.cfg }); } catch (e) { el.innerHTML = `<p class="empty">큰 코인 4시간 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🐘 v186
   { const el = $('#tncard'); if (el) { try { el.innerHTML = tnCard(engine.cfg, Date.now()); } catch (e) { el.innerHTML = `<p class="empty">알고리즘 토너먼트 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🏆 v180
   renderDebate(); // 🗣
   { const el = $('#zocard'); if (el) { try { el.innerHTML = zoCard(J.preds(), engine.cfg); } catch (e) { el.innerHTML = `<p class="empty">다인 성적표를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🧑‍⚖️ v191
@@ -1488,6 +1489,7 @@ function fillForm() {
   if (f.elements.chartFeat) f.elements.chartFeat.value = CF_MODES.includes(c.chartFeat) ? c.chartFeat : 'auto'; // 📊 v190
   if (f.elements.bigLane) f.elements.bigLane.value = BIG_MODES.includes(c.bigLane) ? c.bigLane : 'auto'; // 🐘 v186
   if (f.elements.bigDca) f.elements.bigDca.value = DCA_MODES.includes(c.bigDca) ? c.bigDca : 'auto'; // 🐘 v187
+  if (f.elements.scalpSplit) f.elements.scalpSplit.value = SSP_MODES.includes(c.scalpSplit) ? c.scalpSplit : 'auto'; // ✂ v226.26
   if (f.elements.voteSize) f.elements.voteSize.value = VS_MODES.includes(c.voteSize) ? c.voteSize : 'shadow'; // 🗳 v226.12
   if (f.elements.voteEsc) f.elements.voteEsc.value = VS_MODES.includes(c.voteEsc) ? c.voteEsc : 'shadow'; // ⚖ v226.12
   if (f.elements.consensusSplit) f.elements.consensusSplit.value = SPLIT_MODES.includes(c.consensusSplit) ? c.consensusSplit : 'auto'; // 🤝 v180
@@ -1589,6 +1591,7 @@ $('#settings').onsubmit = ev => {
   if (f.elements.chartFeat) { const v = f.elements.chartFeat.value; c.chartFeat = CF_MODES.includes(v) ? v : 'auto'; } // 📊 v190
   if (f.elements.bigLane) { const v = f.elements.bigLane.value; c.bigLane = BIG_MODES.includes(v) ? v : 'auto'; } // 🐘 v186
   if (f.elements.bigDca) { const v = f.elements.bigDca.value; c.bigDca = DCA_MODES.includes(v) ? v : 'auto'; } // 🐘 v187
+  if (f.elements.scalpSplit) { const v = f.elements.scalpSplit.value; c.scalpSplit = SSP_MODES.includes(v) ? v : 'auto'; } // ✂ v226.26
   if (f.elements.voteSize) { const v = f.elements.voteSize.value; c.voteSize = VS_MODES.includes(v) ? v : 'shadow'; } // 🗳 v226.12
   if (f.elements.voteEsc) { const v = f.elements.voteEsc.value; c.voteEsc = VS_MODES.includes(v) ? v : 'shadow'; } // ⚖ v226.12
   if (f.elements.consensusSplit) { const v = f.elements.consensusSplit.value; c.consensusSplit = SPLIT_MODES.includes(v) ? v : 'auto'; } // 🤝 v180

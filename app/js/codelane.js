@@ -250,12 +250,14 @@ export const methods = {
       row = { at: now, m, id: s.id, ev: s.ev, why: '', buy: 1, krw, sk }; this.clNote(row);
       this.breaker.recordToolUse('FIRM', 'order', { market: m, side: 'bid' });
       this.ui.say('SIM', `📐 코드 매수: ${name} ${SU_KO[s.id] || s.id} · 기대 ${pc(s.ev)} (문턱 ${pc(k.need)}) · 확신도 ${cf?.v} · AI 회의 없이 ${krw.toLocaleString()}원${sk < 1 ? ` (×${sk} · 이 길 ${CL.warmN}번 전)` : ''} · 손절 −${sz0.stopPct}% · 목표 +${sz0.targetPct}%`);
-      const f = await this.broker.buy(this.st, m, krw, px, { stopPct: sz0.stopPct, targetPct: sz0.targetPct, scalp: true, name, via: 'codeLane', x: { su: s.id }, maxMove: CL.pxDrift }); // 🔧 v222 호가를 기다린 뒤에도 본 가격 ±0.3%
+      const ssp = this.sspPlanBuy?.({ lane: 'codeLane', scalp: true, auto: true, krw, stopPct: sz0.stopPct }) || null; // ✂ v226.26 스캘핑 나눠 사기 · 실전이면 반만
+      const f = await this.broker.buy(this.st, m, ssp?.live ? ssp.k1 : krw, px, { stopPct: sz0.stopPct, targetPct: sz0.targetPct, scalp: true, name, via: 'codeLane', x: { su: s.id }, maxMove: CL.pxDrift }); // 🔧 v222 호가를 기다린 뒤에도 본 가격 ±0.3%
       noteFill(m, 'buy', px, f); // 🔬 v200 체결 기록 (예전 📏 포함)
       const stop = f.avg * (1 - sz0.stopPct / 100), target = f.avg * (1 + sz0.targetPct / 100), id = uid();
       const style = this.exitPickFor?.({ name }, null) || null;
       const pos = { id, beR: beTuneFor(this.cfg).r, ...bePlusPos(this.cfg, J.trades()), auto: true, scalp: true, market: m, name, qty: f.qty, entry: f.avg, cost: f.cost, stop, initStop: stop, target, openedAt: Date.now(), mode: this.cfg.mode, conf: null, probe: false, via: 'codeLane', su: s.id, ...(fin(cf?.v) ? { cfv: cf.v } : {}), thesis: `📐 코드 매수: ${SU_KO[s.id] || s.id} 기대 ${pc(s.ev)} · 확신도 ${cf?.v ?? '-'} · 호가 ${fin(sp) ? sp.toFixed(2) : '?'}%`, regime: null, sit: [], lessonIds: [], ...styleFields(style), ...(style ? { xp: 1 } : {}) };
       Object.assign(pos, this.suExitFields?.(pos, f.avg, stop) || {}); // 🪤 종가 확인 손절 · 🛟 본전 앞당김 (자리 매수와 같음)
+      if (ssp) this.sspAttach?.(pos, ssp, f, sz0.targetPct); // ✂ v226.26
       this.st.positions.push(pos);
       this.prices[m] = f.avg; this.save();
       try { this.bsBuy?.(); } catch { /* 🌵 가뭄 끝 */ }

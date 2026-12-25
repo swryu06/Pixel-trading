@@ -1,0 +1,246 @@
+// ✂ v226.26 스캘핑도 나눠 사기: 반 먼저 · 20분 안 눌렸다 버티면 나머지 반 · 짝 그림자 → 증명 → 실전 (🐘 v187 을 ⚡ 스캘핑 자동 매수로)
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const mem = new Map();
+globalThis.localStorage = { getItem: k => mem.has(k) ? mem.get(k) : null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k), clear: () => mem.clear(), get length() { return mem.size; }, key: i => [...mem.keys()][i] ?? null };
+const S = await import('../../app/js/store.js');
+const P = await import('../../app/js/scalpsplit.js');
+const F = await import('../../app/js/famcrit.js');
+const L = await import('../../app/js/levers.js');
+const B = await import('../../app/js/backup.js');
+const U = await import('../../app/js/settingsui.js');
+const H = await import('../../app/js/dash.js');
+const read = f => fs.readFileSync(new URL('../../' + f, import.meta.url), 'utf8');
+const kstOf = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19);
+const MIN = 60e3;
+const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
+// 1분봉: [시작 ms, low, close, high?]
+const bar = (s, low, close, high = Math.max(close, low) * 1.0005) => ({ t: kstOf(s), open: close, high, low, close });
+
+// ── ① 자격 · 자리 ─────────────────────────────────────────────────────────
+test('✂ 자격: 넣는 길 · 빼는 길 (🎯·🐘·📢·🆕·📦·🚩·➕·⭐·🧪·💱·직접·사람 결재) · 최소 주문이면 한 번에', () => {
+  const ok = o => P.sspPlan({ lane: 'meet', scalp: true, auto: true, krw: 100000, stopPct: 0.7, atrPct: 0.4, ...o });
+  for (const lane of ['meet', 'fast', 'chartSig', 'codeLane', 'reentry', 's2code', 'nearMiss', 'hunt', 'lead']) assert.equal(ok({ lane }).ok, true, lane);
+  for (const lane of ['desk', 'grid', 'upListing', 'newlist', 'big', 'scout', 'zzz']) assert.equal(ok({ lane }).ok, false, lane);
+  for (const k of ['scout', 'add', 'big', 'split', 'probe', 'maker', 'hand']) assert.equal(ok({ [k]: true }).ok, false, k);
+  assert.equal(ok({ auto: false }).ok, false, '사람이 누른 결재'); assert.equal(ok({ scalp: false }).ok, false, '스윙');
+  const a = ok(); assert.deepEqual([a.S, a.k1, a.rest, a.d], [100000, 50000, 50000, 0.3]); assert.ok(a.k1 + a.rest <= a.S, '합계 ≤ 한 번에');
+  assert.equal(ok({ krw: 10999 }).ok, false, '반 5,499원 < 5,000 × 1.1 → 한 번에'); assert.match(ok({ krw: 10999 }).why, /한 번에/);
+  assert.equal(ok({ krw: 11000 }).ok, true);
+  // d = max(0.3, 0.5 × ATR) · 손절 × 0.6 보다 작게 · 0.1 아래로 깎이면 한 번에
+  assert.equal(P.sspD(1, 1), 0.5); assert.equal(P.sspD(1, 0.2), 0.3); assert.equal(P.sspD(0.6, 2), 0.35, '0.6 × 0.6 = 0.36 보다 작게');
+  assert.equal(P.sspD(0.5, 0.4), 0.29, '최소 0.3 도 손절 × 0.6 = 0.3 보다 작게 깎음'); assert.equal(P.sspD(0.15), null); assert.equal(P.sspD(0), null);
+  assert.equal(P.sspD(1.2), 0.4, 'ATR 모르면 손절 ÷ 1.5');
+  for (const s of [0.3, 0.5, 0.7, 1, 1.5, 3]) { const d = P.sspD(s, 5); assert.ok(d == null || d < 0.6 * s, `${s}`); }
+});
+
+// ── ② 버팀 판정 ───────────────────────────────────────────────────────────
+const at = Date.parse('2026-12-20T03:00:30Z'), m0 = Math.ceil(at / MIN) * MIN, e0 = 1000, d = 0.3, trig = e0 * (1 - d / 100), stop = 993;
+const o = { at, trig, stop, e0, d, until: at + 20 * MIN };
+test('✂ 눌림 + 버팀: 1분 저점↑ 또는 5분봉 자리 위 마감 · 손절 · 안 눌림 · 자리 근처 아니면(따라 안 삼) · 20분 넘으면 안 봄 · 산 봉 안 봄', () => {
+  const hl = P.sspHold([bar(m0, 999.5, 999.8), bar(m0 + MIN, 996.8, 997.2), bar(m0 + 2 * MIN, 996.9, 997.4)], o);
+  assert.equal(hl.t, m0 + 3 * MIN); assert.equal(hl.px, 997.4); assert.equal(hl.why, '1분 저점↑');
+  const ref = P.sspHold([bar(m0 + MIN, 996.8, 997.2), bar(m0 + 2 * MIN, 996.7, 997.0)], o); assert.deepEqual(ref, { touch: true }, '저점이 더 낮아지면 아직');
+  // 5분봉 마감: 5분 경계에 끝나는 1분봉 종가 ≥ 자리
+  const s5 = Math.ceil((m0 + MIN) / (5 * MIN)) * 5 * MIN - MIN; // 5분봉 마지막 1분
+  const c5 = P.sspHold([bar(s5 - MIN, 996.9, 997.1), bar(s5, 996.5, 997.3)], o); assert.equal(c5.t, s5 + MIN); assert.equal(c5.why, '5분봉 마감');
+  assert.deepEqual(P.sspHold([bar(m0, 999.5, 999.8), bar(m0 + MIN, 999.2, 999.9)], o), { touch: false }, '안 눌림');
+  assert.deepEqual(P.sspHold([bar(m0, 996.8, 997.2), bar(m0 + MIN, 992.5, 994)], o), { stop: m0 + 2 * MIN }, '손절선 닿음');
+  assert.deepEqual(P.sspHold([bar(m0, 996.8, 997.2), bar(m0 + MIN, 997, 999.6)], o), { touch: true }, '버텼지만 첫 값 근처까지 오름 → 따라 안 삼');
+  const late = P.sspHold([bar(m0 + 19 * MIN, 996.8, 997.2), bar(m0 + 20 * MIN, 996.9, 997.4)], o); assert.ok(!late.t, '20분 넘어 끝나는 봉은 안 봄');
+  assert.deepEqual(P.sspHold([bar(m0 - MIN, 996, 997.2), bar(m0, 999.5, 999.8)], o), { touch: false }, '산 봉(산 때가 걸친 봉)은 안 봄');
+  assert.equal(P.sspHold(null, o), null);
+  // 호가
+  const ob = (b, a) => ({ orderbook_units: [{ bid_price: 1000, bid_size: b, ask_price: 1001, ask_size: a }] });
+  assert.equal(P.sspBookOk(ob(1000, 1000), 50000), true); assert.equal(P.sspBookOk(ob(400, 1000), 50000), false, '매수 벽 무너짐');
+  assert.equal(P.sspBookOk(ob(60, 60), 50000), false, '살 금액 × 2 보다 얕음'); assert.equal(P.sspBookOk(null, 1), false, '모르면 안 삼');
+});
+
+// ── ③ 짝 채점 ─────────────────────────────────────────────────────────────
+test('✂ 짝 채점 (S 의 %): 안 눌림 → 나눠서 = 반 × 한 번에 · 눌려 삼 → 두 몫 · 평균이 낮아져 새 목표 먼저 → 그 값 · 실전은 반대로', () => {
+  const rt = 0.18, sp = P.sspInit({ ok: true, lane: 'meet', S: 100000, k1: 50000, rest: 50000, d, stopPct: 0.7 }, { avg: e0, cost: 100000 }, { tp: 1.2, at });
+  assert.equal(sp.live, 0); assert.equal(sp.st, 'shadow'); assert.equal(sp.until, at + 20 * MIN);
+  const base = { ssp: sp, stop, rt, exitAt: at + 30 * MIN };
+  const none = P.sspScore({ ...base, pct: 0.8, bars: [bar(m0, 999.5, 1000.2), bar(m0 + MIN, 999.8, 1003)] });
+  assert.deepEqual(none, { one: 0.8, split: 0.4, nl: 1 });
+  const bars = [bar(m0, 996.8, 997.2), bar(m0 + MIN, 996.9, 997.4), bar(m0 + 2 * MIN, 997.3, 999)];
+  const X = e0 * (1 + (0.5 + rt) / 100), q = 997.4, leg = p => (X / p - 1) * 100 - rt;
+  const two = P.sspScore({ ...base, pct: 0.5, bars });
+  assert.equal(two.nl, 2); assert.equal(two.q, q); assert.ok(near(two.split, +(0.5 * leg(e0) + 0.5 * leg(q)).toFixed(3), 1e-3), JSON.stringify(two)); assert.ok(two.split > two.one, '눌림에 산 몫이 더 벎');
+  const lose = P.sspScore({ ...base, pct: -0.88, bars }); assert.ok(lose.split > lose.one, '손절이면 나눠서가 덜 잃음 (자리 < 손절 폭 × 0.6)');
+  // 새 목표: 평균(조화) × 1.012 에 한 번에 판 값보다 먼저 닿음
+  const avg = 2 / (1 / e0 + 1 / q), T = avg * 1.012;
+  const tgt = P.sspScore({ ...base, pct: 1.3, bars: [...bars, bar(m0 + 5 * MIN, 1005, T + 0.1, T + 0.2)] });
+  assert.ok(near(tgt.split, +(0.5 * ((T / e0 - 1) * 100 - rt) + 0.5 * ((T / q - 1) * 100 - rt)).toFixed(3), 1e-3), JSON.stringify(tgt));
+  assert.equal(P.sspScore({ ...base, pct: 1, bars: [bar(at + 5 * MIN, 999, 1000)] }), null, '산 때 둘레 봉이 없으면 모름');
+  // 실전 (반만 샀고 안 눌림): 나눠서 = 실제 손익 ÷ S · 한 번에 = 같은 판 값을 첫 값으로
+  const lv = { ...sp, live: 1, st: 'time', k1: 50000 };
+  const r = P.sspScore({ ssp: lv, pct: 0.6, pnl: 300, entry: e0, rt });
+  assert.equal(r.split, 0.3); assert.ok(near(r.one, 0.6, 1e-3)); assert.equal(r.nl, 1);
+  const lv2 = { ...lv, st: 'done', q: 997 }, r2 = P.sspScore({ ssp: lv2, pct: 0.6, pnl: 600, entry: 998.5, rt });
+  assert.equal(r2.split, 0.6); assert.ok(r2.one < r2.split, '평균이 낮아 같은 판 값이면 나눠서가 나음'); assert.equal(r2.nl, 2);
+});
+
+// ── ④ 증명 · 자동 켜짐 ───────────────────────────────────────────────────
+const DAY = 86400e3, T0 = Date.parse('2026-11-01T03:00:00Z');
+const rows = (days, f) => { const out = []; for (let i = 0; i < days; i++) for (let j = 0; j < 5; j++) out.push({ v: 1, at: T0 + i * DAY + j * 600e3, m: `KRW-C${(i * 5 + j) % 7}`, one: 0.1, split: 0.1 + f(i, j), nl: 2 }); return out; };
+test('✂ 증명: 10일↑ · 40건↑ · t ≥ 📋 기준 · 운 거르기(좋은 날·코인 빼도 + · 앞뒤 절반) · 최악 안 나쁨 · 2번 연속 → 실전 · ⚙ off · on', () => {
+  mem.clear(); F.setFamK(null);
+  const good = rows(14, (i, j) => 0.08 + 0.02 * ((i * 3 + j) % 5) / 5);
+  const ds = P.sspDays(good, T0 + 14 * DAY); assert.equal(ds.length, 14); assert.equal(ds[0].xs.length, 5);
+  const pf = P.sspProof(ds); assert.equal(pf.ok, true, JSON.stringify(pf)); assert.equal(pf.luck.ok, true); assert.equal(pf.worstOk, true);
+  assert.equal(P.sspProof(ds.slice(0, 9)).ok, false, '9일');
+  const lucky = rows(14, (i) => (i === 3 ? 5 : -0.01)); assert.equal(P.sspProof(P.sspDays(lucky, T0 + 14 * DAY)).ok, false, '한 날 운');
+  const worse = good.map((r, k) => (k === 7 ? { ...r, split: -2 } : r)); const pw = P.sspProof(P.sspDays(worse, T0 + 14 * DAY)); assert.equal(pw.worstOk, false, '최악 거래가 한 번에보다 나쁨');
+  // 오늘 날짜는 안 셈 · v 다른 줄 안 셈
+  assert.equal(P.sspDays([{ v: 1, at: T0, m: 'a', one: 0, split: 1 }], T0).length, 0); assert.equal(P.sspDays([{ v: 9, at: T0, m: 'a', one: 0, split: 1 }], T0 + DAY).length, 0);
+  // 틱: 새 날짜로 2번 연속 → 열림 → 실전 (auto)
+  S.save(P.SSP_LOG, good.slice(0, 65));
+  assert.equal(P.sspLiveOf({}), false);
+  let r = P.sspProofTick({}, T0 + 13 * DAY); assert.equal(r.changes.length, 0); assert.equal(P.sspState().g.up, 1);
+  assert.equal(P.sspProofTick({}, T0 + 13 * DAY + 3600e3).changes.length, 0, '같은 날짜는 다시 안 셈');
+  S.save(P.SSP_LOG, good); r = P.sspProofTick({}, T0 + 14 * DAY);
+  assert.equal(r.changes[0]?.kind, 'open', JSON.stringify(P.sspState().g)); assert.equal(P.sspState().g.open, true);
+  assert.equal(P.sspLiveOf({}), true); assert.equal(P.sspLiveOf({ scalpSplit: 'auto' }), true); assert.match(P.sspText(r.changes[0]), /나눠 사기 켬/);
+  // 📋 줄
+  const row = L.leverRows({}).find(x => x.key === 'scalpSplit'); assert.equal(row.state, 'open'); assert.equal(row.kind, 'order'); assert.ok(L.FAM_KEYS.includes('scalpSplit'));
+  // ⚙ off → 열림 지움 (cut 남김 없음) · 기록 안 함
+  assert.equal(P.sspProofTick({ scalpSplit: 'off' }, T0 + 15 * DAY), null); assert.equal(P.sspState().g.open, undefined); assert.equal(P.sspLiveOf({ scalpSplit: 'off' }), false);
+  assert.equal(L.leverRows({ scalpSplit: 'off' }).find(x => x.key === 'scalpSplit').state, 'off');
+  // ⚙ on → 증명 없이 실전
+  mem.clear(); assert.equal(P.sspLiveOf({ scalpSplit: 'on' }), true); assert.equal(L.leverRows({ scalpSplit: 'on' }).find(x => x.key === 'scalpSplit').state, 'open');
+  assert.equal(L.leverRows({}).find(x => x.key === 'scalpSplit').state, 'wait', '기본 = 그림자로 증명 대기');
+  // 열린 뒤 증명 풀림 → 닫음 (cut)
+  S.save(P.SSP_KEY, { pv: 1, g: { open: true, at: 1, from: '2026-10-01', k: 24, seen: '2026-10-30' } }); S.save(P.SSP_LOG, rows(14, () => -0.05));
+  r = P.sspProofTick({}, T0 + 14 * DAY); assert.equal(r.changes[0].kind, 'close'); assert.equal(P.sspState().g.open, false); assert.ok(P.sspState().g.cut);
+});
+
+// ── ⑤ 엔진 (실전) ─────────────────────────────────────────────────────────
+async function engine(px = 1000) {
+  const { Engine } = await import('../../app/js/engine.js');
+  const said = [];
+  const e = new Engine(new Proxy({}, { get: (_, k) => k === 'say' ? (a, t) => said.push(t) : k === 'log' ? (a, t) => said.push(t) : () => {} }));
+  Object.assign(e.cfg, { claudeKey: '', mode: 'dry', style: 'scalp', protect: false, feePct: 0.04, slippagePct: 0.05, driftWait: false, waitEntry: false, confirmEntry: false, chaseWait: false, autopsy: false, splitBuy: false, strongExit: false, exitPick: false, dangerSize: false, agreeSize: false, capitalKRW: 1e7 });
+  e.st.kill = false; e.st.pending = null; e.st.positions = []; e.st.cash = 1e7; e.st.waits = []; e.st.day.trades = 0; e.st.day.realized = 0; e.st.day.startEquity = 1e7;
+  e.ph = () => ({ phase: 'trade', minutesLeft: 400, end: 1260, kst: { date: e.st.day.date, min: 900 } });
+  const x = { bars: [], ob: [{ orderbook_units: [{ bid_price: 999, bid_size: 1e4, ask_price: 1000, ask_size: 1e4 }] }], calls: [] };
+  e.api = {
+    ticker: async m => [].concat(m).map(k => ({ market: k, trade_price: px, acc_trade_price_24h: 1e10, trade_timestamp: Date.now() })),
+    candles: async (m, u) => { x.calls.push(`${m}:${u}`); return u === 1 ? x.bars.map(b => ({ candle_date_time_kst: b.t, opening_price: b.open, high_price: b.high, low_price: b.low, trade_price: b.close, candle_acc_trade_volume: 1, candle_acc_trade_price: 1 })) : []; }, orderbook: async () => x.ob, warnings: async () => [],
+  };
+  const buys = []; const b0 = e.broker.buy.bind(e.broker); e.broker.buy = async (...a) => { buys.push(a); return b0(...a); };
+  return Object.assign(x, { e, said, buys });
+}
+const res = (o = {}) => ({
+  market: 'KRW-AAA', name: '에이', regime: 'risk_on', decision: 'BUY', need: 2,
+  pick: { market: 'KRW-AAA', name: '에이', seenAt: Date.now(), ticker: { price: 1000 }, book: { spreadPct: 0.05 }, sim: { atr5: 0.4, stopPct: 0.7, weather: { tier: 'clear', mult: 1, word: '맑음', pctile: 20, hours: 70 } }, sf: { m5: { atrPct: 0.4 } }, f: { atrPct: 1 } },
+  plan: { stop_price: 993, target_price: 1012 }, guard: { size_multiplier: 1, premortem: '' }, ace: { decision: 'BUY', confidence: 90 },
+  zen: { thesis: 't', invalidation: 'i', key_evidence: [] }, debate: [], analysts: {}, ...o,
+});
+async function bought(cfg = { scalpSplit: 'on' }) {
+  mem.clear(); S.save('journal', []); F.setFamK(null);
+  const x = await engine(); Object.assign(x.e.cfg, cfg);
+  assert.equal(await x.e.propose(res()), 'buy', x.said.join('\n'));
+  return Object.assign(x, { p: x.e.st.positions[0] });
+}
+// 지금 막 닫힌 1분봉으로 눌림 + 1분 저점↑ (확인 봉 끝 = 이번 분 시작) · 산 때는 5분 전으로
+function dipNow(x, k = 1.0005) {
+  const s = x.p.ssp, T = Math.floor(Date.now() / MIN) * MIN, c = s.trig * k;
+  s.at = T - 5 * MIN; s.until = s.at + 20 * MIN;
+  x.bars = [bar(T - 3 * MIN, s.e0 * 0.9995, s.e0), bar(T - 2 * MIN, s.trig * 0.9995, c), bar(T - MIN, s.trig * 0.9998, c)];
+  x.e.prices['KRW-AAA'] = c;
+  return c;
+}
+test('🛒 실전(⚙ on): 반만 사고 pos.ssp 대기 · 눌렸다 버티면 나머지 반 (같은 보유 · 손절선 그대로 · 목표는 평균 · 합계 ≤ S) · 말 · 카드', async () => {
+  const x = await bought(), { e, p, said, buys } = x;
+  const a = await bought({ scalpSplit: 'auto' }), full = a.p.cost; // 증명 전 = 한 번에 (그림자 짝만)
+  assert.equal(a.p.ssp.live, 0); assert.equal(a.p.ssp.st, 'shadow'); assert.ok(Math.abs(a.p.ssp.S / full - 1) < 0.01, 'S = 한 번에 산 금액');
+  assert.equal(p.ssp.live, 1); assert.equal(p.ssp.st, 'wait'); assert.ok(Math.abs(p.cost / full - 0.5) < 0.01, `${p.cost} / ${full}`);
+  assert.equal(p.ssp.d, 0.3); assert.ok(said.some(t => /✂ 에이: 나눠 사요 → 먼저/.test(t)), said.join('\n'));
+  assert.match(H.holdView(p, p.entry, e.cfg).rule, /✂ 반 들고 있음 · 나머지 [\d,]+원 아래 대기 \(\d+분 남음\)/);
+  const stop0 = p.stop, init0 = p.initStop, tp = p.ssp.tp, c = dipNow(x);
+  await e.sspWatch(p, c);
+  assert.equal(buys.length, 2, said.join('\n'));
+  assert.equal(buys[1][4].posId, p.id, '결과를 모르면 같은 보유에 합침 (posId)');
+  const q = e.st.positions[0];
+  assert.equal(e.st.positions.length, 1); assert.equal(q.ssp.st, 'done'); assert.equal(q.stop, stop0, '손절선 그대로'); assert.equal(q.initStop, init0);
+  assert.ok(q.entry < q.ssp.e0, '평균이 낮아짐'); assert.ok(near(q.target / q.entry, 1 + tp / 100, 1e-9), '목표 = 평균 × (1 + 목표%)');
+  assert.ok(q.ssp.k1 + q.ssp.k2 <= q.ssp.S + 1, '합계 ≤ 한 번에 금액'); assert.equal(e.st.day.trades, 1, '하루 매수 횟수 그대로 (한 거래)');
+  assert.ok(said.some(t => /✂ 에이 나머지 반 −0\.\d+%에서 샀어요 · 평균 [\d,]+원/.test(t)), said.join('\n'));
+  assert.doesNotMatch(H.holdView(q, q.entry, e.cfg).rule, /✂ 반 들고 있음/);
+  await e.sspWatch(q, c * 0.999); assert.equal(buys.length, 2, '다 샀으면 더 안 삼');
+});
+
+test('🛑 오르면 따라 안 삼 · 20분 지나면 반만 (말) · 재시작 뒤 지난 자리·지난 확인으로 안 삼 · 손절 · 막힘 · 호가 · 손실 한도', async () => {
+  // 오름 → 아무것도 안 함 (1분봉도 안 받음)
+  let x = await bought(); await x.e.sspWatch(x.p, x.p.ssp.e0 * 1.004); assert.equal(x.buys.length, 1); assert.equal(x.calls.length, 0); assert.equal(x.p.ssp.st, 'wait');
+  // 20분 지남 → 끝 · '안 눌려서 반만'
+  await x.e.sspWatch(x.p, x.p.ssp.e0 * 1.004, x.p.ssp.until + 1); assert.equal(x.p.ssp.st, 'time'); assert.ok(x.said.some(t => /✂ 에이 안 눌려서 반만 들고 가요/.test(t)), x.said.join('\n'));
+  // 재시작 (저장 → 다시 읽음): 20분 지난 대기는 눌린 값이어도 안 삼
+  x = await bought(); const c = dipNow(x); const saved = JSON.parse(JSON.stringify(x.e.st)); saved.positions[0].ssp.until = Date.now() - 1; saved.positions[0].ssp.at = Date.now() - 21 * MIN;
+  x.e.st = saved; const p2 = x.e.st.positions[0]; await x.e.sspWatch(p2, c); assert.equal(x.buys.length, 1); assert.equal(p2.ssp.st, 'time');
+  // 📵 꺼졌다 켜짐: 확인 봉이 2분 넘게 지났으면 안 삼 (기다림은 그대로)
+  x = await bought(); dipNow(x); const T = Math.floor(Date.now() / MIN) * MIN; x.p.ssp.at = T - 12 * MIN; x.p.ssp.until = x.p.ssp.at + 20 * MIN;
+  x.bars = [bar(T - 10 * MIN, x.p.ssp.trig * 0.9995, x.p.ssp.trig * 1.0005), bar(T - 9 * MIN, x.p.ssp.trig * 0.9998, x.p.ssp.trig * 1.0005)];
+  await x.e.sspWatch(x.p, x.p.ssp.trig * 1.0005); assert.equal(x.buys.length, 1, '지난 확인'); assert.equal(x.p.ssp.st, 'wait');
+  // 손절선 아래 → 끝
+  x = await bought(); await x.e.sspWatch(x.p, x.p.stop * 0.999); assert.equal(x.p.ssp.st, 'stop'); assert.equal(x.buys.length, 1);
+  // 막힘 (브레이커 · 새 매수 멈춤 · 하루 한도) → 이번엔 안 삼 · 끝은 아님
+  x = await bought(); let px = dipNow(x); x.e.block = () => '서킷 브레이커 제한 단계'; await x.e.sspWatch(x.p, px); assert.equal(x.buys.length, 1); assert.equal(x.p.ssp.st, 'wait');
+  // 호가 무너짐 → 안 삼
+  x = await bought(); px = dipNow(x); x.ob = [{ orderbook_units: [{ bid_price: 999, bid_size: 10, ask_price: 1000, ask_size: 1e4 }] }]; await x.e.sspWatch(x.p, px); assert.equal(x.buys.length, 1); assert.equal(x.p.ssp.st, 'wait');
+  // 새 평균에서 손절선까지가 손실 한도를 넘음 → 안 삼 (끝)
+  x = await bought(); px = dipNow(x); x.e.cfg.maxLossPct = 0.5; await x.e.sspWatch(x.p, px); assert.equal(x.buys.length, 1); assert.equal(x.p.ssp.st, 'cap', x.said.join('\n'));
+  // 파는 중 → 끝
+  x = await bought(); px = dipNow(x); x.p.sellAgain = { why: 'stop', at: 0 }; await x.e.sspWatch(x.p, px); assert.equal(x.buys.length, 1); assert.equal(x.p.ssp.st, 'exit');
+  // ⚙ 끔 → 끝 (그만)
+  x = await bought(); px = dipNow(x); x.e.cfg.scalpSplit = 'off'; await x.e.sspWatch(x.p, px); assert.equal(x.buys.length, 1); assert.equal(x.p.ssp.st, 'gone');
+  // 주문 실패 → 그 뒤로 안 삼
+  x = await bought(); px = dipNow(x); x.e.broker.buy = async () => { throw new Error('주문 거절'); }; await x.e.sspWatch(x.p, px); assert.equal(x.p.ssp.st, 'fail'); assert.equal(x.p.adding, undefined);
+});
+
+test('🔒 두 번 안 삼: 동시에 두 번 불러도 한 번 · 다른 더 사기(➕·🐘) 중이면 안 삼 · 결재 대기 같은 코인이면 안 삼', async () => {
+  let x = await bought(); let px = dipNow(x);
+  const r1 = x.e.sspWatch(x.p, px), r2 = x.e.sspWatch(x.p, px); await r1; await r2;
+  assert.equal(r2, null); assert.equal(x.buys.length, 2);
+  await x.e.sspWatch(x.e.st.positions[0], px); assert.equal(x.buys.length, 2);
+  x = await bought(); px = dipNow(x); x.p.adding = true; await x.e.sspWatch(x.p, px); assert.equal(x.buys.length, 1); delete x.p.adding;
+  x.e.dcaBusy = new Set([x.p.id]); await x.e.sspWatch(x.p, px); assert.equal(x.buys.length, 1); x.e.dcaBusy.clear();
+  x.e.st.pending = { market: 'KRW-AAA' }; await x.e.sspWatch(x.p, px); assert.equal(x.buys.length, 1);
+  // 15초 안에 다시 봐도 1분봉 안 받음
+  x = await bought(); px = dipNow(x); x.bars = []; await x.e.sspWatch(x.p, px); const n = x.calls.length; await x.e.sspWatch(x.p, px); assert.equal(x.calls.length, n);
+});
+
+test('🧾 그림자: 증명 전엔 한 번에 · 보유 끝에 짝 줄 하나 (매매와 무관) · 최소 주문·🐘·⚙ off 는 그림자 없음 · 일지 한 거래', async () => {
+  const x = await bought({ scalpSplit: 'auto' }), { e, p } = x;
+  assert.equal(x.buys.length, 1); assert.equal(p.ssp.live, 0);
+  const T = Math.floor(Date.now() / MIN) * MIN; p.ssp.at = T - 6 * MIN; p.ssp.until = p.ssp.at + 20 * MIN; p.ssp.e0 = 1000; p.ssp.trig = 997;
+  x.bars = [bar(T - 5 * MIN, 996.8, 997.2), bar(T - 4 * MIN, 996.9, 997.4), bar(T - 3 * MIN, 997.5, 999)];
+  const r = await e.sspClose(p, { pnl: 500, pct: 0.5, px: 1007 });
+  assert.equal(r, true); const lg = P.sspLog(); assert.equal(lg.length, 1); assert.equal(lg[0].nl, 2); assert.equal(lg[0].one, 0.5); assert.equal(lg[0].v, 1); assert.equal(lg[0].m, 'KRW-AAA');
+  assert.ok(x.calls.includes('KRW-AAA:1'));
+  e.cfg.scalpSplit = 'off'; assert.equal(e.sspClose(p, { pnl: 1, pct: 0.1 }), null, '⚙ off 는 기록 안 함');
+  assert.equal(e.sspPlanBuy({ lane: 'meet', scalp: true, auto: true, krw: 1e5, stopPct: 0.7 }), null);
+  e.cfg.scalpSplit = 'auto'; assert.equal(e.sspPlanBuy({ lane: 'meet', scalp: true, auto: true, krw: 1e4, stopPct: 0.7 }), null, '최소 주문');
+  assert.equal(e.sspPlanBuy({ lane: 'desk', scalp: true, auto: true, krw: 1e5, stopPct: 0.7 }), null, '🎯 데스크');
+  assert.equal(e.sspPlanBuy({ lane: 'meet', scalp: true, auto: true, krw: 1e5, stopPct: 0.7 }).live, false);
+  // 일지: 실전 나눠 산 거래는 한 줄 · ssp 1/2
+  const src = read('app/js/engine.js');
+  assert.match(src, /\.\.\.\(pos\.ssp\?\.live \? \{ ssp: pos\.ssp\.st === 'done' \? 2 : 1 \} : \{\}\)/);
+  assert.match(src, /if \(pos\.ssp\) \{ try \{ this\.sspClose\?\.\(pos, \{ pnl, pct, px: f\.avg \|\| px \}\); \}/);
+});
+
+// ── ⑥ 연결 · ⚙ · 💾 · 📋 · SW · README ───────────────────────────────────
+test('📦 v226.26: ⚙ scalpSplit (기본 자동 · 증명 묶음) · 💾 LEVER_KEYS · 📋 FAM.all 24 · 길 연결 · SW pt-v226.26 · README', () => {
+  assert.equal(S.DEFAULT_SETTINGS.scalpSplit, 'auto'); assert.equal(U.FIELDS.scalpSplit[0], 'proof');
+  assert.match(read('app/index.html'), /<select name="scalpSplit"><option value="auto">/);
+  const main = read('app/js/main.js'); assert.match(main, /c\.scalpSplit = SSP_MODES\.includes\(v\) \? v : 'auto'/); assert.match(main, /\+ sspCard\(\{ cfg: engine\.cfg \}\)/);
+  assert.ok(B.LEVER_KEYS.includes('sspState') && B.LEVER_KEYS.includes('sspLog'));
+  assert.equal(F.FAM.all, 24); assert.equal(L.FAM_KEYS.length, F.FAM.all);
+  for (const [f, re] of [['app/js/codebuy.js', /sspPlanBuy\?\.\(\{ lane: o\.via \|\| 'code'/], ['app/js/engine-fast.js', /lane: 'fast'/], ['app/js/chartsig.js', /lane: 'chartSig'/], ['app/js/codelane.js', /lane: 'codeLane'/], ['app/js/engine.js', /lane: 'meet'/]]) assert.match(read(f), re, f);
+  assert.match(read('app/js/engine.js'), /this\.sspProofNow\?\.\(\)/);
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v226\.26';$/m); assert.ok(sw.includes("'js/scalpsplit.js'"));
+  const rd = read('app/README.md'); assert.ok(rd.indexOf('## ✂ v226.26') >= 0 && rd.indexOf('## ✂ v226.26') < rd.indexOf('## 🎯 v226.24'), 'README v226.26 가 맨 위');
+  assert.match(P.sspCard({ cfg: { scalpSplit: 'off' } }), /꺼짐/); assert.match(P.sspCard({ cfg: {} }), /그림자/);
+});
