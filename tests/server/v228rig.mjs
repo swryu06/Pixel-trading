@@ -73,7 +73,8 @@ function hreq(port, method, p, { headers = {}, body = null, timeout = 15e3 } = {
   });
 }
 
-// ── 크롬이 여는 가짜 앱 (ptSrv proto 2) · 지시는 /ctl/poll 로 받음 (시험 → 페이지) · 저장은 localStorage (크롬 프로필 = SIGKILL 에도 남음)
+// ── 크롬이 여는 가짜 앱 (ptSrv proto 2) · 지시는 /ctl/poll 로 받음 (시험 → 페이지) · 저장은 localStorage
+//  🔧 z5회차: 크롬은 localStorage 를 늦게(수십 초 뒤에도 안) 디스크에 씀 → SIGKILL 이면 잃을 수 있음 · 진짜 앱처럼 보유·주문 기록이 바뀌면 __ptDurable 로 바로 사본 (매수는 그 뒤에 보냄)
 const PAGE_JS = String.raw`
 (() => {
 const Q = new URLSearchParams(location.search), RELAY = Q.get('relay') || '';
@@ -87,7 +88,9 @@ const emit = ev => { try { const f = globalThis.__ptEmit; if (f) Promise.resolve
 const delay = ms => new Promise(r => setTimeout(r, +ms || 0));
 const state = () => { const s = get('state'); return s && Array.isArray(s.positions) ? s : { positions: [], orderIntents: [] }; };
 const P = p => ({ m: p.market, n: String(p.market).replace('KRW-', ''), q: p.qty, e: p.entry, s: p.stop, tg: p.target || 0, via: p.via || 'meet', o: p.openedAt || 0 });
-function saveState(st) { st.savedAt = Date.now(); put('state', st); emit({ t: 'st', d: { pos: st.positions.map(P), intents: (st.orderIntents || []).length } }); }
+let durP = Promise.resolve(true);
+const dur = () => { const raw = LS.getItem('pt.state'); const f = globalThis.__ptDurable; if (!f || mem.cfg.noDurable || typeof raw !== 'string') return durP; durP = durP.then(() => f(raw)).then(r => r === true, () => false); return durP; };
+function saveState(st) { st.savedAt = Date.now(); put('state', st); dur(); emit({ t: 'st', d: { pos: st.positions.map(P), intents: (st.orderIntents || []).length } }); }
 function jadd(x) { const j = get('journal') || []; j.push({ at: Date.now(), ...x }); put('journal', j); }
 const canOrder = () => mem.modeOn && mem.running && !mem.frozen;
 const ordOf = o => btoa(JSON.stringify(o)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -97,7 +100,8 @@ async function order(side, m, qty) {
   if (mem.keys.fenceTok) h['x-pt-fence'] = mem.keys.fenceTok;
   const body = JSON.stringify({ market: m, side, ord_type: side === 'bid' ? 'price' : 'market', price: side === 'bid' ? '5000' : null, volume: side === 'ask' ? String(qty) : null, pt_tag: 'srv:' + mem.sess });
   mem.inflight++;
-  { const st = state(); st.orderIntents = [...(st.orderIntents || []), m]; put('state', st); }
+  { const st = state(); st.orderIntents = [...(st.orderIntents || []), m]; st.savedAt = Date.now(); put('state', st); }
+  if (side === 'bid' && (await dur()) !== true && globalThis.__ptDurable && !mem.cfg.noDurable) { mem.inflight--; const st = state(); st.orderIntents = (st.orderIntents || []).filter(x => x !== m); put('state', st); return { status: 0, err: 'durable' }; }
   try { const r = await fetch(RELAY + '/v1/orders', { method: 'POST', headers: h, body }); const j = await r.json().catch(() => null); return { status: r.status, name: j && j.error && j.error.name || '', uuid: j && j.uuid || '' }; }
   catch (e) { return { status: 0, err: String(e && e.message || e) }; }
   finally { mem.inflight--; const st = state(); st.orderIntents = (st.orderIntents || []).filter(x => x !== m); put('state', st); }
@@ -107,7 +111,7 @@ async function buy(m) {
   const px = mem.prices[m] || 100;
   const r = await order('bid', m, 1);
   if (r.status === 201) {
-    const st = state(); st.positions.push({ market: m, qty: 1, entry: px, stop: +(px * 0.9).toFixed(4), openedAt: Date.now(), via: 'meet' }); saveState(st);
+    const st = state(); st.positions.push({ market: m, qty: 1, entry: px, stop: +(px * 0.9).toFixed(4), openedAt: Date.now(), via: 'meet' }); saveState(st); await durP;
     jadd({ s: 'B', m, q: 1, px }); emit({ t: 'trade', d: { s: 'B', m, n: m.replace('KRW-', ''), q: 1, px } });
   }
   return r;
@@ -118,7 +122,7 @@ async function sell(m, why) {
   if (!mem.modeOn || mem.frozen || !mem.running) return { refused: true };
   const r = await order('ask', m, p.qty);
   if (r.status === 201) {
-    const s2 = state(); s2.positions = s2.positions.filter(x => x.market !== m); saveState(s2);
+    const s2 = state(); s2.positions = s2.positions.filter(x => x.market !== m); saveState(s2); await durP;
     jadd({ s: 'S', m, q: p.qty, why }); emit({ t: 'trade', d: { s: 'S', m, n: m.replace('KRW-', ''), q: p.qty, px: mem.prices[m] || 0, why } });
   }
   return r;

@@ -7,7 +7,7 @@ import { SECRET_KEYS } from './backup.js';
 import { redact } from './redact.js';
 import { fnv2, stripSettings } from './synccore.js';
 import { migKeys, rawOfKey } from './migrate.js';
-import { setOrderGate, fenced, FENCE_TOK_RE, Bithumb } from './bithumb.js';
+import { setOrderGate, setPreSend, fenced, FENCE_TOK_RE, Bithumb } from './bithumb.js';
 // ☁️ v228 proto 2: 서버 모드(고정 주인) · 서버 프로그램(runner srv-5.1)은 ptSrv.proto === 2 를 확인
 //  · 사건은 globalThis.__ptEmit(문자열) 로 (runner 가 페이지 열기 전에 넣음 · 번호는 runner 가 붙임)
 //  · mode(on): 펜스 파일이 있을 때만 start·auto·resume·analyze (꺼져 있으면 서버 앱은 매매 안 함)
@@ -159,19 +159,26 @@ export function wrapUi(ui, emit, { now = () => Date.now(), office = { meet: null
 }
 // 폰이 보는 보유 P (가격 없음 · 폰이 실시간 시세로 계산)
 const nn = (v, d = 8) => (Number.isFinite(+v) ? +(+v).toFixed(d) : null);
-export const posOf = p => ({ m: p.market, n: p.name || String(p.market || '').replace(/^KRW-/, ''), q: nn(p.qty), e: nn(p.entry), s: nn(p.stop), tg: nn(p.target), via: p.via || 'meet', o: +p.openedAt || Date.parse(p.openedAt) || 0, ...(p.adding ? { add: 1 } : {}) });
+// 🔧 v228 z5회차: ask = 이 보유가 생긴 뒤 서버 페이지가 낸 그 코인 매도 주문 기록 (srvOrd · uuid 또는 모양) → 폰 🆘 가 서버 것만 취소 (대표님 지정가 매도는 그대로)
+const askOf = (p, placed) => { const o = +p.openedAt || Date.parse(p.openedAt) || 0; return (Array.isArray(placed) ? placed : []).filter(r => r && r.m === p.market && r.s === 'ask' && +r.at >= o - 60e3).slice(-5).map(r => (r.u ? { u: String(r.u).slice(0, 64) } : { at: +r.at || 0, p: r.p ?? null, v: r.v ?? null })); };
+export const posOf = (p, placed = null) => ({ m: p.market, n: p.name || String(p.market || '').replace(/^KRW-/, ''), q: nn(p.qty), e: nn(p.entry), s: nn(p.stop), tg: nn(p.target), via: p.via || 'meet', o: +p.openedAt || Date.parse(p.openedAt) || 0, ...(p.adding ? { add: 1 } : {}), ...(placed ? { ask: askOf(p, placed) } : {}) });
 // 🔧 v228 z3회차: 길마다 하루 매수 수 (s2·code·cl·nm·hunt·desk) 도 → 끄기 뒤 폰이 이어받음 (같은 날 길별 한도가 다시 열리지 않게)
 export const LANE_DAY = Object.freeze(['s2', 'code', 'cl', 'nm', 'hunt', 'desk']);
 const laneDay = day => { const o = {}; for (const k of LANE_DAY) { const v = Math.round(+day?.[k] || 0); if (v > 0) o[k] = Math.min(v, 1e4); } return o; };
+// 🔧 v228 z5회차: 엔진이 st.day 에 쓰는 다른 숫자도 전부 (fast·lead·cs·aiSide · 앞으로 생길 길) → ln · 어젯밤 넘어온 보유 몫(carry · 하루 손실용) · 코인별 다시 사기 수(reDay) → re
+export const DAY_BASE = Object.freeze(['date', 'trades', 'realized', 'aiKRW', 'startEquity', 'blocked', 'carry']);
+const DAY_K_RE = /^[A-Za-z][A-Za-z0-9]{0,15}$/;
+const lnDay = day => { const o = {}; for (const [k, v] of Object.entries(day || {})) { if (DAY_BASE.includes(k) || !DAY_K_RE.test(k) || typeof v !== 'number' || !Number.isFinite(v) || !(v > 0)) continue; o[k] = Math.min(Math.round(v), 1e9); if (Object.keys(o).length >= 40) break; } return o; };
+const reDayOf = (st, d) => { const r = st?.reDay; if (!r || r.d !== d || !r.n || typeof r.n !== 'object') return null; const o = {}; for (const [m, n] of Object.entries(r.n)) if (/^KRW-[A-Z0-9]{1,20}$/.test(m) && +n > 0) o[m] = Math.min(Math.round(+n), 1e4); return Object.keys(o).length ? o : null; };
 export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = false } = {}) {
   const st = engine?.st || {}, cfg = engine?.cfg || {}, day = st.day || {};
   const d = kstDay(now), td = (trades || []).filter(t => t && t.mode === cfg.mode && Number.isFinite(t.pnl) && kstDay(Date.parse(t.at) || 0) === d);
   let eq = null; try { eq = engine.appEquity ? engine.appEquity() : engine.equity(); } catch { eq = null; }
   return {
-    pos: (st.positions || []).map(posOf),
+    pos: (st.positions || []).map(p => posOf(p, Array.isArray(st.srvOrd) ? st.srvOrd : [])),
     run: { on: !!engine?.timer, auto: !!st.auto?.on, kill: !!st.kill, noBuy: !!st.kill, exitOnly: !!exitOnly, mode: ['live', 'hand'].includes(cfg.mode) ? cfg.mode : 'paper' },
     // 🔧 z1회차: d·t·ai = 서버 하루 장부 (날짜 · 매수 수 · AI 비용) → 끄기 뒤 폰이 이어받음 (하루 손실 한도·하루 매매 수가 같은 날 0 부터 다시 열리지 않게)
-    day: { d: typeof day.date === 'string' ? day.date : '', t: Math.round(+day.trades || 0), ai: Math.round(+day.aiKRW || 0), real: Math.round(+day.realized || 0), start: Math.round(+day.startEquity || 0), ...laneDay(day), n: td.length, w: td.filter(t => t.pnl > 0).length, sum: Math.round(td.reduce((a, t) => a + t.pnl, 0)) },
+    day: { d: typeof day.date === 'string' ? day.date : '', t: Math.round(+day.trades || 0), ai: Math.round(+day.aiKRW || 0), real: Math.round(+day.realized || 0), start: Math.round(+day.startEquity || 0), ...laneDay(day), ln: lnDay(day), carry: Math.round(+day.carry || 0), ...(reDayOf(st, typeof day.date === 'string' ? day.date : '') ? { re: reDayOf(st, day.date) } : {}), n: td.length, w: td.filter(t => t.pnl > 0).length, sum: Math.round(td.reduce((a, t) => a + t.pnl, 0)) },
     eq: nn(eq, 0), cash: nn(st.cash, 0), intents: (st.orderIntents || []).length, down: engine?.down ? String(engine.down.why || engine.down.msg || '빗썸 연결 문제').slice(0, 120) : '',
   };
 }
@@ -207,13 +214,15 @@ export function fillOf(o, feePct = 0.04) {
 }
 // 🔧 v228 z4회차: Caddy 기록 길은 uuid 를 모름 → 빗썸 체결 목록(완료·일부 체결 뒤 취소)에서 그 매도를 찾음
 //  같은 코인 · 매도 · Caddy 시각(at) 앞 2분 ~ 뒤 1분 · 양(v)이 같으면 (양을 모르면 그 시간대 매도가 딱 하나일 때만)
-//  → { uuid } (새로 찾음) | { dup: true } (이미 맞춘 uuid 만 맞음) | null (못 찾음 · 못 읽음)
+//  → { uuid } (새로 찾음) | { dup: true } (이미 맞춘 uuid 만 맞음) | { none: true } (목록을 다 읽었고 그 매도 체결이 없음)
+//    | { err: true } (목록을 못 읽음 · 🔧 z5회차: '없음' 과 다름 → 잔고로 넘어가지 않음) | { ambig: true } (양을 모르는데 여럿) | null (찾을 수 없음: 시각·조회 없음)
 export const SOS_FIND = Object.freeze({ earlyMs: 120e3, lateMs: 60e3 });
 export async function findSosOrder(engine, m, { at = 0, v = null, seen = [] } = {}) {
   if (!(+at > 0) || typeof engine.api?.orders !== 'function') return null;
   const hits = [];
   for (const state of ['done', 'cancel']) {
-    let list; try { list = await engine.api.orders({ market: m, state, limit: 100 }); } catch { return null; }
+    let list; try { list = await engine.api.orders({ market: m, state, limit: 100 }); } catch { return { err: true }; }
+    if (!Array.isArray(list)) return { err: true };
     for (const o of Array.isArray(list) ? list : []) {
       if (!o?.uuid || o.side !== 'ask' || (o.market && o.market !== m) || !(+o.executed_volume > 0)) continue;
       const t = Date.parse(o.created_at);
@@ -225,7 +234,7 @@ export async function findSosOrder(engine, m, { at = 0, v = null, seen = [] } = 
   const fresh = hits.filter(o => !seen.includes(o.uuid));
   if (fresh.length === 1 || (fresh.length > 1 && v != null)) return { uuid: String(fresh[0].uuid).slice(0, 80) };
   if (!fresh.length && hits.length) return { dup: true };
-  return null;
+  return fresh.length ? { ambig: true } : { none: true };
 }
 export async function extsellBook(engine, p, { uuid = '', at = 0, v = null, log = () => {} } = {}) {
   const seen = Array.isArray(engine.st.sosDone) ? engine.st.sosDone : (engine.st.sosDone = []); // 같은 uuid 는 한 번만 (명령 번호가 달라도)
@@ -235,6 +244,10 @@ export async function extsellBook(engine, p, { uuid = '', at = 0, v = null, log 
   if (live && !uuid) {
     const h = await findSosOrder(engine, p.market, { at, v, seen });
     if (h?.dup) return { ok: true, msg: '이미 맞췄어요', dup: true };
+    // 🔧 v228 z5회차: 체결 목록을 못 읽음(429 등) → 다음에 다시 (잔고만으론 대표님 코인과 못 가림 · 지우면 유령 보유가 대표님 코인을 팖)
+    if (h?.err) return { ok: false, msg: '빗썸 체결 기록을 못 읽었어요 · 다음에 다시' };
+    // 목록을 다 읽었는데 그 시각 그 매도 체결이 없음 → 안 팔림 (장부 그대로 · 맞출 일은 끝)
+    if (h?.none) return { ok: true, msg: '빗썸에 그 매도 체결이 없어요 · 서버가 계속 관리', none: true };
     if (h?.uuid) uuid = h.uuid;
   }
   let f = null;
@@ -251,7 +264,8 @@ export async function extsellBook(engine, p, { uuid = '', at = 0, v = null, log 
     else if (base == null) return { ok: false, msg: '원래 가진 양을 몰라 잔고로 못 맞춰요 · 다음에 다시' };
     else {
       const srvHave = Math.max(0, have - base);
-      if (srvHave >= q * 0.999) return base > 0 ? { ok: false, msg: '대표님 코인과 섞여 잔고로 못 맞춰요 · 체결 기록으로 다시' } : { ok: true, msg: '빗썸에 아직 있어요 · 서버가 계속 관리' };
+      // 🔧 v228 z5회차: 잔고만으론 '아직 있음' 을 확정하지 않음 (Caddy 기록엔 매도 POST 가 있음 · 원래 가진 양은 낮아지기만 해서 뒤에 산 대표님 코인을 못 가림) → 체결 목록으로 다시
+      if (srvHave >= q * 0.999) return { ok: false, msg: base > 0 ? '대표님 코인과 섞여 잔고로 못 맞춰요 · 체결 기록으로 다시' : '잔고로는 팔렸는지 몰라요 · 체결 기록으로 다시' };
       sold = srvHave * px < 5000 ? q : q - srvHave;
     }
     f = { qty: sold, avg: px, fee: sold * px * fee / 100, proceeds: sold * px * (1 - fee / 100), est: 1 };
@@ -514,16 +528,18 @@ export function guardBroker(broker, { sleep = ms => new Promise(r => setTimeout(
   return true;
 }
 
+export const DUR = Object.freeze({ waitMs: 3000 });
 // ── 서버 페이지 안 고리 (main.js 가 엔진과 함께 만듦)
 //  emit: 사건 보내기 (없으면 v226 처럼) · legacy: 예전 서버 프로그램(__ptEmit 없음) → 켤 때 근무 되살림 · 모드 검사 없음
 export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], trades = () => [], desk = () => null, start = () => engine.start(), stop = () => engine.stop(), render = () => {}, reload = () => globalThis.location?.reload?.(), log = () => {},
-  emit = null, ui = null, now = () => Date.now(), setI = setInterval, onMode = () => {} } = {}) {
+  emit = null, ui = null, now = () => Date.now(), setI = setInterval, onMode = () => {}, durableFn = null } = {}) {
   const host = isSrvHost(ls);
   const legacy = !emit;
   let modeOn = legacy; // proto 2: runner 가 mode(true) 를 부를 때까지 매매 안 함
   let drained = null; // 다시 열기 전 · 서버 모드 끄기 전 잠깐 새 매수 멈춤 (그 상태는 저장하지 않음)
   let frozen = false, pendRun = null; // frozen: 쉼(park) · 서버 모드 꺼짐 (주문 문지기가 모든 주문을 막음 · 근무 상태 저장 안 함)
   const mism = {}; // 감사: 서버 보유와 빗썸 잔고가 다른 코인 (확인 전엔 새로 안 삼)
+  const sosHold = new Set(), sosHoldSaid = {}; // 🔧 v228 z5회차: 장부에 못 맞춘 🆘 코인 (팔지도 새로 사지도 않음)
   const save = () => { if (host && !drained && !frozen) saveRun(engine, ls); };
   // 끊긴 동안 요약용 셈 (회의·매수·매도·알림) · 크롬을 다시 열어도 남게 이 페이지 저장소에 (24시간)
   const cnt0 = (() => { try { const a = JSON.parse(lsOf(ls)?.getItem(SRV_CNT_KEY) || '[]'); const cut = now() - EMIT.cntMs; return Array.isArray(a) ? a.filter(x => Array.isArray(x) && +x[0] > cut && typeof x[1] === 'string').slice(-EMIT.cntMax) : []; } catch { return []; } })();
@@ -532,6 +548,29 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
   const saveCnt = () => { const t = now(); if (!host || t - cntAt < 5e3) return; const j = JSON.stringify(tap.cnt.slice(-EMIT.cntMax)); if (j === cntSaved) return; cntAt = t; cntSaved = j; try { lsOf(ls)?.setItem(SRV_CNT_KEY, j); } catch { /* 그대로 */ } };
   if (host && engine?.broker) guardBroker(engine.broker); // 🔧 v228 3회차 (서버 페이지만)
   if (host && engine) tapOrders(() => engine.st); // 🔧 v228 4회차: 서버 페이지가 낸 주문을 적음 (끄기 때 대표님 주문과 가림)
+  // 🔧 v228 z5회차: 보유·주문 기록이 바뀐 저장은 바로 서버 디스크 사본에 (runner __ptDurable · fsync) · 주문은 그 기록이 쓰인 뒤에 보냄
+  //  크롬은 localStorage 를 늦게(수십 초) 씀 → 체결 직후 크롬이 죽으면 산 코인이 장부에서 빠지거나(손절 없음) 판 코인이 되살아남(대표님 코인을 다시 팖)
+  const durFn = host && emit ? (durableFn || (typeof globalThis.__ptDurable === 'function' ? globalThis.__ptDurable : null)) : null;
+  let durSig = '', durP = Promise.resolve(true);
+  const durNow = st => {
+    if (!durFn || !modeOn || frozen) return durP;
+    let sig; try { sig = JSON.stringify([(st?.positions || []).map(p => [p.id, +p.qty || 0]), (st?.orderIntents || []).map(i => [i.id, i.ls ? 1 : 0, (i.lims || []).length])]); } catch { sig = String(Math.random()); }
+    if (sig === durSig) return durP;
+    durSig = sig;
+    let raw = null; try { raw = S.rawOf?.('state') ?? null; } catch { raw = null; }
+    if (typeof raw !== 'string') return durP;
+    durP = durP.then(() => durFn(raw)).then(r => r === true, () => false);
+    return durP;
+  };
+  if (durFn) {
+    try { S.setStateHook?.(st => { durNow(st); }); } catch { /* 사본은 1초 뒤에도 */ }
+    setPreSend(async body => {
+      const ok = await Promise.race([durP, new Promise(r => setTimeout(() => r(null), DUR.waitMs))]);
+      if (ok === true) return;
+      if (body?.side === 'ask') { log('⚠ 주문 기록을 서버 디스크에 못 썼지만 매도는 보냄 (손절을 막지 않음)'); return; }
+      throw Object.assign(new Error('서버 디스크에 주문 기록을 못 써서 매수를 안 보냈어요 · sudo pt-srv-status'), { disk: true });
+    });
+  }
   // 엔진이 한 번 돌 때마다 ptBeat
   if (engine && !engine.__beat) {
     const t0 = engine.tick.bind(engine);
@@ -541,8 +580,23 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
   // 감사로 막힌 코인은 새로 안 삼 (엔진은 그대로 · 이 페이지에서만 감쌈)
   if (engine && typeof engine.block === 'function' && !engine.__mism) {
     const b0 = engine.block.bind(engine);
-    engine.block = (ph, market, ...a) => (market && mism[market] ? '☁️ 서버 보유와 빗썸 잔고가 달라 새 매수 쉼 (폰에서 확인)' : b0(ph, market, ...a));
+    engine.block = (ph, market, ...a) => (market && sosHold.has(market) ? '🆘 폰이 판 기록을 장부에 맞출 때까지 새 매수 쉼' : market && mism[market] ? '☁️ 서버 보유와 빗썸 잔고가 달라 새 매수 쉼 (폰에서 확인)' : b0(ph, market, ...a));
     engine.__mism = true;
+  }
+  // 🔧 v228 z5회차: 서버 장부에 아직 못 맞춘 폰 🆘 매도가 있는 코인 → 매도 안 냄 (장부가 틀렸을 수 있음 · 그 보유는 폰이 이미 팔았을 수 있어 대표님 코인을 팖)
+  //  runner 가 근무 켜기 전과 맞출 일이 바뀔 때마다 'sosHold' 로 목록 전체를 보냄 · 맞추면 빠짐 · 장부 맞추기('sos')만 통과
+  if (engine && typeof engine.close === 'function' && !engine.__sosHold) {
+    const c0 = engine.close.bind(engine);
+    engine.close = (pos, why, ...a) => {
+      const m = pos?.market;
+      if (m && why !== 'sos' && sosHold.has(m)) {
+        const t = now();
+        if (!(t - (sosHoldSaid[m] || 0) < 60e3)) { sosHoldSaid[m] = t; log(`🆘 ${pos.name || m} 는 폰이 판 기록을 아직 서버 장부에 못 맞춰 매도 안 냄 (맞추면 다시)`); try { engine.ui?.say?.('WATCH', `${pos.name || m}: 폰 🆘 매도를 장부에 맞출 때까지 팔지 않아요`); engine.ui?.alert?.(); } catch { /* 알림만 */ } }
+        return Promise.resolve();
+      }
+      return c0(pos, why, ...a);
+    };
+    engine.__sosHold = true;
   }
   const restart = () => { const on = !!engine.timer; stop(); engine.reload(); if (on) start(); };
   const secretVals = () => SECRET_KEYS.map(k => engine?.cfg?.[k]).filter(Boolean);
@@ -681,6 +735,8 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
             return { ...r, run: runNow() };
           }
           case 'mismatch': if (arg?.m) mism[String(arg.m)] = now(); return { ok: true, msg: '새 매수 쉼' };
+          // runner 만 씀 (폰 명령 아님 · CMDS 에 없음): 못 맞춘 🆘 코인 목록 전체 → 그 코인은 매도 안 냄
+          case 'sosHold': { const ms = (Array.isArray(arg?.ms) ? arg.ms : []).map(String).filter(x => /^KRW-[A-Z0-9]{1,20}$/.test(x)); sosHold.clear(); for (const m of ms) sosHold.add(m); return { ok: true, msg: ms.length ? `${ms.length}개 매도 멈춤 (🆘 맞출 때까지)` : '매도 멈춤 없음', ms: [...sosHold] }; }
           // runner 잔고 대조: 다른 코인 목록 전체 (그 코인만 새 매수 쉼 · 목록에서 빠지면 다시)
           case 'auditHold': { const ms = new Set((Array.isArray(arg?.ms) ? arg.ms : []).map(String)); for (const k of Object.keys(mism)) if (!ms.has(k)) delete mism[k]; for (const m of ms) mism[m] ??= now(); return { ok: true, msg: ms.size ? `${ms.size}개 새 매수 쉼` : '대조 맞음' }; }
           case 'ackAudit': if (arg?.m) delete mism[String(arg.m)]; else for (const k of Object.keys(mism)) delete mism[k]; return { ok: true, msg: '확인했어요' };

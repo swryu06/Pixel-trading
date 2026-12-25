@@ -246,7 +246,7 @@ test('서버 앱 proto 2: ui 를 폰으로 (허용된 것만 · 키 가림 · re
   const ls = memLS({ 'pt.srvHost': '1' }), out = [];
   const h = H.makeSrvHost({ engine: e, S: { settings: () => ({}), rawOf: () => '{}', storeIssue: {} }, ls, emit: f => out.push(f), ui: {}, setI: () => 0, trades: () => [{ market: 'KRW-XRP', pnl: 500, why: 'target', mode: 'live', at: new Date().toISOString() }] });
   assert.equal(h.api.proto, 2); assert.equal(h.legacy, false);
-  h.emitLoop(); assert.equal(out[0].t, 'st'); assert.deepEqual(out[0].d.pos[0], { m: 'KRW-XRP', n: '리플', q: 10, e: 1000, s: 980, tg: 1050, via: 'meet', o: 5 });
+  h.emitLoop(); assert.equal(out[0].t, 'st'); assert.deepEqual(out[0].d.pos[0], { m: 'KRW-XRP', n: '리플', q: 10, e: 1000, s: 980, tg: 1050, via: 'meet', o: 5, ask: [] }); // 🔧 z5회차: ask = 서버 매도 주문 기록 (🆘 가 서버 것만 취소)
   out.length = 0; h.emitLoop(); assert.equal(out.length, 0, '안 바뀌면 안 보냄');
   e.st.positions = []; h.emitLoop();
   const tr = out.find(f => f.t === 'trade'); assert.deepEqual({ s: tr.d.s, m: tr.d.m, pnl: tr.d.pnl }, { s: 'S', m: 'KRW-XRP', pnl: 500 });

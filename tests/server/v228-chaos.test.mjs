@@ -220,7 +220,7 @@ T('S6 runner SIGTERM: 스트림 bye stop · 주문 끝나길 기다림 · 사본
 T('S7 크롬이 죽음 (주문 중 · 프로필 잃음): 다시 켬 · 두 번 주문 없음 · 사본으로 되살림', async w => {
   const ph = w.phone();
   await on(w, ph, [pos('KRW-XRP')]);
-  await sleep(6000); // 🔧 ON=0개: XRP 는 켜진 뒤 서버 앱이 산 것처럼 넣음 → 크롬이 저장소를 디스크에 쓸 시간 (산 지 몇 초 만에 죽는 경우는 이 시험 밖)
+  await sleep(6000); // 🔧 ON=0개: XRP 는 켜진 뒤 서버 앱이 산 것처럼 넣음 (켤 때 넣은 보유는 __ptDurable 를 거치지 않음 → 사본 1초 쓰기를 기다림) · 체결 직후 0~0.3초에 죽는 경우는 v228z5.test.mjs
   w.price({ 'KRW-XRP': 100, 'KRW-BTC': 100 });
   // 1) 주문 중 크롬 죽음
   w.bit.delayNext = 2500;

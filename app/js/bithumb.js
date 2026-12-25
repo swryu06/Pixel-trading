@@ -59,7 +59,9 @@ export const bithumbFor = (cfg, keys = { key: cfg.bithumbKey, secret: cfg.bithum
 //  · Caddy 가 409 pt_srvmode → 'fenced' (확실히 주문 안 됨) + 고리(폰이 보기만으로 바뀜)
 export const FENCE_TOK_RE = /^[A-Za-z0-9_-]{32,128}$/;
 const srvHostNow = () => { try { return globalThis.localStorage?.getItem('pt.srvHost') === '1'; } catch { return false; } };
-let GATE = null, FENCE_HOOK = null;
+let GATE = null, FENCE_HOOK = null, PRE_SEND = null;
+// 🔧 v228 z5회차: 서버 안의 앱만 · 주문(POST /v1/orders)을 보내기 전에 기다림 (주문 기록이 서버 디스크에 쓰일 때까지) · throw = 안 보냄
+export const setPreSend = f => { PRE_SEND = typeof f === 'function' ? f : null; };
 export const setOrderGate = g => { GATE = g && typeof g.headers === 'function' ? g : null; };
 export const orderGate = () => GATE;
 export const setFenceHook = f => { FENCE_HOOK = typeof f === 'function' ? f : null; };
@@ -95,6 +97,7 @@ export class Bithumb {
     if (method !== 'GET' && method !== 'HEAD') {
       if (GATE) Object.assign(headers, GATE.headers(body || null, method, path, { params: params || null }) || {}); // ☁️ v228 보기만 폰: 막히면 여기서 throw (보내지 않음)
       if (this.fenceTok && this.relayKey) headers['x-pt-fence'] = this.fenceTok; // ☁️ v228 서버 안의 앱 주문
+      if (PRE_SEND && method === 'POST' && path === '/v1/orders') await PRE_SEND(body || null);
     }
     if (auth) {
       if (!this.key || !this.secret) throw new BithumbError(0, '빗썸 API 키가 없습니다', 'nokey');

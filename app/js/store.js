@@ -864,7 +864,10 @@ let stAt = 0;
 // 🔧 v228 z4회차: 페이지가 열릴 때 크롬 디스크에 있던 state 의 savedAt (첫 저장 전에 한 번만 읽음) → 서버 runner 가 이것과 사본을 비교
 //  (앱이 열리자마자 다시 저장해 savedAt 이 '지금' 이 되면 낡은 기록인지 알 수 없었음)
 export const bootSavedAt = (() => { try { const o = JSON.parse(globalThis.localStorage?.getItem('pt.state') || 'null'); const n = +o?.savedAt; return Number.isFinite(n) && n > 0 ? n : 0; } catch { return 0; } })();
-export const saveState = s => { if (!s || typeof s !== 'object' || Array.isArray(s)) return save('state', s); stAt = Math.max(Date.now(), stAt + 1, (+s.savedAt || 0) + 1); return save('state', { ...s, savedAt: stAt }); };
+// 🔧 v228 z5회차: 서버 안의 앱만 · 보유·주문 기록이 바뀐 저장을 바로 서버 디스크 사본에 (크롬은 localStorage 를 늦게 써서 갑자기 죽으면 잃음)
+let stateHook = null;
+export const setStateHook = f => { stateHook = typeof f === 'function' ? f : null; };
+export const saveState = s => { if (!s || typeof s !== 'object' || Array.isArray(s)) return save('state', s); stAt = Math.max(Date.now(), stAt + 1, (+s.savedAt || 0) + 1); const r = save('state', { ...s, savedAt: stAt }); if (stateHook) { try { stateHook(s); } catch { /* 사본은 runner 가 1초 뒤에도 */ } } return r; };
 
 // 보관 정책: Munder Difflin RetentionPolicy 형식 (why 는 그 숫자인 이유)
 export const RETENTION = {

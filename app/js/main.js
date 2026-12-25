@@ -2016,6 +2016,7 @@ const srvProg = (t, a = 0, b = 0) => { const el = $('#srv-mode-out'); if (el) el
 if ($('#srv-on')) $('#srv-on').onclick = async () => {
   if (!viewer || viewer.on || srvModeBox.busy) return;
   const n0 = engine.st.positions.length + (engine.st.orderIntents?.length || 0);
+  if (n0 && !engine.timer) { srvProg(`✗ ${SM_MSG.waitStopped(n0)}`); return; } // 🔧 v228 z5회차: 근무가 꺼져 있으면 손절을 아무도 안 봄 → 기다리지 않음
   if (!confirm(`☁️ 서버 모드를 켤까요?\n${SM_MSG.onLabel}\n(기록만 서버로 옮겨요 · 코인은 안 넘겨요 · 키는 안 보내요)${n0 ? `\n\n지금 보유 ${n0}개 → ${SM_MSG.waitZero(n0)}` : ''}`)) return;
   srvModeBox.busy = true; srvModeBox();
   try { const r = await viewer.turnOn({ full: $('#srv-full')?.checked !== false, onProgress: srvProg }); srvProg(r.waiting ? `⏳ ${r.msg || ''}` : `${r.ok ? '✓' : '✗'} ${r.msg || ''}${r.warn ? ` · ${r.warn}` : ''}`); if (r.ok) ui.say('GUARD', SM_MSG.onDone); }

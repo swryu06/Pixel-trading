@@ -74,6 +74,27 @@ async function settlePend(api, m, pend, known) {
   const vol = got.reduce((a, o) => a + Math.max(0, +o.executed_volume || 0), 0);
   return { vol, uuid: String(got.find(o => +o.executed_volume > 0)?.uuid || '') };
 }
+// 🔧 v228 z5회차: 묶인 매도 주문 중 서버 것일 수 있는 것만 (대표님이 빗썸 앱에서 건 지정가 매도는 취소하지 않음)
+//  서버가 보낸 보유 줄의 ask (서버 페이지 srvOrd: uuid · 모양·시각) 와 맞으면 서버 것 · 그 기록이 없으면 (예전 서버 · 사본) 보유가 생긴 뒤(1분 여유) 생겼고 양이 보유 양 이하인 것만
+const SOS_ORD = Object.freeze({ earlyMs: 60e3, lateMs: 180e3 });
+const nEq = (a, b) => Math.abs(+a - +b) <= 1e-9 * Math.max(1, Math.abs(+a), Math.abs(+b));
+export function srvAsk(o, pos) {
+  if (!o || o.side !== 'ask') return false;
+  const t = Date.parse(o.created_at), q = +pos?.q || 0, opened = +pos?.o || 0;
+  const recs = Array.isArray(pos?.ask) ? pos.ask : null;
+  if (recs) return recs.some(r => {
+    if (!r || typeof r !== 'object') return false;
+    if (r.u) return String(r.u) === String(o.uuid);
+    if (!Number.isFinite(t) || t < +r.at - SOS_ORD.earlyMs || t > +r.at + SOS_ORD.lateMs) return false;
+    if (r.p != null && o.price != null && !nEq(r.p, o.price)) return false;
+    if (r.v != null && o.volume != null && !nEq(r.v, o.volume)) return false;
+    return r.p != null || r.v != null;
+  });
+  if (!(q > 0) || !(opened > 0) || !Number.isFinite(t) || t < opened - 60e3) return false;
+  const v = +o.volume;
+  return Number.isFinite(v) && v > 0 && v <= q * (1 + 1e-6);
+}
+const cxMsg = c => (c.length ? ` · 서버 매도 주문 ${c.length}건 취소함 (${c.map(u => u.slice(0, 8)).join(', ')})` : '');
 export async function sosSell({ api, pos, px = 0, log = () => {}, book = null, since = 0, now = () => Date.now(), sleep = ms => new Promise(r => setTimeout(r, ms)) }) {
   const m = String(pos?.m || ''), coin = m.replace(/^KRW-/, '');
   if (!/^KRW-[A-Z0-9]{1,15}$/.test(m)) throw new BithumbError(0, '코인 이름이 이상해요', 'arg');
@@ -94,13 +115,15 @@ export async function sosSell({ api, pos, px = 0, log = () => {}, book = null, s
   let have = coinBal(acc, coin), locked = coinBal(acc, coin, 'locked');
   const want = +pos.q > 0 ? Math.max(0, +pos.q - sold) : have + locked;
   if (+pos.q > 0 && !(want > +pos.q * 1e-6)) return { ok: false, gone: true, msg: '이미 팔았어요 · 또 팔지 않아요' };
-  let stuck = false, freed = 0;
+  let stuck = false, freed = 0; const cancelled = [];
   if (locked > 0 && have < want - 1e-12) {
     let asks = null;
     try { const os = typeof api.orders === 'function' ? await api.orders({ market: m, state: 'wait', limit: 20 }) : null; asks = Array.isArray(os) ? os.filter(o => o?.side === 'ask' && o?.uuid && (!o.market || o.market === m)) : null; } catch { asks = null; }
+    // 🔧 v228 z5회차: 서버 것일 수 있는 매도 주문만 취소 (대표님이 빗썸 앱에서 건 매도는 안 건드림)
+    if (asks) asks = asks.filter(o => srvAsk(o, pos));
     if (!asks || !asks.length || typeof api.cancel !== 'function') stuck = true;
     else {
-      for (const o of asks) { try { await api.cancel(o.uuid); freed++; } catch { stuck = true; } }
+      for (const o of asks) { try { await api.cancel(o.uuid); freed++; cancelled.push(String(o.uuid)); } catch { stuck = true; } }
       // 취소가 잔고에 반영될 때까지 잠깐 (최대 약 3초)
       for (let i = 0; i < 5 && freed; i++) {
         await sleep(600);
@@ -112,7 +135,7 @@ export async function sosSell({ api, pos, px = 0, log = () => {}, book = null, s
     }
   }
   const vol = Math.min(want, have);
-  if (!(vol > 0)) return locked > 0 ? { ok: false, msg: SOS_LOCKED, locked: true } : { ok: false, msg: '빗썸에 그 코인이 없어요 (이미 팔렸을 수 있음)', gone: true };
+  if (!(vol > 0)) return locked > 0 ? { ok: false, msg: SOS_LOCKED + cxMsg(cancelled), locked: true, ...(cancelled.length ? { cancelled } : {}) } : { ok: false, msg: '빗썸에 그 코인이 없어요 (이미 팔렸을 수 있음)' + cxMsg(cancelled), gone: true };
   if (px > 0 && vol * px < SOS.minKRW) return { ok: false, msg: `5천원보다 적어 못 팔아요 (빗썸 앱에서)${stuck ? ` · ${SOS_LOCKED}` : ''}`, ...(stuck ? { locked: true } : {}) };
   const aid = book ? `a${now().toString(36)}${Math.random().toString(36).slice(2, 7)}` : '';
   if (book) book.add({ m, uuid: '', vol: +fmtQ(vol), at: now(), sent: false, pend: 1, aid }); // 보내기 전에 (시간 초과·결과 모름도 남게)
@@ -121,8 +144,8 @@ export async function sosSell({ api, pos, px = 0, log = () => {}, book = null, s
   const row = { m, uuid: String(o?.uuid || ''), vol, at: now(), sent: false, ...(freed ? { freed } : {}), ...(aid ? { aid } : {}) };
   if (book) book.set(aid, o?.uuid ? { pend: 0, uuid: row.uuid } : {}); // uuid 없음 = 결과 모름 (pend 그대로 · 다음에 빗썸으로 확인)
   log(row);
-  const msg = o?.uuid ? '팔았어요' : '주문 결과를 몰라요 (빗썸 앱에서 확인)';
-  return { ok: !!o?.uuid, msg: stuck ? `${msg} · 일부는 ${SOS_LOCKED}` : msg, row, ...(stuck ? { locked: true } : {}), ...(freed ? { freed } : {}) };
+  const msg = (o?.uuid ? '팔았어요' : '주문 결과를 몰라요 (빗썸 앱에서 확인)') + cxMsg(cancelled);
+  return { ok: !!o?.uuid, msg: stuck ? `${msg} · 일부는 ${SOS_LOCKED}` : msg, row, ...(stuck ? { locked: true } : {}), ...(freed ? { freed, cancelled } : {}) };
 }
 
 // 판 기록 (서버가 돌아오면 알림)

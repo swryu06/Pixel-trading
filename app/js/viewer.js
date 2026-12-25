@@ -54,6 +54,17 @@ export function carryDay(st, srv, today) {
   const same = st.day && st.day.date === today ? st.day : null, f = v => (Number.isFinite(+v) ? +v : 0);
   st.day = { ...(same || {}), date: today, realized: Math.min(same ? f(same.realized) : Infinity, f(srv.real)), trades: Math.max(same ? f(same.trades) : 0, f(srv.t)), aiKRW: Math.max(same ? f(same.aiKRW) : 0, f(srv.ai)), startEquity: f(same?.startEquity) || f(srv.start), blocked: same?.blocked || '' };
   for (const k of ['s2', 'code', 'cl', 'nm', 'hunt', 'desk']) { const v = Math.max(same ? f(same[k]) : 0, Math.max(0, Math.round(f(srv[k])))); if (v > 0) st.day[k] = v; else delete st.day[k]; } // 🔧 z3회차: 길별 하루 매수 수도 큰 쪽
+  // 🔧 v228 z5회차: 다른 길·곁 일 하루 수 (fast·lead·cs·aiSide …) 도 큰 쪽 · 어젯밤 넘어온 보유 몫(carry)은 실현 손익을 가져온 쪽 것 · 코인별 다시 사기 수는 큰 쪽
+  const ln = srv.ln && typeof srv.ln === 'object' ? srv.ln : {};
+  for (const [k, x] of Object.entries(ln)) { if (['date', 'trades', 'realized', 'aiKRW', 'startEquity', 'blocked', 'carry'].includes(k) || !/^[A-Za-z][A-Za-z0-9]{0,15}$/.test(k)) continue; const v = Math.max(same ? f(same[k]) : 0, Math.max(0, f(x))); if (v > 0) st.day[k] = v; }
+  const fromSrv = !same || f(srv.real) <= f(same.realized);
+  const carry = fromSrv ? f(srv.carry) : f(same?.carry);
+  if (carry) st.day.carry = carry; else delete st.day.carry;
+  if (srv.re && typeof srv.re === 'object') {
+    const n = st.reDay?.d === today && st.reDay.n && typeof st.reDay.n === 'object' ? { ...st.reDay.n } : {};
+    for (const [m, x] of Object.entries(srv.re)) if (/^KRW-[A-Z0-9]{1,20}$/.test(m)) n[m] = Math.max(f(n[m]), Math.max(0, Math.round(f(x))));
+    st.reDay = { d: today, n };
+  }
   return true;
 }
 // 이 폰 기록을 보유 0 으로 (끄기 뒤 · 팔지 않고 꺼진 뒤 이어서) · 오토 끔 · 주문 기록 · 승인 카드 지움 (날짜별 손익은 그대로 · 끄기 뒤엔 서버의 오늘 장부를 이어받음)
@@ -372,6 +383,8 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
       try { ls?.setItem(RECS_KEY, JSON.stringify(rec)); } catch { /* 그대로 */ }
       // 🔧 'ON = 0개일 때만': 이 폰은 늘 보유 0 으로 주인 (서버가 다 팔았음 · 넘겨받는 코인 없음)
       try { ownLocal({ kill, ...(fin ? { day: fin } : {}) }); } catch (e) { console.error(e); }
+      // 🔧 v228 z5회차: 기록을 받기(await · LTE 로 몇 초) 전에 화면용 서버 보유(srv:…)를 엔진에서 버림 (그 사이 ⏸·설정 저장이 서버 코인을 이 폰 보유로 쓰거나 '지금 매도' 가 진짜 매도를 내지 않게)
+      reloadLocal();
       if (!fin) pushLog('GUARD', VMSG.offNoDay);
       saveOn({ on: false }, ls);
       V.stale = null; V.offMsg = ''; V.offProg = '';
@@ -526,7 +539,8 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     paint();
     return r;
   }
-  try { setI(() => { if (V.wz && !V.wzBusy && now() >= (V.wz.next || 0)) { V.wz.next = now() + SM.zeroPollMs; if (zeroOf(engine).zero) tryZero().catch(() => {}); } }, 1000); } catch { /* 시험 */ }
+  // 🔧 v228 z5회차: 기다리는 중 근무가 꺼짐 (대표님이 멈춤 · 다시 연 앱) → 손절을 아무도 안 본다고 알림 (기다림은 그대로 · 근무를 켜면 다시 평소 안내)
+  try { setI(() => { if (V.wz && !V.wzBusy && now() >= (V.wz.next || 0)) { V.wz.next = now() + SM.zeroPollMs; const z = zeroOf(engine); if (z.zero) tryZero().catch(() => {}); else { const t = engine.timer ? SM_MSG.waitZero(z.n + z.intents) : SM_MSG.waitStopped(z.n + z.intents); if (V.wz.msg !== t && (!engine.timer || V.wz.msg === SM_MSG.waitStopped(z.n + z.intents))) { V.wz.msg = t; if (!engine.timer) pushLog('GUARD', `☁️ ${t}`); paint(); } } } }, 1000); } catch { /* 시험 */ }
   // 🔧 v228 z1회차: 서버가 코인을 남긴 채 꺼짐 (보유 카드) → 켜지 않음 (켜기가 서버 장부를 0 개로 바꿔 그 코인을 아무도 안 보게 됨 · 카드도 사라짐)
   const heldBlock = () => !V.on && (!!V.stale?.held || (() => { const o = loadOn(ls); return !!(o.stale && o.held); })());
   // 🔧 v228 z4회차: 이 폰이 깨끗한 주인이 아닌 채(멈춤 화면 · 보기만 · 다시 연 앱의 stale) 켜면 올릴 하루 장부에 서버 몫이 빠짐
@@ -544,6 +558,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     if (heldBlock()) { pushLog('GUARD', VMSG.onHeld); paint(); return { ok: false, held: true, msg: VMSG.onHeld }; }
     if (V.lostAt) return { ok: false, msg: SM_MSG.lostWait };
     if (V.wz) return { ok: false, waiting: true, msg: V.wz.msg || SM_MSG.waitZero(zeroOf(engine).n) };
+    { const z0 = zeroOf(engine); if (!z0.zero && !engine.timer) { const t = SM_MSG.waitStopped(z0.n + z0.intents); pushLog('GUARD', `☁️ ${t}`); paint(); return { ok: false, stopped: true, msg: t }; } } // 🔧 v228 z5회차
     if (V.stale || loadOn(ls).stale) carryStale(); // 🔧 v228 z4회차: 멈춤 화면·보기만에서 바로 켬 → 서버의 오늘 장부를 먼저 이어받음 (서버가 0 부터 다시 세지 않게)
     waitZero({ full, onProgress });
     const z = zeroOf(engine);

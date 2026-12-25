@@ -126,6 +126,11 @@ export function dayClean(d) {
   if (!plain(d) || typeof d.d !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d.d)) return null;
   const o = { d: d.d };
   for (const k of DAY_KEYS) if (d[k] != null && Number.isFinite(+d[k])) o[k] = Math.round(+d[k]);
+  // 🔧 v228 z5회차: 다른 길·곁 일 하루 수 (ln) · 어젯밤 넘어온 보유 몫 (carry) · 코인별 다시 사기 수 (re)
+  if (Number.isFinite(+d.carry) && d.carry != null) o.carry = Math.round(+d.carry);
+  const num = (obj, re, max) => { const r = {}; if (!plain(obj)) return null; for (const [k, v] of Object.entries(obj)) { if (!re.test(k) || typeof v !== 'number' || !Number.isFinite(v) || !(v > 0)) continue; r[k] = Math.min(Math.round(v), 1e9); if (Object.keys(r).length >= max) break; } return Object.keys(r).length ? r : null; };
+  const ln = num(d.ln, /^[A-Za-z][A-Za-z0-9]{0,15}$/, 40); if (ln) o.ln = ln;
+  const re = num(d.re, /^KRW-[A-Z0-9]{1,20}$/, 200); if (re) o.re = re;
   return o;
 }
 // 🔧 v228 'ON = 0개일 때만': 폰이 올린 state 가 0 개인가 (보유·주문 기록·대기 작전·결재 카드 없음) · 서버는 0 개로 시작 (코인을 넘겨받지 않음)

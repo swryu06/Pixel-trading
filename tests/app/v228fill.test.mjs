@@ -50,22 +50,22 @@ test('#20 🆘 팔기: 서버 지정가 매도에 묶인 코인 (balance 0 · lo
     return { api, calls, b };
   };
   const a = mk();
-  const r = await SOS.sosSell({ api: a.api, pos: { m: 'KRW-XRP', q: 10 }, px: 1000, sleep: async () => {} });
+  const r = await SOS.sosSell({ api: a.api, pos: { m: 'KRW-XRP', q: 10, ask: [{ u: 'srv-ask-1' }] }, px: 1000, sleep: async () => {} });
   assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.freed, 1);
   assert.deepEqual(a.calls.filter(c => c[0] !== 'orders'), [['cancel', 'srv-ask-1'], ['sell', 'KRW-XRP', '10']], '매도 주문만 취소 (매수는 안 건드림) → 전부 팖');
   assert.deepEqual(a.calls[0][1], { market: 'KRW-XRP', state: 'wait', limit: 20 });
   // 취소 실패 → gone 이 아니라 묶여 있어요
   const b = mk({ cancelOk: false });
-  const r2 = await SOS.sosSell({ api: b.api, pos: { m: 'KRW-XRP', q: 10 }, px: 1000, sleep: async () => {} });
+  const r2 = await SOS.sosSell({ api: b.api, pos: { m: 'KRW-XRP', q: 10, ask: [{ u: 'srv-ask-1' }] }, px: 1000, sleep: async () => {} });
   assert.equal(r2.ok, false); assert.equal(r2.gone, undefined); assert.equal(r2.locked, true); assert.equal(r2.msg, SOS.SOS_LOCKED);
   assert.ok(!b.calls.some(c => c[0] === 'sell'));
   // 주문 목록을 못 읽음 → 묶여 있어요
   const c = mk({ ordersOk: false });
-  const r3 = await SOS.sosSell({ api: c.api, pos: { m: 'KRW-XRP', q: 10 }, px: 1000, sleep: async () => {} });
+  const r3 = await SOS.sosSell({ api: c.api, pos: { m: 'KRW-XRP', q: 10, ask: [{ u: 'srv-ask-1' }] }, px: 1000, sleep: async () => {} });
   assert.equal(r3.locked, true); assert.match(r3.msg, /주문에 묶여 있어요/);
   // 일부만 묶임 + 못 풂 → 쓸 수 있는 만큼 팔고 '일부는 묶여 있어요'
   const d = mk({ cancelOk: false }); d.b.bal = 7; d.b.locked = 3;
-  const r4 = await SOS.sosSell({ api: d.api, pos: { m: 'KRW-XRP', q: 10 }, px: 1000, sleep: async () => {} });
+  const r4 = await SOS.sosSell({ api: d.api, pos: { m: 'KRW-XRP', q: 10, ask: [{ u: 'srv-ask-1' }] }, px: 1000, sleep: async () => {} });
   assert.equal(r4.ok, true); assert.match(r4.msg, /일부는 주문에 묶여/); assert.deepEqual(d.calls.at(-1), ['sell', 'KRW-XRP', '7']);
   // 정말 없음 (balance 0 · locked 0) → gone 그대로
   const e = mk(); e.b.locked = 0;

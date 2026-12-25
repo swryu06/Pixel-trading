@@ -42,10 +42,10 @@ test('z4 #1 🆘 맞추기: uuid 없이 · 대표님 XRP 1000 + 서버 100 을 �
   // 원래 가진 양을 모름 → ok:false
   const u = sosEngine({ acc: ACC1000, base: null });
   assert.equal((await H.extsellBook(u.e, u.e.st.positions[0], {})).ok, false);
-  // 원래 가진 양 0 이고 잔고가 서버 몫을 다 덮음 → 예전처럼 '아직 있어요' (ok)
+  // 원래 가진 양 0 이고 잔고가 서버 몫을 다 덮음 → 🔧 z5회차: 잔고만으론 '아직 있음' 을 확정하지 않음 (뒤에 산 대표님 코인일 수 있음) → ok:false (체결 목록으로 다시)
   const z = sosEngine({ acc: [{ currency: 'XRP', balance: '100' }], base: 0 });
   const rz = await H.extsellBook(z.e, z.e.st.positions[0], {});
-  assert.equal(rz.ok, true); assert.match(rz.msg, /아직 있어요/); assert.equal(z.e.st.positions.length, 1);
+  assert.equal(rz.ok, false); assert.doesNotMatch(rz.msg, /아직 있어요/); assert.equal(z.e.st.positions.length, 1);
   // 원래 가진 양을 빼면 서버 몫이 반만 남음 → 반만 장부에서 뺌 (매도 없음)
   const h = sosEngine({ acc: [{ currency: 'XRP', balance: '1050' }] });
   const rh = await H.extsellBook(h.e, h.e.st.positions[0], {});

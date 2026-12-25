@@ -47,8 +47,8 @@ test('#2 서버 앱 extsell: 다시 팔지 않음 (broker.sell 안 부름) · �
   e.broker.sell = async () => { sells++; throw new Error('진짜 매도'); };
   const r3 = await H.extsellBook(e, pos2, {});
   assert.equal(r3.ok, true); assert.equal(sells, 0); assert.equal(e.st.positions.length, 1); assert.ok(Math.abs(e.st.positions[0].qty - 50) < 1e-9); assert.equal(e.st.positions[0].sellAgain, undefined);
-  // 아직 다 있으면 아무것도 안 함
-  const r4 = await H.extsellBook(e, e.st.positions[0], {}); assert.match(r4.msg, /아직 있어요/); assert.equal(e.st.positions.length, 1);
+  // 아직 다 있으면 아무것도 안 함 · 🔧 z5회차: 잔고만으론 확정 안 함 (ok:false · 맞출 일을 남김)
+  const r4 = await H.extsellBook(e, e.st.positions[0], {}); assert.equal(r4.ok, false); assert.match(r4.msg, /몰라요/); assert.equal(e.st.positions.length, 1);
   // 주문 조회 체결 계산
   assert.deepEqual(H.fillOf({ executed_volume: '2', paid_fee: '1', trades: [{ price: '10', volume: '2', funds: '20' }] }), { qty: 2, avg: 10, fee: 1, proceeds: 19 });
   // cmd 길도 같은 함수

@@ -174,6 +174,12 @@ async function durable(keys = ['state', 'run', 'settings', 'journal']) {
   try { mirror.store(items); return true; } catch (e) { log('사본 저장 실패: ' + (e.code || short(e))); alert('서버 디스크에 사본을 못 써요 (꽉 참?) · sudo pt-srv-status', 'disk'); return false; }
 }
 
+// 🔧 v228 z5회차: 앱이 직접 보낸 state (보유·주문 기록이 바뀐 저장) → 바로 사본 · 꺼짐이면 안 씀 (false = 앱이 매수를 안 보냄)
+function durableState(raw) {
+  if (typeof raw !== 'string' || !raw || raw.length > 8 * 1024 * 1024 || !ctl.shouldTrade()) return false;
+  try { JSON.parse(raw); } catch { return false; }
+  try { mirror.store([{ k: 'state', raw }]); return true; } catch (e) { log('사본 저장 실패 (주문 기록): ' + (e.code || short(e))); alert('서버 디스크에 주문 기록을 못 써요 (꽉 참?) · 새 매수 안 함 · sudo pt-srv-status', 'disk'); return false; }
+}
 // ── 페이지를 열고 닫는 일은 한 번에 하나만 (겹치면 앱이 두 개 떠서 두 번 살 수 있음)
 let chain = Promise.resolve();
 function exclusive(fn) {
@@ -202,15 +208,24 @@ async function restoreIfOlder() {
   return true;
 }
 
+// 🔧 v228 z5회차: 못 맞춘 🆘 코인 목록 → 서버 앱 (그 코인은 매도·새 매수 안 함 · 장부가 틀렸을 수 있어 대표님 코인을 팔 수 있음) · 바뀔 때마다 (새 페이지는 force)
+let sosHeld = null;
+async function syncSosHold(force = false) {
+  const ms = [...new Set(ctl.sosLeft().map(x => x.m))].sort(), k = ms.join();
+  if (!force && k === sosHeld) return;
+  const r = await bridge.cmd('sosHold', { ms }).catch(() => null);
+  if (r?.ok) { sosHeld = k; if (ms.length) log(`🆘 맞출 때까지 매도 멈춤: ${ms.join(',')}`); } else sosHeld = null;
+}
 // 🔧 v228 2회차: 엔진을 켜기 전에 폰 🆘 매도를 장부에 맞춤 (안 그러면 없는 보유의 손절·목표가 대표님 코인을 팖) · 3번 (2초)
 async function sosBeforeStart() {
   try { ctl.mergePhoneLog(); } catch (e) { log('폰 기록 오류: ' + short(e)); }
   for (let t = 0; t < 3; t++) {
     const left = await ctl.applySos().catch(e => { log('🆘 맞추기 오류: ' + short(e)); return -1; });
-    if (left === 0) return true;
+    if (left === 0) { await syncSosHold(true); return true; }
     await wait(2e3);
   }
   const left = ctl.sosLeft();
+  await syncSosHold(true); // 근무 켜기 전에 (못 맞춘 코인은 팔지 않음)
   if (left.length) { log(`🆘 맞추지 못한 폰 매도 ${left.length}건 (${left.map(x => x.m).join(',')}) · 근무는 켜고 10초마다 다시`); alert(`폰 🆘 매도를 서버 장부에 못 맞췄어요 (${left.map(x => x.m.replace(/^KRW-/, '')).join('·')}) · 10초마다 다시 해요`, 'sos-start', 30 * 60e3); }
   return false;
 }
@@ -483,7 +498,11 @@ function onPhone(j) {
 }
 async function phoneLogOnce() {
   ctl.mergePhoneLog();
-  if (ctl.shouldTrade() && pageAlive() && !busy && !opening) await ctl.applySos(); // 페이지를 여는 중(되살리기 전)엔 안 함
+  if (ctl.shouldTrade() && pageAlive() && !busy && !opening) {
+    await syncSosHold(); // 🔧 z5회차: 새 🆘 기록 → 맞추기 전에 먼저 그 코인 매도 멈춤
+    await ctl.applySos(); // 페이지를 여는 중(되살리기 전)엔 안 함
+    await syncSosHold();
+  }
 }
 function loopPhoneLog() { if (!stopping) phoneLogOnce().catch(e => log('폰 기록 오류: ' + short(e))).finally(() => setTimeout(loopPhoneLog, 10e3)); }
 
@@ -544,6 +563,8 @@ async function launch() {
   await c.addInitScript(() => { try { localStorage.setItem('pt.srvHost', '1'); localStorage.setItem('pt.o3d', 'off'); } catch {} });
   // 페이지 → runner 실시간 글 (goto 전에) · runner 가 번호를 붙임
   await c.exposeFunction('__ptEmit', s => { try { hub.ingest(String(s).slice(0, 64 * 1024)); } catch { /* 그대로 */ } }).catch(e => log('__ptEmit 실패: ' + short(e)));
+  // 🔧 v228 z5회차: 앱이 보유·주문 기록을 바꿀 때마다 바로 사본에 (fsync) · 앱은 매수 주문을 이게 끝난 뒤에 보냄 (크롬은 localStorage 를 늦게 써서 갑자기 죽으면 잃음)
+  await c.exposeFunction('__ptDurable', raw => durableState(raw)).catch(e => log('__ptDurable 실패: ' + short(e)));
   c.on('close', onClose);
   await exclusive(() => openPage('시작'));
 }
