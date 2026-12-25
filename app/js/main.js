@@ -134,7 +134,7 @@ try {
   const tr = J.trades(), st0 = S.state(), ms0 = S.load('meetings', []);
   const bad = S.storeIssue.bad;
   const got = sidInit({ trades: bad.journal ? [] : tr, positions: bad.state ? [] : st0.positions || [], meetings: Array.isArray(ms0) ? ms0 : [] });
-  if (got.t) { if (!bad.journal && tr.some(t => t?.no)) S.save('journal', tr); if (!bad.state && (st0.positions || []).some(p => p?.no)) S.saveState(st0); }
+  if (got.t) { if (!bad.journal && tr.some(t => t?.no)) S.save('journal', tr); if (!bad.state && !isSrvHost() && (st0.positions || []).some(p => p?.no)) S.saveState(st0); } // ☁️ v228: 서버 페이지는 열 때 상태를 다시 저장하지 않음 (runner 가 사본과 savedAt 으로 비교 · 번호는 다음 저장 때)
   if (got.m) S.save('meetings', ms0);
 } catch (e) { console.error(e); }
 
