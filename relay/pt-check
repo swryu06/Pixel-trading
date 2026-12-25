@@ -18,6 +18,9 @@ CHECKIP=${PT_CHECKIP_URL:-https://checkip.amazonaws.com}
 FLAG=${PT_FLAG_DIR:-$R/var/lib/pt-fence}/mode-on
 FT=${PT_FENCE_TOKEN:-$R/etc/pt-srv/fence-token}       # 서버 주문 표 (서버 앱 것 · pt-srv 만 읽음)
 FTR=${PT_RELAY_FENCE_TOKEN:-$R/etc/pt-relay/fence-token} # 같은 표의 Caddy 사본
+STF=${PT_TOKEN_FILE:-$R/etc/pt-srv/srv-token}          # 서버 표 (서버 프로그램 것)
+STR=${PT_RELAY_TOKEN_FILE:-$R/etc/pt-relay/srv-token}  # 같은 표의 Caddy 사본 (폰의 /srv/* 길이 씀)
+RGRP=${PT_RELAY_GROUP:-pt-relay}
 if [ -f "$FT" ]; then FTHAS=1; else FTHAS=0; fi
 NODE=$(command -v node)
 echo "$WANT" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' || { echo "IP 모양이 아니에요: sudo pt-check 1.2.3.4"; exit 1; }
@@ -122,6 +125,8 @@ async function bithumb() {
     if (a.ok) out("OK", `빗썸 잔고 조회 OK (키 맞음 · 이 서버 IP 로 조회 됨 · ${E.PT_SU} 사용자로 서명)`);
     else if (!a.status) out("WARN", "빗썸에 연결이 안 돼 키를 확인 못 함 → 잠시 뒤 다시 sudo pt-check");
     else if (wa.ip) out("BAD", `빗썸이 이 서버 IP 를 막아요 (${wa.n || a.status}) → IP 허용 ${want} 확인 (${ipFix})`);
+    // 주문 조회가 되면 키·IP 는 맞음 → 잔고 조회만 막힌 것은 '자산조회' 권한이 꺼진 것 (다시 복사·IP 확인으로 보내지 않음)
+    else if ((a.status === 401 || a.status === 403) && (wa.scope || q.ok)) out("BAD", `빗썸 잔고 조회 권한이 없어요 (${wa.n || a.status}) → 빗썸 API 관리에서 '자산조회' 켜기`);
     else if (a.status === 401 || a.status === 403) out("BAD", `빗썸 키가 틀렸거나 권한이 없어요 (${wa.n || a.status}) → IP 허용 ${want} 확인 · 키는 빗썸 API 관리에서 다시 복사해 sudo pt-keys`);
     else out("WARN", `빗썸 잔고 조회 실패 (빗썸 ${a.status}${wa.n ? " " + wa.n : ""}) → 잠시 뒤 다시`);
     if (q.ok) out("OK", "빗썸 주문 조회 OK (읽기만 · 주문은 안 냄)");
@@ -168,10 +173,10 @@ function status() {
     return;
   }
   const m = o.mode && typeof o.mode === "object" ? o.mode : null;
+  const age = o.beatAt ? Math.round((Date.now() - o.beatAt) / 1000) : null, stale = !!o.running && (age == null || age > 180);
   if (o.ok !== true) out(flag ? "BAD" : "WARN", `서버 앱(크롬): ${String(o.err || "준비 중").slice(0, 60)} · 켜진 지 ${Math.round(n(o.up, 0) / 60)}분 → 1~2분 뒤 다시`);
   else {
-    const age = o.beatAt ? Math.round((Date.now() - o.beatAt) / 1000) : null;
-    if (o.running && (age == null || age > 180)) out(flag ? "BAD" : "WARN", `서버 앱(크롬)이 멈춘 것 같아요 (마지막 틱 ${age == null ? "없음" : age + "초 전"}) → 3분 안에 감시가 다시 켜요 · 계속되면 sudo pt-srv-status`);
+    if (stale) out(flag ? "BAD" : "WARN", `서버 앱(크롬)이 멈춘 것 같아요 (마지막 틱 ${age == null ? "없음" : age + "초 전"}) → 3분 안에 감시가 다시 켜요 · 계속되면 sudo pt-srv-status`);
     else out("OK", `서버 앱(크롬) 살아 있음 · 근무 ${o.running ? "켜짐" : "꺼짐"}${age != null ? " · 마지막 틱 " + age + "초 전" : ""}`);
   }
   const v = String(o.v || "").slice(0, 20), av = String(o.ver || "").replace(/[^\w.-]/g, "").slice(0, 30);
@@ -185,7 +190,13 @@ function status() {
   if (flag) {
     const t = `번호 ${sid}${ph} · 보유 ${pos}개 · 결과 모르는 주문 ${it}개`;
     // 근무(엔진)가 꺼지면 보유 감시(손절)도 멈춤 · 폰 매수는 펜스가 막음 → 아무도 안 봄
-    if (o.ok === true && !o.running) {
+    // 서버 앱이 준비 중·멈춤이면 손절을 아무도 안 봄 → "서버가 매매" ✅ 를 띄우지 않음 (위 ❌ 와 같은 일이라 ⚠ 로)
+    if (o.ok !== true || stale) {
+      const st = o.ok !== true ? "준비 중이라" : "멈춰";
+      if (pos === 0 && it === 0) out("WARN", `☁️ 서버 모드 켜짐 · 서버 앱이 ${st} 지금 매매를 못 해요 · ${t} → 1~2분 뒤 다시 sudo pt-check`);
+      else out("WARN", `☁️ 서버 모드 켜짐 · 서버 앱이 ${st} 지금 손절을 못 봐요 · ${t} → 폰 🆘 매도 준비 · 1~2분 뒤 다시 sudo pt-check`);
+    }
+    else if (!o.running) {
       if (m && m.phase === "arming") out("WARN", `☁️ 서버 모드 켜는 중 · 서버 근무는 아직 꺼짐 · ${t} → 1분 뒤 다시 sudo pt-check`);
       else if (pos === 0 && it === 0) out("WARN", `☁️ 서버 모드 켜짐인데 서버 근무가 꺼져 있어 아무도 매매 안 해요 · ${t} → 폰 서버 카드에서 근무 켜기`);
       else out("BAD", `☁️ 서버 모드 켜짐인데 서버 근무가 꺼져 있어 손절을 아무도 안 봐요 · ${t} → 폰 서버 카드에서 근무 켜기`);
@@ -341,7 +352,7 @@ fi
 ( curl -fsS --max-time 6 "$CHECKIP" 2>/dev/null | tr -d '[:space:]' > "$T/ip" ) &
 IPP=$!
 # 서버 앱 상태 (8790 · 읽기만) · -f 없이: 표가 다름(401·403) 과 답 없음(7)·느림(28) 을 나눠 봄
-TOK=$(cat "${PT_TOKEN_FILE:-$R/etc/pt-srv/srv-token}" 2>/dev/null)
+TOK=$(cat "$STF" 2>/dev/null)
 ( printf 'X-PT-Srv: %s\n' "$TOK" | curl -sS --noproxy '*' --max-time 6 -o "$T/j" -w '%{http_code}' -H @- "$SRV/status" > "$T/jhc" 2>/dev/null; echo $? > "$T/jrc" ) &
 SP=$!
 # 전달 서버 길 (이 서버 안에서만 · 127.0.0.1) · 셋을 같이 (하나가 멈춰도 4초) · 비밀번호는 파일에서 바로 머리말로 (명령줄에 안 보이게)
@@ -359,6 +370,10 @@ if [ -n "$RU" ]; then
   RP="$RP $!"
   # shellcheck disable=SC2086
   ( printf 'X-Relay-Key: %s\n' "$(cat "${PT_RELAY_KEY_FILE:-$R/etc/pt-relay/key}" 2>/dev/null)" | curl -fsS --noproxy '*' --max-time 4 $RES -H @- "$RU/pt/fence" > "$T/rf" 2>/dev/null ) &
+  RP="$RP $!"
+  # 폰이 쓰는 /srv/* 길 (Caddy 가 서버 표 사본을 붙여 서버 프로그램으로) · 읽기만 (/srv/ping)
+  # shellcheck disable=SC2086
+  ( printf 'X-Relay-Key: %s\n' "$(cat "${PT_RELAY_KEY_FILE:-$R/etc/pt-relay/key}" 2>/dev/null)" | curl -fsS --noproxy '*' --max-time 4 $RES -H @- "$RU/srv/ping" > "$T/rs" 2>/dev/null ) &
   RP="$RP $!"
 fi
 # 키 값이 로그·백업에 남았나 (값을 찾기만 · 출력 안 함 · 제일 오래 걸려 처음부터 뒤에서)
@@ -436,7 +451,20 @@ else
   if [ "$H" != ok ]; then bad "전달 서버가 답이 없어요 (/health) → sudo systemctl restart pt-relay (보유 0 일 때 · 주문이 몇 초 막힘)"
   elif [ "$V" != "$VER" ]; then warn "전달 서버 설정 버전이 ${V:-?} 예요 ($VER 이어야 함) → 서버 보유 0 일 때 설치 다시"
   elif [ "$F" != "$FW" ]; then bad "전달 서버의 서버 모드 답(${F:-없음})이 비트($FW)와 달라요 → sudo systemctl restart pt-relay (보유 0 일 때)"
-  else ok "전달 서버 길 OK (/health · /version $V · /pt/fence $F)"; fi
+  elif ! tr -d '[:space:]' < "$T/rs" 2>/dev/null | grep -q '"ok":true'; then
+    # 서버 프로그램이 직접도 답이 없으면 아래 "서버 앱" 칸과 같은 일 (❌ 두 번 안 셈)
+    wait "$SP" 2>/dev/null
+    if [ "$(cat "$T/jhc" 2>/dev/null)" = 200 ]; then bad "전달 서버로 서버 앱에 못 가요 (/srv/ping) → 폰 서버 카드·서버 모드 끄기가 안 돼요 · 서버 보유 0 일 때 설치 다시"
+    else warn "전달 서버로 서버 앱에 못 가요 (/srv/ping · 서버 프로그램도 답이 없음 → 아래 서버 앱 칸 보기)"; fi
+  else ok "전달 서버 길 OK (/health · /version $V · /pt/fence $F · /srv/ping)"; fi
+fi
+# 서버 표 두 벌 (서버 프로그램·Caddy): 다르거나 Caddy 가 못 읽으면 폰의 서버 카드·명령(서버 모드 끄기도)이 전부 403 (값은 안 보여 줌)
+if [ ! -f "$STR" ]; then bad "Caddy 쪽 서버 표(srv-token)가 없어 폰이 서버를 못 봐요 → 서버 보유 0 일 때 설치 다시"
+elif [ -f "$STF" ] && ! cmp -s "$STF" "$STR"; then bad "서버 표 두 벌(서버 프로그램·Caddy)이 달라 폰이 서버를 못 봐요 → 서버 보유 0 일 때 설치 다시"
+else
+  SG=$(stat -c '%G' "$STR" 2>/dev/null || echo '?'); SPM=$(stat -c '%a' "$STR" 2>/dev/null || echo '?')
+  if [ "$SG" != "$RGRP" ] || [ "$SPM" != 640 ]; then bad "Caddy 쪽 서버 표 권한이 $SG $SPM 예요 (pt-relay 640 이어야 함) → sudo chown root:pt-relay $STR && sudo chmod 640 $STR"
+  else ok "서버 표(srv-token) 두 벌 같음 · Caddy 쪽 $RGRP 640 (값은 안 보여 줌)"; fi
 fi
 
 # 4) 공인 IP · 시계 · 빗썸 (뒤에서 돌던 것)

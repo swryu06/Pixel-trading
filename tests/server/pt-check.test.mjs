@@ -31,6 +31,7 @@ async function rig() {
   mk('etc/pt-srv/secrets.json', JSON.stringify(SEC), 0o600);
   mk('etc/pt-relay/key', SEC.relayKey + '\n', 0o640);
   mk('etc/pt-srv/srv-token', 'tok0123456789abcdef0123', 0o640);
+  mk('etc/pt-relay/srv-token', 'tok0123456789abcdef0123', 0o640); // Caddy 사본 (/srv/* 길이 씀)
   mk('etc/pt-srv/fence-token', FT, 0o600);
   mk('etc/pt-relay/fence-token', FT, 0o640);
   copyFileSync(path.join(ROOT, 'relay/Caddyfile'), mk('opt/pt-relay/Caddyfile', ''));
@@ -89,6 +90,13 @@ echo "$@" >> ${D}/sc.log
       let on = true; try { statSync(path.join(D, 'var/lib/pt-fence/mode-on')); } catch { on = false; }
       return res.end(st.relay.fence ?? (on ? 'on' : 'off'));
     }
+    // /srv/* 는 Caddy 가 자기 사본(etc/pt-relay/srv-token)을 붙여 서버 프로그램으로 → 사본이 다르거나 없으면 403
+    if (req.url === '/srv/ping') {
+      if (req.headers['x-relay-key'] !== SEC.relayKey) { res.writeHead(403); return res.end('relay key mismatch'); }
+      let tk = ''; try { tk = readFileSync(path.join(D, 'etc/pt-relay/srv-token'), 'utf8'); } catch {}
+      if (st.relay.srv === 404 || tk !== 'tok0123456789abcdef0123') { res.writeHead(st.relay.srv === 404 ? 404 : 403); return res.end(); }
+      res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ok: true, at: Date.now() }));
+    }
     res.writeHead(404); res.end();
   });
   st.env = () => ({
@@ -96,6 +104,7 @@ echo "$@" >> ${D}/sc.log
     PT_SYSTEMCTL: st.systemctl, PT_TIMEDATECTL: st.timedatectl, PT_JOURNALCTL: st.journalctl,
     PT_CHECKIP_URL: st.checkip.url, PT_BITHUMB_URL: st.bithumb.url, PT_SRV_URL: st.runner.url, PT_RELAY_URL: st.relaySrv.url,
     PT_MEMINFO: path.join(D, 'meminfo'), PT_UPTIME: path.join(D, 'uptime'), PT_DF_PATH: D, PT_BIT_MS: '3000',
+    PT_RELAY_GROUP: spawnSync('id', ['-gn'], { encoding: 'utf8' }).stdout.trim(),
   });
   st.run = async (args = [], extra = {}) => {
     const t0 = Date.now();
@@ -121,7 +130,7 @@ test('🩺 pt-check: 모두 좋음 → ✅ · 종료 0 · 30초 안 · 키 값 �
     assert.equal(r.code, 0, r.out);
     assert.ok(r.ms < 30e3, 'ms ' + r.ms);
     for (const re of [/✅ 키 파일 권한 600/, /✅ 키 파일 주인/, /✅ 키 파일 내용: 빗썸 Access 31자 · Secret 31자 · 텔레그램 있음/, /✅ pt-srv 켜짐/, /✅ pt-relay \(Caddy 전달 서버\) 켜짐/,
-      /✅ Caddy 펜스 규칙 있음/, /✅ 전달 서버 길 OK \(\/health · \/version srv-5\.1 · \/pt\/fence on\)/, /✅ 공인 IP 13\.124\.119\.8 = 고정 IP/, /✅ 시계 맞춤\(NTP\) 켜짐/,
+      /✅ Caddy 펜스 규칙 있음/, /✅ 전달 서버 길 OK \(\/health · \/version srv-5\.1 · \/pt\/fence on · \/srv\/ping\)/, /✅ 서버 표\(srv-token\) 두 벌 같음/, /✅ 공인 IP 13\.124\.119\.8 = 고정 IP/, /✅ 시계 맞춤\(NTP\) 켜짐/,
       /✅ 빗썸 잔고 조회 OK/, /✅ 빗썸 주문 조회 OK/, /✅ 시계: 빗썸과 0\.\d초 차이/, /✅ 서버 앱\(크롬\) 살아 있음/, /✅ 버전: 서버 프로그램 srv-5\.1 · 앱 pt-v228/,
       /✅ ☁️ 서버 모드 켜짐 \(서버가 매매\) · 번호 abc123 · 보유 1개 · 결과 모르는 주문 0개/, /✅ 남은 메모리 1953MB/, /✅ needrestart/, /✅ 자동 보안 업데이트: 자동 재부팅 안 함/,
       /✅ 키 값이 로그·백업에 없음/, /❌ 0 → 괜찮아요/])
@@ -186,7 +195,7 @@ test('🩺 pt-check: 빗썸 (허용 IP 막힘 · 키 틀림 · 주문조회 권�
     assert.equal(r.code, 1);
     assert.match(line(r.out, /빗썸이 이 서버 IP/), /^❌ .*NotAllowIP.*IP 허용 13\.124\.119\.8 확인/);
     assert.equal((r.out.match(/IP 로 막혀요/g) || []).length, 0, '같은 일을 두 번 말하지 않음');
-    S.bit = 'key';
+    S.bit = 'key'; S.ordersBit = 'key'; // 키 틀림은 두 곳 다 (주문 조회가 되면 키는 맞음 → 자산조회 · 고침 4)
     r = await S.run();
     assert.match(r.out, /❌ 빗썸 키가 틀렸거나 권한이 없어요 \(invalid_access_key\) → IP 허용 13\.124\.119\.8 확인 · 키는 빗썸 API 관리에서 다시 복사해 sudo pt-keys/);
     S.bit = 'ok'; S.ordersBit = 'scope';
@@ -266,7 +275,8 @@ test('🩺 pt-check: 서비스 (pt-srv 꺼짐 · 자꾸 다시 켜짐 · pt-rela
     S.status = { ok: false, err: '앱 준비 중', up: 30, v: 'srv-5.1', mode: { on: true, sid: 'abc123', phase: 'arming' } };
     r = await S.run();
     assert.match(r.out, /❌ 서버 앱\(크롬\): 앱 준비 중/);
-    assert.match(r.out, /☁️ 서버 모드 켜짐 \(서버가 매매\) · 번호 abc123 · 켜는 중/);
+    assert.match(r.out, /⚠ ☁️ 서버 모드 켜짐 · 서버 앱이 준비 중이라 지금 손절을 못 봐요 · 번호 abc123 · 켜는 중/);
+    assert.doesNotMatch(r.out, /서버가 매매/);
     S.status = { ok: true, v: 'srv-5.1', running: true, beatAt: Date.now(), positions: [], intents: 0, mode: { on: false, sid: 'abc123', phase: 'idle' } };
     r = await S.run();
     assert.match(r.out, /⚠ 서버 모드 표시가 서로 달라요 \(비트 켜짐 · 프로그램 꺼짐\)/);
@@ -657,5 +667,95 @@ test('🩺 pt-check: 서버 주문 표(fence-token) 없음 · 모양 틀림 · C
     const s = read('relay/pt-check');
     assert.match(s, /fs\.accessSync\(E\.PT_FT, fs\.constants\.R_OK\)/);
     assert.match(s, /runuser -u "\$SU" -- env PT_CK=bithumb [^\n]*PT_FT="\$FT" PT_FT_HAS="\$FTHAS"/);
+  } finally { S.close(); }
+});
+
+// ── v228 check 고침 4: 자산조회만 꺼짐 · 서버 앱 준비 중·멈춤이면 "서버가 매매" ✅ 안 띄움 · /srv/* 길과 서버 표 사본
+
+test('🩺 pt-check: 자산조회만 꺼짐 (잔고 조회 out_of_scope · 주문 조회 OK) → ❌ 자산조회 켜기 · 키 다시 복사·IP 확인으로 안 보냄', async () => {
+  const S = await rig();
+  try {
+    S.bit = 'scope'; S.ordersBit = 'ok';
+    let r = await S.run();
+    assert.equal(r.code, 1);
+    assert.match(r.out, /❌ 빗썸 잔고 조회 권한이 없어요 \(out_of_scope\) → 빗썸 API 관리에서 '자산조회' 켜기/);
+    assert.match(r.out, /✅ 빗썸 주문 조회 OK/);
+    assert.doesNotMatch(r.out, /키가 틀렸거나|다시 복사/);
+    // 이름이 scope 가 아니어도 주문 조회가 되면 키·IP 는 맞음 → 자산조회
+    S.bit = 'key'; S.ordersBit = 'ok';
+    r = await S.run();
+    assert.match(r.out, /❌ 빗썸 잔고 조회 권한이 없어요 \(invalid_access_key\) → 빗썸 API 관리에서 '자산조회' 켜기/);
+    // 둘 다 키 틀림 → 예전처럼 다시 복사
+    S.ordersBit = 'key';
+    r = await S.run();
+    assert.match(r.out, /❌ 빗썸 키가 틀렸거나 권한이 없어요 \(invalid_access_key\) → IP 허용 13\.124\.119\.8 확인 · 키는 빗썸 API 관리에서 다시 복사해 sudo pt-keys/);
+    assert.doesNotMatch(r.out, /자산조회' 켜기/);
+  } finally { S.close(); }
+});
+
+test('🩺 pt-check: 서버 모드 켜짐 + 서버 앱 준비 중 · 멈춤 → "서버가 매매" ✅ 안 띄움 · ⚠ 손절 못 봐요 → 🆘 매도 준비 (보유 0 이면 🆘 없음)', async () => {
+  const S = await rig();
+  try {
+    S.status = { ok: false, err: '앱 준비 중', v: 'srv-5.1', up: 30, keys: true, mode: { on: true, sid: 'abc', phase: 'idle' } };
+    let r = await S.run();
+    assert.equal(r.code, 1);
+    assert.match(r.out, /❌ 서버 앱\(크롬\): 앱 준비 중/);
+    assert.match(r.out, /⚠ ☁️ 서버 모드 켜짐 · 서버 앱이 준비 중이라 지금 손절을 못 봐요 · 번호 abc · 보유 \?개 · 결과 모르는 주문 \?개 → 폰 🆘 매도 준비/);
+    assert.doesNotMatch(r.out, /✅ ☁️|서버가 매매/);
+    S.status = { ok: true, ver: 'pt-v228', v: 'srv-5.1', up: 3600, beatAt: Date.now() - 600e3, running: true, positions: [{ m: 'KRW-XRP' }], intents: 0, keys: true, mode: { on: true, sid: 'abc123', phase: 'idle' } };
+    r = await S.run();
+    assert.equal(r.code, 1);
+    assert.match(r.out, /❌ 서버 앱\(크롬\)이 멈춘 것 같아요/);
+    assert.match(r.out, /⚠ ☁️ 서버 모드 켜짐 · 서버 앱이 멈춰 지금 손절을 못 봐요 · 번호 abc123 · 보유 1개 · 결과 모르는 주문 0개 → 폰 🆘 매도 준비/);
+    assert.doesNotMatch(r.out, /✅ ☁️|서버가 매매/);
+    S.status = { ...S.status, positions: [] };
+    r = await S.run();
+    assert.match(r.out, /⚠ ☁️ 서버 모드 켜짐 · 서버 앱이 멈춰 지금 매매를 못 해요 · 번호 abc123 · 보유 0개/);
+    assert.doesNotMatch(r.out, /🆘/);
+    // 살아 있으면 예전처럼 ✅
+    S.status = { ...S.status, beatAt: Date.now(), positions: [{ m: 'KRW-XRP' }] };
+    r = await S.run();
+    assert.match(r.out, /✅ ☁️ 서버 모드 켜짐 \(서버가 매매\) · 번호 abc123 · 보유 1개/);
+  } finally { S.close(); }
+});
+
+test('🩺 pt-check: 폰이 쓰는 /srv/* 길 (/srv/ping) · 서버 표 Caddy 사본 다름·없음·권한 → ❌ (값은 안 보임) · "전달 서버 길 OK" 아님', async () => {
+  const S = await rig();
+  const TR = path.join(S.D, 'etc/pt-relay/srv-token');
+  try {
+    let r = await S.run();
+    assert.equal(r.code, 0, r.out);
+    assert.ok(S.relayHits.some(h => h[0] === '/srv/ping' && h[1] === SEC.relayKey), '비밀번호는 머리말로');
+    // 사본이 다름 → Caddy 가 틀린 표를 붙여 403
+    writeFileSync(TR, 'tokOTHER0123456789abcdef'); chmodSync(TR, 0o640);
+    r = await S.run();
+    assert.equal(r.code, 1);
+    assert.match(r.out, /❌ 전달 서버로 서버 앱에 못 가요 \(\/srv\/ping\) → 폰 서버 카드·서버 모드 끄기가 안 돼요 · 서버 보유 0 일 때 설치 다시/);
+    assert.match(r.out, /❌ 서버 표 두 벌\(서버 프로그램·Caddy\)이 달라 폰이 서버를 못 봐요 → 서버 보유 0 일 때 설치 다시/);
+    assert.doesNotMatch(r.out, /전달 서버 길 OK/);
+    assert.ok(!r.out.includes('tokOTHER') && !r.out.includes('tok0123'), '표 값은 안 나옴');
+    // 사본 없음
+    rmSync(TR);
+    r = await S.run();
+    assert.match(r.out, /❌ Caddy 쪽 서버 표\(srv-token\)가 없어 폰이 서버를 못 봐요/);
+    // 같지만 권한이 다름 (644 · 다른 그룹)
+    writeFileSync(TR, 'tok0123456789abcdef0123'); chmodSync(TR, 0o644);
+    r = await S.run();
+    assert.match(r.out, /❌ Caddy 쪽 서버 표 권한이 \S+ 644 예요 \(pt-relay 640 이어야 함\) → sudo chown root:pt-relay .* && sudo chmod 640/);
+    chmodSync(TR, 0o640);
+    r = await S.run([], { PT_RELAY_GROUP: 'pt-relay-nobody' });
+    assert.match(r.out, /❌ Caddy 쪽 서버 표 권한이/);
+    // 사본은 맞는데 /srv/* 가 404 (Caddy 규칙 문제) → ❌
+    S.relay.srv = 404;
+    r = await S.run();
+    assert.equal(r.code, 1);
+    assert.match(r.out, /❌ 전달 서버로 서버 앱에 못 가요 \(\/srv\/ping\)/);
+    assert.match(r.out, /✅ 서버 표\(srv-token\) 두 벌 같음/);
+    // 서버 프로그램도 답이 없으면 ⚠ 만 (❌ 는 아래 서버 앱 칸에서 한 번)
+    S.relay.srv = null; S.statusCode = 0;
+    writeFileSync(TR, 'tokX'); chmodSync(TR, 0o640);
+    r = await S.run();
+    assert.match(r.out, /⚠ 전달 서버로 서버 앱에 못 가요 \(\/srv\/ping · 서버 프로그램도 답이 없음/);
+    assert.match(r.out, /❌ 서버 프로그램\(8790\)이 답이 없어요/);
   } finally { S.close(); }
 });
