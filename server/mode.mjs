@@ -176,7 +176,8 @@ export class ModeCtl {
     if (m.offFail) o.offFail = m.offFail;
     return o;
   }
-  frame() { const m = this.m; return { on: this.flagOn(), sid: m.sid || '', phase: m.phase, step: m.step || '', ...this.offInfo() }; }
+  // 🔧 v228 r5회차: rs = 끄기 중간에 꺼졌다 켜져 아직 이어서 못 함 (서버가 파는 중이 아님 → 폰은 '엔진 멈춤' 🆘 를 막지 않음)
+  frame() { const m = this.m; return { on: this.flagOn(), sid: m.sid || '', phase: m.phase, step: m.step || '', ...(this.resumeFlatten ? { rs: 1 } : {}), ...this.offInfo() }; }
   emit(extra = {}) { try { this.d.emit?.('mode', { ...this.frame(), ...extra }); } catch { /* 스트림 문제는 넘김 */ } }
   alertOnce(text, kind, gap = 30 * 60e3) {
     const t = this.now();
@@ -398,9 +399,10 @@ export class ModeCtl {
           let run = null; try { run = JSON.parse(items.find(x => x.k === 'run')?.raw || 'null'); } catch { run = null; }
           const s = await this.app.start(plain(run) ? run : { run: true });
           if (s && s.ok === false) throw new Error(s.msg || 'start');
+          this.d.onStarted?.();
         } catch (e) {
           warn = '서버 근무를 켜지 못했어요';
-          this.alertOnce(`${warn} · 보유 감시는 다시 열 때 이어져요`, 'start-fail', 0);
+          this.alertOnce(`${warn} · 서버가 30초 뒤부터 다시 켜 봐요`, 'start-fail', 0); // 🔧 r5회차: runner 가 onStartFail 로 다시 함
           this.d.onStartFail?.(e);
         }
         this.emit();
@@ -454,6 +456,7 @@ export class ModeCtl {
     if (!sid) return null;
     this.resumeFlatten = '';
     this.log(`☁️ 끄기 이어서 (${sid})`);
+    this.emit();
     this.flatP = this.serial(() => this.flatten(sid, { resume: true })).catch(e => this.log('끄기 오류: ' + (e?.message || e)));
     return this.flatP;
   }

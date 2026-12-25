@@ -31,7 +31,8 @@ test('4회차: eb 는 서버가 페이지를 다시 여는 중(busy · opening)�
   assert.equal(Math.round(L.ebExtra({ ...base, beat: b }).eb), 3);
   // runner 가 이 함수로 (busy · opening 을 넘김) · 페이지를 열 때 옛 박동을 버림 · 메모리 정리 확인도 박동을 새로
   const r = read('server/runner.mjs');
-  assert.match(r, /hbExtra: \(\) => \(ctl \? ebExtra\(\{ trade: ctl\.shouldTrade\(\), phaseIdle: ctl\.m\.phase === 'idle', qBusy: ctl\.qBusy, busy, opening, alive: pageAlive\(\), beat: beatSeen, now: Date\.now\(\) \}\) : \{\}\)/);
+  // 🔧 r5회차: resume · hold · pend 가 더해짐 (근무를 못 켠 채 보유가 있을 때 eb · v228r5.test.mjs)
+  assert.match(r, /hbExtra: \(\) => \(ctl \? ebExtra\(\{ trade: ctl\.shouldTrade\(\), phaseIdle: ctl\.m\.phase === 'idle', resume: !!ctl\.resumeFlatten, qBusy: ctl\.qBusy, busy, opening, alive: pageAlive\(\), beat: beatSeen, hold: holdN\(\), pend, now: Date\.now\(\) \}\) : \{\}\)/);
   assert.match(r, /opening = true;\n  beatSeen = beatOf\(null\);/);
   assert.equal((r.match(/beatSeen = beatOf\(st\)/g) || []).length, 3);
   assert.match(r, /beatSeen = \{ \.\.\.beatSeen, tried: Date\.now\(\) \};.*\n    const ready = crashed/);

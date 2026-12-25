@@ -9,7 +9,7 @@ import http from 'node:http';
 import os from 'node:os';
 import { readFileSync, writeFileSync, renameSync, existsSync, unlinkSync, readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
-import { makeBridge, handle, readBody, decideWatch, ebExtra, stNeedsDurable, SnapKeep, beatOf, decideUpdate, decideRecycle, cgLimitMB, runAfterOpen, parseSwVersion, secretValues, maskValues, redactValues, stripSecrets, auditCompare, AuditCtl, auditText, CidCache, AUDIT, WATCH, PORT } from './lib.mjs';
+import { makeBridge, handle, readBody, decideWatch, ebExtra, startRetry, stNeedsDurable, SnapKeep, beatOf, decideUpdate, decideRecycle, cgLimitMB, runAfterOpen, parseSwVersion, secretValues, maskValues, redactValues, stripSecrets, auditCompare, AuditCtl, auditText, CidCache, AUDIT, WATCH, PORT } from './lib.mjs';
 import { ModeCtl } from './mode.mjs';
 import { Hub } from './stream.mjs';
 import { Mirror } from './mirror.mjs';
@@ -34,6 +34,11 @@ let ctx = null, page = null;
 let loadedAt = 0, loadedV = '', newV = '', crashed = false, busy = false;
 let fails = 0, noapps = 0, relayIP = '', stopping = false, opening = false, proto = 0;
 let beatSeen = { at: 0, running: false, pos: 0, seen: 0 }; // 감시가 본 엔진 박동 (페이지가 멈춰 답이 없으면 그대로 → 나이가 늚)
+// 🔧 v228 r5회차: 서버가 주인인데 근무를 아직 못 켬 (페이지를 연 뒤 afterOpen 이 끝나지 않음 · mode(true)·start 실패 · 켜기 확정 뒤 start 실패)
+//  pend = 그때부터 (0 = 아님) · 감시가 startRetry 로 다시 함 · 보유가 있고 2분 넘으면 폰에 eb (🆘) · 대표님 '멈춤' 은 pend 아님
+let pend = 0, startTries = 0, startLast = 0;
+const markPend = (fresh = false) => { if (!pend) pend = Date.now(); if (fresh) { startTries = 0; startLast = 0; } };
+const clearPend = () => { pend = 0; startTries = 0; startLast = 0; };
 let values = []; // 키 값 (로그에서 지우는 데만 씀)
 let masks = []; // 거울·상태·스트림에서 가릴 진짜 키만
 let tg = null; // 텔레그램 (서버 알림용, 키 파일에서)
@@ -122,7 +127,8 @@ const hub = new Hub({
   onSt: d => { snapKeep.st(d); if (stNeedsDurable(d)) durableSoon(['state', 'run']); },
   // 🔧 v228 1회차: 끄기(전부 팔기)·전환 중에는 eb 를 안 보냄 (서버가 살아서 파는 중인데 폰 🆘 가 켜져 같은 코인을 같이 팔지 않게)
   // 🔧 v228 4회차: 다시 여는 중(busy · opening)이면 안 보냄 (ebExtra · lib.mjs)
-  hbExtra: () => (ctl ? ebExtra({ trade: ctl.shouldTrade(), phaseIdle: ctl.m.phase === 'idle', qBusy: ctl.qBusy, busy, opening, alive: pageAlive(), beat: beatSeen, now: Date.now() }) : {}),
+  // 🔧 v228 r5회차: 근무를 못 켠 채(pend) 보유가 있으면 새 페이지의 running 과 상관없이 eb (hold · pend · resume)
+  hbExtra: () => (ctl ? ebExtra({ trade: ctl.shouldTrade(), phaseIdle: ctl.m.phase === 'idle', resume: !!ctl.resumeFlatten, qBusy: ctl.qBusy, busy, opening, alive: pageAlive(), beat: beatSeen, hold: holdN(), pend, now: Date.now() }) : {}),
 });
 const ctl = new ModeCtl({
   dir: LIB, flagFile: FLAG, mirror, app: appAd, log, journalFile: path.join(LIB, 'fence.jsonl'), phoneLog: PHONE_LOG,
@@ -131,7 +137,18 @@ const ctl = new ModeCtl({
   onPhone: j => onPhone(j),
   durable: () => Promise.race([durable(), wait(10e3)]), // 끄기 확정 직전: 평평한 상태를 사본에
   pageOk: () => pageAlive(), // 🔧 v228 1회차: 끄기 걸음마다 페이지가 살아 있나 (죽었으면 바로 멈춤)
+  // 🔧 v228 r5회차: 켜기 확정 뒤 근무를 못 켜면 감시가 다시 함 (전엔 아무도 안 불러 엔진이 영영 안 켜졌음)
+  onStartFail: () => { markPend(true); hub.push('alert', { k: 'start-fail', x: '서버 근무를 켜지 못했어요 · 서버가 다시 켜 봐요' }); },
+  onStarted: () => clearPend(),
 });
+
+// 🔧 v228 r5회차: 서버가 가진 보유 수 (페이지가 답 없어도 · 마지막 st → snap → 사본)
+function holdN() {
+  const p = Array.isArray(snapKeep.live?.pos) ? snapKeep.live.pos : Array.isArray(snapKeep.last?.pos) ? snapKeep.last.pos : null;
+  if (p) return p.length;
+  const st = mirror.getJSON('state');
+  return Array.isArray(st?.positions) ? st.positions.length : 0;
+}
 
 // ── 스트림 snap: 페이지 snap + runner 것 (페이지가 답 없으면 마지막 것 · 그것도 없으면 사본)
 const P = p => ({ m: p.market ?? p.m, n: p.name ?? p.n ?? String(p.market ?? p.m ?? '').replace(/^KRW-/, ''), q: +(p.qty ?? p.q) || 0, e: +(p.entry ?? p.e) || 0, s: +(p.stop ?? p.s) || 0, tg: +(p.target ?? p.tg) || 0, via: p.via || 'meet', o: Date.parse(p.openedAt) || +p.openedAt || +p.o || 0, ...(p.add ? { add: p.add } : {}) });
@@ -208,9 +225,17 @@ async function sosBeforeStart() {
 }
 
 // 페이지가 열린 뒤: 모드 알려 주기 → (켜짐) 되살리기 → 근무 · (꺼짐) 쉬기
+//  🔧 v228 r5회차: proto 가 한 번 늦어 0 이어도 3번까지 다시 · 근무를 켜면 pend 를 지움 (못 켜면 감시가 startRetry 로 다시)
+//   끄기 이어서는 근무를 못 켜도 늘 resumeOff (끝까지 팔거나 · 못 하면 끄기를 멈추고 서버가 평소 주인으로 → 감시가 근무를 다시)
 async function afterOpen() {
-  proto = await bridge.proto();
-  if (proto !== 2) { log('앱이 서버 모드(proto 2)를 몰라요 (앱 업데이트 기다림 · 서버 앱은 매매 안 함)'); return; }
+  proto = 0;
+  for (let t = 0; t < 3 && proto !== 2; t++) { if (t) await wait(2e3); proto = await bridge.proto(); }
+  if (proto !== 2) {
+    log('앱이 서버 모드(proto 2)를 몰라요 (앱 업데이트 기다림 · 서버 앱은 매매 안 함)');
+    if (!ctl.shouldTrade()) clearPend();
+    else if (ctl.resumeFlatten) ctl.resumeOff(); // 이어서 팔 수 없으면 끄기가 멈춤 → phase idle · 서버가 주인 (다시 열기·감시가 막히지 않게)
+    return;
+  }
   if (ctl.needLegacy) {
     const lease = legacyLease();
     const st = await bridge.status().catch(() => null);
@@ -220,12 +245,15 @@ async function afterOpen() {
   if (ctl.m.legacy && existsSync(path.join(LIB, 'lease.json'))) dropLegacy(); // 설치가 미리 켠 경우 (v227 주인 server)
   if (ctl.shouldTrade() && ctl.resumeFlatten) {
     // ☁️ 전부 팔고 끄기 중간에 꺼졌음 → 새 매수 없이(새 매수 멈춤 · 오토 끔) 엔진만 켜서 손절 감시 → 서버가 혼자 끝까지
-    await bridge.mode(true);
-    await restoreIfOlder();
-    await sosBeforeStart();
-    const r = await bridge.start({ run: true, auto: false, kill: true }).catch(e => ({ ok: false, msg: short(e) }));
-    if (r && r.ok === false) log('끄기 이어서: 근무를 못 켬 (' + (r.msg || '') + ') · 그래도 이어서 팖');
-    ctl.resumeOff();
+    try {
+      await bridge.mode(true);
+      await restoreIfOlder();
+      await sosBeforeStart();
+      const r = await bridge.start({ run: true, auto: false, kill: true }).catch(e => ({ ok: false, msg: short(e) }));
+      if (r && r.ok === false) log('끄기 이어서: 근무를 못 켬 (' + (r.msg || '') + ') · 그래도 이어서 팖');
+      else clearPend();
+    } catch (e) { log('끄기 이어서: 근무를 못 켬 (' + short(e) + ') · 그래도 이어서 팖'); }
+    finally { ctl.resumeOff(); }
     return;
   }
   if (ctl.shouldTrade()) {
@@ -237,10 +265,11 @@ async function afterOpen() {
     const fix = ctl.m.runFix && typeof ctl.m.runFix === 'object' ? ctl.m.runFix : null; // 멈춘 끄기가 못 되돌린 끄기 전 근무
     const run = fix || runAfterOpen(mirror.getJSON('run')); // 새 페이지의 run(엔진이 아직 안 돎 · 잠깐 멈춤 값)은 안 씀
     const r = await bridge.start(run).catch(e => ({ ok: false, msg: short(e) }));
-    if (r && r.ok === false) { log('서버 근무를 못 켬: ' + (r.msg || '')); alert('서버 근무를 켜지 못했어요 · sudo pt-srv-status', 'start-fail'); }
-    else { if (fix) ctl.save({ runFix: null }); log('☁️ 서버 모드 · 근무 이어서'); }
+    if (r && r.ok === false) { log('서버 근무를 못 켬: ' + (r.msg || '')); alert('서버 근무를 켜지 못했어요 · 서버가 다시 켜 봐요 · sudo pt-srv-status', 'start-fail'); hub.push('alert', { k: 'start-fail', x: '서버 근무를 켜지 못했어요 · 서버가 다시 켜 봐요' }); }
+    else { clearPend(); if (fix) ctl.save({ runFix: null }); log('☁️ 서버 모드 · 근무 이어서'); }
     durable().catch(() => {});
   } else {
+    clearPend(); // 꺼짐: 서버가 지킬 보유 없음 (켜기 확정이 근무를 못 켜면 onStartFail 이 다시 세움)
     await bridge.mode(false);
     await bridge.park().catch(() => null);
     if (ctl.needVerify) await ctl.reverify().catch(e => log('끄기 다시 확인 실패: ' + short(e)));
@@ -253,6 +282,7 @@ async function openPage(why) {
   if (stopping || !ctx) return;
   opening = true;
   beatSeen = beatOf(null); // 🔧 v228 4회차: 옛 페이지의 박동은 버림 (새 페이지를 감시가 읽을 때까지 eb 안 보냄)
+  markPend(true); // 🔧 v228 r5회차: 새 페이지가 근무를 켤 때까지 (못 켜면 2분 뒤 폰 🆘 · 감시가 다시)
   try {
     for (const p of ctx.pages()) await p.close().catch(() => {}); // 앱은 늘 하나
     page = null;
@@ -291,7 +321,8 @@ async function drainAndOpen(why, force) {
 
 async function reload(force) {
   if (busy) return '이미 다시 여는 중';
-  if (ctl.m.phase !== 'idle') return '서버 모드를 바꾸는 중이라 나중에';
+  // 🔧 v228 r5회차: 끄기 이어서를 아직 못 함(resumeFlatten · 파는 중 아님) 이면 다시 열기 됨 (다시 연 페이지가 이어서 함)
+  if (ctl.m.phase !== 'idle' && !ctl.resumeFlatten) return '서버 모드를 바꾸는 중이라 나중에';
   const ok = await exclusive(() => drainAndOpen(force ? '강제' : '명령', force));
   return ok ? '다시 켬' : '주문·회의 중이라 나중에';
 }
@@ -360,14 +391,32 @@ async function watch() {
     fails = st ? 0 : fails + 1;
     if (st) noapps = 0;
     const idle = st ? await bridge.idle() : false;
-    const d = decideWatch({ now: Date.now(), loadedAt, beatAt: st?.beatAt, running: !!st?.running, ready: !!st, idle, crashed, fails, noapps });
+    const hold = ctl.shouldTrade() ? holdN() : 0;
+    const d = decideWatch({ now: Date.now(), loadedAt, beatAt: st?.beatAt, running: !!st?.running, ready: !!st, idle, crashed, fails, noapps, hold });
     if (d.reload) {
-      if (d.why === 'noapp') { noapps++; if (noapps >= 3) alert(`앱이 계속 안 켜져요 (${noapps}번째). sudo pt-srv-status 로 보세요.`); }
+      if (d.why === 'noapp') {
+        noapps++; if (noapps >= 3) alert(`앱이 계속 안 켜져요 (${noapps}번째). sudo pt-srv-status 로 보세요.`);
+        if (hold > 0) hub.push('alert', { k: 'noapp', x: `서버 앱이 안 켜져 다시 열어요 (${noapps}번째) · 서버 보유 ${hold}개 손절을 지금 아무도 안 봐요` }); // 🔧 r5회차
+      }
       log(`감시: 다시 켬 (${d.why})`);
       if (flatRun) ctl.stopFlat('page'); // 끄기는 멈춤 (서버가 계속 주인) → 다시 연 페이지가 끄기 전 근무로 손절 감시
       await exclusive(() => (d.why === 'crash' ? openPage(d.why) : drainAndOpen(d.why, d.why !== 'stale')));
     } else if (d.why === 'stale-busy') log('감시: 틱 멈춤, 주문 끝나길 기다림');
+    else if (st && pend) await retryStart(st);
   } catch (e) { log('감시 오류: ' + short(e)); }
+}
+// 🔧 v228 r5회차: 서버가 주인인데 근무를 못 켠 채 (pend) → 다시 (afterOpen) · 4번 넘게 안 되면 페이지를 다시 엶
+//  엔진이 이미 돌고 모드도 켜져 있으면 (끄기 멈춤이 되돌림 · 대표님 원격 시작) 그냥 pend 를 지움
+async function retryStart(st) {
+  if (!ctl.shouldTrade()) { clearPend(); return; }
+  if (ctl.m.phase !== 'idle' && !ctl.resumeFlatten) return; // 끄기가 도는 중 (서버가 파는 중)
+  if (st.running && st.modeOn !== false && !ctl.resumeFlatten) { clearPend(); return; }
+  const r = startRetry({ pend, tries: startTries, lastTry: startLast, now: Date.now() });
+  if (!r.go) return;
+  startTries++; startLast = Date.now();
+  if (r.reopen) { log(`감시: 근무를 ${startTries - 1}번 못 켜 페이지를 다시 엶`); await exclusive(() => drainAndOpen('근무 못 켬', true)); return; }
+  log(`감시: 서버 근무 다시 켜기 (${startTries}번째)`);
+  await exclusive(() => afterOpen()).catch(e => log('근무 다시 켜기 실패: ' + short(e)));
 }
 function loopWatch() { if (!stopping) watch().finally(() => setTimeout(loopWatch, WATCH.everyMs)); }
 

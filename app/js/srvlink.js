@@ -123,7 +123,7 @@ export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.
       c.newBoot = false;
       if (typeof d.boot === 'string' && d.boot !== L.boot) { c.newBoot = !!L.boot; L.boot = d.boot; L.q = 0; }
       c.inReplay = L.head > (c.since || 0) && !!d.replay;
-      if (d.mode && typeof d.mode === 'object') L.flat = d.mode.phase === 'flatten';
+      if (d.mode && typeof d.mode === 'object') L.flat = d.mode.phase === 'flatten' && !d.mode.rs;
       try { onHi(d, { gapMs: c.prevAt ? now() - c.prevAt : 0, prevAt: c.prevAt }); } catch { /* 화면만 */ }
       return;
     }
@@ -145,7 +145,7 @@ export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.
     if (+f.at > 0) L.at = +f.at;
     saveSeq();
     // 🔧 v228 1회차: 서버가 전부 팔고 끄는 중 (phase flatten) 이면 '엔진 멈춤' 🆘 는 안 켬 (서버가 살아서 파는 중 · 폰이 같이 팔면 끄기가 꼬임)
-    { const md = f.t === 'mode' ? f.d : f.t === 'snap' ? f.d?.mode : null; if (md && typeof md === 'object' && 'phase' in md) L.flat = md.phase === 'flatten'; }
+    { const md = f.t === 'mode' ? f.d : f.t === 'snap' ? f.d?.mode : null; if (md && typeof md === 'object' && 'phase' in md) L.flat = md.phase === 'flatten' && !md.rs; } // 🔧 r5회차: rs = 서버가 끄기를 아직 못 이어 감 (파는 중 아님)
     if (f.t === 'snap') {
       // 이어 받기가 안 됨 → snap 이 지금 상태 · 끊긴 동안 일은 snap.cnt 로 요약
       c.inReplay = false; c.backlog = [];
@@ -258,6 +258,7 @@ export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.
   const api = {
     start() {
       if (L.on) return; L.on = true; L.fails = 0; L.visAt = now();
+      L.forceSnap = true; // 🔧 v228 r5회차: 보기를 다시 시작할 때마다 첫 연결은 snap (이어 받기만 하면 snapAt 0 → 끄기 버튼·보유 저장이 영영 안 됨)
       wdT = setI(watch, 1000);
       pingT = setI(() => { if (!hidden()) ping(); }, SL.pingMs);
       connect(); ping();

@@ -125,14 +125,25 @@ export function parseSwVersion(text) {
   return m ? m[1] : '';
 }
 
-export const WATCH = { staleMs: 180e3, forceMs: 600e3, noAppMs: 180e3, noAppFails: 3, noAppMaxMs: 30 * 60e3, everyMs: 30e3 };
+export const WATCH = { staleMs: 180e3, forceMs: 600e3, noAppMs: 180e3, noAppFails: 3, noAppMaxMs: 30 * 60e3, noAppHoldMaxMs: 180e3, everyMs: 30e3 };
+// 🔧 v228 r5회차: 서버가 주인인데 근무를 못 켬 (mode(true)·start 실패 · proto 가 늦음 · 끄기 이어서 못 함) → 다시 하기 (30초 → 1 → 2 → 최대 5분 · 4번 실패면 페이지를 다시 엶)
+export const START = Object.freeze({ firstMs: 30e3, maxMs: 300e3, reopenAfter: 4 });
+export function startRetry(s) {
+  if (!s?.pend) return { go: false };
+  const gap = Math.min(START.maxMs, START.firstMs * 2 ** Math.max(0, Math.min(10, (s.tries || 0) - 1)));
+  if ((s.tries || 0) > 0 && s.now - (s.lastTry || 0) < gap) return { go: false };
+  return { go: true, reopen: (s.tries || 0) >= START.reopenAfter };
+}
 
 // 🔧 v228 4회차: 폰에 보내는 엔진 멈춤 초(eb) · 서버가 페이지를 다시 여는 중(busy · opening)이거나 페이지를 못 보면 안 보냄
 //  (다시 열기 전 비우는 90초 동안은 감시가 박동을 못 읽어 eb 가 늘기만 함 → 살아서 손절 보는 서버 옆에서 폰 🆘 가 켜졌음)
 //  또 감시가 최근(freshMs)에 박동을 읽으려 했을 때만 (다시 열기가 실패해 busy 가 막 풀린 때 · 옛 박동으로 보내지 않음)
 //   읽기는 했는데 실패(페이지가 멈춤 · tried 만 새로움)면 보냄 = 진짜 멈춤
 //  s = { trade, phaseIdle, qBusy, busy, opening, alive, beat: {at, running, pos, seen, tried}, now }
-export const EB = Object.freeze({ freshMs: 75e3 });
+//  🔧 v228 r5회차: 서버가 주인이고 보유가 있는데 새 페이지가 근무를 못 켬(앱이 안 켜짐 · start·mode 실패 = pend) → 2분 넘으면 eb (그 뒤 지난 초)
+//   (전엔 새 페이지의 running 만 봐서 0 개 · 폰 칩은 초록인데 손절을 아무도 안 봄) · 대표님이 '멈춤'을 누른 건 pend 가 아님 (eb 없음)
+//   s += { hold (서버가 가진 보유 수 · 페이지 st·snap·사본), pend (근무를 못 켠 때부터 ms · 0 = 아님), resume (끄기 이어서 기다림 · phase flatten 이어도) }
+export const EB = Object.freeze({ freshMs: 75e3, unwatchedMs: 120e3 });
 // 🔧 v228 5회차: st 가 eq(자산 추정)만 바꿨으면 백업(state·run) 다시 안 씀
 export const stNeedsDurable = d => !!d && typeof d === 'object' && Object.keys(d).some(k => k !== 'eq');
 // 🔧 v228 6회차: 페이지가 죽었을 때 스트림 snap 이 몇 시간 전 보유를 보내지 않게
@@ -151,6 +162,9 @@ export class SnapKeep {
 }
 export function ebExtra(s) {
   const b = s?.beat || {};
+  if (s?.trade && (s.phaseIdle || s.resume) && !s.qBusy && !s.busy && !s.opening && s.alive && +s.hold > 0 && +s.pend > 0 && s.now - s.pend > EB.unwatchedMs) {
+    return { eb: Math.max(0, (s.now - s.pend) / 1e3) };
+  }
   if (!s?.trade || !s.phaseIdle || s.qBusy || s.busy || s.opening || !s.alive) return {};
   if (!b.running || !(b.pos > 0) || !(b.at > 0) || !(b.seen > 0)) return {};
   if (s.now - Math.max(+b.seen || 0, +b.tried || 0) > EB.freshMs) return {};
@@ -160,13 +174,14 @@ export function ebExtra(s) {
 export const beatOf = (st, now = Date.now()) => ({ at: +st?.beatAt || 0, running: !!st?.running, pos: Array.isArray(st?.positions) ? st.positions.length : 0, seen: now });
 
 // 감시: 지금 페이지를 다시 열어야 하나
-// s = { now, loadedAt, beatAt, running, ready, idle, crashed, fails (연속으로 앱이 답 안 한 횟수), noapps (앱 없음으로 다시 연 횟수) }
+// s = { now, loadedAt, beatAt, running, ready, idle, crashed, fails (연속으로 앱이 답 안 한 횟수), noapps (앱 없음으로 다시 연 횟수), hold (서버가 주인일 때 보유 수) }
 export function decideWatch(s) {
   if (s.crashed) return { reload: true, why: 'crash' };
   const now = s.now, since = now - (s.loadedAt || 0);
   if (!s.ready) {
     // 한두 번 답이 늦은 건 넘김 (바쁠 때) · 계속 안 되면 다시 엶 · 앱 없음이 되풀이되면 점점 늦게 (3분 → 최대 30분)
-    const wait = Math.min(WATCH.noAppMaxMs, WATCH.noAppMs * 2 ** Math.max(0, Math.min(10, s.noapps || 0)));
+    //  🔧 v228 r5회차: 서버 보유가 있으면(hold) 3분을 넘기지 않음 (손절을 아무도 안 보는 중)
+    const wait = Math.min(s.hold > 0 ? WATCH.noAppHoldMaxMs : WATCH.noAppMaxMs, WATCH.noAppMs * 2 ** Math.max(0, Math.min(10, s.noapps || 0)));
     if (since > wait && (s.fails || 0) >= WATCH.noAppFails) return { reload: true, why: 'noapp' };
     return { reload: false, why: 'loading' };
   }
