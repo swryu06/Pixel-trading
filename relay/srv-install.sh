@@ -45,7 +45,16 @@ if [ -z "${PT_INST_BG:-}" ]; then
   exec >>"$INSTLOG" 2>&1  # 표준 입력은 그대로 (curl | bash 는 스크립트를 입력으로 읽음)
 fi
 # 끝날 때: 🔧 v228 4회차 다시 켜기 전에 멈춘 새 매수를 되돌림 (다시 켜지 못하고 멈춘 경우) → 화면 따라 보기 끝 → 잠금 풀기
+# 🔧 v228 r4회차: 감시 타이머 (pt-srv-status --probe · /ping) 는 /ping 이 있는 프로그램(srv-5 이상)이 깔려 있을 때만 켜 둠
+WATCH_ON=''
+pt_watch_on() { systemctl enable --now pt-srv-watch.timer >/dev/null 2>&1 || echo "⚠ 감시 타이머를 못 켰어요 (서버는 그대로 돎)"; WATCH_ON=1; }
+pt_watch_fix() {  # 새 프로그램이 답하기 전에 끝남: 지금 깔린 프로그램이 예전 것(ptSrvVer srv-5 아래 · 없음)이면 감시를 끔
+  [ -n "${WATCH_ON:-}" ] && return 0
+  if [ -f "${DIR:-/opt/pt-srv}/package.json" ] && grep -Eq '"ptSrvVer": *"srv-([5-9]|[1-9][0-9])' "${DIR:-/opt/pt-srv}/package.json"; then return 0; fi
+  systemctl disable --now pt-srv-watch.timer >/dev/null 2>&1 || true
+}
 pt_exit() {
+  pt_watch_fix || true
   if command -v srv_unhold >/dev/null 2>&1; then srv_unhold || true; fi
   if [ -n "${TAILP:-}" ]; then sleep 2; kill "$TAILP" 2>/dev/null || true; fi
   [ -n "${PT_LOCKD:-}" ] && rm -rf "$PT_LOCKD"; true
@@ -432,7 +441,8 @@ WantedBy=timers.target
 UNIT
 systemctl daemon-reload
 systemctl enable pt-srv.service >/dev/null 2>&1
-systemctl enable --now pt-srv-watch.timer >/dev/null 2>&1 || echo "⚠ 감시 타이머를 못 켰어요 (서버는 그대로 돎)"
+# 🔧 v228 r4회차: 감시 타이머는 새 프로그램(srv-5.1 · /ping 있음)이 답한 뒤에만 켬 (pt_watch_on) · 예전(v227·v226) 프로그램은 /ping 이 없어
+#  설치가 중간에 멈추면(보유 0 기다림·되돌림) 보유를 가진 예전 주인을 3분마다 다시 켜게 됨 → 그때는 끔 (pt_exit → pt_watch_fix)
 
 # ☁️ v228 보안 업데이트만 자동 (자동 다시 시작은 안 함 · 크롬·node·Caddy 는 빼고) · 다시 시작이 필요하면 서버가 텔레그램으로 알림
 if [ "$PKG" = apt ]; then
@@ -522,12 +532,14 @@ if [ -z "$OK" ]; then
   # 🔁 v227 반복 검사 4: 예전 프로그램이 있으면 되돌려 켬 (손절이 오래 비지 않게)
   if [ -d "$DIR/.prev" ] && [ -f "$DIR/.prev/runner.mjs" ]; then
     for f in $PT_FILES node_modules; do if [ -e "$DIR/.prev/$f" ]; then rm -rf "$DIR/$f"; mv "$DIR/.prev/$f" "$DIR/$f"; fi; done
+    pt_watch_fix  # 예전(v227·v226) 프로그램이면 감시를 끔 (/ping 이 없어 3분마다 다시 켜지 않게)
     systemctl restart pt-srv
     echo "예전 서버 프로그램으로 되돌려 다시 켰어요 · 'sudo pt-srv-status' 로 확인하세요"
   fi
   exit 1
 fi
 rm -rf "$DIR/.prev"
+pt_watch_on  # 🔧 v228 r4회차: 새 프로그램이 답한 뒤에만 감시를 켬
 # 🔁 v227 반복 검사 5: 지금 도는 프로그램의 Playwright 를 크롬 목록(.links)에 적어 둠 (다음 설치의 정리가 이 크롬을 지우지 않게) → 그 뒤 예전 크롬만 정리
 if PWP="$DIR/node_modules/playwright-core" && [ -d "$PWP" ] && [ -d "$DIR/browsers" ]; then
   mkdir -p "$DIR/browsers/.links"

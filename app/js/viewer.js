@@ -533,7 +533,9 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     const o = loadOn(ls);
     if (!o.on || (sid && sid !== '?' && o.sid !== sid)) saveOn({ ...keepH(o), ...(o.offing ? { offing: o.offing, offAt: o.offAt } : {}), on: true, sid: sid || o.sid || '?' }, ls); // pt.srvOn 이 먼저 (끄는 중이었으면 그대로)
     // 🔧 v228 2회차: 이 페이지가 서버 상태(snap)를 아직 못 받았으면 마지막으로 받은 서버 보유로 시작 (🆘 카드용 · snap 이 오면 바뀜)
-    if (!V.M.snapAt) { const c = loadSrvPos(ls, sid); V.M = { ...V.M, pos: c ? c.pos : [], cachedAt: c ? +c.at || 0 : 0 }; }
+    // 🔧 v228 r4회차: 같은 페이지에서 다시 켬 (나왔다 다시 들어옴) → 지난번 서버 상태(snap)를 지금 것처럼 쓰지 않음 · 첫 snap 전까지 '모름 / 마지막으로 받은'
+    V.M = { pos: [], run: {}, day: {}, mode: {} };
+    { const c = loadSrvPos(ls, sid); V.M = { ...V.M, pos: c ? c.pos : [], cachedAt: c ? +c.at || 0 : 0 }; }
     V.on = true; V.sid = sid; V.stale = null; V.offMsg = ''; V.orphan = null; V.unk = 0; woke(now()); V.fenceAt = now(); V.jLocal = null; V.sellOn = false;
     S.setLeaseHold('srv'); try { S.storeIssue.switchHold = 0; } catch { /* 그대로 */ }
     try { engine.stop(); } catch { /* 그대로 */ }
@@ -618,6 +620,8 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     const o = loadOn(ls);
     const fence = cfg().relayIP && (ver === 'srv-5.1' || (o.arming && !o.on)) ? await fenceNow(cfg(), { fetchImpl, du }) : null;
     const rule = bootRule({ relayIP: cfg().relayIP, ver, fence, srvOn: o });
+    // 🔧 v228 r4회차: 켜기 답을 잃고 앱이 꺼졌다가 펜스 on 으로 다시 열림 → armView 와 같은 길 (handed 표시를 남김 · 끌 때 넘긴 보유를 이 폰 보유로 되살리지 않음)
+    if (rule === 'viewer' && o.arming && !o.on) { armView(o.arming); return 'viewer'; }
     if (rule === 'viewer') { enter(o.sid || o.arming || '?'); return 'viewer'; }
     if (rule === 'arming') { V.armP = armingBoot(o.arming); return 'arming'; } // 🔧 v228 r3회차: 팔기만으로 시작 (보유 감시는 이 폰이 계속) · 확인되면 보기만 또는 주인 // 끄는 중(offing)이었으면 watch 가 5초마다 확인
     if (rule === 'resolveOff') {
