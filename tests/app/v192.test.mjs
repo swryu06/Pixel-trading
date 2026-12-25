@@ -68,7 +68,7 @@ test('🔧 도현 빼기 + 다인 못 봄 (규칙 전 · ⚙ 다인 끔 · ⚙ �
 
 test('🔧 다인 못 봄 + 승우 한도 다 씀 → zocap 으로 멈춤 (토론·승우·도현 안 부름)', async () => {
   mem.clear();
-  S.save('zoCap', { d: Z.kstDay(Date.now()), n: 40 });
+  S.save('zoCap', { d: Z.kstDay(Date.now()), n: 80 }); // 🔧 v226.33 기본 한도 80
   const llm = fakeLLM({}, PICKS);
   const r = await runResearch(llm, ctx(null), io());
   assert.ok(!llm.calls.some(w => ['ZEN', 'BULL', 'BEAR', 'ACE', 'BLITZ'].includes(w)), llm.calls.join(','));
@@ -175,6 +175,6 @@ test('💸 다인 못 봄(도현도 없음) → ⭐ 지름길 없음 (🚩 선�
 });
 
 test('📦 v192: 서비스 워커 pt-v198 · README v192', () => {
-  assert.match(read('app/sw.js'), /^const V = 'pt-v226.32';$/m);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228.4';$/m);
   const md = read('app/README.md'); assert.match(md, /## 🔧 v192 도현 빼기 버그 고침/); assert.match(md, /서비스 워커 `pt-v192`/); assert.match(md, /\*\*v192\*\*/);
 });

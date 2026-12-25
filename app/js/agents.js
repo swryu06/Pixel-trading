@@ -1005,7 +1005,7 @@ export async function runResearch(llm, ctx, io) {
     }
     // 🧑‍⚖️ v191 승우 하루 한도: 다 썼으면 다인 '확실' 후보만 (아니면 토론도 안 함 · AI 아낌)
     if (zx) {
-      const c0 = capRead(), s0 = zoc && a0.act === 'B' && zoSure(a0.ip);
+      const c0 = capRead(Date.now(), ctx.cfg), s0 = zoc && a0.act === 'B' && zoSure(a0.ip);
       if (!capOk(c0, s0)) {
         io.say('ACE', `🧑‍⚖️ ${pick.name}: 오늘 승우 결재 ${c0.n}/${c0.max}번을 다 써서 다인 '확실' 후보만 봐요 → 이 후보는 안 봄 (승우 한도 · 다인 확실 아님 · 토론 안 함)`);
         if (zoc) markAudit(a0, { cap: 1 });
@@ -1177,7 +1177,7 @@ export async function runResearch(llm, ctx, io) {
     if (zx) {
       zoAz = zoc ? a0 : null; zoSure1 = zoc && a0.act === 'B' && zoSure(a0.ip);
       zi.ia = zoc ? a0.act : null; if (zoSure1) zi.s = 1;
-      const c1 = capRead();
+      const c1 = capRead(Date.now(), ctx.cfg);
       if (!capOk(c1, zoSure1)) { // 같은 회의 앞 후보가 마지막 한 번을 썼을 때
         io.say('ACE', `🧑‍⚖️ ${pick.name}: 오늘 승우 결재 ${c1.n}/${c1.max}번을 다 써서 안 봐요 (승우 한도 · 다인 확실 아님)`);
         if (zoc) markAudit(a0, { cap: 1 });

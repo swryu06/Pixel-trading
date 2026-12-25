@@ -1,14 +1,20 @@
 #!/bin/sh
 # 🔑 24시간 매매 서버에 키 넣기:  sudo pt-keys
-# 입력한 글자는 화면에 안 보입니다. 비워 두고 Enter 를 누르면 예전 값을 그대로 둡니다.
-# 키는 /etc/pt-srv/secrets.json (pt-srv 만 읽기, 600) 에만 저장됩니다. 화면·로그에 절대 안 나옵니다.
+# 입력한 글자는 화면에 안 보입니다. 비워 두고 Enter 를 누르면 예전 값을 그대로 둡니다. Claude·텔레그램은 '-' 를 넣으면 지웁니다.
+# 키는 /etc/pt-srv/secrets.json (pt-srv 만 읽기, 600) 에 저장되고, 서버 앱 저장소(/var/lib/pt-srv, pt-srv 만 · 700)에도 들어갑니다.
+# 화면·로그·상태 응답에는 절대 안 나옵니다.
 set -eu
 F=/etc/pt-srv/secrets.json
 [ "$(id -u)" = 0 ] || { echo "sudo pt-keys 로 돌려 주세요"; exit 1; }
 id pt-srv >/dev/null 2>&1 || { echo "먼저 서버 설치 스크립트(srv-install.sh)를 돌려 주세요"; exit 1; }
+# 🔧 리허설 2회차(업그레이드): README '서버 모드 지우기' 뒤에는 pt-srv 사용자·이 도구는 남고 /etc/pt-srv 만 없음 → 영어 node 오류(ENOENT) 대신 알려 줌
+[ -d /etc/pt-srv ] || { echo "☁️ 서버 모드가 깔려 있지 않아요 (지웠거나 아직 설치 전) → 쓰려면 먼저 설치 한 줄: curl -fsSL https://swryu06.github.io/Pixel-trading/relay/srv-install.sh | sudo bash"; exit 1; }
 command -v node >/dev/null 2>&1 || { echo "node 가 없습니다. 설치 스크립트를 다시 돌려 주세요"; exit 1; }
 
-trap 'stty echo </dev/tty 2>/dev/null || true' EXIT INT TERM
+# Ctrl-C 면 바로 그만 (글자 보이기는 되돌림) · 아무것도 저장 안 함
+TMP=''  # (환경 변수 TMP 를 쓰지 않게 비움)
+trap 'stty echo 2>/dev/null </dev/tty || true' EXIT
+trap 'stty echo 2>/dev/null </dev/tty || true; [ -z "$TMP" ] || rm -f "$TMP" || true; printf "\n그만둠 (저장 안 함)\n" 2>/dev/null >/dev/tty || true; exit 130' INT TERM
 ANS=''
 ask() {
   printf '%s: ' "$1" >/dev/tty
@@ -19,11 +25,11 @@ ask() {
 }
 
 echo "빗썸 키 넣기 (글자가 안 보여도 입력되고 있어요)"
-ask "1/5 빗썸 Access Key";  PT_K_bithumbKey=$ANS
-ask "2/5 빗썸 Secret Key";  PT_K_bithumbSecret=$ANS
-ask "3/5 Claude API 키 (없으면 Enter)"; PT_K_claudeKey=$ANS
-ask "4/5 텔레그램 봇 토큰 (없으면 Enter)"; PT_K_tgToken=$ANS
-ask "5/5 텔레그램 채팅 ID (없으면 Enter)"; PT_K_tgChat=$ANS
+ask "1/5 빗썸 Access Key (다시 할 땐 그대로면 Enter)";  PT_K_bithumbKey=$ANS
+ask "2/5 빗썸 Secret Key (다시 할 땐 그대로면 Enter)";  PT_K_bithumbSecret=$ANS
+ask "3/5 Claude API 키 (폰 앱에 쓰던 키 · 서버가 회의하고 새로 사려면 꼭 · 예전 것 그대로면 Enter · 지우려면 -)"; PT_K_claudeKey=$ANS
+ask "4/5 텔레그램 봇 토큰 (없으면 Enter · 지우려면 - · 🔁 서버가 매매하는 동안 매매·손절 알림을 받으려면 꼭)"; PT_K_tgToken=$ANS
+ask "5/5 텔레그램 채팅 ID (없으면 Enter · 지우려면 -)"; PT_K_tgChat=$ANS
 PT_K_relayKey=$(cat /etc/pt-relay/key 2>/dev/null || true)
 export PT_K_bithumbKey PT_K_bithumbSecret PT_K_claudeKey PT_K_tgToken PT_K_tgChat PT_K_relayKey
 ANS=''
@@ -31,35 +37,156 @@ ANS=''
 umask 077
 TMP="$F.tmp.$$"
 # 값은 환경 변수로만 넘김 (명령줄 ps 에 안 보이게) · 예전과 같으면 종료 코드 3 (서버를 건드리지 않음)
-PT_F="$F" PT_TMP="$TMP" node -e '
-const fs = require("fs");
+# 🧰 빗썸 키 확인: 잔고 조회(읽기만) 한 번 · 키가 틀리면 저장 안 함 (종료 코드 4) · 허용 IP 문제·연결 문제는 알려 주고 저장
+PT_IP=$(cat /var/lib/pt-relay/ip 2>/dev/null | tr -cd '0-9.' | head -c 15) PT_F="$F" PT_TMP="$TMP" node -e '
+(async () => {
+const fs = require("fs"), crypto = require("crypto");
 const F = process.env.PT_F, TMP = process.env.PT_TMP;
 let old = {};
 try { old = JSON.parse(fs.readFileSync(F, "utf8")) || {}; } catch {}
-const out = {};
+const out = {}, warn = [];
 for (const k of ["bithumbKey", "bithumbSecret", "claudeKey", "tgToken", "tgChat", "relayKey"]) {
-  const v = String(process.env["PT_K_" + k] || "").trim();
+  let v = String(process.env["PT_K_" + k] || "").trim();
+  if (v === "-" && (k === "claudeKey" || k === "tgToken" || k === "tgChat")) continue; // 🔧 리허설: 넣었던 Claude·텔레그램 키 지우기
+  // 🔧 리허설 3회차 fresh24: 텔레그램 모양 확인 (전에는 아무 글이나 저장 → 상태는 "텔레그램: 있음" 인데 앱은 모양이 틀린 토큰·채팅 ID 를 조용히 안 씀 → 서버가 매매하는 동안 손절 알림이 안 감)
+  //  BotFather 안내문째 붙여 넣으면 토큰만 꺼냄 (앱 notify.js tgTok 과 같은 모양) · 모양이 틀리면 이번 값은 저장 안 함 (예전 값 그대로)
+  if (v && k === "tgToken") { const m = v.match(/\d{5,}:[A-Za-z0-9_-]{30,}/); if (m) v = m[0]; else { warn.push("⚠ 텔레그램 봇 토큰 모양이 아니에요 (예: 123456789:AAH…) · 이번 값은 저장 안 함\n   → BotFather 가 준 토큰을 다시 복사해 sudo pt-keys (나머지 칸은 Enter)"); v = ""; } }
+  if (v && k === "tgChat" && !/^-?\d{3,}$/.test(v)) { warn.push("⚠ 텔레그램 채팅 ID 는 숫자예요 (예: 123456789) · 이번 값은 저장 안 함\n   → 폰 앱 ⚙ 텔레그램 「채팅 찾기」 로 찾은 숫자를 sudo pt-keys 에 (나머지 칸은 Enter)"); v = ""; }
   if (v) out[k] = v; else if (typeof old[k] === "string" && old[k]) out[k] = old[k];
+  // 예전에 모양 확인 없이 저장된 틀린 텔레그램 값은 버림 (남겨 두면 상태가 계속 "텔레그램: 있음")
+  if (k === "tgToken" && out[k] && !/^\d{5,}:[A-Za-z0-9_-]{30,}$/.test(out[k])) { delete out[k]; warn.push("⚠ 예전에 넣은 텔레그램 봇 토큰 모양이 틀려 지웠어요 (그동안 알림이 안 갔어요)\n   → BotFather 가 준 토큰을 다시 복사해 sudo pt-keys (나머지 칸은 Enter)"); }
+  if (k === "tgChat" && out[k] && !/^-?\d{3,}$/.test(out[k])) { delete out[k]; warn.push("⚠ 예전에 넣은 텔레그램 채팅 ID 가 숫자가 아니라 지웠어요 (그동안 알림이 안 갔어요)\n   → 폰 앱 ⚙ 텔레그램 「채팅 찾기」 숫자를 sudo pt-keys 에 (나머지 칸은 Enter)"); }
 }
 if (!out.bithumbKey || !out.bithumbSecret) { console.error("빗썸 Access Key 와 Secret Key 는 꼭 필요합니다. 다시 돌려 주세요."); process.exit(2); }
-const same = JSON.stringify(out) === JSON.stringify(old);
+let same = JSON.stringify(out) === JSON.stringify(old);
+const b64 = x => Buffer.from(x).toString("base64url");
+let chk = "", bad = false, vok = false, why = "", nxt = "";
+try {
+  const head = b64(JSON.stringify({ alg: "HS256", typ: "JWT" })), body = b64(JSON.stringify({ access_key: out.bithumbKey, nonce: crypto.randomUUID(), timestamp: Date.now() }));
+  const sig = crypto.createHmac("sha256", out.bithumbSecret).update(head + "." + body).digest("base64url");
+  const r = await fetch((process.env.PT_BITHUMB_URL || "https://api.bithumb.com") + "/v1/accounts", { headers: { accept: "application/json", authorization: "Bearer " + head + "." + body + "." + sig }, signal: AbortSignal.timeout(10e3) });
+  let j = null; try { j = await r.json(); } catch {}
+  const name = String(j?.error?.name || "").slice(0, 40), msg = String(j?.error?.message || "");
+  if (r.ok) { vok = true; chk = "✅ 빗썸 키 확인됨 (잔고 조회 OK)"; }
+  else if (/ip/i.test(name + " " + msg)) { why = "빗썸 허용 IP 에 이 서버 IP" + (process.env.PT_IP ? " (" + process.env.PT_IP + ")" : "") + " 가 없음 · " + name; nxt = "빗썸 → API 관리 → 새 키의 허용 IP 에 " + (process.env.PT_IP || "서버 IP") + " 를 넣은 뒤 sudo pt-keys 1·2번 칸에 새 키를 다시"; chk = "⚠ 빗썸 허용 IP 에 이 서버 IP" + (process.env.PT_IP ? " (" + process.env.PT_IP + ")" : "") + " 가 없어요 (" + name + ") · 키는 저장함\n   → 빗썸 → API 관리 → 허용 IP 에 넣은 뒤 sudo pt-keys (Enter 만 5번) 로 다시 확인"; } // 🔧 리허설 2: 무슨 IP · 다음 할 일
+  else if (r.status === 401 || r.status === 403) {
+    // 🔧 설치 리허설 4회차 fresh24: Enter 만 눌러 저장된 키가 틀렸을 때 ❌ 다음에 ⚠ 지금 저장된… · 마지막 줄 ✅ 키 그대로 로 끝나 괜찮은 것처럼 보였음 → 한 줄 ❌ + 마지막도 ❌
+    if (!same) { console.error("❌ 빗썸 키가 틀렸어요 (" + (name || r.status) + "). 빗썸 API 관리에서 Access·Secret 을 다시 복사해 sudo pt-keys 를 다시 돌려 주세요."); process.exit(4); }
+    bad = true;
+    chk = "❌ 지금 서버에 저장된 빗썸 키가 틀렸어요 (" + (name || r.status) + ") · 이 키로는 서버가 매매 못 해요\n   → 빗썸 API 관리에서 Access·Secret 을 다시 복사해 sudo pt-keys 1·2번 칸에 넣어 주세요";
+  } else { why = "빗썸 " + r.status + " · 확인 못 함"; chk = "⚠ 빗썸 키를 확인 못 함 (빗썸 " + r.status + ") · 저장은 함\n   → 빗썸이 잠깐 바쁠 수 있어요 · 5분 뒤 sudo pt-keys (Enter 만 5번) 로 다시 확인"; } // 🔧 리허설 fresh24(2): 다음 할 일
+} catch { why = "빗썸에 연결이 안 돼 확인 못 함"; chk = "⚠ 빗썸에 연결이 안 돼 키를 확인 못 함 · 저장은 함\n   → 빗썸이 잠깐 안 되거나 서버 인터넷 문제예요 (허용 IP 문제면 빗썸이 답을 해요 · 이건 답이 없음) · 5분 뒤 sudo pt-keys (Enter 만 5번) · 계속이면 이 화면을 캡처해 보여 주세요"; } // 🔧 설치 리허설 고침 4: 연결 실패는 허용 IP 탓이 아님
+// 🔧 리허설 5회차 upgrade: ☁️ 서버 모드 켜짐(서버가 매매 · 보유의 손절을 냄)에 확인 안 된 새 빗썸 키(허용 IP 없음 · 빗썸 답 없음)를 저장하면
+//  서버가 바로 새 키로 바꿔 손절·매도 주문이 빗썸에서 막힐 수 있었음 (예전 키는 잘 되던 것) → 새 빗썸 키는 저장 안 함 · 예전 키로 계속 (텔레그램·Claude 칸은 그대로 저장)
+let kept = false;
+const onF = (() => { try { return fs.existsSync(process.env.PT_FLAG || "/var/lib/pt-fence/mode-on"); } catch { return false; } })();
+if (!vok && onF && old.bithumbKey && old.bithumbSecret && (out.bithumbKey !== old.bithumbKey || out.bithumbSecret !== old.bithumbSecret)) {
+  out.bithumbKey = old.bithumbKey; out.bithumbSecret = old.bithumbSecret; kept = true;
+  chk = "❌ 새 빗썸 키를 저장하지 않았어요 (" + why + ")\n   ☁️ 서버 모드가 켜져 있어 확인 안 된 키로 바꾸면 서버의 손절·매도 주문이 막힐 수 있어요 → 지금은 예전 빗썸 키로 계속 매매\n   → " + (nxt || "5분 뒤 sudo pt-keys 1·2번 칸에 새 키를 다시 (빗썸이 답할 때 확인하고 바꿔요)");
+}
+console.log(chk);
+for (const w of warn) console.log(w);
+// 🔧 리허설 3회차 fresh24: 텔레그램이 있으면 시험 메시지 한 번 (토큰·채팅 ID 가 맞는지 · 틀려도 저장은 함 · 값은 화면에 안 나옴)
+if (out.tgToken && out.tgChat) {
+  try {
+    const r = await fetch((process.env.PT_TG_URL || "https://api.telegram.org") + "/bot" + out.tgToken + "/sendMessage", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chat_id: out.tgChat, text: "✈️ 픽셀 트레이딩 서버 알림 시험 (sudo pt-keys)" }), signal: AbortSignal.timeout(10e3) });
+    if (r.ok) console.log("✅ 텔레그램 시험 메시지 보냄 → 폰 텔레그램에 왔는지 확인");
+    else if (r.status === 401 || r.status === 404) console.log("⚠ 텔레그램 봇 토큰이 틀려요 (" + r.status + ") · 저장은 함 → 알림이 안 가요\n   → BotFather 가 준 토큰을 다시 복사해 sudo pt-keys (나머지 칸은 Enter)");
+    else if (r.status === 400 || r.status === 403) console.log("⚠ 텔레그램 채팅 ID 가 틀리거나 봇에게 먼저 말을 안 걸었어요 (" + r.status + ") · 저장은 함 → 알림이 안 가요\n   → 텔레그램에서 봇에게 아무 말이나 보낸 뒤 sudo pt-keys (Enter 만 5번) · 그래도면 폰 앱 ⚙ 텔레그램 「채팅 찾기」 숫자로");
+    else console.log("⚠ 텔레그램 시험 메시지 실패 (" + r.status + ") · 저장은 함 → 5분 뒤 sudo pt-keys (Enter 만 5번) 로 다시 시험");
+  } catch { console.log("⚠ 텔레그램에 연결이 안 돼 시험 메시지를 못 보냄 · 저장은 함 → 5분 뒤 sudo pt-keys (Enter 만 5번) 로 다시 시험"); }
+}
+if (kept) same = JSON.stringify(out) === JSON.stringify(old);
 fs.writeFileSync(TMP, JSON.stringify(out), { mode: 0o600 });
 const has = k => out[k] ? "있음" : "없음";
 console.log(`저장: 빗썸 키 있음 · Claude ${has("claudeKey")} · 텔레그램 ${out.tgToken && out.tgChat ? "있음" : "없음"}${same ? " (예전과 같음)" : ""}`);
-if (same) process.exit(3);
+if (!out.claudeKey) console.log("⚠ Claude 키가 없어 서버가 회의를 못 해요 → 새로 사지 않아요 (보유 관리만). sudo pt-keys 를 다시 해서 3 에 넣어 주세요");
+if (!(out.tgToken && out.tgChat)) console.log("⚠ 텔레그램이 없어 서버가 매매하는 동안(폰이 꺼진 동안) 매매·손절 알림이 안 가요");
+process.exit(kept ? (same ? 7 : 8) : same ? (bad ? 5 : 3) : 0);
+})();
 ' && SAME=0 || SAME=$?
-case "$SAME" in 0|3) ;; *) rm -f "$TMP"; exit 1 ;; esac
+# 5 = 예전과 같은데 저장된 빗썸 키가 틀림 (3 과 같게 하되 마지막 줄도 ❌)
+# 7·8 = 새 빗썸 키를 확인 못 해 예전 키를 남김 (☁️ 서버 모드 켜짐) · 7 은 나머지도 그대로 · 8 은 텔레그램·Claude 만 바뀜
+KEPT=''; [ "$SAME" = 7 ] && { SAME=3; KEPT=1; }; [ "$SAME" = 8 ] && { SAME=0; KEPT=1; }
+BADK=''; [ "$SAME" = 5 ] && { SAME=3; BADK=1; }
+case "$SAME" in 0|3) ;; 4) rm -f "$TMP"; exit 4 ;; *) rm -f "$TMP"; exit 1 ;; esac
 chown pt-srv:pt-srv "$TMP"
 chmod 600 "$TMP"
 mv -f "$TMP" "$F"
 unset PT_K_bithumbKey PT_K_bithumbSecret PT_K_claudeKey PT_K_tgToken PT_K_tgChat PT_K_relayKey
 
-if [ "$SAME" = 3 ]; then echo "✅ 키 그대로 · 서버는 건드리지 않음"; exit 0; fi
-# 서버가 켜져 있으면 끄지 않고 키만 다시 읽힘 (주문 중에 끊기지 않게) · 안 되면 다시 켬
-TOK=$(cat /etc/pt-srv/srv-token 2>/dev/null || true)
-if systemctl is-active --quiet pt-srv && curl -fsS --max-time 40 -X POST -H 'content-type: application/json' -H "X-PT-Srv: $TOK" -d '{"cmd":"keys"}' http://127.0.0.1:8790/cmd 2>/dev/null | grep -q '키 다시 읽음'; then
-  echo "✅ 키 저장 · 서버가 새 키를 읽음. 'sudo pt-srv-status' 로 확인하세요."
-else
-  systemctl restart pt-srv
-  echo "✅ 키 저장 · 서버 다시 켬. 1분 뒤 'sudo pt-srv-status' 로 확인하세요."
+# 🔧 리허설 fresh24(2): 서버 설치가 아직 돌고 있으면(SSH 가 끊겨 뒤에서 도는 중 · 다시 접속해 README 5번을 함) 서버 프로그램을 건드리지 않음
+#  (전에는 '서버 앱이 답이 없어 → pt-srv-stop --reboot' 이나 '아직 안 깔렸어요 → 설치 다시' 로 안내 → 재부팅하면 설치가 끊김)
+#  설치가 끝나며 서버 프로그램을 켤 때 이 키를 읽음 · 잠금은 srv-install.sh 와 같은 파일 (flock · 없으면 폴더)
+IL=/var/log/pt-srv-install.lock; INST=''
+if [ -e "$IL" ] && command -v flock >/dev/null 2>&1; then flock -n "$IL" true 2>/dev/null || INST=1
+elif [ -f "$IL.d/pid" ] && kill -0 "$(cat "$IL.d/pid" 2>/dev/null)" 2>/dev/null; then INST=1; fi
+if [ -n "$INST" ]; then
+  echo "✅ 키 저장 · ⏳ 서버 설치가 아직 돌고 있어요 (SSH 가 끊겨도 계속돼요) → 설치가 ✅ 로 끝나면 서버가 이 키를 읽어요"
+  echo "   결과 보기: sudo tail -n 40 /var/log/pt-srv-install.log · ✅ 면 1~2분 뒤 sudo pt-srv-status · ❌ 로 끝나면 설치를 다시 돌린 뒤 sudo pt-keys (Enter 만 5번)"
+  exit 0
 fi
+
+# 🔁 v227 반복 검사 7: 서버 프로그램이 아직 안 깔렸으면(첫 설치가 중간에 끊김) 영어 오류 대신 알려 줌 (키는 저장됨)
+rs() {
+  # 🔧 리허설 fresh22: 서비스는 있어도 프로그램 파일이 없으면(첫 설치가 옮기기 전에 끊김) 다시 켜도 안 켜짐 → '다시 켬' 대신 설치 다시
+  if systemctl cat pt-srv.service >/dev/null 2>&1 && [ -f /opt/pt-srv/runner.mjs ]; then systemctl restart pt-srv; return 0; fi
+  echo "✅ 키 저장 · ⚠ 서버 프로그램(pt-srv)이 아직 안 깔렸어요 (설치가 중간에 끊겼을 수 있음)."
+  echo "   설치 결과 보기: sudo tail -n 40 /var/log/pt-srv-install.log → 설치를 다시 돌린 뒤 sudo pt-srv-status"
+  exit 1
+}
+# 저장된 빗썸 키가 틀리면 아래 '✅ 키 그대로' 대신 '⚠' · 마지막 줄에 다시 ❌ (서버 프로그램 켜기·키 읽히기는 그대로 · 빗썸 시계 문제 등으로 잘못 나온 401 일 수도)
+OKS='✅'
+if [ -n "$KEPT" ]; then
+  OKS='⚠'
+  trap 'stty echo 2>/dev/null </dev/tty || true; echo "❌ 새 빗썸 키는 저장 안 함 · 예전 빗썸 키로 계속 (위 → 를 한 뒤 sudo pt-keys 1·2번 칸에 새 키를 다시)"' EXIT
+fi
+if [ -n "$BADK" ]; then
+  OKS='⚠'
+  trap 'stty echo 2>/dev/null </dev/tty || true; echo "❌ 빗썸 키가 틀린 채예요 → 빗썸 API 관리에서 Access·Secret 을 새로 복사해 sudo pt-keys 에 다시 넣어 주세요"' EXIT
+fi
+if [ "$SAME" = 3 ]; then
+  # 🔁 v227 반복 검사 4: 키는 그대로여도 서버 앱에 한 번 더 읽힘 (지난번에 앱이 답이 없어 못 읽었을 수 있음) · 서버 프로그램은 다시 켜지 않음
+  KT=$(cat /etc/pt-srv/srv-token 2>/dev/null || true); R=''
+  # 🔧 리허설 2회차(업그레이드): 서버 프로그램이 꺼져 있으면(pt-srv-stop · --force 뒤) '답이 없어 · 1~2분 뒤 다시' 가 아니라 켬
+  #  (꺼진 채로는 아무도 손절을 안 봄 · 켜지면 키를 읽고 서버 모드가 켜져 있으면 이어서 매매) · 프로그램이 없으면 rs 가 '설치 다시'
+  if ! systemctl is-active --quiet pt-srv; then
+    rs
+    echo "$OKS 키 그대로 · 꺼져 있던 서버 프로그램을 켰어요 (켜질 때 키를 읽어요) · 1~2분 뒤 sudo pt-srv-status"
+    exit 0
+  fi
+  if systemctl is-active --quiet pt-srv; then R=$(printf 'X-PT-Srv: %s\n' "$KT" | curl -fsS --max-time 40 -X POST -H 'content-type: application/json' -H @- -d '{"cmd":"keys"}' http://127.0.0.1:8790/cmd 2>/dev/null || true); fi
+  case "$R" in
+    *'키 다시 읽음'*) echo "$OKS 키 그대로 · 서버 앱이 키를 다시 읽음 (서버는 다시 켜지 않음)" ;;
+    *'앱이 켜지면 넣어요'*) echo "$OKS 키 그대로 · 서버 앱이 다시 열리는 중이라 열릴 때 키를 읽어요 (1분 뒤 sudo pt-srv-status)" ;;
+    *) echo "$OKS 키 그대로 · ⚠ 서버 앱이 답이 없어 키를 아직 못 읽혔어요 (서버는 건드리지 않음)"
+       echo "   1~2분 뒤 다시: sudo pt-keys · 그래도 안 되면 서버 보유가 0 일 때 sudo pt-srv-stop --reboot (빨리 하려면 폰에서 '새 매수 멈춤' 을 누르고 기다림)" ;; # 서버 모드가 켜져 있을 때 그냥 다시 켜면 손절 공백
+  esac
+  exit 0
+fi
+# 서버가 켜져 있으면 끄지 않고 키만 다시 읽힘 (주문 중에 끊기지 않게)
+#  🔁 v227 반복 검사: 앱이 다시 열리는 중이면 열릴 때 새 키를 읽음 (다시 켜지 않음) · 서버 프로그램이 답이 없을 때만 다시 켬
+#   ☁️ 서버가 매매 주인이면 다시 켜지 않음 (다시 켜는 동안 손절이 안 나감)
+TOK=$(cat /etc/pt-srv/srv-token 2>/dev/null || true)
+R=''; RC=0
+if systemctl is-active --quiet pt-srv; then R=$(printf 'X-PT-Srv: %s\n' "$TOK" | curl -fsS --max-time 40 -X POST -H 'content-type: application/json' -H @- -d '{"cmd":"keys"}' http://127.0.0.1:8790/cmd 2>/dev/null) || RC=$?; fi
+# 🔁 v227 반복 검사 4: 답이 늦음(28 = 시간 넘김)은 꺼짐이 아님 → 다시 켜기 전에 매매 주인을 봄 (아래 *)
+[ -z "$R" ] && [ "$RC" = 28 ] && R='앱이 답 없음 (시간 넘김)'
+case "$R" in
+  *'키 다시 읽음'*) echo "✅ 키 저장 · 서버가 새 키를 읽음. 'sudo pt-srv-status' 로 확인하세요." ;;
+  *'앱이 켜지면 넣어요'*) echo "✅ 키 저장 · 서버 앱이 다시 열리는 중이라 열릴 때 새 키를 읽어요. 1분 뒤 'sudo pt-srv-status' 로 확인하세요." ;;
+  '') WAS=켜져; systemctl is-active --quiet pt-srv || WAS=꺼져
+      rs
+      if [ "$WAS" = 꺼져 ]; then echo "✅ 키 저장 · 꺼져 있던 서버 프로그램을 켰어요 (켜질 때 새 키를 읽어요). 1~2분 뒤 'sudo pt-srv-status' 로 확인하세요."
+      else echo "✅ 키 저장 · 서버 프로그램이 답이 없어 다시 켬. 1분 뒤 'sudo pt-srv-status' 로 확인하세요."; fi ;;
+  *)
+    # ☁️ v228: 서버 모드가 켜져 있으면(비트 파일) 서버가 매매 주인 → 다시 켜지 않음 (다시 켜는 1~2분 동안 손절 공백)
+    #  꺼져 있으면 폰이 매매 주인 → 서버 프로그램을 다시 켜도 됨
+    if [ -f "${PT_FLAG_DIR:-/var/lib/pt-fence}/mode-on" ]; then
+      echo "✅ 키 저장 · ⚠ 서버 앱이 새 키를 아직 못 읽었어요. ☁️ 서버 모드가 켜져 있어 지금 다시 켜면 손절이 비어서 다시 켜지 않았어요."
+      echo "   1~2분 뒤 다시: sudo pt-keys (Enter 만) · 그래도 안 되면 서버 보유가 0 일 때 sudo pt-srv-stop --reboot (빨리 하려면 폰에서 '새 매수 멈춤' 을 누르고 기다림) 뒤 다시 sudo pt-keys"
+    else
+      rs
+      echo "✅ 키 저장 · 서버 다시 켬 (☁️ 서버 모드 꺼짐 · 폰이 매매). 1분 뒤 'sudo pt-srv-status' 로 확인하세요."
+    fi ;;
+esac

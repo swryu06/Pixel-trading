@@ -110,7 +110,7 @@ export function srvCardHtml(j, { lastOk = 0, err = '', now = Date.now(), esc = i
   const L = srvLight(j, { lastOk, err, now });
   const head = `<div class="srv-h"><b>☁️ 서버</b> <span class="srv-l srv-${L.k}">${esc(L.t)}</span></div>`
     + `<p class="note">엔진 ${esc(age(j?.beatAt, now))} · 마지막 연결 ${lastOk ? esc(hm(lastOk)) : '—'}${L.why ? ` · ${esc(L.why)}` : ''}${j?.ver ? ` · ${esc(j.ver)}` : ''}</p>`;
-  if (!j) return head + `<p class="note">${esc(err || '서버에 연결하는 중…')}</p>` + btns(null) + (msg ? `<p class="note srv-msg">${esc(msg)}</p>` : '');
+  if (!j) return head + `<p class="note">${esc(err || '서버에 연결하는 중…')}</p>` + GUIDE_BTN + btns(null) + (msg ? `<p class="note srv-msg">${esc(msg)}</p>` : '');
   const ps = (j.positions || []).map(p => `<li>${esc(p.name || p.m)}${Number.isInteger(+p.no) && +p.no > 0 ? ` <small class="sid">☁T-${+p.no}</small>` : ''} <b class="${p.pct > 0 ? 'up' : p.pct < 0 ? 'dn' : ''}">${esc(sg(p.pct))}</b> <small class="muted">${esc(won(p.px))}원 · ${esc(p.holdMin ?? '—')}분</small></li>`).join('');
   const lg = (j.logs || []).slice(-10).reverse().map(l => `<li><small class="muted">${esc(hm(l.t).slice(0, 5))} ${esc(l.who)}</small> ${esc(String(l.text || '').slice(0, 160))}</li>`).join('');
   const md = { live: '💰 실전', hand: '✋ 직접' }[j.mode] || '🧪 가상';
@@ -120,8 +120,10 @@ export function srvCardHtml(j, { lastOk = 0, err = '', now = Date.now(), esc = i
     + `<p class="note">${esc(j.desk?.light || '')} 유진 ${esc(j.desk?.text || '')}</p>`
     + `<ul class="srv-pos">${ps || '<li class="muted">보유 없음</li>'}</ul>`
     + `<details class="srv-logs"><summary>최근 기록 ${Math.min(10, (j.logs || []).length)}개</summary><ul>${lg || '<li class="muted">없음</li>'}</ul></details>`
-    + btns(j) + `<p class="note">✈️ 텔레그램은 서버가 보내요 (이 폰은 쉼)</p>` + (msg ? `<p class="note srv-msg">${esc(msg)}</p>` : '');
+    + btns(j) + (j.tg === false ? `<p class="note warn">⚠ 서버에 텔레그램이 없어 서버가 매매하는 동안 알림이 안 가요 · 서버에서 sudo pt-keys 에 텔레그램을 넣으세요</p>${GUIDE_BTN}` : `<p class="note">✈️ 텔레그램은 서버가 보내요 (이 폰은 쉼)</p>`) + (msg ? `<p class="note srv-msg">${esc(msg)}</p>` : '');
 }
+// 📱 서버 설치 안내 열기 (main.js 가 data-srv-guide 를 받아 앱 안 겹친 창으로)
+export const GUIDE_BTN = '<p class="note"><button type="button" data-srv-guide>📱 서버 설치 안내</button></p>';
 function btns(j) {
   const run = !!j?.running;
   return `<div class="btnrow srv-btns"><button type="button" data-srv="${run ? 'stop' : 'start'}">${run ? '근무 끄기' : '근무 켜기'}</button>`

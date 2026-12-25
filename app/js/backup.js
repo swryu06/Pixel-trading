@@ -4,7 +4,7 @@
 //  보유 코인·대기 주문 같은 "지금 상태"(state)는 백업에 넣지 않음 (옛 보유 코인이 되살아나면 위험).
 import { predShrink, DEFAULT_SETTINGS, swap226Fix } from './store.js';
 export const BACKUP_APP = 'pixel-trading-backup';
-export const SECRET_KEYS = ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey', 'tgToken', 'tgChat']; // ✈️ v216 텔레그램 봇 토큰·채팅 ID 도 안 넣음
+export const SECRET_KEYS = ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey', 'tgToken', 'tgChat', 'fenceTok']; // ☁️ v228 fenceTok: 서버 안의 앱만 갖는 주문 표 (어디에도 안 보냄) // ✈️ v216 텔레그램 봇 토큰·채팅 ID 도 안 넣음
 // 🐞 v226.14 이 폰 값 그대로 두는 설정 (불러와도 안 바뀜): 가상/실전 모드 · 전달 서버 주소 · 서버 보기 · 자본 · AI 하루 예산 · 오늘 임시 근무(schedule.extra)
 //  SAFE_DEF: 이 폰에 값이 없으면 백업 값도 안 씀 (기본값으로 · 가상·서버 안 봄) · 나머지는 이 폰에 없을 때만 백업 값
 export const KEEP_LOCAL = ['mode', 'relayIP', 'srvMode', 'capitalKRW', 'aiDailyBudgetKRW'];
@@ -13,7 +13,7 @@ const SAFE_DEF = new Set(['mode', 'relayIP', 'srvMode']);
 const SETUP_ONLY = new Set(['capitalKRW', 'aiDailyBudgetKRW']);
 const setUp = (cur, k) => !!(cur.bithumbKey || cur.bithumbSecret) || cur[k] !== DEFAULT_SETTINGS[k];
 // 지금 상태 · 금방 다시 생기는 캐시 · 이 폰 저장소 기록(quotaLog: 꽉 차서 줄인 횟수)은 뺌
-export const SKIP = new Set(['tgSent', 'tgStat', 'state', 'lastTick', 'console', 'cacheSeen', 'cacheGaps', 'newsCache', 'reuse', 'chartSel', 'lastResult', 'bkDay', 'quotaLog', 'mcap', 'errlog', 'errdays', 'fold', 'idbAsk', 'setupStats', 'buyStr', 'setupStatsTF', 'srvHost', 'srvRun', 'updReq', 'robust']); // 🆕 v226.11 updReq: 이 폰 새로고침 요청 // ☁️ v226 서버 표시·근무 상태는 그 기계 것 (폰에 옮기면 안 됨) // 🌵 v196 buyStr: 오늘 가뭄 완화 상태 (날짜가 바뀌면 처음으로) // 📐 v195 setupStats: 차트 자리 성적 (받아 둔 차트로 다시 셈) // 💽 v180 idbAsk: 이 폰에 '오래 보관' 물어봤는지 // 📊 mcap: 시총 캐시 (다시 받으면 됨) · 🧯 errlog·errdays · 📂 fold: 이 폰 화면용
+export const SKIP = new Set(['tgSent', 'tgStat', 'state', 'lastTick', 'console', 'cacheSeen', 'cacheGaps', 'newsCache', 'reuse', 'chartSel', 'lastResult', 'bkDay', 'quotaLog', 'mcap', 'errlog', 'errdays', 'fold', 'idbAsk', 'setupStats', 'buyStr', 'setupStatsTF', 'srvHost', 'srvRun', 'updReq', 'srvOn', 'srvSeq', 'srvChip', 'sosLog', 'dataUse', 'devId', 'robust']); // 🆕 v226.11 updReq: 이 폰 새로고침 요청 // ☁️ v226 서버 표시·근무 상태는 그 기계 것 (폰에 옮기면 안 됨) // 🌵 v196 buyStr: 오늘 가뭄 완화 상태 (날짜가 바뀌면 처음으로) // 📐 v195 setupStats: 차트 자리 성적 (받아 둔 차트로 다시 셈) // 💽 v180 idbAsk: 이 폰에 '오래 보관' 물어봤는지 // 📊 mcap: 시총 캐시 (다시 받으면 됨) · 🧯 errlog·errdays · 📂 fold: 이 폰 화면용
 // 🛡 v170: 깨진 원본 사본('<key>.bad')은 백업에 안 넣음 (설정 사본엔 키가 들어 있을 수 있음)
 const isBadCopy = name => /\.bad2?$/.test(name); // '.bad2': 두 번째 사고 원본
 // 불러올 때 모양 검사 (깨진 값으로 덮어쓰지 않음)
@@ -47,8 +47,9 @@ export function makeBackup(ls = globalThis.localStorage, now = Date.now()) {
 //   v182 cnbDaily(🤝 합의 가점 날짜별 요약) · cnbState(🤝 합의 가점 증명·켬) · v190 cfState(📊 차트 특징 증명·켬)
 //   v186 bigLog(🐘 큰 코인 4시간 그림자 기록) · bigState(🐘 증명·켬) · v187 bigDca(🐘 나눠 사기 증명·켬)
 //   v225.7 dvState(🗣📏 토론 근거별 무게 증명·켬 · 되돌림)
+//   v226.26 sspState(✂ 스캘핑 나눠 사기 증명·켬) · sspLog(✂ 짝 비교 기록)
 //   v226.12 voteState(🗳⚖ 다수결 크기·갈리면 AI로 증명·켬 · 🔧 v226.19 묶음에서 넣음) · v226.19 deskSwap(🎯 1시간 교체 기록·켬) · inspRuleOff(📏 다인 규칙 끄기) · inspGray(🌫 다인 회색 ×0.5)
-export const LEVER_KEYS = ['scoreDaily', 'scoreBar', 'simUp', 'makerDaily', 'makerBar', 'hourDaily', 'hourBar', 'combo175', 'kimp175', 'feeLearn175', 'protOff', 'newsGate', 'evDaily', 'evGate', 'evModel', 'tnDaily', 'tnState', 'cnModel', 'cnbDaily', 'cnbState', 'bigLog', 'bigState', 'bigDca', 'cfState', 'dvState', 'voteState', 'deskSwap', 'inspRuleOff', 'inspGray', 'lowCutSt']; // 🗳 v226.12 · 🎯🔍 v226.19 · 🤖 v226.32 lowCutSt (1점 이하 기준 0.5로 낮춤 · 오늘 아낀 수)
+export const LEVER_KEYS = ['scoreDaily', 'scoreBar', 'simUp', 'makerDaily', 'makerBar', 'hourDaily', 'hourBar', 'combo175', 'kimp175', 'feeLearn175', 'protOff', 'newsGate', 'evDaily', 'evGate', 'evModel', 'tnDaily', 'tnState', 'cnModel', 'cnbDaily', 'cnbState', 'bigLog', 'bigState', 'bigDca', 'cfState', 'dvState', 'voteState', 'deskSwap', 'inspRuleOff', 'inspGray', 'sspState', 'sspLog', 'lowCutSt']; // 🗳 v226.12 · 🎯🔍 v226.19 · ✂ v226.26 · 🤖 v228.4 lowCutSt (1점 이하 기준 0.5로 낮춤 · 오늘 아낀 수)
 // 🛡 v178 불러오기 순서 · 자리: 중요한 것(설정 · 거래 일지)부터 쓰고, 큰 학습 기록(예측 · 장면 · 자산 곡선 · 이때 샀다면)은 맨 뒤에
 //  · 쓰기 전에 전체 크기를 먼저 셈 → 폰 자리(약 5MiB)를 넘으면 큰 학습 기록을 최근 것만 남기도록 미리 줄임
 //  · 다시 받으면 되는 캐시(대화·뉴스·시총)는 먼저 비움 (불러온 뒤 다시 시작하면 다시 쌓임)

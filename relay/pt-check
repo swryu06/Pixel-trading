@@ -1,0 +1,535 @@
+#!/bin/sh
+# 🩺 24시간 매매 서버 점검:  sudo pt-check
+#   읽기만 합니다: 주문·취소·출금은 절대 안 함 · 키 값은 화면·로그에 절대 안 나옴 (길이만)
+#   줄마다 ✅ 좋음 · ⚠ 확인 · ❌ 고쳐야 함 (→ 뒤가 고치는 법) · 마지막 줄이 요약 · ❌ 가 하나라도 있으면 종료 코드 1
+#   빗썸에는 잔고 조회·주문 조회(읽기)만 · 서명은 pt-srv 사용자로 (키가 그 사용자 밖으로 안 나감)
+#   다른 고정 IP 로 보려면: sudo pt-check 1.2.3.4
+[ "$(id -u)" = 0 ] || [ -n "${PT_NOROOT:-}" ] || { echo "sudo pt-check 로 돌려 주세요"; exit 1; }
+command -v node >/dev/null 2>&1 || { echo "❌ node 가 없어요 → 서버 설치 스크립트를 다시 돌려 주세요"; exit 1; }
+R=${PT_ROOT:-}                       # 시험용 가짜 뿌리 (보통 비어 있음)
+VER=srv-5.1                          # 서버 프로그램 버전 (srv-install.sh 의 VER 와 같음 · 시험이 확인)
+WANT=${1:-${PT_WANT_IP:-13.124.119.8}}  # 빗썸 허용 IP 에 넣은 서버 고정 IP
+SF=${PT_SECRETS:-$R/etc/pt-srv/secrets.json}
+SU=${PT_SRV_USER:-pt-srv}
+SRV=${PT_SRV_URL:-http://127.0.0.1:8790}
+SYSTEMCTL=${PT_SYSTEMCTL:-systemctl}
+TIMEDATECTL=${PT_TIMEDATECTL:-timedatectl}
+CHECKIP=${PT_CHECKIP_URL:-https://checkip.amazonaws.com}
+FLAG=${PT_FLAG_DIR:-$R/var/lib/pt-fence}/mode-on
+FT=${PT_FENCE_TOKEN:-$R/etc/pt-srv/fence-token}       # 서버 주문 표 (서버 앱 것 · pt-srv 만 읽음)
+FTR=${PT_RELAY_FENCE_TOKEN:-$R/etc/pt-relay/fence-token} # 같은 표의 Caddy 사본
+STF=${PT_TOKEN_FILE:-$R/etc/pt-srv/srv-token}          # 서버 표 (서버 프로그램 것)
+STR=${PT_RELAY_TOKEN_FILE:-$R/etc/pt-relay/srv-token}  # 같은 표의 Caddy 사본 (폰의 /srv/* 길이 씀)
+RGRP=${PT_RELAY_GROUP:-pt-relay}
+if [ -f "$FT" ]; then FTHAS=1; else FTHAS=0; fi
+NODE=$(command -v node)
+echo "$WANT" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' || { echo "IP 모양이 아니에요: sudo pt-check 1.2.3.4"; exit 1; }
+
+NOK=0; NWARN=0; NBAD=0
+ok()   { printf '✅ %s\n' "$1"; NOK=$((NOK + 1)); }
+warn() { printf '⚠ %s\n' "$1"; NWARN=$((NWARN + 1)); }
+bad()  { printf '❌ %s\n' "$1"; NBAD=$((NBAD + 1)); }
+# node 가 쓴 줄 (OK|글 · WARN|글 · BAD|글) 을 위 셋으로
+emit() {
+  while IFS= read -r L; do
+    case "$L" in OK\|*) ok "${L#OK|}" ;; WARN\|*) warn "${L#WARN|}" ;; BAD\|*) bad "${L#BAD|}" ;; esac
+  done
+}
+T=$(mktemp -d 2>/dev/null || echo "/tmp/pt-check.$$")
+mkdir -p "$T" && chmod 700 "$T"
+trap 'rm -rf "$T"' EXIT
+trap 'rm -rf "$T"; exit 130' INT TERM
+TO=''; command -v timeout >/dev/null 2>&1 && TO='timeout 20'
+JOURNALCTL=${PT_JOURNALCTL:-journalctl}
+
+# 점검 node (읽기만 · 값은 절대 출력하지 않음) · PT_CK = keys | bithumb | status | scan
+js() {
+cat <<'JS'
+const fs = require("fs"), path = require("path"), cp = require("child_process"), zlib = require("zlib");
+const out = (k, s) => process.stdout.write(k + "|" + String(s).replace(/[\r\n]+/g, " ") + "\n");
+const E = process.env, CK = E.PT_CK;
+const readSec = () => JSON.parse(fs.readFileSync(E.PT_SF, "utf8"));
+const str = v => (typeof v === "string" ? v.trim() : "");
+
+// ── 서명: app/js/bithumb.js 와 글자까지 같음 (서버 안의 앱이 쓰는 서명 · pt-check.test.mjs 가 확인)
+const enc = new TextEncoder();
+const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const b64urlStr = s => b64url(enc.encode(s));
+const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+function queryString(params) {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params || {})) {
+    if (v == null) continue;
+    if (Array.isArray(v)) v.forEach(x => q.append(k + '[]', x)); else q.append(k, String(v));
+  }
+  return q.toString();
+}
+async function jwtHS256(payload, secret) {
+  const head = b64urlStr(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+  const body = b64urlStr(JSON.stringify(payload));
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign('HMAC', key, enc.encode(`${head}.${body}`));
+  return `${head}.${body}.${b64url(sig)}`;
+}
+async function authHeader(accessKey, secret, query) {
+  const payload = { access_key: accessKey, nonce: crypto.randomUUID(), timestamp: Date.now() };
+  if (query) {
+    payload.query_hash = hex(await crypto.subtle.digest('SHA-512', enc.encode(query)));
+    payload.query_hash_alg = 'SHA512';
+  }
+  return 'Bearer ' + await jwtHS256(payload, secret);
+}
+// ── 끝 (서명)
+
+async function keys() {
+  let o;
+  try { o = readSec(); } catch (e) { return out("BAD", e && e.code ? "키 파일을 못 읽어요 → sudo pt-keys" : "키 파일이 깨졌어요 (JSON 아님) → sudo pt-keys 로 다시 넣기"); }
+  if (!o || typeof o !== "object" || Array.isArray(o)) return out("BAD", "키 파일 내용이 이상해요 → sudo pt-keys 로 다시 넣기");
+  const k = str(o.bithumbKey), s = str(o.bithumbSecret);
+  if (!k || !s) return out("BAD", "키 파일에 빗썸 Access·Secret 이 없어요 → sudo pt-keys");
+  const tg = str(o.tgToken) && str(o.tgChat);
+  out("OK", `키 파일 내용: 빗썸 Access ${k.length}자 · Secret ${s.length}자 · 텔레그램 ${tg ? "있음" : "없음"} · Claude ${str(o.claudeKey) ? "있음" : "없음"} (값은 안 보여 줌)`);
+  if (!tg) out("WARN", "텔레그램이 없어 서버가 매매하는 동안 알림이 안 가요 → sudo pt-keys 에 넣기");
+  let rk = ""; try { rk = fs.readFileSync(E.PT_RK, "utf8").trim(); } catch {}
+  // 서버 안의 앱은 빗썸 주문·손절을 이 서버의 전달 서버(Caddy)로 보냄 → 사본이 없거나 다르면 전부 403 (손절 매도도)
+  if (rk && !str(o.relayKey)) out("BAD", "서버 앱에 전달 서버 비밀번호 사본이 없어 주문·손절이 막혀요 → sudo pt-keys (Enter 만)");
+  else if (rk && str(o.relayKey) !== rk) out("BAD", "서버 앱의 전달 서버 비밀번호 사본이 달라 주문·손절이 막혀요 → sudo pt-keys (Enter 만)");
+}
+
+async function bithumb() {
+  const base = (E.PT_BITHUMB_URL || "https://api.bithumb.com").replace(/\/$/, ""), want = E.PT_WANT;
+  const ipFix = `빗썸 → API 관리 → 허용 IP 에 ${want} 확인`;
+  let o = null, miss = false; try { o = readSec(); } catch (e) { miss = !!e && e.code === "ENOENT"; }
+  const k = str(o && o.bithumbKey), s = str(o && o.bithumbSecret);
+  if (!o && !miss) out("BAD", `${E.PT_SU} 사용자가 키 파일을 못 읽어요 → sudo pt-keys 를 다시 돌리기`);
+  // 서버 주문 표(fence-token): 있음·모양은 root 가 봄 (셸) · 여기서는 pt-srv 가 읽을 수 있는지만 (값은 안 봄·안 냄)
+  if (E.PT_FT_HAS === "1") { let ft = false; try { fs.accessSync(E.PT_FT, fs.constants.R_OK); ft = true; } catch {} if (!ft) out("BAD", `${E.PT_SU} 사용자가 서버 주문 표(fence-token)를 못 읽어 서버 매수가 막혀요 → 서버 보유 0 일 때 설치 다시`); }
+  let dates = [];
+  const get = async (p, params, auth) => {
+    const qs = queryString(params), headers = { accept: "application/json" };
+    if (auth) headers.authorization = await authHeader(k, s, qs);
+    const t0 = Date.now();
+    try {
+      const r = await fetch(base + p + (qs ? "?" + qs : ""), { method: "GET", headers, signal: AbortSignal.timeout(+E.PT_BIT_MS || 8000) });
+      const t1 = Date.now(), d = Date.parse(r.headers.get("date") || "");
+      if (Number.isFinite(d)) dates.push((t0 + t1) / 2 - (d + 500)); // Date 는 초 단위 (0.5초 더함)
+      let j = null; try { j = await r.json(); } catch {}
+      return { status: r.status, ok: r.ok, j };
+    } catch { return { status: 0, ok: false, j: null }; }
+  };
+  const why = r => { const n = String((r.j && r.j.error && r.j.error.name) || "").replace(/[^\w.-]/g, "").slice(0, 40); const m = String((r.j && r.j.error && r.j.error.message) || ""); return { n, ip: /ip/i.test(n + " " + m), scope: /scope|permission|auth.*denied|권한/i.test(n + " " + m) }; };
+  if (k && s) {
+    // 읽기만: 잔고 조회 · 대기 주문 조회 (주문·취소·출금 주소는 부르지 않음)
+    const [a, q] = await Promise.all([get("/v1/accounts", null, true), get("/v1/orders", { market: "KRW-BTC", state: "wait", limit: 1 }, true)]);
+    const wa = why(a), wq = why(q);
+    if (a.ok) out("OK", `빗썸 잔고 조회 OK (키 맞음 · 이 서버 IP 로 조회 됨 · ${E.PT_SU} 사용자로 서명)`);
+    else if (!a.status) out("WARN", "빗썸에 연결이 안 돼 키를 확인 못 함 → 잠시 뒤 다시 sudo pt-check");
+    else if (wa.ip) out("BAD", `빗썸이 이 서버 IP 를 막아요 (${wa.n || a.status}) → IP 허용 ${want} 확인 (${ipFix})`);
+    // 주문 조회가 되면 키·IP 는 맞음 → 잔고 조회만 막힌 것은 '자산조회' 권한이 꺼진 것 (다시 복사·IP 확인으로 보내지 않음)
+    else if ((a.status === 401 || a.status === 403) && (wa.scope || q.ok)) out("BAD", `빗썸 잔고 조회 권한이 없어요 (${wa.n || a.status}) → 빗썸 API 관리에서 '자산조회' 켜기`);
+    else if (a.status === 401 || a.status === 403) out("BAD", `빗썸 키가 틀렸거나 권한이 없어요 (${wa.n || a.status}) → IP 허용 ${want} 확인 · 키는 빗썸 API 관리에서 다시 복사해 sudo pt-keys`);
+    else out("WARN", `빗썸 잔고 조회 실패 (빗썸 ${a.status}${wa.n ? " " + wa.n : ""}) → 잠시 뒤 다시`);
+    if (q.ok) out("OK", "빗썸 주문 조회 OK (읽기만 · 주문은 안 냄)");
+    else if (!q.status) { if (a.status) out("WARN", "빗썸 주문 조회에 연결이 안 됨 → 잠시 뒤 다시"); }
+    else if (wq.ip) { if (!wa.ip) out("BAD", `주문 조회도 IP 로 막혀요 → IP 허용 ${want} 확인`); }
+    else if (q.status === 401 || q.status === 403) { if (a.ok || wq.scope) out("BAD", `빗썸 주문 조회 권한이 없어요 (${wq.n || q.status}) → 빗썸 API 관리에서 '주문조회' 켜기`); }
+    else out("WARN", `빗썸 주문 조회 실패 (빗썸 ${q.status}${wq.n ? " " + wq.n : ""})`);
+    out("WARN", `주문하기·출금 권한은 여기서 확인 못 해요 (주문·출금을 해 봐야 알 수 있어 안 함) → 빗썸 앱 → API 관리에서 자산조회·주문조회·주문하기만 켜짐 · 출금 꺼짐 · 허용 IP 가 ${want} 하나인지 확인`);
+  } else {
+    await get("/v1/ticker", { markets: "KRW-BTC" }, false); // 시계만 (공개 시세 · 키 없음)
+    if (o) out("BAD", "빗썸 키가 없어 잔고 조회를 못 해요 → sudo pt-keys");
+  }
+  if (!dates.length) out("WARN", "빗썸 시계와 비교 못 함 (빗썸 연결 안 됨)");
+  else {
+    const off = dates.reduce((x, y) => (Math.abs(y) < Math.abs(x) ? y : x)), a = Math.abs(off) / 1000;
+    const t = `시계: 빗썸과 ${a.toFixed(1)}초 차이 (서버가 ${off >= 0 ? "빠름" : "느림"})`;
+    if (a <= 2) out("OK", t);
+    else if (a <= 10) out("WARN", t + " → sudo timedatectl set-ntp true");
+    else out("BAD", t + " → sudo timedatectl set-ntp true · 시계가 틀리면 빗썸이 주문을 거절해요");
+  }
+}
+
+function status() {
+  let s = ""; try { s = fs.readFileSync(0, "utf8"); } catch {}
+  let o = null; try { o = s ? JSON.parse(s) : null; } catch {}
+  const flag = E.PT_ON === "1", rc = +E.PT_RC || 0, hc = +E.PT_HC || 0;
+  const n = (x, d = "?") => (Number.isFinite(+x) && x !== null && x !== "" ? +x : d);
+  // 서버 프로그램은 답했는데 상태를 못 봄 (표가 다름 · 이상한 답): 프로그램은 살아 있어 손절은 돌아요 → 🆘 아님
+  const seen = why => out(flag ? "WARN" : "OK", flag ? `☁️ 서버 모드 켜짐 · ${why} 서버 상태는 못 봤어요 → 폰 서버 카드·빗썸 앱에서 보유 확인` : "📱 서버 모드 꺼짐 (폰이 매매)");
+  if (hc === 401 || hc === 403) {
+    out("BAD", E.PT_NOTOK === "1" ? `서버 표 파일(/etc/pt-srv/srv-token)을 못 읽어요 (${hc}) → 서버 보유 0 일 때 설치 다시` : `서버 프로그램은 켜져 있는데 서버 표가 달라요 (${hc} · 폰도 서버를 못 볼 수 있어요) → sudo pt-srv-status · 서버 보유 0 일 때 설치 다시`);
+    return seen("표가 달라");
+  }
+  if (hc && (hc !== 200 || !o || typeof o !== "object")) {
+    out("WARN", `서버 프로그램 답이 이상해요 (HTTP ${hc}) → 1분 뒤 다시 sudo pt-check`);
+    return seen("답이 이상해");
+  }
+  if (!o || typeof o !== "object") {
+    if (rc === 28) out("WARN", "서버 프로그램이 6초 넘게 답이 없어요 (느림 · 메모리 부족일 수 있어요) → 잠시 뒤 다시");
+    // 이미 켜는 중(activating · 자동 재시작 중)이면 start 는 소용없음 → 기록 보기
+    const fix = E.PT_SA === "activating" ? "sudo pt-srv-status 로 기록 보기" : "sudo systemctl start pt-srv";
+    if (rc !== 28) out("BAD", `서버 프로그램(8790)이 답이 없어요 → ${fix} · 1분 뒤 다시`);
+    out(flag ? "BAD" : "OK", flag ? `☁️ 서버 모드 켜짐인데 서버 프로그램이 답이 없어 지금 아무도 손절을 못 내요 → 폰 🆘 매도 · ${fix}` : "📱 서버 모드 꺼짐 (폰이 매매)");
+    return;
+  }
+  const m = o.mode && typeof o.mode === "object" ? o.mode : null;
+  const age = o.beatAt ? Math.round((Date.now() - o.beatAt) / 1000) : null, stale = !!o.running && (age == null || age > 180);
+  if (o.ok !== true) out(flag ? "BAD" : "WARN", `서버 앱(크롬): ${String(o.err || "준비 중").slice(0, 60)} · 켜진 지 ${Math.round(n(o.up, 0) / 60)}분 → 1~2분 뒤 다시`);
+  else {
+    if (stale) out(flag ? "BAD" : "WARN", `서버 앱(크롬)이 멈춘 것 같아요 (마지막 틱 ${age == null ? "없음" : age + "초 전"}) → 3분 안에 감시가 다시 켜요 · 계속되면 sudo pt-srv-status`);
+    else out("OK", `서버 앱(크롬) 살아 있음 · 근무 ${o.running ? "켜짐" : "꺼짐"}${age != null ? " · 마지막 틱 " + age + "초 전" : ""}`);
+  }
+  const v = String(o.v || "").slice(0, 20), av = String(o.ver || "").replace(/[^\w.-]/g, "").slice(0, 30);
+  if (v === E.PT_VER) out("OK", `버전: 서버 프로그램 ${v} · 앱 ${av || "?"}${E.PT_PKG && E.PT_PKG !== v ? " · ⚠ 깔린 파일 " + E.PT_PKG : ""}`);
+  else out("WARN", `버전: 서버 프로그램 ${v || "?"} (바라는 것 ${E.PT_VER}) · 앱 ${av || "?"} → 서버 보유 0 일 때 설치 다시`);
+  if (o.newVer) out("WARN", `새 앱 있음 (${String(o.newVer).replace(/[^\w.-]/g, "").slice(0, 30)}) → 폰 서버 카드에서 받기`);
+  const pos = Array.isArray(o.positions) ? o.positions.length : "?", it = Number.isInteger(o.intents) ? o.intents : "?";
+  const sid = String((m && m.sid) || "-").replace(/[^\w-]/g, "").slice(0, 20) || "-";
+  if (m && !!m.on !== flag) out("WARN", `서버 모드 표시가 서로 달라요 (비트 ${flag ? "켜짐" : "꺼짐"} · 프로그램 ${m.on ? "켜짐" : "꺼짐"}) → 1분 뒤 다시 · 계속되면 sudo pt-fence`);
+  const ph = m && m.phase && m.phase !== "idle" ? ({ arming: " · 켜는 중", flatten: " · 끄는 중 (보유 파는 중)" }[m.phase] || " · " + String(m.phase).slice(0, 12)) : "";
+  if (flag) {
+    const t = `번호 ${sid}${ph} · 보유 ${pos}개 · 결과 모르는 주문 ${it}개`;
+    // 근무(엔진)가 꺼지면 보유 감시(손절)도 멈춤 · 폰 매수는 펜스가 막음 → 아무도 안 봄
+    // 서버 앱이 준비 중·멈춤이면 손절을 아무도 안 봄 → "서버가 매매" ✅ 를 띄우지 않음 (위 ❌ 와 같은 일이라 ⚠ 로)
+    if (o.ok !== true || stale) {
+      const st = o.ok !== true ? "준비 중이라" : "멈춰";
+      if (pos === 0 && it === 0) out("WARN", `☁️ 서버 모드 켜짐 · 서버 앱이 ${st} 지금 매매를 못 해요 · ${t} → 1~2분 뒤 다시 sudo pt-check`);
+      else out("WARN", `☁️ 서버 모드 켜짐 · 서버 앱이 ${st} 지금 손절을 못 봐요 · ${t} → 폰 🆘 매도 준비 · 1~2분 뒤 다시 sudo pt-check`);
+    }
+    else if (!o.running) {
+      if (m && m.phase === "arming") out("WARN", `☁️ 서버 모드 켜는 중 · 서버 근무는 아직 꺼짐 · ${t} → 1분 뒤 다시 sudo pt-check`);
+      else if (pos === 0 && it === 0) out("WARN", `☁️ 서버 모드 켜짐인데 서버 근무가 꺼져 있어 아무도 매매 안 해요 · ${t} → 폰 서버 카드에서 근무 켜기`);
+      else out("BAD", `☁️ 서버 모드 켜짐인데 서버 근무가 꺼져 있어 손절을 아무도 안 봐요 · ${t} → 폰 서버 카드에서 근무 켜기`);
+    } else {
+      out("OK", `☁️ 서버 모드 켜짐 (서버가 매매) · ${t}`);
+      if (o.ok === true && typeof o.tradeMode === "string" && !["live", "hand"].includes(o.tradeMode)) out("WARN", "☁️ 서버 앱이 가상 매매예요 (진짜 주문 안 냄) → 폰 서버 카드에서 실전으로");
+      if (o.ok === true && o.paused) out("WARN", "☁️ 서버 앱이 새 매수 멈춤이에요 (보유 손절은 봄) → 폰 서버 카드에서 ▶ 새 매수 풀기");
+    }
+  }
+  else {
+    const park = m && m.parked ? " · 서버 쉼(보유 넘김 끝)" : "";
+    const left = Number.isFinite(+(m && m.held)) && +m.held > 0 ? +m.held : 0;
+    if (left || (typeof pos === "number" && pos > 0)) out("WARN", `📱 서버 모드 꺼짐인데 서버 앱에 보유 ${left || pos}개가 남아 있어요${park} → 폰 서버 카드에서 확인`);
+    else out("OK", `📱 서버 모드 꺼짐 (폰이 매매)${park}${ph} · 서버 보유 ${pos}개 · 결과 모르는 주문 ${it}개`);
+  }
+  if (m && m.forced) out("WARN", "pt-fence off --force 로 강제로 껐어요 → 빗썸 앱에서 서버 코인 확인");
+  if (m && m.unknown) out("WARN", "서버 모드 비트를 몰라 매매를 쉬어요 → sudo pt-fence");
+  if (m && m.err) out("WARN", `서버 모드 오류: ${String(m.err).slice(0, 60)}`);
+  const a = o.audit;
+  if (a && Array.isArray(a.diffs) && a.diffs.length) out("WARN", "서버 보유와 빗썸 잔고가 달라요: " + a.diffs.map(d => String(d.m || "").replace(/^KRW-/, "").replace(/[^\w]/g, "")).join(", ") + " → 폰 서버 카드에서 확인");
+  if (o.keys === false) out("BAD", "서버 앱에 빗썸 키가 없어요 → sudo pt-keys");
+  if (o.reboot) out("WARN", "보안 업데이트 뒤 다시 시작이 필요해요 → 서버 보유 0 일 때 sudo pt-srv-stop --reboot");
+}
+
+async function scan() {
+  let o = {}; try { o = readSec() || {}; } catch {}
+  // 무엇이 샜는지(빗썸·Claude·텔레그램)만 기억 → 고치는 법을 그것에 맞춤 (값은 안 냄)
+  const KIND = { bithumbKey: "bithumb", bithumbSecret: "bithumb", claudeKey: "claude", tgToken: "tg" };
+  const strong = Object.keys(KIND).map(f => [str(o[f]), KIND[f]]).filter(([v]) => v.length >= 8);
+  let ft = ""; try { ft = fs.readFileSync(E.PT_FT, "utf8").trim(); } catch {} // 서버 주문 표 (root 가 읽음)
+  const weak = [str(o.relayKey), ft].filter((v, i, a) => v.length >= 8 && a.indexOf(v) === i && !strong.some(([x]) => x === v));
+  if (!strong.length && !weak.length) return out("WARN", "키 값이 없어 로그 검사를 건너뜀");
+  const vals = [...strong.map(([v, k]) => [Buffer.from(v), 1, k]), ...weak.map(v => [Buffer.from(v), 0, ""])];
+  const hit = new Map(); // 곳 → 1 (빗썸 등) | 0 (전달 서버 비밀번호·서버 주문 표만)
+  const kinds = new Set();
+  // Caddy 가 켤 때 쓰는 설정 사본(autosave.json)에는 전달 서버 비밀번호가 원래 들어 있음 → 그 비밀번호만은 셈하지 않음
+  const R0 = E.PT_R || "", weakOk = new Set([R0 + "/var/lib/pt-relay/caddy/autosave.json"]);
+  const look = (where, buf) => { for (const [b, st, k] of vals) if ((st || !weakOk.has(where)) && buf.indexOf(b) >= 0) { hit.set(where, Math.max(hit.get(where) ?? 0, st)); if (k) kinds.add(k); } };
+  const JMS = +E.PT_JOURNAL_MS || 12000, LIM = +E.PT_SCAN_MS || 12000, MAXF = 32 << 20;
+  const keep = Math.max(...vals.map(([b]) => b.length)) - 1;
+  let files = 0, late = false;
+  const R = E.PT_R || "", t0 = Date.now(), bad = []; // bad: 끝까지 못 본 파일 (깨진 .gz · 못 읽음)
+  const rel = p => (R && p.startsWith(R) ? p.slice(R.length) : p);
+  // 1) 저널 (pt-srv · pt-relay(Caddy) · caddy · 감시): 한꺼번에 담지 않고 조금씩 읽으며 찾음 (메모리 적게 · 조각 경계는 겹쳐 봄)
+  //    끝까지 다 읽었을 때만 "저널 봄" (시간 초과·오류·중간 종료면 ⚠) · 최근 것부터 (-r) 읽어 시간이 모자라도 최근 기록은 봄
+  //    저널과 파일은 같이 봄 (30초 안)
+  const JN = "journalctl (pt-srv·pt-relay·caddy)";
+  const jP = new Promise(done => {
+    let fin = false, tm = null, carry = Buffer.alloc(0), p = null;
+    const end = v => { if (fin) return; fin = true; clearTimeout(tm); done(v); };
+    try {
+      p = cp.spawn(E.PT_JOURNALCTL || "journalctl", ["-u", "pt-srv", "-u", "pt-relay", "-u", "caddy", "-u", "pt-srv-watch", "-u", "pt-relay-ip", "-r", "--no-pager", "-q", "-o", "cat"], { stdio: ["ignore", "pipe", "ignore"] });
+    } catch { return end(false); }
+    tm = setTimeout(() => { try { p.kill("SIGKILL"); p.stdout.destroy(); p.unref(); } catch {} end(false); }, JMS); // 손자 프로세스가 파이프를 쥐고 있어도 기다리지 않음
+    p.on("error", () => end(false));
+    p.stdout.on("data", c => {
+      if (fin) return;
+      const b = carry.length ? Buffer.concat([carry, c]) : c;
+      look(JN, b);
+      carry = Buffer.from(b.subarray(Math.max(0, b.length - keep)));
+    });
+    p.on("close", (code, sig) => end(code === 0 && !sig));
+  });
+  // 2) 파일: /var/log · 백업 · 프로그램 폴더 · 홈(명령 기록) · 임시 폴더 (키 파일 자리·크롬 저장소·받은 프로그램은 뺌)
+  //    큰 파일(32MB 넘음)과 .gz 는 조금씩 흘려 읽음 (조각 경계는 겹쳐 봄 · 크기 제한 없음 · 시간 제한만)
+  const stream = (p, gz) => new Promise(done => {
+    let fin = false, carry = Buffer.alloc(0), rs = null, src = null;
+    const end = v => { if (fin) return; fin = true; try { rs && rs.destroy(); src && src !== rs && src.destroy(); } catch {} done(v); };
+    try { rs = fs.createReadStream(p, { highWaterMark: 1 << 20 }); src = gz ? rs.pipe(zlib.createGunzip()) : rs; } catch { return end("bad"); }
+    rs.on("error", () => end("bad"));
+    src.on("error", () => end("bad"));
+    src.on("data", c => {
+      if (fin) return;
+      if (Date.now() - t0 > LIM) { late = true; return end("late"); }
+      const b = carry.length ? Buffer.concat([carry, c]) : c;
+      look(p, b);
+      carry = Buffer.from(b.subarray(Math.max(0, b.length - keep)));
+    });
+    src.on("end", () => end("ok"));
+  });
+  const roots = (E.PT_SCAN_DIRS || ["/var/log", "/var/backups", "/opt/pt-srv", "/opt/pt-relay", "/var/lib/pt-relay", "/var/lib/pt-srv", "/var/lib/pt-fence", "/root", "/home", "/tmp", "/var/tmp"].map(d => R + d).join(":")).split(":").filter(Boolean);
+  const skip = new Set([R + "/etc/pt-srv", R + "/etc/pt-relay", R + "/var/log/journal", R + "/var/lib/pt-srv/profile", E.PT_TMPD || "-"]);
+  const skipName = new Set(["node_modules", "browsers", ".cache", ".npm", ".next"]);
+  let seen = 0;
+  const walk = async d => {
+    if (late || skip.has(d)) return;
+    let ents; try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of ents) {
+      if (late) return;
+      if (Date.now() - t0 > LIM) { late = true; return; }
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) { if (!skipName.has(e.name)) await walk(p); continue; }
+      if (!e.isFile() || skip.has(p)) continue;
+      if (++seen % 50 === 0) await new Promise(r => setImmediate(r)); // 저널 읽기도 같이 돌게 잠깐 양보
+      let st; try { st = fs.statSync(p); } catch { continue; }
+      if (!st.size) continue;
+      const gz = /\.gz$/.test(e.name);
+      if (!gz && st.size <= MAXF) {
+        let b; try { b = fs.readFileSync(p); } catch { bad.push(rel(p)); continue; }
+        look(p, b); files++; continue;
+      }
+      const v = await stream(p, gz);
+      if (v === "ok") files++; else if (v === "bad") bad.push(rel(p));
+    }
+  };
+  for (const d of roots) await walk(d);
+  const jOk = await jP;
+  const all = [...hit.keys()].map(rel);
+  const sev = [...hit.values()];
+  const list = all.slice(0, 6).join(", ") + (all.length > 6 ? ` 외 ${all.length - 6}곳` : "");
+  const full = jOk && !late && !bad.length; // 끝까지 다 봤을 때만 "없음" 이라고 말함
+  if (sev.includes(1)) {
+    const nm = { bithumb: "빗썸 키", claude: "Claude 키", tg: "텔레그램 토큰" }, fx = { bithumb: `빗썸에서 키 새로 만들기 (허용 IP ${E.PT_WANT || "13.124.119.8"})`, claude: "Claude 콘솔에서 키 새로 만들기", tg: "텔레그램 BotFather 에서 토큰 새로 받기" };
+    const ks = ["bithumb", "claude", "tg"].filter(k => kinds.has(k));
+    out("BAD", `키 값이 ${all.length}곳에서 보여요: ${list} (${ks.map(k => nm[k]).join("·")} · 값은 안 보여 줌) → 그 파일·기록을 지우고 ${ks.map(k => fx[k]).join(" · ")} → sudo pt-keys`);
+  } else if (all.length) out("WARN", `전달 서버 비밀번호·서버 주문 표가 ${all.length}곳에서 보여요: ${list} (빗썸 키는 없음) → 남에게 보이지 않게 지우기`);
+  else if (full) out("OK", `키 값이 로그·백업에 없음 (저널 + 파일 ${files}개 봄 · 값은 안 보여 줌)`);
+  else out("WARN", `키 새는 곳을 끝까지 못 봐서 키가 없다고 말할 수 없어요 (파일 ${files}개 봄)`);
+  if (!full) out("PART", "1"); // 요약 줄이 "괜찮아요" 로 끝나지 않게
+  if (!jOk) out("WARN", `저널을 끝까지 못 봤어요 (너무 크거나 느림 · 최근 것부터 ${Math.round(JMS / 1000)}초만 봄) → 조용할 때 다시 sudo pt-check (로그는 지우지 마세요)`);
+  if (bad.length) out("WARN", `로그 ${bad.length}개를 못 읽어 못 봤어요 (${bad.slice(0, 3).join(", ")}${bad.length > 3 ? " 외 " + (bad.length - 3) + "개" : ""} · 깨진 압축일 수 있어요) → 그 파일에 키가 있는지는 몰라요`);
+  if (late) out("WARN", "로그 파일이 많아 끝까지 못 봤어요 (시간 제한) → 조용할 때 다시 sudo pt-check");
+}
+
+Promise.resolve().then(() => ({ keys, bithumb, status, scan })[CK]()).catch(() => out(CK === "scan" ? "BAD" : "WARN", "점검 중 오류 (" + CK + ") → 잠시 뒤 다시 sudo pt-check"));
+JS
+}
+JS=$(js)
+# node 결과는 파일로 받아 읽음 (파이프 | 뒤는 따로 도는 셸이라 개수가 안 셈)
+# show 파일 이름 종료코드 [bad]: 결과 줄이 하나도 없으면 (node 가 죽음·시간 초과·메모리 부족) 말없이 넘어가지 않음
+show() {
+  if grep -Eq '^(OK|WARN|BAD)[|]' "$1" 2>/dev/null; then
+    emit < "$1"
+    [ "${3:-1}" = 0 ] || warn "$2 점검이 중간에 멈췄어요 (끝 코드 ${3:-?}) → 잠시 뒤 다시 sudo pt-check"
+  elif [ -n "${4:-}" ]; then bad "$2 점검을 못 했어요 (멈춤·메모리 부족) → 잠시 뒤 다시 sudo pt-check"
+  else warn "$2 점검을 못 했어요 → 잠시 뒤 다시 sudo pt-check"; fi
+}
+
+echo "🩺 서버 점검 (읽기만 · 주문·출금 안 함 · 키 값 안 보여 줌) · 고정 IP $WANT"
+
+# 0) 오래 걸리는 것 먼저 뒤에서 (빗썸 · 공인 IP) → 30초 안에 끝남
+#  빗썸 서명은 pt-srv 사용자로 (키 파일은 그 사용자만 읽음)
+BP=''; IPP=''
+if [ -n "${PT_RUNAS_SELF:-}" ]; then
+  ( PT_CK=bithumb PT_SF="$SF" PT_WANT="$WANT" PT_SU="$SU" PT_FT="$FT" PT_FT_HAS="$FTHAS" $TO "$NODE" -e "$JS" > "$T/bit" 2>/dev/null ) &
+  BP=$!
+elif id "$SU" >/dev/null 2>&1 && command -v runuser >/dev/null 2>&1; then
+  ( $TO runuser -u "$SU" -- env PT_CK=bithumb PT_SF="$SF" PT_WANT="$WANT" PT_SU="$SU" PT_FT="$FT" PT_FT_HAS="$FTHAS" PT_BITHUMB_URL="${PT_BITHUMB_URL:-}" HOME=/tmp "$NODE" -e "$JS" > "$T/bit" 2>/dev/null ) &
+  BP=$!
+else
+  echo "BAD|$SU 사용자가 없어요 → 서버 설치 스크립트(srv-install.sh)를 먼저 돌려 주세요" > "$T/bit"
+fi
+( curl -fsS --max-time 6 "$CHECKIP" 2>/dev/null | tr -d '[:space:]' > "$T/ip" ) &
+IPP=$!
+# 서버 앱 상태 (8790 · 읽기만) · -f 없이: 표가 다름(401·403) 과 답 없음(7)·느림(28) 을 나눠 봄
+TOK=$(cat "$STF" 2>/dev/null)
+( printf 'X-PT-Srv: %s\n' "$TOK" | curl -sS --noproxy '*' --max-time 6 -o "$T/j" -w '%{http_code}' -H @- "$SRV/status" > "$T/jhc" 2>/dev/null; echo $? > "$T/jrc" ) &
+SP=$!
+# 전달 서버 길 (이 서버 안에서만 · 127.0.0.1) · 셋을 같이 (하나가 멈춰도 4초) · 비밀번호는 파일에서 바로 머리말로 (명령줄에 안 보이게)
+RIP=$(cat "$R/var/lib/pt-relay/ip" 2>/dev/null | tr -d '[:space:]')
+if [ -n "${PT_RELAY_URL:-}" ]; then RU=$PT_RELAY_URL; RES=''
+elif [ -n "$RIP" ]; then SITE="$(echo "$RIP" | tr . -).sslip.io"; RU="https://$SITE"; RES="--resolve $SITE:443:127.0.0.1"
+else RU=''; RES=''; fi
+RP=''
+if [ -n "$RU" ]; then
+  # shellcheck disable=SC2086
+  ( curl -fsS --noproxy '*' --max-time 4 $RES "$RU/health" > "$T/rh" 2>/dev/null ) &
+  RP="$RP $!"
+  # shellcheck disable=SC2086
+  ( curl -fsS --noproxy '*' --max-time 4 $RES "$RU/version" > "$T/rv" 2>/dev/null ) &
+  RP="$RP $!"
+  # shellcheck disable=SC2086
+  ( printf 'X-Relay-Key: %s\n' "$(cat "${PT_RELAY_KEY_FILE:-$R/etc/pt-relay/key}" 2>/dev/null)" | curl -fsS --noproxy '*' --max-time 4 $RES -H @- "$RU/pt/fence" > "$T/rf" 2>/dev/null ) &
+  RP="$RP $!"
+  # 폰이 쓰는 /srv/* 길 (Caddy 가 서버 표 사본을 붙여 서버 프로그램으로) · 읽기만 (/srv/ping)
+  # shellcheck disable=SC2086
+  ( printf 'X-Relay-Key: %s\n' "$(cat "${PT_RELAY_KEY_FILE:-$R/etc/pt-relay/key}" 2>/dev/null)" | curl -fsS --noproxy '*' --max-time 4 $RES -H @- "$RU/srv/ping" > "$T/rs" 2>/dev/null ) &
+  RP="$RP $!"
+fi
+# 키 값이 로그·백업에 남았나 (값을 찾기만 · 출력 안 함 · 제일 오래 걸려 처음부터 뒤에서)
+SCP=''
+if [ -r "$SF" ]; then
+  ( PT_CK=scan PT_SF="$SF" PT_FT="$FT" PT_WANT="$WANT" PT_R="$R" PT_TMPD="$T" PT_JOURNALCTL="$JOURNALCTL" $TO "$NODE" -e "$JS" > "$T/scan" 2>/dev/null; echo $? > "$T/scanrc" ) &
+  SCP=$!
+fi
+
+# 1) 키 파일 (있음 · 600 · 주인 pt-srv · JSON · 필요한 칸)
+echo "── 키"
+if [ ! -e "$SF" ]; then bad "키 파일이 없어요 ($SF) → sudo pt-keys"
+else
+  P=$(stat -c '%a' "$SF" 2>/dev/null || echo '?'); U=$(stat -c '%U' "$SF" 2>/dev/null || echo '?')
+  if [ "$P" = 600 ]; then ok "키 파일 권한 600"; else bad "키 파일 권한이 $P 예요 (600 이어야 함) → sudo chmod 600 $SF"; fi
+  if [ "$U" = "$SU" ]; then ok "키 파일 주인 $SU"; else bad "키 파일 주인이 $U 예요 → sudo chown $SU:$SU $SF"; fi
+  PT_CK=keys PT_SF="$SF" PT_RK="${PT_RELAY_KEY_FILE:-$R/etc/pt-relay/key}" "$NODE" -e "$JS" > "$T/o" 2>/dev/null; show "$T/o" "키 내용" $?
+fi
+# 서버 주문 표 (fence-token): 없거나 모양이 틀리거나 Caddy 사본과 다르면 서버 앱 매수가 409 로 막힘 (값은 안 보여 줌)
+if [ "$FTHAS" != 1 ]; then bad "서버 주문 표(fence-token)가 없어 서버 매수가 막혀요 → 서버 보유 0 일 때 설치 다시"
+elif ! tr -d '[:space:]' < "$FT" 2>/dev/null | grep -Eqx '[A-Za-z0-9_-]{32,128}'; then bad "서버 주문 표(fence-token) 모양이 틀려 서버 매수가 막혀요 → 서버 보유 0 일 때 설치 다시"
+elif [ -f "$FTR" ] && ! cmp -s "$FT" "$FTR"; then bad "서버 주문 표 두 벌(서버 앱·Caddy)이 달라 서버 매수가 막혀요 → 서버 보유 0 일 때 설치 다시"
+elif [ ! -f "$FTR" ]; then bad "Caddy 쪽 서버 주문 표가 없어 서버 매수가 막혀요 → 서버 보유 0 일 때 설치 다시"
+else
+  FU=$(stat -c '%U' "$FT" 2>/dev/null || echo '?')
+  if [ "$FU" = "$SU" ]; then ok "서버 주문 표(fence-token) 있음 · 주인 $SU (값은 안 보여 줌)"
+  else bad "서버 주문 표 주인이 $FU 예요 → sudo chown $SU:$SU $FT"; fi
+fi
+
+# 2) 서비스 (pt-srv · pt-relay(Caddy) · 감시 타이머)
+echo "── 서비스"
+A=$($SYSTEMCTL is-active pt-srv 2>/dev/null); A=${A:-없음}; SA=$A
+if [ "$A" = active ]; then
+  NR=$($SYSTEMCTL show pt-srv -p NRestarts --value 2>/dev/null); case "$NR" in ''|*[!0-9]*) NR=0 ;; esac
+  AT=$($SYSTEMCTL show pt-srv -p ActiveEnterTimestampMonotonic --value 2>/dev/null); case "$AT" in ''|*[!0-9]*) AT=0 ;; esac
+  UPS=$(cut -d. -f1 "${PT_UPTIME:-/proc/uptime}" 2>/dev/null | cut -d' ' -f1); case "$UPS" in ''|*[!0-9]*) UPS=0 ;; esac
+  AGE=$((UPS - AT / 1000000))
+  # NRestarts 는 서비스가 생긴 뒤 전부 더한 수 (몇 주 전 것도) → "자꾸" 는 최근 10분 안의 자동 재시작으로만 셈
+  RC10=0
+  if [ "$AGE" -lt 600 ]; then
+    RC10=$($JOURNALCTL -u pt-srv --since '10 min ago' --no-pager -q -o cat 2>/dev/null | grep -c 'Scheduled restart job')
+    case "$RC10" in ''|*[!0-9]*) RC10=0 ;; esac
+  fi
+  if [ "$RC10" -ge 3 ]; then bad "pt-srv 가 자꾸 다시 켜져요 (10분 동안 자동 재시작 ${RC10}번 · 이번엔 ${AGE}초 전) → sudo pt-srv-status 로 기록 보기"
+  elif [ "$NR" -ge 1 ] && [ "$AGE" -lt 120 ]; then warn "pt-srv 가 ${AGE}초 전에 다시 켜졌어요 (자동 재시작 ${NR}번) → 1분 뒤 다시 sudo pt-check"
+  else ok "pt-srv 켜짐 (켜진 지 $((AGE / 60))분 · 자동 재시작 ${NR}번)"; fi
+elif [ "$A" = activating ]; then
+  # 켜지자마자 죽고 5초 뒤 다시 켜는 고리(auto-restart)도 거의 늘 activating → 최근 10분 재시작을 셈
+  RC10=$($JOURNALCTL -u pt-srv --since '10 min ago' --no-pager -q -o cat 2>/dev/null | grep -c 'Scheduled restart job')
+  case "$RC10" in ''|*[!0-9]*) RC10=0 ;; esac
+  if [ "$RC10" -ge 3 ]; then bad "pt-srv 가 자꾸 다시 켜져요 (10분 동안 자동 재시작 ${RC10}번 · 켜지다 꺼짐) → sudo pt-srv-status 로 기록 보기"
+  else warn "pt-srv 가 켜지는 중이에요 → 1분 뒤 다시"; fi
+else bad "pt-srv 가 꺼져 있어요 ($A) → sudo systemctl start pt-srv"; fi
+A=$($SYSTEMCTL is-active pt-relay 2>/dev/null); A=${A:-없음}
+if [ "$A" = active ]; then ok "pt-relay (Caddy 전달 서버) 켜짐"; else bad "pt-relay (Caddy 전달 서버)가 꺼져 있어요 ($A) → sudo systemctl start pt-relay"; fi
+A=$($SYSTEMCTL is-active pt-srv-watch.timer 2>/dev/null); A=${A:-없음}
+if [ "$A" = active ]; then ok "감시 타이머 켜짐"; else warn "감시 타이머가 꺼져 있어요 ($A) → sudo systemctl enable --now pt-srv-watch.timer"; fi
+
+# 3) Caddy 펜스 규칙 · 전달 서버 길
+echo "── 전달 서버 (Caddy)"
+CF=${PT_CADDYFILE:-$R/opt/pt-relay/Caddyfile}
+MISS=''
+for x in 'handle /pt/fence' 'handle /v1/\*' 'handle /srv/\*' 'pt_srvmode' 'pt_srvoff' 'X-PT-Fence' 'try_files /mode-on' "respond \"$VER\""; do
+  grep -q "$x" "$CF" 2>/dev/null || MISS="$MISS $x"
+done
+if [ ! -f "$CF" ]; then bad "Caddy 설정 파일이 없어요 → 서버 설치 스크립트 다시"
+elif [ -n "$MISS" ]; then bad "Caddy 펜스 규칙이 빠졌어요 ($(echo "$MISS" | tr -d '\\' | cut -c2-60)) → 서버 보유 0 일 때 설치 다시"
+else ok "Caddy 펜스 규칙 있음 (서버 모드 · 서버 표 · 폰 매수 막기)"; fi
+if [ -z "$RU" ]; then bad "전달 서버 IP 기록이 없어요 → sudo systemctl restart pt-relay (2분 뒤 다시)"
+else
+  # shellcheck disable=SC2086
+  for x in $RP; do wait "$x" 2>/dev/null; done
+  H=$(cat "$T/rh" 2>/dev/null); V=$(cat "$T/rv" 2>/dev/null); F=$(cat "$T/rf" 2>/dev/null)
+  if [ -f "$FLAG" ]; then FW=on; else FW=off; fi
+  if [ "$H" != ok ]; then bad "전달 서버가 답이 없어요 (/health) → sudo systemctl restart pt-relay (보유 0 일 때 · 주문이 몇 초 막힘)"
+  elif [ "$V" != "$VER" ]; then warn "전달 서버 설정 버전이 ${V:-?} 예요 ($VER 이어야 함) → 서버 보유 0 일 때 설치 다시"
+  elif [ "$F" != "$FW" ]; then bad "전달 서버의 서버 모드 답(${F:-없음})이 비트($FW)와 달라요 → sudo systemctl restart pt-relay (보유 0 일 때)"
+  elif ! tr -d '[:space:]' < "$T/rs" 2>/dev/null | grep -q '"ok":true'; then
+    # 서버 프로그램이 직접도 답이 없으면 아래 "서버 앱" 칸과 같은 일 (❌ 두 번 안 셈)
+    wait "$SP" 2>/dev/null
+    if [ "$(cat "$T/jhc" 2>/dev/null)" = 200 ]; then bad "전달 서버로 서버 앱에 못 가요 (/srv/ping) → 폰 서버 카드·서버 모드 끄기가 안 돼요 · 서버 보유 0 일 때 설치 다시"
+    else warn "전달 서버로 서버 앱에 못 가요 (/srv/ping · 서버 프로그램도 답이 없음 → 아래 서버 앱 칸 보기)"; fi
+  else ok "전달 서버 길 OK (/health · /version $V · /pt/fence $F · /srv/ping)"; fi
+fi
+# 서버 표 두 벌 (서버 프로그램·Caddy): 다르거나 Caddy 가 못 읽으면 폰의 서버 카드·명령(서버 모드 끄기도)이 전부 403 (값은 안 보여 줌)
+if [ ! -f "$STR" ]; then bad "Caddy 쪽 서버 표(srv-token)가 없어 폰이 서버를 못 봐요 → 서버 보유 0 일 때 설치 다시"
+elif [ -f "$STF" ] && ! cmp -s "$STF" "$STR"; then bad "서버 표 두 벌(서버 프로그램·Caddy)이 달라 폰이 서버를 못 봐요 → 서버 보유 0 일 때 설치 다시"
+else
+  SG=$(stat -c '%G' "$STR" 2>/dev/null || echo '?'); SPM=$(stat -c '%a' "$STR" 2>/dev/null || echo '?')
+  if [ "$SG" != "$RGRP" ] || [ "$SPM" != 640 ]; then bad "Caddy 쪽 서버 표 권한이 $SG $SPM 예요 (pt-relay 640 이어야 함) → sudo chown root:pt-relay $STR && sudo chmod 640 $STR"
+  else ok "서버 표(srv-token) 두 벌 같음 · Caddy 쪽 $RGRP 640 (값은 안 보여 줌)"; fi
+fi
+
+# 4) 공인 IP · 시계 · 빗썸 (뒤에서 돌던 것)
+echo "── IP · 시계 · 빗썸"
+wait "$IPP" 2>/dev/null
+NOW=$(cat "$T/ip" 2>/dev/null)
+if [ -z "$NOW" ]; then warn "공인 IP 를 못 읽었어요 (checkip.amazonaws.com) → 잠시 뒤 다시"
+elif [ "$NOW" = "$WANT" ]; then ok "공인 IP $NOW = 고정 IP"
+else bad "공인 IP 가 $NOW 예요 ($WANT 이어야 함) → 라이트세일 → 네트워킹 → 고정 IP $WANT 를 이 서버에 붙이기"; fi
+if [ -n "$NOW" ] && [ -n "$RIP" ] && [ "$RIP" != "$NOW" ]; then warn "전달 서버가 옛 IP($RIP)로 켜져 있어요 → 2분 안에 저절로 맞춰져요 (안 되면 sudo systemctl restart pt-relay)"; fi
+NS=$($TIMEDATECTL show -p NTPSynchronized --value 2>/dev/null)
+case "$NS" in
+  yes) ok "시계 맞춤(NTP) 켜짐" ;;
+  no) warn "시계 맞춤(NTP)이 안 맞아요 → sudo timedatectl set-ntp true" ;;
+  *) warn "시계 맞춤(NTP) 상태를 못 읽었어요" ;;
+esac
+[ -n "$BP" ] && wait "$BP" 2>/dev/null
+if [ -s "$T/bit" ]; then emit < "$T/bit"; else warn "빗썸 점검이 시간 안에 안 끝났어요 → 잠시 뒤 다시"; fi
+
+# 5) 서버 앱 상태 (8790 · 읽기만): 크롬 · 버전 · 서버 모드 · 보유·주문 수
+echo "── 서버 앱"
+wait "$SP" 2>/dev/null
+JRC=$(cat "$T/jrc" 2>/dev/null); case "$JRC" in ''|*[!0-9]*) JRC=7 ;; esac
+HC=$(cat "$T/jhc" 2>/dev/null); case "$HC" in ''|*[!0-9]*) HC=0 ;; esac
+[ "$HC" = 200 ] || : > "$T/j"
+if [ -n "$TOK" ]; then NOTOK=0; else NOTOK=1; fi
+PKGV=$(grep -o '"ptSrvVer": *"[^"]*"' "$R/opt/pt-srv/package.json" 2>/dev/null | sed 's/.*"\([^"]*\)"$/\1/')
+if [ -f "$FLAG" ]; then ON=1; else ON=0; fi
+PT_CK=status PT_SA="$SA" PT_ON="$ON" PT_RC="$JRC" PT_HC="$HC" PT_NOTOK="$NOTOK" PT_VER="$VER" PT_PKG="$PKGV" "$NODE" -e "$JS" < "$T/j" > "$T/o" 2>/dev/null; show "$T/o" "서버 앱" $?
+
+# 6) 메모리 · 디스크 · 자동 업데이트 설정
+echo "── 서버"
+MA=$(awk '/^MemAvailable:/{print int($2/1024)}' "${PT_MEMINFO:-/proc/meminfo}" 2>/dev/null); case "$MA" in ''|*[!0-9]*) MA=-1 ;; esac
+if [ "$MA" -lt 0 ]; then warn "메모리를 못 읽었어요"
+elif [ "$MA" -lt 150 ]; then bad "남은 메모리 ${MA}MB (너무 적음) → 서버 보유 0 일 때 sudo pt-srv-stop --reboot"
+elif [ "$MA" -lt 400 ]; then warn "남은 메모리 ${MA}MB (적음) → sudo pt-srv-status 로 앱 메모리 보기"
+else ok "남은 메모리 ${MA}MB"; fi
+DA=$(df -Pk "${PT_DF_PATH:-$R/var/lib/pt-srv}" 2>/dev/null | awk 'NR==2{print int($4/1024)}'); case "$DA" in ''|*[!0-9]*) DA=-1 ;; esac
+if [ "$DA" -lt 0 ]; then warn "디스크를 못 읽었어요"
+elif [ "$DA" -lt 500 ]; then bad "디스크 ${DA}MB 남음 (꽉 차면 새 매수가 막혀요) → sudo journalctl --vacuum-size=200M"
+elif [ "$DA" -lt 2048 ]; then warn "디스크 ${DA}MB 남음 → sudo journalctl --vacuum-size=200M"
+else ok "디스크 $((DA / 1024))GB 남음"; fi
+NRC="$R/etc/needrestart/conf.d/pt.conf"
+if [ -d "$R/etc/needrestart" ] || [ -n "${PT_HAS_NEEDRESTART:-}" ]; then
+  if grep -q 'pt-srv' "$NRC" 2>/dev/null && grep -q 'pt-relay' "$NRC" 2>/dev/null; then ok "needrestart: pt-srv·pt-relay 자동 다시 켜기 막음"
+  else bad "needrestart 막음 설정이 없어요 (업데이트 뒤 몰래 다시 켜져 손절 공백) → 서버 보유 0 일 때 설치 다시"; fi
+else ok "needrestart 없음 (막을 것 없음)"; fi
+UU="$R/etc/apt/apt.conf.d/52pt-unattended"
+if [ -f "$UU" ] && grep -q 'Automatic-Reboot "false"' "$UU"; then ok "자동 보안 업데이트: 자동 재부팅 안 함"
+elif [ -d "$R/etc/apt" ]; then bad "자동 업데이트 설정(52pt-unattended)이 없어요 (자동 재부팅 위험) → 서버 보유 0 일 때 설치 다시"
+else ok "apt 없음 (자동 업데이트 설정 필요 없음)"; fi
+if [ -f "$R/var/run/reboot-required" ] || [ -f "$R/run/reboot-required" ]; then warn "보안 업데이트 뒤 다시 시작이 필요해요 → 서버 보유 0 일 때 sudo pt-srv-stop --reboot"; fi
+
+# 7) 키 값이 로그·백업에 남았나 (값을 찾기만 · 출력 안 함)
+echo "── 키 새는 곳"
+if [ -n "$SCP" ]; then
+  wait "$SCP" 2>/dev/null
+  SRC=$(cat "$T/scanrc" 2>/dev/null); case "$SRC" in ''|*[!0-9]*) SRC=137 ;; esac
+  # 키 새는 곳 점검을 못 했으면 ❌ (못 본 것을 "괜찮아요" 로 끝내지 않음)
+  show "$T/scan" "키 새는 곳" "$SRC" bad
+else warn "키 파일을 못 읽어 로그 검사를 건너뜀"; fi
+
+echo "──"
+if [ "$NBAD" -gt 0 ]; then echo "점검 끝: ✅ $NOK · ⚠ $NWARN · ❌ $NBAD → ❌ 부터 고쳐 주세요 (→ 뒤가 고치는 법)"; exit 1; fi
+# 키 새는 곳을 끝까지 못 봤으면 "괜찮아요" 로 끝내지 않음
+if [ -n "$SCP" ] && grep -q '^PART[|]' "$T/scan" 2>/dev/null; then echo "점검 끝: ✅ $NOK · ⚠ $NWARN · ❌ 0 → 키 새는 곳을 끝까지 못 봤어요 · 조용할 때 다시 sudo pt-check"; exit 0; fi
+echo "점검 끝: ✅ $NOK · ⚠ $NWARN · ❌ 0 → 괜찮아요 (⚠ 는 확인만 하면 돼요)"
+exit 0

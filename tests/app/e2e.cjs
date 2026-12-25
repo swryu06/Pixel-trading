@@ -132,7 +132,7 @@ const goTab = async (page, n) => { if (await page.isVisible(`nav.tabs [data-tab=
   await page.addInitScript(() => {
     if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1');
     localStorage.clear();
-    localStorage.setItem('pt.settings', JSON.stringify({ claudeKey: 'sk-test', bithumbKey: 'k', bithumbSecret: 's', style: 'swing', nearFill: true, simGate: false, strongFast: false, tradeReflect: true, codeCrew: false, zenOff: false, lowCut: 'off' /* 🤖 v226.32 시험 후보는 코드 점수가 1점 이하라 AI 회의 흐름을 보려고 끔 */, schedule: { weekday: ['00:00', '23:59'], weekend: ['00:00', '23:59'], noEntryMin: 0, flattenMin: 0, holidays: [] } /* 23:00~23:59 KST 에도 매매 시간 (시험이 시각에 안 흔들림) */ }));
+    localStorage.setItem('pt.settings', JSON.stringify({ claudeKey: 'sk-test', bithumbKey: 'k', bithumbSecret: 's', style: 'swing', nearFill: true, simGate: false, strongFast: false, tradeReflect: true, codeCrew: false, zenOff: false, lowCut: 'off' /* 🤖 v228.4 시험 후보는 코드 점수가 1점 이하라 AI 회의 흐름을 보려고 끔 */, schedule: { always: true, weekday: ['00:00', '23:59'], weekend: ['00:00', '23:59'], noEntryMin: 0, flattenMin: 0, holidays: [] } /* 23:00~23:59 KST 에도 매매 시간 (시험이 시각에 안 흔들림) */ }));
     // 🧮 규칙(맞춘 기록)이 있어야 🔍 감사관 다인이 회의에서 말함 (처음엔 👻 그림자)
     const R = (id, metric, op, thr, side, contrast, t) => ({ id, metric, op, thr, side, contrast, t, n: 40, mean: 0 });
     localStorage.setItem('pt.numCal', JSON.stringify({ pv: 1, at: Date.now() - 10 * 864e5, nAbove: 200, rules: [R('r15_hi', 'r15', '>=', 1, 'con', -0.6, -3.5), R('valX_lo', 'valX', '<=', 0.8, 'con', -0.3, -2.1), R('rr_hi', 'rr', '>=', 1.5, 'pro', 0.5, 3)] }));
