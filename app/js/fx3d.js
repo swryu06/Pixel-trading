@@ -68,6 +68,8 @@ export function tintAt(fx, age, total = FXC.tint) {
   const x = (age - 600) / (total - 600); return s * (1 - x * x * (3 - 2 * x)); // 부드럽게 원래대로
 }
 
+// 🔧 v226.22 고침 4: 절전 중 남길 결과 순위 · HOLD·PASS(관망) < 돈 결과 (화면 꺼진 동안 관망이 익절·손절·매수 결과를 지우지 않게)
+export const fxRank = o => { const k = o?.kind; return k === 'hold' || k === 'nope' ? 0 : 1; };
 // 🎮 차례 줄: 한 번에 하나 · pxPop 과 같은 순서 · 절전·숨김(stop)이면 연출 건너뜀 (마지막 결과 하나만 남겼다가 다시 보이면 보여 줌 · 5분 넘으면 조용히 버림)
 export class FxQueue {
   constructor({ play, mode = () => 'render', now = () => Date.now(), timer = (f, ms) => setTimeout(f, ms), clear = id => clearTimeout(id), dur = FXC.dur, maxAge = FXC.maxAge, retry = FXC.retry } = {}) {
@@ -80,7 +82,7 @@ export class FxQueue {
     this.tid = 0; this.busy = false; this.waiting = false;
     if (!this.q.length) return;
     if (this.mode() === 'stop') { // 💤 연출 안 함: 마지막 결과 하나만 남기고 기다림
-      if (this.q.length > 1) { this.dropped += this.q.length - 1; this.q = this.q.slice(-1); }
+      if (this.q.length > 1) { const keep = this.q.reduce((a, x) => (fxRank(x.o) >= fxRank(a.o) ? x : a)); this.dropped += this.q.length - 1; this.q = [keep]; } // 🔧 v226.22 고침 4: 돈 결과(WIN·LOSE·BUY·BONUS)가 HOLD·PASS 보다 먼저 남음 (같은 급이면 마지막)
       this.busy = true; this.waiting = true; this.tid = this.timer(() => this.next(), this.retry); return;
     }
     const it = this.q.shift();

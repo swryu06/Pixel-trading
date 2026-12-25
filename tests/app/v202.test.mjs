@@ -55,7 +55,7 @@ test('📉 회의 결과 → 빠진 곳: 다인 · 도현 · 리스크 팀 · �
   assert.deepEqual(d, {
     'KRW-A': [null, undefined], // 체결
     'KRW-B': ['insp', '🔍 다인 안 사기'], 'KRW-C': ['debate', '도현 회피'], 'KRW-D': ['risk', '리스크 팀 반대 2명'], 'KRW-E': ['conf', '🎚 확신도 < 문턱'],
-    'KRW-F': ['ai', '🔟 AI 직원 앞 5개 밖'], 'KRW-G': ['setup', '🚫 큰 악재'], 'KRW-H': ['setup', '📐 기대 < 문턱'], 'KRW-I': ['gate', '앞 순위 통과 (결재 안 함)'],
+    'KRW-F': ['ai', '🔟 AI 직원 후보 밖'], 'KRW-G': ['setup', '🚫 큰 악재'], 'KRW-H': ['setup', '📐 기대 < 문턱'], 'KRW-I': ['gate', '앞 순위 통과 (결재 안 함)'],
   });
   assert.deepEqual(F.resultDrop({ reason: 'ace', decision: 'BUY', ace: {} }, true, 'buy', false), { st: 'fill', why: '대기 주문 (아직 안 삼)' });
   assert.deepEqual(F.resultDrop({ reason: 'ace', decision: 'BUY', ace: {} }, true, 'size', false), { st: 'size', why: '💰 크기·현금 모자람' });

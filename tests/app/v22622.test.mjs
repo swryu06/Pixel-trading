@@ -251,3 +251,32 @@ test('🔧 고침 3: 회의 전 코드 점수가 없으면(⚙ 미리 점검 끔
   const out = r.board.filter(b => b.ai0); assert.ok(out.length >= 1);
   for (const b of out) { assert.match(r.notes[b.market], /🔟 AI 직원 안 봄: 회의 전 코드 점수가 없어\(스윙·⚙ 미리 점검 끔\) 🎯 부른 코인·🎲 시완 추천·시완 순서 앞 5개만 봐요 · 코드 점수만 /); assert.doesNotMatch(r.notes[b.market], /후보 밖/); }
 });
+
+test('🔧 고침 4: 절전 중 HOLD·PASS 가 뒤에 와도 돈 결과(WIN·LOSE·BUY·BONUS)가 남음 · 같은 급이면 마지막', async () => {
+  const { FxQueue, fxRank } = await import('../../app/js/fx3d.js');
+  const run = items => { const played = []; let mode = 'stop', t = 0, pend = null;
+    const q = new FxQueue({ play: o => { played.push(fxOf(o).big + ' ' + o.name); return 10; }, mode: () => mode, now: () => t, timer: f => { pend = f; return 1; }, clear() { pend = null; } });
+    for (const o of items) { t += 1000; q.push(o); }
+    t += 5000; pend && pend(); mode = 'render'; q.kick(); while (pend) { const f = pend; pend = null; f(); }
+    return { played, dropped: q.dropped }; };
+  assert.deepEqual(run([{ kind: 'sell', name: '비트코인', pct: 1.2, pnl: 3400 }, { kind: 'hold', name: '헤데라', conf: 22 }]), { played: ['WIN! 비트코인'], dropped: 1 });
+  assert.deepEqual(run([{ kind: 'buy', name: '리플', krw: 5e4 }, { kind: 'nope', name: '이더' }, { kind: 'hold', name: '헤데라' }]).played, ['BUY! 리플']);
+  assert.deepEqual(run([{ kind: 'sell', name: '가', pnl: -100 }, { kind: 'buy', name: '나', krw: 1 }, { kind: 'hold', name: '다' }]).played, ['BUY! 나']); // 같은 급이면 마지막
+  assert.deepEqual(run([{ kind: 'hold', name: '가' }, { kind: 'hold', name: '나' }]).played, ['HOLD 나']);
+  assert.equal(fxRank({ kind: 'hold' }), 0); assert.equal(fxRank({ kind: 'nope' }), 0); assert.equal(fxRank({ kind: 'part' }), 1);
+});
+
+test('🔧 고침 4: 🚦 깔때기 ai0 줄 이유 = 회의 노트와 같은 말 (기준 미달 · 자리 꽉 참 · 앞 N개)', async () => {
+  const F = await import('../../app/js/funnel.js');
+  const notes = {
+    'KRW-R': '🔟 AI 직원 안 부름: AI 직원이 최고 점수를 줘도 기준(3점)에 못 닿아요 (코드 1점 + AI 최고 1점) · 코드 점수만 1점',
+    'KRW-L': '🔟 AI 직원 안 부름: 가점 빼면 코드 1점 + AI 최고 1점 = 2점으로 기준(3점) 미달 → AI 자리 자격 없음 (가점 넣으면 3점 · 자격은 가점 빼고 봐요) · 코드 점수 2점 (가점 포함)',
+    'KRW-F': '🔟 AI 직원 안 봄: AI 자리 5개는 코드 점수 더 높은 코인 몫 (5등 2점) · 코드 점수만 1점',
+    'KRW-G': '🔟 AI 직원 안 봄: AI 자리 5개 꽉 참 · 🎯 부른 코인 먼저 (가) · 코드 점수만 1점',
+    'KRW-T': '🔟 AI 직원 안 봄: 회의 전 코드 점수가 없어(스윙·⚙ 미리 점검 끔) 🎯 부른 코인·🎲 시완 추천·시완 순서 앞 5개만 봐요 · 코드 점수만 1점',
+  };
+  const res = { board: [...Object.keys(notes), 'KRW-X'].map(m => ({ market: m, ai0: 1 })), notes };
+  const d = Object.fromEntries(F.meetDrops(res).map(x => [x.m, [x.st, x.why]]));
+  assert.deepEqual(d, { 'KRW-R': ['ai', '🔟 기준 미달이라 AI 안 부름'], 'KRW-L': ['ai', '🔟 기준 미달이라 AI 안 부름'], 'KRW-F': ['ai', '🔟 AI 자리 꽉 참'], 'KRW-G': ['ai', '🔟 AI 자리 꽉 참'], 'KRW-T': ['ai', '🔟 AI 직원 앞 5개만 봐요'], 'KRW-X': ['ai', '🔟 AI 직원 후보 밖'] });
+  assert.doesNotMatch(read('app/js/funnel.js'), /앞 5개 밖/);
+});
