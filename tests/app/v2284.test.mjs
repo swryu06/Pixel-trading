@@ -32,5 +32,5 @@ test('폰: 서버 대기 작전을 엔진 대기 목록으로 (끝난 것 뺌 ·
   assert.equal(engine.st.pending, null);
   v.frame({ t: 'st', d: { wt: [] } });
   assert.deepEqual(engine.st.waits, []);
-  assert.match(fs.readFileSync(new URL('../../app/sw.js', import.meta.url), 'utf8'), /^const V = 'pt-v228\.4';$/m);
+  assert.match(fs.readFileSync(new URL('../../app/sw.js', import.meta.url), 'utf8'), /^const V = 'pt-v228\.5';$/m);
 });

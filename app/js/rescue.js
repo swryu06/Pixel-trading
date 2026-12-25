@@ -182,7 +182,7 @@ export const methods = {
       const st = rescueDaily(this.cfg, preds, now);
       if (!st) return null;
       // 🛡 v171: 회의가 이미 판단한 코인 (회색 구간·재회의 포함) · 열린 회색 구간 → 구조 매수로 회의를 건너뛰지 않게 (실전 매수만 막음 · 기록은 그대로)
-      const met = new Set([res?.market, ...(res?.others || []).map(r => r?.market), ...(res?.extras || []).map(r => r?.market), ...(res?.odSkip || [])].filter(Boolean)); // 🗣 v188 ♻ 재사용으로 토론 생략한 코인도 회의 몫
+      const met = new Set([res?.market, ...(res?.others || []).map(r => r?.market), ...(res?.extras || []).map(r => r?.market), ...(res?.odSkip || []), ...(res?.lcut || []).map(x => x?.market)].filter(Boolean)); // 🗣 v188 ♻ 재사용으로 토론 생략한 코인도 회의 몫 · 🤖 v226.32 고침 2: 코드가 관망으로 정한 1점 이하 후보도 (구조 매수가 바로 사지 않게)
       const gOpen = (() => { try { return grayOf(this.cfg)[res?.regime] === true; } catch { return false; } })();
       // 🎲 v172 합치기: 손절 위험 낮은 후보(lr)도 회의 몫 (회의가 못 본 줄 · 후보 수 제한·reviewStop 이어도 구조 매수가 토론·×0.5·대기 금지를 건너뛰지 않게) · 🛑 브레이크면 lr 자체가 없음
       const lrNeed = !res?.bar && fin(res?.need) ? res.need : null;

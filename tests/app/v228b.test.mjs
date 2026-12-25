@@ -285,7 +285,11 @@ test('서버 앱: adopt 로 받은 기록의 지문 = 폰이 보낸 지문 (설�
 test('v226.8 그대로: broker·exitx·notify 는 한 글자도 안 바뀜 · 엔진은 끝의 안전망만 · lease/sync/takeover 없음 · sw FILES', () => {
   const at = f => execFileSync('git', ['show', `17bc866:${f}`], { cwd: new URL('../../', import.meta.url).pathname, encoding: 'utf8', maxBuffer: 64 << 20 });
   for (const f of ['app/js/broker.js', 'app/js/exitx.js', 'app/js/notify.js']) assert.equal(read(f), at(f), f);
-  const eng = read('app/js/engine.js'), old = at('app/js/engine.js');
+  // 🤖 v228.4 1점 이하 코드 관망(lowcut)이 엔진에 넣은 몇 줄만 빼고 비교 (서버 모드 일은 여전히 끝의 안전망만)
+  const unLc = s => s.replace("import { lcTick, lcCut } from './lowcut.js'; // 🤖 v226.32 코드 점수 1점 이하는 AI 안 부름 (기준 · 자동 낮추기)\n", '')
+    .replace('...(b.lc ? { lc: 1, lcs: b.lcs } : {}), ...(b.lcA ? { lcA: 1 } : {}), ', '')
+    .split('\n').filter(l => !/^\s*(\/\/ 🤖 v226\.32 회의마다:|lowCutNow\(\) \{|lowCut: this\.lowCutNow\(\),|if \(res\.lcut\?\.some)/.test(l)).join('\n');
+  const eng = unLc(read('app/js/engine.js')), old = at('app/js/engine.js');
   assert.ok(eng.startsWith(old.slice(0, old.indexOf("export * from './engine-rules.js';"))), '앞부분 그대로');
   assert.equal(eng.replace("export const SRV_VIEW_MSG = '☁️ 서버가 매매 중 · 버튼은 서버로 보내요'; // ☁️ v228\n", '').slice(0, old.trimEnd().length), old.trimEnd(), '본문 그대로 (끝에 안전망만)');
   for (const f of ['engine', 'broker', 'store', 'bithumb', 'exitx', 'notify', 'main', 'srvhost'].map(x => `app/js/${x}.js`)) {
@@ -293,7 +297,7 @@ test('v226.8 그대로: broker·exitx·notify 는 한 글자도 안 바뀜 · �
     for (const w of ['lease.js', 'sync.js', 'takeover', 'fenceIntents', 'roLease', 'drainHold', 'tgPrime', 'syncTake']) assert.equal(s.includes(w), false, `${f}: ${w}`);
   }
   assert.equal(fs.existsSync(new URL('../../app/js/lease.js', import.meta.url)), false); assert.equal(fs.existsSync(new URL('../../app/js/sync.js', import.meta.url)), false);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.4';$/m);
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.5';$/m);
   for (const f of fs.readdirSync(new URL('../../app/js/', import.meta.url))) if (f.endsWith('.js')) assert.ok(sw.includes(`'js/${f}'`), f);
   assert.deepEqual(B.SECRET_KEYS, ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey', 'tgToken', 'tgChat', 'fenceTok']);
   for (const k of ['srvOn', 'srvSeq', 'dataUse', 'sosLog']) assert.ok(B.SKIP.has(k), k);
