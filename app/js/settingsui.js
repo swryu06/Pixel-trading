@@ -14,7 +14,7 @@ export const GROUPS = [
   { id: 'tg', t: '✈️ 텔레그램 알림', note: '매수·매도·위험을 텔레그램으로. 봇 토큰·채팅 ID 는 이 폰에만 저장 (백업에 안 넣음).' },
   { id: 'backup', t: '💾 백업' },
 ];
-const AMS = { ACE: '승우 · 최종 결정', ZEN: '도현 · 판정', NOVA: '기찬 · 뉴스', TARO: '민재 · 차트', DIANA: '재윤 · 수급', VIBE: '영민 · 심리', LEVI: '헌재 · 파생', BULL: '강혁 · 매수론', BEAR: '동헌 · 반대론', BLITZ: '성안 · 계획', AGGR: '태오 · 리스크', NEUT: '서진 · 리스크', CONS: '민호 · 리스크' };
+const AMS = { ACE: '승우 · 최종 결정', ZEN: '📝 다인 계획 (예전 도현 칸)', NOVA: '기찬 · 뉴스', TARO: '민재 · 차트', DIANA: '재윤 · 수급', VIBE: '영민 · 심리', LEVI: '헌재 · 파생', BULL: '강혁 · 매수론', BEAR: '동헌 · 반대론', BLITZ: '성안 · 계획 (안 씀)', AGGR: '태오 · 리스크', NEUT: '서진 · 리스크', CONS: '민호 · 리스크' }; // 🐞 v228.16 다인 계획 이름 · 성안(BLITZ) 칸은 index.html 에서 숨김 (화면 줄 안 만듦)
 // 칸 이름 → [묶음, 짧은 이름, 회색 한 줄] (순서 = 화면 순서)
 export const FIELDS = {
   // 🔑 연결
@@ -62,10 +62,10 @@ export const FIELDS = {
   macroList: ['safe', '경제 일정 날짜', '한 줄에 하나: YYYY-MM-DD HH:MM 이름'],
   // 👥 직원·AI
   model: ['crew', '기본 AI 모델', '지훈·시완·리스크 점검 같은 나머지 일'],
-  ...Object.fromEntries(Object.entries(AMS).map(([k, v]) => ['am-' + k, ['crew', v, '이 직원의 AI 모델 · 비쌀수록 AI 비용 ↑']])),
+  ...Object.fromEntries(Object.entries(AMS).map(([k, v]) => ['am-' + k, ['crew', v, ['AGGR', 'NEUT', 'CONS'].includes(k) ? '매수 회의는 Haiku 고정 · 옛 길의 AI 비용만 바뀜' : '이 직원의 AI 모델 · 비쌀수록 AI 비용 ↑']])), // 🐞 v228.16 리스크 팀 칸은 매수 회의에 안 쓰임을 알림
   codeCrew: ['crew', '코드 직원', '재윤·헌재·성안·태오·서진·민호를 코드로 (AI 0원)'],
   autoTune: ['crew', '코드 직원 자동 조정', '거래 3번마다 기준 숫자 조정'],
-  riskTeam: ['crew', '리스크 팀', '태오·서진·민호 의견 → 승우 결정'],
+  riskTeam: ['crew', '리스크 팀', '태오 → 민호 → 서진 차례로 · 서진 결론 → 승우 최종 승인'],
   inspectPanel: ['crew', '감사관 다인 (다인 감사)', '증명되면 승우 결재 전에 거부권'],
   debateRounds: ['crew', '토론 라운드', '1~3번'],
   debateNumeric: ['crew', '숫자 토론', '강혁·동헌이 숫자 근거로 한 번씩'],
@@ -286,6 +286,7 @@ export function setupSettingsUI({ form, status } = {}) {
     const n = el.name; if (!n || rows[n]) continue;
     const L = el.closest('label');
     if (!L || !f.contains(L)) continue;
+    if (L.hidden) continue; // 🐞 v228.16 숨긴 칸(성안 모델)은 줄·회색 글·기본값 버튼을 안 만듦 (빈 줄이 보이던 것)
     const meta = FIELDS[n] || [null, null, null];
     const orig = [...L.childNodes].filter(x => x !== el && !(x.contains && x.contains(el))).map(x => x.textContent).join(' ').replace(/\s+/g, ' ').trim();
     for (const x of [...L.childNodes]) if (x !== el) L.removeChild(x);
@@ -379,7 +380,7 @@ export function setupSettingsUI({ form, status } = {}) {
   // ── 상태
   let snap = {}, onlyChanged = false, query = '', lastDirty = 0;
   const val = n => ctl(n)?.value ?? '';
-  const names = () => [...new Set([...f.elements].map(e => e.name).filter(Boolean))];
+  const names = () => [...new Set([...f.elements].filter(e => !e.closest?.('label')?.hidden).map(e => e.name).filter(Boolean))]; // 🐞 v228.16 숨긴 칸은 '바뀜' 수에 안 셈
   const changedNames = () => names().filter(n => isChanged(n, val(n)));
   // 🔑 자동으로 여는 때: Claude 키가 없을 때 · 실전(자동 주문)인데 빗썸 키·서버 주소가 없을 때 (가상·직접 주문은 Claude 키만)
   const missing = () => ['claudeKey', ...(val('mode') === 'live' ? ['bithumbKey', 'bithumbSecret', 'relayIP'] : [])].some(n => ctl(n) && !String(val(n)).trim());

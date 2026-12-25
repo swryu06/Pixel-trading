@@ -142,7 +142,7 @@ export function zenNope(res, remeet = false, st = null) {
 //  last: 코인 → { at, conf, why } (예전 숫자 시각도 읽음 · 같은 결론으로 봄) · holdMark 가 저장 (10분 지난 것 지움 · 최대 max 코인)
 export const HOLD_SIGN = { gapMin: 10, why: 18, confGap: 10, max: 40 };
 export function aceHoldPop(res, { last = {}, now = Date.now(), skip = null, who = '', remeet = null } = {}) { // 🔧 v226.22 고침 2: remeet = 바로 재회의할 코인 (PASS 처럼 '🔁 바로 재회의' 붙임)
-  if (!res || (res.decision === 'BUY' && !res.noPass) || res.reason === 'insp' || res.reason === 'zocap' || (res.reason === 'zen' && res.zen && !res.zen.skipped)) return null; // 🔧 고침 3: 다인·한도 결론은 다른 후보 관망도 안 띄움
+  if (!res || (res.decision === 'BUY' && !res.noPass) || res.reason === 'insp' || res.reason === 'zocap' || (res.reason === 'zen' && res.zen && (!res.zen.skipped || res.zen.dain))) return null; // 🔧 고침 3: 다인·한도 결론은 다른 후보 관망도 안 띄움 (🐞 v228.16 ⭐ 빠른 길 다인 관망·대기도)
   const isH = r => r?.reason === 'ace' && r.decision === 'HOLD' && r.ace?.decision === 'HOLD' && !r.ace?.code && !!r.market; // 🔧 고침 1: 🤖 코드가 승우 대신 정한 관망(ace.code)은 '승우 관망' 간판 안 띄움
   const hs = [res, ...(res.others || [])].filter(isH); if (!hs.length) return null;
   const r = (res.aceHold && hs.find(x => x.market === res.aceHold)) || hs.at(-1);
@@ -2003,7 +2003,7 @@ export class Engine {
     let s2X = 1; { const x = this.s2SizeX?.(res); if (x?.m > 0 && x.m < 1) { s2X = x.m; mult *= x.m; multWhy.push(x.why); } } // 🟢 v208 새 매매법 첫 20번 ×0.5 (찔끔 바닥도 같은 비율: 아래 szIn)
     const m0 = mult; // 🎲 v172: 점수별 크기(또는 🌫 회색 구간)로 이미 줄었으면 손절 위험 낮은 후보는 더 안 줄임 (×0.5 한 번) · 합침: 회색 구간과 lr 은 회의에서 한쪽만 붙음 (agents lrOk)
     if (res.gray) { mult *= SB.GRAY.size; multWhy.push(`🌫 회색 구간 후보 (기준 바로 아래 · 증명된 분위기) ×${SB.GRAY.size}`); }
-    const ihX = res.insp?.half && !res.gray ? 0.5 : 1; if (ihX < 1) { mult *= ihX; multWhy.push(`🔍 다인 회색 구간 (문턱 근처 · 증명됨) ×${ihX}`); } // 🌫 v226.19
+    const ihX = res.insp?.half && !res.gray ? 0.5 : 1; if (ihX < 1) { mult *= ihX; multWhy.push(res.insp.half === 'w' ? `⚠ 다인 경고 (막지 않음) ×${ihX}` : `🔍 다인 회색 구간 (문턱 근처 · 증명됨) ×${ihX}`); } // 🌫 v226.19 · 🐞 v228.16 ⚠ 다인 경고 반 크기는 이유 글을 따로
     // 📊 점수별 크기: ⭐(기준 +1.5 이상)만 평소 크기, ⭐ 미만은 절반 (기록상 ⭐가 더 올랐을 때 만든 규칙)
     //  ⭐ 가산점이 꺼져 있으면(⭐ 점수대가 마이너스이거나 기준 근처보다 못함 · ⚙ 끔) ⭐도 절반 → 크기 차이 없음 (지금보다 커지는 일은 없음)
     //  대기 작전(⏱ 회의 중 올라 버려 기다린 재진입 · 눌림·돌파 작전)으로 살 때도 그 작전을 만든 회의 점수(meetTotal)로 똑같이

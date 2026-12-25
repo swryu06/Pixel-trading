@@ -56,7 +56,7 @@ const goTab = async (page, n) => { if (await page.isVisible(`nav.tabs [data-tab=
   const setAll = await page.evaluate(() => {
     const f = document.querySelector('#settings'), want = {};
     const skip = new Set(['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayIP', 'relayKey', 'mode', 'coinMode']);
-    for (const n of [...new Set([...f.elements].map(e => e.name).filter(Boolean))]) {
+    for (const n of [...new Set([...f.elements].filter(e => !e.closest('label')?.hidden).map(e => e.name).filter(Boolean))]) { // 🐞 v228.16 숨긴 칸(성안 모델)은 화면에 없음 → 바뀜 수에 안 셈
       if (skip.has(n)) continue;
       const e = f.elements[n];
       if (e.tagName === 'SELECT') { const vs = [...e.options].map(o => o.value); e.value = vs[(vs.indexOf(e.value) + 1) % vs.length]; }

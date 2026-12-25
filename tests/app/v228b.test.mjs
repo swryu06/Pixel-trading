@@ -335,7 +335,10 @@ test('v226.8 그대로: broker·exitx·notify 는 한 글자도 안 바뀜 · �
   const unDl = s => s.split('\n').filter(l => !/^\s*if \(pos\.dk\?\.loose\) trade\.dk = /.test(l)).join('\n');
   // ⚠ v228 뉴스 경고 기록(hv·nwarn) 두 칸도 빼고 비교
   const unNw = s => s.replace(' ...(b.hv ? { hv: 1 } : {}), ...(b.nw ? { nwarn: 1 } : {}),', '');
-  const eng = unEpE(unNw(unDl(unSq(unFt(unLc(un229(read('app/js/engine.js')))))))), old = at('app/js/engine.js');
+  // 🐞 v228.16 버그 정리가 엔진에 고친 두 줄 (⭐ 빠른 길 다인 관망 간판 · ⚠ 다인 경고 반 크기 이유 글) → 예전 줄로 되돌려 비교
+  const unBh = s => s.replace("(res.reason === 'zen' && res.zen && (!res.zen.skipped || res.zen.dain))) return null; // 🔧 고침 3: 다인·한도 결론은 다른 후보 관망도 안 띄움 (🐞 v228.16 ⭐ 빠른 길 다인 관망·대기도)", "(res.reason === 'zen' && res.zen && !res.zen.skipped)) return null; // 🔧 고침 3: 다인·한도 결론은 다른 후보 관망도 안 띄움")
+    .replace("multWhy.push(res.insp.half === 'w' ? `⚠ 다인 경고 (막지 않음) ×${ihX}` : `🔍 다인 회색 구간 (문턱 근처 · 증명됨) ×${ihX}`); } // 🌫 v226.19 · 🐞 v228.16 ⚠ 다인 경고 반 크기는 이유 글을 따로", "multWhy.push(`🔍 다인 회색 구간 (문턱 근처 · 증명됨) ×${ihX}`); } // 🌫 v226.19");
+  const eng = unEpE(unNw(unDl(unSq(unFt(unLc(un229(unBh(read('app/js/engine.js'))))))))), old = at('app/js/engine.js');
   assert.ok(eng.startsWith(old.slice(0, old.indexOf("export * from './engine-rules.js';"))), '앞부분 그대로');
   assert.equal(eng.replace("export const SRV_VIEW_MSG = '☁️ 서버가 매매 중 · 버튼은 서버로 보내요'; // ☁️ v228\n", '').slice(0, old.trimEnd().length), old.trimEnd(), '본문 그대로 (끝에 안전망만)');
   for (const f of ['engine', 'broker', 'store', 'bithumb', 'exitx', 'notify', 'main', 'srvhost'].map(x => `app/js/${x}.js`)) {

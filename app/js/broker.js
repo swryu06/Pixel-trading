@@ -152,10 +152,10 @@ export class Broker {
       else if (plan.maker?.skip && typeof plan.maker.paperFill === 'function') { let ok = false; try { ok = !!(await plan.maker.paperFill()); } catch { ok = false; } if (!ok) throw noFill(Object.assign(new Error(`매수호가 ${plan.maker.T}초 대기에 안 사져서 사지 않았어요`), { makerMiss: true })); } // 🔧 v212 검사: 모의 지정가도 매수호가 아래 체결이 찍혀야 사짐
       else if (this._exOn() && typeof this.paperBuy === 'function') { // 🧑‍💼 v228.13 모의도 같은 방식 (실시간 호가·시세가 신선할 때만 · 아니면 예전 바로 체결)
         const b0 = bookNow(market), pk = b0 ? await this._exPick(market, krw, price, plan, bookOf(b0)) : null;
-        let g = null; if (pk && (pk.sty === 'lim' || pk.sty === 'split')) { try { g = await this.paperBuy(market, krw, pk); } catch { g = null; } }
+        let g = null; if (pk && (pk.sty === 'lim' || pk.sty === 'split') && this.cfg.limitBuy !== false) { this.exWaitN = (this.exWaitN || 0) + 1; try { g = await this.paperBuy(market, krw, pk); } catch { g = null; } finally { this.exWaitN--; } } // 🐞 v228.16 exWaitN: 모의 지정가·나눠 사기 기다리는 중 (새로고침·새 앱 받기가 기다림)
         if (g) {
           this._exSay('ACE', buyLine(plan.name || market.slice(4), pk));
-          if (g.miss) { this._exSay('ACE', `🧑‍💼 승우: ${plan.name || market.slice(4)} ${g.miss}`); exNote('buy', pk.sty, pk.ask, pk.ask, { skip: 1, m: market }); throw noFill(Object.assign(new Error(`🧑‍💼 ${g.miss} (모의)`), { makerMiss: true, why: g.miss })); }
+          if (g.miss) { this._exSay('ACE', `🧑‍💼 승우: ${plan.name || market.slice(4)} ${g.miss}`); exNote('buy', pk.sty, pk.ask, pk.ask, { skip: 1, m: market }); throw noFill(Object.assign(new Error(`🧑‍💼 ${g.miss} (모의)`), { bookSkip: true, exMiss: true, why: g.miss })); } // 🐞 v228.16 bookSkip: P2 매수호가 대기 말이 아님 (승우 방식에서 안 삼)
           const k = g.part > 0 && g.part < 1 ? g.part : 1, spend = Math.floor(krw * k), qty = spend * (1 - this.cfg.feePct / 100) / g.px;
           st.cash = (st.cash ?? this.cfg.capitalKRW) - spend;
           exNote('buy', pk.sty, pk.ask, g.px, { share: g.lq, skip: k < 1 ? 1 : 0, m: market });
@@ -174,7 +174,7 @@ export class Broker {
     const ob0 = bookNow(market); // 🔬 v200 보낼 때 1호가
     // 🧑‍💼 v228.13 코드 승우: 주문 방식 (빗썸 호가 1~3호가 · 못 고르면 예전 길) · 주문 기록 전에 고름
     let pk = null;
-    if (this._exOn() && this.api.buyLimit && !(plan.maker && this.cfg.limitBuy !== false)) { const ob = await this._obRead(market); pk = ob ? await this._exPick(market, krw, price, plan, ob) : null; if (pk && !['mkt', 'lim', 'split'].includes(pk.sty)) pk = null; }
+    if (this._exOn() && this.api.buyLimit && !(plan.maker && this.cfg.limitBuy !== false)) { const ob = await this._obRead(market); pk = ob ? await this._exPick(market, krw, price, plan, ob) : null; if (pk && !['mkt', 'lim', 'split'].includes(pk.sty)) pk = null; if (pk && pk.sty !== 'mkt' && this.cfg.limitBuy === false) pk = null; } // 🐞 v228.16 ⚙ 지정가 먼저 매수 끔 = 지정가·나눠 사기 안 씀 (바로 시장가)
     const it = this._intent(st, { side: 'bid', market, krw, price, posId: plan.posId || null, stopPct: plan.stopPct, targetPct: plan.targetPct, scalp: !!plan.scalp, name: plan.name || '', ...intentX(plan), coinBefore: bal(acc, market.slice(4)), krwBefore: bal(acc, 'KRW') });
     try {
       let r = null;
@@ -215,9 +215,10 @@ export class Broker {
     try {
       if (pk.sty === 'split') r = await this._splitBuy(market, krw, it, seen, pk, plan);
       else if (pk.sty === 'lim') r = (await this._makerBuy(market, krw, it, seen, { T: pk.T, skip: false, inside: !!pk.inside }, pk.ask, { ...plan, maxMove: EP.runCap, up: 1 })) || await this._marketBuy(market, krw); // 지정가를 못 걸면(최소 주문 밑 등) 시장가
-      else r = (pk.thin ? await this._limitFirst(market, krw, it, seen, plan) : null) || await this._marketBuy(market, krw); // 1호가가 얇으면 매도호가 지정가로 미끄러짐을 막고 남은 돈 시장가
+      else r = (pk.thin && this.cfg.limitBuy !== false ? await this._limitFirst(market, krw, it, seen, plan) : null) || await this._marketBuy(market, krw); // 1호가가 얇으면 매도호가 지정가로 미끄러짐을 막고 남은 돈 시장가
     } catch (e) {
       if (/움직여 사지 않았어요/.test(String(e?.message))) { this._exSay('ACE', `🧑‍💼 승우: ${nm} 기다리는 사이 값이 올라 안 삼 (+${EP.runCap}% 넘음)`); exNote('buy', pk.sty, pk.ask, pk.ask, { skip: 1, m: market }); }
+      if (!e?.unknown && /(움직여|호가를 못 읽어) 사지 않았어요/.test(String(e?.message))) e.bookSkip = true; // 🐞 v228.16 일부러 안 산 것 (실패 아님 · '매수 실패' 말 안 함)
       throw e;
     }
     const lq = r.mk ? +r.mk.qty || 0 : r.ex ? +r.ex.lq || 0 : 0, moved = r.mk?.moved || r.ex?.moved || 0;
@@ -522,7 +523,7 @@ export class Broker {
     if ((pos.mode || this.cfg.mode) !== 'live') {
       if (this._exOn() && typeof this.pickSell === 'function' && typeof this.paperSell === 'function') { // 🛡 v228.13 모의도 같은 방식 (실시간 호가·시세가 신선할 때만)
         let sk = null; try { sk = this.pickSell(pos, why, price) || null; } catch { sk = null; }
-        let g = null; if (sk?.sty === 'lim') { try { g = await this.paperSell(pos, sk); } catch { g = null; } }
+        let g = null; if (sk?.sty === 'lim' && this.cfg.limitSell !== 'off') { this.exWaitN = (this.exWaitN || 0) + 1; try { g = await this.paperSell(pos, sk); } catch { g = null; } finally { this.exWaitN--; } }
         if (sk) this._exSay('WATCH', sellLine(pos.name || pos.market.slice(4), g || sk.sty !== 'lim' ? sk : { ...sk, sty: 'mkt' }));
         if (g?.px > 0) {
           const gross = pos.qty * g.px, fee = gross * this.cfg.feePct / 100;
@@ -571,7 +572,7 @@ export class Broker {
       // 🔧 v211 검사: 지금 값은 신선한 1호가 → 없으면 엔진의 실시간 체결가·시세 (손절선 근처 취소가 꺼지지 않게) · 그것도 없으면 지정가 안 검
       const pxNow = () => bookNow(pos.market)?.bid || +opt?.pxNow?.(pos.market) || 0;
       // 🛡 v228.13 지훈이 고름 (⚙ 주문 방식 고르기 켬): 익절류(수익)만 지정가 · 손절·급한 매도는 늘 바로 시장가 · 끄면 예전 💸 증명 스위치
-      const useLim = sk ? sk.sty === 'lim' : (XL.limit && this.cfg.limitSell !== 'off' && LS_WHY.has(why));
+      const useLim = sk ? (sk.sty === 'lim' && this.cfg.limitSell !== 'off') : (XL.limit && this.cfg.limitSell !== 'off' && LS_WHY.has(why));
       const obL = useLim && !lockQ && !(ob0?.ask > 0 && ob0?.bid > 0) && sk ? await this._obRead(pos.market) : null; // 실시간 호가가 낡았으면 한 번 조회
       const obS = ob0?.ask > 0 && ob0?.bid > 0 ? ob0 : obL;
       const limGo = !lockQ && useLim && this.api.sellLimit && obS?.ask > 0 && obS?.bid > 0 && pxNow() > 0;

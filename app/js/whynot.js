@@ -27,7 +27,7 @@ function whyRes0(r, { ok, need, band, claim, rk }) {
     const ip = r.ip || {}, act = r.insp?.act === 'W' ? '🪝 대기' : '안 사기';
     return { st: 2, w: cut(`🔍 다인 감사: ${act} (사기 ${ip.P ?? 0} vs 안 사기 ${ip.C ?? 0})${r.ipre ? ' · 토론 전에 거름' : ''}${claim ? ` · ${claim}` : ''}${r.cf || r.insp?.audit ? ' · 🎲 표본 감사 (기록만)' : ''}`) };
   }
-  if (r.reason === 'risk') { const no = (r.guard?.team && typeof r.guard.team === 'object' ? Object.values(r.guard.team) : []).filter(v => v && v.approve === false).length; return { st: 3, w: cut(no >= 2 ? `🛡 리스크 팀 ${no}명 반대 (승우 전)` : '🧱 코드 안전장치가 막음 (승우 전)') }; } // 📝 v229 검토
+  if (r.reason === 'risk') { const no = (r.guard?.team && typeof r.guard.team === 'object' ? Object.values(r.guard.team) : []).filter(v => v && v.approve === false).length; return { st: 3, w: cut(r.riskWhy ? `${r.riskWhy} (승우 전)` : no >= 2 ? `🛡 리스크 팀 ${no}명 반대 (승우 전)` : '🧱 코드 안전장치가 막음 (승우 전)') }; } // 📝 v229 검토
   if (r.reason === 'zen') { const z = r.zen || {}, k = risk(z.risk_codes); return { st: z.dain ? 2 : 1, w: cut(`${z.dain ? '다인' : '도현'} ${z.dain && z.wait ? '🪝 대기' : z.verdict === 'AVOID' ? '피함' : '관망'}${fin(z.conviction) ? ` (확신 ${Math.round(+z.conviction)})` : ''}${k ? ` · ${k}` : ''}`) }; }
   if (r.reason === 'ace' && r.ace) {
     const a = r.ace, c = fin(a.confidence) ? Math.round(+a.confidence) : null, k = risk(a.risk_codes);

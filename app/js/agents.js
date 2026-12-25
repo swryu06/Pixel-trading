@@ -856,7 +856,7 @@ export async function runResearch(llm, ctx, io) {
     if (board.some(b => b.hv)) io.say('NOVA', `🚫 큰 악재 (막음): ${board.filter(b => b.hv).map(b => `${b.name} (${b.hv})`).join(', ')} → 큰 악재라 사지 않아요. 단타라 다른 뉴스는 점수를 깎지 않고 참고만 해요.`); }
   // ⚠ v228 뉴스 경고 (막지 않음): 큰 악재가 아닌 나쁜 뉴스(돈 흐름 통계·가격 하락·시장 악재)는 막지 않고 토론·다인·리스크 팀·승우에게 보여 줌 (크기 안 줄임 · 기록 nwarn)
   for (const b of board) if (!b.hv) { if (!suO) { let sv = ''; try { sv = hardVeto(b.market, n, b.name); } catch { sv = ''; } if (sv) continue; } let w = ''; try { w = newsWarn(b.market, n, b.name); } catch { w = ''; } if (w) b.nw = w; } // 차트 단타가 아니면 큰 악재는 예전처럼 직원이 뉴스로 봄 ('큰 사고 아님' 경고로 잘못 알리지 않음)
-  if (board.some(b => b.nw)) io.say('NOVA', `⚠ 뉴스 경고 (막지 않음): ${board.filter(b => b.nw).map(b => `${b.name} (${String(b.nw).replace(/^뉴스 경고:\s*/, '')})`).join(', ')} → 토론·다인·리스크 팀·승우가 보고 정해요.`);
+  if (board.some(b => b.nw)) io.say('NOVA', `⚠ 뉴스 경고 (막지 않음): ${board.filter(b => b.nw).map(b => `${b.name} (${String(b.nw).replace(/^(뉴스|기찬) 경고:\s*/, '')})`).join(', ')} → 토론·다인·리스크 팀·승우가 보고 정해요.`);
   // 🔧 민재 코드 강화: 민재 코드가 본 숫자(짧은 배열 ti · ⚡스캘핑만) → 💰 돈 기준 기준 숫자 조정 · 📐 학습 공식이 1시간 뒤 결과(xr)와 짝지어 씀
   for (const b of board) { const ti = taroTi((tc?.items || []).find(i => i.market === b.market)?.inp); if (ti) b.ti = ti; }
   if (bad.size) io.say('SIM', `⚠ 점수 계산 중 숫자가 아닌 값이 있어 0으로 처리했어요: ${[...bad].join(', ')}. 회의는 그대로 진행합니다.`);
@@ -1033,7 +1033,7 @@ export async function runResearch(llm, ctx, io) {
     const myEv = ev.filter(e => e.market === top.market || e.market === '*');
     const evText = myEv.map(e => `[${e.id}] ${e.text}`).join('\n');
     const lessons = io.recall(top.market, [v.regime, pick.f.trend1h === 'up' ? 'uptrend' : 'downtrend', ...sitTags(pick)]);
-    const nwL = top.nw ? `\n⚠ 뉴스 경고 (막지 않음): ${String(top.nw).replace(/^뉴스 경고:\s*/, '')} — 그 코인 자체 사고(해킹·상폐·유의·입출금 중단·소송)가 아니므로 이것만으로 관망하지 말고 다른 근거와 같이 판단` : ''; // ⚠ v228 (크기 안 줄임)
+    const nwL = top.nw ? `\n⚠ 뉴스 경고 (막지 않음): ${String(top.nw).replace(/^(뉴스|기찬) 경고:\s*/, '')} — 그 코인 자체 사고(해킹·상폐·유의·입출금 중단·소송)가 아니므로 이것만으로 관망하지 말고 다른 근거와 같이 판단` : ''; // ⚠ v228 (크기 안 줄임)
     const dataText = `대상: ${pick.name} (${pick.market})\n수치: ${cj(fmtPick(pick))}\n근거 목록:\n${evText}\n시장 분위기: ${v.regime}\n지난 거래에서 배운 점:\n${lessonsText(lessons)}${nwL}`; // ⚠ v228 뉴스 경고: 토론·도현·리스크 팀·승우 모두 봄
 
     // ⭐ 빠른 길: 점수가 기준 +1.5 이상(⭐)이면 강혁·동헌 토론과 도현 판정을 건너뛰고 성안 계획 → 리스크 팀 → 승우 최종으로
@@ -1044,7 +1044,7 @@ export async function runResearch(llm, ctx, io) {
     const dainPlan = async (z0, debateTxt) => {
       const px = +pick.ticker.price, rtv = (() => { try { return roundTrip(ctx.cfg, pick.market, pick.book?.spreadPct); } catch { return null; } })();
       const base = blitzPlan(pick, sc);
-      const fb = why => { io.say('INSP', `📝 ${pick.name}: 다인 계획 AI 못 씀 (${why}) → 성안 코드 계획 그대로 · 승우가 토론을 직접 봐요`); return { ok: false, why, z: null, plan: base, base }; };
+      const fb = why => { io.say('INSP', `📝 ${pick.name}: 다인 계획 AI 못 씀 (${why}) → 성안 코드 계획 그대로 · ${fast ? '승우가 계획을 직접 봐요' : '승우가 토론을 직접 봐요'}`); return { ok: false, why, z: null, plan: base, base }; };
       if (budgetOut(ctx.day, ctx.cfg)) return fb('⏳ 오늘 AI 예산 다 씀');
       io.busy('INSP', true);
       try {
@@ -1269,7 +1269,7 @@ export async function runResearch(llm, ctx, io) {
     // 🚀 태오가 ×1 넘게 권했을 때만 승우도 그 배수까지 고를 수 있음 (위험 0 + 상승 힘 강함일 때만 나옴)
     const upMax = views?.AGGR?.size_multiplier > 1 ? views.AGGR.size_multiplier : 1;
     const teamText = teamTextOf(views, upMax);
-    // 🛡 v229 리스크 팀 둘 이상 반대 · 🧱 코드 바닥이 막음 → 승우를 안 부르고 관망 (Haiku 가 찬성해도 코드가 막은 건 못 삼)
+    // 🛡 v229 리스크 위원회 기각(서진 결론) · 🧱 코드 바닥이 막음 (둘 이상 반대는 코드 바닥으로만 막음) → 승우를 안 부르고 관망 (Haiku 가 찬성해도 코드가 막은 건 못 삼)
     if (hk && (hk.verdict === 'reject' || hk.floor)) {
       const why = hk.floor ? `🧱 코드 바닥: ${hk.floor}` : `🛡 리스크 위원회 기각 (${hk.why || '서진 기각'}${hk.rejects.length ? ` · 반대: ${hk.rejects.map(k => nameOf(k)).join('·')}` : ''})`;
       io.say('GUARD', `${pick.name}: ${why} → 승우 결재 없이 관망`);

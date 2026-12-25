@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Broker } from '../../app/js/broker.js';
 import { pickBuy, pickSell, bookOf, tickFloor, urgentOf, EP, methods as EPM, exLoad } from '../../app/js/execpick.js';
-import { bookPut, bookClear } from '../../app/js/book.js';
+import { bookPut, bookClear, bookNow } from '../../app/js/book.js';
 import { limitSellFlow } from '../../app/js/exitx.js';
 
 const cfg0 = { mode: 'live', feePct: 0.04, slippagePct: 0.05, capitalKRW: 1e6, approvalMaxMovePct: 0.7 };
@@ -100,7 +100,7 @@ test('지정가 기다리기: 일부만 사짐 → 취소 확인 → 남은 돈�
   const v1 = bl[0][2] * 0.4, v2 = bl[1][2];
   assert.ok(Math.abs(f.qty - (v1 + v2)) < 1e-9); assert.ok(Math.abs(f.avg - (v1 * 1001 + v2 * 1003) / (v1 + v2)) < 1e-6);
   assert.ok(f.cost <= krw + 1 && f.fee > 0); assert.equal(f.ex.sty, 'lim'); assert.ok(f.ex.share > 0.3 && f.ex.share < 0.5); assert.equal(f.mk, undefined, 'v173 증명 기록(mk)과 안 섞임');
-  assert.ok(said.some(s => s.startsWith('ACE: 🧑‍💼 승우: XRP 호가 벌어짐 → 지정가 한 칸 아래로 주문 (30초 뒤 시장가)')), said.join('\n'));
+  assert.ok(said.some(s => s.startsWith('ACE: 🧑‍💼 승우: XRP 호가 벌어짐 → 매수 1호가에 지정가')), said.join('\n'));
   assert.ok(exLoad().s['buy:lim']?.n >= 1, '방식별 기록');
 });
 
@@ -284,4 +284,29 @@ test('검사: 지정가 기다린 뒤 호가를 못 읽으면 남은 돈 안 삼
     assert.equal(api.calls.filter(c => c[0] === 'buyMarket').length, buys);
     assert.equal(api.calls.filter(c => c[0] === 'buyLimit').length, 1);
   }
+});
+
+// 🐞 v228.16 ⚙ '지정가 먼저 매수/매도' 끔이면 주문 방식 고르기(켬)여도 지정가·나눠 사기 안 씀 (대표님 설정이 이김 · 바로 시장가)
+test('limitBuy 끔 → 넓은 호가·큰 돈이어도 바로 시장가 · limitSell off → 익절도 바로 시장가 (실전·모의)', async () => {
+  bookClear();
+  let api = fakeEx({ units: U(1000, 1003), bidFill: 0.4 });
+  let m = mkBroker(api, { limitBuy: false });
+  let f = await m.b.buy({}, 'KRW-XRP', 100000, 1003, { name: 'XRP', via: 'meet' });
+  assert.ok(f.qty > 0); assert.equal(api.calls.filter(c => c[0] === 'buyLimit').length, 0, '지정가 없음'); assert.equal(api.calls.filter(c => c[0] === 'buyMarket').length, 1);
+  api = fakeEx({ units: U(1000, 1001, 10, 10) }); m = mkBroker(api, { limitBuy: false }); // 얇은 1호가 (나눠 사기·얇음 지정가 자리)
+  f = await m.b.buy({}, 'KRW-XRP', 100000, 1001, { name: 'XRP', via: 'meet' });
+  assert.equal(api.calls.filter(c => c[0] === 'buyLimit').length, 0); assert.equal(api.calls.filter(c => c[0] === 'buyMarket').length, 1);
+  api = fakeEx({ units: U(1000, 1003), sellFill: 0.4 }); m = mkBroker(api, { limitSell: 'off' });
+  const pos = { id: 'p9', market: 'KRW-XRP', name: 'XRP', qty: 50, entry: 950, stop: 950, mode: 'live' };
+  f = await m.b.sell({}, pos, 1001, 'target', { pxNow: () => 1001 });
+  assert.equal(api.calls.filter(c => c[0] === 'sellLimit').length, 0); assert.equal(api.calls.filter(c => c[0] === 'sellMarket').length, 1); assert.equal(f.qty, 50);
+  assert.ok(m.said.includes('WATCH: 🛡 지훈: XRP 익절 → 바로 팔기'), m.said.join('\n'));
+  // 모의: paperBuy·paperSell 을 안 부름 (바로 체결)
+  const b = new Broker(null, { ...cfg0, mode: 'dry', limitBuy: false, limitSell: 'off' }); let pb = 0, ps = 0;
+  Object.assign(b, { pickBuy: () => ({ sty: 'lim', T: 20, ask: 1003, bid: 1000, why: '' }), pickSell: () => ({ sty: 'lim', T: 20 }), paperBuy: async () => { pb++; return { px: 1000 }; }, paperSell: async () => { ps++; return { px: 1002 }; } });
+  bookPut('KRW-XRP', U(1000, 1003)); assert.ok(bookNow('KRW-XRP'), '신선한 호가 (모의 방식 길)');
+  const st = { cash: 1e6 };
+  f = await b.buy(st, 'KRW-XRP', 10000, 1003, { name: 'XRP' }); assert.equal(pb, 0); assert.ok(f.qty > 0);
+  f = await b.sell(st, { ...pos, mode: 'dry' }, 1001, 'target'); assert.equal(ps, 0); assert.equal(f.qty, 50);
+  bookClear();
 });

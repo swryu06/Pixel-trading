@@ -24,7 +24,7 @@ export const EP = Object.freeze({
 export const URGENT_VIA = new Set(['fast', 'wbreak', 'upListing', 'newlist', 'listing', 'hunt', 'lead', 'instant', 'chartSig', 'codeLane']);
 // 지정가로 팔아도 되는 매도 (수익일 때만) · 나머지는 늘 바로 시장가
 export const TP_WHY = new Set(['target', 'partial', 'scalptime', 'meethalf', 'meetsell', 'time', 'scalpmax', 'stale']);
-const SELL_KO = { stop: '손절', bestop: '본전 손절', trailstop: '추적 익절', target: '익절', partial: '절반 익절', scalptime: '20분 점검 정리', scalpmax: '60분 정리', time: '시간 손절', meetsell: '매도 회의 정리', meethalf: '매도 회의 절반', stale: '제자리 정리', warning: '유의 종목 정리', upwarning: '업비트 공지 정리', cutoff: '반납 전 정리', manual: '수동 매도', autoend: '오토 종료 정리', srvoff: '서버 끄기 정리', sos: '긴급 정리', scoutavoid: '선발대 회수' };
+const SELL_KO = { stop: '손절', bestop: '본전 손절', trailstop: '추적 익절', target: '익절', partial: '절반 익절', scalptime: '20분 점검 정리', scalpmax: '60분 정리', time: '시간 손절', meetsell: '매도 회의 정리', meethalf: '매도 회의 절반', stale: '제자리 정리', warning: '유의 종목 정리', upwarning: '업비트 공지 정리', cutoff: '반납 전 정리', manual: '수동 매도', autoend: '오토 종료 정리', srvoff: '서버 끄기 정리', sos: '긴급 정리', scoutavoid: '선발대 회수', sqzh: '🗜 막대 2봉 줄어 정리', sqzhmax: '🗜 120분 정리' };
 const fin = Number.isFinite;
 const dec = t => Math.max(0, -Math.floor(Math.log10(t) + 1e-9));
 // 호가 단위로 자름 (아래로)
@@ -85,7 +85,7 @@ export function pickSell({ why, pos = {}, px = 0, cfg = {} } = {}) {
 export function buyLine(name, pk) {
   const n = name ? `${name} ` : '';
   if (pk.sty === 'mkt') return `🧑‍💼 승우: ${n}${pk.why} → 바로 사기`;
-  if (pk.sty === 'lim') return `🧑‍💼 승우: ${n}${pk.why} → 지정가 한 칸 아래로 주문 (${pk.T}초 뒤 시장가)`;
+  if (pk.sty === 'lim') return `🧑‍💼 승우: ${n}${pk.why} → 매수 1호가에 지정가${pk.inside ? ' (호가 넓어 한 칸 위)' : ''} (${pk.T}초 뒤 +${EP.runCap}% 안이면 남은 돈 시장가)`;
   if (pk.sty === 'split') return `🧑‍💼 승우: ${n}${pk.why} → ${pk.n}번 나눠 사기`;
   return '';
 }
@@ -158,7 +158,7 @@ export const methods = {
       if (g.miss) { if (!parts.length) return g; break; }
       parts.push(g);
     }
-    const k = parts.length / n, avg = parts.reduce((s, g) => s + g.px, 0) / parts.length;
+    const k = parts.length / n, avg = parts.length / parts.reduce((s, g) => s + 1 / g.px, 0); // 🐞 v228.16 조각마다 같은 돈 → 평균 단가 = 돈 합 ÷ 코인 합 (조화 평균 · 실전 _splitBuy 와 같음)
     return { px: avg, part: k, lq: parts.filter(g => g.lq).length / n, ...(k < 1 ? { run: 1 } : {}) };
   },
   // 🧪 모의 지정가 매도: 실시간 시세·호가가 신선할 때만 (아니면 null → 예전 바로 체결)

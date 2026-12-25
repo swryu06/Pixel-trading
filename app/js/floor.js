@@ -3,8 +3,8 @@
 import { AGENTS, nameOf, AWAY } from './office.js';
 import { ENTRY_LABEL } from './journal.js';
 
-export const STEPS6 = [['애널리스트', '분석'], ['토론', '강혁·동헌'], ['다인', '감사'], ['리스크', '점검'], ['승우', '결재'], ['성안', '실행']];
-export const BIG6 = ['분석 중', '토론 중', '다인 감사', '리스크 점검', '승우 결재', '성안 실행'];
+export const STEPS6 = [['애널리스트', '분석'], ['토론', '강혁·동헌'], ['다인', '계획'], ['리스크', '점검'], ['승우', '결재'], ['주문', '실행']]; // 🐞 v228.16 v229 다인 계획 · 성안은 다인에 합침
+export const BIG6 = ['분석 중', '토론 중', '다인 계획', '리스크 점검', '승우 결재', '주문 실행'];
 const ANALYST = new Set(['SIM', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'TAPE']);
 // 말한 직원 → 단계 (성안은 승우 결재 전이면 리스크 단계의 계획 · 뒤면 실행)
 export function stepOf(who, cur = 0) {
@@ -155,7 +155,7 @@ export function setupFloor({ engine, office, $, logs, getLast, openConsole, onBe
     const sub = run && m.step === 0 && nBusy ? `애널리스트 ${nBusy}명 동시 분석 중` : run ? stName : exe ? `${nb ? `${nb.name} ` : ''}매수 주문을 넣었어요${nbLane && !fromMeet ? ` (${nbLane})` : ''}` : pend ? `${st.pending.name || ''} 매수 · 대표님 결재를 기다려요` : /다시 보기/.test(stName) ? stName : ($('#bar-msg')?.textContent || '');
     const el = v ? mmss(now - v.at) : '';
     const set = (id, v) => { const x = $(id); if (x && x.textContent !== v) x.textContent = v; };
-    set('#oh-stage', run ? (m.step === 0 && nBusy ? `애널리스트 ${nBusy}명 동시 분석 중` : `${BIG6[m.step]} · ${stName}`) : exe ? '성안 실행 · 매수 주문' : pend ? `승우 결재 대기 · ${st.pending.name || ''}` : big);
+    set('#oh-stage', run ? (m.step === 0 && nBusy ? `애널리스트 ${nBusy}명 동시 분석 중` : `${BIG6[m.step]} · ${stName}`) : exe ? '주문 실행 · 매수 주문' : pend ? `승우 결재 대기 · ${st.pending.name || ''}` : big);
     set('#oh-el', v ? `경과 ${el}` : e?.timer ? '근무 중' : '대기');
     set('#st-coin', exe && nb ? nb.name : pend && !run ? st.pending.name || '—' : run ? m.coin || (last && last.at >= m.at && last.name) || '전체 코인' : last?.name || '전체 코인');
     const scalp = cfg.style !== 'swing', every = (() => { try { return e.everyMin(); } catch { return cfg.analysisEveryMin || 15; } })();

@@ -14,6 +14,8 @@ const SETUP_ONLY = new Set(['capitalKRW', 'aiDailyBudgetKRW']);
 const setUp = (cur, k) => !!(cur.bithumbKey || cur.bithumbSecret) || cur[k] !== DEFAULT_SETTINGS[k];
 // 지금 상태 · 금방 다시 생기는 캐시 · 이 폰 저장소 기록(quotaLog: 꽉 차서 줄인 횟수)은 뺌
 export const SKIP = new Set(['tgSent', 'tgStat', 'state', 'lastTick', 'console', 'cacheSeen', 'cacheGaps', 'newsCache', 'reuse', 'chartSel', 'lastResult', 'bkDay', 'quotaLog', 'mcap', 'errlog', 'errdays', 'fold', 'idbAsk', 'setupStats', 'buyStr', 'setupStatsTF', 'srvHost', 'srvRun', 'updReq', 'srvOn', 'srvSeq', 'srvChip', 'sosLog', 'dataUse', 'devId', 'robust']); // 🆕 v226.11 updReq: 이 폰 새로고침 요청 // ☁️ v226 서버 표시·근무 상태는 그 기계 것 (폰에 옮기면 안 됨) // 🌵 v196 buyStr: 오늘 가뭄 완화 상태 (날짜가 바뀌면 처음으로) // 📐 v195 setupStats: 차트 자리 성적 (받아 둔 차트로 다시 셈) // 💽 v180 idbAsk: 이 폰에 '오래 보관' 물어봤는지 // 📊 mcap: 시총 캐시 (다시 받으면 됨) · 🧯 errlog·errdays · 📂 fold: 이 폰 화면용
+// 🐞 v228.16 이 기계 표시(큰 저장소 지운 목록·씀 · 서버 보유·장부·임대·대화 위치·새 앱 기억·안내)는 백업에 안 넣고 불러와도 안 씀 (SKIP 과 따로: 서버 보기 허용 목록(SKIP 사본)은 그대로)
+export const DEV_ONLY = new Set(['idbGone', 'idbUsed', 'srvPos', 'srvDay', 'srvRecs', 'srvLease', 'srvCnt', 'srvConAt', 'srvAutoUpd', 'srvGuide']);
 // 🛡 v170: 깨진 원본 사본('<key>.bad')은 백업에 안 넣음 (설정 사본엔 키가 들어 있을 수 있음)
 const isBadCopy = name => /\.bad2?$/.test(name); // '.bad2': 두 번째 사고 원본
 // 불러올 때 모양 검사 (깨진 값으로 덮어쓰지 않음)
@@ -26,7 +28,7 @@ export function makeBackup(ls = globalThis.localStorage, now = Date.now()) {
   const data = {};
   for (const k of keysOf(ls)) {
     const name = k.slice(PREFIX.length);
-    if (SKIP.has(name) || isBadCopy(name)) continue;
+    if (SKIP.has(name) || DEV_ONLY.has(name) || isBadCopy(name)) continue;
     let v = ls.getItem(k);
     if (name === 'settings') {
       try { const o = JSON.parse(v); for (const s of SECRET_KEYS) delete o[s]; v = JSON.stringify(o); } catch { continue; }
@@ -74,7 +76,7 @@ export function restoreBackup(obj, ls = globalThis.localStorage, { quota = RESTO
   if (!obj || obj.app !== BACKUP_APP || typeof obj.data !== 'object' || !obj.data) return { ok: false, n: 0, why: '픽셀 트레이딩 백업 파일이 아닙니다', failed: [], cut: {}, partial: false };
   const items = []; let eraFix = null; // 🧠 v226.34
   for (const [name, v] of Object.entries(obj.data)) {
-    if (SKIP.has(name) || typeof v !== 'string' || !/^[A-Za-z0-9_]+$/.test(name)) continue;
+    if (SKIP.has(name) || DEV_ONLY.has(name) || typeof v !== 'string' || !/^[A-Za-z0-9_]+$/.test(name)) continue;
     let val = v;
     if (name === 'settings') {
       try {

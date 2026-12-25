@@ -323,7 +323,7 @@ export class LLM {
         ...th,
         // 생각을 끈 요청(between_tools)은 대체 모델이 못 받을 수 있어 대체 모델 없이 보냄 (실패하면 코드 규칙으로)
         ...(betas.length ? { betas } : {}), ...(sent.fallbacks ? { fallbacks: 'default' } : {}),
-      }, { timeout: timeoutMs > 0 ? timeoutMs : this.timeoutMs ?? llmTimeout(maxTokens, !!tools) }); }; // ⏱ v226.15 시간 초과 (긴 답·웹 검색은 더 기다림)
+      }, { timeout: timeoutMs > 0 ? timeoutMs : this.timeoutMs ?? llmTimeout(maxTokens, !!tools), ...(timeoutMs > 0 ? { maxRetries: 0 } : {}) }); }; // 🐞 v228.16 이 요청만 시간 초과(회의가 기다리지 않음): SDK 가 뒤에서 다시 보내지 않게 (버린 답에 돈 안 씀 · 실패하면 코드 판정) // ⏱ v226.15 시간 초과 (긴 답·웹 검색은 더 기다림)
       // 🧠 v226.17 실패하면 고칠 수 있는 것만 고쳐 다시 (최대 4번): 거절된 선택 칸 빼기 · 5.6 못 씀 → 5.5 · Fable 못 씀 → Opus · 혼잡 → 5.5 · 막힌 사이트 빼기
       for (let k = 0; ; k++) {
         try { res = await withNetRetry(req, this.netWaits, drop); break; }

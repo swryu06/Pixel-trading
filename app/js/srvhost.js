@@ -81,7 +81,7 @@ export function srvStatus(engine, { ver = '', logs = [], trades = [], desk = nul
 
 // ── 주문·회의가 도는 중이 아니면 true (서버 새로고침 전에 확인)
 export function srvIdle(engine) {
-  try { return !engine.busy && !engine.closing?.size && !engine.sellBusy?.size && !engine.broker?.busy?.() && !engine.gapBusy && !(engine.buyN > 0) && !engine.waitIn && !engine.fastBusy; } catch { return false; }
+  try { return !engine.busy && !engine.closing?.size && !engine.sellBusy?.size && !engine.broker?.busy?.() && !(engine.broker?.exWaitN > 0) && !engine.gapBusy && !(engine.buyN > 0) && !engine.waitIn && !engine.fastBusy; } catch { return false; }
 }
 
 // ── 지난 근무 상태 저장·되살리기
@@ -806,7 +806,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
           // 서버 프로그램만 씀: 새 매수·회의 막기 · 손절·매도는 그대로 (저장 안 함)
           case 'drain': case 'exitOnly': drain(); return { ok: true, msg: '새 매수 막음', run: runNow() };
           case 'undrain': return { ok: true, msg: undrain() ? '원래대로' : '그대로', run: runNow() };
-          case 'reload': case 'update': setTimeout(function wait(n = 0) { if (api.idle() || n > 60) reload(); else setTimeout(() => wait(n + 1), 1000); }, 300); save(); return { ok: true, msg: '새로고침할게요' };
+          case 'reload': case 'update': setTimeout(function wait(n = 0) { if (api.idle() || n > 120) reload(); else setTimeout(() => wait(n + 1), 1000); }, 300); save(); return { ok: true, msg: '새로고침할게요' }; // 🐞 v228.16 예전 서버가 보낸 것만: 나눠 사기(최대 ~87초)가 끝나기를 120초까지 기다림
           case 'settings': {
             const inc = stripPush(arg && typeof arg === 'object' && arg.patch && typeof arg.patch === 'object' ? arg.patch : arg);
             if (!Object.keys(inc).length) return { ok: false, msg: '보낼 설정이 없어요' };

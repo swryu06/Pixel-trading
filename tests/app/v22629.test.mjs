@@ -242,6 +242,8 @@ test('🗜 실전 보유 매도: 막대 2봉 연속 줄면 DESK 가 "○○ 막�
   // 120분
   const F2 = fakeEng({ cfg: { sqzHist: 'on' }, positions: [{ ...pos, id: 'q2', openedAt: Date.now() - 121 * 60e3 }] });
   F2.e.sqzhTick(Date.now()); await new Promise(r2 => setTimeout(r2, 0));
+  assert.equal(F2.closed.length, 0, '🐞 v228.16 모의: 지금 값을 모르면 산 값으로 120분 정리를 적지 않음 (값이 오면 다음 점검)');
+  F2.e.prices[m] = 1150; F2.e.sqzhTick(Date.now()); await new Promise(r2 => setTimeout(r2, 0));
   assert.equal(F2.closed[0][1], 'sqzhmax'); assert.ok(F2.said.some(([w, t]) => w === 'DESK' && /120분이 지나 정리/.test(t)));
   // 빠진 코인 봉은 5분에 한 번 · 3요청까지 (보유·열린 그림자만)
   let calls = 0; const F3 = fakeEng({ cfg: { sqzHist: 'on' }, positions: [pos], coins: ['KRW-OTHER'] }); F3.e.api = { candles: async () => { calls++; return []; } };
@@ -469,7 +471,7 @@ test('🔧 고침 3: 그림자 결과·매수 안 함 줄은 콘솔만(SYS) · 1
   assert.ok(!/히스토그램 그림자[^\n]*'DESK'\)/.test(src)); assert.ok(!/히스토그램 매수 안 함[^\n]*'DESK'\)/.test(src));
   mem.clear();
   const pos = { id: 'q2', via: 'sqzh', market: 'KRW-AAA', name: 'AAA', sqh: { maxMin: 120 }, mode: 'dry', entry: 1150, stop: 1100, openedAt: Date.now() - 121 * 60e3 };
-  const F = fakeEng({ cfg: { sqzHist: 'on' }, positions: [pos] });
+  const F = fakeEng({ cfg: { sqzHist: 'on' }, positions: [pos] }); F.e.prices['KRW-AAA'] = 1150;
   F.e.close = async (p, why) => { F.closed.push([p.market, why]); p.sellAgain = { why, at: Date.now() }; };
   F.e.sqzhTick(Date.now()); await new Promise(r => setTimeout(r, 0));
   F.e.sqzhTick(Date.now()); F.e.sqzhTick(Date.now()); await new Promise(r => setTimeout(r, 0));

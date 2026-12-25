@@ -330,6 +330,7 @@ export const methods = {
   sqzhMaxHold(pos, now = Date.now()) {
     if (!isSqzhPos(pos) || this.closing?.has(pos.id) || pos.mode === 'hand' || pos.sellAgain || this.sellBusy?.has?.(pos.id)) return '';
     if (now - (pos.openedAt || now) < (pos.sqh.maxMin || SQH.maxMin) * 60e3) return '';
+    if ((pos.mode || this.cfg?.mode) !== 'live' && !(this.prices?.[pos.market] > 0)) return ''; // 🐞 v228.16 모의: 지금 값을 모르면 산 값(가짜 0%)으로 적지 않음 → 값이 오면 다음 점검에 (실전은 시장가라 그대로)
     if (sqhMaxSay(pos)) try { this.ui?.say?.('DESK', sqhMaxLine(pos)); } catch { /* 말만 */ }
     this.close(pos, 'sqzhmax', this.prices?.[pos.market] || pos.entry).catch?.(e => this.log?.(`🗜 매도 오류: ${e?.message || e}`));
     return 'sqzhmax';

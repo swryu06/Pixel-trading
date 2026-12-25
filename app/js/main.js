@@ -1691,7 +1691,7 @@ $('#settings').onsubmit = ev => {
   if (f.elements.openDebate) c.openDebate = f.elements.openDebate.value !== 'false'; // 🗣 v188 토론 항상 열기
   if (f.elements.zenOff) c.zenOff = f.elements.zenOff.value !== 'false'; // 🧑‍⚖️ v191 도현 빼기
   if (f.elements.inspTerr) c.inspTerr = f.elements.inspTerr.value !== 'false'; // ⛔ v228.16
-  if (f.elements.inspTerrCap) c.inspTerrCap = Math.round(capOf({ inspTerrCap: f.elements.inspTerrCap.value }) * 100);
+  if (f.elements.inspTerrCap) { const raw = String(f.elements.inspTerrCap.value ?? '').trim(), v = +raw; if (raw !== '' && Number.isFinite(v)) c.inspTerrCap = Math.round(capOf({ inspTerrCap: Math.min(100, Math.max(5, v)) }) * 100); } // 🐞 v228.16 빈칸이면 그대로 · 5~100 밖이면 가까운 끝 (예전: 말없이 25)
   if (f.elements.aceCap) c.aceCap = aceCapOf({ aceCap: f.elements.aceCap.value }); // 🧑‍⚖️ v226.33 20~200 · 비우면 80
   if (f.elements.chartScalp) c.chartScalp = f.elements.chartScalp.value === 'off' ? 'off' : 'on'; // 📐 v195
   if (f.elements.realtimeWs) c.realtimeWs = f.elements.realtimeWs.value === 'off' ? 'off' : 'on'; // ⚡ v197
@@ -2149,7 +2149,7 @@ function guideAway() { try { if (closeGuide(document)) srvToast('🚨 알림이 
 function srvToast(t) { const el = $('#srv-toast'); if (!el || !t) return; el.textContent = t; el.classList.remove('hide'); clearTimeout(srvToast.t); srvToast.t = setTimeout(() => el.classList.add('hide'), 3500); }
 let srv5 = false; // 전달 서버가 srv-5.1 (서버 모드를 아는 버전)
 const viewer = SRV_HOST ? null : (() => { try {
-  return makeViewer({ engine, ui, esc, lastRes: () => lastResult, render: () => render(), onViewData: () => { if ($('#tab-record')?.classList.contains('on')) renderRecord(); else vdLine(); }, onOutcome: lo => J.seeOutcome(+lo.at, String(lo.r || '')), pushLog, logAt: (w, t, at) => pushLog(String(w || 'SYS'), koNames(String(t ?? '')), at), toast: srvToast, tgMute, du, dev: devTab, keepAwake,
+  return makeViewer({ engine, ui, esc, appV: APP_V, lastRes: () => lastResult, render: () => render(), onViewData: () => { if ($('#tab-record')?.classList.contains('on')) renderRecord(); else vdLine(); }, onOutcome: lo => J.seeOutcome(+lo.at, String(lo.r || '')), pushLog, logAt: (w, t, at) => pushLog(String(w || 'SYS'), koNames(String(t ?? '')), at), toast: srvToast, tgMute, du, dev: devTab, keepAwake,
     onLeave: ({ flat = false, resume = false, msg = '' } = {}) => {
       // 서버 모드 끝 → 이 폰이 매매 (v226.8 그대로) · 전부 팔고 끈 뒤(flat)는 보유 0 · 근무 켬 · 오토 끔 (D1) · 팔지 않고 꺼진 뒤 이어서(resume)
       try { engine.reload(); } catch (e) { console.error(e); }

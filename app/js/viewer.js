@@ -12,6 +12,7 @@ import { dataLine } from './datause.js';
 import { LivePrices } from './live.js';
 import { UI_FWD, srvIdle, openMine } from './srvhost.js';
 import { makeViewData } from './viewdata.js';
+import { makeAutoUpd } from './srvview.js'; // 🐞 v228.16 v228 서버 모드에서도 폰이 서버 앱을 새 버전으로 (v228.10 · 예전 보기 모드에서만 돌던 것)
 import { waitEndAt } from './waitlive.js'; // 📈 v228.14 끝난 대기 작전은 차트에서 없앰 (서버 end · 없으면 expiresAt)
 
 export const VMSG = Object.freeze({
@@ -88,11 +89,15 @@ export function resetLocal(S, { kill = null, day = null, today = '' } = {}) {
 }
 
 export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => String(s ?? ''), render = () => {}, pushLog = () => {}, logAt = null, toast = () => {}, tgMute = () => {}, du = null, ls = globalThis.localStorage, dev = 'phone',
-  confirm = q => globalThis.confirm(q), now = () => Date.now(), fetchImpl = (...a) => globalThis.fetch(...a), setI = setInterval, setT = setTimeout, LP = LivePrices, onLeave = () => {}, keepAwake = () => {}, onOutcome = () => {}, onViewData = () => {}, lastRes = () => null } = {}) {
+  confirm = q => globalThis.confirm(q), now = () => Date.now(), fetchImpl = (...a) => globalThis.fetch(...a), setI = setInterval, setT = setTimeout, LP = LivePrices, onLeave = () => {}, keepAwake = () => {}, onOutcome = () => {}, onViewData = () => {}, lastRes = () => null, appV = '' } = {}) {
   const V = { on: false, sid: '', M: { pos: [], run: {}, day: {}, mode: {} }, pend: null, sos: 'off', net: { phone: true, relay: true }, alert: null, wz: null, stale: null, offMsg: '', offProg: '', finishing: false, busy: '', lastHealthAt: 0, playing: false, workers: new Set(), prices: null, flushing: false, flushAt: 0, lastRender: 0, switching: false, checking: false, fenceAt: 0, unk: 0, visAt: 0, lastWatchAt: 0, sellOn: false, jSince: 0, jLocal: null };
   const cfg = () => engine.cfg || {};
   // 🔧 v228b 검사: 서버가 '모드 꺼짐' 이라고 하면 (hi · snap · mode) 펜스로 확인 → 꺼졌으면 보기만을 그만둠 (아무도 매매 안 하는 틈 막기)
-  const link = makeLink({ cfg, dev, fetchImpl, now, ls, du, onFrame: (f, m) => frame(f, m), onBacklog: p => backlog(p), onHi: d => { V.M.mode = d.mode || V.M.mode; if (d.mode && d.mode.on === false) recheck(); pullJournalSoon(1500); }, onStatus: () => {} });
+  const link = makeLink({ cfg, dev, fetchImpl, now, ls, du, onFrame: (f, m) => frame(f, m), onBacklog: p => backlog(p), onHi: d => { V.M.mode = d.mode || V.M.mode; V.newVer = String(d?.newVer || ''); if (d.mode && d.mode.on === false) recheck(); pullJournalSoon(1500); autoUpdGo(); }, onStatus: () => {} });
+  // 🐞 v228.16 서버가 '새 앱 있음(newVer)' 이고 그 버전이 이 폰 버전과 같으면 '🆕 새 앱 받기' 를 대신 보냄 (srvview makeAutoUpd 그대로: 3분 간격 · 버전마다 20번 · 서버가 주문·회의 중이면 서버가 '나중에')
+  //  이 폰이 끄는 중·바꾸는 중·0 기다림·끄기 확인 중이면 안 보냄 · 보기 모드(V.on)일 때만
+  const autoUpd = makeAutoUpd({ appV, ls, now, log: t => { try { pushLog('SYS', t); } catch { /* 기록만 */ } }, busy: () => !!(loadOn(ls).offing || V.switching || V.finishing || V.wz || V.checkOff), send: () => link.cmd('update', {}) });
+  function autoUpdGo() { if (!V.on || !V.newVer || !appV) return; try { autoUpd({ newVer: V.newVer }).then(() => {}, () => {}); } catch { /* 다음에 */ } }
   // ☁️ v228.3 끊긴 동안 회의 기록: 서버 대화 기록(/srv/console)에서 마지막으로 본 뒤의 줄을 받아 제 시각 자리에 (말풍선·소리 없음)
   //  conAt = 이 폰이 본 서버 말의 마지막 시각 (실시간 say 프레임으로도 올림) · 예전 서버(길 없음)면 조용히 넘어감 (밀린 프레임 say 로만)
   const CON_KEY = 'pt.srvConAt';
@@ -333,6 +338,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     if (V.sos === 'off' && st.conn && st.streamOkSince && t - st.streamOkSince >= SL.healthyMs && !V.flushing && t - V.flushAt > 30e3 && slog.unsent().length) {
       V.flushing = true; V.flushAt = t; flushExtsell({ log: slog, cmd: link.cmd }).finally(() => { V.flushing = false; });
     }
+    autoUpdGo(); // 🐞 v228.16 (간격·횟수는 makeAutoUpd 가)
     if (!doc?.hidden && t - V.fenceAt > (loadOn(ls).offing || V.checkOff ? SM.offPollMs : 60e3)) recheck(); // 1분마다 펜스 (다른 폰·pt-fence off --force 로 꺼졌는지) · 끄는 중이면 5초마다
     paint();
   }
@@ -688,7 +694,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     return 'normal';
   }
   return {
-    get on() { return V.on; }, get V() { return V; }, link, vd, enter, leave, press, B, paint, frame, backlog, boot, pullConsole, logSays, turnOn, turnOff, cancelWait, tryZero, get waiting() { return V.wz ? { at: V.wz.at, msg: V.wz.msg, busy: !!V.wzBusy } : null; }, gate, syncEngine, recheck, localOk, resumeStale, watch, finishOff, pullRecs, pullConsole, get offing() { return loadOn(ls).offing || ''; }, get lostWait() { return !!V.lostAt; }, get heldBlock() { return heldBlock(); },
+    get on() { return V.on; }, get V() { return V; }, link, vd, enter, leave, press, B, paint, frame, backlog, boot, pullConsole, logSays, turnOn, turnOff, cancelWait, tryZero, get waiting() { return V.wz ? { at: V.wz.at, msg: V.wz.msg, busy: !!V.wzBusy } : null; }, gate, syncEngine, recheck, localOk, resumeStale, watch, finishOff, pullRecs, get offing() { return loadOn(ls).offing || ''; }, get lostWait() { return !!V.lostAt; }, get heldBlock() { return heldBlock(); },
     set onEnter(f) { onEnterHook = typeof f === 'function' ? f : () => {}; },
     exportNote: VMSG.exportNote, importBlock: VMSG.importBlock,
     estimate: full => { try { return snapshot({ ls, S, run: { run: !!engine.timer, auto: !!engine.st.auto?.on, kill: !!engine.st.kill }, full, cfg: cfg() }).total; } catch { return 0; } },

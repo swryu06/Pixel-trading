@@ -7,7 +7,7 @@ import { SEAT3, MEET3, SELL3, spotOf, route3, seatSpot, FX3, FZ3, CARD_RATIO } f
 const read = p => readFileSync(new URL('../../' + p, import.meta.url), 'utf8');
 
 test('6단계: 말한 직원 → 단계 · 성안은 승우 앞이면 리스크 · 뒤면 실행', () => {
-  assert.equal(STEPS6.length, 6); assert.equal(BIG6[2], '다인 감사');
+  assert.equal(STEPS6.length, 6); assert.equal(BIG6[2], '다인 계획');
   assert.equal(stepOf('SIM'), 0); assert.equal(stepOf('시장 스캔'), 0);
   assert.equal(stepOf('BULL'), 1); assert.equal(stepOf('BEAR'), 1);
   assert.equal(stepOf('INSP'), 2); assert.equal(stepOf('ZEN'), 1, '도현 = 토론 심판');

@@ -23,7 +23,7 @@ export function updBusy(engine) {
   try {
     if (!engine) return '';
     const st = engine.st || {};
-    if (engine.broker?.busy?.() || engine.buyN > 0 || engine.closing?.size || engine.sellBusy?.size || engine.gapBusy || engine.waitIn || engine.fastBusy) return '주문';
+    if (engine.broker?.busy?.() || engine.broker?.exWaitN > 0 || engine.buyN > 0 || engine.closing?.size || engine.sellBusy?.size || engine.gapBusy || engine.waitIn || engine.fastBusy) return '주문';
     if (engine.settling || (st.orderIntents || []).length) return '주문 확인';
     if (engine.busy) return '회의';
     return '';

@@ -86,7 +86,7 @@ const OUT = { B: '✅ 통과', A: '✋ 피함', H: '관망' }; // 토론 뒤 결
 const debTx = r => (r.deb ? `🗣 토론함 · ${OUT[r.o] || OUT.H}` : '');
 // 한 줄 글 (테스트·화면 같은 셈)
 export const cnRowText = r => `${r.nm}${fin(r.t) ? ` ${ptx(r.t)} ·` : ''} ${r.k}/${r.n || 6} · ${pct(r.ev)}${r.deb ? ` · ${debTx(r)}` : ''}${r.raw ? ' (임시)' : ''}`;
-export const cnNwText = r => (r?.nw ? `⚠ 뉴스 경고 (막지 않음): ${String(r.nw).replace(/^뉴스 경고:\s*/, '')}` : ''); // ⚠ v228 막지 않은 나쁜 뉴스 (토론·다인·리스크 팀·승우가 봄)
+export const cnNwText = r => (r?.nw ? `⚠ 뉴스 경고 (막지 않음): ${String(r.nw).replace(/^(뉴스|기찬) 경고:\s*/, '')}` : ''); // ⚠ v228 막지 않은 나쁜 뉴스 (토론·다인·리스크 팀·승우가 봄)
 const say = d => (d > 0 ? '사요' : d < 0 ? '안 사요' : '몰라요');
 const num = v => (!fin(v) ? '—' : `${+v > 0 ? '+' : +v < 0 ? '−' : '±'}${Math.abs(+v).toFixed(2)}`);
 

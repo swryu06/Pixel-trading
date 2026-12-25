@@ -126,3 +126,23 @@ test('README 새 판이 맨 위', () => {
   const rm = read('app/README.md');
   assert.ok(rm.indexOf('## 🔧 v228.11') > 0 && rm.indexOf('## 🔧 v228.11') < rm.indexOf('## 🔧 v228.9'));
 });
+
+// 🐞 v228.16 v228 서버 모드(보기 V.on)에서도: hi 의 newVer 가 이 폰 버전이면 '새 앱 받기' 를 대신 보냄 (예전엔 v226 보기 모드에서만 돌아서 서버가 새 앱을 못 받음)
+test('v228 서버 모드 폰: 서버 newVer = 이 폰 버전이면 update 명령 · 끄는 중이면 안 보냄 · 다른 버전이면 안 보냄', async () => {
+  const mkV = (appV, newVer) => {
+    mem.clear();
+    const engine = { cfg: { relayIP: '1.2.3.4', relayKey: 'k'.repeat(20), mode: 'live' }, st: { positions: [], day: {} }, prices: {}, timer: null, stop() {}, start() {}, reload() {} };
+    const v = VW.makeViewer({ engine, ui: { result() {} }, doc: null, ls: globalThis.localStorage, dev: 'ph-8', appV, fetchImpl: async () => ({ ok: false, status: 404, text: async () => '{}' }), setI: () => 0, setT: () => 0, LP: null, toast: () => {}, tgMute: () => {}, pushLog: () => {}, confirm: () => true });
+    const sent = []; v.link.cmd = async (c, a) => { sent.push([c, a]); return { ok: true, msg: '주문·회의 중이라 나중에' }; };
+    v.V.on = true; v.V.newVer = newVer;
+    return { v, sent };
+  };
+  const tick = () => new Promise(r => setTimeout(r, 0));
+  let x = mkV(APP_V, APP_V); await x.v.watch(); await tick();
+  assert.deepEqual(x.sent.map(s => s[0]), ['update']);
+  await x.v.watch(); await tick(); assert.equal(x.sent.length, 1, '3분 간격');
+  x = mkV(APP_V, 'v999.1'); await x.v.watch(); await tick(); assert.equal(x.sent.length, 0, '폰보다 새 버전이면 안 보냄 (폰이 먼저 새 앱)');
+  x = mkV(APP_V, APP_V); x.v.V.wz = { at: 1 }; await x.v.watch(); await tick(); assert.equal(x.sent.length, 0, '0 기다림 중이면 안 보냄');
+  x = mkV('', APP_V); await x.v.watch(); await tick(); assert.equal(x.sent.length, 0);
+  mem.clear();
+});

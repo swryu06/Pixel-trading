@@ -27,3 +27,19 @@ test('불러오기: 기록은 덮어쓰고 지금 폰의 키·지금 상태는 �
   assert.equal(restoreBackup({ hello: 1 }, phone).ok, false);
   assert.equal(restoreBackup(null, phone).ok, false);
 });
+
+// 🐞 v228.16 이 폰 표시(큰 저장소 지운 목록 idbGone · idbUsed · 서버 보유·장부·임대·대화 위치·새 앱 기억)는 백업에 안 넣고 불러와도 안 씀
+//  (예: 큰 저장소 없는 폰 백업의 idbGone 을 큰 저장소 폰이 불러오면 켤 때 불러온 하루 요약을 큰 저장소에서 지워 버림)
+test('백업·불러오기: 기계 전용 표시(idbGone·idbUsed·srv*)는 빼고 안 씀', () => {
+  const dev = ['idbGone', 'idbUsed', 'srvPos', 'srvDay', 'srvRecs', 'srvLease', 'srvCnt', 'srvConAt', 'srvAutoUpd', 'srvGuide'];
+  const a = ls({ 'pt.journal': '[1]', 'pt.scoreDaily': '{"d":1}', ...Object.fromEntries(dev.map(k => [`pt.${k}`, k === 'idbGone' ? '["scoreDaily"]' : '{"x":1}'])) });
+  const b = makeBackup(a, Date.parse('2026-12-19T00:00:00Z'));
+  for (const k of dev) assert.ok(!(k in b.data), k);
+  assert.ok('scoreDaily' in b.data && 'journal' in b.data);
+  const phone = ls({ 'pt.srvConAt': '{"at":5}' });
+  const r = restoreBackup({ app: BACKUP_APP, v: 1, data: { journal: '[1]', idbGone: '["scoreDaily"]', idbUsed: '1', srvPos: '{"pos":[]}', srvConAt: '{"at":9}', scoreDaily: '{"d":1}' } }, phone);
+  assert.equal(r.ok, true);
+  assert.equal(phone.getItem('pt.idbGone'), null); assert.equal(phone.getItem('pt.idbUsed'), null); assert.equal(phone.getItem('pt.srvPos'), null);
+  assert.equal(phone.getItem('pt.srvConAt'), '{"at":5}', '이 폰 값 그대로');
+  assert.equal(phone.getItem('pt.scoreDaily'), '{"d":1}');
+});
