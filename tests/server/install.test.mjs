@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, statSync } from 'node:fs';
-import { spawnSync, execFile } from 'node:child_process';
+import { spawnSync, spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
@@ -359,4 +359,34 @@ test('🧰 1회차: 정비 안내 (보안 업데이트 재시작 · 상태 · �
   assert.match(inst, /서버 모드 그만두기: 폰 ⚙ ☁️ 서버 모드 끄기 = 서버가 보유를 전부 팔고 끔/);
   assert.match(inst, /팔지 않고 끔 · 서버 코인은 빗썸에 남고 아무도 손절을 안 봐요 · 폰도 넘겨받지 않음/);
   assert.match(fence, /다시 시작·업데이트: 서버 보유 0 일 때 sudo pt-srv-stop --reboot/);
+});
+
+test('🧰 r1회차 설치: 우분투 자동 업데이트가 apt 잠금을 쥐면 한국어로 기다림 (풀리면 계속 · 너무 오래면 1) · apt 를 부르기 전에 모두 기다림', { skip: spawnSync('sh', ['-c', 'command -v fuser && command -v python3']).status !== 0 && 'fuser/python3 없음' }, async () => {
+  const s = read('relay/srv-install.sh');
+  const blk = s.slice(s.indexOf("APTL='-o DPkg::Lock::Timeout=600'"), s.indexOf('# apt_wait 끝'));
+  assert.ok(blk.includes('apt_wait()'));
+  // 모든 apt-get · --with-deps 앞에 apt_wait (그리고 apt-get 은 잠금 기다림 옵션)
+  for (const line of s.split('\n').filter(x => /apt-get (update|install)|--with-deps/.test(x) && !/^\s*#/.test(x))) {
+    if (/apt-get/.test(line)) assert.match(line, /apt-get \$APTL /, line);
+  }
+  const before = (needle) => { const i = s.indexOf(needle); return s.slice(Math.max(0, i - 400), i); };
+  assert.match(before('apt-get $APTL update -y'), /apt_wait \|\| exit 1/);
+  assert.match(before('apt-get $APTL install -y nodejs'), /apt_wait \|\| exit 1/);
+  assert.match(before('npx playwright install --with-deps chromium'), /apt_wait \|\| stage_fail "우분투 자동 업데이트/);
+  const D = mkdtempSync(path.join(tmpdir(), 'aptl-'));
+  const lk = path.join(D, 'lock-frontend'); writeFileSync(lk, '');
+  const holder = (sec) => spawn('python3', ['-I', '-c', `import fcntl,time,sys\nf=open(sys.argv[1],'w'); fcntl.lockf(f,fcntl.LOCK_EX); print('held',flush=True); time.sleep(float(sys.argv[2]))`, lk, String(sec)], { stdio: ['ignore', 'pipe', 'ignore'] });
+  const held = p => new Promise(r => p.stdout.once('data', r));
+  const sh = (wait) => promisify(execFile)('sh', ['-c', `PKG=apt\n${blk}\napt_wait; echo rc=$?`], { env: { PATH: process.env.PATH, PT_APT_LOCKS: lk, PT_APT_WAIT: String(wait) } }).then(r => r.stdout);
+  // 잠금 없음 → 바로 계속 (메시지 없음)
+  assert.equal((await sh(600)).trim(), 'rc=0');
+  // 잠금 6초 → 기다렸다가 계속
+  let p = holder(6); await held(p);
+  let out = await sh(600);
+  assert.match(out, /우분투 자동 업데이트가 끝나기를 기다려요/); assert.match(out, /자동 업데이트 끝/); assert.match(out, /rc=0/);
+  // 너무 오래 → 한국어로 1
+  p = holder(30); await held(p);
+  out = await sh(5);
+  assert.match(out, /아직 안 끝났어요/); assert.match(out, /rc=1/); assert.doesNotMatch(out, /Could not get lock/);
+  p.kill();
 });

@@ -142,6 +142,27 @@ elif command -v dnf >/dev/null 2>&1; then PKG=dnf
 elif command -v yum >/dev/null 2>&1; then PKG=yum
 fi
 
+# 🔧 v228 r1회차: 새 라이트세일 서버는 처음 몇 분 동안 우분투 자동 업데이트(apt-daily · unattended-upgrade)가 apt 잠금을 쥠
+#  → 잠금이 풀릴 때까지 기다림 (최대 PT_APT_WAIT 초 · 기본 600) · 영어 'Could not get lock' 오류로 멈추지 않게
+APTL='-o DPkg::Lock::Timeout=600'
+apt_busy() {
+  PT_LOCKS=${PT_APT_LOCKS:-/var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock /var/cache/apt/archives/lock}
+  if command -v fuser >/dev/null 2>&1; then fuser $PT_LOCKS >/dev/null 2>&1
+  else pgrep -x 'apt|apt-get|dpkg|unattended-upgr|apt.systemd.dai' >/dev/null 2>&1; fi
+}
+apt_wait() {  # 0 = 잠금 풀림 · 1 = 너무 오래 (부른 곳이 한국어로 멈춤)
+  [ "$PKG" = apt ] || return 0
+  apt_busy || return 0
+  echo "⏳ 우분투 자동 업데이트가 끝나기를 기다려요 (새 서버는 처음 몇 분 동안 돌아요 · 최대 $(( ${PT_APT_WAIT:-600} / 60 ))분 · 창을 닫지 마세요)"
+  AW=0
+  while apt_busy; do
+    if [ "$AW" -ge "${PT_APT_WAIT:-600}" ]; then echo "❌ 우분투 자동 업데이트가 아직 안 끝났어요 → 10분쯤 뒤에 같은 명령을 다시 돌려 주세요 (지금 서버 프로그램은 그대로)"; return 1; fi
+    sleep 5; AW=$((AW + 5))
+  done
+  echo "✅ 자동 업데이트 끝 · 계속해요"
+}
+# apt_wait 끝
+
 # 0) 공인 IP: 고정 IP 를 방금 붙였으면 전달 서버를 새 IP 로 먼저 다시 켬 (2분 기다리지 않게)
 say "서버 IP 확인"
 OLDIP=$(cat /var/lib/pt-relay/ip 2>/dev/null || true)
@@ -185,10 +206,12 @@ if command -v node >/dev/null 2>&1; then NODE_MAJOR=$(node -p 'process.versions.
 if [ "$NODE_MAJOR" -lt 20 ]; then
   case "$PKG" in
     apt)
-      apt-get update -y
-      apt-get install -y ca-certificates curl gnupg
+      apt_wait || exit 1
+      apt-get $APTL update -y
+      apt-get $APTL install -y ca-certificates curl gnupg
       curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
-      apt-get install -y nodejs ;;
+      apt_wait || exit 1
+      apt-get $APTL install -y nodejs ;;
     dnf|yum)
       curl -fsSL https://rpm.nodesource.com/setup_20.x | bash -
       $PKG install -y nodejs ;;
@@ -308,6 +331,7 @@ if [ "$PKG" = apt ]; then
     mkdir -p /etc/needrestart/conf.d
     printf '%s\n' '# 픽셀 트레이딩: 서버가 매매 주인일 때 손절이 비지 않게 자동으로 다시 켜지 않음' '$nrconf{override_rc}{qr(^pt-srv\.service$)} = 0;' '$nrconf{override_rc}{qr(^pt-relay\.service$)} = 0;' > /etc/needrestart/conf.d/pt.conf
   fi
+  apt_wait || stage_fail "우분투 자동 업데이트가 10분 넘게 apt 를 쥐고 있어요"
   nh env NEEDRESTART_MODE=l npx playwright install --with-deps chromium || stage_fail "크롬을 못 받았어요"
 else
   # Amazon Linux 2023 등: 필요한 라이브러리를 하나씩 (이름 하나가 없어도 나머지는 깔리게)
@@ -398,7 +422,7 @@ systemctl enable --now pt-srv-watch.timer >/dev/null 2>&1 || echo "⚠ 감시 �
 
 # ☁️ v228 보안 업데이트만 자동 (자동 다시 시작은 안 함 · 크롬·node·Caddy 는 빼고) · 다시 시작이 필요하면 서버가 텔레그램으로 알림
 if [ "$PKG" = apt ]; then
-  [ -x /usr/bin/unattended-upgrade ] || apt-get install -y unattended-upgrades >/dev/null 2>&1 || echo "⚠ 자동 보안 업데이트를 못 깔았어요"
+  [ -x /usr/bin/unattended-upgrade ] || { apt_wait && apt-get $APTL install -y unattended-upgrades >/dev/null 2>&1; } || echo "⚠ 자동 보안 업데이트를 못 깔았어요"
   cat > /etc/apt/apt.conf.d/52pt-unattended <<'APT'
 // 픽셀 트레이딩: 보안 업데이트만 · 자동 다시 시작 안 함 (서버가 매매 중이면 손절 공백) · 크롬·node·Caddy 는 설치 스크립트로만
 Unattended-Upgrade::Allowed-Origins { "${distro_id}:${distro_codename}-security"; "${distro_id}ESMApps:${distro_codename}-apps-security"; "${distro_id}ESM:${distro_codename}-infra-security"; };

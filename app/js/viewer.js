@@ -353,6 +353,9 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     if (held) saveHeld();
     pushLog('GUARD', V.stale.why); paint();
   }
+  // 🔧 v228 r1회차: 지우기 전에 남길 이 폰만의 보유 (keepOnOff · 서버가 가진 적 있는 코인은 뺌) · 지운 뒤 srvMk 비움
+  function keptLocal(o) { let local = []; try { local = (JSON.parse(S.rawOf('state') || 'null')?.positions) || []; } catch { local = []; } return keepOnOff(o, local, srvMkOf(ls)); }
+  function clearMk() { try { const c = JSON.parse(ls?.getItem(POS_KEY) || 'null'); if (c) ls?.setItem(POS_KEY, JSON.stringify({ ...c, mk: [] })); } catch { /* 그대로 */ } }
   // 멈춤 화면 → 이 폰으로 이어서: 두 번 묻고 · 예전 보유를 되살리지 않음 (넘긴 폰은 보유 0 으로)
   //  🔧 v228 2회차: 서버가 남긴 보유가 있으면 빗썸 잔고를 확인해 이 폰이 맡음 (손절·목표 그대로) · 잔고를 못 읽으면 안 넘어감
   async function resumeStale() {
@@ -364,8 +367,10 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
       try { mine = await adoptHeld(held, { api: engine.api, mode, now }); } catch { toast('빗썸 잔고를 못 읽었어요 · 다시 눌러 주세요 (서버 보유는 아직 아무도 안 봐요)'); return false; }
     }
     const o = loadOn(ls);
-    if (resetOk(o) || held) { try { resetLocal(S); } catch (e) { console.error(e); } }
-    if (mine.length) { try { const st = S.state(); st.positions = mine; S.saveState(st); } catch (e) { console.error(e); toast('보유를 저장하지 못했어요'); return false; } pushLog('GUARD', `📱 서버가 남긴 보유 ${mine.length}개를 이 폰이 맡았어요`); }
+    // 🔧 v228 r1회차: 서버가 가진 적 없는 이 폰만의 보유(펜스로 보기만이 된 폰 등)는 남김 (finishOff 와 같음 · 서버가 팔지 않았음 → 이 폰이 감시)
+    let kept = [];
+    if (resetOk(o) || held) { try { kept = keptLocal(o).filter(p => !(held || []).some(h => h?.m === p.market)); resetLocal(S, { keep: kept }); } catch (e) { console.error(e); kept = []; } clearMk(); }
+    if (mine.length) { try { const st = S.state(); const seen = new Set(); st.positions = [...kept, ...mine].filter(p => p?.market && !seen.has(p.market) && seen.add(p.market)); S.saveState(st); } catch (e) { console.error(e); toast('보유를 저장하지 못했어요'); return false; } pushLog('GUARD', `📱 서버가 남긴 보유 ${mine.length}개를 이 폰이 맡았어요`); }
     reloadLocal();
     if (held) { setOrderGate(null); try { ls?.removeItem(POS_KEY); } catch { /* 그대로 */ } }
     V.stale = null; saveOn({ on: false }, ls);
@@ -433,7 +438,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
       // 다시 연 앱: 확인 화면은 resumeStale 이 (두 번 묻기 · 비동기) → 여기서는 같은 두 번 묻기만 하고 보유 0 으로
       if (!confirm(RESUME_ASK) || !confirm(RESUME_ASK2)) return false;
       const o = loadOn(ls);
-      if (resetOk(o)) { try { resetLocal(S); } catch (e) { console.error(e); } reloadLocal(); }
+      if (resetOk(o)) { try { resetLocal(S, { keep: keptLocal(o) }); } catch (e) { console.error(e); } clearMk(); reloadLocal(); }
       V.stale = null; saveOn({ on: false }, ls); paint(); return true;
     }
     return true;
