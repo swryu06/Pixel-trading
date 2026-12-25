@@ -23,7 +23,7 @@ test('🔧 reh2 upgrade: pt-keys (키 그대로) 는 꺼진 서버 프로그램�
   const same = s.slice(iSame, s.indexOf('\nfi\n', iSame));
   const iOff = same.indexOf('if ! systemctl is-active --quiet pt-srv; then'), iCurl = same.indexOf('{"cmd":"keys"}');
   assert.ok(iOff > 0 && iOff < iCurl, '꺼져 있으면 키 읽히기 전에 켬');
-  assert.match(same.slice(iOff, iCurl), /\n    rs\n    echo "✅ 키 그대로 · 꺼져 있던 서버 프로그램을 켰어요/);
+  assert.match(same.slice(iOff, iCurl), /\n    rs\n    echo "\$OKS 키 그대로 · 꺼져 있던 서버 프로그램을 켰어요/);
   assert.match(s, /꺼져 있던 서버 프로그램을 켰어요 \(켜질 때 새 키를 읽어요\)/);
 });
 

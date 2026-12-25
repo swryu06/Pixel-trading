@@ -34,6 +34,10 @@ case "${1:-}" in
     set -f; set -- $(pos)
     # 🔧 설치 리허설 고침 4: 설치 직후·앱이 아직 안 열렸을 때 '보유 ?개' 뿐이었음 → 무슨 뜻인지 · 다음 할 일
     NPOS="${1:-?}개"; [ "${1:-?}" = '?' ] && NPOS="모름 (서버 앱 준비 중 · 1~2분 뒤 sudo pt-fence)"
+    # 🔧 설치 리허설 4회차 fresh24: 서버 프로그램이 꺼져 있어도(pt-srv-stop 뒤) '준비 중 · 1~2분 뒤' 라고 함 (기다려도 안 바뀜) → 꺼짐 · 켜는 법
+    if [ "${1:-?}" = '?' ] && command -v systemctl >/dev/null 2>&1 && [ -f "${PT_SRV_DIR:-/opt/pt-srv}/runner.mjs" ] && { ST=$(systemctl is-active pt-srv 2>/dev/null || true); [ "$ST" = inactive ] || [ "$ST" = failed ]; }; then
+      NPOS="모름 (서버 프로그램이 꺼져 있어요 · 켜기: sudo systemctl start pt-srv · 1~2분 뒤 sudo pt-fence)"
+    fi
     # 🔧 리허설 3회차 upgrade: README '서버 모드 지우기' 뒤에도 '켜기: 폰 ⚙ 서버 모드 켜기' · '보유 ?개' 라고 함 (깔려 있지 않아 켜기가 안 됨)
     #  · 비트만 남았으면(여러 줄로 붙여 넣어 지움) '서버가 매매 · pt-srv-stop --reboot' 대신 아무도 안 사고 손절도 안 봄 → 할 일
     NOINST=''; [ -d "${PT_ETC_DIR:-/etc/pt-srv}" ] || [ -f "${PT_SRV_DIR:-/opt/pt-srv}/runner.mjs" ] || NOINST=1
