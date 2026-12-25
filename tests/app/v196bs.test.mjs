@@ -234,7 +234,7 @@ test('📦 ⚙ 매수 강도 칸 · 손실 한도 비움 = 따라감 · 📐 카
   const main = read('app/js/main.js');
   assert.match(main, /c\.buyStrength = BS_LEVELS\.includes\(f\.elements\.buyStrength\.value\)/); assert.match(main, /c\.maxLossPct = String\(f\.elements\.maxLossPct\.value\)\.trim\(\) !== '' && \+f\.elements\.maxLossPct\.value > 0 \? \+f\.elements\.maxLossPct\.value : null/);
   const SUI = read('app/js/settingsui.js'); assert.match(SUI, /case 'maxLossPct': return D\.maxLossPct == null \? '' : String\(D\.maxLossPct\)/);
-  assert.match(read('app/sw.js'), /'js\/buystr\.js'/); assert.match(read('app/sw.js'), /const V = 'pt-v226.27'/);
+  assert.match(read('app/sw.js'), /'js\/buystr\.js'/); assert.match(read('app/sw.js'), /const V = 'pt-v226.33'/);
   mem.clear(); B.bsReset();
   const card = U.suCard({ buyStrength: 'safe' }, [], [], { coins: {} });
   assert.match(card, /💪 매수 강도 🛡 신중 · 📐 기대 문턱 \+0\.15%/); assert.match(card, /후보·토론은 비용 뺀 기대 \+0\.15%↑ 자리만/);

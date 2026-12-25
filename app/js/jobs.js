@@ -135,7 +135,7 @@ export const JOBS = {
   CONS: { job: '실패할 경로 찾기 (리스크팀) · 🕒 나쁜 시간대 쉼 · 📅 큰 경제 일정 쉬기', devices: ['spr', 'tune:RISK', 'hourgate', 'macro'] },
   WATCH: { job: '모든 보유 코인 감시 · 매도 · 매도 회의 · 20분 점검', devices: ['sellmeet', 'check20'] },
   INSP: { job: '감사관 · 🔍 검사원 4명 (🚀💰🏔🎭) · 증명되면 토론 전에 거름 (🎲 4개 중 1개는 회의 끝까지 기록만) · 🧑‍⚖️ 도현 빼기면 토론 뒤 증명 없이 거름 (사기가 아니면 멈춤)', devices: ['insp', 'inspRule', 'inspGray'] }, // 🔍 코드 직원 (AI 0원) · 검사원 다음 승우
-  ACE: { job: '최종 결정 (🧑‍⚖️ 도현 빼기면 토론을 직접 봄 · 하루 40번 · 넘으면 다인 확실만) · 수칙 결재 · ✖ 잘 맞는 조합 ×1.5', devices: ['review', 'acemodel', 'combo'] },
+  ACE: { job: '최종 결정 (🧑‍⚖️ 도현 빼기면 토론을 직접 봄 · 하루 한도(기본 80 · ⚙) · 넘으면 다인 확실만) · 수칙 결재 · ✖ 잘 맞는 조합 ×1.5', devices: ['review', 'acemodel', 'combo'] },
   CHIEF: { job: '하루 한 번 숫자로 일일 보고 · 🗣 복기 대화 진행', devices: ['chief', 'talk'] },
 };
 export const JOB_KEYS = Object.keys(JOBS);
