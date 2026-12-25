@@ -42,8 +42,13 @@ const clearPend = () => { pend = 0; startTries = 0; startLast = 0; };
 let values = []; // 키 값 (로그에서 지우는 데만 씀)
 let masks = []; // 거울·상태·스트림에서 가릴 진짜 키만
 let tg = null; // 텔레그램 (서버 알림용, 키 파일에서)
+// 🔧 리허설 5회차 fresh24: 알림이 안 가도 pt-srv-status 는 '텔레그램: 있음' 뿐이었음 (실패는 최근 기록 8줄에만 · 금방 밀려남) → 마지막 실패를 상태에 (텔레그램 값을 바꾸면 지움)
+let tgFail = null;
 let hasKeys = false;
 let reboot = false;
+// 🔧 설치 리허설: 앱 열기 연달은 실패 수 · 종류 (pt-srv-status 요약 줄 · 값 대신 종류만)
+let appFail = 0, appFailWhy = '';
+const failKind = e => { const t = short(e); return /ERR_CERT|certificate/i.test(t) ? '인증서 문제' : /ERR_NAME|ERR_CONNECTION|ERR_INTERNET|ERR_ADDRESS|ERR_TIMED_OUT|Timeout|timeout/i.test(t) ? '연결 안 됨' : /ERR_HTTP|404|50\d/.test(t) ? '앱 주소 오류' : '기타'; };
 const snapKeep = new SnapKeep(); // 페이지가 답 없을 때 스트림 snap 에 씀 (마지막 snap + 그 뒤 st · 6회차)
 
 const log = s => console.log(redactValues(s, values).slice(0, 300));
@@ -56,22 +61,36 @@ function readIP() { try { const ip = readFileSync(RELAY_IP_FILE, 'utf8').trim();
 function readToken() { try { const t = readFileSync(TOKEN_FILE, 'utf8').trim(); return t.length >= 16 ? t : ''; } catch { return ''; } }
 function readFenceTok() { try { const t = readFileSync(FENCE_TOKEN_FILE, 'utf8').trim(); return /^[A-Za-z0-9_-]{32,128}$/.test(t) ? t : ''; } catch { return ''; } }
 
+// 🔧 설치 리허설 고침 4: 파일은 있는데 못 읽으면(손으로 sudo cp 해 주인이 root · 반쯤 쓴 JSON) 예전 값을 그대로 둠
+//  (앱은 예전 키로 계속 매매하는데 runner 만 가릴 값·텔레그램을 잊으면 알림이 조용히 끊기고 키가 로그에 안 가려짐)
+//  · 지우는 것은 파일이 정말 없거나 비었을 때만 · 못 읽은 동안은 secretsErr 에 이유 (상태·pt-keys 가 봄)
+let lastSecrets = null, secretsErr = '';
 function readSecrets() {
-  const noKeys = () => { const ft = readFenceTok(); values = ft ? [ft] : []; masks = ft ? [ft] : []; hasKeys = false; tg = null; const ip = readIP(); return { ...(ip ? { relayIP: ip } : {}), ...(ft ? { fenceTok: ft } : {}) }; };
-  try {
-    const o = JSON.parse(readFileSync(SECRETS, 'utf8'));
-    if (!o || typeof o !== 'object') return noKeys();
-    const ip = readIP(); if (ip) o.relayIP = ip;
-    const ft = readFenceTok(); if (ft) o.fenceTok = ft;
-    values = secretValues(o);
-    masks = maskValues(o);
-    hasKeys = !!(o.bithumbKey && o.bithumbSecret);
-    tg = o.tgToken && o.tgChat ? { token: o.tgToken, chat: o.tgChat } : null;
-    return o;
-  } catch (e) {
-    log(e.code === 'ENOENT' ? '키 파일 없음: sudo pt-keys 로 넣으세요' : '키 파일을 못 읽음 (sudo pt-keys 다시)');
-    return noKeys();
+  const noKeys = () => { lastSecrets = null; secretsErr = ''; const ft = readFenceTok(); values = ft ? [ft] : []; masks = ft ? [ft] : []; hasKeys = false; tg = null; const ip = readIP(); return { ...(ip ? { relayIP: ip } : {}), ...(ft ? { fenceTok: ft } : {}) }; };
+  const keepOld = why => {
+    secretsErr = why; log('키 파일을 못 읽음 (' + why + ') → 예전 키로 계속 · sudo pt-keys (Enter 만 5번) 로 고치기');
+    return lastSecrets ? { ...lastSecrets } : noKeysErr(why);
+  };
+  const noKeysErr = why => { const o = noKeys(); secretsErr = why; return o; };
+  let raw;
+  try { raw = readFileSync(SECRETS, 'utf8'); } catch (e) {
+    if (e.code === 'ENOENT') { log('키 파일 없음: sudo pt-keys 로 넣으세요'); return noKeys(); }
+    return keepOld(e.code === 'EACCES' || e.code === 'EPERM' ? '권한' : String(e.code || '읽기 오류'));
   }
+  if (!raw.trim()) { log('키 파일이 비었음: sudo pt-keys 로 넣으세요'); return noKeys(); }
+  let o = null;
+  try { o = JSON.parse(raw); } catch { /* 아래 */ }
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return keepOld('모양이 깨짐');
+  const ip = readIP(); if (ip) o.relayIP = ip;
+  const ft = readFenceTok(); if (ft) o.fenceTok = ft;
+  values = secretValues(o);
+  masks = maskValues(o);
+  hasKeys = !!(o.bithumbKey && o.bithumbSecret);
+  // 🔧 설치 리허설: pt-keys 에서 '-' 로 지운 Claude·텔레그램 칸은 앱에도 빈 값으로 (안 보내면 앱이 예전 값을 계속 씀) · 빗썸 키가 있는 파일일 때만
+  if (hasKeys) for (const k of ['claudeKey', 'tgToken', 'tgChat']) if (typeof o[k] !== 'string') o[k] = '';
+  { const t2 = o.tgToken && o.tgChat ? { token: o.tgToken, chat: o.tgChat } : null; if (!t2 || !tg || t2.token !== tg.token || t2.chat !== tg.chat) tgFail = null; tg = t2; } // 텔레그램을 바꾸면 지난 실패는 지움
+  lastSecrets = o; secretsErr = '';
+  return o;
 }
 const redactAll = s => redactValues(s, masks.flatMap(v => [v, JSON.stringify(v).slice(1, -1)]));
 
@@ -82,8 +101,11 @@ async function alert(text, kind = String(text).slice(0, 10), gap = 30 * 60e3) {
   if (!tg || Date.now() - (alertAt.get(kind) ?? -Infinity) < gap) return;
   alertAt.set(kind, Date.now());
   try {
-    await fetch(`https://api.telegram.org/bot${tg.token}/sendMessage`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat_id: tg.chat, text: '☁️ 서버: ' + text }), signal: AbortSignal.timeout(10e3) });
-  } catch { /* 알림 실패는 그냥 */ }
+    const r = await fetch(`https://api.telegram.org/bot${tg.token}/sendMessage`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat_id: tg.chat, text: '☁️ 서버: ' + text }), signal: AbortSignal.timeout(10e3) });
+    // 🔧 리허설 3회차 fresh24: 틀린 토큰·채팅 ID 는 조용히 버려졌음 → 최근 기록(pt-srv-status)에 남김 (토큰은 안 씀)
+    if (!r.ok) { tgFail = { at: Date.now(), why: String(r.status) }; log(`텔레그램 알림이 안 감 (${r.status}) → sudo pt-keys 로 토큰·채팅 ID 확인 (시험 메시지를 보내 줘요)`); }
+    else tgFail = null;
+  } catch { tgFail = { at: Date.now(), why: '연결 안 됨' }; log('텔레그램 알림이 안 감 (연결 안 됨) → 서버 인터넷·텔레그램 문제 · sudo pt-keys (Enter 만 5번) 로 시험 메시지'); }
 }
 
 async function swVersion() {
@@ -301,7 +323,9 @@ async function openPage(why) {
     opening = false;
     await afterOpen();
     log('앱 켜짐');
+    appFail = 0; appFailWhy = '';
   } catch (e) {
+    appFail++; appFailWhy = failKind(e);
     log('앱 열기 실패: ' + short(e));
   } finally { opening = false; }
 }
@@ -341,14 +365,14 @@ async function update() {
 // 🔧 v228 6회차: 멈춤은 HOLD_MS 뒤 저절로 풀림 (pt-srv-stop 이 Ctrl-C·kill 로 죽어 되돌리기를 못 보내도 새 매수가 영영 멈추지 않게)
 //  · 되돌리기(off)가 멈추기(on)보다 먼저 처리돼도 뒤늦은 on 이 다시 막지 않게 차례 번호(holdSeq)로 봄
 const HOLD_MS = 5 * 60e3;
-let holdT = null, holdSeq = 0;
+let holdT = null, holdSeq = 0, holdEnd = 0;
 function holdExpire(my) {
   holdT = null;
   if (my !== holdSeq) return;
   // 다시 열기·서버 모드 바꾸는 중이면 그쪽이 막은 것 → 건드리지 않음
   if (busy || ctl.m.phase !== 'idle' || !pageAlive()) return;
   holdSeq++;
-  bridge.undrain().then(() => log('pt-srv-stop 의 새 매수 멈춤이 5분 지나 저절로 풀림'), () => {});
+  bridge.undrain().then(() => log('새 매수 멈춤(pt-srv-stop·설치)이 5분 지나 저절로 풀림'), () => {});
 }
 async function hold(on) {
   const my = ++holdSeq;
@@ -357,6 +381,7 @@ async function hold(on) {
   if (!pageAlive() || !(await bridge.ready())) return { ok: false, msg: '앱이 답 없음' };
   if (!on) { await bridge.undrain(); return { ok: true, msg: '새 매수 다시' }; }
   if (my !== holdSeq) return { ok: false, msg: '되돌리기가 먼저 옴' };
+  holdEnd = Date.now() + HOLD_MS;
   holdT = setTimeout(() => holdExpire(my), HOLD_MS); holdT.unref?.();
   const idle = await bridge.drain(30e3);
   return { ok: true, idle: !!idle, msg: idle ? '새 매수 멈춤 · 주문 없음' : '주문이 아직 끝나지 않음' };
@@ -365,9 +390,12 @@ async function hold(on) {
 // 키 파일 다시 읽기 (pt-keys 가 부름) · 바뀐 게 없으면 앱이 엔진을 건드리지 않음
 async function keys() {
   const s = readSecrets();
+  if (secretsErr) return '키 파일을 못 읽음 (' + secretsErr + ')' + (hasKeys ? ' · 예전 키로 계속' : '');
   if (!hasKeys) return '키 파일 없음';
   if (busy || !pageAlive() || !(await bridge.ready())) return '앱이 켜지면 넣어요';
-  return (await bridge.secrets(s).then(() => true, () => false)) ? '키 다시 읽음' : '앱이 답 없음';
+  const ok = await bridge.secrets(s).then(() => true, () => false);
+  log(ok ? '키 다시 읽음 (sudo pt-keys)' : '키를 다시 못 읽음 (앱이 답 없음 · 1~2분 뒤 sudo pt-keys)'); // 🔧 리허설 fresh24(2): 최근 기록에 '키 파일 없음' 만 남지 않게
+  return ok ? '키 다시 읽음' : '앱이 답 없음';
 }
 
 // ── 30초마다 감시 (겹치지 않게)
@@ -527,7 +555,9 @@ function serve(token) {
       bridge, mode: ctl, hub, cids, mirror, up: () => Math.round((Date.now() - T0) / 1e3), reload, update, keys, hold,
       newVer: () => (newV && loadedV && newV !== loadedV ? newV : ''), values: masks, token, tg: () => !!tg, hasKeys: () => hasKeys,
       proto: () => proto, pageUp: pageAlive,
-      extra: () => ({ audit: audits.last, reboot, mem: memInfo(), stream: hub.stats() }),
+      extra: () => ({ audit: audits.last, reboot, mem: memInfo(), stream: hub.stats(), ...(appFail ? { appFail, appFailWhy } : {}), ...(secretsErr ? { keysErr: secretsErr } : {}), ...(tg && tgFail ? { tgFail: { ago: Math.round((Date.now() - tgFail.at) / 1e3), why: tgFail.why } } : {}),
+        // 🔧 리허설 4회차: pt-srv-stop·설치가 막아 둔 새 매수 멈춤이 남은 시간 (끊긴 설치 뒤 pt-srv-status 가 까닭·풀리는 때를 보여 줌)
+        ...(holdT && holdEnd > Date.now() ? { holdLeft: Math.ceil((holdEnd - Date.now()) / 1e3) } : {}) }),
       ackAudit: m => audits.ack(m),
     });
     if (r.stream) { await hub.attach(req, res, r.stream); return; }

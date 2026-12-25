@@ -30,14 +30,29 @@ let s = ""; process.stdin.on("data", d => s += d).on("end", () => {
 }
 
 case "${1:-}" in
-  '')
+  ''|status|상태)  # 🔧 리허설 2: pt-fence status 도 (다른 도구 이름이 pt-srv-status 라 치기 쉬움)
     set -f; set -- $(pos)
-    if [ -f "$FLAG" ]; then
-      echo "☁️ 서버 모드: 켜짐 (서버가 매매 · 폰은 보기·🆘 매도만) · 보유 ${1:-?}개 · 번호 ${3:--}"
+    # 🔧 설치 리허설 고침 4: 설치 직후·앱이 아직 안 열렸을 때 '보유 ?개' 뿐이었음 → 무슨 뜻인지 · 다음 할 일
+    NPOS="${1:-?}개"; [ "${1:-?}" = '?' ] && NPOS="모름 (서버 앱 준비 중 · 1~2분 뒤 sudo pt-fence)"
+    # 🔧 설치 리허설 4회차 fresh24: 서버 프로그램이 꺼져 있어도(pt-srv-stop 뒤) '준비 중 · 1~2분 뒤' 라고 함 (기다려도 안 바뀜) → 꺼짐 · 켜는 법
+    if [ "${1:-?}" = '?' ] && command -v systemctl >/dev/null 2>&1 && [ -f "${PT_SRV_DIR:-/opt/pt-srv}/runner.mjs" ] && { ST=$(systemctl is-active pt-srv 2>/dev/null || true); [ "$ST" = inactive ] || [ "$ST" = failed ]; }; then
+      NPOS="모름 (서버 프로그램이 꺼져 있어요 · 켜기: sudo systemctl start pt-srv · 1~2분 뒤 sudo pt-fence)"
+    fi
+    # 🔧 리허설 3회차 upgrade: README '서버 모드 지우기' 뒤에도 '켜기: 폰 ⚙ 서버 모드 켜기' · '보유 ?개' 라고 함 (깔려 있지 않아 켜기가 안 됨)
+    #  · 비트만 남았으면(여러 줄로 붙여 넣어 지움) '서버가 매매 · pt-srv-stop --reboot' 대신 아무도 안 사고 손절도 안 봄 → 할 일
+    NOINST=''; [ -d "${PT_ETC_DIR:-/etc/pt-srv}" ] || [ -f "${PT_SRV_DIR:-/opt/pt-srv}/runner.mjs" ] || NOINST=1
+    if [ -n "$NOINST" ] && [ -f "$FLAG" ]; then
+      echo "⚠ ☁️ 서버 모드 표시(비트)만 남았어요 · 서버 모드 프로그램은 지워져 있어요 → 서버도 폰도 새로 안 사고 아무도 손절을 안 봐요"
+      echo "   빗썸 앱에서 남은 코인을 확인해 직접 판 뒤: sudo pt-fence off --force  (그 뒤 폰이 매매)"
+    elif [ -n "$NOINST" ]; then
+      echo "📱 서버 모드: 꺼짐 (폰이 매매) · ☁️ 서버 모드가 깔려 있지 않아요 (지웠거나 아직 설치 전)"
+      echo "   쓰려면 설치 한 줄: curl -fsSL https://swryu06.github.io/Pixel-trading/relay/srv-install.sh | sudo bash"
+    elif [ -f "$FLAG" ]; then
+      echo "☁️ 서버 모드: 켜짐 (서버가 매매 · 폰은 보기·🆘 매도만) · 보유 ${NPOS} · 번호 ${3:--}"
       echo "   다시 시작·업데이트: 서버 보유 0 일 때 sudo pt-srv-stop --reboot (빨리 하려면 폰에서 '새 매수 멈춤' 을 누르고 기다림)"
       echo "   서버 모드 그만두기: 폰 ⚙ ☁️ 서버 모드 끄기 (= 보유 전부 매도) · 급할 때만: sudo pt-fence off --force"
     else
-      echo "📱 서버 모드: 꺼짐 (폰이 매매) · 서버 앱 보유 ${1:-?}개"
+      echo "📱 서버 모드: 꺼짐 (폰이 매매) · 서버 앱 보유 ${NPOS}"
       echo "   켜기: 폰 ⚙ ☁️ 서버 모드 켜기 (폰 보유 0 개일 때 · 기록만 서버로 옮김)"
     fi ;;
   on)

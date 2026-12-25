@@ -90,11 +90,11 @@ test('pt-keys: 숨김 입력 · 값은 환경 변수로만 · 600 · 원자적 �
   const dir = mkdtempSync(path.join(tmpdir(), 'ptk-'));
   const F = path.join(dir, 'secrets.json'), TMP = F + '.tmp';
   writeFileSync(F, JSON.stringify({ bithumbKey: 'OLDKEY', bithumbSecret: 'OLDSEC', claudeKey: 'OLDCLAUDE' }));
-  const out = execFileSync(process.execPath, ['-e', js], { env: { PT_F: F, PT_TMP: TMP, PT_BITHUMB_URL: 'http://127.0.0.1:1', PT_K_bithumbKey: ' NEWKEY ', PT_K_bithumbSecret: '', PT_K_tgToken: 'TGT', PT_K_tgChat: '', PT_K_relayKey: 'RK' } }).toString();
+  const out = execFileSync(process.execPath, ['-e', js], { env: { PT_F: F, PT_TMP: TMP, PT_BITHUMB_URL: 'http://127.0.0.1:1', PT_K_bithumbKey: ' NEWKEY ', PT_K_bithumbSecret: '', PT_K_tgToken: '123456789:TGT_' + 'a'.repeat(30), PT_K_tgChat: '', PT_K_relayKey: 'RK' } }).toString();
   const o = JSON.parse(readFileSync(TMP, 'utf8'));
-  assert.deepEqual(o, { bithumbKey: 'NEWKEY', bithumbSecret: 'OLDSEC', claudeKey: 'OLDCLAUDE', tgToken: 'TGT', relayKey: 'RK' }, '빈 칸은 예전 값 유지');
+  assert.deepEqual(o, { bithumbKey: 'NEWKEY', bithumbSecret: 'OLDSEC', claudeKey: 'OLDCLAUDE', tgToken: '123456789:TGT_' + 'a'.repeat(30), relayKey: 'RK' }, '빈 칸은 예전 값 유지');
   assert.equal(statSync(TMP).mode & 0o777, 0o600);
-  for (const v of ['NEWKEY', 'OLDSEC', 'OLDCLAUDE', 'TGT']) assert.ok(!out.includes(v), '출력에 값 없음');
+  for (const v of ['NEWKEY', 'OLDSEC', 'OLDCLAUDE', 'TGT_']) assert.ok(!out.includes(v), '출력에 값 없음');
   const r = spawnSync(process.execPath, ['-e', js], { env: { PT_F: path.join(dir, 'none.json'), PT_TMP: path.join(dir, 'x.tmp'), PT_BITHUMB_URL: 'http://127.0.0.1:1' } });
   assert.equal(r.status, 2, '빗썸 키 없으면 실패');
   assert.ok(!existsSync(path.join(dir, 'x.tmp')));

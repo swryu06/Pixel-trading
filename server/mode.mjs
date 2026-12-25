@@ -6,7 +6,7 @@
 //   폰에 보유·주문 기록을 넘기지 않음 (폰은 보유 0 으로 주인) · 하나라도 확인 못 하면 멈추고 서버가 계속 주인 · 폰이 사라져도 서버가 혼자 끝까지 (다시 켜져도 이어서)
 //  임대·번호·정책·넘겨받기·T1..T8 없음 · 저절로 바뀌는 일 없음 (runner 다시 켜짐·크롬 죽음도 바꾸지 않음)
 //  옮기기 조각은 거울 staging/mig-<sid>/ (30분 · 조각마다 시간 갱신 · runner 가 다시 켜져도 남음)
-import { openSync, writeSync, fsyncSync, fdatasyncSync, closeSync, readFileSync, renameSync, mkdirSync, readdirSync, rmSync, statSync, existsSync, unlinkSync, writeFileSync } from 'node:fs';
+import { openSync, writeSync, fsyncSync, fdatasyncSync, closeSync, readFileSync, renameSync, mkdirSync, readdirSync, rmSync, statSync, chownSync, existsSync, unlinkSync, writeFileSync } from 'node:fs';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import path from 'node:path';
 import { fnv2, classify, validKey } from './synccore.mjs';
@@ -210,10 +210,16 @@ export class ModeCtl {
   load() {
     try { const o = JSON.parse(readFileSync(this.file, 'utf8')); return plain(o) && (o.mode === 'on' || o.mode === 'off') ? o : null; } catch { return null; }
   }
+  // 🔧 v228 설치 리허설: 비트 파일은 폴더와 같은 무리(pt-relay)여야 Caddy 가 읽음 (pt-srv 무리 640 이면 Caddy 에 '꺼짐'으로 보여
+  //  폰 매수는 통과 · 서버 주문·손절은 409) → 설치가 폴더에 setgid(2750) · 여기서도 tmp 를 폴더 무리로 바꾼 뒤 이름 바꿈 (못 바꾸면 setgid 에 맡김)
   writeFlag(sid) {
     const dir = path.dirname(this.d.flagFile);
     mkdirSync(dir, { recursive: true });
-    atomicWrite(this.d.flagFile, JSON.stringify({ sid, at: this.now() }), 0o640);
+    const tmp = `${this.d.flagFile}.tmp${process.pid}`;
+    writeDurable(tmp, JSON.stringify({ sid, at: this.now() }), 0o640);
+    try { const g = statSync(dir).gid; if (statSync(tmp).gid !== g) chownSync(tmp, -1, g); } catch { /* setgid 폴더면 이미 같음 */ }
+    renameSync(tmp, this.d.flagFile);
+    fsyncDir(dir);
   }
   dropFlag() {
     try { unlinkSync(this.d.flagFile); } catch (e) { if (e.code !== 'ENOENT') throw e; }

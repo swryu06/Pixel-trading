@@ -2,6 +2,8 @@
 # 빗썸 키는 여기 없습니다. 폰이 서명한 요청을 그대로 전달만 합니다.
 {
 	admin off
+	# 🔧 v228 설치 리허설: 설정 사본(autosave.json)을 디스크에 안 씀 (사본에 전달 서버 비밀번호가 채워져 남았음)
+	persist_config off
 	# 끌 때 열린 연결(폰 실시간 스트림)을 3초만 기다림 (안 그러면 끝없이 기다려 그동안 모든 주문이 막힘)
 	grace_period 3s
 	shutdown_delay 0s

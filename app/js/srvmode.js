@@ -9,6 +9,8 @@ import { snapshot, manifestOf, upload, MIG_MSG } from './migrate.js';
 
 export const ON_KEY = 'pt.srvOn';
 export const SM = Object.freeze({ zeroPollMs: 5e3, zeroOrdMs: 15e3, fenceMs: 2e3, lostMs: 60e3, lostBgMs: 300e3, pollMs: 2e3, commitMs: 30e3, offPostMs: 15e3, offPollMs: 5e3, offGraceMs: 45e3 });
+// 🔧 v228 설치 리허설: 서버 모드 설치 한 줄 (앱 ⚙ 에서 복사 · README 와 같음)
+export const SRV_INSTALL_CMD = 'curl -fsSL https://swryu06.github.io/Pixel-trading/relay/srv-install.sh | sudo bash';
 export const SM_MSG = Object.freeze({
   onLabel: '켜기: 서버가 매매해요 · 폰은 보기·조종만', offLabel: '끄기: 서버가 보유 코인을 전부 팔고 꺼요 · 그 뒤 이 폰이 매매해요',
   offAsk: '서버를 끄면 보유 코인을 전부 팝니다', offAsk2: '정말 전부 팔까요? (시장가 · 되돌릴 수 없어요)', offStarted: '☁️ 서버가 전부 팔고 끄는 중이에요 (폰을 닫아도 서버가 끝까지 해요)',
@@ -21,7 +23,7 @@ export const SM_MSG = Object.freeze({
   waitStopped: n => `근무가 꺼져 있어 보유 ${n}개의 손절·목표를 아무도 안 봐요 · ▶ 근무 시작 뒤 다시 켜기 (또는 빗썸 앱에서 정리)`,
   ordOpen: n => `빗썸에 이 폰이 낸 미체결 주문 ${n}개가 있어요 · 끝나거나 취소되면 넘어가요 (대표님 주문이면 빗썸 앱에서 취소)`, ordUnknown: '빗썸 미체결 주문을 확인하지 못했어요 · 다시 볼게요', notFlat: '이 폰 기록에 보유·주문이 남아 있어요 · 0개가 되면 넘어가요',
   stale: '☁️ 서버 모드가 다른 곳에서 꺼졌어요 · 이 폰 기록은 예전 것', staleDown: '☁️ 서버 모드가 꺼졌는데 서버 프로그램이 답을 안 해요 · 서버 보유가 남았을 수 있어요 (아무도 손절을 안 봐요) → 아래 🆘 로 팔거나 빗썸 앱에서 정리해 주세요', lost: '서버 답이 없어요 · 확인 중… (이 폰은 팔기만 · 손절은 나가요)', lostWait: '전달 서버 답이 없어요 · 서버가 켰는지 모르니 이 폰은 팔기만 해요 (손절·매도는 나감 · 새 매수 안 함) · 확인되면 알려요', lostCancel: '확인을 멈췄어요',
-  noSrv: '서버가 준비 안 됐어요', old: '서버를 srv-5.1 로 업데이트해 주세요', keys: '서버에 빗썸 키가 없어요 (sudo pt-keys)', onDone: '☁️ 서버 모드 켜짐 · 이제 서버가 매매해요', offDone: '☁️ 서버 모드 꺼짐 · 이 폰이 매매해요',
+  noSrv: '서버가 준비 안 됐어요 → ⚙ 아래 「서버 모드 설치 명령 복사」 → 라이트세일 브라우저 SSH 에 붙여 넣기 → ✅ 뒤 sudo pt-keys', old: '서버를 srv-5.1 로 업데이트해 주세요 → ⚙ 아래 「서버 모드 설치 명령 복사」 → 라이트세일 브라우저 SSH 에 붙여 넣기', keys: '서버에 빗썸 키가 없어요 (sudo pt-keys)', onDone: '☁️ 서버 모드 켜짐 · 이제 서버가 매매해요', offDone: '☁️ 서버 모드 꺼짐 · 이 폰이 매매해요',
 });
 
 export function loadOn(ls = globalThis.localStorage) { try { const o = JSON.parse(ls?.getItem(ON_KEY) || 'null'); return o && typeof o === 'object' ? o : { on: false }; } catch { return { on: false }; } }

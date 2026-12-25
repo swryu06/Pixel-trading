@@ -148,7 +148,7 @@ test('🧰 설치: srv-5.1 파일 묶음 · 펜스 토큰(없을 때만 · 줄�
   assert.match(s, /chown pt-srv:pt-srv \/etc\/pt-srv\/fence-token && chmod 600/);
   assert.match(s, /chown root:pt-relay \/etc\/pt-relay\/fence-token && chmod 640/);
   assert.match(s, /cmp -s \/etc\/pt-srv\/fence-token \/etc\/pt-relay\/fence-token/);
-  assert.match(s, /chown pt-srv:pt-relay "\$FDIR" && chmod 750 "\$FDIR"/);
+  assert.match(s, /chown pt-srv:pt-relay "\$FDIR" && chmod 2750 "\$FDIR"/, "🔧 리허설: setgid → 새 mode-on 도 pt-relay 무리");
   assert.match(s, /PT_FLAG_DIR="\$FDIR" PT_FENCE_TOKEN_FILE=\/etc\/pt-relay\/fence-token [^\n]*PT_FB_LOG="\$CK\/phone\.log"/);
   assert.match(s, /http:\/\/127\.0\.0\.1:8791\/j/); assert.match(s, /\[ "\$C" = 200 \]/);
   assert.match(s, /ExecStart=\/usr\/local\/bin\/pt-srv-status --probe/); assert.match(s, /OnUnitActiveSec=1min/);
@@ -175,7 +175,7 @@ test('🧰 pt-fence: 상태 · on 없음 · off 는 --force 만 · YES 아니면
     const fd = path.join(D, 'fence'); mkdirSync(fd);
     const flag = path.join(fd, 'mode-on'), mj = path.join(D, 'mode.json'), tokf = path.join(D, 'tok');
     writeFileSync(tokf, 'T'.repeat(48)); writeFileSync(mj, JSON.stringify({ mode: 'on', sid: 'a1b2c3d4e5f60718', phase: 'idle' }));
-    const env = { PT_FLAG_DIR: fd, PT_MODE_JSON: mj, PT_SRV_URL: R.url, PT_TOKEN_FILE: tokf };
+    const env = { PT_FLAG_DIR: fd, PT_MODE_JSON: mj, PT_SRV_URL: R.url, PT_TOKEN_FILE: tokf, PT_ETC_DIR: D };  // 깔려 있음 (reh3 upgrade: 없으면 '깔려 있지 않음')
     R.body = { ok: true, positions: [{ m: 'KRW-A' }, { m: 'KRW-B' }], intents: 0, mode: { on: true, sid: 'a1b2c3d4e5f60718' } };
     let r = await runA('relay/pt-fence', [], env);
     assert.equal(r.code, 0); assert.match(r.out, /📱 서버 모드: 꺼짐/);

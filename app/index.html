@@ -197,6 +197,9 @@
           <label id="srv-full-l" class="chk"><input type="checkbox" id="srv-full" checked> 학습 기록까지 옮기기</label>
           <div class="btnrow"><button type="button" id="srv-on">☁️ 서버 모드 켜기</button><button type="button" id="srv-wait-cancel" class="hide">그만두기 (평소대로 매매)</button><button type="button" id="srv-off" class="hide">☁️ 서버 모드 끄기 · 이 폰으로</button></div>
           <pre id="srv-mode-out" class="out"></pre><p class="note" id="du-line"></p></div>
+        <p class="note">☁️ 24시간 매매 서버(서버 모드) 설치·업데이트: 라이트세일 → 서버 → <b>브라우저 SSH</b> → 아래 명령 붙여 넣고 Enter → ✅ 가 나오면 <b>sudo pt-keys</b> (빗썸 키) → 1~2분 뒤 <b>sudo pt-srv-status</b> → 여기서 ☁️ 서버 모드 켜기</p>
+        <div class="btnrow"><button type="button" id="srv-cmd">서버 모드 설치 명령 복사</button></div>
+        <pre id="srv-cmd-out" class="out"></pre>
         <div class="btnrow"><button type="button" id="relay-copy">설치 스크립트 복사</button><button type="button" id="relay-test">서버 확인</button></div>
         <pre id="relay-out" class="out"></pre>
         <p class="note">📰 기찬의 뉴스(RSS)를 쓰려면 서버를 한 번 업데이트해야 합니다: Lightsail → 인스턴스 → <b>SSH를 사용하여 연결</b> → 아래 명령을 붙여 넣고 Enter. 업데이트 전에는 예전처럼 웹 검색으로 찾습니다.</p>
