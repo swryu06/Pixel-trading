@@ -22,7 +22,14 @@ export const VMSG = Object.freeze({
   offNoDay: '⚠ 서버가 끄기를 끝낸 뒤의 오늘 손익·매수 수를 못 받았어요 · 하루 손실 한도가 서버 손실을 모를 수 있어 새 매수를 멈춰 둡니다 (오늘 손익을 확인한 뒤 ▶ 새 매수 다시)',
 });
 // 서버 보유 P → 이 폰 화면용 보유 (저장 안 함)
-export const toPos = (p, mode = 'live') => ({ id: 'srv:' + p.m, market: p.m, name: p.n || String(p.m).replace(/^KRW-/, ''), qty: +p.q || 0, entry: +p.e || 0, cost: (+p.q || 0) * (+p.e || 0), stop: +p.s || 0, initStop: +p.s || 0, target: +p.tg || 0, via: p.via || 'meet', openedAt: +p.o || Date.now(), mode, srv: true, ...(p.add ? { adding: true } : {}) });
+export const toPos = (p, mode = 'live') => ({ id: 'srv:' + p.m, market: p.m, name: p.n || String(p.m).replace(/^KRW-/, ''), qty: +p.q || 0, entry: +p.e || 0, cost: (+p.q || 0) * (+p.e || 0), stop: +p.s || 0, initStop: +p.s || 0, target: +p.tg || 0, via: p.via || 'meet', openedAt: +p.o || Date.now(), mode, srv: true, ...(p.add ? { adding: true } : {}), ...(+p.t1 > 0 ? { tp1Px: +p.t1 } : {}), ...(Array.isArray(p.dc) && p.dc.some(v => +v > 0) ? { dcaPx: p.dc.map(Number).filter(v => v > 0).slice(0, 2) } : {}) }); // 📈 v228.9 t1 1차 익절 · dc 추가 매수 (차트 선)
+// 📈 v228.9 서버 대기 작전 wt → 폰 차트 (sp·tp 계획 손절·익절 · tch 닿은 뒤 최저가 · at ATR %) · 없는 칸은 그냥 없음 (예전 서버)
+export const waitIn = w => {
+  const { sp, tp, tch, at, ...o } = w;
+  const plan = +sp > 0 || +tp > 0 ? { ...(+sp > 0 ? { stop_price: +sp } : {}), ...(+tp > 0 ? { target_price: +tp } : {}) } : null;
+  return { ...o, ...(plan ? { plan } : {}), ...(+tch?.low > 0 ? { touch: { low: +tch.low } } : {}), ...(+at > 0 ? { atrPct: +at } : {}), srv: true };
+};
+export const bwIn = a => (Array.isArray(a) ? a : []).filter(b => b && typeof b.m === 'string' && /^KRW-[A-Z0-9]{1,20}$/.test(b.m) && +b.lv > 0).slice(0, 11).map(b => ({ m: b.m, name: String(b.name || b.m.slice(4)), k: b.k === 'reb' ? 'reb' : 'dip', lv: +b.lv, ...(+b.lv2 > 0 ? { lv2: +b.lv2 } : {}), ...(+b.px > 0 ? { px: +b.px } : {}), ...(Number.isFinite(+b.rsi) && b.rsi != null ? { rsi: +b.rsi } : {}) }));
 // 낙관적 화면: 누른 버튼 → 바로 바뀔 run · 서버 답이 오면 서버가 이김
 export function optimistic(run, cmd, arg) {
   const r = { ...(run || {}) };
@@ -142,7 +149,10 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.auto = run.auto ? { ...(st.auto?.on ? st.auto : {}), on: true, bought: st.auto?.bought || 0, maxBuys: st.auto?.maxBuys ?? null } : null;
     st.pending = null; st.orderIntents = [];
     if (Array.isArray(M.wc)) st.watch = { ...(st.watch && typeof st.watch === 'object' ? st.watch : {}), coins: M.wc.filter(c => c && typeof c.m === 'string' && /^KRW-[A-Z0-9]{1,20}$/.test(c.m)).slice(0, 6).map(c => ({ m: c.m, name: String(c.name || '') })) }; // ☁️ v228.7 서버 SIM 코인 (폰에 남은 옛 SIM 칩 대신) · 🔧 v228.10 wc 가 없는 예전 서버면 폰 코인 그대로 (비우면 차트에 비트코인만)
-    st.waits = (Array.isArray(M.wt) ? M.wt : []).filter(w => w && typeof w.market === 'string' && +w.entry > 0 && !(+w.expiresAt > 0 && +w.expiresAt < now())).map(w => ({ ...w, srv: true })); // ☁️ v228.4 서버 대기 작전 (보기만 · 폰 엔진은 멈춰 있어 안 삼)
+    st.waits = (Array.isArray(M.wt) ? M.wt : []).filter(w => w && typeof w.market === 'string' && +w.entry > 0 && !(+w.expiresAt > 0 && +w.expiresAt < now() && !(+w.tch?.low > 0))).map(waitIn); // ☁️ v228.4 서버 대기 작전 (보기만 · 폰 엔진은 멈춰 있어 안 삼)
+    // 📈 v228.9 🐘 큰 코인 눌림·반등 대기 (예전 서버면 없음 → undefined · 폰이 직접 봄) · 결재 대기 칩 (st.pending 은 늘 null: 이 폰은 결재 안 함)
+    st.bw = Array.isArray(M.bw) ? bwIn(M.bw) : undefined;
+    st.pdView = M.pd && typeof M.pd.m === 'string' && /^KRW-[A-Z0-9]{1,20}$/.test(M.pd.m) ? { market: M.pd.m, name: String(M.pd.n || M.pd.m.slice(4)) } : null;
     st.day = { ...(st.day || {}), realized: +M.day?.real || 0, trades: +M.day?.n || 0, startEquity: +M.day?.start || st.day?.startEquity || 0 };
     keepDay();
     if (Number.isFinite(+M.cash) && M.cash != null) st.cash = +M.cash;
