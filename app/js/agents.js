@@ -689,7 +689,7 @@ export async function runResearch(llm, ctx, io) {
     if (top.best0 < minNeed) {
       const msg = `💸 코드 점수가 낮아 AI 회의를 열지 않아요: 가장 나은 ${top.p.name}도 코드 점수 ${top.code0}점 + AI 직원이 평소 주는 높은 점수 ${+ceil.toFixed(2)}점 = ${top.best0}점으로 가장 낮은 기준(${minNeed}점)에 못 닿습니다 (AI 0원).${openOn(ctx) ? ' 🗣 토론 항상 열기여도 이 점검은 그대로예요 (AI 비용 아낌).' : ''}`;
       io.say('ZEN', msg);
-      return { board: rows.map(r => ({ market: r.p.market, name: r.p.name, total: r.code0, price: r.p.ticker.price, pre: true })), regime: 'risk_on', need: minNeed, needBase: minNeed, pre: { min: minNeed }, calc: Object.fromEntries(rows.map(r => [r.p.market, preCalc(r.p)]).filter(([, c]) => c)), evidence: [], analysts: { d: d0, l: l0, k: kPre }, decision: 'HOLD', reason: 'precheck', notes: Object.fromEntries(rows.map(r => [r.p.market, `💸 회의 전에 기준(${minNeed}점) 미달이라 AI 직원 안 부름 (코드 ${r.code0}점 + AI 최고 ${+(r.best0 - r.code0).toFixed(2)}점 · AI 회의 안 함)`])) };
+      return { board: rows.map(r => ({ market: r.p.market, name: r.p.name, total: r.code0, price: r.p.ticker.price, pre: true })), regime: 'risk_on', need: minNeed, needBase: minNeed, pre: { min: minNeed }, calc: Object.fromEntries(rows.map(r => [r.p.market, (c => c && { ...c, ...(r.code !== r.code0 ? { g0: +(r.code - r.code0).toFixed(2) } : {}) })(preCalc(r.p))]).filter(([, c]) => c)), evidence: [], analysts: { d: d0, l: l0, k: kPre }, decision: 'HOLD', reason: 'precheck', notes: Object.fromEntries(rows.map(r => [r.p.market, `💸 회의 전에 기준(${minNeed}점) 미달이라 AI 직원 안 부름 (${r.code === r.code0 ? '' : '가점 빼고 '}코드 ${r.code0}점 + AI 최고 ${+(r.best0 - r.code0).toFixed(2)}점 · AI 회의 안 함${r.code === r.code0 ? '' : ` · 회의가 열리면 가점 넣어 코드 ${r.code}점`})`])) }; // 🔧 v226.22 고침 2: 회의 전 점수판은 가점 빼고 (💸 점검이 본 점수) · 그렇다고 이름표
     }
   }
   // 🔟 v175 회의 후보 10개: 코드 직원(재윤·헌재·하준·민재 코드)·점수판·기록은 후보 전부 · AI 직원(기찬·민재·영민 · 커뮤니티 자료)은 aiPicksOf 로 고른 후보만
@@ -702,14 +702,15 @@ export async function runResearch(llm, ctx, io) {
     if (sub.length < all.length) {
       aiOut = new Set(all.filter(p => !sub.includes(p)).map(p => p.market)); aiCtx = { ...ctx, snap: { ...ctx.snap, picks: sub } }; ctx.aiCut = aiOut.size;
       const nReach = kPreRows ? kPreRows.filter(r => (r.best0 ?? r.best) >= kPreMin).length : null;
+      const nLift = kPreRows ? kPreRows.filter(r => (r.best0 ?? r.best) < kPreMin && r.best >= kPreMin).length : 0; // 🔧 v226.22 고침 2: 가점 넣어야만 닿는 코인 수 (자격은 가점 빼고 봄)
       const seatR = kPreRows ? kPreRows.filter(r => sub.includes(r.p)) : [], seat = seatR.map(r => r.code).sort((a, b) => a - b), lastS = seat.length ? seat[0] : null;
       // 🔧 v226.22 고침 1: 자리는 🎯 부른 코인 먼저 → 코드 + AI 최고(📐 차트 자리 후보는 민재 ×1.5) 순 → 코드 점수가 더 낮은 코인이 자리를 받을 수 있음 · 그땐 진짜 이유
       const fullWhy = r => { const low = seatR.filter(s => s.code < r.code); if (!low.length) return { k: 'full', n: sub.length, last: lastS };
         const fo = low.filter(s => s.p.focus && !r.p.focus), ovL = low.filter(s => !fo.includes(s) && ov(s.p) && !ov(r.p)), nm = xs => xs.slice(0, 2).map(s => s.p.name).join('·');
         return { k: 'full', n: sub.length, ...(fo.length ? { fo: nm(fo) } : {}), ...(ovL.length ? { ov: nm(ovL) } : {}), ...(!fo.length && !ovL.length ? { last: lastS } : {}) }; };
       for (const p of all) if (aiOut.has(p.market)) { const r = kPreRows?.find(x => x.p === p), b0 = r ? r.best0 ?? r.best : null, c0 = r ? r.code0 ?? r.code : null;
-        aiWhy.set(p.market, !r ? { k: 'front' } : b0 < kPreMin ? { k: 'reach', code: c0, ai: +(b0 - c0).toFixed(2), min: kPreMin } : fullWhy(r)); }
-      io.say('ZEN', `🔟 후보 ${all.length}개 중 ${aiOut.size}개는 AI 직원(뉴스·차트·커뮤니티)이 안 봐요: ${kPreRows ? `${all.length - nReach}개는 AI 직원이 가장 높은 점수를 줘도 기준(${kPreMin}점)에 못 닿고${nReach > sub.length ? `, 닿을 수 있는 ${nReach}개 중 코드 점수가 높은 ${sub.length}개만 봐서` : ''}` : `AI 직원은 앞 ${AI_PICKS}개만 봐서`} (AI 아낌 · 코드 직원·점수판·기록은 ${all.length}개 전부).`);
+        aiWhy.set(p.market, !r ? { k: 'front' } : b0 < kPreMin ? { k: 'reach', code: c0, ai: +(b0 - c0).toFixed(2), b0, min: kPreMin } : fullWhy(r)); }
+      io.say('ZEN', `🔟 후보 ${all.length}개 중 ${aiOut.size}개는 AI 직원(뉴스·차트·커뮤니티)이 안 봐요: ${kPreRows ? `${all.length - nReach}개는 ${nLift ? `가점 빼면(${nLift}개는 가점 넣어야만 닿음) ` : ''}AI 직원이 가장 높은 점수를 줘도 기준(${kPreMin}점)에 못 닿고${nReach > sub.length ? `, 닿을 수 있는 ${nReach}개 중 코드 점수가 높은 ${sub.length}개만 봐서` : ''}` : `AI 직원은 앞 ${AI_PICKS}개만 봐서`} (AI 아낌 · 코드 직원·점수판·기록은 ${all.length}개 전부).`);
     }
   }
   // 📈 승격 중엔 AI 민재를 3번에 1번만 부름 (비교용: 기록·성적표는 AI 것 그대로, 점수판엔 안 넣음) · 재회의는 아까 자료라 AI 안 부름
@@ -887,6 +888,8 @@ export async function runResearch(llm, ctx, io) {
   const bTxt = bAdd ? ` · 기본 ${needBase} + 🛑 ${bAdd}` : '';
   // 🔟 v226.22 AI 직원이 안 본 줄은 진짜 이유로 (기준에 못 닿음 · AI 자리 꽉 참) · 숫자는 코드 점수(cs = 이 줄 합계)
   const outWhy = b => { const w = aiWhy.get(b.market), cs = Number.isFinite(b.cs) ? b.cs : b.total;
+    // 🔧 v226.22 고침 2: 가점(스퀴즈·차트·자리)이 있어야만 기준에 닿는 코인은 '최고 점수를 줘도 못 닿아요'가 거짓 → 진짜 이유 (자격은 가점 빼고 봄 · 💸 회의 전 점검과 같은 규칙)
+    if (w?.k === 'reach' && Number.isFinite(cs) && +(cs + w.ai).toFixed(2) >= w.min) return `🔟 AI 직원 안 부름: 가점 빼면 코드 ${w.code}점 + AI 최고 ${w.ai}점 = ${w.b0}점으로 기준(${w.min}점) 미달 → AI 자리 자격 없음 (가점 넣으면 ${+(cs + w.ai).toFixed(2)}점 · 자격은 가점 빼고 봐요) · 코드 점수 ${cs}점 (가점 포함)`;
     if (w?.k === 'reach') return `🔟 AI 직원 안 부름: AI 직원이 최고 점수를 줘도 기준(${w.min}점)에 못 닿아요 (${w.code === cs ? '' : '가점 빼고 '}코드 ${w.code}점 + AI 최고 ${w.ai}점) · 코드 점수만 ${cs}점`;
     if (w?.k === 'full' && (w.fo || w.ov)) return `🔟 AI 직원 안 봄: AI 자리 ${w.n}개 꽉 참 · ${[w.fo ? `🎯 부른 코인 먼저 (${w.fo})` : '', w.ov ? `📐 차트 자리 후보는 AI 최고점 ×1.5라 앞 (${w.ov})` : ''].filter(Boolean).join(' · ')} · 코드 점수만 ${cs}점`; // 🔧 고침 1
     if (w?.k === 'full') return `🔟 AI 직원 안 봄: AI 자리 ${w.n}개는 코드 점수 더 높은 코인 몫${Number.isFinite(w.last) ? ` (${w.n}등 ${w.last}점)` : ''} · 코드 점수만 ${cs}점`;

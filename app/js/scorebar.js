@@ -425,7 +425,8 @@ export function calcLines(r, market) {
   if (Array.isArray(c.bd) && fin(+c.bd[0]) && +c.bd[0] > 0) L.push(`🔁 같은 몰림 중복 −${nm(c.bd[0])} (${typeof c.bd[1] === 'string' ? nameOf(c.bd[1]) : '—'}만 셈${Array.isArray(c.bd[2]) ? ` · ${c.bd[2].filter(a => typeof a === 'string').map(nameOf).join('·')} 몰림 몫 뺌` : ''})`);
   if (r?.pre) {
     const ai = fin(+c.ai) ? +c.ai : null, min = fin(+r.pre?.min) ? +r.pre.min : 1, best = ai == null ? null : rnd(b.total + ai, 2);
-    L.push(`코드 점수 합 ${sgn(b.total)}점${ai == null ? '' : ` + AI 직원이 평소 주는 높은 점수 ${sgn(ai)}점 = ${sgn(best)}점`}`);
+    if (fin(+c.g0) && +c.g0) L.push(`(가점 ${sgn(c.g0)}점은 💸 회의 전 점검에 안 셈 · 회의가 열리면 코드 점수 ${sgn(rnd(b.total + +c.g0, 2))}점)`); // 🔧 v226.22 고침 2
+    L.push(`코드 점수 합${fin(+c.g0) && +c.g0 ? ' (가점 빼고)' : ''} ${sgn(b.total)}점${ai == null ? '' : ` + AI 직원이 평소 주는 높은 점수 ${sgn(ai)}점 = ${sgn(best)}점`}`);
     L.push(best == null ? '분위기 판정 전이라 기준은 아직 없어요' : `가장 낮은 기준 ${min}점${best < min ? `까지 ${sgn(rnd(best - min, 2))} → AI 회의 안 함 (AI 0원)` : '은 넘을 수 있어 AI 회의'}`);
     return L;
   }

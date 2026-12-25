@@ -7,7 +7,7 @@ const mem = new Map();
 globalThis.localStorage = { getItem: k => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k), clear: () => mem.clear(), get length() { return mem.size; }, key: i => [...mem.keys()][i] };
 const S = await import('../../app/js/store.js');
 const A = await import('../../app/js/agents.js');
-const { boardRows, aiSplit } = await import('../../app/js/scorebar.js');
+const { boardRows, aiSplit, calcLines } = await import('../../app/js/scorebar.js');
 const { fxOf, reactPlan, TINT, SIGNLOOK } = await import('../../app/js/fx3d.js');
 const { aceHoldPop, HOLD_SIGN } = await import('../../app/js/engine.js');
 const read = f => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8');
@@ -151,7 +151,7 @@ test('⏸ aceHoldPop: 승우 관망만 · 산 회의·도현 PASS·AI 오류·�
 
 test('⏸ 엔진: 회의 끝에 한 번만 (도현 PASS 와 else · 대기 작전 재확인 길엔 없음) · 회의는 aceHold 를 넘김', () => {
   const eng = read('app/js/engine.js');
-  assert.match(eng, /this\.ui\.popup\?\.\(zenNope\([^\n]+\n\s+else \{ try \{ const hp = aceHoldPop\(res, \{ last: \(this\.holdAt \|\|= \{\}\), now: Date\.now\(\), skip: tp\?\.market \|\| null, who: nameOf\('ACE'\) \}\)/);
+  assert.match(eng, /this\.ui\.popup\?\.\(zenNope\([^\n]+\n\s+else \{ try \{ const hp = aceHoldPop\(res, \{ last: \(this\.holdAt \|\|= \{\}\), now: Date\.now\(\), skip: tp\?\.market \|\| null, who: nameOf\('ACE'\), remeet: this\.st\.reMeet\?\.market \|\| null \}\)/);
   assert.equal((eng.match(/aceHoldPop\(res, \{ last: /g) || []).length, 1, '정기·재회의 결과 한 곳에서만');
   const rc = eng.slice(eng.indexOf('  async recheck(w, p) {'), eng.indexOf('  async recheck(w, p) {') + 4000);
   assert.doesNotMatch(rc, /aceHoldPop|kind: 'hold'/, '대기 작전 재확인엔 간판 없음');
@@ -198,4 +198,34 @@ test('🔧 고침 1: 🤖 코드가 승우 대신 정한 관망은 "승우 관�
   const now = 1e12;
   assert.equal(aceHoldPop({ ...aceR('KRW-A'), ace: { decision: 'HOLD', confidence: 30, risk_codes: [], summary: '리스크 팀 2명이 반대', code: true } }, { now, who: '승우' }), null);
   assert.equal(aceHoldPop({ ...aceR('KRW-A'), others: [aceR('KRW-B', { ace: { decision: 'HOLD', confidence: 30, code: true } })], aceHold: 'KRW-B' }, { now }).market, 'KRW-A', '진짜 승우 관망만');
+});
+
+// ── 🔧 v226.22 고침 2
+test('🔧 고침 2: 가점으로만 기준에 닿는 코인은 "최고 점수를 줘도 못 닿아요" 대신 진짜 이유 (자격은 그대로 가점 빼고)', async () => {
+  const neg = [-1, -0.6, -0.3, -0.2, -0.1];
+  const { r, said } = await run({ tape: [1.2, 1.3, 0.2], sqz: [0], aiScore: 0, regime: 'risk_on', calib: { mix: 1, TARO: neg, NOVA: neg, VIBE: neg } });
+  const p0 = r.board.find(b => b.market === 'KRW-P0'); assert.ok(p0.ai0, '자격은 그대로 (가점 빼고 0.9 < 1)'); assert.equal(p0.cs, 1.7);
+  assert.match(r.notes['KRW-P0'], /가점 빼면 코드 1\.2점 \+ AI 최고 -0\.3점 = 0\.9점으로 기준\(1점\) 미달 → AI 자리 자격 없음 \(가점 넣으면 1\.4점/);
+  assert.doesNotMatch(r.notes['KRW-P0'], /최고 점수를 줘도/);
+  assert.match(r.notes['KRW-P2'], /AI 직원이 최고 점수를 줘도 기준\(1점\)에 못 닿아요 \(코드 0\.2점/, '가점 없는 코인은 예전 글');
+  assert.ok(said.some(m => /가점 빼면\(1개는 가점 넣어야만 닿음\)/.test(m)));
+});
+
+test('🔧 고침 2: 💸 회의 전 점수판은 가점 빼고라고 이름표 · 계산 보기도', async () => {
+  const neg = [-1, -0.6, -0.3, -0.2, -0.1];
+  const { r } = await run({ tape: [1.2, 0.5], sqz: [0], aiScore: 0, regime: 'risk_on', calib: { mix: 1, TARO: neg, NOVA: neg, VIBE: neg } });
+  assert.equal(r.reason, 'precheck');
+  assert.match(r.notes['KRW-P0'], /\(가점 빼고 코드 1\.2점 \+ AI 최고 -0\.3점 · AI 회의 안 함 · 회의가 열리면 가점 넣어 코드 1\.7점\)/);
+  assert.doesNotMatch(r.notes['KRW-P1'], /가점/);
+  assert.equal(r.calc['KRW-P0'].g0, 0.5); assert.equal(r.calc['KRW-P1'].g0, undefined);
+  const L = calcLines(r, 'KRW-P0').join('\n');
+  assert.match(L, /가점 \+0\.5점은 💸 회의 전 점검에 안 셈 · 회의가 열리면 코드 점수 \+1\.7점/);
+  assert.match(L, /코드 점수 합 \(가점 빼고\) \+1\.2점/);
+});
+
+test('🔧 고침 2: 바로 재회의할 코인의 HOLD 간판엔 "🔁 바로 재회의"', () => {
+  const now = 1e12;
+  assert.match(aceHoldPop(aceR('KRW-A'), { now, remeet: 'KRW-A' }).pop.why, /· 🔁 바로 재회의$/);
+  assert.doesNotMatch(aceHoldPop(aceR('KRW-A'), { now, remeet: 'KRW-B' }).pop.why, /재회의/);
+  assert.match(read('app/js/engine.js'), /remeet: this\.st\.reMeet\?\.market \|\| null \}\)/);
 });
