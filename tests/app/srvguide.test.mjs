@@ -182,3 +182,44 @@ test('🔧 guide 1: 전달 서버가 없으면 설치 스크립트 복사로 새
   const sh = read('relay/srv-install.sh');
   assert.match(sh, /메모리가 너무 작아요/); assert.match(sh, /버전이 \$VER 가 아니에요 \(방금 올라온 앱이면 10분 뒤/);
 });
+
+test('🔧 guide 2: 고정 IP 옮기기 전에 새 서버 pt-relay 검사 (active) · 막히면 Ubuntu-1 로 되돌리기', () => {
+  const st = G.guideSteps('13.124.119.8');
+  const s2 = st.find(s => /고정 IP/.test(s.title) && /새 서버/.test(s.title));
+  assert.deepEqual(s2.cmds, ['systemctl is-active pt-relay']);
+  const b = s2.body.join(' ');
+  assert.ok(b.indexOf('active') < b.indexOf('분리'), '검사가 옮기기보다 먼저');
+  assert.match(b, /옮기지 마세요/);
+  const back = s2.help.find(([q]) => /3분 넘게/.test(q));
+  assert.match(back[1], /Ubuntu-1 로 바로 되돌리/); assert.match(back[1], /분리 → 연결 → Ubuntu-1/);
+  const inst = st.find(s => s.cmds?.includes(G.SRV_INSTALL_CMD));
+  assert.match(inst.help.find(([q]) => q.includes('pt-relay'))[1], /Ubuntu-1 로 바로 되돌리/);
+  assert.match(st[0].help.find(([q]) => q.includes('시작 스크립트 없이'))[1], /고정 IP 는 옮기지 마세요/);
+  // 복사 단추로 보임
+  const h = G.guideHtml({ ip: '13.124.119.8' });
+  assert.ok(copies(h.slice(h.indexOf('id="s2"'), h.indexOf('id="s3"'))).includes('systemctl is-active pt-relay'));
+  // 서비스 이름이 install.sh 와 같음
+  assert.match(read('relay/install.sh'), /systemctl enable --now pt-relay\.service/);
+});
+
+test('🔧 guide 2: pt-keys "허용 IP" → 서버 IP 부터 · 설치 "IP 바뀌었어요" 설명 · 🟡 은 성공 아님 · pt-check 없으면 pt-srv-status', () => {
+  const st = G.guideSteps('13.124.119.8');
+  const keys = st.find(s => s.cmds?.includes('sudo pt-keys'));
+  const ipq = keys.help.find(([q]) => q.includes('허용 IP'));
+  assert.doesNotMatch(ipq[1], /지금은 괜찮아요/);
+  assert.match(ipq[1], /서버 IP 부터/); assert.match(ipq[1], /13\.124\.119\.8 가 아니면 2단계/); assert.match(ipq[1], /6단계/);
+  assert.equal(ipq[2], 'cat /var/lib/pt-relay/ip');
+  assert.match(read('relay/pt-keys'), /빗썸 허용 IP 에 이 서버 IP 가 없어요/);
+  const inst = st.find(s => s.cmds?.includes(G.SRV_INSTALL_CMD));
+  const ch = inst.help.find(([q]) => q.includes('서버 IP 가 바뀌었어요'));
+  assert.ok(ch); assert.match(ch[0], /13\.124\.119\.8/); assert.match(ch[1], /2단계/); assert.match(ch[1], /그대로 두세요/);
+  assert.match(read('relay/srv-install.sh'), /⚠ 서버 IP 가 바뀌었어요 \(\$IP\)/);
+  const s9 = st.at(-2).body.join(' ');
+  assert.match(s9, /🟢 서버 매매 중<\/b> 이어야/); assert.match(s9, /🟡 서버 근무 꺼짐이면[\s\S]*근무 켜기/);
+  assert.doesNotMatch(s9, /또는 🟡/);
+  assert.match(read('app/js/srvview.js'), /'근무 켜기'/);
+  const chk = st.find(s => s.cmds?.includes('sudo pt-check'));
+  const nf = chk.help.find(([q]) => q.includes('command not found'));
+  assert.equal(nf[2], 'sudo pt-srv-status'); assert.doesNotMatch(nf[1], /4단계 명령을 다시/);
+  assert.match(read('relay/srv-install.sh'), /for f in pt-keys pt-srv-status /);
+});
