@@ -18,7 +18,7 @@ import { normCandles } from './ta.js';
 import { readTape, fakeBreakout } from './tape.js';
 import { UPBIT, UpbitLead, upGet, parseNotices, KIND_WORD, marketEvents } from './upbit.js';
 import { BINANCE, BinanceLead, bnSymbols, bnPrices, toKRW } from './binance.js';
-import { Realtime, RT, rtWanted, rtCodes } from './realtime.js'; // ⚡ v197 실시간 시세 (빗썸 웹소켓 2.0 · 예전 live.js 대신)
+import { Realtime, RT, rtWanted, rtCodes, rtMax } from './realtime.js'; // ⚡ v197 실시간 시세 (빗썸 웹소켓 2.0 · 예전 live.js 대신)
 import { errAdd } from './errlog.js';
 import { FD, isDeskPos } from './risk.js'; // 🎯 v222 데스크 전용 매도
 import { BREADTH, pushBreadth, breadthOf, breadthBlock } from './breadth.js';
@@ -564,10 +564,11 @@ export class Engine {
       this.rt ||= new Realtime({ onTick: t => this.onRtTick(t), onBar: b => this.onRtBar(b), onBook: b => { try { this.onRtBook?.(b); } catch { /* 다음 */ } try { this.deskBook?.(b); } catch { /* 다음 */ } try { this.huntBook?.(b); } catch { /* 다음 */ } }, onError: msg => { try { errAdd('net', msg, 'realtime.js'); } catch { /* 기록만 */ } } });
       this.rt.start();
       const st = this.st;
-      const base = { held: st.positions.map(p => p.market), pending: [st.pending?.market, ...(st.waits || []).map(w => w.market), ...(this.huntCodes?.() || []), ...(this.deskCodes?.() || [])].filter(Boolean), cands: (st.watch?.coins || []).map(c => c.m) }, c0 = rtCodes(base);
-      // 🌒 v213 유진 후보 그림자: 위 순서(보유 → BTC → 결재·대기 → 데스크 → 회의 후보) 다음 남은 자리에만 (30개 상한 · 넘으면 15분마다 돌려 가며)
-      let ex = []; try { ex = this.deskFlowCodes?.(RT.maxCodes - c0.length) || []; } catch { ex = []; }
-      this.rt.want(ex.length ? rtCodes({ ...base, cands: [...base.cands, ...ex] }) : c0);
+      const dk = this.deskCodes?.() || [], cap = rtMax(dk.length); // 🎯 v226.24 고침: 데스크 코인 15개면 상한 35 (늘어난 5개만큼 · 후보 그림자 자리 예전 그대로)
+      const base = { held: st.positions.map(p => p.market), pending: [st.pending?.market, ...(st.waits || []).map(w => w.market), ...(this.huntCodes?.() || []), ...dk].filter(Boolean), cands: (st.watch?.coins || []).map(c => c.m) }, c0 = rtCodes(base, cap);
+      // 🌒 v213 유진 후보 그림자: 위 순서(보유 → BTC → 결재·대기 → 데스크 → 회의 후보) 다음 남은 자리에만 (상한 30 + 늘어난 데스크 코인 · 넘으면 15분마다 돌려 가며)
+      let ex = []; try { ex = this.deskFlowCodes?.(cap - c0.length) || []; } catch { ex = []; }
+      this.rt.want(ex.length ? rtCodes({ ...base, cands: [...base.cands, ...ex] }, cap) : c0);
     } catch (e) { this.rtErr(e); }
   }
 

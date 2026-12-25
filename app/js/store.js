@@ -873,6 +873,8 @@ export function model56(ls = LS, now = Date.now()) {
 model56();
 // 🎯 v226.24 유진 1시간 교체 기본 그림자 → 자동 (한 번만 · swap226V 표시)
 //  저장된 값이 예전 기본(그림자)이거나 없으면 자동으로 · 대표님이 고른 끔·자동은 그대로 · 옮긴 뒤 ⚙에서 다시 그림자로 고르면 그대로 둠 (표시가 있어 다시 안 옮김)
+//  🎯 v226.24 고침: 저장된 '그림자'는 직접 고른 것일 수도 있음(⚙ 저장 때 같이 저장됨) → 바꿨으면 대화에 한 번 알림(swap226Say)
+export const SWAP226_SAY = '🎯 1시간 교체를 자동으로 바꿨어요 (증명되면 교체 · 안전 장치 그대로) · 그림자로 두려면 ⚙에서 다시 골라 주세요';
 export function swap226(ls = LS) {
   if (!ls) return '';
   try {
@@ -880,6 +882,7 @@ export function swap226(ls = LS) {
     const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.swap226V >= 1) return '';
     const was = v.deskSwap ?? null;
     if (was == null || was === 'shadow') v.deskSwap = 'auto';
+    if (was === 'shadow') v.swap226Say = 1; // 🎯 v226.24 고침: v226.19부터 ⚙ 저장마다 'shadow'가 같이 저장돼 직접 고른 그림자와 구별 못 함 → 한 번 알려 드림 (main.js)
     v.swap226V = 1; v.swap226 = { at: Date.now(), from: was, to: v.deskSwap };
     ls.setItem('pt.settings', JSON.stringify(v));
     return v.deskSwap;

@@ -34,7 +34,7 @@ export const DD = Object.freeze({
   bookGap: 2500, bookN: 6, maxPer10: 8, pauseMs: 30e3, wallK: 5, wallMin: 5e6, evKeep: 60, flickMs: 10e3, gapMs: 15e3,
   trWin: 5 * 60e3, trRec: 2 * 60e3, lgK: 5, trMin: 20, trMs: 5e3, absK: 10,
   h1Gap: 5e3, h1N: 200,
-  minN: 40, tMin: 2, g1Min: 20, g0Min: 10, addEvery: 5 * 60e3, key: 'deskDeep', keep: 1200, keepId: 300, openMax: 60, saveMs: 30e3, proofMs: 60e3,
+  minN: 40, tMin: 2, g1Min: 20, g0Min: 10, addEvery: 5 * 60e3, key: 'deskDeep', keep: 1200, keepId: 300, openMax: 90, /* 🎯 v226.24 고침: 코인 15개 × 6 (예전 10 × 6 = 60) */ saveMs: 30e3, proofMs: 60e3,
   holdMs: 60 * 60e3, holdGap: 5 * 60e3, // 🔧 v218 검사: 1시간 연속 통과해야 🟢 (확인 사이 5분↑ 비면 처음부터)
   imbC: 0.15, flickC: 3, lgB: 2, runB: 4, betaHi: 1.2, btcWeak: -0.3,
 });
@@ -342,7 +342,7 @@ export const methods = {
     const f0 = { ...f }, fv0 = Object.fromEntries(Object.entries(fv).map(([k, v]) => [k, [...(v || [])]])), ok0 = deskConf(f0, fv0).ok;
     const P = this.deepLive(now), used = [], c = ((this.dkC ||= {})[m] ||= {}), ca = (c.dpA ||= {}), V = this.deepD();
     const rec = d => {
-      if (ok0 || f0[d.fam] || now - (ca[d.id] || 0) < DD.addEvery || (V.open || []).length >= DD.openMax) return; // 🔧 v218 검사: 60개 차면 새로 안 엶 (기록 없이 버리지 않게)
+      if (ok0 || f0[d.fam] || now - (ca[d.id] || 0) < DD.addEvery || (V.open || []).length >= DD.openMax) return; // 🔧 v218 검사: 90개(🎯 v226.24 · 예전 60) 차면 새로 안 엶 (기록 없이 버리지 않게)
       if (!deskConf({ ...f0, [d.fam]: true }, { ...fv0, [d.fam]: [...(fv0[d.fam] || []), d.id] }).ok) return;
       const pl = this.deepPlan(m, now, ctx); if (!pl) return;
       ca[d.id] = now;
@@ -376,7 +376,7 @@ export const methods = {
     if (fin(n?.beta)) { const b1 = (() => { const S = this.dpS?.['KRW-BTC']?.h1?.S || this.dkBars?.['KRW-BTC']?.[5]?.S; return S?.u === 60 ? tfRet(S, 1) : tfRet(S, 12); })(); if (fin(b1)) dp.nB = n.beta >= DD.betaHi && b1 <= DD.btcWeak ? 0 : 1; }
     if (Object.keys(dp).length) sh.dp = dp;
     let cp = null; try { cp = this.planCapOf?.(m, sh.mk ? sh.ask : sh.bid, sh.tg, sh.s, sh.rt, now) || null; } catch { cp = null; }
-    if (cp && (this.deepD().open ||= []).length < DD.openMax) { this.deepD().open.push({ at: now, t0: sh.at, m, id: 'rC', bid: sh.bid, ask: sh.ask, mk: sh.mk, s: sh.s, tg: cp.tg, rt: sh.rt, st: 'wait', k: 'c', nw: 1 }); this.dpDirty = true; } // 🔧 v218 검사: 60개 차면 새로 안 엶
+    if (cp && (this.deepD().open ||= []).length < DD.openMax) { this.deepD().open.push({ at: now, t0: sh.at, m, id: 'rC', bid: sh.bid, ask: sh.ask, mk: sh.mk, s: sh.s, tg: cp.tg, rt: sh.rt, st: 'wait', k: 'c', nw: 1 }); this.dpDirty = true; } // 🔧 v218 검사: 90개(🎯 v226.24) 차면 새로 안 엶
     const P = this.deepLive(now), out = {};
     for (const d of DF) if (d.k === 'f' && dp[d.id] === 0 && P[d.id]?.live) { if (d.act === 'skip') out.no ||= `${d.ko} (증명됨)`; else out.half = true; }
     if (cp && P.rC?.live) out.tg = cp.tg;

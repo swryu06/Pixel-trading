@@ -135,3 +135,41 @@ test('🎯 15개 중 교체: 가장 약한 코인 2개 ↔ 가장 나은 후보 
   assert.equal(pl.length, 2); assert.equal(ds.coins.length, 15); assert.ok(ds.coins.includes('KRW-P14') && !ds.coins.includes('KRW-D0'), '⚙ 기본(자동) + 증명됨 = 실제 교체');
   assert.equal(new Set(ds.coins).size, 15);
 });
+
+// ── 고침 1 ────────────────────────────────────────────────────────────────
+test('🌒 고침: 데스크 코인 15개여도 후보 그림자 자리는 예전 10개 때와 같음 (상한 30 + 늘어난 5)', async () => {
+  const { RT, rtCodes, rtMax } = await import('../../app/js/realtime.js');
+  const { flowBatch } = await import('../../app/js/deskplus.js');
+  assert.equal(RT.maxCodes, 30); assert.equal(rtMax(10), 30); assert.equal(rtMax(15), 35); assert.equal(rtMax(0), 30); assert.equal(rtMax(40), 35, '늘어나도 5개까지만');
+  const Dk = n => Array.from({ length: n }, (_, i) => `KRW-D${i}`), meet = Array.from({ length: 10 }, (_, i) => `KRW-W${i}`);
+  const pool = [...Dk(15), ...Array.from({ length: 15 }, (_, i) => `KRW-P${i}`)];
+  const room = (n, held, hunt) => {
+    const desk = Dk(n), cap = rtMax(n), base = { held: Array.from({ length: held }, (_, i) => `KRW-H${i}`), pending: [...Array.from({ length: hunt }, (_, i) => `KRW-X${i}`), ...desk], cands: meet };
+    const c0 = rtCodes(base, cap), ex = flowBatch(pool, desk, cap - c0.length, Date.now(), []);
+    return { cand: ex.length, meet: c0.filter(m => m.startsWith('KRW-W')).length };
+  };
+  for (const [h, x] of [[0, 0], [2, 2], [3, 3]]) {
+    const a = room(10, h, x), b = room(15, h, x);
+    assert.equal(b.meet, a.meet, `회의 후보 자리 그대로 (보유 ${h} · 급등 ${x})`);
+    assert.ok(b.cand >= a.cand, `후보 그림자 자리 그대로 (보유 ${h} · 급등 ${x}): ${a.cand} → ${b.cand}`);
+  }
+  assert.ok(room(15, 0, 0).cand >= 9, '아무것도 없을 때 후보 9개↑');
+  assert.ok(room(15, 2, 2).cand >= 5, '보유 2 · 급등 2 때 후보 5개↑');
+  const eng = read('js/engine.js'); assert.match(eng, /cap = rtMax\(dk\.length\)/); assert.match(eng, /rtCodes\(base, cap\)/);
+});
+
+test('🎓 고침: 시험대는 감시 코인 15개 다 (예전 14) · 🔬·🗺 그림자 상한 코인 수대로 (60 → 90)', async () => {
+  const SBm = await import('../../app/js/deskstudy.js'), PLm = await import('../../app/js/deskplan.js');
+  assert.ok(SBm.SB.coinMax >= D.DK.n); assert.match(read('js/deskstudy2.js'), /all\.slice\(0, SB\.coinMax\)/);
+  assert.equal(DD.DD.openMax, 6 * D.DK.n); assert.equal(PLm.PL.restCap, 6 * D.DK.n);
+  assert.match(read('js/deskplan.js'), /length >= PL\.restCap\) break/); assert.match(read('js/deskplan.js'), /slice\(-PL\.restCap\)/);
+});
+
+test('🎯 고침: swap226 이 그림자를 자동으로 바꾸면 대화에 한 번 알림 (직접 고른 그림자였을 수도 있어서)', () => {
+  let L = fakeLS({ 'pt.settings': JSON.stringify({ deskSwap: 'shadow' }) }); S.swap226(L);
+  assert.equal(JSON.parse(L.m.get('pt.settings')).swap226Say, 1);
+  L = fakeLS({ 'pt.settings': JSON.stringify({ mode: 'dry' }) }); S.swap226(L); assert.equal(JSON.parse(L.m.get('pt.settings')).swap226Say, undefined, '저장 안 된 칸은 알림 없음');
+  L = fakeLS({ 'pt.settings': JSON.stringify({ deskSwap: 'off' }) }); S.swap226(L); assert.equal(JSON.parse(L.m.get('pt.settings')).swap226Say, undefined);
+  assert.match(S.SWAP226_SAY, /그림자로 두려면 ⚙/);
+  const main = read('js/main.js'); assert.match(main, /engine\.cfg\?\.swap226Say\) \{ ui\.say\('DESK', S\.SWAP226_SAY\)/); assert.match(main, /delete c\.swap226Say; S\.saveSettings\(c\)/);
+});
